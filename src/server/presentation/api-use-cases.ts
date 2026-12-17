@@ -15,6 +15,7 @@ import type { ContinueWorkItem } from "@/server/application/continue-work-item";
 import type { CreateExtensionRepository } from "@/server/application/create-extension-repository";
 import type { DeleteProduct } from "@/server/application/delete-product";
 import type { DeleteWorkItem } from "@/server/application/delete-work-item";
+import type { GetAuditProposalDraft } from "@/server/application/get-audit-proposal-draft";
 import type { GetAuditProposals } from "@/server/application/get-audit-proposals";
 import type { GetFactory } from "@/server/application/get-factory";
 import type { GetMetrics } from "@/server/application/get-metrics";
@@ -98,6 +99,7 @@ export type ApiUseCases = {
   readonly getMetricsSeries: GetMetricsSeries;
   readonly getRepeatedFailures: GetRepeatedFailures;
   readonly getAuditProposals: GetAuditProposals;
+  readonly getAuditProposalDraft: GetAuditProposalDraft;
   readonly getOpenAuditProposalCount: GetOpenAuditProposalCount;
   readonly setAuditProposalTreatment: SetAuditProposalTreatment;
   readonly listSettingChanges: ListSettingChanges;

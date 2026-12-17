@@ -869,6 +869,7 @@ export function auditProposals(
             at: "2026-12-01T01:00:00.000Z",
           },
         ],
+        workItem: null,
       },
       {
         number: 5,
@@ -889,6 +890,11 @@ export function auditProposals(
             at: "2026-12-02T01:00:00.000Z",
           },
         ],
+        workItem: {
+          id: "0192ce07-0000-7000-8000-000000000093",
+          number: 93,
+          status: "todo",
+        },
       },
     ],
     ...overrides,

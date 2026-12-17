@@ -5,6 +5,7 @@ import {
   type AuditSeverity,
 } from "@/server/domain/audit-attribution";
 import { isOneOf } from "@/server/domain/is-one-of";
+import type { WorkItemStatus } from "@/server/domain/work-item";
 
 /**
  * 改善の案の扱い。
@@ -37,6 +38,23 @@ export function isAuditProposalTreatment(
 
 /** 監査の頼みの文に載せる、いまある改善の案の数の上限。 */
 export const AUDIT_PROPOSALS_PROMPT_MAX = 15;
+
+/** 案から作る作業項目の下書きに載せる、案を挙げた指摘の件数の上限。新しい監査から数える。 */
+export const AUDIT_PROPOSAL_DRAFT_FINDINGS_MAX = 3;
+
+/** 下書きに載せる、指摘の見出しの長さの上限(コードポイントの数)。超えたら先頭だけを残す。 */
+export const AUDIT_PROPOSAL_DRAFT_FINDING_TITLE_MAX = 120;
+
+/** 下書きに載せる、指摘の本文の長さの上限(コードポイントの数)。超えたら先頭だけを残す。 */
+export const AUDIT_PROPOSAL_DRAFT_FINDING_BODY_MAX = 600;
+
+/**
+ * 下書きの説明の長さの上限(UTF-16 の単位の数)。
+ *
+ * 超えるときは、古い指摘から、まるごと省く。1件を、途中で切らない。
+ * 見出しと本文の上限と、指摘の件数の上限で、先頭の1件は、いつもこの上限に収まる。
+ */
+export const AUDIT_PROPOSAL_DRAFT_MAX = 4000;
 
 /** 改善の案1つの、全期間の数え方。頼みの文に載せる案を選ぶのに使う。 */
 export type KnownAuditProposal = {
@@ -124,6 +142,23 @@ export type AuditSightingRow = {
   readonly at: Date;
 };
 
+/** 改善の案に結んだ作業項目。 */
+type AuditProposalLinkedItem = {
+  readonly id: string;
+  readonly number: number;
+  readonly status: WorkItemStatus;
+};
+
+/**
+ * 改善の案に結んだ、生きている作業項目。案ごとに1つで、いちばん新しく結んだもの。
+ *
+ * 生きているとは、削除の印がなく、中止でもないこと。完了は生きている。
+ */
+export type AuditProposalLink = {
+  readonly proposalNumber: number;
+  readonly workItem: AuditProposalLinkedItem;
+};
+
 /** 期間の中の、監査の数。 */
 export type AuditCounts = {
   /** 期間に足した監査の数。結論が出ていないものも含む。 */
@@ -163,6 +198,8 @@ type AuditProposalEntry = {
   readonly lastAt: Date;
   /** 根拠。新しい順。 */
   readonly evidence: readonly AuditProposalEvidence[];
+  /** 結んだ、生きている作業項目のうち、いちばん新しいもの。なければ null。 */
+  readonly workItem: AuditProposalLinkedItem | null;
 };
 
 /** 期間の、監査の数と、改善の案の一覧。 */
@@ -185,6 +222,7 @@ function heavier(a: AuditSightingRow, b: AuditSightingRow): AuditSightingRow {
 // 1つの案の記録から、一覧の1行を作る。記録は、1件以上ある。
 function toEntry(
   rows: readonly [AuditSightingRow, ...AuditSightingRow[]],
+  workItem: AuditProposalLinkedItem | null,
 ): AuditProposalEntry {
   const [first] = rows;
   const perAudit = new Map<string, AuditSightingRow>();
@@ -224,6 +262,7 @@ function toEntry(
     firstAt,
     lastAt,
     evidence,
+    workItem,
   };
 }
 
@@ -233,11 +272,14 @@ function toEntry(
  * 回数は、その案を挙げた監査の数である。同じ監査の中で、同じ案に当たった指摘が2件あっても、1回と数える。
  * 指摘を挙げられていない案は、期間の中に記録がないので、一覧に出ない。
  *
- * @param input `audits` は期間の監査の数。`rows` は期間の中の指摘の記録。
+ * 結んだ作業項目(`links`)は、案の番号で引いて、案に添える。期間では絞らない。
+ *
+ * @param input `audits` は期間の監査の数。`rows` は期間の中の指摘の記録。`links` は、案に結んだ、生きている作業項目。
  */
 export function summarizeAuditProposals(input: {
   readonly audits: AuditCounts;
   readonly rows: readonly AuditSightingRow[];
+  readonly links: readonly AuditProposalLink[];
 }): AuditProposalReport {
   const grouped = new Map<number, [AuditSightingRow, ...AuditSightingRow[]]>();
   for (const row of input.rows) {
@@ -248,7 +290,14 @@ export function summarizeAuditProposals(input: {
   return {
     audits: input.audits,
     proposals: [...grouped.values()]
-      .map(toEntry)
+      .map((rows) =>
+        toEntry(
+          rows,
+          input.links.find(
+            (link) => link.proposalNumber === rows[0].proposalNumber,
+          )?.workItem ?? null,
+        ),
+      )
       .sort(
         (a, b) =>
           b.count - a.count ||

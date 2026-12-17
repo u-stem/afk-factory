@@ -172,8 +172,8 @@ const IDS = {
 };
 
 describe("buildScenarios", () => {
-  test("takes 728 shots by default", () => {
-    expect(buildScenarios({}).length).toBe(728);
+  test("takes 732 shots by default", () => {
+    expect(buildScenarios({}).length).toBe(732);
   });
 
   test("never takes the same shot twice", () => {
@@ -631,7 +631,7 @@ describe("buildScenarios", () => {
   });
 
   test("shoots every page in the requested accent", () => {
-    expect(buildScenarios({ accent: "yellow" }).length).toBe(714);
+    expect(buildScenarios({ accent: "yellow" }).length).toBe(718);
   });
 
   test("uses the requested width for the accent sweep too", () => {
@@ -884,15 +884,16 @@ describe("scenarioName", () => {
     ]);
   });
 
-  test.each(["audit-evidence-open", "audit-dismissed-open"] as const)(
-    "opens %s on the proposals",
-    (opener) => {
-      const paths = buildScenarios({})
-        .filter((s) => s.opener === opener)
-        .map((s) => s.path);
-      expect(new Set(paths)).toEqual(new Set(["/proposals"]));
-    },
-  );
+  test.each([
+    "audit-evidence-open",
+    "audit-dismissed-open",
+    "audit-add-open",
+  ] as const)("opens %s on the proposals", (opener) => {
+    const paths = buildScenarios({})
+      .filter((s) => s.opener === opener)
+      .map((s) => s.path);
+    expect(new Set(paths)).toEqual(new Set(["/proposals"]));
+  });
 
   test("picks the last bucket of the chart on both tabs of the stats", () => {
     const paths = buildScenarios({})

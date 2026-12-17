@@ -1,3 +1,4 @@
+import type { AuditProposalLinkStore } from "@/server/application/ports/audit-proposal-link-store";
 import type { Clock } from "@/server/application/ports/clock";
 import type { IdGenerator } from "@/server/application/ports/id-generator";
 import type { ProductRepository } from "@/server/application/ports/product-repository";
@@ -21,6 +22,11 @@ type AddWorkItemInput = {
   readonly causedBy?: string | null | undefined;
   /** パターン。省くか null なら、種別の既定のパターンを使う。選べるのは、種別が選べるパターンだけ。 */
   readonly pattern?: string | null | undefined;
+  /**
+   * 足す項目を結ぶ、改善の案の番号。省くと結ばない。案がなければ、足さずに断る。
+   * 案の行の「作業項目を足す」から足すときだけ、画面が渡す。MCP の入口は渡せない。
+   */
+  readonly auditProposal?: number | undefined;
 };
 
 /**
@@ -44,12 +50,16 @@ export type AddWorkItem = (
  * 返す関数は、値の形（文字列か、配列か）を呼び出し側が検査済みであるとする。
  * ここで検査するのは、値が決まりに合うかどうかと、入口がパターンを選べるか(MCP の入口は選べない)だけである。
  *
- * @param deps 保存先、プロダクトの保存先、時刻と ID の ports。プロダクトの保存先は、送られたプロダクトが生きているかと、リポジトリがそのプロダクトにあるかを確かめるのに使う。保存先は、原因の項目を引くのにも使う。
+ * 改善の案の番号(`auditProposal`)を渡されたときは、項目と案との結びを、1つのトランザクションで書く。案の扱いは変えない。
+ * 案がなければ、何も書かず、`auditProposal` の `invalid_value` で断る。
+ *
+ * @param deps 保存先、プロダクトの保存先、時刻と ID の ports。プロダクトの保存先は、送られたプロダクトが生きているかと、リポジトリがそのプロダクトにあるかを確かめるのに使う。保存先は、原因の項目を引くのにも使う。`links` は、案との結びを書く保存先。
  * @returns 値が決まりに合えば、入口と状態を付けて保存し、ID を返す。合わなければ理由をすべて返す関数。
  */
 export function createAddWorkItem(deps: {
   readonly repository: WorkItemRepository;
   readonly products: Pick<ProductRepository, "findById">;
+  readonly links: AuditProposalLinkStore;
   readonly clock: Clock;
   readonly idGenerator: IdGenerator;
 }): AddWorkItem {
@@ -59,6 +69,13 @@ export function createAddWorkItem(deps: {
     // 「設計から始める」「要件から始める」を選ぶと、設計や要件の費用と時間がかかるので、エージェントが自分で決められないようにするため。
     if (entry.source === "mcp" && input.pattern !== undefined) {
       return { ok: false, errors: [{ field: "pattern", code: "locked" }] };
+    }
+    // 改善の案との結びも、MCP の入口は持てない。人が案の行から足す操作なので、エージェントが自分で結べないようにする。
+    if (entry.source === "mcp" && input.auditProposal !== undefined) {
+      return {
+        ok: false,
+        errors: [{ field: "auditProposal", code: "locked" }],
+      };
     }
     // 決まりに合うと分かってから、ID と時刻を使う。合わない入力で ID を使い切らないため。
     // bun:sqlite は同期で、このユースケースも同期で走る。確かめてから書くまでに、プロダクトは消されない。
@@ -70,7 +87,20 @@ export function createAddWorkItem(deps: {
       source: entry.source,
       status: entry.status ?? "todo",
     });
-    deps.repository.add(item);
-    return { ok: true, value: { id: item.id } };
+    if (input.auditProposal === undefined) {
+      deps.repository.add(item);
+      return { ok: true, value: { id: item.id } };
+    }
+    // 案があるかの確かめと、項目と結びの書き込みは、保存先が1つのトランザクションで行う。確かめてから書くまでに、案は消えない(案は消さない)。
+    const linked = deps.links.addLinkedWorkItem({
+      item,
+      proposalNumber: input.auditProposal,
+    });
+    return linked
+      ? { ok: true, value: { id: item.id } }
+      : {
+          ok: false,
+          errors: [{ field: "auditProposal", code: "invalid_value" }],
+        };
   };
 }

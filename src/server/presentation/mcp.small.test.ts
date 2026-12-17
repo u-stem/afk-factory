@@ -1197,6 +1197,14 @@ describe("tools/list", () => {
     );
   });
 
+  test("does not offer the audit proposal in add_work_item", async () => {
+    const tool = (await listTools()).find(
+      (entry) => entry.name === "add_work_item",
+    );
+
+    expect(tool?.inputSchema.properties).not.toHaveProperty("auditProposal");
+  });
+
   test("does not offer the cause in check_work_item", async () => {
     const tool = (await listTools()).find(
       (entry) => entry.name === "check_work_item",
@@ -1635,6 +1643,30 @@ describe("tools/call: the use case behind each tool", () => {
     await callTool(useCases, "add_work_item", {
       title: "Add it",
       pattern: "design_first",
+    });
+
+    expect(calls).toEqual([
+      [
+        "addWorkItem",
+        {
+          title: "Add it",
+          kind: "feature",
+          description: "",
+          productId: null,
+          repository: null,
+          causedBy: null,
+        },
+        "todo",
+      ],
+    ]);
+  });
+
+  test("ignores an audit proposal sent to add_work_item", async () => {
+    const { useCases, calls } = fakeUseCases();
+
+    await callTool(useCases, "add_work_item", {
+      title: "Add it",
+      auditProposal: 3,
     });
 
     expect(calls).toEqual([

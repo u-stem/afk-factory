@@ -20,11 +20,13 @@ export const addWorkItemBody = z.object({
 // `hold` を真にすると、保留で作る。作ってから保留にする間に、自動の着手が始めないようにするため。省くと待機中にする。
 // `causedBy` は、原因の項目の ID で、省くか null なら結ばない。結べるかは domain が見る。足す前の確かめ(`addWorkItemBody`)には持たせない。確かめは、原因の項目を使わないため。
 // `pattern` は、人が選ぶパターンで、省くか null なら種別の既定のパターンを使う。選べるかは domain が見る。MCP の入口は、パターンを選ばせない。
+// `auditProposal` は、改善の案の番号で、省くと結ばない。案の行の「作業項目を足す」から足すときだけ、画面が送る。案があるかは、保存先が見る。MCP の入口は、この定義を使わないので、結べない。
 export const addWorkItemApiBody = addWorkItemBody.extend({
   source: z.literal("cli").optional(),
   hold: z.boolean().optional(),
   causedBy: entityId.nullable().optional(),
   pattern: z.string().nullable().optional(),
+  auditProposal: z.number().int().positive().optional(),
 });
 
 // 送った項目だけを変える。省いた項目は変えない。プロダクトの null は「未定にする」で、省くのとは違う。

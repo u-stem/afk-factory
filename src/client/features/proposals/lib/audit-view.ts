@@ -6,6 +6,7 @@ import {
   NO_AUDIT_PROPOSALS_TEXT,
 } from "@/shared/audit-proposal-text";
 import { formatDate, formatDateTime } from "@/shared/date-format";
+import { STATUS_LABELS } from "@/shared/work-item-labels";
 
 /**
  * 案が1件もないときに、一覧の代わりに出す文を決める。
@@ -162,6 +163,60 @@ export const TREATMENT_FAILURE_TEXT =
  */
 export function dismissedText(number: number): string {
   return `案 #${number} を見送りました。`;
+}
+
+/** 作業項目の下書きを作れなかったときに、エラーのトーストで知らせる文。 */
+export const DRAFT_FAILURE_TEXT =
+  "作業項目の下書きを作れませんでした。もう一度お試しください。";
+
+/** 案の行から作業項目を足すボタンの名前と、下書きを作っている間に読み上げに足す文。 */
+export const ADD_FROM_PROPOSAL_TEXTS = {
+  button: "作業項目を足す",
+  pending: "下書きを作成中",
+} as const;
+
+/**
+ * 案の行の、作業項目の操作。
+ *
+ * - `none`: 何も出さない
+ * - `add`: 「作業項目を足す」のボタンを出す
+ * - `link`: 結んだ作業項目へのリンクを出す。`number` は番号(`#93`)、`status` は状態の表示名(`待機中`)
+ */
+export type ProposalAction =
+  | { readonly kind: "none" }
+  | { readonly kind: "add" }
+  | {
+      readonly kind: "link";
+      readonly id: string;
+      readonly number: string;
+      readonly status: string;
+    };
+
+/**
+ * 案の行に出す、作業項目の操作を決める。
+ *
+ * 見送った案の区画の行は、何も出さない。畳んだ区画は、案を読み返す場所で、足す場所ではないため。
+ * 一覧の行は、結んだ、生きている作業項目があれば、扱いによらず、そのリンクを出す。
+ * なければ、扱いが「対応する」の行だけが、ボタンを出す。扱いは、選択欄と同じ、結果を待たずに替わる見た目の値で決める。
+ * ボタンが、保存の失敗で戻る前の扱いに応じて、出入りするのを、選択欄と同じ動きにするため。
+ *
+ * @param input `section` は行を置く区画。`treatment` は選択欄の見た目の扱い。`workItem` は結んだ作業項目で、なければ null。
+ */
+export function proposalAction(input: {
+  readonly section: "live" | "dismissed";
+  readonly treatment: AuditProposalTreatment;
+  readonly workItem: AuditProposal["workItem"];
+}): ProposalAction {
+  if (input.section === "dismissed") return { kind: "none" };
+  if (input.workItem !== null) {
+    return {
+      kind: "link",
+      id: input.workItem.id,
+      number: `#${input.workItem.number}`,
+      status: STATUS_LABELS[input.workItem.status],
+    };
+  }
+  return input.treatment === "accepted" ? { kind: "add" } : { kind: "none" };
 }
 
 /**

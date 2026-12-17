@@ -7,11 +7,13 @@ import {
   DisclosureBody,
   DisclosureButton,
 } from "@/client/features/proposals/components/audit-disclosure";
+import { AuditProposalWorkItem } from "@/client/features/proposals/components/audit-proposal-work-item";
 import { AuditTreatmentSelect } from "@/client/features/proposals/components/audit-treatment-select";
 import { useAuditTreatment } from "@/client/features/proposals/hooks/use-audit-treatment";
 import {
   type EvidenceLine,
   evidenceLines,
+  proposalAction,
   proposalFacts,
   type PullRequestView,
   treatmentTone,
@@ -60,25 +62,35 @@ function EvidenceItem({ line }: { line: EvidenceLine }) {
  * 改善の案の画面の、案1つの行。
  *
  * 左に回数、真ん中に題と、番号、重さ、防げた段、最後に挙がった日、右に扱いの選択欄を置く。
- * 狭い幅では、選択欄を題の下へ移す。
+ * 選択欄の下に、作業項目の操作を置く(`AuditProposalWorkItem`)。
+ * 狭い幅では、選択欄と、その下の操作を、題の下へ移す。
  * 根拠(案を挙げた監査と、見直した PR)は、行の下の開閉の見出しで開く。
  * 扱いは、選んだらすぐ見た目を変える(`useAuditTreatment`)。
  *
  * @param props.proposal 案。
  * @param props.now 今の時刻。年を書くかを決めるのに使う。
+ * @param props.section 行を置く区画。見送った案の区画の行は、作業項目の操作を出さない。
  */
 export function AuditProposalRow({
   proposal,
   now,
+  section,
 }: {
   proposal: AuditProposal;
   now: Date;
+  section: "live" | "dismissed";
 }) {
   const [open, setOpen] = useState(false);
   const bodyId = useId();
   const treatment = useAuditTreatment(proposal.number, proposal.treatment);
   const facts = proposalFacts(proposal, now, undefined);
   const tone = treatmentTone(treatment.value);
+  // 選択欄と同じ、結果を待たずに替わる扱いで決める。ボタンが、選択欄と同時に出入りするため。
+  const action = proposalAction({
+    section,
+    treatment: treatment.value,
+    workItem: proposal.workItem,
+  });
   return (
     <li className="border-t border-border/60 py-3 first:border-t-0">
       <div className="flex flex-col gap-2 @xl:flex-row @xl:items-start @xl:gap-4">
@@ -106,13 +118,14 @@ export function AuditProposalRow({
             </p>
           </div>
         </div>
-        <div className="pl-[3.25rem] @xl:pl-0">
+        <div className="flex flex-col gap-1 pl-[3.25rem] @xl:pl-0">
           <AuditTreatmentSelect
             number={proposal.number}
             value={treatment.value}
             bold={tone.selectBold}
             onChange={(next) => void treatment.choose(next)}
           />
+          <AuditProposalWorkItem number={proposal.number} action={action} />
         </div>
       </div>
       <div className="pl-[3.25rem]">

@@ -136,14 +136,75 @@ describe("seedAuditHistory", () => {
     expect(proposalOf(title)?.treatment).toBe("dismissed");
   });
 
-  test("leaves the other proposals undecided", () => {
+  test("accepts the proposal about the failed checks too", () => {
     addPullRequests(3);
 
     seedAuditHistory(db, NOW);
 
     expect(proposalOf("検証の失敗を、入力待ちの前に直させる")?.treatment).toBe(
-      "open",
+      "accepted",
     );
+  });
+
+  test("leaves the proposal that was not decided undecided", () => {
+    addPullRequests(3);
+
+    seedAuditHistory(db, NOW);
+
+    expect(
+      proposalOf("期待値を変えたテストを、レビューの必須の指摘にする")
+        ?.treatment,
+    ).toBe("open");
+  });
+
+  test("links no work item to the accepted proposal about the body of the pull request, so that its button shows", () => {
+    addPullRequests(3);
+
+    seedAuditHistory(db, NOW);
+
+    expect(report().links.map((link) => link.proposalNumber)).not.toContain(
+      proposalOf("PR の本文に、変更の理由を書かせる")?.proposalNumber,
+    );
+  });
+
+  test("links a work item to the accepted proposal about the failed checks, so that its link shows", () => {
+    addPullRequests(3);
+
+    seedAuditHistory(db, NOW);
+
+    expect<unknown>(report().links.map((link) => link.proposalNumber)).toEqual([
+      proposalOf("検証の失敗を、入力待ちの前に直させる")?.proposalNumber,
+    ]);
+  });
+
+  test("finishes the linked work item, so that it changes no other list", () => {
+    addPullRequests(3);
+
+    seedAuditHistory(db, NOW);
+
+    expect(report().links[0]?.workItem.status).toBe("done");
+  });
+
+  test("writes the report of each audit, so that the draft reads the findings from it", () => {
+    addPullRequests(3);
+
+    seedAuditHistory(db, NOW);
+    const draft = createSqliteAuditProposalStore(db).draftSource(
+      proposalOf("PR の本文に、変更の理由を書かせる")?.proposalNumber ?? 0,
+    );
+    const texts = createSqliteAuditProposalStore(db).findingTexts(
+      draft?.sightings.map(({ workItemId, findingIndex, severity }) => ({
+        workItemId,
+        findingIndex,
+        severity,
+      })) ?? [],
+    );
+
+    // 空の並びの `every` は true を返す。案や報告がなくなっても通らないように、件数も確かめる。
+    expect(
+      texts.length > 0 &&
+        texts.every((text) => text?.title.includes("PR の本文")),
+    ).toBe(true);
   });
 
   test("leaves proposals undecided, so that the sidebar shows a count in every shot", () => {
@@ -157,11 +218,6 @@ describe("seedAuditHistory", () => {
           .rows.filter((row) => row.treatment === "open")
           .map((row) => row.title),
       ),
-    ).toEqual(
-      new Set([
-        "期待値を変えたテストを、レビューの必須の指摘にする",
-        "検証の失敗を、入力待ちの前に直させる",
-      ]),
-    );
+    ).toEqual(new Set(["期待値を変えたテストを、レビューの必須の指摘にする"]));
   });
 });

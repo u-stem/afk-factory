@@ -31,10 +31,8 @@ import {
   riskReasonLabel,
 } from "@/server/domain/risk-tier";
 import {
+  cleanUntrustedText,
   fenceUntrusted,
-  stripHiddenHtml,
-  stripInvisibleCharacters,
-  truncateText,
 } from "@/server/domain/untrusted-text";
 import {
   DESCRIPTION_MAX_LENGTH,
@@ -287,23 +285,6 @@ function ciText(ci: PostMergeCi | null): string {
   }
 }
 
-// 信頼しない文を、区切りに入れる前に整える。見えない文字を除き、長ければ先頭を残す。
-function cleaned(
-  text: string,
-  max: number,
-): {
-  readonly text: string;
-  readonly truncated: boolean;
-  readonly cutToEnd: boolean;
-} {
-  // 描画されない HTML も除く。元の項目の画面では見えず、エージェントにだけ渡る文を、運べないようにするため。
-  const visible = stripHiddenHtml(stripInvisibleCharacters(text));
-  return {
-    ...truncateText(visible.text, max, "start"),
-    cutToEnd: visible.cutToEnd,
-  };
-}
-
 // 区切りの外に書く、元の項目の文を整えたときの注記。何もなければ空の並び。
 function notesOf(
   noun: string,
@@ -491,8 +472,11 @@ export function mergedAuditText(
 ): { readonly title: string; readonly description: string } {
   const { candidate, evidence, repository, proposals } = input;
   const reference = `${repository}#${candidate.prNumber}`;
-  const original = cleaned(evidence.originalTitle, ORIGINAL_TITLE_MAX);
-  const description = cleaned(
+  const original = cleanUntrustedText(
+    evidence.originalTitle,
+    ORIGINAL_TITLE_MAX,
+  );
+  const description = cleanUntrustedText(
     evidence.originalDescription,
     ORIGINAL_DESCRIPTION_MAX,
   );

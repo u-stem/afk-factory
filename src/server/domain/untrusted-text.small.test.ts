@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 
 import {
+  cleanUntrustedText,
   fenceUntrusted,
   stripControlCharacters,
   stripHiddenHtml,
@@ -275,5 +276,31 @@ describe("stripHiddenHtml", () => {
     const startedAt = performance.now();
     stripHiddenHtml(text);
     expect(performance.now() - startedAt).toBeLessThan(500);
+  });
+});
+
+describe("cleanUntrustedText", () => {
+  test("removes invisible characters", () => {
+    expect(cleanUntrustedText("a\u202Eb", 10).text).toBe("ab");
+  });
+
+  test("removes hidden HTML", () => {
+    expect(cleanUntrustedText("a<!-- hidden -->b", 10).text).toBe("ab");
+  });
+
+  test("reports a construct that is not closed", () => {
+    expect(cleanUntrustedText("a<!-- hidden", 10).cutToEnd).toBe(true);
+  });
+
+  test("keeps the start of a long text", () => {
+    expect(cleanUntrustedText("abcdef", 3).text).toBe("abc");
+  });
+
+  test("reports that a long text was cut", () => {
+    expect(cleanUntrustedText("abcdef", 3).truncated).toBe(true);
+  });
+
+  test("does not report a cut for a short text", () => {
+    expect(cleanUntrustedText("abc", 3).truncated).toBe(false);
   });
 });

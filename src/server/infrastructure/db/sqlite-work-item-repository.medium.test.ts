@@ -14,6 +14,7 @@ import {
 import {
   auditProposals,
   auditProposalSightings,
+  auditProposalWorkItems,
   audits,
   changeRequestEntries,
   changeRequests,
@@ -1578,6 +1579,30 @@ describe("number", () => {
 
     expect(
       db.values(sql`SELECT work_item_id FROM audit_proposal_sightings`),
+    ).toEqual([["alive"]]);
+  });
+
+  // 案から足した作業項目の結びも、作業項目を指すので、作業項目より先に消す。案そのものは残す。
+  test("purges the links to the proposals of the purged items and keeps the others", () => {
+    const repository = deletedAroundThreshold();
+    db.insert(auditProposals)
+      .values({
+        title: "Show the diff",
+        stage: "レビュー",
+        treatment: "open",
+        createdAt: CREATED_AT,
+      })
+      .run();
+    for (const id of ["before", "alive"]) {
+      db.insert(auditProposalWorkItems)
+        .values({ workItemId: id, proposalNumber: 1, createdAt: CREATED_AT })
+        .run();
+    }
+
+    repository.purgeDeletedBefore(THRESHOLD.getTime(), NOW_MS);
+
+    expect(
+      db.values(sql`SELECT work_item_id FROM audit_proposal_work_items`),
     ).toEqual([["alive"]]);
   });
 

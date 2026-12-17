@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { eq, sql } from "drizzle-orm";
 
 import type { AuditSighting } from "@/server/domain/audit-attribution";
+import type { InvestigationReport } from "@/server/domain/investigation";
 import type { MetricsPeriod } from "@/server/domain/metrics";
 import type { NewWorkItem } from "@/server/domain/work-item";
 import {
@@ -15,6 +16,7 @@ import {
   audits,
   runs,
 } from "@/server/infrastructure/db/schema";
+import { createSqliteAuditProposalLinkStore } from "@/server/infrastructure/db/sqlite-audit-proposal-link-store";
 import { createSqliteAuditProposalStore } from "@/server/infrastructure/db/sqlite-audit-proposal-store";
 import { createSqliteRunRepository } from "@/server/infrastructure/db/sqlite-run-repository";
 import { createSqliteWorkItemRepository } from "@/server/infrastructure/db/sqlite-work-item-repository";
@@ -988,5 +990,441 @@ describe("setTreatment", () => {
     report("a1", [sighting()]);
 
     expect(store().read(ALL).rows[0]?.workItemId).toBe("a1");
+  });
+});
+
+// 案から足した項目。結びと一緒に書く。
+function linkedItem(id: string, createdAt: Date): NewWorkItem {
+  return {
+    id,
+    title: `Title of ${id}`,
+    kind: "chore",
+    description: "",
+    productId: null,
+    repository: null,
+    source: "ui",
+    status: "todo",
+    causedBy: null,
+    pattern: null,
+    createdAt,
+    updatedAt: createdAt,
+  };
+}
+
+function link(id: string, proposalNumber: number, createdAt: Date) {
+  return createSqliteAuditProposalLinkStore(db).addLinkedWorkItem({
+    item: linkedItem(id, createdAt),
+    proposalNumber,
+  });
+}
+
+describe("the work item that is linked to a proposal", () => {
+  function linkOf(number: number) {
+    return store()
+      .read(ALL)
+      .links.find((found) => found.proposalNumber === number);
+  }
+
+  test("reads no link for a proposal that nobody linked", () => {
+    addAudit("a1");
+    report("a1", [sighting()]);
+
+    expect(store().read(ALL).links).toEqual([]);
+  });
+
+  test("reads the id, the number and the status of the linked item", () => {
+    addAudit("a1");
+    report("a1", [sighting()]);
+    link("w1", 1, T2);
+
+    expect(linkOf(1)?.workItem).toEqual({
+      id: "w1",
+      number: 3,
+      status: "todo",
+    });
+  });
+
+  test("reads the newest of the linked items", () => {
+    addAudit("a1");
+    report("a1", [sighting()]);
+    link("w1", 1, T2);
+    link("w2", 1, T3);
+
+    expect(linkOf(1)?.workItem.id).toBe("w2");
+  });
+
+  test("reads the item with the larger number when the times are equal", () => {
+    addAudit("a1");
+    report("a1", [sighting()]);
+    link("w1", 1, T2);
+    link("w2", 1, T2);
+
+    expect(linkOf(1)?.workItem.id).toBe("w2");
+  });
+
+  test("skips an item that was marked as deleted", () => {
+    addAudit("a1");
+    report("a1", [sighting()]);
+    link("w1", 1, T2);
+    link("w2", 1, T3);
+    items().markDeleted("w2", T3);
+
+    expect(linkOf(1)?.workItem.id).toBe("w1");
+  });
+
+  test("skips an item that was canceled", () => {
+    addAudit("a1");
+    report("a1", [sighting()]);
+    link("w1", 1, T2);
+    db.run(sql`UPDATE work_items SET status = 'canceled' WHERE id = 'w1'`);
+
+    expect(linkOf(1)).toBeUndefined();
+  });
+
+  test("keeps an item that is done", () => {
+    addAudit("a1");
+    report("a1", [sighting()]);
+    link("w1", 1, T2);
+    db.run(sql`UPDATE work_items SET status = 'done' WHERE id = 'w1'`);
+
+    expect(linkOf(1)?.workItem.status).toBe("done");
+  });
+
+  test("reads the link of each proposal", () => {
+    addAudit("a1");
+    report("a1", [
+      sighting(),
+      sighting({
+        index: 1,
+        proposal: { kind: "new", title: "Another proposal" },
+      }),
+    ]);
+    link("w1", 2, T2);
+
+    expect(
+      store()
+        .read(ALL)
+        .links.map((found) => found.proposalNumber),
+    ).toEqual([2]);
+  });
+
+  test("reads the link whatever the period is", () => {
+    addAudit("a1");
+    report("a1", [sighting()]);
+    link("w1", 1, T2);
+
+    expect(store().read({ since: T3, until: null }).links).toHaveLength(1);
+  });
+
+  test("refuses a stored status that is not a word of the list", () => {
+    addAudit("a1");
+    report("a1", [sighting()]);
+    link("w1", 1, T2);
+    db.run(sql`UPDATE work_items SET status = 'odd' WHERE id = 'w1'`);
+
+    expect(() => store().read(ALL)).toThrow(
+      "Invalid audit proposal link row w1: status invalid_value",
+    );
+  });
+});
+
+describe("addLinkedWorkItem", () => {
+  test("adds the item and the link when the proposal exists", () => {
+    addAudit("a1");
+    report("a1", [sighting()]);
+
+    expect(link("w1", 1, T2)).toBe(true);
+  });
+
+  test("writes the link with the number of the proposal and the time of the item", () => {
+    addAudit("a1");
+    report("a1", [sighting()]);
+    link("w1", 1, T2);
+
+    expect(
+      db.values(
+        sql`SELECT work_item_id, proposal_number, created_at FROM audit_proposal_work_items`,
+      ),
+    ).toEqual([["w1", 1, T2.getTime()]]);
+  });
+
+  test("adds nothing when the proposal does not exist", () => {
+    expect(link("w1", 9, T2)).toBe(false);
+  });
+
+  test("does not add the item when the proposal does not exist", () => {
+    link("w1", 9, T2);
+
+    expect(items().findById("w1")).toBeUndefined();
+  });
+
+  test("does not change the treatment of the proposal", () => {
+    addAudit("a1");
+    report("a1", [sighting()]);
+    link("w1", 1, T2);
+
+    expect(proposalRows()[0]?.[3]).toBe("open");
+  });
+
+  test("adds nothing when the link cannot be written", () => {
+    addAudit("a1");
+    report("a1", [sighting()]);
+    link("w1", 1, T2);
+
+    expect(() => link("w1", 1, T3)).toThrow();
+  });
+});
+
+function reportOf(
+  findings: readonly { title: string; body: string }[],
+): InvestigationReport {
+  return {
+    overview: null,
+    conclusion: "Found.",
+    confidence: null,
+    confidenceReason: null,
+    findings: findings.map((finding) => ({ ...finding, references: [] })),
+    scope: [],
+    unverified: [],
+    nextSteps: [],
+    unstructured: false,
+    truncated: false,
+  };
+}
+
+// 監査の項目の実行に、報告を書く。
+function writeReport(
+  id: string,
+  written: InvestigationReport | string,
+  options: { attempt?: number; startedAt?: Date } = {},
+) {
+  const runRepository = createSqliteRunRepository(db);
+  const runId = `audit-run-${id}-${options.attempt ?? 1}`;
+  runRepository.add({
+    extensionRepository: null,
+    extensionSha: null,
+    id: runId,
+    workItemId: id,
+    attempt: options.attempt ?? 1,
+    repository: "acme/blog",
+    branch: `audit/${id}`,
+    startedAt: options.startedAt ?? T2,
+  });
+  if (typeof written === "string") {
+    db.update(runs).set({ report: written }).where(eq(runs.id, runId)).run();
+  } else {
+    runRepository.update(runId, { report: written });
+  }
+}
+
+describe("findingTexts", () => {
+  test("reads the title and the body at the position", () => {
+    addAudit("a1");
+    writeReport(
+      "a1",
+      reportOf([
+        { title: "【中】A", body: "a" },
+        { title: "【中】B", body: "b" },
+      ]),
+    );
+
+    expect(
+      store().findingTexts([
+        { workItemId: "a1", findingIndex: 1, severity: "moderate" },
+      ]),
+    ).toEqual([{ title: "【中】B", body: "b" }]);
+  });
+
+  test("returns the texts in the order that was asked", () => {
+    addAudit("a1");
+    addAudit("a2");
+    writeReport("a1", reportOf([{ title: "【中】A", body: "a" }]));
+    writeReport("a2", reportOf([{ title: "【中】C", body: "c" }]));
+
+    expect(
+      store()
+        .findingTexts([
+          { workItemId: "a2", findingIndex: 0, severity: "moderate" },
+          { workItemId: "a1", findingIndex: 0, severity: "moderate" },
+        ])
+        .map((text) => text?.title),
+    ).toEqual(["【中】C", "【中】A"]);
+  });
+
+  test("returns undefined for a position that is out of range", () => {
+    addAudit("a1");
+    writeReport("a1", reportOf([{ title: "【中】A", body: "a" }]));
+
+    expect(
+      store().findingTexts([
+        { workItemId: "a1", findingIndex: 5, severity: "moderate" },
+      ]),
+    ).toEqual([undefined]);
+  });
+
+  test("returns undefined for an audit that has no report", () => {
+    addAudit("a1");
+
+    expect(
+      store().findingTexts([
+        { workItemId: "a1", findingIndex: 0, severity: "moderate" },
+      ]),
+    ).toEqual([undefined]);
+  });
+
+  test("returns undefined for a report that cannot be read", () => {
+    addAudit("a1");
+    writeReport("a1", "not json");
+
+    expect(
+      store().findingTexts([
+        { workItemId: "a1", findingIndex: 0, severity: "moderate" },
+      ]),
+    ).toEqual([undefined]);
+  });
+
+  test("reads the report of the newest run that has one", () => {
+    addAudit("a1");
+    writeReport("a1", reportOf([{ title: "【中】Old", body: "o" }]), {
+      attempt: 1,
+      startedAt: T1,
+    });
+    writeReport("a1", reportOf([{ title: "【中】New", body: "n" }]), {
+      attempt: 2,
+      startedAt: T3,
+    });
+
+    expect(
+      store().findingTexts([
+        { workItemId: "a1", findingIndex: 0, severity: "moderate" },
+      ])[0]?.title,
+    ).toBe("【中】New");
+  });
+
+  test("reads the same audit for two positions", () => {
+    addAudit("a1");
+    writeReport(
+      "a1",
+      reportOf([
+        { title: "【中】A", body: "a" },
+        { title: "【中】B", body: "b" },
+      ]),
+    );
+
+    expect(
+      store()
+        .findingTexts([
+          { workItemId: "a1", findingIndex: 0, severity: "moderate" },
+          { workItemId: "a1", findingIndex: 1, severity: "moderate" },
+        ])
+        .map((text) => text?.title),
+    ).toEqual(["【中】A", "【中】B"]);
+  });
+
+  test("returns undefined when the finding at the position has another severity than the one that was recorded", () => {
+    addAudit("a1");
+    writeReport("a1", reportOf([{ title: "【軽微】Another", body: "x" }]));
+
+    expect(
+      store().findingTexts([
+        { workItemId: "a1", findingIndex: 0, severity: "moderate" },
+      ]),
+    ).toEqual([undefined]);
+  });
+
+  test("returns undefined when the finding at the position has no mark of severity", () => {
+    addAudit("a1");
+    writeReport("a1", reportOf([{ title: "No mark", body: "x" }]));
+
+    expect(
+      store().findingTexts([
+        { workItemId: "a1", findingIndex: 0, severity: "moderate" },
+      ]),
+    ).toEqual([undefined]);
+  });
+});
+
+describe("draftSource", () => {
+  test("returns undefined for a proposal that does not exist", () => {
+    expect(store().draftSource(1)).toBeUndefined();
+  });
+
+  test("reads the title and the stage of the proposal", () => {
+    addAudit("a1");
+    report("a1", [sighting()]);
+
+    expect(store().draftSource(1)).toMatchObject({
+      number: 1,
+      title: "Show the diff to the review",
+      stage: "レビュー",
+    });
+  });
+
+  test("reads where each finding was raised", () => {
+    addAudit("a1");
+    report("a1", [sighting({ index: 2 })]);
+
+    expect(store().draftSource(1)?.sightings).toEqual([
+      {
+        workItemId: "a1",
+        workItemNumber: 1,
+        pullRequest: "acme/blog#7",
+        findingIndex: 2,
+        severity: "moderate",
+        at: T2,
+      },
+    ]);
+  });
+
+  test("reads the findings of the audit that was marked as deleted", () => {
+    addAudit("a1");
+    report("a1", [sighting()]);
+    items().markDeleted("a1", T3);
+
+    expect(store().draftSource(1)?.sightings).toHaveLength(1);
+  });
+
+  test("reads only the findings of the proposal", () => {
+    addAudit("a1");
+    report("a1", [
+      sighting(),
+      sighting({
+        index: 1,
+        proposal: { kind: "new", title: "Another proposal" },
+      }),
+    ]);
+
+    expect(
+      store()
+        .draftSource(2)
+        ?.sightings.map((found) => found.findingIndex),
+    ).toEqual([1]);
+  });
+
+  test("reads a missing pull request as null", () => {
+    addAudit("a1", { pullRequest: false });
+    report("a1", [sighting()]);
+
+    expect(store().draftSource(1)?.sightings[0]?.pullRequest).toBeNull();
+  });
+
+  test("refuses a stored weight that is not a word of the list", () => {
+    addAudit("a1");
+    report("a1", [sighting()]);
+    db.update(auditProposalSightings).set({ severity: "heavy" }).run();
+
+    expect(() => store().draftSource(1)).toThrow(
+      "Invalid audit sighting row a1: severity invalid_value",
+    );
+  });
+
+  test("refuses a stored stage that is not a word of the list", () => {
+    addAudit("a1");
+    report("a1", [sighting()]);
+    db.update(auditProposals).set({ stage: "どこか" }).run();
+
+    expect(() => store().draftSource(1)).toThrow(
+      "Invalid audit proposal row 1: stage invalid_value",
+    );
   });
 });

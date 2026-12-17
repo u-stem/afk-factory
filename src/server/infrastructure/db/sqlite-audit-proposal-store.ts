@@ -1,4 +1,4 @@
-import { asc, eq, sql } from "drizzle-orm";
+import { and, asc, desc, eq, isNotNull, isNull, ne, sql } from "drizzle-orm";
 
 import type { AuditProposalStore } from "@/server/application/ports/audit-proposal-store";
 import {
@@ -7,26 +7,35 @@ import {
   isAuditPreventableStage,
   isAuditSeverity,
   proposalTitleKey,
+  readSeverity,
 } from "@/server/domain/audit-attribution";
 import {
+  type AuditProposalLink,
   type AuditSightingRow,
   isAuditProposalTreatment,
   type KnownAuditProposal,
 } from "@/server/domain/audit-proposal";
+import type { AuditDraftSighting } from "@/server/domain/audit-proposal-draft";
+import { isWorkItemStatus } from "@/server/domain/work-item";
 import type { AppDatabase } from "@/server/infrastructure/db/open-database";
 import { within } from "@/server/infrastructure/db/run-filters";
 import {
   auditProposals,
   auditProposalSightings,
+  auditProposalWorkItems,
   audits,
   runs,
   workItems,
 } from "@/server/infrastructure/db/schema";
+import { parseStoredReport } from "@/server/infrastructure/investigation-report";
 
 // 「問題なし」で完了にした監査の履歴の理由と、ファクトリー側の指摘を記録して完了にした理由と、確認待ちに回した理由。値は domain が決める(`StatusChangeReason`)。
 const AUDIT_CLEAN = "audit_clean";
 const AUDIT_RECORDED = "audit_recorded";
 const REPORTED = "reported";
+
+// 中止の状態。値は domain が決める(`WorkItemStatus`)。
+const CANCELED = "canceled";
 
 // drizzle の bun:sqlite のトランザクションの引数の型。
 type Transaction = Parameters<Parameters<AppDatabase["transaction"]>[0]>[0];
@@ -126,6 +135,38 @@ function checkedProposal(row: {
     );
   }
   return { stage, treatment };
+}
+
+// 案ごとに、結んだ、生きている作業項目のうち、いちばん新しく結んだ1件を返す。
+// 生きているとは、削除の印がなく、中止でないこと。結んだ時刻が同じなら、番号の大きい項目を選ぶ。
+function liveLinks(db: AppDatabase): readonly AuditProposalLink[] {
+  const newest = new Map<number, AuditProposalLink>();
+  const rows = db
+    .select({
+      proposalNumber: auditProposalWorkItems.proposalNumber,
+      id: workItems.id,
+      number: workItems.number,
+      status: workItems.status,
+    })
+    .from(auditProposalWorkItems)
+    .innerJoin(workItems, eq(workItems.id, auditProposalWorkItems.workItemId))
+    .where(and(isNull(workItems.deletedAt), ne(workItems.status, CANCELED)))
+    .orderBy(desc(auditProposalWorkItems.createdAt), desc(workItems.number))
+    .all();
+  for (const row of rows) {
+    if (newest.has(row.proposalNumber)) continue;
+    const { status } = row;
+    if (!isWorkItemStatus(status)) {
+      throw new Error(
+        `Invalid audit proposal link row ${row.id}: status invalid_value`,
+      );
+    }
+    newest.set(row.proposalNumber, {
+      proposalNumber: row.proposalNumber,
+      workItem: { id: row.id, number: row.number, status },
+    });
+  }
+  return [...newest.values()];
 }
 
 /**
@@ -272,7 +313,102 @@ export function createSqliteAuditProposalStore(
           unreadable: counted.reduce((sum, row) => sum + row.unreadable, 0),
         },
         rows,
+        links: liveLinks(db),
       };
+    },
+
+    draftSource(number) {
+      const proposal = db
+        .select()
+        .from(auditProposals)
+        .where(eq(auditProposals.number, number))
+        .get();
+      if (proposal === undefined) return undefined;
+      // `read` と同じ結合で、監査の項目と見直した PR を引く。
+      const sightings = db
+        .select({
+          workItemId: auditProposalSightings.workItemId,
+          workItemNumber: workItems.number,
+          repository: runs.repository,
+          prNumber: runs.prNumber,
+          findingIndex: auditProposalSightings.findingIndex,
+          severity: auditProposalSightings.severity,
+          at: auditProposalSightings.createdAt,
+        })
+        .from(auditProposalSightings)
+        .innerJoin(
+          workItems,
+          eq(workItems.id, auditProposalSightings.workItemId),
+        )
+        .leftJoin(
+          audits,
+          eq(audits.workItemId, auditProposalSightings.workItemId),
+        )
+        .leftJoin(runs, eq(runs.id, audits.runId))
+        .where(eq(auditProposalSightings.proposalNumber, number))
+        .orderBy(
+          asc(auditProposalSightings.createdAt),
+          asc(auditProposalSightings.workItemId),
+          asc(auditProposalSightings.findingIndex),
+        )
+        .all()
+        .map((row): AuditDraftSighting => {
+          const { severity } = row;
+          if (!isAuditSeverity(severity)) {
+            throw new Error(
+              `Invalid audit sighting row ${row.workItemId}: severity invalid_value`,
+            );
+          }
+          return {
+            workItemId: row.workItemId,
+            workItemNumber: row.workItemNumber,
+            pullRequest:
+              row.repository === null || row.prNumber === null
+                ? null
+                : `${row.repository}#${row.prNumber}`,
+            findingIndex: row.findingIndex,
+            severity,
+            at: row.at,
+          };
+        });
+      return {
+        number: proposal.number,
+        title: proposal.title,
+        ...checkedProposal(proposal),
+        sightings,
+      };
+    },
+
+    findingTexts(refs) {
+      // 監査の項目ごとに、報告を1回だけ読む。
+      const reports = new Map<string, ReturnType<typeof parseStoredReport>>();
+      return refs.map((ref) => {
+        let stored = reports.get(ref.workItemId);
+        if (stored === undefined) {
+          // 報告を持つ最新の実行の報告が、指摘の記録を書き直した報告である。
+          const run = db
+            .select({ report: runs.report })
+            .from(runs)
+            .where(
+              and(eq(runs.workItemId, ref.workItemId), isNotNull(runs.report)),
+            )
+            .orderBy(desc(runs.startedAt), desc(runs.attempt))
+            .limit(1)
+            .get();
+          stored = parseStoredReport(run?.report ?? null);
+          reports.set(ref.workItemId, stored);
+        }
+        if (stored.kind !== "report") return undefined;
+        const finding = stored.report.findings[ref.findingIndex];
+        // 位置の指摘が、記録した重さの指摘でなければ、報告が書き直されて、位置が動いている。別の指摘を引用しない。
+        if (
+          finding === undefined ||
+          readSeverity(finding.title) !== ref.severity
+        ) {
+          return undefined;
+        }
+        return { title: finding.title, body: finding.body };
+      });
     },
 
     openCount() {

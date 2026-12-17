@@ -6,6 +6,7 @@ import { getTableConfig, SQLiteSyncDialect } from "drizzle-orm/sqlite-core";
 import {
   auditProposals,
   auditProposalSightings,
+  auditProposalWorkItems,
   audits,
   changeRequestEntries,
   changeRequests,
@@ -234,6 +235,36 @@ describe("schema", () => {
 
   test("indexes the proposal of a sighting, which is a child column of a foreign key", () => {
     const { indexes } = getTableConfig(auditProposalSightings);
+
+    expect(
+      indexes.map((index) =>
+        index.config.columns.map((column) =>
+          "name" in column ? column.name : undefined,
+        ),
+      ),
+    ).toEqual([["proposal_number"]]);
+  });
+
+  test("refers to the work items and the proposals from the links of a proposal", () => {
+    const { foreignKeys } = getTableConfig(auditProposalWorkItems);
+
+    expect(
+      foreignKeys
+        .map((key) => getTableName(key.reference().foreignTable))
+        .sort(),
+    ).toEqual(["audit_proposals", "work_items"]);
+  });
+
+  test("keys a link by the work item, so that an item has one link", () => {
+    const { columns } = getTableConfig(auditProposalWorkItems);
+
+    expect(
+      columns.filter((column) => column.primary).map((column) => column.name),
+    ).toEqual(["work_item_id"]);
+  });
+
+  test("indexes the proposal of a link, which is a child column of a foreign key", () => {
+    const { indexes } = getTableConfig(auditProposalWorkItems);
 
     expect(
       indexes.map((index) =>

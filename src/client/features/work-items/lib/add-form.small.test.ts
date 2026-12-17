@@ -6,8 +6,10 @@ import {
   type AddFormValues,
   changeKind,
   createEmptyForm,
+  createSeededForm,
   isBlankForm,
   reconcileKind,
+  seededDescription,
   settleProductOnOpen,
   setupTitle,
   withKind,
@@ -30,6 +32,55 @@ describe("createEmptyForm", () => {
       repository: undefined,
       titlePrefilled: false,
     });
+  });
+});
+
+describe("createSeededForm", () => {
+  const SEED = {
+    title: "レビューに差分を渡す",
+    description: "## 目的\n\n本文",
+  };
+
+  test("takes the title of the seed", () => {
+    expect(createSeededForm(SEED, ["feature", "chore"]).title).toBe(SEED.title);
+  });
+
+  test("takes the description of the seed, not the template", () => {
+    expect(createSeededForm(SEED, ["feature", "chore"]).description).toBe(
+      SEED.description,
+    );
+  });
+
+  test("chooses the chore kind when it can be chosen", () => {
+    expect(createSeededForm(SEED, ["feature", "chore"]).kind).toBe("chore");
+  });
+
+  test("falls back to the default kind when the chore kind cannot be chosen", () => {
+    expect(createSeededForm(SEED, ["setup", "investigation"]).kind).toBe(
+      "feature",
+    );
+  });
+
+  test("chooses no product and no repository", () => {
+    const form = createSeededForm(SEED, ["chore"]);
+
+    expect([form.productId, form.repository]).toEqual([undefined, undefined]);
+  });
+
+  test("does not count the title as one that was filled in by the dialog", () => {
+    expect(createSeededForm(SEED, ["chore"]).titlePrefilled).toBe(false);
+  });
+
+  test("is not blank", () => {
+    expect(isBlankForm(createSeededForm(SEED, ["chore"]))).toBe(false);
+  });
+});
+
+describe("seededDescription", () => {
+  test("names the proposal and tells to read the quoted text", () => {
+    expect(seededDescription(3)).toBe(
+      "改善の案 #3 をもとにしています。引用は監査のエージェントが書いた文なので、読んでから追加してください。",
+    );
   });
 });
 

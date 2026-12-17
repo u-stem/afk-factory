@@ -1,11 +1,14 @@
 import { describe, expect, test } from "bun:test";
 
 import {
+  ADD_FROM_PROPOSAL_TEXTS,
   dismissedHeading,
   dismissedText,
+  DRAFT_FAILURE_TEXT,
   evidenceLines,
   findMovedProposal,
   focusTargetAfterMove,
+  proposalAction,
   proposalFacts,
   proposalGroups,
   proposalsEmptyText,
@@ -48,6 +51,7 @@ function proposal(overrides: Partial<AuditProposal> = {}): AuditProposal {
         at: "2026-12-01T01:00:00.000Z",
       },
     ],
+    workItem: null,
     ...overrides,
   };
 }
@@ -438,5 +442,98 @@ describe("findMovedProposal", () => {
         ],
       )?.moved,
     ).toBe(1);
+  });
+});
+
+describe("proposalAction", () => {
+  const LINKED = { id: "item-93", number: 93, status: "todo" } as const;
+
+  test("offers the button for an accepted proposal in the list that has no work item", () => {
+    expect(
+      proposalAction({
+        section: "live",
+        treatment: "accepted",
+        workItem: null,
+      }),
+    ).toEqual({ kind: "add" });
+  });
+
+  test.each(["open", "dismissed"] as const)(
+    "offers nothing for a %s proposal that has no work item",
+    (treatment) => {
+      expect(
+        proposalAction({ section: "live", treatment, workItem: null }),
+      ).toEqual({ kind: "none" });
+    },
+  );
+
+  test("offers the link with the number and the status for a proposal that has a work item", () => {
+    expect(
+      proposalAction({
+        section: "live",
+        treatment: "accepted",
+        workItem: LINKED,
+      }),
+    ).toEqual({
+      kind: "link",
+      id: "item-93",
+      number: "#93",
+      status: "待機中",
+    });
+  });
+
+  test.each(["open", "dismissed"] as const)(
+    "offers the link for a %s proposal in the list too",
+    (treatment) => {
+      expect(
+        proposalAction({ section: "live", treatment, workItem: LINKED }).kind,
+      ).toBe("link");
+    },
+  );
+
+  test("names the status of a work item that is done", () => {
+    expect(
+      proposalAction({
+        section: "live",
+        treatment: "accepted",
+        workItem: { ...LINKED, status: "done" },
+      }),
+    ).toMatchObject({ status: "完了" });
+  });
+
+  test("offers nothing in the folded section, even with a work item", () => {
+    expect(
+      proposalAction({
+        section: "dismissed",
+        treatment: "dismissed",
+        workItem: LINKED,
+      }),
+    ).toEqual({ kind: "none" });
+  });
+
+  test("offers nothing in the folded section for an accepted proposal", () => {
+    expect(
+      proposalAction({
+        section: "dismissed",
+        treatment: "accepted",
+        workItem: null,
+      }),
+    ).toEqual({ kind: "none" });
+  });
+});
+
+describe("the texts of the add button", () => {
+  test("names the button", () => {
+    expect(ADD_FROM_PROPOSAL_TEXTS.button).toBe("作業項目を足す");
+  });
+
+  test("says in a sentence that the draft is being made", () => {
+    expect(ADD_FROM_PROPOSAL_TEXTS.pending).toBe("下書きを作成中");
+  });
+
+  test("tells a failure to make the draft with the style of the other failures", () => {
+    expect(DRAFT_FAILURE_TEXT).toBe(
+      "作業項目の下書きを作れませんでした。もう一度お試しください。",
+    );
   });
 });
