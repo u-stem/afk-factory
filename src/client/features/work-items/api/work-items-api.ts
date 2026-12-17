@@ -1,6 +1,6 @@
 import { hc, type InferRequestType, type InferResponseType } from "hono/client";
 
-import { readFieldErrors, toActionResult } from "@/client/lib/api-result";
+import { settle, toFieldErrors } from "@/client/lib/api-result";
 import { RequestFailure, sendRequest } from "@/client/lib/request-failure";
 import type { AppType } from "@/server/presentation/api";
 import {
@@ -46,6 +46,7 @@ import type {
   WorkLogEntry,
 } from "@/shared/api-types";
 import { byDocument, type GateDocument } from "@/shared/gate-document-text";
+import { noBody, tolerant, unexpectedStatus } from "@/shared/response-reading";
 
 // 応答の型は、`afkctl` と同じ `shared/api-types` から導く。この機能の部品が、ここから読めるようにする。
 export type {
@@ -74,6 +75,31 @@ export type FinishedWorkItemPage = FinishedList;
 // 同じオリジンの API を呼ぶ。`/api/work-items` のような、オリジンからのパスになる。
 const workItems = hc<AppType>("/").api["work-items"];
 const repositorySetups = hc<AppType>("/").api["repository-setups"];
+
+// 状態ごとの読み方のうち、操作をまたいで同じものの名前。`settle` の表の中で使う。
+// 画面の結果の `reason` は、失敗の種類である。`afkctl` の結果とは、言葉が違う。
+const DONE = noBody({ ok: true } as const);
+const NOT_FOUND = noBody({ ok: false, reason: "not_found" } as const);
+const CONFLICT = noBody({ ok: false, reason: "conflict" } as const);
+const STALE = noBody({ ok: false, reason: "stale" } as const);
+
+// 400。本文の `errors` が、欄ごとの誤り。
+const invalidOf = toFieldErrors<ApiFieldError>;
+
+// 409。本文を、操作ごとの読み方(`read`)で、断られ方にする。JSON として読めない本文は、`server` にする。
+function conflictBy<Conflict>(read: (payload: unknown) => Conflict) {
+  return (payload: unknown) =>
+    ({ ok: false, reason: "conflict", conflict: read(payload) }) as const;
+}
+
+// 409。`conflictBy` と同じだが、JSON として読めない本文は、`read` に undefined を渡して断られ方にする。
+// 読み直せば今の状態が出るので、断られ方は、読めなくても決められる。
+function tolerantConflictBy<Conflict>(read: (payload: unknown) => Conflict) {
+  return tolerant(
+    (payload: unknown) =>
+      ({ ok: false, reason: "conflict", conflict: read(payload) }) as const,
+  );
+}
 
 /** 追加の API に送る本文。 */
 export type AddWorkItemBody = InferRequestType<typeof workItems.$post>["json"];
@@ -203,18 +229,14 @@ export async function approvePush(
   runId: string,
   head: string,
 ): Promise<ApprovalResult> {
-  const response = await workItems[":id"].runs[":runId"]["push-approval"]
-    .$post({
+  return settle(
+    workItems[":id"].runs[":runId"]["push-approval"].$post({
       param: { id: encodeURIComponent(id), runId: encodeURIComponent(runId) },
       json: { head },
-    })
-    .catch(() => undefined);
-  if (response === undefined) return { ok: false, reason: "network" };
-  if (response.status === 200) return { ok: true };
-  if (response.status === 404) return { ok: false, reason: "not_found" };
-  if (response.status === 409) return { ok: false, reason: "stale" };
-  // 本文の形の誤り(400)と、RPC の型にない状態(500 など)も届きうる。
-  return { ok: false, reason: "server" };
+    }),
+    // 本文の形の誤り(400)は、画面が送らない形なので、`server` にする。
+    { 200: DONE, 400: unexpectedStatus, 404: NOT_FOUND, 409: STALE },
+  );
 }
 
 /**
@@ -239,18 +261,14 @@ export async function approveGateDocument(
     requirements: () => run["requirements-approval"],
     design: () => run["design-approval"],
   });
-  const response = await route
-    .$post({
+  return settle(
+    route.$post({
       param: { id: encodeURIComponent(id), runId: encodeURIComponent(runId) },
       json: { digest },
-    })
-    .catch(() => undefined);
-  if (response === undefined) return { ok: false, reason: "network" };
-  if (response.status === 200) return { ok: true };
-  if (response.status === 404) return { ok: false, reason: "not_found" };
-  if (response.status === 409) return { ok: false, reason: "stale" };
-  // 本文の形の誤り(400)と、RPC の型にない状態(500 など)も届きうる。
-  return { ok: false, reason: "server" };
+    }),
+    // 本文の形の誤り(400)は、画面が送らない形なので、`server` にする。
+    { 200: DONE, 400: unexpectedStatus, 404: NOT_FOUND, 409: STALE },
+  );
 }
 
 /**
@@ -296,24 +314,22 @@ export async function redoGateDocument(
     requirements: () => run["requirements-redo"],
     design: () => run["design-redo"],
   });
-  const response = await route
-    .$post({
+  return settle(
+    route.$post({
       param: { id: encodeURIComponent(id), runId: encodeURIComponent(runId) },
       json: { digest, note },
-    })
-    .catch(() => undefined);
-  if (response === undefined) return { ok: false, reason: "network" };
-  // RPC の型にない状態(500 など)も届きうる。数値として比べる。
-  const status: number = response.status;
-  if (status === 200) return { ok: true };
-  if (status === 404) return { ok: false, reason: "not_found" };
-  if (response.status === 400) return readFieldErrors(response);
-  if (status === 409) {
-    // 本文が読めなければ、見せた文書が古いときと同じに扱う。画面を読み直す。
-    const payload = await response.json().catch(() => undefined);
-    return { ok: false, reason: gateRedoConflictOf(payload) };
-  }
-  return { ok: false, reason: "server" };
+    }),
+    {
+      200: DONE,
+      400: invalidOf,
+      404: NOT_FOUND,
+      // 本文が読めなければ、見せた文書が古いときと同じに扱う。画面を読み直す。
+      409: tolerant(
+        (payload: unknown) =>
+          ({ ok: false, reason: gateRedoConflictOf(payload) }) as const,
+      ),
+    },
+  );
 }
 
 /** CI のファイルの変更で止めた実行の、1つのファイルの着手のときと止めたときの中身。ない側は null。 */
@@ -396,23 +412,11 @@ export type AddWorkItemResult =
 export async function addWorkItem(
   body: AddWorkItemBody,
 ): Promise<AddWorkItemResult> {
-  // fetch が投げるのは、通信そのものが失敗したときだけである。
-  const response = await workItems.$post({ json: body }).catch(() => undefined);
-  if (response === undefined) return { ok: false, reason: "network" };
-  if (response.status === 201) {
-    // 本文が JSON として読めないときも、`server` にする。
-    const payload = await response.json().catch(() => undefined);
-    if (payload === undefined) return { ok: false, reason: "server" };
-    return { ok: true, id: payload.id };
-  }
-  if (response.status === 400) {
-    // 201 と同じく、JSON として読めなければ `server` にする。
-    const payload = await response.json().catch(() => undefined);
-    if (payload === undefined) return { ok: false, reason: "server" };
-    return { ok: false, reason: "invalid", errors: payload.errors };
-  }
-  // RPC の型には 201 と 400 しかないが、500、403、415、413 も届きうる。
-  return { ok: false, reason: "server" };
+  // 本文が JSON として読めないときも、`server` にする。
+  return settle(workItems.$post({ json: body }), {
+    201: (payload) => ({ ok: true, id: payload.id }) as const,
+    400: invalidOf,
+  });
 }
 
 /**
@@ -445,24 +449,15 @@ export async function checkWorkItemReadiness(
   body: AddWorkItemBody,
   signal: AbortSignal,
 ): Promise<ReadinessCheckResult> {
-  const response = await workItems.readiness
-    .$post({ json: body }, { init: { signal } })
-    .catch(() => undefined);
-  if (response === undefined) return { ok: false, reason: "network" };
-  // RPC の型には 200、400、409 しかないが、500、403、415、413 も届きうる。
-  if (response.status === 200) {
-    // 本文が JSON として読めないときも、`server` にする。
-    const payload = await response.json().catch(() => undefined);
-    if (payload === undefined) return { ok: false, reason: "server" };
-    return { ok: true, readiness: payload };
-  }
-  if (response.status === 400) {
-    const payload = await response.json().catch(() => undefined);
-    if (payload === undefined) return { ok: false, reason: "server" };
-    return { ok: false, reason: "invalid", errors: payload.errors };
-  }
-  if (response.status === 409) return { ok: false, reason: "busy" };
-  return { ok: false, reason: "server" };
+  // 本文が JSON として読めないときも、`server` にする。
+  return settle(
+    workItems.readiness.$post({ json: body }, { init: { signal } }),
+    {
+      200: (payload) => ({ ok: true, readiness: payload }) as const,
+      400: invalidOf,
+      409: noBody({ ok: false, reason: "busy" } as const),
+    },
+  );
 }
 
 /** 更新の API に送る本文。送った項目だけを変える。 */
@@ -498,20 +493,13 @@ export async function updateWorkItem(
   body: UpdateWorkItemBody,
 ): Promise<UpdateWorkItemResult> {
   // `fetchWorkItem` と同じく、ID を符号化して、別の API のパスにならないようにする。
-  const response = await workItems[":id"]
-    .$patch({ param: { id: encodeURIComponent(id) }, json: body })
-    .catch(() => undefined);
-  if (response === undefined) return { ok: false, reason: "network" };
-  if (response.status === 204) return { ok: true };
-  if (response.status === 404) return { ok: false, reason: "not_found" };
-  if (response.status === 400) {
-    // JSON として読めなければ `server` にする。
-    const payload = await response.json().catch(() => undefined);
-    if (payload === undefined) return { ok: false, reason: "server" };
-    return { ok: false, reason: "invalid", errors: payload.errors };
-  }
-  // RPC の型には 204、400、404 しかないが、500、403、415、413 も届きうる。
-  return { ok: false, reason: "server" };
+  return settle(
+    workItems[":id"].$patch({
+      param: { id: encodeURIComponent(id) },
+      json: body,
+    }),
+    { 204: DONE, 400: invalidOf, 404: NOT_FOUND },
+  );
 }
 
 /**
@@ -523,16 +511,8 @@ export type DeletionResult =
   | { readonly ok: true }
   | { readonly ok: false; readonly reason: "not_found" | "network" | "server" };
 
-// 本文を読まない応答を、結果に直す。通信に失敗したときは undefined を受け取る。
-function toDeletionResult(
-  response: { readonly status: number } | undefined,
-): DeletionResult {
-  if (response === undefined) return { ok: false, reason: "network" };
-  if (response.status === 204) return { ok: true };
-  if (response.status === 404) return { ok: false, reason: "not_found" };
-  // RPC の型には 204 と 404 しかないが、500、403、415 も届きうる。
-  return { ok: false, reason: "server" };
-}
+// 本文を読まない操作の表。204 は成功、404 は項目なし。400 は画面が送らない形なので、`server` にする。
+const DELETION_RULES = { 204: DONE, 400: unexpectedStatus, 404: NOT_FOUND };
 
 /**
  * 作業項目に削除の印を付ける。
@@ -544,10 +524,10 @@ function toDeletionResult(
  */
 export async function deleteWorkItem(id: string): Promise<DeletionResult> {
   // `fetchWorkItem` と同じく、ID を符号化して、別の API のパスにならないようにする。
-  const response = await workItems[":id"]
-    .$delete({ param: { id: encodeURIComponent(id) } })
-    .catch(() => undefined);
-  return toDeletionResult(response);
+  return settle(
+    workItems[":id"].$delete({ param: { id: encodeURIComponent(id) } }),
+    DELETION_RULES,
+  );
 }
 
 /**
@@ -560,10 +540,13 @@ export async function deleteWorkItem(id: string): Promise<DeletionResult> {
  */
 export async function restoreWorkItem(id: string): Promise<DeletionResult> {
   // requestGuard が POST に JSON の Content-Type を求めるので、空のオブジェクトを本文にする。
-  const response = await workItems[":id"].restore
-    .$post({ param: { id: encodeURIComponent(id) }, json: {} })
-    .catch(() => undefined);
-  return toDeletionResult(response);
+  return settle(
+    workItems[":id"].restore.$post({
+      param: { id: encodeURIComponent(id) },
+      json: {},
+    }),
+    DELETION_RULES,
+  );
 }
 
 /**
@@ -579,13 +562,8 @@ export type ItemActionResult =
   | { readonly ok: true }
   | { readonly ok: false; readonly reason: ItemActionFailure };
 
-// 409 を `conflict` に、ほかを本文を読まない操作の結果に直す。通信に失敗したときは undefined を受け取る。
-function toItemActionResult(
-  response: { readonly status: number } | undefined,
-): ItemActionResult {
-  if (response?.status === 409) return { ok: false, reason: "conflict" };
-  return toActionResult(response);
-}
+// 状態を変える操作の表。`DELETION_RULES` に、今の状態ではできないこと(409)を足す。
+const ITEM_ACTION_RULES = { ...DELETION_RULES, 409: CONFLICT };
 
 // 以下の操作は、requestGuard が POST に JSON の Content-Type を求めるので、どれも空のオブジェクトを本文にする。
 // `fetchWorkItem` と同じく、ID を符号化して、別の API のパスにならないようにする。
@@ -599,10 +577,13 @@ function toItemActionResult(
  * @returns 成功か、失敗の理由。
  */
 export async function holdWorkItem(id: string): Promise<ItemActionResult> {
-  const response = await workItems[":id"].hold
-    .$post({ param: { id: encodeURIComponent(id) }, json: {} })
-    .catch(() => undefined);
-  return toItemActionResult(response);
+  return settle(
+    workItems[":id"].hold.$post({
+      param: { id: encodeURIComponent(id) },
+      json: {},
+    }),
+    ITEM_ACTION_RULES,
+  );
 }
 
 /**
@@ -614,10 +595,13 @@ export async function holdWorkItem(id: string): Promise<ItemActionResult> {
  * @returns 成功か、失敗の理由。
  */
 export async function releaseWorkItem(id: string): Promise<ItemActionResult> {
-  const response = await workItems[":id"].release
-    .$post({ param: { id: encodeURIComponent(id) }, json: {} })
-    .catch(() => undefined);
-  return toItemActionResult(response);
+  return settle(
+    workItems[":id"].release.$post({
+      param: { id: encodeURIComponent(id) },
+      json: {},
+    }),
+    ITEM_ACTION_RULES,
+  );
 }
 
 /**
@@ -629,10 +613,13 @@ export async function releaseWorkItem(id: string): Promise<ItemActionResult> {
  * @returns 成功か、失敗の理由。
  */
 export async function pauseWorkItem(id: string): Promise<ItemActionResult> {
-  const response = await workItems[":id"].pause
-    .$post({ param: { id: encodeURIComponent(id) }, json: {} })
-    .catch(() => undefined);
-  return toItemActionResult(response);
+  return settle(
+    workItems[":id"].pause.$post({
+      param: { id: encodeURIComponent(id) },
+      json: {},
+    }),
+    ITEM_ACTION_RULES,
+  );
 }
 
 /**
@@ -644,10 +631,13 @@ export async function pauseWorkItem(id: string): Promise<ItemActionResult> {
  * @returns 成功か、失敗の理由。
  */
 export async function resumeWorkItem(id: string): Promise<ItemActionResult> {
-  const response = await workItems[":id"].resume
-    .$post({ param: { id: encodeURIComponent(id) }, json: {} })
-    .catch(() => undefined);
-  return toItemActionResult(response);
+  return settle(
+    workItems[":id"].resume.$post({
+      param: { id: encodeURIComponent(id) },
+      json: {},
+    }),
+    ITEM_ACTION_RULES,
+  );
 }
 
 /**
@@ -659,10 +649,13 @@ export async function resumeWorkItem(id: string): Promise<ItemActionResult> {
  * @returns 成功か、失敗の理由。
  */
 export async function cancelWorkItem(id: string): Promise<ItemActionResult> {
-  const response = await workItems[":id"].cancel
-    .$post({ param: { id: encodeURIComponent(id) }, json: {} })
-    .catch(() => undefined);
-  return toItemActionResult(response);
+  return settle(
+    workItems[":id"].cancel.$post({
+      param: { id: encodeURIComponent(id) },
+      json: {},
+    }),
+    ITEM_ACTION_RULES,
+  );
 }
 
 /**
@@ -674,10 +667,13 @@ export async function cancelWorkItem(id: string): Promise<ItemActionResult> {
  * @returns 成功か、失敗の理由。`conflict` は、もう戻せないこと(PR を閉じての中止、片付けた後など)。
  */
 export async function uncancelWorkItem(id: string): Promise<ItemActionResult> {
-  const response = await workItems[":id"].uncancel
-    .$post({ param: { id: encodeURIComponent(id) }, json: {} })
-    .catch(() => undefined);
-  return toItemActionResult(response);
+  return settle(
+    workItems[":id"].uncancel.$post({
+      param: { id: encodeURIComponent(id) },
+      json: {},
+    }),
+    ITEM_ACTION_RULES,
+  );
 }
 
 /**
@@ -689,10 +685,13 @@ export async function uncancelWorkItem(id: string): Promise<ItemActionResult> {
  * @returns 成功か、失敗の理由。
  */
 export async function retryWorkItem(id: string): Promise<ItemActionResult> {
-  const response = await workItems[":id"].retry
-    .$post({ param: { id: encodeURIComponent(id) }, json: {} })
-    .catch(() => undefined);
-  return toItemActionResult(response);
+  return settle(
+    workItems[":id"].retry.$post({
+      param: { id: encodeURIComponent(id) },
+      json: {},
+    }),
+    ITEM_ACTION_RULES,
+  );
 }
 
 /**
@@ -730,27 +729,19 @@ export async function requestChanges(
   content: string,
 ): Promise<RequestChangesResult> {
   // `fetchWorkItem` と同じく、ID を符号化して、別の API のパスにならないようにする。
-  const response = await workItems[":id"]["change-request"]
-    .$post({ param: { id: encodeURIComponent(id) }, json: { content } })
-    .catch(() => undefined);
-  if (response === undefined) return { ok: false, reason: "network" };
-  // RPC の型にない状態(500、403、415 など)も届きうる。数値として比べる。
-  const status: number = response.status;
-  if (status === 204) return { ok: true };
-  if (status === 404) return { ok: false, reason: "not_found" };
-  if (response.status === 400) return readFieldErrors(response);
-  if (response.status === 409) {
-    // JSON として読めなければ `server` にする。
-    const payload = await response.json().catch(() => undefined);
-    if (payload === undefined) return { ok: false, reason: "server" };
-    return {
-      ok: false,
-      reason: "conflict",
-      // 本文が JSON として読めても、`null` のようにオブジェクトでないことがある。
-      conflict: requestConflictReasonOf(payload),
-    };
-  }
-  return { ok: false, reason: "server" };
+  return settle(
+    workItems[":id"]["change-request"].$post({
+      param: { id: encodeURIComponent(id) },
+      json: { content },
+    }),
+    {
+      204: DONE,
+      400: invalidOf,
+      404: NOT_FOUND,
+      // 本文が JSON として読めなければ `server` にする。読めても、`null` のようにオブジェクトでないことがある。
+      409: conflictBy(requestConflictReasonOf),
+    },
+  );
 }
 
 /**
@@ -780,25 +771,19 @@ export async function requestConflictResolution(
   id: string,
 ): Promise<RequestConflictResolutionResult> {
   // `fetchWorkItem` と同じく、ID を符号化して、別の API のパスにならないようにする。
-  const response = await workItems[":id"]["conflict-resolution"]
-    .$post({ param: { id: encodeURIComponent(id) }, json: {} })
-    .catch(() => undefined);
-  if (response === undefined) return { ok: false, reason: "network" };
-  // RPC の型にない状態(500、403、415 など)も届きうる。数値として比べる。
-  const status: number = response.status;
-  if (status === 204) return { ok: true };
-  if (status === 404) return { ok: false, reason: "not_found" };
-  if (response.status === 409) {
-    // JSON として読めなければ `server` にする。
-    const payload = await response.json().catch(() => undefined);
-    if (payload === undefined) return { ok: false, reason: "server" };
-    return {
-      ok: false,
-      reason: "conflict",
-      conflict: resolutionConflictReasonOf(payload),
-    };
-  }
-  return { ok: false, reason: "server" };
+  // 409 の本文が JSON として読めなければ `server` にする。
+  return settle(
+    workItems[":id"]["conflict-resolution"].$post({
+      param: { id: encodeURIComponent(id) },
+      json: {},
+    }),
+    {
+      204: DONE,
+      400: unexpectedStatus,
+      404: NOT_FOUND,
+      409: conflictBy(resolutionConflictReasonOf),
+    },
+  );
 }
 
 /**
@@ -833,34 +818,23 @@ export type CloseAndRetryResult = ClosePullRequestResult<CloseAndRetryConflict>;
 export type CloseAndCancelResult =
   ClosePullRequestResult<CloseAndCancelConflict>;
 
-// PR を閉じる操作の応答を、結果に読む。409 の断られ方は、操作ごとの読み方(`readConflict`)で読む。
-async function closeResultOf<Conflict>(
-  response: {
-    readonly status: number;
-    readonly json: () => Promise<unknown>;
-  },
-  readConflict: (payload: unknown) => Conflict,
-): Promise<ClosePullRequestResult<Conflict>> {
-  // RPC の型にない状態(500、403、415 など)も届きうる。数値として比べる。
-  const status: number = response.status;
-  if (status === 204) return { ok: true };
-  if (status === 404) return { ok: false, reason: "not_found" };
-  if (status === 503) {
-    // 本文を読めないときは、何が起きたか分からない。閉じていないとは言わず、サーバーの失敗にする。
-    const payload = await response.json().catch(() => undefined);
-    const code = closeFailureCodeOf(payload);
-    return { ok: false, reason: code ?? "server" };
-  }
-  if (status === 409) {
+// PR を閉じる操作の表。409 の断られ方は、操作ごとの読み方(`readConflict`)で読む。
+function closeRules<Conflict>(readConflict: (payload: unknown) => Conflict) {
+  return {
+    204: DONE,
+    400: unexpectedStatus,
+    404: NOT_FOUND,
     // JSON として読めなければ、閉じる前に断られたものとして扱う。読み直すので、今の状態が出る。
-    const payload = await response.json().catch(() => undefined);
-    return {
-      ok: false,
-      reason: "conflict",
-      conflict: readConflict(payload),
-    };
-  }
-  return { ok: false, reason: "server" };
+    409: tolerantConflictBy(readConflict),
+    // 本文を読めないときは、何が起きたか分からない。閉じていないとは言わず、サーバーの失敗にする。
+    503: tolerant(
+      (payload: unknown) =>
+        ({
+          ok: false,
+          reason: closeFailureCodeOf(payload) ?? "server",
+        }) as const,
+    ),
+  };
 }
 
 /**
@@ -878,14 +852,13 @@ export async function closeAndRetryWorkItem(
   reason: CloseReason,
   prNumber: number,
 ): Promise<CloseAndRetryResult> {
-  const response = await workItems[":id"]["close-and-retry"]
-    .$post({
+  return settle(
+    workItems[":id"]["close-and-retry"].$post({
       param: { id: encodeURIComponent(id) },
       json: { reason, prNumber },
-    })
-    .catch(() => undefined);
-  if (response === undefined) return { ok: false, reason: "network" };
-  return closeResultOf(response, closeAndRetryConflictOf);
+    }),
+    closeRules(closeAndRetryConflictOf),
+  );
 }
 
 /**
@@ -903,14 +876,13 @@ export async function closeAndCancelWorkItem(
   reason: CloseReason,
   prNumber: number,
 ): Promise<CloseAndCancelResult> {
-  const response = await workItems[":id"]["close-and-cancel"]
-    .$post({
+  return settle(
+    workItems[":id"]["close-and-cancel"].$post({
       param: { id: encodeURIComponent(id) },
       json: { reason, prNumber },
-    })
-    .catch(() => undefined);
-  if (response === undefined) return { ok: false, reason: "network" };
-  return closeResultOf(response, closeAndCancelConflictOf);
+    }),
+    closeRules(closeAndCancelConflictOf),
+  );
 }
 
 /**
@@ -941,24 +913,19 @@ export async function confirmWorkItem(
   id: string,
   runId: string,
 ): Promise<ConfirmResult> {
-  const response = await workItems[":id"].confirm
-    .$post({ param: { id: encodeURIComponent(id) }, json: { runId } })
-    .catch(() => undefined);
-  if (response === undefined) return { ok: false, reason: "network" };
-  // RPC の型にない状態(500、403、415 など)も届きうる。数値として比べる。
-  const status: number = response.status;
-  if (status === 204) return { ok: true };
-  if (status === 404) return { ok: false, reason: "not_found" };
-  if (response.status === 409) {
-    // JSON として読めなければ、今の状態ではできなかったものとして扱う。読み直すので、今の状態が出る。
-    const payload = await response.json().catch(() => undefined);
-    return {
-      ok: false,
-      reason: "conflict",
-      conflict: confirmConflictOf(payload),
-    };
-  }
-  return { ok: false, reason: "server" };
+  return settle(
+    workItems[":id"].confirm.$post({
+      param: { id: encodeURIComponent(id) },
+      json: { runId },
+    }),
+    {
+      204: DONE,
+      400: unexpectedStatus,
+      404: NOT_FOUND,
+      // JSON として読めなければ、今の状態ではできなかったものとして扱う。読み直すので、今の状態が出る。
+      409: tolerantConflictBy(confirmConflictOf),
+    },
+  );
 }
 
 /**
@@ -993,30 +960,27 @@ export async function requestReviewPost(
   id: string,
   runId: string,
 ): Promise<RequestReviewPostResult> {
-  const response = await workItems[":id"]["review-post"]
-    .$post({ param: { id: encodeURIComponent(id) }, json: { runId } })
-    .catch(() => undefined);
-  if (response === undefined) return { ok: false, reason: "network" };
-  // RPC の型にない状態(500、403、415 など)も届きうる。数値として比べる。
-  const status: number = response.status;
-  if (status === 204) return { ok: true };
-  if (status === 404) return { ok: false, reason: "not_found" };
-  if (response.status === 409) {
-    // JSON として読めなくても、今の状態では頼めなかったものとして扱う。読み直すので、今の状態が出る。
-    const payload = await response.json().catch(() => undefined);
-    return {
-      ok: false,
-      reason: "conflict",
-      conflict: reviewPostConflictOf(payload),
-    };
-  }
-  if (response.status === 503) {
-    const payload = await response.json().catch(() => undefined);
-    if (isReviewPostReadFailed(payload)) {
-      return { ok: false, reason: "read_failed" };
-    }
-  }
-  return { ok: false, reason: "server" };
+  return settle(
+    workItems[":id"]["review-post"].$post({
+      param: { id: encodeURIComponent(id) },
+      json: { runId },
+    }),
+    {
+      204: DONE,
+      400: unexpectedStatus,
+      404: NOT_FOUND,
+      // JSON として読めなくても、今の状態では頼めなかったものとして扱う。読み直すので、今の状態が出る。
+      409: tolerantConflictBy(reviewPostConflictOf),
+      // GitHub で PR を読めなかったと分かる本文だけを、`read_failed` にする。
+      503: tolerant(
+        (payload: unknown) =>
+          ({
+            ok: false,
+            reason: isReviewPostReadFailed(payload) ? "read_failed" : "server",
+          }) as const,
+      ),
+    },
+  );
 }
 
 /**
@@ -1055,28 +1019,19 @@ export async function continueWorkItem(
   note: string,
 ): Promise<ContinueResult> {
   // `fetchWorkItem` と同じく、ID を符号化して、別の API のパスにならないようにする。
-  const response = await workItems[":id"].continue
-    .$post({
+  return settle(
+    workItems[":id"].continue.$post({
       param: { id: encodeURIComponent(id) },
       json: { inputRequestId, note },
-    })
-    .catch(() => undefined);
-  if (response === undefined) return { ok: false, reason: "network" };
-  // RPC の型にない状態(500、403、415 など)も届きうる。数値として比べる。
-  const status: number = response.status;
-  if (status === 204) return { ok: true };
-  if (status === 404) return { ok: false, reason: "not_found" };
-  if (response.status === 400) return readFieldErrors(response);
-  if (response.status === 409) {
-    // JSON として読めなくても、今の状態では続けられなかったものとして扱う。読み直すので、今の状態が出る。
-    const payload = await response.json().catch(() => undefined);
-    return {
-      ok: false,
-      reason: "conflict",
-      conflict: continueConflictOf(payload),
-    };
-  }
-  return { ok: false, reason: "server" };
+    }),
+    {
+      204: DONE,
+      400: invalidOf,
+      404: NOT_FOUND,
+      // JSON として読めなくても、今の状態では続けられなかったものとして扱う。読み直すので、今の状態が出る。
+      409: tolerantConflictBy(continueConflictOf),
+    },
+  );
 }
 
 /**
@@ -1109,27 +1064,19 @@ export async function completeNoChange(
   inputRequestId: string,
   closeIssue: boolean,
 ): Promise<CompleteNoChangeResult> {
-  const response = await workItems[":id"]["complete-no-change"]
-    .$post({
+  return settle(
+    workItems[":id"]["complete-no-change"].$post({
       param: { id: encodeURIComponent(id) },
       json: { inputRequestId, closeIssue },
-    })
-    .catch(() => undefined);
-  if (response === undefined) return { ok: false, reason: "network" };
-  // RPC の型にない状態(500、403、415 など)も届きうる。数値として比べる。
-  const status: number = response.status;
-  if (status === 204) return { ok: true };
-  if (status === 404) return { ok: false, reason: "not_found" };
-  if (response.status === 409) {
-    // JSON として読めなければ、今の状態ではできなかったものとして扱う。読み直すので、今の状態が出る。
-    const payload = await response.json().catch(() => undefined);
-    return {
-      ok: false,
-      reason: "conflict",
-      conflict: completeNoChangeConflictOf(payload),
-    };
-  }
-  return { ok: false, reason: "server" };
+    }),
+    {
+      204: DONE,
+      400: unexpectedStatus,
+      404: NOT_FOUND,
+      // JSON として読めなければ、今の状態ではできなかったものとして扱う。読み直すので、今の状態が出る。
+      409: tolerantConflictBy(completeNoChangeConflictOf),
+    },
+  );
 }
 
 /**
@@ -1143,10 +1090,12 @@ export async function completeNoChange(
 export async function withdrawChangeRequest(
   id: string,
 ): Promise<ItemActionResult> {
-  const response = await workItems[":id"]["change-request"]
-    .$delete({ param: { id: encodeURIComponent(id) } })
-    .catch(() => undefined);
-  return toItemActionResult(response);
+  return settle(
+    workItems[":id"]["change-request"].$delete({
+      param: { id: encodeURIComponent(id) },
+    }),
+    ITEM_ACTION_RULES,
+  );
 }
 
 /**
@@ -1162,10 +1111,13 @@ export async function acknowledgeIssueChanges(
   id: string,
   latestAt: string,
 ): Promise<ItemActionResult> {
-  const response = await workItems[":id"]["issue-changes"].ack
-    .$post({ param: { id: encodeURIComponent(id) }, json: { latestAt } })
-    .catch(() => undefined);
-  return toItemActionResult(response);
+  return settle(
+    workItems[":id"]["issue-changes"].ack.$post({
+      param: { id: encodeURIComponent(id) },
+      json: { latestAt },
+    }),
+    ITEM_ACTION_RULES,
+  );
 }
 
 /**
@@ -1183,13 +1135,13 @@ export async function recordCloseReason(
   runId: string,
   reason: CloseReason,
 ): Promise<ItemActionResult> {
-  const response = await workItems[":id"].runs[":runId"]
-    .$patch({
+  return settle(
+    workItems[":id"].runs[":runId"].$patch({
       param: { id: encodeURIComponent(id), runId: encodeURIComponent(runId) },
       json: { closeReason: reason },
-    })
-    .catch(() => undefined);
-  return toItemActionResult(response);
+    }),
+    ITEM_ACTION_RULES,
+  );
 }
 
 /**
@@ -1216,17 +1168,14 @@ export async function moveWorkItem(
   afterId: string | null,
 ): Promise<MoveWorkItemResult> {
   // `fetchWorkItem` と同じく、ID を符号化して、別の API のパスにならないようにする。
-  const response = await workItems[":id"].move
-    .$post({ param: { id: encodeURIComponent(id) }, json: { afterId } })
-    .catch(() => undefined);
-  if (response === undefined) return { ok: false, reason: "network" };
-  // 204、404、409 以外(400、403、413、415、500 など)は `server` にまとめる。
-  // RPC の型にない状態も届くので、数値として比べる。
-  const status: number = response.status;
-  if (status === 204) return { ok: true };
-  if (status === 404 || status === 409)
-    return { ok: false, reason: "conflict" };
-  return { ok: false, reason: "server" };
+  return settle(
+    workItems[":id"].move.$post({
+      param: { id: encodeURIComponent(id) },
+      json: { afterId },
+    }),
+    // 404 と 409 は、どちらも `conflict` にする。ほかの状態は `server` にまとめる。
+    { 204: DONE, 400: unexpectedStatus, 404: CONFLICT, 409: CONFLICT },
+  );
 }
 
 /**
