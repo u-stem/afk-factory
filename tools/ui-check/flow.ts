@@ -563,6 +563,31 @@ async function runsOf(baseUrl: string, workItemId: string) {
 }
 
 /**
+ * 項目の一番新しい実行の起動が、`system/init` まで届くのを待つ。
+ *
+ * 実装の段階に入っただけでは、偽の claude が `system/init` を書いたかは決まらない。
+ * 書く前に止めると、回の見出しの下の claude の版の行が、撮るたびに出たり出なかったりして、画面の高さが動く。
+ *
+ * @throws 時間内に届かなかったとき。
+ */
+async function waitForAgentInit(
+  baseUrl: string,
+  workItemId: string,
+): Promise<void> {
+  const deadline = performance.now() + WAIT_LIMIT_MS;
+  for (;;) {
+    const [run] = await runsOf(baseUrl, workItemId);
+    if (run !== undefined && run.claudeCodeVersions.length > 0) return;
+    if (performance.now() > deadline) {
+      throw new Error(
+        `Timed out after ${WAIT_LIMIT_MS} ms waiting for the agent of ${workItemId} to start`,
+      );
+    }
+    await Bun.sleep(POLL_INTERVAL_MS);
+  }
+}
+
+/**
  * 作業項目の、GitHub のコメントへの返信の投稿の記録を、古い順の実行から、API で読む。
  *
  * 答えを持つ GitHub の中身ごとに、記録(なければ null)を返す。画面と CLI で打った中身は、数えない。
@@ -2430,6 +2455,7 @@ export async function seedAndRun(input: {
       phase: "implementing",
     },
   ]);
+  await waitForAgentInit(url, paused);
   await postAction(url, paused, "pause");
   await waitFor(url, "the item to cancel to start", [
     {
@@ -2439,6 +2465,7 @@ export async function seedAndRun(input: {
       phase: "implementing",
     },
   ]);
+  await waitForAgentInit(url, canceled);
   await postAction(url, canceled, "cancel");
   await waitFor(url, "the last runs to start", [
     { label: "failed item", id: failed, status: "failed" },
