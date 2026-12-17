@@ -41,6 +41,13 @@ import type {
   WorkItemList,
   WorkItemReadiness,
 } from "@/shared/api-types";
+import {
+  noBody,
+  type ReadableResponse,
+  readResponse,
+  type StatusRules,
+  unexpectedStatus,
+} from "@/shared/response-reading";
 import { MAX_REQUEST_BODY_BYTES } from "@/shared/server-limits";
 
 /** HTTP を送る関数。本物は `fetch`、テストでは偽物を渡す。 */
@@ -364,6 +371,30 @@ function unexpected(status: number, base: string): Error {
   );
 }
 
+// 状態ごとの読み方のうち、操作をまたいで同じものの名前。表(`StatusRules`)の中で使う。
+const OK = noBody({ kind: "ok" } as const);
+const NOT_FOUND = noBody({ kind: "not_found" } as const);
+const CONFLICT = noBody({ kind: "conflict" } as const);
+
+// 項目を指す操作の表。204 は成功、404 は項目なし、409 は今の状態ではできない。
+// 操作のルートが返す状態が、これに収まらなければ、型検査が通らない。
+const ACTION_RULES = {
+  204: OK,
+  400: unexpectedStatus,
+  404: NOT_FOUND,
+  409: CONFLICT,
+};
+
+// 400。本文の `errors` が、欄ごとの誤り。
+function invalidOf(body: { readonly errors: FieldErrors }) {
+  return { kind: "invalid" as const, errors: body.errors };
+}
+
+// 409。本文を、操作ごとの読み方(`read`)で、断られ方にする。
+function conflictBy<Reason>(read: (body: unknown) => Reason) {
+  return (body: unknown) => ({ kind: "conflict" as const, reason: read(body) });
+}
+
 const URL_HINT = `AFK_FACTORY_URL には ${DEFAULT_URL} のような URL を書いてください。`;
 
 /**
@@ -477,46 +508,21 @@ export function createClient(
     }
   }
 
-  // 本文を JSON として読む。JSON でなければ、別のものが答えているか、版が違う。
-  async function readJson<T>(read: () => Promise<T>, status: number) {
-    try {
-      return await read();
-    } catch {
-      throw unexpected(status, base);
-    }
+  // 応答を、状態ごとの表で読む。表にない状態と、JSON でない本文は、別のものが答えているか、版が違う。
+  async function resultOf<
+    R extends ReadableResponse,
+    Rules extends StatusRules<R, unknown>,
+  >(response: R, rules: Rules) {
+    const outcome = await readResponse(response, rules);
+    if (outcome.kind === "unexpected") throw unexpected(outcome.status, base);
+    return outcome.value;
   }
 
-  // 項目を指す操作の結果。204 は成功、404 は項目なし、409 は今の状態ではできない。
-  function toActionResult(status: number): ActionResult {
-    if (status === 204) return { kind: "ok" };
-    if (status === 404) return { kind: "not_found" };
-    if (status === 409) return { kind: "conflict" };
-    throw unexpected(status, base);
-  }
-
-  // PR を閉じる操作の結果。204 は成功、404 は項目なし、409 は今の状態ではできない、503 は gh が閉じられなかった。
-  // 409 の断られ方は、操作ごとの読み方(`readConflict`)で読む。
-  async function closeResultOf<Conflict>(
-    response: {
-      readonly status: number;
-      readonly json: () => Promise<unknown>;
-    },
-    readConflict: (body: unknown) => Conflict,
-  ): Promise<ClosePullRequestResult<Conflict>> {
-    const status: number = response.status;
-    if (status === 204) return { kind: "ok" };
-    if (status === 404) return { kind: "not_found" };
-    if (status === 409) {
-      const body = await readJson(() => response.json(), status);
-      return { kind: "conflict", reason: readConflict(body) };
-    }
-    if (status === 503) {
-      const body = await readJson(() => response.json(), status);
-      const code = closeFailureCodeOf(body);
-      if (code === undefined) throw unexpected(status, base);
-      return { kind: code };
-    }
-    throw unexpected(status, base);
+  // PR を閉じる操作の 503。gh が閉じられなかった。本文が理由を示さなければ、版が違う。
+  function closeFailureOf(body: unknown) {
+    const code = closeFailureCodeOf(body);
+    if (code === undefined) throw unexpected(503, base);
+    return { kind: code } as const;
   }
 
   return {
@@ -525,11 +531,7 @@ export function createClient(
         (options) => items.$get(undefined, options),
         timeouts.read,
       );
-      const status: number = response.status;
-      if (response.status === 200) {
-        return readJson(() => response.json(), status);
-      }
-      throw unexpected(status, base);
+      return resultOf(response, { 200: (body) => body });
     },
     async listFinishedWorkItems({ limit, productId }) {
       const response = await send(
@@ -545,36 +547,30 @@ export function createClient(
           ),
         timeouts.read,
       );
-      const status: number = response.status;
-      if (response.status === 200) {
-        return readJson(() => response.json(), status);
-      }
-      throw unexpected(status, base);
+      return resultOf(response, {
+        200: (body) => body,
+        400: unexpectedStatus,
+      });
     },
     async getWorkItem(id) {
       const response = await send(
         (options) => items[":id"].$get({ param: { id } }, options),
         timeouts.read,
       );
-      const status: number = response.status;
-      if (response.status === 200) {
-        return readJson(() => response.json(), status);
-      }
-      if (status === 404) return undefined;
-      throw unexpected(status, base);
+      return resultOf(response, {
+        200: (body) => body,
+        404: noBody(undefined),
+      });
     },
     async listRuns(id) {
       const response = await send(
         (options) => items[":id"].runs.$get({ param: { id } }, options),
         timeouts.read,
       );
-      const status: number = response.status;
-      if (response.status === 200) {
-        const body = await readJson(() => response.json(), status);
-        return body.items;
-      }
-      if (status === 404) return undefined;
-      throw unexpected(status, base);
+      return resultOf(response, {
+        200: (body) => body.items,
+        404: noBody(undefined),
+      });
     },
     async addWorkItem(input, hold) {
       const response = await send(
@@ -582,16 +578,10 @@ export function createClient(
           items.$post({ json: { ...input, source: "cli", hold } }, options),
         timeouts.write,
       );
-      const status: number = response.status;
-      if (response.status === 201) {
-        const { id } = await readJson(() => response.json(), status);
-        return { kind: "ok", id };
-      }
-      if (response.status === 400) {
-        const body = await readJson(() => response.json(), status);
-        return { kind: "invalid", errors: body.errors };
-      }
-      throw unexpected(status, base);
+      return resultOf(response, {
+        201: (body) => ({ kind: "ok" as const, id: body.id }),
+        400: invalidOf,
+      });
     },
     async checkWorkItemReadiness(input) {
       // エージェントを待つので、遅い要求の時間で待つ。何も変えないので、時間切れの文に、変更の注意は添えない。
@@ -600,19 +590,11 @@ export function createClient(
         timeouts.slow,
         false,
       );
-      const status: number = response.status;
-      if (response.status === 200) {
-        return {
-          kind: "ok",
-          readiness: await readJson(() => response.json(), status),
-        };
-      }
-      if (response.status === 400) {
-        const body = await readJson(() => response.json(), status);
-        return { kind: "invalid", errors: body.errors };
-      }
-      if (response.status === 409) return { kind: "busy" };
-      throw unexpected(status, base);
+      return resultOf(response, {
+        200: (body) => ({ kind: "ok" as const, readiness: body }),
+        400: invalidOf,
+        409: noBody({ kind: "busy" } as const),
+      });
     },
     async updateWorkItem(id, input) {
       const response = await send(
@@ -620,14 +602,7 @@ export function createClient(
           items[":id"].$patch({ param: { id }, json: input }, options),
         timeouts.write,
       );
-      const status: number = response.status;
-      if (status === 204) return { kind: "ok" };
-      if (status === 404) return { kind: "not_found" };
-      if (response.status === 400) {
-        const body = await readJson(() => response.json(), status);
-        return { kind: "invalid", errors: body.errors };
-      }
-      throw unexpected(status, base);
+      return resultOf(response, { 204: OK, 400: invalidOf, 404: NOT_FOUND });
     },
     async moveWorkItem(id, afterId) {
       const response = await send(
@@ -638,14 +613,14 @@ export function createClient(
           ),
         timeouts.write,
       );
-      return toActionResult(response.status);
+      return resultOf(response, ACTION_RULES);
     },
     async deleteWorkItem(id) {
       const response = await send(
         (options) => items[":id"].$delete({ param: { id } }, options),
         timeouts.slow,
       );
-      return toActionResult(response.status);
+      return resultOf(response, ACTION_RULES);
     },
     async restoreWorkItem(id) {
       const response = await send(
@@ -653,7 +628,7 @@ export function createClient(
           items[":id"].restore.$post({ param: { id }, json: {} }, options),
         timeouts.slow,
       );
-      return toActionResult(response.status);
+      return resultOf(response, ACTION_RULES);
     },
     async act(action, id) {
       const response = await send(
@@ -661,7 +636,7 @@ export function createClient(
           items[":id"][action].$post({ param: { id }, json: {} }, options),
         SLOW_ACTIONS.has(action) ? timeouts.slow : timeouts.write,
       );
-      return toActionResult(response.status);
+      return resultOf(response, ACTION_RULES);
     },
     async closeAndRetry(id, reason, prNumber) {
       const response = await send(
@@ -672,7 +647,13 @@ export function createClient(
           ),
         timeouts.slow,
       );
-      return closeResultOf(response, closeAndRetryConflictOf);
+      return resultOf(response, {
+        204: OK,
+        400: unexpectedStatus,
+        404: NOT_FOUND,
+        409: conflictBy(closeAndRetryConflictOf),
+        503: closeFailureOf,
+      });
     },
     async closeAndCancel(id, reason, prNumber) {
       const response = await send(
@@ -683,7 +664,13 @@ export function createClient(
           ),
         timeouts.slow,
       );
-      return closeResultOf(response, closeAndCancelConflictOf);
+      return resultOf(response, {
+        204: OK,
+        400: unexpectedStatus,
+        404: NOT_FOUND,
+        409: conflictBy(closeAndCancelConflictOf),
+        503: closeFailureOf,
+      });
     },
     async confirm(id, runId) {
       const response = await send(
@@ -694,14 +681,12 @@ export function createClient(
           ),
         timeouts.write,
       );
-      const status: number = response.status;
-      if (response.status === 204) return { kind: "ok" };
-      if (response.status === 404) return { kind: "not_found" };
-      if (response.status === 409) {
-        const body = await readJson(() => response.json(), status);
-        return { kind: "conflict", reason: confirmConflictOf(body) };
-      }
-      throw unexpected(status, base);
+      return resultOf(response, {
+        204: OK,
+        400: unexpectedStatus,
+        404: NOT_FOUND,
+        409: conflictBy(confirmConflictOf),
+      });
     },
     async requestReviewPost(id, runId) {
       const response = await send(
@@ -712,18 +697,16 @@ export function createClient(
           ),
         timeouts.write,
       );
-      const status: number = response.status;
-      if (response.status === 204) return { kind: "ok" };
-      if (response.status === 404) return { kind: "not_found" };
-      if (response.status === 409) {
-        const body = await readJson(() => response.json(), status);
-        return { kind: "conflict", reason: reviewPostConflictOf(body) };
-      }
-      if (response.status === 503) {
-        const body = await readJson(() => response.json(), status);
-        if (isReviewPostReadFailed(body)) return { kind: "read_failed" };
-      }
-      throw unexpected(status, base);
+      return resultOf(response, {
+        204: OK,
+        400: unexpectedStatus,
+        404: NOT_FOUND,
+        409: conflictBy(reviewPostConflictOf),
+        503: (body) => {
+          if (!isReviewPostReadFailed(body)) throw unexpected(503, base);
+          return { kind: "read_failed" } as const;
+        },
+      });
     },
     async continueWorkItem(id, inputRequestId, note) {
       const response = await send(
@@ -734,18 +717,12 @@ export function createClient(
           ),
         timeouts.write,
       );
-      const status: number = response.status;
-      if (response.status === 204) return { kind: "ok" };
-      if (response.status === 404) return { kind: "not_found" };
-      if (response.status === 400) {
-        const body = await readJson(() => response.json(), status);
-        return { kind: "invalid", errors: body.errors };
-      }
-      if (response.status === 409) {
-        const body = await readJson(() => response.json(), status);
-        return { kind: "conflict", reason: continueConflictOf(body) };
-      }
-      throw unexpected(status, base);
+      return resultOf(response, {
+        204: OK,
+        400: invalidOf,
+        404: NOT_FOUND,
+        409: conflictBy(continueConflictOf),
+      });
     },
     async completeNoChange(id, inputRequestId, closeIssue) {
       const response = await send(
@@ -756,14 +733,12 @@ export function createClient(
           ),
         timeouts.write,
       );
-      const status: number = response.status;
-      if (response.status === 204) return { kind: "ok" };
-      if (response.status === 404) return { kind: "not_found" };
-      if (response.status === 409) {
-        const body = await readJson(() => response.json(), status);
-        return { kind: "conflict", reason: completeNoChangeConflictOf(body) };
-      }
-      throw unexpected(status, base);
+      return resultOf(response, {
+        204: OK,
+        400: unexpectedStatus,
+        404: NOT_FOUND,
+        409: conflictBy(completeNoChangeConflictOf),
+      });
     },
     async requestChanges(id, content) {
       const response = await send(
@@ -774,18 +749,12 @@ export function createClient(
           ),
         timeouts.write,
       );
-      const status: number = response.status;
-      if (response.status === 204) return { kind: "ok" };
-      if (response.status === 404) return { kind: "not_found" };
-      if (response.status === 400) {
-        const body = await readJson(() => response.json(), status);
-        return { kind: "invalid", errors: body.errors };
-      }
-      if (response.status === 409) {
-        const body = await readJson(() => response.json(), status);
-        return { kind: "conflict", reason: requestConflictReasonOf(body) };
-      }
-      throw unexpected(status, base);
+      return resultOf(response, {
+        204: OK,
+        400: invalidOf,
+        404: NOT_FOUND,
+        409: conflictBy(requestConflictReasonOf),
+      });
     },
     async resolveConflict(id) {
       const response = await send(
@@ -796,14 +765,12 @@ export function createClient(
           ),
         timeouts.write,
       );
-      const status: number = response.status;
-      if (response.status === 204) return { kind: "ok" };
-      if (response.status === 404) return { kind: "not_found" };
-      if (response.status === 409) {
-        const body = await readJson(() => response.json(), status);
-        return { kind: "conflict", reason: resolutionConflictReasonOf(body) };
-      }
-      throw unexpected(status, base);
+      return resultOf(response, {
+        204: OK,
+        400: unexpectedStatus,
+        404: NOT_FOUND,
+        409: conflictBy(resolutionConflictReasonOf),
+      });
     },
     async acknowledgeIssueChanges(id, latestAt) {
       const response = await send(
@@ -814,7 +781,7 @@ export function createClient(
           ),
         timeouts.write,
       );
-      return toActionResult(response.status);
+      return resultOf(response, ACTION_RULES);
     },
     async withdrawChangeRequest(id) {
       const response = await send(
@@ -822,37 +789,25 @@ export function createClient(
           items[":id"]["change-request"].$delete({ param: { id } }, options),
         timeouts.write,
       );
-      const status: number = response.status;
-      if (response.status === 204) return { kind: "ok" };
-      if (response.status === 404) return { kind: "not_found" };
-      if (response.status === 409) {
-        const body = await readJson(() => response.json(), status);
-        return { kind: "conflict", reason: body.reason };
-      }
-      throw unexpected(status, base);
+      return resultOf(response, {
+        204: OK,
+        404: NOT_FOUND,
+        409: (body) => ({ kind: "conflict" as const, reason: body.reason }),
+      });
     },
     async listProducts() {
       const response = await send(
         (options) => api.products.$get(undefined, options),
         timeouts.read,
       );
-      const status: number = response.status;
-      if (response.status === 200) {
-        const body = await readJson(() => response.json(), status);
-        return body.items;
-      }
-      throw unexpected(status, base);
+      return resultOf(response, { 200: (body) => body.items });
     },
     async getFactory() {
       const response = await send(
         (options) => api.factory.$get(undefined, options),
         timeouts.read,
       );
-      const status: number = response.status;
-      if (response.status === 200) {
-        return readJson(() => response.json(), status);
-      }
-      throw unexpected(status, base);
+      return resultOf(response, { 200: (body) => body });
     },
     async getMetrics({ since, until }) {
       const response = await send(
@@ -868,11 +823,10 @@ export function createClient(
           ),
         timeouts.read,
       );
-      const status: number = response.status;
-      if (response.status === 200) {
-        return readJson(() => response.json(), status);
-      }
-      throw unexpected(status, base);
+      return resultOf(response, {
+        200: (body) => body,
+        400: unexpectedStatus,
+      });
     },
     async getMetricsSeries({ since, until, by }) {
       const response = await send(
@@ -883,18 +837,10 @@ export function createClient(
           ),
         timeouts.read,
       );
-      const status: number = response.status;
-      if (response.status === 200) {
-        return {
-          kind: "ok",
-          series: await readJson(() => response.json(), status),
-        };
-      }
-      if (response.status === 400) {
-        const body = await readJson(() => response.json(), status);
-        return { kind: "invalid", errors: body.errors };
-      }
-      throw unexpected(status, base);
+      return resultOf(response, {
+        200: (body) => ({ kind: "ok" as const, series: body }),
+        400: invalidOf,
+      });
     },
     async getRepeatedFailures({ since, until, claudeCodeVersion }) {
       const response = await send(
@@ -913,18 +859,10 @@ export function createClient(
           ),
         timeouts.read,
       );
-      const status: number = response.status;
-      if (response.status === 200) {
-        return {
-          kind: "ok",
-          report: await readJson(() => response.json(), status),
-        };
-      }
-      if (response.status === 400) {
-        const body = await readJson(() => response.json(), status);
-        return { kind: "invalid", errors: body.errors };
-      }
-      throw unexpected(status, base);
+      return resultOf(response, {
+        200: (body) => ({ kind: "ok" as const, report: body }),
+        400: invalidOf,
+      });
     },
     async getAuditProposals({ since, until }) {
       const response = await send(
@@ -940,11 +878,10 @@ export function createClient(
           ),
         timeouts.read,
       );
-      const status: number = response.status;
-      if (response.status === 200) {
-        return readJson(() => response.json(), status);
-      }
-      throw unexpected(status, base);
+      return resultOf(response, {
+        200: (body) => body,
+        400: unexpectedStatus,
+      });
     },
     async setAuditProposalTreatment(number, treatment) {
       const response = await send(
@@ -955,10 +892,11 @@ export function createClient(
           ),
         timeouts.write,
       );
-      const status: number = response.status;
-      if (response.status === 204) return { kind: "ok" };
-      if (response.status === 404) return { kind: "not_found" };
-      throw unexpected(status, base);
+      return resultOf(response, {
+        204: OK,
+        400: unexpectedStatus,
+        404: NOT_FOUND,
+      });
     },
     async listSettingChanges({ since, until, limit }) {
       const response = await send(
@@ -975,11 +913,10 @@ export function createClient(
           ),
         timeouts.read,
       );
-      const status: number = response.status;
-      if (response.status === 200) {
-        return readJson(() => response.json(), status);
-      }
-      throw unexpected(status, base);
+      return resultOf(response, {
+        200: (body) => body,
+        400: unexpectedStatus,
+      });
     },
     async setAutoRun(on) {
       const response = await send(
@@ -987,8 +924,10 @@ export function createClient(
           api.factory.settings.$patch({ json: { autoRun: on } }, options),
         timeouts.write,
       );
-      const status: number = response.status;
-      if (status !== 204) throw unexpected(status, base);
+      await resultOf(response, {
+        204: noBody(undefined),
+        400: unexpectedStatus,
+      });
     },
   };
 }
