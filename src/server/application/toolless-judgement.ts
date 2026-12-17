@@ -142,7 +142,8 @@ export function untracedOutcome(
  * 診断の1行を作る。入口によらない事実だけを書く。
  *
  * 入力の文も、プロダクトとリポジトリの名前も、エージェントの文も書かない。
- * 失敗の説明は、エージェントの起動の失敗を説明する英語の文だが、端末を操る文字を除き、1行にして、長さを切る。
+ * 失敗の説明は、時間切れと利用の上限を説明する英語の文だが、端末を操る文字を除き、1行にして、長さを切る。
+ * エージェントの失敗(`error`)と金額の上限(`budget_exceeded`)の説明は、エージェントの最後の文を含みうるので、診断に載せない。
  *
  * @param label 判断の名前(`ToollessJudgementSpec` の `label`)。
  * @param trace 診断の元になる事実。
@@ -330,12 +331,17 @@ function interpret<Answer>(
 }
 
 // 失敗で終わったエージェントの診断。失敗の説明を添える。
+// `error` と `budget_exceeded` の説明は、エージェントが最後に書いた文を含むことがある。
+// 道具を渡さない判断は、人が書いた文を読むので、ログには、終わり方の名前だけを出し、その説明は出さない。
+// 時間切れと利用の上限の説明は、ファクトリーが書く文なので、添える。
 function failedTrace(
   outcome: Extract<AgentOutcome, { readonly detail: string }>,
 ): JudgementTrace {
+  const agentText =
+    outcome.kind === "error" || outcome.kind === "budget_exceeded";
   return {
     outcome: outcome.kind,
     costUsd: outcome.totalCostUsd,
-    detail: outcome.detail,
+    detail: agentText ? undefined : outcome.detail,
   };
 }

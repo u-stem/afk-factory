@@ -1334,6 +1334,26 @@ describe("the diagnosis line", () => {
     ]);
   });
 
+  test("never logs the text that the agent wrote when it ended with an error", async () => {
+    const w = world({
+      outcomes: [
+        {
+          kind: "error",
+          sessionId: null,
+          totalCostUsd: null,
+          detail: "the last words of the agent",
+          durationMs: 1,
+          rateLimit: null,
+        },
+      ],
+    });
+    addItem(w.repository, "item-a");
+
+    await w.round();
+
+    expect(w.calls.logs.join("\n")).not.toContain("the last words");
+  });
+
   test("never logs the text of the item or the reason", async () => {
     const w = world({ outcomes: [completed(OPEN)] });
     addItem(w.repository, "item-a");

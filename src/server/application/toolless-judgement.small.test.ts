@@ -775,8 +775,6 @@ describe("judgeWithoutTools", () => {
     test.each([
       ["usage_limited", FAILED("usage_limited", REJECTED)],
       ["timed_out", FAILED("timed_out")],
-      ["budget_exceeded", FAILED("budget_exceeded")],
-      ["error", FAILED("error")],
     ] satisfies [string, AgentOutcome][])(
       "traces the kind and the detail of %s",
       async (kind, outcome) => {
@@ -786,6 +784,23 @@ describe("judgeWithoutTools", () => {
           outcome: kind,
           costUsd: null,
           detail: "detail",
+        });
+      },
+    );
+
+    // 失敗の説明は、エージェントの最後の文を含むことがある。道具を渡さない判断のログには、その文を出さない。
+    test.each([
+      ["budget_exceeded", FAILED("budget_exceeded")],
+      ["error", FAILED("error")],
+    ] satisfies [string, AgentOutcome][])(
+      "traces the kind of %s and leaves the text of the agent out",
+      async (kind, outcome) => {
+        const { judge } = setup({ outcome });
+
+        expect((await judge()).trace).toEqual({
+          outcome: kind,
+          costUsd: null,
+          detail: undefined,
         });
       },
     );
