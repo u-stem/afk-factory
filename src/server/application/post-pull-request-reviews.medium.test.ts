@@ -24,6 +24,10 @@ import {
   type ReviewDraft,
 } from "@/server/domain/factory-settings";
 import type { LocalNames } from "@/server/domain/local-names";
+import {
+  POST_RETRY_DELAY_MS,
+  STALE_POSTING_MS,
+} from "@/server/domain/post-attempt";
 import type {
   ReviewFinding,
   ReviewMode,
@@ -34,11 +38,9 @@ import {
   parseFindingMarker,
   type ReadBackComment,
   REVIEW_DRAFT_WATCH_MS,
-  REVIEW_POST_RETRY_DELAY_MS,
   REVIEW_POST_WINDOW_MS,
   reviewMarker,
   type ReviewPostReason,
-  STALE_REVIEW_POSTING_MS,
 } from "@/server/domain/review-post";
 import {
   type AppDatabase,
@@ -2036,7 +2038,7 @@ describe("a review that GitHub refuses", () => {
     }
     await run();
     for (let i = 0; i < 3; i += 1) {
-      world.now = new Date(world.now.getTime() + REVIEW_POST_RETRY_DELAY_MS);
+      world.now = new Date(world.now.getTime() + POST_RETRY_DELAY_MS);
       await run();
     }
 
@@ -2939,7 +2941,7 @@ describe("a result that is not known", () => {
     await run();
     await run();
     const afterConfirm = [state(), post()?.reason];
-    world.now = new Date(START.getTime() + REVIEW_POST_RETRY_DELAY_MS);
+    world.now = new Date(START.getTime() + POST_RETRY_DELAY_MS);
 
     await run();
 
@@ -2994,7 +2996,7 @@ describe("a result that is not known", () => {
     addReview();
     const { world, run, store } = setUp();
     store.begin({ reviewId: "review-1", postId: "id-lost" }, START);
-    world.now = new Date(START.getTime() + STALE_REVIEW_POSTING_MS + 1000);
+    world.now = new Date(START.getTime() + STALE_POSTING_MS + 1000);
     world.viewerReviews = () => ({
       ok: true,
       value: {
@@ -3246,7 +3248,7 @@ for (const rewrite of CAPPED_REWRITES) {
     test("writes it again in the body after the usual wait", async () => {
       const { world, run } = setUpCapped({ lastReadsOutside: false });
       await run();
-      world.now = new Date(world.now.getTime() + REVIEW_POST_RETRY_DELAY_MS);
+      world.now = new Date(world.now.getTime() + POST_RETRY_DELAY_MS);
 
       await run();
 
@@ -3600,7 +3602,7 @@ describe("the sweep of the posts that were left in progress", () => {
     addReview();
     const { world, run, store } = setUp();
     store.begin({ reviewId: "review-1", postId: "id-lost" }, START);
-    world.now = new Date(START.getTime() + STALE_REVIEW_POSTING_MS + 1000);
+    world.now = new Date(START.getTime() + STALE_POSTING_MS + 1000);
     world.settings = { ...world.settings, pullRequestReviewPosting: false };
 
     await run();

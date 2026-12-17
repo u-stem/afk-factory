@@ -233,7 +233,7 @@ export interface ReviewPostStore {
    * - 作業項目が消えていれば、何も書かない
    * - リポジトリが、生きているプロダクトに登録されていなければ、何も書かない
    * - 記録がなければ、`posting` の行を足す。呼ぶ回数は 1
-   * - 待っている記録と、確かに書かれていない(`rejected`、`rate_limited`)記録を、試し直してよいとき(`canTryReviewPost`)は、`posting` に戻し、回数を 1 足す
+   * - 待っている記録と、確かに書かれていない(`rejected`、`rate_limited`)記録を、書く権利を渡してよいとき(`canBeginReviewPost`)は、`posting` に戻し、回数を 1 足す
    * - 結果が分からない記録は、`posting` に戻さない。書かれていないと確かめたら、先に `confirmAbsent` で、確かに書かれていない失敗にする
    * - それ以外は、何も書かない
    *

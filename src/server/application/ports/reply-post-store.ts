@@ -198,7 +198,7 @@ export interface ReplyPostStore {
    *
    * 確かめと書き込みは、すべての対象について、1つのトランザクションで行う。
    * - 記録がなければ、`posting` の行を足す。呼ぶ回数は 1
-   * - 確かに書かれていない(`rejected`、`rate_limited`)記録を、試し直してよいとき(`canRetryPost`)は、`posting` に戻し、回数を 1 足す
+   * - 確かに書かれていない(`rejected`、`rate_limited`)記録を、書く権利を渡してよいとき(`canBeginReplyPost`)は、`posting` に戻し、回数を 1 足す
    * - 1つでも、記録があって試し直せない対象があれば、何も書かない
    *
    * @param starts 対象と、行を足すときの ID。

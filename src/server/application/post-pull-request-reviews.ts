@@ -36,18 +36,19 @@ import {
   type RenderedReviewText,
 } from "@/server/application/review-text-gate";
 import type { LocalNames } from "@/server/domain/local-names";
+import { STALE_POSTING_MS } from "@/server/domain/post-attempt";
 import {
   hasNoFindings,
   hasNoFindingsAndNoUnverified,
   readsVerdict,
 } from "@/server/domain/pull-request-review";
 import {
-  canTryReviewPost,
   composeFindingComment,
   composeReviewBody,
   hasReviewMarker,
   type InlineFinding,
   isFactoryReviewBody,
+  isReviewPostDue,
   judgePostMode,
   judgeRequestedPost,
   pendingStatusDescription,
@@ -57,7 +58,6 @@ import {
   REVIEW_STATUS_CONTEXT,
   type ReviewPostReason,
   reviewPostWindowStart,
-  STALE_REVIEW_POSTING_MS,
   statusDescription,
   strictestDraft,
   trustedReviewUrl,
@@ -477,7 +477,7 @@ export function createPostPullRequestReviews(deps: {
     const postId = review.postId ?? id();
     const now = deps.clock.now();
     // 確かに断られた投稿は、待つ長さの前に、読み直さない。もう確かめない投稿も、読まない。
-    if (!canTryReviewPost(review.post, now)) return "go";
+    if (!isReviewPostDue(review.post, now)) return "go";
     // 期間は、レビューが終わった時刻から数える。人が頼んだレビューは、頼んだ時刻から数える。
     const expired =
       now.getTime() -
@@ -830,7 +830,7 @@ export function createPostPullRequestReviews(deps: {
     const now = deps.clock.now();
     // 書き込みの途中で止まった印は、投稿が切れている間も、結果が分からないものにする。
     const abandoned = deps.store.abandonStale(
-      now.getTime() - STALE_REVIEW_POSTING_MS,
+      now.getTime() - STALE_POSTING_MS,
       now,
     );
     if (abandoned > 0) {

@@ -21,7 +21,7 @@ import type { GithubCommentMeta } from "@/server/domain/github-comment";
 import {
   MAX_POST_ATTEMPTS,
   POST_RETRY_DELAY_MS,
-} from "@/server/domain/github-reply";
+} from "@/server/domain/post-attempt";
 import type { ReviewReport } from "@/server/domain/pull-request-review";
 import { REVIEW_POST_WINDOW_MS } from "@/server/domain/review-post";
 import {

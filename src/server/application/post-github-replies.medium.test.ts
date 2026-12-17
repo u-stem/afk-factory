@@ -18,13 +18,13 @@ import {
 } from "@/server/application/post-github-replies";
 import { RATE_LIMIT_BACKOFF_MS } from "@/server/application/rate-limit-backoff";
 import { DEFAULT_FACTORY_SETTINGS } from "@/server/domain/factory-settings";
+import { FAILURE_NOTICE } from "@/server/domain/github-reply";
+import type { PrTextLeakFinding } from "@/server/domain/leak-findings";
 import {
-  FAILURE_NOTICE,
   MAX_POST_ATTEMPTS,
   POST_RETRY_DELAY_MS,
   STALE_POSTING_MS,
-} from "@/server/domain/github-reply";
-import type { PrTextLeakFinding } from "@/server/domain/leak-findings";
+} from "@/server/domain/post-attempt";
 import {
   type AppDatabase,
   openDatabase,

@@ -5,6 +5,12 @@ import {
 import { FACTORY_POST_MARKER } from "@/server/domain/github-comment";
 import { isOneOf } from "@/server/domain/is-one-of";
 import { codeSpan } from "@/server/domain/markdown-code";
+import {
+  canRetryAfterFailure,
+  MAX_POST_ATTEMPTS,
+  NOT_WRITTEN_REASONS,
+  POST_WINDOW_MS,
+} from "@/server/domain/post-attempt";
 import type { ReviewFinding } from "@/server/domain/pull-request-review";
 import { isFullName } from "@/server/domain/repository-name";
 import { SHORT_SHA_LENGTH } from "@/server/domain/short-sha";
@@ -31,7 +37,7 @@ export const REVIEW_POST_STATES = [
  * - `posted_draft`: 未送信のレビューとして書いた。あなたが GitHub で読んで、送る
  * - `held`: 止めた。投稿していない。本文か読んだ場所が、決まりに当たった(`HELD_REASONS`)
  * - `skipped`: 投稿しなかった。PR や設定が、今の状態でないなど(`SKIPPED_REASONS`)
- * - `failed`: 投稿できなかった。確かに断られたなら、数回まで試し直す(`FAILED_REASONS`)
+ * - `failed`: 投稿できなかった。確かに断られたなら、数回まで試し直す(`NOT_WRITTEN_REASONS`)
  * - `unknown`: 書かれたか分からない。次の回に、あなたのレビューを読んで、印を探す。確かめられなければ、このまま残す。期間を過ぎたら、もう確かめない(`unknown_expired`)
  * - `discarded`: 下書きとして書いたレビューを、あなたが GitHub で捨てた。読み戻して見つけた。もう書かない
  *
@@ -105,14 +111,6 @@ const SKIPPED_REASONS = [
 ] as const;
 
 /**
- * 投稿できなかった理由。
- *
- * - `rejected`: GitHub か gh が、確かに断った。何も書かれていない。数回まで試し直す
- * - `rate_limited`: GitHub の回数の上限に当たった。何も書かれていない。試す回数に数えず、間を空けて試し直す
- */
-const FAILED_REASONS = ["rejected", "rate_limited"] as const;
-
-/**
  * 結果が分からなかった理由。
  *
  * - `unknown_outcome`: 書いたか分からない。次の回に、GitHub を読んで確かめる
@@ -127,12 +125,15 @@ const UNKNOWN_REASONS = ["unknown_outcome", "unknown_expired"] as const;
  */
 const WAITING_REASONS = ["factory_draft"] as const;
 
-/** 投稿の記録に書く理由の区分。状態ごとに、取りうる区分が決まる。 */
+/**
+ * 投稿の記録に書く理由の区分。状態ごとに、取りうる区分が決まる。
+ * 投稿できなかった(`failed`)理由は、返信と共通である(`NOT_WRITTEN_REASONS`)。
+ */
 const REVIEW_POST_REASONS = [
   ...HELD_REASONS,
   ...FALLBACK_REASONS,
   ...SKIPPED_REASONS,
-  ...FAILED_REASONS,
+  ...NOT_WRITTEN_REASONS,
   ...UNKNOWN_REASONS,
   ...WAITING_REASONS,
 ] as const;
@@ -188,47 +189,43 @@ export type ReviewPost = {
 /**
  * レビューが終わってから、GitHub に書く対象にする長さ(ミリ秒)。
  *
- * 過ぎたレビューは、投稿せずに、期間を過ぎたこと(`window_expired`)を記録する。止まっていた後に、古いレビューを今さら書かないため。
- * 設定にはしない。
+ * 返信の投稿と同じ値である(`POST_WINDOW_MS`)。名前は、この期間を「投稿と同じ期間」として読む側(レビューの引き継ぎ、スレッドの解決など)が、そのまま使えるよう、レビューのものとして残す。
+ * 過ぎたレビューは、投稿せずに、期間を過ぎたこと(`window_expired`)を記録する。
  */
-export const REVIEW_POST_WINDOW_MS = 3 * 24 * 60 * 60 * 1000;
-
-/** 確かに断られた投稿を試し直す回数の上限(最初の1回を含む)。 */
-export const MAX_REVIEW_POST_ATTEMPTS = 3;
-
-/** 確かに断られた投稿を、試し直すまで待つ長さ(ミリ秒)。 */
-export const REVIEW_POST_RETRY_DELAY_MS = 5 * 60 * 1000;
-
-/** 投稿を始めた印から、結果が分からないものとみなすまでの長さ(ミリ秒)。gh の時間切れより十分に長くする。 */
-export const STALE_REVIEW_POSTING_MS = 15 * 60 * 1000;
+export const REVIEW_POST_WINDOW_MS = POST_WINDOW_MS;
 
 /**
- * 投稿を、いま試してよいかを答える。
+ * 投稿の記録が、`isReviewPostDue` で真になりうる状態。
+ * 投稿の候補を探す問い合わせが、この状態だけを読む。`isReviewPostDue` の分け方と、同じでなければならない。
+ */
+export const REVIEW_POST_DUE_STATES = [
+  "waiting_pending_review",
+  "failed",
+  "unknown",
+] as const satisfies readonly ReviewPostState[];
+
+/**
+ * 投稿を、この回で扱うかを答える。書く権利を取ってよいか(`canBeginReviewPost`)とは、別の問いである。
  *
- * - 記録がない: 試す
- * - `waiting_pending_review`: 試す。毎回の回で、未送信のレビューが消えたかを確かめる
- * - `unknown`: 試す。ただし、書かれたかを確かめてから、確かに書かれていないときだけ書き直す
- * - `failed`: 確かに書かれていない失敗だけが、待つ長さ(`REVIEW_POST_RETRY_DELAY_MS`)の後に試せる。断られた(`rejected`)投稿は、回数の上限(`MAX_REVIEW_POST_ATTEMPTS`)の中でだけ。回数の上限に当たった(`rate_limited`)投稿は、数えない
- * - ほかの状態: 試さない
+ * - 記録がない: 扱う
+ * - `waiting_pending_review`: 扱う。毎回の回で、未送信のレビューが消えたかを確かめる
+ * - `unknown`: 扱う。ただし、書かれたかを確かめて、確かに書かれていないときだけ書き直す。確かめる前に、書く権利は取れない
+ * - `failed`: 確かに書かれていない失敗だけが、待つ長さ(`POST_RETRY_DELAY_MS`)の後に扱える。断られた(`rejected`)投稿は、回数の上限(`MAX_POST_ATTEMPTS`)の中でだけ。回数の上限に当たった(`rate_limited`)投稿は、数えない
+ * - ほかの状態: 扱わない
  *
  * @param post 投稿の記録。なければ null。
  * @param now 今の時刻。
  */
-export function canTryReviewPost(post: ReviewPost | null, now: Date): boolean {
+export function isReviewPostDue(post: ReviewPost | null, now: Date): boolean {
   if (post === null) return true;
   switch (post.state) {
     case "waiting_pending_review":
       return true;
     case "unknown":
-      // 期間を過ぎて、もう確かめないと決めたものは、試さない。
+      // 期間を過ぎて、もう確かめないと決めたものは、扱わない。
       return post.reason !== "unknown_expired";
     case "failed":
-      return (
-        now.getTime() - post.updatedAt.getTime() >=
-          REVIEW_POST_RETRY_DELAY_MS &&
-        (post.reason === "rate_limited" ||
-          post.attempts < MAX_REVIEW_POST_ATTEMPTS)
-      );
+      return canRetryAfterFailure(post, now);
     case "posting":
     case "posted":
     case "posted_draft":
@@ -242,18 +239,52 @@ export function canTryReviewPost(post: ReviewPost | null, now: Date): boolean {
 /**
  * 投稿が、もう試されないかを答える。画面が、「N 回試して終えました。」と伝え、やり直せるときは「やり直す」でやり直せることを添える。
  *
- * - 確かに断られた(`rejected`)投稿が、回数の上限(`MAX_REVIEW_POST_ATTEMPTS`)を使い切った
+ * - 確かに断られた(`rejected`)投稿が、回数の上限(`MAX_POST_ATTEMPTS`)を使い切った
  * - 期間を過ぎて、書いたかを確かめるのをやめた(`unknown_expired`)
  * 回数の上限に当たった(`rate_limited`)投稿は、いつか試し直すので、含まない。
  *
+ * DB の列から読んだままの値を渡せるよう、状態と理由は文字列で受ける。
+ *
  * @param post 投稿の記録。
  */
-export function isFinalReviewPost(post: ReviewPost): boolean {
+export function isFinalReviewPost(post: {
+  readonly state: string;
+  readonly reason: string | null;
+  readonly attempts: number;
+}): boolean {
   if (post.state === "unknown") return post.reason === "unknown_expired";
   return (
     post.state === "failed" &&
     post.reason !== "rate_limited" &&
-    post.attempts >= MAX_REVIEW_POST_ATTEMPTS
+    post.attempts >= MAX_POST_ATTEMPTS
+  );
+}
+
+// もう書き込みのない、片付いた状態。
+const SETTLED_REVIEW_POST_STATES = [
+  "posted",
+  "posted_draft",
+  "held",
+  "skipped",
+  "discarded",
+] as const satisfies readonly ReviewPostState[];
+
+/**
+ * 投稿が、片付いているかを答える。結果が出ているか(`posted`、`posted_draft`、`held`、`skipped`、`discarded`)、もう試されない(`isFinalReviewPost`)とき、真になる。
+ * 待っているか、書き込みの途中か、これから試し直す記録は、片付いていない。
+ *
+ * DB の列から読んだままの値を渡せるよう、状態と理由は文字列で受ける。
+ *
+ * @param post 投稿の記録。
+ */
+export function isReviewPostSettled(post: {
+  readonly state: string;
+  readonly reason: string | null;
+  readonly attempts: number;
+}): boolean {
+  return (
+    SETTLED_REVIEW_POST_STATES.some((state) => state === post.state) ||
+    isFinalReviewPost(post)
   );
 }
 

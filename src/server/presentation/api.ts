@@ -98,11 +98,7 @@ import type {
   FixRereviewWaitReason,
 } from "@/server/domain/finding-fix-rereview";
 import { documentApproved } from "@/server/domain/gate-document";
-import {
-  MAX_POST_ATTEMPTS,
-  type ReplyPost,
-  type ThreadResolve,
-} from "@/server/domain/github-reply";
+import type { ReplyPost, ThreadResolve } from "@/server/domain/github-reply";
 import {
   ISSUE_LABEL_SUFFIX,
   type ProductIssueLabelFieldError,
@@ -111,6 +107,7 @@ import {
   SERIES_STEPS,
   type SplitFailure,
 } from "@/server/domain/metrics-series";
+import { MAX_POST_ATTEMPTS } from "@/server/domain/post-attempt";
 import type { ProductFieldError } from "@/server/domain/product";
 import {
   readsVerdict,

@@ -12,12 +12,12 @@ import {
   DEFAULT_FACTORY_SETTINGS,
   type FactorySettings,
 } from "@/server/domain/factory-settings";
+import { REPLY_FOOTER } from "@/server/domain/github-reply";
+import type { PrTextLeakFinding } from "@/server/domain/leak-findings";
 import {
   MAX_POST_ATTEMPTS,
   POST_RETRY_DELAY_MS,
-  REPLY_FOOTER,
-} from "@/server/domain/github-reply";
-import type { PrTextLeakFinding } from "@/server/domain/leak-findings";
+} from "@/server/domain/post-attempt";
 import {
   type AppDatabase,
   openDatabase,

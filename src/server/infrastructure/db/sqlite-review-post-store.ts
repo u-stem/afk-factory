@@ -19,16 +19,26 @@ import type {
 } from "@/server/application/ports/review-post-store";
 import { isReviewDraft } from "@/server/domain/factory-settings";
 import {
+  attemptsAfterBegin,
+  attemptsAfterPostFailure,
+  attemptsAfterRelease,
+} from "@/server/domain/post-attempt";
+import {
+  canBeginReviewPost,
+  canSettleReviewPost,
+  REVIEW_POST_TRANSITIONS,
+} from "@/server/domain/post-transition";
+import {
   isReviewMode,
   isReviewTrigger,
   replyStreak,
 } from "@/server/domain/pull-request-review";
 import {
-  canTryReviewPost,
   isRequestableSkip,
   isReviewPostReason,
   isReviewPostState,
   matchInlineComments,
+  REVIEW_POST_DUE_STATES,
   type ReviewPost,
   type ReviewStatusState,
 } from "@/server/domain/review-post";
@@ -298,7 +308,7 @@ export function createSqliteReviewPostStore(db: AppDatabase): ReviewPostStore {
       return readPostable(
         {
           statuses: POSTABLE_STATUSES,
-          postStates: ["waiting_pending_review", "failed", "unknown"],
+          postStates: REVIEW_POST_DUE_STATES,
         },
         onInvalid,
       );
@@ -381,9 +391,9 @@ export function createSqliteReviewPostStore(db: AppDatabase): ReviewPostStore {
               .values({
                 id: target.postId,
                 reviewId: target.reviewId,
-                state: "posting",
+                state: REVIEW_POST_TRANSITIONS.begin.to[0],
                 reason: null,
-                attempts: 1,
+                attempts: attemptsAfterBegin(0),
                 draft: false,
                 githubReviewId: null,
                 githubNodeId: null,
@@ -395,24 +405,24 @@ export function createSqliteReviewPostStore(db: AppDatabase): ReviewPostStore {
                 updatedAt: at,
               })
               .run();
-            return { kind: "ok", attempts: 1 } as const;
+            return { kind: "ok", attempts: attemptsAfterBegin(0) } as const;
           }
-          const post = toPost(existing);
-          if (!canTryReviewPost(post, at) || post.state === "unknown") {
+          if (!canBeginReviewPost(toPost(existing), at)) {
             return { kind: "taken" } as const;
           }
+          const attempts = attemptsAfterBegin(existing.attempts);
           tx.update(pullRequestReviewPosts)
             .set({
-              state: "posting",
+              state: REVIEW_POST_TRANSITIONS.begin.to[0],
               reason: null,
-              attempts: existing.attempts + 1,
+              attempts,
               inlineFindings: fromInlineFindings(inline),
               headMoved: headMoved ?? null,
               updatedAt: at,
             })
             .where(eq(pullRequestReviewPosts.id, existing.id))
             .run();
-          return { kind: "ok", attempts: existing.attempts + 1 } as const;
+          return { kind: "ok", attempts } as const;
         },
         { behavior: "immediate" },
       );
@@ -441,11 +451,13 @@ export function createSqliteReviewPostStore(db: AppDatabase): ReviewPostStore {
               .run();
             return true;
           }
-          // 書かれていないと言える記録だけを書き換える。結果が分からない記録は、書かれているかもしれない。
-          const writable =
-            existing.state === "waiting_pending_review" ||
-            existing.state === "failed";
-          if (!writable) return false;
+          // 書かれていないと言える記録だけを書き換える。状態が読めない行は、書き換えない。
+          if (
+            !isReviewPostState(existing.state) ||
+            !canSettleReviewPost({ state: existing.state })
+          ) {
+            return false;
+          }
           tx.update(pullRequestReviewPosts)
             .set({ state: result.state, reason: result.reason, updatedAt: at })
             .where(eq(pullRequestReviewPosts.id, existing.id))
@@ -457,8 +469,8 @@ export function createSqliteReviewPostStore(db: AppDatabase): ReviewPostStore {
     },
 
     confirmAbsent(postId, at) {
-      update(postId, ["unknown"], {
-        state: "failed",
+      update(postId, REVIEW_POST_TRANSITIONS.confirmAbsent.from, {
+        state: REVIEW_POST_TRANSITIONS.confirmAbsent.to[0],
         reason: "rejected",
         updatedAt: at,
       });
@@ -473,7 +485,9 @@ export function createSqliteReviewPostStore(db: AppDatabase): ReviewPostStore {
             .where(
               and(
                 eq(pullRequestReviewPosts.id, postId),
-                eq(pullRequestReviewPosts.state, "posting"),
+                inArray(pullRequestReviewPosts.state, [
+                  ...REVIEW_POST_TRANSITIONS.release.from,
+                ]),
               ),
             )
             .get();
@@ -482,9 +496,9 @@ export function createSqliteReviewPostStore(db: AppDatabase): ReviewPostStore {
           }
           tx.update(pullRequestReviewPosts)
             .set({
-              state: "waiting_pending_review",
+              state: REVIEW_POST_TRANSITIONS.release.to[0],
               reason: null,
-              attempts: Math.max(row.attempts - 1, 0),
+              attempts: attemptsAfterRelease(row.attempts),
               updatedAt: at,
             })
             .where(eq(pullRequestReviewPosts.id, postId))
@@ -515,7 +529,9 @@ export function createSqliteReviewPostStore(db: AppDatabase): ReviewPostStore {
             .where(
               and(
                 eq(pullRequestReviewPosts.id, postId),
-                inArray(pullRequestReviewPosts.state, ["posting", "unknown"]),
+                inArray(pullRequestReviewPosts.state, [
+                  ...REVIEW_POST_TRANSITIONS.complete.from,
+                ]),
               ),
             )
             .returning({ reviewId: pullRequestReviewPosts.reviewId })
@@ -574,7 +590,10 @@ export function createSqliteReviewPostStore(db: AppDatabase): ReviewPostStore {
     },
 
     expireUnknown(postId, at) {
-      update(postId, ["unknown"], { reason: "unknown_expired", updatedAt: at });
+      update(postId, REVIEW_POST_TRANSITIONS.expireUnknown.from, {
+        reason: "unknown_expired",
+        updatedAt: at,
+      });
     },
 
     listDrafts(sinceMs) {
@@ -621,15 +640,18 @@ export function createSqliteReviewPostStore(db: AppDatabase): ReviewPostStore {
     },
 
     markDraftSubmitted(postId, at) {
-      update(postId, ["posted_draft"], {
-        state: "posted",
+      update(postId, REVIEW_POST_TRANSITIONS.markDraftSubmitted.from, {
+        state: REVIEW_POST_TRANSITIONS.markDraftSubmitted.to[0],
         draft: false,
         updatedAt: at,
       });
     },
 
     markDraftDiscarded(postId, at) {
-      update(postId, ["posted_draft"], { state: "discarded", updatedAt: at });
+      update(postId, REVIEW_POST_TRANSITIONS.markDraftDiscarded.from, {
+        state: REVIEW_POST_TRANSITIONS.markDraftDiscarded.to[0],
+        updatedAt: at,
+      });
     },
 
     listStatusDue() {
@@ -814,22 +836,21 @@ export function createSqliteReviewPostStore(db: AppDatabase): ReviewPostStore {
             .where(
               and(
                 eq(pullRequestReviewPosts.id, postId),
-                eq(pullRequestReviewPosts.state, "posting"),
+                inArray(pullRequestReviewPosts.state, [
+                  ...REVIEW_POST_TRANSITIONS.fail.from,
+                ]),
               ),
             )
             .get();
           if (row === undefined) {
             throw new Error(`No review post in progress: ${postId}`);
           }
+          const [failed, unknown] = REVIEW_POST_TRANSITIONS.fail.to;
           tx.update(pullRequestReviewPosts)
             .set({
-              state: reason === "unknown_outcome" ? "unknown" : "failed",
+              state: reason === "unknown_outcome" ? unknown : failed,
               reason,
-              // 回数の上限に当たったときと、数えないと頼まれたときは、試す回数に数えない。
-              attempts:
-                reason === "rate_limited" || options?.uncounted === true
-                  ? Math.max(row.attempts - 1, 0)
-                  : row.attempts,
+              attempts: attemptsAfterPostFailure(row.attempts, reason, options),
               updatedAt: at,
             })
             .where(eq(pullRequestReviewPosts.id, postId))
@@ -849,10 +870,16 @@ export function createSqliteReviewPostStore(db: AppDatabase): ReviewPostStore {
     abandonStale(beforeMs, at) {
       return db
         .update(pullRequestReviewPosts)
-        .set({ state: "unknown", reason: "unknown_outcome", updatedAt: at })
+        .set({
+          state: REVIEW_POST_TRANSITIONS.abandonStale.to[0],
+          reason: "unknown_outcome",
+          updatedAt: at,
+        })
         .where(
           and(
-            eq(pullRequestReviewPosts.state, "posting"),
+            inArray(pullRequestReviewPosts.state, [
+              ...REVIEW_POST_TRANSITIONS.abandonStale.from,
+            ]),
             lt(pullRequestReviewPosts.updatedAt, new Date(beforeMs)),
           ),
         )
