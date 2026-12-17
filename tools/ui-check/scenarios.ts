@@ -616,6 +616,7 @@ export type Opener =
   | "outline-jump"
   | "outline-jump-last"
   | "stats-pick"
+  | "stats-metric"
   | "stats-scroll"
   | "audit-evidence-open"
   | "audit-dismissed-open"
@@ -627,9 +628,12 @@ const OPENER_PAGES: readonly (readonly [
   Path,
   readonly number[] | undefined,
 ])[] = [
-  // 統計の棒グラフで、最後の区切りを選んだ形。上の読み出しの行に、区切りの数が出る。2つのタブとも撮る。
+  // 統計の棒グラフで、最後の区切りを選んだ形。選んだ区切りの横に、吹き出しが出る。2つのタブとも撮る。
   ["stats-pick", "/stats/pull-requests?period=7d", undefined],
   ["stats-pick", "/stats/reviews", undefined],
+  // 統計で、折れ線にする大きな数字(費用)を選び、最後の区切りを選んだ形。折れ線と、縦線と、吹き出しが出る。2つのタブとも撮る。
+  ["stats-metric", "/stats/pull-requests?period=7d", undefined],
+  ["stats-metric", "/stats/reviews", undefined],
   // 統計の「変更」のタブの表を、右の端までスクロールした形。狭い幅だけが、あふれる。
   ["stats-scroll", "/stats/changes", [390]],
   // 統計の「監査」のタブで、最初の案の「根拠」を開いた形と、「見送った案」の区画を開いた形。
