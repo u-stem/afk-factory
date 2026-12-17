@@ -388,7 +388,11 @@ const BODY_SENT_RULES = { ...FOUND_RULES, 400: unexpectedStatus };
 const ACTION_RULES = { ...BODY_SENT_RULES, 409: CONFLICT };
 
 // 400。本文の `errors` が、欄ごとの誤り。
+// `errors` が並びでない本文は、読み方の失敗として投げる。`resultOf` が、想定外の応答にする。
 function invalidOf(body: { readonly errors: FieldErrors }) {
+  if (!Array.isArray(body.errors)) {
+    throw new TypeError("The body of the 400 has no errors array");
+  }
   return { kind: "invalid" as const, errors: body.errors };
 }
 
@@ -624,22 +628,21 @@ export function createClient(
       );
       return resultOf(response, ACTION_RULES);
     },
-    // 削除と、その取り消しのルートは、409 を返さない。ただし `ActionResult` は、どの操作も `conflict` を持つ。
-    // 409 を `conflict` として読むふるまいは、テストが固定している。型の検査は、応答の型を広げて外す。
+    // 削除と、その取り消しのルートは、409 を返さない(`server/presentation/api.ts`)。
     async deleteWorkItem(id) {
-      const response: ReadableResponse = await send(
+      const response = await send(
         (options) => items[":id"].$delete({ param: { id } }, options),
         timeouts.slow,
       );
-      return resultOf(response, ACTION_RULES);
+      return resultOf(response, FOUND_RULES);
     },
     async restoreWorkItem(id) {
-      const response: ReadableResponse = await send(
+      const response = await send(
         (options) =>
           items[":id"].restore.$post({ param: { id }, json: {} }, options),
         timeouts.slow,
       );
-      return resultOf(response, ACTION_RULES);
+      return resultOf(response, BODY_SENT_RULES);
     },
     async act(action, id) {
       const response = await send(
