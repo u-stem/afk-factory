@@ -1,0 +1,95 @@
+import { PencilIcon, Trash2Icon } from "lucide-react";
+import { m } from "motion/react";
+import type { RefObject } from "react";
+
+import { MoreActionsMenu } from "@/client/components/more-actions-menu";
+import { Button } from "@/client/components/ui/button";
+import {
+  ACTION_ICONS,
+  ActionButtons,
+  OPENS_DIALOG,
+} from "@/client/features/work-items/components/detail-actions";
+import type { ActionControl } from "@/client/features/work-items/hooks/use-item-action";
+import {
+  ITEM_ACTION_LABELS,
+  type ItemAction,
+} from "@/client/features/work-items/lib/item-actions";
+import { usePrefersReducedMotion } from "@/client/hooks/use-reduced-motion";
+import { MOTION_BUTTON_TRANSITION, tapMotion } from "@/client/lib/motion";
+import { cn } from "@/client/lib/utils";
+
+// 項目全体への操作なので、タイトルの列ではなく、上の帯に小さく置く。
+// 狭い幅(sm 未満)では、「編集」をアイコンだけにする。状態の操作は、今の状態から何ができるかを伝える名前なので、文字を残す。
+// 帯の右端に寄せて並べるので、操作のボタンが入れ替わっても、「編集」と「…」の位置は変わらない。
+// 狭い幅では、間も詰める。320px の幅で、2つの状態の操作の文字を残したまま収めるため。
+export function DetailToolbar({
+  bar,
+  overflow,
+  controls,
+  starts,
+  groupRef,
+  editable,
+  onEdit,
+  onDelete,
+}: {
+  /** 帯に置く状態の操作。 */
+  bar: readonly ItemAction[];
+  /** 帯に収まらず、「…」のメニューへ移した状態の操作。 */
+  overflow: readonly ItemAction[];
+  controls: Readonly<Record<ItemAction, ActionControl>>;
+  /** 操作ごとの、始める関数。 */
+  starts: Readonly<Record<ItemAction, ActionControl["start"]>>;
+  /** 状態の操作の組を囲む要素。ダイアログが閉じたときに、今ある操作へフォーカスを移すため、画面が持つ。 */
+  groupRef: RefObject<HTMLDivElement | null>;
+  /** 「編集」を置くか。 */
+  editable: boolean;
+  onEdit: () => void;
+  onDelete: () => void;
+}) {
+  const reduceMotion = usePrefersReducedMotion();
+  return (
+    <div className="flex items-center gap-1 max-sm:gap-0.5">
+      {/* 状態でできる操作。状態が変わったら、変わる部分を不透明度で入れ替える。「中止」が残る間は、「中止」を動かさない(ActionButtons)。 */}
+      <ActionButtons actions={bar} controls={controls} groupRef={groupRef} />
+      {/* 確認待ちと完了の調査は、問いと結果が食い違わないよう、編集できない。置かずに、断られる操作を見せない。 */}
+      {editable && (
+        <Button
+          asChild
+          variant="ghost"
+          size="sm"
+          className={cn(
+            "text-[13px] max-sm:size-8 max-sm:has-[>svg]:px-0",
+            MOTION_BUTTON_TRANSITION,
+          )}
+        >
+          <m.button type="button" onClick={onEdit} {...tapMotion(reduceMotion)}>
+            <PencilIcon className="size-3.5 text-muted-foreground" />
+            {/* 名前は sr-only の文字で保ち、aria-label は重ねない。 */}
+            <span className="max-sm:sr-only">編集</span>
+          </m.button>
+        </Button>
+      )}
+      {/* 帯に収まらない状態の操作は、削除の前に並べる。確認のダイアログを開く操作なので、メニューが閉じ終えてから開く。 */}
+      {/* 削除を選ぶと一覧へ移る。消した項目の行はもう一覧にないので、フォーカスは一覧の見出しへ移る。 */}
+      <MoreActionsMenu
+        label="その他の操作"
+        actions={[
+          ...overflow.map((action) => ({
+            id: action,
+            label: ITEM_ACTION_LABELS[action],
+            icon: ACTION_ICONS[action],
+            opensDialog: OPENS_DIALOG.has(action),
+            onSelect: starts[action],
+          })),
+          {
+            id: "delete",
+            label: "削除",
+            icon: Trash2Icon,
+            destructive: true,
+            onSelect: onDelete,
+          },
+        ]}
+      />
+    </div>
+  );
+}

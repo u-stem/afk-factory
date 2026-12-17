@@ -85,7 +85,7 @@ import type { GitIdentity } from "@/server/domain/git-identity";
 import { isSafeBranchName } from "@/server/domain/merge-commit";
 import type { MergeConflict } from "@/server/domain/merge-conflict";
 import { changedTestFiles } from "@/server/domain/review-flags";
-import { isRevision, workTreeOwnerId } from "@/server/domain/run";
+import { workTreeOwnerId } from "@/server/domain/run";
 import { toSingleLine } from "@/server/domain/untrusted-text";
 import { followsPullRequest } from "@/server/domain/work-item";
 
@@ -436,8 +436,8 @@ export async function prepareRevision(
       : undefined;
   // マージが衝突なしで済んだので、PR はもう衝突していない。GitHub の値が古いことがあるので、ファクトリーが確かめた今、印を外す。
   // 人が、「頼む」と「もうない」を繰り返さないため。外した後に、GitHub がまだ衝突と答えれば、次の PR の取り込みが、また付ける。
-  if (merge?.kind === "clean" && isRevision(run)) {
-    deps.pullRequestConflicts.set(run.originRunId, false);
+  if (merge?.kind === "clean") {
+    deps.pullRequestConflicts.set(originRunId, false);
   }
   // 範囲の起点。マージしたときは、ファクトリーが作ったマージのコミット(M0)。そうでなければ、PR のブランチの先頭。
   const start = merge?.kind === "merged" ? merge.mergeCommit : head;
@@ -973,8 +973,8 @@ async function publishRevision(
   });
   if (!pushed.ok) throw new RunFailure("publish_failed", pushed.detail);
   // push したので、PR は、もう衝突していない。GitHub は、push の直後は計算を終えず、`unknown` を答えるので、待たずに印を外す。
-  if (context.resolution !== null && isRevision(run)) {
-    deps.pullRequestConflicts.set(run.originRunId, false);
+  if (context.resolution !== null && context.runKind.kind === "revision") {
+    deps.pullRequestConflicts.set(context.runKind.originRunId, false);
   }
   // 記録は2通り作る。文を置き換えるときは、わけの1行がない記録。置き換えないときは、わけの1行がある記録。
   // 人が書き換えたかは、本文を読んだ後に分かるので、どちらを書くかは、読んだ後に決まる(`withRefreshedProse`)。

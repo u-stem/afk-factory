@@ -7,6 +7,7 @@ import {
 } from "@/client/features/stats/lib/metrics.test-support";
 import {
   activeStatsTab,
+  resolveTrendMetric,
   STATS_TABS,
   statsPeriodNavigation,
   statsTabLink,
@@ -173,56 +174,106 @@ describe("statsPeriodNavigation", () => {
 
 describe("statsTabView of the pull requests", () => {
   test("shows the tiles of the pull requests", () => {
-    expect(statsTabView("pullRequests", STATS).tiles).toEqual(
-      pullRequestTiles(STATS.metrics),
-    );
+    expect(
+      statsTabView("pullRequests", STATS, "mergedUntouched").tiles,
+    ).toEqual(pullRequestTiles(STATS.metrics, STATS.series));
   });
 
   test("shows the details of the pull requests", () => {
-    expect(statsTabView("pullRequests", STATS).details).toEqual(
-      pullRequestDetails(STATS.metrics),
-    );
+    expect(
+      statsTabView("pullRequests", STATS, "mergedUntouched").details,
+    ).toEqual(pullRequestDetails(STATS.metrics));
   });
 
   test("charts the pull requests", () => {
-    expect(
-      statsTabView("pullRequests", STATS).chart.bars.map((bar) => bar.total),
-    ).toEqual([3, 0]);
+    const { chart } = statsTabView("pullRequests", STATS, "mergedUntouched");
+    expect(chart.form === "bars" && chart.bars.map((bar) => bar.total)).toEqual(
+      [3, 0],
+    );
   });
 
   test("names the pull request chart in its legend", () => {
-    expect(statsTabView("pullRequests", STATS).chart.texts.accentLegend).toBe(
+    const { chart } = statsTabView("pullRequests", STATS, "mergedUntouched");
+    expect(chart.form === "bars" && chart.legend.accent).toBe(
       "人の手を入れずにマージ",
     );
   });
 
   test("names the chart after the buckets", () => {
-    expect(statsTabView("pullRequests", STATS).chartTitle).toBe("日ごとの推移");
+    expect(
+      statsTabView("pullRequests", STATS, "mergedUntouched").chartTitle,
+    ).toBe("日ごとの推移");
   });
 });
 
 describe("statsTabView of the reviews", () => {
   test("shows the tiles of the reviews", () => {
-    expect(statsTabView("reviews", STATS).tiles).toEqual(
-      reviewTiles(STATS.metrics),
+    expect(statsTabView("reviews", STATS, "reviewCount").tiles).toEqual(
+      reviewTiles(STATS.metrics, STATS.series),
     );
   });
 
   test("shows the details of the reviews", () => {
-    expect(statsTabView("reviews", STATS).details).toEqual(
+    expect(statsTabView("reviews", STATS, "reviewCount").details).toEqual(
       reviewDetails(STATS.metrics),
     );
   });
 
   test("charts the reviews", () => {
-    expect(
-      statsTabView("reviews", STATS).chart.bars.map((bar) => bar.total),
-    ).toEqual([0, 4]);
+    const { chart } = statsTabView("reviews", STATS, "reviewCount");
+    expect(chart.form === "bars" && chart.bars.map((bar) => bar.total)).toEqual(
+      [0, 4],
+    );
   });
 
   test("names the review chart in its legend", () => {
-    expect(statsTabView("reviews", STATS).chart.texts.accentLegend).toBe(
+    const { chart } = statsTabView("reviews", STATS, "reviewCount");
+    expect(chart.form === "bars" && chart.legend.accent).toBe(
       "コードを動かしたレビュー",
+    );
+  });
+});
+
+describe("statsTabView of the chosen number", () => {
+  test("charts the number that was chosen", () => {
+    expect(
+      statsTabView("pullRequests", STATS, "costUsdPerMerge").chart.form,
+    ).toBe("line");
+  });
+
+  test("draws the chosen number of the reviews as a line when it is a cost", () => {
+    expect(
+      statsTabView("reviews", STATS, "costUsdPerReview").chart.texts.caption,
+    ).toBe("区切りごとのレビュー1回あたりの費用");
+  });
+});
+
+describe("resolveTrendMetric", () => {
+  test("keeps a number of the open tab", () => {
+    expect(resolveTrendMetric("pullRequests", "costUsdPerMerge")).toBe(
+      "costUsdPerMerge",
+    );
+  });
+
+  test("keeps a number of the reviews on the reviews", () => {
+    expect(resolveTrendMetric("reviews", "withMust")).toBe("withMust");
+  });
+
+  test("falls back to the first tile for a number of the other tab", () => {
+    expect(resolveTrendMetric("reviews", "costUsdPerMerge")).toBe(
+      "reviewCount",
+    );
+  });
+
+  test("falls back to the first tile of the pull requests for a number of the reviews", () => {
+    expect(resolveTrendMetric("pullRequests", "withMust")).toBe(
+      "mergedUntouched",
+    );
+  });
+
+  test("uses the first tile when nothing is chosen", () => {
+    expect(resolveTrendMetric("pullRequests", undefined)).toBe(
+      "mergedUntouched",
     );
   });
 });

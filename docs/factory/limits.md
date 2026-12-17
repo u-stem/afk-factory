@@ -524,7 +524,9 @@
 
 - 候補の一覧は、gh でログインしているユーザーのリポジトリを、1ページずつ gh を呼んで読む
 - 読むページの数と、読み終えるまでの時間には、上限がある
-  - 上限は、`src/server/main.ts` の `GH_LIST_PAGE_CAP` と `GH_LIST_TIMEOUT_MS` である
+  - 上限は、`src/server/main.ts` の `GH_LIMITS` に置く
+    - ページの数は、`list.pageCap` である
+    - 読み終えるまでの時間は、`list.timeoutMs` である
   - 上限に達したら、読んだところまでを候補に出す
   - 切れたことは、サーバーのログに残す
 - 組織がトークンを断るとき（`FORBIDDEN`）は、断られたリポジトリを除き、読めたものを候補に出す
@@ -1201,7 +1203,8 @@ PR 前のレビュー（[pipeline.md](./pipeline.md) の「PR 前のレビュー
 - 1回の読み出しの上限は、次のとおりである
   - リポジトリとラベルの組ごとに、30件のページを10ページまで読む
   - 上限に達したら、読んだところまでで終え、ログに残す
-  - 値の SSOT は `src/server/main.ts` の `GH_ISSUES_PAGE_CAP` である
+  - 値の SSOT は `src/server/main.ts` の `GH_LIMITS` である
+    - 項目は、`issues.pageCap` である
 - Issue の状態は、1回の問い合わせで、50件の ID を引く
   - 閉じられた Issue の項目を中止にするために読む（[pipeline.md](./pipeline.md) の「Issue が閉じられたとき」）
   - 50件を超えたら、50件ずつに分けて、続けて問い合わせる
@@ -1232,7 +1235,8 @@ PR 前のレビュー（[pipeline.md](./pipeline.md) の「PR 前のレビュー
 - 足す間隔は5分である
   - 値の SSOT は `src/server/main.ts` の `PULL_REQUEST_REVIEW_INTERVAL_MS` である
 - 1回の読み出しの上限は、Issue と同じである
-  - 値の SSOT は `src/server/main.ts` の `GH_ISSUES_PAGE_CAP` である
+  - 値の SSOT は `src/server/main.ts` の `GH_LIMITS` である
+    - 項目は、`issues.pageCap` である
 - PR の先頭の取り込みは、複製にオブジェクトを足す
   - 大きさの上限は、持たない
   - 取り込んだオブジェクトは、消さない
@@ -1356,7 +1360,8 @@ PR 前のレビュー（[pipeline.md](./pipeline.md) の「PR 前のレビュー
 - 返信を読む間隔は、PR のレビューの見張りと同じ5分である
   - 値の SSOT は `src/server/main.ts` の `PULL_REQUEST_REVIEW_INTERVAL_MS` である
 - 返信の印を読む上限は、GitHub のコメントの受け取りと同じである
-  - 値の SSOT は `src/server/main.ts` の `GH_COMMENTS_PAGE_CAP` である
+  - 値の SSOT は `src/server/main.ts` の `GH_LIMITS` である
+    - 項目は、`comments.pageCap` である
 
 ### 指摘の自動修正の上限
 
