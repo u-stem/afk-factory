@@ -10,7 +10,6 @@ import {
   factoryChoiceToggleHandler,
   factoryChoosesPattern,
   locksPattern,
-  NO_COMMIT_REASON_TEXT,
   patternChoiceOf,
   patternOfKind,
   routesPattern,
@@ -196,15 +195,15 @@ describe("factoryChoiceNote", () => {
     );
   });
 
-  test("gives the stop without commits as the reason when there is none", () => {
+  test("says only that the factory chose it when there is no reason", () => {
     expect(factoryChoiceNote({ ...CHOSEN, patternReason: null })).toBe(
-      `ファクトリーが選びました: ${NO_COMMIT_REASON_TEXT}`,
+      "ファクトリーが選びました",
     );
   });
 
   test("treats a reason of blanks as none", () => {
     expect(factoryChoiceNote({ ...CHOSEN, patternReason: " \n " })).toBe(
-      `ファクトリーが選びました: ${NO_COMMIT_REASON_TEXT}`,
+      "ファクトリーが選びました",
     );
   });
 

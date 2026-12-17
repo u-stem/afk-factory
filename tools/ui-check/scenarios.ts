@@ -333,7 +333,7 @@ export const ISSUE_UNDECIDED_ITEM_PATH = "/items/:issue-undecided-id";
 /** ファクトリーが、要件から始める流れを、理由つきで選んだ、GitHub の Issue の項目の、詳細の画面の置き場のパス。「実装の前に」の行の下に、理由が写る。 */
 export const FLOW_CHOSEN_ITEM_PATH = "/items/:flow-chosen-id";
 
-/** ファクトリーが、要件から始める流れを、理由なしで選んだ、GitHub の Issue の項目の、詳細の画面の置き場のパス。理由に、前の実行がコミットなしで止まったことが写る。 */
+/** ファクトリーが、要件から始める流れを、理由なしで選んだ、GitHub の Issue の項目の、詳細の画面の置き場のパス。「ファクトリーが選びました」だけが写る。 */
 export const FLOW_NO_REASON_ITEM_PATH = "/items/:flow-no-reason-id";
 
 /** 誰も流れを選んでいない、GitHub の Issue の項目の、詳細の画面の置き場のパス。編集のダイアログの「ファクトリーに任せる」を撮るため。 */

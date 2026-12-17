@@ -114,14 +114,11 @@ export function factoryChoiceToggleHandler(
   return (checked) => onChange(checked === true);
 }
 
-/** ファクトリーがパターンを選び、理由がないときの理由。理由がないのは、前の実行がコミットなしで止まったため、実装の前に書かせる流れへ回したときである。 */
-export const NO_COMMIT_REASON_TEXT = "前の実行がコミットなしで止まったため";
-
 /**
  * 詳細の「実装の前に」の行の下に出す、ファクトリーが選んだことと理由の1行を決める。
  *
  * 出すのは、ファクトリーが、既定と違うパターンを選んだ項目だけである。理由は、エージェントが書いた文なので、文字として出す。
- * 理由がない(空白だけの文も含む)ときは、前の実行がコミットなしで止まったことを理由にする。
+ * 理由がない(空白だけの文も含む)ときは、「ファクトリーが選びました」だけにする。理由がない原因は、選んだ道すじで違い、1つの原因を言えないため。
  *
  * @param item 項目の種別、パターンと、それを選んだもの、理由。
  * @returns 1行の文。出さないときは undefined。
@@ -140,7 +137,9 @@ export function factoryChoiceNote(item: {
     return undefined;
   }
   const reason = item.patternReason?.trim() ?? "";
-  return `ファクトリーが選びました: ${reason === "" ? NO_COMMIT_REASON_TEXT : reason}`;
+  return reason === ""
+    ? "ファクトリーが選びました"
+    : `ファクトリーが選びました: ${reason}`;
 }
 
 /**
