@@ -194,7 +194,7 @@ describe("approvalEffectOf", () => {
         document: "design",
         content: { ...DESIGN, openQuestions: ["Which limit?"] },
       }),
-    ).toBe("承認すると設計が勧める選択肢で進めます。");
+    ).toBe("承認すると、勧めのある点はその選択肢で進めます。");
   });
 
   test("tells what the approval of requirements means when open questions remain", () => {
@@ -203,7 +203,7 @@ describe("approvalEffectOf", () => {
         document: "requirements",
         content: { ...REQUIREMENTS, openQuestions: ["Which limit?"] },
       }),
-    ).toBe("承認すると要件が勧める選択肢で進めます。");
+    ).toBe("承認すると、勧めのある点はその選択肢で進めます。");
   });
 
   test("says nothing without open questions", () => {
