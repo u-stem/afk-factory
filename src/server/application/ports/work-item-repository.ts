@@ -120,6 +120,8 @@ type StartCandidate = {
   readonly status: WorkItemStatus;
   readonly productId: string | null;
   readonly repository: string | null;
+  /** ファクトリーによるパターンの判断を、まだ待っているか(`needsPatternJudgement`)。待っている項目は、判断が済むまで着手しない。 */
+  readonly awaitsPatternJudgement: boolean;
 };
 
 /**

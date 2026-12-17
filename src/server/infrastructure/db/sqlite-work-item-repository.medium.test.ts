@@ -985,8 +985,72 @@ describe("number", () => {
         status: "todo",
         productId: "product-a",
         repository: "acme/web",
+        awaitsPatternJudgement: false,
       },
     ]);
+  });
+
+  test("marks a waiting Issue item that nobody judged as awaiting the pattern judgement", () => {
+    const repository = createSqliteWorkItemRepository(db);
+    repository.add({ ...newItem("item-a"), source: "github_issue" });
+
+    expect(
+      repository
+        .listStartCandidates()
+        .map((item) => item.awaitsPatternJudgement),
+    ).toEqual([true]);
+  });
+
+  test("does not mark an Issue item once the attempt was made for its text", () => {
+    const repository = createSqliteWorkItemRepository(db);
+    repository.add({ ...newItem("item-a"), source: "github_issue" });
+    repository.markPatternJudged("item-a", UPDATED_AT);
+
+    expect(
+      repository
+        .listStartCandidates()
+        .map((item) => item.awaitsPatternJudgement),
+    ).toEqual([false]);
+  });
+
+  test("does not mark an Issue item that the factory chose a pattern for", () => {
+    const repository = createSqliteWorkItemRepository(db);
+    repository.add({ ...newItem("item-a"), source: "github_issue" });
+    repository.chooseRoutedPattern("item-a", UPDATED_AT, {
+      pattern: "requirements_first",
+      reason: null,
+    });
+
+    expect(
+      repository
+        .listStartCandidates()
+        .map((item) => item.awaitsPatternJudgement),
+    ).toEqual([false]);
+  });
+
+  test("does not mark an item from a source that is not routed", () => {
+    const repository = createSqliteWorkItemRepository(db);
+    repository.add({ ...newItem("item-a"), source: "mcp" });
+
+    expect(
+      repository
+        .listStartCandidates()
+        .map((item) => item.awaitsPatternJudgement),
+    ).toEqual([false]);
+  });
+
+  test.each([
+    ["source", "source = 'unknown'"],
+    ["pattern", "pattern = 'unknown'"],
+    ["patternChosenBy", "pattern_chosen_by = 'unknown'"],
+  ])("throws for a start candidate with an invalid %s", (field, assignment) => {
+    const repository = createSqliteWorkItemRepository(db);
+    repository.add(newItem("item-a"));
+    db.run(sql.raw(`UPDATE work_items SET ${assignment}`));
+
+    expect(() => repository.listStartCandidates()).toThrow(
+      `Invalid work item row item-a: ${field} invalid_value`,
+    );
   });
 
   test("lists the kind of a start candidate", () => {

@@ -184,6 +184,7 @@ function candidate(
     status: "todo",
     productId: "web",
     repository: null,
+    awaitsPatternJudgement: false,
     ...overrides,
   };
 }

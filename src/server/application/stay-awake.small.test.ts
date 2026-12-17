@@ -189,6 +189,7 @@ function setUp(options: Options = {}) {
     status: "todo",
     productId: null,
     repository: "acme/web",
+    awaitsPatternJudgement: false,
     ...item,
   }));
   const paused = (options.paused ?? []).map((run, index): Run => ({
