@@ -8,14 +8,17 @@ import type { KnownAuditProposal } from "@/server/domain/audit-proposal";
 import { AUDIT_REVIEW_FINDINGS_FLOOR } from "@/server/domain/audit-review-findings";
 import type { AuditReviewFinding } from "@/server/domain/audit-review-findings";
 import {
+  AUDIT_BASES,
   AUDIT_MAX_TRIES,
   AUDIT_MIN_INTERVAL_MS,
   AUDIT_OPEN_ITEM_LIMIT,
   AUDIT_WINDOW_MS,
+  auditBasisOf,
   type AuditCandidate,
   type AuditEvidence,
   chooseAudits,
   highestRisk,
+  isAuditBasis,
   mayAudit,
   mergedAuditText,
   proposalsSection,
@@ -119,35 +122,89 @@ describe("highestRisk", () => {
   });
 });
 
+describe("AUDIT_BASES", () => {
+  test("lists the sample and the high risk", () => {
+    expect(AUDIT_BASES).toEqual(["sample", "high_risk"]);
+  });
+});
+
+describe("isAuditBasis", () => {
+  test("accepts a listed basis", () => {
+    expect(isAuditBasis("high_risk")).toBe(true);
+  });
+
+  test("refuses a value that is not listed", () => {
+    expect(isAuditBasis("daily")).toBe(false);
+  });
+});
+
+describe("auditBasisOf", () => {
+  test("returns high_risk for a high tier", () => {
+    expect(auditBasisOf({ tier: "high", reasons: ["migrations"] })).toBe(
+      "high_risk",
+    );
+  });
+
+  test("returns sample for a medium tier", () => {
+    expect(auditBasisOf({ tier: "medium", reasons: ["medium_change"] })).toBe(
+      "sample",
+    );
+  });
+
+  test("returns sample for a low tier", () => {
+    expect(auditBasisOf({ tier: "low", reasons: [] })).toBe("sample");
+  });
+
+  test("returns sample when no risk was recorded", () => {
+    expect(auditBasisOf(null)).toBe("sample");
+  });
+});
+
 describe("mayAudit", () => {
-  test("allows an audit when there is none yet", () => {
-    expect(mayAudit({ openCount: 0, latestAddedAt: null, now: NOW })).toBe(
-      true,
-    );
+  const free = { openCount: 0, latestSampledAt: null, now: NOW };
+
+  test("allows a sample when there is none yet", () => {
+    expect(mayAudit({ ...free, basis: "sample" })).toBe(true);
   });
 
-  test("refuses while an audit is not finished", () => {
-    expect(mayAudit({ openCount: 1, latestAddedAt: null, now: NOW })).toBe(
-      false,
-    );
+  test("allows a high risk audit when there is none yet", () => {
+    expect(mayAudit({ ...free, basis: "high_risk" })).toBe(true);
   });
 
-  test("refuses within the interval of the last audit", () => {
+  test("refuses a sample while an audit is not finished", () => {
+    expect(mayAudit({ ...free, openCount: 1, basis: "sample" })).toBe(false);
+  });
+
+  test("refuses a high risk audit while an audit is not finished", () => {
+    expect(mayAudit({ ...free, openCount: 1, basis: "high_risk" })).toBe(false);
+  });
+
+  test("refuses a sample within the interval of the last sample", () => {
     expect(
       mayAudit({
-        openCount: 0,
-        latestAddedAt: new Date(NOW.getTime() - AUDIT_MIN_INTERVAL_MS + 1),
-        now: NOW,
+        ...free,
+        basis: "sample",
+        latestSampledAt: new Date(NOW.getTime() - AUDIT_MIN_INTERVAL_MS + 1),
       }),
     ).toBe(false);
   });
 
-  test("allows exactly at the interval of the last audit", () => {
+  test("allows a sample exactly at the interval of the last sample", () => {
     expect(
       mayAudit({
-        openCount: 0,
-        latestAddedAt: new Date(NOW.getTime() - AUDIT_MIN_INTERVAL_MS),
-        now: NOW,
+        ...free,
+        basis: "sample",
+        latestSampledAt: new Date(NOW.getTime() - AUDIT_MIN_INTERVAL_MS),
+      }),
+    ).toBe(true);
+  });
+
+  test("allows a high risk audit within the interval of the last sample", () => {
+    expect(
+      mayAudit({
+        ...free,
+        basis: "high_risk",
+        latestSampledAt: new Date(NOW.getTime() - 1),
       }),
     ).toBe(true);
   });
@@ -825,6 +882,24 @@ describe("mergedAuditText: the purpose and the attribution", () => {
   test("keeps the conclusion of no problem free of the lines", () => {
     expect(text().description).toContain(
       "「問題なし」のときは、指摘がないので、この3行は要りません。",
+    );
+  });
+
+  test("asks to read the commits made after the merge on the same files", () => {
+    expect(text().description).toContain(
+      `マージの後に、同じファイルを変えたコミットも見てください。作業のフォルダで \`git log ${"a".repeat(40)}..HEAD -- <ファイル>\` として読めます。`,
+    );
+  });
+
+  test("asks to name the later commit when a problem was already fixed", () => {
+    expect(text().description).toContain(
+      "問題が、後の変更ですでに直っていたときは、指摘に、直したコミットを書いてください。",
+    );
+  });
+
+  test("keeps the product code out of the place to fix for a problem that was fixed", () => {
+    expect(text().description).toContain(
+      "すでに直っている問題は、直す所に「プロダクトのコード」を挙げないでください。ファクトリーの側の教訓は、指摘に挙げて構いません。",
     );
   });
 

@@ -36,7 +36,7 @@ const START_LIMITS = [
  * - Issue のラベルの接頭辞が、前と違う値になった。PR も、同じラベルを使う
  *
  * 保存の後に、マージした PR の監査が、切れていたところから入ったときは、監査を足すかを調べるよう知らせる。
- * 調べても、前の監査から間隔が過ぎていなければ、足さない(`AUDIT_MIN_INTERVAL_MS`)ので、入れ切りを繰り返しても、1日に足す数は増えない。
+ * 調べても、終わっていない監査があれば、足さない(`AUDIT_OPEN_ITEM_LIMIT`)。抜き取りは、前の抜き取りから間隔が過ぎていなければ足さない(`AUDIT_MIN_INTERVAL_MS`)ので、入れ切りを繰り返しても、抜き取りの数は増えない。
  *
  * @param deps 設定の保存先と、変える入口と、保存を知らせる関数と、着手を確かめるよう知らせる関数と、Issue と PR を読み直すよう知らせる関数と、監査を調べるよう知らせる関数。
  * @returns 変えた後の設定か、決まりに合わない理由のすべてを返す関数。
@@ -53,7 +53,7 @@ export function createUpdateFactorySettings(deps: {
   readonly onIssueIntakeChanged: () => void;
   /** PR のレビューが入ったか、ラベルが変わったときに呼ぶ。次の見張りを待たずに、PR を読み、ラベルを作るため。 */
   readonly onPullRequestReviewChanged: () => void;
-  /** マージした PR の監査が入ったときに呼ぶ。次の見張りの1日を待たずに、監査を足すかを調べるため。 */
+  /** マージした PR の監査が入ったときに呼ぶ。次の回を待たずに、監査を足すかを調べるため。 */
   readonly onMergedAuditEnabled: () => void;
 }): UpdateFactorySettings {
   return (input) => {

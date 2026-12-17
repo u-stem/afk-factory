@@ -284,6 +284,92 @@ describe("a round of the audit", () => {
     expect(audits()).toHaveLength(1);
   });
 
+  const HIGH = { tier: "high" as const, reasons: ["migrations" as const] };
+
+  function finishFirstAudit() {
+    createSqliteWorkItemRepository(db).finish(
+      audits()[0]?.[0] ?? "",
+      "todo",
+      "done",
+      { at: now, actor: "human", reason: "confirmed", runId: null },
+    );
+  }
+
+  test("adds a high risk audit within the interval after a sample was finished", async () => {
+    addMerged("run-a", daysAgo(2));
+    await round().run();
+    finishFirstAudit();
+    addMerged("run-b", daysAgo(1), { risk: HIGH });
+    now = new Date(now.getTime() + 60 * 60 * 1000);
+
+    await round().run();
+
+    expect(audits().map(([, runId]) => runId)).toEqual(["run-a", "run-b"]);
+  });
+
+  test("adds no high risk audit while the previous audit is not finished", async () => {
+    addMerged("run-a", daysAgo(2), { risk: HIGH });
+    addMerged("run-b", daysAgo(1), { risk: HIGH });
+    await round().run();
+    now = new Date(now.getTime() + 60 * 60 * 1000);
+
+    await round().run();
+
+    expect(audits()).toHaveLength(1);
+  });
+
+  test("adds the next high risk audit in the next round once the first was finished", async () => {
+    addMerged("run-a", daysAgo(2), { risk: HIGH });
+    addMerged("run-b", daysAgo(1), { risk: HIGH });
+    await round().run();
+    finishFirstAudit();
+    now = new Date(now.getTime() + 60 * 60 * 1000);
+
+    await round().run();
+
+    expect(audits()).toHaveLength(2);
+  });
+
+  test("does not start the interval of the samples from a high risk audit", async () => {
+    addMerged("run-a", daysAgo(3));
+    await round().run();
+    finishFirstAudit();
+    now = new Date(now.getTime() + AUDIT_MIN_INTERVAL_MS - 2 * 60 * 60 * 1000);
+    addMerged("run-b", daysAgo(0), { risk: HIGH });
+    await round().run();
+    createSqliteWorkItemRepository(db).finish(
+      audits()[1]?.[0] ?? "",
+      "todo",
+      "done",
+      { at: now, actor: "human", reason: "confirmed", runId: null },
+    );
+    addMerged("run-c", daysAgo(0));
+    now = new Date(now.getTime() + 2 * 60 * 60 * 1000);
+
+    await round().run();
+
+    expect(audits().map(([, runId]) => runId)).toEqual([
+      "run-a",
+      "run-b",
+      "run-c",
+    ]);
+  });
+
+  test("records the basis of each audit", async () => {
+    addMerged("run-a", daysAgo(2), { risk: HIGH });
+    addMerged("run-b", daysAgo(1));
+    await round().run();
+    finishFirstAudit();
+    await round().run();
+
+    expect(
+      db.values(sql`SELECT run_id, basis FROM audits ORDER BY created_at`),
+    ).toEqual([
+      ["run-a", "high_risk"],
+      ["run-b", "sample"],
+    ]);
+  });
+
   // 実行が「問題なし」で終わり、ファクトリーが進行中から完了へ直に移した監査。
   function finishByFactory() {
     const items = createSqliteWorkItemRepository(db);

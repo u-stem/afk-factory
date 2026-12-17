@@ -3,7 +3,10 @@ import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { eq, sql } from "drizzle-orm";
 
 import type { RunChanges } from "@/server/application/ports/run-repository";
-import { AUDIT_MIN_INTERVAL_MS } from "@/server/domain/merged-audit";
+import {
+  AUDIT_MIN_INTERVAL_MS,
+  type AuditBasis,
+} from "@/server/domain/merged-audit";
 import type {
   ReviewFinding,
   ReviewReport,
@@ -140,7 +143,12 @@ function addStatusChange(runId: string, reason: string, at: Date) {
 }
 
 // 監査の項目を足す。見直す PR は、実行の ID で指す。
-function addAudit(id: string, runId: string, at: Date = MERGED_AT): boolean {
+function addAudit(
+  id: string,
+  runId: string,
+  at: Date = MERGED_AT,
+  basis: AuditBasis = "sample",
+): boolean {
   return store().add({
     item: newItem(id, {
       kind: "investigation",
@@ -148,7 +156,7 @@ function addAudit(id: string, runId: string, at: Date = MERGED_AT): boolean {
       createdAt: at,
       updatedAt: at,
     }),
-    audit: { runId, mergeCommitSha: SHA },
+    audit: { runId, mergeCommitSha: SHA, basis },
   });
 }
 
@@ -804,12 +812,12 @@ describe("readEvidence", () => {
   });
 });
 
-describe("latestAddedAt", () => {
+describe("latestSampledAt", () => {
   test("returns null when no audit was added", () => {
-    expect(store().latestAddedAt()).toBeNull();
+    expect(store().latestSampledAt()).toBeNull();
   });
 
-  test("returns the time of the newest audit", () => {
+  test("returns the time of the newest sample", () => {
     addMerge("run-1", { merged: MERGED_AT });
     addMerge("run-2", { merged: MERGED_AT });
     const newer = new Date(MERGED_AT.getTime() + AUDIT_MIN_INTERVAL_MS);
@@ -817,7 +825,29 @@ describe("latestAddedAt", () => {
     finishAudit("audit-1");
     addAudit("audit-2", "run-2", newer);
 
-    expect(store().latestAddedAt()).toEqual(newer);
+    expect(store().latestSampledAt()).toEqual(newer);
+  });
+
+  test("leaves out an audit that was added for its high risk", () => {
+    addMerge("run-1", { merged: MERGED_AT });
+    addMerge("run-2", { merged: MERGED_AT });
+    addAudit("audit-1", "run-1");
+    finishAudit("audit-1");
+    addAudit(
+      "audit-2",
+      "run-2",
+      new Date(MERGED_AT.getTime() + 1),
+      "high_risk",
+    );
+
+    expect(store().latestSampledAt()).toEqual(MERGED_AT);
+  });
+
+  test("returns null when only high risk audits were added", () => {
+    addMerge("run-1", { merged: MERGED_AT });
+    addAudit("audit-1", "run-1", MERGED_AT, "high_risk");
+
+    expect(store().latestSampledAt()).toBeNull();
   });
 
   test("still counts an audit whose item was deleted", () => {
@@ -825,7 +855,29 @@ describe("latestAddedAt", () => {
     addAudit("audit-1", "run-1");
     createSqliteWorkItemRepository(db).markDeleted("audit-1", MERGED_AT);
 
-    expect(store().latestAddedAt()).toEqual(MERGED_AT);
+    expect(store().latestSampledAt()).toEqual(MERGED_AT);
+  });
+
+  test("counts a row from before the basis was recorded as a sample", () => {
+    addMerge("run-1", { merged: MERGED_AT });
+    createSqliteWorkItemRepository(db).add(
+      newItem("audit-1", { kind: "investigation", source: "audit" }),
+    );
+    db.run(
+      sql`INSERT INTO audits (work_item_id, run_id, merge_commit_sha, created_at) VALUES ('audit-1', 'run-1', ${SHA}, ${MERGED_AT.getTime()})`,
+    );
+
+    expect(store().latestSampledAt()).toEqual(MERGED_AT);
+  });
+
+  test("throws with the id of a row whose basis is not listed", () => {
+    addMerge("run-1", { merged: MERGED_AT });
+    addAudit("audit-1", "run-1");
+    db.run(sql`UPDATE audits SET basis = 'daily'`);
+
+    expect(() => store().latestSampledAt()).toThrow(
+      "Invalid audit row audit-1: basis invalid_value",
+    );
   });
 });
 
@@ -850,6 +902,55 @@ describe("add", () => {
         sql`SELECT work_item_id, run_id, merge_commit_sha, created_at FROM audits`,
       ),
     ).toEqual([["audit-1", "run-1", SHA, MERGED_AT.getTime()]]);
+  });
+
+  test("writes the basis of the audit", () => {
+    addMerge("run-1", { merged: MERGED_AT });
+    addAudit("audit-1", "run-1", MERGED_AT, "high_risk");
+
+    expect(db.values(sql`SELECT basis FROM audits`)).toEqual([["high_risk"]]);
+  });
+
+  test("adds a high risk audit within the interval of the last sample", () => {
+    addMerge("run-1", { merged: MERGED_AT });
+    addMerge("run-2", { merged: MERGED_AT });
+    addAudit("audit-1", "run-1");
+    finishAudit("audit-1");
+
+    expect(
+      addAudit(
+        "audit-2",
+        "run-2",
+        new Date(MERGED_AT.getTime() + 1),
+        "high_risk",
+      ),
+    ).toBe(true);
+  });
+
+  test("does not count a high risk audit as the last sample", () => {
+    addMerge("run-1", { merged: MERGED_AT });
+    addMerge("run-2", { merged: MERGED_AT });
+    addAudit("audit-1", "run-1", MERGED_AT, "high_risk");
+    finishAudit("audit-1");
+
+    expect(
+      addAudit("audit-2", "run-2", new Date(MERGED_AT.getTime() + 1)),
+    ).toBe(true);
+  });
+
+  test("returns false for a high risk audit while an audit is not finished", () => {
+    addMerge("run-1", { merged: MERGED_AT });
+    addMerge("run-2", { merged: MERGED_AT });
+    addAudit("audit-1", "run-1");
+
+    expect(
+      addAudit(
+        "audit-2",
+        "run-2",
+        new Date(MERGED_AT.getTime() + 1),
+        "high_risk",
+      ),
+    ).toBe(false);
   });
 
   test("returns true for an audit that was added", () => {
@@ -887,7 +988,7 @@ describe("add", () => {
     ]).toEqual([false, [["audit-1"]]]);
   });
 
-  test("returns false within the interval of the last audit, even when it was finished", () => {
+  test("returns false for a sample within the interval of the last sample, even when it was finished", () => {
     addMerge("run-1", { merged: MERGED_AT });
     addMerge("run-2", { merged: MERGED_AT });
     addAudit("audit-1", "run-1");
