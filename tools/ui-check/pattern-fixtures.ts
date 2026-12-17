@@ -21,21 +21,31 @@ export type RoutedChoice = {
 };
 
 /**
- * 待機中の項目に、ファクトリーが選んだパターンを書く。
+ * 待機中の項目に、ファクトリーが選んだパターンを書く。選ばなかったときは、判断を試みた印だけを書く。
+ *
+ * 印だけの項目は、判断を試みて何も選べなかった項目の形になる(パターンも選び手も空で、印が更新日時と同じ)。
  *
  * @param db 見本の DB の接続。
  * @param workItemId 項目の ID。
- * @param choice 選んだパターンと、その理由。
+ * @param choice 選んだパターンと、その理由。選ばなかったときは null。
  * @throws 項目がないときと、書く条件(待機中で、誰も選んでいない)に当たらないとき。
  */
 export function chooseRoutedPatternIn(
   db: AppDatabase,
   workItemId: string,
-  choice: RoutedChoice,
+  choice: RoutedChoice | null,
 ): void {
   const items = createSqliteWorkItemRepository(db);
   const item = items.findById(workItemId);
   if (item === undefined) throw new Error(`No work item ${workItemId}`);
+  if (choice === null) {
+    if (!items.markPatternJudged(workItemId, item.updatedAt)) {
+      throw new Error(
+        `The attempt on ${workItemId} could not be marked (${item.status})`,
+      );
+    }
+    return;
+  }
   if (!items.chooseRoutedPattern(workItemId, item.updatedAt, choice)) {
     throw new Error(
       `The pattern of ${workItemId} could not be chosen (${item.status})`,
@@ -48,12 +58,12 @@ export function chooseRoutedPatternIn(
  *
  * @param databasePath 見本の DB のパス。
  * @param workItemId 項目の ID。
- * @param choice 選んだパターンと、その理由。
+ * @param choice 選んだパターンと、その理由。選ばなかったときは null。
  */
 export function chooseRoutedPatternAt(
   databasePath: string,
   workItemId: string,
-  choice: RoutedChoice,
+  choice: RoutedChoice | null,
 ): void {
   const db = openDatabase(databasePath);
   try {

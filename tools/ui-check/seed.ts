@@ -274,12 +274,13 @@ export const ISSUE_STOP_ITEMS = {
 } as const;
 
 /**
- * 実装の前に書かせる流れを、誰が選んだかを撮るための、GitHub の Issue の見本。4件とも store-api の Issue で、保留で足して、着手させない。
+ * 実装の前に書かせる流れを、誰が選んだかを撮るための、GitHub の Issue の見本。5件とも store-api の Issue で、保留で足して、着手させない。
  *
  * - `chosen`: ファクトリーが、要件から始める流れを、80字ほどの理由つきで選んだ項目。詳細の「実装の前に」の行の下に、理由が写る
  * - `noReason`: ファクトリーが、要件から始める流れを、理由なしで選んだ項目。「ファクトリーが選びました」だけが写る
  * - `unjudged`: 誰も選んでいない項目。編集のダイアログの「ファクトリーに任せる」が、入った形で写る
  * - `human`: 人が、設計から始める流れを選んだ項目。編集のダイアログの「ファクトリーに任せる」が、切れた形で写る
+ * - `judgedNothing`: ファクトリーが判断を試みて、何も選べなかった項目。判断し直されないので、「ファクトリーに任せる」は切れた形で写る
  *
  * 選びは、偽の gh では作れないので、足した後に、保存先へ書く(`pattern-fixtures.ts`)。人の選びは、人の入口の API で書く。
  * ほかの項目の番号を動かさないよう、最後に足す(`postMergeFailed` の次)。
@@ -331,6 +332,16 @@ export const ISSUE_FLOW_ITEMS = {
       labeledAt: "2026-12-01T11:45:00.000Z",
     },
     pattern: "design_first",
+  },
+  judgedNothing: {
+    repository: "acme/store-api",
+    issue: {
+      id: "I_store_api_35",
+      number: 35,
+      title: "返品の受け付けを、購入から30日までにする",
+      body: "返品の期限が決まっていない。購入の日から30日までに限りたい。",
+      labeledAt: "2026-12-01T12:00:00.000Z",
+    },
   },
 } as const;
 

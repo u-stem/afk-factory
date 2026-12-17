@@ -1677,28 +1677,31 @@ async function addIssueStopItems(
 }
 
 /**
- * 実装の前に書かせる流れを、誰が選んだかを撮る、Issue から足した4項目を入れ、保留にする。
+ * 実装の前に書かせる流れを、誰が選んだかを撮る、Issue から足した5項目を入れ、保留にする。
  *
- * 偽の gh の置き場の store-api の Issue に、4つを足し、「Issue からの追加」を切って入れ直す。サーバーが、間隔を待たずに回を流す。
+ * 偽の gh の置き場の store-api の Issue に、5つを足し、「Issue からの追加」を切って入れ直す。サーバーが、間隔を待たずに回を流す。
  * 足した項目は待機中のうちに、2つへ、ファクトリーが選んだ流れを書く(`chooseRoutedPattern`)。1つは理由つき、もう1つは理由なしである。
- * もう1つへは、人の入口の API で、設計から始める流れを選ぶ。残る1つは、誰も選ばない。
- * そのあと、4つとも保留にする。自動進行を始めても、着手させないため。保留の項目は、流れを変えられる。
+ * 1つへは、人の入口の API で、設計から始める流れを選ぶ。
+ * 1つへは、判断を試みた印だけを書く(`chooseRoutedPattern` に null を渡す)。判断して何も選べなかった項目の形になる。
+ * 残る1つは、誰も選ばず、印も書かない。
+ * そのあと、5つとも保留にする。自動進行を始めても、着手させないため。保留の項目は、流れを変えられる。
  *
- * @param choose ファクトリーが選んだ流れを、見本の DB に書く関数。
- * @returns 足した4つの項目の ID。
+ * @param choose ファクトリーが選んだ流れを、見本の DB に書く関数。選ばなかったことを書くときは、null を渡す。
+ * @returns 足した5つの項目の ID。
  * @throws `WAIT_LIMIT_MS` を過ぎても揃わなければ、読んだ項目を添えた `Error`。
  */
 async function addIssueFlowItems(
   baseUrl: string,
   fakes: Fakes,
-  choose: (workItemId: string, choice: RoutedChoice) => void,
+  choose: (workItemId: string, choice: RoutedChoice | null) => void,
 ): Promise<{
   readonly chosen: string;
   readonly noReason: string;
   readonly unjudged: string;
   readonly human: string;
+  readonly judgedNothing: string;
 }> {
-  const { chosen, noReason, unjudged, human } = ISSUE_FLOW_ITEMS;
+  const { chosen, noReason, unjudged, human, judgedNothing } = ISSUE_FLOW_ITEMS;
   // ファイルは、リポジトリごとに書き換える。先に足した2つの Issue も、そのまま書き直す。
   await writeIssues(fakes, chosen.repository, [
     ISSUE_STOP_ITEMS.unchanged.issue,
@@ -1707,6 +1710,7 @@ async function addIssueFlowItems(
     noReason.issue,
     unjudged.issue,
     human.issue,
+    judgedNothing.issue,
   ]);
   await patchSettings(baseUrl, { issueIntake: false });
   await patchSettings(baseUrl, { issueIntake: true });
@@ -1722,15 +1726,18 @@ async function addIssueFlowItems(
       noReason: idOf(noReason.issue.title),
       unjudged: idOf(unjudged.issue.title),
       human: idOf(human.issue.title),
+      judgedNothing: idOf(judgedNothing.issue.title),
     };
     if (
       ids.chosen !== undefined &&
       ids.noReason !== undefined &&
       ids.unjudged !== undefined &&
-      ids.human !== undefined
+      ids.human !== undefined &&
+      ids.judgedNothing !== undefined
     ) {
       choose(ids.chosen, chosen.choice);
       choose(ids.noReason, noReason.choice);
+      choose(ids.judgedNothing, null);
       await expectStatus(
         apiOf(baseUrl)["work-items"][":id"].$patch({
           param: { id: ids.human },
@@ -1739,7 +1746,13 @@ async function addIssueFlowItems(
         204,
         `PATCH the pattern of ${ids.human}`,
       );
-      for (const id of [ids.chosen, ids.noReason, ids.unjudged, ids.human]) {
+      for (const id of [
+        ids.chosen,
+        ids.noReason,
+        ids.unjudged,
+        ids.human,
+        ids.judgedNothing,
+      ]) {
         await postAction(baseUrl, id, "hold");
       }
       return {
@@ -1747,6 +1760,7 @@ async function addIssueFlowItems(
         noReason: ids.noReason,
         unjudged: ids.unjudged,
         human: ids.human,
+        judgedNothing: ids.judgedNothing,
       };
     }
     if (performance.now() > deadline) {
@@ -1899,7 +1913,7 @@ export async function seedAndRun(input: {
   }) => string;
   readonly chooseRoutedPattern: (
     workItemId: string,
-    choice: RoutedChoice,
+    choice: RoutedChoice | null,
   ) => void;
 }): Promise<{
   readonly url: string;
@@ -2786,6 +2800,7 @@ export async function seedAndRun(input: {
       flowNoReasonItem: flowItems.noReason,
       flowUnjudgedItem: flowItems.unjudged,
       flowHumanItem: flowItems.human,
+      flowJudgedNothingItem: flowItems.judgedNothing,
       reviewResultItem: reviewItems.findings,
       reviewReadOnlyItem: reviewItems.readOnly,
       reviewWaitingItem: reviewItems.waiting,

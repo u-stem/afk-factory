@@ -107,3 +107,37 @@ describe("chooseRoutedPatternIn", () => {
     ).toThrow("No work item");
   });
 });
+
+describe("chooseRoutedPatternIn when the factory tried and chose nothing", () => {
+  test("writes the mark of the attempt for the text of the item", () => {
+    const id = addIssueItem();
+
+    chooseRoutedPatternIn(db, id, null);
+
+    expect(stored(id)?.patternJudgedAt).toEqual(AT);
+  });
+
+  test("leaves the pattern empty", () => {
+    const id = addIssueItem();
+
+    chooseRoutedPatternIn(db, id, null);
+
+    expect(stored(id)?.pattern).toBeNull();
+  });
+
+  test("records no chooser", () => {
+    const id = addIssueItem();
+
+    chooseRoutedPatternIn(db, id, null);
+
+    expect(stored(id)?.patternChosenBy).toBeNull();
+  });
+
+  test("refuses an item that is not waiting", () => {
+    const id = addIssueItem("on_hold");
+
+    expect(() => chooseRoutedPatternIn(db, id, null)).toThrow(
+      "could not be marked",
+    );
+  });
+});
