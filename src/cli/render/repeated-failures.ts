@@ -5,7 +5,7 @@ import { formatTable } from "@/cli/table";
 import type { RepeatedFailures } from "@/shared/api-types";
 import { claudeCodeVersionsText } from "@/shared/claude-code-version-text";
 import { formatDateTime } from "@/shared/date-format";
-import { FAILURE_LABELS } from "@/shared/run-labels";
+import { attemptText, FAILURE_LABELS } from "@/shared/run-labels";
 
 // 検証の名前がない失敗の印。
 const NONE = "—";
@@ -98,7 +98,7 @@ export function renderRepeatedFailures(
       group.evidence.map((run) => ({
         cells: [
           { text: run.workItemId, paint: env.style.dim },
-          { text: `${run.attempt} 回目` },
+          { text: attemptText(run.attempt) },
           { text: when(run.startedAt) },
         ],
       })),

@@ -379,9 +379,25 @@ export function phaseText(
     : `${PHASE_LABELS.fixing} ${fixCount}/${fixLimit}`;
 }
 
+/**
+ * 実行が何回目かを書く(`1 回目`)。画面の実行の回の見出しと、`afkctl` の表と節が、同じ書き方を使う。
+ *
+ * @param attempt 同じ作業項目の何回目の実行か。1 から数える。
+ * @returns 書いた文字列。
+ */
+export function attemptText(attempt: number): string {
+  return `${attempt} 回目`;
+}
+
 // 人が答えた後の入力待ちの文。続きの実行は、実行の枠が空くと、着手の確かめが始める。
 const INPUT_QUEUED_ROW = "続きを待っています";
-const INPUT_QUEUED_BAND = "実行の枠が空いたら続きを始めます";
+
+/**
+ * 人が答えた後の入力待ちを、詳細の知らせの帯で言う文。句点は付けない。
+ *
+ * 画面の帯は、文末の句点を付けずに書く。`afkctl show` は、1行の文として出すので、呼ぶ側が句点を足す。
+ */
+export const INPUT_QUEUED_BAND = "実行の枠が空いたら続きを始めます";
 
 /**
  * ファクトリーが着手できない理由の文を決める。進まない理由の文(`stallReasonText`)に使う。

@@ -78,9 +78,11 @@ import {
 } from "@/shared/review-report-text";
 import { riskLine } from "@/shared/risk-tier-text";
 import {
+  attemptText,
   confidenceLabelText,
   doneReasonText,
   failureText,
+  INPUT_QUEUED_BAND,
   isStopRun,
   REPLY_KIND_LABELS,
   REPORT_TRUNCATED_TEXT,
@@ -421,9 +423,6 @@ function pullRequestConflictLines(
   ];
 }
 
-// 続きの実行は、実行の枠が空くと、着手の確かめが始める。
-const INPUT_QUEUED_TEXT = "実行の枠が空いたら続きを始めます。";
-
 // 事実の1行を、表の行にする。パスと、省いた数と、人の確認が要る変更は、値の列の下に並べる。
 function factPairs(
   rows: ReturnType<typeof inputFactRows>,
@@ -496,7 +495,7 @@ function inputRequestTail(
           ...bordered(request.note, "", env),
           "",
         ];
-  return [...head, "", ...answer, `  ${INPUT_QUEUED_TEXT}`];
+  return [...head, "", ...answer, `  ${INPUT_QUEUED_BAND}。`];
 }
 
 /**
@@ -573,7 +572,7 @@ function replyLines(
     return [
       [
         style.bold("修正依頼の答え"),
-        `  ${style.dim(`${run.attempt} 回目 · ${at}に依頼`)}`,
+        `  ${style.dim(`${attemptText(run.attempt)} · ${at}に依頼`)}`,
         ...request.entries.flatMap((entry, index) => [
           ...(index === 0 ? [] : [""]),
           ...entryHeader(entry, env),
@@ -615,7 +614,7 @@ function prePrReviewLines(runs: Runs, env: RenderEnv): string[] {
   const rows = runs.flatMap((run) =>
     run.prePrReviews.map(
       (review) =>
-        `  ${run.attempt} 回目 · ${shortSha(review.headSha)} · ${prePrReviewResultWithNote(review)} · ${formatUsd(review.costUsd)}`,
+        `  ${attemptText(run.attempt)} · ${shortSha(review.headSha)} · ${prePrReviewResultWithNote(review)} · ${formatUsd(review.costUsd)}`,
     ),
   );
   return rows.length === 0
@@ -713,11 +712,11 @@ function gateDocumentLines(
             ...bordered(redo.note, "", env),
           ];
     if (written === null) {
-      return [[`  ${style.dim(`${run.attempt} 回目`)}`, ...note]];
+      return [[`  ${style.dim(attemptText(run.attempt))}`, ...note]];
     }
     // 注文の後は、空の行で区切る。注文のない回には、足さない。
     const noteBlock = note.length === 0 ? [] : [...note, ""];
-    const head = `  ${style.dim(`${run.attempt} 回目 · ${formatUsd(written.content.costUsd)}`)}`;
+    const head = `  ${style.dim(`${attemptText(run.attempt)} · ${formatUsd(written.content.costUsd)}`)}`;
     if (!showReview) {
       return [
         [
@@ -823,7 +822,7 @@ function runRow(
     );
   return {
     cells: [
-      { text: `${run.attempt} 回目`, paint: style.dim },
+      { text: attemptText(run.attempt), paint: style.dim },
       {
         text: runResultLabelOf(run),
         paint: runResultPaint(run, style),
@@ -1069,7 +1068,7 @@ function resultLines(
     // やり直せるのは、確認待ちの項目である(画面の帯の「やり直す」と同じ。`itemActionsOf`)。
     const canRetry = detail.status === "reported";
     const heading = style.bold(REVIEW_RESULT_LABEL);
-    const when = `  ${style.dim(`${run.attempt} 回目 · ${at}`)}`;
+    const when = `  ${style.dim(`${attemptText(run.attempt)} · ${at}`)}`;
     if (run.reviewReport === null) {
       return run.reviewReportUnreadable
         ? [heading, when, `  ${REVIEW_UNREADABLE_TEXT}`, ""]
@@ -1116,7 +1115,7 @@ function resultLines(
     return run.reportUnreadable
       ? [
           style.bold("調査結果"),
-          `  ${style.dim(`${run.attempt} 回目 · ${at}`)}`,
+          `  ${style.dim(`${attemptText(run.attempt)} · ${at}`)}`,
           `  ${REPORT_UNREADABLE_TEXT}`,
           "",
         ]
@@ -1124,7 +1123,7 @@ function resultLines(
   }
   return [
     style.bold("調査結果"),
-    `  ${style.dim(`${run.attempt} 回目 · ${at}`)}`,
+    `  ${style.dim(`${attemptText(run.attempt)} · ${at}`)}`,
     ...reportLines(run.report, env),
     ...(detail.confirmRunId === null
       ? []
