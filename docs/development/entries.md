@@ -423,9 +423,15 @@ presentation には、実行の中のエージェントが使う入口もある�
 層の規則は [dependency-rules.md](./dependency-rules.md) にある。
 
 - 利用者の側の2つの入口は、どちらも `requestGuard` を掛ける
+- API のルートは、`src/server/presentation/routes/` に、リソースごとに置く
+  - `src/server/presentation/api.ts` の `createApi` が、1つの式で束ねる
+  - リソースごとのアプリは、`onError` を持たない
+    - 持つと、そのルートの例外が、`createApi` の `onError` に届かない
 - MCP の入口は、`/mcp` の1つのパスだけで POST を受ける
   - 状態を持たず、要求ごとに作って閉じる
-- MCP の入口が受け取るユースケースは、`ApiUseCases` から選んだものと、MCP のために作った追加と自動進行を止める関数だけにする
+- MCP の入口が受け取るユースケースは、次の2つだけにする
+  - `src/server/presentation/api-use-cases.ts` の `ApiUseCases` から選んだもの
+  - MCP のために作った、追加と自動進行を止める関数
 - 作業項目を作った入口（`source`）は、入口の presentation が決めて渡す
   - MCP の入口は、いつも `mcp` に決める
     - リクエストの本文からは受け取らない
@@ -470,7 +476,7 @@ presentation には、実行の中のエージェントが使う入口もある�
   - 確かめの API も、この決め方に従う
     - API は、検査と本文の検証を通った後に、外す関数を呼ぶ（`createApi` の `liftIdleTimeout`）
     - パスだけで外す一覧（`needsNoIdleTimeout`）には、載せない
-- ツールの入力の形は、`api.ts` の zod の定義を元にして作る
+- ツールの入力の形は、`src/server/presentation/schemas/` の zod の定義を元にして作る
   - ツールの入力として見せる決まり（選べる値、上限、形）は、domain の値から作り、値を写して書かない
 - ツールの結果の形は、`mcp-results.ts` の zod の定義に1つだけ持つ
   - `outputSchema` と、結果を作るときの解きに、同じ定義を使う

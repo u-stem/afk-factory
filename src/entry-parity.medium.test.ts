@@ -22,7 +22,7 @@ import { createMcp, type McpUseCases } from "@/server/presentation/mcp";
 // - `both("<MCP のツール>")`: CLI も MCP の入口も持つ操作
 // - `screenOnly("<理由>")`: 画面だけに残す操作。理由は `REASONS` から選ぶ
 // - 入口ごとに違うときは、`{ cli: true | "<理由>", mcp: tool("<ツール>") | "<理由>" }` と書く
-// 操作は、`api.ts` に書いたパスから `/api` を除いたものと、HTTP のメソッドで指す。
+// 操作は、`routes/` に書いたパスから `/api` を除いたものと、HTTP のメソッドで指す。
 
 // 画面だけに残す訳。
 const REASONS = {
