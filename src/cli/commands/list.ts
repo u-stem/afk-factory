@@ -18,6 +18,7 @@ import {
 } from "@/cli/render/list";
 import { resolveProduct } from "@/cli/resolve";
 import type { WorkItemStatus } from "@/shared/api-types";
+import { LIST_DEFAULT_LIMIT, LIST_MAX_LIMIT } from "@/shared/server-limits";
 import { STATUS_LABELS } from "@/shared/work-item-labels";
 import {
   type SectionFactory,
@@ -29,10 +30,6 @@ const STATUS_CHOICES: readonly Choice[] = Object.entries(STATUS_LABELS).map(
   ([value, note]) => ({ value, note }),
 );
 
-// `--done` が読む件数の既定と上限。画面の終了のタブと、サーバーの上限に合わせる。
-const DEFAULT_LIMIT = 50;
-const MAX_LIMIT = 1000;
-
 // 終わった項目の、続きの種類。状態で絞ったときは、絞った後の件数が `limit` を超えるなら、`--limit` で増やせる。
 // そうでなくて、読んだ上限より古い項目があるなら、上限のせいで出せない。
 function moreFinished(
@@ -43,7 +40,7 @@ function moreFinished(
 ): MoreFinished | undefined {
   if (status !== undefined && matched > limit) return "limit";
   if (!olderExists) return undefined;
-  return status === undefined && limit < MAX_LIMIT ? "limit" : "ceiling";
+  return status === undefined && limit < LIST_MAX_LIMIT ? "limit" : "ceiling";
 }
 
 function isStatus(value: string): value is WorkItemStatus {
@@ -115,7 +112,10 @@ async function run(args: ParsedArgs, context: Context): Promise<void> {
   if (!done && stringOption(args, "limit") !== undefined) {
     throw usageError("--limit は --done と一緒に使います。");
   }
-  const limit = readLimit(args, { fallback: DEFAULT_LIMIT, max: MAX_LIMIT });
+  const limit = readLimit(args, {
+    fallback: LIST_DEFAULT_LIMIT,
+    max: LIST_MAX_LIMIT,
+  });
   const products = toSafe(await context.api.listProducts());
   const productText = stringOption(args, "product");
   const only =
@@ -127,7 +127,7 @@ async function run(args: ParsedArgs, context: Context): Promise<void> {
     // 状態で絞るときは、読める上限(新しい 1000 件)まで読んでから絞り、先頭の `limit` 件に切る。
     // 先に件数で切ると、`-L 5` で、絞った後に 5 件に満たなくなる。
     const page = await context.api.listFinishedWorkItems({
-      limit: statuses === undefined ? limit : MAX_LIMIT,
+      limit: statuses === undefined ? limit : LIST_MAX_LIMIT,
       productId: only?.id,
     });
     const matched =
@@ -149,7 +149,7 @@ async function run(args: ParsedArgs, context: Context): Promise<void> {
     )) {
       println(context, line);
     }
-    const notice = finishedNotice(more, MAX_LIMIT);
+    const notice = finishedNotice(more, LIST_MAX_LIMIT);
     if (notice !== undefined) advise(context, notice);
     return;
   }
@@ -222,7 +222,7 @@ export const listCommand: CommandSpec = {
       short: "L",
       value: "件数",
       numeric: true,
-      description: `--done で読む件数（1 から ${MAX_LIMIT}、既定 ${DEFAULT_LIMIT}）`,
+      description: `--done で読む件数（1 から ${LIST_MAX_LIMIT}、既定 ${LIST_DEFAULT_LIMIT}）`,
     },
     json: JSON_OPTION,
   },

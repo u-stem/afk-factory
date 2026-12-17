@@ -7,20 +7,20 @@ import {
   renderSettingChanges,
   settingChangesNotice,
 } from "@/cli/render/setting-changes";
-
-// 読む件数の既定と上限。サーバーの上限(`settingChangesQuery`)と同じである。
-const DEFAULT_LIMIT = 50;
-const MAX_LIMIT = 1000;
+import { LIST_DEFAULT_LIMIT, LIST_MAX_LIMIT } from "@/shared/server-limits";
 
 async function run(args: ParsedArgs, context: Context): Promise<void> {
   const period = readPeriod(args);
-  const limit = readLimit(args, { fallback: DEFAULT_LIMIT, max: MAX_LIMIT });
+  const limit = readLimit(args, {
+    fallback: LIST_DEFAULT_LIMIT,
+    max: LIST_MAX_LIMIT,
+  });
   const result = await context.api.listSettingChanges({ ...period, limit });
   if (context.json) return printJson(context, result);
   for (const line of renderSettingChanges(toSafe(result.items), context)) {
     println(context, line);
   }
-  const notice = settingChangesNotice(result.hasMore, limit, MAX_LIMIT);
+  const notice = settingChangesNotice(result.hasMore, limit, LIST_MAX_LIMIT);
   if (notice !== undefined) advise(context, notice);
 }
 
@@ -37,7 +37,7 @@ export const historyCommand: CommandSpec = {
       short: "L",
       value: "件数",
       numeric: true,
-      description: `読む件数（1 から ${MAX_LIMIT}、既定 ${DEFAULT_LIMIT}）`,
+      description: `読む件数（1 から ${LIST_MAX_LIMIT}、既定 ${LIST_DEFAULT_LIMIT}）`,
     },
     json: JSON_OPTION,
   },
