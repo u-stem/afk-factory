@@ -44,6 +44,7 @@ import {
   focusMainHeadingIfLost,
   MAIN_CONTENT_ID,
 } from "@/client/lib/main-content";
+import { subscribeNavigationStart } from "@/client/lib/navigation-start";
 import { productPageId } from "@/client/lib/product-page";
 import { readSidebarOpen } from "@/client/lib/sidebar-state";
 
@@ -121,11 +122,11 @@ export function AppShell() {
     isListViewPath(pathname, `/products/${pageProductId}`);
 
   // 画面の移動が始まったら、ダイアログを閉じる。戻るボタンやパレットの移動で、後ろの画面だけが変わらないようにするため。
-  // `router.invalidate()` も同じイベントを出すが、パスは変わらない。保存後の再読み込みで閉じないよう、パスが変わるときだけ閉じる。
+  // `router.invalidate()` も同じ知らせを出すが、パスは変わらない。保存後の再読み込みで閉じないよう、パスが変わるときだけ閉じる。
   // href ではなくパスを見るのは、プレビューの脚注やページ内のリンク(#...)で、ハッシュだけが変わるときに閉じないため。
   useEffect(
     () =>
-      router.subscribe("onBeforeNavigate", (event) => {
+      subscribeNavigationStart(router, (event) => {
         if (!event.pathChanged) return;
         setAddDialogOpen(false);
         // 案の行から開いた追加のダイアログも、同じく閉じる。開いたままだと、別の画面の上に残るため。

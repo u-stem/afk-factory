@@ -16,6 +16,7 @@ import {
   screenKey,
   type ScreenLink,
 } from "@/client/lib/back-target";
+import { subscribeNavigationStart } from "@/client/lib/navigation-start";
 
 // 今の画面の名前。`useDocumentTitle` が、画面を描くたびに知らせる。
 let currentTitle: string | undefined;
@@ -99,14 +100,16 @@ export function unlinkNextScreen(pathname: string): void {
 /**
  * 画面を移るたびに、移る先の履歴の項目へ、直前の画面を結び付ける。アプリの枠で1度だけ呼ぶ。
  *
- * 移り始め(`onBeforeNavigate`)に記録する。このときは、まだ前の画面が出ていて、その名前を覚えているため。
+ * 移り始め(`subscribeNavigationStart`)に記録する。このときは、まだ前の画面が出ていて、その名前を覚えているため。
+ * 置き換え(`redirect`)が起きる移動では、2度記録する。置き換える前の先は、置き換えで履歴の項目の鍵が替わるので使われず、
+ * 置き換えた後の先に、移る前の画面が結び付く。どちらも、移る前の画面は変わらない。
  */
 export function useTrackPreviousScreens(): void {
   const router = useRouter();
 
   useEffect(
     () =>
-      router.subscribe("onBeforeNavigate", ({ fromLocation, toLocation }) => {
+      subscribeNavigationStart(router, ({ fromLocation, toLocation }) => {
         const from =
           fromLocation === undefined ? undefined : toEntry(fromLocation);
         const to = toEntry(toLocation);
