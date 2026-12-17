@@ -5,6 +5,7 @@ import {
   AUDIT_PROPOSALS_PROMPT_MAX,
   type AuditSightingRow,
   compareProposals,
+  hasRecurred,
   isAuditProposalTreatment,
   type KnownAuditProposal,
   selectProposalsForPrompt,
@@ -387,7 +388,12 @@ describe("summarizeAuditProposals", () => {
   });
 
   test("gives a proposal the work item that was linked to it", () => {
-    const workItem = { id: "w1", number: 90, status: "todo" } as const;
+    const workItem = {
+      id: "w1",
+      number: 90,
+      status: "todo",
+      finishedAt: null,
+    } as const;
 
     expect(
       summarizeAuditProposals({
@@ -404,12 +410,94 @@ describe("summarizeAuditProposals", () => {
         links: [
           {
             proposalNumber: 2,
-            workItem: { id: "w1", number: 90, status: "todo" },
+            workItem: {
+              id: "w1",
+              number: 90,
+              status: "todo",
+              finishedAt: null,
+            },
           },
         ],
         audits: NO_AUDITS,
         rows: [row({ proposalNumber: 1 })],
       }).proposals[0]?.workItem,
     ).toBeNull();
+  });
+});
+
+describe("hasRecurred", () => {
+  const done = {
+    id: "w1",
+    number: 90,
+    status: "done",
+    finishedAt: T2,
+  } as const;
+
+  test("is true when the proposal was seen after the linked item was done", () => {
+    expect(hasRecurred(done, T3)).toBe(true);
+  });
+
+  test("is false when the proposal was last seen before the item was done", () => {
+    expect(hasRecurred(done, T1)).toBe(false);
+  });
+
+  test("is false when the proposal was last seen at the moment the item was done", () => {
+    expect(hasRecurred(done, T2)).toBe(false);
+  });
+
+  test("is false for an item that is still in progress, whatever the dates", () => {
+    expect(
+      hasRecurred({ ...done, status: "running", finishedAt: null }, T3),
+    ).toBe(false);
+  });
+
+  test("is false for an item that is done but has no finish time", () => {
+    expect(hasRecurred({ ...done, finishedAt: null }, T3)).toBe(false);
+  });
+
+  test("is false for a proposal that has no linked item", () => {
+    expect(hasRecurred(null, T3)).toBe(false);
+  });
+});
+
+describe("the recurrence of a summarized proposal", () => {
+  const link = (status: "done" | "todo") => ({
+    proposalNumber: 1,
+    workItem: {
+      id: "w1",
+      number: 90,
+      status,
+      finishedAt: status === "done" ? T2 : null,
+    },
+  });
+
+  test("marks a proposal that was seen again after its item was done", () => {
+    expect(
+      summarizeAuditProposals({
+        links: [link("done")],
+        audits: NO_AUDITS,
+        rows: [row({ at: T3 })],
+      }).proposals[0]?.recurred,
+    ).toBe(true);
+  });
+
+  test("does not mark a proposal whose item is still open", () => {
+    expect(
+      summarizeAuditProposals({
+        links: [link("todo")],
+        audits: NO_AUDITS,
+        rows: [row({ at: T3 })],
+      }).proposals[0]?.recurred,
+    ).toBe(false);
+  });
+
+  test("does not mark a proposal that has no linked item", () => {
+    expect(
+      summarizeAuditProposals({
+        links: [],
+        audits: NO_AUDITS,
+        rows: [row({ at: T3 })],
+      }).proposals[0]?.recurred,
+    ).toBe(false);
   });
 });

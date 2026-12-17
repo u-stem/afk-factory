@@ -9,9 +9,11 @@ import {
   evidenceLines,
   findMovedProposal,
   focusTargetAfterMove,
+  linkedHeading,
   proposalAction,
   proposalFacts,
   proposalGroups,
+  proposalSection,
   proposalsEmptyText,
   proposalsModel,
   pullRequestUrl,
@@ -20,6 +22,8 @@ import {
   treatmentTone,
 } from "@/client/features/proposals/lib/audit-view";
 import type { AuditProposal } from "@/shared/api-types";
+
+const LINKED_ITEM = { id: "item-93", number: 93, status: "todo" } as const;
 
 const NOW = new Date("2026-12-15T03:00:00.000Z");
 const TIME_ZONE = "Asia/Tokyo";
@@ -53,9 +57,31 @@ function proposal(overrides: Partial<AuditProposal> = {}): AuditProposal {
       },
     ],
     workItem: null,
+    recurred: false,
     ...overrides,
   };
 }
+
+describe("proposalSection", () => {
+  test.each([
+    ["open", null, false, "live"],
+    ["accepted", null, false, "live"],
+    ["dismissed", null, false, "dismissed"],
+    ["open", LINKED_ITEM, false, "linked"],
+    ["accepted", LINKED_ITEM, false, "linked"],
+    ["dismissed", LINKED_ITEM, false, "dismissed"],
+    ["open", LINKED_ITEM, true, "live"],
+    ["accepted", LINKED_ITEM, true, "live"],
+    ["dismissed", LINKED_ITEM, true, "dismissed"],
+  ] as const)(
+    "puts a %s proposal with item %p and recurred %p in %p",
+    (treatment, workItem, recurred, section) => {
+      expect(proposalSection(proposal({ treatment, workItem, recurred }))).toBe(
+        section,
+      );
+    },
+  );
+});
 
 describe("proposalGroups", () => {
   test("keeps the order of the server within each group", () => {
@@ -75,6 +101,19 @@ describe("proposalGroups", () => {
     ]);
   });
 
+  test("puts a proposal that became a work item in its own group", () => {
+    const groups = proposalGroups([
+      proposal({ number: 1 }),
+      proposal({ number: 2, workItem: LINKED_ITEM }),
+      proposal({ number: 3, workItem: LINKED_ITEM, recurred: true }),
+    ]);
+
+    expect([
+      groups.live.map((item) => item.number),
+      groups.linked.map((item) => item.number),
+    ]).toEqual([[1, 3], [2]]);
+  });
+
   test("keeps an accepted proposal among the live ones", () => {
     expect(
       proposalGroups([proposal({ treatment: "accepted" })]).live,
@@ -82,7 +121,7 @@ describe("proposalGroups", () => {
   });
 
   test("returns two empty groups for no proposal", () => {
-    expect(proposalGroups([])).toEqual({ live: [], dismissed: [] });
+    expect(proposalGroups([])).toEqual({ live: [], linked: [], dismissed: [] });
   });
 });
 
@@ -112,6 +151,27 @@ describe("proposalFacts", () => {
         TIME_ZONE,
       ).details.at(-1),
     ).toBe("最後 12月14日");
+  });
+});
+
+describe("the mark of a recurrence in proposalFacts", () => {
+  const recurred = proposal({ workItem: LINKED_ITEM, recurred: true });
+
+  test("adds the mark to the end of the details of a listed proposal", () => {
+    expect(proposalFacts(recurred, NOW, TIME_ZONE).details.at(-1)).toBe(
+      "完了後に再発",
+    );
+  });
+
+  test("adds no mark to a proposal that did not recur", () => {
+    expect(proposalFacts(proposal(), NOW, TIME_ZONE).details).toHaveLength(3);
+  });
+
+  test("adds no mark to a dismissed proposal, whose link is not shown", () => {
+    expect(
+      proposalFacts({ ...recurred, treatment: "dismissed" }, NOW, TIME_ZONE)
+        .details,
+    ).toHaveLength(3);
   });
 });
 
@@ -306,8 +366,10 @@ describe("proposalsModel", () => {
 
     expect([
       model.live.map((item) => item.number),
-      model.dismissed.map((item) => item.number),
-    ]).toEqual([[1], [2]]);
+      model.collapsed.map((group) =>
+        group.proposals.map((item) => item.number),
+      ),
+    ]).toEqual([[1], [[2]]]);
   });
 
   test("shows the list and a line between it and the dismissed group", () => {
@@ -319,7 +381,10 @@ describe("proposalsModel", () => {
       enabled: true,
     });
 
-    expect([model.showLive, model.separated]).toEqual([true, true]);
+    expect([model.showLive, model.collapsed[0]?.separated]).toEqual([
+      true,
+      true,
+    ]);
   });
 
   test("shows no list and no line when every proposal is dismissed", () => {
@@ -328,7 +393,10 @@ describe("proposalsModel", () => {
       enabled: true,
     });
 
-    expect([model.showLive, model.separated]).toEqual([false, false]);
+    expect([model.showLive, model.collapsed[0]?.separated]).toEqual([
+      false,
+      false,
+    ]);
   });
 
   test("counts the dismissed proposals in the heading of their group", () => {
@@ -339,63 +407,103 @@ describe("proposalsModel", () => {
           proposal({ number: 2, treatment: "dismissed" }),
         ],
         enabled: true,
-      }).dismissedHeading,
+      }).collapsed[0]?.heading,
     ).toBe("見送った案2件");
   });
 
-  test("has no group when nothing is dismissed", () => {
+  test("has no group when nothing is dismissed or linked", () => {
     expect(
-      proposalsModel({ proposals: [proposal()], enabled: true })
-        .dismissedHeading,
-    ).toBeNull();
+      proposalsModel({ proposals: [proposal()], enabled: true }).collapsed,
+    ).toEqual([]);
+  });
+
+  test("gives the group of linked proposals a heading with their count", () => {
+    expect(
+      proposalsModel({
+        proposals: [
+          proposal({ number: 1, workItem: LINKED_ITEM }),
+          proposal({ number: 2, workItem: LINKED_ITEM, treatment: "accepted" }),
+        ],
+        enabled: true,
+      }).collapsed.map((group) => [group.section, group.heading]),
+    ).toEqual([["linked", "作業項目にした案2件"]]);
+  });
+
+  test("places the linked group above the dismissed group", () => {
+    expect(
+      proposalsModel({
+        proposals: [
+          proposal({ number: 1, treatment: "dismissed" }),
+          proposal({ number: 2, workItem: LINKED_ITEM }),
+        ],
+        enabled: true,
+      }).collapsed.map((group) => group.section),
+    ).toEqual(["linked", "dismissed"]);
+  });
+
+  test("draws a line above the dismissed group when only the linked group is above it", () => {
+    expect(
+      proposalsModel({
+        proposals: [
+          proposal({ number: 1, treatment: "dismissed" }),
+          proposal({ number: 2, workItem: LINKED_ITEM }),
+        ],
+        enabled: true,
+      }).collapsed.map((group) => group.separated),
+    ).toEqual([false, true]);
+  });
+
+  test("keeps a recurred proposal in the list and out of the linked group", () => {
+    expect(
+      proposalsModel({
+        proposals: [proposal({ workItem: LINKED_ITEM, recurred: true })],
+        enabled: true,
+      }).collapsed,
+    ).toEqual([]);
+  });
+});
+
+describe("linkedHeading", () => {
+  test("names the group and counts its proposals", () => {
+    expect(linkedHeading(3)).toBe("作業項目にした案3件");
   });
 });
 
 describe("focusTargetAfterMove", () => {
   test("goes to the next row of the section the row left", () => {
     expect(
-      focusTargetAfterMove({
-        before: [1, 2, 3],
-        moved: 2,
-        hasDismissedGroup: true,
-      }),
+      focusTargetAfterMove({ before: [1, 2, 3], moved: 2, to: "dismissed" }),
     ).toEqual({ kind: "row", number: 3 });
   });
 
   test("goes to the previous row when the row was the last one", () => {
     expect(
-      focusTargetAfterMove({
-        before: [1, 2, 3],
-        moved: 3,
-        hasDismissedGroup: true,
-      }),
+      focusTargetAfterMove({ before: [1, 2, 3], moved: 3, to: "dismissed" }),
     ).toEqual({ kind: "row", number: 2 });
   });
 
   test("goes to the first of the rest when the row was the first one", () => {
     expect(
-      focusTargetAfterMove({
-        before: [1, 2],
-        moved: 1,
-        hasDismissedGroup: true,
-      }),
+      focusTargetAfterMove({ before: [1, 2], moved: 1, to: "linked" }),
     ).toEqual({ kind: "row", number: 2 });
   });
 
   test("goes to the heading of the dismissed group when no row is left", () => {
     expect(
-      focusTargetAfterMove({ before: [4], moved: 4, hasDismissedGroup: true }),
-    ).toEqual({ kind: "dismissed-heading" });
+      focusTargetAfterMove({ before: [4], moved: 4, to: "dismissed" }),
+    ).toEqual({ kind: "heading", section: "dismissed" });
   });
 
-  test("goes to the row itself when the dismissed group is gone and no row is left", () => {
+  test("goes to the heading of the linked group when no row is left", () => {
     expect(
-      focusTargetAfterMove({
-        before: [4],
-        moved: 4,
-        hasDismissedGroup: false,
-      }),
-    ).toEqual({ kind: "row", number: 4 });
+      focusTargetAfterMove({ before: [4], moved: 4, to: "linked" }),
+    ).toEqual({ kind: "heading", section: "linked" });
+  });
+
+  test("goes to the row itself when it moved to the list and no row is left", () => {
+    expect(focusTargetAfterMove({ before: [4], moved: 4, to: "live" })).toEqual(
+      { kind: "row", number: 4 },
+    );
   });
 });
 
@@ -409,7 +517,7 @@ describe("findMovedProposal", () => {
           proposal({ number: 2, treatment: "dismissed" }),
         ],
       ),
-    ).toEqual({ moved: 2, left: [1, 2] });
+    ).toEqual({ moved: 2, left: [1, 2], to: "dismissed" });
   });
 
   test("finds a proposal that was chosen again from the dismissed group", () => {
@@ -421,7 +529,43 @@ describe("findMovedProposal", () => {
         ],
         [proposal({ number: 1 }), proposal({ number: 2 })],
       ),
-    ).toEqual({ moved: 2, left: [2] });
+    ).toEqual({ moved: 2, left: [2], to: "live" });
+  });
+
+  test("finds a proposal that became a work item", () => {
+    expect(
+      findMovedProposal(
+        [proposal({ number: 1 }), proposal({ number: 2 })],
+        [
+          proposal({ number: 1 }),
+          proposal({ number: 2, workItem: LINKED_ITEM }),
+        ],
+      ),
+    ).toEqual({ moved: 2, left: [1, 2], to: "linked" });
+  });
+
+  test("finds a proposal that recurred after its work item was done", () => {
+    expect(
+      findMovedProposal(
+        [proposal({ number: 1, workItem: LINKED_ITEM })],
+        [proposal({ number: 1, workItem: LINKED_ITEM, recurred: true })],
+      ),
+    ).toEqual({ moved: 1, left: [1], to: "live" });
+  });
+
+  test("finds a linked proposal that was dismissed", () => {
+    expect(
+      findMovedProposal(
+        [proposal({ number: 1, workItem: LINKED_ITEM })],
+        [
+          proposal({
+            number: 1,
+            workItem: LINKED_ITEM,
+            treatment: "dismissed",
+          }),
+        ],
+      )?.to,
+    ).toBe("dismissed");
   });
 
   test("finds nothing when a proposal only changed between the live treatments", () => {
@@ -451,116 +595,132 @@ describe("findMovedProposal", () => {
 });
 
 describe("proposalAction", () => {
-  const LINKED = { id: "item-93", number: 93, status: "todo" } as const;
+  const LINK = { id: "item-93", number: "#93", status: "待機中" };
+
+  function action(overrides: Partial<Parameters<typeof proposalAction>[0]>) {
+    return proposalAction({
+      section: "live",
+      treatment: "open",
+      workItem: null,
+      recurred: false,
+      saving: false,
+      ...overrides,
+    });
+  }
 
   test("offers the button for an accepted proposal in the list that has no work item", () => {
-    expect(
-      proposalAction({
-        section: "live",
-        treatment: "accepted",
-        workItem: null,
-        saving: false,
-      }),
-    ).toEqual({ kind: "add" });
+    expect(action({ treatment: "accepted" })).toEqual({
+      link: null,
+      add: true,
+    });
   });
 
   test.each(["open", "dismissed"] as const)(
     "offers nothing for a %s proposal that has no work item",
     (treatment) => {
-      expect(
-        proposalAction({
-          section: "live",
-          treatment,
-          workItem: null,
-          saving: false,
-        }),
-      ).toEqual({ kind: "none" });
+      expect(action({ treatment })).toEqual({ link: null, add: false });
     },
   );
 
-  test("offers the link with the number and the status for a proposal that has a work item", () => {
+  test("offers the link with the number and the status for a proposal in the linked group", () => {
     expect(
-      proposalAction({
-        section: "live",
+      action({
+        section: "linked",
         treatment: "accepted",
-        workItem: LINKED,
-        saving: false,
+        workItem: LINKED_ITEM,
       }),
-    ).toEqual({
-      kind: "link",
-      id: "item-93",
-      number: "#93",
-      status: "待機中",
-    });
+    ).toEqual({ link: LINK, add: false });
   });
 
   test.each(["open", "dismissed"] as const)(
-    "offers the link for a %s proposal in the list too",
+    "offers the link for a %s proposal in the linked group too",
     (treatment) => {
       expect(
-        proposalAction({
-          section: "live",
-          treatment,
-          workItem: LINKED,
-          saving: false,
-        }).kind,
-      ).toBe("link");
+        action({ section: "linked", treatment, workItem: LINKED_ITEM }).link,
+      ).toEqual(LINK);
     },
   );
 
   test("names the status of a work item that is done", () => {
     expect(
-      proposalAction({
-        section: "live",
+      action({
+        section: "linked",
         treatment: "accepted",
-        workItem: { ...LINKED, status: "done" },
-        saving: false,
-      }),
-    ).toMatchObject({ status: "完了" });
+        workItem: { ...LINKED_ITEM, status: "done" },
+      }).link?.status,
+    ).toBe("完了");
   });
 
-  test("offers nothing in the folded section, even with a work item", () => {
+  test("offers the link and the button for an accepted proposal that recurred", () => {
     expect(
-      proposalAction({
+      action({
+        treatment: "accepted",
+        workItem: { ...LINKED_ITEM, status: "done" },
+        recurred: true,
+      }),
+    ).toEqual({ link: { ...LINK, status: "完了" }, add: true });
+  });
+
+  test("offers only the link for a recurred proposal that is not accepted", () => {
+    expect(
+      action({
+        treatment: "open",
+        workItem: { ...LINKED_ITEM, status: "done" },
+        recurred: true,
+      }).add,
+    ).toBe(false);
+  });
+
+  test("offers no button for a recurred proposal while the treatment is being saved", () => {
+    expect(
+      action({
+        treatment: "accepted",
+        workItem: { ...LINKED_ITEM, status: "done" },
+        recurred: true,
+        saving: true,
+      }).add,
+    ).toBe(false);
+  });
+
+  test("offers no button for a linked proposal that did not recur", () => {
+    expect(action({ treatment: "accepted", workItem: LINKED_ITEM }).add).toBe(
+      false,
+    );
+  });
+
+  test("offers nothing in the folded section of dismissed proposals, even with a work item", () => {
+    expect(
+      action({
         section: "dismissed",
         treatment: "dismissed",
-        workItem: LINKED,
-        saving: false,
+        workItem: LINKED_ITEM,
       }),
-    ).toEqual({ kind: "none" });
+    ).toEqual({ link: null, add: false });
   });
 
   test("offers nothing in the folded section for an accepted proposal", () => {
-    expect(
-      proposalAction({
-        section: "dismissed",
-        treatment: "accepted",
-        workItem: null,
-        saving: false,
-      }),
-    ).toEqual({ kind: "none" });
+    expect(action({ section: "dismissed", treatment: "accepted" })).toEqual({
+      link: null,
+      add: false,
+    });
   });
 
   test("offers nothing while the treatment is being saved", () => {
-    expect(
-      proposalAction({
-        section: "live",
-        treatment: "accepted",
-        workItem: null,
-        saving: true,
-      }),
-    ).toEqual({ kind: "none" });
+    expect(action({ treatment: "accepted", saving: true })).toEqual({
+      link: null,
+      add: false,
+    });
   });
 
   test("offers the link even while the treatment is being saved", () => {
     expect(
-      proposalAction({
-        section: "live",
+      action({
+        section: "linked",
         treatment: "accepted",
-        workItem: LINKED,
+        workItem: LINKED_ITEM,
         saving: true,
-      }).kind,
-    ).toBe("link");
+      }).link,
+    ).toEqual(LINK);
   });
 });
 

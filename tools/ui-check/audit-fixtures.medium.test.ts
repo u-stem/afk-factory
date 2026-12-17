@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 
+import { summarizeAuditProposals } from "@/server/domain/audit-proposal";
 import {
   type AppDatabase,
   openDatabase,
@@ -167,22 +168,54 @@ describe("seedAuditHistory", () => {
     );
   });
 
-  test("links a work item to the accepted proposal about the failed checks, so that its link shows", () => {
+  test("links a work item to the accepted proposals about the failed checks and the nearby code, so that their links show", () => {
     addPullRequests(3);
 
     seedAuditHistory(db, NOW);
 
-    expect<unknown>(report().links.map((link) => link.proposalNumber)).toEqual([
-      proposalOf("検証の失敗を、入力待ちの前に直させる")?.proposalNumber,
-    ]);
+    expect<unknown>(
+      new Set(report().links.map((link) => link.proposalNumber)),
+    ).toEqual(
+      new Set([
+        proposalOf("検証の失敗を、入力待ちの前に直させる")?.proposalNumber,
+        proposalOf("実装の前に、近くのコードの書き方を読ませる")
+          ?.proposalNumber,
+      ]),
+    );
   });
 
-  test("finishes the linked work item, so that it changes no other list", () => {
+  test("finishes the linked work items, so that they change no other list", () => {
     addPullRequests(3);
 
     seedAuditHistory(db, NOW);
 
-    expect(report().links[0]?.workItem.status).toBe("done");
+    expect(new Set(report().links.map((link) => link.workItem.status))).toEqual(
+      new Set(["done"]),
+    );
+  });
+
+  function recurredTitles(): string[] {
+    const proposals = summarizeAuditProposals(report()).proposals;
+    return proposals.filter((entry) => entry.recurred).map((e) => e.title);
+  }
+
+  test("makes only the proposal about the failed checks come again after its work item was done", () => {
+    addPullRequests(3);
+
+    seedAuditHistory(db, NOW);
+
+    expect(recurredTitles()).toEqual(["検証の失敗を、入力待ちの前に直させる"]);
+  });
+
+  test("makes the proposal about the nearby code a proposal that became a work item and did not come again", () => {
+    addPullRequests(3);
+
+    seedAuditHistory(db, NOW);
+    const entry = summarizeAuditProposals(report()).proposals.find(
+      (found) => found.title === "実装の前に、近くのコードの書き方を読ませる",
+    );
+
+    expect([entry?.workItem?.status, entry?.recurred]).toEqual(["done", false]);
   });
 
   test("writes the report of each audit, so that the draft reads the findings from it", () => {

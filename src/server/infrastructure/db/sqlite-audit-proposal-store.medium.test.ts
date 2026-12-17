@@ -1041,6 +1041,7 @@ describe("the work item that is linked to a proposal", () => {
       id: "w1",
       number: 3,
       status: "todo",
+      finishedAt: null,
     });
   });
 
@@ -1088,6 +1089,17 @@ describe("the work item that is linked to a proposal", () => {
     db.run(sql`UPDATE work_items SET status = 'done' WHERE id = 'w1'`);
 
     expect(linkOf(1)?.workItem.status).toBe("done");
+  });
+
+  test("reads the time a done item finished", () => {
+    addAudit("a1");
+    report("a1", [sighting()]);
+    link("w1", 1, T2);
+    db.run(
+      sql`UPDATE work_items SET status = 'done', finished_at = ${T3.getTime()} WHERE id = 'w1'`,
+    );
+
+    expect(linkOf(1)?.workItem.finishedAt).toEqual(T3);
   });
 
   test("reads the link of each proposal", () => {

@@ -665,6 +665,7 @@ export type Opener =
   | "stats-metric"
   | "stats-scroll"
   | "audit-evidence-open"
+  | "audit-linked-open"
   | "audit-dismissed-open"
   | "audit-add-open"
   | "launch-choices";
@@ -683,8 +684,9 @@ const OPENER_PAGES: readonly (readonly [
   ["stats-metric", "/stats/reviews", undefined],
   // 統計の「変更」のタブの表を、右の端までスクロールした形。狭い幅だけが、あふれる。
   ["stats-scroll", "/stats/changes", [390]],
-  // 改善の案の画面で、最初の案の「根拠」を開いた形と、「見送った案」の区画を開いた形。
+  // 改善の案の画面で、最初の案の「根拠」を開いた形と、「作業項目にした案」の区画を開いた形と、「見送った案」の区画を開いた形。
   ["audit-evidence-open", "/proposals", undefined],
+  ["audit-linked-open", "/proposals", undefined],
   ["audit-dismissed-open", "/proposals", undefined],
   // 改善の案の画面で、対応する案の行の「作業項目を足す」を押して、案から作った下書きで開いた、追加のダイアログ。
   ["audit-add-open", "/proposals", undefined],

@@ -1,6 +1,7 @@
 import type { AuditProposal, AuditProposalTreatment } from "@/shared/api-types";
 import {
   AUDIT_OFF_TEXT,
+  AUDIT_RECURRED_TEXT,
   AUDIT_SEVERITY_LABELS,
   AUDIT_TREATMENTS,
   NO_AUDIT_PROPOSALS_TEXT,
@@ -21,21 +22,54 @@ export function proposalsEmptyText(enabled: boolean): string {
 }
 
 /**
- * 案を、決めた案と見送った案に分ける。サーバーが返した順は、それぞれの中で保つ。
+ * 案を置く区画の並び。画面の上から下の順である。
  *
- * 見送った案は、既定では畳んで、一覧の下に置くため。
+ * - `live`: 一覧。まだ決めることが残る案
+ * - `linked`: 作業項目にした案。畳んだ区画
+ * - `dismissed`: 見送った案。畳んだ区画
+ */
+const PROPOSAL_SECTIONS = ["live", "linked", "dismissed"] as const;
+
+/** 案を置く区画。 */
+export type ProposalSection = (typeof PROPOSAL_SECTIONS)[number];
+
+/** 畳んだ区画。見出しのボタンで開く。 */
+export type CollapsedSection = Exclude<ProposalSection, "live">;
+
+/**
+ * 案を置く区画を決める。置き場所は、サーバーが返した値だけで決まる。
+ *
+ * - 見送った案は、ほかによらず、見送った案の区画に置く
+ * - 生きている作業項目が結んであり、完了の後に再発していない案は、作業項目にした案の区画に置く
+ * - それ以外は、一覧に置く(結んだ項目がない案、結んだ項目が完了した後に再発した案)
+ *
+ * 選択欄の見た目の扱いは使わない。選んだ直後に、行が保存と読み直しの途中で、別の区画へ出入りしないため。
+ *
+ * @param proposal サーバーが返した案。
+ */
+export function proposalSection(proposal: AuditProposal): ProposalSection {
+  if (proposal.treatment === "dismissed") return "dismissed";
+  if (proposal.workItem !== null && !proposal.recurred) return "linked";
+  return "live";
+}
+
+/**
+ * 案を、区画に分ける。サーバーが返した順は、それぞれの中で保つ。
+ *
+ * 見送った案と、作業項目にした案は、既定では畳んで、一覧の下に置くため。
  *
  * @param proposals サーバーが返した、回数の多い順の案。
- * @returns `live` は未決と対応する案、`dismissed` は見送った案。
  */
-export function proposalGroups(proposals: readonly AuditProposal[]): {
-  readonly live: readonly AuditProposal[];
-  readonly dismissed: readonly AuditProposal[];
-} {
+export function proposalGroups(
+  proposals: readonly AuditProposal[],
+): Record<ProposalSection, readonly AuditProposal[]> {
   return {
-    live: proposals.filter((proposal) => proposal.treatment !== "dismissed"),
+    live: proposals.filter((proposal) => proposalSection(proposal) === "live"),
+    linked: proposals.filter(
+      (proposal) => proposalSection(proposal) === "linked",
+    ),
     dismissed: proposals.filter(
-      (proposal) => proposal.treatment === "dismissed",
+      (proposal) => proposalSection(proposal) === "dismissed",
     ),
   };
 }
@@ -43,10 +77,13 @@ export function proposalGroups(proposals: readonly AuditProposal[]): {
 /**
  * 案の行の、題の下に並べる事実を作る。
  *
+ * 一覧に置く案が、結んだ項目の完了の後に再発していれば、最後に「完了後に再発」を足す。
+ * 見送った案には足さない。リンクを出さない区画で、再発だけを言うと、何の再発か読めないため。
+ *
  * @param proposal 案。
  * @param now 今の時刻。年を書くかを決めるのに使う。
  * @param timeZone 日付を書く時間帯(IANA の名前)。
- * @returns `number` は案の番号(`#3`)。`details` は、重さ、防げた段、最後に挙がった日。
+ * @returns `number` は案の番号(`#3`)。`details` は、重さ、防げた段、最後に挙がった日と、再発の印。
  */
 export function proposalFacts(
   proposal: AuditProposal,
@@ -59,6 +96,9 @@ export function proposalFacts(
       `重さ ${AUDIT_SEVERITY_LABELS[proposal.severity]}`,
       `防げた段 ${proposal.stage}`,
       `最後 ${formatDate(new Date(proposal.lastAt), now, timeZone)}`,
+      ...(proposal.recurred && proposalSection(proposal) === "live"
+        ? [AUDIT_RECURRED_TEXT]
+        : []),
     ],
   };
 }
@@ -193,48 +233,63 @@ export const ADD_FROM_PROPOSAL_TEXTS = {
 /**
  * 案の行の、作業項目の操作。
  *
- * - `none`: 何も出さない
- * - `add`: 「作業項目を足す」のボタンを出す
- * - `link`: 結んだ作業項目へのリンクを出す。`number` は番号(`#93`)、`status` は状態の表示名(`待機中`)
+ * - `link`: 結んだ作業項目へのリンク。なければ null。`number` は番号(`#93`)、`status` は状態の表示名(`待機中`)
+ * - `add`: 「作業項目を足す」のボタンを出すか
+ *
+ * リンクとボタンは、同時に出ることがある。結んだ項目が完了した後に再発した、対応する案である。
  */
-export type ProposalAction =
-  | { readonly kind: "none" }
-  | { readonly kind: "add" }
-  | {
-      readonly kind: "link";
-      readonly id: string;
-      readonly number: string;
-      readonly status: string;
-    };
+export type ProposalAction = {
+  readonly link: {
+    readonly id: string;
+    readonly number: string;
+    readonly status: string;
+  } | null;
+  readonly add: boolean;
+};
 
 /**
  * 案の行に出す、作業項目の操作を決める。
  *
  * 見送った案の区画の行は、何も出さない。畳んだ区画は、案を読み返す場所で、足す場所ではないため。
- * 一覧の行は、結んだ、生きている作業項目があれば、扱いによらず、そのリンクを出す。
- * なければ、扱いが「対応する」の行だけが、ボタンを出す。扱いは、選択欄と同じ、結果を待たずに替わる見た目の値で決める。
+ * 一覧と、作業項目にした案の区画の行は、結んだ、生きている作業項目があれば、扱いによらず、そのリンクを出す。
+ * ボタンは、扱いが「対応する」の行だけが出す。結んだ項目がない行と、結んだ項目が完了した後に再発した行である。
+ * 再発した行は、結んだ項目が完了しているので、サーバーは項目を作らない。新しい項目を足せるのは、人だけである。
+ * 扱いは、選択欄と同じ、結果を待たずに替わる見た目の値で決める。
  * ボタンが、保存の失敗で戻る前の扱いに応じて、出入りするのを、選択欄と同じ動きにするため。
  * ただし、扱いを保存している間(`saving`)は、ボタンを出さない。「対応する」にすると、サーバーが項目を作ることがあり、その項目は、読み直しの後にリンクで出る。その前に、ボタンが一瞬出て、ちらつくのを防ぐため。サーバーが作るかは、画面では予想しない。
  *
- * @param input `section` は行を置く区画。`treatment` は選択欄の見た目の扱い。`workItem` は結んだ作業項目で、なければ null。`saving` は、扱いの保存と、その後の読み直しの途中か。
+ * @param input `section` は行を置く区画。`treatment` は選択欄の見た目の扱い。`workItem` は結んだ作業項目で、なければ null。`recurred` は、結んだ項目の完了の後に、案が再発したか。`saving` は、扱いの保存と、その後の読み直しの途中か。
  */
 export function proposalAction(input: {
-  readonly section: "live" | "dismissed";
+  readonly section: ProposalSection;
   readonly treatment: AuditProposalTreatment;
   readonly workItem: AuditProposal["workItem"];
+  readonly recurred: boolean;
   readonly saving: boolean;
 }): ProposalAction {
-  if (input.section === "dismissed") return { kind: "none" };
-  if (input.workItem !== null) {
-    return {
-      kind: "link",
-      id: input.workItem.id,
-      number: `#${input.workItem.number}`,
-      status: STATUS_LABELS[input.workItem.status],
-    };
-  }
-  if (input.treatment !== "accepted" || input.saving) return { kind: "none" };
-  return { kind: "add" };
+  if (input.section === "dismissed") return { link: null, add: false };
+  const link =
+    input.workItem === null
+      ? null
+      : {
+          id: input.workItem.id,
+          number: `#${input.workItem.number}`,
+          status: STATUS_LABELS[input.workItem.status],
+        };
+  const addable = input.workItem === null || input.recurred;
+  return {
+    link,
+    add: addable && input.treatment === "accepted" && !input.saving,
+  };
+}
+
+/**
+ * 作業項目にした案の区画の見出し。
+ *
+ * @param count 作業項目にした案の数。
+ */
+export function linkedHeading(count: number): string {
+  return `作業項目にした案${count}件`;
 }
 
 /**
@@ -262,24 +317,33 @@ export function treatmentTone(treatment: AuditProposalTreatment): {
   };
 }
 
+/** 畳んだ区画1つの、画面の組み立て。 */
+type CollapsedGroup = {
+  readonly section: CollapsedSection;
+  /** 開閉のボタンの名前。 */
+  readonly heading: string;
+  /** 区画の案。サーバーが返した順。 */
+  readonly proposals: readonly AuditProposal[];
+  /** 上の区画との間に、区切りの線を引くか。 */
+  readonly separated: boolean;
+};
+
 /** 改善の案の画面の本文の組み立て。部品は、これを並べるだけにする。 */
 export type ProposalsModel = {
   /** 案が1件もないときの文。あれば、一覧の代わりに出す。 */
   readonly emptyText: string | undefined;
-  /** 未決と対応するの案。サーバーが返した順。 */
+  /** 一覧の案。サーバーが返した順。 */
   readonly live: readonly AuditProposal[];
-  /** 見送った案。サーバーが返した順。 */
-  readonly dismissed: readonly AuditProposal[];
-  /** 未決と対応するの案の一覧を出すか。 */
+  /** 一覧を出すか。 */
   readonly showLive: boolean;
-  /** 見送った案の区画の見出し。見送った案がなければ null(区画を出さない)。 */
-  readonly dismissedHeading: string | null;
-  /** 一覧と、見送った案の区画の間に、区切りの線を出すか。 */
-  readonly separated: boolean;
+  /** 一覧の下に、上から順に並べる、畳んだ区画。案のない区画は含めない(区画を出さない)。 */
+  readonly collapsed: readonly CollapsedGroup[];
 };
 
 /**
  * 改善の案の画面の本文を組み立てる。
+ *
+ * 畳んだ区画は、作業項目にした案、見送った案の順に並べる。区切りの線は、上に何かがある区画だけが引く。
  *
  * @param input `proposals` はすべての期間の案。`enabled` は設定の「マージした PR の監査」が入か。
  */
@@ -288,40 +352,55 @@ export function proposalsModel(input: {
   readonly enabled: boolean;
 }): ProposalsModel {
   const groups = proposalGroups(input.proposals);
+  const candidates: readonly Omit<CollapsedGroup, "separated">[] = [
+    {
+      section: "linked",
+      heading: linkedHeading(groups.linked.length),
+      proposals: groups.linked,
+    },
+    {
+      section: "dismissed",
+      heading: dismissedHeading(groups.dismissed.length),
+      proposals: groups.dismissed,
+    },
+  ];
+  const collapsed: CollapsedGroup[] = [];
+  for (const candidate of candidates) {
+    if (candidate.proposals.length === 0) continue;
+    collapsed.push({
+      ...candidate,
+      separated: groups.live.length > 0 || collapsed.length > 0,
+    });
+  }
   return {
     emptyText:
       input.proposals.length === 0
         ? proposalsEmptyText(input.enabled)
         : undefined,
     live: groups.live,
-    dismissed: groups.dismissed,
     showLive: groups.live.length > 0,
-    dismissedHeading:
-      groups.dismissed.length === 0
-        ? null
-        : dismissedHeading(groups.dismissed.length),
-    separated: groups.live.length > 0,
+    collapsed,
   };
 }
 
 /** 行が別の区画へ移った後に、フォーカスを移す先。 */
 export type FocusTarget =
   | { readonly kind: "row"; readonly number: number }
-  | { readonly kind: "dismissed-heading" };
+  | { readonly kind: "heading"; readonly section: CollapsedSection };
 
 /**
  * 行が別の区画へ移った後の、フォーカスの移し先を決める。
  *
  * 行が消えた区画の、次の行の選択欄へ移す。次の行がなければ前の行へ移す。
- * 区画に行が残らなければ、見送った案の見出しのボタンへ移す。
- * 見送った案の区画がなくなったとき(最後の見送った案を選び直したとき)は、移った行の選択欄へ移す。
+ * 区画に行が残らなければ、行が移った先の区画へ移す。移った先が畳んだ区画なら、その見出しのボタンへ移す。
+ * 移った先が一覧なら(最後の見送った案を選び直したときなど)、移った行の選択欄へ移す。
  *
- * @param input `before` は行が出た区画の、出る前の案の番号(並びの順)。`moved` は移った案の番号。`hasDismissedGroup` は、移った後に、見送った案の区画があるか。
+ * @param input `before` は行が出た区画の、出る前の案の番号(並びの順)。`moved` は移った案の番号。`to` は、移った先の区画。
  */
 export function focusTargetAfterMove(input: {
   readonly before: readonly number[];
   readonly moved: number;
-  readonly hasDismissedGroup: boolean;
+  readonly to: ProposalSection;
 }): FocusTarget {
   const index = input.before.indexOf(input.moved);
   const remaining = input.before.filter((number) => number !== input.moved);
@@ -329,9 +408,9 @@ export function focusTargetAfterMove(input: {
   if (next !== undefined) return { kind: "row", number: next };
   const previous = remaining[index - 1];
   if (previous !== undefined) return { kind: "row", number: previous };
-  return input.hasDismissedGroup
-    ? { kind: "dismissed-heading" }
-    : { kind: "row", number: input.moved };
+  return input.to === "live"
+    ? { kind: "row", number: input.moved }
+    : { kind: "heading", section: input.to };
 }
 
 /**
@@ -339,26 +418,32 @@ export function focusTargetAfterMove(input: {
  *
  * @param before 前の読み込みの、案(サーバーが返した順)。
  * @param after 今の読み込みの、案。
- * @returns 移った案の番号と、出た区画の、出る前の番号の並び。どの案も移っていなければ undefined。複数移ったときは、先頭の1つ。
+ * @returns 移った案の番号と、出た区画の、出る前の番号の並びと、移った先の区画。どの案も移っていなければ undefined。複数移ったときは、先頭の1つ。
  */
 export function findMovedProposal(
   before: readonly AuditProposal[],
   after: readonly AuditProposal[],
-): { readonly moved: number; readonly left: readonly number[] } | undefined {
-  const sectionOf = (proposal: AuditProposal) =>
-    proposal.treatment === "dismissed" ? "dismissed" : "live";
+):
+  | {
+      readonly moved: number;
+      readonly left: readonly number[];
+      readonly to: ProposalSection;
+    }
+  | undefined {
   const now = new Map(
-    after.map((proposal) => [proposal.number, sectionOf(proposal)]),
+    after.map((proposal) => [proposal.number, proposalSection(proposal)]),
   );
-  const moved = before.find((proposal) => {
-    const section = now.get(proposal.number);
-    return section !== undefined && section !== sectionOf(proposal);
-  });
-  if (moved === undefined) return undefined;
-  return {
-    moved: moved.number,
-    left: before
-      .filter((proposal) => sectionOf(proposal) === sectionOf(moved))
-      .map((proposal) => proposal.number),
-  };
+  for (const proposal of before) {
+    const from = proposalSection(proposal);
+    const to = now.get(proposal.number);
+    if (to === undefined || to === from) continue;
+    return {
+      moved: proposal.number,
+      left: before
+        .filter((other) => proposalSection(other) === from)
+        .map((other) => other.number),
+      to,
+    };
+  }
+  return undefined;
 }

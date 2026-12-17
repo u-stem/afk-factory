@@ -139,6 +139,17 @@ describe("renderAuditProposalEvidence", () => {
     expect(evidence(1)[2]).toBe("作業項目: #93 待機中");
   });
 
+  test("says on the line of the work item that the proposal came again after it was done", () => {
+    const proposal = auditProposals().proposals[1];
+    if (proposal === undefined) throw new Error("no such proposal");
+    const lines = renderAuditProposalEvidence(
+      toSafe({ ...proposal, recurred: true }),
+      PLAIN,
+    );
+
+    expect(lines[2]).toBe("作業項目: #93 待機中　完了後に再発");
+  });
+
   test("leaves out the line of the work item when none was added", () => {
     expect(evidence(0).join("\n")).not.toContain("作業項目");
   });

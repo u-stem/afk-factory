@@ -6,12 +6,14 @@
  *
  * 足した後の案は、次のとおりである。番号は、足した順で、本物の監査が先に2つ挙げる。
  * 未決の案が残るので、サイドバーの「改善の案」には、見本を撮るどの画面でも、未決の数(2件)が添わる。
+ * 画面の区画は、一覧が #1、#2、#3、#5、作業項目にした案が #7、見送った案が #4 と #6 である。
  * - #1 期待値を変えたテストを…: 4回。本物の監査と3件が挙げる。重さは重大。未決
  * - #2 頼まれていない整形を…: 2回。本物の監査と、ファクトリー側だけの監査が挙げる。未決
  * - #3 PR の本文に…: 3回。1件の監査が2件の指摘で挙げるが、1回と数える。対応する。作業項目は足していない(「作業項目を足す」のボタンが出る)
  * - #4 登録の前の確かめで…: 1回。見送る
- * - #5 検証の失敗を…: 2回。対応する。案から足した作業項目が、完了している(結んだ項目へのリンクが出る)
+ * - #5 検証の失敗を…: 2回。対応する。案から足した作業項目が、最後に挙がる前に完了している(リンクと「完了後に再発」と「作業項目を足す」のボタンが出る)
  * - #6 設計の確認で…: 1回。見送る
+ * - #7 実装の前に…: 1回。対応する。案から足した作業項目が、最後に挙がった後に完了している(「作業項目にした案」の区画に並ぶ)
  * 足した3件の監査は、人が完了にした状態で、終了のタブに並ぶ。
  * 足した3件の監査は、報告を持つ実行を1つずつ持つ。「作業項目を足す」の下書きが、指摘の見出しと本文を、この報告から読む。
  * 案から足した作業項目は、完了にして、終了のタブに並べる。待機中のままにすると、ほかの一覧を変え、見本のファクトリーが着手するため。
@@ -45,6 +47,7 @@ const PR_BODY = "PR の本文に、変更の理由を書かせる";
 const READINESS = "登録の前の確かめで、受け入れ条件を聞き返させる";
 const FAILED_CHECK = "検証の失敗を、入力待ちの前に直させる";
 const DESIGN_FILES = "設計の確認で、変更するファイルの一覧を先に読ませる";
+const NEARBY_CODE = "実装の前に、近くのコードの書き方を読ませる";
 
 function finding(
   index: number,
@@ -101,6 +104,13 @@ const FINDING_TEXTS: ReadonlyMap<
       body: "設計の確認で、変更するファイルの一覧を読めなかった。",
     },
   ],
+  [
+    NEARBY_CODE,
+    {
+      heading: "近くのコードの書き方に、合わせていない",
+      body: "実装が、同じ層の近くのコードと違う書き方をしている。実装の前に、近くのコードを読ませる。",
+    },
+  ],
 ]);
 
 /** 足す監査1件。`daysAgo` は、報告が確定した日の、今から遡る日数。 */
@@ -139,6 +149,7 @@ const AUDITS: readonly SeededAudit[] = [
       finding(2, "moderate", "PR の本文", PR_BODY),
       finding(3, "minor", "検証", FAILED_CHECK),
       finding(4, "moderate", "設計", DESIGN_FILES),
+      finding(5, "minor", "実装", NEARBY_CODE),
     ],
     unreadable: 1,
   },
@@ -148,9 +159,21 @@ const AUDITS: readonly SeededAudit[] = [
 const TREATMENTS: ReadonlyMap<string, AuditProposalTreatment> = new Map([
   [PR_BODY, "accepted"],
   [FAILED_CHECK, "accepted"],
+  [NEARBY_CODE, "accepted"],
   [READINESS, "dismissed"],
   [DESIGN_FILES, "dismissed"],
 ]);
+
+// 案から足した作業項目。題で結ぶ案を決め、足した日を、今から遡る日数で持つ。完了にして、足した日に終わらせる。
+// 検証の失敗の案(#5)は、足した日が、最後に挙がった日(2日前)より前なので、完了の後に再発した形になる。
+// 実装の前の案(#7)は、足した日が、最後に挙がった日より後なので、作業項目にした形になる。
+const LINKED_ITEMS: readonly {
+  readonly title: string;
+  readonly daysAgo: number;
+}[] = [
+  { title: FAILED_CHECK, daysAgo: 4 },
+  { title: NEARBY_CODE, daysAgo: 1 },
+];
 
 // 監査の報告。指摘は、報告の並びの位置が、記録(`finding_index`)と同じになるように並べる。
 // 指摘の見出しは、重さの印(`【中】` など)で始める。本文は、先頭の3行を、サーバーが頼む形で書く。
@@ -195,7 +218,7 @@ function reportOf(audit: SeededAudit): InvestigationReport {
  * 見本の DB に、過去の監査と、案の扱いと、案から足した作業項目を足す。
  *
  * 見直す PR は、PR を作った実行のうち、まだ監査のないものから、リポジトリと番号の順に選ぶ。足す件数より少なければ、投げる。
- * 監査は、報告を持つ実行を足す。案から足した作業項目は、1つの案(#5)に結び、完了にする。
+ * 監査は、報告を持つ実行を足す。案から足した作業項目は、2つの案(#5、#7)に1つずつ結び、完了にする。
  *
  * @param db 見本の DB の接続。
  * @param now 今の時刻。報告が確定した日は、ここから遡る。
@@ -304,37 +327,40 @@ export function seedAuditHistory(db: AppDatabase, now: Date): void {
     if (number === undefined) throw new Error(`No proposal titled ${title}`);
     store.setTreatment({ number, treatment });
   }
-  // 対応する案の1つ(#5)から、作業項目を足した形にする。足した項目は、完了にする。
-  const linkedNumber = numbers.get(FAILED_CHECK);
-  if (linkedNumber === undefined) {
-    throw new Error(`No proposal titled ${FAILED_CHECK}`);
+  // 対応する案の2つ(#5、#7)から、作業項目を足した形にする。足した項目は、足した日に、完了にする。
+  const linkStore = createSqliteAuditProposalLinkStore(db);
+  for (const linked of LINKED_ITEMS) {
+    const proposalNumber = numbers.get(linked.title);
+    if (proposalNumber === undefined) {
+      throw new Error(`No proposal titled ${linked.title}`);
+    }
+    const addedAt = new Date(now.getTime() - linked.daysAgo * DAY_MS);
+    const linkedId = Bun.randomUUIDv7();
+    const added = linkStore.addLinkedWorkItem({
+      item: {
+        id: linkedId,
+        title: linked.title,
+        kind: "chore",
+        description: "",
+        productId: null,
+        repository: null,
+        source: "ui",
+        status: "todo",
+        causedBy: null,
+        pattern: null,
+        createdAt: addedAt,
+        updatedAt: addedAt,
+      },
+      proposalNumber,
+    });
+    if (!added) throw new Error("The linked work item was not added");
+    items.finish(linkedId, "todo", "done", {
+      at: addedAt,
+      actor: "human",
+      reason: "no_change_needed",
+      runId: null,
+    });
   }
-  const addedAt = new Date(now.getTime() - DAY_MS);
-  const linkedId = Bun.randomUUIDv7();
-  const added = createSqliteAuditProposalLinkStore(db).addLinkedWorkItem({
-    item: {
-      id: linkedId,
-      title: FAILED_CHECK,
-      kind: "chore",
-      description: "",
-      productId: null,
-      repository: null,
-      source: "ui",
-      status: "todo",
-      causedBy: null,
-      pattern: null,
-      createdAt: addedAt,
-      updatedAt: addedAt,
-    },
-    proposalNumber: linkedNumber,
-  });
-  if (!added) throw new Error("The linked work item was not added");
-  items.finish(linkedId, "todo", "done", {
-    at: addedAt,
-    actor: "human",
-    reason: "no_change_needed",
-    runId: null,
-  });
 }
 
 /**

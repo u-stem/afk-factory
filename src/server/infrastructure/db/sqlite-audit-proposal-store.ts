@@ -181,6 +181,7 @@ function liveLinks(db: AppDatabase): readonly AuditProposalLink[] {
       id: workItems.id,
       number: workItems.number,
       status: workItems.status,
+      finishedAt: workItems.finishedAt,
     })
     .from(auditProposalWorkItems)
     .innerJoin(workItems, eq(workItems.id, auditProposalWorkItems.workItemId))
@@ -197,7 +198,12 @@ function liveLinks(db: AppDatabase): readonly AuditProposalLink[] {
     }
     newest.set(row.proposalNumber, {
       proposalNumber: row.proposalNumber,
-      workItem: { id: row.id, number: row.number, status },
+      workItem: {
+        id: row.id,
+        number: row.number,
+        status,
+        finishedAt: row.finishedAt,
+      },
     });
   }
   return [...newest.values()];

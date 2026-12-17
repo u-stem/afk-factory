@@ -3,7 +3,7 @@ import { useRef } from "react";
 import { Page } from "@/client/components/page";
 import { Phrases } from "@/client/components/phrases";
 import {
-  DismissedProposals,
+  CollapsedProposals,
   ProposalList,
 } from "@/client/features/proposals/components/proposal-list";
 import { useAuditFocusAfterMove } from "@/client/features/proposals/hooks/use-audit-focus";
@@ -45,14 +45,16 @@ export function ProposalsPage({
             {model.showLive && (
               <ProposalList proposals={model.live} now={now} section="live" />
             )}
-            {model.dismissedHeading !== null && (
-              <DismissedProposals
-                heading={model.dismissedHeading}
-                proposals={model.dismissed}
+            {model.collapsed.map((group) => (
+              <CollapsedProposals
+                key={group.section}
+                section={group.section}
+                heading={group.heading}
+                proposals={group.proposals}
                 now={now}
-                separated={model.separated}
+                separated={group.separated}
               />
-            )}
+            ))}
           </>
         )}
       </div>

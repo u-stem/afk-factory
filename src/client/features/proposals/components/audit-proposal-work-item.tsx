@@ -74,7 +74,8 @@ function AddButton({
 /**
  * 案の行の、作業項目の操作。扱いの選択欄の下に置く。
  *
- * 出すものは、`proposalAction` が決める。結んだ項目があればリンク(番号と状態)、なければ、対応する案だけ「作業項目を足す」のボタンを出す。
+ * 出すものは、`proposalAction` が決める。結んだ項目があればリンク(番号と状態)、対応する案は「作業項目を足す」のボタンを出す。
+ * 結んだ項目が完了した後に再発した案は、リンクとボタンを、リンクを上にして並べる。
  * ボタンを押すと、案から作った下書きで、足すダイアログを開く(`useAddFromProposal`)。
  * ボタンにフォーカスがあるまま、足した項目へのリンクに替わったときは、フォーカスをリンクへ移す。
  * フォーカスが行き場を失ったときだけ移す。あなたがほかへ移したフォーカスは、動かさない。
@@ -92,28 +93,18 @@ export function AuditProposalWorkItem({
   // ボタンにフォーカスがあるか。ボタンが外れても blur は届かないので、外れた後も、最後の値が残る。
   const buttonFocused = useRef(false);
   const link = useRef<HTMLAnchorElement>(null);
+  const hasLink = action.link !== null;
   useEffect(() => {
-    if (action.kind !== "link") return;
+    if (!hasLink) return;
     if (buttonFocused.current && isFocusLost(document.activeElement)) {
       link.current?.focus({ preventScroll: true });
     }
     buttonFocused.current = false;
-  }, [action.kind]);
+  }, [hasLink]);
 
-  switch (action.kind) {
-    case "none":
-      return null;
-    case "add":
-      return (
-        <AddButton
-          number={number}
-          onFocusChange={(focused) => {
-            buttonFocused.current = focused;
-          }}
-        />
-      );
-    case "link":
-      return (
+  return (
+    <>
+      {action.link !== null && (
         <p
           className={cn(
             COLUMN_CLASS_NAME,
@@ -123,17 +114,26 @@ export function AuditProposalWorkItem({
           <Link
             ref={link}
             to="/items/$id"
-            params={{ id: action.id }}
+            params={{ id: action.link.id }}
             {...{ [PROPOSAL_ACTION_ATTRIBUTE]: number }}
-            data-arrival-focus={`/items/${action.id}`}
+            data-arrival-focus={`/items/${action.link.id}`}
             className={ITEM_LINK_CLASS_NAME}
           >
-            {action.number}
+            {action.link.number}
           </Link>
           <span className="min-w-0 truncate text-muted-foreground">
-            {action.status}
+            {action.link.status}
           </span>
         </p>
-      );
-  }
+      )}
+      {action.add && (
+        <AddButton
+          number={number}
+          onFocusChange={(focused) => {
+            buttonFocused.current = focused;
+          }}
+        />
+      )}
+    </>
+  );
 }

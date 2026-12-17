@@ -5,6 +5,7 @@ import type { AuditProposalReport } from "@/server/domain/audit-proposal";
  *
  * 時刻は ISO の文字列にする。案の題は、監査のエージェントが書いた文である。
  * `workItem` は、案に結んだ、生きている作業項目のうち、いちばん新しいもの。なければ null。
+ * `recurred` は、その項目が完了した後に、案が再び挙がったか。画面と `afkctl audits` が、同じ値を読む。
  *
  * @param report ユースケースの答え。
  */
@@ -36,6 +37,7 @@ export function toAuditProposalsResponse(report: AuditProposalReport) {
               number: proposal.workItem.number,
               status: proposal.workItem.status,
             },
+      recurred: proposal.recurred,
     })),
   };
 }

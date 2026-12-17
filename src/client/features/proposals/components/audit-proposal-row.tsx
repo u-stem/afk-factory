@@ -15,6 +15,7 @@ import {
   evidenceLines,
   proposalAction,
   proposalFacts,
+  type ProposalSection,
   type PullRequestView,
   treatmentTone,
 } from "@/client/features/proposals/lib/audit-view";
@@ -78,7 +79,7 @@ export function AuditProposalRow({
 }: {
   proposal: AuditProposal;
   now: Date;
-  section: "live" | "dismissed";
+  section: ProposalSection;
 }) {
   const [open, setOpen] = useState(false);
   const bodyId = useId();
@@ -90,6 +91,7 @@ export function AuditProposalRow({
     section,
     treatment: treatment.value,
     workItem: proposal.workItem,
+    recurred: proposal.recurred,
     saving: treatment.saving,
   });
   return (

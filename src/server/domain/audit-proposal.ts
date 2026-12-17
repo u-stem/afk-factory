@@ -147,6 +147,8 @@ type AuditProposalLinkedItem = {
   readonly id: string;
   readonly number: number;
   readonly status: WorkItemStatus;
+  /** 完了か中止になった時刻。終わっていなければ null。 */
+  readonly finishedAt: Date | null;
 };
 
 /**
@@ -200,6 +202,8 @@ type AuditProposalEntry = {
   readonly evidence: readonly AuditProposalEvidence[];
   /** 結んだ、生きている作業項目のうち、いちばん新しいもの。なければ null。 */
   readonly workItem: AuditProposalLinkedItem | null;
+  /** 結んだ項目が完了した後に、案が再び挙がったか。`hasRecurred` が決める。 */
+  readonly recurred: boolean;
 };
 
 /** 期間の、監査の数と、改善の案の一覧。 */
@@ -217,6 +221,25 @@ function weight(severity: AuditSeverity): number {
 // 同じ監査の、同じ案への指摘を1つにする。重いほうを残し、同じ重さなら先に来たものを残す。
 function heavier(a: AuditSightingRow, b: AuditSightingRow): AuditSightingRow {
   return weight(b.severity) < weight(a.severity) ? b : a;
+}
+
+/**
+ * 案に結んだ項目が完了した後に、案が再び挙がったかを答える。
+ *
+ * 結んだ項目が完了で、案を最後に挙げた時刻が、その項目の完了より後なら、再発である。
+ * 進行中の項目と、中止の項目(結びは生きていない)は、日付によらず再発にしない。
+ * 案を挙げた時刻は、古い監査の結論を出し直すと、書き直される(`recordAuditSightings`)。
+ * 出し直した古い監査も、新しい挙がりに見える。この制約は直さない。
+ *
+ * @param workItem 案に結んだ、生きている作業項目。なければ null。
+ * @param lastAt 案を最後に挙げた時刻。
+ */
+export function hasRecurred(
+  workItem: AuditProposalLinkedItem | null,
+  lastAt: Date,
+): boolean {
+  if (workItem === null || workItem.status !== "done") return false;
+  return workItem.finishedAt !== null && lastAt > workItem.finishedAt;
 }
 
 // 1つの案の記録から、一覧の1行を作る。記録は、1件以上ある。
@@ -263,6 +286,7 @@ function toEntry(
     lastAt,
     evidence,
     workItem,
+    recurred: hasRecurred(workItem, lastAt),
   };
 }
 
