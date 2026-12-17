@@ -100,7 +100,7 @@ function ModelSettingRow({ choices, onChoose }: Props) {
     <SettingRow
       labelId={titleId}
       title="モデル"
-      description="エージェントを起こすときのモデルです。「指定しない」は、ログインしているアカウントの既定のモデルです。基本を選ぶと、作業ごとにも選べます。実行は、始めたときの選びのまま動きます。"
+      description="エージェントを起こすときのモデルです。指定しないときは、ログインしているアカウントの既定のモデルを使います。基本を選ぶと、作業ごとにも選べます。実行は、始めたときの選びのまま動きます。"
     >
       <div className="min-w-0">
         {base !== undefined && (
@@ -143,7 +143,7 @@ function EffortSettingRow({ choices, onChoose }: Props) {
     <SettingRow
       labelId={titleId}
       title="effort"
-      description="effort は、モデルが考える深さです。「指定しない」は、ログインしているアカウントの既定です。"
+      description="effort は、モデルが考える深さです。指定しないときは、ログインしているアカウントの既定を使います。"
     >
       <div className="min-w-0">
         <LineList
