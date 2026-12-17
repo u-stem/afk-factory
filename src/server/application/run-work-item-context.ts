@@ -697,15 +697,15 @@ export function setPhase(
  *
  * @param context 実行と、その保存先。
  * @param reason 履歴に残す理由。
- * @param at 終わった時刻。履歴と実行の `finishedAt` に、同じ値を書く。
- * @param changes 実行に書く結果。`finishedAt` は `at` と同じにする。
+ * @param at 終わった時刻。履歴と、実行の `finishedAt` に、同じ値を書く。
+ * @param changes 実行に書く結果。`finishedAt` は、`at` で上書きする。
  * @returns 移したら true。作業項目が先に進行中から動かされていれば、何も書かずに false。
  */
 export function moveToInReview(
   context: Pick<RunContext, "deps" | "run">,
   reason: StatusChangeReason,
   at: Date,
-  changes: RunChanges,
+  changes: Omit<RunChanges, "finishedAt">,
 ): boolean {
   const { deps, run } = context;
   return deps.workItems.setStatus(run.workItemId, "running", "in_review", {
@@ -713,7 +713,7 @@ export function moveToInReview(
     actor: "factory",
     reason,
     runId: run.id,
-    run: changes,
+    run: { ...changes, finishedAt: at },
   });
 }
 
@@ -726,19 +726,20 @@ export function moveToInReview(
  * @param context 実行と、その保存先。
  * @param reason 履歴に残す理由。
  * @param at 終わった時刻。
- * @param succeeded 実行に書く成功の結果。`finishedAt` は `at` と同じにする。
+ * @param succeeded 実行に書く成功の結果。`finishedAt` は、`at` で上書きする。
  * @param notes 失敗の詳細に先に並べる文。作業項目が先に動かされたときの文は、この後に足す。
  */
 export function finishInReview(
   context: Pick<RunContext, "deps" | "run">,
   reason: StatusChangeReason,
   at: Date,
-  succeeded: RunChanges,
+  succeeded: Omit<RunChanges, "finishedAt">,
   notes: readonly string[] = [],
 ): void {
   if (moveToInReview(context, reason, at, succeeded)) return;
   context.deps.runs.update(context.run.id, {
     ...succeeded,
+    finishedAt: at,
     failureDetail: [...notes, "work item moved before review"].join("\n\n"),
   });
 }

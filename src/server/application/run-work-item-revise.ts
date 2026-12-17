@@ -760,10 +760,8 @@ function finishAnswered(
   reason: "request_answered" | "request_declined",
 ): void {
   context.stop.check();
-  const finishedAt = context.deps.clock.now();
-  finishInReview(context, reason, finishedAt, {
+  finishInReview(context, reason, context.deps.clock.now(), {
     result: "succeeded",
-    finishedAt,
   });
 }
 
@@ -915,8 +913,7 @@ async function publishRevision(
   const { skippedTests, dependencies } = await readSkippedTestsAndDependencies(
     context,
     verified.head,
-    counted,
-    changes,
+    { counted, changes, conflictResolution: context.resolution !== null },
   );
   const { added, links } = await readPushScope(context, verified.head, changes);
   await checkBeforePush(context, verified.head, ciFilePaths(added, links));
@@ -962,6 +959,8 @@ async function publishRevision(
     ciPaths: ciFilePaths(changes, links),
     closingReferences,
     skippedTests,
+    // 衝突の解消の実行の一覧には、既定のブランチから取り込んだテストが入る。エージェントが変えたものではないので、既存のテストの変更の印は決めない。
+    dropTestChangedFlag: context.resolution !== null,
   });
   // 危険度を決めなかった実行は、実行には書かず、PR の本文の記録の1行に、同じ PR の前の値を残す(`carriedRisk`)。
   const shownRisk = risk ?? carriedRisk(context, body.originRunId);
@@ -1048,7 +1047,6 @@ async function publishRevision(
     // GitHub のコメントの受け取りが、PR の先頭と照らす、ファクトリーが最後に push したコミット。
     // 衝突の解消の実行は、検証したコミットではなく、きれいなマージのコミットである。
     pushedSha: toPush,
-    finishedAt,
     ...(summary === undefined ? {} : { changeSummary: summary }),
     ...(risk === undefined ? {} : { risk }),
     ...(notes.length === 0 ? {} : { failureDetail: notes.join("\n\n") }),

@@ -179,8 +179,7 @@ export async function publish(
   const { skippedTests, dependencies } = await readSkippedTestsAndDependencies(
     context,
     verified.head,
-    counted,
-    changes,
+    { counted, changes, conflictResolution: false },
   );
   context.stop.check();
   await checkBeforePush(context, verified.head, ciFilePaths(added, links));
@@ -191,6 +190,7 @@ export async function publish(
     ciPaths,
     closingReferences,
     skippedTests,
+    dropTestChangedFlag: false,
   });
   // PR を作る前に、検証した変更を、新しいセッションでレビューして記録する。記録するだけで、この後の流れは変えない。
   // 使う PR(前の流れが作った PR)があるときは、もう PR があるので、レビューしない。
@@ -250,7 +250,6 @@ export async function publish(
     prUrl: created.url,
     // GitHub のコメントの受け取りが、PR の先頭と照らす、ファクトリーが最後に push したコミット。
     pushedSha: verified.head,
-    finishedAt,
     ...(summary === undefined ? {} : { changeSummary: summary }),
     ...(risk === undefined ? {} : { risk }),
     ...(notes.length === 0 ? {} : { failureDetail: notes.join("\n\n") }),
@@ -424,28 +423,32 @@ export async function readPushScope(
  * 差分を読めなかったときは、足したか変えたテストのファイルを、確かめられなかったものとして知らせる(`unreadWithoutDiff`)。
  * 衝突の解消の実行は、差分を読まないので、どちらも確かめない。
  * 既定のブランチから取り込んだテストと `package.json` を、エージェントが足したものと取り違えないため。
+ * 衝突の解消の実行かどうかは、呼ぶ側が渡す。この関数は、実行の状態から決めない。
  *
  * @param context 検証を通った実行。
  * @param head 検証したコミット。
- * @param counted 行の数を添えた差分。読めなかったとき、読まないときは undefined。
- * @param changes 同じ範囲の、変わったファイルの一覧。
+ * @param input `counted` は行の数を添えた差分(読めなかったとき、読まないときは undefined)、`changes` は同じ範囲の、変わったファイルの一覧。
+ * @param input.conflictResolution 衝突の解消の実行なら true。true のときは、テストの確かめを差分なしで行い、依存は確かめない(`NO_DEPENDENCY_CHECK`)。
  * @returns 飛ばす書き方を足したテストのファイルと、足した依存の確かめの結果。
  */
 export async function readSkippedTestsAndDependencies(
   context: RunContext,
   head: string,
-  counted: readonly TreeDiffEntry[] | undefined,
-  changes: readonly TreeChange[],
+  input: {
+    readonly counted: readonly TreeDiffEntry[] | undefined;
+    readonly changes: readonly TreeChange[];
+    readonly conflictResolution: boolean;
+  },
 ): Promise<{
   readonly skippedTests: TestScan;
   readonly dependencies: DependencyCheck;
 }> {
-  const resolving = context.resolution !== null;
+  const { counted, changes, conflictResolution } = input;
   const skippedTests =
-    counted === undefined && !resolving
+    counted === undefined && !conflictResolution
       ? unreadWithoutDiff(changes)
       : await scanTestFiles(context.deps, context.run.repository, counted);
-  const dependencies = resolving
+  const dependencies = conflictResolution
     ? NO_DEPENDENCY_CHECK
     : await readAddedDependencies(context, head, counted, changes);
   return { skippedTests, dependencies };
@@ -907,7 +910,12 @@ function riskOf(
  *
  * @param context 検証を通った実行。
  * @param verified 検証の結果。設定の保護するパスから、印を決める。
- * @param input `flagChanges` は消した行の数を添えた変更の一覧(`withDeletedLines`)、`counted` は行の数を添えた差分、`ciPaths` は CI のファイルのパス、`closingReferences` はコミットの閉じる語の参照、`skippedTests` は飛ばす書き方を足したテストのファイル。
+ * @param input.flagChanges 消した行の数を添えた変更の一覧(`withDeletedLines`)。
+ * @param input.counted 行の数を添えた差分。読めなかったとき、読まないときは undefined。
+ * @param input.ciPaths CI のファイルのパス。
+ * @param input.closingReferences コミットの閉じる語の参照。
+ * @param input.skippedTests 飛ばす書き方を足したテストのファイル。
+ * @param input.dropTestChangedFlag 既存のテストの変更の印(`test_changed`)を落とすなら true。衝突の解消の実行で true にする。実行の状態からは決めない。
  * @returns 印と、変更の要約と、危険度。要約と危険度は、決めなかったときは undefined。
  */
 export function decideFlagsAndRisk(
@@ -919,23 +927,28 @@ export function decideFlagsAndRisk(
     readonly ciPaths: readonly string[];
     readonly closingReferences: CommitClosingRead;
     readonly skippedTests: TestScan;
+    readonly dropTestChangedFlag: boolean;
   },
 ): {
   readonly flags: readonly ReviewFlag[];
   readonly summary: ChangeSummary | undefined;
   readonly risk: RiskAssessment | undefined;
 } {
-  const { flagChanges, counted, ciPaths, closingReferences, skippedTests } =
-    input;
+  const {
+    flagChanges,
+    counted,
+    ciPaths,
+    closingReferences,
+    skippedTests,
+    dropTestChangedFlag,
+  } = input;
   const flags = reviewFlags(
     flagChanges,
     verified.config.protectedPaths,
     ciPaths,
     closingReferences,
     skippedTests,
-  ).filter(
-    (flag) => context.resolution === null || flag.kind !== "test_changed",
-  );
+  ).filter((flag) => !dropTestChangedFlag || flag.kind !== "test_changed");
   // 印を決めた範囲の大きさを、実行に残す。読んでいなければ、残さない。ここでは待たない。
   const summary =
     counted === undefined ? undefined : toChangeSummary(counted, flags);
