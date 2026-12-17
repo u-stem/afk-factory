@@ -142,7 +142,7 @@ describe("the documents map", () => {
   test("links every document under docs/", () => {
     const unlinked = mappable
       .filter((file) => !mapped.has(file))
-      .map((file) => `${file} を ${MAP} の地図に足す`);
+      .map((file) => `${file} is not linked from ${MAP}. Add it to the map.`);
 
     expect(unlinked).toEqual([]);
   });
