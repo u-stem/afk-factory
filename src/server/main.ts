@@ -206,22 +206,10 @@ import { createSqliteRunSessionRepository } from "@/server/infrastructure/db/sql
 import { createSqliteSettingChangeRepository } from "@/server/infrastructure/db/sqlite-setting-change-repository";
 import { createSqliteWorkItemRepository } from "@/server/infrastructure/db/sqlite-work-item-repository";
 import { DESIGN_FORMAT } from "@/server/infrastructure/design-format";
-import { createGhCiExposure } from "@/server/infrastructure/gh/gh-ci-exposure";
-import { createGhComments } from "@/server/infrastructure/gh/gh-comments";
-import { createGhIssues } from "@/server/infrastructure/gh/gh-issues";
-import { createGhLogin } from "@/server/infrastructure/gh/gh-login";
-import { createGhMergeChecks } from "@/server/infrastructure/gh/gh-merge-checks";
-import { createGhPullRequests } from "@/server/infrastructure/gh/gh-pull-requests";
-import { createGhReader } from "@/server/infrastructure/gh/gh-reader";
 import {
-  createGhReactions,
-  createGhReplies,
-} from "@/server/infrastructure/gh/gh-replies";
-import { createGhRepositories } from "@/server/infrastructure/gh/gh-repositories";
-import { createGhRepositoryCreator } from "@/server/infrastructure/gh/gh-repository-creator";
-import { createGhReviewPullRequests } from "@/server/infrastructure/gh/gh-review-pull-requests";
-import { createGhReviewReplies } from "@/server/infrastructure/gh/gh-review-replies";
-import { createGhReviews } from "@/server/infrastructure/gh/gh-reviews";
+  createGhAdapters,
+  type GhLimits,
+} from "@/server/infrastructure/gh/gh-adapters";
 import { createGitExtensionTemplate } from "@/server/infrastructure/git/git-extension-template";
 import { createGitWorkspace } from "@/server/infrastructure/git/git-workspace";
 import { createGitleaksScanner } from "@/server/infrastructure/gitleaks/gitleaks-scanner";
@@ -346,77 +334,91 @@ const MERGED_AUDIT_INTERVAL_MS = 24 * 60 * 60 * 1000;
 // git のコマンドを1つ諦めるまでの時間。大きなリポジトリの最初の複製に間に合う長さにする。
 const GIT_TIMEOUT_MS = 10 * 60 * 1000;
 
-// PR の作成や状態の読み出しで、git の push と gh のコマンドを1つ諦めるまでの時間。
-// 見張りの中で動くので、API の GH_TIMEOUT_MS と違い、Bun.serve の idleTimeout に縛られない。
-const PUBLISH_TIMEOUT_MS = 2 * 60 * 1000;
-
-// 着手の前に、gh のログインを確かめるのを諦めるまでの時間。
-// `gh auth status` は、トークンを確かめるのに GitHub と話すが、push ほどはかからない。
-const GH_LOGIN_TIMEOUT_MS = 10_000;
-
 // push の前の秘密の値の走査を諦めるまでの時間。大きな変更のコミットを、すべて読み終えられる長さにする。
 const LEAK_SCAN_TIMEOUT_MS = 5 * 60 * 1000;
 
 // 着手の前に、gitleaks を起動できるかを確かめるのを諦めるまでの時間。
 const LEAK_SCANNER_CHECK_TIMEOUT_MS = 10_000;
 
-// gh で GitHub に1回問い合わせるのを諦めるまでの時間。登録、元に戻す、着手と再開の前の確かめと、初期設定の PR の CI の節で使う。
-// gh はネットワークを使い、数秒かかることがあるので、余裕を持たせる。
-// idleTimeout を外さない要求でも、1回分が収まるよう、Bun.serve の既定の idleTimeout(10 秒)より短く保つ。
-// idleTimeout は処理中の要求にもかかり、超えると 503 の失敗の種類ではなく、接続の切断が返るため。
-const GH_TIMEOUT_MS = 8_000;
-// 拡張リポジトリを新しく作る gh を、諦めるまでの時間。作る操作は、時間切れでも GitHub に残りうるので、余裕を持たせる。
-// この要求は、Bun.serve の idleTimeout を外す(`needsNoIdleTimeout`)ので、GH_TIMEOUT_MS より長くとれる。
-const GH_CREATE_TIMEOUT_MS = 30_000;
-// gh が標準出力に出す、作ったリポジトリの URL の大きさの上限。
-const GH_CREATE_MAX_STDOUT_BYTES = 64 * 1024;
 // ひな形を push する git のコマンドを1つ諦めるまでの時間。ひな形は数 KB なので、PR の push より短くてよい。
 const TEMPLATE_PUSH_TIMEOUT_MS = 60_000;
 
-// 登録の候補の一覧を、gh で読み終えるのを諦めるまでの時間。すべてのページを合わせた長さ。
-// 大きな組織のメンバーは数百件のリポジトリを持ち、100 件のページごとに1秒ほどかかるため、長くとる。
-// この要求だけは、Bun.serve の idleTimeout を外す(`handleApi`)。
-const GH_LIST_TIMEOUT_MS = 60_000;
-// 登録の候補の一覧で読むページの数の上限。1ページ 100 件なので 5,000 件になる。
-// 1ページに1秒ほどかかるので、GH_LIST_TIMEOUT_MS の中で読み切れる数にする。カーソルが終わらないときの歯止め。
-const GH_LIST_PAGE_CAP = 50;
-
-// PR のコメントの印を、gh で読むときの上限。見張りの中で動くので、API の GH_TIMEOUT_MS より長くとる。
-const GH_COMMENTS_TIMEOUT_MS = 30_000;
-// コメントの印を読む回の数の上限。1回で会話、レビュー、スレッドの次の1ページずつを読む。
-// 超える PR は、読み切れないので、その回は見送る。
-const GH_COMMENTS_PAGE_CAP = 10;
-// gh が標準出力に出す大きさの上限。想定外に大きな答えで、メモリを使い切らないため。
-const GH_COMMENTS_MAX_STDOUT_BYTES = 8 * 1024 * 1024;
-
-// ラベルを付けた Issue を、gh で読むときの上限。見張りの中で動くので、API の GH_TIMEOUT_MS より長くとる。
-// 1ページに30件の本文と、出来事と編集の記録を読むので、コメントの読み出しと同じ長さにする。
-const GH_ISSUES_TIMEOUT_MS = 30_000;
-// 読むページの数の上限。1ページ 30 件なので、1つのリポジトリとラベルの組で 300 件を読む。
-// 開いている Issue が続いても、更新が新しい順に読むので、付けたばかりの Issue は、この中に入る。
-const GH_ISSUES_PAGE_CAP = 10;
-// gh が標準出力に出す大きさの上限。1ページの本文は、30 件で数 MB に収まる。想定外に大きな答えで、メモリを使い切らないため。
-const GH_ISSUES_MAX_STDOUT_BYTES = 16 * 1024 * 1024;
-
-// エージェントの道具が、PR と Issue を gh で読むときの上限。エージェントが待つので、コメントの読み出しと同じ長さにする。
-const GH_READER_TIMEOUT_MS = 30_000;
-// 大きな差分で、メモリを使い切らないため。超えた差分は、読めなかったものとして返す。
-const GH_READER_MAX_STDOUT_BYTES = 8 * 1024 * 1024;
 // 1つの接続の値で、GitHub を読める回数の上限。利用者の API の回数(1時間に 5,000 回)を、1つの実行が使い切らないため。
 // 1回の道具の呼び出しが使う API の回数は、決まっていない。gh が、コメントなどの続きのページを読むため。
 const AGENT_GITHUB_CALL_LIMIT = 300;
 
-// GitHub に返信を書くときの上限。見張りの中で動くので、API の GH_TIMEOUT_MS より長くとる。
-// 返ってくるのは、書いたコメントの ID と URL だけなので、出力の上限は小さい。
-const GH_REPLIES_TIMEOUT_MS = 60_000;
-const GH_REPLIES_MAX_STDOUT_BYTES = 64 * 1024;
-
-// GitHub に、レビューを書くときと、書く前に読むときの上限。見張りの中で動くので、API の GH_TIMEOUT_MS より長くとる。
-// 差分は、100 ファイルずつ読む。パッチを含むので、1ページで数 MB になりうる。超えた答えは、読めなかったものとして扱う。
-const GH_REVIEWS_TIMEOUT_MS = 60_000;
-// 読むページの数の上限。1ページ 100 ファイルなので、1つの PR で 1,000 ファイルを読む。超えたファイルへの指摘は、本文に書く。
-const GH_REVIEWS_PAGE_CAP = 10;
-const GH_REVIEWS_MAX_STDOUT_BYTES = 16 * 1024 * 1024;
+// gh の時間と大きさの上限。どの ports がどの上限を受けるかは、`createGhAdapters` が決める。
+const GH_LIMITS: GhLimits = {
+  // gh で GitHub に1回問い合わせるのを諦めるまでの時間。登録、元に戻す、着手と再開の前の確かめと、初期設定の PR の CI の節で使う。
+  // gh はネットワークを使い、数秒かかることがあるので、余裕を持たせる。
+  // idleTimeout を外さない要求でも、1回分が収まるよう、Bun.serve の既定の idleTimeout(10 秒)より短く保つ。
+  // idleTimeout は処理中の要求にもかかり、超えると 503 の失敗の種類ではなく、接続の切断が返るため。
+  timeoutMs: 8_000,
+  // 着手の前に、gh のログインを確かめるのを諦めるまでの時間。
+  // `gh auth status` は、トークンを確かめるのに GitHub と話すが、push ほどはかからない。
+  loginTimeoutMs: 10_000,
+  // PR の作成や状態の読み出しで、git の push と gh のコマンドを1つ諦めるまでの時間。
+  // 見張りの中で動くので、API の `timeoutMs` と違い、Bun.serve の idleTimeout に縛られない。
+  publishTimeoutMs: 2 * 60 * 1000,
+  // 拡張リポジトリを新しく作る gh の上限。
+  create: {
+    // 作る操作は、時間切れでも GitHub に残りうるので、余裕を持たせる。
+    // この要求は、Bun.serve の idleTimeout を外す(`needsNoIdleTimeout`)ので、`timeoutMs` より長くとれる。
+    timeoutMs: 30_000,
+    // gh が標準出力に出す、作ったリポジトリの URL の大きさの上限。
+    maxStdoutBytes: 64 * 1024,
+  },
+  // 登録の候補の一覧を、gh で読むときの上限。
+  list: {
+    // すべてのページを合わせた長さ。
+    // 大きな組織のメンバーは数百件のリポジトリを持ち、100 件のページごとに1秒ほどかかるため、長くとる。
+    // この要求だけは、Bun.serve の idleTimeout を外す(`handleApi`)。
+    timeoutMs: 60_000,
+    // 読むページの数の上限。1ページ 100 件なので 5,000 件になる。
+    // 1ページに1秒ほどかかるので、`timeoutMs` の中で読み切れる数にする。カーソルが終わらないときの歯止め。
+    pageCap: 50,
+  },
+  // PR のコメントの印を、gh で読むときの上限。見張りの中で動くので、API の `timeoutMs` より長くとる。
+  comments: {
+    timeoutMs: 30_000,
+    // コメントの印を読む回の数の上限。1回で会話、レビュー、スレッドの次の1ページずつを読む。
+    // 超える PR は、読み切れないので、その回は見送る。
+    pageCap: 10,
+    // gh が標準出力に出す大きさの上限。想定外に大きな答えで、メモリを使い切らないため。
+    maxStdoutBytes: 8 * 1024 * 1024,
+  },
+  // ラベルを付けた Issue を、gh で読むときの上限。見張りの中で動くので、API の `timeoutMs` より長くとる。
+  issues: {
+    // 1ページに30件の本文と、出来事と編集の記録を読むので、コメントの読み出しと同じ長さにする。
+    timeoutMs: 30_000,
+    // 読むページの数の上限。1ページ 30 件なので、1つのリポジトリとラベルの組で 300 件を読む。
+    // 開いている Issue が続いても、更新が新しい順に読むので、付けたばかりの Issue は、この中に入る。
+    pageCap: 10,
+    // gh が標準出力に出す大きさの上限。1ページの本文は、30 件で数 MB に収まる。想定外に大きな答えで、メモリを使い切らないため。
+    maxStdoutBytes: 16 * 1024 * 1024,
+  },
+  // エージェントの道具が、PR と Issue を gh で読むときの上限。
+  reader: {
+    // エージェントが待つので、コメントの読み出しと同じ長さにする。
+    timeoutMs: 30_000,
+    // 大きな差分で、メモリを使い切らないため。超えた差分は、読めなかったものとして返す。
+    maxStdoutBytes: 8 * 1024 * 1024,
+  },
+  // GitHub に返信を書くときの上限。見張りの中で動くので、API の `timeoutMs` より長くとる。
+  replies: {
+    timeoutMs: 60_000,
+    // 返ってくるのは、書いたコメントの ID と URL だけなので、出力の上限は小さい。
+    maxStdoutBytes: 64 * 1024,
+  },
+  // GitHub に、レビューを書くときと、書く前に読むときの上限。見張りの中で動くので、API の `timeoutMs` より長くとる。
+  reviews: {
+    // 差分は、100 ファイルずつ読む。パッチを含むので、1ページで数 MB になりうる。超えた答えは、読めなかったものとして扱う。
+    timeoutMs: 60_000,
+    // 読むページの数の上限。1ページ 100 ファイルなので、1つの PR で 1,000 ファイルを読む。超えたファイルへの指摘は、本文に書く。
+    pageCap: 10,
+    maxStdoutBytes: 16 * 1024 * 1024,
+  },
+};
 
 // npm のレジストリへの1回の問い合わせを待つ時間。本文を読み終えるまでを含む。
 const NPM_REGISTRY_TIMEOUT_MS = 10_000;
@@ -504,12 +506,6 @@ const productRepository = createSqliteProductRepository(db, {
   clock: systemClock,
   entry: "api",
 });
-const githubRepositories = createGhRepositories({
-  command: "gh",
-  timeoutMs: GH_TIMEOUT_MS,
-  listTimeoutMs: GH_LIST_TIMEOUT_MS,
-  listPageCap: GH_LIST_PAGE_CAP,
-});
 
 // 失敗を、どこで何が起きたかの文(`message`)と一緒に、ログに残す。呼んだ側の結果は変えない。
 function logError(message: string, error: unknown): void {
@@ -581,6 +577,36 @@ const pullRequestConflicts = createPullRequestConflicts();
 const commentIntakeBackoff = createCommentIntakeBackoff();
 // 子のプロセスは、どれもこの1つに登録する。見張りを止めるときに、まとめて止めるため。
 const registry = createProcessRegistry();
+// gh で GitHub と話す ports。上限は `GH_LIMITS` で決め、どの ports がどの上限を受けるかは、`createGhAdapters` が決める。
+const {
+  repositories: githubRepositories,
+  pullRequests,
+  login: ghLogin,
+  // CI の設定を読む。初期設定の PR の本文と、返信の投稿の関所(コメントで動くワークフロー)が、同じ読み出しを使う。
+  ciExposure,
+  // レビューする PR を読む。ラベルを付けた PR と、PR の状態と、着手の準備で読み直す PR の姿を読む。GitHub には何も書かない。
+  reviewPullRequests: githubReviewPullRequests,
+  // 人が「GitHub に投稿する」を押したときに、PR を1つ読む。API の要求の中で動くので、gh の上限は、Bun.serve の idleTimeout より短い `timeoutMs` にする。
+  reviewPullRequestsForRequest: githubReviewPullRequestsForRequest,
+  // PR のコメントを読む。受け取りと、返信の投稿の関所(PR の状態)が、同じ読み出しを使う。
+  comments: githubComments,
+  reviewReplies: githubReviewReplies,
+  // 受け取ったコメントに、目のリアクションをつける。受け取りと、再レビューの受け取りが使う。
+  reactions: githubReactions,
+  // GitHub にコメントを書き、レビューのスレッドを解決する。返信の投稿と、前の指摘のスレッドの解決が使う。
+  replies: githubReplies,
+  // ラベルを付けた Issue を読む。作業項目にした Issue と断った Issue の記録も、ここで持つ。
+  issues: githubIssues,
+  mergeChecks: githubMergeChecks,
+  reviews: githubReviews,
+  repositoryCreator: githubRepositoryCreator,
+  reader: githubReader,
+} = createGhAdapters(GH_LIMITS, {
+  env: process.env,
+  reposDir: dirs.repos,
+  registry,
+  log: logLine,
+});
 // caffeinate がなくても、起動は止めない(macOS 以外など)。スリープを防げないだけになる。
 const sleepGuard = createCaffeinateSleepGuard({
   command: "caffeinate",
@@ -607,13 +633,6 @@ const git = createGitWorkspace({
 });
 // 一覧と中身の API が、同じ差分を覚えて使い回す。
 const heldCiChanges = createHeldCiChanges(git, runRepository);
-const pullRequests = createGhPullRequests({
-  command: "gh",
-  reposDir: dirs.repos,
-  env: process.env,
-  timeoutMs: PUBLISH_TIMEOUT_MS,
-  registry,
-});
 // gitleaks がなくても、起動は止めない。着手の前の確かめで、着手を見送るだけになる。
 const leakScanner = createGitleaksScanner({
   command: "gitleaks",
@@ -738,27 +757,6 @@ const checkPushTarget = createCheckPushTarget({
 const shellCommands = createShellCommandRunner({
   env: agentEnv({ ...agentDirs, disableGitHooks: false }),
   registry,
-});
-// CI の設定を読む。初期設定の PR の本文と、返信の投稿の関所(コメントで動くワークフロー)が、同じ読み出しを使う。
-const ciExposure = createGhCiExposure({
-  command: "gh",
-  timeoutMs: GH_TIMEOUT_MS,
-});
-// レビューする PR を読む。ラベルを付けた PR と、PR の状態と、着手の準備で読み直す PR の姿を読む。GitHub には何も書かない。
-const githubReviewPullRequests = createGhReviewPullRequests({
-  command: "gh",
-  timeoutMs: GH_ISSUES_TIMEOUT_MS,
-  pageCap: GH_ISSUES_PAGE_CAP,
-  maxStdoutBytes: GH_ISSUES_MAX_STDOUT_BYTES,
-  log: logLine,
-});
-// 人が「GitHub に投稿する」を押したときに、PR を1つ読む。API の要求の中で動くので、gh の上限は、Bun.serve の idleTimeout より短い GH_TIMEOUT_MS にする。
-const githubReviewPullRequestsForRequest = createGhReviewPullRequests({
-  command: "gh",
-  timeoutMs: GH_TIMEOUT_MS,
-  pageCap: GH_ISSUES_PAGE_CAP,
-  maxStdoutBytes: GH_ISSUES_MAX_STDOUT_BYTES,
-  log: logLine,
 });
 // 実行と、登録の前の確かめが、同じエージェントの起動を使う。登録しておくので、見張りを止めるときに、確かめの子もまとめて止まる。
 const agentRunner = createClaudeRunner({
@@ -911,12 +909,7 @@ const startNextWorkItem = createStartNextWorkItem({
   products: productRepository,
   status: factoryStatus,
   git,
-  ghLogin: createGhLogin({
-    command: "gh",
-    env: process.env,
-    timeoutMs: GH_LOGIN_TIMEOUT_MS,
-    registry,
-  }),
+  ghLogin,
   leakScanner,
   checkRepository,
   github: githubRepositories,
@@ -988,21 +981,6 @@ const syncPullRequests = createSyncPullRequests({
   log: logLine,
   onError: logRunnerError,
 });
-// PR のコメントを読む。受け取りと、返信の投稿の関所(PR の状態)が、同じ読み出しを使う。
-const githubComments = createGhComments({
-  command: "gh",
-  timeoutMs: GH_COMMENTS_TIMEOUT_MS,
-  pageCap: GH_COMMENTS_PAGE_CAP,
-  maxStdoutBytes: GH_COMMENTS_MAX_STDOUT_BYTES,
-  log: logLine,
-});
-// 受け取ったコメントに、目のリアクションをつける。受け取りと、再レビューの受け取りが使う。
-const githubReactions = createGhReactions({
-  command: "gh",
-  timeoutMs: GH_REPLIES_TIMEOUT_MS,
-  maxStdoutBytes: GH_REPLIES_MAX_STDOUT_BYTES,
-  log: logLine,
-});
 // GitHub のコメントを、修正依頼として受け取る。実行は、依頼を並べた後の着手の確かめが始める。
 const receiveGithubComments = createReceiveGithubComments({
   runs: runRepository,
@@ -1018,14 +996,6 @@ const receiveGithubComments = createReceiveGithubComments({
   idGenerator: uuidV7IdGenerator,
   onMayStart: startSoon,
   pause: (ms) => Bun.sleep(ms),
-  log: logLine,
-});
-// ラベルを付けた Issue を読む。作業項目にした Issue と断った Issue の記録も、ここで持つ。
-const githubIssues = createGhIssues({
-  command: "gh",
-  timeoutMs: GH_ISSUES_TIMEOUT_MS,
-  pageCap: GH_ISSUES_PAGE_CAP,
-  maxStdoutBytes: GH_ISSUES_MAX_STDOUT_BYTES,
   log: logLine,
 });
 // ラベルを付けた Issue を、作業項目として足す。足した後の着手は、着手の確かめが始める。
@@ -1135,13 +1105,6 @@ const local: LocalNames = {
 };
 // エージェントが書いた Markdown を、GitHub に書く文にする。返信とレビューの投稿が使う。
 const postTextPreparer = createPostTextPreparer();
-// GitHub にコメントを書き、レビューのスレッドを解決する。返信の投稿と、前の指摘のスレッドの解決が使う。
-const githubReplies = createGhReplies({
-  command: "gh",
-  timeoutMs: GH_REPLIES_TIMEOUT_MS,
-  maxStdoutBytes: GH_REPLIES_MAX_STDOUT_BYTES,
-  log: logLine,
-});
 // ファクトリーの返信を、GitHub に投稿する。本文に出してはいけない、この Mac のパスとユーザー名は、`local` で決めて渡す。
 const postGithubReplies = createPostGithubReplies({
   settings: settingsRepository,
@@ -1162,13 +1125,7 @@ const startPullRequestRereviews = createStartPullRequestRereviews({
   settings: settingsRepository,
   store: reviewReplyStore,
   reviewPosts: reviewPostStore,
-  github: createGhReviewReplies({
-    command: "gh",
-    timeoutMs: GH_COMMENTS_TIMEOUT_MS,
-    pageCap: GH_COMMENTS_PAGE_CAP,
-    maxStdoutBytes: GH_COMMENTS_MAX_STDOUT_BYTES,
-    log: logLine,
-  }),
+  github: githubReviewReplies,
   comments: githubComments,
   reactions: githubReactions,
   clock: systemClock,
@@ -1307,13 +1264,7 @@ const postPullRequestReviews = createPostPullRequestReviews({
   settings: settingsRepository,
   store: reviewPostStore,
   pullRequests: githubReviewPullRequests,
-  reviews: createGhReviews({
-    command: "gh",
-    timeoutMs: GH_REVIEWS_TIMEOUT_MS,
-    pageCap: GH_REVIEWS_PAGE_CAP,
-    maxStdoutBytes: GH_REVIEWS_MAX_STDOUT_BYTES,
-    log: logLine,
-  }),
+  reviews: githubReviews,
   leaks: leakScanner,
   workItems: repository,
   products: productRepository,
@@ -1476,12 +1427,7 @@ const apiUseCases: ApiUseCases = {
   setProductExtension,
   createExtensionRepository: createCreateExtensionRepository({
     products: productRepository,
-    creator: createGhRepositoryCreator({
-      command: "gh",
-      env: process.env,
-      timeoutMs: GH_CREATE_TIMEOUT_MS,
-      maxStdoutBytes: GH_CREATE_MAX_STDOUT_BYTES,
-    }),
+    creator: githubRepositoryCreator,
     github: githubRepositories,
     // ひな形のコミットの作者にする、利用者の git の名前とメールアドレスを読む。
     git,
@@ -1842,12 +1788,7 @@ const agentMcp = createAgentMcp(
     github: createReadAgentGithub({
       sessions: agentGithubSessions,
       snapshots: githubReviewPullRequests,
-      reader: createGhReader({
-        command: "gh",
-        timeoutMs: GH_READER_TIMEOUT_MS,
-        maxStdoutBytes: GH_READER_MAX_STDOUT_BYTES,
-        log: logLine,
-      }),
+      reader: githubReader,
     }),
     nextNonce: () => uuidV7IdGenerator.generate(),
   },
@@ -1870,7 +1811,7 @@ const handleApi = (
   server: Pick<Bun.Server<unknown>, "timeout">,
 ) => {
   // gh を何度も待つ要求だけ、idleTimeout を外す(登録の候補の一覧、リポジトリの確かめ直し)。
-  // 待つ長さは、gh を止める GH_LIST_TIMEOUT_MS と GH_TIMEOUT_MS が決める。
+  // 待つ長さは、gh を止める `GH_LIMITS` の `list.timeoutMs` と `timeoutMs` が決める。
   if (needsNoIdleTimeout(request.method, new URL(request.url).pathname)) {
     server.timeout(request, 0);
   }
@@ -2074,11 +2015,7 @@ const watchMergedPullRequests = createWatcher(
   createWatchMergedPullRequests({
     store: postMergeWatchStore,
     products: productRepository,
-    github: createGhMergeChecks({
-      command: "gh",
-      timeoutMs: GH_ISSUES_TIMEOUT_MS,
-      maxStdoutBytes: GH_ISSUES_MAX_STDOUT_BYTES,
-    }),
+    github: githubMergeChecks,
     clock: systemClock,
     isStopped: () => stopped,
     log: logLine,
