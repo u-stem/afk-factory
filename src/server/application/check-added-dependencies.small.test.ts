@@ -290,6 +290,70 @@ describe("checkAddedDependencies", () => {
     ]);
   });
 
+  test("reports an scp-like git address as one that comes from outside the registry", async () => {
+    const { result } = await run([
+      {
+        path: "package.json",
+        after: text(manifest({ x: "git@github.com:acme/x.git" })),
+      },
+    ]);
+
+    expect(result.entries[0]?.outcome).toEqual({
+      kind: "outside_registry",
+      source: "git",
+    });
+  });
+
+  test("reports a spec of an unknown form as one that comes from outside the registry", async () => {
+    const { result } = await run([
+      {
+        path: "package.json",
+        after: text(manifest({ x: "weird:thing" })),
+      },
+    ]);
+
+    expect(result.entries[0]?.outcome).toEqual({
+      kind: "outside_registry",
+      source: "other",
+    });
+  });
+
+  describe("the overrides that nest deeper than the limit", () => {
+    const DEEP = JSON.stringify({
+      overrides: { a: { b: { c: { d: "^1" } } } },
+    });
+
+    test("lists the package.json as one that was only partly checked", async () => {
+      const { result } = await run([
+        { path: "web/package.json", after: text(DEEP) },
+      ]);
+
+      expect(result.cutOff).toEqual(["web/package.json"]);
+    });
+
+    test("does not list a package.json whose overrides were all read", async () => {
+      const { result } = await run([
+        {
+          path: "package.json",
+          after: text(JSON.stringify({ overrides: { a: { b: { c: "^1" } } } })),
+        },
+      ]);
+
+      expect(result.cutOff).toBeUndefined();
+    });
+
+    test("does not list a package.json that could not be read", async () => {
+      const { result } = await run([
+        { path: "package.json", after: { kind: "too_large" } },
+      ]);
+
+      expect([result.cutOff, result.unread]).toEqual([
+        undefined,
+        ["package.json"],
+      ]);
+    });
+  });
+
   test("reports an invalid name without looking it up", async () => {
     const { result, lookups } = await run([
       { path: "package.json", after: text(manifest({ "../evil": "^1" })) },

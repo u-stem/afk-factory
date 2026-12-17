@@ -1750,6 +1750,36 @@ describe("the added dependencies in the record", () => {
     });
   });
 
+  describe("overrides that nest deeper than the limit", () => {
+    const deep = () =>
+      setUp({
+        counts: { [START]: [ADDED_MANIFEST] },
+        blobs: {
+          [MANIFEST_OID]: JSON.stringify({
+            overrides: { a: { b: { c: { d: "^1" } } } },
+          }),
+        },
+      });
+
+    test("writes that the dependencies were only partly checked", async () => {
+      const world = deep();
+
+      await world.run();
+
+      expect(world.created[0]?.body).toContain(
+        "- `package.json`: 入れ子が深すぎて、足した依存の一部を確かめられなかった",
+      );
+    });
+
+    test("marks the collapsed heading", async () => {
+      const world = deep();
+
+      await world.run();
+
+      expect(world.created[0]?.body).toContain("足した依存に要確認");
+    });
+  });
+
   describe("a dependency from outside the registry", () => {
     const fromGit = () =>
       setUp({

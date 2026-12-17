@@ -12,6 +12,7 @@ import {
   type DependencyEntry,
   type DependencyOutcome,
   isRegistryPackageName,
+  overridesCutOff,
 } from "@/server/domain/added-dependencies";
 import type { TreeChange } from "@/server/domain/ci-files";
 import {
@@ -56,7 +57,12 @@ type Candidate = { readonly entry: TreeDiffEntry; readonly newOid: string };
 
 // 1つのファイルで足した依存。読めなければ、確かめられなかったことを示す。
 type FileResult =
-  | { readonly kind: "added"; readonly packages: readonly AddedPackage[] }
+  | {
+      readonly kind: "added";
+      readonly packages: readonly AddedPackage[];
+      /** 上書きの入れ子が深すぎて、一部を読めなかった。 */
+      readonly cutOff: boolean;
+    }
   | { readonly kind: "unread" };
 
 /**
@@ -133,6 +139,8 @@ async function check(
       : [],
   );
   const unread: string[] = [];
+  // 上書きの入れ子が深くて、一部を読めなかったファイルのパス。
+  const cutOff: string[] = [];
   // 同じ依存を足したファイルのパスを、依存ごとにまとめる。足した順を保つ。
   const found = new Map<string, { added: AddedPackage; paths: string[] }>();
   for (const candidate of candidates.slice(0, MAX_DEPENDENCY_FILES)) {
@@ -141,6 +149,7 @@ async function check(
       unread.push(candidate.entry.path);
       continue;
     }
+    if (result.cutOff) cutOff.push(candidate.entry.path);
     for (const added of result.packages) {
       const key = JSON.stringify([
         added.name,
@@ -162,6 +171,7 @@ async function check(
   return {
     entries: await lookUp(deps, repository, head, [...found.values()], signal),
     unread,
+    ...(cutOff.length > 0 ? { cutOff } : {}),
   };
 }
 
@@ -209,7 +219,11 @@ async function read(
   const packages = addedPackages(before, after.text);
   return packages === undefined
     ? { kind: "unread" }
-    : { kind: "added", packages };
+    : {
+        kind: "added",
+        packages,
+        cutOff: overridesCutOff(after.text),
+      };
 }
 
 type Found = { readonly added: AddedPackage; readonly paths: string[] };
@@ -238,8 +252,11 @@ async function lookUp(
     candidates.length === 0
       ? Promise.resolve({ kind: "read", ...NO_REGISTRY_FACTS })
       : readRegistryRules(deps, repository, sha, directories);
-  const atHead = await rulesAt(head);
-  const atTrusted = await rulesAt(deps.trustedSha);
+  // 2つの時点の設定は、互いに関わらないので、同時に読む。
+  const [atHead, atTrusted] = await Promise.all([
+    rulesAt(head),
+    rulesAt(deps.trustedSha),
+  ]);
   const decide = (item: Found) =>
     decideRegistryAcross(atHead, atTrusted, item.added.target);
   const toLook = candidates

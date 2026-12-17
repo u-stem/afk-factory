@@ -11,6 +11,7 @@ import {
   isRegistryPackageName,
   needsDependencyLook,
   NO_DEPENDENCY_CHECK,
+  overridesCutOff,
   type PackageLookupFailure,
 } from "@/server/domain/added-dependencies";
 
@@ -190,8 +191,12 @@ describe("addedPackages", () => {
     ["a relative path", "./local"],
     ["a parent path", "../local"],
     ["an absolute path", "/srv/local"],
+    ["a home path", "~/local"],
+    ["the home", "~"],
+    ["a current directory", "."],
+    ["a parent directory", ".."],
     ["a reference to a dependency", "$other"],
-    ["an unknown scheme", "weird:thing"],
+    ["a workspace spec in capitals", "WORKSPACE:*"],
   ])("skips %s specs", (_case, spec) => {
     expect(names(null, pkg({ a: spec }))).toEqual([]);
   });
@@ -208,6 +213,13 @@ describe("addedPackages", () => {
       ["a GitHub shorthand with a ref", "user/repo#main", "git"],
       ["an https URL", "https://example.com/x.tgz", "url"],
       ["an http URL", "http://example.com/x.tgz", "url"],
+      ["an scp-like git address", "git@github.com:u/r.git", "git"],
+      ["an scp-like address of another user", "user@host:path/r.git", "git"],
+      ["an scp-like address in capitals", "Git@GitHub.com:u/r.git", "git"],
+      ["an unknown scheme", "weird:thing", "other"],
+      ["an ftp URL", "ftp://example.com/x.tgz", "other"],
+      ["a drive path", "C:\\work\\x", "other"],
+      ["a path with three parts", "a/b/c", "other"],
     ] as const)(
       "counts %s as an addition with its kind",
       (_case, spec, remote) => {
@@ -322,11 +334,26 @@ describe("addedPackages", () => {
       ["a scoped path of a resolution", "a/@s/foo", "@s/foo"],
       ["a key with a version selector", "foo@^1", "foo"],
       ["a scoped key with a version selector", "@s/foo@^1", "@s/foo"],
+      ["a selector that holds a slash", "foo@acme/internal-token", "foo"],
+      ["a selector that holds a git address", "foo@github:acme/r", "foo"],
+      [
+        "a scoped key with a selector that holds a slash",
+        "@s/foo@a/b",
+        "@s/foo",
+      ],
       ["a scoped key", "@s/foo", "@s/foo"],
     ])("reads the name of %s", (_case, key, name) => {
       expect(names(null, overrides({ [key]: "^1" }, "resolutions"))).toEqual([
         name,
       ]);
+    });
+
+    test("ignores a top-level key of a dot", () => {
+      expect(names(null, overrides({ ".": "^1" }))).toEqual([]);
+    });
+
+    test("ignores the children of a top-level key of a dot", () => {
+      expect(names(null, overrides({ ".": { a: "^1" } }))).toEqual([]);
     });
 
     test("keeps an empty key as an empty name, which is not a valid one", () => {
@@ -903,6 +930,7 @@ describe("the outcomes that the change decided", () => {
   test.each([
     ["git", "git"],
     ["url", "URL"],
+    ["other", "ほか"],
   ] as const)(
     "writes in the record that a %s package comes from outside the registry",
     (source, word) => {
@@ -1020,5 +1048,63 @@ describe("needsDependencyLook", () => {
     expect(
       needsDependencyLook({ entries: [], unread: ["package.json"] }, NOW),
     ).toBe(true);
+  });
+
+  test("is true for a package.json whose overrides were cut off", () => {
+    expect(
+      needsDependencyLook(
+        { entries: [], unread: [], cutOff: ["package.json"] },
+        NOW,
+      ),
+    ).toBe(true);
+  });
+});
+
+describe("overridesCutOff", () => {
+  const overrides = (value: unknown, section = "overrides") =>
+    JSON.stringify({ [section]: value });
+
+  test("is true when an override nests deeper than the limit", () => {
+    expect(overridesCutOff(overrides({ a: { b: { c: { d: "^1" } } } }))).toBe(
+      true,
+    );
+  });
+
+  test("is true for the resolutions too", () => {
+    expect(
+      overridesCutOff(
+        overrides({ a: { b: { c: { d: "^1" } } } }, "resolutions"),
+      ),
+    ).toBe(true);
+  });
+
+  test("is false when the overrides nest down to the limit", () => {
+    expect(overridesCutOff(overrides({ a: { b: { c: "^1" } } }))).toBe(false);
+  });
+
+  test("is false when nothing is cut off but a value is not a string", () => {
+    expect(overridesCutOff(overrides({ a: { b: { c: 1 } } }))).toBe(false);
+  });
+
+  test("is false when there are no overrides", () => {
+    expect(overridesCutOff(pkg({ a: "^1" }))).toBe(false);
+  });
+
+  test("is false for a file that is not JSON", () => {
+    expect(overridesCutOff("{")).toBe(false);
+  });
+});
+
+describe("the line of a package.json whose overrides were cut off", () => {
+  test("is written after the packages", () => {
+    const check: DependencyCheck = {
+      entries: [entry({ outcome: { kind: "missing" } })],
+      unread: [],
+      cutOff: ["web/package.json"],
+    };
+    expect(lines(check)).toEqual([
+      "`foo`: npm のレジストリにない",
+      "`web/package.json`: 入れ子が深すぎて、足した依存の一部を確かめられなかった",
+    ]);
   });
 });

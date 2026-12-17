@@ -53,8 +53,14 @@ export type DependencyOutcome =
       readonly source: RemoteSource;
     };
 
-/** レジストリの外から入れる依存の入れ元。`git` は git の URL と、GitHub などの短い書き方、`url` は `http(s):` の tarball。 */
-type RemoteSource = "git" | "url";
+/**
+ * レジストリの外から入れる依存の入れ元。
+ *
+ * - `git`: git の URL、`user@host:path` の形、GitHub などの短い書き方
+ * - `url`: `http(s):` の tarball
+ * - `other`: 手元の指定でも、上の2つでもない。形を分類できない指定と、知らないスキームを含む
+ */
+type RemoteSource = "git" | "url" | "other";
 
 /**
  * `package.json` に足した、パッケージ1つ。
@@ -84,6 +90,8 @@ export type DependencyCheck = {
   readonly entries: readonly DependencyEntry[];
   /** 読めなかった `package.json` のパス。足した依存を確かめられなかった。 */
   readonly unread: readonly string[];
+  /** 上書きの入れ子が深すぎて、一部を読めなかった `package.json` のパス。足した依存を、一部しか確かめられなかった。 */
+  readonly cutOff?: readonly string[];
   /** true なら、この実行が足した依存を確かめない実行で、そのことを記録に書く(`DEPENDENCIES_UNCHECKED_LINE`)。 */
   readonly skipped?: true;
 };
@@ -168,9 +176,10 @@ const MAX_OVERRIDE_DEPTH = 3;
 
 // 上書きのキーから、パッケージの名前を取る。`foo@^1` の版の選び方と、`**/foo` や `a/foo` の道筋は、除く。スコープつきの名前は、そのまま残す。
 function overrideKeyName(key: string): string {
-  const at = key.lastIndexOf("@");
-  // 最後の `/` より後ろの `@` だけが、版の選び方の始まり。スコープの `@` は、その前にある。
-  const bare = at > 0 && at > key.lastIndexOf("/") ? key.slice(0, at) : key;
+  // 版の選び方の始まりは、先頭でも `/` の直後でもない、最初の `@` である。スコープの `@` は、先頭か `/` の直後にある。
+  // 選び方の中に `/` や `:` があっても(`foo@acme/x`、`foo@github:a/b`)、名前は、その `@` の前までである。
+  const selector = /[^/]@/.exec(key);
+  const bare = selector === null ? key : key.slice(0, selector.index + 1);
   return /(@[^/]+\/[^/]+|[^/]+)$/.exec(bare)?.[1] ?? bare;
 }
 
@@ -181,13 +190,45 @@ function overrideSpecs(
   depth: number,
 ): readonly Spec[] {
   return (entriesOf(value) ?? []).flatMap(([key, child]): readonly Spec[] => {
-    const name =
-      key === "." && parent !== undefined ? parent : overrideKeyName(key);
+    const name = key === "." ? parent : overrideKeyName(key);
+    // いちばん外の `.` は、指すパッケージがないので、読まない。
+    if (name === undefined) return [];
     if (typeof child === "string") return [{ name, spec: child }];
     return depth + 1 < MAX_OVERRIDE_DEPTH
       ? overrideSpecs(child, name, depth + 1)
       : [];
   });
+}
+
+// 上書きの節の値に、`MAX_OVERRIDE_DEPTH` より深くて、読まなかった表があるか。
+function cutOffBelow(value: unknown, depth: number): boolean {
+  return (entriesOf(value) ?? []).some(([, child]) => {
+    const inner = entriesOf(child);
+    if (inner === undefined) return false;
+    return depth + 1 < MAX_OVERRIDE_DEPTH
+      ? cutOffBelow(child, depth + 1)
+      : inner.length > 0;
+  });
+}
+
+/**
+ * `package.json` の文の `overrides` と `resolutions` に、読む深さ(`MAX_OVERRIDE_DEPTH`)より深い入れ子があるか答える。
+ *
+ * 深い入れ子の指定は読まないので、足した依存を、一部しか確かめられない。呼ぶ側が、そのことを記録に書く。
+ * JSON として読めない文は、別に「読めなかった」と書くので、ここでは false を返す。
+ *
+ * @param text 後の `package.json` の文。
+ */
+export function overridesCutOff(text: string): boolean {
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(text);
+  } catch {
+    return false;
+  }
+  return (entriesOf(parsed) ?? [])
+    .filter(([key]) => OVERRIDE_SECTIONS.includes(key))
+    .some(([, value]) => cutOffBelow(value, 0));
 }
 
 // `package.json` の文から、依存の節と上書きの節の「名前と指定」をすべて読む。読めなければ undefined。
@@ -224,17 +265,41 @@ const GIT_SCHEME =
 // GitHub の短い書き方(`user/repo`、`user/repo#ref`)。`./` や `../` で始まるパスと、段の多いパスは、含まない。
 const GIT_SHORTHAND = /^[A-Za-z0-9][A-Za-z0-9_.-]*\/[A-Za-z0-9_.-]+(?:#.*)?$/;
 
-// レジストリの外から入れる指定なら、その入れ元。
-function remoteSourceOf(spec: string): RemoteSource | undefined {
-  const text = spec.trim();
-  if (GIT_SCHEME.test(text) || GIT_SHORTHAND.test(text)) return "git";
-  return /^https?:/i.test(text) ? "url" : undefined;
+// `user@host:path` の形(git の scp 風の書き方)。ユーザーとホストは、空白と `/` と `@` と `:` を含まない。
+const GIT_SCP_LIKE = /^[^\s/@:]+@[^\s/@:]+:/;
+
+// 手元の指定の始まり。`workspace:` `file:` `link:` `portal:` `catalog:` は、リポジトリの中で決まる。
+const LOCAL_SCHEME = /^(?:workspace|file|link|portal|catalog):/i;
+
+// 手元のパス。`./` `../` `/` `~/` で始まるものと、`.` `..` `~` だけのもの。
+const LOCAL_PATH = /^(?:\.\.?(?:\/|$)|\/|~(?:\/|$))/;
+
+// 読まない指定か。手元の指定とパスと、別の依存への参照(`$name`)だけが、足した依存にならない。
+function isLocalSpec(spec: string): boolean {
+  return (
+    LOCAL_SCHEME.test(spec) || LOCAL_PATH.test(spec) || spec.startsWith("$")
+  );
 }
 
-// 指定を読む。足したことにしない指定(手元のパス、ワークスペース、`catalog:`、別の依存への参照)は undefined。
+// レジストリの外から入れる指定なら、その入れ元。
+// git と URL に分類できなくても、`:` か `/` を含む指定(知らないスキーム、分類できない形)は `other` にする。黙って除かず、人に見せるため。
+function remoteSourceOf(spec: string): RemoteSource | undefined {
+  if (
+    GIT_SCHEME.test(spec) ||
+    GIT_SHORTHAND.test(spec) ||
+    GIT_SCP_LIKE.test(spec)
+  ) {
+    return "git";
+  }
+  if (/^https?:/i.test(spec)) return "url";
+  return /[:/]/.test(spec) ? "other" : undefined;
+}
+
+// 指定を読む。足したことにしない指定(`isLocalSpec`)は undefined。
 // `remote` のない結果は、レジストリのパッケージで、問い合わせる名前と範囲を持つ。`npm:real@range` は実在の名前と範囲、それ以外は、キーの名前と指定そのもの。範囲が空なら、最新の版を指す。
 // `remote` のある結果は、レジストリの外から入れる依存で、`range` は指定の文そのもの。
-function readSpec(name: string, spec: string): AddedPackage | undefined {
+function readSpec(name: string, rawSpec: string): AddedPackage | undefined {
+  const spec = rawSpec.trim();
   if (NPM_ALIAS.test(spec)) {
     const body = spec.slice("npm:".length);
     // 名前の先頭の `@`(スコープ)は、範囲の区切りではない。
@@ -243,11 +308,10 @@ function readSpec(name: string, spec: string): AddedPackage | undefined {
       ? { name, target: body.slice(0, at), range: body.slice(at + 1) || "*" }
       : { name, target: body, range: "*" };
   }
+  if (isLocalSpec(spec)) return undefined;
   const remote = remoteSourceOf(spec);
   if (remote !== undefined) return { name, target: name, range: spec, remote };
-  // `workspace:` `file:` `link:` `portal:` `catalog:` とそのほかのスキーム、パス、`$name` の参照は、レジストリを引かず、外からも入れない。
-  if (/[:/]/.test(spec) || spec.startsWith("$")) return undefined;
-  return { name, target: name, range: spec.trim() === "" ? "*" : spec };
+  return { name, target: name, range: spec === "" ? "*" : spec };
 }
 
 /**
@@ -366,9 +430,16 @@ function outcomeText(outcome: DependencyOutcome, now: Date): string {
       return NOT_SENT_TEXTS[outcome.reason];
     case "outside_registry":
       // 指定の文は、リポジトリが書いた文なので、書かない。入れ元の種類だけを書く。
-      return `レジストリの外から入れる（${outcome.source === "git" ? "git" : "URL"}）`;
+      return `レジストリの外から入れる（${OUTSIDE_LABELS[outcome.source]}）`;
   }
 }
+
+// レジストリの外から入れる依存の、入れ元ごとの言い方。
+const OUTSIDE_LABELS: Readonly<Record<RemoteSource, string>> = {
+  git: "git",
+  url: "URL",
+  other: "ほか",
+};
 
 // パスの並び。上限を超えた分は、数だけを書く。
 function pathsText(paths: readonly string[]): string {
@@ -449,6 +520,10 @@ export function dependencyRecordLines(
       text: `${safeSpan(path, HIDDEN_PATH, MAX_PATH_CHARS)}: 読めなかったので、足した依存を確かめられなかった`,
       odd: true,
     })),
+    ...(check.cutOff ?? []).map((path) => ({
+      text: `${safeSpan(path, HIDDEN_PATH, MAX_PATH_CHARS)}: 入れ子が深すぎて、足した依存の一部を確かめられなかった`,
+      odd: true,
+    })),
   ];
   const all = [
     ...(check.skipped === true
@@ -512,6 +587,7 @@ export function needsDependencyLook(
   return (
     check.skipped === true ||
     check.unread.length > 0 ||
+    (check.cutOff?.length ?? 0) > 0 ||
     check.entries.some(
       (entry) =>
         !hasPlainName(entry) ||
