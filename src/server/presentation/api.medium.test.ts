@@ -926,6 +926,8 @@ describe("assembled API", () => {
         extensionIssues: null,
         canceledMidRun: false,
         pattern: null,
+        patternChosenBy: null,
+        patternReason: null,
         inputRequest: null,
         commentIntake: null,
         commentIntakeResumesAt: null,
@@ -950,6 +952,35 @@ describe("assembled API", () => {
         createdAt: expect.any(String),
         updatedAt: expect.any(String),
       },
+    });
+  });
+
+  test("shows the human as the chooser of a pattern that the body sends", async () => {
+    const added = await post({
+      title: "Add a work item",
+      kind: "feature",
+      pattern: "design_first",
+    });
+    const { id } = z.object({ id: z.uuid() }).parse(await added.json());
+
+    const detail = await get(`/api/work-items/${id}`);
+
+    expect(detail).toMatchObject({
+      pattern: "design_first",
+      patternChosenBy: "human",
+      patternReason: null,
+    });
+  });
+
+  test("shows the human as the chooser after a change that sends the same default pattern", async () => {
+    const added = await post({ title: "Add a work item", kind: "feature" });
+    const { id } = z.object({ id: z.uuid() }).parse(await added.json());
+
+    await patch(id, { pattern: "implementation" });
+
+    expect(await get(`/api/work-items/${id}`)).toMatchObject({
+      pattern: null,
+      patternChosenBy: "human",
     });
   });
 

@@ -70,6 +70,9 @@ function newItem(id: string): NewWorkItem {
     status: "todo",
     causedBy: null,
     pattern: null,
+    patternChosenBy: null,
+    patternReason: null,
+    patternJudgedAt: null,
     createdAt: CREATED_AT,
     updatedAt: UPDATED_AT,
   };
@@ -392,6 +395,9 @@ describe("createSqliteWorkItemRepository", () => {
       productId: null,
       repository: null,
       causedBy: null,
+      patternChosenBy: null,
+      patternReason: null,
+      patternJudgedAt: null,
       updatedAt: new Date("2026-12-02T08:00:00.000Z"),
     } as const;
 
@@ -428,6 +434,9 @@ describe("createSqliteWorkItemRepository", () => {
       repository: null,
       causedBy: null,
       pattern: null,
+      patternChosenBy: null,
+      patternReason: null,
+      patternJudgedAt: null,
       updatedAt: changedAt,
     });
 
@@ -475,6 +484,9 @@ describe("createSqliteWorkItemRepository", () => {
       repository: null,
       causedBy: "cause",
       pattern: null,
+      patternChosenBy: null,
+      patternReason: null,
+      patternJudgedAt: null,
       updatedAt: UPDATED_AT,
     });
 
@@ -494,6 +506,9 @@ describe("createSqliteWorkItemRepository", () => {
       repository: null,
       causedBy: null,
       pattern: null,
+      patternChosenBy: null,
+      patternReason: null,
+      patternJudgedAt: null,
       updatedAt: UPDATED_AT,
     });
 
@@ -564,6 +579,9 @@ describe("createSqliteWorkItemRepository", () => {
       repository: null,
       causedBy: null,
       pattern: null,
+      patternChosenBy: null,
+      patternReason: null,
+      patternJudgedAt: null,
       updatedAt: new Date("2026-12-02T08:00:00.789Z"),
     });
 
@@ -641,6 +659,9 @@ describe("createSqliteWorkItemRepository", () => {
       repository: null,
       causedBy: null,
       pattern: null,
+      patternChosenBy: null,
+      patternReason: null,
+      patternJudgedAt: null,
       updatedAt: DELETED_AT,
     });
 
@@ -799,6 +820,9 @@ describe("createSqliteWorkItemRepository", () => {
       repository: null,
       causedBy: null,
       pattern: null,
+      patternChosenBy: null,
+      patternReason: null,
+      patternJudgedAt: null,
       updatedAt: UPDATED_AT,
     });
 
@@ -825,6 +849,9 @@ describe("createSqliteWorkItemRepository", () => {
       repository: "acme/api",
       causedBy: null,
       pattern: null,
+      patternChosenBy: null,
+      patternReason: null,
+      patternJudgedAt: null,
       updatedAt: UPDATED_AT,
     });
 

@@ -32,6 +32,7 @@ export type RetryWorkItem = (
  * 失敗か中止の作業項目を、待機中に戻すユースケースを作る。
  *
  * 並び順は変えない。次の着手は、最初から流し直す。
+ * 待機中へ戻すときは、ファクトリーがパターンを選び直せるようにする(`resetPatternJudgement`)。
  * 先に、項目のすべての実行の worktree を、残っていれば消す。消せなければ例外を投げ、状態は変えない。
  * 消す実行の片付けの予定は、worktree を消す前に取り出す。消せなければ、予定を戻す。
  * 止めた流れがまだ動いていれば、`not_retryable` を返す。
@@ -116,6 +117,9 @@ export function createRetryWorkItem(deps: {
       runId: null,
       // やり直すと新しい PR になる。古い PR への依頼は始められないので、取り下げる。
       withdrawRequests: true,
+      // ファクトリーが、パターンを選び直せるようにする。ファクトリーが選んだ既定のパターンと判断の印を消す。
+      // 選んだ要件から始めるパターンと、人の選びは残す(保存先が決める)。
+      resetPatternJudgement: true,
       // 入力待ちの止まりは、続けないと決まったので閉じる。入力待ちから中止した項目の、開いたままの止まりも同じ。
       // 次に止まったときの止まりと、区別するため。
       ...(item.status === "awaiting_input" || item.status === "canceled"
