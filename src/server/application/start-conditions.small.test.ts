@@ -3,6 +3,10 @@ import { describe, expect, test } from "bun:test";
 import type { RateLimitInfo } from "@/server/application/ports/agent-runner";
 import {
   automatedWorkIdle,
+  automaticStartRoute,
+  factoryGateIdle,
+  humanWorkRoute,
+  loginIdle,
   queuedRequestWillStart,
   usageIdle,
 } from "@/server/application/start-conditions";
@@ -115,6 +119,155 @@ describe("automatedWorkIdle", () => {
     expect(automatedWorkIdle({ ...OPEN, rateLimit: recorded(LIMITED) })).toBe(
       "usage_limited",
     );
+  });
+});
+
+describe("factoryGateIdle", () => {
+  // autoRun, humanWork, slotTaken, 期待する理由
+  const TABLE = [
+    [false, false, false, "auto_run_off"],
+    [false, false, true, "auto_run_off"],
+    [false, true, false, undefined],
+    [false, true, true, "busy"],
+    [true, false, false, undefined],
+    [true, false, true, "busy"],
+    [true, true, false, undefined],
+    [true, true, true, "busy"],
+  ] as const;
+
+  test.each(TABLE)(
+    "autoRun %p, humanWork %p, slotTaken %p gives %p",
+    (autoRun, humanWork, slotTaken, expected) => {
+      expect(factoryGateIdle({ autoRun, humanWork, slotTaken })).toBe(expected);
+    },
+  );
+});
+
+describe("loginIdle", () => {
+  const EXPIRED = new Date(NOW.getTime() - 1);
+  const VALID = new Date(NOW.getTime() + 1);
+
+  test.each([
+    ["unreadable", undefined, "not_logged_in"],
+    ["logged out", { loggedIn: false, expiresAt: null }, "not_logged_in"],
+    [
+      "logged out with an expiry",
+      { loggedIn: false, expiresAt: VALID },
+      "not_logged_in",
+    ],
+    ["without an expiry", { loggedIn: true, expiresAt: null }, undefined],
+    ["before the expiry", { loggedIn: true, expiresAt: VALID }, undefined],
+    [
+      "after the expiry",
+      { loggedIn: true, expiresAt: EXPIRED },
+      "login_expired",
+    ],
+    ["at the expiry", { loggedIn: true, expiresAt: NOW }, "login_expired"],
+  ] as const)("%s gives %p", (_name, login, expected) => {
+    expect(loginIdle({ login, now: NOW })).toBe(expected);
+  });
+});
+
+describe("humanWorkRoute", () => {
+  // humanWork, automatedRevisionWaiting, usage, 期待する決め
+  const TABLE = [
+    [false, false, undefined, { route: "automatic" }],
+    [false, false, "usage_limited", { route: "automatic" }],
+    [false, false, "usage_threshold", { route: "automatic" }],
+    [true, false, undefined, { route: "human_work" }],
+    [false, true, undefined, { route: "human_work" }],
+    [true, true, undefined, { route: "human_work" }],
+    [true, false, "usage_limited", { route: "idle", reason: "usage_limited" }],
+    [false, true, "usage_limited", { route: "idle", reason: "usage_limited" }],
+    [
+      true,
+      true,
+      "usage_threshold",
+      { route: "idle", reason: "usage_threshold" },
+    ],
+  ] as const;
+
+  test.each(TABLE)(
+    "humanWork %p, automatedRevisionWaiting %p, usage %p gives %p",
+    (humanWork, automatedRevisionWaiting, usage, expected) => {
+      expect(
+        humanWorkRoute({ humanWork, automatedRevisionWaiting, usage }),
+      ).toEqual(expected);
+    },
+  );
+});
+
+describe("automaticStartRoute", () => {
+  const OPEN = {
+    openPullRequests: 0,
+    unansweredInputs: 0,
+    gateReviews: 0,
+    reviewBacklogLimit: 3,
+    resultFlowToStart: false,
+    usage: undefined,
+  } as const;
+
+  test("goes on to the candidates below the limit", () => {
+    expect(automaticStartRoute({ ...OPEN, openPullRequests: 2 })).toEqual({
+      route: "candidates",
+      backlogFull: false,
+    });
+  });
+
+  test("counts the three kinds of waiting for a person together", () => {
+    expect(
+      automaticStartRoute({
+        ...OPEN,
+        openPullRequests: 1,
+        unansweredInputs: 1,
+        gateReviews: 1,
+      }),
+    ).toEqual({ route: "idle", reason: "review_backlog" });
+  });
+
+  test("holds back at the limit exactly", () => {
+    expect(automaticStartRoute({ ...OPEN, openPullRequests: 3 })).toEqual({
+      route: "idle",
+      reason: "review_backlog",
+    });
+  });
+
+  test("goes on above the limit when a result flow can start", () => {
+    expect(
+      automaticStartRoute({
+        ...OPEN,
+        openPullRequests: 5,
+        resultFlowToStart: true,
+      }),
+    ).toEqual({ route: "candidates", backlogFull: true });
+  });
+
+  test("tells the usage below the limit", () => {
+    expect(automaticStartRoute({ ...OPEN, usage: "usage_threshold" })).toEqual({
+      route: "idle",
+      reason: "usage_threshold",
+    });
+  });
+
+  test("tells the backlog before the usage when both hold", () => {
+    expect(
+      automaticStartRoute({
+        ...OPEN,
+        openPullRequests: 3,
+        usage: "usage_limited",
+      }),
+    ).toEqual({ route: "idle", reason: "review_backlog" });
+  });
+
+  test("tells the usage at the limit when a result flow can start", () => {
+    expect(
+      automaticStartRoute({
+        ...OPEN,
+        openPullRequests: 3,
+        resultFlowToStart: true,
+        usage: "usage_limited",
+      }),
+    ).toEqual({ route: "idle", reason: "usage_limited" });
   });
 });
 

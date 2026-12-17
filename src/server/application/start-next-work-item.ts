@@ -52,6 +52,10 @@ import {
 } from "@/server/application/start-blocks";
 import {
   automatedWorkIdle,
+  automaticStartRoute,
+  factoryGateIdle,
+  humanWorkRoute,
+  loginIdle,
   usageIdle,
 } from "@/server/application/start-conditions";
 import {
@@ -373,7 +377,12 @@ async function startNext(
     resumable ||
     continuationCandidate(deps, memory) !== undefined ||
     revisionCandidate(deps, memory, "human_asked") !== undefined;
-  const gate = await factoryGate(deps, memory, settings, { humanWork: human });
+  const gate =
+    factoryGateIdle({
+      autoRun: settings.autoRun,
+      humanWork: human,
+      slotTaken: slotTaken(deps),
+    }) ?? (await loginAndToolsIdle(deps, memory));
   if (gate !== undefined) {
     // 自動進行が切れていても、設定のファイルは読む。行が「設定のファイルがありません」と言えるのは、読んだ後だけであるため。
     if (gate === "auto_run_off") await readConfigsOnly(deps, memory);
@@ -381,8 +390,8 @@ async function startNext(
   }
   // 設定のファイルの確かめは、ファイルを読むだけなので、確認待ちと利用の上限より前に行う。画面と追加のダイアログが、いつも読んだ結果を使えるようにするため。
   // 作業項目の着手も同じ回を使い、この回で取り込んだリポジトリを取り込み直さない。
-  const round = deps.configs.beginRound();
-  await deps.checkConfigs(round);
+  const configRound = deps.configs.beginRound();
+  await deps.checkConfigs(configRound);
   // 拡張リポジトリも、同じ間隔で確かめる。設定の画面の行が、取り込めないことと中身の誤りを言えるようにするため。
   const extensionRound = deps.extensionChecks.beginRound();
   await deps.checkExtensions(extensionRound);
@@ -396,28 +405,76 @@ async function startNext(
       ? "all"
       : "human_asked";
   // PR の確認待ちの上限は、並んでいる依頼を数えない。PR は、すでに確認待ちの1件に数えているため。
-  if (
-    human ||
-    (revisions === "all" &&
-      revisionCandidate(deps, memory, "all") !== undefined)
-  ) {
-    return usage === undefined
-      ? humanWorkOrIdle(deps, memory, settings, revisions)
-      : { idle: usage };
+  const humanRoute = humanWorkRoute({
+    humanWork: human,
+    automatedRevisionWaiting:
+      !human &&
+      revisions === "all" &&
+      revisionCandidate(deps, memory, "all") !== undefined,
+    usage,
+  });
+  const round: StartRound = {
+    settings,
+    paused,
+    usage,
+    revisions,
+    configRound,
+    extensionRound,
+  };
+  switch (humanRoute.route) {
+    case "human_work":
+      return humanWorkOrIdle(deps, memory, settings, revisions);
+    case "idle":
+      return { idle: humanRoute.reason };
+    case "automatic":
+      return startAutomatic(deps, memory, round);
   }
-  // 修正の実行が動いている間も、PR は開いたまま、人の確認を待っている。確認待ちと同じく数える。
-  // 人の答えを待っている入力待ちの止まりも、人の確認を待つものとして、同じ上限に数える。答えた後の止まりは、もう人を待っていないので数えない。
-  // 調査とレビューは PR を作らないので、上限の外にある。上限に達していても、着手する調査かレビューがあれば、先へ進む。
-  // 要件か設計の門で、人の承認を待つ実行も、同じ上限に数える。承認されない文書が、際限なく積み上がらないため。
-  const backlogFull =
-    deps.workItems.countOpenPullRequests() +
-      deps.inputRequests.countUnanswered() +
-      countGateReviews(paused) >=
-    settings.reviewBacklogLimit;
-  if (backlogFull && !hasResultFlowToStart(deps)) {
-    return { idle: "review_backlog" };
+}
+
+/** 1回の着手の確かめで、門を通った後に、各段が共有する値。 */
+type StartRound = {
+  readonly settings: FactorySettings;
+  readonly paused: readonly Run[];
+  readonly usage: ReturnType<typeof usageIdle>;
+  readonly revisions: RevisionScope;
+  readonly configRound: ConfigRound;
+  readonly extensionRound: ExtensionRound;
+};
+
+// 人が頼んだ作業がないときに、待機中の項目へ進むか、PR の確認待ちの上限と利用の理由で見送るかを決める。
+// 修正の実行が動いている間も、PR は開いたまま、人の確認を待っている。確認待ちと同じく数える。
+// 人の答えを待っている入力待ちの止まりも、人の確認を待つものとして、同じ上限に数える。答えた後の止まりは、もう人を待っていないので数えない。
+// 調査とレビューは PR を作らないので、上限の外にある。上限に達していても、着手する調査かレビューがあれば、先へ進む。
+// 要件か設計の門で、人の承認を待つ実行も、同じ上限に数える。承認されない文書が、際限なく積み上がらないため。
+async function startAutomatic(
+  deps: StartNextDeps,
+  memory: Memory,
+  round: StartRound,
+): Promise<StartNextResult> {
+  const route = automaticStartRoute({
+    openPullRequests: deps.workItems.countOpenPullRequests(),
+    unansweredInputs: deps.inputRequests.countUnanswered(),
+    gateReviews: countGateReviews(round.paused),
+    reviewBacklogLimit: round.settings.reviewBacklogLimit,
+    resultFlowToStart: hasResultFlowToStart(deps),
+    usage: round.usage,
+  });
+  switch (route.route) {
+    case "idle":
+      return { idle: route.reason };
+    case "candidates":
+      return startFromCandidates(deps, memory, round, route.backlogFull);
   }
-  if (usage !== undefined) return { idle: usage };
+}
+
+// 待機中の項目を、並び順に1つずつ確かめ、着手できた最初の1つを始める。
+async function startFromCandidates(
+  deps: StartNextDeps,
+  memory: Memory,
+  round: StartRound,
+  backlogFull: boolean,
+): Promise<StartNextResult> {
+  const { settings, paused, revisions, configRound, extensionRound } = round;
   const candidates = readyCandidates(deps);
   forgetStaleBlocks(
     deps.blocks,
@@ -498,7 +555,7 @@ async function startNext(
     // 新しい名前を同じプロダクトの別のリポジトリの行が持つと、保存先は書き戻さず、項目は古い名前のまま残る。
     // 2つの名前は別のリポジトリを指しうるので、その回は複製も印もせずに次の候補へ進む。
     if (snapshot(deps, ready) === undefined) continue;
-    if (!(await hasConfig(deps, round, ready, unthrottled))) continue;
+    if (!(await hasConfig(deps, configRound, ready, unthrottled))) continue;
     // 拡張リポジトリは、設定のファイルより後に確かめる。ネットワークの不通は、作業するリポジトリが先に見つける。
     const extension = await hasExtension(
       deps,
@@ -611,26 +668,15 @@ async function pushToolsIdle(
   return undefined;
 }
 
-// 作業項目を始めない、ファクトリー全体の理由。
-// `humanWork` は、人が頼んだ作業があるか(「再開」を押された実行か、並んでいる修正依頼)。あれば、自動進行が切れていても進める。
-async function factoryGate(
+// 作業項目を始めない、ファクトリー全体の理由のうち、読むものを読んで決める。
+// 自動進行と枠の理由は、読まずに決まるので、先に `factoryGateIdle` が決めている。
+async function loginAndToolsIdle(
   deps: StartNextDeps,
   memory: Pick<Memory, "ghLoggedIn" | "leakScannerAvailable">,
-  settings: AutoRunSetting,
-  { humanWork }: { readonly humanWork: boolean },
 ): Promise<StartIdleReason | undefined> {
-  // 「再開」を押された実行は、利用者が続けると決めたので、自動進行が切れていても進める。
-  if (!settings.autoRun && !humanWork) return "auto_run_off";
-  if (slotTaken(deps)) return "busy";
   const login = await deps.status.login();
-  // 読めないログインでは着手できないので、ログインしていないときと同じに扱う。
-  if (login === undefined || !login.loggedIn) return "not_logged_in";
-  if (
-    login.expiresAt !== null &&
-    login.expiresAt.getTime() <= deps.clock.now().getTime()
-  ) {
-    return "login_expired";
-  }
+  const loginReason = loginIdle({ login, now: deps.clock.now() });
+  if (loginReason !== undefined) return loginReason;
   return pushToolsIdle(memory);
 }
 
