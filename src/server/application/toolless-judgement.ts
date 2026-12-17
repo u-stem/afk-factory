@@ -80,7 +80,12 @@ export type ToollessJudgementSpec<Answer> = {
   readonly limits: {
     /** 金額(米ドル)。 */
     readonly budgetUsd: number;
-    /** 時間(ミリ秒)。 */
+    /**
+     * 時間(ミリ秒)。
+     *
+     * 使い捨てのフォルダの掃除が、動いている判断のフォルダを消さないよう、
+     * `timeoutMs * JUDGEMENT_SCRATCH_STALE_MARGIN` は `JUDGEMENT_SCRATCH_STALE_MS` を超えてはならない。
+     */
     readonly timeoutMs: number;
   };
 };
@@ -115,6 +120,7 @@ export type ToollessJudgement<Answer> = {
  *
  * @param outcome 起こさなかった理由の名前。
  * @param detail 失敗の説明。
+ * @returns 金額を持たない診断。
  */
 export function untracedOutcome(
   outcome: string,

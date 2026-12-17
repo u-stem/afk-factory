@@ -1144,7 +1144,7 @@ const addWorkItem = createAddWorkItem({
   clock: systemClock,
   idGenerator: uuidV7IdGenerator,
 });
-// 登録の前の確かめ。画面の API と MCP の入口が、同じものを使う。確かめは、サーバーで1つずつ流れる。
+// 登録の前の確かめ。画面の API と MCP の入口が、同じものを使う。登録の前の確かめどうしは、サーバーで1つずつ流れる。
 const checkWorkItemReadiness = createCheckWorkItemReadiness({
   // 追加と同じ決まりで入力を確かめる。
   assembler: createWorkItemAssembler({

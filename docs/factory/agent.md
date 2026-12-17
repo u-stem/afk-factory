@@ -771,14 +771,16 @@
     - 消すのは、次の3つをすべて満たすものである
       - 名前が、生成した ID（UUID）の形である
       - 実際のフォルダである（リンクは辿らず、消さない）
-      - 更新が、時間の上限の8倍（12 分）より古い
+      - 更新が、12 分より古い
     - 開発のサーバーは、置き場を分け合うので、新しいものは消さない
     - 置き場そのものは消さない
       - 置き場がリンクなら、何もしない
   - 確かめごとのフォルダは、再帰なしで作る
     - すでにある名前なら失敗し、ほかのものの上で動かない
-  - 古さの値の SSOT は、`READINESS_SCRATCH_STALE_MS` である
-    - 置き場は、`src/server/domain/work-item-readiness.ts` である
+  - 古さの値の SSOT は、`JUDGEMENT_SCRATCH_STALE_MS` である
+    - 置き場は、`src/server/domain/judgement-scratch.ts` である
+    - 時間の上限に `JUDGEMENT_SCRATCH_STALE_MARGIN`（8）を掛けた値は、この値を超えない
+    - 動いている起動のフォルダを、残りと見ないため
   - 実行の場所（`runs/`）は使わない
   - 作り方の SSOT は、`src/server/infrastructure/scratch-spaces.ts` である
 - 利用の上限の知らせは、実行と同じに記録する
