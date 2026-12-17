@@ -88,11 +88,13 @@ describe("enterHeavyRun", () => {
   test(
     "waits behind another process that holds the lock",
     async () => {
-      const holder = startFixture(300);
+      const holder = startFixture(60_000);
       await waitForOutput(holder.stdout, "entered");
       const waiter = startFixture(0);
+      // 持ち主が持っている間に、待ち始めたことを確かめる。持ち主が終わるのは、その後である。
+      await waitForOutput(waiter.stderr, "Waiting for another heavy run");
 
-      await waitForOutput(waiter.stdout, "entered");
+      holder.kill("SIGKILL");
 
       expect(await waiter.exited).toBe(0);
     },
@@ -176,7 +178,8 @@ describe("enterHeavyRun", () => {
       const lines: string[] = [];
       try {
         const child = Bun.spawn([process.execPath, FIXTURE, "0"], {
-          env: { ...process.env, [DIR_ENV]: dir },
+          // CI や飛ばす変数は持ち込まず、親が渡す印だけを引き継ぐ。印がなければ、子は待って、時間切れになる。
+          env: childEnv({ [HELD_ENV]: process.env[HELD_ENV] ?? "" }),
           stdout: "pipe",
           stderr: "pipe",
         });
