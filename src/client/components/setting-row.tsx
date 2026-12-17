@@ -4,6 +4,8 @@ import { Phrases } from "@/client/components/phrases";
 
 /**
  * 設定の画面の1行。左に名前と説明、右に操作を置く。狭い幅では縦に積む。
+ * 広い幅(`@3xl`)では、左の列を広げる。長い説明が、狭い列で何行にも折れないようにするため。
+ *   広げた後も、右の列に、いちばん幅のある操作(モデルの一覧)が収まる。
  *
  * 説明は、操作の見た目で分からないときだけ渡す。省くと、名前だけにする。
  * `descriptionId` を渡すと、説明にその ID を付ける。操作の部品の `aria-describedby` に結ぶため。
@@ -27,7 +29,7 @@ export function SettingRow({
   children: ReactNode;
 }) {
   return (
-    <div className="grid gap-3.5 border-border py-6 not-first:border-t @xl:grid-cols-[240px_minmax(0,1fr)] @xl:gap-6">
+    <div className="grid gap-3.5 border-border py-6 not-first:border-t @xl:grid-cols-[240px_minmax(0,1fr)] @xl:gap-6 @3xl:grid-cols-[340px_minmax(0,1fr)]">
       <div>
         <h3 id={labelId} className="text-sm font-semibold">
           {control === undefined ? (

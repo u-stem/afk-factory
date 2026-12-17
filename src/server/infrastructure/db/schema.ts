@@ -1244,7 +1244,7 @@ export const improvementProposals = sqliteTable("improvement_proposals", {
 });
 
 // ファクトリーが足した、監査(`source` が `audit` の作業項目)が見直す、マージされた PR。監査1つにつき1行で、作業項目と同じトランザクションで足す。
-// 同じ PR を、もう一度監査しないことと、1日に足す数を決めるために持つ。作業項目を完全に消すときに、この行も消す。
+// 同じ PR を、もう一度監査しないことと、足す間隔の起点を決めるために持つ。作業項目を完全に消すときに、この行も消す。
 export const audits = sqliteTable(
   "audits",
   {
@@ -1263,6 +1263,10 @@ export const audits = sqliteTable(
     unreadableProposalCount: integer("unreadable_proposal_count")
       .notNull()
       .default(0),
+    // 監査を足した理由。値は domain が決める(`AUDIT_BASES`)。CHECK を付けず、読み戻すときに弾く(docs/development/database.md の「列と制約の決まり」)。
+    // 足す間隔の起点にするのは、`sample` の行だけである。
+    // 既定値 `sample` を DB に持たせるのは、行のある表に NOT NULL の列を、1つのマイグレーションで足すため。前からある行は、抜き取りの監査である。
+    basis: text("basis").notNull().default("sample"),
   },
   (table) => [
     // 1つの PR(実行)の監査は、1つまでにする。ユースケースが先に確かめるので、この制約に当たるのは、確かめをすり抜けた書き込みだけである。

@@ -119,7 +119,7 @@ function ReviewPostingRows({ settings }: { settings: Factory["settings"] }) {
       </SettingRow>
       <SwitchSettingRow
         title="指摘の自動修正"
-        description="ファクトリーが作った PR のレビューの指摘を元の項目に渡して直し、直した後にもう一度レビューします。"
+        description="ファクトリーが作った PR のレビューの指摘を元の項目に渡して直し、直した後にもう一度レビューします。レビューの投稿が切れていても直します。"
         checked={findingFix.checked}
         onCheckedChange={(next) => void findingFix.setChecked(next)}
       />
@@ -192,7 +192,7 @@ function GitHubSettingRows({
       {/* 「マージした PR の監査」は、PR のレビューとは別の設定で、ファクトリー自身の PR を見直す。ほかの設定の入切によらず、いつも出す。 */}
       <SwitchSettingRow
         title="マージした PR の監査"
-        description="ファクトリーが作ってマージされた PR を1日に1件選び、エージェントが見直して調査として残します。"
+        description="ファクトリーが作ってマージされた PR を、エージェントが見直して調査として残します。危険度が高い PR は1日の数を限らずに、ほかは1日に1件を選びます。"
         checked={mergedAudit.checked}
         onCheckedChange={(next) => void mergedAudit.setChecked(next)}
       />

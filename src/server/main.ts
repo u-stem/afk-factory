@@ -328,9 +328,10 @@ const POST_MERGE_INTERVAL_MS = 60 * 1000;
 const IMPROVEMENT_PROPOSAL_INTERVAL_MS = 24 * 60 * 60 * 1000;
 
 // マージされた PR に、監査の調査の項目を足すかを調べる間隔。
-// 監査は、1日に1件しか足さない(`AUDIT_MIN_INTERVAL_MS`)ので、1日に1回で足りる。
-// 起動のときにも、1回流す。起こし直しを重ねても、足した時刻の記録が、1日の数を守る。
-const MERGED_AUDIT_INTERVAL_MS = 24 * 60 * 60 * 1000;
+// 危険度が高い PR の監査は、間隔の下限なしで足す(`AUDIT_MIN_INTERVAL_MS`)ので、短い間隔で調べる。
+// 1回に足すのは1件までで、抜き取りの数は、足した時刻の記録が、1日1件に抑える。
+// 起動のときにも、1回流す。起こし直しを重ねても、足した時刻の記録が、抜き取りの数を守る。
+const MERGED_AUDIT_INTERVAL_MS = 60 * 60 * 1000;
 
 // git のコマンドを1つ諦めるまでの時間。大きなリポジトリの最初の複製に間に合う長さにする。
 const GIT_TIMEOUT_MS = 10 * 60 * 1000;
@@ -705,7 +706,7 @@ function issueIntakeSoon() {
 function pullRequestReviewSoon() {
   if (!stopped) pullRequestReviewWatcher.request();
 }
-// 監査を足すかを、次の1日の間隔を待たずに調べる。前の回が流れている間は、見張りが飛ばす。
+// 監査を足すかを、次の回を待たずに調べる。前の回が流れている間は、見張りが飛ばす。
 function mergedAuditSoon() {
   if (!stopped) watchMergedAudit();
 }
@@ -1181,7 +1182,7 @@ function updateFactorySettingsFrom(entry: "api" | "mcp") {
     onIssueIntakeChanged: issueIntakeSoon,
     // PR のレビューを入れたときと、ラベルの接頭辞を変えたとき、間隔を待たずに PR を読み、足りないラベルを作る。
     onPullRequestReviewChanged: pullRequestReviewSoon,
-    // マージした PR の監査を入れたとき、1日の間隔を待たずに、監査を足すかを調べる。足す間隔は、記録から確かめるので、入れ切りを繰り返しても増えない。
+    // マージした PR の監査を入れたとき、次の回を待たずに、監査を足すかを調べる。抜き取りの間隔は、記録から確かめるので、入れ切りを繰り返しても、抜き取りは増えない。
     onMergedAuditEnabled: mergedAuditSoon,
   });
 }

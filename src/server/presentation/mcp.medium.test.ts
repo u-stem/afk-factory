@@ -841,7 +841,11 @@ describe("the MCP entry with a real database", () => {
           createdAt: now,
           updatedAt: now,
         },
-        audit: { runId: "run-1", mergeCommitSha: "a".repeat(40) },
+        audit: {
+          runId: "run-1",
+          mergeCommitSha: "a".repeat(40),
+          basis: "sample",
+        },
       });
       return id;
     }

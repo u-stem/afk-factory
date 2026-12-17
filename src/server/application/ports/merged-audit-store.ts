@@ -1,4 +1,5 @@
 import type {
+  AuditBasis,
   AuditCandidate,
   AuditEvidence,
 } from "@/server/domain/merged-audit";
@@ -10,6 +11,8 @@ type NewAudit = {
   readonly runId: string;
   /** 見直すマージのコミット。 */
   readonly mergeCommitSha: string;
+  /** 足す理由。足す間隔の下限を掛けるかを決める(`mayAudit`)。 */
+  readonly basis: AuditBasis;
 };
 
 /**
@@ -49,13 +52,15 @@ export interface MergedAuditStore {
   readEvidence(candidate: AuditCandidate): AuditEvidence | undefined;
 
   /**
-   * 前の監査を足した時刻を返す。
+   * 前の抜き取りの監査(足した理由が `sample`)を足した時刻を返す。
    *
+   * 危険度が高い PR の監査(`high_risk`)は、含めない。抜き取りの間隔の起点にしないため。
    * 完全に消した作業項目の監査は、含めない。
+   * 足した理由が、決めた値(`AUDIT_BASES`)にない行があれば、行の ID を付けた例外を投げる。
    *
-   * @returns いちばん新しい監査を足した時刻。1つもなければ null。
+   * @returns いちばん新しい抜き取りを足した時刻。1つもなければ null。
    */
-  latestAddedAt(): Date | null;
+  latestSampledAt(): Date | null;
 
   /**
    * 監査を足す。作業項目と、見直す PR の記録を、1つのトランザクションで書く。
@@ -64,7 +69,7 @@ export interface MergedAuditStore {
    * 記録の `createdAt` は、作業項目の登録日時と同じにする。
    *
    * 書く前に、同じトランザクションの中で、足してよいかを読み直す(`mayAudit`)。
-   * 終わっていない監査の数と、前の監査の時刻は、作業項目の登録日時を今として確かめる。
+   * 終わっていない監査の数と、前の抜き取りの時刻は、作業項目の登録日時を今として確かめる。足す理由は、`audit.basis` である。
    * 読んでから書くまでの間に、別の書き込みが入っても、上限を超えない。
    *
    * @param input 足す作業項目(状態と入口は決めてある)と、見直す PR。
