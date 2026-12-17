@@ -99,7 +99,7 @@ NODE_ENV=production PORT=23999 \
 
 - 読む文書は、CLAUDE.md、README.md、`docs/` と `templates/` の Markdown である
 - 作業用の `docs/superpowers/` は読まない
-- 次の5つを確かめる
+- 次の6つを確かめる
   - バッククォートで囲んだ、次のパスが、リポジトリにある
     - `src/`、`tools/`、`docs/`、`bin/`、`.github/` で始まるパス
     - リポジトリ直下の既知のファイル名
@@ -109,6 +109,9 @@ NODE_ENV=production PORT=23999 \
   - 相対のリンクと画像の行き先のファイルがある
   - Markdown へのリンクの `#` の後ろに合う見出しがある
   - `src/` と `tools/` のコメントが、`docs/<パス>.md の「見出し」` の形で指す見出しが、その文書にある
+  - `docs/` の下の文書が、すべて `docs/README.md` の地図からリンクされている
+    - 地図そのものは、対象に入れない
+    - 見出しの `#` の後ろは、ファイルのリンクとして数える
 - 確かめない先は、テストの中に、理由を添えて置く
 - `*`、`<`、`/:` を含むパスは、1つのパスではないので確かめない
 - 確かめないもの
@@ -211,6 +214,25 @@ NODE_ENV=production PORT=23999 \
 - `check_work_item` と `add_work_item` の説明は、定数から作る
   - 値は、`src/server/presentation/mcp.small.test.ts` が確かめる
   - 「1時間」の単位は文に書いてあるので、同じテストが窓の長さを確かめる
+
+## サーバーの値の写し
+
+サーバーの値を、画面と `afkctl` が写して持つとき、食い違いを防ぐ方法は2つある。
+
+- 値そのものが要るときは、型で結ぶ
+  - 例: 一覧の件数の上限、要求の本文の上限
+  - サーバーの値は、`src/server/presentation/request-limits.ts` にある
+  - 写しは、`src/shared/server-limits.ts` にある
+  - 写しは、`import type` と `typeof` で、サーバーの値の型に結ぶ
+  - サーバーの値を変えると、写しの数が合わず、型検査が落ちる
+  - 画面と `afkctl` は、この写しから読み、同じ数を書き直さない
+- 文が値に触れるだけのときは、テストで結ぶ
+  - 例: 文に書いた期間、着手しない理由の重さ、人の出番の鍵
+  - テストは、`*-server-parity.small.test.ts` という名前で、写しの隣に置く
+  - テストは、サーバーの値や関数を import して、文や答えを突き合わせる
+  - 着手しない理由を足すと、理由の一覧（`src/shared/idle-reasons.test-support.ts`）が型検査で落ちる
+- 数と単位は、続けて書く（「3日」「3時間」）
+  - 決まりは `docs/development/writing.md` の「全角と半角の間にスペースを置く」にある
 
 ## 文書の書き方
 

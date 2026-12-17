@@ -5,17 +5,10 @@ import type {
   WorkItemRunSummary,
 } from "@/client/features/work-items/api/work-items-api";
 import {
-  attemptText,
   hasClockText,
   pausedRunHint,
   SECTION_LABELS,
 } from "@/client/features/work-items/lib/run-labels";
-
-describe("attemptText", () => {
-  test("counts the attempt", () => {
-    expect(attemptText(1)).toBe("1 回目");
-  });
-});
 
 describe("SECTION_LABELS", () => {
   test("names the section of the items that wait for input", () => {

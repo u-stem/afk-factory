@@ -51,6 +51,7 @@ import type { RunDesignRepository } from "@/server/application/ports/run-design-
 import type { RunLaunchRepository } from "@/server/application/ports/run-launch-repository";
 import type {
   Run,
+  RunChanges,
   RunRepository,
 } from "@/server/application/ports/run-repository";
 import type { RunRequirementsRepository } from "@/server/application/ports/run-requirements-repository";
@@ -73,6 +74,7 @@ import type { ReviewMode } from "@/server/domain/pull-request-review";
 import type { FailureKind, RunPhase } from "@/server/domain/run";
 import type { SecondarySessionRole } from "@/server/domain/run-session";
 import type { WorkItem } from "@/server/domain/work-item";
+import type { StatusChangeReason } from "@/server/domain/work-item-status";
 import type { LaunchLabel } from "@/server/domain/work-log";
 
 /** 作業項目を進める流れが使う ports と、`main.ts` が渡す infrastructure の値。 */
@@ -685,4 +687,59 @@ export function setPhase(
   phase: RunPhase,
 ): void {
   context.deps.runs.update(context.run.id, { phase });
+}
+
+/**
+ * 実行の結果を書き、作業項目を進行中から確認待ちへ戻す。
+ *
+ * 実行と作業項目は、1つのトランザクションで移す。間で止まると、実行だけが終わり、作業項目が進行中のまま残るため。
+ * 書き終えるまで await を挟まない。止めた後に、結果を書かないため。
+ *
+ * @param context 実行と、その保存先。
+ * @param reason 履歴に残す理由。
+ * @param at 終わった時刻。履歴と、実行の `finishedAt` に、同じ値を書く。
+ * @param changes 実行に書く結果。`finishedAt` は、`at` で上書きする。
+ * @returns 移したら true。作業項目が先に進行中から動かされていれば、何も書かずに false。
+ */
+export function moveToInReview(
+  context: Pick<RunContext, "deps" | "run">,
+  reason: StatusChangeReason,
+  at: Date,
+  changes: Omit<RunChanges, "finishedAt">,
+): boolean {
+  const { deps, run } = context;
+  return deps.workItems.setStatus(run.workItemId, "running", "in_review", {
+    at,
+    actor: "factory",
+    reason,
+    runId: run.id,
+    run: { ...changes, finishedAt: at },
+  });
+}
+
+/**
+ * 成功した実行を終え、作業項目を確認待ちへ戻す(`moveToInReview`)。
+ *
+ * 作業項目が先に動かされていれば、実行だけを成功にし、そのことを失敗の詳細に残す。
+ * 成功は、すでに終えた作業(PR の作成と更新、答え)の結果なので、取り消さない。
+ *
+ * @param context 実行と、その保存先。
+ * @param reason 履歴に残す理由。
+ * @param at 終わった時刻。
+ * @param succeeded 実行に書く成功の結果。`finishedAt` は、`at` で上書きする。
+ * @param notes 失敗の詳細に先に並べる文。作業項目が先に動かされたときの文は、この後に足す。
+ */
+export function finishInReview(
+  context: Pick<RunContext, "deps" | "run">,
+  reason: StatusChangeReason,
+  at: Date,
+  succeeded: Omit<RunChanges, "finishedAt">,
+  notes: readonly string[] = [],
+): void {
+  if (moveToInReview(context, reason, at, succeeded)) return;
+  context.deps.runs.update(context.run.id, {
+    ...succeeded,
+    finishedAt: at,
+    failureDetail: [...notes, "work item moved before review"].join("\n\n"),
+  });
 }

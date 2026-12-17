@@ -734,10 +734,15 @@ describe.each(GATE_DOCUMENT_NAMES)("holdForReview for the %s", (document) => {
     expect(() => world.hold(found.pattern)).toThrow(GateReached);
   });
 
-  test("stops when the run has no document", () => {
+  test("fails the run instead of stopping when the document cannot be read", () => {
     const world = setUp(document);
 
-    expect(() => world.hold(found.pattern)).toThrow(GateReached);
+    expect(() => world.hold(found.pattern)).toThrow(
+      new RunFailure(
+        GATE_DOCUMENTS[document].failureKind,
+        `the ${found.noun} cannot be read back, so there is nothing to review`,
+      ),
+    );
   });
 
   test("lets the run through when the document was approved", () => {

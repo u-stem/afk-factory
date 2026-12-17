@@ -41,6 +41,7 @@ import type {
   WorkItemList,
   WorkItemReadiness,
 } from "@/shared/api-types";
+import { MAX_REQUEST_BODY_BYTES } from "@/shared/server-limits";
 
 /** HTTP を送る関数。本物は `fetch`、テストでは偽物を渡す。 */
 export type Transport = (
@@ -311,9 +312,6 @@ export type AfkApi = {
   readonly setAutoRun: (on: boolean) => Promise<void>;
 };
 
-/** サーバーが受け取れる、要求の本文の上限(バイト)。`src/server/main.ts` の `MAX_REQUEST_BODY_BYTES` と同じ値にする。 */
-export const MAX_BODY_BYTES = 512 * 1024;
-
 /** 接続先に書ける名前。サーバーが `Host` として受ける名前と同じである(`server/presentation/request-guard.ts`)。 */
 const LOOPBACK_HOSTS: readonly string[] = ["127.0.0.1", "localhost"];
 
@@ -356,7 +354,7 @@ function unexpected(status: number, base: string): Error {
   }
   if (status === 413) {
     return failure(
-      `説明が大きすぎてサーバーが受け取れませんでした（HTTP 413）。要求の本文は ${MAX_BODY_BYTES / 1024} KiB までです。`,
+      `説明が大きすぎてサーバーが受け取れませんでした（HTTP 413）。要求の本文は ${MAX_REQUEST_BODY_BYTES / 1024} KiB までです。`,
       "説明を短くしてください。",
     );
   }
@@ -366,8 +364,7 @@ function unexpected(status: number, base: string): Error {
   );
 }
 
-const URL_HINT =
-  "AFK_FACTORY_URL には http://127.0.0.1:23500 のような URL を書いてください。";
+const URL_HINT = `AFK_FACTORY_URL には ${DEFAULT_URL} のような URL を書いてください。`;
 
 /**
  * 接続先の URL を確かめる。
