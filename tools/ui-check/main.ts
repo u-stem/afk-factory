@@ -59,6 +59,7 @@ import {
 } from "./scenarios";
 import { formatServeReport, parseServeMode } from "./serve-mode";
 import { serverEnv } from "./server-env";
+import { settle } from "./settle";
 import { seedStatsHistoryAt } from "./stats-fixtures";
 
 const REPO_ROOT = join(import.meta.dir, "..", "..");
@@ -103,6 +104,14 @@ const FORWARD_PAGE_ERRORS = `(
   ),
   true
 )`;
+
+// 点滅するキャレットを画像に写さない。ページごとに撮り直すので、足した style は残らない。
+const HIDE_CARET = `(() => {
+  const style = document.createElement("style");
+  style.textContent = "* { caret-color: transparent !important; }";
+  document.head.append(style);
+  return true;
+})()`;
 
 const BODY_EXCERPT_CHARS = 300;
 
@@ -394,11 +403,15 @@ async function capture(
     await performOpener(view, scenario.opener);
     // ダイアログは、見えている範囲だけを撮る。ページの高さまで伸ばすと、ダイアログが画面の外へ離れる。
   }
+  // 固定の時間を待っても、マシンが忙しいと動きが終わっていない。撮る直前に、画面が落ち着くまで待つ。
+  await settle(view, 0, name);
 
   const json = await view.evaluate(COLLECT_MASKS);
   if (typeof json !== "string") throw new Error("Expected the masks as JSON");
   const masks = maskSetSchema.parse(JSON.parse(json));
 
+  // 入力欄の点滅するキャレットは、撮る瞬間の位相で写り方が変わる。画像に写らないよう、色を消す。
+  await view.evaluate(HIDE_CARET);
   const image = await view.screenshot();
   if (!(image instanceof Blob)) throw new Error("Expected a Blob screenshot");
   // ダイアログの入力が残した下書きを消す。次の撮影に、入力が戻らないようにする。
