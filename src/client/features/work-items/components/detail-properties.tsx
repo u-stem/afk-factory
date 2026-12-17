@@ -24,6 +24,7 @@ import {
   KindLabel,
   StatusLabel,
 } from "@/client/features/work-items/components/kind-status-label";
+import { PatternProperty } from "@/client/features/work-items/components/pattern-property";
 import { ProgressNote } from "@/client/features/work-items/components/progress-note";
 import type { CurrentPullRequest } from "@/client/features/work-items/lib/run-summary";
 import { showsUpdatedAt } from "@/client/features/work-items/lib/updated-at";
@@ -37,7 +38,6 @@ import {
   showsRepositoryField,
 } from "@/client/features/work-items/lib/work-item-repository";
 import { formatDateTime } from "@/shared/date-format";
-import { defaultPatternOf } from "@/shared/flow-pattern";
 import { postMergeValue } from "@/shared/post-merge-text";
 import {
   RISK_LABEL,
@@ -46,11 +46,7 @@ import {
 } from "@/shared/risk-tier-text";
 import type { RunProgressNote } from "@/shared/run-labels";
 import { issueReferenceParts, sourceLabel } from "@/shared/source-label";
-import {
-  ATTRIBUTE_LABELS,
-  preImplementationText,
-  UNDECIDED_TEXT,
-} from "@/shared/work-item-labels";
+import { ATTRIBUTE_LABELS, UNDECIDED_TEXT } from "@/shared/work-item-labels";
 
 // 項目の今の PR の危険度。段階と、理由の鍵と文。
 type CurrentRisk = NonNullable<Run["risk"]>;
@@ -140,24 +136,6 @@ function PostMergeProperty({
         <RevealedProperty key="post-merge" label={ATTRIBUTE_LABELS.postMerge}>
           <span className="text-pretty">
             <Phrases text={postMergeValue(postMerge)} />
-          </span>
-        </RevealedProperty>
-      )}
-    </AnimatePresence>
-  );
-}
-
-// 「実装の前に」の行。種別の既定と違うパターンを選んだ項目だけに出す。値は、実装の前に書く文書の名前(「要件、設計」)である。既定のままの項目は、出すことがない。
-// 編集で選び直すと、読み直しで現れるので、レビューの行と同じく高さごと出入りする。説明の文は足さない。
-function PatternProperty({ item }: { item: WorkItemDetail }) {
-  const shown =
-    item.pattern !== null && item.pattern !== defaultPatternOf(item.kind);
-  return (
-    <AnimatePresence initial={false}>
-      {shown && item.pattern !== null && (
-        <RevealedProperty key="pattern" label={ATTRIBUTE_LABELS.pattern}>
-          <span className="flex min-w-0 text-pretty">
-            <Phrases text={preImplementationText(item.pattern)} />
           </span>
         </RevealedProperty>
       )}

@@ -6,16 +6,25 @@ import type {
 } from "@/client/features/work-items/api/work-items-api";
 import {
   documentToggleHandler,
+  factoryChoiceNote,
+  factoryChoosesPattern,
   locksPattern,
+  NO_COMMIT_REASON_TEXT,
   patternChoiceOf,
   patternOfKind,
+  routesPattern,
   shownPatternOf,
+  showsFactoryChoice,
   showsPatternField,
 } from "@/client/features/work-items/lib/work-item-pattern";
+import { routesPattern as serverRoutesPattern } from "@/server/domain/pattern-routing";
 import {
   locksPattern as serverLocksPattern,
+  WORK_ITEM_KINDS,
+  WORK_ITEM_SOURCES,
   WORK_ITEM_STATUSES,
 } from "@/server/domain/work-item";
+import type { WorkItemSource } from "@/shared/api-types";
 import type { FlowPattern } from "@/shared/flow-pattern";
 import type { GateDocument } from "@/shared/gate-document-text";
 
@@ -50,6 +59,138 @@ describe("locksPattern", () => {
       );
     },
   );
+});
+
+describe("routesPattern", () => {
+  const CASES = WORK_ITEM_SOURCES.flatMap((source) =>
+    WORK_ITEM_KINDS.map((kind): [WorkItemSource, WorkItemKind] => [
+      source,
+      kind,
+    ]),
+  );
+
+  test.each(CASES)(
+    "answers like the server for the source %s and the kind %s",
+    (source, kind) => {
+      expect(routesPattern({ source, kind })).toBe(
+        serverRoutesPattern({ source, kind }),
+      );
+    },
+  );
+});
+
+describe("showsFactoryChoice", () => {
+  const ISSUE = {
+    source: "github_issue",
+    kind: "feature",
+    status: "todo",
+    canceledMidRun: false,
+  } as const;
+
+  test("shows the choice for a waiting item from an Issue", () => {
+    expect(showsFactoryChoice(ISSUE)).toBe(true);
+  });
+
+  test("hides the choice for an item from the screen", () => {
+    expect(showsFactoryChoice({ ...ISSUE, source: "ui" })).toBe(false);
+  });
+
+  test("hides the choice for a kind that cannot choose a pattern", () => {
+    expect(showsFactoryChoice({ ...ISSUE, kind: "investigation" })).toBe(false);
+  });
+
+  test("hides the choice once a run has started", () => {
+    expect(showsFactoryChoice({ ...ISSUE, status: "running" })).toBe(false);
+  });
+
+  test("hides the choice for an item canceled in the middle of a run", () => {
+    expect(
+      showsFactoryChoice({
+        ...ISSUE,
+        status: "canceled",
+        canceledMidRun: true,
+      }),
+    ).toBe(false);
+  });
+});
+
+describe("factoryChoosesPattern", () => {
+  const ISSUE = {
+    source: "github_issue",
+    kind: "feature",
+    status: "todo",
+    canceledMidRun: false,
+    patternChosenBy: null,
+  } as const;
+
+  test("is true for an item that nobody chose for", () => {
+    expect(factoryChoosesPattern(ISSUE)).toBe(true);
+  });
+
+  test("is true for an item that the factory chose for", () => {
+    expect(
+      factoryChoosesPattern({ ...ISSUE, patternChosenBy: "factory" }),
+    ).toBe(true);
+  });
+
+  test("is false for an item that a human chose for", () => {
+    expect(factoryChoosesPattern({ ...ISSUE, patternChosenBy: "human" })).toBe(
+      false,
+    );
+  });
+
+  test("is false for an item that the choice is not shown for", () => {
+    expect(factoryChoosesPattern({ ...ISSUE, source: "ui" })).toBe(false);
+  });
+});
+
+describe("factoryChoiceNote", () => {
+  const CHOSEN = {
+    kind: "feature",
+    pattern: "requirements_first",
+    patternChosenBy: "factory",
+    patternReason: "完了の条件が書かれていません",
+  } as const;
+
+  test("says the factory chose the pattern, with the reason", () => {
+    expect(factoryChoiceNote(CHOSEN)).toBe(
+      "ファクトリーが選びました: 完了の条件が書かれていません",
+    );
+  });
+
+  test("gives the stop without commits as the reason when there is none", () => {
+    expect(factoryChoiceNote({ ...CHOSEN, patternReason: null })).toBe(
+      `ファクトリーが選びました: ${NO_COMMIT_REASON_TEXT}`,
+    );
+  });
+
+  test("treats a reason of blanks as none", () => {
+    expect(factoryChoiceNote({ ...CHOSEN, patternReason: " \n " })).toBe(
+      `ファクトリーが選びました: ${NO_COMMIT_REASON_TEXT}`,
+    );
+  });
+
+  test("keeps the reason as it is", () => {
+    expect(
+      factoryChoiceNote({ ...CHOSEN, patternReason: "<b>**x**</b>" }),
+    ).toBe("ファクトリーが選びました: <b>**x**</b>");
+  });
+
+  test("says nothing when a human chose the pattern", () => {
+    expect(
+      factoryChoiceNote({ ...CHOSEN, patternChosenBy: "human" }),
+    ).toBeUndefined();
+  });
+
+  test("says nothing when nobody chose the pattern", () => {
+    expect(
+      factoryChoiceNote({ ...CHOSEN, patternChosenBy: null }),
+    ).toBeUndefined();
+  });
+
+  test("says nothing when the factory chose the default pattern", () => {
+    expect(factoryChoiceNote({ ...CHOSEN, pattern: null })).toBeUndefined();
+  });
 });
 
 describe("shownPatternOf", () => {

@@ -3,6 +3,7 @@ import type {
   WorkItemStatus,
 } from "@/client/features/work-items/api/work-items-api";
 import { locksPlacement } from "@/client/features/work-items/lib/work-item-repository";
+import type { WorkItemSource } from "@/shared/api-types";
 import {
   defaultPatternOf,
   documentChoiceOf,
@@ -41,6 +42,87 @@ export function locksPattern(
     status === "merge_checking" ||
     status === "done"
   );
+}
+
+// ファクトリーがパターンを選ぶ入口。サーバーの `ROUTED_SOURCES`(src/server/domain/pattern-routing.ts)と揃える。
+const ROUTED_SOURCES: readonly WorkItemSource[] = ["github_issue"];
+
+/**
+ * 項目が、ファクトリーにパターンを選ばせられる項目かを答える。
+ *
+ * 入口が Issue で、種別が選べるパターンを持つ(実装の流れ)。
+ * 分け方は、サーバーの `routesPattern`(src/server/domain/pattern-routing.ts)と揃える。
+ *
+ * @param item 項目の入口と種別。
+ */
+export function routesPattern(item: {
+  readonly source: WorkItemSource;
+  readonly kind: WorkItemKind;
+}): boolean {
+  return ROUTED_SOURCES.includes(item.source) && showsPatternField(item.kind);
+}
+
+/**
+ * 編集のダイアログが、「ファクトリーに任せる」を出すかを答える。
+ *
+ * ファクトリーにパターンを選ばせられて(`routesPattern`)、パターンを変えられる(`locksPattern` でない)項目だけに出す。
+ *
+ * @param item 項目の入口、種別、状態と、進行中か一時停止から中止したか。
+ */
+export function showsFactoryChoice(item: {
+  readonly source: WorkItemSource;
+  readonly kind: WorkItemKind;
+  readonly status: WorkItemStatus;
+  readonly canceledMidRun: boolean;
+}): boolean {
+  return routesPattern(item) && !locksPattern(item.status, item.canceledMidRun);
+}
+
+/**
+ * 保存した項目の、「ファクトリーに任せる」の状態を答える。
+ *
+ * 欄を出す項目(`showsFactoryChoice`)のうち、人が選んでいないものが、入っている。
+ * 欄を出さない項目は、いつも false である。
+ *
+ * @param item 項目の入口、種別、状態、進行中か一時停止から中止したかと、パターンを選んだもの。
+ */
+export function factoryChoosesPattern(item: {
+  readonly source: WorkItemSource;
+  readonly kind: WorkItemKind;
+  readonly status: WorkItemStatus;
+  readonly canceledMidRun: boolean;
+  readonly patternChosenBy: "human" | "factory" | null;
+}): boolean {
+  return showsFactoryChoice(item) && item.patternChosenBy !== "human";
+}
+
+/** ファクトリーがパターンを選び、理由がないときの理由。理由がないのは、前の実行がコミットなしで止まったため、実装の前に書かせる流れへ回したときである。 */
+export const NO_COMMIT_REASON_TEXT = "前の実行がコミットなしで止まったため";
+
+/**
+ * 詳細の「実装の前に」の行の下に出す、ファクトリーが選んだことと理由の1行を決める。
+ *
+ * 出すのは、ファクトリーが、既定と違うパターンを選んだ項目だけである。理由は、エージェントが書いた文なので、文字として出す。
+ * 理由がない(空白だけの文も含む)ときは、前の実行がコミットなしで止まったことを理由にする。
+ *
+ * @param item 項目の種別、パターンと、それを選んだもの、理由。
+ * @returns 1行の文。出さないときは undefined。
+ */
+export function factoryChoiceNote(item: {
+  readonly kind: WorkItemKind;
+  readonly pattern: FlowPattern | null;
+  readonly patternChosenBy: "human" | "factory" | null;
+  readonly patternReason: string | null;
+}): string | undefined {
+  if (
+    item.patternChosenBy !== "factory" ||
+    item.pattern === null ||
+    item.pattern === defaultPatternOf(item.kind)
+  ) {
+    return undefined;
+  }
+  const reason = item.patternReason?.trim() ?? "";
+  return `ファクトリーが選びました: ${reason === "" ? NO_COMMIT_REASON_TEXT : reason}`;
 }
 
 /**
