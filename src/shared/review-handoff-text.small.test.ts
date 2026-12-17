@@ -75,7 +75,7 @@ describe("reviewHandoffLine", () => {
     ["leak_found", "指摘 2 件は秘密の値を含むので渡していません"],
     [
       "window_expired",
-      "指摘 2 件はレビューが終わってから 3 日を過ぎたので渡していません",
+      "指摘 2 件はレビューが終わってから3日を過ぎたので渡していません",
     ],
     [
       "origin_not_in_review",
@@ -223,7 +223,7 @@ describe("reviewHandoffLine after a fix", () => {
     ],
     [
       "window_expired",
-      "修正が終わってから 3 日を過ぎたので修正の後の再レビューは始めていません",
+      "修正が終わってから3日を過ぎたので修正の後の再レビューは始めていません",
     ],
     [
       "pull_request_unreadable",
