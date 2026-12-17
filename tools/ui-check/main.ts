@@ -9,6 +9,7 @@
  * `--port <n>` を足すと、そのポートで待ち受ける。止めるときは、通常の実行と同じ片付けをする。
  * 画面で console.error が出たら失敗する。
  * 仕組みと使い方は docs/development/ui-check.md にある。
+ * 撮影は重いので、ほかの重い実行と同時には流さない(docs/development/testing.md の「重い実行の順番待ち」)。
  */
 
 import { Database } from "bun:sqlite";
@@ -17,6 +18,8 @@ import { mkdir, mkdtemp, rm, stat } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { parseArgs } from "node:util";
+
+import { enterHeavyRun } from "@tools/run-queue/heavy-run";
 
 import { ACCENT_STORAGE_KEY } from "@/client/lib/accent";
 import { THEME_STORAGE_KEY } from "@/client/lib/theme";
@@ -60,6 +63,7 @@ import {
 } from "./scenarios";
 import { formatServeReport, parseServeMode } from "./serve-mode";
 import { serverEnv } from "./server-env";
+import { settle, unsettledReport } from "./settle";
 import { seedStatsHistoryAt } from "./stats-fixtures";
 
 const REPO_ROOT = join(import.meta.dir, "..", "..");
@@ -104,6 +108,14 @@ const FORWARD_PAGE_ERRORS = `(
   ),
   true
 )`;
+
+// 点滅するキャレットを画像に写さない。ページごとに撮り直すので、足した style は残らない。
+const HIDE_CARET = `(() => {
+  const style = document.createElement("style");
+  style.textContent = "* { caret-color: transparent !important; }";
+  document.head.append(style);
+  return true;
+})()`;
 
 const BODY_EXCERPT_CHARS = 300;
 
@@ -369,7 +381,7 @@ async function capture(
   path: string,
   scenario: Scenario,
   outDir: string,
-): Promise<{ image: Blob; masks: MaskSet }> {
+): Promise<{ image: Blob; masks: MaskSet; settled: boolean }> {
   await view.resize(scenario.width, heightFor(scenario.width));
 
   // 描画前のインラインスクリプトが読む値を、先に保存しておく。
@@ -389,22 +401,27 @@ async function capture(
   const rendered = await withTimeout(view.evaluate(WAIT_FOR_RENDER), name);
   if (rendered !== true) throw await timeoutError(view, outDir, name);
   await Bun.sleep(Math.max(0, SETTLE_MS - (performance.now() - startedAt)));
+  let settled = true;
   if (scenario.opener === undefined) {
     await fitWholePage(view, scenario.width, name);
   } else {
-    await performOpener(view, scenario.opener);
+    settled = await performOpener(view, scenario.opener);
     // ダイアログは、見えている範囲だけを撮る。ページの高さまで伸ばすと、ダイアログが画面の外へ離れる。
   }
+  // 固定の時間を待っても、マシンが忙しいと動きが終わっていない。撮る直前に、画面が落ち着くまで待つ。
+  if (!(await settle(view, 0))) settled = false;
 
   const json = await view.evaluate(COLLECT_MASKS);
   if (typeof json !== "string") throw new Error("Expected the masks as JSON");
   const masks = maskSetSchema.parse(JSON.parse(json));
 
+  // 入力欄の点滅するキャレットは、撮る瞬間の位相で写り方が変わる。画像に写らないよう、色を消す。
+  await view.evaluate(HIDE_CARET);
   const image = await view.screenshot();
   if (!(image instanceof Blob)) throw new Error("Expected a Blob screenshot");
   // ダイアログの入力が残した下書きを消す。次の撮影に、入力が戻らないようにする。
   await view.evaluate(CLEAR_DRAFTS);
-  return { image, masks };
+  return { image, masks, settled };
 }
 
 function describeArg(arg: unknown): string {
@@ -544,6 +561,13 @@ if (
   throw new Error(`Baseline folder not found: ${baselineDir}`);
 }
 
+// 重い実行は、マシン全体で1つずつ流す。待つ仕組みは tools/run-queue/ にある。
+// 鍵は、プロセスが終わるときに自動で返る。`--serve` だけは、見本の流れが終わったところで返す。
+const lease = await enterHeavyRun({
+  label: ["ui-check", ...Bun.argv.slice(2)].join(" "),
+  cwd: REPO_ROOT,
+});
+
 const outDir = join(
   REPO_ROOT,
   ".ui-check",
@@ -563,6 +587,8 @@ function reportPageErrors(): void {
 let current = "";
 // 撮った画像の名前(撮った順)ごとの、撮るたびに変わる表示の矩形。比べるときと、masks.json に使う。
 const masks: Masks = {};
+// 撮る直前までに落ち着かなかった画像の名前(撮った順)。最後に一覧で知らせる。
+const unsettled: string[] = [];
 let root: string | undefined;
 let fakes: Fakes | undefined;
 // 偽のレジストリと、外への通信の見張りを止める関数。後片付けが止める。
@@ -669,6 +695,8 @@ try {
     });
     // 見本の流れで、外へ出ようとした通信があれば、見本を使わせずに失敗にする。
     assertNoOutsideRequests(guard);
+    // 見本を起こしたまま人が見る間は、長く続く。ほかの重い実行を待たせないよう、流し終えたところで返す。
+    lease.release();
     for (const line of formatServeReport(result.url, seededPaths(result.ids))) {
       console.log(line);
     }
@@ -719,6 +747,7 @@ try {
       const captured = await capture(view, url, path, scenario, outDir);
       await Bun.write(file, captured.image);
       masks[current] = captured.masks;
+      if (!captured.settled) unsettled.push(current);
       console.log(file);
     }
   }
@@ -751,6 +780,10 @@ if (baselineDir !== undefined) {
     throw error;
   }
 }
+
+// 落ち着かなかった画像は、1つの一覧にして知らせる。失敗にはしない。
+const unsettledText = unsettledReport(unsettled, scenarios.length);
+if (unsettledText !== undefined) console.warn(unsettledText);
 
 if (errors.length > 0) {
   reportPageErrors();

@@ -10,6 +10,7 @@ import { z } from "zod";
 
 import { READINESS_FAILED_TITLE } from "./readiness-fixtures";
 import type { Opener } from "./scenarios";
+import { settle as settleView } from "./settle";
 
 // ダイアログ(入力のダイアログは `dialog`、確認のダイアログは `alertdialog`)が開き、CSS と Web Animations の動きが終わるまで待つ。時間内に開かなければ false。
 const WAIT_FOR_DIALOG = `Promise.race([
@@ -29,7 +30,16 @@ const WAIT_FOR_DIALOG = `Promise.race([
 ])`;
 
 // motion の JS で動く動き(ダイアログの出入り、選択の地の滑り)は Web Animations に出ないので、固定の時間も待つ。
+// 動きの始まりが遅れても越えられるよう、固定の時間は残す。その後に、画面が落ち着くまで待つ(`settle`)。
 const MOTION_SETTLE_MS = 1000;
+
+// 今行っている操作の間に、画面が落ち着かなかった待ちがあったか。`performOpener` が、操作の初めに戻し、終わりに返す。
+let unsettled = false;
+
+// 固定の時間を待ってから、画面が落ち着くまで待つ。マシンが忙しいと、固定の時間だけでは動きの途中の姿を撮るため。
+async function settle(view: Bun.WebView, minMs: number): Promise<void> {
+  if (!(await settleView(view, minMs))) unsettled = true;
+}
 
 const pointSchema = z.object({ x: z.number(), y: z.number() });
 
@@ -71,7 +81,7 @@ async function waitForDialog(view: Bun.WebView): Promise<void> {
   if ((await view.evaluate(WAIT_FOR_DIALOG)) !== true) {
     throw new Error("The dialog did not open");
   }
-  await Bun.sleep(MOTION_SETTLE_MS);
+  await settle(view, MOTION_SETTLE_MS);
 }
 
 // 確かめの結果が出るまで待つ。結果の領域に、確かめている間の文以外が出たら終わる。時間内に出なければ false。
@@ -122,9 +132,9 @@ async function openAddDialog(
   if (typeof json !== "string") throw new Error("No repository select");
   const { x, y } = pointSchema.parse(JSON.parse(json));
   await view.click(Math.round(x), Math.round(y));
-  await Bun.sleep(MOTION_SETTLE_MS / 2);
+  await settle(view, MOTION_SETTLE_MS / 2);
   await clickWithText(view, '[role="option"]', repository);
-  await Bun.sleep(MOTION_SETTLE_MS);
+  await settle(view, MOTION_SETTLE_MS);
 }
 
 // 追加のダイアログを、プロダクトが決まらないまま開く。プロダクトを選ばない一覧の画面から開く。
@@ -193,13 +203,13 @@ async function pressCheck(view: Bun.WebView): Promise<void> {
       `The readiness check did not answer: ${typeof detail === "string" ? detail : "(no detail)"}`,
     );
   }
-  await Bun.sleep(MOTION_SETTLE_MS);
+  await settle(view, MOTION_SETTLE_MS);
 }
 
 // 追加のダイアログの、種別を選ぶ。選んだ地が滑って移る動きと、説明のテンプレートが替わるのが終わるまで待つ。
 async function chooseKind(view: Bun.WebView, label: string): Promise<void> {
   await clickWithText(view, '[role="dialog"] [role="radio"]', label);
-  await Bun.sleep(MOTION_SETTLE_MS);
+  await settle(view, MOTION_SETTLE_MS);
 }
 
 // 追加のダイアログの「流れ」の、チェックボックスを入れる。名前を押して入れ、人の承認の出入りが終わるまで待つ。
@@ -210,7 +220,7 @@ async function checkFlowChoices(
   for (const label of labels) {
     await clickWithText(view, '[role="dialog"] label', label);
   }
-  await Bun.sleep(MOTION_SETTLE_MS);
+  await settle(view, MOTION_SETTLE_MS);
 }
 
 // 候補の一覧にない項目(終わった新しい300件より古い項目)を、原因に選んだ状態の下書き。キーは `CLEAR_DRAFTS` が消す。
@@ -247,13 +257,13 @@ async function openCausePicker(
     }),
   ])`);
   if (loaded !== true) throw new Error("The cause candidates did not load");
-  await Bun.sleep(MOTION_SETTLE_MS);
+  await settle(view, MOTION_SETTLE_MS);
 }
 
 // 一覧の、完了した項目の行(カートの合計の不具合)を選ぶ。一覧が閉じ、引き金の文字が替わるまで待つ。
 async function chooseCause(view: Bun.WebView): Promise<void> {
   await clickWithText(view, "[cmdk-item]", "カートの合計が");
-  await Bun.sleep(MOTION_SETTLE_MS);
+  await settle(view, MOTION_SETTLE_MS);
 }
 
 // 修正依頼のダイアログを開く。上の帯の「修正依頼・質問」を押す。
@@ -286,14 +296,14 @@ async function pickLastStatsSlot(view: Bun.WebView): Promise<void> {
   if (typeof json !== "string") throw new Error("No slot in the stats chart");
   const { x, y } = pointSchema.parse(JSON.parse(json));
   await view.click(Math.round(x), Math.round(y));
-  await Bun.sleep(MOTION_SETTLE_MS);
+  await settle(view, MOTION_SETTLE_MS);
 }
 
 // 統計の大きな数字の、費用の数字を選んで、グラフを折れ線にする。「PR」のタブは「マージ1件あたりの費用」、「レビュー」のタブは「レビュー1回あたりの費用」である。
 // 選ぶと、地が滑って移るので、動きが終わるまで待つ。
 async function pickStatsCostTile(view: Bun.WebView): Promise<void> {
   await clickWithText(view, '[role="radio"]', "あたりの費用");
-  await Bun.sleep(MOTION_SETTLE_MS);
+  await settle(view, MOTION_SETTLE_MS);
 }
 
 // 統計の「変更」のタブの表を、箱の中で右の端まで横にスクロールする。名前の列が、左端に留まるかを見る。
@@ -307,7 +317,7 @@ async function scrollStatsTablesToEnd(view: Bun.WebView): Promise<void> {
   if (typeof scrolled !== "number" || scrolled === 0) {
     throw new Error("No table to scroll on the stats");
   }
-  await Bun.sleep(MOTION_SETTLE_MS);
+  await settle(view, MOTION_SETTLE_MS);
 }
 
 // 改善の案の画面で、最初の案の「根拠」を押して、案を挙げた監査と PR の一覧を開く。高さの動きが終わるまで待つ。
@@ -317,7 +327,7 @@ async function openFirstAuditEvidence(view: Bun.WebView): Promise<void> {
     'button[aria-controls][aria-expanded="false"]',
     "根拠",
   );
-  await Bun.sleep(MOTION_SETTLE_MS);
+  await settle(view, MOTION_SETTLE_MS);
 }
 
 // 改善の案の画面で、「見送った案」の区画を押して開く。見送った案の行が、1枚に写る。
@@ -331,7 +341,7 @@ async function openDismissedAudits(view: Bun.WebView): Promise<void> {
   })()`);
   await Bun.sleep(MOTION_SETTLE_MS / 4);
   await clickWithText(view, "button[aria-controls]", "見送った案");
-  await Bun.sleep(MOTION_SETTLE_MS);
+  await settle(view, MOTION_SETTLE_MS);
 }
 
 // 上の帯の「…」を押して、メニューを開く。
@@ -340,7 +350,7 @@ async function openMoreMenu(view: Bun.WebView): Promise<void> {
   if ((await view.evaluate(WAIT_FOR_MENU)) !== true) {
     throw new Error("The menu did not open");
   }
-  await Bun.sleep(MOTION_SETTLE_MS);
+  await settle(view, MOTION_SETTLE_MS);
 }
 
 // フォーカスが、開いた確認のダイアログの中にあるかを確かめる。メニューから開いたときに、メニューがフォーカスを奪っていないかを見る。
@@ -389,33 +399,33 @@ async function chooseCloseReason(
   label: string,
 ): Promise<void> {
   await clickWithText(view, '[role="alertdialog"] [role="radio"]', label);
-  await Bun.sleep(MOTION_SETTLE_MS);
+  await settle(view, MOTION_SETTLE_MS);
 }
 
 // 目次を開く。スマホの幅で、タブの下にある閉じた目次の、「目次」のボタンを押す。高さの動きが終わるまで待つ。
 async function openOutline(view: Bun.WebView): Promise<void> {
   await clickWithText(view, "button[aria-controls]", "目次");
-  await Bun.sleep(MOTION_SETTLE_MS);
+  await settle(view, MOTION_SETTLE_MS);
 }
 
 // 状況のタブの回の「PR 前のレビュー」の行を押して、指摘の一覧を開き、最初の指摘の行を押して、本文も開く。高さの動きが終わるまで待つ。
 // 行の文言は、`src/shared/pre-pr-review-text.ts` の `PRE_PR_REVIEW_LABEL` で始まる。最初の指摘の題は、`pre-review-fixtures.ts` の見本の1件目である。
 async function openPrePrReview(view: Bun.WebView): Promise<void> {
   await clickWithText(view, "button[aria-controls]", "PR 前のレビュー");
-  await Bun.sleep(MOTION_SETTLE_MS);
+  await settle(view, MOTION_SETTLE_MS);
   await clickWithText(
     view,
     "button[aria-controls]",
     "価格のない商品が、先頭に並んでしまう",
   );
-  await Bun.sleep(MOTION_SETTLE_MS);
+  await settle(view, MOTION_SETTLE_MS);
 }
 
 // 状況のタブの、いちばん古い回(1回目)を開き、その回の「PR 前のレビュー」の行が見える位置へ運ぶ。高さの動きが終わるまで待つ。
 // 設定が切れていて、危険度が高いために行ったレビューの見本(`review`)は、修正を重ねた項目の最初の回にある。最新の回は、初めから開いている。
 async function openFirstRunReview(view: Bun.WebView): Promise<void> {
   await clickWithText(view, "button[aria-controls]", "1回目");
-  await Bun.sleep(MOTION_SETTLE_MS);
+  await settle(view, MOTION_SETTLE_MS);
   await view.evaluate(`(() => {
     const row = [...document.querySelectorAll("span")].find((element) =>
       (element.textContent ?? "").startsWith("PR 前のレビュー"));
@@ -431,7 +441,7 @@ async function openGateDocument(
   label: string,
 ): Promise<void> {
   await clickWithText(view, "button[aria-controls]", label);
-  await Bun.sleep(MOTION_SETTLE_MS);
+  await settle(view, MOTION_SETTLE_MS);
 }
 
 // 門の節の「やり直す」を押して、ダイアログを開き、直してほしい点を打つ。
@@ -460,7 +470,7 @@ async function openFirstLogSection(view: Bun.WebView): Promise<void> {
     "ol > li > div > div > button[aria-controls]",
     "実装",
   );
-  await Bun.sleep(MOTION_SETTLE_MS);
+  await settle(view, MOTION_SETTLE_MS);
 }
 
 // 作業ログの、閉じている起動の区切りを、すべて開く。区切りは、初めは閉じている(1つだけのときと、動いている起動を除く)。
@@ -483,14 +493,14 @@ async function openAllLogSections(view: Bun.WebView): Promise<void> {
   }
   // 見出しを運んだので、押す前の位置(先頭)へ戻す。後の操作は、先頭から探す。
   await view.evaluate("window.scrollTo(0, 0)");
-  await Bun.sleep(MOTION_SETTLE_MS);
+  await settle(view, MOTION_SETTLE_MS);
 }
 
 // 作業ログの道具の行を開く。区切りを開いてから、最初の道具の行(Grep)の見出しのボタンを押す。高さの動きが終わるまで待つ。
 async function openLogTool(view: Bun.WebView): Promise<void> {
   await openAllLogSections(view);
   await clickWithText(view, "ol button[aria-controls]", "Grep");
-  await Bun.sleep(MOTION_SETTLE_MS);
+  await settle(view, MOTION_SETTLE_MS);
 }
 
 // 文字を含む最初の要素を、画面の縦の真ん中へ、動かさずに運ぶ。見つからなければ投げる。
@@ -527,7 +537,7 @@ async function pressStopMessageLink(view: Bun.WebView): Promise<void> {
     "a",
     "エージェントが最後に書いた文を作業ログで読む",
   );
-  await Bun.sleep(MOTION_SETTLE_MS * 2);
+  await settle(view, MOTION_SETTLE_MS * 2);
 }
 
 // 右の欄の目次の項目を押す。見出しまで滑らかにスクロールする動きが終わるまで待つ。
@@ -536,7 +546,7 @@ async function pressOutlineEntry(
   text: string,
 ): Promise<void> {
   await clickWithText(view, "nav button", text);
-  await Bun.sleep(MOTION_SETTLE_MS * 2);
+  await settle(view, MOTION_SETTLE_MS * 2);
 }
 
 // 設定の「エージェント」のページの選択欄を見つけ、画面の中央へ運んで押し、選択肢を文字で選ぶ。
@@ -569,10 +579,10 @@ async function chooseInSelect(
   }
   await Bun.sleep(MOTION_SETTLE_MS / 4);
   await clickWithText(view, "[data-ui-check-target]", undefined);
-  await Bun.sleep(MOTION_SETTLE_MS / 2);
+  await settle(view, MOTION_SETTLE_MS / 2);
   await clickWithText(view, '[role="option"]', option, true);
   // 作業ごとの選択欄が現れる動き(不透明度と高さ)が終わるまで待つ。
-  await Bun.sleep(MOTION_SETTLE_MS);
+  await settle(view, MOTION_SETTLE_MS);
 }
 
 // ページの高さが収まるまで、画面を伸ばす。見えている範囲だけを撮る操作の後に、ページ全体を撮るため。
@@ -598,6 +608,9 @@ async function chooseLaunchChoices(view: Bun.WebView): Promise<void> {
   await chooseInSelect(view, { row: "effort" }, "high");
   await view.evaluate("window.scrollTo(0, 0)");
   await fitPage(view);
+  // 最後の選択肢を押した位置に、ポインターが残る。選択肢の一覧が閉じると、その下の部品が、押された形(hover)になるかどうかが、撮るたびに変わる。
+  // 何も起きない見出しの上へ、ポインターを移しておく。
+  await clickWithText(view, "h1", undefined);
 }
 
 /**
@@ -605,12 +618,19 @@ async function chooseLaunchChoices(view: Bun.WebView): Promise<void> {
  *
  * @param view 撮るページ。
  * @param opener 行う操作。
+ * @returns 操作の間の待ちが、すべて時間内に落ち着いたか。
  * @throws 要素が見つからないとき、ダイアログが開かないとき。
  */
 export async function performOpener(
   view: Bun.WebView,
   opener: Opener,
-): Promise<void> {
+): Promise<boolean> {
+  unsettled = false;
+  await runOpener(view, opener);
+  return !unsettled;
+}
+
+async function runOpener(view: Bun.WebView, opener: Opener): Promise<void> {
   switch (opener) {
     case "add-config-missing":
       await openAddDialog(view, "acme/store-docs");
@@ -652,7 +672,7 @@ export async function performOpener(
         "## 起きていること\n注文を確定した後も、在庫の数が古いままになっている。\n\n## 受け入れ条件\n- 確定の直後に、在庫の数を読み直す\n- 倉庫の数と一致する",
       );
       await clickWithText(view, '[role="dialog"] [role="tab"]', "プレビュー");
-      await Bun.sleep(MOTION_SETTLE_MS);
+      await settle(view, MOTION_SETTLE_MS);
       return;
     case "edit-defect":
     case "edit-started":

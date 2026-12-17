@@ -5,6 +5,8 @@
 import { rmSync } from "node:fs";
 import { join } from "node:path";
 
+import { enterHeavyRun } from "@tools/run-queue/heavy-run";
+
 import { decideExitCode } from "./exit-code";
 import { FRAGMENT_DIR_ENV } from "./fragment";
 import { mergeFragments, readFragments } from "./merge";
@@ -100,4 +102,12 @@ async function main(): Promise<number> {
   }
 }
 
-process.exitCode = await main();
+// 重い実行は、マシン全体で1つずつ流す。待つ仕組みは tools/run-queue/ にある。
+const lease = await enterHeavyRun({
+  label: ["test:parallel", ...process.argv.slice(2)].join(" "),
+});
+try {
+  process.exitCode = await main();
+} finally {
+  lease.release();
+}

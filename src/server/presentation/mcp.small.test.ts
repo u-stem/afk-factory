@@ -1879,6 +1879,34 @@ describe("tools/call: results", () => {
     );
   });
 
+  test("returns who chose the pattern of the item", async () => {
+    const { useCases } = fakeUseCases({
+      getWorkItem: () => ({ ...DETAIL, patternChosenBy: "factory" }),
+    });
+
+    const result = await callTool(useCases, "get_work_item", { id: ID });
+
+    expect(result.structuredContent?.item).toMatchObject({
+      patternChosenBy: "factory",
+    });
+  });
+
+  test("does not return the reason that the factory gave for the pattern", async () => {
+    const { useCases } = fakeUseCases({
+      getWorkItem: () => ({
+        ...DETAIL,
+        patternChosenBy: "factory",
+        patternReason: "Reason written by the agent",
+      }),
+    });
+
+    const result = await callTool(useCases, "get_work_item", { id: ID });
+
+    expect(JSON.stringify(result.structuredContent)).not.toContain(
+      "Reason written by the agent",
+    );
+  });
+
   test("returns the pattern that a run started with", async () => {
     const { useCases } = fakeUseCases({
       listRuns: () => [{ ...FAILED_RUN, pattern: "design_first" }],
@@ -1912,6 +1940,7 @@ describe("tools/call: results", () => {
         extensionIssues: null,
         canceledMidRun: false,
         pattern: null,
+        patternChosenBy: null,
         cause: null,
         defects: [],
         createdAt: "2026-12-01T09:00:00.123Z",

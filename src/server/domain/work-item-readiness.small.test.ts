@@ -1,10 +1,13 @@
 import { describe, expect, test } from "bun:test";
 
 import {
+  JUDGEMENT_SCRATCH_STALE_MARGIN,
+  JUDGEMENT_SCRATCH_STALE_MS,
+} from "@/server/domain/judgement-scratch";
+import {
   factoryReadinessItems,
   isReady,
   READINESS_LIMITS,
-  READINESS_SCRATCH_STALE_MS,
   type WorkItemReadiness,
 } from "@/server/domain/work-item-readiness";
 
@@ -90,10 +93,16 @@ describe("READINESS_LIMITS", () => {
   });
 });
 
-describe("READINESS_SCRATCH_STALE_MS", () => {
-  test("is far above the time that a running check can take", () => {
+describe("READINESS_LIMITS and the stale bound of the scratch folders", () => {
+  test("keeps the time limit within the margin of the stale bound", () => {
+    expect(
+      READINESS_LIMITS.timeoutMs * JUDGEMENT_SCRATCH_STALE_MARGIN,
+    ).toBeLessThanOrEqual(JUDGEMENT_SCRATCH_STALE_MS);
+  });
+
+  test("keeps the stale bound far above the time that a running check can take", () => {
     // 時間の上限と、ログインの読み出し(10秒)を足した値の、5倍以上である。
-    expect(READINESS_SCRATCH_STALE_MS).toBeGreaterThanOrEqual(
+    expect(JUDGEMENT_SCRATCH_STALE_MS).toBeGreaterThanOrEqual(
       (READINESS_LIMITS.timeoutMs + 10_000) * 5,
     );
   });

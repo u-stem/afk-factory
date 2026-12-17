@@ -30,6 +30,8 @@ function setUp() {
     listStartCandidates: () => [],
     countByStatus: () => 0,
     countUnfinishedBySource: () => 0,
+    markPatternJudged: () => false,
+    chooseRoutedPattern: () => false,
     startRevision: () => false,
     parkForInput: () => false,
     startContinuation: () => false,

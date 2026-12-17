@@ -96,6 +96,10 @@ export function toDetailResponse(item: WorkItemDetail) {
     canceledMidRun: item.canceledMidRun,
     // 人が選んだパターン。選んでいなければ null(種別の既定のパターンを使う)。画面と CLI が、既定と違うときだけ出す。
     pattern: item.pattern ?? null,
+    // パターンを選んだもの(`human` か `factory`)。誰も選んでいなければ null。画面と CLI が、ファクトリーが選んだことを出す。MCP の入口には、選んだものだけを出す。
+    patternChosenBy: item.patternChosenBy ?? null,
+    // ファクトリーがパターンを選んだ理由の文。エージェントが書いた文なので、画面と CLI は平文で出す。MCP の入口には出さない。
+    patternReason: item.patternReason ?? null,
     // 開いた入力待ちの止まり。画面と CLI が、「続ける」に添える止まりの ID と、答えたかと、止まりの中身を読む。MCP の入口には出さない(「続ける」を渡していないため)。
     // エージェントの最後の文(`agentMessage`)は、エージェントが書いた文なので、画面と CLI は平文で出す。事実のパスと検証の名前は、リポジトリが書いた文である。
     inputRequest:

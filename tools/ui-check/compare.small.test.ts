@@ -273,6 +273,37 @@ describe("describeShapeChange", () => {
     ).toBe('#2 "0月0日 0:0" -> "0年0月0日 0:0"');
   });
 
+  test("shows the part around the first difference of long shapes", () => {
+    const common = "0:0 " + "あ".repeat(40);
+
+    expect(
+      describeShapeChange({
+        baseline: [`${common}失敗した${"い".repeat(40)}`],
+        current: [`${common}成功した${"い".repeat(40)}`],
+      }),
+    ).toBe(
+      `#1 "…${"あ".repeat(12)}失敗した${"い".repeat(32)}…" -> "…${"あ".repeat(12)}成功した${"い".repeat(32)}…"`,
+    );
+  });
+
+  test("starts at the head when the difference is near it", () => {
+    expect(
+      describeShapeChange({
+        baseline: [`あ${"い".repeat(60)}`],
+        current: [`う${"い".repeat(60)}`],
+      }),
+    ).toBe(`#1 "あ${"い".repeat(47)}…" -> "う${"い".repeat(47)}…"`);
+  });
+
+  test("ends at the tail when the difference is near it", () => {
+    expect(
+      describeShapeChange({
+        baseline: [`${"い".repeat(60)}あ`],
+        current: [`${"い".repeat(60)}う`],
+      }),
+    ).toBe(`#1 "…${"い".repeat(12)}あ" -> "…${"い".repeat(12)}う"`);
+  });
+
   test("shows only the first few positions and counts the rest", () => {
     expect(
       describeShapeChange({

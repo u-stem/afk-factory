@@ -1349,6 +1349,21 @@ async function main(): Promise<void> {
       }),
     );
 
+  // 止められるまで待つ起動は、`system/init` を書く前に、記録を送る。見本の流れは、`system/init` が届いてから止める項目がある。
+  // 記録を後に送ると、`system/init` が届いた直後に止めたとき、記録が届くかが撮るたびに変わり、統計の「モデル」のタブの数が動く。
+  // 本物の claude は、動いている間に記録を送るので、動いている起動が、記録をすでに持つ状態にもなる。作業ログは、動いている起動の内訳を出さない。
+  // 修正依頼の実行は、見本の流れが置いた印があるときだけ待つ。
+  const revisionSleeps =
+    call.jsonSchema === null &&
+    isRevisionPrompt(call.prompt) &&
+    existsSync(join(stateDir, REVISION_SLEEP_FILE));
+  const mode =
+    call.jsonSchema === null
+      ? modeSchema.parse(await readJson("ui-check-agent.json")).mode
+      : undefined;
+  const sleeps = mode === "sleep" || revisionSleeps;
+  if (sleeps) await postLaunchTelemetry();
+
   emit({
     ...initEvent(
       sessionId,
@@ -1371,11 +1386,6 @@ async function main(): Promise<void> {
     }
   }
   if (call.jsonSchema === null) {
-    const { mode } = modeSchema.parse(await readJson("ui-check-agent.json"));
-    // 修正依頼の実行は、見本の流れが置いた印があるときだけ待つ。
-    const revisionSleeps =
-      isRevisionPrompt(call.prompt) &&
-      existsSync(join(stateDir, REVISION_SLEEP_FILE));
     // 調査とレビューと PR 前のレビューと要件と設計は、作業ログに書く道具を呼ばない。ほかの作業の呼び出しは、作業ログの画面のために書く。
     // 止められるまで待つ呼び出しは、最後の道具の結果を返さないまま待つ。
     if (
@@ -1388,17 +1398,14 @@ async function main(): Promise<void> {
       for (const line of workLines({
         title: session.title,
         flavor: workFlavorOf(call),
-        pending: mode === "sleep" || revisionSleeps,
+        pending: sleeps,
         question: askedQuestion(session.title),
         now: new Date(),
       })) {
         emit(line);
       }
     }
-    if (mode === "sleep" || revisionSleeps) {
-      // 止められるまで待つ起動も、待つ前に、記録を送る。本物の claude は、動いている間に記録を送るので、動いている起動が、記録をすでに持つ状態にする。
-      // 作業ログは、動いている起動の内訳を出さない。
-      await postLaunchTelemetry();
+    if (sleeps) {
       // 止められるまで待つ。サーバーがプロセスグループごと止めたかを、ui-check が pid で確かめる。
       await Bun.write(join(stateDir, "sleeping", String(process.pid)), "");
       setInterval(() => {}, 2 ** 31 - 1);

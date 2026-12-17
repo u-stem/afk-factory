@@ -256,6 +256,50 @@ function reportOf(review: SeededReview): ReviewReport {
   };
 }
 
+// 見本の流れが作った項目の、確認待ちの時間(分)。
+const PINNED_REVIEW_WAIT_MS = 3 * MINUTE_MS;
+
+/**
+ * 見本の流れが作った項目の、確認待ちの時間を、決まった長さに書き換える。
+ *
+ * 確認待ちの時間の中央値は、日ごとの小さな推移に、今日の点として描かれる。
+ * 流れが PR を作ってからマージするまでの実際の時間は、撮るたびに変わるので、点の高さが画素の下の桁で動く。
+ * 確認待ちに入った時刻は残し、そこから出た時刻を、決まった長さだけ後にする。
+ * 確認待ちに入った時刻を動かすと、登録から PR までの時間が動いてしまうため。
+ * 足す履歴の項目(`stats-history-item-`)は、元から決まった長さなので、触らない。
+ * 書き換えた時刻は、今と、同じ項目の次の移り変わりの時刻を、越えない。越えると、未来の時刻や、順の入れ替わりを作るため。
+ * 流れの直後で、確認待ちに入ってから3分たっていないときは、決まった長さにならない。
+ *
+ * @param db 見本の DB の接続。
+ * @param now 今の時刻。
+ */
+export function pinReviewWaits(db: AppDatabase, now: Date): void {
+  // 確認待ちから出る行ごとに、直前の確認待ちに入った行の時刻を探す。入った行がなければ動かさない。
+  const entered = sql`(
+    SELECT p.changed_at FROM work_item_status_changes AS p
+    WHERE p.work_item_id = work_item_status_changes.work_item_id
+      AND p.to_status = 'in_review'
+      AND p.id < work_item_status_changes.id
+    ORDER BY p.id DESC LIMIT 1
+  )`;
+  // 同じ項目の次の移り変わり。なければ、今で代える。
+  const next = sql`COALESCE((
+    SELECT n.changed_at FROM work_item_status_changes AS n
+    WHERE n.work_item_id = work_item_status_changes.work_item_id
+      AND n.id > work_item_status_changes.id
+    ORDER BY n.id LIMIT 1
+  ), ${now.getTime()})`;
+  db.run(sql`
+    UPDATE work_item_status_changes
+    SET changed_at = min(
+      ${entered} + ${PINNED_REVIEW_WAIT_MS}, ${now.getTime()}, ${next}
+    )
+    WHERE from_status = 'in_review'
+      AND work_item_id NOT LIKE 'stats-history-item-%'
+      AND ${entered} IS NOT NULL
+  `);
+}
+
 /**
  * 見本の DB に、過去の PR と、止まった実行と、レビューを足す。
  *
@@ -263,6 +307,8 @@ function reportOf(review: SeededReview): ReviewReport {
  * @param now 今の時刻。足した日は、ここから遡る。
  */
 export function seedStatsHistory(db: AppDatabase, now: Date): void {
+  // 先に書き換える。足す履歴の項目は、決まった長さを持つので、書き換えの対象に入れない。
+  pinReviewWaits(db, now);
   const items = createSqliteWorkItemRepository(db);
   const runRepository = createSqliteRunRepository(db);
   let sequence = 0;

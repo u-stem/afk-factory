@@ -158,6 +158,20 @@ export function compareShapes(
 // 違う位置を、いくつまで一覧に出すか。
 const SHAPES_SHOWN = 3;
 
+// 長い書き方は、最初に違う文字の前から、この長さだけを出す。書き方は、矩形の中の文も含み、長くなりうるため。
+const EXCERPT_BEFORE = 12;
+const EXCERPT_WIDTH = 48;
+
+// `shape` を、`other` と最初に違う文字の近くだけにして返す。短ければ、そのまま返す。
+function excerpt(text: string, against: string): string {
+  if (text.length <= EXCERPT_WIDTH) return text;
+  let common = 0;
+  while (common < text.length && text[common] === against[common]) common += 1;
+  const from = Math.max(0, common - EXCERPT_BEFORE);
+  const to = from + EXCERPT_WIDTH;
+  return `${from > 0 ? "…" : ""}${text.slice(from, to)}${to < text.length ? "…" : ""}`;
+}
+
 /**
  * 時刻の形の書き方の違いを、一覧に添える短い文にする。
  *
@@ -170,10 +184,12 @@ export function describeShapeChange(change: ShapeChange): string {
   const parts: string[] = [];
   const shared = Math.min(change.baseline.length, change.current.length);
   for (let index = 0; index < shared; index += 1) {
-    const before = change.baseline[index];
-    const after = change.current[index];
+    const before = String(change.baseline[index]);
+    const after = String(change.current[index]);
     if (before !== after) {
-      parts.push(`#${index + 1} "${before}" -> "${after}"`);
+      parts.push(
+        `#${index + 1} "${excerpt(before, after)}" -> "${excerpt(after, before)}"`,
+      );
     }
   }
   const shown = parts.slice(0, SHAPES_SHOWN);
