@@ -1,4 +1,11 @@
 import type { CleanReviewCompletion } from "@/server/application/complete-clean-review";
+import {
+  awaitWriteSlot,
+  createBackoff,
+  createRetryLater,
+  type Next,
+  WRITE_PAUSE_MS,
+} from "@/server/application/github-write-round";
 import type { Clock } from "@/server/application/ports/clock";
 import type { FactorySettingsRepository } from "@/server/application/ports/factory-settings-repository";
 import type { GithubAnswer } from "@/server/application/ports/github-repositories";
@@ -23,13 +30,6 @@ import type {
   ReviewPostStore,
 } from "@/server/application/ports/review-post-store";
 import type { WorkItemRepository } from "@/server/application/ports/work-item-repository";
-import {
-  MAX_WRITES_PER_ROUND,
-  READ_RETRY_BASE_MS,
-  READ_RETRY_MAX_MS,
-  WRITE_PAUSE_MS,
-} from "@/server/application/post-github-replies";
-import { RATE_LIMIT_BACKOFF_MS } from "@/server/application/rate-limit-backoff";
 import type { ResolveSettledReviewThreads } from "@/server/application/resolve-settled-review-threads";
 import { judgeReviewLabel } from "@/server/application/review-label";
 import {
@@ -65,13 +65,6 @@ import {
 } from "@/server/domain/review-post";
 
 export type PostPullRequestReviews = () => Promise<void>;
-
-// 1つのレビューを進めた後の、続け方。
-// - `go`: 次に進む
-// - `later`: GitHub を読めなかったか、例外が出た。このレビューは、間を空けて試し直し、ほかのレビューに進む
-// - `backoff`: 回数の上限に当たったので、回を終える
-// - `full`: 書く数の上限に達したので、回を終える
-type Next = "go" | "later" | "backoff" | "full";
 
 // 書いた下書きを、あなたが送ったか捨てたかを読み戻す間隔(ミリ秒)。1つの下書きにつき、これより短い間隔では読まない。
 const DRAFT_CHECK_INTERVAL_MS = 15 * 60 * 1000;
@@ -153,10 +146,10 @@ export function createPostPullRequestReviews(deps: {
   readonly idGenerator: IdGenerator;
   readonly log: (message: string) => void;
 }): PostPullRequestReviews {
-  // 問い合わせの回数の上限に当たったときに、問い合わせを控える時刻(ミリ秒)。
-  let backoffUntilMs = 0;
-  // 読めなかったレビューの、続けて読めなかった回数と、次に試す時刻(ミリ秒)。メモリだけに持つ。
-  const retries = new Map<string, { failures: number; untilMs: number }>();
+  // 問い合わせの回数の上限に当たったときに、問い合わせを控える間。
+  const backoff = createBackoff(deps.clock);
+  // 読めなかったレビューを、間を空けて試し直す。
+  const retries = createRetryLater<string>(deps.clock);
   // 待っていることをログに書いたレビュー。書けたら、忘れる。同じ文を、毎回の回で書かないため。
   const loggedWaits = new Set<string>();
   // 下書きを、次に読み戻してよい時刻(ミリ秒)。メモリだけに持つ。
@@ -164,18 +157,6 @@ export function createPostPullRequestReviews(deps: {
 
   function id(): string {
     return deps.idGenerator.generate();
-  }
-
-  function retryLater(reviewId: string): void {
-    const failures = (retries.get(reviewId)?.failures ?? 0) + 1;
-    const wait = Math.min(
-      READ_RETRY_BASE_MS * 2 ** (failures - 1),
-      READ_RETRY_MAX_MS,
-    );
-    retries.set(reviewId, {
-      failures,
-      untilMs: deps.clock.now().getTime() + wait,
-    });
   }
 
   // 読めなかった理由から、続け方を決める。回数の上限なら、回を終える。
@@ -414,8 +395,8 @@ export function createPostPullRequestReviews(deps: {
         );
         continue;
       }
-      if (round.writes >= MAX_WRITES_PER_ROUND) return "full";
-      if (round.writes > 0) await deps.pause(WRITE_PAUSE_MS);
+      const full = await awaitWriteSlot(round, deps.pause);
+      if (full !== undefined) return full;
       round.writes += 1;
       const status = await deps.reviews.setStatus({
         repository: due.repository,
@@ -654,8 +635,8 @@ export function createPostPullRequestReviews(deps: {
     ) {
       return "go";
     }
-    if (round.writes >= MAX_WRITES_PER_ROUND) return "full";
-    if (round.writes > 0) await deps.pause(WRITE_PAUSE_MS);
+    const full = await awaitWriteSlot(round, deps.pause);
+    if (full !== undefined) return full;
     const again = await check(review, productId);
     if (again.kind === "next") return again.next;
     if (again.kind === "skip") {
@@ -855,10 +836,7 @@ export function createPostPullRequestReviews(deps: {
     }
     if (!settings.pullRequestReview) return;
     const onlyRequested = !settings.pullRequestReviewPosting;
-    if (now.getTime() < backoffUntilMs) return;
-    const backoff = () => {
-      backoffUntilMs = deps.clock.now().getTime() + RATE_LIMIT_BACKOFF_MS;
-    };
+    if (backoff.isActive(now.getTime())) return;
     // 行のコメントを読み戻せなかった投稿を、先に読み直す。この回に書いた投稿を、続けて読み直さないため。
     for (const unread of deps.store.listUnreadComments()) {
       if (onlyRequested && !unread.requested) continue;
@@ -869,7 +847,7 @@ export function createPostPullRequestReviews(deps: {
         unread.githubReviewId,
       ).catch((): Next => "later");
       if (next === "backoff") {
-        backoff();
+        backoff.start();
         return;
       }
     }
@@ -877,12 +855,12 @@ export function createPostPullRequestReviews(deps: {
     // 付ける予定のステータスと、書いた下書きの行き先を、先に片づける。
     const statuses = await settleStatuses(round).catch((): Next => "later");
     if (statuses === "backoff") {
-      backoff();
+      backoff.start();
       return;
     }
     const drafts = await watchDrafts(now, round).catch((): Next => "later");
     if (drafts === "backoff") {
-      backoff();
+      backoff.start();
       return;
     }
     // 再レビューが片づいたと判断した、前の指摘のスレッドを解決する。下書きの読み戻しの後に流す。あなたが送った下書きを、同じ回に拾うため。
@@ -891,7 +869,7 @@ export function createPostPullRequestReviews(deps: {
       .resolveThreads(round)
       .catch((): Next => "later");
     if (resolved === "backoff") {
-      backoff();
+      backoff.start();
       return;
     }
 
@@ -903,8 +881,7 @@ export function createPostPullRequestReviews(deps: {
       })
       .filter((review) => !onlyRequested || review.requestedAt !== null);
     for (const review of reviews) {
-      const hold = retries.get(review.reviewId);
-      if (hold !== undefined && deps.clock.now().getTime() < hold.untilMs) {
+      if (retries.isHeld(review.reviewId, deps.clock.now().getTime())) {
         continue;
       }
       // 1つのレビューの例外で、ほかのレビューの投稿を止めない。例外の文は、本文を含みうるので、ログに書かない。
@@ -914,9 +891,9 @@ export function createPostPullRequestReviews(deps: {
         );
         return "later";
       });
-      if (next === "later") retryLater(review.reviewId);
-      else retries.delete(review.reviewId);
-      if (next === "backoff") backoff();
+      if (next === "later") retries.holdOff(review.reviewId);
+      else retries.release(review.reviewId);
+      if (next === "backoff") backoff.start();
       if (next === "backoff" || next === "full") return;
     }
   };

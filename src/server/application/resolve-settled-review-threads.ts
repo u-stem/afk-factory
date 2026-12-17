@@ -1,3 +1,8 @@
+import {
+  awaitWriteSlot,
+  createRetryLater,
+  type Next,
+} from "@/server/application/github-write-round";
 import type { Clock } from "@/server/application/ports/clock";
 import type { FactorySettingsRepository } from "@/server/application/ports/factory-settings-repository";
 import type { GithubComments } from "@/server/application/ports/github-comments";
@@ -6,12 +11,6 @@ import type {
   ReviewThreadResolveStore,
   ReviewThreadResolveTarget,
 } from "@/server/application/ports/review-thread-resolve-store";
-import {
-  MAX_WRITES_PER_ROUND,
-  READ_RETRY_BASE_MS,
-  READ_RETRY_MAX_MS,
-  WRITE_PAUSE_MS,
-} from "@/server/application/post-github-replies";
 import { canRetryResolve } from "@/server/domain/github-reply";
 import { REVIEW_POST_WINDOW_MS } from "@/server/domain/review-post";
 import { isHumanReply } from "@/server/domain/review-reply";
@@ -25,6 +24,9 @@ export type ResolveRound = {
   readonly onlyRequested: boolean;
 };
 
+// 解決は、読めなかった PR を自分で試し直すので、`later` を返さない。
+type ResolveNext = Exclude<Next, "later">;
+
 /**
  * 1回分の解決を流す関数。続け方を返す。
  *
@@ -34,7 +36,7 @@ export type ResolveRound = {
  */
 export type ResolveSettledReviewThreads = (
   round: ResolveRound,
-) => Promise<"go" | "backoff" | "full">;
+) => Promise<ResolveNext>;
 
 /**
  * 再レビューが片づいたと判断した、前のレビューの指摘のスレッドを、GitHub で解決するユースケースを作る。
@@ -78,9 +80,9 @@ export function createResolveSettledReviewThreads(deps: {
   readonly pause: (ms: number) => Promise<void>;
   readonly log: (message: string) => void;
 }): ResolveSettledReviewThreads {
-  // PR ごとの、読めなかったか、まだ決められなかった回数と、次に読んでよい時刻(ミリ秒)。メモリだけに持つ。
-  // 同じ PR を、毎回の回で読み直して、期間の間、同じ待ちを繰り返さないため。サーバーを起こし直すと、消える。
-  const holds = new Map<string, { failures: number; untilMs: number }>();
+  // 読めなかった PR と、まだ決められなかった PR を、間を空けて読み直す。
+  // 同じ PR を、毎回の回で読み直して、期間の間、同じ待ちを繰り返さないため。
+  const holds = createRetryLater<string>(deps.clock);
   // 毎回の回で同じ文になる記録は、前の回と同じ間は、出さない。メモリだけに持つ。
   const lastNoted = new Map<string, string>();
   const note = (key: string, message: string) => {
@@ -92,19 +94,6 @@ export function createResolveSettledReviewThreads(deps: {
     lastNoted.delete(key);
   };
 
-  // 読めなかった PR と、まだ決められなかった PR を、続けて起きた回数に応じて、間を空けて読み直す。間は、倍に伸び、上限(`READ_RETRY_MAX_MS`)で止まる。
-  function holdOff(pullRequestId: string): void {
-    const failures = (holds.get(pullRequestId)?.failures ?? 0) + 1;
-    const wait = Math.min(
-      READ_RETRY_BASE_MS * 2 ** (failures - 1),
-      READ_RETRY_MAX_MS,
-    );
-    holds.set(pullRequestId, {
-      failures,
-      untilMs: deps.clock.now().getTime() + wait,
-    });
-  }
-
   // 1つの PR の、解決する対象を、すべて進める。`first` は、その PR の対象の1つ目。
   // `undecided` は、読めなかったか、まだ決められない対象が残ったか。真なら、間を空けて読み直す。
   async function resolveOf(
@@ -112,7 +101,7 @@ export function createResolveSettledReviewThreads(deps: {
     targets: readonly ReviewThreadResolveTarget[],
     round: ResolveRound,
   ): Promise<{
-    readonly next: "go" | "backoff" | "full";
+    readonly next: ResolveNext;
     readonly undecided: boolean;
   }> {
     const where = `${first.repository}#${first.number}`;
@@ -212,9 +201,8 @@ export function createResolveSettledReviewThreads(deps: {
       // 待つ間に、設定が切れたかもしれない。
       if (!deps.settings.get().pullRequestReview)
         return { next: "go", undecided };
-      if (round.writes >= MAX_WRITES_PER_ROUND)
-        return { next: "full", undecided };
-      if (round.writes > 0) await deps.pause(WRITE_PAUSE_MS);
+      const full = await awaitWriteSlot(round, deps.pause);
+      if (full !== undefined) return { next: full, undecided };
       round.writes += 1;
       const resolved = await deps.replies.resolveThread({
         threadId: thread.id,
@@ -277,8 +265,7 @@ export function createResolveSettledReviewThreads(deps: {
       }
     }
     for (const { first, targets: group } of groups.values()) {
-      const hold = holds.get(first.pullRequestId);
-      if (hold !== undefined && now.getTime() < hold.untilMs) continue;
+      if (holds.isHeld(first.pullRequestId, now.getTime())) continue;
       // 1つの PR の例外で、ほかの PR の解決を止めない。例外の文は、ログに書かない。
       const { next, undecided } = await resolveOf(first, group, round).catch(
         () => {
@@ -288,8 +275,8 @@ export function createResolveSettledReviewThreads(deps: {
           return { next: "go" as const, undecided: true };
         },
       );
-      if (undecided) holdOff(first.pullRequestId);
-      else holds.delete(first.pullRequestId);
+      if (undecided) holds.holdOff(first.pullRequestId);
+      else holds.release(first.pullRequestId);
       if (next !== "go") return next;
     }
     return "go";

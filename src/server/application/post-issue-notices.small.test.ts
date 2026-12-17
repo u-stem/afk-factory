@@ -1,15 +1,15 @@
 import { beforeEach, describe, expect, test } from "bun:test";
 
+import {
+  MAX_WRITES_PER_ROUND,
+  WRITE_PAUSE_MS,
+} from "@/server/application/github-write-round";
 import type { GithubIssues } from "@/server/application/ports/github-issues";
 import type { WriteAnswer } from "@/server/application/ports/github-replies";
 import type {
   IssueIntakeStore,
   PendingNotice,
 } from "@/server/application/ports/issue-intake-store";
-import {
-  MAX_WRITES_PER_ROUND,
-  WRITE_PAUSE_MS,
-} from "@/server/application/post-github-replies";
 import { createPostIssueNotices } from "@/server/application/post-issue-notices";
 import { DEFAULT_FACTORY_SETTINGS } from "@/server/domain/factory-settings";
 import {

@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { sql } from "drizzle-orm";
 
 import { createCleanReviewCompletion } from "@/server/application/complete-clean-review";
+import { READ_RETRY_BASE_MS } from "@/server/application/github-write-round";
 import type { ReadAudit } from "@/server/application/ports/agent-runner";
 import type { GithubAnswer } from "@/server/application/ports/github-repositories";
 import type { PullRequestSnapshot } from "@/server/application/ports/github-review-pull-requests";
@@ -14,10 +15,7 @@ import type {
   WriteResult,
 } from "@/server/application/ports/github-reviews";
 import type { LeakScanResult } from "@/server/application/ports/leak-scanner";
-import {
-  createPostGithubReplies,
-  READ_RETRY_BASE_MS,
-} from "@/server/application/post-github-replies";
+import { createPostGithubReplies } from "@/server/application/post-github-replies";
 import { createPostPullRequestReviews } from "@/server/application/post-pull-request-reviews";
 import { RATE_LIMIT_BACKOFF_MS } from "@/server/application/rate-limit-backoff";
 import {

@@ -2,17 +2,17 @@ import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 
 import { sql } from "drizzle-orm";
 
+import {
+  MAX_WRITES_PER_ROUND,
+  WRITE_PAUSE_MS,
+} from "@/server/application/github-write-round";
 import type { GithubComments } from "@/server/application/ports/github-comments";
 import type {
   ResolveAnswer,
   WriteAnswer,
 } from "@/server/application/ports/github-replies";
 import type { LeakScanResult } from "@/server/application/ports/leak-scanner";
-import {
-  createPostGithubReplies,
-  MAX_WRITES_PER_ROUND,
-  WRITE_PAUSE_MS,
-} from "@/server/application/post-github-replies";
+import { createPostGithubReplies } from "@/server/application/post-github-replies";
 import {
   DEFAULT_FACTORY_SETTINGS,
   type FactorySettings,

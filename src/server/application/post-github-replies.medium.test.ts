@@ -2,17 +2,19 @@ import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 
 import { eq, sql } from "drizzle-orm";
 
+import {
+  MAX_WRITES_PER_ROUND,
+  READ_RETRY_BASE_MS,
+  READ_RETRY_MAX_MS,
+  WRITE_PAUSE_MS,
+} from "@/server/application/github-write-round";
 import type { GithubComments } from "@/server/application/ports/github-comments";
 import type { WriteAnswer } from "@/server/application/ports/github-replies";
 import type { LeakScanResult } from "@/server/application/ports/leak-scanner";
 import type { ReplyPostStore } from "@/server/application/ports/reply-post-store";
 import {
   createPostGithubReplies,
-  MAX_WRITES_PER_ROUND,
   type PostGithubReplies,
-  READ_RETRY_BASE_MS,
-  READ_RETRY_MAX_MS,
-  WRITE_PAUSE_MS,
 } from "@/server/application/post-github-replies";
 import { RATE_LIMIT_BACKOFF_MS } from "@/server/application/rate-limit-backoff";
 import { DEFAULT_FACTORY_SETTINGS } from "@/server/domain/factory-settings";
