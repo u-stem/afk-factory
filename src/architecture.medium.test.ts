@@ -109,10 +109,12 @@ function findIoUsage(source: string): string[] {
   );
 }
 
-// domain の最上位にある、`readonly string[]` の型を付けた定数の宣言。名前が入る。
+// domain の最上位にある、文字列の並びの型(`readonly string[]`、`string[]`、`ReadonlyArray<string>`、`Array<string>`)を付けた定数の宣言。名前が入る。
 // 値の集まりが閉じているなら、`as const` の配列から型を導く。型と配列の写しが、食い違うのを防ぐため。
+// 見つけられるのは、開いた文字列の並びだけである。
+// `ReadonlySet<string>` と、手で書いた union の型を付けた配列(`readonly Kind[]`)は、見つけられない。
 const LOOSE_STRING_LIST =
-  /^(?:export )?const (?<name>\w+): readonly string\[\] =/gm;
+  /^(?:export )?const (?<name>\w+): (?:readonly string\[\]|string\[\]|ReadonlyArray<string>|Array<string>) =/gm;
 
 function findLooseStringLists(source: string): string[] {
   return Array.from(
@@ -148,6 +150,9 @@ describe("findLooseStringLists", () => {
   test.each([
     ["const", 'const NAMES: readonly string[] = ["a"];'],
     ["export const", 'export const NAMES: readonly string[] = ["a"];'],
+    ["a mutable array type", 'const NAMES: string[] = ["a"];'],
+    ["ReadonlyArray", 'const NAMES: ReadonlyArray<string> = ["a"];'],
+    ["Array", 'const NAMES: Array<string> = ["a"];'],
   ])("finds a %s declaration", (_case, source) => {
     expect(findLooseStringLists(source)).toEqual(["NAMES"]);
   });
@@ -155,6 +160,7 @@ describe("findLooseStringLists", () => {
   test.each([
     ["as const", 'const NAMES = ["a"] as const;'],
     ["a union element type", 'const NAMES: readonly Kind[] = ["a"];'],
+    ["a set of strings", 'const NAMES: ReadonlySet<string> = new Set(["a"]);'],
     ["a parameter default", "function f(names: readonly string[] = []) {}"],
     ["an indented declaration", '  const NAMES: readonly string[] = ["a"];'],
   ])("ignores %s", (_case, source) => {
@@ -300,7 +306,7 @@ describe("repository", () => {
     expect(offenders).toEqual([]);
   });
 
-  test("domain keeps no readonly string[] constant outside the allowlist", async () => {
+  test("domain keeps no open string list constant outside the allowlist", async () => {
     const offenders: string[] = [];
     for (const path of listSourceFiles()) {
       if (!DOMAIN_SOURCE_FILE.test(path)) continue;
