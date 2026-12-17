@@ -3,6 +3,7 @@ import {
   existsSync,
   mkdtempSync,
   readdirSync,
+  readFileSync,
   realpathSync,
   rmSync,
 } from "node:fs";
@@ -15,6 +16,7 @@ import { acquireLock, type Lease } from "./queue";
 // 鍵の置き場は、テストごとの一時フォルダにする。本物の置き場(利用者のキャッシュ)には触れない。
 
 const FIXTURE = join(import.meta.dir, "fixture.test-support.ts");
+const CONTENDER = join(import.meta.dir, "contender.test-support.ts");
 const TIMEOUT_MS = 30_000;
 const POLL_MS = 10;
 
@@ -346,4 +348,118 @@ describe("a waiter that dies", () => {
     },
     TIMEOUT_MS,
   );
+});
+
+describe("when locking fails", () => {
+  test(
+    "leaves no ticket behind",
+    async () => {
+      await acquireLock({
+        dir,
+        label: "broken",
+        cwd: "/work/tree",
+        tryLock: () => {
+          throw new Error("flock is not available");
+        },
+      }).catch(() => undefined);
+
+      expect(tickets()).toEqual([]);
+    },
+    TIMEOUT_MS,
+  );
+
+  test(
+    "rejects with the original error",
+    async () => {
+      const outcome = await acquireLock({
+        dir,
+        label: "broken",
+        cwd: "/work/tree",
+        tryLock: () => {
+          throw new Error("flock is not available");
+        },
+      }).then(
+        () => "acquired",
+        (error: unknown) => (error instanceof Error ? error.message : "?"),
+      );
+
+      expect(outcome).toBe("flock is not available");
+    },
+    TIMEOUT_MS,
+  );
+});
+
+describe("when the lock file is replaced while waiting", () => {
+  test(
+    "keeps the next acquirer behind the new holder",
+    async () => {
+      const events: string[] = [];
+      const first = await acquire("first");
+      const second = acquire("second").then((lease) => {
+        events.push("second");
+        return lease;
+      });
+      await Bun.sleep(100);
+      // 待っている間に、置き場が消され、鍵のファイルが作り直される。
+      rmSync(join(dir, "lock"));
+      first.release();
+      const secondLease = await second;
+
+      const third = acquire("third").then(() => events.push("third"));
+      await Bun.sleep(100);
+      events.push("release second");
+      secondLease.release();
+      await third;
+
+      expect(events).toEqual(["second", "release second", "third"]);
+    },
+    TIMEOUT_MS,
+  );
+});
+
+describe("contending processes", () => {
+  const PROCESSES = 6;
+  const ROUNDS = 3;
+  let log: string[];
+
+  beforeEach(async () => {
+    const logFile = join(dir, "enter-leave.log");
+    const children = Array.from({ length: PROCESSES }, () => {
+      const child = Bun.spawn(
+        [process.execPath, CONTENDER, dir, logFile, String(ROUNDS)],
+        { env: childEnv({}), stdout: "ignore", stderr: "ignore" },
+      );
+      spawned.push(child);
+      return child;
+    });
+    await Promise.all(children.map((child) => child.exited));
+    log = readFileSync(logFile, "utf8").trim().split("\n");
+  }, TIMEOUT_MS);
+
+  test("never lets two of them run at once", () => {
+    let holder: string | undefined;
+    let overlaps = 0;
+    for (const line of log) {
+      const [kind, pid] = line.split(" ");
+      if (kind === "enter") {
+        if (holder !== undefined) overlaps += 1;
+        holder = pid;
+      } else {
+        if (holder !== pid) overlaps += 1;
+        holder = undefined;
+      }
+    }
+
+    expect(overlaps).toBe(0);
+  });
+
+  test("lets every round run", () => {
+    expect(log.filter((line) => line.startsWith("enter "))).toHaveLength(
+      PROCESSES * ROUNDS,
+    );
+  });
+
+  test("leaves no ticket behind", () => {
+    expect(tickets()).toEqual([]);
+  });
 });

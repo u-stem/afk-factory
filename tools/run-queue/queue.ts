@@ -68,6 +68,8 @@ export type AcquireOptions = {
   readonly log?: (line: string) => void;
   /** 現在のミリ秒。着いた順と経過時間に使う。 */
   readonly now?: () => number;
+  /** 排他の鍵を待たずに取る関数。既定は flock。鍵が取れないときの片付けを、テストで確かめるために替えられる。 */
+  readonly tryLock?: (fd: number) => boolean;
 };
 
 type Ticket = {
@@ -92,6 +94,7 @@ function createTicket(
   ticketsDir: string,
   pid: number,
   now: () => number,
+  tryLock: (fd: number) => boolean,
 ): Ticket {
   for (let attempt = 0; attempt < TICKET_ATTEMPTS; attempt += 1) {
     const name = ticketName(now(), pid, randomUUID().slice(0, 8));
@@ -101,7 +104,16 @@ function createTicket(
       constants.O_RDWR | constants.O_CREAT | constants.O_EXCL,
       0o600,
     );
-    if (tryLockExclusive(fd) && sameFile(fd, path)) return { path, name, fd };
+    let locked: boolean;
+    try {
+      locked = tryLock(fd);
+    } catch (error) {
+      // 鍵が使えない(flock が読み込めないなど)ときは、作った札を残さない。
+      closeSync(fd);
+      unlinkSync(path);
+      throw error;
+    }
+    if (locked && sameFile(fd, path)) return { path, name, fd };
     closeSync(fd);
   }
   throw new Error("Could not create a queue ticket");
@@ -191,19 +203,19 @@ export async function acquireLock(options: AcquireOptions): Promise<Lease> {
     signal,
     log = () => {},
     now = Date.now,
+    tryLock = tryLockExclusive,
   } = options;
   const ticketsDir = join(dir, "tickets");
-  mkdirSync(ticketsDir, { recursive: true, mode: 0o700 });
   const lockPath = join(dir, "lock");
-  const lockFd = openSync(
-    lockPath,
-    constants.O_RDWR | constants.O_CREAT,
-    0o600,
-  );
+  const openLockFile = () => {
+    mkdirSync(ticketsDir, { recursive: true, mode: 0o700 });
+    return openSync(lockPath, constants.O_RDWR | constants.O_CREAT, 0o600);
+  };
+  let lockFd = openLockFile();
 
   let ticket: Ticket;
   try {
-    ticket = createTicket(ticketsDir, process.pid, now);
+    ticket = createTicket(ticketsDir, process.pid, now, tryLock);
   } catch (error) {
     closeSync(lockFd);
     throw error;
@@ -216,7 +228,16 @@ export async function acquireLock(options: AcquireOptions): Promise<Lease> {
     for (;;) {
       signal?.throwIfAborted();
       const ahead = countAhead(ticketsDir, ticket.name);
-      if (ahead === 0 && tryLockExclusive(lockFd)) break;
+      if (ahead === 0 && tryLock(lockFd)) {
+        if (sameFile(lockFd, lockPath)) break;
+        // 待つ間に、置き場ごと消されて、鍵のファイルが作り直された。
+        // 消えたファイルの鍵では、新しいファイルを取った実行と同時に進んでしまう。開き直して取り直す。
+        const reopened = openLockFile();
+        unlock(lockFd);
+        closeSync(lockFd);
+        lockFd = reopened;
+        continue;
+      }
 
       const owner = readOwner(lockPath);
       const current = now();
