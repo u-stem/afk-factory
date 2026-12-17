@@ -13,18 +13,26 @@ import type { AuditProposal } from "@/shared/api-types";
  *
  * @param props.proposals 並べる案。
  * @param props.now 今の時刻。年を書くかを決めるのに使う。
+ * @param props.section 並べる区画。見送った案の区画の行は、作業項目の操作を出さない。
  */
 export function ProposalList({
   proposals,
   now,
+  section,
 }: {
   proposals: readonly AuditProposal[];
   now: Date;
+  section: "live" | "dismissed";
 }) {
   return (
     <ul>
       {proposals.map((proposal) => (
-        <AuditProposalRow key={proposal.number} proposal={proposal} now={now} />
+        <AuditProposalRow
+          key={proposal.number}
+          proposal={proposal}
+          now={now}
+          section={section}
+        />
       ))}
     </ul>
   );
@@ -61,7 +69,7 @@ export function DismissedProposals({
         {...{ [DISMISSED_HEADING_ATTRIBUTE]: "" }}
       />
       <DisclosureBody bodyId={bodyId} show={open}>
-        <ProposalList proposals={proposals} now={now} />
+        <ProposalList proposals={proposals} now={now} section="dismissed" />
       </DisclosureBody>
     </div>
   );

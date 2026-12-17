@@ -32,6 +32,7 @@ describe("createGetAuditProposals", () => {
           return {
             audits: { total: 0, clean: 0, found: 0, unreadable: 0 },
             rows: [],
+            links: [],
           };
         },
       },
@@ -45,7 +46,7 @@ describe("createGetAuditProposals", () => {
   test("returns the counts of the audits as they were read", () => {
     const audits = { total: 3, clean: 1, found: 2, unreadable: 0 };
     const get = createGetAuditProposals({
-      proposals: { read: () => ({ audits, rows: [] }) },
+      proposals: { read: () => ({ audits, rows: [], links: [] }) },
     });
 
     expect(get(PERIOD).audits).toEqual(audits);
@@ -57,6 +58,7 @@ describe("createGetAuditProposals", () => {
         read: () => ({
           audits: { total: 1, clean: 0, found: 1, unreadable: 0 },
           rows: [row()],
+          links: [],
         }),
       },
     });

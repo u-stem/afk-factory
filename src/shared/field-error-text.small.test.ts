@@ -37,6 +37,11 @@ describe("describeFieldError", () => {
       "この種別では選べません。",
     ],
     [
+      "audit proposal that does not exist",
+      { field: "auditProposal", code: "invalid_value" },
+      "元にする改善の案が見つかりません。",
+    ],
+    [
       "locked pattern",
       { field: "pattern", code: "locked" },
       "着手した後は、変えられません。",

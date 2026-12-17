@@ -148,7 +148,7 @@ export function attributionInstructions(): string[] {
  * @param title 指摘の見出し。先頭の空白は読み飛ばす。
  * @returns 重さ。印がなければ undefined。
  */
-function readSeverity(title: string): AuditSeverity | undefined {
+export function readSeverity(title: string): AuditSeverity | undefined {
   const head = stripInvisibleCharacters(title).trimStart();
   const index = AUDIT_SEVERITY_MARKS.findIndex((mark) => head.startsWith(mark));
   return AUDIT_SEVERITIES[index];

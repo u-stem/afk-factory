@@ -633,6 +633,7 @@ export type Opener =
   | "stats-scroll"
   | "audit-evidence-open"
   | "audit-dismissed-open"
+  | "audit-add-open"
   | "launch-choices";
 
 // 操作ごとの、開くページ。3つ目は、撮る幅の限り。省くと、すべての幅で撮る。
@@ -652,6 +653,8 @@ const OPENER_PAGES: readonly (readonly [
   // 改善の案の画面で、最初の案の「根拠」を開いた形と、「見送った案」の区画を開いた形。
   ["audit-evidence-open", "/proposals", undefined],
   ["audit-dismissed-open", "/proposals", undefined],
+  // 改善の案の画面で、対応する案の行の「作業項目を足す」を押して、案から作った下書きで開いた、追加のダイアログ。
+  ["audit-add-open", "/proposals", undefined],
   // 設定の「エージェント」のページで、基本のモデルと、「PR の本文と回答」のモデルと、effort を、選択欄で選んだ形。作業ごとの選択欄が現れ、説明が添わる。
   ["launch-choices", "/settings/agent", undefined],
   ["add-config-missing", STORE_PATH, undefined],

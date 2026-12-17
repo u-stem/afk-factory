@@ -13,6 +13,7 @@ import {
   type AddFormValues,
   changeKind,
   createEmptyForm,
+  createSeededForm,
   reconcileKind,
   settleProductOnOpen,
 } from "@/client/features/work-items/lib/add-form";
@@ -55,6 +56,7 @@ import {
 } from "@/client/features/work-items/lib/work-item-repository";
 import { useFocusAfterRender } from "@/client/hooks/use-focus-after-render";
 import { useSaveState } from "@/client/hooks/use-save-state";
+import type { AddSeed } from "@/client/hooks/use-seeded-add-dialog";
 import { type DraftRead } from "@/client/lib/draft";
 import { readStoredDraft, writeStoredDraft } from "@/client/lib/draft-storage";
 import { NO_ERRORS } from "@/client/lib/form-errors";
@@ -73,6 +75,29 @@ function readDraft(): DraftRead<AddFormValues> {
 function writeDraft(values: AddFormValues): boolean {
   return writeStoredDraft(DRAFT_STORAGE_KEY, serializeDraft(values));
 }
+
+// 下書きの置き場。通常のダイアログは localStorage に置く。
+const STORED_DRAFT = { read: readDraft, write: writeDraft };
+
+// 下書きの置き場を持たない。用意した入力から開くダイアログは、入力をメモリにだけ持ち、通常のダイアログの下書きを、読みも、書きも、消しもしない。
+const NO_DRAFT = {
+  read: (): DraftRead<AddFormValues> => ({ kind: "unavailable" }),
+  write: (_values: AddFormValues): boolean => true,
+};
+
+/**
+ * 追加のダイアログの、入力の出どころ。
+ *
+ * - `draft`: 通常のダイアログ。入力は下書きとして localStorage に残り、開くたびに戻る
+ * - `seed`: 用意した入力から開くダイアログ。開くたびに `seed` から作り、閉じたら捨てる。`seed` は、開く前は undefined
+ */
+export type AddOrigin =
+  | { readonly kind: "draft" }
+  | { readonly kind: "seed"; readonly seed: AddSeed | undefined };
+
+// 最後に出した、追加を知らせるトースト。通常のダイアログと、案の行から開くダイアログは、別のフォームの状態を持つが、トーストは1つの画面を共有する。
+// どちらを開いても、どちらが出したトーストも消えるよう、モジュールで1つだけ持つ。
+let addedToast: string | number | undefined;
 
 /** 追加に成功したことの知らせ。`id` は追加した項目の ID で、同じタイトルが続いても別の知らせにする。 */
 export type AddedNotice = { readonly id: string; readonly title: string };
@@ -96,6 +121,8 @@ export type AddedNotice = { readonly id: string; readonly title: string };
  * @param setups 登録したリポジトリごとの、設定のファイルの有無と、終わっていない初期設定の項目の有無。選べる種別を絞るのに使う。
  *   絞りは案内で、保存の可否はサーバーが決める。一覧そのものが読めていない(null)ときは、絞らず、理由の文も出さず、戻した下書きの種別も替えない。
  *   一覧が読めていて、選んだリポジトリがその中にないときは、設定のファイルをまだ読んでいないものとして絞る。
+ * @param origin 入力の出どころ。`seed` のときは、下書きに触れず、開くたびに用意した入力から始める。種別は、選べるなら「改善」にする(`createSeededForm`)。
+ *   保存に成功したら、結ぶ改善の案の番号(`seed.auditProposal`)を送る。
  * @returns 入力とエラー、それらを変える関数、フォーカスを移す先の要素を登録する `elements`。
  *   `productId` は、画面に出し、保存に送るプロダクト(選んでいなければ初期値)。`setProduct` で選ぶ。
  *   選んだプロダクトが消えていて保存に失敗したときは、未定を選んだことにする(`undecideDeletedProduct`)。
@@ -119,10 +146,14 @@ export function useAddWorkItemForm(
   products: readonly ProductOption[],
   pageProductId: string | undefined,
   setups: readonly RepositorySetup[] | null,
+  origin: AddOrigin = { kind: "draft" },
 ) {
   const router = useRouter();
+  const seeded = origin.kind === "seed";
+  const seed = origin.kind === "seed" ? origin.seed : undefined;
+  const drafts = seeded ? NO_DRAFT : STORED_DRAFT;
   const [values, setValues] = useState<AddFormValues>(() => {
-    const read = readDraft();
+    const read = drafts.read();
     return read.kind === "draft" ? read.values : createEmptyForm();
   });
   const aliveProductIds = useMemo(
@@ -163,13 +194,11 @@ export function useAddWorkItemForm(
   const discarding = useRef(false);
   // 閉じる動きが終わってから実行する処理。「続けて追加」でない保存の成功で、一覧の読み直しとトーストを入れる。
   const afterClose = useRef<(() => void) | undefined>(undefined);
-  // 最後に出した、追加を知らせるトースト。
-  const addedToast = useRef<string | number | undefined>(undefined);
   useLayoutEffect(() => {
     if (!open) return;
     // 開いている間は、後ろの画面と同じく読み上げから外れ、狭い幅では保存のボタンを覆うので、消す。
-    if (addedToast.current !== undefined) dismissToast(addedToast.current);
-    addedToast.current = undefined;
+    if (addedToast !== undefined) dismissToast(addedToast);
+    addedToast = undefined;
   }, [open]);
   const { elements, focusField } = useFormElements();
 
@@ -178,7 +207,7 @@ export function useAddWorkItemForm(
   useEffect(() => {
     // 破棄した後は、下書きを消してある。残っている古い入力を書き戻さない。
     if (discarding.current) return;
-    writeFailed.current = !writeDraft(values);
+    writeFailed.current = !drafts.write(values);
   }, [values]);
 
   // 入力、エラー、知らせを空に戻す。破棄の印も下ろすので、これ以降の入力は下書きに書かれる。
@@ -203,16 +232,24 @@ export function useAddWorkItemForm(
 
   // 開いたときに、別のタブでの下書きの変化を取り込み、プロダクトの選択を整える(settleProductOnOpen)。
   // 前の開き方の選択が一瞬でも描かれないよう、描画の前(レイアウトの段階)で済ませる。
+  // 用意した入力から開くときは、下書きを読まず、入力を用意した入力から作り直す。前の開き方で手を入れた分は、捨てる。
   useLayoutEffect(() => {
     if (!open) return;
+    if (seeded) {
+      // 入力を用意する前の描画では、何もしない。空の入力のまま見せ、案に結ばない項目を足してしまわないよう、保存も断る(`save`)。
+      if (seed !== undefined) {
+        setValues(createSeededForm(seed, availability.choosable));
+      }
+      return;
+    }
     const read: DraftRead<AddFormValues> = writeFailed.current
       ? { kind: "unavailable" }
-      : readDraft();
+      : drafts.read();
     setValues((current) =>
       settleProductOnOpen(resolveOnOpen(read, current), aliveProductIds),
     );
-    // 開閉が変わったときだけ動かす。
-  }, [open]);
+    // 開閉と、用意した入力が変わったときだけ動かす。
+  }, [open, seed]);
 
   // 選んだ種別が選べなくなったとき(リポジトリを替えた、状態が替わった、下書きを戻した)に、選べる種別へ替える。
   // 状態は5秒ごとに読み直されるが、選べる種別が替わらなければ動かさない。入力の途中で、消したタイトルを書き戻さないため。
@@ -246,7 +283,7 @@ export function useAddWorkItemForm(
   // 入力は、閉じる動きが終わるまで残す。
   const markDiscarding = () => {
     discarding.current = true;
-    writeFailed.current = !writeDraft(createEmptyForm());
+    writeFailed.current = !drafts.write(createEmptyForm());
   };
 
   // 保存の途中は何もしない。
@@ -260,11 +297,33 @@ export function useAddWorkItemForm(
     setNotice(undefined);
   };
 
+  // 閉じる動きが終わった後に、一覧を読み直し、追加したことをトーストで知らせる処理を作る。
+  const afterAdded = (title: string, id: string) => {
+    const message = addedToastMessage(title);
+    return () => {
+      // 読み直しに失敗しても、追加はできている。知らせる。
+      void router
+        .invalidate()
+        .catch(() => undefined)
+        .then(() => {
+          // 読み直しの間に開き直されていたら、出さない。開いている間は、後ろの画面が読み上げから外れていて、届かないため。
+          if (saveState.isOpen()) return;
+          addedToast = notifySuccess(message, {
+            label: "開く",
+            onClick: () =>
+              void router.navigate({ to: "/items/$id", params: { id } }),
+          });
+        });
+    };
+  };
+
   // continuous は、保存を始めたときの切り替えの状態。保存の途中で切り替えても、この保存には効かない。
   const save = async (continuous: boolean) => {
     // 保存の途中は、次の保存を受け付けない。状態は描画まで反映されないので、ref で見る。
     // 追加して閉じる動きの間も、入力が残っているので受け付けない。同じ項目が二重に入るため。
     if (saveState.isSaving() || discarding.current) return;
+    // 用意した入力から開くダイアログは、入力が届くまで保存しない。案に結ばない項目を足してしまうため。
+    if (seeded && seed === undefined) return;
     const sessionOf = saveState.startSaving();
     // 保存中の状態を、閉じる動きの後まで残すか(useSaveState が下ろす)。保存に成功して閉じるときと、閉じた後に届いた結果を見せないときに残す。
     let closing = false;
@@ -281,6 +340,8 @@ export function useAddWorkItemForm(
         causedBy: causeIdToSend(submitted.kind, submitted.causedBy),
         // 選べない種別の入力は、選びが残っていても送らない。選んでいなければ、種別の既定を使う。
         pattern: patternOfKind(submitted.kind, submitted.pattern),
+        // 改善の案の行から足すときだけ、案に結ぶ。
+        ...(seed === undefined ? {} : { auditProposal: seed.auditProposal }),
       });
       if (result.ok) {
         const title = submitted.title.trim();
@@ -289,26 +350,7 @@ export function useAddWorkItemForm(
           // 入力は、閉じる動きが終わるまで残す。空に戻すと、中身が消えるちらつきになる。
           // 追加したことは、一覧の新しい行の動きと、トーストで伝える。
           // 読み直しは閉じた後にする。ダイアログの後ろで行が入る動きは、見えないため。
-          const message = addedToastMessage(title);
-          const { id } = result;
-          afterClose.current = () => {
-            // 読み直しに失敗しても、追加はできている。知らせる。
-            void router
-              .invalidate()
-              .catch(() => undefined)
-              .then(() => {
-                // 読み直しの間に開き直されていたら、出さない。開いている間は、後ろの画面が読み上げから外れていて、届かないため。
-                if (saveState.isOpen()) return;
-                addedToast.current = notifySuccess(message, {
-                  label: "開く",
-                  onClick: () =>
-                    void router.navigate({
-                      to: "/items/$id",
-                      params: { id },
-                    }),
-                });
-              });
-          };
+          afterClose.current = afterAdded(title, result.id);
           markDiscarding();
           closing = true;
           // 閉じる動きがもう終わっていたら、すぐ空に戻して伝える。
@@ -326,15 +368,25 @@ export function useAddWorkItemForm(
           const outcome = judgeEarlierAdd({
             open: saveState.isOpen(),
             current: latestValues.current,
-            stored: writeFailed.current ? { kind: "unavailable" } : readDraft(),
+            stored: writeFailed.current
+              ? { kind: "unavailable" }
+              : drafts.read(),
             submitted,
             aliveProductIds,
           });
           if (outcome !== "adopt") {
             if (outcome === "clearDraft") {
-              writeFailed.current = !writeDraft(createEmptyForm());
+              writeFailed.current = !drafts.write(createEmptyForm());
             }
             closing = saveState.holdIfClosed();
+            return;
+          }
+          // 用意した入力から開くダイアログは、空に戻して開いたままにしない。次の保存が、同じ案に結んだ項目を、もう1つ足してしまうため。
+          // 追加した入力のまま開き直されているので、追加できたことを知らせて、閉じる。入力は、閉じる動きが終わってから捨てる。
+          if (seeded) {
+            afterClose.current = afterAdded(title, result.id);
+            markDiscarding();
+            close();
             return;
           }
         }

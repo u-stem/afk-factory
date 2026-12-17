@@ -43,7 +43,7 @@ export function ProposalsPage({
         ) : (
           <>
             {model.showLive && (
-              <ProposalList proposals={model.live} now={now} />
+              <ProposalList proposals={model.live} now={now} section="live" />
             )}
             {model.dismissedHeading !== null && (
               <DismissedProposals

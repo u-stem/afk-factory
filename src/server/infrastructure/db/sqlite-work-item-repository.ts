@@ -44,6 +44,7 @@ import {
 import type { AppDatabase } from "@/server/infrastructure/db/open-database";
 import {
   auditProposalSightings,
+  auditProposalWorkItems,
   audits,
   changeRequestEntries,
   changeRequests,
@@ -813,6 +814,10 @@ export function createSqliteWorkItemRepository(
           // 改善の提案の元になった失敗の行は、作業項目を指すので、作業項目より先に消す。
           tx.delete(improvementProposals)
             .where(inArray(improvementProposals.workItemId, expiredIds))
+            .run();
+          // 改善の案から足した作業項目の結びも、作業項目を指すので、先に消す。案は消さない。
+          tx.delete(auditProposalWorkItems)
+            .where(inArray(auditProposalWorkItems.workItemId, expiredIds))
             .run();
           // 監査の指摘が改善の案に当たった記録も、作業項目を指すので、先に消す。案は消さない。
           tx.delete(auditProposalSightings)

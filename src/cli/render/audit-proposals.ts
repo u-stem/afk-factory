@@ -10,6 +10,7 @@ import {
   noAuditProposalsText,
 } from "@/shared/audit-proposal-text";
 import { formatDateTime } from "@/shared/date-format";
+import { STATUS_LABELS } from "@/shared/work-item-labels";
 
 type Report = Safe<AuditProposals>;
 type Proposal = Report["proposals"][number];
@@ -74,7 +75,8 @@ export function renderAuditProposals(report: Report, env: RenderEnv): string[] {
  * 1つの改善の案の、根拠の一覧にする。
  *
  * 案の題と、防げた段、扱い、回数を見出しにして、案を挙げた監査を、新しい順に並べる。
- * 監査の番号は、`afkctl show` に渡せる。
+ * 案から足した作業項目が、生きていれば、見出しの次の行に、番号と状態を書く。
+ * 監査の番号と作業項目の番号は、`afkctl show` に渡せる。
  *
  * @param proposal 改善の案。
  * @param env 端末の状態。
@@ -89,6 +91,11 @@ export function renderAuditProposalEvidence(
   return [
     env.style.bold(`#${proposal.number}  ${toOneLine(proposal.title)}`),
     `防げた段: ${proposal.stage}　扱い: ${AUDIT_TREATMENT_LABELS[proposal.treatment]}　${proposal.count}回（${when(proposal.firstAt)} から ${when(proposal.lastAt)}）`,
+    ...(proposal.workItem === null
+      ? []
+      : [
+          `作業項目: #${proposal.workItem.number} ${STATUS_LABELS[proposal.workItem.status]}`,
+        ]),
     "",
     ...formatTable(
       proposal.evidence.map((line) => ({

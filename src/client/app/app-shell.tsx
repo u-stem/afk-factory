@@ -28,12 +28,16 @@ import { AddProductDialog } from "@/client/features/products/components/add-prod
 import { useAddProductDialog } from "@/client/features/products/hooks/use-add-product-dialog";
 import { useRetitleProductScreens } from "@/client/features/products/hooks/use-retitle-product-screens";
 import { loadedItems } from "@/client/features/products/lib/product-list";
-import { AddWorkItemDialog } from "@/client/features/work-items/components/add-work-item-dialog";
+import {
+  AddWorkItemDialog,
+  SeededAddWorkItemDialog,
+} from "@/client/features/work-items/components/add-work-item-dialog";
 import { useAddWorkItemDialog } from "@/client/features/work-items/hooks/use-add-work-item-dialog";
 import { useTrackPreviousScreens } from "@/client/hooks/use-back-target";
 import { useFocusOnNavigation } from "@/client/hooks/use-focus-on-navigation";
 import { useLivePolling } from "@/client/hooks/use-live-polling";
 import { useNotifications } from "@/client/hooks/use-notifications";
+import { useSeededAddDialog } from "@/client/hooks/use-seeded-add-dialog";
 import { isPlainClick } from "@/client/lib/click";
 import { isListViewPath } from "@/client/lib/list-tabs";
 import {
@@ -58,6 +62,7 @@ export function AppShell() {
   useTrackPreviousScreens();
   const navigate = useNavigate();
   const { setOpen: setAddDialogOpen } = useAddWorkItemDialog();
+  const { setOpen: setSeededAddDialogOpen } = useSeededAddDialog();
   const { setOpen: setAddProductOpen } = useAddProductDialog();
   const router = useRouter();
   const drawerTrigger = useRef<HTMLButtonElement>(null);
@@ -123,9 +128,11 @@ export function AppShell() {
       router.subscribe("onBeforeNavigate", (event) => {
         if (!event.pathChanged) return;
         setAddDialogOpen(false);
+        // 案の行から開いた追加のダイアログも、同じく閉じる。開いたままだと、別の画面の上に残るため。
+        setSeededAddDialogOpen(false);
         setAddProductOpen(false);
       }),
-    [router, setAddDialogOpen, setAddProductOpen],
+    [router, setAddDialogOpen, setSeededAddDialogOpen, setAddProductOpen],
   );
 
   // 一覧のどのタブにいても、タブを替えずに、そのまま開く。操作でタブを替えない決まりに合わせるため。
@@ -234,6 +241,12 @@ export function AppShell() {
             />
             {/* どの画面からでも開けるよう、枠に置く。画面を移っても入力を保つ。 */}
             <AddWorkItemDialog
+              products={loadedItems(products)}
+              pageProductId={pageProductId}
+              setups={setups}
+            />
+            {/* 改善の案の行の「作業項目を足す」から開く。通常のダイアログの下書きには触れず、入力はメモリにだけ持つ。 */}
+            <SeededAddWorkItemDialog
               products={loadedItems(products)}
               pageProductId={pageProductId}
               setups={setups}

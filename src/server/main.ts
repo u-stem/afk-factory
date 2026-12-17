@@ -50,6 +50,7 @@ import { createFindingFixProgress } from "@/server/application/finding-fix-progr
 import { createFinishClosedPullRequestItems } from "@/server/application/finish-closed-pull-request-items";
 import { createFinishReviewItemsOfPullRequest } from "@/server/application/finish-review-items-of-pull-request";
 import { createFixRereviewWaits } from "@/server/application/fix-rereview-waits";
+import { createGetAuditProposalDraft } from "@/server/application/get-audit-proposal-draft";
 import { createGetAuditProposals } from "@/server/application/get-audit-proposals";
 import { createGetFactory } from "@/server/application/get-factory";
 import {
@@ -175,6 +176,7 @@ import {
 } from "@/server/infrastructure/db/open-database";
 import { resetRefusalOnDisk } from "@/server/infrastructure/db/reset-target";
 import { createSqliteAgentApiCallRepository } from "@/server/infrastructure/db/sqlite-agent-api-call-repository";
+import { createSqliteAuditProposalLinkStore } from "@/server/infrastructure/db/sqlite-audit-proposal-link-store";
 import { createSqliteAuditProposalStore } from "@/server/infrastructure/db/sqlite-audit-proposal-store";
 import { createSqliteChangeRequestRepository } from "@/server/infrastructure/db/sqlite-change-request-repository";
 import { createSqliteCommentIntakeStore } from "@/server/infrastructure/db/sqlite-comment-intake-store";
@@ -1181,6 +1183,7 @@ const startPullRequestRereviews = createStartPullRequestRereviews({
 const addWorkItem = createAddWorkItem({
   repository,
   products: productRepository,
+  links: createSqliteAuditProposalLinkStore(db),
   clock: systemClock,
   idGenerator: uuidV7IdGenerator,
 });
@@ -1563,6 +1566,10 @@ const apiUseCases: ApiUseCases = {
   }),
   // 監査の改善の案の一覧を読む。MCP の入口には渡さない。
   getAuditProposals: createGetAuditProposals({ proposals: auditProposalStore }),
+  // 案から、作業項目の下書きを作る。画面の「作業項目を足す」だけが呼ぶ。MCP の入口には渡さない。
+  getAuditProposalDraft: createGetAuditProposalDraft({
+    proposals: auditProposalStore,
+  }),
   getOpenAuditProposalCount: createGetOpenAuditProposalCount({
     proposals: auditProposalStore,
   }),

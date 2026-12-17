@@ -135,6 +135,14 @@ describe("renderAuditProposalEvidence", () => {
     ]);
   });
 
+  test("names the work item that was added from the proposal, with its status", () => {
+    expect(evidence(1)[2]).toBe("作業項目: #93 待機中");
+  });
+
+  test("leaves out the line of the work item when none was added", () => {
+    expect(evidence(0).join("\n")).not.toContain("作業項目");
+  });
+
   test("says the treatment that a person chose", () => {
     expect(evidence(1)[1]).toContain("扱い: 対応する");
   });

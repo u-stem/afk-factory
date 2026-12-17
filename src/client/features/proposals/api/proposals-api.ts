@@ -1,12 +1,17 @@
 import { hc } from "hono/client";
 
-import { type ActionResult, toActionResult } from "@/client/lib/api-result";
+import {
+  type ActionResult,
+  settle,
+  toActionResult,
+} from "@/client/lib/api-result";
 import { RequestFailure, sendRequest } from "@/client/lib/request-failure";
 import type { AppType } from "@/server/presentation/api";
 import type {
   AuditProposals,
   AuditProposalTreatment,
 } from "@/shared/api-types";
+import { noBody } from "@/shared/response-reading";
 
 // 同じオリジンの API を呼ぶ。`/api/audit-proposals` のような、オリジンからのパスになる。
 const auditProposals = hc<AppType>("/").api["audit-proposals"];
@@ -68,4 +73,39 @@ export async function updateAuditTreatment(
     .$patch({ param: { number: String(number) }, json: { treatment } })
     .catch(() => undefined);
   return toActionResult(response);
+}
+
+/** 案から足す作業項目の下書き。 */
+type ProposalDraftResult =
+  | {
+      readonly ok: true;
+      readonly title: string;
+      readonly description: string;
+    }
+  | { readonly ok: false; readonly reason: "not_found" | "network" | "server" };
+
+/**
+ * 案から足す作業項目の、タイトルと説明の下書きを読む。失敗しても例外は投げず、理由を返す。画面が、トーストで知らせるため。
+ *
+ * 説明は、案を挙げた指摘の文を含む。サーバーが、監査の報告から作る。
+ *
+ * @param number 案の番号。
+ * @returns 下書きか、失敗の理由。`not_found` は案がないとき、`network` は通信そのものの失敗、`server` はそれ以外の失敗の応答。
+ */
+export async function fetchProposalDraft(
+  number: number,
+): Promise<ProposalDraftResult> {
+  // 本文が JSON として読めないときも、`server` にする。
+  return settle(
+    auditProposals[":number"].draft.$get({ param: { number: String(number) } }),
+    {
+      200: (payload) =>
+        ({
+          ok: true,
+          title: payload.title,
+          description: payload.description,
+        }) as const,
+      404: noBody({ ok: false, reason: "not_found" } as const),
+    },
+  );
 }
