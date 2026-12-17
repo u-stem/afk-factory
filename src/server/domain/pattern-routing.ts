@@ -24,6 +24,48 @@ export const ROUTED_SOURCES = [
 ] as const satisfies readonly WorkItemSource[];
 
 /**
+ * 項目の文について、エージェントが答える2つの所見。
+ *
+ * どちらも、登録の前の確かめの基準(`READINESS_CRITERIA`)と同じ文で答える。同じ文について、2つの判断が食い違わないため。
+ */
+export type PatternFindings = {
+  /** 文が、結果を変える決めごとを開いたままにしていて、まともな既定がない。「決めること」の節に、決まっていない点がある場合も含む。 */
+  readonly openDecisions: boolean;
+  /** 何ができれば終わりかを、文から推測できない。 */
+  readonly unclearDoneCondition: boolean;
+};
+
+/**
+ * 所見から、項目が通るパターンを決める。
+ *
+ * どちらかの所見があれば、人が要件を承認してから実装するパターンを選ぶ。
+ * どちらもなければ、実装から始める既定のパターンを選ぶ。設計を足すかは、ここで決めない。
+ *
+ * @param findings エージェントの所見。
+ * @returns 選ぶパターン。
+ */
+export function routeOf(findings: PatternFindings): RoutedPattern {
+  return findings.openDecisions || findings.unclearDoneCondition
+    ? "requirements_first"
+    : "implementation";
+}
+
+/**
+ * パターンを選ぶ判断(`ROUTED_SOURCES` の項目を、着手の前に読む判断)の限り。
+ *
+ * 1回の判断が使える金額と時間は、実行の上限とは別に、ここで決める。設定にはしない。
+ * 登録の前の確かめ(`READINESS_LIMITS`)と同じ値である。`reasonLength` は、エージェントが書く理由の文の長さで、`--json-schema` の形にも同じ値を書く。
+ */
+export const PATTERN_ROUTING_LIMITS = {
+  /** 1回の判断が使える金額(米ドル)。 */
+  budgetUsd: 0.5,
+  /** 1回の判断が使える時間(ミリ秒)。 */
+  timeoutMs: 90_000,
+  /** エージェントが書く理由の文の長さの上限(文字数)。 */
+  reasonLength: 200,
+} as const;
+
+/**
  * 項目が、着手の前に、ファクトリーによるパターンの判断を待っているかを答える。
  *
  * 次のすべてに当たるときだけ、真である。
@@ -57,4 +99,52 @@ export function needsPatternJudgement(
     (item.patternChosenBy ?? null) === null &&
     item.patternJudgedAt?.getTime() !== item.updatedAt.getTime()
   );
+}
+
+/**
+ * 項目を更新した後に書く、判断を試みた印を決める。
+ *
+ * 更新は、タイトルと説明が同じでも、種別、プロダクト、リポジトリ、原因の項目を変えると、更新日時を進める。
+ * 更新日時が進むと、印が文と食い違い、同じ文が、もう一度判断される。判断し直すのは、文を変えたときと、やり直したときだけである。
+ * そのため、文を変えず、印が更新の前の更新日時に合っていたときは、印を新しい更新日時に移す。
+ *
+ * MCP の入口の更新は、判断を起こさない。つないだモデルが、文を書き換えて、判断の金額を何度も使わせたり、自分の工程を選んだりできないようにするため。
+ * 更新の後に判断を待つことになる項目には、新しい更新日時の印を書く。その項目は、既定のパターンか、残したファクトリーの選びで着手する。
+ *
+ * @param input `current` は更新の前の値、`next` は更新の後の値(`applyWorkItemChanges` の答えと、追加元と状態)、`entry` は更新を求めた入口、`updatedAt` は新しい更新日時。
+ * @returns 書く印。印を書かないなら null。
+ */
+export function patternMarkAfterUpdate(input: {
+  readonly current: Pick<
+    WorkItem,
+    "title" | "description" | "updatedAt" | "patternJudgedAt"
+  >;
+  readonly next: Pick<
+    WorkItem,
+    | "source"
+    | "kind"
+    | "status"
+    | "title"
+    | "description"
+    | "pattern"
+    | "patternChosenBy"
+    | "patternJudgedAt"
+  >;
+  readonly entry: "human" | "mcp";
+  readonly updatedAt: Date;
+}): Date | null {
+  const { current, next, entry, updatedAt } = input;
+  const mark = next.patternJudgedAt ?? null;
+  const textSame =
+    next.title === current.title && next.description === current.description;
+  const markedForNow =
+    mark !== null && mark.getTime() === current.updatedAt.getTime();
+  if (textSame && markedForNow) return updatedAt;
+  if (
+    entry === "mcp" &&
+    needsPatternJudgement({ ...next, patternJudgedAt: null, updatedAt })
+  ) {
+    return updatedAt;
+  }
+  return mark;
 }

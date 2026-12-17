@@ -7,10 +7,12 @@ import {
   implementPrompt,
   revisionPrompt,
 } from "@/server/application/run-work-item-prompts";
+import { patternRoutingPrompt } from "@/server/application/work-item-pattern-routing-prompts";
 import { readinessPrompt } from "@/server/application/work-item-readiness-prompts";
 import { isNoOpCheck } from "@/server/domain/config-rules";
 import { claudeArgs } from "@/server/infrastructure/agent/claude-runner";
 import { ENTRY_REPLIES_FORMAT } from "@/server/infrastructure/agent/entry-replies";
+import { PATTERN_ROUTING_FORMAT } from "@/server/infrastructure/agent/pattern-routing";
 import {
   PR_TEXT_FORMAT,
   SETUP_PR_TEXT_FORMAT,
@@ -36,6 +38,7 @@ import {
   isEntryRepliesSchema,
   isInvestigationPrompt,
   isInvestigationReportSchema,
+  isPatternRoutingSchema,
   isReadinessSchema,
   isRevisionPrompt,
   isSetupPrTextSchema,
@@ -45,6 +48,7 @@ import {
   nextSession,
   noChangeConclusion,
   parseClaudeArgs,
+  patternRoutingOutput,
   prText,
   rateLimitEvent,
   readinessOutput,
@@ -65,6 +69,7 @@ import {
 import {
   READINESS_FAILED_TITLE,
   READINESS_MISSING_TEXTS,
+  ROUTING_REASONS,
 } from "./readiness-fixtures";
 import {
   AWAITING_INPUT_QUESTION,
@@ -1180,6 +1185,63 @@ describe("isReadinessSchema", () => {
 
   test("tells the shape of the pull request text apart", () => {
     expect(isReadinessSchema(PR_TEXT_FORMAT.jsonSchema)).toBe(false);
+  });
+});
+
+// サーバーのパターンの判断の頼みの文を、本物の関数で作る。偽の claude が、その区切りを読めるかを確かめるため。
+function routingPromptOf(title: string, description: string): string {
+  return patternRoutingPrompt({ title, description }, () => "n1");
+}
+
+describe("isPatternRoutingSchema", () => {
+  test("recognizes the shape of the pattern judgement", () => {
+    expect(isPatternRoutingSchema(PATTERN_ROUTING_FORMAT.jsonSchema)).toBe(
+      true,
+    );
+  });
+
+  test("tells the shape of the readiness answer apart", () => {
+    expect(isPatternRoutingSchema(READINESS_FORMAT.jsonSchema)).toBe(false);
+  });
+
+  test("is not taken for the shape of the readiness answer", () => {
+    expect(isReadinessSchema(PATTERN_ROUTING_FORMAT.jsonSchema)).toBe(false);
+  });
+});
+
+describe("patternRoutingOutput", () => {
+  test("answers that a description with a section of decisions has an open decision", () => {
+    const prompt = routingPromptOf(
+      "検索を速くする",
+      "遅い。\n\n## 決めること\n- 索引を持つか",
+    );
+
+    expect(
+      PATTERN_ROUTING_FORMAT.parse(patternRoutingOutput(prompt))?.findings,
+    ).toEqual({ openDecisions: true, unclearDoneCondition: false });
+  });
+
+  test("answers that a description without the section has none", () => {
+    const prompt = routingPromptOf("検索を速くする", "遅い。");
+
+    expect(
+      PATTERN_ROUTING_FORMAT.parse(patternRoutingOutput(prompt))?.findings,
+    ).toEqual({ openDecisions: false, unclearDoneCondition: false });
+  });
+
+  test("gives the reason of an open decision", () => {
+    const prompt = routingPromptOf("検索を速くする", "## 決めること\n- 索引");
+
+    expect(
+      PATTERN_ROUTING_FORMAT.parse(patternRoutingOutput(prompt))?.reason,
+    ).toBe(ROUTING_REASONS.open);
+  });
+
+  test("answers that nothing is open when the prompt has no description block", () => {
+    expect(
+      PATTERN_ROUTING_FORMAT.parse(patternRoutingOutput("Fix the checks."))
+        ?.findings.openDecisions,
+    ).toBe(false);
   });
 });
 

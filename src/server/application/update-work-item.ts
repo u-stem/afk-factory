@@ -4,6 +4,10 @@ import type { ProductRepository } from "@/server/application/ports/product-repos
 import type { PullRequestIntakeStore } from "@/server/application/ports/pull-request-intake-store";
 import type { RunRepository } from "@/server/application/ports/run-repository";
 import type { WorkItemRepository } from "@/server/application/ports/work-item-repository";
+import {
+  needsPatternJudgement,
+  patternMarkAfterUpdate,
+} from "@/server/domain/pattern-routing";
 import { isCanceledMidRun, latestImplementationRun } from "@/server/domain/run";
 import type { FieldError } from "@/server/domain/validation";
 import {
@@ -51,6 +55,8 @@ export type UpdateWorkItem = (
  * パターンも、送ったときだけ変える。選べるパターンかと、変えてよい状態か(`locksPattern`)は、`validateWorkItemChanges` が決める。
  * パターンを送ると、今と同じ値でも、選んだものを人にして書く。ファクトリーが選んだパターンは、タイトルか説明を変えると消える。決まりは `validateWorkItemChanges` と `applyWorkItemChanges` にある。
  * 選んだものと理由と判断の印が変わるだけの変更も、項目自身の値の変更として、更新日時を進める。
+ * 画面か CLI の入口の更新で、項目が判断を待つ状態になったら、`onJudgementWaiting` を呼ぶ。
+ * 判断の印は、文を変えない更新では、新しい更新日時に移す。MCP の入口の更新は、判断を待つことになる項目に、新しい更新日時の印を書く(`patternMarkAfterUpdate`)。
  *
  * レビューの項目は、行き先を、元の PR のリポジトリにだけ変えられる(`reviewPlacementErrors`)。プロダクトかリポジトリを変えるときだけ確かめる。見分けは、GitHub の ID で行う。
  * MCP の入口(`entry` が `mcp`)は、入力待ちの項目の、タイトルと説明を変えられない(`locked`)。人が止まりを読んで「続ける」を押した後に、続きの頼みが変わらないようにするため。
@@ -71,6 +77,8 @@ export function createUpdateWorkItem(deps: {
   /** 入力待ちから中止した項目を、開いた止まりで見分ける。 */
   readonly inputRequests: Pick<InputRequestRepository, "findOpen">;
   readonly clock: Clock;
+  /** 画面か CLI の入口の更新で、項目が判断を待つ状態になったときに呼ぶ。パターンの判断を急がせる。省くと、呼ばない。 */
+  readonly onJudgementWaiting?: () => void;
 }): UpdateWorkItem {
   return (id, input, entry = "human") => {
     // リポジトリは今のプロダクトに照らして確かめるので、確かめる前に今の項目を読む。
@@ -128,7 +136,38 @@ export function createUpdateWorkItem(deps: {
       if (errors.length > 0) return { ok: false, reason: "invalid", errors };
     }
     // bun:sqlite は同期で、このユースケースも同期で走る。読んでから書くまでに、他の書き込みは入らない。
-    deps.repository.update(id, { ...next, updatedAt: deps.clock.now() });
+    const updatedAt = deps.clock.now();
+    // 文を変えない更新は、判断の印を新しい更新日時に移す。MCP の入口の更新は、判断を起こさないよう、印を書く。
+    const patternJudgedAt = patternMarkAfterUpdate({
+      current,
+      next: { ...next, source: current.source, status: current.status },
+      entry,
+      updatedAt,
+    });
+    // タイトルか説明を変えたときだけ、文を変えた時刻を進める。種別などだけの更新では、省いて、今の値を残す。
+    const textChanged =
+      next.title !== current.title || next.description !== current.description;
+    deps.repository.update(id, {
+      ...next,
+      patternJudgedAt,
+      updatedAt,
+      ...(textChanged ? { textUpdatedAt: updatedAt } : {}),
+    });
+    // 人が文を直して、判断を待つ状態になったら、次の間隔を待たずに判断させる。MCP の入口の更新は、判断を起こさない。
+    if (
+      entry !== "mcp" &&
+      needsPatternJudgement({
+        source: current.source,
+        kind: next.kind,
+        status: current.status,
+        pattern: next.pattern,
+        patternChosenBy: next.patternChosenBy,
+        patternJudgedAt,
+        updatedAt,
+      })
+    ) {
+      deps.onJudgementWaiting?.();
+    }
     return { ok: true };
   };
 }

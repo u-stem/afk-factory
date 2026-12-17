@@ -1007,15 +1007,25 @@ describe("createCheckWorkItemReadiness", () => {
       );
     });
 
-    test.each(["error", "budget_exceeded", "timed_out"] as const)(
-      "gives the detail of %s",
+    test("gives the detail of timed_out", async () => {
+      const { check, calls } = setup({ outcome: FAILED("timed_out") });
+
+      await run(check);
+
+      expect(calls.logs[0]).toContain(
+        "outcome=timed_out duration=1234ms costUsd=unknown detail=detail",
+      );
+    });
+
+    test.each(["error", "budget_exceeded"] as const)(
+      "names %s and leaves the text of the agent out",
       async (kind) => {
         const { check, calls } = setup({ outcome: FAILED(kind) });
 
         await run(check);
 
-        expect(calls.logs[0]).toContain(
-          `outcome=${kind} duration=1234ms costUsd=unknown detail=detail`,
+        expect(calls.logs[0]).toBe(
+          `Readiness check finished: outcome=${kind} duration=1234ms costUsd=unknown`,
         );
       },
     );
@@ -1023,7 +1033,7 @@ describe("createCheckWorkItemReadiness", () => {
     test("writes the detail on one line with no control character", async () => {
       const { check, calls } = setup({
         outcome: {
-          kind: "error",
+          kind: "timed_out",
           sessionId: null,
           totalCostUsd: null,
           detail: "claude exited\nstderr\u001b[31m line",

@@ -415,6 +415,7 @@ const STORED = {
   patternChosenBy: null,
   patternReason: null,
   patternJudgedAt: null,
+  textUpdatedAt: null,
   createdAt: CREATED_AT,
   updatedAt: CREATED_AT,
 };

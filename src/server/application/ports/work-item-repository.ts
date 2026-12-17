@@ -30,6 +30,8 @@ import type {
 /** 書き換える値。タイトル、種別、説明、プロダクト、リポジトリ、原因の項目、パターンとその選び手と理由と判断の印と、更新日時。 */
 export type WorkItemUpdate = ChangedWorkItemValues & {
   readonly updatedAt: Date;
+  /** タイトルか説明を変えたときの時刻。省くと、今の値を残す。 */
+  readonly textUpdatedAt?: Date;
 };
 
 /** 並べ替えの結果。`anchor_not_found` は、直前に置く項目がないか、消してあること。 */
@@ -120,6 +122,8 @@ type StartCandidate = {
   readonly status: WorkItemStatus;
   readonly productId: string | null;
   readonly repository: string | null;
+  /** ファクトリーによるパターンの判断を、まだ待っているか(`needsPatternJudgement`)。待っている項目は、判断が済むまで着手しない。 */
+  readonly awaitsPatternJudgement: boolean;
 };
 
 /**
@@ -188,6 +192,21 @@ export interface WorkItemRepository {
    * @param readUpdatedAt 判断のために項目を読んだときの更新日時。
    */
   markPatternJudged(id: string, readUpdatedAt: Date): boolean;
+
+  /**
+   * `markPatternJudged` が書いた印を消す。判断を終えられずに止めたとき(利用の上限、サーバーの停止)に、もう一度判断できるようにする。
+   *
+   * 次のすべてに当たるときだけ消す。消したら true、当たらなければ何も書かずに false を返す。
+   * - `markPatternJudged` と同じ条件(生きている、待機中、パターンも選び手も null)
+   * - 更新日時が `readUpdatedAt` と同じである
+   * - 印が `readUpdatedAt` と同じである(別の文の印は消さない)
+   *
+   * 更新日時は変えない。
+   *
+   * @param id 項目の ID。
+   * @param readUpdatedAt 判断のために項目を読んだときの更新日時。
+   */
+  clearPatternJudged(id: string, readUpdatedAt: Date): boolean;
 
   /**
    * ファクトリーが選んだパターンを書く。選び手は `factory` にする。
