@@ -8,10 +8,12 @@ import {
   CHANGE_SIZE_KEYS,
 } from "@/server/domain/change-size";
 import { EXTENSION_PROBLEMS } from "@/server/domain/extension-issue";
-import { FLOW_PATTERN_NAMES } from "@/server/domain/flow-pattern";
+import {
+  FLOW_PATTERN_NAMES,
+  PATTERN_CHOOSERS,
+} from "@/server/domain/flow-pattern";
 import { FINDING_OUTCOMES, PRE_PR_RESULT_KEYS } from "@/server/domain/metrics";
 import { SERIES_STEPS } from "@/server/domain/metrics-series";
-import { PATTERN_CHOOSERS } from "@/server/domain/pattern-routing";
 import { POST_MERGE_PROBLEMS } from "@/server/domain/post-merge";
 import {
   PRE_PR_REVIEW_FAILURE_REASONS,

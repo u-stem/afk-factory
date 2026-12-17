@@ -1505,7 +1505,7 @@ PR が終わったとは、閉じられたか、マージされたことであ�
   - 値は `human` か `factory` である
   - 空（`NULL`）は、誰も選んでいない
   - 既存の項目は、空のままである
-  - 値の SSOT は `src/server/domain/pattern-routing.ts` の `PATTERN_CHOOSERS` である
+  - 値の SSOT は `src/server/domain/flow-pattern.ts` の `PATTERN_CHOOSERS` である
 - 人の入口が `pattern` を送ると、選んだものは `human` になる
   - 人の入口は、画面と CLI である
   - 既定のパターンを選んだときも、`human` になる

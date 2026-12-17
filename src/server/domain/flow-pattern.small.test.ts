@@ -10,6 +10,8 @@ import {
   type Gate,
   gateAfter,
   isFlowPattern,
+  isPatternChooser,
+  PATTERN_CHOOSERS,
   patternChoicesOf,
   patternHasStage,
   patternOf,
@@ -304,5 +306,19 @@ describe("gateAfter", () => {
 
   test("finds no gate in a pattern that has none", () => {
     expect(gateAfter("implementation", "prepare")).toBeUndefined();
+  });
+});
+
+describe("PATTERN_CHOOSERS", () => {
+  test("lists the human before the factory", () => {
+    expect(PATTERN_CHOOSERS).toEqual(["human", "factory"]);
+  });
+
+  test("accepts a chooser", () => {
+    expect(isPatternChooser("factory")).toBe(true);
+  });
+
+  test("rejects a value that is not a chooser", () => {
+    expect(isPatternChooser("agent")).toBe(false);
   });
 });

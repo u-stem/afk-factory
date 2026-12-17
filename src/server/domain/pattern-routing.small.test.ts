@@ -2,12 +2,9 @@ import { describe, expect, test } from "bun:test";
 
 import { patternChoicesOf } from "@/server/domain/flow-pattern";
 import {
-  isPatternChooser,
   needsPatternJudgement,
-  PATTERN_CHOOSERS,
   ROUTED_PATTERNS,
   ROUTED_SOURCES,
-  routeOf,
 } from "@/server/domain/pattern-routing";
 import {
   WORK_ITEM_SOURCES,
@@ -33,20 +30,6 @@ function candidate(
   };
 }
 
-describe("PATTERN_CHOOSERS", () => {
-  test("lists the human before the factory", () => {
-    expect(PATTERN_CHOOSERS).toEqual(["human", "factory"]);
-  });
-
-  test("accepts a chooser", () => {
-    expect(isPatternChooser("factory")).toBe(true);
-  });
-
-  test("rejects a value that is not a chooser", () => {
-    expect(isPatternChooser("agent")).toBe(false);
-  });
-});
-
 describe("ROUTED_PATTERNS", () => {
   test.each([...ROUTED_PATTERNS])(
     "is a pattern that an implementation item can choose (%s)",
@@ -63,32 +46,6 @@ describe("ROUTED_SOURCES", () => {
       expect(WORK_ITEM_SOURCES).toContain(source);
     },
   );
-});
-
-describe("routeOf", () => {
-  test("routes to implementation when nothing is unsettled", () => {
-    expect(routeOf({ openDecisions: false, unclearDoneCondition: false })).toBe(
-      "implementation",
-    );
-  });
-
-  test("routes to requirements when a decision is open", () => {
-    expect(routeOf({ openDecisions: true, unclearDoneCondition: false })).toBe(
-      "requirements_first",
-    );
-  });
-
-  test("routes to requirements when the done condition is unclear", () => {
-    expect(routeOf({ openDecisions: false, unclearDoneCondition: true })).toBe(
-      "requirements_first",
-    );
-  });
-
-  test("routes to requirements when both are unsettled", () => {
-    expect(routeOf({ openDecisions: true, unclearDoneCondition: true })).toBe(
-      "requirements_first",
-    );
-  });
 });
 
 describe("needsPatternJudgement", () => {

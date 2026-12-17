@@ -2,13 +2,11 @@ import {
   defaultPatternOf,
   type FlowPattern,
   isFlowPattern,
+  isPatternChooser,
   patternChoicesOf,
+  type PatternChooser,
 } from "@/server/domain/flow-pattern";
 import { isOneOf } from "@/server/domain/is-one-of";
-import {
-  isPatternChooser,
-  type PatternChooser,
-} from "@/server/domain/pattern-routing";
 import {
   countGraphemes,
   type FieldError,

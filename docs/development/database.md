@@ -65,7 +65,7 @@
   - 既存の行は NULL のままにして、埋め戻さない
   - NULL は、誰も選んでいないという正式な状態である
   - `pattern_chosen_by` の値は、domain が決める
-    - 値の一覧は、`src/server/domain/pattern-routing.ts` の `PATTERN_CHOOSERS` にある
+    - 値の一覧は、`src/server/domain/flow-pattern.ts` の `PATTERN_CHOOSERS` にある
   - CHECK を付けず、読み戻すときに domain で弾く（「列と制約の決まり」）
   - `pattern_judged_at` は、`updated_at` と食い違えば、文が変わったか、試みていないことを表す
     - 判断の対象かは、domain が決める（`needsPatternJudgement`）

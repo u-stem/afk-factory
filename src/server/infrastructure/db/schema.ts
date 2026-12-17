@@ -59,7 +59,7 @@ export const workItems = sqliteTable(
     // 人が選んだパターン。値は domain が決め(`flow-pattern.ts`)、CHECK を付けない(docs/development/database.md の「列と制約の決まり」)。
     // NULL なら、種別の既定のパターンを使う。人が既定と別のパターンを選んだときだけ、値を書く。
     pattern: text("pattern"),
-    // パターンを選んだもの(`human` か `factory`)。値は domain が決め(`pattern-routing.ts`)、CHECK を付けない。
+    // パターンを選んだもの(`human` か `factory`)。値は domain が決め(`flow-pattern.ts`)、CHECK を付けない。
     // NULL なら、誰も選んでいない。既存の行は NULL のまま残し、埋め戻さない。
     patternChosenBy: text("pattern_chosen_by"),
     // ファクトリーがパターンを選んだ理由の文。選んだものが `factory` のときだけ持つ。NULL なら理由がない。
