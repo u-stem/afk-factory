@@ -1756,6 +1756,14 @@ describe("renderDetail", () => {
       );
     });
 
+    test("does not tell it while the item is not paused", () => {
+      const lines = show(detail({ status: "running" }), [waiting()], [], PLAIN);
+
+      expect(lines.some((line) => line.includes("この設計で進める"))).toBe(
+        false,
+      );
+    });
+
     test("does not tell it for a pause for another reason", () => {
       const lines = show(
         detail({ status: "paused" }),

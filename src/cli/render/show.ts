@@ -207,7 +207,8 @@ function attributes(
   }
   // 要件か設計の確認を待っている項目には、承認は画面でするとだけ添える。CLI に承認の操作はない。
   // 待っているかは、画面の「要件の確認」「設計の確認」の節と同じ判断(`gateOf`)で決める。承認を断られる状態では、承認の案内を出さない。
-  const gate = gateOf(runs);
+  // 項目が一時停止であることも要る。サーバーの承認が、これも確かめるためである。
+  const gate = detail.status === "paused" ? gateOf(runs) : undefined;
   if (gate !== undefined) {
     pairs.push([
       { text: "" },

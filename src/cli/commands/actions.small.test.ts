@@ -343,6 +343,28 @@ describe("resume, given an item that waits for the approval of requirements", ()
       ].join("\n"),
     ]);
   });
+
+  test("does not say that the requirements wait for an approval when there are no requirements to approve", async () => {
+    const result = await cli(
+      ["resume", "31"],
+      routes(
+        json({
+          items: [
+            run({
+              result: "paused",
+              pauseReason: "requirements_review",
+              resumeRequested: false,
+              requirements: null,
+            }),
+          ],
+        }),
+      ),
+    );
+
+    expect(result.stderr.split("\n")[0]).toBe(
+      "afkctl: この項目はいま再開できません。",
+    );
+  });
 });
 
 describe("resume, given an item that waits for the approval of changes to the workflow files", () => {
