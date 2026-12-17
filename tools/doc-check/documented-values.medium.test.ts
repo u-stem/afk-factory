@@ -1,0 +1,286 @@
+import { describe, expect, test } from "bun:test";
+import { join } from "node:path";
+
+import { DEFAULT_URL } from "@/cli/client";
+import type { PreviousReview } from "@/server/application/ports/pull-request-review-store";
+import { rereviewPrompt } from "@/server/application/run-work-item-review-prompts";
+import { CONFIG_LIMITS } from "@/server/domain/config-rules";
+import { ISSUE_OPEN_ITEM_LIMIT } from "@/server/domain/issue-intake";
+import { REVIEW_REPORT_LIMITS } from "@/server/domain/pull-request-review";
+import { MCP_OPEN_ITEM_LIMIT } from "@/server/domain/work-item";
+import {
+  READINESS_LIMITS,
+  READINESS_MCP_LIMIT,
+} from "@/server/domain/work-item-readiness";
+import {
+  DEVELOPMENT_PORT,
+  PRODUCTION_PORT,
+  WORKTREE_PORT_COUNT,
+} from "@/server/infrastructure/listen-port";
+
+// 文書が、コードの値を写して書いた数を、コードの値から作った文と突き合わせる。
+// 文書は、人が読む数をそのまま書く。定数の名前に置き換えない。
+// 守るのは、この表に挙げた写しだけである。決まりと限界は docs/development/testing.md の「文書の数」にある。
+
+const REPO_ROOT = join(import.meta.dir, "..", "..");
+
+const MS_PER_SECOND = 1000;
+const MS_PER_HOUR = 60 * 60 * MS_PER_SECOND;
+
+const seconds = READINESS_LIMITS.timeoutMs / MS_PER_SECOND;
+const budget = READINESS_LIMITS.budgetUsd;
+const hours = READINESS_MCP_LIMIT.windowMs / MS_PER_HOUR;
+const checks = READINESS_MCP_LIMIT.calls;
+const openItems = MCP_OPEN_ITEM_LIMIT;
+const issueOpenItems = ISSUE_OPEN_ITEM_LIMIT;
+
+const production = PRODUCTION_PORT;
+const development = DEVELOPMENT_PORT;
+const firstWorktree = DEVELOPMENT_PORT + 1;
+// 本物のファクトリーのポートの最後。開発のポートの次から、worktree のポートが連続して並ぶ。
+const lastPort = DEVELOPMENT_PORT + WORKTREE_PORT_COUNT;
+
+// 文字数は、前のレビューの区切りの中の文を、実際に作って数える。
+// 指摘を上限まで並べ、どの指摘も、本文と答えを上限より長くして、切られる場合の最悪を作る。
+const PREVIOUS_REVIEW_BLOCK =
+  /<previous-review-n1>\n([\s\S]*?)\n<\/previous-review-n1>/;
+
+function longestPrevious(): PreviousReview {
+  const headSha = "c".repeat(40);
+  const findings = Array.from(
+    { length: REVIEW_REPORT_LIMITS.findings },
+    (_, index) => ({
+      path: "src/a.ts",
+      line: index + 1,
+      label: "imo" as const,
+      title: `Finding ${index}`,
+      body: "b".repeat(REVIEW_REPORT_LIMITS.findingBody),
+    }),
+  );
+  return {
+    reviewId: "review-1",
+    trusted: false,
+    // 見出しがいちばん長い種別(質問への回答)の答えを、すべての指摘に付ける。
+    answers: new Map(
+      findings.map((_finding, index) => [
+        index,
+        { kind: "answer", body: "y".repeat(5000) } as const,
+      ]),
+    ),
+    headSha,
+    report: {
+      outcome: "reviewed",
+      stopReason: null,
+      summary: "s",
+      findings,
+      unverified: [],
+      headSha,
+      mode: "read_only",
+      executed: false,
+      previous: null,
+      unstructured: false,
+      truncated: false,
+    },
+  };
+}
+
+// 前のレビューの区切りの中の長さ(コードポイント)。
+function carriedLength(trigger: "reply" | "fix"): number {
+  const text = rereviewPrompt(
+    {
+      trigger,
+      mode: "read_only",
+      previous: longestPrevious(),
+      replies: [],
+    },
+    () => "n1",
+  );
+  return Array.from(PREVIOUS_REVIEW_BLOCK.exec(text)?.[1] ?? "").length;
+}
+
+// 答えを渡さない再レビューの長さが、前のレビューの結果の上限である。
+const previousLimit = carriedLength("reply");
+// 答えを渡す再レビューは、答えの行すべての分だけ広がる。これが最悪の長さである。
+const worstLength = carriedLength("fix");
+const answersLength = worstLength - previousLimit;
+const answerLineLength = answersLength / REVIEW_REPORT_LIMITS.findings;
+
+// 文書のパスと、そこに書いてあるはずの文。文は、コードの値から作る。
+// 別の上限が同じ数を持つことがあるので、文は、その値の意味が分かる長さまで書く。
+const COPIES: ReadonlyArray<readonly [string, string]> = [
+  // 確かめの上限(`READINESS_LIMITS`、`READINESS_MCP_LIMIT`)
+  [
+    "docs/guide/cli.md",
+    `エージェントは、${seconds} 秒と ${budget} 米ドルを目安に止まります`,
+  ],
+  [
+    "docs/guide/mcp.md",
+    `${seconds} 秒と ${budget} 米ドルを超えると、エージェントを止めます`,
+  ],
+  [
+    "docs/guide/mcp.md",
+    `MCP の入口からは、${hours}時間に ${checks} 回までです`,
+  ],
+  [
+    "docs/guide/safety.md",
+    `1回が ${seconds} 秒と ${budget} 米ドルを目安に止まり`,
+  ],
+  [
+    "docs/guide/safety.md",
+    `MCP の入口から頼めるのは、${hours}時間に ${checks} 回までです`,
+  ],
+  [
+    "docs/factory/limits.md",
+    `1回の確かめは、${seconds} 秒と、${budget} 米ドルを目安に、エージェントを止める`,
+  ],
+  ["docs/factory/limits.md", `直近 ${hours} 時間に、${checks} 回までである`],
+  [
+    "docs/factory/limits.md",
+    `答えまで ${seconds} 秒近くかかるので、サーバーは待ちの時間の上限を外す`,
+  ],
+  [
+    "docs/development/entries.md",
+    `${hours}時間に ${checks} 回までで、超えたら \`too_many_checks\` の失敗を返す`,
+  ],
+  [
+    "docs/factory/pipeline.md",
+    `時間の上限（${seconds} 秒）に達した: \`timed_out\``,
+  ],
+
+  // MCP の入口から足せる、終わっていない項目の上限(`MCP_OPEN_ITEM_LIMIT`)
+  [
+    "docs/guide/mcp.md",
+    `MCP の入口から足した、終わっていない作業項目は、${openItems} 件までです`,
+  ],
+  [
+    "docs/guide/mcp.md",
+    `${openItems} 件に達すると、\`add_work_item\` は \`too_many_open_items\``,
+  ],
+  [
+    "docs/factory/limits.md",
+    `MCP の入口から足した、終わっていない項目の上限（${openItems}件）`,
+  ],
+
+  // Issue から足せる、終わっていない項目の上限(`ISSUE_OPEN_ITEM_LIMIT`)
+  [
+    "docs/guide/issues.md",
+    `Issue から足した、終わっていない作業項目は、${issueOpenItems}件までです`,
+  ],
+  [
+    "docs/factory/limits.md",
+    `Issue から足した、終わっていない作業項目は、${issueOpenItems}件までにする`,
+  ],
+
+  // サーバーのポート(`listen-port.ts`)
+  ["CLAUDE.md", `本物のファクトリーのポート（${production} から ${lastPort}）`],
+  [
+    "docs/development/ui-check.md",
+    `本物のファクトリーのポート（${production} から ${lastPort}）`,
+  ],
+  [
+    "docs/development/testing.md",
+    `本物のポート（${production} から ${lastPort}）を避ける`,
+  ],
+  [
+    "docs/guide/running.md",
+    `\`bun start\` は \`http://127.0.0.1:${production}\` で待ち受けます`,
+  ],
+  [
+    "docs/guide/running.md",
+    `メインの checkout では \`http://127.0.0.1:${development}\` で待ち受けます`,
+  ],
+  [
+    "docs/guide/running.md",
+    `git の worktree では ${firstWorktree} から ${lastPort} の最初の空きポートで待ち受けます`,
+  ],
+  [
+    "docs/guide/running.md",
+    `\`bun start\` は、${production} が使用中なら止まります`,
+  ],
+  [
+    "docs/guide/running.md",
+    `メインの checkout の \`bun dev\` は、${development} が使用中なら止まります`,
+  ],
+  [
+    "docs/guide/running.md",
+    `git の worktree の \`bun dev\` は、${firstWorktree} から ${lastPort} のすべてが使用中のときだけ止まります`,
+  ],
+  [
+    "docs/guide/notifications.md",
+    `\`bun start\`（${production}）と \`bun dev\`（${development} など）`,
+  ],
+  [
+    "docs/guide/mcp.md",
+    `claude mcp add --transport http --scope user afk-factory http://127.0.0.1:${production}/mcp`,
+  ],
+  ["docs/guide/mcp.md", `\`${production}\` は \`bun start\` のポートです`],
+  [
+    "docs/guide/cli.md",
+    `接続先の既定は \`http://127.0.0.1:${production}\`（\`bun start\` のポート）です`,
+  ],
+  [
+    "docs/guide/cli.md",
+    `AFK_FACTORY_URL=http://127.0.0.1:${development} afkctl list`,
+  ],
+  [
+    "docs/ui/principles.md",
+    `サイトのオリジン（\`127.0.0.1:${development}\` など）`,
+  ],
+
+  // 設定のファイルの上限(`CONFIG_LIMITS`)
+  [
+    "docs/factory/pipeline.md",
+    `コマンドは、印字できる ASCII の1行で、${CONFIG_LIMITS.commandLength} 字までである`,
+  ],
+  [
+    "docs/factory/pipeline.md",
+    `\`setup\` は ${CONFIG_LIMITS.setupCommands} 件まで、\`checks\` は ${CONFIG_LIMITS.checks} 件まで、\`protectedPaths\` は ${CONFIG_LIMITS.protectedPaths} 件まで`,
+  ],
+  [
+    "docs/factory/pipeline.md",
+    `だけの ${CONFIG_LIMITS.checkNameLength} 字までで、重ならない`,
+  ],
+  [
+    "docs/factory/pipeline.md",
+    `パスは、制御文字を含まない ${CONFIG_LIMITS.pathLength} 字まで`,
+  ],
+
+  // 再レビューに渡す、前のレビューの結果の長さ(`run-work-item-review-prompts.ts`)
+  [
+    "docs/factory/limits.md",
+    `再レビューに渡す、前のレビューの結果は、${previousLimit}字までにする`,
+  ],
+  [
+    "docs/factory/limits.md",
+    `最悪の場合の前のレビューの区切りは、${worstLength}字である`,
+  ],
+  [
+    "docs/factory/limits.md",
+    `${previousLimit}字と、指摘${REVIEW_REPORT_LIMITS.findings}件の答えの行の合計${answersLength}字を足した値である`,
+  ],
+  ["docs/factory/limits.md", `改行1字で、${answerLineLength}字である`],
+];
+
+const documents = new Map(
+  await Promise.all(
+    [...new Set(COPIES.map(([path]) => path))].map(
+      async (path) =>
+        [path, await Bun.file(join(REPO_ROOT, path)).text()] as const,
+    ),
+  ),
+);
+
+describe("the values that documents copy from the code", () => {
+  test.each(COPIES.map(([path, sentence]) => [path, sentence]))(
+    "%s says: %s",
+    (path, sentence) => {
+      expect(documents.get(path ?? "")).toContain(sentence);
+    },
+  );
+});
+
+describe("the default URL of the CLI", () => {
+  test("points at the production port", () => {
+    expect(DEFAULT_URL).toBe(`http://127.0.0.1:${production}`);
+  });
+});

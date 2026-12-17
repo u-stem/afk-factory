@@ -158,6 +158,34 @@ NODE_ENV=production PORT=23999 \
   - 子の箇条書きにするか、兄弟の箇条書きにするかの選び方
   - バッククォートの数が合わない行で、`<!--` をコメントの始まりと取り違えること
 
+## 文書の数
+
+コードの値を写した文書の数が、コードと食い違わないかを、2つのテストが確かめる。
+
+- 文書は、人が読む数をそのまま書く
+  - 定数の名前に置き換えない
+- `tools/doc-check/documented-values.medium.test.ts` が、文書の文を確かめる
+  - 表の1行は、文書のパスと、コードの値から作った文である
+  - 文書がその文を含まなければ、失敗する
+  - 文は、別の上限が同じ数を持っても取り違えない長さまで書く
+  - 文書の文を直すときは、表の文も揃えて直す
+- 確かめる値は、次のとおりである
+  - 足す前の確かめの上限（`READINESS_LIMITS` と `READINESS_MCP_LIMIT`）
+  - MCP と Issue から足せる、終わっていない項目の上限
+  - サーバーのポート（`src/server/infrastructure/listen-port.ts`）
+  - 設定のファイルの上限（`CONFIG_LIMITS`）の、`docs/factory/pipeline.md` の写し
+  - 再レビューに渡す、前のレビューの結果の長さ
+    - 定数は読まず、最大の入力から再レビューの頼みを作って数える
+    - 文面の字数が変わっても、`docs/factory/limits.md` の数との差が出る
+- 確かめる写しは、表に挙げたものだけである
+  - 表にない写しは、確かめない
+  - 数を写す文書を足したら、表にも足す
+- `tools/doc-check/version-pins.medium.test.ts` が、CLAUDE.md の固定した版を確かめる
+  - `package.json` の固定した依存と `overrides` の版が、CLAUDE.md の文と同じである
+  - `@types/bun` の版が、`mise.toml` の Bun と同じである
+  - 固定した版を足したら、このテストにも足す
+- `check_work_item` と `add_work_item` の説明は、定数から作るので、別に確かめない
+
 ## 文書の書き方
 
 `tools/doc-check/textlint.medium.test.ts` が、文書の書き方が決まりに合っているかを確かめる。

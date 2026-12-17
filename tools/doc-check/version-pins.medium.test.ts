@@ -1,0 +1,73 @@
+import { describe, expect, test } from "bun:test";
+import { join } from "node:path";
+
+import { z } from "zod";
+
+// CLAUDE.md が書く、固定した版が、package.json と mise.toml の実際の版と合っているかを確かめる。
+// 守るのは、ここに挙げた版だけである。決まりと限界は docs/development/testing.md の「文書の数」にある。
+
+const REPO_ROOT = join(import.meta.dir, "..", "..");
+
+const versions = z.record(z.string(), z.string());
+const packageSchema = z.object({
+  dependencies: versions,
+  devDependencies: versions,
+  overrides: versions,
+});
+const miseSchema = z.object({ tools: z.object({ bun: z.string() }) });
+
+const pkg = packageSchema.parse(
+  await Bun.file(join(REPO_ROOT, "package.json")).json(),
+);
+const mise = miseSchema.parse(
+  Bun.TOML.parse(await Bun.file(join(REPO_ROOT, "mise.toml")).text()),
+);
+const claudeMd = await Bun.file(join(REPO_ROOT, "CLAUDE.md")).text();
+
+const dependencies = { ...pkg.dependencies, ...pkg.devDependencies };
+
+// 依存の版。範囲の印(`^` など)を付けず、版そのものを書いて固定している。
+function dependencyVersion(name: string): string {
+  return dependencies[name] ?? "(not a dependency)";
+}
+
+function overrideVersion(name: string): string {
+  return pkg.overrides[name] ?? "(not overridden)";
+}
+
+describe("the versions that CLAUDE.md says are pinned", () => {
+  test("pins @tanstack/react-router", () => {
+    expect(claudeMd).toContain(
+      `- \`@tanstack/react-router\` は ${dependencyVersion("@tanstack/react-router")} に固定している`,
+    );
+  });
+
+  test("pins @git-diff-view/react", () => {
+    expect(claudeMd).toContain(
+      `- \`@git-diff-view/react\` と \`@git-diff-view/file\` は ${dependencyVersion("@git-diff-view/react")} に固定している`,
+    );
+  });
+
+  test("pins @git-diff-view/file to the version of @git-diff-view/react", () => {
+    expect(dependencyVersion("@git-diff-view/file")).toBe(
+      dependencyVersion("@git-diff-view/react"),
+    );
+  });
+
+  test.each([
+    ["esbuild", "- esbuild は、`package.json` の `overrides` で"],
+    [
+      "postcss-selector-parser",
+      "- postcss-selector-parser は、`package.json` の `overrides` で",
+    ],
+    ["glob", "- glob は、`package.json` の `overrides` で"],
+  ])("pins the override of %s", (name, lead) => {
+    expect(claudeMd).toContain(
+      `${lead} ${overrideVersion(name ?? "")} に固定している`,
+    );
+  });
+
+  test("keeps the version of @types/bun equal to the Bun of mise.toml", () => {
+    expect(dependencyVersion("@types/bun")).toBe(mise.tools.bun);
+  });
+});
