@@ -4035,10 +4035,12 @@ PR を作らず、何も push しない。
     - 1つの下書きは、15分以上空けて読む
     - 書いてから30日を過ぎた下書きは、読まない（`REVIEW_DRAFT_WATCH_MS`）
 - 書く前の確かめは、次の順に行う
-  1. 試せるかを決める（`canTryReviewPost`）
+  1. この回で扱うかを決める（`isReviewPostDue`）
      - 断られた投稿は、5分以上空けて、3回までである
      - 回数の上限に当たった投稿は、回数に数えない
-     - もう確かめないと決めた、結果が分からない投稿は、試さない
+     - もう確かめないと決めた、結果が分からない投稿は、扱わない
+     - 書く権利を渡してよいかは、別に決める（`canBeginReviewPost`）
+       - 結果が分からない記録（`unknown`）には、渡さない
   2. 結果が分からない記録（`unknown`）は、GitHub のレビューを読んで、印を探す
      - 見つかれば、書けたことにして、読み戻しに進む
      - 全部を読めて、見つからなければ、確かに書かれていないとして、`failed`（`rejected`）にする
@@ -4299,24 +4301,39 @@ PR を作らず、何も push しない。
   - `failed`: 断られた
   - `unknown`: 結果が分からない
 - 状態の移り変わりは、次のとおりである
+  - 動きの表は、`REVIEW_POST_TRANSITIONS` にある
+    - 場所は `src/server/domain/post-transition.ts` である
+    - 保存先は、表の出発点の状態の行にだけ書く
   - 記録なし → `posting`: 書く前の確かめを通った
   - 記録なし → `held`、`skipped`: 関所が止めたか、書くのをやめた
+  - 記録なし → `waiting_pending_review`: 利用者の未送信のレビューがある
   - `skipped` → 記録なし: 人が「GitHub に投稿する」を頼んだ
     - 理由が `before_enabled`、`window_expired`、`waiting_expired` のときだけである
     - 見張りが、書き直す
-  - 記録なし → `waiting_pending_review`: 利用者の未送信のレビューがある
   - `waiting_pending_review` → `posting`: 未送信のレビューがなくなった
-  - `waiting_pending_review` → `skipped`: PR が閉じたなど、書くのをやめた
+  - `waiting_pending_review` → `held`、`skipped`: 関所が止めたか、書くのをやめた
+    - 書くのをやめる例は、PR が閉じたことである
+  - `waiting_pending_review` のまま: 待ちを書き直した
+    - 書き換えるのは、理由と時刻だけである
+    - 試した回数は、変えない
   - `posting` → `posted`、`posted_draft`: 書けた
   - `posting` → `failed`: 確かに断られた
   - `posting` → `unknown`: 結果が分からない、または15分を過ぎた
+  - `posting` → `waiting_pending_review`: 未送信のレビューが既にあると断られた
+    - 何も書かれていないので、試した回数を1つ戻す
   - `unknown` → `posted`、`posted_draft`: 印が見つかった
   - `unknown` → `failed`: 確かに書かれていない
   - `unknown` のまま: 期間を過ぎて、もう確かめない（`unknown_expired`）
+  - `unknown` から `posting` へは、直接進めない
+    - 先に、`failed` にして、書かれていないと確かめる
   - `failed` → `posting`: 5分以上空けて、3回までの中で試し直す
-  - `failed` → `skipped`: 期間を過ぎた
+  - `failed` → `held`、`skipped`: 関所が止めたか、書くのをやめた
+    - 書くのをやめる例は、期間を過ぎたことである
   - `posted_draft` → `posted`: 利用者が送った
   - `posted_draft` → `discarded`: 利用者が捨てた
+- 返信の投稿とは、結果が分からない記録の行き先が違う
+  - 返信の投稿は、書かれたかを確かめられない
+  - 動きは、「GitHub への返信の投稿」の「投稿は1回まで」にある
 - 書いたレビューの本文と、行のコメントは、受け取りの対象から外す
   - 印と、記録したノードの ID で見分ける（[change-requests.md](../guide/change-requests.md) の「受け取る条件」）
 
@@ -6060,6 +6077,24 @@ PR は作らず、題は変えない。
   - 書き換える前も、書き換えた後も、権利は二度と渡さない
   - 書き換えは、回数の上限で問い合わせを控えている間も行う
     - 記録を書き換えるだけで、GitHub は呼ばないため
+- 状態の移り変わりは、次のとおりである
+  - 動きの表は、`REPLY_POST_TRANSITIONS` にある
+    - 場所は `src/server/domain/post-transition.ts` である
+    - 保存先は、表の出発点の状態の行にだけ書く
+  - 記録なし → `posting`: 権利を取った
+  - 記録なし → `held`、`skipped`: 関所が止めたか、書くのをやめた
+  - `posting` → `posted`: 書けた
+  - `posting` → `failed`: 断られたか、結果が分からない
+  - `posting` → `failed`（`unknown_outcome`）: 15分を過ぎた
+  - `failed` → `posting`: 確かに書かれていないとき、試し直す
+    - 5分以上空けて、3回までである
+    - 回数の上限に当たったものは、回数に数えない
+  - `failed` → `held`、`skipped`: 確かに書かれていないとき、関所が止めたか、書くのをやめた
+  - `failed`（`unknown_outcome`）は、終わりである
+    - 動かさず、試し直さない
+- レビューの投稿とは、結果が分からない記録の行き先が違う
+  - レビューの投稿は、結果が分からない記録を `unknown` に残し、あとで確かめる
+  - 返信は、印が投稿ごとに違わないので、書かれたかを確かめられない
 - 試し直すときも、関所を、もう一度通す
 - 書く直前に、PR の状態と先頭を、もう一度読む（`readPullRequestHead`）
   - 最初に PR を読んでから書くまでに、待ちと、ほかの書き込みを挟むため

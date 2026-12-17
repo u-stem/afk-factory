@@ -1243,14 +1243,16 @@ PR 前のレビュー（[pipeline.md](./pipeline.md) の「PR 前のレビュー
 ### レビューの投稿の上限
 
 - レビューの結果は、終わってから3日以内のものだけ投稿する
-  - 値の SSOT は `src/server/domain/review-post.ts` の `REVIEW_POST_WINDOW_MS` である
+  - 値の SSOT は `src/server/domain/post-attempt.ts` の `POST_WINDOW_MS` である
+  - レビューの側の名前は、`review-post.ts` の `REVIEW_POST_WINDOW_MS` である
+  - 返信の投稿と、同じ値である（下の「返信の投稿の上限」）
   - 過ぎたものは、書かずに、期間を過ぎたことを記録する
 - 確かに断られた投稿は、3回まで試す（最初の1回を含む）
-  - 値の SSOT は、同じファイルの `MAX_REVIEW_POST_ATTEMPTS` である
-  - 試し直すまでに、5分以上空ける（`REVIEW_POST_RETRY_DELAY_MS`）
+  - 値の SSOT は、`post-attempt.ts` の `MAX_POST_ATTEMPTS` である
+  - 試し直すまでに、5分以上空ける（`POST_RETRY_DELAY_MS`）
   - GitHub の回数の上限に当たった投稿は、回数に数えない
 - 書き込みの途中の記録は、15分を過ぎたら、結果が分からないものにする
-  - 値の SSOT は、同じファイルの `STALE_REVIEW_POSTING_MS` である
+  - 値の SSOT は、`post-attempt.ts` の `STALE_POSTING_MS` である
 - 1つのレビューに書く行のコメントは、20件までにする
   - 値の SSOT は、同じファイルの `MAX_REVIEW_INLINE_COMMENTS` である
 - レビューの本文は、60000字までにする
@@ -1276,6 +1278,27 @@ PR 前のレビュー（[pipeline.md](./pipeline.md) の「PR 前のレビュー
 - GitHub の回数の上限に当たったら、その回を終え、10分、問い合わせを控える
 - 設定にはしない
   - MCP の入口から、変えられないようにするため
+
+### 返信の投稿の上限
+
+- 返信は、実行が終わってから3日以内のものだけ投稿する
+  - 値の SSOT は `src/server/domain/post-attempt.ts` の `POST_WINDOW_MS` である
+  - レビューの投稿と、同じ値である
+  - 過ぎたものは、書かない
+- 確かに断られた投稿は、3回まで試す（最初の1回を含む）
+  - 値の SSOT は、同じファイルの `MAX_POST_ATTEMPTS` である
+  - 試し直すまでに、5分以上空ける（`POST_RETRY_DELAY_MS`）
+  - GitHub の回数の上限に当たった投稿は、回数に数えない
+  - 結果が分からない投稿は、試し直さない
+- 書き込みの途中の記録は、15分を過ぎたら、結果が分からないものにする
+  - 値の SSOT は、同じファイルの `STALE_POSTING_MS` である
+- スレッドの解決も、同じ回数と間で試し直す
+  - 結果が分からないときも、試し直す
+  - 読んでいない返信を待つ間は、回数に数えない
+- 1回の回に書く数と、書く間は、レビューの投稿と同じである
+  - 値は、`github-write-round.ts` の次の定数である
+    - `MAX_WRITES_PER_ROUND`
+    - `WRITE_PAUSE_MS`
 
 ### 自動の再レビューの上限
 
