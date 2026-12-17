@@ -40,6 +40,28 @@ describe("createBackoff", () => {
     );
   });
 
+  test("counts the backoff from the time of the start call", () => {
+    const clock = clockAt();
+    const backoff = createBackoff(clock);
+    clock.set(START.getTime() + 5_000);
+    backoff.start();
+
+    expect(
+      backoff.isActive(START.getTime() + 5_000 + RATE_LIMIT_BACKOFF_MS - 1),
+    ).toBe(true);
+  });
+
+  test("ends the backoff at the end of the length counted from the start call", () => {
+    const clock = clockAt();
+    const backoff = createBackoff(clock);
+    clock.set(START.getTime() + 5_000);
+    backoff.start();
+
+    expect(
+      backoff.isActive(START.getTime() + 5_000 + RATE_LIMIT_BACKOFF_MS),
+    ).toBe(false);
+  });
+
   test("is not active when the backoff ends", () => {
     const backoff = createBackoff(clockAt());
     backoff.start();
