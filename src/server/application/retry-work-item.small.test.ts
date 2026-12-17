@@ -262,6 +262,24 @@ describe("createRetryWorkItem", () => {
     ]);
   });
 
+  test("does not reset the pattern judgement when the MCP entry retries", async () => {
+    const { retry, changes } = setUp();
+
+    await retry("item-1", "mcp");
+
+    expect(changes.map((change) => change.resetPatternJudgement)).toEqual([
+      undefined,
+    ]);
+  });
+
+  test("still moves the item back to todo when the MCP entry retries", async () => {
+    const { retry, statuses } = setUp();
+
+    await retry("item-1", "mcp");
+
+    expect(statuses).toEqual([["item-1", "failed", "todo"]]);
+  });
+
   test.each(["awaiting_input", "canceled"] satisfies WorkItemStatus[])(
     "closes the open stop that waits for input when a %s item is retried",
     async (status) => {
