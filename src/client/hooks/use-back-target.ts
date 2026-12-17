@@ -7,10 +7,9 @@ import { useEffect, useSyncExternalStore } from "react";
 
 import {
   type BackTarget,
-  consumeUnlinkMark,
   type HistoryEntry,
-  linkPreviousScreen,
   type PreviousScreen,
+  recordNavigationStart,
   resolveBackTarget,
   retitleScreens,
   screenKey,
@@ -103,6 +102,7 @@ export function unlinkNextScreen(pathname: string): void {
  * 移り始め(`subscribeNavigationStart`)に記録する。このときは、まだ前の画面が出ていて、その名前を覚えているため。
  * 置き換え(`redirect`)が起きる移動では、2度記録する。置き換える前の先は、置き換えで履歴の項目の鍵が替わるので使われず、
  * 置き換えた後の先に、移る前の画面が結び付く。どちらも、移る前の画面は変わらない。
+ * 置き換える前の先の鍵に結び付けた記録は、使われないまま `previousScreens` に残る。読み込み直すまで消えないが、害はなく、小さい。
  */
 export function useTrackPreviousScreens(): void {
   const router = useRouter();
@@ -113,29 +113,24 @@ export function useTrackPreviousScreens(): void {
         const from =
           fromLocation === undefined ? undefined : toEntry(fromLocation);
         const to = toEntry(toLocation);
-        // 新しく開くときは、ルーターがブラウザの履歴へ書き込むのを次のマイクロタスクまで遅らせるので、
-        // ブラウザはまだ今の項目を表示している。移る先の項目を表示しているなら、履歴をたどって着いた。
-        const traversal = to.key !== undefined && to.key === shownEntryKey();
-        const { unlinked, mark } = consumeUnlinkMark(
+        const { mark, changed } = recordNavigationStart(
+          previousScreens,
           unlinkedPath,
-          toLocation.pathname,
+          {
+            from,
+            to,
+            toPathname: toLocation.pathname,
+            // 新しく開くときは、ルーターがブラウザの履歴へ書き込むのを次のマイクロタスクまで遅らせるので、
+            // ブラウザはまだ今の項目を表示している。移る先の項目を表示しているなら、履歴をたどって着いた。
+            traversal: to.key !== undefined && to.key === shownEntryKey(),
+            fromTitle: currentTitle,
+            sameScreen:
+              fromLocation !== undefined &&
+              screenOf(router, fromLocation) === screenOf(router, toLocation),
+          },
         );
         unlinkedPath = mark;
-        const update = linkPreviousScreen(
-          from,
-          { ...to, traversal, unlinked },
-          currentTitle,
-          from?.key === undefined ? undefined : previousScreens.get(from.key),
-          fromLocation !== undefined &&
-            screenOf(router, fromLocation) === screenOf(router, toLocation),
-        );
-        if (update === undefined) return;
-        if (update.previous === undefined) {
-          previousScreens.delete(update.key);
-        } else {
-          previousScreens.set(update.key, update.previous);
-        }
-        for (const listener of listeners) listener();
+        if (changed) for (const listener of listeners) listener();
       }),
     [router],
   );

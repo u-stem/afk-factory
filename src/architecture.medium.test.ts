@@ -146,6 +146,38 @@ const OPEN_STRING_LISTS: ReadonlyMap<string, string> = new Map([
 const DOMAIN_SOURCE_FILE =
   /^server\/domain\/(?:(?!.*\.test(?:-support)?\.)[^/]+)\.ts$/;
 
+// ルーターの `onBeforeNavigate` は、置き換え(`redirect`)が1度起きると、二度と出なくなる。
+// 画面の移り始めは、`subscribeNavigationStart`(`onBeforeLoad`)で受け取る。
+const NAVIGATION_EVENT = /\bonBeforeNavigate\b/;
+
+// 名前を書いてよいのは、その理由を説明する、`subscribeNavigationStart` とそのテストだけである。
+const NAVIGATION_EVENT_ALLOWED = new Set([
+  "client/lib/navigation-start.ts",
+  "client/lib/navigation-start.small.test.ts",
+]);
+
+function usesNavigationEvent(source: string): boolean {
+  return NAVIGATION_EVENT.test(source);
+}
+
+describe("usesNavigationEvent", () => {
+  test("finds a subscription to the event", () => {
+    expect(
+      usesNavigationEvent('router.subscribe("onBeforeNavigate", () => {});'),
+    ).toBe(true);
+  });
+
+  test("ignores the event that replaces it", () => {
+    expect(usesNavigationEvent('router.subscribe("onBeforeLoad", fn);')).toBe(
+      false,
+    );
+  });
+
+  test("ignores a longer name that only contains it", () => {
+    expect(usesNavigationEvent("const onBeforeNavigateAll = 1;")).toBe(false);
+  });
+});
+
 describe("findLooseStringLists", () => {
   test.each([
     ["const", 'const NAMES: readonly string[] = ["a"];'],
@@ -302,6 +334,22 @@ describe("repository", () => {
       if (path === THIS_FILE) continue;
       const source = await Bun.file(`${import.meta.dir}/${path}`).text();
       if (disablesArchitectureRule(source)) offenders.push(path);
+    }
+    expect(offenders).toEqual([]);
+  });
+
+  test("the client subscribes to navigation starts only through subscribeNavigationStart", async () => {
+    const offenders: string[] = [];
+    for (const path of listSourceFiles()) {
+      if (!path.startsWith("client/") || NAVIGATION_EVENT_ALLOWED.has(path)) {
+        continue;
+      }
+      const source = await Bun.file(`${import.meta.dir}/${path}`).text();
+      if (usesNavigationEvent(source)) {
+        offenders.push(
+          `${path}: use subscribeNavigationStart (src/client/lib/navigation-start.ts) instead of onBeforeNavigate; the router stops emitting onBeforeNavigate for good after the first redirect`,
+        );
+      }
     }
     expect(offenders).toEqual([]);
   });

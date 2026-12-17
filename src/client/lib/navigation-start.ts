@@ -7,7 +7,8 @@ export type NavigationStart = RouterEvents["onBeforeLoad"];
  * 画面の移り始めを受け取る。移り始めには、まだ前の画面が出ている。
  *
  * `onBeforeNavigate` は使わない。ルーターは、置き換え(`redirect`)が1度起きると、
- * 内部の印(`stores.redirect`)を消さないため、その後の移動では、このイベントを二度と出さない(1.170.18 で確認)。
+ * 内部の印(`stores.redirect`)を消さないため、その後の移動では、このイベントを二度と出さない。
+ * `@tanstack/react-router` 1.170.18 が引き込む `@tanstack/router-core` 1.171.15 で確認した。
  * `onBeforeLoad` は、同じ場所で、同じ中身で、その印に関わらず出る。
  *
  * 置き換えが起きる移動では、移る先を変えて2度知らせる(置き換える前の先、置き換えた後の先)。
