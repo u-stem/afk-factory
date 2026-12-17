@@ -110,6 +110,8 @@ describe("the arguments that the real runner passes, read by the fake claude", (
   });
 
   // 偽の claude が持つ引数の名前と、本物がどれかの形で渡す引数の名前が、過不足なく同じである。
+  // 限界: 本物の側は、`VARIANTS` が作る引数だけである。
+  // `claudeArgs` に、条件つきの新しい引数を足したら、それを渡す形を `VARIANTS` にも足す。
   test("knows every argument that the real runner passes, and no other", () => {
     const real = new Set(
       VARIANTS.flatMap(([, overrides]) =>

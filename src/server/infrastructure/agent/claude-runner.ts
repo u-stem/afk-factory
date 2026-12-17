@@ -67,26 +67,20 @@ function expectedFor(request: AgentRequest): ExpectedInit {
   };
 }
 
-// 起動引数。
-// `--setting-sources ""` と `CLAUDE_CODE_DISABLE_CLAUDE_MDS`、`CLAUDE_CODE_DISABLE_AUTO_MEMORY` で、利用者の設定、CLAUDE.md、メモリを読ませない。
-// 道具と権限のモードは、`system/init` と突き合わせる値をそのまま渡す。渡す値と比べる値を1か所で決めるため。
-// 本体の deny の規則は、`--disallowedTools` でも渡す。設定のファイルの deny と同じ規則を、起動の引数でも固定するため。
-// `--disallowedTools` は、続く値をいくつでも飲み込む。直後に別の引数が続く位置に置き、規則がないときは引数ごと省く。
-// 道具を1つも渡さない起動(PR の本文、修正依頼の答え)は、フックをすべて切る設定のファイルを渡す。
-// 止められる道具の呼び出しがなく、構造化した出力の内部の道具を止められたり、起動と終わりのフックが動いたりするため。
-// 同じ起動には、MCP の設定も渡さない。`--tools` が絞るのは組み込みの道具だけで、MCP の道具は残るため。
-// `--strict-mcp-config` は残すので、渡さなければ、MCP サーバーは1つもつながらない。
-// 読むだけの起動(`readOnly`)は、MCP の設定を、GitHub を読むサーバーだけの設定のファイルから渡し、フックもすべて切る。
-// 本体のほかの段が持つ MCP サーバーとフックを、読むだけの起動に渡さないため。
-// 読むだけの起動でも、期待する MCP サーバーがなければ(`expected.mcpServers` が空)、MCP の設定は渡さない。PR 前のレビューのように、GitHub も読ませない起動のためである。
-// モデルと effort(`model`、`effort`)は、選んだときだけ、`--max-budget-usd` の直後に渡す。選ばなければ、引数ごと省く。
-// 続けない起動(`persistSession` が false)には、`--no-session-persistence` を渡す。セッションの記録をディスクに残させないため。
-// プロンプトは最後に `--` の後ろに置く。値を取る引数(`--mcp-config` など)が、続く値を飲み込むため。
 /**
  * claude の起動引数を作る。
  *
- * 偽の claude(`tools/ui-check/fake-claude.ts`)の引数の読みが、これに追いついているかを、テストが確かめるために export する。
- * knip は `src/` しか見ないので、`@public` で、未使用の出力としないよう伝える。
+ * - `--setting-sources ""` と `CLAUDE_CODE_DISABLE_CLAUDE_MDS`、`CLAUDE_CODE_DISABLE_AUTO_MEMORY` で、利用者の設定、CLAUDE.md、メモリを読ませない
+ * - 道具と権限のモードは、`system/init` と突き合わせる値をそのまま渡す。渡す値と比べる値を1か所で決めるため
+ * - 本体の deny の規則は、`--disallowedTools` でも渡す。設定のファイルの deny と同じ規則を、起動の引数でも固定するため
+ * - `--disallowedTools` は、続く値をいくつでも飲み込む。直後に別の引数が続く位置に置き、規則がないときは引数ごと省く
+ * - 道具を1つも渡さない起動(PR の本文、修正依頼の答え)は、フックをすべて切る設定のファイルを渡す。止められる道具の呼び出しがなく、構造化した出力の内部の道具を止められたり、起動と終わりのフックが動いたりするため
+ * - 同じ起動には、MCP の設定も渡さない。`--tools` が絞るのは組み込みの道具だけで、MCP の道具は残るため。`--strict-mcp-config` は残すので、渡さなければ、MCP サーバーは1つもつながらない
+ * - 読むだけの起動(`readOnly`)は、MCP の設定を、GitHub を読むサーバーだけの設定のファイルから渡し、フックもすべて切る。本体のほかの段が持つ MCP サーバーとフックを、読むだけの起動に渡さないため
+ * - 読むだけの起動でも、期待する MCP サーバーがなければ(`expected.mcpServers` が空)、MCP の設定は渡さない。PR 前のレビューのように、GitHub も読ませない起動のためである
+ * - モデルと effort(`model`、`effort`)は、選んだときだけ、`--max-budget-usd` の直後に渡す。選ばなければ、引数ごと省く
+ * - 続けない起動(`persistSession` が false)には、`--no-session-persistence` を渡す。セッションの記録をディスクに残させないため
+ * - プロンプトは最後に `--` の後ろに置く。値を取る引数(`--mcp-config` など)が、続く値を飲み込むため
  *
  * @public
  * @param command 実行する claude のパスか名前。

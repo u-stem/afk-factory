@@ -133,12 +133,10 @@ const workflowSchema = z
     canApproveReviews: answer.can_approve_pull_request_reviews,
   }));
 
-// classic なブランチの保護のルールを、名前の形だけ読む。GitHub の1ページの上限の 100 件までを、1回で読む。
 /**
- * ブランチの保護のルールを読む問い合わせ。
+ * classic なブランチの保護のルールを、名前の形だけ読む問い合わせ。
  *
- * 偽の gh(`tools/ui-check/fake-gh.ts`)が、完全一致で見分けるために export する。
- * knip は `src/` しか見ないので、`@public` で、未使用の出力としないよう伝える。
+ * GitHub の1ページの上限の 100 件までを、1回で読む。
  *
  * @public
  */

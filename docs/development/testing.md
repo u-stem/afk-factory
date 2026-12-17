@@ -244,11 +244,17 @@ CI は `bun ui-check` を流さないので、型とテストで落とす。
   - ルートの名前、本文、応答の項目が変わると、型検査が落ちる
 - 偽の `gh` は、問い合わせの文を、本物の文との完全一致で見分ける
   - 文は、本物のアダプター（`src/server/infrastructure/gh/`）が export する
-  - 使うのが `tools/` だけなので、export には `@public` を付ける
+  - 偽物と、偽物のテストだけが使うので、export には `@public` を付ける
     - knip は `tools/ui-check/` を入口に数えないため
-  - どの文も、見分けの1つにしか当たらない
+    - `claude-runner.ts` の `claudeArgs` も、同じ理由で `@public` を付けている
+  - どの文も、見分けの表（`GRAPHQL_ROUTES`）の1行にしか当たらない
   - `tools/ui-check/fake-gh-queries.small.test.ts` が、それを確かめる
-  - アダプターが問い合わせを足して export すると、同じテストが落ちる
+  - `tools/ui-check/fake-gh-queries.medium.test.ts` が、足し忘れを見つける
+    - `gh/` の下のファイルを自分で探して読み込む
+    - export された `*QUERY` の文字列が、偽の `gh` の一覧にないと、落ちる
+  - 見つけられないものは、`export` していない問い合わせである
+  - 関数で作る問い合わせ（`queryOf`、`contentsQuery`）も、見つけられない
+    - この2つは、契約のテストと `bun ui-check` が見つける
 - 偽の `gh` の答えは、本物のアダプターに読ませて確かめる
   - 本物のアダプターを、偽の `gh` に向けて動かす
   - 答えの形がずれると、アダプターが断るので、テストが落ちる

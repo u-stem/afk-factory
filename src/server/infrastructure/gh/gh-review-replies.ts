@@ -22,16 +22,13 @@ import {
 import { judgeRest } from "@/server/infrastructure/gh/gh-rest-outcome";
 import { runCommandResult } from "@/server/infrastructure/process/spawn-command";
 
-// 返信の印だけを読む問い合わせ。本文、パス、差分の断片は、1つも頼まない。
+// 返信の印だけを読む(`REPLIES_QUERY`)。本文、パス、差分の断片は、1つも頼まない。
 // スレッドは 50 件、スレッドの中のコメントは 50 件ずつ読む。書いた人は、ログイン名と、ユーザーの ID だけを頼む。
 const ACTOR = "__typename ... on User { id }";
 const COMMENT_FIELDS = `id createdAt updatedAt lastEditedAt isMinimized createdViaEmail state authorAssociation author { __typename login ... on User { id } } editor { ${ACTOR} }`;
 const PAGE_INFO = "pageInfo { hasNextPage endCursor }";
 /**
  * 返信の印を読む問い合わせ。
- *
- * 偽の gh(`tools/ui-check/fake-gh.ts`)が、完全一致で見分けるために export する。
- * knip は `src/` しか見ないので、`@public` で、未使用の出力としないよう伝える。
  *
  * @public
  */

@@ -32,14 +32,11 @@ function aliasOf(index: number): string {
   return `p${index}`;
 }
 
-// 1つのリポジトリの PR を、別名を付けて、1回の問い合わせでまとめて読む。
-// PR の番号は、問い合わせの文に埋め込まず、変数に渡す。
-// `pullRequest` は、ない番号を null で返し、答えに NOT_FOUND の誤りを付ける。ほかの別名の答えは、そのまま返る。
 /**
- * 読む PR の数だけ、別名を並べた、PR の状態を読む問い合わせ。
+ * 1つのリポジトリの PR を、別名を付けて、1回の問い合わせでまとめて読む問い合わせ。
  *
- * 偽の gh(`tools/ui-check/fake-gh.ts`)が、完全一致で見分けるために export する。
- * knip は `src/` しか見ないので、`@public` で、未使用の出力としないよう伝える。
+ * PR の番号は、問い合わせの文に埋め込まず、変数に渡す。
+ * `pullRequest` は、ない番号を null で返し、答えに NOT_FOUND の誤りを付ける。ほかの別名の答えは、そのまま返る。
  *
  * @public
  * @param count 読む PR の数。

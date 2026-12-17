@@ -30,31 +30,26 @@ const PAGE_INFO = "pageInfo { hasNextPage endCursor }";
 /**
  * コメントの印を読む問い合わせ(1回目)。
  *
- * 偽の gh(`tools/ui-check/fake-gh.ts`)が、完全一致で見分けるために export する。
- * knip は `src/` しか見ないので、`@public` で、未使用の出力としないよう伝える。
- *
  * @public
  */
 export const META_QUERY = `query($owner: String!, $name: String!, $number: Int!, $withComments: Boolean!, $commentsAfter: String, $withReviews: Boolean!, $reviewsAfter: String, $withThreads: Boolean!, $threadsAfter: String) { viewer { id } repository(owner: $owner, name: $name) { pullRequest(number: $number) { id headRefOid state author { ${ACTOR} } comments(first: 100, after: $commentsAfter) @include(if: $withComments) { ${PAGE_INFO} nodes { ${COMMENT_FIELDS} } } reviews(first: 100, after: $reviewsAfter) @include(if: $withReviews) { ${PAGE_INFO} nodes { ${COMMENT_FIELDS} state } } reviewThreads(first: 50, after: $threadsAfter) @include(if: $withThreads) { ${PAGE_INFO} nodes { id isResolved comments(first: 50) { ${PAGE_INFO} nodes { ${COMMENT_FIELDS} state } } } } } } }`;
 
-// PR の ID と状態と先頭だけを読む軽い問い合わせ。書き込みの直前の確かめに使う。コメントは1つも頼まない。
 /**
- * PR の ID と状態と先頭を読む問い合わせ。
+ * PR の ID と状態と先頭だけを読む軽い問い合わせ。
  *
- * 偽の gh が、完全一致で見分けるために export する(`META_QUERY` と同じ)。
+ * 書き込みの直前の確かめに使う。コメントは1つも頼まない。
  *
  * @public
  */
 export const HEAD_QUERY =
   "query($owner: String!, $name: String!, $number: Int!) { repository(owner: $owner, name: $name) { pullRequest(number: $number) { id headRefOid state } } }";
 
-// 受け取ると決めたコメントの本文と位置だけを読む問い合わせ(2回目)。ID で引き、書いた人は読み直さない。
-// `updatedAt`、`editor`、`isMinimized` は、1回目から本文を読むまでの間に、編集か折りたたみが起きていないかを確かめるために読む。
 const CONTENT_COMMON = `id updatedAt isMinimized editor { ${ACTOR} } body`;
 /**
- * 受け取ると決めたコメントの本文を読む問い合わせ(2回目)。
+ * 受け取ると決めたコメントの本文と位置だけを読む問い合わせ(2回目)。
  *
- * 偽の gh が、完全一致で見分けるために export する(`META_QUERY` と同じ)。
+ * ID で引き、書いた人は読み直さない。
+ * `updatedAt`、`editor`、`isMinimized` は、1回目から本文を読むまでの間に、編集か折りたたみが起きていないかを確かめるために読む。
  *
  * @public
  */

@@ -2914,88 +2914,144 @@ async function readPullRequestStates(
   );
 }
 
+// 偽の gh の置き場と、origin の置き場と、git の包みの場所。
+type GraphqlContext = {
+  readonly stateDir: string;
+  readonly originsDir: string;
+  readonly gitPath: string;
+};
+
+type GraphqlCall = Extract<GhCall, { readonly kind: "graphql" }>;
+
+// `ids` 変数に改行でつないだ ID を、並びに戻す。
+function idsOf(call: GraphqlCall): string[] {
+  return (call.variables.ids ?? "").split("\n").filter((id) => id !== "");
+}
+
+/**
+ * 読みの問い合わせの見分けと答えの表。`main` が、上から最初に当たったものの答えを使う。
+ *
+ * どの行も、サーバーの文との完全一致で見分けるので、1つの文は1つの行にしか当たらない。
+ * どの行にも当たらない文は、`graphqlAnswer`(リポジトリの読み出し)が答える。
+ * `main` とテストが、同じ表を使う。
+ */
+export const GRAPHQL_ROUTES: readonly {
+  readonly name: string;
+  readonly matches: (query: string) => boolean;
+  readonly answer: (
+    call: GraphqlCall,
+    context: GraphqlContext,
+  ) => Answer | Promise<Answer>;
+}[] = [
+  {
+    name: "isPullRequestStateBatchQuery",
+    matches: isPullRequestStateBatchQuery,
+    answer: async (call, { stateDir }) =>
+      pullRequestStateBatchAnswer(
+        call,
+        await readPullRequestStates(stateDir, call),
+      ),
+  },
+  {
+    name: "isMergeChecksQuery",
+    matches: isMergeChecksQuery,
+    answer: (call) => mergeChecksAnswer(call),
+  },
+  {
+    name: "isViewerLoginQuery",
+    matches: isViewerLoginQuery,
+    answer: () => viewerLoginAnswer(),
+  },
+  {
+    name: "isReplyScanQuery",
+    matches: isReplyScanQuery,
+    answer: (call, { stateDir }) => replyScan(call.variables, stateDir),
+  },
+  {
+    name: "isViewerReviewsQuery",
+    matches: isViewerReviewsQuery,
+    answer: async (call, { stateDir }) =>
+      viewerReviewsAnswer(
+        call.variables.id ?? "",
+        await readPullRequestEntries(stateDir),
+        await readReviews(stateDir),
+      ),
+  },
+  {
+    name: "isPullRequestStatesQuery",
+    matches: isPullRequestStatesQuery,
+    answer: async (call, { stateDir }) =>
+      pullRequestStatesAnswer(
+        idsOf(call),
+        await readPullRequestEntries(stateDir),
+      ),
+  },
+  {
+    name: "isPullRequestSnapshotQuery",
+    matches: isPullRequestSnapshotQuery,
+    answer: async (call, { stateDir }) =>
+      pullRequestSnapshotAnswer(
+        call.variables.id ?? "",
+        await readPullRequestEntries(stateDir),
+      ),
+  },
+  {
+    name: "isPullRequestsQuery",
+    matches: isPullRequestsQuery,
+    answer: (call, { stateDir, originsDir }) =>
+      pullRequests(call, stateDir, originsDir),
+  },
+  {
+    name: "isIssueStatesQuery",
+    matches: isIssueStatesQuery,
+    answer: async (call, { stateDir }) =>
+      issueStatesAnswer(idsOf(call), await readIssueEntries(stateDir)),
+  },
+  {
+    name: "isIssueChangesQuery",
+    matches: isIssueChangesQuery,
+    answer: async (call, { stateDir }) =>
+      issueChangesAnswer(idsOf(call), await readIssueEntries(stateDir)),
+  },
+  {
+    name: "isIssueCommentBodiesQuery",
+    matches: isIssueCommentBodiesQuery,
+    answer: async (call, { stateDir }) =>
+      issueCommentBodiesAnswer(idsOf(call), await readIssueEntries(stateDir)),
+  },
+  {
+    name: "isCommentMetaQuery",
+    matches: isCommentMetaQuery,
+    answer: (call, { stateDir, originsDir, gitPath }) =>
+      commentMeta(call.variables, stateDir, originsDir, gitPath),
+  },
+  {
+    name: "isCommentContentQuery",
+    matches: isCommentContentQuery,
+    answer: (call, { stateDir, originsDir, gitPath }) =>
+      commentContent(call.variables.ids ?? "", stateDir, originsDir, gitPath),
+  },
+  {
+    name: "isIssuesQuery",
+    matches: isIssuesQuery,
+    answer: (call, { stateDir, originsDir }) =>
+      issues(call, stateDir, originsDir),
+  },
+];
+
 async function main(): Promise<number> {
   const [stateDir = "", originsDir = "", gitPath = "", ...args] =
     Bun.argv.slice(2);
   const call = parseGhCall(args);
   switch (call.kind) {
     case "graphql": {
-      // 問い合わせは、サーバーの文と完全に同じものだけを見分ける。どの文も1つにしか当たらないので、並びの順に意味はない。
-      const answer = isPullRequestStateBatchQuery(call.query)
-        ? pullRequestStateBatchAnswer(
-            call,
-            await readPullRequestStates(stateDir, call),
-          )
-        : isMergeChecksQuery(call.query)
-          ? mergeChecksAnswer(call)
-          : isViewerLoginQuery(call.query)
-            ? viewerLoginAnswer()
-            : isReplyScanQuery(call.query)
-              ? await replyScan(call.variables, stateDir)
-              : isViewerReviewsQuery(call.query)
-                ? viewerReviewsAnswer(
-                    call.variables.id ?? "",
-                    await readPullRequestEntries(stateDir),
-                    await readReviews(stateDir),
-                  )
-                : isPullRequestStatesQuery(call.query)
-                  ? pullRequestStatesAnswer(
-                      (call.variables.ids ?? "")
-                        .split("\n")
-                        .filter((id) => id !== ""),
-                      await readPullRequestEntries(stateDir),
-                    )
-                  : isPullRequestSnapshotQuery(call.query)
-                    ? pullRequestSnapshotAnswer(
-                        call.variables.id ?? "",
-                        await readPullRequestEntries(stateDir),
-                      )
-                    : isPullRequestsQuery(call.query)
-                      ? await pullRequests(call, stateDir, originsDir)
-                      : isIssueStatesQuery(call.query)
-                        ? issueStatesAnswer(
-                            (call.variables.ids ?? "")
-                              .split("\n")
-                              .filter((id) => id !== ""),
-                            await readIssueEntries(stateDir),
-                          )
-                        : isIssueChangesQuery(call.query)
-                          ? issueChangesAnswer(
-                              (call.variables.ids ?? "")
-                                .split("\n")
-                                .filter((id) => id !== ""),
-                              await readIssueEntries(stateDir),
-                            )
-                          : isIssueCommentBodiesQuery(call.query)
-                            ? issueCommentBodiesAnswer(
-                                (call.variables.ids ?? "")
-                                  .split("\n")
-                                  .filter((id) => id !== ""),
-                                await readIssueEntries(stateDir),
-                              )
-                            : isCommentMetaQuery(call.query)
-                              ? await commentMeta(
-                                  call.variables,
-                                  stateDir,
-                                  originsDir,
-                                  gitPath,
-                                )
-                              : isCommentContentQuery(call.query)
-                                ? await commentContent(
-                                    call.variables.ids ?? "",
-                                    stateDir,
-                                    originsDir,
-                                    gitPath,
-                                  )
-                                : isIssuesQuery(call.query)
-                                  ? await issues(call, stateDir, originsDir)
-                                  : graphqlAnswer(
-                                      call,
-                                      await readRepositories(
-                                        stateDir,
-                                        originsDir,
-                                      ),
-                                    );
+      // 問い合わせは、サーバーの文と完全に同じものだけを見分ける。どの文も1つにしか当たらないので、表の順に意味はない。
+      const route = GRAPHQL_ROUTES.find(({ matches }) => matches(call.query));
+      const context = { stateDir, originsDir, gitPath };
+      const answer =
+        route === undefined
+          ? graphqlAnswer(call, await readRepositories(stateDir, originsDir))
+          : await route.answer(call, context);
       process.stdout.write(answer.stdout);
       process.stderr.write(answer.stderr);
       return answer.exitCode;
