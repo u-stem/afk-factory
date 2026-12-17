@@ -5,6 +5,7 @@ import type {
   ReplyPostReason,
   ThreadResolve,
 } from "@/server/domain/github-reply";
+import type { ReplyPostTarget } from "@/server/domain/post-transition";
 import type { ReviewFinding } from "@/server/domain/pull-request-review";
 
 /**
@@ -224,7 +225,8 @@ export interface ReplyPostStore {
   settle(
     target: PostTarget,
     result: {
-      readonly state: "held" | "skipped";
+      // 書ける状態は、動きの表(`REPLY_POST_TRANSITIONS.settle`)が決める。
+      readonly state: ReplyPostTarget<"settle">;
       readonly reason: ReplyPostReason;
     },
     id: string,

@@ -27,6 +27,7 @@ import {
   canBeginReviewPost,
   canSettleReviewPost,
   REVIEW_POST_TRANSITIONS,
+  type ReviewPostTarget,
 } from "@/server/domain/post-transition";
 import {
   isReviewMode,
@@ -318,7 +319,7 @@ export function createSqliteReviewPostStore(db: AppDatabase): ReviewPostStore {
       return readPostable(
         {
           statuses: REQUESTABLE_STATUSES,
-          postStates: ["skipped"],
+          postStates: REVIEW_POST_TRANSITIONS.requestPost.from,
           workItemId,
         },
         () => undefined,
@@ -514,7 +515,10 @@ export function createSqliteReviewPostStore(db: AppDatabase): ReviewPostStore {
           const updated = tx
             .update(pullRequestReviewPosts)
             .set({
-              state: posted.draft ? "posted_draft" : "posted",
+              // 書ける状態は、動きの表(`REVIEW_POST_TRANSITIONS.complete`)が決める。
+              state: (posted.draft
+                ? "posted_draft"
+                : "posted") satisfies ReviewPostTarget<"complete">,
               reason: posted.reason,
               draft: posted.draft,
               githubReviewId: posted.reviewId,
@@ -591,6 +595,7 @@ export function createSqliteReviewPostStore(db: AppDatabase): ReviewPostStore {
 
     expireUnknown(postId, at) {
       update(postId, REVIEW_POST_TRANSITIONS.expireUnknown.from, {
+        state: REVIEW_POST_TRANSITIONS.expireUnknown.to[0],
         reason: "unknown_expired",
         updatedAt: at,
       });

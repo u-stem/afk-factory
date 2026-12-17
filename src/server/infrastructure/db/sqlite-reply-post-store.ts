@@ -50,6 +50,7 @@ import {
   recordedStates,
   REPLY_POST_TRANSITIONS,
   THREAD_RESOLVE_TRANSITIONS,
+  type ThreadResolveTarget,
 } from "@/server/domain/post-transition";
 import { isFindingLabel } from "@/server/domain/pull-request-review";
 import { toInlineFindings } from "@/server/infrastructure/db/inline-findings";
@@ -708,7 +709,7 @@ export function createSqliteReplyPostStore(db: AppDatabase): ReplyPostStore {
 
     skipResolve(entryId, reason, at) {
       writeResolve(db, entryId, {
-        resolveState: "skipped",
+        resolveState: "skipped" satisfies ThreadResolveTarget<"write">,
         resolveReason: reason,
         resolveUpdatedAt: at,
       });
@@ -716,7 +717,7 @@ export function createSqliteReplyPostStore(db: AppDatabase): ReplyPostStore {
 
     completeResolve(entryId, reason, at) {
       writeResolve(db, entryId, {
-        resolveState: "resolved",
+        resolveState: "resolved" satisfies ThreadResolveTarget<"write">,
         resolveReason: reason,
         resolveUpdatedAt: at,
       });
@@ -724,7 +725,7 @@ export function createSqliteReplyPostStore(db: AppDatabase): ReplyPostStore {
 
     failResolve(entryId, reason, at) {
       writeResolve(db, entryId, {
-        resolveState: "failed",
+        resolveState: "failed" satisfies ThreadResolveTarget<"write">,
         resolveReason: reason,
         // 1つの文で足すので、読んでから書く間に、ほかの書き込みが入らない。
         resolveAttempts: sql`${githubPosts.resolveAttempts} + ${resolveFailureCount(reason)}`,

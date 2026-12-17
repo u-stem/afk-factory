@@ -1,6 +1,7 @@
 // GitHub への投稿の記録が、どの状態からどの状態へ動けるかの表と、記録を扱ってよいかの決め。
 // レビューの投稿(`pull_request_review_posts`)と、返信の投稿(`github_posts`)を、並べて置く。違いは、理由を添える。
 // 保存先は、この表の `from` の状態の行にだけ書く。表にない動きを、保存先が足さない。
+// `to` の状態も、保存先と port が型(`ReviewPostTarget` など)か値で表から読む。表にない状態を書くと、型の誤りになる。
 
 import {
   isReplyPostDue,
@@ -103,6 +104,24 @@ export const THREAD_RESOLVE_TRANSITIONS = {
     to: ["resolved", "skipped", "failed"],
   },
 } as const satisfies Record<string, Transition<ThreadResolveState>>;
+
+/**
+ * レビューの投稿の動き(`REVIEW_POST_TRANSITIONS`)の、書いた後の状態の型。
+ * 保存先と port が、書く状態をこの型で受ける。表にない状態は、型の誤りになる。
+ */
+export type ReviewPostTarget<
+  Operation extends keyof typeof REVIEW_POST_TRANSITIONS,
+> = (typeof REVIEW_POST_TRANSITIONS)[Operation]["to"][number];
+
+/** 返信の投稿の動き(`REPLY_POST_TRANSITIONS`)の、書いた後の状態の型。 */
+export type ReplyPostTarget<
+  Operation extends keyof typeof REPLY_POST_TRANSITIONS,
+> = (typeof REPLY_POST_TRANSITIONS)[Operation]["to"][number];
+
+/** スレッドの解決の動き(`THREAD_RESOLVE_TRANSITIONS`)の、書いた後の状態の型。 */
+export type ThreadResolveTarget<
+  Operation extends keyof typeof THREAD_RESOLVE_TRANSITIONS,
+> = (typeof THREAD_RESOLVE_TRANSITIONS)[Operation]["to"][number];
 
 /**
  * 動きの出発点から、記録がないこと(`NO_POST`)を除く。保存先が、状態の列で行を探すときに使う。

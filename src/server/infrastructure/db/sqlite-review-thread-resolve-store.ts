@@ -24,6 +24,7 @@ import {
   canWriteThreadResolve,
   recordedStates,
   THREAD_RESOLVE_TRANSITIONS,
+  type ThreadResolveTarget,
 } from "@/server/domain/post-transition";
 import { settledPreviousFindings } from "@/server/domain/pull-request-review";
 import type { AppDatabase } from "@/server/infrastructure/db/open-database";
@@ -82,7 +83,8 @@ export function createSqliteReviewThreadResolveStore(
   function write(
     key: ThreadResolveKey,
     result: {
-      readonly state: string;
+      // 書ける状態は、動きの表(`THREAD_RESOLVE_TRANSITIONS.write`)が決める。
+      readonly state: ThreadResolveTarget<"write">;
       readonly reason: string | null;
       /** 試した回数に足す数。 */
       readonly attempt: 0 | 1;

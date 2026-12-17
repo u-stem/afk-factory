@@ -1,4 +1,5 @@
 import type { ReviewDraft } from "@/server/domain/factory-settings";
+import type { ReviewPostTarget } from "@/server/domain/post-transition";
 import type {
   ReviewMode,
   ReviewReads,
@@ -265,11 +266,18 @@ export interface ReviewPostStore {
     target: PostTarget,
     result:
       | {
-          readonly state: "held" | "skipped";
+          // 書ける状態は、動きの表(`REVIEW_POST_TRANSITIONS.settle`)が決める。
+          readonly state: Exclude<
+            ReviewPostTarget<"settle">,
+            "waiting_pending_review"
+          >;
           readonly reason: ReviewPostReason;
         }
       | {
-          readonly state: "waiting_pending_review";
+          readonly state: Extract<
+            ReviewPostTarget<"settle">,
+            "waiting_pending_review"
+          >;
           /** 待たせているのが、ファクトリーが前に書いた下書きなら `factory_draft`。 */
           readonly reason: "factory_draft" | null;
         },
