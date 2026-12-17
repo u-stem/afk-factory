@@ -27,6 +27,33 @@ describe("toFormErrors", () => {
     },
   );
 
+  test("puts a refused return of the choice to the factory under the flow field", () => {
+    const error: ApiFieldError = {
+      field: "returnPatternToFactory",
+      code: "locked",
+    };
+    expect(toFormErrors([error]).fields).toEqual({
+      pattern: describeFieldError(error),
+    });
+  });
+
+  test("puts nothing near the save button for a refused return of the choice", () => {
+    expect(
+      toFormErrors([{ field: "returnPatternToFactory", code: "invalid_value" }])
+        .form,
+    ).toBeUndefined();
+  });
+
+  test("moves the focus to the flow field for a refused return of the choice", () => {
+    expect(
+      firstErrorField(
+        toFormErrors([
+          { field: "returnPatternToFactory", code: "invalid_value" },
+        ]),
+      ),
+    ).toBe("pattern");
+  });
+
   test("keeps the first error for the same place", () => {
     const errors = toFormErrors([
       { field: "title", code: "required" },

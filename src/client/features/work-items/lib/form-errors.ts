@@ -41,7 +41,14 @@ export type FormErrors = SharedFormErrors<ErrorField>;
  * @returns 欄とフォーム全体ごとの文。同じ場所のエラーは、最初の1件だけを使う。
  */
 export function toFormErrors(errors: readonly ApiFieldError[]): FormErrors {
-  return groupFieldErrors(errors, FIELD_ORDER, describeFieldError);
+  // 選びを外す変更(`returnPatternToFactory`)の誤りは、流れの欄の下に出す。文は、元の誤りから作る。
+  const placed = errors.map((error) => ({
+    error,
+    field: error.field === "returnPatternToFactory" ? "pattern" : error.field,
+  }));
+  return groupFieldErrors(placed, FIELD_ORDER, ({ error }) =>
+    describeFieldError(error),
+  );
 }
 
 /**
