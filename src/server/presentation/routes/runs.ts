@@ -81,7 +81,11 @@ export function runRoutes(useCases: ApiUseCases) {
       const { id, runId } = c.req.valid("param");
       const result = await useCases.readWorkLog(id, runId);
       if (result.ok) return c.json(result.value, 200);
-      return c.json(NOT_FOUND, 404);
+      // 理由を足すと、型検査が、ここの扱いの不足を知らせる。
+      switch (result.reason) {
+        case "not_found":
+          return c.json(NOT_FOUND, 404);
+      }
     })
     .post(
       "/work-items/:id/runs/:runId/push-approval",

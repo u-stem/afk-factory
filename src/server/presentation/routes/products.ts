@@ -138,7 +138,11 @@ export function productRoutes(useCases: ApiUseCases) {
     .delete("/products/:id", pathParams(idPath), (c) => {
       const result = useCases.deleteProduct(c.req.valid("param").id);
       if (result.ok) return c.body(null, 204);
-      return c.json(NOT_FOUND, 404);
+      // 理由を足すと、型検査が、ここの扱いの不足を知らせる。
+      switch (result.reason) {
+        case "not_found":
+          return c.json(NOT_FOUND, 404);
+      }
     })
     .post(
       "/products/:id/restore",
@@ -182,18 +186,21 @@ export function productRoutes(useCases: ApiUseCases) {
         );
         if (result.ok) return c.body(null, 204);
         // 使う項目があって外さないのは、今の状態とのぶつかりなので 409 にする。画面は `code` で、断りか確かめかを見分ける。
-        // 確かめを先に見る。`not_found | in_use` を1つの型で持つので、2つを順に除いても、件数のある型に絞れないため。
-        if (result.reason === "confirm_required") {
-          return c.json(
-            {
-              code: "confirm_required" as const,
-              workItemCount: result.workItemCount,
-            },
-            409,
-          );
+        // 理由を足すと、型検査が、ここの扱いの不足を知らせる。
+        switch (result.reason) {
+          case "confirm_required":
+            return c.json(
+              {
+                code: "confirm_required" as const,
+                workItemCount: result.workItemCount,
+              },
+              409,
+            );
+          case "in_use":
+            return c.json(REPOSITORY_IN_USE, 409);
+          case "not_found":
+            return c.json(NOT_FOUND, 404);
         }
-        if (result.reason === "in_use") return c.json(REPOSITORY_IN_USE, 409);
-        return c.json(NOT_FOUND, 404);
       },
     )
     .post(
@@ -300,9 +307,14 @@ export function productRoutes(useCases: ApiUseCases) {
           c.req.valid("json"),
         );
         if (result.ok) return c.body(null, 204);
-        if (result.reason === "not_found") return c.json(NOT_FOUND, 404);
-        // 結んでいるものが、外すつもりのものと違う。今の状態とのぶつかりなので 409 にする。
-        return c.json(EXTENSION_CHANGED, 409);
+        // 理由を足すと、型検査が、ここの扱いの不足を知らせる。
+        switch (result.reason) {
+          case "not_found":
+            return c.json(NOT_FOUND, 404);
+          case "changed":
+            // 結んでいるものが、外すつもりのものと違う。今の状態とのぶつかりなので 409 にする。
+            return c.json(EXTENSION_CHANGED, 409);
+        }
       },
     )
     .post(

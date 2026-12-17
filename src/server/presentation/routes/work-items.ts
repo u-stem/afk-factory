@@ -112,7 +112,11 @@ export function workItemRoutes(
     .delete("/work-items/:id", pathParams(idPath), (c) => {
       const result = useCases.deleteWorkItem(c.req.valid("param").id);
       if (result.ok) return c.body(null, 204);
-      return c.json(NOT_FOUND, 404);
+      // 理由を足すと、型検査が、ここの扱いの不足を知らせる。
+      switch (result.reason) {
+        case "not_found":
+          return c.json(NOT_FOUND, 404);
+      }
     })
     .post(
       "/work-items/:id/restore",
@@ -121,7 +125,11 @@ export function workItemRoutes(
       (c) => {
         const result = useCases.restoreWorkItem(c.req.valid("param").id);
         if (result.ok) return c.body(null, 204);
-        return c.json(NOT_FOUND, 404);
+        // 理由を足すと、型検査が、ここの扱いの不足を知らせる。
+        switch (result.reason) {
+          case "not_found":
+            return c.json(NOT_FOUND, 404);
+        }
       },
     )
     .post(
