@@ -19,6 +19,12 @@ import {
   isThreadResolveState,
   type ThreadResolve,
 } from "@/server/domain/github-reply";
+import { resolveFailureCount } from "@/server/domain/post-attempt";
+import {
+  canWriteThreadResolve,
+  recordedStates,
+  THREAD_RESOLVE_TRANSITIONS,
+} from "@/server/domain/post-transition";
 import { settledPreviousFindings } from "@/server/domain/pull-request-review";
 import type { AppDatabase } from "@/server/infrastructure/db/open-database";
 import {
@@ -104,7 +110,9 @@ export function createSqliteReviewThreadResolveStore(
           attempts: sql`${pullRequestReviewThreadResolves.attempts} + ${result.attempt}`,
           updatedAt: result.at,
         },
-        setWhere: eq(pullRequestReviewThreadResolves.state, FAILED),
+        setWhere: inArray(pullRequestReviewThreadResolves.state, [
+          ...recordedStates(THREAD_RESOLVE_TRANSITIONS.write.from),
+        ]),
       })
       .run();
   }
@@ -165,7 +173,7 @@ export function createSqliteReviewThreadResolveStore(
           return settled.indexes.flatMap(
             (findingIndex): ReviewThreadResolveTarget[] => {
               const resolve = resolves.get(findingIndex) ?? null;
-              if (resolve !== null && resolve.state !== FAILED) return [];
+              if (!canWriteThreadResolve(resolve)) return [];
               const comment = db
                 .select({ nodeId: pullRequestReviewComments.githubNodeId })
                 .from(pullRequestReviewComments)
@@ -247,9 +255,7 @@ export function createSqliteReviewThreadResolveStore(
       write(key, {
         state: FAILED,
         reason,
-        // 回数の上限に当たったときは、書かれていないので、試す回数に数えない。
-        // 読んでいない返信を待つときも、試していないので、数えない。
-        attempt: reason === "rate_limited" || reason === "unread_reply" ? 0 : 1,
+        attempt: resolveFailureCount(reason),
         at,
       });
     },
