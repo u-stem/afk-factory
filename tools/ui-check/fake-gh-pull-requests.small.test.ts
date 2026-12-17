@@ -1,5 +1,12 @@
 import { describe, expect, test } from "bun:test";
 
+import { HEAD_QUERY } from "@/server/infrastructure/gh/gh-comments";
+import {
+  QUERY as PULL_REQUESTS_QUERY,
+  SNAPSHOT_QUERY,
+  STATE_QUERY as PULL_REQUEST_STATES_QUERY,
+} from "@/server/infrastructure/gh/gh-review-pull-requests";
+
 import {
   type FakePullRequestEntry,
   isPullRequestSnapshotQuery,
@@ -30,33 +37,25 @@ const ENTRY: FakePullRequestEntry = {
 
 describe("the queries about pull requests", () => {
   test("tells the query that lists the labeled pull requests", () => {
-    expect(isPullRequestsQuery("{ pullRequests(labels: [$label]) }")).toBe(
-      true,
-    );
+    expect(isPullRequestsQuery(PULL_REQUESTS_QUERY)).toBe(true);
   });
 
   test("tells the query that reads the states", () => {
-    expect(
-      isPullRequestStatesQuery(
-        "{ nodes(ids: $ids) { ... on PullRequest { id state } } }",
-      ),
-    ).toBe(true);
+    expect(isPullRequestStatesQuery(PULL_REQUEST_STATES_QUERY)).toBe(true);
   });
 
   test("tells the query that reads one pull request by its node ID", () => {
-    expect(
-      isPullRequestSnapshotQuery(
-        "query($id: ID!) { node(id: $id) { __typename ... on PullRequest { headRefOid } } }",
-      ),
-    ).toBe(true);
+    expect(isPullRequestSnapshotQuery(SNAPSHOT_QUERY)).toBe(true);
   });
 
   test("does not take the query of the comments, which also reads the head", () => {
-    expect(
-      isPullRequestSnapshotQuery(
-        "{ repository(owner: $owner) { pullRequest(number: $number) { id headRefOid state } } }",
-      ),
-    ).toBe(false);
+    expect(isPullRequestSnapshotQuery(HEAD_QUERY)).toBe(false);
+  });
+
+  test("does not take a query that only looks like the one that lists the labeled pull requests", () => {
+    expect(isPullRequestsQuery("{ pullRequests(labels: [$label]) }")).toBe(
+      false,
+    );
   });
 });
 

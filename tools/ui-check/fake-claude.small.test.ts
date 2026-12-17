@@ -9,6 +9,7 @@ import {
 } from "@/server/application/run-work-item-prompts";
 import { readinessPrompt } from "@/server/application/work-item-readiness-prompts";
 import { isNoOpCheck } from "@/server/domain/config-rules";
+import { claudeArgs } from "@/server/infrastructure/agent/claude-runner";
 import { ENTRY_REPLIES_FORMAT } from "@/server/infrastructure/agent/entry-replies";
 import {
   PR_TEXT_FORMAT,
@@ -18,6 +19,7 @@ import { READINESS_FORMAT } from "@/server/infrastructure/agent/readiness";
 import { INVESTIGATION_REPORT_FORMAT } from "@/server/infrastructure/investigation-report";
 import { parseRepoConfig } from "@/server/infrastructure/repo-config";
 
+import { agentRequest } from "./agent-request-fixtures";
 import {
   askedQuestion,
   asksForLocalPath,
@@ -72,35 +74,8 @@ import {
   STOP_ITEMS,
 } from "./stop-fixtures";
 
-// `claude-runner.ts` が渡す引数の形。値は短くしてある。
-const PRINT_ARGS = [
-  "-p",
-  "--output-format",
-  "stream-json",
-  "--verbose",
-  "--setting-sources",
-  "",
-  "--permission-mode",
-  "bypassPermissions",
-  "--strict-mcp-config",
-  "--tools",
-  "Task,Bash,Read",
-  "--disallowedTools",
-  "Bash(git push:*)",
-  "Bash(gh:*)",
-  "--append-system-prompt-file",
-  "/ext/instructions.md",
-  "--settings",
-  "/ext/settings.json",
-  "--mcp-config",
-  "/ext/mcp.json",
-  "--plugin-dir",
-  "/ext/plugin",
-  "--max-budget-usd",
-  "10",
-  "--",
-  "do the work",
-];
+// `claude-runner.ts` が渡す引数。本物の `claudeArgs` が作る。手で書いた写しは持たない。
+const PRINT_ARGS = claudeArgs("claude", agentRequest()).slice(1);
 
 function printCall(args: readonly string[]) {
   const call = parseClaudeArgs(args);
@@ -192,15 +167,15 @@ describe("parseClaudeArgs", () => {
     expect(printCall(PRINT_ARGS)[key]).toBeNull();
   });
 
-  test("reads the names of the agents given on the command line", () => {
+  test("refuses --agents, which the real runner never passes", () => {
     const args = [
       ...PRINT_ARGS.slice(0, -2),
       "--agents",
-      '{"reviewer":{"description":"d","prompt":"p"}}',
+      '{"reviewer":{}}',
       "--",
       "prompt",
     ];
-    expect(printCall(args).agents).toEqual(["reviewer"]);
+    expect(() => parseClaudeArgs(args)).toThrow("unsupported");
   });
 
   test.each([
@@ -274,17 +249,9 @@ describe("initEvent", () => {
     ]);
   });
 
-  test("reports the agents it found and the ones given on the command line", () => {
-    const args = [
-      ...PRINT_ARGS.slice(0, -2),
-      "--agents",
-      '{"reviewer":{}}',
-      "--",
-      "",
-    ];
-    expect(initEvent("s", printCall(args), found).agents).toEqual([
+  test("reports the agents it found", () => {
+    expect(initEvent("s", printCall(PRINT_ARGS), found).agents).toEqual([
       "afk:planner",
-      "reviewer",
     ]);
   });
 

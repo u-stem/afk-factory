@@ -69,7 +69,9 @@ describe("ModelCalls with records", () => {
   });
 
   test("writes a dash in the muted colour for a cost that was not given", () => {
-    expect(render()).toContain('&#x27;] text-muted-foreground">—</td>');
+    expect(render()).toContain(
+      '&#x27;] text-muted-foreground align-top">—</td>',
+    );
   });
 
   test("puts the count of the launches under the table with nothing between", () => {
@@ -97,8 +99,27 @@ describe("ModelCalls with records", () => {
     });
 
     expect(render(calls)).toMatch(
-      /<th scope="row"[^>]*><span class="block truncate">そのほか 12 件<\/span><\/th><td [^>]*text-muted-foreground">40<\/td>/,
+      /<th scope="row"[^>]*><span class="block truncate">そのほか 12 件<\/span><span aria-hidden="true"[^>]*>.*?<\/span><\/span><\/th><td [^>]*text-muted-foreground align-top">40<\/td>/,
     );
+  });
+
+  test("draws a bar under the name of each row", () => {
+    expect(render().match(/aria-hidden="true"/g)?.length).toBe(4);
+  });
+
+  test("draws the bar of the models beyond the cap in grey", () => {
+    const calls = modelCallMetrics({
+      launches: 2,
+      launchesWithRecords: 2,
+      models: [{ model: "a", requests: 1, failures: 0, costUsd: 1 }],
+      others: { models: 12, requests: 40, failures: 2, costUsd: 0.5 },
+    });
+
+    expect(render(calls).match(/bg-muted-foreground\/80 /g)?.length).toBe(1);
+  });
+
+  test("does not write a percentage for the bars", () => {
+    expect(textOf(render())).not.toContain("%");
   });
 
   test("does not write the totals of the table", () => {

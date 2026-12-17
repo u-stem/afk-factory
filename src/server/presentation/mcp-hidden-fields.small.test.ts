@@ -8,13 +8,6 @@ import type { ListedWorkItem } from "@/server/application/list-work-items";
 import { DEFAULT_FACTORY_SETTINGS } from "@/server/domain/factory-settings";
 import type { RepeatedFailures } from "@/server/domain/repeated-failures";
 import {
-  toDetailResponse,
-  toFactoryResponse,
-  toProductSummaryResponse,
-  toRunResponse,
-  toSummaryResponse,
-} from "@/server/presentation/api";
-import {
   factoryStatus,
   productList,
   repeatedFailures,
@@ -23,6 +16,13 @@ import {
   workItemSummary,
 } from "@/server/presentation/mcp-results";
 import { toRepeatedFailuresResponse } from "@/server/presentation/repeated-failures-response";
+import { toFactoryResponse } from "@/server/presentation/responses/factory";
+import { toProductSummaryResponse } from "@/server/presentation/responses/products";
+import { toRunResponse } from "@/server/presentation/responses/runs";
+import {
+  toDetailResponse,
+  toSummaryResponse,
+} from "@/server/presentation/responses/work-items";
 
 // API が返す項目と、MCP の入口の結果の項目を、突き合わせる。
 // API に項目が増えたとき、MCP の入口に出すか、出さないかを、決めずに済ませられないようにする。

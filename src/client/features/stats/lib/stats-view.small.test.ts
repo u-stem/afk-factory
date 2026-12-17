@@ -8,6 +8,7 @@ import {
   prePrReviewMetrics,
   reviewBucket,
 } from "@/client/features/stats/lib/metrics.test-support";
+import { shareBar } from "@/client/features/stats/lib/share-bar";
 import { NO_VALUE } from "@/client/features/stats/lib/stat-format";
 import {
   type DetailColumns,
@@ -771,5 +772,179 @@ describe("tileName", () => {
   test("leaves out the small line when there is none", () => {
     const tile = reviewTiles(metrics())[0];
     expect(tile && tileName(tile)).toBe("レビューの回数 0");
+  });
+});
+
+function barIds(columns: DetailColumns): string[] {
+  return rowsOf(columns)
+    .filter((row) => row.bar !== undefined)
+    .map((row) => row.id);
+}
+
+function barOf(columns: DetailColumns, id: string) {
+  return rowsOf(columns).find((row) => row.id === id)?.bar;
+}
+
+describe("the share bars of the pull request details", () => {
+  test("puts a bar on the close reasons only", () => {
+    expect(barIds(pullRequestDetails(metrics()))).toEqual([
+      "closeReason.approach",
+      "closeReason.unset",
+    ]);
+  });
+
+  test("draws the share of a close reason in the closed pull requests", () => {
+    const m = metrics({
+      closedCount: 4,
+      closeReasonCounts: {
+        intent: 0,
+        approach: 1,
+        defect: 3,
+        too_big: 0,
+        other: 0,
+        unset: 0,
+      },
+    });
+
+    expect(barOf(pullRequestDetails(m), "closeReason.approach")).toEqual(
+      shareBar(1, 4),
+    );
+  });
+
+  test("puts no bar on the count of the closed pull requests", () => {
+    expect(barOf(pullRequestDetails(metrics()), "closedCount")).toBeUndefined();
+  });
+
+  test("puts no bar on the two-part split of the merged and the closed", () => {
+    expect(barOf(pullRequestDetails(metrics()), "mergedCount")).toBeUndefined();
+  });
+
+  test("puts no bar on the count of the pull requests", () => {
+    expect(
+      barOf(pullRequestDetails(metrics()), "pullRequestCount"),
+    ).toBeUndefined();
+  });
+
+  test("puts no bar on a row after the merge", () => {
+    expect(
+      barOf(pullRequestDetails(metrics()), "postMergeCiFailures"),
+    ).toBeUndefined();
+  });
+
+  test("puts no bar on a row of the flow", () => {
+    expect(
+      barOf(pullRequestDetails(metrics()), "medianMsToPullRequest"),
+    ).toBeUndefined();
+  });
+});
+
+describe("the share bars of the review details", () => {
+  const full = metrics({
+    reviews: reviews({ findingOutcomes: outcomes() }),
+    prePrReviews: prePr(),
+  });
+
+  test("puts a bar on the four kinds of findings, the outcomes and the agreement", () => {
+    expect(barIds(reviewDetails(full))).toEqual([
+      "findingOutcome.fixed",
+      "findingOutcome.declined",
+      "findingOutcome.answered",
+      "findingOutcome.failed",
+      "findingOutcome.fixing",
+      "finding.must",
+      "finding.imo",
+      "finding.nits",
+      "finding.q",
+      "prePr.finding.must",
+      "prePr.finding.imo",
+      "prePr.finding.nits",
+      "prePr.finding.q",
+      "prePr.agreement.bothMust",
+      "prePr.agreement.preOnlyMust",
+      "prePr.agreement.postOnlyMust",
+      "prePr.agreement.neitherMust",
+    ]);
+  });
+
+  test("draws the share of a kind of finding in the total of the findings", () => {
+    expect(barOf(reviewDetails(full), "finding.must")).toEqual(shareBar(5, 15));
+  });
+
+  test("draws a bar without fill for a kind of finding that is 0", () => {
+    expect(barOf(reviewDetails(full), "finding.imo")).toEqual(shareBar(0, 15));
+  });
+
+  test("draws no bar for the findings of a period without any", () => {
+    expect(barOf(reviewDetails(metrics()), "finding.must")).toEqual(
+      shareBar(0, 0),
+    );
+  });
+
+  test("draws the share of an outcome in the handed off findings", () => {
+    expect(barOf(reviewDetails(full), "findingOutcome.fixed")).toEqual(
+      shareBar(7, 12),
+    );
+  });
+
+  test("keeps the handed off findings as the base even with findings without a state", () => {
+    const m = metrics({
+      reviews: reviews({ findingOutcomes: outcomes({ undetermined: 12 }) }),
+    });
+
+    expect(barOf(reviewDetails(m), "findingOutcome.fixed")).toEqual(
+      shareBar(7, 24),
+    );
+  });
+
+  test("draws only the track for the outcomes when nothing was handed off", () => {
+    expect(barOf(reviewDetails(metrics()), "findingOutcome.fixed")).toEqual(
+      shareBar(0, 0),
+    );
+  });
+
+  test("draws the share of a kind of finding of the pre-PR reviews in their total", () => {
+    expect(barOf(reviewDetails(full), "prePr.finding.nits")).toEqual(
+      shareBar(4, 10),
+    );
+  });
+
+  test("draws the share of a cell of the agreement in the pairs", () => {
+    expect(barOf(reviewDetails(full), "prePr.agreement.bothMust")).toEqual(
+      shareBar(3, 12),
+    );
+  });
+
+  test("draws only the track for the agreement without pairs", () => {
+    expect(barOf(reviewDetails(metrics()), "prePr.agreement.bothMust")).toEqual(
+      shareBar(0, 0),
+    );
+  });
+
+  test("puts no bar on the count of the findings", () => {
+    expect(barOf(reviewDetails(full), "finding.total")).toBeUndefined();
+  });
+
+  test("puts no bar on the base of the outcomes", () => {
+    expect(barOf(reviewDetails(full), "findingOutcome.base")).toBeUndefined();
+  });
+
+  test("puts no bar on the two-part split of the executed and the read-only reviews", () => {
+    expect(barOf(reviewDetails(full), "review.executedCount")).toBeUndefined();
+  });
+
+  test("puts no bar on the outcomes of the pre-PR reviews", () => {
+    expect(barOf(reviewDetails(full), "prePr.reviewed")).toBeUndefined();
+  });
+
+  test("puts no bar on a reason of the pre-PR reviews", () => {
+    expect(
+      barOf(reviewDetails(full), "prePr.failure.budget_cap"),
+    ).toBeUndefined();
+  });
+
+  test("puts no bar on a ratio of the pre-PR reviews", () => {
+    expect(
+      barOf(reviewDetails(full), "prePr.finding.withMust"),
+    ).toBeUndefined();
   });
 });

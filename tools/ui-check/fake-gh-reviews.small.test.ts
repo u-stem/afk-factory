@@ -1,5 +1,7 @@
 import { describe, expect, test } from "bun:test";
 
+import { VIEWER_REVIEWS_QUERY } from "@/server/infrastructure/gh/gh-reviews";
+
 import {
   FAKE_REVIEW_ID_BASE,
   type FakePullRequestEntry,
@@ -326,11 +328,8 @@ describe("reviewWriteAnswer", () => {
 });
 
 describe("viewerReviewsAnswer", () => {
-  const QUERY =
-    "query($id: ID!, $login: String!) { node(id: $id) { ... reviews(author: $login, last: 100) } }";
-
   test("tells the query that reads the reviews of the viewer", () => {
-    expect(isViewerReviewsQuery(QUERY)).toBe(true);
+    expect(isViewerReviewsQuery(VIEWER_REVIEWS_QUERY)).toBe(true);
   });
 
   test("tells another query apart", () => {

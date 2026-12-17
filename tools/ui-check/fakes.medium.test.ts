@@ -23,7 +23,10 @@ import {
   createGhReactions,
   createGhReplies,
 } from "@/server/infrastructure/gh/gh-replies";
-import { createGhRepositories } from "@/server/infrastructure/gh/gh-repositories";
+import {
+  createGhRepositories,
+  LIST_QUERY,
+} from "@/server/infrastructure/gh/gh-repositories";
 import { createGhRepositoryCreator } from "@/server/infrastructure/gh/gh-repository-creator";
 import { createGitExtensionTemplate } from "@/server/infrastructure/git/git-extension-template";
 
@@ -227,7 +230,7 @@ describe("gh wrapper", () => {
       "api",
       "graphql",
       "-f",
-      "query=query { viewer { repositories(first: 100) { nodes { id } } } }",
+      `query=${LIST_QUERY}`,
     ]);
 
     expect(nodesOf(output).map((node) => node["nameWithOwner"])).toEqual([
@@ -247,7 +250,7 @@ describe("gh wrapper", () => {
       "api",
       "graphql",
       "-f",
-      "query=query { viewer { repositories(first: 100) { nodes { id } } } }",
+      `query=${LIST_QUERY}`,
     ]);
 
     expect(nodesOf(output).map((node) => node["viewerPermission"])).toEqual([
@@ -264,7 +267,7 @@ describe("gh wrapper", () => {
       "api",
       "graphql",
       "-f",
-      "query=query { viewer { repositories(first: 100) { nodes { id } } } }",
+      `query=${LIST_QUERY}`,
     ]);
 
     expect(nodesOf(output)).toEqual([]);

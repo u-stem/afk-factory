@@ -13,6 +13,12 @@ import { FACTORY_POST_MARKER } from "@/server/domain/github-comment";
 import { REPLY_FOOTER } from "@/server/domain/github-reply";
 import { LIST_MAX_LIMIT } from "@/shared/server-limits";
 
+import {
+  apiOf,
+  expectStatus,
+  type PatchSettings,
+  REQUEST_TIMEOUT_MS,
+} from "./api";
 import { REVISION_SLEEP_FILE } from "./fake-claude";
 import {
   commentsPath,
@@ -52,9 +58,6 @@ import {
   STORE_WORK_ITEMS,
 } from "./seed";
 
-// API の1回の呼び出しを諦めるまでの時間。サーバーが止まっても、ui-check が止まらずに失敗にする。
-const REQUEST_TIMEOUT_MS = 12_000;
-
 // 本文に書いた指摘への返信の、枠の2行目。`github-reply.ts` の `FINDING_ANSWERS_LINE` と同じ文である。
 // knip は `tools/ui-check/` を入口に数えないので、src の定数を export して使えない。
 const FINDING_ANSWERS_LINE = "レビューの本文に書いた指摘に答えます。";
@@ -66,46 +69,21 @@ const WAIT_LIMIT_MS = 120_000;
 // GitHub のコメントの取り込みの回は 60 秒ごと。1回待ちを逃しても受け取れるよう、2回分に余裕を足す。
 const INTAKE_WAIT_LIMIT_MS = 150_000;
 
-const createdSchema = z.object({ id: z.string() });
-
-const issueItemsSchema = z.object({
-  items: z.array(
-    z.object({
-      id: z.string(),
-      title: z.string(),
-      source: z.string(),
-      status: z.string(),
-      productId: z.string().nullable(),
-    }),
-  ),
-});
-
-const proposalItemsSchema = z.object({
-  items: z.array(
-    z.object({ id: z.string(), source: z.string(), status: z.string() }),
-  ),
-});
-
-const candidatesSchema = z.object({
-  items: z.array(z.object({ githubId: z.string(), fullName: z.string() })),
-});
-
-const listSchema = z.object({
-  items: z.array(
-    z.object({
-      id: z.string(),
-      status: z.string(),
-      startBlocker: z.string().nullable(),
-      pullRequestConflicting: z.boolean(),
-      run: z
-        .object({ phase: z.string(), prNumber: z.number().nullable() })
-        .nullable(),
-    }),
-  ),
-});
-
-/** 一覧の1行のうち、待ちに使う値。 */
-type ListedItem = z.infer<typeof listSchema>["items"][number];
+/**
+ * 一覧の1行のうち、待ちに使う値。
+ *
+ * 型付きのクライアントの応答(`WorkItemSummary`)を代入できなければ、型検査で落ちる。
+ */
+type ListedItem = {
+  readonly id: string;
+  readonly status: string;
+  readonly startBlocker: string | null;
+  readonly pullRequestConflicting: boolean;
+  readonly run: {
+    readonly phase: string;
+    readonly prNumber: number | null;
+  } | null;
+};
 
 /** 待ちの間に、作業項目に期待する状態。省いた値は見ない。 */
 type Expectation = {
@@ -159,37 +137,6 @@ export function unmetExpectations(
   });
 }
 
-async function call(
-  baseUrl: string,
-  method: string,
-  path: string,
-  body?: unknown,
-): Promise<Response> {
-  // ブラウザを通さないので Origin などのヘッダーが付かず、API のリクエストの検査を通る。
-  return fetch(new URL(path, baseUrl), {
-    method,
-    headers: body === undefined ? {} : { "Content-Type": "application/json" },
-    ...(body === undefined ? {} : { body: JSON.stringify(body) }),
-    signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
-  });
-}
-
-/** API に POST して、作ったものの ID を返す。 */
-async function postForId(
-  baseUrl: string,
-  path: string,
-  body: unknown,
-  label: string,
-): Promise<string> {
-  const response = await call(baseUrl, "POST", path, body);
-  if (response.status !== 201) {
-    throw new Error(
-      `Failed to seed ${label}: ${response.status} ${await response.text()}`,
-    );
-  }
-  return createdSchema.parse(await response.json()).id;
-}
-
 /**
  * 要件か設計の門で止まった項目の文書を、画面のボタンと同じ API で承認する。
  *
@@ -202,38 +149,21 @@ async function approveGate(
   workItemId: string,
   document: "requirements" | "design",
 ): Promise<void> {
-  const response = await call(
-    baseUrl,
-    "GET",
-    `api/work-items/${workItemId}/runs`,
-  );
-  const digest = z.object({ digest: z.string() }).nullable();
-  const [run] = z
-    .object({
-      items: z.array(
-        z.object({
-          id: z.string(),
-          requirements: digest,
-          design: digest,
-        }),
-      ),
-    })
-    .parse(await response.json()).items;
+  const [run] = await runsOf(baseUrl, workItemId);
   const recorded = run?.[document];
   if (run === undefined || recorded === null || recorded === undefined) {
     throw new Error(`The item ${workItemId} has no ${document} to approve`);
   }
-  const approved = await call(
-    baseUrl,
-    "POST",
-    `api/work-items/${workItemId}/runs/${run.id}/${document}-approval`,
-    { digest: recorded.digest },
+  const approval =
+    apiOf(baseUrl)["work-items"][":id"].runs[":runId"][`${document}-approval`];
+  await expectStatus(
+    approval.$post({
+      param: { id: workItemId, runId: run.id },
+      json: { digest: recorded.digest },
+    }),
+    200,
+    `Approve the ${document}`,
   );
-  if (approved.status !== 200) {
-    throw new Error(
-      `Failed to approve the ${document}: ${approved.status} ${await approved.text()}`,
-    );
-  }
 }
 
 /**
@@ -248,35 +178,18 @@ async function redoDesign(
   workItemId: string,
   note: string,
 ): Promise<void> {
-  const response = await call(
-    baseUrl,
-    "GET",
-    `api/work-items/${workItemId}/runs`,
-  );
-  const [run] = z
-    .object({
-      items: z.array(
-        z.object({
-          id: z.string(),
-          design: z.object({ digest: z.string() }).nullable(),
-        }),
-      ),
-    })
-    .parse(await response.json()).items;
+  const [run] = await runsOf(baseUrl, workItemId);
   if (run === undefined || run.design === null) {
     throw new Error(`The item ${workItemId} has no design to redo`);
   }
-  const redone = await call(
-    baseUrl,
-    "POST",
-    `api/work-items/${workItemId}/runs/${run.id}/design-redo`,
-    { digest: run.design.digest, note },
+  await expectStatus(
+    apiOf(baseUrl)["work-items"][":id"].runs[":runId"]["design-redo"].$post({
+      param: { id: workItemId, runId: run.id },
+      json: { digest: run.design.digest, note },
+    }),
+    200,
+    "Redo the design",
   );
-  if (redone.status !== 200) {
-    throw new Error(
-      `Failed to redo the design: ${redone.status} ${await redone.text()}`,
-    );
-  }
 }
 
 /**
@@ -293,24 +206,7 @@ async function waitForRedoneDesign(
 ): Promise<void> {
   const deadline = performance.now() + WAIT_LIMIT_MS;
   for (;;) {
-    const response = await call(
-      baseUrl,
-      "GET",
-      `api/work-items/${workItemId}/runs`,
-    );
-    const [run] = z
-      .object({
-        items: z.array(
-          z.object({
-            result: z.string(),
-            pauseReason: z.string().nullable(),
-            resumeRequested: z.boolean(),
-            design: z.object({ digest: z.string() }).nullable(),
-            designRedo: z.object({ note: z.string() }).nullable(),
-          }),
-        ),
-      })
-      .parse(await response.json()).items;
+    const [run] = await runsOf(baseUrl, workItemId);
     if (
       run?.designRedo != null &&
       run.design !== null &&
@@ -329,33 +225,29 @@ async function waitForRedoneDesign(
   }
 }
 
-/** 本文を返さない API(204)を呼ぶ。 */
-async function send(
-  baseUrl: string,
-  method: string,
-  path: string,
-  body: unknown,
-): Promise<void> {
-  const response = await call(baseUrl, method, path, body);
-  if (response.status !== 204) {
-    throw new Error(
-      `${method} ${path} failed: ${response.status} ${await response.text()}`,
-    );
-  }
+/** 作業項目の一覧(終わっていないもの)を読む。 */
+async function readOpenItems(baseUrl: string) {
+  const response = await expectStatus(
+    apiOf(baseUrl)["work-items"].$get(),
+    200,
+    "GET work-items",
+  );
+  return (await response.json()).items;
 }
 
 // 終わっていない項目の一覧と、終わった項目の一覧をつなげて読む。PR の取り込みで終わった項目は、終わっていない項目の一覧から外れるため。
 // 終わった項目は、API が一度に返す上限まで読む。見本の数はそれより少ない。
 async function listItems(baseUrl: string): Promise<ListedItem[]> {
-  const lists = await Promise.all(
-    ["api/work-items", `api/work-items/done?limit=${LIST_MAX_LIMIT}`].map(
-      async (path) => {
-        const response = await call(baseUrl, "GET", path);
-        return listSchema.parse(await response.json()).items;
-      },
-    ),
-  );
-  return lists.flat();
+  const api = apiOf(baseUrl)["work-items"];
+  const [open, done] = await Promise.all([
+    readOpenItems(baseUrl),
+    expectStatus(
+      api.done.$get({ query: { limit: `${LIST_MAX_LIMIT}` } }),
+      200,
+      "GET work-items/done",
+    ).then(async (response) => (await response.json()).items),
+  ]);
+  return [...open, ...done];
 }
 
 /**
@@ -386,8 +278,13 @@ async function waitFor(
 async function seedProducts(
   baseUrl: string,
 ): Promise<{ readonly name: string; readonly id: string }[]> {
-  const listed = await call(baseUrl, "GET", "api/github/repositories");
-  const candidates = candidatesSchema.parse(await listed.json()).items;
+  const api = apiOf(baseUrl);
+  const listed = await expectStatus(
+    api.github.repositories.$get({ query: { for: "work" } }),
+    200,
+    "GET github/repositories",
+  );
+  const candidates = (await listed.json()).items;
   const idOf = (fullName: string) => {
     const found = candidates.find(
       (candidate) => candidate.fullName === fullName,
@@ -397,29 +294,42 @@ async function seedProducts(
   };
   const seeded: { readonly name: string; readonly id: string }[] = [];
   for (const product of SEED_PRODUCTS) {
-    const id = await postForId(
-      baseUrl,
-      "api/products",
-      { name: product.name },
-      "a product",
+    const created = await expectStatus(
+      api.products.$post({ json: { name: product.name } }),
+      201,
+      "Seed a product",
     );
+    const { id } = await created.json();
+    const route = api.products[":id"];
     for (const repository of product.repositories) {
-      await postForId(
-        baseUrl,
-        `api/products/${id}/repositories`,
-        { githubId: idOf(repository) },
-        "a repository",
+      await expectStatus(
+        route.repositories.$post({
+          param: { id },
+          json: { githubId: idOf(repository) },
+        }),
+        201,
+        "Seed a repository",
       );
     }
     if (product.extension !== undefined) {
-      await send(baseUrl, "PUT", `api/products/${id}/extension`, {
-        githubId: idOf(product.extension),
-      });
+      await expectStatus(
+        route.extension.$put({
+          param: { id },
+          json: { githubId: idOf(product.extension) },
+        }),
+        204,
+        "PUT the extension",
+      );
     }
     if (product.issueLabelPrefix !== undefined) {
-      await send(baseUrl, "PUT", `api/products/${id}/issue-label`, {
-        prefix: product.issueLabelPrefix,
-      });
+      await expectStatus(
+        route["issue-label"].$put({
+          param: { id },
+          json: { prefix: product.issueLabelPrefix },
+        }),
+        204,
+        "PUT the issue label",
+      );
     }
     seeded.push({ name: product.name, id });
   }
@@ -440,12 +350,14 @@ async function addWorkItem(
   if (productId === undefined) {
     throw new Error(`Unknown seed product: ${product}`);
   }
-  return postForId(
-    baseUrl,
-    "api/work-items",
-    { ...item, productId, repository: repository ?? null },
-    "a work item",
+  const created = await expectStatus(
+    apiOf(baseUrl)["work-items"].$post({
+      json: { ...item, productId, repository: repository ?? null },
+    }),
+    201,
+    "Seed a work item",
   );
+  return (await created.json()).id;
 }
 
 const mcpAddedSchema = z.object({
@@ -489,15 +401,35 @@ async function addThroughMcp(
   return id;
 }
 
-const factorySchema = z.object({
-  login: z.object({ loggedIn: z.boolean(), command: z.string() }),
-  settings: z.object({ agentModel: z.string().nullable() }),
-});
+/** ファクトリーの状態(ログインと設定)を読む。 */
+async function readFactory(baseUrl: string) {
+  const response = await expectStatus(
+    apiOf(baseUrl).factory.$get(),
+    200,
+    "GET factory",
+  );
+  return response.json();
+}
 
 // 基本のモデルを読む。流れの途中で選んだ後に、前の値へ戻すため。
-async function readAgentModel(baseUrl: string): Promise<string | null> {
-  const response = await call(baseUrl, "GET", "api/factory");
-  return factorySchema.parse(await response.json()).settings.agentModel;
+async function readAgentModel(baseUrl: string) {
+  return (await readFactory(baseUrl)).settings.agentModel;
+}
+
+/**
+ * ファクトリーの設定を、画面の操作と同じ API で変える。
+ *
+ * @param settings 変える設定。省いた設定は変えない。
+ */
+async function patchSettings(
+  baseUrl: string,
+  settings: PatchSettings,
+): Promise<void> {
+  await expectStatus(
+    apiOf(baseUrl).factory.settings.$patch({ json: settings }),
+    204,
+    "PATCH factory/settings",
+  );
 }
 
 /**
@@ -513,8 +445,7 @@ export async function assertIsolatedLogin(
   baseUrl: string,
   folder: string,
 ): Promise<void> {
-  const response = await call(baseUrl, "GET", "api/factory");
-  const { login } = factorySchema.parse(await response.json());
+  const { login } = await readFactory(baseUrl);
   if (!login.loggedIn) throw new Error("The fake claude is not logged in");
   if (!login.command.includes(folder)) {
     throw new Error(`The login folder is outside ${folder}: ${login.command}`);
@@ -527,17 +458,15 @@ function prNumberOf(items: readonly ListedItem[], id: string): number {
   return number;
 }
 
-const ratioSchema = z.object({
-  numerator: z.number(),
-  denominator: z.number(),
-});
-
-const metricsSchema = z.object({
-  mergedCount: z.number(),
-  humanCommitTotal: z.number(),
-  uncountedMergeCount: z.number(),
-  postMergeCiFailures: ratioSchema,
-});
+/** 期間の数字を読む。 */
+async function readMetrics(baseUrl: string) {
+  const response = await expectStatus(
+    apiOf(baseUrl).metrics.$get({ query: {} }),
+    200,
+    "GET metrics",
+  );
+  return response.json();
+}
 
 /**
  * マージした PR の人のコミットが、1つとして数えられたことを、期間の数字の API から確かめる。
@@ -548,13 +477,7 @@ const metricsSchema = z.object({
  * @throws 合わなければ、読んだ値を添えた `Error`。
  */
 async function assertHumanCommitCounted(baseUrl: string): Promise<void> {
-  const response = await call(baseUrl, "GET", "api/metrics");
-  if (response.status !== 200) {
-    throw new Error(
-      `GET api/metrics failed: ${response.status} ${await response.text()}`,
-    );
-  }
-  const metrics = metricsSchema.parse(await response.json());
+  const metrics = await readMetrics(baseUrl);
   if (
     metrics.mergedCount !== 3 ||
     metrics.humanCommitTotal !== 1 ||
@@ -565,11 +488,6 @@ async function assertHumanCommitCounted(baseUrl: string): Promise<void> {
     );
   }
 }
-
-const postMergeSchema = z.object({
-  status: z.string(),
-  postMerge: z.string().nullable(),
-});
 
 /**
  * マージした3つの項目の、マージの後の CI の結果が決まるのを待ち、期間の数字にも、1件の失敗が数えられたことを確かめる。
@@ -599,10 +517,7 @@ async function waitForPostMergeResults(
   for (;;) {
     const reads: string[] = [];
     for (const [id] of expected) {
-      const response = await call(baseUrl, "GET", `api/work-items/${id}`);
-      const { status, postMerge } = postMergeSchema.parse(
-        await response.json(),
-      );
+      const { status, postMerge } = await readDetail(baseUrl, id);
       reads.push(`${status}/${postMerge}`);
     }
     const wanted = expected.map(([, status, ci]) => `${status}/${ci}`);
@@ -614,9 +529,7 @@ async function waitForPostMergeResults(
     }
     await Bun.sleep(POLL_INTERVAL_MS);
   }
-  const metrics = metricsSchema.parse(
-    await (await call(baseUrl, "GET", "api/metrics")).json(),
-  );
+  const metrics = await readMetrics(baseUrl);
   if (
     metrics.postMergeCiFailures.numerator !== 1 ||
     metrics.postMergeCiFailures.denominator !== 2
@@ -627,53 +540,26 @@ async function waitForPostMergeResults(
   }
 }
 
-// GitHub への返信の投稿の記録。待ちと確かめに使う値だけを読む。
-const postSchema = z.object({
-  state: z.string(),
-  reason: z.string().nullable(),
-  // 返信したスレッドを解決した結果。解決を試していなければ null。
-  thread: z
-    .object({ state: z.string(), reason: z.string().nullable() })
-    .nullable(),
-});
-
-const runsSchema = z.object({
-  items: z.array(
-    z.object({
-      id: z.string(),
-      branch: z.string(),
-      result: z.string(),
-      originRunId: z.string().nullable(),
-      reviewPostState: z.string().nullable(),
-      changeRequest: z
-        .object({
-          entries: z.array(
-            z.object({
-              github: z.object({}).nullable(),
-              finding: z.object({}).nullable(),
-              reply: z.object({ post: postSchema.nullable() }).nullable(),
-            }),
-          ),
-          notice: postSchema.nullable(),
-        })
-        .nullable(),
-    }),
-  ),
-});
+/** 作業項目の詳細を、API から読む。 */
+async function readDetail(baseUrl: string, workItemId: string) {
+  const response = await expectStatus(
+    apiOf(baseUrl)["work-items"][":id"].$get({ param: { id: workItemId } }),
+    200,
+    `GET ${workItemId}`,
+  );
+  return response.json();
+}
 
 /** 作業項目の実行を、新しい順に、API から読む。 */
 async function runsOf(baseUrl: string, workItemId: string) {
-  const response = await call(
-    baseUrl,
-    "GET",
-    `api/work-items/${workItemId}/runs`,
+  const response = await expectStatus(
+    apiOf(baseUrl)["work-items"][":id"].runs.$get({
+      param: { id: workItemId },
+    }),
+    200,
+    `GET runs of ${workItemId}`,
   );
-  if (response.status !== 200) {
-    throw new Error(
-      `GET runs of ${workItemId} failed: ${response.status} ${await response.text()}`,
-    );
-  }
-  return runsSchema.parse(await response.json()).items;
+  return (await response.json()).items;
 }
 
 /**
@@ -888,33 +774,75 @@ async function requestAndWait(
   content: string,
   count: number,
 ): Promise<void> {
-  await send(baseUrl, "POST", `api/work-items/${workItemId}/change-request`, {
-    content,
-  });
+  await requestChange(baseUrl, workItemId, content);
   await waitForRevisions(baseUrl, label, workItemId, count);
 }
 
-const detailSchema = z.object({
-  changeRequest: z.object({ entries: z.array(z.unknown()) }).nullable(),
-  commentIntake: z.string().nullable(),
-});
+/**
+ * 作業項目に、画面と同じ API で、状態を替える操作(本文のない POST)を頼む。
+ *
+ * @param action 操作の名前。API のパスの末尾と同じである。
+ */
+async function postAction(
+  baseUrl: string,
+  workItemId: string,
+  action:
+    "hold" | "release" | "retry" | "pause" | "cancel" | "conflict-resolution",
+): Promise<void> {
+  await expectStatus(
+    apiOf(baseUrl)["work-items"][":id"][action].$post({
+      param: { id: workItemId },
+      json: {},
+    }),
+    204,
+    `POST ${action} of ${workItemId}`,
+  );
+}
+
+/**
+ * 作業項目を、列の中で動かす。
+ *
+ * @param afterId この項目の後ろへ動かす。null なら、列の先頭へ動かす。
+ */
+async function moveAfter(
+  baseUrl: string,
+  workItemId: string,
+  afterId: string | null,
+): Promise<void> {
+  await expectStatus(
+    apiOf(baseUrl)["work-items"][":id"].move.$post({
+      param: { id: workItemId },
+      json: { afterId },
+    }),
+    204,
+    `POST move of ${workItemId}`,
+  );
+}
+
+/** 作業項目に、画面と同じ API で、修正の依頼を出す。 */
+async function requestChange(
+  baseUrl: string,
+  workItemId: string,
+  content: string,
+): Promise<void> {
+  await expectStatus(
+    apiOf(baseUrl)["work-items"][":id"]["change-request"].$post({
+      param: { id: workItemId },
+      json: { content },
+    }),
+    204,
+    `POST change-request of ${workItemId}`,
+  );
+}
 
 /** 作業項目の詳細から、並んでいる依頼の中身の数と、GitHub のコメントの受け取りの状態を、API から読む。 */
 async function readIntake(baseUrl: string, workItemId: string) {
-  const response = await call(baseUrl, "GET", `api/work-items/${workItemId}`);
-  if (response.status !== 200) {
-    throw new Error(
-      `GET ${workItemId} failed: ${response.status} ${await response.text()}`,
-    );
-  }
-  const detail = detailSchema.parse(await response.json());
+  const detail = await readDetail(baseUrl, workItemId);
   return {
     queuedEntries: detail.changeRequest?.entries.length ?? 0,
     commentIntake: detail.commentIntake,
   };
 }
-
-const confirmableSchema = z.object({ confirmRunId: z.string().nullable() });
 
 /**
  * 確認待ちの調査を、人が読んだものとして完了にする。画面の「完了にする」と同じ API を、結果の実行の ID を付けて呼ぶ。
@@ -925,22 +853,19 @@ async function confirmInvestigation(
   baseUrl: string,
   workItemId: string,
 ): Promise<void> {
-  const response = await call(baseUrl, "GET", `api/work-items/${workItemId}`);
-  if (response.status !== 200) {
-    throw new Error(
-      `GET ${workItemId} failed: ${response.status} ${await response.text()}`,
-    );
-  }
-  const { confirmRunId } = confirmableSchema.parse(await response.json());
+  const { confirmRunId } = await readDetail(baseUrl, workItemId);
   if (confirmRunId === null) {
     throw new Error(`The investigation ${workItemId} has no result to confirm`);
   }
-  await send(baseUrl, "POST", `api/work-items/${workItemId}/confirm`, {
-    runId: confirmRunId,
-  });
+  await expectStatus(
+    apiOf(baseUrl)["work-items"][":id"].confirm.$post({
+      param: { id: workItemId },
+      json: { runId: confirmRunId },
+    }),
+    204,
+    `POST confirm of ${workItemId}`,
+  );
 }
-
-const stopSchema = z.object({ inputRequest: z.object({ id: z.string() }) });
 
 /**
  * 入力待ちの項目を、人が変更不要で完了にする。画面の「変更不要で完了にする」と同じ API を、詳細が見せた止まりの ID を付けて呼ぶ。
@@ -954,18 +879,17 @@ async function completeWithoutChange(
   workItemId: string,
   closeIssue: boolean,
 ): Promise<void> {
-  const response = await call(baseUrl, "GET", `api/work-items/${workItemId}`);
-  if (response.status !== 200) {
-    throw new Error(
-      `GET ${workItemId} failed: ${response.status} ${await response.text()}`,
-    );
+  const { inputRequest } = await readDetail(baseUrl, workItemId);
+  if (inputRequest === null) {
+    throw new Error(`The item ${workItemId} has no input request to close`);
   }
-  const { inputRequest } = stopSchema.parse(await response.json());
-  await send(
-    baseUrl,
-    "POST",
-    `api/work-items/${workItemId}/complete-no-change`,
-    { inputRequestId: inputRequest.id, closeIssue },
+  await expectStatus(
+    apiOf(baseUrl)["work-items"][":id"]["complete-no-change"].$post({
+      param: { id: workItemId },
+      json: { inputRequestId: inputRequest.id, closeIssue },
+    }),
+    204,
+    `POST complete-no-change of ${workItemId}`,
   );
 }
 
@@ -1140,10 +1064,9 @@ async function waitForReviewItems(
 ): Promise<ReadonlyMap<ReviewKey, string>> {
   const deadline = performance.now() + WAIT_LIMIT_MS;
   for (;;) {
-    const response = await call(baseUrl, "GET", "api/work-items");
-    const items = issueItemsSchema
-      .parse(await response.json())
-      .items.filter((item) => item.source === "github_pull_request");
+    const items = (await readOpenItems(baseUrl)).filter(
+      (item) => item.source === "github_pull_request",
+    );
     const found = keys.flatMap((key) => {
       const item = items.find(
         (candidate) => candidate.title === REVIEW_ITEM_TITLES[key],
@@ -1201,25 +1124,6 @@ async function waitForReviewPostStates(
 // 再レビューの見本として足す PR の名前。足せる数の上限(10件)に収まるよう、1つだけ足す。
 const REREVIEW_REVIEWS = ["capped"] as const;
 
-// 実行のうち、レビューの投稿の状態と、実行を始めたきっかけ。
-const reviewRunsSchema = z.object({
-  items: z.array(
-    z.object({
-      id: z.string(),
-      result: z.string(),
-      reviewPost: z
-        .object({
-          trigger: z.string(),
-          rereviewsLeft: z.number().int(),
-          post: z
-            .object({ state: z.string(), url: z.string().nullable() })
-            .nullable(),
-        })
-        .nullable(),
-    }),
-  ),
-});
-
 /**
  * 項目の実行が `count` 個になり、いちばん新しい実行の結果が、GitHub に送られるのを待つ。
  *
@@ -1236,12 +1140,7 @@ async function waitForReviewRuns(
 ): Promise<{ readonly trigger: string; readonly reviewId: number }> {
   const deadline = performance.now() + INTAKE_WAIT_LIMIT_MS;
   for (;;) {
-    const response = await call(
-      baseUrl,
-      "GET",
-      `api/work-items/${workItemId}/runs`,
-    );
-    const runs = reviewRunsSchema.parse(await response.json()).items;
+    const runs = await runsOf(baseUrl, workItemId);
     const [latest] = runs;
     const id = /pullrequestreview-(\d+)$/.exec(
       latest?.reviewPost?.post?.url ?? "",
@@ -1268,22 +1167,9 @@ async function waitForReviewRuns(
 
 // PR のレビューの見張りの回を、間隔を待たずに流す。「PR のレビュー」を切って入れ直すと、回が流れる。
 async function requestReviewRound(baseUrl: string): Promise<void> {
-  await send(baseUrl, "PATCH", "api/factory/settings", {
-    pullRequestReview: false,
-  });
-  await send(baseUrl, "PATCH", "api/factory/settings", {
-    pullRequestReview: true,
-  });
+  await patchSettings(baseUrl, { pullRequestReview: false });
+  await patchSettings(baseUrl, { pullRequestReview: true });
 }
-
-// 実行のうち、渡した指摘を直す修正の後の、再レビューの判断。
-const fixRereviewRunsSchema = z.object({
-  items: z.array(
-    z.object({
-      fixRereview: z.object({ outcome: z.string() }).nullable(),
-    }),
-  ),
-});
 
 /**
  * いちばん新しい実行の、修正の後の再レビューの判断が、その結果になるのを待つ。
@@ -1298,12 +1184,7 @@ async function waitForFixRereview(
 ): Promise<void> {
   const deadline = performance.now() + INTAKE_WAIT_LIMIT_MS;
   for (;;) {
-    const response = await call(
-      baseUrl,
-      "GET",
-      `api/work-items/${workItemId}/runs`,
-    );
-    const [latest] = fixRereviewRunsSchema.parse(await response.json()).items;
+    const [latest] = await runsOf(baseUrl, workItemId);
     if (latest?.fixRereview?.outcome === outcome) return;
     if (performance.now() > deadline) {
       throw new Error(
@@ -1512,7 +1393,7 @@ async function endReviews(
   heads.set("waiting", { ...waiting, labeledAt: new Date().toISOString() });
   heads.set("discarded", { ...ended, state: "MERGED" });
   await writeReviewPullRequests(fakes, [], heads);
-  await send(baseUrl, "POST", `api/work-items/${ids.retried}/retry`, {});
+  await postAction(baseUrl, ids.retried, "retry");
   await requestReviewRound(baseUrl);
   await waitFor(baseUrl, "the review items to wait or to finish", [
     {
@@ -1532,17 +1413,6 @@ async function endReviews(
     },
   ]);
 }
-
-// 作業項目1件の状態と、中止の理由と、元の Issue の変化。
-const itemStateSchema = z.object({
-  status: z.string(),
-  cancelReason: z.string().nullable(),
-  issue: z
-    .object({
-      changes: z.object({ newComments: z.number() }).nullable(),
-    })
-    .nullable(),
-});
 
 /**
  * Issue からの追加を入れ、見本の Issue が作業項目になるのを待つ。足した後に、1つの Issue を閉じ、その項目が中止になるのも待つ。
@@ -1570,12 +1440,11 @@ async function addIssueItems(
   await writeIssues(fakes, decided.repository, [decided.issue]);
   await writeIssues(fakes, undecided.repository, [undecided.issue]);
   await writeIssues(fakes, closed.repository, [closed.issue]);
-  await send(baseUrl, "PATCH", "api/factory/settings", { issueIntake: true });
+  await patchSettings(baseUrl, { issueIntake: true });
   const deadline = performance.now() + WAIT_LIMIT_MS;
   const added = await (async () => {
     for (;;) {
-      const response = await call(baseUrl, "GET", "api/work-items");
-      const items = issueItemsSchema.parse(await response.json()).items;
+      const items = await readOpenItems(baseUrl);
       const fromIssues = items.filter((item) => item.source === "github_issue");
       const decidedItem = fromIssues.find(
         (item) => item.title === decided.issue.title,
@@ -1635,15 +1504,11 @@ async function addIssueItems(
   await writeIssues(fakes, closed.repository, [
     { ...closed.issue, state: "CLOSED" },
   ]);
-  await send(baseUrl, "PATCH", "api/factory/settings", { issueIntake: false });
-  await send(baseUrl, "PATCH", "api/factory/settings", { issueIntake: true });
+  await patchSettings(baseUrl, { issueIntake: false });
+  await patchSettings(baseUrl, { issueIntake: true });
   for (;;) {
-    const response = await call(
-      baseUrl,
-      "GET",
-      `api/work-items/${added.closed}`,
-    );
-    const state = itemStateSchema.parse(await response.json());
+    const { status, cancelReason } = await readDetail(baseUrl, added.closed);
+    const state = { status, cancelReason };
     if (state.status === "canceled") {
       if (state.cancelReason !== "issue_closed") {
         throw new Error(
@@ -1661,12 +1526,7 @@ async function addIssueItems(
   }
   // 同じ回が、足した後の変化も見つける。ファクトリーが書いたコメントは数えず、2件になる。
   for (;;) {
-    const response = await call(
-      baseUrl,
-      "GET",
-      `api/work-items/${added.decided}`,
-    );
-    const changes = itemStateSchema.parse(await response.json()).issue?.changes;
+    const changes = (await readDetail(baseUrl, added.decided)).issue?.changes;
     if (changes !== null && changes !== undefined) {
       if (changes.newComments !== 2) {
         throw new Error(
@@ -1696,10 +1556,9 @@ async function addIssueItems(
 async function waitForImprovementProposal(baseUrl: string): Promise<string> {
   const deadline = performance.now() + WAIT_LIMIT_MS;
   for (;;) {
-    const response = await call(baseUrl, "GET", "api/work-items");
-    const proposals = proposalItemsSchema
-      .parse(await response.json())
-      .items.filter((item) => item.source === "improvement");
+    const proposals = (await readOpenItems(baseUrl)).filter(
+      (item) => item.source === "improvement",
+    );
     const [proposal, ...others] = proposals;
     if (proposal !== undefined) {
       if (others.length > 0 || proposal.status !== "on_hold") {
@@ -1730,10 +1589,9 @@ async function waitForImprovementProposal(baseUrl: string): Promise<string> {
 async function waitForAudit(baseUrl: string): Promise<string> {
   const deadline = performance.now() + WAIT_LIMIT_MS;
   for (;;) {
-    const response = await call(baseUrl, "GET", "api/work-items");
-    const audits = proposalItemsSchema
-      .parse(await response.json())
-      .items.filter((item) => item.source === "audit");
+    const audits = (await readOpenItems(baseUrl)).filter(
+      (item) => item.source === "audit",
+    );
     const [audit, ...others] = audits;
     if (audit !== undefined) {
       if (others.length > 0 || audit.status !== "todo") {
@@ -1752,8 +1610,6 @@ async function waitForAudit(baseUrl: string): Promise<string> {
   }
 }
 
-const issueCloseSchema = z.object({ issueClose: z.string().nullable() });
-
 /**
  * 変更は要らないと結論して止まる、Issue から足した2項目を入れ、見本の Issue が作業項目になるのを待つ。
  *
@@ -1769,14 +1625,13 @@ async function addIssueStopItems(
 ): Promise<{ readonly unchanged: string; readonly done: string }> {
   const { unchanged, done } = ISSUE_STOP_ITEMS;
   await writeIssues(fakes, unchanged.repository, [unchanged.issue, done.issue]);
-  await send(baseUrl, "PATCH", "api/factory/settings", { issueIntake: false });
-  await send(baseUrl, "PATCH", "api/factory/settings", { issueIntake: true });
+  await patchSettings(baseUrl, { issueIntake: false });
+  await patchSettings(baseUrl, { issueIntake: true });
   const deadline = performance.now() + WAIT_LIMIT_MS;
   for (;;) {
-    const response = await call(baseUrl, "GET", "api/work-items");
-    const fromIssues = issueItemsSchema
-      .parse(await response.json())
-      .items.filter((item) => item.source === "github_issue");
+    const fromIssues = (await readOpenItems(baseUrl)).filter(
+      (item) => item.source === "github_issue",
+    );
     const unchangedItem = fromIssues.find(
       (item) => item.title === unchanged.issue.title,
     );
@@ -1807,8 +1662,7 @@ async function waitForIssueClosed(
 ): Promise<void> {
   const deadline = performance.now() + WAIT_LIMIT_MS;
   for (;;) {
-    const response = await call(baseUrl, "GET", `api/work-items/${workItemId}`);
-    const { issueClose } = issueCloseSchema.parse(await response.json());
+    const { issueClose } = await readDetail(baseUrl, workItemId);
     if (issueClose === "closed") return;
     if (performance.now() > deadline) {
       throw new Error(
@@ -1928,10 +1782,7 @@ export async function seedAndRun(input: {
   const investigationLong = await add(STORE_WORK_ITEMS.investigationLong);
   const investigationBroken = await add(STORE_WORK_ITEMS.investigationBroken);
   // 確認待ちが既定の上限(3)に届くと、4つ目に着手しないので、上限を上げる。
-  await send(url, "PATCH", "api/factory/settings", {
-    reviewBacklogLimit: 20,
-    autoRun: true,
-  });
+  await patchSettings(url, { reviewBacklogLimit: 20, autoRun: true });
   const settled = await waitFor(url, "the first runs to settle", [
     { label: "review item", id: review, status: "in_review" },
     { label: "merged item", id: merged, status: "in_review" },
@@ -1973,7 +1824,7 @@ export async function seedAndRun(input: {
       phase: "reporting",
     },
   ]);
-  await send(url, "PATCH", "api/factory/settings", { autoRun: false });
+  await patchSettings(url, { autoRun: false });
   // 「ストア」の最初の項目が作った PR を、後で、ファクトリーがレビューする(`REVIEW_PULL_REQUESTS.findings`)。
   // 偽の gh は、PR の番号を作った順に振るので、リポジトリと番号が合っていなければ、2つの項目はリンクしない。
   const own = REVIEW_PULL_REQUESTS.findings;
@@ -2035,7 +1886,7 @@ export async function seedAndRun(input: {
   };
   // GitHub のコメントだけの依頼は、自動進行が切れていると始まらない。受け取らせる間は、自動進行を入れる。
   // 待機中の項目は、まだ足していないので、ほかの項目は始まらない。
-  await send(url, "PATCH", "api/factory/settings", { autoRun: true });
+  await patchSettings(url, { autoRun: true });
   // 質問に答えた項目に、GitHub の質問を足す。行コメントと会話のコメントが1つの依頼になり、どちらも答えで終わる。
   await receive(
     "item to answer GitHub comments",
@@ -2059,7 +1910,7 @@ export async function seedAndRun(input: {
       `Expected the comment intake of the revised item to pause, got ${revisedIntake.commentIntake}`,
     );
   }
-  await send(url, "PATCH", "api/factory/settings", { autoRun: false });
+  await patchSettings(url, { autoRun: false });
   await requestAndWait(
     url,
     "item to decline",
@@ -2068,14 +1919,14 @@ export async function seedAndRun(input: {
     1,
   );
   // 見送られる項目にも、GitHub の頼みを足す。見送りの答えは、この Mac のメモのパスを案内するので、ファクトリーが返信を止める。
-  await send(url, "PATCH", "api/factory/settings", { autoRun: true });
+  await patchSettings(url, { autoRun: true });
   await receive(
     "GitHub comment of the item to decline",
     closed,
     GITHUB_COMMENTS.declined,
     2,
   );
-  await send(url, "PATCH", "api/factory/settings", { autoRun: false });
+  await patchSettings(url, { autoRun: false });
   await assertReplyPosts(url, input.fakes, { merged, revised, closed });
   // マージした PR の参照に、人のコミットを1つ足す。起動し直した後の取り込みで、人のコミットを数えさせるため。
   // マージ済みと書く前に足す。書いた後だと、起動し直す前の取り込み(`PULL_REQUEST_INTERVAL_MS` ごと)が、足す前の参照を数えうるため。
@@ -2104,11 +1955,11 @@ export async function seedAndRun(input: {
   // 初期設定の項目だけを先に流して、確認待ちにする。PR の衝突の印は、PR の取り込みの回でしか付かない。
   // 後の起動し直しが最後なので、その直後の回に間に合わせるには、PR が先に要る。
   // 止める項目と進行中の項目は、まだ足していないので、ほかの項目は動かない。
-  await send(url, "PATCH", "api/factory/settings", { autoRun: true });
+  await patchSettings(url, { autoRun: true });
   const setupSettled = await waitFor(url, "the setup item to be in review", [
     { label: "setup item in review", id: setup, status: "in_review" },
   ]);
-  await send(url, "PATCH", "api/factory/settings", { autoRun: false });
+  await patchSettings(url, { autoRun: false });
   // 初期設定の項目の PR を、衝突しているものとして答えさせる。一覧の行と、状況のタブの知らせを撮るため。
   await Bun.write(
     join(input.fakes.ghState, `pr-${prNumberOf(setupSettled, setup)}`),
@@ -2127,7 +1978,7 @@ export async function seedAndRun(input: {
   if (held === undefined || held === workItem) {
     throw new Error("Expected a second work item to hold");
   }
-  await send(url, "POST", `api/work-items/${held}/hold`, {});
+  await postAction(url, held, "hold");
   // MCP の入口から、保留で1件足す。詳細の「追加元」の行を撮るため。最後に足すので、一覧の保留の区切りの末尾に並ぶ。
   const mcpItem = await addThroughMcp(url, MCP_WORK_ITEM);
 
@@ -2141,7 +1992,7 @@ export async function seedAndRun(input: {
     ...others.filter((id) => id !== held),
   ];
   for (const id of startable) {
-    await send(url, "POST", `api/work-items/${id}/hold`, {});
+    await postAction(url, id, "hold");
   }
   const conflict = await add(STORE_WORK_ITEMS.conflict);
   // Issue からの追加は、ここで入れる。足した2項目の番号は、この項目の次になり、入力待ちの項目の番号を、その後に回せる。
@@ -2149,7 +2000,7 @@ export async function seedAndRun(input: {
   const issueItems = await addIssueItems(url, input.fakes, product.id);
   const issueIds = [issueItems.decided, issueItems.undecided];
   for (const id of issueIds) {
-    await send(url, "POST", `api/work-items/${id}/hold`, {});
+    await postAction(url, id, "hold");
   }
   // 入力待ちの項目は、その次に足す。検証が通らず、問いを書いて止まる。止まった項目は枠を使わない。
   // 番号は、Issue から足した項目より後になる。Issue から足した項目の番号を、動かさないため。
@@ -2160,7 +2011,7 @@ export async function seedAndRun(input: {
   const reviewHeads = new Map<ReviewKey, PlacedReview>();
   await writeReviewPullRequests(input.fakes, POSTED_REVIEWS, reviewHeads);
   await writeReviewPullRequests(input.fakes, [], reviewHeads);
-  await send(url, "PATCH", "api/factory/settings", {
+  await patchSettings(url, {
     pullRequestReview: true,
     pullRequestReviewPosting: true,
   });
@@ -2192,7 +2043,7 @@ export async function seedAndRun(input: {
   // マージの後の CI を待つ項目と、CI が失敗した項目も、最後に足す。PR まで進めてから、マージしたものとして答えさせる。
   const postMergeWaiting = await add(STORE_WORK_ITEMS.postMergeWaiting);
   const postMergeFailed = await add(STORE_WORK_ITEMS.postMergeFailed);
-  await send(url, "PATCH", "api/factory/settings", { autoRun: true });
+  await patchSettings(url, { autoRun: true });
   const conflictSettled = await waitFor(
     url,
     "the implementation items to be in review and to wait for input",
@@ -2329,7 +2180,7 @@ export async function seedAndRun(input: {
   ]);
   // PR 前のレビューの見本は、設定を入れた間に、この項目だけを流す。ほかの項目は、PR 前のレビューを受けない。
   // 保留にしていない待機中の項目は、この項目だけである。足すと、自動進行が入っているので、すぐ始まる。
-  await send(url, "PATCH", "api/factory/settings", { prePrReview: true });
+  await patchSettings(url, { prePrReview: true });
   // この項目は、要件から始めるパターンでもある。要件を書いて、要件の門で止まるので、画面のボタンと同じ API で承認してから、実装に進める。
   // 承認は、画面が見せる要件の指紋を、読んで送る。承認した要件の受け入れ条件は、PR 前のレビューに渡る。
   const prePrReviewed = await add(STORE_WORK_ITEMS.prePrReviewed);
@@ -2349,12 +2200,12 @@ export async function seedAndRun(input: {
       status: "in_review",
     },
   ]);
-  await send(url, "PATCH", "api/factory/settings", { prePrReview: false });
+  await patchSettings(url, { prePrReview: false });
   // 設計から始める項目の見本は、設計を書いて、設計の門で止まる。人が承認すると、実装に進み、確認待ちになる。
   // この項目だけ、モデルを選んだ間に流す。偽の claude は、この題の起動を、頼まれたモデルと違うモデルで動かす(`MODEL_MISMATCH_TITLE`)。
   // 状況のタブの回の見出しの下に、食い違いの1行が写る。
   const previousModel = await readAgentModel(url);
-  await send(url, "PATCH", "api/factory/settings", { agentModel: "opus" });
+  await patchSettings(url, { agentModel: "opus" });
   let designFirst: string;
   try {
     designFirst = await add(STORE_WORK_ITEMS.designFirst);
@@ -2376,9 +2227,7 @@ export async function seedAndRun(input: {
       },
     ]);
   } finally {
-    await send(url, "PATCH", "api/factory/settings", {
-      agentModel: previousModel,
-    });
+    await patchSettings(url, { agentModel: previousModel });
   }
   // 要件と設計の両方を書く項目は、要件を書いて、要件の門で止まる。承認すると、同じ実行が設計を書いて、設計の門で止まる。
   // 設計の門で止まったまま、人の承認を待つ。見本の流れの最後まで、承認しない。要件は、承認した後の行として、回に残る。
@@ -2452,15 +2301,11 @@ export async function seedAndRun(input: {
     reviewHeads,
     reviewItems.stopped,
   );
-  await send(url, "PATCH", "api/factory/settings", {
-    pullRequestReviewPosting: false,
-  });
+  await patchSettings(url, { pullRequestReviewPosting: false });
   // PR の取り込みの回は、レビューを入れ直すと流れる。
   await writeReviewPullRequests(input.fakes, ["off"], reviewHeads);
-  await send(url, "PATCH", "api/factory/settings", {
-    pullRequestReview: false,
-  });
-  await send(url, "PATCH", "api/factory/settings", { pullRequestReview: true });
+  await patchSettings(url, { pullRequestReview: false });
+  await patchSettings(url, { pullRequestReview: true });
   const offItems = await waitForReviewItems(url, storeProduct.id, ["off"]);
   const reviewOff = reviewItemOf(offItems, "off");
   await waitFor(url, "the review that is not posted to be reported", [
@@ -2470,7 +2315,7 @@ export async function seedAndRun(input: {
       status: "reported",
     },
   ]);
-  await send(url, "PATCH", "api/factory/settings", { autoRun: false });
+  await patchSettings(url, { autoRun: false });
   // 再レビューを待つ項目と、PR がマージされて完了にした項目を作る。待機中の項目は、自動進行が切れているので、始まらない。
   await endReviews(url, input.fakes, reviewHeads, {
     waiting: reviewItems.waiting,
@@ -2489,7 +2334,7 @@ export async function seedAndRun(input: {
   );
   // 保留を解くと、並びは保留にする前の位置のままなので、足した項目は、待機中の列の最後に戻る。
   for (const id of [...startable, ...issueIds]) {
-    await send(url, "POST", `api/work-items/${id}/release`, {});
+    await postAction(url, id, "release");
   }
 
   // PR の状態は、起動の直後に取り込む。次の取り込みは `PULL_REQUEST_INTERVAL_MS` 後なので、起動し直して早める。
@@ -2543,34 +2388,35 @@ export async function seedAndRun(input: {
   // マージした PR の監査。設定を入れた直後の回が、完了した `merged` の PR を、調査の項目として足す。マージの後の CI の結果は、もう決まっている。
   // 偽の claude は、監査の題に、重さ付きの指摘を2件持つ報告を返す。自動進行を入れた後に、止められるまで動く `running` より先に着手させるため、列の先頭へ動かす。
   // 設定は、入れたまま残す。設定の画面(`/settings/github`)の行が、入った形で写る。
-  await send(url, "PATCH", "api/factory/settings", { mergedAudit: true });
+  await patchSettings(url, { mergedAudit: true });
   const audit = await waitForAudit(url);
-  await send(url, "POST", `api/work-items/${audit}/move`, { afterId: null });
+  await moveAfter(url, audit, null);
   // 「問題なし」の監査。本物の足す回は、1日に1件しか足さないので、足した後に、ふつうの調査の項目の追加元を `audit` に書き換える。
   // 偽の claude は、この題に「問題なし」の報告を返す。サーバーは、確認待ちを通さずに完了にする。
   // 終わっていない監査が1件あるうちは、足す回が動かないので、本物の監査より先には足せない。
   const auditClean = await add(STORE_WORK_ITEMS.auditClean);
   input.markAsAudit(auditClean);
-  await send(url, "POST", `api/work-items/${auditClean}/move`, {
-    afterId: null,
-  });
+  await moveAfter(url, auditClean, null);
   // ファクトリー側の指摘だけの監査。「問題なし」の監査と同じく、追加元を書き換えて足す。
   // 偽の claude は、本物の監査が挙げた案と同じ題の案を返す。案の番号を動かさないため、本物の監査の後に着手させる。
   // サーバーは、指摘を改善の案に記録して、確認待ちを通さずに完了にする。
   const auditRecorded = await add(STORE_WORK_ITEMS.auditRecorded);
   input.markAsAudit(auditRecorded);
-  await send(url, "POST", `api/work-items/${auditRecorded}/move`, {
-    afterId: audit,
-  });
+  await moveAfter(url, auditRecorded, audit);
 
   // 閉じた PR の回に、閉じた理由を付ける。状況のタブで、選んだ見た目を撮るため。
   const closedRunId = await pullRequestRunIdOf(url, closed);
-  await send(url, "PATCH", `api/work-items/${closed}/runs/${closedRunId}`, {
-    closeReason: "approach",
-  });
+  await expectStatus(
+    apiOf(url)["work-items"][":id"].runs[":runId"].$patch({
+      param: { id: closed, runId: closedRunId },
+      json: { closeReason: "approach" },
+    }),
+    204,
+    `PATCH the run of ${closed}`,
+  );
 
-  await send(url, "POST", `api/work-items/${failed}/retry`, {});
-  await send(url, "PATCH", "api/factory/settings", { autoRun: true });
+  await postAction(url, failed, "retry");
+  await patchSettings(url, { autoRun: true });
   // 止める項目は、エージェントが実装に入ってから止める。実装の段階で止まった画面を撮るため。
   await waitFor(url, "the item to pause to start", [
     {
@@ -2580,7 +2426,7 @@ export async function seedAndRun(input: {
       phase: "implementing",
     },
   ]);
-  await send(url, "POST", `api/work-items/${paused}/pause`, {});
+  await postAction(url, paused, "pause");
   await waitFor(url, "the item to cancel to start", [
     {
       label: "item to cancel",
@@ -2589,7 +2435,7 @@ export async function seedAndRun(input: {
       phase: "implementing",
     },
   ]);
-  await send(url, "POST", `api/work-items/${canceled}/cancel`, {});
+  await postAction(url, canceled, "cancel");
   await waitFor(url, "the last runs to start", [
     { label: "failed item", id: failed, status: "failed" },
     {
@@ -2661,9 +2507,7 @@ export async function seedAndRun(input: {
     GITHUB_COMMENTS.revision.length,
   );
   // 並んだ依頼に、画面から打った中身を足す。同じ依頼に、中身が並ぶ。
-  await send(url, "POST", `api/work-items/${revision}/change-request`, {
-    content: REVISION_REQUESTS.revision,
-  });
+  await requestChange(url, revision, REVISION_REQUESTS.revision);
   await waitForQueuedEntries(
     url,
     "the screen request to join the queued request",
@@ -2679,7 +2523,7 @@ export async function seedAndRun(input: {
   // 修正の依頼は、待機中の項目より先に始まる。
   const startRevision = async () => {
     await Bun.write(join(input.fakes.claudeState, REVISION_SLEEP_FILE), "");
-    await send(url, "POST", `api/work-items/${running}/pause`, {});
+    await postAction(url, running, "pause");
     await waitFor(url, "the revision run to start", [
       {
         label: "item under revision",
@@ -2689,12 +2533,7 @@ export async function seedAndRun(input: {
       },
     ]);
     // 修正の実行が枠を取っているので、衝突の解消の依頼は並んだまま残る。頼んだ後の知らせを撮るため。
-    await send(
-      url,
-      "POST",
-      `api/work-items/${conflict}/conflict-resolution`,
-      {},
-    );
+    await postAction(url, conflict, "conflict-resolution");
     await waitForQueuedEntries(
       url,
       "the conflict resolution to queue",

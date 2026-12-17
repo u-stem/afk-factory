@@ -2,6 +2,7 @@ import { describe, expect, test } from "bun:test";
 
 import { metrics } from "@/client/features/stats/lib/metrics.test-support";
 import { modelCallsView } from "@/client/features/stats/lib/model-calls";
+import { shareBar } from "@/client/features/stats/lib/share-bar";
 import type { Metrics } from "@/shared/api-types";
 
 type ModelCalls = Metrics["modelCalls"];
@@ -51,6 +52,7 @@ describe("modelCallsView with records", () => {
       id: "others",
       label: "そのほか 12 件",
       unrecorded: true,
+      bar: shareBar(0.5, 18.4 + 6.25 + 0.5),
       cells: [
         { id: "requests", text: "40" },
         { id: "failures", text: "2" },
@@ -140,6 +142,63 @@ describe("modelCallsView with records", () => {
 
   test("says how many launches delivered records", () => {
     expect(tableOf().coverage).toBe("記録が届いた起動 34 / 39");
+  });
+});
+
+function barsOf(overrides: Partial<ModelCalls> = {}) {
+  return tableOf(overrides).table.rows.map((row) => row.bar);
+}
+
+const NO_COST = { requests: 1, failures: 0, costUsd: null };
+
+describe("the share bars of modelCallsView", () => {
+  test("draws the share of the cost of a model in the costs shown", () => {
+    expect(barsOf()[0]).toEqual(shareBar(18.4, 18.4 + 6.25));
+  });
+
+  test("draws a row without a cost as a track without fill", () => {
+    expect(barsOf()[2]).toEqual(shareBar(0, 18.4 + 6.25));
+  });
+
+  test("draws a row with a cost of 0 as a track without fill", () => {
+    expect(barsOf()[3]).toEqual(shareBar(0, 18.4 + 6.25));
+  });
+
+  test("gives every row a bar", () => {
+    expect(barsOf().every((bar) => bar !== undefined)).toBe(true);
+  });
+
+  test("counts the row of the others in the total and draws it", () => {
+    const others = { models: 12, requests: 40, failures: 2, costUsd: 0.5 };
+
+    expect(barsOf({ others }).at(-1)).toEqual(shareBar(0.5, 18.4 + 6.25 + 0.5));
+  });
+
+  test("counts the row of the others in the share of a model", () => {
+    const others = { models: 12, requests: 40, failures: 2, costUsd: 0.5 };
+
+    expect(barsOf({ others })[0]).toEqual(shareBar(18.4, 18.4 + 6.25 + 0.5));
+  });
+
+  test("draws the others without a cost as a track without fill", () => {
+    const others = { models: 3, requests: 3, failures: 0, costUsd: null };
+
+    expect(barsOf({ others }).at(-1)).toEqual(shareBar(0, 18.4 + 6.25));
+  });
+
+  test("draws only the track when no row has a cost", () => {
+    const models = [
+      { model: "a", ...NO_COST },
+      { model: null, ...NO_COST },
+    ];
+
+    expect(barsOf({ models }).map((bar) => bar?.percent)).toEqual([0, 0]);
+  });
+
+  test("draws only the track when every cost is 0", () => {
+    const models = [{ model: "a", requests: 1, failures: 0, costUsd: 0 }];
+
+    expect(barsOf({ models })[0]).toEqual(shareBar(0, 0));
   });
 });
 

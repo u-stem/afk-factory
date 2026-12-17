@@ -3,6 +3,7 @@ import { describe, expect, test } from "bun:test";
 import { renderToStaticMarkup } from "react-dom/server";
 
 import { StatsTableView } from "@/client/features/stats/components/stats-table-view";
+import type { ShareBar } from "@/client/features/stats/lib/share-bar";
 import type { StatsTable } from "@/client/features/stats/lib/stats-table";
 
 const TABLE: StatsTable = {
@@ -50,5 +51,59 @@ describe("StatsTableView", () => {
     expect(render({ ...TABLE, clipLabels: true })).not.toMatch(
       /<th scope="row" class="[^"]*truncate/,
     );
+  });
+});
+
+function withBar(bar: ShareBar, unrecorded = false): StatsTable {
+  return {
+    ...TABLE,
+    clipLabels: true,
+    rows: [
+      {
+        id: "a",
+        label: "Row A",
+        unrecorded,
+        bar,
+        cells: [{ id: "count", text: "3" }],
+      },
+    ],
+  };
+}
+
+describe("StatsTableView with share bars", () => {
+  test("draws no track for a row without a bar", () => {
+    expect(render()).not.toContain("aria-hidden");
+  });
+
+  test("draws the track under the name in the cell of the name", () => {
+    expect(render(withBar({ percent: 30 }))).toContain(
+      '<span class="block truncate">Row A</span><span aria-hidden="true"',
+    );
+  });
+
+  test("sets the length of the fill by the share of the row", () => {
+    expect(render(withBar({ percent: 30 }))).toContain("width:30%");
+  });
+
+  test("fills the row of a model with the accent colour", () => {
+    expect(render(withBar({ percent: 30 }))).toContain("bg-primary");
+  });
+
+  test("fills an unrecorded row with grey", () => {
+    expect(render(withBar({ percent: 30 }, true))).toContain(
+      "bg-muted-foreground/80",
+    );
+  });
+
+  test("draws the track of a row with a share of 0", () => {
+    expect(render(withBar({ percent: 0 }))).not.toContain("invisible");
+  });
+
+  test("aligns the numbers with the first line of the name in a row with a bar", () => {
+    expect(render(withBar({ percent: 30 }))).toContain("align-top");
+  });
+
+  test("leaves the alignment of a row without a bar as it is", () => {
+    expect(render()).not.toContain("align-top");
   });
 });

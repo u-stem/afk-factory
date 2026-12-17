@@ -109,3 +109,67 @@ describe("StatDetails", () => {
     expect(render()).not.toContain("pl-4");
   });
 });
+
+const BAR_COLUMNS: DetailColumns = [
+  [
+    {
+      id: "findings",
+      title: "指摘",
+      rows: [
+        {
+          id: "total",
+          label: "指摘の件数",
+          value: "10",
+        },
+        {
+          id: "must",
+          label: "MUST の指摘",
+          value: "4",
+          bar: { percent: 40 },
+        },
+        {
+          id: "imo",
+          label: "IMO の指摘",
+          value: "0",
+          bar: { percent: 0 },
+        },
+      ],
+    },
+  ],
+];
+
+describe("StatDetails with share bars", () => {
+  test("draws a track for each row that has a bar", () => {
+    expect(render(BAR_COLUMNS).match(/aria-hidden="true"/g)?.length).toBe(2);
+  });
+
+  test("draws no track for a row without a bar", () => {
+    expect(render()).not.toContain("aria-hidden");
+  });
+
+  test("sets the length of the fill by the share of the row", () => {
+    expect(render(BAR_COLUMNS)).toContain("width:40%");
+  });
+
+  test("puts the track in the name of the row, which a definition list can hold", () => {
+    expect(render(BAR_COLUMNS)).toMatch(
+      /<dt[^>]*>MUST の指摘<span aria-hidden="true"/,
+    );
+  });
+
+  test("keeps the text of a row with a bar the same as a row without one", () => {
+    expect(render(BAR_COLUMNS)).toContain(">4</dd>");
+  });
+
+  test("places the track against the row, under the text", () => {
+    expect(render(BAR_COLUMNS)).toContain("absolute inset-x-0 bottom-2");
+  });
+
+  test("makes room for the track below the text of the row", () => {
+    expect(render(BAR_COLUMNS)).toContain("pb-5");
+  });
+
+  test("leaves a row without a bar at the height of a plain row", () => {
+    expect(render()).not.toContain("pb-5");
+  });
+});

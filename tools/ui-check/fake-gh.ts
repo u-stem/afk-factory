@@ -57,6 +57,20 @@ import {
   issueLabelName,
 } from "@/server/domain/issue-label";
 import { reviewMarker } from "@/server/domain/review-post";
+import { PROTECTION_RULES_QUERY } from "@/server/infrastructure/gh/gh-ci-exposure";
+import {
+  CONTENT_QUERY,
+  HEAD_QUERY,
+  META_QUERY,
+} from "@/server/infrastructure/gh/gh-comments";
+import {
+  CHANGE_QUERY,
+  COMMENT_BODY_QUERY,
+  QUERY as ISSUES_QUERY,
+  STATE_QUERY as ISSUE_STATES_QUERY,
+} from "@/server/infrastructure/gh/gh-issues";
+import { queryOf as mergeChecksQueryOf } from "@/server/infrastructure/gh/gh-merge-checks";
+import { queryOf as pullRequestStateBatchQueryOf } from "@/server/infrastructure/gh/gh-pull-request-states";
 import {
   ADD_COMMENT_MUTATION,
   ADD_EYES_MUTATION,
@@ -64,7 +78,25 @@ import {
   REPLY_TO_THREAD_MUTATION,
   RESOLVE_THREAD_MUTATION,
 } from "@/server/infrastructure/gh/gh-replies";
-import { VIEWER_LOGIN_QUERY } from "@/server/infrastructure/gh/gh-reviews";
+import {
+  LIST_QUERY,
+  NAME_QUERY,
+  NODE_QUERY,
+} from "@/server/infrastructure/gh/gh-repositories";
+import {
+  QUERY as PULL_REQUESTS_QUERY,
+  SNAPSHOT_QUERY,
+  STATE_QUERY as PULL_REQUEST_STATES_QUERY,
+} from "@/server/infrastructure/gh/gh-review-pull-requests";
+import { REPLIES_QUERY } from "@/server/infrastructure/gh/gh-review-replies";
+import {
+  VIEWER_LOGIN_QUERY,
+  VIEWER_REVIEWS_QUERY,
+} from "@/server/infrastructure/gh/gh-reviews";
+import {
+  contentsQuery,
+  ENTRIES_QUERY,
+} from "@/server/infrastructure/gh/gh-workflow-files";
 
 type GhCall =
   | {
@@ -499,14 +531,19 @@ export function stateJson(saved: string | undefined): string {
   });
 }
 
+// 別名を並べる問い合わせの、並べた数。変数の宣言(`$<prefix><添字>: <型>`)を数える。
+function aliasCountOf(query: string, declaration: RegExp): number {
+  return query.match(declaration)?.length ?? 0;
+}
+
 /**
  * PR の状態を、番号を並べてまとめて読む問い合わせか。
- * `gh-pull-request-states.ts` の問い合わせだけが、欄の並び(`FIELDS`)にある `autoMergeRequest { enabledAt }` で引く。
- * `FIELDS` の書き方を変えたら、ここも直す。
- * コメントの問い合わせも `pullRequest(number:` で引くので、それより先に見分ける。
+ * `gh-pull-request-states.ts` の `queryOf` が、番号の数だけ並べて作る文と、完全に同じものを指す。
  */
 export function isPullRequestStateBatchQuery(query: string): boolean {
-  return query.includes("autoMergeRequest { enabledAt }");
+  return (
+    query === pullRequestStateBatchQueryOf(aliasCountOf(query, /\$n\d+: Int!/g))
+  );
 }
 
 // `gh pr view` の JSON を、GraphQL の `PullRequest` の形にする。
@@ -730,7 +767,7 @@ export function graphqlAnswer(
   call: Extract<GhCall, { readonly kind: "graphql" }>,
   repositories: readonly FakeRepository[],
 ): Answer {
-  if (call.query.includes("repositories(")) {
+  if (call.query === LIST_QUERY) {
     const page = {
       data: {
         viewer: {
@@ -744,7 +781,7 @@ export function graphqlAnswer(
     };
     return { exitCode: 0, stdout: JSON.stringify(page), stderr: "" };
   }
-  if (call.query.includes("node(")) {
+  if (call.query === NODE_QUERY) {
     const id = call.variables.id ?? "";
     const hit = repositories.find(
       (repository) => fakeNodeId(repository.fullName) === id,
@@ -756,8 +793,7 @@ export function graphqlAnswer(
         )
       : found("node", hit);
   }
-  // ワークフローの問い合わせも `repository(` を含むので、名前で引く問い合わせより先に見る。
-  if (call.query.includes("HEAD:.github/workflows")) {
+  if (call.query === ENTRIES_QUERY) {
     const { wanted, hit } = findByName(call, repositories);
     if (hit === undefined) {
       return notFound(
@@ -774,7 +810,10 @@ export function graphqlAnswer(
       },
     });
   }
-  if (call.query.includes("object(oid:")) {
+  if (
+    call.query ===
+    contentsQuery(aliasCountOf(call.query, /\$o\d+: GitObjectID!/g))
+  ) {
     const { wanted, hit } = findByName(call, repositories);
     if (hit === undefined) {
       return notFound(
@@ -797,8 +836,7 @@ export function graphqlAnswer(
       });
     return json({ data: { repository: Object.fromEntries(blobs) } });
   }
-  // ブランチの保護のルールの問い合わせも `repository(` を含むので、名前で引く問い合わせより先に見る。
-  if (call.query.includes("branchProtectionRules(")) {
+  if (call.query === PROTECTION_RULES_QUERY) {
     const { wanted, hit } = findByName(call, repositories);
     if (hit === undefined) {
       return notFound(
@@ -818,7 +856,7 @@ export function graphqlAnswer(
       },
     });
   }
-  if (call.query.includes("repository(")) {
+  if (call.query === NAME_QUERY) {
     const { wanted, hit } = findByName(call, repositories);
     return hit === undefined
       ? notFound(
@@ -1133,9 +1171,9 @@ export function parseIssuesFile(saved: string): FakeIssuesFile {
   return fakeIssuesFileSchema.parse(JSON.parse(saved));
 }
 
-/** ラベルを付けた Issue を読む問い合わせか。`gh-issues.ts` の `QUERY` だけが、`issues(labels:` で引く。 */
+/** ラベルを付けた Issue を読む問い合わせか。`gh-issues.ts` の `QUERY` と、完全に同じものを指す。 */
 export function isIssuesQuery(query: string): boolean {
-  return query.includes("issues(labels:");
+  return query === ISSUES_QUERY;
 }
 
 /**
@@ -1214,9 +1252,9 @@ export function issuesAnswer(
   });
 }
 
-/** Issue の状態を読む問い合わせか。`gh-issues.ts` の `STATE_QUERY` だけが、`... on Issue { id state }` で引く。 */
+/** Issue の状態を読む問い合わせか。`gh-issues.ts` の `STATE_QUERY` と、完全に同じものを指す。 */
 export function isIssueStatesQuery(query: string): boolean {
-  return query.includes("... on Issue { id state }");
+  return query === ISSUE_STATES_QUERY;
 }
 
 /** 置き場から読んだ、Issue の見分けと状態。 */
@@ -1252,9 +1290,11 @@ export function issueStatesAnswer(
   });
 }
 
-/** マージのコミットのチェックの状態を読む問い合わせか。`gh-merge-checks.ts` の問い合わせだけが、`statusCheckRollup` で引く。 */
+/** マージのコミットのチェックの状態を読む問い合わせか。`gh-merge-checks.ts` の `queryOf` が、コミットの数だけ並べて作る文と、完全に同じものを指す。 */
 export function isMergeChecksQuery(query: string): boolean {
-  return query.includes("statusCheckRollup");
+  return (
+    query === mergeChecksQueryOf(aliasCountOf(query, /\$o\d+: GitObjectID!/g))
+  );
 }
 
 /**
@@ -1290,14 +1330,14 @@ function mergeCheckOf(oid: unknown) {
     : { __typename: "Commit", statusCheckRollup: { state } };
 }
 
-/** Issue の足した後の変化を読む問い合わせか。`gh-issues.ts` の `CHANGE_QUERY` だけが、`comments(last:` で引く。 */
+/** Issue の足した後の変化を読む問い合わせか。`gh-issues.ts` の `CHANGE_QUERY` と、完全に同じものを指す。 */
 export function isIssueChangesQuery(query: string): boolean {
-  return query.includes("comments(last:");
+  return query === CHANGE_QUERY;
 }
 
-/** ログインしているユーザーのコメントの本文を読む問い合わせか。`gh-issues.ts` の `COMMENT_BODY_QUERY` だけが、`... on IssueComment { id body }` で引く。 */
+/** ログインしているユーザーのコメントの本文を読む問い合わせか。`gh-issues.ts` の `COMMENT_BODY_QUERY` と、完全に同じものを指す。 */
 export function isIssueCommentBodiesQuery(query: string): boolean {
-  return query.includes("... on IssueComment { id body }");
+  return query === COMMENT_BODY_QUERY;
 }
 
 /**
@@ -1413,9 +1453,9 @@ export function parsePullRequestsFile(saved: string): FakePullRequestsFile {
   return fakePullRequestsFileSchema.parse(JSON.parse(saved));
 }
 
-/** ラベルを付けた PR を読む問い合わせか。`gh-review-pull-requests.ts` の `QUERY` だけが、`pullRequests(labels:` で引く。 */
+/** ラベルを付けた PR を読む問い合わせか。`gh-review-pull-requests.ts` の `QUERY` と、完全に同じものを指す。 */
 export function isPullRequestsQuery(query: string): boolean {
-  return query.includes("pullRequests(labels:");
+  return query === PULL_REQUESTS_QUERY;
 }
 
 /**
@@ -1484,17 +1524,14 @@ export function pullRequestsAnswer(
   });
 }
 
-/** PR の状態を読む問い合わせか。`gh-review-pull-requests.ts` の `STATE_QUERY` だけが、`... on PullRequest { id state }` で引く。 */
+/** PR の状態を読む問い合わせか。`gh-review-pull-requests.ts` の `STATE_QUERY` と、完全に同じものを指す。 */
 export function isPullRequestStatesQuery(query: string): boolean {
-  return query.includes("... on PullRequest { id state }");
+  return query === PULL_REQUEST_STATES_QUERY;
 }
 
-/**
- * PR 1つの今の姿を読む問い合わせか。`gh-review-pull-requests.ts` の `SNAPSHOT_QUERY` だけが、ノードの ID で PR を引く(`node(id: $id) { __typename ... on PullRequest`)。
- * コメントの問い合わせも `headRefOid` を読むので、`headRefOid` では見分けない。
- */
+/** PR 1つの今の姿を読む問い合わせか。`gh-review-pull-requests.ts` の `SNAPSHOT_QUERY` と、完全に同じものを指す。 */
 export function isPullRequestSnapshotQuery(query: string): boolean {
-  return query.includes("node(id: $id) { __typename ... on PullRequest");
+  return query === SNAPSHOT_QUERY;
 }
 
 /** 置き場から読んだ、PR の見分けと姿。 */
@@ -1797,9 +1834,9 @@ export function viewerLoginAnswer(): Answer {
   return json({ data: { viewer: { login: VIEWER_LOGIN } } });
 }
 
-/** ログインしているユーザーが、PR に書いたレビューを読む問い合わせか。`gh-reviews.ts` の `VIEWER_REVIEWS_QUERY` だけが、ログイン名で絞って(`reviews(author: $login`)引く。 */
+/** ログインしているユーザーが、PR に書いたレビューを読む問い合わせか。`gh-reviews.ts` の `VIEWER_REVIEWS_QUERY` と、完全に同じものを指す。 */
 export function isViewerReviewsQuery(query: string): boolean {
-  return query.includes("reviews(author: $login, last: 100)");
+  return query === VIEWER_REVIEWS_QUERY;
 }
 
 /**
@@ -2132,18 +2169,16 @@ export function commentContentAnswer(
 /**
  * PR の印を読む問い合わせか。
  *
- * `gh-comments.ts` の `META_QUERY`(1回目。スレッドの一覧を読む)と、`HEAD_QUERY`(書き込みの直前の、軽い確かめ)である。
- * どちらも、PR の番号で `pullRequest(` を引く。軽い方は、答えの余分な項目を読まないので、同じ答えを返す。
+ * `gh-comments.ts` の `META_QUERY`(1回目。スレッドの一覧を読む)と、`HEAD_QUERY`(書き込みの直前の、軽い確かめ)の、どちらかと完全に同じものを指す。
+ * 軽い方は、答えの余分な項目を読まないので、同じ答えを返す。
  */
 export function isCommentMetaQuery(query: string): boolean {
-  return (
-    query.includes("reviewThreads(") || query.includes("pullRequest(number:")
-  );
+  return query === META_QUERY || query === HEAD_QUERY;
 }
 
-/** 2回目の問い合わせか。`gh-comments.ts` の `CONTENT_QUERY` だけが、ID の一覧で引く。 */
+/** 2回目の問い合わせか。`gh-comments.ts` の `CONTENT_QUERY` と、完全に同じものを指す。 */
 export function isCommentContentQuery(query: string): boolean {
-  return query.includes("nodes(ids:");
+  return query === CONTENT_QUERY;
 }
 
 // 置き場の、ファクトリーの指摘への返信の1件。`reviewId` と `rootIndex` が、返信がある行のコメントを指す(`PRRC_<reviewId>_<rootIndex>`)。
@@ -2190,9 +2225,9 @@ export function parseRepliesFile(saved: string): FakeRepliesFile {
   return fakeRepliesFileSchema.parse(JSON.parse(saved));
 }
 
-/** 返信の印を読む問い合わせか。`gh-review-replies.ts` の問い合わせだけが、書いた人との関係(`authorAssociation`)を頼む。 */
+/** 返信の印を読む問い合わせか。`gh-review-replies.ts` の `REPLIES_QUERY` と、完全に同じものを指す。 */
 export function isReplyScanQuery(query: string): boolean {
-  return query.includes("authorAssociation");
+  return query === REPLIES_QUERY;
 }
 
 /**
@@ -2879,89 +2914,144 @@ async function readPullRequestStates(
   );
 }
 
+// 偽の gh の置き場と、origin の置き場と、git の包みの場所。
+type GraphqlContext = {
+  readonly stateDir: string;
+  readonly originsDir: string;
+  readonly gitPath: string;
+};
+
+type GraphqlCall = Extract<GhCall, { readonly kind: "graphql" }>;
+
+// `ids` 変数に改行でつないだ ID を、並びに戻す。
+function idsOf(call: GraphqlCall): string[] {
+  return (call.variables.ids ?? "").split("\n").filter((id) => id !== "");
+}
+
+/**
+ * 読みの問い合わせの見分けと答えの表。`main` が、上から最初に当たったものの答えを使う。
+ *
+ * どの行も、サーバーの文との完全一致で見分けるので、1つの文は1つの行にしか当たらない。
+ * どの行にも当たらない文は、`graphqlAnswer`(リポジトリの読み出し)が答える。
+ * `main` とテストが、同じ表を使う。
+ */
+export const GRAPHQL_ROUTES: readonly {
+  readonly name: string;
+  readonly matches: (query: string) => boolean;
+  readonly answer: (
+    call: GraphqlCall,
+    context: GraphqlContext,
+  ) => Answer | Promise<Answer>;
+}[] = [
+  {
+    name: "isPullRequestStateBatchQuery",
+    matches: isPullRequestStateBatchQuery,
+    answer: async (call, { stateDir }) =>
+      pullRequestStateBatchAnswer(
+        call,
+        await readPullRequestStates(stateDir, call),
+      ),
+  },
+  {
+    name: "isMergeChecksQuery",
+    matches: isMergeChecksQuery,
+    answer: (call) => mergeChecksAnswer(call),
+  },
+  {
+    name: "isViewerLoginQuery",
+    matches: isViewerLoginQuery,
+    answer: () => viewerLoginAnswer(),
+  },
+  {
+    name: "isReplyScanQuery",
+    matches: isReplyScanQuery,
+    answer: (call, { stateDir }) => replyScan(call.variables, stateDir),
+  },
+  {
+    name: "isViewerReviewsQuery",
+    matches: isViewerReviewsQuery,
+    answer: async (call, { stateDir }) =>
+      viewerReviewsAnswer(
+        call.variables.id ?? "",
+        await readPullRequestEntries(stateDir),
+        await readReviews(stateDir),
+      ),
+  },
+  {
+    name: "isPullRequestStatesQuery",
+    matches: isPullRequestStatesQuery,
+    answer: async (call, { stateDir }) =>
+      pullRequestStatesAnswer(
+        idsOf(call),
+        await readPullRequestEntries(stateDir),
+      ),
+  },
+  {
+    name: "isPullRequestSnapshotQuery",
+    matches: isPullRequestSnapshotQuery,
+    answer: async (call, { stateDir }) =>
+      pullRequestSnapshotAnswer(
+        call.variables.id ?? "",
+        await readPullRequestEntries(stateDir),
+      ),
+  },
+  {
+    name: "isPullRequestsQuery",
+    matches: isPullRequestsQuery,
+    answer: (call, { stateDir, originsDir }) =>
+      pullRequests(call, stateDir, originsDir),
+  },
+  {
+    name: "isIssueStatesQuery",
+    matches: isIssueStatesQuery,
+    answer: async (call, { stateDir }) =>
+      issueStatesAnswer(idsOf(call), await readIssueEntries(stateDir)),
+  },
+  {
+    name: "isIssueChangesQuery",
+    matches: isIssueChangesQuery,
+    answer: async (call, { stateDir }) =>
+      issueChangesAnswer(idsOf(call), await readIssueEntries(stateDir)),
+  },
+  {
+    name: "isIssueCommentBodiesQuery",
+    matches: isIssueCommentBodiesQuery,
+    answer: async (call, { stateDir }) =>
+      issueCommentBodiesAnswer(idsOf(call), await readIssueEntries(stateDir)),
+  },
+  {
+    name: "isCommentMetaQuery",
+    matches: isCommentMetaQuery,
+    answer: (call, { stateDir, originsDir, gitPath }) =>
+      commentMeta(call.variables, stateDir, originsDir, gitPath),
+  },
+  {
+    name: "isCommentContentQuery",
+    matches: isCommentContentQuery,
+    answer: (call, { stateDir, originsDir, gitPath }) =>
+      commentContent(call.variables.ids ?? "", stateDir, originsDir, gitPath),
+  },
+  {
+    name: "isIssuesQuery",
+    matches: isIssuesQuery,
+    answer: (call, { stateDir, originsDir }) =>
+      issues(call, stateDir, originsDir),
+  },
+];
+
 async function main(): Promise<number> {
   const [stateDir = "", originsDir = "", gitPath = "", ...args] =
     Bun.argv.slice(2);
   const call = parseGhCall(args);
   switch (call.kind) {
     case "graphql": {
-      // Issue と PR の状態の問い合わせも `nodes(ids:` で引くので、コメントの本文の問い合わせより先に見分ける。
-      // PR の姿の問い合わせは `node(id:` で引くので、リポジトリの ID を引く問い合わせより先に見分ける。
-      const answer = isPullRequestStateBatchQuery(call.query)
-        ? pullRequestStateBatchAnswer(
-            call,
-            await readPullRequestStates(stateDir, call),
-          )
-        : isMergeChecksQuery(call.query)
-          ? mergeChecksAnswer(call)
-          : isViewerLoginQuery(call.query)
-            ? viewerLoginAnswer()
-            : isReplyScanQuery(call.query)
-              ? await replyScan(call.variables, stateDir)
-              : isViewerReviewsQuery(call.query)
-                ? viewerReviewsAnswer(
-                    call.variables.id ?? "",
-                    await readPullRequestEntries(stateDir),
-                    await readReviews(stateDir),
-                  )
-                : isPullRequestStatesQuery(call.query)
-                  ? pullRequestStatesAnswer(
-                      (call.variables.ids ?? "")
-                        .split("\n")
-                        .filter((id) => id !== ""),
-                      await readPullRequestEntries(stateDir),
-                    )
-                  : isPullRequestSnapshotQuery(call.query)
-                    ? pullRequestSnapshotAnswer(
-                        call.variables.id ?? "",
-                        await readPullRequestEntries(stateDir),
-                      )
-                    : isPullRequestsQuery(call.query)
-                      ? await pullRequests(call, stateDir, originsDir)
-                      : isIssueStatesQuery(call.query)
-                        ? issueStatesAnswer(
-                            (call.variables.ids ?? "")
-                              .split("\n")
-                              .filter((id) => id !== ""),
-                            await readIssueEntries(stateDir),
-                          )
-                        : isIssueChangesQuery(call.query)
-                          ? issueChangesAnswer(
-                              (call.variables.ids ?? "")
-                                .split("\n")
-                                .filter((id) => id !== ""),
-                              await readIssueEntries(stateDir),
-                            )
-                          : isIssueCommentBodiesQuery(call.query)
-                            ? issueCommentBodiesAnswer(
-                                (call.variables.ids ?? "")
-                                  .split("\n")
-                                  .filter((id) => id !== ""),
-                                await readIssueEntries(stateDir),
-                              )
-                            : isCommentMetaQuery(call.query)
-                              ? await commentMeta(
-                                  call.variables,
-                                  stateDir,
-                                  originsDir,
-                                  gitPath,
-                                )
-                              : isCommentContentQuery(call.query)
-                                ? await commentContent(
-                                    call.variables.ids ?? "",
-                                    stateDir,
-                                    originsDir,
-                                    gitPath,
-                                  )
-                                : isIssuesQuery(call.query)
-                                  ? await issues(call, stateDir, originsDir)
-                                  : graphqlAnswer(
-                                      call,
-                                      await readRepositories(
-                                        stateDir,
-                                        originsDir,
-                                      ),
-                                    );
+      // 問い合わせは、サーバーの文と完全に同じものだけを見分ける。どの文も1つにしか当たらないので、表の順に意味はない。
+      const route = GRAPHQL_ROUTES.find(({ matches }) => matches(call.query));
+      const context = { stateDir, originsDir, gitPath };
+      const answer =
+        route === undefined
+          ? graphqlAnswer(call, await readRepositories(stateDir, originsDir))
+          : await route.answer(call, context);
       process.stdout.write(answer.stdout);
       process.stderr.write(answer.stderr);
       return answer.exitCode;

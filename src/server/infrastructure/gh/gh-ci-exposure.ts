@@ -133,8 +133,14 @@ const workflowSchema = z
     canApproveReviews: answer.can_approve_pull_request_reviews,
   }));
 
-// classic なブランチの保護のルールを、名前の形だけ読む。GitHub の1ページの上限の 100 件までを、1回で読む。
-const PROTECTION_RULES_QUERY =
+/**
+ * classic なブランチの保護のルールを、名前の形だけ読む問い合わせ。
+ *
+ * GitHub の1ページの上限の 100 件までを、1回で読む。
+ *
+ * @public
+ */
+export const PROTECTION_RULES_QUERY =
   "query($owner: String!, $name: String!) { repository(owner: $owner, name: $name) { branchProtectionRules(first: 100) { totalCount nodes { pattern } } } }";
 
 // 権限がなければ、GitHub は `FORBIDDEN` の誤りを添えて、リポジトリかルールの一覧を null で返す。読めなかったものにする。
