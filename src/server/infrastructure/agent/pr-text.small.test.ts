@@ -1,5 +1,7 @@
 import { describe, expect, test } from "bun:test";
 
+import { SETUP_PR_LIMITS } from "@/server/domain/setup-pr";
+import { satisfiesJsonSchema } from "@/server/infrastructure/agent-json-schema.test-support";
 import {
   PR_TEXT_FORMAT,
   SETUP_PR_TEXT_FORMAT,
@@ -116,7 +118,105 @@ describe("SETUP_PR_TEXT_FORMAT.parse", () => {
     expect(SETUP_PR_TEXT_FORMAT.parse(input)).toBeDefined();
   });
 
-  test("tells the agent the limits in the JSON Schema", () => {
-    expect(SETUP_PR_TEXT_FORMAT.jsonSchema).toContain('"maxItems":10');
+  test("reads a title that is within the limit once the spaces are trimmed", () => {
+    expect(
+      SETUP_PR_TEXT_FORMAT.parse({
+        ...value,
+        title: ` ${"t".repeat(SETUP_PR_LIMITS.title)} `,
+      }),
+    ).toBeDefined();
+  });
+});
+
+describe("PR_TEXT_FORMAT.jsonSchema", () => {
+  test("asks for the title and the body", () => {
+    expect(JSON.parse(PR_TEXT_FORMAT.jsonSchema)).toEqual({
+      type: "object",
+      properties: { title: { type: "string" }, body: { type: "string" } },
+      required: ["title", "body"],
+    });
+  });
+
+  test("is satisfied by the answer that the reader reads", () => {
+    expect(
+      satisfiesJsonSchema(PR_TEXT_FORMAT.jsonSchema, {
+        title: "feat: add search",
+        body: "## 何を変えたか",
+      }),
+    ).toBe(true);
+  });
+
+  test("leaves the blank title to the reader", () => {
+    expect(
+      satisfiesJsonSchema(PR_TEXT_FORMAT.jsonSchema, { title: "", body: "" }),
+    ).toBe(true);
+  });
+});
+
+describe("SETUP_PR_TEXT_FORMAT.jsonSchema", () => {
+  const schema = JSON.parse(SETUP_PR_TEXT_FORMAT.jsonSchema);
+
+  test("asks for the four fields", () => {
+    expect(schema.required).toEqual([
+      "title",
+      "body",
+      "reviewPoints",
+      "excluded",
+    ]);
+  });
+
+  test("tells the agent the limits of the title and of the body", () => {
+    expect([
+      schema.properties.title.maxLength,
+      schema.properties.body.maxLength,
+    ]).toEqual([SETUP_PR_LIMITS.title, SETUP_PR_LIMITS.body]);
+  });
+
+  test("tells the agent the limits of the points", () => {
+    expect([
+      schema.properties.reviewPoints.maxItems,
+      schema.properties.reviewPoints.items.maxLength,
+    ]).toEqual([SETUP_PR_LIMITS.reviewPoints, SETUP_PR_LIMITS.point]);
+  });
+
+  test("tells the agent the limits of the left out commands", () => {
+    expect([
+      schema.properties.excluded.maxItems,
+      schema.properties.excluded.items.properties.run.maxLength,
+      schema.properties.excluded.items.properties.reason.maxLength,
+    ]).toEqual([
+      SETUP_PR_LIMITS.excluded,
+      SETUP_PR_LIMITS.run,
+      SETUP_PR_LIMITS.reason,
+    ]);
+  });
+
+  test("asks for the command and the reason of a left out command", () => {
+    expect(schema.properties.excluded.items.required).toEqual([
+      "run",
+      "reason",
+    ]);
+  });
+
+  test("is satisfied by the answer that the reader reads", () => {
+    expect(
+      satisfiesJsonSchema(SETUP_PR_TEXT_FORMAT.jsonSchema, {
+        title: "chore: add config",
+        body: "## 何を変えたか",
+        reviewPoints: ["CI でだけ動く検証を入れていない"],
+        excluded: [{ run: "bun e2e", reason: "secrets が要る" }],
+      }),
+    ).toBe(true);
+  });
+
+  test("leaves the blank title to the reader", () => {
+    expect(
+      satisfiesJsonSchema(SETUP_PR_TEXT_FORMAT.jsonSchema, {
+        title: "",
+        body: "",
+        reviewPoints: [],
+        excluded: [],
+      }),
+    ).toBe(true);
   });
 });
