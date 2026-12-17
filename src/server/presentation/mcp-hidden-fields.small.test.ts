@@ -273,6 +273,8 @@ const CASES: readonly Case[] = [
         "The run the user saw when confirming an investigation; the MCP entry has no confirm operation (docs/development/entries.md).",
       pullRequestConflicting:
         "A hint for the notice on the screen; the caller reads pull_request_conflicting in the attention of the factory instead.",
+      patternReason:
+        "The reason that the factory gave for choosing the pattern. The agent of the factory wrote it, so the MCP entry carries only who chose (patternChosenBy), not the text (docs/development/entries.md).",
       inputRequest:
         "The stop that the user answers to go on, with its id, facts and the last message of the agent; the MCP entry has no continue operation (docs/development/entries.md). The id of the stop still appears in the key of the input_needed attention, which is harmless: nothing the MCP entry offers takes it (docs/guide/mcp.md).",
       issue:

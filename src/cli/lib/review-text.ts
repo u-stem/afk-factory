@@ -160,6 +160,10 @@ export const DETAIL_TEXT: Readonly<
     kind: "withheld",
     why: "The body of a finding of the review result. The requests that people wrote stay (docs/guide/safety.md).",
   },
+  patternReason: {
+    kind: "shown",
+    why: `The reason that the factory gave for choosing the pattern, which an agent wrote. ${SHOWN_BY_DESIGN}`,
+  },
   commentIntake: { kind: "shown", why: FACTORY },
   commentIntakeResumesAt: { kind: "shown", why: FACTORY },
   confirmRunId: { kind: "shown", why: FACTORY },

@@ -223,6 +223,8 @@ export function detail(
     extensionIssues: null,
     canceledMidRun: false,
     pattern: null,
+    patternChosenBy: null,
+    patternReason: null,
     inputRequest: null,
     commentIntake: null,
     commentIntakeResumesAt: null,
