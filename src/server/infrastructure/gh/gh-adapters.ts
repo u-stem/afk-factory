@@ -117,39 +117,50 @@ export function createGhAdapters(
     // 見張りの中で、ラベルを付けた PR を読む。Issue と同じ上限を使う。
     reviewPullRequests: createGhReviewPullRequests({
       command: GH_COMMAND,
-      ...limits.issues,
+      timeoutMs: limits.issues.timeoutMs,
+      pageCap: limits.issues.pageCap,
+      maxStdoutBytes: limits.issues.maxStdoutBytes,
       log,
     }),
     // API の要求の中で、PR を1つ読む。時間だけは、`timeoutMs` に縮める。
     reviewPullRequestsForRequest: createGhReviewPullRequests({
       command: GH_COMMAND,
-      ...limits.issues,
       timeoutMs: limits.timeoutMs,
+      pageCap: limits.issues.pageCap,
+      maxStdoutBytes: limits.issues.maxStdoutBytes,
       log,
     }),
     comments: createGhComments({
       command: GH_COMMAND,
-      ...limits.comments,
+      timeoutMs: limits.comments.timeoutMs,
+      pageCap: limits.comments.pageCap,
+      maxStdoutBytes: limits.comments.maxStdoutBytes,
       log,
     }),
     reviewReplies: createGhReviewReplies({
       command: GH_COMMAND,
-      ...limits.comments,
+      timeoutMs: limits.comments.timeoutMs,
+      pageCap: limits.comments.pageCap,
+      maxStdoutBytes: limits.comments.maxStdoutBytes,
       log,
     }),
     reactions: createGhReactions({
       command: GH_COMMAND,
-      ...limits.replies,
+      timeoutMs: limits.replies.timeoutMs,
+      maxStdoutBytes: limits.replies.maxStdoutBytes,
       log,
     }),
     replies: createGhReplies({
       command: GH_COMMAND,
-      ...limits.replies,
+      timeoutMs: limits.replies.timeoutMs,
+      maxStdoutBytes: limits.replies.maxStdoutBytes,
       log,
     }),
     issues: createGhIssues({
       command: GH_COMMAND,
-      ...limits.issues,
+      timeoutMs: limits.issues.timeoutMs,
+      pageCap: limits.issues.pageCap,
+      maxStdoutBytes: limits.issues.maxStdoutBytes,
       log,
     }),
     mergeChecks: createGhMergeChecks({
@@ -159,17 +170,21 @@ export function createGhAdapters(
     }),
     reviews: createGhReviews({
       command: GH_COMMAND,
-      ...limits.reviews,
+      timeoutMs: limits.reviews.timeoutMs,
+      pageCap: limits.reviews.pageCap,
+      maxStdoutBytes: limits.reviews.maxStdoutBytes,
       log,
     }),
     repositoryCreator: createGhRepositoryCreator({
       command: GH_COMMAND,
       env,
-      ...limits.create,
+      timeoutMs: limits.create.timeoutMs,
+      maxStdoutBytes: limits.create.maxStdoutBytes,
     }),
     reader: createGhReader({
       command: GH_COMMAND,
-      ...limits.reader,
+      timeoutMs: limits.reader.timeoutMs,
+      maxStdoutBytes: limits.reader.maxStdoutBytes,
       log,
     }),
   };

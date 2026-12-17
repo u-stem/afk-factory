@@ -28,6 +28,8 @@ function adapters() {
   });
 }
 
+// 確かめるのは、部品が揃うことだけである。部品ごとの上限の取り違え(例: comments と reviews の入れ替え)は、見つけられない。
+// 上限の対応は、変更前の main.ts の組み立てと、手で突き合わせた。
 describe("createGhAdapters", () => {
   test("builds every gh port the server uses", () => {
     expect(Object.keys(adapters()).sort()).toEqual([

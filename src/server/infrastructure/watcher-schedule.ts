@@ -19,6 +19,9 @@ export type IntervalTimers<Handle> = {
 /**
  * 見張りを、表の順に、すぐ1回ずつ流す。起動のときの最初の回に使う。
  *
+ * 例外は受けない。`run` は投げてはならない(投げると、残りの見張りの最初の1回が流れない)。
+ * `createWatcher` などが作る関数は、失敗を自分で記録して投げない。
+ *
  * @param watchers 流す見張りの表。
  */
 export function runWatchersOnce(watchers: readonly ScheduledWatcher[]): void {
