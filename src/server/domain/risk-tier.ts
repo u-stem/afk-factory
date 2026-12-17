@@ -95,29 +95,26 @@ const HIGH_FLAG_KINDS = kindsAt("high");
 const MEDIUM_FLAG_KINDS = kindsAt("medium");
 
 /**
- * 変更の大きさによる理由の鍵。区分の境界は、変更の大きさの区分(`changeSizeKeyOf`)をそのまま使い、別の境界を持たない。
+ * 危険度の理由の鍵。保存する値なので、決めた名前を変えない。
+ *
+ * 印の種類(`ReviewFlagKind`)の名前をそのまま使う。変更の大きさの理由だけ、`large_change` と `medium_change` である。
+ * 並びは、高の印、`large_change`、中の印、`medium_change` の順で、理由の並びになる。
+ *
+ * 変更の大きさによる理由の区分の境界は、変更の大きさの区分(`changeSizeKeyOf`)をそのまま使い、別の境界を持たない。
  * 鍵に数字を入れない。境界を変えても、保存した鍵が嘘にならないため。
  *
  * - `large_change`: 変更の大きさの区分が `500_or_more`。`high`
  * - `medium_change`: 変更の大きさの区分が `200_to_499`。`medium`
  */
-const SIZE_REASON_CODES = ["large_change", "medium_change"] as const;
-
-/**
- * 危険度の理由の鍵。保存する値なので、決めた名前を変えない。
- *
- * 印の種類(`ReviewFlagKind`)の名前をそのまま使う。変更の大きさの理由だけ、`large_change` と `medium_change` である。
- * 並びは、高の印、`large_change`、中の印、`medium_change` の順で、理由の並びになる。
- */
-export const RISK_REASON_CODES: readonly RiskReasonCode[] = [
+export const RISK_REASON_CODES = [
   ...HIGH_FLAG_KINDS,
   "large_change",
   ...MEDIUM_FLAG_KINDS,
   "medium_change",
-];
+] as const;
 
 /** 危険度の理由の鍵。 */
-export type RiskReasonCode = RiskFlagKind | (typeof SIZE_REASON_CODES)[number];
+export type RiskReasonCode = (typeof RISK_REASON_CODES)[number];
 
 /**
  * 値が、危険度の理由の鍵かを答える。

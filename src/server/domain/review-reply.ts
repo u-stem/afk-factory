@@ -34,20 +34,7 @@ export const LOGIN_SHAPE = /^[A-Za-z0-9][A-Za-z0-9_-]{0,38}$/;
  * - `gone`: 本文を読もうとしたときに、コメントが消えていた
  * - `over_limit`: 1回の再レビューに数える上限(`REREVIEW_REPLIES_MAX`)を超えた
  */
-export type ReplyIgnoreReason =
-  | "minimized"
-  | "email"
-  | "not_user"
-  | "edited_by_other"
-  | "no_write_access"
-  | "unverifiable"
-  | "permission_unreadable"
-  | "auto_reply"
-  | "empty"
-  | "gone"
-  | "over_limit";
-
-const REPLY_IGNORE_REASONS: readonly ReplyIgnoreReason[] = [
+const REPLY_IGNORE_REASONS = [
   "minimized",
   "email",
   "not_user",
@@ -59,7 +46,10 @@ const REPLY_IGNORE_REASONS: readonly ReplyIgnoreReason[] = [
   "empty",
   "gone",
   "over_limit",
-];
+] as const;
+
+/** 返信を、再レビューのきっかけにしなかった理由。 */
+export type ReplyIgnoreReason = (typeof REPLY_IGNORE_REASONS)[number];
 
 /**
  * 値が `ReplyIgnoreReason` かを答える。DB の理由の列は検査しないので、読み戻すときに使う。

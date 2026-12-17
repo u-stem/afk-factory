@@ -74,14 +74,10 @@ export function isReviewMode(value: string): value is ReviewMode {
  * - `reply`: ファクトリーの指摘への返信を受けて、ファクトリーが自動で始めた
  * - `fix`: 渡した指摘を直す修正の実行が push したので、ファクトリーが自動で始めた
  */
-export type ReviewTrigger = "label" | "relabel" | "reply" | "fix";
+const REVIEW_TRIGGERS = ["label", "relabel", "reply", "fix"] as const;
 
-const REVIEW_TRIGGERS: readonly ReviewTrigger[] = [
-  "label",
-  "relabel",
-  "reply",
-  "fix",
-];
+/** レビューの実行を始めたきっかけ。 */
+export type ReviewTrigger = (typeof REVIEW_TRIGGERS)[number];
 
 /**
  * 値が `ReviewTrigger` かを答える。DB のきっかけの列は検査しないので、読み戻すときに使う。
