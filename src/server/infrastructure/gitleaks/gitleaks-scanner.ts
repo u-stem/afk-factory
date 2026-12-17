@@ -50,7 +50,7 @@ import {
 // gitleaks の組み込みのルールだけを使う設定。リポジトリの `.gitleaks.toml` の代わりに渡す。
 const CONFIG = "[extend]\nuseDefault = true\n";
 
-// コミットの SHA の形(SHA-1 は 40 桁、SHA-256 は 64 桁の 16 進数)。
+// コミットの SHA の形(SHA-1 は40桁、SHA-256 は64桁の16進数)。
 // `-` で始まる値を、git のオプションとして読ませないために、渡す前に確かめる。
 const SHA_PATTERN = /^(?:[0-9a-f]{40}|[0-9a-f]{64})$/;
 

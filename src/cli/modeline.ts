@@ -17,7 +17,7 @@ export type Modeline = {
 // vim が modeline を探す、先頭と末尾の行数(`modelines` の既定)。
 const VIM_WINDOW = 5;
 
-// Emacs の `Local Variables:` を探す、末尾の文字数。Emacs と同じく 3000 文字である。
+// Emacs の `Local Variables:` を探す、末尾の文字数。Emacs と同じく3000文字である。
 const EMACS_TAIL_CHARS = 3000;
 
 // Emacs が `-*- … -*-` を読む、先頭の行数。1行目と、シバンの次の2行目。
@@ -50,9 +50,9 @@ const EMACS_VARIABLES_END = /(?<![a-z0-9])end:/i;
 /**
  * 説明の中の、エディタの設定を書き換える行を探す。
  *
- * - vim: 先頭と末尾の 5 行の `vi:`、`vim:`、`ex:`、`Vim: set `(読まれる書き方だけ)
- * - Emacs: 先頭の 2 行の `-*- … -*-`
- * - Emacs: 末尾の 3000 文字の `Local Variables:` と、その後ろの `End:`(大文字と小文字は区別しない)
+ * - vim: 先頭と末尾の5行の `vi:`、`vim:`、`ex:`、`Vim: set `(読まれる書き方だけ)
+ * - Emacs: 先頭の2行の `-*- … -*-`
+ * - Emacs: 末尾の3000文字の `Local Variables:` と、その後ろの `End:`(大文字と小文字は区別しない)
  *
  * @param text 説明。サーバーが返した、洗っていない文字列。
  * @returns 見つけた行。行の順。なければ空。
@@ -100,10 +100,10 @@ const KIND_TEXTS = {
  * 見つけた行を、どの行が何かの文にする。行の中身は、載せない。
  *
  * @param found `findModelines` が返した行。
- * @returns 例: `1 行目（vim の modeline）、14 行目（Emacs のローカル変数）`。
+ * @returns 例: `1行目（vim の modeline）、14行目（Emacs のローカル変数）`。
  */
 export function describeModelines(found: readonly Modeline[]): string {
   return found
-    .map(({ line, kind }) => `${line} 行目（${KIND_TEXTS[kind]}）`)
+    .map(({ line, kind }) => `${line}行目（${KIND_TEXTS[kind]}）`)
     .join("、");
 }

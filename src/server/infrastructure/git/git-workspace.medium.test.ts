@@ -2721,7 +2721,7 @@ describe("readTreeFile", () => {
   });
 
   test("checks the size in bytes, not in characters", async () => {
-    // 「# あいう\n」は、7 文字で、13 バイト。
+    // 「# あいう\n」は、7文字で、13バイト。
     expect(await read("jp/.npmrc", 10)).toEqual({ kind: "too_large" });
   });
 

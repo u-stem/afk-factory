@@ -36,7 +36,7 @@ export const workItems = sqliteTable(
     // 並び順の変更では変えない。並べ替えは全件の振り直しで、全件の更新日時が並べ替えの時刻になるため。
     updatedAt: integer("updated_at", { mode: "timestamp_ms" }).notNull(),
     // 削除の印を付けた時刻。UTC のミリ秒。NULL なら生きている項目。DB の既定値は付けない。
-    // 削除から 30 日を過ぎた行は、サーバーが完全に消す(docs/development/database.md の「削除」)。
+    // 削除から30日を過ぎた行は、サーバーが完全に消す(docs/development/database.md の「削除」)。
     deletedAt: integer("deleted_at", { mode: "timestamp_ms" }),
     // 属するプロダクト。NULL なら未定で、正式な状態として扱う。
     // 消したプロダクトの ID も残す(生の値)。プロダクトを戻したときに、作業項目も戻るようにするため。
@@ -880,7 +880,7 @@ export const githubIssues = sqliteTable(
     // 書けたときと、書けたか分からないまま試し直さないと決めたときに書く。NULL の間は、回ごとに試す。
     // 知らせを足す前に作業項目にした行は、足した時刻と同じにして、さかのぼって書かない。
     addedNoticeAt: integer("added_notice_at", { mode: "timestamp_ms" }),
-    // 断った理由を、ラベルを付けた本人に知らせるか。値は use case が決める(本人のラベルで、24 時間以内に付けられ、理由が文を持つとき)。
+    // 断った理由を、ラベルを付けた本人に知らせるか。値は use case が決める(本人のラベルで、24時間以内に付けられ、理由が文を持つとき)。
     // 知らせる理由の、知らせ終えたものは、`github_issue_notices` が持つ。
     // 既定値 false を DB に持たせるのは、行のある表に NOT NULL の列を、1つのマイグレーションで足すため。既存の行は、知らせない。
     declineNoticeDue: integer("decline_notice_due", { mode: "boolean" })
@@ -1154,7 +1154,7 @@ export const pullRequestReviewThreadResolves = sqliteTable(
   (table) => [primaryKey({ columns: [table.reviewId, table.findingIndex] })],
 );
 
-// レビューの投稿が、入っている間の、入れた時刻。`id` が常に 1 の 1 行だけを持つ。
+// レビューの投稿が、入っている間の、入れた時刻。`id` が常に 1 の1行だけを持つ。
 // この時刻より前に終わったレビューは、投稿しない。投稿が切れたことを見つけると、行を消す。次に入れたときの時刻が、新しく入る。
 export const reviewPosting = sqliteTable("review_posting", {
   id: integer("id").primaryKey(),
@@ -1197,7 +1197,7 @@ export const githubIssueClosures = sqliteTable("github_issue_closures", {
   gaveUpAt: integer("gave_up_at", { mode: "timestamp_ms" }),
 });
 
-// GitHub のコメントの受け取りを、初めて動かした時刻。`id` が常に 1 の 1 行だけを持つ。
+// GitHub のコメントの受け取りを、初めて動かした時刻。`id` が常に 1 の1行だけを持つ。
 // この時刻より前に書かれたコメントは受け取らない。1度書いたら変えない。
 export const commentIntake = sqliteTable("comment_intake", {
   id: integer("id").primaryKey(),
@@ -1205,7 +1205,7 @@ export const commentIntake = sqliteTable("comment_intake", {
   enabledAt: integer("enabled_at", { mode: "timestamp_ms" }).notNull(),
 });
 
-// GitHub への返信の投稿を、初めて動かした時刻。`id` が常に 1 の 1 行だけを持つ。
+// GitHub への返信の投稿を、初めて動かした時刻。`id` が常に 1 の1行だけを持つ。
 // この時刻より前に終わった実行の返信は、投稿しない。1度書いたら変えない。
 export const replyPosting = sqliteTable("reply_posting", {
   id: integer("id").primaryKey(),
@@ -1244,7 +1244,7 @@ export const improvementProposals = sqliteTable("improvement_proposals", {
 });
 
 // ファクトリーが足した、監査(`source` が `audit` の作業項目)が見直す、マージされた PR。監査1つにつき1行で、作業項目と同じトランザクションで足す。
-// 同じ PR を、もう一度監査しないことと、1日に足す数を決めるために持つ。作業項目を完全に消すときに、この行も消す。
+// 同じ PR を、もう一度監査しないことと、足す間隔の起点を決めるために持つ。作業項目を完全に消すときに、この行も消す。
 export const audits = sqliteTable(
   "audits",
   {
@@ -1263,6 +1263,10 @@ export const audits = sqliteTable(
     unreadableProposalCount: integer("unreadable_proposal_count")
       .notNull()
       .default(0),
+    // 監査を足した理由。値は domain が決める(`AUDIT_BASES`)。CHECK を付けず、読み戻すときに弾く(docs/development/database.md の「列と制約の決まり」)。
+    // 足す間隔の起点にするのは、`sample` の行だけである。
+    // 既定値 `sample` を DB に持たせるのは、行のある表に NOT NULL の列を、1つのマイグレーションで足すため。前からある行は、抜き取りの監査である。
+    basis: text("basis").notNull().default("sample"),
   },
   (table) => [
     // 1つの PR(実行)の監査は、1つまでにする。ユースケースが先に確かめるので、この制約に当たるのは、確かめをすり抜けた書き込みだけである。
@@ -1316,9 +1320,9 @@ export const auditProposalSightings = sqliteTable(
   ],
 );
 
-// gh で読んだ、登録の候補の一覧。`id` が常に 1 の 1 行だけを持つ。読み直すたびに、行を丸ごと置き換える。
+// gh で読んだ、登録の候補の一覧。`id` が常に 1 の1行だけを持つ。読み直すたびに、行を丸ごと置き換える。
 // 中身は、候補の並び(ID、正式な名前、非公開か)の JSON 文字列。読み戻すときに zod で形を確かめる。
-// 候補が 0 件でも、読んだ時刻を覚えるために行を書く。
+// 候補が0件でも、読んだ時刻を覚えるために行を書く。
 export const repositoryCandidateCache = sqliteTable(
   "repository_candidate_cache",
   {
@@ -1329,7 +1333,7 @@ export const repositoryCandidateCache = sqliteTable(
   },
 );
 
-// ファクトリー全体の設定。`id` が常に 1 の 1 行だけを持つ。行がなければ既定値として扱う(domain の `DEFAULT_FACTORY_SETTINGS`)。
+// ファクトリー全体の設定。`id` が常に 1 の1行だけを持つ。行がなければ既定値として扱う(domain の `DEFAULT_FACTORY_SETTINGS`)。
 export const factorySettings = sqliteTable("factory_settings", {
   id: integer("id").primaryKey(),
   autoRun: integer("auto_run", { mode: "boolean" }).notNull(),

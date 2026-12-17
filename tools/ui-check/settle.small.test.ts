@@ -3,7 +3,7 @@ import { runInNewContext } from "node:vm";
 
 import { untilStable, WAIT_FOR_STABLE } from "./settle";
 
-// 1 フレームごとに 16 ミリ秒進む、偽の時計と、次のフレームまで待つ関数。
+// 1フレームごとに16ミリ秒進む、偽の時計と、次のフレームまで待つ関数。
 function frames() {
   let time = 0;
   return {
@@ -50,7 +50,7 @@ describe("untilStable", () => {
 
   test("starts counting again when the sample changes", async () => {
     const { now, nextFrame } = frames();
-    // 20 回目までの標本は毎回変わり、その後は変わらない。
+    // 20回目までの標本は毎回変わり、その後は変わらない。
     let calls = 0;
     const sample = () => String(Math.min(calls++, 20));
     await untilStable(sample, nextFrame, now, 300, 8, 5000);

@@ -124,6 +124,6 @@ describe("readinessPrompt", () => {
   test("states the number of items that may be listed", () => {
     const prompt = readinessPrompt(subject, nextNonce);
 
-    expect(prompt).toContain("多くて 5 件");
+    expect(prompt).toContain("多くて5件");
   });
 });

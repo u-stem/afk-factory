@@ -37,7 +37,7 @@ const OLD = summary({
 });
 
 // 終わっていない2件と、終わった1件を返す偽のサーバーから、解く道具を作る。
-// `hasMore` は、終わった項目の一覧が、新しい 1000 件で切れているか。
+// `hasMore` は、終わった項目の一覧が、新しい1000件で切れているか。
 function resolverWith(hasMore = false) {
   const server = fakeServer({
     "GET /api/work-items/0192ce07-aaaa-7000-8000-0000000000ff": json(
@@ -161,7 +161,7 @@ describe("createItemResolver", () => {
     const error = await errorOf(resolver.resolve("99"));
 
     expect(error.hint).toContain(
-      "終わった項目の新しい 1000 件より古いのかもしれません。完全な ID（UUID）で指してください。",
+      "終わった項目の新しい1000件より古いのかもしれません。完全な ID（UUID）で指してください。",
     );
   });
 
@@ -189,7 +189,7 @@ describe("createItemResolver", () => {
     const error = await errorOf(resolver.resolve("0192c"));
 
     expect([error.message, error.exitCode]).toEqual([
-      "ID 0192c に当たる作業項目が 2 件あります。",
+      "ID 0192c に当たる作業項目が2件あります。",
       1,
     ]);
   });
@@ -407,7 +407,7 @@ describe("resolveProduct", () => {
 
   test("lists the products when an id prefix matches several", () => {
     expect(() => resolveProduct(PRODUCTS, "0192")).toThrow(
-      "ID 0192 に当たるプロダクトが 2 件あります。",
+      "ID 0192 に当たるプロダクトが2件あります。",
     );
   });
 

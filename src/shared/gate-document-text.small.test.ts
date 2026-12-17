@@ -37,19 +37,19 @@ describe("byDocument", () => {
 describe("designLine", () => {
   test("names the count of the files and of the open points", () => {
     expect(designLine({ files: ["a", "b"], openQuestions: ["q"] })).toBe(
-      "設計: ファイル 2 件、決まっていない点 1 件",
+      "設計: ファイル2件、決まっていない点1件",
     );
   });
 
   test("names only the files when no point is open", () => {
     expect(designLine({ files: ["a"], openQuestions: [] })).toBe(
-      "設計: ファイル 1 件",
+      "設計: ファイル1件",
     );
   });
 
   test("names only the open points when no file is named", () => {
     expect(designLine({ files: [], openQuestions: ["q", "r"] })).toBe(
-      "設計: 決まっていない点 2 件",
+      "設計: 決まっていない点2件",
     );
   });
 
@@ -71,13 +71,13 @@ describe("requirementsLine", () => {
         acceptanceCriteria: ["a", "b", "c"],
         openQuestions: ["q"],
       }),
-    ).toBe("要件: 受け入れ条件 3 件、決まっていない点 1 件");
+    ).toBe("要件: 受け入れ条件3件、決まっていない点1件");
   });
 
   test("names only the criteria when no point is open", () => {
     expect(
       requirementsLine({ acceptanceCriteria: ["a"], openQuestions: [] }),
-    ).toBe("要件: 受け入れ条件 1 件");
+    ).toBe("要件: 受け入れ条件1件");
   });
 
   test("does not put the text of the agent in the line", () => {

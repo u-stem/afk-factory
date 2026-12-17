@@ -41,13 +41,13 @@ export const ISSUE_CHANGED_ROW_TEXT = "元の Issue が変わりました";
 // コメントの数。上限に達したときは、数え切れないので「以上」を添える。
 function commentCountText(count: number): string {
   return count >= ISSUE_COMMENT_COUNT_CAP
-    ? `${ISSUE_COMMENT_COUNT_CAP} 件以上`
-    : `${count} 件`;
+    ? `${ISSUE_COMMENT_COUNT_CAP}件以上`
+    : `${count}件`;
 }
 
 // 何が変わったかの1文。主語を持たない。
 function summaryOf(bodyEdited: boolean, newComments: number): string {
-  const comments = `新しいコメントが ${commentCountText(newComments)}あります`;
+  const comments = `新しいコメントが${commentCountText(newComments)}あります`;
   if (!bodyEdited) return comments;
   return newComments === 0
     ? "本文が編集されました"
@@ -62,11 +62,11 @@ function titleOf(bodyEdited: boolean, newComments: number): string {
 /**
  * 何が変わったかを、1つの文にする。主語は、呼ぶ側が前に添える。
  *
- * 例は、「本文が編集されました」「新しいコメントが 2 件あります」「本文が編集され、新しいコメントが 2 件あります」である。
+ * 例は、「本文が編集されました」「新しいコメントが2件あります」「本文が編集され、新しいコメントが2件あります」である。
  * 変化の中身(本文と、コメントの文)は、画面にも出さない。時刻と数だけで言う。
  *
  * @param changes 本文の編集があったか(`bodyEditedAt`)と、新しいコメントの数(`newComments`)。
- * @returns 主語を持たない1文。コメントの数は「件」で言い、上限に達したときは「100 件以上」と言う。
+ * @returns 主語を持たない1文。コメントの数は「件」で言い、上限に達したときは「100件以上」と言う。
  */
 export function issueChangeSummary(changes: IssueChangesText): string {
   return summaryOf(changes.bodyEditedAt !== null, changes.newComments);
@@ -75,10 +75,10 @@ export function issueChangeSummary(changes: IssueChangesText): string {
 /**
  * 元の Issue を主語にして、何が変わったかを言う題。詳細の知らせの題と、人の出番の通知の題が、同じ文を使う。
  *
- * 例は、「元の Issue の本文が編集されました」「元の Issue に新しいコメントが 2 件あります」である。
+ * 例は、「元の Issue の本文が編集されました」「元の Issue に新しいコメントが2件あります」である。
  *
  * @param changes 本文が編集されたか(`bodyEdited`)と、新しいコメントの数(`newComments`)。人の出番の `issue_changed` が持つ値。
- * @returns 題。コメントの数は、上限に達したときに「100 件以上」と言う。
+ * @returns 題。コメントの数は、上限に達したときに「100件以上」と言う。
  */
 export function issueChangeTitle(changes: {
   readonly bodyEdited: boolean;

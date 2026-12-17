@@ -286,7 +286,7 @@ const PURGE_SLOT = Symbol.for("afk-factory.purge");
 // 見張りと掃除の、間隔のタイマー。
 const intervalTimers = { set: setInterval, clear: clearInterval };
 
-// 削除から 30 日を過ぎた行を消す間隔。サーバーと DB は1つのプロセスなので、別のジョブは立てない。
+// 削除から30日を過ぎた行を消す間隔。サーバーと DB は1つのプロセスなので、別のジョブは立てない。
 const PURGE_INTERVAL_MS = 24 * 60 * 60 * 1000;
 
 // 前の評価で始めた見張りを止め、その子のプロセス(エージェント、git、gh、setup と checks)も止める関数を、ここに置く。
@@ -328,9 +328,10 @@ const POST_MERGE_INTERVAL_MS = 60 * 1000;
 const IMPROVEMENT_PROPOSAL_INTERVAL_MS = 24 * 60 * 60 * 1000;
 
 // マージされた PR に、監査の調査の項目を足すかを調べる間隔。
-// 監査は、1日に1件しか足さない(`AUDIT_MIN_INTERVAL_MS`)ので、1日に1回で足りる。
-// 起動のときにも、1回流す。起こし直しを重ねても、足した時刻の記録が、1日の数を守る。
-const MERGED_AUDIT_INTERVAL_MS = 24 * 60 * 60 * 1000;
+// 危険度が高い PR の監査は、間隔の下限なしで足す(`AUDIT_MIN_INTERVAL_MS`)ので、短い間隔で調べる。
+// 1回に足すのは1件までで、抜き取りの数は、足した時刻の記録が、1日1件に抑える。
+// 起動のときにも、1回流す。起こし直しを重ねても、足した時刻の記録が、抜き取りの数を守る。
+const MERGED_AUDIT_INTERVAL_MS = 60 * 60 * 1000;
 
 // git のコマンドを1つ諦めるまでの時間。大きなリポジトリの最初の複製に間に合う長さにする。
 const GIT_TIMEOUT_MS = 10 * 60 * 1000;
@@ -344,7 +345,7 @@ const LEAK_SCANNER_CHECK_TIMEOUT_MS = 10_000;
 // ひな形を push する git のコマンドを1つ諦めるまでの時間。ひな形は数 KB なので、PR の push より短くてよい。
 const TEMPLATE_PUSH_TIMEOUT_MS = 60_000;
 
-// 1つの接続の値で、GitHub を読める回数の上限。利用者の API の回数(1時間に 5,000 回)を、1つの実行が使い切らないため。
+// 1つの接続の値で、GitHub を読める回数の上限。利用者の API の回数(1時間に5,000回)を、1つの実行が使い切らないため。
 // 1回の道具の呼び出しが使う API の回数は、決まっていない。gh が、コメントなどの続きのページを読むため。
 const AGENT_GITHUB_CALL_LIMIT = 300;
 
@@ -352,7 +353,7 @@ const AGENT_GITHUB_CALL_LIMIT = 300;
 const GH_LIMITS: GhLimits = {
   // gh で GitHub に1回問い合わせるのを諦めるまでの時間。登録、元に戻す、着手と再開の前の確かめと、初期設定の PR の CI の節で使う。
   // gh はネットワークを使い、数秒かかることがあるので、余裕を持たせる。
-  // idleTimeout を外さない要求でも、1回分が収まるよう、Bun.serve の既定の idleTimeout(10 秒)より短く保つ。
+  // idleTimeout を外さない要求でも、1回分が収まるよう、Bun.serve の既定の idleTimeout(10秒)より短く保つ。
   // idleTimeout は処理中の要求にもかかり、超えると 503 の失敗の種類ではなく、接続の切断が返るため。
   timeoutMs: 8_000,
   // 着手の前に、gh のログインを確かめるのを諦めるまでの時間。
@@ -372,10 +373,10 @@ const GH_LIMITS: GhLimits = {
   // 登録の候補の一覧を、gh で読むときの上限。
   list: {
     // すべてのページを合わせた長さ。
-    // 大きな組織のメンバーは数百件のリポジトリを持ち、100 件のページごとに1秒ほどかかるため、長くとる。
+    // 大きな組織のメンバーは数百件のリポジトリを持ち、100件のページごとに1秒ほどかかるため、長くとる。
     // この要求だけは、Bun.serve の idleTimeout を外す(`handleApi`)。
     timeoutMs: 60_000,
-    // 読むページの数の上限。1ページ 100 件なので 5,000 件になる。
+    // 読むページの数の上限。1ページ100件なので5,000件になる。
     // 1ページに1秒ほどかかるので、`timeoutMs` の中で読み切れる数にする。カーソルが終わらないときの歯止め。
     pageCap: 50,
   },
@@ -392,10 +393,10 @@ const GH_LIMITS: GhLimits = {
   issues: {
     // 1ページに30件の本文と、出来事と編集の記録を読むので、コメントの読み出しと同じ長さにする。
     timeoutMs: 30_000,
-    // 読むページの数の上限。1ページ 30 件なので、1つのリポジトリとラベルの組で 300 件を読む。
+    // 読むページの数の上限。1ページ30件なので、1つのリポジトリとラベルの組で300件を読む。
     // 開いている Issue が続いても、更新が新しい順に読むので、付けたばかりの Issue は、この中に入る。
     pageCap: 10,
-    // gh が標準出力に出す大きさの上限。1ページの本文は、30 件で数 MB に収まる。想定外に大きな答えで、メモリを使い切らないため。
+    // gh が標準出力に出す大きさの上限。1ページの本文は、30件で数 MB に収まる。想定外に大きな答えで、メモリを使い切らないため。
     maxStdoutBytes: 16 * 1024 * 1024,
   },
   // エージェントの道具が、PR と Issue を gh で読むときの上限。
@@ -413,9 +414,9 @@ const GH_LIMITS: GhLimits = {
   },
   // GitHub に、レビューを書くときと、書く前に読むときの上限。見張りの中で動くので、API の `timeoutMs` より長くとる。
   reviews: {
-    // 差分は、100 ファイルずつ読む。パッチを含むので、1ページで数 MB になりうる。超えた答えは、読めなかったものとして扱う。
+    // 差分は、100ファイルずつ読む。パッチを含むので、1ページで数 MB になりうる。超えた答えは、読めなかったものとして扱う。
     timeoutMs: 60_000,
-    // 読むページの数の上限。1ページ 100 ファイルなので、1つの PR で 1,000 ファイルを読む。超えたファイルへの指摘は、本文に書く。
+    // 読むページの数の上限。1ページ100ファイルなので、1つの PR で1,000ファイルを読む。超えたファイルへの指摘は、本文に書く。
     pageCap: 10,
     maxStdoutBytes: 16 * 1024 * 1024,
   },
@@ -431,7 +432,7 @@ const DEPENDENCY_CHECK_DEADLINE_MS = 30_000;
 const REPLY_POST_INTERVAL_MS = 60 * 1000;
 
 // 画面の応答で、claude のログインを読むのを諦めるまでの時間。
-// Bun.serve の既定の idleTimeout(10 秒)より短く保つ。同じ長さだと、claude が遅いときに、応答ではなく接続の切断が返るため。
+// Bun.serve の既定の idleTimeout(10秒)より短く保つ。同じ長さだと、claude が遅いときに、応答ではなく接続の切断が返るため。
 const API_LOGIN_TIMEOUT_MS = 5_000;
 
 const previous: unknown = Reflect.get(globalThis, DATABASE_SLOT);
@@ -690,7 +691,7 @@ const keepAwake = createKeepAwake({
 // 見張りを止めた後は、すぐの確かめも始めない。止めた評価の実行が終わって、閉じた接続で着手しないため。
 let stopped = false;
 // 見張り(`watchStart`)は、着手のユースケースより後に作るので、ここでは遅れて呼ぶ。
-// 見張りは前の回が終わっていなければ飛ばすので、15 秒ごとの確かめと重なっても、同時には走らない。
+// 見張りは前の回が終わっていなければ飛ばすので、15秒ごとの確かめと重なっても、同時には走らない。
 function startSoon() {
   if (!stopped) watchStart();
 }
@@ -705,7 +706,7 @@ function issueIntakeSoon() {
 function pullRequestReviewSoon() {
   if (!stopped) pullRequestReviewWatcher.request();
 }
-// 監査を足すかを、次の1日の間隔を待たずに調べる。前の回が流れている間は、見張りが飛ばす。
+// 監査を足すかを、次の回を待たずに調べる。前の回が流れている間は、見張りが飛ばす。
 function mergedAuditSoon() {
   if (!stopped) watchMergedAudit();
 }
@@ -1174,14 +1175,14 @@ function updateFactorySettingsFrom(entry: "api" | "mcp") {
   return createUpdateFactorySettings({
     settings: settingsRepository,
     entry,
-    // スリープの防止の設定を変えたとき、15 秒ごとの確かめを待たずに合わせる。
+    // スリープの防止の設定を変えたとき、15秒ごとの確かめを待たずに合わせる。
     onSaved: reconcileKeepAwake,
     onMayStart: startSoon,
     // Issue からの追加を入れたときと、ラベルの接頭辞を変えたとき、間隔を待たずに Issue を読み、足りないラベルを作る。
     onIssueIntakeChanged: issueIntakeSoon,
     // PR のレビューを入れたときと、ラベルの接頭辞を変えたとき、間隔を待たずに PR を読み、足りないラベルを作る。
     onPullRequestReviewChanged: pullRequestReviewSoon,
-    // マージした PR の監査を入れたとき、1日の間隔を待たずに、監査を足すかを調べる。足す間隔は、記録から確かめるので、入れ切りを繰り返しても増えない。
+    // マージした PR の監査を入れたとき、次の回を待たずに、監査を足すかを調べる。抜き取りの間隔は、記録から確かめるので、入れ切りを繰り返しても、抜き取りは増えない。
     onMergedAuditEnabled: mergedAuditSoon,
   });
 }

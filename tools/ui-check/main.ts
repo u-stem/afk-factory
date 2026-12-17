@@ -2,7 +2,7 @@
  * 画面を撮って確かめる道具。`bun ui-check` で動かす。
  *
  * 本番モードのサーバーを空いているポートで起動し、Bun.WebView で各画面をページの全体まで撮る。
- * 見本を登録する前に 0 件の一覧を撮り、見本を登録して実行を流してから(`flow.ts`)残りを撮る。
+ * 見本を登録する前に0件の一覧を撮り、見本を登録して実行を流してから(`flow.ts`)残りを撮る。
  * GitHub と本物の claude に触れないよう、サーバーには偽の claude、gh、caffeinate と git の包みを使わせる(`fakes.ts`)。
  * 画像は .ui-check/<実行時刻>/ に保存する。`--compare <フォルダ>` を渡すと、撮り終えた後に基準の画像と比べ、変わった画像だけを一覧にする。
  * `--serve` は、同じ見本の流れを流した後、撮らずに URL と置き場のパスの一覧を出し、止められるまで起動したままにする。
@@ -64,14 +64,14 @@ import { seedStatsHistoryAt } from "./stats-fixtures";
 
 const REPO_ROOT = join(import.meta.dir, "..", "..");
 
-// motion の JS で動く登場の動き(サイドバー、約 0.7 秒)は Web Animations に出ないので、
+// motion の JS で動く登場の動き(サイドバー、約0.7秒)は Web Animations に出ないので、
 // 読み込みからこの時間がたつまで待ってから撮る。
 const SETTLE_MS = 1000;
 
 const RENDER_TIMEOUT_MS = 10_000;
 
 // 本体側の待ちは、ページ側の待ち時間に余裕を足したもの。
-// evaluate は同時に 1 つしか持てないので、ページ側で先に諦めさせて、
+// evaluate は同時に1つしか持てないので、ページ側で先に諦めさせて、
 // 失敗の画像と本文を取れるようにする。
 const BACKSTOP_MS = RENDER_TIMEOUT_MS + 2000;
 
@@ -474,7 +474,7 @@ async function compareWithBaseline(
       continue;
     }
     const currentFile = join(outDir, `${name}.png`);
-    // バイト列が同じなら画素も同じ。実行の間でバイト列まで同じ画像が約 4 割あり、比べる時間の大半は PNG を読む時間なので、読む前に除く。
+    // バイト列が同じなら画素も同じ。実行の間でバイト列まで同じ画像が約4割あり、比べる時間の大半は PNG を読む時間なので、読む前に除く。
     const currentBytes = await Bun.file(currentFile).bytes();
     const baselineBytes = await Bun.file(baselineFile).bytes();
     if (Buffer.compare(currentBytes, baselineBytes) === 0) {
@@ -685,7 +685,7 @@ try {
     if (!interrupted) throw new Error("The server exited while serving");
     await new Promise<never>(() => {});
   }
-  // 0 件の画面を撮り終えてから、最初に見本が要る撮影の前で一度だけ、見本を登録して実行を流す。
+  // 0件の画面を撮り終えてから、最初に見本が要る撮影の前で一度だけ、見本を登録して実行を流す。
   let seeded: SeededIds | undefined;
   // 修正の実行が進行中になる状態へ移す関数。移した後は undefined に戻し、2回は呼ばない。
   let startRevision: (() => Promise<void>) | undefined;

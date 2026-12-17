@@ -8,14 +8,17 @@ import type { KnownAuditProposal } from "@/server/domain/audit-proposal";
 import { AUDIT_REVIEW_FINDINGS_FLOOR } from "@/server/domain/audit-review-findings";
 import type { AuditReviewFinding } from "@/server/domain/audit-review-findings";
 import {
+  AUDIT_BASES,
   AUDIT_MAX_TRIES,
   AUDIT_MIN_INTERVAL_MS,
   AUDIT_OPEN_ITEM_LIMIT,
   AUDIT_WINDOW_MS,
+  auditBasisOf,
   type AuditCandidate,
   type AuditEvidence,
   chooseAudits,
   highestRisk,
+  isAuditBasis,
   mayAudit,
   mergedAuditText,
   proposalsSection,
@@ -119,35 +122,89 @@ describe("highestRisk", () => {
   });
 });
 
+describe("AUDIT_BASES", () => {
+  test("lists the sample and the high risk", () => {
+    expect(AUDIT_BASES).toEqual(["sample", "high_risk"]);
+  });
+});
+
+describe("isAuditBasis", () => {
+  test("accepts a listed basis", () => {
+    expect(isAuditBasis("high_risk")).toBe(true);
+  });
+
+  test("refuses a value that is not listed", () => {
+    expect(isAuditBasis("daily")).toBe(false);
+  });
+});
+
+describe("auditBasisOf", () => {
+  test("returns high_risk for a high tier", () => {
+    expect(auditBasisOf({ tier: "high", reasons: ["migrations"] })).toBe(
+      "high_risk",
+    );
+  });
+
+  test("returns sample for a medium tier", () => {
+    expect(auditBasisOf({ tier: "medium", reasons: ["medium_change"] })).toBe(
+      "sample",
+    );
+  });
+
+  test("returns sample for a low tier", () => {
+    expect(auditBasisOf({ tier: "low", reasons: [] })).toBe("sample");
+  });
+
+  test("returns sample when no risk was recorded", () => {
+    expect(auditBasisOf(null)).toBe("sample");
+  });
+});
+
 describe("mayAudit", () => {
-  test("allows an audit when there is none yet", () => {
-    expect(mayAudit({ openCount: 0, latestAddedAt: null, now: NOW })).toBe(
-      true,
-    );
+  const free = { openCount: 0, latestSampledAt: null, now: NOW };
+
+  test("allows a sample when there is none yet", () => {
+    expect(mayAudit({ ...free, basis: "sample" })).toBe(true);
   });
 
-  test("refuses while an audit is not finished", () => {
-    expect(mayAudit({ openCount: 1, latestAddedAt: null, now: NOW })).toBe(
-      false,
-    );
+  test("allows a high risk audit when there is none yet", () => {
+    expect(mayAudit({ ...free, basis: "high_risk" })).toBe(true);
   });
 
-  test("refuses within the interval of the last audit", () => {
+  test("refuses a sample while an audit is not finished", () => {
+    expect(mayAudit({ ...free, openCount: 1, basis: "sample" })).toBe(false);
+  });
+
+  test("refuses a high risk audit while an audit is not finished", () => {
+    expect(mayAudit({ ...free, openCount: 1, basis: "high_risk" })).toBe(false);
+  });
+
+  test("refuses a sample within the interval of the last sample", () => {
     expect(
       mayAudit({
-        openCount: 0,
-        latestAddedAt: new Date(NOW.getTime() - AUDIT_MIN_INTERVAL_MS + 1),
-        now: NOW,
+        ...free,
+        basis: "sample",
+        latestSampledAt: new Date(NOW.getTime() - AUDIT_MIN_INTERVAL_MS + 1),
       }),
     ).toBe(false);
   });
 
-  test("allows exactly at the interval of the last audit", () => {
+  test("allows a sample exactly at the interval of the last sample", () => {
     expect(
       mayAudit({
-        openCount: 0,
-        latestAddedAt: new Date(NOW.getTime() - AUDIT_MIN_INTERVAL_MS),
-        now: NOW,
+        ...free,
+        basis: "sample",
+        latestSampledAt: new Date(NOW.getTime() - AUDIT_MIN_INTERVAL_MS),
+      }),
+    ).toBe(true);
+  });
+
+  test("allows a high risk audit within the interval of the last sample", () => {
+    expect(
+      mayAudit({
+        ...free,
+        basis: "high_risk",
+        latestSampledAt: new Date(NOW.getTime() - 1),
       }),
     ).toBe(true);
   });
@@ -373,9 +430,9 @@ describe("mergedAuditText", () => {
         "- PR: https://github.com/acme/blog/pull/7",
         `- マージのコミット: ${"a".repeat(40)}`,
         "- 危険度: 記録なし",
-        "- レビューの指摘: 3 件（元の項目の修正に渡した回数: 1 回）",
-        "- 人が足したコミット: 2 個",
-        "- 修正依頼: 1 件",
+        "- レビューの指摘: 3件（元の項目の修正に渡した回数: 1回）",
+        "- 人が足したコミット: 2個",
+        "- 修正依頼: 1件",
         "- マージの後の CI: 成功（マージのコミットに付いたチェックの総合の結果です。チェックの名前は記録していないので、どのジョブを含むかは分かりません）",
       ].join("\n"),
     );
@@ -412,7 +469,7 @@ describe("mergedAuditText", () => {
   test.each([
     ["passed", "成功（マージのコミットに付いたチェックの総合の結果です。"],
     ["failed", "失敗（マージのコミットに付いたチェックの総合の結果です。"],
-    ["none", "CI なし（マージを取り込んでから 10 分が過ぎても、"],
+    ["none", "CI なし（マージを取り込んでから10分が過ぎても、"],
     [null, "まだ決まっていない\n"],
   ] as const)("writes the CI after the merge (%s)", (ci, word) => {
     expect(text({ evidence: { postMergeCi: ci } }).description).toContain(
@@ -520,7 +577,7 @@ describe("mergedAuditText", () => {
 
   test("tells the limits of the findings and asks to keep the heaviest ones", () => {
     expect(text().description).toContain(
-      "調査内容は、8 件まで、全部で 20000 文字までです。超えた分は、後ろから切られます。\n指摘が多いときは、重いものから 8 件に絞ってください。",
+      "調査内容は、8件まで、全部で20000文字までです。超えた分は、後ろから切られます。\n指摘が多いときは、重いものから8件に絞ってください。",
     );
   });
 
@@ -571,7 +628,7 @@ describe("mergedAuditText", () => {
     expect(
       text({ evidence: { originalDescription: "x".repeat(5000) } }).description,
     ).toContain(
-      "### 元の作業項目の説明\n\n元の項目の説明は長いので、先頭の 2500 文字だけを載せています。\n\n```\n<audit-original-description-nonce2>\n" +
+      "### 元の作業項目の説明\n\n元の項目の説明は長いので、先頭の2500文字だけを載せています。\n\n```\n<audit-original-description-nonce2>\n" +
         "x".repeat(2500) +
         "\n</audit-original-description-nonce2>\n```",
     );
@@ -650,7 +707,7 @@ describe("mergedAuditText: the review findings", () => {
 
   test("fences the findings", () => {
     expect(text({ reviewFindings: [reviewFinding()] }).description).toContain(
-      "```\n<audit-review-findings-nonce3>\n[1] must src/a.ts:12（レビュー 1 回目）\n",
+      "```\n<audit-review-findings-nonce3>\n[1] must src/a.ts:12（レビュー1回目）\n",
     );
   });
 
@@ -713,7 +770,7 @@ describe("mergedAuditText: the review findings", () => {
           }),
         ),
       }).description,
-    ).toContain("ほか 10 件は、大きさの上限のために省いています。");
+    ).toContain("ほか10件は、大きさの上限のために省いています。");
   });
 
   test("says nothing about left-out findings when all are shown", () => {
@@ -742,7 +799,7 @@ describe("mergedAuditText: the review findings", () => {
 
   test("says how many reports could not be read", () => {
     expect(text({ unreadableReviewReportCount: 2 }).description).toContain(
-      "読み戻せなかったレビューの報告が 2 件あります。その指摘は載せていません。",
+      "読み戻せなかったレビューの報告が2件あります。その指摘は載せていません。",
     );
   });
 
@@ -752,7 +809,7 @@ describe("mergedAuditText: the review findings", () => {
         reviewFindings: [reviewFinding()],
         unreadableReviewReportCount: 1,
       }).description,
-    ).toContain("読み戻せなかったレビューの報告が 1 件あります。");
+    ).toContain("読み戻せなかったレビューの報告が1件あります。");
   });
 
   // 最悪の入力: 元の題と説明、指摘の見出し、パス、本文、返信の全部を、同じ字で埋める。検査と同じ数え方(書記素)で、上限に収まる。
@@ -825,6 +882,24 @@ describe("mergedAuditText: the purpose and the attribution", () => {
   test("keeps the conclusion of no problem free of the lines", () => {
     expect(text().description).toContain(
       "「問題なし」のときは、指摘がないので、この3行は要りません。",
+    );
+  });
+
+  test("asks to read the commits made after the merge on the same files", () => {
+    expect(text().description).toContain(
+      `マージの後に、同じファイルを変えたコミットも見てください。作業のフォルダで \`git log ${"a".repeat(40)}..HEAD -- <ファイル>\` として読めます。`,
+    );
+  });
+
+  test("asks to name the later commit when a problem was already fixed", () => {
+    expect(text().description).toContain(
+      "問題が、後の変更ですでに直っていたときは、指摘に、直したコミットを書いてください。",
+    );
+  });
+
+  test("keeps the product code out of the place to fix for a problem that was fixed", () => {
+    expect(text().description).toContain(
+      "すでに直っている問題は、直す所に「プロダクトのコード」を挙げないでください。ファクトリーの側の教訓は、指摘に挙げて構いません。",
     );
   });
 
@@ -1005,7 +1080,7 @@ describe("mergedAuditText: the proposals that exist", () => {
     );
 
     expect(text(many).description).toContain(
-      "ほか 20 件は、上限のために省いています。",
+      "ほか20件は、上限のために省いています。",
     );
   });
 
@@ -1216,7 +1291,7 @@ describe("mergedAuditText: the proposals that exist", () => {
       const lines = proposalsSection(LIST, counter(), FULL_LENGTH - 70);
 
       expect(lines.join("\n")).toContain(
-        `ほか ${5 - listed(lines)} 件は、上限のために省いています。`,
+        `ほか${5 - listed(lines)}件は、上限のために省いています。`,
       );
     });
 
@@ -1227,7 +1302,7 @@ describe("mergedAuditText: the proposals that exist", () => {
       const lines = proposalsSection(many, counter(), 700);
 
       expect(lines.join("\n")).toContain(
-        `ほか ${20 - listed(lines)} 件は、上限のために省いています。`,
+        `ほか${20 - listed(lines)}件は、上限のために省いています。`,
       );
     });
 

@@ -41,7 +41,7 @@ describe("attentionText", () => {
         awaitingInputCount: 0,
         gateReviewCount: 0,
       },
-      "PR の確認待ちが 3 件あるため待っています",
+      "PR の確認待ちが3件あるため待っています",
       "PR を確認すると次の項目に着手します",
     ],
     [
@@ -53,7 +53,7 @@ describe("attentionText", () => {
         awaitingInputCount: 1,
         gateReviewCount: 0,
       },
-      "PR の確認待ちが 2 件、入力待ちが 1 件あるため待っています",
+      "PR の確認待ちが2件、入力待ちが1件あるため待っています",
       "PR を確認するか、入力待ちに答えると次の項目に着手します",
     ],
     [
@@ -65,7 +65,7 @@ describe("attentionText", () => {
         awaitingInputCount: 3,
         gateReviewCount: 0,
       },
-      "入力待ちが 3 件あるため待っています",
+      "入力待ちが3件あるため待っています",
       "入力待ちに答えると次の項目に着手します",
     ],
     [
@@ -77,7 +77,7 @@ describe("attentionText", () => {
         awaitingInputCount: 0,
         gateReviewCount: 2,
       },
-      "要件と設計の確認待ちが 2 件あるため待っています",
+      "要件と設計の確認待ちが2件あるため待っています",
       "要件と設計を確認すると次の項目に着手します",
     ],
     [
@@ -89,7 +89,7 @@ describe("attentionText", () => {
         awaitingInputCount: 1,
         gateReviewCount: 1,
       },
-      "PR の確認待ちが 1 件、入力待ちが 1 件、要件と設計の確認待ちが 1 件あるため待っています",
+      "PR の確認待ちが1件、入力待ちが1件、要件と設計の確認待ちが1件あるため待っています",
       "PR を確認するか、入力待ちに答えるか、要件と設計を確認すると次の項目に着手します",
     ],
     [
@@ -101,7 +101,7 @@ describe("attentionText", () => {
         awaitingInputCount: 0,
         gateReviewCount: 0,
       },
-      "PR の確認待ちが 0 件あるため待っています",
+      "PR の確認待ちが0件あるため待っています",
       "PR を確認すると次の項目に着手します",
     ],
     [
@@ -149,7 +149,7 @@ describe("attentionText", () => {
         workItemId: "w",
         title: "ログインを直す",
       },
-      "直近 2 回の実行が同じ理由で失敗しました",
+      "直近2回の実行が同じ理由で失敗しました",
       "検証が通りませんでした",
     ],
     [
@@ -162,7 +162,7 @@ describe("attentionText", () => {
         workItemId: "w",
         title: "ログインを直す",
       },
-      "直近 2 回の実行が同じ理由で止まりました",
+      "直近2回の実行が同じ理由で止まりました",
       "検証が通りませんでした",
     ],
     [
@@ -277,7 +277,7 @@ describe("attentionText", () => {
         bodyEdited: false,
         newComments: 2,
       },
-      "元の Issue に新しいコメントが 2 件あります",
+      "元の Issue に新しいコメントが2件あります",
       "検索を足す",
     ],
     [
@@ -290,7 +290,7 @@ describe("attentionText", () => {
         bodyEdited: true,
         newComments: 2,
       },
-      "元の Issue の本文が編集され、新しいコメントが 2 件あります",
+      "元の Issue の本文が編集され、新しいコメントが2件あります",
       "検索を足す",
     ],
     [

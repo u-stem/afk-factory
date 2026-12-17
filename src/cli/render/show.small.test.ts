@@ -108,9 +108,9 @@ describe("renderDetail", () => {
       "  │ 文言が分かりにくい。",
       "",
       "実行 (2)",
-      "  2 回目  成功  PR · 12月4日 9:10 · 30 分 · $1.23 · PR #12",
-      "  1 回目  失敗  検証 · 12月3日 9:10 · 5 分 · $0.50",
-      "                検証が通りませんでした",
+      "  2回目  成功  PR · 12月4日 9:10 · 30分 · $1.23 · PR #12",
+      "  1回目  失敗  検証 · 12月3日 9:10 · 5分 · $0.50",
+      "               検証が通りませんでした",
     ]);
   });
 
@@ -125,7 +125,7 @@ describe("renderDetail", () => {
     const lines = show(detail(), runs, [], PLAIN);
 
     expect(lines.filter((line) => line.includes("回目"))).toEqual([
-      "  1 回目  成功  実装 · 12月4日 9:10 · 30 分 · $1.23 · PR #12 · Claude Code 2.1.348",
+      "  1回目  成功  実装 · 12月4日 9:10 · 30分 · $1.23 · PR #12 · Claude Code 2.1.348",
     ]);
   });
 
@@ -135,7 +135,7 @@ describe("renderDetail", () => {
     const lines = show(detail(), runs, [], PLAIN);
 
     expect(lines.filter((line) => line.includes("回目"))).toEqual([
-      "  1 回目  成功  実装 · 12月4日 9:10 · 30 分 · $1.23 · Claude Code 2.1.348、2.1.349",
+      "  1回目  成功  実装 · 12月4日 9:10 · 30分 · $1.23 · Claude Code 2.1.348、2.1.349",
     ]);
   });
 
@@ -150,7 +150,7 @@ describe("renderDetail", () => {
     const lines = show(detail(), runs, [], PLAIN);
 
     expect(lines.filter((line) => line.includes("回目"))).toEqual([
-      "  1 回目  成功  実装 · 12月4日 9:10 · 30 分 · $1.23 · Claude Code 2.1.348 · モデル claude-sonnet-5-5、claude-haiku-5-5",
+      "  1回目  成功  実装 · 12月4日 9:10 · 30分 · $1.23 · Claude Code 2.1.348 · モデル claude-sonnet-5-5、claude-haiku-5-5",
     ]);
   });
 
@@ -160,7 +160,7 @@ describe("renderDetail", () => {
     const lines = show(detail(), runs, [], PLAIN);
 
     expect(lines.filter((line) => line.includes("回目"))).toEqual([
-      "  1 回目  成功  実装 · 12月4日 9:10 · 30 分 · $1.23 · モデル claude-sonnet-5-5（指定と違うモデル）",
+      "  1回目  成功  実装 · 12月4日 9:10 · 30分 · $1.23 · モデル claude-sonnet-5-5（指定と違うモデル）",
     ]);
   });
 
@@ -170,7 +170,7 @@ describe("renderDetail", () => {
     const lines = show(detail(), runs, [], PLAIN);
 
     expect(lines.filter((line) => line.includes("回目"))).toEqual([
-      "  1 回目  成功  実装 · 12月4日 9:10 · 30 分 · $1.23",
+      "  1回目  成功  実装 · 12月4日 9:10 · 30分 · $1.23",
     ]);
   });
 
@@ -180,7 +180,7 @@ describe("renderDetail", () => {
     const lines = show(detail(), runs, [], PLAIN);
 
     expect(lines.filter((line) => line.includes("回目"))).toEqual([
-      "  1 回目  成功  実装 · 12月4日 9:10 · 30 分 · $1.23",
+      "  1回目  成功  実装 · 12月4日 9:10 · 30分 · $1.23",
     ]);
   });
 
@@ -223,7 +223,7 @@ describe("renderDetail", () => {
       PLAIN,
     );
 
-    expect(lines).toContain("  レビュー  #21 確認待ち・指摘 5 件");
+    expect(lines).toContain("  レビュー  #21 確認待ち・指摘5件");
   });
 
   test("does not show a review row for an item that has no review", () => {
@@ -324,7 +324,7 @@ describe("renderDetail", () => {
 
       expect(lines.slice(lines.indexOf("要件"))).toEqual([
         "要件",
-        "  1 回目 · $0.50",
+        "  1回目 · $0.50",
         "  │ Readers can search the posts by title",
         "",
         "  受け入れ条件",
@@ -348,7 +348,7 @@ describe("renderDetail", () => {
 
       expect(lines.slice(lines.indexOf("要件"))).toEqual([
         "要件",
-        "  1 回目 · $0.50",
+        "  1回目 · $0.50",
         "  要件は端末でないため出していません。端末で afkctl show 12 を開いて読んでください",
       ]);
     });
@@ -360,7 +360,7 @@ describe("renderDetail", () => {
 
       expect(lines.slice(lines.indexOf("要件"))).toEqual([
         "要件",
-        "  1 回目 · $0.50",
+        "  1回目 · $0.50",
         "  直してほしい点",
         "  │ Include the empty state.",
         "",
@@ -375,7 +375,7 @@ describe("renderDetail", () => {
 
       expect(lines.slice(lines.indexOf("要件"))).toEqual([
         "要件",
-        "  1 回目",
+        "  1回目",
         "  直してほしい点",
         "  │ Include the empty state.",
       ]);
@@ -440,7 +440,7 @@ describe("renderDetail", () => {
 
       expect(lines.slice(lines.indexOf("設計"))).toEqual([
         "設計",
-        "  1 回目 · $0.50",
+        "  1回目 · $0.50",
         "  │ Add a search box",
         "",
         "  方針",
@@ -472,7 +472,7 @@ describe("renderDetail", () => {
 
       expect(lines.slice(lines.indexOf("設計"))).toEqual([
         "設計",
-        "  1 回目 · $0.50",
+        "  1回目 · $0.50",
         "  設計は端末でないため出していません。端末で afkctl show 12 を開いて読んでください",
       ]);
     });
@@ -495,7 +495,7 @@ describe("renderDetail", () => {
 
       expect(lines.slice(lines.indexOf("設計")).slice(0, 5)).toEqual([
         "設計",
-        "  2 回目 · $0.50",
+        "  2回目 · $0.50",
         "  直してほしい点",
         "  │ Keep the API as it is.",
         "",
@@ -520,7 +520,7 @@ describe("renderDetail", () => {
 
       expect(lines.slice(lines.indexOf("設計"))).toEqual([
         "設計",
-        "  2 回目 · $0.50",
+        "  2回目 · $0.50",
         "  直してほしい点",
         "  │ Keep the API as it is.",
         "",
@@ -546,7 +546,7 @@ describe("renderDetail", () => {
 
       expect(lines.slice(lines.indexOf("設計"))).toEqual([
         "設計",
-        "  2 回目",
+        "  2回目",
         "  直してほしい点",
         "  │ Keep the API as it is.",
       ]);
@@ -570,7 +570,7 @@ describe("renderDetail", () => {
 
       expect(lines.slice(lines.indexOf("要件"))).toEqual([
         "要件",
-        "  2 回目",
+        "  2回目",
         "  直してほしい点",
         "  │ Keep the API as it is.",
       ]);
@@ -590,8 +590,8 @@ describe("renderDetail", () => {
       );
 
       expect(lines.filter((line) => line.includes("回目 · $0.50"))).toEqual([
-        "  2 回目 · $0.50",
-        "  1 回目 · $0.50",
+        "  2回目 · $0.50",
+        "  1回目 · $0.50",
       ]);
     });
   });
@@ -653,8 +653,8 @@ describe("renderDetail", () => {
             line.includes(" · aaaaaaa ") || line.includes(" · bbbbbbb "),
         ),
       ).toEqual([
-        "  1 回目 · aaaaaaa · 指摘 2 件（MUST 1） · $0.75",
-        "  1 回目 · bbbbbbb · 見送り（変更がなかったため） · $0.00",
+        "  1回目 · aaaaaaa · 指摘2件（MUST 1） · $0.75",
+        "  1回目 · bbbbbbb · 見送り（変更がなかったため） · $0.00",
       ]);
     });
 
@@ -667,7 +667,7 @@ describe("renderDetail", () => {
       );
 
       expect(lines).toContain(
-        "  1 回目 · aaaaaaa · 指摘 2 件（MUST 1） · 危険度が高いため対象（設定は切） · $0.75",
+        "  1回目 · aaaaaaa · 指摘2件（MUST 1） · 危険度が高いため対象（設定は切） · $0.75",
       );
     });
 
@@ -684,7 +684,7 @@ describe("renderDetail", () => {
       );
 
       expect(lines).toContain(
-        "  1 回目 · aaaaaaa · 指摘 2 件（MUST 1） · 受け入れ条件があるため対象（設定は切） · $0.75",
+        "  1回目 · aaaaaaa · 指摘2件（MUST 1） · 受け入れ条件があるため対象（設定は切） · $0.75",
       );
     });
 
@@ -730,7 +730,7 @@ describe("renderDetail", () => {
       );
 
       expect(lines).toContain(
-        "                変更 12 ファイル（+340 −45） · 人の確認が要る変更: 依存の宣言かロックファイルを変えた（2 件）",
+        "               変更12ファイル（+340 −45） · 人の確認が要る変更: 依存の宣言かロックファイルを変えた（2件）",
       );
     });
 
@@ -743,7 +743,7 @@ describe("renderDetail", () => {
       );
 
       expect(lines).toContain(
-        "                変更 12 ファイル（+340 −45） · 人の確認が要る変更: 依存の宣言かロックファイルを変えた（2 件）",
+        "               変更12ファイル（+340 −45） · 人の確認が要る変更: 依存の宣言かロックファイルを変えた（2件）",
       );
     });
 
@@ -768,7 +768,7 @@ describe("renderDetail", () => {
       );
 
       expect(lines).toContain(
-        "                指摘 3 件を #18 の修正に渡しました · 変更 12 ファイル（+340 −45） · 人の確認が要る変更: 依存の宣言かロックファイルを変えた（2 件）",
+        "               指摘3件を #18 の修正に渡しました · 変更12ファイル（+340 −45） · 人の確認が要る変更: 依存の宣言かロックファイルを変えた（2件）",
       );
     });
 
@@ -786,7 +786,7 @@ describe("renderDetail", () => {
         PLAIN,
       );
 
-      expect(lines.join("\n")).not.toContain("変更 12 ファイル");
+      expect(lines.join("\n")).not.toContain("変更12ファイル");
     });
 
     test("says nothing for a run that did not record it", () => {
@@ -824,7 +824,7 @@ describe("renderDetail", () => {
       );
 
       expect(lines).toContain(
-        "                変更 12 ファイル（+340 −45） · 人の確認が要る変更: 依存の宣言かロックファイルを変えた（2 件） · 危険度: 高（依存）",
+        "               変更12ファイル（+340 −45） · 人の確認が要る変更: 依存の宣言かロックファイルを変えた（2件） · 危険度: 高（依存）",
       );
     });
 
@@ -842,7 +842,7 @@ describe("renderDetail", () => {
         PLAIN,
       );
 
-      expect(lines).toContain("                危険度: 低");
+      expect(lines).toContain("               危険度: 低");
     });
 
     test("cleans the text of a kind before it goes to the terminal", () => {
@@ -883,7 +883,7 @@ describe("renderDetail", () => {
         PLAIN,
       );
 
-      expect(lines.join("\n")).toContain("指摘 3 件を #18 の修正に渡しました");
+      expect(lines.join("\n")).toContain("指摘3件を #18 の修正に渡しました");
     });
 
     test("goes on to say that the review started again after the fix", () => {
@@ -905,7 +905,7 @@ describe("renderDetail", () => {
       );
 
       expect(lines.join("\n")).toContain(
-        "指摘 3 件を #18 の修正に渡しました。修正の後にもう一度レビューを始めました",
+        "指摘3件を #18 の修正に渡しました。修正の後にもう一度レビューを始めました",
       );
     });
 
@@ -951,7 +951,7 @@ describe("renderDetail", () => {
       );
 
       expect(lines.join("\n")).toContain(
-        "指摘 2 件は PR の先頭がレビューした版から動いていたので渡していません",
+        "指摘2件は PR の先頭がレビューした版から動いていたので渡していません",
       );
     });
 
@@ -1237,7 +1237,7 @@ describe("renderDetail", () => {
       );
 
       expect(lines).toContain(
-        "            元の Issue は、本文が編集され、新しいコメントが 2 件あります。確認したら: afkctl mark-issue-seen 16",
+        "            元の Issue は、本文が編集され、新しいコメントが2件あります。確認したら: afkctl mark-issue-seen 16",
       );
     });
 
@@ -1422,7 +1422,7 @@ describe("renderDetail", () => {
 
     const lines = show(item, [running], [], PLAIN);
 
-    expect(lines).toContain("            実装 · 30 分");
+    expect(lines).toContain("            実装 · 30分");
   });
 
   test("counts the elapsed time of a running run from the clock", () => {
@@ -1438,7 +1438,7 @@ describe("renderDetail", () => {
     const lines = show(item, [running], [], PLAIN);
 
     expect(lines.at(-1)).toBe(
-      "  1 回目  進行中  実装 · 12月7日 12:00 · 20 分 · $1.23",
+      "  1回目  進行中  実装 · 12月7日 12:00 · 20分 · $1.23",
     );
   });
 
@@ -1454,7 +1454,7 @@ describe("renderDetail", () => {
     const lines = show(item, [finished], [], PLAIN);
 
     expect(lines.at(-1)).toBe(
-      "  1 回目  成功  実装 · 12月7日 10:43 · 6 分（うち一時停止 3 分） · $1.23",
+      "  1回目  成功  実装 · 12月7日 10:43 · 6分（うち一時停止3分） · $1.23",
     );
   });
 
@@ -1536,7 +1536,7 @@ describe("renderDetail", () => {
   });
 
   test("cannot fake the next section from inside the description", () => {
-    const item = detail({ description: "終わり\n\n実行 (9)\n  1 回目  成功" });
+    const item = detail({ description: "終わり\n\n実行 (9)\n  1回目  成功" });
 
     const lines = show(item, [], [], PLAIN);
 
@@ -1637,7 +1637,7 @@ describe("renderDetail", () => {
 
     const lines = show(item, [paused], [], PLAIN);
 
-    expect(lines.at(-1)).toBe("                    ファクトリーが止まりました");
+    expect(lines.at(-1)).toBe("                   ファクトリーが止まりました");
   });
 
   test("tells that a redo of the design waits to start, not that it waits for a resume", () => {
@@ -1651,7 +1651,7 @@ describe("renderDetail", () => {
     const lines = show(detail({ status: "paused" }), [paused], [], PLAIN);
 
     expect(lines.at(-1)).toBe(
-      "                    設計の書き直しを待っています",
+      "                   設計の書き直しを待っています",
     );
   });
 
@@ -1668,7 +1668,7 @@ describe("renderDetail", () => {
     test("tells that the item waits for the check of the requirements", () => {
       const lines = show(detail({ status: "paused" }), [waiting()], [], PLAIN);
 
-      expect(lines).toContain("                    要件の確認を待っています");
+      expect(lines).toContain("                   要件の確認を待っています");
     });
 
     test("tells that the approval is done on the screen", () => {
@@ -1719,7 +1719,7 @@ describe("renderDetail", () => {
     test("tells that the item waits for the check of the design", () => {
       const lines = show(detail({ status: "paused" }), [waiting()], [], PLAIN);
 
-      expect(lines).toContain("                    設計の確認を待っています");
+      expect(lines).toContain("                   設計の確認を待っています");
     });
 
     test("tells that the approval is done on the screen", () => {
@@ -1949,7 +1949,7 @@ describe("renderDetail", () => {
 
       expect(sectionOf(lines)).toEqual([
         "修正依頼の答え",
-        "  2 回目 · 12月7日 12:00に依頼",
+        "  2回目 · 12月7日 12:00に依頼",
         "  │ なぜこの名前ですか?",
         "  回答",
         "  │ 意図した名前です。",
@@ -2088,7 +2088,7 @@ describe("renderDetail", () => {
 
       expect(sectionOf(lines)).toEqual([
         "修正依頼の答え",
-        "  2 回目 · 12月7日 12:00に依頼",
+        "  2回目 · 12月7日 12:00に依頼",
         "  │ 直して",
         "",
         "  GitHub に失敗の知らせを書きました",
@@ -2289,7 +2289,7 @@ describe("renderDetail", () => {
         );
 
         expect(lines.at(-2)).toBe(
-          "  1 回目  止まり  実装 · 12月4日 9:10 · 30 分 · $1.23",
+          "  1回目  止まり  実装 · 12月4日 9:10 · 30分 · $1.23",
         );
       },
     );
@@ -2298,7 +2298,7 @@ describe("renderDetail", () => {
       const failed = run({ result: "failed", failureKind: "agent_error" });
       const lines = show(detail({ status: "failed" }), [failed], [], PLAIN);
 
-      expect(lines.at(-2)).toContain("1 回目  失敗");
+      expect(lines.at(-2)).toContain("1回目  失敗");
     });
 
     test("does not paint a stop in red", () => {
@@ -2698,7 +2698,7 @@ describe("renderDetail", () => {
 
       expect(lines.slice(lines.indexOf("修正依頼の答え"))).toEqual([
         "修正依頼の答え",
-        "  2 回目 · 12月7日 12:00に依頼",
+        "  2回目 · 12月7日 12:00に依頼",
         "  GitHub · src/a.ts:12",
         "  │ なぜですか?",
         "  回答",
@@ -2738,10 +2738,10 @@ describe("renderDetail", () => {
         "入力待ち",
         "  止まった理由        検証が通りませんでした",
         "  通らなかった検証    lint",
-        "  直した回数          2 回（上限 2 回）",
-        "  動いていた時間      12 分",
+        "  直した回数          2回（上限2回）",
+        "  動いていた時間      12分",
         "  費用                $0.76",
-        "  変えたファイル      3 件（+120 −14）",
+        "  変えたファイル      3件（+120 −14）",
       ]);
     });
 
@@ -2751,7 +2751,7 @@ describe("renderDetail", () => {
       expect(sectionOf(lines).slice(7, 10)).toEqual([
         "                      src/a.ts",
         "                      src/b.ts",
-        "                      ほか 1 件",
+        "                      ほか1件",
       ]);
     });
 

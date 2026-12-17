@@ -676,7 +676,7 @@ describe("createClaudeRunner", () => {
   });
 
   test("returns the result soon when the agent does not exit after it", async () => {
-    // 上限(10 秒)まで待てば、テストの上限(5 秒)を超えて落ちる。
+    // 上限(10秒)まで待てば、テストの上限(5秒)を超えて落ちる。
     const command = fakeClaude(lines(INIT, SUCCESS), "exec sleep 5");
 
     const outcome = await runner(command, createProcessRegistry(), 100).run(
@@ -687,7 +687,7 @@ describe("createClaudeRunner", () => {
   });
 
   test("stops the processes the agent left behind", async () => {
-    // 背景の sleep は、標準出力を持ったまま 5 秒眠る。
+    // 背景の sleep は、標準出力を持ったまま5秒眠る。
     // 終わった後に残った子孫を止めなければ、出力を読み終わらず、テストの上限を超える。
     const command = fakeClaude(
       lines(INIT, SUCCESS),

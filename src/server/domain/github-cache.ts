@@ -4,7 +4,7 @@ import { REPOSITORY_DENIALS } from "@/server/domain/repository-access";
 /**
  * GitHub の答えを、問い合わせずに使い回してよい長さ(ミリ秒)。候補の一覧と、リポジトリの確かめの結果に使う。
  *
- * 問い合わせの回数を減らしつつ、権限や名前の変化に、遅くとも 10 分で気づくため。
+ * 問い合わせの回数を減らしつつ、権限や名前の変化に、遅くとも10分で気づくため。
  */
 export const GITHUB_CACHE_MAX_AGE_MS = 10 * 60 * 1000;
 
@@ -31,7 +31,7 @@ export function isRepositoryCheckResult(
 }
 
 /**
- * GitHub の答えが、まだ使い回せるかを返す。ちょうど 10 分たった答えは、使い回さない。
+ * GitHub の答えが、まだ使い回せるかを返す。ちょうど10分たった答えは、使い回さない。
  *
  * @param answeredAt GitHub が答えた時刻。
  * @param now 今の時刻。

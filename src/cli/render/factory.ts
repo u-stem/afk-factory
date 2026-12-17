@@ -29,14 +29,14 @@ export function renderStatus(factory: Safe<Factory>, env: RenderEnv): string[] {
   add("自動進行", factory.settings.autoRun ? "入" : "切");
   add("ログイン", loginSentence(factory.login, env.now, env.timeZone));
   add("ファクトリー", factory.running ? "動いています" : "動いていません");
-  add("PR の確認待ち", `${factory.inReviewCount} 件`);
-  add("入力待ち", `${factory.awaitingInputCount} 件`);
+  add("PR の確認待ち", `${factory.inReviewCount}件`);
+  add("入力待ち", `${factory.awaitingInputCount}件`);
   // 設計の門を使う項目だけの数なので、0件のときは出さない。
   add(
     "要件と設計の確認待ち",
-    factory.gateReviewCount === 0 ? undefined : `${factory.gateReviewCount} 件`,
+    factory.gateReviewCount === 0 ? undefined : `${factory.gateReviewCount}件`,
   );
-  add("一時停止", `${factory.pausedCount} 件`);
+  add("一時停止", `${factory.pausedCount}件`);
   const idle = idleStatus(factory, env.now, env.timeZone)?.text;
   const alreadyListed = factory.attention.some(
     (attention) => attention.key === `idle:${factory.idleReason}`,

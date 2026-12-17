@@ -2,7 +2,7 @@ import { z } from "zod";
 
 import { AUDIT_PROPOSAL_TREATMENTS } from "@/server/domain/audit-proposal";
 
-// 監査の改善の案の番号。1 から振る通し番号で、10 進の数字だけを受ける。桁は、数として正確に読める範囲に収める。
+// 監査の改善の案の番号。1 から振る通し番号で、10進の数字だけを受ける。桁は、数として正確に読める範囲に収める。
 export const auditProposalPath = z.object({
   number: z
     .string()

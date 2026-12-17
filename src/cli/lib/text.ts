@@ -12,7 +12,7 @@ const graphemes = new Intl.Segmenter(undefined, { granularity: "grapheme" });
 /** 幅の数え方の指定。 */
 export type WidthOptions = {
   /**
-   * 全角か半角か決まらない文字(ギリシャ文字、罫線など)を、全角(2 桁)と数えるか。
+   * 全角か半角か決まらない文字(ギリシャ文字、罫線など)を、全角(2桁)と数えるか。
    * 端末の設定によって幅が違うので、折り返しを偽られたくないときは、広い方で数える。
    */
   readonly ambiguousWide?: boolean;
@@ -21,9 +21,9 @@ export type WidthOptions = {
 /**
  * 端末に出したときの幅を数える。
  *
- * @param text 数える文字列。タブは 0 桁と数える。先に `expandTabs` で空白にする。
+ * @param text 数える文字列。タブは0桁と数える。先に `expandTabs` で空白にする。
  * @param options 幅の数え方。
- * @returns 端末の桁数。全角は 2 桁。
+ * @returns 端末の桁数。全角は2桁。
  */
 export function displayWidth(text: string, options?: WidthOptions): number {
   return Bun.stringWidth(text, {
@@ -135,7 +135,7 @@ const TAB_SIZE = 8;
 /**
  * タブを、端末が出すのと同じ位置までの空白にする。
  *
- * `Bun.stringWidth` は、タブを 0 桁と数える。タブを残したまま幅を測ると、端末の幅を超える行を、収まると見誤り、
+ * `Bun.stringWidth` は、タブを0桁と数える。タブを残したまま幅を測ると、端末の幅を超える行を、収まると見誤り、
  * 折り返した行が、行の頭の飾り(左の線など)から外れる。測る前に空白にして、数と見た目をそろえる。
  *
  * @param text 1行の文字列。

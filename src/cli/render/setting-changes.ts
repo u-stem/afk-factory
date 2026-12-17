@@ -107,5 +107,5 @@ export function settingChangesNotice(
   if (!hasMore) return undefined;
   return limit < ceiling
     ? "さらに古い変更があります。--limit で件数を増やせます。"
-    : `新しい ${ceiling} 件までを読みました。--since と --until で期間を絞ってください。`;
+    : `新しい${ceiling}件までを読みました。--since と --until で期間を絞ってください。`;
 }

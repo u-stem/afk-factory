@@ -1,0 +1,1 @@
+ALTER TABLE `audits` ADD `basis` text DEFAULT 'sample' NOT NULL;

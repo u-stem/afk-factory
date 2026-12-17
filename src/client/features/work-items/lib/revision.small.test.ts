@@ -62,7 +62,7 @@ describe("revisionStreakNotice", () => {
     ];
 
     expect(revisionStreakNotice(runs)).toBe(
-      "修正が 3 回続いています。PR を閉じてやり直すと最初から作り直せます",
+      "修正が3回続いています。PR を閉じてやり直すと最初から作り直せます",
     );
   });
 
@@ -75,7 +75,7 @@ describe("revisionStreakNotice", () => {
       implementation(1),
     ];
 
-    expect(revisionStreakNotice(runs)).toContain("修正が 4 回続いています");
+    expect(revisionStreakNotice(runs)).toContain("修正が4回続いています");
   });
 
   test("stays quiet below the threshold", () => {

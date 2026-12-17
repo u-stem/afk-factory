@@ -60,16 +60,16 @@ function foundLines(findings: readonly CiFinding[]): string[] {
   const lines: string[] = [];
   const repositorySecrets = count("repository_secret");
   if (repositorySecrets > 0) {
-    lines.push(`リポジトリの secrets: ${repositorySecrets} 件`);
+    lines.push(`リポジトリの secrets: ${repositorySecrets}件`);
   }
   const organizationSecrets = count("organization_secret");
   if (organizationSecrets > 0) {
-    lines.push(`組織の secrets: ${organizationSecrets} 件`);
+    lines.push(`組織の secrets: ${organizationSecrets}件`);
   }
   const environmentSecrets = count("environment_secret");
   if (environmentSecrets > 0) {
     lines.push(
-      `Environment の secrets: ${environmentSecrets} 件（${environments.size} 個の Environment）`,
+      `Environment の secrets: ${environmentSecrets}件（${environments.size}個の Environment）`,
     );
   }
   if (count("token_write") > 0) {

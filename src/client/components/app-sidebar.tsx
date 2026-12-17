@@ -464,7 +464,7 @@ function ProductsLoadFailed({ onRetry }: { onRetry: () => void }) {
   return (
     <>
       {/* 畳んだときは文を隠し、ボタンのツールチップで何を読み直すかを伝える。 */}
-      {/* 隠し方は SidebarGroupLabel と同じ(余白と不透明度の遷移)。見えない間も上の項目に重なるので、押せないようにして、上の項目を押せるようにする。1 行に収め、負の余白は行の箱(行の高さ 16px と pb-1 の 4px)と同じにして、下のボタンが動かないようにする。 */}
+      {/* 隠し方は SidebarGroupLabel と同じ(余白と不透明度の遷移)。見えない間も上の項目に重なるので、押せないようにして、上の項目を押せるようにする。1行に収め、負の余白は行の箱(行の高さ 16px と pb-1 の 4px)と同じにして、下のボタンが動かないようにする。 */}
       <p className="truncate px-2 pb-1 text-xs text-muted-foreground transition-[margin,opacity] duration-200 ease-linear group-data-[collapsible=icon]:pointer-events-none group-data-[collapsible=icon]:-mt-5 group-data-[collapsible=icon]:opacity-0">
         読み込めませんでした
       </p>
@@ -514,7 +514,7 @@ function ProductsSectionPart({
 /**
  * 「プロダクト」の節。各プロダクトを、作った順に並べる。
  *
- * 0 件のときは、見出しの代わりに、控えめな「プロダクトを追加」の項目を1つだけ出す。
+ * 0件のときは、見出しの代わりに、控えめな「プロダクトを追加」の項目を1つだけ出す。
  * 足した項目と戻した項目は、高さが 0 から伸びて入り、消した項目は縮んで出ていく。
  */
 function ProductsSection({
@@ -538,7 +538,7 @@ function ProductsSection({
 
   return (
     <SidebarGroup>
-      {/* 0 件と 1 件の間で、「プロダクトを追加」の項目と見出しを、同じ場所で不透明度で入れ替える。 */}
+      {/* 0件と1件の間で、「プロダクトを追加」の項目と見出しを、同じ場所で不透明度で入れ替える。 */}
       {/* 下の一覧の項目が伸び縮みする間に、見出しの行だけが一瞬で替わって見えないようにするため。 */}
       {/* 外側の箱に position を付けない。＋(SidebarGroupAction)の位置は、SidebarGroup を基準にするため。 */}
       <div className="grid grid-cols-1">
@@ -599,7 +599,7 @@ function ProductsSection({
         className="gap-0"
         aria-hidden={items.length === 0 ? true : undefined}
       >
-        {/* 最初からある項目は動かさず、あとから入った項目だけを動かす。0 件から最初の項目が入るときも動かす。 */}
+        {/* 最初からある項目は動かさず、あとから入った項目だけを動かす。0件から最初の項目が入るときも動かす。 */}
         {/* 一度も読めなかった状態から読めたときは作り直し、読めた項目を動かさない。 */}
         <AnimatePresence key={products.status} initial={false}>
           {items.map((product) => (

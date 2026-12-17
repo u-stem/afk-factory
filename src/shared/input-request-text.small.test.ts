@@ -89,14 +89,14 @@ describe("inputFactRows", () => {
   test("gives the number of fixes with the limit", () => {
     expect(rowOf("直した回数")).toEqual({
       label: "直した回数",
-      text: "2 回（上限 2 回）",
+      text: "2回（上限2回）",
     });
   });
 
   test("gives the active time in minutes", () => {
     expect(rowOf("動いていた時間")).toEqual({
       label: "動いていた時間",
-      text: "12 分",
+      text: "12分",
     });
   });
 
@@ -107,9 +107,9 @@ describe("inputFactRows", () => {
   test("gives the changed files with the lines and the paths up to the limit", () => {
     expect(rowOf("変えたファイル")).toEqual({
       label: "変えたファイル",
-      text: "3 件（+120 −14）",
+      text: "3件（+120 −14）",
       paths: ["src/a.ts", "src/b.ts"],
-      more: "ほか 1 件",
+      more: "ほか1件",
     });
   });
 
@@ -134,7 +134,7 @@ describe("inputFactRows", () => {
       }),
     ).toEqual({
       label: "変えたファイル",
-      text: "3 件（+120 −14）",
+      text: "3件（+120 −14）",
       paths: ["src/a.ts", "src/b.ts"],
     });
   });
@@ -142,7 +142,7 @@ describe("inputFactRows", () => {
   test("tells that the uncommitted changes are not in the number above", () => {
     expect(rowOf("コミットしていない変更")).toEqual({
       label: "コミットしていない変更",
-      text: "2 件あります。上の数には含みません。",
+      text: "2件あります。上の数には含みません。",
       paths: ["docs/x.md", "docs/y.md"],
     });
   });
@@ -155,9 +155,9 @@ describe("inputFactRows", () => {
       }),
     ).toEqual({
       label: "コミットしていない変更",
-      text: "5 件あります。上の数には含みません。",
+      text: "5件あります。上の数には含みません。",
       paths: ["docs/x.md"],
-      more: "ほか 4 件",
+      more: "ほか4件",
     });
   });
 
@@ -259,7 +259,7 @@ describe("inputFactRows with informativeOnly", () => {
   test("keeps the active time on a stop at the time limit, which the attempt row does not show", () => {
     expect(informativeRow("動いていた時間", FACTS, "time_exceeded")).toEqual({
       label: "動いていた時間",
-      text: "12 分",
+      text: "12分",
     });
   });
 
@@ -274,7 +274,7 @@ describe("inputFactRows with informativeOnly", () => {
   test("keeps the number of fixes when a fix was made", () => {
     expect(informativeRow("直した回数", FACTS)).toEqual({
       label: "直した回数",
-      text: "2 回（上限 2 回）",
+      text: "2回（上限2回）",
     });
   });
 
@@ -290,13 +290,13 @@ describe("inputFactRows with informativeOnly", () => {
 
   test("keeps the changed files of a stop other than no commits, even with none", () => {
     expect(informativeRow("変えたファイル", NO_CHANGES)?.text).toBe(
-      "0 件（+0 −0）",
+      "0件（+0 −0）",
     );
   });
 
   test("keeps the changed files of a stop without commits when some changed", () => {
     expect(informativeRow("変えたファイル", FACTS, "no_commits")?.text).toBe(
-      "3 件（+120 −14）",
+      "3件（+120 −14）",
     );
   });
 

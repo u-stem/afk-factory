@@ -18,10 +18,10 @@ type Proposal = Report["proposals"][number];
 function auditsLine(report: Report): string {
   const { total, clean, found, unreadable } = report.audits;
   const labels = AUDIT_COUNT_LABELS;
-  const base = `${labels.total} ${total} 件（${labels.clean} ${clean} 件、${labels.found} ${found} 件）`;
+  const base = `${labels.total}${total}件（${labels.clean}${clean}件、${labels.found}${found}件）`;
   return unreadable === 0
     ? base
-    : `${base}、${labels.unreadable} ${unreadable} 件`;
+    : `${base}、${labels.unreadable}${unreadable}件`;
 }
 
 /**
@@ -88,7 +88,7 @@ export function renderAuditProposalEvidence(
     formatDateTime(new Date(iso), env.now, env.timeZone);
   return [
     env.style.bold(`#${proposal.number}  ${toOneLine(proposal.title)}`),
-    `防げた段: ${proposal.stage}　扱い: ${AUDIT_TREATMENT_LABELS[proposal.treatment]}　${proposal.count} 回（${when(proposal.firstAt)} から ${when(proposal.lastAt)}）`,
+    `防げた段: ${proposal.stage}　扱い: ${AUDIT_TREATMENT_LABELS[proposal.treatment]}　${proposal.count}回（${when(proposal.firstAt)} から ${when(proposal.lastAt)}）`,
     "",
     ...formatTable(
       proposal.evidence.map((line) => ({

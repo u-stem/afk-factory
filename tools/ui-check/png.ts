@@ -9,7 +9,7 @@ import { crc32, deflateSync, inflateSync } from "node:zlib";
 /**
  * 8 ビットの RGBA の画像。
  *
- * `data` は、上の行から順に、1 画素を R、G、B、A の 4 バイトで並べる。
+ * `data` は、上の行から順に、1画素を R、G、B、A の4バイトで並べる。
  */
 export type RgbaImage = {
   readonly width: number;
@@ -19,7 +19,7 @@ export type RgbaImage = {
 
 const SIGNATURE = Uint8Array.of(137, 80, 78, 71, 13, 10, 26, 10);
 const BYTES_PER_PIXEL = 4;
-// チャンクの長さと種類の 8 バイトと、末尾の CRC の 4 バイト。
+// チャンクの長さと種類の8バイトと、末尾の CRC の4バイト。
 const CHUNK_HEAD = 8;
 const CRC_LENGTH = 4;
 // IHDR の値のうち、読める形のもの。
@@ -158,7 +158,7 @@ export function encodePng(image: RgbaImage): Uint8Array {
   const stride = image.width * BYTES_PER_PIXEL;
   const raw = new Uint8Array((stride + 1) * image.height);
   for (let y = 0; y < image.height; y += 1) {
-    // 行の先頭の 1 バイトは、フィルターの種類(0)のまま残す。
+    // 行の先頭の1バイトは、フィルターの種類(0)のまま残す。
     raw.set(
       image.data.subarray(y * stride, (y + 1) * stride),
       y * (stride + 1) + 1,

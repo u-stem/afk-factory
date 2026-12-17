@@ -17,7 +17,7 @@ describe("afkctl failures", () => {
     });
 
     expect(result.stdout).toBe(
-      "この期間に同じ失敗が 3 回以上あったものはありません。\n",
+      "この期間に同じ失敗が3回以上あったものはありません。\n",
     );
   });
 
@@ -50,7 +50,7 @@ describe("afkctl failures", () => {
     });
 
     expect(result.stdout).toBe(
-      "この期間に Claude Code 2.1.348 で同じ失敗が 3 回以上あったものはありません。\n",
+      "この期間に Claude Code 2.1.348 で同じ失敗が3回以上あったものはありません。\n",
     );
   });
 
@@ -84,7 +84,7 @@ describe("afkctl failures", () => {
       ),
     });
 
-    expect(result.stderr).toContain("40 文字以内");
+    expect(result.stderr).toContain("40文字以内");
   });
 
   test("leaves control characters of the refused version out of the message", async () => {

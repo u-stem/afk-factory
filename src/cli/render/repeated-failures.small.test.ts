@@ -41,8 +41,8 @@ describe("renderRepeatedFailures", () => {
 
   test("lists the id and the attempt of each run that failed", () => {
     expect(render().slice(6, 8)).toEqual([
-      "  0192ce07-8c4f-7d66-afec-2482b5c9b03c  2 回目  12月3日 9:00",
-      "  0192ce07-8c4f-7d66-afec-2482b5c9b03e  1 回目  12月2日 9:00",
+      "  0192ce07-8c4f-7d66-afec-2482b5c9b03c  2回目  12月3日 9:00",
+      "  0192ce07-8c4f-7d66-afec-2482b5c9b03e  1回目  12月2日 9:00",
     ]);
   });
 
@@ -106,13 +106,13 @@ describe("renderRepeatedFailures", () => {
 
   test("names the threshold in the line that says nothing repeated", () => {
     expect(noRepeatedFailuresText(3, undefined)).toBe(
-      "この期間に同じ失敗が 3 回以上あったものはありません。",
+      "この期間に同じ失敗が3回以上あったものはありません。",
     );
   });
 
   test("names the version in the line that says nothing repeated", () => {
     expect(noRepeatedFailuresText(3, "2.1.348")).toBe(
-      "この期間に Claude Code 2.1.348 で同じ失敗が 3 回以上あったものはありません。",
+      "この期間に Claude Code 2.1.348 で同じ失敗が3回以上あったものはありません。",
     );
   });
 });

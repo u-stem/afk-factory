@@ -23,26 +23,33 @@ describe("clockSpans", () => {
     ["9:05"],
     ["2025年12月4日"],
     ["2025年12月4日 9:05"],
-    ["1 分未満"],
-    ["12 分"],
-    ["1 時間"],
-    ["1 時間 5 分"],
+    ["1分未満"],
+    ["12分"],
+    ["1時間"],
+    ["1時間5分"],
   ])("finds %s as one span", (clock) => {
     expect(spansOf([`前 ${clock} 後`])).toMatchObject([
       { startNode: 0, startOffset: 2, endNode: 0, endOffset: 2 + clock.length },
     ]);
   });
 
-  test.each([["$0.12"], ["34%"], ["#12"], ["store-web"], ["5 時"], ["12/04"]])(
-    "finds nothing in %s",
-    (text) => {
-      expect(spansOf([text])).toEqual([]);
-    },
-  );
+  test.each([
+    ["$0.12"],
+    ["34%"],
+    ["#12"],
+    ["store-web"],
+    ["5時"],
+    ["12/04"],
+    ["3時間たっても終わらないとき"],
+    ["1時間に作れる"],
+    ["5時間の枠"],
+  ])("finds nothing in %s", (text) => {
+    expect(spansOf([text])).toEqual([]);
+  });
 
   test("finds a span split across nodes", () => {
-    expect(spansOf(["経過 12", " 分"])).toMatchObject([
-      { startNode: 0, startOffset: 3, endNode: 1, endOffset: 2 },
+    expect(spansOf(["経過 12", "分"])).toMatchObject([
+      { startNode: 0, startOffset: 3, endNode: 1, endOffset: 1 },
     ]);
   });
 
@@ -118,19 +125,19 @@ describe("the shape of a span", () => {
   });
 
   test.each([
-    ["under a minute", "1 分未満"],
-    ["minutes", "5 分"],
-    ["hours", "2 時間"],
-    ["hours and minutes", "1 時間 5 分"],
+    ["under a minute", "1分未満"],
+    ["minutes", "5分"],
+    ["hours", "2時間"],
+    ["hours and minutes", "1時間5分"],
   ])("treats an elapsed time as one shape (%s)", (_case, text) => {
     expect(shapeOf(text)).toBe("<duration>");
   });
 
   test.each([
-    ["the line under a revision's state", "修正 · 実装 · 1 分"],
+    ["the line under a revision's state", "修正 · 実装 · 1分"],
     [
       "the heading of a revision's attempt",
-      "2 回目 修正 進行中 12月5日 19:51 · 1 分 · $0.00",
+      "2回目 修正 進行中 12月5日 19:51 · 1分 · $0.00",
     ],
   ])("treats the elapsed time of %s as a duration", (_case, text) => {
     expect(spansOf([text]).map((span) => span.shape)).toContain("<duration>");
@@ -206,7 +213,7 @@ describe("the shape of a span", () => {
 });
 
 describe("the end of a release time", () => {
-  // 同じ行の時刻の後の文字は、時刻の幅で動くので、段落の終わりまでを 1 つの形にする。
+  // 同じ行の時刻の後の文字は、時刻の幅で動くので、段落の終わりまでを1つの形にする。
   const usage = ["5時間の枠: 34%（", "10:52", " に戻ります）", "次の段落"];
   const blockEnds = [2, 2, 2, 3];
 
@@ -284,12 +291,12 @@ describe("the end of a release time", () => {
   test("does not reach the end of the block for an elapsed time", () => {
     expect(
       clockSpans(
-        ["5 分", " · $0.00"],
+        ["5分", " · $0.00"],
         CLOCK_PATTERN_SOURCE,
         RELATIVE_CONTEXT,
         [1, 1],
       ),
-    ).toMatchObject([{ endNode: 0, endOffset: 3 }]);
+    ).toMatchObject([{ endNode: 0, endOffset: 2 }]);
   });
 });
 

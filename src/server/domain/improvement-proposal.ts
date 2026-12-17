@@ -297,8 +297,8 @@ export function improvementProposalText(choice: ProposalChoice): {
       ...(check === null || choice.failureKind !== "checks_failed"
         ? []
         : [`- 通らなかった検証: \`${check}\``]),
-      `- 失敗した実行: 過去 ${days} 日で ${choice.runCount} 回`,
-      `- 失敗した作業項目: 過去 ${days} 日で ${choice.workItemCount} 件`,
+      `- 失敗した実行: 過去${days}日で${choice.runCount}回`,
+      `- 失敗した作業項目: 過去${days}日で${choice.workItemCount}件`,
       "",
       "この失敗の原因を、このリポジトリで見つけて、原因のある場所で直します。",
       "直ると、この失敗は、繰り返している失敗の報告に出なくなります。",

@@ -99,7 +99,7 @@ describe("ModelCalls with records", () => {
     });
 
     expect(render(calls)).toMatch(
-      /<th scope="row"[^>]*><span class="block truncate">そのほか 12 件<\/span><span aria-hidden="true"[^>]*>.*?<\/span><\/span><\/th><td [^>]*text-muted-foreground align-top">40<\/td>/,
+      /<th scope="row"[^>]*><span class="block truncate">そのほか12件<\/span><span aria-hidden="true"[^>]*>.*?<\/span><\/span><\/th><td [^>]*text-muted-foreground align-top">40<\/td>/,
     );
   });
 
@@ -148,7 +148,7 @@ describe("ModelCalls without a row", () => {
     const calls = modelCallMetrics({ launches: 4, launchesWithRecords: 0 });
 
     expect(textOf(render(calls))).toContain(
-      "この期間の起動 4 件に、記録は届いていません。",
+      "この期間の起動4件に、記録は届いていません。",
     );
   });
 

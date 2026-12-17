@@ -464,7 +464,7 @@ describe("createGitleaksScanner", () => {
     });
 
     test("fails the scan when a commit carries a file signature that makes gitleaks skip the input", async () => {
-      // `ustar` が、文の走査の入力の 257 バイト目に来る。gitleaks はそこで入力を tar とみなし、走査せずに終わる。
+      // `ustar` が、文の走査の入力の257バイト目に来る。gitleaks はそこで入力を tar とみなし、走査せずに終わる。
       const header = rawHeader();
       const padding = "x".repeat(257 - CANARY_LINE_BYTES - header.length);
       const head = writeRawCommit(`${header}${padding}ustar\ntoken ${TOKEN}\n`);
@@ -778,7 +778,7 @@ describe("createGitleaksScanner", () => {
     });
 
     test("fails the scan when the body carries a file signature that makes gitleaks skip the input", async () => {
-      // `ustar` が、文の走査の入力の 257 バイト目に来る。題の後ろの空の行までが 2 バイト。
+      // `ustar` が、文の走査の入力の257バイト目に来る。題の後ろの空の行までが2バイト。
       const title = "t";
       const padding = "x".repeat(257 - CANARY_LINE_BYTES - title.length - 2);
 

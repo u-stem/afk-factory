@@ -227,7 +227,7 @@ describe("continuationPrompt", () => {
 
   test("writes the counts of the facts outside the tags", () => {
     expect(prompt()).toContain(
-      "- 直した回数: 2 回(上限 2 回)\n- コミットした変更: 3 件のファイル(+120 -14)、パスは 1 件を省いています\n- コミットしていない変更: 1 件のファイル",
+      "- 直した回数: 2回(上限2回)\n- コミットした変更: 3件のファイル(+120 -14)、パスは1件を省いています\n- コミットしていない変更: 1件のファイル",
     );
   });
 
@@ -240,7 +240,7 @@ describe("continuationPrompt", () => {
     });
 
     expect(text).toContain(
-      "- コミットしていない変更: 5 件のファイル、パスは 4 件を省いています",
+      "- コミットしていない変更: 5件のファイル、パスは4件を省いています",
     );
   });
 
@@ -601,7 +601,7 @@ describe("revisionPrompt", () => {
       );
 
       expect(prompt).toContain(
-        `一覧に書いたのは先頭の ${CONFLICT_LIST_MAX} 件です。ほかに 3 件の衝突があります。`,
+        `一覧に書いたのは先頭の${CONFLICT_LIST_MAX}件です。ほかに3件の衝突があります。`,
       );
     });
 
@@ -922,7 +922,7 @@ describe("revisionPrompt", () => {
       const prompt = promptOf({}, "x".repeat(5000));
 
       expect(prompt).toContain(
-        `本文は先頭の ${ENTRY_BODY_PROMPT_MAX_LENGTH} 文字までです`,
+        `本文は先頭の${ENTRY_BODY_PROMPT_MAX_LENGTH}文字までです`,
       );
     });
 
@@ -1291,7 +1291,7 @@ describe("revisionPrompt", () => {
       const prompt = promptOf({}, "x".repeat(ENTRY_BODY_PROMPT_MAX_LENGTH + 1));
 
       expect(prompt).toContain(
-        `本文は先頭の ${ENTRY_BODY_PROMPT_MAX_LENGTH} 文字までです\n\n<change-request-${NONCE}>\n${"x".repeat(ENTRY_BODY_PROMPT_MAX_LENGTH)}\n</change-request-${NONCE}>`,
+        `本文は先頭の${ENTRY_BODY_PROMPT_MAX_LENGTH}文字までです\n\n<change-request-${NONCE}>\n${"x".repeat(ENTRY_BODY_PROMPT_MAX_LENGTH)}\n</change-request-${NONCE}>`,
       );
     });
 
@@ -1326,7 +1326,7 @@ describe("revisionPrompt", () => {
       });
 
       expect(prompt).toContain(
-        `末尾の ${DIFF_HUNK_PROMPT_MAX_LENGTH} 文字までです\n\n<diff-hunk-${NONCE}>\n${"h".repeat(DIFF_HUNK_PROMPT_MAX_LENGTH - 3)}END\n</diff-hunk-${NONCE}>`,
+        `末尾の${DIFF_HUNK_PROMPT_MAX_LENGTH}文字までです\n\n<diff-hunk-${NONCE}>\n${"h".repeat(DIFF_HUNK_PROMPT_MAX_LENGTH - 3)}END\n</diff-hunk-${NONCE}>`,
       );
     });
 
@@ -1346,7 +1346,7 @@ describe("entryRepliesPrompt", () => {
     const prompt = entryRepliesPrompt(3, false);
 
     expect(prompt).toContain(
-      "修正依頼は 3 件あります。1 から 3 までの番号ごとに、答えを1つずつ書いてください。",
+      "修正依頼は3件あります。1 から 3 までの番号ごとに、答えを1つずつ書いてください。",
     );
   });
 
@@ -1483,7 +1483,7 @@ describe("entryRepliesPrompt for the pull request body", () => {
 
   test("tells the limit of the body", () => {
     expect(entryRepliesPrompt(1, false, REVISE)).toContain(
-      "- 本文は 20000 文字までです。",
+      "- 本文は20000文字までです。",
     );
   });
 
@@ -1773,7 +1773,7 @@ describe("prTextPrompt for the changed existing tests", () => {
     );
 
     expect(prTextPrompt("t", nonce, many)).toContain(
-      "ほか 3 件は、パスを省いています。",
+      "ほか3件は、パスを省いています。",
     );
   });
 });
@@ -1847,7 +1847,7 @@ describe("CONTINUE_PROMPT", () => {
 describe("entryRepliesPrompt limits", () => {
   test("says the limit of one reply and the limit of all of them", () => {
     expect(entryRepliesPrompt(1, false)).toContain(
-      `1件につき ${REPLY_BODY_MAX_LENGTH} 文字まで、全部で ${REPLIES_TOTAL_MAX_LENGTH} 文字までです。`,
+      `1件につき${REPLY_BODY_MAX_LENGTH}文字まで、全部で${REPLIES_TOTAL_MAX_LENGTH}文字までです。`,
     );
   });
 });

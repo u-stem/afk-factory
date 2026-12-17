@@ -406,7 +406,7 @@ export function modelCallCoverageText(
 export function modelCallEmptyText(launches: number): string {
   return launches === 0
     ? "この期間に、起動はありません。"
-    : `この期間の起動 ${launches} 件に、記録は届いていません。`;
+    : `この期間の起動${launches}件に、記録は届いていません。`;
 }
 
 /**
@@ -417,5 +417,5 @@ export function modelCallEmptyText(launches: number): string {
  * @returns 行の名前。
  */
 export function modelCallOthersLabel(models: number): string {
-  return `そのほか ${models} 件`;
+  return `そのほか${models}件`;
 }

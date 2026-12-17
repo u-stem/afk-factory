@@ -613,7 +613,7 @@ describe("checkWorkItemReadiness", () => {
     const error = await errorOf(api.checkWorkItemReadiness(INPUT));
 
     expect([error.message, error.hint]).toEqual([
-      "afk-factory から、2 分待っても答えがありませんでした（http://127.0.0.1:23500）。",
+      "afk-factory から、2分待っても答えがありませんでした（http://127.0.0.1:23500）。",
       "サーバーが重いか、止まっているかもしれません。少し待ってもう一度試してください。",
     ]);
   });
@@ -1617,7 +1617,7 @@ describe("the time to wait", () => {
     const error = await errorOf(api.listWorkItems());
 
     expect([error.message, error.exitCode]).toEqual([
-      "afk-factory から、0.01 秒待っても答えがありませんでした（http://127.0.0.1:23500）。",
+      "afk-factory から、0.01秒待っても答えがありませんでした（http://127.0.0.1:23500）。",
       1,
     ]);
   });
@@ -1641,37 +1641,33 @@ describe("the time to wait", () => {
   });
 
   test.each<[string, (api: AfkApi) => Promise<unknown>, string]>([
-    ["a read of an item", (api) => api.getWorkItem(ID), "0.01 秒"],
-    ["adding", (api) => api.addWorkItem(INPUT, false), "0.02 秒"],
-    ["editing", (api) => api.updateWorkItem(ID, { title: "t" }), "0.02 秒"],
-    ["moving", (api) => api.moveWorkItem(ID, null), "0.02 秒"],
-    ["holding", (api) => api.act("hold", ID), "0.02 秒"],
-    ["releasing", (api) => api.act("release", ID), "0.02 秒"],
-    ["changing auto-run", (api) => api.setAutoRun(true), "0.02 秒"],
-    ["retrying", (api) => api.act("retry", ID), "0.03 秒"],
-    ["pausing", (api) => api.act("pause", ID), "0.03 秒"],
-    ["resuming", (api) => api.act("resume", ID), "0.03 秒"],
-    ["canceling", (api) => api.act("cancel", ID), "0.03 秒"],
-    ["uncanceling", (api) => api.act("uncancel", ID), "0.03 秒"],
+    ["a read of an item", (api) => api.getWorkItem(ID), "0.01秒"],
+    ["adding", (api) => api.addWorkItem(INPUT, false), "0.02秒"],
+    ["editing", (api) => api.updateWorkItem(ID, { title: "t" }), "0.02秒"],
+    ["moving", (api) => api.moveWorkItem(ID, null), "0.02秒"],
+    ["holding", (api) => api.act("hold", ID), "0.02秒"],
+    ["releasing", (api) => api.act("release", ID), "0.02秒"],
+    ["changing auto-run", (api) => api.setAutoRun(true), "0.02秒"],
+    ["retrying", (api) => api.act("retry", ID), "0.03秒"],
+    ["pausing", (api) => api.act("pause", ID), "0.03秒"],
+    ["resuming", (api) => api.act("resume", ID), "0.03秒"],
+    ["canceling", (api) => api.act("cancel", ID), "0.03秒"],
+    ["uncanceling", (api) => api.act("uncancel", ID), "0.03秒"],
     [
       "closing and retrying",
       (api) => api.closeAndRetry(ID, "other", 7),
-      "0.03 秒",
+      "0.03秒",
     ],
     [
       "closing and canceling",
       (api) => api.closeAndCancel(ID, "other", 7),
-      "0.03 秒",
+      "0.03秒",
     ],
-    ["requesting changes", (api) => api.requestChanges(ID, "a"), "0.02 秒"],
-    ["resolving a conflict", (api) => api.resolveConflict(ID), "0.02 秒"],
-    [
-      "withdrawing a request",
-      (api) => api.withdrawChangeRequest(ID),
-      "0.02 秒",
-    ],
-    ["deleting", (api) => api.deleteWorkItem(ID), "0.03 秒"],
-    ["restoring", (api) => api.restoreWorkItem(ID), "0.03 秒"],
+    ["requesting changes", (api) => api.requestChanges(ID, "a"), "0.02秒"],
+    ["resolving a conflict", (api) => api.resolveConflict(ID), "0.02秒"],
+    ["withdrawing a request", (api) => api.withdrawChangeRequest(ID), "0.02秒"],
+    ["deleting", (api) => api.deleteWorkItem(ID), "0.03秒"],
+    ["restoring", (api) => api.restoreWorkItem(ID), "0.03秒"],
   ])("waits as long as %s needs", async (_case, call, waited) => {
     const api = createClient(DEFAULT_URL, NEVER, TIMEOUTS);
 
@@ -1681,8 +1677,8 @@ describe("the time to wait", () => {
   });
 
   test.each([
-    ["seconds", 15_000, "15 秒"],
-    ["minutes", 720_000, "12 分"],
+    ["seconds", 15_000, "15秒"],
+    ["minutes", 720_000, "12分"],
   ])("writes the wait in %s", async (_case, ms, text) => {
     const api = createClient(
       DEFAULT_URL,

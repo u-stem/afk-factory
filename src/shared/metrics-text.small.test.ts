@@ -249,13 +249,13 @@ describe("modelCallEmptyText", () => {
 
   test("says no records arrived for the launches", () => {
     expect(modelCallEmptyText(39)).toBe(
-      "この期間の起動 39 件に、記録は届いていません。",
+      "この期間の起動39件に、記録は届いていません。",
     );
   });
 });
 
 describe("modelCallOthersLabel", () => {
   test("says how many models were folded into the row", () => {
-    expect(modelCallOthersLabel(12)).toBe("そのほか 12 件");
+    expect(modelCallOthersLabel(12)).toBe("そのほか12件");
   });
 });

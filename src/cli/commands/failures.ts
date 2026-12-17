@@ -22,7 +22,7 @@ async function run(args: ParsedArgs, context: Context): Promise<void> {
     ) {
       throw usageError(
         `--claude-code-version を読めません: ${excerpt(claudeCodeVersion)}`,
-        "英数字と . + - だけを使い、40 文字以内で書いてください（例: 2.1.348）。",
+        "英数字と . + - だけを使い、40文字以内で書いてください（例: 2.1.348）。",
       );
     }
     throw fieldErrorsFailure(toSafe(result.errors));

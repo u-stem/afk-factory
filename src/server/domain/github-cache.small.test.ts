@@ -13,7 +13,7 @@ function later(ms: number): Date {
   return new Date(AT.getTime() + ms);
 }
 
-// 使い回す長さそのものは、ここで 10 分と確かめる。ほかの行は、この値を基準にする。
+// 使い回す長さそのものは、ここで10分と確かめる。ほかの行は、この値を基準にする。
 const TEN_MINUTES_MS = GITHUB_CACHE_MAX_AGE_MS;
 
 describe("GITHUB_CACHE_MAX_AGE_MS", () => {

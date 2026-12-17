@@ -223,8 +223,8 @@ async function checkFlowChoices(
   await settle(view, MOTION_SETTLE_MS);
 }
 
-// 候補の一覧にない項目(終わった新しい 300 件より古い項目)を、原因に選んだ状態の下書き。キーは `CLEAR_DRAFTS` が消す。
-// 見本には、300 件を超える終わった項目がないので、下書きで、一覧にない項目を選んだ形を作る。
+// 候補の一覧にない項目(終わった新しい300件より古い項目)を、原因に選んだ状態の下書き。キーは `CLEAR_DRAFTS` が消す。
+// 見本には、300件を超える終わった項目がないので、下書きで、一覧にない項目を選んだ形を作る。
 const OLD_CAUSE_NUMBER = 3;
 const OLD_CAUSE_DRAFT = JSON.stringify({
   // 原因だけを選んだ入力は、何も書いていない入力として扱われ、下書きから戻らない。タイトルを添える。
@@ -421,10 +421,10 @@ async function openPrePrReview(view: Bun.WebView): Promise<void> {
   await settle(view, MOTION_SETTLE_MS);
 }
 
-// 状況のタブの、いちばん古い回(1 回目)を開き、その回の「PR 前のレビュー」の行が見える位置へ運ぶ。高さの動きが終わるまで待つ。
+// 状況のタブの、いちばん古い回(1回目)を開き、その回の「PR 前のレビュー」の行が見える位置へ運ぶ。高さの動きが終わるまで待つ。
 // 設定が切れていて、危険度が高いために行ったレビューの見本(`review`)は、修正を重ねた項目の最初の回にある。最新の回は、初めから開いている。
 async function openFirstRunReview(view: Bun.WebView): Promise<void> {
-  await clickWithText(view, "button[aria-controls]", "1 回目");
+  await clickWithText(view, "button[aria-controls]", "1回目");
   await settle(view, MOTION_SETTLE_MS);
   await view.evaluate(`(() => {
     const row = [...document.querySelectorAll("span")].find((element) =>

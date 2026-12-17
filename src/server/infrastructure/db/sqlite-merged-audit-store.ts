@@ -18,6 +18,7 @@ import type { FindingAnswer } from "@/server/application/ports/pull-request-revi
 import type { AuditReviewFinding } from "@/server/domain/audit-review-findings";
 import { entryKindsAnswering } from "@/server/domain/change-request";
 import {
+  AUDIT_BASES,
   type AuditCandidate,
   highestRisk,
   mayAudit,
@@ -50,8 +51,36 @@ const PR_MERGED = "pr_merged";
 // 監査の作業項目の、追加元。値は domain が決める(`WorkItemSource`)。
 const AUDIT = "audit";
 
+// 抜き取りの監査を足した理由。値は domain が決める(`AuditBasis`)。
+const SAMPLE = "sample";
+
 // 指摘を、元の項目の修正に渡した判断。値は domain が決める(`HandoffOutcome`)。
 const HANDED_OFF = "handed_off";
+
+// 前の抜き取りの監査を足した時刻。足した理由が、決めた値にない行があれば、行の ID を付けた例外を投げる(CHECK を付けないため)。
+// 抜き取りでない行は、起点にしない。理由を読めない行は、抜き取りかを決められないので、黙って飛ばさない。
+function readLatestSampledAt(reader: Pick<AppDatabase, "select">): Date | null {
+  const unknown = reader
+    .select({ workItemId: audits.workItemId })
+    .from(audits)
+    .where(notInArray(audits.basis, [...AUDIT_BASES]))
+    .limit(1)
+    .get();
+  if (unknown !== undefined) {
+    throw new Error(
+      `Invalid audit row ${unknown.workItemId}: basis invalid_value`,
+    );
+  }
+  return (
+    reader
+      .select({ createdAt: audits.createdAt })
+      .from(audits)
+      .where(eq(audits.basis, SAMPLE))
+      .orderBy(desc(audits.createdAt))
+      .limit(1)
+      .get()?.createdAt ?? null
+  );
+}
 
 // 保存した危険度を、判定にする。読み戻せない値は、記録がないものとして扱う(危険度は記録するだけで、ファクトリーの動きを決めないため)。
 function readRisk(
@@ -300,21 +329,14 @@ export function createSqliteMergedAuditStore(
       };
     },
 
-    latestAddedAt() {
-      return (
-        db
-          .select({ createdAt: audits.createdAt })
-          .from(audits)
-          .orderBy(desc(audits.createdAt))
-          .limit(1)
-          .get()?.createdAt ?? null
-      );
+    latestSampledAt() {
+      return readLatestSampledAt(db);
     },
 
     add({ item, audit }) {
-      // 作業項目と記録は、1つのトランザクションで書く。記録のない監査の項目が残ると、1日の数と、同じ PR を2度見ないことの確かめが、効かなくなるため。
+      // 作業項目と記録は、1つのトランザクションで書く。記録のない監査の項目が残ると、足す間隔と、同じ PR を2度見ないことの確かめが、効かなくなるため。
       // IMMEDIATE で始める理由は、sqlite-work-item-repository.ts の `move` と同じ。
-      // 終わっていない監査の数と、前の監査の時刻は、書く前に、同じトランザクションの中で読み直す。読んでから書くまでの間に、別の書き込みが入っても、上限を超えないため。
+      // 終わっていない監査の数と、前の抜き取りの時刻は、書く前に、同じトランザクションの中で読み直す。読んでから書くまでの間に、別の書き込みが入っても、上限を超えないため。
       return db.transaction(
         (tx) => {
           const open = tx
@@ -329,17 +351,11 @@ export function createSqliteMergedAuditStore(
             )
             .all()
             .reduce((sum, row) => sum + row.total, 0);
-          const latest =
-            tx
-              .select({ createdAt: audits.createdAt })
-              .from(audits)
-              .orderBy(desc(audits.createdAt))
-              .limit(1)
-              .get()?.createdAt ?? null;
           if (
             !mayAudit({
               openCount: open,
-              latestAddedAt: latest,
+              latestSampledAt: readLatestSampledAt(tx),
+              basis: audit.basis,
               now: item.createdAt,
             })
           ) {
@@ -352,6 +368,7 @@ export function createSqliteMergedAuditStore(
               runId: audit.runId,
               mergeCommitSha: audit.mergeCommitSha,
               createdAt: item.createdAt,
+              basis: audit.basis,
             })
             .run();
           return true;
