@@ -1,6 +1,7 @@
 import type { CallToolResult } from "@modelcontextprotocol/sdk/types.js";
 import { z } from "zod";
 
+import { REPO_CONFIG_PROBLEMS } from "@/server/application/ports/repo-config";
 import { AGENT_NAME_PATTERN } from "@/server/domain/agent-telemetry";
 import {
   CHANGE_FLAG_GROUP_KEYS,
@@ -10,6 +11,7 @@ import { EXTENSION_PROBLEMS } from "@/server/domain/extension-issue";
 import { FLOW_PATTERN_NAMES } from "@/server/domain/flow-pattern";
 import { FINDING_OUTCOMES, PRE_PR_RESULT_KEYS } from "@/server/domain/metrics";
 import { SERIES_STEPS } from "@/server/domain/metrics-series";
+import { POST_MERGE_PROBLEMS } from "@/server/domain/post-merge";
 import {
   PRE_PR_REVIEW_FAILURE_REASONS,
   PRE_PR_REVIEW_FORCED_REASONS,
@@ -37,7 +39,10 @@ import {
   WORK_ITEM_SOURCES,
   WORK_ITEM_STATUSES,
 } from "@/server/domain/work-item";
-import { READINESS_AGENT_STATES } from "@/server/domain/work-item-readiness";
+import {
+  READINESS_AGENT_STATES,
+  REPOSITORY_BLOCKERS,
+} from "@/server/domain/work-item-readiness";
 
 // MCP の入口がツールの結果として返す形。`tools/list` の `outputSchema` と、結果を作るときの検査に、同じ定義を使う。
 // 結果は、ここに書いた項目だけを返す。ユースケースが項目を足しても、ここに足すまでは、ツールの結果に出ない。
@@ -83,7 +88,7 @@ const configIssue = z.discriminatedUnion("kind", [
   z.object({
     kind: z.literal("shape"),
     path: z.string(),
-    problem: z.enum(["missing", "empty", "invalid"]),
+    problem: z.enum(REPO_CONFIG_PROBLEMS),
   }),
 ]);
 
@@ -299,7 +304,7 @@ const attention = z.discriminatedUnion("kind", [
     kind: z.literal("post_merge_problem"),
     workItemId: z.string(),
     title: z.string(),
-    problem: z.enum(["ci_failed", "ci_pending"]),
+    problem: z.enum(POST_MERGE_PROBLEMS),
   }),
 ]);
 
@@ -557,7 +562,7 @@ export const readinessResult = z.object({
       }),
       z.object({
         kind: z.literal("repository"),
-        blocker: z.enum(["no_repository", "repository_not_chosen"]),
+        blocker: z.enum(REPOSITORY_BLOCKERS),
       }),
       z.object({ kind: z.literal("description"), text: z.string() }),
     ]),

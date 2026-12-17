@@ -84,6 +84,11 @@
 - `server` から、`shared` は import しない
   - サーバーは、画面や端末向けの言葉を持たない
     - 必要が生じたら、そのとき規則を変える
+  - 両方が同じ計算を持つときは、テストで食い違いを防ぐ
+    - 例: JST の暦の日の計算
+    - 画面と `afkctl` は `shared/calendar-day.ts` を使う
+    - サーバーは、自分の写しを持つ
+    - `shared/calendar-day-server-parity.small.test.ts` が、2つの答えを突き合わせる
 - API の応答の型は、`shared/api-types.ts` が `AppType` から導く
   - `client/features/*/api` と `cli` は、そこから読み、同じ名前で導き直さない
   - その機能や端末だけが使う型は、それぞれに置く

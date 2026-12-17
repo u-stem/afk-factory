@@ -4,6 +4,7 @@ import {
   isAgentEffort,
   isAgentModelAlias,
 } from "@/server/domain/agent-model";
+import { isOneOf } from "@/server/domain/is-one-of";
 import {
   checkIssueLabelPrefix,
   DEFAULT_ISSUE_LABEL_PREFIX,
@@ -199,7 +200,7 @@ type NumberSettingKey = Exclude<
  * @param value 確かめる値。
  */
 export function isReviewDraft(value: unknown): value is ReviewDraft {
-  return REVIEW_DRAFTS.some((draft) => draft === value);
+  return isOneOf(REVIEW_DRAFTS, value);
 }
 
 type NumberRule = (typeof NUMBER_RULES)[number];

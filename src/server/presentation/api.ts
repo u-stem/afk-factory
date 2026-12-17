@@ -39,7 +39,10 @@ import type { HoldWorkItem } from "@/server/application/hold-work-item";
 import type { ListCiFiles } from "@/server/application/list-ci-files";
 import type { ListFinishedWorkItems } from "@/server/application/list-finished-work-items";
 import type { ListProducts } from "@/server/application/list-products";
-import type { ListRepositoryCandidates } from "@/server/application/list-repository-candidates";
+import {
+  CANDIDATE_PURPOSES,
+  type ListRepositoryCandidates,
+} from "@/server/application/list-repository-candidates";
 import type { ListRepositorySetups } from "@/server/application/list-repository-setups";
 import type { ListedRun, ListRuns } from "@/server/application/list-runs";
 import type { ListSettingChanges } from "@/server/application/list-setting-changes";
@@ -556,7 +559,7 @@ const CREATE_INVALID_TYPE: InvalidType = {
 // 使い道ごとに、もう一方に使われているリポジトリを除く。
 const repositoryCandidatesQuery = z.object({
   refresh: z.literal("1").optional(),
-  for: z.enum(["work", "extension"]).default("work"),
+  for: z.enum(CANDIDATE_PURPOSES).default("work"),
 });
 
 // 形だけを見る。範囲などの決まりは domain が見る。送った項目だけを変え、省いた項目は変えない。

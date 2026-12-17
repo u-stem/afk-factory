@@ -1,4 +1,5 @@
 import type { MetricsSeries } from "@/shared/api-types";
+import { JST_TIME_ZONE, jstDayNoon, jstDayStart } from "@/shared/calendar-day";
 import { formatDate } from "@/shared/date-format";
 
 /** 縦軸の上端の最小値。1件だけの区切りが、枠いっぱいに伸びないようにする。 */
@@ -134,7 +135,7 @@ const CHART_DEFS: Readonly<
 
 // JST の暦の日(`YYYY-MM-DD`)を、日付の書き方(docs/ui/principles.md の「日付と時刻」)で書く。
 function dayText(day: string, now: Date): string {
-  return formatDate(new Date(`${day}T00:00:00+09:00`), now, "Asia/Tokyo");
+  return formatDate(jstDayStart(day), now, JST_TIME_ZONE);
 }
 
 // 日ごとの区切りの下に出す目印。最初と、前の区切りと月が違う日は「12月4日」、ほかは日だけ(`5`)。
@@ -165,7 +166,7 @@ export function chartModel(
   today: string,
   kind: ChartKind,
 ): ChartModel {
-  const now = new Date(`${today}T12:00:00+09:00`);
+  const now = jstDayNoon(today);
   const def = CHART_DEFS[kind];
   const top = niceTop(Math.max(0, ...series.buckets.map(def.total)));
   const bars = series.buckets.map((bucket): ChartBar => {

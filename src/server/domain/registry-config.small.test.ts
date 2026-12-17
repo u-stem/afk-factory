@@ -3,6 +3,7 @@ import { describe, expect, test } from "bun:test";
 import {
   bunfigFacts,
   decideRegistry,
+  decideRegistryAcross,
   mergeRegistryFacts,
   NO_REGISTRY_FACTS,
   npmrcFacts,
@@ -332,5 +333,53 @@ describe("decideRegistry", () => {
     expect(decideRegistry({ kind: "unreadable" }, "left-pad")).toBe(
       "config_unreadable",
     );
+  });
+});
+
+describe("decideRegistryAcross", () => {
+  const PUBLIC: RegistryRules = { kind: "read", ...NO_REGISTRY_FACTS };
+  const PRIVATE: RegistryRules = {
+    kind: "read",
+    defaultOther: true,
+    otherScopes: [],
+  };
+  const UNREADABLE: RegistryRules = { kind: "unreadable" };
+
+  test.each([
+    ["both are the public registry", PUBLIC, PUBLIC, "send"],
+    ["both are another registry", PRIVATE, PRIVATE, "other_registry"],
+    [
+      "only the verified commit is another one",
+      PRIVATE,
+      PUBLIC,
+      "registry_changed",
+    ],
+    [
+      "only the start commit is another one",
+      PUBLIC,
+      PRIVATE,
+      "registry_changed",
+    ],
+    [
+      "the verified commit cannot be read",
+      UNREADABLE,
+      PUBLIC,
+      "config_unreadable",
+    ],
+    [
+      "the start commit cannot be read",
+      PUBLIC,
+      UNREADABLE,
+      "config_unreadable",
+    ],
+    ["neither can be read", UNREADABLE, UNREADABLE, "config_unreadable"],
+    [
+      "one cannot be read and the other is another registry",
+      UNREADABLE,
+      PRIVATE,
+      "config_unreadable",
+    ],
+  ] as const)("when %s", (_name, head, trusted, expected) => {
+    expect(decideRegistryAcross(head, trusted, "left-pad")).toBe(expected);
   });
 });

@@ -3,6 +3,7 @@ import {
   AUDIT_SEVERITY_MARKS,
   AUDIT_STAGE_NOT_APPLICABLE,
 } from "@/server/domain/audit-verdict";
+import { isOneOf } from "@/server/domain/is-one-of";
 import {
   stripHiddenHtml,
   stripInvisibleCharacters,
@@ -225,11 +226,11 @@ function splitLabeled(
 }
 
 // 3つの見出しの語。本文の4行目以降に、この語で始まる行があれば、3行の外に、別の答えが書かれている。
-const HEAD_LABELS: readonly string[] = [
+const HEAD_LABELS = [
   AUDIT_STAGE_LINE_LABEL,
   AUDIT_TARGET_LINE_LABEL,
   AUDIT_PROPOSAL_LINE_LABEL,
-];
+] as const;
 
 // 番号と「なし」の後ろに続いてよい文字。行末か、空白、コロン、かっこ、角かっこ、句点のどれかが来れば、後ろの文は読まずに捨てる。
 // NFKC で畳んだ後の文字で書く。全角のコロンとかっこは、半角になっている。
@@ -314,7 +315,7 @@ function readHeadLines(body: string):
 export function isAuditPreventableStage(
   value: string,
 ): value is AuditPreventableStage {
-  return AUDIT_PREVENTABLE_STAGES.some((stage) => stage === value);
+  return isOneOf(AUDIT_PREVENTABLE_STAGES, value);
 }
 
 /**
@@ -323,7 +324,7 @@ export function isAuditPreventableStage(
  * @param value 確かめる値。
  */
 export function isAuditFixTarget(value: string): value is AuditFixTarget {
-  return AUDIT_FIX_TARGETS.some((target) => target === value);
+  return isOneOf(AUDIT_FIX_TARGETS, value);
 }
 
 /**
@@ -332,7 +333,7 @@ export function isAuditFixTarget(value: string): value is AuditFixTarget {
  * @param value 確かめる値。
  */
 export function isAuditSeverity(value: string): value is AuditSeverity {
-  return AUDIT_SEVERITIES.some((severity) => severity === value);
+  return isOneOf(AUDIT_SEVERITIES, value);
 }
 
 /**

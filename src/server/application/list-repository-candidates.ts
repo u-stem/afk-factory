@@ -13,11 +13,13 @@ import { repositoryCandidates } from "@/server/domain/repository-access";
 import { includesRepository } from "@/server/domain/repository-identity";
 
 /**
- * 候補を何に使うか。`work` は作業するリポジトリの登録、`extension` は拡張リポジトリを結ぶこと。
+ * 候補の使い道の一覧。`work` は作業するリポジトリの登録、`extension` は拡張リポジトリを結ぶこと。
  *
  * 使い道ごとに、もう一方に使われているリポジトリを除く。
  */
-type CandidatePurpose = "work" | "extension";
+export const CANDIDATE_PURPOSES = ["work", "extension"] as const;
+
+type CandidatePurpose = (typeof CANDIDATE_PURPOSES)[number];
 
 export type ListRepositoryCandidates = (options: {
   readonly refresh: boolean;

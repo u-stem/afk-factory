@@ -1,3 +1,4 @@
+import { isOneOf } from "@/server/domain/is-one-of";
 import type { RunLaunchPurpose } from "@/server/domain/launch-purpose";
 import {
   type LaunchLabel,
@@ -65,5 +66,5 @@ export function launchPurposeOfRole(
 export function isSecondarySessionRole(
   value: string,
 ): value is SecondarySessionRole {
-  return SECONDARY_SESSION_ROLES.some((role) => role === value);
+  return isOneOf(SECONDARY_SESSION_ROLES, value);
 }

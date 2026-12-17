@@ -2,12 +2,13 @@ import { z } from "zod";
 
 import type { InvestigationReportFormat } from "@/server/application/ports/investigation-report";
 import {
+  INVESTIGATION_CONFIDENCES,
   type InvestigationReport,
   toInvestigationReport,
 } from "@/server/domain/investigation";
 
 // 確信度の段。画面と CLI が、この値から日本語の語を決める。
-const confidenceSchema = z.enum(["high", "medium", "low"]);
+const confidenceSchema = z.enum(INVESTIGATION_CONFIDENCES);
 
 // エージェントの出力の形。長さと件数は、ここでは見ない。domain が、断らずに上限へ切る(`toInvestigationReport`)。
 // 並びの欄は、省かれたら空とみなす。結論は、なくてはならない。
@@ -47,7 +48,7 @@ export const INVESTIGATION_REPORT_FORMAT: InvestigationReportFormat = {
     properties: {
       overview: { type: "string" },
       conclusion: { type: "string" },
-      confidence: { type: "string", enum: ["high", "medium", "low"] },
+      confidence: { type: "string", enum: [...INVESTIGATION_CONFIDENCES] },
       confidenceReason: { type: "string" },
       findings: {
         type: "array",

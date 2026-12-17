@@ -1,3 +1,5 @@
+import { jstDayOf } from "@/shared/calendar-day";
+
 /** 統計の画面で選べる期間。直近の7日、4週、12週。 */
 export const STATS_PERIODS = ["7d", "4w", "12w"] as const;
 
@@ -33,7 +35,6 @@ const PERIOD_SPANS: Readonly<
 };
 
 const DAY_MS = 24 * 60 * 60 * 1000;
-const JST_OFFSET_MS = 9 * 60 * 60 * 1000;
 
 function isStatsPeriod(value: unknown): value is StatsPeriod {
   return STATS_PERIODS.some((period) => period === value);
@@ -93,11 +94,6 @@ export function readStatsSearch(search: Record<string, unknown>): {
   return { period: periodSearchValue(parseStatsPeriod(search["period"])) };
 }
 
-// エポックからのミリ秒を、JST の暦の日付(`YYYY-MM-DD`)にする。
-function jstDay(epochMs: number): string {
-  return new Date(epochMs + JST_OFFSET_MS).toISOString().slice(0, 10);
-}
-
 /**
  * 期間から、数字を問い合わせる範囲を決める。
  *
@@ -111,8 +107,8 @@ function jstDay(epochMs: number): string {
 export function statsRange(period: StatsPeriod, nowMs: number): StatsRange {
   const { days, by } = PERIOD_SPANS[period];
   return {
-    since: jstDay(nowMs - (days - 1) * DAY_MS),
-    until: jstDay(nowMs),
+    since: jstDayOf(nowMs - (days - 1) * DAY_MS),
+    until: jstDayOf(nowMs),
     by,
   };
 }

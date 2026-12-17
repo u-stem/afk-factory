@@ -19,9 +19,9 @@ import type {
 } from "@/server/application/ports/review-post-store";
 import { isReviewDraft } from "@/server/domain/factory-settings";
 import {
+  isReviewMode,
   isReviewTrigger,
   replyStreak,
-  type ReviewMode,
 } from "@/server/domain/pull-request-review";
 import {
   canTryReviewPost,
@@ -58,9 +58,6 @@ const POSTABLE_STATUSES = ["reported", "done"] as const;
 
 // 人が頼める作業項目の状態。結果を読んでいる確認待ちだけである。完了にした項目は、頼めない。
 const REQUESTABLE_STATUSES = ["reported"] as const;
-
-// 読み戻す値の確かめ。値は domain が決める(`ReviewMode`)。
-const MODES: readonly ReviewMode[] = ["executing", "read_only"];
 
 type PostRow = typeof pullRequestReviewPosts.$inferSelect;
 
@@ -224,7 +221,7 @@ export function createSqliteReviewPostStore(db: AppDatabase): ReviewPostStore {
       .all();
     return rows.flatMap((row): PostableReview[] => {
       const { finishedAt } = row;
-      const mode = MODES.find((candidate) => candidate === row.mode);
+      const mode = isReviewMode(row.mode) ? row.mode : undefined;
       // 正しくない行は、そのレビューだけを外す。ほかのレビューの投稿を、止めないため。
       try {
         const stored = parseStoredReviewReport(row.reviewReport);
@@ -916,7 +913,7 @@ export function createSqliteReviewPostStore(db: AppDatabase): ReviewPostStore {
         return read;
       };
       for (const row of rows) {
-        const mode = MODES.find((candidate) => candidate === row.mode);
+        const mode = isReviewMode(row.mode) ? row.mode : undefined;
         // 方式かきっかけが読めない行は、ほかの実行を読めなくしないよう、飛ばす。
         if (mode === undefined || !isReviewTrigger(row.trigger)) continue;
         const sequence = sequenceOf(row.pullRequestId);

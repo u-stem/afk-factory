@@ -2,6 +2,7 @@ import { z } from "zod";
 
 import type { EntryRepliesFormat } from "@/server/application/ports/entry-replies";
 import {
+  CHANGE_REQUEST_REPLY_KINDS,
   REPLIES_TOTAL_MAX_LENGTH,
   REPLY_BODY_MAX_LENGTH,
 } from "@/server/domain/change-request";
@@ -12,7 +13,7 @@ const repliesSchema = z.object({
   replies: z.array(
     z.object({
       entry: z.int().min(1),
-      kind: z.enum(["fix", "answer", "decline"]),
+      kind: z.enum(CHANGE_REQUEST_REPLY_KINDS),
       body: z.string().trim().min(1).max(REPLY_BODY_MAX_LENGTH),
     }),
   ),
@@ -43,7 +44,7 @@ export const ENTRY_REPLIES_FORMAT: EntryRepliesFormat = {
           type: "object",
           properties: {
             entry: { type: "integer", minimum: 1 },
-            kind: { type: "string", enum: ["fix", "answer", "decline"] },
+            kind: { type: "string", enum: [...CHANGE_REQUEST_REPLY_KINDS] },
             body: { type: "string", maxLength: REPLY_BODY_MAX_LENGTH },
           },
           required: ["entry", "kind", "body"],

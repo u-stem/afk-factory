@@ -293,11 +293,24 @@ function apiRoutes(): Set<string> {
 const HOST = { Host: "127.0.0.1:23500" };
 
 const toolList = z.object({
-  result: z.object({ tools: z.array(z.object({ name: z.string() })) }),
+  result: z.object({
+    tools: z.array(
+      z.object({
+        name: z.string(),
+        annotations: z.object({
+          readOnlyHint: z.boolean().optional(),
+          destructiveHint: z.boolean().optional(),
+          openWorldHint: z.boolean().optional(),
+        }),
+      }),
+    ),
+  }),
 });
 
-// 本物の MCP の入口に `tools/list` を送って得た、ツールの名前。
-async function mcpTools(): Promise<Set<string>> {
+type ListedTool = z.infer<typeof toolList>["result"]["tools"][number];
+
+// 本物の MCP の入口に `tools/list` を送って得た、ツールの名前と合図。
+async function mcpToolEntries(): Promise<ListedTool[]> {
   const response = await createMcp(MCP_USE_CASES).request("/mcp", {
     method: "POST",
     headers: {
@@ -312,8 +325,12 @@ async function mcpTools(): Promise<Set<string>> {
       params: {},
     }),
   });
-  const body = toolList.parse(await response.json());
-  return new Set(body.result.tools.map((entry) => entry.name));
+  return toolList.parse(await response.json()).result.tools;
+}
+
+// 本物の MCP の入口に `tools/list` を送って得た、ツールの名前。
+async function mcpTools(): Promise<Set<string>> {
+  return new Set((await mcpToolEntries()).map((entry) => entry.name));
 }
 
 const ID = "0192ce07-8c4f-7d66-afec-2482b5c9b03c";
@@ -530,6 +547,16 @@ describe("the three entries (screen, afkctl, MCP)", () => {
 
 const REPOSITORY_ROOT = join(import.meta.dir, "..");
 
+const TOOL_ROW = /^\| `([a-z_]+)`/gm;
+
+// docs/guide/mcp.md の「ツール」の下の、`###` の見出し。
+const TOOL_HEADINGS = {
+  readOnly: "読むだけのツール",
+  spend: "費用がかかるツール",
+  write: "書き込むツール",
+  destructive: "消すか、止めるツール",
+} as const;
+
 // 利用者向けの文書の、`heading` の見出しから `stop` の見出しの手前まで。どちらかの見出しがなければ、例外で止める(表が空のまま、検査が通るのを防ぐ)。
 async function guideSection(
   file: string,
@@ -545,6 +572,24 @@ async function guideSection(
     );
   }
   return text.slice(start, end);
+}
+
+// 文書の `###` の見出しごとに、見出しの文を表の1列目のツールの名前へ対応させる。見出しの前の文は除く。
+function toolsByHeading(section: string): Map<string, Set<string>> {
+  const groups = new Map<string, Set<string>>();
+  for (const part of section.split(/^### /m).slice(1)) {
+    const [heading = "", ...body] = part.split("\n");
+    groups.set(heading.trim(), namesInTable(body.join("\n"), TOOL_ROW));
+  }
+  return groups;
+}
+
+// 合図が決める、ツールを載せる見出し。読むだけ、費用がかかる、消す、のどれでもなければ、書き込む。
+function headingOf(annotations: ListedTool["annotations"]): string {
+  if (annotations.readOnlyHint === true) return TOOL_HEADINGS.readOnly;
+  if (annotations.openWorldHint === true) return TOOL_HEADINGS.spend;
+  if (annotations.destructiveHint === true) return TOOL_HEADINGS.destructive;
+  return TOOL_HEADINGS.write;
 }
 
 // 文書の表の1列目から、`pattern` が取り出す名前を集める。
@@ -565,7 +610,7 @@ describe("the guides list what the entries have", () => {
 
     const problems = absent(
       await mcpTools(),
-      namesInTable(section, /^\| `([a-z_]+)`/gm),
+      namesInTable(section, TOOL_ROW),
     ).map(
       (name) =>
         `The MCP entry has the tool "${name}", but the tables of "ツール" in docs/guide/mcp.md do not list it. Add a row.`,
@@ -582,12 +627,35 @@ describe("the guides list what the entries have", () => {
     );
 
     const problems = absent(
-      namesInTable(section, /^\| `([a-z_]+)`/gm),
+      namesInTable(section, TOOL_ROW),
       await mcpTools(),
     ).map(
       (name) =>
         `docs/guide/mcp.md lists the tool "${name}", but the MCP entry has no such tool. Remove or rename the row.`,
     );
+
+    expect(problems).toEqual([]);
+  });
+
+  test("docs/guide/mcp.md puts every tool under the heading that its annotations give", async () => {
+    const section = await guideSection(
+      "docs/guide/mcp.md",
+      "## ツール",
+      "## 入力と結果の決まり",
+    );
+    const groups = toolsByHeading(section);
+
+    const problems = (await mcpToolEntries()).flatMap((tool) => {
+      const wanted = headingOf(tool.annotations);
+      const found = [...groups]
+        .filter(([, names]) => names.has(tool.name))
+        .map(([heading]) => heading);
+      return found.length === 1 && found[0] === wanted
+        ? []
+        : [
+            `The annotations of the tool "${tool.name}" put it under "### ${wanted}" in docs/guide/mcp.md, but it sits under ${found.map((heading) => `"### ${heading}"`).join(", ") || "no heading"}. Move the row, or fix the annotations in src/server/presentation/mcp.ts.`,
+          ];
+    });
 
     expect(problems).toEqual([]);
   });

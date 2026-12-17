@@ -4,6 +4,7 @@ import {
   isFlowPattern,
   patternChoicesOf,
 } from "@/server/domain/flow-pattern";
+import { isOneOf } from "@/server/domain/is-one-of";
 import {
   countGraphemes,
   type FieldError,
@@ -299,6 +300,19 @@ export const ISSUE_CHANGES_IGNORED_STATUSES = [
   "merge_checking",
 ] as const satisfies readonly WorkItemStatus[];
 
+/**
+ * レビューの元の項目が、指摘の修正依頼を受けず、修正の後の再レビューも待たない状態。
+ *
+ * 終わった項目(`FINISHED_WORK_ITEM_STATUSES`)に、マージ後の CI 待ちと、失敗を足したもの。
+ * 失敗は、終わっていない項目(`UnfinishedWorkItemStatus`)でもあるが、この判断では待っても受けない。
+ * マージ後の CI 待ちの項目は、PR がマージされているので、この状態として扱う。
+ * 実行中、一時停止、入力待ちなどは含めない。待てば修正依頼を受ける。
+ */
+export const ENDED_ORIGIN_STATUSES = [
+  ...ISSUE_CHANGES_IGNORED_STATUSES,
+  "failed",
+] as const satisfies readonly WorkItemStatus[];
+
 /** 終わっていない項目の状態。 */
 export type UnfinishedWorkItemStatus = Exclude<
   WorkItemStatus,
@@ -513,11 +527,11 @@ type StoredWorkItemSummary = Omit<WorkItemSummary, keyof StoredFields> &
  * @param value DB から読んだ文字列。
  */
 export function isWorkItemKind(value: string): value is WorkItemKind {
-  return WORK_ITEM_KINDS.some((kind) => kind === value);
+  return isOneOf(WORK_ITEM_KINDS, value);
 }
 
 function isWorkItemSource(value: string): value is WorkItemSource {
-  return WORK_ITEM_SOURCES.some((source) => source === value);
+  return isOneOf(WORK_ITEM_SOURCES, value);
 }
 
 /**
@@ -526,7 +540,7 @@ function isWorkItemSource(value: string): value is WorkItemSource {
  * @param value DB から読んだ文字列。
  */
 export function isWorkItemStatus(value: string): value is WorkItemStatus {
-  return WORK_ITEM_STATUSES.some((status) => status === value);
+  return isOneOf(WORK_ITEM_STATUSES, value);
 }
 
 function requiredText(field: string, text: string, max: number): FieldError[] {

@@ -182,3 +182,30 @@ export function decideRegistry(
     ? "other_registry"
     : "send";
 }
+
+/**
+ * パッケージの名前を、公開のレジストリに送ってよいか、2つの時点の設定から決める。
+ *
+ * 検証したコミットの設定は、エージェントの変更が書き換えられる。
+ * 着手のコミットの設定は、エージェントが変えられない。
+ * 送るのは、2つの設定のどちらでも送ってよいときだけである。
+ * どちらかが読めないときは、読めなかったものとする。
+ * 両方が別のレジストリを指すときは、リポジトリがもとから使っている別のレジストリとする。
+ * 片方だけが別のレジストリを指すときは、この変更が設定を変えたものとする。
+ *
+ * @param head 検証したコミットの設定。
+ * @param trusted 着手のコミットの設定。
+ * @param name 実在のパッケージの名前。
+ */
+export function decideRegistryAcross(
+  head: RegistryRules,
+  trusted: RegistryRules,
+  name: string,
+): RegistryDecision | "registry_changed" {
+  const atHead = decideRegistry(head, name);
+  const atTrusted = decideRegistry(trusted, name);
+  if (atHead === "config_unreadable" || atTrusted === "config_unreadable") {
+    return "config_unreadable";
+  }
+  return atHead === atTrusted ? atHead : "registry_changed";
+}

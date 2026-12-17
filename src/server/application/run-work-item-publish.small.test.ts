@@ -77,6 +77,8 @@ type Options = {
   readonly links?: Readonly<Record<string, readonly string[]>>;
   /** リポジトリのファイル(`.npmrc`、`bunfig.toml`)の、パスから中身への表。ないものは、ファイルがない。 */
   readonly files?: Readonly<Record<string, string>>;
+  /** 着手のコミットの時点の、リポジトリのファイル。省くと、`files` と同じ(設定を変えていない)。 */
+  readonly startFiles?: Readonly<Record<string, string>>;
   /** blob の ID から中身への表。ないものを読むと、git が失敗する。 */
   readonly blobs?: Readonly<Record<string, string>>;
   /** 作業項目の元の Issue。省くと、Issue から足した項目ではない。 */
@@ -182,8 +184,12 @@ function setUp(options: Options = {}) {
           if (options.counts instanceof Error) throw options.counts;
           return options.counts?.[from] ?? [];
         },
-        readTreeFile: async (_fullName, _sha, path) => {
-          const text = options.files?.[path];
+        readTreeFile: async (_fullName, sha, path) => {
+          const text = (
+            sha === START
+              ? (options.startFiles ?? options.files)
+              : options.files
+          )?.[path];
           return text === undefined
             ? { kind: "absent" }
             : { kind: "text", text };
@@ -1686,6 +1692,125 @@ describe("the added dependencies in the record", () => {
       await world.run();
 
       expect(world.lookups).toEqual(["@acme/x@^1.0.0"]);
+    });
+  });
+
+  describe("a change that sets the registry itself", () => {
+    const EVIL = { ".npmrc": "registry=https://evil.example/" };
+    const changed = (files: Record<string, string>, startFiles = {}) =>
+      setUp({
+        counts: { [START]: [ADDED_MANIFEST] },
+        blobs: { [MANIFEST_OID]: manifest({ foo: "^1.0.0" }) },
+        files,
+        startFiles,
+      });
+
+    test("does not send the name when the change added the setting", async () => {
+      const world = changed(EVIL);
+
+      await world.run();
+
+      expect(world.lookups).toEqual([]);
+    });
+
+    test("writes that the change set the registry", async () => {
+      const world = changed(EVIL);
+
+      await world.run();
+
+      expect(world.created[0]?.body).toContain(
+        "- `foo`: この変更がレジストリの設定を変えたので確かめていない",
+      );
+    });
+
+    test("marks the collapsed heading", async () => {
+      const world = changed(EVIL);
+
+      await world.run();
+
+      expect(world.created[0]?.body).toContain("足した依存に要確認");
+    });
+
+    test("does not send the name when the change removed the setting", async () => {
+      const world = changed({}, EVIL);
+
+      await world.run();
+
+      expect(world.lookups).toEqual([]);
+    });
+
+    test("writes the usual line when the start commit already had the setting", async () => {
+      const world = changed(EVIL, EVIL);
+
+      await world.run();
+
+      expect(world.created[0]?.body).toContain(
+        "- `foo`: 別のレジストリを使う設定なので確かめていない",
+      );
+    });
+  });
+
+  describe("overrides that nest deeper than the limit", () => {
+    const deep = () =>
+      setUp({
+        counts: { [START]: [ADDED_MANIFEST] },
+        blobs: {
+          [MANIFEST_OID]: JSON.stringify({
+            overrides: { a: { b: { c: { d: "^1" } } } },
+          }),
+        },
+      });
+
+    test("writes that the dependencies were only partly checked", async () => {
+      const world = deep();
+
+      await world.run();
+
+      expect(world.created[0]?.body).toContain(
+        "- `package.json`: 入れ子が深すぎて、足した依存の一部を確かめられなかった",
+      );
+    });
+
+    test("marks the collapsed heading", async () => {
+      const world = deep();
+
+      await world.run();
+
+      expect(world.created[0]?.body).toContain("足した依存に要確認");
+    });
+  });
+
+  describe("a dependency from outside the registry", () => {
+    const fromGit = () =>
+      setUp({
+        counts: { [START]: [ADDED_MANIFEST] },
+        blobs: { [MANIFEST_OID]: manifest({ foo: "github:acme/foo#main" }) },
+      });
+
+    test("writes the kind and not the address", async () => {
+      const world = fromGit();
+
+      await world.run();
+
+      expect(world.created[0]?.body).toContain(
+        "- `foo`: レジストリの外から入れる（git）",
+      );
+    });
+
+    test("does not ask the registry", async () => {
+      const world = fromGit();
+
+      await world.run();
+
+      expect(world.lookups).toEqual([]);
+    });
+
+    test("marks the collapsed heading", async () => {
+      const world = fromGit();
+
+      await world.run();
+
+      expect(world.created[0]?.body).toContain("足した依存に要確認");
     });
   });
 

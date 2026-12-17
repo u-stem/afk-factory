@@ -12,10 +12,11 @@ import {
   type DependencyEntry,
   type DependencyOutcome,
   isRegistryPackageName,
+  overridesCutOff,
 } from "@/server/domain/added-dependencies";
 import type { TreeChange } from "@/server/domain/ci-files";
 import {
-  decideRegistry,
+  decideRegistryAcross,
   NO_REGISTRY_FACTS,
   type RegistryDecision,
   type RegistryRules,
@@ -35,6 +36,8 @@ export const LOOKUP_CONCURRENCY = 5;
 
 type Deps = {
   readonly git: Pick<GitWorkspace, "readBlob" | "readTreeFile">;
+  /** 着手のコミット。レジストリの設定を、エージェントが変えられないこの時点からも読む。 */
+  readonly trustedSha: string;
   readonly registry: PackageRegistry;
   /** `bunfig.toml` を読む。読めなければ投げる。 */
   readonly parseToml: (text: string) => unknown;
@@ -54,7 +57,12 @@ type Candidate = { readonly entry: TreeDiffEntry; readonly newOid: string };
 
 // 1つのファイルで足した依存。読めなければ、確かめられなかったことを示す。
 type FileResult =
-  | { readonly kind: "added"; readonly packages: readonly AddedPackage[] }
+  | {
+      readonly kind: "added";
+      readonly packages: readonly AddedPackage[];
+      /** 上書きの入れ子が深すぎて、一部を読めなかった。 */
+      readonly cutOff: boolean;
+    }
   | { readonly kind: "unread" };
 
 /**
@@ -72,9 +80,9 @@ type FileResult =
  * この手順は、実行を失敗にも、一時停止にも、しない。どの誤りも、確かめられなかったという結果にして、先へ進める。
  * 上限を超えたことと、JSON として読めないことは、誤りではないので、ログに残さない。git が読めなかったことと、レジストリが投げたことだけを、ログに残す。
  *
- * @param deps 複製の blob を読む git と、npm のレジストリと、TOML を読む関数と、ログに残す関数。
+ * @param deps 複製の blob を読む git と、着手のコミットと、npm のレジストリと、TOML を読む関数と、ログに残す関数。
  * @param repository GitHub の `owner/name`。
- * @param head 検証したコミット。レジストリの設定を、このコミットの時点から読む。
+ * @param head 検証したコミット。レジストリの設定を、このコミットと、`deps.trustedSha` の2つの時点から読む。
  * @param diff PR ぜんたいの木の差分。読めなかったときは undefined。
  * @param changes 同じ範囲の、変わったファイルの一覧。差分を読めなかったときに、確かめられなかったファイルを挙げるために使う。
  * @param signal レジストリへの問い合わせを打ち切る合図。確かめ全体の期限と、実行を止める合図を束ねたもの。合図が出た後の問い合わせは、始めず、時間切れとして返す。
@@ -131,6 +139,8 @@ async function check(
       : [],
   );
   const unread: string[] = [];
+  // 上書きの入れ子が深くて、一部を読めなかったファイルのパス。
+  const cutOff: string[] = [];
   // 同じ依存を足したファイルのパスを、依存ごとにまとめる。足した順を保つ。
   const found = new Map<string, { added: AddedPackage; paths: string[] }>();
   for (const candidate of candidates.slice(0, MAX_DEPENDENCY_FILES)) {
@@ -139,8 +149,14 @@ async function check(
       unread.push(candidate.entry.path);
       continue;
     }
+    if (result.cutOff) cutOff.push(candidate.entry.path);
     for (const added of result.packages) {
-      const key = JSON.stringify([added.name, added.target, added.range]);
+      const key = JSON.stringify([
+        added.name,
+        added.target,
+        added.range,
+        added.remote ?? null,
+      ]);
       const known = found.get(key);
       if (known === undefined) {
         found.set(key, { added, paths: [candidate.entry.path] });
@@ -155,6 +171,7 @@ async function check(
   return {
     entries: await lookUp(deps, repository, head, [...found.values()], signal),
     unread,
+    ...(cutOff.length > 0 ? { cutOff } : {}),
   };
 }
 
@@ -202,13 +219,19 @@ async function read(
   const packages = addedPackages(before, after.text);
   return packages === undefined
     ? { kind: "unread" }
-    : { kind: "added", packages };
+    : {
+        kind: "added",
+        packages,
+        cutOff: overridesCutOff(after.text),
+      };
 }
 
 type Found = { readonly added: AddedPackage; readonly paths: string[] };
 
 // 足した依存を、レジストリに問い合わせる。順は、足した順のまま。
+// レジストリの外から入れる依存(git、URL)は、問い合わせない。
 // 名前の決まりに合わないものと、リポジトリが別のレジストリを使う設定のものは、問い合わせない。名前を、公開のレジストリに送らないため。
+// 設定は、検証したコミットと、着手のコミットの2つの時点から読み、どちらでも送ってよいときだけ送る。この変更が、設定を書き換えて、確かめを外せないようにするため。
 // 数の上限を超えた分は、問い合わせない。
 async function lookUp(
   deps: Deps,
@@ -220,18 +243,22 @@ async function lookUp(
   // キーの名前も、実在の名前も、npm の名前の決まりに合うものだけを引く。
   const valid = ({ added }: Found) =>
     isRegistryPackageName(added.name) && isRegistryPackageName(added.target);
-  const candidates = found.filter(valid);
+  const candidates = found.filter(
+    (item) => valid(item) && item.added.remote === undefined,
+  );
   // 引くものがなければ、設定は読まない。
-  const rules: RegistryRules =
+  const directories = candidates.flatMap((item) => item.paths.map(directoryOf));
+  const rulesAt = (sha: string): Promise<RegistryRules> =>
     candidates.length === 0
-      ? { kind: "read", ...NO_REGISTRY_FACTS }
-      : await readRegistryRules(
-          deps,
-          repository,
-          head,
-          candidates.flatMap((item) => item.paths.map(directoryOf)),
-        );
-  const decide = (item: Found) => decideRegistry(rules, item.added.target);
+      ? Promise.resolve({ kind: "read", ...NO_REGISTRY_FACTS })
+      : readRegistryRules(deps, repository, sha, directories);
+  // 2つの時点の設定は、互いに関わらないので、同時に読む。
+  const [atHead, atTrusted] = await Promise.all([
+    rulesAt(head),
+    rulesAt(deps.trustedSha),
+  ]);
+  const decide = (item: Found) =>
+    decideRegistryAcross(atHead, atTrusted, item.added.target);
   const toLook = candidates
     .filter((item) => decide(item) === "send")
     .slice(0, MAX_LOOKED_UP_PACKAGES);
@@ -250,10 +277,13 @@ async function lookUp(
 function outcomeOf(
   item: Found,
   valid: boolean,
-  decide: (item: Found) => RegistryDecision,
+  decide: (item: Found) => RegistryDecision | "registry_changed",
   looked: ReadonlyMap<Found, DependencyOutcome | undefined>,
 ): DependencyOutcome {
   if (!valid) return { kind: "unknown", reason: "invalid_name" };
+  if (item.added.remote !== undefined) {
+    return { kind: "outside_registry", source: item.added.remote };
+  }
   const decision = decide(item);
   return decision === "send"
     ? (looked.get(item) ?? { kind: "not_looked_up" })
