@@ -96,8 +96,9 @@ export const CLOCK_PATTERN_SOURCE = [
   String.raw`(?:\d{4}年)?\d{1,2}月\d{1,2}日(?: \d{1,2}:\d{2})?`,
   String.raw`\d{1,2}:\d{2}`,
   "1分未満",
-  // 「5時間の枠」は利用の枠の名前で、経った時間ではないので除く。
-  String.raw`\d+時間(?!の枠)(?:\d+分)?`,
+  // 経った時間は、後ろに文が続かない(`1時間5分`、`1時間 · $0.00`)。
+  // 「3時間たっても」「1時間に作れる」「5時間の枠」のように、日本語の文字が続く形は、経った時間ではないので除く。
+  String.raw`\d+時間(?:\d+分)?(?![\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Han}])`,
   String.raw`\d+分`,
 ].join("|");
 

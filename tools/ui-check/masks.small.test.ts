@@ -33,12 +33,19 @@ describe("clockSpans", () => {
     ]);
   });
 
-  test.each([["$0.12"], ["34%"], ["#12"], ["store-web"], ["5 時"], ["12/04"]])(
-    "finds nothing in %s",
-    (text) => {
-      expect(spansOf([text])).toEqual([]);
-    },
-  );
+  test.each([
+    ["$0.12"],
+    ["34%"],
+    ["#12"],
+    ["store-web"],
+    ["5時"],
+    ["12/04"],
+    ["3時間たっても終わらないとき"],
+    ["1時間に作れる"],
+    ["5時間の枠"],
+  ])("finds nothing in %s", (text) => {
+    expect(spansOf([text])).toEqual([]);
+  });
 
   test("finds a span split across nodes", () => {
     expect(spansOf(["経過 12", "分"])).toMatchObject([
