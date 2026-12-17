@@ -1059,7 +1059,27 @@ function reviewTask(context: RunContext): string {
   ].join("\n\n");
 }
 
-// 流れを止めた例外を、利用の上限か CI のファイルの変更の一時停止か、入力待ちか、失敗として書く。
+// 例外が `raised` なら、実行を一時停止にする。例外が別のものなら undefined。
+// 一時停止にできたら true、作業項目が進行中でなく、できなかったら false を返す。
+function pauseOn<E extends Error>(
+  raised: abstract new (...args: never[]) => E,
+  pause: (deps: RunWorkItemDeps, run: Run, error: E) => boolean,
+): (deps: RunWorkItemDeps, run: Run, error: unknown) => boolean | undefined {
+  return (deps, run, error) =>
+    error instanceof raised ? pause(deps, run, error) : undefined;
+}
+
+// 流れを止めて、実行を一時停止にする例外と、その書き方。上から順に、最初に当たったものを使う。
+const PAUSES = [
+  pauseOn(UsageLimitReached, (deps, run, error) =>
+    pauseForUsageLimit(deps, run, error.resetsAt),
+  ),
+  pauseOn(RunPaused, pauseForCiFiles),
+  pauseOn(GateReached, pauseForGate),
+];
+
+// 流れを止めた例外を、利用の上限か CI のファイルの変更か門の一時停止か、入力待ちか、失敗として書く。
+// 一時停止にできなければ(`PAUSES`)、失敗にする。
 // `lastMessage` は、エージェントが最後に書いた文。入力待ちの止まりに残す。
 async function settle(
   deps: RunWorkItemDeps,
@@ -1068,31 +1088,11 @@ async function settle(
   lastMessage: string | null,
   error: unknown,
 ): Promise<void> {
-  if (error instanceof UsageLimitReached) {
-    if (pauseForUsageLimit(deps, run, error.resetsAt)) return;
+  for (const pause of PAUSES) {
+    const paused = pause(deps, run, error);
+    if (paused === undefined) continue;
+    if (paused) return;
     // 一時停止にできなければ、作業項目は進行中でない。始めの確かめと同じ失敗にする。
-    await fail(
-      deps,
-      run,
-      workspace,
-      new RunFailure("agent_error", NOT_RUNNING_DETAIL),
-    );
-    return;
-  }
-  if (error instanceof RunPaused) {
-    if (pauseForCiFiles(deps, run, error)) return;
-    // 一時停止にできなければ、作業項目は進行中でない。利用の上限と同じく、始めの確かめと同じ失敗にする。
-    await fail(
-      deps,
-      run,
-      workspace,
-      new RunFailure("agent_error", NOT_RUNNING_DETAIL),
-    );
-    return;
-  }
-  if (error instanceof GateReached) {
-    if (pauseForGate(deps, run, error)) return;
-    // 一時停止にできなければ、作業項目は進行中でない。利用の上限と同じく、始めの確かめと同じ失敗にする。
     await fail(
       deps,
       run,
