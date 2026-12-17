@@ -2,7 +2,9 @@
 
 この文書が、画面、CLI（`afkctl`）、MCP の入口の間で、どの操作を出すかを決める基準と、入口の作り方の SSOT である。
 
-- 3つの入口は、同じ API（`src/server/presentation/api.ts`）の操作の上にある
+- 3つの入口は、同じ API の操作の上にある
+  - ルートは、`src/server/presentation/routes/` にある
+  - `src/server/presentation/api.ts` の `createApi` が、ルートを束ねる
   - 画面と CLI は、API を呼ぶ
   - MCP の入口は、API と同じユースケースを呼ぶ
 - API に操作（ルート）を足したら、同じ PR で、分類表に1行足す
@@ -414,7 +416,7 @@ MCP の入口（`mcp.ts`）は、利用者の別の Claude が使う入口であ
 
 ## 入口の作り
 
-画面の API（`api.ts`）と MCP の入口（`mcp.ts`）は、利用者の側の2つの入口である。
+画面の API（`createApi`）と MCP の入口（`mcp.ts`）は、利用者の側の2つの入口である。
 presentation には、実行の中のエージェントが使う入口もある。
 その入口は2つである。
 1つは、GitHub を読む入口（`agent-mcp.ts`）である。
