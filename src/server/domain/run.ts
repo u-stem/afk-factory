@@ -382,6 +382,22 @@ export function workTreeOwnerId(run: {
 }
 
 /**
+ * 実行が、自分の作業のフォルダ(worktree)とブランチを持つかを答える。
+ *
+ * 持たない実行(続きの実行、文書のやり直しの実行、修正の実行)は、ほかの実行のものを使う(`workTreeOwnerId`)。
+ * 持つ実行の片付けを先にしないと、使っている実行がいる間は、ブランチを消せない。
+ *
+ * @param run 実行の ID と、作業のフォルダを持つ実行への参照と、PR を作った実行への参照。
+ */
+export function ownsWorkTree(run: {
+  readonly id: string;
+  readonly originRunId: string | null;
+  readonly continuesRunId: string | null;
+}): boolean {
+  return workTreeOwnerId(run) === run.id;
+}
+
+/**
  * 実行が属する PR を作った実行の ID を返す。
  *
  * 修正の実行は、PR を作った実行(`originRunId`)を指す。PR を作る実行は、自分である。

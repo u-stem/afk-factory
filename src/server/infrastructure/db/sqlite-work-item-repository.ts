@@ -20,6 +20,7 @@ import type {
   WorkItemRepository,
 } from "@/server/application/ports/work-item-repository";
 import { byDocument, GATE_DOCUMENTS } from "@/server/domain/gate-document";
+import { ownsWorkTree } from "@/server/domain/run";
 import type { Result } from "@/server/domain/validation";
 import {
   FINISHED_WORK_ITEM_STATUSES,
@@ -529,10 +530,7 @@ export function createSqliteWorkItemRepository(
               removeRunFolder: true,
               // 修正の実行と続きの実行は、PR を作った実行や連なりの最初の実行と同じ worktree とブランチを使う。その実行の worktree を先に片付けさせるため、1ミリ秒遅らせる。
               // 先にブランチを消そうとすると、worktree が使っているブランチは消せず、失敗の記録が残る。
-              dueAtMs:
-                run.originRunId === null && run.continuesRunId === null
-                  ? nowMs
-                  : nowMs + 1,
+              dueAtMs: ownsWorkTree(run) ? nowMs : nowMs + 1,
             });
           }
           // 入力待ちの止まりは、実行と作業項目を指すので、先に消す。

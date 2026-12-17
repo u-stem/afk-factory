@@ -25,6 +25,7 @@ import {
 import { isPostMergeCi } from "@/server/domain/post-merge";
 import { isHandoffOutcome } from "@/server/domain/review-handoff";
 import type { RiskAssessment } from "@/server/domain/risk-tier";
+import { isRevision } from "@/server/domain/run";
 import { FINISHED_WORK_ITEM_STATUSES } from "@/server/domain/work-item";
 import type { AppDatabase } from "@/server/infrastructure/db/open-database";
 import {
@@ -97,7 +98,7 @@ export function createSqliteMergedAuditStore(
       .all();
     for (const row of rows) {
       const risk = readRisk(row.riskTier, row.riskReasons);
-      if (row.originRunId === null || risk === null) continue;
+      if (!isRevision(row) || risk === null) continue;
       grouped.set(row.originRunId, [
         ...(grouped.get(row.originRunId) ?? []),
         risk,

@@ -18,6 +18,7 @@ import {
   isRunPhase,
   isRunResult,
   latestImplementationRun,
+  ownsWorkTree,
   pullRequestRunId,
   rangeBaseOf,
   RUN_PHASES,
@@ -169,6 +170,27 @@ describe("workTreeOwnerId", () => {
       }),
     ).toBe("run-1");
   });
+});
+
+describe("ownsWorkTree", () => {
+  test.each([
+    ["a run that creates the PR", null, null, true],
+    ["a run that continues an earlier one", null, "run-1", false],
+    ["a revision run of an ordinary PR", "run-1", null, false],
+    [
+      "a revision run of a PR that a continuation made",
+      "run-2",
+      "run-1",
+      false,
+    ],
+  ])(
+    "tells a run that has its own worktree from the others (%s)",
+    (_case, originRunId, continuesRunId, expected) => {
+      expect(ownsWorkTree({ id: "run-3", originRunId, continuesRunId })).toBe(
+        expected,
+      );
+    },
+  );
 });
 
 describe("pullRequestRunId", () => {
