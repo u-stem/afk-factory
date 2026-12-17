@@ -1,0 +1,68 @@
+import { useId, useState } from "react";
+
+import {
+  DisclosureBody,
+  DisclosureButton,
+} from "@/client/features/proposals/components/audit-disclosure";
+import { AuditProposalRow } from "@/client/features/proposals/components/audit-proposal-row";
+import { DISMISSED_HEADING_ATTRIBUTE } from "@/client/features/proposals/hooks/use-audit-focus";
+import type { AuditProposal } from "@/shared/api-types";
+
+/**
+ * 案の行を並べた一覧。並びは、渡された順のままにする。
+ *
+ * @param props.proposals 並べる案。
+ * @param props.now 今の時刻。年を書くかを決めるのに使う。
+ */
+export function ProposalList({
+  proposals,
+  now,
+}: {
+  proposals: readonly AuditProposal[];
+  now: Date;
+}) {
+  return (
+    <ul>
+      {proposals.map((proposal) => (
+        <AuditProposalRow key={proposal.number} proposal={proposal} now={now} />
+      ))}
+    </ul>
+  );
+}
+
+/**
+ * 見送った案の区画。既定では畳んで、一覧の下に置く。開くと、同じ行で、扱いを選び直せる。
+ *
+ * @param props.heading 区画の見出し(開閉のボタンの名前)。
+ * @param props.proposals 見送った案。
+ * @param props.now 今の時刻。
+ * @param props.separated 上の一覧との間に、区切りの線を引くか。
+ */
+export function DismissedProposals({
+  heading,
+  proposals,
+  now,
+  separated,
+}: {
+  heading: string;
+  proposals: readonly AuditProposal[];
+  now: Date;
+  separated: boolean;
+}) {
+  const [open, setOpen] = useState(false);
+  const bodyId = useId();
+  return (
+    <div className={separated ? "border-t border-border/60 pt-2" : "pt-2"}>
+      <DisclosureButton
+        label={heading}
+        open={open}
+        bodyId={bodyId}
+        onToggle={() => setOpen((value) => !value)}
+        {...{ [DISMISSED_HEADING_ATTRIBUTE]: "" }}
+      />
+      <DisclosureBody bodyId={bodyId} show={open}>
+        <ProposalList proposals={proposals} now={now} />
+      </DisclosureBody>
+    </div>
+  );
+}

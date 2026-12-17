@@ -12,7 +12,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/client/components/ui/select";
-import { treatmentChangeHandler } from "@/client/features/stats/lib/audit-view";
+import { treatmentChangeHandler } from "@/client/features/proposals/lib/audit-view";
 import { cn } from "@/client/lib/utils";
 import type { AuditProposalTreatment } from "@/shared/api-types";
 import {

@@ -4,7 +4,7 @@ import {
   mayOverwriteWithLoaded,
   settleSave,
   undoDismissTarget,
-} from "@/client/features/stats/lib/audit-treatment";
+} from "@/client/features/proposals/lib/audit-treatment";
 
 describe("settleSave", () => {
   test("reloads after a save that worked", () => {

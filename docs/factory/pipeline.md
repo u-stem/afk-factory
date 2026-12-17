@@ -7406,8 +7406,18 @@ PR は作らず、題は変えない。
 - 読む入口は、画面の API の `GET /api/audit-proposals` と、`afkctl audits` である
   - MCP の入口には、出さない（[entries.md](../development/entries.md)）
   - 期間は、記録の時刻で絞る
+    - 期間を指定しなければ、すべての期間の記録を数える
+    - 改善の案の画面は、期間を指定せずに読む（[proposals.md](../ui/proposals.md)）
+    - 統計の「監査」のタブは、期間を指定して、監査の数を読む
   - 監査の数は、監査を足した時刻で絞る
   - 読めなかった指摘の数も、期間の監査から数える
+  - 残っている記録が0件になった案は、返さない
+- 未決の案の数を返す入口は、画面の API の `GET /api/audit-proposals/open-count` である
+  - 画面のサイドバーだけが読む
+  - 扱いが `open` で、残っている記録が1件以上ある案を数える
+    - 一覧が見せる案と同じなので、数と一覧は食い違わない
+  - 期間は、指定できない
+  - `afkctl` と、MCP の入口には、出さない（[entries.md](../development/entries.md)）
 - 扱いを選ぶ入口は、画面の API の `PATCH /api/audit-proposals/<番号>` である
   - CLI は、`afkctl audits accept`、`dismiss`、`reopen` である
   - 人が選ぶ操作である

@@ -320,7 +320,7 @@ async function scrollStatsTablesToEnd(view: Bun.WebView): Promise<void> {
   await settle(view, MOTION_SETTLE_MS);
 }
 
-// 統計の「監査」のタブで、最初の案の「根拠」を押して、案を挙げた監査と PR の一覧を開く。高さの動きが終わるまで待つ。
+// 改善の案の画面で、最初の案の「根拠」を押して、案を挙げた監査と PR の一覧を開く。高さの動きが終わるまで待つ。
 async function openFirstAuditEvidence(view: Bun.WebView): Promise<void> {
   await clickWithText(
     view,
@@ -330,7 +330,7 @@ async function openFirstAuditEvidence(view: Bun.WebView): Promise<void> {
   await settle(view, MOTION_SETTLE_MS);
 }
 
-// 統計の「監査」のタブで、「見送った案」の区画を押して開く。見送った案の行が、1枚に写る。
+// 改善の案の画面で、「見送った案」の区画を押して開く。見送った案の行が、1枚に写る。
 async function openDismissedAudits(view: Bun.WebView): Promise<void> {
   // 区画は一覧の下にあり、画面の外に出るので、押す前に、見出しが画面の上に来る位置まで運ぶ。
   await view.evaluate(`(() => {

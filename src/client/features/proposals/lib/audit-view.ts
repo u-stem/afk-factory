@@ -1,65 +1,22 @@
-import type { DetailGroup } from "@/client/features/stats/lib/stats-view";
-import type {
-  AuditProposal,
-  AuditProposals,
-  AuditProposalTreatment,
-} from "@/shared/api-types";
+import type { AuditProposal, AuditProposalTreatment } from "@/shared/api-types";
 import {
-  AUDIT_COUNT_LABELS,
+  AUDIT_OFF_TEXT,
   AUDIT_SEVERITY_LABELS,
   AUDIT_TREATMENTS,
-  noAuditProposalsText,
+  NO_AUDIT_PROPOSALS_TEXT,
 } from "@/shared/audit-proposal-text";
 import { formatDate, formatDateTime } from "@/shared/date-format";
 
 /**
- * 「監査」のタブの先頭に置く、期間の監査の数を、明細の1まとまり(`DetailGroup`)にする。
- *
- * 行は、全体、問題なし、指摘あり、の順である。案を読めなかった指摘は、あるときだけ末尾に足す。
- * 「全体」以外の名前は、`afkctl audits` の先頭の行と同じ語で呼ぶ(`AUDIT_COUNT_LABELS`)。
- *
- * @param audits 期間の監査の数。
- */
-export function auditCountGroup(audits: AuditProposals["audits"]): DetailGroup {
-  const labels = AUDIT_COUNT_LABELS;
-  const rows = [
-    { id: "total", label: "全体", value: String(audits.total) },
-    { id: "clean", label: labels.clean, value: String(audits.clean) },
-    { id: "found", label: labels.found, value: String(audits.found) },
-  ];
-  return {
-    id: "audits",
-    title: "監査の数",
-    rows:
-      audits.unreadable === 0
-        ? rows
-        : [
-            ...rows,
-            {
-              id: "unreadable",
-              label: labels.unreadable,
-              value: String(audits.unreadable),
-            },
-          ],
-  };
-}
-
-/**
  * 案が1件もないときに、一覧の代わりに出す文を決める。
  *
- * 監査が切で、期間に監査もなければ、切であることを伝える。
- * 切でも、期間に監査があった(切る前の監査の)ときは、案がないことだけを伝える。
+ * 設定の「マージした PR の監査」が切なら、切であることを伝える。入のときは、案がないことだけを伝える。
+ * 一覧は期間で絞らないので、切る前の監査の案が残っていれば、案があって、この文は出ない。
  *
- * @param input `enabled` は、設定の「マージした PR の監査」が入か。`auditTotal` は、期間に足した監査の数。
+ * @param enabled 設定の「マージした PR の監査」が入か。
  */
-export function auditEmptyText(input: {
-  readonly enabled: boolean;
-  readonly auditTotal: number;
-}): string {
-  if (!input.enabled && input.auditTotal === 0) {
-    return "マージした PR の監査が切になっています。";
-  }
-  return noAuditProposalsText(input.auditTotal);
+export function proposalsEmptyText(enabled: boolean): string {
+  return enabled ? NO_AUDIT_PROPOSALS_TEXT : AUDIT_OFF_TEXT;
 }
 
 /**
@@ -232,10 +189,8 @@ export function treatmentTone(treatment: AuditProposalTreatment): {
   };
 }
 
-/** 「監査」のタブの本文の組み立て。部品は、これを並べるだけにする。 */
-export type AuditTabModel = {
-  /** 期間の監査の数。 */
-  readonly counts: DetailGroup;
+/** 改善の案の画面の本文の組み立て。部品は、これを並べるだけにする。 */
+export type ProposalsModel = {
   /** 案が1件もないときの文。あれば、一覧の代わりに出す。 */
   readonly emptyText: string | undefined;
   /** 未決と対応するの案。サーバーが返した順。 */
@@ -251,21 +206,19 @@ export type AuditTabModel = {
 };
 
 /**
- * 「監査」のタブの本文を組み立てる。
+ * 改善の案の画面の本文を組み立てる。
  *
- * @param input `report` は期間の監査の数と案。`enabled` は設定の「マージした PR の監査」が入か。
+ * @param input `proposals` はすべての期間の案。`enabled` は設定の「マージした PR の監査」が入か。
  */
-export function auditTabModel(input: {
-  readonly report: AuditProposals;
+export function proposalsModel(input: {
+  readonly proposals: readonly AuditProposal[];
   readonly enabled: boolean;
-}): AuditTabModel {
-  const { report, enabled } = input;
-  const groups = proposalGroups(report.proposals);
+}): ProposalsModel {
+  const groups = proposalGroups(input.proposals);
   return {
-    counts: auditCountGroup(report.audits),
     emptyText:
-      report.proposals.length === 0
-        ? auditEmptyText({ enabled, auditTotal: report.audits.total })
+      input.proposals.length === 0
+        ? proposalsEmptyText(input.enabled)
         : undefined,
     live: groups.live,
     dismissed: groups.dismissed,

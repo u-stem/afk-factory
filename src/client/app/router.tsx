@@ -31,11 +31,16 @@ import {
   loadedItems,
   toProductList,
 } from "@/client/features/products/lib/product-list";
+import {
+  fetchOpenProposalCount,
+  fetchProposals,
+} from "@/client/features/proposals/api/proposals-api";
+import { ProposalsPage } from "@/client/features/proposals/components/proposals-page";
 import { AppearanceSettings } from "@/client/features/settings/components/appearance-settings";
 import { McpSettings } from "@/client/features/settings/components/mcp-settings";
 import { NotificationsSettings } from "@/client/features/settings/components/notifications-settings";
 import { SettingsPage } from "@/client/features/settings/components/settings-page";
-import { fetchAuditProposals } from "@/client/features/stats/api/audit-api";
+import { fetchAuditCounts } from "@/client/features/stats/api/audit-api";
 import { fetchStatsCached } from "@/client/features/stats/api/stats-api";
 import { AuditTab } from "@/client/features/stats/components/audit-tab";
 import { ChangeTables } from "@/client/features/stats/components/change-tables-view";
@@ -105,7 +110,9 @@ import { sectionFactory } from "@/shared/work-item-sections";
 // どちらも読めなくても投げず、最後に読めた値を返す(一度も読めていなければ、一覧は `failed`、ファクトリーは null)。
 const loadProducts = createLastGoodLoader(fetchProducts);
 const loadFactory = createLastGoodLoader(fetchFactory);
-// 追加のダイアログが、種別を絞るのに使う、登録したリポジトリごとの状態。案内の材料なので、読めなくても画面は替えない。
+// サイドバーの「改善の案」に添える、未決の案の数。一覧は読まず、数だけを読む(どの画面でも、読み直しのたびに読むため)。
+// 添える数は案内の材料なので、読めなくても画面は替えず、「最新の内容を読めません」の知らせにも入れない。最後に読めた数を出し続け、一度も読めていなければ null で、何も添えない。
+const loadOpenProposals = createLastGoodLoader(fetchOpenProposalCount); // 追加のダイアログが、種別を絞るのに使う、登録したリポジトリごとの状態。案内の材料なので、読めなくても画面は替えない。
 // 一度も読めていなければ null で、ダイアログは種別を絞らず、理由の文も出さない(止めるのは、サーバーの着手の側)。
 const loadSetups = createLastGoodLoader(fetchRepositorySetups);
 
@@ -131,18 +138,20 @@ function reloadSafe<I, T>(
 
 // 画面は遅延読み込みにしない(docs/ui/principles.md の「ちらつかせない」)。
 const rootRoute = createRootRoute({
-  // 画面のデータを変えたら、`router.invalidate()` でこの3つも読み直す(docs/ui/principles.md の「画面のデータ」)。
+  // 画面のデータを変えたら、`router.invalidate()` でこの4つも読み直す(docs/ui/principles.md の「画面のデータ」)。
   loader: async ({ route }) => {
-    const [products, factory, setups] = await Promise.all([
+    const [products, factory, setups, openProposals] = await Promise.all([
       loadProducts(),
       loadFactory(),
       loadSetups(),
+      loadOpenProposals(),
     ]);
     markStale(route.id, products.stale || factory.stale);
     return {
       products: toProductList(products.value),
       factory: factory.value,
       setups: setups.value,
+      openProposals: openProposals.value,
     };
   },
   component: AppShell,
@@ -499,7 +508,7 @@ const loadStats = reloadSafe(
 // 統計の画面の枠。見出し、期間の選択欄、PR とレビューと変更とモデルと監査のタブを持ち、タブの本文を `Outlet` に描く。
 // 5つのタブ(`/stats/pull-requests`、`/stats/reviews`、`/stats/changes`、`/stats/models`、`/stats/audits`)を子のルートにして、タブを移っても枠を作り直さない。
 // 数字は、枠が1回だけ読む。「PR」「レビュー」「変更」「モデル」の4つのタブは、同じ数字を、別の形で見せる。タブを移っても、要求は送らない。
-// 「監査」のタブは、案の一覧を、自分の loader で読む(`statsAuditsRoute`)。
+// 「監査」のタブは、期間の監査の数を、自分の loader で読む(`statsAuditsRoute`)。
 // URL の問い合わせ(`readStatsSearch`)の `period` は、枠が持つ。5つのタブは、同じ期間を見る。
 const statsRoute = createRoute({
   getParentRoute: () => rootRoute,
@@ -618,24 +627,23 @@ const statsModelsRoute = createRoute({
   component: StatsModelsRoute,
 });
 
-// 「監査」のタブの案の一覧は、毎回読む。同じ範囲を使い回さない(統計の数字の `fetchStatsCached` とは違う)。
-// 案の扱いを変えた直後の読み直しで、前の扱いを返さないため。読むのは、このタブを開いている間だけで、1回の問い合わせである。
+// 「監査」のタブの数は、毎回読む。同じ範囲を使い回さない(統計の数字の `fetchStatsCached` とは違う)。
+// 読むのは、このタブを開いている間だけで、1回の問い合わせである。
 // 範囲は、統計の数字と同じ両端の日付で決める。
 const loadAudits = reloadSafe(
-  (period: StatsPeriod) => fetchAuditProposals(statsRange(period, Date.now())),
+  (period: StatsPeriod) => fetchAuditCounts(statsRange(period, Date.now())),
   (period) => period,
 );
 
 function StatsAuditsRoute() {
   return (
     <AuditTab
-      report={statsAuditsRoute.useLoaderData<typeof router>()}
+      audits={statsAuditsRoute.useLoaderData<typeof router>()}
       // ファクトリーの状態を読めていないときは、切とは言わない。
       enabled={
         rootRoute.useLoaderData<typeof router>().factory?.settings
           .mergedAudit !== false
       }
-      now={new Date()}
     />
   );
 }
@@ -649,6 +657,33 @@ const statsAuditsRoute = createRoute({
   loader: (context) => loadAudits(context.deps.period, context),
   component: StatsAuditsRoute,
 });
+
+// 改善の案の画面。期間で絞らず、すべての期間の案を読む。
+// 画面を開くたびと、読み直しのたびに、毎回読む。使い回さない。案の扱いを変えた直後の読み直しで、前の扱いを返さないため。
+// 読み直しに失敗したときは、最後に読めた内容を出し続け、知らせはこの画面のルートにだけ付く(`reloadSafe`)。
+// 開くときの失敗は、この画面のエラーの画面になり、そこから読み直せる。
+const loadProposals = reloadSafe(() => fetchProposals());
+
+const proposalsRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: "/proposals",
+  loader: (context) => loadProposals(undefined, context),
+  component: ProposalsRoute,
+});
+
+function ProposalsRoute() {
+  return (
+    <ProposalsPage
+      proposals={proposalsRoute.useLoaderData<typeof router>().proposals}
+      // ファクトリーの状態を読めていないときは、切とは言わない。
+      enabled={
+        rootRoute.useLoaderData<typeof router>().factory?.settings
+          .mergedAudit !== false
+      }
+      now={new Date()}
+    />
+  );
+}
 
 // 設定の画面の枠。見出しと、外観、エージェント、GitHub、通知、MCP のタブを持ち、ページの本文を `Outlet` に描く。
 // 5つのページを子のルートにして、ページを移っても枠を作り直さない。
@@ -988,6 +1023,7 @@ const routeTree = rootRoute.addChildren([
     statsModelsRoute,
     statsAuditsRoute,
   ]),
+  proposalsRoute,
   settingsRoute.addChildren([
     settingsAppearanceRoute,
     settingsAgentRoute,

@@ -5,7 +5,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import {
   DisclosureBody,
   DisclosureButton,
-} from "@/client/features/stats/components/audit-disclosure";
+} from "@/client/features/proposals/components/audit-disclosure";
 
 function button(open: boolean): string {
   return renderToStaticMarkup(
