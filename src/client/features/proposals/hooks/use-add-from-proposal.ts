@@ -22,6 +22,11 @@ function focusProposalAction(number: number): void {
   action.focus({ preventScroll: true });
 }
 
+// 下書きを読んでいる途中か。すべての行で1つだけ持つ。
+// 行ごとに持つと、2つの行を続けて押したときに、後から届いた下書きが、開いているダイアログの入力と、結ぶ先の案を、黙って替える。
+// 状態は描画まで反映されないので、モジュールの変数で見る。
+let inFlight = false;
+
 /** 案の行から、作業項目を足すダイアログを開く状態。 */
 export type AddFromProposal = {
   /** 下書きを読んでいる途中か。押せない見た目と読み上げ(`aria-disabled`、`aria-busy`)にするのに使う。 */
@@ -36,7 +41,7 @@ export type AddFromProposal = {
  * 案の行の「作業項目を足す」を押したときの流れ。サーバーに下書きを作らせてから、足すダイアログを開く。
  *
  * 下書きは、案のタイトルと、案を挙げた指摘から作った説明である。読み込みの間は、ボタンを押せない見た目にして、フォーカスは受けたまま残す。
- * 読み込みの途中に、もう一度押しても、要求は1つだけ送る。
+ * 読み込みの途中に、もう一度押しても、ほかの行を押しても、要求は1つだけ送る。
  * 読めなかったら、ダイアログを開かず、エラーのトーストで知らせる。
  * 開いたダイアログが閉じ終えたとき、押したボタンがもうなければ(足した項目へのリンクに替わったときなど)、その行の操作へフォーカスを戻す。
  * 読み込みの途中に、行が外れていたら(画面を移ったなど)、開かない。
@@ -47,8 +52,6 @@ export function useAddFromProposal(number: number): AddFromProposal {
   const { openWith } = useSeededAddDialog();
   const [loading, setLoading] = useState(false);
   const pending = usePendingDelay(loading);
-  // 状態は描画まで反映されないので、二重に押されたかは ref で見る。
-  const inFlight = useRef(false);
   const mounted = useRef(true);
   useEffect(() => {
     mounted.current = true;
@@ -58,8 +61,8 @@ export function useAddFromProposal(number: number): AddFromProposal {
   }, []);
 
   const start = async () => {
-    if (inFlight.current) return;
-    inFlight.current = true;
+    if (inFlight) return;
+    inFlight = true;
     setLoading(true);
     try {
       const draft = await fetchProposalDraft(number);
@@ -75,7 +78,7 @@ export function useAddFromProposal(number: number): AddFromProposal {
         returnFocus: () => focusProposalAction(number),
       });
     } finally {
-      inFlight.current = false;
+      inFlight = false;
       if (mounted.current) setLoading(false);
     }
   };

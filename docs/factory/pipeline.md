@@ -7624,6 +7624,10 @@ PR は作らず、題は変えない。
       - 結びの表は、[database.md](../development/database.md) の `audit_proposal_work_items` である
       - 書く所は、`src/server/infrastructure/db/sqlite-audit-proposal-link-store.ts` である
     - 案の扱いは、変えない
+    - 案の扱いは、確かめない
+      - 「対応する」でない案にも、結べる
+      - 理由: ダイアログを開いた後に扱いが変わっても、書いた入力を失わせないため
+      - 画面は、「対応する」の案の行にだけ、ボタンを出す
     - 追加元は、画面から足した項目と同じ `ui` である
   - 案の一覧は、案ごとに、結んだ、生きている項目のうち、いちばん新しいものを返す（`workItem`）
     - 生きているとは、削除の印がなく、中止でないことである

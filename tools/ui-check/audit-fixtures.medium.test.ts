@@ -200,7 +200,11 @@ describe("seedAuditHistory", () => {
       })) ?? [],
     );
 
-    expect(texts.every((text) => text?.title.includes("PR の本文"))).toBe(true);
+    // 空の並びの `every` は true を返す。案や報告がなくなっても通らないように、件数も確かめる。
+    expect(
+      texts.length > 0 &&
+        texts.every((text) => text?.title.includes("PR の本文")),
+    ).toBe(true);
   });
 
   test("leaves proposals undecided, so that the sidebar shows a count in every shot", () => {
