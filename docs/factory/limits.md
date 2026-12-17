@@ -329,6 +329,12 @@
 - 1. から 5. は、同じ着手の前の確かめの回の中で、git の錠（`gitTurn`）を通して流す
   - 1. で取り込んだリポジトリを、5. で取り込み直さないため
 - 順の SSOT は `src/server/application/start-next-work-item.ts` の `startNext` である
+  - 待機中の項目に進んだ後の順は、同じファイルの `startFromCandidates` にある
+  - 読んだ値から決める部分は、`start-conditions.ts` の次の4つにある
+    - `factoryGateIdle`
+    - `loginIdle`
+    - `humanWorkRoute`
+    - `automaticStartRoute`
 
 ### 調査の着手
 
@@ -876,6 +882,7 @@ PR 前のレビュー（[pipeline.md](./pipeline.md) の「PR 前のレビュー
   - `countOpenPullRequests()`
   - `countUnanswered()`
   - `countGateReviews(paused)`（`paused-runs.ts`）
+  - 合計と上限の比べ方は、`start-conditions.ts` の `automaticStartRoute` にある
   - 着手の前の確かめと、状態の API（`GET /api/factory`）が、同じ数を使う
   - API の `inReviewCount` は、名前のまま、PR の側の数だけを返す
   - API の `awaitingInputCount` は、答えていない止まりの数を返す
