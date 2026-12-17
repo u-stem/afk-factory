@@ -433,6 +433,7 @@ function exceededDetail(exceeded: {
  * 文書を書いた後に、パターンが門を持つなら、人が文書を承認するまで、実行を止める。
  *
  * 実装を始める前に呼ぶ。文書が記録してあり、人の承認が、今の文書の指紋と合っていれば、何もしない。
+ * 記録した文書を読み戻せなければ、確かめる文書がないので、文書の段階の失敗(`no_requirements`、`no_design`)を投げる。
  * そうでなければ、`GateReached` を投げる。`settle` が、実行を一時停止にする(段階は文書のまま、作業のフォルダは残す)。
  * 再開した実行も、ここを通る。文書の記録があれば、新しい文書を書かせず(費用もかけず)、承認だけを確かめる。
  * 承認せずに「再開」を押しても、同じ理由で止まる。実装のセッションは、承認の後にしか始まらない。
@@ -449,7 +450,15 @@ export function holdForReview(
   const gate = gateAfter(pattern, document);
   if (gate === undefined) return;
   const recorded = findDocument(context.deps, document, context.run.id);
-  if (recorded !== undefined && documentApproved(recorded)) return;
+  // 文書を記録した直後に読み戻せないのは、保存した行が読めないときである(`Unreadable design record` など)。
+  // 人が確かめる文書がないまま止めると、画面に確認の欄がなく、承認も 409 になる。止めずに、失敗にして、やり直せるようにする。
+  if (recorded === undefined) {
+    throw new RunFailure(
+      GATE_DOCUMENTS[document].failureKind,
+      `the ${NOUNS[document]} cannot be read back, so there is nothing to review`,
+    );
+  }
+  if (documentApproved(recorded)) return;
   context.stop.check();
   throw new GateReached(gate.document);
 }
