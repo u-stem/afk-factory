@@ -710,14 +710,25 @@ describe("the operations on one item", () => {
     },
   );
 
-  test.each(OPERATIONS)(
-    "%s returns conflict on 409",
-    async (_name, route, call) => {
-      const { api } = clientFor({
-        [route]: json({ error: "Conflict", reason: "not_holdable" }, 409),
-      });
+  // 削除と、その取り消しのルートは、409 を返さない。
+  test.each(
+    OPERATIONS.filter(([name]) => name !== "delete" && name !== "restore"),
+  )("%s returns conflict on 409", async (_name, route, call) => {
+    const { api } = clientFor({
+      [route]: json({ error: "Conflict", reason: "not_holdable" }, 409),
+    });
 
-      expect(await call(api)).toEqual({ kind: "conflict" });
+    expect(await call(api)).toEqual({ kind: "conflict" });
+  });
+
+  test.each(
+    OPERATIONS.filter(([name]) => name === "delete" || name === "restore"),
+  )(
+    "%s treats a 409, which its route never returns, as unexpected",
+    async (_name, route, call) => {
+      const { api } = clientFor({ [route]: json({ error: "Conflict" }, 409) });
+
+      expect((await errorOf(call(api))).message).toContain("HTTP 409");
     },
   );
 
@@ -1332,6 +1343,191 @@ describe("failures of the connection", () => {
     });
 
     expect((await errorOf(api.listWorkItems())).message).toContain("HTTP 200");
+  });
+
+  // 本文が JSON の `null` のとき、読み方が型どおりの形を前提に落ちる操作。落ちずに、想定外の応答として終える。
+  test.each([
+    [
+      "listRuns (200)",
+      (api: AfkApi) => api.listRuns(ID),
+      `GET /api/work-items/${ID}/runs`,
+      200,
+    ],
+    [
+      "listProducts (200)",
+      (api: AfkApi) => api.listProducts(),
+      "GET /api/products",
+      200,
+    ],
+    [
+      "addWorkItem (201)",
+      (api: AfkApi) => api.addWorkItem(INPUT, false),
+      "POST /api/work-items",
+      201,
+    ],
+    [
+      "addWorkItem (400)",
+      (api: AfkApi) => api.addWorkItem(INPUT, false),
+      "POST /api/work-items",
+      400,
+    ],
+    [
+      "checkWorkItemReadiness (400)",
+      (api: AfkApi) => api.checkWorkItemReadiness(INPUT),
+      "POST /api/work-items/readiness",
+      400,
+    ],
+    [
+      "updateWorkItem (400)",
+      (api: AfkApi) => api.updateWorkItem(ID, { title: "x" }),
+      `PATCH /api/work-items/${ID}`,
+      400,
+    ],
+    [
+      "continueWorkItem (400)",
+      (api: AfkApi) => api.continueWorkItem(ID, OTHER, ""),
+      `POST /api/work-items/${ID}/continue`,
+      400,
+    ],
+    [
+      "requestChanges (400)",
+      (api: AfkApi) => api.requestChanges(ID, "x"),
+      `POST /api/work-items/${ID}/change-request`,
+      400,
+    ],
+    [
+      "getMetricsSeries (400)",
+      (api: AfkApi) =>
+        api.getMetricsSeries({
+          since: "2026-12-01",
+          until: undefined,
+          by: "day",
+        }),
+      "GET /api/metrics/series?since=2026-12-01&by=day",
+      400,
+    ],
+    [
+      "getRepeatedFailures (400)",
+      (api: AfkApi) =>
+        api.getRepeatedFailures({
+          since: undefined,
+          until: undefined,
+          claudeCodeVersion: undefined,
+        }),
+      "GET /api/repeated-failures",
+      400,
+    ],
+    [
+      "withdrawChangeRequest (409)",
+      (api: AfkApi) => api.withdrawChangeRequest(ID),
+      `DELETE /api/work-items/${ID}/change-request`,
+      409,
+    ],
+  ])(
+    "%s ends as an unexpected response when the body is null",
+    async (_name, call, route, status) => {
+      const { api } = clientFor({ [route]: json(null, status) });
+
+      const error = await errorOf(call(api));
+
+      expect(error.message).toBe(
+        `afk-factory が想定外の応答を返しました（HTTP ${status}）。`,
+      );
+    },
+  );
+
+  // 400 の本文が `errors` の並びを持たないとき、`invalid` にせず、想定外の応答として終える。
+  const FIELD_ERROR_OPERATIONS: readonly (readonly [
+    string,
+    (api: AfkApi) => Promise<unknown>,
+    string,
+  ])[] = [
+    [
+      "addWorkItem",
+      (api) => api.addWorkItem(INPUT, false),
+      "POST /api/work-items",
+    ],
+    [
+      "checkWorkItemReadiness",
+      (api) => api.checkWorkItemReadiness(INPUT),
+      "POST /api/work-items/readiness",
+    ],
+    [
+      "updateWorkItem",
+      (api) => api.updateWorkItem(ID, { title: "x" }),
+      `PATCH /api/work-items/${ID}`,
+    ],
+    [
+      "continueWorkItem",
+      (api) => api.continueWorkItem(ID, OTHER, ""),
+      `POST /api/work-items/${ID}/continue`,
+    ],
+    [
+      "requestChanges",
+      (api) => api.requestChanges(ID, "x"),
+      `POST /api/work-items/${ID}/change-request`,
+    ],
+    [
+      "getMetricsSeries",
+      (api) =>
+        api.getMetricsSeries({
+          since: "2026-12-01",
+          until: undefined,
+          by: "day",
+        }),
+      "GET /api/metrics/series?since=2026-12-01&by=day",
+    ],
+    [
+      "getRepeatedFailures",
+      (api) =>
+        api.getRepeatedFailures({
+          since: undefined,
+          until: undefined,
+          claudeCodeVersion: undefined,
+        }),
+      "GET /api/repeated-failures",
+    ],
+  ];
+
+  test.each(
+    FIELD_ERROR_OPERATIONS.flatMap(([name, call, route]) =>
+      [
+        ["an empty object", {}],
+        ["an array", []],
+        ["errors that is not an array", { errors: "x" }],
+      ].map(
+        ([shape, body]): readonly [
+          string,
+          (api: AfkApi) => Promise<unknown>,
+          string,
+          unknown,
+          unknown,
+        ] => [name, call, route, shape, body],
+      ),
+    ),
+  )(
+    "%s ends as an unexpected response when a 400 has %s",
+    async (_name, call, route, _shape, body) => {
+      const { api } = clientFor({ [route]: json(body, 400) });
+
+      const error = await errorOf(call(api));
+
+      expect(error.message).toBe(
+        "afk-factory が想定外の応答を返しました（HTTP 400）。",
+      );
+    },
+  );
+
+  test("lets the CliError of a reader through as it is", async () => {
+    const { api } = clientFor({
+      [`POST /api/work-items/${ID}/review-post`]: json({ error: "x" }, 503),
+    });
+
+    const error = await errorOf(api.requestReviewPost(ID, OTHER));
+
+    expect(error.message).toBe(
+      "afk-factory が想定外の応答を返しました（HTTP 503）。",
+    );
   });
 
   test.each([

@@ -72,6 +72,7 @@ import type { RunLaunchPurpose } from "@/server/domain/launch-purpose";
 import type { MergeConflict } from "@/server/domain/merge-conflict";
 import type { ReviewMode } from "@/server/domain/pull-request-review";
 import type { FailureKind, RunPhase } from "@/server/domain/run";
+import type { RunKind } from "@/server/domain/run-kind";
 import type { SecondarySessionRole } from "@/server/domain/run-session";
 import type { WorkItem } from "@/server/domain/work-item";
 import type { StatusChangeReason } from "@/server/domain/work-item-status";
@@ -568,6 +569,8 @@ export type ReviewContext = {
 export type RunContext = {
   readonly deps: RunWorkItemDeps;
   readonly run: Run;
+  /** 実行の種類。流れを始めるときに1回だけ読む(`readRunKind`)。種類で分かれる処理は、行の参照ではなく、これを読む。 */
+  readonly runKind: RunKind;
   readonly item: WorkItem;
   /**
    * 実行が、設定、リポジトリの拡張、除外、CI のリンクを読み、PR ぜんたいの変更を数える起点にするコミット。

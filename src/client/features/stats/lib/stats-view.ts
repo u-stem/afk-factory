@@ -1,4 +1,8 @@
 import {
+  type Sparkline,
+  sparklineOf,
+} from "@/client/features/stats/lib/line-shape";
+import {
   FINDING_OUTCOME_ROW_LABELS,
   REVIEW_ROW_LABELS,
   REVIEW_TILE_LABELS,
@@ -14,8 +18,14 @@ import {
   ratioTile,
   type StatValue,
   usdText,
+  valueText,
 } from "@/client/features/stats/lib/stat-format";
-import type { Metrics } from "@/shared/api-types";
+import {
+  trendFormOf,
+  type TrendMetricId,
+  trendValues,
+} from "@/client/features/stats/lib/stats-chart";
+import type { Metrics, MetricsSeries } from "@/shared/api-types";
 import { CLOSE_REASON_LABELS, CLOSE_REASONS } from "@/shared/close-reason-text";
 import { FINDING_OUTCOMES } from "@/shared/finding-fix-text";
 import {
@@ -33,14 +43,37 @@ import {
 } from "@/shared/metrics-text";
 import { REVIEW_FINDING_LABELS } from "@/shared/review-report-text";
 
-/** 画面の上に大きく並べる数字1つ。 */
+/** 画面の上に大きく並べる数字1つ。選ぶと、その数の推移が下のグラフに出る。 */
 export type StatTile = {
-  readonly id: string;
+  /** 数の鍵。推移に出す数を選ぶ鍵と同じである。 */
+  readonly id: TrendMetricId;
   readonly label: string;
   readonly value: StatValue;
   /** 値の下の小さな行。なければ undefined。 */
   readonly detail: string | undefined;
+  /** 値の下に出す小さな推移。値のある区切りが2つに満たなければ undefined。 */
+  readonly sparkline: Sparkline | undefined;
 };
+
+/**
+ * 大きな数字の、読み上げの名前を作る。名前、値、小さな行を、空白でつなぐ。
+ *
+ * @param tile 大きな数字。
+ * @returns 読み上げの名前。
+ */
+export function tileName(tile: StatTile): string {
+  return [tile.label, valueText(tile.value), tile.detail]
+    .filter((part) => part !== undefined)
+    .join(" ");
+}
+
+// 数の鍵から、小さな推移を作る。棒にする数は棒、折れ線にする数は折れ線にする(`trendFormOf`)。
+function sparklineFor(
+  series: MetricsSeries,
+  id: TrendMetricId,
+): Sparkline | undefined {
+  return sparklineOf(trendValues(series, id), trendFormOf(id));
+}
 
 /** 明細の1行。 */
 type DetailRow = {
@@ -65,9 +98,13 @@ export type DetailColumns = readonly (readonly DetailGroup[])[];
  * 数字の意味と数え方は `docs/guide/metrics.md` にある。割合の見せ方は `ratioTile` が決める。
  *
  * @param metrics 期間の数字。
+ * @param series 区切りごとの数字。値の下の小さな推移に使う。
  * @returns 4つの数字。
  */
-export function pullRequestTiles(metrics: Metrics): readonly StatTile[] {
+export function pullRequestTiles(
+  metrics: Metrics,
+  series: MetricsSeries,
+): readonly StatTile[] {
   const cost = metrics.costUsdPerMerge;
   return [
     {
@@ -75,17 +112,20 @@ export function pullRequestTiles(metrics: Metrics): readonly StatTile[] {
       label: METRIC_LABELS.mergedUntouched,
       // 分母は、人のコミットを数えられたマージと、閉じた PR である。数えられなかったマージを含まないので、「終わった PR」とは書かない。
       ...ratioTile(metrics.mergedUntouched, "PR"),
+      sparkline: sparklineFor(series, "mergedUntouched"),
     },
     {
       id: "stoppedRuns",
       label: METRIC_LABELS.stoppedRuns,
       ...ratioTile(metrics.stoppedRuns, "実行"),
+      sparkline: sparklineFor(series, "stoppedRuns"),
     },
     {
       id: "medianMsInReview",
       label: METRIC_LABELS.medianMsInReview,
       value: durationParts(metrics.medianMsInReview),
       detail: undefined,
+      sparkline: sparklineFor(series, "medianMsInReview"),
     },
     {
       id: "costUsdPerMerge",
@@ -94,6 +134,7 @@ export function pullRequestTiles(metrics: Metrics): readonly StatTile[] {
         cost === null ? NO_VALUE : [{ text: usdText(cost), kind: "amount" }],
       // 値が「—」の数字には、小さな行を付けない。
       detail: cost === null ? undefined : `マージ ${metrics.mergedCount} 件`,
+      sparkline: sparklineFor(series, "costUsdPerMerge"),
     },
   ];
 }
@@ -105,9 +146,13 @@ export function pullRequestTiles(metrics: Metrics): readonly StatTile[] {
  * 小さな行は、「PR 8 / 12」と同じ形で、「レビュー 7 / 12」と書く。名前を短くして、狭い幅でも1行に収める。
  *
  * @param metrics 期間の数字。
+ * @param series 区切りごとの数字。値の下の小さな推移に使う。
  * @returns 4つの数字。
  */
-export function reviewTiles(metrics: Metrics): readonly StatTile[] {
+export function reviewTiles(
+  metrics: Metrics,
+  series: MetricsSeries,
+): readonly StatTile[] {
   const { reviews } = metrics;
   const cost = reviews.costUsdPerReview;
   return [
@@ -116,6 +161,7 @@ export function reviewTiles(metrics: Metrics): readonly StatTile[] {
       label: REVIEW_METRIC_LABELS.count,
       value: [{ text: String(reviews.count), kind: "amount" }],
       detail: undefined,
+      sparkline: sparklineFor(series, "reviewCount"),
     },
     {
       id: "costUsdPerReview",
@@ -123,16 +169,19 @@ export function reviewTiles(metrics: Metrics): readonly StatTile[] {
       value:
         cost === null ? NO_VALUE : [{ text: usdText(cost), kind: "amount" }],
       detail: undefined,
+      sparkline: sparklineFor(series, "costUsdPerReview"),
     },
     {
       id: "withoutFindings",
       label: REVIEW_TILE_LABELS.withoutFindings,
       ...ratioTile(reviews.withoutFindings, REVIEW_TILE_LABELS.ratioNoun),
+      sparkline: sparklineFor(series, "withoutFindings"),
     },
     {
       id: "withMust",
       label: reviewWithMustTileLabel(),
       ...ratioTile(reviews.withMust, REVIEW_TILE_LABELS.ratioNoun),
+      sparkline: sparklineFor(series, "withMust"),
     },
   ];
 }

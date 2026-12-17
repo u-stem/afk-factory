@@ -1,0 +1,171 @@
+import { describe, expect, test } from "bun:test";
+
+import {
+  bandFactsOf,
+  type BandItem,
+  bandOf,
+  type BandReasonItem,
+} from "@/client/features/work-items/lib/detail-band";
+import {
+  PR_MERGED_DONE_TEXT,
+  REREVIEW_KEPT_TEXT,
+  START_BLOCKER_LABELS,
+} from "@/shared/run-labels";
+
+// 帯の事実を取り出す項目。テストごとに、見たい欄だけを上書きする。
+function bandItem(overrides: Partial<BandItem> = {}): BandItem {
+  return {
+    kind: "feature",
+    status: "todo",
+    startBlocker: null,
+    changeRequest: null,
+    cancelReason: null,
+    inputRequest: null,
+    postMerge: null,
+    ...overrides,
+  };
+}
+
+// 帯の文を決める項目。テストごとに、見たい欄だけを上書きする。
+function reasonItem(overrides: Partial<BandReasonItem> = {}): BandReasonItem {
+  return {
+    status: "todo",
+    startBlocker: null,
+    doneReason: null,
+    issueClose: null,
+    rereviewPending: null,
+    relabelKept: false,
+    findingFixWait: null,
+    ...overrides,
+  };
+}
+
+describe("bandFactsOf", () => {
+  test("has no current run while the item waits", () => {
+    expect(bandFactsOf(bandItem(), undefined, undefined).run).toBeNull();
+  });
+
+  test("has no queued request without a change request", () => {
+    expect(
+      bandFactsOf(bandItem(), undefined, undefined).changeRequestQueued,
+    ).toBe(false);
+  });
+
+  test("has no input state without an input request", () => {
+    expect(bandFactsOf(bandItem(), undefined, undefined).inputState).toBeNull();
+  });
+
+  // GitHub のコメントだけの依頼。人が今頼んだ中身を持たないので、自動進行が切れていると始まらない。
+  const GITHUB_ONLY_REQUEST: NonNullable<BandItem["changeRequest"]> = {
+    entries: [
+      {
+        id: "entry-1",
+        kind: "issue_comment",
+        body: "please fix",
+        github: null,
+        finding: null,
+        reply: null,
+      },
+    ],
+    requestedAt: "2026-12-17T00:00:00.000Z",
+    willStart: false,
+    findingHold: null,
+  };
+
+  test("marks a queued request that waits for the auto run", () => {
+    expect(
+      bandFactsOf(
+        bandItem({ status: "in_review", changeRequest: GITHUB_ONLY_REQUEST }),
+        undefined,
+        false,
+      ).changeRequestWait,
+    ).toBe("auto_run");
+  });
+
+  test("does not wait for the auto run while it is on", () => {
+    expect(
+      bandFactsOf(
+        bandItem({ status: "in_review", changeRequest: GITHUB_ONLY_REQUEST }),
+        undefined,
+        true,
+      ).changeRequestWait,
+    ).toBeUndefined();
+  });
+
+  test("takes the cancel reason of the item", () => {
+    expect(
+      bandFactsOf(
+        bandItem({ status: "canceled", cancelReason: "issue_closed" }),
+        undefined,
+        undefined,
+      ).cancelReason,
+    ).toBe("issue_closed");
+  });
+
+  test("takes the post merge problem from the state of a merge check", () => {
+    expect(
+      bandFactsOf(
+        bandItem({ status: "merge_checking", postMerge: "failed" }),
+        undefined,
+        undefined,
+      ).postMergeProblem,
+    ).toBe("ci_failed");
+  });
+});
+
+describe("bandOf", () => {
+  const BLOCKED = "no_push";
+
+  // 進まない理由、完了の理由、再レビューの待ちの順に、先にあるものを出す。
+  test.each([
+    {
+      name: "a stall reason",
+      band: bandItem({ startBlocker: BLOCKED }),
+      reason: reasonItem({ startBlocker: BLOCKED }),
+      text: START_BLOCKER_LABELS[BLOCKED],
+      label: "進まない理由",
+    },
+    {
+      // 帯の事実は着手できない項目を言い、完了の理由と再レビューの待ちの事実は、着手できる項目を言う。
+      // 両方が文を持つときに、進まない理由が先に出ることを確かめる。
+      name: "the stall reason before a rereview that is pending",
+      band: bandItem({ startBlocker: BLOCKED }),
+      reason: reasonItem({ rereviewPending: "reply" }),
+      text: START_BLOCKER_LABELS[BLOCKED],
+      label: "進まない理由",
+    },
+    {
+      name: "a done reason",
+      band: bandItem({ status: "done" }),
+      reason: reasonItem({ status: "done", doneReason: "pr_merged" }),
+      text: PR_MERGED_DONE_TEXT,
+      label: "完了の理由",
+    },
+    {
+      name: "a rereview that is kept waiting",
+      band: bandItem({ status: "reported" }),
+      reason: reasonItem({ status: "reported", relabelKept: true }),
+      text: REREVIEW_KEPT_TEXT,
+      label: "再レビューの待ち",
+    },
+    {
+      name: "a done item without a reason",
+      band: bandItem({ status: "done" }),
+      reason: reasonItem({ status: "done" }),
+      text: undefined,
+      label: "完了の理由",
+    },
+    {
+      name: "nothing to say",
+      band: bandItem(),
+      reason: reasonItem(),
+      text: undefined,
+      label: "再レビューの待ち",
+    },
+  ])("shows $name", ({ band, reason, text, label }) => {
+    expect(bandOf(reason, bandFactsOf(band, undefined, undefined), 0)).toEqual({
+      text,
+      label,
+    });
+  });
+});

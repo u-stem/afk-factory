@@ -10,7 +10,6 @@ import {
   hasCommitTrailer,
   isCanceledMidRun,
   isCloseReason,
-  isContinuation,
   isDecisionPauseReason,
   isFailureKind,
   isParkableStop,
@@ -19,6 +18,7 @@ import {
   isRunPhase,
   isRunResult,
   latestImplementationRun,
+  ownsWorkTree,
   pullRequestRunId,
   rangeBaseOf,
   RUN_PHASES,
@@ -172,21 +172,23 @@ describe("workTreeOwnerId", () => {
   });
 });
 
-describe("isContinuation", () => {
+describe("ownsWorkTree", () => {
   test.each([
-    ["a run on its own worktree", null, null, false],
-    ["a run that continues an earlier one", null, "run-1", true],
+    ["a run that creates the PR", null, null, true],
+    ["a run that continues an earlier one", null, "run-1", false],
+    ["a revision run of an ordinary PR", "run-1", null, false],
     [
       "a revision run of a PR that a continuation made",
       "run-2",
       "run-1",
       false,
     ],
-    ["a revision run of an ordinary PR", "run-1", null, false],
   ])(
-    "tells a continuation run from the others (%s)",
+    "tells a run that has its own worktree from the others (%s)",
     (_case, originRunId, continuesRunId, expected) => {
-      expect(isContinuation({ originRunId, continuesRunId })).toBe(expected);
+      expect(ownsWorkTree({ id: "run-3", originRunId, continuesRunId })).toBe(
+        expected,
+      );
     },
   );
 });

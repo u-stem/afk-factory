@@ -162,8 +162,8 @@ const IDS = {
 };
 
 describe("buildScenarios", () => {
-  test("takes 660 shots by default", () => {
-    expect(buildScenarios({}).length).toBe(660);
+  test("takes 668 shots by default", () => {
+    expect(buildScenarios({}).length).toBe(668);
   });
 
   test("never takes the same shot twice", () => {
@@ -594,7 +594,7 @@ describe("buildScenarios", () => {
   });
 
   test("shoots every page in the requested accent", () => {
-    expect(buildScenarios({ accent: "yellow" }).length).toBe(646);
+    expect(buildScenarios({ accent: "yellow" }).length).toBe(654);
   });
 
   test("uses the requested width for the accent sweep too", () => {
@@ -849,6 +849,28 @@ describe("scenarioName", () => {
     expect(new Set(paths)).toEqual(
       new Set(["/stats/pull-requests?period=7d", "/stats/reviews"]),
     );
+  });
+
+  test("picks a line number and the last bucket on both tabs of the stats", () => {
+    const paths = buildScenarios({})
+      .filter((s) => s.opener === "stats-metric")
+      .map((s) => s.path);
+    expect(new Set(paths)).toEqual(
+      new Set(["/stats/pull-requests?period=7d", "/stats/reviews"]),
+    );
+  });
+
+  test("names the picture of a chosen number after the opener", () => {
+    expect(
+      scenarioName({
+        path: "/stats/reviews",
+        opener: "stats-metric",
+        theme: "light",
+        accent: "blue",
+        width: 1280,
+        data: "seeded",
+      }),
+    ).toBe("stats-reviews-stats-metric-light-blue-1280");
   });
 
   test("scrolls the tables of the changes only at the narrow width", () => {

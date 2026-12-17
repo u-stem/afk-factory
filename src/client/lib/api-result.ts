@@ -1,3 +1,10 @@
+import {
+  type NoExtraStatus,
+  type ReadableResponse,
+  readResponse,
+  type StatusRules,
+} from "@/shared/response-reading";
+
 /**
  * 本文を読まない操作(削除と元に戻すなど)の結果。
  *
@@ -24,24 +31,54 @@ export function toActionResult(
 }
 
 /**
- * 欄のエラーの応答(400 など)を、失敗の理由に直す。
+ * 欄のエラーの本文(400 など)を、失敗の理由に直す。
  *
- * @param response 本文に `errors` を持つ応答。
- * @returns 本文のエラーを持つ `invalid`。本文が JSON として読めないときと、`errors` の並びを持たないときは `server`。
+ * @param payload 本文。JSON として読めなかったときは undefined。
+ * @returns 本文のエラーを持つ `invalid`。本文が読めないときと、`errors` の並びを持たないときは `server`。
  */
-export async function readFieldErrors<E>(response: {
+export function toFieldErrors<E>(
   // RPC の型は `errors` を約束するが、途中の代理などが別の本文(`null` など)を返すことがある。
-  readonly json: () => Promise<{ readonly errors?: readonly E[] } | null>;
-}): Promise<
+  payload: { readonly errors?: readonly E[] } | null | undefined,
+):
   | {
       readonly ok: false;
       readonly reason: "invalid";
       readonly errors: readonly E[];
     }
-  | { readonly ok: false; readonly reason: "server" }
-> {
-  const payload = await response.json().catch(() => undefined);
+  | { readonly ok: false; readonly reason: "server" } {
   const errors = payload?.errors;
   if (!Array.isArray(errors)) return { ok: false, reason: "server" };
   return { ok: false, reason: "invalid", errors };
+}
+
+/**
+ * 欄のエラーの応答(400 など)を、失敗の理由に直す。
+ *
+ * @param response 本文に `errors` を持つ応答。
+ * @returns `toFieldErrors` と同じ。本文が JSON として読めないときは `server`。
+ */
+export async function readFieldErrors<E>(response: {
+  readonly json: () => Promise<{ readonly errors?: readonly E[] } | null>;
+}) {
+  return toFieldErrors(await response.json().catch(() => undefined));
+}
+
+const NETWORK = { ok: false, reason: "network" } as const;
+const SERVER = { ok: false, reason: "server" } as const;
+
+/**
+ * 要求を送り、応答を状態ごとの表で結果に直す。失敗しても例外は投げない。
+ *
+ * @param call 送った要求。
+ * @param rules 状態ごとの読み方(`shared/response-reading`)。ルートが返しうる状態を、すべて書く。
+ * @returns 表の値。通信の失敗は `network`、表にない状態と、読めない本文は `server`。
+ */
+export async function settle<
+  R extends ReadableResponse,
+  Rules extends StatusRules<R, unknown> & NoExtraStatus<R, Rules>,
+>(call: Promise<R>, rules: Rules) {
+  const response = await call.catch(() => undefined);
+  if (response === undefined) return NETWORK;
+  const outcome = await readResponse(response, rules);
+  return outcome.kind === "matched" ? outcome.value : SERVER;
 }

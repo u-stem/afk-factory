@@ -1,0 +1,335 @@
+/**
+ * 統計の画面の推移を撮る見本。見本の流れが作った、今日だけの数字に、過去の PR とレビューを足す。
+ *
+ * 見本の流れの活動は、すべて今日の区切りに入る。そのままでは、折れ線も、大きな数字の下の小さな推移も、描けない。
+ * 今から 1 日から 26 日前の、終わった PR と、始めた実行と、レビューを、見本の DB に直に書く。数字を読む表と列は、
+ * 統計の読み出し(`sqlite-metrics-source.ts`)が読むものと同じである。
+ * - 終わった PR: 実装の項目と、その実行と、状態の履歴(確認待ちへ、マージか閉じるへ)。費用は実行に、確認待ちの時間は履歴の間に書く
+ * - 止まった実行: 失敗した実行を持つ項目
+ * - レビュー: レビューの項目と、報告を残した実行
+ *
+ * 足す日には、わざと空きを作る。値のない区切りが、線を切って、0 にならないことを撮るため。
+ * 直近の7日は、6、4、3、1 日前に PR を足し、5 日前と 2 日前を空ける。
+ * 足した項目は、削除の印を付けて、一覧と終了のタブには並べない。数字は、削除した項目も数える。
+ * 「変更」のタブは、足した PR と、レビューを、「記録なし」の行に数える。
+ */
+
+import { sql } from "drizzle-orm";
+
+import type {
+  FindingLabel,
+  ReviewReport,
+} from "@/server/domain/pull-request-review";
+import {
+  type AppDatabase,
+  openDatabase,
+} from "@/server/infrastructure/db/open-database";
+import { workItemStatusChanges } from "@/server/infrastructure/db/schema";
+import { createSqliteRunRepository } from "@/server/infrastructure/db/sqlite-run-repository";
+import { createSqliteWorkItemRepository } from "@/server/infrastructure/db/sqlite-work-item-repository";
+import { jstDayOf, jstDayStart } from "@/shared/calendar-day";
+
+const MINUTE_MS = 60 * 1000;
+const HOUR_MS = 60 * MINUTE_MS;
+const DAY_MS = 24 * HOUR_MS;
+
+const REPOSITORY = "acme/store-web";
+
+/** 足す終わった PR 1件。`daysAgo` は、終わった日の、今から遡る日数。 */
+type SeededPullRequest = {
+  readonly daysAgo: number;
+  readonly outcome: "merged" | "closed";
+  /** 確認待ちの時間(分)。 */
+  readonly reviewMinutes: number;
+  /** 実行の費用(米ドル)。マージ1件あたりの費用は、マージした項目の実行の合計を、マージの数で割る。 */
+  readonly costUsd: number;
+  /** 人が足したコミットの数。0 なら、人の手を入れずにマージした数に入る。 */
+  readonly humanCommits: number;
+};
+
+// 直近の7日は、6、4、3、1 日前。5 日前と 2 日前は空ける。9 日前は、閉じた PR も足す。
+const PULL_REQUESTS: readonly SeededPullRequest[] = [
+  {
+    daysAgo: 26,
+    outcome: "merged",
+    reviewMinutes: 300,
+    costUsd: 3.9,
+    humanCommits: 0,
+  },
+  {
+    daysAgo: 20,
+    outcome: "merged",
+    reviewMinutes: 95,
+    costUsd: 2.6,
+    humanCommits: 1,
+  },
+  {
+    daysAgo: 20,
+    outcome: "merged",
+    reviewMinutes: 140,
+    costUsd: 3.1,
+    humanCommits: 0,
+  },
+  {
+    daysAgo: 14,
+    outcome: "merged",
+    reviewMinutes: 40,
+    costUsd: 1.8,
+    humanCommits: 0,
+  },
+  {
+    daysAgo: 13,
+    outcome: "merged",
+    reviewMinutes: 210,
+    costUsd: 2.2,
+    humanCommits: 0,
+  },
+  {
+    daysAgo: 9,
+    outcome: "merged",
+    reviewMinutes: 120,
+    costUsd: 3.4,
+    humanCommits: 0,
+  },
+  {
+    daysAgo: 9,
+    outcome: "closed",
+    reviewMinutes: 60,
+    costUsd: 1.1,
+    humanCommits: 0,
+  },
+  {
+    daysAgo: 6,
+    outcome: "merged",
+    reviewMinutes: 25,
+    costUsd: 1.4,
+    humanCommits: 0,
+  },
+  {
+    daysAgo: 4,
+    outcome: "merged",
+    reviewMinutes: 70,
+    costUsd: 2.0,
+    humanCommits: 0,
+  },
+  {
+    daysAgo: 3,
+    outcome: "merged",
+    reviewMinutes: 180,
+    costUsd: 3.1,
+    humanCommits: 2,
+  },
+  {
+    daysAgo: 3,
+    outcome: "merged",
+    reviewMinutes: 90,
+    costUsd: 2.4,
+    humanCommits: 0,
+  },
+  {
+    daysAgo: 1,
+    outcome: "merged",
+    reviewMinutes: 35,
+    costUsd: 1.2,
+    humanCommits: 0,
+  },
+];
+
+// 失敗した実行を足す日。止まった割合の、分子になる。PR を作らずに終わった実行なので、終わった PR には数えない。
+const FAILED_RUN_DAYS: readonly number[] = [20, 9, 9, 3];
+
+/** 足すレビュー1件。`daysAgo` は、始めた日の、今から遡る日数。 */
+type SeededReview = {
+  readonly daysAgo: number;
+  /** コードを動かしたか。 */
+  readonly executed: boolean;
+  readonly costUsd: number;
+  /** 指摘の印。空なら、指摘のないレビュー。 */
+  readonly findings: readonly FindingLabel[];
+};
+
+// 20、9、3 日前に足す。直近の7日は、6、4、3 日前。5 日前と 2 日前と 1 日前は空ける。
+const REVIEWS: readonly SeededReview[] = [
+  { daysAgo: 25, executed: false, costUsd: 0.31, findings: [] },
+  { daysAgo: 20, executed: true, costUsd: 0.62, findings: ["must", "nits"] },
+  { daysAgo: 20, executed: false, costUsd: 0.28, findings: ["nits"] },
+  { daysAgo: 12, executed: true, costUsd: 0.55, findings: ["imo"] },
+  { daysAgo: 9, executed: false, costUsd: 0.35, findings: [] },
+  { daysAgo: 9, executed: true, costUsd: 0.71, findings: ["must"] },
+  { daysAgo: 6, executed: false, costUsd: 0.26, findings: ["q"] },
+  { daysAgo: 4, executed: true, costUsd: 0.58, findings: [] },
+  { daysAgo: 3, executed: false, costUsd: 0.33, findings: ["nits", "nits"] },
+  { daysAgo: 3, executed: true, costUsd: 0.64, findings: [] },
+  { daysAgo: 3, executed: false, costUsd: 0.3, findings: ["must"] },
+];
+
+// 今から `daysAgo` 日前の、JST の暦の日の、その時刻(JST)。日の真ん中より前に収め、日をまたがせない。
+function at(now: Date, daysAgo: number, hour: number, minute = 0): Date {
+  const day = jstDayOf(now.getTime() - daysAgo * DAY_MS);
+  return new Date(
+    jstDayStart(day).getTime() + hour * HOUR_MS + minute * MINUTE_MS,
+  );
+}
+
+function reportOf(review: SeededReview): ReviewReport {
+  return {
+    outcome: "reviewed",
+    stopReason: null,
+    summary: "見本のレビュー",
+    findings: review.findings.map((label) => ({
+      path: null,
+      line: null,
+      label,
+      title: "見本の指摘",
+      body: "見本の指摘の本文",
+    })),
+    unverified: [],
+    headSha: "c".repeat(40),
+    mode: review.executed ? "executing" : "read_only",
+    executed: review.executed,
+    previous: null,
+    unstructured: false,
+    truncated: false,
+  };
+}
+
+/**
+ * 見本の DB に、過去の PR と、止まった実行と、レビューを足す。
+ *
+ * @param db 見本の DB の接続。
+ * @param now 今の時刻。足した日は、ここから遡る。
+ */
+export function seedStatsHistory(db: AppDatabase, now: Date): void {
+  const items = createSqliteWorkItemRepository(db);
+  const runRepository = createSqliteRunRepository(db);
+  let sequence = 0;
+  const deletedAt = now;
+
+  // 項目と、その1回目の実行を足す。項目は、足した後に削除の印を付ける。
+  const addItem = (
+    kind: "feature" | "review",
+    status: "done" | "canceled" | "failed",
+    startedAt: Date,
+  ) => {
+    sequence += 1;
+    const itemId = `stats-history-item-${sequence}`;
+    const runId = `stats-history-run-${sequence}`;
+    items.add({
+      id: itemId,
+      title: `推移の見本 ${sequence}`,
+      kind,
+      description: "",
+      productId: null,
+      repository: null,
+      source: "ui",
+      status,
+      createdAt: startedAt,
+      updatedAt: startedAt,
+    });
+    runRepository.add({
+      extensionRepository: null,
+      extensionSha: null,
+      id: runId,
+      workItemId: itemId,
+      attempt: 1,
+      repository: REPOSITORY,
+      branch: `feature/stats-history-${sequence}`,
+      startedAt,
+    });
+    return { itemId, runId };
+  };
+  const addChange = (
+    workItemId: string,
+    runId: string,
+    from: string,
+    to: string,
+    changedAt: Date,
+    reason: string,
+  ) => {
+    db.insert(workItemStatusChanges)
+      .values({
+        workItemId,
+        runId,
+        fromStatus: from,
+        toStatus: to,
+        changedAt,
+        reason,
+        actor: "factory",
+      })
+      .run();
+  };
+
+  for (const pullRequest of PULL_REQUESTS) {
+    const start = at(now, pullRequest.daysAgo, 9);
+    const reviewStart = at(now, pullRequest.daysAgo, 10);
+    const end = new Date(
+      reviewStart.getTime() + pullRequest.reviewMinutes * MINUTE_MS,
+    );
+    const merged = pullRequest.outcome === "merged";
+    const { itemId, runId } = addItem(
+      "feature",
+      merged ? "done" : "canceled",
+      start,
+    );
+    runRepository.update(runId, {
+      result: "succeeded",
+      costUsd: pullRequest.costUsd,
+      activeMs: 25 * MINUTE_MS,
+      fixCount: 0,
+      humanCommitCount: merged ? pullRequest.humanCommits : null,
+      finishedAt: reviewStart,
+    });
+    addChange(itemId, runId, "running", "in_review", reviewStart, "pr_created");
+    addChange(
+      itemId,
+      runId,
+      "in_review",
+      merged ? "done" : "canceled",
+      end,
+      merged ? "pr_merged" : "pr_closed",
+    );
+    items.markDeleted(itemId, deletedAt);
+  }
+
+  for (const daysAgo of FAILED_RUN_DAYS) {
+    const start = at(now, daysAgo, 11);
+    const { itemId, runId } = addItem("feature", "failed", start);
+    runRepository.update(runId, {
+      result: "failed",
+      failureKind: "checks_failed",
+      costUsd: 0.9,
+      activeMs: 12 * MINUTE_MS,
+      finishedAt: new Date(start.getTime() + 12 * MINUTE_MS),
+    });
+    items.markDeleted(itemId, deletedAt);
+  }
+
+  for (const review of REVIEWS) {
+    const start = at(now, review.daysAgo, 13);
+    const { itemId, runId } = addItem("review", "done", start);
+    runRepository.update(runId, {
+      result: "succeeded",
+      costUsd: review.costUsd,
+      activeMs: 6 * MINUTE_MS,
+      finishedAt: new Date(start.getTime() + 6 * MINUTE_MS),
+      reviewReport: reportOf(review),
+    });
+    items.markDeleted(itemId, deletedAt);
+  }
+}
+
+/**
+ * 見本の DB を、パスから開いて、過去の PR とレビューを足す。サーバーが動いている間に呼んでよい(`seedAuditHistoryAt` と同じ)。
+ *
+ * @param databasePath 見本の DB のパス。
+ * @param now 今の時刻。
+ */
+export function seedStatsHistoryAt(databasePath: string, now: Date): void {
+  const db = openDatabase(databasePath);
+  try {
+    db.run(sql`PRAGMA busy_timeout = 5000`);
+    seedStatsHistory(db, now);
+  } finally {
+    db.$client.close();
+  }
+}
