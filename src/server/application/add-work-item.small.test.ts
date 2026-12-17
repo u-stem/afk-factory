@@ -80,6 +80,7 @@ function setUp(
     countByStatus: () => 0,
     countUnfinishedBySource: () => 0,
     markPatternJudged: () => false,
+    clearPatternJudged: () => false,
     chooseRoutedPattern: () => false,
     startRevision: () => false,
     parkForInput: () => false,

@@ -18,6 +18,8 @@
  * `--json-schema` が修正依頼の答えの形なら、中身ごとに答える。質問には「回答」、書き直しの頼みには「見送り」、ほかには「修正」を返す。
  * 登録の前の確かめの形(`missing` を持つ形)なら、タイトルと説明で答えを選ぶ(`readinessOutput`)。
  * 説明が空なら足りない点を2つ、題が失敗の見本(`readiness-fixtures.ts`)なら決まった形でない答えを、ほかは足りないものなしを返す。
+ * 着手の前の、パターンの判断の形(`openDecisions` を持つ形)なら、説明で答えを選ぶ(`patternRoutingOutput`)。
+ * 説明に「決めること」の節があれば、開いた決めごとがあると、ほかは、決めごとはないと答える。
  * 初期設定の PR の文の形ならその文を、ほかは PR の題と本文を返す。
  * サーバーの `claude-login.ts` と `claude-runner.ts` が渡す引数だけをまねる。ほかの呼び出しは、気づけるように 2 で終わる。
  */
@@ -44,6 +46,8 @@ import { preReviewOutput } from "./pre-review-fixtures";
 import {
   READINESS_FAILED_TITLE,
   READINESS_MISSING_TEXTS,
+  ROUTING_OPEN_DECISIONS_HEADING,
+  ROUTING_REASONS,
 } from "./readiness-fixtures";
 import {
   reviewItemTitleOf,
@@ -729,6 +733,36 @@ export function readinessOutput(prompt: string, title: string | null): unknown {
 }
 
 /**
+ * 渡された形が、着手の前の、パターンの判断の答えのものかを答える。`openDecisions` を持てばそうとみなす。
+ *
+ * @param jsonSchema `--json-schema` の値。
+ */
+export function isPatternRoutingSchema(jsonSchema: string): boolean {
+  const parsed = schemaShape.safeParse(JSON.parse(jsonSchema));
+  return (
+    parsed.success && Object.hasOwn(parsed.data.properties, "openDecisions")
+  );
+}
+
+/**
+ * 着手の前の、パターンの判断の答えを作る。形は `infrastructure/agent/pattern-routing.ts` の JSON Schema に合わせる。
+ *
+ * 説明に「決めること」の節があれば、開いた決めごとがあると答える。終わりの条件は、いつも読み取れたと答える。
+ *
+ * @param prompt 頼みの文。説明を読む。
+ */
+export function patternRoutingOutput(prompt: string): unknown {
+  const open =
+    workItemDescription(prompt)?.includes(ROUTING_OPEN_DECISIONS_HEADING) ===
+    true;
+  return {
+    openDecisions: open,
+    unclearDoneCondition: false,
+    reason: open ? ROUTING_REASONS.open : ROUTING_REASONS.clear,
+  };
+}
+
+/**
  * 渡された形が、調査の報告のものかを答える。`conclusion` を持てばそうとみなす。
  *
  * @param jsonSchema `--json-schema` の値。
@@ -1295,6 +1329,9 @@ function structuredAnswer(
             ),
       viaTool: false,
     };
+  }
+  if (isPatternRoutingSchema(schema)) {
+    return { value: patternRoutingOutput(call.prompt), viaTool: false };
   }
   if (isReadinessSchema(schema)) {
     return {

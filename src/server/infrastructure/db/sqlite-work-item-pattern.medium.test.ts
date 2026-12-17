@@ -256,6 +256,137 @@ describe("markPatternJudged", () => {
   });
 });
 
+describe("the time that the text changed", () => {
+  const values = {
+    title: "Title",
+    kind: "feature",
+    description: "Body",
+    productId: null,
+    repository: null,
+    causedBy: null,
+    pattern: null,
+    patternChosenBy: null,
+    patternReason: null,
+    patternJudgedAt: null,
+    updatedAt: LATER,
+  } as const;
+
+  test("reads a new item as one whose text never changed", () => {
+    const repository = withItem();
+
+    expect(repository.findById("item-a")?.textUpdatedAt).toBeNull();
+  });
+
+  test("stores the time of a new item", () => {
+    const repository = withItem({ textUpdatedAt: JUDGED_AT });
+
+    expect(repository.findById("item-a")?.textUpdatedAt).toEqual(JUDGED_AT);
+  });
+
+  test("writes the time with an update", () => {
+    const repository = withItem();
+
+    repository.update("item-a", { ...values, textUpdatedAt: LATER });
+
+    expect(repository.findById("item-a")?.textUpdatedAt).toEqual(LATER);
+  });
+
+  test("keeps the time when the update leaves it out", () => {
+    const repository = withItem({ textUpdatedAt: JUDGED_AT });
+
+    repository.update("item-a", values);
+
+    expect(repository.findById("item-a")?.textUpdatedAt).toEqual(JUDGED_AT);
+  });
+});
+
+describe("clearPatternJudged", () => {
+  // 印を書いた、判断を待っていた項目。
+  function marked(overrides: Partial<NewWorkItem> = {}) {
+    const repository = withItem(overrides);
+    repository.markPatternJudged("item-a", UPDATED_AT);
+    return repository;
+  }
+
+  test("clears the mark that was written for the text that was read", () => {
+    const repository = marked();
+
+    repository.clearPatternJudged("item-a", UPDATED_AT);
+
+    expect(columnsOf("item-a")?.judgedAt).toBeNull();
+  });
+
+  test("tells that it wrote", () => {
+    const repository = marked();
+
+    expect(repository.clearPatternJudged("item-a", UPDATED_AT)).toBe(true);
+  });
+
+  test("leaves the update time as it was", () => {
+    const repository = marked();
+
+    repository.clearPatternJudged("item-a", UPDATED_AT);
+
+    expect(columnsOf("item-a")?.updatedAt).toEqual(UPDATED_AT);
+  });
+
+  test("lets the item be marked again", () => {
+    const repository = marked();
+    repository.clearPatternJudged("item-a", UPDATED_AT);
+
+    expect(repository.markPatternJudged("item-a", UPDATED_AT)).toBe(true);
+  });
+
+  test("does not clear when the text changed after the read", () => {
+    const repository = marked();
+
+    expect(repository.clearPatternJudged("item-a", CREATED_AT)).toBe(false);
+  });
+
+  test("keeps a mark that was written for another text", () => {
+    const repository = withItem({ patternJudgedAt: JUDGED_AT });
+
+    repository.clearPatternJudged("item-a", UPDATED_AT);
+
+    expect(columnsOf("item-a")?.judgedAt).toEqual(JUDGED_AT);
+  });
+
+  test("does not clear the mark of an item that the factory chose for", () => {
+    const repository = marked();
+    repository.chooseRoutedPattern("item-a", UPDATED_AT, {
+      pattern: "requirements_first",
+      reason: null,
+    });
+
+    expect(repository.clearPatternJudged("item-a", UPDATED_AT)).toBe(false);
+  });
+
+  test("does not clear the mark of an item that a human chose for", () => {
+    const repository = marked({ patternChosenBy: "human" });
+
+    expect(repository.clearPatternJudged("item-a", UPDATED_AT)).toBe(false);
+  });
+
+  test("does not clear the mark of an item that has started", () => {
+    const repository = marked();
+    repository.setStatus("item-a", "todo", "running", {
+      at: LATER,
+      actor: "factory",
+      reason: "start",
+      runId: null,
+    });
+
+    expect(repository.clearPatternJudged("item-a", UPDATED_AT)).toBe(false);
+  });
+
+  test("does not write to a deleted item", () => {
+    const repository = marked();
+    repository.markDeleted("item-a", LATER);
+
+    expect(repository.clearPatternJudged("item-a", UPDATED_AT)).toBe(false);
+  });
+});
+
 describe("markPatternJudged and chooseRoutedPattern together", () => {
   const choice = { pattern: "requirements_first", reason: null } as const;
 

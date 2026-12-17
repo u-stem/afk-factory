@@ -274,6 +274,31 @@ export const ISSUE_STOP_ITEMS = {
 } as const;
 
 /**
+ * 着手の前に、ファクトリーが要件から始めるパターンを選ぶ、GitHub の Issue の見本。
+ *
+ * 説明に「決めること」の節があり、決まっていない点が残っている。偽の claude が、開いた決めごとがあると答える(`readiness-fixtures.ts`)。
+ * store-web の Issue で、足す順は最後にする。ほかの項目の番号を動かさないため。
+ * 確認待ちの上限に達しているので、選んだ後も、待機中のまま残る。
+ */
+export const ISSUE_ROUTED_ITEM = {
+  repository: "acme/store-web",
+  issue: {
+    id: "I_store_web_31",
+    number: 31,
+    title: "商品の詳細に、在庫の残りを出す",
+    body: [
+      "商品の詳細に、在庫の残りが分かる表示を足したい。",
+      "",
+      "## 決めること",
+      "",
+      "- 残りの数を、そのまま出すか、「残りわずか」とだけ出すか",
+      "- 在庫が0のとき、買うボタンを隠すか、無効にするか",
+    ].join("\n"),
+    labeledAt: "2026-12-01T10:30:00.000Z",
+  },
+} as const;
+
+/**
  * 「ストア」の見本の作業項目。流し方(`flow.ts`)が、役ごとに決まった時に足して、状態を作る。
  *
  * - `review`、`merged`、`closed`: store-web で PR まで進める。後で、`merged` は完了に、`closed` は中止になる。
