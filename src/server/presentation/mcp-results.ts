@@ -8,7 +8,10 @@ import {
   CHANGE_SIZE_KEYS,
 } from "@/server/domain/change-size";
 import { EXTENSION_PROBLEMS } from "@/server/domain/extension-issue";
-import { FLOW_PATTERN_NAMES } from "@/server/domain/flow-pattern";
+import {
+  FLOW_PATTERN_NAMES,
+  PATTERN_CHOOSERS,
+} from "@/server/domain/flow-pattern";
 import { FINDING_OUTCOMES, PRE_PR_RESULT_KEYS } from "@/server/domain/metrics";
 import { SERIES_STEPS } from "@/server/domain/metrics-series";
 import { POST_MERGE_PROBLEMS } from "@/server/domain/post-merge";
@@ -123,6 +126,8 @@ export const workItemDetail = z.object({
   canceledMidRun: z.boolean(),
   // 人が選んだパターン。選んでいなければ null(種別の既定のパターンを使う)。ファクトリーが決めた語だけで、文はない。この入口は、パターンを選ばせない(`add_work_item` と `update_work_item` は受けない)。
   pattern: z.enum(FLOW_PATTERN_NAMES).nullable(),
+  // パターンを選んだもの。ファクトリーが決めた語(`human` か `factory`)だけで、文はない。選んだ理由の文(`patternReason`)は、エージェントが書いた文なので、返さない。
+  patternChosenBy: z.enum(PATTERN_CHOOSERS).nullable(),
   // 不具合の項目が結んだ、原因の項目。結んでいなければ null。
   cause: workItemLink.nullable(),
   // この項目を原因として結んだ不具合の項目。古い順。

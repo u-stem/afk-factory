@@ -3,6 +3,7 @@ import { describe, expect, test } from "bun:test";
 import { marksOf } from "@/server/application/change-request-marks.test-support";
 import { createGetWorkItem } from "@/server/application/get-work-item";
 import type { IssueLocation } from "@/server/application/ports/issue-intake-store";
+import type { AuditLookup } from "@/server/application/ports/merged-audit-store";
 import type { PostMergeRecord } from "@/server/application/ports/post-merge-watch-store";
 import type { PullRequestTarget } from "@/server/application/ports/pull-request-intake-store";
 import type { RepoConfigIssues } from "@/server/application/ports/repo-config";
@@ -240,6 +241,10 @@ function setUp(
     findingFixWait?: FindingFixWait;
     /** マージの後の CI の記録を読む保存先が返す値。省くと、記録がない。 */
     postMergeRecord?: PostMergeRecord;
+    /** 監査の保存先が、マージした PR について返す答え。省くと、マージされた PR ではない。 */
+    auditLookup?: AuditLookup;
+    /** 生きているプロダクトに登録しているリポジトリ。省くと、プロダクトの `acme/web`。 */
+    registered?: readonly string[];
   } = {},
 ) {
   const repository: WorkItemRepository = {
@@ -260,6 +265,8 @@ function setUp(
     listStartCandidates: () => [],
     countByStatus: () => 0,
     countUnfinishedBySource: () => 0,
+    markPatternJudged: () => false,
+    chooseRoutedPattern: () => false,
     startRevision: () => false,
     parkForInput: () => false,
     startContinuation: () => false,
@@ -287,6 +294,13 @@ function setUp(
         [PRODUCT, EMPTY_PRODUCT, TWO_PRODUCT].find(
           (product) => product.id === id,
         ),
+      listRegisteredRepositories: () =>
+        (intake.registered ?? ["acme/web"]).map((fullName, index) => ({
+          id: `repository-${index}`,
+          productId: PRODUCT.id,
+          fullName,
+          githubId: null,
+        })),
     },
     issues: {
       findByWorkItem: () => intake.issue,
@@ -294,6 +308,9 @@ function setUp(
       wasCanceledForClosedIssue: () => intake.canceledForClosedIssue === true,
     },
     postMerge: { findRecord: () => intake.postMergeRecord ?? null },
+    audits: {
+      findCandidate: () => intake.auditLookup ?? { kind: "not_merged" },
+    },
     pullRequests: {
       findByWorkItem: () => intake.pullRequest,
       pullRequestCancelReason: () => intake.pullRequestCancelReason ?? null,
@@ -414,6 +431,8 @@ describe("createGetWorkItem", () => {
       doneReason: null,
       issueClose: null,
       review: null,
+      audit: null,
+      auditRequestable: false,
       originItem: null,
       cause: null,
       defects: [],
@@ -2020,5 +2039,100 @@ describe("the CI after the merge", () => {
     );
 
     expect(getWorkItem("id-1")?.confirmRunId).toBeNull();
+  });
+});
+
+describe("the audit of the merged pull request", () => {
+  const DONE: WorkItem = { ...ITEM, status: "done" };
+  const RECORD: PostMergeRecord = { runId: "run-1", mergedAt: NOW, ci: null };
+  const AUDIT_ITEM: WorkItem = {
+    ...ITEM,
+    id: "audit-1",
+    number: 9,
+    kind: "investigation",
+    source: "audit",
+    status: "reported",
+  };
+  const CANDIDATE: AuditLookup = {
+    kind: "candidate",
+    candidate: {
+      runId: "run-1",
+      workItemId: "id-1",
+      repository: "acme/web",
+      prNumber: 7,
+      prUrl: null,
+      mergeCommitSha: "a".repeat(40),
+      mergedAt: NOW,
+      risk: null,
+    },
+  };
+
+  function detail(item: WorkItem, intake: Parameters<typeof setUp>[5] = {}) {
+    return setUp(item, undefined, null, undefined, [], {
+      postMergeRecord: RECORD,
+      ...intake,
+    })("id-1");
+  }
+
+  test("links the audit item with its number and state", () => {
+    const found = detail(DONE, {
+      auditLookup: { kind: "audited", workItemId: "audit-1" },
+      others: [AUDIT_ITEM],
+    });
+
+    expect(found?.audit).toEqual({
+      id: "audit-1",
+      number: 9,
+      status: "reported",
+    });
+  });
+
+  test("links no audit when the audit item is gone", () => {
+    const found = detail(DONE, {
+      auditLookup: { kind: "audited", workItemId: "audit-1" },
+    });
+
+    expect(found?.audit).toBeNull();
+  });
+
+  test("links no audit when the pull request is not audited", () => {
+    expect(detail(DONE, { auditLookup: CANDIDATE })?.audit).toBeNull();
+  });
+
+  test("allows a request for a done item with a pull request that is not audited", () => {
+    expect(detail(DONE, { auditLookup: CANDIDATE })?.auditRequestable).toBe(
+      true,
+    );
+  });
+
+  test("allows no request once the pull request is audited", () => {
+    const found = detail(DONE, {
+      auditLookup: { kind: "audited", workItemId: "audit-1" },
+      others: [AUDIT_ITEM],
+    });
+
+    expect(found?.auditRequestable).toBe(false);
+  });
+
+  test("allows no request for an item that is not done", () => {
+    const found = detail(
+      { ...ITEM, status: "merge_checking" },
+      { auditLookup: CANDIDATE },
+    );
+
+    expect(found?.auditRequestable).toBe(false);
+  });
+
+  test("allows no request for an item without a merged pull request", () => {
+    expect(setUp(DONE)("id-1")?.auditRequestable).toBe(false);
+  });
+
+  test("allows no request when the repository is not registered", () => {
+    const found = detail(DONE, {
+      auditLookup: CANDIDATE,
+      registered: ["acme/api"],
+    });
+
+    expect(found?.auditRequestable).toBe(false);
   });
 });

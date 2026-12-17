@@ -1,6 +1,8 @@
 import { describe, expect, test } from "bun:test";
 
 import {
+  AUDIT_REQUEST_CONFLICT_TEXTS,
+  auditRequestConflictOf,
   CLOSE_AND_CANCEL_TEXTS,
   CLOSE_AND_RETRY_TEXTS,
   CLOSE_PULL_REQUEST_TEXTS,
@@ -273,6 +275,37 @@ describe("confirmConflictOf", () => {
     expect(CONFIRM_CONFLICT_TEXTS).toEqual({
       not_confirmable: "この項目はいま完了にできません。",
       run_changed: "確かめた結果から、今の結果が変わっています。",
+    });
+  });
+});
+
+describe("auditRequestConflictOf", () => {
+  test.each([
+    ["already_audited"],
+    ["repository_not_registered"],
+    ["records_unreadable"],
+  ] as const)("reads the reason %s", (reason) => {
+    expect(auditRequestConflictOf({ reason })).toBe(reason);
+  });
+
+  test.each([
+    ["a reason that says it cannot be audited", { reason: "not_auditable" }],
+    ["a reason that is unknown", { reason: "new" }],
+    ["a body without a reason", {}],
+    ["a body that is null", null],
+    ["a body that is a string", "x"],
+  ])("reads %s as a refusal of the state", (_case, body) => {
+    expect(auditRequestConflictOf(body)).toBe("not_auditable");
+  });
+
+  test("tells each reason in a sentence", () => {
+    expect(AUDIT_REQUEST_CONFLICT_TEXTS).toEqual({
+      not_auditable: "この項目の PR はいま監査できません。",
+      already_audited: "この項目の PR はもう監査しています。",
+      repository_not_registered:
+        "PR のリポジトリの登録先を1つに決められないので監査できません。",
+      records_unreadable:
+        "監査に添える記録を読めなかったので、監査を足せませんでした。",
     });
   });
 });

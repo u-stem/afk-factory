@@ -103,6 +103,7 @@ describe("validateWorkItemInput", () => {
         repository: null,
         causedBy: null,
         pattern: null,
+        patternChosenBy: null,
       },
     });
   });
@@ -302,6 +303,7 @@ describe("createWorkItem", () => {
     repository: null,
     causedBy: null,
     pattern: null,
+    patternChosenBy: null,
   } as const;
 
   const supply = {
@@ -325,6 +327,9 @@ describe("createWorkItem", () => {
       status: "todo",
       causedBy: null,
       pattern: null,
+      patternChosenBy: null,
+      patternReason: null,
+      patternJudgedAt: null,
       createdAt: CREATED_AT,
       updatedAt: CREATED_AT,
     });
@@ -374,6 +379,7 @@ describe("createWorkItem", () => {
         repository: null,
         causedBy: null,
         pattern: null,
+        patternChosenBy: null,
       },
       supply,
       UI_TODO,
@@ -406,6 +412,9 @@ const STORED = {
   source: "mcp",
   status: "todo",
   pattern: null,
+  patternChosenBy: null,
+  patternReason: null,
+  patternJudgedAt: null,
   createdAt: CREATED_AT,
   updatedAt: CREATED_AT,
 };
@@ -1376,6 +1385,9 @@ describe("applyWorkItemChanges", () => {
         repository: null,
         causedBy: null,
         pattern: null,
+        patternChosenBy: null,
+        patternReason: null,
+        patternJudgedAt: null,
       },
     ],
     [
@@ -1389,6 +1401,9 @@ describe("applyWorkItemChanges", () => {
         repository: null,
         causedBy: null,
         pattern: null,
+        patternChosenBy: null,
+        patternReason: null,
+        patternJudgedAt: null,
       },
     ],
     [
@@ -1402,6 +1417,9 @@ describe("applyWorkItemChanges", () => {
         repository: null,
         causedBy: null,
         pattern: null,
+        patternChosenBy: null,
+        patternReason: null,
+        patternJudgedAt: null,
       },
     ],
   ] as const)(

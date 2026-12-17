@@ -96,6 +96,10 @@ export function toDetailResponse(item: WorkItemDetail) {
     canceledMidRun: item.canceledMidRun,
     // 人が選んだパターン。選んでいなければ null(種別の既定のパターンを使う)。画面と CLI が、既定と違うときだけ出す。
     pattern: item.pattern ?? null,
+    // パターンを選んだもの(`human` か `factory`)。誰も選んでいなければ null。画面と CLI が、ファクトリーが選んだことを出す。MCP の入口には、選んだものだけを出す。
+    patternChosenBy: item.patternChosenBy ?? null,
+    // ファクトリーがパターンを選んだ理由の文。エージェントが書いた文なので、画面と CLI は平文で出す。MCP の入口には出さない。
+    patternReason: item.patternReason ?? null,
     // 開いた入力待ちの止まり。画面と CLI が、「続ける」に添える止まりの ID と、答えたかと、止まりの中身を読む。MCP の入口には出さない(「続ける」を渡していないため)。
     // エージェントの最後の文(`agentMessage`)は、エージェントが書いた文なので、画面と CLI は平文で出す。事実のパスと検証の名前は、リポジトリが書いた文である。
     inputRequest:
@@ -174,6 +178,17 @@ export function toDetailResponse(item: WorkItemDetail) {
             rereviewPending: item.review.rereviewPending,
             findingFixWait: item.review.findingFixWait,
           },
+    // ファクトリーが作った PR の項目が持つ、マージした PR の監査の項目へのリンク(番号と状態)。ほかは null。画面と CLI が、監査へのリンクと状態を出す。MCP の入口には出さない(監査の結果を返さないため)。
+    audit:
+      item.audit === null
+        ? null
+        : {
+            id: item.audit.id,
+            number: item.audit.number,
+            status: item.audit.status,
+          },
+    // 「監査する」を受けられるか。サーバーが決める。画面と CLI が、頼む操作を出すかを決める。MCP の入口には出さない。
+    auditRequestable: item.auditRequestable,
     // レビューの項目が持つ、レビューする PR を作った項目へのリンク。ファクトリーが作った PR でなければ null。画面と CLI が、元の項目へのリンクを出す。MCP の入口には出さない。
     originItem:
       item.originItem === null

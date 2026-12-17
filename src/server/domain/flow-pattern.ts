@@ -203,6 +203,27 @@ export function isFlowPattern(value: string): value is FlowPattern {
 }
 
 /**
+ * パターンを選んだもの。
+ *
+ * - `human`: 人。画面か CLI で、パターンを選んだ(既定のパターンを選んだときも含む)
+ * - `factory`: ファクトリー。着手の前に、項目の文から、パターンを決めた
+ *
+ * 選んだものがなければ null で、パターンは誰も選んでいない。
+ */
+export const PATTERN_CHOOSERS = ["human", "factory"] as const;
+
+export type PatternChooser = (typeof PATTERN_CHOOSERS)[number];
+
+/**
+ * 値が `PatternChooser` かを答える。DB の列は検査しない文字列なので、読み戻すときに使う。
+ *
+ * @param value DB から読んだ文字列。
+ */
+export function isPatternChooser(value: string): value is PatternChooser {
+  return isOneOf(PATTERN_CHOOSERS, value);
+}
+
+/**
  * 項目が使うパターンを答える。実行の工程を分ける所は、種別でなく、この答えを漏れなく分ける。
  *
  * 人が選んだパターンがあればそれを、なければ種別の既定のパターンを使う。

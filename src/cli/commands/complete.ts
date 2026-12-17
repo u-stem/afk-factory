@@ -33,15 +33,15 @@ async function unfinishedItems(
   );
 }
 
-// 中止した項目。終わった項目の新しいものから探す。
-async function canceledItems(context: Context) {
+// 終わった項目のうち、`status` の項目。終わった項目の新しいものから探す。
+async function finishedItems(context: Context, status: "canceled" | "done") {
   const page = toSafe(
     await context.api.listFinishedWorkItems({
       limit: FINISHED_LIMIT,
       productId: undefined,
     }),
   );
-  return page.items.filter((item) => item.status === "canceled");
+  return page.items.filter((item) => item.status === status);
 }
 
 // プロダクトの候補。名前と、リポジトリを添える。
@@ -61,7 +61,7 @@ async function productLines(context: Context): Promise<string[]> {
 async function retryableLines(context: Context): Promise<string[]> {
   const [failed, canceled] = await Promise.allSettled([
     unfinishedItems(context, ["failed", "awaiting_input", "reported"]),
-    canceledItems(context),
+    finishedItems(context, "canceled"),
   ]);
   return [failed, canceled].flatMap((result) =>
     result.status === "fulfilled" ? result.value.map(itemLine) : [],
@@ -73,13 +73,15 @@ async function linesOf(kind: string, context: Context): Promise<string[]> {
     case "item":
       return (await unfinishedItems(context)).map(itemLine);
     case "canceled-item":
-      return (await canceledItems(context)).map(itemLine);
+      return (await finishedItems(context, "canceled")).map(itemLine);
     case "retryable-item":
       return retryableLines(context);
     case "in-review-item":
       return (await unfinishedItems(context, ["in_review"])).map(itemLine);
     case "awaiting-input-item":
       return (await unfinishedItems(context, ["awaiting_input"])).map(itemLine);
+    case "done-item":
+      return (await finishedItems(context, "done")).map(itemLine);
     case "product":
       return productLines(context);
     default:

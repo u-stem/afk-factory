@@ -17,7 +17,7 @@ export type Choice = {
  * サーバーから引く候補の種類。
  *
  * `item` は終わっていない項目の番号、`canceled-item` は中止した項目の番号、
- * `retryable-item` はやり直せる(失敗か中止の)項目の番号、`in-review-item` は確認待ちの項目の番号、`awaiting-input-item` は入力待ちの項目の番号、`product` はプロダクトの名前である。
+ * `retryable-item` はやり直せる(失敗か中止の)項目の番号、`in-review-item` は確認待ちの項目の番号、`awaiting-input-item` は入力待ちの項目の番号、`done-item` は完了した項目の番号、`product` はプロダクトの名前である。
  */
 export type DynamicKind =
   | "item"
@@ -25,6 +25,7 @@ export type DynamicKind =
   | "retryable-item"
   | "in-review-item"
   | "awaiting-input-item"
+  | "done-item"
   | "product";
 
 /**

@@ -9,6 +9,7 @@
  * `--port <n>` を足すと、そのポートで待ち受ける。止めるときは、通常の実行と同じ片付けをする。
  * 画面で console.error が出たら失敗する。
  * 仕組みと使い方は docs/development/ui-check.md にある。
+ * 撮影は重いので、ほかの重い実行と同時には流さない(docs/development/testing.md の「重い実行の順番待ち」)。
  */
 
 import { Database } from "bun:sqlite";
@@ -18,10 +19,13 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { parseArgs } from "node:util";
 
+import { enterHeavyRun } from "@tools/run-queue/heavy-run";
+
 import { ACCENT_STORAGE_KEY } from "@/client/lib/accent";
 import { THEME_STORAGE_KEY } from "@/client/lib/theme";
 
 import { seedAuditHistoryAt } from "./audit-fixtures";
+import { seedAuditableItemAt } from "./auditable-fixtures";
 import {
   compareImages,
   compareShapes,
@@ -556,6 +560,13 @@ if (
   throw new Error(`Baseline folder not found: ${baselineDir}`);
 }
 
+// 重い実行は、マシン全体で1つずつ流す。待つ仕組みは tools/run-queue/ にある。
+// 鍵は、プロセスが終わるときに自動で返る。`--serve` だけは、見本の流れが終わったところで返す。
+const lease = await enterHeavyRun({
+  label: ["ui-check", ...Bun.argv.slice(2)].join(" "),
+  cwd: REPO_ROOT,
+});
+
 const outDir = join(
   REPO_ROOT,
   ".ui-check",
@@ -663,6 +674,10 @@ try {
   };
   const seedAuditHistory = () => seedAuditHistoryAt(databasePath, new Date());
   const seedStatsHistory = () => seedStatsHistoryAt(databasePath, new Date());
+  const seedAuditableItem = (target: {
+    readonly productId: string;
+    readonly repository: string;
+  }) => seedAuditableItemAt(databasePath, new Date(), target);
   if (serveMode !== undefined) {
     // 撮らずに、見本を流したままのサーバーを起動しておく。修正の実行を進行中にする `startRevision` は呼ばない。
     // 呼ぶと `running` を一時停止するので、ほかの画面の状態が変わってしまう。
@@ -673,9 +688,12 @@ try {
       markAsAudit,
       seedAuditHistory,
       seedStatsHistory,
+      seedAuditableItem,
     });
     // 見本の流れで、外へ出ようとした通信があれば、見本を使わせずに失敗にする。
     assertNoOutsideRequests(guard);
+    // 見本を起こしたまま人が見る間は、長く続く。ほかの重い実行を待たせないよう、流し終えたところで返す。
+    lease.release();
     for (const line of formatServeReport(result.url, seededPaths(result.ids))) {
       console.log(line);
     }
@@ -707,6 +725,7 @@ try {
           markAsAudit,
           seedAuditHistory,
           seedStatsHistory,
+          seedAuditableItem,
         });
         url = result.url;
         seeded = result.ids;

@@ -1,0 +1,37 @@
+import { type CommandSpec, type ParsedArgs, takeOne } from "@/cli/command";
+import { itemNotFound } from "@/cli/commands/shared";
+import { type Context, println } from "@/cli/context";
+import { failure } from "@/cli/errors";
+import { createItemResolver, nameOf } from "@/cli/resolve";
+import { AUDIT_REQUEST_CONFLICT_TEXTS } from "@/shared/action-conflict-text";
+
+async function run(args: ParsedArgs, context: Context): Promise<void> {
+  const ref = takeOne(requestAuditCommand, args.positionals);
+  const item = await createItemResolver(context.api).resolve(ref);
+  const result = await context.api.requestAudit(item.id);
+  switch (result.kind) {
+    case "not_found":
+      throw itemNotFound();
+    case "conflict":
+      throw failure(
+        AUDIT_REQUEST_CONFLICT_TEXTS[result.reason],
+        `何も足していません。afkctl show ${item.number} で今の状態を読んでください。`,
+      );
+    case "ok":
+      println(
+        context,
+        `${nameOf(item)}の PR の監査を #${result.number} として足しました。`,
+      );
+  }
+}
+
+/** 完了した項目の、マージした PR の監査を、人が頼むコマンド。 */
+export const requestAuditCommand: CommandSpec = {
+  name: "request-audit",
+  group: "状態を変える",
+  summary: "完了した項目の、マージした PR の監査を頼む",
+  positionals: [{ name: "項目", candidates: "done-item" }],
+  options: {},
+  examples: [["afkctl request-audit 16", "16 番の項目の PR を監査する"]],
+  run,
+};

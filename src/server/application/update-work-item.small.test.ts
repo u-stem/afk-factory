@@ -152,6 +152,8 @@ function setUp(
     listStartCandidates: () => [],
     countByStatus: () => 0,
     countUnfinishedBySource: () => 0,
+    markPatternJudged: () => false,
+    chooseRoutedPattern: () => false,
     startRevision: () => false,
     parkForInput: () => false,
     startContinuation: () => false,
@@ -335,6 +337,9 @@ describe("createUpdateWorkItem", () => {
           repository: null,
           causedBy: null,
           pattern: null,
+          patternChosenBy: null,
+          patternReason: null,
+          patternJudgedAt: null,
           updatedAt: NOW,
         },
       },
@@ -348,6 +353,90 @@ describe("createUpdateWorkItem", () => {
 
     expect(updates.map((update) => update.values.pattern)).toEqual([
       "design_first",
+    ]);
+  });
+
+  test("records the human as the chooser of the pattern", () => {
+    const { updateWorkItem, updates } = setUp();
+
+    updateWorkItem("item-a", { pattern: "design_first" });
+
+    expect(updates.map((update) => update.values.patternChosenBy)).toEqual([
+      "human",
+    ]);
+  });
+
+  test("writes the default pattern as the human choice even when nothing else changes", () => {
+    const { updateWorkItem, updates } = setUp();
+
+    updateWorkItem("item-a", { pattern: "implementation" });
+
+    expect(updates.map((update) => update.values.patternChosenBy)).toEqual([
+      "human",
+    ]);
+  });
+
+  test("writes nothing when the human already chose the same pattern", () => {
+    const { updateWorkItem, updates } = setUp({
+      ...ITEM,
+      patternChosenBy: "human",
+    });
+
+    updateWorkItem("item-a", { pattern: "implementation" });
+
+    expect(updates).toEqual([]);
+  });
+
+  test("clears the choice of the factory when the title changes", () => {
+    const { updateWorkItem, updates } = setUp({
+      ...ITEM,
+      pattern: "requirements_first",
+      patternChosenBy: "factory",
+      patternReason: "The done condition is unclear.",
+    });
+
+    updateWorkItem("item-a", { title: "New title" });
+
+    expect(
+      updates.map(({ values }) => [
+        values.pattern,
+        values.patternChosenBy,
+        values.patternReason,
+      ]),
+    ).toEqual([[null, null, null]]);
+  });
+
+  test("writes nothing when the same pattern is sent to an item that runs", () => {
+    const { updateWorkItem, updates } = setUp(
+      {
+        ...ITEM,
+        status: "running",
+        pattern: "requirements_first",
+        patternChosenBy: "factory",
+      },
+      "running",
+    );
+
+    updateWorkItem("item-a", { pattern: "requirements_first" });
+
+    expect(updates).toEqual([]);
+  });
+
+  test("keeps the choice of the factory when the item runs", () => {
+    const { updateWorkItem, updates } = setUp(
+      {
+        ...ITEM,
+        status: "running",
+        pattern: "requirements_first",
+        patternChosenBy: "factory",
+      },
+      "running",
+    );
+
+    updateWorkItem("item-a", { title: "New title" });
+
+    expect(updates.map((update) => update.values.patternChosenBy)).toEqual([
+      "factory",
     ]);
   });
 
