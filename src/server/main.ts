@@ -260,6 +260,10 @@ import {
   createRequestableWatcher,
   createWatcher,
 } from "@/server/infrastructure/watcher";
+import {
+  runWatchersOnce,
+  scheduleWatchers,
+} from "@/server/infrastructure/watcher-schedule";
 import { createAgentMcp } from "@/server/presentation/agent-mcp";
 import { createAgentTelemetry } from "@/server/presentation/agent-telemetry";
 import { type ApiUseCases, createApi } from "@/server/presentation/api";
@@ -289,6 +293,9 @@ const DATABASE_SLOT = Symbol.for("afk-factory.database");
 // 前の評価で始めた掃除の予定を止める関数を、ここに置く。
 // 残すと、閉じた接続で掃除が走り続け、評価し直すたびに予定が増えるため。
 const PURGE_SLOT = Symbol.for("afk-factory.purge");
+
+// 見張りと掃除の、間隔のタイマー。
+const intervalTimers = { set: setInterval, clear: clearInterval };
 
 // 削除から 30 日を過ぎた行を消す間隔。サーバーと DB は1つのプロセスなので、別のジョブは立てない。
 const PURGE_INTERVAL_MS = 24 * 60 * 60 * 1000;
@@ -2060,8 +2067,13 @@ function purge() {
   watchCleanUp();
 }
 
-const purgeTimer = setInterval(purge, PURGE_INTERVAL_MS);
-Reflect.set(globalThis, PURGE_SLOT, () => clearInterval(purgeTimer));
+// 掃除の予定は、見張りの表(`runnerWatchers`)に入れない。止める範囲が違い、前の評価では `PURGE_SLOT` で別に止めるため。
+const purgeWatchers = [{ run: purge, everyMs: PURGE_INTERVAL_MS }];
+Reflect.set(
+  globalThis,
+  PURGE_SLOT,
+  scheduleWatchers(purgeWatchers, intervalTimers),
+);
 
 const watchStart = createWatcher("start the next work item", () =>
   gitTurn(async () => {
@@ -2229,55 +2241,29 @@ createPauseInterruptedRuns({
   cleanups: runCleanupRepository,
   clock: systemClock,
 })();
-// 起動時の完全な削除と片付けは、一時停止の後に流す。失敗にした実行の片付けの予定も、この回で片付けるため。
-purge();
-watchStart();
-watchPullRequests();
-watchComments();
-watchReplies();
-issueIntakeWatcher.tick();
-pullRequestReviewWatcher.tick();
-watchMergedPullRequests();
-watchImprovementProposals();
-watchMergedAudit();
-const startTimer = setInterval(watchStart, START_INTERVAL_MS);
-const pullRequestTimer = setInterval(
-  watchPullRequests,
-  PULL_REQUEST_INTERVAL_MS,
-);
-const commentTimer = setInterval(watchComments, COMMENT_INTAKE_INTERVAL_MS);
-const replyTimer = setInterval(watchReplies, REPLY_POST_INTERVAL_MS);
-const issueIntakeTimer = setInterval(
-  issueIntakeWatcher.tick,
-  ISSUE_INTAKE_INTERVAL_MS,
-);
-const pullRequestReviewTimer = setInterval(
-  pullRequestReviewWatcher.tick,
-  PULL_REQUEST_REVIEW_INTERVAL_MS,
-);
-const postMergeTimer = setInterval(
-  watchMergedPullRequests,
-  POST_MERGE_INTERVAL_MS,
-);
-const improvementProposalTimer = setInterval(
-  watchImprovementProposals,
-  IMPROVEMENT_PROPOSAL_INTERVAL_MS,
-);
-const mergedAuditTimer = setInterval(
-  watchMergedAudit,
-  MERGED_AUDIT_INTERVAL_MS,
-);
+// 見張りの表。最初の1回、間隔のタイマー、止めることを、すべてこの表から決める。
+// 見張りは、ここに足せば、起動で流れ、間隔で流れ、評価し直すときに止まる。表の外にタイマーを置かない。
+// `watchCleanUp` は、自分のタイマーを持たない。掃除(`purge`)と、実行が終わる回から呼ぶため。
+const runnerWatchers = [
+  { run: watchStart, everyMs: START_INTERVAL_MS },
+  { run: watchPullRequests, everyMs: PULL_REQUEST_INTERVAL_MS },
+  { run: watchComments, everyMs: COMMENT_INTAKE_INTERVAL_MS },
+  { run: watchReplies, everyMs: REPLY_POST_INTERVAL_MS },
+  { run: issueIntakeWatcher.tick, everyMs: ISSUE_INTAKE_INTERVAL_MS },
+  {
+    run: pullRequestReviewWatcher.tick,
+    everyMs: PULL_REQUEST_REVIEW_INTERVAL_MS,
+  },
+  { run: watchMergedPullRequests, everyMs: POST_MERGE_INTERVAL_MS },
+  { run: watchImprovementProposals, everyMs: IMPROVEMENT_PROPOSAL_INTERVAL_MS },
+  { run: watchMergedAudit, everyMs: MERGED_AUDIT_INTERVAL_MS },
+];
+// 起動時の完全な削除と片付けは、一時停止の後に、ほかの見張りより先に流す。失敗にした実行の片付けの予定も、この回で片付けるため。
+runWatchersOnce([...purgeWatchers, ...runnerWatchers]);
+const stopRunnerTimers = scheduleWatchers(runnerWatchers, intervalTimers);
 Reflect.set(globalThis, RUNNER_SLOT, () => {
   stopped = true;
-  clearInterval(startTimer);
-  clearInterval(pullRequestTimer);
-  clearInterval(commentTimer);
-  clearInterval(replyTimer);
-  clearInterval(issueIntakeTimer);
-  clearInterval(pullRequestReviewTimer);
-  clearInterval(postMergeTimer);
-  clearInterval(improvementProposalTimer);
-  clearInterval(mergedAuditTimer);
+  stopRunnerTimers();
   control.stopAll();
   registry.stopAll();
 });
