@@ -84,15 +84,16 @@ const CONFLICT = noBody({ ok: false, reason: "conflict" } as const);
 const STALE = noBody({ ok: false, reason: "stale" } as const);
 
 // 400。本文の `errors` が、欄ごとの誤り。
+// 本文が `null` や `{}` など、`errors` の並びを持たないときは、`server` にする。
 const invalidOf = toFieldErrors<ApiFieldError>;
 
 // 409。本文を、操作ごとの読み方(`read`)で、断られ方にする。JSON として読めない本文は、`server` にする。
-function conflictBy<Conflict>(read: (payload: unknown) => Conflict) {
+function strictConflictBy<Conflict>(read: (payload: unknown) => Conflict) {
   return (payload: unknown) =>
     ({ ok: false, reason: "conflict", conflict: read(payload) }) as const;
 }
 
-// 409。`conflictBy` と同じだが、JSON として読めない本文は、`read` に undefined を渡して断られ方にする。
+// 409。`strictConflictBy` と同じだが、JSON として読めない本文は、`read` に undefined を渡して断られ方にする。
 // 読み直せば今の状態が出るので、断られ方は、読めなくても決められる。
 function tolerantConflictBy<Conflict>(read: (payload: unknown) => Conflict) {
   return tolerant(
@@ -743,7 +744,7 @@ export async function requestChanges(
       400: invalidOf,
       404: NOT_FOUND,
       // 本文が JSON として読めなければ `server` にする。読めても、`null` のようにオブジェクトでないことがある。
-      409: conflictBy(requestConflictReasonOf),
+      409: strictConflictBy(requestConflictReasonOf),
     },
   );
 }
@@ -785,7 +786,7 @@ export async function requestConflictResolution(
       204: DONE,
       400: unexpectedStatus,
       404: NOT_FOUND,
-      409: conflictBy(resolutionConflictReasonOf),
+      409: strictConflictBy(resolutionConflictReasonOf),
     },
   );
 }
@@ -822,6 +823,16 @@ export type CloseAndRetryResult = ClosePullRequestResult<CloseAndRetryConflict>;
 export type CloseAndCancelResult =
   ClosePullRequestResult<CloseAndCancelConflict>;
 
+// 503。gh が閉じられなかった。理由を読めない本文では、何が起きたか分からない。
+// 閉じていないとは言わず、サーバーの失敗にする。
+const closeFailed = tolerant(
+  (payload: unknown) =>
+    ({
+      ok: false,
+      reason: closeFailureCodeOf(payload) ?? "server",
+    }) as const,
+);
+
 // PR を閉じる操作の表。409 の断られ方は、操作ごとの読み方(`readConflict`)で読む。
 function closeRules<Conflict>(readConflict: (payload: unknown) => Conflict) {
   return {
@@ -830,14 +841,7 @@ function closeRules<Conflict>(readConflict: (payload: unknown) => Conflict) {
     404: NOT_FOUND,
     // JSON として読めなければ、閉じる前に断られたものとして扱う。読み直すので、今の状態が出る。
     409: tolerantConflictBy(readConflict),
-    // 本文を読めないときは、何が起きたか分からない。閉じていないとは言わず、サーバーの失敗にする。
-    503: tolerant(
-      (payload: unknown) =>
-        ({
-          ok: false,
-          reason: closeFailureCodeOf(payload) ?? "server",
-        }) as const,
-    ),
+    503: closeFailed,
   };
 }
 
