@@ -75,6 +75,15 @@ export type ToollessJudgementSpec<Answer> = {
   readonly purpose: LaunchPurpose;
   /** 頼む文を作る。起こすと決まってから、1回だけ呼ぶ。 */
   readonly prompt: () => string;
+  /**
+   * 起こす前に、1回だけ呼ぶ。偽を返すと、起こさずに `failed` を返す(診断の名前は `not_started`)。
+   *
+   * 呼ぶのは、ログインと利用の上限を見て、使えると分かった後で、使い捨ての場所を作る前である。
+   * 使えない理由で断った判断には呼ばない。呼ぶ側が、起こすと決めた印を書くために使う。
+   * 呼んだ後の失敗(場所、拡張、エージェントの失敗)は、印を書いた後の失敗になる。
+   * 省くと、呼ばない。
+   */
+  readonly beforeLaunch?: () => boolean;
   readonly format: JudgementFormat<Answer>;
   /** 1回の判断が使える金額と時間。実行の上限とは別である。 */
   readonly limits: {
@@ -163,6 +172,7 @@ const DETAIL_LOG_LENGTH = 500;
  *
  * 起こす前に、ログインと利用の上限を、着手と同じ読み出しで見る。自動進行の入切と、PR の確認待ちの上限は見ない。人が頼んだ作業なので。
  * 使えない理由があれば、起こさずにその理由を返す。
+ * 使えると分かったら、起こす前に `beforeLaunch` を呼ぶ。偽が返れば、起こさずに返す。
  * 止める合図が出ていたら、時間のかかる読み出しの前と後で、起こさずに返す。頼んだ側は、もう答えを待っていない。
  * 新しいセッションとして起こし、記録は残さない。実行ではないので、作業ログにも実行の記録にも数えない。
  * 場所は、起動のたびに別に作り、どの終わり方でも消す。同じ判断を同時に走らせるかどうかは、呼ぶ側が決める。
@@ -184,6 +194,9 @@ export async function judgeWithoutTools<Answer>(
   }
   // ログインの読み出しは、10秒ほどかかることがある。その間に、頼んだ側が諦めているかもしれない。
   if (signal.aborted) return notJudged("failed", untracedOutcome("aborted"));
+  if (spec.beforeLaunch?.() === false) {
+    return notJudged("failed", untracedOutcome("not_started"));
+  }
   const space = await deps.scratch.open();
   try {
     const merged = mergeExtensions([deps.factoryStage]);

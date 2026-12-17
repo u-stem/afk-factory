@@ -613,6 +613,103 @@ describe("judgeWithoutTools", () => {
     });
   });
 
+  describe("the hook before the launch", () => {
+    test("is called once when the agent can be launched", async () => {
+      let called = 0;
+      const { judge } = setup();
+
+      await judge({
+        ...SPEC,
+        beforeLaunch: () => {
+          called += 1;
+          return true;
+        },
+      });
+
+      expect(called).toBe(1);
+    });
+
+    test("is called before the scratch folder is opened", async () => {
+      let openedAtCall = -1;
+      const { judge, calls } = setup();
+
+      await judge({
+        ...SPEC,
+        beforeLaunch: () => {
+          openedAtCall = calls.opened;
+          return true;
+        },
+      });
+
+      expect(openedAtCall).toBe(0);
+    });
+
+    test("lets the agent judge when it returns true", async () => {
+      const { judge } = setup();
+
+      expect(
+        (await judge({ ...SPEC, beforeLaunch: () => true })).result.kind,
+      ).toBe("judged");
+    });
+
+    test("does not launch the agent when it returns false", async () => {
+      const { judge, calls } = setup();
+
+      await judge({ ...SPEC, beforeLaunch: () => false });
+
+      expect([calls.opened, calls.requests.length]).toEqual([0, 0]);
+    });
+
+    test("answers failed and traces not_started when it returns false", async () => {
+      const { judge } = setup();
+
+      expect(await judge({ ...SPEC, beforeLaunch: () => false })).toEqual({
+        result: { kind: "failed" },
+        trace: untracedOutcome("not_started"),
+      });
+    });
+
+    test.each([
+      ["not logged in", { login: { loggedIn: false, expiresAt: null } }],
+      ["usage limited", { lastRateLimit: REJECTED }],
+    ] satisfies [string, Setup][])(
+      "is not called when the agent cannot be launched (%s)",
+      async (_case, options) => {
+        let called = 0;
+        const { judge } = setup(options);
+
+        await judge({
+          ...SPEC,
+          beforeLaunch: () => {
+            called += 1;
+            return true;
+          },
+        });
+
+        expect(called).toBe(0);
+      },
+    );
+
+    test("is not called when the signal came out while the login was read", async () => {
+      let called = 0;
+      const controller = new AbortController();
+      const { judge } = setup({ onLogin: () => controller.abort() });
+
+      await judge(
+        {
+          ...SPEC,
+          beforeLaunch: () => {
+            called += 1;
+            return true;
+          },
+        },
+        controller.signal,
+      );
+
+      expect(called).toBe(0);
+    });
+  });
+
   describe("a signal that is already out", () => {
     test("does not read the login when the signal is out before the call", async () => {
       const { judge, calls } = setup();
