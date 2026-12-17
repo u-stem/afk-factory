@@ -19,6 +19,7 @@ import { displayWidth } from "@/cli/lib/text";
 import { renderDetail } from "@/cli/render/show";
 import type { ReplyPost } from "@/shared/api-types";
 import type { FlowPattern } from "@/shared/flow-pattern";
+import { postMergeBandText } from "@/shared/post-merge-text";
 
 const PLAIN: RenderEnv = {
   style: createStyle(false),
@@ -1175,6 +1176,36 @@ describe("renderDetail", () => {
       );
     });
 
+    test.each([
+      ["failed", postMergeBandText("ci_failed")],
+      ["pending", postMergeBandText("ci_pending")],
+    ] as const)(
+      "tells what happened and what to do after the CI %s, as the band of the screen does",
+      (postMerge, text) => {
+        const lines = show(
+          detail({ number: 16, status: "merge_checking", postMerge }),
+          [MERGED_RUN],
+          [],
+          PLAIN,
+        );
+
+        expect(lines).toContain(`            ${text}`);
+      },
+    );
+
+    test("says nothing more than the row while the CI is only awaited", () => {
+      const lines = show(
+        detail({ number: 16, status: "merge_checking", postMerge: "waiting" }),
+        [MERGED_RUN],
+        [],
+        PLAIN,
+      );
+
+      expect(lines.some((line) => line.includes("完了にしてください"))).toBe(
+        false,
+      );
+    });
+
     test("does not tell how to finish an item that only waits for the CI", () => {
       const lines = show(
         detail({ number: 16, status: "merge_checking", postMerge: "waiting" }),
@@ -2316,12 +2347,14 @@ describe("renderDetail", () => {
           | "review_comment"
           | "review"
           | "issue_comment"
-          | "review_finding";
+          | "review_finding"
+          | "auto_conflict";
         body: string;
         github?: Place | null;
         finding?: Finding;
       }[],
       findingHold: "setting_off" | "review_off" | "label_gone" | null = null,
+      willStart = true,
     ) {
       return detail({
         status: "in_review",
@@ -2335,7 +2368,7 @@ describe("renderDetail", () => {
             reply: null,
           })),
           requestedAt: REQUESTED_AT,
-          willStart: true,
+          willStart,
           findingHold,
         },
       });
@@ -2500,6 +2533,34 @@ describe("renderDetail", () => {
       const lines = show(waiting([finding], hold), [run()], [], PLAIN);
 
       expect(requestOf(lines)[2]).toBe(`  ${text}`);
+    });
+
+    test("says that the resolution of the conflict does not start when the factory queued it", () => {
+      const lines = show(
+        waiting(
+          [{ kind: "auto_conflict", body: "b", github: null }],
+          null,
+          false,
+        ),
+        [run()],
+        [],
+        PLAIN,
+      );
+
+      expect(requestOf(lines)[2]).toBe(
+        "  ファクトリーが並べた衝突の解消は今は始まりません",
+      );
+    });
+
+    test("says nothing about the wait when the resolution of the conflict starts", () => {
+      const lines = show(
+        waiting([{ kind: "auto_conflict", body: "b", github: null }]),
+        [run()],
+        [],
+        PLAIN,
+      );
+
+      expect(lines.join("\n")).not.toContain("今は始まりません");
     });
 
     test("says nothing about a hold when the request is not held", () => {

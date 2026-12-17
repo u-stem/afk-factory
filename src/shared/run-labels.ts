@@ -326,23 +326,35 @@ export function revisionStateOf(
   run: Pick<WorkItemRunSummary, "originRunId" | "result"> | null | undefined,
 ): RevisionState | undefined {
   if (item.status !== "in_review") return undefined;
-  if (item.changeRequestQueued) {
-    switch (item.changeRequestWait) {
-      case "auto_run":
-        return "waiting_auto_run";
-      case "resolution":
-        return "waiting_resolution";
-      case "finding_off":
-        return "waiting_finding_off";
-      case "finding_review_off":
-        return "waiting_finding_review_off";
-      case "finding_label":
-        return "waiting_finding_label";
-      case undefined:
-        return "queued";
-    }
-  }
+  if (item.changeRequestQueued) return queuedStateOf(item.changeRequestWait);
   return isRevisionRun(run) && run?.result === "failed" ? "failed" : undefined;
+}
+
+// 並んでいる依頼の状態。始まらずに待っているもの(`changeRequestWaitOf`)があれば、待っているものを言う。
+function queuedStateOf(wait: ChangeRequestWait | undefined): RevisionState {
+  switch (wait) {
+    case "auto_run":
+      return "waiting_auto_run";
+    case "resolution":
+      return "waiting_resolution";
+    case "finding_off":
+      return "waiting_finding_off";
+    case "finding_review_off":
+      return "waiting_finding_review_off";
+    case "finding_label":
+      return "waiting_finding_label";
+    case undefined:
+      return "queued";
+  }
+}
+
+/**
+ * 並んでいる依頼が、始まらずに待っているものの、詳細の知らせの帯の文。画面の帯と、`afkctl show` の「修正依頼」の節が、同じ文を使う。
+ *
+ * @param wait 待っているもの(`changeRequestWaitOf`)。
+ */
+export function changeRequestWaitText(wait: ChangeRequestWait): string {
+  return revisionNoticeText(queuedStateOf(wait));
 }
 
 /**

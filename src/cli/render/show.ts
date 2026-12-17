@@ -38,7 +38,11 @@ import {
 import { INVESTIGATION_REPORT_HEADINGS } from "@/shared/investigation-report-text";
 import { issueChangeHint } from "@/shared/issue-change-text";
 import { modelsText } from "@/shared/model-text";
-import { postMergeValue } from "@/shared/post-merge-text";
+import {
+  postMergeBandText,
+  postMergeProblemOfState,
+  postMergeValue,
+} from "@/shared/post-merge-text";
 import {
   PRE_PR_REVIEW_LABEL,
   prePrReviewResultWithNote,
@@ -46,6 +50,7 @@ import {
 import { pullRequestConflictNotice } from "@/shared/pull-request-conflict-text";
 import { replyPostLine, threadResolveLine } from "@/shared/reply-post-text";
 import {
+  changeRequestWaitOf,
   commentIntakeNotice,
   entrySourceWords,
   entryText,
@@ -79,6 +84,7 @@ import {
 import { riskLine } from "@/shared/risk-tier-text";
 import {
   attemptText,
+  changeRequestWaitText,
   confidenceLabelText,
   doneReasonText,
   failureText,
@@ -89,7 +95,6 @@ import {
   REPORT_UNREADABLE_TEXT,
   rereviewPendingText,
   revisionMarkOf,
-  revisionNoticeText,
   runResultLabelOf,
 } from "@/shared/run-labels";
 import { issueReference, sourceLabel } from "@/shared/source-label";
@@ -171,6 +176,12 @@ function attributes(
   }
   add(LABELS.status, STATUS_LABELS[detail.status]);
   // 状態の下に、段階と経った時間、着手できない理由などを添える。確認待ちとマージ後の CI 待ちの PR は、PR の行と「マージ後」の行に出る。
+  // 画面の詳細の知らせの帯(`stallBandTextOf`)と同じ事実を、端末の書き方で言う。次の違いは、意図したものである。
+  // - 答えた後の入力待ちは、一覧の行の短い文を出す。帯の長い文は、「入力」の節にある
+  // - 確認待ちは、ここに出さない。PR の衝突は「PR が」の節に、修正依頼の待ちは「修正依頼」の節に出る
+  // - マージ後の CI の問題は、ここではなく「マージ後」の行の下に出る
+  // - 調査とレビューの確認待ちは、帯を持たない画面と違い、結果が出たことを1行で言う。結果のタブへ行く手がかりになる
+  // - 並べる順は、画面と違う。着手できない理由、完了の理由、再レビュー待ちは、状態が重ならないので、順は結果に効かない
   const run = currentRunOf(detail.status, runs);
   const note =
     detail.status === "in_review" || detail.status === "merge_checking"
@@ -213,6 +224,14 @@ function attributes(
   // CI が失敗したか終わらないときは、人が確かめて完了にできるので、完了にするコマンドを添える。
   if (detail.postMerge !== null) {
     add(LABELS.postMerge, postMergeValue(detail.postMerge));
+    // CI が失敗したか終わらないときは、画面の知らせの帯と同じ文で、起きたことと、人がすることを言う。
+    const problem = postMergeProblemOfState(detail.status, detail.postMerge);
+    if (problem !== null) {
+      pairs.push([
+        { text: "" },
+        { text: postMergeBandText(problem), paint: style.dim },
+      ]);
+    }
     // 完了にする実行は、PR を作った実行である。修正の実行の後は、今の実行とは別になる。
     const confirmRun = runs.find((item) => item.id === detail.confirmRunId);
     if (confirmRun !== undefined) {
@@ -321,20 +340,6 @@ function entryHeader(entry: Entry, env: RenderEnv): string[] {
   return [`  ${env.style.dim(parts.join(" · "))}`];
 }
 
-// レビューの指摘だけの依頼を、始めない理由の文。画面の知らせの帯と同じ文である。
-function findingHoldText(
-  hold: "setting_off" | "review_off" | "label_gone",
-): string {
-  switch (hold) {
-    case "setting_off":
-      return revisionNoticeText("waiting_finding_off");
-    case "review_off":
-      return revisionNoticeText("waiting_finding_review_off");
-    case "label_gone":
-      return revisionNoticeText("waiting_finding_label");
-  }
-}
-
 /**
  * 並んでいる修正依頼の節。依頼した時刻と、中身を出す。
  *
@@ -352,6 +357,7 @@ function changeRequestLines(detail: Detail, env: RenderEnv): string[] {
     env.timeZone,
   );
   const { entries } = changeRequest;
+  const wait = changeRequestWaitOf(changeRequest, undefined);
   const body =
     hasGithubEntry(entries) || hasFindingEntry(entries)
       ? entries.flatMap((entry, index) => [
@@ -367,10 +373,11 @@ function changeRequestLines(detail: Detail, env: RenderEnv): string[] {
   return [
     style.bold("修正依頼"),
     `  ${style.dim(`順番待ち · ${at}に依頼`)}`,
-    // レビューの指摘だけの依頼を、始めない理由。
-    ...(changeRequest.findingHold === null
+    // 依頼が始まらずに待っているときは、その理由を、画面の知らせの帯と同じ文で言う。
+    // 自動進行が切れているための待ち(`auto_run`)は、端末が自動進行の入切を読まないので、ここでは言えない。
+    ...(wait === undefined
       ? []
-      : [`  ${style.dim(findingHoldText(changeRequest.findingHold))}`]),
+      : [`  ${style.dim(changeRequestWaitText(wait))}`]),
     ...body,
     // 取り下げたコメントは、受け取り直さない。取り下げる前に、読めるようにする。
     ...(hasGithubEntry(entries)

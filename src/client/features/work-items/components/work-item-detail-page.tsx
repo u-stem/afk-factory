@@ -1139,6 +1139,7 @@ function WorkItemDetailView({
   const risk = currentRiskOf(item.status, runs);
   // 変更不要で完了にした項目と、PR が終わって完了にしたレビューの項目は、進まない理由を持たない。完了の理由を、同じ帯に出す(`doneReasonText`)。一覧の行は変えない。
   // 再レビューを待つ待機中のレビューの項目も、進まない理由を持たない。待っていることを、同じ帯に出す(`rereviewPendingText`)。
+  // `afkctl show` の「状態」の下の文と同じ事実を、画面の帯の書き方で言う。端末との違いは、`cli/render/show.ts` の `attributes` の注に書いてある。
   const stallReason = stallBandTextOf(itemWithRun, now);
   const stallText =
     stallReason ?? doneReasonText(item) ?? rereviewPendingText(item);

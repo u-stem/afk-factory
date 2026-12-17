@@ -1046,7 +1046,10 @@
   - 理由に対応する文書を持つ
   - 「再開」を求めていない
   - 決め方の SSOT は、次にある
-    - `src/client/features/work-items/lib/gate-review.ts` の `gateOf`
+    - `src/shared/gate-review.ts` の `gateOf`
+  - `afkctl show` の承認の案内も、同じ `gateOf` で決める
+    - 4つの条件を満たさない一時停止には、案内を出さない
+    - 承認は、この条件のときだけ、サーバーが受け付けるためである
 - 見出しは、要件が「要件の確認」、設計が「設計の確認」
 - 見出しの下に、文書を開いた形で出す
   - 中身は、回の文書の行を開いたときと同じである（下の「要件と設計の行」と、`GateDocumentContent`）
