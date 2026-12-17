@@ -234,6 +234,28 @@ NODE_ENV=production PORT=23999 \
 - 数と単位は、続けて書く（「3日」「3時間」）
   - 決まりは `docs/development/writing.md` の「全角と半角の間にスペースを置く」にある
 
+## 偽物と本物のつなぎ
+
+`bun ui-check` の流れと偽物が、本物とずれないための結び方である。
+CI は `bun ui-check` を流さないので、型とテストで落とす。
+
+- 流れが API を呼ぶ道は、型で結ぶ
+  - `tools/ui-check/api.ts` が、`AppType` から導いたクライアントを作る
+  - ルートの名前、本文、応答の項目が変わると、型検査が落ちる
+- 偽の `gh` は、問い合わせの文を、本物の文との完全一致で見分ける
+  - 文は、本物のアダプター（`src/server/infrastructure/gh/`）が export する
+  - 使うのが `tools/` だけなので、export には `@public` を付ける
+    - knip は `tools/ui-check/` を入口に数えないため
+  - どの文も、見分けの1つにしか当たらない
+  - `tools/ui-check/fake-gh-queries.small.test.ts` が、それを確かめる
+  - アダプターが問い合わせを足して export すると、同じテストが落ちる
+- 偽の `gh` の答えは、本物のアダプターに読ませて確かめる
+  - 本物のアダプターを、偽の `gh` に向けて動かす
+  - 答えの形がずれると、アダプターが断るので、テストが落ちる
+  - テストは、次の2つのファイルにある
+    - `tools/ui-check/fakes.medium.test.ts`
+    - `tools/ui-check/fakes-contract.medium.test.ts`
+
 ## 文書の書き方
 
 `tools/doc-check/textlint.medium.test.ts` が、文書の書き方が決まりに合っているかを確かめる。
