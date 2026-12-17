@@ -1,6 +1,5 @@
 import { describe, expect, test } from "bun:test";
 
-import type { ReactNode } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 
 import type { WorkItemKind } from "@/client/features/work-items/api/work-items-api";
@@ -269,7 +268,7 @@ describe("the choice to leave it to the factory", () => {
   function renderWithChoice(
     checked: boolean,
     value: FlowPattern | null = null,
-    extra: { readonly describedBy?: string; readonly below?: ReactNode } = {},
+    extra: { readonly note?: string } = {},
   ): string {
     return renderToStaticMarkup(
       <FlowList
@@ -320,21 +319,40 @@ describe("the choice to leave it to the factory", () => {
     expect(/<label\b[^>]*for="([^"]*)"/.exec(html)?.[1]).toBe(id);
   });
 
-  test("describes the choice by what the caller passes", () => {
+  test("writes the note on the same row as the name, after it", () => {
     expect(
-      checkboxTagsOf(renderWithChoice(true, null, { describedBy: "hint" }))[0],
-    ).toContain('aria-describedby="hint"');
+      textOf(renderWithChoice(true, null, { note: "着手の前に選びます" })),
+    ).toContain("ファクトリーに任せる着手の前に選びます");
   });
 
-  test("describes the choice by nothing when the caller passes nothing", () => {
-    expect(checkboxTagsOf(renderWithChoice(true))[0]).not.toContain(
-      "aria-describedby",
+  test("keeps the note out of the list so that the rows do not move", () => {
+    expect(
+      textOf(
+        renderWithChoice(true, null, { note: "着手の前に選びます" }).split(
+          "<ol",
+        )[0] ?? "",
+      ),
+    ).toContain("着手の前に選びます");
+  });
+
+  test("writes the note in a muted colour", () => {
+    expect(
+      renderWithChoice(true, null, { note: "着手の前に選びます" }),
+    ).toMatch(
+      /-note"[^>]*text-muted-foreground|text-muted-foreground[^>]*-note"/,
     );
   });
 
-  test("puts what the caller passes under the choice and above the list", () => {
-    expect(renderWithChoice(true, null, { below: <p>hint text</p> })).toMatch(
-      /ファクトリーに任せる.*<p>hint text<\/p>.*<ol/,
+  test("describes the choice by the note", () => {
+    const html = renderWithChoice(true, null, { note: "着手の前に選びます" });
+    const noteId = /<span[^>]*\sid="([^"]*-note)"/.exec(html)?.[1];
+
+    expect(checkboxTagsOf(html)[0]).toContain(`aria-describedby="${noteId}"`);
+  });
+
+  test("describes the choice by nothing when there is no note", () => {
+    expect(checkboxTagsOf(renderWithChoice(true))[0]).not.toContain(
+      "aria-describedby",
     );
   });
 

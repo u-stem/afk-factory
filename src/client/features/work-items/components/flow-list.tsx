@@ -1,6 +1,8 @@
 import { ArrowRightIcon } from "lucide-react";
-import { type ReactNode, type Ref, useId } from "react";
+import { AnimatePresence, m } from "motion/react";
+import { type Ref, useId } from "react";
 
+import { Phrases } from "@/client/components/phrases";
 import { Checkbox } from "@/client/components/ui/checkbox";
 import { Label } from "@/client/components/ui/label";
 import type { WorkItemKind } from "@/client/features/work-items/api/work-items-api";
@@ -15,6 +17,7 @@ import {
   factoryChoiceToggleHandler,
   shownPatternOf,
 } from "@/client/features/work-items/lib/work-item-pattern";
+import { SELECTION_FADE } from "@/client/lib/motion";
 import { cn } from "@/client/lib/utils";
 import {
   type DocumentChoice,
@@ -30,14 +33,13 @@ import {
 /**
  * 「ファクトリーに任せる」の状態と、入れ替えたときに呼ぶ関数。
  *
- * `below` は、チェックボックスの下、一覧の上に置くもの(短い添え書き)。出入りの動きは、呼ぶ側が付ける。
- * `describedBy` は、添え書きの `id`。チェックボックスの説明として結ぶ。
+ * `note` は、名前の右に、同じ行で添える短い文。あるときだけ、不透明度で現れて消える。
+ * 行の高さを変えないので、下の一覧は動かない。チェックボックスの説明として結ぶ(`aria-describedby`)。
  */
 export type FactoryChoice = {
   readonly checked: boolean;
   readonly onChange: (checked: boolean) => void;
-  readonly describedBy?: string | undefined;
-  readonly below?: ReactNode;
+  readonly note?: string | undefined;
 };
 
 // 行の高さは、押せる大きさの下限(24px)にする。縦に8行が並ぶので、これ以上は高くしない。
@@ -145,30 +147,39 @@ function ChoiceRow({
 
 // 「ファクトリーに任せる」の行。一覧の外に置き、2つの文書の行の上に並べる。チェックボックスと名前の列は、一覧の印の列と名前の列に揃える。
 // 名前は、行全体を押せるラベルである。一覧の行(ROW)と同じ高さにする。
-function FactoryChoiceRow({
-  checked,
-  onChange,
-  describedBy,
-  below,
-}: FactoryChoice) {
+function FactoryChoiceRow({ checked, onChange, note }: FactoryChoice) {
   const id = useId();
+  const noteId = `${id}-note`;
   return (
-    <div className="mb-1.5">
-      <div className="relative grid min-h-6 grid-cols-[1rem_1fr] items-center gap-x-2.5">
-        <Checkbox
-          id={id}
-          checked={checked}
-          aria-describedby={describedBy}
-          onCheckedChange={factoryChoiceToggleHandler(onChange)}
-        />
-        <Label
-          htmlFor={id}
-          className="font-normal whitespace-nowrap after:absolute after:inset-0"
-        >
-          {FACTORY_CHOICE_LABEL}
-        </Label>
-      </div>
-      {below}
+    <div className="relative mb-1.5 grid min-h-6 grid-cols-[1rem_max-content_1fr] items-center gap-x-2.5">
+      <Checkbox
+        id={id}
+        checked={checked}
+        aria-describedby={note === undefined ? undefined : noteId}
+        onCheckedChange={factoryChoiceToggleHandler(onChange)}
+      />
+      <Label
+        htmlFor={id}
+        className="font-normal whitespace-nowrap after:absolute after:inset-0"
+      >
+        {FACTORY_CHOICE_LABEL}
+      </Label>
+      {/* 添え書きは、同じ行の3列目に置く。人の承認の列と同じ作りで、現れても行の高さも一覧の位置も変わらない。 */}
+      <AnimatePresence initial={false}>
+        {note !== undefined && (
+          <m.span
+            key="note"
+            id={noteId}
+            className="min-w-0 text-sm text-pretty text-muted-foreground"
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            transition={SELECTION_FADE}
+          >
+            <Phrases text={note} />
+          </m.span>
+        )}
+      </AnimatePresence>
     </div>
   );
 }

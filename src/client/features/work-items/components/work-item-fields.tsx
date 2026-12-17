@@ -6,7 +6,6 @@ import {
   FieldHint,
   FieldNote,
 } from "@/client/components/form-feedback";
-import { Phrases } from "@/client/components/phrases";
 import { Input } from "@/client/components/ui/input";
 import { Label } from "@/client/components/ui/label";
 import { CausePicker } from "@/client/features/work-items/components/cause-picker";
@@ -168,7 +167,6 @@ export function WorkItemFields({
     kindLabel: `${id}-kind`,
     kindNote: `${id}-kind-note`,
     patternLabel: `${id}-pattern`,
-    factoryPending: `${id}-factory-pending`,
     product: `${id}-product`,
     repository: `${id}-repository`,
     placementNote: `${id}-placement-note`,
@@ -415,20 +413,9 @@ export function WorkItemFields({
                       : {
                           checked: factoryChoice.checked,
                           onChange: factoryChoice.onChange,
-                          describedBy: factoryChoice.pending
-                            ? ids.factoryPending
+                          note: factoryChoice.pending
+                            ? FACTORY_CHOICE_PENDING_TEXT
                             : undefined,
-                          // 添え書きは、高さごと出入りさせる(ほかの欄の添え書きと同じ)。
-                          below: (
-                            <BelowFieldReveal show={factoryChoice.pending}>
-                              <p
-                                id={ids.factoryPending}
-                                className="pt-0.5 pl-6.5 text-[13px] text-pretty text-muted-foreground"
-                              >
-                                <Phrases text={FACTORY_CHOICE_PENDING_TEXT} />
-                              </p>
-                            </BelowFieldReveal>
-                          ),
                         }
                   }
                   labelledBy={ids.patternLabel}
