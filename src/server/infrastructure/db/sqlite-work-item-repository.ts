@@ -29,6 +29,7 @@ import {
   type NewWorkItem,
   restoreWorkItem,
   restoreWorkItemSummary,
+  storedPatternOf,
   type WorkItemStatus,
 } from "@/server/domain/work-item";
 import { planMove } from "@/server/domain/work-item-order";
@@ -119,6 +120,9 @@ const ITEM_COLUMNS = {
   status: workItems.status,
   causedBy: workItems.causedByWorkItemId,
   pattern: workItems.pattern,
+  patternChosenBy: workItems.patternChosenBy,
+  patternReason: workItems.patternReason,
+  patternJudgedAt: workItems.patternJudgedAt,
   createdAt: workItems.createdAt,
   updatedAt: workItems.updatedAt,
   effectiveProductId: products.id,
@@ -142,6 +146,13 @@ const SUMMARY_COLUMNS = {
 
 // 生きている(削除の印のない)行。
 const ALIVE = isNull(workItems.deletedAt);
+
+// ファクトリーが、パターンの判断を書ける行。待機中で、パターンも選び手も null の行である。
+const PATTERN_UNSETTLED = and(
+  eq(workItems.status, "todo"),
+  isNull(workItems.pattern),
+  isNull(workItems.patternChosenBy),
+);
 
 // 終わった(完了か中止の)行と、終わっていない行。
 const FINISHED = inArray(workItems.status, FINISHED_WORK_ITEM_STATUSES);
@@ -272,6 +283,24 @@ export function recordStatusChange(
       )
       .run();
   }
+  // やり直しで待機中へ戻すときは、ファクトリーがパターンを選び直せるようにする。更新日時は変えない。
+  // 判断の印は、いつも消す。ファクトリーが選んだ既定のパターンも消す。選んだ `requirements_first` と、人の選びは残す。
+  if (change.resetPatternJudgement === true) {
+    tx.update(workItems)
+      .set({ patternJudgedAt: null })
+      .where(eq(workItems.id, id))
+      .run();
+    tx.update(workItems)
+      .set({ patternChosenBy: null, patternReason: null })
+      .where(
+        and(
+          eq(workItems.id, id),
+          eq(workItems.patternChosenBy, "factory"),
+          isNull(workItems.pattern),
+        ),
+      )
+      .run();
+  }
   // 元の Issue を閉じる予定を足す。元が Issue でない項目は、Issue の行を持たないので、何も足さない。同じ Issue の予定は、1つまでである。
   if (change.closeIssue === true) {
     const issue = tx
@@ -353,6 +382,9 @@ export function insertWorkItem(tx: Transaction, item: NewWorkItem): void {
       status: item.status,
       causedByWorkItemId: item.causedBy,
       pattern: item.pattern ?? null,
+      patternChosenBy: item.patternChosenBy ?? null,
+      patternReason: item.patternReason ?? null,
+      patternJudgedAt: item.patternJudgedAt ?? null,
       createdAt: item.createdAt,
       updatedAt: item.updatedAt,
     })
@@ -469,10 +501,70 @@ export function createSqliteWorkItemRepository(
           repository: values.repository,
           causedByWorkItemId: values.causedBy,
           pattern: values.pattern,
+          patternChosenBy: values.patternChosenBy,
+          patternReason: values.patternReason,
+          patternJudgedAt: values.patternJudgedAt,
           updatedAt: values.updatedAt,
         })
         .where(and(eq(workItems.id, id), ALIVE))
         .run();
+    },
+
+    markPatternJudged(id, readUpdatedAt) {
+      // 読んだ更新日時を条件に含め、読んでから書くまでの間に文が変わっていれば、書かない。更新日時は変えない。
+      const marked = db
+        .update(workItems)
+        .set({ patternJudgedAt: readUpdatedAt })
+        .where(
+          and(
+            eq(workItems.id, id),
+            ALIVE,
+            PATTERN_UNSETTLED,
+            eq(workItems.updatedAt, readUpdatedAt),
+          ),
+        )
+        .returning({ id: workItems.id })
+        .all();
+      return marked.length > 0;
+    },
+
+    chooseRoutedPattern(id, readUpdatedAt, { pattern, reason }) {
+      // 種別を読んでから書くまでの間に、他の書き込みが入らないよう、1つのトランザクションにする。IMMEDIATE で始める理由は `move` と同じ。
+      return db.transaction(
+        (tx) => {
+          const unchanged = and(
+            eq(workItems.id, id),
+            ALIVE,
+            PATTERN_UNSETTLED,
+            eq(workItems.updatedAt, readUpdatedAt),
+          );
+          const row = tx
+            .select({ kind: workItems.kind })
+            .from(workItems)
+            .where(unchanged)
+            .get();
+          if (row === undefined) return false;
+          // 種別は DB では検査しない文字列なので、読み戻すときに確かめる。
+          if (!isWorkItemKind(row.kind)) {
+            throw new Error(`Invalid work item row ${id}: kind invalid_value`);
+          }
+          const stored = storedPatternOf(row.kind, pattern);
+          if (stored === undefined) return false;
+          return (
+            tx
+              .update(workItems)
+              .set({
+                pattern: stored,
+                patternChosenBy: "factory",
+                patternReason: reason,
+              })
+              .where(unchanged)
+              .returning({ id: workItems.id })
+              .all().length > 0
+          );
+        },
+        { behavior: "immediate" },
+      );
     },
 
     markDeleted(id, deletedAt) {

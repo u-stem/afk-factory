@@ -29,6 +29,9 @@
 | `source`                 | text    | 作った入口。NOT NULL。既定値 `ui`。`ui`（画面）、`mcp`（MCP の入口）、`cli`（CLI）、`github_issue`（GitHub の Issue）、`github_pull_request`（GitHub の PR）、`improvement`（改善の提案）、`audit`（監査） |
 | `caused_by_work_item_id` | text    | 不具合の項目が、原因として結んだ項目。`work_items.id` への外部キー。NULL なら結んでいない                                                                                                                  |
 | `pattern`                | text    | 項目が選んだパターン。NULL なら、種別の既定のパターンを使う                                                                                                                                                |
+| `pattern_chosen_by`      | text    | パターンを選んだもの。`human`（人）か `factory`（ファクトリー）。NULL なら、誰も選んでいない                                                                                                               |
+| `pattern_reason`         | text    | ファクトリーがパターンを選んだ理由の文。NULL なら、理由がない                                                                                                                                              |
+| `pattern_judged_at`      | integer | ファクトリーが、パターンの判断を試みた印。UTC のミリ秒（`timestamp_ms`）。試みたときの `updated_at` と同じ値を書く。NULL なら、試みていない                                                                |
 
 - `number` は、作業項目を作った順に 1 から振る
   - 振るのは保存先で、追加と同じトランザクションの中で `counters` の値を進めて使う
@@ -58,6 +61,22 @@
     - 原因の項目は、項目自身の値として扱うため
   - 索引を置く
     - 外部キーの子の列で、原因の項目を完全に消すときの確かめと、原因の項目から不具合の項目を引く読み出しが、表を総なめにしないため
+- `pattern_chosen_by`、`pattern_reason`、`pattern_judged_at` は、NULL を許す
+  - 既存の行は NULL のままにして、埋め戻さない
+  - NULL は、誰も選んでいないという正式な状態である
+  - `pattern_chosen_by` の値は、domain が決める
+    - 値の一覧は、`src/server/domain/pattern-routing.ts` の `PATTERN_CHOOSERS` にある
+  - CHECK を付けず、読み戻すときに domain で弾く（「列と制約の決まり」）
+  - `pattern_judged_at` は、`updated_at` と食い違えば、文が変わったか、試みていないことを表す
+    - 判断の対象かは、domain が決める（`needsPatternJudgement`）
+  - 人が `pattern` を選ぶと、`pattern_reason` と `pattern_judged_at` を NULL に戻す
+  - この3列の書き込みは、`updated_at` を変えない
+    - ファクトリーの進み具合であって、項目自身の値ではないため
+    - ただし、人の入口が書くときと、タイトルか説明の変更に伴って消すときは、項目自身の値の変更なので進める
+  - ファクトリーが書く条件は、保存先が持つ
+    - 状態が待機中で、`pattern` と `pattern_chosen_by` が NULL で、`updated_at` が読んだときと同じことである
+  - やり直しで待機中へ戻すときは、状態と同じトランザクションで、`pattern_judged_at` を NULL に戻す
+    - ファクトリーが選んだ既定のパターンは、`pattern_chosen_by` と `pattern_reason` も NULL に戻す
 - `source` は、作業項目を作るときに、入口が決めて書く
   - 決め方は [entries.md](./entries.md) の「入口の作り」にある
   - 作った後は変えない

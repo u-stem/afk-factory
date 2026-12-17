@@ -2036,3 +2036,28 @@ describe("0105_backfill_pre_pr_review_forced_reason", () => {
     expect(forcedReasonOf("by-setting")).toEqual([[null]]);
   });
 });
+
+describe("0118_work_item_pattern_provenance", () => {
+  const FILE = "0118_work_item_pattern_provenance.sql";
+
+  function provenanceOf(id: string) {
+    return db
+      .query(
+        "SELECT pattern_chosen_by, pattern_reason, pattern_judged_at FROM work_items WHERE id = ?",
+      )
+      .values(id);
+  }
+
+  beforeEach(() => {
+    migrateBefore(FILE);
+    db.run(
+      `INSERT INTO work_items (id, title, kind, description, position, status, number, created_at, updated_at)
+       VALUES ('item-before', 't', 'feature', '', 0, 'todo', 1, 1000, 1000)`,
+    );
+    runMigration(FILE);
+  });
+
+  test("leaves the chooser, the reason, and the mark of an existing item empty", () => {
+    expect(provenanceOf("item-before")).toEqual([[null, null, null]]);
+  });
+});

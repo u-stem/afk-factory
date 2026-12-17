@@ -236,6 +236,7 @@ describe("createRetryWorkItem", () => {
         reason: "retry",
         runId: null,
         withdrawRequests: true,
+        resetPatternJudgement: true,
       },
     ]);
   });
@@ -254,6 +255,7 @@ describe("createRetryWorkItem", () => {
           reason: "retry",
           runId: null,
           withdrawRequests: true,
+          resetPatternJudgement: true,
           inputRequests: "close",
         },
       ]);

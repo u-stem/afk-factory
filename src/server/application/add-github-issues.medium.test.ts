@@ -255,6 +255,22 @@ describe("a trusted Issue", () => {
     ]);
   });
 
+  test("becomes a work item that no pattern was chosen for", async () => {
+    turnOn();
+    addProduct("p1", [BLOG]);
+    const github = fakeGithub({
+      "acme/blog|afk-agent": ok(labeledIssues([issue("I_1")])),
+    });
+
+    await round(github)();
+
+    expect(
+      db.values(
+        sql`SELECT pattern, pattern_chosen_by, pattern_reason, pattern_judged_at FROM work_items`,
+      ),
+    ).toEqual([[null, null, null, null]]);
+  });
+
   test("is recorded as added with the work item", async () => {
     turnOn();
     addProduct("p1", [BLOG]);

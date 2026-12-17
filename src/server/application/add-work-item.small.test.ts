@@ -74,6 +74,8 @@ function setUp(others: readonly WorkItem[] = []) {
     listStartCandidates: () => [],
     countByStatus: () => 0,
     countUnfinishedBySource: () => 0,
+    markPatternJudged: () => false,
+    chooseRoutedPattern: () => false,
     startRevision: () => false,
     parkForInput: () => false,
     startContinuation: () => false,
@@ -125,6 +127,9 @@ describe("createAddWorkItem", () => {
         status: "todo",
         causedBy: null,
         pattern: null,
+        patternChosenBy: null,
+        patternReason: null,
+        patternJudgedAt: null,
         createdAt: NOW,
         updatedAt: NOW,
       },
@@ -137,6 +142,22 @@ describe("createAddWorkItem", () => {
     addWorkItem(input({ pattern: "design_first" }), FROM_SCREEN);
 
     expect(added.map((item) => item.pattern)).toEqual(["design_first"]);
+  });
+
+  test("records the human as the chooser of the pattern", () => {
+    const { addWorkItem, added } = setUp();
+
+    addWorkItem(input({ pattern: "design_first" }), FROM_SCREEN);
+
+    expect(added.map((item) => item.patternChosenBy)).toEqual(["human"]);
+  });
+
+  test("records the human when a person chose the default pattern", () => {
+    const { addWorkItem, added } = setUp();
+
+    addWorkItem(input({ pattern: "implementation" }), FROM_SCREEN);
+
+    expect(added.map((item) => item.patternChosenBy)).toEqual(["human"]);
   });
 
   test.each([["design_first"], ["implementation"], [null]] as const)(

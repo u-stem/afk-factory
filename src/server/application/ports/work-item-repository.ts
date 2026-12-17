@@ -8,12 +8,13 @@ import type {
 import type { AuditSighting } from "@/server/domain/audit-attribution";
 import type { GateDocument } from "@/server/domain/gate-document";
 import type { NewInputRequest } from "@/server/domain/input-request";
+import type { RoutedPattern } from "@/server/domain/pattern-routing";
 import type { PauseReason } from "@/server/domain/run";
 import type {
+  ChangedWorkItemValues,
   FinishedWorkItemStatus,
   NewWorkItem,
   UnfinishedWorkItemStatus,
-  ValidWorkItemInput,
   WorkItem,
   WorkItemKind,
   WorkItemLink,
@@ -26,8 +27,8 @@ import type {
   StatusChangeReason,
 } from "@/server/domain/work-item-status";
 
-/** 書き換える値。タイトル、種別、説明、プロダクト、リポジトリ、原因の項目と、その時刻。 */
-export type WorkItemUpdate = ValidWorkItemInput & {
+/** 書き換える値。タイトル、種別、説明、プロダクト、リポジトリ、原因の項目、パターンとその選び手と理由と判断の印と、更新日時。 */
+export type WorkItemUpdate = ChangedWorkItemValues & {
   readonly updatedAt: Date;
 };
 
@@ -75,6 +76,10 @@ type CleanupChange =
  *   - 記録の時刻は `at` にする
  * - `auditUnreadable`: `auditSightings` と対にして渡す。改善の案を読めなかった指摘の数を、項目の監査の行(`audits`)に書き直す
  *   - 渡さなければ、書き直さない
+ * - `resetPatternJudgement`: 真なら、状態と同じトランザクションで、ファクトリーがパターンを選び直せるようにする
+ *   - 判断の印(`patternJudgedAt`)を null に戻す。ファクトリーが選んだパターンが、既定のパターン(`implementation`)なら、選び手と理由も null に戻す
+ *   - ファクトリーが選んだ `requirements_first` は残す。やり直しても、要件の確認が要る項目は変わらないため。人が選んだパターンには触れない
+ *   - 更新日時は変えない。失敗か中止から待機中へやり直すときに渡す
  * - `closeIssue`: 真なら、状態と同じトランザクションで、項目の元の Issue を閉じる予定を足す(`at` を、人が閉じると選んだ時刻にする)
  *   - 変更不要で完了にするときに、人が「元の Issue も閉じる」を選んだなら渡す。GitHub への書き込みは、ここではしない。背景の回が行う
  *   - 元が Issue でない項目には、足す予定がないので、何も書かない
@@ -95,6 +100,7 @@ export type StatusChange = {
   readonly auditSightings?: readonly AuditSighting[];
   readonly auditUnreadable?: number;
   readonly inputRequests?: "unanswer" | "close";
+  readonly resetPatternJudgement?: boolean;
   readonly closeIssue?: boolean;
 };
 
@@ -164,8 +170,44 @@ export interface WorkItemRepository {
    */
   listDefects(causeId: string): WorkItemLink[];
 
-  /** 削除の印のない項目の、タイトル、種別、説明、プロダクト、リポジトリ、原因の項目、更新日時を書き換える。並び順、状態、登録日時には触れない。 */
+  /** 削除の印のない項目の、タイトル、種別、説明、プロダクト、リポジトリ、原因の項目、パターンとその選び手と理由と判断の印、更新日時を書き換える。並び順、状態、登録日時には触れない。 */
   update(id: string, values: WorkItemUpdate): void;
+
+  /**
+   * ファクトリーが、今の文について、パターンの判断を試みた印(`patternJudgedAt`)を、`readUpdatedAt` にして書く。
+   *
+   * 次のすべてに当たるときだけ書く。書いたら true、当たらなければ何も書かずに false を返す。
+   * - 項目が生きている(削除の印がない)
+   * - 状態が待機中である
+   * - パターンも、選び手も、null である
+   * - 更新日時が `readUpdatedAt` と同じである(判断のために項目を読んでから、文が変わっていない)
+   *
+   * 更新日時は変えない。判断の印は、項目自身の値ではなく、ファクトリーの進み具合であるため。
+   *
+   * @param id 項目の ID。
+   * @param readUpdatedAt 判断のために項目を読んだときの更新日時。
+   */
+  markPatternJudged(id: string, readUpdatedAt: Date): boolean;
+
+  /**
+   * ファクトリーが選んだパターンを書く。選び手は `factory` にする。
+   *
+   * 書く条件と、更新日時を変えない理由は `markPatternJudged` と同じ。書いたら true、条件に当たらないか、種別が選べないパターンなら、何も書かずに false を返す。
+   * 種別の既定のパターンは、選ばなかったときと同じく、パターンを null にして書く(選び手は `factory` のまま残る)。
+   * 判断の印は書かない。印は、`markPatternJudged` が書く。
+   *
+   * @param id 項目の ID。
+   * @param readUpdatedAt 判断のために項目を読んだときの更新日時。
+   * @param choice 選んだパターンと、選んだ理由の文。理由がなければ null。
+   */
+  chooseRoutedPattern(
+    id: string,
+    readUpdatedAt: Date,
+    choice: {
+      readonly pattern: RoutedPattern;
+      readonly reason: string | null;
+    },
+  ): boolean;
 
   /** 削除の印のない項目に、印を付ける。付けたら true、項目がないか印が付いていれば false を返す。 */
   markDeleted(id: string, deletedAt: Date): boolean;
