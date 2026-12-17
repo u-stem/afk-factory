@@ -9,7 +9,6 @@ import {
   canRetryAfterFailure,
   MAX_POST_ATTEMPTS,
   NOT_WRITTEN_REASONS,
-  POST_WINDOW_MS,
 } from "@/server/domain/post-attempt";
 import type { ReviewFinding } from "@/server/domain/pull-request-review";
 import { isFullName } from "@/server/domain/repository-name";
@@ -85,7 +84,7 @@ const FALLBACK_REASONS = ["body_only", "commit_rejected"] as const;
  * 投稿しなかった理由。
  *
  * - `before_enabled`: レビューが終わった後に、投稿を入れた。さかのぼって投稿しない
- * - `window_expired`: レビューが終わってから、投稿する期間(`REVIEW_POST_WINDOW_MS`)を過ぎた
+ * - `window_expired`: レビューが終わってから、投稿する期間(`POST_WINDOW_MS`)を過ぎた
  * - `repository_unregistered`: リポジトリが、生きているプロダクトに登録されていない
  * - `pull_request_closed`: PR が、マージされずに閉じられた
  * - `pull_request_merged`: PR がマージされた
@@ -185,14 +184,6 @@ export type ReviewPost = {
   /** 状態を最後に書いた時刻。 */
   readonly updatedAt: Date;
 };
-
-/**
- * レビューが終わってから、GitHub に書く対象にする長さ(ミリ秒)。
- *
- * 返信の投稿と同じ値である(`POST_WINDOW_MS`)。名前は、この期間を「投稿と同じ期間」として読む側(レビューの引き継ぎ、スレッドの解決など)が、そのまま使えるよう、レビューのものとして残す。
- * 過ぎたレビューは、投稿せずに、期間を過ぎたこと(`window_expired`)を記録する。
- */
-export const REVIEW_POST_WINDOW_MS = POST_WINDOW_MS;
 
 /**
  * 投稿の記録が、`isReviewPostDue` で真になりうる状態。
@@ -368,7 +359,7 @@ export function judgeRequestedPost(
 }
 
 /**
- * 投稿する期間(`REVIEW_POST_WINDOW_MS`)の起点を返す。
+ * 投稿する期間(`POST_WINDOW_MS`)の起点を返す。
  *
  * ふつうは、レビューが終わった時刻である。人が頼んだ投稿は、頼んだ時刻を、起点にする。古いレビューを、頼んだ後に、期間切れで、書けなくしないため。
  *

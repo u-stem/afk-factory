@@ -1,10 +1,8 @@
 import { describe, expect, test } from "bun:test";
 
+import { POST_WINDOW_MS } from "@/server/domain/post-attempt";
 import { POST_MERGE_CI_PENDING_ATTENTION_AFTER_MS } from "@/server/domain/post-merge";
-import {
-  REVIEW_DRAFT_WATCH_MS,
-  REVIEW_POST_WINDOW_MS,
-} from "@/server/domain/review-post";
+import { REVIEW_DRAFT_WATCH_MS } from "@/server/domain/review-post";
 import { ATTENTION_CONDITIONS } from "@/shared/attention-text";
 import { reviewHandoffLine } from "@/shared/review-handoff-text";
 import {
@@ -56,7 +54,7 @@ function postLine(post: Partial<Post>): string {
   return reviewPostFacts(viewOf(post), false).lines.join("\n");
 }
 
-const postWindow = `${REVIEW_POST_WINDOW_MS / MS_PER_DAY}日`;
+const postWindow = `${POST_WINDOW_MS / MS_PER_DAY}日`;
 const draftWatch = `${REVIEW_DRAFT_WATCH_MS / MS_PER_DAY}日`;
 const ciPending = `${POST_MERGE_CI_PENDING_ATTENTION_AFTER_MS / MS_PER_HOUR}時間`;
 

@@ -20,8 +20,8 @@ import {
   DEFAULT_FACTORY_SETTINGS,
   type FactorySettings,
 } from "@/server/domain/factory-settings";
+import { POST_WINDOW_MS } from "@/server/domain/post-attempt";
 import type { ReviewReport } from "@/server/domain/pull-request-review";
-import { REVIEW_POST_WINDOW_MS } from "@/server/domain/review-post";
 import {
   type AppDatabase,
   openDatabase,
@@ -793,7 +793,7 @@ describe("the window after the review finished", () => {
 
   test("hands off at the end of the window", async () => {
     const { world, round } = setUp();
-    world.now = new Date(FINISHED.getTime() + REVIEW_POST_WINDOW_MS);
+    world.now = new Date(FINISHED.getTime() + POST_WINDOW_MS);
 
     await round();
 
@@ -802,7 +802,7 @@ describe("the window after the review finished", () => {
 
   test("records the review that finished before the window", async () => {
     const { world, store, round } = setUp();
-    world.now = new Date(FINISHED.getTime() + REVIEW_POST_WINDOW_MS + 1);
+    world.now = new Date(FINISHED.getTime() + POST_WINDOW_MS + 1);
 
     await round();
 
@@ -1001,7 +1001,7 @@ describe("the label that cannot be tied to a person", () => {
     const { world, store, round } = setUp();
     world.snapshot = () => ({ ok: true, value: snapshot({ events: [] }) });
     await round();
-    world.now = new Date(FINISHED.getTime() + REVIEW_POST_WINDOW_MS + 1);
+    world.now = new Date(FINISHED.getTime() + POST_WINDOW_MS + 1);
 
     await round();
 

@@ -4,7 +4,6 @@ import { FACTORY_POST_MARKER } from "@/server/domain/github-comment";
 import {
   MAX_POST_ATTEMPTS,
   POST_RETRY_DELAY_MS,
-  POST_WINDOW_MS,
 } from "@/server/domain/post-attempt";
 import {
   composeFindingComment,
@@ -30,7 +29,6 @@ import {
   REVIEW_FOOTER,
   REVIEW_POST_DUE_STATES,
   REVIEW_POST_STATES,
-  REVIEW_POST_WINDOW_MS,
   type ReviewBodyInput,
   reviewMarker,
   type ReviewPost,
@@ -191,12 +189,6 @@ describe("REVIEW_POST_DUE_STATES", () => {
       );
     },
   );
-});
-
-describe("REVIEW_POST_WINDOW_MS", () => {
-  test("is the window of the replies, too", () => {
-    expect(REVIEW_POST_WINDOW_MS).toBe(POST_WINDOW_MS);
-  });
 });
 
 describe("isReviewPostSettled", () => {

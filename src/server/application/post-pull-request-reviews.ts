@@ -36,7 +36,7 @@ import {
   type RenderedReviewText,
 } from "@/server/application/review-text-gate";
 import type { LocalNames } from "@/server/domain/local-names";
-import { STALE_POSTING_MS } from "@/server/domain/post-attempt";
+import { POST_WINDOW_MS, STALE_POSTING_MS } from "@/server/domain/post-attempt";
 import {
   hasNoFindings,
   hasNoFindingsAndNoUnverified,
@@ -54,7 +54,6 @@ import {
   pendingStatusDescription,
   placeFindings,
   REVIEW_DRAFT_WATCH_MS,
-  REVIEW_POST_WINDOW_MS,
   REVIEW_STATUS_CONTEXT,
   type ReviewPostReason,
   reviewPostWindowStart,
@@ -91,7 +90,7 @@ const READS_HELD_REASONS = {
  * 書く先(リポジトリ、PR、コミット)は、保存した記録だけで決める。エージェントの文からは決めない。
  * 「PR のレビュー」か「レビューの投稿」が切れている間は、何もしない。切れたことを見つけたら、投稿が入った時刻を忘れる。
  * 入った時刻(`ReviewPostStore.enabledAt`)より前に終わったレビューは、投稿せずに記録する(`before_enabled`)。
- * レビューが終わってから `REVIEW_POST_WINDOW_MS` を過ぎたものも、投稿せずに記録する(`window_expired`)。
+ * レビューが終わってから `POST_WINDOW_MS` を過ぎたものも、投稿せずに記録する(`window_expired`)。
  * 例外は、人が「GitHub に投稿する」を頼んだレビュー(`PostableReview.requestedAt`)である。人が押したことが、この1件の同意なので、「レビューの投稿」が切れていても書く。入った時刻には縛られず、期間は、頼んだ時刻から数える。
  * 「PR のレビュー」が切れていれば、頼んだレビューも書かない。頼みは残り、入れ直した回に、期間(頼んだ時刻から数える)の中なら書き、過ぎていれば `window_expired` にする。
  * 書き終えた(下書きでなく、送った)レビューには、指摘のないレビューの項目を完了にする関数を呼ぶ(`CleanReviewCompletion`)。呼ぶのは、書けたとき、結果が分からなかった投稿を見つけたとき、下書きをあなたが送ったときである。完了にするかは、その関数が決める。
@@ -387,7 +386,7 @@ export function createPostPullRequestReviews(deps: {
         continue;
       }
       // 予定になってから、投稿する期間を過ぎたら、もう試さない。
-      if (nowMs - due.sinceMs > REVIEW_POST_WINDOW_MS) {
+      if (nowMs - due.sinceMs > POST_WINDOW_MS) {
         deps.store.recordStatus(
           due.postId,
           due.kind === "success" ? "failed" : "pending_failed",
@@ -482,7 +481,7 @@ export function createPostPullRequestReviews(deps: {
     const expired =
       now.getTime() -
         reviewPostWindowStart(review.finishedAt, review.requestedAt).getTime() >
-      REVIEW_POST_WINDOW_MS;
+      POST_WINDOW_MS;
     // 結果が分からない投稿は、書き直す前に、書かれていないかを確かめる。期間を過ぎても確かめられなければ、もう確かめない。
     if (review.post?.state === "unknown") {
       const outcome = await reconcile(review, postId, round);

@@ -21,9 +21,9 @@ import type { GithubCommentMeta } from "@/server/domain/github-comment";
 import {
   MAX_POST_ATTEMPTS,
   POST_RETRY_DELAY_MS,
+  POST_WINDOW_MS,
 } from "@/server/domain/post-attempt";
 import type { ReviewReport } from "@/server/domain/pull-request-review";
-import { REVIEW_POST_WINDOW_MS } from "@/server/domain/review-post";
 import {
   type AppDatabase,
   openDatabase,
@@ -416,7 +416,7 @@ describe("the conditions to resolve", () => {
   test("a review that was sent more than the window ago resolves nothing", async () => {
     const { run, events } = setUp();
     seed();
-    now = new Date(BASE.getTime() + REVIEW_POST_WINDOW_MS + 1);
+    now = new Date(BASE.getTime() + POST_WINDOW_MS + 1);
 
     await run().next;
 
@@ -426,7 +426,7 @@ describe("the conditions to resolve", () => {
   test("a review that was sent exactly the window ago still resolves", async () => {
     const { run, events } = setUp();
     seed();
-    now = new Date(BASE.getTime() + REVIEW_POST_WINDOW_MS);
+    now = new Date(BASE.getTime() + POST_WINDOW_MS);
 
     await run().next;
 
@@ -881,7 +881,7 @@ describe("a reply that the re-review did not read", () => {
     const { run, events } = setUp({ threads: WITH_REPLY });
     seed();
     await run().next;
-    now = new Date(BASE.getTime() + REVIEW_POST_WINDOW_MS + 1);
+    now = new Date(BASE.getTime() + POST_WINDOW_MS + 1);
 
     await run().next;
 

@@ -51,11 +51,11 @@ import {
   type ThreadResolveCount,
 } from "@/server/domain/github-reply";
 import { inputOutcome } from "@/server/domain/input-request";
+import { POST_WINDOW_MS } from "@/server/domain/post-attempt";
 import type { PrePrReview } from "@/server/domain/pre-pr-review";
 import type { RunRequirements } from "@/server/domain/requirements";
 import {
   REVIEW_DRAFT_WATCH_MS,
-  REVIEW_POST_WINDOW_MS,
   type ReviewPostRequestStanding,
 } from "@/server/domain/review-post";
 import {
@@ -124,7 +124,7 @@ export type ListedRun = Run & {
         readonly draftUnwatched: boolean;
         readonly postRequest: ReviewPostRequestStanding;
         readonly reviewOn: boolean;
-        /** 再レビューが片づいたと判断した前の指摘のスレッドを、解決した結果。結果ごとの数で、試し直すかは、解決を試す期間(`REVIEW_POST_WINDOW_MS`)の中かでも決まる。解決を試していなければ空。 */
+        /** 再レビューが片づいたと判断した前の指摘のスレッドを、解決した結果。結果ごとの数で、試し直すかは、解決を試す期間(`POST_WINDOW_MS`)の中かでも決まる。解決を試していなければ空。 */
         readonly threadResolves: readonly ThreadResolveCount[];
       })
     | null;
@@ -344,8 +344,7 @@ export function createListRuns(deps: {
                 threadResolves: countThreadResolves(
                   threadResolves.get(run.id) ?? [],
                   reviewed.post?.state === "posted" &&
-                    nowMs - reviewed.post.updatedAt.getTime() <=
-                      REVIEW_POST_WINDOW_MS,
+                    nowMs - reviewed.post.updatedAt.getTime() <= POST_WINDOW_MS,
                 ),
                 // 頼んだ投稿は、確認待ちの間だけ、書かれる。完了にした項目と、再レビューを待つ項目では、頼みは取り下げたものとして扱う。
                 requested:
