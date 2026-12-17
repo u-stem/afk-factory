@@ -6,7 +6,7 @@ import { join } from "node:path";
 import { eq, sql } from "drizzle-orm";
 
 import type { PostTarget } from "@/server/application/ports/reply-post-store";
-import { POST_RETRY_DELAY_MS } from "@/server/domain/github-reply";
+import { POST_RETRY_DELAY_MS } from "@/server/domain/post-attempt";
 import {
   type AppDatabase,
   openDatabase,
@@ -830,6 +830,41 @@ describe("settle", () => {
       store.settle(entry, { state: "held", reason: "local_path" }, "p2", NOW),
     ).toBe(false);
   });
+
+  // 結果が分からない失敗は、書かれているかもしれない。保存先が、書き換えを断る。
+  function failWithUnknownOutcome(how: "fail" | "abandonStale") {
+    const { request } = seed();
+    const entry = target(request, "entry-a-of-item-1");
+    const store = createSqliteReplyPostStore(db);
+    beginOne(store, entry, "p1", NOW);
+    if (how === "fail") store.fail(entry, "unknown_outcome", NOW);
+    else store.abandonStale(NOW.getTime() + 1, NOW);
+    return { entry, store };
+  }
+
+  test.each(["fail", "abandonStale"] as const)(
+    "refuses to overwrite a post whose outcome became unknown by %s",
+    (how) => {
+      const { entry, store } = failWithUnknownOutcome(how);
+
+      expect(
+        store.settle(entry, { state: "held", reason: "local_path" }, "p2", NOW),
+      ).toBe(false);
+    },
+  );
+
+  test.each(["fail", "abandonStale"] as const)(
+    "keeps the record of a post whose outcome became unknown by %s",
+    (how) => {
+      const { entry, store } = failWithUnknownOutcome(how);
+
+      store.settle(entry, { state: "held", reason: "local_path" }, "p2", NOW);
+
+      expect(posts()).toEqual([
+        ["entry-a-of-item-1", "failed", "unknown_outcome", 1, null, null],
+      ]);
+    },
+  );
 });
 
 describe("listByWorkItem", () => {
