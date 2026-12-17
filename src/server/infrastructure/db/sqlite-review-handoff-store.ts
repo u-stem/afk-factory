@@ -17,6 +17,7 @@ import type {
   UndecidedRead,
 } from "@/server/application/ports/review-handoff-store";
 import { FINDING_ENTRY_KINDS } from "@/server/domain/change-request";
+import { isOneOf } from "@/server/domain/is-one-of";
 import {
   findingFixRoundsBefore,
   isReviewTrigger,
@@ -27,7 +28,7 @@ import {
   isHandoffOutcome,
 } from "@/server/domain/review-handoff";
 import { isReviewPostState } from "@/server/domain/review-post";
-import { ENDED_WORK_ITEM_STATUSES } from "@/server/domain/work-item";
+import { ENDED_ORIGIN_STATUSES } from "@/server/domain/work-item";
 import type { AppDatabase } from "@/server/infrastructure/db/open-database";
 import {
   changeRequestEntries,
@@ -278,9 +279,7 @@ export function createSqliteReviewHandoffStore(
           if (origin === undefined) return refuse("origin_not_in_review");
           // 確認待ちでない間は待つ。終わった項目は、待っても受けないので、理由を書く。
           if (origin.status !== "in_review") {
-            return ENDED_WORK_ITEM_STATUSES.some(
-              (status) => status === origin.status,
-            )
+            return isOneOf(ENDED_ORIGIN_STATUSES, origin.status)
               ? refuse("origin_not_in_review")
               : { kind: "waiting" };
           }

@@ -2,10 +2,11 @@ import {
   findingStateReason,
   findingSwitchReason,
 } from "@/server/domain/finding-fix-eligibility";
+import { isOneOf } from "@/server/domain/is-one-of";
 import type { ReviewMode } from "@/server/domain/pull-request-review";
 import { REVIEW_POST_WINDOW_MS } from "@/server/domain/review-post";
 import {
-  ENDED_WORK_ITEM_STATUSES,
+  ENDED_ORIGIN_STATUSES,
   type WorkItemStatus,
 } from "@/server/domain/work-item";
 
@@ -131,7 +132,7 @@ export function judgeFixRereviewFromRecords(
   }
   if (
     facts.originStatus === null ||
-    ENDED_WORK_ITEM_STATUSES.includes(facts.originStatus)
+    isOneOf(ENDED_ORIGIN_STATUSES, facts.originStatus)
   ) {
     return { kind: "refuse", reason: "origin_ended" };
   }

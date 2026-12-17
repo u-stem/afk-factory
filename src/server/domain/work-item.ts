@@ -301,19 +301,17 @@ export const ISSUE_CHANGES_IGNORED_STATUSES = [
 ] as const satisfies readonly WorkItemStatus[];
 
 /**
- * 元の項目が、もう動かない終わりの状態。完了、中止、失敗に、マージ後の CI 待ちを足したもの。
+ * レビューの元の項目が、指摘の修正依頼を受けず、修正の後の再レビューも待たない状態。
  *
- * レビューの指摘の修正依頼と、修正の後の再レビューは、元の項目がこの状態なら、待っても始まらない。
- * 実行中、一時停止、入力待ちなどは、終わりではないので、待てば受ける。
- * マージ後の CI 待ちの項目は、PR がマージされているので、終わりとして扱う。
- * 型は広げて持つ。`includes` に `WorkItemStatus` を渡せるようにするため。
+ * 終わった項目(`FINISHED_WORK_ITEM_STATUSES`)に、マージ後の CI 待ちと、失敗を足したもの。
+ * 失敗は、終わっていない項目(`UnfinishedWorkItemStatus`)でもあるが、この判断では待っても受けない。
+ * マージ後の CI 待ちの項目は、PR がマージされているので、この状態として扱う。
+ * 実行中、一時停止、入力待ちなどは含めない。待てば修正依頼を受ける。
  */
-export const ENDED_WORK_ITEM_STATUSES: readonly WorkItemStatus[] = [
-  "merge_checking",
-  "done",
-  "canceled",
+export const ENDED_ORIGIN_STATUSES = [
+  ...ISSUE_CHANGES_IGNORED_STATUSES,
   "failed",
-];
+] as const satisfies readonly WorkItemStatus[];
 
 /** 終わっていない項目の状態。 */
 export type UnfinishedWorkItemStatus = Exclude<

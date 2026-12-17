@@ -1,4 +1,5 @@
 import { judgeChangeRequest } from "@/server/domain/change-request";
+import { isOneOf } from "@/server/domain/is-one-of";
 import type { PullRequestState } from "@/server/domain/pull-request-intake";
 import {
   completedFindingCount,
@@ -10,7 +11,7 @@ import {
   type ReviewPostState,
 } from "@/server/domain/review-post";
 import {
-  ENDED_WORK_ITEM_STATUSES,
+  ENDED_ORIGIN_STATUSES,
   type WorkItemKind,
   type WorkItemStatus,
 } from "@/server/domain/work-item";
@@ -246,7 +247,7 @@ export function judgeHandoffFromRecords(
   if (
     !acceptsRequests &&
     (origin.status === "in_review" ||
-      ENDED_WORK_ITEM_STATUSES.includes(origin.status))
+      isOneOf(ENDED_ORIGIN_STATUSES, origin.status))
   ) {
     return { kind: "refuse", reason: "origin_not_in_review" };
   }
