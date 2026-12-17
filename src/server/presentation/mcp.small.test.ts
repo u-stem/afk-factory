@@ -22,6 +22,11 @@ import {
   toSeriesMetrics,
 } from "@/server/domain/metrics";
 import type { RepeatedFailures } from "@/server/domain/repeated-failures";
+import { MCP_OPEN_ITEM_LIMIT } from "@/server/domain/work-item";
+import {
+  READINESS_LIMITS,
+  READINESS_MCP_LIMIT,
+} from "@/server/domain/work-item-readiness";
 import { createMcp, type McpUseCases } from "@/server/presentation/mcp";
 
 const ID = "0192ce07-8c4f-7d66-afec-2482b5c9b03c";
@@ -1298,6 +1303,16 @@ describe("tools/list", () => {
     );
 
     expect(tool?.description).toContain("hold=true");
+  });
+
+  test("tells the caller the cap of unfinished items that the domain sets", async () => {
+    const tool = (await listTools()).find(
+      (entry) => entry.name === "add_work_item",
+    );
+
+    expect(tool?.description).toContain(
+      `At most ${MCP_OPEN_ITEM_LIMIT} unfinished items added through this tool`,
+    );
   });
 });
 
@@ -4096,10 +4111,15 @@ describe("check_work_item", () => {
     ]);
   });
 
+  // 説明は、窓を「1時間」と書く。窓の長さを変えたら、説明の単位も直す。
+  test("says per hour only while the window of the cap is one hour", () => {
+    expect(READINESS_MCP_LIMIT.windowMs).toBe(60 * 60 * 1000);
+  });
+
   test.each([
-    ["the time", "90 seconds"],
-    ["the cost", "0.5 USD"],
-    ["the cap of this entry", "10 checks per hour"],
+    ["the time", `${READINESS_LIMITS.timeoutMs / 1000} seconds`],
+    ["the cost", `${READINESS_LIMITS.budgetUsd} USD`],
+    ["the cap of this entry", `${READINESS_MCP_LIMIT.calls} checks per hour`],
     ["the reason of the cap", "too_many_checks"],
   ])("tells the caller %s of a check", async (_what, text) => {
     const tool = (await listTools()).find(
