@@ -55,6 +55,53 @@ describe("bandFactsOf", () => {
     expect(bandFactsOf(bandItem(), undefined, undefined).inputState).toBeNull();
   });
 
+  // GitHub のコメントだけの依頼。人が今頼んだ中身を持たないので、自動進行が切れていると始まらない。
+  const GITHUB_ONLY_REQUEST: NonNullable<BandItem["changeRequest"]> = {
+    entries: [
+      {
+        id: "entry-1",
+        kind: "issue_comment",
+        body: "please fix",
+        github: null,
+        finding: null,
+        reply: null,
+      },
+    ],
+    requestedAt: "2026-12-17T00:00:00.000Z",
+    willStart: false,
+    findingHold: null,
+  };
+
+  test("marks a queued request that waits for the auto run", () => {
+    expect(
+      bandFactsOf(
+        bandItem({ status: "in_review", changeRequest: GITHUB_ONLY_REQUEST }),
+        undefined,
+        false,
+      ).changeRequestWait,
+    ).toBe("auto_run");
+  });
+
+  test("does not wait for the auto run while it is on", () => {
+    expect(
+      bandFactsOf(
+        bandItem({ status: "in_review", changeRequest: GITHUB_ONLY_REQUEST }),
+        undefined,
+        true,
+      ).changeRequestWait,
+    ).toBeUndefined();
+  });
+
+  test("takes the cancel reason of the item", () => {
+    expect(
+      bandFactsOf(
+        bandItem({ status: "canceled", cancelReason: "issue_closed" }),
+        undefined,
+        undefined,
+      ).cancelReason,
+    ).toBe("issue_closed");
+  });
+
   test("takes the post merge problem from the state of a merge check", () => {
     expect(
       bandFactsOf(
@@ -75,6 +122,15 @@ describe("bandOf", () => {
       name: "a stall reason",
       band: bandItem({ startBlocker: BLOCKED }),
       reason: reasonItem({ startBlocker: BLOCKED }),
+      text: START_BLOCKER_LABELS[BLOCKED],
+      label: "進まない理由",
+    },
+    {
+      // 帯の事実は着手できない項目を言い、完了の理由と再レビューの待ちの事実は、着手できる項目を言う。
+      // 両方が文を持つときに、進まない理由が先に出ることを確かめる。
+      name: "the stall reason before a rereview that is pending",
+      band: bandItem({ startBlocker: BLOCKED }),
+      reason: reasonItem({ rereviewPending: "reply" }),
       text: START_BLOCKER_LABELS[BLOCKED],
       label: "進まない理由",
     },
