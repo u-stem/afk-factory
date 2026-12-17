@@ -11,6 +11,8 @@ import {
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 
+import { SKIP_ENV } from "@tools/run-queue/policy";
+
 import { waitForPid } from "@/server/infrastructure/process/pid-file";
 
 // run.ts を、一時フォルダに作った小さな試しのプロジェクトに向けて、本物の `bun` で流す。
@@ -104,6 +106,8 @@ function start(extraEnv: Record<string, string> = {}) {
     env: {
       ...Object.fromEntries(inherited),
       COVERAGE_ROOT: project,
+      // 本物の順番待ちの鍵を取らない。このテストだけを流したときに、ほかの重い実行を待たないため。
+      [SKIP_ENV]: "1",
       ...extraEnv,
     },
     stdout: "pipe",

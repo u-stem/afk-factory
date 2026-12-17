@@ -232,6 +232,9 @@
 - テストが読み込んだ `src/` のファイルは、カバレッジをすべて 100% にする
 - 書き方、テストを書くファイル、カバレッジの基準、計測を外す `COVERAGE=off` は `docs/development/testing.md` にある
 - CI を通すために、既存のテストを削除、スキップ、弱体化しない
+- `bun run test:parallel` と `bun ui-check` は、マシン全体で1つずつ流れる
+  - ほかが流れている間は、自動で待つ
+  - 理由と飛ばし方は `docs/development/testing.md` の「重い実行の順番待ち」にある
 
 ## コミット
 
