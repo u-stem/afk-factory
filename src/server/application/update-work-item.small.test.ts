@@ -1018,3 +1018,83 @@ describe("createUpdateWorkItem for the cause of a bug", () => {
     );
   });
 });
+
+describe("createUpdateWorkItem and the mark of the pattern judgement", () => {
+  // 判断を試みた Issue の項目。印は、今の更新日時に合っている。
+  const MARKED: WorkItem = {
+    ...ITEM,
+    source: "github_issue",
+    patternJudgedAt: CREATED_AT,
+  };
+  const UNMARKED: WorkItem = { ...ITEM, source: "github_issue" };
+  const CHOSEN: WorkItem = {
+    ...ITEM,
+    source: "github_issue",
+    pattern: "requirements_first",
+    patternChosenBy: "factory",
+    patternReason: "Open decisions.",
+    patternJudgedAt: CREATED_AT,
+  };
+
+  function written(
+    stored: WorkItem,
+    input: Parameters<ReturnType<typeof setUp>["updateWorkItem"]>[1],
+    entry?: "human" | "mcp",
+  ) {
+    const { updateWorkItem, updates } = setUp(stored);
+    updateWorkItem("item-a", input, entry);
+    return updates[0]?.values;
+  }
+
+  test("carries the mark to the new update time when only the kind changed", () => {
+    expect(written(MARKED, { kind: "bug" })?.patternJudgedAt).toEqual(NOW);
+  });
+
+  test("keeps the old mark when the title changed", () => {
+    expect(written(MARKED, { title: "Other" })?.patternJudgedAt).toEqual(
+      CREATED_AT,
+    );
+  });
+
+  test("keeps the old mark when the description changed", () => {
+    expect(written(MARKED, { description: "Other" })?.patternJudgedAt).toEqual(
+      CREATED_AT,
+    );
+  });
+
+  test("writes no mark for a change of the kind of an item that was not judged", () => {
+    expect(written(UNMARKED, { kind: "bug" })?.patternJudgedAt).toBeNull();
+  });
+
+  test("marks the text that the MCP entry wrote, so that it is not judged", () => {
+    expect(
+      written(UNMARKED, { title: "Other" }, "mcp")?.patternJudgedAt,
+    ).toEqual(NOW);
+  });
+
+  test("marks the text that the MCP entry wrote over a mark of the older text", () => {
+    expect(
+      written(MARKED, { description: "Other" }, "mcp")?.patternJudgedAt,
+    ).toEqual(NOW);
+  });
+
+  test("does not mark the text that a human wrote", () => {
+    expect(
+      written(UNMARKED, { title: "Other" }, "human")?.patternJudgedAt,
+    ).toBeNull();
+  });
+
+  test("keeps the choice of the factory when the MCP entry rewrites the text", () => {
+    expect(written(CHOSEN, { title: "Other" }, "mcp")).toMatchObject({
+      pattern: "requirements_first",
+      patternChosenBy: "factory",
+    });
+  });
+
+  test("clears the choice of the factory when a human rewrites the text", () => {
+    expect(written(CHOSEN, { title: "Other" }, "human")).toMatchObject({
+      pattern: null,
+      patternChosenBy: null,
+    });
+  });
+});

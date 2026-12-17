@@ -100,3 +100,51 @@ export function needsPatternJudgement(
     item.patternJudgedAt?.getTime() !== item.updatedAt.getTime()
   );
 }
+
+/**
+ * 項目を更新した後に書く、判断を試みた印を決める。
+ *
+ * 更新は、タイトルと説明が同じでも、種別、プロダクト、リポジトリ、原因の項目を変えると、更新日時を進める。
+ * 更新日時が進むと、印が文と食い違い、同じ文が、もう一度判断される。判断し直すのは、文を変えたときと、やり直したときだけである。
+ * そのため、文を変えず、印が更新の前の更新日時に合っていたときは、印を新しい更新日時に移す。
+ *
+ * MCP の入口の更新は、判断を起こさない。つないだモデルが、文を書き換えて、判断の金額を何度も使わせたり、自分の工程を選んだりできないようにするため。
+ * 更新の後に判断を待つことになる項目には、新しい更新日時の印を書く。その項目は、既定のパターンか、残したファクトリーの選びで着手する。
+ *
+ * @param input `current` は更新の前の値、`next` は更新の後の値(`applyWorkItemChanges` の答えと、追加元と状態)、`entry` は更新を求めた入口、`updatedAt` は新しい更新日時。
+ * @returns 書く印。印を書かないなら null。
+ */
+export function patternMarkAfterUpdate(input: {
+  readonly current: Pick<
+    WorkItem,
+    "title" | "description" | "updatedAt" | "patternJudgedAt"
+  >;
+  readonly next: Pick<
+    WorkItem,
+    | "source"
+    | "kind"
+    | "status"
+    | "title"
+    | "description"
+    | "pattern"
+    | "patternChosenBy"
+    | "patternJudgedAt"
+  >;
+  readonly entry: "human" | "mcp";
+  readonly updatedAt: Date;
+}): Date | null {
+  const { current, next, entry, updatedAt } = input;
+  const mark = next.patternJudgedAt ?? null;
+  const textSame =
+    next.title === current.title && next.description === current.description;
+  const markedForNow =
+    mark !== null && mark.getTime() === current.updatedAt.getTime();
+  if (textSame && markedForNow) return updatedAt;
+  if (
+    entry === "mcp" &&
+    needsPatternJudgement({ ...next, patternJudgedAt: null, updatedAt })
+  ) {
+    return updatedAt;
+  }
+  return mark;
+}

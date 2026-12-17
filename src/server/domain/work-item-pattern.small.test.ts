@@ -580,6 +580,30 @@ describe("validateWorkItemChanges and who chose the pattern", () => {
     });
   });
 
+  test("keeps a factory choice when the MCP entry changes the title", () => {
+    expect(
+      validateWorkItemChanges(
+        { title: "New" },
+        item({ patternChosenBy: "factory", entry: "mcp" }),
+        noProducts,
+      ),
+    ).toEqual({ ok: true, value: { title: "New" } });
+  });
+
+  test("keeps a factory choice when the MCP entry changes the description", () => {
+    expect(
+      validateWorkItemChanges(
+        { description: "New" },
+        item({
+          pattern: "requirements_first",
+          patternChosenBy: "factory",
+          entry: "mcp",
+        }),
+        noProducts,
+      ),
+    ).toEqual({ ok: true, value: { description: "New" } });
+  });
+
   test("still refuses the pattern from the MCP entry", () => {
     expect(
       validateWorkItemChanges(

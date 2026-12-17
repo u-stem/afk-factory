@@ -9,6 +9,7 @@ import {
   needsPatternJudgement,
   PATTERN_ROUTING_LIMITS,
   type PatternFindings,
+  patternMarkAfterUpdate,
   ROUTED_PATTERNS,
   ROUTED_SOURCES,
   type RoutedPattern,
@@ -171,5 +172,146 @@ describe("PATTERN_ROUTING_LIMITS", () => {
     expect(JUDGEMENT_SCRATCH_STALE_MS).toBeGreaterThanOrEqual(
       (PATTERN_ROUTING_LIMITS.timeoutMs + 10_000) * 5,
     );
+  });
+});
+
+describe("patternMarkAfterUpdate", () => {
+  const BEFORE = new Date("2026-12-01T00:00:00.000Z");
+  const AFTER = new Date("2026-12-02T00:00:00.000Z");
+
+  // 更新の前の項目と、更新の後の値。印は、更新の前の更新日時に合っている。
+  function input(
+    overrides: Partial<Parameters<typeof patternMarkAfterUpdate>[0]> = {},
+  ): Parameters<typeof patternMarkAfterUpdate>[0] {
+    return {
+      current: {
+        title: "Title",
+        description: "Body",
+        updatedAt: BEFORE,
+        patternJudgedAt: BEFORE,
+      },
+      next: {
+        source: "github_issue",
+        kind: "feature",
+        status: "todo",
+        title: "Title",
+        description: "Body",
+        pattern: null,
+        patternChosenBy: null,
+        patternJudgedAt: BEFORE,
+      },
+      entry: "human",
+      updatedAt: AFTER,
+      ...overrides,
+    };
+  }
+
+  function withNext(
+    next: Partial<Parameters<typeof patternMarkAfterUpdate>[0]["next"]>,
+    overrides: Partial<Parameters<typeof patternMarkAfterUpdate>[0]> = {},
+  ) {
+    const base = input();
+    return input({ next: { ...base.next, ...next }, ...overrides });
+  }
+
+  test("carries the mark to the new update time when the text is the same", () => {
+    expect(patternMarkAfterUpdate(input())).toEqual(AFTER);
+  });
+
+  test("does not carry the mark when the title changed", () => {
+    expect(patternMarkAfterUpdate(withNext({ title: "Other" }))).toEqual(
+      BEFORE,
+    );
+  });
+
+  test("does not carry the mark when the description changed", () => {
+    expect(patternMarkAfterUpdate(withNext({ description: "Other" }))).toEqual(
+      BEFORE,
+    );
+  });
+
+  test("does not carry a mark that was written for another text", () => {
+    const stale = new Date("2026-11-01T00:00:00.000Z");
+    const base = input();
+
+    expect(
+      patternMarkAfterUpdate(
+        input({
+          current: { ...base.current, patternJudgedAt: stale },
+          next: { ...base.next, patternJudgedAt: stale },
+        }),
+      ),
+    ).toEqual(stale);
+  });
+
+  test("leaves an item without a mark without one", () => {
+    const base = input();
+
+    expect(
+      patternMarkAfterUpdate(
+        input({
+          current: { ...base.current, patternJudgedAt: null },
+          next: { ...base.next, patternJudgedAt: null },
+        }),
+      ),
+    ).toBeNull();
+  });
+
+  test("does not keep a mark that the update cleared", () => {
+    expect(
+      patternMarkAfterUpdate(withNext({ patternJudgedAt: null })),
+    ).toBeNull();
+  });
+
+  test("marks the text that the MCP entry wrote, so that it is not judged", () => {
+    const base = input();
+
+    expect(
+      patternMarkAfterUpdate(
+        input({
+          entry: "mcp",
+          current: { ...base.current, patternJudgedAt: null },
+          next: { ...base.next, title: "Other", patternJudgedAt: null },
+        }),
+      ),
+    ).toEqual(AFTER);
+  });
+
+  test("marks the text that the MCP entry wrote over a mark of the older text", () => {
+    expect(
+      patternMarkAfterUpdate(
+        withNext({ description: "Other" }, { entry: "mcp" }),
+      ),
+    ).toEqual(AFTER);
+  });
+
+  test("does not mark an MCP update of an item that does not await the judgement", () => {
+    expect(
+      patternMarkAfterUpdate(
+        withNext(
+          { title: "Other", patternJudgedAt: null, source: "ui" },
+          { entry: "mcp" },
+        ),
+      ),
+    ).toBeNull();
+  });
+
+  test("does not mark an MCP update of an item that the factory chose for", () => {
+    expect(
+      patternMarkAfterUpdate(
+        withNext(
+          { title: "Other", patternJudgedAt: null, patternChosenBy: "factory" },
+          { entry: "mcp" },
+        ),
+      ),
+    ).toBeNull();
+  });
+
+  test("does not mark a human update of the text", () => {
+    expect(
+      patternMarkAfterUpdate(
+        withNext({ title: "Other", patternJudgedAt: null }),
+      ),
+    ).toBeNull();
   });
 });

@@ -4,6 +4,7 @@ import type { ProductRepository } from "@/server/application/ports/product-repos
 import type { PullRequestIntakeStore } from "@/server/application/ports/pull-request-intake-store";
 import type { RunRepository } from "@/server/application/ports/run-repository";
 import type { WorkItemRepository } from "@/server/application/ports/work-item-repository";
+import { patternMarkAfterUpdate } from "@/server/domain/pattern-routing";
 import { isCanceledMidRun, latestImplementationRun } from "@/server/domain/run";
 import type { FieldError } from "@/server/domain/validation";
 import {
@@ -51,6 +52,7 @@ export type UpdateWorkItem = (
  * パターンも、送ったときだけ変える。選べるパターンかと、変えてよい状態か(`locksPattern`)は、`validateWorkItemChanges` が決める。
  * パターンを送ると、今と同じ値でも、選んだものを人にして書く。ファクトリーが選んだパターンは、タイトルか説明を変えると消える。決まりは `validateWorkItemChanges` と `applyWorkItemChanges` にある。
  * 選んだものと理由と判断の印が変わるだけの変更も、項目自身の値の変更として、更新日時を進める。
+ * 判断の印は、文を変えない更新では、新しい更新日時に移す。MCP の入口の更新は、判断を待つことになる項目に、新しい更新日時の印を書く(`patternMarkAfterUpdate`)。
  *
  * レビューの項目は、行き先を、元の PR のリポジトリにだけ変えられる(`reviewPlacementErrors`)。プロダクトかリポジトリを変えるときだけ確かめる。見分けは、GitHub の ID で行う。
  * MCP の入口(`entry` が `mcp`)は、入力待ちの項目の、タイトルと説明を変えられない(`locked`)。人が止まりを読んで「続ける」を押した後に、続きの頼みが変わらないようにするため。
@@ -128,7 +130,15 @@ export function createUpdateWorkItem(deps: {
       if (errors.length > 0) return { ok: false, reason: "invalid", errors };
     }
     // bun:sqlite は同期で、このユースケースも同期で走る。読んでから書くまでに、他の書き込みは入らない。
-    deps.repository.update(id, { ...next, updatedAt: deps.clock.now() });
+    const updatedAt = deps.clock.now();
+    // 文を変えない更新は、判断の印を新しい更新日時に移す。MCP の入口の更新は、判断を起こさないよう、印を書く。
+    const patternJudgedAt = patternMarkAfterUpdate({
+      current,
+      next: { ...next, source: current.source, status: current.status },
+      entry,
+      updatedAt,
+    });
+    deps.repository.update(id, { ...next, patternJudgedAt, updatedAt });
     return { ok: true };
   };
 }

@@ -1015,6 +1015,7 @@ export function validateWorkItemChanges(
   // 作業を始めた後(`locksPattern`)は、今と同じ値を送っても、選び手を変えない。始めた後は、記録を残すため。
   // 送らずに、ファクトリーが選んだ項目のタイトルか説明を変えるときは、選びを消す。文が変わったので、選び直すため。
   // 作業を始めた後(`locksPattern`)は、パターンを変えないので、選びも消さない。
+  // MCP の入口は、消さない。つないだモデルが、文を書き換えて、自分の工程の選びを消せないようにするため(docs/development/entries.md)。
   const textChanged =
     (title !== undefined && title !== item.title) ||
     (description !== undefined && description !== item.description);
@@ -1026,7 +1027,10 @@ export function validateWorkItemChanges(
       ? locksPattern(item)
         ? { pattern: patternIssue.value }
         : { pattern: patternIssue.value, patternChosenBy: "human" }
-      : item.patternChosenBy === "factory" && textChanged && !locksPattern(item)
+      : item.patternChosenBy === "factory" &&
+          textChanged &&
+          !locksPattern(item) &&
+          item.entry !== "mcp"
         ? { pattern: null, patternChosenBy: null }
         : {};
 
