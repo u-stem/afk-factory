@@ -99,7 +99,7 @@ async function flagsOf(
         paths:
           limited.omitted === 0
             ? limited.paths
-            : [...limited.paths, `ほか ${limited.omitted} 件`],
+            : [...limited.paths, `ほか${limited.omitted}件`],
       };
     });
   });

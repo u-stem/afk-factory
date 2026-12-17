@@ -147,7 +147,7 @@ describe("reviewPostLine", () => {
 
 describe("rereviewLimitNote", () => {
   const LIMIT =
-    "自動の再レビューは上限の 3 回に達しました。ラベルを付け直すとまた自動で始まります。";
+    "自動の再レビューは上限の3回に達しました。ラベルを付け直すとまた自動で始まります。";
 
   test("tells that the limit was reached", () => {
     expect(
@@ -436,7 +436,7 @@ describe("reviewPostFacts", () => {
         view({ state: "failed", reason: "rejected", attempts: 2 }),
       ).lines,
     ).toEqual([
-      "GitHub が断ったため書けませんでした。2 回試しました。数回まで間を空けて試し直します。",
+      "GitHub が断ったため書けませんでした。2回試しました。数回まで間を空けて試し直します。",
     ]);
   });
 
@@ -445,7 +445,7 @@ describe("reviewPostFacts", () => {
       reviewPostFacts(
         view({ state: "failed", reason: "rejected", attempts: 3, final: true }),
       ).lines,
-    ).toEqual(["GitHub が断ったため書けませんでした。3 回試して終えました。"]);
+    ).toEqual(["GitHub が断ったため書けませんでした。3回試して終えました。"]);
   });
 
   test("says that the draft that is in the way is the one of the factory", () => {
@@ -687,7 +687,7 @@ describe("reviewPostFacts", () => {
 describe("reviewReadsText", () => {
   test("says that the agent read only inside the worktree, with the number of reads", () => {
     expect(reviewReadsText(view(null, { readsCheck: "confined" }))).toBe(
-      "作業のフォルダの中だけです。読み出しは 4 回でした。",
+      "作業のフォルダの中だけです。読み出しは4回でした。",
     );
   });
 
@@ -771,7 +771,7 @@ describe("rereviewFacts", () => {
     ).toEqual([
       "指摘への返信を受けて自動でもう一度レビューしました。",
       "前のレビューの版は 0123456 です。",
-      "自動の再レビューはあと 2 回までです。",
+      "自動の再レビューはあと2回までです。",
       "再レビューが始まるのはファクトリーの行のコメントへの返信だけです。",
     ]);
   });
@@ -818,7 +818,7 @@ describe("rereviewFacts", () => {
         view(null, { trigger: "reply", rereviewsLeft: 0, rereviewLimit: 3 }),
       )?.at(-2),
     ).toBe(
-      "自動の再レビューは上限の 3 回に達しました。ラベルを付け直すとまた自動で始まります。",
+      "自動の再レビューは上限の3回に達しました。ラベルを付け直すとまた自動で始まります。",
     );
   });
 
@@ -846,19 +846,19 @@ describe("threadResolveLines", () => {
 
   test("says how many threads of the previous review were resolved", () => {
     expect(linesOf(resolved)).toEqual([
-      "前の指摘のスレッドを 2 件解決しました。",
+      "前の指摘のスレッドを2件解決しました。",
     ]);
   });
 
   test("says how many threads were resolved already", () => {
     expect(linesOf({ ...resolved, reason: "already_resolved" })).toEqual([
-      "前の指摘のスレッド 2 件は解決済みでした。",
+      "前の指摘のスレッド2件は解決済みでした。",
     ]);
   });
 
   test("says how many threads are gone", () => {
     expect(linesOf({ ...resolved, reason: "thread_gone" })).toEqual([
-      "前の指摘のスレッド 2 件は消えていました。",
+      "前の指摘のスレッド2件は消えていました。",
     ]);
   });
 
@@ -870,21 +870,21 @@ describe("threadResolveLines", () => {
         reason: "pull_request_unreadable",
       }),
     ).toEqual([
-      "前の指摘のスレッド 2 件は解決していません（GitHub から PR を読めなかったため）。",
+      "前の指摘のスレッド2件は解決していません（GitHub から PR を読めなかったため）。",
     ]);
   });
 
   test("does not guess a reason that it does not know when the threads were not resolved", () => {
     expect(
       linesOf({ ...resolved, state: "skipped", reason: "thread_has_replies" }),
-    ).toEqual(["前の指摘のスレッド 2 件は解決していません。"]);
+    ).toEqual(["前の指摘のスレッド2件は解決していません。"]);
   });
 
   test("says that a refusal is tried again", () => {
     expect(
       linesOf({ ...resolved, state: "failed", reason: "rejected" }),
     ).toEqual([
-      "前の指摘のスレッド 2 件は GitHub が解決を受け付けませんでした。間を空けて試し直します。",
+      "前の指摘のスレッド2件は GitHub が解決を受け付けませんでした。間を空けて試し直します。",
     ]);
   });
 
@@ -897,7 +897,7 @@ describe("threadResolveLines", () => {
         retry: false,
       }),
     ).toEqual([
-      "前の指摘のスレッド 2 件は GitHub が解決を受け付けませんでした。試し直しは終わりました。",
+      "前の指摘のスレッド2件は GitHub が解決を受け付けませんでした。試し直しは終わりました。",
     ]);
   });
 
@@ -905,7 +905,7 @@ describe("threadResolveLines", () => {
     expect(
       linesOf({ ...resolved, state: "failed", reason: "unknown_outcome" }),
     ).toEqual([
-      "前の指摘のスレッド 2 件は解決できたか分かりません。間を空けて試し直します。",
+      "前の指摘のスレッド2件は解決できたか分かりません。間を空けて試し直します。",
     ]);
   });
 
@@ -913,7 +913,7 @@ describe("threadResolveLines", () => {
     expect(
       linesOf({ ...resolved, state: "failed", reason: "unread_reply" }),
     ).toEqual([
-      "前の指摘のスレッド 2 件は読んでいない返信があるので解決していません。",
+      "前の指摘のスレッド2件は読んでいない返信があるので解決していません。",
     ]);
   });
 
@@ -926,7 +926,7 @@ describe("threadResolveLines", () => {
         retry: false,
       }),
     ).toEqual([
-      "GitHub の回数の上限に当たりました。前の指摘のスレッド 2 件の解決の試し直しは終わりました。",
+      "GitHub の回数の上限に当たりました。前の指摘のスレッド2件の解決の試し直しは終わりました。",
     ]);
   });
 
@@ -934,7 +934,7 @@ describe("threadResolveLines", () => {
     expect(
       linesOf({ ...resolved, state: "failed", reason: "rate_limited" }),
     ).toEqual([
-      "GitHub の回数の上限に当たりました。前の指摘のスレッド 2 件の解決は、間を空けて試し直します。",
+      "GitHub の回数の上限に当たりました。前の指摘のスレッド2件の解決は、間を空けて試し直します。",
     ]);
   });
 
@@ -947,8 +947,8 @@ describe("threadResolveLines", () => {
         reason: "rejected",
       }),
     ).toEqual([
-      "前の指摘のスレッドを 2 件解決しました。",
-      "前の指摘のスレッド 1 件は GitHub が解決を受け付けませんでした。間を空けて試し直します。",
+      "前の指摘のスレッドを2件解決しました。",
+      "前の指摘のスレッド1件は GitHub が解決を受け付けませんでした。間を空けて試し直します。",
     ]);
   });
 });

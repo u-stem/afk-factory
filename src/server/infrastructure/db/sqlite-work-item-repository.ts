@@ -183,7 +183,7 @@ export function recordStatusChange(
   change: StatusChange,
 ): void {
   assertTransition(id, from, to);
-  // drizzle は、書く列が 1 つもない更新を例外にする。書く値のない変更は、実行に触れない。
+  // drizzle は、書く列が1つもない更新を例外にする。書く値のない変更は、実行に触れない。
   if (
     change.run !== undefined &&
     change.runId !== null &&

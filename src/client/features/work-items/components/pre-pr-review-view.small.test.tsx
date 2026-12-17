@@ -113,7 +113,7 @@ function collect(
 describe("PrePrReviewRow", () => {
   test("says the number of the findings and of the ones that must be fixed", () => {
     expect(textOf(html(REVIEWED))).toContain(
-      "PR 前のレビュー: 指摘 2 件（MUST 1）",
+      "PR 前のレビュー: 指摘2件（MUST 1）",
     );
   });
 

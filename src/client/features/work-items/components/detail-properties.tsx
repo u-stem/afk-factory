@@ -10,6 +10,7 @@ import type {
   WorkItemDetail,
 } from "@/client/features/work-items/api/work-items-api";
 import {
+  AuditProperty,
   CauseProperty,
   DefectsProperty,
   OriginItemProperty,
@@ -243,6 +244,7 @@ export function DetailProperties({
       <RiskProperty risk={risk} />
       <PostMergeProperty postMerge={item.postMerge} />
       <ReviewProperty review={item.review} />
+      <AuditProperty audit={item.audit} />
       <ProductProperty productId={item.productId} products={products} />
       {/* リポジトリが1つのプロダクトでは、それに決まるので出さない。選んだリポジトリを外されて決まらない項目では出す。入力の欄と揃える。 */}
       {/* 進行中、一時停止、確認待ちの間と、続きのある中止の間は選び直せないので、そのためには出さない。 */}

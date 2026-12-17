@@ -198,6 +198,16 @@ describe("renderCompletion", () => {
     ).toEqual([]);
   });
 
+  test("completes request-audit from the done items", () => {
+    const zsh = renderCompletion("zsh", COMMANDS).join("\n");
+
+    expect(
+      ["_afkctl_done_items() {", "afkctl __complete done-item"].filter(
+        (text) => !zsh.includes(text),
+      ),
+    ).toEqual([]);
+  });
+
   test("tells zsh which command the file completes", () => {
     expect(renderCompletion("zsh", COMMANDS)[0]).toBe("#compdef afkctl");
   });

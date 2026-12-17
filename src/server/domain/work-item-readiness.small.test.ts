@@ -101,7 +101,7 @@ describe("READINESS_LIMITS and the stale bound of the scratch folders", () => {
   });
 
   test("keeps the stale bound far above the time that a running check can take", () => {
-    // 時間の上限と、ログインの読み出し(10 秒)を足した値の、5倍以上である。
+    // 時間の上限と、ログインの読み出し(10秒)を足した値の、5倍以上である。
     expect(JUDGEMENT_SCRATCH_STALE_MS).toBeGreaterThanOrEqual(
       (READINESS_LIMITS.timeoutMs + 10_000) * 5,
     );

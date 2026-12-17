@@ -308,6 +308,45 @@ export function confirmConflictOf(body: unknown): ConfirmConflict {
 }
 
 /**
+ * 完了した項目の、マージした PR の監査を、人が「監査する」で頼む操作が、断られたときの文。画面と `afkctl` が同じ文を使う。
+ *
+ * - `not_auditable`: 今の状態では頼めない(完了でない、マージされた PR を持たない)
+ * - `already_audited`: その PR の監査を、もう足してある
+ * - `repository_not_registered`: PR のリポジトリが、生きているプロダクトの、ちょうど1つのリポジトリに当たらない
+ * - `records_unreadable`: 監査の頼みに添える記録を読めない。何も足していない
+ */
+export const AUDIT_REQUEST_CONFLICT_TEXTS = {
+  not_auditable: "この項目の PR はいま監査できません。",
+  already_audited: "この項目の PR はもう監査しています。",
+  repository_not_registered:
+    "PR のリポジトリの登録先を1つに決められないので監査できません。",
+  records_unreadable:
+    "監査に添える記録を読めなかったので、監査を足せませんでした。",
+} as const satisfies Partial<Record<ConflictReason, string>>;
+
+/** 監査を頼む操作が、断られた理由。 */
+export type AuditRequestConflict = keyof typeof AUDIT_REQUEST_CONFLICT_TEXTS;
+
+// `not_auditable` は、ここにない理由の既定なので載せない。
+const AUDIT_REQUEST_REASONS = {
+  already_audited: "already_audited",
+  repository_not_registered: "repository_not_registered",
+  records_unreadable: "records_unreadable",
+} as const satisfies Partial<Record<ConflictReason, AuditRequestConflict>>;
+
+/**
+ * 監査を頼む操作の 409 の本文から、断られた理由を読む。
+ *
+ * 知らない理由と、読めない本文は、`not_auditable` として扱う。画面は読み直すので、今の状態が出る。
+ *
+ * @param body 409 の本文を JSON として読んだ値。信頼しない値として扱う。
+ * @returns 断られた理由。
+ */
+export function auditRequestConflictOf(body: unknown): AuditRequestConflict {
+  return readConflict(AUDIT_REQUEST_REASONS, body, "not_auditable");
+}
+
+/**
  * 入力待ちの項目を続ける操作が、断られたときの文。画面と `afkctl` が同じ文を使う。
  *
  * - `not_continuable`: 今の状態では続けられない(入力待ちでない、もう答えた、作業のフォルダがない)

@@ -12,7 +12,7 @@ import {
   highlightsSyntax,
 } from "@/client/lib/diff-file";
 
-// 1 行目から n 行目まで、`key<i>: <i>` の行を並べた YAML。
+// 1行目から n 行目まで、`key<i>: <i>` の行を並べた YAML。
 function lines(count: number, changed?: number): string {
   return Array.from({ length: count }, (_, index) => {
     const number = index + 1;
@@ -33,7 +33,7 @@ describe("buildDiffFile", () => {
   test("shows three lines around a change", () => {
     const file = buildDiffFile("a.yml", lines(20), lines(20, 10));
 
-    // 前後 3 行ずつと、消した行と足した行。
+    // 前後3行ずつと、消した行と足した行。
     expect(visibleLines(file)).toBe(8);
   });
 

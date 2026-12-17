@@ -28,11 +28,11 @@ export function changeSummaryLine(summary: ChangeSummaryView): string {
   const uncounted =
     summary.binaryFileCount === 0
       ? ""
-      : `、行を数えないファイル ${summary.binaryFileCount} 件`;
-  const size = `変更 ${summary.fileCount} ファイル（+${summary.addedLines} −${summary.deletedLines}${uncounted}）`;
+      : `、行を数えないファイル${summary.binaryFileCount}件`;
+  const size = `変更${summary.fileCount}ファイル（+${summary.addedLines} −${summary.deletedLines}${uncounted}）`;
   if (summary.flags.length === 0) return size;
   const flags = summary.flags
-    .map((flag) => `${flag.reason}（${flag.count} 件）`)
+    .map((flag) => `${flag.reason}（${flag.count}件）`)
     .join(" / ");
   return `${size} · 人の確認が要る変更: ${flags}`;
 }

@@ -31,7 +31,7 @@ export async function readFileLimited(
   try {
     // フォルダやパイプは、読むと失敗するか、終わらない。読む前に断る。
     if (!(await file.stat()).isFile()) return { kind: "not_file" };
-    // 上限より 1 バイト多く読めたら、超えている。調べた後に伸びたファイルも、ここで止まる。
+    // 上限より1バイト多く読めたら、超えている。調べた後に伸びたファイルも、ここで止まる。
     const bytes = await file.slice(0, maxBytes + 1).bytes();
     return bytes.length > maxBytes
       ? { kind: "too_large" }

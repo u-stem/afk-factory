@@ -83,7 +83,7 @@ function usdText(usd: number | null): string {
 }
 
 function minutesText(ms: number | null): string {
-  return ms === null ? NONE : `${Math.round(ms / 60_000)} 分`;
+  return ms === null ? NONE : `${Math.round(ms / 60_000)}分`;
 }
 
 function periodText(period: {

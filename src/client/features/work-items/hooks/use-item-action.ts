@@ -16,6 +16,7 @@ import {
   pauseWorkItem,
   releaseWorkItem,
   requestConflictResolution,
+  requestMergedAudit,
   requestReviewPost,
   resumeWorkItem,
   retryWorkItem,
@@ -23,6 +24,7 @@ import {
   withdrawChangeRequest,
 } from "@/client/features/work-items/api/work-items-api";
 import { acknowledgeFailureOf } from "@/client/features/work-items/lib/acknowledge-failure";
+import { auditRequestFailureOf } from "@/client/features/work-items/lib/audit-request";
 import { conflictResolutionFailureOf } from "@/client/features/work-items/lib/conflict-resolution";
 import {
   type CallAction,
@@ -327,6 +329,46 @@ export function useRequestReviewPostAction(
     () => askReviewPost(router, id, runId),
     [router, id, runId],
   );
+  return useSerializedAction(send);
+}
+
+// 監査を頼んでいる途中の項目は、重ねて頼まない。
+const requestAuditOnce = createKeyedSingleFlight<string>();
+
+// 完了した項目の、マージした PR の監査を頼む。失敗は、エラーのトーストで知らせる。
+// 頼んだ結果は、読み直した詳細の「監査」の行が出ることと、「監査する」が消えることで伝わるので、トーストは出さない。
+function askAudit(router: Router, id: string): Promise<void> {
+  return requestAuditOnce(id, async () => {
+    const result = await requestMergedAudit(id);
+    if (result.ok) {
+      // 読み直しに失敗しても、操作はできている。
+      await router.invalidate().catch(() => undefined);
+      // 選んだ「監査する」は、読み直すとなくなる。行き場を失ったフォーカスを、見出しへ移す。
+      focusMainHeadingIfLost();
+      return;
+    }
+    const failure = auditRequestFailureOf(result);
+    // 今の状態では頼めなかったときは、読み直して今の状態を出してから知らせる。
+    if (failure.reload) await router.invalidate().catch(() => undefined);
+    // 読み直した画面から、選んだ「監査する」が消えることがある。行き場を失ったフォーカスを、見出しへ移す。
+    focusMainHeadingIfLost();
+    notifyError(failure.message);
+  });
+}
+
+/**
+ * 完了した項目の、マージした PR の監査を頼む操作を返す。「…」のメニューと ⌘K が使う。
+ *
+ * 成功したら、読み直しを待って終える。トーストは出さない。詳細の「監査」の行が出ることで伝わるため。
+ * 失敗したら、エラーのトーストで知らせる。今の状態では頼めなかったときは、読み直してから知らせる。
+ * 頼んでいる途中に呼ばれたら、新しくは頼まず、途中の Promise を返す。押し直しで、監査を2つ足さないため。
+ *
+ * @param id 作業項目の ID。
+ * @returns `useItemAction` と同じ、送っている途中か、保存中の表示を出すか、始める関数。
+ */
+export function useRequestAuditAction(id: string): ActionControl {
+  const router = useRouter();
+  const send = useCallback(() => askAudit(router, id), [router, id]);
   return useSerializedAction(send);
 }
 

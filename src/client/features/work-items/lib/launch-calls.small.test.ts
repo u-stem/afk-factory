@@ -57,7 +57,7 @@ describe("launchCallsViewOf", () => {
       ).toEqual([
         {
           kind: "failed_calls",
-          text: "モデルの呼び出しが 2 回失敗（rate_limit_error）",
+          text: "モデルの呼び出しが2回失敗（rate_limit_error）",
         },
       ]);
     });
@@ -70,9 +70,7 @@ describe("launchCallsViewOf", () => {
             { errorType: "overloaded_error", statusCode: 529, count: 1 },
           ],
         })[0]?.text,
-      ).toBe(
-        "モデルの呼び出しが 3 回失敗（rate_limit_error、overloaded_error）",
-      );
+      ).toBe("モデルの呼び出しが3回失敗（rate_limit_error、overloaded_error）");
     });
 
     test("names a type once when it fails with several status codes", () => {
@@ -83,7 +81,7 @@ describe("launchCallsViewOf", () => {
             { errorType: "api_error", statusCode: 503, count: 1 },
           ],
         })[0]?.text,
-      ).toBe("モデルの呼び出しが 2 回失敗（api_error）");
+      ).toBe("モデルの呼び出しが2回失敗（api_error）");
     });
 
     test("names two types at most and marks the rest", () => {
@@ -96,7 +94,7 @@ describe("launchCallsViewOf", () => {
           ],
         })[0]?.text,
       ).toBe(
-        "モデルの呼び出しが 6 回失敗（rate_limit_error、overloaded_error ほか）",
+        "モデルの呼び出しが6回失敗（rate_limit_error、overloaded_error ほか）",
       );
     });
 
@@ -105,7 +103,7 @@ describe("launchCallsViewOf", () => {
         notesOf({
           failures: [{ errorType: null, statusCode: null, count: 1 }],
         })[0]?.text,
-      ).toBe("モデルの呼び出しが 1 回失敗");
+      ).toBe("モデルの呼び出しが1回失敗");
     });
 
     test("names the two types with the largest total over their status codes", () => {
@@ -120,7 +118,7 @@ describe("launchCallsViewOf", () => {
           ],
         })[0]?.text,
       ).toBe(
-        "モデルの呼び出しが 13 回失敗（rate_limit_error、overloaded_error ほか）",
+        "モデルの呼び出しが13回失敗（rate_limit_error、overloaded_error ほか）",
       );
     });
 
@@ -134,7 +132,7 @@ describe("launchCallsViewOf", () => {
             { errorType: "connection", statusCode: null, count: 1 },
           ],
         })[0]?.text,
-      ).toBe("モデルの呼び出しが 5 回失敗（api_error、timeout ほか）");
+      ).toBe("モデルの呼び出しが5回失敗（api_error、timeout ほか）");
     });
 
     test("is not shown when no call failed", () => {

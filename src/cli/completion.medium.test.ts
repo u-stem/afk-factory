@@ -190,6 +190,7 @@ describe.each(BASHES)("the script for bash (%s), run", (_name, shellPath) => {
   test("offers only the commands that start with what is typed", async () => {
     expect((await candidates("re")).toSorted()).toEqual([
       "release",
+      "request-audit",
       "request-changes",
       "resolve-conflict",
       "restore",

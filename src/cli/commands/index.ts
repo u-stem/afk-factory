@@ -32,6 +32,7 @@ import { markIssueSeenCommand } from "@/cli/commands/mark-issue-seen";
 import { metricsCommand } from "@/cli/commands/metrics";
 import { openCommand } from "@/cli/commands/open";
 import { postReviewCommand } from "@/cli/commands/post-review";
+import { requestAuditCommand } from "@/cli/commands/request-audit";
 import { showCommand } from "@/cli/commands/show";
 import { versionCommand } from "@/cli/commands/version";
 
@@ -53,6 +54,7 @@ export const COMMANDS: readonly CommandSpec[] = [
   closeAndCancelCommand,
   confirmCommand,
   postReviewCommand,
+  requestAuditCommand,
   continueCommand,
   completeNoChangeCommand,
   markIssueSeenCommand,

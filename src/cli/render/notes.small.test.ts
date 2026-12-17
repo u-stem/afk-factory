@@ -32,7 +32,7 @@ describe("rowNote", () => {
     [
       "the phase and the time of a running item",
       summary({ status: "running", run: runSummary() }),
-      "実装 · 30 分",
+      "実装 · 30分",
     ],
     [
       "the fix count and the time after the pauses of a running item",
@@ -40,7 +40,7 @@ describe("rowNote", () => {
         status: "running",
         run: runSummary({ phase: "fixing", fixCount: 2, pausedMs: 60_000 }),
       }),
-      "直し 2 · 29 分",
+      "直し 2 · 29分",
     ],
     [
       "the pull request of an item in review",
@@ -62,7 +62,7 @@ describe("rowNote", () => {
           originRunId: "0192ce07-0000-7000-8000-00000000000a",
         }),
       }),
-      "修正 · 実装 · 30 分",
+      "修正 · 実装 · 30分",
     ],
     [
       "that a change request waits after the pull request",
@@ -150,7 +150,7 @@ describe("rowNote", () => {
         status: "paused",
         run: runSummary({ result: "paused", pauseReason: "user" }),
       }),
-      "実装 · 8 分",
+      "実装 · 8分",
     ],
     [
       "the release time of a usage limit",
@@ -198,7 +198,7 @@ describe("rowNote", () => {
     [
       "that the Issue changed after the phase of a running item",
       summary({ status: "running", issueChanged: true, run: runSummary() }),
-      "実装 · 30 分 · 元の Issue が変わりました",
+      "実装 · 30分 · 元の Issue が変わりました",
     ],
     [
       "that the Issue changed after the reason that an item does not go on",

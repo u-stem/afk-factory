@@ -81,7 +81,7 @@ describe("afkctl confirm", () => {
 
     expect([result.code, result.stderr]).toEqual([
       2,
-      "afkctl: 5 回目の実行はありません。\n  回は afkctl show 16 の「実行」の表にあります。\n  使い方: afkctl confirm --help\n",
+      "afkctl: 5回目の実行はありません。\n  回は afkctl show 16 の「実行」の表にあります。\n  使い方: afkctl confirm --help\n",
     ]);
   });
 

@@ -22,7 +22,7 @@ const REPOSITORY_FIELDS =
   "id nameWithOwner isPrivate isArchived viewerPermission owner { __typename login ... on Organization { viewerIsAMember } }";
 
 /**
- * ログインしているユーザーのリポジトリを、100 件ずつ読む問い合わせ。
+ * ログインしているユーザーのリポジトリを、100件ずつ読む問い合わせ。
  *
  * ページは、前のページの `endCursor` を `$endCursor` に渡して送る。
  * `ownerAffiliations` の既定は `[OWNER, COLLABORATOR]` で、`affiliations` だけを指定すると組織のリポジトリが落ちることがある。

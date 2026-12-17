@@ -66,8 +66,8 @@ describe("fullNameParts", () => {
 describe("readAtText", () => {
   test.each([
     ["just now", 59_999, "今読みました"],
-    ["one minute", 60_000, "1 分前に読みました"],
-    ["three minutes", 3 * 60_000 + 59_999, "3 分前に読みました"],
+    ["one minute", 60_000, "1分前に読みました"],
+    ["three minutes", 3 * 60_000 + 59_999, "3分前に読みました"],
     ["clock behind", -5_000, "今読みました"],
   ])("tells how long ago the list was read (%s)", (_case, ageMs, text) => {
     expect(readAtText(LIST.fetchedAt, FETCHED_MS + ageMs)).toBe(text);

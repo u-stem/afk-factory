@@ -86,7 +86,7 @@ describe("pullRequestTiles", () => {
     const tile = pullRequestTiles(metrics())[3];
     expect([textOf(tile?.value ?? []), tile?.detail]).toEqual([
       "$2.31",
-      "マージ 10 件",
+      "マージ10件",
     ]);
   });
 
@@ -296,10 +296,10 @@ describe("pullRequestDetails", () => {
   test("writes the flow numbers", () => {
     const rows = pullRequestDetails(metrics())[1]?.[1]?.rows;
     expect(rows?.map((row) => [row.label, row.value])).toEqual([
-      ["登録から PR までの時間の中央値", "42 分"],
+      ["登録から PR までの時間の中央値", "42分"],
       ["直しの回数の平均", "0.5"],
       ["やり直した回数", "1"],
-      ["マージ1件あたりの動いていた時間", "18 分"],
+      ["マージ1件あたりの動いていた時間", "18分"],
     ]);
   });
 
@@ -331,7 +331,7 @@ describe("pullRequestDetails", () => {
       medianMsInReview: (26 * 60 + 12) * 60_000,
       costUsdPerMerge: 3.87,
     });
-    const shown = ["61%", "22 / 36", "23%", "11 / 48", "1 日 2 時間", "$3.87"];
+    const shown = ["61%", "22 / 36", "23%", "11 / 48", "1日2時間", "$3.87"];
     expect(
       rowsOf(pullRequestDetails(m)).filter((row) =>
         shown.some((text) => row.value.includes(text)),
@@ -364,7 +364,7 @@ describe("reviewDetails", () => {
       ["読むだけのレビュー", "12"],
       ["コードを動かしたレビューの費用", "$0.80"],
       ["読むだけのレビューの費用", "$0.30"],
-      ["レビュー1回あたりの動いていた時間", "6 分"],
+      ["レビュー1回あたりの動いていた時間", "6分"],
     ]);
   });
 

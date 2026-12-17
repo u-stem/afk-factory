@@ -476,7 +476,7 @@ describe("gatherFacts", () => {
 
     expect((await gather()).reviewFlags?.[0]?.paths.slice(-2)).toEqual([
       `.github/workflows/w${INPUT_REQUEST_LIMITS.paths - 1}.yml`,
-      "ほか 5 件",
+      "ほか5件",
     ]);
   });
 

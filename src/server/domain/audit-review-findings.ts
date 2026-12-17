@@ -183,7 +183,7 @@ function entryText(
   const cut =
     title.cutToEnd || body.cutToEnd || (replyBlock?.cutToEnd ?? false);
   const text = [
-    `[${position}] ${finding.label} ${locationText(finding)}（レビュー ${finding.round} 回目）`,
+    `[${position}] ${finding.label} ${locationText(finding)}（レビュー${finding.round}回目）`,
     `扱い: ${handlingText(finding.handling)}`,
     `見出し: ${toSingleLine(title.text, TITLE_MAX)}`,
     "本文:",

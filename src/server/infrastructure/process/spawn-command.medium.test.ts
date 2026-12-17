@@ -153,16 +153,16 @@ describe("runCommand", () => {
   });
 
   test("gives up when a leftover child keeps the output open", async () => {
-    // コマンドはすぐに終わるが、背景の sleep が標準出力を 2 秒持ち続ける。
-    // 上限がコマンドの終わりにしかかからなければ、2 秒後に結果が返り、このテストは落ちる。
+    // コマンドはすぐに終わるが、背景の sleep が標準出力を2秒持ち続ける。
+    // 上限がコマンドの終わりにしかかからなければ、2秒後に結果が返り、このテストは落ちる。
     const command = script(leavingChild("sleep 2"));
 
     expect(await run(command, { timeoutMs: SHORT_TIMEOUT_MS })).toBeUndefined();
   });
 
   test("stops the leftover children when it gives up", async () => {
-    // 背景の sleep は、標準出力を持ったまま 10 秒眠る。
-    // 期限でプロセスグループごと止まれば、10 秒を待たずに消える。
+    // 背景の sleep は、標準出力を持ったまま10秒眠る。
+    // 期限でプロセスグループごと止まれば、10秒を待たずに消える。
     const command = script(leavingChild("sleep 10"));
 
     await run(command, { timeoutMs: SHORT_TIMEOUT_MS });
@@ -172,7 +172,7 @@ describe("runCommand", () => {
   });
 
   test("stops the background children once the command has finished", async () => {
-    // 背景の sleep は出力を閉じるので、結果は読める。止めなければ、5 秒残る。
+    // 背景の sleep は出力を閉じるので、結果は読める。止めなければ、5秒残る。
     const command = script(leavingChild("sleep 5 >/dev/null 2>&1"));
 
     await run(command);
@@ -251,7 +251,7 @@ describe("runCommand", () => {
 
   test("stops the process group when the registry stops every process", async () => {
     const registry = createProcessRegistry();
-    // 背景の sleep を残してから眠る。止めるのがコマンドだけなら、背景の sleep は 10 秒残る。
+    // 背景の sleep を残してから眠る。止めるのがコマンドだけなら、背景の sleep は10秒残る。
     const command = script(
       ["sleep 10 &", `echo $! > "${folder}/leftover"`, "exec sleep 5"].join(
         "\n",

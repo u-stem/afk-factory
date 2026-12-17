@@ -174,7 +174,7 @@ function fromUnixSeconds(seconds: number): Date {
   return new Date(seconds * 1000);
 }
 
-// 範囲を外れた時刻(1e20 秒など)は、不正な `Date` になる。`toISOString` が投げ、期限切れの判断もできないので、分からない時刻として扱う。
+// 範囲を外れた時刻(1e20秒など)は、不正な `Date` になる。`toISOString` が投げ、期限切れの判断もできないので、分からない時刻として扱う。
 function isValidDate(date: Date): boolean {
   return !Number.isNaN(date.getTime());
 }

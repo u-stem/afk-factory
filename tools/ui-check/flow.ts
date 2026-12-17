@@ -66,7 +66,7 @@ const FINDING_ANSWERS_LINE = "レビューの本文に書いた指摘に答え�
 const POLL_INTERVAL_MS = 500;
 const WAIT_LIMIT_MS = 120_000;
 
-// GitHub のコメントの取り込みの回は 60 秒ごと。1回待ちを逃しても受け取れるよう、2回分に余裕を足す。
+// GitHub のコメントの取り込みの回は60秒ごと。1回待ちを逃しても受け取れるよう、2回分に余裕を足す。
 const INTAKE_WAIT_LIMIT_MS = 150_000;
 
 /**
@@ -911,7 +911,7 @@ async function writeComments(
   );
 }
 
-/** 並んだ依頼が、その数の中身を持つのを待つ。取り込みの回は 60 秒ごとなので、待ちの上限を、ほかの待ちより長く取る。 */
+/** 並んだ依頼が、その数の中身を持つのを待つ。取り込みの回は60秒ごとなので、待ちの上限を、ほかの待ちより長く取る。 */
 async function waitForQueuedEntries(
   baseUrl: string,
   label: string,
@@ -1684,7 +1684,7 @@ async function waitForIssueClosed(
  *      - `revised` には、3回続けて依頼を出し、そのつど修正の実行が終わるのを待つ
  *      - `failedRevision` は、origin のブランチの履歴を書き換えてから依頼を出し、ブランチの食い違いで失敗するのを待つ
  * 3. 画面からの依頼に答えた後に、GitHub のコメントを受け取らせる
- *    - 偽の gh の置き場にコメントを書き、本番の決まりの 2 分が過ぎるまで待つ
+ *    - 偽の gh の置き場にコメントを書き、本番の決まりの2分が過ぎるまで待つ
  *    - サーバーを起動し直し、起動の直後の回で受け取らせて、修正の実行が終わるのを待つ
  *      - `merged` には、質問を2件（行コメントと会話）、1つの依頼として足す
  *      - `revised` には、質問を1件ずつ3回に分けて足し、受け取りが止まったことを API で確かめる
@@ -1714,7 +1714,7 @@ async function waitForIssueClosed(
  *
  * 最後に、`revision` に GitHub のコメントを受け取らせ、続けて画面から修正の依頼を足す。
  * 止められるまで動く `running` が枠を取っているので、依頼は並んだまま残る。
- * 起動し直すと `running` を失うので、60 秒ごとの取り込みの回を待って、コメントを受け取らせる。
+ * 起動し直すと `running` を失うので、60秒ごとの取り込みの回を待って、コメントを受け取らせる。
  * 返す `startRevision` は、`running` を一時停止して枠を空け、並んでいる依頼を始めさせる。依頼の実行は、止められるまで動く。
  * 修正の実行が進行中の画面は、`running` と同時には作れないので、ほかの画面を撮り終えた後に呼ぶ。
  * 呼ぶと、修正の実行が枠を取った後に、`conflict` の衝突の解消を頼む。依頼は並んだまま残り、頼んだ後の知らせを撮れる。
@@ -1727,7 +1727,7 @@ async function waitForIssueClosed(
  *
  * やり直すのは、起動し直して消えた利用の上限の状態を、もう一度受け取るため。失敗の項目の実行も2回になる。
  *
- * @param input `url` は今のサーバーの URL。`fakes` は偽物の置き場。`restart` はサーバーを起動し直し、新しい URL を返す。`markAsAudit` は、項目の追加元を `audit` に書き換える。`seedAuditHistory` は、過去の監査を、見本の DB に足す。`seedStatsHistory` は、過去の PR とレビューを、見本の DB に足す。
+ * @param input `url` は今のサーバーの URL。`fakes` は偽物の置き場。`restart` はサーバーを起動し直し、新しい URL を返す。`markAsAudit` は、項目の追加元を `audit` に書き換える。`seedAuditHistory` は、過去の監査を、見本の DB に足す。`seedStatsHistory` は、過去の PR とレビューを、見本の DB に足す。`seedAuditableItem` は、完了して、まだ監査していない項目を、見本の DB に足し、その ID を返す。
  * @returns 最後のサーバーの URL と、置き場のパスを差し替える ID。
  */
 export async function seedAndRun(input: {
@@ -1737,6 +1737,10 @@ export async function seedAndRun(input: {
   readonly markAsAudit: (workItemId: string) => void;
   readonly seedAuditHistory: () => void;
   readonly seedStatsHistory: () => void;
+  readonly seedAuditableItem: (target: {
+    readonly productId: string;
+    readonly repository: string;
+  }) => string;
 }): Promise<{
   readonly url: string;
   readonly ids: SeededIds;
@@ -1865,7 +1869,7 @@ export async function seedAndRun(input: {
     REVISION_REQUESTS.answered,
     1,
   );
-  // GitHub のコメントは、サーバーを起動し直した直後の回で受け取らせる。60 秒ごとの回を待たないため。
+  // GitHub のコメントは、サーバーを起動し直した直後の回で受け取らせる。60秒ごとの回を待たないため。
   // 受け取りを始めてから変わった項目はなく、止まっている実行もない。起動し直しても、実行を失わない。
   const receive = async (
     label: string,
@@ -2493,7 +2497,7 @@ export async function seedAndRun(input: {
 
   // 止められるまで動く `running` が枠を取っているので、依頼は並んだまま残る。
   // 先に、GitHub のコメントを受け取らせる。行コメントと会話のコメントが、1つの並んだ依頼になる。
-  // サーバーは起動し直さない。止められるまで動く `running` を、失わないため。60 秒ごとの回を待つ。
+  // サーバーは起動し直さない。止められるまで動く `running` を、失わないため。60秒ごとの回を待つ。
   await writeComments(
     input.fakes,
     prNumberOf(settled, revision),
@@ -2546,12 +2550,20 @@ export async function seedAndRun(input: {
   // 保留で足すので、着手しない。結びは、画面と同じ API の本文(`causedBy`)で送る。
   const defect = await add({ ...STORE_WORK_ITEMS.defect, causedBy: merged });
 
+  // 監査を頼める項目。本物の監査と、過去の監査の見本が、PR の実行を使い終えた後に足す。マージが期間の外にあるので、本物の監査は、後の回でも使わない。
+  // 最後に足すので、ほかの項目の番号を動かさない。
+  const auditable = input.seedAuditableItem({
+    productId: storeProduct.id,
+    repository: STORE_WORK_ITEMS.merged.repository,
+  });
+
   return {
     url,
     startRevision,
     ids: {
       workItem,
       causeItem: merged,
+      auditableItem: auditable,
       defectItem: defect,
       product: product.id,
       emptyProduct: emptyProduct.id,

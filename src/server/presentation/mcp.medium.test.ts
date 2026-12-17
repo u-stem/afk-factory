@@ -207,6 +207,7 @@ beforeEach(async () => {
       changeRequests: createSqliteChangeRequestRepository(db),
       issues: createSqliteIssueIntakeStore(db, () => {}),
       postMerge: createSqlitePostMergeWatchStore(db),
+      audits: createSqliteMergedAuditStore(db),
       closures: createSqliteIssueClosureStore(db),
       pullRequests: createSqlitePullRequestIntakeStore(db),
       blocks,

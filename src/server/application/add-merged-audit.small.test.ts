@@ -85,6 +85,7 @@ function setUp(options: Options = {}) {
       if (options.readError !== undefined) throw options.readError;
       return options.candidates ?? [CANDIDATE];
     },
+    findCandidate: () => ({ kind: "not_merged" }),
     readEvidence: (candidate) => {
       tried.push(candidate.runId);
       const answer = options.evidenceOf?.[candidate.runId];

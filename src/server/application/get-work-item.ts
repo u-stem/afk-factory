@@ -7,6 +7,7 @@ import {
 } from "@/server/application/finding-fix-hold";
 import type { FindingFixHolds } from "@/server/application/finding-fix-holds";
 import type { FindingFixProgress } from "@/server/application/finding-fix-progress";
+import { judgeAuditRequest } from "@/server/application/judge-audit-request";
 import { pendingIssueChanges } from "@/server/application/pending-issue-changes";
 import type { ChangeRequestRepository } from "@/server/application/ports/change-request-repository";
 import type { Clock } from "@/server/application/ports/clock";
@@ -17,6 +18,7 @@ import type {
   IssueIntakeStore,
   IssueLocation,
 } from "@/server/application/ports/issue-intake-store";
+import type { MergedAuditStore } from "@/server/application/ports/merged-audit-store";
 import type { PostMergeWatchStore } from "@/server/application/ports/post-merge-watch-store";
 import type { ProductRepository } from "@/server/application/ports/product-repository";
 import type {
@@ -74,6 +76,7 @@ import {
   followsPullRequest,
   type WorkItem,
   type WorkItemLink,
+  type WorkItemStatus,
 } from "@/server/domain/work-item";
 
 /** 詳細に出す作業項目。実際に使うリポジトリと、着手できない理由と、設定のファイルの形が合わない場所と、拡張リポジトリの悪いファイルを足してある。 */
@@ -213,6 +216,24 @@ export type WorkItemDetail = WorkItem & {
   readonly review:
     (ReviewLink & { readonly findingFixWait: FindingFixWait | null }) | null;
   /**
+   * ファクトリーが作った PR の項目が、マージした PR の監査の項目を持つとき、その項目へのリンク。ほかは null。
+   * マージした PR は、いちばん新しいマージの実行の PR で、監査を足した理由(自動か、人が頼んだか)は問わない。
+   * 監査の項目を完全に消したときと、削除の印を付けたときも null。
+   * 画面と `afkctl show` が、監査へのリンクと状態を出すのに使う。MCP の入口には出さない(監査の結果を返さないため)。
+   */
+  readonly audit: {
+    readonly id: string;
+    readonly number: number;
+    readonly status: WorkItemStatus;
+  } | null;
+  /**
+   * 人が「監査する」で、この項目のマージした PR の監査を頼めるか(`judgeAuditRequest`)。
+   * 項目が完了で、マージした PR を持ち、まだ監査しておらず、PR のリポジトリが、生きているプロダクトの、ちょうど1つのリポジトリに当たるときだけ真である。
+   * 設定の「マージした PR の監査」には従わない。人が押すことが、この1件の同意だからである。
+   * 画面と `afkctl show` が、頼む操作を出すかを決めるのに使う。サーバーが決める。MCP の入口には出さない。
+   */
+  readonly auditRequestable: boolean;
+  /**
    * レビューの項目が、レビューする PR を作った項目へのリンク。ファクトリーが作った PR でなければ null。
    * 画面と `afkctl show` が、元の項目へのリンクを出すのに使う。MCP の入口には出さない。
    */
@@ -332,6 +353,18 @@ function causeOf(
       };
 }
 
+// 元の項目の、マージした PR の監査へのリンク。削除の印のある監査と、完全に消した監査は、指さない(`findById` は削除した項目を返さない)。
+function auditLinkOf(
+  judged: ReturnType<typeof judgeAuditRequest>,
+  repository: Pick<WorkItemRepository, "findById">,
+): WorkItemDetail["audit"] {
+  if (judged.kind !== "audited") return null;
+  const found = repository.findById(judged.workItemId);
+  return found === undefined
+    ? null
+    : { id: found.id, number: found.number, status: found.status };
+}
+
 // 付け直しが、レビューの投稿の片づくのを待つ設定か。
 function postingOn(settings: {
   readonly pullRequestReview: boolean;
@@ -354,8 +387,13 @@ export type GetWorkItem = (id: string) => WorkItemDetail | undefined;
  */
 export function createGetWorkItem(deps: {
   readonly repository: WorkItemRepository;
-  readonly products: Pick<ProductRepository, "findById">;
+  readonly products: Pick<
+    ProductRepository,
+    "findById" | "listRegisteredRepositories"
+  >;
   readonly runs: Pick<RunRepository, "listByWorkItem">;
+  /** マージした PR の監査を探す保存先。 */
+  readonly audits: Pick<MergedAuditStore, "findCandidate">;
   /** 入力待ちから中止した項目を、開いた止まりで見分ける。 */
   readonly inputRequests: Pick<InputRequestRepository, "findOpen">;
   /** 変更不要で完了にした項目の、元の Issue を閉じる予定を読む保存先。 */
@@ -464,6 +502,7 @@ export function createGetWorkItem(deps: {
     const issue = issueOf(item, deps.issues.findByWorkItem(id), deps.issues);
     const origin = deps.pullRequests.findByWorkItem(id);
     const doneReason = doneReasonOf(item, deps);
+    const auditRequest = judgeAuditRequest(item, postMerge, deps);
     const stop =
       item.status === "awaiting_input" && open !== undefined ? open : undefined;
     // 止まった実行の着手のコミットと、止まりの事実の写しから、手つかずで止まったかを安く決める。
@@ -539,6 +578,8 @@ export function createGetWorkItem(deps: {
           : null,
       // レビューの項目は、元の項目へのリンクを持ち、ほかの項目は、レビューへのリンクを持つ。
       review: item.kind === "review" ? null : reviewWithWait(item, allRuns),
+      audit: auditLinkOf(auditRequest, deps.repository),
+      auditRequestable: auditRequest.kind === "requestable",
       originItem:
         item.kind === "review" ? deps.reviewLinks.originItemOf(origin) : null,
       cause: causeOf(item, deps.repository),

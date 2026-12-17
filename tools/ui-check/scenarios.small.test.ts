@@ -10,6 +10,7 @@ import {
   AUDIT_RECORDED_RESULT_PATH,
   AUDIT_RECORDED_RUNS_PATH,
   AUDIT_RESULT_PATH,
+  AUDITABLE_ITEM_PATH,
   AWAITING_INPUT_LOG_PATH,
   AWAITING_INPUT_RUNS_PATH,
   BLOCKED_RUNS_PATH,
@@ -101,6 +102,7 @@ import {
 const IDS = {
   workItem: "0190-item",
   causeItem: "0190-cause",
+  auditableItem: "0190-auditable",
   defectItem: "0190-defect",
   product: "0190-product",
   emptyProduct: "0190-empty",
@@ -162,8 +164,8 @@ const IDS = {
 };
 
 describe("buildScenarios", () => {
-  test("takes 668 shots by default", () => {
-    expect(buildScenarios({}).length).toBe(668);
+  test("takes 676 shots by default", () => {
+    expect(buildScenarios({}).length).toBe(676);
   });
 
   test("never takes the same shot twice", () => {
@@ -330,6 +332,13 @@ describe("buildScenarios", () => {
 
   test("shoots the menu that holds the retry the bar has no room for", () => {
     const shots = buildScenarios({ path: REVIEW_ITEM_PATH }).filter(
+      (s) => s.opener === "more-menu",
+    );
+    expect(shots.length).toBe(4);
+  });
+
+  test("shoots the menu that offers the audit of an item that is done and not audited yet", () => {
+    const shots = buildScenarios({ path: AUDITABLE_ITEM_PATH }).filter(
       (s) => s.opener === "more-menu",
     );
     expect(shots.length).toBe(4);
@@ -594,7 +603,7 @@ describe("buildScenarios", () => {
   });
 
   test("shoots every page in the requested accent", () => {
-    expect(buildScenarios({ accent: "yellow" }).length).toBe(654);
+    expect(buildScenarios({ accent: "yellow" }).length).toBe(662);
   });
 
   test("uses the requested width for the accent sweep too", () => {
@@ -663,6 +672,7 @@ describe("resolvePath", () => {
     [ANSWERED_RUNS_PATH, "/items/0190-answered/runs"],
     [DECLINED_RUNS_PATH, "/items/0190-declined/runs"],
     [CAUSE_ITEM_PATH, "/items/0190-cause"],
+    [AUDITABLE_ITEM_PATH, "/items/0190-auditable"],
     [DEFECT_ITEM_PATH, "/items/0190-defect"],
     [INVESTIGATION_ITEM_PATH, "/items/0190-investigation"],
     [INVESTIGATION_RESULT_PATH, "/items/0190-investigation/result"],

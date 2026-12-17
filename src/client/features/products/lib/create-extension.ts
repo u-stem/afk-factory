@@ -23,7 +23,7 @@ export const NEUTRAL_REPOSITORY_NAME = "product-extension";
 // 作るリポジトリの名前に付ける終わり。
 const NAME_SUFFIX = "-extension";
 
-// 名前の元にする長さの上限。GitHub の名前の上限(100 文字)に、終わりを足しても収まる長さにする。
+// 名前の元にする長さの上限。GitHub の名前の上限(100文字)に、終わりを足しても収まる長さにする。
 const SLUG_MAX_LENGTH = 80;
 
 // 名前の頭と末尾に置かない文字。先頭のハイフンは gh にオプションと読まれ、ドットは隠しフォルダに見えるため。
@@ -191,7 +191,7 @@ export function createFailureErrors(
   if (failure.reason === "rate_limited") {
     return {
       ...NO_ERRORS,
-      form: `1時間に作れるリポジトリは ${failure.limit} 個までです。何も作っていません。しばらくしてからもう一度お試しください。`,
+      form: `1時間に作れるリポジトリは${failure.limit}個までです。何も作っていません。しばらくしてからもう一度お試しください。`,
     };
   }
   if (failure.reason === "template_unreadable") {

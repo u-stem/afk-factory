@@ -4,6 +4,8 @@ import { settle, toFieldErrors } from "@/client/lib/api-result";
 import { RequestFailure, sendRequest } from "@/client/lib/request-failure";
 import type { AppType } from "@/server/presentation/api";
 import {
+  type AuditRequestConflict,
+  auditRequestConflictOf,
   type CloseAndCancelConflict,
   closeAndCancelConflictOf,
   type CloseAndRetryConflict,
@@ -987,6 +989,48 @@ export async function requestReviewPost(
             reason: isReviewPostReadFailed(payload) ? "read_failed" : "server",
           }) as const,
       ),
+    },
+  );
+}
+
+/**
+ * 完了した項目の、マージした PR の監査を頼んだ結果。
+ *
+ * `conflict` は今の状態では頼めないこと(409)で、`conflict` の値は、サーバーが返した理由。
+ * `not_found` は項目がないこと、`network` は通信そのものの失敗、`server` はそれ以外の失敗の応答を表す。
+ */
+export type RequestAuditResult =
+  | { readonly ok: true }
+  | {
+      readonly ok: false;
+      readonly reason: "conflict";
+      readonly conflict: AuditRequestConflict;
+    }
+  | { readonly ok: false; readonly reason: "not_found" | "network" | "server" };
+
+/**
+ * 完了した項目の、マージした PR の監査を頼む。足した監査の項目は、読み直した詳細の「監査」の行に出る。
+ *
+ * 失敗しても例外は投げず、理由を返す。
+ *
+ * @param id 作業項目の ID。
+ * @returns 成功か、失敗の理由。
+ */
+export async function requestMergedAudit(
+  id: string,
+): Promise<RequestAuditResult> {
+  return settle(
+    workItems[":id"].audit.$post({
+      param: { id: encodeURIComponent(id) },
+      json: {},
+    }),
+    {
+      // 足した項目の ID と番号は、画面では使わない。
+      201: () => ({ ok: true }) as const,
+      400: unexpectedStatus,
+      404: NOT_FOUND,
+      // JSON として読めなくても、今の状態では頼めなかったものとして扱う。読み直すので、今の状態が出る。
+      409: tolerantConflictBy(auditRequestConflictOf),
     },
   );
 }

@@ -182,7 +182,7 @@ export async function judgeWithoutTools<Answer>(
   if (refusal !== undefined) {
     return notJudged(refusal, untracedOutcome(refusal));
   }
-  // ログインの読み出しは、10 秒ほどかかることがある。その間に、頼んだ側が諦めているかもしれない。
+  // ログインの読み出しは、10秒ほどかかることがある。その間に、頼んだ側が諦めているかもしれない。
   if (signal.aborted) return notJudged("failed", untracedOutcome("aborted"));
   const space = await deps.scratch.open();
   try {

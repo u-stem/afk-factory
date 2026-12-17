@@ -22,7 +22,7 @@ import {
 const INGESTED: GithubCommentDisposition = "ingested";
 const SKIPPED: GithubCommentDisposition = "skipped";
 
-// 設定の行の `id`。1 行だけを持つので、常にこの値にする。
+// 設定の行の `id`。1行だけを持つので、常にこの値にする。
 const INTAKE_ID = 1;
 
 // 1回の問い合わせに渡す ID の数。SQLite の変数の上限に、余裕を持って収める。

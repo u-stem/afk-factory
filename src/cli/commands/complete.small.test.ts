@@ -219,6 +219,28 @@ describe("afkctl __complete", () => {
     });
   });
 
+  describe("the done items", () => {
+    test("lists only the done items among the finished ones", async () => {
+      const result = await cli(["__complete", "done-item"], {
+        "GET /api/work-items/done?limit=100": json({
+          items: [
+            summary({ number: 4, title: "完了", status: "done" }),
+            summary({ number: 5, title: "中止", status: "canceled" }),
+          ],
+          hasMore: false,
+        }),
+      });
+
+      expect(result.stdout).toBe("4\t完了\n");
+    });
+
+    test("completes request-audit with the kind done-item", () => {
+      const command = COMMANDS.find((each) => each.name === "request-audit");
+
+      expect(command?.positionals[0]?.candidates).toBe("done-item");
+    });
+  });
+
   test("prints nothing for a kind it does not know", async () => {
     const result = await cli(["__complete", "other"], ROUTES);
 

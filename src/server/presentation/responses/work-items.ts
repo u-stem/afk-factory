@@ -174,6 +174,17 @@ export function toDetailResponse(item: WorkItemDetail) {
             rereviewPending: item.review.rereviewPending,
             findingFixWait: item.review.findingFixWait,
           },
+    // ファクトリーが作った PR の項目が持つ、マージした PR の監査の項目へのリンク(番号と状態)。ほかは null。画面と CLI が、監査へのリンクと状態を出す。MCP の入口には出さない(監査の結果を返さないため)。
+    audit:
+      item.audit === null
+        ? null
+        : {
+            id: item.audit.id,
+            number: item.audit.number,
+            status: item.audit.status,
+          },
+    // 「監査する」を受けられるか。サーバーが決める。画面と CLI が、頼む操作を出すかを決める。MCP の入口には出さない。
+    auditRequestable: item.auditRequestable,
     // レビューの項目が持つ、レビューする PR を作った項目へのリンク。ファクトリーが作った PR でなければ null。画面と CLI が、元の項目へのリンクを出す。MCP の入口には出さない。
     originItem:
       item.originItem === null

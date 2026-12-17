@@ -126,6 +126,7 @@ const DYNAMIC: Readonly<
     name: "awaiting_input_items",
     message: "入力待ちの作業項目",
   },
+  "done-item": { name: "done_items", message: "完了した作業項目" },
   product: { name: "products", message: "プロダクト" },
 };
 
@@ -135,6 +136,7 @@ const DYNAMIC_KINDS: readonly DynamicKind[] = [
   "retryable-item",
   "in-review-item",
   "awaiting-input-item",
+  "done-item",
   "product",
 ];
 

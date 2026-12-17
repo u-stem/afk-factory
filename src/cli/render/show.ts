@@ -116,7 +116,7 @@ const LINK_TITLE_WIDTH = 40;
 const BORDER = "│";
 
 // 説明の字下げと、線と、線の後ろの空白が使う桁数(`  │ `)。
-// 線(罫線)は、全角か半角か決まらない文字なので、端末によって 2 桁になる。広い方で数えて、折り返しを偽られないようにする。
+// 線(罫線)は、全角か半角か決まらない文字なので、端末によって2桁になる。広い方で数えて、折り返しを偽られないようにする。
 const DESCRIPTION_PREFIX_WIDTH = displayWidth(`  ${BORDER} `, {
   ambiguousWide: true,
 });
@@ -252,6 +252,23 @@ function attributes(
       `#${detail.review.number} ${reviewStateText(detail.review)}`,
     );
   }
+  // ファクトリーが作った PR の監査の項目。番号と状態を出す。足した理由(自動か、人が頼んだか)は出さない。
+  if (detail.audit !== null) {
+    add(
+      LABELS.audit,
+      `#${detail.audit.number} ${STATUS_LABELS[detail.audit.status]}`,
+    );
+  }
+  // サーバーが頼めると決めた(`auditRequestable`)ときだけ、頼むコマンドを添える。
+  if (detail.auditRequestable) {
+    pairs.push([
+      { text: "" },
+      {
+        text: `監査するなら: afkctl request-audit ${detail.number}`,
+        paint: style.dim,
+      },
+    ]);
+  }
   add(LABELS.product, productText(detail, products));
   add(LABELS.repository, repositoryText(detail, products));
   // Issue か PR から足した項目は、入口の名前に、元の Issue か PR の表記と URL を添える。PR の行と同じ書き方にする。
@@ -310,7 +327,7 @@ function bordered(text: string, empty: string, env: RenderEnv): string[] {
   const room =
     env.width === undefined ? 0 : env.width - DESCRIPTION_PREFIX_WIDTH;
   // 折る幅は、全角か半角か決まらない文字を全角と数える。端末の設定が違っても、折り返しが、線の外に出ないようにする。
-  // タブは、線の後ろの桁から数えて、空白にする。タブのまま測ると、幅が 0 桁になり、端末の幅を超えて折り返される。
+  // タブは、線の後ろの桁から数えて、空白にする。タブのまま測ると、幅が0桁になり、端末の幅を超えて折り返される。
   // パイプやファイルには、説明の文字を変えずに出す。
   const wide = { ambiguousWide: true };
   const layout = (line: string) =>

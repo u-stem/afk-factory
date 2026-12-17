@@ -820,7 +820,7 @@ function buildBody(input: ReviewBodyInput, kept: number): string {
   );
   if (input.clean) sections.push("指摘はありません。");
   if (input.inlineCount > 0) {
-    sections.push(`行への指摘が ${input.inlineCount} 件あります。`);
+    sections.push(`行への指摘が${input.inlineCount}件あります。`);
   }
   const shown = input.findings.slice(0, kept);
   for (const finding of shown) {
@@ -835,7 +835,7 @@ function buildBody(input: ReviewBodyInput, kept: number): string {
   const omitted = input.findings.length - shown.length;
   if (omitted > 0) {
     sections.push(
-      `長いため ${omitted} 件の指摘を省きました。続きはファクトリーの画面で読めます。`,
+      `長いため${omitted}件の指摘を省きました。続きはファクトリーの画面で読めます。`,
     );
   }
   if (input.unverified.length > 0) {

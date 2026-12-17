@@ -187,8 +187,15 @@ export const DECLINED_RUNS_PATH = "/items/:declined-id/runs";
  * 後から不具合が見つかった、完了の項目の、詳細の画面の置き場のパス。右の欄の「見つかった不具合」の行を撮る。
  *
  * 項目は、質問に答えた後に、PR がマージされて完了になった `merged` である。
+ * 見本の流れの本物の監査が、この項目の PR を見直すので、右の欄の「監査」の行も写る。
  */
 export const CAUSE_ITEM_PATH = "/items/:cause-id";
+
+/**
+ * 完了して、マージした PR を持ち、まだ監査していない項目の、詳細の画面の置き場のパス。
+ * 「…」のメニューの「監査する」を撮る(`more-menu`)。項目は、見本の DB に直に足す(`auditable-fixtures.ts`)。
+ */
+export const AUDITABLE_ITEM_PATH = "/items/:auditable-id";
 
 /** 完了した項目を原因の項目として結んだ、不具合の項目の、詳細の画面の置き場のパス。右の欄の「原因の項目」の行を撮る。 */
 export const DEFECT_ITEM_PATH = "/items/:defect-id";
@@ -382,6 +389,7 @@ const PATHS = [
   ANSWERED_RUNS_PATH,
   DECLINED_RUNS_PATH,
   CAUSE_ITEM_PATH,
+  AUDITABLE_ITEM_PATH,
   DEFECT_ITEM_PATH,
   INVESTIGATION_ITEM_PATH,
   INVESTIGATION_RESULT_PATH,
@@ -446,8 +454,8 @@ const WIDTHS = [1280, 390] as const;
 
 type Path = (typeof PATHS)[number];
 
-// 見本を登録する前にも撮る画面。0 件のときの表示を確かめるため。
-// 一覧は、どのタブも作業項目が 0 件になる。根は、要対応が空なので、自動のタブへ置き換わる。
+// 見本を登録する前にも撮る画面。0件のときの表示を確かめるため。
+// 一覧は、どのタブも作業項目が0件になる。根は、要対応が空なので、自動のタブへ置き換わる。
 // 統計は、5つのタブとも、数えたものがない期間の表示を撮る。監査のタブは、設定が切で、案がない表示になる。
 const EMPTY_STATE_PATHS: readonly Path[] = [
   "/",
@@ -466,6 +474,7 @@ const EMPTY_STATE_PATHS: readonly Path[] = [
 export type SeededIds = {
   readonly workItem: string;
   readonly causeItem: string;
+  readonly auditableItem: string;
   readonly defectItem: string;
   readonly product: string;
   readonly emptyProduct: string;
@@ -546,7 +555,7 @@ export type SeededIds = {
  * - `add-readiness-stale-missing`: `add-readiness-missing` の後に、説明へ文を足す。足りないものの結果の終わりに、入力を変える前のものだと添える行が足される
  * - `add-readiness-stale`: `add-readiness-ready` の後に、説明へ文を足す。結果は残り、入力を変える前のものだと添える
  * - `request-changes`: 修正依頼のダイアログを開く(「修正依頼・質問」のボタンを押す)
- * - `more-menu`: 上の帯の「…」のメニューを開く。確認待ちでは、帯に収まらない「やり直す」が出る
+ * - `more-menu`: 上の帯の「…」のメニューを開く。確認待ちでは、帯に収まらない「やり直す」が出る。監査を頼める完了の項目では、「監査する」が出る
  * - `close-and-retry`: PR を閉じてやり直す確認のダイアログを開く(「…」のメニューの「やり直す」を選ぶ)。理由は選ばない
  * - `close-and-retry-reason`: 同じダイアログを開き、閉じる理由(方針違い)を選ぶ
  * - `close-and-cancel`: PR を閉じて中止にする確認のダイアログを開く(確認待ちの「中止」のボタンを押す)。理由は選ばない
@@ -655,7 +664,7 @@ const OPENER_PAGES: readonly (readonly [
   ["edit-started", RUNNING_ITEM_PATH, [1280]],
   // 説明の欄がない項目は、広い幅でも2つに分けず、狭い枠で出る。
   ["edit-review", REVIEW_PENDING_RUNS_PATH, [1280]],
-  // 足す前の確かめの結果。プロダクトを選ばない一覧の画面から開く 2 つと、「ストア」のページから開く 2 つ。
+  // 足す前の確かめの結果。プロダクトを選ばない一覧の画面から開く2つと、「ストア」のページから開く2つ。
   ["add-readiness-missing", "/auto", undefined],
   ["add-readiness-unjudged", "/auto", undefined],
   ["add-readiness-stale-missing", "/auto", undefined],
@@ -667,6 +676,8 @@ const OPENER_PAGES: readonly (readonly [
   // 帯に収まらない「やり直す」を持つ「…」のメニューと、その「やり直す」と「中止」の確認のダイアログ。
   // 「やり直す」は、閉じる理由を選ぶ前と、選んだ後を撮る。
   ["more-menu", REVIEW_ITEM_PATH, undefined],
+  // 完了して、まだ監査していない項目の「…」のメニュー。「監査する」が、「削除」の前に出る。
+  ["more-menu", AUDITABLE_ITEM_PATH, undefined],
   ["close-and-retry", REVIEW_ITEM_PATH, undefined],
   ["close-and-retry-reason", REVIEW_ITEM_PATH, undefined],
   ["close-and-cancel", REVIEW_ITEM_PATH, undefined],
@@ -715,7 +726,7 @@ const REVISING_PATHS: readonly Path[] = [
   "/auto",
 ];
 
-/** 1 枚の撮影の条件。 */
+/** 1枚の撮影の条件。 */
 export type Scenario = {
   path: Path;
   /** 撮る前にページで行う操作。省くと、開いたままを撮る。 */
@@ -791,7 +802,7 @@ function openerScenarios(
  * 撮影の組み合わせを作る。
  *
  * 色を指定しないときは、全画面を既定の色で撮り、設定の外観のページ(`/settings`)だけ残りの色も撮る。
- * 一覧の画面(根と4つのタブ)は、見本を登録する前の 0 件の表示も撮る。それらを先頭に並べる。
+ * 一覧の画面(根と4つのタブ)は、見本を登録する前の0件の表示も撮る。それらを先頭に並べる。
  *
  * @param filters 絞り込み。空なら標準の一式。
  * @returns 撮る順に並べた組み合わせ。重複はない。
@@ -824,7 +835,7 @@ export function buildScenarios(filters: Filters): Scenario[] {
     return [...empty, ...seeded, ...opened, ...revising];
   }
 
-  // 色の一覧は、色を選ぶ外観のページを 1 つの幅で撮れば足りる。
+  // 色の一覧は、色を選ぶ外観のページを1つの幅で撮れば足りる。
   const sweepWidth = filters.width ?? WIDTHS[0];
   const others = ACCENT_IDS.filter((accent) => accent !== DEFAULT_ACCENT);
   return [
@@ -935,6 +946,8 @@ export function resolvePath(path: Path, ids: SeededIds): string {
       return `/items/${ids.declinedItem}/runs`;
     case CAUSE_ITEM_PATH:
       return `/items/${ids.causeItem}`;
+    case AUDITABLE_ITEM_PATH:
+      return `/items/${ids.auditableItem}`;
     case DEFECT_ITEM_PATH:
       return `/items/${ids.defectItem}`;
     case INVESTIGATION_ITEM_PATH:

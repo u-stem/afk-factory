@@ -1,4 +1,4 @@
-import { PencilIcon, Trash2Icon } from "lucide-react";
+import { PencilIcon, SearchIcon, Trash2Icon } from "lucide-react";
 import { m } from "motion/react";
 import type { RefObject } from "react";
 
@@ -30,6 +30,7 @@ export function DetailToolbar({
   groupRef,
   editable,
   onEdit,
+  onAudit,
   onDelete,
 }: {
   /** 帯に置く状態の操作。 */
@@ -44,6 +45,8 @@ export function DetailToolbar({
   /** 「編集」を置くか。 */
   editable: boolean;
   onEdit: () => void;
+  /** 「監査する」を選んだときの操作。サーバーが頼めると決めたとき(`auditRequestable`)だけ渡す。渡さなければ、メニューに置かない。 */
+  onAudit: (() => void) | undefined;
   onDelete: () => void;
 }) {
   const reduceMotion = usePrefersReducedMotion();
@@ -70,6 +73,7 @@ export function DetailToolbar({
         </Button>
       )}
       {/* 帯に収まらない状態の操作は、削除の前に並べる。確認のダイアログを開く操作なので、メニューが閉じ終えてから開く。 */}
+      {/* 「監査する」は、頼めないときは置かない(断られる操作を見せない)。確認は出さない。ファクトリーが足す監査と同じ調査の項目が、1件増えるだけである。 */}
       {/* 削除を選ぶと一覧へ移る。消した項目の行はもう一覧にないので、フォーカスは一覧の見出しへ移る。 */}
       <MoreActionsMenu
         label="その他の操作"
@@ -81,6 +85,16 @@ export function DetailToolbar({
             opensDialog: OPENS_DIALOG.has(action),
             onSelect: starts[action],
           })),
+          ...(onAudit === undefined
+            ? []
+            : [
+                {
+                  id: "audit",
+                  label: "監査する",
+                  icon: SearchIcon,
+                  onSelect: onAudit,
+                },
+              ]),
           {
             id: "delete",
             label: "削除",

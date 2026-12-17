@@ -205,7 +205,7 @@ describe("renderUnfinished", () => {
     };
 
     expect(unfinishedNotice(toSafe(list), toSafe(STORE))).toBe(
-      "終わった項目 2 件（afkctl list --done）",
+      "終わった項目2件（afkctl list --done）",
     );
   });
 
@@ -249,7 +249,7 @@ describe("renderUnfinished", () => {
     };
 
     expect(unfinishedNotice(toSafe(list), undefined)).toBe(
-      "終わった項目 7 件（afkctl list --done）",
+      "終わった項目7件（afkctl list --done）",
     );
   });
 
@@ -351,7 +351,7 @@ describe("renderFinished", () => {
 
   test("says what the ceiling is when --limit cannot show older items", () => {
     expect(finishedNotice("ceiling", 1000)).toBe(
-      "新しい 1000 件までを読みました。それより古い項目は一覧に出せません。",
+      "新しい1000件までを読みました。それより古い項目は一覧に出せません。",
     );
   });
 

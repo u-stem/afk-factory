@@ -286,7 +286,7 @@ describe("the sentences about the treatment", () => {
   });
 
   test("counts the dismissed proposals in the heading of their group", () => {
-    expect(dismissedHeading(3)).toBe("見送った案 3 件");
+    expect(dismissedHeading(3)).toBe("見送った案3件");
   });
 });
 
@@ -388,7 +388,7 @@ describe("auditTabModel", () => {
         ]),
         enabled: true,
       }).dismissedHeading,
-    ).toBe("見送った案 2 件");
+    ).toBe("見送った案2件");
   });
 
   test("has no group when nothing is dismissed", () => {
