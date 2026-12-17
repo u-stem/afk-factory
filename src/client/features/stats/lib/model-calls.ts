@@ -1,3 +1,4 @@
+import { shareBar } from "@/client/features/stats/lib/share-bar";
 import { usdText } from "@/client/features/stats/lib/stat-format";
 import type {
   StatsTable,
@@ -53,6 +54,7 @@ function cellsOf(row: {
  * 名前のない行と、上限を超えたモデルをまとめた行(最後)は、「記録なし」の行と同じく、控えめに出す。
  * 数字の意味と数え方は `docs/guide/metrics.md` の「モデルごとの呼び出し」にある。
  * 実行の費用の数字とは別の出どころなので、合計は出さない。
+ * 名前の下の棒は、費用の割合である。分母は、表に出した行の費用の合計(まとめた行を含む)で、費用のない行は 0 として足す。
  *
  * @param calls 期間の、モデルごとの呼び出しの数字。
  * @returns 行があれば、表と記録が届いた起動の数の文。なければ、表の代わりの1文。
@@ -61,6 +63,10 @@ export function modelCallsView(calls: Metrics["modelCalls"]): ModelCallsView {
   if (calls.models.length === 0) {
     return { kind: "empty", text: modelCallEmptyText(calls.launches) };
   }
+  const costTotal = [
+    ...calls.models.map((row) => row.costUsd ?? 0),
+    calls.others?.costUsd ?? 0,
+  ].reduce((sum, cost) => sum + cost, 0);
   return {
     kind: "table",
     table: {
@@ -76,6 +82,7 @@ export function modelCallsView(calls: Metrics["modelCalls"]): ModelCallsView {
           id: row.model === null ? "unnamed" : `model:${row.model}`,
           label: row.model ?? MODEL_CALL_TEXT.unnamed,
           unrecorded: row.model === null,
+          bar: shareBar(row.costUsd ?? 0, costTotal),
           cells: cellsOf(row),
         })),
         // 上限を超えたモデルは、最後の1行にまとめてある。名前のない行と同じく、控えめに出す。
@@ -86,6 +93,7 @@ export function modelCallsView(calls: Metrics["modelCalls"]): ModelCallsView {
                 id: "others",
                 label: modelCallOthersLabel(calls.others.models),
                 unrecorded: true,
+                bar: shareBar(calls.others.costUsd ?? 0, costTotal),
                 cells: cellsOf(calls.others),
               },
             ]),

@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 
-import type { MetricsPeriod } from "@/server/domain/metrics";
+import { computeMetrics, type MetricsPeriod } from "@/server/domain/metrics";
 import {
   type AppDatabase,
   openDatabase,
@@ -35,16 +35,41 @@ function read(period: MetricsPeriod = { since: null, until: null }) {
   return createSqliteMetricsSource(db).read(period, "series");
 }
 
+function outcomeCounts() {
+  const input = createSqliteMetricsSource(db).read(
+    { since: null, until: null },
+    "full",
+  );
+  return computeMetrics(input).reviews.findingOutcomes.counts;
+}
+
 describe("seedStatsHistory", () => {
-  test("adds eleven merged pull requests and one closed", () => {
+  test("adds eleven merged pull requests and four closed", () => {
     expect(
       read()
         .pullRequests.map((pr) => pr.outcome)
         .sort(),
     ).toEqual([
-      "closed",
+      ...Array.from({ length: 4 }, () => "closed" as const),
       ...Array.from({ length: 11 }, () => "merged" as const),
     ]);
+  });
+
+  test("gives the closed pull requests different reasons, one of them unset", () => {
+    expect(
+      read()
+        .pullRequests.filter((pr) => pr.outcome === "closed")
+        .map((pr) => pr.closeReason)
+        .sort((a, b) => String(a).localeCompare(String(b))),
+    ).toEqual(["approach", "defect", null, "too_big"]);
+  });
+
+  test("gives no merged pull request a reason to close", () => {
+    expect(
+      read()
+        .pullRequests.filter((pr) => pr.outcome === "merged")
+        .map((pr) => pr.closeReason),
+    ).toEqual(Array.from({ length: 11 }, () => null));
   });
 
   test("adds the runs that started, four of them failed", () => {
@@ -98,5 +123,29 @@ describe("seedStatsHistory", () => {
         until: null,
       }).pullRequests,
     ).toHaveLength(0);
+  });
+
+  test("hands off eight findings of the added reviews", () => {
+    expect(
+      createSqliteMetricsSource(db).read({ since: null, until: null }, "full")
+        .handedOffFindings,
+    ).toHaveLength(8);
+  });
+
+  test("gives the handed off findings four outcomes of different sizes", () => {
+    expect(outcomeCounts()).toEqual({
+      fixed: 4,
+      declined: 2,
+      answered: 1,
+      failed: 1,
+      fixing: 0,
+      undetermined: 0,
+    });
+  });
+
+  test("keeps the runs that fixed the findings out of the failed runs", () => {
+    expect(
+      read().startedRuns.filter((run) => run.result === "failed"),
+    ).toHaveLength(4);
   });
 });
