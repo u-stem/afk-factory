@@ -19,7 +19,10 @@ import type {
   StatusChange,
   WorkItemRepository,
 } from "@/server/application/ports/work-item-repository";
+import { isFlowPattern, isPatternChooser } from "@/server/domain/flow-pattern";
 import { byDocument, GATE_DOCUMENTS } from "@/server/domain/gate-document";
+import { isOneOf } from "@/server/domain/is-one-of";
+import { needsPatternJudgement } from "@/server/domain/pattern-routing";
 import { ownsWorkTree } from "@/server/domain/run";
 import type { Result } from "@/server/domain/validation";
 import {
@@ -30,6 +33,7 @@ import {
   restoreWorkItem,
   restoreWorkItemSummary,
   storedPatternOf,
+  WORK_ITEM_SOURCES,
   type WorkItemStatus,
 } from "@/server/domain/work-item";
 import { planMove } from "@/server/domain/work-item-order";
@@ -123,6 +127,7 @@ const ITEM_COLUMNS = {
   patternChosenBy: workItems.patternChosenBy,
   patternReason: workItems.patternReason,
   patternJudgedAt: workItems.patternJudgedAt,
+  textUpdatedAt: workItems.textUpdatedAt,
   createdAt: workItems.createdAt,
   updatedAt: workItems.updatedAt,
   effectiveProductId: products.id,
@@ -385,6 +390,7 @@ export function insertWorkItem(tx: Transaction, item: NewWorkItem): void {
       patternChosenBy: item.patternChosenBy ?? null,
       patternReason: item.patternReason ?? null,
       patternJudgedAt: item.patternJudgedAt ?? null,
+      textUpdatedAt: item.textUpdatedAt ?? null,
       createdAt: item.createdAt,
       updatedAt: item.updatedAt,
     })
@@ -504,6 +510,10 @@ export function createSqliteWorkItemRepository(
           patternChosenBy: values.patternChosenBy,
           patternReason: values.patternReason,
           patternJudgedAt: values.patternJudgedAt,
+          // 省くと、今の値を残す(文を変えない更新)。
+          ...(values.textUpdatedAt === undefined
+            ? {}
+            : { textUpdatedAt: values.textUpdatedAt }),
           updatedAt: values.updatedAt,
         })
         .where(and(eq(workItems.id, id), ALIVE))
@@ -526,6 +536,25 @@ export function createSqliteWorkItemRepository(
         .returning({ id: workItems.id })
         .all();
       return marked.length > 0;
+    },
+
+    clearPatternJudged(id, readUpdatedAt) {
+      // 印が、読んだ更新日時のものであることも条件にする。別の文の印を消さないため。更新日時は変えない。
+      const cleared = db
+        .update(workItems)
+        .set({ patternJudgedAt: null })
+        .where(
+          and(
+            eq(workItems.id, id),
+            ALIVE,
+            PATTERN_UNSETTLED,
+            eq(workItems.updatedAt, readUpdatedAt),
+            eq(workItems.patternJudgedAt, readUpdatedAt),
+          ),
+        )
+        .returning({ id: workItems.id })
+        .all();
+      return cleared.length > 0;
     },
 
     chooseRoutedPattern(id, readUpdatedAt, { pattern, reason }) {
@@ -1159,23 +1188,55 @@ export function createSqliteWorkItemRepository(
           status: workItems.status,
           productId: workItems.productId,
           repository: workItems.repository,
+          source: workItems.source,
+          pattern: workItems.pattern,
+          patternChosenBy: workItems.patternChosenBy,
+          patternJudgedAt: workItems.patternJudgedAt,
+          updatedAt: workItems.updatedAt,
         })
         .from(workItems)
         .where(ALIVE)
         .orderBy(asc(workItems.position), asc(workItems.id))
         .all()
         .map((row) => {
-          const { kind, status } = row;
+          const { kind, status, source, pattern, patternChosenBy } = row;
           const invalid = [
             ...(isWorkItemKind(kind) ? [] : ["kind"]),
             ...(isWorkItemStatus(status) ? [] : ["status"]),
+            ...(isOneOf(WORK_ITEM_SOURCES, source) ? [] : ["source"]),
+            ...(pattern === null || isFlowPattern(pattern) ? [] : ["pattern"]),
+            ...(patternChosenBy === null || isPatternChooser(patternChosenBy)
+              ? []
+              : ["patternChosenBy"]),
           ];
-          if (!isWorkItemKind(kind) || !isWorkItemStatus(status)) {
+          if (
+            !isWorkItemKind(kind) ||
+            !isWorkItemStatus(status) ||
+            !isOneOf(WORK_ITEM_SOURCES, source) ||
+            (pattern !== null && !isFlowPattern(pattern)) ||
+            (patternChosenBy !== null && !isPatternChooser(patternChosenBy))
+          ) {
             throw new Error(
               `Invalid work item row ${row.id}: ${invalid.map((field) => `${field} invalid_value`).join(", ")}`,
             );
           }
-          return { ...row, kind, status };
+          return {
+            id: row.id,
+            position: row.position,
+            kind,
+            status,
+            productId: row.productId,
+            repository: row.repository,
+            awaitsPatternJudgement: needsPatternJudgement({
+              source,
+              kind,
+              status,
+              pattern,
+              patternChosenBy,
+              patternJudgedAt: row.patternJudgedAt,
+              updatedAt: row.updatedAt,
+            }),
+          };
         });
     },
 

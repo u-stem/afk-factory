@@ -49,6 +49,7 @@ import {
   GITHUB_COMMENTS,
   ISSUE_CHANGES,
   ISSUE_FLOW_ITEMS,
+  ISSUE_ROUTED_ITEM,
   ISSUE_STOP_ITEMS,
   ISSUE_WORK_ITEMS,
   MCP_WORK_ITEM,
@@ -562,6 +563,31 @@ async function runsOf(baseUrl: string, workItemId: string) {
     `GET runs of ${workItemId}`,
   );
   return (await response.json()).items;
+}
+
+/**
+ * 項目の一番新しい実行の起動が、`system/init` まで届くのを待つ。
+ *
+ * 実装の段階に入っただけでは、偽の claude が `system/init` を書いたかは決まらない。
+ * 書く前に止めると、回の見出しの下の claude の版の行が、撮るたびに出たり出なかったりして、画面の高さが動く。
+ *
+ * @throws 時間内に届かなかったとき。
+ */
+async function waitForAgentInit(
+  baseUrl: string,
+  workItemId: string,
+): Promise<void> {
+  const deadline = performance.now() + WAIT_LIMIT_MS;
+  for (;;) {
+    const [run] = await runsOf(baseUrl, workItemId);
+    if (run !== undefined && run.claudeCodeVersions.length > 0) return;
+    if (performance.now() > deadline) {
+      throw new Error(
+        `Timed out after ${WAIT_LIMIT_MS} ms waiting for the agent of ${workItemId} to start`,
+      );
+    }
+    await Bun.sleep(POLL_INTERVAL_MS);
+  }
 }
 
 /**
@@ -1733,6 +1759,52 @@ async function addIssueFlowItems(
 }
 
 /**
+ * 決めることを開いたままにした Issue を足し、ファクトリーが着手の前に、要件から始めるパターンを選ぶのを待つ。
+ *
+ * 偽の gh の置き場に store-web の Issue を書き、「Issue からの追加」を切って入れ直す。サーバーが、間隔を待たずに回を流す。
+ * 足した項目は、判断を待ってから着手する。偽の claude が、説明の「決めること」の節を見て、開いた決めごとがあると答える。
+ * 選びを待ち、選んだパターンと、選んだもの(ファクトリー)と、理由が書かれたことを確かめる。
+ * 確認待ちの上限に達しているので、項目は待機中のまま残る。
+ *
+ * @returns 足した項目の ID。
+ * @throws `WAIT_LIMIT_MS` を過ぎても選ばれなければ、読んだ詳細を添えた `Error`。
+ */
+async function addRoutedIssueItem(
+  baseUrl: string,
+  fakes: Fakes,
+): Promise<string> {
+  const { repository, issue } = ISSUE_ROUTED_ITEM;
+  await writeIssues(fakes, repository, [issue]);
+  await patchSettings(baseUrl, { issueIntake: false });
+  await patchSettings(baseUrl, { issueIntake: true });
+  const deadline = performance.now() + WAIT_LIMIT_MS;
+  for (;;) {
+    const found = (await readOpenItems(baseUrl)).find(
+      (item) => item.source === "github_issue" && item.title === issue.title,
+    );
+    const detail =
+      found === undefined ? undefined : await readDetail(baseUrl, found.id);
+    if (found !== undefined && detail?.patternChosenBy === "factory") {
+      if (
+        detail.pattern !== "requirements_first" ||
+        detail.patternReason === null
+      ) {
+        throw new Error(
+          `Expected the factory to choose the requirements first pattern with a reason, got ${JSON.stringify(detail)}`,
+        );
+      }
+      return found.id;
+    }
+    if (performance.now() > deadline) {
+      throw new Error(
+        `Timed out after ${WAIT_LIMIT_MS} ms waiting for the factory to choose the pattern of the Issue: ${JSON.stringify(detail)}`,
+      );
+    }
+    await Bun.sleep(POLL_INTERVAL_MS);
+  }
+}
+
+/**
  * 元の Issue も閉じて完了にした項目の、閉じる予定が済むのを待つ。
  *
  * 完了にすると、サーバーが間隔を待たずに回を流し、元の Issue にコメントを書いて閉じる。
@@ -2373,6 +2445,9 @@ export async function seedAndRun(input: {
       phase: "defining_requirements",
     },
   ]);
+  // 決めることを開いたままにした Issue は、要件の門の項目の次に足す。確認待ちの上限は、要件の門の項目で使い切ったので、選ばれたパターンのまま、待機中で残る。
+  // 最後に足すので、ほかの項目の番号は動かない。
+  await addRoutedIssueItem(url, input.fakes);
   // 投稿が終わってから、投稿を切る。切ってから足すレビューは、投稿の記録を持たない。
   await waitForReviewPostStates(url, [
     [reviewItems.findings, "posted"],
@@ -2524,6 +2599,7 @@ export async function seedAndRun(input: {
       phase: "implementing",
     },
   ]);
+  await waitForAgentInit(url, paused);
   await postAction(url, paused, "pause");
   await waitFor(url, "the item to cancel to start", [
     {
@@ -2533,6 +2609,7 @@ export async function seedAndRun(input: {
       phase: "implementing",
     },
   ]);
+  await waitForAgentInit(url, canceled);
   await postAction(url, canceled, "cancel");
   await waitFor(url, "the last runs to start", [
     { label: "failed item", id: failed, status: "failed" },
@@ -2581,7 +2658,7 @@ export async function seedAndRun(input: {
     },
   ]);
 
-  // 本物の監査が案を2つ挙げた後に、過去の監査を足す。「監査」のタブに、回数の違う案と、扱いを決めた案が並ぶ。
+  // 本物の監査が案を2つ挙げた後に、過去の監査を足す。改善の案の画面に、回数の違う案と、扱いを決めた案が並ぶ。
   // 足すのは、完了した項目なので、ほかの一覧の状態は変えない。
   input.seedAuditHistory();
 

@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test";
 
 import { renderToStaticMarkup } from "react-dom/server";
 
-import { AuditTreatmentSelect } from "@/client/features/stats/components/audit-treatment-select";
+import { AuditTreatmentSelect } from "@/client/features/proposals/components/audit-treatment-select";
 import type { AuditProposalTreatment } from "@/shared/api-types";
 
 function render(value: AuditProposalTreatment = "open", bold = false): string {

@@ -584,6 +584,30 @@ describe("validateWorkItemChanges and who chose the pattern", () => {
     });
   });
 
+  test("keeps a factory choice when the MCP entry changes the title", () => {
+    expect(
+      validateWorkItemChanges(
+        { title: "New" },
+        item({ patternChosenBy: "factory", entry: "mcp" }),
+        noProducts,
+      ),
+    ).toEqual({ ok: true, value: { title: "New" } });
+  });
+
+  test("keeps a factory choice when the MCP entry changes the description", () => {
+    expect(
+      validateWorkItemChanges(
+        { description: "New" },
+        item({
+          pattern: "requirements_first",
+          patternChosenBy: "factory",
+          entry: "mcp",
+        }),
+        noProducts,
+      ),
+    ).toEqual({ ok: true, value: { description: "New" } });
+  });
+
   test("still refuses the pattern from the MCP entry", () => {
     expect(
       validateWorkItemChanges(
@@ -808,6 +832,27 @@ describe("restoreWorkItem and who chose the pattern", () => {
     ).toEqual({
       ok: false,
       errors: [{ field: "patternJudgedAt", code: "invalid_value" }],
+    });
+  });
+
+  test("restores the time that the text changed", () => {
+    const result = restoreWorkItem({ ...STORED, textUpdatedAt: AT });
+
+    expect(result.ok && result.value.textUpdatedAt).toEqual(AT);
+  });
+
+  test("restores a row without the time as one whose text never changed", () => {
+    const result = restoreWorkItem(STORED);
+
+    expect(result.ok && result.value.textUpdatedAt).toBeNull();
+  });
+
+  test("rejects a time of the text change that is not a time", () => {
+    expect(
+      restoreWorkItem({ ...STORED, textUpdatedAt: new Date(Number.NaN) }),
+    ).toEqual({
+      ok: false,
+      errors: [{ field: "textUpdatedAt", code: "invalid_value" }],
     });
   });
 });

@@ -2,14 +2,24 @@ import { describe, expect, test } from "bun:test";
 
 import { patternChoicesOf } from "@/server/domain/flow-pattern";
 import {
+  JUDGEMENT_SCRATCH_STALE_MARGIN,
+  JUDGEMENT_SCRATCH_STALE_MS,
+} from "@/server/domain/judgement-scratch";
+import {
   needsPatternJudgement,
+  PATTERN_ROUTING_LIMITS,
+  type PatternFindings,
+  patternMarkAfterUpdate,
   ROUTED_PATTERNS,
+  type RoutedPattern,
+  routeOf,
 } from "@/server/domain/pattern-routing";
 import {
   type WorkItemKind,
   type WorkItemSource,
   type WorkItemStatus,
 } from "@/server/domain/work-item";
+import { READINESS_LIMITS } from "@/server/domain/work-item-readiness";
 
 const UPDATED_AT = new Date("2026-12-01T00:00:00.000Z");
 
@@ -112,5 +122,185 @@ describe("needsPatternJudgement", () => {
     const { patternJudgedAt: _judgedAt, ...without } = rest;
 
     expect(needsPatternJudgement(without)).toBe(true);
+  });
+});
+
+describe("routeOf", () => {
+  test.each<[PatternFindings, RoutedPattern]>([
+    [{ openDecisions: false, unclearDoneCondition: false }, "implementation"],
+    [
+      { openDecisions: true, unclearDoneCondition: false },
+      "requirements_first",
+    ],
+    [
+      { openDecisions: false, unclearDoneCondition: true },
+      "requirements_first",
+    ],
+    [{ openDecisions: true, unclearDoneCondition: true }, "requirements_first"],
+  ])("routes %j to %s", (findings, pattern) => {
+    expect(routeOf(findings)).toBe(pattern);
+  });
+});
+
+describe("PATTERN_ROUTING_LIMITS", () => {
+  test("allows the same time and money as one readiness check", () => {
+    expect([
+      PATTERN_ROUTING_LIMITS.timeoutMs,
+      PATTERN_ROUTING_LIMITS.budgetUsd,
+    ]).toEqual([READINESS_LIMITS.timeoutMs, READINESS_LIMITS.budgetUsd]);
+  });
+
+  test("keeps the time limit within the margin of the stale bound of the scratch folders", () => {
+    expect(
+      PATTERN_ROUTING_LIMITS.timeoutMs * JUDGEMENT_SCRATCH_STALE_MARGIN,
+    ).toBeLessThanOrEqual(JUDGEMENT_SCRATCH_STALE_MS);
+  });
+
+  test("keeps the stale bound far above the time that a running judgement can take", () => {
+    // 時間の上限と、ログインの読み出し(10秒)を足した値の、5倍以上である。
+    expect(JUDGEMENT_SCRATCH_STALE_MS).toBeGreaterThanOrEqual(
+      (PATTERN_ROUTING_LIMITS.timeoutMs + 10_000) * 5,
+    );
+  });
+});
+
+describe("patternMarkAfterUpdate", () => {
+  const BEFORE = new Date("2026-12-01T00:00:00.000Z");
+  const AFTER = new Date("2026-12-02T00:00:00.000Z");
+
+  // 更新の前の項目と、更新の後の値。印は、更新の前の更新日時に合っている。
+  function input(
+    overrides: Partial<Parameters<typeof patternMarkAfterUpdate>[0]> = {},
+  ): Parameters<typeof patternMarkAfterUpdate>[0] {
+    return {
+      current: {
+        title: "Title",
+        description: "Body",
+        updatedAt: BEFORE,
+        patternJudgedAt: BEFORE,
+      },
+      next: {
+        source: "github_issue",
+        kind: "feature",
+        status: "todo",
+        title: "Title",
+        description: "Body",
+        pattern: null,
+        patternChosenBy: null,
+        patternJudgedAt: BEFORE,
+      },
+      entry: "human",
+      updatedAt: AFTER,
+      ...overrides,
+    };
+  }
+
+  function withNext(
+    next: Partial<Parameters<typeof patternMarkAfterUpdate>[0]["next"]>,
+    overrides: Partial<Parameters<typeof patternMarkAfterUpdate>[0]> = {},
+  ) {
+    const base = input();
+    return input({ next: { ...base.next, ...next }, ...overrides });
+  }
+
+  test("carries the mark to the new update time when the text is the same", () => {
+    expect(patternMarkAfterUpdate(input())).toEqual(AFTER);
+  });
+
+  test("does not carry the mark when the title changed", () => {
+    expect(patternMarkAfterUpdate(withNext({ title: "Other" }))).toEqual(
+      BEFORE,
+    );
+  });
+
+  test("does not carry the mark when the description changed", () => {
+    expect(patternMarkAfterUpdate(withNext({ description: "Other" }))).toEqual(
+      BEFORE,
+    );
+  });
+
+  test("does not carry a mark that was written for another text", () => {
+    const stale = new Date("2026-11-01T00:00:00.000Z");
+    const base = input();
+
+    expect(
+      patternMarkAfterUpdate(
+        input({
+          current: { ...base.current, patternJudgedAt: stale },
+          next: { ...base.next, patternJudgedAt: stale },
+        }),
+      ),
+    ).toEqual(stale);
+  });
+
+  test("leaves an item without a mark without one", () => {
+    const base = input();
+
+    expect(
+      patternMarkAfterUpdate(
+        input({
+          current: { ...base.current, patternJudgedAt: null },
+          next: { ...base.next, patternJudgedAt: null },
+        }),
+      ),
+    ).toBeNull();
+  });
+
+  test("does not keep a mark that the update cleared", () => {
+    expect(
+      patternMarkAfterUpdate(withNext({ patternJudgedAt: null })),
+    ).toBeNull();
+  });
+
+  test("marks the text that the MCP entry wrote, so that it is not judged", () => {
+    const base = input();
+
+    expect(
+      patternMarkAfterUpdate(
+        input({
+          entry: "mcp",
+          current: { ...base.current, patternJudgedAt: null },
+          next: { ...base.next, title: "Other", patternJudgedAt: null },
+        }),
+      ),
+    ).toEqual(AFTER);
+  });
+
+  test("marks the text that the MCP entry wrote over a mark of the older text", () => {
+    expect(
+      patternMarkAfterUpdate(
+        withNext({ description: "Other" }, { entry: "mcp" }),
+      ),
+    ).toEqual(AFTER);
+  });
+
+  test("does not mark an MCP update of an item that does not await the judgement", () => {
+    expect(
+      patternMarkAfterUpdate(
+        withNext(
+          { title: "Other", patternJudgedAt: null, source: "ui" },
+          { entry: "mcp" },
+        ),
+      ),
+    ).toBeNull();
+  });
+
+  test("does not mark an MCP update of an item that the factory chose for", () => {
+    expect(
+      patternMarkAfterUpdate(
+        withNext(
+          { title: "Other", patternJudgedAt: null, patternChosenBy: "factory" },
+          { entry: "mcp" },
+        ),
+      ),
+    ).toBeNull();
+  });
+
+  test("does not mark a human update of the text", () => {
+    expect(
+      patternMarkAfterUpdate(
+        withNext({ title: "Other", patternJudgedAt: null }),
+      ),
+    ).toBeNull();
   });
 });

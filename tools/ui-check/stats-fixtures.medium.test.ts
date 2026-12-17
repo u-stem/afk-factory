@@ -1,15 +1,18 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 
+import { and, eq } from "drizzle-orm";
+
 import { computeMetrics, type MetricsPeriod } from "@/server/domain/metrics";
 import {
   type AppDatabase,
   openDatabase,
 } from "@/server/infrastructure/db/open-database";
+import { workItemStatusChanges } from "@/server/infrastructure/db/schema";
 import { createSqliteMetricsSource } from "@/server/infrastructure/db/sqlite-metrics-source";
 import { createSqliteWorkItemRepository } from "@/server/infrastructure/db/sqlite-work-item-repository";
 import { jstDayOf, jstDayStart } from "@/shared/calendar-day";
 
-import { seedStatsHistory } from "./stats-fixtures";
+import { pinReviewWaits, seedStatsHistory } from "./stats-fixtures";
 
 const NOW = new Date("2026-12-15T09:00:00.000Z");
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -147,5 +150,118 @@ describe("seedStatsHistory", () => {
     expect(
       read().startedRuns.filter((run) => run.result === "failed"),
     ).toHaveLength(4);
+  });
+});
+
+describe("pinReviewWaits", () => {
+  const WAIT_MS = 3 * 60 * 1000;
+
+  // `startedAt` に確認待ちに入り、`gapMs` 後に完了になる項目を足す。`laterMs` があれば、その後(入った時刻から数える)に、次の移り変わりも足す。
+  function addItemWithReview(
+    id: string,
+    gapMs: number,
+    options: { startedAt?: Date; laterMs?: number } = {},
+  ) {
+    const start = options.startedAt ?? new Date(NOW.getTime() - 60 * 60 * 1000);
+    createSqliteWorkItemRepository(db).add({
+      id,
+      title: id,
+      kind: "feature",
+      description: "",
+      productId: null,
+      repository: null,
+      source: "ui",
+      status: "done",
+      createdAt: start,
+      updatedAt: start,
+    });
+    const rows: [string, string, Date][] = [
+      ["running", "in_review", start],
+      ["in_review", "done", new Date(start.getTime() + gapMs)],
+    ];
+    if (options.laterMs !== undefined) {
+      rows.push([
+        "done",
+        "archived",
+        new Date(start.getTime() + options.laterMs),
+      ]);
+    }
+    for (const [fromStatus, toStatus, changedAt] of rows) {
+      db.insert(workItemStatusChanges)
+        .values({
+          workItemId: id,
+          runId: null,
+          fromStatus,
+          toStatus,
+          changedAt,
+          reason: "test",
+          actor: "factory",
+        })
+        .run();
+    }
+  }
+
+  // 項目が `toStatus` に移った時刻(UTC のミリ秒)。
+  function movedTo(id: string, toStatus: string): number | undefined {
+    return db
+      .select({ changedAt: workItemStatusChanges.changedAt })
+      .from(workItemStatusChanges)
+      .where(
+        and(
+          eq(workItemStatusChanges.workItemId, id),
+          eq(workItemStatusChanges.toStatus, toStatus),
+        ),
+      )
+      .get()
+      ?.changedAt.getTime();
+  }
+
+  function waitOf(id: string): number | undefined {
+    const from = movedTo(id, "in_review");
+    const to = movedTo(id, "done");
+    return from === undefined || to === undefined ? undefined : to - from;
+  }
+
+  test.each([
+    ["a short wait", 7_000],
+    ["a long wait", 11 * 60 * 1000],
+  ])("sets %s to the same length", (_case, gapMs) => {
+    addItemWithReview("flow-a", gapMs);
+    pinReviewWaits(db, NOW);
+
+    expect(waitOf("flow-a")).toBe(WAIT_MS);
+  });
+
+  test("keeps the time the item went into review", () => {
+    addItemWithReview("flow-a", 7_000);
+    const before = movedTo("flow-a", "in_review");
+    pinReviewWaits(db, NOW);
+
+    expect(movedTo("flow-a", "in_review")).toBe(before);
+  });
+
+  test("does not move the time the item left review past now", () => {
+    // 確認待ちに入って1分後が今。3分後にすると、未来になる。
+    addItemWithReview("flow-a", 5_000, {
+      startedAt: new Date(NOW.getTime() - 60 * 1000),
+    });
+    pinReviewWaits(db, NOW);
+
+    expect(movedTo("flow-a", "done")).toBe(NOW.getTime());
+  });
+
+  test("does not move the time the item left review past its next change", () => {
+    addItemWithReview("flow-a", 7_000, { laterMs: 20_000 });
+    pinReviewWaits(db, NOW);
+
+    expect(movedTo("flow-a", "done")).toBe(movedTo("flow-a", "archived"));
+  });
+
+  test("leaves the wait of the added history alone", () => {
+    pinReviewWaits(db, NOW);
+
+    expect(read(dayPeriod(6)).pullRequests.map((pr) => pr.inReviewMs)).toEqual([
+      25 * 60 * 1000,
+    ]);
   });
 });

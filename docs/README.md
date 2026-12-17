@@ -62,5 +62,6 @@
   - プロダクトのページ: [docs/ui/products.md](./ui/products.md)
   - 設定の画面: [docs/ui/settings.md](./ui/settings.md)
   - 統計の画面: [docs/ui/stats.md](./ui/stats.md)
+  - 改善の案の画面: [docs/ui/proposals.md](./ui/proposals.md)
 - 見た目: `bun ui-check` が撮る画像
 - 層の規則でないコードの書き方（実装の方針、コメント）と、エージェントへの作業の指示: [CLAUDE.md](../CLAUDE.md)

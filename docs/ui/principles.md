@@ -12,6 +12,7 @@
   - プロダクトのページ: [products.md](./products.md)
   - 設定の画面: [settings.md](./settings.md)
   - 統計の画面: [stats.md](./stats.md)
+  - 改善の案の画面: [proposals.md](./proposals.md)
 - 「書かないもの」は、画面ごとの文書にも当てはまる
 
 ## 書かないもの

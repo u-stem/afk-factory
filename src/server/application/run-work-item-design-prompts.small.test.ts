@@ -196,7 +196,25 @@ describe("designLines for a design that a person approved", () => {
 
   test("tells that a person accepted the recommended option of an open question", () => {
     expect(designLines(APPROVED, "x").join("\n")).toContain(
-      "設計が選択肢を勧めている点は、人が、その勧めを受け入れています。勧められた選択肢で進め、その点を、もう一度人に問わないでください。",
+      "設計が選択肢を勧めている点は、人が、その勧めを受け入れています。",
+    );
+  });
+
+  test("tells that the accepted recommendations are decided and not asked again", () => {
+    expect(designLines(APPROVED, "x").join("\n")).toContain(
+      "勧められた選択肢は、決まったことです。その選択肢で進め、その点を、もう一度人に問わないでください。",
+    );
+  });
+
+  test("lets the agent ask only about the points without a recommendation", () => {
+    expect(designLines(APPROVED, "x").join("\n")).toContain(
+      "勧めのない点だけ、人の判断がないと決められないなら、推測で進めずに、問いとして書いて終えてください。",
+    );
+  });
+
+  test("does not say why a point has no recommendation", () => {
+    expect(designLines(APPROVED, "x").join("\n")).not.toContain(
+      "勧められなかった点です。",
     );
   });
 
@@ -270,6 +288,26 @@ describe("designPrompt", () => {
 
   test("tells to leave a point that a person must decide as an open question", () => {
     expect(prompt).toContain("決まっていない点として残してください");
+  });
+
+  test("tells that recommending is not deciding", () => {
+    expect(prompt).toContain("勧めるのは、決めることではありません。");
+  });
+
+  test("tells that the approval is what accepts the recommendation", () => {
+    expect(prompt).toContain(
+      "人が設計を承認して、はじめて、勧めを受け入れたことになります。",
+    );
+  });
+
+  test("tells to attach a recommendation to a point that is left open", () => {
+    expect(prompt).toContain("残すときは、勧める選択肢を添えてください。");
+  });
+
+  test("names the exception to the recommendation in the stage prompt", () => {
+    expect(prompt).toContain(
+      "人だけが持つもの(アカウント、認証情報、リポジトリの外での決定)が要って勧められないときだけは、添えなくてかまいません。",
+    );
   });
 
   test("does not hand over the number of the item", () => {
@@ -457,21 +495,39 @@ describe("designReportPrompt", () => {
     expect(designReportPrompt(false)).toContain("1件は、300文字までです");
   });
 
-  test("asks to write the recommended choice in the sentence of the open question", () => {
+  test("asks to write the recommended choice and its reason in the sentence of the open question", () => {
     expect(designReportPrompt(false)).toContain(
-      "勧める選択肢があるなら、同じ文の中に書いてください",
+      "勧める選択肢と、勧める理由を、同じ文の中に書いてください",
     );
   });
 
-  test("tells that the approval of a person accepts the recommendation", () => {
+  test("tells to give a recommendation to every point that has a sane choice", () => {
     expect(designReportPrompt(false)).toContain(
-      "人が設計を承認すると、勧めを受け入れたことになります",
+      "選択肢を考えられる点には、必ず勧めを付けてください。",
     );
   });
 
-  test("asks for the question alone when the designer has no recommendation", () => {
+  test("tells that the approval of a person accepts the recommendation and the implementation goes on without asking again", () => {
     expect(designReportPrompt(false)).toContain(
+      "人が設計を承認すると、勧めを受け入れたことになり、実装は、その選択肢で、もう一度問わずに進みます。",
+    );
+  });
+
+  test("allows a point without a recommendation only when the person alone holds what it needs", () => {
+    expect(designReportPrompt(false)).toContain(
+      "勧めを付けなくてよいのは、決めるのに、人だけが持つもの(アカウント、認証情報、リポジトリの外での決定)が要るときだけです。",
+    );
+  });
+
+  test("no longer lets the designer leave a question without a recommendation at will", () => {
+    expect(designReportPrompt(false)).not.toContain(
       "勧めがなければ、問いだけを書いてください",
+    );
+  });
+
+  test("asks to write why the designer cannot recommend", () => {
+    expect(designReportPrompt(false)).toContain(
+      "なぜ勧められないかを、同じ文の中に書いてください。",
     );
   });
 

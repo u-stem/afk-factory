@@ -22,7 +22,7 @@ import { STATS_TAB_PATHS } from "@/client/lib/stats-path";
 /** 統計の画面のタブ。 */
 export type StatsTab = keyof typeof STATS_TAB_PATHS;
 
-/** 大きな数字と推移と明細を持つタブ。「変更」と「モデル」のタブは表だけを、「監査」のタブは案の一覧を持つ。 */
+/** 大きな数字と推移と明細を持つタブ。「変更」と「モデル」のタブは表だけを、「監査」のタブは監査の数だけを持つ。 */
 export type SummaryTab = Exclude<StatsTab, "changes" | "models" | "audits">;
 
 // タブの並び順と名前。PR、レビュー、変更、モデル、監査の順にする。数字を見せる4つ(監査のほか)を先に並べる。

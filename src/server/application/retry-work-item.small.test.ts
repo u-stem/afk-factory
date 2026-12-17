@@ -132,6 +132,7 @@ function setUp(options: Options = {}) {
   const reopened: string[] = [];
   // 予定の取り出しと worktree の削除の順。
   const steps: string[] = [];
+  const retried: string[] = [];
   const retry = createRetryWorkItem({
     workItems: {
       findById: (id) => {
@@ -190,9 +191,13 @@ function setUp(options: Options = {}) {
     control: { isActive: () => options.active === true },
     dirs: { runs: "/data/runs" },
     clock: { now: () => NOW },
+    onRetried: () => {
+      retried.push("retried");
+    },
   });
   return {
     retry,
+    retried,
     statuses,
     changes,
     removed,
@@ -204,6 +209,22 @@ function setUp(options: Options = {}) {
 }
 
 describe("createRetryWorkItem", () => {
+  test("tells that the item went back to todo", async () => {
+    const { retry, retried } = setUp();
+
+    await retry("item-1", "human");
+
+    expect(retried).toEqual(["retried"]);
+  });
+
+  test("does not tell when the item could not move back", async () => {
+    const { retry, retried } = setUp({ moved: false });
+
+    await retry("item-1", "human");
+
+    expect(retried).toEqual([]);
+  });
+
   test.each(["failed", "canceled"] satisfies WorkItemStatus[])(
     "succeeds for a %s item",
     async (status) => {
@@ -239,6 +260,24 @@ describe("createRetryWorkItem", () => {
         resetPatternJudgement: true,
       },
     ]);
+  });
+
+  test("does not reset the pattern judgement when the MCP entry retries", async () => {
+    const { retry, changes } = setUp();
+
+    await retry("item-1", "mcp");
+
+    expect(changes.map((change) => change.resetPatternJudgement)).toEqual([
+      undefined,
+    ]);
+  });
+
+  test("still moves the item back to todo when the MCP entry retries", async () => {
+    const { retry, statuses } = setUp();
+
+    await retry("item-1", "mcp");
+
+    expect(statuses).toEqual([["item-1", "failed", "todo"]]);
   });
 
   test.each(["awaiting_input", "canceled"] satisfies WorkItemStatus[])(

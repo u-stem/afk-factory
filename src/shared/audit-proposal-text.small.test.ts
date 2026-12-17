@@ -2,9 +2,12 @@ import { describe, expect, test } from "bun:test";
 
 import { AUDIT_PROPOSAL_TREATMENTS } from "@/server/domain/audit-proposal";
 import {
+  AUDIT_OFF_TEXT,
   AUDIT_SEVERITY_LABELS,
   AUDIT_TREATMENT_LABELS,
   AUDIT_TREATMENTS,
+  NO_AUDIT_PROPOSALS_TEXT,
+  NO_AUDITS_IN_PERIOD_TEXT,
   noAuditProposalsText,
 } from "@/shared/audit-proposal-text";
 
@@ -42,5 +45,19 @@ describe("noAuditProposalsText", () => {
     expect(noAuditProposalsText(2)).toBe(
       "この期間に、監査が挙げた改善の案はありません。",
     );
+  });
+});
+
+describe("the sentences of an empty result", () => {
+  test("says that the audit setting is off", () => {
+    expect(AUDIT_OFF_TEXT).toBe("マージした PR の監査が切になっています。");
+  });
+
+  test("says that the period has no audit", () => {
+    expect(NO_AUDITS_IN_PERIOD_TEXT).toBe("この期間に、監査はありません。");
+  });
+
+  test("says that no proposal was raised without naming a period", () => {
+    expect(NO_AUDIT_PROPOSALS_TEXT).toBe("監査が挙げた改善の案はありません。");
   });
 });

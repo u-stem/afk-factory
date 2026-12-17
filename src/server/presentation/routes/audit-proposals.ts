@@ -16,37 +16,43 @@ import {
 import { metricsQuery } from "@/server/presentation/schemas/metrics";
 
 /**
- * 監査の改善の案のルート。読む操作と、扱いを選ぶ操作がある。
+ * 監査の改善の案のルート。読む操作(一覧と、未決の数)と、扱いを選ぶ操作がある。
  *
  * @param useCases 各ルートが呼ぶユースケース。
  * @returns `/api` を除いた全体のパスでルートを持つ Hono のアプリ。`createApi` が束ねる。
  */
 export function auditProposalRoutes(useCases: ApiUseCases) {
-  return new Hono()
-    .get("/audit-proposals", queryParams(metricsQuery), (c) => {
-      const { since, until } = c.req.valid("query");
-      return c.json(
-        toAuditProposalsResponse(
-          useCases.getAuditProposals(jstPeriod(since, until)),
-        ),
-        200,
-      );
-    })
-    .patch(
-      "/audit-proposals/:number",
-      pathParams(auditProposalPath),
-      jsonBody(auditProposalTreatmentBody),
-      (c) => {
-        const result = useCases.setAuditProposalTreatment(
-          c.req.valid("param").number,
-          c.req.valid("json").treatment,
+  return (
+    new Hono()
+      .get("/audit-proposals", queryParams(metricsQuery), (c) => {
+        const { since, until } = c.req.valid("query");
+        return c.json(
+          toAuditProposalsResponse(
+            useCases.getAuditProposals(jstPeriod(since, until)),
+          ),
+          200,
         );
-        if (result.ok) return c.body(null, 204);
-        // 理由を足すと、型検査が、ここの扱いの不足を知らせる。
-        switch (result.reason) {
-          case "not_found":
-            return c.json(NOT_FOUND, 404);
-        }
-      },
-    );
+      })
+      // 画面のサイドバーの数のための、軽い読み取り。一覧と同じ案を数え、根拠と監査の数は読まない。
+      .get("/audit-proposals/open-count", (c) =>
+        c.json({ open: useCases.getOpenAuditProposalCount() }, 200),
+      )
+      .patch(
+        "/audit-proposals/:number",
+        pathParams(auditProposalPath),
+        jsonBody(auditProposalTreatmentBody),
+        (c) => {
+          const result = useCases.setAuditProposalTreatment(
+            c.req.valid("param").number,
+            c.req.valid("json").treatment,
+          );
+          if (result.ok) return c.body(null, 204);
+          // 理由を足すと、型検査が、ここの扱いの不足を知らせる。
+          switch (result.reason) {
+            case "not_found":
+              return c.json(NOT_FOUND, 404);
+          }
+        },
+      )
+  );
 }

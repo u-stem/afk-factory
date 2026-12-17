@@ -172,8 +172,8 @@ const IDS = {
 };
 
 describe("buildScenarios", () => {
-  test("takes 716 shots by default", () => {
-    expect(buildScenarios({}).length).toBe(716);
+  test("takes 724 shots by default", () => {
+    expect(buildScenarios({}).length).toBe(724);
   });
 
   test("never takes the same shot twice", () => {
@@ -199,7 +199,7 @@ describe("buildScenarios", () => {
     expect(data.lastIndexOf("empty")).toBeLessThan(data.indexOf("seeded"));
   });
 
-  test("shoots the empty state only on the list, its four tabs and the five tabs of the stats", () => {
+  test("shoots the empty state only on the list, its four tabs, the five tabs of the stats and the proposals", () => {
     const paths = buildScenarios({})
       .filter((s) => s.data === "empty")
       .map((s) => s.path);
@@ -215,6 +215,7 @@ describe("buildScenarios", () => {
         "/stats/changes",
         "/stats/models",
         "/stats/audits",
+        "/proposals",
       ]),
     );
   });
@@ -630,7 +631,7 @@ describe("buildScenarios", () => {
   });
 
   test("shoots every page in the requested accent", () => {
-    expect(buildScenarios({ accent: "yellow" }).length).toBe(702);
+    expect(buildScenarios({ accent: "yellow" }).length).toBe(710);
   });
 
   test("uses the requested width for the accent sweep too", () => {
@@ -873,13 +874,23 @@ describe("scenarioName", () => {
     expect(new Set(paths)).toEqual(new Set(["/stats/audits"]));
   });
 
+  test("shoots the proposals before and after seeding", () => {
+    const names = buildScenarios({ path: "/proposals", width: 1280 })
+      .filter((s) => s.theme === "light" && s.opener === undefined)
+      .map((s) => scenarioName(s));
+    expect(names).toEqual([
+      "proposals-empty-light-blue-1280",
+      "proposals-light-blue-1280",
+    ]);
+  });
+
   test.each(["audit-evidence-open", "audit-dismissed-open"] as const)(
-    "opens %s on the audits of the stats",
+    "opens %s on the proposals",
     (opener) => {
       const paths = buildScenarios({})
         .filter((s) => s.opener === opener)
         .map((s) => s.path);
-      expect(new Set(paths)).toEqual(new Set(["/stats/audits"]));
+      expect(new Set(paths)).toEqual(new Set(["/proposals"]));
     },
   );
 

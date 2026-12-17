@@ -425,6 +425,7 @@ export type NewWorkItem = {
    * 選んだパターン。null なら、種別の既定のパターンを使う(`patternOf`)。
    *
    * 持てるのは、種別が選べるパターン(`patternChoicesOf`)だけである。選ぶのは、人(画面と CLI の入口)か、ファクトリー(`patternChosenBy`)である。
+   * ファクトリーが選ぶのは、Issue から足した項目だけである(`ROUTED_SOURCES`)。MCP の入口、GitHub の PR、改善の提案から足した項目は、選ばれない。
    * MCP の入口、GitHub の Issue と PR、改善の提案から足した項目は、足した時点では null である。
    * 省くと、null と同じ(選んでいない)。保存先が読み戻す項目は、いつも持つ。
    */
@@ -451,6 +452,13 @@ export type NewWorkItem = {
    * 省くと、null と同じ(試みていない)。保存先が読み戻す項目は、いつも持つ。
    */
   readonly patternJudgedAt?: Date | null;
+  /**
+   * タイトルか説明を最後に変えた時刻。変えたことがなければ null。
+   *
+   * `updatedAt` は、種別、プロダクト、リポジトリ、原因の項目を変えても進む。文が変わったかは、この値で決める。
+   * 省くと、null と同じ(変えていない)。保存先が読み戻す項目は、いつも持つ。
+   */
+  readonly textUpdatedAt?: Date | null;
   readonly createdAt: Date;
   /**
    * 項目自身の値(タイトル、種別、説明、プロダクト、リポジトリ、原因の項目)を最後に変えた時刻。
@@ -506,6 +514,7 @@ export type WorkItemSummary = Omit<
   | "patternChosenBy"
   | "patternReason"
   | "patternJudgedAt"
+  | "textUpdatedAt"
 > & {
   /** 完了か中止になった時刻。終わっていなければ null。終了の一覧の並びと日付に使う。 */
   readonly finishedAt: Date | null;
@@ -1071,6 +1080,7 @@ export function validateWorkItemChanges(
   // 作業を始めた後(`locksPattern`)は、今と同じ値を送っても、選び手を変えない。始めた後は、記録を残すため。
   // 送らずに、ファクトリーが選んだ項目のタイトルか説明を変えるときは、選びを消す。文が変わったので、選び直すため。
   // 作業を始めた後(`locksPattern`)は、パターンを変えないので、選びも消さない。
+  // MCP の入口は、消さない。つないだモデルが、文を書き換えて、自分の工程の選びを消せないようにするため(docs/development/entries.md)。
   const textChanged =
     (title !== undefined && title !== item.title) ||
     (description !== undefined && description !== item.description);
@@ -1084,7 +1094,10 @@ export function validateWorkItemChanges(
       ? locksPattern(item)
         ? { pattern: patternIssue.value }
         : { pattern: patternIssue.value, patternChosenBy: "human" }
-      : item.patternChosenBy === "factory" && textChanged && !locksPattern(item)
+      : item.patternChosenBy === "factory" &&
+          textChanged &&
+          !locksPattern(item) &&
+          item.entry !== "mcp"
         ? { pattern: null, patternChosenBy: null }
         : {};
 
@@ -1282,6 +1295,7 @@ export function restoreWorkItem(stored: StoredWorkItem): Result<WorkItem> {
       ? storedChooser
       : undefined;
   const patternJudgedAt = stored.patternJudgedAt ?? null;
+  const textUpdatedAt = stored.textUpdatedAt ?? null;
   // `restore` は一覧と共用で、一覧の行は更新日時を持たないので、ここで足して確かめる。
   // パターンと、その選び手と判断の印も一覧の行は持たないので、ここで確かめる。種別が読めないときは、種別の選べるパターンを調べられないので、値の形だけを見る。
   const errors = [
@@ -1298,6 +1312,9 @@ export function restoreWorkItem(stored: StoredWorkItem): Result<WorkItem> {
     ...(patternChosenBy === undefined ? invalidValue("patternChosenBy") : []),
     ...(patternJudgedAt !== null && Number.isNaN(patternJudgedAt.getTime())
       ? invalidValue("patternJudgedAt")
+      : []),
+    ...(textUpdatedAt !== null && Number.isNaN(textUpdatedAt.getTime())
+      ? invalidValue("textUpdatedAt")
       : []),
   ];
   if (
@@ -1316,6 +1333,7 @@ export function restoreWorkItem(stored: StoredWorkItem): Result<WorkItem> {
       patternChosenBy,
       patternReason: stored.patternReason ?? null,
       patternJudgedAt,
+      textUpdatedAt,
     },
   };
 }

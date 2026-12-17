@@ -1,0 +1,1448 @@
+import { afterEach, beforeEach, describe, expect, test } from "bun:test";
+
+import { createReadinessForTest } from "@/server/application/check-work-item-readiness.test-support";
+import type {
+  AgentOutcome,
+  AgentRequest,
+  RateLimitInfo,
+} from "@/server/application/ports/agent-runner";
+import type { LoginStatus } from "@/server/application/ports/factory-status";
+import type { NewRun } from "@/server/application/ports/run-repository";
+import type {
+  WorkItemRepository,
+  WorkItemUpdate,
+} from "@/server/application/ports/work-item-repository";
+import {
+  createRouteWorkItemPatterns,
+  type RouteWorkItemPatterns,
+} from "@/server/application/route-work-item-patterns";
+import { createToollessDepsForTest } from "@/server/application/toolless-judgement.test-support";
+import {
+  DEFAULT_FACTORY_SETTINGS,
+  type FactorySettings,
+} from "@/server/domain/factory-settings";
+import { launchChoiceOf } from "@/server/domain/launch-purpose";
+import {
+  PATTERN_ROUTING_LIMITS,
+  type PatternFindings,
+  type RoutedPattern,
+} from "@/server/domain/pattern-routing";
+import type { WorkItemSource } from "@/server/domain/work-item";
+import { PATTERN_ROUTING_FORMAT } from "@/server/infrastructure/agent/pattern-routing";
+import {
+  type AppDatabase,
+  openDatabase,
+} from "@/server/infrastructure/db/open-database";
+import { createSqliteProductRepository } from "@/server/infrastructure/db/sqlite-product-repository";
+import { createSqliteRunRepository } from "@/server/infrastructure/db/sqlite-run-repository";
+import { createSqliteWorkItemRepository } from "@/server/infrastructure/db/sqlite-work-item-repository";
+import { systemClock } from "@/server/infrastructure/system-clock";
+
+// 保存先は本物(SQLite)、エージェントとログインは偽である。
+// 印を先に書くことと、判断の間に文が変わるか人が選んだときに答えを捨てることは、保存先の条件つきの書き込みで決まるので、本物で確かめる。
+
+const T0 = new Date("2026-12-03T09:00:00.000Z");
+const T1 = new Date("2026-12-03T10:00:00.000Z");
+const T2 = new Date("2026-12-03T11:00:00.000Z");
+const LATER = new Date("2026-12-03T20:00:00.000Z");
+
+const REJECTED: RateLimitInfo = {
+  status: "rejected",
+  resetsAt: LATER,
+  limitType: "five_hour",
+  windows: [{ key: "five_hour", utilization: 1, resetsAt: LATER }],
+};
+
+// 5時間の枠を 80% 使い、解除はまだ先。既定の設定(80%)では、新しく始めない。
+const HIGH_USAGE: RateLimitInfo = {
+  status: "allowed_warning",
+  resetsAt: null,
+  limitType: "five_hour",
+  windows: [{ key: "five_hour", utilization: 0.8, resetsAt: LATER }],
+};
+
+const OPEN: PatternFindings = {
+  openDecisions: true,
+  unclearDoneCondition: false,
+};
+const UNCLEAR: PatternFindings = {
+  openDecisions: false,
+  unclearDoneCondition: true,
+};
+const CLEAR: PatternFindings = {
+  openDecisions: false,
+  unclearDoneCondition: false,
+};
+
+const REASON = "決めることが残っている";
+
+function completed(
+  findings: PatternFindings,
+  reason = REASON,
+): Extract<AgentOutcome, { readonly kind: "completed" }> {
+  return {
+    kind: "completed",
+    sessionId: "s1",
+    totalCostUsd: 0.05,
+    resultText: "Done.",
+    structuredOutput: { ...findings, reason },
+    durationMs: 10,
+    rateLimit: null,
+  };
+}
+
+function failed(kind: "budget_exceeded" | "timed_out" | "error"): AgentOutcome {
+  return {
+    kind,
+    sessionId: null,
+    totalCostUsd: null,
+    detail: "detail",
+    durationMs: 10,
+    rateLimit: null,
+  };
+}
+
+let db: AppDatabase;
+
+beforeEach(() => {
+  db = openDatabase(":memory:");
+});
+
+afterEach(() => {
+  db.$client.close();
+});
+
+type Setup = {
+  readonly autoRun?: boolean;
+  readonly login?: LoginStatus | undefined;
+  /** 起こす前の確かめと、起こすときの確かめで、続けて返すログインの状態。使い切ったら最後の値を返す。 */
+  readonly logins?: readonly LoginStatus[];
+  readonly lastRateLimit?: RateLimitInfo | null;
+  /** 何回目のログインの読み出しで、利用の上限の知らせを出すか(1から数える)。 */
+  readonly limitAtLogin?: number;
+  readonly outcomes?: readonly AgentOutcome[];
+  /** 起こされたとき、答えを返す前に動かす。判断の間の変更を起こすために使う。 */
+  readonly during?: (request: AgentRequest, index: number) => Promise<void>;
+  readonly changed?: string;
+  readonly throws?: true;
+  readonly markRefused?: true;
+  /** 項目を読み直すと、もうない。 */
+  readonly vanished?: true;
+  /** 選びの書き込みを、保存先が断る。 */
+  readonly chooseRefused?: true;
+  /** 起こした数がこの数に達した後は、自動進行が切れている。 */
+  readonly autoRunOffAfter?: number;
+  /** エージェントが動いている間に、止める合図を出す。 */
+  readonly abortDuring?: true;
+  /** 項目を読むと投げる。 */
+  readonly readThrows?: true;
+  /** この回数目のログインの読み出しで投げる(1から数える)。 */
+  readonly loginThrowsAt?: number;
+};
+
+// 保存先の項目を、着手の候補として足す。プロダクト `web` のリポジトリは1つなので、リポジトリが決まる。
+function addItem(
+  repository: WorkItemRepository,
+  id: string,
+  overrides: Partial<Parameters<WorkItemRepository["add"]>[0]> = {},
+) {
+  repository.add({
+    id,
+    title: `Title of ${id}`,
+    kind: "feature",
+    description: `Body of ${id}`,
+    productId: "web",
+    repository: null,
+    source: "github_issue",
+    status: "todo",
+    causedBy: null,
+    pattern: null,
+    createdAt: T0,
+    updatedAt: T0,
+    ...overrides,
+  });
+}
+
+function world(options: Setup = {}) {
+  const repository = createSqliteWorkItemRepository(db);
+  const runs = createSqliteRunRepository(db);
+  createSqliteProductRepository(db, { clock: systemClock, entry: "api" }).add({
+    id: "web",
+    name: "Web",
+    createdAt: T0,
+    updatedAt: T0,
+  });
+  const controller = new AbortController();
+  const calls: {
+    requests: AgentRequest[];
+    logs: string[];
+    errors: string[];
+    settled: number;
+    logins: number;
+  } = { requests: [], logs: [], errors: [], settled: 0, logins: 0 };
+  let rateLimit: RateLimitInfo | null = options.lastRateLimit ?? null;
+  const workItems: WorkItemRepository = {
+    ...repository,
+    ...(options.markRefused === true ? { markPatternJudged: () => false } : {}),
+    ...(options.vanished === true ? { findById: () => undefined } : {}),
+    ...(options.readThrows === true
+      ? {
+          findById: () => {
+            throw new Error("the read broke");
+          },
+        }
+      : {}),
+    ...(options.chooseRefused === true
+      ? { chooseRoutedPattern: () => false }
+      : {}),
+  };
+  const deps = {
+    ...createToollessDepsForTest({
+      status: {
+        login: async () => {
+          calls.logins += 1;
+          if (calls.logins === options.loginThrowsAt) {
+            throw new Error("the login read broke");
+          }
+          if (calls.logins === options.limitAtLogin) rateLimit = REJECTED;
+          if (options.logins !== undefined) {
+            return options.logins[
+              Math.min(calls.logins, options.logins.length) - 1
+            ];
+          }
+          return "login" in options
+            ? options.login
+            : { loggedIn: true, expiresAt: null };
+        },
+        lastRateLimit: () =>
+          rateLimit === null ? null : { info: rateLimit, recordedAt: T0 },
+        recordRateLimit: () => {},
+      },
+      runs,
+      workItems,
+      settings: {
+        get: (): FactorySettings => ({
+          ...DEFAULT_FACTORY_SETTINGS,
+          autoRun:
+            calls.requests.length >= (options.autoRunOffAfter ?? Infinity)
+              ? false
+              : (options.autoRun ?? true),
+        }),
+      },
+      clock: { now: () => T2 },
+      agent: {
+        run: async (request) => {
+          const index = calls.requests.length;
+          calls.requests.push(request);
+          if (options.abortDuring === true) controller.abort();
+          if (options.throws === true) throw new Error("the runner broke");
+          await options.during?.(request, index);
+          return options.outcomes?.[index] ?? completed(OPEN);
+        },
+      },
+      extensions: {
+        writeBundled: async (dir) => ({
+          dir: `${dir}/ext`,
+          expected: {
+            tools: [],
+            disallowedTools: [],
+            mcpServers: [],
+            pluginName: "afk",
+            skills: [],
+            agents: [],
+            permissionMode: "bypassPermissions",
+          },
+          record: [],
+          findChange: async () => options.changed,
+        }),
+      },
+      logError: (message) => {
+        calls.errors.push(message);
+      },
+    }),
+    workItems,
+    runs,
+    products: {
+      list: () => [{ id: "web", name: "Web", repositories: ["acme/web"] }],
+    },
+    format: PATTERN_ROUTING_FORMAT,
+    ids: { generate: () => "n0nce" },
+    log: (line: string) => {
+      calls.logs.push(line);
+    },
+    onSettled: () => {
+      calls.settled += 1;
+    },
+  };
+  const router: RouteWorkItemPatterns = createRouteWorkItemPatterns(deps);
+  const round = () => router.round(controller.signal);
+  return { repository, runs, router, round, calls, deps };
+}
+
+// 項目の、パターンの判断に関わる列。
+function judgementOf(repository: WorkItemRepository, id: string) {
+  const item = repository.findById(id);
+  return {
+    pattern: item?.pattern ?? null,
+    chosenBy: item?.patternChosenBy ?? null,
+    reason: item?.patternReason ?? null,
+    judged: item?.patternJudgedAt ?? null,
+  };
+}
+
+// 項目を、更新日時を進めずに書き換える以外の変更として、文を直す。
+function editText(repository: WorkItemRepository, id: string) {
+  const item = repository.findById(id);
+  if (item === undefined) throw new Error("no item");
+  repository.update(id, {
+    title: item.title,
+    kind: item.kind,
+    description: `${item.description} (edited)`,
+    productId: item.productId,
+    repository: item.repository,
+    causedBy: null,
+    pattern: null,
+    patternChosenBy: null,
+    patternReason: null,
+    patternJudgedAt: item.patternJudgedAt ?? null,
+    updatedAt: T1,
+  } satisfies WorkItemUpdate);
+}
+
+// 人がパターンを選んだ。人の選びは、更新日時を進めるかによらず、ファクトリーの選びに勝つ。
+function chooseByHuman(repository: WorkItemRepository, id: string) {
+  const item = repository.findById(id);
+  if (item === undefined) throw new Error("no item");
+  repository.update(id, {
+    title: item.title,
+    kind: item.kind,
+    description: item.description,
+    productId: item.productId,
+    repository: item.repository,
+    causedBy: null,
+    pattern: "design_first",
+    patternChosenBy: "human",
+    patternReason: null,
+    patternJudgedAt: null,
+    updatedAt: item.updatedAt,
+  } satisfies WorkItemUpdate);
+}
+
+function titleOf(request: AgentRequest | undefined): string {
+  return /Title of [a-z0-9-]+/.exec(request?.prompt ?? "")?.[0] ?? "";
+}
+
+describe("the conditions of a round", () => {
+  test("does not launch the agent while auto-run is off", async () => {
+    const { repository, round, calls } = world({ autoRun: false });
+    addItem(repository, "item-a");
+
+    await round();
+
+    expect(calls.requests.length).toBe(0);
+  });
+
+  test("writes no mark while auto-run is off", async () => {
+    const { repository, round } = world({ autoRun: false });
+    addItem(repository, "item-a");
+
+    await round();
+
+    expect(judgementOf(repository, "item-a").judged).toBeNull();
+  });
+
+  test("does not launch the agent when not logged in", async () => {
+    const { repository, round, calls } = world({
+      login: { loggedIn: false, expiresAt: null },
+    });
+    addItem(repository, "item-a");
+
+    await round();
+
+    expect(calls.requests.length).toBe(0);
+  });
+
+  test("writes no mark when not logged in", async () => {
+    const { repository, round } = world({
+      login: { loggedIn: false, expiresAt: null },
+    });
+    addItem(repository, "item-a");
+
+    await round();
+
+    expect(judgementOf(repository, "item-a").judged).toBeNull();
+  });
+
+  test("writes no mark when the login cannot be read", async () => {
+    const { repository, round } = world({ login: undefined });
+    addItem(repository, "item-a");
+
+    await round();
+
+    expect(judgementOf(repository, "item-a").judged).toBeNull();
+  });
+
+  test("writes no mark while the usage limit is reached", async () => {
+    const { repository, round } = world({ lastRateLimit: REJECTED });
+    addItem(repository, "item-a");
+
+    await round();
+
+    expect(judgementOf(repository, "item-a").judged).toBeNull();
+  });
+
+  test("writes no mark while the usage is over the threshold", async () => {
+    const { repository, round } = world({ lastRateLimit: HIGH_USAGE });
+    addItem(repository, "item-a");
+
+    await round();
+
+    expect(judgementOf(repository, "item-a").judged).toBeNull();
+  });
+
+  test("does not read the login when no item awaits the judgement", async () => {
+    const { repository, round, calls } = world();
+    addItem(repository, "item-a", { source: "mcp" });
+
+    await round();
+
+    expect(calls.logins).toBe(0);
+  });
+
+  test("leaves no mark when the login is refused after the check before the launch", async () => {
+    const { repository, round } = world({
+      logins: [
+        { loggedIn: true, expiresAt: null },
+        { loggedIn: false, expiresAt: null },
+      ],
+    });
+    addItem(repository, "item-a");
+
+    await round();
+
+    expect(judgementOf(repository, "item-a").judged).toBeNull();
+  });
+
+  test("leaves no mark when the usage limit shows up after the check before the launch", async () => {
+    const { repository, round, calls } = world({ limitAtLogin: 2 });
+    addItem(repository, "item-a");
+
+    await round();
+
+    expect([
+      judgementOf(repository, "item-a").judged,
+      calls.requests.length,
+    ]).toEqual([null, 0]);
+  });
+
+  test("does not ask the start round to hurry when the judgement was refused", async () => {
+    const { repository, round, calls } = world({
+      logins: [
+        { loggedIn: true, expiresAt: null },
+        { loggedIn: false, expiresAt: null },
+      ],
+    });
+    addItem(repository, "item-a");
+
+    await round();
+
+    expect(calls.settled).toBe(0);
+  });
+
+  test("stops the round after a refusal and leaves the later items unmarked", async () => {
+    const { repository, round } = world({
+      logins: [
+        { loggedIn: true, expiresAt: null },
+        { loggedIn: false, expiresAt: null },
+      ],
+    });
+    addItem(repository, "item-a");
+    addItem(repository, "item-b");
+
+    await round();
+
+    expect(judgementOf(repository, "item-b").judged).toBeNull();
+  });
+
+  test("launches nothing when the signal is already out", async () => {
+    const { repository, router, calls } = world();
+    addItem(repository, "item-a");
+    const controller = new AbortController();
+    controller.abort();
+
+    await router.round(controller.signal);
+
+    expect(calls.requests.length).toBe(0);
+  });
+});
+
+describe("the items that a round judges", () => {
+  test.each<WorkItemSource>(["ui", "mcp", "cli", "improvement", "audit"])(
+    "never judges an item from %s",
+    async (source) => {
+      const { repository, round, calls } = world();
+      addItem(repository, "item-a", { source });
+
+      await round();
+
+      expect(calls.requests.length).toBe(0);
+    },
+  );
+
+  test("does not judge an item whose repository is not decided", async () => {
+    const { repository, round, calls } = world();
+    addItem(repository, "item-a", { productId: null });
+
+    await round();
+
+    expect(calls.requests.length).toBe(0);
+  });
+
+  test("does not judge an item that is not waiting", async () => {
+    const { repository, round, calls } = world();
+    addItem(repository, "item-a", { status: "on_hold" });
+
+    await round();
+
+    expect(calls.requests.length).toBe(0);
+  });
+
+  test("does not judge an item that a human chose a pattern for", async () => {
+    const { repository, round, calls } = world();
+    addItem(repository, "item-a", {
+      pattern: "design_first",
+      patternChosenBy: "human",
+    });
+
+    await round();
+
+    expect(calls.requests.length).toBe(0);
+  });
+
+  test("judges the items in the order of the list", async () => {
+    const { repository, round, calls } = world();
+    addItem(repository, "item-a");
+    addItem(repository, "item-b");
+    addItem(repository, "item-c");
+    repository.move("item-c", null);
+
+    await round();
+
+    expect(calls.requests.map(titleOf)).toEqual([
+      "Title of item-c",
+      "Title of item-a",
+      "Title of item-b",
+    ]);
+  });
+
+  test("judges an item that was already attempted again after its text changed", async () => {
+    const { repository, round, calls } = world();
+    addItem(repository, "item-a");
+    repository.markPatternJudged("item-a", T0);
+    editText(repository, "item-a");
+
+    await round();
+
+    expect(calls.requests.length).toBe(1);
+  });
+
+  test("does not judge an item that was attempted for this text", async () => {
+    const { repository, round, calls } = world();
+    addItem(repository, "item-a");
+    repository.markPatternJudged("item-a", T0);
+
+    await round();
+
+    expect(calls.requests.length).toBe(0);
+  });
+
+  test("hands over the title and the description and no product", async () => {
+    const { repository, round, calls } = world();
+    addItem(repository, "item-a");
+
+    await round();
+
+    expect(calls.requests[0]?.prompt).toContain("Body of item-a");
+  });
+
+  test("launches with no tool and no saved session", async () => {
+    const { repository, round, calls } = world();
+    addItem(repository, "item-a");
+
+    await round();
+
+    expect(calls.requests[0]).toMatchObject({
+      persistSession: false,
+      expected: { tools: [], mcpServers: [] },
+    });
+  });
+
+  test("launches within the limits of the judgement", async () => {
+    const { repository, round, calls } = world();
+    addItem(repository, "item-a");
+
+    await round();
+
+    expect(calls.requests[0]).toMatchObject({
+      budgetUsd: PATTERN_ROUTING_LIMITS.budgetUsd,
+      timeoutMs: PATTERN_ROUTING_LIMITS.timeoutMs,
+    });
+  });
+
+  test("chooses the model by the purpose of the readiness check", async () => {
+    const { repository, round, calls } = world();
+    addItem(repository, "item-a");
+
+    await round();
+
+    expect(calls.requests[0]?.model).toBe(
+      launchChoiceOf(DEFAULT_FACTORY_SETTINGS, "readiness").model,
+    );
+  });
+});
+
+describe("the verdict", () => {
+  test.each<[string, PatternFindings, RoutedPattern | null]>([
+    ["an open decision", OPEN, "requirements_first"],
+    ["an unclear done condition", UNCLEAR, "requirements_first"],
+    ["neither finding", CLEAR, null],
+  ])("chooses the pattern for %s", async (_case, findings, pattern) => {
+    const { repository, round } = world({ outcomes: [completed(findings)] });
+    addItem(repository, "item-a");
+
+    await round();
+
+    expect(judgementOf(repository, "item-a").pattern).toBe(pattern);
+  });
+
+  test("records the factory as the chooser", async () => {
+    const { repository, round } = world({ outcomes: [completed(CLEAR)] });
+    addItem(repository, "item-a");
+
+    await round();
+
+    expect(judgementOf(repository, "item-a").chosenBy).toBe("factory");
+  });
+
+  test("stores the reason of the agent", async () => {
+    const { repository, round } = world({ outcomes: [completed(OPEN)] });
+    addItem(repository, "item-a");
+
+    await round();
+
+    expect(judgementOf(repository, "item-a").reason).toBe(REASON);
+  });
+
+  test("writes the mark for the text that was judged", async () => {
+    const { repository, round } = world({ outcomes: [completed(OPEN)] });
+    addItem(repository, "item-a");
+
+    await round();
+
+    expect(judgementOf(repository, "item-a").judged).toEqual(T0);
+  });
+
+  test("stops waiting for the judgement once the factory chose", async () => {
+    const { repository, round } = world({ outcomes: [completed(OPEN)] });
+    addItem(repository, "item-a");
+
+    await round();
+
+    expect(
+      repository
+        .listStartCandidates()
+        .map((item) => item.awaitsPatternJudgement),
+    ).toEqual([false]);
+  });
+
+  test("asks the start round to hurry after a verdict", async () => {
+    const { repository, round, calls } = world({ outcomes: [completed(OPEN)] });
+    addItem(repository, "item-a");
+
+    await round();
+
+    expect(calls.settled).toBe(1);
+  });
+
+  test("does not touch the update time of the item", async () => {
+    const { repository, round } = world({ outcomes: [completed(OPEN)] });
+    addItem(repository, "item-a");
+
+    await round();
+
+    expect(repository.findById("item-a")?.updatedAt).toEqual(T0);
+  });
+});
+
+describe("a judgement that does not give a verdict", () => {
+  test.each<[string, Setup]>([
+    ["a timeout", { outcomes: [failed("timed_out")] }],
+    ["the budget", { outcomes: [failed("budget_exceeded")] }],
+    ["an agent error", { outcomes: [failed("error")] }],
+    [
+      "an answer that cannot be read",
+      {
+        outcomes: [
+          { ...completed(OPEN), structuredOutput: { openDecisions: "yes" } },
+        ],
+      },
+    ],
+    [
+      "an extension mismatch",
+      {
+        outcomes: [
+          {
+            kind: "extension_mismatch",
+            sessionId: null,
+            mismatches: ["unexpected tool: Bash"],
+            durationMs: 1,
+          },
+        ],
+      },
+    ],
+    ["a changed extension", { changed: "settings.json" }],
+  ])("leaves the item marked and unchosen after %s", async (_case, setup) => {
+    const { repository, round } = world(setup);
+    addItem(repository, "item-a");
+
+    await round();
+
+    expect(judgementOf(repository, "item-a")).toEqual({
+      pattern: null,
+      chosenBy: null,
+      reason: null,
+      judged: T0,
+    });
+  });
+
+  test("lets the item start with the default pattern afterwards", async () => {
+    const { repository, round } = world({ outcomes: [failed("timed_out")] });
+    addItem(repository, "item-a");
+
+    await round();
+
+    expect(
+      repository
+        .listStartCandidates()
+        .map((item) => item.awaitsPatternJudgement),
+    ).toEqual([false]);
+  });
+
+  test("asks the start round to hurry after a failure", async () => {
+    const { repository, round, calls } = world({
+      outcomes: [failed("error")],
+    });
+    addItem(repository, "item-a");
+
+    await round();
+
+    expect(calls.settled).toBe(1);
+  });
+
+  test("does not judge the item again in the next round", async () => {
+    const { repository, round, calls } = world({
+      outcomes: [failed("error")],
+    });
+    addItem(repository, "item-a");
+
+    await round();
+    await round();
+
+    expect(calls.requests.length).toBe(1);
+  });
+
+  test("marks the item and goes on to the next one when the runner throws", async () => {
+    const { repository, round, calls } = world({ throws: true });
+    addItem(repository, "item-a");
+    addItem(repository, "item-b");
+
+    await round();
+
+    expect([
+      judgementOf(repository, "item-a").judged,
+      judgementOf(repository, "item-b").judged,
+      calls.requests.length,
+    ]).toEqual([T0, T0, 2]);
+  });
+
+  test("logs the error that the runner threw", async () => {
+    const { repository, round, calls } = world({ throws: true });
+    addItem(repository, "item-a");
+
+    await round();
+
+    expect(calls.errors).toEqual([
+      "Failed to judge the pattern of a work item",
+    ]);
+  });
+
+  test("skips an item whose mark was refused and does not launch the agent", async () => {
+    const { repository, round, calls } = world({ markRefused: true });
+    addItem(repository, "item-a");
+
+    await round();
+
+    expect([calls.requests.length, calls.settled]).toEqual([0, 0]);
+  });
+
+  test("goes on to the next item after one whose mark was refused", async () => {
+    const { repository, round, calls } = world({ markRefused: true });
+    addItem(repository, "item-a");
+    addItem(repository, "item-b");
+
+    await round();
+
+    expect(calls.logs.length).toBe(2);
+  });
+});
+
+// 利用の上限は、エージェントが知らせた。起こす前の確かめを通った後なので、印を書いた後に当たる。
+const USAGE_LIMITED_AFTER_LAUNCH: AgentOutcome = {
+  kind: "usage_limited",
+  sessionId: null,
+  totalCostUsd: null,
+  detail: "limit",
+  durationMs: 1,
+  rateLimit: REJECTED,
+};
+
+describe("a judgement that stops before an answer, so that it is not given up", () => {
+  test("clears the mark when the agent reports the usage limit", async () => {
+    const { repository, round } = world({
+      outcomes: [USAGE_LIMITED_AFTER_LAUNCH],
+    });
+    addItem(repository, "item-a");
+
+    await round();
+
+    expect(judgementOf(repository, "item-a").judged).toBeNull();
+  });
+
+  test("lets the item be judged again after the usage limit", async () => {
+    const { repository, round } = world({
+      outcomes: [USAGE_LIMITED_AFTER_LAUNCH],
+    });
+    addItem(repository, "item-a");
+
+    await round();
+
+    expect(
+      repository
+        .listStartCandidates()
+        .map((candidate) => candidate.awaitsPatternJudgement),
+    ).toEqual([true]);
+  });
+
+  test("does not ask the start round to hurry after the usage limit", async () => {
+    const { repository, round, calls } = world({
+      outcomes: [USAGE_LIMITED_AFTER_LAUNCH],
+    });
+    addItem(repository, "item-a");
+
+    await round();
+
+    expect(calls.settled).toBe(0);
+  });
+
+  test("stops the round after the usage limit", async () => {
+    const { repository, round, calls } = world({
+      outcomes: [USAGE_LIMITED_AFTER_LAUNCH],
+    });
+    addItem(repository, "item-a");
+    addItem(repository, "item-b");
+
+    await round();
+
+    expect(calls.requests.length).toBe(1);
+  });
+
+  test("clears the mark when the signal came out while the agent ran and no answer came", async () => {
+    const { repository, round } = world({
+      abortDuring: true,
+      outcomes: [failed("error")],
+    });
+    addItem(repository, "item-a");
+
+    await round();
+
+    expect(judgementOf(repository, "item-a").judged).toBeNull();
+  });
+
+  test("does not ask the start round to hurry when the signal stopped the judgement", async () => {
+    const { repository, round, calls } = world({
+      abortDuring: true,
+      outcomes: [failed("error")],
+    });
+    addItem(repository, "item-a");
+
+    await round();
+
+    expect(calls.settled).toBe(0);
+  });
+
+  test("clears the mark when the runner threw after the signal came out", async () => {
+    const { repository, round } = world({ abortDuring: true, throws: true });
+    addItem(repository, "item-a");
+
+    await round();
+
+    expect(judgementOf(repository, "item-a").judged).toBeNull();
+  });
+
+  test("does not ask the start round to hurry when the runner threw after the signal came out", async () => {
+    const { repository, round, calls } = world({
+      abortDuring: true,
+      throws: true,
+    });
+    addItem(repository, "item-a");
+
+    await round();
+
+    expect(calls.settled).toBe(0);
+  });
+
+  test("logs the error that the runner threw after the signal came out", async () => {
+    const { repository, round, calls } = world({
+      abortDuring: true,
+      throws: true,
+    });
+    addItem(repository, "item-a");
+
+    await round();
+
+    expect(calls.errors).toEqual([
+      "Failed to judge the pattern of a work item",
+    ]);
+  });
+
+  test("keeps the mark of a failure when the signal is not out", async () => {
+    const { repository, round } = world({ outcomes: [failed("error")] });
+    addItem(repository, "item-a");
+
+    await round();
+
+    expect(judgementOf(repository, "item-a").judged).toEqual(T0);
+  });
+
+  test("still writes the verdict of an answer that arrived when the signal came out", async () => {
+    const { repository, round } = world({
+      abortDuring: true,
+      outcomes: [completed(OPEN)],
+    });
+    addItem(repository, "item-a");
+
+    await round();
+
+    expect(judgementOf(repository, "item-a").pattern).toBe(
+      "requirements_first",
+    );
+  });
+});
+
+describe("a round that the situation changes", () => {
+  test("stops before the next item when auto-run is switched off meanwhile", async () => {
+    const { repository, round, calls } = world({ autoRunOffAfter: 1 });
+    addItem(repository, "item-a");
+    addItem(repository, "item-b");
+
+    await round();
+
+    expect(calls.requests.length).toBe(1);
+  });
+
+  test("logs the error when the read of an item threw", async () => {
+    const { repository, round, calls } = world({ readThrows: true });
+    addItem(repository, "item-a");
+
+    await round();
+
+    expect(calls.errors).toEqual([
+      "Failed to judge the pattern of a work item",
+    ]);
+  });
+
+  test("leaves no mark when the launch threw before the mark was written", async () => {
+    const { repository, round } = world({ loginThrowsAt: 2 });
+    addItem(repository, "item-a");
+
+    await round();
+
+    expect(judgementOf(repository, "item-a").judged).toBeNull();
+  });
+
+  test("skips an item that cannot be read again", async () => {
+    const { repository, round, calls } = world({ vanished: true });
+    addItem(repository, "item-a");
+
+    await round();
+
+    expect([calls.requests.length, calls.settled]).toEqual([0, 0]);
+  });
+});
+
+describe("a change during the judgement", () => {
+  test("drops the verdict when the text was edited", async () => {
+    const { repository, round } = world({
+      outcomes: [completed(OPEN)],
+      during: async () => {
+        editText(repository, "item-a");
+      },
+    });
+    addItem(repository, "item-a");
+
+    await round();
+
+    expect(judgementOf(repository, "item-a").chosenBy).toBeNull();
+  });
+
+  test("keeps the pattern empty when the text was edited", async () => {
+    const { repository, round } = world({
+      outcomes: [completed(OPEN)],
+      during: async () => {
+        editText(repository, "item-a");
+      },
+    });
+    addItem(repository, "item-a");
+
+    await round();
+
+    expect(judgementOf(repository, "item-a").pattern).toBeNull();
+  });
+
+  test("judges the edited text in the next round", async () => {
+    const { repository, round, calls } = world({
+      outcomes: [completed(OPEN), completed(CLEAR)],
+      during: async (_request, index) => {
+        if (index === 0) editText(repository, "item-a");
+      },
+    });
+    addItem(repository, "item-a");
+
+    await round();
+    await round();
+
+    expect(calls.requests.length).toBe(2);
+  });
+
+  test("drops the verdict when a human chose a pattern", async () => {
+    const { repository, round } = world({
+      outcomes: [completed(OPEN)],
+      during: async () => {
+        chooseByHuman(repository, "item-a");
+      },
+    });
+    addItem(repository, "item-a");
+
+    await round();
+
+    expect(judgementOf(repository, "item-a")).toMatchObject({
+      pattern: "design_first",
+      chosenBy: "human",
+    });
+  });
+
+  test("keeps no reason of the agent when a human chose a pattern", async () => {
+    const { repository, round } = world({
+      outcomes: [completed(OPEN)],
+      during: async () => {
+        chooseByHuman(repository, "item-a");
+      },
+    });
+    addItem(repository, "item-a");
+
+    await round();
+
+    expect(judgementOf(repository, "item-a").reason).toBeNull();
+  });
+
+  test("drops the verdict when the item started meanwhile", async () => {
+    const { repository, round } = world({
+      outcomes: [completed(OPEN)],
+      during: async () => {
+        repository.setStatus("item-a", "todo", "running", {
+          at: T1,
+          actor: "factory",
+          reason: "start",
+          runId: null,
+        });
+      },
+    });
+    addItem(repository, "item-a");
+
+    await round();
+
+    expect(judgementOf(repository, "item-a").chosenBy).toBeNull();
+  });
+});
+
+describe("one judgement at a time", () => {
+  // 最初の起動を、`release` を呼ぶまで止める。
+  function gated() {
+    let release: () => void = () => {};
+    const gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    return {
+      release: () => release(),
+      during: async (_request: AgentRequest, index: number) => {
+        if (index === 0) await gate;
+      },
+    };
+  }
+
+  test("launches no second agent while the first one runs", async () => {
+    const gate = gated();
+    const { repository, round, calls } = world({ during: gate.during });
+    addItem(repository, "item-a");
+    addItem(repository, "item-b");
+
+    const first = round();
+    await Bun.sleep(20);
+    const seen = calls.requests.length;
+    gate.release();
+    await first;
+
+    expect(seen).toBe(1);
+  });
+
+  test("does not start a second round while one runs", async () => {
+    const gate = gated();
+    const { repository, round, calls } = world({ during: gate.during });
+    addItem(repository, "item-a");
+
+    const first = round();
+    await Bun.sleep(20);
+    await round();
+    gate.release();
+    await first;
+
+    expect(calls.requests.length).toBe(1);
+  });
+
+  test("tells that the item is being judged while the agent runs", async () => {
+    const gate = gated();
+    const { repository, round, router } = world({ during: gate.during });
+    addItem(repository, "item-a");
+
+    const first = round();
+    await Bun.sleep(20);
+    const judging = router.isJudging("item-a");
+    gate.release();
+    await first;
+
+    expect(judging).toBe(true);
+  });
+
+  test("tells that the item is judged only after the round", async () => {
+    const { repository, round, router } = world();
+    addItem(repository, "item-a");
+
+    await round();
+
+    expect(router.isJudging("item-a")).toBe(false);
+  });
+
+  test("tells that the other items are not being judged", async () => {
+    const gate = gated();
+    const { repository, round, router } = world({ during: gate.during });
+    addItem(repository, "item-a");
+    addItem(repository, "item-b");
+
+    const first = round();
+    await Bun.sleep(20);
+    const judging = router.isJudging("item-b");
+    gate.release();
+    await first;
+
+    expect(judging).toBe(false);
+  });
+
+  test("does not refuse the readiness check while a judgement runs", async () => {
+    const gate = gated();
+    const world1 = world({ during: gate.during });
+    addItem(world1.repository, "item-a");
+    const readiness = createReadinessForTest({
+      products: { findById: () => undefined },
+      runs: world1.runs,
+      workItems: world1.repository,
+      agent: {
+        run: async () => ({
+          kind: "completed",
+          sessionId: "s2",
+          totalCostUsd: 0.01,
+          resultText: "Done.",
+          structuredOutput: { missing: [] },
+          durationMs: 5,
+          rateLimit: null,
+        }),
+      },
+    });
+
+    const first = world1.round();
+    await Bun.sleep(20);
+    const checked = await readiness(
+      {
+        title: "検索を速くする",
+        kind: "feature",
+        description: "一覧の検索が遅い。",
+        productId: null,
+        repository: null,
+      },
+      new AbortController().signal,
+    );
+    gate.release();
+    await first;
+
+    expect(checked.ok).toBe(true);
+  });
+});
+
+// 実装の段階で、コミットなしで失敗した実行。やり直した後の項目は、待機中に戻っている。
+function failedRun(
+  overrides: Partial<NewRun> = {},
+  changes: Parameters<
+    ReturnType<typeof createSqliteRunRepository>["update"]
+  >[1] = {},
+) {
+  return { overrides, changes };
+}
+
+function addNoCommitsRun(
+  w: ReturnType<typeof world>,
+  setup: ReturnType<typeof failedRun> = failedRun(),
+) {
+  w.runs.add({
+    id: "run-1",
+    workItemId: "item-a",
+    attempt: 1,
+    repository: "acme/web",
+    branch: "feature/afk-1",
+    startedAt: T1,
+    extensionRepository: null,
+    extensionSha: null,
+    pattern: null,
+    ...setup.overrides,
+  });
+  w.runs.update("run-1", {
+    result: "failed",
+    failureKind: "no_commits",
+    phase: "implementing",
+    finishedAt: T2,
+    ...setup.changes,
+  });
+}
+
+describe("the evidence of a run that made no commits", () => {
+  test("chooses the requirements first pattern without launching the agent", async () => {
+    const w = world();
+    addItem(w.repository, "item-a");
+    addNoCommitsRun(w);
+
+    await w.round();
+
+    expect([
+      judgementOf(w.repository, "item-a").pattern,
+      w.calls.requests.length,
+    ]).toEqual(["requirements_first", 0]);
+  });
+
+  test("records the factory as the chooser, with no reason", async () => {
+    const w = world();
+    addItem(w.repository, "item-a");
+    addNoCommitsRun(w);
+
+    await w.round();
+
+    expect(judgementOf(w.repository, "item-a")).toMatchObject({
+      chosenBy: "factory",
+      reason: null,
+    });
+  });
+
+  test("writes no mark of its own", async () => {
+    const w = world();
+    addItem(w.repository, "item-a");
+    addNoCommitsRun(w);
+
+    await w.round();
+
+    expect(judgementOf(w.repository, "item-a").judged).toBeNull();
+  });
+
+  test("does not ask the start round to hurry when the choice is refused", async () => {
+    const w = world({ chooseRefused: true });
+    addItem(w.repository, "item-a");
+    addNoCommitsRun(w);
+
+    await w.round();
+
+    expect(w.calls.settled).toBe(0);
+  });
+
+  test("asks the start round to hurry", async () => {
+    const w = world();
+    addItem(w.repository, "item-a");
+    addNoCommitsRun(w);
+
+    await w.round();
+
+    expect(w.calls.settled).toBe(1);
+  });
+
+  test("logs one line that names the evidence and has no text of the item", async () => {
+    const w = world();
+    addItem(w.repository, "item-a");
+    addNoCommitsRun(w);
+
+    await w.round();
+
+    expect(w.calls.logs).toEqual([
+      "Pattern judgement finished: outcome=run_evidence duration=0ms costUsd=unknown",
+    ]);
+  });
+
+  test("accepts a run that started at the very time of the last edit of the text", async () => {
+    const w = world();
+    addItem(w.repository, "item-a", { updatedAt: T1, textUpdatedAt: T1 });
+    addNoCommitsRun(w);
+
+    await w.round();
+
+    expect(judgementOf(w.repository, "item-a").pattern).toBe(
+      "requirements_first",
+    );
+  });
+
+  test("does not launch the agent after only the repository changed", async () => {
+    const w = world();
+    // 種別かリポジトリだけを直すと、更新日時は進むが、文を直した時刻は進まない。
+    addItem(w.repository, "item-a", { updatedAt: T2 });
+    addNoCommitsRun(w);
+
+    await w.round();
+
+    expect([
+      judgementOf(w.repository, "item-a").pattern,
+      w.calls.requests.length,
+    ]).toEqual(["requirements_first", 0]);
+  });
+
+  test("launches the agent when the text was edited after the run began", async () => {
+    const w = world();
+    addItem(w.repository, "item-a", { updatedAt: T2, textUpdatedAt: T2 });
+    addNoCommitsRun(w);
+
+    await w.round();
+
+    expect(w.calls.requests.length).toBe(1);
+  });
+
+  test.each<[string, ReturnType<typeof failedRun>]>([
+    ["another failure", failedRun({}, { failureKind: "checks_failed" })],
+    ["another phase", failedRun({}, { phase: "verifying" })],
+    ["a success", failedRun({}, { result: "succeeded", failureKind: null })],
+    [
+      "a run of the requirements first pattern",
+      failedRun({ pattern: "requirements_first" }),
+    ],
+  ])("launches the agent for %s", async (_case, setup) => {
+    const w = world();
+    addItem(w.repository, "item-a");
+    addNoCommitsRun(w, setup);
+
+    await w.round();
+
+    expect(w.calls.requests.length).toBe(1);
+  });
+
+  test("reads the run of the default pattern that has no recorded pattern", async () => {
+    const w = world();
+    addItem(w.repository, "item-a");
+    addNoCommitsRun(w, failedRun({ pattern: "implementation" }));
+
+    await w.round();
+
+    expect(judgementOf(w.repository, "item-a").pattern).toBe(
+      "requirements_first",
+    );
+  });
+
+  test("looks only at the latest run that makes the pull request", async () => {
+    const w = world();
+    addItem(w.repository, "item-a");
+    addNoCommitsRun(w);
+    w.runs.add({
+      id: "run-2",
+      workItemId: "item-a",
+      attempt: 2,
+      repository: "acme/web",
+      branch: "feature/afk-2",
+      startedAt: T2,
+      extensionRepository: null,
+      extensionSha: null,
+      pattern: null,
+    });
+    w.runs.update("run-2", {
+      result: "succeeded",
+      phase: "reporting",
+      finishedAt: LATER,
+    });
+
+    await w.round();
+
+    expect(w.calls.requests.length).toBe(1);
+  });
+});
+
+describe("the diagnosis line", () => {
+  test("logs one line for a judgement", async () => {
+    const w = world({ outcomes: [completed(OPEN)] });
+    addItem(w.repository, "item-a");
+
+    await w.round();
+
+    expect(w.calls.logs).toEqual([
+      "Pattern judgement finished: outcome=completed duration=0ms costUsd=0.05",
+    ]);
+  });
+
+  test("logs one line for a failure", async () => {
+    const w = world({ outcomes: [failed("timed_out")] });
+    addItem(w.repository, "item-a");
+
+    await w.round();
+
+    expect(w.calls.logs).toEqual([
+      "Pattern judgement finished: outcome=timed_out duration=0ms costUsd=unknown detail=detail",
+    ]);
+  });
+
+  test("never logs the text that the agent wrote when it ended with an error", async () => {
+    const w = world({
+      outcomes: [
+        {
+          kind: "error",
+          sessionId: null,
+          totalCostUsd: null,
+          detail: "the last words of the agent",
+          durationMs: 1,
+          rateLimit: null,
+        },
+      ],
+    });
+    addItem(w.repository, "item-a");
+
+    await w.round();
+
+    expect(w.calls.logs.join("\n")).not.toContain("the last words");
+  });
+
+  test("never logs the text of the item or the reason", async () => {
+    const w = world({ outcomes: [completed(OPEN)] });
+    addItem(w.repository, "item-a");
+
+    await w.round();
+
+    expect(w.calls.logs.join("\n")).not.toMatch(/item-a|決めること/);
+  });
+});

@@ -10,6 +10,7 @@ import {
   CircleDotIcon,
   GitPullRequestClosedIcon,
   GitPullRequestIcon,
+  LightbulbIcon,
   ListTodoIcon,
   type LucideIcon,
   MonitorIcon,
@@ -140,7 +141,7 @@ export function CommandPalette({
   // 移動は、移り終えてから解決する Promise を返す。閉じた後のフォーカスを、移り終えるまで決めずに待たせるため。
   // 一覧は4つのタブ、統計は3つのタブが同じ画面なので、どのタブにいても、すでにその画面にいるものとして動かさない。
   // 統計の根(`/stats`)へ移ると、PR のタブへ置き換わり、開いているタブと期間が失われるため。
-  const go = (to: "/" | "/settings" | "/stats") => {
+  const go = (to: "/" | "/proposals" | "/settings" | "/stats") => {
     const here =
       to === "/"
         ? isListViewPath(pathname, "")
@@ -334,6 +335,13 @@ export function CommandPalette({
               >
                 <ChartColumnIcon />
                 統計
+              </CommandItem>
+              <CommandItem
+                keywords={["proposals", "audit", "improvements", "監査", "案"]}
+                onSelect={() => go("/proposals")}
+              >
+                <LightbulbIcon />
+                改善の案
               </CommandItem>
               {products.map((product) => (
                 // 値に「プロダクト」を添える。名前が「設定」のようにほかの項目と同じでも、選ばれた印を取り違えないため。
