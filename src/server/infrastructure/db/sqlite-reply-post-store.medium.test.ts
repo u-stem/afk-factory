@@ -6,7 +6,7 @@ import { join } from "node:path";
 import { eq, sql } from "drizzle-orm";
 
 import type { PostTarget } from "@/server/application/ports/reply-post-store";
-import { POST_RETRY_DELAY_MS } from "@/server/domain/github-reply";
+import { POST_RETRY_DELAY_MS } from "@/server/domain/post-attempt";
 import {
   type AppDatabase,
   openDatabase,
@@ -397,6 +397,61 @@ describe("beginAll with one target", () => {
       beginOne(store, target(request, "entry-a-of-item-1"), "p1", NOW),
       beginOne(store, target(request, "entry-a-of-item-1"), "p2", NOW),
     ]).toEqual([true, false]);
+  });
+
+  // 一覧を読んだ後、書く前に、項目が消された場合である。
+  test("refuses the target of a deleted work item", () => {
+    const { request } = seed({ deleted: true });
+
+    expect(
+      beginOne(
+        createSqliteReplyPostStore(db),
+        target(request, "entry-a-of-item-1"),
+        "p1",
+        NOW,
+      ),
+    ).toBe(false);
+  });
+
+  test("refuses a target whose request is not there", () => {
+    seed();
+
+    expect(
+      beginOne(
+        createSqliteReplyPostStore(db),
+        target("no-such-request", "entry-a-of-item-1"),
+        "p1",
+        NOW,
+      ),
+    ).toBe(false);
+  });
+
+  test("writes nothing for the target of a deleted work item", () => {
+    const { request } = seed({ deleted: true });
+
+    beginOne(
+      createSqliteReplyPostStore(db),
+      target(request, "entry-a-of-item-1"),
+      "p1",
+      NOW,
+    );
+
+    expect(posts()).toEqual([]);
+  });
+
+  test("writes nothing for any target when one belongs to a deleted work item", () => {
+    const alive = seed();
+    const deleted = seed({ deleted: true });
+
+    createSqliteReplyPostStore(db).beginAll(
+      [
+        { target: target(alive.request, "entry-a-of-item-1"), id: "p1" },
+        { target: target(deleted.request, "entry-a-of-item-2"), id: "p2" },
+      ],
+      NOW,
+    );
+
+    expect(posts()).toEqual([]);
   });
 
   test("writes the intent before anything is posted", () => {
@@ -830,6 +885,41 @@ describe("settle", () => {
       store.settle(entry, { state: "held", reason: "local_path" }, "p2", NOW),
     ).toBe(false);
   });
+
+  // 結果が分からない失敗は、書かれているかもしれない。保存先が、書き換えを断る。
+  function failWithUnknownOutcome(how: "fail" | "abandonStale") {
+    const { request } = seed();
+    const entry = target(request, "entry-a-of-item-1");
+    const store = createSqliteReplyPostStore(db);
+    beginOne(store, entry, "p1", NOW);
+    if (how === "fail") store.fail(entry, "unknown_outcome", NOW);
+    else store.abandonStale(NOW.getTime() + 1, NOW);
+    return { entry, store };
+  }
+
+  test.each(["fail", "abandonStale"] as const)(
+    "refuses to overwrite a post whose outcome became unknown by %s",
+    (how) => {
+      const { entry, store } = failWithUnknownOutcome(how);
+
+      expect(
+        store.settle(entry, { state: "held", reason: "local_path" }, "p2", NOW),
+      ).toBe(false);
+    },
+  );
+
+  test.each(["fail", "abandonStale"] as const)(
+    "keeps the record of a post whose outcome became unknown by %s",
+    (how) => {
+      const { entry, store } = failWithUnknownOutcome(how);
+
+      store.settle(entry, { state: "held", reason: "local_path" }, "p2", NOW);
+
+      expect(posts()).toEqual([
+        ["entry-a-of-item-1", "failed", "unknown_outcome", 1, null, null],
+      ]);
+    },
+  );
 });
 
 describe("listByWorkItem", () => {

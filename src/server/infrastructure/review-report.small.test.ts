@@ -1,9 +1,12 @@
 import { describe, expect, test } from "bun:test";
 
-import type {
-  ReviewReport,
-  ReviewReportFacts,
+import {
+  FINDING_LABELS,
+  FINDING_VERDICTS,
+  type ReviewReport,
+  type ReviewReportFacts,
 } from "@/server/domain/pull-request-review";
+import { satisfiesJsonSchema } from "@/server/infrastructure/agent-json-schema.test-support";
 import {
   parseStoredReviewReport,
   REVIEW_REPORT_FORMAT,
@@ -58,18 +61,11 @@ describe("REVIEW_REPORT_FORMAT", () => {
     ]);
   });
 
-  test("lets the agent pick one of the six verdicts", () => {
+  test("lets the agent pick one of the verdicts of the domain", () => {
     expect(
       JSON.parse(REVIEW_REPORT_FORMAT.jsonSchema).properties.previous.items
         .properties.verdict.enum,
-    ).toEqual([
-      "fixed",
-      "not_fixed",
-      "decline_accepted",
-      "decline_rejected",
-      "answered",
-      "withdrawn",
-    ]);
+    ).toEqual([...FINDING_VERDICTS]);
   });
 
   test("asks for the number of a previous finding as an integer", () => {
@@ -79,15 +75,45 @@ describe("REVIEW_REPORT_FORMAT", () => {
     ).toBe("integer");
   });
 
-  test("lets the agent pick one of the four labels", () => {
+  test("lets the agent pick one of the labels of the domain", () => {
     expect(
       JSON.parse(REVIEW_REPORT_FORMAT.jsonSchema).properties.findings.items
         .properties.label.enum,
-    ).toEqual(["must", "imo", "nits", "q"]);
+    ).toEqual([...FINDING_LABELS]);
+  });
+
+  test("asks for every field of a finding", () => {
+    expect(
+      JSON.parse(REVIEW_REPORT_FORMAT.jsonSchema).properties.findings.items
+        .required,
+    ).toEqual(["path", "line", "label", "title", "body"]);
+  });
+
+  test("does not put a limit of the length or of the count in the schema", () => {
+    expect(REVIEW_REPORT_FORMAT.jsonSchema).not.toMatch(
+      /maxLength|minLength|maxItems|minItems|minimum|maximum/,
+    );
   });
 
   test("does not let the agent write the facts of the run", () => {
     expect(REVIEW_REPORT_FORMAT.jsonSchema).not.toContain("headSha");
+  });
+
+  test("is satisfied by the answer that the reader reads", () => {
+    expect(satisfiesJsonSchema(REVIEW_REPORT_FORMAT.jsonSchema, ANSWER)).toBe(
+      true,
+    );
+  });
+
+  test("asks for more than the reader needs of a finding", () => {
+    const { path: _path, ...rest } = REPORT.findings[0] ?? {};
+
+    expect(
+      satisfiesJsonSchema(REVIEW_REPORT_FORMAT.jsonSchema, {
+        ...ANSWER,
+        findings: [rest],
+      }),
+    ).toBe(false);
   });
 
   test("reads an answer of the right shape and adds the facts of the run", () => {
@@ -254,6 +280,13 @@ describe("REVIEW_TRIAGE_FORMAT", () => {
     expect(
       Object.keys(JSON.parse(REVIEW_TRIAGE_FORMAT.jsonSchema).properties),
     ).toEqual(["safeToExecute", "reason"]);
+  });
+
+  test("asks for both fields", () => {
+    expect(JSON.parse(REVIEW_TRIAGE_FORMAT.jsonSchema).required).toEqual([
+      "safeToExecute",
+      "reason",
+    ]);
   });
 
   test("reads a decision to run the code", () => {

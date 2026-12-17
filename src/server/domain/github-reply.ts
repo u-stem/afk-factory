@@ -4,12 +4,19 @@ import {
   type GithubCommentKind,
 } from "@/server/domain/github-comment";
 import { isOneOf } from "@/server/domain/is-one-of";
+import {
+  canRetryAfterFailure,
+  isNotWrittenReason,
+  MAX_POST_ATTEMPTS,
+  NOT_WRITTEN_REASONS,
+} from "@/server/domain/post-attempt";
 import type { ReviewFinding } from "@/server/domain/pull-request-review";
 import { isFullName } from "@/server/domain/repository-name";
 import { findingHeadline } from "@/server/domain/review-post";
 import { SHORT_SHA_LENGTH } from "@/server/domain/short-sha";
 
-const REPLY_POST_STATES = [
+/** `ReplyPostState` の値の一覧。 */
+export const REPLY_POST_STATES = [
   "posting",
   "posted",
   "held",
@@ -78,11 +85,10 @@ const SKIPPED_REASONS = [
 /**
  * 投稿できなかった理由。
  *
- * - `rejected`: GitHub か gh が、確かに断った。何も書かれていない。数回まで試し直す
- * - `rate_limited`: GitHub の回数の上限に当たった。何も書かれていない。試す回数に数えず、間を空けて試し直す
- * - `unknown_outcome`: 書かれたか分からない(時間切れ、サーバーが止まった、答えが読めない)。試し直さない
+ * - `rejected`、`rate_limited`: 確かに書かれていない(`NOT_WRITTEN_REASONS`)
+ * - `unknown_outcome`: 書かれたか分からない(時間切れ、サーバーが止まった、答えが読めない)。試し直さない。返信は、印が共通で、書かれたかを確かめられないため
  */
-const FAILED_REASONS = ["rejected", "rate_limited", "unknown_outcome"] as const;
+const FAILED_REASONS = [...NOT_WRITTEN_REASONS, "unknown_outcome"] as const;
 
 /** 投稿の記録に書く理由の区分。状態ごとに、取りうる区分が決まる。 */
 const REPLY_POST_REASONS = [
@@ -114,44 +120,23 @@ export type ReplyPost = {
   readonly updatedAt: Date;
 };
 
-/** 確かに断られた投稿を試し直す回数の上限(最初の1回を含む)。 */
-export const MAX_POST_ATTEMPTS = 3;
-
-/** 確かに断られた投稿を、試し直すまで待つ長さ(ミリ秒)。 */
-export const POST_RETRY_DELAY_MS = 5 * 60 * 1000;
-
-/** 投稿を始めた印から、結果が分からないものとみなすまでの長さ(ミリ秒)。gh の時間切れより十分に長くする。 */
-export const STALE_POSTING_MS = 15 * 60 * 1000;
-
-/** 実行が終わってから、返信を投稿する対象にする長さ(ミリ秒)。止まっていた後に、古い返信を今さら投稿しないため。 */
-export const POST_WINDOW_MS = 3 * 24 * 60 * 60 * 1000;
-
 /**
- * 確かに書かれていない失敗の理由かを答える。結果が分からない失敗(`unknown_outcome`)は、含まない。
+ * 投稿を、この回で扱うかを答える。書く権利を取ってよいか(`canBeginReplyPost`)とは、別の問いである。
  *
- * @param reason 失敗の理由。
- */
-export function isNotWrittenReason(reason: ReplyPostReason | null): boolean {
-  return reason === "rejected" || reason === "rate_limited";
-}
-
-/**
- * 投稿を、いま試し直してよいかを答える。
+ * - 記録がない: 扱う
+ * - 確かに書かれていない失敗(`isNotWrittenReason`): 待つ長さ(`POST_RETRY_DELAY_MS`)の後に、扱う。断られた(`rejected`)投稿は、さらに回数の上限(`MAX_POST_ATTEMPTS`)の中でだけ。回数の上限に当たった(`rate_limited`)投稿は、数えないので、上限なし
+ * - 結果が分からない投稿は、書かれているかもしれないので、扱わない
+ * - ほかの状態: 扱わない
  *
- * 確かに書かれていない失敗(`isNotWrittenReason`)だけが、待つ長さ(`POST_RETRY_DELAY_MS`)の後に試し直せる。
- * 断られた(`rejected`)投稿は、さらに回数の上限(`MAX_POST_ATTEMPTS`)の中でだけ試し直せる。
- * 回数の上限に当たった(`rate_limited`)投稿は、回数に数えないので、上限なしで試し直せる。
- * 結果が分からない投稿は、書かれているかもしれないので、試し直さない。
- *
- * @param post 投稿の記録。
+ * @param post 投稿の記録。なければ null。
  * @param now 今の時刻。
  */
-export function canRetryPost(post: ReplyPost, now: Date): boolean {
+export function isReplyPostDue(post: ReplyPost | null, now: Date): boolean {
+  if (post === null) return true;
   return (
     post.state === "failed" &&
     isNotWrittenReason(post.reason) &&
-    (post.reason === "rate_limited" || post.attempts < MAX_POST_ATTEMPTS) &&
-    now.getTime() - post.updatedAt.getTime() >= POST_RETRY_DELAY_MS
+    canRetryAfterFailure(post, now)
   );
 }
 
@@ -249,18 +234,13 @@ export function resolvesThread(
  * 解決できなかった(`failed`)ものだけが、待つ長さ(`POST_RETRY_DELAY_MS`)の後に試し直せる。
  * 回数の上限に当たった(`rate_limited`)ものと、読んでいない返信で待つ(`unread_reply`)ものは、回数に数えないので、上限なしで試し直せる。ほかは、回数の上限(`MAX_POST_ATTEMPTS`)の中でだけ試し直せる。
  * 結果が分からない(`unknown_outcome`)ものも、試し直す。解決は、重ねても何も変わらないので、二重の害がない。
- * 返信の投稿(`canRetryPost`)とは、ここだけが違う。
+ * 返信の投稿(`isReplyPostDue`)とは、ここだけが違う。
  *
  * @param resolve 解決の記録。
  * @param now 今の時刻。
  */
 export function canRetryResolve(resolve: ThreadResolve, now: Date): boolean {
-  return (
-    resolve.state === "failed" &&
-    (resolve.reason === "rate_limited" ||
-      resolve.attempts < MAX_POST_ATTEMPTS) &&
-    now.getTime() - resolve.updatedAt.getTime() >= POST_RETRY_DELAY_MS
-  );
+  return resolve.state === "failed" && canRetryAfterFailure(resolve, now);
 }
 
 // 解決の記録を数えた結果を並べる、状態の順。
@@ -283,7 +263,7 @@ export type ThreadResolveCount = {
  * 解決の記録を、状態と理由と試し直すかで、まとめて数える。
  *
  * 並びは、解決した、解決しなかった、解決できなかったの順にする。同じ状態の中は、理由の順に、試し直すものを先にする。
- * 解決を試す期間(`REVIEW_POST_WINDOW_MS`)を過ぎたら、試し直さない。回数の上限に当たった(`rate_limited`)記録と、読んでいない返信を待つ(`unread_reply`)記録は、回数に数えないので、期間だけが終わりを決める。
+ * 解決を試す期間(`POST_WINDOW_MS`)を過ぎたら、試し直さない。回数の上限に当たった(`rate_limited`)記録と、読んでいない返信を待つ(`unread_reply`)記録は、回数に数えないので、期間だけが終わりを決める。
  *
  * @param resolves 解決の記録。
  * @param windowOpen 解決を試す期間の中か。再レビューを送ってから、期間を過ぎていなければ真。

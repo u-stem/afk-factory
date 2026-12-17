@@ -13,14 +13,36 @@ import {
   toReviewReport,
   toReviewTriage,
 } from "@/server/domain/pull-request-review";
+import { toAgentJsonSchema } from "@/server/infrastructure/agent-json-schema";
 
 // 指摘の印。値は domain が決める(`FINDING_LABELS`)。
 const labelSchema = z.enum(FINDING_LABELS);
 
-// 前の指摘への結果1件の形。
-const verdictSchema = z.object({
-  index: z.number().int(),
+// 前の指摘への結果1件の頼む形。
+const verdictAsked = z.object({
+  index: z.int(),
   verdict: z.enum(FINDING_VERDICTS),
+});
+
+// 指摘1件の頼む形。パスと行は、書けなければ null と頼む。
+const findingAsked = z.object({
+  path: z.string().nullable(),
+  line: z.int().nullable(),
+  label: labelSchema,
+  title: z.string(),
+  body: z.string(),
+});
+
+// エージェントに頼む答えの形。`--json-schema` は、この形から作る。
+// 長さと件数の上限は、ここに書かない。上限を超えた答えを、エージェントが書き直すことなく、ファクトリーが切るため(domain の `toReviewReport`)。
+// 上限は、頼む文(`reviewReportPrompt`)で伝える。
+// 方式、先頭のコミット、動かしたか、動かさなかった理由は、エージェントに書かせない。ファクトリーが決める。
+// `previous` は、前のレビューの結果を渡された再レビューだけが書く。ほかのレビューは書かない(書いても、ファクトリーが捨てる)。
+const reportAsked = z.object({
+  summary: z.string(),
+  findings: z.array(findingAsked),
+  unverified: z.array(z.string()),
+  previous: z.array(verdictAsked).optional(),
 });
 
 // 前の指摘への結果の並び。報告の本体を、結果のために断らない。
@@ -30,81 +52,42 @@ const previousSchema = z
   .catch([])
   .transform((entries) =>
     entries.flatMap((entry) => {
-      const parsed = verdictSchema.safeParse(entry);
+      const parsed = verdictAsked.safeParse(entry);
       return parsed.success ? [parsed.data] : [];
     }),
   );
 
-// エージェントの出力の形。長さと件数は、ここでは見ない。domain が、断らずに上限へ切る(`toReviewReport`)。
+// エージェントの出力を読む形。頼む形(`reportAsked`)より、意図して緩い。
 // 並びの欄は、省かれたら空とみなす。概要は、なくてはならない。
 // 指摘のパスは、なくてもよい(null か空)。パスがなければ、PR 全体への指摘にする(domain)。
 // 指摘の行は、数でなくてもよい。1 以上の整数でなければ、ファイル全体への指摘にする(domain)。
 // 印が、決まった語でなければ、形が合わない答えとして断る。呼ぶ側が、頼み直す。
-const draftSchema = z.object({
-  summary: z.string(),
+const draftSchema = reportAsked.extend({
+  // 配列は読む側で作り直す。要素の変更は、`findingAsked` から届く。配列そのものの上限を頼む形に足したら、ここにも足す。
   findings: z
     .array(
-      z.object({
+      findingAsked.extend({
         path: z.string().nullish(),
         line: z.number().nullish(),
-        label: labelSchema,
-        title: z.string(),
-        body: z.string(),
       }),
     )
     .default([]),
-  unverified: z.array(z.string()).default([]),
+  unverified: reportAsked.shape.unverified.default([]),
   previous: previousSchema,
 });
 
 /**
  * レビュー報告の形。`--json-schema` に渡す文字列と、結果の読み方を組にする。
- *
- * 長さと件数の上限は、JSON Schema には書かない。上限を超えた答えを、エージェントが書き直すことなく、ファクトリーが切るため。
- * 上限は、頼む文(`reviewReportPrompt`)で伝える。
- * 方式、先頭のコミット、動かしたか、動かさなかった理由は、エージェントに書かせない。ファクトリーが決める。
  */
 export const REVIEW_REPORT_FORMAT: ReviewReportFormat = {
-  jsonSchema: JSON.stringify({
-    type: "object",
-    properties: {
-      summary: { type: "string" },
-      findings: {
-        type: "array",
-        items: {
-          type: "object",
-          properties: {
-            path: { type: ["string", "null"] },
-            line: { type: ["integer", "null"] },
-            label: { type: "string", enum: [...FINDING_LABELS] },
-            title: { type: "string" },
-            body: { type: "string" },
-          },
-          required: ["path", "line", "label", "title", "body"],
-        },
-      },
-      unverified: { type: "array", items: { type: "string" } },
-      // 前のレビューの結果を渡された再レビューだけが、書く。ほかのレビューは、書かない(書いても、ファクトリーが捨てる)。
-      previous: {
-        type: "array",
-        items: {
-          type: "object",
-          properties: {
-            index: { type: "integer" },
-            verdict: { type: "string", enum: [...FINDING_VERDICTS] },
-          },
-          required: ["index", "verdict"],
-        },
-      },
-    },
-    required: ["summary", "findings", "unverified"],
-  }),
+  jsonSchema: toAgentJsonSchema(reportAsked),
   parse(value, facts) {
     const parsed = draftSchema.safeParse(value);
     return parsed.success ? toReviewReport(parsed.data, facts) : undefined;
   },
 };
 
+// コードを動かしてよいかの判断の頼む形。読む形も、同じである。
 const triageSchema = z.object({
   safeToExecute: z.boolean(),
   reason: z.string(),
@@ -116,14 +99,7 @@ const triageSchema = z.object({
  * 判断は、エージェントの判断であり、境界ではない(`ReviewTriage`)。
  */
 export const REVIEW_TRIAGE_FORMAT: ReviewTriageFormat = {
-  jsonSchema: JSON.stringify({
-    type: "object",
-    properties: {
-      safeToExecute: { type: "boolean" },
-      reason: { type: "string" },
-    },
-    required: ["safeToExecute", "reason"],
-  }),
+  jsonSchema: toAgentJsonSchema(triageSchema),
   parse(value) {
     const parsed = triageSchema.safeParse(value);
     return parsed.success ? toReviewTriage(parsed.data) : undefined;

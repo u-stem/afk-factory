@@ -17,7 +17,6 @@ import {
 import {
   COMMIT_TRAILER,
   hasCommitTrailer,
-  isRevision,
   NO_COMMITS_DETAIL,
 } from "@/server/domain/run";
 import { SHORT_SHA_LENGTH } from "@/server/domain/short-sha";
@@ -240,7 +239,7 @@ async function verify(
   const { head, commits } = state;
   // 修正の実行は、PR のコミットを書き換えられない。起点が HEAD の祖先でなければ、検証のコマンドを流す前に、直させる。
   if (
-    isRevision(context.run) &&
+    context.runKind.kind === "revision" &&
     !(await context.deps.git.isAncestor(
       context.run.repository,
       context.base,

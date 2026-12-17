@@ -10,13 +10,13 @@ import {
   type FactorySettings,
 } from "@/server/domain/factory-settings";
 import type { FindingFixWait } from "@/server/domain/finding-fix-status";
+import { POST_WINDOW_MS } from "@/server/domain/post-attempt";
 import type {
   FindingLabel,
   ReviewFinding,
   ReviewReport,
 } from "@/server/domain/pull-request-review";
 import {
-  REVIEW_POST_WINDOW_MS,
   type ReviewPost,
   type ReviewPostState,
 } from "@/server/domain/review-post";
@@ -443,7 +443,7 @@ describe("awaitsPost", () => {
   test("is true for a review without a record inside the window", () => {
     const { completion } = setUp({
       post: null,
-      now: new Date(NOW.getTime() + REVIEW_POST_WINDOW_MS - 1),
+      now: new Date(NOW.getTime() + POST_WINDOW_MS - 1),
     });
 
     expect(completion.awaitsPost("item-1")).toBe(true);
@@ -458,7 +458,7 @@ describe("awaitsPost", () => {
     (_case, options) => {
       const { completion } = setUp({
         ...options,
-        now: new Date(NOW.getTime() + REVIEW_POST_WINDOW_MS),
+        now: new Date(NOW.getTime() + POST_WINDOW_MS),
       });
 
       expect(completion.awaitsPost("item-1")).toBe(false);

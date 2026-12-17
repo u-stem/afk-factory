@@ -4,6 +4,7 @@ import {
   completedFindingCount,
   consentedHead,
   FINDING_FIX_LIMIT,
+  FINDING_LABELS,
   FINDING_VERDICTS,
   findingFixRounds,
   findingFixRoundsBefore,
@@ -524,6 +525,12 @@ describe("toReviewReport, the verdicts on the previous findings", () => {
     expect(report?.previous?.verdicts).toEqual([
       { index: 0, verdict: "not_fixed" },
     ]);
+  });
+});
+
+describe("FINDING_LABELS", () => {
+  test("names the four labels of a finding, which the agent is asked to pick from", () => {
+    expect([...FINDING_LABELS]).toEqual(["must", "imo", "nits", "q"]);
   });
 });
 

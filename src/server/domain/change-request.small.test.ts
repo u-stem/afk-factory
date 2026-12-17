@@ -6,6 +6,7 @@ import {
   asksToResolveConflict,
   AUTO_CONFLICT_ENTRY_BODY,
   CHANGE_REQUEST_ENTRY_KINDS,
+  CHANGE_REQUEST_REPLY_KINDS,
   type ChangeRequestEntryKind,
   type ChangeRequestReplyKind,
   CONFLICT_ENTRY_BODY,
@@ -32,6 +33,16 @@ import {
   type WorkItemKind,
   type WorkItemStatus,
 } from "@/server/domain/work-item";
+
+describe("CHANGE_REQUEST_REPLY_KINDS", () => {
+  test("names the three kinds of a reply, which the agent is asked to pick from", () => {
+    expect([...CHANGE_REQUEST_REPLY_KINDS]).toEqual([
+      "fix",
+      "answer",
+      "decline",
+    ]);
+  });
+});
 
 describe("validateChangeRequestContent", () => {
   test("returns the content without the surrounding whitespace", () => {

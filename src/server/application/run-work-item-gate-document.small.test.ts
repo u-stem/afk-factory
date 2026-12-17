@@ -2,6 +2,7 @@ import { describe, expect, test } from "bun:test";
 
 import type { RunSession } from "@/server/application/ports/run-session-repository";
 import { RunStopped } from "@/server/application/run-control";
+import { readRunKind } from "@/server/application/run-kind";
 import {
   type AgentSession,
   GateReached,
@@ -20,7 +21,6 @@ import {
 } from "@/server/application/run-work-item-context.test-support";
 import {
   assertDocumentAffordable,
-  continuesInput,
   documentsWrittenBy,
   holdForReview,
   writeDocumentBeforeImplementing,
@@ -147,7 +147,8 @@ type Options = {
 function setUp(document: GateDocument, options: Options = {}) {
   const found = CASES[document];
   // この実行がある流れの文書。行は、すべてこの流れに属する。
-  const sameFlow = () => "run-1";
+  // やり直しの実行は、本番と同じく、連なりの最初の実行(`run-0`)の流れにある。
+  const sameFlow = () => (options.redo === undefined ? "run-1" : "run-0");
   const designs = createFakeRunDesigns(
     [
       ...(document === "design" && options.existing !== undefined
@@ -259,29 +260,43 @@ function setUp(document: GateDocument, options: Options = {}) {
     "over" in value &&
     value.over === true;
   const redoRow = (of: GateDocument) =>
-    createFakeGateRedos([
-      ...(options.redo?.of === of
-        ? [
-            {
-              runId: "run-1",
+    createFakeGateRedos(
+      [
+        ...(options.redo?.of === of
+          ? [
+              {
+                runId: "run-1",
+                previousRunId: "run-0",
+                note: options.redo.note,
+                createdAt: NOW,
+              },
+            ]
+          : []),
+        ...(of === "requirements"
+          ? (options.requirementsNotes ?? []).map((note, index) => ({
+              runId: `run-note-${index}`,
               previousRunId: "run-0",
-              note: options.redo.note,
+              note,
               createdAt: NOW,
-            },
-          ]
-        : []),
-      ...(of === "requirements"
-        ? (options.requirementsNotes ?? []).map((note, index) => ({
-            runId: `run-note-${index}`,
-            previousRunId: "run-0",
-            note,
-            createdAt: NOW,
-          }))
-        : []),
-    ]);
+            }))
+          : []),
+      ],
+      sameFlow,
+    );
+  const redos = {
+    requirementsRedos: redoRow("requirements"),
+    designRedos: redoRow("design"),
+  };
+  // やり直しの実行は、本番と同じく、連なりの最初の実行を指す行を持つ。
+  const run = {
+    ...base.run,
+    pattern: options.pattern ?? found.pattern,
+    continuesRunId: options.redo === undefined ? null : "run-0",
+  };
   const context: RunContext = {
     ...base,
-    run: { ...base.run, pattern: options.pattern ?? found.pattern },
+    run,
+    runKind: readRunKind(redos, run),
     usage: {
       ...base.usage,
       budgetLeft: () => options.budgetLeft ?? 100,
@@ -303,8 +318,7 @@ function setUp(document: GateDocument, options: Options = {}) {
       runSessions: sessions,
       runRequirements: requirements,
       runDesigns: designs,
-      requirementsRedos: redoRow("requirements"),
-      designRedos: redoRow("design"),
+      ...redos,
       requirementsFormat: {
         jsonSchema: '{"type":"object"}',
         parse: (value) =>
@@ -825,50 +839,6 @@ describe.each(GATE_DOCUMENT_NAMES)(
   },
 );
 
-describe("continuesInput", () => {
-  const continuation = {
-    originRunId: null,
-    continuesRunId: "run-0",
-  };
-  const contextWith = (
-    redos: Partial<ReturnType<typeof fakeContext>["deps"]>,
-  ): RunContext => {
-    const base = fakeContext(NOW);
-    return {
-      ...base,
-      run: { ...base.run, ...continuation },
-      deps: { ...base.deps, ...redos },
-    };
-  };
-  const REDO = {
-    runId: "run-1",
-    previousRunId: "run-0",
-    note: "n",
-    createdAt: NOW,
-  };
-  const redos = (found: boolean) => ({
-    findByRun: () => (found ? REDO : undefined),
-    listInFlow: () => [],
-    countInFlow: () => 0,
-  });
-
-  test("is true for a continuation run that no redo added", () => {
-    expect(continuesInput(contextWith({}))).toBe(true);
-  });
-
-  test("is false for a continuation run that a redo of the requirements added", () => {
-    expect(
-      continuesInput(contextWith({ requirementsRedos: redos(true) })),
-    ).toBe(false);
-  });
-
-  test("is false for a continuation run that a redo of the design added", () => {
-    expect(continuesInput(contextWith({ designRedos: redos(true) }))).toBe(
-      false,
-    );
-  });
-});
-
 const BOTH: FlowPattern = "requirements_design_first";
 
 // 人が承認した要件。設計の段階が前提にする。
@@ -1065,8 +1035,7 @@ describe("documentsWrittenBy", () => {
     } = {},
   ): RunContext => {
     const base = fakeContext(NOW);
-    return {
-      ...base,
+    return fakeContext(NOW, {
       run: {
         ...base.run,
         pattern,
@@ -1077,7 +1046,6 @@ describe("documentsWrittenBy", () => {
         originRunId: options.revision === true ? "run-0" : null,
       },
       deps: {
-        ...base.deps,
         requirementsRedos: createFakeGateRedos(
           options.redoOf === "requirements" ? [REDO] : [],
         ),
@@ -1085,7 +1053,7 @@ describe("documentsWrittenBy", () => {
           options.redoOf === "design" ? [REDO] : [],
         ),
       },
-    };
+    });
   };
 
   test("writes both documents, in order, for a run that starts in the pattern with both", () => {
@@ -1121,6 +1089,12 @@ describe("documentsWrittenBy", () => {
         contextOf("requirements_first", { redoOf: "requirements" }),
       ),
     ).toEqual(["requirements"]);
+  });
+
+  test("writes every document of the pattern for a redo of a document that the pattern does not have", () => {
+    expect(
+      documentsWrittenBy(contextOf("design_first", { redoOf: "requirements" })),
+    ).toEqual(["design"]);
   });
 
   test("writes nothing for a run that continues an input request", () => {

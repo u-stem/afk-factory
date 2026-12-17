@@ -329,6 +329,12 @@
 - 1. から 5. は、同じ着手の前の確かめの回の中で、git の錠（`gitTurn`）を通して流す
   - 1. で取り込んだリポジトリを、5. で取り込み直さないため
 - 順の SSOT は `src/server/application/start-next-work-item.ts` の `startNext` である
+  - 待機中の項目に進んだ後の順は、同じファイルの `startFromCandidates` にある
+  - 読んだ値から決める部分は、`start-conditions.ts` の次の4つにある
+    - `factoryGateIdle`
+    - `loginIdle`
+    - `humanWorkRoute`
+    - `automaticStartRoute`
 
 ### 調査の着手
 
@@ -518,7 +524,9 @@
 
 - 候補の一覧は、gh でログインしているユーザーのリポジトリを、1ページずつ gh を呼んで読む
 - 読むページの数と、読み終えるまでの時間には、上限がある
-  - 上限は、`src/server/main.ts` の `GH_LIST_PAGE_CAP` と `GH_LIST_TIMEOUT_MS` である
+  - 上限は、`src/server/main.ts` の `GH_LIMITS` に置く
+    - ページの数は、`list.pageCap` である
+    - 読み終えるまでの時間は、`list.timeoutMs` である
   - 上限に達したら、読んだところまでを候補に出す
   - 切れたことは、サーバーのログに残す
 - 組織がトークンを断るとき（`FORBIDDEN`）は、断られたリポジトリを除き、読めたものを候補に出す
@@ -876,6 +884,7 @@ PR 前のレビュー（[pipeline.md](./pipeline.md) の「PR 前のレビュー
   - `countOpenPullRequests()`
   - `countUnanswered()`
   - `countGateReviews(paused)`（`paused-runs.ts`）
+  - 合計と上限の比べ方は、`start-conditions.ts` の `automaticStartRoute` にある
   - 着手の前の確かめと、状態の API（`GET /api/factory`）が、同じ数を使う
   - API の `inReviewCount` は、名前のまま、PR の側の数だけを返す
   - API の `awaitingInputCount` は、答えていない止まりの数を返す
@@ -1194,7 +1203,8 @@ PR 前のレビュー（[pipeline.md](./pipeline.md) の「PR 前のレビュー
 - 1回の読み出しの上限は、次のとおりである
   - リポジトリとラベルの組ごとに、30件のページを10ページまで読む
   - 上限に達したら、読んだところまでで終え、ログに残す
-  - 値の SSOT は `src/server/main.ts` の `GH_ISSUES_PAGE_CAP` である
+  - 値の SSOT は `src/server/main.ts` の `GH_LIMITS` である
+    - 項目は、`issues.pageCap` である
 - Issue の状態は、1回の問い合わせで、50件の ID を引く
   - 閉じられた Issue の項目を中止にするために読む（[pipeline.md](./pipeline.md) の「Issue が閉じられたとき」）
   - 50件を超えたら、50件ずつに分けて、続けて問い合わせる
@@ -1225,7 +1235,8 @@ PR 前のレビュー（[pipeline.md](./pipeline.md) の「PR 前のレビュー
 - 足す間隔は5分である
   - 値の SSOT は `src/server/main.ts` の `PULL_REQUEST_REVIEW_INTERVAL_MS` である
 - 1回の読み出しの上限は、Issue と同じである
-  - 値の SSOT は `src/server/main.ts` の `GH_ISSUES_PAGE_CAP` である
+  - 値の SSOT は `src/server/main.ts` の `GH_LIMITS` である
+    - 項目は、`issues.pageCap` である
 - PR の先頭の取り込みは、複製にオブジェクトを足す
   - 大きさの上限は、持たない
   - 取り込んだオブジェクトは、消さない
@@ -1243,18 +1254,19 @@ PR 前のレビュー（[pipeline.md](./pipeline.md) の「PR 前のレビュー
 ### レビューの投稿の上限
 
 - レビューの結果は、終わってから3日以内のものだけ投稿する
-  - 値の SSOT は `src/server/domain/review-post.ts` の `REVIEW_POST_WINDOW_MS` である
+  - 値の SSOT は `src/server/domain/post-attempt.ts` の `POST_WINDOW_MS` である
+  - 返信の投稿と、同じ値である（下の「返信の投稿の上限」）
   - 過ぎたものは、書かずに、期間を過ぎたことを記録する
 - 確かに断られた投稿は、3回まで試す（最初の1回を含む）
-  - 値の SSOT は、同じファイルの `MAX_REVIEW_POST_ATTEMPTS` である
-  - 試し直すまでに、5分以上空ける（`REVIEW_POST_RETRY_DELAY_MS`）
+  - 値の SSOT は、`post-attempt.ts` の `MAX_POST_ATTEMPTS` である
+  - 試し直すまでに、5分以上空ける（`POST_RETRY_DELAY_MS`）
   - GitHub の回数の上限に当たった投稿は、回数に数えない
 - 書き込みの途中の記録は、15分を過ぎたら、結果が分からないものにする
-  - 値の SSOT は、同じファイルの `STALE_REVIEW_POSTING_MS` である
+  - 値の SSOT は、`post-attempt.ts` の `STALE_POSTING_MS` である
 - 1つのレビューに書く行のコメントは、20件までにする
-  - 値の SSOT は、同じファイルの `MAX_REVIEW_INLINE_COMMENTS` である
+  - 値の SSOT は、`src/server/domain/review-post.ts` の `MAX_REVIEW_INLINE_COMMENTS` である
 - レビューの本文は、60000字までにする
-  - 値の SSOT は、同じファイルの `REVIEW_BODY_MAX_LENGTH` である
+  - 値の SSOT は、`src/server/domain/review-post.ts` の `REVIEW_BODY_MAX_LENGTH` である
   - 超えるときは、本文に書く指摘を、後ろから省く
 - 1回の回に書くレビューは、10件までにする
   - コミットステータスも、この数に入れる
@@ -1265,7 +1277,7 @@ PR 前のレビュー（[pipeline.md](./pipeline.md) の「PR 前のレビュー
   - 数は、返信の投稿とは、別に数える
     - 同じ回に、返信の投稿と、レビューの投稿が、それぞれ10件まで書ける
 - 書いた下書きは、30日まで、読み戻す
-  - 値の SSOT は、同じファイルの `REVIEW_DRAFT_WATCH_MS` である
+  - 値の SSOT は、`src/server/domain/review-post.ts` の `REVIEW_DRAFT_WATCH_MS` である
   - 1つの下書きは、15分以上空けて読む
   - 間隔は、`post-pull-request-reviews.ts` の `DRAFT_CHECK_INTERVAL_MS` である
 - 結果が分からない投稿は、3日を過ぎたら、もう確かめない
@@ -1276,6 +1288,27 @@ PR 前のレビュー（[pipeline.md](./pipeline.md) の「PR 前のレビュー
 - GitHub の回数の上限に当たったら、その回を終え、10分、問い合わせを控える
 - 設定にはしない
   - MCP の入口から、変えられないようにするため
+
+### 返信の投稿の上限
+
+- 返信は、実行が終わってから3日以内のものだけ投稿する
+  - 値の SSOT は `src/server/domain/post-attempt.ts` の `POST_WINDOW_MS` である
+  - レビューの投稿と、同じ値である
+  - 過ぎたものは、書かない
+- 確かに断られた投稿は、3回まで試す（最初の1回を含む）
+  - 値の SSOT は、同じファイルの `MAX_POST_ATTEMPTS` である
+  - 試し直すまでに、5分以上空ける（`POST_RETRY_DELAY_MS`）
+  - GitHub の回数の上限に当たった投稿は、回数に数えない
+  - 結果が分からない投稿は、試し直さない
+- 書き込みの途中の記録は、15分を過ぎたら、結果が分からないものにする
+  - 値の SSOT は、同じファイルの `STALE_POSTING_MS` である
+- スレッドの解決も、同じ回数と間で試し直す
+  - 結果が分からないときも、試し直す
+  - 読んでいない返信を待つ間は、回数に数えない
+- 1回の回に書く数と、書く間は、レビューの投稿と同じである
+  - 値は、`github-write-round.ts` の次の定数である
+    - `MAX_WRITES_PER_ROUND`
+    - `WRITE_PAUSE_MS`
 
 ### 自動の再レビューの上限
 
@@ -1327,7 +1360,8 @@ PR 前のレビュー（[pipeline.md](./pipeline.md) の「PR 前のレビュー
 - 返信を読む間隔は、PR のレビューの見張りと同じ5分である
   - 値の SSOT は `src/server/main.ts` の `PULL_REQUEST_REVIEW_INTERVAL_MS` である
 - 返信の印を読む上限は、GitHub のコメントの受け取りと同じである
-  - 値の SSOT は `src/server/main.ts` の `GH_COMMENTS_PAGE_CAP` である
+  - 値の SSOT は `src/server/main.ts` の `GH_LIMITS` である
+    - 項目は、`comments.pageCap` である
 
 ### 指摘の自動修正の上限
 
@@ -1380,11 +1414,11 @@ PR 前のレビュー（[pipeline.md](./pipeline.md) の「PR 前のレビュー
 - 渡せるのはレビューが終わってから3日の間だけである
   - 過ぎたものは、`window_expired` を記録して、渡さない
   - 値はレビューの投稿と同じである
-    - 値の SSOT は `src/server/domain/review-post.ts` の `REVIEW_POST_WINDOW_MS` である
+    - 値の SSOT は `src/server/domain/post-attempt.ts` の `POST_WINDOW_MS` である
   - 元の項目の実行中や、ラベルが読めない間は、この3日まで待つ
 - 修正の後の再レビューを始められるのは、修正の実行が終わってから3日の間だけである
   - 過ぎたものは `window_expired` を記録して、始めない
-  - 値は上と同じ `REVIEW_POST_WINDOW_MS` である
+  - 値は上と同じ `POST_WINDOW_MS` である
 - 値の SSOT は次の定数である
   - `src/server/domain/pull-request-review.ts` の `FINDING_FIX_LIMIT`
 - 設定にはしない

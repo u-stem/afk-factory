@@ -12,7 +12,7 @@ import type {
   ReviewThreadResolveTarget,
 } from "@/server/application/ports/review-thread-resolve-store";
 import { canRetryResolve } from "@/server/domain/github-reply";
-import { REVIEW_POST_WINDOW_MS } from "@/server/domain/review-post";
+import { POST_WINDOW_MS } from "@/server/domain/post-attempt";
 import { isHumanReply } from "@/server/domain/review-reply";
 
 /**
@@ -46,13 +46,13 @@ export type ResolveSettledReviewThreads = (
  * 解決するのは、次をすべて満たすスレッドだけである(`ReviewThreadResolveStore.listTargets`)。
  * - 再レビューを、GitHub に送った。下書きは、あなたが送ったと読み戻した後である。送る前には、何もしない
  * - スレッドの最初のコメントが、前のレビューが書いた、その指摘の行のコメントである。記録に結べない指摘は、飛ばす
- * - 再レビューを送ってから、`REVIEW_POST_WINDOW_MS` を過ぎていない
+ * - 再レビューを送ってから、`POST_WINDOW_MS` を過ぎていない
  * - 「PR のレビュー」が入っている。「レビューの投稿」が切れている間は、人が頼んだレビューだけを流す
  * 解決するかは、対象の PR が、自分の PR か、ほかの人の PR か、フォークの PR かによらない。決めるのは、再レビューを送ったか、だけである。
  * スレッドに、人の返信があっても、再レビューが読んだ返信だけなら、解決する。再レビューが、返信を読んで、判断したためである。
  * 読んでいない返信が1つでもあれば、解決しない(`unread_reply`)。読んだかは、`ReviewThreadResolveStore.findUnreadReplies` が決める。
  * 修正の後と、ラベルを付け直した後の再レビューは、前の結果を持つが、返信を読まない。そのため、きっかけに数えただけでは、読んだことにならない。
- * 読んでいない返信で待つものは、回数に数えず、期間(`REVIEW_POST_WINDOW_MS`)の中で、次の回に確かめる。
+ * 読んでいない返信で待つものは、回数に数えず、期間(`POST_WINDOW_MS`)の中で、次の回に確かめる。
  * 解決した後に、人が書いた返信は、また数える(`isReplyCandidate`)。
  * 返信したスレッドを解決する、修正の実行の解決(`createPostGithubReplies`)は、人の返信があれば解決しない。直したという、確かめていない主張だからである。ここは、確かめた結果である。
  * PR の先頭が、レビューの後に動いていても、解決する。判断は、レビューした版についてのもので、解決は、開き直せるためである。
@@ -240,7 +240,7 @@ export function createResolveSettledReviewThreads(deps: {
     if (!deps.settings.get().pullRequestReview) return "go";
     const now = deps.clock.now();
     const targets = deps.store
-      .listTargets(now.getTime() - REVIEW_POST_WINDOW_MS, (reviewId) => {
+      .listTargets(now.getTime() - POST_WINDOW_MS, (reviewId) => {
         deps.log(
           `Left out the review ${reviewId} from resolving threads: a stored row is not valid`,
         );

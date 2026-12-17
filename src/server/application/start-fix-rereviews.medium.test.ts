@@ -14,11 +14,11 @@ import {
   DEFAULT_FACTORY_SETTINGS,
   type FactorySettings,
 } from "@/server/domain/factory-settings";
+import { POST_WINDOW_MS } from "@/server/domain/post-attempt";
 import {
   FINDING_FIX_LIMIT,
   type ReviewReport,
 } from "@/server/domain/pull-request-review";
-import { REVIEW_POST_WINDOW_MS } from "@/server/domain/review-post";
 import type { NewWorkItem } from "@/server/domain/work-item";
 import {
   type AppDatabase,
@@ -528,7 +528,7 @@ describe("refusing to start a re-review after a fix", () => {
 
   test("the window of three days passed after the fix run", async () => {
     const result = await refusedWith((world) => {
-      world.now = new Date(FIX_FINISHED.getTime() + REVIEW_POST_WINDOW_MS + 1);
+      world.now = new Date(FIX_FINISHED.getTime() + POST_WINDOW_MS + 1);
     });
 
     expect(result.outcome).toBe("window_expired");
