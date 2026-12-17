@@ -61,7 +61,7 @@ import { registeredRepository } from "@/server/infrastructure/db/sqlite-pull-req
 import { isLatestRunOfItem } from "@/server/infrastructure/db/sqlite-run-repository";
 import { parseStoredReviewReport } from "@/server/infrastructure/review-report";
 
-// 設定の行の `id`。1 行だけを持つので、常にこの値にする。
+// 設定の行の `id`。1行だけを持つので、常にこの値にする。
 const POSTING_ID = 1;
 
 // 投稿の候補にする作業項目の状態。結果が出た項目と、完了にした項目。

@@ -78,7 +78,7 @@ const ENDED = ["succeeded", "failed", "canceled"] as const;
 
 const FACTORY_POSTED: GithubCommentDisposition = "factory_posted";
 
-// 設定の行の `id`。1 行だけを持つので、常にこの値にする。
+// 設定の行の `id`。1行だけを持つので、常にこの値にする。
 const POSTING_ID = 1;
 
 type PostRow = typeof githubPosts.$inferSelect;

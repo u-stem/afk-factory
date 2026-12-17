@@ -101,7 +101,7 @@ export function fullNameParts(fullName: string): {
  */
 export function readAtText(fetchedAt: string, nowMs: number): string {
   const minutes = Math.floor((nowMs - Date.parse(fetchedAt)) / 60_000);
-  return minutes < 1 ? "今読みました" : `${minutes} 分前に読みました`;
+  return minutes < 1 ? "今読みました" : `${minutes}分前に読みました`;
 }
 
 /**

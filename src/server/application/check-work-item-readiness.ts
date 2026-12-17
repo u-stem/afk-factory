@@ -203,7 +203,7 @@ async function judge(
   if (signal.aborted) return noItems("failed", trace("aborted"));
   const refusal = await unavailable(deps);
   if (refusal !== undefined) return noItems(refusal, trace(refusal));
-  // ログインの読み出しは、10 秒ほどかかることがある。その間に、頼んだ側が諦めているかもしれない。
+  // ログインの読み出しは、10秒ほどかかることがある。その間に、頼んだ側が諦めているかもしれない。
   if (signal.aborted) return noItems("failed", trace("aborted"));
   const space = await deps.scratch.open();
   try {

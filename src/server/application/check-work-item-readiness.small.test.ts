@@ -226,7 +226,7 @@ function setup(options: Setup = {}) {
   const products = { findById: () => product };
   let counter = 0;
   const ids = { generate: () => `nonce-${++counter}` };
-  // エージェントを起こした後の時刻は、1234 ミリ秒進める。確かめにかかった時間を確かめるため。
+  // エージェントを起こした後の時刻は、1234ミリ秒進める。確かめにかかった時間を確かめるため。
   const clock = {
     now: () =>
       calls.requests.length > 0 ? new Date(NOW.getTime() + 1234) : NOW,

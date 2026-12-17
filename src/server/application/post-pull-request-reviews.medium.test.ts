@@ -691,7 +691,7 @@ describe("a review with findings", () => {
 
     await run();
 
-    expect(world.created[0]?.body).toContain("行への指摘が 1 件あります。");
+    expect(world.created[0]?.body).toContain("行への指摘が1件あります。");
   });
 
   test("does not set a status when there is a finding", async () => {

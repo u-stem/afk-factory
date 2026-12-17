@@ -42,7 +42,7 @@ export function deleteConfirmationTitle(name: string): string {
  * @returns 未定になる作業項目の数を伝える文。
  */
 export function unassignedWorkItemsMessage(workItemCount: number): string {
-  return `${workItemCount} 件の作業項目が未定になります。`;
+  return `${workItemCount}件の作業項目が未定になります。`;
 }
 
 /** プロダクトを消すのに失敗したときの文。プロダクトがない(404)ときは、文を出さずに読み直す。 */
@@ -233,5 +233,5 @@ export function removeRepositoryConfirmationTitle(fullName: string): string {
 export function removeRepositoryConfirmationMessage(
   workItemCount: number,
 ): string {
-  return `待機中、失敗、マージ後の CI 待ちの ${workItemCount} 件の作業項目がこのリポジトリを選んでいます。外すと、待機中と失敗の項目はリポジトリを選び直すまで着手しません。マージ後の CI 待ちの項目は、CI を待たずに完了になります。`;
+  return `待機中、失敗、マージ後の CI 待ちの${workItemCount}件の作業項目がこのリポジトリを選んでいます。外すと、待機中と失敗の項目はリポジトリを選び直すまで着手しません。マージ後の CI 待ちの項目は、CI を待たずに完了になります。`;
 }

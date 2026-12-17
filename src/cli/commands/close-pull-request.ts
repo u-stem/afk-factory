@@ -26,7 +26,7 @@ export const CLOSE_PULL_REQUEST_OPTIONS = {
   reason: {
     type: "string",
     value: "理由",
-    // 日本語の名前は、補完の説明と、渡し忘れや誤りの文に出す。ヘルプの1行(80 桁)には、5つの名前と一緒に収まらない。
+    // 日本語の名前は、補完の説明と、渡し忘れや誤りの文に出す。ヘルプの1行(80桁)には、5つの名前と一緒に収まらない。
     description: `理由（必須）: ${CLOSE_REASONS.join("、")}`,
     candidates: CLOSE_REASON_CHOICES,
   },

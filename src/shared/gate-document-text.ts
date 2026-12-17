@@ -183,10 +183,10 @@ export function requirementsLine(
   requirements: Pick<RequirementsView, "acceptanceCriteria" | "openQuestions">,
 ): string {
   const parts = [
-    `受け入れ条件 ${requirements.acceptanceCriteria.length} 件`,
+    `受け入れ条件${requirements.acceptanceCriteria.length}件`,
     ...(requirements.openQuestions.length === 0
       ? []
-      : [`決まっていない点 ${requirements.openQuestions.length} 件`]),
+      : [`決まっていない点${requirements.openQuestions.length}件`]),
   ];
   return `${GATE_DOCUMENT_TEXTS.requirements.label}: ${parts.join("、")}`;
 }
@@ -203,12 +203,10 @@ export function designLine(
   design: Pick<DesignView, "files" | "openQuestions">,
 ): string {
   const parts = [
-    ...(design.files.length === 0
-      ? []
-      : [`ファイル ${design.files.length} 件`]),
+    ...(design.files.length === 0 ? [] : [`ファイル${design.files.length}件`]),
     ...(design.openQuestions.length === 0
       ? []
-      : [`決まっていない点 ${design.openQuestions.length} 件`]),
+      : [`決まっていない点${design.openQuestions.length}件`]),
   ];
   return `${GATE_DOCUMENT_TEXTS.design.label}: ${parts.length === 0 ? "記録あり" : parts.join("、")}`;
 }

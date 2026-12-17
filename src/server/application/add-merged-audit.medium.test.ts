@@ -487,6 +487,6 @@ describe("a round of the audit", () => {
       db.values(
         sql`SELECT description FROM work_items WHERE source = 'audit'`,
       )[0]?.[0],
-    ).toContain("- 人が足したコミット: 3 個");
+    ).toContain("- 人が足したコミット: 3個");
   });
 });

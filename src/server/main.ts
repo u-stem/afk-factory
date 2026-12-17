@@ -101,6 +101,7 @@ import { createRenameProduct } from "@/server/application/rename-product";
 import { createRepositoryConfigs } from "@/server/application/repository-configs";
 import { createRequestChanges } from "@/server/application/request-changes";
 import { createRequestConflictResolution } from "@/server/application/request-conflict-resolution";
+import { createRequestMergedAudit } from "@/server/application/request-merged-audit";
 import { createRequestReviewPost } from "@/server/application/request-review-post";
 import { createResolveReviewOrigin } from "@/server/application/resolve-review-origin";
 import { createResolveSettledReviewThreads } from "@/server/application/resolve-settled-review-threads";
@@ -286,7 +287,7 @@ const PURGE_SLOT = Symbol.for("afk-factory.purge");
 // 見張りと掃除の、間隔のタイマー。
 const intervalTimers = { set: setInterval, clear: clearInterval };
 
-// 削除から 30 日を過ぎた行を消す間隔。サーバーと DB は1つのプロセスなので、別のジョブは立てない。
+// 削除から30日を過ぎた行を消す間隔。サーバーと DB は1つのプロセスなので、別のジョブは立てない。
 const PURGE_INTERVAL_MS = 24 * 60 * 60 * 1000;
 
 // 前の評価で始めた見張りを止め、その子のプロセス(エージェント、git、gh、setup と checks)も止める関数を、ここに置く。
@@ -345,7 +346,7 @@ const LEAK_SCANNER_CHECK_TIMEOUT_MS = 10_000;
 // ひな形を push する git のコマンドを1つ諦めるまでの時間。ひな形は数 KB なので、PR の push より短くてよい。
 const TEMPLATE_PUSH_TIMEOUT_MS = 60_000;
 
-// 1つの接続の値で、GitHub を読める回数の上限。利用者の API の回数(1時間に 5,000 回)を、1つの実行が使い切らないため。
+// 1つの接続の値で、GitHub を読める回数の上限。利用者の API の回数(1時間に5,000回)を、1つの実行が使い切らないため。
 // 1回の道具の呼び出しが使う API の回数は、決まっていない。gh が、コメントなどの続きのページを読むため。
 const AGENT_GITHUB_CALL_LIMIT = 300;
 
@@ -353,7 +354,7 @@ const AGENT_GITHUB_CALL_LIMIT = 300;
 const GH_LIMITS: GhLimits = {
   // gh で GitHub に1回問い合わせるのを諦めるまでの時間。登録、元に戻す、着手と再開の前の確かめと、初期設定の PR の CI の節で使う。
   // gh はネットワークを使い、数秒かかることがあるので、余裕を持たせる。
-  // idleTimeout を外さない要求でも、1回分が収まるよう、Bun.serve の既定の idleTimeout(10 秒)より短く保つ。
+  // idleTimeout を外さない要求でも、1回分が収まるよう、Bun.serve の既定の idleTimeout(10秒)より短く保つ。
   // idleTimeout は処理中の要求にもかかり、超えると 503 の失敗の種類ではなく、接続の切断が返るため。
   timeoutMs: 8_000,
   // 着手の前に、gh のログインを確かめるのを諦めるまでの時間。
@@ -373,10 +374,10 @@ const GH_LIMITS: GhLimits = {
   // 登録の候補の一覧を、gh で読むときの上限。
   list: {
     // すべてのページを合わせた長さ。
-    // 大きな組織のメンバーは数百件のリポジトリを持ち、100 件のページごとに1秒ほどかかるため、長くとる。
+    // 大きな組織のメンバーは数百件のリポジトリを持ち、100件のページごとに1秒ほどかかるため、長くとる。
     // この要求だけは、Bun.serve の idleTimeout を外す(`handleApi`)。
     timeoutMs: 60_000,
-    // 読むページの数の上限。1ページ 100 件なので 5,000 件になる。
+    // 読むページの数の上限。1ページ100件なので5,000件になる。
     // 1ページに1秒ほどかかるので、`timeoutMs` の中で読み切れる数にする。カーソルが終わらないときの歯止め。
     pageCap: 50,
   },
@@ -393,10 +394,10 @@ const GH_LIMITS: GhLimits = {
   issues: {
     // 1ページに30件の本文と、出来事と編集の記録を読むので、コメントの読み出しと同じ長さにする。
     timeoutMs: 30_000,
-    // 読むページの数の上限。1ページ 30 件なので、1つのリポジトリとラベルの組で 300 件を読む。
+    // 読むページの数の上限。1ページ30件なので、1つのリポジトリとラベルの組で300件を読む。
     // 開いている Issue が続いても、更新が新しい順に読むので、付けたばかりの Issue は、この中に入る。
     pageCap: 10,
-    // gh が標準出力に出す大きさの上限。1ページの本文は、30 件で数 MB に収まる。想定外に大きな答えで、メモリを使い切らないため。
+    // gh が標準出力に出す大きさの上限。1ページの本文は、30件で数 MB に収まる。想定外に大きな答えで、メモリを使い切らないため。
     maxStdoutBytes: 16 * 1024 * 1024,
   },
   // エージェントの道具が、PR と Issue を gh で読むときの上限。
@@ -414,9 +415,9 @@ const GH_LIMITS: GhLimits = {
   },
   // GitHub に、レビューを書くときと、書く前に読むときの上限。見張りの中で動くので、API の `timeoutMs` より長くとる。
   reviews: {
-    // 差分は、100 ファイルずつ読む。パッチを含むので、1ページで数 MB になりうる。超えた答えは、読めなかったものとして扱う。
+    // 差分は、100ファイルずつ読む。パッチを含むので、1ページで数 MB になりうる。超えた答えは、読めなかったものとして扱う。
     timeoutMs: 60_000,
-    // 読むページの数の上限。1ページ 100 ファイルなので、1つの PR で 1,000 ファイルを読む。超えたファイルへの指摘は、本文に書く。
+    // 読むページの数の上限。1ページ100ファイルなので、1つの PR で1,000ファイルを読む。超えたファイルへの指摘は、本文に書く。
     pageCap: 10,
     maxStdoutBytes: 16 * 1024 * 1024,
   },
@@ -432,7 +433,7 @@ const DEPENDENCY_CHECK_DEADLINE_MS = 30_000;
 const REPLY_POST_INTERVAL_MS = 60 * 1000;
 
 // 画面の応答で、claude のログインを読むのを諦めるまでの時間。
-// Bun.serve の既定の idleTimeout(10 秒)より短く保つ。同じ長さだと、claude が遅いときに、応答ではなく接続の切断が返るため。
+// Bun.serve の既定の idleTimeout(10秒)より短く保つ。同じ長さだと、claude が遅いときに、応答ではなく接続の切断が返るため。
 const API_LOGIN_TIMEOUT_MS = 5_000;
 
 const previous: unknown = Reflect.get(globalThis, DATABASE_SLOT);
@@ -691,7 +692,7 @@ const keepAwake = createKeepAwake({
 // 見張りを止めた後は、すぐの確かめも始めない。止めた評価の実行が終わって、閉じた接続で着手しないため。
 let stopped = false;
 // 見張り(`watchStart`)は、着手のユースケースより後に作るので、ここでは遅れて呼ぶ。
-// 見張りは前の回が終わっていなければ飛ばすので、15 秒ごとの確かめと重なっても、同時には走らない。
+// 見張りは前の回が終わっていなければ飛ばすので、15秒ごとの確かめと重なっても、同時には走らない。
 function startSoon() {
   if (!stopped) watchStart();
 }
@@ -777,6 +778,7 @@ const runRequirementsRepository = createSqliteRunRequirementsRepository(db);
 const requirementsRedoRepository = createSqliteRequirementsRedoRepository(db);
 // 監査の指摘が挙げた、改善の案の台帳。監査の報告の読み取りと、次の監査の頼みと、一覧の API が読む。
 const auditProposalStore = createSqliteAuditProposalStore(db);
+const mergedAuditStore = createSqliteMergedAuditStore(db);
 // エージェントの起動の記録(claude の版を含む)。実行が足し、実行の一覧が読む。
 const runLaunchRepository = createSqliteRunLaunchRepository(db);
 const runWorkItem = createRunWorkItem({
@@ -1175,7 +1177,7 @@ function updateFactorySettingsFrom(entry: "api" | "mcp") {
   return createUpdateFactorySettings({
     settings: settingsRepository,
     entry,
-    // スリープの防止の設定を変えたとき、15 秒ごとの確かめを待たずに合わせる。
+    // スリープの防止の設定を変えたとき、15秒ごとの確かめを待たずに合わせる。
     onSaved: reconcileKeepAwake,
     onMayStart: startSoon,
     // Issue からの追加を入れたときと、ラベルの接頭辞を変えたとき、間隔を待たずに Issue を読み、足りないラベルを作る。
@@ -1366,7 +1368,7 @@ const apiUseCases: ApiUseCases = {
     changeRequests: changeRequestRepository,
     issues: issueIntakeStore,
     postMerge: postMergeWatchStore,
-
+    audits: mergedAuditStore,
     pullRequests: pullRequestIntakeStore,
     blocks,
     holds: commentIntakeHolds,
@@ -1578,6 +1580,16 @@ const apiUseCases: ApiUseCases = {
     runs: runRepository,
     postMerge: postMergeWatchStore,
     clock: systemClock,
+  }),
+  // 人が「監査する」を押したときだけ、完了した項目の、マージした PR の監査を足す。MCP の入口には渡さない。設定の「マージした PR の監査」には従わない。人が押したことが、この1件の同意だからである。
+  requestMergedAudit: createRequestMergedAudit({
+    workItems: repository,
+    postMerge: postMergeWatchStore,
+    products: productRepository,
+    audits: mergedAuditStore,
+    proposals: auditProposalStore,
+    clock: systemClock,
+    idGenerator: uuidV7IdGenerator,
   }),
   // 人が「GitHub に投稿する」を押したときだけ、投稿していないレビューを、あとから投稿するよう頼む。MCP の入口には渡さない。書くのは、見張りの投稿の段である。
   requestReviewPost: createRequestReviewPost({
@@ -2053,7 +2065,7 @@ const watchMergedAudit = createWatcher(
     settings: settingsRepository,
     workItems: repository,
     products: productRepository,
-    audits: createSqliteMergedAuditStore(db),
+    audits: mergedAuditStore,
     proposals: auditProposalStore,
     clock: systemClock,
     idGenerator: uuidV7IdGenerator,

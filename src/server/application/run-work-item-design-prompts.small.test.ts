@@ -488,11 +488,11 @@ describe("designReportPrompt", () => {
   });
 
   test("states the limits of the fields", () => {
-    expect(designReportPrompt(false)).toContain("8000 文字までです");
+    expect(designReportPrompt(false)).toContain("8000文字までです");
   });
 
   test("states the length of one open question", () => {
-    expect(designReportPrompt(false)).toContain("1件は、300 文字までです");
+    expect(designReportPrompt(false)).toContain("1件は、300文字までです");
   });
 
   test("asks to write the recommended choice and its reason in the sentence of the open question", () => {
@@ -553,32 +553,32 @@ describe("designReportPrompt", () => {
     [
       "a summary that is too long",
       { field: "summary", limit: 300 },
-      "要約が 300 文字を超えていました。",
+      "要約が300文字を超えていました。",
     ],
     [
       "an approach that is too long",
       { field: "approach", limit: 8000 },
-      "方針が 8000 文字を超えていました。",
+      "方針が8000文字を超えていました。",
     ],
     [
       "a path that is too long",
       { field: "file", limit: 200, position: 2 },
-      "変える見込みのファイルの 2 件目が 200 文字を超えていました。",
+      "変える見込みのファイルの2件目が200文字を超えていました。",
     ],
     [
       "too many files",
       { field: "files", limit: 30 },
-      "変える見込みのファイルが 30 件を超えていました。",
+      "変える見込みのファイルが30件を超えていました。",
     ],
     [
       "an open question that is too long",
       { field: "openQuestion", limit: 300, position: 1 },
-      "決まっていない点の 1 件目が 300 文字を超えていました。",
+      "決まっていない点の1件目が300文字を超えていました。",
     ],
     [
       "too many open questions",
       { field: "openQuestions", limit: 10 },
-      "決まっていない点が 10 件を超えていました。",
+      "決まっていない点が10件を超えていました。",
     ],
   ])(
     "tells which limit the first answer exceeded (%s)",
@@ -600,7 +600,7 @@ describe("designReportPrompt", () => {
   });
 
   test("states the length of one path", () => {
-    expect(designReportPrompt(false)).toContain("1件は、200 文字までです");
+    expect(designReportPrompt(false)).toContain("1件は、200文字までです");
   });
 });
 

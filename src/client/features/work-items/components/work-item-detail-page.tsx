@@ -1,4 +1,4 @@
-import { Trash2Icon } from "lucide-react";
+import { SearchIcon, Trash2Icon } from "lucide-react";
 import { useMemo, useRef, useState } from "react";
 
 import { Page } from "@/client/components/page";
@@ -30,6 +30,7 @@ import {
 import { useDetailToggles } from "@/client/features/work-items/hooks/use-detail-toggles";
 import { useDropStaleChangeRequestDraft } from "@/client/features/work-items/hooks/use-drop-stale-change-request-draft";
 import { useDropStaleInputNoteDraft } from "@/client/features/work-items/hooks/use-drop-stale-input-note-draft";
+import { useRequestAuditAction } from "@/client/features/work-items/hooks/use-item-action";
 import type { CiFilesData } from "@/client/features/work-items/lib/ci-files-loader";
 import { bandFactsOf } from "@/client/features/work-items/lib/detail-band";
 import { requirementsRedoTargetOf } from "@/client/features/work-items/lib/gate-review";
@@ -223,6 +224,9 @@ function WorkItemDetailView({
   });
   const { controls, starts, actions, bar, overflow, confirmWithdraw } =
     useDetailActions(item, run, dialogs);
+  // 「監査する」は、サーバーが頼めると決めたときだけ出す。「…」のメニューと ⌘K が、同じ操作を共有する。
+  const requestAudit = useRequestAuditAction(item.id);
+  const audit = item.auditRequestable ? requestAudit.start : undefined;
   const commands = useMemo<PageCommandGroup>(
     () => ({
       heading: "この項目",
@@ -237,6 +241,18 @@ function WorkItemDetailView({
           movesFocus: OPENS_DIALOG.has(action),
           onSelect: starts[action],
         })),
+        // 「…」のメニューと同じく、削除の前に置く。
+        ...(audit === undefined
+          ? []
+          : [
+              {
+                id: "audit",
+                label: "この項目を監査する",
+                icon: SearchIcon,
+                keywords: ["監査", "audit"],
+                onSelect: audit,
+              },
+            ]),
         {
           id: "delete",
           label: "この項目を削除",
@@ -246,7 +262,7 @@ function WorkItemDetailView({
         },
       ],
     }),
-    [actions, starts, deleteItem],
+    [actions, starts, audit, deleteItem],
   );
   const focusActions = () => focusCurrentAction(actionsGroup.current);
 
@@ -291,6 +307,7 @@ function WorkItemDetailView({
             groupRef={actionsGroup}
             editable={!isReportEntry(item)}
             onEdit={() => dialogs.edit.setOpen(true)}
+            onAudit={audit}
             onDelete={deleteItem}
           />
         }

@@ -61,7 +61,7 @@ export function prePrReviewResultText(
     const { findings, truncated } = review.report;
     if (findings.length === 0 && !truncated) return "指摘なし";
     const musts = findings.filter((finding) => finding.label === "must").length;
-    const count = `指摘 ${findings.length} 件${truncated ? "以上" : ""}`;
+    const count = `指摘${findings.length}件${truncated ? "以上" : ""}`;
     return musts === 0
       ? count
       : `${count}（${REVIEW_FINDING_LABEL_TEXT.must} ${musts}）`;

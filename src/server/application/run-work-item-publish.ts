@@ -640,7 +640,7 @@ const TEST_FLAGS_UNCHECKED_LINE =
 const RECORD_FLAG_ITEMS = 50;
 // 記録の、足した依存の行の上限。問い合わせる数の上限(50)を超えた分の、確かめていない行も並べられるようにする。
 const RECORD_DEPENDENCY_ITEMS = 100;
-// 記録の、足した依存の行の、文字数の合計の上限。本文が GitHub の大きさの上限(65,536 文字)に近づかないため。
+// 記録の、足した依存の行の、文字数の合計の上限。本文が GitHub の大きさの上限(65,536文字)に近づかないため。
 const RECORD_DEPENDENCY_CHARS = 8_000;
 
 // 記録の「足した依存」の節の見出し。GitHub の画面で直した本文は、改行が CRLF になる。
@@ -835,7 +835,7 @@ export function factoryRecord(
     headings.length === 0
       ? RECORD_SUMMARY
       : `${RECORD_SUMMARY}（${headings.join("、")}）`;
-  // 入力待ちで止まった作業を、人の補足で続けた回数。作業のフォルダを持つ実行の上で数える。0 回なら書かない。
+  // 入力待ちで止まった作業を、人の補足で続けた回数。作業のフォルダを持つ実行の上で数える。0回なら書かない。
   const humanInputs = context.deps.inputRequests.countContinuedOn(
     workTreeOwnerId(context.run),
   );
@@ -863,7 +863,7 @@ export function factoryRecord(
       ...verified.config.checks.map(
         (check) => `${safeSpan(check.name, HIDDEN_NAME)}: 通った`,
       ),
-      ...(humanInputs === 0 ? [] : [`人の入力: ${humanInputs} 回`]),
+      ...(humanInputs === 0 ? [] : [`人の入力: ${humanInputs}回`]),
     ]),
     "#### 拡張",
     bullets(
@@ -1013,7 +1013,7 @@ function gateReviewLines(context: RunContext): string[] {
     if (latest === undefined || !documentApproved(latest)) return [];
     const redone = redosOf(deps, document).countInFlow(owner);
     const label = GATE_RECORD_LABELS[document];
-    return [redone === 0 ? label : `${label}（やり直し ${redone} 回）`];
+    return [redone === 0 ? label : `${label}（やり直し${redone}回）`];
   });
 }
 
@@ -1069,7 +1069,7 @@ function flagItems(paths: readonly string[]): string {
     .slice(0, RECORD_FLAG_ITEMS)
     .map((path) => safeSpan(path, HIDDEN_PATH));
   const omitted = paths.length - shown.length;
-  return [...shown, ...(omitted > 0 ? [`ほか ${omitted} 件`] : [])].join(", ");
+  return [...shown, ...(omitted > 0 ? [`ほか${omitted}件`] : [])].join(", ");
 }
 
 function short(sha: string): string {

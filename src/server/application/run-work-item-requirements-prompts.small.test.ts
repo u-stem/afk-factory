@@ -328,7 +328,7 @@ describe("requirementsReportPrompt", () => {
   });
 
   test("tells the limits of the criteria", () => {
-    expect(requirementsReportPrompt(false)).toContain("20 件までです");
+    expect(requirementsReportPrompt(false)).toContain("20件までです");
   });
 
   test("asks for one checkable sentence for each criterion", () => {
@@ -401,37 +401,37 @@ describe("requirementsReportPrompt", () => {
     [
       "a summary that is too long",
       { field: "summary", limit: 300 },
-      "要約が 300 文字を超えていました。",
+      "要約が300文字を超えていました。",
     ],
     [
       "a criterion that is too long",
       { field: "acceptanceCriterion", limit: 300, position: 3 },
-      "受け入れ条件の 3 件目が 300 文字を超えていました。",
+      "受け入れ条件の3件目が300文字を超えていました。",
     ],
     [
       "too many criteria",
       { field: "acceptanceCriteria", limit: 20 },
-      "受け入れ条件が 20 件を超えていました。",
+      "受け入れ条件が20件を超えていました。",
     ],
     [
       "an out-of-scope item that is too long",
       { field: "outOfScopeItem", limit: 300, position: 1 },
-      "対象外の 1 件目が 300 文字を超えていました。",
+      "対象外の1件目が300文字を超えていました。",
     ],
     [
       "too many out-of-scope items",
       { field: "outOfScope", limit: 10 },
-      "対象外が 10 件を超えていました。",
+      "対象外が10件を超えていました。",
     ],
     [
       "an open question that is too long",
       { field: "openQuestion", limit: 300, position: 2 },
-      "決まっていない点の 2 件目が 300 文字を超えていました。",
+      "決まっていない点の2件目が300文字を超えていました。",
     ],
     [
       "too many open questions",
       { field: "openQuestions", limit: 10 },
-      "決まっていない点が 10 件を超えていました。",
+      "決まっていない点が10件を超えていました。",
     ],
   ])(
     "tells which limit the first answer exceeded (%s)",

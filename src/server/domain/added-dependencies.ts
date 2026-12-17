@@ -412,14 +412,14 @@ const NOT_SENT_TEXTS = {
 function outcomeText(outcome: DependencyOutcome, now: Date): string {
   switch (outcome.kind) {
     case "found": {
-      const published = `npm で公開から ${daysSince(outcome.firstPublishedAt, now)} 日`;
+      const published = `npm で公開から${daysSince(outcome.firstPublishedAt, now)}日`;
       const match = outcome.matchingVersion;
       if (outcome.rangeUnreadable === true) {
         return `${published}（範囲を読めなかった）`;
       }
       return match === undefined
         ? `${published}（範囲に合う版はない）`
-        : `${published}（範囲に合う最新の版 ${safeSpan(match.version, HIDDEN_VERSION, MAX_VERSION_CHARS)} は公開から ${daysSince(match.publishedAt, now)} 日）`;
+        : `${published}（範囲に合う最新の版 ${safeSpan(match.version, HIDDEN_VERSION, MAX_VERSION_CHARS)} は公開から${daysSince(match.publishedAt, now)}日）`;
     }
     case "missing":
       return "npm のレジストリにない";
@@ -448,7 +448,7 @@ function pathsText(paths: readonly string[]): string {
     .slice(0, MAX_PATHS_PER_LINE)
     .map((path) => safeSpan(path, HIDDEN_PATH, MAX_PATH_CHARS));
   const omitted = paths.length - shown.length;
-  return [...shown, ...(omitted > 0 ? [`ほか ${omitted} 件`] : [])].join(", ");
+  return [...shown, ...(omitted > 0 ? [`ほか${omitted}件`] : [])].join(", ");
 }
 
 // 名前を、そのまま書いてよいか。npm の名前の決まりに合う名前だけを書く。
@@ -472,7 +472,7 @@ function subjectText(entry: DependencyEntry): string {
 // 名前を書けない依存を、1行にまとめる。名前は書かず、数と、足したファイルだけを書く。
 function unreadableNamesLine(entries: readonly DependencyEntry[]): string {
   const paths = [...new Set(entries.flatMap((entry) => entry.paths))];
-  return `名前として読めない依存（${entries.length} 件）（${pathsText(paths)}）: 確かめられなかった`;
+  return `名前として読めない依存（${entries.length}件）（${pathsText(paths)}）: 確かめられなかった`;
 }
 
 /** 並べる行の上限。 */
@@ -541,7 +541,7 @@ export function dependencyRecordLines(
 
 // 「ほか N 件」の行。
 function omittedLine(count: number): string {
-  return `ほか ${count} 件は、数が多いので書かない`;
+  return `ほか${count}件は、数が多いので書かない`;
 }
 
 // 行を、箇条書きにしたときの、行の数と文字数の上限に収める。
@@ -550,7 +550,7 @@ function fitLines(
   lines: readonly string[],
   limits: DependencyLineLimits,
 ): readonly string[] {
-  // 1行を箇条書きにした長さ。行の前の `- `(2 文字)と、次の行との間の改行(1 文字)。
+  // 1行を箇条書きにした長さ。行の前の `- `(2文字)と、次の行との間の改行(1文字)。
   const BULLET = 3;
   const total = lines.reduce((sum, line) => sum + line.length + BULLET, -1);
   if (lines.length <= limits.maxLines && total <= limits.maxChars) return lines;

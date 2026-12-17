@@ -29,7 +29,7 @@ function withoutMiseInstalls(path: string): string {
  *   - setup と checks で、そのリポジトリのコマンドをもう動かしているので、信頼の度合いは変わらない
  * - `CLAUDE_CODE_DISABLE_BACKGROUND_TASKS` で、道具のバックグラウンド実行(`run_in_background`)を止める。ヘッドレスでは、ターンの終わりが実行の終わりで、終わりの通知を待てないため
  *   - 終わりの通知を待つと書いて終えると、コミットのないまま実行が失敗する
- * - `BASH_DEFAULT_TIMEOUT_MS` と `BASH_MAX_TIMEOUT_MS` で、前面の Bash の時間を、既定 10 分、最大 30 分にする。長いコマンドは前面で終わらせるしかないため
+ * - `BASH_DEFAULT_TIMEOUT_MS` と `BASH_MAX_TIMEOUT_MS` で、前面の Bash の時間を、既定10分、最大30分にする。長いコマンドは前面で終わらせるしかないため
  *   - 値は設定ではなく、固定である。実行全体は、時間の上限(`timeLimitMinutes`)が止める
  * - `GH_CONFIG_DIR` は空のフォルダを指し、利用者の gh のログインを隠す
  * - `credential.helper` を空にして、push できないようにする

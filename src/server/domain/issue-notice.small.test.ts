@@ -131,13 +131,13 @@ describe("declineNoticeText", () => {
 
   test("names the limit of the title", () => {
     expect(declineNoticeText("title_too_long")).toContain(
-      `${TITLE_MAX_LENGTH} 文字`,
+      `${TITLE_MAX_LENGTH}文字`,
     );
   });
 
   test("names the limit of the body", () => {
     expect(declineNoticeText("body_too_long")).toContain(
-      `${DESCRIPTION_MAX_LENGTH} 文字`,
+      `${DESCRIPTION_MAX_LENGTH}文字`,
     );
   });
 

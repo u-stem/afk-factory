@@ -30,8 +30,8 @@ function isDesumasu(file: string): boolean {
 const HOW_TO_FIX =
   "Fix the wording. The basis is in docs/development/writing.md, and the rules are in .textlintrc.json, prh.yml and prh-notation.yml.";
 
-// 文書1つの検査の制限時間(ミリ秒)。既定の 5 秒では、長い文書が CI で足りない。
-// 5500 行ほどの `docs/factory/pipeline.md` は、ほかのテストと並んで流れる CI で、5 秒を超える。
+// 文書1つの検査の制限時間(ミリ秒)。既定の5秒では、長い文書が CI で足りない。
+// 5500行ほどの `docs/factory/pipeline.md` は、ほかのテストと並んで流れる CI で、5秒を超える。
 // 検査は文書の長さに比例して遅くなるので、文書が育つ余地を見て、大きく取る。
 const DOCUMENT_TIMEOUT_MS = 30_000;
 

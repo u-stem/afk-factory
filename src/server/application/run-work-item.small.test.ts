@@ -446,7 +446,7 @@ type Options = {
   designRedos?: readonly GateRedo[];
   /** 実行が属する流れ(作業のフォルダを持つ実行の ID)。実行の ID から引く。載せていない実行は、自分の流れである。 */
   flows?: Readonly<Record<string, string>>;
-  /** 実行の回。文書とやり直しの新旧を決める(`InFlow`)。実行の ID から引く。載せていない実行は、1 回目である。 */
+  /** 実行の回。文書とやり直しの新旧を決める(`InFlow`)。実行の ID から引く。載せていない実行は、1回目である。 */
   attempts?: Readonly<Record<string, number>>;
   /** 再開のときに、worktree のフォルダが残っているか。省くと残っている。 */
   worktreeExists?: boolean;
@@ -4861,7 +4861,7 @@ describe("createRunWorkItem", () => {
     });
 
     describe("when the settings leave too little for the requirements", () => {
-      // 設定の最小の金額(0.5 米ドル)は、要件の予備(0.5 米ドル)に、要件の分が残らない。
+      // 設定の最小の金額(0.5米ドル)は、要件の予備(0.5米ドル)に、要件の分が残らない。
       const SMALL_BUDGET = { ...FIRST, settings: { budgetUsd: 0.5 } };
 
       test("fails before the preparation, in the phase of the requirements", async () => {
@@ -4967,7 +4967,7 @@ describe("createRunWorkItem", () => {
         await world.start();
 
         expect(world.created[0]?.body).toContain(
-          "要件: 実装の前に人が承認（やり直し 1 回）",
+          "要件: 実装の前に人が承認（やり直し1回）",
         );
       });
     });
@@ -5433,9 +5433,9 @@ describe("createRunWorkItem", () => {
     });
 
     describe("when the settings leave too little for the design", () => {
-      // 設定の最小の金額(0.5 米ドル)は、設計の予備(0.5 米ドル)に、設計の分が残らない。
+      // 設定の最小の金額(0.5米ドル)は、設計の予備(0.5米ドル)に、設計の分が残らない。
       const SMALL_BUDGET = { ...FIRST, settings: { budgetUsd: 0.5 } };
-      // 設定の最小の時間(5 分)も、設計の予備(5 分)に、設計の分が残らない。
+      // 設定の最小の時間(5分)も、設計の予備(5分)に、設計の分が残らない。
       const SMALL_TIME = { ...FIRST, settings: { timeLimitMinutes: 5 } };
 
       test.each([
@@ -5817,7 +5817,7 @@ describe("createRunWorkItem", () => {
         await world.start();
 
         expect(world.created[0]?.body).toContain(
-          "設計: 実装の前に人が承認（やり直し 1 回）",
+          "設計: 実装の前に人が承認（やり直し1回）",
         );
       });
 
@@ -6429,7 +6429,7 @@ describe("createRunWorkItem", () => {
     });
 
     describe("the notes for the design after the requirements were redone", () => {
-      // 流れの実行は、`run-0` が 1 回目、`run-1` が 2 回目で、`run-1` が今の要件を書いた。
+      // 流れの実行は、`run-0` が1回目、`run-1` が2回目で、`run-1` が今の要件を書いた。
       const FLOW = {
         flows: { "run-0": "run-1" },
         attempts: { "run-0": 1, "run-1": 2 },
@@ -6601,7 +6601,7 @@ describe("createRunWorkItem", () => {
         await world.start();
 
         expect(world.created[0]?.body).toContain(
-          "要件: 実装の前に人が承認\n\n設計: 実装の前に人が承認（やり直し 1 回）",
+          "要件: 実装の前に人が承認\n\n設計: 実装の前に人が承認（やり直し1回）",
         );
       });
 
@@ -7201,7 +7201,7 @@ describe("createRunWorkItem", () => {
 
       await world.start();
 
-      expect(world.created[0]?.body).toContain("- 人の入力: 2 回");
+      expect(world.created[0]?.body).toContain("- 人の入力: 2回");
     });
 
     describe("when the worktree of the root is gone", () => {

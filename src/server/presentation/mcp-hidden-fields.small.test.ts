@@ -150,6 +150,8 @@ const DETAIL: WorkItemDetail = {
   relabelKept: false,
   findingFixWait: null,
   review: null,
+  audit: null,
+  auditRequestable: false,
   originItem: null,
   cause: null,
   defects: [],
@@ -293,6 +295,10 @@ const CASES: readonly Case[] = [
         "What happens to the Issue of an item that was completed without a change, for the screen and afkctl; the MCP entry has no complete operation (docs/development/entries.md).",
       review:
         "The link from an item whose pull request the factory made to the review of that pull request, with its state and the number of findings, for the screen and afkctl; the MCP entry does not return review results (docs/guide/mcp.md).",
+      audit:
+        "The link from an item whose pull request the factory made to the audit of the merged pull request, with its state, for the screen and afkctl; the MCP entry does not return audit results (docs/guide/mcp.md).",
+      auditRequestable:
+        "Whether the user may ask for an audit of the merged pull request, decided by the server for the screen and afkctl; the MCP entry has no operation that asks for an audit (docs/development/entries.md).",
       originItem:
         "The link from a review item to the item that made the reviewed pull request, for the screen and afkctl; the MCP entry does not return review results (docs/guide/mcp.md).",
       postMerge:

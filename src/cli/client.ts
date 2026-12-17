@@ -5,6 +5,8 @@ import { excerpt } from "@/cli/lib/text";
 import type { AppType } from "@/server/presentation/api";
 import type { ConflictReason } from "@/server/presentation/conflict-reasons";
 import {
+  type AuditRequestConflict,
+  auditRequestConflictOf,
   type CloseAndCancelConflict,
   closeAndCancelConflictOf,
   type CloseAndRetryConflict,
@@ -192,6 +194,21 @@ type RequestReviewPostResult =
   | { readonly kind: "conflict"; readonly reason: ReviewPostConflict }
   | { readonly kind: "read_failed" };
 
+/**
+ * 完了した項目の、マージした PR の監査を頼んだ結果。
+ *
+ * - `ok`: 監査を足した。`id` と `number` は、足した監査の作業項目
+ * - `conflict`: 今の状態では頼めないこと。`reason` で、完了でないか、もう監査してあるか、リポジトリの登録先を決められないか、記録を読めないかが分かる
+ */
+type RequestAuditResult =
+  | {
+      readonly kind: "ok";
+      readonly id: string;
+      readonly number: number;
+    }
+  | { readonly kind: "not_found" }
+  | { readonly kind: "conflict"; readonly reason: AuditRequestConflict };
+
 /** 入力待ちの項目を続けた結果。`conflict` の `reason` で、今は続けられないか、見せた止まりから変わっていたかが分かる。 */
 type ContinueResult =
   | { readonly kind: "ok" }
@@ -261,6 +278,8 @@ export type AfkApi = {
     id: string,
     runId: string,
   ) => Promise<RequestReviewPostResult>;
+  /** 完了した項目の、マージした PR の監査を頼む。設定の「マージした PR の監査」には従わない。足すのは監査の項目で、着手は調査と同じ決まりに従う。 */
+  readonly requestAudit: (id: string) => Promise<RequestAuditResult>;
   /** 入力待ちの項目に、補足を渡して続ける。人が見た止まりの ID は必須。補足なしは、空の文字列で渡す。 */
   readonly continueWorkItem: (
     id: string,
@@ -325,13 +344,13 @@ const LOOPBACK_HOSTS: readonly string[] = ["127.0.0.1", "localhost"];
 
 /** 要求ごとに待つ時間の上限(ミリ秒)。超えたら、つなぎ直さずに止める。 */
 export type Timeouts = {
-  /** 読むだけの要求。サーバーは、処理中の要求を 10 秒(`Bun.serve` の idleTimeout)で切るので、それより少し長くする。 */
+  /** 読むだけの要求。サーバーは、処理中の要求を10秒(`Bun.serve` の idleTimeout)で切るので、それより少し長くする。 */
   readonly read: number;
   /** 項目を足す、直す、並べ替える、保留にするなど、すぐ終わる変更。 */
   readonly write: number;
   /**
    * 時間のかかる変更(やり直し、PR を閉じてやり直す、一時停止、再開、中止、中止の取り消し、削除、削除の取り消し)。
-   * エージェントを止めたり、git や gh を待ったりする。サーバーが1回の要求を握る上限(MCP の入口の 12 分)に合わせる。
+   * エージェントを止めたり、git や gh を待ったりする。サーバーが1回の要求を握る上限(MCP の入口の12分)に合わせる。
    */
   readonly slow: number;
 };
@@ -444,7 +463,7 @@ function codeOf(error: unknown): unknown {
 
 // 待った時間を、秒か分で書く。
 function waited(ms: number): string {
-  return ms < 60_000 ? `${ms / 1000} 秒` : `${ms / 60_000} 分`;
+  return ms < 60_000 ? `${ms / 1000}秒` : `${ms / 60_000}分`;
 }
 
 // 送れなかった理由ごとに、文と次の手を決める。`changes` は、サーバーの記録を変える要求か。
@@ -720,6 +739,23 @@ export function createClient(
           if (!isReviewPostReadFailed(body)) throw unexpected(503, base);
           return { kind: "read_failed" } as const;
         },
+      });
+    },
+    async requestAudit(id) {
+      const response = await send(
+        (options) =>
+          items[":id"].audit.$post({ param: { id }, json: {} }, options),
+        timeouts.write,
+      );
+      return resultOf(response, {
+        201: (body) => ({
+          kind: "ok" as const,
+          id: body.id,
+          number: body.number,
+        }),
+        400: unexpectedStatus,
+        404: NOT_FOUND,
+        409: conflictBy(auditRequestConflictOf),
       });
     },
     async continueWorkItem(id, inputRequestId, note) {

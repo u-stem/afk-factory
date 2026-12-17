@@ -16,6 +16,18 @@ type NewAudit = {
 };
 
 /**
+ * 1つの実行の PR を、監査してよいかの答え。
+ *
+ * - `candidate`: マージされた PR で、まだ監査していない
+ * - `audited`: もう監査を足してある。`workItemId` は、その監査の作業項目。削除の印があっても、足したものとして数える
+ * - `not_merged`: マージされて完了した PR ではない(実行がない、マージを取り込んでいない、項目がマージの CI を待っているか完了でない、マージのコミットか PR の番号がない)
+ */
+export type AuditLookup =
+  | { readonly kind: "candidate"; readonly candidate: AuditCandidate }
+  | { readonly kind: "audited"; readonly workItemId: string }
+  | { readonly kind: "not_merged" };
+
+/**
  * 監査(追加元が `audit` の作業項目)の、見直す PR の記録の保存先。
  *
  * 読み戻した行の値が正しくなければ、行の ID を付けた例外を投げる。黙って行を飛ばさない。
@@ -38,6 +50,16 @@ export interface MergedAuditStore {
    * @param sinceMs この時刻(UTC のミリ秒)以後にマージを取り込んだものだけを返す。
    */
   listCandidates(sinceMs: number): readonly AuditCandidate[];
+
+  /**
+   * 1つの実行の PR を、監査してよいかを答える。人が頼んだ監査(`manual`)と、画面が頼めるかを決めるのに使う。
+   *
+   * 見直す条件は `listCandidates` と同じで、期間(`sinceMs`)は問わない。危険度も同じ決まりで読む。
+   * 作業項目の削除の印は見ない。呼ぶ側が決める。
+   *
+   * @param runId PR を作った実行の ID。
+   */
+  findCandidate(runId: string): AuditLookup;
 
   /**
    * 監査の頼みに添える、ファクトリーの記録を返す。
@@ -68,9 +90,11 @@ export interface MergedAuditStore {
    * 途中で止まっても、記録のない監査の項目が残らない。
    * 記録の `createdAt` は、作業項目の登録日時と同じにする。
    *
-   * 書く前に、同じトランザクションの中で、足してよいかを読み直す(`mayAudit`)。
-   * 終わっていない監査の数と、前の抜き取りの時刻は、作業項目の登録日時を今として確かめる。足す理由は、`audit.basis` である。
-   * 読んでから書くまでの間に、別の書き込みが入っても、上限を超えない。
+   * 書く前に、同じトランザクションの中で、足してよいかを読み直す。
+   * - その実行の監査を、まだ足していない。足していれば、足す理由を問わず足さない
+   * - 終わっていない監査の数と、前の抜き取りの時刻が、足す理由(`audit.basis`)に照らして足してよい(`mayAudit`)。作業項目の登録日時を今として確かめる
+   *
+   * 読んでから書くまでの間に、別の書き込みが入っても、上限を超えず、同じ PR の監査も2つにならない。
    *
    * @param input 足す作業項目(状態と入口は決めてある)と、見直す PR。
    * @returns 足したか。足してはいけない状態に変わっていたときは、何も書かずに false。

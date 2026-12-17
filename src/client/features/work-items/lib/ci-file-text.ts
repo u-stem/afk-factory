@@ -67,7 +67,7 @@ export function changeLabel(change: CiFileEntry["change"]): string {
 }
 
 /**
- * 足した行と消した行の数の、見せる文(`+3 −1`)と読み上げの文(`3 行を足し、1 行を消しました`)。
+ * 足した行と消した行の数の、見せる文(`+3 −1`)と読み上げの文(`3行を足し、1行を消しました`)。
  *
  * 見せる文には `+` と `−` の印を付ける。色だけで示さないため。
  *
@@ -81,7 +81,7 @@ export function lineCounts(
   if (added === null || deleted === null) return undefined;
   return {
     text: `+${added} −${deleted}`,
-    label: `${added} 行を足し、${deleted} 行を消しました`,
+    label: `${added}行を足し、${deleted}行を消しました`,
   };
 }
 
@@ -120,7 +120,7 @@ export function fileNote(file: CiFileEntry): string | undefined {
  * @param count 並べなかったファイルの数。
  */
 export function omittedText(count: number): string {
-  return `ほかに ${count} ファイルあります`;
+  return `ほかに${count}ファイルあります`;
 }
 
 /**

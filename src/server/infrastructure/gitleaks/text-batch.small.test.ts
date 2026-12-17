@@ -129,7 +129,7 @@ describe("batchSegments", () => {
     ).toBe(true);
   });
 
-  // 3 バイトの文字で、入力を上限に収まる最も長い文にする。
+  // 3バイトの文字で、入力を上限に収まる最も長い文にする。
   const WIDE = Math.floor((LIMIT - FRAME) / 3);
 
   test.each<[string, string]>([

@@ -341,7 +341,7 @@ describe("reorderHint", () => {
 
 describe("movedAnnouncement", () => {
   test("tells the new rank", () => {
-    expect(movedAnnouncement(3)).toBe("3 番目に動かしました。");
+    expect(movedAnnouncement(3)).toBe("3番目に動かしました。");
   });
 });
 

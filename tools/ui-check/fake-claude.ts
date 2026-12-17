@@ -506,7 +506,7 @@ export function replyKindOf(text: string): ReplyKind {
 
 // 注文番号の桁数を尋ねる質問と、別のライブラリへの書き直しの頼み。答えは、この Mac のメモのパスを案内する(`localPathBodies`)。
 // 見本の依頼の文を、不自然な印なしで書き分けるため、文の形で決める。
-const LOCAL_PATH_QUESTION = /6 桁|別のライブラリ/;
+const LOCAL_PATH_QUESTION = /6桁|別のライブラリ/;
 
 /**
  * 依頼の中身の文が、この Mac のファイルのパスを案内する答えを呼ぶ質問かを答える。
@@ -675,7 +675,7 @@ export function isEntryRepliesSchema(jsonSchema: string): boolean {
 }
 
 // サーバーの答えの頼み(`run-work-item-prompts.ts` の `entryRepliesPrompt`)が、中身の数を書く文。
-const ENTRY_COUNT = /修正依頼は (\d+) 件あります/;
+const ENTRY_COUNT = /修正依頼は(\d+)件あります/;
 
 // 答えの種類ごとの、偽の claude の答えの文。依頼した人に向けた、日本語の平文である。
 const REPLY_BODIES = {
@@ -966,7 +966,7 @@ export function noChangeConclusion(title: string | null): string | null {
 /**
  * 修正依頼の答えを作る。形は `infrastructure/agent/entry-replies.ts` の JSON Schema に合わせる。
  *
- * @param prompt 答えの頼みの文。中身の数を読む。読めなければ 1 件とみなす。
+ * @param prompt 答えの頼みの文。中身の数を読む。読めなければ1件とみなす。
  * @param kinds 中身ごとの答えの種類。足りない分は「直した」とする。
  * @param localPath 中身ごとに、質問への答えか見送りが、この Mac のファイルのパスを案内するか。足りない分は案内しない。
  */

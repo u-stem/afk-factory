@@ -46,7 +46,7 @@ describe("setupPrompt", () => {
   });
 
   test("keeps the rules of how to set up in the skill, not in the prompt", () => {
-    expect(prompt).not.toMatch(/シェルの記号|workflowChanges|50 行|"checks"/);
+    expect(prompt).not.toMatch(/シェルの記号|workflowChanges|50行|"checks"/);
   });
 
   // 初期設定の skill は、書いたコマンドを自分でも流して通ることを確かめさせる。流さなくてよいとは伝えない。
