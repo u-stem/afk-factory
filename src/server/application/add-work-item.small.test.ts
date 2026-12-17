@@ -53,8 +53,13 @@ const CAUSE: WorkItem = {
 
 // 時刻が固定の Clock と、決まった順に ID を返す IdGenerator で組み立てる。
 // `others` は、ID で引ける項目。原因の項目を引くのに使う。
-function setUp(others: readonly WorkItem[] = []) {
+// `knownProposals` は、実在する改善の案の番号。結びを書いた項目は `linked` に並ぶ。
+function setUp(
+  others: readonly WorkItem[] = [],
+  knownProposals: readonly number[] = [],
+) {
   const added: NewWorkItem[] = [];
+  const linked: { item: NewWorkItem; proposalNumber: number }[] = [];
   const repository: WorkItemRepository = {
     add: (item) => {
       added.push(item);
@@ -90,6 +95,13 @@ function setUp(others: readonly WorkItem[] = []) {
     products: {
       findById: (id) => (id === PRODUCT.id ? PRODUCT : undefined),
     },
+    links: {
+      addLinkedWorkItem: (link) => {
+        if (!knownProposals.includes(link.proposalNumber)) return false;
+        linked.push(link);
+        return true;
+      },
+    },
     clock: { now: () => NOW },
     idGenerator: {
       generate: () => {
@@ -98,7 +110,7 @@ function setUp(others: readonly WorkItem[] = []) {
       },
     },
   });
-  return { addWorkItem, added, issuedCount: () => issued };
+  return { addWorkItem, added, linked, issuedCount: () => issued };
 }
 
 describe("createAddWorkItem", () => {
@@ -330,5 +342,69 @@ describe("createAddWorkItem for the cause of a bug", () => {
     addWorkItem(input({ kind: "bug", causedBy: "item-gone" }), FROM_SCREEN);
 
     expect(issuedCount()).toBe(0);
+  });
+});
+
+describe("createAddWorkItem for an audit proposal", () => {
+  test("returns the id of the item that was linked to the proposal", () => {
+    const { addWorkItem } = setUp([], [3]);
+
+    const result = addWorkItem(input({ auditProposal: 3 }), FROM_SCREEN);
+
+    expect(result).toEqual({ ok: true, value: { id: "id-1" } });
+  });
+
+  test("links the item to the proposal", () => {
+    const { addWorkItem, linked } = setUp([], [3]);
+
+    addWorkItem(input({ auditProposal: 3 }), FROM_SCREEN);
+
+    expect(linked.map((link) => link.proposalNumber)).toEqual([3]);
+  });
+
+  test("does not add the item through the plain repository when it is linked", () => {
+    const { addWorkItem, added } = setUp([], [3]);
+
+    addWorkItem(input({ auditProposal: 3 }), FROM_SCREEN);
+
+    expect(added).toEqual([]);
+  });
+
+  test("rejects a proposal that does not exist as an invalid value", () => {
+    const { addWorkItem } = setUp([], [3]);
+
+    const result = addWorkItem(input({ auditProposal: 4 }), FROM_SCREEN);
+
+    expect(result).toEqual({
+      ok: false,
+      errors: [{ field: "auditProposal", code: "invalid_value" }],
+    });
+  });
+
+  test("does not link an item that breaks a rule", () => {
+    const { addWorkItem, linked } = setUp([], [3]);
+
+    addWorkItem(input({ title: "", auditProposal: 3 }), FROM_SCREEN);
+
+    expect(linked).toEqual([]);
+  });
+
+  test("refuses the link from the MCP entry", () => {
+    const { addWorkItem } = setUp([], [3]);
+
+    const result = addWorkItem(input({ auditProposal: 3 }), { source: "mcp" });
+
+    expect(result).toEqual({
+      ok: false,
+      errors: [{ field: "auditProposal", code: "locked" }],
+    });
+  });
+
+  test("does not write the item that the MCP entry tried to link", () => {
+    const { addWorkItem, linked } = setUp([], [3]);
+
+    addWorkItem(input({ auditProposal: 3 }), { source: "mcp" });
+
+    expect(linked).toEqual([]);
   });
 });

@@ -1730,6 +1730,24 @@ PR 前のレビュー（[pipeline.md](./pipeline.md) の「PR 前のレビュー
     - `src/server/domain/audit-proposal.ts` の `AUDIT_PROPOSALS_PROMPT_MAX`
     - `src/server/domain/audit-attribution.ts` の `AUDIT_PROPOSAL_TITLE_MAX`
     - `src/server/domain/audit-review-findings.ts` の `AUDIT_REVIEW_FINDINGS_FLOOR`
+- 案から足す作業項目の下書きは、指摘3件までにする
+  - 新しい監査から、1つの監査につき1件を載せる
+  - 指摘の見出しは、120文字までにする
+    - 超えたら、先頭だけを残す
+  - 指摘の本文は、600文字までにする
+    - 超えたら、先頭だけを残す
+  - 説明の全体は、4000文字までにする
+    - UTF-16 の単位で数える
+    - 超えるときは、古い指摘から、まるごと省く
+    - 1件を、途中で切らない
+    - 見出しと本文の上限と、件数の上限で、先頭の1件は、いつもこの上限に収まる
+    - 作業項目の説明の上限（10,000字）に、収まる
+  - 切ったことと、省いた件数は、説明に書く
+  - 値の SSOT は、次の定数である
+    - `src/server/domain/audit-proposal.ts` の `AUDIT_PROPOSAL_DRAFT_FINDINGS_MAX`
+    - 同じファイルの `AUDIT_PROPOSAL_DRAFT_FINDING_TITLE_MAX`
+    - 同じファイルの `AUDIT_PROPOSAL_DRAFT_FINDING_BODY_MAX`
+    - 同じファイルの `AUDIT_PROPOSAL_DRAFT_MAX`
 - 1つの監査が作れる新しい案は、3件までにする
   - 超えた分の指摘は、読めないものとして数える
   - 理由は、案の一覧を、1回の監査が、題を変えた案で埋められないためである

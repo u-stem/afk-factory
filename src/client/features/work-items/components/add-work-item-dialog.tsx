@@ -16,18 +16,29 @@ import { ReadinessCheckButton } from "@/client/features/work-items/components/re
 import { ReadinessResult } from "@/client/features/work-items/components/readiness-result";
 import { WorkItemFields } from "@/client/features/work-items/components/work-item-fields";
 import { useAddWorkItemDialog } from "@/client/features/work-items/hooks/use-add-work-item-dialog";
-import { useAddWorkItemForm } from "@/client/features/work-items/hooks/use-add-work-item-form";
+import {
+  type AddOrigin,
+  useAddWorkItemForm,
+} from "@/client/features/work-items/hooks/use-add-work-item-form";
 import { useFormShortcuts } from "@/client/features/work-items/hooks/use-form-shortcuts";
 import { useReadinessCheck } from "@/client/features/work-items/hooks/use-readiness-check";
 import { useWorkItemDialogLifecycle } from "@/client/features/work-items/hooks/use-work-item-dialog-lifecycle";
 import {
   addedMessage,
   isBlankForm,
+  seededDescription,
 } from "@/client/features/work-items/lib/add-form";
 import type { ProductOption } from "@/client/features/work-items/lib/work-item-product";
 import { useFocusOnOpenRequest } from "@/client/hooks/use-focus-on-open-request";
+import { useSeededAddDialog } from "@/client/hooks/use-seeded-add-dialog";
 import { CHECK_SPRING, EASE_OUT } from "@/client/lib/motion";
 import { finishDescription } from "@/shared/description-template";
+
+type DialogProps = {
+  products: readonly ProductOption[];
+  pageProductId: string | undefined;
+  setups: readonly RepositorySetup[] | null;
+};
 
 /**
  * 作業項目を追加するダイアログ。一覧の上の帯のボタンか、コマンドパレットから開く。
@@ -43,23 +54,62 @@ import { finishDescription } from "@/shared/description-template";
  * 一覧そのものが読めていない(null)ときは、種別を絞らない。
  * ダイアログは案内で、種別の可否はサーバーが着手のときに決める。
  */
-export function AddWorkItemDialog({
+export function AddWorkItemDialog(props: DialogProps) {
+  return (
+    <AddDialog
+      {...props}
+      dialog={useAddWorkItemDialog()}
+      origin={{ kind: "draft" }}
+    />
+  );
+}
+
+/**
+ * 改善の案の行の「作業項目を足す」から開く、作業項目を追加するダイアログ。
+ *
+ * 通常のダイアログと同じ入力欄と保存の動きで、次が違う。
+ * - 開くたびに、用意した入力(案のタイトルと、案を挙げた指摘から作った説明)から始める。種別は、選べるなら「改善」にする。プロダクトとリポジトリは、人が選ぶ
+ * - 入力はメモリにだけ持つ。通常のダイアログの下書き(localStorage)は、読みも、書きも、消しもしない。閉じたら、入力を捨てる
+ * - 「破棄」と「続けて追加」は置かない。閉じれば入力は捨てられ、追加したら閉じる
+ * - 保存すると、足した項目を、案に結ぶ
+ * - 閉じ終えたとき、開く前の押した要素がもうなければ、開いた画面が決めた先(`AddSeed.returnFocus`)へフォーカスを移す
+ */
+export function SeededAddWorkItemDialog(props: DialogProps) {
+  const dialog = useSeededAddDialog();
+  return (
+    <AddDialog
+      {...props}
+      dialog={dialog}
+      origin={{ kind: "seed", seed: dialog.seed }}
+    />
+  );
+}
+
+// 通常のダイアログと、用意した入力から開くダイアログが、共有する本体。違いは、開閉の状態(`dialog`)と、入力の出どころ(`origin`)だけである。
+function AddDialog({
   products,
   pageProductId,
   setups,
-}: {
-  products: readonly ProductOption[];
-  pageProductId: string | undefined;
-  setups: readonly RepositorySetup[] | null;
+  dialog,
+  origin,
+}: DialogProps & {
+  dialog: ReturnType<typeof useAddWorkItemDialog>;
+  origin: AddOrigin;
 }) {
-  const { open, setOpen, restoreFocus, discardFocusReturn, focusRequests } =
-    useAddWorkItemDialog();
+  const { open, setOpen, discardFocusReturn, focusRequests } = dialog;
+  const seeded = origin.kind === "seed";
+  // 用意した入力から開いたときは、押した要素がもうなければ(案の行のボタンが、結んだ項目へのリンクに替わったときなど)、開いた画面が決めた先へ移す。
+  const restoreFocus = () =>
+    seeded
+      ? dialog.restoreFocusOr(origin.seed?.returnFocus)
+      : dialog.restoreFocus();
   const form = useAddWorkItemForm(
     open,
     () => setOpen(false),
     products,
     pageProductId,
     setups,
+    origin,
   );
   const continuousId = useId();
   const { values, errors, notice, elements } = form;
@@ -68,7 +118,7 @@ export function AddWorkItemDialog({
   const { focusTitle } = form;
   // 開いたまま「項目を追加」を選ばれたときは、パレットが閉じた後に、タイトルへ移す。
   useFocusOnOpenRequest(focusRequests, () => elements.title, focusTitle);
-  // 「続けて追加」。覚えずに、開くたびにオフから始める。
+  // 「続けて追加」。覚えずに、開くたびにオフから始める。用意した入力から開いたときは、置かず、いつもオフである。
   const [continuous, setContinuous] = useState(false);
   const readiness = useReadinessCheck({
     open,
@@ -103,7 +153,11 @@ export function AddWorkItemDialog({
       open={open}
       onOpenChange={setOpen}
       title="作業項目を追加"
-      description="質問されなくても進められるように書きます。"
+      description={
+        origin.kind === "seed" && origin.seed !== undefined
+          ? seededDescription(origin.seed.auditProposal)
+          : "質問されなくても進められるように書きます。"
+      }
       {...dialogProps}
       onSubmit={() => {
         void form.save(continuous);
@@ -115,7 +169,7 @@ export function AddWorkItemDialog({
           {/* 開き方ごとに作り直す。兄弟どうしで key が重なると、React が古い部品を外せずに残すので、名前を分ける。 */}
           <DiscardButton
             key={`discard-${form.session}`}
-            visible={!isBlankForm(values)}
+            visible={!seeded && !isBlankForm(values)}
             disabled={form.saving}
             onClick={() => {
               // 入力は、閉じる動きが終わってから空に戻る(onCloseAutoFocus)。
@@ -168,18 +222,20 @@ export function AddWorkItemDialog({
               pending={readiness.pending}
               onCheck={readiness.check}
             />
-            <Label
-              htmlFor={continuousId}
-              className="cursor-pointer gap-2 whitespace-nowrap text-muted-foreground"
-            >
-              <Switch
-                id={continuousId}
-                size="sm"
-                checked={continuous}
-                onCheckedChange={setContinuous}
-              />
-              続けて追加
-            </Label>
+            {!seeded && (
+              <Label
+                htmlFor={continuousId}
+                className="cursor-pointer gap-2 whitespace-nowrap text-muted-foreground"
+              >
+                <Switch
+                  id={continuousId}
+                  size="sm"
+                  checked={continuous}
+                  onCheckedChange={setContinuous}
+                />
+                続けて追加
+              </Label>
+            )}
             <SaveButton
               label="追加"
               saving={form.saving}

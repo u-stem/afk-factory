@@ -148,3 +148,28 @@ export function stripHiddenHtml(text: string): {
   }
   return { text: kept + text.slice(from), cutToEnd };
 }
+
+/**
+ * 信頼しない Markdown の文を、区切りやコードの中に入れる前に整える。
+ *
+ * 見えない文字と、描画されない HTML を除いてから、長ければ先頭を残して切る。
+ * 描画されない HTML も除くのは、画面では見えず、エージェントにだけ渡る文を、運べないようにするためである。
+ *
+ * @param text 整える文。
+ * @param max 残す長さの上限(コードポイントの数)。
+ * @returns 整えた文。`truncated` は長さのために切ったか。`cutToEnd` は、閉じていない HTML の構文のために、末尾まで除いたか。
+ */
+export function cleanUntrustedText(
+  text: string,
+  max: number,
+): {
+  readonly text: string;
+  readonly truncated: boolean;
+  readonly cutToEnd: boolean;
+} {
+  const visible = stripHiddenHtml(stripInvisibleCharacters(text));
+  return {
+    ...truncateText(visible.text, max, "start"),
+    cutToEnd: visible.cutToEnd,
+  };
+}

@@ -1328,6 +1328,31 @@ export const auditProposalSightings = sqliteTable(
   ],
 );
 
+// 改善の案から足した作業項目の、結び。人が案の行の「作業項目を足す」から足したときだけ、作業項目と同じトランザクションで1行書く。
+// 案の扱い(`audit_proposals.treatment`)は、この結びで変えない。案は、結びがなくても、ほかの手段で直されうる。
+// 1つの案に、結んだ項目は何件でもある。行には、いちばん新しい、生きている項目を出す。
+// 作業項目を完全に消すときは、先にこの表の行を消す(docs/development/database.md の「削除」)。案は消さない。
+export const auditProposalWorkItems = sqliteTable(
+  "audit_proposal_work_items",
+  {
+    // 足した作業項目。主キーの索引が、外部キーの子の列の索引を兼ねる。ON DELETE の動作は付けない(docs/development/database.md の「列と制約の決まり」)。
+    workItemId: text("work_item_id")
+      .primaryKey()
+      .references(() => workItems.id),
+    proposalNumber: integer("proposal_number")
+      .notNull()
+      .references(() => auditProposals.number),
+    // 足した時刻。UTC のミリ秒。DB の既定値は付けない。作業項目の登録日時と同じにする。
+    createdAt: integer("created_at", { mode: "timestamp_ms" }).notNull(),
+  },
+  (table) => [
+    // 外部キーの子の列に索引を置く。案ごとに、結んだ項目を探す問い合わせが、表を総なめにしないため。
+    index("audit_proposal_work_items_proposal_number_idx").on(
+      table.proposalNumber,
+    ),
+  ],
+);
+
 // gh で読んだ、登録の候補の一覧。`id` が常に 1 の1行だけを持つ。読み直すたびに、行を丸ごと置き換える。
 // 中身は、候補の並び(ID、正式な名前、非公開か)の JSON 文字列。読み戻すときに zod で形を確かめる。
 // 候補が0件でも、読んだ時刻を覚えるために行を書く。

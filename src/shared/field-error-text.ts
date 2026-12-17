@@ -28,6 +28,10 @@ export function describeFieldError(error: ApiFieldError): string {
         // パターンの invalid_value は、種別が選べないパターンを選んだことを表す(初期設定と調査の項目は、パターンを選べない)。
         case "pattern":
           return "この種別では選べません。";
+        // 改善の案の invalid_value は、案の行から足すときに、その番号の案がないことを表す。案は消さないので、実際には起きにくい。
+        // 案の欄は画面にないので、文はダイアログの下端に出る。
+        case "auditProposal":
+          return "元にする改善の案が見つかりません。";
         default:
           return "選択肢から選んでください。";
       }

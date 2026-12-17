@@ -189,20 +189,22 @@ describe("summarizeAuditProposals", () => {
   test("passes the counts of the audits through", () => {
     const audits = { total: 4, clean: 1, found: 2, unreadable: 0 };
 
-    expect(summarizeAuditProposals({ audits, rows: [] }).audits).toEqual(
-      audits,
-    );
+    expect(
+      summarizeAuditProposals({ links: [], audits, rows: [] }).audits,
+    ).toEqual(audits);
   });
 
   test("lists nothing when no proposal was seen", () => {
     expect(
-      summarizeAuditProposals({ audits: NO_AUDITS, rows: [] }).proposals,
+      summarizeAuditProposals({ links: [], audits: NO_AUDITS, rows: [] })
+        .proposals,
     ).toEqual([]);
   });
 
   test("counts the audits that raised a proposal", () => {
     expect(
       summarizeAuditProposals({
+        links: [],
         audits: NO_AUDITS,
         rows: [
           row({ workItemId: "a", workItemNumber: 1 }),
@@ -215,6 +217,7 @@ describe("summarizeAuditProposals", () => {
   test("counts two findings of one audit as one", () => {
     expect(
       summarizeAuditProposals({
+        links: [],
         audits: NO_AUDITS,
         rows: [row({ workItemId: "a" }), row({ workItemId: "a" })],
       }).proposals[0]?.count,
@@ -224,6 +227,7 @@ describe("summarizeAuditProposals", () => {
   test("keeps one line of evidence for an audit", () => {
     expect(
       summarizeAuditProposals({
+        links: [],
         audits: NO_AUDITS,
         rows: [row({ workItemId: "a" }), row({ workItemId: "a" })],
       }).proposals[0]?.evidence,
@@ -233,6 +237,7 @@ describe("summarizeAuditProposals", () => {
   test("keeps the heavier finding of an audit as its evidence", () => {
     expect(
       summarizeAuditProposals({
+        links: [],
         audits: NO_AUDITS,
         rows: [
           row({ workItemId: "a", severity: "minor", fixTarget: "両方" }),
@@ -252,6 +257,7 @@ describe("summarizeAuditProposals", () => {
   test("keeps the first of two findings with the same weight", () => {
     expect(
       summarizeAuditProposals({
+        links: [],
         audits: NO_AUDITS,
         rows: [
           row({ workItemId: "a", severity: "minor", fixTarget: "両方" }),
@@ -264,6 +270,7 @@ describe("summarizeAuditProposals", () => {
   test("reports the heaviest weight among the audits", () => {
     expect(
       summarizeAuditProposals({
+        links: [],
         audits: NO_AUDITS,
         rows: [
           row({ workItemId: "a", severity: "minor" }),
@@ -277,6 +284,7 @@ describe("summarizeAuditProposals", () => {
   test("reports the first and the last time", () => {
     expect(
       summarizeAuditProposals({
+        links: [],
         audits: NO_AUDITS,
         rows: [
           row({ workItemId: "a", at: T2 }),
@@ -290,6 +298,7 @@ describe("summarizeAuditProposals", () => {
   test("lists the evidence from the newest", () => {
     expect(
       summarizeAuditProposals({
+        links: [],
         audits: NO_AUDITS,
         rows: [
           row({ workItemId: "a", workItemNumber: 1, at: T1 }),
@@ -303,6 +312,7 @@ describe("summarizeAuditProposals", () => {
   test("lists the audit with the larger number first when the times are equal", () => {
     expect(
       summarizeAuditProposals({
+        links: [],
         audits: NO_AUDITS,
         rows: [
           row({ workItemId: "a", workItemNumber: 1 }),
@@ -315,6 +325,7 @@ describe("summarizeAuditProposals", () => {
   test("keeps a pull request that is unknown as null", () => {
     expect(
       summarizeAuditProposals({
+        links: [],
         audits: NO_AUDITS,
         rows: [row({ pullRequest: null })],
       }).proposals[0]?.evidence[0]?.pullRequest,
@@ -324,6 +335,7 @@ describe("summarizeAuditProposals", () => {
   test("lists the proposal with more audits first", () => {
     expect(
       summarizeAuditProposals({
+        links: [],
         audits: NO_AUDITS,
         rows: [
           row({ proposalNumber: 1, workItemId: "a" }),
@@ -337,6 +349,7 @@ describe("summarizeAuditProposals", () => {
   test("lists the proposal seen last first when the counts are equal", () => {
     expect(
       summarizeAuditProposals({
+        links: [],
         audits: NO_AUDITS,
         rows: [
           row({ proposalNumber: 1, workItemId: "a", at: T1 }),
@@ -349,6 +362,7 @@ describe("summarizeAuditProposals", () => {
   test("lists the smaller number first when the counts and the times are equal", () => {
     expect(
       summarizeAuditProposals({
+        links: [],
         audits: NO_AUDITS,
         rows: [
           row({ proposalNumber: 2, workItemId: "a" }),
@@ -361,6 +375,7 @@ describe("summarizeAuditProposals", () => {
   test("keeps the title, the stage and the treatment of the proposal", () => {
     expect(
       summarizeAuditProposals({
+        links: [],
         audits: NO_AUDITS,
         rows: [row({ treatment: "accepted", stage: "設計" })],
       }).proposals.map((proposal) => [
@@ -369,5 +384,32 @@ describe("summarizeAuditProposals", () => {
         proposal.treatment,
       ]),
     ).toEqual([["Show the diff to the review", "設計", "accepted"]]);
+  });
+
+  test("gives a proposal the work item that was linked to it", () => {
+    const workItem = { id: "w1", number: 90, status: "todo" } as const;
+
+    expect(
+      summarizeAuditProposals({
+        links: [{ proposalNumber: 1, workItem }],
+        audits: NO_AUDITS,
+        rows: [row({ proposalNumber: 1 })],
+      }).proposals[0]?.workItem,
+    ).toEqual(workItem);
+  });
+
+  test("gives a proposal no work item when nothing was linked to it", () => {
+    expect(
+      summarizeAuditProposals({
+        links: [
+          {
+            proposalNumber: 2,
+            workItem: { id: "w1", number: 90, status: "todo" },
+          },
+        ],
+        audits: NO_AUDITS,
+        rows: [row({ proposalNumber: 1 })],
+      }).proposals[0]?.workItem,
+    ).toBeNull();
   });
 });

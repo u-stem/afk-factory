@@ -344,6 +344,13 @@ async function openDismissedAudits(view: Bun.WebView): Promise<void> {
   await settle(view, MOTION_SETTLE_MS);
 }
 
+// 改善の案の画面で、対応する案の行の「作業項目を足す」を押して、案から作った下書きで足すダイアログを開く。
+// 下書きは、サーバーが作るので、ダイアログが開くまで待つ。
+async function openAddFromProposal(view: Bun.WebView): Promise<void> {
+  await clickWithText(view, "button", "作業項目を足す");
+  await waitForDialog(view);
+}
+
 // 上の帯の「…」を押して、メニューを開く。
 async function openMoreMenu(view: Bun.WebView): Promise<void> {
   await clickWithText(view, 'button[aria-label="その他の操作"]', undefined);
@@ -734,6 +741,9 @@ async function runOpener(view: Bun.WebView, opener: Opener): Promise<void> {
       return;
     case "audit-dismissed-open":
       await openDismissedAudits(view);
+      return;
+    case "audit-add-open":
+      await openAddFromProposal(view);
       return;
     case "more-menu":
       await openMoreMenu(view);

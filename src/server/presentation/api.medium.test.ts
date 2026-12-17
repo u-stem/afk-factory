@@ -25,6 +25,7 @@ import { createDeleteProduct } from "@/server/application/delete-product";
 import { createDeleteWorkItem } from "@/server/application/delete-work-item";
 import { createFindingFixProgress } from "@/server/application/finding-fix-progress";
 import { createFixRereviewWaits } from "@/server/application/fix-rereview-waits";
+import { createGetAuditProposalDraft } from "@/server/application/get-audit-proposal-draft";
 import { createGetAuditProposals } from "@/server/application/get-audit-proposals";
 import { createGetFactory } from "@/server/application/get-factory";
 import {
@@ -98,6 +99,7 @@ import {
   workItems,
   workItemStatusChanges,
 } from "@/server/infrastructure/db/schema";
+import { createSqliteAuditProposalLinkStore } from "@/server/infrastructure/db/sqlite-audit-proposal-link-store";
 import { createSqliteAuditProposalStore } from "@/server/infrastructure/db/sqlite-audit-proposal-store";
 import { createSqliteChangeRequestRepository } from "@/server/infrastructure/db/sqlite-change-request-repository";
 import { createSqliteDesignRedoRepository } from "@/server/infrastructure/db/sqlite-design-redo-repository";
@@ -380,6 +382,7 @@ beforeEach(() => {
     addWorkItem: createAddWorkItem({
       repository,
       products: productRepository,
+      links: createSqliteAuditProposalLinkStore(db),
       ...ports,
     }),
     listWorkItems: createListWorkItems({
@@ -580,6 +583,9 @@ beforeEach(() => {
       grouping: { byCheck: true },
     }),
     getAuditProposals: createGetAuditProposals({
+      proposals: createSqliteAuditProposalStore(db),
+    }),
+    getAuditProposalDraft: createGetAuditProposalDraft({
       proposals: createSqliteAuditProposalStore(db),
     }),
     getOpenAuditProposalCount: createGetOpenAuditProposalCount({
@@ -4636,9 +4642,108 @@ describe("assembled audit proposals API", () => {
               at: "2026-12-04T00:00:00.000Z",
             },
           ],
+          workItem: null,
         },
       ],
     });
+  });
+
+  test("returns the draft of a work item, with the finding read from the report of the audit", async () => {
+    raiseProposal();
+    const runs = createSqliteRunRepository(db);
+    runs.add({
+      extensionRepository: null,
+      extensionSha: null,
+      id: "audit-run-1",
+      workItemId: "audit-1",
+      attempt: 1,
+      repository: "acme/web",
+      branch: "audit/1",
+      startedAt: new Date("2026-12-04T00:00:00.000Z"),
+    });
+    runs.update("audit-run-1", {
+      report: {
+        overview: null,
+        conclusion: "Found.",
+        confidence: null,
+        confidenceReason: null,
+        findings: [
+          {
+            title: "【重大】The check skips the tests",
+            body: "The check never runs them.",
+            references: [],
+          },
+        ],
+        scope: [],
+        unverified: [],
+        nextSteps: [],
+        unstructured: false,
+        truncated: false,
+      },
+    });
+
+    expect(await get("/api/audit-proposals/1/draft")).toMatchObject({
+      title: "Run the tests in the check",
+      description: expect.stringContaining(
+        "> 【重大】The check skips the tests\n>\n> The check never runs them.",
+      ),
+    });
+  });
+
+  test("answers 404 for the draft of a proposal that does not exist", async () => {
+    expect(
+      (await api.request("/api/audit-proposals/7/draft", { headers: HEADERS }))
+        .status,
+    ).toBe(404);
+  });
+
+  test("links an item that is added from a proposal, and shows it in the list", async () => {
+    raiseProposal();
+
+    const added = await post({
+      title: "Run the tests in the check",
+      kind: "chore",
+      auditProposal: 1,
+    });
+    const { id } = z.object({ id: z.uuid() }).parse(await added.json());
+
+    expect(
+      z
+        .object({
+          proposals: z.array(z.object({ workItem: z.unknown() })),
+        })
+        .parse(await get("/api/audit-proposals")).proposals[0]?.workItem,
+    ).toEqual({ id, number: 2, status: "todo" });
+  });
+
+  test("does not change the treatment of a proposal that an item was added from", async () => {
+    raiseProposal();
+
+    await post({ title: "Fix it", kind: "chore", auditProposal: 1 });
+
+    expect(await get("/api/audit-proposals/open-count")).toEqual({ open: 1 });
+  });
+
+  test("rejects an item that names a proposal that does not exist, and adds nothing", async () => {
+    raiseProposal();
+
+    const rejected = await post({
+      title: "Fix it",
+      kind: "chore",
+      auditProposal: 9,
+    });
+
+    expect([rejected.status, await rejected.json()]).toEqual([
+      400,
+      { errors: [{ field: "auditProposal", code: "invalid_value" }] },
+    ]);
+  });
+
+  test("keeps the work items as they were when an item names a proposal that does not exist", async () => {
+    raiseProposal();
+    await post({ title: "Fix it", kind: "chore", auditProposal: 9 });
+
+    expect(db.values(sql`SELECT count(*) FROM work_items`)).toEqual([[1]]);
   });
 
   test("changes the treatment of a proposal and reads it back", async () => {

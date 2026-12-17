@@ -47,6 +47,42 @@ export function createEmptyForm(): AddFormValues {
   };
 }
 
+/** 改善の案から足すときに、初めに選ぶ種別。ファクトリーを直す仕事は、改善にあたる。 */
+const SEEDED_KIND: WorkItemKind = "chore";
+
+/**
+ * 用意した入力(改善の案の下書き)から、入力を作る。
+ *
+ * 種別は、選べるなら「改善」にする。選べなければ、通常の既定(`DEFAULT_KIND`)にして、その先は、通常のダイアログと同じように、選べる種別へ整える(`reconcileKind`)。
+ * プロダクトとリポジトリは、選んでいない状態にする。人が選ぶ。
+ *
+ * @param seed 用意した、タイトルと説明。
+ * @param choosable いま選べる種別。
+ * @returns 入力。
+ */
+export function createSeededForm(
+  seed: { readonly title: string; readonly description: string },
+  choosable: ChoosableKinds,
+): AddFormValues {
+  return {
+    ...createEmptyForm(),
+    title: seed.title,
+    description: seed.description,
+    kind: choosable.includes(SEEDED_KIND) ? SEEDED_KIND : DEFAULT_KIND,
+  };
+}
+
+/**
+ * 改善の案から開いたダイアログの、見出しの下の説明。
+ *
+ * 説明の引用は、監査のエージェントが書いた文である。読んでから足すことを、ここで伝える。
+ *
+ * @param auditProposal 結ぶ改善の案の番号。
+ */
+export function seededDescription(auditProposal: number): string {
+  return `改善の案 #${auditProposal} をもとにしています。引用は監査のエージェントが書いた文なので、読んでから追加してください。`;
+}
+
 /**
  * まだ何も書いていないかを判定する。種別、パターン、プロダクト、リポジトリ、原因の項目は見ない。
  * 説明は、テンプレートのままでも、空とみなす(`isBlankDescription`)。

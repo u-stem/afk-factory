@@ -384,6 +384,7 @@ const AUDIT_PROPOSALS: AuditProposalReport = {
           at: new Date("2026-12-03T01:00:00.000Z"),
         },
       ],
+      workItem: { id: "item-90", number: 90, status: "todo" },
     },
   ],
 };
@@ -504,6 +505,10 @@ function fakeUseCases(overrides: Partial<ApiUseCases> = {}): ApiUseCases {
     }),
     getRepeatedFailures: () => REPEATED_FAILURES,
     getAuditProposals: () => AUDIT_PROPOSALS,
+    getAuditProposalDraft: () => ({
+      ok: true,
+      value: { title: "Show the diff to the review", description: "Body" },
+    }),
     getOpenAuditProposalCount: () => 2,
     setAuditProposalTreatment: () => ({ ok: true }),
     listSettingChanges: () => SETTING_CHANGES,
@@ -2003,6 +2008,73 @@ describe("POST /api/work-items", () => {
     await send(useCases, "/api/work-items", post(JSON.stringify(VALID_BODY)));
 
     expect(received.map((input) => input.pattern)).toEqual([undefined]);
+  });
+
+  test("passes the proposal that the body links the item to", async () => {
+    const received: AddInput[] = [];
+    const useCases = fakeUseCases({
+      addWorkItem: (input) => {
+        received.push(input);
+        return { ok: true, value: { id: ID } };
+      },
+    });
+
+    await send(
+      useCases,
+      "/api/work-items",
+      post(JSON.stringify({ ...VALID_BODY, auditProposal: 3 })),
+    );
+
+    expect(received.map((input) => input.auditProposal)).toEqual([3]);
+  });
+
+  test("passes no proposal when the body has none", async () => {
+    const received: AddInput[] = [];
+    const useCases = fakeUseCases({
+      addWorkItem: (input) => {
+        received.push(input);
+        return { ok: true, value: { id: ID } };
+      },
+    });
+
+    await send(useCases, "/api/work-items", post(JSON.stringify(VALID_BODY)));
+
+    expect(received.map((input) => input.auditProposal)).toEqual([undefined]);
+  });
+
+  test.each([
+    ["text", "3"],
+    ["a decimal", 1.5],
+    ["zero", 0],
+    ["a negative number", -1],
+  ])("rejects %s as the proposal", async (_case, auditProposal) => {
+    const result = await send(
+      fakeUseCases(),
+      "/api/work-items",
+      post(JSON.stringify({ ...VALID_BODY, auditProposal })),
+    );
+
+    expect(result.status).toBe(400);
+  });
+
+  test("returns the errors of a proposal that does not exist", async () => {
+    const useCases = fakeUseCases({
+      addWorkItem: () => ({
+        ok: false,
+        errors: [{ field: "auditProposal", code: "invalid_value" }],
+      }),
+    });
+
+    const result = await send(
+      useCases,
+      "/api/work-items",
+      post(JSON.stringify({ ...VALID_BODY, auditProposal: 9 })),
+    );
+
+    expect(result).toEqual({
+      status: 400,
+      body: { errors: [{ field: "auditProposal", code: "invalid_value" }] },
+    });
   });
 
   test("rejects a pattern that is not text", async () => {
@@ -8650,6 +8722,7 @@ describe("GET /api/audit-proposals", () => {
                 at: "2026-12-03T01:00:00.000Z",
               },
             ],
+            workItem: { id: "item-90", number: 90, status: "todo" },
           },
         ],
       },
@@ -8716,6 +8789,47 @@ describe("GET /api/audit-proposals/open-count", () => {
     await send(useCases, "/api/audit-proposals/open-count");
 
     expect(reads).toBe(0);
+  });
+});
+
+describe("GET /api/audit-proposals/:number/draft", () => {
+  test("returns the title and the description of the draft", async () => {
+    const result = await send(fakeUseCases(), "/api/audit-proposals/3/draft");
+
+    expect(result).toEqual({
+      status: 200,
+      body: { title: "Show the diff to the review", description: "Body" },
+    });
+  });
+
+  test("passes the number to the use case", async () => {
+    const numbers: number[] = [];
+    const useCases = fakeUseCases({
+      getAuditProposalDraft: (number) => {
+        numbers.push(number);
+        return { ok: true, value: { title: "T", description: "D" } };
+      },
+    });
+
+    await send(useCases, "/api/audit-proposals/12/draft");
+
+    expect(numbers).toEqual([12]);
+  });
+
+  test("returns 404 for a proposal that does not exist", async () => {
+    const useCases = fakeUseCases({
+      getAuditProposalDraft: () => ({ ok: false, reason: "not_found" }),
+    });
+
+    const result = await send(useCases, "/api/audit-proposals/9/draft");
+
+    expect(result).toEqual({ status: 404, body: { error: "Not Found" } });
+  });
+
+  test("returns 404 for a number that is not a proposal number", async () => {
+    const result = await send(fakeUseCases(), "/api/audit-proposals/03/draft");
+
+    expect(result.status).toBe(404);
   });
 });
 
