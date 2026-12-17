@@ -1,13 +1,14 @@
 import type { KeyboardEvent, PointerEvent as ReactPointerEvent } from "react";
 
-import type { ChartModel } from "@/client/features/stats/lib/stats-chart";
+import {
+  ACCENT_FILL,
+  REST_FILL,
+  TrendBarShape,
+} from "@/client/features/stats/components/trend-bars";
+import { TrendLine } from "@/client/features/stats/components/trend-line";
+import { TrendTooltip } from "@/client/features/stats/components/trend-tooltip";
+import type { TrendModel } from "@/client/features/stats/lib/stats-chart";
 import { cn } from "@/client/lib/utils";
-
-// 棒の2つの色。下の部分はアクセント色の塗り、上の部分は灰色にする。
-// 灰色は、地の色から 3:1 以上で見分けられる濃さにする(docs/ui/principles.md の「スイッチ」の切の溝と同じ基準)。
-// ライトは地が白、ダークは地が黒に近いので、重ねる濃さを替える。
-const ACCENT_FILL = "bg-primary";
-const REST_FILL = "bg-muted-foreground/80 dark:bg-muted-foreground/60";
 
 /** グラフの操作を受ける関数。状態は、呼ぶ側(`TrendChart`)が持つ。 */
 export type ChartHandlers = {
@@ -19,17 +20,18 @@ export type ChartHandlers = {
 };
 
 /**
- * 区切りごとの棒グラフ。終わった PR とレビューの両方に使う。見た目と、画面に出ない表だけを持つ。選びの状態は、`TrendChart` が持つ。
+ * 区切りごとの推移のグラフ。棒と折れ線の両方に使う。見た目と、画面に出ない表と読み上げの行だけを持つ。選びの状態は、`TrendChart` が持つ。
  *
- * 1本が1つの区切りで、古い順に左から並べる。棒の高さは数えたものの数で、下の部分がアクセント色(`model.texts.accentLegend`)、上の部分が残りである。数が 0 の部分は描かない。
- * 縦軸は、上端、真ん中、0 の値を、控えめに出す。数えたもののない区切りは、棒を描かない。
+ * 1つが1つの区切りで、古い順に左から並べる。棒は、下の部分がアクセント色(`model.legend.accent`)、上の部分が残りである。折れ線は、アクセント色の線と点と、淡い塗りである。
+ * 縦軸は、上端、真ん中、0 の値を、控えめに出す。軸の列の幅は、棒でも折れ線でも同じにする。タブを替えても、枠の左端が動かないようにするため。
  * 高さは固定する。期間を替えたときに、下の節が動かないようにするため。
- * 棒の上の読み出しの行は、高さを残す。区切りを選んだときに、グラフが動かないようにするため。
+ * 選んだ区切りの数は、枠の横の吹き出しで読む(`TrendTooltip`)。吹き出しは読み上げから外し、同じ文を、画面に出ない読み上げの行(`aria-live="polite"`)が伝える。
  * グラフは、Tab の止まり先1つで、左右の矢印キーで区切りを選ぶ。指したときと、押したときも、その区切りの枠を選ぶ。
  * 見た目の部分は読み上げから外し、同じ数を、画面に出ない表で伝える。表は、位置の基準にするため、`figure` を `relative` にし、ブロックの箱で包んで隠す。
- * 数えたものがどの区切りにもない期間は、表を置かず、棒の代わりに文を出す。選べもしない。凡例は、高さを残して見えなくする。
+ * 数えたものがどの区切りにもない期間は、表を置かず、グラフの代わりに文を出す。選べもしない。凡例は、高さを残して見えなくする。
+ * 凡例は棒だけに出す。折れ線は、線が1本なので出さず、高さだけを残す。
  *
- * @param model 棒グラフの形。
+ * @param model グラフの形。
  * @param selected 選んでいる区切りの位置。何も選んでいなければ undefined。
  * @param handlers 指す、押す、キー、フォーカスが外れたときの関数。
  */
@@ -38,42 +40,35 @@ export function TrendChartView({
   selected,
   handlers,
 }: {
-  model: ChartModel;
+  model: TrendModel;
   selected: number | undefined;
   handlers: ChartHandlers;
 }) {
-  const bar = selected === undefined ? undefined : model.bars[selected];
   return (
     <figure className="relative pt-4">
-      {/* 選んだ区切りの読み出し。何も選んでいないときも、高さを残す。狭い幅では2行になる。 */}
-      <p
-        aria-live="polite"
-        className="mb-2 flex min-h-10 flex-wrap content-start items-baseline gap-x-3 text-[13px] @2xl:min-h-5"
-      >
-        {bar !== undefined && (
-          <>
-            <span className="font-medium tabular-nums">{bar.label}</span>
-            <span className="text-muted-foreground tabular-nums">
-              {bar.summary}
-            </span>
-          </>
+      {/* 選んだ区切りの読み上げの行。画面には出さない。 */}
+      <p aria-live="polite" className="sr-only">
+        {model.buckets.map((bucket, index) =>
+          selected === index ? bucket.spoken : null,
         )}
       </p>
-      <div className="grid grid-cols-[1.75rem_minmax(0,1fr)]">
+      <div className="grid grid-cols-[3rem_minmax(0,1fr)]">
         {/* 縦軸の上端、真ん中、0 は、枠の線に、文字の中央を合わせる。 */}
         {/* 文字は、左端を節の見出しの左端に合わせる。枠は、この列の右から始まる。 */}
-        {/* 文字は枠の外に置くので、列の幅は固定にし、3桁の数まで収める。 */}
+        {/* 文字は枠の外に置くので、列の幅は固定にし、「$0.25」と「2.5時間」の長さまで収める。 */}
         <div
           aria-hidden="true"
           className="relative h-40 text-xs leading-none text-muted-foreground tabular-nums"
         >
           <span className="absolute top-0 left-0 -translate-y-1/2">
-            {model.top}
+            {model.axis.labels.top}
           </span>
           <span className="absolute top-1/2 left-0 -translate-y-1/2">
-            {model.middle}
+            {model.axis.labels.middle}
           </span>
-          <span className="absolute bottom-0 left-0 translate-y-1/2">0</span>
+          <span className="absolute bottom-0 left-0 translate-y-1/2">
+            {model.axis.labels.zero}
+          </span>
         </div>
         <div className="relative h-40 border-b border-border">
           {/* 上端と真ん中の目安の線。底の線より薄くする。 */}
@@ -95,49 +90,46 @@ export function TrendChartView({
               : {
                   role: "group",
                   tabIndex: 0,
-                  "aria-label": "棒グラフ。左右の矢印キーで区切りを選べます。",
+                  "aria-label": `${model.form === "bars" ? "棒グラフ" : "折れ線グラフ"}。左右の矢印キーで区切りを選べます。`,
                   ...handlers,
                 })}
           >
-            {model.bars.map((item, index) => (
+            {model.buckets.map((bucket, index) => (
               <div
-                key={item.since}
-                data-slot-since={item.since}
+                key={bucket.since}
+                data-slot-since={bucket.since}
                 className={cn(
                   "flex h-full min-w-0 flex-1 items-end justify-center rounded-sm",
-                  selected === index && "bg-muted-foreground/10",
+                  // 棒は、選んだ区切りの枠に地を敷く。折れ線は、縦線と大きな点で示す。
+                  model.form === "bars" &&
+                    selected === index &&
+                    "bg-muted-foreground/10",
                 )}
               >
-                {/* 棒の幅は、区切りの幅の 76% で、32px までにする。28本でも細くなりすぎず、7本でも板のようにならない。 */}
-                {item.total > 0 && (
-                  <div
-                    className="pointer-events-none flex w-[76%] max-w-8 flex-col-reverse gap-px overflow-hidden rounded-t-[3px] bg-background"
-                    style={{
-                      height: `${item.accentPercent + item.restPercent}%`,
-                    }}
-                  >
-                    {item.accent > 0 && (
-                      <span
-                        className={ACCENT_FILL}
-                        style={{ flex: `${item.accent} 1 0%` }}
-                      />
-                    )}
-                    {item.rest > 0 && (
-                      <span
-                        className={REST_FILL}
-                        style={{ flex: `${item.rest} 1 0%` }}
-                      />
-                    )}
-                  </div>
+                {model.form === "bars" && (
+                  <TrendBarShape bar={model.bars[index]} />
                 )}
               </div>
             ))}
           </div>
+          {model.form === "line" && (
+            <TrendLine model={model} selected={selected} />
+          )}
           {model.empty && (
             <p className="pointer-events-none absolute inset-0 grid place-items-center px-4 text-center text-sm text-muted-foreground">
               {/* 真ん中の破線が文字を横切らないよう、文字には地を敷く。 */}
               <span className="bg-background px-2">{model.texts.empty}</span>
             </p>
+          )}
+          {model.buckets.map((bucket, index) =>
+            selected === index ? (
+              <TrendTooltip
+                key={bucket.since}
+                bucket={bucket}
+                index={index}
+                count={model.buckets.length}
+              />
+            ) : null,
           )}
         </div>
         <div aria-hidden="true" />
@@ -150,7 +142,7 @@ export function TrendChartView({
             <span>{model.endLabel}</span>
           </div>
         ) : (
-          // 区切りの枠と同じ幅で並べ、日の目印を、棒の真下に置く。
+          // 区切りの枠と同じ幅で並べ、日の目印を、枠の真下に置く。
           <div
             aria-hidden="true"
             className="mt-2 flex text-xs text-muted-foreground tabular-nums"
@@ -170,17 +162,24 @@ export function TrendChartView({
         aria-hidden="true"
         className={cn(
           "mt-4 flex flex-wrap gap-x-5 gap-y-1.5 text-[13px] text-muted-foreground",
-          model.empty && "invisible",
+          (model.empty || model.form === "line") && "invisible",
         )}
       >
-        <li className="flex items-center gap-2">
-          <span className={cn("size-2.5 rounded-[3px]", ACCENT_FILL)} />
-          {model.texts.accentLegend}
-        </li>
-        <li className="flex items-center gap-2">
-          <span className={cn("size-2.5 rounded-[3px]", REST_FILL)} />
-          {model.texts.restLegend}
-        </li>
+        {model.form === "bars" ? (
+          <>
+            <li className="flex items-center gap-2">
+              <span className={cn("size-2.5 rounded-[3px]", ACCENT_FILL)} />
+              {model.legend.accent}
+            </li>
+            <li className="flex items-center gap-2">
+              <span className={cn("size-2.5 rounded-[3px]", REST_FILL)} />
+              {model.legend.rest}
+            </li>
+          </>
+        ) : (
+          // 折れ線は凡例を出さない。棒のときと同じ高さを残すため、空白の1行を置く。
+          <li>{"\u00a0"}</li>
+        )}
       </ul>
       {!model.empty && (
         // 表は、表示が table なので、sr-only の 1px の大きさを守らない。ブロックの箱で包み、そこで隠す。
@@ -190,16 +189,20 @@ export function TrendChartView({
             <thead>
               <tr>
                 <th scope="col">期間</th>
-                <th scope="col">{model.texts.totalColumn}</th>
-                <th scope="col">{model.texts.accentLegend}</th>
+                {model.texts.headers.map((header) => (
+                  <th key={header} scope="col">
+                    {header}
+                  </th>
+                ))}
               </tr>
             </thead>
             <tbody>
-              {model.bars.map((item) => (
-                <tr key={item.since}>
-                  <th scope="row">{item.label}</th>
-                  <td>{item.total}</td>
-                  <td>{item.accent}</td>
+              {model.buckets.map((bucket) => (
+                <tr key={bucket.since}>
+                  <th scope="row">{bucket.label}</th>
+                  {bucket.cells.map((cell, index) => (
+                    <td key={`${index}-${cell}`}>{cell}</td>
+                  ))}
                 </tr>
               ))}
             </tbody>

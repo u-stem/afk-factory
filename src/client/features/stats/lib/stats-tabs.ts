@@ -1,8 +1,8 @@
 import type { Stats } from "@/client/features/stats/api/stats-api";
 import {
-  type ChartKind,
-  type ChartModel,
-  chartModel,
+  type TrendMetricId,
+  type TrendModel,
+  trendModel,
   trendTitle,
 } from "@/client/features/stats/lib/stats-chart";
 import {
@@ -103,46 +103,76 @@ export type StatsTabView = {
   readonly tiles: readonly StatTile[];
   /** 推移の節の見出し。 */
   readonly chartTitle: string;
-  readonly chart: ChartModel;
+  readonly chart: TrendModel;
   readonly details: DetailColumns;
 };
 
-// タブごとの、大きな数字、棒グラフの種類、明細の組。
+// タブごとの、大きな数字の並びの鍵、大きな数字、明細の組。鍵の並びは、大きな数字の並びと同じである。先頭が、選んでいないときの数になる。
 const TAB_DEFS: Readonly<
   Record<
     SummaryTab,
     {
-      readonly chartKind: ChartKind;
-      readonly tiles: (metrics: Stats["metrics"]) => readonly StatTile[];
+      readonly metrics: readonly [TrendMetricId, ...TrendMetricId[]];
+      readonly tiles: (
+        metrics: Stats["metrics"],
+        series: Stats["series"],
+      ) => readonly StatTile[];
       readonly details: (metrics: Stats["metrics"]) => DetailColumns;
     }
   >
 > = {
   pullRequests: {
-    chartKind: "pullRequests",
+    metrics: [
+      "mergedUntouched",
+      "stoppedRuns",
+      "medianMsInReview",
+      "costUsdPerMerge",
+    ],
     tiles: pullRequestTiles,
     details: pullRequestDetails,
   },
   reviews: {
-    chartKind: "reviews",
+    metrics: ["reviewCount", "costUsdPerReview", "withoutFindings", "withMust"],
     tiles: reviewTiles,
     details: reviewDetails,
   },
 };
 
 /**
+ * 推移に出す数を決める。
+ *
+ * 選んだ数が、開いているタブの大きな数字にあれば、それを使う。ほかのタブの数や、選んでいないときは、先頭の数にする。
+ *
+ * @param tab 開くタブ。
+ * @param chosen 選んでいる数。選んでいなければ undefined。
+ * @returns 推移に出す数の鍵。
+ */
+export function resolveTrendMetric(
+  tab: SummaryTab,
+  chosen: TrendMetricId | undefined,
+): TrendMetricId {
+  const { metrics } = TAB_DEFS[tab];
+  return metrics.find((id) => id === chosen) ?? metrics[0];
+}
+
+/**
  * 「PR」と「レビュー」のタブの本文を作る。2つのタブは、同じ数字を、別の組で見せる。
  *
  * @param tab 開くタブ。
  * @param stats 枠のルートが読んだ数字。
- * @returns 大きな数字、推移の見出しと棒グラフの形、明細。
+ * @param metric 推移に出す数。`resolveTrendMetric` で決めたもの。
+ * @returns 大きな数字、推移の見出しとグラフの形、明細。
  */
-export function statsTabView(tab: SummaryTab, stats: Stats): StatsTabView {
+export function statsTabView(
+  tab: SummaryTab,
+  stats: Stats,
+  metric: TrendMetricId,
+): StatsTabView {
   const def = TAB_DEFS[tab];
   return {
-    tiles: def.tiles(stats.metrics),
+    tiles: def.tiles(stats.metrics, stats.series),
     chartTitle: trendTitle(stats.series.by),
-    chart: chartModel(stats.series, stats.range.until, def.chartKind),
+    chart: trendModel(stats.series, stats.range.until, metric),
     details: def.details(stats.metrics),
   };
 }

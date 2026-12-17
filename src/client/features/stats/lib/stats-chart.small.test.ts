@@ -2,13 +2,21 @@ import { describe, expect, test } from "bun:test";
 
 import {
   bucket,
+  metricsBucket,
   reviewBucket,
+  reviewMetrics,
 } from "@/client/features/stats/lib/metrics.test-support";
 import {
-  chartModel,
+  axisScale,
   MIN_CHART_TOP,
   niceTop,
+  parseTrendMetric,
+  TREND_METRIC_IDS,
+  trendFormOf,
+  trendMetricChangeHandler,
+  trendModel,
   trendTitle,
+  trendValues,
 } from "@/client/features/stats/lib/stats-chart";
 import type { MetricsSeries } from "@/shared/api-types";
 
@@ -32,6 +40,30 @@ const WEEKS: MetricsSeries = {
 
 const TODAY = "2026-12-13";
 
+// 何も数えていない区切り。時間も費用も出せず、実行も始めていない。
+const NOTHING: MetricsSeries = {
+  by: "day",
+  buckets: [metricsBucket("2026-12-13", "2026-12-13")],
+};
+
+function barsOf(
+  series: MetricsSeries,
+  metric: Parameters<typeof trendModel>[2],
+) {
+  const model = trendModel(series, TODAY, metric);
+  if (model.form !== "bars") throw new Error("Expected bars");
+  return model;
+}
+
+function lineOf(
+  series: MetricsSeries,
+  metric: Parameters<typeof trendModel>[2],
+) {
+  const model = trendModel(series, TODAY, metric);
+  if (model.form !== "line") throw new Error("Expected a line");
+  return model;
+}
+
 describe("niceTop", () => {
   test.each([
     ["nothing", 0, 4],
@@ -49,6 +81,105 @@ describe("niceTop", () => {
   });
 });
 
+describe("axisScale of counts", () => {
+  test("uses the nice top of the tallest bar", () => {
+    expect(axisScale("count", 9)).toEqual({
+      top: 10,
+      middle: 5,
+      labels: { top: "10", middle: "5", zero: "0" },
+    });
+  });
+
+  test("keeps the minimum top while nothing is counted", () => {
+    expect(axisScale("count", 0).top).toBe(MIN_CHART_TOP);
+  });
+});
+
+describe("axisScale of dollars", () => {
+  test.each([
+    ["nothing", 0, 0.4, "$0.40", "$0.20"],
+    ["the minimum", 0.4, 0.4, "$0.40", "$0.20"],
+    ["just above the minimum", 0.41, 0.5, "$0.50", "$0.25"],
+    ["five tenths", 0.5, 0.5, "$0.50", "$0.25"],
+    ["just above five tenths", 0.51, 1, "$1", "$0.50"],
+    ["one", 1, 1, "$1", "$0.50"],
+    ["one and a half", 1.5, 2, "$2", "$1"],
+    ["two thirty-one", 2.314, 4, "$4", "$2"],
+    ["four and a half", 4.5, 5, "$5", "$2.50"],
+    ["just above five", 5.1, 10, "$10", "$5"],
+    ["twelve", 12, 20, "$20", "$10"],
+  ])("tops %s", (_case, max, top, topLabel, middleLabel) => {
+    const scale = axisScale("usd", max);
+    expect([scale.top, scale.labels.top, scale.labels.middle]).toEqual([
+      top,
+      topLabel,
+      middleLabel,
+    ]);
+  });
+
+  test("halves the top for the middle", () => {
+    expect(axisScale("usd", 4.5).middle).toBe(2.5);
+  });
+
+  test("writes the dollar sign on zero", () => {
+    expect(axisScale("usd", 1).labels.zero).toBe("$0");
+  });
+});
+
+describe("axisScale of durations", () => {
+  const MINUTE = 60_000;
+  const HOUR = 60 * MINUTE;
+  const DAY = 24 * HOUR;
+
+  test("uses minutes with the minimum top while nothing is measured", () => {
+    expect(axisScale("duration", 0)).toEqual({
+      top: 10 * MINUTE,
+      middle: 5 * MINUTE,
+      labels: { top: "10分", middle: "5分", zero: "0" },
+    });
+  });
+
+  test("tops forty-five minutes at fifty minutes", () => {
+    expect(axisScale("duration", 45 * MINUTE).labels.top).toBe("50分");
+  });
+
+  test("keeps fifty minutes in minutes", () => {
+    expect(axisScale("duration", 50 * MINUTE).labels.top).toBe("50分");
+  });
+
+  test("moves to hours just above fifty minutes", () => {
+    expect(axisScale("duration", 51 * MINUTE)).toEqual({
+      top: HOUR,
+      middle: HOUR / 2,
+      labels: { top: "1時間", middle: "0.5時間", zero: "0" },
+    });
+  });
+
+  test("tops ninety minutes at two hours", () => {
+    expect(axisScale("duration", 90 * MINUTE).labels).toEqual({
+      top: "2時間",
+      middle: "1時間",
+      zero: "0",
+    });
+  });
+
+  test("keeps twenty hours in hours", () => {
+    expect(axisScale("duration", 20 * HOUR).labels.top).toBe("20時間");
+  });
+
+  test("moves to days just above twenty hours", () => {
+    expect(axisScale("duration", 21 * HOUR)).toEqual({
+      top: DAY,
+      middle: DAY / 2,
+      labels: { top: "1日", middle: "0.5日", zero: "0" },
+    });
+  });
+
+  test("tops three days at four days", () => {
+    expect(axisScale("duration", 3 * DAY).labels.top).toBe("4日");
+  });
+});
+
 describe("trendTitle", () => {
   test.each([
     ["day", "日ごとの推移"],
@@ -58,48 +189,84 @@ describe("trendTitle", () => {
   });
 });
 
-describe("chartModel", () => {
+describe("parseTrendMetric", () => {
+  test("reads a known id", () => {
+    expect(parseTrendMetric("costUsdPerMerge")).toBe("costUsdPerMerge");
+  });
+
+  test("refuses an unknown id", () => {
+    expect(parseTrendMetric("nope")).toBeUndefined();
+  });
+
+  test("knows the eight numbers of the two tabs", () => {
+    expect(TREND_METRIC_IDS).toHaveLength(8);
+  });
+});
+
+describe("trendMetricChangeHandler", () => {
+  test("passes a known id on", () => {
+    const chosen: string[] = [];
+    trendMetricChangeHandler((metric) => chosen.push(metric))("withMust");
+    expect(chosen).toEqual(["withMust"]);
+  });
+
+  test("does nothing for an unknown value", () => {
+    const chosen: string[] = [];
+    trendMetricChangeHandler((metric) => chosen.push(metric))("nope");
+    expect(chosen).toEqual([]);
+  });
+});
+
+describe("trendFormOf", () => {
+  test.each([
+    ["mergedUntouched", "bars"],
+    ["stoppedRuns", "bars"],
+    ["medianMsInReview", "line"],
+    ["costUsdPerMerge", "line"],
+    ["reviewCount", "bars"],
+    ["costUsdPerReview", "line"],
+    ["withoutFindings", "bars"],
+    ["withMust", "bars"],
+  ] as const)("draws %s as %s", (metric, form) => {
+    expect(trendFormOf(metric)).toBe(form);
+  });
+});
+
+describe("trendModel of the untouched merges", () => {
   test("keeps the order of the buckets, oldest first", () => {
     expect(
-      chartModel(DAYS, TODAY, "pullRequests").bars.map((bar) => bar.since),
+      trendModel(DAYS, TODAY, "mergedUntouched").buckets.map((b) => b.since),
     ).toEqual(["2026-12-11", "2026-12-12", "2026-12-13"]);
   });
 
+  test("draws bars", () => {
+    expect(trendModel(DAYS, TODAY, "mergedUntouched").form).toBe("bars");
+  });
+
   test("uses the minimum top while the tallest bar is lower", () => {
-    expect(chartModel(DAYS, TODAY, "pullRequests").top).toBe(MIN_CHART_TOP);
+    expect(barsOf(DAYS, "mergedUntouched").axis.top).toBe(MIN_CHART_TOP);
   });
 
   test("lets the tallest bar set the top once it passes the minimum", () => {
-    expect(chartModel(WEEKS, TODAY, "pullRequests").top).toBe(8);
+    expect(barsOf(WEEKS, "mergedUntouched").axis.top).toBe(8);
   });
 
   test("puts the middle line at half of the top", () => {
-    expect(chartModel(WEEKS, TODAY, "pullRequests").middle).toBe(4);
-  });
-
-  test("rounds the top up to a number that halves evenly", () => {
-    const tall: MetricsSeries = {
-      by: "day",
-      buckets: [bucket("2026-12-13", "2026-12-13", 9, 6)],
-    };
-    expect([
-      chartModel(tall, TODAY, "pullRequests").top,
-      chartModel(tall, TODAY, "pullRequests").middle,
-    ]).toEqual([10, 5]);
+    expect(barsOf(WEEKS, "mergedUntouched").axis.middle).toBe(4);
   });
 
   test("splits a bar into the untouched part and the rest", () => {
-    const bar = chartModel(DAYS, TODAY, "pullRequests").bars[1];
+    const bar = barsOf(DAYS, "mergedUntouched").bars[1];
     expect([bar?.accent, bar?.rest]).toEqual([2, 1]);
   });
 
   test("sizes the parts against the top", () => {
-    const bar = chartModel(DAYS, TODAY, "pullRequests").bars[1];
+    const bar = barsOf(DAYS, "mergedUntouched").bars[1];
     expect([bar?.accentPercent, bar?.restPercent]).toEqual([50, 25]);
   });
 
   test("draws a bucket without pull requests as no bar", () => {
-    const bar = chartModel(DAYS, TODAY, "pullRequests").bars[0];
+    const bar = barsOf(DAYS, "mergedUntouched").bars[0];
     expect([bar?.total, bar?.accentPercent, bar?.restPercent]).toEqual([
       0, 0, 0,
     ]);
@@ -110,23 +277,66 @@ describe("chartModel", () => {
       by: "day",
       buckets: [bucket("2026-12-13", "2026-12-13", 1, 2)],
     };
-    expect(chartModel(odd, TODAY, "pullRequests").bars[0]?.rest).toBe(0);
+    expect(barsOf(odd, "mergedUntouched").bars[0]?.rest).toBe(0);
   });
 
-  test("writes what a bar shows for the readout", () => {
-    expect(chartModel(DAYS, TODAY, "pullRequests").bars[1]?.summary).toBe(
-      "終わった PR 3、うち人の手を入れずにマージ 2",
+  test("writes the two lines of the tooltip", () => {
+    expect(
+      trendModel(DAYS, TODAY, "mergedUntouched").buckets[1]?.lines,
+    ).toEqual([
+      { name: "終わった PR", value: "3" },
+      { name: "人の手を入れずにマージ", value: "2" },
+    ]);
+  });
+
+  test("writes the spoken line of a bucket with the label and the lines", () => {
+    expect(trendModel(DAYS, TODAY, "mergedUntouched").buckets[1]?.spoken).toBe(
+      "12月12日、終わった PR 3、人の手を入れずにマージ 2",
     );
   });
 
-  test("writes a readout for a bucket without pull requests too", () => {
-    expect(chartModel(DAYS, TODAY, "pullRequests").bars[0]?.summary).toBe(
-      "終わった PR 0、うち人の手を入れずにマージ 0",
-    );
+  test("writes the cells of the hidden table", () => {
+    expect(
+      trendModel(DAYS, TODAY, "mergedUntouched").buckets[1]?.cells,
+    ).toEqual(["3", "2"]);
   });
 
+  test("names the columns of the hidden table", () => {
+    expect(trendModel(DAYS, TODAY, "mergedUntouched").texts.headers).toEqual([
+      "終わった PR",
+      "人の手を入れずにマージ",
+    ]);
+  });
+
+  test("names the two parts in the legend", () => {
+    expect(barsOf(DAYS, "mergedUntouched").legend).toEqual({
+      accent: "人の手を入れずにマージ",
+      rest: "そのほかの終わった PR",
+    });
+  });
+
+  test("is empty when no pull request ended in any bucket", () => {
+    const none: MetricsSeries = {
+      by: "day",
+      buckets: [bucket("2026-12-13", "2026-12-13", 0, 0)],
+    };
+    expect(trendModel(none, TODAY, "mergedUntouched").empty).toBe(true);
+  });
+
+  test("is not empty when a pull request ended", () => {
+    expect(trendModel(DAYS, TODAY, "mergedUntouched").empty).toBe(false);
+  });
+
+  test("says that no pull request ended when it is empty", () => {
+    expect(trendModel(DAYS, TODAY, "mergedUntouched").texts.empty).toBe(
+      "この期間に終わった PR はありません。",
+    );
+  });
+});
+
+describe("trendModel of the days", () => {
   test("labels every day of a short series of days", () => {
-    expect(chartModel(DAYS, TODAY, "pullRequests").dayLabels).toEqual([
+    expect(trendModel(DAYS, TODAY, "mergedUntouched").dayLabels).toEqual([
       "12月11日",
       "12",
       "13",
@@ -143,7 +353,7 @@ describe("chartModel", () => {
         bucket("2026-12-02", "2026-12-02", 0, 0),
       ],
     };
-    expect(chartModel(across, TODAY, "pullRequests").dayLabels).toEqual([
+    expect(trendModel(across, TODAY, "mergedUntouched").dayLabels).toEqual([
       "11月29日",
       "30",
       "12月1日",
@@ -159,18 +369,18 @@ describe("chartModel", () => {
         bucket("2026-01-01", "2026-01-01", 0, 0),
       ],
     };
-    expect(chartModel(across, TODAY, "pullRequests").dayLabels).toEqual([
+    expect(trendModel(across, TODAY, "mergedUntouched").dayLabels).toEqual([
       "12月31日",
       "1月1日",
     ]);
   });
 
-  test("keeps the year in the readout of a day in another year", () => {
+  test("keeps the year in the tooltip of a day in another year", () => {
     const across: MetricsSeries = {
       by: "day",
       buckets: [bucket("2025-12-31", "2025-12-31", 0, 0)],
     };
-    expect(chartModel(across, TODAY, "pullRequests").bars[0]?.label).toBe(
+    expect(trendModel(across, TODAY, "mergedUntouched").buckets[0]?.label).toBe(
       "2025年12月31日",
     );
   });
@@ -182,33 +392,25 @@ describe("chartModel", () => {
         bucket(`2026-12-0${index + 1}`, `2026-12-0${index + 1}`, 0, 0),
       ),
     };
-    expect(chartModel(long, TODAY, "pullRequests").dayLabels).toBeUndefined();
+    expect(
+      trendModel(long, TODAY, "mergedUntouched").dayLabels,
+    ).toBeUndefined();
   });
 
   test("labels only the ends of a series of weeks", () => {
-    expect(chartModel(WEEKS, TODAY, "pullRequests").dayLabels).toBeUndefined();
-  });
-
-  test("is empty when no pull request ended in any bucket", () => {
-    const none: MetricsSeries = {
-      by: "day",
-      buckets: [bucket("2026-12-13", "2026-12-13", 0, 0)],
-    };
-    expect(chartModel(none, TODAY, "pullRequests").empty).toBe(true);
-  });
-
-  test("is not empty when a pull request ended", () => {
-    expect(chartModel(DAYS, TODAY, "pullRequests").empty).toBe(false);
+    expect(
+      trendModel(WEEKS, TODAY, "mergedUntouched").dayLabels,
+    ).toBeUndefined();
   });
 
   test("names a day bucket by its day", () => {
-    expect(chartModel(DAYS, TODAY, "pullRequests").bars[1]?.label).toBe(
+    expect(trendModel(DAYS, TODAY, "mergedUntouched").buckets[1]?.label).toBe(
       "12月12日",
     );
   });
 
   test("names a week bucket by both ends", () => {
-    expect(chartModel(WEEKS, TODAY, "pullRequests").bars[1]?.label).toBe(
+    expect(trendModel(WEEKS, TODAY, "mergedUntouched").buckets[1]?.label).toBe(
       "11月30日〜12月6日",
     );
   });
@@ -218,13 +420,13 @@ describe("chartModel", () => {
       by: "week",
       buckets: [bucket("2026-12-13", "2026-12-13", 1, 1)],
     };
-    expect(chartModel(short, TODAY, "pullRequests").bars[0]?.label).toBe(
+    expect(trendModel(short, TODAY, "mergedUntouched").buckets[0]?.label).toBe(
       "12月13日",
     );
   });
 
   test("labels the ends of the chart with the first and last day", () => {
-    const model = chartModel(WEEKS, TODAY, "pullRequests");
+    const model = trendModel(WEEKS, TODAY, "mergedUntouched");
     expect([model.startLabel, model.endLabel]).toEqual([
       "11月23日",
       "12月13日",
@@ -236,9 +438,217 @@ describe("chartModel", () => {
       by: "day",
       buckets: [bucket("2025-12-31", "2025-12-31", 1, 1)],
     };
-    expect(chartModel(old, TODAY, "pullRequests").startLabel).toBe(
+    expect(trendModel(old, TODAY, "mergedUntouched").startLabel).toBe(
       "2025年12月31日",
     );
+  });
+
+  test("has no buckets and no labels without buckets", () => {
+    const model = trendModel(
+      { by: "day", buckets: [] },
+      TODAY,
+      "mergedUntouched",
+    );
+    expect([model.buckets, model.startLabel, model.endLabel]).toEqual([
+      [],
+      "",
+      "",
+    ]);
+  });
+});
+
+describe("trendModel of the stopped runs", () => {
+  const series: MetricsSeries = {
+    by: "day",
+    buckets: [
+      metricsBucket("2026-12-12", "2026-12-12", {
+        stoppedRuns: { numerator: 1, denominator: 3 },
+      }),
+      metricsBucket("2026-12-13", "2026-12-13", {
+        stoppedRuns: { numerator: 0, denominator: 0 },
+      }),
+    ],
+  };
+
+  test("sizes a bar by the runs that started", () => {
+    expect(barsOf(series, "stoppedRuns").bars.map((bar) => bar.total)).toEqual([
+      3, 0,
+    ]);
+  });
+
+  test("puts the runs that stopped in the accent part", () => {
+    const bar = barsOf(series, "stoppedRuns").bars[0];
+    expect([bar?.accent, bar?.rest]).toEqual([1, 2]);
+  });
+
+  test("writes the two lines of the tooltip", () => {
+    expect(trendModel(series, TODAY, "stoppedRuns").buckets[0]?.lines).toEqual([
+      { name: "始めた実行", value: "3" },
+      { name: "止まった実行", value: "1" },
+    ]);
+  });
+
+  test("names the part that did not stop in the legend", () => {
+    expect(barsOf(series, "stoppedRuns").legend.rest).toBe("そのほかの実行");
+  });
+
+  test("is empty when no run started", () => {
+    expect(trendModel(NOTHING, TODAY, "stoppedRuns").empty).toBe(true);
+  });
+
+  test("says that no run started when it is empty", () => {
+    expect(trendModel(DAYS, TODAY, "stoppedRuns").texts.empty).toBe(
+      "この期間に始めた実行はありません。",
+    );
+  });
+});
+
+describe("trendModel of the time in review", () => {
+  const MINUTE = 60_000;
+  const series: MetricsSeries = {
+    by: "day",
+    buckets: [
+      metricsBucket("2026-12-11", "2026-12-11", {
+        medianMsInReview: 30 * MINUTE,
+      }),
+      metricsBucket("2026-12-12", "2026-12-12", { medianMsInReview: null }),
+      metricsBucket("2026-12-13", "2026-12-13", {
+        medianMsInReview: 90 * MINUTE,
+      }),
+    ],
+  };
+
+  test("draws a line", () => {
+    expect(trendModel(series, TODAY, "medianMsInReview").form).toBe("line");
+  });
+
+  test("tops the axis at the nice top of the longest median", () => {
+    expect(trendModel(series, TODAY, "medianMsInReview").axis.labels.top).toBe(
+      "2時間",
+    );
+  });
+
+  test("puts a point where there is a median and leaves a gap where there is none", () => {
+    expect(
+      lineOf(series, "medianMsInReview").points.map(
+        (point) => point === undefined,
+      ),
+    ).toEqual([false, true, false]);
+  });
+
+  test("splits the line at the gap", () => {
+    expect(lineOf(series, "medianMsInReview").segments).toHaveLength(2);
+  });
+
+  test("writes the median as a duration", () => {
+    expect(
+      trendModel(series, TODAY, "medianMsInReview").buckets[0]?.lines,
+    ).toEqual([{ name: "確認待ちの時間の中央値", value: "30 分" }]);
+  });
+
+  test("writes a dash for a bucket without a median", () => {
+    expect(
+      trendModel(series, TODAY, "medianMsInReview").buckets[1]?.lines,
+    ).toEqual([{ name: "確認待ちの時間の中央値", value: "—" }]);
+  });
+
+  test("gives one column in the hidden table", () => {
+    expect(trendModel(series, TODAY, "medianMsInReview").texts.headers).toEqual(
+      ["確認待ちの時間の中央値"],
+    );
+  });
+
+  test("gives one cell per bucket in the hidden table", () => {
+    expect(
+      trendModel(series, TODAY, "medianMsInReview").buckets[2]?.cells,
+    ).toEqual(["1 時間 30 分"]);
+  });
+
+  test("is empty when no median could be given", () => {
+    expect(trendModel(NOTHING, TODAY, "medianMsInReview").empty).toBe(true);
+  });
+
+  test("is not empty when one median could be given", () => {
+    expect(trendModel(series, TODAY, "medianMsInReview").empty).toBe(false);
+  });
+
+  test("says that no time could be measured when it is empty", () => {
+    expect(trendModel(DAYS, TODAY, "medianMsInReview").texts.empty).toBe(
+      "この期間に確認待ちの時間を測れた PR はありません。",
+    );
+  });
+});
+
+describe("trendModel of the cost per merge", () => {
+  const series: MetricsSeries = {
+    by: "day",
+    buckets: [
+      metricsBucket("2026-12-12", "2026-12-12", {
+        costUsdPerMerge: 2.314,
+        mergedCount: 3,
+      }),
+      metricsBucket("2026-12-13", "2026-12-13", {
+        costUsdPerMerge: null,
+        mergedCount: 0,
+      }),
+    ],
+  };
+
+  test("draws a line", () => {
+    expect(trendModel(series, TODAY, "costUsdPerMerge").form).toBe("line");
+  });
+
+  test("tops the axis in dollars", () => {
+    expect(trendModel(series, TODAY, "costUsdPerMerge").axis.labels.top).toBe(
+      "$4",
+    );
+  });
+
+  test("writes the cost and the merges that it was divided by", () => {
+    expect(
+      trendModel(series, TODAY, "costUsdPerMerge").buckets[0]?.lines,
+    ).toEqual([
+      { name: "マージ1件あたりの費用", value: "$2.31" },
+      { name: "マージ", value: "3 件" },
+    ]);
+  });
+
+  test("writes a dash for the cost of a bucket without merges", () => {
+    expect(
+      trendModel(series, TODAY, "costUsdPerMerge").buckets[1]?.lines,
+    ).toEqual([
+      { name: "マージ1件あたりの費用", value: "—" },
+      { name: "マージ", value: "0 件" },
+    ]);
+  });
+
+  test("gives two columns in the hidden table", () => {
+    expect(trendModel(series, TODAY, "costUsdPerMerge").texts.headers).toEqual([
+      "マージ1件あたりの費用",
+      "マージ",
+    ]);
+  });
+
+  test("gives two cells per bucket in the hidden table", () => {
+    expect(
+      trendModel(series, TODAY, "costUsdPerMerge").buckets[0]?.cells,
+    ).toEqual(["$2.31", "3 件"]);
+  });
+
+  test("puts a lone point on the line as a segment of one", () => {
+    expect(
+      lineOf(series, "costUsdPerMerge").segments.map((s) => s.length),
+    ).toEqual([1]);
+  });
+
+  test("keeps a cost of zero as a point on the bottom", () => {
+    const zero: MetricsSeries = {
+      by: "day",
+      buckets: [
+        metricsBucket("2026-12-13", "2026-12-13", { costUsdPerMerge: 0 }),
+      ],
+    };
+    expect(lineOf(zero, "costUsdPerMerge").points[0]?.y).toBe(100);
   });
 });
 
@@ -251,20 +661,20 @@ const REVIEW_DAYS: MetricsSeries = {
   ],
 };
 
-describe("chartModel of the reviews", () => {
+describe("trendModel of the review count", () => {
   test("sizes a bar by the number of reviews", () => {
     expect(
-      chartModel(REVIEW_DAYS, TODAY, "reviews").bars.map((bar) => bar.total),
+      barsOf(REVIEW_DAYS, "reviewCount").bars.map((bar) => bar.total),
     ).toEqual([0, 5, 1]);
   });
 
   test("splits a bar into the reviews that ran code and the rest", () => {
-    const bar = chartModel(REVIEW_DAYS, TODAY, "reviews").bars[1];
+    const bar = barsOf(REVIEW_DAYS, "reviewCount").bars[1];
     expect([bar?.accent, bar?.rest]).toEqual([2, 3]);
   });
 
   test("sizes the parts against the top", () => {
-    const bar = chartModel(REVIEW_DAYS, TODAY, "reviews").bars[1];
+    const bar = barsOf(REVIEW_DAYS, "reviewCount").bars[1];
     expect([bar?.accentPercent, bar?.restPercent]).toEqual([
       (2 / 6) * 100,
       (3 / 6) * 100,
@@ -272,72 +682,199 @@ describe("chartModel of the reviews", () => {
   });
 
   test("lets the tallest bar of reviews set the top", () => {
-    expect(chartModel(REVIEW_DAYS, TODAY, "reviews").top).toBe(6);
+    expect(barsOf(REVIEW_DAYS, "reviewCount").axis.top).toBe(6);
   });
 
-  test("writes what a bar shows for the readout", () => {
-    expect(chartModel(REVIEW_DAYS, TODAY, "reviews").bars[1]?.summary).toBe(
-      "レビュー 5、うちコードを動かしたレビュー 2",
-    );
+  test("writes the two lines of the tooltip", () => {
+    expect(
+      trendModel(REVIEW_DAYS, TODAY, "reviewCount").buckets[1]?.lines,
+    ).toEqual([
+      { name: "レビュー", value: "5" },
+      { name: "コードを動かしたレビュー", value: "2" },
+    ]);
   });
 
   test("is empty when no review ran in any bucket", () => {
     expect(
-      chartModel(
+      trendModel(
         {
           by: "day",
           buckets: [reviewBucket("2026-12-13", "2026-12-13", 0, 0)],
         },
         TODAY,
-        "reviews",
+        "reviewCount",
       ).empty,
     ).toBe(true);
   });
 
-  test("is not empty when a review ran, whatever the pull requests were", () => {
-    expect(chartModel(REVIEW_DAYS, TODAY, "reviews").empty).toBe(false);
-  });
-
   test("ignores the pull requests of a bucket", () => {
-    expect(chartModel(DAYS, TODAY, "reviews").empty).toBe(true);
+    expect(trendModel(DAYS, TODAY, "reviewCount").empty).toBe(true);
   });
 
-  test("names the two parts in the legend", () => {
-    const { texts } = chartModel(REVIEW_DAYS, TODAY, "reviews");
-    expect([texts.accentLegend, texts.restLegend]).toEqual([
-      "コードを動かしたレビュー",
-      "読むだけのレビュー",
-    ]);
+  test("names the part that only reads in the legend", () => {
+    expect(barsOf(REVIEW_DAYS, "reviewCount").legend).toEqual({
+      accent: "コードを動かしたレビュー",
+      rest: "読むだけのレビュー",
+    });
   });
 
   test("says that there were no reviews when it is empty", () => {
-    expect(chartModel(DAYS, TODAY, "reviews").texts.empty).toBe(
+    expect(trendModel(DAYS, TODAY, "reviewCount").texts.empty).toBe(
       "この期間にレビューはありません。",
+    );
+  });
+
+  test("names the hidden table after the reviews", () => {
+    expect(trendModel(DAYS, TODAY, "reviewCount").texts.caption).toBe(
+      "区切りごとのレビューの数",
     );
   });
 });
 
-describe("chartModel of the pull requests", () => {
-  test("names the two parts in the legend", () => {
-    const { texts } = chartModel(DAYS, TODAY, "pullRequests");
-    expect([texts.accentLegend, texts.restLegend]).toEqual([
-      "人の手を入れずにマージ",
-      "そのほかの終わった PR",
+describe("trendModel of the cost per review", () => {
+  const series: MetricsSeries = {
+    by: "day",
+    buckets: [
+      metricsBucket("2026-12-12", "2026-12-12", {
+        reviews: reviewMetrics({ count: 4, costUsdPerReview: 0.42 }),
+      }),
+      metricsBucket("2026-12-13", "2026-12-13", {
+        reviews: reviewMetrics({ count: 0, costUsdPerReview: null }),
+      }),
+    ],
+  };
+
+  test("draws a line", () => {
+    expect(trendModel(series, TODAY, "costUsdPerReview").form).toBe("line");
+  });
+
+  test("writes the cost and the number of reviews", () => {
+    expect(
+      trendModel(series, TODAY, "costUsdPerReview").buckets[0]?.lines,
+    ).toEqual([
+      { name: "レビュー1回あたりの費用", value: "$0.42" },
+      { name: "レビュー", value: "4 回" },
     ]);
   });
 
-  test("ignores the reviews of a bucket", () => {
-    expect(chartModel(REVIEW_DAYS, TODAY, "pullRequests").empty).toBe(true);
+  test("tops the axis at fifty cents", () => {
+    expect(trendModel(series, TODAY, "costUsdPerReview").axis.labels.top).toBe(
+      "$0.50",
+    );
+  });
+
+  test("is empty when no cost could be given", () => {
+    expect(trendModel(REVIEW_DAYS, TODAY, "costUsdPerReview").empty).toBe(true);
   });
 });
 
-describe("chartModel without buckets", () => {
-  test("has no bars and no labels", () => {
-    const model = chartModel({ by: "day", buckets: [] }, TODAY, "pullRequests");
-    expect([model.bars, model.startLabel, model.endLabel]).toEqual([
-      [],
-      "",
-      "",
+describe("trendModel of the reviews without findings", () => {
+  const series: MetricsSeries = {
+    by: "day",
+    buckets: [
+      metricsBucket("2026-12-12", "2026-12-12", {
+        reviews: reviewMetrics({
+          withoutFindings: { numerator: 2, denominator: 3 },
+        }),
+      }),
+      metricsBucket("2026-12-13", "2026-12-13", {}),
+    ],
+  };
+
+  test("sizes a bar by the reviews whose findings were counted", () => {
+    expect(
+      barsOf(series, "withoutFindings").bars.map((bar) => bar.total),
+    ).toEqual([3, 0]);
+  });
+
+  test("puts the reviews without findings in the accent part", () => {
+    const bar = barsOf(series, "withoutFindings").bars[0];
+    expect([bar?.accent, bar?.rest]).toEqual([2, 1]);
+  });
+
+  test("writes the two lines of the tooltip", () => {
+    expect(
+      trendModel(series, TODAY, "withoutFindings").buckets[0]?.lines,
+    ).toEqual([
+      { name: "指摘を数えたレビュー", value: "3" },
+      { name: "指摘のないレビュー", value: "2" },
     ]);
+  });
+
+  test("names the part with findings in the legend", () => {
+    expect(barsOf(series, "withoutFindings").legend.rest).toBe(
+      "指摘のあるレビュー",
+    );
+  });
+
+  test("says that no review was counted when it is empty", () => {
+    expect(trendModel(DAYS, TODAY, "withoutFindings").texts.empty).toBe(
+      "この期間に指摘を数えたレビューはありません。",
+    );
+  });
+});
+
+describe("trendModel of the reviews with a MUST", () => {
+  const series: MetricsSeries = {
+    by: "day",
+    buckets: [
+      metricsBucket("2026-12-13", "2026-12-13", {
+        reviews: reviewMetrics({ withMust: { numerator: 1, denominator: 4 } }),
+      }),
+    ],
+  };
+
+  test("writes the two lines of the tooltip", () => {
+    expect(trendModel(series, TODAY, "withMust").buckets[0]?.lines).toEqual([
+      { name: "指摘を数えたレビュー", value: "4" },
+      { name: "MUST のあるレビュー", value: "1" },
+    ]);
+  });
+
+  test("names the part without a MUST in the legend", () => {
+    expect(barsOf(series, "withMust").legend.rest).toBe("MUST のないレビュー");
+  });
+
+  test("is empty when no review was counted", () => {
+    expect(trendModel(DAYS, TODAY, "withMust").empty).toBe(true);
+  });
+});
+
+describe("trendValues", () => {
+  test("gives the height of a bar for a count", () => {
+    expect(trendValues(DAYS, "mergedUntouched")).toEqual([0, 3, 1]);
+  });
+
+  test("gives the denominator for a ratio", () => {
+    expect(
+      trendValues(
+        {
+          by: "day",
+          buckets: [
+            metricsBucket("2026-12-13", "2026-12-13", {
+              stoppedRuns: { numerator: 1, denominator: 5 },
+            }),
+          ],
+        },
+        "stoppedRuns",
+      ),
+    ).toEqual([5]);
+  });
+
+  test("gives the value of a line with nulls for the gaps", () => {
+    expect(
+      trendValues(
+        {
+          by: "day",
+          buckets: [
+            metricsBucket("2026-12-12", "2026-12-12", { costUsdPerMerge: 1.5 }),
+            metricsBucket("2026-12-13", "2026-12-13", {
+              costUsdPerMerge: null,
+            }),
+          ],
+        },
+        "costUsdPerMerge",
+      ),
+    ).toEqual([1.5, null]);
   });
 });

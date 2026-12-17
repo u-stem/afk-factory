@@ -334,3 +334,23 @@ export function reviewBucket(
     }),
   };
 }
+
+/** 区切り1つ。何も数えていない形から、決めたいものだけを替える。 */
+export function metricsBucket(
+  since: string,
+  until: string,
+  overrides: Partial<Metrics> = {},
+): MetricsSeries["buckets"][number] {
+  return {
+    since,
+    until,
+    metrics: withoutBreakdown({ ...emptyMetrics(), ...overrides }),
+  };
+}
+
+/** レビューの数字の見本。何も数えていない形から、決めたいものだけを替える。 */
+export function reviewMetrics(
+  overrides: Partial<Metrics["reviews"]> = {},
+): Metrics["reviews"] {
+  return { ...emptyMetrics().reviews, ...overrides };
+}

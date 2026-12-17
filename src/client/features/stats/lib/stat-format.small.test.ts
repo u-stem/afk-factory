@@ -8,6 +8,7 @@ import {
   ratioRowText,
   ratioTile,
   usdText,
+  valueText,
 } from "@/client/features/stats/lib/stat-format";
 
 const MINUTE = 60_000;
@@ -151,5 +152,24 @@ describe("averageText", () => {
     ["a whole average", 2, "2.0"],
   ])("writes %s", (_case, average, text) => {
     expect(averageText(average)).toBe(text);
+  });
+});
+
+describe("valueText", () => {
+  test("joins the amount and the unit without a space of its own", () => {
+    expect(
+      valueText([
+        { text: "3", kind: "amount" },
+        { text: " / 4", kind: "unit" },
+      ]),
+    ).toBe("3 / 4");
+  });
+
+  test("joins the parts of a duration", () => {
+    expect(valueText(durationParts(90 * MINUTE))).toBe("1時間30分");
+  });
+
+  test("keeps the dash of a number that cannot be given", () => {
+    expect(valueText(NO_VALUE)).toBe("—");
   });
 });

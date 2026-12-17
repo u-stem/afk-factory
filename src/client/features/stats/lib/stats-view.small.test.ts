@@ -1,19 +1,37 @@
 import { describe, expect, test } from "bun:test";
 
 import {
+  bucket,
   emptyMetrics,
   metrics,
+  metricsBucket,
   prePrReviewMetrics,
+  reviewBucket,
 } from "@/client/features/stats/lib/metrics.test-support";
 import { NO_VALUE } from "@/client/features/stats/lib/stat-format";
 import {
   type DetailColumns,
   pullRequestDetails,
-  pullRequestTiles,
+  pullRequestTiles as buildPullRequestTiles,
   reviewDetails,
-  reviewTiles,
+  reviewTiles as buildReviewTiles,
+  tileName,
 } from "@/client/features/stats/lib/stats-view";
-import type { Metrics } from "@/shared/api-types";
+import type { Metrics, MetricsSeries } from "@/shared/api-types";
+
+// 区切りは、大きな数字の値には関わらない。値の試験は区切りのない並びで行い、小さな推移の試験だけが並びを渡す。
+const NO_BUCKETS: MetricsSeries = { by: "day", buckets: [] };
+
+function pullRequestTiles(
+  metrics: Metrics,
+  series: MetricsSeries = NO_BUCKETS,
+) {
+  return buildPullRequestTiles(metrics, series);
+}
+
+function reviewTiles(metrics: Metrics, series: MetricsSeries = NO_BUCKETS) {
+  return buildReviewTiles(metrics, series);
+}
 
 function textOf(value: readonly { readonly text: string }[]): string {
   return value.map((part) => part.text).join("");
@@ -653,5 +671,105 @@ describe("reviewDetails of the pre-PR reviews", () => {
     ).map((one) => one.id);
 
     expect(new Set(ids).size).toBe(ids.length);
+  });
+});
+
+describe("the small trend of the pull request tiles", () => {
+  const days: MetricsSeries = {
+    by: "day",
+    buckets: [
+      bucket("2026-12-11", "2026-12-11", 2, 1),
+      bucket("2026-12-12", "2026-12-12", 4, 2),
+      bucket("2026-12-13", "2026-12-13", 0, 0),
+    ],
+  };
+
+  test("draws the untouched merges as mini bars of the finished pull requests", () => {
+    expect(pullRequestTiles(metrics(), days)[0]?.sparkline).toEqual({
+      form: "bars",
+      heights: [50, 100, 0],
+    });
+  });
+
+  test("draws the stopped runs as mini bars of the runs that started", () => {
+    expect(pullRequestTiles(metrics(), days)[1]?.sparkline?.form).toBe("bars");
+  });
+
+  test("draws the median time in review as a line", () => {
+    expect(pullRequestTiles(metrics(), days)[2]?.sparkline?.form).toBe("line");
+  });
+
+  test("draws the cost per merge as a line", () => {
+    expect(pullRequestTiles(metrics(), days)[3]?.sparkline?.form).toBe("line");
+  });
+
+  test("draws nothing under a tile with fewer than two buckets that have a value", () => {
+    const one: MetricsSeries = {
+      by: "day",
+      buckets: [
+        metricsBucket("2026-12-12", "2026-12-12"),
+        metricsBucket("2026-12-13", "2026-12-13", { costUsdPerMerge: 1 }),
+      ],
+    };
+    expect(pullRequestTiles(metrics(), one)[3]?.sparkline).toBeUndefined();
+  });
+
+  test("keeps the id of each tile as the number that it charts", () => {
+    expect(pullRequestTiles(metrics()).map((tile) => tile.id)).toEqual([
+      "mergedUntouched",
+      "stoppedRuns",
+      "medianMsInReview",
+      "costUsdPerMerge",
+    ]);
+  });
+});
+
+describe("the small trend of the review tiles", () => {
+  const days: MetricsSeries = {
+    by: "day",
+    buckets: [
+      reviewBucket("2026-12-12", "2026-12-12", 3, 1),
+      reviewBucket("2026-12-13", "2026-12-13", 6, 2),
+    ],
+  };
+
+  test("draws the review count as mini bars", () => {
+    expect(reviewTiles(metrics(), days)[0]?.sparkline).toEqual({
+      form: "bars",
+      heights: [50, 100],
+    });
+  });
+
+  test("draws nothing under the cost per review while no review has a cost", () => {
+    expect(reviewTiles(metrics(), days)[1]?.sparkline).toBeUndefined();
+  });
+
+  test("draws nothing under the ratios while no finding was counted", () => {
+    expect(
+      reviewTiles(metrics(), days).map((tile) => tile.sparkline)[2],
+    ).toBeUndefined();
+  });
+
+  test("keeps the id of each tile as the number that it charts", () => {
+    expect(reviewTiles(metrics()).map((tile) => tile.id)).toEqual([
+      "reviewCount",
+      "costUsdPerReview",
+      "withoutFindings",
+      "withMust",
+    ]);
+  });
+});
+
+describe("tileName", () => {
+  test("joins the label, the value and the small line", () => {
+    const tile = pullRequestTiles(metrics())[0];
+    expect(tile && tileName(tile)).toBe(
+      "人の手を入れずにマージ 67% PR 8\u00a0/\u00a012",
+    );
+  });
+
+  test("leaves out the small line when there is none", () => {
+    const tile = reviewTiles(metrics())[0];
+    expect(tile && tileName(tile)).toBe("レビューの回数 0");
   });
 });

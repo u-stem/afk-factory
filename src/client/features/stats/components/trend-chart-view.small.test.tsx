@@ -8,11 +8,12 @@ import {
 } from "@/client/features/stats/components/trend-chart-view";
 import {
   bucket,
+  metricsBucket,
   reviewBucket,
 } from "@/client/features/stats/lib/metrics.test-support";
 import {
-  type ChartKind,
-  chartModel,
+  type TrendMetricId,
+  trendModel,
 } from "@/client/features/stats/lib/stats-chart";
 import type { MetricsSeries } from "@/shared/api-types";
 
@@ -50,18 +51,18 @@ const TREND_EMPTY_TEXT = "この期間に終わった PR はありません。";
 function render(
   series: MetricsSeries,
   selected?: number,
-  kind: ChartKind = "pullRequests",
+  metric: TrendMetricId = "mergedUntouched",
 ): string {
   return renderToStaticMarkup(
     <TrendChartView
-      model={chartModel(series, "2026-12-13", kind)}
+      model={trendModel(series, "2026-12-13", metric)}
       selected={selected}
       handlers={NOOP}
     />,
   );
 }
 
-describe("TrendChartView", () => {
+describe("TrendChartView of bars", () => {
   test("draws a bar for each bucket that has a pull request", () => {
     expect(render(SERIES).match(/rounded-t-\[3px\]/g)?.length).toBe(2);
   });
@@ -102,6 +103,10 @@ describe("TrendChartView", () => {
     expect(render(SERIES)).toContain("そのほかの終わった PR");
   });
 
+  test("shows the legend of bars", () => {
+    expect(render(SERIES)).not.toContain("invisible");
+  });
+
   test("hides the drawing from assistive technology", () => {
     expect(render(SERIES)).toContain(
       'aria-hidden="true" class="absolute inset-x-0 top-0',
@@ -111,6 +116,12 @@ describe("TrendChartView", () => {
   test("gives the same numbers in a table that is not drawn", () => {
     expect(render(SERIES)).toContain(
       '<th scope="row">12月12日</th><td>3</td><td>2</td>',
+    );
+  });
+
+  test("names the columns of the table", () => {
+    expect(render(SERIES)).toContain(
+      '<th scope="col">期間</th><th scope="col">終わった PR</th><th scope="col">人の手を入れずにマージ</th>',
     );
   });
 
@@ -152,22 +163,8 @@ describe("TrendChartView", () => {
     );
   });
 
-  test("keeps the readout line empty when nothing is selected", () => {
-    expect(render(SERIES)).toContain('aria-live="polite"');
-  });
-
-  test("keeps the height of the readout line when nothing is selected", () => {
-    expect(render(SERIES)).toContain("min-h-10");
-  });
-
-  test("shows the date and the numbers of the selected bucket", () => {
-    expect(render(SERIES, 1)).toContain(
-      "終わった PR 3、うち人の手を入れずにマージ 2",
-    );
-  });
-
-  test("shows nothing in the readout when nothing is selected", () => {
-    expect(render(SERIES)).not.toContain("終わった PR 3、うち");
+  test("keeps the width of the axis column the same as for a line", () => {
+    expect(render(SERIES)).toContain("grid-cols-[3rem_minmax(0,1fr)]");
   });
 
   test("marks the slot of the selected bucket", () => {
@@ -176,6 +173,10 @@ describe("TrendChartView", () => {
 
   test("marks no slot when nothing is selected", () => {
     expect(render(SERIES)).not.toContain("bg-muted-foreground/10");
+  });
+
+  test("draws no guide line for a bar", () => {
+    expect(render(SERIES, 1)).not.toContain("w-px");
   });
 
   test("says so instead of drawing bars when nothing ended", () => {
@@ -200,12 +201,42 @@ describe("TrendChartView", () => {
     expect(render(NONE)).toContain("invisible");
   });
 
-  test("shows the legend when something ended", () => {
-    expect(render(SERIES)).not.toContain("invisible");
-  });
-
   test("takes the plot out of the tab order when nothing ended", () => {
     expect(render(NONE)).not.toContain("tabindex");
+  });
+});
+
+describe("TrendChartView and the selected bucket", () => {
+  test("keeps an empty line for assistive technology when nothing is selected", () => {
+    expect(render(SERIES)).toContain(
+      '<p aria-live="polite" class="sr-only"></p>',
+    );
+  });
+
+  test("says the numbers of the selected bucket in the line for assistive technology", () => {
+    expect(render(SERIES, 1)).toContain(
+      '<p aria-live="polite" class="sr-only">12月12日、終わった PR 3、人の手を入れずにマージ 2</p>',
+    );
+  });
+
+  test("shows no tooltip when nothing is selected", () => {
+    expect(render(SERIES)).not.toContain(
+      "pointer-events-none absolute top-0 z-10",
+    );
+  });
+
+  test("shows one tooltip for the selected bucket", () => {
+    expect(
+      render(SERIES, 1).match(/pointer-events-none absolute top-0 z-10/g),
+    ).toHaveLength(1);
+  });
+
+  test("puts the tooltip of a bucket in the right half on its left", () => {
+    expect(render(SERIES, 2)).toContain("right:calc(33.33% + 6px)");
+  });
+
+  test("puts the tooltip of a bucket in the left half on its right", () => {
+    expect(render(SERIES, 0)).toContain("left:calc(33.33% + 6px)");
   });
 });
 
@@ -220,43 +251,129 @@ const REVIEWS: MetricsSeries = {
 describe("TrendChartView of the reviews", () => {
   test("draws a bar only for a bucket that has a review", () => {
     expect(
-      render(REVIEWS, undefined, "reviews").match(/rounded-t-\[3px\]/g)?.length,
+      render(REVIEWS, undefined, "reviewCount").match(/rounded-t-\[3px\]/g)
+        ?.length,
     ).toBe(1);
   });
 
   test("explains the two tones with the names of the reviews", () => {
-    expect(render(REVIEWS, undefined, "reviews")).toContain(
+    expect(render(REVIEWS, undefined, "reviewCount")).toContain(
       "コードを動かしたレビュー</li>",
     );
   });
 
   test("names the part that only reads in the legend", () => {
-    expect(render(REVIEWS, undefined, "reviews")).toContain(
+    expect(render(REVIEWS, undefined, "reviewCount")).toContain(
       "読むだけのレビュー</li>",
     );
   });
 
-  test("shows the numbers of the selected bucket", () => {
-    expect(render(REVIEWS, 1, "reviews")).toContain(
-      "レビュー 3、うちコードを動かしたレビュー 1",
-    );
-  });
-
   test("gives the same numbers in a table that is not drawn", () => {
-    expect(render(REVIEWS, undefined, "reviews")).toContain(
+    expect(render(REVIEWS, undefined, "reviewCount")).toContain(
       '<th scope="row">12月13日</th><td>3</td><td>1</td>',
     );
   });
 
   test("names the table after the reviews", () => {
-    expect(render(REVIEWS, undefined, "reviews")).toContain(
+    expect(render(REVIEWS, undefined, "reviewCount")).toContain(
       "<caption>区切りごとのレビューの数</caption>",
     );
   });
 
   test("says so instead of drawing bars when there was no review", () => {
-    expect(render(SERIES, undefined, "reviews")).toContain(
+    expect(render(SERIES, undefined, "reviewCount")).toContain(
       "この期間にレビューはありません。",
     );
+  });
+});
+
+const COSTS: MetricsSeries = {
+  by: "day",
+  buckets: [
+    metricsBucket("2026-12-11", "2026-12-11", {
+      costUsdPerMerge: 1,
+      mergedCount: 2,
+    }),
+    metricsBucket("2026-12-12", "2026-12-12", { costUsdPerMerge: null }),
+    metricsBucket("2026-12-13", "2026-12-13", {
+      costUsdPerMerge: 3,
+      mergedCount: 1,
+    }),
+  ],
+};
+
+describe("TrendChartView of a line", () => {
+  test("names the plot as a line chart", () => {
+    expect(render(COSTS, undefined, "costUsdPerMerge")).toContain(
+      'aria-label="折れ線グラフ。左右の矢印キーで区切りを選べます。"',
+    );
+  });
+
+  test("writes the axis in dollars", () => {
+    expect(render(COSTS, undefined, "costUsdPerMerge")).toContain(">$4</span>");
+  });
+
+  test("keeps the width of the axis column the same as for bars", () => {
+    expect(render(COSTS, undefined, "costUsdPerMerge")).toContain(
+      "grid-cols-[3rem_minmax(0,1fr)]",
+    );
+  });
+
+  test("draws no bar", () => {
+    expect(render(COSTS, undefined, "costUsdPerMerge")).not.toContain(
+      "rounded-t-[3px]",
+    );
+  });
+
+  test("makes the legend invisible but keeps its height", () => {
+    expect(render(COSTS, undefined, "costUsdPerMerge")).toContain(
+      'class="mt-4 flex flex-wrap gap-x-5 gap-y-1.5 text-[13px] text-muted-foreground invisible"',
+    );
+  });
+
+  test("leaves a space in the invisible legend so that it keeps its height", () => {
+    expect(render(COSTS, undefined, "costUsdPerMerge")).toContain(
+      "<li>\u00a0</li>",
+    );
+  });
+
+  test("lays no ground under the slot of the selected bucket", () => {
+    expect(render(COSTS, 0, "costUsdPerMerge")).not.toContain(
+      "flex h-full min-w-0 flex-1 items-end justify-center rounded-sm bg-muted-foreground/10",
+    );
+  });
+
+  test("gives the cost and the merges in the table that is not drawn", () => {
+    expect(render(COSTS, undefined, "costUsdPerMerge")).toContain(
+      '<th scope="row">12月11日</th><td>$1.00</td><td>2 件</td>',
+    );
+  });
+
+  test("gives a dash in the table for a bucket without a cost", () => {
+    expect(render(COSTS, undefined, "costUsdPerMerge")).toContain(
+      '<th scope="row">12月12日</th><td>—</td><td>0 件</td>',
+    );
+  });
+
+  test("says the cost of the selected bucket in the line for assistive technology", () => {
+    expect(render(COSTS, 0, "costUsdPerMerge")).toContain(
+      '<p aria-live="polite" class="sr-only">12月11日、マージ1件あたりの費用 $1.00、マージ 2 件</p>',
+    );
+  });
+
+  test("keeps a bucket without a cost selectable with a dash", () => {
+    expect(render(COSTS, 1, "costUsdPerMerge")).toContain(
+      '<dd class="shrink-0 whitespace-nowrap tabular-nums">—</dd>',
+    );
+  });
+
+  test("says that nothing could be given when every bucket lacks a value", () => {
+    expect(
+      render(
+        { by: "day", buckets: [metricsBucket("2026-12-13", "2026-12-13")] },
+        undefined,
+        "costUsdPerMerge",
+      ),
+    ).toContain("この期間にマージした PR はありません。");
   });
 });

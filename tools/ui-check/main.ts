@@ -59,6 +59,7 @@ import {
 } from "./scenarios";
 import { formatServeReport, parseServeMode } from "./serve-mode";
 import { serverEnv } from "./server-env";
+import { seedStatsHistoryAt } from "./stats-fixtures";
 
 const REPO_ROOT = join(import.meta.dir, "..", "..");
 
@@ -648,6 +649,7 @@ try {
     }
   };
   const seedAuditHistory = () => seedAuditHistoryAt(databasePath, new Date());
+  const seedStatsHistory = () => seedStatsHistoryAt(databasePath, new Date());
   if (serveMode !== undefined) {
     // 撮らずに、見本を流したままのサーバーを起動しておく。修正の実行を進行中にする `startRevision` は呼ばない。
     // 呼ぶと `running` を一時停止するので、ほかの画面の状態が変わってしまう。
@@ -657,6 +659,7 @@ try {
       restart,
       markAsAudit,
       seedAuditHistory,
+      seedStatsHistory,
     });
     // 見本の流れで、外へ出ようとした通信があれば、見本を使わせずに失敗にする。
     assertNoOutsideRequests(guard);
@@ -690,6 +693,7 @@ try {
           restart,
           markAsAudit,
           seedAuditHistory,
+          seedStatsHistory,
         });
         url = result.url;
         seeded = result.ids;

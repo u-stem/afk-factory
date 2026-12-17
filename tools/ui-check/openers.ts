@@ -273,7 +273,7 @@ const WAIT_FOR_MENU = `Promise.race([
 ])`;
 
 // 統計の棒グラフの、最後の区切りの枠を押して、その区切りを選ぶ。狭い幅では、グラフが画面の外にあるので、先に画面の中央へ運ぶ。
-// 選ぶと、グラフの上の読み出しに、区切りの数が出る。
+// 選ぶと、その区切りの横に、吹き出しが出る。
 async function pickLastStatsSlot(view: Bun.WebView): Promise<void> {
   const json = await view.evaluate(`(() => {
     const slots = document.querySelectorAll("[data-slot-since]");
@@ -286,6 +286,13 @@ async function pickLastStatsSlot(view: Bun.WebView): Promise<void> {
   if (typeof json !== "string") throw new Error("No slot in the stats chart");
   const { x, y } = pointSchema.parse(JSON.parse(json));
   await view.click(Math.round(x), Math.round(y));
+  await Bun.sleep(MOTION_SETTLE_MS);
+}
+
+// 統計の大きな数字の、費用の数字を選んで、グラフを折れ線にする。「PR」のタブは「マージ1件あたりの費用」、「レビュー」のタブは「レビュー1回あたりの費用」である。
+// 選ぶと、地が滑って移るので、動きが終わるまで待つ。
+async function pickStatsCostTile(view: Bun.WebView): Promise<void> {
+  await clickWithText(view, '[role="radio"]', "あたりの費用");
   await Bun.sleep(MOTION_SETTLE_MS);
 }
 
@@ -693,6 +700,10 @@ export async function performOpener(
       await openRequestDialog(view);
       return;
     case "stats-pick":
+      await pickLastStatsSlot(view);
+      return;
+    case "stats-metric":
+      await pickStatsCostTile(view);
       await pickLastStatsSlot(view);
       return;
     case "stats-scroll":

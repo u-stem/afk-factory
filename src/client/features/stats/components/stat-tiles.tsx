@@ -1,6 +1,19 @@
+import { LayoutGroup, m } from "motion/react";
+import { RadioGroup } from "radix-ui";
+import { useId } from "react";
+
 import { Phrases } from "@/client/components/phrases";
+import { TileSparkline } from "@/client/features/stats/components/tile-sparkline";
 import type { StatValue } from "@/client/features/stats/lib/stat-format";
-import type { StatTile } from "@/client/features/stats/lib/stats-view";
+import {
+  trendMetricChangeHandler,
+  type TrendMetricId,
+} from "@/client/features/stats/lib/stats-chart";
+import {
+  type StatTile,
+  tileName,
+} from "@/client/features/stats/lib/stats-view";
+import { SELECTION_SLIDE } from "@/client/lib/motion";
 
 // 数は大きく、単位は小さく控えめにする。出せない数字の印は、控えめな色の細い字にする。
 // 単位の後ろに続く数との間は、単位の右の余白で空ける。
@@ -31,37 +44,73 @@ function ValueText({ value }: { value: StatValue }) {
 }
 
 /**
- * 画面の上に大きく並べる数字。名前、値、値の下の小さな行を、1つの数字ごとに置く。
+ * 画面の上に大きく並べる数字。1つを選ぶと、その数の推移が、下のグラフに出る。
  *
  * 数字は1つの枠に収め、細い線で区切る。広い幅では1行に4つ、狭い幅では2行に2つずつ並ぶ。
- * 名前と値と小さな行は、同じ行の数字どうしで、上下の位置をそろえる(`subgrid`)。名前が折り返しても、値が動かない。
- * 小さな行は、なくても高さを残す。期間を替えたときに、下の節が動かないようにするため。
+ * 1つの数字は、名前、値、値の下の小さな行、小さな推移からなる。4つは、同じ行の数字どうしで、上下の位置をそろえる(`subgrid`)。名前が折り返しても、値が動かない。
+ * 小さな行と小さな推移は、なくても高さを残す。期間を替えたときに、下の節が動かないようにするため。
+ * ラジオの組で、Tab の止まり先は1つ、矢印キーで移ると、その数字を選ぶ。読み上げの名前は、名前と値と小さな行である。
+ * 選んだ数字には、淡い地を敷く。地は、選んだ数字へ滑って移る(`SELECTION_SLIDE`)。小さな推移は、選んだものだけアクセント色にする。
+ * 値は文字として選べるように戻す(ラジオは既定で選べない)。
+ *
+ * @param tiles 大きな数字。
+ * @param selected 選んでいる数字の鍵。
+ * @param onSelect 数字が選ばれたときに呼ぶ関数。
  */
-export function StatTiles({ tiles }: { tiles: readonly StatTile[] }) {
+export function StatTiles({
+  tiles,
+  selected,
+  onSelect,
+}: {
+  tiles: readonly StatTile[];
+  selected: TrendMetricId;
+  onSelect: (metric: TrendMetricId) => void;
+}) {
+  // 地の layoutId をこの部品の中に閉じ込める。ほかの部品の layoutId と取り合わないため。
+  const layoutGroupId = useId();
   return (
-    // 線は、枠の背景と、数字の間の隙間(1px)で引く。数字の背景は地の色にして、隙間だけに枠の色を見せる。
-    // 背景は、枠の線の内側だけに塗る。線の下にも塗ると、線だけ濃く(ダークでは明るく)重なるため。
-    <dl className="grid grid-cols-2 gap-px overflow-hidden rounded-xl border border-border bg-border bg-clip-padding @2xl:grid-cols-4">
-      {tiles.map((tile) => (
-        <div
-          key={tile.id}
-          className="grid row-span-3 grid-rows-subgrid gap-y-0 bg-background px-4 py-4"
-        >
-          <dt className="text-[13px] leading-snug text-muted-foreground">
-            <Phrases text={tile.label} />
-          </dt>
-          <dd className="mt-2 text-2xl leading-8 font-semibold tracking-tight tabular-nums">
-            <ValueText value={tile.value} />
-          </dd>
-          {/* 小さな行がなくても、行の高さは残す。中身がないので、読み上げからは外す。 */}
-          <dd
-            aria-hidden={tile.detail === undefined ? true : undefined}
-            className="mt-0.5 min-h-5 text-[13px] leading-5 text-muted-foreground tabular-nums"
+    <LayoutGroup id={layoutGroupId}>
+      {/* 線は、枠の背景と、数字の間の隙間(1px)で引く。数字の背景は地の色にして、隙間だけに枠の色を見せる。 */}
+      {/* 背景は、枠の線の内側だけに塗る。線の下にも塗ると、線だけ濃く(ダークでは明るく)重なるため。 */}
+      <RadioGroup.Root
+        value={selected}
+        onValueChange={trendMetricChangeHandler(onSelect)}
+        aria-label="推移に出す数字"
+        className="grid grid-cols-2 gap-px overflow-hidden rounded-xl border border-border bg-border bg-clip-padding @2xl:grid-cols-4"
+      >
+        {tiles.map((tile) => (
+          <RadioGroup.Item
+            key={tile.id}
+            value={tile.id}
+            aria-label={tileName(tile)}
+            // 地は、isolate の中の -z-10 に置く。数字の背景(地の色)の上、文字の下になる。
+            className="relative isolate row-span-4 grid grid-rows-subgrid gap-y-0 bg-background px-4 py-4 text-left outline-none select-text focus-visible:ring-2 focus-visible:ring-ring/50 focus-visible:ring-inset"
           >
-            {tile.detail}
-          </dd>
-        </div>
-      ))}
-    </dl>
+            {selected === tile.id && (
+              <m.span
+                layoutId="stat-tile-ground"
+                aria-hidden="true"
+                transition={SELECTION_SLIDE}
+                className="pointer-events-none absolute inset-0 -z-10 bg-muted-foreground/10"
+              />
+            )}
+            <span className="block text-[13px] leading-snug text-muted-foreground">
+              <Phrases text={tile.label} />
+            </span>
+            <span className="mt-2 block text-2xl leading-8 font-semibold tracking-tight tabular-nums">
+              <ValueText value={tile.value} />
+            </span>
+            {/* 小さな行がなくても、行の高さは残す。中身がないので、読み上げからは外す(名前は、枠が持つ)。 */}
+            <span className="mt-0.5 block min-h-5 text-[13px] leading-5 text-muted-foreground tabular-nums">
+              {tile.detail}
+            </span>
+            <TileSparkline
+              sparkline={tile.sparkline}
+              selected={selected === tile.id}
+            />
+          </RadioGroup.Item>
+        ))}
+      </RadioGroup.Root>
+    </LayoutGroup>
   );
 }
