@@ -6,6 +6,10 @@ import {
 } from "@/server/domain/flow-pattern";
 import { isOneOf } from "@/server/domain/is-one-of";
 import {
+  isPatternChooser,
+  type PatternChooser,
+} from "@/server/domain/pattern-routing";
+import {
   countGraphemes,
   type FieldError,
   type Result,
@@ -398,13 +402,35 @@ export type NewWorkItem = {
    */
   readonly causedBy?: string | null;
   /**
-   * 人が選んだパターン。null なら、種別の既定のパターンを使う(`patternOf`)。
+   * 選んだパターン。null なら、種別の既定のパターンを使う(`patternOf`)。
    *
-   * 持てるのは、種別が選べるパターン(`patternChoicesOf`)だけである。画面と CLI の入口だけが選ばせる。
-   * MCP の入口、GitHub の Issue と PR、改善の提案から足した項目は、いつも null である。
+   * 持てるのは、種別が選べるパターン(`patternChoicesOf`)だけである。選ぶのは、人(画面と CLI の入口)か、ファクトリー(`patternChosenBy`)である。
+   * MCP の入口、GitHub の Issue と PR、改善の提案から足した項目は、足した時点では null である。
    * 省くと、null と同じ(選んでいない)。保存先が読み戻す項目は、いつも持つ。
    */
   readonly pattern?: FlowPattern | null;
+  /**
+   * パターンを選んだもの。誰も選んでいなければ null。
+   *
+   * 人の入口が `pattern` を送ると、既定のパターンを選んだときも `human` になる。人の選びは、ファクトリーの判断に勝つ。
+   * 省くと、null と同じ。保存先が読み戻す項目は、いつも持つ。
+   */
+  readonly patternChosenBy?: PatternChooser | null;
+  /**
+   * ファクトリーがパターンを選んだ理由の文。ファクトリーが書く。選んだものが `factory` でなければ null。
+   *
+   * エージェントが書いた文なので、MCP の結果には載せない。
+   * 省くと、null と同じ。保存先が読み戻す項目は、いつも持つ。
+   */
+  readonly patternReason?: string | null;
+  /**
+   * ファクトリーが、今の文について、パターンの判断を試みた印。試みたときの `updatedAt` と同じ値を持つ。
+   *
+   * 判断の結果ではなく、試みたことの印である。文が変わると `updatedAt` が進み、この値と食い違って、また判断の対象になる(`needsPatternJudgement`)。
+   * 人が選んだときと、やり直しで待機中に戻したときは、null に戻す。
+   * 省くと、null と同じ(試みていない)。保存先が読み戻す項目は、いつも持つ。
+   */
+  readonly patternJudgedAt?: Date | null;
   readonly createdAt: Date;
   /**
    * 項目自身の値(タイトル、種別、説明、プロダクト、リポジトリ、原因の項目)を最後に変えた時刻。
@@ -452,7 +478,14 @@ export type WorkItemLink = Pick<WorkItem, "id" | "number" | "title" | "status">;
  */
 export type WorkItemSummary = Omit<
   WorkItem,
-  "description" | "updatedAt" | "productId" | "causedBy" | "pattern"
+  | "description"
+  | "updatedAt"
+  | "productId"
+  | "causedBy"
+  | "pattern"
+  | "patternChosenBy"
+  | "patternReason"
+  | "patternJudgedAt"
 > & {
   /** 完了か中止になった時刻。終わっていなければ null。終了の一覧の並びと日付に使う。 */
   readonly finishedAt: Date | null;
@@ -484,6 +517,18 @@ export type ValidWorkItemInput = {
   readonly causedBy: string | null;
   /** 選んだパターン。既定のパターンを選んだときも、選ばなかったときも null。 */
   readonly pattern: FlowPattern | null;
+  /** パターンを選んだもの。`pattern` を送った入力(既定のパターンと null も含む)は `human`、送らなかった入力は null。 */
+  readonly patternChosenBy: PatternChooser | null;
+};
+
+/**
+ * 変更を当てた後の、項目自身の値。書き換える値になる。
+ *
+ * パターンの理由と判断の印は、変更の入力にはなく、今の値から引き継ぐか、選び手が変わるときに消える。
+ */
+export type ChangedWorkItemValues = ValidWorkItemInput & {
+  readonly patternReason: string | null;
+  readonly patternJudgedAt: Date | null;
 };
 
 /**
@@ -512,9 +557,16 @@ type StoredFields = {
   readonly createdAt: Date;
 };
 
-// パターンは、DB では検査しない文字列なので、読み戻すときに確かめる。一覧の行は持たない。省くと、null と同じ。
-type StoredWorkItem = Omit<WorkItem, keyof StoredFields | "pattern"> &
-  StoredFields & { readonly pattern?: string | null };
+// パターンと、その選び手は、DB では検査しない文字列なので、読み戻すときに確かめる。一覧の行は持たない。省くと、null と同じ。
+// 理由は文、判断の印は時刻で、時刻だけを確かめる。
+type StoredWorkItem = Omit<
+  WorkItem,
+  keyof StoredFields | "pattern" | "patternChosenBy"
+> &
+  StoredFields & {
+    readonly pattern?: string | null;
+    readonly patternChosenBy?: string | null;
+  };
 
 type StoredWorkItemSummary = Omit<WorkItemSummary, keyof StoredFields> &
   StoredFields;
@@ -641,6 +693,23 @@ function patternChoice(
 }
 
 /**
+ * 項目に選ぶパターンを、保存する値にする。
+ *
+ * 種別の既定のパターンは、選ばなかったことにして null にする(人が選ぶときと同じ)。
+ *
+ * @param kind 作業項目の種別。
+ * @param pattern 選ぶパターン。
+ * @returns 保存する値。種別が選べないパターンなら undefined。
+ */
+export function storedPatternOf(
+  kind: WorkItemKind,
+  pattern: FlowPattern,
+): FlowPattern | null | undefined {
+  const choice = patternChoice(kind, pattern);
+  return choice.errors.length > 0 ? undefined : choice.value;
+}
+
+/**
  * 作業項目にする入力が、決まりに合うかを確かめる。
  *
  * タイトルは、前後の空白を除いてから数える。
@@ -696,6 +765,8 @@ export function validateWorkItemInput(
       repository,
       causedBy: input.causedBy ?? null,
       pattern: patternIssue.value,
+      // 人の入口が送った印。null を送ったときも、既定のパターンを選んだことにする。
+      patternChosenBy: input.pattern === undefined ? null : "human",
     },
   };
 }
@@ -723,6 +794,13 @@ export type ValidWorkItemChanges = {
   readonly causedBy?: string | null;
   /** 保存するパターン。種別の既定のパターンは、null で持つ。 */
   readonly pattern?: FlowPattern | null;
+  /**
+   * 保存するパターンの選び手。省くと、今の選び手を残す。
+   *
+   * 人の入口がパターンを送ると、今と同じ値でも `human` にする。
+   * ファクトリーが選んだパターンを持つ項目の、タイトルか説明を変えると、パターンと一緒に null にする(選び直すため)。
+   */
+  readonly patternChosenBy?: PatternChooser | null;
 };
 
 /**
@@ -742,6 +820,8 @@ export type ValidWorkItemChanges = {
  * 今使っている値とは、効いているプロダクト(`effectiveProductId`)と、`effectiveRepository` が決めるリポジトリである。
  * パターンは、選べるもの(`patternChoicesOf`)だけを受ける。作業を始めた後(`locksPattern`)は、今の値と違う値にする変更を `locked` で断る。
  * 今の値と同じなら、断らない。画面は、今の値を送るため。種別の既定のパターンは、null として扱う。
+ * パターンを送った変更は、今と同じ値でも、選び手を `human` にする(`patternChosenBy`)。人の選びは、ファクトリーの判断に勝つ。
+ * パターンを送らずに、ファクトリーが選んだ項目の、タイトルか説明を今の値と違う値にすると、パターンと選び手を null にする。文が変わったので、選び直すため。作業を始めた後(`locksPattern`)は、消さない。
  * 原因の項目は、どの状態でも、結んだり外したりできる(`causeErrors`)。今の値と同じなら、確かめない。結んだ後に原因の項目が削除されても、ほかの値の変更を妨げないため。
  * 種別を不具合以外に変えるときは、原因の項目を外す(`causedBy` を null で送る)。外さずに変えると、欄 `causedBy` の `locked` で断る。
  * ただし、結んだ原因の項目が削除されていて見えないときは、断らずに、同じ更新で結びを外す。
@@ -765,6 +845,7 @@ export function validateWorkItemChanges(
     | "status"
     | "causedBy"
     | "pattern"
+    | "patternChosenBy"
     | "source"
   > & {
     /** 今の作業項目の ID。原因に、自分自身を選べなくするのに使う。 */
@@ -931,6 +1012,22 @@ export function validateWorkItemChanges(
   ];
   if (!kindIsValid || errors.length > 0) return { ok: false, errors };
 
+  // 人がパターンを送ると、今と同じ値でも、人が選んだことにする。人の選びは、ファクトリーの判断に勝つ。
+  // 送らずに、ファクトリーが選んだ項目のタイトルか説明を変えるときは、選びを消す。文が変わったので、選び直すため。
+  // 作業を始めた後(`locksPattern`)は、パターンを変えないので、選びも消さない。
+  const textChanged =
+    (title !== undefined && title !== item.title) ||
+    (description !== undefined && description !== item.description);
+  const patternValue: Pick<
+    ValidWorkItemChanges,
+    "pattern" | "patternChosenBy"
+  > =
+    pattern !== undefined
+      ? { pattern: patternIssue.value, patternChosenBy: "human" }
+      : item.patternChosenBy === "factory" && textChanged && !locksPattern(item)
+        ? { pattern: null, patternChosenBy: null }
+        : {};
+
   return {
     ok: true,
     value: {
@@ -944,7 +1041,7 @@ export function validateWorkItemChanges(
         : causedBy === undefined
           ? {}
           : { causedBy }),
-      ...(pattern === undefined ? {} : { pattern: patternIssue.value }),
+      ...patternValue,
     },
   };
 }
@@ -976,20 +1073,32 @@ function nextPattern(
  * @param changes `validateWorkItemChanges` が確かめた変更。
  * プロダクトは生の値と比べる。消したプロダクトに null を送ると、変わったとして書く。
  * リポジトリを送らずにプロダクトを変えると、リポジトリを null にする。同じプロダクトを送っても、リポジトリは残す。
- * パターンを送らずに種別を変えると、パターンは残す。ただし、変更後の種別が選べないパターンなら、null にする。
+ * パターンを送らずに種別を変えると、パターンは残す。ただし、変更後の種別が選べないパターンなら、null にして、選び手と理由も null にする。
+ * 変更が選び手を持つときは(`patternChosenBy`)、選び手を変更の値にして、理由を null にする。選び手が `human` なら、判断の印も null にする。
+ * 選び手を持たない変更は、選び手と理由と判断の印を、今の値のまま残す。
  *
- * @returns 値が変わるなら、当てた後のタイトル、種別、説明、プロダクト、リポジトリ、原因の項目、パターン。変わらなければ undefined で、書かなくてよいことを表す。
+ * @returns 値が変わるなら、当てた後のタイトル、種別、説明、プロダクト、リポジトリ、原因の項目、パターン、パターンの選び手と理由と判断の印。変わらなければ undefined で、書かなくてよいことを表す。
  */
 export function applyWorkItemChanges(
   item: WorkItem,
   changes: ValidWorkItemChanges,
-): ValidWorkItemInput | undefined {
+): ChangedWorkItemValues | undefined {
   // null は「未定にする」なので、`??` で今の値に戻さない。
   const productId =
     changes.productId === undefined ? item.productId : changes.productId;
   const current = item.causedBy ?? null;
   const kind = changes.kind ?? item.kind;
   const currentPattern = item.pattern ?? null;
+  const currentChooser = item.patternChosenBy ?? null;
+  const currentJudgedAt = item.patternJudgedAt ?? null;
+  const pattern = nextPattern(currentPattern, changes.pattern, kind);
+  // 種別を変えて、選んだパターンがなくなったときは、選び手の選びもなくなる。
+  const patternDropped =
+    changes.pattern === undefined &&
+    currentPattern !== null &&
+    pattern === null;
+  const chooserChanged =
+    changes.patternChosenBy !== undefined || patternDropped;
   const next = {
     title: changes.title ?? item.title,
     kind,
@@ -997,7 +1106,16 @@ export function applyWorkItemChanges(
     productId,
     repository: nextRepository(item, changes, productId),
     causedBy: changes.causedBy === undefined ? current : changes.causedBy,
-    pattern: nextPattern(currentPattern, changes.pattern, kind),
+    pattern,
+    patternChosenBy:
+      changes.patternChosenBy === undefined
+        ? patternDropped
+          ? null
+          : currentChooser
+        : changes.patternChosenBy,
+    patternReason: chooserChanged ? null : (item.patternReason ?? null),
+    patternJudgedAt:
+      changes.patternChosenBy === "human" ? null : currentJudgedAt,
   };
   const changed =
     next.title !== item.title ||
@@ -1006,7 +1124,10 @@ export function applyWorkItemChanges(
     next.productId !== item.productId ||
     next.repository !== item.repository ||
     next.causedBy !== current ||
-    next.pattern !== currentPattern;
+    next.pattern !== currentPattern ||
+    next.patternChosenBy !== currentChooser ||
+    next.patternReason !== (item.patternReason ?? null) ||
+    next.patternJudgedAt?.getTime() !== currentJudgedAt?.getTime();
   return changed ? next : undefined;
 }
 
@@ -1039,6 +1160,9 @@ export function createWorkItem(
     status: entry.status,
     causedBy: input.causedBy,
     pattern: input.pattern,
+    patternChosenBy: input.patternChosenBy,
+    patternReason: null,
+    patternJudgedAt: null,
     createdAt: now,
     updatedAt: now,
   };
@@ -1088,8 +1212,14 @@ export function restoreWorkItem(stored: StoredWorkItem): Result<WorkItem> {
     storedPattern === null || isFlowPattern(storedPattern)
       ? storedPattern
       : undefined;
+  const storedChooser = stored.patternChosenBy ?? null;
+  const patternChosenBy =
+    storedChooser === null || isPatternChooser(storedChooser)
+      ? storedChooser
+      : undefined;
+  const patternJudgedAt = stored.patternJudgedAt ?? null;
   // `restore` は一覧と共用で、一覧の行は更新日時を持たないので、ここで足して確かめる。
-  // パターンも一覧の行は持たないので、ここで確かめる。種別が読めないときは、種別の選べるパターンを調べられないので、値の形だけを見る。
+  // パターンと、その選び手と判断の印も一覧の行は持たないので、ここで確かめる。種別が読めないときは、種別の選べるパターンを調べられないので、値の形だけを見る。
   const errors = [
     ...(restored.ok ? [] : restored.errors),
     ...(Number.isNaN(stored.updatedAt.getTime())
@@ -1101,11 +1231,29 @@ export function restoreWorkItem(stored: StoredWorkItem): Result<WorkItem> {
       !allowsPattern(restored.value.kind, pattern))
       ? invalidValue("pattern")
       : []),
+    ...(patternChosenBy === undefined ? invalidValue("patternChosenBy") : []),
+    ...(patternJudgedAt !== null && Number.isNaN(patternJudgedAt.getTime())
+      ? invalidValue("patternJudgedAt")
+      : []),
   ];
-  if (!restored.ok || pattern === undefined || errors.length > 0) {
+  if (
+    !restored.ok ||
+    pattern === undefined ||
+    patternChosenBy === undefined ||
+    errors.length > 0
+  ) {
     return { ok: false, errors };
   }
-  return { ok: true, value: { ...restored.value, pattern } };
+  return {
+    ok: true,
+    value: {
+      ...restored.value,
+      pattern,
+      patternChosenBy,
+      patternReason: stored.patternReason ?? null,
+      patternJudgedAt,
+    },
+  };
 }
 
 /**
