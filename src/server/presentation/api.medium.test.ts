@@ -4649,6 +4649,7 @@ describe("assembled audit proposals API", () => {
             },
           ],
           workItem: null,
+          recurred: false,
         },
       ],
     });
@@ -4720,6 +4721,26 @@ describe("assembled audit proposals API", () => {
         })
         .parse(await get("/api/audit-proposals")).proposals[0]?.workItem,
     ).toEqual({ id, number: 2, status: "todo" });
+  });
+
+  // 案を挙げた時刻(2026-12-04)の前後に、項目を完了にして、再発を読む。
+  async function recurredAfterDoneAt(finishedAt: string): Promise<unknown> {
+    raiseProposal();
+    await post({ title: "Fix it", kind: "chore", auditProposal: 1 });
+    db.run(
+      sql`UPDATE work_items SET status = 'done', finished_at = ${Date.parse(finishedAt)} WHERE number = 2`,
+    );
+    return z
+      .object({ proposals: z.array(z.object({ recurred: z.unknown() })) })
+      .parse(await get("/api/audit-proposals")).proposals[0]?.recurred;
+  }
+
+  test("marks a proposal as recurred when it was raised after its item was done", async () => {
+    expect(await recurredAfterDoneAt("2026-12-01T00:00:00.000Z")).toBe(true);
+  });
+
+  test("does not mark a proposal as recurred when its item was done after the last time it was raised", async () => {
+    expect(await recurredAfterDoneAt("2026-12-10T00:00:00.000Z")).toBe(false);
   });
 
   test("does not change the treatment of a proposal that an item was added from", async () => {

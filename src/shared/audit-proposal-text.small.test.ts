@@ -3,6 +3,7 @@ import { describe, expect, test } from "bun:test";
 import { AUDIT_PROPOSAL_TREATMENTS } from "@/server/domain/audit-proposal";
 import {
   AUDIT_OFF_TEXT,
+  AUDIT_RECURRED_TEXT,
   AUDIT_SEVERITY_LABELS,
   AUDIT_TREATMENT_LABELS,
   AUDIT_TREATMENTS,
@@ -59,5 +60,11 @@ describe("the sentences of an empty result", () => {
 
   test("says that no proposal was raised without naming a period", () => {
     expect(NO_AUDIT_PROPOSALS_TEXT).toBe("監査が挙げた改善の案はありません。");
+  });
+});
+
+describe("AUDIT_RECURRED_TEXT", () => {
+  test("says that the proposal came again after the item was done", () => {
+    expect(AUDIT_RECURRED_TEXT).toBe("完了後に再発");
   });
 });

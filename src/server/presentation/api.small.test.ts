@@ -384,7 +384,8 @@ const AUDIT_PROPOSALS: AuditProposalReport = {
           at: new Date("2026-12-03T01:00:00.000Z"),
         },
       ],
-      workItem: { id: "item-90", number: 90, status: "todo" },
+      workItem: { id: "item-90", number: 90, status: "todo", finishedAt: null },
+      recurred: false,
     },
   ],
 };
@@ -8816,6 +8817,7 @@ describe("GET /api/audit-proposals", () => {
               },
             ],
             workItem: { id: "item-90", number: 90, status: "todo" },
+            recurred: false,
           },
         ],
       },

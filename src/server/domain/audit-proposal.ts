@@ -147,16 +147,21 @@ type AuditProposalLinkedItem = {
   readonly id: string;
   readonly number: number;
   readonly status: WorkItemStatus;
+  /** 完了か中止になった時刻。終わっていなければ null。 */
+  readonly finishedAt: Date | null;
 };
 
 /**
  * 改善の案に結んだ、生きている作業項目。案ごとに1つで、いちばん新しく結んだもの。
  *
  * 生きているとは、削除の印がなく、中止でもないこと。完了は生きている。
+ * `lastSeenAt` は、案を最後に挙げた時刻で、期間では絞らない。再発かどうかは、期間によらず決めるため。
  */
 export type AuditProposalLink = {
   readonly proposalNumber: number;
   readonly workItem: AuditProposalLinkedItem;
+  /** すべての期間で、案を最後に挙げた時刻。1回も挙がっていなければ null。 */
+  readonly lastSeenAt: Date | null;
 };
 
 /** 期間の中の、監査の数。 */
@@ -200,6 +205,8 @@ type AuditProposalEntry = {
   readonly evidence: readonly AuditProposalEvidence[];
   /** 結んだ、生きている作業項目のうち、いちばん新しいもの。なければ null。 */
   readonly workItem: AuditProposalLinkedItem | null;
+  /** 結んだ項目が完了した後に、案が再び挙がったか。`hasRecurred` が決める。 */
+  readonly recurred: boolean;
 };
 
 /** 期間の、監査の数と、改善の案の一覧。 */
@@ -219,11 +226,34 @@ function heavier(a: AuditSightingRow, b: AuditSightingRow): AuditSightingRow {
   return weight(b.severity) < weight(a.severity) ? b : a;
 }
 
+/**
+ * 案に結んだ項目が完了した後に、案が再び挙がったかを答える。
+ *
+ * 結んだ項目が完了で、案を最後に挙げた時刻が、その項目の完了より後なら、再発である。
+ * 進行中の項目と、中止の項目(結びは生きていない)は、日付によらず再発にしない。
+ * 案を挙げた時刻は、古い監査の結論を出し直すと、書き直される(`recordAuditSightings`)。
+ * 出し直した古い監査も、新しい挙がりに見える。この制約は直さない。
+ *
+ * 案を挙げた時刻は、一覧の期間で絞らない。期間を絞った一覧でも、画面と同じ答えにするため。
+ *
+ * @param workItem 案に結んだ、生きている作業項目。なければ null。
+ * @param lastSeenAt すべての期間で、案を最後に挙げた時刻。なければ null。
+ */
+export function hasRecurred(
+  workItem: AuditProposalLinkedItem | null,
+  lastSeenAt: Date | null,
+): boolean {
+  if (workItem === null || workItem.status !== "done") return false;
+  if (workItem.finishedAt === null || lastSeenAt === null) return false;
+  return lastSeenAt > workItem.finishedAt;
+}
+
 // 1つの案の記録から、一覧の1行を作る。記録は、1件以上ある。
 function toEntry(
   rows: readonly [AuditSightingRow, ...AuditSightingRow[]],
-  workItem: AuditProposalLinkedItem | null,
+  link: AuditProposalLink | undefined,
 ): AuditProposalEntry {
+  const workItem = link?.workItem ?? null;
   const [first] = rows;
   const perAudit = new Map<string, AuditSightingRow>();
   for (const row of rows) {
@@ -263,6 +293,7 @@ function toEntry(
     lastAt,
     evidence,
     workItem,
+    recurred: hasRecurred(workItem, link?.lastSeenAt ?? null),
   };
 }
 
@@ -273,6 +304,7 @@ function toEntry(
  * 指摘を挙げられていない案は、期間の中に記録がないので、一覧に出ない。
  *
  * 結んだ作業項目(`links`)は、案の番号で引いて、案に添える。期間では絞らない。
+ * 再発(`recurred`)も、結びが持つ、すべての期間で最後に挙げた時刻から決める。`lastAt` は、期間の中の時刻なので、使わない。
  *
  * @param input `audits` は期間の監査の数。`rows` は期間の中の指摘の記録。`links` は、案に結んだ、生きている作業項目。
  */
@@ -295,7 +327,7 @@ export function summarizeAuditProposals(input: {
           rows,
           input.links.find(
             (link) => link.proposalNumber === rows[0].proposalNumber,
-          )?.workItem ?? null,
+          ),
         ),
       )
       .sort(

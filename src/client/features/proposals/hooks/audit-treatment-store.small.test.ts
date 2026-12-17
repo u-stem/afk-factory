@@ -2,12 +2,9 @@ import { describe, expect, test } from "bun:test";
 
 import {
   enqueueSave,
-  FOCUS_INTENT_MS,
   knownTreatment,
-  markFocusIntent,
   rememberToast,
   rememberTreatment,
-  takeFocusIntent,
   takeToast,
 } from "@/client/features/proposals/hooks/audit-treatment-store";
 
@@ -98,30 +95,5 @@ describe("the toast of a dismissed proposal", () => {
     rememberToast(300, "toast-1");
 
     expect([takeToast(300), takeToast(300)]).toEqual(["toast-1", undefined]);
-  });
-});
-
-describe("the focus intent", () => {
-  test("gives the proposal back that was chosen", () => {
-    markFocusIntent(7, 1_000);
-
-    expect(takeFocusIntent(1_500)).toBe(7);
-  });
-
-  test("forgets the proposal once it was taken", () => {
-    markFocusIntent(7, 1_000);
-    takeFocusIntent(1_500);
-
-    expect(takeFocusIntent(1_600)).toBeUndefined();
-  });
-
-  test("gives nothing back after the time ran out", () => {
-    markFocusIntent(7, 1_000);
-
-    expect(takeFocusIntent(1_000 + FOCUS_INTENT_MS + 1)).toBeUndefined();
-  });
-
-  test("gives nothing back when no proposal was chosen", () => {
-    expect(takeFocusIntent(5_000)).toBeUndefined();
   });
 });

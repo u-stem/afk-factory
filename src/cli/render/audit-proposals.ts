@@ -5,6 +5,7 @@ import { formatTable } from "@/cli/table";
 import type { AuditProposals } from "@/shared/api-types";
 import {
   AUDIT_COUNT_LABELS,
+  AUDIT_RECURRED_TEXT,
   AUDIT_SEVERITY_LABELS,
   AUDIT_TREATMENT_LABELS,
   noAuditProposalsText,
@@ -76,6 +77,7 @@ export function renderAuditProposals(report: Report, env: RenderEnv): string[] {
  *
  * 案の題と、防げた段、扱い、回数を見出しにして、案を挙げた監査を、新しい順に並べる。
  * 案から足した作業項目が、生きていれば、見出しの次の行に、番号と状態を書く。
+ * その項目が完了した後に案が再発していれば、同じ行の終わりに「完了後に再発」と書く。
  * 監査の番号と作業項目の番号は、`afkctl show` に渡せる。
  *
  * @param proposal 改善の案。
@@ -94,7 +96,7 @@ export function renderAuditProposalEvidence(
     ...(proposal.workItem === null
       ? []
       : [
-          `作業項目: #${proposal.workItem.number} ${STATUS_LABELS[proposal.workItem.status]}`,
+          `作業項目: #${proposal.workItem.number} ${STATUS_LABELS[proposal.workItem.status]}${proposal.recurred ? `　${AUDIT_RECURRED_TEXT}` : ""}`,
         ]),
     "",
     ...formatTable(

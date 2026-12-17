@@ -872,6 +872,7 @@ export function auditProposals(
           },
         ],
         workItem: null,
+        recurred: false,
       },
       {
         number: 5,
@@ -897,6 +898,7 @@ export function auditProposals(
           number: 93,
           status: "todo",
         },
+        recurred: false,
       },
     ],
     ...overrides,

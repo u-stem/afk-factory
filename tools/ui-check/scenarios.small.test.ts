@@ -174,8 +174,8 @@ const IDS = {
 };
 
 describe("buildScenarios", () => {
-  test("takes 744 shots by default", () => {
-    expect(buildScenarios({}).length).toBe(744);
+  test("takes 748 shots by default", () => {
+    expect(buildScenarios({}).length).toBe(748);
   });
 
   test("never takes the same shot twice", () => {
@@ -635,7 +635,7 @@ describe("buildScenarios", () => {
   });
 
   test("shoots every page in the requested accent", () => {
-    expect(buildScenarios({ accent: "yellow" }).length).toBe(730);
+    expect(buildScenarios({ accent: "yellow" }).length).toBe(734);
   });
 
   test("uses the requested width for the accent sweep too", () => {
@@ -891,6 +891,7 @@ describe("scenarioName", () => {
 
   test.each([
     "audit-evidence-open",
+    "audit-linked-open",
     "audit-dismissed-open",
     "audit-add-open",
   ] as const)("opens %s on the proposals", (opener) => {

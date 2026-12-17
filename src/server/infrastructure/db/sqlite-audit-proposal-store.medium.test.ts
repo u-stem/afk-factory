@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { eq, sql } from "drizzle-orm";
 
 import type { AuditSighting } from "@/server/domain/audit-attribution";
+import { summarizeAuditProposals } from "@/server/domain/audit-proposal";
 import type { InvestigationReport } from "@/server/domain/investigation";
 import type { MetricsPeriod } from "@/server/domain/metrics";
 import type { NewWorkItem } from "@/server/domain/work-item";
@@ -964,6 +965,7 @@ describe("the work item that is linked to a proposal", () => {
       id: "w1",
       number: 3,
       status: "todo",
+      finishedAt: null,
     });
   });
 
@@ -1011,6 +1013,56 @@ describe("the work item that is linked to a proposal", () => {
     db.run(sql`UPDATE work_items SET status = 'done' WHERE id = 'w1'`);
 
     expect(linkOf(1)?.workItem.status).toBe("done");
+  });
+
+  test("reads the last sighting of the proposal in every period", () => {
+    addAudit("a1");
+    addAudit("a2");
+    report("a1", [sighting()], T1);
+    report("a2", [sighting()], T3);
+    link("w1", 1, T2);
+
+    expect(
+      store()
+        .read({ since: null, until: T2 })
+        .links.find((found) => found.proposalNumber === 1)?.lastSeenAt,
+    ).toEqual(T3);
+  });
+
+  test("summarizes a proposal as recurred in a period that leaves out the later sighting", () => {
+    addAudit("a1");
+    addAudit("a2");
+    report("a1", [sighting()], T1);
+    report("a2", [sighting()], T3);
+    link("w1", 1, T2);
+    db.run(
+      sql`UPDATE work_items SET status = 'done', finished_at = ${T2.getTime()} WHERE id = 'w1'`,
+    );
+
+    expect(
+      summarizeAuditProposals(store().read({ since: null, until: T2 }))
+        .proposals[0]?.recurred,
+    ).toBe(true);
+  });
+
+  test("reads no last sighting for a linked proposal that no audit raised", () => {
+    db.run(
+      sql`INSERT INTO audit_proposals (title, stage, treatment, created_at) VALUES ('Never raised', 'レビュー', 'open', ${T1.getTime()})`,
+    );
+    link("w1", 1, T2);
+
+    expect(linkOf(1)?.lastSeenAt).toBeNull();
+  });
+
+  test("reads the time a done item finished", () => {
+    addAudit("a1");
+    report("a1", [sighting()]);
+    link("w1", 1, T2);
+    db.run(
+      sql`UPDATE work_items SET status = 'done', finished_at = ${T3.getTime()} WHERE id = 'w1'`,
+    );
+
+    expect(linkOf(1)?.workItem.finishedAt).toEqual(T3);
   });
 
   test("reads the link of each proposal", () => {

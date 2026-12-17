@@ -330,17 +330,20 @@ async function openFirstAuditEvidence(view: Bun.WebView): Promise<void> {
   await settle(view, MOTION_SETTLE_MS);
 }
 
-// 改善の案の画面で、「見送った案」の区画を押して開く。見送った案の行が、1枚に写る。
-async function openDismissedAudits(view: Bun.WebView): Promise<void> {
+// 改善の案の画面で、畳んだ区画(見出しが `heading` で始まる)を押して開く。区画の行が、1枚に写る。
+async function openCollapsedAudits(
+  view: Bun.WebView,
+  heading: string,
+): Promise<void> {
   // 区画は一覧の下にあり、画面の外に出るので、押す前に、見出しが画面の上に来る位置まで運ぶ。
   await view.evaluate(`(() => {
     const button = [...document.querySelectorAll("button[aria-controls]")].find((element) =>
-      (element.textContent ?? "").includes("見送った案"),
+      (element.textContent ?? "").includes(${JSON.stringify(heading)}),
     );
     button?.scrollIntoView({ block: "start" });
   })()`);
   await Bun.sleep(MOTION_SETTLE_MS / 4);
-  await clickWithText(view, "button[aria-controls]", "見送った案");
+  await clickWithText(view, "button[aria-controls]", heading);
   await settle(view, MOTION_SETTLE_MS);
 }
 
@@ -751,8 +754,11 @@ async function runOpener(view: Bun.WebView, opener: Opener): Promise<void> {
     case "audit-evidence-open":
       await openFirstAuditEvidence(view);
       return;
+    case "audit-linked-open":
+      await openCollapsedAudits(view, "作業項目にした案");
+      return;
     case "audit-dismissed-open":
-      await openDismissedAudits(view);
+      await openCollapsedAudits(view, "見送った案");
       return;
     case "audit-add-open":
       await openAddFromProposal(view);

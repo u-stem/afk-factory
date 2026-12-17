@@ -5,7 +5,11 @@ import {
   DisclosureButton,
 } from "@/client/features/proposals/components/audit-disclosure";
 import { AuditProposalRow } from "@/client/features/proposals/components/audit-proposal-row";
-import { DISMISSED_HEADING_ATTRIBUTE } from "@/client/features/proposals/hooks/use-audit-focus";
+import { SECTION_HEADING_ATTRIBUTE } from "@/client/features/proposals/hooks/use-audit-focus";
+import type {
+  CollapsedSection,
+  ProposalSection,
+} from "@/client/features/proposals/lib/audit-view";
 import type { AuditProposal } from "@/shared/api-types";
 
 /**
@@ -22,7 +26,7 @@ export function ProposalList({
 }: {
   proposals: readonly AuditProposal[];
   now: Date;
-  section: "live" | "dismissed";
+  section: ProposalSection;
 }) {
   return (
     <ul>
@@ -39,19 +43,24 @@ export function ProposalList({
 }
 
 /**
- * 見送った案の区画。既定では畳んで、一覧の下に置く。開くと、同じ行で、扱いを選び直せる。
+ * 畳んだ区画。既定では畳んで、一覧の下に置く。開くと、同じ行で、扱いを選び直せる。
  *
+ * 作業項目にした案の区画と、見送った案の区画が使う。
+ *
+ * @param props.section 区画。行の作業項目の操作と、フォーカスの移し先が、これで決まる。
  * @param props.heading 区画の見出し(開閉のボタンの名前)。
- * @param props.proposals 見送った案。
+ * @param props.proposals 区画の案。
  * @param props.now 今の時刻。
- * @param props.separated 上の一覧との間に、区切りの線を引くか。
+ * @param props.separated 上の区画との間に、区切りの線を引くか。
  */
-export function DismissedProposals({
+export function CollapsedProposals({
+  section,
   heading,
   proposals,
   now,
   separated,
 }: {
+  section: CollapsedSection;
   heading: string;
   proposals: readonly AuditProposal[];
   now: Date;
@@ -66,10 +75,10 @@ export function DismissedProposals({
         open={open}
         bodyId={bodyId}
         onToggle={() => setOpen((value) => !value)}
-        {...{ [DISMISSED_HEADING_ATTRIBUTE]: "" }}
+        {...{ [SECTION_HEADING_ATTRIBUTE]: section }}
       />
       <DisclosureBody bodyId={bodyId} show={open}>
-        <ProposalList proposals={proposals} now={now} section="dismissed" />
+        <ProposalList proposals={proposals} now={now} section={section} />
       </DisclosureBody>
     </div>
   );
