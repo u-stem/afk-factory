@@ -7,6 +7,7 @@ import {
   type PatternChooser,
 } from "@/server/domain/flow-pattern";
 import { isOneOf } from "@/server/domain/is-one-of";
+import { routesPattern } from "@/server/domain/pattern-routing";
 import {
   countGraphemes,
   type FieldError,
@@ -780,6 +781,8 @@ type WorkItemChangesInput = {
   readonly causedBy?: string | null | undefined;
   /** パターン。null なら、種別の既定のパターンに戻す。 */
   readonly pattern?: string | null | undefined;
+  /** 真なら、パターンの選びを外して、ファクトリーに選び直させる。`pattern` とは一緒に送れない。 */
+  readonly returnPatternToFactory?: boolean | undefined;
 };
 
 /** 決まりに合うと確かめた変更。送られた項目だけを持つ。タイトルは、前後の空白を除いてある。 */
@@ -799,6 +802,12 @@ export type ValidWorkItemChanges = {
    * ファクトリーが選んだパターンを持つ項目の、タイトルか説明を変えると、パターンと一緒に null にする(選び直すため)。
    */
   readonly patternChosenBy?: PatternChooser | null;
+  /**
+   * 判断の印を、null に戻す。省くと、今の印を残す(`applyWorkItemChanges`)。
+   *
+   * ファクトリーに選び直させるときだけ、`pattern` と `patternChosenBy` と一緒に null で持つ。印が残ると、判断を試みた項目に見えて、選び直さないため。
+   */
+  readonly patternJudgedAt?: null;
 };
 
 /**
@@ -819,6 +828,8 @@ export type ValidWorkItemChanges = {
  * パターンは、選べるもの(`patternChoicesOf`)だけを受ける。作業を始めた後(`locksPattern`)は、今の値と違う値にする変更を `locked` で断る。
  * 今の値と同じなら、断らない。画面は、今の値を送るため。種別の既定のパターンは、null として扱う。
  * パターンを送った変更は、今と同じ値でも、選び手を `human` にする(`patternChosenBy`)。人の選びは、ファクトリーの判断に勝つ。
+ * `returnPatternToFactory` を真にした変更は、パターンと選び手と判断の印を null に戻す。ファクトリーにパターンを選ばせられる項目(`routesPattern`)だけが受ける。
+ * `pattern` と一緒に送った変更と、ファクトリーにパターンを選ばせられない項目は `invalid_value`、作業を始めた後(`locksPattern`)の項目と MCP の入口は `locked` で断る。
  * パターンを送らずに、ファクトリーが選んだ項目の、タイトルか説明を今の値と違う値にすると、パターンと選び手を null にする。文が変わったので、選び直すため。作業を始めた後(`locksPattern`)は、消さない。
  * 原因の項目は、どの状態でも、結んだり外したりできる(`causeErrors`)。今の値と同じなら、確かめない。結んだ後に原因の項目が削除されても、ほかの値の変更を妨げないため。
  * 種別を不具合以外に変えるときは、原因の項目を外す(`causedBy` を null で送る)。外さずに変えると、欄 `causedBy` の `locked` で断る。
@@ -858,7 +869,15 @@ export function validateWorkItemChanges(
   findCause: CauseLookup = () => undefined,
 ): Result<ValidWorkItemChanges> {
   const title = input.title?.trim();
-  const { kind, description, productId, repository, causedBy, pattern } = input;
+  const {
+    kind,
+    description,
+    productId,
+    repository,
+    causedBy,
+    pattern,
+    returnPatternToFactory,
+  } = input;
 
   // 改善の提案(追加元が `improvement`)は、MCP の入口から、どの状態でも、送ったどの値も変えられない。
   // 人が読んで承認する文を、呼んだ Claude が書き換えたり、承認の後に書き換えて、やり直させたりしないため。
@@ -988,6 +1007,20 @@ export function validateWorkItemChanges(
   // MCP の入口は、パターンを送ったら、今の値と同じでも断る。入口が入力に載せなくても、ここでも断る(docs/development/entries.md)。
   const patternRefusedForEntry = item.entry === "mcp" && pattern !== undefined;
 
+  // ファクトリーに選び直させる変更は、MCP の入口からは断る。パターンを選ぶのと同じく、設計の費用と時間がかかる選びに戻すため。
+  // パターンと一緒には送れない。ファクトリーに任せる選びと、人が選ぶ選びが、同じ変更で食い違うため。
+  // ファクトリーにパターンを選ばせられない項目(`routesPattern`)は、断る。作業を始めた後(`locksPattern`)は、パターンを変えないので、断る。
+  const returnsPattern = returnPatternToFactory === true;
+  const returnIssues: readonly FieldError[] = !returnsPattern
+    ? []
+    : item.entry === "mcp"
+      ? locked("returnPatternToFactory")
+      : pattern !== undefined || !routesPattern(item)
+        ? invalidValue("returnPatternToFactory")
+        : locksPattern(item)
+          ? locked("returnPatternToFactory")
+          : [];
+
   const errors = [
     ...(title === undefined
       ? []
@@ -1007,6 +1040,7 @@ export function validateWorkItemChanges(
     ...(patternLocked || patternRefusedForEntry
       ? locked("pattern")
       : patternIssue.errors),
+    ...returnIssues,
   ];
   if (!kindIsValid || errors.length > 0) return { ok: false, errors };
 
@@ -1017,11 +1051,13 @@ export function validateWorkItemChanges(
   const textChanged =
     (title !== undefined && title !== item.title) ||
     (description !== undefined && description !== item.description);
+  // ファクトリーに選び直させるときは、選びと判断の印を消す。判断の印が残ると、試みた項目に見えて、選び直さないため。
   const patternValue: Pick<
     ValidWorkItemChanges,
-    "pattern" | "patternChosenBy"
-  > =
-    pattern !== undefined
+    "pattern" | "patternChosenBy" | "patternJudgedAt"
+  > = returnsPattern
+    ? { pattern: null, patternChosenBy: null, patternJudgedAt: null }
+    : pattern !== undefined
       ? locksPattern(item)
         ? { pattern: patternIssue.value }
         : { pattern: patternIssue.value, patternChosenBy: "human" }
@@ -1076,6 +1112,7 @@ function nextPattern(
  * リポジトリを送らずにプロダクトを変えると、リポジトリを null にする。同じプロダクトを送っても、リポジトリは残す。
  * パターンを送らずに種別を変えると、パターンは残す。ただし、変更後の種別が選べないパターンなら、null にして、選び手と理由も null にする。
  * 変更が選び手を持つときは(`patternChosenBy`)、選び手を変更の値にして、理由を null にする。選び手が `human` なら、判断の印も null にする。
+ * 判断の印を null で持つ変更(ファクトリーに選び直させる変更)は、判断の印も null にする。
  * 選び手を持たない変更は、選び手と理由と判断の印を、今の値のまま残す。
  *
  * @returns 値が変わるなら、当てた後のタイトル、種別、説明、プロダクト、リポジトリ、原因の項目、パターン、パターンの選び手と理由と判断の印。変わらなければ undefined で、書かなくてよいことを表す。
@@ -1117,7 +1154,9 @@ export function applyWorkItemChanges(
         : changes.patternChosenBy,
     patternReason: chooserChanged ? null : (item.patternReason ?? null),
     patternJudgedAt:
-      changes.patternChosenBy === "human" ? null : currentJudgedAt,
+      changes.patternChosenBy === "human" || changes.patternJudgedAt === null
+        ? null
+        : currentJudgedAt,
   };
   const changed =
     next.title !== item.title ||

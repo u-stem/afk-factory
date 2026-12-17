@@ -57,6 +57,7 @@ async function run(args: ParsedArgs, context: Context): Promise<void> {
   exclusive(args, "product", "no-product");
   exclusive(args, "repo", "no-repo");
   exclusive(args, "caused-by", "no-caused-by");
+  exclusive(args, "pattern", "no-pattern");
   checkEditAlone(args);
   const edit = flagOption(args, "edit");
   if (edit) requireTerminal(context);
@@ -79,6 +80,7 @@ async function run(args: ParsedArgs, context: Context): Promise<void> {
     ...(flagOption(args, "no-repo") ? { repository: null } : {}),
     ...(flagOption(args, "no-product") ? { productId: null } : {}),
     ...(flagOption(args, "no-caused-by") ? { causedBy: null } : {}),
+    ...(flagOption(args, "no-pattern") ? { returnPatternToFactory: true } : {}),
   };
   if (productText !== undefined) {
     const products = toSafe(await context.api.listProducts());
@@ -87,7 +89,7 @@ async function run(args: ParsedArgs, context: Context): Promise<void> {
   if (Object.keys(input).length === 0 && causeText === undefined && !edit) {
     throw usageError(
       "変える項目を指定してください。",
-      "--title、--kind、--pattern、--description、--edit、--product、--repo、--caused-by などで指定できます。",
+      "--title、--kind、--pattern、--no-pattern、--description、--edit、--product、--repo、--caused-by などで指定できます。",
     );
   }
 
@@ -141,6 +143,10 @@ export const editCommand: CommandSpec = {
       candidates: KIND_CHOICES,
     },
     pattern: PATTERN_OPTION,
+    "no-pattern": {
+      type: "boolean",
+      description: "パターンの選びを外し、ファクトリーに選ばせる",
+    },
     description: {
       type: "string",
       short: "d",
@@ -184,6 +190,10 @@ export const editCommand: CommandSpec = {
     [
       "afkctl edit 16 --pattern implementation",
       "実装の前に何も書かせない（既定に戻す）",
+    ],
+    [
+      "afkctl edit 16 --no-pattern",
+      "選んだパターンを外し、ファクトリーに選ばせる（Issue から足した項目）",
     ],
     [
       "afkctl edit 16 --product ストア --repo acme/store-web",

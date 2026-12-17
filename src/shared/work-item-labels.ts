@@ -93,6 +93,8 @@ export const FIELD_LABELS = {
   title: "タイトル",
   kind: "種別",
   pattern: "実装の前に",
+  // ファクトリーに選び直させる変更の誤りも、パターンと同じ見出しで出す。
+  returnPatternToFactory: "実装の前に",
   productId: "プロダクト",
   repository: "リポジトリ",
   causedBy: "原因の項目",

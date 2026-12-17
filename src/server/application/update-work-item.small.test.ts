@@ -461,6 +461,74 @@ describe("createUpdateWorkItem", () => {
     expect(updates).toEqual([]);
   });
 
+  describe("when the pattern returns to the factory", () => {
+    const ISSUE_ITEM: WorkItem = {
+      ...ITEM,
+      source: "github_issue",
+      pattern: "design_first",
+      patternChosenBy: "human",
+    };
+
+    test("clears the choice of a human", () => {
+      const { updateWorkItem, updates } = setUp(ISSUE_ITEM);
+
+      updateWorkItem("item-a", { returnPatternToFactory: true });
+
+      expect(
+        updates.map(({ values }) => [
+          values.pattern,
+          values.patternChosenBy,
+          values.patternReason,
+          values.patternJudgedAt,
+        ]),
+      ).toEqual([[null, null, null, null]]);
+    });
+
+    test("moves the update time so that the factory judges the item again", () => {
+      const { updateWorkItem, updates } = setUp(ISSUE_ITEM);
+
+      updateWorkItem("item-a", { returnPatternToFactory: true });
+
+      expect(updates.map(({ values }) => values.updatedAt)).toEqual([NOW]);
+    });
+
+    test("refuses an item that did not come from an issue", () => {
+      const { updateWorkItem } = setUp({ ...ISSUE_ITEM, source: "ui" });
+
+      expect(
+        updateWorkItem("item-a", { returnPatternToFactory: true }),
+      ).toEqual({
+        ok: false,
+        reason: "invalid",
+        errors: [{ field: "returnPatternToFactory", code: "invalid_value" }],
+      });
+    });
+
+    test("refuses the MCP entry", () => {
+      const { updateWorkItem } = setUp(ISSUE_ITEM);
+
+      expect(
+        updateWorkItem("item-a", { returnPatternToFactory: true }, "mcp"),
+      ).toEqual({
+        ok: false,
+        reason: "invalid",
+        errors: [{ field: "returnPatternToFactory", code: "locked" }],
+      });
+    });
+
+    test("refuses a running item", () => {
+      const { updateWorkItem } = setUp({ ...ISSUE_ITEM, status: "running" });
+
+      expect(
+        updateWorkItem("item-a", { returnPatternToFactory: true }),
+      ).toEqual({
+        ok: false,
+        reason: "invalid",
+        errors: [{ field: "returnPatternToFactory", code: "locked" }],
+      });
+    });
+  });
+
   test("refuses to change the pattern of a running item", () => {
     const { updateWorkItem, updates } = setUp({ ...ITEM, status: "running" });
 

@@ -24,11 +24,27 @@ export const ROUTED_SOURCES = [
 ] as const satisfies readonly WorkItemSource[];
 
 /**
+ * 項目が、ファクトリーにパターンを選ばせられる項目かを答える。
+ *
+ * 入口が、パターンを選ぶ入口(`ROUTED_SOURCES`)で、種別が、実装の流れである。状態と、選んだものは問わない。
+ * 人の選びを、ファクトリーに戻せる項目の範囲でもある(`validateWorkItemChanges`)。
+ *
+ * @param item 項目の入口と種別。
+ */
+export function routesPattern(
+  item: Pick<WorkItem, "source" | "kind">,
+): boolean {
+  return (
+    isOneOf(ROUTED_SOURCES, item.source) &&
+    flowOf(item.kind) === "implementation"
+  );
+}
+
+/**
  * 項目が、着手の前に、ファクトリーによるパターンの判断を待っているかを答える。
  *
  * 次のすべてに当たるときだけ、真である。
- * - 入口が、パターンを選ぶ入口(`ROUTED_SOURCES`)である
- * - 種別が、実装の流れである
+ * - ファクトリーにパターンを選ばせられる項目である(`routesPattern`)
  * - 状態が、待機中である
  * - パターンを、誰も選んでいない(パターンも、選んだものも null である)
  * - 今の文について、まだ判断を試みていない(`patternJudgedAt` が `updatedAt` と違う)
@@ -50,8 +66,7 @@ export function needsPatternJudgement(
   >,
 ): boolean {
   return (
-    isOneOf(ROUTED_SOURCES, item.source) &&
-    flowOf(item.kind) === "implementation" &&
+    routesPattern(item) &&
     item.status === "todo" &&
     (item.pattern ?? null) === null &&
     (item.patternChosenBy ?? null) === null &&

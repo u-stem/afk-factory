@@ -2551,6 +2551,57 @@ describe("PATCH /api/work-items/:id", () => {
     expect(calls).toEqual([[ID, { pattern }]]);
   });
 
+  test("passes a body with only the return of the pattern to the factory", async () => {
+    const calls: UpdateCall[] = [];
+    const useCases = fakeUseCases({
+      updateWorkItem: (...call) => {
+        calls.push(call);
+        return { ok: true };
+      },
+    });
+
+    await statusOf(
+      useCases,
+      `/api/work-items/${ID}`,
+      patch(JSON.stringify({ returnPatternToFactory: true })),
+    );
+
+    expect(calls).toEqual([[ID, { returnPatternToFactory: true }]]);
+  });
+
+  test("rejects a return of the pattern that is not true", async () => {
+    const result = await send(
+      fakeUseCases(),
+      `/api/work-items/${ID}`,
+      patch(JSON.stringify({ returnPatternToFactory: false })),
+    );
+
+    expect(result.status).toBe(400);
+  });
+
+  test("returns the error of a return of the pattern that is refused", async () => {
+    const useCases = fakeUseCases({
+      updateWorkItem: () => ({
+        ok: false,
+        reason: "invalid",
+        errors: [{ field: "returnPatternToFactory", code: "invalid_value" }],
+      }),
+    });
+
+    const result = await send(
+      useCases,
+      `/api/work-items/${ID}`,
+      patch(JSON.stringify({ returnPatternToFactory: true })),
+    );
+
+    expect(result).toEqual({
+      status: 400,
+      body: {
+        errors: [{ field: "returnPatternToFactory", code: "invalid_value" }],
+      },
+    });
+  });
+
   test("returns the error of a pattern that is locked", async () => {
     const useCases = fakeUseCases({
       updateWorkItem: () => ({

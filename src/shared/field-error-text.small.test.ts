@@ -42,6 +42,16 @@ describe("describeFieldError", () => {
       "着手した後は、変えられません。",
     ],
     [
+      "item that the factory cannot choose the pattern for",
+      { field: "returnPatternToFactory", code: "invalid_value" },
+      "ファクトリーに選ばせられるのは、GitHub の Issue から足した、機能、不具合、改善の項目だけです。",
+    ],
+    [
+      "locked return of the pattern",
+      { field: "returnPatternToFactory", code: "locked" },
+      "着手した後は、変えられません。",
+    ],
+    [
       "locked",
       { field: "repository", code: "locked" },
       "進行中、一時停止、入力待ち、確認待ちの間と、調査の結果が出た後は変えられません。",

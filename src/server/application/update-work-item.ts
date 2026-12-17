@@ -22,6 +22,8 @@ type UpdateWorkItemInput = {
   readonly causedBy?: string | null | undefined;
   /** パターン。null なら、種別の既定のパターンに戻す。 */
   readonly pattern?: string | null | undefined;
+  /** 真なら、パターンの選びを外して、ファクトリーに選び直させる。 */
+  readonly returnPatternToFactory?: boolean | undefined;
 };
 
 type UpdateWorkItemResult =
@@ -50,6 +52,7 @@ export type UpdateWorkItem = (
  * 原因の項目は、送ったときだけ変える。結べるかは、削除していない実装の項目かで決める(`validateWorkItemChanges`)。
  * パターンも、送ったときだけ変える。選べるパターンかと、変えてよい状態か(`locksPattern`)は、`validateWorkItemChanges` が決める。
  * パターンを送ると、今と同じ値でも、選んだものを人にして書く。ファクトリーが選んだパターンは、タイトルか説明を変えると消える。決まりは `validateWorkItemChanges` と `applyWorkItemChanges` にある。
+ * 選びを外してファクトリーに選び直させる変更(`returnPatternToFactory`)は、パターンと選んだものと理由と判断の印を空にする。受けるのは、ファクトリーにパターンを選ばせられる項目で、作業を始める前のものだけである(`validateWorkItemChanges`)。
  * 選んだものと理由と判断の印が変わるだけの変更も、項目自身の値の変更として、更新日時を進める。
  *
  * レビューの項目は、行き先を、元の PR のリポジトリにだけ変えられる(`reviewPlacementErrors`)。プロダクトかリポジトリを変えるときだけ確かめる。見分けは、GitHub の ID で行う。

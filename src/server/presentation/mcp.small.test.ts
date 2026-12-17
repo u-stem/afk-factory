@@ -1187,6 +1187,16 @@ describe("tools/list", () => {
     },
   );
 
+  test("does not offer the return of the pattern to the factory in update_work_item", async () => {
+    const tool = (await listTools()).find(
+      (entry) => entry.name === "update_work_item",
+    );
+
+    expect(tool?.inputSchema.properties).not.toHaveProperty(
+      "returnPatternToFactory",
+    );
+  });
+
   test("does not offer the cause in check_work_item", async () => {
     const tool = (await listTools()).find(
       (entry) => entry.name === "check_work_item",
@@ -1653,6 +1663,29 @@ describe("tools/call: the use case behind each tool", () => {
     });
 
     expect(calls).toEqual([["updateWorkItem", ID, { title: "New title" }]]);
+  });
+
+  test("does not let update_work_item return the pattern to the factory", async () => {
+    const { useCases, calls } = fakeUseCases();
+
+    await callTool(useCases, "update_work_item", {
+      id: ID,
+      title: "New title",
+      returnPatternToFactory: true,
+    });
+
+    expect(calls).toEqual([["updateWorkItem", ID, { title: "New title" }]]);
+  });
+
+  test("refuses an update_work_item that sends only the return of the pattern", async () => {
+    const { useCases, calls } = fakeUseCases();
+
+    await callTool(useCases, "update_work_item", {
+      id: ID,
+      returnPatternToFactory: true,
+    });
+
+    expect(calls).toEqual([]);
   });
 
   test("refuses an update_work_item that sends only the pattern", async () => {

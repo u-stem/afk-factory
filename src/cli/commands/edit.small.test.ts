@@ -450,6 +450,31 @@ describe("afkctl edit", () => {
     ]);
   });
 
+  test("returns the pattern to the factory with --no-pattern", async () => {
+    const result = await cli(["edit", "16", "--no-pattern"], ROUTES);
+
+    expect(patchBody(result.calls)).toEqual({ returnPatternToFactory: true });
+  });
+
+  test("lists the error when the item is not one that the factory chooses for", async () => {
+    const result = await cli(["edit", "16", "--no-pattern"], {
+      ...ROUTES,
+      [`PATCH /api/work-items/${ITEM.id}`]: json(
+        {
+          errors: [{ field: "returnPatternToFactory", code: "invalid_value" }],
+        },
+        400,
+      ),
+    });
+
+    expect([result.code, result.stderr]).toEqual([
+      1,
+      expect.stringContaining(
+        "実装の前に: ファクトリーに選ばせられるのは、GitHub の Issue から足した、機能、不具合、改善の項目だけです。",
+      ),
+    ]);
+  });
+
   test("takes the product by name", async () => {
     const result = await cli(["edit", "16", "--product", "ストア"], ROUTES);
 
@@ -603,6 +628,10 @@ describe("afkctl edit", () => {
     [
       "both a repository and --no-repo",
       ["edit", "16", "--repo", "a/b", "--no-repo"],
+    ],
+    [
+      "both a pattern and --no-pattern",
+      ["edit", "16", "--pattern", "design_first", "--no-pattern"],
     ],
     [
       "both a cause and --no-caused-by",
