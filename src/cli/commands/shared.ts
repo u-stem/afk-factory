@@ -1,4 +1,4 @@
-import { type FieldErrors, MAX_BODY_BYTES, type Product } from "@/cli/client";
+import type { FieldErrors, Product } from "@/cli/client";
 import {
   type Choice,
   flagOption,
@@ -20,6 +20,7 @@ import { CLOSE_REASON_LABELS, CLOSE_REASONS } from "@/shared/close-reason-text";
 import { describeFieldError } from "@/shared/field-error-text";
 import { type FlowPattern, patternChoicesOf } from "@/shared/flow-pattern";
 import { attemptText } from "@/shared/run-labels";
+import { MAX_REQUEST_BODY_BYTES } from "@/shared/server-limits";
 import {
   ADDABLE_KINDS,
   FIELD_LABELS,
@@ -260,7 +261,7 @@ export function parseCloseReason(text: string): CloseReason {
 // 本文が、サーバーが受け取れる本文の上限を超えたときの失敗。`noun` は、入力の呼び名(説明、修正依頼の内容)。
 function tooLarge(noun: string, source: string): CliError {
   return failure(
-    `${noun}が大きすぎます（${source}）。${MAX_BODY_BYTES / 1024} KiB までです。`,
+    `${noun}が大きすぎます（${source}）。${MAX_REQUEST_BODY_BYTES / 1024} KiB までです。`,
     `${noun}を短くしてください。`,
   );
 }
@@ -298,7 +299,7 @@ const NOTE_INPUT: TextInput = {
 /**
  * 長い文を、オプションの文か、ファイル(`-` なら標準入力)から読む。
  *
- * ファイルは、通常のファイルだけを読む。標準入力とファイルは、サーバーの本文の上限(512 KiB)までしか読まない。
+ * ファイルは、通常のファイルだけを読む。標準入力とファイルは、サーバーの本文の上限(`MAX_REQUEST_BODY_BYTES`)までしか読まない。
  *
  * @param args 解いた引数。
  * @param context 呼び出しの文脈。
@@ -325,11 +326,11 @@ async function readText(
         `標準入力から${input.noun}を読みます。終えるには Ctrl-D を押してください。\n`,
       );
     }
-    const read = await context.io.readStdin(MAX_BODY_BYTES);
+    const read = await context.io.readStdin(MAX_REQUEST_BODY_BYTES);
     if (read.kind === "too_large") throw tooLarge(input.noun, "標準入力");
     return read.text;
   }
-  const read = await context.io.readFile(path, MAX_BODY_BYTES);
+  const read = await context.io.readFile(path, MAX_REQUEST_BODY_BYTES);
   switch (read.kind) {
     case "ok":
       return read.text;
@@ -467,7 +468,7 @@ function isUnchanged(initial: string, saved: string): boolean {
 /**
  * 利用者のエディタで、説明を書いてもらう。
  *
- * エディタは、端末をそのまま使うので、標準入力と標準出力が端末のときだけ開く。結果は、サーバーが受け取れる本文の上限(512 KiB)までしか読まない。
+ * エディタは、端末をそのまま使うので、標準入力と標準出力が端末のときだけ開く。結果は、サーバーが受け取れる本文の上限(`MAX_REQUEST_BODY_BYTES`)までしか読まない。
  * 結果は、末尾の空白と改行を除く。エディタが付ける末尾の改行が、説明に残らないようにするため。
  * 最初に出した説明を、そのまま(末尾の改行1つだけを除いて)閉じたかも返す。説明は、洗わずに出すので、その比べ方も、洗わない文字列どうしである。
  *
@@ -481,7 +482,7 @@ export async function editDescription(
   initial: string,
 ): Promise<EditedDescription> {
   requireTerminal(context);
-  const outcome = await context.io.edit(initial, MAX_BODY_BYTES);
+  const outcome = await context.io.edit(initial, MAX_REQUEST_BODY_BYTES);
   switch (outcome.kind) {
     case "ok":
       return {

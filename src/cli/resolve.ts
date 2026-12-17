@@ -3,9 +3,10 @@ import { CliError, failure } from "@/cli/errors";
 import { type Safe, type SafeText, toSafe } from "@/cli/lib/safe";
 import { excerpt, toOneLine, truncate } from "@/cli/lib/text";
 import type { WorkItemSummary } from "@/shared/api-types";
+import { LIST_MAX_LIMIT } from "@/shared/server-limits";
 
 // 終わった項目を読む件数。API が受け付ける上限である。
-const FINISHED_LIMIT = 1000;
+const FINISHED_LIMIT = LIST_MAX_LIMIT;
 
 // 先頭から指す ID の最小の長さ。UUID の先頭は時刻なので、短すぎると近い時刻の項目に当たりすぎる。
 const MIN_PREFIX_LENGTH = 4;

@@ -215,6 +215,25 @@ NODE_ENV=production PORT=23999 \
   - 値は、`src/server/presentation/mcp.small.test.ts` が確かめる
   - 「1時間」の単位は文に書いてあるので、同じテストが窓の長さを確かめる
 
+## サーバーの値の写し
+
+サーバーの値を、画面と `afkctl` が写して持つとき、食い違いを防ぐ方法は2つある。
+
+- 値そのものが要るときは、型で結ぶ
+  - 例: 一覧の件数の上限、要求の本文の上限
+  - サーバーの値は、`src/server/presentation/request-limits.ts` にある
+  - 写しは、`src/shared/server-limits.ts` にある
+  - 写しは、`import type` と `typeof` で、サーバーの値の型に結ぶ
+  - サーバーの値を変えると、写しの数が合わず、型検査が落ちる
+  - 画面と `afkctl` は、この写しから読み、同じ数を書き直さない
+- 文が値に触れるだけのときは、テストで結ぶ
+  - 例: 文に書いた期間、着手しない理由の重さ、人の出番の鍵
+  - テストは、`*-server-parity.small.test.ts` という名前で、写しの隣に置く
+  - テストは、サーバーの値や関数を import して、文や答えを突き合わせる
+  - 着手しない理由を足すと、理由の一覧（`src/shared/idle-reasons.test-support.ts`）が型検査で落ちる
+- 数と単位は、続けて書く（「3日」「3時間」）
+  - 決まりは `docs/development/writing.md` の「全角と半角の間にスペースを置く」にある
+
 ## 文書の書き方
 
 `tools/doc-check/textlint.medium.test.ts` が、文書の書き方が決まりに合っているかを確かめる。

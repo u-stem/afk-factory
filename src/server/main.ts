@@ -267,6 +267,7 @@ import { needsNoIdleTimeout } from "@/server/presentation/idle-timeout";
 import { jstPeriod } from "@/server/presentation/jst-date";
 import { createMcp } from "@/server/presentation/mcp";
 import { createPwaRoutes } from "@/server/presentation/pwa-routes";
+import { MAX_REQUEST_BODY_BYTES } from "@/server/presentation/request-limits";
 
 // 何よりも先に確かめる。DB もフォルダも、これより前には開かず、作らない。
 // 本番モードで DB とデータのフォルダの片方だけを動かすと、試験用のつもりのサーバーが、本物の側に書く。
@@ -278,9 +279,6 @@ if (!isolation.ok) {
 
 const REPOSITORY_ROOT = join(import.meta.dir, "..", "..");
 const packageVersion = await readPackageVersion(REPOSITORY_ROOT);
-
-// 正しい入力の最大は、エスケープを含めても約 250KB である。
-const MAX_REQUEST_BODY_BYTES = 512 * 1024;
 
 // bun --hot は main.ts を評価し直すが、globalThis は残る。
 // 前の評価で開いた接続をここに置く。

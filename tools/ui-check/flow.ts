@@ -11,6 +11,7 @@ import { z } from "zod";
 
 import { FACTORY_POST_MARKER } from "@/server/domain/github-comment";
 import { REPLY_FOOTER } from "@/server/domain/github-reply";
+import { LIST_MAX_LIMIT } from "@/shared/server-limits";
 
 import { REVISION_SLEEP_FILE } from "./fake-claude";
 import {
@@ -347,10 +348,12 @@ async function send(
 // 終わった項目は、API が一度に返す上限まで読む。見本の数はそれより少ない。
 async function listItems(baseUrl: string): Promise<ListedItem[]> {
   const lists = await Promise.all(
-    ["api/work-items", "api/work-items/done?limit=1000"].map(async (path) => {
-      const response = await call(baseUrl, "GET", path);
-      return listSchema.parse(await response.json()).items;
-    }),
+    ["api/work-items", `api/work-items/done?limit=${LIST_MAX_LIMIT}`].map(
+      async (path) => {
+        const response = await call(baseUrl, "GET", path);
+        return listSchema.parse(await response.json()).items;
+      },
+    ),
   );
   return lists.flat();
 }
