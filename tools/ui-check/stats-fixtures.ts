@@ -7,6 +7,7 @@
  * - 終わった PR: 実装の項目と、その実行と、状態の履歴(確認待ちへ、マージか閉じるへ)。費用は実行に、確認待ちの時間は履歴の間に書く
  * - 止まった実行: 失敗した実行を持つ項目
  * - レビュー: レビューの項目と、報告を残した実行
+ * - 渡した指摘: レビューの指摘を、マージした PR に渡した依頼と、直した実行
  *
  * 足す日には、わざと空きを作る。値のない区切りが、線を切って、0 にならないことを撮るため。
  * 直近の7日は、6、4、3、1 日前に PR を足し、5 日前と 2 日前を空ける。
@@ -20,11 +21,17 @@ import type {
   FindingLabel,
   ReviewReport,
 } from "@/server/domain/pull-request-review";
+import type { CloseReason } from "@/server/domain/run";
 import {
   type AppDatabase,
   openDatabase,
 } from "@/server/infrastructure/db/open-database";
-import { workItemStatusChanges } from "@/server/infrastructure/db/schema";
+import {
+  changeRequestEntries,
+  changeRequests,
+  reviewFindingHandoffs,
+  workItemStatusChanges,
+} from "@/server/infrastructure/db/schema";
 import { createSqliteRunRepository } from "@/server/infrastructure/db/sqlite-run-repository";
 import { createSqliteWorkItemRepository } from "@/server/infrastructure/db/sqlite-work-item-repository";
 import { jstDayOf, jstDayStart } from "@/shared/calendar-day";
@@ -45,9 +52,12 @@ type SeededPullRequest = {
   readonly costUsd: number;
   /** 人が足したコミットの数。0 なら、人の手を入れずにマージした数に入る。 */
   readonly humanCommits: number;
+  /** 閉じた理由。閉じた PR だけが持つ。持たない閉じた PR は、「まだ選んでいない」に数える。 */
+  readonly closeReason?: CloseReason;
 };
 
-// 直近の7日は、6、4、3、1 日前。5 日前と 2 日前は空ける。9 日前は、閉じた PR も足す。
+// 直近の7日は、6、4、3、1 日前。5 日前と 2 日前は空ける。閉じた PR は、22、16、11、9 日前に足す。
+// 閉じた理由は、方針違い、大きすぎる、不具合と、選んでいないものの4通りにする。閉じた理由ごとの棒を、長さを変えて撮るため。
 const PULL_REQUESTS: readonly SeededPullRequest[] = [
   {
     daysAgo: 26,
@@ -96,6 +106,30 @@ const PULL_REQUESTS: readonly SeededPullRequest[] = [
     outcome: "closed",
     reviewMinutes: 60,
     costUsd: 1.1,
+    humanCommits: 0,
+    closeReason: "approach",
+  },
+  {
+    daysAgo: 22,
+    outcome: "closed",
+    reviewMinutes: 45,
+    costUsd: 2.8,
+    humanCommits: 0,
+    closeReason: "too_big",
+  },
+  {
+    daysAgo: 16,
+    outcome: "closed",
+    reviewMinutes: 80,
+    costUsd: 1.6,
+    humanCommits: 0,
+    closeReason: "defect",
+  },
+  {
+    daysAgo: 11,
+    outcome: "closed",
+    reviewMinutes: 30,
+    costUsd: 0.9,
     humanCommits: 0,
   },
   {
@@ -163,6 +197,35 @@ const REVIEWS: readonly SeededReview[] = [
   { daysAgo: 3, executed: false, costUsd: 0.3, findings: ["must"] },
 ];
 
+/** 元の項目に渡す指摘1件と、その結果。`review` は `REVIEWS` の、`finding` はそのレビューの指摘の、番号。 */
+type SeededHandoff = {
+  readonly review: number;
+  readonly finding: number;
+  readonly outcome: "fixed" | "declined" | "answered" | "failed";
+};
+
+// 指摘の結果を、4通りに分ける。修正中の指摘は足さない。足した項目は削除の印を持ち、削除した項目の依頼は「修正中」に数えない。
+// 指摘の結果の棒を、長さを変えて撮るため。渡した指摘は8件で、修正済み4件、見送り2件、回答済み1件、失敗1件になる。
+const HANDOFFS: readonly SeededHandoff[] = [
+  { review: 1, finding: 0, outcome: "fixed" },
+  { review: 1, finding: 1, outcome: "fixed" },
+  { review: 2, finding: 0, outcome: "declined" },
+  { review: 3, finding: 0, outcome: "fixed" },
+  { review: 5, finding: 0, outcome: "fixed" },
+  { review: 6, finding: 0, outcome: "answered" },
+  { review: 8, finding: 0, outcome: "declined" },
+  { review: 8, finding: 1, outcome: "failed" },
+];
+
+// 結果ごとの、修正の実行の終わり方と、答えの種別。
+// 失敗は、実行を中止した形にする。失敗した実行にすると、止まった実行の割合の数字が動く。
+const HANDOFF_FIX = {
+  fixed: { result: "succeeded", reply: "fix" },
+  declined: { result: "succeeded", reply: "decline" },
+  answered: { result: "succeeded", reply: "answer" },
+  failed: { result: "canceled", reply: null },
+} as const;
+
 // 今から `daysAgo` 日前の、JST の暦の日の、その時刻(JST)。日の真ん中より前に収め、日をまたがせない。
 function at(now: Date, daysAgo: number, hour: number, minute = 0): Date {
   const day = jstDayOf(now.getTime() - daysAgo * DAY_MS);
@@ -204,6 +267,9 @@ export function seedStatsHistory(db: AppDatabase, now: Date): void {
   const runRepository = createSqliteRunRepository(db);
   let sequence = 0;
   const deletedAt = now;
+  // 指摘を渡す先の、マージした PR と、渡す元の、レビューの実行。
+  const mergedPullRequests: { itemId: string; runId: string }[] = [];
+  const reviewRunIds: string[] = [];
 
   // 項目と、その1回目の実行を足す。項目は、足した後に削除の印を付ける。
   const addItem = (
@@ -277,6 +343,7 @@ export function seedStatsHistory(db: AppDatabase, now: Date): void {
       activeMs: 25 * MINUTE_MS,
       fixCount: 0,
       humanCommitCount: merged ? pullRequest.humanCommits : null,
+      closeReason: pullRequest.closeReason ?? null,
       finishedAt: reviewStart,
     });
     addChange(itemId, runId, "running", "in_review", reviewStart, "pr_created");
@@ -289,6 +356,7 @@ export function seedStatsHistory(db: AppDatabase, now: Date): void {
       merged ? "pr_merged" : "pr_closed",
     );
     items.markDeleted(itemId, deletedAt);
+    if (merged) mergedPullRequests.push({ itemId, runId });
   }
 
   for (const daysAgo of FAILED_RUN_DAYS) {
@@ -315,6 +383,73 @@ export function seedStatsHistory(db: AppDatabase, now: Date): void {
       reviewReport: reportOf(review),
     });
     items.markDeleted(itemId, deletedAt);
+    reviewRunIds.push(runId);
+  }
+
+  // 指摘を、マージした PR に渡す。1件ずつ、依頼と、その依頼の中身と、直した実行を足す。
+  for (const [index, handoff] of HANDOFFS.entries()) {
+    const review = REVIEWS[handoff.review];
+    const reviewRunId = reviewRunIds[handoff.review];
+    const origin = mergedPullRequests[index % mergedPullRequests.length];
+    const label = review?.findings[handoff.finding];
+    if (
+      review === undefined ||
+      reviewRunId === undefined ||
+      origin === undefined ||
+      label === undefined
+    ) {
+      throw new Error(`Invalid seeded handoff: ${index}`);
+    }
+    const fix = HANDOFF_FIX[handoff.outcome];
+    const requestedAt = at(now, review.daysAgo, 15);
+    const fixRunId = `stats-history-fix-run-${index}`;
+    const requestId = `stats-history-request-${index}`;
+    const entryId = `stats-history-entry-${index}`;
+    runRepository.add({
+      extensionRepository: null,
+      extensionSha: null,
+      id: fixRunId,
+      workItemId: origin.itemId,
+      attempt: 2,
+      repository: REPOSITORY,
+      branch: `feature/stats-history-fix-${index}`,
+      startedAt: requestedAt,
+    });
+    runRepository.update(fixRunId, {
+      result: fix.result,
+      pushedSha: handoff.outcome === "fixed" ? "d".repeat(40) : null,
+      finishedAt: new Date(requestedAt.getTime() + 10 * MINUTE_MS),
+    });
+    db.insert(changeRequests)
+      .values({
+        id: requestId,
+        workItemId: origin.itemId,
+        originRunId: origin.runId,
+        requestedAt,
+        runId: fixRunId,
+      })
+      .run();
+    db.insert(changeRequestEntries)
+      .values({
+        id: entryId,
+        changeRequestId: requestId,
+        position: 0,
+        kind: "review_finding",
+        body: "見本の指摘の本文",
+        replyKind: fix.reply,
+        replyBody: fix.reply === null ? null : "見本の答え",
+      })
+      .run();
+    db.insert(reviewFindingHandoffs)
+      .values({
+        entryId,
+        reviewRunId,
+        findingIndex: handoff.finding,
+        reviewedHeadSha: "c".repeat(40),
+        label,
+        title: "見本の指摘",
+      })
+      .run();
   }
 }
 
