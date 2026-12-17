@@ -5,10 +5,11 @@ import type { FactorySettingsRepository } from "@/server/application/ports/facto
 import {
   DEFAULT_FACTORY_SETTINGS,
   type FactorySettings,
+  sameAuditItemDestination,
   validateFactorySettingsChanges,
 } from "@/server/domain/factory-settings";
 import type { AppDatabase } from "@/server/infrastructure/db/open-database";
-import { factorySettings } from "@/server/infrastructure/db/schema";
+import { factorySettings, products } from "@/server/infrastructure/db/schema";
 import { recordSettingChange } from "@/server/infrastructure/db/sqlite-setting-change-repository";
 
 // 設定の行の `id`。1行だけを持つので、常にこの値にする。
@@ -34,6 +35,8 @@ const COLUMNS = {
   weeklyUsageThresholdPercent: factorySettings.weeklyUsageThresholdPercent,
   reviewBacklogLimit: factorySettings.reviewBacklogLimit,
   issueLabelPrefix: factorySettings.issueLabelPrefix,
+  auditItemProductId: factorySettings.auditItemProductId,
+  auditItemRepository: factorySettings.auditItemRepository,
   agentModel: factorySettings.agentModel,
   agentEffort: factorySettings.agentEffort,
   planModel: factorySettings.planModel,
@@ -42,15 +45,34 @@ const COLUMNS = {
   readinessModel: factorySettings.readinessModel,
 };
 
+// DB の1行。行き先は、2つの列に分けて持つ。
+type SettingsRow = Omit<
+  FactorySettings,
+  "reviewDraft" | ModelColumn | EffortColumn | "auditItemDestination"
+> & {
+  readonly reviewDraft: string;
+  readonly auditItemProductId: string | null;
+  readonly auditItemRepository: string | null;
+} & Record<ModelColumn | EffortColumn, string | null>;
+
 // 範囲を外れた値の行を黙って通さず止める。保存の前に domain で確かめるので、通常は起きない。
 // 選択肢の列は、DB では文字列である。確かめた値で、設定の型にする。
 // 項目をまたぐ決まり(上書きは、基本の選び方が決まっているときだけ)も、行ぜんたいで確かめる。
-function restore(
-  row: Omit<FactorySettings, "reviewDraft" | ModelColumn | EffortColumn> & {
-    readonly reviewDraft: string;
-  } & Record<ModelColumn | EffortColumn, string | null>,
-): FactorySettings {
-  const checked = validateFactorySettingsChanges(row, DEFAULT_FACTORY_SETTINGS);
+// 行き先の2つの列は、2つともそろって値を持つときだけ、行き先として読む。
+// 片方だけが NULL の行は、行き先がないものとして読み、投げない。
+// 手で書き換えた1つの値のために、設定を読む操作のすべてを、止めないため。
+function restore(row: SettingsRow): FactorySettings {
+  const { auditItemProductId, auditItemRepository, ...others } = row;
+  const checked = validateFactorySettingsChanges(
+    {
+      ...others,
+      auditItemDestination:
+        auditItemProductId === null || auditItemRepository === null
+          ? null
+          : { productId: auditItemProductId, repository: auditItemRepository },
+    },
+    DEFAULT_FACTORY_SETTINGS,
+  );
   if (checked.ok) return { ...DEFAULT_FACTORY_SETTINGS, ...checked.value };
   const reasons = checked.errors
     .map((error) => `${error.field} ${error.code}`)
@@ -58,10 +80,56 @@ function restore(
   throw new Error(`Invalid factory settings row: ${reasons}`);
 }
 
+// 設定を、DB の1行にする。行き先は、2つの列に分ける。
+function toRow(settings: FactorySettings) {
+  const { auditItemDestination, ...others } = settings;
+  return {
+    ...others,
+    auditItemProductId: auditItemDestination?.productId ?? null,
+    auditItemRepository: auditItemDestination?.repository ?? null,
+  };
+}
+
 // 設定の項目名。履歴に、変わった項目を、この並びで書く。
-const SETTING_KEYS = Object.keys(COLUMNS).filter(
-  (key): key is keyof typeof COLUMNS => key in COLUMNS,
+const SETTING_KEYS = Object.keys(DEFAULT_FACTORY_SETTINGS).filter(
+  (key): key is keyof FactorySettings => key in DEFAULT_FACTORY_SETTINGS,
 );
+
+// 履歴に書く値。行き先は、書く時点のプロダクトの名前を添える。
+// 同じリポジトリを、複数のプロダクトが登録できるので、リポジトリの名前だけでは、どのプロダクトか読めないため。
+// 設定の値には、名前を入れない。名前は、履歴の読み手のための写しである。
+// プロダクトが見つからなければ、名前を添えない。
+function historyValue(
+  source: Pick<AppDatabase, "select">,
+  settings: FactorySettings,
+  key: keyof FactorySettings,
+) {
+  if (key !== "auditItemDestination") return settings[key];
+  const destination = settings.auditItemDestination;
+  if (destination === null) return null;
+  const product = source
+    .select({ name: products.name })
+    .from(products)
+    .where(eq(products.id, destination.productId))
+    .get();
+  return product === undefined
+    ? destination
+    : { ...destination, productName: product.name };
+}
+
+// 値が変わっていないかを答える。行き先は、中身で比べる。
+function sameValue(
+  current: FactorySettings,
+  next: FactorySettings,
+  key: keyof FactorySettings,
+): boolean {
+  return key === "auditItemDestination"
+    ? sameAuditItemDestination(
+        current.auditItemDestination,
+        next.auditItemDestination,
+      )
+    : current[key] === next[key];
+}
 
 /**
  * SQLite に保存する `FactorySettingsRepository` を作る。
@@ -100,20 +168,23 @@ export function createSqliteFactorySettingsRepository(
           if (Object.keys(changes).length === 0) return current;
           const next: FactorySettings = { ...current, ...changes };
           tx.insert(factorySettings)
-            .values({ id: SETTINGS_ID, ...next })
-            .onConflictDoUpdate({ target: factorySettings.id, set: next })
+            .values({ id: SETTINGS_ID, ...toRow(next) })
+            .onConflictDoUpdate({
+              target: factorySettings.id,
+              set: toRow(next),
+            })
             .run();
           // 値が変わらなかった項目は、送られていても、履歴に書かない。
           const changedAt = clock.now();
           for (const key of SETTING_KEYS) {
-            if (current[key] === next[key]) continue;
+            if (sameValue(current, next, key)) continue;
             recordSettingChange(tx, {
               scope: "factory",
               targetId: null,
               targetLabel: null,
               key,
-              before: current[key],
-              after: next[key],
+              before: historyValue(tx, current, key),
+              after: historyValue(tx, next, key),
               changedAt,
               entry,
             });

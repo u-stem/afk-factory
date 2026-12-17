@@ -593,12 +593,21 @@ beforeEach(() => {
     }),
     setAuditProposalTreatment: createSetAuditProposalTreatment({
       proposals: createSqliteAuditProposalStore(db),
+      links: createSqliteAuditProposalLinkStore(db),
+      draft: createGetAuditProposalDraft({
+        proposals: createSqliteAuditProposalStore(db),
+      }),
+      settings: settingsRepository,
+      products: productRepository,
+      clock: systemClock,
+      idGenerator: uuidV7IdGenerator,
     }),
     listSettingChanges: createListSettingChanges({
       repository: createSqliteSettingChangeRepository(db),
     }),
     updateFactorySettings: createUpdateFactorySettings({
       settings: settingsRepository,
+      products: productRepository,
       entry: "api",
       onSaved: () => {},
       onMayStart: () => {},
@@ -4775,6 +4784,187 @@ describe("assembled audit proposals API", () => {
     await setTreatment("1", { treatment: "dismissed" });
 
     expect(await get("/api/audit-proposals/open-count")).toEqual({ open: 0 });
+  });
+
+  describe("when the destination of the audit items is set", () => {
+    // 生きているプロダクトと、その作業するリポジトリを、行き先にする。
+    async function setDestination(): Promise<string> {
+      const productId = await addProduct("ブログ");
+      await addRepository(productId, "acme/blog-web");
+      await send("PATCH", "/api/factory/settings", {
+        auditItemDestination: { productId, repository: "acme/blog-web" },
+      });
+      return productId;
+    }
+
+    test("answers 200 with the made work item when it accepts a proposal", async () => {
+      raiseProposal();
+      await setDestination();
+
+      const response = await setTreatment("1", { treatment: "accepted" });
+
+      expect([response.status, await response.json()]).toEqual([
+        200,
+        { workItem: { id: expect.any(String), number: 2 } },
+      ]);
+    });
+
+    test("makes a chore in the destination, linked to the proposal", async () => {
+      raiseProposal();
+      const productId = await setDestination();
+
+      await setTreatment("1", { treatment: "accepted" });
+
+      expect(
+        db.values(
+          sql`SELECT w.kind, w.status, w.source, w.product_id, w.repository, w.title FROM work_items w JOIN audit_proposal_work_items l ON l.work_item_id = w.id WHERE l.proposal_number = 1`,
+        ),
+      ).toEqual([
+        [
+          "chore",
+          "todo",
+          "ui",
+          productId,
+          "acme/blog-web",
+          "Run the tests in the check",
+        ],
+      ]);
+    });
+
+    test("sets the treatment of the proposal in the same request", async () => {
+      raiseProposal();
+      await setDestination();
+
+      await setTreatment("1", { treatment: "accepted" });
+
+      expect(
+        db.values(sql`SELECT treatment FROM audit_proposals WHERE number = 1`),
+      ).toEqual([["accepted"]]);
+    });
+
+    test("shows the made item as the link of the proposal", async () => {
+      raiseProposal();
+      await setDestination();
+      const response = await setTreatment("1", { treatment: "accepted" });
+      const { workItem } = z
+        .object({ workItem: z.object({ id: z.string(), number: z.number() }) })
+        .parse(await response.json());
+
+      expect(
+        z
+          .object({ proposals: z.array(z.object({ workItem: z.unknown() })) })
+          .parse(await get("/api/audit-proposals")).proposals[0]?.workItem,
+      ).toEqual({ ...workItem, status: "todo" });
+    });
+
+    test("takes the source cli from the body", async () => {
+      raiseProposal();
+      await setDestination();
+
+      await setTreatment("1", { treatment: "accepted", source: "cli" });
+
+      expect(
+        db.values(sql`SELECT source FROM work_items WHERE number = 2`),
+      ).toEqual([["cli"]]);
+    });
+
+    test("makes no second item when the proposal is accepted again after it was reopened", async () => {
+      raiseProposal();
+      await setDestination();
+      await setTreatment("1", { treatment: "accepted" });
+      await setTreatment("1", { treatment: "open" });
+
+      const again = await setTreatment("1", { treatment: "accepted" });
+
+      expect([
+        again.status,
+        db.values(sql`SELECT count(*) FROM work_items`),
+      ]).toEqual([204, [[2]]]);
+    });
+
+    test("makes a new item when the linked item was canceled and the proposal is accepted again", async () => {
+      raiseProposal();
+      await setDestination();
+      await setTreatment("1", { treatment: "accepted" });
+      db.run(sql`UPDATE work_items SET status = 'canceled' WHERE number = 2`);
+      await setTreatment("1", { treatment: "open" });
+
+      const again = await setTreatment("1", { treatment: "accepted" });
+
+      expect(again.status).toBe(200);
+    });
+
+    test("keeps the item when the treatment is changed away from accepted", async () => {
+      raiseProposal();
+      await setDestination();
+      await setTreatment("1", { treatment: "accepted" });
+
+      await setTreatment("1", { treatment: "dismissed" });
+
+      expect(
+        db.values(
+          sql`SELECT status, deleted_at FROM work_items WHERE number = 2`,
+        ),
+      ).toEqual([["todo", null]]);
+    });
+
+    test("makes no item when the treatment is dismissed", async () => {
+      raiseProposal();
+      await setDestination();
+
+      const response = await setTreatment("1", { treatment: "dismissed" });
+
+      expect([
+        response.status,
+        db.values(sql`SELECT count(*) FROM work_items`),
+      ]).toEqual([204, [[1]]]);
+    });
+
+    test("makes no item and still sets the treatment when the product was deleted after the setting", async () => {
+      raiseProposal();
+      const productId = await setDestination();
+      await send("DELETE", `/api/products/${productId}`, undefined);
+
+      const response = await setTreatment("1", { treatment: "accepted" });
+
+      expect([
+        response.status,
+        db.values(sql`SELECT count(*) FROM work_items`),
+      ]).toEqual([204, [[1]]]);
+    });
+
+    test("makes an item again after the deleted product is restored", async () => {
+      raiseProposal();
+      const productId = await setDestination();
+      await send("DELETE", `/api/products/${productId}`, undefined);
+      await send("POST", `/api/products/${productId}/restore`, {});
+
+      const response = await setTreatment("1", { treatment: "accepted" });
+
+      expect(response.status).toBe(200);
+    });
+
+    test("answers 404 and makes no item for a proposal that does not exist", async () => {
+      await setDestination();
+
+      const response = await setTreatment("7", { treatment: "accepted" });
+
+      expect([
+        response.status,
+        db.values(sql`SELECT count(*) FROM work_items`),
+      ]).toEqual([404, [[0]]]);
+    });
+  });
+
+  test("rejects a destination whose product does not exist", async () => {
+    const response = await send("PATCH", "/api/factory/settings", {
+      auditItemDestination: { productId: "gone", repository: "acme/blog-web" },
+    });
+
+    expect([response.status, await response.json()]).toEqual([
+      400,
+      { errors: [{ field: "auditItemDestination", code: "invalid_value" }] },
+    ]);
   });
 
   test("answers 204 when it changes the treatment", async () => {

@@ -672,14 +672,12 @@ const proposalsRoute = createRoute({
 });
 
 function ProposalsRoute() {
+  const { factory } = rootRoute.useLoaderData<typeof router>();
   return (
     <ProposalsPage
       proposals={proposalsRoute.useLoaderData<typeof router>().proposals}
       // ファクトリーの状態を読めていないときは、切とは言わない。
-      enabled={
-        rootRoute.useLoaderData<typeof router>().factory?.settings
-          .mergedAudit !== false
-      }
+      enabled={factory?.settings.mergedAudit !== false}
       now={new Date()}
     />
   );
@@ -765,9 +763,11 @@ const settingsGitHubRoute = createRoute({
 function SettingsGitHubRoute() {
   // 機能どうしは import しないので、ファクトリーの状態と、枠が持つ入切は app が渡す。
   const { issueIntake, pullRequestReview } = useShellSwitches();
+  const { factory, products } = rootRoute.useLoaderData<typeof router>();
   return (
     <GitHubSettings
-      factory={rootRoute.useLoaderData<typeof router>().factory}
+      factory={factory}
+      products={loadedItems(products)}
       issueIntake={issueIntake}
       pullRequestReview={pullRequestReview}
     />

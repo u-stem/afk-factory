@@ -83,7 +83,8 @@ describe("fetchProposals", () => {
 
 describe("updateAuditTreatment", () => {
   test.each<[number, unknown]>([
-    [204, { ok: true }],
+    [204, { ok: true, workItem: undefined }],
+    [400, { ok: false, reason: "server" }],
     [404, { ok: false, reason: "not_found" }],
     [500, { ok: false, reason: "server" }],
   ])("answers %d with %j", async (status, expected) => {
@@ -92,6 +93,15 @@ describe("updateAuditTreatment", () => {
     expect<unknown>(await updateAuditTreatment(3, "accepted")).toEqual(
       expected,
     );
+  });
+
+  test("returns the made work item of a 200", async () => {
+    stubFetch(answerOf(200, { workItem: { id: "item-94", number: 94 } }));
+
+    expect<unknown>(await updateAuditTreatment(3, "accepted")).toEqual({
+      ok: true,
+      workItem: { id: "item-94", number: 94 },
+    });
   });
 
   test("turns a failed request into network", async () => {

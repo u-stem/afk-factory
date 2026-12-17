@@ -11,6 +11,9 @@ export const auditProposalPath = z.object({
 });
 
 // 改善の案の扱いを選ぶ本文。余計な項目を持つ本文は断る。
+// `source` は入口の名乗りで、`cli` だけを受ける。省くと画面(`ui`)にする。`mcp` は名乗れない。
+// 「対応する」を選ぶと作業項目を作ることがあり、その追加元になる。
 export const auditProposalTreatmentBody = z.strictObject({
   treatment: z.enum(AUDIT_PROPOSAL_TREATMENTS),
+  source: z.literal("cli").optional(),
 });

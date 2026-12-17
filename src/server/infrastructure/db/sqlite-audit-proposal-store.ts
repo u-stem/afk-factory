@@ -137,6 +137,40 @@ function checkedProposal(row: {
   return { stage, treatment };
 }
 
+// 結んだ作業項目が、生きている条件。削除の印がなく、中止でないこと。値は domain が決める(`WorkItemStatus`)。
+const LIVE_WORK_ITEM = and(
+  isNull(workItems.deletedAt),
+  ne(workItems.status, CANCELED),
+);
+
+/**
+ * 案に、生きている作業項目が結んであるかを答える。
+ *
+ * 生きているとは、`read` の `links` と同じ意味である。案の行が、項目へのリンクを出す条件と同じ。
+ *
+ * @param source 接続か、トランザクション。
+ * @param proposalNumber 案の番号。
+ */
+export function hasLiveWorkItem(
+  source: Pick<AppDatabase, "select">,
+  proposalNumber: number,
+): boolean {
+  return (
+    source
+      .select({ id: workItems.id })
+      .from(auditProposalWorkItems)
+      .innerJoin(workItems, eq(workItems.id, auditProposalWorkItems.workItemId))
+      .where(
+        and(
+          eq(auditProposalWorkItems.proposalNumber, proposalNumber),
+          LIVE_WORK_ITEM,
+        ),
+      )
+      .limit(1)
+      .get() !== undefined
+  );
+}
+
 // 案ごとに、結んだ、生きている作業項目のうち、いちばん新しく結んだ1件を返す。
 // 生きているとは、削除の印がなく、中止でないこと。結んだ時刻が同じなら、番号の大きい項目を選ぶ。
 function liveLinks(db: AppDatabase): readonly AuditProposalLink[] {
@@ -150,7 +184,7 @@ function liveLinks(db: AppDatabase): readonly AuditProposalLink[] {
     })
     .from(auditProposalWorkItems)
     .innerJoin(workItems, eq(workItems.id, auditProposalWorkItems.workItemId))
-    .where(and(isNull(workItems.deletedAt), ne(workItems.status, CANCELED)))
+    .where(LIVE_WORK_ITEM)
     .orderBy(desc(auditProposalWorkItems.createdAt), desc(workItems.number))
     .all();
   for (const row of rows) {

@@ -155,6 +155,7 @@ beforeEach(async () => {
   });
   const updateFactorySettings = createUpdateFactorySettings({
     settings: settingsRepository,
+    products: productRepository,
     entry: "mcp",
     onSaved: () => {},
     onMayStart: () => {},

@@ -24,6 +24,8 @@ export const factorySettingsBody = z
     weeklyUsageThresholdPercent: z.unknown().optional(),
     reviewBacklogLimit: z.unknown().optional(),
     issueLabelPrefix: z.unknown().optional(),
+    // 改善の案の作業項目の行き先。組か null である。形とプロダクトの確かめは、domain とユースケースが見る。
+    auditItemDestination: z.unknown().optional(),
     // モデルと effort は、値か null(渡さない)である。値の一覧は domain が見る。
     agentModel: z.unknown().optional(),
     agentEffort: z.unknown().optional(),

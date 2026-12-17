@@ -1128,6 +1128,180 @@ describe("the work item that is linked to a proposal", () => {
   });
 });
 
+function accept(id: string, proposalNumber: number, createdAt: Date) {
+  return createSqliteAuditProposalLinkStore(db).acceptWithWorkItem({
+    item: linkedItem(id, createdAt),
+    proposalNumber,
+  });
+}
+
+function hasLive(proposalNumber: number) {
+  return createSqliteAuditProposalLinkStore(db).hasLiveWorkItem(proposalNumber);
+}
+
+// 案が1つある状態を作る。
+function raiseOne() {
+  addAudit("a1");
+  report("a1", [sighting()]);
+}
+
+describe("hasLiveWorkItem", () => {
+  test("answers no for a proposal that nobody linked", () => {
+    raiseOne();
+
+    expect(hasLive(1)).toBe(false);
+  });
+
+  test("answers yes for a proposal that has a linked item", () => {
+    raiseOne();
+    link("w1", 1, T2);
+
+    expect(hasLive(1)).toBe(true);
+  });
+
+  test("answers yes for a linked item that is done", () => {
+    raiseOne();
+    link("w1", 1, T2);
+    db.run(sql`UPDATE work_items SET status = 'done' WHERE id = 'w1'`);
+
+    expect(hasLive(1)).toBe(true);
+  });
+
+  test("answers no when the linked item was marked as deleted", () => {
+    raiseOne();
+    link("w1", 1, T2);
+    items().markDeleted("w1", T3);
+
+    expect(hasLive(1)).toBe(false);
+  });
+
+  test("answers no when the linked item was canceled", () => {
+    raiseOne();
+    link("w1", 1, T2);
+    db.run(sql`UPDATE work_items SET status = 'canceled' WHERE id = 'w1'`);
+
+    expect(hasLive(1)).toBe(false);
+  });
+
+  test("answers about the given proposal only", () => {
+    addAudit("a1");
+    report("a1", [
+      sighting(),
+      sighting({
+        index: 1,
+        proposal: { kind: "new", title: "Another proposal" },
+      }),
+    ]);
+    link("w1", 2, T2);
+
+    expect(hasLive(1)).toBe(false);
+  });
+});
+
+describe("acceptWithWorkItem", () => {
+  test("makes the item and returns its number", () => {
+    raiseOne();
+
+    expect(accept("w1", 1, T2)).toEqual({ kind: "created", number: 3 });
+  });
+
+  test("sets the treatment to accepted", () => {
+    raiseOne();
+    accept("w1", 1, T2);
+
+    expect(proposalRows()[0]?.[3]).toBe("accepted");
+  });
+
+  test("writes the link with the time of the item", () => {
+    raiseOne();
+    accept("w1", 1, T2);
+
+    expect(
+      db.values(
+        sql`SELECT work_item_id, proposal_number, created_at FROM audit_proposal_work_items`,
+      ),
+    ).toEqual([["w1", 1, T2.getTime()]]);
+  });
+
+  test("reads the made item as the link of the proposal", () => {
+    raiseOne();
+    accept("w1", 1, T2);
+
+    expect(store().read(ALL).links[0]?.workItem.id).toBe("w1");
+  });
+
+  test("answers not_found and writes nothing for a proposal that does not exist", () => {
+    expect([accept("w1", 9, T2), items().findById("w1")]).toEqual([
+      { kind: "not_found" },
+      undefined,
+    ]);
+  });
+
+  test("answers already_linked and adds no item when a live item is linked", () => {
+    raiseOne();
+    link("w1", 1, T2);
+
+    expect([accept("w2", 1, T3), items().findById("w2")]).toEqual([
+      { kind: "already_linked" },
+      undefined,
+    ]);
+  });
+
+  test("sets the treatment even when a live item is already linked", () => {
+    raiseOne();
+    link("w1", 1, T2);
+    accept("w2", 1, T3);
+
+    expect(proposalRows()[0]?.[3]).toBe("accepted");
+  });
+
+  test("adds an item again when the linked item was canceled", () => {
+    raiseOne();
+    link("w1", 1, T2);
+    db.run(sql`UPDATE work_items SET status = 'canceled' WHERE id = 'w1'`);
+
+    expect(accept("w2", 1, T3).kind).toBe("created");
+  });
+
+  test("adds the item for a proposal that was accepted before it had an item", () => {
+    raiseOne();
+    store().setTreatment({ number: 1, treatment: "accepted" });
+
+    expect(accept("w1", 1, T2).kind).toBe("created");
+  });
+
+  test("adds only one item when it is accepted twice", () => {
+    raiseOne();
+    accept("w1", 1, T2);
+    accept("w2", 1, T3);
+
+    expect(
+      db.values(sql`SELECT count(*) FROM audit_proposal_work_items`),
+    ).toEqual([[1]]);
+  });
+
+  test("throws when the item cannot be written", () => {
+    raiseOne();
+    link("w1", 1, T2);
+    db.run(sql`UPDATE work_items SET status = 'canceled' WHERE id = 'w1'`);
+
+    expect(() => accept("w1", 1, T3)).toThrow();
+  });
+
+  test("leaves the treatment as it was when the item cannot be written", () => {
+    raiseOne();
+    link("w1", 1, T2);
+    db.run(sql`UPDATE work_items SET status = 'canceled' WHERE id = 'w1'`);
+    try {
+      accept("w1", 1, T3);
+    } catch {
+      // 同じ ID の項目は書けない。トランザクションが、扱いの書き込みも戻す。
+    }
+
+    expect(proposalRows()[0]?.[3]).toBe("open");
+  });
+});
+
 describe("addLinkedWorkItem", () => {
   test("adds the item and the link when the proposal exists", () => {
     addAudit("a1");

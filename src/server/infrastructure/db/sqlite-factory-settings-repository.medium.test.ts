@@ -46,6 +46,7 @@ const ALL_CHANGED: FactorySettings = {
   weeklyUsageThresholdPercent: 70,
   reviewBacklogLimit: 5,
   issueLabelPrefix: "blog",
+  auditItemDestination: { productId: "product-a", repository: "acme/api" },
   agentModel: "opus",
   agentEffort: "high",
   planModel: "sonnet",
@@ -186,6 +187,84 @@ describe("createSqliteFactorySettingsRepository", () => {
     );
   });
 
+  test("reads the destination of the audit items as not set for a row saved without it", () => {
+    db.run(
+      sql`INSERT INTO factory_settings (id, auto_run, time_limit_minutes, budget_usd, usage_threshold_percent, review_backlog_limit) VALUES (1, 1, 60, 10, 80, 3)`,
+    );
+    const repository = createSqliteFactorySettingsRepository(db, {
+      clock: systemClock,
+    });
+
+    expect(repository.get().auditItemDestination).toBeNull();
+  });
+
+  test("writes the destination of the audit items into two columns", () => {
+    const repository = createSqliteFactorySettingsRepository(db, {
+      clock: systemClock,
+    });
+
+    repository.update(
+      {
+        auditItemDestination: {
+          productId: "product-a",
+          repository: "acme/api",
+        },
+      },
+      "api",
+    );
+
+    expect(
+      db.values(
+        sql`SELECT audit_item_product_id, audit_item_repository FROM factory_settings`,
+      ),
+    ).toEqual([["product-a", "acme/api"]]);
+  });
+
+  test("clears both columns when the destination is set to null", () => {
+    const repository = createSqliteFactorySettingsRepository(db, {
+      clock: systemClock,
+    });
+    repository.update(
+      {
+        auditItemDestination: {
+          productId: "product-a",
+          repository: "acme/api",
+        },
+      },
+      "api",
+    );
+
+    repository.update({ auditItemDestination: null }, "api");
+
+    expect(
+      db.values(
+        sql`SELECT audit_item_product_id, audit_item_repository FROM factory_settings`,
+      ),
+    ).toEqual([[null, null]]);
+  });
+
+  test("reads a row that has only the product column as no destination", () => {
+    db.run(
+      sql`INSERT INTO factory_settings (id, auto_run, time_limit_minutes, budget_usd, usage_threshold_percent, review_backlog_limit, audit_item_product_id) VALUES (1, 0, 60, 10, 80, 3, 'product-a')`,
+    );
+    const repository = createSqliteFactorySettingsRepository(db, {
+      clock: systemClock,
+    });
+
+    expect(repository.get().auditItemDestination).toBeNull();
+  });
+
+  test("reads a row that has only the repository column as no destination", () => {
+    db.run(
+      sql`INSERT INTO factory_settings (id, auto_run, time_limit_minutes, budget_usd, usage_threshold_percent, review_backlog_limit, audit_item_repository) VALUES (1, 0, 60, 10, 80, 3, 'acme/api')`,
+    );
+    const repository = createSqliteFactorySettingsRepository(db, {
+      clock: systemClock,
+    });
+
+    expect(repository.get().auditItemDestination).toBeNull();
+  });
+
   test("reads the model and the effort as not set for a row saved without them", () => {
     db.run(
       sql`INSERT INTO factory_settings (id, auto_run, time_limit_minutes, budget_usd, usage_threshold_percent, review_backlog_limit) VALUES (1, 0, 60, 10, 80, 3)`,
@@ -259,6 +338,92 @@ describe("createSqliteFactorySettingsRepository", () => {
 });
 
 describe("the history of the settings", () => {
+  test("records the destination of the audit items as a pair of the product and the repository", () => {
+    const repository = createSqliteFactorySettingsRepository(db, {
+      clock: CLOCK,
+    });
+
+    repository.update(
+      {
+        auditItemDestination: {
+          productId: "product-a",
+          repository: "acme/api",
+        },
+      },
+      "api",
+    );
+
+    expect(history()).toMatchObject([
+      {
+        key: "auditItemDestination",
+        before: null,
+        after: { productId: "product-a", repository: "acme/api" },
+      },
+    ]);
+  });
+
+  test("adds the name of the product to the history of the destination", () => {
+    db.run(
+      sql`INSERT INTO products (id, name, created_at, updated_at) VALUES ('product-a', 'ブログ', 0, 0)`,
+    );
+    const repository = createSqliteFactorySettingsRepository(db, {
+      clock: CLOCK,
+    });
+
+    repository.update(
+      {
+        auditItemDestination: {
+          productId: "product-a",
+          repository: "acme/api",
+        },
+      },
+      "api",
+    );
+
+    expect(history()[0]).toMatchObject({
+      after: {
+        productId: "product-a",
+        productName: "ブログ",
+        repository: "acme/api",
+      },
+    });
+  });
+
+  test("keeps the setting itself without the name of the product", () => {
+    db.run(
+      sql`INSERT INTO products (id, name, created_at, updated_at) VALUES ('product-a', 'ブログ', 0, 0)`,
+    );
+    const repository = createSqliteFactorySettingsRepository(db, {
+      clock: CLOCK,
+    });
+    repository.update(
+      {
+        auditItemDestination: {
+          productId: "product-a",
+          repository: "acme/api",
+        },
+      },
+      "api",
+    );
+
+    expect(repository.get().auditItemDestination).toEqual({
+      productId: "product-a",
+      repository: "acme/api",
+    });
+  });
+
+  test("records nothing when the destination is sent again with the same value", () => {
+    const repository = createSqliteFactorySettingsRepository(db, {
+      clock: CLOCK,
+    });
+    const destination = { productId: "product-a", repository: "acme/api" };
+    repository.update({ auditItemDestination: destination }, "api");
+
+    repository.update({ auditItemDestination: { ...destination } }, "api");
+
+    expect(history()).toHaveLength(1);
+  });
+
   test("records the value before and after for a changed setting", () => {
     const repository = createSqliteFactorySettingsRepository(db, {
       clock: CLOCK,

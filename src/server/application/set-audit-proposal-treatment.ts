@@ -1,12 +1,41 @@
+import { resolveAuditItemDestination } from "@/server/application/audit-item-destination";
+import type { GetAuditProposalDraft } from "@/server/application/get-audit-proposal-draft";
+import type { AuditProposalLinkStore } from "@/server/application/ports/audit-proposal-link-store";
 import type { AuditProposalStore } from "@/server/application/ports/audit-proposal-store";
+import type { Clock } from "@/server/application/ports/clock";
+import type { FactorySettingsRepository } from "@/server/application/ports/factory-settings-repository";
+import type { IdGenerator } from "@/server/application/ports/id-generator";
+import type { ProductRepository } from "@/server/application/ports/product-repository";
+import { createWorkItemAssembler } from "@/server/application/work-item-assembler";
 import type { AuditProposalTreatment } from "@/server/domain/audit-proposal";
+import type { FieldError } from "@/server/domain/validation";
+import type { WorkItemSource } from "@/server/domain/work-item";
+
+/** 作った作業項目。画面と CLI が、項目を開くのに使う。 */
+type CreatedWorkItem = { readonly id: string; readonly number: number };
 
 type SetAuditProposalTreatmentResult =
-  { readonly ok: true } | { readonly ok: false; readonly reason: "not_found" };
+  | {
+      readonly ok: true;
+      /** 扱いを変えるときに作った項目。作らなかったときは undefined。 */
+      readonly workItem: CreatedWorkItem | undefined;
+    }
+  | { readonly ok: false; readonly reason: "not_found" }
+  | {
+      readonly ok: false;
+      readonly reason: "invalid";
+      readonly errors: readonly FieldError[];
+    };
+
+/** 扱いを変える入口。作る項目の追加元になる。人の入口だけである(MCP の入口は、扱いを変えられない)。 */
+type TreatmentEntry = {
+  readonly source: Extract<WorkItemSource, "ui" | "cli">;
+};
 
 export type SetAuditProposalTreatment = (
   number: number,
   treatment: AuditProposalTreatment,
+  entry: TreatmentEntry,
 ) => SetAuditProposalTreatmentResult;
 
 /**
@@ -18,14 +47,86 @@ export type SetAuditProposalTreatment = (
  * 今の扱いと同じ扱いを選んでも、成功する。
  * 人が選ぶ操作で、MCP の入口には渡さない(docs/development/entries.md)。
  *
- * @param deps 案の台帳(`proposals`)。
- * @returns 案の番号と新しい扱いを受け取り、案がなければ `not_found` を返す関数。
+ * 「対応する」を選んだときは、次の3つがそろえば、作業項目も足す。
+ * - 設定の行き先(`auditItemDestination`)が、いま使える(`resolveAuditItemDestination`)
+ * - 案に、生きている結んだ項目がない
+ * - 案の下書き(`GetAuditProposalDraft`)が、作業項目の決まりに合う
+ * 足す項目は、種別が chore、状態が待機中で、プロダクトとリポジトリは行き先である。タイトルと説明は、案の下書きである。
+ * 扱いを書く、結んだ項目を確かめる、項目と結びを書く、は1つのトランザクションで行う。
+ * 「対応する」から未決に戻して、また「対応する」にしても、生きている項目があれば、重ねて足さない。
+ * 項目が決まりに合わなければ、扱いを変えずに、理由を返す。
+ * 扱いを「対応する」から変えても、足した項目は、消さず、中止にもしない。
+ *
+ * @param deps 案の台帳(`proposals`)、案との結びの保存先(`links`)、案の下書き(`draft`)、設定(`settings`)、プロダクトの保存先(`products`)、時刻と ID の ports。
+ * @returns 案の番号と新しい扱いと入口を受け取り、案がなければ `not_found`、項目が決まりに合わなければ `invalid` を返す関数。成功したときは、足した項目を返す。
  */
 export function createSetAuditProposalTreatment(deps: {
   readonly proposals: Pick<AuditProposalStore, "setTreatment">;
+  readonly links: Pick<
+    AuditProposalLinkStore,
+    "hasLiveWorkItem" | "acceptWithWorkItem"
+  >;
+  readonly draft: GetAuditProposalDraft;
+  readonly settings: Pick<FactorySettingsRepository, "get">;
+  readonly products: Pick<ProductRepository, "findById">;
+  readonly clock: Clock;
+  readonly idGenerator: IdGenerator;
 }): SetAuditProposalTreatment {
-  return (number, treatment) =>
-    deps.proposals.setTreatment({ number, treatment })
-      ? { ok: true }
+  const assembler = createWorkItemAssembler(deps);
+
+  // 扱いだけを変える。
+  function setOnly(
+    number: number,
+    treatment: AuditProposalTreatment,
+  ): SetAuditProposalTreatmentResult {
+    return deps.proposals.setTreatment({ number, treatment })
+      ? { ok: true, workItem: undefined }
       : { ok: false, reason: "not_found" };
+  }
+
+  return (number, treatment, entry) => {
+    if (treatment !== "accepted") return setOnly(number, treatment);
+    // 読んでから書くまでに、await はない。プロダクトは、確かめてから書くまでに消されない。
+    const destination = resolveAuditItemDestination(
+      deps.settings.get().auditItemDestination,
+      deps.products,
+    );
+    // 行き先がなければ、作らない。人が、案の行から足す。結んだ項目があれば、足さない。
+    // 結んだ項目の確かめは、トランザクションの中でもう一度行う。ここの確かめは、下書きを作る手間を省くためである。
+    if (destination === undefined || deps.links.hasLiveWorkItem(number)) {
+      return setOnly(number, treatment);
+    }
+    const draft = deps.draft(number);
+    if (!draft.ok) return { ok: false, reason: draft.reason };
+    // 決まりに合うかを、書く前に確かめる。合わなければ、扱いも変えない。
+    const fields = assembler.validate({
+      title: draft.value.title,
+      kind: "chore",
+      description: draft.value.description,
+      productId: destination.productId,
+      repository: destination.repository,
+    });
+    if (!fields.ok) {
+      return { ok: false, reason: "invalid", errors: fields.errors };
+    }
+    const item = assembler.assemble(fields.value, {
+      source: entry.source,
+      status: "todo",
+    });
+    const result = deps.links.acceptWithWorkItem({
+      item,
+      proposalNumber: number,
+    });
+    switch (result.kind) {
+      case "not_found":
+        return { ok: false, reason: "not_found" };
+      case "already_linked":
+        return { ok: true, workItem: undefined };
+      case "created":
+        return {
+          ok: true,
+          workItem: { id: item.id, number: result.number },
+        };
+    }
+  };
 }

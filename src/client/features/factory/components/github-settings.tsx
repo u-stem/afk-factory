@@ -15,6 +15,7 @@ import {
 } from "@/client/components/ui/select";
 import type { Factory } from "@/client/features/factory/api/factory-api";
 import { updateFactorySettings } from "@/client/features/factory/api/factory-api";
+import { AuditItemDestinationRow } from "@/client/features/factory/components/audit-item-destination-row";
 import { SettingsLoadFailed } from "@/client/features/factory/components/settings-load-failed";
 import { useFactoryChoice } from "@/client/features/factory/hooks/use-factory-choice";
 import { useFactorySwitch } from "@/client/features/factory/hooks/use-factory-switch";
@@ -26,6 +27,7 @@ import { issueLabelFailureMessages } from "@/client/features/factory/lib/setting
 import { useSavedTextField } from "@/client/hooks/use-saved-text-field";
 import { focusMainHeadingIfLost } from "@/client/lib/main-content";
 import type { SwitchState } from "@/client/lib/switch-state";
+import type { ProductSummary } from "@/shared/api-types";
 
 /**
  * 「Issue と PR のラベル」の行。接頭辞の欄と「保存」を置く。
@@ -129,10 +131,12 @@ function ReviewPostingRows({ settings }: { settings: Factory["settings"] }) {
 
 function GitHubSettingRows({
   factory,
+  products,
   issueIntake,
   pullRequestReview,
 }: {
   factory: Factory;
+  products: readonly ProductSummary[];
   issueIntake: SwitchState;
   pullRequestReview: SwitchState;
 }) {
@@ -196,25 +200,33 @@ function GitHubSettingRows({
         checked={mergedAudit.checked}
         onCheckedChange={(next) => void mergedAudit.setChecked(next)}
       />
+      {/* 「改善の案の作業項目の行き先」は、監査が挙げる案を「対応する」にしたときの行き先なので、「マージした PR の監査」の下に置く。監査の入切によらず、いつも出す(切る前の監査の案が、残っているため)。 */}
+      <AuditItemDestinationRow
+        destination={settings.auditItemDestination}
+        products={products}
+      />
     </>
   );
 }
 
 /**
- * 設定の画面の「GitHub」のページの本文。Issue からの追加、Issue と PR のラベル、PR のレビュー、レビューの投稿、レビューの書き方、指摘の自動修正、PR 前のレビュー、マージした PR の監査の行を置く。
+ * 設定の画面の「GitHub」のページの本文。Issue からの追加、Issue と PR のラベル、PR のレビュー、レビューの投稿、レビューの書き方、指摘の自動修正、PR 前のレビュー、マージした PR の監査、改善の案の作業項目の行き先の行を置く。
  *
  * ラベルの欄は、「保存」で保存する(`useSavedTextField`)。スイッチ(Issue からの追加、PR のレビュー、レビューの投稿、指摘の自動修正、PR 前のレビュー、マージした PR の監査)と、レビューの書き方の選択は、押したか選んだらすぐ保存する(`useFactorySwitch`、`useFactoryChoice`)。
  * レビューの投稿と書き方と指摘の自動修正の行は、「PR のレビュー」が入っている間だけ出す。
- * `factory` は、ルートの loader が読んだファクトリーの状態。
+ * 改善の案の作業項目の行き先は、選んだらすぐ保存する(`useFactoryChoice`)。
+ * `factory` は、ルートの loader が読んだファクトリーの状態。`products` は、行き先の選択肢にする、生きているプロダクト。
  * 一度も読めていなければ(null)、行の代わりに、読めなかったことと再読み込みのボタンを出す。
  * `issueIntake` は、「Issue からの追加」の入切。`pullRequestReview` は、「PR のレビュー」の入切。どちらもアプリの枠が持ち、コマンドパレットと共有する。
  */
 export function GitHubSettings({
   factory,
+  products,
   issueIntake,
   pullRequestReview,
 }: {
   factory: Factory | null;
+  products: readonly ProductSummary[];
   issueIntake: SwitchState;
   pullRequestReview: SwitchState;
 }) {
@@ -223,6 +235,7 @@ export function GitHubSettings({
   ) : (
     <GitHubSettingRows
       factory={factory}
+      products={products}
       issueIntake={issueIntake}
       pullRequestReview={pullRequestReview}
     />

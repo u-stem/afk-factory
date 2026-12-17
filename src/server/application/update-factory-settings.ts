@@ -1,4 +1,6 @@
+import { resolveAuditItemDestination } from "@/server/application/audit-item-destination";
 import type { FactorySettingsRepository } from "@/server/application/ports/factory-settings-repository";
+import type { ProductRepository } from "@/server/application/ports/product-repository";
 import {
   type FactorySettings,
   validateFactorySettingsChanges,
@@ -38,11 +40,14 @@ const START_LIMITS = [
  * 保存の後に、マージした PR の監査が、切れていたところから入ったときは、監査を足すかを調べるよう知らせる。
  * 調べても、終わっていない監査があれば、足さない(`AUDIT_OPEN_ITEM_LIMIT`)。抜き取りは、前の抜き取りから間隔が過ぎていなければ足さない(`AUDIT_MIN_INTERVAL_MS`)ので、入れ切りを繰り返しても、抜き取りの数は増えない。
  *
- * @param deps 設定の保存先と、変える入口と、保存を知らせる関数と、着手を確かめるよう知らせる関数と、Issue と PR を読み直すよう知らせる関数と、監査を調べるよう知らせる関数。
+ * 改善の案の作業項目の行き先(`auditItemDestination`)は、送られたら、プロダクトが生きていて、リポジトリがそのプロダクトの作業するリポジトリかを、保存の前に確かめる。合わなければ、何も変えない。null を送ると、行き先を外す。
+ *
+ * @param deps 設定の保存先と、プロダクトの保存先(行き先を確かめる)と、変える入口と、保存を知らせる関数と、着手を確かめるよう知らせる関数と、Issue と PR を読み直すよう知らせる関数と、監査を調べるよう知らせる関数。
  * @returns 変えた後の設定か、決まりに合わない理由のすべてを返す関数。
  */
 export function createUpdateFactorySettings(deps: {
   readonly settings: Pick<FactorySettingsRepository, "get" | "update">;
+  readonly products: Pick<ProductRepository, "findById">;
   /** この関数を呼ぶ入口。設定の履歴に書く。入口ごとに、1つずつ作る。 */
   readonly entry: SettingChangeEntry;
   /** 保存したときに呼ぶ。変えた設定を、すぐ反映させるため。 */
@@ -61,6 +66,18 @@ export function createUpdateFactorySettings(deps: {
     const before = deps.settings.get();
     const changes = validateFactorySettingsChanges(input, before);
     if (!changes.ok) return changes;
+    // 行き先は、いま使えるものだけを受ける。読んでから書くまでに、await はないので、プロダクトは消されない。
+    const destination = changes.value.auditItemDestination;
+    if (
+      destination !== undefined &&
+      destination !== null &&
+      resolveAuditItemDestination(destination, deps.products) === undefined
+    ) {
+      return {
+        ok: false,
+        errors: [{ field: "auditItemDestination", code: "invalid_value" }],
+      };
+    }
     const value = deps.settings.update(changes.value, deps.entry);
     const mayStart =
       !before.autoRun ||
