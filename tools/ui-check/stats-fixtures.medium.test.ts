@@ -1,15 +1,18 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 
+import { and, eq } from "drizzle-orm";
+
 import { computeMetrics, type MetricsPeriod } from "@/server/domain/metrics";
 import {
   type AppDatabase,
   openDatabase,
 } from "@/server/infrastructure/db/open-database";
+import { workItemStatusChanges } from "@/server/infrastructure/db/schema";
 import { createSqliteMetricsSource } from "@/server/infrastructure/db/sqlite-metrics-source";
 import { createSqliteWorkItemRepository } from "@/server/infrastructure/db/sqlite-work-item-repository";
 import { jstDayOf, jstDayStart } from "@/shared/calendar-day";
 
-import { seedStatsHistory } from "./stats-fixtures";
+import { pinReviewWaits, seedStatsHistory } from "./stats-fixtures";
 
 const NOW = new Date("2026-12-15T09:00:00.000Z");
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -147,5 +150,89 @@ describe("seedStatsHistory", () => {
     expect(
       read().startedRuns.filter((run) => run.result === "failed"),
     ).toHaveLength(4);
+  });
+});
+
+describe("pinReviewWaits", () => {
+  const WAIT_MS = 3 * 60 * 1000;
+
+  function addItemWithReview(id: string, gapMs: number) {
+    const start = new Date(NOW.getTime() - 60 * 60 * 1000);
+    createSqliteWorkItemRepository(db).add({
+      id,
+      title: id,
+      kind: "feature",
+      description: "",
+      productId: null,
+      repository: null,
+      source: "ui",
+      status: "done",
+      createdAt: start,
+      updatedAt: start,
+    });
+    const rows = [
+      ["running", "in_review", start],
+      ["in_review", "done", new Date(start.getTime() + gapMs)],
+    ] as const;
+    for (const [fromStatus, toStatus, changedAt] of rows) {
+      db.insert(workItemStatusChanges)
+        .values({
+          workItemId: id,
+          runId: null,
+          fromStatus,
+          toStatus,
+          changedAt,
+          reason: "test",
+          actor: "factory",
+        })
+        .run();
+    }
+  }
+
+  // 項目が `toStatus` に移った時刻(UTC のミリ秒)。
+  function movedTo(id: string, toStatus: string): number | undefined {
+    return db
+      .select({ changedAt: workItemStatusChanges.changedAt })
+      .from(workItemStatusChanges)
+      .where(
+        and(
+          eq(workItemStatusChanges.workItemId, id),
+          eq(workItemStatusChanges.toStatus, toStatus),
+        ),
+      )
+      .get()
+      ?.changedAt.getTime();
+  }
+
+  function waitOf(id: string): number | undefined {
+    const from = movedTo(id, "in_review");
+    const to = movedTo(id, "done");
+    return from === undefined || to === undefined ? undefined : to - from;
+  }
+
+  test.each([
+    ["a short wait", 7_000],
+    ["a long wait", 11 * 60 * 1000],
+  ])("sets %s to the same length", (_case, gapMs) => {
+    addItemWithReview("flow-a", gapMs);
+    pinReviewWaits(db);
+
+    expect(waitOf("flow-a")).toBe(WAIT_MS);
+  });
+
+  test("keeps the time the item went into review", () => {
+    addItemWithReview("flow-a", 7_000);
+    const before = movedTo("flow-a", "in_review");
+    pinReviewWaits(db);
+
+    expect(movedTo("flow-a", "in_review")).toBe(before);
+  });
+
+  test("leaves the wait of the added history alone", () => {
+    pinReviewWaits(db);
+
+    expect(read(dayPeriod(6)).pullRequests.map((pr) => pr.inReviewMs)).toEqual([
+      25 * 60 * 1000,
+    ]);
   });
 });
