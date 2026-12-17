@@ -1,7 +1,6 @@
 import { afterEach, describe, expect, mock, spyOn, test } from "bun:test";
 
 import {
-  fetchOpenProposalCount,
   fetchProposalDraft,
   fetchProposals,
   updateAuditTreatment,
@@ -38,30 +37,6 @@ async function rejectionOf(promise: Promise<unknown>): Promise<unknown> {
     (error: unknown) => error,
   );
 }
-
-describe("fetchOpenProposalCount", () => {
-  test("returns the number of the open proposals", async () => {
-    stubFetch(answerOf(200, { open: 4 }));
-
-    expect(await fetchOpenProposalCount()).toBe(4);
-  });
-
-  test("throws a request failure for a status other than 200", async () => {
-    stubFetch(answerOf(500));
-
-    expect(await rejectionOf(fetchOpenProposalCount())).toBeInstanceOf(
-      RequestFailure,
-    );
-  });
-
-  test("throws a request failure when the request does not reach the server", async () => {
-    stubFetch("network");
-
-    expect(await rejectionOf(fetchOpenProposalCount())).toBeInstanceOf(
-      RequestFailure,
-    );
-  });
-});
 
 describe("fetchProposals", () => {
   test("returns the body of a 200", async () => {

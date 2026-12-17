@@ -206,18 +206,4 @@ describe("seedAuditHistory", () => {
         texts.every((text) => text?.title.includes("PR の本文")),
     ).toBe(true);
   });
-
-  test("leaves proposals undecided, so that the sidebar shows a count in every shot", () => {
-    addPullRequests(3);
-
-    seedAuditHistory(db, NOW);
-
-    expect(
-      new Set(
-        report()
-          .rows.filter((row) => row.treatment === "open")
-          .map((row) => row.title),
-      ),
-    ).toEqual(new Set(["期待値を変えたテストを、レビューの必須の指摘にする"]));
-  });
 });

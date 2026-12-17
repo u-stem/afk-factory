@@ -445,23 +445,6 @@ export function createSqliteAuditProposalStore(
       });
     },
 
-    openCount() {
-      // `read` と同じ結合で、案と項目が実在する記録だけを数える。一覧に出る案と、数が食い違わないようにするため。
-      return db
-        .selectDistinct({ number: auditProposals.number })
-        .from(auditProposalSightings)
-        .innerJoin(
-          auditProposals,
-          eq(auditProposals.number, auditProposalSightings.proposalNumber),
-        )
-        .innerJoin(
-          workItems,
-          eq(workItems.id, auditProposalSightings.workItemId),
-        )
-        .where(eq(auditProposals.treatment, "open"))
-        .all().length;
-    },
-
     setTreatment({ number, treatment }) {
       const current = db
         .select({ treatment: auditProposals.treatment })

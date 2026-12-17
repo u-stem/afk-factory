@@ -30,10 +30,7 @@ import {
   SidebarCloseButton,
   SidebarLogoButton,
 } from "@/client/components/sidebar-buttons";
-import {
-  SidebarLabel,
-  SidebarTrailing,
-} from "@/client/components/sidebar-label";
+import { SidebarLabel } from "@/client/components/sidebar-label";
 import { SidebarTooltip } from "@/client/components/sidebar-tooltip";
 import { ThemeToggle } from "@/client/components/theme-toggle";
 import {
@@ -292,40 +289,8 @@ function SelectionBackdrop({ active }: { active: boolean }) {
   );
 }
 
-/** 項目の読み上げの名前と、畳んだときのツールチップに添える、未決の数の文。 */
-function pendingText(count: number): string {
-  return `未決${count}件`;
-}
-
-/**
- * 項目の右端に添える数。0 のときは、何も描かない。
- *
- * 色と大きさは、一覧のタブの名前の後ろの数と同じ(控えめな色の数字、桁の幅をそろえる)。
- * 右端に固定して置くので、数が出入りしても、名前とほかの項目の位置は動かない。
- * 畳むと、名前と同じ動きで消える。数は消えても、読み上げの名前と、ツールチップは、数を伝える。
- * 数字は読み上げから外し、読み上げには「未決3件」を、項目の名前の後ろに続けて読ませる。
- */
-function SidebarCount({ count }: { count: number }) {
-  if (count === 0) return null;
-  return (
-    <>
-      <SidebarTrailing>
-        <span
-          aria-hidden="true"
-          className="text-xs font-normal text-muted-foreground tabular-nums"
-        >
-          {count}
-        </span>
-      </SidebarTrailing>
-      <span className="sr-only">{` ${pendingText(count)}`}</span>
-    </>
-  );
-}
-
 /**
  * サイドバーの移動先の項目。選ばれているときは、アクセント色の淡い地と色付きのアイコンを出す。
- *
- * @param count 名前の右に添える数。省くか 0 なら、添えない。
  */
 function SidebarNavLink({
   to,
@@ -333,23 +298,19 @@ function SidebarNavLink({
   label,
   isActive,
   onClick,
-  count = 0,
 }: {
   to: "/" | "/proposals" | "/settings" | "/stats";
   icon: LucideIcon;
   label: string;
   isActive: boolean;
   onClick?: (event: MouseEvent<HTMLAnchorElement>) => void;
-  count?: number;
 }) {
   const reduceMotion = usePrefersReducedMotion();
 
   return (
     <SidebarMenu>
       <SidebarMenuItem>
-        <SidebarTooltip
-          content={count === 0 ? label : `${label}(${pendingText(count)})`}
-        >
+        <SidebarTooltip content={label}>
           <SidebarMenuButton
             asChild
             isActive={isActive}
@@ -364,7 +325,6 @@ function SidebarNavLink({
               <SelectionBackdrop active={isActive} />
               <Icon />
               <SidebarLabel>{label}</SidebarLabel>
-              <SidebarCount count={count} />
             </MotionLink>
           </SidebarMenuButton>
         </SidebarTooltip>
@@ -411,7 +371,7 @@ function StatsLink() {
   );
 }
 
-function ProposalsLink({ openCount }: { openCount: number }) {
+function ProposalsLink() {
   const matchRoute = useMatchRoute();
   const isActive = Boolean(matchRoute({ to: "/proposals" }));
 
@@ -421,7 +381,6 @@ function ProposalsLink({ openCount }: { openCount: number }) {
       icon={LightbulbIcon}
       label="改善の案"
       isActive={isActive}
-      count={openCount}
     />
   );
 }
@@ -692,7 +651,6 @@ function ProductsSection({
  * @param drawerTrigger 引き出しを開くボタン(本文の上端の帯の「サイドバーを開く」)。
  *   同じ画面のまま引き出しを閉じ終えたら、ここへフォーカスを戻す。
  * @param products ルートの loader が読んだ、生きているプロダクトの一覧。
- * @param openProposals 「改善の案」の右に添える、未決の案の数(すべての期間)。0 なら添えない。
  * @param autoRunSwitch フッターの先頭に置く、「自動進行」の入切の行。
  * @param onAddProduct プロダクトを追加するダイアログを開く関数。
  * @param onRetryProducts 一覧を一度も読めなかったときに、読み直す関数。
@@ -700,14 +658,12 @@ function ProductsSection({
 export function AppSidebar({
   drawerTrigger,
   products,
-  openProposals,
   autoRunSwitch,
   onAddProduct,
   onRetryProducts,
 }: {
   drawerTrigger: RefObject<HTMLButtonElement | null>;
   products: SidebarProducts;
-  openProposals: number;
   autoRunSwitch: ReactNode;
   onAddProduct: () => void;
   onRetryProducts: () => void;
@@ -774,7 +730,7 @@ export function AppSidebar({
               <StatsLink />
             </Reveal>
             <Reveal>
-              <ProposalsLink openCount={openProposals} />
+              <ProposalsLink />
             </Reveal>
           </SidebarGroup>
           {/* 起動時の順々の現れでは、節ごと1段で現れる。 */}

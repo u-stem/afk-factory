@@ -58,8 +58,6 @@ const REASONS = {
     "Whether to act on a proposal that the audit raised, or to let it go, is the user's own judgement. An agent that could decide would accept its own proposals, which then lead the next audit, or dismiss the ones that point at its own faults, and the user would never read them.",
   proposal_draft:
     "Only the add dialog reads it, to start from a proposal when a person presses the button of its row. The CLI has no add from a proposal, and no MCP entry shows the proposals.",
-  proposal_count:
-    "Only the sidebar of the screen reads it, to show how many proposals wait for a decision. The CLI already has the list, so the number is no new information, and no MCP entry shows the proposals.",
   audit_proposals:
     "The proposals come from the audit of merged pull requests, a setting that no MCP entry shows or changes, and their titles are text that an audit agent wrote. An MCP entry that returned them would show that setting and pass the text to another agent.",
   settings_history:
@@ -203,11 +201,6 @@ const OPERATIONS: Readonly<Record<string, Row>> = {
     cli: "proposal_draft",
     mcp: "audit_proposals",
   },
-  // 未決の案の数。画面のサイドバーだけが読む表示の補助で、CLI は一覧を持つので出さない。案は MCP の入口にも出さない。
-  "GET /audit-proposals/open-count": {
-    cli: "proposal_count",
-    mcp: "audit_proposals",
-  },
   // 監査の改善の案の扱いを選ぶ。人の判断なので、CLI は画面と同じ立場で出し、MCP の入口には出さない。
   "PATCH /audit-proposals/:number": {
     cli: true,
@@ -258,7 +251,6 @@ const API_USE_CASES: ApiUseCases = {
   getRepeatedFailures: unused,
   getAuditProposals: unused,
   getAuditProposalDraft: unused,
-  getOpenAuditProposalCount: unused,
   setAuditProposalTreatment: unused,
   listSettingChanges: unused,
   updateFactorySettings: unused,

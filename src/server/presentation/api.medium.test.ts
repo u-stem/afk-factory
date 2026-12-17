@@ -33,7 +33,6 @@ import {
   createGetSeriesMetrics,
 } from "@/server/application/get-metrics";
 import { createGetMetricsSeries } from "@/server/application/get-metrics-series";
-import { createGetOpenAuditProposalCount } from "@/server/application/get-open-audit-proposal-count";
 import { createGetProduct } from "@/server/application/get-product";
 import { createGetRepeatedFailures } from "@/server/application/get-repeated-failures";
 import { createGetWorkItem } from "@/server/application/get-work-item";
@@ -586,9 +585,6 @@ beforeEach(() => {
       proposals: createSqliteAuditProposalStore(db),
     }),
     getAuditProposalDraft: createGetAuditProposalDraft({
-      proposals: createSqliteAuditProposalStore(db),
-    }),
-    getOpenAuditProposalCount: createGetOpenAuditProposalCount({
       proposals: createSqliteAuditProposalStore(db),
     }),
     setAuditProposalTreatment: createSetAuditProposalTreatment({
@@ -4731,7 +4727,11 @@ describe("assembled audit proposals API", () => {
 
     await post({ title: "Fix it", kind: "chore", auditProposal: 1 });
 
-    expect(await get("/api/audit-proposals/open-count")).toEqual({ open: 1 });
+    expect(
+      z
+        .object({ proposals: z.array(z.object({ treatment: z.string() })) })
+        .parse(await get("/api/audit-proposals")).proposals,
+    ).toEqual([{ treatment: "open" }]);
   });
 
   test("rejects an item that names a proposal that does not exist, and adds nothing", async () => {
@@ -4772,19 +4772,6 @@ describe("assembled audit proposals API", () => {
         })
         .parse(await get("/api/audit-proposals")).proposals,
     ).toEqual([{ treatment: "accepted" }]);
-  });
-
-  test("counts the proposals that wait for a decision", async () => {
-    raiseProposal();
-
-    expect(await get("/api/audit-proposals/open-count")).toEqual({ open: 1 });
-  });
-
-  test("stops counting a proposal once it is decided", async () => {
-    raiseProposal();
-    await setTreatment("1", { treatment: "dismissed" });
-
-    expect(await get("/api/audit-proposals/open-count")).toEqual({ open: 0 });
   });
 
   describe("when the destination of the audit items is set", () => {
