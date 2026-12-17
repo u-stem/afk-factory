@@ -58,7 +58,6 @@ import {
   createGetSeriesMetrics,
 } from "@/server/application/get-metrics";
 import { createGetMetricsSeries } from "@/server/application/get-metrics-series";
-import { createGetOpenAuditProposalCount } from "@/server/application/get-open-audit-proposal-count";
 import { createGetProduct } from "@/server/application/get-product";
 import { createGetRepeatedFailures } from "@/server/application/get-repeated-failures";
 import { createGetWorkItem } from "@/server/application/get-work-item";
@@ -1575,9 +1574,6 @@ const apiUseCases: ApiUseCases = {
   getAuditProposals: createGetAuditProposals({ proposals: auditProposalStore }),
   // 案から、作業項目の下書きを作る。画面の「作業項目を足す」だけが呼ぶ。MCP の入口には渡さない。
   getAuditProposalDraft,
-  getOpenAuditProposalCount: createGetOpenAuditProposalCount({
-    proposals: auditProposalStore,
-  }),
   // 案の扱いを、人が選んで変える。設定に行き先があれば、「対応する」で作業項目も足す。MCP の入口には渡さない。
   setAuditProposalTreatment: createSetAuditProposalTreatment({
     proposals: auditProposalStore,

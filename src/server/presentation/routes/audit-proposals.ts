@@ -19,7 +19,7 @@ import {
 import { metricsQuery } from "@/server/presentation/schemas/metrics";
 
 /**
- * 監査の改善の案のルート。読む操作(一覧と、未決の数と、作業項目の下書き)と、扱いを選ぶ操作がある。
+ * 監査の改善の案のルート。読む操作(一覧と、作業項目の下書き)と、扱いを選ぶ操作がある。
  *
  * @param useCases 各ルートが呼ぶユースケース。
  * @returns `/api` を除いた全体のパスでルートを持つ Hono のアプリ。`createApi` が束ねる。
@@ -36,10 +36,6 @@ export function auditProposalRoutes(useCases: ApiUseCases) {
           200,
         );
       })
-      // 画面のサイドバーの数のための、軽い読み取り。一覧と同じ案を数え、根拠と監査の数は読まない。
-      .get("/audit-proposals/open-count", (c) =>
-        c.json({ open: useCases.getOpenAuditProposalCount() }, 200),
-      )
       // 画面の「作業項目を足す」が、足すダイアログの初めの入力にする下書き。読むだけで、何も書かない。
       // 本文は、監査のエージェントが書いた文を引用に含む。MCP の入口には出さない。
       .get(

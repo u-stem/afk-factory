@@ -31,10 +31,7 @@ import {
   loadedItems,
   toProductList,
 } from "@/client/features/products/lib/product-list";
-import {
-  fetchOpenProposalCount,
-  fetchProposals,
-} from "@/client/features/proposals/api/proposals-api";
+import { fetchProposals } from "@/client/features/proposals/api/proposals-api";
 import { ProposalsPage } from "@/client/features/proposals/components/proposals-page";
 import { AppearanceSettings } from "@/client/features/settings/components/appearance-settings";
 import { McpSettings } from "@/client/features/settings/components/mcp-settings";
@@ -110,9 +107,7 @@ import { sectionFactory } from "@/shared/work-item-sections";
 // どちらも読めなくても投げず、最後に読めた値を返す(一度も読めていなければ、一覧は `failed`、ファクトリーは null)。
 const loadProducts = createLastGoodLoader(fetchProducts);
 const loadFactory = createLastGoodLoader(fetchFactory);
-// サイドバーの「改善の案」に添える、未決の案の数。一覧は読まず、数だけを読む(どの画面でも、読み直しのたびに読むため)。
-// 添える数は案内の材料なので、読めなくても画面は替えず、「最新の内容を読めません」の知らせにも入れない。最後に読めた数を出し続け、一度も読めていなければ null で、何も添えない。
-const loadOpenProposals = createLastGoodLoader(fetchOpenProposalCount); // 追加のダイアログが、種別を絞るのに使う、登録したリポジトリごとの状態。案内の材料なので、読めなくても画面は替えない。
+// 追加のダイアログが、種別を絞るのに使う、登録したリポジトリごとの状態。案内の材料なので、読めなくても画面は替えない。
 // 一度も読めていなければ null で、ダイアログは種別を絞らず、理由の文も出さない(止めるのは、サーバーの着手の側)。
 const loadSetups = createLastGoodLoader(fetchRepositorySetups);
 
@@ -138,20 +133,18 @@ function reloadSafe<I, T>(
 
 // 画面は遅延読み込みにしない(docs/ui/principles.md の「ちらつかせない」)。
 const rootRoute = createRootRoute({
-  // 画面のデータを変えたら、`router.invalidate()` でこの4つも読み直す(docs/ui/principles.md の「画面のデータ」)。
+  // 画面のデータを変えたら、`router.invalidate()` でこの3つも読み直す(docs/ui/principles.md の「画面のデータ」)。
   loader: async ({ route }) => {
-    const [products, factory, setups, openProposals] = await Promise.all([
+    const [products, factory, setups] = await Promise.all([
       loadProducts(),
       loadFactory(),
       loadSetups(),
-      loadOpenProposals(),
     ]);
     markStale(route.id, products.stale || factory.stale);
     return {
       products: toProductList(products.value),
       factory: factory.value,
       setups: setups.value,
-      openProposals: openProposals.value,
     };
   },
   component: AppShell,

@@ -78,14 +78,6 @@ export interface AuditProposalStore {
   ): readonly (AuditFindingText | undefined)[];
 
   /**
-   * 扱いが `open` の案の数を返す。
-   *
-   * 数えるのは、`read` が返す記録のどれかに当たる案だけである。残っている記録が0件の案は、一覧に出ないので、数えない。
-   * 期間では絞らない。
-   */
-  openCount(): number;
-
-  /**
    * 案の扱いを変える。人の選びだけが呼ぶ。
    *
    * 今の扱いと同じなら、何も書かない。
