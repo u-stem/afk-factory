@@ -329,6 +329,10 @@ describe("addedPackages", () => {
       ]);
     });
 
+    test("keeps an empty key as an empty name, which is not a valid one", () => {
+      expect(names(null, overrides({ "": "^1" }))).toEqual([""]);
+    });
+
     test("ignores values that are not strings or objects", () => {
       expect(names(null, overrides({ a: 1, b: null, c: [1] }))).toEqual([]);
     });
