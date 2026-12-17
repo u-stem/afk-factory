@@ -1,4 +1,5 @@
 import {
+  type AnyRoute,
   createRootRoute,
   createRoute,
   createRouter,
@@ -9,6 +10,7 @@ import {
   useMatch,
   useRouterState,
 } from "@tanstack/react-router";
+import type { ComponentProps } from "react";
 
 import { AppShell } from "@/client/app/app-shell";
 import { ErrorPage, ShellErrorPage } from "@/client/app/error-page";
@@ -162,6 +164,82 @@ function useListTab(routeIds: Readonly<Record<ListTab, string>>): ListTab {
   );
 }
 
+/** 要対応、自動、保留のタブの本文(`OpenWorkItems`)に渡すもののうち、`tab` 以外。 */
+type OpenTabProps = Omit<ComponentProps<typeof OpenWorkItems>, "tab">;
+
+// 要対応、自動、保留のタブのルート。全体の一覧(`workItemsRoute`)と、プロダクトのページ(`productRoute`)で、同じ形のものを作る。
+// `parent` はタブの親のルート。`useOpenProps` は、枠が読んだ一覧から、タブの本文に渡すものを作るフック。
+// 親のルートの型を引数にしたまま、型を保って返す。終了のタブは、loader が親の `params` を読むので、ここでは作らない。
+// 汎用の親の下では、`params` の型が決まらず、読み違えを型が見つけられなくなるため。
+function createOpenTabRoutes<TParent extends AnyRoute>(
+  parent: TParent,
+  useOpenProps: () => OpenTabProps,
+) {
+  function OpenItemsRoute({ tab }: { tab: SectionTab }) {
+    return <OpenWorkItems tab={tab} {...useOpenProps()} />;
+  }
+
+  function AttentionItemsRoute() {
+    return <OpenItemsRoute tab="attention" />;
+  }
+
+  function AutoItemsRoute() {
+    return <OpenItemsRoute tab="auto" />;
+  }
+
+  function HeldItemsRoute() {
+    return <OpenItemsRoute tab="held" />;
+  }
+
+  return {
+    attention: createRoute({
+      getParentRoute: () => parent,
+      path: "attention",
+      component: AttentionItemsRoute,
+    }),
+    auto: createRoute({
+      getParentRoute: () => parent,
+      path: "auto",
+      component: AutoItemsRoute,
+    }),
+    held: createRoute({
+      getParentRoute: () => parent,
+      path: "held",
+      component: HeldItemsRoute,
+    }),
+  };
+}
+
+// 終了のタブの、URL の問い合わせ。`limit` は「さらに表示」で増やした件数で、省くと最初の件数で読む。
+// 件数を URL に置き、読み込み直しと「戻る」と 5 秒ごとの読み直しで、同じ件数を読む。
+// 読めない値でも、キーを undefined で返す。キーを省くと、ルーターが URL の元の値を残し、そのまま API に送ってしまうため。
+function validateDoneSearch(search: Record<string, unknown>): {
+  limit?: number | undefined;
+} {
+  return { limit: parseDoneLimit(search["limit"]) };
+}
+
+// 終了のタブのルートの、2つの一覧(全体とプロダクト)で同じ設定。loader と部品は、読むものが違うので、それぞれが持つ。
+const DONE_TAB_OPTIONS = {
+  path: "done",
+  validateSearch: validateDoneSearch,
+  loaderDeps: ({
+    search,
+  }: {
+    search: ReturnType<typeof validateDoneSearch>;
+  }) => ({
+    limit: search.limit ?? DONE_PAGE_SIZE,
+  }),
+  // 例外は、タブの本文の中ではなく、一覧の画面全体(プロダクトのページでは、ページ全体)に出す(枠の境界まで投げる)。
+  // 本文の中に出すと、枠の見出しとタブの下に、エラーの画面の見出しが重なるため。
+  errorComponent: false,
+} as const;
+
+// 「さらに表示」を押したときの移動。件数を増やしても履歴は足さず、スクロールの位置も保つ。
+function showMoreNavigation(limit: number) {
+  return { search: { limit }, replace: true, resetScroll: false } as const;
+}
+
 // 作業項目の一覧の画面の枠。見出し、追加のボタン、要対応、自動、保留、終了のタブを持ち、タブの本文を `Outlet` に描く。
 // 4つのタブ(`/attention`、`/auto`、`/held`、`/done`)を子のルートにして、タブを移っても枠を作り直さない。
 // パスを持たない枠なので、「戻る」の画面の見分け(`screenKey`)では、4つのタブが同じ画面になる。
@@ -218,60 +296,24 @@ const workItemsIndexRoute = createRoute({
 });
 
 // 要対応、自動、保留のタブ。枠が読んだ一覧から、そのタブの項目を並べる。
-function OpenItemsRoute({ tab }: { tab: SectionTab }) {
+function useAllOpenProps(): OpenTabProps {
   const { products, factory } = rootRoute.useLoaderData<typeof router>();
   const { items, doneCount } = workItemsRoute.useLoaderData<typeof router>();
-  return (
-    <OpenWorkItems
-      tab={tab}
-      items={items}
-      firstRun={isFirstRun(tabCounts(items, undefined), doneCount)}
-      products={loadedItems(products)}
-      productId={undefined}
-      fixLimit={factory?.fixLimit}
-      factory={sectionFactory(factory)}
-    />
-  );
+  return {
+    items,
+    firstRun: isFirstRun(tabCounts(items, undefined), doneCount),
+    products: loadedItems(products),
+    productId: undefined,
+    fixLimit: factory?.fixLimit,
+    factory: sectionFactory(factory),
+  };
 }
 
-function AttentionItemsRoute() {
-  return <OpenItemsRoute tab="attention" />;
-}
-
-function AutoItemsRoute() {
-  return <OpenItemsRoute tab="auto" />;
-}
-
-function HeldItemsRoute() {
-  return <OpenItemsRoute tab="held" />;
-}
-
-const attentionItemsRoute = createRoute({
-  getParentRoute: () => workItemsRoute,
-  path: "attention",
-  component: AttentionItemsRoute,
-});
-
-const autoItemsRoute = createRoute({
-  getParentRoute: () => workItemsRoute,
-  path: "auto",
-  component: AutoItemsRoute,
-});
-
-const heldItemsRoute = createRoute({
-  getParentRoute: () => workItemsRoute,
-  path: "held",
-  component: HeldItemsRoute,
-});
-
-// 終了のタブの、URL の問い合わせ。`limit` は「さらに表示」で増やした件数で、省くと最初の件数で読む。
-// 件数を URL に置き、読み込み直しと「戻る」と 5 秒ごとの読み直しで、同じ件数を読む。
-// 読めない値でも、キーを undefined で返す。キーを省くと、ルーターが URL の元の値を残し、そのまま API に送ってしまうため。
-function validateDoneSearch(search: Record<string, unknown>): {
-  limit?: number | undefined;
-} {
-  return { limit: parseDoneLimit(search["limit"]) };
-}
+const {
+  attention: attentionItemsRoute,
+  auto: autoItemsRoute,
+  held: heldItemsRoute,
+} = createOpenTabRoutes(workItemsRoute, useAllOpenProps);
 
 const loadDoneItems = reloadSafe(
   (limit: number) => fetchFinishedWorkItems({ limit, productId: undefined }),
@@ -280,14 +322,9 @@ const loadDoneItems = reloadSafe(
 
 const doneItemsRoute = createRoute({
   getParentRoute: () => workItemsRoute,
-  path: "done",
-  validateSearch: validateDoneSearch,
-  loaderDeps: ({ search }) => ({ limit: search.limit ?? DONE_PAGE_SIZE }),
+  ...DONE_TAB_OPTIONS,
   loader: (context) => loadDoneItems(context.deps.limit, context),
   component: DoneItemsRoute,
-  // 例外は、タブの本文の中ではなく、一覧の画面全体に出す(枠の境界まで投げる)。
-  // 本文の中に出すと、枠の見出しとタブの下に、エラーの画面の見出しが重なるため。
-  errorComponent: false,
 });
 
 function DoneItemsRoute() {
@@ -303,13 +340,8 @@ function DoneItemsRoute() {
       inProduct={false}
       limit={limit}
       hasMore={page.hasMore}
-      // 件数を増やしても履歴は足さず、スクロールの位置も保つ。
       onShowMore={(next) => {
-        void navigate({
-          search: { limit: next },
-          replace: true,
-          resetScroll: false,
-        });
+        void navigate(showMoreNavigation(next));
       }}
     />
   );
@@ -833,53 +865,26 @@ const productIndexRoute = createRoute({
 });
 
 // 要対応、自動、保留のタブ。枠が読んだ一覧から、そのプロダクトの、そのタブの項目を並べる。
-function ProductOpenItemsRoute({ tab }: { tab: SectionTab }) {
+function useProductOpenProps(): OpenTabProps {
   const { product, items, doneCount } =
     productRoute.useLoaderData<typeof router>();
   const { factory } = rootRoute.useLoaderData<typeof router>();
   // 機能どうしは import しないので、ファクトリーの状態から直しの上限と自動進行の入切だけを取り出して渡す。
-  return (
-    <OpenWorkItems
-      tab={tab}
-      items={items}
-      firstRun={isFirstRun(tabCounts(items, product.id), doneCount)}
-      products={[]}
-      productId={product.id}
-      fixLimit={factory?.fixLimit}
-      factory={sectionFactory(factory)}
-    />
-  );
+  return {
+    items,
+    firstRun: isFirstRun(tabCounts(items, product.id), doneCount),
+    products: [],
+    productId: product.id,
+    fixLimit: factory?.fixLimit,
+    factory: sectionFactory(factory),
+  };
 }
 
-function ProductAttentionItemsRoute() {
-  return <ProductOpenItemsRoute tab="attention" />;
-}
-
-function ProductAutoItemsRoute() {
-  return <ProductOpenItemsRoute tab="auto" />;
-}
-
-function ProductHeldItemsRoute() {
-  return <ProductOpenItemsRoute tab="held" />;
-}
-
-const productAttentionItemsRoute = createRoute({
-  getParentRoute: () => productRoute,
-  path: "attention",
-  component: ProductAttentionItemsRoute,
-});
-
-const productAutoItemsRoute = createRoute({
-  getParentRoute: () => productRoute,
-  path: "auto",
-  component: ProductAutoItemsRoute,
-});
-
-const productHeldItemsRoute = createRoute({
-  getParentRoute: () => productRoute,
-  path: "held",
-  component: ProductHeldItemsRoute,
-});
+const {
+  attention: productAttentionItemsRoute,
+  auto: productAutoItemsRoute,
+  held: productHeldItemsRoute,
+} = createOpenTabRoutes(productRoute, useProductOpenProps);
 
 const loadProductDoneItems = reloadSafe(
   (query: { limit: number; productId: string }) =>
@@ -889,14 +894,10 @@ const loadProductDoneItems = reloadSafe(
 
 const productDoneItemsRoute = createRoute({
   getParentRoute: () => productRoute,
-  path: "done",
-  validateSearch: validateDoneSearch,
-  loaderDeps: ({ search }) => ({ limit: search.limit ?? DONE_PAGE_SIZE }),
+  ...DONE_TAB_OPTIONS,
   loader: ({ params, deps, ...context }) =>
     loadProductDoneItems({ limit: deps.limit, productId: params.id }, context),
   component: ProductDoneItemsRoute,
-  // 例外は、タブの本文の中ではなく、プロダクトのページ全体に出す(枠の境界まで投げる)。
-  errorComponent: false,
 });
 
 function ProductDoneItemsRoute() {
@@ -914,11 +915,7 @@ function ProductDoneItemsRoute() {
       limit={limit}
       hasMore={page.hasMore}
       onShowMore={(next) => {
-        void navigate({
-          search: { limit: next },
-          replace: true,
-          resetScroll: false,
-        });
+        void navigate(showMoreNavigation(next));
       }}
     />
   );
