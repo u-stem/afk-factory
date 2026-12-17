@@ -252,6 +252,23 @@ function attributes(
       `#${detail.review.number} ${reviewStateText(detail.review)}`,
     );
   }
+  // ファクトリーが作った PR の監査の項目。番号と状態を出す。足した理由(自動か、人が頼んだか)は出さない。
+  if (detail.audit !== null) {
+    add(
+      LABELS.audit,
+      `#${detail.audit.number} ${STATUS_LABELS[detail.audit.status]}`,
+    );
+  }
+  // サーバーが頼めると決めた(`auditRequestable`)ときだけ、頼むコマンドを添える。
+  if (detail.auditRequestable) {
+    pairs.push([
+      { text: "" },
+      {
+        text: `監査するなら: afkctl request-audit ${detail.number}`,
+        paint: style.dim,
+      },
+    ]);
+  }
   add(LABELS.product, productText(detail, products));
   add(LABELS.repository, repositoryText(detail, products));
   // Issue か PR から足した項目は、入口の名前に、元の Issue か PR の表記と URL を添える。PR の行と同じ書き方にする。

@@ -335,6 +335,114 @@ describe("listCandidates", () => {
   });
 });
 
+describe("findCandidate", () => {
+  function find(runId = "run-1") {
+    return store().findCandidate(runId);
+  }
+
+  test("returns a merged pull request with the facts that the audit needs", () => {
+    addMerge("run-1", { merged: MERGED_AT });
+
+    expect(find()).toEqual({
+      kind: "candidate",
+      candidate: {
+        runId: "run-1",
+        workItemId: "item-run-1",
+        repository: "acme/web",
+        prNumber: 7,
+        prUrl: "https://github.com/acme/web/pull/7",
+        mergeCommitSha: SHA,
+        mergedAt: MERGED_AT,
+        risk: null,
+      },
+    });
+  });
+
+  test("returns a merge that is older than the window of the automatic audit", () => {
+    addMerge("run-1", { merged: new Date("2020-01-01T00:00:00.000Z") });
+
+    expect(find().kind).toBe("candidate");
+  });
+
+  test("takes the highest risk among the run and its revision runs", () => {
+    addMerge("run-1", {
+      merged: MERGED_AT,
+      changes: { risk: { tier: "low", reasons: [] } },
+    });
+    addRevisionRun("run-2", {
+      risk: { tier: "high", reasons: ["migrations"] },
+    });
+    const found = find();
+
+    expect(
+      found.kind === "candidate" ? found.candidate.risk : undefined,
+    ).toEqual({ tier: "high", reasons: ["migrations"] });
+  });
+
+  test("returns a pull request whose item was deleted", () => {
+    addMerge("run-1", { merged: MERGED_AT });
+    createSqliteWorkItemRepository(db).markDeleted("item-run-1", MERGED_AT);
+
+    expect(find().kind).toBe("candidate");
+  });
+
+  test("says the pull request is not merged for an unknown run", () => {
+    expect(find("nope")).toEqual({ kind: "not_merged" });
+  });
+
+  test("says the pull request is not merged without a merge history", () => {
+    addMerge("run-1");
+
+    expect(find()).toEqual({ kind: "not_merged" });
+  });
+
+  test("says the pull request is not merged for an item that waits for the CI", () => {
+    addMerge("run-1", {
+      merged: MERGED_AT,
+      item: { status: "merge_checking" },
+    });
+
+    expect(find()).toEqual({ kind: "not_merged" });
+  });
+
+  test("says the pull request is not merged for a run without a merge commit", () => {
+    addMerge("run-1", { merged: MERGED_AT });
+    db.update(runs).set({ mergeCommitSha: null }).run();
+
+    expect(find()).toEqual({ kind: "not_merged" });
+  });
+
+  test("says the pull request is not merged for a run without a pull request number", () => {
+    addMerge("run-1", { merged: MERGED_AT });
+    db.update(runs).set({ prNumber: null }).run();
+
+    expect(find()).toEqual({ kind: "not_merged" });
+  });
+
+  test("says the pull request is audited, with the audit item", () => {
+    addMerge("run-1", { merged: MERGED_AT });
+    addAudit("audit-1", "run-1");
+
+    expect(find()).toEqual({ kind: "audited", workItemId: "audit-1" });
+  });
+
+  test("says the pull request is audited when its audit is deleted but not purged", () => {
+    addMerge("run-1", { merged: MERGED_AT });
+    addAudit("audit-1", "run-1");
+    createSqliteWorkItemRepository(db).markDeleted("audit-1", MERGED_AT);
+
+    expect(find()).toEqual({ kind: "audited", workItemId: "audit-1" });
+  });
+
+  test("returns the pull request again once its audit is gone", () => {
+    addMerge("run-1", { merged: MERGED_AT });
+    addAudit("audit-1", "run-1");
+    db.run(sql`DELETE FROM audits`);
+
+    expect(find().kind).toBe("candidate");
+  });
+});
+
 describe("readEvidence", () => {
   function evidenceOf(runId = "run-1") {
     const [candidate] = candidates().filter((entry) => entry.runId === runId);
@@ -959,18 +1067,74 @@ describe("add", () => {
     expect(addAudit("audit-1", "run-1")).toBe(true);
   });
 
-  test("refuses a second audit of the same pull request", () => {
+  test("returns false for a second audit of the same pull request", () => {
     addMerge("run-1", { merged: MERGED_AT });
     addAudit("audit-1", "run-1");
     finishAudit("audit-1");
 
-    expect(() =>
+    expect(
       addAudit(
         "audit-2",
         "run-1",
         new Date(MERGED_AT.getTime() + AUDIT_MIN_INTERVAL_MS),
       ),
-    ).toThrow();
+    ).toBe(false);
+  });
+
+  test("writes nothing for a second audit of the same pull request", () => {
+    addMerge("run-1", { merged: MERGED_AT });
+    addAudit("audit-1", "run-1");
+    addAudit("audit-2", "run-1", MERGED_AT, "manual");
+
+    expect(
+      db.values(sql`SELECT id FROM work_items WHERE id = 'audit-2'`),
+    ).toEqual([]);
+  });
+
+  test("adds a manual audit while an audit is not finished", () => {
+    addMerge("run-1", { merged: MERGED_AT });
+    addMerge("run-2", { merged: MERGED_AT });
+    addAudit("audit-1", "run-1");
+
+    expect(
+      addAudit("audit-2", "run-2", new Date(MERGED_AT.getTime() + 1), "manual"),
+    ).toBe(true);
+  });
+
+  test("adds a manual audit within the interval of the last sample", () => {
+    addMerge("run-1", { merged: MERGED_AT });
+    addMerge("run-2", { merged: MERGED_AT });
+    addAudit("audit-1", "run-1");
+    finishAudit("audit-1");
+
+    expect(
+      addAudit("audit-2", "run-2", new Date(MERGED_AT.getTime() + 1), "manual"),
+    ).toBe(true);
+  });
+
+  test("does not count a manual audit as the last sample", () => {
+    addMerge("run-1", { merged: MERGED_AT });
+    addMerge("run-2", { merged: MERGED_AT });
+    addAudit("audit-1", "run-1", MERGED_AT, "manual");
+    finishAudit("audit-1");
+
+    expect(
+      addAudit("audit-2", "run-2", new Date(MERGED_AT.getTime() + 1)),
+    ).toBe(true);
+  });
+
+  test("counts an unfinished manual audit for a sample", () => {
+    addMerge("run-1", { merged: MERGED_AT });
+    addMerge("run-2", { merged: MERGED_AT });
+    addAudit("audit-1", "run-1", MERGED_AT, "manual");
+
+    expect(
+      addAudit(
+        "audit-2",
+        "run-2",
+        new Date(MERGED_AT.getTime() + AUDIT_MIN_INTERVAL_MS),
+      ),
+    ).toBe(false);
   });
 
   test("returns false and writes nothing while an audit is not finished", () => {

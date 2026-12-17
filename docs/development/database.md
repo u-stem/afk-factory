@@ -1992,11 +1992,11 @@
 | `merge_commit_sha`          | text    | 見直すマージのコミット。NOT NULL。足した時点の `runs.merge_commit_sha` を写す |
 | `created_at`                | integer | 監査を足した時刻。NOT NULL。UTC のミリ秒（`timestamp_ms`）                    |
 | `unreadable_proposal_count` | integer | 報告の指摘のうち、改善の案を読めなかった数。NOT NULL。既定値 0                |
-| `basis`                     | text    | 監査を足した理由。NOT NULL。`sample` か `high_risk`。既定値 `sample`          |
+| `basis`                     | text    | 監査を足した理由。NOT NULL。`sample`、`high_risk`、`manual`。既定値 `sample`  |
 
-- ファクトリーが足した監査（追加元が `audit` の作業項目）が見直す、マージされた PR を、1件1行で持つ
+- 監査（追加元が `audit` の作業項目）が見直す、マージされた PR を、1件1行で持つ
   - 同じ PR をもう一度監査しないことと、抜き取りを足す間隔の起点を決めるために使う（[limits.md](../factory/limits.md) の「監査の数と間隔」）
-  - 書くのは、監査を足すユースケースである（[pipeline.md](../factory/pipeline.md) の「マージした PR の監査」）
+  - 書くのは、監査を足す2つのユースケースである（[pipeline.md](../factory/pipeline.md) の「マージした PR の監査」）
   - 作業項目と同じトランザクションで足す
 - `work_item_id` は、主キーである
   - 主キーの索引が、外部キーの子の列の索引を兼ねる
@@ -2019,6 +2019,7 @@
     - 値を知らない行は、行の ID を付けた例外にする
   - 抜き取りを足す間隔の起点は、`sample` の行の `created_at` だけである
     - `high_risk` の行は、起点にしない
+    - `manual`（人が頼んだ監査）の行も、起点にしない
   - 既定値 `sample` を DB に持たせるのは、行のある表に NOT NULL の列を、1つのマイグレーションで足すため
     - 前からある行は、抜き取りの監査である
 - 作業項目の削除の印と、状態は、この表に写さない

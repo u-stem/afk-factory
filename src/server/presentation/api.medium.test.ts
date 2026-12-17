@@ -69,6 +69,7 @@ import { createRemoveRepository } from "@/server/application/remove-repository";
 import { createRenameProduct } from "@/server/application/rename-product";
 import { createRequestChanges } from "@/server/application/request-changes";
 import { createRequestConflictResolution } from "@/server/application/request-conflict-resolution";
+import { createRequestMergedAudit } from "@/server/application/request-merged-audit";
 import { createResolveReviewOrigin } from "@/server/application/resolve-review-origin";
 import { createRestoreProduct } from "@/server/application/restore-product";
 import { createRestoreRepository } from "@/server/application/restore-repository";
@@ -105,6 +106,7 @@ import { createSqliteFixRereviewStore } from "@/server/infrastructure/db/sqlite-
 import { createSqliteInputRequestRepository } from "@/server/infrastructure/db/sqlite-input-request-repository";
 import { createSqliteIssueClosureStore } from "@/server/infrastructure/db/sqlite-issue-closure-store";
 import { createSqliteIssueIntakeStore } from "@/server/infrastructure/db/sqlite-issue-intake-store";
+import { createSqliteMergedAuditStore } from "@/server/infrastructure/db/sqlite-merged-audit-store";
 import { createSqliteMetricsSource } from "@/server/infrastructure/db/sqlite-metrics-source";
 import { createSqlitePostMergeWatchStore } from "@/server/infrastructure/db/sqlite-post-merge-watch-store";
 import { createSqlitePrePrReviewRepository } from "@/server/infrastructure/db/sqlite-pre-pr-review-repository";
@@ -358,6 +360,14 @@ beforeEach(() => {
       postMerge: createSqlitePostMergeWatchStore(db),
       clock: systemClock,
     }),
+    requestMergedAudit: createRequestMergedAudit({
+      workItems: repository,
+      postMerge: createSqlitePostMergeWatchStore(db),
+      products: productRepository,
+      audits: createSqliteMergedAuditStore(db),
+      proposals: createSqliteAuditProposalStore(db),
+      ...ports,
+    }),
     requestReviewPost: async () => ({ ok: true }),
     acknowledgeIssueChanges: createAcknowledgeIssueChanges({
       workItems: repository,
@@ -397,6 +407,7 @@ beforeEach(() => {
       changeRequests: changeRequestRepository,
       issues: createSqliteIssueIntakeStore(db, () => {}),
       postMerge: createSqlitePostMergeWatchStore(db),
+      audits: createSqliteMergedAuditStore(db),
       closures: createSqliteIssueClosureStore(db),
       pullRequests: createSqlitePullRequestIntakeStore(db),
       blocks,
@@ -926,6 +937,8 @@ describe("assembled API", () => {
         relabelKept: false,
         findingFixWait: null,
         review: null,
+        audit: null,
+        auditRequestable: false,
         originItem: null,
         cause: null,
         defects: [],
@@ -999,6 +1012,8 @@ describe("assembled API", () => {
           findingCount: null,
           rereviewPending: false,
         },
+        audit: null,
+        auditRequestable: false,
         originItem: null,
       },
       { review: null, originItem: { id: origin, number: 1 } },
@@ -4621,5 +4636,178 @@ describe("assembled audit proposals API", () => {
     expect((await setTreatment("7", { treatment: "dismissed" })).status).toBe(
       404,
     );
+  });
+});
+
+describe("assembled audit request API", () => {
+  // 完了して、マージした PR を持つ項目を、プロダクトの中に足す。項目の ID を返す。
+  async function addMergedItem(): Promise<string> {
+    return (await addMergedItemIn()).id;
+  }
+
+  // `addMergedItem` と同じ。プロダクトの ID と、`acme/web` の登録の ID も返す。
+  async function addMergedItemIn(): Promise<{
+    readonly id: string;
+    readonly productId: string;
+    readonly repositoryId: string;
+  }> {
+    const product = await addProductWithRepositories("ブログ");
+    const id = await addItemWith(product.id, "acme/web");
+    const runs = createSqliteRunRepository(db);
+    runs.add({
+      extensionRepository: null,
+      extensionSha: null,
+      id: "run-1",
+      workItemId: id,
+      attempt: 1,
+      repository: "acme/web",
+      branch: "feature/afk-1",
+      startedAt: new Date("2026-12-04T09:00:00.000Z"),
+    });
+    runs.update("run-1", {
+      result: "succeeded",
+      prNumber: 7,
+      mergeCommitSha: "a".repeat(40),
+    });
+    db.update(workItems)
+      .set({ status: "done" })
+      .where(eq(workItems.id, id))
+      .run();
+    db.insert(workItemStatusChanges)
+      .values({
+        workItemId: id,
+        runId: "run-1",
+        fromStatus: "in_review",
+        toStatus: "done",
+        changedAt: new Date("2026-12-04T10:00:00.000Z"),
+        reason: "pr_merged",
+        actor: "factory",
+      })
+      .run();
+    return { id, productId: product.id, repositoryId: product.webId };
+  }
+
+  const AuditState = z.object({
+    auditRequestable: z.boolean(),
+    audit: z
+      .object({ id: z.string(), number: z.number(), status: z.string() })
+      .nullable(),
+  });
+
+  test("allows the request for a done item with a merged pull request", async () => {
+    const id = await addMergedItem();
+
+    expect(
+      AuditState.parse(await get(`/api/work-items/${id}`)).auditRequestable,
+    ).toBe(true);
+  });
+
+  test("answers 201 with the audit item that it added", async () => {
+    const id = await addMergedItem();
+
+    const response = await send("POST", `/api/work-items/${id}/audit`, {});
+
+    expect([response.status, Object.keys(await response.json())]).toEqual([
+      201,
+      ["id", "number"],
+    ]);
+  });
+
+  test("links the audit item from the item once it is added", async () => {
+    const id = await addMergedItem();
+    const added = z
+      .object({ id: z.string(), number: z.number() })
+      .parse(
+        await (await send("POST", `/api/work-items/${id}/audit`, {})).json(),
+      );
+
+    expect(AuditState.parse(await get(`/api/work-items/${id}`)).audit).toEqual({
+      id: added.id,
+      number: added.number,
+      status: "todo",
+    });
+  });
+
+  test("stops allowing the request once the audit is added", async () => {
+    const id = await addMergedItem();
+    await send("POST", `/api/work-items/${id}/audit`, {});
+
+    expect(
+      AuditState.parse(await get(`/api/work-items/${id}`)).auditRequestable,
+    ).toBe(false);
+  });
+
+  test("answers 409 already_audited for a second request", async () => {
+    const id = await addMergedItem();
+    await send("POST", `/api/work-items/${id}/audit`, {});
+
+    const response = await send("POST", `/api/work-items/${id}/audit`, {});
+
+    expect([response.status, await response.json()]).toEqual([
+      409,
+      { error: "Conflict", reason: "already_audited" },
+    ]);
+  });
+
+  test("answers 409 not_auditable for an item that is not done", async () => {
+    const id = await addItem();
+
+    const response = await send("POST", `/api/work-items/${id}/audit`, {});
+
+    expect([response.status, await response.json()]).toEqual([
+      409,
+      { error: "Conflict", reason: "not_auditable" },
+    ]);
+  });
+
+  test("answers 404 for an item that was deleted", async () => {
+    const id = await addMergedItem();
+    await remove(id);
+
+    const response = await send("POST", `/api/work-items/${id}/audit`, {});
+
+    expect(response.status).toBe(404);
+  });
+
+  test("answers 409 repository_not_registered when the repository was removed from the product", async () => {
+    const { id, productId, repositoryId } = await addMergedItemIn();
+    await removeRepositoryOf(productId, repositoryId);
+
+    const response = await send("POST", `/api/work-items/${id}/audit`, {});
+
+    expect([response.status, await response.json()]).toEqual([
+      409,
+      { error: "Conflict", reason: "repository_not_registered" },
+    ]);
+  });
+
+  test("writes no audit when the repository is not registered", async () => {
+    const { id, productId, repositoryId } = await addMergedItemIn();
+    await removeRepositoryOf(productId, repositoryId);
+    await send("POST", `/api/work-items/${id}/audit`, {});
+
+    expect(db.select().from(audits).all()).toEqual([]);
+  });
+
+  test("answers 201 while the setting of the audit is off", async () => {
+    const id = await addMergedItem();
+    // 前提: 設定は、既定の切のままである。
+    z.object({ settings: z.object({ mergedAudit: z.literal(false) }) }).parse(
+      await get("/api/factory"),
+    );
+
+    const response = await send("POST", `/api/work-items/${id}/audit`, {});
+
+    expect(response.status).toBe(201);
+  });
+
+  test("answers 404 for an item that is not there", async () => {
+    const response = await send(
+      "POST",
+      `/api/work-items/${crypto.randomUUID()}/audit`,
+      {},
+    );
+
+    expect(response.status).toBe(404);
   });
 });

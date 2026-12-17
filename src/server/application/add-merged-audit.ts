@@ -1,3 +1,7 @@
+import {
+  prepareMergedAuditItem,
+  writeMergedAuditItem,
+} from "@/server/application/merged-audit-item";
 import type { AuditProposalStore } from "@/server/application/ports/audit-proposal-store";
 import type { Clock } from "@/server/application/ports/clock";
 import type { FactorySettingsRepository } from "@/server/application/ports/factory-settings-repository";
@@ -15,7 +19,6 @@ import {
   type AuditChoice,
   chooseAudits,
   mayAudit,
-  mergedAuditText,
 } from "@/server/domain/merged-audit";
 
 export type AddMergedAudit = () => Promise<void>;
@@ -37,6 +40,7 @@ export type AddMergedAudit = () => Promise<void>;
  * 6. 作業項目(種別は調査、状態は待機中、追加元は `audit`)と、見直す PR の記録を、足す理由とともに、1つのトランザクションで書く
  *    - 書く前に、同じトランザクションの中で、足してよいかを読み直す。足してはいけなければ、何も書かずに終える
  *
+ * 5 と 6 は、人が頼む監査(`createRequestMergedAudit`)と同じ部品(`merged-audit-item.ts`)で行う。
  * 1回に足すのは、1件までである。
  * 足すのは、ふつうの調査の項目である。着手は、調査の着手の決まりに従い、自動進行が入っていなければ始まらない。
  * 結果は、調査と同じに、確認待ちで人に出る。結果から、ファクトリーは何も足さず、何も変えない。
@@ -127,48 +131,24 @@ export function createAddMergedAudit(deps: {
     basis: AuditBasis,
   ): "ended" | "skipped" {
     const name = `${choice.repository}#${choice.candidate.prNumber}`;
-    const evidence = deps.audits.readEvidence(choice.candidate);
-    if (evidence === undefined) {
+    const prepared = prepareMergedAuditItem({ ...deps, assembler }, choice);
+    if (prepared.kind === "unreadable") {
       reportOnce(choice.candidate.runId, () =>
         deps.log(`Skipped the audit of ${name}: could not read its records`),
       );
       return "skipped";
     }
-    const fields = assembler.validate(
-      {
-        ...mergedAuditText(
-          {
-            candidate: choice.candidate,
-            evidence,
-            repository: choice.repository,
-            proposals: deps.proposals.known(),
-          },
-          () => deps.idGenerator.generate(),
-        ),
-        kind: "investigation",
-        productId: choice.productId,
-        repository: choice.repository,
-      },
-      ["investigation"],
-    );
-    if (!fields.ok) {
+    if (prepared.kind === "unplaceable") {
       reportOnce(choice.candidate.runId, () =>
         deps.log(`Skipped the audit of ${name}: could not place it`),
       );
       return "skipped";
     }
     if (deps.isStopped()) return "ended";
-    const added = deps.audits.add({
-      item: assembler.assemble(fields.value, {
-        source: "audit",
-        status: "todo",
-      }),
-      audit: {
-        runId: choice.candidate.runId,
-        mergeCommitSha: choice.candidate.mergeCommitSha,
-        basis,
-      },
-    });
+    const { added } = writeMergedAuditItem(
+      { ...deps, assembler },
+      { fields: prepared.fields, choice, basis },
+    );
     deps.log(
       added
         ? `Added an audit of ${name} (basis: ${basis})`

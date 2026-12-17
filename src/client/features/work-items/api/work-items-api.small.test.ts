@@ -30,6 +30,7 @@ import {
   releaseWorkItem,
   requestChanges,
   requestConflictResolution,
+  requestMergedAudit,
   requestReviewPost,
   restoreWorkItem,
   resumeWorkItem,
@@ -556,6 +557,48 @@ describe("the 503 of the operations that close a pull request", () => {
       expect<unknown>(await call()).toEqual(expected);
     },
   );
+});
+
+describe("requestMergedAudit", () => {
+  test.each([
+    [201, { id: "audit-1", number: 12 }, { ok: true }],
+    [404, undefined, NOT_FOUND],
+    [400, undefined, SERVER],
+    [500, undefined, SERVER],
+  ])("answers %d with %j", async (status, body, expected) => {
+    stubFetch(answerOf(status, body));
+
+    expect<unknown>(await requestMergedAudit(ID)).toEqual(expected);
+  });
+
+  test("returns the reason of a 409", async () => {
+    stubFetch(answerOf(409, { reason: "already_audited" }));
+
+    expect<unknown>(await requestMergedAudit(ID)).toEqual({
+      ok: false,
+      reason: "conflict",
+      conflict: "already_audited",
+    });
+  });
+
+  test("answers a 409 that is not JSON with a refusal of the state", async () => {
+    stubFetch(answerOf(409, NOT_JSON));
+
+    expect<unknown>(await requestMergedAudit(ID)).toEqual({
+      ok: false,
+      reason: "conflict",
+      conflict: "not_auditable",
+    });
+  });
+
+  test("turns a failed request into network", async () => {
+    stubFetch("network");
+
+    expect<unknown>(await requestMergedAudit(ID)).toEqual({
+      ok: false,
+      reason: "network",
+    });
+  });
 });
 
 describe("the 503 of requestReviewPost", () => {

@@ -44,6 +44,7 @@ import type { RemoveRepository } from "@/server/application/remove-repository";
 import type { RenameProduct } from "@/server/application/rename-product";
 import type { RequestChanges } from "@/server/application/request-changes";
 import type { RequestConflictResolution } from "@/server/application/request-conflict-resolution";
+import type { RequestMergedAudit } from "@/server/application/request-merged-audit";
 import type { RequestReviewPost } from "@/server/application/request-review-post";
 import type { RestoreProduct } from "@/server/application/restore-product";
 import type { RestoreRepository } from "@/server/application/restore-repository";
@@ -105,6 +106,7 @@ export type ApiUseCases = {
   readonly closeAndCancelWorkItem: CloseAndCancelWorkItem;
   readonly confirmWorkItem: ConfirmWorkItem;
   readonly requestReviewPost: RequestReviewPost;
+  readonly requestMergedAudit: RequestMergedAudit;
   readonly acknowledgeIssueChanges: AcknowledgeIssueChanges;
   readonly continueWorkItem: ContinueWorkItem;
   readonly completeNoChange: CompleteNoChange;

@@ -4,6 +4,7 @@ import { AnimatePresence } from "motion/react";
 import { Phrases } from "@/client/components/phrases";
 import type { WorkItemDetail } from "@/client/features/work-items/api/work-items-api";
 import { RevealedProperty } from "@/client/features/work-items/components/detail-property-row";
+import { isReportEntry } from "@/client/features/work-items/lib/investigation-result";
 import { reviewLinkTab } from "@/client/features/work-items/lib/review-link-tab";
 import { formatWorkItemNumber } from "@/client/features/work-items/lib/work-item-number";
 import { cn } from "@/client/lib/utils";
@@ -43,6 +44,42 @@ export function ReviewProperty({
             </Link>
             <span className="min-w-0 text-pretty text-muted-foreground">
               <Phrases text={reviewStateText(review)} />
+            </span>
+          </span>
+        </RevealedProperty>
+      )}
+    </AnimatePresence>
+  );
+}
+
+// 元の項目の「監査」の行。ファクトリーが作った PR の監査を、足したときだけ出す。足した理由(自動か、人が頼んだか)は出さない。
+// 番号が監査の項目へのリンクで、右に、監査の状態を添える。説明の文と、ツールチップは付けない。
+// 結果を読める状態(確認待ちと完了)では、結果のタブを開く。ほかは、説明のタブを開く。
+// 「監査する」を選んだ後の読み直しで現れるので、レビューの行と同じく高さごと出入りする。
+// 監査から戻ったときは、このリンクがフォーカスを受ける(data-arrival-focus、use-focus-on-navigation.ts)。
+export function AuditProperty({ audit }: { audit: WorkItemDetail["audit"] }) {
+  return (
+    <AnimatePresence initial={false}>
+      {audit !== null && (
+        <RevealedProperty key="audit" label={ATTRIBUTE_LABELS.audit}>
+          <span className="flex min-w-0 flex-wrap items-baseline gap-x-2">
+            <Link
+              {...(isReportEntry({
+                kind: "investigation",
+                status: audit.status,
+              })
+                ? linkOptions({
+                    to: "/items/$id/result",
+                    params: { id: audit.id },
+                  })
+                : linkOptions({ to: "/items/$id", params: { id: audit.id } }))}
+              data-arrival-focus={`/items/${audit.id}`}
+              className={ITEM_LINK}
+            >
+              {formatWorkItemNumber(audit.number)}
+            </Link>
+            <span className="min-w-0 text-pretty text-muted-foreground">
+              {STATUS_LABELS[audit.status]}
             </span>
           </span>
         </RevealedProperty>

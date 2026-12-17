@@ -123,14 +123,18 @@ describe("highestRisk", () => {
 });
 
 describe("AUDIT_BASES", () => {
-  test("lists the sample and the high risk", () => {
-    expect(AUDIT_BASES).toEqual(["sample", "high_risk"]);
+  test("lists the sample, the high risk and the manual", () => {
+    expect(AUDIT_BASES).toEqual(["sample", "high_risk", "manual"]);
   });
 });
 
 describe("isAuditBasis", () => {
   test("accepts a listed basis", () => {
     expect(isAuditBasis("high_risk")).toBe(true);
+  });
+
+  test("accepts the manual basis", () => {
+    expect(isAuditBasis("manual")).toBe(true);
   });
 
   test("refuses a value that is not listed", () => {
@@ -195,6 +199,20 @@ describe("mayAudit", () => {
         ...free,
         basis: "sample",
         latestSampledAt: new Date(NOW.getTime() - AUDIT_MIN_INTERVAL_MS),
+      }),
+    ).toBe(true);
+  });
+
+  test("allows a manual audit while an audit is not finished", () => {
+    expect(mayAudit({ ...free, openCount: 3, basis: "manual" })).toBe(true);
+  });
+
+  test("allows a manual audit within the interval of the last sample", () => {
+    expect(
+      mayAudit({
+        ...free,
+        basis: "manual",
+        latestSampledAt: new Date(NOW.getTime() - 1),
       }),
     ).toBe(true);
   });
