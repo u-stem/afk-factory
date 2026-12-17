@@ -1095,12 +1095,20 @@
 | ------------------------------- | ------------------------------------------------ |
 | `tools/ui-check/seed.ts`        | 見本のプロダクトと作業項目                       |
 | `tools/ui-check/origins.ts`     | 見本のリポジトリの origin（bare リポジトリ）     |
+| `tools/ui-check/api.ts`         | 流れが API を呼ぶ、型付きのクライアント          |
 | `tools/ui-check/flow.ts`        | 登録、実行、起動し直しの流れと、各状態を待つ処理 |
 | `tools/ui-check/fakes.ts`       | 偽の `caffeinate` と `git` の包みの書き出し      |
 | `tools/ui-check/fake-claude.ts` | 偽の `claude`                                    |
 | `tools/ui-check/fake-gh.ts`     | 偽の `gh`                                        |
 | `tools/ui-check/openers.ts`     | 撮る前の決まった操作（ダイアログを開く）         |
 
+- 流れが API を呼ぶ道は、型で本物につながっている
+  - `tools/ui-check/api.ts` が、`AppType`（Hono RPC）から導いたクライアントを作る
+  - ルートの名前、リクエストの本文、応答の項目が変わると、型検査（`bunx tsc --noEmit`）が落ちる
+  - 応答の状態は `expectStatus` で確かめる
+    - ルートにない状態を頼むと、型検査が落ちる
+  - 型で結べない呼び出しは、MCP の入口へ送る JSON-RPC だけである
+    - 応答は `tools/ui-check/flow.ts` の `mcpAddedSchema` で読む
 - 画面に新しい状態を足すときは、見本の流れにも足す
   - 順番の理由は、`flow.ts` のコメントにある
   - 偽の `gh` の置き場の書き方は、`tools/ui-check/fake-gh.ts` の冒頭にある
