@@ -203,7 +203,7 @@ describe("automaticStartRoute", () => {
     unansweredInputs: 0,
     gateReviews: 0,
     reviewBacklogLimit: 3,
-    resultFlowToStart: false,
+    resultFlowToStart: () => false,
     usage: undefined,
   } as const;
 
@@ -237,16 +237,42 @@ describe("automaticStartRoute", () => {
       automaticStartRoute({
         ...OPEN,
         openPullRequests: 5,
-        resultFlowToStart: true,
+        resultFlowToStart: () => true,
       }),
     ).toEqual({ route: "candidates", backlogFull: true });
   });
 
-  test("tells the usage below the limit", () => {
+  test("tells the usage when nothing waits for review", () => {
     expect(automaticStartRoute({ ...OPEN, usage: "usage_threshold" })).toEqual({
       route: "idle",
       reason: "usage_threshold",
     });
+  });
+
+  test("does not look for a result flow below the limit", () => {
+    let looked = false;
+    automaticStartRoute({
+      ...OPEN,
+      usage: "usage_limited",
+      resultFlowToStart: () => {
+        looked = true;
+        return false;
+      },
+    });
+    expect(looked).toBe(false);
+  });
+
+  test("looks for a result flow at the limit", () => {
+    let looked = false;
+    automaticStartRoute({
+      ...OPEN,
+      openPullRequests: 3,
+      resultFlowToStart: () => {
+        looked = true;
+        return false;
+      },
+    });
+    expect(looked).toBe(true);
   });
 
   test("tells the backlog before the usage when both hold", () => {
@@ -264,7 +290,7 @@ describe("automaticStartRoute", () => {
       automaticStartRoute({
         ...OPEN,
         openPullRequests: 3,
-        resultFlowToStart: true,
+        resultFlowToStart: () => true,
         usage: "usage_limited",
       }),
     ).toEqual({ route: "idle", reason: "usage_limited" });

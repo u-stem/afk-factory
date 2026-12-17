@@ -122,6 +122,7 @@ export type HumanWorkRoute =
  * 利用の理由があれば、始めずにその理由を返す。
  *
  * @param input `humanWork` は人が頼んだ作業があるか。`automatedRevisionWaiting` は、人が頼んでいない修正依頼が、今始められるか。`usage` は `usageIdle` の答え。
+ * @returns 人の作業を始める決めか、利用の理由で控える決めか、待機中の項目へ進む決め。
  */
 export function humanWorkRoute(input: {
   readonly humanWork: boolean;
@@ -147,20 +148,22 @@ export type AutomaticRoute =
  * 人の確認を待つものは、PR、答えを待っている入力待ちの止まり、承認を待つ要件か設計の門の3つで、合わせて上限に数える。
  * 調査とレビューは PR を作らないので、上限に達していても、着手するものがあれば先へ進む。そのときは、候補をそれだけに絞る(`backlogFull`)。
  *
- * @param input `openPullRequests`、`unansweredInputs`、`gateReviews` は、人の確認を待つ数。`reviewBacklogLimit` はその上限。`resultFlowToStart` は、着手する調査かレビューがあるか。`usage` は `usageIdle` の答え。
+ * @param input `openPullRequests`、`unansweredInputs`、`gateReviews` は、人の確認を待つ数。`reviewBacklogLimit` はその上限。`usage` は `usageIdle` の答え。
+ *   `resultFlowToStart` は、着手する調査かレビューがあるかを返す関数。全件を読むので、上限に達したときだけ呼ぶ。
+ * @returns 控える理由(上限が先)か、候補に進む決め。
  */
 export function automaticStartRoute(input: {
   readonly openPullRequests: number;
   readonly unansweredInputs: number;
   readonly gateReviews: number;
   readonly reviewBacklogLimit: number;
-  readonly resultFlowToStart: boolean;
+  readonly resultFlowToStart: () => boolean;
   readonly usage: ReturnType<typeof usageIdle>;
 }): AutomaticRoute {
   const backlogFull =
     input.openPullRequests + input.unansweredInputs + input.gateReviews >=
     input.reviewBacklogLimit;
-  if (backlogFull && !input.resultFlowToStart) {
+  if (backlogFull && !input.resultFlowToStart()) {
     return { route: "idle", reason: "review_backlog" };
   }
   if (input.usage !== undefined) return { route: "idle", reason: input.usage };

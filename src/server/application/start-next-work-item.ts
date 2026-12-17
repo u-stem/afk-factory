@@ -456,7 +456,7 @@ async function startAutomatic(
     unansweredInputs: deps.inputRequests.countUnanswered(),
     gateReviews: countGateReviews(round.paused),
     reviewBacklogLimit: round.settings.reviewBacklogLimit,
-    resultFlowToStart: hasResultFlowToStart(deps),
+    resultFlowToStart: () => hasResultFlowToStart(deps),
     usage: round.usage,
   });
   switch (route.route) {
@@ -680,7 +680,7 @@ async function loginAndToolsIdle(
   return pushToolsIdle(memory);
 }
 
-// 再開する実行を選ぶ。止めた流れが動いている間は、`factoryGate` が着手を控えるので、同じ worktree を2つの流れで使うことはない。
+// 再開する実行を選ぶ。止めた流れが動いている間は、`factoryGateIdle` と `loginAndToolsIdle` が着手を控えるので、同じ worktree を2つの流れで使うことはない。
 // 再開の前の確かめで使ってはいけないと分かった実行は、確かめ直しの間隔の間、選ばない。待機中の項目への着手を止めないため。
 function resumeCandidate(
   deps: StartNextDeps,
