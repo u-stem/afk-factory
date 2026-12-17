@@ -3,6 +3,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
+import { createClaudeLogin } from "@/server/infrastructure/agent/claude-login";
 import { createGhCiExposure } from "@/server/infrastructure/gh/gh-ci-exposure";
 import { createGhComments } from "@/server/infrastructure/gh/gh-comments";
 import { createGhLogin } from "@/server/infrastructure/gh/gh-login";
@@ -28,7 +29,7 @@ import { type Fakes, writeFakes } from "./fakes";
 
 // 偽の gh が、本物のアダプターの問い合わせを受けて、そのアダプターが読める答えを返すことを確かめる。
 // 本物のアダプターを偽の gh に向けて動かす。答えの形がずれると、アダプターが読めないものとして断るので、ここで落ちる。
-// 偽の claude を含む、偽の gh 以外の包みは、`fakes.medium.test.ts` が確かめる。
+// 偽の claude の引数と出力の行は、`fake-claude-args.small.test.ts` と `fake-claude-stream.small.test.ts` が確かめる。
 
 let root: string;
 let fakes: Fakes;
@@ -88,6 +89,22 @@ const PLACED = {
 function savePullRequestState(number: number, word: string): void {
   writeFileSync(join(fakes.ghState, `pr-${number}`), word);
 }
+
+describe("the real login check read from the fake claude", () => {
+  test("takes the fake claude as logged in, with the day that the login ends", async () => {
+    const login = createClaudeLogin({
+      command: join(fakes.bin, "claude"),
+      loginDir: join(root, "claude-login"),
+      env: process.env,
+      clock: { now: () => new Date() },
+    });
+
+    expect(await login.login()).toMatchObject({
+      loggedIn: true,
+      expiresAt: expect.any(Date),
+    });
+  });
+});
 
 describe("the real login check read from the fake gh", () => {
   test("takes the fake gh as logged in", async () => {

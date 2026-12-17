@@ -255,6 +255,16 @@ CI は `bun ui-check` を流さないので、型とテストで落とす。
   - テストは、次の2つのファイルにある
     - `tools/ui-check/fakes.medium.test.ts`
     - `tools/ui-check/fakes-contract.medium.test.ts`
+- 偽の `claude` の引数は、本物の起動引数（`claudeArgs`）と突き合わせる
+  - `claudeArgs` は `claude-runner.ts` が export する（`@public` を付ける）
+  - 偽の `claude` が知る引数の名前は、`claudeArgs` が渡す名前と、過不足なく同じにする
+  - 本物が引数を足すと、`tools/ui-check/fake-claude-args.small.test.ts` が落ちる
+  - 偽の `claude` が読み間違えるときも、同じテストが落ちる
+- 偽の `claude` が出す行は、本物の読み手に通して確かめる
+  - `system/init` と `rate_limit_event` と `result` は `parseStreamLine` に通す
+  - 道具の呼び出しの行は `parseToolActivity` に通す
+  - 作業ログの行は `parseWorkLogLine` に通す（`work-log-fixtures.small.test.ts`）
+  - テストは `tools/ui-check/fake-claude-stream.small.test.ts` にある
 
 ## 文書の書き方
 

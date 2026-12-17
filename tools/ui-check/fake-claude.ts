@@ -67,8 +67,10 @@ import {
   workLines,
 } from "./work-log-fixtures";
 
-// 値を1つ取る引数。`claude-runner.ts` の `claudeArgs` が渡すものと、`--agents`。値をいくつも取る引数は、下の `VARIADIC_FLAGS`。
-const VALUE_FLAGS = new Set([
+// 引数の名前の一覧は、3つの集まりに分ける。`claude-runner.ts` の `claudeArgs` が渡す引数と、過不足なく同じになる。
+// 同じかどうかは `fake-claude-args.small.test.ts` が確かめる。本物が引数を足すと、そのテストが落ちる。
+// 値を1つ取る引数。値をいくつも取る引数は、下の `VARIADIC_FLAGS`。
+export const VALUE_FLAGS = new Set([
   "--output-format",
   "--setting-sources",
   "--permission-mode",
@@ -80,12 +82,12 @@ const VALUE_FLAGS = new Set([
   "--max-budget-usd",
   "--resume",
   "--json-schema",
-  "--agents",
   "--model",
   "--effort",
 ]);
 
-const BOOLEAN_FLAGS = new Set([
+/** 値を取らない引数。 */
+export const BOOLEAN_FLAGS = new Set([
   "-p",
   "--verbose",
   "--strict-mcp-config",
@@ -93,7 +95,7 @@ const BOOLEAN_FLAGS = new Set([
 ]);
 
 // 次の `-` で始まる引数まで、値をいくつでも取る引数。値は、まねる動きに要らないので読み捨てる。
-const VARIADIC_FLAGS = new Set(["--disallowedTools"]);
+export const VARIADIC_FLAGS = new Set(["--disallowedTools"]);
 
 // 呼び出しの種類ごとに、セッションの合計に足す金額(米ドル)。
 const COSTS = { implement: 0.42, fix: 0.17, answer: 0.05 } as const;
@@ -112,8 +114,6 @@ const FALLBACK_TITLE = "ui-check の変更";
 const COMMIT_TRAILER =
   "Co-Authored-By: afk-factory <noreply@afk-factory.invalid>";
 
-const agentsSchema = z.record(z.string(), z.unknown());
-
 /** `-p` で動かす呼び出し。 */
 type PrintCall = {
   readonly kind: "print";
@@ -121,8 +121,6 @@ type PrintCall = {
   readonly permissionMode: string;
   readonly mcpConfig: string | null;
   readonly pluginDir: string | null;
-  /** `--agents` で渡されたサブエージェントの名前。 */
-  readonly agents: readonly string[];
   readonly resume: string | null;
   readonly jsonSchema: string | null;
   /** `--model` で渡されたモデル。渡されなければ null。 */
@@ -182,21 +180,11 @@ export function parseClaudeArgs(args: readonly string[]): ClaudeCall {
     permissionMode: values.get("--permission-mode") ?? "default",
     mcpConfig: values.get("--mcp-config") ?? null,
     pluginDir: values.get("--plugin-dir") ?? null,
-    agents: agentNames(values.get("--agents"), args),
     resume: values.get("--resume") ?? null,
     jsonSchema: values.get("--json-schema") ?? null,
     model: values.get("--model") ?? null,
     prompt,
   };
-}
-
-function agentNames(json: string | undefined, args: readonly string[]) {
-  if (json === undefined) return [];
-  try {
-    return Object.keys(agentsSchema.parse(JSON.parse(json)));
-  } catch {
-    throw unsupported(args);
-  }
 }
 
 /** 拡張のフォルダから見つけたもの。skill とサブエージェントは `<plugin>:<name>` の形。 */
@@ -315,7 +303,7 @@ export function initEvent(
     })),
     plugins: found.plugin === null ? [] : [found.plugin],
     skills: [...found.skills],
-    agents: [...found.agents, ...call.agents],
+    agents: [...found.agents],
   };
 }
 

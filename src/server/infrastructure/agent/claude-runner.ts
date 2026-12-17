@@ -82,7 +82,18 @@ function expectedFor(request: AgentRequest): ExpectedInit {
 // モデルと effort(`model`、`effort`)は、選んだときだけ、`--max-budget-usd` の直後に渡す。選ばなければ、引数ごと省く。
 // 続けない起動(`persistSession` が false)には、`--no-session-persistence` を渡す。セッションの記録をディスクに残させないため。
 // プロンプトは最後に `--` の後ろに置く。値を取る引数(`--mcp-config` など)が、続く値を飲み込むため。
-function claudeArgs(command: string, request: AgentRequest): string[] {
+/**
+ * claude の起動引数を作る。
+ *
+ * 偽の claude(`tools/ui-check/fake-claude.ts`)の引数の読みが、これに追いついているかを、テストが確かめるために export する。
+ * knip は `src/` しか見ないので、`@public` で、未使用の出力としないよう伝える。
+ *
+ * @public
+ * @param command 実行する claude のパスか名前。
+ * @param request 起動の値。
+ * @returns コマンドの名前を先頭にした、引数の並び。
+ */
+export function claudeArgs(command: string, request: AgentRequest): string[] {
   const ext = request.extensionDir;
   const noTools = request.expected.tools.length === 0;
   const noHooks = noTools || request.readOnly;
