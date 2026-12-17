@@ -29,14 +29,17 @@ export type RepoConfigIssue =
       readonly problem: RepoConfigProblem;
     };
 
+/**
+ * 形が合わない誤りの、大まかな種類の一覧。
+ *
+ * - `missing`: その場所に値がない
+ * - `empty`: その場所の配列か文字列が空である
+ * - `invalid`: 値はあるが、型か中身が合わない
+ */
+export const REPO_CONFIG_PROBLEMS = ["missing", "empty", "invalid"] as const;
+
 /** 形が合わない誤りの、大まかな種類。 */
-export type RepoConfigProblem =
-  /** その場所に値がない。 */
-  | "missing"
-  /** その場所の配列か文字列が空である。 */
-  | "empty"
-  /** 値はあるが、型か中身が合わない。 */
-  | "invalid";
+export type RepoConfigProblem = (typeof REPO_CONFIG_PROBLEMS)[number];
 
 /**
  * 設定のファイルの、形が合わない場所の並び。

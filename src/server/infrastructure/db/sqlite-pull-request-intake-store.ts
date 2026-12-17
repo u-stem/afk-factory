@@ -25,7 +25,10 @@ import {
 } from "@/server/domain/issue-intake";
 import { isPullRequestDeclineReason } from "@/server/domain/pull-request-intake";
 import type { ReviewTrigger } from "@/server/domain/pull-request-review";
-import { MAX_REVIEW_POST_ATTEMPTS } from "@/server/domain/review-post";
+import {
+  MAX_REVIEW_POST_ATTEMPTS,
+  type ReviewPostState,
+} from "@/server/domain/review-post";
 import type { WorkItemStatus } from "@/server/domain/work-item";
 import type { StatusChangeReason } from "@/server/domain/work-item-status";
 import { dropUntiedReviewReplies } from "@/server/infrastructure/db/drop-untied-review-replies";
@@ -70,7 +73,7 @@ const RENEWABLE_STATUSES: readonly WorkItemStatus[] = [
 ];
 
 // 投稿が片付いている状態。値は domain が決める(`ReviewPostState`)。
-const SETTLED_POST_STATES: readonly string[] = [
+const SETTLED_POST_STATES: readonly ReviewPostState[] = [
   "posted",
   "posted_draft",
   "held",

@@ -47,12 +47,24 @@ export function consentedHead(
 }
 
 /**
- * レビューの方式。
+ * レビューの方式の一覧。
  *
  * - `executing`: 読んだ後に、安全と判断すれば、コードを動かして確かめてよい
  * - `read_only`: 読むだけ。コードを動かさず、`setup` も流さない
  */
-export type ReviewMode = "executing" | "read_only";
+export const REVIEW_MODES = ["executing", "read_only"] as const;
+
+/** レビューの方式。 */
+export type ReviewMode = (typeof REVIEW_MODES)[number];
+
+/**
+ * 値が `ReviewMode` かを答える。DB の方式の列は検査しないので、読み戻すときに使う。
+ *
+ * @param value DB から読んだ文字列。
+ */
+export function isReviewMode(value: string): value is ReviewMode {
+  return isOneOf(REVIEW_MODES, value);
+}
 
 /**
  * レビューの実行を始めたきっかけ。
@@ -365,6 +377,12 @@ export type ReviewFinding = {
   readonly body: string;
 };
 
+/** レビュー報告の結果の一覧。 */
+export const REVIEW_OUTCOMES = ["reviewed", "stopped"] as const;
+
+/** レビュー報告の結果。 */
+type ReviewOutcome = (typeof REVIEW_OUTCOMES)[number];
+
 /**
  * レビュー報告。エージェントが欄を埋め、ファクトリーが枠と事実を決める。
  *
@@ -373,7 +391,7 @@ export type ReviewFinding = {
  * `unstructured` が真なら、決まった形の報告が得られず、エージェントの平文を `summary` に入れた報告で、指摘は空である。
  */
 export type ReviewReport = {
-  readonly outcome: "reviewed" | "stopped";
+  readonly outcome: ReviewOutcome;
   /** 動かさずに終えた理由。`outcome` が `reviewed` なら null。 */
   readonly stopReason: string | null;
   readonly summary: string;

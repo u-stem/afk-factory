@@ -29,9 +29,9 @@ export const REVIEW_POST_STATES = [
  * - `posting`: 投稿を始める印を書いた。GitHub を呼ぶ前に書き、結果を書くまで残る。結果を書く前に止まると、結果が分からない
  * - `posted`: レビューを送った
  * - `posted_draft`: 未送信のレビューとして書いた。あなたが GitHub で読んで、送る
- * - `held`: 止めた。投稿していない。本文か読んだ場所が、決まりに当たった(`HeldReason`)
- * - `skipped`: 投稿しなかった。PR や設定が、今の状態でないなど(`SkippedReason`)
- * - `failed`: 投稿できなかった。確かに断られたなら、数回まで試し直す(`FailedReason`)
+ * - `held`: 止めた。投稿していない。本文か読んだ場所が、決まりに当たった(`HELD_REASONS`)
+ * - `skipped`: 投稿しなかった。PR や設定が、今の状態でないなど(`SKIPPED_REASONS`)
+ * - `failed`: 投稿できなかった。確かに断られたなら、数回まで試し直す(`FAILED_REASONS`)
  * - `unknown`: 書かれたか分からない。次の回に、あなたのレビューを読んで、印を探す。確かめられなければ、このまま残す。期間を過ぎたら、もう確かめない(`unknown_expired`)
  * - `discarded`: 下書きとして書いたレビューを、あなたが GitHub で捨てた。読み戻して見つけた。もう書かない
  *
@@ -58,13 +58,14 @@ export function isReviewPostState(value: string): value is ReviewPostState {
  * - `reads_unknown_form`: 読むだけのレビューの出力に、ファクトリーが知らない形の行か道具があった。読んだ場所の確かめを、見落としたかもしれない
  * - `reads_unconfirmed`: 読むだけのレビューの、読んだ場所の確かめが、実行まで届いていないか、道具の呼び出しと結果が結べない。一時停止と再開でも起きる
  */
-type HeldReason =
-  | "local_path"
-  | "leak_found"
-  | "mention_found"
-  | "reads_outside"
-  | "reads_unknown_form"
-  | "reads_unconfirmed";
+const HELD_REASONS = [
+  "local_path",
+  "leak_found",
+  "mention_found",
+  "reads_outside",
+  "reads_unknown_form",
+  "reads_unconfirmed",
+] as const;
 
 /**
  * 指摘を、行のコメントにせず、本文にまとめた理由。
@@ -72,7 +73,7 @@ type HeldReason =
  * - `body_only`: GitHub が、指摘の場所を解決できないと断ったので、本文だけで書き直した
  * - `commit_rejected`: GitHub が、レビューしたコミットを断ったので、本文だけで書き直した。PR の先頭が動いた後に起きる
  */
-type FallbackReason = "body_only" | "commit_rejected";
+const FALLBACK_REASONS = ["body_only", "commit_rejected"] as const;
 
 /**
  * 投稿しなかった理由。
@@ -89,60 +90,10 @@ type FallbackReason = "body_only" | "commit_rejected";
  * - `waiting_expired`: 未送信のレビューを待つ間に、期間を過ぎた
  * - `head_moved`: 人が投稿を頼んだ後に、PR の先頭が、レビューした版から動いていた。古い版についての文を、書かない
  */
-type SkippedReason =
-  | "head_moved"
-  | "repository_renamed"
-  | "waiting_expired"
-  | "before_enabled"
-  | "window_expired"
-  | "repository_unregistered"
-  | "pull_request_closed"
-  | "pull_request_merged"
-  | "pull_request_unreadable"
-  | "label_missing"
-  | "label_not_yours";
-
-/**
- * 投稿できなかった理由。
- *
- * - `rejected`: GitHub か gh が、確かに断った。何も書かれていない。数回まで試し直す
- * - `rate_limited`: GitHub の回数の上限に当たった。何も書かれていない。試す回数に数えず、間を空けて試し直す
- */
-type FailedReason = "rejected" | "rate_limited";
-
-/**
- * 結果が分からなかった理由。
- *
- * - `unknown_outcome`: 書いたか分からない。次の回に、GitHub を読んで確かめる
- * - `unknown_expired`: 期間を過ぎても、確かめられなかった。もう確かめない
- */
-type UnknownReason = "unknown_outcome" | "unknown_expired";
-
-/**
- * 未送信のレビューを待っている理由。
- *
- * - `factory_draft`: 待たせているのが、ファクトリーが前に書いた下書きである(ファクトリーの印がある)。あなたが GitHub で送るか捨てると、書く
- */
-type WaitingReason = "factory_draft";
-
-/** 投稿の記録に書く理由の区分。状態ごとに、取りうる区分が決まる。 */
-export type ReviewPostReason =
-  | HeldReason
-  | FallbackReason
-  | SkippedReason
-  | FailedReason
-  | UnknownReason
-  | WaitingReason;
-
-const REVIEW_POST_REASONS: readonly string[] = [
-  "local_path",
-  "leak_found",
-  "mention_found",
-  "reads_outside",
-  "reads_unknown_form",
-  "reads_unconfirmed",
-  "body_only",
-  "commit_rejected",
+const SKIPPED_REASONS = [
+  "head_moved",
+  "repository_renamed",
+  "waiting_expired",
   "before_enabled",
   "window_expired",
   "repository_unregistered",
@@ -151,15 +102,42 @@ const REVIEW_POST_REASONS: readonly string[] = [
   "pull_request_unreadable",
   "label_missing",
   "label_not_yours",
-  "repository_renamed",
-  "waiting_expired",
-  "head_moved",
-  "rejected",
-  "rate_limited",
-  "unknown_outcome",
-  "unknown_expired",
-  "factory_draft",
-];
+] as const;
+
+/**
+ * 投稿できなかった理由。
+ *
+ * - `rejected`: GitHub か gh が、確かに断った。何も書かれていない。数回まで試し直す
+ * - `rate_limited`: GitHub の回数の上限に当たった。何も書かれていない。試す回数に数えず、間を空けて試し直す
+ */
+const FAILED_REASONS = ["rejected", "rate_limited"] as const;
+
+/**
+ * 結果が分からなかった理由。
+ *
+ * - `unknown_outcome`: 書いたか分からない。次の回に、GitHub を読んで確かめる
+ * - `unknown_expired`: 期間を過ぎても、確かめられなかった。もう確かめない
+ */
+const UNKNOWN_REASONS = ["unknown_outcome", "unknown_expired"] as const;
+
+/**
+ * 未送信のレビューを待っている理由。
+ *
+ * - `factory_draft`: 待たせているのが、ファクトリーが前に書いた下書きである(ファクトリーの印がある)。あなたが GitHub で送るか捨てると、書く
+ */
+const WAITING_REASONS = ["factory_draft"] as const;
+
+/** 投稿の記録に書く理由の区分。状態ごとに、取りうる区分が決まる。 */
+const REVIEW_POST_REASONS = [
+  ...HELD_REASONS,
+  ...FALLBACK_REASONS,
+  ...SKIPPED_REASONS,
+  ...FAILED_REASONS,
+  ...UNKNOWN_REASONS,
+  ...WAITING_REASONS,
+] as const;
+
+export type ReviewPostReason = (typeof REVIEW_POST_REASONS)[number];
 
 /**
  * 値が `ReviewPostReason` かを答える。DB の理由の列は検査しないので、読み戻すときに使う。
@@ -167,7 +145,7 @@ const REVIEW_POST_REASONS: readonly string[] = [
  * @param value DB から読んだ文字列。
  */
 export function isReviewPostReason(value: string): value is ReviewPostReason {
-  return REVIEW_POST_REASONS.includes(value);
+  return isOneOf(REVIEW_POST_REASONS, value);
 }
 
 /**
