@@ -5,6 +5,7 @@ import {
   type HistoryEntry,
   linkPreviousScreen,
   type PreviousScreen,
+  recordNavigationStart,
   resolveBackTarget,
   retitleScreens,
   screenKey,
@@ -276,5 +277,150 @@ describe("retitleScreens", () => {
     const changes = retitleScreens(screens, renameProduct);
 
     expect(changes).toEqual([]);
+  });
+});
+
+describe("recordNavigationStart", () => {
+  // 置き換えが起きる移動の入力。形は、`navigation-start.small.test.ts` が実物のルーターで確かめた値に合わせてある。
+  // 移る前の項目は位置 0。置き換える前の先と、置き換えた後の先は、同じ位置 1 で、鍵が違う。
+  const BEFORE: HistoryEntry = { key: "before", index: 0, href: "/" };
+  const REDIRECTING: HistoryEntry = {
+    key: "redirecting",
+    index: 1,
+    href: "/redirecting",
+  };
+  const TARGET: HistoryEntry = { key: "target", index: 1, href: "/target" };
+
+  function move(to: HistoryEntry, overrides: { traversal?: boolean } = {}) {
+    return {
+      from: BEFORE,
+      to,
+      toPathname: to.href,
+      traversal: overrides.traversal ?? false,
+      fromTitle: "作業項目",
+      sameScreen: false,
+    };
+  }
+
+  function redirectingMove(screens: Map<string, PreviousScreen>) {
+    recordNavigationStart(screens, undefined, move(REDIRECTING));
+    recordNavigationStart(screens, undefined, move(TARGET));
+  }
+
+  test("links the redirect target to the screen before the move", () => {
+    const screens = new Map<string, PreviousScreen>();
+
+    redirectingMove(screens);
+
+    expect(screens.get("target")).toEqual({
+      title: "作業項目",
+      href: "/",
+      steps: 1,
+    });
+  });
+
+  test("never points the redirect target back at the redirecting path", () => {
+    const screens = new Map<string, PreviousScreen>();
+
+    redirectingMove(screens);
+
+    expect(screens.get("target")?.href).not.toBe("/redirecting");
+  });
+
+  test("leaves a record under the pre-redirect key that nothing reads", () => {
+    const screens = new Map<string, PreviousScreen>();
+
+    redirectingMove(screens);
+
+    expect(Array.from(screens.keys())).toEqual(["redirecting", "target"]);
+  });
+
+  test("keeps the same link when the notification repeats", () => {
+    const screens = new Map<string, PreviousScreen>();
+    redirectingMove(screens);
+
+    recordNavigationStart(screens, undefined, move(TARGET));
+
+    expect(screens.get("target")).toEqual({
+      title: "作業項目",
+      href: "/",
+      steps: 1,
+    });
+  });
+
+  test("reports a change when it links", () => {
+    const screens = new Map<string, PreviousScreen>();
+
+    const result = recordNavigationStart(screens, undefined, move(TARGET));
+
+    expect(result.changed).toBe(true);
+  });
+
+  test("reports no change and writes nothing for a traversal", () => {
+    const screens = new Map<string, PreviousScreen>();
+
+    const result = recordNavigationStart(
+      screens,
+      undefined,
+      move(TARGET, { traversal: true }),
+    );
+
+    expect([result.changed, screens.size]).toEqual([false, 0]);
+  });
+
+  test("removes the link when the screen left has no name yet", () => {
+    const screens = new Map<string, PreviousScreen>([
+      ["target", { title: "古い画面", href: "/old", steps: 1 }],
+    ]);
+
+    recordNavigationStart(screens, undefined, {
+      ...move(TARGET),
+      fromTitle: undefined,
+    });
+
+    expect(screens.has("target")).toBe(false);
+  });
+
+  test("links nothing on the first load, when there is no entry to leave", () => {
+    const screens = new Map<string, PreviousScreen>();
+
+    const result = recordNavigationStart(screens, undefined, {
+      ...move(TARGET),
+      from: undefined,
+    });
+
+    expect(result.changed).toBe(false);
+  });
+
+  test("spends the unlink mark on the first notification of a move", () => {
+    const screens = new Map<string, PreviousScreen>();
+
+    const result = recordNavigationStart(
+      screens,
+      "/redirecting",
+      move(REDIRECTING),
+    );
+
+    expect(result.mark).toBeUndefined();
+  });
+
+  test("keeps an unlink mark for another path", () => {
+    const screens = new Map<string, PreviousScreen>();
+
+    const result = recordNavigationStart(
+      screens,
+      "/products/x/settings",
+      move(TARGET),
+    );
+
+    expect(result.mark).toBe("/products/x/settings");
+  });
+
+  test("links nothing for the entry the mark names", () => {
+    const screens = new Map<string, PreviousScreen>();
+
+    recordNavigationStart(screens, "/target", move(TARGET));
+
+    expect(screens.has("target")).toBe(false);
   });
 });

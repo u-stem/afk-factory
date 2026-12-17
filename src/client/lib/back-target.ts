@@ -104,6 +104,49 @@ export function consumeUnlinkMark(
 }
 
 /**
+ * 画面の移り始めに、移る先の履歴の項目へ、直前の画面を結び付ける(`linkPreviousScreen`)。結び付けない印(`consumeUnlinkMark`)も使う。
+ *
+ * 1度の移動で2度呼ばれることがある。置き換え(`redirect`)が起きる移動は、置き換える前の先と、置き換えた後の先で呼ぶ。
+ * どちらも `from` は移る前の画面のままで、置き換えた後の項目は、同じ位置で、別の鍵を持つ。
+ * そのため、置き換えた後の項目にも、移る前の画面が結び付く。置き換える前の項目の鍵は、使われないまま残る。
+ *
+ * @param screens 履歴の項目の鍵ごとの、直前の画面。結び付けたとき、これを書き換える。
+ * @param unlinkMark 結び付けない印(`unlinkNextScreen`)の、移る先のパス。なければ undefined。
+ * @param move 今の移動。`from` は今の項目(最初の読み込みでは undefined)、`to` は移る先の項目。
+ *   `toPathname` は移る先のパス。`traversal` は、履歴をたどって、もとからある項目へ移るか。
+ *   `fromTitle` は今の画面の名前。`sameScreen` は、今の項目と移る先が、同じページのタブどうしか。
+ * @returns `mark` は、この後に残す印。`changed` は、`screens` を書き換えたか。
+ */
+export function recordNavigationStart(
+  screens: Map<string, PreviousScreen>,
+  unlinkMark: string | undefined,
+  move: {
+    readonly from: HistoryEntry | undefined;
+    readonly to: HistoryEntry;
+    readonly toPathname: string;
+    readonly traversal: boolean;
+    readonly fromTitle: string | undefined;
+    readonly sameScreen: boolean;
+  },
+): { readonly mark: string | undefined; readonly changed: boolean } {
+  const { unlinked, mark } = consumeUnlinkMark(unlinkMark, move.toPathname);
+  const update = linkPreviousScreen(
+    move.from,
+    { ...move.to, traversal: move.traversal, unlinked },
+    move.fromTitle,
+    move.from?.key === undefined ? undefined : screens.get(move.from.key),
+    move.sameScreen,
+  );
+  if (update === undefined) return { mark, changed: false };
+  if (update.previous === undefined) {
+    screens.delete(update.key);
+  } else {
+    screens.set(update.key, update.previous);
+  }
+  return { mark, changed: true };
+}
+
+/**
  * 位置が表す画面を見分ける鍵を作る。2つの位置の鍵が同じなら、同じページのタブどうしである(`linkPreviousScreen` の `sameScreen`)。
  *
  * ルートの直下のマッチ(ページのルート)と、そのパラメーターで決める。
