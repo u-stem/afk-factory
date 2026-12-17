@@ -256,6 +256,50 @@ describe("markPatternJudged", () => {
   });
 });
 
+describe("the time that the text changed", () => {
+  const values = {
+    title: "Title",
+    kind: "feature",
+    description: "Body",
+    productId: null,
+    repository: null,
+    causedBy: null,
+    pattern: null,
+    patternChosenBy: null,
+    patternReason: null,
+    patternJudgedAt: null,
+    updatedAt: LATER,
+  } as const;
+
+  test("reads a new item as one whose text never changed", () => {
+    const repository = withItem();
+
+    expect(repository.findById("item-a")?.textUpdatedAt).toBeNull();
+  });
+
+  test("stores the time of a new item", () => {
+    const repository = withItem({ textUpdatedAt: JUDGED_AT });
+
+    expect(repository.findById("item-a")?.textUpdatedAt).toEqual(JUDGED_AT);
+  });
+
+  test("writes the time with an update", () => {
+    const repository = withItem();
+
+    repository.update("item-a", { ...values, textUpdatedAt: LATER });
+
+    expect(repository.findById("item-a")?.textUpdatedAt).toEqual(LATER);
+  });
+
+  test("keeps the time when the update leaves it out", () => {
+    const repository = withItem({ textUpdatedAt: JUDGED_AT });
+
+    repository.update("item-a", values);
+
+    expect(repository.findById("item-a")?.textUpdatedAt).toEqual(JUDGED_AT);
+  });
+});
+
 describe("clearPatternJudged", () => {
   // 印を書いた、判断を待っていた項目。
   function marked(overrides: Partial<NewWorkItem> = {}) {

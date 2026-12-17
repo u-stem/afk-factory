@@ -30,6 +30,8 @@ import type {
 /** 書き換える値。タイトル、種別、説明、プロダクト、リポジトリ、原因の項目、パターンとその選び手と理由と判断の印と、更新日時。 */
 export type WorkItemUpdate = ChangedWorkItemValues & {
   readonly updatedAt: Date;
+  /** タイトルか説明を変えたときの時刻。省くと、今の値を残す。 */
+  readonly textUpdatedAt?: Date;
 };
 
 /** 並べ替えの結果。`anchor_not_found` は、直前に置く項目がないか、消してあること。 */

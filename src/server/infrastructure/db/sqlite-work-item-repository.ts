@@ -127,6 +127,7 @@ const ITEM_COLUMNS = {
   patternChosenBy: workItems.patternChosenBy,
   patternReason: workItems.patternReason,
   patternJudgedAt: workItems.patternJudgedAt,
+  textUpdatedAt: workItems.textUpdatedAt,
   createdAt: workItems.createdAt,
   updatedAt: workItems.updatedAt,
   effectiveProductId: products.id,
@@ -389,6 +390,7 @@ export function insertWorkItem(tx: Transaction, item: NewWorkItem): void {
       patternChosenBy: item.patternChosenBy ?? null,
       patternReason: item.patternReason ?? null,
       patternJudgedAt: item.patternJudgedAt ?? null,
+      textUpdatedAt: item.textUpdatedAt ?? null,
       createdAt: item.createdAt,
       updatedAt: item.updatedAt,
     })
@@ -508,6 +510,10 @@ export function createSqliteWorkItemRepository(
           patternChosenBy: values.patternChosenBy,
           patternReason: values.patternReason,
           patternJudgedAt: values.patternJudgedAt,
+          // 省くと、今の値を残す(文を変えない更新)。
+          ...(values.textUpdatedAt === undefined
+            ? {}
+            : { textUpdatedAt: values.textUpdatedAt }),
           updatedAt: values.updatedAt,
         })
         .where(and(eq(workItems.id, id), ALIVE))

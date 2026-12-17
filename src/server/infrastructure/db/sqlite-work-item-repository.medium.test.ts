@@ -73,6 +73,7 @@ function newItem(id: string): NewWorkItem {
     patternChosenBy: null,
     patternReason: null,
     patternJudgedAt: null,
+    textUpdatedAt: null,
     createdAt: CREATED_AT,
     updatedAt: UPDATED_AT,
   };

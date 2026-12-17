@@ -830,4 +830,25 @@ describe("restoreWorkItem and who chose the pattern", () => {
       errors: [{ field: "patternJudgedAt", code: "invalid_value" }],
     });
   });
+
+  test("restores the time that the text changed", () => {
+    const result = restoreWorkItem({ ...STORED, textUpdatedAt: AT });
+
+    expect(result.ok && result.value.textUpdatedAt).toEqual(AT);
+  });
+
+  test("restores a row without the time as one whose text never changed", () => {
+    const result = restoreWorkItem(STORED);
+
+    expect(result.ok && result.value.textUpdatedAt).toBeNull();
+  });
+
+  test("rejects a time of the text change that is not a time", () => {
+    expect(
+      restoreWorkItem({ ...STORED, textUpdatedAt: new Date(Number.NaN) }),
+    ).toEqual({
+      ok: false,
+      errors: [{ field: "textUpdatedAt", code: "invalid_value" }],
+    });
+  });
 });

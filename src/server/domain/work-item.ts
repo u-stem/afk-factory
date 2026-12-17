@@ -430,6 +430,13 @@ export type NewWorkItem = {
    * 省くと、null と同じ(試みていない)。保存先が読み戻す項目は、いつも持つ。
    */
   readonly patternJudgedAt?: Date | null;
+  /**
+   * タイトルか説明を最後に変えた時刻。変えたことがなければ null。
+   *
+   * `updatedAt` は、種別、プロダクト、リポジトリ、原因の項目を変えても進む。文が変わったかは、この値で決める。
+   * 省くと、null と同じ(変えていない)。保存先が読み戻す項目は、いつも持つ。
+   */
+  readonly textUpdatedAt?: Date | null;
   readonly createdAt: Date;
   /**
    * 項目自身の値(タイトル、種別、説明、プロダクト、リポジトリ、原因の項目)を最後に変えた時刻。
@@ -485,6 +492,7 @@ export type WorkItemSummary = Omit<
   | "patternChosenBy"
   | "patternReason"
   | "patternJudgedAt"
+  | "textUpdatedAt"
 > & {
   /** 完了か中止になった時刻。終わっていなければ null。終了の一覧の並びと日付に使う。 */
   readonly finishedAt: Date | null;
@@ -1225,6 +1233,7 @@ export function restoreWorkItem(stored: StoredWorkItem): Result<WorkItem> {
       ? storedChooser
       : undefined;
   const patternJudgedAt = stored.patternJudgedAt ?? null;
+  const textUpdatedAt = stored.textUpdatedAt ?? null;
   // `restore` は一覧と共用で、一覧の行は更新日時を持たないので、ここで足して確かめる。
   // パターンと、その選び手と判断の印も一覧の行は持たないので、ここで確かめる。種別が読めないときは、種別の選べるパターンを調べられないので、値の形だけを見る。
   const errors = [
@@ -1241,6 +1250,9 @@ export function restoreWorkItem(stored: StoredWorkItem): Result<WorkItem> {
     ...(patternChosenBy === undefined ? invalidValue("patternChosenBy") : []),
     ...(patternJudgedAt !== null && Number.isNaN(patternJudgedAt.getTime())
       ? invalidValue("patternJudgedAt")
+      : []),
+    ...(textUpdatedAt !== null && Number.isNaN(textUpdatedAt.getTime())
+      ? invalidValue("textUpdatedAt")
       : []),
   ];
   if (
@@ -1259,6 +1271,7 @@ export function restoreWorkItem(stored: StoredWorkItem): Result<WorkItem> {
       patternChosenBy,
       patternReason: stored.patternReason ?? null,
       patternJudgedAt,
+      textUpdatedAt,
     },
   };
 }
