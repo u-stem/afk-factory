@@ -470,7 +470,7 @@ describe("afkctl edit", () => {
     expect([result.code, result.stderr]).toEqual([
       1,
       expect.stringContaining(
-        "実装の前に: ファクトリーに選ばせられるのは、GitHub の Issue から足した、機能、不具合、改善の項目だけです。",
+        "実装の前に: ファクトリーに選ばせられるのは、GitHub の Issue から足した、実装の流れの項目だけです。",
       ),
     ]);
   });
