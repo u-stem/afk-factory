@@ -76,6 +76,10 @@ import {
 } from "@/client/features/work-items/hooks/use-item-action";
 import type { CiFilesData } from "@/client/features/work-items/lib/ci-files-loader";
 import {
+  bandFactsOf,
+  bandOf,
+} from "@/client/features/work-items/lib/detail-band";
+import {
   redoTargetOf,
   requirementsRedoTargetOf,
 } from "@/client/features/work-items/lib/gate-review";
@@ -151,16 +155,12 @@ import { currentRunOf } from "@/shared/current-run";
 import { formatDateTime } from "@/shared/date-format";
 import { defaultPatternOf } from "@/shared/flow-pattern";
 import { gateOf } from "@/shared/gate-review";
-import {
-  postMergeProblemOfState,
-  postMergeValue,
-} from "@/shared/post-merge-text";
+import { postMergeValue } from "@/shared/post-merge-text";
 import {
   PULL_REQUEST_CONFLICT_ASK_LABEL,
   pullRequestConflictNotice,
 } from "@/shared/pull-request-conflict-text";
 import {
-  changeRequestWaitOf,
   commentIntakeNotice,
   hasGithubEntry,
 } from "@/shared/request-entry-text";
@@ -176,13 +176,10 @@ import {
   riskReasonsText,
 } from "@/shared/risk-tier-text";
 import {
-  doneReasonText,
   isRevisionRun,
   progressNoteOf,
   REPORT_UNREADABLE_TEXT,
-  rereviewPendingText,
   type RunProgressNote,
-  stallBandTextOf,
 } from "@/shared/run-labels";
 import { issueReferenceParts, sourceLabel } from "@/shared/source-label";
 import {
@@ -1120,35 +1117,10 @@ function WorkItemDetailView({
     runs.some(hasClockText) || item.commentIntakeResumesAt !== null,
   );
   // 知らせの帯の文と、「状態」の値の下の文は、一覧の行と同じ関数で決める。待機中は、今の実行を持たない(currentRunOf)。
-  const itemWithRun = {
-    kind: item.kind,
-    status: item.status,
-    startBlocker: item.startBlocker,
-    run: run ?? null,
-    changeRequestQueued: item.changeRequest !== null,
-    // 着手する前に、Issue が閉じられて中止になった項目は、帯が、その理由を言う。
-    cancelReason: item.cancelReason,
-    // 入力待ちは、人が答えた後は、続きの枠を待っていることを、帯が言う。
-    inputState: item.inputRequest?.state ?? null,
-    // 人が頼んでいない依頼は、自動進行が切れているか、使用率などで止められていると始まらない。帯が、その理由を言う。
-    changeRequestWait: changeRequestWaitOf(item.changeRequest, autoRun),
-    // マージのコミットの CI が失敗したか終わらないときは、人が決める。帯が、起きたことと、することを言う。
-    postMergeProblem: postMergeProblemOfState(item.status, item.postMerge),
-  };
+  const facts = bandFactsOf(item, run, autoRun);
   const pullRequest = currentPullRequestOf(run);
   const risk = currentRiskOf(item.status, runs);
-  // 変更不要で完了にした項目と、PR が終わって完了にしたレビューの項目は、進まない理由を持たない。完了の理由を、同じ帯に出す(`doneReasonText`)。一覧の行は変えない。
-  // 再レビューを待つ待機中のレビューの項目も、進まない理由を持たない。待っていることを、同じ帯に出す(`rereviewPendingText`)。
-  // `afkctl show` の「状態」の下の文と同じ事実を、画面の帯の書き方で言う。端末との違いは、`cli/render/show.ts` の `attributes` の注に書いてある。
-  const stallReason = stallBandTextOf(itemWithRun, now);
-  const stallText =
-    stallReason ?? doneReasonText(item) ?? rereviewPendingText(item);
-  const stallLabel =
-    stallReason !== undefined
-      ? "進まない理由"
-      : item.status === "done"
-        ? "完了の理由"
-        : "再レビューの待ち";
+  const { text: stallText, label: stallLabel } = bandOf(item, facts, now);
   // 設定のファイルか拡張リポジトリが壊れているときだけ、知らせの帯の文の下に、誤りの場所を並べる。並べきれない分は、数を最後の行に出す。
   // 同時に壊れて持つことはない。着手の確かめが、設定のファイルを先に確かめるため。
   const configIssueItems = [
@@ -1160,7 +1132,7 @@ function WorkItemDetailView({
   );
   // 設定の画面で解く印(`settingsTarget`)のときだけ、知らせの帯から、そのプロダクトの設定の画面の、リポジトリの行へ移れるようにする。設定のファイルがないことと、使えない理由は、そこで見るため。
   const target = settingsTarget(item);
-  const progress = progressNoteOf(itemWithRun, fixLimit);
+  const progress = progressNoteOf(facts, fixLimit);
   const edit = useScreenDialog();
   const requestDialog = useScreenDialog();
   const gateRedoDialog = useScreenDialog();

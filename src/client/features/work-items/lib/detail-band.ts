@@ -1,0 +1,97 @@
+import type {
+  Run,
+  WorkItemDetail,
+} from "@/client/features/work-items/api/work-items-api";
+import { postMergeProblemOfState } from "@/shared/post-merge-text";
+import { changeRequestWaitOf } from "@/shared/request-entry-text";
+import {
+  doneReasonText,
+  rereviewPendingText,
+  stallBandTextOf,
+} from "@/shared/run-labels";
+
+/** 知らせの帯の文を決めるために、詳細の項目から取り出す事実。 */
+export type BandItem = Pick<
+  WorkItemDetail,
+  | "kind"
+  | "status"
+  | "startBlocker"
+  | "changeRequest"
+  | "cancelReason"
+  | "inputRequest"
+  | "postMerge"
+>;
+
+/**
+ * 知らせの帯の文と、「状態」の値の下の文を、一覧の行と同じ関数で決めるための事実を作る。
+ *
+ * @param item 作業項目。
+ * @param run 今の実行。待機中は、今の実行を持たない(`currentRunOf`)。
+ * @param autoRun 自動進行が入っているか。ファクトリーの状態が読めていなければ undefined。
+ * @returns 一覧の行の関数に渡す事実。
+ */
+export function bandFactsOf(
+  item: BandItem,
+  run: Run | undefined,
+  autoRun: boolean | undefined,
+) {
+  return {
+    kind: item.kind,
+    status: item.status,
+    startBlocker: item.startBlocker,
+    run: run ?? null,
+    changeRequestQueued: item.changeRequest !== null,
+    // 着手する前に、Issue が閉じられて中止になった項目は、帯が、その理由を言う。
+    cancelReason: item.cancelReason,
+    // 入力待ちは、人が答えた後は、続きの枠を待っていることを、帯が言う。
+    inputState: item.inputRequest?.state ?? null,
+    // 人が頼んでいない依頼は、自動進行が切れているか、使用率などで止められていると始まらない。帯が、その理由を言う。
+    changeRequestWait: changeRequestWaitOf(item.changeRequest, autoRun),
+    // マージのコミットの CI が失敗したか終わらないときは、人が決める。帯が、起きたことと、することを言う。
+    postMergeProblem: postMergeProblemOfState(item.status, item.postMerge),
+  };
+}
+
+/** `bandFactsOf` が作る、知らせの帯の文を決める事実。 */
+export type BandFacts = ReturnType<typeof bandFactsOf>;
+
+/** 帯の文のうち、完了の理由と再レビューの待ちを決めるために、詳細の項目から取り出す事実。 */
+export type BandReasonItem = Pick<
+  WorkItemDetail,
+  | "status"
+  | "startBlocker"
+  | "doneReason"
+  | "issueClose"
+  | "rereviewPending"
+  | "relabelKept"
+  | "findingFixWait"
+>;
+
+/**
+ * 知らせの帯に出す文と、その見出し。
+ *
+ * 変更不要で完了にした項目と、PR が終わって完了にしたレビューの項目は、進まない理由を持たない。完了の理由を、同じ帯に出す(`doneReasonText`)。一覧の行は変えない。
+ * 再レビューを待つ待機中のレビューの項目も、進まない理由を持たない。待っていることを、同じ帯に出す(`rereviewPendingText`)。
+ * `afkctl show` の「状態」の下の文と同じ事実を、画面の帯の書き方で言う。端末との違いは、`cli/render/show.ts` の `attributes` の注に書いてある。
+ * 文の優先は、進まない理由、完了の理由、再レビューの待ちの順である。
+ *
+ * @param item 作業項目の状態と、完了の理由、再レビューの待ち。
+ * @param facts `bandFactsOf` が作る事実。
+ * @param now 今の時刻(エポックからのミリ秒)。
+ * @returns 帯の文と、見出し。文が undefined なら、帯は出ない。
+ */
+export function bandOf(
+  item: BandReasonItem,
+  facts: BandFacts,
+  now: number,
+): { readonly text: string | undefined; readonly label: string } {
+  const stallReason = stallBandTextOf(facts, now);
+  const text = stallReason ?? doneReasonText(item) ?? rereviewPendingText(item);
+  const label =
+    stallReason !== undefined
+      ? "進まない理由"
+      : item.status === "done"
+        ? "完了の理由"
+        : "再レビューの待ち";
+  return { text, label };
+}
