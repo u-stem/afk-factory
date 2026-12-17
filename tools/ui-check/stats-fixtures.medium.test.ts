@@ -156,8 +156,13 @@ describe("seedStatsHistory", () => {
 describe("pinReviewWaits", () => {
   const WAIT_MS = 3 * 60 * 1000;
 
-  function addItemWithReview(id: string, gapMs: number) {
-    const start = new Date(NOW.getTime() - 60 * 60 * 1000);
+  // `startedAt` に確認待ちに入り、`gapMs` 後に完了になる項目を足す。`laterMs` があれば、その後(入った時刻から数える)に、次の移り変わりも足す。
+  function addItemWithReview(
+    id: string,
+    gapMs: number,
+    options: { startedAt?: Date; laterMs?: number } = {},
+  ) {
+    const start = options.startedAt ?? new Date(NOW.getTime() - 60 * 60 * 1000);
     createSqliteWorkItemRepository(db).add({
       id,
       title: id,
@@ -170,10 +175,17 @@ describe("pinReviewWaits", () => {
       createdAt: start,
       updatedAt: start,
     });
-    const rows = [
+    const rows: [string, string, Date][] = [
       ["running", "in_review", start],
       ["in_review", "done", new Date(start.getTime() + gapMs)],
-    ] as const;
+    ];
+    if (options.laterMs !== undefined) {
+      rows.push([
+        "done",
+        "archived",
+        new Date(start.getTime() + options.laterMs),
+      ]);
+    }
     for (const [fromStatus, toStatus, changedAt] of rows) {
       db.insert(workItemStatusChanges)
         .values({
@@ -215,7 +227,7 @@ describe("pinReviewWaits", () => {
     ["a long wait", 11 * 60 * 1000],
   ])("sets %s to the same length", (_case, gapMs) => {
     addItemWithReview("flow-a", gapMs);
-    pinReviewWaits(db);
+    pinReviewWaits(db, NOW);
 
     expect(waitOf("flow-a")).toBe(WAIT_MS);
   });
@@ -223,13 +235,30 @@ describe("pinReviewWaits", () => {
   test("keeps the time the item went into review", () => {
     addItemWithReview("flow-a", 7_000);
     const before = movedTo("flow-a", "in_review");
-    pinReviewWaits(db);
+    pinReviewWaits(db, NOW);
 
     expect(movedTo("flow-a", "in_review")).toBe(before);
   });
 
+  test("does not move the time the item left review past now", () => {
+    // 確認待ちに入って1分後が今。3分後にすると、未来になる。
+    addItemWithReview("flow-a", 5_000, {
+      startedAt: new Date(NOW.getTime() - 60 * 1000),
+    });
+    pinReviewWaits(db, NOW);
+
+    expect(movedTo("flow-a", "done")).toBe(NOW.getTime());
+  });
+
+  test("does not move the time the item left review past its next change", () => {
+    addItemWithReview("flow-a", 7_000, { laterMs: 20_000 });
+    pinReviewWaits(db, NOW);
+
+    expect(movedTo("flow-a", "done")).toBe(movedTo("flow-a", "archived"));
+  });
+
   test("leaves the wait of the added history alone", () => {
-    pinReviewWaits(db);
+    pinReviewWaits(db, NOW);
 
     expect(read(dayPeriod(6)).pullRequests.map((pr) => pr.inReviewMs)).toEqual([
       25 * 60 * 1000,
