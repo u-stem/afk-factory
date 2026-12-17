@@ -5,6 +5,7 @@ import {
   titleParts,
 } from "@/client/features/work-items/lib/investigation-result";
 import { plain, type TextPart } from "@/client/lib/text-parts";
+import { INVESTIGATION_REPORT_HEADINGS } from "@/shared/investigation-report-text";
 
 /**
  * 報告の章と節の `id`。見出しの要素に付け、目次の移動先と、現在地の印に使う。
@@ -83,22 +84,34 @@ export function reportOutlineOf(layout: ReportLayout): readonly OutlineEntry[] {
   const entries: OutlineEntry[] = [
     ...(hasOverviewChapter(layout)
       ? [
-          entry(REPORT_IDS.overview, 1, "概要"),
+          entry(REPORT_IDS.overview, 1, INVESTIGATION_REPORT_HEADINGS.overview),
           ...(layout.scope.length > 0
-            ? [entry(REPORT_IDS.scope, 2, "調べた範囲")]
+            ? [entry(REPORT_IDS.scope, 2, INVESTIGATION_REPORT_HEADINGS.scope)]
             : []),
         ]
       : []),
-    entry(REPORT_IDS.conclusion, 1, "結論"),
+    entry(REPORT_IDS.conclusion, 1, INVESTIGATION_REPORT_HEADINGS.conclusion),
     ...(layout.unverified.length > 0
-      ? [entry(REPORT_IDS.unverified, 2, "確かめていないこと")]
+      ? [
+          entry(
+            REPORT_IDS.unverified,
+            2,
+            INVESTIGATION_REPORT_HEADINGS.unverified,
+          ),
+        ]
       : []),
     ...(layout.nextSteps.length > 0
-      ? [entry(REPORT_IDS.nextSteps, 2, "次の一手")]
+      ? [
+          entry(
+            REPORT_IDS.nextSteps,
+            2,
+            INVESTIGATION_REPORT_HEADINGS.nextSteps,
+          ),
+        ]
       : []),
     ...(layout.findings.length > 0
       ? [
-          entry(REPORT_IDS.findings, 1, "調査内容"),
+          entry(REPORT_IDS.findings, 1, INVESTIGATION_REPORT_HEADINGS.findings),
           ...layout.findings.flatMap((finding, index) =>
             finding.title === ""
               ? []

@@ -22,11 +22,8 @@ import {
   resolveItems,
 } from "@/cli/resolve";
 import { conflictReason, conflictText } from "@/shared/action-conflict-text";
-import {
-  GATE_DOCUMENT_NAMES,
-  GATE_DOCUMENT_TEXTS,
-  type GateDocument,
-} from "@/shared/gate-document-text";
+import { GATE_DOCUMENT_TEXTS } from "@/shared/gate-document-text";
+import { gateOf } from "@/shared/gate-review";
 import {
   PUSH_APPROVAL_HINT,
   PUSH_WAITING_TEXT,
@@ -93,12 +90,6 @@ const COPY = {
   },
 } as const satisfies Record<ItemAction, ActionCopy>;
 
-// 要件か設計の門で、人の承認を待つ止まりの理由。
-const GATE_REVIEW_REASONS = {
-  requirements: "requirements_review",
-  design: "design_review",
-} as const satisfies Record<GateDocument, string>;
-
 // 人の承認を待つ止まりを、`afkctl` が言う文と、承認の仕方にしたもの。
 type Waiting = { readonly text: string; readonly hint: string };
 
@@ -113,14 +104,12 @@ async function waitingApproval(
   if (latest.pauseReason === "ci_files_changed") {
     return { text: PUSH_WAITING_TEXT, hint: PUSH_APPROVAL_HINT };
   }
-  const document = GATE_DOCUMENT_NAMES.find(
-    (name) => latest.pauseReason === GATE_REVIEW_REASONS[name],
-  );
-  return document === undefined
+  const gate = gateOf([latest]);
+  return gate === undefined
     ? undefined
     : {
-        text: GATE_DOCUMENT_TEXTS[document].waitingText,
-        hint: GATE_DOCUMENT_TEXTS[document].approvalHint,
+        text: GATE_DOCUMENT_TEXTS[gate.document].waitingText,
+        hint: GATE_DOCUMENT_TEXTS[gate.document].approvalHint,
       };
 }
 

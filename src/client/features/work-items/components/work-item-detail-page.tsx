@@ -76,7 +76,6 @@ import {
 } from "@/client/features/work-items/hooks/use-item-action";
 import type { CiFilesData } from "@/client/features/work-items/lib/ci-files-loader";
 import {
-  gateOf,
   redoTargetOf,
   requirementsRedoTargetOf,
 } from "@/client/features/work-items/lib/gate-review";
@@ -114,7 +113,6 @@ import {
   type CurrentPullRequest,
   currentPullRequestOf,
   currentRiskOf,
-  currentRunOf,
 } from "@/client/features/work-items/lib/run-summary";
 import { settingsTarget } from "@/client/features/work-items/lib/settings-link";
 import { showsUpdatedAt } from "@/client/features/work-items/lib/updated-at";
@@ -149,8 +147,10 @@ import {
 } from "@/client/lib/motion";
 import { cn } from "@/client/lib/utils";
 import type { ReviewReport } from "@/shared/api-types";
+import { currentRunOf } from "@/shared/current-run";
 import { formatDateTime } from "@/shared/date-format";
 import { defaultPatternOf } from "@/shared/flow-pattern";
+import { gateOf } from "@/shared/gate-review";
 import {
   postMergeProblemOfState,
   postMergeValue,
@@ -1139,6 +1139,7 @@ function WorkItemDetailView({
   const risk = currentRiskOf(item.status, runs);
   // 変更不要で完了にした項目と、PR が終わって完了にしたレビューの項目は、進まない理由を持たない。完了の理由を、同じ帯に出す(`doneReasonText`)。一覧の行は変えない。
   // 再レビューを待つ待機中のレビューの項目も、進まない理由を持たない。待っていることを、同じ帯に出す(`rereviewPendingText`)。
+  // `afkctl show` の「状態」の下の文と同じ事実を、画面の帯の書き方で言う。端末との違いは、`cli/render/show.ts` の `attributes` の注に書いてある。
   const stallReason = stallBandTextOf(itemWithRun, now);
   const stallText =
     stallReason ?? doneReasonText(item) ?? rereviewPendingText(item);

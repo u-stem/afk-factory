@@ -2,33 +2,30 @@ import { z } from "zod";
 
 import type { DesignFormat } from "@/server/application/ports/design-format";
 import { type Design, readDesign } from "@/server/domain/design";
+import { toAgentJsonSchema } from "@/server/infrastructure/agent-json-schema";
 
-// エージェントの出力の形。長さと件数は、ここでは見ない。domain が上限と照らし、超えていれば受け取らない(`readDesign`)。
-// 並びの欄は、省かれたら空とみなす。要約と方針は、なくてはならない。
-const draftSchema = z.object({
+// エージェントに頼む答えの形。`--json-schema` は、この形から作る。
+// 長さと件数の上限は、ここに書かない。上限は、頼む文(`designReportPrompt`)で伝える。
+// 上限を超えた答えは、受け取らず、頼み直す。超えた欄と上限は、頼み直す文で伝える(domain の `readDesign`)。
+const designAsked = z.object({
   summary: z.string(),
   approach: z.string(),
-  files: z.array(z.string()).default([]),
-  openQuestions: z.array(z.string()).default([]),
+  files: z.array(z.string()),
+  openQuestions: z.array(z.string()),
+});
+
+// エージェントの出力を読む形。頼む形(`designAsked`)より、意図して緩い。
+// 並びの欄は、省かれたら空とみなす。要約と方針は、なくてはならない。
+const draftSchema = designAsked.extend({
+  files: designAsked.shape.files.default([]),
+  openQuestions: designAsked.shape.openQuestions.default([]),
 });
 
 /**
  * 設計の形。`--json-schema` に渡す文字列と、結果の読み方を組にする。
- *
- * 長さと件数の上限は、JSON Schema には書かない。上限は、頼む文(`designReportPrompt`)で伝える。
- * 上限を超えた答えは、受け取らず、頼み直す。超えた欄と上限は、頼み直す文で伝える。
  */
 export const DESIGN_FORMAT: DesignFormat = {
-  jsonSchema: JSON.stringify({
-    type: "object",
-    properties: {
-      summary: { type: "string" },
-      approach: { type: "string" },
-      files: { type: "array", items: { type: "string" } },
-      openQuestions: { type: "array", items: { type: "string" } },
-    },
-    required: ["summary", "approach", "files", "openQuestions"],
-  }),
+  jsonSchema: toAgentJsonSchema(designAsked),
   parse(value) {
     const parsed = draftSchema.safeParse(value);
     return parsed.success ? readDesign(parsed.data) : { kind: "invalid" };

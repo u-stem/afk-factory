@@ -37,6 +37,7 @@ import {
   findingLocationText,
   NO_FINDINGS_TEXT,
   REVIEW_FINDING_LABEL_TEXT,
+  REVIEW_REPORT_HEADINGS,
 } from "@/shared/review-report-text";
 import { REPORT_TRUNCATED_TEXT } from "@/shared/run-labels";
 
@@ -389,12 +390,12 @@ export const ReviewResultView = memo(
           </div>
         )}
         {!compact && (
-          <Section id="review-summary" title="概要">
+          <Section id="review-summary" title={REVIEW_REPORT_HEADINGS.summary}>
             <AgentMarkdown source={report.summary} headingBase={3} />
           </Section>
         )}
         {!report.unstructured && (
-          <Section id="review-findings" title="指摘">
+          <Section id="review-findings" title={REVIEW_REPORT_HEADINGS.findings}>
             {report.findings.length === 0 ? (
               <p className="text-muted-foreground">{NO_FINDINGS_TEXT}</p>
             ) : (
@@ -447,7 +448,10 @@ export const ReviewResultView = memo(
           </Section>
         )}
         {!compact && report.unverified.length > 0 && (
-          <Section id="review-unverified" title="確かめていないこと">
+          <Section
+            id="review-unverified"
+            title={REVIEW_REPORT_HEADINGS.unverified}
+          >
             <UnverifiedList items={report.unverified} />
           </Section>
         )}

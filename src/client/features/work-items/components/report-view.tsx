@@ -17,6 +17,7 @@ import {
 } from "@/client/features/work-items/lib/report-outline";
 import { cn } from "@/client/lib/utils";
 import type { ReportConfidence } from "@/shared/api-types";
+import { INVESTIGATION_REPORT_HEADINGS } from "@/shared/investigation-report-text";
 import {
   confidenceLabelText,
   REPORT_TRUNCATED_TEXT,
@@ -78,7 +79,7 @@ function Chapter({
 function References({ items }: { items: readonly string[] }) {
   return (
     <ul
-      aria-label="参照"
+      aria-label={INVESTIGATION_REPORT_HEADINGS.references}
       className="mt-3 flex flex-col gap-1 font-mono text-xs/5 text-muted-foreground"
     >
       {items.map((reference, index) => (
@@ -180,20 +181,26 @@ export const ReportView = memo(
         ) : (
           <>
             {hasOverviewChapter(layout) && (
-              <Chapter id={REPORT_IDS.overview} title="概要">
+              <Chapter
+                id={REPORT_IDS.overview}
+                title={INVESTIGATION_REPORT_HEADINGS.overview}
+              >
                 {layout.overview !== "" && (
                   <AgentMarkdown source={layout.overview} headingBase={3} />
                 )}
                 {layout.scope.length > 0 && (
                   <ListSection
                     id={REPORT_IDS.scope}
-                    title="調べた範囲"
+                    title={INVESTIGATION_REPORT_HEADINGS.scope}
                     items={layout.scope}
                   />
                 )}
               </Chapter>
             )}
-            <Chapter id={REPORT_IDS.conclusion} title="結論">
+            <Chapter
+              id={REPORT_IDS.conclusion}
+              title={INVESTIGATION_REPORT_HEADINGS.conclusion}
+            >
               <AgentMarkdown source={layout.conclusion} headingBase={3} />
               {layout.confidence !== null && (
                 <Confidence
@@ -204,20 +211,23 @@ export const ReportView = memo(
               {layout.unverified.length > 0 && (
                 <ListSection
                   id={REPORT_IDS.unverified}
-                  title="確かめていないこと"
+                  title={INVESTIGATION_REPORT_HEADINGS.unverified}
                   items={layout.unverified}
                 />
               )}
               {layout.nextSteps.length > 0 && (
                 <ListSection
                   id={REPORT_IDS.nextSteps}
-                  title="次の一手"
+                  title={INVESTIGATION_REPORT_HEADINGS.nextSteps}
                   items={layout.nextSteps}
                 />
               )}
             </Chapter>
             {layout.findings.length > 0 && (
-              <Chapter id={REPORT_IDS.findings} title="調査内容">
+              <Chapter
+                id={REPORT_IDS.findings}
+                title={INVESTIGATION_REPORT_HEADINGS.findings}
+              >
                 <ol>
                   {layout.findings.map((finding, index) => (
                     // 同じ報告からは、いつも同じ並びになるので、位置を key にしてよい。

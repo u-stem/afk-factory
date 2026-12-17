@@ -1,10 +1,8 @@
 import { useId, useState } from "react";
 
 import { GateDocumentRow } from "@/client/features/work-items/components/gate-document-view";
-import {
-  approvedTextOf,
-  type GateContent,
-} from "@/client/features/work-items/lib/gate-review";
+import { approvedTextOf } from "@/client/features/work-items/lib/gate-review";
+import type { GateContent } from "@/shared/gate-review";
 
 /**
  * 実行の回の中身に置く、要件か設計の行。開閉の状態だけを持つ。

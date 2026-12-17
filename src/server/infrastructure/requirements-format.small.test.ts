@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 
 import { REQUIREMENTS_FIELD_LIMITS } from "@/server/domain/requirements";
+import { satisfiesJsonSchema } from "@/server/infrastructure/agent-json-schema.test-support";
 import {
   parseStoredRequirements,
   REQUIREMENTS_FORMAT,
@@ -22,6 +23,24 @@ describe("REQUIREMENTS_FORMAT.jsonSchema", () => {
       "outOfScope",
       "openQuestions",
     ]);
+  });
+
+  test("does not put a limit of the length or of the count in the schema", () => {
+    expect(REQUIREMENTS_FORMAT.jsonSchema).not.toMatch(
+      /maxLength|minLength|maxItems|minItems/,
+    );
+  });
+
+  test("is satisfied by the answer that the reader reads", () => {
+    expect(satisfiesJsonSchema(REQUIREMENTS_FORMAT.jsonSchema, VALID)).toBe(
+      true,
+    );
+  });
+
+  test("asks for more than the reader needs", () => {
+    expect(
+      satisfiesJsonSchema(REQUIREMENTS_FORMAT.jsonSchema, { summary: "S" }),
+    ).toBe(false);
   });
 });
 

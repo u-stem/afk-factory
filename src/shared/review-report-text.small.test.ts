@@ -5,6 +5,7 @@ import {
   findingLocationText,
   REVIEW_FINDING_LABEL_TEXT,
   REVIEW_FINDING_LABELS,
+  REVIEW_REPORT_HEADINGS,
   reviewModeText,
   reviewStopReasonLabel,
   shortSha,
@@ -87,5 +88,15 @@ describe("REVIEW_FINDING_LABELS", () => {
     const labels: readonly string[] = REVIEW_FINDING_LABELS;
 
     expect(labels).toEqual(Object.keys(REVIEW_FINDING_LABEL_TEXT));
+  });
+});
+
+describe("REVIEW_REPORT_HEADINGS", () => {
+  test("lists the headings in the order that the report shows them", () => {
+    expect(Object.values(REVIEW_REPORT_HEADINGS)).toEqual([
+      "概要",
+      "指摘",
+      "確かめていないこと",
+    ]);
   });
 });

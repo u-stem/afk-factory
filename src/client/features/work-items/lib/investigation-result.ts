@@ -6,6 +6,7 @@ import type {
 } from "@/client/features/work-items/api/work-items-api";
 import { code, plain, type TextPart } from "@/client/lib/text-parts";
 import type { ReportConfidence, ReviewReport } from "@/shared/api-types";
+import { INVESTIGATION_REPORT_HEADINGS } from "@/shared/investigation-report-text";
 import {
   confidenceLabelText,
   hasStallReason,
@@ -394,12 +395,15 @@ export function reportPlainText(report: ReportData): string {
   const list = (items: readonly string[]) =>
     items.map((item) => `- ${item}`).join("\n");
   return [
-    section("概要", layout.overview),
-    section("調べた範囲", list(layout.scope)),
-    section("結論", [layout.conclusion.trim(), confidence].join("\n")),
-    section("確かめていないこと", list(layout.unverified)),
-    section("次の一手", list(layout.nextSteps)),
-    section("調査内容", findings),
+    section(INVESTIGATION_REPORT_HEADINGS.overview, layout.overview),
+    section(INVESTIGATION_REPORT_HEADINGS.scope, list(layout.scope)),
+    section(
+      INVESTIGATION_REPORT_HEADINGS.conclusion,
+      [layout.conclusion.trim(), confidence].join("\n"),
+    ),
+    section(INVESTIGATION_REPORT_HEADINGS.unverified, list(layout.unverified)),
+    section(INVESTIGATION_REPORT_HEADINGS.nextSteps, list(layout.nextSteps)),
+    section(INVESTIGATION_REPORT_HEADINGS.findings, findings),
   ]
     .filter((part) => part !== "")
     .join("\n\n");
