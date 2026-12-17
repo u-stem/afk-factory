@@ -232,7 +232,7 @@
   - 区切りの枠も、左へ余白の分だけ広げて、切られないようにする
   - 並べ替える箱は切らないので、行の地の角は、先頭と末尾の行の地の層が丸める
   - 描く部品は、次のとおりである
-    - `src/client/features/work-items/components/work-items-page.tsx` の `RankNumber`
+    - `src/client/features/work-items/components/work-item-row.tsx` の `RankNumber`
 - タイトルは、広い幅では2行まで、スマホの幅では3行まで出す
   - スマホの幅は1行が短く、2行ではタイトルの終わりの意図が隠れるため
 - 行のプロダクトは、名前だけを出す

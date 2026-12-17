@@ -1,0 +1,286 @@
+import { AnimatePresence } from "motion/react";
+import { useId } from "react";
+
+import { Phrases } from "@/client/components/phrases";
+import { StateSwap } from "@/client/components/state-swap";
+import type {
+  Run,
+  WorkItemKind,
+  WorkItemStatus,
+} from "@/client/features/work-items/api/work-items-api";
+import {
+  FailureBody,
+  StopMessageLink,
+} from "@/client/features/work-items/components/attempt-body-parts";
+import {
+  AttemptBody,
+  AttemptHeader,
+  AttemptItem,
+  BodyPart,
+} from "@/client/features/work-items/components/attempt-frame";
+import {
+  AttemptMeta,
+  AttemptNote,
+  AttemptReportNote,
+  AttemptTitle,
+} from "@/client/features/work-items/components/attempt-header-parts";
+import {
+  HumanNote,
+  RequestContent,
+} from "@/client/features/work-items/components/attempt-request-content";
+import { CloseReasonPicker } from "@/client/features/work-items/components/close-reason-picker";
+import { PrePrReviews } from "@/client/features/work-items/components/pre-pr-reviews";
+import { RunGateDocument } from "@/client/features/work-items/components/run-gate-document";
+import { RunProgress } from "@/client/features/work-items/components/run-progress";
+import { recordedDocumentsOf } from "@/client/features/work-items/lib/gate-review";
+import { CONTINUATION_MARK } from "@/client/features/work-items/lib/input-request";
+import { attemptReportNote } from "@/client/features/work-items/lib/investigation-result";
+import {
+  attemptFailureOf,
+  attemptModelLine,
+  attemptPostNote,
+  attemptPullRequestOf,
+  attemptRereviewLimitNote,
+  attemptThreadResolveLines,
+  attemptVersionLine,
+  continuationNoteOf,
+  isAttemptExpandable,
+  redoNoteOf,
+  stopMessageLinkOf,
+} from "@/client/features/work-items/lib/run-attempts";
+import { pausedRunHint } from "@/client/features/work-items/lib/run-labels";
+import {
+  runStagesOfRun,
+  stageProgress,
+} from "@/client/features/work-items/lib/run-stages";
+import {
+  GATE_DOCUMENT_TEXTS,
+  GATE_REDO_NOTE_LABEL,
+  type GateDocument,
+} from "@/shared/gate-document-text";
+import { INPUT_REQUEST_TEXTS } from "@/shared/input-request-text";
+import { reviewHandoffLine } from "@/shared/review-handoff-text";
+import {
+  isRevisionRun,
+  revisionMarkOf,
+  runResultLabelOf,
+} from "@/shared/run-labels";
+
+// 「要件の確認」「設計の確認」の節が、文書を開いて出している実行と、その文書。
+export type GateShown = {
+  readonly runId: string;
+  readonly document: GateDocument;
+};
+
+export function Attempt({
+  itemId,
+  itemKind,
+  runs,
+  run,
+  newest,
+  last,
+  open,
+  onToggle,
+  fixLimit,
+  itemStatus,
+  rereviewPending,
+  currentPrUrl,
+  originNumber,
+  shownStopId,
+  gate,
+  now,
+}: {
+  itemId: string;
+  itemKind: WorkItemKind;
+  runs: readonly Run[];
+  run: Run;
+  newest: boolean;
+  last: boolean;
+  open: boolean;
+  onToggle: (open: boolean) => void;
+  fixLimit: number | undefined;
+  itemStatus: WorkItemStatus;
+  rereviewPending: "reply" | "relabel" | "fix" | null | undefined;
+  currentPrUrl: string | null;
+  originNumber: number | null;
+  shownStopId: string | null;
+  gate: GateShown | null;
+  now: number;
+}) {
+  const bodyId = useId();
+  const pullRequest = attemptPullRequestOf(run, currentPrUrl);
+  const failure = attemptFailureOf(run, newest, itemStatus);
+  const expandable = isAttemptExpandable(run, itemKind);
+  const continuationNote = continuationNoteOf(run);
+  const redoNote = redoNoteOf(run);
+  const reportNote = attemptReportNote(
+    { kind: itemKind, status: itemStatus, rereviewPending },
+    runs,
+    run.id,
+  );
+  const postNote = attemptPostNote(run, reportNote);
+  const limitNote = attemptRereviewLimitNote(run, newest);
+  const threadLines = attemptThreadResolveLines(run);
+  const versionLine = attemptVersionLine(runs, run.id);
+  const modelLine = attemptModelLine(run);
+  // 指摘を渡したかの一行は、ファクトリーが作った PR のレビュー(元の項目を持つ項目)だけに出す。
+  const handoffNote =
+    originNumber === null
+      ? null
+      : reviewHandoffLine(
+          run.handoff,
+          { number: originNumber },
+          {
+            fixRereview: run.fixRereview,
+            afterFix: run.reviewPost?.trigger === "fix",
+          },
+        );
+  return (
+    <AttemptItem newest={newest} last={last}>
+      <AttemptHeader
+        expandable={expandable}
+        open={open}
+        onToggle={onToggle}
+        bodyId={bodyId}
+        pullRequest={pullRequest}
+        reportNote={
+          <>
+            {reportNote !== undefined && reportNote !== "continued" && (
+              <AttemptReportNote
+                itemId={itemId}
+                itemKind={itemKind}
+                note={reportNote}
+              />
+            )}
+            {postNote !== undefined && <AttemptNote text={postNote} />}
+            {handoffNote !== null && <AttemptNote text={handoffNote} />}
+            {limitNote !== undefined && <AttemptNote text={limitNote} />}
+            {threadLines.map((line) => (
+              <AttemptNote key={line} text={line} />
+            ))}
+            {versionLine !== undefined && <AttemptNote text={versionLine} />}
+            {modelLine !== undefined && <AttemptNote text={modelLine} />}
+          </>
+        }
+        title={
+          <AttemptTitle
+            attempt={run.attempt}
+            revisionMark={
+              isRevisionRun(run)
+                ? revisionMarkOf(run)
+                : run.continuesInputRequest !== null
+                  ? CONTINUATION_MARK
+                  : run.requirementsRedo !== null
+                    ? GATE_DOCUMENT_TEXTS.requirements.redoMark
+                    : run.designRedo === null
+                      ? undefined
+                      : GATE_DOCUMENT_TEXTS.design.redoMark
+            }
+            result={runResultLabelOf(run)}
+          />
+        }
+        meta={<AttemptMeta run={run} now={now} />}
+      />
+      {/* PR を閉じた回は、見出しの下に閉じた理由を選ぶ並びを置く。成功した回は開けないので、いつも見える所に置く。 */}
+      {run.prClosed && (
+        <CloseReasonPicker
+          itemId={itemId}
+          runId={run.id}
+          recorded={run.closeReason}
+        />
+      )}
+      {/* `aria-controls` の先は、閉じている間も残す。 */}
+      {/* 進行中の回が成功して開けなくなったときも、中身は高さごと畳む。消えた瞬間に、下の回が跳ばないため。 */}
+      <div id={bodyId}>
+        <AttemptBody show={expandable && open}>
+          {/* 修正の実行は、頼まれたことを段階の並びの上に出す。 */}
+          {run.changeRequest !== null && (
+            <div className="pb-3">
+              <RequestContent
+                entries={run.changeRequest.entries}
+                notice={run.changeRequest.notice}
+              />
+            </div>
+          )}
+          {/* 入力を受けて続けた回は、人が渡した補足を、段階の並びの上に出す。 */}
+          {continuationNote !== undefined && (
+            <div className="pb-3">
+              <HumanNote
+                heading={INPUT_REQUEST_TEXTS.noteHeading}
+                note={continuationNote}
+              />
+            </div>
+          )}
+          {/* 要件か設計をやり直した回は、人が添えた注文を、段階の並びの上に出す。 */}
+          {redoNote !== undefined && (
+            <div className="pb-3">
+              <HumanNote heading={GATE_REDO_NOTE_LABEL} note={redoNote} />
+            </div>
+          )}
+          <RunProgress
+            progress={stageProgress(
+              run,
+              fixLimit,
+              runStagesOfRun(itemKind, run),
+            )}
+          />
+          {/* 結果ごとの中身は、それぞれ高さごと出し入れする。進行中の回が失敗したとき、下の回を一度に跳ばさないため。 */}
+          <AnimatePresence initial={false}>
+            {/* 要件と設計は、実装の前のことなので、PR 前のレビューより上に置く。 */}
+            {/* 「要件の確認」「設計の確認」の節が同じ文書を開いて出している間は、閉じた行を重ねて出さない。承認して節が消えると、行が現れる。 */}
+            {recordedDocumentsOf(run, gate).map((recorded) => (
+              <BodyPart key={recorded.document}>
+                <RunGateDocument {...recorded} now={now} />
+              </BodyPart>
+            ))}
+            {/* PR 前のレビューは、PR を作る前のことなので、後に起きる失敗や一時停止の文より上に置く。 */}
+            {run.prePrReviews.length > 0 && (
+              <BodyPart key="pre-pr-review">
+                <PrePrReviews reviews={run.prePrReviews} />
+              </BodyPart>
+            )}
+            {failure !== undefined && (
+              <BodyPart key="failure">
+                <div className="flex flex-col gap-3">
+                  <FailureBody failure={failure} />
+                </div>
+              </BodyPart>
+            )}
+            {/* 止まりの回は、止まった理由であるエージェントの最後の文を、作業ログで読むリンクを置く。入力待ちのカードが同じ文を出している間は、置かない。 */}
+            {stopMessageLinkOf(run, shownStopId) && (
+              <BodyPart key="stop-message">
+                <StopMessageLink itemId={itemId} runId={run.id} />
+              </BodyPart>
+            )}
+            {/* 一時停止と中止は、回の見出しの結果で伝わるので、ここでは続きから進むきっかけと、やり直したときのことだけを伝える。 */}
+            {/* 一時停止の理由は、知らせの帯に出す。 */}
+            {run.result === "paused" && (
+              <BodyPart key="paused">
+                {/* 「承認して進める」を押した後は文が替わるので、知らせの帯の文と同じく、その場で置き換える。 */}
+                <StateSwap
+                  as="p"
+                  swapKey={pausedRunHint(run)}
+                  className="text-[13px] text-pretty text-muted-foreground"
+                >
+                  <Phrases text={pausedRunHint(run)} />
+                </StateSwap>
+              </BodyPart>
+            )}
+            {/* 修正の実行を中止すると、項目は確認待ちに戻る。やり直す操作はないので、最初から進める文は出さない。 */}
+            {/* 要件か設計のやり直しで終えた回は、次の回が文書を書き直しているので、この文は出さない。 */}
+            {run.result === "canceled" &&
+              !isRevisionRun(run) &&
+              !run.requirementsRedone &&
+              !run.designRedone && (
+                <BodyPart key="canceled">
+                  <p className="text-[13px] text-pretty text-muted-foreground">
+                    <Phrases text="やり直すと新しい回として最初から進めます。" />
+                  </p>
+                </BodyPart>
+              )}
+          </AnimatePresence>
+        </AttemptBody>
+      </div>
+    </AttemptItem>
+  );
+}
