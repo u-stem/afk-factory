@@ -177,7 +177,7 @@ git が `CLAUDE.md` を無視しているときも、断ります。
   - 設定の言い直しと、すでに決めたことは、書きません。
   - なければ、空にします。
   - Bun を使うリポジトリは、公開から日の浅い版を入れない設定を、提案に入れてよいです。
-    - Bun を使うとは、ルートに `bun.lock` か `bunfig.toml` があることです。
+    - Bun を使うとは、ルートに `bun.lock`、`bun.lockb`、`bunfig.toml` のどれかがあることです。
     - ルートの `bunfig.toml` の `[install]` に、`minimumReleaseAge` がないときだけ、書きます。
     - 書くのは、`bunfig.toml` の `[install]` に `minimumReleaseAge = 259200` を足すか、という問いです。
     - 単位は秒で、259200 は 3 日です。
