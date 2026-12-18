@@ -18,6 +18,8 @@ export type Server = {
   readonly stop: () => Promise<void>;
   /** サーバーのプロセスが終わるのを待つ。 */
   readonly exited: Promise<unknown>;
+  /** サーバーのプロセスだけに、合図を送る。後片付けをさせずに落とす確かめに使う(SIGKILL)。待たない。 */
+  readonly kill: (signal: NodeJS.Signals) => void;
 };
 
 /** 起動の途中で渡す、止める手段。URL が出る前に呼び出し側が止められるよう、すぐ渡す。 */
@@ -86,7 +88,12 @@ export async function startServerProcess(
     clearTimeout(timer);
   }
   if (url !== undefined && url !== "timed_out") {
-    return { url, stop, exited: server.exited };
+    return {
+      url,
+      stop,
+      exited: server.exited,
+      kill: (signal) => server.kill(signal),
+    };
   }
   await stop();
   throw new Error(
