@@ -168,24 +168,24 @@ function blockedOutcome(
   const path = shellWord(found.path);
   const shown = toOneLine(found.path);
   const again = "そのあとで、もう一度実行してください。";
-  if (found.entry === "symlink" && found.target === undefined) {
-    return {
-      state: "needs",
-      text: `壊れたリンクがあり、リンクを置けません: ${shown}`,
-      next: [
-        "リンク先がないので、外しても、困ることはありません。",
-        "自動では、外しません。",
-        `外してください: rm ${path}`,
-        again,
-      ],
-    };
-  }
   if (found.entry === "symlink") {
+    if (found.target === undefined) {
+      return {
+        state: "needs",
+        text: `壊れたリンクがあり、リンクを置けません: ${shown}`,
+        next: [
+          "リンク先がないので、外しても、困ることはありません。",
+          "自動では、外しません。",
+          `外してください: rm ${path}`,
+          again,
+        ],
+      };
+    }
     return {
       state: "needs",
       text: `実行できないものへのリンクがあり、リンクを置けません: ${shown}`,
       next: [
-        `リンク先は、${toOneLine(stripControl(found.target ?? ""))} です。`,
+        `リンク先は、${toOneLine(stripControl(found.target))} です。`,
         "自動では、外しません。",
         `外すときは: rm ${path}`,
         again,
