@@ -11,7 +11,7 @@
 import { mkdir } from "node:fs/promises";
 import { join } from "node:path";
 
-import { seedStatsHistory } from "@tools/ui-check/stats-fixtures";
+import { seedStatsHistory } from "@tools/showcase/stats-fixtures";
 
 import { openDatabase } from "@/server/infrastructure/db/open-database";
 

@@ -8,8 +8,8 @@
 import {
   FAKE_CLAUDE_VERSION,
   FAKE_DEFAULT_MODEL,
-} from "@tools/ui-check/fake-claude";
-import { type WorkFlavor, workLines } from "@tools/ui-check/work-log-fixtures";
+} from "@tools/fakes/fake-claude";
+import { type WorkFlavor, workLines } from "@tools/fakes/work-log-fixtures";
 
 const SECOND_MS = 1000;
 

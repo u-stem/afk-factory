@@ -5,8 +5,8 @@
  * ここでも、自動実行は切にしたままにする。見本を開くサーバーが、作業を始めないため。
  */
 
-import { fakeNodeId } from "@tools/ui-check/fake-gh";
-import { SEED_PRODUCTS } from "@tools/ui-check/seed";
+import { fakeNodeId } from "@tools/fakes/fake-gh";
+import { SEED_PRODUCTS } from "@tools/showcase/seed";
 
 import { createSqliteFactorySettingsRepository } from "@/server/infrastructure/db/sqlite-factory-settings-repository";
 

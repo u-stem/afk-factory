@@ -6,14 +6,14 @@
  * 動いているレビューと、投稿の見張りが GitHub へ書く過程は足さない。
  */
 
-import { fakeNodeId } from "@tools/ui-check/fake-gh";
+import { fakeNodeId } from "@tools/fakes/fake-gh";
 import {
   REVIEW_FIXTURE_KEYS,
   REVIEW_ITEM_TITLES,
   REVIEW_PULL_REQUESTS,
   reviewOutputFor,
   reviewTriageFor,
-} from "@tools/ui-check/review-fixtures";
+} from "@tools/fakes/review-fixtures";
 
 import type { ReviewMode } from "@/server/domain/pull-request-review";
 import { toReviewReport } from "@/server/domain/pull-request-review";

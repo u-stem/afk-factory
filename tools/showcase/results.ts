@@ -5,14 +5,14 @@
  * サーバーが報告を整える関数(`toInvestigationReport`)に通して、実行に書く。
  */
 
-import { seedAuditHistory } from "@tools/ui-check/audit-fixtures";
-import { seedAuditableItem } from "@tools/ui-check/auditable-fixtures";
 import {
   AUDIT_CLEAN_ITEM,
   AUDIT_RECORDED_ITEM,
   INVESTIGATION_ITEMS,
   investigationOutputFor,
-} from "@tools/ui-check/investigation-fixtures";
+} from "@tools/fakes/investigation-fixtures";
+import { seedAuditHistory } from "@tools/showcase/audit-fixtures";
+import { seedAuditableItem } from "@tools/showcase/auditable-fixtures";
 import { eq } from "drizzle-orm";
 
 import type { AuditSighting } from "@/server/domain/audit-attribution";

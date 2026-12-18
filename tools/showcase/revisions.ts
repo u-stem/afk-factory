@@ -6,7 +6,7 @@
  * 並んだ依頼を持つ画面は、パイプラインの通しのテストで確かめる。
  */
 
-import { REVISION_REQUESTS, STORE_WORK_ITEMS } from "@tools/ui-check/seed";
+import { REVISION_REQUESTS, STORE_WORK_ITEMS } from "@tools/showcase/seed";
 
 import type { ChangeRequestReplyKind } from "@/server/domain/change-request";
 import type { FailureKind } from "@/server/domain/run";

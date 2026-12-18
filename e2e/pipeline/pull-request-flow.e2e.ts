@@ -26,11 +26,11 @@ import {
 } from "@tools/e2e-support/sleepers";
 import {
   commentsPath,
+  type FakeCommentsFile,
   pullRequestsPath,
   repliesPath,
-} from "@tools/ui-check/fake-gh";
-import { readPullRequestRef } from "@tools/ui-check/origins";
-import { GITHUB_COMMENTS } from "@tools/ui-check/seed";
+} from "@tools/fakes/fake-gh";
+import { readPullRequestRef } from "@tools/fakes/origins";
 import { z } from "zod";
 
 import { FACTORY_POST_MARKER } from "@/server/domain/github-comment";
@@ -56,6 +56,22 @@ test.describe.configure({ timeout: 240_000 });
 const STEP_MS = 60_000;
 
 const REPOSITORY = "acme/store-web";
+
+// PR に届く GitHub のコメント。ID と `databaseId` は、偽の gh が答える値である。
+// どちらも末尾が「?」なので、偽の claude は、コミットせずに答える。
+// 2件めは「6桁」を含むので、答えが手元のメモのパスを案内する(`asksForLocalPath`)。
+const PLAIN_COMMENT: FakeCommentsFile["comments"][number] = {
+  kind: "issue_comment",
+  id: "IC_revised_1",
+  databaseId: 5101,
+  body: "件名の長さに、上限はありますか?",
+};
+const LOCAL_PATH_COMMENT: FakeCommentsFile["comments"][number] = {
+  kind: "issue_comment",
+  id: "IC_revised_2",
+  databaseId: 5102,
+  body: "注文番号が6桁を超えたときは、どうなりますか?",
+};
 // 偽の gh は、PR の番号を作った順に振る。最初の PR である。
 const PR_NUMBER = 1;
 
@@ -206,7 +222,8 @@ test("a work item goes from its start to a merged pull request, and the pieces p
 
   await test.step("GitHub comments arrive: the reply with a local path is held, the other is posted", async () => {
     // 2つめの質問は、答えが手元のメモのパスを案内する(偽の claude が、ユーザー名を含む `/srv/<ユーザー名>/notes/...` を書く)。
-    const [plain, local] = GITHUB_COMMENTS.revised;
+    const plain = PLAIN_COMMENT;
+    const local = LOCAL_PATH_COMMENT;
     const written = (await postedBodies(factory)).length;
     await Bun.write(
       commentsPath(fakes.ghState, PR_NUMBER),

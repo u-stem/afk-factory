@@ -14,12 +14,12 @@ import {
   redoneDesignOutput,
   REQUIREMENTS_GATE_TITLE,
   requirementsOutput,
-} from "@tools/ui-check/gate-document-fixtures";
+} from "@tools/fakes/gate-document-fixtures";
 import {
   PRE_PR_REVIEWED_TITLE,
   preReviewOutput,
-} from "@tools/ui-check/pre-review-fixtures";
-import { STORE_WORK_ITEMS } from "@tools/ui-check/seed";
+} from "@tools/fakes/pre-review-fixtures";
+import { STORE_WORK_ITEMS } from "@tools/showcase/seed";
 
 import type { Design } from "@/server/domain/design";
 import type { FlowPattern } from "@/server/domain/flow-pattern";

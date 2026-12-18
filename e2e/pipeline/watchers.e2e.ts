@@ -10,8 +10,8 @@
  */
 
 import type { IsolatedServer } from "@e2e/isolated-server";
-import { callLogPath } from "@tools/ui-check/fake-gh";
-import { STOP_ITEMS } from "@tools/ui-check/stop-fixtures";
+import { callLogPath } from "@tools/fakes/fake-gh";
+import { STOP_ITEMS } from "@tools/fakes/stop-fixtures";
 import { z } from "zod";
 
 import { expect, pipelineTest } from "./fixtures";

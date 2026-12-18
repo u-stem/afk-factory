@@ -1,9 +1,9 @@
 /**
  * e2e が使う、隔離したサーバーを起動する。
  *
- * ui-check と同じ作り方で起動する。使い捨ての DB、データの置き場、ログインのフォルダ、偽の claude、gh と git の包み、
- * 偽の npm のレジストリ、外への通信の見張りである(`tools/ui-check/`)。
- * 既定では、DB に、`bun preview` と同じ見本(`tools/showcase/`)を書く。見本の流れ(パイプライン)は流さない。
+ * `bun preview` と同じ作り方で起動する。使い捨ての DB、データの置き場、ログインのフォルダ、偽の claude、gh と git の包み、
+ * 偽の npm のレジストリ、外への通信の見張りである(`tools/fakes/`)。
+ * 既定では、DB に、`bun preview` と同じ見本(`tools/showcase/`)を書く。パイプラインは流さない。
  * 自動実行は既定の切のままで、着手も起きない。
  *
  * 状態を変えるテスト(`e2e/pipeline/`)は、見本を書かずに、自分だけのサーバーを起こす。
@@ -17,22 +17,22 @@ import { join } from "node:path";
 import { assertIsolatedLogin } from "@tools/e2e-support/login";
 import { killSleepers } from "@tools/e2e-support/sleepers";
 import {
-  buildShowcaseInChild,
-  type BuiltShowcase,
-} from "@tools/showcase/build-in-child";
-import {
   assertNoOutsideRequests,
   startFakeRegistry,
   startNetworkGuard,
-} from "@tools/ui-check/fake-registry";
-import { type Fakes, writeFakes } from "@tools/ui-check/fakes";
-import { createOrigins } from "@tools/ui-check/origins";
-import { serverEnv } from "@tools/ui-check/server-env";
+} from "@tools/fakes/fake-registry";
+import { type Fakes, writeFakes } from "@tools/fakes/fakes";
+import { createOrigins } from "@tools/fakes/origins";
+import { serverEnv } from "@tools/fakes/server-env";
 import {
   type Server,
   type SpawnedServer,
   startServerProcess,
-} from "@tools/ui-check/server-process";
+} from "@tools/fakes/server-process";
+import {
+  buildShowcaseInChild,
+  type BuiltShowcase,
+} from "@tools/showcase/build-in-child";
 
 const REPO_ROOT = join(import.meta.dir, "..");
 
@@ -119,7 +119,7 @@ export async function startIsolatedServer(
         }
       }
       await rm(root, { recursive: true, force: true });
-      // 見張りの確かめは、片付けた後に行う。通信があれば、撮影のときと同じく失敗にする。
+      // 見張りの確かめは、片付けた後に行う。通信があれば失敗にする。
       try {
         outside?.();
       } catch (error) {

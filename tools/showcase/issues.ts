@@ -5,13 +5,13 @@
  * 足したことの知らせ(Issue へのコメント)は、書き終えた形にする。サーバーが、見本の項目のために、GitHub へ書かないため。
  */
 
-import { fakeNodeId } from "@tools/ui-check/fake-gh";
+import { fakeNodeId } from "@tools/fakes/fake-gh";
 import {
   ISSUE_CHANGES,
   ISSUE_FLOW_ITEMS,
   ISSUE_WORK_ITEMS,
   MCP_WORK_ITEM,
-} from "@tools/ui-check/seed";
+} from "@tools/showcase/seed";
 
 import { createSqliteImprovementProposalStore } from "@/server/infrastructure/db/sqlite-improvement-proposal-store";
 import { createSqliteIssueIntakeStore } from "@/server/infrastructure/db/sqlite-issue-intake-store";

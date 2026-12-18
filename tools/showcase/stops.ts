@@ -5,7 +5,6 @@
  * 止まりは、サーバーが書くのと同じ保存先の書き込み(`parkForInput`)で足す。
  */
 
-import { ISSUE_STOP_ITEMS } from "@tools/ui-check/seed";
 import {
   AWAITING_INPUT_CHECK_OUTPUT_PATH,
   AWAITING_INPUT_COSTS,
@@ -16,7 +15,8 @@ import {
   CLOSING_STOP_QUESTION,
   NO_CHANGE_CONCLUSIONS,
   STOP_ITEMS,
-} from "@tools/ui-check/stop-fixtures";
+} from "@tools/fakes/stop-fixtures";
+import { ISSUE_STOP_ITEMS } from "@tools/showcase/seed";
 
 import type { InputRequestFacts } from "@/server/domain/input-request";
 import { toAgentMessage } from "@/server/domain/input-request";
