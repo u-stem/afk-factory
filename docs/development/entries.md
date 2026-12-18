@@ -8,7 +8,7 @@
   - 画面と CLI は、API を呼ぶ
   - MCP の入口は、API と同じユースケースを呼ぶ
 - API の操作でない CLI のコマンドは、分類表に行を持たない
-  - 例は、`afkctl service`、`afkctl version`、`afkctl completion` である
+  - 例は、`afkctl service`、`afkctl setup`、`afkctl version`、`afkctl completion` である
   - コマンドの一覧は、[cli.md](../guide/cli.md) の「コマンド」の表が持つ
     - 足し忘れは、`src/entry-parity.medium.test.ts` が見つける
   - `afkctl service` は、この Mac のサービス（launchd）を操作する、ローカルのコマンドである
@@ -16,6 +16,12 @@
     - MCP の入口には、出さない
       - 利用者の Mac の launchd を、エージェントに操作させないため
       - 止める操作は、実行を一時停止にする
+  - `afkctl setup` は、この Mac の PATH とサービスを整える、ローカルのコマンドである
+    - サーバーの API は、呼ばない
+      - 画面の URL を出すために、サービスのポートへの問い合わせだけを使う
+    - サービスの操作は、`afkctl service install` と同じ処理を通す
+    - MCP の入口には、出さない
+      - PATH にリンクを置くことと、サービスを入れることは、エージェントに任せないため
 - API に操作（ルート）を足したら、同じ PR で、分類表に1行足す
   - 足し忘れると、`src/entry-parity.medium.test.ts` が失敗する
   - 失敗の文に、足す場所と書き方が出る

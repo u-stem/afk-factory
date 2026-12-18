@@ -63,13 +63,13 @@ const NOT_INSTALLED_HINT = "afkctl service install で入れてください。";
  * サービスも、PATH に置くリンクも、ユーザーごとのものなので、root の置き場所には置かない。
  *
  * @param host 環境。
- * @param what 断る文に入れる、使えないものの名前。例: `afkctl setup`
+ * @param what 断る文に入れる、使えないものの名前と助詞。例: `afkctl setup を`
  * @throws {CliError} uid が 0 のとき。
  */
 export function refuseRoot(host: ServiceHost, what: string): void {
   if (host.uid === 0) {
     throw failure(
-      `root では、${what}を使えません。`,
+      `root では、${what}使えません。`,
       "サービスは、ユーザーごとに動きます。ふだんのユーザーで、実行してください。",
     );
   }
@@ -81,7 +81,7 @@ function backendOf(host: ServiceHost): ServiceBackend {
       "サービスのコマンドは、今のところ macOS だけに対応しています。",
     );
   }
-  refuseRoot(host, "サービスのコマンド");
+  refuseRoot(host, "サービスのコマンドを");
   return host.backend;
 }
 
