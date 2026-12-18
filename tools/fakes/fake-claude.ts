@@ -12,6 +12,7 @@
  * `--json-schema` が修正依頼の答えの形なら、中身ごとに答える。質問には「回答」、書き直しの頼みには「見送り」、ほかには「修正」を返す。
  * 登録の前の確かめの形(`missing` を持つ形)なら、説明を読んで答える(`readinessOutput`)。説明が空なら足りない点を2つ、ほかは足りないものなしを返す。
  * PR の本文だけを頼む形(`prBody` を持ち、`replies` を持たない形)なら、本文を返す。
+ * PR を作る前に変更を読む頼み(`preReviewPrompt`)は、レビューと同じく、コミットしない。
  * PR の文の形(`title` と `body` を持ち、`reviewPoints` を持たない形)なら、PR の題と本文を返す。
  * 上のどれでもない形は、答えを作らず 2 で終わる。
  * サーバーの `claude-login.ts` と `claude-runner.ts` が渡す引数だけをまねる。ほかの呼び出しは、気づけるように 2 で終わる。
@@ -23,6 +24,7 @@ import { join } from "node:path";
 
 import { z } from "zod";
 
+import { PRE_REVIEW_OPENING } from "@/server/application/run-work-item-pre-review-prompts";
 import { STRUCTURED_OUTPUT_TOOL } from "@/server/domain/agent-tools";
 
 import {
@@ -715,12 +717,16 @@ export function reviewTitleOf(prompt: string): string | null {
 }
 
 /**
- * 渡されたプロンプトが、レビューで読むか、コードを動かして確かめる頼みかを答える。どちらも、コードを変えない。
+ * 渡されたプロンプトが、レビューで読むか、コードを動かして確かめるか、PR を作る前に変更を読む頼みかを答える。どれも、コードを変えない。
  *
  * @param prompt 渡されたプロンプト。
  */
 export function isReviewPrompt(prompt: string): boolean {
-  return REVIEW_PROMPT.test(prompt) || prompt.startsWith(REVIEW_EXECUTE_START);
+  return (
+    REVIEW_PROMPT.test(prompt) ||
+    prompt.startsWith(REVIEW_EXECUTE_START) ||
+    prompt.startsWith(PRE_REVIEW_OPENING)
+  );
 }
 
 /**

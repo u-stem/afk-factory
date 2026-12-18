@@ -1,10 +1,17 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import {
+  existsSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 import { z } from "zod";
 
+import { preReviewPrompt } from "@/server/application/run-work-item-pre-review-prompts";
 import { entryRepliesPrompt } from "@/server/application/run-work-item-prompts";
 import { ENTRY_REPLIES_FORMAT } from "@/server/infrastructure/agent/entry-replies";
 import { PATTERN_ROUTING_FORMAT } from "@/server/infrastructure/agent/pattern-routing";
@@ -207,5 +214,23 @@ describe("the answers of the fake claude to every shape that the server passes",
     expect(documentedUnanswered().toSorted()).toEqual(
       UNANSWERED.map((entry) => entry.label).toSorted(),
     );
+  });
+});
+
+describe("the read of the change before a pull request", () => {
+  test("makes no commit", async () => {
+    writeFileSync(join(root, "fake-agent.json"), '{"mode":"commit"}\n');
+    const prompt = preReviewPrompt(
+      {
+        item: { title: "Show the stock", description: "Details" },
+        patchPath: "/work/change.patch",
+        headSha: "a".repeat(40),
+      },
+      () => "n1",
+    );
+    const child = claudeCall(fakes, root, prompt, null);
+    await new Response(child.stdout).text();
+
+    expect(existsSync(join(root, "fake-changes"))).toBe(false);
   });
 });
