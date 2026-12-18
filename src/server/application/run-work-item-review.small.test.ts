@@ -27,6 +27,7 @@ import type {
   Run,
   RunChanges,
 } from "@/server/application/ports/run-repository";
+import { reviewCiOf } from "@/server/application/review-ci";
 import { createRunControl } from "@/server/application/run-control";
 import { createRunWorkItem } from "@/server/application/run-work-item";
 import type { RunWorkItemDeps } from "@/server/application/run-work-item-context";
@@ -47,6 +48,7 @@ import {
   reviewExecutePrompt,
 } from "@/server/application/run-work-item-review-prompts";
 import type { ChangeSummary } from "@/server/domain/change-summary";
+import type { HeadChecks } from "@/server/domain/commit-checks";
 import type {
   MergedExtensions,
   StageExtensions,
@@ -85,12 +87,22 @@ const PREVIOUS_HEAD = "c".repeat(40);
 const NONCE = "0190-nonce";
 const CONFIG_PATH = ".afk-factory/config.json";
 const REPOSITORY_ID = "R_blog";
+// 準備が読む、先頭のコミットの CI の結果。省くと、終わって通っている。
+const CI_DONE: HeadChecks = {
+  state: "open",
+  headSha: HEAD,
+  checks: [{ name: "check", outcome: "success" }],
+  omitted: 0,
+  rollupPending: false,
+};
+const CI = reviewCiOf(CI_DONE, HEAD);
 // 設定(`CONFIG`)に setup のコマンドがあるときの、コードを動かす頼み。
 const EXECUTE_PROMPT = reviewExecutePrompt(
   {
     hasSetup: true,
     previousHeadSha: null,
     checks: [],
+    ci: CI,
   },
   () => NONCE,
 );
@@ -100,6 +112,7 @@ const EXECUTE_PROMPT_WITHOUT_SETUP = reviewExecutePrompt(
     hasSetup: false,
     previousHeadSha: null,
     checks: [],
+    ci: CI,
   },
   () => NONCE,
 );
@@ -110,6 +123,36 @@ const EXECUTE_PROMPT_WITH_CHECKS = reviewExecutePrompt(
     hasSetup: true,
     previousHeadSha: null,
     checks: CHECKS,
+    ci: CI,
+  },
+  () => NONCE,
+);
+
+// 一時停止から再開した実行は、準備のときに読んだ CI の結果を、記録に持たない。頼みを作り直すと、CI の結果は渡せない。
+const RESUMED_EXECUTE_PROMPT = reviewExecutePrompt(
+  {
+    hasSetup: true,
+    previousHeadSha: null,
+    checks: [],
+    ci: { kind: "unavailable" },
+  },
+  () => NONCE,
+);
+const RESUMED_EXECUTE_PROMPT_WITHOUT_SETUP = reviewExecutePrompt(
+  {
+    hasSetup: false,
+    previousHeadSha: null,
+    checks: [],
+    ci: { kind: "unavailable" },
+  },
+  () => NONCE,
+);
+const RESUMED_EXECUTE_PROMPT_WITH_CHECKS = reviewExecutePrompt(
+  {
+    hasSetup: true,
+    previousHeadSha: null,
+    checks: CHECKS,
+    ci: { kind: "unavailable" },
   },
   () => NONCE,
 );
@@ -360,6 +403,8 @@ type Options = {
   productStage?: StageExtensions;
   /** リポジトリの拡張の段の中身。 */
   repositoryStage?: Partial<StageExtensions>;
+  /** 先頭のコミットのチェックの読み出し。省くと、終わって通っている(`CI_DONE`)。 */
+  headChecks?: GithubAnswer<HeadChecks | null>;
   /** 再レビューとしての文脈。省くと、最初のレビュー(`label`)。 */
   rereview?: RereviewContext;
   /** 頼みを作った後に、DB が返す再レビューの文脈。省くと、変わらない。報告を書く間に、DB の答えが変わった場合を作る。 */
@@ -423,14 +468,20 @@ function setUp(options: Options = {}) {
     config: CONFIG,
   };
 
-  const reviewPullRequests: Pick<GithubReviewPullRequests, "readPullRequest"> =
-    {
-      readPullRequest: async () => {
-        events.push("readPullRequest");
-        const answer = snapshots.length > 1 ? snapshots.shift() : snapshots[0];
-        return answer ?? { ok: true, value: null };
-      },
-    };
+  const reviewPullRequests: Pick<
+    GithubReviewPullRequests,
+    "readPullRequest" | "readHeadChecks"
+  > = {
+    readPullRequest: async () => {
+      events.push("readPullRequest");
+      const answer = snapshots.length > 1 ? snapshots.shift() : snapshots[0];
+      return answer ?? { ok: true, value: null };
+    },
+    readHeadChecks: async () => {
+      events.push("readHeadChecks");
+      return options.headChecks ?? { ok: true, value: CI_DONE };
+    },
+  };
 
   const runWorkItem = createRunWorkItem({
     runs: {
@@ -1407,6 +1458,153 @@ describe("the preparation of a review", () => {
       ["sonnet", "high"],
       ["sonnet", "high"],
       ["sonnet", "high"],
+    ]);
+  });
+});
+
+describe("the result of the CI that the preparation hands to the prompts", () => {
+  const readOnly = { snapshots: [{ ok: true, value: OTHER }] } as const;
+  const FAILED: HeadChecks = {
+    ...CI_DONE,
+    checks: [
+      { name: "check", outcome: "success" },
+      { name: "e2e", outcome: "failure" },
+    ],
+  };
+
+  test("tells the first prompt that the CI of the head has finished", async () => {
+    const world = setUp({ ...readOnly });
+
+    await world.start();
+
+    expect(world.requests[0]?.prompt).toContain(
+      "この PR の先頭のコミットの CI は、終わっています。",
+    );
+  });
+
+  test("hands the names and the outcomes of the checks in a fence", async () => {
+    const world = setUp({ ...readOnly });
+
+    await world.start();
+
+    expect(world.requests[0]?.prompt).toContain(
+      "<ci-checks-0190-nonce>\ncheck: success\n</ci-checks-0190-nonce>",
+    );
+  });
+
+  test("tells the first prompt to report a failed check first", async () => {
+    const world = setUp({
+      ...readOnly,
+      headChecks: { ok: true, value: FAILED },
+    });
+
+    await world.start();
+
+    expect(world.requests[0]?.prompt).toContain(
+      "失敗したチェックがあります。原因を、PR の差分とコードから探し",
+    );
+  });
+
+  test("asks the report to say first that a check failed", async () => {
+    const world = setUp({
+      ...readOnly,
+      headChecks: { ok: true, value: FAILED },
+    });
+
+    await world.start();
+
+    expect(world.requests.at(-1)?.prompt).toContain(
+      "先頭のコミットの CI に、失敗したチェックがありました。",
+    );
+  });
+
+  test("does not ask the report about a failed check when none failed", async () => {
+    const world = setUp({ ...readOnly });
+
+    await world.start();
+
+    expect(world.requests.at(-1)?.prompt).not.toContain("失敗したチェック");
+  });
+
+  test("tells the first prompt that the CI is still running", async () => {
+    const world = setUp({
+      ...readOnly,
+      headChecks: {
+        ok: true,
+        value: {
+          ...CI_DONE,
+          checks: [{ name: "e2e", outcome: "in_progress" }],
+        },
+      },
+    });
+
+    await world.start();
+
+    expect(world.requests[0]?.prompt).toContain(
+      "この PR の先頭のコミットの CI は、まだ終わっていません。",
+    );
+  });
+
+  test("tells the first prompt that no check is reported", async () => {
+    const world = setUp({
+      ...readOnly,
+      headChecks: { ok: true, value: { ...CI_DONE, checks: [] } },
+    });
+
+    await world.start();
+
+    expect(world.requests[0]?.prompt).toContain(
+      "CI のチェックが報告されていません。",
+    );
+  });
+
+  test("tells the first prompt that the result cannot be handed when gh fails", async () => {
+    const world = setUp({
+      ...readOnly,
+      headChecks: { ok: false, failure: "gh_timeout" },
+    });
+
+    await world.start();
+
+    expect(world.requests[0]?.prompt).toContain(
+      "CI の結果は、この頼みでは渡せません。",
+    );
+  });
+
+  test("does not hand the checks of another commit as the result of this head", async () => {
+    const world = setUp({
+      ...readOnly,
+      headChecks: {
+        ok: true,
+        value: { ...CI_DONE, headSha: MOVED },
+      },
+    });
+
+    await world.start();
+
+    expect(world.requests[0]?.prompt).toContain(
+      "CI の結果は、この頼みでは渡せません。",
+    );
+  });
+
+  test("still reviews when the checks cannot be read", async () => {
+    const world = setUp({
+      ...readOnly,
+      headChecks: { ok: false, failure: "gh_timeout" },
+    });
+
+    await world.start();
+
+    expect(world.latest().result).toBe("succeeded");
+  });
+
+  test("reads the checks of the pull request of the item once", async () => {
+    const world = setUp({ ...readOnly });
+
+    await world.start();
+
+    expect(world.events.filter((event) => event === "readHeadChecks")).toEqual([
+      "readHeadChecks",
     ]);
   });
 });
@@ -2593,7 +2791,7 @@ describe("a review that resumes", () => {
 
     expect([world.commands, world.requests[0]?.prompt]).toEqual([
       ["bun install", "bun run build"],
-      EXECUTE_PROMPT,
+      RESUMED_EXECUTE_PROMPT,
     ]);
   });
 
@@ -2665,7 +2863,7 @@ describe("a review that resumes", () => {
 
     await world.start();
 
-    expect(world.requests[0]?.prompt).toBe(EXECUTE_PROMPT);
+    expect(world.requests[0]?.prompt).toBe(RESUMED_EXECUTE_PROMPT);
   });
 
   test("gives the checks to the resumed run of the code that has no session", async () => {
@@ -2681,7 +2879,7 @@ describe("a review that resumes", () => {
 
     await world.start();
 
-    expect(world.requests[0]?.prompt).toBe(EXECUTE_PROMPT_WITH_CHECKS);
+    expect(world.requests[0]?.prompt).toBe(RESUMED_EXECUTE_PROMPT_WITH_CHECKS);
   });
 
   test("tells the resumed run of the code without a session that no setup was run when there is no configuration file", async () => {
@@ -2694,7 +2892,9 @@ describe("a review that resumes", () => {
 
     await world.start();
 
-    expect(world.requests[0]?.prompt).toBe(EXECUTE_PROMPT_WITHOUT_SETUP);
+    expect(world.requests[0]?.prompt).toBe(
+      RESUMED_EXECUTE_PROMPT_WITHOUT_SETUP,
+    );
   });
 
   test("goes straight to the report when it stopped at the report", async () => {
@@ -2772,6 +2972,7 @@ describe("reviewTargetOf", () => {
       executed: false,
       stopReason: null,
       changedFiles: null,
+      ci: { kind: "none" },
     } as const;
 
     expect(reviewTargetOf({ review })).toBe(review);

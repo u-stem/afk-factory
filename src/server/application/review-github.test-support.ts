@@ -1,6 +1,9 @@
 import type { GithubComments } from "@/server/application/ports/github-comments";
 import type { GithubReplies } from "@/server/application/ports/github-replies";
-import type { PullRequestSnapshot } from "@/server/application/ports/github-review-pull-requests";
+import type {
+  GithubReviewPullRequests,
+  PullRequestSnapshot,
+} from "@/server/application/ports/github-review-pull-requests";
 import type {
   GithubReviewReplies,
   ReplyScan,
@@ -128,12 +131,14 @@ export function createFakeReviewGithub(options: FakeReviewGithubOptions) {
     setStatus: async () => ({ ok: true, value: null }),
   };
 
-  const pullRequests: {
+  const pullRequests: Pick<GithubReviewPullRequests, "readHeadChecks"> & {
     readPullRequest: () => Promise<{
       ok: true;
       value: PullRequestSnapshot;
     }>;
   } = {
+    // 見本の PR には、チェックがない。
+    readHeadChecks: async () => ({ ok: true, value: null }),
     readPullRequest: async () => ({
       ok: true,
       value: {

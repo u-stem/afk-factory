@@ -40,7 +40,12 @@ describe("isReviewPrompt", () => {
       expect(
         isReviewPrompt(
           reviewExecutePrompt(
-            { hasSetup, previousHeadSha: null, checks },
+            {
+              hasSetup,
+              previousHeadSha: null,
+              checks,
+              ci: { kind: "none" },
+            },
             () => "n1",
           ),
         ),

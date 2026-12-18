@@ -1,5 +1,6 @@
 import type { PullRequestTarget } from "@/server/application/ports/pull-request-intake-store";
 import type { ReviewExecution } from "@/server/application/ports/pull-request-review-store";
+import { hasFailedCheck, reviewCiOf } from "@/server/application/review-ci";
 import { judgeReviewLabel } from "@/server/application/review-label";
 import { workTreePath } from "@/server/application/run-paths";
 import { concludeReported } from "@/server/application/run-work-item-conclude";
@@ -88,6 +89,7 @@ const SETUP_FAILED_REASON =
  * 4. PR の先頭のコミットから、手元のブランチと作業のフォルダを作る。信頼しない木として作る(`createWorktree`)。サブモジュールは取り出さない
  *    修正の後の再レビュー(`fix`)は、同意した先頭を書き換えずに、修正の実行が push したコミットにだけ、同意を延ばして方式を決める(`fixConsentedHead`)。延ばすのは、指摘を書いたレビューがコードを動かす方式で、修正の実行が、そのレビューした先頭から始まったときだけである。PR の先頭が、push したコミットと違えば、読むだけになる
  * 5. レビューする範囲の大きさと印を、変更の要約として実行に書く(`readReviewChangeSummary`)。記録するだけで、読めなければ書かず、準備はそのまま進める
+ *    先頭のコミットの CI の結果も、このとき読む(`reviewCiOf`)。頼みに写す。読めなくても、準備は失敗にしない。渡せないものとして頼む
  * 6. 実行の記録(PR の先頭、設定のコミット、方式、きっかけ)を書く。再レビューは、受け取り待ちの印を消し、きっかけになった返信を、この記録に結ぶ(`PullRequestReviewStore.record`)
  * `setup` は、ここでは流さない。コードを動かしてよいと判断した後に、流す。
  *
@@ -166,6 +168,13 @@ export async function prepareReview(flow: RunFlow): Promise<PreparedRun> {
   });
   stop.check();
   if (summary !== undefined) writeReviewChangeSummary(flow, summary);
+  // 先頭のコミットの CI の結果は、頼みに写す。読めなくても、準備は止めない。渡せないものとして頼む。
+  const checks = await deps.reviewPullRequests.readHeadChecks(location.id);
+  stop.check();
+  const ci = reviewCiOf(
+    checks.ok ? (checks.value ?? undefined) : undefined,
+    pinned.headSha,
+  );
   // 修正の後の再レビューには、修正が変えたファイルの一覧を渡す。前のレビューの先頭は、ファクトリーの記録から取る。
   const changedFiles =
     rereview.trigger === "fix" && rereview.previous !== null
@@ -207,6 +216,7 @@ export async function prepareReview(flow: RunFlow): Promise<PreparedRun> {
       executed: false,
       stopReason: null,
       changedFiles,
+      ci,
     },
     usage,
   };
@@ -326,6 +336,8 @@ export function reopenReview(flow: RunFlow): {
       executed: record.executed,
       stopReason: record.stopReason,
       changedFiles: null,
+      // 再開した実行は、準備のときに読んだ CI の結果を、記録に持たない。
+      ci: { kind: "unavailable" },
     },
     base: record.headSha,
   };
@@ -511,6 +523,7 @@ async function execute(
             hasSetup: setup.length > 0,
             previousHeadSha: previousHeadOfFix(context),
             checks: context.config?.checks ?? [],
+            ci: reviewTargetOf(context).ci,
           },
           () => context.deps.ids.generate(),
         ),
@@ -561,6 +574,7 @@ async function writeReport(
           executed: execution.executed,
           stopReason: execution.stopReason,
           previousFindings: previous?.shown ?? null,
+          ciFailed: hasFailedCheck(target.ci),
         },
         nextNonce,
       ),

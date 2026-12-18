@@ -58,6 +58,7 @@ import type { RunRequirementsRepository } from "@/server/application/ports/run-r
 import type { RunSessionRepository } from "@/server/application/ports/run-session-repository";
 import type { WorkItemRepository } from "@/server/application/ports/work-item-repository";
 import type { PullRequestConflicts } from "@/server/application/pull-request-conflicts";
+import type { ReviewCi } from "@/server/application/review-ci";
 import type { RunControl, RunStop } from "@/server/application/run-control";
 import type {
   MergedExtensions,
@@ -245,10 +246,10 @@ export type RunWorkItemDeps = {
     PullRequestIntakeStore,
     "findByWorkItem" | "adoptKeptRelabel"
   >;
-  /** レビューの準備で、PR の今の姿を読み直す。 */
+  /** レビューの準備で、PR の今の姿と、先頭のコミットのチェックを読み直す。 */
   readonly reviewPullRequests: Pick<
     GithubReviewPullRequests,
-    "readPullRequest"
+    "readPullRequest" | "readHeadChecks"
   >;
   /** レビューの実行ごとの記録を、準備で書き、再開で読み、コードを動かしたかを書く。 */
   readonly reviews: PullRequestReviewStore;
@@ -570,6 +571,13 @@ export type ReviewContext = {
    * 再開した実行は、記録に持たないので null で、最初の頼みを作り直すときも、一覧なしで頼む。
    */
   readonly changedFiles: readonly string[] | null;
+  /**
+   * レビューする先頭のコミットの CI の結果。頼みに写す。
+   *
+   * 準備のときに、PR の先頭のコミットのチェックを読んで決める。再開した実行は、記録に持たないので、渡せない(`unavailable`)。
+   * 最初の頼みを作り直すときも、渡せないものとして頼む。
+   */
+  readonly ci: ReviewCi;
 };
 
 /** 1つの実行の、準備で決まった値。手順ごとの関数が受け取る。 */
