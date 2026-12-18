@@ -24,18 +24,20 @@ describe("runCli", () => {
   ])("prints the version for %s", async (_case, argv) => {
     const result = await cli(argv);
 
-    expect([result.code, result.stdout, result.calls]).toEqual([
-      0,
-      "afkctl 1.2.3 (abc1234)\n",
-      [],
-    ]);
+    expect([result.code, result.stdout]).toEqual([0, "afkctl abc1234\n"]);
   });
 
   test("leaves out the commit when there is none", async () => {
     const result = await cli(
       ["--version"],
       {},
-      { version: async () => ({ version: "1.2.3", commit: undefined }) },
+      {
+        version: async () => ({
+          version: "1.2.3",
+          tag: undefined,
+          commit: undefined,
+        }),
+      },
     );
 
     expect(result.stdout).toBe("afkctl 1.2.3\n");

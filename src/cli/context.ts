@@ -82,6 +82,12 @@ export type Context = RenderEnv & {
   readonly api: AfkApi;
   /** 接続先の URL(`parseBaseUrl` を通したもの)。画面の URL を作るのに使う。 */
   readonly baseUrl: string;
+  /**
+   * サーバーを呼んでよいか。サーバーが無くても動くコマンド(`offline`)だけが見る。
+   * 接続先が使えない値のとき(そのときの `baseUrl` は既定の接続先で、利用者が書いたものではない)と、
+   * `--version` と `-V` で呼んだときは、false になる。
+   */
+  readonly mayCallServer: boolean;
   /** `--json` が付いているか。 */
   readonly json: boolean;
 };

@@ -31,6 +31,7 @@ describe("serverEnv", () => {
       [
         "AFK_FACTORY_DATA_DIR",
         "AFK_FACTORY_NPM_REGISTRY_URL",
+        "AFK_FACTORY_VERSION_OVERRIDE",
         "ALL_PROXY",
         "DATABASE_PATH",
         "HOME",
@@ -77,6 +78,12 @@ describe("serverEnv", () => {
 
   test("points the npm registry at the fake one, not at the one of the parent", () => {
     expect(envOf().AFK_FACTORY_NPM_REGISTRY_URL).toBe(NETWORK.registryUrl);
+  });
+
+  test("gives the server a fixed version, not the one of the checkout", () => {
+    expect(envOf().AFK_FACTORY_VERSION_OVERRIDE).toBe(
+      "v0.2.0@0123456789abcdef0123456789abcdef01234567",
+    );
   });
 
   test.each(["HTTP_PROXY", "HTTPS_PROXY", "ALL_PROXY"])(

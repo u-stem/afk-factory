@@ -153,7 +153,8 @@ describe("bin/afkctl", () => {
       0,
       expect.stringMatching(
         new RegExp(
-          `^afkctl ${version.replaceAll(".", "\\.")}( \\([0-9a-f]{7,40}\\))?\\n$`,
+          // タグとコミット、コミットだけ、git を読めないときの `package.json` の版、のどれか。
+          `^afkctl (v\\d+\\.\\d+\\.\\d+ \\([0-9a-f]{7,40}\\)|[0-9a-f]{7,40}|${version.replaceAll(".", "\\.")})\\n$`,
         ),
       ),
     ]);

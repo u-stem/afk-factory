@@ -450,6 +450,7 @@ function fakeUseCases(overrides: Partial<ApiUseCases> = {}): ApiUseCases {
       fixLimit: 2,
       blocked: [],
       attention: [],
+      version: { commit: null, tag: null },
     }),
     updateFactorySettings: () => ({
       ok: true,
@@ -4888,6 +4889,8 @@ describe("product routes", () => {
   });
 });
 
+const SERVER_COMMIT = "cb88c214e5d7a3b0f1c2d3e4f5a6b7c8d9e0f1a2";
+
 describe("GET /api/factory", () => {
   test("returns the factory state with ISO times", async () => {
     const useCases = fakeUseCases({
@@ -4930,6 +4933,7 @@ describe("GET /api/factory", () => {
             reason: "gh_missing",
           },
         ],
+        version: { commit: SERVER_COMMIT, tag: "v0.2.0" },
       }),
     });
 
@@ -5008,6 +5012,7 @@ describe("GET /api/factory", () => {
             reason: "gh_missing",
           },
         ],
+        version: { commit: SERVER_COMMIT, tag: "v0.2.0" },
       },
     });
   });
@@ -5036,6 +5041,7 @@ describe("GET /api/factory", () => {
         fixLimit: 2,
         blocked: [],
         attention: [],
+        version: { commit: null, tag: null },
       }),
     });
 
@@ -5053,6 +5059,12 @@ describe("GET /api/factory", () => {
     const result = await send(fakeUseCases(), "/api/factory");
 
     expect(result.body).toMatchObject({ usage: null });
+  });
+
+  test("keeps an unknown version as null", async () => {
+    const result = await send(fakeUseCases(), "/api/factory");
+
+    expect(result.body).toMatchObject({ version: { commit: null, tag: null } });
   });
 });
 

@@ -67,3 +67,93 @@ jobs:
           path: node_modules/.cache/test-timings.json
           key: test-timings-${{ runner.os }}-${{ github.run_id }}
       - run: gitleaks git --redact
+
+  # main への push のたびに、GitHub のリリースを1つ作る(docs/development/release.md)。
+  # 仕事は2つの job に分ける。リポジトリのコードと、他人のアクションを動かす job には、書き込みの権限を渡さない。
+  # 上の `concurrency` は、新しい push が来ると、動いている main の実行を取り消す。
+  # 取り消されたコミットには、リリースができない。それでよい。
+  # 次のリリースは、前のコミットではなく前のタグから版を決めるので、その変更も次のリリースに入る。
+
+  # リリースのタグの名前を決める。読むだけで、書き込みの権限はない(既定の contents: read)。
+  # pull request では動かない。フォークの main でも動かない。
+  plan:
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && !github.event.repository.fork
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    outputs:
+      tag: ${{ steps.plan.outputs.tag }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # 前のタグからの変更を読むため、履歴とタグをすべて取る。
+          fetch-depth: 0
+          persist-credentials: false
+
+      # mise.toml で固定したバージョンの Bun を入れる。依存は入れない(bun install はしない)。
+      - uses: jdx/mise-action@3277a0f272901982804abc53abd93520db809be4 # v5.4.0
+
+      # リリースの版を決める。規則は tools/release/ にある。
+      # すでにタグがあるコミットは、そのタグを返す。別のコミットに同じ名前のタグがあれば、ここで失敗する。
+      # 読むコミットは、Actions が入れる環境変数 GITHUB_SHA(push では github.sha と同じ)である。
+      # --no-install は、ランナーで Bun にパッケージを取りに行かせないため。tools/release/ は、パッケージを読まない。
+      - id: plan
+        run: bun --no-install tools/release/main.ts
+
+  # リリースを作る。リポジトリのコードも、アクションも動かさない。ランナーに入っている gh だけを使う。
+  # 受け取ったタグとコミットは、gh に渡す前に、形を確かめ直す。
+  release:
+    needs: [check, plan]
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && !github.event.repository.fork
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - name: Create the release
+        run: |
+          set -euo pipefail
+          if ! [[ $TAG =~ ^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]]; then
+            echo "The tag is not vX.Y.Z: $TAG" >&2
+            exit 1
+          fi
+          if ! [[ $SHA =~ ^[0-9a-f]{40}$ ]]; then
+            echo "The commit is not a full commit id: $SHA" >&2
+            exit 1
+          fi
+          # gh release create の --target は、タグがまだないときの、新しいタグの置き場所である。
+          # タグがすでにあれば、無視される。そのため、先にタグの指すコミットを確かめ、このコミットでなければ失敗する。
+          # タグだけがあって、リリースがない場合も、この確かめを通る。
+          # タグの参照を、名前の完全な一致で読む。ないときは HTTP 404 が返る。
+          # コミットを読む入口(commits/<名前>)は、ないときに HTTP 422 を返すので使わない。
+          # 人が注釈つきのタグを付けていれば、タグのオブジェクトの ID が返り、ここで食い違って失敗する。
+          # 標準出力(コミットの ID)と標準エラー(失敗の文、警告)は、混ぜずに別々に受ける。
+          # 「ない」と読むのは、gh が失敗の文に書く HTTP の状態コードが 404 のときだけである。それ以外の失敗は、標準エラーを書いて失敗する。
+          error=$(mktemp)
+          trap 'rm -f "$error"' EXIT
+          status_pattern='\(HTTP ([0-9]{3})\)'
+          if found=$(gh api "repos/$GH_REPO/git/ref/tags/$TAG" --jq .object.sha 2> "$error"); then
+            if [[ $found != "$SHA" ]]; then
+              echo "The tag $TAG points at $found, not at $SHA." >&2
+              exit 1
+            fi
+          else
+            status=
+            if [[ $(< "$error") =~ $status_pattern ]]; then
+              status=${BASH_REMATCH[1]}
+            fi
+            if [[ $status != 404 ]]; then
+              echo "Could not look up the tag $TAG:" >&2
+              cat "$error" >&2
+              exit 1
+            fi
+          fi
+          if gh release view "$TAG" > /dev/null 2>&1; then
+            echo "The release $TAG already exists."
+          else
+            gh release create "$TAG" --target "$SHA" --title "$TAG" --generate-notes
+          fi
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ needs.plan.outputs.tag }}
+          SHA: ${{ github.sha }}

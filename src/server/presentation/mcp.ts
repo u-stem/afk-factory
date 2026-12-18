@@ -348,6 +348,7 @@ function toFactoryResult(
         ? null
         : new Date(factory.usageLimitEndsAtMs).toISOString(),
     attention: factory.attention,
+    version: { commit: factory.version.commit, tag: factory.version.tag },
   };
 }
 
@@ -613,7 +614,7 @@ function registerTools(
     "get_factory_status",
     {
       title: "Get factory status",
-      description: `Get the state of the factory: whether auto-run is on, whether the factory is working (a run is in progress), why the factory is idle, how many items wait for review or are paused, when a usage limit ends, and the items that need the user's attention. ${USER_WRITTEN}`,
+      description: `Get the state of the factory: whether auto-run is on, whether the factory is working (a run is in progress), why the factory is idle, how many items wait for review or are paused, when a usage limit ends, the items that need the user's attention, and the version of the running server (the release tag that points at its commit, if any, and the commit). ${USER_WRITTEN}`,
       outputSchema: factoryStatus,
       annotations: READ_ONLY,
     },

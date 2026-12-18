@@ -74,5 +74,7 @@ export function toFactoryResponse(factory: Awaited<ReturnType<GetFactory>>) {
     fixLimit: factory.fixLimit,
     blocked: factory.blocked,
     attention: factory.attention,
+    // 動いているサーバーの版。画面と `afkctl version` が示す。コミットは、画面と端末が短く切って書く。
+    version: { commit: factory.version.commit, tag: factory.version.tag },
   };
 }

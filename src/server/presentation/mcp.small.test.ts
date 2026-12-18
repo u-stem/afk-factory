@@ -420,6 +420,10 @@ const FACTORY: Factory = {
       newComments: 2,
     },
   ],
+  version: {
+    commit: "cb88c214e5d7a3b0f1c2d3e4f5a6b7c8d9e0f1a2",
+    tag: "v0.2.0",
+  },
 };
 
 // 呼ばれたユースケースを `calls` に残す。結果は、成功を返すのを既定にし、上書きできる。
@@ -2976,6 +2980,10 @@ describe("tools/call: results", () => {
       gateReviewCount: 0,
       usageLimitEndsAt: "2026-12-07T12:00:00.000Z",
       attention: FACTORY.attention,
+      version: {
+        commit: "cb88c214e5d7a3b0f1c2d3e4f5a6b7c8d9e0f1a2",
+        tag: "v0.2.0",
+      },
     });
   });
 

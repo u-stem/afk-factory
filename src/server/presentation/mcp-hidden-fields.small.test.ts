@@ -192,6 +192,7 @@ const FACTORY = toFactoryResponse({
   fixLimit: 2,
   blocked: [],
   attention: [],
+  version: { commit: null, tag: null },
 });
 
 const PRODUCT = toProductSummaryResponse({

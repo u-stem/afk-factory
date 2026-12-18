@@ -328,6 +328,10 @@ export const factoryStatus = z.object({
   gateReviewCount: count,
   usageLimitEndsAt: isoTime.nullable(),
   attention: z.array(attention),
+  version: z.object({
+    commit: z.string().nullable(),
+    tag: z.string().nullable(),
+  }),
 });
 
 /** プロダクトの一覧。 */

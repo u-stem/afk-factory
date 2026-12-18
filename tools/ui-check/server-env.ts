@@ -1,10 +1,14 @@
 import { join } from "node:path";
 
+import { VERSION_OVERRIDE_VARIABLE } from "@/server/infrastructure/git/version-override";
 import { REGISTRY_URL_VARIABLE } from "@/server/infrastructure/npm/registry-url";
 
 // サーバーに写す、ui-check を動かした環境の変数。
 // ほかの変数(利用者のトークンや、afk-factory の設定)は渡さない。サーバーと偽物が、利用者のものに触れないため。
 const PASSED_VARIABLES = ["PATH", "HOME", "USER", "LANG", "TMPDIR", "SHELL"];
+
+// 設定の画面の隅に出る、サーバーの版。撮るたびに画面が変わらないよう、チェックアウトの git を読ませず、決まった値を渡す。
+const FIXED_VERSION = `v0.2.0@${"0123456789abcdef".repeat(2)}01234567`;
 
 /**
  * 使い捨ての置き場を指す、サーバーの環境変数を作る。
@@ -44,6 +48,8 @@ export function serverEnv(
     AFK_FACTORY_DATA_DIR: join(root, "data"),
     // ログインのフォルダ(`CLAUDE_CONFIG_DIR`)を、利用者のデータの置き場から外す。設定画面のログインのコマンドにも、この場所が出る。
     XDG_DATA_HOME: join(root, "xdg"),
+    // サーバーの版は、手元のチェックアウトの状態に頼らず、決まった値にする。
+    [VERSION_OVERRIDE_VARIABLE]: FIXED_VERSION,
     // 本物の claude、gh、git より先に、偽物を見つけさせる。
     PATH: `${fakesBin}:${parent.PATH ?? ""}`,
     // npm のレジストリは、手元の偽物に向ける。足した依存の確かめが、本物のレジストリに出ないため。
