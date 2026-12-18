@@ -1,0 +1,236 @@
+/**
+ * W: 見張りの配線。
+ *
+ * サーバーの見張りの表(`runnerWatchers`)と、設定を切り替えたときの「すぐ流す」呼び出しは、
+ * どのコールバックも `() => void` なので、取り違えても型検査を通る。
+ * 取り出した表の小さなテストでは、取り違えを見つけられないので、本物のサーバーの、偽の gh への問い合わせで確かめる。
+ * - 起動の直後: PR の取り込み、マージ後の見張り、改善案の回が、間隔(60秒、24時間)を待たずに動く
+ * - 設定の切り替えの直後: Issue の取り込み、PR のレビュー、マージした PR の監査が、それぞれの回を、間隔(5分、1時間)を待たずに流す
+ * どの行も、その行だけが出す問い合わせか、記録で確かめる。別の行の問い合わせが、まぎれ込んでも通らない。
+ */
+
+import type { IsolatedServer } from "@e2e/isolated-server";
+import { callLogPath } from "@tools/ui-check/fake-gh";
+import { STOP_ITEMS } from "@tools/ui-check/stop-fixtures";
+import { z } from "zod";
+
+import { expect, pipelineTest } from "./fixtures";
+import {
+  addWorkItem,
+  listItems,
+  patchSettings,
+  readItem,
+  readRecords,
+  registerProduct,
+} from "./support";
+
+const test = pipelineTest({ showcase: false, startsWork: true });
+
+test.describe.configure({ timeout: 240_000 });
+
+// 準備の段が揃うまで待つ時間。
+const STEP_MS = 60_000;
+
+// 間隔(60秒以上)を待たずに動くことを確かめる時間。回が間隔で動いたと見まがわないよう、間隔よりずっと短くする。
+const SOON_MS = 10_000;
+
+const callSchema = z.object({ call: z.string() });
+
+// 偽の gh が受けた呼び出しの名前を、受けた順に読む。
+async function calls(server: IsolatedServer): Promise<string[]> {
+  const records = await readRecords(callLogPath(server.fakes.ghState));
+  return records.map((record) => callSchema.parse(record).call);
+}
+
+// 問い合わせの記録が、増えなくなるのを待つ。回が終わる前に、「この問い合わせは来ない」と決めないため。
+async function waitForQuiet(server: IsolatedServer): Promise<void> {
+  let last = -1;
+  await expect
+    .poll(
+      async () => {
+        const count = (await calls(server)).length;
+        const quiet = count === last;
+        last = count;
+        return quiet;
+      },
+      { timeout: SOON_MS, intervals: [700] },
+    )
+    .toBe(true);
+}
+
+// 作業項目を、追加元ごとに数える。
+async function countBySource(url: string, source: string): Promise<number> {
+  return (await listItems(url)).filter((item) => item.source === source).length;
+}
+
+test("the rounds of the watchers run right after boot and right after their setting is switched on", async ({
+  factory,
+}) => {
+  const { fakes } = factory;
+  const pullRequestFile = (number: number) => `${fakes.ghState}/pr-${number}`;
+  let productId = "";
+
+  await test.step("two pull requests go into review, one is merged and its checks pass", async () => {
+    await patchSettings(factory.url, { autoRun: true, reviewBacklogLimit: 20 });
+    productId = await registerProduct(factory.url, "Watched", [
+      "acme/store-web",
+      "acme/store-api",
+    ]);
+    const ids: string[] = [];
+    for (const title of [
+      "Add a stock count",
+      "Add a price filter",
+      "Add a sort order",
+    ]) {
+      ids.push(
+        await addWorkItem(factory.url, {
+          title,
+          kind: "feature",
+          description: "A change that reaches review.",
+          productId,
+          repository: "acme/store-web",
+        }),
+      );
+    }
+    await expect
+      .poll(
+        async () =>
+          (await Promise.all(ids.map((id) => readItem(factory.url, id)))).map(
+            (item) => item.status,
+          ),
+        { timeout: STEP_MS },
+      )
+      .toEqual(["in_review", "in_review", "in_review"]);
+    // 1つめは、チェックが通ったマージ、2つめは、チェックが終わらないマージにする。3つめは、確認待ちのままにする。
+    await Bun.write(pullRequestFile(1), "MERGED");
+    await Bun.write(pullRequestFile(2), "MERGED_PENDING");
+    await patchSettings(factory.url, { autoRun: false });
+    // 取り込みと、マージのコミットの確かめは、起動の直後の回で行う。取り込みが先なので、2回起こす。
+    await factory.restart();
+    await expect
+      .poll(
+        async () =>
+          (await Promise.all(ids.map((id) => readItem(factory.url, id)))).map(
+            (item) => item.status,
+          ),
+        { timeout: STEP_MS },
+      )
+      .toEqual(["merge_checking", "merge_checking", "in_review"]);
+    await factory.restart();
+    await expect
+      .poll(
+        async () =>
+          (await Promise.all(ids.map((id) => readItem(factory.url, id)))).map(
+            (item) => item.status,
+          ),
+        { timeout: STEP_MS },
+      )
+      .toEqual(["done", "merge_checking", "in_review"]);
+  });
+
+  await test.step("three items fail in the same way", async () => {
+    // 同じ失敗が3回繰り返されると、改善案の回が、保留の項目を足す。足すのは、次の起動の直後の回である。
+    // この段は、約18秒かかる。起動の直後に自動進行を入れると、最初の着手が、15秒ごとの回まで遅れるため。
+    // 着手の見張り(`watchStart`)は、前の回が動いている間の頼みを覚えない(`createWatcher`)。
+    // 起動の直後の着手の回が動いている間に自動進行を入れると、その頼みが捨てられる。
+    await patchSettings(factory.url, { autoRun: true });
+    const ids: string[] = [];
+    for (const description of ["The first.", "The second.", "The third."]) {
+      ids.push(
+        await addWorkItem(factory.url, {
+          // この題の項目は、偽の claude が、直しを始める前に、検証が通らない失敗で止まる。
+          title: STOP_ITEMS.checksRepeat.title,
+          kind: "feature",
+          description,
+          productId,
+          repository: "acme/store-api",
+        }),
+      );
+    }
+    await expect
+      .poll(
+        async () =>
+          (await Promise.all(ids.map((id) => readItem(factory.url, id)))).map(
+            (item) => item.status,
+          ),
+        { timeout: STEP_MS },
+      )
+      .toEqual(["awaiting_input", "awaiting_input", "awaiting_input"]);
+    await patchSettings(factory.url, { autoRun: false });
+    expect(await countBySource(factory.url, "improvement")).toBe(0);
+  });
+
+  await test.step("boot runs the rounds of the pull requests, the merged pull requests and the improvements", async () => {
+    const before = (await calls(factory)).length;
+    await factory.restart();
+    await expect
+      .poll(async () => (await calls(factory)).slice(before), {
+        timeout: SOON_MS,
+      })
+      .toEqual(
+        expect.arrayContaining([
+          "isPullRequestStateBatchQuery",
+          "isMergeChecksQuery",
+        ]),
+      );
+    await expect
+      .poll(() => countBySource(factory.url, "improvement"), {
+        timeout: SOON_MS,
+      })
+      .toBe(1);
+    // 設定が切れている回は、回が流れても、GitHub に問い合わせる前に戻る。ここで確かめるのは、その決まりだけである。
+    // 切れている回が、起動の回にまぎれ込んだことは、確かめられない。配線の取り違えは、次の2つの段が確かめる。
+    const asked = (await calls(factory)).slice(before);
+    expect(asked).not.toContain("isIssuesQuery");
+    expect(asked).not.toContain("isPullRequestsQuery");
+  });
+
+  await test.step("switching on the pull request review runs its round at once", async () => {
+    const before = (await calls(factory)).length;
+    await patchSettings(factory.url, { pullRequestReview: true });
+    await expect
+      .poll(async () => (await calls(factory)).slice(before), {
+        timeout: SOON_MS,
+      })
+      .toContain("isPullRequestsQuery");
+    await waitForQuiet(factory);
+  });
+
+  await test.step("switching on the Issue intake runs its round at once and not the review round", async () => {
+    // PR のレビューが入っているので、PR のレビューの回が余分に流れれば、問い合わせとして記録に残る。
+    const before = (await calls(factory)).length;
+    await patchSettings(factory.url, { issueIntake: true });
+    await expect
+      .poll(async () => (await calls(factory)).slice(before), {
+        timeout: SOON_MS,
+      })
+      .toContain("isIssuesQuery");
+    await waitForQuiet(factory);
+    expect((await calls(factory)).slice(before)).not.toContain(
+      "isPullRequestsQuery",
+    );
+  });
+
+  await test.step("switching the pull request review on again runs its round at once and not the Issue round", async () => {
+    // Issue の取り込みが入っているので、Issue の回が余分に流れれば、問い合わせとして記録に残る。
+    await patchSettings(factory.url, { pullRequestReview: false });
+    await waitForQuiet(factory);
+    const before = (await calls(factory)).length;
+    await patchSettings(factory.url, { pullRequestReview: true });
+    await expect
+      .poll(async () => (await calls(factory)).slice(before), {
+        timeout: SOON_MS,
+      })
+      .toContain("isPullRequestsQuery");
+    await waitForQuiet(factory);
+    expect((await calls(factory)).slice(before)).not.toContain("isIssuesQuery");
+  });
+
+  await test.step("switching on the audit of merged pull requests adds an audit item at once", async () => {
+    expect(await countBySource(factory.url, "audit")).toBe(0);
+    await patchSettings(factory.url, { mergedAudit: true });
+    await expect
+      .poll(() => countBySource(factory.url, "audit"), { timeout: SOON_MS })
+      .toBe(1);
+  });
+});

@@ -14,12 +14,16 @@
  */
 
 import { Database } from "bun:sqlite";
-import { existsSync, readdirSync, rmSync } from "node:fs";
 import { mkdir, mkdtemp, rm, stat } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { parseArgs } from "node:util";
 
+import { assertIsolatedLogin } from "@tools/e2e-support/login";
+import {
+  assertSleepersStopped,
+  killSleepers,
+} from "@tools/e2e-support/sleepers";
 import { enterHeavyRun } from "@tools/run-queue/heavy-run";
 
 import { ACCENT_STORAGE_KEY } from "@/client/lib/accent";
@@ -39,7 +43,7 @@ import {
   startNetworkGuard,
 } from "./fake-registry";
 import { type Fakes, writeFakes } from "./fakes";
-import { assertIsolatedLogin, seedAndRun } from "./flow";
+import { seedAndRun } from "./flow";
 import { parseFlowOnly } from "./flow-only";
 import {
   allRects,
@@ -132,9 +136,6 @@ const NEXT_FRAMES = `new Promise((resolve) =>
   requestAnimationFrame(() => requestAnimationFrame(() => resolve(true))),
 )`;
 
-// サーバーを止めた後に、眠っていた偽の claude と偽の caffeinate が消えるのを待つ時間。
-const SLEEPER_STOP_MS = 5_000;
-
 function heightFor(width: number): number {
   return width <= 480 ? 844 : 800;
 }
@@ -150,90 +151,6 @@ function startServer(env: Record<string, string>): Promise<Server> {
     stopServer = stop;
     serverExited = exited;
   });
-}
-
-// 眠っている偽物。起動のたびに、自分の pid を名前にしたファイルを `folder` に置く。
-type Sleeper = { readonly name: string; readonly folder: string };
-
-function sleepers(fakes: Fakes): readonly Sleeper[] {
-  return [
-    { name: "claude", folder: join(fakes.claudeState, "sleeping") },
-    { name: "caffeinate", folder: fakes.caffeinateState },
-  ];
-}
-
-// 眠っている偽物が書いた pid。
-function sleepingPids(sleeper: Sleeper): number[] {
-  return existsSync(sleeper.folder)
-    ? readdirSync(sleeper.folder).map(Number)
-    : [];
-}
-
-function isAlive(pid: number): boolean {
-  try {
-    process.kill(pid, 0);
-    return true;
-  } catch {
-    return false;
-  }
-}
-
-/**
- * サーバーを止めた後に、眠っていた偽の claude と偽の caffeinate が残っていないことを確かめる。
- *
- * サーバーは、エージェントと caffeinate をプロセスグループごと止める。その止め方が効いているかを、ここで確かめる。
- * どちらも、見本の流れの中で一度は起動しているはず。1つも起動していなければ、確かめられないので失敗にする。
- */
-async function assertSleepersStopped(fakes: Fakes): Promise<void> {
-  for (const sleeper of sleepers(fakes)) {
-    const pids = sleepingPids(sleeper);
-    if (pids.length === 0) {
-      throw new Error(`No fake ${sleeper.name} was left running`);
-    }
-    const deadline = performance.now() + SLEEPER_STOP_MS;
-    while (pids.some(isAlive) && performance.now() < deadline) {
-      await Bun.sleep(100);
-    }
-    const alive = pids.filter(isAlive);
-    if (alive.length > 0) {
-      throw new Error(
-        `Fake ${sleeper.name} outlived the server: ${alive.join(", ")}`,
-      );
-    }
-    for (const pid of pids) forgetSleeper(sleeper, pid);
-  }
-}
-
-// 眠っている偽物が書いた pid のファイルを消す。止まったと確かめた pid にだけ使う。
-// 消しておくと、後で同じ pid が別のプロセスに使われても、そこへシグナルを送らない。
-function forgetSleeper(sleeper: Sleeper, pid: number): void {
-  rmSync(join(sleeper.folder, String(pid)), { force: true });
-}
-
-// 失敗で抜けたときに、残った偽の claude と偽の caffeinate をプロセスグループごと止める。
-// シグナルは、まだ生きている pid にだけ送る。止まったと確かめた pid は、ファイルを消す。
-async function killSleepers(fakes: Fakes): Promise<void> {
-  const found = sleepers(fakes).flatMap((sleeper) =>
-    sleepingPids(sleeper).map((pid) => ({ sleeper, pid })),
-  );
-  for (const { pid } of found) {
-    if (!isAlive(pid)) continue;
-    try {
-      process.kill(-pid, "SIGKILL");
-    } catch {
-      // 確かめた後に止まっていれば、止める相手がいないだけなので無視する。
-    }
-  }
-  const deadline = performance.now() + SLEEPER_STOP_MS;
-  while (
-    found.some(({ pid }) => isAlive(pid)) &&
-    performance.now() < deadline
-  ) {
-    await Bun.sleep(100);
-  }
-  for (const { sleeper, pid } of found) {
-    if (!isAlive(pid)) forgetSleeper(sleeper, pid);
-  }
 }
 
 async function withTimeout<T>(promise: Promise<T>, label: string): Promise<T> {

@@ -1304,19 +1304,21 @@
 - 状態は、DB を直接書き換えずに、サーバーの着手、検証、PR の作成と取り込みを通して作る
 - 構成は、次のとおりである
 
-| ファイル                        | 役割                                             |
-| ------------------------------- | ------------------------------------------------ |
-| `tools/ui-check/seed.ts`        | 見本のプロダクトと作業項目                       |
-| `tools/ui-check/origins.ts`     | 見本のリポジトリの origin（bare リポジトリ）     |
-| `tools/ui-check/api.ts`         | 流れが API を呼ぶ、型付きのクライアント          |
-| `tools/ui-check/flow.ts`        | 登録、実行、起動し直しの流れと、各状態を待つ処理 |
-| `tools/ui-check/fakes.ts`       | 偽の `caffeinate` と `git` の包みの書き出し      |
-| `tools/ui-check/fake-claude.ts` | 偽の `claude`                                    |
-| `tools/ui-check/fake-gh.ts`     | 偽の `gh`                                        |
-| `tools/ui-check/openers.ts`     | 撮る前の決まった操作（ダイアログを開く）         |
+| ファイル                        | 役割                                               |
+| ------------------------------- | -------------------------------------------------- |
+| `tools/ui-check/seed.ts`        | 見本のプロダクトと作業項目                         |
+| `tools/ui-check/origins.ts`     | 見本のリポジトリの origin（bare リポジトリ）       |
+| `tools/e2e-support/api.ts`      | 流れが API を呼ぶ、型付きのクライアント            |
+| `tools/ui-check/flow.ts`        | 登録、実行、起動し直しの流れと、各状態を待つ処理   |
+| `tools/ui-check/fakes.ts`       | 偽の `caffeinate` と `git` の包みの書き出し        |
+| `tools/ui-check/fake-claude.ts` | 偽の `claude`                                      |
+| `tools/ui-check/fake-gh.ts`     | 偽の `gh`                                          |
+| `tools/ui-check/openers.ts`     | 撮る前の決まった操作（ダイアログを開く）           |
+| `tools/e2e-support/login.ts`    | 偽のログインを使っていることの確かめ（e2e と共有） |
+| `tools/e2e-support/sleepers.ts` | 眠る偽物が止まったことの確かめ（e2e と共有）       |
 
 - 流れが API を呼ぶ道は、型で本物につながっている
-  - `tools/ui-check/api.ts` が、`AppType`（Hono RPC）から導いたクライアントを作る
+  - `tools/e2e-support/api.ts` が、`AppType`（Hono RPC）から導いたクライアントを作る
   - ルートの名前、リクエストの本文、応答の項目が変わると、型検査（`bunx tsc --noEmit`）が落ちる
   - 応答の状態は `expectStatus` で確かめる
     - ルートにない状態を頼むと、型検査が落ちる

@@ -3,14 +3,19 @@
  *
  * ui-check と同じ作り方で起動する。使い捨ての DB、データの置き場、ログインのフォルダ、偽の claude、gh と git の包み、
  * 偽の npm のレジストリ、外への通信の見張りである(`tools/ui-check/`)。
- * DB には、`bun preview` と同じ見本(`tools/showcase/`)を書く。見本の流れ(パイプライン)は流さない。
+ * 既定では、DB に、`bun preview` と同じ見本(`tools/showcase/`)を書く。見本の流れ(パイプライン)は流さない。
  * 自動実行は既定の切のままで、着手も起きない。
+ *
+ * 状態を変えるテスト(`e2e/pipeline/`)は、見本を書かずに、自分だけのサーバーを起こす。
+ * 本物の origin(bare リポジトリ)と、偽の gh の置き場を持ち、サーバーのプロセスを、同じ DB のまま止めて起こし直せる。
  */
 
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
+import { assertIsolatedLogin } from "@tools/e2e-support/login";
+import { killSleepers } from "@tools/e2e-support/sleepers";
 import {
   buildShowcaseInChild,
   type BuiltShowcase,
@@ -20,34 +25,77 @@ import {
   startFakeRegistry,
   startNetworkGuard,
 } from "@tools/ui-check/fake-registry";
-import { writeFakes } from "@tools/ui-check/fakes";
-import { assertIsolatedLogin } from "@tools/ui-check/flow";
+import { type Fakes, writeFakes } from "@tools/ui-check/fakes";
 import { createOrigins } from "@tools/ui-check/origins";
 import { serverEnv } from "@tools/ui-check/server-env";
-import { startServerProcess } from "@tools/ui-check/server-process";
+import {
+  type Server,
+  type SpawnedServer,
+  startServerProcess,
+} from "@tools/ui-check/server-process";
 
 const REPO_ROOT = join(import.meta.dir, "..");
 
+/** 起動のしかた。 */
+export type IsolatedServerOptions = {
+  /**
+   * DB に見本を書くか。省くと書く。
+   * false なら、空の DB で起こす。見本のパスは持たない。
+   */
+  readonly showcase?: boolean;
+  /**
+   * テストが、着手する(エージェントを動かす)か。省くと、動かさない。
+   * true なら、サーバーが着手の前に動かす gitleaks が、PATH にあることを、起こす前に確かめる。
+   */
+  readonly startsWork?: boolean;
+};
+
+/** サーバーのプロセスを止める合図。SIGKILL は、後片付けをさせずに落とす。 */
+export type StopSignal = "SIGTERM" | "SIGKILL";
+
 /** 起動した隔離サーバー。 */
 export type IsolatedServer = {
-  /** `http://127.0.0.1:<port>/` の形の URL。サーバーは、この Host 以外の要求を断る。 */
+  /** `http://127.0.0.1:<port>/` の形の URL。サーバーは、この Host 以外の要求を断る。起こし直すと変わる。 */
   readonly url: string;
-  /** 見本で開ける画面のパス。見本に足したものから導かれる。 */
+  /** 見本で開ける画面のパス。見本に足したものから導かれる。見本を書かなければ空。 */
   readonly paths: BuiltShowcase["paths"];
+  /** 使い捨ての置き場。DB、データの置き場、偽物は、この中にある。 */
+  readonly root: string;
+  /** サーバーが使う DB のファイル。 */
+  readonly databasePath: string;
+  /** 書き出した偽物と、その置き場(偽の gh の記録、origin、眠っている偽物の pid)。 */
+  readonly fakes: Fakes;
+  /** 外への通信の見張りに届いた通信の、最初の行。届いた順。 */
+  readonly outsideRequests: () => readonly string[];
+  /**
+   * サーバーのプロセスだけを止める。偽物と一時フォルダは、残す。
+   *
+   * SIGTERM は、サーバーが子をプロセスグループごと止めて終わるのを待つ。SIGKILL は、後片付けをさせずに落とし、終わるのを待つ。
+   */
+  readonly stopProcess: (signal?: StopSignal) => Promise<void>;
+  /** 止めたサーバーを、同じ DB と置き場で起こし直す。 */
+  readonly startProcess: () => Promise<string>;
+  /** SIGTERM で止めてから、起こし直す。 */
+  readonly restart: () => Promise<string>;
   /** サーバーと偽物と一時フォルダを片付ける。外へ出ようとした通信があれば、片付けた後に投げる。 */
   readonly stop: () => Promise<void>;
 };
 
 /**
- * 見本を書いた、隔離したサーバーを1つ起動する。
+ * 隔離したサーバーを1つ起動する。
  *
+ * @param options 起動のしかた。省くと、見本を書き、着手しない。
  * @returns 起動したサーバー。起動に失敗したときは、起こしたものを片付けて投げる。
  */
-export async function startIsolatedServer(): Promise<IsolatedServer> {
+export async function startIsolatedServer(
+  options: IsolatedServerOptions = {},
+): Promise<IsolatedServer> {
+  const { showcase: writesShowcase = true, startsWork = false } = options;
   const root = await mkdtemp(join(tmpdir(), "afk-e2e-"));
   const stops: Array<() => Promise<void>> = [];
   // 外への通信の見張り。片付けの後に確かめる。
   let outside: (() => void) | undefined;
+  let fakes: Fakes | undefined;
   let stopping: Promise<void> | undefined;
   // 何度呼んでも、片付けは1回だけ行う。起動の失敗の後の呼び出しも、これを通る。
   const stop = () => {
@@ -58,6 +106,14 @@ export async function startIsolatedServer(): Promise<IsolatedServer> {
       for (const step of stops.toReversed()) {
         try {
           await step();
+        } catch (error) {
+          failures.push(error);
+        }
+      }
+      // 止められなかった偽の claude と偽の caffeinate が残らないようにする。
+      if (fakes !== undefined) {
+        try {
+          await killSleepers(fakes);
         } catch (error) {
           failures.push(error);
         }
@@ -79,25 +135,85 @@ export async function startIsolatedServer(): Promise<IsolatedServer> {
     const realGit = Bun.which("git");
     if (realGit === null) throw new Error("git is not on the PATH");
     // 見本は、子のプロセスで、いつも今のコードで作る。DB は `serverEnv` が指す場所に置く。
-    const showcase = await buildShowcaseInChild(root, REPO_ROOT);
-    const fakes = await writeFakes(join(root, "fakes"), realGit);
+    const showcase = writesShowcase
+      ? await buildShowcaseInChild(root, REPO_ROOT)
+      : { paths: [] };
+    const written = await writeFakes(join(root, "fakes"), realGit);
+    fakes = written;
     // 偽の gh が、見本のリポジトリを候補に答え、設定の画面の確かめが通るよう、origin を置く。
-    await createOrigins(fakes);
+    await createOrigins(written);
     const registry = startFakeRegistry();
     stops.push(registry.stop);
     const guard = await startNetworkGuard();
     stops.push(guard.stop);
     outside = () => assertNoOutsideRequests(guard);
-    const env = serverEnv(root, fakes.bin, process.env, {
+    const env = serverEnv(root, written.bin, process.env, {
       registryUrl: registry.url,
       guardUrl: guard.url,
     });
-    const server = await startServerProcess(env, REPO_ROOT, ({ stop }) => {
-      stops.push(stop);
+    // サーバーは gitleaks を PATH から探し、見つからなければ着手しない。待ちきれずに時間切れになる前に、理由を出して止める。
+    if (
+      startsWork &&
+      Bun.which("gitleaks", { PATH: env.PATH ?? "" }) === null
+    ) {
+      throw new Error("gitleaks is not on the PATH");
+    }
+    const databasePath = env.DATABASE_PATH;
+    if (databasePath === undefined) throw new Error("DATABASE_PATH is not set");
+
+    // 起こしたプロセス。起動の途中で止められても残さないよう、起こした直後に覚える。
+    let spawned: SpawnedServer | undefined;
+    let current: Server | undefined;
+    stops.push(async () => {
+      await spawned?.stop();
     });
+    const startProcess = async () => {
+      if (current !== undefined || spawned !== undefined) {
+        throw new Error("The server is already running");
+      }
+      try {
+        current = await startServerProcess(env, REPO_ROOT, (started) => {
+          spawned = started;
+        });
+      } catch (error) {
+        spawned = undefined;
+        throw error;
+      }
+      return current.url;
+    };
+    const stopProcess = async (signal: StopSignal = "SIGTERM") => {
+      const running = current;
+      if (running === undefined) throw new Error("The server is not running");
+      if (signal === "SIGKILL") {
+        running.kill("SIGKILL");
+        await running.exited;
+      } else {
+        await running.stop();
+      }
+      current = undefined;
+      spawned = undefined;
+    };
+    const url = await startProcess();
     // 偽の claude のログインと、使い捨てのログインのフォルダを使っていることを確かめる。
-    await assertIsolatedLogin(server.url, root);
-    return { url: server.url, paths: showcase.paths, stop };
+    await assertIsolatedLogin(url, root);
+    return {
+      get url() {
+        if (current === undefined) throw new Error("The server is not running");
+        return current.url;
+      },
+      paths: showcase.paths,
+      root,
+      databasePath,
+      fakes: written,
+      outsideRequests: () => guard.attempts,
+      stopProcess,
+      startProcess,
+      restart: async () => {
+        await stopProcess();
+        return startProcess();
+      },
+      stop,
+    };
   } catch (error) {
     await stop().catch(() => {});
     throw error;

@@ -98,8 +98,8 @@ jobs:
         with:
           persist-credentials: false
 
-      # mise.toml で固定したバージョンの Bun を使うために入れる。gh と gitleaks も入るが、このジョブでは使わない。
-      # 自動実行は切のままで着手が起きず、サーバーは gitleaks がなくても起動する(src/server/main.ts)。
+      # mise.toml で固定したバージョンの Bun を使うために入れる。gh も入るが、このジョブでは使わない(偽の gh を使う)。
+      # gitleaks は使う。パイプラインのテスト(e2e/pipeline/)は着手するので、サーバーが PATH から探す(src/server/main.ts)。
       - uses: jdx/mise-action@3277a0f272901982804abc53abd93520db809be4 # v5.4.0
 
       - run: bun install --frozen-lockfile

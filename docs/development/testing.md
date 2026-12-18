@@ -255,7 +255,7 @@ CI の job `check` は `bun ui-check` を流さないので、型とテストで
 流れの全体は、job `flow` が `bun ui-check --flow-only` で流す。
 
 - 流れが API を呼ぶ道は、型で結ぶ
-  - `tools/ui-check/api.ts` が、`AppType` から導いたクライアントを作る
+  - `tools/e2e-support/api.ts` が、`AppType` から導いたクライアントを作る
   - ルートの名前、本文、応答の項目が変わると、型検査が落ちる
 - 偽の `gh` は、問い合わせの文を、本物の文との完全一致で見分ける
   - 文は、本物のアダプター（`src/server/infrastructure/gh/`）が export する
