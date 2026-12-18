@@ -172,7 +172,7 @@ export async function runCommandResult(
     resolve("stopped");
   };
   const timer = setTimeout(stop, options.timeoutMs);
-  const untrack = options.registry?.track(stop);
+  const untrack = options.registry?.track(stop, child.pid);
   options.signal?.addEventListener("abort", stop, { once: true });
   if (options.signal?.aborted === true) stop();
   try {

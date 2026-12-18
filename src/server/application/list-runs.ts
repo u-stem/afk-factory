@@ -4,6 +4,7 @@ import type {
 } from "@/server/application/finding-fix-progress";
 import type { FixRereviewWaits } from "@/server/application/fix-rereview-waits";
 import { redoableGateOf } from "@/server/application/gate-document-records";
+import type { StopResumes } from "@/server/application/paused-runs";
 import type { ChangeRequestRepository } from "@/server/application/ports/change-request-repository";
 import type { Clock } from "@/server/application/ports/clock";
 import type { FactorySettingsRepository } from "@/server/application/ports/factory-settings-repository";
@@ -58,6 +59,7 @@ import {
   REVIEW_DRAFT_WATCH_MS,
   type ReviewPostRequestStanding,
 } from "@/server/domain/review-post";
+import type { StopResumeState } from "@/server/domain/run";
 import {
   claudeCodeVersionsOf,
   hasModelMismatch,
@@ -99,6 +101,11 @@ type ListedFixRereview =
 
 export type ListedRun = Run & {
   readonly prClosed: boolean;
+  /**
+   * ファクトリーが止まった後に、ファクトリーが自分で再開するか(`StopResumeState`)。
+   * `will_resume` のとき、画面と `afkctl` と MCP は、利用者に再開を求めず、自動で再開すると伝える。`gave_up` のとき、自動では再開しなかったと伝える。
+   */
+  readonly stopResume: StopResumeState;
   readonly noCommitEnding: NoCommitEnding | null;
   readonly changeRequest: {
     readonly entries: readonly ChangeRequestEntry[];
@@ -213,7 +220,7 @@ export type ListRuns = (workItemId: string) => readonly ListedRun[] | undefined;
  * 設計の門で止めた実行には、要件のやり直しを頼めるときの、承認した要件の指紋(`requirementsRedoDigestAtDesign`)も添える。画面が、設計の確認に、要件からやり直す操作を出すため。
  * 入力待ちの止まりは、止まった実行(`inputRequest`)と、続きの実行(`continuesInputRequest`)に添える。画面と `afkctl` が、止まった回の印と、続きの回が受けた補足を出すため。
  *
- * @param deps 実行の保存先と、修正依頼の保存先と、返信の投稿の記録と、レビューの投稿の記録と、指摘を渡す判断と、修正の後の再レビューの判断と、起動の記録と、設定と、入力待ちの止まりの保存先と、作業項目の保存先と、時計。作業項目の保存先は、項目があるかを確かめるのに使う。
+ * @param deps 実行の保存先と、修正依頼の保存先と、返信の投稿の記録と、レビューの投稿の記録と、指摘を渡す判断と、修正の後の再レビューの判断と、起動の記録と、設定と、入力待ちの止まりの保存先と、作業項目の保存先と、止まった後に自分で再開する実行と、時計。作業項目の保存先は、項目があるかを確かめるのに使う。
  * @returns 作業項目の実行を、新しい順に返す関数。作業項目がないか、削除してあれば `undefined` を返す。
  */
 export function createListRuns(deps: {
@@ -256,6 +263,8 @@ export function createListRuns(deps: {
   readonly settings: Pick<FactorySettingsRepository, "get">;
   readonly inputRequests: Pick<InputRequestRepository, "listByWorkItem">;
   readonly workItems: Pick<WorkItemRepository, "findById">;
+  /** ファクトリーが止まった後に、自分で再開する実行。画面が、再開を求めない文を出すのに使う。 */
+  readonly stopResumes: StopResumes;
   readonly clock: Clock;
 }): ListRuns {
   return (workItemId) => {
@@ -300,6 +309,7 @@ export function createListRuns(deps: {
       ),
     );
     const listed = deps.runs.listByWorkItem(workItemId);
+    const resuming = deps.stopResumes();
     // 人が投稿を頼める候補。頼みを受ける側と、同じ関数と同じ候補で決める。
     const candidate = deps.reviewPosts.findRequestable(workItemId);
     const standing = requestStandingOf(candidate, deps.settings.get());
@@ -327,6 +337,7 @@ export function createListRuns(deps: {
       return {
         ...run,
         prClosed: closed.has(run.id),
+        stopResume: resuming.get(run.id) ?? "none",
         reviewPost:
           reviewed === undefined
             ? null

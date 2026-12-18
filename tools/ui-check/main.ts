@@ -66,6 +66,7 @@ import { formatServeReport, parseServeMode } from "./serve-mode";
 import { serverEnv } from "./server-env";
 import { settle, unsettledReport } from "./settle";
 import { seedStatsHistoryAt } from "./stats-fixtures";
+import { seedStoppedItemAt } from "./stopped-fixtures";
 
 const REPO_ROOT = join(import.meta.dir, "..", "..");
 
@@ -682,6 +683,11 @@ try {
     readonly productId: string;
     readonly repository: string;
   }) => seedAuditableItemAt(databasePath, new Date(), target);
+  const seedStoppedItem = (target: {
+    readonly id: string;
+    readonly productId: string;
+    readonly repository: string;
+  }) => seedStoppedItemAt(databasePath, new Date(), target);
   const chooseRoutedPattern = (
     workItemId: string,
     choice: Parameters<typeof chooseRoutedPatternAt>[2],
@@ -697,6 +703,7 @@ try {
       seedAuditHistory,
       seedStatsHistory,
       seedAuditableItem,
+      seedStoppedItem,
       chooseRoutedPattern,
     });
     // 見本の流れで、外へ出ようとした通信があれば、見本を使わせずに失敗にする。
@@ -735,6 +742,7 @@ try {
           seedAuditHistory,
           seedStatsHistory,
           seedAuditableItem,
+          seedStoppedItem,
           chooseRoutedPattern,
         });
         url = result.url;

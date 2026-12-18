@@ -2,6 +2,7 @@ import { describe, expect, test } from "bun:test";
 
 import { marksOf } from "@/server/application/change-request-marks.test-support";
 import { createGetFactory } from "@/server/application/get-factory";
+import { toPausedRuns } from "@/server/application/paused-run.test-support";
 import type { RateLimitInfo } from "@/server/application/ports/agent-runner";
 import type { PostMergeCheck } from "@/server/application/ports/post-merge-watch-store";
 import type { HeldRequest } from "@/server/application/ports/reply-post-store";
@@ -259,7 +260,7 @@ function setUp(options: Options = {}) {
     },
     runs: {
       findRunning: () => options.running,
-      listPaused: () => [...(options.pausedRuns ?? [])],
+      listPaused: () => toPausedRuns(options.pausedRuns ?? []),
       listFailedRevisionsInReview: () => options.failedRevisions ?? [],
       listAnsweredRevisionsInReview: () => options.answeredRevisions ?? [],
       listInReview: () => options.inReviewRuns ?? [],

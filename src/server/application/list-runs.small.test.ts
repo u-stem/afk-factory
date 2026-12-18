@@ -25,6 +25,7 @@ import type { PrePrReview } from "@/server/domain/pre-pr-review";
 import type { ReviewReport } from "@/server/domain/pull-request-review";
 import type { RunRequirements } from "@/server/domain/requirements";
 import { REVIEW_DRAFT_WATCH_MS } from "@/server/domain/review-post";
+import type { StopResumeState } from "@/server/domain/run";
 import type { RunLaunch } from "@/server/domain/run-launch";
 import type { WorkItem } from "@/server/domain/work-item";
 
@@ -170,6 +171,7 @@ function listRuns(
   runs: readonly Run[] = [RUN],
   candidate?: PostableReview,
   threadResolves: ReadonlyMap<string, readonly ThreadResolve[]> = new Map(),
+  stopResumeStates: ReadonlyMap<string, StopResumeState> = new Map(),
 ) {
   return createListRuns({
     runs: {
@@ -197,6 +199,7 @@ function listRuns(
     settings: { get: () => ({ ...DEFAULT_FACTORY_SETTINGS, ...settings }) },
     inputRequests: { listByWorkItem: () => stops },
     workItems: { findById: (id) => (id === "item-1" ? item : undefined) },
+    stopResumes: () => stopResumeStates,
     clock: { now: () => NOW },
   });
 }
@@ -239,6 +242,7 @@ describe("createListRuns and the findings that were handed off", () => {
       settings: { get: () => DEFAULT_FACTORY_SETTINGS },
       inputRequests: { listByWorkItem: () => [] },
       workItems: { findById: () => ITEM },
+      stopResumes: () => new Map(),
       clock: { now: () => NOW },
     });
   }
@@ -421,6 +425,7 @@ describe("createListRuns and the requirements", () => {
       settings: { get: () => DEFAULT_FACTORY_SETTINGS },
       inputRequests: { listByWorkItem: () => [] },
       workItems: { findById: () => ITEM },
+      stopResumes: () => new Map(),
       clock: { now: () => NOW },
     })("item-1");
   }
@@ -487,6 +492,7 @@ describe("createListRuns", () => {
       {
         ...RUN,
         prClosed: false,
+        stopResume: "none",
         noCommitEnding: null,
         changeRequest: null,
         inputRequest: null,
@@ -539,10 +545,41 @@ describe("createListRuns", () => {
       settings: { get: () => DEFAULT_FACTORY_SETTINGS },
       inputRequests: { listByWorkItem: () => [] },
       workItems: { findById: () => ITEM },
+      stopResumes: () => new Map(),
       clock: { now: () => NOW },
     });
 
     expect(list("item-1")).toEqual([]);
+  });
+
+  test.each<StopResumeState>(["will_resume", "gave_up"])(
+    "says what the factory does with a run that stopped with it (%s)",
+    (state) => {
+      expect(
+        listRuns(
+          [],
+          [],
+          new Map(),
+          [],
+          [],
+          new Map(),
+          {},
+          new Map(),
+          new Map(),
+          ITEM,
+          [RUN],
+          undefined,
+          new Map(),
+          new Map([[RUN.id, state]]),
+        )("item-1")?.map((run) => run.stopResume),
+      ).toEqual([state]);
+    },
+  );
+
+  test("says none for the other runs", () => {
+    expect(listRuns()("item-1")?.map((run) => run.stopResume)).toEqual([
+      "none",
+    ]);
   });
 
   test("returns undefined for a work item that is missing or deleted", () => {
@@ -1228,6 +1265,7 @@ describe("createListRuns and the pre-PR reviews", () => {
       settings: { get: () => DEFAULT_FACTORY_SETTINGS },
       inputRequests: { listByWorkItem: () => [] },
       workItems: { findById: () => ITEM },
+      stopResumes: () => new Map(),
       clock: { now: () => NOW },
     })("item-1");
   }
@@ -1289,6 +1327,7 @@ describe("createListRuns and the launches of the agent", () => {
       settings: { get: () => DEFAULT_FACTORY_SETTINGS },
       inputRequests: { listByWorkItem: () => [] },
       workItems: { findById: () => ITEM },
+      stopResumes: () => new Map(),
       clock: { now: () => NOW },
     })("item-1");
   }
@@ -1401,6 +1440,7 @@ describe("createListRuns and the design", () => {
       settings: { get: () => DEFAULT_FACTORY_SETTINGS },
       inputRequests: { listByWorkItem: () => [] },
       workItems: { findById: () => ITEM },
+      stopResumes: () => new Map(),
       clock: { now: () => NOW },
     })("item-1");
   }
@@ -1511,6 +1551,7 @@ describe("createListRuns and the redo of the design", () => {
       settings: { get: () => DEFAULT_FACTORY_SETTINGS },
       inputRequests: { listByWorkItem: () => [] },
       workItems: { findById: () => ITEM },
+      stopResumes: () => new Map(),
       clock: { now: () => NOW },
     })("item-1");
   }
@@ -1663,6 +1704,7 @@ describe("createListRuns and the redo of the requirements at the gate of the des
       settings: { get: () => DEFAULT_FACTORY_SETTINGS },
       inputRequests: { listByWorkItem: () => [] },
       workItems: { findById: () => ITEM },
+      stopResumes: () => new Map(),
       clock: { now: () => NOW },
     })("item-1");
   }

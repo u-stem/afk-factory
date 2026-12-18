@@ -22,6 +22,7 @@ function runSummary(overrides: Partial<RunSummary> = {}): RunSummary {
     activeMs: 8 * 60_000,
     pausedMs: 0,
     resumesAt: null,
+    stopResume: "none",
     originRunId: null,
     ...overrides,
   };

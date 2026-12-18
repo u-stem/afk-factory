@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test";
 
+import { toPausedRuns } from "@/server/application/paused-run.test-support";
 import type {
   AgentOutcome,
   AgentRequest,
@@ -227,7 +228,7 @@ function setup(options: Setup = {}) {
         calls.recorded.push(info);
       },
     },
-    runs: { listPaused: () => options.paused ?? [] },
+    runs: { listPaused: () => toPausedRuns(options.paused ?? []) },
     workItems: { findById: () => PAUSED_ITEM },
     settings: {
       get: () => ({ ...DEFAULT_FACTORY_SETTINGS, ...options.settings }),

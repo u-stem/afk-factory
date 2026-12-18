@@ -46,6 +46,7 @@ export function createListFinishedWorkItems(deps: {
         postMergeProblem: null,
         inputState: null,
         findingFixWait: null,
+        stopResume: "none",
       })),
       hasMore: rows.length > limit,
     };

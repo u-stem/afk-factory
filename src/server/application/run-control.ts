@@ -53,6 +53,7 @@ export type RunControl = {
    * 止めた流れも含めて、`end` を呼んでいない流れが1つでもあるか。
    *
    * 止めた流れは、git の clone のように合図を受けない手順を終えるまで動き続ける。その間に次の項目を始めないため、着手の確かめが見る。
+   * 流れの集まりを評価し直しの間で共有すると(`runFlowsIn`)、前の評価の止めた流れも含める。
    */
   hasActive(): boolean;
   /** 実行の流れに止める合図を出す。流れがないか、止められない区間の途中なら、何もしない。 */
@@ -73,12 +74,45 @@ type Flow = {
 };
 
 /**
+ * 動いている実行の流れの集まり。
+ *
+ * 開発中の評価し直しをまたいで残すため、`RunControl` の外に出してある(`runFlowsIn`)。
+ */
+export type RunFlows = Set<Flow>;
+
+// 値が実行の流れの集まりか。中身は、この関数だけが足すので、集まりかどうかだけを見る。
+function isRunFlows(value: unknown): value is RunFlows {
+  return value instanceof Set;
+}
+
+/**
+ * 実行の流れの集まりを、`holder` の `slot` から読む。なければ作って置く。
+ *
+ * `bun --hot` は `main.ts` を評価し直すが、`globalThis` は残る。評価ごとに `RunControl` を作り直しても、
+ * 前の評価の流れが、止める合図の後も、同じプロセスの中で抜けるまで動き続けることを、新しい評価が見られるようにする。
+ * 前の評価の子のプロセスは、その評価の登録(`ProcessRegistry`)が止めるので、ここが守るのは、子ではなく、流れ自身が worktree に触れる間である。
+ * 新しい評価の `hasActive` が、その流れが抜けるまで true を返し、同じ worktree への再開を控える。
+ *
+ * @param holder 集まりを置く場所。サーバーは `globalThis` を渡す。
+ * @param slot 置く場所の鍵。
+ */
+export function runFlowsIn(holder: object, slot: symbol): RunFlows {
+  const existing: unknown = Reflect.get(holder, slot);
+  if (isRunFlows(existing)) return existing;
+  const created: RunFlows = new Set();
+  Reflect.set(holder, slot, created);
+  return created;
+}
+
+/**
  * 空の `RunControl` を作る。
  *
+ * `stopAll` で閉じるのは、この `RunControl` だけである。流れの集まりを共有しても、新しい評価は閉じない。
+ *
+ * @param flows 動いている流れの集まり。評価し直しをまたいで共有するときだけ渡す(`runFlowsIn`)。省くと、空の集まりを作る。
  * @returns サーバーに1つだけ作り、実行の流れ、一時停止、中止、着手に同じものを渡す。
  */
-export function createRunControl(): RunControl {
-  const flows = new Set<Flow>();
+export function createRunControl(flows: RunFlows = new Set()): RunControl {
   const flowsOf = (runId: string) =>
     [...flows].filter((flow) => flow.runId === runId);
   let closed = false;

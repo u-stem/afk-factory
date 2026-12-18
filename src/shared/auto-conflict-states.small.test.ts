@@ -43,6 +43,7 @@ const RUN = {
   activeMs: 0,
   pausedMs: 0,
   resumesAt: null,
+  stopResume: "none",
 } as const;
 
 // 状態から、一覧の行の PR の後ろの文と、知らせの帯と、衝突の知らせを、既にある関数で決める。

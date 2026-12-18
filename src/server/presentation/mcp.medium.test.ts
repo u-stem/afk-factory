@@ -196,6 +196,7 @@ beforeEach(async () => {
       blocks,
       conflicts: pullRequestConflicts,
       issues: createSqliteIssueIntakeStore(db, () => {}),
+      stopResumes: () => new Map(),
     }),
     listFinishedWorkItems: createListFinishedWorkItems({
       repository,
@@ -244,6 +245,7 @@ beforeEach(async () => {
       }),
       inputRequests: createSqliteInputRequestRepository(db),
       workItems: repository,
+      stopResumes: () => new Map(),
       clock: systemClock,
     }),
     updateWorkItem: createUpdateWorkItem({

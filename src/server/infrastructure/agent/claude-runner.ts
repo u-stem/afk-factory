@@ -337,7 +337,10 @@ async function runClaude(
     () => interrupt({ kind: "timed_out" }),
     request.timeoutMs,
   );
-  const untrack = options.registry?.track(() => interrupt({ kind: "stopped" }));
+  const untrack = options.registry?.track(
+    () => interrupt({ kind: "stopped" }),
+    child.pid,
+  );
   // 利用者の一時停止と中止で止める。止めた流れは結果を使わないので、止まり方は `stopped` でよい。
   const onAbort = () => interrupt({ kind: "stopped" });
   request.signal.addEventListener("abort", onAbort, { once: true });

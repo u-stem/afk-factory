@@ -190,6 +190,14 @@ export type Run = NewRun & {
   readonly risk: RiskAssessment | null;
 };
 
+/**
+ * 一時停止の実行。ファクトリーが止まった後に、ファクトリーが自分で再開した回数を添える。
+ *
+ * 回数は、状態の履歴の理由 `factory_stopped_resume` の行から数える(`MAX_AUTO_RESUMES_AFTER_STOP`)。
+ * 一時停止の実行を読む `listPaused` だけが添える。
+ */
+export type PausedRun = Run & { readonly autoResumes: number };
+
 /** PR を作った実行と、その作業項目。 */
 export type PullRequestCreation = {
   readonly runId: string;
@@ -280,8 +288,11 @@ export interface RunRepository {
   /** 結果が `running` の実行を、すべて開始の古い順に返す。開始の時刻が同じなら ID の順にする。 */
   listRunning(): readonly Run[];
 
-  /** 結果が `paused` の実行を、開始の古い順に返す。開始の時刻が同じなら ID の順にする。 */
-  listPaused(): readonly Run[];
+  /**
+   * 結果が `paused` の実行を、開始の古い順に返す。開始の時刻が同じなら ID の順にする。
+   * 実行ごとに、止まった後の自動の再開の回数(`autoResumes`)を添える。
+   */
+  listPaused(): readonly PausedRun[];
 
   /**
    * 終わった実行(終わった時刻のある実行)を、終わった時刻の新しい順に最大 `limit` 件返す。時刻が同じなら、ID の大きい順にする。
