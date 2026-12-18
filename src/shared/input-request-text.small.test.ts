@@ -1,11 +1,9 @@
 import { describe, expect, test } from "bun:test";
 
 import {
-  flagCount,
   INPUT_REQUEST_TEXTS,
   inputFactRows,
   type InputFacts,
-  omittedCountOf,
 } from "@/shared/input-request-text";
 
 const FACTS: InputFacts = {
@@ -512,30 +510,49 @@ describe("inputFactRows with informativeOnly", () => {
   });
 });
 
-describe("omittedCountOf", () => {
-  test("reads the number of paths that were left out", () => {
-    expect(omittedCountOf("ほか22件")).toBe(22);
-  });
-
-  test("gives nothing for a path", () => {
-    expect(omittedCountOf("src/a.ts")).toBeNull();
-  });
-
-  test("gives nothing for a line that only starts like the omitted one", () => {
-    expect(omittedCountOf("ほか22件です")).toBeNull();
-  });
-});
-
-describe("flagCount", () => {
-  test("counts the paths of a flag", () => {
-    expect(flagCount(["a.ts", "b.ts"])).toBe(2);
-  });
+describe("the paths of a flag that were left out", () => {
+  const flagsOf = (flags: NonNullable<InputFacts["reviewFlags"]>) =>
+    rowOf("人の確認が要る変更", { ...FACTS, reviewFlags: flags })?.flags;
 
   test("counts the paths that were left out as well", () => {
-    expect(flagCount(["a.ts", "b.ts", "ほか3件"])).toBe(5);
+    expect(
+      flagsOf([{ reason: "r", paths: ["a.ts", "b.ts"], omitted: 3 }])?.[0]
+        ?.count,
+    ).toBe(5);
   });
 
-  test("counts nothing for a flag without paths", () => {
-    expect(flagCount([])).toBe(0);
+  test("says how many paths were left out", () => {
+    expect(
+      flagsOf([{ reason: "r", paths: ["a.ts"], omitted: 3 }])?.[0]?.more,
+    ).toBe("ほか3件");
+  });
+
+  test("has no line about the left out paths when none were", () => {
+    expect(
+      flagsOf([{ reason: "r", paths: ["a.ts"], omitted: 0 }])?.[0],
+    ).toEqual({ reason: "r", paths: ["a.ts"], count: 1 });
+  });
+
+  test("keeps a path that is named like the line about the left out paths", () => {
+    expect(
+      flagsOf([{ reason: "r", paths: ["a.ts", "ほか3件"], omitted: 0 }])?.[0]
+        ?.count,
+    ).toBe(2);
+  });
+
+  test("reads the left out paths of a record from before the field, from its last entry", () => {
+    expect(flagsOf([{ reason: "r", paths: ["a.ts", "ほか3件"] }])?.[0]).toEqual(
+      { reason: "r", paths: ["a.ts"], more: "ほか3件", count: 4 },
+    );
+  });
+
+  test("reads a record from before the field that left nothing out as it is", () => {
+    expect(
+      flagsOf([{ reason: "r", paths: ["a.ts", "b.ts"] }])?.[0]?.count,
+    ).toBe(2);
+  });
+
+  test("reads a record from before the field without paths as it is", () => {
+    expect(flagsOf([{ reason: "r", paths: [] }])?.[0]?.count).toBe(0);
   });
 });

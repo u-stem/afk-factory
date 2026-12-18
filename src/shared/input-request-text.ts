@@ -53,6 +53,8 @@ export type InputFactRow = {
   readonly flags?: readonly {
     readonly reason: string;
     readonly paths: readonly string[];
+    /** 上限で省いた分(`ほか2件`)。省かなかったときは持たない。 */
+    readonly more?: string;
     /** 理由に当たるパスの数。止まりに残すとき(`INPUT_REQUEST_LIMITS.paths`)に省いた分も含む。 */
     readonly count: number;
   }[];
@@ -100,28 +102,33 @@ function uncommittedRows(facts: InputFacts): readonly InputFactRow[] {
   ];
 }
 
-// 止まりに残すとき、上限で省いた数は、最後の1つの文(`ほか3件`)として、パスの並びに足してある(`flagsOf`)。
-const OMITTED_ENTRY = /^ほか(\d+)件$/;
+// `omitted` を持つ前の記録は、上限で省いた数を、パスの並びの最後の1つの文(`ほか3件`)として持つ。
+const LEGACY_OMITTED_ENTRY = /^ほか(\d+)件$/;
+
+type StoredFlag = NonNullable<InputFacts["reviewFlags"]>[number];
 
 /**
- * 人の確認が要る変更の、パスの並びの1つが、省いた数を言う文なら、その数を読む。
+ * 人の確認が要る変更の印の1つから、パスの並びと、省いた数を取り出す。
  *
- * @param entry パスの並びの1つ。
- * @returns 省いた数。パスなら null。
- */
-export function omittedCountOf(entry: string): number | null {
-  const found = OMITTED_ENTRY.exec(entry);
-  return found?.[1] === undefined ? null : Number(found[1]);
-}
-
-/**
- * 人の確認が要る変更の、1つの理由に当たるパスの数を数える。省いた分も含む。
+ * `omitted` を持つ印は、そのまま読む。持たない印だけは、旧い記録として、最後のパスが「ほかN件」の文なら、省いた数として読み、並びから外す。
+ * リポジトリのファイルが、同じ名前でも、新しい記録では、数と間違えない。
+ * 旧い記録の読み替えは、`omitted` を持たない止まりが、すべてなくなったら外す。止まりの行は、作業項目を完全に消すまで残る。
  *
- * @param paths 理由ごとのパスの並び。最後に、省いた数の文があることがある。
- * @returns パスの数。
+ * @param flag 止まりに残した、人の確認が要る変更の印の1つ。
+ * @returns 並べるパスと、省いた数。
  */
-export function flagCount(paths: readonly string[]): number {
-  return paths.reduce((sum, entry) => sum + (omittedCountOf(entry) ?? 1), 0);
+function flagPaths(flag: StoredFlag): {
+  readonly paths: readonly string[];
+  readonly omitted: number;
+} {
+  if (flag.omitted !== undefined) {
+    return { paths: flag.paths, omitted: flag.omitted };
+  }
+  const last = flag.paths.at(-1);
+  const found = last === undefined ? null : LEGACY_OMITTED_ENTRY.exec(last);
+  return found?.[1] === undefined
+    ? { paths: flag.paths, omitted: 0 }
+    : { paths: flag.paths.slice(0, -1), omitted: Number(found[1]) };
 }
 
 function flagsRow(facts: InputFacts): InputFactRow {
@@ -132,11 +139,15 @@ function flagsRow(facts: InputFacts): InputFactRow {
   return {
     label,
     text: "",
-    flags: reviewFlags.map((flag) => ({
-      reason: flag.reason,
-      paths: flag.paths,
-      count: flagCount(flag.paths),
-    })),
+    flags: reviewFlags.map((flag) => {
+      const { paths, omitted } = flagPaths(flag);
+      return {
+        reason: flag.reason,
+        paths,
+        ...(omitted === 0 ? {} : { more: `ほか${omitted}件` }),
+        count: paths.length + omitted,
+      };
+    }),
   };
 }
 

@@ -465,7 +465,9 @@ function factPairs(
       (flag) =>
         [
           label(""),
-          { text: `- ${flag.reason}: ${flag.paths.join("、")}` },
+          {
+            text: `- ${flag.reason}: ${[...flag.paths, ...(flag.more === undefined ? [] : [flag.more])].join("、")}`,
+          },
         ] as const,
     ),
   ]);

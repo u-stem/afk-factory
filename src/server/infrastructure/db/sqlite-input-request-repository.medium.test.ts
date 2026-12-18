@@ -139,6 +139,23 @@ describe("stringifyFacts and parseStoredFacts", () => {
     expect([parsed?.fixNotStarted, parsed?.budgetLow]).toEqual([false, false]);
   });
 
+  test("reads back a flag with the number of its paths that were left out", () => {
+    const facts: InputRequestFacts = {
+      ...FACTS,
+      reviewFlags: [{ reason: "r", paths: ["a.ts"], omitted: 3 }],
+    };
+
+    expect(parseStoredFacts(stringifyFacts(facts))).toEqual(facts);
+  });
+
+  test("reads a flag from before that field, which has no such number", () => {
+    const old = { ...FACTS, reviewFlags: [{ reason: "r", paths: ["a.ts"] }] };
+
+    expect(
+      parseStoredFacts(JSON.stringify(old))?.reviewFlags?.[0]?.omitted,
+    ).toBeUndefined();
+  });
+
   test("reads back the facts with no budget limit", () => {
     const facts: InputRequestFacts = { ...FACTS, budgetUsd: null };
 

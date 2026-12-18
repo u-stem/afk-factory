@@ -104,7 +104,7 @@ function FlagItem({
       lead={reason(`${flag.reason}（${flag.count}件）`)}
       labelId={reasonId}
     >
-      <PathList paths={flag.paths} more={undefined} />
+      <PathList paths={flag.paths} more={flag.more} />
     </DisclosedList>
   );
 }

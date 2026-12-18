@@ -52,7 +52,14 @@ const factsSchema = z.strictObject({
     .strictObject({ paths: pathsSchema, omitted: countSchema })
     .nullable(),
   reviewFlags: z
-    .array(z.strictObject({ reason: z.string(), paths: pathsSchema }))
+    .array(
+      z.strictObject({
+        reason: z.string(),
+        paths: pathsSchema,
+        // 省いた数を別の欄に持つ前の記録は、この欄がない。
+        omitted: countSchema.optional(),
+      }),
+    )
     .nullable(),
 });
 

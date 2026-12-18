@@ -388,7 +388,11 @@ describe("gatherFacts", () => {
     const { gather } = setUp({ diff: [entry("package.json")] });
 
     expect((await gather()).reviewFlags).toEqual([
-      { reason: "依存の宣言かロックファイルを変えた", paths: ["package.json"] },
+      {
+        reason: "依存の宣言かロックファイルを変えた",
+        paths: ["package.json"],
+        omitted: 0,
+      },
     ]);
   });
 
@@ -402,6 +406,7 @@ describe("gatherFacts", () => {
       {
         reason: "既存のテストのファイルの行を書き換えたか消した",
         paths: ["src/a.test.ts"],
+        omitted: 0,
       },
     ]);
   });
@@ -435,6 +440,7 @@ describe("gatherFacts", () => {
       {
         reason: "テストのファイルを読めず、飛ばす書き方を確かめていない",
         paths: ["src/a.test.ts"],
+        omitted: 0,
       },
     ]);
   });
@@ -506,10 +512,33 @@ describe("gatherFacts", () => {
     );
     const { gather } = setUp({ diff });
 
-    expect((await gather()).reviewFlags?.[0]?.paths.slice(-2)).toEqual([
-      `.github/workflows/w${INPUT_REQUEST_LIMITS.paths - 1}.yml`,
-      "ほか5件",
-    ]);
+    expect((await gather()).reviewFlags?.[0]?.paths).toHaveLength(
+      INPUT_REQUEST_LIMITS.paths,
+    );
+  });
+
+  test("keeps the number of the paths of a flag that were left out in a field of its own", async () => {
+    const diff = Array.from(
+      { length: INPUT_REQUEST_LIMITS.paths + 5 },
+      (_, index) => entry(`.github/workflows/w${index}.yml`),
+    );
+    const { gather } = setUp({ diff });
+
+    expect((await gather()).reviewFlags?.[0]?.omitted).toBe(5);
+  });
+
+  test("keeps no line about the left out paths among the paths of a flag", async () => {
+    const diff = Array.from(
+      { length: INPUT_REQUEST_LIMITS.paths + 5 },
+      (_, index) => entry(`.github/workflows/w${index}.yml`),
+    );
+    const { gather } = setUp({ diff });
+
+    expect(
+      (await gather()).reviewFlags?.[0]?.paths.some((path) =>
+        path.startsWith("ほか"),
+      ),
+    ).toBe(false);
   });
 
   test("reads the messages of the commits from the commit that the run started from to the head", async () => {
@@ -530,6 +559,7 @@ describe("gatherFacts", () => {
         reason:
           "コミットのメッセージに閉じる語があり、マージすると Issue か PR が閉じる",
         paths: ["#12", "acme/api#3"],
+        omitted: 0,
       },
     ]);
   });
