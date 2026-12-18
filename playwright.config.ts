@@ -11,9 +11,13 @@ export default defineConfig<TestOptions>({
   // `bun test` が `*.spec.ts` を拾うので、`*.e2e.ts` にする。
   testMatch: "**/*.e2e.ts",
   globalSetup: "./e2e/global-setup.ts",
-  // サーバーは、ワーカーごとに1つ起こす。ワーカーを1つにして、サーバーを1つにする。
-  workers: 1,
-  fullyParallel: false,
+  // サーバーと DB は、`globalSetup` が1つ起こし、全ワーカーで共有する。
+  // 今のテストは、画面を開いて読むだけで、状態を変えない。そのため、ワーカーを並べても、互いに影響しない。
+  // CI のランナーは4コアである。手元の測定では、約440のテストが、1つのとき 2.4 分、4つのとき 1 分前後だった。
+  // 状態を変えるテスト(押す、書く)を足すときは、そのテストを別の仕組みに分ける。
+  workers: 4,
+  // ファイル単位ではなく、テスト単位で配る。パスごとのテストが1つのファイルに並ぶため。
+  fullyParallel: true,
   forbidOnly: Boolean(process.env["CI"]),
   // 揺れに早く気づくため、やり直さない。必須にするときに見直す。
   retries: 0,
