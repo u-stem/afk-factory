@@ -1464,19 +1464,20 @@ describe("createExtensionStore", () => {
   });
 
   describe("the settings of every session", () => {
-    test.each([["settings.json"], ["settings.no-hooks.json"]])(
-      "%s turns off the shell commands in skill bodies",
-      async (file) => {
-        const { merged, sha } = await mergedWith({ "README.md": "x" });
+    test.each([
+      ["settings.json"],
+      ["settings.no-hooks.json"],
+      ["settings.deny-tools.json"],
+    ])("%s turns off the shell commands in skill bodies", async (file) => {
+      const { merged, sha } = await mergedWith({ "README.md": "x" });
 
-        await writeExtensions(merged, sha);
+      await writeExtensions(merged, sha);
 
-        expect(JSON.parse(await readText(file))).toHaveProperty(
-          "disableSkillShellExecution",
-          true,
-        );
-      },
-    );
+      expect(JSON.parse(await readText(file))).toHaveProperty(
+        "disableSkillShellExecution",
+        true,
+      );
+    });
 
     test("keeps the shell commands off whatever the settings of the repository say", async () => {
       const { merged, sha } = await mergedWith({
@@ -1575,6 +1576,86 @@ describe("createExtensionStore", () => {
       expect(
         JSON.parse(await readText("settings.no-hooks.json")),
       ).toHaveProperty("disableAllHooks", true);
+    });
+  });
+
+  describe("the settings file for sessions that may not call a tool", () => {
+    // 設定のファイルの、道具の呼び出しの前のフックの定義を読む。
+    async function denyHooks(): Promise<
+      readonly { matcher: string; hooks: readonly { command: string }[] }[]
+    > {
+      return JSON.parse(await readText("settings.deny-tools.json")).hooks
+        .PreToolUse;
+    }
+
+    test("is the settings file plus the hooks", async () => {
+      const { merged, sha } = await mergedWith({
+        ".claude/settings.json": jsonText({ permissions: { deny: ["Read"] } }),
+      });
+
+      await writeExtensions(merged, sha);
+
+      const { hooks: _hooks, ...rest } = JSON.parse(
+        await readText("settings.deny-tools.json"),
+      );
+      expect(rest).toEqual(JSON.parse(await readText("settings.json")));
+    });
+
+    test("has a hook for every tool in front of the call", async () => {
+      const { merged, sha } = await mergedWith({ "README.md": "x" });
+
+      await writeExtensions(merged, sha);
+
+      expect((await denyHooks()).map((group) => group.matcher)).toEqual(["*"]);
+    });
+
+    test("has a hook that denies the call", async () => {
+      const { merged, sha } = await mergedWith({ "README.md": "x" });
+      await writeExtensions(merged, sha);
+      const [command] = (await denyHooks()).flatMap((group) =>
+        group.hooks.map((hook) => hook.command),
+      );
+
+      const out = await new Response(
+        Bun.spawn(["sh", "-c", command ?? ""], { stdout: "pipe" }).stdout,
+      ).text();
+
+      expect(JSON.parse(out).hookSpecificOutput).toMatchObject({
+        hookEventName: "PreToolUse",
+        permissionDecision: "deny",
+      });
+    });
+
+    test("does not carry the hooks of the repository settings", async () => {
+      const { merged, sha } = await mergedWith({
+        ".claude/settings.json": jsonText({
+          hooks: { PreToolUse: [{ matcher: "Bash", hooks: [] }] },
+          permissions: {},
+        }),
+      });
+
+      await writeExtensions(merged, sha);
+
+      expect((await denyHooks()).map((group) => group.matcher)).toEqual(["*"]);
+    });
+
+    test("is not switched to disable the hooks", async () => {
+      const { merged, sha } = await mergedWith({ "README.md": "x" });
+
+      await writeExtensions(merged, sha);
+
+      expect(
+        JSON.parse(await readText("settings.deny-tools.json")),
+      ).not.toHaveProperty("disableAllHooks");
+    });
+
+    test("is covered by findChange", async () => {
+      const { merged, sha } = await mergedWith({ "README.md": "x" });
+      const written = await writeExtensions(merged, sha);
+
+      writeFileSync(join(written.dir, "settings.deny-tools.json"), "{}");
+
+      expect(await written.findChange()).toBe("settings.deny-tools.json");
     });
   });
 
