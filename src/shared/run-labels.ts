@@ -134,7 +134,7 @@ export const START_BLOCKER_LABELS = {
   extension_invalid: "拡張リポジトリの中身が正しくありません",
   investigation_backlog:
     "確認待ちの調査が上限に達しています。結果を確認すると着手します",
-  ci_running: "CI が終わるのを待っています。終わると着手します",
+  ci_running: "CI を待っています（最長30分）",
   not_found: "リポジトリが見つかりません",
   owner_outside: "リポジトリがあなたか所属する組織の下にありません",
   no_push: "リポジトリに push できません",

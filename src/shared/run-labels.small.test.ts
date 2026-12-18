@@ -1015,7 +1015,7 @@ describe("stallReasonText", () => {
     const blocked = item("todo", { startBlocker: "ci_running" });
 
     expect(stallReasonText(blocked, NOW_MS)).toBe(
-      "CI が終わるのを待っています。終わると着手します",
+      "CI を待っています（最長30分）",
     );
   });
 

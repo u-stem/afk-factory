@@ -45,11 +45,14 @@ export type ReviewCiWait = {
    * チェックが1つも報告されていなくても、先頭のコミットを初めて見てから、短い間(`CI_REGISTER_GRACE_MS`)は待つ。push の数秒後に、チェックが付くため。
    * 次のときは、待たない。
    * - チェックが1つも報告されないまま、短い間が過ぎた
-   * - チェックを読めない(PR が見つからない、gh の失敗)。PR が開いていない
    * - 待ち始めてから、上限(`CI_WAIT_CAP_MS`)が過ぎた
+   * - PR が開いていない、PR が見つからない
+   * - チェックを読めず、前の読み出しで待っていなかった(記録がない)
+   * チェックを読めなかったときは、前の答えを続ける。前に待っていて、上限が過ぎていなければ、上限まで待つ。gh の一時の失敗で、すぐ着手しないため。
    * 待ち始めた時刻は、先頭のコミットごとに数える。新しい push で先頭が変われば、数え直す。
-   * 待つ間は、`CI_RECHECK_MS` に1回だけ読む。それより短い間隔の呼び出しは、前の答えを使う。
-   * 上限が過ぎた項目は、先頭が変わらない限り、読み直しても待たない。着手できなかった回の後に、待ち直さないため。
+   * 終わって、また動き出したチェックも、同じ先頭のコミットなら、待ち始めた時刻から数える。上限は、延びない。
+   * 待つ間は、`CI_RECHECK_MS` に1回だけ読む。どの答えも、その間は使い回す。それより短い間隔の呼び出しは、前の答えを使う。
+   * 上限が過ぎた項目は、先頭が変わらない限り、待ち直さない。着手できなかった回の後に、待ち直さないため。
    *
    * @param workItemId レビューの項目の ID。
    * @returns 待つべきなら true。
@@ -70,17 +73,55 @@ export type ReviewCiWait = {
   keepOnly(workItemIds: ReadonlySet<string>): void;
 };
 
-// 項目ごとに覚える、待ちの様子。`expired` は、待つ上限が過ぎたこと。
-// `limitMs` は、待つ長さの上限。チェックが動いているときは `CI_WAIT_CAP_MS`、まだ付いていないときは `CI_REGISTER_GRACE_MS`。
+// 項目ごとに覚える、待ちの様子。
+// `limitMs` は、最後に読んだときの待つ長さの上限。チェックが動いているときは `CI_WAIT_CAP_MS`、まだ付いていないときは `CI_REGISTER_GRACE_MS`、終わっているか読めなかったときは 0。
+// `capped` は、動いているチェックを待つ上限(`CI_WAIT_CAP_MS`)が過ぎたこと。先頭が変わるまで、戻らない。
+// `headSha` は、まだ読めていないとき null。
 type Entry = {
-  readonly limitMs: number;
-  readonly headSha: string;
-  /** 待ち始めた時刻(ミリ秒)。 */
+  readonly headSha: string | null;
+  /** 先頭のコミットを初めて見た時刻(ミリ秒)。 */
   readonly since: number;
-  /** 最後に読んだ時刻(ミリ秒)。 */
+  /** 最後に読んだ時刻(ミリ秒)。読めなかったときも、その時刻。 */
   readonly checkedAt: number;
-  readonly expired: boolean;
+  readonly limitMs: number;
+  readonly capped: boolean;
+  readonly waiting: boolean;
 };
+
+// 時刻から、上限が過ぎたかと、待つべきかを決め直す。
+function aged(entry: Entry, now: number): Entry {
+  const capped =
+    entry.capped ||
+    (entry.limitMs === CI_WAIT_CAP_MS && now - entry.since >= CI_WAIT_CAP_MS);
+  return {
+    ...entry,
+    capped,
+    waiting: !capped && now - entry.since < entry.limitMs,
+  };
+}
+
+// 読めた答えから、記録を決める。先頭のコミットが同じなら、初めて見た時刻と、上限が過ぎたことを引き継ぐ。変わっていれば、数え直す。
+function nextEntry(
+  entry: Entry | undefined,
+  read: HeadChecks,
+  now: number,
+): Entry {
+  const same = entry?.headSha === read.headSha;
+  const progress = ciProgress(read);
+  const limitMs = {
+    running: CI_WAIT_CAP_MS,
+    none: CI_REGISTER_GRACE_MS,
+    finished: 0,
+  }[progress];
+  return {
+    headSha: read.headSha,
+    since: same ? entry.since : now,
+    checkedAt: now,
+    limitMs,
+    capped: same && entry.capped,
+    waiting: false,
+  };
+}
 
 /**
  * レビューの項目が、CI の終わりを待つかを決める記録を作る。
@@ -99,38 +140,34 @@ export function createReviewCiWait(deps: {
     waits: async (workItemId) => {
       const now = deps.clock.now().getTime();
       const entry = entries.get(workItemId);
-      // 読み直す間隔の内は、前の答えを使う。上限が過ぎたかだけを、時刻で確かめ直す。
-      if (
-        entry !== undefined &&
-        !entry.expired &&
-        now - entry.checkedAt < CI_RECHECK_MS
-      ) {
-        const expired = now - entry.since >= entry.limitMs;
-        entries.set(workItemId, { ...entry, expired });
-        return !expired;
+      // 読み直す間隔の内は、どの答えも使い回す。上限が過ぎたかだけを、時刻で確かめ直す。
+      if (entry !== undefined && now - entry.checkedAt < CI_RECHECK_MS) {
+        const next = aged(entry, now);
+        entries.set(workItemId, next);
+        return next.waiting;
       }
       const read = await deps.read(workItemId);
-      const progress =
-        read === undefined || read.state !== "open"
-          ? "finished"
-          : ciProgress(read);
-      if (read === undefined || progress === "finished") {
+      if (read?.state !== undefined && read.state !== "open") {
         entries.delete(workItemId);
         return false;
       }
-      // 先頭のコミットが同じなら、待ち始めた時刻を引き継ぐ。変わっていれば、新しい先頭の待ちを数え直す。
-      const since = entry?.headSha === read.headSha ? entry.since : now;
-      const limitMs =
-        progress === "running" ? CI_WAIT_CAP_MS : CI_REGISTER_GRACE_MS;
-      const expired = now - since >= limitMs;
-      entries.set(workItemId, {
-        headSha: read.headSha,
-        since,
-        checkedAt: now,
-        limitMs,
-        expired,
-      });
-      return !expired;
+      const next = aged(
+        read === undefined
+          ? // 読めなかったときは、前の答えを続ける。前の記録がなければ、待たない。
+            {
+              headSha: null,
+              since: now,
+              limitMs: 0,
+              capped: false,
+              waiting: false,
+              ...entry,
+              checkedAt: now,
+            }
+          : nextEntry(entry, read, now),
+        now,
+      );
+      entries.set(workItemId, next);
+      return next.waiting;
     },
     settle: (workItemId) => {
       entries.delete(workItemId);

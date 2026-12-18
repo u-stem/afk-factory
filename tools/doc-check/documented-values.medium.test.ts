@@ -25,6 +25,7 @@ import {
   PRODUCTION_PORT,
   WORKTREE_PORT_COUNT,
 } from "@/server/infrastructure/listen-port";
+import { START_BLOCKER_LABELS } from "@/shared/run-labels";
 
 // 文書が、コードの値を写して書いた数を、コードの値から作った文と突き合わせる。
 // 文書は、人が読む数をそのまま書く。定数の名前に置き換えない。
@@ -298,7 +299,7 @@ const COPIES: ReadonlyArray<readonly [string, string]> = [
   ["docs/factory/limits.md", `待つ上限は、${ciWaitMinutes}分である`],
   [
     "docs/factory/limits.md",
-    `待つ間は、${ciRecheckMinutes}分に1回だけ、チェックを読み直す`,
+    `チェックは、${ciRecheckMinutes}分に1回だけ読み直す`,
   ],
   ["docs/ui/list.md", `待つ上限（${ciWaitMinutes}分）`],
   [
@@ -338,6 +339,12 @@ describe("the values that documents copy from the code", () => {
       expect(documents.get(path ?? "")).toContain(sentence);
     },
   );
+});
+
+describe("the label of the wait for the CI", () => {
+  test("names the cap of the wait in minutes", () => {
+    expect(START_BLOCKER_LABELS.ci_running).toContain(`最長${ciWaitMinutes}分`);
+  });
 });
 
 describe("the default URL of the CLI", () => {

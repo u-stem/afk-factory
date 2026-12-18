@@ -335,6 +335,170 @@ describe("createReviewCiWait", () => {
   });
 });
 
+describe("createReviewCiWait when reads fail or checks come and go", () => {
+  test("keeps waiting when a read fails while it is still within the cap", async () => {
+    const { wait, advance, answer } = setUp(reading(["in_progress"]));
+    await wait.waits("review-1");
+
+    advance(CI_RECHECK_MS);
+    answer(undefined);
+
+    expect(await wait.waits("review-1")).toBe(true);
+  });
+
+  test("starts when a read fails after the cap has passed", async () => {
+    const { wait, advance, answer } = setUp(reading(["in_progress"]));
+    await wait.waits("review-1");
+
+    advance(CI_WAIT_CAP_MS);
+    answer(undefined);
+
+    expect(await wait.waits("review-1")).toBe(false);
+  });
+
+  test("does not count the cap again after a failed read once it has passed", async () => {
+    const { wait, advance, answer } = setUp(reading(["in_progress"]));
+    await wait.waits("review-1");
+    advance(CI_WAIT_CAP_MS);
+    answer(undefined);
+    await wait.waits("review-1");
+
+    advance(CI_RECHECK_MS);
+    answer(reading(["in_progress"]));
+
+    expect(await wait.waits("review-1")).toBe(false);
+  });
+
+  test("does not wait when a read fails for an item that was not waiting", async () => {
+    const { wait } = setUp(undefined);
+
+    expect(await wait.waits("review-1")).toBe(false);
+  });
+
+  test("does not wait when a read fails after the checks finished", async () => {
+    const { wait, advance, answer } = setUp(reading(["success"]));
+    await wait.waits("review-1");
+
+    advance(CI_RECHECK_MS);
+    answer(undefined);
+
+    expect(await wait.waits("review-1")).toBe(false);
+  });
+
+  test("does not wait again for checks that run again after the cap has passed", async () => {
+    const { wait, advance, answer } = setUp(reading(["in_progress"]));
+    await wait.waits("review-1");
+    advance(CI_WAIT_CAP_MS);
+    await wait.waits("review-1");
+    advance(CI_RECHECK_MS);
+    answer(reading(["success"]));
+    await wait.waits("review-1");
+
+    advance(CI_RECHECK_MS);
+    answer(reading(["in_progress"]));
+
+    expect(await wait.waits("review-1")).toBe(false);
+  });
+
+  test("waits for checks that run again on the same head within the cap", async () => {
+    const { wait, advance, answer } = setUp(reading(["in_progress"]));
+    await wait.waits("review-1");
+    advance(CI_RECHECK_MS);
+    answer(reading(["success"]));
+    await wait.waits("review-1");
+
+    advance(CI_RECHECK_MS);
+    answer(reading(["queued"]));
+
+    expect(await wait.waits("review-1")).toBe(true);
+  });
+
+  test("does not stretch the cap when checks run again on the same head", async () => {
+    const { wait, advance, answer } = setUp(reading(["in_progress"]));
+    await wait.waits("review-1");
+    advance(CI_WAIT_CAP_MS - CI_RECHECK_MS);
+    answer(reading(["success"]));
+    await wait.waits("review-1");
+    advance(CI_RECHECK_MS / 2);
+    answer(reading(["queued"]));
+    await wait.waits("review-1");
+
+    advance(CI_RECHECK_MS);
+
+    expect(await wait.waits("review-1")).toBe(false);
+  });
+
+  test("starts the count again for a new head after a read that failed", async () => {
+    const { wait, advance, answer } = setUp(reading(["in_progress"]));
+    await wait.waits("review-1");
+    advance(CI_WAIT_CAP_MS);
+    answer(undefined);
+    await wait.waits("review-1");
+
+    advance(CI_RECHECK_MS);
+    answer(reading(["queued"], { headSha: HEAD_B }));
+
+    expect(await wait.waits("review-1")).toBe(true);
+  });
+
+  test("forgets an item whose pull request is no longer open", async () => {
+    const { wait, advance, answer } = setUp(reading(["in_progress"]));
+    await wait.waits("review-1");
+    advance(CI_WAIT_CAP_MS);
+    answer(reading(["in_progress"], { state: "merged" }));
+    await wait.waits("review-1");
+
+    advance(CI_RECHECK_MS);
+    answer(reading(["in_progress"]));
+
+    expect(await wait.waits("review-1")).toBe(true);
+  });
+});
+
+describe("createReviewCiWait and the interval of rechecking", () => {
+  test("does not read again within the interval after the checks finished", async () => {
+    const { wait, advance, reads } = setUp(reading(["success"]));
+    await wait.waits("review-1");
+
+    advance(CI_RECHECK_MS - 1);
+    await wait.waits("review-1");
+
+    expect(reads()).toBe(1);
+  });
+
+  test("does not read again within the interval after a failed read", async () => {
+    const { wait, advance, reads } = setUp(undefined);
+    await wait.waits("review-1");
+
+    advance(CI_RECHECK_MS - 1);
+    await wait.waits("review-1");
+
+    expect(reads()).toBe(1);
+  });
+
+  test("does not read again within the interval after the cap has passed", async () => {
+    const { wait, advance, reads } = setUp(reading(["in_progress"]));
+    await wait.waits("review-1");
+    advance(CI_WAIT_CAP_MS);
+    await wait.waits("review-1");
+
+    advance(CI_RECHECK_MS - 1);
+    await wait.waits("review-1");
+
+    expect(reads()).toBe(2);
+  });
+
+  test("answers from the last read for a finished item within the interval", async () => {
+    const { wait, advance, answer } = setUp(reading(["success"]));
+    await wait.waits("review-1");
+
+    advance(CI_RECHECK_MS - 1);
+    answer(reading(["in_progress"]));
+
+    expect(await wait.waits("review-1")).toBe(false);
+  });
+});
+
 describe("createReadHeadChecks", () => {
   const LOCATION: PullRequestTarget = {
     id: "PR_1",
