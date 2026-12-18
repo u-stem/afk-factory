@@ -50,7 +50,11 @@ async function run(_args: unknown, context: Context): Promise<void> {
   const local = await context.io.version();
   // サーバーの行と同じ決まりで書く。タグがあればタグとコミット、なければコミットだけ。
   // git を読めないときだけ、`package.json` の版を出す。その版は、リリースでは変わらないので、動いている版の正ではない。
-  const own = lineOf(local.tag, local.commit) ?? local.version;
+  const own =
+    lineOf(
+      local.tag,
+      local.commit === undefined ? undefined : shortCommit(local.commit),
+    ) ?? local.version;
   println(context, `afkctl ${own}`);
   const server = await readServerVersion(context);
   if (server === undefined) return;
@@ -60,7 +64,7 @@ async function run(_args: unknown, context: Context): Promise<void> {
   );
   if (line === undefined) return;
   println(context, `サーバー ${line}`);
-  // `afkctl` の短いコミットは、`git` が決めた長さで、サーバーのコミットとは長さが合わない。短い方が、長い方の前方に当たるかで比べる。
+  // 形の確かめは、短く切ったコミットも受けるので、長さが揃うとは限らない。短い方が、長い方の前方に当たるかで比べる。
   if (
     local.commit !== undefined &&
     server.commit !== undefined &&
