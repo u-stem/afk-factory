@@ -178,6 +178,8 @@ Claude に、消す操作として伝わります。
   - 種別 `investigation`（調査）は、設定のファイルを求めません
 - 確認待ちの調査が上限に達していると、待機中の調査の `startBlocker` が `investigation_backlog` になります
   - 理由は、[docs/factory/limits.md](../factory/limits.md) の「確認待ちの調査の上限」にあります
+- PR の先頭のコミットの CI が終わっていないと、待機中のレビューの `startBlocker` が `ci_running` になります
+  - 理由は、[docs/factory/limits.md](../factory/limits.md) の「レビューの CI の待ち」にあります
 - 入力待ちの項目の状態は、`awaiting_input` で返ります
   - 答えを待つ止まりの数は、`get_factory_status` の `awaitingInputCount` で読めます
   - 止まりの中身は、MCP の入口に返しません（下の「返さないもの」）
