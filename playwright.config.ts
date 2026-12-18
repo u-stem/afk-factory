@@ -13,7 +13,8 @@ export default defineConfig({
   workers: 1,
   fullyParallel: false,
   forbidOnly: Boolean(process.env["CI"]),
-  retries: process.env["CI"] ? 1 : 0,
+  // 揺れに早く気づくため、やり直さない。必須にするときに見直す。
+  retries: 0,
   reporter: process.env["CI"]
     ? [["list"], ["html", { open: "never" }]]
     : "list",

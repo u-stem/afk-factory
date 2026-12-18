@@ -1,7 +1,11 @@
 import { expect, test } from "./fixtures";
 
-test("the root page shows a heading and raises no errors", async ({ page }) => {
+test("the root page lands on the work items screen", async ({ page }) => {
   await page.goto("/");
 
-  await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+  // `/` は、人の出番があれば要対応へ、なければ自動へ移る。空の DB なので、どちらでもよい。
+  await expect(page).toHaveURL(/\/(attention|auto)$/);
+  await expect(
+    page.getByRole("heading", { level: 1, name: "作業項目" }),
+  ).toBeVisible();
 });

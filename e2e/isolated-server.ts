@@ -16,6 +16,7 @@ import {
   startNetworkGuard,
 } from "@tools/ui-check/fake-registry";
 import { writeFakes } from "@tools/ui-check/fakes";
+import { assertIsolatedLogin } from "@tools/ui-check/flow";
 import { serverEnv } from "@tools/ui-check/server-env";
 import { startServerProcess } from "@tools/ui-check/server-process";
 
@@ -37,10 +38,34 @@ export type IsolatedServer = {
 export async function startIsolatedServer(): Promise<IsolatedServer> {
   const root = await mkdtemp(join(tmpdir(), "afk-e2e-"));
   const stops: Array<() => Promise<void>> = [];
-  const stop = async () => {
-    // 起こした順の逆に止める。サーバーを先に止めて、偽のレジストリと見張りが後に残らないようにする。
-    for (const step of stops.toReversed()) await step();
-    await rm(root, { recursive: true, force: true });
+  // 外への通信の見張り。片付けの後に確かめる。
+  let outside: (() => void) | undefined;
+  let stopping: Promise<void> | undefined;
+  // 何度呼んでも、片付けは1回だけ行う。起動の失敗の後の呼び出しも、これを通る。
+  const stop = () => {
+    stopping ??= (async () => {
+      const failures: unknown[] = [];
+      // 起こした順の逆に止める。サーバーを先に止めて、偽のレジストリと見張りが後に残らないようにする。
+      // 1つが失敗しても、残りと一時フォルダの削除は続ける。
+      for (const step of stops.toReversed()) {
+        try {
+          await step();
+        } catch (error) {
+          failures.push(error);
+        }
+      }
+      await rm(root, { recursive: true, force: true });
+      // 見張りの確かめは、片付けた後に行う。通信があれば、撮影のときと同じく失敗にする。
+      try {
+        outside?.();
+      } catch (error) {
+        failures.push(error);
+      }
+      if (failures.length > 0) {
+        throw new AggregateError(failures, "Failed to stop the e2e server");
+      }
+    })();
+    return stopping;
   };
   try {
     const realGit = Bun.which("git");
@@ -49,10 +74,8 @@ export async function startIsolatedServer(): Promise<IsolatedServer> {
     const registry = startFakeRegistry();
     stops.push(registry.stop);
     const guard = await startNetworkGuard();
-    stops.push(async () => {
-      await guard.stop();
-      assertNoOutsideRequests(guard);
-    });
+    stops.push(guard.stop);
+    outside = () => assertNoOutsideRequests(guard);
     const env = serverEnv(root, fakes.bin, process.env, {
       registryUrl: registry.url,
       guardUrl: guard.url,
@@ -60,9 +83,11 @@ export async function startIsolatedServer(): Promise<IsolatedServer> {
     const server = await startServerProcess(env, REPO_ROOT, ({ stop }) => {
       stops.push(stop);
     });
+    // 偽の claude のログインと、使い捨てのログインのフォルダを使っていることを確かめる。
+    await assertIsolatedLogin(server.url, root);
     return { url: server.url, stop };
   } catch (error) {
-    await stop();
+    await stop().catch(() => {});
     throw error;
   }
 }
