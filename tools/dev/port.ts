@@ -4,11 +4,32 @@
 
 import {
   DEVELOPMENT_PORT,
+  PRODUCTION_PORT,
   WORKTREE_PORT_COUNT,
 } from "@/server/infrastructure/listen-port";
 
 const FIRST_WORKTREE_PORT = DEVELOPMENT_PORT + 1;
 const LAST_WORKTREE_PORT = FIRST_WORKTREE_PORT + WORKTREE_PORT_COUNT - 1;
+
+/**
+ * 本物のファクトリーが使うポートの範囲。本番から、開発と worktree の開発サーバーの最後までを含む。
+ *
+ * 見本のサーバーをここに置くと、本物と取り違えて、人だけの操作を押してしまう。
+ * 見本を開くサーバー(`bun ui-check --serve` と `bun preview`)が、ここを避ける。
+ */
+export const REAL_FACTORY_PORTS = {
+  first: PRODUCTION_PORT,
+  last: LAST_WORKTREE_PORT,
+} as const;
+
+/**
+ * ポートが、本物のファクトリーが使う範囲に入るかを答える。
+ *
+ * @param port ポート番号。
+ */
+export function isRealFactoryPort(port: number): boolean {
+  return port >= REAL_FACTORY_PORTS.first && port <= REAL_FACTORY_PORTS.last;
+}
 
 /**
  * worktree の開発サーバーが使うポート。小さい順に試す。

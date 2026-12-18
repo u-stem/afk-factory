@@ -1,6 +1,11 @@
 import { describe, expect, test } from "bun:test";
 
-import { chooseDevPort, NoFreeDevPortError, WORKTREE_PORTS } from "./port";
+import {
+  chooseDevPort,
+  isRealFactoryPort,
+  NoFreeDevPortError,
+  WORKTREE_PORTS,
+} from "./port";
 
 const NONE_BUSY: ReadonlySet<number> = new Set();
 
@@ -73,5 +78,16 @@ describe("chooseDevPort", () => {
     ).toThrow(
       "No free port from 23502 to 23509 for the development server. Stop one of the servers using them, or start with PORT=<free port>.",
     );
+  });
+});
+
+describe("isRealFactoryPort", () => {
+  test.each([
+    ["the first port", 23500, true],
+    ["the last port", 23509, true],
+    ["just below the range", 23499, false],
+    ["just above the range", 23510, false],
+  ])("answers for %s", (_case, port, expected) => {
+    expect(isRealFactoryPort(port)).toBe(expected);
   });
 });
