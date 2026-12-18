@@ -70,7 +70,7 @@ describe("holderText", () => {
   });
 
   test("says the holder is unknown when nothing was recorded", () => {
-    expect(holderText(undefined)).toBe("持ち主は、分かりません");
+    expect(holderText(undefined)).toBe("持ち主は分かりません");
   });
 
   test("strips control characters from what the holder wrote", () => {

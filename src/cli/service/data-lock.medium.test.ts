@@ -3,6 +3,7 @@ import {
   existsSync,
   mkdtempSync,
   readdirSync,
+  readFileSync,
   realpathSync,
   rmSync,
   statSync,
@@ -89,6 +90,46 @@ describe("the copies agree with the server", () => {
     expect(holderPathOf(databasePath)).toBe(serverHolderPathOf(databasePath));
   });
 
+  test("reads a holder with every field present, as the server wrote it", () => {
+    const full: LockHolder = {
+      ...HOLDER,
+      port: 23500,
+      tag: "v1.2.3",
+      commit: "0123456789abcdef0123456789abcdef01234567",
+    };
+    writeHolder(holdHere(), full);
+
+    expect(probeDataLock(databasePath)).toEqual({
+      kind: "held",
+      holder: full,
+    });
+  });
+
+  test("reads a holder with every optional field absent, as the server wrote it", () => {
+    writeHolder(holdHere(), HOLDER);
+
+    expect(probeDataLock(databasePath)).toEqual({
+      kind: "held",
+      holder: HOLDER,
+    });
+  });
+
+  test("reads exactly the fields that the server writes", () => {
+    writeHolder(holdHere(), HOLDER);
+    const written = JSON.parse(
+      readFileSync(serverHolderPathOf(databasePath), "utf8"),
+    );
+
+    expect(Object.keys(written).toSorted()).toEqual([
+      "checkout",
+      "commit",
+      "pid",
+      "port",
+      "startedAt",
+      "tag",
+    ]);
+  });
+
   test("reads the holder the server wrote", () => {
     writeHolder(holdHere(), { ...HOLDER, port: 23500, tag: "v1.2.3" });
 
@@ -154,6 +195,24 @@ describe("probeDataLock", () => {
     await child.exited;
 
     expect(existsSync(holderPathOf(databasePath))).toBe(true);
+  });
+
+  test("says the holder is unknown when the holder file names a process that is gone", async () => {
+    holdHere();
+    const gone = Bun.spawn([process.execPath, "-e", ""], {
+      stdout: "ignore",
+      stderr: "ignore",
+    });
+    await gone.exited;
+    writeFileSync(
+      holderPathOf(databasePath),
+      JSON.stringify({ ...HOLDER, pid: gone.pid }),
+    );
+
+    expect(probeDataLock(databasePath)).toEqual({
+      kind: "held",
+      holder: undefined,
+    });
   });
 
   test("says the holder is unknown when the holder file is gone", () => {

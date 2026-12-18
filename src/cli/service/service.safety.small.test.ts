@@ -42,9 +42,7 @@ describe("another server that holds the database", () => {
     const run = runOperation("install", { databaseLock: HELD_BY_OTHER });
     const error = await refusalOf(run.result);
 
-    expect(error.message).toBe(
-      "ほかのサーバーが、データベースを使っています。",
-    );
+    expect(error.message).toBe("ほかのサーバーがデータベースを使っています。");
   });
 
   test("names the database and the holder", async () => {
@@ -69,7 +67,7 @@ describe("another server that holds the database", () => {
     });
     const error = await refusalOf(run.result);
 
-    expect(error.hint).toContain("使っているサーバー: 持ち主は、分かりません");
+    expect(error.hint).toContain("使っているサーバー: 持ち主は分かりません");
   });
 
   test("changes nothing when it refuses", async () => {
@@ -198,6 +196,88 @@ describe("the lock that the service holds itself", () => {
       server: FACTORY_IDLE,
       databaseLock: HELD_BY_OTHER,
     });
+    await run.result;
+
+    expect(run.launchd.calls).toContain(`bootstrap gui/501 ${UNIT}`);
+  });
+
+  test("refuses a move to another database that an unknown process holds", async () => {
+    const run = runOperation(
+      "install",
+      {
+        launchd: OWN,
+        texts: {
+          [UNIT]: installedPlist({
+            DATABASE_PATH: "/Users/example/trial/a.db",
+            AFK_FACTORY_DATA_DIR: "/Users/example/trial/d",
+          }),
+        },
+        server: FACTORY_IDLE,
+        databaseLock: { kind: "held", holder: undefined },
+      },
+      {
+        flags: {
+          database: "/Users/example/trial/b.db",
+          dataDir: "/Users/example/trial/d",
+        },
+      },
+    );
+    const error = await refusalOf(run.result);
+
+    expect(error.message).toContain("データベースを使っています");
+  });
+
+  test("writes nothing when it refuses a move to another database", async () => {
+    const run = runOperation(
+      "install",
+      {
+        launchd: OWN,
+        texts: {
+          [UNIT]: installedPlist({
+            DATABASE_PATH: "/Users/example/trial/a.db",
+            AFK_FACTORY_DATA_DIR: "/Users/example/trial/d",
+          }),
+        },
+        server: FACTORY_IDLE,
+        databaseLock: { kind: "held", holder: undefined },
+      },
+      {
+        flags: {
+          database: "/Users/example/trial/b.db",
+          dataDir: "/Users/example/trial/d",
+        },
+      },
+    );
+    await refusalOf(run.result);
+
+    expect([run.memory.log, run.launchd.calls]).toEqual([
+      [],
+      [`print ${TARGET}`],
+    ]);
+  });
+
+  test("does not refuse a reinstall on the same database that an unknown holder holds", async () => {
+    const run = runOperation(
+      "install",
+      {
+        launchd: OWN,
+        texts: {
+          [UNIT]: installedPlist({
+            DATABASE_PATH: "/Users/example/trial/a.db",
+            AFK_FACTORY_DATA_DIR: "/Users/example/trial/d",
+          }),
+        },
+        server: FACTORY_IDLE,
+        databaseLock: { kind: "held", holder: undefined },
+      },
+      {
+        flags: {
+          database: "/Users/example/trial/a.db",
+          dataDir: "/Users/example/trial/d",
+          port: "23999",
+        },
+      },
+    );
     await run.result;
 
     expect(run.launchd.calls).toContain(`bootstrap gui/501 ${UNIT}`);
@@ -1578,7 +1658,7 @@ describe("status when another server holds the database", () => {
         databaseLock: HELD_BY_OTHER,
       }),
     ).toEqual([
-      "ほかのサーバーが、データベースを使っています（pid 777、ポート 23501、チェックアウト /Users/example/other-checkout、開始 2026-12-18T01:02:03.000Z）。サービスは、それを見つけて、終了しました。そのサーバーを止めると、launchd が起こし直します。",
+      "ほかのサーバーがデータベースを使っています（pid 777、ポート 23501、チェックアウト /Users/example/other-checkout、開始 2026-12-18T01:02:03.000Z）。サービスはそれを見つけて終了しました。そのサーバーを止めると、launchd が起こし直します。",
     ]);
   });
 
@@ -1591,7 +1671,7 @@ describe("status when another server holds the database", () => {
           databaseLock: { kind: "held", holder: undefined },
         })
       ).join("\n"),
-    ).toContain("持ち主は、分かりません");
+    ).toContain("持ち主は分かりません");
   });
 
   test("says that the database is not used any more when the holder is gone", async () => {
@@ -1601,7 +1681,7 @@ describe("status when another server holds the database", () => {
         launchd: EXITED_FOR_DATA,
       }),
     ).toEqual([
-      "前の起動は、ほかのサーバーがデータベースを使っていたため、終了しました。今は使われていません。launchd が起こし直します。",
+      "前の起動は、ほかのサーバーがデータベースを使っていたため終了しました。今は使われていません。launchd が起こし直します。",
     ]);
   });
 
@@ -1617,15 +1697,53 @@ describe("status when another server holds the database", () => {
     ).toContain("起動に失敗し続けているかもしれません");
   });
 
-  test("does not look at the lock for another exit code", async () => {
-    const { host, locks } = fakeHost({
-      texts: { [UNIT]: installedPlist() },
-      launchd: { ...EXITED_FOR_DATA, lastExit: "1" },
-      databaseLock: HELD_BY_OTHER,
-    });
-    await serviceStatus(host);
+  test("says that it could not check when the lock file cannot be read", async () => {
+    expect(
+      await problemsOf({
+        texts: { [UNIT]: installedPlist() },
+        launchd: EXITED_FOR_DATA,
+        databaseLock: { kind: "unknown" },
+      }),
+    ).toEqual([
+      `前の起動は、ほかのサーバーがデータベースを使っていたため終了しました。今も使われているかは、確かめられませんでした。鍵のファイルを読めません: ${DATABASE}.lock`,
+    ]);
+  });
 
-    expect(locks).toEqual([]);
+  test("does not say that the database is free when it could not check", async () => {
+    expect(
+      (
+        await problemsOf({
+          texts: { [UNIT]: installedPlist() },
+          launchd: EXITED_FOR_DATA,
+          databaseLock: { kind: "unknown" },
+        })
+      ).join("\n"),
+    ).not.toContain("今は使われていません");
+  });
+
+  test("shows an unreadable lock file of a service that stopped for another reason", async () => {
+    expect(
+      (
+        await problemsOf({
+          texts: { [UNIT]: installedPlist() },
+          launchd: { ...EXITED_FOR_DATA, lastExit: "1" },
+          databaseLock: { kind: "unknown" },
+        })
+      ).join("\n"),
+    ).toContain(`データベースの鍵のファイルを読めません: ${DATABASE}.lock`);
+  });
+
+  test("shows an unreadable lock file of a running service", async () => {
+    expect(
+      (
+        await problemsOf({
+          texts: { [UNIT]: installedPlist() },
+          launchd: { loaded: true, running: true, pid: 4242 },
+          server: FACTORY_IDLE,
+          databaseLock: { kind: "unknown" },
+        })
+      ).join("\n"),
+    ).toContain("鍵のファイルを読めません");
   });
 
   test("shows the last exit code of the job", async () => {

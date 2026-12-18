@@ -390,7 +390,7 @@ describe("the database lock and the port for install, start and restart", () => 
         other: {},
         lock: HELD_BY_OTHER,
         held: false,
-        refusal: "ほかのサーバーが、データベースを使っています",
+        refusal: "ほかのサーバーがデータベースを使っています",
       },
     ],
     [
@@ -399,7 +399,7 @@ describe("the database lock and the port for install, start and restart", () => 
         other: {},
         lock: { kind: "held", holder: undefined },
         held: false,
-        refusal: "ほかのサーバーが、データベースを使っています",
+        refusal: "ほかのサーバーがデータベースを使っています",
       },
     ],
     [

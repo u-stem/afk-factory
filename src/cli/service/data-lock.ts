@@ -3,7 +3,7 @@
  *
  * サーバーの鍵(`src/server/infrastructure/db/database-lock.ts`)の、読み取りの写しである。
  * CLI は、サーバーの内側を import できないので、鍵の場所の決め方と、持ち主の読み方と、終了コードを写している。
- * 食い違いは、`data-lock-parity.medium.test.ts` が見つける。
+ * 食い違いは、`data-lock.medium.test.ts` が見つける。
  *
  * 鍵は、取らない。鍵のファイルを読み取り専用で開き、共有ロックを一瞬だけ求める。
  * サーバーが排他ロックを持っていれば、求めは「使用中」で断られる。
@@ -78,7 +78,7 @@ export function parseHolder(text: string): DataHolder | undefined {
  * @param holder 持ち主。分からなければ undefined。
  */
 export function holderText(holder: DataHolder | undefined): string {
-  if (holder === undefined) return "持ち主は、分かりません";
+  if (holder === undefined) return "持ち主は分かりません";
   return [
     `pid ${holder.pid}`,
     ...(holder.port === null ? [] : [`ポート ${holder.port}`]),
@@ -113,9 +113,29 @@ function canonicalPath(databasePath: string): string | undefined {
   }
 }
 
+// サーバーの `isProcessAlive` の写し。権限がなくて信号を送れないとき(EPERM)は、生きているものとする。
+function isProcessAlive(pid: number): boolean {
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch (error) {
+    return !(
+      error instanceof Error &&
+      "code" in error &&
+      error.code === "ESRCH"
+    );
+  }
+}
+
+// 持ち主の情報を読み、その pid が生きているときだけ返す。死んだプロセスの残りは、持ち主として示さない。
 function readHolder(databasePath: string): DataHolder | undefined {
   try {
-    return parseHolder(readFileSync(holderPathOf(databasePath), "utf8"));
+    const holder = parseHolder(
+      readFileSync(holderPathOf(databasePath), "utf8"),
+    );
+    return holder !== undefined && isProcessAlive(holder.pid)
+      ? holder
+      : undefined;
   } catch {
     return undefined;
   }

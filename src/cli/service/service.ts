@@ -8,7 +8,11 @@ import type {
   ServiceDefinition,
   ServiceState,
 } from "@/cli/service/backend";
-import { DATA_LOCKED_EXIT_CODE, holderText } from "@/cli/service/data-lock";
+import {
+  DATA_LOCKED_EXIT_CODE,
+  holderText,
+  lockPathOf,
+} from "@/cli/service/data-lock";
 import {
   DEFAULT_PORT,
   type InstallFlags,
@@ -204,11 +208,11 @@ async function refuseWhileDataHeld(
   if (lock.kind === "free") return;
   if (lock.kind === "unknown") {
     throw failure(
-      "ほかのサーバーが、データベースを使っていないかを、確かめられませんでした。",
+      "ほかのサーバーがデータベースを使っていないかを確かめられませんでした。",
       [
         `データベース: ${toOneLine(database)}`,
-        "鍵のファイルを、読み取れませんでした。",
-        "権限と、ファイルの中身を確かめてください。",
+        `鍵のファイルを読み取れませんでした: ${toOneLine(lockPathOf(database))}`,
+        "権限とファイルの中身を確かめてください。",
       ].join("\n"),
     );
   }
@@ -220,11 +224,11 @@ async function refuseWhileDataHeld(
     return;
   }
   throw failure(
-    "ほかのサーバーが、データベースを使っています。",
+    "ほかのサーバーがデータベースを使っています。",
     [
       `データベース: ${toOneLine(database)}`,
       `使っているサーバー: ${holderText(holder)}`,
-      "同じデータを、2つのサーバーで使わないよう、先にそのサーバーを止めてください。",
+      "同じデータを2つのサーバーで使わないよう、先にそのサーバーを止めてください。",
     ].join("\n"),
   );
 }
@@ -507,10 +511,17 @@ export async function installService(
   }
   // 動いているサービスは、今のポートを使っている。定義が読めなければ、既定のポートとする。
   const own = mayRun(state) ? portOfDefinition(previous) : undefined;
+  // サービス自身が持つ鍵として扱うのは、動いているサービスが使っている DB と、これから使う DB が同じときだけである。
+  // 別の DB に移すときの、新しい DB を持つプロセスは、サービス自身ではない。
+  // 定義が読めないときは、既定の DB を使っているものとして扱う(ポートと同じ)。
+  const runningDatabase =
+    previous.kind === "ok"
+      ? previous.database
+      : locationsOf({}, host.root, host.home).database;
   await refuseWhileDataHeld(
     host,
     locations.database,
-    mayRun(state) ? state : undefined,
+    mayRun(state) && runningDatabase === locations.database ? state : undefined,
   );
   // 動いているサービスが使っているものとするのは、そのサービスが使っているはずのポートだけである。
   // 定義が読めないときの、既定のポートも同じで、ほかのポートは、ほかのプロセスが使っていないかを確かめる。
@@ -745,31 +756,37 @@ async function missingParts(
 // DB の鍵についての、気をつけることを集める。
 // 止まっていて、最後の終了が「ほかのサーバーがデータを使っていた」なら、今の持ち主を添えて伝える。
 // 動いていて、鍵の持ち主が、サービスの pid と違うときは、伝える。
+// 鍵のファイルを読めないときは、どの状態でも伝える。サーバーが起動を断る理由になるため。
 async function dataProblems(
   host: ServiceHost,
   database: string,
   state: ServiceState | undefined,
   exitedForData: boolean,
 ): Promise<string[]> {
+  if (state?.loaded !== true) return [];
+  const lock = await host.databaseLock(database);
+  if (lock.kind === "unknown") {
+    return [
+      exitedForData
+        ? `前の起動は、ほかのサーバーがデータベースを使っていたため終了しました。今も使われているかは、確かめられませんでした。鍵のファイルを読めません: ${toOneLine(lockPathOf(database))}`
+        : `データベースの鍵のファイルを読めません: ${toOneLine(lockPathOf(database))}。サーバーが起動を断ることがあります。`,
+    ];
+  }
   if (exitedForData) {
-    const lock = await host.databaseLock(database);
     if (lock.kind === "held") {
       return [
-        `ほかのサーバーが、データベースを使っています（${holderText(lock.holder)}）。サービスは、それを見つけて、終了しました。そのサーバーを止めると、launchd が起こし直します。`,
+        `ほかのサーバーがデータベースを使っています（${holderText(lock.holder)}）。サービスはそれを見つけて終了しました。そのサーバーを止めると、launchd が起こし直します。`,
       ];
     }
     return [
-      "前の起動は、ほかのサーバーがデータベースを使っていたため、終了しました。今は使われていません。launchd が起こし直します。",
+      "前の起動は、ほかのサーバーがデータベースを使っていたため終了しました。今は使われていません。launchd が起こし直します。",
     ];
   }
-  if (state?.loaded !== true || state.running !== true) return [];
-  const { pid } = state;
-  if (pid === undefined) return [];
-  const lock = await host.databaseLock(database);
+  if (state.running !== true || state.pid === undefined) return [];
   if (lock.kind !== "held" || lock.holder === undefined) return [];
-  if (lock.holder.pid === pid) return [];
+  if (lock.holder.pid === state.pid) return [];
   return [
-    `データベースを使っているのは、このサービス（pid ${pid}）ではなく、別のサーバーです（${holderText(lock.holder)}）。`,
+    `データベースを使っているのは、このサービス（pid ${state.pid}）ではなく、別のサーバーです（${holderText(lock.holder)}）。`,
   ];
 }
 
