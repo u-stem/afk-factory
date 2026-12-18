@@ -84,6 +84,7 @@ import {
   NODE_QUERY,
 } from "@/server/infrastructure/gh/gh-repositories";
 import {
+  HEAD_CHECKS_QUERY,
   QUERY as PULL_REQUESTS_QUERY,
   SNAPSHOT_QUERY,
   STATE_QUERY as PULL_REQUEST_STATES_QUERY,
@@ -1422,6 +1423,8 @@ const fakePullRequestSchema = z.strictObject({
   pendingReview: z.union([z.boolean(), z.literal("factory")]).optional(),
   // 真なら、ファクトリーが書いた下書きを、利用者が捨てたものとして答える(読み戻す問い合わせに、出さない)。
   discardsDrafts: z.boolean().optional(),
+  // 先頭のコミットのチェックの様子。省くと、チェックがない(`none`)。
+  checks: z.enum(["none", "pending", "success", "failure"]).optional(),
 });
 
 // リポジトリごとの、ラベルを付けた PR の置き場のファイル。
@@ -1534,6 +1537,11 @@ export function isPullRequestSnapshotQuery(query: string): boolean {
   return query === SNAPSHOT_QUERY;
 }
 
+/** PR の先頭のコミットのチェックを読む問い合わせか。`gh-review-pull-requests.ts` の `HEAD_CHECKS_QUERY` と、完全に同じものを指す。 */
+export function isPullRequestHeadChecksQuery(query: string): boolean {
+  return query === HEAD_CHECKS_QUERY;
+}
+
 /** 置き場から読んだ、PR の見分けと姿。 */
 export type FakePullRequestEntry = {
   readonly id: string;
@@ -1551,6 +1559,8 @@ export type FakePullRequestEntry = {
   readonly pendingReview: boolean | "factory";
   /** ファクトリーが書いた下書きを、利用者が捨てたものとして答えるか。 */
   readonly discardsDrafts: boolean;
+  /** 先頭のコミットのチェックの様子。 */
+  readonly checks: FakeChecks;
 };
 
 /**
@@ -1619,6 +1629,103 @@ export function pullRequestSnapshotAnswer(
               // 見本の PR は、タイトルを変えていない。
               titleEvents: { nodes: [] },
             },
+    },
+  });
+}
+
+/**
+ * 偽の PR の先頭のコミットのチェックの様子。
+ *
+ * - `none`: チェックが1つもない
+ * - `pending`: 1つが通り、1つがまだ動いている
+ * - `success`: すべて通った
+ * - `failure`: 1つが通り、1つが失敗した
+ */
+export type FakeChecks = "none" | "pending" | "success" | "failure";
+
+// チェックの様子ごとの、チェックの実行の答え。名前は、このリポジトリの CI の名前に合わせる。
+const FAKE_CHECK_RUNS: Readonly<
+  Record<
+    Exclude<FakeChecks, "none">,
+    {
+      readonly rollup: string;
+      readonly runs: readonly (readonly [string, string, string | null])[];
+    }
+  >
+> = {
+  pending: {
+    rollup: "PENDING",
+    runs: [
+      ["check", "COMPLETED", "SUCCESS"],
+      ["e2e", "IN_PROGRESS", null],
+    ],
+  },
+  success: {
+    rollup: "SUCCESS",
+    runs: [
+      ["check", "COMPLETED", "SUCCESS"],
+      ["e2e", "COMPLETED", "SUCCESS"],
+    ],
+  },
+  failure: {
+    rollup: "FAILURE",
+    runs: [
+      ["check", "COMPLETED", "SUCCESS"],
+      ["e2e", "COMPLETED", "FAILURE"],
+    ],
+  },
+};
+
+/**
+ * PR の先頭のコミットのチェックを読む問い合わせの答えを作る。置き場にない ID は、null で答える。
+ *
+ * チェックの様子(`checks`)が `none` の PR は、チェックの集まりを null で答える。
+ * ほかは、チェックの実行を2つ答える。
+ *
+ * @param id 問い合わせた PR の ID。
+ * @param entries 置き場にある PR。
+ */
+export function pullRequestHeadChecksAnswer(
+  id: string,
+  entries: readonly FakePullRequestEntry[],
+): Answer {
+  const hit = entries.find((entry) => entry.id === id);
+  if (hit === undefined) return json({ data: { node: null } });
+  const scenario =
+    hit.checks === "none" ? undefined : FAKE_CHECK_RUNS[hit.checks];
+  return json({
+    data: {
+      node: {
+        __typename: "PullRequest",
+        id: hit.id,
+        state: hit.state,
+        commits: {
+          nodes: [
+            {
+              commit: {
+                oid: hit.headSha,
+                statusCheckRollup:
+                  scenario === undefined
+                    ? null
+                    : {
+                        state: scenario.rollup,
+                        contexts: {
+                          totalCount: scenario.runs.length,
+                          nodes: scenario.runs.map(
+                            ([name, status, conclusion]) => ({
+                              __typename: "CheckRun",
+                              name,
+                              status,
+                              conclusion,
+                            }),
+                          ),
+                        },
+                      },
+              },
+            },
+          ],
+        },
+      },
     },
   });
 }
@@ -2865,6 +2972,7 @@ async function readPullRequestEntries(
         files: pull.files ?? [],
         pendingReview: pull.pendingReview ?? false,
         discardsDrafts: pull.discardsDrafts ?? false,
+        checks: pull.checks ?? "none",
       });
     }
   }
@@ -2991,6 +3099,15 @@ export const GRAPHQL_ROUTES: readonly {
     matches: isPullRequestSnapshotQuery,
     answer: async (call, { stateDir }) =>
       pullRequestSnapshotAnswer(
+        call.variables.id ?? "",
+        await readPullRequestEntries(stateDir),
+      ),
+  },
+  {
+    name: "isPullRequestHeadChecksQuery",
+    matches: isPullRequestHeadChecksQuery,
+    answer: async (call, { stateDir }) =>
+      pullRequestHeadChecksAnswer(
         call.variables.id ?? "",
         await readPullRequestEntries(stateDir),
       ),

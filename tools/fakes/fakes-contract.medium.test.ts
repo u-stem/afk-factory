@@ -449,6 +449,71 @@ describe("the real reader of the labeled pull requests read from the fake gh", (
 
     expect(answer.ok && answer.value?.headSha).toBe(HEAD);
   });
+
+  test("reads the head commit of a pull request without checks as having none", async () => {
+    addRepository();
+    placePullRequests([PLACED]);
+
+    const answer = await reader().readHeadChecks(PLACED.id);
+
+    expect(answer.ok && answer.value).toEqual({
+      state: "open",
+      headSha: HEAD,
+      checks: [],
+      omitted: 0,
+      rollupPending: false,
+    });
+  });
+
+  test("reads the checks that are still running as pending", async () => {
+    addRepository();
+    placePullRequests([{ ...PLACED, checks: "pending" }]);
+
+    const answer = await reader().readHeadChecks(PLACED.id);
+
+    expect(answer.ok && answer.value).toEqual({
+      state: "open",
+      headSha: HEAD,
+      checks: [
+        { name: "check", outcome: "success" },
+        { name: "e2e", outcome: "in_progress" },
+      ],
+      omitted: 0,
+      rollupPending: true,
+    });
+  });
+
+  test("reads the checks that all passed", async () => {
+    addRepository();
+    placePullRequests([{ ...PLACED, checks: "success" }]);
+
+    const answer = await reader().readHeadChecks(PLACED.id);
+
+    expect(
+      answer.ok && answer.value?.checks.map((check) => check.outcome),
+    ).toEqual(["success", "success"]);
+  });
+
+  test("reads a failed check as failed", async () => {
+    addRepository();
+    placePullRequests([{ ...PLACED, checks: "failure" }]);
+
+    const answer = await reader().readHeadChecks(PLACED.id);
+
+    expect(
+      answer.ok && answer.value?.checks.map((check) => check.outcome),
+    ).toEqual(["success", "failure"]);
+  });
+
+  test("reads an unknown pull request as null", async () => {
+    addRepository();
+    placePullRequests([PLACED]);
+
+    expect(await reader().readHeadChecks("PR_none")).toEqual({
+      ok: true,
+      value: null,
+    });
+  });
 });
 
 describe("the real reader of the replies read from the fake gh", () => {

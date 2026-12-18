@@ -1,4 +1,5 @@
 import type { GithubAnswer } from "@/server/application/ports/github-repositories";
+import type { HeadChecks } from "@/server/domain/commit-checks";
 import type { LabeledEvent } from "@/server/domain/issue-intake";
 import type {
   GithubPullRequest,
@@ -106,4 +107,15 @@ export interface GithubReviewPullRequests {
   readPullRequest(
     id: string,
   ): Promise<GithubAnswer<PullRequestSnapshot | null>>;
+
+  /**
+   * PR の先頭のコミットのチェック(CI のジョブ)の結果を、PR の ID で読む。
+   *
+   * チェックの名前と結果は、先頭の100件まで読む。超えた分は、件数だけを返す。
+   * チェックが1つも報告されていないコミットは、チェックの並びが空の答えになる。
+   *
+   * @param id PR の ID(GraphQL のノードの ID)。
+   * @returns 読めたチェック。引けなかった(消えた、権限がない、PR でない、コミットがない)ときは null。
+   */
+  readHeadChecks(id: string): Promise<GithubAnswer<HeadChecks | null>>;
 }
