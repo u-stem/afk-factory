@@ -1411,6 +1411,12 @@ afkctl service <install|uninstall|start|stop|restart|status|logs>
     - ほかのサーバーが使っていれば、断ります（[running.md](./running.md) の「入れる」）
 - macOS だけが対象です
   - ほかの OS では、対応していないと標準エラーに1行で伝えて、終了コード 1 で止まります
+- サービスを変える操作は、同時に1つしか進みません
+  - 対象は、`install`、`uninstall`、`start`、`stop`、`restart` です
+  - `afkctl update` と `afkctl setup` がサービスを変えるときも、同じ鍵を使います
+  - ほかの操作が動いているときは、その名前と pid を伝えて、断ります
+  - `status` と `logs` は、鍵を取りません
+  - 鍵の置き場所と、消してよい場合は、[running.md](./running.md) の「動かす、止める、見る」にあります
 - オプションは、操作ごとに決まっています
   - 別の操作のオプションを付けると、使い方の誤り（終了コード 2）です
 

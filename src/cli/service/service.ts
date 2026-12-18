@@ -22,6 +22,8 @@ import {
   SERVER_ENTRY,
 } from "@/cli/service/definition";
 import type { ServerAnswer, ServiceHost } from "@/cli/service/host";
+import { makeLogDir } from "@/cli/service/log-dir";
+import { withServiceLock } from "@/cli/service/service-lock";
 import { checkTools } from "@/cli/service/tools";
 import { formatPairs } from "@/cli/table";
 
@@ -408,14 +410,6 @@ export async function rotateLog(
   say.line(`ログが10 MB を超えていたので、${backend.logPath}.1 に移しました。`);
 }
 
-// ログのフォルダを作る。launchd は、ログの親のフォルダを作らない。
-export async function makeLogDir(
-  host: ServiceHost,
-  backend: ServiceBackend,
-): Promise<void> {
-  await host.files.makeDir(dirname(backend.logPath), 0o700);
-}
-
 // 外した後、読み込みが消えるのを待つ。消える前に登録し直すと、launchd が断る。
 export async function waitUntilUnloaded(
   host: ServiceHost,
@@ -755,11 +749,19 @@ export async function installService(
   deps: ServiceDeps,
   options: InstallOptions,
 ): Promise<void> {
-  const { host, say } = deps;
-  const { backend, plan, bun, text } = await prepareInstall(
-    deps,
-    options.flags,
+  const prepared = await prepareInstall(deps, options.flags);
+  await withServiceLock(deps.host, prepared.backend, "install", () =>
+    installLocked(deps, options, prepared),
   );
+}
+
+// 鍵を持って、入れる。
+async function installLocked(
+  deps: ServiceDeps,
+  options: InstallOptions,
+  { backend, plan, bun, text }: InstallPlan,
+): Promise<void> {
+  const { host, say } = deps;
   const locations = locationsOf(plan.environment, host.root, host.home);
   // 前の定義が読めなくても、これから書き直すので、止めない。
   const previous = await readDefinition(host, backend);
@@ -829,6 +831,16 @@ export async function uninstallService(
   deps: ServiceDeps,
   options: StopOptions,
 ): Promise<void> {
+  await withServiceLock(deps.host, backendOf(deps.host), "uninstall", () =>
+    uninstallLocked(deps, options),
+  );
+}
+
+// 鍵を持って、外す。
+async function uninstallLocked(
+  deps: ServiceDeps,
+  options: StopOptions,
+): Promise<void> {
   const { host, say } = deps;
   const backend = backendOf(host);
   const definition = await readDefinition(host, backend);
@@ -860,6 +872,13 @@ export async function uninstallService(
  * @throws {CliError} 入っていないとき、ほかのサーバーが動いているとき、操作に失敗したとき。
  */
 export async function startService(deps: ServiceDeps): Promise<void> {
+  await withServiceLock(deps.host, backendOf(deps.host), "start", () =>
+    startLocked(deps),
+  );
+}
+
+// 鍵を持って、起こす。
+async function startLocked(deps: ServiceDeps): Promise<void> {
   const { host, say } = deps;
   const backend = backendOf(host);
   const definition = requireDefinition(await readDefinition(host, backend));
@@ -897,6 +916,16 @@ export async function stopService(
   deps: ServiceDeps,
   options: StopOptions,
 ): Promise<void> {
+  await withServiceLock(deps.host, backendOf(deps.host), "stop", () =>
+    stopLocked(deps, options),
+  );
+}
+
+// 鍵を持って、止める。
+async function stopLocked(
+  deps: ServiceDeps,
+  options: StopOptions,
+): Promise<void> {
   const { host, say } = deps;
   const backend = backendOf(host);
   const definition = await readDefinition(host, backend);
@@ -928,6 +957,16 @@ export async function stopService(
  * @throws {CliError} 入っていないとき、動いている実行があって `--now` がないとき、ほかのサーバーが動いているとき、操作に失敗したとき。
  */
 export async function restartService(
+  deps: ServiceDeps,
+  options: StopOptions,
+): Promise<void> {
+  await withServiceLock(deps.host, backendOf(deps.host), "restart", () =>
+    restartLocked(deps, options),
+  );
+}
+
+// 鍵を持って、起こし直す。
+async function restartLocked(
   deps: ServiceDeps,
   options: StopOptions,
 ): Promise<void> {

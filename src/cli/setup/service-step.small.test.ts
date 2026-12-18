@@ -5,8 +5,10 @@ import type { InstallFlags } from "@/cli/service/definition";
 import type { ServiceHost } from "@/cli/service/host";
 import {
   BUN,
+  FACTORY_IDLE,
   fakeHost,
   fakeSay,
+  HOME,
   installedPlist,
   ROOT,
   UNIT,
@@ -256,6 +258,61 @@ describe("checkService when the service is not installed", () => {
     expect(await result.catch((error: unknown) => error)).toBeInstanceOf(
       TypeError,
     );
+  });
+});
+
+describe("checkService and the lock of the service operations", () => {
+  const LOCK = `${HOME}/Library/Logs/afk-factory/service.lock`;
+
+  test("takes the lock once when it installs", async () => {
+    const run = await step();
+
+    expect(
+      run.memory.lockLog.filter((entry) => entry.startsWith("create")),
+    ).toEqual([`create ${LOCK} 4321 install`]);
+  });
+
+  test("lets go of the lock after it installs", async () => {
+    const run = await step();
+
+    expect(run.memory.texts.has(LOCK)).toBe(false);
+  });
+
+  test("takes no lock when it only checks", async () => {
+    const run = await step({}, { check: true });
+
+    expect(run.memory.lockLog).toEqual([]);
+  });
+
+  test("takes no lock when the service is already installed", async () => {
+    const run = await step({
+      launchd: RUNNING,
+      texts: { [UNIT]: installedPlist() },
+      server: FACTORY_IDLE,
+    });
+
+    expect(run.memory.lockLog).toEqual([]);
+  });
+
+  test("turns a lock held by another operation into something to do", async () => {
+    const run = await step({
+      texts: { [LOCK]: "777 update\n" },
+      alivePids: [777],
+    });
+
+    expect(run.outcomes[0]).toMatchObject({
+      state: "needs",
+      text: "ほかの afkctl の操作（update）が、サービスを変えています（pid 777）。",
+    });
+  });
+
+  test("does not install while another operation holds the lock", async () => {
+    const run = await step({
+      texts: { [LOCK]: "777 update\n" },
+      alivePids: [777],
+    });
+
+    expect(run.memory.texts.has(UNIT)).toBe(false);
   });
 });
 

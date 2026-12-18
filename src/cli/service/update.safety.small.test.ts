@@ -348,11 +348,11 @@ describe("the old server after a rollback", () => {
 });
 
 describe("the lock of the update", () => {
-  test("is taken in the folder of the log, with the pid", async () => {
+  test("is taken in the folder of the log, with the pid and the name", async () => {
     const run = runUpdate();
     await run.result;
 
-    expect(run.memory.log).toContain(`create ${LOCK}`);
+    expect(run.memory.lockLog).toContain(`create ${LOCK} 4321 update`);
   });
 
   test("is let go after a successful update", async () => {
@@ -380,14 +380,14 @@ describe("the lock of the update", () => {
     const run = runUpdate({}, { check: true });
     await run.result;
 
-    expect(run.memory.log).not.toContain(`create ${LOCK}`);
+    expect(run.memory.lockLog).not.toContain(`create ${LOCK}`);
   });
 
   test("refuses an update while another update is alive", async () => {
     const run = runUpdate({ lock: "777\n", fakeOptions: { alivePids: [777] } });
 
     expect((await refusalOf(run.result)).message).toBe(
-      "ほかの afkctl update が動いています（pid 777）。",
+      "ほかの afkctl の操作が、サービスを変えています（pid 777）。",
     );
   });
 
@@ -398,7 +398,7 @@ describe("the lock of the update", () => {
       [
         "終わるのを待ってから、もう一度実行してください。",
         `鍵のファイル: ${LOCK}`,
-        "pid が、別のプロセスに使われているだけで、ほかの afkctl update が動いていなければ、このファイルを消してください。",
+        "pid が、別のプロセスに使われているだけで、ほかの afkctl の操作が動いていなければ、このファイルを消してください。",
       ].join("\n"),
     );
   });
@@ -432,7 +432,7 @@ describe("the lock of the update", () => {
       const run = runUpdate({ lock });
 
       expect((await refusalOf(run.result)).message).toBe(
-        "更新の鍵を読めません。",
+        "サービスの操作の鍵を読めません。",
       );
     },
   );
@@ -441,7 +441,7 @@ describe("the lock of the update", () => {
     const run = runUpdate({ lock: "777\n", lockStuck: true });
 
     expect((await refusalOf(run.result)).message).toBe(
-      "更新の鍵を取れませんでした。",
+      "サービスの操作の鍵を取れませんでした。",
     );
   });
 

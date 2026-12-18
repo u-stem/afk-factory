@@ -5,12 +5,12 @@ import { shellWord } from "@/cli/lib/shell";
 import { toOneLine } from "@/cli/lib/text";
 import type { ServiceBackend, ServiceState } from "@/cli/service/backend";
 import type { ServerAnswer, ServiceHost } from "@/cli/service/host";
+import { makeLogDir } from "@/cli/service/log-dir";
 import {
   backendOf,
   bunOf,
   type Definition,
   type FactoryAnswer,
-  makeLogDir,
   mayRun,
   readDefinition,
   refuseWhileDataHeld,
@@ -23,6 +23,7 @@ import {
   waitForFactory,
   waitUntilUnloaded,
 } from "@/cli/service/service";
+import { withServiceLock } from "@/cli/service/service-lock";
 import { guardSignals, type SignalGuard } from "@/cli/service/signal-guard";
 import { findTool } from "@/cli/service/tools";
 import {
@@ -40,7 +41,6 @@ import {
   readOriginUrl,
   rewindTo,
 } from "@/cli/service/update-git";
-import { takeUpdateLock } from "@/cli/service/update-lock";
 import {
   parseOrigin,
   type Repository,
@@ -868,17 +868,14 @@ async function runUpdate(
   }
 }
 
-// 鍵を取って、更新する。同時に、2つの更新が進まないようにする。
+// サービスの操作の鍵を取って、更新する。ほかの操作と同時に進まないようにする。
 async function performUpdate(
   run: Parameters<typeof runUpdate>[0],
   now: boolean,
 ): Promise<void> {
-  const release = await takeUpdateLock(run.deps.host, run.backend);
-  try {
-    await runUpdate(run, now);
-  } finally {
-    await release();
-  }
+  await withServiceLock(run.deps.host, run.backend, "update", () =>
+    runUpdate(run, now),
+  );
 }
 
 /**
@@ -890,7 +887,7 @@ async function performUpdate(
  * `check` なら、版を伝えるだけで終わる。サービスを止めることも、チェックアウトを動かすこともない(取得は、する)。
  *
  * 更新は、次の順に進む。
- * 0. 鍵を取る。ほかの更新が動いていれば、断る
+ * 0. 鍵を取る。サービスを変えるほかの操作が動いていれば、断る
  * 1. チェックアウトが、きれいで、先へ進めるだけで済み、DB を使うサーバーがほかにいないことを確かめる
  * 2. 実行が進行中なら、`now` がなければ断る。サーバーに新しい作業の開始を止めてもらい、動いている処理が終わるのを待つ
  * 3. サービスを外し、ログを退避する。読み込まれていなかったサービスは、外す操作も、起こす操作もしない
@@ -902,7 +899,7 @@ async function performUpdate(
  * 起こそうとした後で、マイグレーションが始まったかもしれないとき(DB の退避が増えた、
  * または、DB がなかったところに新しい版がマイグレーションを足した)は、戻さず、止めたままにして、手順を示す。
  * 読み込まれていなかったサービスは、起こさないので、失敗しても、コードと依存と定義を戻すだけである。
- * 更新は、鍵のファイルで、同時に1つしか進まない。外してから終わるまでは、シグナルでは終わらず、区切りで更新をやめて、元に戻す。
+ * サービスを変える操作は、鍵のファイルで、同時に1つしか進まない(`service install` などと共通)。外してから終わるまでは、シグナルでは終わらず、区切りで更新をやめて、元に戻す。
  * 止めたままにするときは、無効にして外す(`stop`)。ログインでも、自分では起動しない。
  *
  * @param deps 環境と、出力の先。

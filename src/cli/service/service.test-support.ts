@@ -170,7 +170,17 @@ type FakeFileOptions = {
   readonly unwritable?: readonly string[];
 };
 
-/** メモリの上のファイル。操作を記録する。 */
+// サービスの操作の鍵のファイルと、それを置くログのフォルダ。
+const LOCK_FILE_SUFFIX = "/service.lock";
+const LOG_FOLDER_SUFFIX = "/Library/Logs/afk-factory";
+
+/**
+ * メモリの上のファイル。操作を記録する。
+ *
+ * サービスの操作の鍵の出入りは、`log` と `events` に入れず、`lockLog` に記録する。
+ * どの操作も、最初に鍵を取るので、ログのフォルダを作る最初の1回も、鍵のものとして、`lockLog` に記録する。
+ * こうして、`log` と `events` は、操作そのものが書いたものだけになる。
+ */
 function fakeFiles(
   initial: Readonly<Record<string, string>> = {},
   executables: readonly string[] = [],
@@ -182,6 +192,8 @@ function fakeFiles(
   const links = new Map(Object.entries(setup.links ?? {}));
   const texts = new Map(Object.entries(initial));
   const log: string[] = [];
+  const lockLog: string[] = [];
+  let lockFolderMade = false;
   const reads: string[] = [];
   const modes = new Map<string, number>();
   // リンクをたどった先。輪になっているか、たどれなければ undefined。
@@ -206,19 +218,29 @@ function fakeFiles(
       modes.set(path, mode);
     },
     makeDir: async (path, mode) => {
+      if (!lockFolderMade && path.endsWith(LOG_FOLDER_SUFFIX)) {
+        lockFolderMade = true;
+        lockLog.push(`mkdir ${path} ${mode.toString(8)}`);
+        return;
+      }
       log.push(`mkdir ${path} ${mode.toString(8)}`);
       events.push("mkdir");
     },
     createExclusive: async (path, text, mode) => {
       if (texts.has(path)) return false;
-      log.push(`create ${path}`);
+      if (path.endsWith(LOCK_FILE_SUFFIX)) {
+        lockLog.push(`create ${path} ${text.trim()}`);
+      } else log.push(`create ${path}`);
       texts.set(path, text);
       modes.set(path, mode);
       return true;
     },
     remove: async (path) => {
-      log.push(`remove ${path}`);
-      events.push("remove");
+      if (path.endsWith(LOCK_FILE_SUFFIX)) lockLog.push(`remove ${path}`);
+      else {
+        log.push(`remove ${path}`);
+        events.push("remove");
+      }
       texts.delete(path);
     },
     rename: async (from, to) => {
@@ -279,7 +301,7 @@ function fakeFiles(
       write("followed\n");
     },
   };
-  return { files, texts, log, modes, reads, links };
+  return { files, texts, log, lockLog, modes, reads, links };
 }
 
 /** 出力を集める、`Say`。 */

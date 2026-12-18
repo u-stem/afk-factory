@@ -38,8 +38,8 @@ export const NEW_BUN = "/Users/example/.mise/installs/bun/2/bin/bun";
 /** 偽のサービスが使う、DB の退避のフォルダ。 */
 export const BACKUPS = `${HOME}/.local/share/afk-factory/backups`;
 
-/** 更新の鍵のファイル。 */
-export const LOCK = `${HOME}/Library/Logs/afk-factory/update.lock`;
+/** サービスの操作の鍵のファイル。 */
+export const LOCK = `${HOME}/Library/Logs/afk-factory/service.lock`;
 
 /** 偽のサービスが使う DB。 */
 export const DATABASE = `${HOME}/.local/share/afk-factory/afk-factory.db`;
