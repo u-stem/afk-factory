@@ -4842,6 +4842,65 @@ describe("createRunWorkItem", () => {
       expect(world.created).toHaveLength(1);
     });
 
+    test("says in the record of the pull request that the review did not run for lack of budget", async () => {
+      const world = setUp({
+        ...ON,
+        settings: { prePrReview: true, budgetUsd: 3 },
+      });
+
+      await world.start();
+
+      expect(world.created[0]?.body).toContain(
+        "<summary>ファクトリーの記録</summary>\n\n危険度: 低\n\nPR 前のレビュー: 行っていません（実行の金額の残りが足りなかったため）\n\n#### 人の確認が要る変更",
+      );
+    });
+
+    test("says in the record of the pull request that the review did not run for lack of time", async () => {
+      const world = setUp({
+        ...ON,
+        settings: { prePrReview: true, timeLimitMinutes: 10 },
+      });
+
+      await world.start();
+
+      expect(world.created[0]?.body).toContain(
+        "PR 前のレビュー: 行っていません（実行の時間の残りが足りなかったため）",
+      );
+    });
+
+    test("does not say that the review did not run when it skipped an empty diff", async () => {
+      const world = setUp({ ...ON, diff: [] });
+
+      await world.start();
+
+      expect(world.created[0]?.body).not.toContain("PR 前のレビュー");
+    });
+
+    test("does not say that the review did not run when the review ran", async () => {
+      const world = setUp(ON);
+
+      await world.start();
+
+      expect(world.created[0]?.body).not.toContain("PR 前のレビュー");
+    });
+
+    test("opens the pull request of a run that used up its budget in the work, with the stand-in text and the missing review in the record", async () => {
+      const world = setUp({
+        ...ON,
+        settings: { prePrReview: true, budgetUsd: 10 },
+        outcomes: [completed({ totalCostUsd: 10 })],
+      });
+
+      await world.start();
+
+      expect(
+        [
+          "金額の上限に達したため、ファクトリーが代わりに置いた文です",
+          "PR 前のレビュー: 行っていません（実行の金額の残りが足りなかったため）",
+        ].map((line) => world.created[0]?.body.includes(line)),
+      ).toEqual([true, true]);
+    });
+
     test("records a review that the agent could not finish, and creates the pull request", async () => {
       const world = setUp({
         ...ON,

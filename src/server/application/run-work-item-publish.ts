@@ -74,6 +74,7 @@ import {
 } from "@/server/domain/gate-document";
 import { safeSpan } from "@/server/domain/markdown-code";
 import { limitBody } from "@/server/domain/pr-body";
+import type { PrePrReviewSkipReason } from "@/server/domain/pre-pr-review";
 import {
   changedTestFiles,
   type ReviewFlag,
@@ -970,11 +971,13 @@ export function factoryRecord(
     workTreeOwnerId(context.run),
   );
   const gateLines = gateReviewLines(context);
+  const missingReviewLines = prePrReviewMissingLines(context, verified.head);
   return [
     "<details>",
     `<summary>${summary}</summary>`,
     ...(risk === undefined ? [] : [riskLine(risk)]),
     ...gateLines,
+    ...missingReviewLines,
     ...(notice === undefined ? [] : [proseNoticeLine(notice)]),
     "#### 人の確認が要る変更",
     bullets([
@@ -1127,6 +1130,31 @@ function riskLine(risk: RiskAssessment): string {
   return risk.reasons.length === 0
     ? label
     : `${label}（${risk.reasons.map(riskReasonLabel).join("、")}）`;
+}
+
+// 見送った PR 前のレビューの、記録に書く理由。金額か時間の残りが、レビューと PR の文の予備に足りなかったときだけである。
+// 差分が空のときの見送りは、レビューするものがないので、書かない。
+const PRE_PR_REVIEW_SHORT_LABELS: Readonly<
+  Partial<Record<PrePrReviewSkipReason, string>>
+> = {
+  budget_short: "実行の金額の残りが足りなかったため",
+  time_short: "実行の時間の残りが足りなかったため",
+};
+
+// 記録の行。PR 前のレビューを行うはずだったのに、残りが足りず、行わなかったこと。
+// 行うはずだったかは、そのコミットに残した見送りの記録で決める(`reviewBeforePullRequest`)。レビューした実行と、レビューの対象でない実行には、記録がないか、見送りでないので、書かない。
+// 残りが足りない実行は、PR の文も、代わりの文になりうる(`writePrText`)。読む人が、検証した変更を、レビューなしで読むと分かるようにする。
+function prePrReviewMissingLines(context: RunContext, head: string): string[] {
+  const skipped = context.deps.prePrReviews
+    .listByRun(context.run.id)
+    .find((review) => review.headSha === head && review.outcome === "skipped");
+  const label =
+    skipped?.outcome === "skipped"
+      ? PRE_PR_REVIEW_SHORT_LABELS[skipped.reason]
+      : undefined;
+  return label === undefined
+    ? []
+    : [`PR 前のレビュー: 行っていません（${label}）`];
 }
 
 // 記録の行。実装の前に、人が要件か設計を承認したこと。文書ごとに、やり直した回数があれば、添える。
