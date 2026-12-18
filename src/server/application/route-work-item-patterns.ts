@@ -13,7 +13,6 @@ import {
 } from "@/server/application/start-conditions";
 import {
   diagnosis,
-  HELD_OUTCOME,
   judgeWithoutTools,
   type ToollessJudgementDeps,
   type ToollessJudgementSpec,
@@ -269,7 +268,7 @@ async function routeOne(
     // 項目の失敗ではなく、判断を終えられなかっただけなので、既定のパターンで着手させず、次の回に判断し直す。
     // 止める合図が出ても、答えを読めていれば、選びを書く。
     // 新しい作業の開始を止める頼みが来て、起こさなかったときも、印を消す。更新の後に、判断し直すため。
-    const held = trace.outcome === HELD_OUTCOME;
+    const held = result.kind === "held";
     if (
       marked &&
       (result.kind === "usage_limited" ||

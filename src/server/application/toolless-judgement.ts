@@ -105,9 +105,13 @@ export type ToollessJudgementSpec<Answer> = {
   };
 };
 
-/** エージェントの判断を使えなかった理由。 */
+/**
+ * エージェントの判断を使えなかった理由。
+ *
+ * `held` は、新しい作業の開始を止めていて、起こさなかったこと。一時的なので、`failed` とは分ける。
+ */
 export type JudgementFailure =
-  "not_logged_in" | "usage_limited" | "timed_out" | "failed";
+  "not_logged_in" | "usage_limited" | "timed_out" | "failed" | "held";
 
 /** 判断の結果。答えを得たか、得られなかった理由か。 */
 type JudgementResult<Answer> =
@@ -129,9 +133,6 @@ export type ToollessJudgement<Answer> = {
   readonly result: JudgementResult<Answer>;
   readonly trace: JudgementTrace;
 };
-
-/** 新しい作業の開始を止めていて、起こさなかった判断の診断の名前。呼ぶ側が、印を書いた後なら、消して回を止めるために読む。 */
-export const HELD_OUTCOME = "held";
 
 /**
  * エージェントを起こさなかった、または金額が分からない終わり方の診断を作る。
@@ -182,12 +183,12 @@ const DETAIL_LOG_LENGTH = 500;
  *
  * 起こす前に、ログインと利用の上限を、着手と同じ読み出しで見る。自動進行の入切と、PR の確認待ちの上限は見ない。人が頼んだ作業なので。
  * 使えない理由があれば、起こさずにその理由を返す。
- * 新しい作業の開始を止めている間(`hold`)は、人が頼んだ判断も起こさず、`failed` を返す。診断の名前は `held`(`HELD_OUTCOME`)。
+ * 新しい作業の開始を止めている間(`hold`)は、人が頼んだ判断も起こさず、`held` を返す。診断の名前も `held`。
  * 止める頼みは、ログインを読む間と、場所と拡張を用意する間にも来うる。起こす前に、その後ろの最後の await を過ぎてから、もう一度確かめる。
  * 動いている判断は、止めない。
  * 判断の始まりから終わりまでは、動いているものとして数える(`inFlight`)。子のプロセスを持たない待ちの間も、更新の前の確かめが見落とさないため。
  * 使えると分かったら、起こす前に `beforeLaunch` を呼ぶ。偽が返れば、起こさずに返す。
- * 呼んだ後に止める頼みが来て起こさなかったときは、`beforeLaunch` が書いた印を、呼ぶ側が消す。診断の名前が `held` なら、印を消す。
+ * 呼んだ後に止める頼みが来て起こさなかったときは、`beforeLaunch` が書いた印を、呼ぶ側が消す。結果が `held` なら、印を消す。
  * 止める合図が出ていたら、時間のかかる読み出しの前と後で、起こさずに返す。頼んだ側は、もう答えを待っていない。
  * 新しいセッションとして起こし、記録は残さない。実行ではないので、作業ログにも実行の記録にも数えない。
  * 場所は、起動のたびに別に作り、どの終わり方でも消す。同じ判断を同時に走らせるかどうかは、呼ぶ側が決める。
@@ -217,7 +218,7 @@ async function judge<Answer>(
 ): Promise<ToollessJudgement<Answer>> {
   if (signal.aborted) return notJudged("failed", untracedOutcome("aborted"));
   if (deps.hold.active()) {
-    return notJudged("failed", untracedOutcome(HELD_OUTCOME));
+    return notJudged("held", untracedOutcome("held"));
   }
   const refusal = await unavailable(deps);
   if (refusal !== undefined) {
@@ -227,7 +228,7 @@ async function judge<Answer>(
   if (signal.aborted) return notJudged("failed", untracedOutcome("aborted"));
   // ログインを読む間に、止める頼みが来たかもしれない。起こす前の印を書く前に、もう一度確かめる。
   if (deps.hold.active()) {
-    return notJudged("failed", untracedOutcome(HELD_OUTCOME));
+    return notJudged("held", untracedOutcome("held"));
   }
   if (spec.beforeLaunch?.() === false) {
     return notJudged("failed", untracedOutcome("not_started"));
@@ -248,7 +249,7 @@ async function judge<Answer>(
     }
     // 用意の間(場所、拡張の書き出しと確かめ)にも、止める頼みが来うる。ここから起こすまでは、await を挟まない。
     if (deps.hold.active()) {
-      return notJudged("failed", untracedOutcome(HELD_OUTCOME));
+      return notJudged("held", untracedOutcome("held"));
     }
     // 実行の外の起動なので、実行が写した設定はない。起こす時点の設定で選ぶ。
     const choice = launchChoiceOf(deps.settings.get(), spec.purpose);

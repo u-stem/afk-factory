@@ -706,7 +706,7 @@ describe("createCheckWorkItemReadiness", () => {
       },
     );
 
-    test("answers failed and launches nothing while the factory holds new work", async () => {
+    test("answers held and launches nothing while the factory holds new work", async () => {
       const { check, calls } = setup({ held: true, product: NO_REPOSITORY });
 
       expect([await run(check), calls.requests.length]).toEqual([
@@ -714,7 +714,7 @@ describe("createCheckWorkItemReadiness", () => {
           ok: true,
           value: {
             items: [{ kind: "repository", blocker: "no_repository" }],
-            agent: "failed",
+            agent: "held",
           },
         },
         0,

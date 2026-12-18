@@ -25,7 +25,7 @@ export type CheckMcpWorkItemReadiness = (
  *
  * 直近 `READINESS_MCP_LIMIT.windowMs` の間に、`READINESS_MCP_LIMIT.calls` 回に達していたら、確かめを始めない。
  * 数えるのは、入力が決まりに合い、ほかの確かめに断られなかった確かめである。入力が決まりに合わないときと、ほかの確かめが動いていたときは、
- * 何も使っていないので数えない。確かめが例外で終わったときは、エージェントを起こした後の失敗でありうるので数える。
+ * 何も使っていないので数えない。新しい作業の開始を止めていて、エージェントを起こさなかった答え(`held`)も、数えない。確かめが例外で終わったときは、エージェントを起こした後の失敗でありうるので数える。
  * 数は、メモリにだけ持つ。サーバーを起こし直すと消える。画面と CLI の入口は、この上限を受けない。
  *
  * @param deps 確かめのユースケースと、時計。
@@ -62,7 +62,8 @@ export function createCheckMcpWorkItemReadiness(deps: {
       started.push(now);
       throw error;
     }
-    if (result.ok) started.push(now);
+    // 止めている間の答え(`held`)は、エージェントを起こしていないので、数えない。
+    if (result.ok && result.value.agent !== "held") started.push(now);
     return result;
   };
 }

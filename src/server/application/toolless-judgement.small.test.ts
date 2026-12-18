@@ -15,7 +15,6 @@ import type { LoginStatus } from "@/server/application/ports/factory-status";
 import type { Run } from "@/server/application/ports/run-repository";
 import {
   diagnosis,
-  HELD_OUTCOME,
   type JudgementFailure,
   judgeWithoutTools,
   type ToollessJudgementSpec,
@@ -1014,10 +1013,10 @@ describe("judgeWithoutTools while the factory holds new work", () => {
     expect(calls.requests).toEqual([]);
   });
 
-  test("answers failed", async () => {
+  test("answers held", async () => {
     const { judge } = setup({ hold: { active: true } });
 
-    expect((await judge()).result).toEqual({ kind: "failed" });
+    expect((await judge()).result).toEqual({ kind: "held" });
   });
 
   test("traces that the hold kept it from launching", async () => {
@@ -1114,7 +1113,7 @@ describe("judgeWithoutTools while the factory holds new work", () => {
       },
     });
 
-    expect((await judge()).trace).toEqual(untracedOutcome(HELD_OUTCOME));
+    expect((await judge()).trace).toEqual(untracedOutcome("held"));
   });
 
   test("removes the scratch space when the hold begins while the extensions are checked", async () => {

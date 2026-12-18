@@ -4126,6 +4126,22 @@ describe("check_work_item", () => {
     });
   });
 
+  test("returns not ready when the agent check is held for an update", async () => {
+    const { useCases } = fakeUseCases({
+      checkWorkItemReadiness: async () => ({
+        ok: true,
+        value: { items: [], agent: "held" },
+      }),
+    });
+
+    const result = await callTool(useCases, "check_work_item", { title: "x" });
+
+    expect(result.structuredContent).toMatchObject({
+      agent: "held",
+      ready: false,
+    });
+  });
+
   test("stops the use case when the HTTP request is dropped", async () => {
     const signals: AbortSignal[] = [];
     const started = Promise.withResolvers<void>();

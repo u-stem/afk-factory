@@ -157,6 +157,20 @@ describe("summarizeReadiness", () => {
     });
   });
 
+  test("tells that the check is stopped for an update when held", () => {
+    const readiness: WorkItemReadiness = {
+      items: [],
+      agent: "held",
+      ready: false,
+    };
+
+    expect(summarizeReadiness(readiness)).toEqual({
+      kind: "unjudged",
+      factory: [],
+      note: "更新の準備のため、エージェントの確かめを止めています。少ししてから、もう一度確かめてください。",
+    });
+  });
+
   test("gives the reason even when the factory found nothing", () => {
     const readiness: WorkItemReadiness = {
       items: [],

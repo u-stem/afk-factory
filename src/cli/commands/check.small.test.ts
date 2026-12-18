@@ -186,6 +186,21 @@ describe("afkctl check", () => {
       ]);
     });
 
+    test("tells that the check is stopped for an update and exits with 1 when held", async () => {
+      const answer = { items: [], agent: "held", ready: false };
+
+      const result = await cli(["check", "t"], routes(json(answer)));
+
+      expect([result.code, result.stdout]).toEqual([
+        1,
+        [
+          "ファクトリーが決められる足りないものは見つかりませんでした。",
+          "更新の準備のため、エージェントの確かめを止めています。少ししてから、もう一度確かめてください。",
+          "",
+        ].join("\n"),
+      ]);
+    });
+
     test("lists what the factory found before the note", async () => {
       const answer = {
         items: [{ kind: "repository", blocker: "no_repository" }],

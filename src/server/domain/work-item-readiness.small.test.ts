@@ -85,6 +85,12 @@ describe("isReady", () => {
   });
 });
 
+describe("isReady when held", () => {
+  test("is not ready when the agent check is held", () => {
+    expect(isReady({ items: [], agent: "held" })).toBe(false);
+  });
+});
+
 describe("READINESS_LIMITS", () => {
   test("allows at most 90 seconds and 0.5 USD for one check", () => {
     expect([READINESS_LIMITS.timeoutMs, READINESS_LIMITS.budgetUsd]).toEqual([

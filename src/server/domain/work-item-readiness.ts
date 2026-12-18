@@ -60,6 +60,7 @@ export const READINESS_AGENT_STATES = [
   "usage_limited",
   "timed_out",
   "failed",
+  "held",
 ] as const;
 
 export type ReadinessAgentState = (typeof READINESS_AGENT_STATES)[number];
