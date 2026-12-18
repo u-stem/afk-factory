@@ -25,19 +25,30 @@ const NO_FLAGS: InstallFlags = {
 };
 
 // ふだんの利用者の環境に近い、偽の環境。リンクを置ける `~/.local/bin` と、ログインのフォルダがある。
-function machine(options: Parameters<typeof fakeHost>[0] = {}) {
+function machine(
+  options: Parameters<typeof fakeHost>[0] = {},
+  login: { readonly file: boolean } = { file: true },
+) {
   return fakeHost({
     env: { PATH, HOME },
     directories: [LOCAL, LOGIN],
     ...options,
+    texts: {
+      ...(login.file ? { [`${LOGIN}/.claude.json`]: "{}" } : {}),
+      ...options.texts,
+    },
   });
 }
 
 async function setup(
   options: Parameters<typeof fakeHost>[0] = {},
-  run: { check?: boolean; flags?: Partial<InstallFlags> } = {},
+  run: {
+    check?: boolean;
+    flags?: Partial<InstallFlags>;
+    loginFile?: boolean;
+  } = {},
 ) {
-  const fake = machine(options);
+  const fake = machine(options, { file: run.loginFile ?? true });
   const said = fakeSay();
   const result = await runSetup(
     { host: fake.host, say: said.say },
@@ -221,6 +232,7 @@ describe("runSetup", () => {
       directories: [LOCAL, login],
       texts: {
         [UNIT]: installedPlist({ XDG_DATA_HOME: "/Users/example/xdg" }),
+        [`${login}/.claude.json`]: "{}",
       },
       launchd: { loaded: true, running: true },
     });
@@ -233,6 +245,7 @@ describe("runSetup", () => {
     const run = await setup({
       env: { PATH, HOME, XDG_DATA_HOME: "/Users/example/xdg" },
       directories: [LOCAL, login],
+      texts: { [`${login}/.claude.json`]: "{}" },
     });
 
     expect(run.toolCalls[1]?.env["CLAUDE_CONFIG_DIR"]).toBe(login);
@@ -254,6 +267,103 @@ describe("runSetup", () => {
     const run = await setup({ supported: false });
 
     expect(run.result).toEqual({ needs: 0 });
+  });
+});
+
+describe("runSetup and the tools that it runs", () => {
+  const commandsOf = (calls: readonly { command: readonly string[] }[]) =>
+    calls.map((call) => call.command[0]);
+
+  test("asks gh and claude when it only checks", async () => {
+    const run = await setup({}, { check: true });
+
+    expect(commandsOf(run.toolCalls)).toEqual([
+      `${TOOLS_DIR}/gh`,
+      `${TOOLS_DIR}/claude`,
+    ]);
+  });
+
+  test("does not run claude when it only checks and the login folder has no login file", async () => {
+    const run = await setup({}, { check: true, loginFile: false });
+
+    expect(commandsOf(run.toolCalls)).toEqual([`${TOOLS_DIR}/gh`]);
+  });
+
+  test("does not run claude when it installs and the login folder has no login file", async () => {
+    const run = await setup({}, { loginFile: false });
+
+    expect(commandsOf(run.toolCalls)).toEqual([`${TOOLS_DIR}/gh`]);
+  });
+
+  test("says claude is logged out when the login folder has no login file", async () => {
+    const run = await setup({}, { check: true, loginFile: false });
+
+    expect(run.result).toEqual({ needs: 3 });
+  });
+
+  test("uses the environment of the installed service for the gh login", async () => {
+    const run = await setup({
+      env: { PATH, HOME, GH_CONFIG_DIR: "/shell/gh" },
+      texts: { [UNIT]: installedPlist({ GH_CONFIG_DIR: "/service/gh" }) },
+      launchd: { loaded: true, running: true },
+    });
+
+    expect(run.toolCalls[0]?.env["GH_CONFIG_DIR"]).toBe("/service/gh");
+  });
+
+  test("does not use the gh folder of the shell when the installed service has none", async () => {
+    const run = await setup({
+      env: { PATH, HOME, GH_CONFIG_DIR: "/shell/gh" },
+      texts: { [UNIT]: installedPlist() },
+      launchd: { loaded: true, running: true },
+    });
+
+    expect(run.toolCalls[0]?.env).not.toHaveProperty("GH_CONFIG_DIR");
+  });
+
+  test("looks for the tools in the PATH of the installed service", async () => {
+    const run = await setup({
+      texts: { [UNIT]: installedPlist({ PATH: "/usr/bin" }) },
+      launchd: { loaded: true, running: true },
+    });
+
+    expect(run.out).toContain(
+      "      調べた PATH は、入っているサービスの定義のものです。",
+    );
+  });
+
+  test("finds the tools in the PATH of the installed service that the shell lacks", async () => {
+    const run = await setup({
+      env: { PATH: `${LOCAL}:/usr/bin`, HOME },
+      texts: { [UNIT]: installedPlist() },
+      launchd: { loaded: true, running: true },
+    });
+
+    expect(run.result).toEqual({ needs: 0 });
+  });
+
+  test("uses the environment that it will install when nothing is installed", async () => {
+    const run = await setup({
+      env: {
+        PATH,
+        HOME,
+        XDG_CONFIG_HOME: "/shell/xdg",
+        GH_TOKEN: "secret-token",
+      },
+    });
+
+    expect(run.toolCalls[0]?.env).toMatchObject({
+      PATH,
+      XDG_CONFIG_HOME: "/shell/xdg",
+    });
+  });
+
+  test("never hands the token of the shell to gh", async () => {
+    const run = await setup({
+      env: { PATH, HOME, GH_TOKEN: "secret-token" },
+    });
+
+    expect(run.toolCalls[0]?.env).not.toHaveProperty("GH_TOKEN");
   });
 });
 

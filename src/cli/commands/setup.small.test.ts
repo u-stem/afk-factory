@@ -23,6 +23,7 @@ async function run(
     env: { PATH, HOME },
     directories: [LOCAL, LOGIN],
     ...options,
+    texts: { [`${LOGIN}/.claude.json`]: "{}", ...options.texts },
   });
   const result = await cli(["setup", ...argv], {}, { service: fake.host });
   return { ...result, fake };
@@ -72,6 +73,7 @@ describe("afkctl setup", () => {
     const fake = fakeHost({
       env: { PATH, HOME },
       directories: [LOCAL, LOGIN],
+      texts: { [`${LOGIN}/.claude.json`]: "{}" },
     });
     await cli(["setup"], {}, { service: fake.host });
 
@@ -141,6 +143,19 @@ describe("afkctl setup", () => {
     expect(result.fake.memory.log).toEqual([]);
   });
 
+  test("does not run claude when it checks a login folder without a login file", async () => {
+    const fake = fakeHost({
+      env: { PATH, HOME },
+      directories: [LOCAL, LOGIN],
+    });
+
+    await cli(["setup", "--check"], {}, { service: fake.host });
+
+    expect(fake.toolCalls.map((call) => call.command[0])).toEqual([
+      `${TOOLS_DIR}/gh`,
+    ]);
+  });
+
   test("exits with 0 when it checks a machine that is ready", async () => {
     const result = await run(["--check"], {
       links: { [`${LOCAL}/afkctl`]: `${ROOT}/bin/afkctl` },
@@ -157,7 +172,7 @@ describe("afkctl setup", () => {
       links: { [`${LOCAL}/afkctl`]: `${ROOT}/bin/afkctl` },
       texts: {
         [UNIT]: installedPlist({
-          PATH: "/usr/bin:/bin",
+          PATH: `/usr/local/bin:${TOOLS_DIR}`,
           DATABASE_PATH: "/Users/example/t/a.db",
           AFK_FACTORY_DATA_DIR: "/Users/example/t",
         }),

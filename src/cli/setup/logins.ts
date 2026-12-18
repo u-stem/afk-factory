@@ -1,3 +1,5 @@
+import { join } from "node:path";
+
 import { z } from "zod";
 
 import { shellWord } from "@/cli/lib/shell";
@@ -6,12 +8,13 @@ import type { ServiceHost } from "@/cli/service/host";
 import { findTool } from "@/cli/service/tools";
 import type { Outcome } from "@/cli/setup/outcome";
 
-// ログインの確かめを諦めるまでの時間(ミリ秒)。手元の設定を読むだけなので、ネットワークは待たない。
+// ログインの確かめを諦めるまでの時間(ミリ秒)。`gh auth status` は、GitHub に問い合わせるので、ネットワークを待つ。
 const TIMEOUT_MS = 10_000;
 
 /**
  * `gh auth status` に付ける引数。
- * `src/server/infrastructure/gh/gh-outcome.ts` の `AUTH_STATUS_ARGS` の写しで、食い違いは `logins-server-parity.small.test.ts` が見つける。
+ * 先頭の5つは、`src/server/infrastructure/gh/gh-outcome.ts` の `AUTH_STATUS_ARGS` の写しで、食い違いは `logins-server-parity.small.test.ts` が見つける。
+ * `--json hosts` は、結果を状態で読むために足す。終了コードでは、ログインしていないことと、確かめられなかったことを、見分けられない。
  */
 const GH_AUTH_STATUS_ARGS = [
   "auth",
@@ -19,6 +22,8 @@ const GH_AUTH_STATUS_ARGS = [
   "--hostname",
   "github.com",
   "--active",
+  "--json",
+  "hosts",
 ] as const;
 
 /**
@@ -40,6 +45,15 @@ const GH_LOCATION_VARIABLES = ["XDG_CONFIG_HOME", "GH_CONFIG_DIR"] as const;
 // `claude auth status --json` の出力のうち、読むもの。
 const AuthStatus = z.object({ loggedIn: z.boolean() });
 
+// `gh auth status --json hosts` の出力のうち、読むもの。ホストごとの、アカウントの状態の一覧である。
+// 状態は、通信に成功すれば `success`。通信できないときも、トークンが断られたときも、`error` になる。
+const GhHosts = z.object({
+  hosts: z.record(z.string(), z.array(z.object({ state: z.string() }))),
+});
+
+// `claude` がログインを持つなら置くファイル。フォルダだけがあっても、ログインではない。
+const CLAUDE_LOGIN_FILE = ".claude.json";
+
 const CLAUDE_URL = "https://docs.anthropic.com/en/docs/claude-code";
 
 /**
@@ -53,57 +67,105 @@ export function claudeLoginCommand(loginDir: string): string {
   return `CLAUDE_CONFIG_DIR=${shellWord(loginDir)} claude auth login`;
 }
 
-// gh を、サービスが動かすときと同じ環境で動かす。
-// サービスの定義には、トークンが写らない。確かめも、シェルのトークンを渡さず、`gh auth login` のログインを確かめる。
-function ghEnv(host: ServiceHost, path: string): Record<string, string> {
+// gh を、サービスの定義にある環境で動かす。サービスが gh のログインを探す場所は、定義が決めるため。
+// 定義には、トークンが写らない。確かめも、シェルのトークンを渡さず、`gh auth login` のログインを確かめる。
+function ghEnv(
+  host: ServiceHost,
+  environment: Environment,
+  path: string,
+): Record<string, string> {
   const env: Record<string, string> = { PATH: path, HOME: host.home };
   for (const name of GH_LOCATION_VARIABLES) {
-    const value = host.env[name];
+    const value = environment[name];
     if (value !== undefined && value !== "") env[name] = value;
   }
   return { ...env, ...GH_PINNED_ENV };
 }
 
-async function checkGh(host: ServiceHost, path: string): Promise<Outcome> {
-  const gh = await findTool("gh", path, host.files.isExecutable);
-  if (gh === undefined) {
-    return {
-      state: "needs",
-      text: "gh が PATH に見つかりません。",
-      next: [
-        "mise install で入ります。mise の shims か activate で、PATH に通してください。",
-      ],
-    };
-  }
-  const result = await host.runTool([gh, ...GH_AUTH_STATUS_ARGS], {
-    env: ghEnv(host, path),
-    timeoutMs: TIMEOUT_MS,
-  });
-  if (result === undefined) {
-    return {
-      state: "needs",
-      text: "gh のログインを確かめられませんでした。",
-      next: ["gh auth status を手で実行して、確かめてください。"],
-    };
-  }
-  if (result.code === 0) {
-    return { state: "ok", text: "gh（github.com）に、ログインしています。" };
-  }
+const MISSING_PATH_NOTE =
+  "調べた PATH は、入っているサービスの定義のものです。";
+
+function missingTool(
+  name: string,
+  next: readonly string[],
+  fromService: boolean,
+): Outcome {
   return {
     state: "needs",
-    text: "gh（github.com）に、ログインしていません。",
-    next: ["gh auth login"],
+    text: `${name} が PATH に見つかりません。`,
+    next: fromService ? [MISSING_PATH_NOTE, ...next] : next,
   };
 }
 
-// フォルダがなければ、ログインはない。なければ作ってしまう claude を、動かさない。
+// gh の答えを、ログインの有無と、確かめられなかったことに分ける。
+function ghState(stdout: string): "in" | "out" | "unverified" {
+  let json: unknown;
+  try {
+    json = JSON.parse(stdout);
+  } catch {
+    return "unverified";
+  }
+  const parsed = GhHosts.safeParse(json);
+  if (!parsed.success) return "unverified";
+  const accounts = parsed.data.hosts["github.com"] ?? [];
+  if (accounts.length === 0) return "out";
+  return accounts.some((account) => account.state === "success")
+    ? "in"
+    : "unverified";
+}
+
+async function checkGh(
+  host: ServiceHost,
+  environment: Environment,
+  path: string,
+  fromService: boolean,
+): Promise<Outcome> {
+  const gh = await findTool("gh", path, host.files.isExecutable);
+  if (gh === undefined) {
+    return missingTool(
+      "gh",
+      [
+        "mise install で入ります。mise の shims か activate で、PATH に通してください。",
+      ],
+      fromService,
+    );
+  }
+  const result = await host.runTool([gh, ...GH_AUTH_STATUS_ARGS], {
+    env: ghEnv(host, environment, path),
+    timeoutMs: TIMEOUT_MS,
+  });
+  const state = result === undefined ? "unverified" : ghState(result.stdout);
+  if (state === "in") {
+    return { state: "ok", text: "gh（github.com）に、ログインしています。" };
+  }
+  if (state === "out") {
+    return {
+      state: "needs",
+      text: "gh（github.com）に、ログインしていません。",
+      next: ["gh auth login"],
+    };
+  }
+  // 通信できないときと、時間内に終わらなかったときは、ログインの有無が分からない。ログインを促さない。
+  return {
+    state: "needs",
+    text: "gh のログインを確かめられませんでした。",
+    next: [
+      "gh auth status は、GitHub に問い合わせます。ネットワークにつながっているかを、確かめてください。",
+      "つながっていても続くときは、gh auth status を手で実行して、確かめてください。",
+    ],
+  };
+}
+
+// ログインのファイルがなければ、ログインはない。フォルダだけがあるときに claude を動かすと、claude が設定のファイルを作ってしまう。
 async function claudeLoggedIn(
   host: ServiceHost,
   claude: string,
   path: string,
   loginDir: string,
 ): Promise<boolean | undefined> {
-  if (!(await host.files.isDirectory(loginDir))) return false;
+  if (!(await host.files.isFile(join(loginDir, CLAUDE_LOGIN_FILE)))) {
+    return false;
+  }
   const result = await host.runTool([claude, "auth", "status", "--json"], {
     env: { PATH: path, HOME: host.home, CLAUDE_CONFIG_DIR: loginDir },
     timeoutMs: TIMEOUT_MS,
@@ -123,14 +185,15 @@ async function checkClaude(
   host: ServiceHost,
   path: string,
   loginDir: string,
+  fromService: boolean,
 ): Promise<Outcome> {
   const claude = await findTool("claude", path, host.files.isExecutable);
   if (claude === undefined) {
-    return {
-      state: "needs",
-      text: "claude が PATH に見つかりません。",
-      next: [`Claude Code を入れて、PATH に通してください（${CLAUDE_URL}）。`],
-    };
+    return missingTool(
+      "claude",
+      [`Claude Code を入れて、PATH に通してください（${CLAUDE_URL}）。`],
+      fromService,
+    );
   }
   const loggedIn = await claudeLoggedIn(host, claude, path, loginDir);
   if (loggedIn === undefined) {
@@ -153,24 +216,36 @@ async function checkClaude(
   };
 }
 
+/** サービスの環境変数。入っているサービスの定義のものか、これから入れる定義のもの。 */
+export type Environment = Readonly<Record<string, string | undefined>>;
+
 /**
  * `gh` と `claude` が使えて、ログインしているかを確かめる。何も書かない。
  *
- * ログインの確かめは、サーバーと同じ問い合わせ(`gh auth status`、`claude auth status --json`)を、サービスと同じ環境で動かす。
- * `claude` は、ファクトリー専用のログインのフォルダを使う。トークンは、読まず、出さない。
+ * 道具を探す PATH と、gh のログインの場所は、サービスの環境変数のものを使う。
+ * 入っているサービスがあれば、その定義の環境変数である。なければ、これから入れる定義のものである。
+ * このシェルの環境で確かめると、サービスが見るものと食い違うことがあるためである。
+ * ログインの確かめは、サーバーと同じ問い合わせ(`gh auth status`、`claude auth status --json`)である。
+ * `gh` は、GitHub に問い合わせるので、通信できないときは、ログインの有無が分からない。そのときは、ログインを促さない。
+ * `claude` は、ファクトリー専用のログインのフォルダを使う。ログインのファイルがなければ、動かさない。
+ * トークンは、読まず、出さない。
  * ログインしていなくても、止めない。次の手を示すだけである。
  *
  * @param host 環境。
  * @param locations サーバーが使う場所。ログインのフォルダを持つ。
+ * @param environment サービスの環境変数。
+ * @param fromService `environment` が、入っているサービスの定義のものか。
  * @returns `gh`、`claude` の順の結果。
  */
 export async function checkLogins(
   host: ServiceHost,
   locations: Locations,
+  environment: Environment,
+  fromService: boolean,
 ): Promise<Outcome[]> {
-  const path = host.env["PATH"] ?? "";
+  const path = environment["PATH"] ?? "";
   return [
-    await checkGh(host, path),
-    await checkClaude(host, path, locations.login),
+    await checkGh(host, environment, path, fromService),
+    await checkClaude(host, path, locations.login, fromService),
   ];
 }

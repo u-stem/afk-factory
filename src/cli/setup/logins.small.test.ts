@@ -7,15 +7,32 @@ import {
   ROOT,
   TOOLS_DIR,
 } from "@/cli/service/service.test-support";
-import { checkLogins, claudeLoginCommand } from "@/cli/setup/logins";
+import {
+  checkLogins,
+  claudeLoginCommand,
+  type Environment,
+} from "@/cli/setup/logins";
 
 const LOGIN = `${HOME}/.local/share/afk-factory/claude`;
 const PATH = `${TOOLS_DIR}:/usr/bin:/bin`;
+const LOGIN_FILE = `${LOGIN}/.claude.json`;
 
-// ログインのフォルダがある偽の環境で、2つの確かめの結果を返す。
-async function check(options: Parameters<typeof fakeHost>[0] = {}) {
-  const fake = fakeHost({ directories: [LOGIN], ...options });
-  const outcomes = await checkLogins(fake.host, locationsOf({}, ROOT, HOME));
+// サービスの環境変数で、2つの確かめをした結果を返す。ログインのファイルは、既定である。
+async function check(
+  options: Parameters<typeof fakeHost>[0] = {},
+  service: { environment?: Environment; fromService?: boolean } = {},
+) {
+  const fake = fakeHost({
+    directories: [LOGIN],
+    ...options,
+    texts: { [LOGIN_FILE]: "{}", ...options.texts },
+  });
+  const outcomes = await checkLogins(
+    fake.host,
+    locationsOf({}, ROOT, HOME),
+    service.environment ?? { PATH },
+    service.fromService ?? false,
+  );
   return { ...fake, outcomes };
 }
 
@@ -29,7 +46,7 @@ describe("checkLogins for gh", () => {
     });
   });
 
-  test("asks with the arguments that the server uses", async () => {
+  test("asks with the arguments that the server uses, and asks for JSON", async () => {
     const { toolCalls } = await check();
 
     expect(toolCalls[0]?.command).toEqual([
@@ -39,20 +56,23 @@ describe("checkLogins for gh", () => {
       "--hostname",
       "github.com",
       "--active",
+      "--json",
+      "hosts",
     ]);
   });
 
-  test("asks with the environment that the service has", async () => {
-    const { toolCalls } = await check({
-      env: {
-        PATH,
-        GH_TOKEN: "secret-token",
-        GITHUB_TOKEN: "secret-token",
-        GH_CONFIG_DIR: "/Users/example/gh",
-        XDG_CONFIG_HOME: "/Users/example/xdg",
-        UNRELATED: "x",
+  test("asks with the environment of the service", async () => {
+    const { toolCalls } = await check(
+      {},
+      {
+        environment: {
+          PATH,
+          GH_CONFIG_DIR: "/Users/example/gh",
+          XDG_CONFIG_HOME: "/Users/example/xdg",
+          UNRELATED: "x",
+        },
       },
-    });
+    );
 
     expect(toolCalls[0]?.env).toEqual({
       PATH,
@@ -68,10 +88,45 @@ describe("checkLogins for gh", () => {
     });
   });
 
+  test("uses the gh folder of the service, not the one of the shell", async () => {
+    const { toolCalls } = await check(
+      { env: { PATH, GH_CONFIG_DIR: "/shell/gh", GH_TOKEN: "secret-token" } },
+      { environment: { PATH, GH_CONFIG_DIR: "/service/gh" } },
+    );
+
+    expect(toolCalls[0]?.env["GH_CONFIG_DIR"]).toBe("/service/gh");
+  });
+
+  test("does not pass a location of the shell that the service does not have", async () => {
+    const { toolCalls } = await check(
+      {
+        env: {
+          PATH,
+          XDG_CONFIG_HOME: "/shell/xdg",
+          GH_CONFIG_DIR: "/shell/gh",
+          GH_TOKEN: "secret-token",
+        },
+      },
+      { environment: { PATH } },
+    );
+
+    expect(Object.keys(toolCalls[0]?.env ?? {}).sort()).toEqual([
+      "CLICOLOR_FORCE",
+      "GH_HOST",
+      "GH_PROMPT_DISABLED",
+      "GH_TELEMETRY",
+      "HOME",
+      "LC_ALL",
+      "NO_COLOR",
+      "PATH",
+    ]);
+  });
+
   test("leaves out an empty location variable", async () => {
-    const { toolCalls } = await check({
-      env: { PATH, GH_CONFIG_DIR: "" },
-    });
+    const { toolCalls } = await check(
+      {},
+      { environment: { PATH, GH_CONFIG_DIR: "" } },
+    );
 
     expect(toolCalls[0]?.env).not.toHaveProperty("GH_CONFIG_DIR");
   });
@@ -82,7 +137,7 @@ describe("checkLogins for gh", () => {
     expect(toolCalls[0]?.timeoutMs).toBe(10_000);
   });
 
-  test("tells how to log in when gh is logged out", async () => {
+  test("tells how to log in when gh has no account for github.com", async () => {
     const { outcomes } = await check({ gh: "logged-out" });
 
     expect(outcomes[0]).toEqual({
@@ -92,30 +147,104 @@ describe("checkLogins for gh", () => {
     });
   });
 
-  test("says it could not check when gh does not answer", async () => {
-    const { outcomes } = await check({ gh: "unavailable" });
+  test("says it could not check when gh could not reach GitHub", async () => {
+    const { outcomes } = await check({ gh: "unverified" });
 
     expect(outcomes[0]).toEqual({
       state: "needs",
       text: "gh のログインを確かめられませんでした。",
-      next: ["gh auth status を手で実行して、確かめてください。"],
+      next: [
+        "gh auth status は、GitHub に問い合わせます。ネットワークにつながっているかを、確かめてください。",
+        "つながっていても続くときは、gh auth status を手で実行して、確かめてください。",
+      ],
     });
+  });
+
+  test("does not tell to log in when it could not check", async () => {
+    const { outcomes } = await check({ gh: "unverified" });
+
+    expect(outcomes[0]?.next).not.toContain("gh auth login");
+  });
+
+  test("says it could not check when gh does not answer in time", async () => {
+    const { outcomes } = await check({ gh: "unavailable" });
+
+    expect(outcomes[0]?.text).toBe("gh のログインを確かめられませんでした。");
+  });
+
+  test("says it could not check when the answer is not JSON", async () => {
+    const { outcomes } = await check({ gh: "garbled" });
+
+    expect(outcomes[0]?.text).toBe("gh のログインを確かめられませんでした。");
+  });
+
+  test("says it could not check when the answer has another shape", async () => {
+    const fake = fakeHost({ texts: { [LOGIN_FILE]: "{}" } });
+    const host = {
+      ...fake.host,
+      runTool: async () => ({ code: 0, stdout: '{"hosts":[]}' }),
+    };
+
+    const outcomes = await checkLogins(
+      host,
+      locationsOf({}, ROOT, HOME),
+      { PATH },
+      false,
+    );
+
+    expect(outcomes[0]?.text).toBe("gh のログインを確かめられませんでした。");
   });
 
   test("says gh is missing when it is not on the PATH", async () => {
     const { outcomes, toolCalls } = await check({ missingTools: ["gh"] });
 
-    expect([outcomes[0]?.text, toolCalls.length]).toEqual([
-      "gh が PATH に見つかりません。",
+    expect([outcomes[0], toolCalls.length]).toEqual([
+      {
+        state: "needs",
+        text: "gh が PATH に見つかりません。",
+        next: [
+          "mise install で入ります。mise の shims か activate で、PATH に通してください。",
+        ],
+      },
       1,
     ]);
   });
 
-  test("tells how to get gh when it is missing", async () => {
-    const { outcomes } = await check({ missingTools: ["gh"] });
+  test("says which PATH it looked at when the PATH is the one of the service", async () => {
+    const { outcomes } = await check(
+      { missingTools: ["gh"] },
+      { fromService: true },
+    );
 
-    expect(outcomes[0]?.next).toEqual([
-      "mise install で入ります。mise の shims か activate で、PATH に通してください。",
+    expect(outcomes[0]?.next?.[0]).toBe(
+      "調べた PATH は、入っているサービスの定義のものです。",
+    );
+  });
+
+  test("looks for gh in the PATH of the service, not in the one of the shell", async () => {
+    const { outcomes } = await check({}, { environment: { PATH: "/usr/bin" } });
+
+    expect(outcomes.map((outcome) => outcome.text)).toEqual([
+      "gh が PATH に見つかりません。",
+      "claude が PATH に見つかりません。",
+    ]);
+  });
+
+  test("finds gh in the PATH of the service when the shell has no gh", async () => {
+    const { outcomes } = await check(
+      { env: { PATH: "/usr/bin" } },
+      { environment: { PATH } },
+    );
+
+    expect(outcomes.map((outcome) => outcome.state)).toEqual(["ok", "ok"]);
+  });
+
+  test("finds neither tool without a PATH", async () => {
+    const { outcomes } = await check({}, { environment: {} });
+
+    expect(outcomes.map((outcome) => outcome.text)).toEqual([
+      "gh が PATH に見つかりません。",
+      "claude が PATH に見つかりません。",
     ]);
   });
 });
@@ -150,10 +279,35 @@ describe("checkLogins for claude", () => {
     });
   });
 
-  test("does not run claude when there is no login folder", async () => {
-    const { outcomes, toolCalls } = await check({ directories: [] });
+  test("does not run claude when the login folder has no login file", async () => {
+    const fake = fakeHost({ directories: [LOGIN] });
 
-    expect([outcomes[1]?.state, toolCalls.length]).toEqual(["needs", 1]);
+    const outcomes = await checkLogins(
+      fake.host,
+      locationsOf({}, ROOT, HOME),
+      { PATH },
+      false,
+    );
+
+    expect([
+      outcomes[1]?.state,
+      fake.toolCalls.map((call) => call.command[0]),
+    ]).toEqual(["needs", [`${TOOLS_DIR}/gh`]]);
+  });
+
+  test("says claude is logged out when there is no login folder at all", async () => {
+    const fake = fakeHost();
+
+    const outcomes = await checkLogins(
+      fake.host,
+      locationsOf({}, ROOT, HOME),
+      { PATH },
+      false,
+    );
+
+    expect(outcomes[1]?.text).toBe(
+      "claude（ファクトリー専用）に、ログインしていません。",
+    );
   });
 
   test("reads an answer that is not JSON as logged out", async () => {
@@ -184,17 +338,6 @@ describe("checkLogins for claude", () => {
         "Claude Code を入れて、PATH に通してください（https://docs.anthropic.com/en/docs/claude-code）。",
       ],
     });
-  });
-});
-
-describe("checkLogins without a PATH", () => {
-  test("finds neither tool", async () => {
-    const { outcomes } = await check({ env: {} });
-
-    expect(outcomes.map((outcome) => outcome.text)).toEqual([
-      "gh が PATH に見つかりません。",
-      "claude が PATH に見つかりません。",
-    ]);
   });
 });
 

@@ -56,15 +56,19 @@ export async function runSetup(
     host.backend === undefined
       ? undefined
       : await readDefinition(host, host.backend);
-  // 入っているサービスがあれば、それが使う場所を使う。なければ、これから入れる場所を使う。
+  // 入っているサービスがあれば、その定義の環境変数と場所を使う。なければ、これから入れる定義のものを使う。
+  // ログインの確かめが、このシェルでなく、サービスが見るものを見るため。
+  const installed =
+    definition?.kind === "ok" ? definition.installed : undefined;
+  const environment = installed?.environment ?? plan.environment;
   const locations =
-    definition?.kind === "ok"
-      ? locationsOf(
-          definition.installed.environment,
-          definition.installed.workingDirectory,
+    installed === undefined
+      ? locationsOf(plan.environment, host.root, host.home)
+      : locationsOf(
+          installed.environment,
+          installed.workingDirectory,
           host.home,
-        )
-      : locationsOf(plan.environment, host.root, host.home);
+        );
 
   let needs = 0;
   const report: Reporter = {
@@ -83,7 +87,12 @@ export async function runSetup(
   say.line("1. afkctl を PATH に置く");
   report.outcome(await placeAfkctl(host, options.check));
   say.line("2. ログイン");
-  for (const outcome of await checkLogins(host, locations)) {
+  for (const outcome of await checkLogins(
+    host,
+    locations,
+    environment,
+    installed !== undefined,
+  )) {
     report.outcome(outcome);
   }
   say.line("3. サービス");

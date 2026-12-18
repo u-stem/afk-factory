@@ -181,6 +181,16 @@ function fakeFiles(
   const log: string[] = [];
   const reads: string[] = [];
   const modes = new Map<string, number>();
+  // リンクをたどった先。輪になっているか、たどれなければ undefined。
+  const resolveLinks = async (path: string): Promise<string | undefined> => {
+    let current = path;
+    for (let hops = 0; hops < 16; hops += 1) {
+      const next = links.get(current);
+      if (next === undefined) return current;
+      current = next;
+    }
+    return undefined;
+  };
   const files: ServiceFiles = {
     readText: async (path) => {
       reads.push(path);
@@ -209,7 +219,10 @@ function fakeFiles(
       texts.delete(from);
     },
     size: async (path) => sizes[path] ?? texts.get(path)?.length,
-    isExecutable: async (path) => executables.includes(path),
+    isExecutable: async (path) => {
+      const real = await resolveLinks(path);
+      return real !== undefined && executables.includes(real);
+    },
     isFile: async (path) => texts.has(path) || executables.includes(path),
     isDirectory: async (path) => directories.includes(path),
     isWritableDirectory: async (path) =>
@@ -220,20 +233,13 @@ function fakeFiles(
       return directories.includes(path) ? "directory" : undefined;
     },
     realPath: async (path) => {
-      let current = path;
-      // 輪になったリンクは、たどれないものとして扱う。
-      for (let hops = 0; hops < 16; hops += 1) {
-        const next = links.get(current);
-        if (next === undefined) {
-          const exists =
-            texts.has(current) ||
-            executables.includes(current) ||
-            directories.includes(current);
-          return exists ? current : undefined;
-        }
-        current = next;
-      }
-      return undefined;
+      const current = await resolveLinks(path);
+      if (current === undefined) return undefined;
+      const exists =
+        texts.has(current) ||
+        executables.includes(current) ||
+        directories.includes(current);
+      return exists ? current : undefined;
     },
     makeSymlink: async (target, path) => {
       log.push(`symlink ${path} ${target}`);
@@ -275,13 +281,23 @@ export const FACTORY_IDLE: ServerAnswer = {
   commit: undefined,
 };
 
-/** 偽の道具の、ログインの答え。 */
-export type FakeLogin = "logged-in" | "logged-out" | "garbled" | "unavailable";
+/** 偽の道具の、ログインの答え。`unverified` は、`gh` が GitHub に問い合わせられなかった答え。 */
+export type FakeLogin =
+  "logged-in" | "logged-out" | "unverified" | "garbled" | "unavailable";
+
+// 偽の `gh auth status --json hosts` の答え。ログインしていなければ、ホストがない。
+function ghHosts(login: FakeLogin): string {
+  if (login === "logged-out") return JSON.stringify({ hosts: {} });
+  const state = login === "unverified" ? "error" : "success";
+  return JSON.stringify({
+    hosts: { "github.com": [{ state, active: true, host: "github.com" }] },
+  });
+}
 
 /**
  * 偽の `gh` と `claude` の答え。ほかの道具は、起動できない(undefined)。
  *
- * `gh auth status` は、ログインしていれば 0、していなければ 1 で終わる。
+ * `gh auth status --json hosts` は、JSON を出して 0 で終わる。
  * `claude auth status --json` は、どちらでも JSON を出す。ログインしていなければ 1 で終わる。
  */
 function fakeToolResult(
@@ -292,11 +308,9 @@ function fakeToolResult(
   const login = logins[name];
   if (login === "unavailable") return undefined;
   if (login === "garbled") return { code: 0, stdout: "not json" };
+  if (name === "gh") return { code: 0, stdout: ghHosts(login) };
   const loggedIn = login === "logged-in";
-  return {
-    code: loggedIn ? 0 : 1,
-    stdout: name === "claude" ? JSON.stringify({ loggedIn }) : "",
-  };
+  return { code: loggedIn ? 0 : 1, stdout: JSON.stringify({ loggedIn }) };
 }
 
 /** 偽の `runTool` が受けた呼び出し。 */
