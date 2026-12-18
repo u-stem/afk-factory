@@ -31,6 +31,7 @@ import {
   createGit,
   fetchRelease,
   type Git,
+  hasAddedFiles,
   type Head,
   isAncestor,
   isClean,
@@ -336,6 +337,8 @@ type Progress = {
   swapped: boolean;
   /** 定義のファイルを書き換えたか。 */
   rewritten: boolean;
+  /** サービスを起こそうとしたか。起こした後の失敗では、DB のマイグレーションが始まったかもしれない。 */
+  started: boolean;
 };
 
 // 道具と依存を入れる。入れた後の、チェックアウトの Bun を返す。
@@ -395,8 +398,10 @@ type UpdateRun = {
   readonly env: Readonly<Record<string, string>>;
   readonly head: Head;
   readonly release: Release;
-  /** 更新の前に、サービスが読み込まれていたか。 */
-  readonly wasLoaded: boolean;
+  /** 更新の前に、サービスが動いている(かもしれない)状態だったか。止まっていたものは、起こさない。 */
+  readonly wasRunning: boolean;
+  /** 更新の前に、サービスの DB のファイルがあったか。 */
+  readonly databaseExisted: boolean;
   readonly backupsFolder: string;
   readonly backupsBefore: readonly string[];
 };
@@ -427,6 +432,9 @@ async function swapAndStart(run: UpdateRun, progress: Progress): Promise<void> {
     await host.files.writeText(backend.unitPath, text, 0o600);
     say.line(`定義の Bun を書き換えました: ${toOneLine(bun)}`);
   }
+  // 止まっていたサービスは、起こさない。止めたままにしたのは、利用者の判断かもしれないため。
+  if (!run.wasRunning) return;
+  progress.started = true;
   await backend.start();
   say.line(
     `サーバーが答えるのを待っています（最長${UPDATE_ANSWER_WAIT_MS / 1000}秒）…`,
@@ -459,7 +467,7 @@ async function rollBack(run: UpdateRun, progress: Progress): Promise<void> {
   if (progress.rewritten) {
     await host.files.writeText(backend.unitPath, definition.text, 0o600);
   }
-  if (!run.wasLoaded) return;
+  if (!run.wasRunning) return;
   await backend.start();
   const answer = await waitForFactory(host, definition.port, ANSWER_WAIT_MS);
   if (answer === undefined) {
@@ -479,7 +487,7 @@ function manualSteps(run: UpdateRun, progress: Progress): string[] {
     ...(progress.rewritten
       ? ["  afkctl service install（定義の Bun のパスを、書き直す）"]
       : []),
-    "  afkctl service start",
+    ...(run.wasRunning ? ["  afkctl service start"] : []),
   ];
 }
 
@@ -488,8 +496,64 @@ function reasonOf(error: unknown): string {
   return toOneLine(error instanceof CliError ? error.message : String(error));
 }
 
+// `drizzle.config.ts` の、マイグレーションを置くフォルダ(`out`)。
+const MIGRATIONS_OUT = /\bout:\s*"([^"]+)"/;
+
+// 新しい版が、マイグレーションのファイルを足しているか。調べられないときは、足していると見なす。
+async function addsMigrations(run: UpdateRun): Promise<boolean> {
+  const config = await run.deps.host.files.readText(
+    join(run.root, "drizzle.config.ts"),
+  );
+  const folder =
+    config === undefined ? undefined : MIGRATIONS_OUT.exec(config)?.[1];
+  if (folder === undefined) return true;
+  return (
+    (await hasAddedFiles(
+      run.git,
+      run.head.commit,
+      run.release.commit,
+      folder,
+    )) ?? true
+  );
+}
+
+// 起こそうとした後の失敗で、DB のマイグレーションが始まったかもしれない理由。始まっていないと言えるときは undefined。
+// 次のどれかなら、始まったかもしれない。
+// - DB の退避が増えた(サーバーは、DB がすでにあって、当てる分があるときに退避する)
+// - 退避のフォルダを読めない
+// - 更新の前には DB がなく、新しい版がマイグレーションを足している(退避は作られない。DB が作られ、当たったかもしれない)
+async function migrationEvidence(
+  run: UpdateRun,
+): Promise<readonly string[] | undefined> {
+  const after = await readBackups(run.deps.host, run.backupsFolder);
+  if (after === undefined) {
+    return [
+      "DB の退避のフォルダを読めなかったので、マイグレーションが始まったかを、確かめられませんでした。",
+      `フォルダ: ${toOneLine(run.backupsFolder)}`,
+    ];
+  }
+  const added = after.filter((name) => !run.backupsBefore.includes(name));
+  if (added.length > 0) {
+    return [
+      "DB のマイグレーションが始まっていたので、元の版には戻していません。",
+      ...added.map(
+        (name) =>
+          `マイグレーションの前の DB: ${toOneLine(join(run.backupsFolder, name))}`,
+      ),
+    ];
+  }
+  if (run.databaseExisted || !(await addsMigrations(run))) return undefined;
+  return [
+    "更新の前には DB がなく、新しい版は、マイグレーションを足しています。",
+    "起動の途中で失敗しても、DB が作られて、マイグレーションが当たったかもしれません。元の版には戻していません。",
+    `DB: ${toOneLine(run.definition.database)}`,
+    "戻す DB の退避は、ありません。元の版に戻すなら、DB（と -wal、-shm）を消すと、元の版が作り直します。",
+  ];
+}
+
 // 更新が失敗した後の始末。必ず投げる。
-// DB の退避が増えていれば、マイグレーションが始まったので、コードは戻さない。増えていなければ、元の版に戻す。
+// 起こそうとする前の失敗は、いつでも元の版に戻せる。
+// 起こそうとした後の失敗は、マイグレーションが始まったかもしれないとき(`migrationEvidence`)は、コードを戻さず、止めたままにする。
 async function recover(
   run: UpdateRun,
   progress: Progress,
@@ -497,29 +561,14 @@ async function recover(
 ): Promise<never> {
   const { deps, backend, root, head } = run;
   const { host } = deps;
-  const reason = reasonOf(error);
-  const message = `更新に失敗しました: ${reason}`;
-  const after = await readBackups(host, run.backupsFolder);
-  const added = after?.filter((name) => !run.backupsBefore.includes(name));
-  if (after === undefined || (added !== undefined && added.length > 0)) {
+  const message = `更新に失敗しました: ${reasonOf(error)}`;
+  const evidence = progress.started ? await migrationEvidence(run) : undefined;
+  if (evidence !== undefined) {
     await stopQuietly(host, backend);
-    const where =
-      added === undefined
-        ? [
-            "DB の退避のフォルダを読めなかったので、マイグレーションが始まったかを、確かめられませんでした。",
-            `フォルダ: ${toOneLine(run.backupsFolder)}`,
-          ]
-        : [
-            "DB のマイグレーションが始まっていたので、元の版には戻していません。",
-            ...added.map(
-              (name) =>
-                `マイグレーションの前の DB: ${toOneLine(join(run.backupsFolder, name))}`,
-            ),
-          ];
     throw failure(
       message,
       [
-        ...where,
+        ...evidence,
         "サービスは、止めたままです。",
         `元の版に戻すときは、${join(root, "docs/guide/data.md")} の「戻す」と、${join(root, "docs/guide/upgrading.md")} の「古い版に戻すとき」に従ってください。`,
         "原因を直して、新しい版のまま起こすときは、afkctl service start を実行してください。",
@@ -543,7 +592,7 @@ async function recover(
     message,
     [
       `元の版 ${versionText(head.tag, head.commit)} に戻しました。`,
-      run.wasLoaded
+      run.wasRunning
         ? "サービスは、元の版で動いています。"
         : "サービスは、止めたままです。更新の前から、止まっていました。",
     ].join("\n"),
@@ -552,7 +601,10 @@ async function recover(
 
 // 止める前の確かめと、止めてからの更新。
 async function performUpdate(
-  run: Omit<UpdateRun, "wasLoaded" | "backupsFolder" | "backupsBefore">,
+  run: Omit<
+    UpdateRun,
+    "wasRunning" | "databaseExisted" | "backupsFolder" | "backupsBefore"
+  >,
   now: boolean,
 ): Promise<void> {
   const { deps, backend, definition, git, head, release } = run;
@@ -591,6 +643,7 @@ async function performUpdate(
       ].join("\n"),
     );
   }
+  const databaseExisted = await host.files.isFile(definition.database);
   say.line(
     `更新します: ${versionText(head.tag, head.commit)} → ${versionText(release.tag, release.commit)}`,
   );
@@ -614,11 +667,16 @@ async function performUpdate(
   });
   const full: UpdateRun = {
     ...run,
-    wasLoaded: state.loaded,
+    wasRunning: own !== undefined,
+    databaseExisted,
     backupsFolder,
     backupsBefore,
   };
-  const progress: Progress = { swapped: false, rewritten: false };
+  const progress: Progress = {
+    swapped: false,
+    rewritten: false,
+    started: false,
+  };
   try {
     await swapAndStart(full, progress);
   } catch (error) {
@@ -627,6 +685,13 @@ async function performUpdate(
   say.line(
     `更新しました: ${versionText(head.tag, head.commit)} → ${versionText(release.tag, release.commit)}`,
   );
+  if (!full.wasRunning) {
+    say.line(
+      "サービスは止まっていたので、起こしていません。afkctl service start で起こすと、新しい版で動きます。",
+    );
+    say.line("起こしていないので、サーバーの版の確認は、していません。");
+    return;
+  }
   const after = (await readBackups(host, backupsFolder)) ?? [];
   for (const name of after.filter((entry) => !backupsBefore.includes(entry))) {
     say.line(
@@ -646,13 +711,15 @@ async function performUpdate(
  * 更新は、次の順に進む。
  * 1. チェックアウトが、きれいで、先へ進めるだけで済み、DB を使うサーバーがほかにいないことを確かめる
  * 2. 実行が進行中なら、`now` がなければ断る。サーバーに新しい作業の開始を止めてもらい、動いている処理が終わるのを待つ
- * 3. サービスを外し、ログを退避する
+ * 3. サービスを外し、ログを退避する。止まっていたサービスは、外すだけで、最後まで起こさない
  * 4. チェックアウトを進め、`mise install` と `bun install --frozen-lockfile` を実行する。Bun のパスが変われば、定義だけ書き換える
  * 5. サービスを起こし、サーバーが更新先の版を名乗るまで待つ
  *
- * 外した後に失敗したときは、DB の退避(`backups/`)が増えたかで分ける。
- * 増えていなければ、チェックアウトと定義を元に戻して、元の版で起こす。
- * 増えていれば、マイグレーションが始まっているので、戻さず、止めたままにして、手順を示す。
+ * 外した後に失敗したときは、サービスを起こそうとしたかで分ける。
+ * 起こそうとする前なら、チェックアウトと定義を元に戻して、元の版で起こす。
+ * 起こそうとした後で、マイグレーションが始まったかもしれないとき(DB の退避が増えた、
+ * または、DB がなかったところに新しい版がマイグレーションを足した)は、戻さず、止めたままにして、手順を示す。
+ * 止まっていたサービスは、起こさないので、失敗しても、コードと依存と定義を戻すだけである。
  *
  * @param deps 環境と、出力の先。
  * @param options `check` は確かめるだけか。`now` は、実行が進行中でも止めてよいか。

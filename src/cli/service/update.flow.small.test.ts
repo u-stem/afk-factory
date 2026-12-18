@@ -11,6 +11,7 @@ import {
 } from "@/cli/service/service.test-support";
 import {
   BACKUPS,
+  DATABASE,
   NEW_BUN,
   runUpdate,
   sha,
@@ -172,18 +173,6 @@ describe("a successful update", () => {
     expect(run.out).toContain(`定義の Bun を書き換えました: ${NEW_BUN}`);
   });
 
-  test("starts a service that was stopped", async () => {
-    const run = runUpdate({ stopped: true });
-    await run.result;
-
-    expect(stepsOf(run.events)).toEqual([
-      `git merge --quiet --ff-only ${sha(2)}`,
-      "mise install",
-      "bun install --frozen-lockfile",
-      "launchctl bootstrap",
-    ]);
-  });
-
   test("tells where the database was backed up when migrations ran", async () => {
     const run = runUpdate({ backupOnNewStart: true });
     await run.result;
@@ -198,6 +187,102 @@ describe("a successful update", () => {
     await run.result;
 
     expect(run.out.at(-1)).toBe(`更新しました: ${OLD} → ${NEW}`);
+  });
+});
+
+describe("a service that was not running", () => {
+  const STOPPED = { stopped: true, server: { kind: "none" as const } };
+
+  test("is updated", async () => {
+    const run = runUpdate(STOPPED);
+    await run.result;
+
+    expect(run.world.state.head).toBe(sha(2));
+  });
+
+  test("installs the tools and the dependencies, and does not start", async () => {
+    const run = runUpdate(STOPPED);
+    await run.result;
+
+    expect(stepsOf(run.events)).toEqual([
+      `git merge --quiet --ff-only ${sha(2)}`,
+      "mise install",
+      "bun install --frozen-lockfile",
+    ]);
+  });
+
+  test("says that it did not start and how to", async () => {
+    const run = runUpdate(STOPPED);
+    await run.result;
+
+    expect(run.out.slice(-3)).toEqual([
+      `更新しました: ${OLD} → ${NEW}`,
+      "サービスは止まっていたので、起こしていません。afkctl service start で起こすと、新しい版で動きます。",
+      "起こしていないので、サーバーの版の確認は、していません。",
+    ]);
+  });
+
+  test("does not hold the server", async () => {
+    const run = runUpdate(STOPPED);
+    await run.result;
+
+    expect(run.holdRequests).toEqual([]);
+  });
+
+  test("replaces the Bun of the definition", async () => {
+    const run = runUpdate({ ...STOPPED, bunAfterUpdate: NEW_BUN });
+    await run.result;
+
+    expect(run.memory.texts.get(UNIT)).toBe(
+      installedPlist().replace("/Users/example/.mise/bin/bun", NEW_BUN),
+    );
+  });
+
+  test("unloads a service that was loaded but stopped, and leaves it unloaded", async () => {
+    const run = runUpdate({
+      ...STOPPED,
+      stopped: false,
+      loadedButStopped: true,
+    });
+    await run.result;
+
+    expect([run.launchd.state.loaded, run.starts]).toEqual([false, []]);
+  });
+
+  test("goes back, without starting, when the update fails", async () => {
+    const run = runUpdate({ ...STOPPED, miseFailsOn: [1] });
+    const error = await refusalOf(run.result);
+
+    expect([
+      run.world.state.head,
+      run.launchd.state.loaded,
+      error.hint,
+    ]).toEqual([
+      sha(1),
+      false,
+      `元の版 ${OLD} に戻しました。\nサービスは、止めたままです。更新の前から、止まっていました。`,
+    ]);
+  });
+
+  test("restores the definition when the update fails after it replaced the Bun", async () => {
+    const run = runUpdate({
+      ...STOPPED,
+      bunAfterUpdate: NEW_BUN,
+      bunInstallFailsOn: [2],
+    });
+    await run.result;
+
+    expect(run.memory.texts.get(UNIT)).toBe(
+      installedPlist().replace("/Users/example/.mise/bin/bun", NEW_BUN),
+    );
+  });
+
+  test("does not tell to start it when it cannot go back", async () => {
+    const run = runUpdate({ ...STOPPED, mergeFails: true, rewindFails: true });
+
+    expect((await refusalOf(run.result)).hint).not.toContain(
+      "afkctl service start",
+    );
   });
 });
 
@@ -396,16 +481,6 @@ describe("an update that fails before the database moves", () => {
     expect(run.memory.texts.get(UNIT)).toBe(installedPlist());
   });
 
-  test("leaves a service that was stopped before, stopped", async () => {
-    const run = runUpdate({ ...WRONG_VERSION, stopped: true });
-    const error = await refusalOf(run.result);
-
-    expect([run.launchd.state.loaded, error.hint]).toEqual([
-      false,
-      `元の版 ${OLD} に戻しました。\nサービスは、止めたままです。更新の前から、止まっていました。`,
-    ]);
-  });
-
   test.each([
     [
       "mise install fails",
@@ -598,6 +673,115 @@ describe("a service that cannot be stopped while it recovers", () => {
     expect((await refusalOf(run.result)).hint).toContain(
       `マイグレーションの前の DB: ${BACKUPS}/2026-12-19T00-00-01.db`,
     );
+  });
+});
+
+describe("when the database may have been created by the failed start", () => {
+  const NO_ANSWER = { answerAfterStart: () => ({ kind: "none" as const }) };
+  const FRESH = { ...NO_ANSWER, noDatabase: true };
+
+  test("does not go back when the release adds migrations", async () => {
+    const run = runUpdate({ ...FRESH, migrationsAdded: true });
+    await refusalOf(run.result);
+
+    expect([run.world.state.head, run.launchd.state.loaded]).toEqual([
+      sha(2),
+      false,
+    ]);
+  });
+
+  test("says why, and that there is no backup", async () => {
+    const run = runUpdate({ ...FRESH, migrationsAdded: true });
+
+    expect((await refusalOf(run.result)).hint).toBe(
+      [
+        "更新の前には DB がなく、新しい版は、マイグレーションを足しています。",
+        "起動の途中で失敗しても、DB が作られて、マイグレーションが当たったかもしれません。元の版には戻していません。",
+        `DB: ${DATABASE}`,
+        "戻す DB の退避は、ありません。元の版に戻すなら、DB（と -wal、-shm）を消すと、元の版が作り直します。",
+        "サービスは、止めたままです。",
+        `元の版に戻すときは、${ROOT}/docs/guide/data.md の「戻す」と、${ROOT}/docs/guide/upgrading.md の「古い版に戻すとき」に従ってください。`,
+        "原因を直して、新しい版のまま起こすときは、afkctl service start を実行してください。",
+      ].join("\n"),
+    );
+  });
+
+  test("goes back when the release adds no migrations", async () => {
+    const run = runUpdate({
+      noDatabase: true,
+      migrationsAdded: false,
+      answerAfterStart: ({ index, head }) =>
+        index === 1
+          ? { kind: "none" as const }
+          : {
+              kind: "factory",
+              running: false,
+              inFlight: false,
+              tag: "v1.0.0",
+              commit: head.slice(0, 7),
+            },
+    });
+    await refusalOf(run.result);
+
+    expect([run.world.state.head, run.launchd.state.loaded]).toEqual([
+      sha(1),
+      true,
+    ]);
+  });
+
+  test("looks at the migrations folder of the drizzle config", async () => {
+    const run = runUpdate({ ...FRESH, migrationsAdded: true });
+    await refusalOf(run.result);
+
+    expect(run.world.calls.find((call) => call.includes(" diff "))).toBe(
+      `${GIT} -C ${ROOT} diff --name-only --diff-filter=A ${sha(1)} ${sha(2)} -- ./src/server/infrastructure/db/migrations`,
+    );
+  });
+
+  test.each([
+    ["git cannot tell", { diffFails: true }],
+    ["the drizzle config is missing", { drizzleConfig: "missing" as const }],
+    [
+      "the drizzle config has no folder",
+      { drizzleConfig: "unparsable" as const },
+    ],
+  ])("does not go back when %s", async (_name, extra) => {
+    const run = runUpdate({ ...FRESH, ...extra });
+    await refusalOf(run.result);
+
+    expect(run.world.state.head).toBe(sha(2));
+  });
+
+  test("goes back when the database existed and no backup appeared", async () => {
+    const run = runUpdate({ ...NO_ANSWER, migrationsAdded: true });
+    await refusalOf(run.result);
+
+    expect(run.world.state.head).toBe(sha(1));
+  });
+
+  test("goes back when the failure came before the start", async () => {
+    const run = runUpdate({
+      noDatabase: true,
+      migrationsAdded: true,
+      miseFailsOn: [1],
+    });
+    await refusalOf(run.result);
+
+    expect([run.world.state.head, run.launchd.state.loaded]).toEqual([
+      sha(1),
+      true,
+    ]);
+  });
+
+  test("does not look at the migrations when the failure came before the start", async () => {
+    const run = runUpdate({
+      noDatabase: true,
+      migrationsAdded: true,
+      miseFailsOn: [1],
+    });
+    await refusalOf(run.result);
+
+    expect(run.world.calls.some((call) => call.includes(" diff "))).toBe(false);
   });
 });
 

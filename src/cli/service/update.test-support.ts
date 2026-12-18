@@ -8,6 +8,7 @@ import {
   fakeSay,
   HOME,
   installedPlist,
+  ROOT,
   TOOLS_DIR,
   UNIT,
 } from "@/cli/service/service.test-support";
@@ -35,6 +36,9 @@ export const NEW_BUN = "/Users/example/.mise/installs/bun/2/bin/bun";
 
 /** 偽のサービスが使う、DB の退避のフォルダ。 */
 export const BACKUPS = `${HOME}/.local/share/afk-factory/backups`;
+
+/** 偽のサービスが使う DB。 */
+export const DATABASE = `${HOME}/.local/share/afk-factory/afk-factory.db`;
 
 /** 偽の `origin` の URL。 */
 const ORIGIN = "git@github.com:example-owner/example-repo.git";
@@ -71,6 +75,10 @@ export type WorldOptions = {
   readonly rewindFails?: boolean;
   /** 指すコミットを読めない、タグ。 */
   readonly unreadableTags?: readonly string[];
+  /** 新しい版が、マイグレーションのファイルを足しているか。 */
+  readonly migrationsAdded?: boolean;
+  /** `git diff` を失敗させるか。 */
+  readonly diffFails?: boolean;
   /** `mise install` が、`CliError` でない例外を投げるか。 */
   readonly miseThrows?: boolean;
 };
@@ -86,6 +94,10 @@ export type UpdateFakeOptions = WorldOptions & {
   }) => ServerAnswer;
   /** 新しい版を起こしたときに、DB の退避が増えるか。 */
   readonly backupOnNewStart?: boolean;
+  /** 更新の前に、DB のファイルがないか。 */
+  readonly noDatabase?: boolean;
+  /** `drizzle.config.ts` の状態。既定は、マイグレーションのフォルダを書いたもの。 */
+  readonly drizzleConfig?: "missing" | "unparsable";
   /** DB の退避のフォルダが、ないか。 */
   readonly noBackupsFolder?: boolean;
   /** ログの退避(名前の変更)を失敗させるか。 */
@@ -98,6 +110,8 @@ export type UpdateFakeOptions = WorldOptions & {
   readonly backups?: readonly string[];
   /** サービスが、読み込まれていないか。 */
   readonly stopped?: boolean;
+  /** サービスが、読み込まれているが、止まっているか。 */
+  readonly loadedButStopped?: boolean;
   /** サービスの定義が入っていないか。 */
   readonly notInstalled?: boolean;
   /** DB の退避のフォルダを読むのを、失敗させる時期。 */
@@ -213,6 +227,13 @@ function createWorld(options: WorldOptions) {
         }
         state.head = rest.at(-1) ?? state.head;
         return ok();
+      case "diff":
+        if (options.diffFails === true) return fail(128);
+        return ok(
+          options.migrationsAdded === true
+            ? "src/server/infrastructure/db/migrations/0042_next.sql\n"
+            : "",
+        );
       case "reset":
         if (options.rewindFails === true) return fail();
         state.head = rest.at(-1) ?? state.head;
@@ -291,9 +312,22 @@ export function fakeUpdate(options: UpdateFakeOptions = {}) {
     launchd:
       options.stopped === true
         ? {}
-        : { loaded: true, running: true, pid: 4242 },
+        : {
+            loaded: true,
+            running: options.loadedButStopped !== true,
+            pid: 4242,
+          },
     texts: {
       ...(options.notInstalled === true ? {} : { [UNIT]: installedPlist() }),
+      ...(options.noDatabase === true ? {} : { [DATABASE]: "db" }),
+      ...(options.drizzleConfig === "missing"
+        ? {}
+        : {
+            [`${ROOT}/drizzle.config.ts`]:
+              options.drizzleConfig === "unparsable"
+                ? "export default {};\n"
+                : 'export default { out: "./src/server/infrastructure/db/migrations" };\n',
+          }),
       ...Object.fromEntries(
         (options.backups ?? []).map((name) => [`${BACKUPS}/${name}`, "db"]),
       ),

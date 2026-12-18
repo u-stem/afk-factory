@@ -219,3 +219,27 @@ export async function rewindTo(git: Git, head: Head): Promise<void> {
     throw failure("チェックアウトを元の版に戻せませんでした。");
   }
 }
+
+/**
+ * `from` から `to` の間に、フォルダの下へ足されたファイルがあるか。
+ *
+ * @param folder チェックアウトの一番上からの、フォルダのパス。
+ * @returns あるか。git が答えなければ undefined。
+ */
+export async function hasAddedFiles(
+  git: Git,
+  from: string,
+  to: string,
+  folder: string,
+): Promise<boolean | undefined> {
+  const result = await git([
+    "diff",
+    "--name-only",
+    "--diff-filter=A",
+    from,
+    to,
+    "--",
+    folder,
+  ]);
+  return result?.code === 0 ? result.stdout.trim() !== "" : undefined;
+}

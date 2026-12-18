@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, test } from "bun:test";
-import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 
 import { refusalOf } from "@/cli/service/rejection.test-support";
 import { runTool } from "@/cli/service/tool-process";
@@ -11,6 +11,7 @@ import {
   createGit,
   fetchRelease,
   type Git,
+  hasAddedFiles,
   isAncestor,
   isClean,
   listTags,
@@ -360,5 +361,60 @@ describe("moving the checkout", () => {
         )
       ).message,
     ).toBe("チェックアウトを元の版に戻せませんでした。");
+  });
+});
+
+describe("hasAddedFiles", () => {
+  // work に、ファイルを足したコミットを作って、そのコミットを返す。
+  async function commitFile(
+    work: string,
+    home: string,
+    path: string,
+    text: string,
+  ): Promise<string> {
+    await mkdir(dirname(join(work, path)), { recursive: true });
+    await writeFile(join(work, path), text);
+    sync(work, home, "add", path);
+    sync(work, home, "commit", "--quiet", "-m", path);
+    return sync(work, home, "rev-parse", "HEAD");
+  }
+
+  test("is true when a file was added under the folder", async () => {
+    const { git, work, home, clone } = await repositories();
+    const from = sync(clone, home, "rev-parse", "HEAD");
+    const to = await commitFile(work, home, "db/migrations/0001.sql", "x");
+    sync(work, home, "push", "--quiet", "origin", "main");
+    await fetchRelease(git);
+
+    expect(await hasAddedFiles(git, from, to, "db/migrations")).toBe(true);
+  });
+
+  test("is false when a file was added elsewhere", async () => {
+    const { git, work, home, clone } = await repositories();
+    const from = sync(clone, home, "rev-parse", "HEAD");
+    const to = await commitFile(work, home, "other/a.txt", "x");
+    sync(work, home, "push", "--quiet", "origin", "main");
+    await fetchRelease(git);
+
+    expect(await hasAddedFiles(git, from, to, "db/migrations")).toBe(false);
+  });
+
+  test("is false when a file under the folder was only changed", async () => {
+    const { git, work, home, clone } = await repositories();
+    const mid = await commitFile(work, home, "db/migrations/0001.sql", "x");
+    const to = await commitFile(work, home, "db/migrations/0001.sql", "y");
+    sync(work, home, "push", "--quiet", "origin", "main");
+    await fetchRelease(git);
+    sync(clone, home, "merge", "--quiet", "--ff-only", "origin/main");
+
+    expect(await hasAddedFiles(git, mid, to, "db/migrations")).toBe(false);
+  });
+
+  test("gives nothing when git cannot compare the commits", async () => {
+    const { git } = await repositories();
+
+    expect(
+      await hasAddedFiles(git, "0".repeat(40), "1".repeat(40), "db/migrations"),
+    ).toBeUndefined();
   });
 });
