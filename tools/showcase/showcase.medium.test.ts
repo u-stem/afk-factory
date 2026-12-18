@@ -150,11 +150,9 @@ describe("the paths of the showcase", () => {
     expect(unknown).toEqual([]);
   });
 
-  test("open the runs tab of the items that have runs", () => {
-    const runs = createSqliteRunRepository(db);
-    const missing = Object.entries(showcase.ids.items).filter(
-      ([key, id]) =>
-        runs.countByWorkItem(id) > 0 &&
+  test("open the runs tab of every item", () => {
+    const missing = Object.keys(showcase.ids.items).filter(
+      (key) =>
         !showcase.paths.some(
           ({ template }) => template === `/items/:${key}/runs`,
         ),
@@ -163,13 +161,13 @@ describe("the paths of the showcase", () => {
     expect(missing).toEqual([]);
   });
 
-  test("skip the runs tab of the items that have none", () => {
+  test("skip the log tab of the items that have no runs", () => {
     const runs = createSqliteRunRepository(db);
     const extra = Object.entries(showcase.ids.items).filter(
       ([key, id]) =>
         runs.countByWorkItem(id) === 0 &&
         showcase.paths.some(
-          ({ template }) => template === `/items/:${key}/runs`,
+          ({ template }) => template === `/items/:${key}/log`,
         ),
     );
 

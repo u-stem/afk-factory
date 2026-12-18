@@ -1,8 +1,8 @@
 /**
  * 見本で開ける画面のパス。
  *
- * 足した項目とプロダクトから導く。項目ごとに、説明のタブと、実行があれば状況と作業ログのタブ、
- * 調査とレビューなら結果のタブを開く。表を別に持たないので、見本に項目を足すと、開く画面も増える。
+ * 足した項目とプロダクトから導く。項目ごとに、説明と状況のタブを開き、実行があれば作業ログのタブ、
+ * 調査とレビューなら結果のタブも開く。表を別に持たないので、見本に項目を足すと、開く画面も増える。
  */
 
 import { flowOf } from "@/server/domain/work-item";
@@ -65,12 +65,13 @@ export function showcasePaths(context: ShowcaseContext): ShowcasePath[] {
   for (const [key, id] of Object.entries(context.ids.items)) {
     const item = context.items.findById(id);
     if (item === undefined) throw new Error(`No work item ${id}`);
-    const tabs = [""];
-    // 実行がなければ、状況も作業ログも結果も、空の画面になる。
+    // 状況のタブは、実行がなくても開ける。着手できない理由や、元の Issue の変化を、知らせの帯が伝える。
+    const tabs = ["", "/runs"];
+    // 結果と作業ログは、実行がなければ、空の画面になる。
     if (context.runs.countByWorkItem(id) > 0) {
       const flow = flowOf(item.kind);
       if (flow === "investigation" || flow === "review") tabs.push("/result");
-      tabs.push("/runs", "/log");
+      tabs.push("/log");
     }
     for (const tab of tabs) {
       paths.push({
