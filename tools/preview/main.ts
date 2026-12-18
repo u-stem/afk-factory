@@ -187,7 +187,7 @@ try {
   const fakesBin = fakes.bin;
 
   // 見本を作って、サーバーを起こす。URL と、開ける画面のパスを出す。
-  const launch = async (): Promise<Showcase> => {
+  const launch = async (from: number): Promise<Showcase> => {
     generation += 1;
     const previous = showcaseRoot;
     showcaseRoot = join(session, `showcase-${generation}`);
@@ -196,13 +196,13 @@ try {
       rmSync(previous, { recursive: true, force: true });
     const env = previewEnv(showcaseRoot, fakesBin, process.env, network, port);
     const { url } = await startServer(env);
-    const seconds = ((performance.now() - startedAt) / 1000).toFixed(1);
+    const seconds = ((performance.now() - from) / 1000).toFixed(1);
     for (const line of formatServeReport(url, showcase.paths))
       console.log(line);
     console.log(`Ready in ${seconds} s.`);
     return showcase;
   };
-  await launch();
+  await launch(startedAt);
 
   // `src/` の下でファイルが増えたか減ったときに、見本とサーバーを作り直す。
   let knownFiles = await scanFiles();
@@ -223,7 +223,7 @@ try {
         knownFiles = next;
         await stopServer();
         if (cleaning !== undefined) return;
-        await launch();
+        await launch(performance.now());
       } while (pending);
     } finally {
       restarting = false;
