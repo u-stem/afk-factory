@@ -2991,6 +2991,25 @@ describe("tools/call: results", () => {
     });
   });
 
+  test("returns the end of the hold on new work, and that a process lives without a run", async () => {
+    const { useCases } = fakeUseCases({
+      getFactory: async () => ({
+        ...FACTORY,
+        running: false,
+        busy: true,
+        holdUntilMs: Date.parse("2026-12-18T09:01:30.000Z"),
+      }),
+    });
+
+    const result = await callTool(useCases, "get_factory_status");
+
+    expect(result.structuredContent).toMatchObject({
+      running: false,
+      busy: true,
+      hold: { until: "2026-12-18T09:01:30.000Z" },
+    });
+  });
+
   test("tells why a waiting item cannot start while its repository has no config file", async () => {
     const { useCases } = fakeUseCases({
       listWorkItems: () => ({
