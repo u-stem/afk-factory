@@ -42,6 +42,60 @@ describe("readVersion", () => {
     const info = await readVersion(empty, { PATH });
 
     await rm(empty, { recursive: true, force: true });
-    expect(info).toEqual({ version: "unknown", commit: undefined });
+    expect(info).toEqual({
+      version: "unknown",
+      tag: undefined,
+      commit: undefined,
+    });
+  });
+});
+
+describe("readVersion in a repository with tags", () => {
+  async function repository(tags: readonly string[]): Promise<string> {
+    const root = await mkdtemp(join(tmpdir(), "afkctl-version-"));
+    const env = {
+      PATH,
+      HOME: root,
+      GIT_CONFIG_NOSYSTEM: "1",
+      GIT_AUTHOR_NAME: "Test",
+      GIT_AUTHOR_EMAIL: "test@example.com",
+      GIT_COMMITTER_NAME: "Test",
+      GIT_COMMITTER_EMAIL: "test@example.com",
+    };
+    const git = (args: readonly string[]) => {
+      const result = Bun.spawnSync(["git", ...args], { cwd: root, env });
+      if (result.exitCode !== 0) throw new Error(result.stderr.toString());
+    };
+    git(["init", "--quiet"]);
+    git(["commit", "--quiet", "--allow-empty", "-m", "first"]);
+    for (const tag of tags) git(["tag", tag]);
+    return root;
+  }
+
+  test("reads the release tag that points at HEAD", async () => {
+    const root = await repository(["v0.2.0"]);
+
+    const info = await readVersion(root, { PATH });
+
+    await rm(root, { recursive: true, force: true });
+    expect(info.tag).toBe("v0.2.0");
+  });
+
+  test("picks the highest version by number", async () => {
+    const root = await repository(["v0.9.0", "v0.10.0", "v0.2.0"]);
+
+    const info = await readVersion(root, { PATH });
+
+    await rm(root, { recursive: true, force: true });
+    expect(info.tag).toBe("v0.10.0");
+  });
+
+  test("ignores tags that are not release tags", async () => {
+    const root = await repository(["nightly", "v0.2.0-rc1", "v7"]);
+
+    const info = await readVersion(root, { PATH });
+
+    await rm(root, { recursive: true, force: true });
+    expect(info.tag).toBeUndefined();
   });
 });

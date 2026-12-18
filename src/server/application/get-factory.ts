@@ -27,6 +27,7 @@ import type {
   Run,
   RunRepository,
 } from "@/server/application/ports/run-repository";
+import type { ServerVersion } from "@/server/application/ports/server-version";
 import type { WorkItemRepository } from "@/server/application/ports/work-item-repository";
 import type { ProductExtensionChecks } from "@/server/application/product-extension-checks";
 import type { PullRequestConflicts } from "@/server/application/pull-request-conflicts";
@@ -110,6 +111,8 @@ type Factory = {
   readonly blocked: ReturnType<StartBlocks["list"]>;
   /** 今、人の出番になっているもの。通知を出す元になる。 */
   readonly attention: readonly Attention[];
+  /** 動いているサーバーの版。起動のときに決めた値で、動いている間は変わらない。 */
+  readonly version: ServerVersion;
 };
 
 export type GetFactory = () => Promise<Factory>;
@@ -148,11 +151,13 @@ const UNREAD_LOGIN: LoginStatus = { loggedIn: false, expiresAt: null };
  * 読めなかったとき(時間切れや、読み出しが投げたとき)は、前の答えを残す。一度も読めていなければ、ログインしていないと答える。
  * 読み出しの元(`status.login`)は、着手の確かめと分け合う使い回しの層(`createCachedLoginStatus`)を渡す。画面の状態の古さの上限は、docs/factory/limits.md にある。
  *
- * @param deps 設定と実行と作業項目と修正依頼の保存先、元の Issue の変化、PR の衝突の印、動いている流れ、直近に終わった実行、ファクトリーの外の状態、着手と同じ印と結果の置き場、PR の取り込みの次の時刻、時刻、ログインを読む時間の上限。
+ * @param deps 動いているサーバーの版、設定と実行と作業項目と修正依頼の保存先、元の Issue の変化、PR の衝突の印、動いている流れ、直近に終わった実行、ファクトリーの外の状態、着手と同じ印と結果の置き場、PR の取り込みの次の時刻、時刻、ログインを読む時間の上限。
  *   プロダクトの保存先と設定のファイルの確かめの記憶は、設定のファイルをまだ読んでいないリポジトリがあるかを決めるのに使う。
- * @returns 設定、ログイン、利用の上限とその解除の時刻、進行中の実行か流れがあるか、着手しない理由、確認待ちと一時停止の数、直す回数の上限、着手できない印、人の出番(`listAttention`)、次に PR を取り込む時刻を返す関数。
+ * @returns 設定、ログイン、利用の上限とその解除の時刻、進行中の実行か流れがあるか、着手しない理由、確認待ちと一時停止の数、直す回数の上限、着手できない印、人の出番(`listAttention`)、サーバーの版を返す関数。
  */
 export function createGetFactory(deps: {
+  /** 動いているサーバーの版。起動のときに1度だけ読んだものを渡す。 */
+  readonly version: ServerVersion;
   readonly settings: Pick<FactorySettingsRepository, "get">;
   readonly status: Pick<
     FactoryStatus,
@@ -449,6 +454,7 @@ export function createGetFactory(deps: {
         stops: deps.inputRequests,
         workItems: { ...deps.workItems, findById },
       }),
+      version: deps.version,
     };
   };
 }

@@ -137,6 +137,10 @@ const API: StoredRepository = {
 
 const LOGIN_TIMEOUT_MS = 5000;
 const LOGIN_CACHE_MS = 30 * 1000;
+const VERSION = {
+  commit: "cb88c214e5d7a3b0f1c2d3e4f5a6b7c8d9e0f1a2",
+  tag: "v0.2.0",
+} as const;
 const LOGIN_COMMAND = "CLAUDE_CONFIG_DIR=/data/login claude auth login";
 
 type LoginAnswer = { loggedIn: boolean; expiresAt: Date | null } | undefined;
@@ -236,6 +240,7 @@ function setUp(options: Options = {}) {
     blocks.set(workItemId, { reason: "no_push", repository: "acme/web" });
   }
   const getFactory = createGetFactory({
+    version: VERSION,
     settings: {
       get: () => ({
         ...DEFAULT_FACTORY_SETTINGS,
@@ -392,7 +397,14 @@ describe("createGetFactory", () => {
       fixLimit: MAX_FIXES,
       blocked: [{ workItemId: "item-2", reason: "missing_config" }],
       attention: [],
+      version: VERSION,
     });
+  });
+
+  test("returns the version of the server it was given", async () => {
+    const { getFactory } = setUp({});
+
+    expect((await getFactory()).version).toBe(VERSION);
   });
 
   test("lists what needs a person from the idle reason", async () => {

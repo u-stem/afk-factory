@@ -546,6 +546,7 @@ beforeEach(() => {
       onError: () => undefined,
     }),
     getFactory: createGetFactory({
+      version: { commit: null, tag: null },
       findingFixes,
       cleanReviews: { awaitsPost: () => false },
       extensionChecks: { last: () => undefined, requestedAt: () => undefined },

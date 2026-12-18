@@ -120,7 +120,11 @@ export function fakeIo(overrides: Partial<Io> = {}) {
     readStdin: async () => ({ kind: "ok", text: "" }),
     readFile: async () => ({ kind: "unreadable" }),
     edit: async () => ({ kind: "ok", text: "" }),
-    version: async () => ({ version: "1.2.3", commit: "abc1234" }),
+    version: async () => ({
+      version: "1.2.3",
+      tag: undefined,
+      commit: "abc1234",
+    }),
     openUrl: async () => ({ kind: "ok" }),
     transport: async () => Response.json({}, { status: 500 }),
     now: () => NOW,
@@ -160,6 +164,7 @@ export function fakeContext(
     },
     api: createClient(BASE_URL, server.transport),
     baseUrl: BASE_URL,
+    serverUrlUsable: true,
     style: createStyle(false),
     errStyle: createStyle(false),
     width: undefined,
@@ -440,6 +445,10 @@ export function factory(overrides: Partial<Factory> = {}): Factory {
     fixLimit: 2,
     blocked: [],
     attention: [],
+    version: {
+      commit: "cb88c214e5d7a3b0f1c2d3e4f5a6b7c8d9e0f1a2",
+      tag: "v0.2.0",
+    },
     ...overrides,
   };
 }

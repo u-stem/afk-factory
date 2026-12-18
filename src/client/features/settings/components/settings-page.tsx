@@ -24,14 +24,18 @@ const SETTINGS_TABS: readonly { view: SettingsView; label: string }[] = [
  * `view` は開いているページ、`links` はページごとの行き先(`linkOptions` で作る)である。
  * `children` は、開いているページの行(`SettingRow`)の並びである。
  * 最初の行は、上の線を引かない(`SettingRow`)。タブの下線と、2本並ぶため。そのため、行は同じ要素の直下に並べる。
+ * `serverVersion` は、動いているサーバーの版を書いた1行である。どのページでも、行の並びの下の端に、控えめに出す。
+ * 設定ではなく、行ではないので、線も名前も付けない。行の並びの後ろに置くので、行の位置は動かない。分からないとき(null)は、何も出さない。
  */
 export function SettingsPage({
   view,
   links,
+  serverVersion,
   children,
 }: {
   view: SettingsView;
   links: Readonly<Record<SettingsView, LinkOptions>>;
+  serverVersion: string | null;
   children: ReactNode;
 }) {
   return (
@@ -50,6 +54,12 @@ export function SettingsPage({
     >
       {/* タブの下線から最初の行の文字までを、一覧(`pt-9`)と同じ広さにする。行の上の余白(py-6)の分を引く。 */}
       <div className="pt-3">{children}</div>
+      {serverVersion !== null && (
+        <p className="mt-10 text-xs text-muted-foreground tabular-nums">
+          <span className="sr-only">版: </span>
+          {serverVersion}
+        </p>
+      )}
     </Page>
   );
 }
