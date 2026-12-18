@@ -3927,6 +3927,23 @@ describe("createRunWorkItem", () => {
         });
       });
 
+      test("remembers the budget limit that the run counted against, not the one set while it ran", async () => {
+        const settings = { budgetUsd: 10 };
+        // 最初の起動の終わりで、上限を変える。実行が数えた上限は、始めに読んだ10米ドルのまま。
+        const first = completed();
+        Object.defineProperty(first, "sessionId", {
+          get: () => {
+            settings.budgetUsd = 50;
+            return "session-1";
+          },
+        });
+        const world = setUp({ ...KEEPS_FAILING, settings, outcomes: [first] });
+
+        await world.start();
+
+        expect(world.parks[0]?.request.facts.budgetUsd).toBe(10);
+      });
+
       test("remembers that no fix was started for want of budget", async () => {
         const world = setUp({
           ...KEEPS_FAILING,
@@ -3947,7 +3964,7 @@ describe("createRunWorkItem", () => {
         expect(world.parks[0]?.request.facts.fixNotStarted).toBe(false);
       });
 
-      test("remembers the budget limit in force when the run stopped", async () => {
+      test("remembers the budget limit of the run", async () => {
         const world = setUp({ ...KEEPS_FAILING, settings: { budgetUsd: 25 } });
 
         await world.start();
@@ -4024,6 +4041,7 @@ describe("createRunWorkItem", () => {
           {
             reason: "依存の宣言かロックファイルを変えた",
             paths: ["package.json"],
+            omitted: 0,
           },
         ]);
       });

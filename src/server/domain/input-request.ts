@@ -27,7 +27,7 @@ export const INPUT_REQUEST_LIMITS = {
  *
  * `omitted` は、省いた数を別に持つ欄である。持つ前の記録は、省いた数を、パスの並びの最後の「ほかN件」の文として持つので、この欄がない。
  */
-export type StoredReviewFlag = Omit<ReviewFlag, "kind"> & {
+type StoredReviewFlag = Omit<ReviewFlag, "kind"> & {
   readonly omitted?: number | undefined;
 };
 
@@ -47,7 +47,7 @@ export type InputRequestFacts = {
   readonly activeMs: number;
   /** 止まるまでの費用(米ドル)。 */
   readonly costUsd: number;
-  /** 止まったときの、1回の実行の金額の上限(米ドル)。上限は設定で変わるので、止まりに残す。この項目を持たない前の記録は null。 */
+  /** 実行が数えた、1回の実行の金額の上限(米ドル。実行を始めたときに読んだ設定の値)。上限は設定で変わるので、止まりに残す。この項目を持たない前の記録は null。 */
   readonly budgetUsd: number | null;
   /**
    * 残りの金額が、直しを始められる下限(`FIX_LIMITS.minBudgetUsd`)を下回って止まったか。止まったときの上限と費用から、ファクトリーが決めた値。

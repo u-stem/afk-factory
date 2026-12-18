@@ -168,6 +168,8 @@ export function createRunWorkItem(deps: RunWorkItemDeps): RunWorkItem {
     const stop = deps.control.begin(run.id);
     const workspace: { current: Workspace } = { current: null };
     const lastMessage: { current: string | null } = { current: null };
+    // 実行が数えた金額の上限。実行を始めたときに読んだ設定の値で、止まりに残す。設定は途中で変わりうるが、実行は始めの値で数える。
+    const budgetUsd: { current: number | null } = { current: null };
     try {
       const item = deps.workItems.findById(run.workItemId);
       if (item?.status !== "running") {
@@ -183,6 +185,7 @@ export function createRunWorkItem(deps: RunWorkItemDeps): RunWorkItem {
         workspace,
         lastMessage,
       };
+      budgetUsd.current = flow.settings.budgetUsd;
       // 準備を終えた実行は、続きから進める。準備の途中で止まった実行は、準備からやり直す。
       const context = finishedPreparing(run)
         ? await reopen(flow, run.startSha)
@@ -195,7 +198,13 @@ export function createRunWorkItem(deps: RunWorkItemDeps): RunWorkItem {
       // 合図を確かめた直後で、間に await がないので、ここでは投げない。
       stop.enterCritical();
       // 終わりを取った後なので、利用者の一時停止と中止は、一時停止を書き終えるまで 409 になる。
-      await settle(deps, run, workspace.current, lastMessage.current, error);
+      await settle(
+        deps,
+        run,
+        workspace.current,
+        { lastMessage: lastMessage.current, budgetUsd: budgetUsd.current },
+        error,
+      );
     } finally {
       stop.end();
     }
@@ -1079,14 +1088,20 @@ const PAUSES = [
   pauseOn(GateReached, pauseForGate),
 ];
 
+// 入力待ちの止まりに残す、実行の側の値。エージェントが最後に書いた文と、実行が数えた金額の上限。
+type ParkedKeep = {
+  readonly lastMessage: string | null;
+  readonly budgetUsd: number | null;
+};
+
 // 流れを止めた例外を、利用の上限か CI のファイルの変更か門の一時停止か、入力待ちか、失敗として書く。
 // 一時停止にできなければ(`PAUSES`)、失敗にする。
-// `lastMessage` は、エージェントが最後に書いた文。入力待ちの止まりに残す。
+// `kept` は、入力待ちの止まりに残すもの。`lastMessage` は、エージェントが最後に書いた文。`budgetUsd` は、実行が数えた金額の上限で、実行を始める前に止まったときは null。
 async function settle(
   deps: RunWorkItemDeps,
   run: Run,
   workspace: Workspace,
-  lastMessage: string | null,
+  kept: ParkedKeep,
   error: unknown,
 ): Promise<void> {
   for (const pause of PAUSES) {
@@ -1120,7 +1135,7 @@ async function settle(
             error.message,
           )
         : new RunFailure("agent_error", String(error));
-  if (await park(deps, run, workspace, lastMessage, failure)) return;
+  if (await park(deps, run, workspace, kept, failure)) return;
   await fail(deps, run, workspace, failure);
 }
 
@@ -1203,7 +1218,7 @@ async function park(
   deps: RunWorkItemDeps,
   run: Run,
   workspace: Workspace,
-  lastMessage: string | null,
+  kept: ParkedKeep,
   failure: RunFailure,
 ): Promise<boolean> {
   if (workspace === null) return false;
@@ -1227,7 +1242,7 @@ async function park(
     failure.kind,
     item.effectiveProductId,
     {
-      budgetUsd: deps.settings.get().budgetUsd,
+      budgetUsd: kept.budgetUsd ?? deps.settings.get().budgetUsd,
       fixNotStarted: failure.fixNotStarted,
     },
   );
@@ -1240,7 +1255,8 @@ async function park(
   } catch {
     // patch は、作業のフォルダが残るので、なくても作業を失わない。
   }
-  const message = lastMessage === null ? null : toAgentMessage(lastMessage);
+  const message =
+    kept.lastMessage === null ? null : toAgentMessage(kept.lastMessage);
   const askedAt = deps.clock.now();
   try {
     return deps.workItems.parkForInput({
