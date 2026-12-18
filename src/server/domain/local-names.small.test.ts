@@ -5,8 +5,11 @@ import {
   HOME_PLACEHOLDER,
   localFolderMatches,
   type LocalNames,
+  localNamesOf,
+  LOGIN_PLACEHOLDER,
   replaceLocalFolders,
   revealsLocalName,
+  SOURCE_PLACEHOLDER,
 } from "@/server/domain/local-names";
 
 const names: LocalNames = {
@@ -197,5 +200,45 @@ describe("revealsLocalName: another way of writing", () => {
 
   test("leaves a bad percent sequence as it is", () => {
     expect(revealsLocalName("%E0%A4%A and /Users/alice", names)).toBe(true);
+  });
+});
+
+describe("localNamesOf", () => {
+  const composed = localNamesOf(
+    {
+      data: "/Users/alice/.local/share/afk-factory-dev",
+      login: "/Users/alice/.local/share/afk-factory/claude",
+      source: "/Users/alice/src/afk-factory",
+      home: "/Users/alice",
+    },
+    "alice",
+  );
+
+  test("names the four places with their own placeholders", () => {
+    expect(composed.folders).toEqual([
+      {
+        path: "/Users/alice/.local/share/afk-factory-dev",
+        placeholder: DATA_PLACEHOLDER,
+      },
+      {
+        path: "/Users/alice/.local/share/afk-factory/claude",
+        placeholder: LOGIN_PLACEHOLDER,
+      },
+      {
+        path: "/Users/alice/src/afk-factory",
+        placeholder: SOURCE_PLACEHOLDER,
+      },
+      { path: "/Users/alice", placeholder: HOME_PLACEHOLDER },
+    ]);
+  });
+
+  test("keeps the user name that was given", () => {
+    expect(composed.userName).toBe("alice");
+  });
+
+  test("rewrites a path inside the source folder to the source name, not to the home", () => {
+    expect(
+      replaceLocalFolders("see /Users/alice/src/afk-factory/a.ts", composed),
+    ).toBe("see AFK_FACTORY_SOURCE/a.ts");
   });
 });
