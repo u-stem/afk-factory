@@ -84,6 +84,27 @@ describe("verifyWithFixes without a branch", () => {
   });
 });
 
+describe("verifyWithFixes when the budget cannot be read", () => {
+  test("passes on an error that is not a failure of the run", async () => {
+    const { context } = setUp();
+    const broken = {
+      ...context,
+      deps: {
+        ...context.deps,
+        git: { ...context.deps.git, isClean: async () => false },
+      },
+      usage: {
+        ...context.usage,
+        budgetLeft: () => {
+          throw new Error("the clock broke");
+        },
+      },
+    };
+
+    expect(verifyWithFixes(broken)).rejects.toThrow("the clock broke");
+  });
+});
+
 describe("committedShas", () => {
   test("lists the commits from the range base to the head of the branch", async () => {
     const { context, ranges } = setUp();

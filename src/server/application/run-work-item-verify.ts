@@ -117,7 +117,7 @@ export async function verifyWithFixes(context: RunContext): Promise<Verified> {
     const minBudget = free
       ? FIX_LIMITS.minFormatBudgetUsd
       : FIX_LIMITS.minBudgetUsd;
-    const budgetLeft = context.usage.budgetLeft();
+    const budgetLeft = budgetLeftWith(context, problems);
     if (budgetLeft < minBudget) {
       throw new RunFailure(
         first.kind,
@@ -133,6 +133,23 @@ export async function verifyWithFixes(context: RunContext): Promise<Verified> {
     await context.session.work(
       fixPrompt(problems.map(toFixProblem), () => deps.ids.generate()),
       "build",
+    );
+  }
+}
+
+// 実行の金額の残り。残りがなければ、数えるものが投げる失敗の詳細に、見つかった問題を続けて投げ直す。
+// 種類は変えない。人が、何が通らなかったかを、失敗の詳細で読めるようにするため。
+function budgetLeftWith(
+  context: RunContext,
+  problems: readonly Problem[],
+): number {
+  try {
+    return context.usage.budgetLeft();
+  } catch (error) {
+    if (!(error instanceof RunFailure)) throw error;
+    throw new RunFailure(
+      error.kind,
+      [error.message, ...problems.map(problemText)].join("\n\n"),
     );
   }
 }

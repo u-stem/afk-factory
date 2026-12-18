@@ -2048,6 +2048,32 @@ describe("createRunWorkItem", () => {
         expect(world.latest().failureKind).toBe("budget_exceeded");
       });
 
+      test("keeps the problems in the detail when nothing is left", async () => {
+        const world = setUp({
+          settings: { budgetUsd: 10 },
+          outcomes: [completed({ totalCostUsd: 10 })],
+          commandResults: LINT_FAILS,
+        });
+
+        await world.start();
+
+        expect(world.latest().failureDetail).toBe(
+          "used up the budget of $10\n\ncheck lint failed:\nlint error",
+        );
+      });
+
+      test("does not record the failed check for a failure of the budget", async () => {
+        const world = setUp({
+          settings: { budgetUsd: 10 },
+          outcomes: [completed({ totalCostUsd: 10 })],
+          commandResults: LINT_FAILS,
+        });
+
+        await world.start();
+
+        expect(world.latest().failedCheck).toBeNull();
+      });
+
       describe("for the format failure only", () => {
         const FORMAT_ONLY = {
           config: {
