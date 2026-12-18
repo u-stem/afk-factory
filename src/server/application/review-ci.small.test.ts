@@ -74,6 +74,12 @@ describe("hasFailedCheck", () => {
     expect(hasFailedCheck(reviewCiOf(reading(["success"]), HEAD))).toBe(false);
   });
 
+  test("is false when a check was only cancelled", () => {
+    expect(hasFailedCheck(reviewCiOf(reading(["cancelled"]), HEAD))).toBe(
+      false,
+    );
+  });
+
   test("is false when there is no result", () => {
     expect(hasFailedCheck({ kind: "none" })).toBe(false);
   });

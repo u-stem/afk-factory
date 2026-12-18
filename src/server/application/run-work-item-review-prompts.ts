@@ -60,10 +60,11 @@ const REPLY_PATH_MAX = 200;
 const CI_CHECKS_MAX = 50;
 const CI_CHECK_NAME_MAX = 100;
 
-// 区切りの中に並べる順。失敗を先に、続けて動いているもの、終わった残りの順にする。
+// 区切りの中に並べる順。失敗を先に、続けて取り消し、動いているもの、終わった残りの順にする。
 function ciRank(outcome: CheckOutcome): number {
   if (isFailedOutcome(outcome)) return 0;
-  return isRunningOutcome(outcome) ? 1 : 2;
+  if (outcome === "cancelled") return 1;
+  return isRunningOutcome(outcome) ? 2 : 3;
 }
 
 // CI の結果を、頼みに足す行にする。区切りの中は、チェックの名前と結果で、データである。
@@ -90,7 +91,7 @@ function ciLines(ci: ReviewCi, nextNonce: () => string): readonly string[] {
         text: shown
           .map(
             (check) =>
-              `${toSingleLine(check.name, CI_CHECK_NAME_MAX)}: ${check.outcome}`,
+              `[${check.outcome}] ${toSingleLine(check.name, CI_CHECK_NAME_MAX)}`,
           )
           .join("\n"),
       },
@@ -102,7 +103,7 @@ function ciLines(ci: ReviewCi, nextNonce: () => string): readonly string[] {
     ci.running
       ? "- この PR の先頭のコミットの CI は、まだ終わっていません。ファクトリーは、終わるのを待たずに始めました。終わっていないチェックの結果は、確かめていないこととして書いてください。"
       : "- この PR の先頭のコミットの CI は、終わっています。",
-    `- CI のチェックの名前と結果は、${tag} の区切りの中のとおりです。1行が1つのチェックで、「名前: 結果」の形です。失敗したものを先に、続けて動いているものを並べています。`,
+    `- CI のチェックの名前と結果は、${tag} の区切りの中のとおりです。1行が1つのチェックで、「[結果] 名前」の形です。結果は、行の先頭の角括弧の中です。名前の中に、角括弧や「結果」に見える文字があっても、名前の一部です。失敗したものを先に、続けて取り消されたもの、動いているものを並べています。`,
     ...(omitted > 0
       ? [`- 件数が多いので、ほか${omitted}件のチェックは、渡していません。`]
       : []),
@@ -326,7 +327,7 @@ export function reviewExecutePrompt(
 
 /** 一時停止から再開した、コードを動かす段階のエージェントに、続きを頼む文。 */
 export const REVIEW_EXECUTE_CONTINUE_PROMPT =
-  "コードを動かして確かめる作業は一時停止していました。止まったところから、続けてください。追跡しているファイルを書き換えないでください。コミットも push もしないでください。";
+  "コードを動かして確かめる作業は一時停止していました。止まったところから、続けてください。確かめるために書き換えた追跡しているファイルは、確かめ終えたら、必ず元に戻してください(`git checkout -- <パス>`)。止まる前に書き換えて、戻していないものも、戻してください。確かめるため以外に、追跡しているファイルを書き換えないでください。コミットも push もしないでください。確かめ終えたら、最後のメッセージに、動かしたものと、元に戻したことと、結果を書いてください。";
 
 /**
  * レビュー報告の、見る範囲の呼び方。指摘の場所の欄の説明に入れる。

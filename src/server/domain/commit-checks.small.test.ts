@@ -78,7 +78,6 @@ describe("outcomes", () => {
 
   test.each([
     "failure",
-    "cancelled",
     "timed_out",
     "action_required",
     "startup_failure",
@@ -87,10 +86,14 @@ describe("outcomes", () => {
     expect(isFailedOutcome(outcome)).toBe(true);
   });
 
-  test.each(["success", "skipped", "neutral", "stale", "unknown"] as const)(
-    "%s is not a failure",
-    (outcome) => {
-      expect(isFailedOutcome(outcome)).toBe(false);
-    },
-  );
+  test.each([
+    "success",
+    "skipped",
+    "neutral",
+    "stale",
+    "unknown",
+    "cancelled",
+  ] as const)("%s is not a failure", (outcome) => {
+    expect(isFailedOutcome(outcome)).toBe(false);
+  });
 });

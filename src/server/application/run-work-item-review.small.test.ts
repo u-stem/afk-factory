@@ -1496,7 +1496,7 @@ describe("the result of the CI that the preparation hands to the prompts", () =>
     await world.start();
 
     expect(world.requests[0]?.prompt).toContain(
-      "<ci-checks-0190-nonce>\ncheck: success\n</ci-checks-0190-nonce>",
+      "<ci-checks-0190-nonce>\n[success] check\n</ci-checks-0190-nonce>",
     );
   });
 

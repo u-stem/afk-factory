@@ -48,9 +48,9 @@ const RUNNING_OUTCOMES: readonly CheckOutcome[] = [
 ];
 
 // 失敗とみなす結果。人が直すか、確かめるべきものである。`action_required` は人の操作を待つので、失敗の側に数える。
+// `cancelled` は、数えない。同じ実行の新しい push や、人の取り消しでも付く。失敗を知らせる文は、PR の変更が壊したように読ませるので、別に扱う。
 const FAILED_OUTCOMES: readonly CheckOutcome[] = [
   "failure",
-  "cancelled",
   "timed_out",
   "action_required",
   "startup_failure",

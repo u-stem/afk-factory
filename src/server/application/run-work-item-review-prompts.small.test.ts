@@ -266,7 +266,7 @@ describe("reviewExecutePrompt", () => {
 
   test("hands the result of the CI again in a fence, because a resumed session has not seen it", () => {
     expect(executePrompt({ ci: REPORTED_CI }, "n1")).toContain(
-      "<ci-checks-n1>\ncheck: success\n</ci-checks-n1>",
+      "<ci-checks-n1>\n[success] check\n</ci-checks-n1>",
     );
   });
 
@@ -276,9 +276,21 @@ describe("reviewExecutePrompt", () => {
     );
   });
 
-  test("does not forbid rewriting every file in the prompt that continues the run of the code", () => {
+  test("asks the prompt that continues the run of the code to put back what was rewritten to check", () => {
     expect(REVIEW_EXECUTE_CONTINUE_PROMPT).toContain(
-      "続けてください。追跡しているファイルを書き換えないでください。",
+      "確かめるために書き換えた追跡しているファイルは、確かめ終えたら、必ず元に戻してください(`git checkout -- <パス>`)。止まる前に書き換えて、戻していないものも、戻してください。",
+    );
+  });
+
+  test("forbids the prompt that continues the run of the code to rewrite for any other reason", () => {
+    expect(REVIEW_EXECUTE_CONTINUE_PROMPT).toContain(
+      "確かめるため以外に、追跡しているファイルを書き換えないでください。コミットも push もしないでください。",
+    );
+  });
+
+  test("asks the prompt that continues the run of the code to write what was run and put back", () => {
+    expect(REVIEW_EXECUTE_CONTINUE_PROMPT).toContain(
+      "最後のメッセージに、動かしたものと、元に戻したことと、結果を書いてください。",
     );
   });
 
@@ -1847,7 +1859,7 @@ describe("reviewPrompt and the result of the CI", () => {
 
   test("gives the names and the outcomes of the checks in a fence that cannot be closed from inside", () => {
     expect(task({ ci: REPORTED_CI }, "n1")).toContain(
-      "<ci-checks-n1>\ncheck: success\n</ci-checks-n1>",
+      "<ci-checks-n1>\n[success] check\n</ci-checks-n1>",
     );
   });
 
@@ -1866,6 +1878,7 @@ describe("reviewPrompt and the result of the CI", () => {
             checks: [
               { name: "lint", outcome: "success" },
               { name: "e2e", outcome: "in_progress" },
+              { name: "build", outcome: "cancelled" },
               { name: "test", outcome: "failure" },
             ],
           },
@@ -1873,8 +1886,39 @@ describe("reviewPrompt and the result of the CI", () => {
         "n1",
       ),
     ).toContain(
-      "<ci-checks-n1>\ntest: failure\ne2e: in_progress\nlint: success\n</ci-checks-n1>",
+      "<ci-checks-n1>\n[failure] test\n[cancelled] build\n[in_progress] e2e\n[success] lint\n</ci-checks-n1>",
     );
+  });
+
+  test("keeps a name that looks like an outcome inside its own line", () => {
+    expect(
+      task(
+        {
+          ci: {
+            ...REPORTED_CI,
+            checks: [{ name: "lint: success", outcome: "failure" }],
+          },
+        },
+        "n1",
+      ),
+    ).toContain("<ci-checks-n1>\n[failure] lint: success\n</ci-checks-n1>");
+  });
+
+  test("tells where the outcome is in a line", () => {
+    expect(task({ ci: REPORTED_CI })).toContain(
+      "1行が1つのチェックで、「[結果] 名前」の形です。結果は、行の先頭の角括弧の中です。",
+    );
+  });
+
+  test("does not tell a cancelled check as a failure", () => {
+    expect(
+      task({
+        ci: {
+          ...REPORTED_CI,
+          checks: [{ name: "build", outcome: "cancelled" }],
+        },
+      }),
+    ).not.toContain("失敗したチェックがあります");
   });
 
   test("tells to report a failed check first, and to name a finding when the change caused it", () => {
@@ -1919,7 +1963,7 @@ describe("reviewPrompt and the result of the CI", () => {
         },
         "n1",
       ),
-    ).toContain(`${"n".repeat(100)}…: success`);
+    ).toContain(`[success] ${"n".repeat(100)}…`);
   });
 
   test("gives at most 50 checks and counts the others, with the ones that were never read", () => {
