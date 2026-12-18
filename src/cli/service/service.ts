@@ -21,7 +21,7 @@ import {
   planEnvironment,
   SERVER_ENTRY,
 } from "@/cli/service/definition";
-import type { ServiceHost } from "@/cli/service/host";
+import type { ServerAnswer, ServiceHost } from "@/cli/service/host";
 import { checkTools } from "@/cli/service/tools";
 import { formatPairs } from "@/cli/table";
 
@@ -82,7 +82,13 @@ export function refuseRoot(host: ServiceHost, what: string): void {
   }
 }
 
-function backendOf(host: ServiceHost): ServiceBackend {
+/**
+ * サービスを動かす仕組みを取り出す。
+ *
+ * @param host 環境。
+ * @throws {CliError} macOS でないとき、root で動いているとき。
+ */
+export function backendOf(host: ServiceHost): ServiceBackend {
   if (host.backend === undefined) {
     throw failure(
       "サービスのコマンドは、今のところ macOS だけに対応しています。",
@@ -140,7 +146,7 @@ function portOfDefinition(definition: Definition): number {
 }
 
 // 読める定義が要る操作の前に、確かめる。
-function requireDefinition(
+export function requireDefinition(
   definition: Definition,
 ): Extract<Definition, { readonly kind: "ok" }> {
   if (definition.kind === "missing") {
@@ -155,7 +161,7 @@ function requireDefinition(
   return definition;
 }
 
-type LoadedState = Extract<ServiceState, { readonly loaded: true }>;
+export type LoadedState = Extract<ServiceState, { readonly loaded: true }>;
 
 // 動いていると、分かっているか。
 function isRunning(state: ServiceState): state is LoadedState {
@@ -164,7 +170,7 @@ function isRunning(state: ServiceState): state is LoadedState {
 
 // 動いているかもしれないか。読み込まれていて、止まっているとは、分かっていない。
 // 分からないときは、動いているものとして守る。
-function mayRun(state: ServiceState): state is LoadedState {
+export function mayRun(state: ServiceState): state is LoadedState {
   return state.loaded && state.running !== false;
 }
 
@@ -183,7 +189,7 @@ const UNKNOWN_ANSWER = {
  * 止めた後に失敗したときは、`release` で、外す。
  * 止めたまま進めたときは、そのままにする。サーバーは、止められて、止めも一緒に消えるため。
  */
-type ServerHold = {
+export type ServerHold = {
   /** 頼んだ止めを、やめてもらう。サーバーに届かなくても、投げない。 */
   readonly release: () => Promise<void>;
 };
@@ -235,27 +241,37 @@ function processesRunning(
  * 止める口がない古いサーバーと、止めを頼めなかったときは、待たずに断る。
  *
  * @param verb 「止める」「再起動する」のように、今からする操作。「今 ○○と」の形で文に入る。
+ * @param holdAlways 何も動いていなくても、止めてもらうか。確かめた後から止めるまでの間に、新しい着手が入らないようにするときに使う。
+ *   止める口がないサーバーと、止めを頼めなかったときは、止めずに進める。
  * @returns 進めてよいとき、頼んだ止め。止めを頼まずに進めるときは undefined。
  *   止めたままにするので、操作が失敗したら、呼ぶ側が `release` する。
  */
-async function refuseWhileRunInProgress(
+export async function refuseWhileRunInProgress(
   host: ServiceHost,
   say: Say,
   port: number,
   verb: string,
   now: boolean,
+  holdAlways = false,
 ): Promise<ServerHold | undefined> {
   if (now) return undefined;
   const answer = await host.probeServer(port);
   if (answer.kind === "none") return undefined;
   if (answer.kind === "factory") {
-    if (!answer.inFlight) return undefined;
+    if (!answer.inFlight) {
+      if (!holdAlways) return undefined;
+      if ((await host.holdServer(port, DRAIN_HOLD_SECONDS)) !== "held") {
+        return undefined;
+      }
+      // 確かめてから止めてもらうまでの間に、何かが始まったかもしれない。もう一度見る。
+      return await waitForProcesses(host, say, port, verb, false);
+    }
     if (answer.running) throw runInProgress(verb);
     // 実行がなくても、登録の前の確かめなどが動いている。止めてもらって、終わるのを待つ。
     if ((await host.holdServer(port, DRAIN_HOLD_SECONDS)) !== "held") {
       throw processesRunning(verb, undefined);
     }
-    return await waitForProcesses(host, say, port, verb);
+    return await waitForProcesses(host, say, port, verb, true);
   }
   throw failure(
     UNKNOWN_ANSWER[answer.reason],
@@ -268,14 +284,22 @@ async function refuseWhileRunInProgress(
 
 // 止めてもらった後、動いている処理が終わるのを待つ。進めてよければ、止めを残して返す。
 // 断るときは、止めをやめてから投げる。
+// `announce` が false のときは、待つ必要が見つかるまで、待っているとは言わない。
 async function waitForProcesses(
   host: ServiceHost,
   say: Say,
   port: number,
   verb: string,
+  announce: boolean,
 ): Promise<ServerHold> {
   const hold: ServerHold = { release: () => host.releaseServer(port) };
-  say.line("サーバーの処理が終わるのを待っています（最長30秒）…");
+  let told = false;
+  const tell = () => {
+    if (told) return;
+    told = true;
+    say.line("サーバーの処理が終わるのを待っています（最長30秒）…");
+  };
+  if (announce) tell();
   const deadline = host.now() + DRAIN_WAIT_MS;
   for (;;) {
     const answer = await host.probeServer(port);
@@ -297,12 +321,13 @@ async function waitForProcesses(
       await hold.release();
       throw processesRunning(verb, DRAIN_WAIT_MS);
     }
+    tell();
     await host.sleep(DRAIN_POLL_MS);
   }
 }
 
 // 失敗したら、サーバーに頼んだ止めを外してから、投げ直す。止めがなければ、そのまま流す。
-async function releasingOnFailure(
+export async function releasingOnFailure(
   hold: ServerHold | undefined,
   action: () => Promise<void>,
 ): Promise<void> {
@@ -325,7 +350,7 @@ async function releasingOnFailure(
  *
  * @param own サービス自身が動いているかもしれない状態。動いていなければ undefined。
  */
-async function refuseWhileDataHeld(
+export async function refuseWhileDataHeld(
   host: ServiceHost,
   database: string,
   own: LoadedState | undefined,
@@ -360,7 +385,7 @@ async function refuseWhileDataHeld(
 }
 
 // ポートが使われているのに、サービスのものと言えないときは、断る。
-async function refuseWhilePortHeld(
+export async function refuseWhilePortHeld(
   host: ServiceHost,
   port: number,
 ): Promise<void> {
@@ -372,7 +397,7 @@ async function refuseWhilePortHeld(
 }
 
 // ログが大きければ、`server.log.1` に移す。古い `server.log.1` は、置き換える。
-async function rotateLog(
+export async function rotateLog(
   host: ServiceHost,
   backend: ServiceBackend,
   say: Say,
@@ -384,7 +409,7 @@ async function rotateLog(
 }
 
 // ログのフォルダを作る。launchd は、ログの親のフォルダを作らない。
-async function makeLogDir(
+export async function makeLogDir(
   host: ServiceHost,
   backend: ServiceBackend,
 ): Promise<void> {
@@ -392,7 +417,7 @@ async function makeLogDir(
 }
 
 // 外した後、読み込みが消えるのを待つ。消える前に登録し直すと、launchd が断る。
-async function waitUntilUnloaded(
+export async function waitUntilUnloaded(
   host: ServiceHost,
   backend: ServiceBackend,
 ): Promise<void> {
@@ -408,17 +433,37 @@ async function waitUntilUnloaded(
   }
 }
 
+/** 起こした後、ファクトリーのサーバーが答えた、その答え。 */
+export type FactoryAnswer = Extract<ServerAnswer, { readonly kind: "factory" }>;
+
+/**
+ * 起こした後、ファクトリーのサーバーが答えるのを待つ。
+ *
+ * @param host 環境。
+ * @param port サーバーのポート。
+ * @param waitMs 待つ上限(ミリ秒)。
+ * @returns サーバーの答え。上限までに答えなければ undefined。
+ */
+export async function waitForFactory(
+  host: ServiceHost,
+  port: number,
+  waitMs: number,
+): Promise<FactoryAnswer | undefined> {
+  const deadline = host.now() + waitMs;
+  for (;;) {
+    const answer = await host.probeServer(port);
+    if (answer.kind === "factory") return answer;
+    if (host.now() >= deadline) return undefined;
+    await host.sleep(ANSWER_POLL_MS);
+  }
+}
+
 // 起こした後、サーバーが答えるのを待つ。
 async function waitUntilAnswering(
   host: ServiceHost,
   port: number,
 ): Promise<boolean> {
-  const deadline = host.now() + ANSWER_WAIT_MS;
-  for (;;) {
-    if ((await host.probeServer(port)).kind === "factory") return true;
-    if (host.now() >= deadline) return false;
-    await host.sleep(ANSWER_POLL_MS);
-  }
+  return (await waitForFactory(host, port, ANSWER_WAIT_MS)) !== undefined;
 }
 
 // 起こした後の状態を伝える。サーバーが答えるまで待ってから、状態を読む。答えなければ、読み込んだだけだと伝える。
@@ -506,9 +551,15 @@ export async function refuseDisposableCheckout(
   );
 }
 
-// Bun を探して、動かせることを確かめる。
-async function bunOf(host: ServiceHost): Promise<string> {
-  const bun = await host.resolveBun(host.root);
+/**
+ * チェックアウトの Bun を探して、動かせることを確かめる。
+ *
+ * @param host 環境。
+ * @param root チェックアウトの絶対パス。`mise.toml` の Bun を探す場所。
+ * @throws {CliError} 見つからないとき、実行できないとき。
+ */
+export async function bunOf(host: ServiceHost, root: string): Promise<string> {
+  const bun = await host.resolveBun(root);
   if (bun === undefined || !isAbsolute(bun)) {
     throw failure(
       "このリポジトリの Bun を見つけられませんでした。",
@@ -667,7 +718,7 @@ export async function prepareInstall(
   const backend = backendOf(host);
   const plan = planEnvironment(host.env, flags);
   await refuseDisposableCheckout(host);
-  const bun = await bunOf(host);
+  const bun = await bunOf(host, host.root);
   const entry = join(host.root, SERVER_ENTRY);
   if (!(await host.files.isFile(entry))) {
     throw failure(`サーバーの入口がありません: ${toOneLine(entry)}`);

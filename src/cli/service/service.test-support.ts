@@ -209,6 +209,13 @@ function fakeFiles(
       log.push(`mkdir ${path} ${mode.toString(8)}`);
       events.push("mkdir");
     },
+    createExclusive: async (path, text, mode) => {
+      if (texts.has(path)) return false;
+      log.push(`create ${path}`);
+      texts.set(path, text);
+      modes.set(path, mode);
+      return true;
+    },
     remove: async (path) => {
       log.push(`remove ${path}`);
       events.push("remove");
@@ -225,6 +232,17 @@ function fakeFiles(
     isExecutable: async (path) => {
       const real = await resolveLinks(path);
       return real !== undefined && executables.includes(real);
+    },
+    listDirectory: async (path) => {
+      const prefix = `${path}/`;
+      const names = new Set<string>();
+      for (const key of texts.keys()) {
+        if (key.startsWith(prefix)) {
+          names.add(key.slice(prefix.length).split("/")[0] ?? "");
+        }
+      }
+      if (names.size === 0 && !directories.includes(path)) return undefined;
+      return [...names];
     },
     isFile: async (path) => texts.has(path) || executables.includes(path),
     isDirectory: async (path) => directories.includes(path),
@@ -324,6 +342,7 @@ type ToolCall = {
   readonly command: readonly string[];
   readonly env: Readonly<Record<string, string>>;
   readonly timeoutMs: number;
+  readonly cwd?: string;
 };
 
 /**
@@ -366,6 +385,8 @@ export function fakeHost(
     /** 答えるのが遅いポート。答えが、実際の時計で、この時間(ミリ秒)かかる。 */
     readonly slowProbeMs?: number;
     readonly supported?: boolean;
+    /** 生きているプロセスの pid。ほかは、いないものとして答える。 */
+    readonly alivePids?: readonly number[];
     readonly uid?: number | undefined;
     /** 足す、存在するフォルダ。 */
     readonly directories?: readonly string[];
@@ -436,6 +457,8 @@ export function fakeHost(
     root: ROOT,
     home: HOME,
     uid: "uid" in options ? options.uid : UID,
+    pid: 4321,
+    isProcessAlive: async (pid) => (options.alivePids ?? []).includes(pid),
     backend: options.supported === false ? undefined : backend,
     files: memory.files,
     resolveBun: async () => bun,

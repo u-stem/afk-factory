@@ -1,6 +1,6 @@
 import type { Transport } from "@/cli/client";
 import { resolveBun } from "@/cli/service/bun-path";
-import { probeDataLock } from "@/cli/service/data-lock";
+import { isProcessAlive, probeDataLock } from "@/cli/service/data-lock";
 import { createFiles, pause } from "@/cli/service/files";
 import type { ServiceHost } from "@/cli/service/host";
 import { createLaunchctlRunner } from "@/cli/service/launchctl-process";
@@ -37,6 +37,8 @@ export function createServiceHost(options: HostOptions): ServiceHost {
     root: options.root,
     home: options.home,
     uid,
+    pid: process.pid,
+    isProcessAlive: async (pid) => isProcessAlive(pid),
     backend:
       options.platform === "darwin" && uid !== undefined
         ? createLaunchdBackend({

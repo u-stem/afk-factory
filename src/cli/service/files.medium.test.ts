@@ -685,3 +685,92 @@ describe("isWritableDirectory", () => {
     );
   });
 });
+
+describe("listDirectory", () => {
+  test("lists the names in a folder", async () => {
+    const dir = await folder();
+    await writeFile(join(dir, "a.db"), "x");
+    await writeFile(join(dir, "b.db"), "x");
+
+    expect(
+      (await createFiles().listDirectory(dir))?.toSorted((a, b) =>
+        a.localeCompare(b),
+      ),
+    ).toEqual(["a.db", "b.db"]);
+  });
+
+  test("lists nothing for an empty folder", async () => {
+    const dir = await folder();
+
+    expect(await createFiles().listDirectory(dir)).toEqual([]);
+  });
+
+  test("gives nothing for a folder that does not exist", async () => {
+    const dir = await folder();
+
+    expect(
+      await createFiles().listDirectory(join(dir, "none")),
+    ).toBeUndefined();
+  });
+
+  test("gives nothing when a parent is a file", async () => {
+    const dir = await folder();
+    await writeFile(join(dir, "a"), "x");
+
+    expect(
+      await createFiles().listDirectory(join(dir, "a", "b")),
+    ).toBeUndefined();
+  });
+
+  test("throws when the folder cannot be read", async () => {
+    const dir = await folder();
+    await mkdir(join(dir, "closed"), { mode: 0o000 });
+
+    const error = await rejection(
+      createFiles().listDirectory(join(dir, "closed")),
+    );
+
+    await chmod(join(dir, "closed"), 0o700);
+    expect(error).toBeInstanceOf(Error);
+  });
+});
+
+describe("createExclusive", () => {
+  test("creates a file that does not exist, and says so", async () => {
+    const dir = await folder();
+
+    expect(
+      await createFiles().createExclusive(join(dir, "lock"), "1\n", 0o600),
+    ).toBe(true);
+  });
+
+  test("writes the text with the mode", async () => {
+    const dir = await folder();
+    await createFiles().createExclusive(join(dir, "lock"), "1\n", 0o600);
+
+    expect([
+      await readFile(join(dir, "lock"), "utf8"),
+      (await stat(join(dir, "lock"))).mode & 0o777,
+    ]).toEqual(["1\n", 0o600]);
+  });
+
+  test("says false and keeps the file that is there", async () => {
+    const dir = await folder();
+    await writeFile(join(dir, "lock"), "mine");
+
+    expect([
+      await createFiles().createExclusive(join(dir, "lock"), "other", 0o600),
+      await readFile(join(dir, "lock"), "utf8"),
+    ]).toEqual([false, "mine"]);
+  });
+
+  test("throws when the folder does not exist", async () => {
+    const dir = await folder();
+
+    expect(
+      await rejection(
+        createFiles().createExclusive(join(dir, "none", "lock"), "1", 0o600),
+      ),
+    ).toBeInstanceOf(Error);
+  });
+});

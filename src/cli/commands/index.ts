@@ -36,6 +36,7 @@ import { requestAuditCommand } from "@/cli/commands/request-audit";
 import { serviceCommand } from "@/cli/commands/service";
 import { setupCommand } from "@/cli/commands/setup";
 import { showCommand } from "@/cli/commands/show";
+import { updateCommand } from "@/cli/commands/update";
 import { versionCommand } from "@/cli/commands/version";
 
 /** コマンドの一覧。ヘルプに出る順である。 */
@@ -66,6 +67,7 @@ export const COMMANDS: readonly CommandSpec[] = [
   autoCommand,
   setupCommand,
   serviceCommand,
+  updateCommand,
   metricsCommand,
   failuresCommand,
   auditsCommand,

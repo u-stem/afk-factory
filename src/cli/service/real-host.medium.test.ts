@@ -72,6 +72,24 @@ describe("createServiceHost", () => {
     expect(host.backend).toBeUndefined();
   });
 
+  test("knows the pid of its own process", async () => {
+    const { host } = await setup();
+
+    expect(host.pid).toBe(process.pid);
+  });
+
+  test("says that its own process is alive", async () => {
+    const { host } = await setup();
+
+    expect(await host.isProcessAlive(process.pid)).toBe(true);
+  });
+
+  test("says that a pid without a process is not alive", async () => {
+    const { host } = await setup();
+
+    expect(await host.isProcessAlive(2 ** 22 + 12345)).toBe(false);
+  });
+
   test("has no backend without a uid", async () => {
     const { host } = await setup({ uid: undefined });
 
