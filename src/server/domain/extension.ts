@@ -29,6 +29,15 @@ export const SETTINGS_FILE = "settings.json";
 export const SETTINGS_NO_HOOKS_FILE = "settings.no-hooks.json";
 
 /**
+ * `ext/` の、道具の呼び出しをすべて断る設定のファイル。
+ *
+ * `SETTINGS_FILE` と同じ中身に、`PreToolUse` のフックを1つ足したもの。フックは、どの道具の呼び出しも断る。
+ * 作業の起動と同じ道具、MCP、plugin のまま、答えを文で書かせる起動(`AgentRequest.denyToolCalls`)に使う。
+ * 設定のファイルは、会話の前置き(道具の一覧)に入らない。選ぶ設定を変えても、続けるセッションのキャッシュを書き直さない。
+ */
+export const SETTINGS_DENY_TOOLS_FILE = "settings.deny-tools.json";
+
+/**
  * `ext/` の、読むだけの起動に渡す MCP の設定のファイル。
  *
  * ファクトリーが渡す、GitHub を読むサーバー(`AGENT_GITHUB_SERVER_NAME`)だけを持つ。

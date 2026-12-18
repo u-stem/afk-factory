@@ -13,6 +13,7 @@ import {
   type ExpectedInit,
   initMismatches,
   MCP_READ_ONLY_FILE,
+  SETTINGS_DENY_TOOLS_FILE,
   SETTINGS_FILE,
   SETTINGS_NO_HOOKS_FILE,
 } from "@/server/domain/extension";
@@ -67,6 +68,14 @@ function expectedFor(request: AgentRequest): ExpectedInit {
   };
 }
 
+// 渡す設定のファイル。フックを切る起動が先で、次に道具の呼び出しを断る起動、それ以外は作業の起動と同じ設定である。
+function settingsFileOf(request: AgentRequest, noHooks: boolean): string {
+  if (noHooks) return SETTINGS_NO_HOOKS_FILE;
+  return request.denyToolCalls === true
+    ? SETTINGS_DENY_TOOLS_FILE
+    : SETTINGS_FILE;
+}
+
 /**
  * claude の起動引数を作る。
  *
@@ -75,7 +84,8 @@ function expectedFor(request: AgentRequest): ExpectedInit {
  * - 本体の deny の規則は、`--disallowedTools` でも渡す。設定のファイルの deny と同じ規則を、起動の引数でも固定するため
  * - `--disallowedTools` は、続く値をいくつでも飲み込む。直後に別の引数が続く位置に置き、規則がないときは引数ごと省く
  * - 道具を1つも渡さない起動(PR の本文、修正依頼の答え)は、フックをすべて切る設定のファイルを渡す。止められる道具の呼び出しがなく、構造化した出力の内部の道具を止められたり、起動と終わりのフックが動いたりするため
- * - 同じ起動には、MCP の設定も渡さない。`--tools` が絞るのは組み込みの道具だけで、MCP の道具は残るため。`--strict-mcp-config` は残すので、渡さなければ、MCP サーバーは1つもつながらない
+ * - 道具の呼び出しを断る起動(`denyToolCalls`)は、道具も MCP の設定も作業の起動と同じに渡し、設定のファイルだけを、フックで呼び出しを断るものにする。道具の一覧を変えないので、続けるセッションのキャッシュを読める
+ * - 道具を1つも渡さない起動には、MCP の設定も渡さない。`--tools` が絞るのは組み込みの道具だけで、MCP の道具は残るため。`--strict-mcp-config` は残すので、渡さなければ、MCP サーバーは1つもつながらない
  * - 読むだけの起動(`readOnly`)は、MCP の設定を、GitHub を読むサーバーだけの設定のファイルから渡し、フックもすべて切る。本体のほかの段が持つ MCP サーバーとフックを、読むだけの起動に渡さないため
  * - 読むだけの起動でも、期待する MCP サーバーがなければ(`expected.mcpServers` が空)、MCP の設定は渡さない。PR 前のレビューのように、GitHub も読ませない起動のためである
  * - モデルと effort(`model`、`effort`)は、選んだときだけ、`--max-budget-usd` の直後に渡す。選ばなければ、引数ごと省く
@@ -113,7 +123,7 @@ export function claudeArgs(command: string, request: AgentRequest): string[] {
     "--append-system-prompt-file",
     join(ext, "instructions.md"),
     "--settings",
-    join(ext, noHooks ? SETTINGS_NO_HOOKS_FILE : SETTINGS_FILE),
+    join(ext, settingsFileOf(request, noHooks)),
     ...(noMcp
       ? []
       : [

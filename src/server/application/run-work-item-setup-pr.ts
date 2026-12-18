@@ -1,16 +1,16 @@
 import type { WrittenPrText } from "@/server/application/ports/pr-text";
 import type { RunContext } from "@/server/application/run-work-item-context";
 import {
-  answerPrText,
+  askPrText,
   findTemplate,
   standInBody,
+  unreadBody,
 } from "@/server/application/run-work-item-publish";
 import { setupPrTextPrompt } from "@/server/application/run-work-item-setup-prompts";
 import { judgeCiExposure } from "@/server/domain/ci-exposure";
 import type { TreeChange } from "@/server/domain/ci-files";
 import { ciSection } from "@/server/domain/ci-section";
 import { CLAUDE_MD_PATH } from "@/server/domain/claude-md";
-import { limitBody } from "@/server/domain/pr-body";
 import { setupPrBody } from "@/server/domain/setup-pr";
 
 /**
@@ -32,23 +32,24 @@ export async function writeSetupPrText(
   changes: readonly TreeChange[],
 ): Promise<WrittenPrText> {
   const { deps, item } = context;
-  const asked = await answerPrText(async () =>
-    context.session.answer(
-      setupPrTextPrompt(await findTemplate(context), () => deps.ids.generate()),
-      deps.setupPrText.jsonSchema,
-      "text",
-    ),
+  const asked = await askPrText(
+    context,
+    async (answer) =>
+      setupPrTextPrompt(
+        await findTemplate(context),
+        () => deps.ids.generate(),
+        answer,
+      ),
+    deps.setupPrText,
   );
-  const parsed =
-    asked.kind === "answered"
-      ? deps.setupPrText.parse(asked.outcome.structuredOutput)
-      : undefined;
+  const parsed = asked.kind === "answered" ? asked.parsed : undefined;
   const text = parsed ?? {
     title: item.title,
     body:
       asked.kind === "limited"
         ? standInBody(context, asked.limit, false)
-        : limitBody(asked.outcome.resultText),
+        : // 読めなかった答えは、JSON の囲みを含む。作業の最後の文がなければ、本文は空にする。
+          unreadBody(context, asked, () => ""),
   };
   const read = await deps.ciExposure.read(context.run.repository);
   // 読む間に、一時停止か中止を頼まれていれば、ここで受ける。

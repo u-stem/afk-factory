@@ -1,7 +1,12 @@
+import {
+  NO_TOOL_CALLS_LINE,
+  type PrTextAnswerForm,
+} from "@/server/application/run-work-item-prompts";
 import { CLAUDE_MD_PATH } from "@/server/domain/claude-md";
 import { CONFIG_PATH } from "@/server/domain/config-rules";
 import { SETUP_SKILL_INVOCATION } from "@/server/domain/extension";
-import { PR_NOTE_GUIDANCE } from "@/server/domain/setup-pr";
+import { PR_BODY_LIMIT } from "@/server/domain/pr-body";
+import { PR_NOTE_GUIDANCE, SETUP_PR_LIMITS } from "@/server/domain/setup-pr";
 import { fenceUntrusted } from "@/server/domain/untrusted-text";
 import type { WorkItem } from "@/server/domain/work-item";
 
@@ -38,6 +43,17 @@ export function setupPrompt(
   ].join("\n\n");
 }
 
+// `json` の囲みで答えさせる頼み。形と上限の SSOT は `src/server/infrastructure/agent/pr-text.ts` の `SETUP_PR_TEXT_FORMAT` である。
+const SETUP_ANSWER_FORMAT_LINES = [
+  "- 答えは、`json` の囲み1つだけにしてください。前置きも後書きも付けないでください。",
+  "  - 囲みの中は、`title`、`body`、`reviewPoints`、`excluded` を持つ、JSON の値1つです。",
+  "  - `reviewPoints` は文字列の並び、`excluded` は `run` と `reason` を持つ値の並びです。",
+  `  - 長さの上限は、\`title\` が${SETUP_PR_LIMITS.title}字、\`body\` が${PR_BODY_LIMIT}字です。`,
+  `  - \`reviewPoints\` は${SETUP_PR_LIMITS.reviewPoints}個まで、1つが${SETUP_PR_LIMITS.point}字までです。`,
+  `  - \`excluded\` は${SETUP_PR_LIMITS.excluded}個まで、\`run\` が${SETUP_PR_LIMITS.run}字、\`reason\` が${SETUP_PR_LIMITS.reason}字までです。`,
+  "  - 上限を超えると、決まった形でない答えとして扱われ、本文がそのまま PR になります。",
+].join("\n");
+
 /**
  * 初期設定の項目の PR のタイトルと本文を書くよう頼む文を作る。
  *
@@ -45,13 +61,19 @@ export function setupPrompt(
  * この2つは、ファクトリーが、決まった形で本文に足す。エージェントの本文には書かせない。
  * テンプレートは、リポジトリのファイルから読んだ信頼しないデータなので、閉じられない区切りに入れて渡す。
  *
+ * `answer` が `text` のときは、答えの形も頼む。道具を渡したまま答えさせる起動は、`--json-schema` を使えない。
+ * 欄に並びと入れ子があるので、題と本文だけの PR の文のように行で分けず、`json` の囲み1つで答えさせる(`parseJsonAnswer`)。
+ * 読む形は、`--json-schema` を渡す起動と同じ形(`SETUP_PR_TEXT_FORMAT`)で、上限も同じである。上限は、形を渡せないので、頼む文に書く。
+ *
  * @param template PR のテンプレートの中身。
  * @param nextNonce 区切りの名前に付ける値を作る関数。
+ * @param answer 答えの渡し方(`PrTextAnswerForm`)。省くと `structured`。
  * @returns エージェントに渡す文。
  */
 export function setupPrTextPrompt(
   template: string,
   nextNonce: () => string,
+  answer: PrTextAnswerForm = "structured",
 ): string {
   const fenced = fenceUntrusted(
     [{ label: "pr-template", text: template }],
@@ -60,6 +82,9 @@ export function setupPrTextPrompt(
   return [
     "この作業の PR のタイトルと本文を書き、決まった形で答えてください。",
     "- 本文は、下のテンプレートの見出しと、各欄のコメントに従って書いてください。",
+    ...(answer === "text"
+      ? [SETUP_ANSWER_FORMAT_LINES, NO_TOOL_CALLS_LINE]
+      : []),
     "- 検証の結果と拡張の記録は、ファクトリーが本文の末尾に足すので、書かなくてよいです。",
     "- `reviewPoints` に、人に判断してほしい点を書いてください。`excluded` に、設定に入れなかったコマンドと、入れなかった理由を、1つずつ書いてください。どちらも、なければ空にしてください。",
     [

@@ -2,6 +2,7 @@ import { describe, expect, test } from "bun:test";
 
 import {
   MCP_READ_ONLY_FILE,
+  SETTINGS_DENY_TOOLS_FILE,
   SETTINGS_FILE,
   SETTINGS_NO_HOOKS_FILE,
 } from "@/server/domain/extension";
@@ -53,6 +54,11 @@ const VARIANTS = [
     { resume: "session-1" },
   ],
   ["a launch that keeps no session", { persistSession: false }, {}],
+  [
+    "a launch that denies the tool calls",
+    { denyToolCalls: true },
+    { settings: `/ext/${SETTINGS_DENY_TOOLS_FILE}` },
+  ],
   [
     "a launch that asks for a shape",
     { jsonSchema: '{"type":"object"}' },

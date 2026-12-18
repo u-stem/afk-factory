@@ -1,6 +1,10 @@
 import { describe, expect, test } from "bun:test";
 
 import { PR_BODY_LIMIT } from "@/server/domain/pr-body";
+import {
+  PR_TEXT_BODY_MARKER,
+  PR_TEXT_TITLE_MARKER,
+} from "@/server/domain/pr-text-answer";
 import { SETUP_PR_LIMITS } from "@/server/domain/setup-pr";
 import { satisfiesJsonSchema } from "@/server/infrastructure/agent-json-schema.test-support";
 import {
@@ -27,6 +31,75 @@ describe("PR_TEXT_FORMAT.parse", () => {
     ["title is not a string", { title: 1, body: "text" }],
   ])("returns undefined (%s)", (_case, value) => {
     expect(PR_TEXT_FORMAT.parse(value)).toBeUndefined();
+  });
+});
+
+describe("PR_TEXT_FORMAT.parseText", () => {
+  const answer = (title: string, body: string) =>
+    `${PR_TEXT_TITLE_MARKER}\n${title}\n${PR_TEXT_BODY_MARKER}\n${body}`;
+
+  test("reads the title and the body of the answer", () => {
+    expect(
+      PR_TEXT_FORMAT.parseText(answer("feat: add search", "## 概要")),
+    ).toEqual({ title: "feat: add search", body: "## 概要" });
+  });
+
+  test("returns undefined for an answer that is not in the format", () => {
+    expect(PR_TEXT_FORMAT.parseText("feat: add search")).toBeUndefined();
+  });
+
+  test("returns undefined for a title that is only spaces", () => {
+    expect(PR_TEXT_FORMAT.parseText(answer(" ", "body"))).toBeUndefined();
+  });
+});
+
+describe("SETUP_PR_TEXT_FORMAT.parseText", () => {
+  const value = {
+    title: "chore: add config",
+    body: "## 何を変えたか",
+    reviewPoints: ["CI でだけ動く検証を入れていない"],
+    excluded: [{ run: "bun e2e", reason: "secrets が要る" }],
+  };
+  const block = (json: unknown) =>
+    `\`\`\`json\n${JSON.stringify(json)}\n\`\`\``;
+
+  test("reads the fenced JSON block of the answer", () => {
+    expect(SETUP_PR_TEXT_FORMAT.parseText(block(value))).toEqual(value);
+  });
+
+  test("returns undefined for an answer without a block", () => {
+    expect(SETUP_PR_TEXT_FORMAT.parseText("chore: add config")).toBeUndefined();
+  });
+
+  test("returns undefined for a block that does not have the fields", () => {
+    expect(
+      SETUP_PR_TEXT_FORMAT.parseText(block({ title: "t", body: "b" })),
+    ).toBeUndefined();
+  });
+
+  test("returns undefined for a point over the limit", () => {
+    expect(
+      SETUP_PR_TEXT_FORMAT.parseText(
+        block({
+          ...value,
+          reviewPoints: ["p".repeat(SETUP_PR_LIMITS.point + 1)],
+        }),
+      ),
+    ).toBeUndefined();
+  });
+
+  test("returns undefined for a block with a raw line break inside a string", () => {
+    const text = `\`\`\`json\n{"title": "t\nu", "body": "b", "reviewPoints": [], "excluded": []}\n\`\`\``;
+
+    expect(SETUP_PR_TEXT_FORMAT.parseText(text)).toBeUndefined();
+  });
+
+  test("returns undefined for a block over a limit", () => {
+    expect(
+      SETUP_PR_TEXT_FORMAT.parseText(
+        block({ ...value, title: "t".repeat(SETUP_PR_LIMITS.title + 1) }),
+      ),
+    ).toBeUndefined();
   });
 });
 

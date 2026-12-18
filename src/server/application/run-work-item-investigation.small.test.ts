@@ -508,14 +508,22 @@ function setUp(options: Options = {}) {
     factoryPrTemplate: "factory template",
     parseRepoConfig: (text) =>
       text === "config" ? fixedRead : { kind: "missing" },
-    prText: { jsonSchema: "{}", parse: () => undefined },
+    prText: {
+      jsonSchema: "{}",
+      parse: () => undefined,
+      parseText: () => undefined,
+    },
     entryReplies: {
       jsonSchema: "{}",
       prBodyJsonSchema: "{}",
       parse: () => undefined,
       parsePrBody: () => undefined,
     },
-    setupPrText: { jsonSchema: "{}", parse: () => undefined },
+    setupPrText: {
+      jsonSchema: "{}",
+      parse: () => undefined,
+      parseText: () => undefined,
+    },
     requirementsFormat: {
       jsonSchema: "{}",
       parse: () => ({ kind: "invalid" }),

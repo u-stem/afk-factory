@@ -7,6 +7,7 @@ import {
   revisionPrompt,
 } from "@/server/application/run-work-item-prompts";
 import { readinessPrompt } from "@/server/application/work-item-readiness-prompts";
+import { SETTINGS_DENY_TOOLS_FILE } from "@/server/domain/extension";
 import { claudeArgs } from "@/server/infrastructure/agent/claude-runner";
 import { ENTRY_REPLIES_FORMAT } from "@/server/infrastructure/agent/entry-replies";
 import {
@@ -17,6 +18,7 @@ import { READINESS_FORMAT } from "@/server/infrastructure/agent/readiness";
 
 import { agentRequest } from "./agent-request-fixtures";
 import {
+  answersInText,
   asksForLocalPath,
   commitsNothing,
   entryReplies,
@@ -34,6 +36,7 @@ import {
   nextSession,
   parseClaudeArgs,
   prText,
+  prTextAnswer,
   rateLimitEvent,
   READINESS_MISSING_TEXTS,
   readinessOutput,
@@ -158,6 +161,45 @@ describe("parseClaudeArgs", () => {
     ["unknown subcommand", ["mcp", "list"]],
   ])("rejects a call it does not imitate (%s)", (_case, args) => {
     expect(() => parseClaudeArgs(args)).toThrow("unsupported");
+  });
+});
+
+describe("parseClaudeArgs for the settings file", () => {
+  test("reads the settings file that is passed", () => {
+    expect(printCall(PRINT_ARGS).settings).toBe("/ext/settings.json");
+  });
+});
+
+describe("answersInText", () => {
+  test("is true for the settings file that denies the tool calls", () => {
+    expect(
+      answersInText({ settings: `/ext/${SETTINGS_DENY_TOOLS_FILE}` }),
+    ).toBe(true);
+  });
+
+  test.each([
+    ["the settings file of a work launch", "/ext/settings.json"],
+    ["the settings file without hooks", "/ext/settings.no-hooks.json"],
+    ["no settings file", null],
+  ])("is false for %s", (_case, settings) => {
+    expect(answersInText({ settings })).toBe(false);
+  });
+
+  test("is true for the arguments that the real runner passes for such a launch", () => {
+    const args = claudeArgs(
+      "claude",
+      agentRequest({ denyToolCalls: true }),
+    ).slice(1);
+
+    expect(answersInText(printCall(args))).toBe(true);
+  });
+});
+
+describe("prTextAnswer", () => {
+  test("is read by the reader of the pull request text", () => {
+    expect(PR_TEXT_FORMAT.parseText(prTextAnswer("Add a cart"))).toEqual(
+      prText("Add a cart"),
+    );
   });
 });
 
@@ -475,6 +517,20 @@ describe("nextSession", () => {
       ).toBeCloseTo(cost, 10);
     },
   );
+
+  test("costs a call that answers in text like a call that gives a shape", () => {
+    expect(
+      nextSession(
+        { costUsd: 0.42, title: "t" },
+        {
+          resume: "s",
+          jsonSchema: null,
+          settings: `/ext/${SETTINGS_DENY_TOOLS_FILE}`,
+          prompt: "Write the text.",
+        },
+      ).costUsd,
+    ).toBeCloseTo(0.47, 10);
+  });
 
   test("costs the sample that cannot pay for a fix almost the whole budget in the first call", () => {
     const prompt = `Implement.\n\n<work-item-title-n1>\n${CHECKS_REPEAT.title}\n</work-item-title-n1>`;
