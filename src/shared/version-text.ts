@@ -1,4 +1,9 @@
-/** 画面と `afkctl` が、コミットを書くときの桁数。`git rev-parse --short` の既定と同じ。 */
+/**
+ * 画面と `afkctl` が、コミットを書くときの桁数。
+ *
+ * 小さなリポジトリでの `git rev-parse --short` と同じ桁である。
+ * `--short` は、リポジトリが大きくなると桁を増やすので、使わずに、この桁で切る。
+ */
 const SHORT_COMMIT_LENGTH = 7;
 
 /** サーバーの版。API の `version` と同じ形。 */
@@ -10,7 +15,7 @@ type ServerVersionLike = {
 /**
  * コミットを、短く切る。
  *
- * @param commit サーバーが返した、40桁のコミット。
+ * @param commit 40桁のコミット。サーバーが返したものと、`afkctl` のチェックアウトから読んだものがある。
  */
 export function shortCommit(commit: string): string {
   return commit.slice(0, SHORT_COMMIT_LENGTH);

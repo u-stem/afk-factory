@@ -11,13 +11,16 @@ export type VersionInfo = {
   readonly version: string;
   /** チェックアウトの HEAD を指すリリースのタグ(`vX.Y.Z`)。なければ undefined。 */
   readonly tag: string | undefined;
-  /** チェックアウトの HEAD の短いコミット。git がないか、リポジトリでなければ undefined。 */
+  /**
+   * チェックアウトの HEAD の、40桁のコミット。git がないか、リポジトリでなければ undefined。
+   * 出すときは、画面と同じ桁に切る(`shortCommit`)。git の `--short` は、リポジトリの大きさで桁を変えるため。
+   */
   readonly commit: string | undefined;
 };
 
 const PackageJson = z.object({ version: z.string() });
 
-// git が出す短いコミット。16進の文字だけを受ける。
+// git のコミット。16進の文字だけを、短く切ったもの(7桁)から40桁まで受ける。
 const COMMIT = /^[0-9a-f]{7,40}$/;
 
 // タグの3つの数(major、minor、patch)。
@@ -128,9 +131,9 @@ async function gitOutput(
 // git を動かして、標準出力を返す。失敗は undefined。
 type Git = (args: readonly string[]) => Promise<string | undefined>;
 
-// HEAD の短いコミット。
+// HEAD の40桁のコミット。
 async function readCommit(git: Git): Promise<string | undefined> {
-  const commit = (await git(["rev-parse", "--short", "HEAD"]))?.trim();
+  const commit = (await git(["rev-parse", "HEAD"]))?.trim();
   return isCommit(commit ?? "") ? commit : undefined;
 }
 
