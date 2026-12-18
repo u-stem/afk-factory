@@ -24,6 +24,13 @@ const WORKFLOW = join(
 const SHA = "a".repeat(40);
 const OTHER = "b".repeat(40);
 
+// 本物の gh が、タグの参照がないときにする答え。本文は標準出力に、失敗の文は標準エラーに出て、終了コードは 1 になる。
+const NOT_FOUND = {
+  STUB_API_OUT: '{"message":"Not Found","status":"404"}',
+  STUB_API_ERR: "gh: Not Found (HTTP 404)",
+  STUB_API_CODE: "1",
+};
+
 const Workflow = z.object({
   permissions: z.object({ contents: z.literal("read") }),
   jobs: z.object({
@@ -56,7 +63,7 @@ beforeEach(() => {
     `#!/bin/sh
 echo "$*" >> "${folder}/calls"
 case "$1" in
-  api) echo "$STUB_API_OUT"; exit "\${STUB_API_CODE:-0}" ;;
+  api) echo "$STUB_API_OUT"; [ -z "$STUB_API_ERR" ] || echo "$STUB_API_ERR" >&2; exit "\${STUB_API_CODE:-0}" ;;
   release)
     case "$2" in
       view) exit "\${STUB_VIEW_CODE:-1}" ;;
@@ -124,10 +131,7 @@ describe("the shape of the workflow", () => {
 
 describe("the step that creates the release", () => {
   test("creates the release on the commit when nothing exists yet", () => {
-    const result = runStep({
-      STUB_API_OUT: "Not Found (HTTP 404)",
-      STUB_API_CODE: "1",
-    });
+    const result = runStep(NOT_FOUND);
 
     expect(result.calls.at(-1)).toBe(
       `release create v0.2.0 --target ${SHA} --title v0.2.0 --generate-notes`,
@@ -165,10 +169,56 @@ describe("the step that creates the release", () => {
     expect(result.calls.some((call) => call.startsWith("release"))).toBe(false);
   });
 
-  test("fails when the tag cannot be looked up for a reason other than not found", () => {
-    const result = runStep({ STUB_API_OUT: "HTTP 502", STUB_API_CODE: "1" });
+  test("still succeeds when a successful lookup also writes a warning to the error output", () => {
+    const result = runStep({
+      STUB_API_OUT: SHA,
+      STUB_API_ERR: "gh: a new release of gh is available (HTTP 200 is fine)",
+    });
 
-    expect([result.code, result.calls.length]).toEqual([1, 1]);
+    expect([result.code, result.calls.at(-1)]).toEqual([
+      0,
+      `release create v0.2.0 --target ${SHA} --title v0.2.0 --generate-notes`,
+    ]);
+  });
+
+  test("does not mix the error output into the commit it compares", () => {
+    const result = runStep({ STUB_API_OUT: OTHER, STUB_API_ERR: "warning" });
+
+    expect(result.stderr).toBe(
+      `The tag v0.2.0 points at ${OTHER}, not at ${SHA}.\n`,
+    );
+  });
+
+  test.each([
+    ["a bad gateway", "gh: Bad Gateway (HTTP 502)"],
+    ["an unprocessable name", "gh: Unprocessable Entity (HTTP 422)"],
+    ["a rate limit", "gh: API rate limit exceeded (HTTP 403)"],
+    ["a failure without a status", "error connecting to api.github.com"],
+    [
+      "a phrase that only looks like a status",
+      "gh: HTTP 404 was not the answer",
+    ],
+  ])("fails for %s instead of reading it as not found", (_name, message) => {
+    const result = runStep({
+      STUB_API_OUT: "",
+      STUB_API_ERR: message,
+      STUB_API_CODE: "1",
+    });
+
+    expect([result.code, result.calls.length, result.stderr]).toEqual([
+      1,
+      1,
+      `Could not look up the tag v0.2.0:\n${message}\n`,
+    ]);
+  });
+
+  test("reads only the number of the status as not found", () => {
+    const result = runStep({
+      ...NOT_FOUND,
+      STUB_API_ERR: "gh: Gone (HTTP 410)",
+    });
+
+    expect(result.code).toBe(1);
   });
 
   test.each([

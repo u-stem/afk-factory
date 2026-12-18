@@ -126,14 +126,26 @@ jobs:
           # タグの参照を、名前の完全な一致で読む。ないときは HTTP 404 が返る。
           # コミットを読む入口(commits/<名前>)は、ないときに HTTP 422 を返すので使わない。
           # 人が注釈つきのタグを付けていれば、タグのオブジェクトの ID が返り、ここで食い違って失敗する。
-          if found=$(gh api "repos/$GH_REPO/git/ref/tags/$TAG" --jq .object.sha 2>&1); then
+          # 標準出力(コミットの ID)と標準エラー(失敗の文、警告)は、混ぜずに別々に受ける。
+          # 「ない」と読むのは、gh が失敗の文に書く HTTP の状態コードが 404 のときだけである。それ以外の失敗は、標準エラーを書いて失敗する。
+          error=$(mktemp)
+          trap 'rm -f "$error"' EXIT
+          status_pattern='\(HTTP ([0-9]{3})\)'
+          if found=$(gh api "repos/$GH_REPO/git/ref/tags/$TAG" --jq .object.sha 2> "$error"); then
             if [[ $found != "$SHA" ]]; then
               echo "The tag $TAG points at $found, not at $SHA." >&2
               exit 1
             fi
-          elif [[ $found != *"HTTP 404"* ]]; then
-            echo "Could not look up the tag $TAG: $found" >&2
-            exit 1
+          else
+            status=
+            if [[ $(< "$error") =~ $status_pattern ]]; then
+              status=${BASH_REMATCH[1]}
+            fi
+            if [[ $status != 404 ]]; then
+              echo "Could not look up the tag $TAG:" >&2
+              cat "$error" >&2
+              exit 1
+            fi
           fi
           if gh release view "$TAG" > /dev/null 2>&1; then
             echo "The release $TAG already exists."
