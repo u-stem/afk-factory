@@ -14,14 +14,45 @@ import {
   installService,
   prepareInstall,
   readDefinition,
+  refuseInstallBlockers,
   type Say,
   type ServiceDeps,
 } from "@/cli/service/service";
 import type { Outcome, Reporter } from "@/cli/setup/outcome";
 import { launcherPath } from "@/cli/setup/path-link";
 
+/**
+ * 入っているサービスの定義の、読み取りの結果。
+ *
+ * `failed` は、読もうとして、失敗したこと。ファイルの権限など、定義の中身以前の問題である。
+ */
+export type DefinitionRead =
+  Definition | { readonly kind: "failed"; readonly message: string };
+
+/**
+ * 入っているサービスの定義を、1度だけ読む。失敗は、投げずに、結果として返す。
+ *
+ * 読めなくても、PATH とログインの確かめは続けたいので、`setup` の最初に1度だけ読んで、各段に渡す。
+ *
+ * @param host 環境。
+ * @returns 読み取りの結果。サービスの仕組みのない環境では undefined。
+ */
+export async function readInstalledDefinition(
+  host: ServiceHost,
+): Promise<DefinitionRead | undefined> {
+  if (host.backend === undefined) return undefined;
+  try {
+    return await readDefinition(host, host.backend);
+  } catch (error) {
+    const message = error instanceof CliError ? error.message : String(error);
+    return { kind: "failed", message: toOneLine(stripControl(message)) };
+  }
+}
+
 /** サービスの確かめと設置のオプション。 */
 export type ServiceStepOptions = {
+  /** `readInstalledDefinition` の結果。サービスの仕組みのない環境では、使わない。 */
+  readonly definition: DefinitionRead;
   readonly flags: InstallFlags;
   /** 調べるだけにするか。 */
   readonly check: boolean;
@@ -31,12 +62,26 @@ export type ServiceStepOptions = {
 const ignore = (): void => {};
 const SILENT: Say = { line: ignore, raw: ignore, note: ignore };
 
+/**
+ * 文の中の、素の `afkctl service` と `afkctl setup` を、このチェックアウトの `bin/afkctl` のパスに替える。
+ *
+ * セットアップの出力が勧めるコマンドは、貼ればそのまま動くものにする。
+ * 1つ目の確かめで PATH に置けていなければ、素の `afkctl` は見つからない。
+ * すでに、パスの付いたものと、引用符で囲んだものは、替えない。
+ */
+function qualify(host: ServiceHost, text: string): string {
+  return text.replaceAll(
+    /(?<![\w/'-])afkctl (?=service\b|setup\b)/g,
+    `${shellWord(launcherPath(host))} `,
+  );
+}
+
 // 行の頭に空白を足して書く。サービスの操作の出力を、セットアップの出力の中に収める。
-function indented(say: Say): Say {
+function indented(host: ServiceHost, say: Say): Say {
   return {
     ...say,
-    line: (text) => say.line(`    ${text}`),
-    note: (text) => say.note(`    ${text}`),
+    line: (text) => say.line(`    ${qualify(host, text)}`),
+    note: (text) => say.note(`    ${qualify(host, text)}`),
   };
 }
 
@@ -261,9 +306,21 @@ async function checkInstalled(
 export async function checkService(
   deps: ServiceDeps,
   options: ServiceStepOptions,
-  report: Reporter,
+  rawReport: Reporter,
 ): Promise<void> {
   const { host, say } = deps;
+  // 勧めるコマンドは、いつも、パス付きにする。
+  const report: Reporter = {
+    line: rawReport.line,
+    outcome: (outcome) =>
+      rawReport.outcome({
+        ...outcome,
+        text: qualify(host, outcome.text),
+        ...(outcome.next === undefined
+          ? {}
+          : { next: outcome.next.map((line) => qualify(host, line)) }),
+      }),
+  };
   const backend = host.backend;
   if (backend === undefined) {
     report.outcome({
@@ -273,8 +330,20 @@ export async function checkService(
     });
     return;
   }
+  const previous = options.definition;
+  if (previous.kind === "failed") {
+    report.outcome({
+      state: "needs",
+      text: `サービスの定義を読めませんでした: ${previous.message}`,
+      next: [
+        `定義のファイル: ${toOneLine(backend.unitPath)}`,
+        "権限と、ファイルの中身を確かめてください。",
+        "確かめるまで、入れず、書き替えません。",
+      ],
+    });
+    return;
+  }
   try {
-    const previous = await readDefinition(host, backend);
     const state = await backend.inspect();
     if (previous.kind === "ok") {
       report.outcome(
@@ -283,9 +352,19 @@ export async function checkService(
       return;
     }
     if (previous.kind === "missing" && !state.loaded) {
-      // 入れられない理由(足りない道具など)は、`--check` でも伝える。
-      await prepareInstall({ host, say: SILENT }, options.flags);
+      // 入れられない理由(足りない道具、ほかのサーバーが使っているポートや DB)は、`--check` でも伝える。
+      const prepared = await prepareInstall(
+        { host, say: SILENT },
+        options.flags,
+      );
       if (options.check) {
+        await refuseInstallBlockers(
+          host,
+          previous,
+          state,
+          locationsOf(prepared.plan.environment, host.root, host.home),
+          false,
+        );
         report.outcome({
           state: "needs",
           text: "サービスが、入っていません。",
@@ -297,7 +376,7 @@ export async function checkService(
         "  サービスを入れます（afkctl service install と同じ処理です）。",
       );
       await installService(
-        { host, say: indented(say) },
+        { host, say: indented(host, say) },
         // 入れるのは、読み込まれていないときだけである。進行中の実行を止めることは、ない。
         { flags: options.flags, now: false },
       );

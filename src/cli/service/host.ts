@@ -1,8 +1,10 @@
 import type { ServiceBackend } from "@/cli/service/backend";
 import type { DataLockState } from "@/cli/service/data-lock";
 
+const ENTRY_KINDS = ["symlink", "file", "directory", "other"] as const;
+
 /** パスにあるものの種類。リンクは、たどらずに数える。 */
-export type EntryKind = "symlink" | "file" | "directory" | "other";
+export type EntryKind = (typeof ENTRY_KINDS)[number];
 
 /** サービスの操作と `afkctl setup` が使う、ファイルの入出力。本物は `files.ts`、テストは偽物を渡す。 */
 export type ServiceFiles = {

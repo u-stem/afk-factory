@@ -131,6 +131,25 @@ describe("checkLogins for gh", () => {
     expect(toolCalls[0]?.env).not.toHaveProperty("GH_CONFIG_DIR");
   });
 
+  test("never hands a relative location to gh", async () => {
+    const { toolCalls } = await check(
+      {},
+      {
+        environment: {
+          PATH,
+          GH_CONFIG_DIR: "relative/gh",
+          XDG_CONFIG_HOME: "relative-xdg",
+        },
+      },
+    );
+
+    expect(
+      Object.keys(toolCalls[0]?.env ?? {}).filter((name) =>
+        ["GH_CONFIG_DIR", "XDG_CONFIG_HOME"].includes(name),
+      ),
+    ).toEqual([]);
+  });
+
   test("gives gh a time limit", async () => {
     const { toolCalls } = await check();
 
@@ -203,7 +222,8 @@ describe("checkLogins for gh", () => {
         state: "needs",
         text: "gh が PATH に見つかりません。",
         next: [
-          "mise install で入ります。mise の shims か activate で、PATH に通してください。",
+          `${ROOT}/setup を実行すると、このリポジトリの道具（gh、Bun）が、その実行の PATH に足されます。`,
+          "mise の shims か activate で、PATH に通すこともできます。",
         ],
       },
       1,

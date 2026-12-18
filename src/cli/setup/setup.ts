@@ -5,7 +5,6 @@ import {
   planEnvironment,
 } from "@/cli/service/definition";
 import {
-  readDefinition,
   refuseDisposableCheckout,
   refuseRoot,
   type ServiceDeps,
@@ -13,7 +12,10 @@ import {
 import { checkLogins } from "@/cli/setup/logins";
 import { type Outcome, outcomeLines, type Reporter } from "@/cli/setup/outcome";
 import { launcherPath, placeAfkctl } from "@/cli/setup/path-link";
-import { checkService } from "@/cli/setup/service-step";
+import {
+  checkService,
+  readInstalledDefinition,
+} from "@/cli/setup/service-step";
 
 /** `afkctl setup` のオプション。 */
 export type SetupOptions = {
@@ -52,10 +54,8 @@ export async function runSetup(
   await refuseDisposableCheckout(host);
   // 書く前に、オプションの誤りを断る。
   const plan = planEnvironment(host.env, options.flags);
-  const definition =
-    host.backend === undefined
-      ? undefined
-      : await readDefinition(host, host.backend);
+  // 定義は、1度だけ読む。読めなくても、PATH とログインの確かめは続ける。
+  const definition = await readInstalledDefinition(host);
   // 入っているサービスがあれば、その定義の環境変数と場所を使う。なければ、これから入れる定義のものを使う。
   // ログインの確かめが、このシェルでなく、サービスが見るものを見るため。
   const installed =
@@ -96,7 +96,11 @@ export async function runSetup(
     report.outcome(outcome);
   }
   say.line("3. サービス");
-  await checkService(deps, options, report);
+  await checkService(
+    deps,
+    { ...options, definition: definition ?? { kind: "missing" } },
+    report,
+  );
 
   const command = shellWord(launcherPath(host));
   if (needs === 0) {

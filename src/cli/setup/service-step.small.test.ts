@@ -1,6 +1,8 @@
 import { describe, expect, test } from "bun:test";
 
+import { CliError } from "@/cli/errors";
 import type { InstallFlags } from "@/cli/service/definition";
+import type { ServiceHost } from "@/cli/service/host";
 import {
   BUN,
   fakeHost,
@@ -10,7 +12,11 @@ import {
   UNIT,
 } from "@/cli/service/service.test-support";
 import type { Outcome, Reporter } from "@/cli/setup/outcome";
-import { checkService } from "@/cli/setup/service-step";
+import {
+  checkService,
+  type DefinitionRead,
+  readInstalledDefinition,
+} from "@/cli/setup/service-step";
 
 const LAUNCHER = `${ROOT}/bin/afkctl`;
 const NO_FLAGS: InstallFlags = {
@@ -30,6 +36,11 @@ function collect() {
   return { report, outcomes, lines };
 }
 
+// `setup` が、最初に1度だけ読む定義。
+async function definitionOf(host: ServiceHost): Promise<DefinitionRead> {
+  return (await readInstalledDefinition(host)) ?? { kind: "missing" };
+}
+
 async function step(
   options: Parameters<typeof fakeHost>[0] = {},
   step: { check?: boolean; flags?: Partial<InstallFlags> } = {},
@@ -39,7 +50,11 @@ async function step(
   const collected = collect();
   await checkService(
     { host: fake.host, say: said.say },
-    { flags: { ...NO_FLAGS, ...step.flags }, check: step.check ?? false },
+    {
+      definition: await definitionOf(fake.host),
+      flags: { ...NO_FLAGS, ...step.flags },
+      check: step.check ?? false,
+    },
     collected.report,
   );
   return { ...fake, ...said, ...collected };
@@ -83,7 +98,7 @@ describe("checkService when the service is not installed", () => {
     const run = await step();
 
     expect(run.notes).toEqual([
-      "    PATH や Bun の場所が変わったら、afkctl service install をもう一度実行してください。",
+      `    PATH や Bun の場所が変わったら、${LAUNCHER} service install をもう一度実行してください。`,
     ]);
   });
 
@@ -163,7 +178,11 @@ describe("checkService when the service is not installed", () => {
 
     await checkService(
       { host, say: said.say },
-      { flags: NO_FLAGS, check: false },
+      {
+        definition: await definitionOf(host),
+        flags: NO_FLAGS,
+        check: false,
+      },
       collected.report,
     );
 
@@ -171,7 +190,7 @@ describe("checkService when the service is not installed", () => {
       {
         state: "needs",
         text: "サービスを入れましたが、動いていることを確かめられません。",
-        next: ["afkctl service logs で、起動のようすを確かめてください。"],
+        next: [`${LAUNCHER} service logs で、起動のようすを確かめてください。`],
       },
     ]);
   });
@@ -230,13 +249,213 @@ describe("checkService when the service is not installed", () => {
 
     const result = checkService(
       { host, say: fakeSay().say },
-      { flags: NO_FLAGS, check: false },
+      { definition: { kind: "missing" }, flags: NO_FLAGS, check: false },
       collect().report,
     );
 
     expect(await result.catch((error: unknown) => error)).toBeInstanceOf(
       TypeError,
     );
+  });
+});
+
+describe("checkService and what stops the install", () => {
+  test("says that a port held by another process blocks the install when it only checks", async () => {
+    const run = await step({ portHeld: true }, { check: true });
+
+    expect(run.outcomes).toEqual([
+      {
+        state: "needs",
+        text: "ポート 23500 を、ほかのプロセスが使っています。",
+        next: [
+          "手で起動したサーバー（bun start）があれば、止めてから、もう一度実行してください。",
+        ],
+      },
+    ]);
+  });
+
+  test("looks at the port that the install would use when it only checks", async () => {
+    const run = await step({}, { check: true, flags: { port: "23999" } });
+
+    expect(run.holds).toEqual([23999]);
+  });
+
+  test("writes nothing when a port blocks and it only checks", async () => {
+    const run = await step({ portHeld: true }, { check: true });
+
+    expect([run.memory.log, run.launchd.calls]).toEqual([
+      [],
+      ["print gui/501/afk-factory.server"],
+    ]);
+  });
+
+  test("says that another server holding the database blocks the install when it only checks", async () => {
+    const run = await step(
+      { databaseLock: { kind: "held", holder: undefined } },
+      { check: true },
+    );
+
+    expect(run.outcomes[0]?.text).toBe(
+      "ほかのサーバーがデータベースを使っています。",
+    );
+  });
+
+  test("looks at the database that the install would use when it only checks", async () => {
+    const run = await step({}, { check: true });
+
+    expect(run.locks).toEqual([
+      "/Users/example/.local/share/afk-factory/afk-factory.db",
+    ]);
+  });
+
+  test("says that it cannot tell whether a database is in use when it only checks", async () => {
+    const run = await step(
+      { databaseLock: { kind: "unknown" } },
+      { check: true },
+    );
+
+    expect(run.outcomes[0]?.text).toBe(
+      "ほかのサーバーがデータベースを使っていないかを確かめられませんでした。",
+    );
+  });
+
+  test("refuses the same way, and writes nothing, when it installs", async () => {
+    const run = await step({ portHeld: true });
+
+    expect([run.outcomes[0]?.text, run.memory.log]).toEqual([
+      "ポート 23500 を、ほかのプロセスが使っています。",
+      [],
+    ]);
+  });
+
+  test("says the install is possible when nothing blocks it", async () => {
+    const run = await step({}, { check: true });
+
+    expect(run.outcomes[0]?.text).toBe("サービスが、入っていません。");
+  });
+});
+
+describe("checkService and the commands that it suggests", () => {
+  test("writes the full path in the refusal hints of the install", async () => {
+    const run = await step({ texts: { [UNIT]: "garbage" } });
+
+    expect(run.outcomes[0]?.next?.at(-1)).toContain(
+      `${LAUNCHER} service install`,
+    );
+  });
+
+  test("does not double a path that is already there", async () => {
+    const run = await step({ texts: { [UNIT]: "garbage" }, launchd: RUNNING });
+
+    expect(
+      run.outcomes[0]?.next?.some((line) =>
+        line.includes(`${LAUNCHER}${LAUNCHER}`),
+      ),
+    ).toBe(false);
+  });
+
+  test("writes a path with a space in quotes", async () => {
+    const root = "/Users/my name/afk-factory";
+    const fake = fakeHost({
+      launchd: { loaded: true, running: false },
+      texts: { [UNIT]: installedPlist({}, root) },
+    });
+    const host = { ...fake.host, root };
+    const collected = collect();
+
+    await checkService(
+      { host, say: fakeSay().say },
+      {
+        definition: await definitionOf(host),
+        flags: NO_FLAGS,
+        check: false,
+      },
+      collected.report,
+    );
+
+    expect(collected.outcomes[0]?.next?.[0]).toBe(
+      `'${root}/bin/afkctl' service start で起こせます。`,
+    );
+  });
+});
+
+describe("checkService when the definition could not be read", () => {
+  test("says so, and does not install or rewrite", async () => {
+    const fake = fakeHost();
+    const collected = collect();
+
+    await checkService(
+      { host: fake.host, say: fakeSay().say },
+      {
+        definition: { kind: "failed", message: "EACCES: permission denied" },
+        flags: NO_FLAGS,
+        check: false,
+      },
+      collected.report,
+    );
+
+    expect([collected.outcomes, fake.memory.log]).toEqual([
+      [
+        {
+          state: "needs",
+          text: "サービスの定義を読めませんでした: EACCES: permission denied",
+          next: [
+            `定義のファイル: ${UNIT}`,
+            "権限と、ファイルの中身を確かめてください。",
+            "確かめるまで、入れず、書き替えません。",
+          ],
+        },
+      ],
+      [],
+    ]);
+  });
+});
+
+describe("readInstalledDefinition", () => {
+  const failing = (error: unknown) => {
+    const fake = fakeHost();
+    return {
+      ...fake.host,
+      files: {
+        ...fake.host.files,
+        readText: async () => {
+          throw error;
+        },
+      },
+    };
+  };
+
+  test("gives nothing without a service backend", async () => {
+    expect(
+      await readInstalledDefinition(fakeHost({ supported: false }).host),
+    ).toBeUndefined();
+  });
+
+  test("reads the definition once", async () => {
+    const fake = fakeHost({ texts: { [UNIT]: installedPlist() } });
+
+    await readInstalledDefinition(fake.host);
+
+    expect(fake.memory.reads).toEqual([UNIT]);
+  });
+
+  test("returns a failure of a read as a result", async () => {
+    expect(
+      await readInstalledDefinition(failing(new Error("EACCES: denied"))),
+    ).toEqual({ kind: "failed", message: "Error: EACCES: denied" });
+  });
+
+  test("keeps the message of a refusal as it is", async () => {
+    expect(
+      await readInstalledDefinition(failing(new CliError("cannot read", 1))),
+    ).toEqual({ kind: "failed", message: "cannot read" });
+  });
+
+  test("copes with a failure that is not an error", async () => {
+    expect(await readInstalledDefinition(failing("odd"))).toEqual({
+      kind: "failed",
+      message: "odd",
+    });
   });
 });
 
@@ -330,8 +549,8 @@ describe("checkService when the service is installed", () => {
         state: "needs",
         text: "サービスは、入っていますが、止まっています。",
         next: [
-          "afkctl service start で起こせます。",
-          "起こしても止まるときは、afkctl service logs で、理由を確かめてください。",
+          `${LAUNCHER} service start で起こせます。`,
+          `起こしても止まるときは、${LAUNCHER} service logs で、理由を確かめてください。`,
         ],
       },
     ]);
@@ -364,7 +583,7 @@ describe("checkService when the service is installed", () => {
       {
         state: "needs",
         text: "サービスの定義はありますが、読み込まれていません。",
-        next: ["afkctl service start で起こせます。"],
+        next: [`${LAUNCHER} service start で起こせます。`],
       },
     ]);
   });
@@ -616,7 +835,7 @@ describe("checkService when the service is installed", () => {
         next: [
           "書き替えません。",
           "元の場所とポートは、読み取れません。",
-          "afkctl service uninstall で外します。",
+          `${LAUNCHER} service uninstall で外します。`,
           "入れ直すときは、場所とポートを自分で決めて、渡してください。",
           "渡さないと、場所が既定になります。",
           `${ASK} --database <パス> --data-dir <パス> --port <ポート>`,

@@ -6,7 +6,9 @@
  * - `needs`: 利用者の手が要る(`--check` では、変えれば整うものも含む)
  * - `skipped`: この環境では対象でない
  */
-type OutcomeState = "done" | "ok" | "needs" | "skipped";
+const OUTCOME_STATES = ["done", "ok", "needs", "skipped"] as const;
+
+type OutcomeState = (typeof OUTCOME_STATES)[number];
 
 /** セットアップの1つの確かめの結果。 */
 export type Outcome = {

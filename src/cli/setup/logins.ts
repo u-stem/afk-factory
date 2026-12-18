@@ -1,4 +1,4 @@
-import { join } from "node:path";
+import { isAbsolute, join } from "node:path";
 
 import { z } from "zod";
 
@@ -77,7 +77,8 @@ function ghEnv(
   const env: Record<string, string> = { PATH: path, HOME: host.home };
   for (const name of GH_LOCATION_VARIABLES) {
     const value = environment[name];
-    if (value !== undefined && value !== "") env[name] = value;
+    // gh は、一時のフォルダで動く。相対パスは、サービスの定義でも写さないので、渡さない。
+    if (value !== undefined && isAbsolute(value)) env[name] = value;
   }
   return { ...env, ...GH_PINNED_ENV };
 }
@@ -125,7 +126,8 @@ async function checkGh(
     return missingTool(
       "gh",
       [
-        "mise install で入ります。mise の shims か activate で、PATH に通してください。",
+        `${shellWord(join(host.root, "setup"))} を実行すると、このリポジトリの道具（gh、Bun）が、その実行の PATH に足されます。`,
+        "mise の shims か activate で、PATH に通すこともできます。",
       ],
       fromService,
     );

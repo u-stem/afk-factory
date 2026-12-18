@@ -487,6 +487,49 @@ async function findEnvFiles(host: ServiceHost, say: Say): Promise<string[]> {
   return found;
 }
 
+/**
+ * 入れる前の、読み取りだけの確かめ。ほかのサーバーとポートと、進行中の実行を見て、障りがあれば断る。
+ *
+ * 何も書かない。DB の鍵は、取らずに調べ(`probeDataLock`)、ポートは、つないですぐに切る(`isPortHeld`)。
+ * `install` が書く前に通る。`setup` の `--check` も、入れられるかを伝えるために、同じ確かめを通る。
+ *
+ * @param previous 今、入っている定義。
+ * @param state 今の、launchd の状態。
+ * @param locations これから使う場所とポート。
+ * @param now 実行が進行中でも、止めてよいか。
+ * @throws {CliError} ほかのサーバーが DB かポートを使っているとき、動いている実行を止めることになるとき。
+ */
+export async function refuseInstallBlockers(
+  host: ServiceHost,
+  previous: Definition,
+  state: ServiceState,
+  locations: Locations,
+  now: boolean,
+): Promise<void> {
+  // 動いているサービスは、今のポートを使っている。定義が読めなければ、既定のポートとする。
+  const own = mayRun(state) ? portOfDefinition(previous) : undefined;
+  // サービス自身が持つ鍵として扱うのは、動いているサービスが使っている DB と、これから使う DB が同じときだけである。
+  // 別の DB に移すときの、新しい DB を持つプロセスは、サービス自身ではない。
+  // 定義が読めないときは、既定の DB を使っているものとして扱う(ポートと同じ)。
+  const runningDatabase =
+    previous.kind === "ok"
+      ? previous.database
+      : locationsOf({}, host.root, host.home).database;
+  await refuseWhileDataHeld(
+    host,
+    locations.database,
+    mayRun(state) && runningDatabase === locations.database ? state : undefined,
+  );
+  // 動いているサービスが使っているものとするのは、そのサービスが使っているはずのポートだけである。
+  // 定義が読めないときの、既定のポートも同じで、ほかのポートは、ほかのプロセスが使っていないかを確かめる。
+  if (own === undefined || own !== locations.port) {
+    await refuseWhilePortHeld(host, locations.port);
+  }
+  if (own !== undefined) {
+    await refuseWhileRunInProgress(host, own, "入れ直す", now);
+  }
+}
+
 /** `prepareInstall` の結果。何も書かずに決まる、入れるものの全部。 */
 export type InstallPlan = {
   readonly backend: ServiceBackend;
@@ -501,7 +544,7 @@ export type InstallPlan = {
  * 入れる前の確かめをして、書く定義を決める。何も書かない。
  *
  * チェックアウト、道具、Bun、オプションを確かめる。
- * `install` と、`setup` の「入っている定義が今のものと同じか」の確かめが、同じ道を通る。
+ * `install` と、サービスがまだ入っていないときの `setup` が、同じ道を通る。
  *
  * @param deps 環境と、出力の先。助言(足りなくても動く道具)は、`say` に書く。
  * @param flags 場所とポートのオプション。
@@ -567,28 +610,7 @@ export async function installService(
     say.line("変更はありません。サービスは、すでに入っています。");
     return;
   }
-  // 動いているサービスは、今のポートを使っている。定義が読めなければ、既定のポートとする。
-  const own = mayRun(state) ? portOfDefinition(previous) : undefined;
-  // サービス自身が持つ鍵として扱うのは、動いているサービスが使っている DB と、これから使う DB が同じときだけである。
-  // 別の DB に移すときの、新しい DB を持つプロセスは、サービス自身ではない。
-  // 定義が読めないときは、既定の DB を使っているものとして扱う(ポートと同じ)。
-  const runningDatabase =
-    previous.kind === "ok"
-      ? previous.database
-      : locationsOf({}, host.root, host.home).database;
-  await refuseWhileDataHeld(
-    host,
-    locations.database,
-    mayRun(state) && runningDatabase === locations.database ? state : undefined,
-  );
-  // 動いているサービスが使っているものとするのは、そのサービスが使っているはずのポートだけである。
-  // 定義が読めないときの、既定のポートも同じで、ほかのポートは、ほかのプロセスが使っていないかを確かめる。
-  if (own === undefined || own !== locations.port) {
-    await refuseWhilePortHeld(host, locations.port);
-  }
-  if (own !== undefined) {
-    await refuseWhileRunInProgress(host, own, "入れ直す", options.now);
-  }
+  await refuseInstallBlockers(host, previous, state, locations, options.now);
   if (
     previous.kind === "ok" &&
     previous.installed.workingDirectory !== host.root

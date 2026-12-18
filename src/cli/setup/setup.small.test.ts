@@ -358,12 +358,84 @@ describe("runSetup and the tools that it runs", () => {
     });
   });
 
+  test("does not hand a relative location of the shell to gh", async () => {
+    const run = await setup({
+      env: {
+        PATH,
+        HOME,
+        XDG_CONFIG_HOME: "relative-xdg",
+        GH_CONFIG_DIR: "relative/gh",
+      },
+    });
+
+    expect(Object.keys(run.toolCalls[0]?.env ?? {})).not.toContain(
+      "XDG_CONFIG_HOME",
+    );
+  });
+
   test("never hands the token of the shell to gh", async () => {
     const run = await setup({
       env: { PATH, HOME, GH_TOKEN: "secret-token" },
     });
 
     expect(run.toolCalls[0]?.env).not.toHaveProperty("GH_TOKEN");
+  });
+});
+
+describe("runSetup when the definition cannot be read", () => {
+  async function unreadable(check: boolean) {
+    const fake = machine({ texts: { [UNIT]: "x" } });
+    const host = {
+      ...fake.host,
+      files: {
+        ...fake.host.files,
+        readText: async () => {
+          throw new Error("EACCES: permission denied");
+        },
+      },
+    };
+    const said = fakeSay();
+    const result = await runSetup(
+      { host, say: said.say },
+      { flags: NO_FLAGS, check },
+    );
+    return { ...fake, ...said, result };
+  }
+
+  test("reports the service as the one thing to do", async () => {
+    const run = await unreadable(false);
+
+    expect(run.result).toEqual({ needs: 1 });
+  });
+
+  test("says why", async () => {
+    const run = await unreadable(false);
+
+    expect(run.out).toContain(
+      "  [要対応] サービスの定義を読めませんでした: Error: EACCES: permission denied",
+    );
+  });
+
+  test("still reports the PATH step", async () => {
+    const run = await unreadable(false);
+
+    expect(run.out).toContain(
+      `  [完了] afkctl を PATH に置きました: ${LOCAL}/afkctl`,
+    );
+  });
+
+  test("still reports the logins", async () => {
+    const run = await unreadable(false);
+
+    expect(run.out).toContain(
+      "  [済み] gh（github.com）に、ログインしています。",
+    );
+  });
+
+  test("does not install the service", async () => {
+    const run = await unreadable(false);
+
+    expect(run.launchd.calls).toEqual([]);
   });
 });
 
