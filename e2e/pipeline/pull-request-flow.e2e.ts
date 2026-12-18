@@ -142,7 +142,8 @@ test("a work item goes from its start to a merged pull request, and the pieces p
   let review = "";
 
   await test.step("register a product from the repository candidates and add an item", async () => {
-    // 項目を足すと、サーバーは着手を確かめる。先に自動進行を入れると、15秒ごとの回を待たずに着手する。
+    // 着手を促すのは、自動進行を入れたときと、リポジトリの登録である。項目の追加は促さない。
+    // 追加がその回に間に合わなければ、15秒ごとの回で着手する。
     await patchSettings(factory.url, { autoRun: true });
     const productId = await registerProduct(factory.url, "Wiring", [
       REPOSITORY,
