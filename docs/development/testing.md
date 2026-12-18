@@ -473,17 +473,21 @@ CI の job `check` は `bun ui-check` を流さないので、型とテストで
 
 ### 重い実行の順番待ち
 
-- 次の2つは、マシン全体で、同時に1つしか流れない
+- 次の3つは、マシン全体で、同時に1つしか流れない
   - `bun run test:parallel`
   - `bun ui-check`
     - `--compare` と `--path` などの撮影も含む
+  - `bun run e2e`
 - 理由は、複数の worktree とセッションが、同時に流すと遅くなり、結果を信じられなくなるため
   - `bun run test:parallel` は、すべてのコアを使う
   - 2つが重なると、テストが5秒の時間切れで落ち、流し直しになる
 - 流す前に、鍵を取る
   - 鍵を持つ実行が終わるまで、次の実行は自動で待つ
   - 待つ実行は、着いた順に始まる
-  - 入口は `tools/coverage/run.ts` と `tools/ui-check/main.ts` である
+  - 入口は、次の3つである
+    - `tools/coverage/run.ts`
+    - `tools/ui-check/main.ts`
+    - `e2e/global-setup.ts`
   - 仕組みは `tools/run-queue/` にある
 - 鍵は、利用者ごとに1つで、リポジトリの外にある
   - 置き場は `~/.cache/afk-factory/run-queue/` である
@@ -507,7 +511,7 @@ CI の job `check` は `bun ui-check` を流さないので、型とテストで
   - `CI` が設定されているときも、飛ばす
 - 鍵を持つ実行が起こした子は、同じ鍵を取り直さない
   - 持つ実行が、環境変数 `AFK_FACTORY_RUN_QUEUE_HELD` に鍵のパスを入れて渡す
-  - 2つの入口は、互いを呼ばない
+  - 入口は、互いを呼ばない
   - 入口を起こすテストは、`AFK_FACTORY_SKIP_RUN_QUEUE` を渡して、本物の鍵に触れない
 - 置き場が使えないなど、順番待ちが働かないときは、警告を出して、待たずに進める
   - 順番待ちの失敗で、テストと撮影を止めないため
