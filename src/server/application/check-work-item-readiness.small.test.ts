@@ -193,6 +193,8 @@ type Setup = {
   readonly removeThrows?: true;
   /** ログインを読んだときに呼ぶ。読む間に、止める合図を出すために使う。 */
   readonly onLogin?: () => void;
+  /** 新しい作業の開始を止めている。 */
+  readonly held?: true;
 };
 
 // 既定のログインは、期限のある、済んだログイン。`login` を渡したときは、読めないもの(undefined)も含めてそのまま返す。
@@ -259,6 +261,7 @@ function setup(options: Setup = {}) {
       get: () => ({ ...DEFAULT_FACTORY_SETTINGS, ...options.settings }),
     },
     clock,
+    hold: { active: () => options.held === true },
     agent: {
       run: async (request) => {
         calls.requests.push(request);
@@ -701,6 +704,29 @@ describe("createCheckWorkItemReadiness", () => {
         ]);
       },
     );
+
+    test("answers failed and launches nothing while the factory holds new work", async () => {
+      const { check, calls } = setup({ held: true, product: NO_REPOSITORY });
+
+      expect([await run(check), calls.requests.length]).toEqual([
+        {
+          ok: true,
+          value: {
+            items: [{ kind: "repository", blocker: "no_repository" }],
+            agent: "failed",
+          },
+        },
+        0,
+      ]);
+    });
+
+    test("logs that the hold kept the agent from launching", async () => {
+      const { check, calls } = setup({ held: true });
+
+      await run(check);
+
+      expect(calls.logs[0]).toContain("outcome=held");
+    });
 
     test("accepts a login without an expiry", async () => {
       const { check } = setup({ login: { loggedIn: true, expiresAt: null } });

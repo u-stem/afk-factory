@@ -174,6 +174,10 @@ type Setup = {
   readonly removeThrows?: true;
   /** ログインを読んだときに呼ぶ。読む間に、止める合図を出すために使う。 */
   readonly onLogin?: () => void;
+  /** 新しい作業の開始を止めているか。テストが `active` を書き換えると、判断の途中で止める頼みが来たことになる。 */
+  readonly hold?: { active: boolean };
+  /** エージェントが動き始めたときに呼ぶ。動いている間に、止める頼みが来るなどを起こす。 */
+  readonly onRun?: () => void;
 };
 
 // 答えは、`{ answer: string }` の形だけを受ける。
@@ -234,9 +238,11 @@ function setup(options: Setup = {}) {
       get: () => ({ ...DEFAULT_FACTORY_SETTINGS, ...options.settings }),
     },
     clock: { now: () => NOW },
+    hold: { active: () => options.hold?.active === true },
     agent: {
       run: async (request) => {
         calls.requests.push(request);
+        options.onRun?.();
         if (options.throws === true) throw new Error("the runner broke");
         return options.outcome ?? COMPLETED({ answer: "ok" });
       },
@@ -980,5 +986,90 @@ describe("diagnosis", () => {
     expect(
       diagnosis("x", untracedOutcome("error", "a".repeat(600)), 1),
     ).toEndWith(` detail=${"a".repeat(500)}…`);
+  });
+});
+
+describe("judgeWithoutTools while the factory holds new work", () => {
+  test("does not launch the agent", async () => {
+    const { judge, calls } = setup({ hold: { active: true } });
+
+    await judge();
+
+    expect(calls.requests).toEqual([]);
+  });
+
+  test("answers failed", async () => {
+    const { judge } = setup({ hold: { active: true } });
+
+    expect((await judge()).result).toEqual({ kind: "failed" });
+  });
+
+  test("traces that the hold kept it from launching", async () => {
+    const { judge } = setup({ hold: { active: true } });
+
+    expect((await judge()).trace).toEqual(untracedOutcome("held"));
+  });
+
+  test("reads no login", async () => {
+    const { judge, calls } = setup({ hold: { active: true } });
+
+    await judge();
+
+    expect(calls.logins).toBe(0);
+  });
+
+  test("opens no scratch space", async () => {
+    const { judge, calls } = setup({ hold: { active: true } });
+
+    await judge();
+
+    expect(calls.opened).toBe(0);
+  });
+
+  test("does not launch when the hold begins while it reads the login", async () => {
+    const hold = { active: false };
+    const { judge, calls } = setup({
+      hold,
+      onLogin: () => {
+        hold.active = true;
+      },
+    });
+
+    await judge();
+
+    expect(calls.requests).toEqual([]);
+  });
+
+  test("calls no beforeLaunch when the hold begins while it reads the login", async () => {
+    const hold = { active: false };
+    let marked = 0;
+    const { judge } = setup({
+      hold,
+      onLogin: () => {
+        hold.active = true;
+      },
+    });
+
+    await judge({
+      ...SPEC,
+      beforeLaunch: () => {
+        marked += 1;
+        return true;
+      },
+    });
+
+    expect(marked).toBe(0);
+  });
+
+  test("leaves a judgement alone that is already running", async () => {
+    const hold = { active: false };
+    const { judge } = setup({
+      hold,
+      onRun: () => {
+        hold.active = true;
+      },
+    });
+
+    expect((await judge()).result).toEqual({ kind: "judged", answer: "ok" });
   });
 });

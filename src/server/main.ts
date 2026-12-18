@@ -1052,6 +1052,7 @@ const routeWorkItemPatterns = createRouteWorkItemPatterns({
   products: productRepository,
   settings: settingsRepository,
   clock: systemClock,
+  hold: factoryHold,
   agent: agentRunner,
   extensions: extensionStore,
   scratch: createScratchSpaces({
@@ -1331,6 +1332,7 @@ const checkWorkItemReadiness = createCheckWorkItemReadiness({
   workItems: repository,
   settings: settingsRepository,
   clock: systemClock,
+  hold: factoryHold,
   agent: agentRunner,
   extensions: extensionStore,
   scratch: createScratchSpaces({

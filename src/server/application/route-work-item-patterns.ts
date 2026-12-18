@@ -83,6 +83,7 @@ const LABEL = "pattern judgement";
  * 人が書いた文を受け取る入口(`ROUTED_SOURCES`)の待機中の項目で、パターンを誰も選んでいないものを、着手の前に1つずつ判断する。
  * 判断は、項目のタイトルと説明だけを読む、道具を渡さないエージェントが答える(`judgeWithoutTools`)。リポジトリは読ませない。
  * 起こす前の条件は、着手と同じ読み出しで、副作用なしに見る。自動進行が入っていて、ログインがあり、利用の上限と使用率の上限に当たっていないときだけ流す。
+ * 新しい作業の開始を止めている間(`FactoryHold`)も、流さない。動いている判断は、止めない。
  * 1つでも外れていれば、何も書かずに戻る。着手の確かめも、同じ理由で何も始めない。
  * 候補は、着手の確かめが取る並びで、リポジトリが決まる項目だけを取る。決まらない項目は、着手できないので判断しない。
  *
@@ -154,8 +155,9 @@ async function route(
   }
 }
 
-// 起こす前の、副作用のない条件。着手と同じ読み出しで見る。
+// 起こす前の、副作用のない条件。着手と同じ読み出しで見る。新しい作業の開始を止めている間は、何も書かずに戻る。
 function idleReason(deps: Deps): string | undefined {
+  if (deps.hold.active()) return "held";
   return automatedWorkIdle({
     rateLimit: deps.status.lastRateLimit(),
     settings: deps.settings.get(),
