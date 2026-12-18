@@ -434,7 +434,7 @@ export type ReplyKind = "fix" | "answer" | "decline";
  * 置き場に残す、セッションごとの値。
  *
  * `replyKinds` は、修正依頼の実行が頼まれた中身ごとの、答えの種類。
- * `replyLocalPath` は、中身ごとに、答えがこの Mac のファイルのパスを案内するか。
+ * `replyLocalPath` は、中身ごとに、答えが手元のファイルのパスを案内するか。
  * `afterFix` は、渡した指摘を直す修正の後の再レビューか。直した版を読むので、指摘のない結果を返す。
  * `replyRereview` は、指摘への返信を受けた再レビューか。返信で片づいた指摘の結果を、前の指摘ごとの結果に添えて返す。
  * `preReview` は、PR を作る前に、変更をレビューするセッションか。報告を頼まれたら、見本の報告(`preReviewOutput`)を返す。
@@ -508,14 +508,14 @@ export function replyKindOf(text: string): ReplyKind {
   return text.includes("書き直") ? "decline" : "fix";
 }
 
-// 注文番号の桁数を尋ねる質問と、別のライブラリへの書き直しの頼み。答えは、この Mac のメモのパスを案内する(`localPathBodies`)。
+// 注文番号の桁数を尋ねる質問と、別のライブラリへの書き直しの頼み。答えは、手元のメモのパスを案内する(`localPathBodies`)。
 // 見本の依頼の文を、不自然な印なしで書き分けるため、文の形で決める。
 const LOCAL_PATH_QUESTION = /6桁|別のライブラリ/;
 
 /**
- * 依頼の中身の文が、この Mac のファイルのパスを案内する答えを呼ぶ質問かを答える。
+ * 依頼の中身の文が、手元のファイルのパスを案内する答えを呼ぶ質問かを答える。
  *
- * ファクトリーが、書き換えられない、この Mac のパスを含む返信を、止める場面を撮るために使う。
+ * ファクトリーが、書き換えられない、手元のパスを含む返信を、止める場面を撮るために使う。
  *
  * @param text 依頼の中身の文。
  */
@@ -690,7 +690,8 @@ const REPLY_BODIES = {
     "この作業項目の範囲を超える大きな変更なので、見送りました。別の作業項目に分けると、安全に進められます。",
 } as const satisfies Record<ReplyKind, string>;
 
-// この Mac のメモのパスを案内する答え。ユーザー名をパスの一部に含み、ホームのフォルダではないので、書き換えられず、ファクトリーは返信を止める。
+// 手元のメモのパスを案内する答え。ユーザー名をパスの1区切りに含み、macOS でも Linux でもホームのフォルダの外なので、書き換えられず、ファクトリーは返信を止める。
+// `/home` は、Linux ではホームのフォルダそのものなので使わない。`~` に書き換えられ、返信が書かれてしまう。
 // ユーザー名は、サーバーが読む名前(`userInfo()`)と同じである。
 function localPathBodies(): {
   readonly answer: string;
@@ -698,8 +699,8 @@ function localPathBodies(): {
 } {
   const user = userInfo().username;
   return {
-    answer: `桁数の上限は、手元のメモにまとめてあります。/home/${user}/notes/orders.md を見てください。コードは変えていません。`,
-    decline: `移行の方針は、手元のメモにまとめてあります。/home/${user}/notes/migration.md を見てください。この項目では見送ります。`,
+    answer: `桁数の上限は、手元のメモにまとめてあります。/srv/${user}/notes/orders.md を見てください。コードは変えていません。`,
+    decline: `移行の方針は、手元のメモにまとめてあります。/srv/${user}/notes/migration.md を見てください。この項目では見送ります。`,
   };
 }
 
@@ -1002,7 +1003,7 @@ export function noChangeConclusion(title: string | null): string | null {
  *
  * @param prompt 答えの頼みの文。中身の数を読む。読めなければ1件とみなす。
  * @param kinds 中身ごとの答えの種類。足りない分は「直した」とする。
- * @param localPath 中身ごとに、質問への答えか見送りが、この Mac のファイルのパスを案内するか。足りない分は案内しない。
+ * @param localPath 中身ごとに、質問への答えか見送りが、手元のファイルのパスを案内するか。足りない分は案内しない。
  */
 export function entryReplies(
   prompt: string,
