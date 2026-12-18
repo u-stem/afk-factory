@@ -68,6 +68,25 @@ jobs:
           key: test-timings-${{ runner.os }}-${{ github.run_id }}
       - run: gitleaks git --redact
 
+  # 見本の流れを、撮らずに最後まで流す(docs/development/ui-check.md の「流れだけを流す」)。
+  # 着手から PR の取り込みまでの通しを、本物のサーバーと偽の claude、gh で確かめる。
+  # ブラウザは使わない。check と並べて動かし、release の needs には入れない。
+  flow:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # mise.toml で固定したバージョンの Bun、gh、gitleaks を入れる。サーバーは gitleaks を PATH から探す。
+      - uses: jdx/mise-action@3277a0f272901982804abc53abd93520db809be4 # v5.4.0
+
+      - run: bun install --frozen-lockfile
+
+      # CI では、重い実行の順番待ちを飛ばす(docs/development/testing.md の「重い実行の順番待ち」)。
+      - run: bun ui-check --flow-only
+
   # main への push のたびに、GitHub のリリースを1つ作る(docs/development/release.md)。
   # 仕事は2つの job に分ける。リポジトリのコードと、他人のアクションを動かす job には、書き込みの権限を渡さない。
   # 上の `concurrency` は、新しい push が来ると、動いている main の実行を取り消す。
