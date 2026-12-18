@@ -2,11 +2,11 @@ import { describe, expect, test } from "bun:test";
 
 import type { InstallFlags } from "@/cli/service/definition";
 import {
+  BUN,
   fakeHost,
   fakeSay,
   installedPlist,
   ROOT,
-  TOOLS_DIR,
   UNIT,
 } from "@/cli/service/service.test-support";
 import type { Outcome, Reporter } from "@/cli/setup/outcome";
@@ -18,8 +18,6 @@ const NO_FLAGS: InstallFlags = {
   dataDir: undefined,
   port: undefined,
 };
-// 既定の偽の環境の PATH。`installedPlist` が書く PATH と同じで、定義が同じになる。
-const PATH = `${TOOLS_DIR}:/usr/bin:/bin`;
 
 // 結果と途中の行を集める。
 function collect() {
@@ -244,12 +242,36 @@ describe("checkService when the service is not installed", () => {
 
 describe("checkService when the service is installed", () => {
   const same = { texts: { [UNIT]: installedPlist() } };
+  const PLACES = {
+    DATABASE_PATH: "/Users/example/t/a.db",
+    AFK_FACTORY_DATA_DIR: "/Users/example/t",
+  };
+  const ASK = `${LAUNCHER} service install`;
 
   test("leaves a running service as it is", async () => {
     const run = await step({ ...same, launchd: RUNNING });
 
     expect(run.outcomes).toEqual([
-      { state: "ok", text: "サービスは、入っていて、動いています。" },
+      {
+        state: "ok",
+        text: "サービスは、入っていて、動いています。",
+        next: [
+          "データベース: /Users/example/.local/share/afk-factory/afk-factory.db",
+          "データのフォルダ: /Users/example/.local/share/afk-factory",
+        ],
+      },
+    ]);
+  });
+
+  test("shows the places that the service runs on", async () => {
+    const run = await step({
+      texts: { [UNIT]: installedPlist(PLACES) },
+      launchd: RUNNING,
+    });
+
+    expect(run.outcomes[0]?.next).toEqual([
+      "データベース: /Users/example/t/a.db",
+      "データのフォルダ: /Users/example/t",
     ]);
   });
 
@@ -264,6 +286,33 @@ describe("checkService when the service is installed", () => {
 
   test("leaves it as it is when it only checks", async () => {
     const run = await step({ ...same, launchd: RUNNING }, { check: true });
+
+    expect(run.outcomes[0]?.state).toBe("ok");
+  });
+
+  test("ignores a PATH that is not the one of the install", async () => {
+    const run = await step({
+      texts: { [UNIT]: installedPlist({ PATH: "/other", LANG: "C" }) },
+      launchd: RUNNING,
+    });
+
+    expect(run.outcomes[0]?.state).toBe("ok");
+  });
+
+  test("accepts the options that are the same as the installed ones", async () => {
+    const run = await step(
+      {
+        texts: { [UNIT]: installedPlist({ ...PLACES, PORT: "23999" }) },
+        launchd: RUNNING,
+      },
+      {
+        flags: {
+          database: "/Users/example/t/a.db",
+          dataDir: "/Users/example/t",
+          port: "23999",
+        },
+      },
+    );
 
     expect(run.outcomes[0]?.state).toBe("ok");
   });
@@ -318,36 +367,18 @@ describe("checkService when the service is installed", () => {
     ]);
   });
 
-  test("does not rewrite a definition that differs", async () => {
+  test("writes nothing, whatever it finds", async () => {
     const run = await step({
-      texts: { [UNIT]: installedPlist({ PATH: "/other" }) },
+      texts: { [UNIT]: installedPlist({}, "/Users/example/other") },
       launchd: RUNNING,
     });
 
     expect(run.memory.log).toEqual([]);
   });
 
-  test("tells how to install again when the shell differs", async () => {
-    const run = await step({
-      texts: { [UNIT]: installedPlist({ PATH: "/other" }) },
-      launchd: RUNNING,
-    });
-
-    expect(run.outcomes).toEqual([
-      {
-        state: "needs",
-        text: "入っているサービスの定義が、今のシェルと設定で作る定義と違います。",
-        next: [
-          "書き替えません。",
-          `PATH や Bun の場所が変わったときは、入れ直してください: ${LAUNCHER} service install`,
-        ],
-      },
-    ]);
-  });
-
   test("tells where the service points when it is another checkout", async () => {
     const run = await step({
-      texts: { [UNIT]: installedPlist({ PATH }, "/Users/example/other") },
+      texts: { [UNIT]: installedPlist({}, "/Users/example/other") },
       launchd: RUNNING,
     });
 
@@ -357,13 +388,182 @@ describe("checkService when the service is installed", () => {
         text: "サービスは、別のチェックアウトを指しています: /Users/example/other",
         next: [
           "書き替えません。",
-          `このチェックアウトに移すときは、実行してください: ${LAUNCHER} service install`,
+          "このチェックアウトに移すときは、次を実行してください。",
+          "場所とポートは、入っているサービスと同じものを付けてあります。",
+          ASK,
         ],
       },
     ]);
   });
 
-  test("tells how to rewrite a definition that cannot be read", async () => {
+  test("copies the places and the port of the installed service into the command", async () => {
+    const run = await step({
+      texts: {
+        [UNIT]: installedPlist(
+          { ...PLACES, PORT: "23999" },
+          "/Users/example/other",
+        ),
+      },
+      launchd: RUNNING,
+    });
+
+    expect(run.outcomes[0]?.next?.at(-1)).toBe(
+      `${ASK} --database /Users/example/t/a.db --data-dir /Users/example/t --port 23999`,
+    );
+  });
+
+  test("quotes a place with a space in the command", async () => {
+    const run = await step({
+      texts: {
+        [UNIT]: installedPlist(
+          {
+            DATABASE_PATH: "/Users/my name/a.db",
+            AFK_FACTORY_DATA_DIR: "/Users/my name",
+          },
+          "/Users/example/other",
+        ),
+      },
+      launchd: RUNNING,
+    });
+
+    expect(run.outcomes[0]?.next?.at(-1)).toBe(
+      `${ASK} --database '/Users/my name/a.db' --data-dir '/Users/my name'`,
+    );
+  });
+
+  test("leaves out the options that the installed service sets to the default", async () => {
+    const run = await step({
+      texts: {
+        [UNIT]: installedPlist(
+          {
+            DATABASE_PATH:
+              "/Users/example/.local/share/afk-factory/afk-factory.db",
+            AFK_FACTORY_DATA_DIR: "/Users/example/.local/share/afk-factory",
+            PORT: "23500",
+          },
+          "/Users/example/other",
+        ),
+      },
+      launchd: RUNNING,
+    });
+
+    expect(run.outcomes[0]?.next?.at(-1)).toBe(ASK);
+  });
+
+  test("names the option that differs from what was asked", async () => {
+    const run = await step(
+      { texts: { [UNIT]: installedPlist(PLACES) }, launchd: RUNNING },
+      { flags: { port: "23999" } },
+    );
+
+    expect(run.outcomes).toEqual([
+      {
+        state: "needs",
+        text: "入っているサービスの場所かポートが、指定と違います。",
+        next: [
+          "--port: 入っているのは 23500、指定は 23999",
+          "書き替えません。",
+          "指定どおりに入れ直すときは、次を実行してください。",
+          `${ASK} --database /Users/example/t/a.db --data-dir /Users/example/t --port 23999`,
+        ],
+      },
+    ]);
+  });
+
+  test("names the places that differ from what was asked", async () => {
+    const run = await step(
+      { texts: { [UNIT]: installedPlist(PLACES) }, launchd: RUNNING },
+      {
+        flags: {
+          database: "/Users/example/u/b.db",
+          dataDir: "/Users/example/u",
+          port: undefined,
+        },
+      },
+    );
+
+    expect(run.outcomes[0]?.next?.slice(0, 2)).toEqual([
+      "--database: 入っているのは /Users/example/t/a.db、指定は /Users/example/u/b.db",
+      "--data-dir: 入っているのは /Users/example/t、指定は /Users/example/u",
+    ]);
+  });
+
+  test("does not ask about an option that was not given", async () => {
+    const run = await step({
+      texts: { [UNIT]: installedPlist({ ...PLACES, PORT: "23999" }) },
+      launchd: RUNNING,
+    });
+
+    expect(run.outcomes[0]?.state).toBe("ok");
+  });
+
+  test("tells that the Bun of the service is gone", async () => {
+    const run = await step({ ...same, bunExecutable: false, launchd: RUNNING });
+
+    expect(run.outcomes).toEqual([
+      {
+        state: "needs",
+        text: `サービスが使う Bun が、見つかりません: ${BUN}`,
+        next: [
+          "書き替えません。",
+          "入れ直すときは、次を実行してください。",
+          "場所とポートは、入っているサービスと同じものを付けてあります。",
+          ASK,
+        ],
+      },
+    ]);
+  });
+
+  test("tells that the Bun of the service is not the Bun of this checkout", async () => {
+    const pinned = "/Users/example/.mise/other/bun";
+    const run = await step({
+      ...same,
+      bun: pinned,
+      extraExecutables: [BUN],
+      launchd: RUNNING,
+    });
+
+    expect(run.outcomes).toEqual([
+      {
+        state: "needs",
+        text: "サービスが使う Bun が、このチェックアウトの Bun と違います。",
+        next: [
+          `入っているサービス: ${BUN}`,
+          `このチェックアウト: ${pinned}`,
+          "書き替えません。",
+          "入れ直すときは、次を実行してください。",
+          "場所とポートは、入っているサービスと同じものを付けてあります。",
+          ASK,
+        ],
+      },
+    ]);
+  });
+
+  test("puts the installed places in the command for a Bun that changed", async () => {
+    const run = await step({
+      texts: { [UNIT]: installedPlist(PLACES) },
+      bun: "/Users/example/.mise/other/bun",
+      extraExecutables: [BUN],
+      launchd: RUNNING,
+    });
+
+    expect(run.outcomes[0]?.next?.at(-1)).toBe(
+      `${ASK} --database /Users/example/t/a.db --data-dir /Users/example/t`,
+    );
+  });
+
+  test("does not compare the Bun when this checkout has none", async () => {
+    const run = await step({
+      ...same,
+      bun: undefined,
+      extraExecutables: [BUN],
+      launchd: RUNNING,
+    });
+
+    expect(run.outcomes[0]?.state).toBe("ok");
+  });
+
+  test("tells how to rewrite a definition that cannot be read, without hiding the places", async () => {
     const run = await step({ texts: { [UNIT]: "garbage" }, launchd: RUNNING });
 
     expect(run.outcomes).toEqual([
@@ -372,7 +572,8 @@ describe("checkService when the service is installed", () => {
         text: "入っているサービスの定義を読めません。",
         next: [
           "書き替えません。",
-          `書き直すときは、実行してください: ${LAUNCHER} service install`,
+          "場所やポートのオプションを付けて入れていたなら、同じものを付けてください。",
+          `書き直すときは、実行してください: ${ASK}`,
         ],
       },
     ]);
@@ -391,6 +592,17 @@ describe("checkService when the service is installed", () => {
         ],
       },
     ]);
+  });
+
+  test("reports a refusal of an option that cannot be used", async () => {
+    const run = await step(
+      { ...same, launchd: RUNNING },
+      { flags: { database: "relative.db", dataDir: "/Users/example/t" } },
+    );
+
+    expect(run.outcomes[0]?.text).toBe(
+      "--database は絶対パスで指定してください: relative.db",
+    );
   });
 });
 

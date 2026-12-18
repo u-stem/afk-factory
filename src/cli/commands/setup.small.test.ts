@@ -87,6 +87,8 @@ describe("afkctl setup", () => {
         "  [済み] claude（ファクトリー専用）に、ログインしています。",
         "3. サービス",
         "  [済み] サービスは、入っていて、動いています。",
+        "      データベース: /Users/example/.local/share/afk-factory/afk-factory.db",
+        "      データのフォルダ: /Users/example/.local/share/afk-factory",
         "準備ができました。",
         "画面: http://127.0.0.1:23500",
         "",
@@ -148,6 +150,33 @@ describe("afkctl setup", () => {
     });
 
     expect(result.code).toBe(0);
+  });
+
+  test("is ready for a service that was installed with places and from another PATH", async () => {
+    const result = await run(["--check"], {
+      links: { [`${LOCAL}/afkctl`]: `${ROOT}/bin/afkctl` },
+      texts: {
+        [UNIT]: installedPlist({
+          PATH: "/usr/bin:/bin",
+          DATABASE_PATH: "/Users/example/t/a.db",
+          AFK_FACTORY_DATA_DIR: "/Users/example/t",
+        }),
+      },
+      launchd: { loaded: true, running: true },
+      server: FACTORY_IDLE,
+    });
+
+    expect([result.code, result.stdout.split("\n").slice(-6)]).toEqual([
+      0,
+      [
+        "  [済み] サービスは、入っていて、動いています。",
+        "      データベース: /Users/example/t/a.db",
+        "      データのフォルダ: /Users/example/t",
+        "すべて整っています。",
+        "画面: http://127.0.0.1:23500",
+        "",
+      ],
+    ]);
   });
 
   test("passes the port to the service", async () => {

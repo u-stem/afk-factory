@@ -1,8 +1,16 @@
 import { CliError } from "@/cli/errors";
 import { shellWord } from "@/cli/lib/shell";
 import { stripControl, toOneLine } from "@/cli/lib/text";
-import type { InstallFlags } from "@/cli/service/definition";
+import type { InstalledService } from "@/cli/service/backend";
 import {
+  type InstallFlags,
+  type Locations,
+  locationsOf,
+  planEnvironment,
+} from "@/cli/service/definition";
+import type { ServiceHost } from "@/cli/service/host";
+import {
+  type Definition,
   installService,
   prepareInstall,
   readDefinition,
@@ -42,9 +50,20 @@ function refusal(error: CliError): Outcome {
 }
 
 // 動いているかが分かっているとき以外は、整ったとは言わない。
-function runningOutcome(running: boolean | undefined): Outcome {
+// 動いているときは、何を使って動いているかを添える。
+function runningOutcome(
+  running: boolean | undefined,
+  locations: Locations,
+): Outcome {
   if (running === true) {
-    return { state: "ok", text: "サービスは、入っていて、動いています。" };
+    return {
+      state: "ok",
+      text: "サービスは、入っていて、動いています。",
+      next: [
+        `データベース: ${toOneLine(locations.database)}`,
+        `データのフォルダ: ${toOneLine(locations.dataDir)}`,
+      ],
+    };
   }
   return {
     state: "needs",
@@ -59,12 +78,191 @@ function runningOutcome(running: boolean | undefined): Outcome {
   };
 }
 
+// 入っているサービスの、場所とポートの変数。入れ直しの案内は、これを写す。
+const LOCATION_VARIABLES = [
+  "DATABASE_PATH",
+  "AFK_FACTORY_DATA_DIR",
+  "PORT",
+] as const;
+
+/** 入れ直すときに、入っている定義の値から変える場所とポート。変えないものは undefined。 */
+type Requested = {
+  readonly database: string | undefined;
+  readonly dataDir: string | undefined;
+  readonly port: number | undefined;
+};
+
+const NOTHING_REQUESTED: Requested = {
+  database: undefined,
+  dataDir: undefined,
+  port: undefined,
+};
+
+// 入っている定義が使う場所とポート。相対パスは、定義の作業のフォルダを基準に読む。
+function installedLocations(
+  host: ServiceHost,
+  installed: InstalledService,
+): Locations {
+  return locationsOf(
+    installed.environment,
+    installed.workingDirectory,
+    host.home,
+  );
+}
+
+/**
+ * 入っているサービスを入れ直すコマンドを、入っている定義の値から作る。
+ *
+ * 場所とポートは、既定でないものだけを、オプションに写す。
+ * 素の `service install` は、場所を既定に戻してしまうので、案内に使わない。
+ */
+function reinstallCommand(
+  host: ServiceHost,
+  installed: InstalledService,
+  requested: Requested,
+): string {
+  const defaults = locationsOf(
+    Object.fromEntries(
+      Object.entries(installed.environment).filter(
+        ([name]) => !LOCATION_VARIABLES.some((variable) => variable === name),
+      ),
+    ),
+    installed.workingDirectory,
+    host.home,
+  );
+  const actual = installedLocations(host, installed);
+  const database = requested.database ?? actual.database;
+  const dataDir = requested.dataDir ?? actual.dataDir;
+  const port = requested.port ?? actual.port;
+  const words = [shellWord(launcherPath(host)), "service", "install"];
+  if (database !== defaults.database || dataDir !== defaults.dataDir) {
+    words.push("--database", shellWord(database));
+    words.push("--data-dir", shellWord(dataDir));
+  }
+  if (port !== defaults.port) words.push("--port", String(port));
+  return words.join(" ");
+}
+
+// 指定されたオプションだけを、絶対パスと数にして返す。指定のないものは undefined。
+function requestedOf(host: ServiceHost, flags: InstallFlags): Requested {
+  const plan = planEnvironment(host.env, flags);
+  const places = locationsOf(plan.environment, host.root, host.home);
+  return {
+    database: flags.database === undefined ? undefined : places.database,
+    dataDir: flags.dataDir === undefined ? undefined : places.dataDir,
+    port: flags.port === undefined ? undefined : places.port,
+  };
+}
+
+// 指定と、入っている定義の違いを、オプションごとの1行にする。
+function requestedDifferences(
+  requested: Requested,
+  actual: Locations,
+): string[] {
+  const rows: readonly (readonly [string, string, string | undefined])[] = [
+    ["--database", actual.database, requested.database],
+    ["--data-dir", actual.dataDir, requested.dataDir],
+    ["--port", String(actual.port), requested.port?.toString()],
+  ];
+  return rows.flatMap(([name, installed, wanted]) =>
+    wanted === undefined || wanted === installed
+      ? []
+      : [
+          `${name}: 入っているのは ${toOneLine(installed)}、指定は ${toOneLine(wanted)}`,
+        ],
+  );
+}
+
+/**
+ * 入っていて、読める定義を、今のチェックアウトと指定に照らして確かめる。何も書かない。
+ *
+ * 見るのは、次の4つだけである。PATH や LANG など、環境変数の違いは、問わない。
+ *
+ * - 作業のフォルダが、このチェックアウトか
+ * - 指定された場所とポートが、入っている定義と同じか
+ * - 定義が指す Bun があり、このチェックアウトの Bun と同じか
+ * - 読み込まれて、動いているか
+ *
+ * 入れ直す案内は、入っている定義の場所とポートを写したコマンドにする。
+ */
+async function checkInstalled(
+  host: ServiceHost,
+  installed: InstalledService,
+  flags: InstallFlags,
+  loaded: { readonly loaded: boolean; readonly running?: boolean | undefined },
+): Promise<Outcome> {
+  const actual = installedLocations(host, installed);
+  const requested = requestedOf(host, flags);
+  const again = (asked: Requested = NOTHING_REQUESTED) =>
+    reinstallCommand(host, installed, asked);
+  if (installed.workingDirectory !== host.root) {
+    return {
+      state: "needs",
+      text: `サービスは、別のチェックアウトを指しています: ${toOneLine(installed.workingDirectory)}`,
+      next: [
+        "書き替えません。",
+        "このチェックアウトに移すときは、次を実行してください。",
+        "場所とポートは、入っているサービスと同じものを付けてあります。",
+        again(),
+      ],
+    };
+  }
+  const differences = requestedDifferences(requested, actual);
+  if (differences.length > 0) {
+    return {
+      state: "needs",
+      text: "入っているサービスの場所かポートが、指定と違います。",
+      next: [
+        ...differences,
+        "書き替えません。",
+        "指定どおりに入れ直すときは、次を実行してください。",
+        again(requested),
+      ],
+    };
+  }
+  const bun = installed.programArguments[0];
+  if (bun !== undefined && !(await host.files.isExecutable(bun))) {
+    return {
+      state: "needs",
+      text: `サービスが使う Bun が、見つかりません: ${toOneLine(bun)}`,
+      next: [
+        "書き替えません。",
+        "入れ直すときは、次を実行してください。",
+        "場所とポートは、入っているサービスと同じものを付けてあります。",
+        again(),
+      ],
+    };
+  }
+  const pinned = await host.resolveBun(host.root);
+  if (bun !== undefined && pinned !== undefined && pinned !== bun) {
+    return {
+      state: "needs",
+      text: "サービスが使う Bun が、このチェックアウトの Bun と違います。",
+      next: [
+        `入っているサービス: ${toOneLine(bun)}`,
+        `このチェックアウト: ${toOneLine(pinned)}`,
+        "書き替えません。",
+        "入れ直すときは、次を実行してください。",
+        "場所とポートは、入っているサービスと同じものを付けてあります。",
+        again(),
+      ],
+    };
+  }
+  return loaded.loaded
+    ? runningOutcome(loaded.running, actual)
+    : {
+        state: "needs",
+        text: "サービスの定義はありますが、読み込まれていません。",
+        next: ["afkctl service start で起こせます。"],
+      };
+}
+
 /**
  * サービスを確かめる。`check` でなく、まだ入っていなければ、入れる。
  *
  * 入れるのは `afkctl service install` と同じ処理である。
- * 入っていて、今の設定で作る定義と同じなら、何もしない。動いているサーバーを、起こし直さない。
- * 入っていて、定義が違うときは、書き直さず、`afkctl service install` を案内する。
+ * 入っていて読めるときは、書き直さず、`checkInstalled` の4つだけを確かめる。
+ * 動いているサーバーを、起こし直さない。
  * macOS でなければ、対象外として、`bun start` を案内する。
  *
  * @param deps 環境と、出力の先。
@@ -87,24 +285,18 @@ export async function checkService(
     });
     return;
   }
-  const install = `${shellWord(launcherPath(host))} service install`;
   try {
-    const prepared = await prepareInstall({ host, say: SILENT }, options.flags);
     const previous = await readDefinition(host, backend);
     const state = await backend.inspect();
-    if (previous.kind === "ok" && previous.text === prepared.text) {
+    if (previous.kind === "ok") {
       report.outcome(
-        state.loaded
-          ? runningOutcome(state.running)
-          : {
-              state: "needs",
-              text: "サービスの定義はありますが、読み込まれていません。",
-              next: ["afkctl service start で起こせます。"],
-            },
+        await checkInstalled(host, previous.installed, options.flags, state),
       );
       return;
     }
     if (previous.kind === "missing" && !state.loaded) {
+      // 入れられない理由(足りない道具など)は、`--check` でも伝える。
+      await prepareInstall({ host, say: SILENT }, options.flags);
       if (options.check) {
         report.outcome({
           state: "needs",
@@ -135,7 +327,7 @@ export async function checkService(
       );
       return;
     }
-    report.outcome(differs(previous, host.root, install));
+    report.outcome(unusable(previous, host));
   } catch (error) {
     if (error instanceof CliError) {
       report.outcome(refusal(error));
@@ -145,38 +337,28 @@ export async function checkService(
   }
 }
 
-// 入っているサービスを、黙って書き替えない。違いと、入れ直す手を伝える。
-function differs(
-  previous: Awaited<ReturnType<typeof readDefinition>>,
-  root: string,
-  install: string,
+// 読めない定義と、定義のない読み込みは、黙って書き替えない。
+function unusable(
+  previous: Exclude<Definition, { readonly kind: "ok" }>,
+  host: ServiceHost,
 ): Outcome {
-  if (previous.kind === "ok") {
-    const moved = previous.installed.workingDirectory !== root;
+  if (previous.kind === "unreadable") {
     return {
       state: "needs",
-      text: moved
-        ? `サービスは、別のチェックアウトを指しています: ${toOneLine(previous.installed.workingDirectory)}`
-        : "入っているサービスの定義が、今のシェルと設定で作る定義と違います。",
+      text: "入っているサービスの定義を読めません。",
       next: [
         "書き替えません。",
-        moved
-          ? `このチェックアウトに移すときは、実行してください: ${install}`
-          : `PATH や Bun の場所が変わったときは、入れ直してください: ${install}`,
+        "場所やポートのオプションを付けて入れていたなら、同じものを付けてください。",
+        `書き直すときは、実行してください: ${shellWord(launcherPath(host))} service install`,
       ],
     };
   }
   return {
     state: "needs",
-    text:
-      previous.kind === "unreadable"
-        ? "入っているサービスの定義を読めません。"
-        : "launchd には読み込まれていますが、定義のファイルがありません。",
+    text: "launchd には読み込まれていますが、定義のファイルがありません。",
     next: [
       "書き替えません。",
-      previous.kind === "unreadable"
-        ? `書き直すときは、実行してください: ${install}`
-        : "afkctl service uninstall で外してから、もう一度実行してください。",
+      "afkctl service uninstall で外してから、もう一度実行してください。",
     ],
   };
 }
