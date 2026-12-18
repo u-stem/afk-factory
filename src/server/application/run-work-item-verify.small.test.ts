@@ -61,9 +61,11 @@ describe("verifyWithFixes on a branch that has not moved", () => {
       },
     };
 
-    expect(verifyWithFixes(unmoved)).rejects.toMatchObject({
-      kind: "no_commits",
-    });
+    const failure = await verifyWithFixes(unmoved).catch(
+      (caught: unknown) => caught,
+    );
+
+    expect(failure).toMatchObject({ kind: "no_commits" });
   });
 });
 
@@ -78,9 +80,11 @@ describe("verifyWithFixes without a branch", () => {
       },
     };
 
-    expect(verifyWithFixes(noBranch)).rejects.toMatchObject({
-      kind: "no_commits",
-    });
+    const failure = await verifyWithFixes(noBranch).catch(
+      (caught: unknown) => caught,
+    );
+
+    expect(failure).toMatchObject({ kind: "no_commits" });
   });
 });
 
@@ -101,7 +105,11 @@ describe("verifyWithFixes when the budget cannot be read", () => {
       },
     };
 
-    expect(verifyWithFixes(broken)).rejects.toThrow("the clock broke");
+    const failure = await verifyWithFixes(broken).catch(
+      (caught: unknown) => caught,
+    );
+
+    expect(failure).toMatchObject({ message: "the clock broke" });
   });
 });
 
