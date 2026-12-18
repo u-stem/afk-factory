@@ -88,6 +88,7 @@ afk-factory を、新しい版に上げる手順です。
   - 同じ鍵を使う操作は、次のとおりです
     - `afkctl service` の `install`、`uninstall`、`start`、`stop`、`restart`
     - `afkctl update`
+    - `afkctl setup`（サービスを入れるとき）
   - 鍵のファイル（`service.lock`）を、サービスのログのフォルダに置きます
   - 鍵を持つ操作の名前と pid を、ファイルに書きます
   - 持ち主が、すでにいないときは、残りとして、取り直します
