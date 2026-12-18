@@ -11,7 +11,7 @@ import {
   writeFile,
 } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 
 // リポジトリ直下の `setup` を、偽の `mise` と `bun` で動かす。
 // 本物の `mise install` は動かさず、ネットワークにも触れない。リポジトリの代わりの置き場に、`setup` と `bin/afkctl` だけを写す。
@@ -32,8 +32,8 @@ afterAll(async () => {
 });
 
 type Behavior = {
-  /** 偽の `mise install`。`untrusted` は、`mise trust` の後でだけ成功する。 */
-  readonly install?: "ok" | "fail" | "untrusted";
+  /** 偽の `mise install`。 */
+  readonly install?: "ok" | "fail";
   /** 偽の `mise which bun`。 */
   readonly which?: "ok" | "fail";
   /** 偽の `bun install`。 */
@@ -46,7 +46,6 @@ async function layout(name: string, behavior: Behavior = {}) {
   const repo = join(base, name);
   const fakes = join(base, "fakes");
   const record = join(base, "calls.txt");
-  const trusted = join(base, "trusted");
   await mkdir(join(repo, "bin"), { recursive: true });
   await mkdir(fakes, { recursive: true });
   await copyFile(SETUP, join(repo, "setup"));
@@ -76,7 +75,6 @@ async function layout(name: string, behavior: Behavior = {}) {
   const installBody = {
     ok: "exit 0",
     fail: "exit 1",
-    untrusted: `[ -f '${trusted}' ] && exit 0; exit 1`,
   }[behavior.install ?? "ok"];
   const whichBody =
     behavior.which === "fail" ? "exit 1" : `echo '${bun}'; exit 0`;
@@ -86,9 +84,10 @@ async function layout(name: string, behavior: Behavior = {}) {
     [
       "#!/bin/sh",
       `{ printf 'mise'; printf ' [%s]' "$@"; printf '\\n'; } >> '${record}'`,
+      `[ "$3" = install ] && printf 'env [%s] [%s]\\n' "$MISE_CONFIG_DIR" "$MISE_CEILING_PATHS" >> '${record}'`,
       "case $3 in",
       `  install) ${installBody} ;;`,
-      `  trust) : > '${trusted}'; exit 0 ;;`,
+      "  trust) exit 0 ;;",
       `  which) ${whichBody} ;;`,
       "esac",
       "exit 0",
@@ -158,7 +157,7 @@ describe("setup on a machine that has neither Bun nor dependencies", () => {
 
     expect(result.stdout).toBe(
       [
-        "setup: mise install を実行します（mise.toml の道具を入れます）。",
+        "setup: mise install を実行します（このリポジトリの mise.toml の道具だけを入れます）。",
         "setup: bun install を実行します（依存を入れます）。",
         "setup: afkctl setup に引き継ぎます。",
         "",
@@ -176,6 +175,7 @@ describe("setup on a machine that has neither Bun nor dependencies", () => {
 
     expect(await calls(lay.record)).toEqual([
       `mise [-C] [${lay.repo}] [install]`,
+      `env [/dev/null/afk-factory-no-global-config] [${dirname(lay.repo)}]`,
       `mise [-C] [${lay.repo}] [which] [bun]`,
       `bun [install] [--cwd=${lay.repo}] [--frozen-lockfile]`,
       `mise [-C] [${lay.repo}] [which] [bun]`,
@@ -211,6 +211,56 @@ describe("setup on a machine that has neither Bun nor dependencies", () => {
     const lay = await layout("repo");
 
     const result = await run(["repo/setup"], {
+      cwd: lay.base,
+      path: lay.withTools,
+    });
+
+    expect([result.code, (await calls(lay.record))[0]]).toEqual([
+      0,
+      `mise [-C] [${lay.repo}] [install]`,
+    ]);
+  });
+
+  test("installs only the tools of this repository", async () => {
+    const lay = await layout("repo");
+
+    await run([join(lay.repo, "setup")], {
+      cwd: lay.base,
+      path: lay.withTools,
+    });
+
+    expect(await calls(lay.record)).toContain(
+      `env [/dev/null/afk-factory-no-global-config] [${dirname(lay.repo)}]`,
+    );
+  });
+
+  test("finds the checkout through a link in a folder with a space", async () => {
+    const lay = await layout("repo");
+    const links = join(lay.base, "my links");
+    await mkdir(links);
+    await symlink(join(lay.repo, "setup"), join(links, "setup"));
+
+    const result = await run([join(links, "setup")], {
+      cwd: lay.base,
+      path: lay.withTools,
+    });
+
+    expect([result.code, (await calls(lay.record))[0]]).toEqual([
+      0,
+      `mise [-C] [${lay.repo}] [install]`,
+    ]);
+  });
+
+  test("finds the checkout through a chain of links, one of them relative", async () => {
+    const lay = await layout("repo");
+    const first = join(lay.base, "first");
+    const second = join(lay.base, "second");
+    await mkdir(first);
+    await mkdir(second);
+    await symlink(join(lay.repo, "setup"), join(second, "setup"));
+    await symlink("../second/setup", join(first, "setup"));
+
+    const result = await run([join(first, "setup")], {
       cwd: lay.base,
       path: lay.withTools,
     });
@@ -280,38 +330,37 @@ describe("setup when something is missing", () => {
     expect(await calls(lay.record)).toEqual([]);
   });
 
-  test("trusts mise.toml and tries again when mise refuses to install", async () => {
-    const lay = await layout("repo", { install: "untrusted" });
+  test("never runs mise trust, even when mise refuses to install", async () => {
+    const lay = await layout("repo", { install: "fail" });
+
+    await run([join(lay.repo, "setup")], {
+      cwd: lay.base,
+      path: lay.withTools,
+    });
+
+    expect(
+      (await calls(lay.record)).filter((line) => line.includes("[trust]")),
+    ).toEqual([]);
+  });
+
+  test("tells how to trust mise.toml by hand when mise install fails", async () => {
+    const lay = await layout("repo", { install: "fail" });
 
     const result = await run([join(lay.repo, "setup")], {
       cwd: lay.base,
       path: lay.withTools,
     });
 
-    expect([result.code, (await calls(lay.record)).slice(0, 3)]).toEqual([
-      0,
-      [
-        `mise [-C] [${lay.repo}] [install]`,
-        `mise [-C] [${lay.repo}] [trust] [${lay.repo}/mise.toml]`,
-        `mise [-C] [${lay.repo}] [install]`,
-      ],
+    expect(result.stderr.split("\n")).toEqual([
+      "setup: mise install に失敗しました。",
+      "  上の mise の出力を確かめてください。",
+      `  設定が信頼されていないと出ているときは、確かめたうえで、次を自分で実行してください: mise trust '${lay.repo}/mise.toml'`,
+      `  直したら、${join(lay.repo, "setup")} をもう一度実行してください。`,
+      "",
     ]);
   });
 
-  test("says that it trusts mise.toml", async () => {
-    const lay = await layout("repo", { install: "untrusted" });
-
-    const result = await run([join(lay.repo, "setup")], {
-      cwd: lay.base,
-      path: lay.withTools,
-    });
-
-    expect(result.stdout.split("\n")[1]).toBe(
-      "setup: mise.toml を信頼して、もう一度 mise install を実行します。",
-    );
-  });
-
-  test("stops when mise install fails even after trusting", async () => {
+  test("stops when mise install fails", async () => {
     const lay = await layout("repo", { install: "fail" });
 
     const result = await run([join(lay.repo, "setup")], {

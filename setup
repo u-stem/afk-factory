@@ -1,10 +1,11 @@
 #!/bin/sh
 # git clone の後の、最初の入口。Bun も node_modules もない状態で動く。
 #
-# mise で、mise.toml の道具(Bun、gh など)を入れ、リポジトリの Bun で依存を入れて、`afkctl setup` に引き継ぐ。
+# mise で、このリポジトリの mise.toml の道具(Bun、gh など)を入れ、リポジトリの Bun で依存を入れて、`afkctl setup` に引き継ぐ。
 # 判断は持たない。PATH へのリンク、ログインの確認、サービスは、`afkctl setup` が受け持つ。
 # 何度実行しても、2度目は何も変えない。引数は、`afkctl setup` にそのまま渡す。
-# 呼んだ場所は変えない。リポジトリの場所は、このファイルの場所から求める。
+# リポジトリの場所は、このファイルの場所から求める。リンクは、bin/afkctl と同じ方法でたどる。
+# mise.toml を信頼するかは、利用者が決める。`mise trust` は、ここでは実行しない。
 
 # 途中の1行を標準出力に書く。
 step() {
@@ -21,28 +22,37 @@ fail() {
   exit 1
 }
 
-# リポジトリの場所。呼んだ場所からの相対パスのときは、絶対パスにする。`bun --cwd` は、絶対パスを求める。
-root=$(dirname -- "$0")
-case $root in
-  /*) ;;
-  *) root=$PWD/$root ;;
-esac
+self=$0
+hops=0
+while [ -h "$self" ]; do
+  hops=$((hops + 1))
+  # カーネルが解けたリンクしか動かせないので、循環はふつう起きない。起きても、止まらずに回り続けないための歯止めである。
+  [ "$hops" -le 40 ] || fail "リンクをたどりきれませんでした（循環しているかもしれません）: $0"
+  dir=$(CDPATH= cd -- "$(dirname -- "$self")" && pwd -P) || exit 1
+  self=$(readlink "$self")
+  case $self in
+    /*) ;;
+    *) self=$dir/$self ;;
+  esac
+done
+root=$(CDPATH= cd -- "$(dirname -- "$self")" && pwd -P) || exit 1
 
 command -v mise >/dev/null 2>&1 ||
   fail "mise が見つかりません。" \
     "mise を入れて、PATH に通してください（https://mise.jdx.dev）。" \
     "入れたら、$0 をもう一度実行してください。"
 
-step "mise install を実行します（mise.toml の道具を入れます）。"
-if ! mise -C "$root" install; then
-  # 信頼していない設定のファイルは、古い mise では、入れるのを断られる。信頼してから、もう一度試す。
-  step "mise.toml を信頼して、もう一度 mise install を実行します。"
-  if ! { mise -C "$root" trust "$root/mise.toml" && mise -C "$root" install; }; then
-    fail "mise install に失敗しました。" \
-      "上の mise の出力を確かめてください。" \
-      "直したら、$0 をもう一度実行してください。"
-  fi
-fi
+# このリポジトリの mise.toml が挙げる道具だけを入れる。
+# 利用者の全体の設定(MISE_CONFIG_DIR の config.toml)と、親のフォルダの mise.toml(MISE_CEILING_PATHS で打ち切る)の道具は、入れない。
+# 全体の設定の場所は、存在しえないパスにして、読ませない。
+step "mise install を実行します（このリポジトリの mise.toml の道具だけを入れます）。"
+MISE_CONFIG_DIR=/dev/null/afk-factory-no-global-config \
+  MISE_CEILING_PATHS=$(dirname -- "$root") \
+  mise -C "$root" install ||
+  fail "mise install に失敗しました。" \
+    "上の mise の出力を確かめてください。" \
+    "設定が信頼されていないと出ているときは、確かめたうえで、次を自分で実行してください: mise trust '$root/mise.toml'" \
+    "直したら、$0 をもう一度実行してください。"
 
 bun=$(mise -C "$root" which bun) ||
   fail "mise が、このリポジトリの Bun を見つけられませんでした。" \

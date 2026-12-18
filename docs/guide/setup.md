@@ -54,8 +54,18 @@ Bun も、`node_modules` も、先に要りません。
   - ないときは、入れる場所を示して、終了コード 1 で止まります
 - 何かが失敗したときは、どの手順が失敗したかと、次の手を示します
   - 直してから、もう一度 `./setup` を実行します
-- `mise.toml` を信頼していないと、古い `mise` は、入れるのを断ります
-  - そのときは、`mise.toml` を信頼して、もう一度試します
+- `mise install` は、このリポジトリの `mise.toml` の道具だけを入れます
+  - 自分の全体の設定（`~/.config/mise/config.toml`）の道具は、入れません
+  - 親のフォルダの `mise.toml` の道具も、入れません
+- `mise.toml` を信頼するかは、自分で決めます
+  - `./setup` は、`mise trust` を実行しません
+  - `mise install` が、信頼していないと断ったときは、次を実行してから、もう一度 `./setup` を実行します
+
+```bash
+mise trust <リポジトリ>/mise.toml
+```
+
+- `./setup` へのリンクを置いて呼んでも、リポジトリの場所を、リンクをたどって求めます
 - 何も変えずに確かめるときは、`afkctl setup --check` を使います
   - `./setup --check` も、`mise install` と `bun install` は実行します
 
