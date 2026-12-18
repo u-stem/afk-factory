@@ -7,6 +7,7 @@ import {
   oneLine,
   sizeOfText,
   type Tally,
+  unescapeLineBreaks,
 } from "@/server/domain/report-text";
 
 /**
@@ -567,7 +568,12 @@ export function toReviewReport(
 ): ReviewReport | undefined {
   const limits = REVIEW_REPORT_LIMITS;
   const tally: Tally = { truncated: false };
-  const summary = clip(draft.summary, limits.summary, tally);
+  // 概要は、段落を持つ欄である。二重にエスケープされた改行を、切る前に直す。
+  const summary = clip(
+    unescapeLineBreaks(draft.summary),
+    limits.summary,
+    tally,
+  );
   if (summary === "") return undefined;
   const stopReason =
     facts.stopReason === null

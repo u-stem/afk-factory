@@ -470,6 +470,12 @@ describe("reviewReportPrompt", () => {
     );
   });
 
+  test("asks the summary for real line breaks instead of escaped ones", () => {
+    expect(report()).toContain(
+      "段落は、本物の改行で区切ってください。`\\n` のような、改行の綴りは書かないでください。",
+    );
+  });
+
   test("forbids the summary to hold what is not verified", () => {
     expect(report()).toContain(
       "確かめていないことは、書かないでください。`unverified` に書きます。",

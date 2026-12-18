@@ -27,6 +27,28 @@ export function clip(text: string, max: number, tally: Tally): string {
   return cut.text;
 }
 
+// コードの範囲(バッククォートで囲んだ部分)か、文字としての改行の綴り(`\n`、`\r\n`)。
+// 直前が `\` の綴りは、`\\n` の一部なので、拾わない。
+const CODE_SPAN_OR_ESCAPED_BREAK = /(`+)[\s\S]*?\1|(?<!\\)(?:\\r\\n|\\n)/g;
+
+/**
+ * 文字としての改行の綴り(バックスラッシュと `n`)を、本物の改行にする。
+ *
+ * エージェントが、構造化した答えの文字列を二重にエスケープすると、段落の区切りが、`\n\n` の2文字として画面と GitHub に出る。
+ * 本物の改行が1つでもある文は、改行の入れ方を分かって書いているので、直さない。
+ * コードの範囲(バッククォートの中)の綴りは、コードの内容なので、残す。
+ * 本物の改行を持たない欄だけに使う。1行の欄(`oneLine`)は、改行を空白にするので、使わない。
+ *
+ * @param text エージェントが書いた文。
+ * @returns 綴りを改行にした文。直す条件に合わなければ、そのまま返す。
+ */
+export function unescapeLineBreaks(text: string): string {
+  if (!text.includes("\\") || /[\r\n]/.test(text)) return text;
+  return text.replaceAll(CODE_SPAN_OR_ESCAPED_BREAK, (match) =>
+    match.startsWith("`") ? match : "\n",
+  );
+}
+
 /**
  * 1行の欄にする。改行と、続く空白は、空白1つにする。
  *

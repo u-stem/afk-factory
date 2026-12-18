@@ -421,6 +421,15 @@ describe("toReviewReport", () => {
 
     expect(report?.summary).toBe("Looks[31m fine");
   });
+
+  test("turns the escaped line breaks of a summary into real ones", () => {
+    const report = toReviewReport(
+      draft({ summary: String.raw`No blocker.\n\nOne finding.` }),
+      FACTS,
+    );
+
+    expect(report?.summary).toBe("No blocker.\n\nOne finding.");
+  });
 });
 
 describe("toReviewReport, the verdicts on the previous findings", () => {
