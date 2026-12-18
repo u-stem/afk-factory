@@ -362,7 +362,7 @@ const FACTORY: Factory = {
   },
   usageBlockingWindow: null,
   running: true,
-  busy: true,
+  inFlight: true,
   holdUntilMs: null,
   idleReason: "busy",
   inReviewCount: 2,
@@ -2975,7 +2975,7 @@ describe("tools/call: results", () => {
       settings: { autoRun: true },
       login: { loggedIn: true, expiresAt: "2026-12-20T00:00:00.000Z" },
       running: true,
-      busy: true,
+      inFlight: true,
       hold: null,
       idleReason: "busy",
       inReviewCount: 2,
@@ -2996,7 +2996,7 @@ describe("tools/call: results", () => {
       getFactory: async () => ({
         ...FACTORY,
         running: false,
-        busy: true,
+        inFlight: true,
         holdUntilMs: Date.parse("2026-12-18T09:01:30.000Z"),
       }),
     });
@@ -3005,7 +3005,7 @@ describe("tools/call: results", () => {
 
     expect(result.structuredContent).toMatchObject({
       running: false,
-      busy: true,
+      inFlight: true,
       hold: { until: "2026-12-18T09:01:30.000Z" },
     });
   });

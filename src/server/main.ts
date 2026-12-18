@@ -812,7 +812,7 @@ const startState = createStartState();
 // 更新の準備のために、新しい作業の開始を止める印。メモリにだけ持ち、起こし直すと消える。
 // 着手、判断、ファクトリーの状態、止める操作が、同じ印を見る。
 const factoryHold = createFactoryHold({ clock: systemClock });
-// サーバーが始めた仕事(見張りの1回、判断、状態を変える API の要求)の数。更新の前の確かめ(`busy`)が、子のプロセスの間の隙間も見るため。
+// サーバーが始めた仕事(見張りの1回、判断、状態を変える API の要求)の数。更新の前の確かめ(`inFlight`)が、子のプロセスの間の隙間も見るため。
 const inFlightWork = createInFlightWork();
 const keepAwake = createKeepAwake({
   guard: sleepGuard,

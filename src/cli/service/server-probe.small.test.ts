@@ -51,7 +51,7 @@ describe("probeServer", () => {
     expect(await probeServer(23500, transport, HELD)).toEqual({
       kind: "factory",
       running: true,
-      busy: true,
+      inFlight: true,
       tag: "v0.2.0",
       commit: "abcdef1234567890",
     });
@@ -63,7 +63,7 @@ describe("probeServer", () => {
     expect(await probeServer(23500, transport, HELD)).toEqual({
       kind: "factory",
       running: false,
-      busy: false,
+      inFlight: false,
       tag: undefined,
       commit: undefined,
     });
@@ -71,38 +71,38 @@ describe("probeServer", () => {
 
   test("reads that something lives although no run is in progress", async () => {
     const { transport } = answering(
-      Response.json({ running: false, busy: true }),
+      Response.json({ running: false, inFlight: true }),
     );
 
     expect(await probeServer(23500, transport, HELD)).toMatchObject({
       running: false,
-      busy: true,
+      inFlight: true,
     });
   });
 
   test("reads that nothing lives", async () => {
     const { transport } = answering(
-      Response.json({ running: false, busy: false }),
+      Response.json({ running: false, inFlight: false }),
     );
 
     expect(await probeServer(23500, transport, HELD)).toMatchObject({
-      busy: false,
+      inFlight: false,
     });
   });
 
-  test("takes a run in progress as busy when an old server does not tell busy", async () => {
+  test("takes a run in progress as in flight when an old server does not tell inFlight", async () => {
     const { transport } = answering(Response.json({ running: true }));
 
     expect(await probeServer(23500, transport, HELD)).toMatchObject({
-      busy: true,
+      inFlight: true,
     });
   });
 
-  test("takes no run as not busy when an old server does not tell busy", async () => {
+  test("takes no run as not in flight when an old server does not tell inFlight", async () => {
     const { transport } = answering(Response.json({ running: false }));
 
     expect(await probeServer(23500, transport, HELD)).toMatchObject({
-      busy: false,
+      inFlight: false,
     });
   });
 
@@ -117,7 +117,7 @@ describe("probeServer", () => {
     expect(await probeServer(23500, transport, HELD)).toEqual({
       kind: "factory",
       running: false,
-      busy: false,
+      inFlight: false,
       tag: undefined,
       commit: undefined,
     });

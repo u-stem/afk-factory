@@ -171,10 +171,10 @@ const UNKNOWN_ANSWER = {
 } as const;
 
 /**
- * 実行が進行中か、サーバーが起動したものが何か動いていれば、`--now` がなければ、断る。
+ * 実行が進行中か、サーバーが始めたものが何か動いていれば、`--now` がなければ、断る。
  *
  * サーバーを止めると、進行中の実行は一時停止になり、動いている確かめや判断のエージェントは、何も答えずに止まる。止める前に、問い合わせる。
- * 何か動いているかは、サーバーが知らせる `busy` で決める。知らせない古いサーバーは、実行が進行中か(`running`)で決める。
+ * 何か動いているかは、サーバーが知らせる `inFlight` で決める。知らせない古いサーバーは、実行が進行中か(`running`)で決める。
  * 「つなぐのを拒まれた」(サーバーがいない)ときだけ、守るものがないので進める。
  * 時間切れや、読めない答えは、分からないので、断る。
  *
@@ -190,7 +190,7 @@ async function refuseWhileRunInProgress(
   const answer = await host.probeServer(port);
   if (answer.kind === "none") return;
   if (answer.kind === "factory") {
-    if (!answer.busy) return;
+    if (!answer.inFlight) return;
     // 実行がなくても、登録の前の確かめなどが動いている。その旨を言い分ける。
     if (!answer.running) {
       throw failure(

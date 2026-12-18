@@ -19,7 +19,7 @@ import { createGhReviewReplies } from "@/server/infrastructure/gh/gh-review-repl
 import { createGhReviews } from "@/server/infrastructure/gh/gh-reviews";
 import type { ProcessRegistry } from "@/server/infrastructure/process/process-registry";
 
-// 更新の前の確かめ(`busy`)は、登録した子のプロセスを数える。
+// 更新の前の確かめ(`inFlight`)は、登録した子のプロセスを数える。
 // どの gh の ports も、動かす gh を登録することを、1つずつ確かめる。登録を忘れた ports は、更新の前の確かめに、動いていないように見える。
 // 答えの中身は見ない。偽の gh は、何を聞かれても、空の JSON を返す。
 

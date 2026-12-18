@@ -181,7 +181,7 @@ const FACTORY = toFactoryResponse({
   usage: null,
   usageBlockingWindow: null,
   running: false,
-  busy: false,
+  inFlight: false,
   holdUntilMs: null,
   idleReason: null,
   inReviewCount: 0,

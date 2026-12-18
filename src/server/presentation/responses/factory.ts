@@ -60,7 +60,7 @@ export function toFactoryResponse(factory: Awaited<ReturnType<GetFactory>>) {
         : toUsageWindowResponse(factory.usageBlockingWindow),
     running: factory.running,
     // 子のプロセスも含めて、何か動いているか。更新の前の確かめが読む。
-    busy: factory.busy,
+    inFlight: factory.inFlight,
     // 新しい作業の開始を止めている期限。止めていなければ null。
     hold:
       factory.holdUntilMs === null

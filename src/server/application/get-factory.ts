@@ -84,7 +84,7 @@ type Factory = {
    */
   readonly running: boolean;
   /**
-   * サーバーが起動したものが、何か動いているか。更新の前に、何も止めずに済むかを決めるのに使う。
+   * サーバーが始めたものが、何か動いているか。更新の前に、何も止めずに済むかを決めるのに使う。
    *
    * 次のどれかが動いていれば真になる。
    * - 実行か、実行の流れ(`running`と同じ。止められない push から PR の作成までの区間も、流れが終わるまで含む)
@@ -95,7 +95,7 @@ type Factory = {
    * 短い git と gh の呼び出しも数えるので、何もしていないように見えても、一瞬だけ真になることがある。
    * スリープの防止(`caffeinate`)は、動き続けるだけの子なので数えない。
    */
-  readonly busy: boolean;
+  readonly inFlight: boolean;
   /** 新しい作業の開始を止めている期限(UTC のミリ秒)。止めていなければ null。 */
   readonly holdUntilMs: number | null;
   /** 最後の着手の確かめが着手しなかった理由。まだ確かめていないか、最後に着手したなら null。 */
@@ -418,7 +418,7 @@ export function createGetFactory(deps: {
       command: deps.status.loginCommand(),
     };
     const running = hasRunning() || deps.control.hasActive();
-    const busy =
+    const inFlight =
       running || deps.processes.activeCount() > 0 || deps.work.count() > 0;
     const holdUntilMs = deps.hold.untilMs();
     return {
@@ -431,7 +431,7 @@ export function createGetFactory(deps: {
           : (blockingUsageWindow(usage.windows, settings, deps.clock.now()) ??
             null),
       running,
-      busy,
+      inFlight,
       holdUntilMs,
       idleReason,
       inReviewCount,

@@ -77,7 +77,7 @@ export type GhLimits = {
  * @param options.env gh を動かすときの環境変数。
  * @param options.reposDir 複製を置くフォルダ。PR を作る git が使う。
  * @param options.registry 子のプロセスの登録先。止めるときに、まとめて止めるため。
- *   どの gh の ports も、動かす gh を登録する。更新の前の確かめ(`busy`)が、動いている gh を数えるため。
+ *   どの gh の ports も、動かす gh を登録する。更新の前の確かめ(`inFlight`)が、動いている gh を数えるため。
  * @param options.log 上限で止めたことなど、1行の記録の出し先。
  * @returns ports ごとの実装。
  */

@@ -90,10 +90,10 @@ export type ServerAnswer =
       /** 実行が進行中か。 */
       readonly running: boolean;
       /**
-       * サーバーが起動したものが、何か動いているか。実行のほかに、登録の前の確かめとパターンの判断のエージェント、git、gh なども数える。
-       * `busy` を知らせない古いサーバーでは、`running` と同じ。
+       * サーバーが始めたものが、何か動いているか。実行のほかに、登録の前の確かめとパターンの判断のエージェント、git、gh なども数える。
+       * `inFlight` を知らせない古いサーバーでは、`running` と同じ。
        */
-      readonly busy: boolean;
+      readonly inFlight: boolean;
       /** サーバーの版のタグ。知らせなければ undefined。 */
       readonly tag: string | undefined;
       /** サーバーの短いコミット。知らせなければ undefined。 */

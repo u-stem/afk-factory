@@ -34,7 +34,7 @@ type ApiOptions = {
   readonly liftIdleTimeout?: (request: Request) => void;
   /**
    * 状態を変える要求(GET と HEAD 以外)が動いている間を、数える口。
-   * 更新の前の確かめ(`Factory.busy`)が、要求の途中で子のプロセスがない間も、動いているとみなすために使う。
+   * 更新の前の確かめ(`Factory.inFlight`)が、要求の途中で子のプロセスがない間も、動いているとみなすために使う。
    * 読むだけの要求は数えない。ファクトリーの状態を読み直す要求が、自分を数えないため。
    */
   readonly inFlight?: Pick<InFlightWork, "begin">;

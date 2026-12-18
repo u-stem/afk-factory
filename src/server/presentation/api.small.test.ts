@@ -440,7 +440,7 @@ function fakeUseCases(overrides: Partial<ApiUseCases> = {}): ApiUseCases {
       usage: null,
       usageBlockingWindow: null,
       running: false,
-      busy: false,
+      inFlight: false,
       holdUntilMs: null,
       idleReason: null,
       inReviewCount: 0,
@@ -4937,7 +4937,7 @@ describe("GET /api/factory", () => {
           resetsAt: FINISHED_AT,
         },
         running: true,
-        busy: true,
+        inFlight: true,
         holdUntilMs: null,
         idleReason: "busy",
         inReviewCount: 3,
@@ -5018,7 +5018,7 @@ describe("GET /api/factory", () => {
           resetsAt: "2026-12-04T09:40:00.000Z",
         },
         running: true,
-        busy: true,
+        inFlight: true,
         hold: null,
         idleReason: "busy",
         inReviewCount: 3,
@@ -5055,7 +5055,7 @@ describe("GET /api/factory", () => {
         },
         usageBlockingWindow: null,
         running: false,
-        busy: false,
+        inFlight: false,
         holdUntilMs: null,
         idleReason: null,
         inReviewCount: 0,
@@ -9384,18 +9384,18 @@ describe("DELETE /api/factory/hold", () => {
   });
 });
 
-describe("GET /api/factory about the hold and the busy state", () => {
-  test("returns busy as it is", async () => {
+describe("GET /api/factory about the hold and the in-flight state", () => {
+  test("returns inFlight as it is", async () => {
     const useCases = fakeUseCases({
       getFactory: async () => ({
         ...(await fakeUseCases().getFactory()),
-        busy: true,
+        inFlight: true,
       }),
     });
 
     const result = await send(useCases, "/api/factory");
 
-    expect(result.body).toMatchObject({ busy: true });
+    expect(result.body).toMatchObject({ inFlight: true });
   });
 
   test("returns no hold when nothing is held", async () => {

@@ -154,7 +154,7 @@ describe("afkctl service install", () => {
       server: {
         kind: "factory",
         running: true,
-        busy: true,
+        inFlight: true,
         tag: undefined,
         commit: undefined,
       },
@@ -319,7 +319,7 @@ describe("afkctl service stop, start, restart and uninstall", () => {
       server: {
         kind: "factory",
         running: true,
-        busy: true,
+        inFlight: true,
         tag: undefined,
         commit: undefined,
       },
@@ -336,7 +336,7 @@ describe("afkctl service stop, start, restart and uninstall", () => {
       server: {
         kind: "factory",
         running: true,
-        busy: true,
+        inFlight: true,
         tag: undefined,
         commit: undefined,
       },

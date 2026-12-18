@@ -68,7 +68,7 @@ export function loginCommandLine(loginDir: string): string {
  *   `loginDir` は、ファクトリー専用のログインのフォルダ(`CLAUDE_CONFIG_DIR`)。
  *   `env` はサーバーの環境(`process.env`)。許した変数だけを子に写す。
  *   `clock` は、利用の上限の状態を記録した時刻と、枠を重ねるときの今の時刻を決める。
- *   `registry` があれば、動いている claude を登録する。止めるときにまとめて止められ、更新の前の確かめ(`busy`)が数える。
+ *   `registry` があれば、動いている claude を登録する。止めるときにまとめて止められ、更新の前の確かめ(`inFlight`)が数える。
  * @returns 状態の ports。
  */
 export function createClaudeLogin(options: {

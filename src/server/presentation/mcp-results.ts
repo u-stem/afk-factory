@@ -321,7 +321,7 @@ export const factoryStatus = z.object({
   settings: z.object({ autoRun: z.boolean() }),
   login: z.object({ loggedIn: z.boolean(), expiresAt: isoTime.nullable() }),
   running: z.boolean(),
-  busy: z.boolean(),
+  inFlight: z.boolean(),
   hold: z.object({ until: isoTime }).nullable(),
   idleReason: z.string().nullable(),
   inReviewCount: count,

@@ -338,7 +338,7 @@ function toFactoryResult(
       expiresAt: toIsoOrNull(factory.login.expiresAt),
     },
     running: factory.running,
-    busy: factory.busy,
+    inFlight: factory.inFlight,
     hold:
       factory.holdUntilMs === null
         ? null
@@ -619,7 +619,7 @@ function registerTools(
     "get_factory_status",
     {
       title: "Get factory status",
-      description: `Get the state of the factory: whether auto-run is on, whether the factory is working (a run is in progress), whether anything that the server started is still running (busy), whether new work is held for an update (hold), why the factory is idle, how many items wait for review or are paused, when a usage limit ends, the items that need the user's attention, and the version of the running server (the release tag that points at its commit, if any, and the commit). ${USER_WRITTEN}`,
+      description: `Get the state of the factory: whether auto-run is on, whether the factory is working (a run is in progress), whether anything that the server started is still running (inFlight), whether new work is held for an update (hold), why the factory is idle, how many items wait for review or are paused, when a usage limit ends, the items that need the user's attention, and the version of the running server (the release tag that points at its commit, if any, and the commit). ${USER_WRITTEN}`,
       outputSchema: factoryStatus,
       annotations: READ_ONLY,
     },

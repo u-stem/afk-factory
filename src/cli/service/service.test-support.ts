@@ -279,7 +279,7 @@ export function fakeSay() {
 export const FACTORY_IDLE: ServerAnswer = {
   kind: "factory",
   running: false,
-  busy: false,
+  inFlight: false,
   tag: undefined,
   commit: undefined,
 };
@@ -490,7 +490,7 @@ const PATH = `${TOOLS_DIR}:/usr/bin:/bin`;
 export const FACTORY_BUSY: ServerAnswer = {
   kind: "factory",
   running: true,
-  busy: true,
+  inFlight: true,
   tag: undefined,
   commit: undefined,
 };
@@ -499,7 +499,7 @@ export const FACTORY_BUSY: ServerAnswer = {
 export const FACTORY_WORKING: ServerAnswer = {
   kind: "factory",
   running: false,
-  busy: true,
+  inFlight: true,
   tag: undefined,
   commit: undefined,
 };

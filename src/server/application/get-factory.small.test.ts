@@ -394,7 +394,7 @@ describe("createGetFactory", () => {
       },
       usage: USAGE,
       running: true,
-      busy: true,
+      inFlight: true,
       holdUntilMs: null,
       idleReason: "busy",
       inReviewCount: 2,
@@ -1705,24 +1705,24 @@ describe("createGetFactory", () => {
     ["several child processes live", { children: 3 }, true],
     ["a piece of work is in flight without a child process", { work: 1 }, true],
   ] as const)(
-    "tells whether anything is busy when %s",
-    async (_case, options, busy) => {
+    "tells whether anything is in flight when %s",
+    async (_case, options, inFlight) => {
       const { getFactory } = setUp(options);
 
-      expect((await getFactory()).busy).toBe(busy);
+      expect((await getFactory()).inFlight).toBe(inFlight);
     },
   );
 
-  test("tells a live child process is busy but not running", async () => {
+  test("tells a live child process is in flight but not running", async () => {
     const { getFactory } = setUp({ children: 1 });
 
     expect((await getFactory()).running).toBe(false);
   });
 
-  test("tells nothing is busy when the item of the running run is gone", async () => {
+  test("tells nothing is in flight when the item of the running run is gone", async () => {
     const { getFactory } = setUp({ running: RUNNING, noItem: true });
 
-    expect((await getFactory()).busy).toBe(false);
+    expect((await getFactory()).inFlight).toBe(false);
   });
 
   test("returns the end of the hold on new work", async () => {
@@ -1758,20 +1758,20 @@ describe("createGetFactory", () => {
       expect(factory.running).toBe(true);
     });
 
-    test("tells a child process that began during the read as busy", async () => {
+    test("tells a child process that began during the read as in flight", async () => {
       const factory = await factoryAfter((options) => {
         options.children = 1;
       });
 
-      expect(factory.busy).toBe(true);
+      expect(factory.inFlight).toBe(true);
     });
 
-    test("tells a piece of work that began during the read as busy", async () => {
+    test("tells a piece of work that began during the read as in flight", async () => {
       const factory = await factoryAfter((options) => {
         options.work = 1;
       });
 
-      expect(factory.busy).toBe(true);
+      expect(factory.inFlight).toBe(true);
     });
 
     test("returns a hold that began during the read", async () => {

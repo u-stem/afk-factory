@@ -7,50 +7,50 @@ describe("createInFlightWork", () => {
     expect(createInFlightWork().count()).toBe(0);
   });
 
-  test("counts a judgement that began", () => {
-    const judgements = createInFlightWork();
+  test("counts a piece of work that began", () => {
+    const work = createInFlightWork();
 
-    judgements.begin();
+    work.begin();
 
-    expect(judgements.count()).toBe(1);
+    expect(work.count()).toBe(1);
   });
 
-  test("counts the judgements that began together", () => {
-    const judgements = createInFlightWork();
+  test("counts the pieces of work that began together", () => {
+    const work = createInFlightWork();
 
-    judgements.begin();
-    judgements.begin();
+    work.begin();
+    work.begin();
 
-    expect(judgements.count()).toBe(2);
+    expect(work.count()).toBe(2);
   });
 
-  test("stops counting a judgement that ended", () => {
-    const judgements = createInFlightWork();
-    const end = judgements.begin();
+  test("stops counting a piece of work that ended", () => {
+    const work = createInFlightWork();
+    const end = work.begin();
 
     end();
 
-    expect(judgements.count()).toBe(0);
+    expect(work.count()).toBe(0);
   });
 
-  test("counts the other judgement after one ended", () => {
-    const judgements = createInFlightWork();
-    const first = judgements.begin();
-    judgements.begin();
+  test("counts the other piece of work after one ended", () => {
+    const work = createInFlightWork();
+    const first = work.begin();
+    work.begin();
 
     first();
 
-    expect(judgements.count()).toBe(1);
+    expect(work.count()).toBe(1);
   });
 
-  test("counts the end of a judgement once when it is called twice", () => {
-    const judgements = createInFlightWork();
-    const first = judgements.begin();
-    judgements.begin();
+  test("counts the end of a piece of work once when it is called twice", () => {
+    const work = createInFlightWork();
+    const first = work.begin();
+    work.begin();
 
     first();
     first();
 
-    expect(judgements.count()).toBe(1);
+    expect(work.count()).toBe(1);
   });
 });
