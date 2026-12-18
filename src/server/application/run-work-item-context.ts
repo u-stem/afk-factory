@@ -612,7 +612,7 @@ export type RunContext = {
    * 主のセッションの文脈を持たない、新しいセッションで始める。再開した実行は、同じ役割の前のセッションを続ける。
    * 前のセッションを続けず、空のセッションで始め直すときは、`options.fresh` を渡す。役割の費用と時間は、残る。
    * 費用と時間は、実行の合計に入り、実行の上限が効く。主のセッションの ID(`usage.sessionId()`)は変えない。
-   * 最後の文は、入力待ちの止まりに残さない(`onWorkCompleted`)。読んだ場所の確かめも、書かない。
+   * 最後の文は、入力待ちの止まりに残さず、上限に達した PR の本文にも使わない(`onWorkCompleted`)。読んだ場所の確かめも、書かない。
    * 起動の名前は、役割ごとの名前(`launchLabelOfRole`)である。`answer` に名前を渡せば、それを使う。
    *
    * 主のセッションと、同じ作業のフォルダと、同じ拡張(本体、プロダクト、リポジトリの重ね)を使う。
@@ -629,6 +629,13 @@ export type RunContext = {
     options?: SecondarySessionOptions,
   ): AgentSession;
   readonly stop: RunStop;
+  /**
+   * 主のセッションの `work` が最後に完了したときの、エージェントの最後の文。
+   *
+   * 一度も完了していなければ null。再開した実行は、再開してから完了した分だけを持つ。
+   * PR の文を書く段が上限に達したとき、本文の代わりに使う(`writePrText`)。
+   */
+  readonly lastMessage: { readonly current: string | null };
 };
 
 export const MS_PER_MINUTE = 60_000;

@@ -141,7 +141,7 @@ function recordUsedModels(
  * `input.settings` は、実行が始まったとき、または再開したときに写した設定である。実行の途中で設定を変えても、続きの起動は変わらない。
  * 利用の上限の知らせがあれば、記録する。
  * 利用の上限に達したら、`UsageLimitReached` を投げる。
- * `work` が完了したときは、エージェントの最後の文を `onWorkCompleted` に渡す。入力待ちの止まりに残すため。
+ * `work` が完了したときは、エージェントの最後の文を `onWorkCompleted` に渡す。入力待ちの止まりに残すためと、PR の文を書く段が上限に達したときに、本文の代わりに使うため(`RunContext.lastMessage`)。
  * `read` は、読む道具(`READ_ONLY_TOOLS`)と、GitHub を読む MCP サーバーだけで起動する。`withoutMcp` なら、MCP サーバーも渡さない。フックは切る(`AgentRequest.readOnly`)。
  * 読む起動は、始める前に `reads.begin` を、終わった後に `reads.end` を呼ぶ。終わり方によらず、起動が返した、読んだ場所の確かめを渡す。
  *
@@ -306,7 +306,7 @@ function createAgentSession(
       input.onWorkCompleted(outcome.resultText);
       return outcome;
     },
-    // 読むだけの起動の文は、`onWorkCompleted` に渡さない。入力待ちの止まりに残す文は、作業の起動のものだけである。
+    // 読むだけの起動の文は、`onWorkCompleted` に渡さない。入力待ちの止まりに残す文と、上限に達した PR の本文に使う文は、作業の起動のものだけである。
     read: (prompt, purpose, readableFiles) => {
       const expected = readOnlyExpected(
         extensions.expected,
@@ -347,7 +347,7 @@ function createAgentSession(
  * 主のセッションは `createAgentSession` で作る。
  * 役割を持つセッションは、`usage.openSession` が数える、別のセッションで始める。
  * 主のセッションの文脈も、ID も、続けない。
- * 役割を持つセッションの `work` が完了しても、その最後の文は `onWorkCompleted` に渡さない。入力待ちの止まりに残す文は、主のセッションのものだけである。
+ * 役割を持つセッションの `work` が完了しても、その最後の文は `onWorkCompleted` に渡さない。入力待ちの止まりに残す文と、上限に達した PR の本文に使う文は、主のセッションのものだけである。
  * 読んだ場所の確かめは、実行の記録(`reads`)には、主のセッションのものだけを書く。役割を持つセッションの確かめは、`SecondarySessionOptions.onReadAudit` で、呼ぶ側に渡す。
  * 役割を持つセッションの `read` は、MCP サーバーを渡さない。
  * 起動の名前は、役割ごとの名前(`launchLabelOfRole`)にする。作業ログで、主のセッションの起動と見分けるため。

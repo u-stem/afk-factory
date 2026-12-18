@@ -9,7 +9,11 @@ import {
 } from "@/server/application/gate-document-records";
 import { readCiLinks } from "@/server/application/held-ci-files";
 import type { TreeDiffEntry } from "@/server/application/ports/git-workspace";
-import type { PrText } from "@/server/application/ports/pr-text";
+import type {
+  PrText,
+  PrTextLimit,
+  WrittenPrText,
+} from "@/server/application/ports/pr-text";
 import type { OpenPullRequest } from "@/server/application/ports/pull-request-host";
 import type { RunChanges } from "@/server/application/ports/run-repository";
 import {
@@ -69,6 +73,8 @@ import {
   type GateDocument,
 } from "@/server/domain/gate-document";
 import { safeSpan } from "@/server/domain/markdown-code";
+import { limitBody } from "@/server/domain/pr-body";
+import type { PrePrReviewSkipReason } from "@/server/domain/pre-pr-review";
 import {
   changedTestFiles,
   type ReviewFlag,
@@ -131,6 +137,8 @@ const REPOSITORY_TEMPLATES = [
  * 修正の実行が、人が本文を書き換えていないかを確かめる控えである。使う PR には残さない。本文を書いたのが、この実行とは限らないため。
  *
  * 題と本文を決める手順(`writeText`)は、呼ぶ側が渡す。実装の実行は `writePrText`、初期設定の実行は `writeSetupPrText` を渡す。
+ * 手順が、文を書く段で実行の金額か時間の上限に達したと答えたときは(`WrittenPrText.limit`)、代わりの文のまま PR を作り、上限に達したことを、成功の実行の `failureDetail` に残す。
+ * 文を書く段の後は、エージェントを起こさず、金額と時間の残りも読まないので、上限に達した実行も、push と PR の作成まで進める。
  *
  * @param context 検証を通った実行。
  * @param verified 検証の結果。直させた回数と検証の名前を折りたたみに書き、人の確認が要る変更の印を、その設定から決める。コミットは、ブランチの変化の確かめと push に使う。
@@ -139,7 +147,7 @@ const REPOSITORY_TEMPLATES = [
 export async function publish(
   context: RunContext,
   verified: Verified,
-  writeText: (changes: readonly TreeChange[]) => Promise<PrText>,
+  writeText: (changes: readonly TreeChange[]) => Promise<WrittenPrText>,
 ): Promise<void> {
   const { deps, run } = context;
   // `context.run` は流れを始めた時の行。PR の作成の途中で止まった実行は、前の流れが PR を作り終えていることがある。
@@ -233,6 +241,9 @@ export async function publish(
   // 書き換えられなくても、PR はあるので、成功にして確認待ちで追い、そのことだけを残す。
   // 失敗にすると、開いた PR を追わなくなり、やり直しで2つ目の PR を作るため。
   const notes: string[] = [];
+  if (target.kind === "new" && target.limit !== undefined) {
+    notes.push(PR_TEXT_LIMIT_NOTES[target.limit]);
+  }
   if (created.reused) {
     const rewritten = await deps.pullRequests.rewriteBody({
       fullName: run.repository,
@@ -316,7 +327,12 @@ export function factoryClosingLines(context: RunContext): string[] {
 // 作る PR。前の流れが作った PR を使うか、新しく作るか。
 type Target =
   | { readonly kind: "existing"; readonly pullRequest: OpenPullRequest }
-  | { readonly kind: "new"; readonly text: PrText; readonly base: string };
+  | {
+      readonly kind: "new";
+      readonly text: PrText;
+      readonly base: string;
+      readonly limit: PrTextLimit | undefined;
+    };
 
 // push するコミットを走査する。PR の本文を書かせる前に行い、見つかったときに書かせる費用を払わない。
 // 走査するのは、範囲の起点の後から。除外は、エージェントが変えられないよう、`configSha` のコミットを `ignoreFrom` で渡す。
@@ -488,11 +504,11 @@ export async function checkBeforePush(
 // 包むのは、本文の全体。初期設定の PR のように、ファクトリーが足した節も含むが、節に閉じる語はない。
 async function newTarget(
   context: RunContext,
-  writeText: () => Promise<PrText>,
+  writeText: () => Promise<WrittenPrText>,
 ): Promise<Target> {
   const base = context.defaultBranch ?? (await readDefaultBranch(context));
-  const text = await writeText();
-  await scanPrText(context, text);
+  const written = await writeText();
+  const text = await scanWrittenText(context, written);
   return {
     kind: "new",
     base,
@@ -500,6 +516,7 @@ async function newTarget(
       title: neutraliseClosingKeywords(text.title),
       body: neutraliseClosingKeywords(text.body),
     },
+    limit: written.limit,
   };
 }
 
@@ -517,12 +534,39 @@ export async function scanPrText(
   context: RunContext,
   text: PrText,
 ): Promise<void> {
-  failOnLeak(
-    await scanPullRequestText(context.deps.leaks, context.stop, {
-      title: text.title,
-      body: text.body,
-    }),
-  );
+  failOnLeak(await readPrTextVerdict(context, text));
+}
+
+// 題と本文を走査にかけ、結果を返す。失敗にするかは、呼ぶ側が決める。
+function readPrTextVerdict(
+  context: RunContext,
+  text: PrText,
+): Promise<LeakVerdict> {
+  return scanPullRequestText(context.deps.leaks, context.stop, {
+    title: text.title,
+    body: text.body,
+  });
+}
+
+// 書かせた文を走査にかけ、PR に使う文を返す。見つかったとき、走査できなかったときは、失敗にする。
+// 例外は、代わりの文(`limit` がある)の本文が見つかったとき。作業の最後の文だけが原因かもしれず、検証を通った作業を失わないよう、その文を省いた本文に替えて、もう一度走査する。
+// 省いた本文も見つかれば、失敗にする。見つかった中身は、どこにも書かない。
+async function scanWrittenText(
+  context: RunContext,
+  written: WrittenPrText,
+): Promise<PrText> {
+  const verdict = await readPrTextVerdict(context, written);
+  if (
+    verdict.kind === "found" &&
+    written.limit !== undefined &&
+    written.bodyWithoutMessage !== undefined
+  ) {
+    const without = { title: written.title, body: written.bodyWithoutMessage };
+    await scanPrText(context, without);
+    return without;
+  }
+  failOnLeak(verdict);
+  return written;
 }
 
 // 走査が通らなかったときの失敗にする。文の走査も、見つかったものは `leak_found` にする。
@@ -539,30 +583,117 @@ function failOnLeak(verdict: LeakVerdict): void {
  * エージェントに PR のタイトルと本文を書かせる。形に沿った結果がなくても、PR は作る。エージェントの作業を無駄にしないため。
  *
  * 既存のテストのファイルを変えているときだけ、本文に、変えたテストと理由の節を頼む(`prTextPrompt`)。
+ * 書かせる起動が、実行の金額か時間の上限に達したときも、PR は作る。検証とレビューを通った作業を、文が書けないことで失わないため(`answerPrText`)。
+ * このときの題は作業項目の題、本文は作業の最後の文(`RunContext.lastMessage`)で、先頭に、代わりの文であることを書く(`standInBody`)。
+ * 決まった形の答えがなく、起動の最後の文を本文にするときも、長さを切り、開いたままのコードのフェンスを閉じる(`limitBody`)。
  *
  * @param context 検証を通った実装の実行。同じセッションに頼む。
  * @param changes PR ぜんたいの変更。印と同じ範囲で、`publish` が渡す。
- * @returns PR の題と本文。`publish` の `writeText` に渡す。
+ * @returns PR の題と本文。`publish` の `writeText` に渡す。上限に達したときは、達した上限を `limit` に持つ。
  */
 export async function writePrText(
   context: RunContext,
   changes: readonly TreeChange[],
-): Promise<PrText> {
-  const outcome = await context.session.answer(
-    prTextPrompt(
-      await findTemplate(context),
-      () => context.deps.ids.generate(),
-      changedTestFiles(changes),
+): Promise<WrittenPrText> {
+  const asked = await answerPrText(async () =>
+    context.session.answer(
+      prTextPrompt(
+        await findTemplate(context),
+        () => context.deps.ids.generate(),
+        changedTestFiles(changes),
+      ),
+      context.deps.prText.jsonSchema,
+      "text",
     ),
-    context.deps.prText.jsonSchema,
-    "text",
   );
+  if (asked.kind === "limited") {
+    return {
+      title: context.item.title,
+      body: standInBody(context, asked.limit, false),
+      limit: asked.limit,
+      bodyWithoutMessage: standInBody(context, asked.limit, true),
+    };
+  }
+  const { outcome } = asked;
   return (
     context.deps.prText.parse(outcome.structuredOutput) ?? {
       title: context.item.title,
-      body: outcome.resultText,
+      body: limitBody(outcome.resultText),
     }
   );
+}
+
+/**
+ * PR の文を書かせる起動を流す。実行の金額か時間の上限に達したときだけ、投げずに、達した上限を返す。
+ *
+ * 達するのは、起動の途中と、起動の前に残りがなかったときである。どちらも、数えるもの(`RunUsage`)が `RunFailure` で知らせる。
+ * 一時停止と中止(`RunStopped`、`RunPaused`)、利用の上限(`UsageLimitReached`)、ほかの失敗の種類は、これまでどおり、そのまま投げる。
+ * 主のセッションに役割の上限はないので、役割の上限(`SessionCapReached`)は受けない。
+ *
+ * @param ask 書かせる起動。
+ * @returns 起動の結果か、達した上限。
+ */
+export async function answerPrText<T>(
+  ask: () => Promise<T>,
+): Promise<
+  | { readonly kind: "answered"; readonly outcome: T }
+  | { readonly kind: "limited"; readonly limit: PrTextLimit }
+> {
+  try {
+    return { kind: "answered", outcome: await ask() };
+  } catch (error) {
+    if (error instanceof RunFailure) {
+      switch (error.kind) {
+        case "budget_exceeded":
+        case "time_exceeded":
+          return { kind: "limited", limit: error.kind };
+      }
+    }
+    throw error;
+  }
+}
+
+// 上限に達したときの、本文の先頭の断り。PR を読む人に、文をエージェントが書いたのではないと伝える。
+const STAND_IN_LIMIT_LABELS: Readonly<Record<PrTextLimit, string>> = {
+  budget_exceeded: "金額",
+  time_exceeded: "時間",
+};
+
+// 上限に達した実行に残す、決まった文。エージェントの文は含めない。
+const PR_TEXT_LIMIT_NOTES: Readonly<Record<PrTextLimit, string>> = {
+  budget_exceeded:
+    "the pull request text was not written because the run used up the budget",
+  time_exceeded:
+    "the pull request text was not written because the run used up the time limit",
+};
+
+/**
+ * PR の文を書く段が上限に達したときの、代わりの本文を作る。
+ *
+ * 先頭に、上限に達したことと、題と本文の出どころを書く。その後に、作業の最後の文を置く。
+ * 作業の最後の文は、主のセッションの `work` が最後に完了したときの文である。直しの後なら、直しの文になる。
+ * 最後の文は、長さの上限で切り、開いたままのフェンスを閉じる(`limitBody`)。残っていなければ(再開した実行など)、残っていないと書く。
+ * エージェントの文なので、決まった形の本文と同じく、走査と閉じる語の無効化を通す(`newTarget`)。
+ * `withoutMessage` が真なら、文を置かず、走査に引っかかったため省いたと書く。引っかかった文の中身は書かない。
+ *
+ * @param context 実装の実行。
+ * @param limit 達した上限。
+ * @param withoutMessage 作業の最後の文を省くなら true。
+ * @returns 代わりの本文。
+ */
+export function standInBody(
+  context: RunContext,
+  limit: PrTextLimit,
+  withoutMessage: boolean,
+): string {
+  const message = context.lastMessage.current?.trim() ?? "";
+  const head = `> この題と本文は、PR の文を書く段が${STAND_IN_LIMIT_LABELS[limit]}の上限に達したため、ファクトリーが代わりに置いた文です。`;
+  if (withoutMessage && message !== "") {
+    return `${head}\n> 題は作業項目の題です。作業の最後の文は、秘密の値の走査に引っかかったため、省きました。`;
+  }
+  return message === ""
+    ? `${head}\n> 題は作業項目の題です。作業の最後の文は残っていません。`
+    : `${head}\n> 題は作業項目の題で、本文は作業の最後の文です。\n\n${limitBody(message)}`;
 }
 
 // `default_branch` を足す前に準備した実行は、PR の向き先を知らない。PR を作るのにネットワークを使うので、ここで複製を最新にして読む。
@@ -840,11 +971,13 @@ export function factoryRecord(
     workTreeOwnerId(context.run),
   );
   const gateLines = gateReviewLines(context);
+  const missingReviewLines = prePrReviewMissingLines(context, verified.head);
   return [
     "<details>",
     `<summary>${summary}</summary>`,
     ...(risk === undefined ? [] : [riskLine(risk)]),
     ...gateLines,
+    ...missingReviewLines,
     ...(notice === undefined ? [] : [proseNoticeLine(notice)]),
     "#### 人の確認が要る変更",
     bullets([
@@ -997,6 +1130,31 @@ function riskLine(risk: RiskAssessment): string {
   return risk.reasons.length === 0
     ? label
     : `${label}（${risk.reasons.map(riskReasonLabel).join("、")}）`;
+}
+
+// 見送った PR 前のレビューの、記録に書く理由。金額か時間の残りが、レビューと PR の文の予備に足りなかったときだけである。
+// 差分が空のときの見送りは、レビューするものがないので、書かない。
+const PRE_PR_REVIEW_SHORT_LABELS: Readonly<
+  Partial<Record<PrePrReviewSkipReason, string>>
+> = {
+  budget_short: "実行の金額の残りが足りなかったため",
+  time_short: "実行の時間の残りが足りなかったため",
+};
+
+// 記録の行。PR 前のレビューを行うはずだったのに、残りが足りず、行わなかったこと。
+// 行うはずだったかは、そのコミットに残した見送りの記録で決める(`reviewBeforePullRequest`)。レビューした実行と、レビューの対象でない実行には、記録がないか、見送りでないので、書かない。
+// 残りが足りない実行は、PR の文も、代わりの文になりうる(`writePrText`)。読む人が、検証した変更を、レビューなしで読むと分かるようにする。
+function prePrReviewMissingLines(context: RunContext, head: string): string[] {
+  const skipped = context.deps.prePrReviews
+    .listByRun(context.run.id)
+    .find((review) => review.headSha === head && review.outcome === "skipped");
+  const label =
+    skipped?.outcome === "skipped"
+      ? PRE_PR_REVIEW_SHORT_LABELS[skipped.reason]
+      : undefined;
+  return label === undefined
+    ? []
+    : [`PR 前のレビュー: 行っていません（${label}）`];
 }
 
 // 記録の行。実装の前に、人が要件か設計を承認したこと。文書ごとに、やり直した回数があれば、添える。
