@@ -98,6 +98,16 @@ describe("outputTail", () => {
     expect(outputTail(output)).toBe("... 2 earlier lines omitted\nend");
   });
 
+  test("starts at the first kept line when the cut falls on a line head", () => {
+    // 切る位置の直前が改行なので、最初に見つける行の頭が、切る位置そのものになる。
+    const lines = "b".repeat(99);
+    const output = `${"a".repeat(9)}\n${`${lines}\n`.repeat(40)}`;
+
+    expect(outputTail(output)).toBe(
+      `... 2 earlier lines omitted\n${output.slice(110)}`,
+    );
+  });
+
   test("cuts a last line longer than the limit by characters and says so", () => {
     const output = `HEAD${"x".repeat(5000)}TAIL`;
     const tail = outputTail(output);

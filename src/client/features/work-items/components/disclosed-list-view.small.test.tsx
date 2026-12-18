@@ -4,9 +4,8 @@ import { renderToStaticMarkup } from "react-dom/server";
 
 import {
   DISCLOSED_LIST_LABEL,
-  DisclosedList,
   DisclosedListView,
-} from "@/client/features/work-items/components/disclosed-list";
+} from "@/client/features/work-items/components/disclosed-list-view";
 
 function view(open: boolean): string {
   return renderToStaticMarkup(
@@ -54,20 +53,5 @@ describe("DisclosedListView", () => {
 
   test("shows the list while open", () => {
     expect(view(true)).toContain("src/a.ts");
-  });
-});
-
-describe("DisclosedList", () => {
-  test("starts closed", () => {
-    const html = renderToStaticMarkup(
-      <DisclosedList lead={<span>3件</span>}>
-        <p>src/a.ts</p>
-      </DisclosedList>,
-    );
-
-    expect([
-      html.includes('aria-expanded="false"'),
-      html.includes("src/a.ts"),
-    ]).toEqual([true, false]);
   });
 });

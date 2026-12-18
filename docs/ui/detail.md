@@ -608,7 +608,9 @@
       - 開く先の要素は、閉じている間も残す（`aria-controls`）
     - 開くと、並びは、上限まで並べ、超えた分は「ほか N 件」とする
     - 開いたかは、画面を読み直したあと、残さない
-    - 部品は、`src/client/features/work-items/components/disclosed-list.tsx` である
+    - 部品は、次にある
+      - 見た目は、`src/client/features/work-items/components/disclosed-list-view.tsx`
+      - 開閉の状態は、`src/client/features/work-items/components/disclosed-list.tsx`
     - `afkctl show` は、畳まずに、パスをすべて出す
   - 文と並びの SSOT は、`src/shared/input-request-text.ts` である
     - 省く行は、カードだけが選ぶ（`informativeOnly`）

@@ -597,7 +597,7 @@ async function pressStopMessageLink(view: Bun.WebView): Promise<void> {
 // 入力待ちのカードの、閉じた「パスの一覧」のボタンを、上から順にすべて押す。
 // 押すと下の並びが動くので、1つ押すたびに、閉じたボタンを探し直す。見えていないボタンは押せないので、先に見える位置へ運ぶ。
 // 押し終えたら、開いた並びが見えるよう、「変えたファイル」の行を、画面の上の近くへ運ぶ。
-// 文言は、`src/client/features/work-items/components/disclosed-list.tsx` の `DISCLOSED_LIST_LABEL` である。
+// 文言は、`src/client/features/work-items/components/disclosed-list-view.tsx` の `DISCLOSED_LIST_LABEL` である。
 async function openInputPaths(view: Bun.WebView): Promise<void> {
   const selector = 'button[aria-expanded="false"][aria-controls]';
   // ボタンの数より多く、押さない。見つからなくなれば、そこで終わる。
