@@ -83,6 +83,7 @@ export function Attempt({
   onToggle,
   fixLimit,
   itemStatus,
+  stopReasonInBand,
   rereviewPending,
   currentPrUrl,
   originNumber,
@@ -100,6 +101,7 @@ export function Attempt({
   onToggle: (open: boolean) => void;
   fixLimit: number | undefined;
   itemStatus: WorkItemStatus;
+  stopReasonInBand: boolean;
   rereviewPending: "reply" | "relabel" | "fix" | null | undefined;
   currentPrUrl: string | null;
   originNumber: number | null;
@@ -109,7 +111,7 @@ export function Attempt({
 }) {
   const bodyId = useId();
   const pullRequest = attemptPullRequestOf(run, currentPrUrl);
-  const failure = attemptFailureOf(run, newest, itemStatus);
+  const failure = attemptFailureOf(run, newest, itemStatus, stopReasonInBand);
   const expandable = isAttemptExpandable(run, itemKind);
   const continuationNote = continuationNoteOf(run);
   const redoNote = redoNoteOf(run);

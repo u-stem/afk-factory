@@ -1,4 +1,4 @@
-import { CheckIcon, CircleXIcon } from "lucide-react";
+import { CheckIcon, CircleXIcon, MinusIcon } from "lucide-react";
 import { AnimatePresence, m, type Transition } from "motion/react";
 import { useRef } from "react";
 
@@ -108,6 +108,21 @@ function StageMark({
             <StatusIcon status="awaiting_input" className="size-[18px]" />
           </m.span>
         )}
+        {state === "ended" && (
+          <m.span
+            key="ended"
+            className="absolute inset-0 grid place-items-center"
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            transition={fade}
+          >
+            {/* 検証で通らなかった作業の、実装の段階。塗らない丸の中に短い横線を置く。塗ったチェックの成功とも、× の失敗とも見分ける。 */}
+            <span className="grid size-3.5 place-items-center rounded-full border-[1.5px] border-muted-foreground text-muted-foreground">
+              <MinusIcon className="size-2.5" strokeWidth={3.5} />
+            </span>
+          </m.span>
+        )}
         {state === "paused" && (
           <m.span
             key="paused"
@@ -172,6 +187,7 @@ function stageColumns(count: number, connector: string): string {
 // 読み上げで、各段階の状態を伝える。目では印で見分ける。
 const STATE_TEXT: Partial<Record<StageState, string>> = {
   done: "済み",
+  ended: "終えたが検証に通らず",
   failed: "ここで失敗",
   stopped: "ここで止まり",
   paused: "ここで一時停止",
@@ -208,7 +224,10 @@ function StageRow({
       {stages.map((stage, index) => {
         const text = STATE_TEXT[stage.state];
         // 今の段階と、止まった段階の名前を出す。
-        const named = stage.state !== "done" && stage.state !== "upcoming";
+        const named =
+          stage.state !== "done" &&
+          stage.state !== "ended" &&
+          stage.state !== "upcoming";
         return (
           <li
             key={stage.id}
@@ -324,6 +343,7 @@ function StageSummary({
  *
  * 段階が進むと、次の段階への線が左から右へ塗られ、塗りが届いてから印が替わる(終えた段階のチェックが弾み、今の段階の回るアイコンが現れる)。
  * 失敗、止まり、一時停止、中止すると、止まった段階の印が、× の丸、問いの印(入力待ちの状態と同じ)、一時停止、中止の印に替わる。その先の線は塗らない。
+ * 検証で通らずに止まった実行の実装の段階は、塗らない丸と短い横線の印にする(`ended`)。
  * 最初の描画と読み直しでは、今の状態のまま描き、動かさない。
  */
 export function RunProgress({ progress }: { progress: StageProgress }) {

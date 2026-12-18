@@ -13,6 +13,7 @@ import {
   attemptText,
   AUDIT_CLEAN_DONE_TEXT,
   AUDIT_RECORDED_DONE_TEXT,
+  bandShowsStopReason,
   changeRequestWaitText,
   confidenceLabelText,
   doneReasonText,
@@ -1738,6 +1739,167 @@ describe("an item that waits for input", () => {
       ).toBe("リポジトリに push できません");
     },
   );
+
+  describe("when the fix limit was reached", () => {
+    const REACHED = { ...STOPPED, fixCount: 2 } as const;
+    const bandOfStop = (
+      run: WorkItemRunSummary,
+      fixLimit: number | undefined,
+      inputState: "unanswered" | "queued" = "unanswered",
+    ) =>
+      stallBandTextOf(
+        { ...item("awaiting_input", { run, inputState }), fixLimit },
+        NOW_MS,
+      );
+
+    test("says in the band that the limit was reached after the checks failed", () => {
+      expect(bandOfStop(REACHED, 2)).toBe(
+        "検証が通りませんでした。直しの上限（2回）に達しました",
+      );
+    });
+
+    test("says in the band that the limit was reached after a missing trailer", () => {
+      expect(
+        bandOfStop({ ...REACHED, failureKind: "missing_trailer" }, 2),
+      ).toBe(
+        "Co-Authored-By の行がないコミットが残りました。直しの上限（2回）に達しました",
+      );
+    });
+
+    test("says in the band that no fix was started for want of budget", () => {
+      expect(
+        stallBandTextOf(
+          {
+            ...item("awaiting_input", {
+              run: { ...STOPPED, fixCount: 1 },
+              inputState: "unanswered",
+            }),
+            fixLimit: 2,
+            fixNotStarted: true,
+          },
+          NOW_MS,
+        ),
+      ).toBe(
+        "検証が通りませんでした。残りの金額が足りず直しを始められませんでした",
+      );
+    });
+
+    test("says the budget and not the limit when both could be said", () => {
+      expect(
+        stallBandTextOf(
+          {
+            ...item("awaiting_input", {
+              run: REACHED,
+              inputState: "unanswered",
+            }),
+            fixLimit: 2,
+            fixNotStarted: true,
+          },
+          NOW_MS,
+        ),
+      ).toContain("残りの金額が足りず");
+    });
+
+    test("keeps the text of a stop that does not go through the fix rounds when no fix was started", () => {
+      expect(
+        stallBandTextOf(
+          {
+            ...item("awaiting_input", {
+              run: { ...REACHED, failureKind: "budget_exceeded" },
+              inputState: "unanswered",
+            }),
+            fixNotStarted: true,
+          },
+          NOW_MS,
+        ),
+      ).toBe("金額の上限に達しました");
+    });
+
+    test("keeps the short text in the row", () => {
+      expect(
+        rowNoteOf(
+          {
+            ...item("awaiting_input", {
+              run: REACHED,
+              inputState: "unanswered",
+            }),
+          },
+          2,
+          NOW_MS,
+        ),
+      ).toEqual({ kind: "text", text: "検証が通りませんでした" });
+    });
+
+    test("keeps the short text in the band while fixes are left", () => {
+      expect(bandOfStop({ ...STOPPED, fixCount: 1 }, 2)).toBe(
+        "検証が通りませんでした",
+      );
+    });
+
+    test("keeps the short text in the band when the limit is not known", () => {
+      expect(bandOfStop(REACHED, undefined)).toBe("検証が通りませんでした");
+    });
+
+    test("keeps the text of a stop that does not go through the fix rounds", () => {
+      expect(
+        bandOfStop({ ...REACHED, failureKind: "budget_exceeded" }, 2),
+      ).toBe("金額の上限に達しました");
+    });
+
+    test("tells the band about the queue after the answer", () => {
+      expect(bandOfStop(REACHED, 2, "queued")).toBe(
+        "実行の枠が空いたら続きを始めます",
+      );
+    });
+  });
+
+  describe("bandShowsStopReason", () => {
+    test("is true while nobody answered", () => {
+      expect(
+        bandShowsStopReason(
+          item("awaiting_input", { run: STOPPED, inputState: "unanswered" }),
+        ),
+      ).toBe(true);
+    });
+
+    test("is true when no stop is open", () => {
+      expect(
+        bandShowsStopReason(
+          item("awaiting_input", { run: STOPPED, inputState: null }),
+        ),
+      ).toBe(true);
+    });
+
+    test("is false after the answer, when the band tells about the queue", () => {
+      expect(
+        bandShowsStopReason(
+          item("awaiting_input", { run: STOPPED, inputState: "queued" }),
+        ),
+      ).toBe(false);
+    });
+
+    test("is false when the repository reason takes the band", () => {
+      expect(
+        bandShowsStopReason(
+          item("awaiting_input", {
+            run: STOPPED,
+            inputState: "unanswered",
+            startBlocker: "no_push",
+          }),
+        ),
+      ).toBe(false);
+    });
+
+    test("is false without a run", () => {
+      expect(
+        bandShowsStopReason(item("awaiting_input", { inputState: null })),
+      ).toBe(false);
+    });
+
+    test("is false for an item that failed, whose band does not say the fix sentence", () => {
+      expect(bandShowsStopReason(item("failed", { run: STOPPED }))).toBe(false);
+    });
+  });
 
   test("is a stall reason for the page to open on the runs tab, also after the answer", () => {
     expect(

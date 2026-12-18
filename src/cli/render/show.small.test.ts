@@ -2790,7 +2790,7 @@ describe("renderDetail", () => {
         "  通らなかった検証    lint",
         "  直した回数          2回（上限2回）",
         "  動いていた時間      12分",
-        "  費用                $0.76",
+        "  費用                $0.76（上限 $10.00）",
         "  変えたファイル      3件（+120 −14）",
       ]);
     });
@@ -2853,6 +2853,17 @@ describe("renderDetail", () => {
       const lines = show(waiting(), [STOPPED], [], PLAIN);
 
       expect(sectionOf(lines)).toContain("  続けるには: afkctl continue 16");
+    });
+
+    test("says what continuing does, in lines of one sentence", () => {
+      const lines = show(waiting(), [STOPPED], [], PLAIN);
+
+      expect(sectionOf(lines)).toEqual(
+        expect.arrayContaining([
+          "  新しいセッションで今のブランチの続きから始めます。",
+          "  時間と金額と直しの回数は数え直します。",
+        ]),
+      );
     });
 
     test("tells the command to complete without a change for a stop that left the work untouched", () => {
@@ -2964,6 +2975,30 @@ describe("renderDetail", () => {
 
       expect(sectionOf(lines)).toContain(
         "                      - 依存の定義を変えた: package.json",
+      );
+    });
+
+    test("gives the number of the flag's paths that were left out after its paths", () => {
+      const lines = show(
+        waiting({
+          facts: {
+            ...INPUT_FACTS,
+            reviewFlags: [
+              {
+                reason: "依存の定義を変えた",
+                paths: ["package.json"],
+                omitted: 3,
+              },
+            ],
+          },
+        }),
+        [STOPPED],
+        [],
+        PLAIN,
+      );
+
+      expect(sectionOf(lines)).toContain(
+        "                      - 依存の定義を変えた: package.json、ほか3件",
       );
     });
 

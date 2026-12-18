@@ -527,6 +527,34 @@ describe("nextSession", () => {
     },
   );
 
+  test("costs the sample that waits for input a sum close to the budget", () => {
+    const prompt = `Implement.\n\n<work-item-title-n1>\n${STOP_ITEMS.awaitingInput.title}\n</work-item-title-n1>`;
+    const first = nextSession(undefined, {
+      resume: null,
+      jsonSchema: null,
+      prompt,
+    });
+    const second = nextSession(first, {
+      resume: "s",
+      jsonSchema: null,
+      prompt: "Fix.",
+    });
+
+    expect(
+      nextSession(second, { resume: "s", jsonSchema: null, prompt: "Fix." })
+        .costUsd,
+    ).toBeCloseTo(9.4, 10);
+  });
+
+  test("costs the sample that cannot pay for a fix almost the whole budget in the first call", () => {
+    const prompt = `Implement.\n\n<work-item-title-n1>\n${STOP_ITEMS.checksRepeat.title}\n</work-item-title-n1>`;
+
+    expect(
+      nextSession(undefined, { resume: null, jsonSchema: null, prompt })
+        .costUsd,
+    ).toBeCloseTo(9.4, 10);
+  });
+
   test("counts the calls of the session", () => {
     const first = nextSession(undefined, {
       resume: null,

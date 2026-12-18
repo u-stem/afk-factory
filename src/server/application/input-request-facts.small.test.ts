@@ -161,6 +161,7 @@ function setUp(options: Options = {}) {
   const gather = (
     run: Run = RUN,
     kind: Parameters<typeof gatherFacts>[3] = "checks_failed",
+    fixNotStarted = false,
   ) =>
     gatherFacts(
       {
@@ -198,9 +199,12 @@ function setUp(options: Options = {}) {
       { worktree: WORKTREE, base: BASE },
       kind,
       "product-1",
+      { budgetUsd: BUDGET_USD, fixNotStarted },
     );
   return { gather, calls };
 }
+
+const BUDGET_USD = 10;
 
 describe("gatherFacts", () => {
   test("gives the numbers of the run that the factory counted", async () => {
@@ -213,6 +217,34 @@ describe("gatherFacts", () => {
       activeMs: 12 * 60_000,
       costUsd: 0.756,
     });
+  });
+
+  test("gives the budget limit that the caller read", async () => {
+    const { gather } = setUp();
+
+    expect((await gather()).budgetUsd).toBe(BUDGET_USD);
+  });
+
+  test("gives whether no fix was started for want of budget", async () => {
+    const { gather } = setUp();
+
+    expect((await gather(RUN, "checks_failed", true)).fixNotStarted).toBe(true);
+  });
+
+  test("says the budget is low when what is left cannot pay for a fix", async () => {
+    const { gather } = setUp();
+
+    expect(
+      (await gather({ ...RUN, costUsd: BUDGET_USD - 1.4 })).budgetLow,
+    ).toBe(true);
+  });
+
+  test("says the budget is not low when what is left can pay for a fix", async () => {
+    const { gather } = setUp();
+
+    expect(
+      (await gather({ ...RUN, costUsd: BUDGET_USD - 1.5 })).budgetLow,
+    ).toBe(false);
   });
 
   test("gives the head of the branch", async () => {
@@ -356,7 +388,11 @@ describe("gatherFacts", () => {
     const { gather } = setUp({ diff: [entry("package.json")] });
 
     expect((await gather()).reviewFlags).toEqual([
-      { reason: "依存の宣言かロックファイルを変えた", paths: ["package.json"] },
+      {
+        reason: "依存の宣言かロックファイルを変えた",
+        paths: ["package.json"],
+        omitted: 0,
+      },
     ]);
   });
 
@@ -370,6 +406,7 @@ describe("gatherFacts", () => {
       {
         reason: "既存のテストのファイルの行を書き換えたか消した",
         paths: ["src/a.test.ts"],
+        omitted: 0,
       },
     ]);
   });
@@ -403,6 +440,7 @@ describe("gatherFacts", () => {
       {
         reason: "テストのファイルを読めず、飛ばす書き方を確かめていない",
         paths: ["src/a.test.ts"],
+        omitted: 0,
       },
     ]);
   });
@@ -474,10 +512,33 @@ describe("gatherFacts", () => {
     );
     const { gather } = setUp({ diff });
 
-    expect((await gather()).reviewFlags?.[0]?.paths.slice(-2)).toEqual([
-      `.github/workflows/w${INPUT_REQUEST_LIMITS.paths - 1}.yml`,
-      "ほか5件",
-    ]);
+    expect((await gather()).reviewFlags?.[0]?.paths).toHaveLength(
+      INPUT_REQUEST_LIMITS.paths,
+    );
+  });
+
+  test("keeps the number of the paths of a flag that were left out in a field of its own", async () => {
+    const diff = Array.from(
+      { length: INPUT_REQUEST_LIMITS.paths + 5 },
+      (_, index) => entry(`.github/workflows/w${index}.yml`),
+    );
+    const { gather } = setUp({ diff });
+
+    expect((await gather()).reviewFlags?.[0]?.omitted).toBe(5);
+  });
+
+  test("keeps no line about the left out paths among the paths of a flag", async () => {
+    const diff = Array.from(
+      { length: INPUT_REQUEST_LIMITS.paths + 5 },
+      (_, index) => entry(`.github/workflows/w${index}.yml`),
+    );
+    const { gather } = setUp({ diff });
+
+    expect(
+      (await gather()).reviewFlags?.[0]?.paths.some((path) =>
+        path.startsWith("ほか"),
+      ),
+    ).toBe(false);
   });
 
   test("reads the messages of the commits from the commit that the run started from to the head", async () => {
@@ -498,6 +559,7 @@ describe("gatherFacts", () => {
         reason:
           "コミットのメッセージに閉じる語があり、マージすると Issue か PR が閉じる",
         paths: ["#12", "acme/api#3"],
+        omitted: 0,
       },
     ]);
   });

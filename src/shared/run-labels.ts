@@ -553,6 +553,49 @@ export type CancelReasonField = {
 };
 
 /**
+ * 直しをめぐる、入力待ちの帯の事実。詳細の知らせの帯だけが読む。
+ *
+ * - `fixLimit`: 直しの上限。ファクトリーの状態から取る。読めていなければ、省くか undefined
+ * - `fixNotStarted`: 残りの金額が足りず、直しを始めずに止まったか。開いた止まりの事実から取る。省けば false
+ */
+export type FixStopField = {
+  readonly fixLimit?: number | undefined;
+  readonly fixNotStarted?: boolean | undefined;
+};
+
+// 直しの回を通る失敗の種類。止まった理由の文の後ろに、直しをめぐる文を足す。
+const FIX_ROUND_KINDS: ReadonlySet<FailureKind | null> = new Set([
+  "checks_failed",
+  "missing_trailer",
+]);
+
+/**
+ * 直しをめぐる止まりで、理由の文の後ろに足す文を決める。
+ *
+ * 検証が通らなかったか、コミットの末尾の行が欠けたまま止まった実行だけが、足す。
+ * - 残りの金額が足りず、直しを始めなかった止まり: 「残りの金額が足りず直しを始められませんでした」
+ * - 直した回数が上限に達した止まり: 「直しの上限（2回）に達しました」。回数は、数える直しの回数である(整形だけの直しは数えない)
+ *
+ * 前の文を先に決める。両方に当たることはない(直しを始めるかは、上限を見た後に、金額を見るため)。
+ * 上限が読めていないときは、2つ目は足さない。一覧の行と通知は、短い理由の文のままである。
+ *
+ * @param run 止まった実行の失敗の種類と、直した回数。
+ * @param stop 直しの上限と、直しを始めなかったか。
+ * @returns 理由の文に続ける文(「。」から始まる)。足さないときは空の文字列。
+ */
+function fixStopText(
+  run: Pick<WorkItemRunSummary, "failureKind" | "fixCount">,
+  stop: FixStopField,
+): string {
+  if (!FIX_ROUND_KINDS.has(run.failureKind)) return "";
+  if (stop.fixNotStarted === true) {
+    return "。残りの金額が足りず直しを始められませんでした";
+  }
+  if (stop.fixLimit === undefined || run.fixCount < stop.fixLimit) return "";
+  return `。直しの上限（${stop.fixLimit}回）に達しました`;
+}
+
+/**
  * マージのコミットの CI を待つ項目の、人に知らせる問題。一覧の行と詳細が持つ。
  * `ci_failed` は CI の失敗、`ci_pending` は終わらないまま長さが過ぎたこと。待っている間と、待つ項目でない項目は、null か省く。
  */
@@ -782,16 +825,44 @@ export function rereviewPendingText(
   }
 }
 
+// 入力待ちの項目の文が、何を言うか。リポジトリを使えない理由が先、次に、答えた後の続きの待ち、次に、止まった実行の理由。
+// 文を決める関数(`stallReasonText`)と、帯が止まった理由を言うかの答え(`bandShowsStopReason`)が、同じ決め方を使う。
+function awaitingInputPart(
+  item: Pick<WorkItemSummary, "status" | "run" | "startBlocker" | "inputState">,
+): "blocked" | "queued" | "reason" | "none" {
+  if (startBlockerText(item) !== undefined) return "blocked";
+  if (item.inputState === "queued") return "queued";
+  return item.run === null || item.run.failureKind === null ? "none" : "reason";
+}
+
+/**
+ * 詳細の知らせの帯が、入力待ちの止まった理由を言っているか。
+ *
+ * リポジトリを使えない理由と、人が答えた後の続きの待ちが、帯を占めているときは、言っていない。
+ * 失敗の詳細にある、ファクトリーの最初の文(`failureOutput`)を省いてよいかの決めに使う。帯が言うときだけ、同じことを詳細で重ねない。
+ *
+ * @param item 作業項目の状態、今の実行の要約、着手できない理由、入力待ちの止まりの状態。
+ * @returns 入力待ちで、帯が止まった理由(と、直しをめぐる文)を言っていれば true。
+ */
+export function bandShowsStopReason(
+  item: Pick<WorkItemSummary, "status" | "run" | "startBlocker" | "inputState">,
+): boolean {
+  return (
+    item.status === "awaiting_input" && awaitingInputPart(item) === "reason"
+  );
+}
+
 /**
  * 項目が進まない理由の文を決める。一覧の行の2行目と、詳細の知らせの帯に出す。
  *
  * 失敗は失敗の理由、入力待ちは止まった実行の失敗の種類、待機中は着手できない理由、一時停止は一時停止の理由である。
  * 中止は、ファクトリーが決めた理由があるときだけ、その文である(`ISSUE_CLOSED_CANCEL_TEXT`)。利用者が中止した項目は、本人が分かっているので、文を持たない。
  * 入力待ちは、人が答えた後は、続きの枠を待っていることを言う。一覧の行は「続きを待っています」、詳細の帯は「実行の枠が空いたら続きを始めます」と書く(`surface`)。
+ * 入力待ちの帯だけは、直しの上限に達していれば、そのことを理由の文に続ける(`fixStopText`)。一覧の行と通知は、短いままである。
  * 一時停止と入力待ちでも、リポジトリを使えずに再開か続きができなければ、その理由を先に出す。それぞれの理由より、進まない理由として強いため。
  * 利用者が止めた一時停止は、「再開」を押すまで理由を出さない(`pauseText`)。
  *
- * @param item 作業項目の状態、今の実行の要約、着手できない理由、入力待ちの止まりの状態。
+ * @param item 作業項目の状態、今の実行の要約、着手できない理由、入力待ちの止まりの状態、直しの上限(帯だけが読む)。
  * @param now 今の時刻(エポックからのミリ秒)。一時停止の解除の時刻を書くのに使う。
  * @param timeZone 時刻を書く時間帯(IANA の名前)。省くと、表示する場所の時間帯。
  * @param surface 文を出す場所。答えた後の入力待ちの文だけが、場所で変わる。省くと、一覧の行。
@@ -803,7 +874,8 @@ export function stallReasonText(
     "status" | "run" | "startBlocker" | "inputState"
   > &
     CancelReasonField &
-    PostMergeProblemField,
+    PostMergeProblemField &
+    FixStopField,
   now: number,
   timeZone?: string,
   surface: "row" | "band" = "row",
@@ -815,14 +887,17 @@ export function stallReasonText(
         ? undefined
         : failureText({ failureKind: run.failureKind, phase: run.phase });
     case "awaiting_input": {
-      const blocked = startBlockerText(item);
-      if (blocked !== undefined) return blocked;
-      if (item.inputState === "queued") {
+      const part = awaitingInputPart(item);
+      if (part === "blocked") return startBlockerText(item);
+      if (part === "queued") {
         return surface === "band" ? INPUT_QUEUED_BAND : INPUT_QUEUED_ROW;
       }
-      return run === null || run.failureKind === null
-        ? undefined
-        : failureText({ failureKind: run.failureKind, phase: run.phase });
+      if (run === null || run.failureKind === null) return undefined;
+      const reason = failureText({
+        failureKind: run.failureKind,
+        phase: run.phase,
+      });
+      return surface === "band" ? `${reason}${fixStopText(run, item)}` : reason;
     }
     case "paused": {
       const blocked = startBlockerText(item);
@@ -874,7 +949,8 @@ export function stallBandTextOf(
     "status" | "run" | "startBlocker" | "changeRequestQueued" | "inputState"
   > &
     CancelReasonField &
-    PostMergeProblemField & {
+    PostMergeProblemField &
+    FixStopField & {
       readonly changeRequestWait?: ChangeRequestWait | undefined;
     },
   now: number,

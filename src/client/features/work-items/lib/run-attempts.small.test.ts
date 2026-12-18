@@ -488,6 +488,39 @@ describe("attemptFailureOf", () => {
     );
   });
 
+  describe("the sentence of the factory in the detail", () => {
+    const SENTENCE =
+      "the fix was not started because only $0.60 of the budget was left (it needs at least $1.50)";
+    const WITH_SENTENCE = {
+      ...FAILED,
+      failureDetail: `${SENTENCE}\n\ncheck test failed:\nexpected 1\n`,
+    };
+
+    test("is left out of the newest attempt when the band says the same", () => {
+      expect(
+        attemptFailureOf(WITH_SENTENCE, true, "awaiting_input", true)?.output,
+      ).toEqual({ output: "expected 1\n" });
+    });
+
+    test("stays in an earlier attempt, which the band does not say", () => {
+      expect(
+        attemptFailureOf(WITH_SENTENCE, false, "awaiting_input", true)?.output,
+      ).toEqual({ output: WITH_SENTENCE.failureDetail });
+    });
+
+    test("stays in the newest attempt of an item that failed, which the band does not say", () => {
+      expect(
+        attemptFailureOf(WITH_SENTENCE, true, "failed", false)?.output,
+      ).toEqual({ output: WITH_SENTENCE.failureDetail });
+    });
+
+    test("stays when the band says something else", () => {
+      expect(
+        attemptFailureOf(WITH_SENTENCE, true, "awaiting_input", false)?.output,
+      ).toEqual({ output: WITH_SENTENCE.failureDetail });
+    });
+  });
+
   test("has no reason without a failure kind", () => {
     expect(
       attemptFailureOf(

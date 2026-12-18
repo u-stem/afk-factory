@@ -11,6 +11,7 @@ import { ciFilePaths } from "@/server/application/run-work-item-publish";
 import { MAX_FIXES } from "@/server/application/run-work-item-verify";
 import { scanTestFiles } from "@/server/application/scan-test-files";
 import { CONFIG_PATH } from "@/server/domain/config-rules";
+import { FIX_LIMITS } from "@/server/domain/fix-limits";
 import {
   INPUT_REQUEST_LIMITS,
   type InputRequestFacts,
@@ -93,13 +94,11 @@ async function flagsOf(
     );
     return flags.map((flag) => {
       const limited = limitedPaths(flag.paths);
+      // 上限で省いた分は、数だけを、別の欄に残す。パスの並びには混ぜない。
       return {
         reason: flag.reason,
-        // 上限で省いた分は、数だけを、最後の1つとして残す。
-        paths:
-          limited.omitted === 0
-            ? limited.paths
-            : [...limited.paths, `ほか${limited.omitted}件`],
+        paths: limited.paths,
+        omitted: limited.omitted,
       };
     });
   });
@@ -114,13 +113,14 @@ async function flagsOf(
  * 人の確認が要る変更の印は、着手のコミットの設定の `protectedPaths` と、CI のファイルと、コミットのメッセージの閉じる語から決める(公開のときと同じ決め方)。
  * 印の範囲は、止まった実行の、範囲の起点(`workspace.base`)から先頭までである。変わったファイルの範囲と同じである。
  * 人が補足を渡して続けた実行は、前の実行のコミットを範囲に含めないことがある。PR ぜんたいの範囲は、公開のときに読み直す(`publish`)。ここでは、この実行が足した変更だけを見せる。
- * 印に当たるパスと参照が、上限(`INPUT_REQUEST_LIMITS.paths`)を超えたら、省いた数を「ほか N 件」として最後に足す。
+ * 印に当たるパスと参照が、上限(`INPUT_REQUEST_LIMITS.paths`)を超えたら、省いた数を、印ごとの `omitted` に残す。パスの並びには混ぜない。
  *
  * @param deps git と、設定の文面を読む関数と、元の Issue を読む保存先。
  * @param run 止まったときの実行の行。段階、直した回数、動いた時間、費用、通らなかった検証の名前を読む。
  * @param workspace 作業のフォルダと、範囲の起点(着手のコミット)。
  * @param kind 止まった理由。通らなかった検証の名前は、検証が通らなかったときだけ残す。
  * @param productId 作業項目が今使うプロダクトの ID。決まっていなければ null。元の Issue を、PR を作るリポジトリの Issue と見分けるために使う。
+ * @param budget 実行が数えた、1回の実行の金額の上限(米ドル。実行を始めたときに読んだ設定の値)と、残りの金額が足りず直しを始めなかったか。上限は設定で変わるので、実行の行ではなく、止まりに残す。
  * @returns 事実。
  */
 export async function gatherFacts(
@@ -129,6 +129,10 @@ export async function gatherFacts(
   workspace: NonNullable<Workspace>,
   kind: FailureKind,
   productId: string | null,
+  budget: {
+    readonly budgetUsd: number;
+    readonly fixNotStarted: boolean;
+  },
 ): Promise<InputRequestFacts> {
   const { git } = deps;
   const headSha =
@@ -149,6 +153,9 @@ export async function gatherFacts(
     fixLimit: MAX_FIXES,
     activeMs: run.activeMs,
     costUsd: run.costUsd,
+    budgetUsd: budget.budgetUsd,
+    budgetLow: budget.budgetUsd - run.costUsd < FIX_LIMITS.minBudgetUsd,
+    fixNotStarted: budget.fixNotStarted,
     headSha,
     changes: diff === null ? null : changesOf(diff),
     uncommitted:
