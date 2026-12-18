@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import {
   existsSync,
+  mkdirSync,
   mkdtempSync,
   readdirSync,
   readFileSync,
@@ -14,18 +15,23 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 import {
+  canonicalPath,
   DATA_LOCKED_EXIT_CODE,
   holderPathOf,
+  isProcessAlive,
   lockPathOf,
   probeDataLock,
 } from "@/cli/service/data-lock";
 import {
   acquireDatabaseLock,
+  canonicalDatabasePath,
   DATA_LOCKED_EXIT_CODE as SERVER_EXIT_CODE,
   type DatabaseLock,
   holderPathOf as serverHolderPathOf,
+  isProcessAlive as serverIsProcessAlive,
   type LockHolder,
   lockPathOf as serverLockPathOf,
+  lockTargetOf,
   writeHolder,
 } from "@/server/infrastructure/db/database-lock";
 import {
@@ -137,6 +143,107 @@ describe("the copies agree with the server", () => {
       kind: "held",
       holder: { ...HOLDER, port: 23500, tag: "v1.2.3" },
     });
+  });
+});
+
+// 鍵の名前に使う DB の場所の求め方は、サーバーと CLI に、別々に書いてある。同じ入力で、同じ場所になることを確かめる。
+describe("the copy of the path that names the lock agrees with the server", () => {
+  // 入力の場所を作って返す。`dir` の下に、フォルダとリンクを作る。
+  const SETUPS: readonly (readonly [string, () => string])[] = [
+    [
+      "a plain folder",
+      () => {
+        mkdirSync(join(dir, "plain"));
+        return join(dir, "plain", "afk-factory.db");
+      },
+    ],
+    [
+      "a folder that is a symbolic link",
+      () => {
+        mkdirSync(join(dir, "real"));
+        symlinkSync(join(dir, "real"), join(dir, "link"));
+        return join(dir, "link", "afk-factory.db");
+      },
+    ],
+    [
+      "a database file that does not exist yet",
+      () => join(dir, "afk-factory.db"),
+    ],
+    [
+      "a database file that exists",
+      () => {
+        writeFileSync(join(dir, "afk-factory.db"), "");
+        return join(dir, "afk-factory.db");
+      },
+    ],
+    [
+      "a database file that is itself a symbolic link",
+      () => {
+        mkdirSync(join(dir, "real"));
+        writeFileSync(join(dir, "real", "afk-factory.db"), "");
+        symlinkSync(join(dir, "real", "afk-factory.db"), join(dir, "link.db"));
+        return join(dir, "link.db");
+      },
+    ],
+    [
+      "a database file that is a symbolic link to nothing",
+      () => {
+        symlinkSync(join(dir, "nothing.db"), join(dir, "dangling.db"));
+        return join(dir, "dangling.db");
+      },
+    ],
+  ];
+
+  test.each(SETUPS)("resolves %s the same way", (_case, setup) => {
+    const input = setup();
+
+    expect(canonicalPath(input)).toBe(canonicalDatabasePath(input));
+  });
+
+  test("has no lock to look at when the folder does not exist", () => {
+    expect(
+      canonicalPath(join(dir, "missing", "afk-factory.db")),
+    ).toBeUndefined();
+  });
+
+  test("agrees with the server once the server has made the folder", () => {
+    const input = join(dir, "missing", "afk-factory.db");
+    const target = lockTargetOf(input);
+
+    expect(canonicalPath(input)).toBe(target);
+  });
+});
+
+describe("the copy of the check for a living process agrees with the server", () => {
+  async function exitedPid(): Promise<number> {
+    const child = Bun.spawn([process.execPath, "-e", ""], {
+      stdout: "ignore",
+      stderr: "ignore",
+    });
+    await child.exited;
+    return child.pid;
+  }
+
+  const PIDS: readonly (readonly [string, number])[] = [
+    ["this process", process.pid],
+    ["pid 1, a process of another user", 1],
+    ["zero", 0],
+    ["a negative number", -5],
+    ["a number out of range", 2 ** 31],
+    ["a number that is not an integer", 1.5],
+  ];
+
+  test.each(PIDS)("gives the same answer for %s", (_case, pid) => {
+    expect(isProcessAlive(pid)).toBe(serverIsProcessAlive(pid));
+  });
+
+  test("gives the same answer for a child that has exited", async () => {
+    const pid = await exitedPid();
+
+    expect([isProcessAlive(pid), serverIsProcessAlive(pid)]).toEqual([
+      false,
+      false,
+    ]);
   });
 });
 

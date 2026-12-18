@@ -100,7 +100,7 @@ export type DataLockState =
   | { readonly kind: "unknown" };
 
 // サーバーの `canonicalDatabasePath` と同じ決め方。親のフォルダがなければ、鍵もないので、undefined。
-function canonicalPath(databasePath: string): string | undefined {
+export function canonicalPath(databasePath: string): string | undefined {
   try {
     return realpathSync(databasePath);
   } catch {
@@ -114,7 +114,7 @@ function canonicalPath(databasePath: string): string | undefined {
 }
 
 // サーバーの `isProcessAlive` の写し。権限がなくて信号を送れないとき(EPERM)は、生きているものとする。
-function isProcessAlive(pid: number): boolean {
+export function isProcessAlive(pid: number): boolean {
   try {
     process.kill(pid, 0);
     return true;

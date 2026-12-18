@@ -406,6 +406,15 @@ describe("acquireDatabaseLock", () => {
     );
   });
 
+  test("tells that the lock file cannot be used when the folder of the database cannot be made", () => {
+    const notFolder = join(dir, "not-a-folder");
+    writeFileSync(notFolder, "");
+
+    expect(() => acquireDatabaseLock({}, join(notFolder, "a", "x.db"))).toThrow(
+      `The lock file cannot be used: ${join(notFolder, "a", "x.db")}.lock. If no server is running, delete it and ${join(notFolder, "a", "x.db")}.lock.json.`,
+    );
+  });
+
   test("creates the folder of the database", () => {
     const nested = join(dir, "a", "b", "afk-factory.db");
     const result = acquireDatabaseLock({}, nested);
@@ -723,15 +732,15 @@ describe("writing the holder file", () => {
 // 不変条件: このプロセスの中で、鍵のファイルを開くのは、SQLite の接続だけである。
 // Linux のロックは、プロセスとファイルごとの POSIX の助言ロックで、同じプロセスのどの記述子を閉じても外れる。
 // SQLite は、自分の記述子を守る。生の記述子は、守られない。
-// macOS の SQLite は `flock` を使うので、別の記述子を閉じても、ロックは残る。
-// 下のテストは、どちらの動きも、プラットフォームごとに、そのまま確かめる。どちらも飛ばさない。
+// 観察した動き: Linux では、生の記述子を閉じると、鍵が外れた。macOS(APFS)では、鍵が残った。macOS の理由は、確かめていない。
+// 下のテストは、観察した動きを、プラットフォームごとに、そのまま確かめる。どちらも飛ばさない。
 const RAW_CLOSE_DROPS_THE_LOCK = process.platform === "linux";
 
 describe("the lock after this process opened and closed the lock file again", () => {
   test(
     RAW_CLOSE_DROPS_THE_LOCK
       ? "is dropped by closing a raw file descriptor on Linux, which is why only SQLite may open the lock file"
-      : "survives closing a raw file descriptor on this platform, although it would not on Linux",
+      : "survives closing a raw file descriptor on this platform, although it does not on Linux",
     async () => {
       take(databasePath);
       closeSync(openSync(lockPathOf(databasePath), "r"));

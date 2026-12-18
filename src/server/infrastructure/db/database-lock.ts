@@ -18,12 +18,14 @@
  * 不変条件: このプロセスの中で、`<DB>.lock` を開くのは、SQLite の接続だけである。
  * `node:fs` の `openSync` など、記述子を開く関数に、鍵のファイルの場所を渡してはならない。
  * 渡してよいのは、記述子を開かない `chmodSync` だけである。
- * - Linux: ロックは、プロセスとファイルごとの POSIX の助言ロック(fcntl)である。
- *   同じプロセスの、どの記述子を閉じても、そのファイルのロックがすべて外れる。
- *   SQLite は、自分が開いた記述子の close を、ロックが残る間は遅らせて守る。生の記述子は、守られない。
- * - macOS: SQLite は `flock` を使う。ロックは、開いたファイルの記述(open file description)ごとなので、
- *   別の記述子を閉じても外れない。手元で起きないからといって、守らなくてよいわけではない。
- * `database-lock.medium.test.ts` が、プラットフォームごとの動きを確かめ、モジュールの中身に、記述子を開く関数がないことを見る。
+ * 観察した動き(原因は確かめていない。このコードは、どちらにも頼らない)。
+ * - Linux(CI): 生の記述子を開いて閉じると、同じプロセスが持つ鍵が外れた。
+ *   POSIX の助言ロックは、同じプロセスのどの記述子を閉じても、そのファイルのロックがすべて外れる決まりである。
+ *   SQLite の接続を開いて閉じても、外れなかった。
+ * - macOS(Bun 1.4.5 の SQLite 3.54.0、APFS): 生の記述子を開いて閉じても、鍵は残った。
+ *   理由は、確かめていない。手元で起きないことは、守らなくてよい理由にならない。
+ * `database-lock.medium.test.ts` が、プラットフォームごとの観察をそのまま確かめ、
+ * モジュールの中身に、記述子を開く関数がないことを見る。
  * 鍵のファイルは、SQLite が作る。権限は、作った直後に `chmodSync` で 0600 にする。
  * ファイルは1ページ分の中身だけで、秘密を含まない。その間に読まれても困らない。
  */
@@ -141,7 +143,7 @@ export function heldMessage(
 // 鍵の名前に使う、DB の場所。親のフォルダの実体と、DB 自身のリンクをたどった先を返す。
 // 同じ DB を別の綴り(シンボリックリンク、`/tmp` と `/private/tmp`)で指しても、同じ鍵になるようにするため。
 // 親のフォルダは、呼び出し側が先に作る。
-function canonicalDatabasePath(databasePath: string): string {
+export function canonicalDatabasePath(databasePath: string): string {
   try {
     return realpathSync(databasePath);
   } catch {
@@ -158,7 +160,7 @@ function canonicalDatabasePath(databasePath: string): string {
  * @param databasePath `resolveDatabasePath` が決めた DB の場所。`:memory:` は渡さない。
  * @returns 実体をたどった、DB の場所。
  */
-function lockTargetOf(databasePath: string): string {
+export function lockTargetOf(databasePath: string): string {
   mkdirSync(dirname(databasePath), { recursive: true, mode: 0o700 });
   return canonicalDatabasePath(databasePath);
 }
@@ -431,7 +433,7 @@ export type AcquireResult = TakeResult | { readonly kind: "in-memory" };
  * @param databasePath `resolveDatabasePath` が決めた DB の場所。
  * @param options 取り直しの回数と待ち方。テストが差し替える。
  * @throws {DatabasePathChangedError} 評価し直しの間に、DB の場所が変わったとき。
- * @throws {LockFileUnusableError} 鍵のファイルを使えないとき。
+ * @throws {LockFileUnusableError} 鍵のファイルを使えないとき。DB のフォルダを作れないときも含む。
  */
 export function acquireDatabaseLock(
   host: object,
@@ -440,7 +442,13 @@ export function acquireDatabaseLock(
 ): AcquireResult {
   if (databasePath === IN_MEMORY) return { kind: "in-memory" };
   const stored: unknown = Reflect.get(host, LOCK_SLOT);
-  const target = lockTargetOf(databasePath);
+  // フォルダを作れないとき、たどれないとき(親がフォルダでない、権限がない)も、鍵のファイルを使えないものとして伝える。
+  let target: string;
+  try {
+    target = lockTargetOf(databasePath);
+  } catch (error) {
+    throw new LockFileUnusableError(lockPathOf(databasePath), { cause: error });
+  }
   if (isDatabaseLock(stored)) {
     if (stored.databasePath !== target) {
       throw new DatabasePathChangedError(
