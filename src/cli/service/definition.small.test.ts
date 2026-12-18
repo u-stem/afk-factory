@@ -2,6 +2,7 @@ import { describe, expect, test } from "bun:test";
 
 import {
   DEFAULT_PORT,
+  FACTORY_PORTS,
   locationsOf,
   parsePort,
   planEnvironment,
@@ -203,6 +204,89 @@ describe("planEnvironment", () => {
   );
 });
 
+describe("planEnvironment and the PATH", () => {
+  test("drops empty entries", () => {
+    expect(
+      planEnvironment({ PATH: "/usr/bin::/bin:" }, NONE).environment["PATH"],
+    ).toBe("/usr/bin:/bin");
+  });
+
+  test("drops relative entries", () => {
+    expect(
+      planEnvironment({ PATH: "bin:/usr/bin:./tools:../x" }, NONE).environment[
+        "PATH"
+      ],
+    ).toBe("/usr/bin");
+  });
+
+  test("counts what it dropped", () => {
+    expect(
+      planEnvironment({ PATH: "bin:/usr/bin::/bin" }, NONE).droppedPathEntries,
+    ).toBe(2);
+  });
+
+  test("counts nothing when every entry is absolute", () => {
+    expect(planEnvironment(ENV, NONE).droppedPathEntries).toBe(0);
+  });
+
+  test("gives the cleaned PATH for the tool check", () => {
+    expect(planEnvironment({ PATH: "bin:/usr/bin" }, NONE).path).toBe(
+      "/usr/bin",
+    );
+  });
+
+  test("refuses a PATH without an absolute entry", () => {
+    expect(refusal(() => planEnvironment({ PATH: "bin:." }, NONE))).toBe(
+      "PATH に、絶対パスの要素がありません。",
+    );
+  });
+
+  test("refuses a bad character in an entry that it would have dropped", () => {
+    expect(
+      refusal(() => planEnvironment({ PATH: "/bin:\u0001x" }, NONE)),
+    ).toContain("書けない文字");
+  });
+});
+
+describe("planEnvironment and what the flags are for", () => {
+  test("names the variables of the shell that need a flag", () => {
+    const plan = planEnvironment(
+      {
+        ...ENV,
+        DATABASE_PATH: "/x/a.db",
+        AFK_FACTORY_DATA_DIR: "/x/d",
+        PORT: "9999",
+      },
+      NONE,
+    );
+
+    expect(plan.notCopiedWithoutFlag).toEqual([
+      { name: "DATABASE_PATH", flag: "--database" },
+      { name: "AFK_FACTORY_DATA_DIR", flag: "--data-dir" },
+      { name: "PORT", flag: "--port" },
+    ]);
+  });
+
+  test("does not name a variable whose flag was given", () => {
+    const plan = planEnvironment(
+      { ...ENV, DATABASE_PATH: "/x/a.db", PORT: "9999" },
+      { database: "/y/a.db", dataDir: "/y/d", port: "23999" },
+    );
+
+    expect(plan.notCopiedWithoutFlag).toEqual([]);
+  });
+
+  test("names nothing when the shell has none of them", () => {
+    expect(planEnvironment(ENV, NONE).notCopiedWithoutFlag).toEqual([]);
+  });
+
+  test("does not name an empty variable", () => {
+    expect(
+      planEnvironment({ ...ENV, PORT: "" }, NONE).notCopiedWithoutFlag,
+    ).toEqual([]);
+  });
+});
+
 describe("parsePort", () => {
   test.each([
     ["1", 1],
@@ -280,5 +364,15 @@ describe("locationsOf", () => {
 describe("SERVER_ENTRY", () => {
   test("is the file that bun start runs", () => {
     expect(SERVER_ENTRY).toBe("src/server/main.ts");
+  });
+});
+
+describe("FACTORY_PORTS", () => {
+  test("is the reserved range, 23500 to 23509", () => {
+    expect([
+      FACTORY_PORTS[0],
+      FACTORY_PORTS.at(-1),
+      FACTORY_PORTS.length,
+    ]).toEqual([23500, 23509, 10]);
   });
 });

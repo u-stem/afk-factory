@@ -35,12 +35,16 @@ async function orMissing<T>(read: () => Promise<T>): Promise<T | undefined> {
 // 終わりから読むときの、1回に読む大きさ。
 const BLOCK_BYTES = 64 * 1024;
 
+// 終わりから読む大きさの上限(バイト)。行数がどれだけ大きくても、これを超えて読まない。
+const TAIL_LIMIT_BYTES = 8 * 1024 * 1024;
+
 /** `follow` が、ファイルを見に行く間隔の既定(ミリ秒)。 */
 const FOLLOW_INTERVAL_MS = 500;
 
 async function tailOf(
   path: string,
   lines: number,
+  limitBytes: number,
 ): Promise<{ readonly text: string; readonly end: number } | undefined> {
   const handle = await orMissing(() => open(path, "r"));
   if (handle === undefined) return undefined;
@@ -50,8 +54,13 @@ async function tailOf(
     let position = size;
     let newlines = 0;
     // 先頭の行は、途中から読んだ欠けた行かもしれない。欠けた行を含めないよう、改行が `lines` 個を超えるまで読む。
-    while (position > 0 && newlines <= lines) {
-      const length = Math.min(BLOCK_BYTES, position);
+    // ただし、読むのは `limitBytes` までである。
+    while (position > 0 && newlines <= lines && size - position < limitBytes) {
+      const length = Math.min(
+        BLOCK_BYTES,
+        position,
+        limitBytes - (size - position),
+      );
       position -= length;
       const buffer = Buffer.alloc(length);
       await handle.read(buffer, 0, length, position);
@@ -61,6 +70,8 @@ async function tailOf(
     const text = new TextDecoder().decode(Buffer.concat(chunks));
     const pieces = text === "" ? [] : text.split("\n");
     if (text.endsWith("\n")) pieces.pop();
+    // ファイルの途中から読み始めたなら、先頭の行は欠けているので、捨てる。
+    if (position > 0) pieces.shift();
     const picked = pieces.slice(-lines);
     return {
       text: picked.length === 0 ? "" : `${picked.join("\n")}\n`,
@@ -77,6 +88,8 @@ type FilesOptions = {
   readonly signal?: AbortSignal;
   /** `follow` が、ファイルを見に行く間隔(ミリ秒)。 */
   readonly intervalMs?: number;
+  /** `tail` が読む大きさの上限(バイト)。テストが縮める。 */
+  readonly tailLimitBytes?: number;
 };
 
 // 次の確認まで待つ。合図が出たら、すぐに終わる。
@@ -179,7 +192,11 @@ export function createFiles(options: FilesOptions = {}): ServiceFiles {
     async isFile(path) {
       return (await orMissing(() => stat(path)))?.isFile() === true;
     },
-    tail: tailOf,
+    async isDirectory(path) {
+      return (await orMissing(() => stat(path)))?.isDirectory() === true;
+    },
+    tail: (path, lines) =>
+      tailOf(path, lines, options.tailLimitBytes ?? TAIL_LIMIT_BYTES),
     follow: (path, from, write) => followFile(path, from, write, options),
   };
 }

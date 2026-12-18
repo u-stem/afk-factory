@@ -13,22 +13,42 @@ export const SERVER_ENTRY = "src/server/main.ts";
  */
 export const DEFAULT_PORT = 23500;
 
-// インストールのシェルから、そのまま写す変数。
-// 言語の設定と、データ、設定、gh の設定の場所を変える変数である。
-// サービスには、シェルの設定が渡らないので、書かないと、別の場所を見る。
-const COPIED = [
-  "LANG",
+// 場所を指す変数。サービスには、シェルの設定が渡らないので、書かないと、別の場所を見る。
+// 絶対パスでなければ、サービスでは意味を持たないので、写さない。
+const PATH_VARIABLES = [
   "XDG_DATA_HOME",
   "XDG_CONFIG_HOME",
   "GH_CONFIG_DIR",
 ] as const;
 
-// 場所を指す変数。絶対パスでなければ、サービスでは意味を持たないので、写さない。
-const PATH_VARIABLES: ReadonlySet<string> = new Set([
-  "XDG_DATA_HOME",
-  "XDG_CONFIG_HOME",
-  "GH_CONFIG_DIR",
-]);
+// インストールのシェルから、写す変数。言語の設定と、場所を指す変数である。
+const COPIED = ["LANG", ...PATH_VARIABLES] as const;
+
+function isPathVariable(name: string): boolean {
+  return PATH_VARIABLES.some((variable) => variable === name);
+}
+
+/**
+ * シェルにあっても、写さない変数と、代わりに使うオプション。
+ *
+ * 場所とポートは、取り違えると、別のサーバーに触れる。オプションで、はっきり渡させる。
+ */
+const FLAG_ONLY = [
+  { name: "DATABASE_PATH", flag: "--database" },
+  { name: "AFK_FACTORY_DATA_DIR", flag: "--data-dir" },
+  { name: "PORT", flag: "--port" },
+] as const;
+
+/**
+ * ファクトリーのサーバーに割り当てているポートの範囲。
+ *
+ * `src/server/infrastructure/listen-port.ts` の `PRODUCTION_PORT` から、`DEVELOPMENT_PORT` と `WORKTREE_PORT_COUNT` の分までの写しで、食い違いは `definition-parity.small.test.ts` が見つける。
+ * 同じデータを、2つのサーバーで使わないよう、サービスを起こす前に、この範囲を調べる。
+ */
+export const FACTORY_PORTS: readonly number[] = Array.from(
+  { length: 10 },
+  (_, index) => 23500 + index,
+);
 
 /** 写さない変数。シェルにあっても、plist には、決して書かない。サービスは gh のログインを使う。 */
 const TOKENS = ["GH_TOKEN", "GITHUB_TOKEN", "ANTHROPIC_API_KEY"] as const;
@@ -50,7 +70,21 @@ export type EnvironmentPlan = {
   readonly notCopiedTokens: readonly string[];
   /** シェルにあったが、絶対パスでないので写さなかった変数の名前。 */
   readonly notCopiedRelative: readonly string[];
+  /** シェルにあったが、オプションを付けなかったので写さなかった変数と、代わりに使うオプション。 */
+  readonly notCopiedWithoutFlag: readonly {
+    readonly name: string;
+    readonly flag: string;
+  }[];
+  /** PATH から除いた、空の要素と相対パスの要素の数。 */
+  readonly droppedPathEntries: number;
 };
+
+// PATH から、空の要素と相対パスの要素を除く。サービスの中では、作業のフォルダの下を指してしまう。
+function cleanPath(path: string): { path: string; dropped: number } {
+  const entries = path.split(":");
+  const kept = entries.filter((entry) => isAbsolute(entry));
+  return { path: kept.join(":"), dropped: entries.length - kept.length };
+}
 
 function valueOf(
   env: Readonly<Record<string, string | undefined>>,
@@ -131,13 +165,28 @@ export function planEnvironment(
   env: Readonly<Record<string, string | undefined>>,
   flags: InstallFlags,
 ): EnvironmentPlan {
-  const path = valueOf(env, "PATH");
-  if (path === undefined) {
+  const given = valueOf(env, "PATH");
+  if (given === undefined) {
     throw usageError(
       "PATH が空です。",
       "claude、gh、git を見つけられる PATH のシェルで、実行してください。",
     );
   }
+  // 要素を除く前に調べる。書けない文字を含む要素が、黙って消えないように。
+  if (!isXmlText(given)) {
+    throw usageError(
+      "PATH に、サービスの定義に書けない文字があります。",
+      "制御文字を含まない値にして、もう一度実行してください。",
+    );
+  }
+  const cleaned = cleanPath(given);
+  if (cleaned.path === "") {
+    throw usageError(
+      "PATH に、絶対パスの要素がありません。",
+      "claude、gh、git を見つけられる PATH のシェルで、実行してください。",
+    );
+  }
+  const { path } = cleaned;
   const environment: Record<string, string> = {
     NODE_ENV: "production",
     PATH: path,
@@ -146,7 +195,7 @@ export function planEnvironment(
   for (const name of COPIED) {
     const value = valueOf(env, name);
     if (value === undefined) continue;
-    if (PATH_VARIABLES.has(name) && !isAbsolute(value)) {
+    if (isPathVariable(name) && !isAbsolute(value)) {
       notCopiedRelative.push(name);
       continue;
     }
@@ -166,6 +215,11 @@ export function planEnvironment(
     environment,
     notCopiedTokens: TOKENS.filter((name) => valueOf(env, name) !== undefined),
     notCopiedRelative,
+    notCopiedWithoutFlag: FLAG_ONLY.filter(
+      ({ name }) =>
+        valueOf(env, name) !== undefined && environment[name] === undefined,
+    ),
+    droppedPathEntries: cleaned.dropped,
   };
 }
 

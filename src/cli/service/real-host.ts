@@ -33,6 +33,7 @@ export function createServiceHost(options: HostOptions): ServiceHost {
     env: options.env,
     root: options.root,
     home: options.home,
+    uid,
     backend:
       options.platform === "darwin" && uid !== undefined
         ? createLaunchdBackend({
@@ -48,6 +49,9 @@ export function createServiceHost(options: HostOptions): ServiceHost {
     files: createFiles(),
     resolveBun: (root) => resolveBun(root, options.env),
     portHeld: (port) => isPortHeld(port),
-    probeServer: (port) => probeServer(port, options.transport),
+    probeServer: (port) =>
+      probeServer(port, options.transport, { isHeld: isPortHeld }),
+    sleep: (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
+    now: () => Date.now(),
   };
 }

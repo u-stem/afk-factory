@@ -22,6 +22,8 @@ export type ServiceFiles = {
   readonly isExecutable: (path: string) => Promise<boolean>;
   /** 通常のファイルか。 */
   readonly isFile: (path: string) => Promise<boolean>;
+  /** フォルダか。 */
+  readonly isDirectory: (path: string) => Promise<boolean>;
   /**
    * 終わりの `lines` 行を読む。
    *
@@ -39,15 +41,27 @@ export type ServiceFiles = {
   ) => Promise<void>;
 };
 
-/** 動いているサーバーに問い合わせて分かったこと。 */
-export type ServerFacts = {
-  /** 実行が進行中か。 */
-  readonly running: boolean;
-  /** サーバーの版のタグ。知らせなければ undefined。 */
-  readonly tag: string | undefined;
-  /** サーバーの短いコミット。知らせなければ undefined。 */
-  readonly commit: string | undefined;
-};
+/**
+ * ポートのサーバーに問い合わせた結果。
+ *
+ * - `none`: つなぐのを拒まれた。サーバーはいない
+ * - `unknown`: 待ち受けはあるが、ファクトリーのサーバーの答えを、読めなかった。時間切れ(`timeout`)か、読めない答え(`unreadable`)である
+ * - `factory`: ファクトリーのサーバーが答えた
+ *
+ * 止める前の確かめは、`none` だけを「守るものがない」とみなす。`unknown` は、分からないので、止めない。
+ */
+export type ServerAnswer =
+  | { readonly kind: "none" }
+  | { readonly kind: "unknown"; readonly reason: "timeout" | "unreadable" }
+  | {
+      readonly kind: "factory";
+      /** 実行が進行中か。 */
+      readonly running: boolean;
+      /** サーバーの版のタグ。知らせなければ undefined。 */
+      readonly tag: string | undefined;
+      /** サーバーの短いコミット。知らせなければ undefined。 */
+      readonly commit: string | undefined;
+    };
 
 /**
  * サービスのコマンドが使う、環境とのつなぎ目をまとめたもの。
@@ -61,6 +75,8 @@ export type ServiceHost = {
   readonly root: string;
   /** ホームフォルダの絶対パス。 */
   readonly home: string;
+  /** このユーザーの uid。持たない環境では undefined。 */
+  readonly uid: number | undefined;
   /** サービスを動かす仕組み。対応しない環境では undefined。 */
   readonly backend: ServiceBackend | undefined;
   readonly files: ServiceFiles;
@@ -68,6 +84,10 @@ export type ServiceHost = {
   readonly resolveBun: (root: string) => Promise<string | undefined>;
   /** 127.0.0.1 の、そのポートで、だれかが待ち受けているか。 */
   readonly portHeld: (port: number) => Promise<boolean>;
-  /** そのポートのサーバーに問い合わせる。つながらないか、答えが読めなければ undefined。 */
-  readonly probeServer: (port: number) => Promise<ServerFacts | undefined>;
+  /** そのポートのサーバーに問い合わせる。 */
+  readonly probeServer: (port: number) => Promise<ServerAnswer>;
+  /** ミリ秒、待つ。 */
+  readonly sleep: (ms: number) => Promise<void>;
+  /** 今の時刻(エポックからのミリ秒)。待つ時間の上限を数えるのに使う。 */
+  readonly now: () => number;
 };

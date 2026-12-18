@@ -232,6 +232,27 @@ describe("isExecutable and isFile", () => {
   });
 });
 
+describe("isDirectory", () => {
+  test("knows a folder", async () => {
+    const dir = await folder();
+
+    expect(await createFiles().isDirectory(dir)).toBe(true);
+  });
+
+  test("does not take a file for a folder", async () => {
+    const dir = await folder();
+    await writeFile(join(dir, "a"), "x");
+
+    expect(await createFiles().isDirectory(join(dir, "a"))).toBe(false);
+  });
+
+  test("does not take a missing path for a folder", async () => {
+    const dir = await folder();
+
+    expect(await createFiles().isDirectory(join(dir, "none"))).toBe(false);
+  });
+});
+
 describe("tail", () => {
   async function tailOf(content: string | Buffer, lines: number) {
     const dir = await folder();
@@ -420,5 +441,44 @@ describe("follow", () => {
         () => undefined,
       ),
     ).toBeUndefined();
+  });
+});
+
+describe("tail with a limit on the bytes", () => {
+  async function limited(limit: number) {
+    const dir = await folder();
+    const content = Array.from(
+      { length: 50 },
+      (_, index) => `line ${String(index).padStart(2, "0")}`,
+    ).join("\n");
+    await writeFile(join(dir, "log"), `${content}\n`);
+    return createFiles({ tailLimitBytes: limit }).tail(
+      join(dir, "log"),
+      10_000,
+    );
+  }
+
+  test("reads only the last lines that fit", async () => {
+    expect((await limited(100))?.text.split("\n").length).toBe(13);
+  });
+
+  test("gives only whole lines", async () => {
+    expect(
+      (await limited(100))?.text
+        .split("\n")
+        .every((line) => line === "" || /^line \d\d$/.test(line)),
+    ).toBe(true);
+  });
+
+  test("ends with the last line of the file", async () => {
+    expect((await limited(100))?.text.endsWith("line 49\n")).toBe(true);
+  });
+
+  test("reports the end of the whole file", async () => {
+    expect((await limited(100))?.end).toBe(400);
+  });
+
+  test("reads everything when the limit is larger than the file", async () => {
+    expect((await limited(10_000))?.text.split("\n").length).toBe(51);
   });
 });

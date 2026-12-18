@@ -25,6 +25,22 @@ const transport: Transport = async () =>
     version: { tag: "v1.2.3", commit: "abcdef1" },
   });
 
+// ポートは、OS に選ばせる(0)。ファクトリーのポートは使わない。
+function listening(): Promise<{ port: number; close: () => Promise<void> }> {
+  return new Promise((resolve) => {
+    const server = createServer((socket) => socket.destroy());
+    server.listen(0, "127.0.0.1", () => {
+      const address = server.address();
+      const port =
+        typeof address === "object" && address !== null ? address.port : 0;
+      resolve({
+        port,
+        close: () => new Promise((done) => server.close(() => done())),
+      });
+    });
+  });
+}
+
 async function setup(
   overrides: { platform?: string; uid?: number | undefined } = {},
 ) {
@@ -115,27 +131,47 @@ describe("createServiceHost", () => {
 
   test("reads the version of a server through the transport", async () => {
     const { host } = await setup();
+    const server = await listening();
 
-    expect(await host.probeServer(23999)).toEqual({
+    const answer = await host.probeServer(server.port);
+
+    await server.close();
+    expect(answer).toEqual({
+      kind: "factory",
       running: true,
       tag: "v1.2.3",
       commit: "abcdef1",
     });
   });
 
+  test("says that nobody answers on a port that nobody listens on", async () => {
+    const { host } = await setup();
+    const server = await listening();
+    await server.close();
+
+    expect(await host.probeServer(server.port)).toEqual({ kind: "none" });
+  });
+
   test("says a port that nobody listens on is free", async () => {
     const { host } = await setup();
-    const port = await new Promise<number>((resolve) => {
-      const server = createServer();
-      server.listen(0, "127.0.0.1", () => {
-        const address = server.address();
-        const chosen =
-          typeof address === "object" && address !== null ? address.port : 0;
-        server.close(() => resolve(chosen));
-      });
-    });
+    const server = await listening();
+    await server.close();
 
-    expect(await host.portHeld(port)).toBe(false);
+    expect(await host.portHeld(server.port)).toBe(false);
+  });
+
+  test("hands over the uid that it was given", async () => {
+    const { host } = await setup();
+
+    expect(host.uid).toBe(501);
+  });
+
+  test("sleeps and counts time with the real clock", async () => {
+    const { host } = await setup();
+    const before = host.now();
+    await host.sleep(15);
+
+    expect(host.now() - before).toBeGreaterThanOrEqual(10);
   });
 
   test("reads and writes files through the real files", async () => {

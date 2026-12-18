@@ -1,14 +1,21 @@
 import { describe, expect, test } from "bun:test";
 import { dirname } from "node:path";
 
-import { DEFAULT_PORT, locationsOf, parsePort } from "@/cli/service/definition";
+import {
+  DEFAULT_PORT,
+  FACTORY_PORTS,
+  locationsOf,
+  parsePort,
+} from "@/cli/service/definition";
 import { agentPath } from "@/cli/service/tools";
 import { agentEnv } from "@/server/infrastructure/agent/agent-env";
 import { resolveFactoryDirs } from "@/server/infrastructure/data-dir";
 import { resolveDatabasePath } from "@/server/infrastructure/db/database-path";
 import {
+  DEVELOPMENT_PORT,
   PRODUCTION_PORT,
   resolveListenPort,
+  WORKTREE_PORT_COUNT,
 } from "@/server/infrastructure/listen-port";
 
 // 層の規則で、CLI は server の内側を import できない。
@@ -89,6 +96,27 @@ describe("the port", () => {
       expect(parsePort(text)).toBe(server === 0 ? undefined : server);
     },
   );
+});
+
+describe("FACTORY_PORTS", () => {
+  test("starts at the production port", () => {
+    expect(FACTORY_PORTS[0]).toBe(PRODUCTION_PORT);
+  });
+
+  test("ends at the last port of the worktrees of bun dev", () => {
+    expect(FACTORY_PORTS.at(-1)).toBe(DEVELOPMENT_PORT + WORKTREE_PORT_COUNT);
+  });
+
+  test("has no gap", () => {
+    expect(FACTORY_PORTS).toEqual(
+      Array.from(
+        {
+          length: DEVELOPMENT_PORT + WORKTREE_PORT_COUNT - PRODUCTION_PORT + 1,
+        },
+        (_, index) => PRODUCTION_PORT + index,
+      ),
+    );
+  });
 });
 
 describe("agentPath", () => {

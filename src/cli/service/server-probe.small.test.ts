@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 
 import type { Transport } from "@/cli/client";
-import { probeServer } from "@/cli/service/server-probe";
+import { PROBE_TIMEOUT_MS, probeServer } from "@/cli/service/server-probe";
 
 // 偽の送り先。要求の URL を記録し、決めた答えを返す。
 function answering(response: Response | Error) {
@@ -14,16 +14,33 @@ function answering(response: Response | Error) {
   return { transport, urls };
 }
 
+const HELD = { isHeld: async () => true };
+
 const BODY = {
   running: true,
   version: { tag: "v0.2.0", commit: "abcdef1234567890" },
 };
 
 describe("probeServer", () => {
+  test("says nobody is there when the connection is refused", async () => {
+    const { transport } = answering(Response.json(BODY));
+
+    expect(
+      await probeServer(23500, transport, { isHeld: async () => false }),
+    ).toEqual({ kind: "none" });
+  });
+
+  test("sends nothing when the connection is refused", async () => {
+    const { transport, urls } = answering(Response.json(BODY));
+    await probeServer(23500, transport, { isHeld: async () => false });
+
+    expect(urls).toEqual([]);
+  });
+
   test("asks the factory route of the port on the loopback address", async () => {
     const { transport, urls } = answering(Response.json(BODY));
 
-    await probeServer(23500, transport);
+    await probeServer(23500, transport, HELD);
 
     expect(urls).toEqual(["http://127.0.0.1:23500/api/factory"]);
   });
@@ -31,7 +48,8 @@ describe("probeServer", () => {
   test("reads the run, the tag and the commit", async () => {
     const { transport } = answering(Response.json(BODY));
 
-    expect(await probeServer(23500, transport)).toEqual({
+    expect(await probeServer(23500, transport, HELD)).toEqual({
+      kind: "factory",
       running: true,
       tag: "v0.2.0",
       commit: "abcdef1234567890",
@@ -41,7 +59,8 @@ describe("probeServer", () => {
   test("reads a server that does not tell its version", async () => {
     const { transport } = answering(Response.json({ running: false }));
 
-    expect(await probeServer(23500, transport)).toEqual({
+    expect(await probeServer(23500, transport, HELD)).toEqual({
+      kind: "factory",
       running: false,
       tag: undefined,
       commit: undefined,
@@ -56,45 +75,67 @@ describe("probeServer", () => {
       }),
     );
 
-    expect(await probeServer(23500, transport)).toEqual({
+    expect(await probeServer(23500, transport, HELD)).toEqual({
+      kind: "factory",
       running: false,
       tag: undefined,
       commit: undefined,
     });
   });
 
-  test("gives nothing when the connection fails", async () => {
-    const { transport } = answering(new Error("refused"));
+  test("does not know what answers when the connection fails after it was made", async () => {
+    const { transport } = answering(new Error("reset"));
 
-    expect(await probeServer(23500, transport)).toBeUndefined();
+    expect(await probeServer(23500, transport, HELD)).toEqual({
+      kind: "unknown",
+      reason: "unreadable",
+    });
   });
 
-  test("gives nothing for an error status", async () => {
-    const { transport } = answering(Response.json(BODY, { status: 500 }));
+  test.each([
+    ["an error status", Response.json(BODY, { status: 500 })],
+    ["a client error", Response.json(BODY, { status: 404 })],
+    ["an answer that is not the factory", Response.json({ hello: "world" })],
+    [
+      "an old answer without the run",
+      Response.json({ version: { tag: null, commit: null } }),
+    ],
+    ["an answer that is not JSON", new Response("<html>")],
+  ])("does not know what answers for %s", async (_case, response) => {
+    const { transport } = answering(response);
 
-    expect(await probeServer(23500, transport)).toBeUndefined();
+    expect(await probeServer(23500, transport, HELD)).toEqual({
+      kind: "unknown",
+      reason: "unreadable",
+    });
   });
 
-  test("gives nothing for an answer that is not the factory", async () => {
-    const { transport } = answering(Response.json({ hello: "world" }));
-
-    expect(await probeServer(23500, transport)).toBeUndefined();
-  });
-
-  test("gives nothing for an answer that is not JSON", async () => {
-    const { transport } = answering(new Response("<html>"));
-
-    expect(await probeServer(23500, transport)).toBeUndefined();
-  });
-
-  test("gives nothing when the server does not answer in time", async () => {
+  test("tells a timeout from other trouble", async () => {
     const transport: Transport = (_input, init) =>
       new Promise((_resolve, reject) => {
         init?.signal?.addEventListener("abort", () =>
-          reject(new Error("timeout")),
+          reject(init.signal?.reason),
         );
       });
 
-    expect(await probeServer(23500, transport, 10)).toBeUndefined();
+    expect(
+      await probeServer(23500, transport, { ...HELD, timeoutMs: 10 }),
+    ).toEqual({ kind: "unknown", reason: "timeout" });
+  });
+
+  test("waits longer than the server may hold the answer back", () => {
+    // サーバーは、ログインの状態を読む間、答えを5秒まで待たせることがある。
+    expect(PROBE_TIMEOUT_MS).toBe(8000);
+  });
+
+  test("uses the default wait when none is given", async () => {
+    let seen: AbortSignal | null | undefined;
+    const transport: Transport = async (_input, init) => {
+      seen = init?.signal;
+      return Response.json(BODY);
+    };
+    await probeServer(23500, transport, HELD);
+
+    expect(seen?.aborted).toBe(false);
   });
 });
