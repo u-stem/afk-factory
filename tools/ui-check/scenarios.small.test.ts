@@ -176,8 +176,8 @@ const IDS = {
 };
 
 describe("buildScenarios", () => {
-  test("takes 748 shots by default", () => {
-    expect(buildScenarios({}).length).toBe(752);
+  test("takes 756 shots by default", () => {
+    expect(buildScenarios({}).length).toBe(756);
   });
 
   test("never takes the same shot twice", () => {
@@ -232,7 +232,7 @@ describe("buildScenarios", () => {
   );
 
   test("shoots the auto tab again for the revision run and the checks before registration", () => {
-    expect(buildScenarios({ path: "/auto" }).length).toBe(24);
+    expect(buildScenarios({ path: "/auto" }).length).toBe(28);
   });
 
   test.each([
@@ -451,7 +451,7 @@ describe("buildScenarios", () => {
 
   test("shoots the check before registration from a page that leaves the product undecided", () => {
     const shots = buildScenarios({ path: "/auto" }).filter(
-      (s) => s.opener !== undefined,
+      (s) => s.opener !== undefined && s.opener !== "outdated-screen",
     );
     expect(new Set(shots.map((s) => s.opener))).toEqual(
       new Set([
@@ -642,7 +642,7 @@ describe("buildScenarios", () => {
   });
 
   test("shoots every page in the requested accent", () => {
-    expect(buildScenarios({ accent: "yellow" }).length).toBe(738);
+    expect(buildScenarios({ accent: "yellow" }).length).toBe(742);
   });
 
   test("uses the requested width for the accent sweep too", () => {
@@ -907,6 +907,13 @@ describe("scenarioName", () => {
       .filter((s) => s.opener === opener)
       .map((s) => s.path);
     expect(new Set(paths)).toEqual(new Set(["/proposals"]));
+  });
+
+  test("opens the notice of an outdated screen on the list of work items", () => {
+    const paths = buildScenarios({})
+      .filter((s) => s.opener === "outdated-screen")
+      .map((s) => s.path);
+    expect(new Set(paths)).toEqual(new Set(["/auto"]));
   });
 
   test("picks the last bucket of the chart on both tabs of the stats", () => {

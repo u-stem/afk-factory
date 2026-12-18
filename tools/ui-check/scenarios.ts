@@ -621,6 +621,7 @@ export type SeededIds = {
  * - `outline-jump`: 広い幅の調査結果のタブで、右の欄の目次の、2件目の調査内容の項目を押し、その見出しまでスクロールする
  * - `outline-jump-last`: 同じく、上限で切られた長い報告の、最後の調査内容の項目を押し、ページの終わりまでスクロールする
  * - `launch-choices`: 設定の「エージェント」のページで、基本のモデル(Opus)を選び、現れた「PR の本文と回答」のモデル(Haiku)と、effort(high)を選ぶ。選択欄を押して選ぶので、選ぶ操作と、作業ごとの選択欄が現れる動きも通る。画面を伸ばして、ページ全体を撮る。選んだ設定は、後の撮影にも残る
+ * - `outdated-screen`: サーバーの版が、開いた後に変わった状態にして、画面の古さの知らせ(トースト)が出るまで待つ。ページの `/api/factory` の応答だけを、別のコミットに書き換える(撮影のページの中だけで、製品のコードには何も足さない)。タブは見えている印にし、人が触った印を付けるので、自動の読み込み直しの待ちの中で撮れる
  *
  * 押した後は、見えている範囲だけを撮る。ページの全体に伸ばすと、スクロールした位置が撮れない。
  * 操作の中身は `openers.ts` にある。
@@ -677,7 +678,8 @@ export type Opener =
   | "audit-linked-open"
   | "audit-dismissed-open"
   | "audit-add-open"
-  | "launch-choices";
+  | "launch-choices"
+  | "outdated-screen";
 
 // 操作ごとの、開くページ。3つ目は、撮る幅の限り。省くと、すべての幅で撮る。
 const OPENER_PAGES: readonly (readonly [
@@ -701,6 +703,8 @@ const OPENER_PAGES: readonly (readonly [
   ["audit-add-open", "/proposals", undefined],
   // 設定の「エージェント」のページで、基本のモデルと、「PR の本文と回答」のモデルと、effort を、選択欄で選んだ形。作業ごとの選択欄が現れ、説明が添わる。
   ["launch-choices", "/settings/agent", undefined],
+  // サーバーの版が開いた後に変わった形。画面の古さの知らせが、画面の隅に出る。どの画面でも同じなので、作業項目の一覧(`/auto`)で撮る。
+  ["outdated-screen", "/auto", undefined],
   ["add-config-missing", STORE_PATH, undefined],
   ["add-setup-in-progress", STORE_PATH, undefined],
   ["add-investigation", STORE_PATH, undefined],
