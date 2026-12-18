@@ -20,15 +20,22 @@ const PackageJson = z.object({ version: z.string() });
 // git が出す短いコミット。16進の文字だけを受ける。
 const COMMIT = /^[0-9a-f]{7,40}$/;
 
+// タグの3つの数(major、minor、patch)。
+type Numbers = readonly [number, number, number];
+
 // リリースのタグ。`src/server/domain/release-tag.ts` と同じ形(`vX.Y.Z`、先頭に 0 を付けない)。
 // 層の規則で、CLI は server の domain を import できないので写している。食い違いは `version-parity.small.test.ts` が見つける。
 const RELEASE_TAG = /^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$/;
 
-// タグの名前から、3つの数を読む。形が合わないか、数が安全な整数に収まらなければ undefined。
-function releaseNumbers(name: string): readonly number[] | undefined {
+// タグの名前から、major、minor、patch の3つの数を読む。形が合わないか、数が安全な整数に収まらなければ undefined。
+function releaseNumbers(name: string): Numbers | undefined {
   const match = RELEASE_TAG.exec(name);
   if (match === null) return undefined;
-  const numbers = match.slice(1).map(Number);
+  const numbers = [
+    Number(match[1]),
+    Number(match[2]),
+    Number(match[3]),
+  ] as const;
   return numbers.every(Number.isSafeInteger) ? numbers : undefined;
 }
 
@@ -52,8 +59,7 @@ export function isReleaseTag(name: string): boolean {
 export function highestReleaseTag(
   names: readonly string[],
 ): string | undefined {
-  let best:
-    { readonly name: string; readonly numbers: readonly number[] } | undefined;
+  let best: { readonly name: string; readonly numbers: Numbers } | undefined;
   for (const name of names) {
     const numbers = releaseNumbers(name);
     if (numbers === undefined) continue;
@@ -65,12 +71,8 @@ export function highestReleaseTag(
 }
 
 // major、minor、patch の順に比べて、a が後か。
-function isLater(a: readonly number[], b: readonly number[]): boolean {
-  for (const [index, number] of a.entries()) {
-    const other = b[index] ?? 0;
-    if (number !== other) return number > other;
-  }
-  return false;
+function isLater(a: Numbers, b: Numbers): boolean {
+  return (a[0] - b[0] || a[1] - b[1] || a[2] - b[2]) > 0;
 }
 
 /** git が出す、16進のコミット(短い形も、完全な形も)か。 */
