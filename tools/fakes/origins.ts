@@ -7,7 +7,6 @@
 import { mkdtemp, rm } from "node:fs/promises";
 import { join } from "node:path";
 
-import { FAKE_WORKFLOW } from "./fake-claude";
 import type { Fakes } from "./fakes";
 import {
   AWAITING_INPUT_CHECK_OUTPUT_PATH,
@@ -20,8 +19,8 @@ type Origin = {
   readonly fullName: string;
   /** `.afk-factory/config.json` の検証のコマンド。null なら、設定のファイルを置かない。 */
   readonly check: string | null;
-  /** 偽の claude の動き方(`fake-agent.json` の `mode`)。`sleep` は止められるまで待ち、`workflow` はワークフローを書き換え、`setup` は設定のファイルを足す。 */
-  readonly mode: "commit" | "sleep" | "workflow" | "setup";
+  /** 偽の claude の動き方(`fake-agent.json` の `mode`)。`sleep` は止められるまで待つ。 */
+  readonly mode: "commit" | "sleep";
   /** 最初のコミットに足すファイル。鍵はリポジトリの直下からのパス。 */
   readonly files?: Readonly<Record<string, string>>;
 };
@@ -56,7 +55,7 @@ export const STORE_ORIGINS: readonly Origin[] = [
   { fullName: "acme/store-docs", check: null, mode: "commit" },
   { fullName: "acme/store-mobile", check: "true", mode: "commit" },
   // 設定のファイルがなく、初期設定の項目が、設定のファイルを足して PR まで進む。設定は、origin の中で流して通るコマンドだけにする。
-  { fullName: "acme/store-site", check: null, mode: "setup" },
+  { fullName: "acme/store-site", check: null, mode: "commit" },
   {
     fullName: "acme/store-search",
     check: null,
@@ -103,8 +102,8 @@ const BLOG_ORIGINS: readonly Origin[] = [
   {
     fullName: "acme/blog-worker",
     check: "true",
-    mode: "workflow",
-    files: { [FAKE_WORKFLOW]: BLOG_WORKER_WORKFLOW },
+    mode: "commit",
+    files: { ".github/workflows/ci.yml": BLOG_WORKER_WORKFLOW },
   },
   {
     fullName: BLOG_EXTENSION,

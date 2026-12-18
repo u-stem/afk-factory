@@ -9,17 +9,12 @@ import {
 } from "@/server/application/run-work-item-prompts";
 import { patternRoutingPrompt } from "@/server/application/work-item-pattern-routing-prompts";
 import { readinessPrompt } from "@/server/application/work-item-readiness-prompts";
-import { isNoOpCheck } from "@/server/domain/config-rules";
 import { claudeArgs } from "@/server/infrastructure/agent/claude-runner";
 import { ENTRY_REPLIES_FORMAT } from "@/server/infrastructure/agent/entry-replies";
 import { PATTERN_ROUTING_FORMAT } from "@/server/infrastructure/agent/pattern-routing";
-import {
-  PR_TEXT_FORMAT,
-  SETUP_PR_TEXT_FORMAT,
-} from "@/server/infrastructure/agent/pr-text";
+import { PR_TEXT_FORMAT } from "@/server/infrastructure/agent/pr-text";
 import { READINESS_FORMAT } from "@/server/infrastructure/agent/readiness";
 import { INVESTIGATION_REPORT_FORMAT } from "@/server/infrastructure/investigation-report";
-import { parseRepoConfig } from "@/server/infrastructure/repo-config";
 
 import { agentRequest } from "./agent-request-fixtures";
 import {
@@ -27,7 +22,6 @@ import {
   asksForLocalPath,
   commitClosingParagraph,
   commitsNothing,
-  editWorkflow,
   entryReplies,
   FAKE_CLAUDE_REVISION_VERSION,
   FAKE_CLAUDE_VERSION,
@@ -41,7 +35,6 @@ import {
   isPatternRoutingSchema,
   isReadinessSchema,
   isRevisionPrompt,
-  isSetupPrTextSchema,
   MODEL_MISMATCH_TITLE,
   modelNameOf,
   modelUsageOf,
@@ -55,8 +48,6 @@ import {
   replyKindOf,
   resultEvent,
   revisionEntries,
-  setupConfigFile,
-  setupPrText,
   stopsWithoutResult,
   workFlavorOf,
   workItemDescription,
@@ -711,46 +702,6 @@ describe("prText", () => {
 
   test("falls back to a fixed title without one", () => {
     expect(prText(null).title).toBe("偽の claude の変更");
-  });
-});
-
-describe("editWorkflow", () => {
-  test("adds a step that uses a secret at the end of the workflow", () => {
-    expect(
-      editWorkflow("jobs:\n  test:\n    steps:\n      - run: bun test\n\n"),
-    ).toBe(
-      "jobs:\n  test:\n    steps:\n      - run: bun test\n      - name: Deploy the preview\n        run: ./scripts/deploy.sh\n        env:\n          DEPLOY_TOKEN: ${{ secrets.DEPLOY_TOKEN }}\n",
-    );
-  });
-});
-
-describe("setupConfigFile", () => {
-  test("is a config file that the server reads", () => {
-    expect(parseRepoConfig(setupConfigFile()).kind).toBe("present");
-  });
-
-  test("has no check that verifies nothing", () => {
-    const read = parseRepoConfig(setupConfigFile());
-    expect(
-      read.kind === "present" &&
-        read.config.checks.some((check) => isNoOpCheck(check.run)),
-    ).toBe(false);
-  });
-});
-
-describe("setupPrText", () => {
-  test("answers a text that the server can read", () => {
-    expect(SETUP_PR_TEXT_FORMAT.parse(setupPrText("Set up"))).toBeDefined();
-  });
-});
-
-describe("isSetupPrTextSchema", () => {
-  test("recognizes the shape of the pull request text of a setup item", () => {
-    expect(isSetupPrTextSchema(SETUP_PR_TEXT_FORMAT.jsonSchema)).toBe(true);
-  });
-
-  test("tells the shape of the ordinary pull request text apart", () => {
-    expect(isSetupPrTextSchema(PR_TEXT_FORMAT.jsonSchema)).toBe(false);
   });
 });
 

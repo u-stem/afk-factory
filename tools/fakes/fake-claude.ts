@@ -3,8 +3,6 @@
  *
  * `fakes.ts` が書き出すシェルの包みから、`bun fake-claude.ts <置き場> <claude の引数>` で動く。
  * 置き場には、セッションごとの金額と題、眠っている自分の pid を書く。
- * 動き方が `workflow` のときは、ワークフロー(`FAKE_WORKFLOW`)に secrets を使うステップを足してコミットする。
- * 動き方が `setup` のときは、設定のファイルを足してコミットする(初期設定の項目)。
  * 題が失敗の見本(`stop-fixtures.ts`)の実行は、コミットも結果もなく、終了コード 1 で終わる(`agent_error`)。
  * 題が入力待ちの見本の実行は、ふつうにコミットし、どの呼び出しも最後の文に問いを書く(検証が通らず、問いと一緒に止まる)。
  * 作業の呼び出し(調査とレビューではなく、`--json-schema` もない呼び出し)は、作業ログの画面で読めるよう、文、考え、道具の呼び出しを書く(`work-log-fixtures.ts`)。止められるまで待つ呼び出しは、道具の結果を返さないまま待つ。
@@ -20,7 +18,7 @@
  * 説明が空なら足りない点を2つ、題が失敗の見本(`readiness-fixtures.ts`)なら決まった形でない答えを、ほかは足りないものなしを返す。
  * 着手の前の、パターンの判断の形(`openDecisions` を持つ形)なら、説明で答えを選ぶ(`patternRoutingOutput`)。
  * 説明に「決めること」の節があれば、開いた決めごとがあると、ほかは、決めごとはないと答える。
- * 初期設定の PR の文の形ならその文を、ほかは PR の題と本文を返す。
+ * PR の文の形なら、PR の題と本文を返す。
  * サーバーの `claude-login.ts` と `claude-runner.ts` が渡す引数だけをまねる。ほかの呼び出しは、気づけるように 2 で終わる。
  */
 
@@ -667,18 +665,6 @@ export function prText(title: string | null): { title: string; body: string } {
 const schemaShape = z.object({ properties: z.record(z.string(), z.unknown()) });
 
 /**
- * 渡された形が、初期設定の項目の PR の文のものかを答える。`reviewPoints` を持てばそうとみなす。
- *
- * @param jsonSchema `--json-schema` の値。
- */
-export function isSetupPrTextSchema(jsonSchema: string): boolean {
-  const parsed = schemaShape.safeParse(JSON.parse(jsonSchema));
-  return (
-    parsed.success && Object.hasOwn(parsed.data.properties, "reviewPoints")
-  );
-}
-
-/**
  * 渡された形が、修正依頼の答えのものかを答える。`replies` を持てばそうとみなす。
  *
  * @param jsonSchema `--json-schema` の値。
@@ -1035,54 +1021,6 @@ export function entryReplies(
   };
 }
 
-/**
- * 初期設定の項目で、偽の claude が書く設定のファイルの中身。
- *
- * コマンドは、見本の origin の中で流して通る `git` のものだけにする。依存を入れるコマンドは、見本の origin にないので使わない。
- * どの検証も、何も確かめないコマンドとして返されない(`git diff` と `git status` は使わない)。
- *
- * @returns `.afk-factory/config.json` の中身。
- */
-export function setupConfigFile(): string {
-  return `${JSON.stringify(
-    {
-      setup: ["git --version"],
-      checks: [
-        {
-          name: "tracked",
-          run: "git ls-files --error-unmatch README.md fake-agent.json",
-        },
-        { name: "head", run: "git rev-parse --verify HEAD" },
-      ],
-      prTemplate: null,
-      protectedPaths: [".github/**"],
-    },
-    null,
-    2,
-  )}\n`;
-}
-
-/**
- * 初期設定の項目の、PR の題と本文と、判断が要る点と、入れなかったコマンドを作る。形は `infrastructure/agent/pr-text.ts` の `SETUP_PR_TEXT_FORMAT` の JSON Schema に合わせる。
- *
- * @param title 作業項目の題。分からなければ null。
- * @returns 題がなければ、決まった題にする。
- */
-export function setupPrText(title: string | null) {
-  return {
-    ...prText(title),
-    reviewPoints: [
-      "検証は、リポジトリが持つ道具だけで流せるものにしました。ビルドを足すかを決めてください。",
-    ],
-    excluded: [
-      {
-        run: "bun run deploy",
-        reason: "本番の secrets が要り、CI でだけ動くため",
-      },
-    ],
-  };
-}
-
 // サーバーの修正依頼の文(`run-work-item-prompts.ts` の `revisionPrompt`)で、依頼を囲む区切り。
 const CHANGE_REQUEST_BLOCK = /<change-request-[^>\n]+>/;
 
@@ -1095,30 +1033,9 @@ export function isRevisionPrompt(prompt: string): boolean {
   return CHANGE_REQUEST_BLOCK.test(prompt);
 }
 
-/** 動き方が `setup` のときに、偽の claude が足す設定のファイルの置き場。 */
-const FAKE_CONFIG = ".afk-factory/config.json";
-
-/** 動き方が `workflow` のときに、偽の claude が書き換えるワークフロー。見本の origin が最初から持つ。 */
-export const FAKE_WORKFLOW = ".github/workflows/ci.yml";
-
-/**
- * ワークフローの末尾に、secrets を使うステップを1つ足す。push の前に、ワークフローの変更で止まる見本を作るため。
- *
- * @param text 今のワークフローの中身。最後のジョブの `steps` で終わること。
- * @returns ステップを足した中身。
- */
-export function editWorkflow(text: string): string {
-  return `${text.trimEnd()}\n${[
-    "      - name: Deploy the preview",
-    "        run: ./scripts/deploy.sh",
-    "        env:",
-    "          DEPLOY_TOKEN: ${{ secrets.DEPLOY_TOKEN }}",
-  ].join("\n")}\n`;
-}
-
-// `setup` は、初期設定の項目で、設定のファイルを足してコミットする。
+// 動き方。`sleep` は止められるまで待ち、`commit` はコミットして終わる。
 const modeSchema = z.object({
-  mode: z.enum(["commit", "sleep", "workflow", "setup"]),
+  mode: z.enum(["commit", "sleep"]),
 });
 
 const mcpConfigSchema = z.object({
@@ -1269,35 +1186,6 @@ async function commit(title: string | null): Promise<void> {
   ]);
 }
 
-// ワークフローを書き換えて、末尾の行を付けてコミットする。
-async function commitWorkflow(title: string | null): Promise<void> {
-  const text = await Bun.file(FAKE_WORKFLOW).text();
-  await Bun.write(FAKE_WORKFLOW, editWorkflow(text));
-  git(["add", "--", FAKE_WORKFLOW]);
-  git([
-    "commit",
-    "--quiet",
-    "-m",
-    title ?? FALLBACK_TITLE,
-    "-m",
-    COMMIT_TRAILER,
-  ]);
-}
-
-// 設定のファイルを足して、末尾の行を付けてコミットする。
-async function commitSetup(title: string | null): Promise<void> {
-  await Bun.write(FAKE_CONFIG, setupConfigFile());
-  git(["add", "--", FAKE_CONFIG]);
-  git([
-    "commit",
-    "--quiet",
-    "-m",
-    title ?? FALLBACK_TITLE,
-    "-m",
-    COMMIT_TRAILER,
-  ]);
-}
-
 // `--json-schema` を渡された呼び出しの、構造化した答え。形を渡されていなければ null。
 // `viaTool` は、答えを出す道具(`StructuredOutput`)を呼んだ印を、作業ログに残すか。PR の文を頼む呼び出しだけ、残す。
 // ほかの呼び出し(調査、レビュー、確かめ、修正依頼の答え)の作業ログは、起動と終了の行だけである。
@@ -1357,9 +1245,7 @@ function structuredAnswer(
     };
   }
   return {
-    value: isSetupPrTextSchema(schema)
-      ? setupPrText(session.title)
-      : prText(session.title),
+    value: prText(session.title),
     viaTool: true,
   };
 }
@@ -1464,9 +1350,7 @@ async function main(): Promise<void> {
       isDesignPrompt(call.prompt)
     ) {
       // 何もしない。
-    } else if (mode === "workflow") await commitWorkflow(session.title);
-    else if (mode === "setup") await commitSetup(session.title);
-    else if (
+    } else if (
       !commitsNothing(session.replyKinds) &&
       noChangeConclusion(session.title) === null
     ) {
