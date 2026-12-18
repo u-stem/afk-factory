@@ -639,7 +639,7 @@ export function runOperation(
         return installService(deps, {
           flags: { ...NO_FLAGS, ...extra.flags },
           now,
-        });
+        }).then(() => undefined);
       case "uninstall":
         return uninstallService(deps, { now });
       case "start":

@@ -212,6 +212,7 @@ afkctl service install
 - サービスを変える操作は、同時に1つしか進みません
   - 対象は、`install`、`uninstall`、`start`、`stop`、`restart` と、`afkctl update` です
   - `afkctl setup` がサービスを入れるときも、同じ鍵を使います
+    - 鍵を取った後で、すでに入っていたと分かったときは、書き直しません
   - 鍵のファイル（`service.lock`）は、ログのフォルダに置きます
   - ファイルには、持ち主の pid と、操作の名前を書きます
   - ほかの操作が鍵を持っているときは、その名前と pid を伝えて、断ります

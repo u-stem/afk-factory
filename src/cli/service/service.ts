@@ -519,7 +519,24 @@ export type InstallOptions = {
   readonly flags: InstallFlags;
   /** 実行が進行中でも、止めてよいか。 */
   readonly now: boolean;
+  /**
+   * すでに入っているときは、書き直さずに、見たものを返すか。
+   *
+   * 入っているかは、鍵を取った後に、定義と launchd を読んで決める。
+   * 「入っていない」と見た後で、ほかの操作が入れたものを、上書きしないためである。
+   */
+  readonly onlyIfMissing?: boolean;
 };
+
+/** `installService` の結果。 */
+export type InstallResult =
+  | { readonly kind: "done" }
+  | {
+      /** `onlyIfMissing` で、すでに入っていたので、何も書かなかった。 */
+      readonly kind: "kept";
+      readonly previous: Definition;
+      readonly state: ServiceState;
+    };
 
 /**
  * 消えるかもしれないフォルダには、入れない。サービスの作業のフォルダが、後で、なくなってしまう。
@@ -748,10 +765,11 @@ export async function prepareInstall(
 export async function installService(
   deps: ServiceDeps,
   options: InstallOptions,
-): Promise<void> {
-  const prepared = await prepareInstall(deps, options.flags);
-  await withServiceLock(deps.host, prepared.backend, "install", () =>
-    installLocked(deps, options, prepared),
+): Promise<InstallResult> {
+  const backend = backendOf(deps.host);
+  // 定義の本文と Bun のパスは、鍵を取った後に決める。待つ間に終わった `update` の Bun のパスを、戻さないためである。
+  return await withServiceLock(deps.host, backend, "install", () =>
+    installLocked(deps, options),
   );
 }
 
@@ -759,18 +777,27 @@ export async function installService(
 async function installLocked(
   deps: ServiceDeps,
   options: InstallOptions,
-  { backend, plan, bun, text }: InstallPlan,
-): Promise<void> {
+): Promise<InstallResult> {
   const { host, say } = deps;
+  const { backend, plan, bun, text } = await prepareInstall(
+    deps,
+    options.flags,
+  );
   const locations = locationsOf(plan.environment, host.root, host.home);
   // 前の定義が読めなくても、これから書き直すので、止めない。
   const previous = await readDefinition(host, backend);
   const state = await backend.inspect();
+  if (
+    options.onlyIfMissing === true &&
+    (previous.kind !== "missing" || state.loaded)
+  ) {
+    return { kind: "kept", previous, state };
+  }
   reportNotCopied(plan, say);
   const envFiles = await findEnvFiles(host, say);
   if (previous.kind === "ok" && previous.text === text && state.loaded) {
     say.line("変更はありません。サービスは、すでに入っています。");
-    return;
+    return { kind: "done" };
   }
   const hold = await refuseInstallBlockers(
     host,
@@ -812,6 +839,7 @@ async function installLocked(
   say.note(
     "PATH や Bun の場所が変わったら、afkctl service install をもう一度実行してください。",
   );
+  return { kind: "done" };
 }
 
 /** 止める操作が受けるオプション。 */

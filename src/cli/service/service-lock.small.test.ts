@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 
 import { refusalOf, rejection } from "@/cli/service/rejection.test-support";
-import { serviceStatus, showLogs } from "@/cli/service/service";
+import { installService, serviceStatus, showLogs } from "@/cli/service/service";
 import { withServiceLock } from "@/cli/service/service-lock";
 import {
   FACTORY_IDLE,
@@ -444,5 +444,50 @@ describe("withServiceLock", () => {
         "pid が、別のプロセスに使われているだけで、ほかの afkctl の操作が動いていなければ、このファイルを消してください。",
       ].join("\n"),
     );
+  });
+});
+
+describe("the definition that install writes", () => {
+  const NO_FLAGS = { database: undefined, dataDir: undefined, port: undefined };
+
+  test("is decided after the lock is taken", async () => {
+    const fake = fakeHost();
+    const seen: boolean[] = [];
+    const host = {
+      ...fake.host,
+      resolveBun: async (root: string) => {
+        seen.push(fake.memory.texts.has(LOCK));
+        return await fake.host.resolveBun(root);
+      },
+    };
+    await installService(
+      { host, say: fakeSay().say },
+      { flags: NO_FLAGS, now: false },
+    );
+
+    expect(seen).toEqual([true]);
+  });
+
+  test("is not decided while another operation holds the lock", async () => {
+    const fake = fakeHost({
+      texts: { [LOCK]: "777 update\n" },
+      alivePids: [777],
+    });
+    let resolved = 0;
+    const host = {
+      ...fake.host,
+      resolveBun: async (root: string) => {
+        resolved += 1;
+        return await fake.host.resolveBun(root);
+      },
+    };
+    await refusalOf(
+      installService(
+        { host, say: fakeSay().say },
+        { flags: NO_FLAGS, now: false },
+      ),
+    );
+
+    expect(resolved).toBe(0);
   });
 });

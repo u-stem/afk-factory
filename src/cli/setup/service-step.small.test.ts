@@ -294,6 +294,78 @@ describe("checkService and the lock of the service operations", () => {
     expect(run.memory.lockLog).toEqual([]);
   });
 
+  test("does not rewrite a service that another install finished while it waited", async () => {
+    const fake = fakeHost();
+    const written = installedPlist({ LANG: "C" });
+    const files = {
+      ...fake.host.files,
+      createExclusive: async (path: string, text: string, mode: number) => {
+        // 「入っていない」と見た後、鍵を取る前に、ほかの操作が入れた。
+        fake.memory.texts.set(UNIT, written);
+        fake.launchd.state.loaded = true;
+        fake.launchd.state.running = true;
+        return await fake.host.files.createExclusive(path, text, mode);
+      },
+    };
+    const host = { ...fake.host, files };
+    await checkService(
+      { host, say: fakeSay().say },
+      {
+        definition: { kind: "missing" },
+        flags: NO_FLAGS,
+        check: false,
+      },
+      collect().report,
+    );
+
+    expect([
+      fake.memory.texts.get(UNIT),
+      fake.launchd.calls.filter((call) => !call.startsWith("print")),
+    ]).toEqual([written, []]);
+  });
+
+  test("reports what the other install left", async () => {
+    const fake = fakeHost();
+    const collected = collect();
+    const files = {
+      ...fake.host.files,
+      createExclusive: async (path: string, text: string, mode: number) => {
+        fake.memory.texts.set(UNIT, installedPlist());
+        fake.launchd.state.loaded = true;
+        fake.launchd.state.running = true;
+        return await fake.host.files.createExclusive(path, text, mode);
+      },
+    };
+    await checkService(
+      { host: { ...fake.host, files }, say: fakeSay().say },
+      { definition: { kind: "missing" }, flags: NO_FLAGS, check: false },
+      collected.report,
+    );
+
+    expect(collected.outcomes[0]?.state).toBe("ok");
+  });
+
+  test("reports a definition that the other operation left unreadable", async () => {
+    const fake = fakeHost();
+    const collected = collect();
+    const files = {
+      ...fake.host.files,
+      createExclusive: async (path: string, text: string, mode: number) => {
+        fake.memory.texts.set(UNIT, "not a plist");
+        return await fake.host.files.createExclusive(path, text, mode);
+      },
+    };
+    await checkService(
+      { host: { ...fake.host, files }, say: fakeSay().say },
+      { definition: { kind: "missing" }, flags: NO_FLAGS, check: false },
+      collected.report,
+    );
+
+    expect(collected.outcomes[0]?.text).toBe(
+      "入っているサービスの定義を読めません。",
+    );
+  });
+
   test("turns a lock held by another operation into something to do", async () => {
     const run = await step({
       texts: { [LOCK]: "777 update\n" },

@@ -57,17 +57,18 @@ function operationText(owner: Owner): string {
  * @param backend サービスを動かす仕組み。ログの場所を持つ。
  * @param operation 動かす操作の名前。ほかの操作への断りに入る。
  * @param action 鍵を持って動かす操作。
+ * @returns 操作の結果。
  * @throws {CliError} ほかの操作が、鍵を持っているとき。
  */
-export async function withServiceLock(
+export async function withServiceLock<T>(
   host: ServiceHost,
   backend: ServiceBackend,
   operation: ServiceOperation,
-  action: () => Promise<void>,
-): Promise<void> {
+  action: () => Promise<T>,
+): Promise<T> {
   const release = await takeLock(host, backend, operation);
   try {
-    await action();
+    return await action();
   } finally {
     await release();
   }
