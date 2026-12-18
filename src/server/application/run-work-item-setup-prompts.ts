@@ -1,6 +1,6 @@
 import {
+  type AnswerForm,
   NO_TOOL_CALLS_LINE,
-  type PrTextAnswerForm,
 } from "@/server/application/run-work-item-prompts";
 import { CLAUDE_MD_PATH } from "@/server/domain/claude-md";
 import { CONFIG_PATH } from "@/server/domain/config-rules";
@@ -67,13 +67,13 @@ const SETUP_ANSWER_FORMAT_LINES = [
  *
  * @param template PR のテンプレートの中身。
  * @param nextNonce 区切りの名前に付ける値を作る関数。
- * @param answer 答えの渡し方(`PrTextAnswerForm`)。省くと `structured`。
+ * @param answer 答えの渡し方(`AnswerForm`)。省くと `structured`。
  * @returns エージェントに渡す文。
  */
 export function setupPrTextPrompt(
   template: string,
   nextNonce: () => string,
-  answer: PrTextAnswerForm = "structured",
+  answer: AnswerForm = "structured",
 ): string {
   const fenced = fenceUntrusted(
     [{ label: "pr-template", text: template }],

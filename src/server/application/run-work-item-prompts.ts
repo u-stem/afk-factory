@@ -863,12 +863,12 @@ export function fixPrompt(
 }
 
 /**
- * PR の文の答えの渡し方。
+ * 形の決まった答えの渡し方。PR の文、修正依頼の答え、調査の報告が使う(`askInForm`)。
  *
  * - `structured`: `--json-schema` で形を渡す。道具は渡さない
  * - `text`: 形を頼む文に書き、結果の文を読む。道具は渡したままで、呼び出しはフックが断る(`AgentSession.answerKeepingCache`)
  */
-export type PrTextAnswerForm = "structured" | "text";
+export type AnswerForm = "structured" | "text";
 
 /** 道具を渡したまま答えさせる起動に、道具を呼び出さないよう頼む行。呼び出しは、フックがすべて断る。 */
 export const NO_TOOL_CALLS_LINE =
@@ -902,7 +902,7 @@ export function prTextPrompt(
   template: string,
   nextNonce: () => string,
   changedTests: readonly string[] = [],
-  answer: PrTextAnswerForm = "structured",
+  answer: AnswerForm = "structured",
 ): string {
   const fenced = fenceUntrusted(
     [
