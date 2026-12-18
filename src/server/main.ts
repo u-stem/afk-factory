@@ -171,6 +171,15 @@ import {
   ensureFactoryDirs,
   resolveFactoryDirs,
 } from "@/server/infrastructure/data-dir";
+import {
+  acquireDatabaseLock,
+  DATA_LOCKED_EXIT_CODE,
+  type DatabaseLock,
+  DatabasePathChangedError,
+  heldMessage,
+  removeOwnHolderOf,
+  writeHolder,
+} from "@/server/infrastructure/db/database-lock";
 import { resolveDatabasePath } from "@/server/infrastructure/db/database-path";
 import {
   type AppDatabase,
@@ -541,9 +550,54 @@ function resolveRegistryUrlOrExit(): string | undefined {
 
 const registryUrl = resolveRegistryUrlOrExit();
 
-const db = openOrExit(
-  resolveDatabasePath(process.env, REPOSITORY_ROOT, homedir()),
+// DB を開く前に、DB の鍵を取る。マイグレーション、退避、フォルダの作成と掃除、子のプロセスの後片づけ、実行の一時停止は、すべてこの後である。
+// 鍵は、1つの DB を1つのサーバーだけが使うための、本当の守りである(`database-lock.ts`)。ポートは、守りにならない(`serveOrExit` を参照)。
+// 設定の誤り(隔離、版、ポート、レジストリ)は、ここより前に断る。誤った起動が、DB の隣にファイルを作らないため。
+const databasePath = resolveDatabasePath(
+  process.env,
+  REPOSITORY_ROOT,
+  homedir(),
 );
+
+// 持ち主の情報。`listeningPort` は、待ち受けが決まるまでは、頼んだポートである。
+function holderOf(listeningPort: number) {
+  return {
+    pid: process.pid,
+    startedAt: new Date(Date.now() - process.uptime() * 1000).toISOString(),
+    port: listeningPort,
+    checkout: REPOSITORY_ROOT,
+    tag: serverVersion.tag,
+    commit: serverVersion.commit,
+  };
+}
+
+function takeDatabaseLockOrExit(path: string): DatabaseLock | undefined {
+  try {
+    const result = acquireDatabaseLock(globalThis, path);
+    if (result.kind === "held") {
+      console.error(
+        heldMessage(path, result.holder, "This server did not start."),
+      );
+      // 一般の失敗(1)と見分けられるよう、決まった終了コードで終える。
+      process.exit(DATA_LOCKED_EXIT_CODE);
+    }
+    if (result.kind === "in-memory") return undefined;
+    // 持ち主は、評価し直すたびに書き直す。版は、評価し直しの間に変わりうる。
+    writeHolder(result.lock, holderOf(port));
+    return result.lock;
+  } catch (error) {
+    if (error instanceof DatabasePathChangedError) {
+      console.error(error.message);
+    } else {
+      console.error(`Failed to take the database lock for ${path}:`, error);
+    }
+    process.exit(1);
+  }
+}
+
+const databaseLock = takeDatabaseLockOrExit(databasePath);
+
+const db = openOrExit(databasePath);
 Reflect.set(globalThis, DATABASE_SLOT, db.$client);
 
 // 実行が終わるまで、直近に終わった実行を読み直さない。状態の API が、5秒ごとに実行の表を調べないため。
@@ -1950,6 +2004,12 @@ const handleApi = (
   return api.fetch(request);
 };
 
+// ポートは、1つの DB を1つのサーバーだけが使うことの、守りにしない。守りは DB の鍵である(`takeDatabaseLockOrExit`)。
+// Bun 1.4.5 の macOS で確かめた。`development: false` を明示すると、`reusePort` を書かなくても、
+// 同じポートで2つのプロセスが `Bun.serve` に成功する(どちらも待ち受けとして見える)。
+// `routes` も HTML の import も原因ではない。`fetch` だけの `Bun.serve` でも、`development: false` なら成る。
+// `development` を省くか、`development: true` か、`reusePort: false` を明示すると、後の方は EADDRINUSE で失敗する。
+// 本番モードは `development: false` なので、明示した `reusePort: false` で、ポートが使用中なら止まるようにしている。
 function serveOrExit() {
   try {
     return serve({
@@ -1958,6 +2018,9 @@ function serveOrExit() {
 
       // 既定の 3000 に落とさない。使用中なら、黙って別のポートに逃げずに止める。
       port,
+
+      // ポートの共有を許さない。`development: false` のとき、Bun は共有を許してしまう。
+      reusePort: false,
 
       maxRequestBodySize: MAX_REQUEST_BODY_BYTES,
 
@@ -1995,6 +2058,10 @@ function serveOrExit() {
 }
 
 const server = serveOrExit();
+// `PORT=0` のときは、OS が選んだポートに、持ち主の情報を直す。
+if (databaseLock !== undefined) {
+  writeHolder(databaseLock, holderOf(server.port ?? port));
+}
 
 // 前の掃除の予定と見張りを先に止める。閉じた接続に、掃除と着手が走らないようにするため。
 // 見張りを止めると、前の評価の実行の流れには止める合図が出る。流れは何も書かずに抜け、worktree を残す。
@@ -2255,6 +2322,8 @@ if (Reflect.get(globalThis, SIGNALS_SLOT) !== true) {
   Reflect.set(globalThis, SIGNALS_SLOT, true);
   for (const signal of ["SIGINT", "SIGTERM"] as const) {
     process.once(signal, () => {
+      // 持ち主の情報だけを消す。鍵そのものは、プロセスが終わるときに OS が外す。
+      removeOwnHolderOf(globalThis);
       const stopRunner: unknown = Reflect.get(globalThis, RUNNER_SLOT);
       if (typeof stopRunner === "function") {
         Reflect.apply(stopRunner, undefined, []);

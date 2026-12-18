@@ -1,0 +1,59 @@
+/**
+ * 開発用の DB を作り直す。`tools/db/reset.ts` が呼ぶ。
+ *
+ * 道具の本体を分けたのは、使い捨てのリポジトリの置き場を渡して、テストで動かせるようにするため。
+ */
+
+import { rmSync } from "node:fs";
+
+import {
+  acquireDatabaseLock,
+  heldMessage,
+} from "@/server/infrastructure/db/database-lock";
+import { resolveDatabasePath } from "@/server/infrastructure/db/database-path";
+import { openDatabase } from "@/server/infrastructure/db/open-database";
+import { resetRefusalOnDisk } from "@/server/infrastructure/db/reset-target";
+
+/** 作り直しの結果。 */
+export type ResetResult =
+  | { readonly ok: true; readonly path: string }
+  | { readonly ok: false; readonly message: string };
+
+/**
+ * DB のファイルと `-wal`、`-shm` を消し、マイグレーションを当て直した空の DB を作る。
+ *
+ * リポジトリの `data/` の外のファイルと、本番モードでは、何もせずに断る。
+ * サーバーの DB の鍵を、消す前に取る。サーバーが使っている間は、断る。鍵は、作り直しの後に外す。
+ *
+ * @param options.env 環境変数。
+ * @param options.repositoryRoot リポジトリ直下の絶対パス。
+ * @param options.homeDirectory ホームディレクトリの絶対パス。
+ */
+export function resetDatabase(options: {
+  readonly env: Readonly<Record<string, string | undefined>>;
+  readonly repositoryRoot: string;
+  readonly homeDirectory: string;
+}): ResetResult {
+  const { env, repositoryRoot, homeDirectory } = options;
+  const path = resolveDatabasePath(env, repositoryRoot, homeDirectory);
+  const reason = resetRefusalOnDisk(env, repositoryRoot, path);
+  if (reason !== undefined) return { ok: false, message: reason };
+  // 作り直しは、1度きりのプロセスなので、鍵を置く場所は、このときだけの空のオブジェクトにする。
+  const taken = acquireDatabaseLock({}, path);
+  if (taken.kind === "held") {
+    return {
+      ok: false,
+      message: heldMessage(path, taken.holder, "The database was not reset."),
+    };
+  }
+  try {
+    for (const file of [path, `${path}-wal`, `${path}-shm`]) {
+      rmSync(file, { force: true });
+    }
+    openDatabase(path, { backup: false }).$client.close();
+  } finally {
+    // 作り直す DB は、`:memory:` ではないので、鍵は取れている。
+    if (taken.kind === "acquired") taken.lock.connection.close();
+  }
+  return { ok: true, path };
+}

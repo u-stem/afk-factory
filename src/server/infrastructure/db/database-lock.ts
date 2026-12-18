@@ -1,0 +1,337 @@
+/**
+ * 1つの DB を、1つのサーバーだけが使うようにする鍵。
+ *
+ * 鍵は、DB の隣の専用の SQLite のファイル(`<DB>.lock`)に掛ける排他ロックである。
+ * SQLite のロックは OS のファイルロックなので、プロセスがどう終わっても(SIGKILL でも)OS が外す。
+ * 一時停止(SIGSTOP、Ctrl-Z)したプロセスは、持ち続ける。
+ * 古い鍵を片づける処理も、pid のファイルを鍵にすることもない。
+ *
+ * 持ち主の名前(`<DB>.lock.json`)は、2つ目のサーバーが断る文に載せるための、情報だけである。
+ * 鍵ではない。死んだ持ち主の残りがあっても、起動は止まらず、次の持ち主が上書きする。
+ *
+ * DB 自身に鍵を掛けないのは、`bun:sqlite` の DB は WAL で開き、道具(`bun ui-check` の見本づくりなど)が
+ * 同じ DB を別の接続で開くことがあるため。専用のファイルなら、DB の読み書きと干渉しない。
+ *
+ * CLI は、サーバーの内側を import できないので、`src/cli/service/data-lock.ts` に読み取りの写しを持つ。
+ * 食い違いは、`src/cli/service/data-lock-parity.medium.test.ts` が見つける。
+ */
+
+import { Database } from "bun:sqlite";
+import {
+  chmodSync,
+  closeSync,
+  mkdirSync,
+  openSync,
+  readFileSync,
+  realpathSync,
+  renameSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
+import { basename, dirname, join } from "node:path";
+
+import { z } from "zod";
+
+const IN_MEMORY = ":memory:";
+
+/**
+ * 別のサーバーが DB を使っているために、起動を断ったときの終了コード。
+ *
+ * 一般の失敗(1)と見分けるための、使っていない値である。`sysexits.h` の `EX_TEMPFAIL`(75)で、
+ * 「少し待って、やり直せる失敗」を表す。`afkctl service status` が、サービスの最後の終了コードから、
+ * 「ほかのサーバーがデータを使っている」と伝えるのに使う。
+ */
+export const DATA_LOCKED_EXIT_CODE = 75;
+
+/**
+ * DB の隣の鍵のファイルの場所。
+ *
+ * @param databasePath 鍵の名前に使う、たどった先の DB の場所(`TakeResult` の `lock.databasePath`)。
+ */
+export function lockPathOf(databasePath: string): string {
+  return `${databasePath}.lock`;
+}
+
+/**
+ * 鍵の持ち主を書くファイルの場所。
+ *
+ * @param databasePath 鍵の名前に使う、たどった先の DB の場所(`TakeResult` の `lock.databasePath`)。
+ */
+export function holderPathOf(databasePath: string): string {
+  return `${lockPathOf(databasePath)}.json`;
+}
+
+// 持ち主が書く情報。鍵ではなく、断る文のための情報である。読めないものは、持ち主が分からないものとして扱う。
+const holderSchema = z.object({
+  pid: z.number().int().positive(),
+  // 開始の時刻。ISO の文字列。
+  startedAt: z.iso.datetime(),
+  // 待ち受けているポート。まだ決まっていなければ null。
+  port: z.number().int().min(0).max(65535).nullable(),
+  // 動かしているチェックアウトの絶対パス。
+  checkout: z.string(),
+  // 動かしている版のタグとコミット。分からなければ null。
+  tag: z.string().nullable(),
+  commit: z.string().nullable(),
+});
+
+/** 鍵の持ち主が書く情報。 */
+export type LockHolder = z.infer<typeof holderSchema>;
+
+/**
+ * 持ち主のファイルの中身を読む。
+ *
+ * @param text ファイルの中身。
+ * @returns 読めた持ち主。JSON でない、形が違うときは undefined。
+ */
+export function parseHolder(text: string): LockHolder | undefined {
+  let value: unknown;
+  try {
+    value = JSON.parse(text);
+  } catch {
+    return undefined;
+  }
+  const parsed = holderSchema.safeParse(value);
+  return parsed.success ? parsed.data : undefined;
+}
+
+// 端末の制御に使える文字を、見えない形にする。持ち主のファイルは、ほかのプロセスも書ける。
+function printable(text: string): string {
+  // oxlint-disable-next-line no-control-regex -- 制御文字を除くための、意図した範囲である
+  return text.replaceAll(/[\u0000-\u001f\u007f-\u009f]/g, "?");
+}
+
+/**
+ * 起動を断る文を作る。
+ *
+ * @param databasePath 使われていた DB の場所。
+ * @param holder 持ち主の情報。分からなければ undefined。
+ * @param consequence 断った結果を言う、英語の1文。例: `This server did not start.`
+ * @returns 標準エラーに書く、1行の英語の文。
+ */
+export function heldMessage(
+  databasePath: string,
+  holder: LockHolder | undefined,
+  consequence: string,
+): string {
+  const subject = `Another server already holds the database ${printable(databasePath)}`;
+  const closing = `Stop it first. ${consequence}`;
+  if (holder === undefined) {
+    return `${subject} (the holder is unknown). ${closing}`;
+  }
+  const details = [
+    `pid ${holder.pid}`,
+    ...(holder.port === null ? [] : [`port ${holder.port}`]),
+    `checkout ${printable(holder.checkout)}`,
+    `started ${printable(holder.startedAt)}`,
+  ];
+  return `${subject} (${details.join(", ")}). ${closing}`;
+}
+
+// 鍵の名前に使う、DB の場所。親のフォルダの実体と、DB 自身のリンクをたどった先を返す。
+// 同じ DB を別の綴り(シンボリックリンク、`/tmp` と `/private/tmp`)で指しても、同じ鍵になるようにするため。
+// 親のフォルダは、呼び出し側が先に作る。
+function canonicalDatabasePath(databasePath: string): string {
+  try {
+    return realpathSync(databasePath);
+  } catch {
+    // DB がまだない。親だけをたどる。
+    return join(realpathSync(dirname(databasePath)), basename(databasePath));
+  }
+}
+
+/**
+ * 鍵を取る DB の場所を決める。DB のフォルダがなければ作り、実体をたどった場所を返す。
+ *
+ * フォルダを先に作るのは、作る前と後で、たどった先が変わらないようにするため。
+ *
+ * @param databasePath `resolveDatabasePath` が決めた DB の場所。`:memory:` は渡さない。
+ * @returns 実体をたどった、DB の場所。
+ */
+function lockTargetOf(databasePath: string): string {
+  mkdirSync(dirname(databasePath), { recursive: true, mode: 0o700 });
+  return canonicalDatabasePath(databasePath);
+}
+
+// 鍵のファイルに、1ページ分の中身を持たせた印。
+const markedRow = z.object({ user_version: z.literal(1) });
+
+function isBusy(error: unknown): boolean {
+  return (
+    error instanceof Error && "code" in error && error.code === "SQLITE_BUSY"
+  );
+}
+
+/** 取った鍵。プロセスが終わるまで持つので、閉じる操作は持たない。 */
+export type DatabaseLock = {
+  /** 実体をたどった、DB の場所。 */
+  readonly databasePath: string;
+  /**
+   * 鍵を持つ接続。
+   * 参照を残し続ける。ガベージコレクションが接続を閉じると、鍵が外れる(Bun 1.4.5 で確かめた)。
+   */
+  readonly connection: Database;
+  /** 持ち主として、最後に書いた情報。後片づけで、自分のものかを確かめるのに使う。 */
+  holder: LockHolder | undefined;
+};
+
+/** `takeDatabaseLock` の結果。 */
+export type TakeResult =
+  | { readonly kind: "acquired"; readonly lock: DatabaseLock }
+  | { readonly kind: "held"; readonly holder: LockHolder | undefined };
+
+/**
+ * 持ち主の情報を読む。
+ *
+ * @param databasePath 鍵の名前に使う、たどった先の DB の場所(`TakeResult` の `lock.databasePath`)。
+ * @returns 持ち主。ファイルがない、読めない、形が違うときは undefined。
+ */
+export function readHolder(databasePath: string): LockHolder | undefined {
+  try {
+    return parseHolder(readFileSync(holderPathOf(databasePath), "utf8"));
+  } catch {
+    return undefined;
+  }
+}
+
+/**
+ * DB の鍵を、すぐに取る。待たない。
+ *
+ * 取れたら、プロセスが終わるまで持ち続ける。取れなければ(ほかのプロセスが持っているとき)、持ち主を返す。
+ * 鍵のファイルは 0600 で作る。ジャーナルや WAL は作らない(取るために書くのは、最初の1回の `user_version` だけ)。
+ *
+ * @param databasePath `acquireDatabaseLock` が決めた、たどった先の DB の場所。
+ * @throws {Error} 鍵のファイルを開けないとき、SQLite が「使用中」以外で失敗したとき。
+ */
+export function takeDatabaseLock(databasePath: string): TakeResult {
+  const lockPath = lockPathOf(databasePath);
+  // SQLite が作ると、umask 次第の権限になる。先に 0600 で作っておく。
+  closeSync(openSync(lockPath, "a", 0o600));
+  chmodSync(lockPath, 0o600);
+  const connection = new Database(lockPath);
+  try {
+    // 待たない。待つと、2つ目のサーバーが、持ち主の終わりを黙って待つ。
+    connection.run("PRAGMA busy_timeout = 0");
+    // 空のファイルでは、排他ロックが残らないので、1ページ分の中身を書く。ロックの前に書く(ジャーナルが残らない)。
+    const version = connection.query("PRAGMA user_version").get();
+    if (!markedRow.safeParse(version).success) {
+      connection.run("PRAGMA user_version = 1");
+    }
+    connection.run("PRAGMA locking_mode = EXCLUSIVE");
+    connection.run("BEGIN EXCLUSIVE");
+    // 排他モードでは、取ったロックは、トランザクションを終えても外れない。
+    connection.run("COMMIT");
+  } catch (error) {
+    connection.close();
+    if (isBusy(error))
+      return { kind: "held", holder: readHolder(databasePath) };
+    throw error;
+  }
+  return {
+    kind: "acquired",
+    lock: { databasePath, connection, holder: undefined },
+  };
+}
+
+/**
+ * 持ち主の情報を、書く。同じフォルダの一時ファイルに書いてから置き換えるので、途中の姿は読まれない。
+ * 前の持ち主の残りは、上書きする。権限は 0600 にする。
+ *
+ * @param lock 取った鍵。
+ * @param holder 書く情報。
+ */
+export function writeHolder(lock: DatabaseLock, holder: LockHolder): void {
+  const path = holderPathOf(lock.databasePath);
+  const temporary = `${path}.${holder.pid}.tmp`;
+  writeFileSync(temporary, `${JSON.stringify(holder)}\n`, { mode: 0o600 });
+  chmodSync(temporary, 0o600);
+  renameSync(temporary, path);
+  lock.holder = holder;
+}
+
+/**
+ * 持ち主の情報が自分のものなら、消す。ほかの持ち主のものは、消さない。
+ * 終わる前の後片づけである。失敗しても、終わりを妨げない。
+ *
+ * @param lock 取った鍵。
+ */
+export function removeOwnHolder(lock: DatabaseLock): void {
+  const written = lock.holder;
+  if (written === undefined) return;
+  const current = readHolder(lock.databasePath);
+  if (
+    current === undefined ||
+    current.pid !== written.pid ||
+    current.startedAt !== written.startedAt
+  ) {
+    return;
+  }
+  try {
+    rmSync(holderPathOf(lock.databasePath), { force: true });
+  } catch {
+    // 後片づけなので、続ける。残っても、次の持ち主が上書きする。
+  }
+}
+
+// `bun --hot` が `main.ts` を評価し直しても残る、取った鍵を置く場所。
+const LOCK_SLOT = Symbol.for("afk-factory.database-lock");
+
+/** 評価し直しの間に、DB の場所が変わったことを表す。 */
+export class DatabasePathChangedError extends Error {
+  override name = "DatabasePathChangedError";
+}
+
+// 評価し直しは、モジュールの組み立て直しなので、`instanceof` は使えない。形で確かめる。
+function isDatabaseLock(value: unknown): value is DatabaseLock {
+  return (
+    typeof value === "object" &&
+    value !== null &&
+    "databasePath" in value &&
+    typeof value.databasePath === "string" &&
+    "connection" in value &&
+    value.connection instanceof Database
+  );
+}
+
+/** `acquireDatabaseLock` の結果。`in-memory` は、鍵を取らなかったことを表す。 */
+export type AcquireResult = TakeResult | { readonly kind: "in-memory" };
+
+/**
+ * このプロセスの DB の鍵を、取る。プロセスで1度だけ取り、評価し直しでは、同じ鍵を使い回す。
+ *
+ * 外して取り直さない。間に、ほかのプロセスが入るため。
+ * `:memory:` の DB は、鍵を取らない。
+ *
+ * @param host 鍵を置く、評価し直しの間も残るオブジェクト(`globalThis`)。
+ * @param databasePath `resolveDatabasePath` が決めた DB の場所。
+ * @throws {DatabasePathChangedError} 評価し直しの間に、DB の場所が変わったとき。
+ */
+export function acquireDatabaseLock(
+  host: object,
+  databasePath: string,
+): AcquireResult {
+  if (databasePath === IN_MEMORY) return { kind: "in-memory" };
+  const stored: unknown = Reflect.get(host, LOCK_SLOT);
+  const target = lockTargetOf(databasePath);
+  if (isDatabaseLock(stored)) {
+    if (stored.databasePath !== target) {
+      throw new DatabasePathChangedError(
+        `The database path changed from ${stored.databasePath} to ${databasePath} while the server was running. Restart the server.`,
+      );
+    }
+    return { kind: "acquired", lock: stored };
+  }
+  const taken = takeDatabaseLock(target);
+  if (taken.kind === "acquired") Reflect.set(host, LOCK_SLOT, taken.lock);
+  return taken;
+}
+
+/**
+ * 取っている鍵があれば、自分の持ち主の情報を消す。終わる合図を受けたときに呼ぶ。
+ *
+ * @param host `acquireDatabaseLock` に渡したオブジェクト。
+ */
+export function removeOwnHolderOf(host: object): void {
+  const stored: unknown = Reflect.get(host, LOCK_SLOT);
+  if (isDatabaseLock(stored)) removeOwnHolder(stored);
+}
