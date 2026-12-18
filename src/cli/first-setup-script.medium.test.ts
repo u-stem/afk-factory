@@ -38,7 +38,13 @@ type Behavior = {
   readonly which?: "ok" | "fail";
   /** 偽の `bun install`。 */
   readonly bunInstall?: "ok" | "fail";
+  /** 偽の `mise bin-paths` が答える、道具のフォルダ。`fail` は、失敗する。 */
+  readonly binPaths?: readonly string[] | "fail";
 };
+
+// 偽の道具のフォルダ。2つ目は、空白を含む。
+const BUN_BIN = "/opt/afk-fake/bun/bin";
+const GH_BIN = "/opt/afk fake/gh/bin";
 
 // 置き場、偽の道具、呼び出しの記録を作る。`name` は、置き場のフォルダ名で、空白を含んでよい。
 async function layout(name: string, behavior: Behavior = {}) {
@@ -60,6 +66,7 @@ async function layout(name: string, behavior: Behavior = {}) {
     [
       "#!/bin/sh",
       `{ printf 'bun'; printf ' [%s]' "$@"; printf '\\n'; } >> '${record}'`,
+      `[ "$1" = --no-install ] && printf 'path [%s]\\n' "$PATH" >> '${record}'`,
       'if [ "$1" = install ]; then',
       behavior.bunInstall === "fail" ? "  exit 1" : ":",
       '  for arg in "$@"; do',
@@ -78,17 +85,23 @@ async function layout(name: string, behavior: Behavior = {}) {
   }[behavior.install ?? "ok"];
   const whichBody =
     behavior.which === "fail" ? "exit 1" : `echo '${bun}'; exit 0`;
+  const binPaths = behavior.binPaths ?? [BUN_BIN, GH_BIN];
+  const binPathsBody =
+    binPaths === "fail"
+      ? "exit 1"
+      : `printf '%s\\n' ${binPaths.map((dir) => `'${dir}'`).join(" ")}; exit 0`;
   const mise = join(fakes, "mise");
   await writeFile(
     mise,
     [
       "#!/bin/sh",
       `{ printf 'mise'; printf ' [%s]' "$@"; printf '\\n'; } >> '${record}'`,
-      `[ "$3" = install ] && printf 'env [%s] [%s]\\n' "$MISE_CONFIG_DIR" "$MISE_CEILING_PATHS" >> '${record}'`,
+      `case $3 in install | bin-paths) printf 'env [%s] [%s]\\n' "$MISE_CONFIG_DIR" "$MISE_CEILING_PATHS" >> '${record}' ;; esac`,
       "case $3 in",
       `  install) ${installBody} ;;`,
       "  trust) exit 0 ;;",
       `  which) ${whichBody} ;;`,
+      `  bin-paths) ${binPathsBody} ;;`,
       "esac",
       "exit 0",
       "",
@@ -108,6 +121,7 @@ async function layout(name: string, behavior: Behavior = {}) {
     repo: await realpath(repo),
     record,
     withTools: `${fakes}:${bare}`,
+    fakes,
     withoutMise: bare,
   };
 }
@@ -159,6 +173,7 @@ describe("setup on a machine that has neither Bun nor dependencies", () => {
       [
         "setup: mise install を実行します（このリポジトリの mise.toml の道具だけを入れます）。",
         "setup: bun install を実行します（依存を入れます）。",
+        `setup: このリポジトリの道具のフォルダを、この実行の PATH に足します: ${BUN_BIN}、${GH_BIN}`,
         "setup: afkctl setup に引き継ぎます。",
         "",
       ].join("\n"),
@@ -178,8 +193,11 @@ describe("setup on a machine that has neither Bun nor dependencies", () => {
       `env [/dev/null/afk-factory-no-global-config] [${dirname(lay.repo)}]`,
       `mise [-C] [${lay.repo}] [which] [bun]`,
       `bun [install] [--cwd=${lay.repo}] [--frozen-lockfile]`,
+      `mise [-C] [${lay.repo}] [bin-paths]`,
+      `env [/dev/null/afk-factory-no-global-config] [${dirname(lay.repo)}]`,
       `mise [-C] [${lay.repo}] [which] [bun]`,
       `bun [--no-install] [--no-env-file] [--config=${lay.repo}/bunfig.toml] [${lay.repo}/src/cli/main.ts] [setup]`,
+      `path [${BUN_BIN}:${GH_BIN}:${lay.withTools}]`,
     ]);
   });
 
@@ -191,9 +209,13 @@ describe("setup on a machine that has neither Bun nor dependencies", () => {
       path: lay.withTools,
     });
 
-    expect((await calls(lay.record)).at(-1)).toEndWith(
-      "[setup] [--check] [--port] [23999]",
-    );
+    expect(
+      (await calls(lay.record)).filter((line) =>
+        line.startsWith("bun [--no-install]"),
+      ),
+    ).toEqual([
+      `bun [--no-install] [--no-env-file] [--config=${lay.repo}/bunfig.toml] [${lay.repo}/src/cli/main.ts] [setup] [--check] [--port] [23999]`,
+    ]);
   });
 
   test("works from a folder that has a space in its name", async () => {
@@ -295,6 +317,130 @@ describe("setup on a machine that has neither Bun nor dependencies", () => {
     });
 
     expect(second.code).toBe(0);
+  });
+});
+
+describe("setup and the PATH of the tools of this repository", () => {
+  const handedPath = async (record: string) =>
+    (await calls(record))
+      .find((line) => line.startsWith("path ["))
+      ?.slice("path [".length, -1);
+
+  test("puts the folders of the tools in front of the PATH of the hand-over", async () => {
+    const lay = await layout("repo");
+
+    await run([join(lay.repo, "setup")], {
+      cwd: lay.base,
+      path: lay.withTools,
+    });
+
+    expect(await handedPath(lay.record)).toBe(
+      `${BUN_BIN}:${GH_BIN}:${lay.withTools}`,
+    );
+  });
+
+  test("says which folders it added", async () => {
+    const lay = await layout("repo");
+
+    const result = await run([join(lay.repo, "setup")], {
+      cwd: lay.base,
+      path: lay.withTools,
+    });
+
+    expect(result.stdout.split("\n")[2]).toBe(
+      `setup: このリポジトリの道具のフォルダを、この実行の PATH に足します: ${BUN_BIN}、${GH_BIN}`,
+    );
+  });
+
+  test("adds only the folders that are not on the PATH yet", async () => {
+    const lay = await layout("repo");
+
+    await run([join(lay.repo, "setup")], {
+      cwd: lay.base,
+      path: `${BUN_BIN}:${lay.withTools}`,
+    });
+
+    expect(await handedPath(lay.record)).toBe(
+      `${GH_BIN}:${BUN_BIN}:${lay.withTools}`,
+    );
+  });
+
+  test("adds nothing and says nothing when every folder is on the PATH", async () => {
+    const lay = await layout("repo");
+
+    const result = await run([join(lay.repo, "setup")], {
+      cwd: lay.base,
+      path: `${BUN_BIN}:${GH_BIN}:${lay.withTools}`,
+    });
+
+    expect([
+      result.stdout.includes("PATH に足します"),
+      await handedPath(lay.record),
+    ]).toEqual([false, `${BUN_BIN}:${GH_BIN}:${lay.withTools}`]);
+  });
+
+  test("asks mise for the folders with the same restricted environment as the install", async () => {
+    const lay = await layout("repo");
+
+    await run([join(lay.repo, "setup")], {
+      cwd: lay.base,
+      path: lay.withTools,
+    });
+
+    const lines = await calls(lay.record);
+    const at = lines.indexOf(`mise [-C] [${lay.repo}] [bin-paths]`);
+    expect(lines[at + 1]).toBe(
+      `env [/dev/null/afk-factory-no-global-config] [${dirname(lay.repo)}]`,
+    );
+  });
+
+  test("copes with a folder that has glob characters", async () => {
+    const lay = await layout("repo", { binPaths: ["/opt/a*b/[x]/bin"] });
+
+    await run([join(lay.repo, "setup")], {
+      cwd: lay.base,
+      path: lay.withTools,
+    });
+
+    expect(await handedPath(lay.record)).toBe(
+      `/opt/a*b/[x]/bin:${lay.withTools}`,
+    );
+  });
+
+  test("changes nothing when mise knows no folder", async () => {
+    const lay = await layout("repo", { binPaths: [] });
+
+    await run([join(lay.repo, "setup")], {
+      cwd: lay.base,
+      path: lay.withTools,
+    });
+
+    expect(await handedPath(lay.record)).toBe(lay.withTools);
+  });
+
+  test("stops and says so when mise cannot tell the folders", async () => {
+    const lay = await layout("repo", { binPaths: "fail" });
+
+    const result = await run([join(lay.repo, "setup")], {
+      cwd: lay.base,
+      path: lay.withTools,
+    });
+
+    expect([result.code, result.stderr.split("\n")[0]]).toEqual([
+      1,
+      "setup: mise が、このリポジトリの道具の場所を答えませんでした。",
+    ]);
+  });
+
+  test("does not hand over when mise cannot tell the folders", async () => {
+    const lay = await layout("repo", { binPaths: "fail" });
+
+    const result = await run([join(lay.repo, "setup")], {
+      cwd: lay.base,
+      path: lay.withTools,
+    });
+
+    expect(result.stdout).not.toContain("引き継ぎます");
   });
 });
 

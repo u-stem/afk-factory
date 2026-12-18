@@ -42,13 +42,17 @@ command -v mise >/dev/null 2>&1 ||
     "mise を入れて、PATH に通してください（https://mise.jdx.dev）。" \
     "入れたら、$0 をもう一度実行してください。"
 
-# このリポジトリの mise.toml が挙げる道具だけを入れる。
-# 利用者の全体の設定(MISE_CONFIG_DIR の config.toml)と、親のフォルダの mise.toml(MISE_CEILING_PATHS で打ち切る)の道具は、入れない。
+# このリポジトリの mise.toml が挙げる道具だけを相手にして、mise を動かす。
+# 利用者の全体の設定(MISE_CONFIG_DIR の config.toml)と、親のフォルダの mise.toml(MISE_CEILING_PATHS で打ち切る)の道具は、見ない。
 # 全体の設定の場所は、存在しえないパスにして、読ませない。
+repo_mise() {
+  MISE_CONFIG_DIR=/dev/null/afk-factory-no-global-config \
+    MISE_CEILING_PATHS=$(dirname -- "$root") \
+    mise -C "$root" "$@"
+}
+
 step "mise install を実行します（このリポジトリの mise.toml の道具だけを入れます）。"
-MISE_CONFIG_DIR=/dev/null/afk-factory-no-global-config \
-  MISE_CEILING_PATHS=$(dirname -- "$root") \
-  mise -C "$root" install ||
+repo_mise install ||
   fail "mise install に失敗しました。" \
     "上の mise の出力を確かめてください。" \
     "設定が信頼されていないと出ているときは、確かめたうえで、次を自分で実行してください: mise trust '$root/mise.toml'" \
@@ -64,6 +68,34 @@ step "bun install を実行します（依存を入れます）。"
   fail "bun install に失敗しました。" \
     "上の bun の出力を確かめてください。" \
     "直したら、$0 をもう一度実行してください。"
+
+# mise を有効にしていないシェルの PATH には、mise が入れた gh や Bun がない。
+# サーバーは、これらを PATH から探し、サービスの定義は、入れたシェルの PATH を写す。
+# このリポジトリの道具のフォルダだけを、この実行の PATH の先頭に足す。すでにあるものは、足さない。
+# シェルの設定のファイルは、書き換えない。
+bins=$(repo_mise bin-paths) ||
+  fail "mise が、このリポジトリの道具の場所を答えませんでした。" \
+    "mise bin-paths の出力を確かめてください。" \
+    "直したら、$0 をもう一度実行してください。"
+prefix=
+added=
+while IFS= read -r bin; do
+  [ -n "$bin" ] || continue
+  case ":$PATH:" in
+    *":$bin:"*) ;;
+    *)
+      prefix=$prefix$bin:
+      added=${added:+$added、}$bin
+      ;;
+  esac
+done <<EOF
+$bins
+EOF
+if [ -n "$prefix" ]; then
+  PATH=$prefix$PATH
+  export PATH
+  step "このリポジトリの道具のフォルダを、この実行の PATH に足します: $added"
+fi
 
 step "afkctl setup に引き継ぎます。"
 exec "$root/bin/afkctl" setup "$@"

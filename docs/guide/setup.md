@@ -40,6 +40,10 @@ Bun も、`node_modules` も、先に要りません。
 
 - `mise install` で、`mise.toml` の道具（Bun、gh、gitleaks）を入れます
 - そのリポジトリの Bun で、`bun install --frozen-lockfile` を実行します
+- このリポジトリの道具（Bun、gh、gitleaks）のフォルダを、この実行の `PATH` に足します
+  - 足すのは、`PATH` にまだないフォルダだけです
+  - シェルの設定のファイルは、書き換えません
+  - 足した `PATH` が、サービスの定義に写ります
 - `afkctl setup` に引き継ぎます
   - `afkctl` を、`PATH` にあるフォルダに置きます
   - `gh` と `claude` のログインを確かめます
@@ -52,6 +56,9 @@ Bun も、`node_modules` も、先に要りません。
 - `mise` は、先に入れておきます
   - `./setup` は、`mise` 自身を入れません
   - ないときは、入れる場所を示して、終了コード 1 で止まります
+- `mise` を有効にしていないシェルでも、`./setup` は動きます
+  - `claude` と `git` は、先に `PATH` に要ります
+  - 後で `afkctl setup` だけを実行して、`gh` が見つからないときは、`./setup` を案内します
 - 何かが失敗したときは、どの手順が失敗したかと、次の手を示します
   - 直してから、もう一度 `./setup` を実行します
 - `mise install` は、このリポジトリの `mise.toml` の道具だけを入れます
