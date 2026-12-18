@@ -698,8 +698,7 @@ try {
     choice: Parameters<typeof chooseRoutedPatternAt>[2],
   ) => chooseRoutedPatternAt(databasePath, workItemId, choice);
   if (!shoots) {
-    // 撮らずに、見本の流れを流す。修正の実行を進行中にする `startRevision` は呼ばない。
-    // 呼ぶと `running` を一時停止するので、ほかの画面の状態が変わってしまう。
+    // 撮らずに、見本の流れを流す。
     const result = await seedAndRun({
       url,
       fakes,
@@ -714,6 +713,8 @@ try {
     if (flowOnly) {
       // 流れが通るかだけを確かめる。通常の実行の終わりと同じ確かめをして、片付けてから終わる。
       // ブラウザは開かない。ここで終わるので、下の撮影には進まない。
+      // 修正の実行を進行中にする段階も、撮影では通るので、ここで通す。後から見る画面がないので、状態が変わってよい。
+      await result.startRevision();
       await stopServer?.();
       await assertSleepersStopped(fakes);
       assertNoOutsideRequests(guard);
@@ -721,6 +722,8 @@ try {
       console.log("The seeded flow passed.");
       process.exit(0);
     }
+    // --serve は、修正の実行を進行中にする `startRevision` を呼ばない。
+    // 呼ぶと `running` を一時停止するので、人が見る画面の状態が変わってしまう。
     // 見本の流れで、外へ出ようとした通信があれば、見本を使わせずに失敗にする。
     assertNoOutsideRequests(guard);
     // 見本を起こしたまま人が見る間は、長く続く。ほかの重い実行を待たせないよう、流し終えたところで返す。
