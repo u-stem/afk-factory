@@ -1426,7 +1426,7 @@ afkctl service <install|uninstall|start|stop|restart|status|logs>
   - 分からない欄は、「不明」です（`--json` では `null`）
   - launchd の出力の書式は、文書にないので、読めなければ「不明」にして、失敗にはしません
 - `logs -f` は、ログが `server.log.1` に移されたり、切り詰められたりしても、先頭から出し続けます
-- 実行が進行中のときと、処理が動いているときの断り方と、`--now` は、[running.md](./running.md) の「実行が進行中のとき」にあります
+- 実行が進行中のときと、処理が動いているときの待ち方と断り方と、`--now` は、[running.md](./running.md) の「実行が進行中のとき」にあります
 
 ### 補完を入れる
 

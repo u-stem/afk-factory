@@ -153,6 +153,18 @@ describe("createServiceHost", () => {
     });
   });
 
+  test("asks a server to hold new work through the transport", async () => {
+    const { host } = await setup();
+
+    expect(await host.holdServer(23500, 60)).toBe("held");
+  });
+
+  test("asks a server to release the hold through the transport", async () => {
+    const { host } = await setup();
+
+    expect(await host.releaseServer(23500)).toBeUndefined();
+  });
+
   test("says that nobody answers on a port that nobody listens on", async () => {
     const { host } = await setup();
     const server = await listening();

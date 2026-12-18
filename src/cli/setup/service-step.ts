@@ -360,6 +360,7 @@ export async function checkService(
       if (options.check) {
         await refuseInstallBlockers(
           host,
+          SILENT,
           previous,
           state,
           locationsOf(prepared.plan.environment, host.root, host.home),

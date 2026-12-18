@@ -100,6 +100,15 @@ export type ServerAnswer =
       readonly commit: string | undefined;
     };
 
+/**
+ * サーバーに、新しい作業の開始を止めてもらう頼みの結果。
+ *
+ * - `held`: 止めた
+ * - `unsupported`: 止める口がない。古いサーバーである
+ * - `failed`: 頼みが届かなかったか、断られた
+ */
+export type HoldResult = "held" | "unsupported" | "failed";
+
 /** `ServiceHost.runTool` の結果。 */
 export type ToolResult = {
   /** 終了コード。 */
@@ -131,6 +140,13 @@ export type ServiceHost = {
   readonly portHeld: (port: number) => Promise<boolean>;
   /** そのポートのサーバーに問い合わせる。 */
   readonly probeServer: (port: number) => Promise<ServerAnswer>;
+  /**
+   * そのポートのサーバーに、今から `seconds` 秒の間、新しい作業の開始を止めてもらう。
+   * 止めても、進んでいる実行と、動いている処理は止まらない。期限が来れば、サーバーが自分で解く。
+   */
+  readonly holdServer: (port: number, seconds: number) => Promise<HoldResult>;
+  /** そのポートのサーバーに頼んだ止めを、やめてもらう。届かなくても、投げない。 */
+  readonly releaseServer: (port: number) => Promise<void>;
   /** その DB の鍵を、サーバーが持っているか。鍵は取らず、何も書かない。 */
   readonly databaseLock: (databasePath: string) => Promise<DataLockState>;
   /**
