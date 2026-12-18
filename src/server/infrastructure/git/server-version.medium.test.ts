@@ -154,6 +154,54 @@ describe("readServerVersion", () => {
     expect(version.commit).toBe(head);
   });
 
+  test("has no commit and no tag in a plain folder inside another repository", async () => {
+    commit("first");
+    gitOk(["tag", "v0.2.0"]);
+    const nested = join(repository, "unpacked");
+    mkdirSync(nested);
+
+    expect(await readServerVersion(nested, serverEnv())).toEqual({
+      commit: null,
+      tag: null,
+    });
+  });
+
+  test("reads the version in a linked work tree", async () => {
+    const head = commit("first");
+    gitOk(["tag", "v0.2.0"]);
+    const linked = join(folder, "linked");
+    gitOk(["worktree", "add", "--quiet", "--detach", linked]);
+
+    expect(await readServerVersion(linked, serverEnv())).toEqual({
+      commit: head,
+      tag: "v0.2.0",
+    });
+  });
+
+  test("has no commit and no tag inside the git directory", async () => {
+    commit("first");
+
+    expect(
+      await readServerVersion(join(repository, ".git"), serverEnv()),
+    ).toEqual({ commit: null, tag: null });
+  });
+
+  test("stops a git that ignores the request to end", async () => {
+    commit("first");
+    const bin = join(folder, "stubborn");
+    mkdirSync(bin);
+    writeFileSync(
+      join(bin, "git"),
+      "#!/bin/sh\ntrap '' TERM\nwhile :; do :; done\n",
+    );
+    chmodSync(join(bin, "git"), 0o755);
+
+    const started = performance.now();
+    await readServerVersion(repository, { PATH: bin }, { timeoutMs: 200 });
+
+    expect(performance.now() - started).toBeLessThan(5000);
+  });
+
   test("gives up on a git that does not answer in time", async () => {
     commit("first");
     const bin = join(folder, "bin");

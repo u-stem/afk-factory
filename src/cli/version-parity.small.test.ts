@@ -1,10 +1,10 @@
 import { describe, expect, test } from "bun:test";
 
-import { RELEASE_TAG } from "@/cli/version";
-import { isReleaseTag } from "@/server/domain/release-tag";
+import { isReleaseTag } from "@/cli/version";
+import { isReleaseTag as isDomainReleaseTag } from "@/server/domain/release-tag";
 
 // サーバーの domain と CLI が、同じ名前をリリースのタグとして受けるか。
-describe("RELEASE_TAG", () => {
+describe("isReleaseTag", () => {
   test.each([
     "v0.0.0",
     "v0.1.1",
@@ -19,8 +19,15 @@ describe("RELEASE_TAG", () => {
     "1.2.3",
     "v297",
     "v1.2.3\n",
+    "v9007199254740991.0.0",
+    "v1.9007199254740992.0",
+    "v1.2.99999999999999999999",
     "",
   ])("agrees with the domain on %j", (name) => {
-    expect(RELEASE_TAG.test(name)).toBe(isReleaseTag(name));
+    expect(isReleaseTag(name)).toBe(isDomainReleaseTag(name));
+  });
+
+  test("rejects a number beyond the safe integers", () => {
+    expect(isReleaseTag("v1.2.99999999999999999999")).toBe(false);
   });
 });

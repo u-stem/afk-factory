@@ -31,6 +31,19 @@ export function parseReleaseTag(name: string): ReleaseVersion | null {
   return { major, minor, patch };
 }
 
+/**
+ * タグの名前から、先頭の `v` を除いた版(`X.Y.Z`)を作る。
+ *
+ * @param tag タグの名前。
+ * @returns `X.Y.Z`。`vX.Y.Z` の形でなければ null。
+ */
+export function releaseVersionOf(tag: string): string | null {
+  const version = parseReleaseTag(tag);
+  return version === null
+    ? null
+    : `${version.major}.${version.minor}.${version.patch}`;
+}
+
 /** 版から、タグの名前を作る。 */
 export function formatReleaseTag(version: ReleaseVersion): string {
   return `v${version.major}.${version.minor}.${version.patch}`;

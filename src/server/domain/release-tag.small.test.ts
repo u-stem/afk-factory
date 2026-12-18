@@ -6,6 +6,7 @@ import {
   highestReleaseTag,
   isReleaseTag,
   parseReleaseTag,
+  releaseVersionOf,
 } from "@/server/domain/release-tag";
 
 describe("parseReleaseTag", () => {
@@ -41,6 +42,16 @@ describe("parseReleaseTag", () => {
 describe("formatReleaseTag", () => {
   test("puts v in front of the three numbers", () => {
     expect(formatReleaseTag({ major: 0, minor: 2, patch: 10 })).toBe("v0.2.10");
+  });
+});
+
+describe("releaseVersionOf", () => {
+  test("drops the v", () => {
+    expect(releaseVersionOf("v0.2.10")).toBe("0.2.10");
+  });
+
+  test("returns null for a name that is not a release tag", () => {
+    expect(releaseVersionOf("v297")).toBeNull();
   });
 });
 

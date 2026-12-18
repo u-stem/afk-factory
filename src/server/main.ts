@@ -145,6 +145,7 @@ import {
   LOGIN_PLACEHOLDER,
   SOURCE_PLACEHOLDER,
 } from "@/server/domain/local-names";
+import { releaseVersionOf } from "@/server/domain/release-tag";
 import { agentEnv } from "@/server/infrastructure/agent/agent-env";
 import { createClaudeLogin } from "@/server/infrastructure/agent/claude-login";
 import { createClaudeRunner } from "@/server/infrastructure/agent/claude-runner";
@@ -224,6 +225,7 @@ import { readServerVersion } from "@/server/infrastructure/git/server-version";
 import {
   InvalidVersionOverrideError,
   resolveVersionOverride,
+  VERSION_OVERRIDE_VARIABLE,
 } from "@/server/infrastructure/git/version-override";
 import { createGitleaksScanner } from "@/server/infrastructure/gitleaks/gitleaks-scanner";
 import { INVESTIGATION_REPORT_FORMAT } from "@/server/infrastructure/investigation-report";
@@ -291,10 +293,15 @@ const packageVersion = await readPackageVersion(REPOSITORY_ROOT);
 // 読めなければ、どちらも null にして起動を続ける。`bun ui-check` だけが、決まった版を環境変数で渡す。
 async function resolveServerVersionOrExit() {
   try {
-    return (
-      resolveVersionOverride(process.env) ??
-      (await readServerVersion(REPOSITORY_ROOT, process.env))
+    const override = resolveVersionOverride(process.env);
+    if (override === undefined) {
+      return await readServerVersion(REPOSITORY_ROOT, process.env);
+    }
+    // 本物の環境に値が残っていても気づけるよう、決まった版を使っていることを、1行残す。
+    console.log(
+      `The server version is fixed by ${VERSION_OVERRIDE_VARIABLE}: tag ${override.tag ?? "none"}, commit ${override.commit ?? "none"}`,
     );
+    return override;
   } catch (error) {
     if (error instanceof InvalidVersionOverrideError) {
       console.error(error.message);
@@ -305,9 +312,11 @@ async function resolveServerVersionOrExit() {
 }
 
 const serverVersion = await resolveServerVersionOrExit();
-// MCP の `initialize` には、タグがあればタグを、なければ `package.json` の版を載せる。
+// MCP の `initialize` には、タグがあれば、先頭の `v` を除いた版を、なければ `package.json` の版を載せる。どちらも `X.Y.Z` の形になる。
 // `package.json` の版は、リリースで書き換えない。動いている版の正は、タグである。
-const reportedVersion = serverVersion.tag ?? packageVersion;
+const reportedVersion =
+  (serverVersion.tag === null ? null : releaseVersionOf(serverVersion.tag)) ??
+  packageVersion;
 
 // bun --hot は main.ts を評価し直すが、globalThis は残る。
 // 前の評価で開いた接続をここに置く。

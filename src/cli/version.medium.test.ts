@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { mkdtemp, rm } from "node:fs/promises";
+import { mkdir, mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -97,5 +97,31 @@ describe("readVersion in a repository with tags", () => {
 
     await rm(root, { recursive: true, force: true });
     expect(info.tag).toBeUndefined();
+  });
+
+  test("reads the version of a linked work tree", async () => {
+    const root = await repository(["v0.2.0"]);
+    const linked = `${root}-linked`;
+    Bun.spawnSync(["git", "worktree", "add", "--quiet", "--detach", linked], {
+      cwd: root,
+      env: { PATH, HOME: root, GIT_CONFIG_NOSYSTEM: "1" },
+    });
+
+    const info = await readVersion(linked, { PATH });
+
+    await rm(linked, { recursive: true, force: true });
+    await rm(root, { recursive: true, force: true });
+    expect(info.tag).toBe("v0.2.0");
+  });
+
+  test("has no tag and no commit in a plain folder inside another repository", async () => {
+    const root = await repository(["v0.2.0"]);
+    const nested = join(root, "unpacked");
+    await mkdir(nested);
+
+    const info = await readVersion(nested, { PATH });
+
+    await rm(root, { recursive: true, force: true });
+    expect([info.tag, info.commit]).toEqual([undefined, undefined]);
   });
 });

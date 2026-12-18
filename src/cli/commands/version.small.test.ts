@@ -75,15 +75,21 @@ describe("afkctl version", () => {
     expect(result.stdout).toBe("afkctl v0.2.0 (cb88c21)\n");
   });
 
-  test("works with --version and -V", async () => {
-    const result = await cli(
-      ["-V"],
-      serverRoute({ tag: "v0.2.0", commit: SERVER }),
-      CLI_AT_SERVER_COMMIT,
-    );
+  test.each([["--version"], ["-V"]])(
+    "does not call the server for %s",
+    async (flag) => {
+      const result = await cli(
+        [flag],
+        serverRoute({ tag: "v0.2.0", commit: SERVER }),
+        CLI_AT_SERVER_COMMIT,
+      );
 
-    expect(result.stdout.split("\n")[1]).toBe("サーバー v0.2.0 (cb88c21)");
-  });
+      expect([result.stdout, result.calls]).toEqual([
+        "afkctl v0.2.0 (cb88c21)\n",
+        [],
+      ]);
+    },
+  );
 
   test("does not say anything about the commits when they agree", async () => {
     const result = await cli(
@@ -186,5 +192,85 @@ describe("afkctl version", () => {
       [],
       "afkctl 1.2.3 (abc1234)\n",
     ]);
+  });
+
+  test("prints only the checkout line for a server that does not send a version", async () => {
+    const { version: _version, ...older } = factory();
+
+    const result = await cli(["version"], { "GET /api/factory": json(older) });
+
+    expect(result.stdout).toBe("afkctl 1.2.3 (abc1234)\n");
+  });
+
+  test.each([
+    ["a number", { tag: 5, commit: 7 }],
+    ["an object", { tag: {}, commit: [] }],
+    ["null", { tag: null, commit: null }],
+  ])(
+    "prints only the checkout line for %s as the version",
+    async (_name, version) => {
+      const result = await cli(["version"], {
+        "GET /api/factory": json({ ...factory(), version }),
+      });
+
+      expect(result.stdout).toBe("afkctl 1.2.3 (abc1234)\n");
+    },
+  );
+
+  test("prints only the checkout line when version is not an object", async () => {
+    const result = await cli(["version"], {
+      "GET /api/factory": json({ ...factory(), version: "v0.2.0" }),
+    });
+
+    expect(result.stdout).toBe("afkctl 1.2.3 (abc1234)\n");
+  });
+
+  test("leaves out a tag that is not a release tag", async () => {
+    const result = await cli(["version"], {
+      "GET /api/factory": json({
+        ...factory(),
+        version: { tag: "nightly", commit: SERVER },
+      }),
+    });
+
+    expect(result.stdout.split("\n")[1]).toBe("サーバー cb88c21");
+  });
+
+  test("leaves out a commit that is not hexadecimal", async () => {
+    const result = await cli(["version"], {
+      "GET /api/factory": json({
+        ...factory(),
+        version: { tag: "v0.2.0", commit: "zzzzzzzz" },
+      }),
+    });
+
+    expect(result.stdout.split("\n")[1]).toBe("サーバー v0.2.0");
+  });
+
+  test("never prints the control characters of the server", async () => {
+    const result = await cli(["version"], {
+      "GET /api/factory": json({
+        ...factory(),
+        version: { tag: "v0.2.0\u001b[31m", commit: "cb88c21\u001b]0;x\u0007" },
+      }),
+    });
+
+    expect(result.stdout + result.stderr).not.toContain("\u001b");
+  });
+
+  test("compares a short commit of the server with the longer one of the checkout", async () => {
+    const result = await cli(
+      ["version"],
+      serverRoute({ tag: null, commit: "cb88c21" }),
+      {
+        version: async () => ({
+          version: "0.1.0",
+          tag: undefined,
+          commit: "cb88c214",
+        }),
+      },
+    );
+
+    expect(result.stderr).toBe("");
   });
 });

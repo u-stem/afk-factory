@@ -18,9 +18,13 @@ import { excerpt, stripControl } from "@/cli/lib/text";
 const UNEXPECTED_HINT =
   "サーバーを再起動してもう一度試してください。直らなければ git pull の後に bun start し直したかを確かめてください。";
 
-// `--version` と `-V` は、`version` コマンドの別名である。
+// `--version` と `-V` は、`version` コマンドの別名である。ただし、サーバーは呼ばない。
+function isVersionFlag(first: string | undefined): boolean {
+  return first === "--version" || first === "-V";
+}
+
 function commandOf(first: string | undefined): string | undefined {
-  return first === "--version" || first === "-V" ? "version" : first;
+  return isVersionFlag(first) ? "version" : first;
 }
 
 /**
@@ -157,7 +161,9 @@ export async function runCli(argv: readonly string[], io: Io): Promise<number> {
       },
       api: createClient(baseUrl, io.transport, spec.timeouts),
       baseUrl,
-      serverUrlUsable: spec.offline !== true || urlForHelp(io).valid,
+      mayCallServer:
+        spec.offline !== true ||
+        (urlForHelp(io).valid && !isVersionFlag(first)),
       style,
       errStyle: createStyle(colorEnabled(io.errIsTty, io.env, taken.noColor)),
       width: outputWidth(io),
