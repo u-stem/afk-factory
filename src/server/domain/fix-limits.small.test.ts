@@ -11,4 +11,8 @@ describe("FIX_LIMITS", () => {
   test("asks for the reserve of the pull request text on top of the smallest fix", () => {
     expect(FIX_LIMITS.minBudgetUsd).toBe(1 + PRE_PR_REVIEW_LIMITS.reserveUsd);
   });
+
+  test("asks for the reserve of the pull request text only for a format fix", () => {
+    expect(FIX_LIMITS.minFormatBudgetUsd).toBe(PRE_PR_REVIEW_LIMITS.reserveUsd);
+  });
 });

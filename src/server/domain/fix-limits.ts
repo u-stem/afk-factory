@@ -14,12 +14,15 @@ const SMALLEST_FIX_USD = 1;
  * 超えた分は、ほかの直しと同じに数える。直しが整形の失敗を繰り返しても、実行の金額と時間の上限が止める。
  * 一時停止から再開した流れは、数え直す。
  *
- * `minBudgetUsd` は、直しを始めるのに要る、実行の金額の残りの下限である。
- * 直しの後に、PR の題と本文を書かせる分(`PRE_PR_REVIEW_LIMITS.reserveUsd`)を取っておき、役に立つ最小の直し1回の額を足す。
- * 残りがこれを下回れば、直しを始めず、見つけた問題を残して失敗にする。
+ * `minBudgetUsd` と `minFormatBudgetUsd` は、直しを始めるのに要る、実行の金額の残りの下限である。
+ * どちらも、直しの後に、PR の題と本文を書かせる分(`PRE_PR_REVIEW_LIMITS.reserveUsd`)を取っておく。
+ * `minBudgetUsd` は、それに役に立つ最小の直し1回の額を足したもので、数える直しに使う。
+ * `minFormatBudgetUsd` は、取り置きだけで、数えない整形だけの直しに使う。整形だけの直しは、短く安いので、直し1回の額を見込まない。
+ * 残りが下限を下回れば、直しを始めず、見つけた問題を残して失敗にする。
  * 直しの時間には、同じ下限を置かない。時間の失敗は、記録に見つかっていないため。
  */
 export const FIX_LIMITS = {
   formatRounds: 2,
   minBudgetUsd: SMALLEST_FIX_USD + PRE_PR_REVIEW_LIMITS.reserveUsd,
+  minFormatBudgetUsd: PRE_PR_REVIEW_LIMITS.reserveUsd,
 } as const;

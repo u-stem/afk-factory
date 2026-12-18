@@ -2048,23 +2048,67 @@ describe("createRunWorkItem", () => {
         expect(world.latest().failureKind).toBe("budget_exceeded");
       });
 
-      test("does not start a fix for the format failure only either", async () => {
-        const world = setUp({
-          settings: { budgetUsd: 10 },
-          outcomes: [completed({ totalCostUsd: 9.4 })],
+      describe("for the format failure only", () => {
+        const FORMAT_ONLY = {
           config: {
             ...CONFIG,
             checks: [
               { name: "format", run: "bun fmt --check", kind: "format" },
               ...CONFIG.checks,
             ],
-          },
+          } satisfies RepoConfig,
           commandResults: { "bun fmt --check": [failedCheck("not formatted")] },
+        } as const;
+
+        test("starts a fix that is not counted when only the reserve is left", async () => {
+          const world = setUp({
+            ...FORMAT_ONLY,
+            settings: { budgetUsd: 10 },
+            outcomes: [completed({ totalCostUsd: 9.4 })],
+            commandResults: { "bun fmt --check": [failedCheck("x"), PASSED] },
+          });
+
+          await world.start();
+
+          expect(world.latest().result).toBe("succeeded");
         });
 
-        await world.start();
+        test("does not start a fix that is not counted when the reserve is not left", async () => {
+          const world = setUp({
+            ...FORMAT_ONLY,
+            settings: { budgetUsd: 10 },
+            outcomes: [completed({ totalCostUsd: 9.6 })],
+          });
 
-        expect(world.requests).toHaveLength(1);
+          await world.start();
+
+          expect(world.latest().failureDetail).toBe(
+            "the fix was not started because only $0.40 of the budget was left (it needs at least $0.50)\n\ncheck format failed:\nnot formatted",
+          );
+        });
+
+        test("asks for the minimum of a counted fix once the free rounds are used", async () => {
+          const world = setUp({
+            ...FORMAT_ONLY,
+            settings: { budgetUsd: 10 },
+            // 数えない2回は通る。3回目は数える直しなので、残り1.1 USD では足りない。
+            outcomes: [
+              completed({ totalCostUsd: 1 }),
+              completed({ totalCostUsd: 2 }),
+              completed({ totalCostUsd: 8.9 }),
+            ],
+          });
+
+          await world.start();
+
+          expect([
+            world.latest().failureDetail?.split("\n")[0],
+            world.requests.length,
+          ]).toEqual([
+            "the fix was not started because only $1.10 of the budget was left (it needs at least $1.50)",
+            3,
+          ]);
+        });
       });
 
       test("checks the budget again before each fix", async () => {
