@@ -74,6 +74,8 @@ export function Toaster() {
         },
         // ボタンの角の丸みを、アプリの小さな部品にそろえる。
         actionButtonStyle: { borderRadius: "calc(var(--radius) - 4px)" },
+        // 閉じるボタンを持つのは、自分で消えない画面の古さの知らせだけ(`notifyOutdatedScreen`)。
+        closeButtonAriaLabel: "閉じる",
       }}
     />
   );
@@ -254,8 +256,31 @@ export function notifyError(message: string, undo?: () => void): void {
 /**
  * トーストを消す。もう消えていれば、何もしない。
  *
- * @param id `notifySuccess` が返した ID。
+ * @param id `notifySuccess` などが返した ID。
  */
 export function dismissToast(id: string | number): void {
   toast.dismiss(id);
+}
+
+/**
+ * 開いている画面が、動いているサーバーより古いことを、トーストで知らせる。
+ *
+ * ほかのトーストと違い、自分では消えない。画面が古い間は、読み込み直すまで残す。
+ * 閉じるボタンと、スワイプで閉じられる。閉じたら `onDismiss` を呼ぶ。`dismissToast` で消したときも呼ばれる。
+ * 重ならないようにするのは、呼ぶ側の役目(`stepNotice`)。
+ *
+ * @param reload 「読み込み直す」で呼ぶ関数。
+ * @param onDismiss トーストが閉じられたとき、消されたときに呼ぶ関数。
+ * @returns 出したトーストの ID。`dismissToast` に渡すと、そのトーストを消す。
+ */
+export function notifyOutdatedScreen(
+  reload: () => void,
+  onDismiss: () => void,
+): string | number {
+  return toast(<ClampedText text="新しい版になりました" />, {
+    duration: Infinity,
+    closeButton: true,
+    action: { label: "読み込み直す", onClick: reload },
+    onDismiss,
+  });
 }

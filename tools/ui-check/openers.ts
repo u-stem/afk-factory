@@ -354,6 +354,50 @@ async function openAddFromProposal(view: Bun.WebView): Promise<void> {
   await waitForDialog(view);
 }
 
+// サーバーの版が、画面を開いた後に変わった状態を作る。
+// ページの fetch を包み、`/api/factory` の応答の `version` だけを、別のコミットに書き換える。製品のコードには、撮影のための入口を足さない。
+// 自動の読み込み直しを起こさないため、タブは見えている印にし、人が触った印(ポインターの動き)を付ける。
+// これで、画面は、触らずに待つ側の規則に入り、知らせだけが出る。
+// 読み直しと版の確かめは、`visibilitychange` をページから出して、周期を待たずに動かす。
+// スクリプトが出したものは、隠れていたタブが戻った直後には数えない(`useScreenActivity`)。数えると、画面がすぐ読み込み直す。
+const MAKE_SCREEN_OUTDATED = `(() => {
+  Object.defineProperty(document, "visibilityState", { configurable: true, get: () => "visible" });
+  Object.defineProperty(document, "hidden", { configurable: true, get: () => false });
+  const original = window.fetch.bind(window);
+  window.fetch = async (input, init) => {
+    const response = await original(input, init);
+    const href = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
+    if (new URL(href, location.href).pathname !== "/api/factory" || !response.ok) return response;
+    const body = await response.json();
+    const version = { commit: "f".repeat(40), tag: "v0.3.0" };
+    return Response.json({ ...body, version }, { status: response.status });
+  };
+  document.dispatchEvent(new Event("pointermove"));
+  document.dispatchEvent(new Event("visibilitychange"));
+  return true;
+})()`;
+
+// 画面の古さの知らせが出て、動きが終わるまで待つ。時間内に出なければ false。
+const WAIT_FOR_OUTDATED_NOTICE = `Promise.race([
+  new Promise((resolve) => setTimeout(() => resolve(false), 10000)),
+  new Promise((resolve) => {
+    const check = () =>
+      [...document.querySelectorAll("[data-sonner-toast]")].some((toast) => (toast.textContent ?? "").includes("読み込み直す"))
+        ? resolve(true)
+        : requestAnimationFrame(check);
+    check();
+  }),
+])`;
+
+// サーバーの版が変わった状態にして、画面の古さの知らせが出るまで待つ。
+async function makeScreenOutdated(view: Bun.WebView): Promise<void> {
+  await view.evaluate(MAKE_SCREEN_OUTDATED);
+  if ((await view.evaluate(WAIT_FOR_OUTDATED_NOTICE)) !== true) {
+    throw new Error("The notice of an outdated screen did not appear");
+  }
+  await settle(view, MOTION_SETTLE_MS);
+}
+
 // 上の帯の「…」を押して、メニューを開く。
 async function openMoreMenu(view: Bun.WebView): Promise<void> {
   await clickWithText(view, 'button[aria-label="その他の操作"]', undefined);
@@ -823,6 +867,9 @@ async function runOpener(view: Bun.WebView, opener: Opener): Promise<void> {
       return;
     case "launch-choices":
       await chooseLaunchChoices(view);
+      return;
+    case "outdated-screen":
+      await makeScreenOutdated(view);
       return;
     case "add-pattern":
       await openAddDialog(view, "acme/store-web");

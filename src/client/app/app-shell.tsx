@@ -20,6 +20,7 @@ import { PageCommandsProvider } from "@/client/components/page-commands";
 import { SidebarOpenButton } from "@/client/components/sidebar-buttons";
 import { Toaster } from "@/client/components/toaster";
 import { SidebarInset, SidebarProvider } from "@/client/components/ui/sidebar";
+import { fetchFactory } from "@/client/features/factory/api/factory-api";
 import { AutoRunSwitch } from "@/client/features/factory/components/auto-run-switch";
 import { FactoryNotice } from "@/client/features/factory/components/factory-notice";
 import { useFactorySwitch } from "@/client/features/factory/hooks/use-factory-switch";
@@ -37,6 +38,10 @@ import { useTrackPreviousScreens } from "@/client/hooks/use-back-target";
 import { useFocusOnNavigation } from "@/client/hooks/use-focus-on-navigation";
 import { useLivePolling } from "@/client/hooks/use-live-polling";
 import { useNotifications } from "@/client/hooks/use-notifications";
+import {
+  type ServerProbe,
+  useOutdatedScreen,
+} from "@/client/hooks/use-outdated-screen";
 import { useSeededAddDialog } from "@/client/hooks/use-seeded-add-dialog";
 import { liveDestination } from "@/client/lib/audit-item-destination";
 import { isPlainClick } from "@/client/lib/click";
@@ -47,12 +52,38 @@ import {
 } from "@/client/lib/main-content";
 import { subscribeNavigationStart } from "@/client/lib/navigation-start";
 import { productPageId } from "@/client/lib/product-page";
+import { assetUrls } from "@/client/lib/served-assets";
 import { readSidebarOpen } from "@/client/lib/sidebar-state";
 import { serverVersionText } from "@/shared/version-text";
 
 // ルートの loader が読む、プロダクトの一覧とファクトリーの状態を引く口。
 // router.tsx が AppShell を import しているので、ここから rootRoute を import すると循環になる。ID で引く。
 const rootApi = getRouteApi("__root__");
+
+// サーバーの版を確かめる。コミットと、サーバーが今配っている HTML が指す資産の URL を、別々に読む。
+// どちらも loader を通さないので、失敗しても、ファクトリーの知らせは出ない。分からなかったほうは null にして、もう一方だけを使う。
+// HTML は、キャッシュに頼らず、毎回サーバーから読む。
+async function probeServer(): Promise<ServerProbe> {
+  const [commit, assets] = await Promise.all([
+    fetchFactory().then(
+      (factory) => factory.version.commit,
+      () => null,
+    ),
+    fetch("/", { cache: "no-store" }).then(
+      async (response) =>
+        response.ok
+          ? assetUrls(
+              new DOMParser().parseFromString(
+                await response.text(),
+                "text/html",
+              ),
+            )
+          : null,
+      () => null,
+    ),
+  ]);
+  return { commit, assets };
+}
 
 /** どの画面にも共通する枠。画面を移っても作り直さない。 */
 export function AppShell() {
@@ -84,6 +115,8 @@ export function AppShell() {
     () => router.invalidate(),
     notifications?.checked === true,
   );
+  // 開いたままの画面が、動いているサーバーより古くなったら、知らせるか、自分で読み込み直す。
+  useOutdatedScreen(factory?.version.commit ?? null, probeServer);
   // 「自動進行」の入切。サイドバーの行と ⌘K で共有し、どちらから押しても見た目が同じになるようにする。
   const autoRun = useFactorySwitch(
     "autoRun",
