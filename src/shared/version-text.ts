@@ -1,4 +1,4 @@
-/** 画面と `afkctl` が、コミットを書くときの桁数。`git rev-parse --short` の既定と同じ。`afkctl version` が共有するのは、これを使う `shortCommit` だけである。 */
+/** 画面と `afkctl` が、コミットを書くときの桁数。`git rev-parse --short` の既定と同じ。 */
 const SHORT_COMMIT_LENGTH = 7;
 
 /** サーバーの版。API の `version` と同じ形。 */
@@ -17,19 +17,16 @@ export function shortCommit(commit: string): string {
 }
 
 /**
- * サーバーの版を、1行の文にする。
+ * サイドバーの上端に出す、サーバーの版の文字を決める。
  *
- * タグがあれば `v0.2.0 · cb88c21`、タグがなければコミットだけ、どちらも分からなければ null。
- * 使うのは、設定の画面の隅だけである。
+ * タグがあればタグだけ、タグがなければ短いコミット、どちらも分からなければ null。
+ * コミットを添えた形は、画面には出さない。`afkctl version` と `afkctl service status` が出すため。
  * `afkctl version` は、書き方が違う(`v0.2.0 (cb88c21)`)ので、これを使わず、`shortCommit` だけを共有する。
  *
  * @param version サーバーが返した版。
- * @returns 1行の文。出すものがなければ null。
+ * @returns 出す文字。出すものがなければ null。
  */
-export function serverVersionLabel(version: ServerVersionLike): string | null {
-  const parts = [
-    version.tag,
-    version.commit === null ? null : shortCommit(version.commit),
-  ].filter((part) => part !== null);
-  return parts.length === 0 ? null : parts.join(" · ");
+export function serverVersionText(version: ServerVersionLike): string | null {
+  if (version.tag !== null) return version.tag;
+  return version.commit === null ? null : shortCommit(version.commit);
 }
