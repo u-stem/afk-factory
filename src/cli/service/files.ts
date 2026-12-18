@@ -45,11 +45,14 @@ async function tailOf(
   path: string,
   lines: number,
   limitBytes: number,
-): Promise<{ readonly text: string; readonly end: number } | undefined> {
+): Promise<
+  | { readonly text: string; readonly end: number; readonly identity: number }
+  | undefined
+> {
   const handle = await orMissing(() => open(path, "r"));
   if (handle === undefined) return undefined;
   try {
-    const { size } = await handle.stat();
+    const { size, ino } = await handle.stat();
     const chunks: Buffer[] = [];
     let position = size;
     let newlines = 0;
@@ -76,6 +79,7 @@ async function tailOf(
     return {
       text: picked.length === 0 ? "" : `${picked.join("\n")}\n`,
       end: size,
+      identity: ino,
     };
   } finally {
     await handle.close();
@@ -92,9 +96,15 @@ type FilesOptions = {
   readonly tailLimitBytes?: number;
 };
 
-// 次の確認まで待つ。合図が出たら、すぐに終わる。
-function pause(ms: number, signal: AbortSignal | undefined): Promise<void> {
+/**
+ * ミリ秒、待つ。合図が出たら、すぐに終わる。
+ *
+ * @param ms 待つ時間。
+ * @param signal 待つのをやめる合図。
+ */
+export function pause(ms: number, signal?: AbortSignal): Promise<void> {
   return new Promise((resolve) => {
+    if (signal?.aborted === true) return resolve();
     const timer = setTimeout(done, ms);
     function done() {
       clearTimeout(timer);
@@ -108,12 +118,14 @@ function pause(ms: number, signal: AbortSignal | undefined): Promise<void> {
 async function followFile(
   path: string,
   from: number,
+  start: number | undefined,
   write: (text: string) => void,
   options: FilesOptions,
 ): Promise<void> {
   const decoder = new TextDecoder();
   let offset = from;
-  let identity: number | undefined;
+  // 位置を測ったファイルから、続ける。読む前に別のファイルに替わっていたら、最初の確認で見つける。
+  let identity = start;
   while (options.signal?.aborted !== true) {
     const info = await orMissing(() => stat(path));
     if (info !== undefined) {
@@ -197,6 +209,7 @@ export function createFiles(options: FilesOptions = {}): ServiceFiles {
     },
     tail: (path, lines) =>
       tailOf(path, lines, options.tailLimitBytes ?? TAIL_LIMIT_BYTES),
-    follow: (path, from, write) => followFile(path, from, write, options),
+    follow: (path, from, identity, write) =>
+      followFile(path, from, identity, write, options),
   };
 }

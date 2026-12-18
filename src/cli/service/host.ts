@@ -27,16 +27,28 @@ export type ServiceFiles = {
   /**
    * 終わりの `lines` 行を読む。
    *
-   * @returns 読んだ文字列と、読み終えた位置(バイト)。ファイルがなければ undefined。
+   * @returns 読んだ文字列と、読み終えた位置(バイト)と、そのファイルの識別(inode)。ファイルがなければ undefined。
    */
   readonly tail: (
     path: string,
     lines: number,
-  ) => Promise<{ readonly text: string; readonly end: number } | undefined>;
-  /** `from` の位置から後に足された文字列を、止められるまで、`write` に渡し続ける。 */
+  ) => Promise<
+    | {
+        readonly text: string;
+        readonly end: number;
+        readonly identity: number;
+      }
+    | undefined
+  >;
+  /**
+   * `from` の位置から後に足された文字列を、止められるまで、`write` に渡し続ける。
+   *
+   * `identity` は、`from` を測ったファイルの識別。読んだ後で別のファイルに替わっていたら、先頭から読む。
+   */
   readonly follow: (
     path: string,
     from: number,
+    identity: number | undefined,
     write: (text: string) => void,
   ) => Promise<void>;
 };
@@ -45,14 +57,20 @@ export type ServiceFiles = {
  * ポートのサーバーに問い合わせた結果。
  *
  * - `none`: つなぐのを拒まれた。サーバーはいない
- * - `unknown`: 待ち受けはあるが、ファクトリーのサーバーの答えを、読めなかった。時間切れ(`timeout`)か、読めない答え(`unreadable`)である
+ * - `unknown`: 待ち受けはあるが、ファクトリーのサーバーの答えを、読めなかった。理由は次のとおりである
+ *   - `timeout`: 時間内に答えなかった。忙しいファクトリーのサーバーかもしれない
+ *   - `error`: エラーの状態コード(5xx)か、途中で切れた答えである。ファクトリーのサーバーかもしれない
+ *   - `not-factory`: ファクトリーのサーバーではないと、はっきり分かる答え(JSON でない本文、4xx、形の違う JSON)である
  * - `factory`: ファクトリーのサーバーが答えた
  *
  * 止める前の確かめは、`none` だけを「守るものがない」とみなす。`unknown` は、分からないので、止めない。
  */
 export type ServerAnswer =
   | { readonly kind: "none" }
-  | { readonly kind: "unknown"; readonly reason: "timeout" | "unreadable" }
+  | {
+      readonly kind: "unknown";
+      readonly reason: "timeout" | "error" | "not-factory";
+    }
   | {
       readonly kind: "factory";
       /** 実行が進行中か。 */
@@ -86,8 +104,8 @@ export type ServiceHost = {
   readonly portHeld: (port: number) => Promise<boolean>;
   /** そのポートのサーバーに問い合わせる。 */
   readonly probeServer: (port: number) => Promise<ServerAnswer>;
-  /** ミリ秒、待つ。 */
-  readonly sleep: (ms: number) => Promise<void>;
+  /** ミリ秒、待つ。`signal` が止まったら、すぐに終わる。 */
+  readonly sleep: (ms: number, signal?: AbortSignal) => Promise<void>;
   /** 今の時刻(エポックからのミリ秒)。待つ時間の上限を数えるのに使う。 */
   readonly now: () => number;
 };

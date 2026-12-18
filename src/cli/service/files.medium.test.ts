@@ -15,7 +15,7 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import { createFiles } from "@/cli/service/files";
+import { createFiles, pause } from "@/cli/service/files";
 import { rejection } from "@/cli/service/rejection.test-support";
 
 // どれも、テストごとに作る一時フォルダの中だけを使う。ホームフォルダには触れない。
@@ -286,6 +286,15 @@ describe("tail", () => {
     expect((await tailOf("a\n\n\nb\n", 3))?.text).toBe("\n\nb\n");
   });
 
+  test("reports the identity of the file", async () => {
+    const dir = await folder();
+    await writeFile(join(dir, "log"), "a\n");
+
+    expect((await createFiles().tail(join(dir, "log"), 1))?.identity).toBe(
+      (await stat(join(dir, "log"))).ino,
+    );
+  });
+
   test("reports the size of the file as the end", async () => {
     expect((await tailOf("a\nb\n", 1))?.end).toBe(4);
   });
@@ -324,11 +333,12 @@ describe("follow", () => {
     }
   }
 
-  function following(path: string, from: number) {
+  // `from` を測ったときの、ファイルの識別を、渡す。ファイルがまだないときは、識別もない。
+  function following(path: string, from: number, identity?: number) {
     const controller = new AbortController();
     const got: string[] = [];
     const files = createFiles({ signal: controller.signal, intervalMs: 5 });
-    const done = files.follow(path, from, (text) => got.push(text));
+    const done = files.follow(path, from, identity, (text) => got.push(text));
     return {
       got,
       text: () => got.join(""),
@@ -414,12 +424,39 @@ describe("follow", () => {
     expect(follow.text()).toBe("あ\n");
   });
 
+  test("starts over when the file was replaced between the tail and the follow", async () => {
+    const dir = await folder();
+    await writeFile(join(dir, "log"), "old line\n");
+    const tail = await createFiles().tail(join(dir, "log"), 10);
+    // tail の後、follow の前に、退避されて、より長い新しいファイルになった。
+    await rename(join(dir, "log"), join(dir, "log.1"));
+    await writeFile(join(dir, "log"), "a much longer line of the new file\n");
+    const follow = following(join(dir, "log"), tail?.end ?? 0, tail?.identity);
+    await until(() => follow.text() !== "");
+    await follow.stop();
+
+    expect(follow.text()).toBe("a much longer line of the new file\n");
+  });
+
+  test("does not start over when the file stays the same", async () => {
+    const dir = await folder();
+    await writeFile(join(dir, "log"), "old line\n");
+    const tail = await createFiles().tail(join(dir, "log"), 10);
+    const follow = following(join(dir, "log"), tail?.end ?? 0, tail?.identity);
+    await appendFile(join(dir, "log"), "new line\n");
+    await until(() => follow.text() !== "");
+    await follow.stop();
+
+    expect(follow.text()).toBe("new line\n");
+  });
+
   test("stops while it waits for the next look", async () => {
     const dir = await folder();
     const controller = new AbortController();
     const done = createFiles({ signal: controller.signal }).follow(
       join(dir, "log"),
       0,
+      undefined,
       () => undefined,
     );
 
@@ -438,6 +475,7 @@ describe("follow", () => {
       await createFiles({ signal: controller.signal }).follow(
         join(dir, "log"),
         0,
+        undefined,
         () => undefined,
       ),
     ).toBeUndefined();
@@ -480,5 +518,33 @@ describe("tail with a limit on the bytes", () => {
 
   test("reads everything when the limit is larger than the file", async () => {
     expect((await limited(10_000))?.text.split("\n").length).toBe(51);
+  });
+});
+
+describe("pause", () => {
+  test("ends at once when the signal has already stopped", async () => {
+    const controller = new AbortController();
+    controller.abort();
+    const started = Date.now();
+    await pause(5000, controller.signal);
+
+    expect(Date.now() - started).toBeLessThan(1000);
+  });
+
+  test("ends when the signal stops while it waits", async () => {
+    const controller = new AbortController();
+    const started = Date.now();
+    const waiting = pause(5000, controller.signal);
+    controller.abort();
+    await waiting;
+
+    expect(Date.now() - started).toBeLessThan(1000);
+  });
+
+  test("waits for the time when there is no signal", async () => {
+    const started = Date.now();
+    await pause(30);
+
+    expect(Date.now() - started).toBeGreaterThanOrEqual(25);
   });
 });

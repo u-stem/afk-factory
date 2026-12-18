@@ -1,6 +1,6 @@
 import type { Transport } from "@/cli/client";
 import { resolveBun } from "@/cli/service/bun-path";
-import { createFiles } from "@/cli/service/files";
+import { createFiles, pause } from "@/cli/service/files";
 import type { ServiceHost } from "@/cli/service/host";
 import { createLaunchctlRunner } from "@/cli/service/launchctl-process";
 import { createLaunchdBackend } from "@/cli/service/launchd";
@@ -51,7 +51,7 @@ export function createServiceHost(options: HostOptions): ServiceHost {
     portHeld: (port) => isPortHeld(port),
     probeServer: (port) =>
       probeServer(port, options.transport, { isHeld: isPortHeld }),
-    sleep: (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
+    sleep: pause,
     now: () => Date.now(),
   };
 }

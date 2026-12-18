@@ -33,7 +33,7 @@ type ProbeOptions = {
  * 127.0.0.1 の、そのポートのサーバーに、状態を問い合わせる。
  *
  * つなぐのを拒まれたときだけ、`none`(サーバーはいない)にする。
- * 時間内に答えないとき、エラーの状態コードのとき、ファクトリーのサーバーの形でない答えのときは、`unknown` にする。
+ * 時間内に答えないとき(`timeout`)と、5xx か途中で切れた答えのとき(`error`)と、ファクトリーのサーバーでないと分かる答えのとき(`not-factory`)は、`unknown` にする。
  * 止める前の確かめは、`unknown` を「分からない」として扱い、止めない。
  *
  * @param port 問い合わせるポート。
@@ -50,9 +50,15 @@ export async function probeServer(
     const response = await transport(`http://127.0.0.1:${port}/api/factory`, {
       signal: AbortSignal.timeout(options.timeoutMs ?? PROBE_TIMEOUT_MS),
     });
-    if (!response.ok) return { kind: "unknown", reason: "unreadable" };
+    // 5xx は、ファクトリーのサーバーの失敗かもしれない。4xx は、別のサーバーの答えである。
+    if (!response.ok) {
+      return {
+        kind: "unknown",
+        reason: response.status >= 500 ? "error" : "not-factory",
+      };
+    }
     const body = Body.safeParse(await response.json());
-    if (!body.success) return { kind: "unknown", reason: "unreadable" };
+    if (!body.success) return { kind: "unknown", reason: "not-factory" };
     return {
       kind: "factory",
       running: body.data.running,
@@ -60,7 +66,11 @@ export async function probeServer(
       commit: known(body.data.version?.commit, isCommit),
     };
   } catch (error) {
+    // JSON でない本文は、別のサーバーの答えである。時間切れと、そのほかの失敗は、分からない。
+    if (error instanceof SyntaxError) {
+      return { kind: "unknown", reason: "not-factory" };
+    }
     const timedOut = error instanceof Error && error.name === "TimeoutError";
-    return { kind: "unknown", reason: timedOut ? "timeout" : "unreadable" };
+    return { kind: "unknown", reason: timedOut ? "timeout" : "error" };
   }
 }

@@ -83,32 +83,52 @@ describe("probeServer", () => {
     });
   });
 
-  test("does not know what answers when the connection fails after it was made", async () => {
+  test("says error when the connection fails after it was made", async () => {
     const { transport } = answering(new Error("reset"));
 
     expect(await probeServer(23500, transport, HELD)).toEqual({
       kind: "unknown",
-      reason: "unreadable",
+      reason: "error",
     });
   });
 
   test.each([
-    ["an error status", Response.json(BODY, { status: 500 })],
-    ["a client error", Response.json(BODY, { status: 404 })],
+    ["a server error", Response.json(BODY, { status: 500 })],
+    ["a bad gateway", new Response("x", { status: 502 })],
+    ["an unavailable server", new Response("x", { status: 503 })],
+  ])(
+    "says error for %s, because it may be a busy factory server",
+    async (_case, response) => {
+      const { transport } = answering(response);
+
+      expect(await probeServer(23500, transport, HELD)).toEqual({
+        kind: "unknown",
+        reason: "error",
+      });
+    },
+  );
+
+  test.each([
+    ["a not found", Response.json(BODY, { status: 404 })],
+    ["a forbidden", new Response("x", { status: 403 })],
     ["an answer that is not the factory", Response.json({ hello: "world" })],
     [
       "an old answer without the run",
       Response.json({ version: { tag: null, commit: null } }),
     ],
     ["an answer that is not JSON", new Response("<html>")],
-  ])("does not know what answers for %s", async (_case, response) => {
-    const { transport } = answering(response);
+    ["an empty answer", new Response("")],
+  ])(
+    "says not-factory for %s, because it clearly is not one",
+    async (_case, response) => {
+      const { transport } = answering(response);
 
-    expect(await probeServer(23500, transport, HELD)).toEqual({
-      kind: "unknown",
-      reason: "unreadable",
-    });
-  });
+      expect(await probeServer(23500, transport, HELD)).toEqual({
+        kind: "unknown",
+        reason: "not-factory",
+      });
+    },
+  );
 
   test("tells a timeout from other trouble", async () => {
     const transport: Transport = (_input, init) =>
