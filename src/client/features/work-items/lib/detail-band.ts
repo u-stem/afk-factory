@@ -28,12 +28,14 @@ export type BandItem = Pick<
  * @param item 作業項目。
  * @param run 今の実行。待機中は、今の実行を持たない(`currentRunOf`)。
  * @param autoRun 自動進行が入っているか。ファクトリーの状態が読めていなければ undefined。
+ * @param fixLimit 直しの上限。ファクトリーの状態が読めていなければ undefined。省いても同じ。入力待ちの帯が、上限に達したことを言うのに使う。
  * @returns 一覧の行の関数に渡す事実。
  */
 export function bandFactsOf(
   item: BandItem,
   run: Run | undefined,
   autoRun: boolean | undefined,
+  fixLimit?: number,
 ) {
   return {
     kind: item.kind,
@@ -49,6 +51,7 @@ export function bandFactsOf(
     changeRequestWait: changeRequestWaitOf(item.changeRequest, autoRun),
     // マージのコミットの CI が失敗したか終わらないときは、人が決める。帯が、起きたことと、することを言う。
     postMergeProblem: postMergeProblemOfState(item.status, item.postMerge),
+    fixLimit,
   };
 }
 
@@ -94,4 +97,25 @@ export function bandOf(
         ? "完了の理由"
         : "再レビューの待ち";
   return { text, label };
+}
+
+/**
+ * 知らせの帯が、直しの上限に達したことを言っているか。
+ *
+ * 言っているときは、入力待ちのカードが、同じ直しの回数の行を重ねない。
+ * 帯の文を、上限なしで作った文と比べて決める。帯が実際に言っている文だけを見るので、着手できない理由などで帯が別の文になるときは、言っていないとみなす。
+ *
+ * @param facts `bandFactsOf` が作る事実。
+ * @param now 今の時刻(エポックからのミリ秒)。
+ * @returns 帯が、直しの上限に達したことを言っていれば true。
+ */
+export function bandSaysFixLimit(
+  facts: Parameters<typeof stallBandTextOf>[0],
+  now: number,
+): boolean {
+  const withLimit = stallBandTextOf(facts, now);
+  return (
+    withLimit !== undefined &&
+    withLimit !== stallBandTextOf({ ...facts, fixLimit: undefined }, now)
+  );
 }

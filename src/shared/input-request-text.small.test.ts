@@ -278,6 +278,25 @@ describe("inputFactRows with informativeOnly", () => {
     });
   });
 
+  test("leaves out the number of fixes when the band already says the limit was reached", () => {
+    expect(
+      inputFactRows("checks_failed", FACTS, {
+        withReason: false,
+        informativeOnly: true,
+        bandSaysFixLimit: true,
+      }).find((row) => row.label === "直した回数"),
+    ).toBeUndefined();
+  });
+
+  test("keeps the number of fixes on the CLI, which has no band", () => {
+    expect(
+      inputFactRows("checks_failed", FACTS, {
+        withReason: true,
+        bandSaysFixLimit: true,
+      }).find((row) => row.label === "直した回数")?.text,
+    ).toBe("2回（上限2回）");
+  });
+
   test("leaves out the number of fixes when no fix was made", () => {
     expect(informativeRow("直した回数", NO_CHANGES)).toBeUndefined();
   });

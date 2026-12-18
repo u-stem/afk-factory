@@ -1731,6 +1731,70 @@ describe("an item that waits for input", () => {
     },
   );
 
+  describe("when the fix limit was reached", () => {
+    const REACHED = { ...STOPPED, fixCount: 2 } as const;
+    const bandOfStop = (
+      run: WorkItemRunSummary,
+      fixLimit: number | undefined,
+      inputState: "unanswered" | "queued" = "unanswered",
+    ) =>
+      stallBandTextOf(
+        { ...item("awaiting_input", { run, inputState }), fixLimit },
+        NOW_MS,
+      );
+
+    test("says in the band that the limit was reached after the checks failed", () => {
+      expect(bandOfStop(REACHED, 2)).toBe(
+        "検証が通りませんでした。直しの上限（2回）に達しました",
+      );
+    });
+
+    test("says in the band that the limit was reached after a missing trailer", () => {
+      expect(
+        bandOfStop({ ...REACHED, failureKind: "missing_trailer" }, 2),
+      ).toBe(
+        "Co-Authored-By の行がないコミットが残りました。直しの上限（2回）に達しました",
+      );
+    });
+
+    test("keeps the short text in the row", () => {
+      expect(
+        rowNoteOf(
+          {
+            ...item("awaiting_input", {
+              run: REACHED,
+              inputState: "unanswered",
+            }),
+          },
+          2,
+          NOW_MS,
+        ),
+      ).toEqual({ kind: "text", text: "検証が通りませんでした" });
+    });
+
+    test("keeps the short text in the band while fixes are left", () => {
+      expect(bandOfStop({ ...STOPPED, fixCount: 1 }, 2)).toBe(
+        "検証が通りませんでした",
+      );
+    });
+
+    test("keeps the short text in the band when the limit is not known", () => {
+      expect(bandOfStop(REACHED, undefined)).toBe("検証が通りませんでした");
+    });
+
+    test("keeps the text of a stop that does not go through the fix rounds", () => {
+      expect(
+        bandOfStop({ ...REACHED, failureKind: "budget_exceeded" }, 2),
+      ).toBe("金額の上限に達しました");
+    });
+
+    test("tells the band about the queue after the answer", () => {
+      expect(bandOfStop(REACHED, 2, "queued")).toBe(
+        "実行の枠が空いたら続きを始めます",
+      );
+    });
+  });
+
   test("is a stall reason for the page to open on the runs tab, also after the answer", () => {
     expect(
       hasStallReason(

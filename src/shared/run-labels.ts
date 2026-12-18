@@ -551,6 +551,43 @@ export type CancelReasonField = {
 };
 
 /**
+ * 直しの上限。ファクトリーの状態から取る。詳細の知らせの帯だけが読む。読めていなければ、省くか undefined。
+ */
+export type FixLimitField = {
+  readonly fixLimit?: number | undefined;
+};
+
+// 直しの回を通る失敗の種類。止まった理由の文の後ろに、直しの上限に達したことを足す。
+const FIX_ROUND_KINDS: ReadonlySet<FailureKind | null> = new Set([
+  "checks_failed",
+  "missing_trailer",
+]);
+
+/**
+ * 直しの上限に達したことを言う、理由の文の後ろに足す文を決める。
+ *
+ * 検証が通らなかったか、コミットの末尾の行が欠けたまま、直した回数が上限に達した止まりだけが、足す。
+ * 上限が読めていないときも、足さない。一覧の行と通知は、短い理由の文のままである。
+ *
+ * @param run 止まった実行の失敗の種類と、直した回数。
+ * @param fixLimit 直しの上限。読めていなければ undefined。
+ * @returns 理由の文に続ける文(「。」から始まる)。足さないときは空の文字列。
+ */
+export function fixLimitReachedText(
+  run: Pick<WorkItemRunSummary, "failureKind" | "fixCount">,
+  fixLimit: number | undefined,
+): string {
+  if (
+    fixLimit === undefined ||
+    run.fixCount < fixLimit ||
+    !FIX_ROUND_KINDS.has(run.failureKind)
+  ) {
+    return "";
+  }
+  return `。直しの上限（${fixLimit}回）に達しました`;
+}
+
+/**
  * マージのコミットの CI を待つ項目の、人に知らせる問題。一覧の行と詳細が持つ。
  * `ci_failed` は CI の失敗、`ci_pending` は終わらないまま長さが過ぎたこと。待っている間と、待つ項目でない項目は、null か省く。
  */
@@ -786,10 +823,11 @@ export function rereviewPendingText(
  * 失敗は失敗の理由、入力待ちは止まった実行の失敗の種類、待機中は着手できない理由、一時停止は一時停止の理由である。
  * 中止は、ファクトリーが決めた理由があるときだけ、その文である(`ISSUE_CLOSED_CANCEL_TEXT`)。利用者が中止した項目は、本人が分かっているので、文を持たない。
  * 入力待ちは、人が答えた後は、続きの枠を待っていることを言う。一覧の行は「続きを待っています」、詳細の帯は「実行の枠が空いたら続きを始めます」と書く(`surface`)。
+ * 入力待ちの帯だけは、直しの上限に達していれば、そのことを理由の文に続ける(`fixLimitReachedText`)。一覧の行と通知は、短いままである。
  * 一時停止と入力待ちでも、リポジトリを使えずに再開か続きができなければ、その理由を先に出す。それぞれの理由より、進まない理由として強いため。
  * 利用者が止めた一時停止は、「再開」を押すまで理由を出さない(`pauseText`)。
  *
- * @param item 作業項目の状態、今の実行の要約、着手できない理由、入力待ちの止まりの状態。
+ * @param item 作業項目の状態、今の実行の要約、着手できない理由、入力待ちの止まりの状態、直しの上限(帯だけが読む)。
  * @param now 今の時刻(エポックからのミリ秒)。一時停止の解除の時刻を書くのに使う。
  * @param timeZone 時刻を書く時間帯(IANA の名前)。省くと、表示する場所の時間帯。
  * @param surface 文を出す場所。答えた後の入力待ちの文だけが、場所で変わる。省くと、一覧の行。
@@ -801,7 +839,8 @@ export function stallReasonText(
     "status" | "run" | "startBlocker" | "inputState"
   > &
     CancelReasonField &
-    PostMergeProblemField,
+    PostMergeProblemField &
+    FixLimitField,
   now: number,
   timeZone?: string,
   surface: "row" | "band" = "row",
@@ -818,9 +857,14 @@ export function stallReasonText(
       if (item.inputState === "queued") {
         return surface === "band" ? INPUT_QUEUED_BAND : INPUT_QUEUED_ROW;
       }
-      return run === null || run.failureKind === null
-        ? undefined
-        : failureText({ failureKind: run.failureKind, phase: run.phase });
+      if (run === null || run.failureKind === null) return undefined;
+      const reason = failureText({
+        failureKind: run.failureKind,
+        phase: run.phase,
+      });
+      return surface === "band"
+        ? `${reason}${fixLimitReachedText(run, item.fixLimit)}`
+        : reason;
     }
     case "paused": {
       const blocked = startBlockerText(item);
@@ -872,7 +916,8 @@ export function stallBandTextOf(
     "status" | "run" | "startBlocker" | "changeRequestQueued" | "inputState"
   > &
     CancelReasonField &
-    PostMergeProblemField & {
+    PostMergeProblemField &
+    FixLimitField & {
       readonly changeRequestWait?: ChangeRequestWait | undefined;
     },
   now: number,

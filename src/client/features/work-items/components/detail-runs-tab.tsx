@@ -18,6 +18,7 @@ import type { CiFilesData } from "@/client/features/work-items/lib/ci-files-load
 import {
   type BandFacts,
   bandOf,
+  bandSaysFixLimit,
 } from "@/client/features/work-items/lib/detail-band";
 import { shownInputRequest } from "@/client/features/work-items/lib/input-request";
 import { issueChangeTakeInOf } from "@/client/features/work-items/lib/issue-change";
@@ -92,6 +93,8 @@ export function DetailRunsTab({
   onRedoFromRequirements: (() => void) | undefined;
 }) {
   const { text: stallText, label: stallLabel } = bandOf(item, facts, now);
+  // 帯が、直しの上限に達したことを言うときは、入力待ちのカードが、同じ回数の行を重ねない。
+  const fixLimitInBand = bandSaysFixLimit(facts, now);
   // 設定のファイルか拡張リポジトリが壊れているときだけ、知らせの帯の文の下に、誤りの場所を並べる。並べきれない分は、数を最後の行に出す。
   // 同時に壊れて持つことはない。着手の確かめが、設定のファイルを先に確かめるため。
   const configIssueItems = [
@@ -120,6 +123,7 @@ export function DetailRunsTab({
         status={item.status}
         stop={item.inputRequest}
         fromIssue={item.issue !== null}
+        bandSaysFixLimit={fixLimitInBand}
       />
       {/* 足した後に、元の Issue の本文が編集されたか、コメントが付いたときの知らせ。変わった中身は出さず、GitHub へのリンクと「確認済みにする」を置く。 */}
       {item.issue !== null && (

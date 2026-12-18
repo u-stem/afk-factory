@@ -91,13 +91,19 @@ function FactValue({ row }: { row: InputFactRow }) {
 
 // ファクトリーが確かめたこと。検証、直した回数、変えたファイル、コミットしていない変更、人の確認が要る変更の並び。
 // 最後の文の後ろに置き、細い線で分ける。枠は重ねない。
-function Facts({ stop }: { stop: InputRequest }) {
+function Facts({
+  stop,
+  bandSaysFixLimit,
+}: {
+  stop: InputRequest;
+  bandSaysFixLimit: boolean;
+}) {
   const headingId = useId();
   const rows = inputFactRows(
     stop.failureKind,
     stop.factsUnreadable ? null : stop.facts,
-    // 止まった理由は、同じ画面の知らせの帯が言う。時間と費用は、すぐ下の回の行が言う。ここでは重ねない。
-    { withReason: false, informativeOnly: true },
+    // 止まった理由と、直しの上限に達したことは、同じ画面の知らせの帯が言う。時間と費用は、すぐ下の回の行が言う。ここでは重ねない。
+    { withReason: false, informativeOnly: true, bandSaysFixLimit },
   );
   // 言うことが残らなければ、見出しごと出さない。
   if (rows.length === 0) return null;
@@ -323,10 +329,12 @@ function CardBody({
   itemId,
   stop,
   fromIssue,
+  bandSaysFixLimit,
 }: {
   itemId: string;
   stop: InputRequest;
   fromIssue: boolean;
+  bandSaysFixLimit: boolean;
 }) {
   const headingId = useId();
   const present = useIsPresent();
@@ -366,7 +374,7 @@ function CardBody({
         {/* 最後の文と事実は、止まりが替わったら置き換える。読む順は、エージェントの言うこと、ファクトリーが確かめたこと、人の答えである。 */}
         <StateSwap swapKey={stop.id}>
           <LastMessage stop={stop} />
-          <Facts stop={stop} />
+          <Facts stop={stop} bandSaysFixLimit={bandSaysFixLimit} />
         </StateSwap>
         {/* フォームは、止まりが替わっても作り直さない。打った文を、新しい止まりの下書きとして残すため。 */}
         {/* 答えたかで、フォームと答えた後の表示を、その場で置き換える。高さは外の `HeightReveal` が動かす。 */}
@@ -396,17 +404,20 @@ function CardBody({
  * @param status 作業項目の状態。入力待ちでなければ、カードを出さない。
  * @param stop 開いた止まり。なければ、カードを出さない。
  * @param fromIssue 項目が GitHub の Issue から来たか。そうで、完了にできる止まりのときだけ、「元の Issue も閉じる」を出す。
+ * @param bandSaysFixLimit 知らせの帯が、直しの上限に達したことを言っているか。言っていれば、「直した回数」の行を出さない。
  */
 export function InputRequestCard({
   itemId,
   status,
   stop,
   fromIssue,
+  bandSaysFixLimit,
 }: {
   itemId: string;
   status: WorkItemStatus;
   stop: InputRequest | null;
   fromIssue: boolean;
+  bandSaysFixLimit: boolean;
 }) {
   // 作業ログのタブも、同じ条件(`shownInputRequest`)で、カードに文があるかを決める。
   const shown = shownInputRequest(status, stop);
@@ -417,7 +428,12 @@ export function InputRequestCard({
     <AnimatePresence initial={false} onExitComplete={focusMainHeadingIfLost}>
       {shown !== null && (
         <HeightReveal key="input-request">
-          <CardBody itemId={itemId} stop={shown} fromIssue={fromIssue} />
+          <CardBody
+            itemId={itemId}
+            stop={shown}
+            fromIssue={fromIssue}
+            bandSaysFixLimit={bandSaysFixLimit}
+          />
         </HeightReveal>
       )}
     </AnimatePresence>
