@@ -9,6 +9,14 @@ import { fenceUntrusted } from "@/server/domain/untrusted-text";
 import type { WorkItem } from "@/server/domain/work-item";
 
 /**
+ * PR を作る前のレビューを頼む文の、最初の文。
+ *
+ * 偽の claude(`tools/fakes/fake-claude.ts`)が、この頼みを、コミットしないレビューとして見分けるために使う。
+ */
+export const PRE_REVIEW_OPENING =
+  "次の作業項目のために書かれた変更を、別の目で読んで、直したほうがよい点を見つけてください。";
+
+/**
  * PR を作る前に、自分の変更をレビューするよう頼む文を作る。
  *
  * 渡すのは、作業項目のタイトルと説明と、変更のパッチのファイルの場所だけである。
@@ -49,7 +57,7 @@ export function preReviewPrompt(
   const description = `<work-item-description-${fenced.nonce}>`;
   const criteriaTag = `<acceptance-criteria-${fenced.nonce}>`;
   return [
-    "次の作業項目のために書かれた変更を、別の目で読んで、直したほうがよい点を見つけてください。",
+    PRE_REVIEW_OPENING,
     "- 読むだけです。ファイルを書き換えないでください。コミットしないでください。push も、ブランチの切り替えもしないでください。あなたは、何も書けません。結果は、ファクトリーが記録します。",
     `- 変更は、パッチのファイル(${input.patchPath})にあります。Read で読んでください。大きいときは、offset と limit で分けて読んでください。`,
     `- 作業のフォルダは、変更を適用した後の、コミット ${input.headSha} を取り出したものです。ファイルは、Read、Grep、Glob で読めます。パッチは、変えた行を中心に読み、周りのコードは作業のフォルダで読んでください。`,

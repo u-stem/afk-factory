@@ -14,9 +14,11 @@ import { join } from "node:path";
 
 import { z } from "zod";
 
+import { readinessPrompt } from "@/server/application/work-item-readiness-prompts";
 import { UNREADABLE } from "@/server/domain/ci-exposure";
 import { EXTENSION_TEMPLATE_FILES } from "@/server/domain/extension-repository";
 import { COMMIT_TRAILER } from "@/server/domain/run";
+import { READINESS_FORMAT } from "@/server/infrastructure/agent/readiness";
 import { createGhCiExposure } from "@/server/infrastructure/gh/gh-ci-exposure";
 import { createGhIssues } from "@/server/infrastructure/gh/gh-issues";
 import {
@@ -31,6 +33,7 @@ import { createGhRepositoryCreator } from "@/server/infrastructure/gh/gh-reposit
 import { VIEWER_LOGIN_QUERY } from "@/server/infrastructure/gh/gh-reviews";
 import { createGitExtensionTemplate } from "@/server/infrastructure/git/git-extension-template";
 
+import { READINESS_MISSING_TEXTS } from "./fake-claude";
 import { callLogPath, issuesPath, repositoryOverridePath } from "./fake-gh";
 import { type Fakes, writeFakes } from "./fakes";
 
@@ -41,6 +44,8 @@ let fakes: Fakes;
 const loginAnswer = z.object({ loggedIn: z.boolean() });
 // 偽物の答えのうち、起動の直後の突き合わせに使う項目だけの形。
 const initAnswer = z.object({ plugins: z.array(z.unknown()) });
+// 終わりの行から、構造化した答えだけを読む。
+const resultAnswer = z.object({ structured_output: z.unknown() });
 const repositoriesAnswer = z.object({
   data: z.object({
     viewer: z.object({
@@ -167,6 +172,64 @@ describe("claude wrapper", () => {
     ]);
     const [init = ""] = output.split("\n");
     expect(initAnswer.parse(JSON.parse(init)).plugins).toEqual([]);
+  });
+});
+
+describe("claude wrapper structured answers", () => {
+  // 登録の前の確かめと同じく、`--json-schema` を渡す呼び出しを、偽の claude に流す。
+  function structuredCall(jsonSchema: string, prompt: string) {
+    const mcpConfig = join(root, "mcp.json");
+    writeFileSync(mcpConfig, '{"mcpServers":{}}');
+    return Bun.spawn(
+      [
+        join(fakes.bin, "claude"),
+        "-p",
+        "--output-format",
+        "stream-json",
+        "--verbose",
+        "--permission-mode",
+        "dontAsk",
+        "--tools",
+        "Read",
+        "--mcp-config",
+        mcpConfig,
+        "--json-schema",
+        jsonSchema,
+        "--",
+        prompt,
+      ],
+      { stdout: "pipe", stderr: "ignore", cwd: root },
+    );
+  }
+
+  test("answers the readiness check in a shape that the factory reads", async () => {
+    const prompt = readinessPrompt(
+      {
+        title: "検索を速くする",
+        description: "",
+        kind: "feature",
+        product: null,
+      },
+      () => "n1",
+    );
+    const child = structuredCall(READINESS_FORMAT.jsonSchema, prompt);
+    const lines = (await new Response(child.stdout).text())
+      .split("\n")
+      .filter((line) => line !== "");
+    const result = resultAnswer.parse(JSON.parse(lines.at(-1) ?? ""));
+
+    expect(READINESS_FORMAT.parse(result.structured_output)).toEqual([
+      ...READINESS_MISSING_TEXTS,
+    ]);
+  });
+
+  test("exits with 2 for a shape that it does not know", async () => {
+    const child = structuredCall(
+      '{"type":"object","properties":{"foo":{"type":"string"}}}',
+      "Answer.",
+    );
+
+    expect(await child.exited).toBe(2);
   });
 });
 

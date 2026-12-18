@@ -78,7 +78,7 @@ export const FIRST_EXTENSION = "acme/afk-kit";
  *
  * - blog-web、blog-api: 見本は、着手しない。上にある store-admin の項目が、止められるまで動き続けるため。
  *   それでも置き場を作るのは、手で触ったときに、複製できないエラーがログに出続けないため
- * - blog-worker: 最初から `.github/workflows/ci.yml` を持つ。偽の claude がそれを書き換え、push の前に、ワークフローの変更で止まる
+ * - blog-worker: 最初から `.github/workflows/ci.yml` を持つ。CI のファイルの変更で止まった項目の見本は、`tools/showcase/ci-files.ts` が作る
  * - blog-kit: 「ブログ」の拡張リポジトリ。作業するリポジトリには登録しない。中身は正しく(指示、skill、PR のテンプレート、フック)、「ブログ」の実行に、プロダクトの拡張として渡る
  *   置き場を作るのは、偽の gh が、置き場のあるリポジトリを候補に返すため
  */

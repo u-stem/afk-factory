@@ -144,6 +144,7 @@ function recordUsedModels(
  * `work` が完了したときは、エージェントの最後の文を `onWorkCompleted` に渡す。入力待ちの止まりに残すためと、PR の文を書く段が上限に達したときに、本文の代わりに使うため(`RunContext.lastMessage`)。
  * `read` は、読む道具(`READ_ONLY_TOOLS`)と、GitHub を読む MCP サーバーだけで起動する。`withoutMcp` なら、MCP サーバーも渡さない。フックは切る(`AgentRequest.readOnly`)。
  * 読む起動は、始める前に `reads.begin` を、終わった後に `reads.end` を呼ぶ。終わり方によらず、起動が返した、読んだ場所の確かめを渡す。
+ * `answerKeepingCache` は、`work` と同じ道具と MCP サーバーで起動し、道具の呼び出しだけを断る。続けるセッションのキャッシュを読むため。`keepsCache` が、その起動のモデルが `work` のモデルと同じかを答える。
  *
  * @param deps エージェントと、利用の上限の記録先と、起動の記録の保存先と、時計と、起動の鍵を作る `ids` と、記録の送り先の開閉。
  * @param input `runId` は、起動の記録を結ぶ実行。`usage` は、このセッションの金額と時間を数えるもの。`cwd` は worktree。
@@ -183,6 +184,11 @@ function createAgentSession(
     readonly withoutMcp?: boolean;
     /** 起動の名前の既定。省くと、起動する時点の実行の段階を使う。役割を持つセッションが、主のセッションの起動と見分けるために渡す。 */
     readonly launchLabel?: LaunchLabel;
+    /**
+     * このセッションの `work` の起動の目的。`answerKeepingCache` が続ける、前の起動のモデルを決める(`keepsCache`)。
+     * `work` を使わず、読む道具だけで動いたセッション(役割を持つセッション)は null。前の起動の道具が、`answerKeepingCache` の道具と違うので、キャッシュは読めない。
+     */
+    readonly cacheBasePurpose: RunLaunchPurpose | null;
     /** 読む起動が、読んだ場所の確かめを残す先。レビューの実行だけが残し、ほかの実行は何もしない関数を渡す。 */
     readonly reads: {
       readonly begin: () => void;
@@ -195,7 +201,12 @@ function createAgentSession(
   const start = async (
     request: Pick<
       AgentRequest,
-      "prompt" | "expected" | "jsonSchema" | "readOnly" | "readableFiles"
+      | "prompt"
+      | "expected"
+      | "jsonSchema"
+      | "readOnly"
+      | "readableFiles"
+      | "denyToolCalls"
     >,
     purpose: RunLaunchPurpose,
     label?: LaunchLabel,
@@ -338,6 +349,27 @@ function createAgentSession(
         purpose,
         label,
       ),
+    // 道具と MCP サーバーは、`work` と同じ。道具の一覧が変わると、続けるセッションのキャッシュを書き直す。
+    // `--json-schema` も渡さない(内蔵の道具が増え、同じく書き直す)。呼び出しは、フックが断る。
+    answerKeepingCache: (prompt, purpose, label) =>
+      start(
+        {
+          prompt,
+          expected: extensions.expected,
+          jsonSchema: null,
+          readOnly: false,
+          denyToolCalls: true,
+        },
+        purpose,
+        label,
+      ),
+    // プロダクトの拡張のフックは、この起動でも動く。起動の前後で、作業のフォルダのファイルを書き換えうる。
+    // 検証を通ったコミットの後に変更が残ると、実行が失敗する。フックがあるときは、フックを切る起動に倒す。
+    keepsCache: (purpose) =>
+      !extensions.record.some((part) => part.kind === "hooks") &&
+      input.cacheBasePurpose !== null &&
+      launchChoiceOf(input.settings, purpose).model ===
+        launchChoiceOf(input.settings, input.cacheBasePurpose).model,
   };
 }
 
@@ -367,12 +399,16 @@ export function createAgentSessions(
     | "agentTelemetry"
     | "logError"
   >,
-  input: Omit<Parameters<typeof createAgentSession>[1], "usage"> & {
+  input: Omit<
+    Parameters<typeof createAgentSession>[1],
+    "usage" | "cacheBasePurpose"
+  > & {
     readonly usage: RunUsage;
   },
 ): Pick<RunContext, "session" | "secondarySession"> {
   return {
-    session: createAgentSession(deps, input),
+    // 主のセッションの `work` の起動は、`build` の目的である。
+    session: createAgentSession(deps, { ...input, cacheBasePurpose: "build" }),
     secondarySession: (
       role: SecondarySessionRole,
       options?: SecondarySessionOptions,
@@ -381,6 +417,7 @@ export function createAgentSessions(
         ...input,
         usage: input.usage.openSession(role, options),
         launchLabel: launchLabelOfRole(role),
+        cacheBasePurpose: null,
         onWorkCompleted: () => {},
         withoutMcp: true,
         // 確かめは、実行の記録には書かない。呼ぶ側が決めた受け口に渡す。

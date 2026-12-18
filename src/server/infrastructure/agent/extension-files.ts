@@ -42,6 +42,7 @@ import {
   MCP_READ_ONLY_FILE,
   type MergedExtensions,
   type NamedItem,
+  SETTINGS_DENY_TOOLS_FILE,
   SETTINGS_FILE,
   SETTINGS_NO_HOOKS_FILE,
   SETUP_SKILL_NAME,
@@ -112,6 +113,32 @@ const writtenSettingsSchema = z.object({
 const writtenNoHooksSettingsSchema = writtenSettingsSchema.extend({
   disableAllHooks: z.literal(true),
 });
+const writtenDenyToolsSettingsSchema = writtenSettingsSchema.extend({
+  hooks: z.object({
+    PreToolUse: z.tuple([
+      z.object({
+        matcher: z.literal("*"),
+        hooks: z.tuple([
+          z.object({ type: z.literal("command"), command: z.string() }),
+        ]),
+      }),
+    ]),
+  }),
+});
+
+// どの道具の呼び出しも断る、`PreToolUse` のフックの答え。許可のモードが `bypassPermissions` でも、`deny` は効く。
+// 同じ呼び出しに別のフックが `allow` を返しても、`deny` が勝つ(claude 2.1.353 で、plugin のフックの `allow` と、設定の中の `allow` の前後に置いた場合を確かめた)。
+const DENY_TOOLS_DECISION = JSON.stringify({
+  hookSpecificOutput: {
+    hookEventName: "PreToolUse",
+    permissionDecision: "deny",
+    permissionDecisionReason:
+      "No tool may be called in this launch. Answer in text only.",
+  },
+});
+
+// 答えは、標準出力に1行で書く。答えに単引用符を含まないので、そのまま囲める。
+const DENY_TOOLS_COMMAND = `echo '${DENY_TOOLS_DECISION}'`;
 
 // z.record は `__proto__` のキーを黙って捨てるので使わない。捨てたことを記録に残すため、キーはそのまま読む。
 export const mcpConfigSchema = z.object({
@@ -1065,9 +1092,10 @@ async function writeBase(
   return dir;
 }
 
-// 設定を2つ書き、読み戻して検証する。形が違えば例外になる。
+// 設定を3つ書き、読み戻して検証する。形が違えば例外になる。
 // 2つ目は、1つ目に `disableAllHooks` だけを足したもの。道具を1つも渡さない起動が使う(`SETTINGS_NO_HOOKS_FILE`)。
-// どの段の設定も、このキーを持ち込めない。権限の規則しか読まないため。
+// 3つ目は、1つ目に、どの道具の呼び出しも断るフックだけを足したもの。道具を渡したまま、道具を使わせずに答えさせる起動が使う(`SETTINGS_DENY_TOOLS_FILE`)。
+// どの段の設定も、これらのキーを持ち込めない。権限の規則しか読まないため。
 async function writeSettings(
   dir: string,
   merged: MergedExtensions,
@@ -1086,6 +1114,21 @@ async function writeSettings(
       SETTINGS_NO_HOOKS_FILE,
       { ...settings, disableAllHooks: true },
       writtenNoHooksSettingsSchema,
+    ],
+    [
+      SETTINGS_DENY_TOOLS_FILE,
+      {
+        ...settings,
+        hooks: {
+          PreToolUse: [
+            {
+              matcher: "*",
+              hooks: [{ type: "command", command: DENY_TOOLS_COMMAND }],
+            },
+          ],
+        },
+      },
+      writtenDenyToolsSettingsSchema,
     ],
   ] as const) {
     const path = join(dir, file);

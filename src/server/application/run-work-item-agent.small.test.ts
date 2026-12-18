@@ -5,6 +5,7 @@ import type {
   AgentRequest,
   ReadAudit,
 } from "@/server/application/ports/agent-runner";
+import type { WrittenExtensions } from "@/server/application/ports/extension-store";
 import type { RunLaunchRepository } from "@/server/application/ports/run-launch-repository";
 import type { Run } from "@/server/application/ports/run-repository";
 import { createRunControl } from "@/server/application/run-control";
@@ -66,6 +67,8 @@ function scenario(
   replies: readonly Reply[],
   options: {
     readonly changedExtension?: string;
+    /** 渡した拡張の記録。省くと、何も渡していない。 */
+    readonly record?: WrittenExtensions["record"];
     /** 記録の送り先の、どの手が失敗するか。 */
     readonly telemetryFails?: "keys" | "open" | "close";
   } = {},
@@ -192,7 +195,7 @@ function scenario(
             agents: [],
             permissionMode: "bypassPermissions",
           },
-          record: [],
+          record: options.record ?? [],
           findChange: async () => options.changedExtension,
         },
         logFile: "/data/runs/run-1/agent.jsonl",
@@ -689,6 +692,172 @@ describe("createAgentSessions", () => {
     await world.open().secondarySession("pre_review").read("go on", "review");
 
     expect(world.requests[2]?.resumeSessionId).toBe("review-session-2");
+  });
+});
+
+describe("answerKeepingCache of createAgentSessions", () => {
+  test("gives the launch the tools and the MCP servers of the work launch", async () => {
+    const world = scenario([MAIN, ANSWER]);
+    const { session } = world.open();
+    await session.work("implement", "build");
+
+    await session.answerKeepingCache("write the pull request text", "text");
+
+    expect(world.requests[1]?.expected).toEqual(world.requests[0]?.expected);
+  });
+
+  test("passes no JSON schema", async () => {
+    const world = scenario([MAIN]);
+
+    await world.open().session.answerKeepingCache("write", "text");
+
+    expect(world.requests[0]?.jsonSchema).toBeNull();
+  });
+
+  test("asks the runner to deny the tool calls", async () => {
+    const world = scenario([MAIN]);
+
+    await world.open().session.answerKeepingCache("write", "text");
+
+    expect(world.requests[0]?.denyToolCalls).toBe(true);
+  });
+
+  test("is not a read-only launch", async () => {
+    const world = scenario([MAIN]);
+
+    await world.open().session.answerKeepingCache("write", "text");
+
+    expect(world.requests[0]?.readOnly).toBe(false);
+  });
+
+  test("continues the main session", async () => {
+    const world = scenario([MAIN, ANSWER]);
+    const { session } = world.open();
+    await session.work("implement", "build");
+
+    await session.answerKeepingCache("write", "text");
+
+    expect(world.requests[1]?.resumeSessionId).toBe("main-session");
+  });
+
+  test("chooses the model by the purpose it was given", async () => {
+    const world = scenario([MAIN]);
+
+    await world
+      .open({
+        ...DEFAULT_FACTORY_SETTINGS,
+        agentModel: "opus",
+        textModel: "opus",
+      })
+      .session.answerKeepingCache("write", "text");
+
+    expect(world.requests[0]?.model).toBe("opus");
+  });
+
+  test("labels the launch with the phase of the run", async () => {
+    const world = scenario([MAIN]);
+
+    await world.open().session.answerKeepingCache("write", "text");
+
+    expect(world.requests[0]?.launchLabel).toBe("implementing");
+  });
+
+  test("labels the launch with the name it was given", async () => {
+    const world = scenario([MAIN]);
+
+    await world.open().session.answerKeepingCache("write", "text", "replying");
+
+    expect(world.requests[0]?.launchLabel).toBe("replying");
+  });
+
+  test("replaces the cost of the session with the total that the launch reported", async () => {
+    const world = scenario([MAIN, ANSWER]);
+    const { session } = world.open();
+    await session.work("implement", "build");
+
+    await session.answerKeepingCache("write", "text");
+
+    expect(world.run().costUsd).toBe(1.5);
+  });
+
+  test("does not hand the last sentence to the stop that waits for input", async () => {
+    const world = scenario([MAIN]);
+
+    await world.open().session.answerKeepingCache("write", "text");
+
+    expect(world.completed).toEqual([]);
+  });
+
+  test("throws the failure of the run when the launch stopped at the budget", async () => {
+    const world = scenario([{ ...MAIN, stop: "budget_exceeded" }]);
+
+    const error = await caught(
+      world.open().session.answerKeepingCache("write", "text"),
+    );
+
+    expect(error).toMatchObject({ kind: "budget_exceeded" });
+  });
+});
+
+describe("keepsCache of createAgentSessions", () => {
+  const SAME = { ...DEFAULT_FACTORY_SETTINGS, agentModel: "sonnet" } as const;
+
+  test("is true when no model is chosen for either purpose", () => {
+    expect(scenario([]).open().session.keepsCache("text")).toBe(true);
+  });
+
+  test("is true when the text model is not overridden", () => {
+    expect(scenario([]).open(SAME).session.keepsCache("text")).toBe(true);
+  });
+
+  test("is true when the text model is the same as the base model", () => {
+    const settings = { ...SAME, textModel: "sonnet" } as const;
+
+    expect(scenario([]).open(settings).session.keepsCache("text")).toBe(true);
+  });
+
+  test("is false when the text model differs from the base model", () => {
+    const settings = { ...SAME, textModel: "haiku" } as const;
+
+    expect(scenario([]).open(settings).session.keepsCache("text")).toBe(false);
+  });
+
+  test("is true for the build purpose itself", () => {
+    const settings = { ...SAME, textModel: "haiku" } as const;
+
+    expect(scenario([]).open(settings).session.keepsCache("build")).toBe(true);
+  });
+
+  test("is false when the product extension has hooks, even for the same model", () => {
+    const record = [
+      {
+        kind: "hooks",
+        name: "hooks/hooks.json",
+        stage: "product",
+        sha: "abc",
+      },
+    ] as const;
+
+    expect(scenario([], { record }).open(SAME).session.keepsCache("text")).toBe(
+      false,
+    );
+  });
+
+  test("is true when the extension has parts other than hooks", () => {
+    const record = [
+      { kind: "skill", name: "deploy", stage: "product", sha: "abc" },
+      { kind: "mcp", name: "docs", stage: "repository", sha: "def" },
+    ] as const;
+
+    expect(scenario([], { record }).open(SAME).session.keepsCache("text")).toBe(
+      true,
+    );
+  });
+
+  test("is false for a secondary session, whose previous launch read with other tools", () => {
+    const { secondarySession } = scenario([]).open();
+
+    expect(secondarySession("pre_review").keepsCache("review")).toBe(false);
   });
 });
 

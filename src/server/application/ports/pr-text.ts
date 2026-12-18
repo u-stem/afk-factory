@@ -41,6 +41,13 @@ export type PrTextFormat = {
    * @returns 読めた題と本文。形が合わないか、題が空なら undefined。
    */
   parse(value: unknown): PrText | undefined;
+  /**
+   * エージェントの最後の文から、題と本文を読む。`jsonSchema` を渡さずに、文字列で答えさせた起動の結果を読む。
+   *
+   * @param text `AgentOutcome` の `resultText`。エージェントが書いた信頼しない文で、頼んだ形でないことがある。
+   * @returns 読めた題と本文。決まった形でないか、題が空なら undefined。
+   */
+  parseText(text: string): PrText | undefined;
 };
 
 /**
@@ -69,4 +76,11 @@ export type SetupPrTextFormat = {
    * @returns 読めた文。形が合わないか、題が空なら undefined。
    */
   parse(value: unknown): SetupPrText | undefined;
+  /**
+   * エージェントの最後の文から、題と本文と2つの欄を読む。`json` の囲み1つで答えさせた起動の結果を読む。
+   *
+   * @param text `AgentOutcome` の `resultText`。エージェントが書いた信頼しない文で、頼んだ形でないことがある。
+   * @returns 読めた文。決まった形でないか、題が空か、上限を超えていれば undefined。
+   */
+  parseText(text: string): SetupPrText | undefined;
 };
