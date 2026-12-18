@@ -13,6 +13,7 @@ function view(open: boolean): string {
       lead={<span>42件</span>}
       open={open}
       bodyId="paths-1"
+      labelId="row-1"
       onToggle={() => {}}
     >
       <ul>
@@ -23,6 +24,14 @@ function view(open: boolean): string {
 }
 
 describe("DisclosedListView", () => {
+  test("names the button by the element that says what the list is of, then by its own text", () => {
+    expect(view(false)).toContain('aria-labelledby="row-1 paths-1-button"');
+  });
+
+  test("gives the button the id that its name points at", () => {
+    expect(view(false)).toContain('id="paths-1-button"');
+  });
+
   test("puts the lead before the button", () => {
     expect(view(false)).toContain("<span>42件</span><button");
   });

@@ -83,8 +83,9 @@ function FlagItem({
 }: {
   flag: NonNullable<InputFactRow["flags"]>[number];
 }) {
+  const reasonId = useId();
   const reason = (text: string) => (
-    <span className="text-pretty">
+    <span id={reasonId} className="text-pretty">
       <Phrases text={text} />
     </span>
   );
@@ -99,7 +100,10 @@ function FlagItem({
     );
   }
   return (
-    <DisclosedList lead={reason(`${flag.reason}（${flag.count}件）`)}>
+    <DisclosedList
+      lead={reason(`${flag.reason}（${flag.count}件）`)}
+      labelId={reasonId}
+    >
       <PathList paths={flag.paths} more={undefined} />
     </DisclosedList>
   );
@@ -107,13 +111,14 @@ function FlagItem({
 
 // 事実の1行の値。値の文、コードの字体の名前、パスの並び、人の確認が要る変更の理由ごとの並び、のうち、持つものを出す。
 // パスが多い並びは、件数の文の後ろに、一覧を開くボタンを置いて畳む(`DisclosedList`)。
-function FactValue({ row }: { row: InputFactRow }) {
+// `labelId` は、行の見出し(`dt`)の `id`で、一覧を開くボタンの名前に足す。
+function FactValue({ row, labelId }: { row: InputFactRow; labelId: string }) {
   const text = row.text !== "" && <Phrases text={row.text} />;
   const folded = row.paths !== undefined && row.paths.length > INLINE_PATHS_MAX;
   return (
     <>
       {folded ? (
-        <DisclosedList lead={text}>
+        <DisclosedList lead={text} labelId={labelId}>
           <PathList paths={row.paths ?? []} more={row.more} />
         </DisclosedList>
       ) : (
@@ -167,11 +172,16 @@ function Facts({
         {INPUT_REQUEST_TEXTS.factsHeading}
       </h3>
       <dl className="mt-2 grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-1.5 text-[13px] max-sm:grid-cols-1 max-sm:gap-y-0">
-        {rows.map((row) => (
+        {rows.map((row, index) => (
           <div key={row.label} className="contents">
-            <dt className="text-muted-foreground max-sm:mt-1.5">{row.label}</dt>
+            <dt
+              id={`${headingId}-row-${index}`}
+              className="text-muted-foreground max-sm:mt-1.5"
+            >
+              {row.label}
+            </dt>
             <dd className="min-w-0">
-              <FactValue row={row} />
+              <FactValue row={row} labelId={`${headingId}-row-${index}`} />
             </dd>
           </div>
         ))}

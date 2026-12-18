@@ -18,6 +18,7 @@ export function DisclosedListView({
   lead,
   open,
   bodyId,
+  labelId,
   onToggle,
   children,
 }: {
@@ -26,16 +27,22 @@ export function DisclosedListView({
   open: boolean;
   /** 開く先の要素の `id`。ボタンの `aria-controls` が指す。 */
   bodyId: string;
+  /** 何の一覧かを言う要素(行の見出し、理由の文)の `id`。ボタンの名前に足す。 */
+  labelId: string;
   onToggle: () => void;
   /** 開いたときに出す一覧。 */
   children: ReactNode;
 }) {
+  const buttonId = `${bodyId}-button`;
   return (
     <div>
       <div className="flex flex-wrap items-center gap-x-1 gap-y-0.5">
         {lead}
         <button
           type="button"
+          id={buttonId}
+          // 名前は、何の一覧かを言う要素の文字と、ボタン自身の文字をつなぐ。見える文字は「パスの一覧」のままで、読み上げが、どの一覧かを聞き分けられる。
+          aria-labelledby={`${labelId} ${buttonId}`}
           aria-expanded={open}
           aria-controls={bodyId}
           onClick={onToggle}
