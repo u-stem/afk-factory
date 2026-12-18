@@ -1571,6 +1571,19 @@ describe("the result of the CI that the preparation hands to the prompts", () =>
     );
   });
 
+  test("tells that the result cannot be handed when GitHub finds no checks to read", async () => {
+    const world = setUp({
+      ...readOnly,
+      headChecks: { ok: true, value: null },
+    });
+
+    await world.start();
+
+    expect(world.requests[0]?.prompt).toContain(
+      "CI の結果は、この頼みでは渡せません。",
+    );
+  });
+
   test("does not hand the checks of another commit as the result of this head", async () => {
     const world = setUp({
       ...readOnly,
