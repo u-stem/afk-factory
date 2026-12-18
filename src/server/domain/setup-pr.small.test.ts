@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 
+import { limitBody, PR_BODY_LIMIT } from "@/server/domain/pr-body";
 import {
-  limitBody,
   SETUP_PR_LIMITS,
   setupPrBody,
   setupPrNotice,
@@ -263,40 +263,6 @@ describe("setupPrBody", () => {
   });
 });
 
-describe("limitBody", () => {
-  test("keeps a body within the limit", () => {
-    expect(limitBody("a".repeat(SETUP_PR_LIMITS.body))).toBe(
-      "a".repeat(SETUP_PR_LIMITS.body),
-    );
-  });
-
-  test("cuts a body over the limit and says so", () => {
-    expect(limitBody("a".repeat(SETUP_PR_LIMITS.body + 1))).toBe(
-      `${"a".repeat(SETUP_PR_LIMITS.body)}\n\n（本文が長いため、ここで省略しました）`,
-    );
-  });
-
-  test("does not cut inside a surrogate pair", () => {
-    const body = `${"a".repeat(SETUP_PR_LIMITS.body - 1)}😀tail`;
-
-    expect(limitBody(body)).toBe(
-      `${"a".repeat(SETUP_PR_LIMITS.body - 1)}\n\n（本文が長いため、ここで省略しました）`,
-    );
-  });
-
-  test("closes the code fence that the cut leaves open, before the note", () => {
-    const body = `\`\`\`\n${"a".repeat(SETUP_PR_LIMITS.body)}`;
-
-    expect(limitBody(body)).toBe(
-      `\`\`\`\n${"a".repeat(SETUP_PR_LIMITS.body - 4)}\n\`\`\`\n\n（本文が長いため、ここで省略しました）`,
-    );
-  });
-
-  test("closes the code fence that the body itself leaves open", () => {
-    expect(limitBody("text\n```ts\ncode")).toBe("text\n```ts\ncode\n```");
-  });
-});
-
 describe("the size of the pull request body", () => {
   // GitHub の本文の上限。
   const GITHUB_LIMIT = 65_536;
@@ -326,7 +292,7 @@ describe("the size of the pull request body", () => {
 
       const body = setupPrBody(
         notes,
-        limitBody("b".repeat(SETUP_PR_LIMITS.body * 2)),
+        limitBody("b".repeat(PR_BODY_LIMIT * 2)),
         CI,
         true,
       );

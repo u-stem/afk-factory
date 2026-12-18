@@ -1,3 +1,5 @@
+import type { FailureKind } from "@/server/domain/run";
+
 /** PR の題と本文。 */
 export type PrText = { readonly title: string; readonly body: string };
 
@@ -7,7 +9,10 @@ export type PrText = { readonly title: string; readonly body: string };
  * - `budget_exceeded`: 金額の上限
  * - `time_exceeded`: 時間の上限
  */
-export type PrTextLimit = "budget_exceeded" | "time_exceeded";
+export type PrTextLimit = Extract<
+  FailureKind,
+  "budget_exceeded" | "time_exceeded"
+>;
 
 /**
  * PR の題と本文に、書く段が上限に達して、ファクトリーが代わりに置いた文であることを添えたもの。

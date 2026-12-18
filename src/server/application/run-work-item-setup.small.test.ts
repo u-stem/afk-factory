@@ -255,6 +255,7 @@ function setUp(options: Options = {}) {
   const requests: AgentRequest[] = [];
   const commands: string[] = [];
   const created: { title: string; body: string; base: string }[] = [];
+  const pushes: string[] = [];
   const statuses: string[] = [];
   const failures: { reason: string; run: RunChanges | undefined }[] = [];
   const readPaths: string[] = [];
@@ -421,7 +422,10 @@ function setUp(options: Options = {}) {
       },
     },
     pullRequests: {
-      push: async () => ({ ok: true, detail: "" }),
+      push: async (input) => {
+        pushes.push(input.sha);
+        return { ok: true, detail: "" };
+      },
       create: async (input) => {
         created.push(input);
         return {
@@ -573,6 +577,7 @@ function setUp(options: Options = {}) {
     requests,
     commands,
     created,
+    pushes,
     statuses,
     failures,
     readPaths,
@@ -1805,6 +1810,63 @@ describe("a setup item", () => {
         expect(world.created[0]?.body).not.toContain(
           "決まった形で返しませんでした",
         );
+      });
+
+      test("does not launch the agent for the text when nothing is left, and opens the pull request", async () => {
+        const world = setUp({
+          settings: { ...DEFAULT_FACTORY_SETTINGS, budgetUsd: 1 },
+        });
+
+        await world.start();
+
+        expect([world.requests.length, world.created[0]?.title]).toEqual([
+          1,
+          "Set up the repository",
+        ]);
+      });
+
+      test("puts the stand-in note in the pull request when nothing is left before the launch", async () => {
+        const world = setUp({
+          settings: { ...DEFAULT_FACTORY_SETTINGS, budgetUsd: 1 },
+        });
+
+        await world.start();
+
+        expect(world.created[0]?.body).toContain(
+          "\n\n---\n\n> この題と本文は、PR の文を書く段が金額の上限に達したため、ファクトリーが代わりに置いた文です。",
+        );
+      });
+
+      test("fails with leak_found when the text without the message is flagged too", async () => {
+        const world = setUp({
+          outcomes: [completed(), stopped("budget_exceeded")],
+          textScan: () => ({
+            kind: "found",
+            findings: [
+              { kind: "pr_text", rule: "github-pat", field: "title", line: 1 },
+            ],
+          }),
+        });
+
+        await world.start();
+
+        expect(world.latest().failureKind).toBe("leak_found");
+      });
+
+      test("does not push when the text without the message is flagged too", async () => {
+        const world = setUp({
+          outcomes: [completed(), stopped("budget_exceeded")],
+          textScan: () => ({
+            kind: "found",
+            findings: [
+              { kind: "pr_text", rule: "github-pat", field: "title", line: 1 },
+            ],
+          }),
+        });
+
+        await world.start();
+
+        expect(world.pushes).toEqual([]);
       });
 
       test("leaves the message out of the body when the scan flags the text, and opens the pull request", async () => {

@@ -73,6 +73,7 @@ import {
   type GateDocument,
 } from "@/server/domain/gate-document";
 import { safeSpan } from "@/server/domain/markdown-code";
+import { limitBody } from "@/server/domain/pr-body";
 import {
   changedTestFiles,
   type ReviewFlag,
@@ -86,7 +87,6 @@ import {
   riskReasonLabel,
 } from "@/server/domain/risk-tier";
 import { workTreeOwnerId } from "@/server/domain/run";
-import { limitBody } from "@/server/domain/setup-pr";
 import { SHORT_SHA_LENGTH } from "@/server/domain/short-sha";
 
 // プロダクトの拡張リポジトリの、PR のテンプレートのパス。

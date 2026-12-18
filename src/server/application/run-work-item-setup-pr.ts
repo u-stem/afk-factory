@@ -10,7 +10,8 @@ import { judgeCiExposure } from "@/server/domain/ci-exposure";
 import type { TreeChange } from "@/server/domain/ci-files";
 import { ciSection } from "@/server/domain/ci-section";
 import { CLAUDE_MD_PATH } from "@/server/domain/claude-md";
-import { limitBody, setupPrBody } from "@/server/domain/setup-pr";
+import { limitBody } from "@/server/domain/pr-body";
+import { setupPrBody } from "@/server/domain/setup-pr";
 
 /**
  * エージェントに、初期設定の項目の PR のタイトルと本文を書かせる。

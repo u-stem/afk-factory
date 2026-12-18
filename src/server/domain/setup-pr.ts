@@ -1,5 +1,5 @@
 import { COMMAND_LENGTH_LIMIT } from "@/server/domain/command-rules";
-import { closeCodeFence, codeSpan } from "@/server/domain/markdown-code";
+import { codeSpan } from "@/server/domain/markdown-code";
 import { proseText } from "@/server/domain/markdown-prose";
 
 /**
@@ -7,11 +7,10 @@ import { proseText } from "@/server/domain/markdown-prose";
  *
  * GitHub の本文は65,536字までである。ファクトリーの節(最大でも約3万字)と、本文と、ファクトリーの記録が、合わせて入るように決める。
  * 上限を超えて返したときは、決まった形で返さなかったものとして扱う(`src/server/infrastructure/agent/pr-text.ts`)。
- * 本文だけは、決まった形で返さなかったときの代わりの本文も、この長さに切る(`limitBody`)。
+ * 本文の長さの上限は、実装の PR と共通なので、ここに持たない(`PR_BODY_LIMIT`)。
  */
 export const SETUP_PR_LIMITS = {
   title: 256,
-  body: 16_000,
   reviewPoints: 10,
   point: 300,
   excluded: 15,
@@ -32,27 +31,6 @@ export const PR_NOTE_GUIDANCE = [
   "本文は、足したものと、流した検証の結果を、短く書きます。",
   "`reviewPoints` と `excluded` に書いたことは、本文で繰り返しません。",
 ] as const;
-
-const BODY_CUT_NOTE = "（本文が長いため、ここで省略しました）";
-
-/**
- * エージェントが書いた本文を、`SETUP_PR_LIMITS.body` の長さに切り、開いたままのコードのフェンスを閉じる。
- *
- * 長さは、UTF-16 の単位で数える。GitHub の上限(65,536字)に収める見積もりが、この数え方だからである。
- * 切る位置がサロゲートペアの途中なら、前半の1単位を落とし、壊れた文字を残さない。
- * 本文の後に、ファクトリーの記録を足すので、フェンスが開いたままだと、記録がコードとして描かれる。切らなかった本文も閉じる。
- * 切ったときは、閉じた後に、省略したと書く。
- * 初期設定の PR と、実装の PR の、エージェントの文を本文に使うときの両方が使う。
- *
- * @param body エージェントが書いた本文。
- * @returns 上限以内なら、フェンスを閉じた本文。超えれば、上限まで切り、フェンスを閉じ、省略の注記を足したもの。
- */
-export function limitBody(body: string): string {
-  if (body.length <= SETUP_PR_LIMITS.body) return closeCodeFence(body);
-  const cut = body.slice(0, SETUP_PR_LIMITS.body);
-  const whole = /[\uD800-\uDBFF]$/.test(cut) ? cut.slice(0, -1) : cut;
-  return `${closeCodeFence(whole)}\n\n${BODY_CUT_NOTE}`;
-}
 
 /**
  * 初期設定の PR の本文に、いつも足す決まった文。短い前置きと、1文ずつの箇条書きである。
