@@ -11,6 +11,7 @@
     "db:reset": "bun tools/db/reset.ts",
     "dev": "bun tools/dev/main.ts",
     "e2e": "bunx --bun playwright test",
+    "preview": "bun tools/preview/main.ts",
     "start": "NODE_ENV=production bun src/server/main.ts",
     "test:parallel": "bun tools/coverage/run.ts",
     "typecheck": "tsc --noEmit",
