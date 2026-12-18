@@ -32,9 +32,8 @@ describe("awaitingInputFilesFor", () => {
 });
 
 describe("awaitingInputCheckOutput", () => {
-  test("is cut in the middle of a line by the tail the factory keeps", () => {
-    const output = awaitingInputCheckOutput();
-    expect(output.slice(-4000).startsWith("src/")).toBe(false);
+  test("is longer than the tail the factory keeps", () => {
+    expect(awaitingInputCheckOutput().length).toBeGreaterThan(4000);
   });
 });
 

@@ -633,17 +633,53 @@ export type RunContext = {
 
 export const MS_PER_MINUTE = 60_000;
 
-// 失敗の詳細とエージェントへの直しの依頼に残す、コマンドの出力の末尾の長さ(文字数)。
+// 失敗の詳細とエージェントへの直しの依頼に残す、コマンドの出力の長さ(文字数)。省いたことを言う1行も、この長さに含む。
 const OUTPUT_TAIL_LIMIT = 4000;
+
+// 行の途中で切るときの1行の、数の桁を最大に見積もった長さ。
+const CUT_MARKER_ROOM = 100;
+
+// 行の頭までの、終わった行の数。
+function linesBefore(output: string, head: number): number {
+  return output.slice(0, head).split("\n").length - 1;
+}
+
+// 省いた行の数を言う1行。改行で終わる。
+function omittedLinesMarker(lines: number): string {
+  return `... ${lines} earlier ${lines === 1 ? "line" : "lines"} omitted\n`;
+}
 
 /**
  * コマンドの出力の末尾を返す。
  *
+ * 長さは、省いたことを言う1行を含めて、上限(4000字)までにする。
+ * 上限を超えるときは、行の頭から始まる末尾を残し、先頭に、省いた行の数を言う1行(`... 352 earlier lines omitted`)を付ける。
+ * 最後の行だけで上限に収まらないときは、行の途中から文字で切り、先頭に、省いた文字の数と、行の途中で切ったことを言う1行を付ける。
+ * 先頭の1行は、リポジトリの出力と同じ文字の並びでも、偽れる。表示と、エージェントへの頼みの区切りの中にだけ使うので、判断には使わない。
+ *
  * @param output コマンドの出力。
- * @returns 末尾の、決まった長さまでの文字列。
+ * @returns 上限までの文字列。上限以下の出力は、そのまま返す。
  */
 export function outputTail(output: string): string {
-  return output.slice(-OUTPUT_TAIL_LIMIT);
+  if (output.length <= OUTPUT_TAIL_LIMIT) return output;
+  let start = output.length - OUTPUT_TAIL_LIMIT;
+  for (;;) {
+    const head =
+      output[start - 1] === "\n" ? start : output.indexOf("\n", start) + 1;
+    // 行の頭が見つからないか(`indexOf` の -1 から 0 になる)、見つけた頭が出力の終わりなら、最後の行は、1行では収まらない。
+    if (head === 0 || head >= output.length) return cutByCharacters(output);
+    const marker = omittedLinesMarker(linesBefore(output, head));
+    const room = OUTPUT_TAIL_LIMIT - marker.length;
+    if (output.length - head <= room) return `${marker}${output.slice(head)}`;
+    start = output.length - room;
+  }
+}
+
+// 行の途中から、文字数で切った末尾。先頭に、省いた文字の数と、行の途中で切ったことを言う1行を付ける。
+function cutByCharacters(output: string): string {
+  const kept = output.slice(-(OUTPUT_TAIL_LIMIT - CUT_MARKER_ROOM));
+  const omitted = output.length - kept.length;
+  return `... ${omitted} earlier characters omitted (cut in the middle of a line)\n${kept}`;
 }
 
 /**

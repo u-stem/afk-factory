@@ -35,7 +35,10 @@ import type {
 } from "@/server/application/ports/work-item-repository";
 import { createRunControl } from "@/server/application/run-control";
 import { createRunWorkItem } from "@/server/application/run-work-item";
-import { SessionCapReached } from "@/server/application/run-work-item-context";
+import {
+  outputTail,
+  SessionCapReached,
+} from "@/server/application/run-work-item-context";
 import {
   createFakeAgentTelemetry,
   createFakeGateRedos,
@@ -1495,7 +1498,7 @@ describe("createRunWorkItem", () => {
     await world.start();
 
     expect(world.latest().failureDetail).toBe(
-      `setup command bun install failed:\n${output.slice(-4000)}`,
+      `setup command bun install failed:\n${outputTail(output)}`,
     );
   });
 
@@ -1960,7 +1963,7 @@ describe("createRunWorkItem", () => {
         resumeSessionId: "session-1",
         jsonSchema: null,
         prompt: fixPrompt(
-          [{ check: { name: "lint", output: output.slice(-4000) } }],
+          [{ check: { name: "lint", output: outputTail(output) } }],
           () => NONCE,
         ),
       });
