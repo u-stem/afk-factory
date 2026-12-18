@@ -53,30 +53,47 @@ const FENCE_LINE = /^ {0,3}(?:`{3,}|~{3,})/;
  *
  * エージェントが書いた文の後ろに、ファクトリーの文を足すとき、文がフェンスを開いたままだと、足した文がコードとして描かれる。
  * 文を長さで切った後にも、同じことが起きる。
- * 閉じる行は、開いた行と同じ種類(バッククォートかチルダ)で、同じ長さにする。
+ * 閉じる行は、開いた行と同じ種類(バッククォートかチルダ)、同じ長さ、同じ字下げにする。
+ * リストの項目の中のフェンスは、項目と同じ字下げで開く。字下げのない閉じる行は、項目の外に出て、新しいフェンスを開いてしまう。
+ *
+ * 次のフェンスは、閉じずに、そのまま返す。閉じる行が、元の文より悪くなりうるため。
+ * - 引用(`>`)の中のフェンス。行頭が `>` の行は、フェンスと読まない。引用は、次の空の行で終わり、フェンスも一緒に終わる
+ * - 字下げが4つ以上のフェンス(入れ子のリストの中)。読まない。リストの項目が終われば、フェンスも終わる
+ * - 字下げのあるフェンスの後に、それより浅い字下げの行が来たもの。リストの項目が、その行で終わり、フェンスも終わったとみなす
  * 開いたフェンスがなければ、そのまま返す。
  *
  * @param text 閉じるフェンスを探す文。
  * @returns 開いたフェンスが残っていれば、閉じる行を足した文。ほかは、そのまま。
  */
 export function closeCodeFence(text: string): string {
-  let open: string | undefined;
+  let open: { readonly marker: string; readonly indent: number } | undefined;
   for (const line of text.split("\n")) {
+    const indent = line.length - line.trimStart().length;
+    if (
+      open !== undefined &&
+      open.indent > 0 &&
+      line.trim() !== "" &&
+      indent < open.indent
+    ) {
+      open = undefined;
+    }
     const match = FENCE_LINE.exec(line);
     if (match === null) continue;
     const marker = match[0].trimStart();
     const rest = line.slice(match[0].length);
     if (open === undefined) {
       // バッククォートのフェンスの説明に、バッククォートは書けない。書いてあれば、行内のコードである。
-      if (!(marker.startsWith("`") && rest.includes("`"))) open = marker;
+      if (!(marker.startsWith("`") && rest.includes("`"))) {
+        open = { marker, indent };
+      }
     } else if (
-      marker.charAt(0) === open.charAt(0) &&
-      marker.length >= open.length &&
+      marker.charAt(0) === open.marker.charAt(0) &&
+      marker.length >= open.marker.length &&
       rest.trim() === ""
     ) {
       open = undefined;
     }
   }
   if (open === undefined) return text;
-  return `${text.endsWith("\n") ? text : `${text}\n`}${open}`;
+  return `${text.endsWith("\n") ? text : `${text}\n`}${" ".repeat(open.indent)}${open.marker}`;
 }
