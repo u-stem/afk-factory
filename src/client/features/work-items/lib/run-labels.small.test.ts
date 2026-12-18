@@ -62,7 +62,7 @@ describe("pausedRunHint", () => {
       pausedRunHint({
         pauseReason: "factory_stopped",
         resumeRequested: false,
-        resumesAfterStop: true,
+        stopResume: "will_resume",
       }),
     ).toBe("実行の枠が空いたら自動でこの回の続きから進めます。");
   });
@@ -72,9 +72,21 @@ describe("pausedRunHint", () => {
       pausedRunHint({
         pauseReason: "factory_stopped",
         resumeRequested: true,
-        resumesAfterStop: true,
+        stopResume: "none",
       }),
     ).toBe("再開するとこの回の続きから進めます。");
+  });
+
+  test("tells that the factory did not resume the run by itself and that resume goes on", () => {
+    expect(
+      pausedRunHint({
+        pauseReason: "factory_stopped",
+        resumeRequested: false,
+        stopResume: "gave_up",
+      }),
+    ).toBe(
+      "自動では再開しませんでした。「再開」を押すとこの回の続きから進めます。",
+    );
   });
 
   test("tells to resume after a stop that the factory does not resume by itself", () => {
@@ -82,7 +94,7 @@ describe("pausedRunHint", () => {
       pausedRunHint({
         pauseReason: "factory_stopped",
         resumeRequested: false,
-        resumesAfterStop: false,
+        stopResume: "none",
       }),
     ).toBe("再開するとこの回の続きから進めます。");
   });
@@ -100,7 +112,7 @@ describe("pausedRunHint", () => {
       pausedRunHint({
         pauseReason,
         resumeRequested: false,
-        resumesAfterStop: false,
+        stopResume: "none",
       }),
     ).toBe(text);
   });
@@ -110,7 +122,7 @@ describe("pausedRunHint", () => {
       pausedRunHint({
         pauseReason: "design_redo",
         resumeRequested: true,
-        resumesAfterStop: false,
+        stopResume: "none",
       }),
     ).toBe("実行の枠が空いたら設計を書き直します。");
   });
@@ -126,7 +138,7 @@ describe("pausedRunHint", () => {
         pausedRunHint({
           pauseReason,
           resumeRequested: true,
-          resumesAfterStop: false,
+          stopResume: "none",
         }),
       ).toBe("実行の枠が空いたらこの回の続きから進めます。");
     },
@@ -137,7 +149,7 @@ describe("pausedRunHint", () => {
       pausedRunHint({
         pauseReason: "user",
         resumeRequested: true,
-        resumesAfterStop: false,
+        stopResume: "none",
       }),
     ).toBe("再開するとこの回の続きから進めます。");
   });

@@ -150,7 +150,7 @@ export function toRunResponse(run: ListedRun) {
     pausedMs: run.pausedMs,
     resumesAt: resumesAtOf(run),
     // ファクトリーが止まった後に、自分で再開するか。真なら、利用者に再開を求めない文を出す。
-    resumesAfterStop: run.resumesAfterStop,
+    stopResume: run.stopResume,
     extensions:
       run.extensions === null
         ? null

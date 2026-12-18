@@ -109,7 +109,7 @@ const RUNNING_RUN: Run = {
 const LISTED_RUN: ListedRun = {
   ...RUNNING_RUN,
   prClosed: false,
-  resumesAfterStop: false,
+  stopResume: "none",
   noCommitEnding: null,
   inputRequest: null,
   continuesInputRequest: null,
@@ -617,7 +617,7 @@ describe("GET /api/work-items", () => {
             postMergeProblem: null,
             inputState: null,
             findingFixWait: null,
-            resumesAfterStop: false,
+            stopResume: "none",
             effectiveRepository: null,
           },
         ],
@@ -697,7 +697,7 @@ describe("GET /api/work-items", () => {
             postMergeProblem: null,
             inputState: null,
             findingFixWait: null,
-            resumesAfterStop: false,
+            stopResume: "none",
             effectiveRepository: "acme/blog",
           },
         ],
@@ -735,7 +735,7 @@ describe("GET /api/work-items", () => {
               activeMs: 480_000,
               pausedMs: 0,
               resumesAt: null,
-              resumesAfterStop: false,
+              stopResume: "none",
               originRunId: null,
             },
             startBlocker: null,
@@ -783,7 +783,7 @@ describe("GET /api/work-items", () => {
             postMergeProblem: null,
             inputState: null,
             findingFixWait: null,
-            resumesAfterStop: true,
+            stopResume: "will_resume",
             effectiveRepository: "acme/blog",
           },
         ],
@@ -795,7 +795,7 @@ describe("GET /api/work-items", () => {
     const result = await send(useCases, "/api/work-items");
 
     expect(result.body).toMatchObject({
-      items: [{ run: { resumesAfterStop: true } }],
+      items: [{ run: { stopResume: "will_resume" } }],
     });
   });
 
@@ -824,7 +824,7 @@ describe("GET /api/work-items", () => {
             postMergeProblem: null,
             inputState: null,
             findingFixWait: null,
-            resumesAfterStop: false,
+            stopResume: "none",
           },
         ],
         doneCount: 0,
@@ -866,7 +866,7 @@ describe("GET /api/work-items", () => {
             postMergeProblem: null,
             inputState: null,
             findingFixWait: null,
-            resumesAfterStop: false,
+            stopResume: "none",
           },
         ],
         doneCount: 0,
@@ -905,7 +905,7 @@ describe("GET /api/work-items", () => {
             postMergeProblem: null,
             inputState: null,
             findingFixWait: null,
-            resumesAfterStop: false,
+            stopResume: "none",
             effectiveRepository: null,
           },
         ],
@@ -970,7 +970,7 @@ describe("GET /api/work-items/done", () => {
               postMergeProblem: null,
               inputState: null,
               findingFixWait: null,
-              resumesAfterStop: false,
+              stopResume: "none",
             },
           ],
           hasMore: true,
@@ -5420,7 +5420,7 @@ describe("GET /api/work-items/:id/runs", () => {
             resumeRequested: false,
             pausedMs: 0,
             resumesAt: null,
-            resumesAfterStop: false,
+            stopResume: "none",
             extensions: EXTENSION_RECORD,
             closeReason: null,
             prClosed: false,
@@ -6462,7 +6462,7 @@ describe("GET /api/work-items/:id/runs", () => {
           result: "paused",
           pauseReason: "factory_stopped",
           pausedAt: STARTED_AT,
-          resumesAfterStop: true,
+          stopResume: "will_resume",
         },
       ],
     });
@@ -6470,7 +6470,7 @@ describe("GET /api/work-items/:id/runs", () => {
     const result = await send(useCases, `/api/work-items/${ID}/runs`);
 
     expect(result.body).toMatchObject({
-      items: [{ pauseReason: "factory_stopped", resumesAfterStop: true }],
+      items: [{ pauseReason: "factory_stopped", stopResume: "will_resume" }],
     });
   });
 

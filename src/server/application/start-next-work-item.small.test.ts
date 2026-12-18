@@ -6,6 +6,10 @@ import {
   createCheckRepository,
   type RepositoryCheckOutcome,
 } from "@/server/application/check-repository";
+import {
+  type PausedRunFixture,
+  toPausedRuns,
+} from "@/server/application/paused-run.test-support";
 import type { RateLimitInfo } from "@/server/application/ports/agent-runner";
 import type { GitWorkspace } from "@/server/application/ports/git-workspace";
 import type {
@@ -21,7 +25,6 @@ import type {
 import type {
   InReviewRun,
   NewRun,
-  PausedRun,
   Run,
   RunChanges,
 } from "@/server/application/ports/run-repository";
@@ -51,7 +54,10 @@ import {
 } from "@/server/domain/factory-settings";
 import type { InputRequest } from "@/server/domain/input-request";
 import type { GithubRepository } from "@/server/domain/repository-access";
-import { MAX_AUTO_RESUMES_AFTER_STOP } from "@/server/domain/run";
+import {
+  MAX_AUTO_RESUME_AGE_MS,
+  MAX_AUTO_RESUMES_AFTER_STOP,
+} from "@/server/domain/run";
 import type { StartBlockReason } from "@/server/domain/start-blocker";
 import { UNKNOWN_RESET_WAIT_MS } from "@/server/domain/usage-limit";
 import type {
@@ -268,7 +274,7 @@ type Options = {
   addRun?: () => void;
   runWorkItem?: () => Promise<void>;
   /** 一時停止の実行。 */
-  paused?: readonly PausedRun[];
+  paused?: readonly PausedRunFixture[];
   /** ブランチの空きを確かめた後に返す、一時停止の実行。確かめの途中で「再開」を押されたとき。 */
   pausedAfterBranchCheck?: readonly Run[];
   /** claude のログインを確かめた後に返す、一時停止の実行。確かめの await の間に、中止して元に戻されたとき。 */
@@ -528,18 +534,18 @@ function setUp(options: Options = {}) {
       listInReview: () => options.origins ?? [],
       listPaused: () => {
         if (checked.length > 0 && options.pausedAfterCheck !== undefined) {
-          return options.pausedAfterCheck;
+          return toPausedRuns(options.pausedAfterCheck);
         }
         if (
           branchChecks.length > 0 &&
           options.pausedAfterBranchCheck !== undefined
         ) {
-          return options.pausedAfterBranchCheck;
+          return toPausedRuns(options.pausedAfterBranchCheck);
         }
         if (claude.logins > 0 && options.pausedAfterLogin !== undefined) {
-          return options.pausedAfterLogin;
+          return toPausedRuns(options.pausedAfterLogin);
         }
-        return options.paused ?? [];
+        return toPausedRuns(options.paused ?? []);
       },
       listByWorkItem: (id) => options.itemRuns?.[id] ?? [],
       countByWorkItem: () =>
@@ -2073,7 +2079,7 @@ describe("usage-limit pauses", () => {
 function stoppedRun(
   autoResumes: number,
   overrides: Partial<Run> = {},
-): PausedRun {
+): PausedRunFixture {
   return {
     ...PAUSED,
     pauseReason: "factory_stopped",
@@ -2150,6 +2156,36 @@ describe("pauses by a stopped factory", () => {
     expect(await world.startNext()).toEqual({ started: "item-a" });
   });
 
+  test("resumes a run that a stop paused exactly the maximum age ago", async () => {
+    const world = setUp({
+      ...WITH_PAUSED,
+      paused: [
+        stoppedRun(0, {
+          pausedAt: new Date(NOW.getTime() - MAX_AUTO_RESUME_AGE_MS),
+        }),
+      ],
+    });
+
+    expect(await world.startNext()).toEqual({ started: "item-p" });
+  });
+
+  test.each<[string, Date | null]>([
+    [
+      "older than the maximum age",
+      new Date(NOW.getTime() - MAX_AUTO_RESUME_AGE_MS - 1),
+    ],
+    ["without a pause time", null],
+  ])("leaves a run that a stop paused %s", async (_case, pausedAt) => {
+    const world = setUp({
+      ...WITH_PAUSED,
+      paused: [stoppedRun(0, { pausedAt })],
+    });
+
+    await world.startNext();
+
+    expect(world.statuses).not.toContainEqual(["item-p", "paused", "running"]);
+  });
+
   test("leaves the run while auto run is off", async () => {
     const world = setUp({
       ...WITH_PAUSED,
@@ -2170,15 +2206,31 @@ describe("pauses by a stopped factory", () => {
     expect(await world.startNext()).toEqual({ idle: "busy" });
   });
 
-  test("does not touch a run that is still running", async () => {
+  test("starts nothing while the previous run is still running, though a stopped run and a todo item are ready", async () => {
     const world = setUp({
-      candidates: [ITEM_A],
+      ...WITH_PAUSED,
+      paused: [stoppedRun(0)],
       running: { ...RUNNING, pauseReason: "factory_stopped" },
     });
 
     await world.startNext();
 
-    expect(world.statuses).toEqual([]);
+    expect(world.started).toEqual([]);
+  });
+
+  test("waits while a flow of the previous evaluation is still draining, and resumes once it ended", async () => {
+    const options: Options = {
+      ...WITH_PAUSED,
+      paused: [stoppedRun(0)],
+      active: true,
+    };
+    const world = setUp(options);
+
+    const first = await world.startNext();
+    options.active = false;
+    const second = await world.startNext();
+
+    expect([first, second]).toEqual([{ idle: "busy" }, { started: "item-p" }]);
   });
 
   test("resumes a run that a person asked to resume before a stopped one", async () => {

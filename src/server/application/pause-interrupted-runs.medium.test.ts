@@ -1,10 +1,14 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 
 import { createPauseInterruptedRuns } from "@/server/application/pause-interrupted-runs";
 import {
   livePausedRuns,
   resumesByItself,
 } from "@/server/application/paused-runs";
+import type { ChildProcessSurvivors } from "@/server/application/ports/child-process-survivors";
 import { MAX_AUTO_RESUMES_AFTER_STOP } from "@/server/domain/run";
 import {
   type AppDatabase,
@@ -13,6 +17,8 @@ import {
 import { createSqliteRunCleanupRepository } from "@/server/infrastructure/db/sqlite-run-cleanup-repository";
 import { createSqliteRunRepository } from "@/server/infrastructure/db/sqlite-run-repository";
 import { createSqliteWorkItemRepository } from "@/server/infrastructure/db/sqlite-work-item-repository";
+import { createProcessLedger } from "@/server/infrastructure/process/process-ledger";
+import { startCommand } from "@/server/infrastructure/process/spawn-command";
 
 // 保存先は本物(SQLite)で、止まって途中になった実行を一時停止にする所から、
 // ファクトリーが自分で再開してよいかを決める所までを通す。
@@ -60,9 +66,10 @@ function interrupted() {
 }
 
 // サーバーの起動で呼ぶ、一時停止にする関数と、自分で再開する実行を選ぶ読み。
-function server() {
+function server(survivors: ChildProcessSurvivors = { reap: () => 0 }) {
   const { items, runs } = interrupted();
   const pause = createPauseInterruptedRuns({
+    survivors,
     runs,
     workItems: items,
     cleanups: createSqliteRunCleanupRepository(db),
@@ -71,7 +78,7 @@ function server() {
   // 自分で再開してよい実行の ID。選ぶ読みは、一時停止の実行からだけ選ぶ。
   const resumable = () =>
     livePausedRuns({ runs, workItems: items })
-      .filter(resumesByItself)
+      .filter((run) => resumesByItself(run, AT))
       .map((run) => run.id);
   // 着手の再開と同じ書き込み(`resumeRun`)。ファクトリーが自分で再開した行と、人の再開の行を、履歴に残す。
   const resume = (by: "factory" | "human") =>
@@ -155,3 +162,43 @@ describe("resuming by itself after the factory stopped", () => {
     expect(resumable()).toEqual([]);
   });
 });
+
+describe("a child that the previous process left behind", () => {
+  test("is stopped before the run is picked for a resume", async () => {
+    const folder = mkdtempSync(join(tmpdir(), "pause-interrupted-"));
+    try {
+      const child = startCommand(["sleep", "60"], {
+        cwd: folder,
+        env: { PATH: process.env["PATH"] ?? "" },
+      });
+      if (child === undefined) throw new Error("sleep did not start");
+      const ledger = createProcessLedger({ dir: join(folder, "children") });
+      // 記録を消す関数を呼ばない。サーバーが強制終了で消えた姿である。
+      ledger.record(child.pid);
+      await ledger.settled();
+      const { pause, resumable } = server(ledger);
+
+      pause();
+
+      expect([await exitedWithin(child, 3000), resumable()]).toEqual([
+        true,
+        ["run-1"],
+      ]);
+    } finally {
+      rmSync(folder, { recursive: true, force: true });
+    }
+  });
+});
+
+// 子が、最長 `waitMs` ミリ秒のうちに終わるか。
+async function exitedWithin(
+  child: { readonly exited: Promise<number> },
+  waitMs: number,
+): Promise<boolean> {
+  return (
+    (await Promise.race([
+      child.exited.then(() => true),
+      Bun.sleep(waitMs).then(() => false),
+    ])) === true
+  );
+}

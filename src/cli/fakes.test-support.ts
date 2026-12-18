@@ -348,7 +348,7 @@ export function run(overrides: Partial<Run> = {}): Run {
     resumeRequested: false,
     pausedMs: 0,
     resumesAt: null,
-    resumesAfterStop: false,
+    stopResume: "none",
     extensions: null,
     closeReason: null,
     prClosed: false,

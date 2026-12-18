@@ -34,6 +34,7 @@ describe("resolveFactoryDirs", () => {
       runs: "/home/me/.local/share/afk-factory/runs",
       scratch: "/home/me/.local/share/afk-factory/scratch",
       emptyGhConfig: "/home/me/.local/share/afk-factory/gh-empty",
+      children: "/home/me/.local/share/afk-factory/children",
       login: "/home/me/.local/share/afk-factory/claude",
     });
   });
@@ -50,6 +51,7 @@ describe("resolveFactoryDirs", () => {
         runs: "/home/me/.local/share/afk-factory-dev/runs",
         scratch: "/home/me/.local/share/afk-factory-dev/scratch",
         emptyGhConfig: "/home/me/.local/share/afk-factory-dev/gh-empty",
+        children: "/home/me/.local/share/afk-factory-dev/children",
         login: "/home/me/.local/share/afk-factory/claude",
       });
     },
@@ -63,6 +65,7 @@ describe("resolveFactoryDirs", () => {
       runs: "/data/xdg/afk-factory-dev/runs",
       scratch: "/data/xdg/afk-factory-dev/scratch",
       emptyGhConfig: "/data/xdg/afk-factory-dev/gh-empty",
+      children: "/data/xdg/afk-factory-dev/children",
       login: "/data/xdg/afk-factory/claude",
     });
   });
@@ -97,6 +100,7 @@ describe("resolveFactoryDirs", () => {
       runs: "/data/xdg/afk-factory/runs",
       scratch: "/data/xdg/afk-factory/scratch",
       emptyGhConfig: "/data/xdg/afk-factory/gh-empty",
+      children: "/data/xdg/afk-factory/children",
       login: "/data/xdg/afk-factory/claude",
     });
   });
@@ -114,6 +118,7 @@ describe("resolveFactoryDirs", () => {
         runs: `${base}/runs`,
         scratch: `${base}/scratch`,
         emptyGhConfig: `${base}/gh-empty`,
+        children: `${base}/children`,
         login: "/home/me/.local/share/afk-factory/claude",
       });
     },

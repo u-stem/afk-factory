@@ -2,6 +2,7 @@ import {
   livePausedRuns,
   resumesByItself,
 } from "@/server/application/paused-runs";
+import type { Clock } from "@/server/application/ports/clock";
 import type { FactorySettingsRepository } from "@/server/application/ports/factory-settings-repository";
 import type { RunRepository } from "@/server/application/ports/run-repository";
 import type {
@@ -67,6 +68,7 @@ export function createKeepAwake(deps: {
     "findById" | "listStartCandidates"
   >;
   readonly blocks: Pick<StartBlocks, "reasonOf">;
+  readonly clock: Clock;
 }): () => void {
   // 人の手を借りずに進む項目の数。着手の印のある項目は、印が外れるまで進まないので数えない。
   // 一時停止は、利用者が止めた項目と、人の判断(CI のファイルの変更の承認と、要件と設計の確認)を待つ項目を数えない(`resumesByItself`)。
@@ -83,7 +85,7 @@ export function createKeepAwake(deps: {
       workItems: deps.workItems,
     }).filter(
       (run) =>
-        resumesByItself(run) &&
+        resumesByItself(run, deps.clock.now()) &&
         deps.blocks.reasonOf(run.workItemId) === undefined,
     ).length;
     return todo + paused;

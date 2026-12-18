@@ -23,13 +23,14 @@ export const SECTION_LABELS = {
  * 利用者が「再開」を押した後は、再開したときのことを書く。
  * 要件か設計のやり直しで足した実行(`requirements_redo`、`design_redo`)は、始まるのを待っているので、枠が空いたら始めることを書く。
  * ファクトリーが止まった後に、ファクトリーが自分で再開する回は、利用者がすることがないので、枠が空いたら自動で続きから進めることを書く。
+ * 自動進行が入っているのに、回数か長さの上限でファクトリーが再開しなかった回は、自動では再開しなかったことと、「再開」で続けられることを書く。
  *
  * @param run 実行の一時停止の理由と、再開を求めたか、ファクトリーが自分で再開するか。
  */
 export function pausedRunHint(
   run: Pick<
     WorkItemRunSummary,
-    "pauseReason" | "resumeRequested" | "resumesAfterStop"
+    "pauseReason" | "resumeRequested" | "stopResume"
   >,
 ): string {
   // 要件か設計のやり直しで足した実行は、再開を押さずに、枠が空くと始まる。再開の文は、合わない。
@@ -43,13 +44,13 @@ export function pausedRunHint(
   if (run.resumeRequested && isDecisionPauseReason(run.pauseReason)) {
     return "実行の枠が空いたらこの回の続きから進めます。";
   }
-  // 止まった後に、ファクトリーが自分で再開する回も、人がすることがない。「再開」を押した後は、下の文が合う。
-  if (
-    run.pauseReason === "factory_stopped" &&
-    run.resumesAfterStop &&
-    !run.resumeRequested
-  ) {
+  // 止まった後に、ファクトリーが自分で再開する回は、人がすることがない。サーバーは、「再開」を押した後には `none` を返す。
+  if (run.stopResume === "will_resume") {
     return "実行の枠が空いたら自動でこの回の続きから進めます。";
+  }
+  // 自動進行が入っているのに、ファクトリーが再開しなかった回は、そのことと、「再開」で続けられることを伝える。
+  if (run.stopResume === "gave_up") {
+    return "自動では再開しませんでした。「再開」を押すとこの回の続きから進めます。";
   }
   if (!run.resumeRequested && run.pauseReason === "ci_files_changed") {
     return "承認するとこの回の続きから進めます。";

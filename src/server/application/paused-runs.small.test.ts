@@ -4,23 +4,27 @@ import {
   autoResumeAtMs,
   autoResumeReadyAtMs,
   countGateReviews,
-  createResumingAfterStop,
+  createStopResumes,
   livePausedRuns,
-  resumesAfterStop,
   resumesByItself,
+  stopResumeOf,
   usageLimitEndsMs,
 } from "@/server/application/paused-runs";
 import type { RateLimitInfo } from "@/server/application/ports/agent-runner";
-import type { PausedRun, Run } from "@/server/application/ports/run-repository";
+import type { PausedRun } from "@/server/application/ports/run-repository";
 import { DEFAULT_FACTORY_SETTINGS } from "@/server/domain/factory-settings";
-import { MAX_AUTO_RESUMES_AFTER_STOP } from "@/server/domain/run";
+import {
+  MAX_AUTO_RESUME_AGE_MS,
+  MAX_AUTO_RESUMES_AFTER_STOP,
+} from "@/server/domain/run";
 import { UNKNOWN_RESET_WAIT_MS } from "@/server/domain/usage-limit";
 import type { WorkItem, WorkItemStatus } from "@/server/domain/work-item";
 
 const NOW = new Date("2026-12-04T09:00:00.000Z");
 
-function pausedRun(id: string, workItemId: string): Run {
+function pausedRun(id: string, workItemId: string): PausedRun {
   return {
+    autoResumes: 0,
     extensionRepository: null,
     extensionSha: null,
     id,
@@ -134,7 +138,7 @@ const REJECTED: RateLimitInfo = {
   windows: [{ key: "five_hour", utilization: 1, resetsAt: LATER }],
 };
 
-function limited(resumeAt: Date | null): Run {
+function limited(resumeAt: Date | null): PausedRun {
   return {
     ...pausedRun("run-u", "item-u"),
     pauseReason: "usage_limit",
@@ -188,77 +192,113 @@ describe("autoResumeAtMs", () => {
 });
 
 // ファクトリーが止まって一時停止にした実行。再開した回数を指せる。
-function stopped(autoResumes?: number): PausedRun {
+function stopped(autoResumes = 0): PausedRun {
   return {
     ...pausedRun("run-s", "item-s"),
     pauseReason: "factory_stopped",
-    ...(autoResumes === undefined ? {} : { autoResumes }),
+    autoResumes,
   };
 }
 
+// 止めた時刻から、長さの上限ちょうどと、1ミリ秒だけ過ぎた時刻。
+const AT_LIMIT = new Date(NOW.getTime() + MAX_AUTO_RESUME_AGE_MS);
+const PAST_LIMIT = new Date(AT_LIMIT.getTime() + 1);
+
 describe("autoResumeReadyAtMs", () => {
   test("is the reset time of a usage-limit pause", () => {
-    expect(autoResumeReadyAtMs(limited(LATER))).toBe(LATER.getTime());
+    expect(autoResumeReadyAtMs(limited(LATER), NOW)).toBe(LATER.getTime());
   });
 
   test("is the pause time of a pause by a stopped factory", () => {
-    expect(autoResumeReadyAtMs(stopped(0))).toBe(NOW.getTime());
+    expect(autoResumeReadyAtMs(stopped(0), NOW)).toBe(NOW.getTime());
   });
 
-  test("is the epoch for a stopped factory whose pause time is unknown", () => {
-    expect(autoResumeReadyAtMs({ ...stopped(0), pausedAt: null })).toBe(0);
-  });
-
-  test("counts a run that was never resumed as resumable", () => {
-    expect(autoResumeReadyAtMs(stopped())).toBe(NOW.getTime());
+  test("is null for a stopped factory whose pause time is unknown", () => {
+    expect(
+      autoResumeReadyAtMs({ ...stopped(0), pausedAt: null }, NOW),
+    ).toBeNull();
   });
 
   test("is still resumable one resume short of the limit", () => {
-    expect(autoResumeReadyAtMs(stopped(MAX_AUTO_RESUMES_AFTER_STOP - 1))).toBe(
-      NOW.getTime(),
-    );
+    expect(
+      autoResumeReadyAtMs(stopped(MAX_AUTO_RESUMES_AFTER_STOP - 1), NOW),
+    ).toBe(NOW.getTime());
   });
 
   test("is null once the factory resumed the run as often as allowed", () => {
     expect(
-      autoResumeReadyAtMs(stopped(MAX_AUTO_RESUMES_AFTER_STOP)),
+      autoResumeReadyAtMs(stopped(MAX_AUTO_RESUMES_AFTER_STOP), NOW),
     ).toBeNull();
   });
 
+  test("is still resumable exactly at the maximum age", () => {
+    expect(autoResumeReadyAtMs(stopped(0), AT_LIMIT)).toBe(NOW.getTime());
+  });
+
+  test("is null once the pause is older than the maximum age", () => {
+    expect(autoResumeReadyAtMs(stopped(0), PAST_LIMIT)).toBeNull();
+  });
+
   test("is null for a pause by the user", () => {
-    expect(autoResumeReadyAtMs(pausedRun("run-p", "item-p"))).toBeNull();
+    expect(autoResumeReadyAtMs(pausedRun("run-p", "item-p"), NOW)).toBeNull();
+  });
+
+  test("does not apply the maximum age to a usage-limit pause", () => {
+    expect(autoResumeReadyAtMs(limited(LATER), PAST_LIMIT)).toBe(
+      LATER.getTime(),
+    );
   });
 });
 
-describe("resumesAfterStop", () => {
-  test("is true while the allowance is left and auto run is on", () => {
-    expect(resumesAfterStop(stopped(0), true)).toBe(true);
+describe("stopResumeOf", () => {
+  test("will resume while the allowance is left and auto run is on", () => {
+    expect(stopResumeOf(stopped(0), true, NOW)).toBe("will_resume");
   });
 
-  test("is false while auto run is off", () => {
-    expect(resumesAfterStop(stopped(0), false)).toBe(false);
+  test("is none while auto run is off", () => {
+    expect(stopResumeOf(stopped(0), false, NOW)).toBe("none");
   });
 
-  test("is false once the allowance is used up", () => {
-    expect(resumesAfterStop(stopped(MAX_AUTO_RESUMES_AFTER_STOP), true)).toBe(
-      false,
+  test("is none while auto run is off even if the allowance is used up", () => {
+    expect(stopResumeOf(stopped(MAX_AUTO_RESUMES_AFTER_STOP), false, NOW)).toBe(
+      "none",
     );
   });
 
-  test("is false once the user asked to resume, since the user resumes it", () => {
-    expect(
-      resumesAfterStop({ ...stopped(0), resumeRequestedAt: NOW }, true),
-    ).toBe(false);
+  test("gave up once the allowance is used up", () => {
+    expect(stopResumeOf(stopped(MAX_AUTO_RESUMES_AFTER_STOP), true, NOW)).toBe(
+      "gave_up",
+    );
   });
 
-  test("is false for a usage-limit pause", () => {
-    expect(resumesAfterStop(limited(LATER), true)).toBe(false);
+  test("gave up once the pause is older than the maximum age", () => {
+    expect(stopResumeOf(stopped(0), true, PAST_LIMIT)).toBe("gave_up");
+  });
+
+  test("gave up when the pause time is unknown", () => {
+    expect(stopResumeOf({ ...stopped(0), pausedAt: null }, true, NOW)).toBe(
+      "gave_up",
+    );
+  });
+
+  test("is none once the user asked to resume, since the user resumes it", () => {
+    expect(
+      stopResumeOf({ ...stopped(0), resumeRequestedAt: NOW }, true, NOW),
+    ).toBe("none");
+  });
+
+  test("is none for a usage-limit pause", () => {
+    expect(stopResumeOf(limited(LATER), true, NOW)).toBe("none");
+  });
+
+  test("is none for a pause by the user", () => {
+    expect(stopResumeOf(pausedRun("run-p", "item-p"), true, NOW)).toBe("none");
   });
 });
 
-describe("createResumingAfterStop", () => {
-  const readWith = (autoRun: boolean) =>
-    createResumingAfterStop({
+describe("createStopResumes", () => {
+  const readWith = (autoRun: boolean, now: Date = NOW) =>
+    createStopResumes({
       runs: {
         listPaused: () => [
           stopped(0),
@@ -267,49 +307,72 @@ describe("createResumingAfterStop", () => {
         ],
       },
       settings: { get: () => ({ ...DEFAULT_FACTORY_SETTINGS, autoRun }) },
+      clock: { now: () => now },
     })();
 
-  test("names the runs that the factory resumes by itself", () => {
-    expect([...readWith(true)]).toEqual(["run-s"]);
+  test("tells which runs the factory resumes and which it gave up", () => {
+    expect([...readWith(true)]).toEqual([
+      ["run-s", "will_resume"],
+      ["run-spent", "gave_up"],
+    ]);
   });
 
   test("names none while auto run is off", () => {
     expect([...readWith(false)]).toEqual([]);
   });
+
+  test("reads the clock when it is asked", () => {
+    expect([...readWith(true, PAST_LIMIT)]).toEqual([
+      ["run-s", "gave_up"],
+      ["run-spent", "gave_up"],
+    ]);
+  });
 });
 
 describe("resumesByItself", () => {
   test("resumes a pause by a stopped factory while the allowance is left", () => {
-    expect(resumesByItself(stopped(1))).toBe(true);
+    expect(resumesByItself(stopped(1), NOW)).toBe(true);
   });
 
   test("does not resume a pause by a stopped factory after the allowance", () => {
-    expect(resumesByItself(stopped(MAX_AUTO_RESUMES_AFTER_STOP))).toBe(false);
+    expect(resumesByItself(stopped(MAX_AUTO_RESUMES_AFTER_STOP), NOW)).toBe(
+      false,
+    );
+  });
+
+  test("does not resume an old pause by a stopped factory", () => {
+    expect(resumesByItself(stopped(0), PAST_LIMIT)).toBe(false);
   });
 
   test("resumes a usage-limit pause when the limit lifts", () => {
-    expect(resumesByItself(limited(LATER))).toBe(true);
+    expect(resumesByItself(limited(LATER), NOW)).toBe(true);
   });
 
   test("resumes a pause that the user asked to resume", () => {
     expect(
-      resumesByItself({
-        ...pausedRun("run-r", "item-r"),
-        resumeRequestedAt: NOW,
-      }),
+      resumesByItself(
+        {
+          ...pausedRun("run-r", "item-r"),
+          resumeRequestedAt: NOW,
+        },
+        NOW,
+      ),
     ).toBe(true);
   });
 
   test("does not resume a pause by the user that nobody asked to resume", () => {
-    expect(resumesByItself(pausedRun("run-p", "item-p"))).toBe(false);
+    expect(resumesByItself(pausedRun("run-p", "item-p"), NOW)).toBe(false);
   });
 
   test("does not resume a pause that waits for a CI approval", () => {
     expect(
-      resumesByItself({
-        ...pausedRun("run-c", "item-c"),
-        pauseReason: "ci_files_changed",
-      }),
+      resumesByItself(
+        {
+          ...pausedRun("run-c", "item-c"),
+          pauseReason: "ci_files_changed",
+        },
+        NOW,
+      ),
     ).toBe(false);
   });
 });
@@ -317,19 +380,25 @@ describe("resumesByItself", () => {
 describe("resumesByItself for the gate after the design", () => {
   test("does not resume a pause that waits for the approval of a design", () => {
     expect(
-      resumesByItself({
-        ...pausedRun("run-d", "item-d"),
-        pauseReason: "design_review",
-      }),
+      resumesByItself(
+        {
+          ...pausedRun("run-d", "item-d"),
+          pauseReason: "design_review",
+        },
+        NOW,
+      ),
     ).toBe(false);
   });
 
   test("does not resume it when the usage limit lifts", () => {
     expect(
-      resumesByItself({
-        ...limited(LATER),
-        pauseReason: "design_review",
-      }),
+      resumesByItself(
+        {
+          ...limited(LATER),
+          pauseReason: "design_review",
+        },
+        NOW,
+      ),
     ).toBe(false);
   });
 });

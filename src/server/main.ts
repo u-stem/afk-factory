@@ -77,7 +77,7 @@ import { createMoveWorkItem } from "@/server/application/move-work-item";
 import { createPauseInterruptedRuns } from "@/server/application/pause-interrupted-runs";
 import { createPauseWorkItem } from "@/server/application/pause-work-item";
 import {
-  createResumingAfterStop,
+  createStopResumes,
   livePausedRuns,
 } from "@/server/application/paused-runs";
 import { createPostGithubReplies } from "@/server/application/post-github-replies";
@@ -116,7 +116,7 @@ import { createResumeWorkItem } from "@/server/application/resume-work-item";
 import { createRetryWorkItem } from "@/server/application/retry-work-item";
 import { createReviewTextGate } from "@/server/application/review-text-gate";
 import { createRouteWorkItemPatterns } from "@/server/application/route-work-item-patterns";
-import { createRunControl } from "@/server/application/run-control";
+import { createRunControl, runFlowsIn } from "@/server/application/run-control";
 import { createRunWorkItem } from "@/server/application/run-work-item";
 import { createSetAuditProposalTreatment } from "@/server/application/set-audit-proposal-treatment";
 import { createSetProductExtension } from "@/server/application/set-product-extension";
@@ -236,6 +236,7 @@ import {
   resolveRegistryUrl,
 } from "@/server/infrastructure/npm/registry-url";
 import { readPackageVersion } from "@/server/infrastructure/package-version";
+import { createProcessLedger } from "@/server/infrastructure/process/process-ledger";
 import { createProcessRegistry } from "@/server/infrastructure/process/process-registry";
 import { parseRepoConfig } from "@/server/infrastructure/repo-config";
 import { REQUIREMENTS_FORMAT } from "@/server/infrastructure/requirements-format";
@@ -300,6 +301,11 @@ const PURGE_INTERVAL_MS = 24 * 60 * 60 * 1000;
 // 前の評価で始めた見張りを止め、その子のプロセス(エージェント、git、gh、setup と checks)も止める関数を、ここに置く。
 // 残すと、閉じた接続で着手が走り、評価し直すたびに見張りが増えるため。
 const RUNNER_SLOT = Symbol.for("afk-factory.runner");
+
+// 動いている実行の流れの集まりを、ここに置く。
+// 評価し直すと、前の評価の流れは止める合図を受けるが、止められない手順を終えるまで動き続ける。
+// 集まりを残して、新しい評価の `hasActive` が、その流れの終わるまで true を返し、同じ worktree への再開を控えられるようにする。
+const RUN_FLOWS_SLOT = Symbol.for("afk-factory.run-flows");
 
 // 終わりの合図を受ける関数を、もう置いたかの印。評価し直すたびに足すと、同じ合図を何度も受けるため。
 const SIGNALS_SLOT = Symbol.for("afk-factory.signals");
@@ -586,7 +592,9 @@ const pullRequestConflicts = createPullRequestConflicts();
 // GitHub への問い合わせを控える時刻。見張りが書き、詳細の画面が読む。
 const commentIntakeBackoff = createCommentIntakeBackoff();
 // 子のプロセスは、どれもこの1つに登録する。見張りを止めるときに、まとめて止めるため。
-const registry = createProcessRegistry();
+// 起動した子のプロセスグループは、データの置き場に記録する。強制終了で終わった後の起動が、残った子を止めるため。
+const processLedger = createProcessLedger({ dir: dirs.children });
+const registry = createProcessRegistry({ ledger: processLedger });
 // gh で GitHub と話す ports。上限は `GH_LIMITS` で決め、どの ports がどの上限を受けるかは、`createGhAdapters` が決める。
 const {
   repositories: githubRepositories,
@@ -666,7 +674,7 @@ const findingFixHolds = createFindingFixHolds({
   maxAgeMs: 2 * PULL_REQUEST_REVIEW_INTERVAL_MS,
 });
 // 実行の流れを止める合図は、流れ、一時停止、中止、着手で同じものを見る。
-const control = createRunControl();
+const control = createRunControl(runFlowsIn(globalThis, RUN_FLOWS_SLOT));
 // エージェントが GitHub を読むための接続。実行の流れが動いている間だけ、その実行のリポジトリを読める。
 // 接続の値は、推測できない値にする。同じ Mac のほかのプロセスが、値を当てて読めないようにするため。
 const agentGithubSessions = createAgentGithubSessions({
@@ -695,6 +703,7 @@ const keepAwake = createKeepAwake({
   state: startState,
   workItems: repository,
   blocks,
+  clock: systemClock,
 });
 // 見張りを止めた後は、すぐの確かめも始めない。止めた評価の実行が終わって、閉じた接続で着手しないため。
 let stopped = false;
@@ -1392,9 +1401,10 @@ const listRepositorySetups = createListRepositorySetups({
   configs: repositoryConfigs,
 });
 // 画面と CLI と MCP が、ファクトリーが止まった後に自分で再開する実行を、同じ決まりで読むために、1つを共有する。
-const resumingAfterStop = createResumingAfterStop({
+const stopResumes = createStopResumes({
   runs: runRepository,
   settings: settingsRepository,
+  clock: systemClock,
 });
 const apiUseCases: ApiUseCases = {
   addWorkItem,
@@ -1411,7 +1421,7 @@ const apiUseCases: ApiUseCases = {
     conflicts: pullRequestConflicts,
     findingFixes: findingFixProgress,
     issues: issueIntakeStore,
-    resumingAfterStop,
+    stopResumes,
   }),
   listFinishedWorkItems: createListFinishedWorkItems({
     repository,
@@ -1617,7 +1627,7 @@ const apiUseCases: ApiUseCases = {
     settings: settingsRepository,
     inputRequests: inputRequestRepository,
     workItems: repository,
-    resumingAfterStop,
+    stopResumes,
     clock: systemClock,
   }),
   retryWorkItem,
@@ -2165,6 +2175,7 @@ const watchReplies = createWatcher("post the replies to GitHub", () =>
 // 見張りを始める前に、前のプロセスや前の評価で途中になった実行を一時停止にする。
 // 進行中のまま残すと、着手が「進行中の実行がある」とみなし、いつまでも始めないため。
 createPauseInterruptedRuns({
+  survivors: processLedger,
   runs: runRepository,
   workItems: repository,
   cleanups: runCleanupRepository,

@@ -36,6 +36,7 @@ import {
   PAUSE_REASONS,
   RUN_PHASES,
   RUN_RESULTS,
+  STOP_RESUME_STATES,
 } from "@/server/domain/run";
 import {
   WORK_ITEM_KINDS,
@@ -67,7 +68,7 @@ const runSummary = z.object({
   activeMs: count,
   pausedMs: count,
   resumesAt: isoTime.nullable(),
-  resumesAfterStop: z.boolean(),
+  stopResume: z.enum(STOP_RESUME_STATES),
 });
 
 /** 作業項目の一覧の1行。 */
@@ -160,7 +161,7 @@ export const runRecord = z.object({
   resumeRequested: z.boolean(),
   pausedMs: count,
   resumesAt: isoTime.nullable(),
-  resumesAfterStop: z.boolean(),
+  stopResume: z.enum(STOP_RESUME_STATES),
   // 実行の起動が使った claude の版。使った順で、重ねない。ファクトリーが `system/init` から読み、版の形を確かめた値で、エージェントの文ではない。
   claudeCodeVersions: z.array(z.string()),
   // 実行の起動で動いたモデルの完全な名前。使った順で、重ねない。ファクトリーが読み、受け付けたときと同じ形(`AGENT_NAME_PATTERN`)で確かめた値で、エージェントの文ではない。

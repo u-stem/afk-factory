@@ -43,7 +43,7 @@ export function toSummaryResponse(item: ListedWorkItem) {
             pausedMs: item.run.pausedMs,
             resumesAt: resumesAtOf(item.run),
             // ファクトリーが止まった後に、自分で再開するか。真なら、利用者に再開を求めない文を出す。
-            resumesAfterStop: item.resumesAfterStop,
+            stopResume: item.stopResume,
             // 修正の実行は、PR を作った実行を指す。行が、修正の実行の進み具合と失敗を、ふつうの実行と分けて出すため。
             originRunId: item.run.originRunId,
           },

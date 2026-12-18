@@ -437,7 +437,7 @@ function startBlockerText(item: {
 // 一時停止の理由の文を決めるのに使う、実行の項目。
 type PauseFields = Pick<
   WorkItemRunSummary,
-  "pauseReason" | "resumesAt" | "resumeRequested" | "resumesAfterStop"
+  "pauseReason" | "resumesAt" | "resumeRequested" | "stopResume"
 >;
 
 /**
@@ -452,8 +452,8 @@ type PauseFields = Pick<
  * 利用の上限のときは、解除の時刻を添える(`利用の上限に達しました · 9:05 に解除`)。
  * 「…に再開します」とは書かない。再開は自動進行の設定にもよるので、解除の時刻という事実だけを書く。
  * ファクトリーが止まったことによる一時停止は、ファクトリーが自分で再開するときだけ、そのことを添える(`ファクトリーが止まりました · 自動で再開します`)。
- * 再開するかは、自動進行の設定と、自分で再開できる回数が残るかで、サーバーが決める(`resumesAfterStop`)。
- * 自動進行が切れているときと、回数を使い切ったときは、利用者が再開するので、理由だけを書く。
+ * 再開するかは、自動進行の設定と、自分で再開できる回数と長さの内にあるかで、サーバーが決める(`stopResume`)。
+ * 自動進行が切れているときと、上限を超えたときは、利用者が再開するので、理由だけを書く。上限を超えたことは、回の下の文が伝える(`pausedRunHint`)。
  *
  * @param run 実行の一時停止の理由、解除の時刻(ISO 8601)、「再開」を押したか、ファクトリーが自分で再開するか。
  * @param now 今の時刻(エポックからのミリ秒)。解除の時刻が今日かどうかの判断に使う。
@@ -479,7 +479,10 @@ export function pauseText(
   }
   if (run.pauseReason === "user") return undefined;
   const reason = PAUSE_LABELS[run.pauseReason];
-  if (run.pauseReason === "factory_stopped" && run.resumesAfterStop) {
+  if (
+    run.pauseReason === "factory_stopped" &&
+    run.stopResume === "will_resume"
+  ) {
     return `${reason} · 自動で再開します`;
   }
   return run.resumesAt === null

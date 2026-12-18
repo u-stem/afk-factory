@@ -194,9 +194,9 @@ export type Run = NewRun & {
  * 一時停止の実行。ファクトリーが止まった後に、ファクトリーが自分で再開した回数を添える。
  *
  * 回数は、状態の履歴の理由 `factory_stopped_resume` の行から数える(`MAX_AUTO_RESUMES_AFTER_STOP`)。
- * 一時停止の実行を読む `listPaused` だけが添える。省いたものは、まだ再開していない(0回)として読む。
+ * 一時停止の実行を読む `listPaused` だけが添える。
  */
-export type PausedRun = Run & { readonly autoResumes?: number };
+export type PausedRun = Run & { readonly autoResumes: number };
 
 /** PR を作った実行と、その作業項目。 */
 export type PullRequestCreation = {

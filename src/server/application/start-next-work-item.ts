@@ -714,7 +714,7 @@ function resumeCandidate(
     eligible.map((run) => ({
       runId: run.id,
       requestedAtMs: run.resumeRequestedAt?.getTime() ?? null,
-      autoResumeAtMs: autoResumeReadyAtMs(run),
+      autoResumeAtMs: autoResumeReadyAtMs(run, deps.clock.now()),
     })),
     settings.autoRun,
     deps.clock.now().getTime(),

@@ -1,5 +1,9 @@
 import { describe, expect, test } from "bun:test";
 
+import {
+  type PausedRunFixture,
+  toPausedRuns,
+} from "@/server/application/paused-run.test-support";
 import type { Run } from "@/server/application/ports/run-repository";
 import type {
   AwakeMode,
@@ -9,6 +13,7 @@ import type { WorkItemRepository } from "@/server/application/ports/work-item-re
 import type { StartIdleReason } from "@/server/application/start-state";
 import { awakeMode, createKeepAwake } from "@/server/application/stay-awake";
 import { DEFAULT_FACTORY_SETTINGS } from "@/server/domain/factory-settings";
+import { MAX_AUTO_RESUME_AGE_MS } from "@/server/domain/run";
 import type { WorkItem } from "@/server/domain/work-item";
 
 type StartCandidate = ReturnType<
@@ -152,7 +157,9 @@ type Options = {
   /** 並んでいる項目。既定は、リポジトリが決まった待機中の項目。 */
   items?: readonly Partial<StartCandidate>[];
   /** 一時停止の実行。項目は、同じ ID の一時停止の項目として並ぶ。 */
-  paused?: readonly Partial<Run>[];
+  paused?: readonly (Partial<Run> & { readonly autoResumes?: number })[];
+  /** 今の時刻。既定は `NOW`。 */
+  now?: Date;
   /** 着手できない印のある項目の ID。 */
   blocked?: readonly string[];
 };
@@ -192,7 +199,7 @@ function setUp(options: Options = {}) {
     awaitsPatternJudgement: false,
     ...item,
   }));
-  const paused = (options.paused ?? []).map((run, index): Run => ({
+  const paused = (options.paused ?? []).map((run, index): PausedRunFixture => ({
     ...RUNNING,
     id: `run-paused-${index}`,
     workItemId: `item-paused-${index}`,
@@ -205,7 +212,7 @@ function setUp(options: Options = {}) {
     guard,
     runs: {
       findRunning: () => (options.running === true ? RUNNING : undefined),
-      listPaused: () => paused,
+      listPaused: () => toPausedRuns(paused),
     },
     control: { hasActive: () => options.active === true },
     settings: {
@@ -227,6 +234,7 @@ function setUp(options: Options = {}) {
       reasonOf: (id) =>
         options.blocked?.includes(id) === true ? "missing_config" : undefined,
     },
+    clock: { now: () => options.now ?? NOW },
   });
   return { keepAwake, held };
 }
@@ -279,6 +287,40 @@ describe("createKeepAwake", () => {
     keepAwake();
 
     expect(held).toEqual(["waiting"]);
+  });
+
+  test("holds the waiting mode while a run paused by a stopped factory waits to resume", () => {
+    const { keepAwake, held } = setUp({
+      idleReason: "usage_limited",
+      paused: [{ pauseReason: "factory_stopped" }],
+    });
+
+    keepAwake();
+
+    expect(held).toEqual(["waiting"]);
+  });
+
+  test("holds nothing when the factory used up its resumes of a run that a stop paused", () => {
+    const { keepAwake, held } = setUp({
+      idleReason: "usage_limited",
+      paused: [{ pauseReason: "factory_stopped", autoResumes: 2 }],
+    });
+
+    keepAwake();
+
+    expect(held).toEqual([null]);
+  });
+
+  test("holds nothing when a stop paused the run longer ago than the factory resumes it", () => {
+    const { keepAwake, held } = setUp({
+      idleReason: "usage_limited",
+      paused: [{ pauseReason: "factory_stopped" }],
+      now: new Date(NOW.getTime() + MAX_AUTO_RESUME_AGE_MS + 1),
+    });
+
+    keepAwake();
+
+    expect(held).toEqual([null]);
   });
 
   test("holds nothing when the only paused run was paused by the user", () => {

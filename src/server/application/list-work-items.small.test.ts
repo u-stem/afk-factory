@@ -9,6 +9,7 @@ import type { FindingFixWait } from "@/server/domain/finding-fix-status";
 import type { InputRequest } from "@/server/domain/input-request";
 import type { IssueChanges } from "@/server/domain/issue-change";
 import type { PostMergeCi } from "@/server/domain/post-merge";
+import type { StopResumeState } from "@/server/domain/run";
 import type { StartBlocker } from "@/server/domain/start-blocker";
 import type { WorkItemSummary } from "@/server/domain/work-item";
 
@@ -144,8 +145,8 @@ function setUp(
     >;
     /** 指摘の修正を待っているとする、レビューの項目の ID と、その待ち。 */
     readonly findingFixWaits?: Readonly<Record<string, FindingFixWait>>;
-    /** ファクトリーが止まった後に、自分で再開するとする実行の ID。 */
-    readonly resumingRunIds?: readonly string[];
+    /** ファクトリーが止まった後に、自分で再開するかを答える実行の ID と、その答え。 */
+    readonly stopResumeStates?: ReadonlyMap<string, StopResumeState>;
   } = {},
 ) {
   const runQueries: (readonly string[])[] = [];
@@ -217,7 +218,7 @@ function setUp(
           }),
         ),
     },
-    resumingAfterStop: () => new Set(options.resumingRunIds ?? []),
+    stopResumes: () => options.stopResumeStates ?? new Map(),
     clock: { now: () => CLOCK_NOW },
     issues: {
       listChanges: () => {
@@ -274,7 +275,7 @@ describe("createListWorkItems", () => {
         postMergeProblem: null,
         inputState: null,
         findingFixWait: null,
-        resumesAfterStop: false,
+        stopResume: "none",
       },
     ]);
   });
@@ -405,7 +406,7 @@ describe("createListWorkItems", () => {
       },
       issues: { listChanges: () => new Map() },
       postMerge: { listChecking: () => [] },
-      resumingAfterStop: () => new Set(),
+      stopResumes: () => new Map(),
       clock: { now: () => CLOCK_NOW },
     });
 
@@ -444,27 +445,32 @@ describe("createListWorkItems", () => {
     expect(listWorkItems().items[0]?.inputState).toBeNull();
   });
 
-  test("tells a paused item whose run the factory resumes after the stop", () => {
+  test.each<StopResumeState>(["will_resume", "gave_up"])(
+    "tells the state of a paused item whose run stopped with the factory (%s)",
+    (state) => {
+      const listWorkItems = setUp([{ ...SUMMARY, status: "paused" }], {
+        runs: new Map([["id-1", RUN]]),
+        stopResumeStates: new Map([["run-1", state]]),
+      });
+
+      expect(listWorkItems().items[0]?.stopResume).toBe(state);
+    },
+  );
+
+  test("tells no resume for an item whose run the factory does not answer for", () => {
     const listWorkItems = setUp([{ ...SUMMARY, status: "paused" }], {
       runs: new Map([["id-1", RUN]]),
-      resumingRunIds: ["run-1"],
     });
 
-    expect(listWorkItems().items[0]?.resumesAfterStop).toBe(true);
-  });
-
-  test("tells no resume for an item whose run the factory does not resume", () => {
-    const listWorkItems = setUp([{ ...SUMMARY, status: "paused" }], {
-      runs: new Map([["id-1", RUN]]),
-    });
-
-    expect(listWorkItems().items[0]?.resumesAfterStop).toBe(false);
+    expect(listWorkItems().items[0]?.stopResume).toBe("none");
   });
 
   test("tells no resume for an item without a run", () => {
-    const listWorkItems = setUp([SUMMARY], { resumingRunIds: ["run-1"] });
+    const listWorkItems = setUp([SUMMARY], {
+      stopResumeStates: new Map([["run-1", "will_resume"]]),
+    });
 
-    expect(listWorkItems().items[0]?.resumesAfterStop).toBe(false);
+    expect(listWorkItems().items[0]?.stopResume).toBe("none");
   });
 
   test("attaches the latest run of each item", () => {

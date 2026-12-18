@@ -4,7 +4,7 @@ import type {
 } from "@/server/application/finding-fix-progress";
 import type { FixRereviewWaits } from "@/server/application/fix-rereview-waits";
 import { redoableGateOf } from "@/server/application/gate-document-records";
-import type { ResumingAfterStop } from "@/server/application/paused-runs";
+import type { StopResumes } from "@/server/application/paused-runs";
 import type { ChangeRequestRepository } from "@/server/application/ports/change-request-repository";
 import type { Clock } from "@/server/application/ports/clock";
 import type { FactorySettingsRepository } from "@/server/application/ports/factory-settings-repository";
@@ -59,6 +59,7 @@ import {
   REVIEW_DRAFT_WATCH_MS,
   type ReviewPostRequestStanding,
 } from "@/server/domain/review-post";
+import type { StopResumeState } from "@/server/domain/run";
 import {
   claudeCodeVersionsOf,
   hasModelMismatch,
@@ -101,10 +102,10 @@ type ListedFixRereview =
 export type ListedRun = Run & {
   readonly prClosed: boolean;
   /**
-   * ファクトリーが止まった後に、ファクトリーが自分で再開するか。
-   * 真のとき、画面と `afkctl` と MCP は、利用者に再開を求めず、自動で再開すると伝える(`resumesAfterStop`)。
+   * ファクトリーが止まった後に、ファクトリーが自分で再開するか(`StopResumeState`)。
+   * `will_resume` のとき、画面と `afkctl` と MCP は、利用者に再開を求めず、自動で再開すると伝える。`gave_up` のとき、自動では再開しなかったと伝える。
    */
-  readonly resumesAfterStop: boolean;
+  readonly stopResume: StopResumeState;
   readonly noCommitEnding: NoCommitEnding | null;
   readonly changeRequest: {
     readonly entries: readonly ChangeRequestEntry[];
@@ -263,7 +264,7 @@ export function createListRuns(deps: {
   readonly inputRequests: Pick<InputRequestRepository, "listByWorkItem">;
   readonly workItems: Pick<WorkItemRepository, "findById">;
   /** ファクトリーが止まった後に、自分で再開する実行。画面が、再開を求めない文を出すのに使う。 */
-  readonly resumingAfterStop: ResumingAfterStop;
+  readonly stopResumes: StopResumes;
   readonly clock: Clock;
 }): ListRuns {
   return (workItemId) => {
@@ -308,7 +309,7 @@ export function createListRuns(deps: {
       ),
     );
     const listed = deps.runs.listByWorkItem(workItemId);
-    const resuming = deps.resumingAfterStop();
+    const resuming = deps.stopResumes();
     // 人が投稿を頼める候補。頼みを受ける側と、同じ関数と同じ候補で決める。
     const candidate = deps.reviewPosts.findRequestable(workItemId);
     const standing = requestStandingOf(candidate, deps.settings.get());
@@ -336,7 +337,7 @@ export function createListRuns(deps: {
       return {
         ...run,
         prClosed: closed.has(run.id),
-        resumesAfterStop: resuming.has(run.id),
+        stopResume: resuming.get(run.id) ?? "none",
         reviewPost:
           reviewed === undefined
             ? null

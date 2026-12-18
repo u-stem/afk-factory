@@ -172,7 +172,7 @@ describe("detailEntryOf", () => {
             activeMs: 0,
             pausedMs: 0,
             resumesAt: null,
-            resumesAfterStop: false,
+            stopResume: "none",
             originRunId: null,
           },
           inputState,

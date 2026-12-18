@@ -1,6 +1,10 @@
 import { describe, expect, test } from "bun:test";
 
-import { createRunControl, RunStopped } from "@/server/application/run-control";
+import {
+  createRunControl,
+  runFlowsIn,
+  RunStopped,
+} from "@/server/application/run-control";
 
 describe("createRunControl", () => {
   test("aborts the signal of a stopped flow", () => {
@@ -132,5 +136,59 @@ describe("createRunControl", () => {
     control.stopAll();
 
     expect(control.begin("run-1").signal.aborted).toBe(true);
+  });
+});
+
+describe("flows kept across evaluations", () => {
+  const SLOT = Symbol.for("afk-factory.test-run-flows");
+
+  test("sees a flow of the previous evaluation that is still draining", () => {
+    const holder = {};
+    const previous = createRunControl(runFlowsIn(holder, SLOT));
+    previous.begin("run-1");
+    previous.stopAll();
+
+    expect(createRunControl(runFlowsIn(holder, SLOT)).hasActive()).toBe(true);
+  });
+
+  test("frees the slot once the flow of the previous evaluation ends", () => {
+    const holder = {};
+    const previous = createRunControl(runFlowsIn(holder, SLOT));
+    const flow = previous.begin("run-1");
+    previous.stopAll();
+    flow.end();
+
+    expect(createRunControl(runFlowsIn(holder, SLOT)).hasActive()).toBe(false);
+  });
+
+  test("does not close the new evaluation by the stop of the previous one", () => {
+    const holder = {};
+    const previous = createRunControl(runFlowsIn(holder, SLOT));
+    previous.stopAll();
+
+    const flow = createRunControl(runFlowsIn(holder, SLOT)).begin("run-2");
+
+    expect(flow.signal.aborted).toBe(false);
+  });
+
+  test("stops the flows of the previous evaluation from the new one", () => {
+    const holder = {};
+    const flow = createRunControl(runFlowsIn(holder, SLOT)).begin("run-1");
+
+    createRunControl(runFlowsIn(holder, SLOT)).stopAll();
+
+    expect(flow.signal.aborted).toBe(true);
+  });
+
+  test("keeps one set of flows in the holder", () => {
+    const holder = {};
+
+    expect(runFlowsIn(holder, SLOT)).toBe(runFlowsIn(holder, SLOT));
+  });
+
+  test("replaces a value in the slot that is not a set of flows", () => {
+    const holder = { [SLOT]: "left over" };
+
+    expect(runFlowsIn(holder, SLOT)).toBeInstanceOf(Set);
   });
 });

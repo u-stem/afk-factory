@@ -70,6 +70,12 @@ function setUp(running: readonly Run[], moved = false) {
   // 予定を足したことと、実行を書いたことの順。
   const steps: string[] = [];
   const pauseInterrupted = createPauseInterruptedRuns({
+    survivors: {
+      reap: () => {
+        steps.push("reap");
+        return 0;
+      },
+    },
     runs: {
       listRunning: () => running,
       update: (id, changes) => {
@@ -87,6 +93,7 @@ function setUp(running: readonly Run[], moved = false) {
     workItems: {
       setStatus: (id, from, to, change) => {
         statuses.push([id, from, to, change]);
+        steps.push("setStatus");
         return !moved;
       },
     },
@@ -104,6 +111,22 @@ describe("createPauseInterruptedRuns", () => {
     resumeAt: null,
     resumeRequestedAt: null,
   } as const;
+
+  test("stops the surviving children of the previous process before it pauses a run", () => {
+    const { pauseInterrupted, steps } = setUp([run("run-1", "item-1")]);
+
+    pauseInterrupted();
+
+    expect(steps).toEqual(["reap", "setStatus"]);
+  });
+
+  test("stops the surviving children even when no run is left running", () => {
+    const { pauseInterrupted, steps } = setUp([]);
+
+    pauseInterrupted();
+
+    expect(steps).toEqual(["reap"]);
+  });
 
   test("pauses every running item and its run in one factory change", () => {
     const { pauseInterrupted, statuses } = setUp([
@@ -193,7 +216,7 @@ describe("createPauseInterruptedRuns", () => {
 
     pauseInterrupted();
 
-    expect(steps).toEqual(["schedule", "update"]);
+    expect(steps).toEqual(["reap", "setStatus", "schedule", "update"]);
   });
 
   test("schedules no cleanup for the run of a paused item", () => {

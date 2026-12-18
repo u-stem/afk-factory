@@ -1,5 +1,5 @@
 import type { FindingFixProgress } from "@/server/application/finding-fix-progress";
-import type { ResumingAfterStop } from "@/server/application/paused-runs";
+import type { StopResumes } from "@/server/application/paused-runs";
 import { listPendingChangeItems } from "@/server/application/pending-issue-changes";
 import type { ChangeRequestRepository } from "@/server/application/ports/change-request-repository";
 import type { Clock } from "@/server/application/ports/clock";
@@ -20,7 +20,7 @@ import {
   type PostMergeProblem,
   postMergeProblemOf,
 } from "@/server/domain/post-merge";
-import { pullRequestRunId } from "@/server/domain/run";
+import { pullRequestRunId, type StopResumeState } from "@/server/domain/run";
 import type { StartBlocker } from "@/server/domain/start-blocker";
 import type { WorkItemSummary } from "@/server/domain/work-item";
 
@@ -57,10 +57,10 @@ export type ListedWorkItem = WorkItemSummary & {
    */
   readonly findingFixWait: FindingFixWait | null;
   /**
-   * 一時停止の項目の最後の実行を、ファクトリーが止まった後に、ファクトリーが自分で再開するか。
-   * 真のとき、一覧の行と詳細は、利用者に再開を求めず、自動で再開すると伝える(`resumesAfterStop`)。
+   * 一時停止の項目の最後の実行を、ファクトリーが止まった後に、ファクトリーが自分で再開するか(`StopResumeState`)。
+   * `will_resume` のとき、一覧の行と詳細は、利用者に再開を求めず、自動で再開すると伝える。`gave_up` のとき、自動では再開しなかったと伝える。
    */
-  readonly resumesAfterStop: boolean;
+  readonly stopResume: StopResumeState;
 };
 
 // 入力待ちの項目の、開いた止まりの状態。答えた後の止まりを先に見る。
@@ -125,7 +125,7 @@ export function createListWorkItems(deps: {
   /** マージのコミットの CI を待つ項目。人に知らせる問題を持つ項目を、1回の読みで決める。 */
   readonly postMerge: Pick<PostMergeWatchStore, "listChecking">;
   /** ファクトリーが止まった後に、自分で再開する実行。一覧の行が、再開を求めない文を出すのに使う。 */
-  readonly resumingAfterStop: ResumingAfterStop;
+  readonly stopResumes: StopResumes;
   readonly clock: Clock;
 }): ListWorkItems {
   return () => {
@@ -157,7 +157,7 @@ export function createListWorkItems(deps: {
       ),
     );
     const now = deps.clock.now();
-    const resuming = deps.resumingAfterStop();
+    const resuming = deps.stopResumes();
     const problems = new Map(
       deps.postMerge.listChecking().flatMap((check) => {
         const problem = postMergeProblemOf(
@@ -184,7 +184,7 @@ export function createListWorkItems(deps: {
           issueChanged: changedItemIds.has(item.id),
           postMergeProblem: problems.get(item.id) ?? null,
           inputState: inputStateOf(item, queuedInputItemIds, unansweredItemIds),
-          resumesAfterStop: run !== null && resuming.has(run.id),
+          stopResume: (run !== null && resuming.get(run.id)) || "none",
           findingFixWait:
             item.kind === "review"
               ? deps.findingFixes.waitOf({

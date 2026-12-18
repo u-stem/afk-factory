@@ -37,6 +37,8 @@ type FactoryDirs = {
   readonly runs: string;
   /** 登録の前の確かめの、使い捨ての作業の場所を、確かめごとの `<ID>/` に置く。起動のときに空にする。 */
   readonly scratch: string;
+  /** 起動した子のプロセスの記録を、`<pid>.json` に置く。サーバーが強制終了で終わった後の起動が、残った子を止めるのに読む。 */
+  readonly children: string;
   /** エージェントだけに使わせる、ファクトリー専用の `CLAUDE_CONFIG_DIR`。 */
   readonly login: string;
   /** エージェントの `GH_CONFIG_DIR` に渡す、空のフォルダ。利用者の gh のログインを隠すため。 */
@@ -76,6 +78,7 @@ export function resolveFactoryDirs(
     repos: join(base, "repos"),
     runs: join(base, "runs"),
     scratch: join(base, "scratch"),
+    children: join(base, "children"),
     login: join(dataHome, "claude"),
     emptyGhConfig: join(base, "gh-empty"),
   };
@@ -93,7 +96,13 @@ export function resolveFactoryDirs(
 export function ensureFactoryDirs(
   dirs: ReturnType<typeof resolveFactoryDirs>,
 ): void {
-  for (const dir of [dirs.repos, dirs.runs, dirs.scratch, dirs.emptyGhConfig]) {
+  for (const dir of [
+    dirs.repos,
+    dirs.runs,
+    dirs.scratch,
+    dirs.children,
+    dirs.emptyGhConfig,
+  ]) {
     mkdirSync(dir, { recursive: true, mode: 0o700 });
     chmodSync(dir, 0o700);
   }
