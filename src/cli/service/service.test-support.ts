@@ -300,7 +300,7 @@ function fakeToolResult(
 }
 
 /** 偽の `runTool` が受けた呼び出し。 */
-export type ToolCall = {
+type ToolCall = {
   readonly command: readonly string[];
   readonly env: Readonly<Record<string, string>>;
   readonly timeoutMs: number;

@@ -6,7 +6,7 @@
  * - `needs`: 利用者の手が要る(`--check` では、変えれば整うものも含む)
  * - `skipped`: この環境では対象でない
  */
-export type OutcomeState = "done" | "ok" | "needs" | "skipped";
+type OutcomeState = "done" | "ok" | "needs" | "skipped";
 
 /** セットアップの1つの確かめの結果。 */
 export type Outcome = {
