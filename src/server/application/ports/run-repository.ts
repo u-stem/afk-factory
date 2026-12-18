@@ -90,7 +90,7 @@ export type Run = NewRun & {
   /** 作業を始める前のコミット。まだ決まっていなければ null。 */
   readonly startSha: string | null;
   readonly phase: RunPhase;
-  /** 検証の失敗を直した回数。 */
+  /** 検証の失敗を直した回数。整形の検証だけが通らなかった直しは、数えない。 */
   readonly fixCount: number;
   readonly result: RunResult;
   readonly failureKind: FailureKind | null;

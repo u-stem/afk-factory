@@ -33,6 +33,20 @@ export function holdsWorkflowChanges(
 }
 
 /**
+ * 検証の `kind` の値。ファクトリーが、その検証に特別な扱いをするための印である。
+ *
+ * `format` は、整形の検証である。
+ * 整形の検証が通らなくても、後ろの検証を流し続け、直させる問題に、後ろの失敗を一緒に載せる。
+ * 整形の失敗だけを直させる回数は、直しの上限に数えない(`FIX_LIMITS.formatRounds`)。
+ * 省くと、特別な扱いはない。
+ * 値の SSOT は、この定数である。設定の読み方(`src/server/infrastructure/repo-config.ts`)が読む。
+ */
+export const CHECK_KINDS = ["format"] as const;
+
+/** 検証の `kind` の値。 */
+export type CheckKind = (typeof CHECK_KINDS)[number];
+
+/**
  * 設定のファイルの形の上限。
  * 初期設定の項目の検証(`configViolations`)と、本体の初期設定の skill が、同じ値を持つ。skill の数は、検査(`initial-setup-skill.medium.test.ts`)が、この値と突き合わせる。
  */

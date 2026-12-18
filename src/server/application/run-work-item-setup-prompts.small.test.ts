@@ -51,7 +51,7 @@ describe("setupPrompt", () => {
 
   // 初期設定の skill は、書いたコマンドを自分でも流して通ることを確かめさせる。流さなくてよいとは伝えない。
   test("does not tell the agent to run only the checks related to the change", () => {
-    expect(prompt).not.toContain("すべての検証を流す必要はありません");
+    expect(prompt).not.toContain("すべての検証を流すのは、ファクトリーです");
   });
 
   test("does not write the work item number", () => {

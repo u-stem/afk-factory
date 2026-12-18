@@ -2,7 +2,7 @@
   "setup": ["bun install --frozen-lockfile"],
   "checks": [
     { "name": "audit", "run": "bun audit" },
-    { "name": "format", "run": "bun fmt --check" },
+    { "name": "format", "run": "bun fmt --check", "kind": "format" },
     { "name": "lint", "run": "bunx oxlint --deny-warnings" },
     { "name": "typecheck", "run": "bunx tsc --noEmit" },
     {

@@ -326,6 +326,12 @@ describe("stageProgress", () => {
     },
   );
 
+  test("adds no count to the fixing attempt before a counted fix", () => {
+    expect(
+      stageProgress(run("fixing", "running", 0), 2, NORMAL_STAGES).fixNote,
+    ).toBe("直し");
+  });
+
   test("counts the position among a longer list of stages", () => {
     const progress = stageProgress(run("verifying", "running"), 2, LONG_STAGES);
 

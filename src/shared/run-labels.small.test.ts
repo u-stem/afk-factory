@@ -140,6 +140,14 @@ describe("phaseText", () => {
   test("adds only the count while fixing when the limit is unknown", () => {
     expect(phaseText("fixing", 1, undefined)).toBe("直し 1");
   });
+
+  test("leaves out the count while fixing before any counted fix", () => {
+    expect(phaseText("fixing", 0, 2)).toBe("直し");
+  });
+
+  test("leaves out the count while fixing before any counted fix when the limit is unknown", () => {
+    expect(phaseText("fixing", 0, undefined)).toBe("直し");
+  });
 });
 
 describe("RUN_RESULT_LABELS", () => {

@@ -74,6 +74,17 @@ describe("the config examples of the setup skill", () => {
     },
   );
 
+  test("marks the format check of an example with its kind", () => {
+    const kinds = jsonExamples.flatMap((example) => {
+      const read = parseRepoConfig(example);
+      return read.kind === "present"
+        ? read.config.checks.flatMap((check) => check.kind ?? [])
+        : [];
+    });
+
+    expect(kinds).toContain("format");
+  });
+
   test.each(jsonExamples.map((example) => [example]))(
     "breaks no rule of the config: %s",
     (example) => {
