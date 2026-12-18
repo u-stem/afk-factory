@@ -5,6 +5,7 @@ import {
   parsePrTextAnswer,
   PR_TEXT_BODY_MARKER,
   PR_TEXT_TITLE_MARKER,
+  withoutPrTextMarkers,
 } from "@/server/domain/pr-text-answer";
 
 function answer(title: string, body: string): string {
@@ -66,10 +67,49 @@ describe("parsePrTextAnswer", () => {
     expect(parsePrTextAnswer(answer("T", ""))?.body).toBe("");
   });
 
+  test("ignores the text before the title marker", () => {
+    const text = `Sure, here it is:\n\n${answer("T", "Body")}`;
+
+    expect(parsePrTextAnswer(text)).toEqual({ title: "T", body: "Body" });
+  });
+
+  test("reads an answer wrapped in one code fence", () => {
+    const text = `\`\`\`\n${answer("T", "a\nb")}\n\`\`\``;
+
+    expect(parsePrTextAnswer(text)).toEqual({ title: "T", body: "a\nb" });
+  });
+
+  test("reads an answer wrapped in a code fence with a language", () => {
+    const text = `\`\`\`markdown\n${answer("T", "Body")}\n\`\`\`\n`;
+
+    expect(parsePrTextAnswer(text)).toEqual({ title: "T", body: "Body" });
+  });
+
+  test("keeps a code fence at the end of the body of an answer that is not wrapped", () => {
+    const body = "```ts\nconst a = 1;\n```";
+
+    expect(parsePrTextAnswer(`Here.\n${answer("T", body)}`)?.body).toBe(body);
+  });
+
+  test("reads an answer whose fence is not closed", () => {
+    const text = `\`\`\`\n${answer("T", "Body")}`;
+
+    expect(parsePrTextAnswer(text)).toEqual({ title: "T", body: "Body" });
+  });
+
+  test("reads blank lines between the markers and the title", () => {
+    const text = `${PR_TEXT_TITLE_MARKER}\n\n\nT\n\n${PR_TEXT_BODY_MARKER}\n\nBody`;
+
+    expect(parsePrTextAnswer(text)).toEqual({ title: "T", body: "Body" });
+  });
+
   test.each([
     ["an empty text", ""],
-    ["text before the title marker", `Sure.\n${answer("T", "Body")}`],
-    ["an answer inside a code fence", `\`\`\`\n${answer("T", "Body")}\n\`\`\``],
+    ["a fence alone", "```"],
+    [
+      "the title marker as the title",
+      `${PR_TEXT_TITLE_MARKER}\n${PR_TEXT_TITLE_MARKER}\n${PR_TEXT_BODY_MARKER}\nBody`,
+    ],
     ["a title marker alone", PR_TEXT_TITLE_MARKER],
     ["no title marker", `T\n${PR_TEXT_BODY_MARKER}\nBody`],
     ["no body marker", `${PR_TEXT_TITLE_MARKER}\nT\nBody`],
@@ -85,6 +125,24 @@ describe("parsePrTextAnswer", () => {
     ],
   ])("refuses %s", (_case, text) => {
     expect(parsePrTextAnswer(text)).toBeUndefined();
+  });
+});
+
+describe("withoutPrTextMarkers", () => {
+  test("removes both marker lines", () => {
+    expect(withoutPrTextMarkers(answer("T", "Body"))).toBe("T\nBody");
+  });
+
+  test("removes a marker line with spaces around it", () => {
+    expect(withoutPrTextMarkers(`  ${PR_TEXT_BODY_MARKER} \nBody`)).toBe(
+      "Body",
+    );
+  });
+
+  test("keeps a line that only contains a marker", () => {
+    expect(withoutPrTextMarkers(`see ${PR_TEXT_BODY_MARKER} here`)).toBe(
+      `see ${PR_TEXT_BODY_MARKER} here`,
+    );
   });
 });
 

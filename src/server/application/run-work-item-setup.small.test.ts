@@ -1863,7 +1863,10 @@ describe("a setup item", () => {
     test("cuts the last message of the agent when it stands in for a long body", async () => {
       const world = setUp({
         prText: undefined,
-        outcomes: [completed(), completed(undefined, "x".repeat(20_000))],
+        outcomes: [
+          completed(PR_OUTPUT, "x".repeat(20_000)),
+          completed(undefined, "unreadable"),
+        ],
       });
 
       await world.start();
@@ -1871,6 +1874,63 @@ describe("a setup item", () => {
       expect(world.created[0]?.body).toContain(
         `${"x".repeat(16_000)}\n\n（本文が長いため、ここで省略しました）`,
       );
+    });
+
+    describe("when the answer in the json block cannot be read", () => {
+      const UNREADABLE = '```json\n{"title": "t", "reviewPoints": [1]}\n```';
+      const unreadable = () =>
+        setUp({
+          prText: undefined,
+          outcomes: [
+            completed(PR_OUTPUT, "Wrote the config."),
+            completed(undefined, UNREADABLE),
+          ],
+        });
+
+      test("puts the last message of the work in the body", async () => {
+        const world = unreadable();
+
+        await world.start();
+
+        expect(world.created[0]?.body).toContain("Wrote the config.");
+      });
+
+      test("does not publish the json block", async () => {
+        const world = unreadable();
+
+        await world.start();
+
+        expect(world.created[0]?.body).not.toContain("```json");
+      });
+
+      test("tells that the agent did not report in the form", async () => {
+        const world = unreadable();
+
+        await world.start();
+
+        expect(world.created[0]?.body).toContain(
+          "#### 判断が要る点\n\n- エージェントは決まった形で返しませんでした",
+        );
+      });
+
+      test("does not publish the json block either when no last message of the work is left", async () => {
+        const world = setUp({
+          run: {
+            ...RUN,
+            startSha: SHA,
+            defaultBranch: "trunk",
+            phase: "verifying",
+            sessionId: "session-0",
+            extensions: "[]",
+          },
+          prText: undefined,
+          outcomes: [completed(undefined, UNREADABLE)],
+        });
+
+        await world.start();
+
+        expect(world.created[0]?.body).not.toContain("```json");
+      });
     });
 
     describe("when the run reaches a limit while the pull request text is written", () => {

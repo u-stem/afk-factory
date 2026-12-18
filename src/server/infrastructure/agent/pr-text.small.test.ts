@@ -77,6 +77,23 @@ describe("SETUP_PR_TEXT_FORMAT.parseText", () => {
     ).toBeUndefined();
   });
 
+  test("returns undefined for a point over the limit", () => {
+    expect(
+      SETUP_PR_TEXT_FORMAT.parseText(
+        block({
+          ...value,
+          reviewPoints: ["p".repeat(SETUP_PR_LIMITS.point + 1)],
+        }),
+      ),
+    ).toBeUndefined();
+  });
+
+  test("returns undefined for a block with a raw line break inside a string", () => {
+    const text = `\`\`\`json\n{"title": "t\nu", "body": "b", "reviewPoints": [], "excluded": []}\n\`\`\``;
+
+    expect(SETUP_PR_TEXT_FORMAT.parseText(text)).toBeUndefined();
+  });
+
   test("returns undefined for a block over a limit", () => {
     expect(
       SETUP_PR_TEXT_FORMAT.parseText(

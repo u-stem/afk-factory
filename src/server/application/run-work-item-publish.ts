@@ -77,6 +77,7 @@ import {
 } from "@/server/domain/gate-document";
 import { safeSpan } from "@/server/domain/markdown-code";
 import { limitBody } from "@/server/domain/pr-body";
+import { withoutPrTextMarkers } from "@/server/domain/pr-text-answer";
 import type { PrePrReviewSkipReason } from "@/server/domain/pre-pr-review";
 import {
   changedTestFiles,
@@ -212,7 +213,7 @@ export async function publish(
     existing === undefined
       ? await newTarget(context, () => writeText(flagChanges))
       : { kind: "existing", pullRequest: existing };
-  // 道具を渡さずに書かせるが、念のため、検証したものと同じブランチだけを push する。
+  // 道具を使わせずに書かせるが、念のため、検証したものと同じブランチだけを push する。
   await ensureVerifiedBranch(context, verified);
   // ここから PR を作り終えるまでは、一時停止と中止を受けない。PR を作った後に、作業項目を止めないため。
   context.stop.enterCritical();
@@ -621,9 +622,31 @@ export async function writePrText(
   return (
     asked.parsed ?? {
       title: context.item.title,
-      body: limitBody(asked.resultText),
+      body: unreadBody(context, asked, withoutPrTextMarkers),
     }
   );
+}
+
+/**
+ * 読めなかった答えの代わりに置く、本文を作る。
+ *
+ * 形に沿った結果で答えさせた起動(`structured`)は、答えの文が、エージェントの最後の文である。長さを切って、そのまま本文にする。
+ * 文で答えさせた起動(`text`)の答えの文は、決まった形の行や JSON の囲みを含むので、そのまま載せない。
+ * 作業の最後の文(`RunContext.lastMessage`)を本文にする。残っていなければ(再開した実行など)、`fromAnswer` で答えの文から作る。
+ * どちらも、長さを切り、開いたままのフェンスを閉じる(`limitBody`)。
+ *
+ * @param context 実行。
+ * @param answered `askPrText` の答えた結果。
+ * @param fromAnswer 作業の最後の文がないときに、答えの文から本文を作る関数。
+ */
+export function unreadBody(
+  context: RunContext,
+  answered: { readonly form: PrTextAnswerForm; readonly resultText: string },
+  fromAnswer: (resultText: string) => string,
+): string {
+  if (answered.form === "structured") return limitBody(answered.resultText);
+  const message = context.lastMessage.current?.trim() ?? "";
+  return limitBody(message === "" ? fromAnswer(answered.resultText) : message);
 }
 
 /** PR の文の答えを読む手。`PrTextFormat` と `SetupPrTextFormat` が、この形である。 */
@@ -657,6 +680,8 @@ export async function askPrText<T>(
 ): Promise<
   | {
       readonly kind: "answered";
+      /** 答えの渡し方。`text` は文で答えさせ、`structured` は形に沿った結果で答えさせた。 */
+      readonly form: PrTextAnswerForm;
       readonly parsed: T | undefined;
       readonly resultText: string;
     }
@@ -670,6 +695,7 @@ export async function askPrText<T>(
         "text",
       );
       return {
+        form: "text" as const,
         parsed: reader.parseText(outcome.resultText),
         resultText: outcome.resultText,
       };
@@ -680,6 +706,7 @@ export async function askPrText<T>(
       "text",
     );
     return {
+      form: "structured" as const,
       parsed: reader.parse(outcome.structuredOutput),
       resultText: outcome.resultText,
     };

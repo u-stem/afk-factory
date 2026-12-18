@@ -2898,6 +2898,56 @@ describe("createRunWorkItem", () => {
       ]);
     });
 
+    test("puts the last message of the work, not the unread answer, in the body", async () => {
+      const world = setUp({
+        outcomes: [
+          completed({ resultText: "Work summary." }),
+          completed({
+            structuredOutput: undefined,
+            resultText: "===TITLE===\n===BODY===\nraw answer",
+          }),
+        ],
+      });
+
+      await world.start();
+
+      expect(world.textScans.map(({ title, body }) => [title, body])).toEqual([
+        ["Add search", "Work summary."],
+      ]);
+    });
+
+    test("puts the unread answer without the marker lines in the body when no last message is left", async () => {
+      const world = setUp({
+        run: { ...RESUMED, phase: "verifying" },
+        outcomes: [
+          completed({
+            structuredOutput: undefined,
+            resultText: "Sure.\n===TITLE===\n===BODY===\nraw answer",
+          }),
+        ],
+      });
+
+      await world.start();
+
+      expect(world.textScans.map(({ body }) => body)).toEqual([
+        "Sure.\nraw answer",
+      ]);
+    });
+
+    test("puts the last sentence of the agent in the body when the structured answer is not readable", async () => {
+      const world = setUp({
+        settings: { agentModel: "opus", textModel: "sonnet" },
+        outcomes: [
+          completed({ resultText: "Work summary." }),
+          completed({ structuredOutput: undefined, resultText: "The text." }),
+        ],
+      });
+
+      await world.start();
+
+      expect(world.textScans.map(({ body }) => body)).toEqual(["The text."]);
+    });
+
     test("fails with leak_found and the findings", async () => {
       const world = setUp({ textScan: TEXT_FOUND });
 
@@ -3672,13 +3722,13 @@ describe("createRunWorkItem", () => {
       );
     });
 
-    // エージェントが書いた本文を、形に沿った結果がないときの、そのままの文として返させる。
+    // 作業の最後の文を、読めなかった答えの代わりの本文として使わせる。
     function withBody(body: string, options: Options = {}) {
       return setUp({
         ...options,
         outcomes: [
-          completed(),
-          completed({ structuredOutput: undefined, resultText: body }),
+          completed({ resultText: body }),
+          completed({ structuredOutput: undefined, resultText: "unreadable" }),
         ],
       });
     }

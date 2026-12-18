@@ -363,7 +363,10 @@ function createAgentSession(
         purpose,
         label,
       ),
+    // プロダクトの拡張のフックは、この起動でも動く。起動の前後で、作業のフォルダのファイルを書き換えうる。
+    // 検証を通ったコミットの後に変更が残ると、実行が失敗する。フックがあるときは、フックを切る起動に倒す。
     keepsCache: (purpose) =>
+      !extensions.record.some((part) => part.kind === "hooks") &&
       input.cacheBasePurpose !== null &&
       launchChoiceOf(input.settings, purpose).model ===
         launchChoiceOf(input.settings, input.cacheBasePurpose).model,

@@ -5,6 +5,7 @@ import type {
   AgentRequest,
   ReadAudit,
 } from "@/server/application/ports/agent-runner";
+import type { WrittenExtensions } from "@/server/application/ports/extension-store";
 import type { RunLaunchRepository } from "@/server/application/ports/run-launch-repository";
 import type { Run } from "@/server/application/ports/run-repository";
 import { createRunControl } from "@/server/application/run-control";
@@ -66,6 +67,8 @@ function scenario(
   replies: readonly Reply[],
   options: {
     readonly changedExtension?: string;
+    /** 渡した拡張の記録。省くと、何も渡していない。 */
+    readonly record?: WrittenExtensions["record"];
     /** 記録の送り先の、どの手が失敗するか。 */
     readonly telemetryFails?: "keys" | "open" | "close";
   } = {},
@@ -192,7 +195,7 @@ function scenario(
             agents: [],
             permissionMode: "bypassPermissions",
           },
-          record: [],
+          record: options.record ?? [],
           findChange: async () => options.changedExtension,
         },
         logFile: "/data/runs/run-1/agent.jsonl",
@@ -823,6 +826,32 @@ describe("keepsCache of createAgentSessions", () => {
     const settings = { ...SAME, textModel: "haiku" } as const;
 
     expect(scenario([]).open(settings).session.keepsCache("build")).toBe(true);
+  });
+
+  test("is false when the product extension has hooks, even for the same model", () => {
+    const record = [
+      {
+        kind: "hooks",
+        name: "hooks/hooks.json",
+        stage: "product",
+        sha: "abc",
+      },
+    ] as const;
+
+    expect(scenario([], { record }).open(SAME).session.keepsCache("text")).toBe(
+      false,
+    );
+  });
+
+  test("is true when the extension has parts other than hooks", () => {
+    const record = [
+      { kind: "skill", name: "deploy", stage: "product", sha: "abc" },
+      { kind: "mcp", name: "docs", stage: "repository", sha: "def" },
+    ] as const;
+
+    expect(scenario([], { record }).open(SAME).session.keepsCache("text")).toBe(
+      true,
+    );
   });
 
   test("is false for a secondary session, whose previous launch read with other tools", () => {

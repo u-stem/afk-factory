@@ -4,13 +4,13 @@ import {
   askPrText,
   findTemplate,
   standInBody,
+  unreadBody,
 } from "@/server/application/run-work-item-publish";
 import { setupPrTextPrompt } from "@/server/application/run-work-item-setup-prompts";
 import { judgeCiExposure } from "@/server/domain/ci-exposure";
 import type { TreeChange } from "@/server/domain/ci-files";
 import { ciSection } from "@/server/domain/ci-section";
 import { CLAUDE_MD_PATH } from "@/server/domain/claude-md";
-import { limitBody } from "@/server/domain/pr-body";
 import { setupPrBody } from "@/server/domain/setup-pr";
 
 /**
@@ -48,7 +48,8 @@ export async function writeSetupPrText(
     body:
       asked.kind === "limited"
         ? standInBody(context, asked.limit, false)
-        : limitBody(asked.resultText),
+        : // 読めなかった答えは、JSON の囲みを含む。作業の最後の文がなければ、本文は空にする。
+          unreadBody(context, asked, () => ""),
   };
   const read = await deps.ciExposure.read(context.run.repository);
   // 読む間に、一時停止か中止を頼まれていれば、ここで受ける。
