@@ -31,12 +31,14 @@ export type SpawnedServer = Pick<Server, "stop" | "exited">;
  * @param env サーバーに渡す環境変数のすべて。`serverEnv` の戻り値を渡す。
  * @param cwd サーバーを動かすリポジトリの根。
  * @param onSpawned プロセスを起こした直後に呼ぶ。起動の途中で止められても、サーバーを残さないよう、止める手段をすぐ受け取る。
+ * @param startTimeoutMs URL が出るのを待つ時間(ミリ秒)。テストが短くするために渡す。
  * @returns URL が出た後のサーバー。URL が出る前に終わるか、時間が過ぎれば、サーバーを止めて例外を投げる。
  */
 export async function startServerProcess(
   env: Record<string, string>,
   cwd: string,
   onSpawned?: (spawned: SpawnedServer) => void,
+  startTimeoutMs = SERVER_START_MS,
 ): Promise<Server> {
   const server = Bun.spawn([process.execPath, "src/server/main.ts"], {
     cwd,
@@ -75,7 +77,7 @@ export async function startServerProcess(
   })();
   let timer: Timer | undefined;
   const timedOut = new Promise<"timed_out">((resolve) => {
-    timer = setTimeout(() => resolve("timed_out"), SERVER_START_MS);
+    timer = setTimeout(() => resolve("timed_out"), startTimeoutMs);
   });
   let url: string | undefined;
   try {
@@ -89,7 +91,7 @@ export async function startServerProcess(
   await stop();
   throw new Error(
     url === "timed_out"
-      ? `Server did not print its URL within ${SERVER_START_MS} ms:\n${output}`
+      ? `Server did not print its URL within ${startTimeoutMs} ms:\n${output}`
       : `Server exited before printing its URL:\n${output}`,
   );
 }
