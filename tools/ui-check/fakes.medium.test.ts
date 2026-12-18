@@ -28,9 +28,10 @@ import {
   LIST_QUERY,
 } from "@/server/infrastructure/gh/gh-repositories";
 import { createGhRepositoryCreator } from "@/server/infrastructure/gh/gh-repository-creator";
+import { VIEWER_LOGIN_QUERY } from "@/server/infrastructure/gh/gh-reviews";
 import { createGitExtensionTemplate } from "@/server/infrastructure/git/git-extension-template";
 
-import { issuesPath, repositoryOverridePath } from "./fake-gh";
+import { callLogPath, issuesPath, repositoryOverridePath } from "./fake-gh";
 import { type Fakes, writeFakes } from "./fakes";
 
 let root: string;
@@ -291,6 +292,39 @@ describe("gh wrapper", () => {
     expect(JSON.parse(output)).toEqual([
       { total_count: 1, secrets: [{ name: "NPM_TOKEN" }] },
     ]);
+  });
+});
+
+describe("gh wrapper call log", () => {
+  // 記録の行を、名前だけに直して読む。
+  function calls(): string[] {
+    return readFileSync(callLogPath(fakes.ghState), "utf8")
+      .split("\n")
+      .filter((line) => line !== "")
+      .map(
+        (line) => z.object({ call: z.string() }).parse(JSON.parse(line)).call,
+      );
+  }
+
+  test("records the name of the table row that answered a query", async () => {
+    await run("gh", ["api", "graphql", "-f", `query=${VIEWER_LOGIN_QUERY}`]);
+
+    expect(calls()).toEqual(["isViewerLoginQuery"]);
+  });
+
+  test("records a query that no table row answers as graphqlAnswer", async () => {
+    mkdirSync(join(fakes.origins, "acme", "store-web.git"), {
+      recursive: true,
+    });
+    await run("gh", ["api", "graphql", "-f", `query=${LIST_QUERY}`]);
+
+    expect(calls()).toEqual(["graphqlAnswer"]);
+  });
+
+  test("records the kind of a call that the table does not answer", async () => {
+    await run("gh", ["auth", "status"]);
+
+    expect(calls()).toEqual(["auth_status"]);
   });
 });
 

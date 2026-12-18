@@ -42,7 +42,7 @@
  * サーバーの `infrastructure/gh/` が渡す引数だけをまねる。ほかの呼び出しは、気づけるように標準エラーに出して 2 で終わる。
  */
 
-import { existsSync, mkdirSync } from "node:fs";
+import { appendFileSync, existsSync, mkdirSync } from "node:fs";
 import { readdir } from "node:fs/promises";
 import { dirname, join } from "node:path";
 
@@ -3039,14 +3039,35 @@ export const GRAPHQL_ROUTES: readonly {
   },
 ];
 
+/**
+ * 呼び出しの記録を置くファイルの場所。偽の gh が受けた呼び出しを、受けた順に、1行ずつ足す。
+ *
+ * 行は `{"call": "<名前>"}`。読みの問い合わせの名前は、見分けた表(`GRAPHQL_ROUTES`)の行の名前で、
+ * どの行にも当たらない問い合わせは `graphqlAnswer`、ほかの呼び出しは、`GhCall` の種類である。
+ * e2e が、ある見張りの回が、いつ GitHub に問い合わせたかを確かめるために読む。
+ *
+ * @param stateDir 偽の gh の置き場。
+ * @returns `<置き場>/calls.jsonl`。
+ */
+export function callLogPath(stateDir: string): string {
+  return join(stateDir, "calls.jsonl");
+}
+
+// 呼び出しを1行足す。呼び出しは別のプロセスで重なるが、1行は短く、追記の書き込みは分かれない。
+function recordCall(stateDir: string, name: string): void {
+  appendFileSync(callLogPath(stateDir), `${JSON.stringify({ call: name })}\n`);
+}
+
 async function main(): Promise<number> {
   const [stateDir = "", originsDir = "", gitPath = "", ...args] =
     Bun.argv.slice(2);
   const call = parseGhCall(args);
+  if (call.kind !== "graphql") recordCall(stateDir, call.kind);
   switch (call.kind) {
     case "graphql": {
       // 問い合わせは、サーバーの文と完全に同じものだけを見分ける。どの文も1つにしか当たらないので、表の順に意味はない。
       const route = GRAPHQL_ROUTES.find(({ matches }) => matches(call.query));
+      recordCall(stateDir, route?.name ?? "graphqlAnswer");
       const context = { stateDir, originsDir, gitPath };
       const answer =
         route === undefined
