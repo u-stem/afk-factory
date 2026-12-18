@@ -9,6 +9,7 @@ import {
 import {
   type CheckOutcome,
   CI_RECHECK_MS,
+  CI_REGISTER_GRACE_MS,
   CI_WAIT_CAP_MS,
   type HeadChecks,
 } from "@/server/domain/commit-checks";
@@ -72,8 +73,104 @@ describe("createReviewCiWait", () => {
     expect(await wait.waits("review-1")).toBe(false);
   });
 
-  test("starts when no check was reported", async () => {
+  test("waits when no check is reported yet, in case GitHub has not registered them", async () => {
     const { wait } = setUp(reading([]));
+
+    expect(await wait.waits("review-1")).toBe(true);
+  });
+
+  test("starts when no check was reported until the grace has passed", async () => {
+    const { wait, advance } = setUp(reading([]));
+    await wait.waits("review-1");
+
+    advance(CI_REGISTER_GRACE_MS);
+
+    expect(await wait.waits("review-1")).toBe(false);
+  });
+
+  test("still waits just before the grace has passed", async () => {
+    const { wait, advance } = setUp(reading([]));
+    await wait.waits("review-1");
+
+    advance(CI_REGISTER_GRACE_MS - 1);
+
+    expect(await wait.waits("review-1")).toBe(true);
+  });
+
+  test("starts at the grace even within the interval of rechecking", async () => {
+    const { wait, advance } = setUp(reading([]));
+    await wait.waits("review-1");
+    advance(CI_RECHECK_MS);
+    await wait.waits("review-1");
+
+    advance(CI_REGISTER_GRACE_MS - CI_RECHECK_MS);
+
+    expect(await wait.waits("review-1")).toBe(false);
+  });
+
+  test("does not wait again for the same head after the grace has passed", async () => {
+    const { wait, advance } = setUp(reading([]));
+    await wait.waits("review-1");
+    advance(CI_REGISTER_GRACE_MS);
+    await wait.waits("review-1");
+
+    advance(CI_RECHECK_MS);
+
+    expect(await wait.waits("review-1")).toBe(false);
+  });
+
+  test("waits for a new head again, even after the grace of the old one", async () => {
+    const { wait, advance, answer } = setUp(reading([]));
+    await wait.waits("review-1");
+    advance(CI_REGISTER_GRACE_MS);
+    await wait.waits("review-1");
+
+    answer(reading([], { headSha: HEAD_B }));
+    advance(CI_RECHECK_MS);
+
+    expect(await wait.waits("review-1")).toBe(true);
+  });
+
+  test("waits for the checks that appear during the grace", async () => {
+    const { wait, advance, answer } = setUp(reading([]));
+    await wait.waits("review-1");
+
+    advance(CI_RECHECK_MS);
+    answer(reading(["in_progress"]));
+
+    expect(await wait.waits("review-1")).toBe(true);
+  });
+
+  test("keeps waiting for the checks that appeared late until the cap, counted from the first look", async () => {
+    const { wait, advance, answer } = setUp(reading([]));
+    await wait.waits("review-1");
+    advance(CI_RECHECK_MS);
+    answer(reading(["in_progress"]));
+    await wait.waits("review-1");
+
+    advance(CI_REGISTER_GRACE_MS);
+
+    expect(await wait.waits("review-1")).toBe(true);
+  });
+
+  test("starts at the cap counted from the first look for checks that appeared late", async () => {
+    const { wait, advance, answer } = setUp(reading([]));
+    await wait.waits("review-1");
+    advance(CI_RECHECK_MS);
+    answer(reading(["in_progress"]));
+    await wait.waits("review-1");
+
+    advance(CI_WAIT_CAP_MS - CI_RECHECK_MS);
+
+    expect(await wait.waits("review-1")).toBe(false);
+  });
+
+  test("starts when the checks that appeared during the grace have finished", async () => {
+    const { wait, advance, answer } = setUp(reading([]));
+    await wait.waits("review-1");
+
+    advance(CI_RECHECK_MS);
+    answer(reading(["success"]));
 
     expect(await wait.waits("review-1")).toBe(false);
   });

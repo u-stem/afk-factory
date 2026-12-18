@@ -3,6 +3,7 @@ import type { GithubReviewPullRequests } from "@/server/application/ports/github
 import type { PullRequestIntakeStore } from "@/server/application/ports/pull-request-intake-store";
 import {
   CI_RECHECK_MS,
+  CI_REGISTER_GRACE_MS,
   CI_WAIT_CAP_MS,
   ciProgress,
   type HeadChecks,
@@ -40,8 +41,10 @@ export type ReviewCiWait = {
   /**
    * レビューの項目が、CI の終わりを待つべきかを答える。
    *
-   * PR の先頭のコミットのチェックに、終わっていないものがあれば、待つ。次のときは、待たない。
-   * - チェックが1つも報告されていない
+   * PR の先頭のコミットのチェックに、終わっていないものがあれば、待つ。
+   * チェックが1つも報告されていなくても、先頭のコミットを初めて見てから、短い間(`CI_REGISTER_GRACE_MS`)は待つ。push の数秒後に、チェックが付くため。
+   * 次のときは、待たない。
+   * - チェックが1つも報告されないまま、短い間が過ぎた
    * - チェックを読めない(PR が見つからない、gh の失敗)。PR が開いていない
    * - 待ち始めてから、上限(`CI_WAIT_CAP_MS`)が過ぎた
    * 待ち始めた時刻は、先頭のコミットごとに数える。新しい push で先頭が変われば、数え直す。
@@ -68,7 +71,9 @@ export type ReviewCiWait = {
 };
 
 // 項目ごとに覚える、待ちの様子。`expired` は、待つ上限が過ぎたこと。
+// `limitMs` は、待つ長さの上限。チェックが動いているときは `CI_WAIT_CAP_MS`、まだ付いていないときは `CI_REGISTER_GRACE_MS`。
 type Entry = {
+  readonly limitMs: number;
   readonly headSha: string;
   /** 待ち始めた時刻(ミリ秒)。 */
   readonly since: number;
@@ -100,26 +105,29 @@ export function createReviewCiWait(deps: {
         !entry.expired &&
         now - entry.checkedAt < CI_RECHECK_MS
       ) {
-        const expired = now - entry.since >= CI_WAIT_CAP_MS;
+        const expired = now - entry.since >= entry.limitMs;
         entries.set(workItemId, { ...entry, expired });
         return !expired;
       }
       const read = await deps.read(workItemId);
-      if (
-        read === undefined ||
-        read.state !== "open" ||
-        ciProgress(read) !== "running"
-      ) {
+      const progress =
+        read === undefined || read.state !== "open"
+          ? "finished"
+          : ciProgress(read);
+      if (read === undefined || progress === "finished") {
         entries.delete(workItemId);
         return false;
       }
       // 先頭のコミットが同じなら、待ち始めた時刻を引き継ぐ。変わっていれば、新しい先頭の待ちを数え直す。
       const since = entry?.headSha === read.headSha ? entry.since : now;
-      const expired = now - since >= CI_WAIT_CAP_MS;
+      const limitMs =
+        progress === "running" ? CI_WAIT_CAP_MS : CI_REGISTER_GRACE_MS;
+      const expired = now - since >= limitMs;
       entries.set(workItemId, {
         headSha: read.headSha,
         since,
         checkedAt: now,
+        limitMs,
         expired,
       });
       return !expired;
