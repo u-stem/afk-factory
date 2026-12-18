@@ -370,9 +370,10 @@ describe("comments on a pull request, from the receipt to the reply", () => {
 
     await world.post();
 
-    expect(world.fake.written.some((body) => body.includes("alice"))).toBe(
+    expect(world.fake.written.map((body) => body.includes("alice"))).toEqual([
       false,
-    );
+      false,
+    ]);
   });
 
   test("writes the two replies in the frame of the factory", async () => {

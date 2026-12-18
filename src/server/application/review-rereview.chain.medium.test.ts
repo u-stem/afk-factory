@@ -328,8 +328,11 @@ describe("a review of a pull request, from the first report to the re-review", (
 
     await world.reply();
 
-    expect([world.items.findById("review")?.status, triggers().length]).toEqual(
-      ["reported", REREVIEW_LIMIT + 1],
-    );
+    // 書いたレビューの数も数える。最後の投稿が失敗したときも、再レビューは始まらないので、上限で止まったことと見分ける。
+    expect([
+      world.items.findById("review")?.status,
+      triggers().length,
+      world.github.created.length,
+    ]).toEqual(["reported", REREVIEW_LIMIT + 1, REREVIEW_LIMIT + 1]);
   });
 });
