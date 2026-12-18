@@ -1,18 +1,18 @@
 /**
  * 結果の文を持つ項目の見本。調査と、マージされた PR の監査。
  *
- * 報告の中身は、偽の claude の報告(`tools/fakes/investigation-fixtures.ts`)と同じものを、
+ * 報告の中身は、調査の見本(`investigation-fixtures.ts`)の報告を、
  * サーバーが報告を整える関数(`toInvestigationReport`)に通して、実行に書く。
  */
 
+import { seedAuditHistory } from "@tools/showcase/audit-fixtures";
+import { seedAuditableItem } from "@tools/showcase/auditable-fixtures";
 import {
   AUDIT_CLEAN_ITEM,
   AUDIT_RECORDED_ITEM,
   INVESTIGATION_ITEMS,
   investigationOutputFor,
-} from "@tools/fakes/investigation-fixtures";
-import { seedAuditHistory } from "@tools/showcase/audit-fixtures";
-import { seedAuditableItem } from "@tools/showcase/auditable-fixtures";
+} from "@tools/showcase/investigation-fixtures";
 import { eq } from "drizzle-orm";
 
 import type { AuditSighting } from "@/server/domain/audit-attribution";

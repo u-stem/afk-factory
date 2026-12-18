@@ -14,11 +14,11 @@ import {
   redoneDesignOutput,
   REQUIREMENTS_GATE_TITLE,
   requirementsOutput,
-} from "@tools/fakes/gate-document-fixtures";
+} from "@tools/showcase/gate-document-fixtures";
 import {
   PRE_PR_REVIEWED_TITLE,
   preReviewOutput,
-} from "@tools/fakes/pre-review-fixtures";
+} from "@tools/showcase/pre-review-fixtures";
 import { STORE_WORK_ITEMS } from "@tools/showcase/seed";
 
 import type { Design } from "@/server/domain/design";

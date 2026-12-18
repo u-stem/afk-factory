@@ -1,74 +1,39 @@
 import { describe, expect, test } from "bun:test";
 import { userInfo } from "node:os";
 
-import { investigationPrompt } from "@/server/application/run-work-item-investigation-prompts";
 import {
   entryRepliesPrompt,
   implementPrompt,
   revisionPrompt,
 } from "@/server/application/run-work-item-prompts";
-import { patternRoutingPrompt } from "@/server/application/work-item-pattern-routing-prompts";
-import { readinessPrompt } from "@/server/application/work-item-readiness-prompts";
 import { claudeArgs } from "@/server/infrastructure/agent/claude-runner";
 import { ENTRY_REPLIES_FORMAT } from "@/server/infrastructure/agent/entry-replies";
-import { PATTERN_ROUTING_FORMAT } from "@/server/infrastructure/agent/pattern-routing";
 import { PR_TEXT_FORMAT } from "@/server/infrastructure/agent/pr-text";
-import { READINESS_FORMAT } from "@/server/infrastructure/agent/readiness";
-import { INVESTIGATION_REPORT_FORMAT } from "@/server/infrastructure/investigation-report";
 
 import { agentRequest } from "./agent-request-fixtures";
 import {
-  askedQuestion,
   asksForLocalPath,
-  commitClosingParagraph,
   commitsNothing,
   entryReplies,
   FAKE_CLAUDE_REVISION_VERSION,
   FAKE_CLAUDE_VERSION,
   FAKE_DEFAULT_MODEL,
-  FAKE_FALLBACK_MODEL,
   initEvent,
-  investigationOutput,
   isEntryRepliesSchema,
-  isInvestigationPrompt,
-  isInvestigationReportSchema,
-  isPatternRoutingSchema,
-  isReadinessSchema,
   isRevisionPrompt,
-  MODEL_MISMATCH_TITLE,
   modelNameOf,
   modelUsageOf,
   nextSession,
-  noChangeConclusion,
   parseClaudeArgs,
-  patternRoutingOutput,
   prText,
   rateLimitEvent,
-  readinessOutput,
   replyKindOf,
   resultEvent,
   revisionEntries,
-  stopsWithoutResult,
   workFlavorOf,
-  workItemDescription,
   workItemTitle,
 } from "./fake-claude";
-import {
-  INVESTIGATION_ITEMS,
-  investigationWorkText,
-} from "./investigation-fixtures";
-import {
-  READINESS_FAILED_TITLE,
-  READINESS_MISSING_TEXTS,
-  ROUTING_REASONS,
-} from "./readiness-fixtures";
-import {
-  AWAITING_INPUT_QUESTION,
-  CLOSING_STOP_COMMIT_CLOSING,
-  CLOSING_STOP_QUESTION,
-  NO_CHANGE_CONCLUSIONS,
-  STOP_ITEMS,
-} from "./stop-fixtures";
+import { CHECKS_REPEAT } from "./stop-fixtures";
 
 // `claude-runner.ts` が渡す引数。本物の `claudeArgs` が作る。手で書いた写しは持たない。
 const PRINT_ARGS = claudeArgs("claude", agentRequest()).slice(1);
@@ -358,24 +323,6 @@ describe("modelNameOf", () => {
   test("prefers the model that is passed over the previous one", () => {
     expect(modelNameOf("opus", "claude-haiku-5-5")).toBe("claude-opus-5-5");
   });
-
-  test("runs the item that shows a mismatch on the fallback model when another one is passed", () => {
-    expect(modelNameOf("opus", undefined, MODEL_MISMATCH_TITLE)).toBe(
-      FAKE_FALLBACK_MODEL,
-    );
-  });
-
-  test("leaves the item that shows a mismatch on the default model when none is passed", () => {
-    expect(modelNameOf(null, undefined, MODEL_MISMATCH_TITLE)).toBe(
-      FAKE_DEFAULT_MODEL,
-    );
-  });
-
-  test("resolves the alias as usual for the other items", () => {
-    expect(modelNameOf("opus", undefined, "another title")).toBe(
-      "claude-opus-5-5",
-    );
-  });
 });
 
 describe("modelUsageOf", () => {
@@ -518,58 +465,13 @@ describe("nextSession", () => {
     },
   );
 
-  test("costs the sample that waits for input a sum close to the budget", () => {
-    const prompt = `Implement.\n\n<work-item-title-n1>\n${STOP_ITEMS.awaitingInput.title}\n</work-item-title-n1>`;
-    const first = nextSession(undefined, {
-      resume: null,
-      jsonSchema: null,
-      prompt,
-    });
-    const second = nextSession(first, {
-      resume: "s",
-      jsonSchema: null,
-      prompt: "Fix.",
-    });
-
-    expect(
-      nextSession(second, { resume: "s", jsonSchema: null, prompt: "Fix." })
-        .costUsd,
-    ).toBeCloseTo(9.4, 10);
-  });
-
   test("costs the sample that cannot pay for a fix almost the whole budget in the first call", () => {
-    const prompt = `Implement.\n\n<work-item-title-n1>\n${STOP_ITEMS.checksRepeat.title}\n</work-item-title-n1>`;
+    const prompt = `Implement.\n\n<work-item-title-n1>\n${CHECKS_REPEAT.title}\n</work-item-title-n1>`;
 
     expect(
       nextSession(undefined, { resume: null, jsonSchema: null, prompt })
         .costUsd,
     ).toBeCloseTo(9.4, 10);
-  });
-
-  test("counts the calls of the session", () => {
-    const first = nextSession(undefined, {
-      resume: null,
-      jsonSchema: null,
-      prompt: "Implement.\n\nTitle",
-    });
-
-    expect(
-      nextSession(first, {
-        resume: "s",
-        jsonSchema: null,
-        prompt: "Fix.",
-      }).launches,
-    ).toBe(2);
-  });
-
-  test("counts the first call as one", () => {
-    expect(
-      nextSession(undefined, {
-        resume: null,
-        jsonSchema: null,
-        prompt: "Implement.\n\nTitle",
-      }).launches,
-    ).toBe(1);
   });
 
   test("remembers the title from the first prompt", () => {
@@ -581,26 +483,6 @@ describe("nextSession", () => {
           "Implement.\n\n<work-item-title-n1>\nAdd a cart\n</work-item-title-n1>",
       }).title,
     ).toBe("Add a cart");
-  });
-
-  test("remembers that the first prompt is a re-review after a fix", () => {
-    expect(
-      nextSession(undefined, {
-        resume: null,
-        jsonSchema: null,
-        prompt:
-          "次の作業項目は、PR #1 のレビューです。\n\nこれは再レビューです。ファクトリーが前のレビューの指摘を直す修正を PR に push しました。",
-      }).afterFix,
-    ).toBe(true);
-  });
-
-  test("keeps that the session is a re-review after a fix", () => {
-    expect(
-      nextSession(
-        { costUsd: 0.42, title: "t", afterFix: true },
-        { resume: "s", jsonSchema: "{}", prompt: "Answer." },
-      ).afterFix,
-    ).toBe(true);
   });
 
   test("remembers that the first prompt is a re-review after a reply", () => {
@@ -630,58 +512,6 @@ describe("nextSession", () => {
         jsonSchema: null,
         prompt: "次の作業項目は、PR #1 のレビューです。",
       }).replyRereview,
-    ).toBeUndefined();
-  });
-
-  test("does not mark a re-review after a fix as a re-review after a reply", () => {
-    expect(
-      nextSession(undefined, {
-        resume: null,
-        jsonSchema: null,
-        prompt:
-          "次の作業項目は、PR #1 のレビューです。\n\nこれは再レビューです。ファクトリーが前のレビューの指摘を直す修正を PR に push しました。",
-      }).replyRereview,
-    ).toBeUndefined();
-  });
-
-  test("does not mark an ordinary review as a re-review after a fix", () => {
-    expect(
-      nextSession(undefined, {
-        resume: null,
-        jsonSchema: null,
-        prompt: "次の作業項目は、PR #1 のレビューです。",
-      }).afterFix,
-    ).toBeUndefined();
-  });
-
-  test("remembers that the first prompt is a review before the pull request", () => {
-    expect(
-      nextSession(undefined, {
-        resume: null,
-        jsonSchema: null,
-        prompt:
-          "次の作業項目のために書かれた変更を、別の目で読んで、直したほうがよい点を見つけてください。",
-      }).preReview,
-    ).toBe(true);
-  });
-
-  test("keeps that the session is a review before the pull request", () => {
-    expect(
-      nextSession(
-        { costUsd: 0.42, title: "t", preReview: true },
-        { resume: "s", jsonSchema: "{}", prompt: "Answer." },
-      ).preReview,
-    ).toBe(true);
-  });
-
-  test("does not mark an implementation as a review before the pull request", () => {
-    expect(
-      nextSession(undefined, {
-        resume: null,
-        jsonSchema: null,
-        prompt:
-          "次の作業項目を実装し、作業ブランチにコミットまで行ってください。",
-      }).preReview,
     ).toBeUndefined();
   });
 
@@ -956,329 +786,5 @@ describe("nextSession and the reply kinds", () => {
     });
 
     expect(session.replyKinds).toBeUndefined();
-  });
-});
-
-describe("isInvestigationPrompt", () => {
-  test("recognizes the request to investigate", () => {
-    const prompt = investigationPrompt(
-      { title: "Why is it slow", description: "" },
-      () => "n1",
-    );
-
-    expect(isInvestigationPrompt(prompt)).toBe(true);
-  });
-
-  test("tells the request to implement apart", () => {
-    const prompt = implementPrompt(
-      { title: "Add a cart", description: "" },
-      () => "n1",
-    );
-
-    expect(isInvestigationPrompt(prompt)).toBe(false);
-  });
-
-  test("takes the title of an investigation like any other item", () => {
-    const prompt = investigationPrompt(
-      { title: "Why is it slow", description: "" },
-      () => "n1",
-    );
-
-    expect(workItemTitle(prompt)).toBe("Why is it slow");
-  });
-});
-
-describe("isInvestigationReportSchema", () => {
-  test("recognizes the shape of an investigation report", () => {
-    expect(
-      isInvestigationReportSchema(INVESTIGATION_REPORT_FORMAT.jsonSchema),
-    ).toBe(true);
-  });
-
-  test("tells the shape of the pull request text apart", () => {
-    expect(isInvestigationReportSchema(PR_TEXT_FORMAT.jsonSchema)).toBe(false);
-  });
-});
-
-describe("investigationOutput", () => {
-  test("answers in the asked shape for a title that has a report", () => {
-    const { structuredOutput } = investigationOutput(
-      INVESTIGATION_ITEMS.cart.title,
-    );
-
-    expect(INVESTIGATION_REPORT_FORMAT.parse(structuredOutput)).toMatchObject({
-      unstructured: false,
-    });
-  });
-
-  test("answers with plain text only for a title whose report has no shape", () => {
-    const { structuredOutput } = investigationOutput(
-      INVESTIGATION_ITEMS.logging.title,
-    );
-
-    expect(structuredOutput).toBeNull();
-  });
-
-  test("puts the plain text in the result", () => {
-    const { text } = investigationOutput(INVESTIGATION_ITEMS.logging.title);
-
-    expect(text).toContain("ログの形式");
-  });
-
-  test("cuts a report that is longer than the limits, and marks it", () => {
-    const { structuredOutput } = investigationOutput(
-      INVESTIGATION_ITEMS.long.title,
-    );
-
-    expect(INVESTIGATION_REPORT_FORMAT.parse(structuredOutput)).toMatchObject({
-      truncated: true,
-    });
-  });
-
-  test("answers with empty text for the title that has no result", () => {
-    const { text, structuredOutput } = investigationOutput(
-      INVESTIGATION_ITEMS.broken.title,
-    );
-
-    expect([text, structuredOutput]).toEqual(["", null]);
-  });
-
-  test("keeps the result of a shaped report short", () => {
-    const { text } = investigationOutput(INVESTIGATION_ITEMS.cart.title);
-
-    expect(text).toBe("Done.");
-  });
-});
-
-describe("investigationWorkText", () => {
-  test("is empty for the title that has no result", () => {
-    expect(investigationWorkText(INVESTIGATION_ITEMS.broken.title)).toBe("");
-  });
-
-  test("is a short sentence for another title", () => {
-    expect(investigationWorkText(INVESTIGATION_ITEMS.cart.title)).toBe("Done.");
-  });
-
-  test("is a short sentence when the title is unknown", () => {
-    expect(investigationWorkText(null)).toBe("Done.");
-  });
-});
-
-describe("stopsWithoutResult", () => {
-  test("is true for the failed sample", () => {
-    expect(stopsWithoutResult(STOP_ITEMS.failed.title)).toBe(true);
-  });
-
-  test("is false for the sample that waits for input", () => {
-    expect(stopsWithoutResult(STOP_ITEMS.awaitingInput.title)).toBe(false);
-  });
-
-  test("is false when the title is unknown", () => {
-    expect(stopsWithoutResult(null)).toBe(false);
-  });
-});
-
-describe("askedQuestion", () => {
-  test("is the question for the sample that waits for input", () => {
-    expect(askedQuestion(STOP_ITEMS.awaitingInput.title)).toBe(
-      AWAITING_INPUT_QUESTION,
-    );
-  });
-
-  test("is the question for the sample that closes Issues in a commit", () => {
-    expect(askedQuestion(STOP_ITEMS.closingStop.title)).toBe(
-      CLOSING_STOP_QUESTION,
-    );
-  });
-
-  test("is null for the failed sample", () => {
-    expect(askedQuestion(STOP_ITEMS.failed.title)).toBeNull();
-  });
-
-  test("is null when the title is unknown", () => {
-    expect(askedQuestion(null)).toBeNull();
-  });
-});
-
-describe("commitClosingParagraph", () => {
-  test("is the paragraph for the sample that closes Issues in a commit", () => {
-    expect(commitClosingParagraph(STOP_ITEMS.closingStop.title)).toBe(
-      CLOSING_STOP_COMMIT_CLOSING,
-    );
-  });
-
-  test("is null for the sample that waits for input without it", () => {
-    expect(commitClosingParagraph(STOP_ITEMS.awaitingInput.title)).toBeNull();
-  });
-
-  test("is null when the title is unknown", () => {
-    expect(commitClosingParagraph(null)).toBeNull();
-  });
-});
-
-describe("noChangeConclusion", () => {
-  test.each([
-    ["the sample that stops unchanged", STOP_ITEMS.unchangedStop.title],
-    ["the sample that a person completes", STOP_ITEMS.noChangeDone.title],
-  ])("is the conclusion of %s", (_case, title) => {
-    expect(noChangeConclusion(title)).toBe(
-      NO_CHANGE_CONCLUSIONS[title] ?? null,
-    );
-  });
-
-  test.each<[string, string | null]>([
-    ["the sample that waits for input", STOP_ITEMS.awaitingInput.title],
-    ["an unknown title", "unknown"],
-    ["no title", null],
-  ])("is null for %s", (_case, title) => {
-    expect(noChangeConclusion(title)).toBeNull();
-  });
-
-  test("never asks a question, so the stop is not one that waits for an answer", () => {
-    expect(askedQuestion(STOP_ITEMS.unchangedStop.title)).toBeNull();
-  });
-});
-
-describe("the stop samples", () => {
-  test("differ in their titles, so the fake can tell them apart", () => {
-    expect(STOP_ITEMS.failed.title).not.toBe(STOP_ITEMS.awaitingInput.title);
-  });
-
-  test("end the question with a sentence a person can answer", () => {
-    expect(AWAITING_INPUT_QUESTION).toContain("しますか。");
-  });
-});
-
-// サーバーの確かめの頼みの文を、本物の関数で作る。偽の claude が、その区切りを読めるかを確かめるため。
-function readinessPromptOf(title: string, description: string): string {
-  return readinessPrompt(
-    { title, description, kind: "feature", product: null },
-    () => "n1",
-  );
-}
-
-describe("isReadinessSchema", () => {
-  test("recognizes the shape of the readiness answer", () => {
-    expect(isReadinessSchema(READINESS_FORMAT.jsonSchema)).toBe(true);
-  });
-
-  test("tells the shape of the pull request text apart", () => {
-    expect(isReadinessSchema(PR_TEXT_FORMAT.jsonSchema)).toBe(false);
-  });
-});
-
-// サーバーのパターンの判断の頼みの文を、本物の関数で作る。偽の claude が、その区切りを読めるかを確かめるため。
-function routingPromptOf(title: string, description: string): string {
-  return patternRoutingPrompt({ title, description }, () => "n1");
-}
-
-describe("isPatternRoutingSchema", () => {
-  test("recognizes the shape of the pattern judgement", () => {
-    expect(isPatternRoutingSchema(PATTERN_ROUTING_FORMAT.jsonSchema)).toBe(
-      true,
-    );
-  });
-
-  test("tells the shape of the readiness answer apart", () => {
-    expect(isPatternRoutingSchema(READINESS_FORMAT.jsonSchema)).toBe(false);
-  });
-
-  test("is not taken for the shape of the readiness answer", () => {
-    expect(isReadinessSchema(PATTERN_ROUTING_FORMAT.jsonSchema)).toBe(false);
-  });
-});
-
-describe("patternRoutingOutput", () => {
-  test("answers that a description with a section of decisions has an open decision", () => {
-    const prompt = routingPromptOf(
-      "検索を速くする",
-      "遅い。\n\n## 決めること\n- 索引を持つか",
-    );
-
-    expect(
-      PATTERN_ROUTING_FORMAT.parse(patternRoutingOutput(prompt))?.findings,
-    ).toEqual({ openDecisions: true, unclearDoneCondition: false });
-  });
-
-  test("answers that a description without the section has none", () => {
-    const prompt = routingPromptOf("検索を速くする", "遅い。");
-
-    expect(
-      PATTERN_ROUTING_FORMAT.parse(patternRoutingOutput(prompt))?.findings,
-    ).toEqual({ openDecisions: false, unclearDoneCondition: false });
-  });
-
-  test("gives the reason of an open decision", () => {
-    const prompt = routingPromptOf("検索を速くする", "## 決めること\n- 索引");
-
-    expect(
-      PATTERN_ROUTING_FORMAT.parse(patternRoutingOutput(prompt))?.reason,
-    ).toBe(ROUTING_REASONS.open);
-  });
-
-  test("answers that nothing is open when the prompt has no description block", () => {
-    expect(
-      PATTERN_ROUTING_FORMAT.parse(patternRoutingOutput("Fix the checks."))
-        ?.findings.openDecisions,
-    ).toBe(false);
-  });
-});
-
-describe("workItemDescription", () => {
-  test("takes the fenced description", () => {
-    expect(
-      workItemDescription(readinessPromptOf("検索を速くする", "遅い。")),
-    ).toBe("遅い。");
-  });
-
-  test("takes an empty description as an empty text", () => {
-    expect(workItemDescription(readinessPromptOf("検索を速くする", ""))).toBe(
-      "",
-    );
-  });
-
-  test("returns null when the prompt has no description block", () => {
-    expect(workItemDescription("Fix the checks.")).toBeNull();
-  });
-});
-
-describe("readinessOutput", () => {
-  test("answers that nothing is missing for an item with a description", () => {
-    const prompt = readinessPromptOf("検索を速くする", "遅い。");
-
-    expect(
-      READINESS_FORMAT.parse(readinessOutput(prompt, "検索を速くする")),
-    ).toEqual([]);
-  });
-
-  test.each([
-    ["an empty description", ""],
-    ["a description of spaces", "  \n "],
-  ])("lists what is missing for %s", (_case, description) => {
-    const prompt = readinessPromptOf("検索を速くする", description);
-
-    expect(
-      READINESS_FORMAT.parse(readinessOutput(prompt, "検索を速くする")),
-    ).toEqual([...READINESS_MISSING_TEXTS]);
-  });
-
-  test("answers in a shape that the factory cannot read for the failing sample", () => {
-    const prompt = readinessPromptOf(READINESS_FAILED_TITLE, "詳しく書いた。");
-
-    expect(
-      READINESS_FORMAT.parse(readinessOutput(prompt, READINESS_FAILED_TITLE)),
-    ).toBeUndefined();
-  });
-
-  test("answers that nothing is missing when the prompt has no description block", () => {
-    expect(
-      READINESS_FORMAT.parse(readinessOutput("Fix the checks.", null)),
-    ).toEqual([]);
-  });
-
-  test("reads the title that the fake takes from the prompt", () => {
-    const prompt = readinessPromptOf(READINESS_FAILED_TITLE, "x");
-
-    expect(workItemTitle(prompt)).toBe(READINESS_FAILED_TITLE);
   });
 });

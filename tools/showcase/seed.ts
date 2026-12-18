@@ -1,16 +1,16 @@
 import {
-  DESIGN_FIRST_TITLE,
-  DESIGN_GATE_TITLE,
-  DESIGN_REDONE_TITLE,
-  REQUIREMENTS_GATE_TITLE,
-} from "@tools/fakes/gate-document-fixtures";
-import {
   BLOG_EXTENSION,
   FIRST_EXTENSION,
   STORE_ORIGINS,
 } from "@tools/fakes/origins";
-import { RISK_TITLES } from "@tools/fakes/risk-fixtures";
-import { STOP_ITEMS } from "@tools/fakes/stop-fixtures";
+import {
+  DESIGN_FIRST_TITLE,
+  DESIGN_GATE_TITLE,
+  DESIGN_REDONE_TITLE,
+  REQUIREMENTS_GATE_TITLE,
+} from "@tools/showcase/gate-document-fixtures";
+import { RISK_TITLES } from "@tools/showcase/risk-fixtures";
+import { STOP_ITEMS } from "@tools/showcase/stop-fixtures";
 
 import type { AddWorkItemBody } from "@/client/features/work-items/api/work-items-api";
 import { FACTORY_POST_MARKER } from "@/server/domain/github-comment";
@@ -331,7 +331,7 @@ export const ISSUE_FLOW_ITEMS = {
 } as const;
 
 /**
- * 「ストア」の見本の作業項目のうち、見本の行(`implementation.ts`、`gates.ts`、`revisions.ts`)と、偽の claude の報告が、題と説明を共有するもの。
+ * 「ストア」の見本の作業項目のうち、見本の行(`implementation.ts`、`gates.ts`、`revisions.ts`)が、題と説明を共有するもの。
  *
  * - `review`、`merged`、`defect`: store-web の項目。変更の危険度は、`review` が高、`merged` が中になる(`risk-fixtures.ts`)。`defect` は、`merged` を原因の項目として結ぶ
  * - `paused`、`canceled`: store-admin の項目。エージェントが動き出した後に、利用者が一時停止と中止にした形で足す

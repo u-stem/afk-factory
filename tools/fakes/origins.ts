@@ -8,11 +8,6 @@ import { mkdtemp, rm } from "node:fs/promises";
 import { join } from "node:path";
 
 import type { Fakes } from "./fakes";
-import {
-  AWAITING_INPUT_CHECK_OUTPUT_PATH,
-  awaitingInputTestOriginal,
-  awaitingInputTestPaths,
-} from "./stop-fixtures";
 
 /** 1つの origin の中身。 */
 type Origin = {
@@ -29,12 +24,10 @@ type Origin = {
  * 「ストア」のリポジトリの origin。
  *
  * - store-web: 検証が通り、PR まで進む
- * - store-api: 検証が通らない。2回直させても通らず、`checks_failed` で入力待ちになる。題で見分け、失敗の見本だけは、偽の claude が結果を出さずに終わり、`agent_error` で失敗する(`stop-fixtures.ts`)
- *   - 検証は、出力のファイル(`AWAITING_INPUT_CHECK_OUTPUT_PATH`)があれば中身を出して失敗する。ない項目は、何も出さずに失敗する
- *   - 入力待ちの見本が書き換える、既存のテストのファイルを持つ
+ * - store-api: 検証が通らない。着手した項目は、`checks_failed` で入力待ちになる(`stop-fixtures.ts`)
  * - store-admin: エージェントが止められるまで動き続ける。一時停止、中止、進行中の画面になる
  * - store-docs: 設定のファイルがない。リポジトリの行に、設定のファイルがないことの文が出る。初期設定の項目は足さない(追加のダイアログで、初期設定だけを選べる状態を見せる)
- * - store-site: 設定のファイルがない。初期設定の項目を足し、設定のファイルを足して PR まで通す(追加のダイアログで、初期設定が進んでいる状態も見せる)
+ * - store-site: 設定のファイルがない。初期設定の項目の見本が使う
  * - store-mobile: 登録の後に、偽の gh の置き場で権限を外す。push できない印が付く
  * - store-search: 設定のファイルはあるが、形が正しくない(`checks` が空)。着手できない印と、誤りの場所の並びが付く
  */
@@ -42,19 +35,12 @@ export const STORE_ORIGINS: readonly Origin[] = [
   { fullName: "acme/store-web", check: "true", mode: "commit" },
   {
     fullName: "acme/store-api",
-    check: `if [ -f ${AWAITING_INPUT_CHECK_OUTPUT_PATH} ]; then cat ${AWAITING_INPUT_CHECK_OUTPUT_PATH}; fi; false`,
+    check: "false",
     mode: "commit",
-    files: Object.fromEntries(
-      awaitingInputTestPaths().map((path) => [
-        path,
-        awaitingInputTestOriginal(path),
-      ]),
-    ),
   },
   { fullName: "acme/store-admin", check: "true", mode: "sleep" },
   { fullName: "acme/store-docs", check: null, mode: "commit" },
   { fullName: "acme/store-mobile", check: "true", mode: "commit" },
-  // 設定のファイルがなく、初期設定の項目が、設定のファイルを足して PR まで進む。設定は、origin の中で流して通るコマンドだけにする。
   { fullName: "acme/store-site", check: null, mode: "commit" },
   {
     fullName: "acme/store-search",

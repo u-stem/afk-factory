@@ -215,24 +215,6 @@ export function reviewTriageFor(title: string | null) {
     : REVIEW_TRIAGE_ANSWER;
 }
 
-/**
- * 偽の claude が、作業のフォルダの外のファイルを読む題か。外を読むと、読んだ場所の確かめが、外を読んだと答える。
- *
- * @param title 作業項目の題。
- */
-export function reviewReadsOutside(title: string): boolean {
-  return title === REVIEW_ITEM_TITLES.held;
-}
-
-/**
- * 偽の claude が、読む道具を1回も呼ばない題か。呼ばないと、読んだ場所を確かめられない。
- *
- * @param title 作業項目の題。
- */
-export function reviewReadsNothing(title: string): boolean {
-  return title === REVIEW_ITEM_TITLES.unconfirmed;
-}
-
 // 形は src/server/infrastructure/review-report.ts の入力と同じ。方式と先頭のコミットは、ファクトリーが足す。
 type ReviewOutput = {
   readonly summary: string;
@@ -300,21 +282,6 @@ const SHORT_OUTPUT: ReviewOutput = {
   unverified: ["実際のデプロイでは、確かめていない"],
 };
 
-// 渡した指摘を直す修正の後の、再レビューの結果。前のレビューの指摘(`FINDINGS_OUTPUT`)はすべて片づいている。
-// 概要は、結論から書き、前の指摘ごとに1行、結果と場所を書く。
-const FIXED_OUTPUT: ReviewOutput = {
-  summary:
-    "マージを止める欠陥はなく、新しい指摘もない。前のレビューの指摘は、どれも直っている。コードを動かして確かめた。\n\n- `src/search/filter-products.ts:24`: 直った\n- `src/search/search-box.tsx:41`: 直った\n- PR 全体への質問: 質問が解けた",
-  findings: [],
-  unverified: [],
-  // 前のレビューの指摘は、並べた順に、必須、小さな点、質問である(`FINDINGS_OUTPUT`)。概要の3行と同じ結果にする。
-  previous: [
-    { index: 1, verdict: "fixed" },
-    { index: 2, verdict: "fixed" },
-    { index: 3, verdict: "answered" },
-  ],
-};
-
 // 指摘への返信を受けた、再レビューの結果。返信は、前のレビューの最初の指摘(必須)に、当たらないと答えている。
 // 返信を読んで、最初の指摘を取り下げ、質問には答えが出たので、解けたとする。小さな点は、残る。
 // 前の指摘は、並べた順に、必須、小さな点、質問である(`FINDINGS_OUTPUT`)。概要の3行と同じ結果にする。
@@ -355,16 +322,13 @@ const READ_ONLY_OUTPUT: ReviewOutput = {
  * 項目の題から、偽の claude が返すレビューの結果を決める。
  *
  * @param title 作業項目の題。分からなければ null。
- * @param afterFix 渡した指摘を直す修正の後の再レビューか。そうなら、題によらず、指摘がすべて直った結果を返す。
  * @param replyRereview 指摘への返信を受けた再レビューか。そうなら、題によらず、返信で片づいた指摘の結果を返す。
  * @returns 見本の題と一致すればその結果。ほかは、指摘のない短い結果を返す。
  */
 export function reviewOutputFor(
   title: string | null,
-  afterFix = false,
   replyRereview = false,
 ): ReviewOutput {
-  if (afterFix) return FIXED_OUTPUT;
   if (replyRereview) return REPLIED_OUTPUT;
   switch (title) {
     case REVIEW_ITEM_TITLES.findings:

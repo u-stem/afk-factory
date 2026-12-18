@@ -159,10 +159,6 @@ describe("the result line of the fake claude, read by the real reader", () => {
 // 読み手は、形が読めない行を `unreadable` にして、確かめられなかったものとして扱うので、そうならないことを確かめる。
 const OTHER_LINES: readonly (readonly [string, readonly unknown[]])[] = [
   ["the tool calls of a review", reviewReadEvents("/work")],
-  [
-    "the tool calls of a review that reads outside",
-    reviewReadEvents("/work", true),
-  ],
   ...(["implement", "fix", "revision"] as const).map(
     (flavor) =>
       [

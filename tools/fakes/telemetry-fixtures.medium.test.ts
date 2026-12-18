@@ -5,7 +5,7 @@ import { postTelemetry, telemetryBody } from "./telemetry-fixtures";
 const AT = new Date("2026-12-16T01:00:00.000Z");
 
 describe("postTelemetry", () => {
-  const BODY = telemetryBody({ title: null, launch: 1, costUsd: 0.42, at: AT });
+  const BODY = telemetryBody({ costUsd: 0.42, at: AT });
 
   test("does nothing without an endpoint", async () => {
     expect(await postTelemetry({}, BODY)).toBe(false);

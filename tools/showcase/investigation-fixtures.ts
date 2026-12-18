@@ -1,7 +1,7 @@
 /**
- * 調査の見本。偽の claude が、調査の項目に返す報告の中身と、その項目の題と説明。
+ * 調査の見本。調査の項目の報告の中身と、その項目の題と説明。
  *
- * 偽の claude は、項目の題で、返す報告を選ぶ(`investigationOutputFor`)。見本の項目(`seed.ts`)は、ここの題と説明を使う。
+ * 報告は、項目の題で選ぶ(`investigationOutputFor`)。見本の項目(`seed.ts`)は、ここの題と説明を使う。
  * 画面で報告をどう組むかを見せるための見本なので、中身は、実際の調査に近い、信じられる日本語にしてある。
  * - `cart`: 決まった形の報告。確信度は中。概要は2文、結論は2文、調査内容は3件(囲みコード、箇条書きと表、文の中のコード)、参照は 2〜3件ずつ、調べた範囲は3件、確かめていないことは2件、次の一手は2件
  * - `logging`: 決まった形で書けなかった報告。結論の欄にある平文だけを、本文として出す。小さな表を含む。確信度を持たない
@@ -329,7 +329,7 @@ const LOGGING_TEXT = [
 ].join("\n");
 
 /**
- * 偽の claude が、調査の報告を頼まれたときに返すもの。
+ * 調査の報告の見本。
  *
  * - `structured`: 決まった形の報告。返す項目は、本物の claude の `structured_output` と同じ
  * - `plain`: 決まった形の報告を返さず、平文だけを返す。ファクトリーは、その平文を結論の欄に入れた報告にする
@@ -477,7 +477,7 @@ const AUDIT_RECORDED_REPORT: FixtureReport = {
 };
 
 /**
- * 項目の題から、偽の claude が返す調査の報告を決める。
+ * 項目の題から、調査の報告を決める。
  *
  * @param title 作業項目の題。分からなければ null。
  * @returns 見本の題と一致すればその報告。ほかは、短い報告を返す。
@@ -510,10 +510,10 @@ export function investigationOutputFor(
       return {
         kind: "structured",
         report: {
-          overview: "偽の claude が書いた、調査の概要です。",
-          conclusion: "偽の claude が書いた、調査の結論です。",
+          overview: "見本の、調査の概要です。",
+          conclusion: "見本の、調査の結論です。",
           confidence: "medium",
-          confidenceReason: "偽の claude が、理由を書いた。",
+          confidenceReason: "見本の、理由です。",
           findings: [],
           scope: [],
           unverified: [],
@@ -521,15 +521,4 @@ export function investigationOutputFor(
         },
       };
   }
-}
-
-/**
- * 偽の claude が、調査の起動(報告ではない、調べる起動)の最後に返す文。
- *
- * `broken` の題だけ、空にする。報告の答えも空なら、ファクトリーは、報告に使える文を持たない。
- *
- * @param title 作業項目の題。分からなければ null。
- */
-export function investigationWorkText(title: string | null): string {
-  return title === INVESTIGATION_ITEMS.broken.title ? "" : "Done.";
 }

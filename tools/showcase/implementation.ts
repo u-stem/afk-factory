@@ -5,7 +5,7 @@
  * 進行中(`running`)の実行は足さない。サーバーが起動のときに、一時停止にするため。
  */
 
-import { RISK_TITLES } from "@tools/fakes/risk-fixtures";
+import { RISK_TITLES } from "@tools/showcase/risk-fixtures";
 import { SEED_WORK_ITEMS, STORE_WORK_ITEMS } from "@tools/showcase/seed";
 import { seedStoppedItem } from "@tools/showcase/stopped-fixtures";
 

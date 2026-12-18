@@ -11,7 +11,7 @@
 
 import type { IsolatedServer } from "@e2e/isolated-server";
 import { callLogPath } from "@tools/fakes/fake-gh";
-import { STOP_ITEMS } from "@tools/fakes/stop-fixtures";
+import { CHECKS_REPEAT } from "@tools/fakes/stop-fixtures";
 import { z } from "zod";
 
 import { expect, pipelineTest } from "./fixtures";
@@ -139,7 +139,7 @@ test("the rounds of the watchers run right after boot and right after their sett
       ids.push(
         await addWorkItem(factory.url, {
           // この題の項目は、偽の claude が、直しを始める前に、検証が通らない失敗で止まる。
-          title: STOP_ITEMS.checksRepeat.title,
+          title: CHECKS_REPEAT.title,
           kind: "feature",
           description,
           productId,

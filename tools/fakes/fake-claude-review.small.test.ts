@@ -5,19 +5,15 @@ import { createReadAuditor } from "@/server/infrastructure/agent/read-audit";
 import { REVIEW_REPORT_FORMAT } from "@/server/infrastructure/review-report";
 
 import {
-  isPreReviewPrompt,
   isReviewPrompt,
   isReviewReportSchema,
   isReviewTriageSchema,
   reviewReadEvents,
   reviewTitleOf,
 } from "./fake-claude";
-import { preReviewOutput } from "./pre-review-fixtures";
 import {
   REVIEW_ITEM_TITLES,
   reviewOutputFor,
-  reviewReadsNothing,
-  reviewReadsOutside,
   reviewTriageFor,
 } from "./review-fixtures";
 
@@ -54,26 +50,6 @@ describe("isReviewPrompt", () => {
 
   test("leaves the prompt of an implementation", () => {
     expect(isReviewPrompt("次の作業項目を実装してください。")).toBe(false);
-  });
-});
-
-describe("isPreReviewPrompt", () => {
-  test("takes the prompt that asks to read the change before the pull request", () => {
-    expect(
-      isPreReviewPrompt(
-        "次の作業項目のために書かれた変更を、別の目で読んで、直したほうがよい点を見つけてください。",
-      ),
-    ).toBe(true);
-  });
-
-  test("leaves the prompt of an implementation", () => {
-    expect(isPreReviewPrompt("次の作業項目を実装してください。")).toBe(false);
-  });
-
-  test("leaves the prompt of a review of a pull request", () => {
-    expect(isPreReviewPrompt("次の作業項目は、PR #1 のレビューです。")).toBe(
-      false,
-    );
   });
 });
 
@@ -131,49 +107,9 @@ describe("the shapes of the answers", () => {
 });
 
 describe("reviewOutputFor", () => {
-  test("gives a result with no finding for a re-review after a fix, whatever the title", () => {
-    expect(reviewOutputFor(REVIEW_ITEM_TITLES.findings, true).findings).toEqual(
-      [],
-    );
-  });
-
-  test("says in the summary that the earlier findings are fixed for a re-review after a fix", () => {
-    expect(reviewOutputFor(null, true).summary).toContain("どれも直っている");
-  });
-
-  test("opens the summary of a re-review after a fix with the verdict", () => {
-    expect(reviewOutputFor(null, true).summary).toStartWith(
-      "マージを止める欠陥はなく",
-    );
-  });
-
-  test("writes one line in the summary of a re-review after a fix for each of the three earlier findings", () => {
-    expect(
-      reviewOutputFor(null, true)
-        .summary.split("\n")
-        .filter((line) => line.startsWith("- ")),
-    ).toHaveLength(3);
-  });
-
-  test("writes a verdict for each of the three earlier findings for a re-review after a fix, as the report prompt asks", () => {
-    const report = REVIEW_REPORT_FORMAT.parse(reviewOutputFor(null, true), {
-      headSha: "a".repeat(40),
-      mode: "read_only",
-      executed: false,
-      stopReason: null,
-      previous: { reviewId: "review-1", shown: 3 },
-    });
-
-    expect(report?.previous?.verdicts).toEqual([
-      { index: 0, verdict: "fixed" },
-      { index: 1, verdict: "fixed" },
-      { index: 2, verdict: "answered" },
-    ]);
-  });
-
   test("writes a verdict for a finding that the reply settled, in a re-review after a reply, as the report prompt asks", () => {
     const report = REVIEW_REPORT_FORMAT.parse(
-      reviewOutputFor(REVIEW_ITEM_TITLES.capped, false, true),
+      reviewOutputFor(REVIEW_ITEM_TITLES.capped, true),
       {
         headSha: "a".repeat(40),
         mode: "read_only",
@@ -192,16 +128,10 @@ describe("reviewOutputFor", () => {
 
   test("leaves the withdrawn and the answered findings out of the findings of a re-review after a reply", () => {
     expect(
-      reviewOutputFor(REVIEW_ITEM_TITLES.capped, false, true).findings.map(
+      reviewOutputFor(REVIEW_ITEM_TITLES.capped, true).findings.map(
         (finding) => finding.label,
       ),
     ).toEqual(["nits"]);
-  });
-
-  test("gives the result of a re-review after a fix before the result of a re-review after a reply", () => {
-    expect(reviewOutputFor(null, true, true).summary).toContain(
-      "どれも直っている",
-    );
   });
 
   test("writes the verdicts only for a re-review", () => {
@@ -279,37 +209,10 @@ describe("reviewReadEvents", () => {
     });
   });
 
-  test("is read by the audit of the factory as one read outside the worktree when it reads outside", () => {
-    const auditor = createReadAuditor(process.cwd(), () => {});
-    for (const event of reviewReadEvents(process.cwd(), true)) {
-      auditor.observe(JSON.stringify(event));
-    }
-
-    expect(auditor.result().outside).toBe(1);
-  });
-
   test("pairs every call with its result", () => {
     const events = reviewReadEvents("/work");
 
     expect(events.length % 2).toBe(0);
-  });
-});
-
-describe("reviewReadsOutside", () => {
-  test("is true only for the review that reads outside the worktree", () => {
-    expect([
-      reviewReadsOutside(REVIEW_ITEM_TITLES.held),
-      reviewReadsOutside(REVIEW_ITEM_TITLES.findings),
-    ]).toEqual([true, false]);
-  });
-});
-
-describe("reviewReadsNothing", () => {
-  test("is true only for the review that reads nothing", () => {
-    expect([
-      reviewReadsNothing(REVIEW_ITEM_TITLES.unconfirmed),
-      reviewReadsNothing(REVIEW_ITEM_TITLES.findings),
-    ]).toEqual([true, false]);
   });
 });
 
@@ -322,25 +225,5 @@ describe("reviewTriageFor", () => {
 
   test("allows the others", () => {
     expect(reviewTriageFor(null).safeToExecute).toBe(true);
-  });
-});
-
-describe("preReviewOutput", () => {
-  test("is a report that the server reads, with a finding that must be fixed and a small one", () => {
-    const report = REVIEW_REPORT_FORMAT.parse(preReviewOutput(), {
-      headSha: "a".repeat(40),
-      mode: "read_only",
-      executed: false,
-      stopReason: null,
-    });
-
-    expect(report?.findings.map((finding) => finding.label)).toEqual([
-      "must",
-      "nits",
-    ]);
-  });
-
-  test("leaves one thing unverified", () => {
-    expect(preReviewOutput().unverified).toHaveLength(1);
   });
 });

@@ -1,5 +1,5 @@
 /**
- * 要件と設計の見本。偽の claude が返す要件と設計。
+ * 要件と設計の見本。
  *
  * 見本の項目(`STORE_WORK_ITEMS.designFirst`)は、設計から始めるパターンの実装の項目で、実装の前に、設計を書かされる。
  * 設計は、要約、方針(Markdown とコードの囲み)、変える見込みのファイル、決まっていない点を持つ。
@@ -66,7 +66,7 @@ const ORDER_COUNT_OUTPUT = {
 } as const;
 
 /**
- * 偽の claude が、要件を頼まれたときの答え。
+ * 要件の見本。
  *
  * @param title 項目の題。要件の確認を待つ項目(`REQUIREMENTS_GATE_TITLE`)と、要件と設計の両方を書く項目(`DESIGN_GATE_TITLE`)は、その題に合う要件を返す。ほかの題は、価格の並べ替えの要件を返す。
  * @returns 要約、受け入れ条件、対象外、決まっていない点の要件。
@@ -82,7 +82,7 @@ export function requirementsOutput(title?: string | null) {
   }
 }
 
-/** 見本の項目の題。偽の claude は、設計の頼みの区切りから、この題を読む。 */
+/** 見本の項目の題。 */
 export const DESIGN_FIRST_TITLE = "注文の履歴を、CSV で書き出せるようにする";
 
 /**
@@ -136,7 +136,7 @@ const DESIGN_OUTPUT = {
 } as const;
 
 /**
- * 偽の claude が、設計を頼まれたときの答え。
+ * 設計の見本。
  *
  * @returns 要約、方針、変えるファイル4件、決まっていない点1件の設計。
  */
@@ -167,7 +167,7 @@ const REDONE_DESIGN_OUTPUT = {
 } as const;
 
 /**
- * 偽の claude が、設計のやり直しを頼まれたときの答え。
+ * 設計のやり直しの見本。
  *
  * @returns 要約、方針、変えるファイル2件の設計。決まっていない点はない。
  */
