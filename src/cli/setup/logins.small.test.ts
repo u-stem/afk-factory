@@ -6,6 +6,7 @@ import {
   HOME,
   ROOT,
   TOOLS_DIR,
+  USER,
 } from "@/cli/service/service.test-support";
 import {
   checkLogins,
@@ -252,7 +253,7 @@ describe("checkLogins for gh", () => {
 
   test("finds gh in the PATH of the service when the shell has no gh", async () => {
     const { outcomes } = await check(
-      { env: { PATH: "/usr/bin" } },
+      { env: { PATH: "/usr/bin", USER } },
       { environment: { PATH } },
     );
 
@@ -284,22 +285,39 @@ describe("checkLogins for claude", () => {
 
     expect(toolCalls[1]).toEqual({
       command: [`${TOOLS_DIR}/claude`, "auth", "status", "--json"],
-      env: { PATH, HOME, CLAUDE_CONFIG_DIR: LOGIN },
+      env: { PATH, HOME, USER, CLAUDE_CONFIG_DIR: LOGIN },
       timeoutMs: 10_000,
     });
   });
 
-  test("passes the user name, which claude needs to read its login from the keychain", async () => {
+  test("passes what the server passes to its children from the shell", async () => {
     const { toolCalls } = await check({
-      env: { PATH, HOME, USER: "example" },
+      env: { PATH, HOME, USER, LANG: "C", TMPDIR: "/tmp/x", SHELL: "/bin/zsh" },
     });
 
     expect(toolCalls[1]?.env).toEqual({
       PATH,
       HOME,
-      USER: "example",
+      USER,
+      LANG: "C",
+      TMPDIR: "/tmp/x",
+      SHELL: "/bin/zsh",
       CLAUDE_CONFIG_DIR: LOGIN,
     });
+  });
+
+  test("leaves out an empty user name", async () => {
+    const { toolCalls } = await check({ env: { PATH, HOME, USER: "" } });
+
+    expect(toolCalls[1]?.env).toEqual({ PATH, HOME, CLAUDE_CONFIG_DIR: LOGIN });
+  });
+
+  test("says claude is logged out when the shell has no user name", async () => {
+    const { outcomes } = await check({ env: { PATH, HOME } });
+
+    expect(outcomes[1]?.text).toBe(
+      "claude（ファクトリー専用）に、ログインしていません。",
+    );
   });
 
   test("tells how to log in when claude is logged out", async () => {
