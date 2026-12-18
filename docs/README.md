@@ -18,7 +18,7 @@
 - 概要と文書の入口: [README.md](../README.md)
 - 使い方（利用者がする手順）: [docs/guide/](./guide/)
   - 必要なもの、インストール、ログイン: [docs/guide/setup.md](./guide/setup.md)
-  - 起動、ポート、スリープの防止: [docs/guide/running.md](./guide/running.md)
+  - 起動、ポート、サービスとして動かす手順、スリープの防止: [docs/guide/running.md](./guide/running.md)
   - データの置き場所、保存するもの、バックアップと復元、増え方: [docs/guide/data.md](./guide/data.md)
   - `.afk-factory/config.json`、ツールの版、拡張の置き方: [docs/guide/repositories.md](./guide/repositories.md)
     - 拡張リポジトリの作り方と、そのひな形（`templates/product-extension/`）の使い方も、同じ文書にある
