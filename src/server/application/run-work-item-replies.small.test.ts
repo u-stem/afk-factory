@@ -14,6 +14,7 @@ import {
   FALLBACK_FIX_REPLY_BODY,
 } from "@/server/domain/change-request";
 import type { LaunchPurpose } from "@/server/domain/launch-purpose";
+import type { LaunchLabel } from "@/server/domain/work-log";
 
 const NOW = new Date("2026-12-09T09:00:00.000Z");
 
@@ -59,9 +60,15 @@ const DRAFTS: readonly EntryReplyDraft[] = [
 
 type Asked = { prompt: string; jsonSchema: string };
 
-// `answers` は、頼むたびに返す結果。`parsed` は、結果の中身を読んだ答え(読めなければ undefined)。
-function setUp(options: { answers: readonly unknown[] }) {
+// 文で答える起動の結果。`value` を、`json` の囲み1つに入れた文にする。
+function jsonText(value: unknown): string {
+  return ["Here it is.", "```json", JSON.stringify(value), "```"].join("\n");
+}
+
+// `answers` は、頼むたびに返す結果。`keeps` が真なら、キャッシュを読める起動(`answerKeepingCache`)で、囲みの中に入れて返す。
+function setUp(options: { answers: readonly unknown[]; keeps?: boolean }) {
   const asked: Asked[] = [];
+  const kept: { prompt: string; label: LaunchLabel | undefined }[] = [];
   const purposes: LaunchPurpose[] = [];
   const recorded: { replies: readonly EntryReply[]; at: Date }[] = [];
   const parsedWith: [unknown, number][] = [];
@@ -74,10 +81,15 @@ function setUp(options: { answers: readonly unknown[] }) {
       read: async (): Promise<never> => {
         throw new Error("the reply call does not read");
       },
-      answerKeepingCache: async (): Promise<never> => {
-        throw new Error("the reply call does not keep the cache");
+      answerKeepingCache: async (prompt, purpose, label) => {
+        asked.push({ prompt, jsonSchema: "none" });
+        kept.push({ prompt, label });
+        purposes.push(purpose);
+        const value = options.answers[next];
+        next += 1;
+        return { ...completed(undefined), resultText: jsonText(value) };
       },
-      keepsCache: () => false,
+      keepsCache: () => options.keeps === true,
       answer: async (prompt, jsonSchema, purpose) => {
         asked.push({ prompt, jsonSchema });
         purposes.push(purpose);
@@ -109,7 +121,7 @@ function setUp(options: { answers: readonly unknown[] }) {
       },
     },
   });
-  return { context, asked, purposes, recorded, parsedWith };
+  return { context, asked, kept, purposes, recorded, parsedWith };
 }
 
 describe("recordEntryReplies", () => {
@@ -497,5 +509,154 @@ describe("recordEntryReplies for the pull request body", () => {
 
       expect(world.asked).toEqual([]);
     });
+  });
+});
+
+describe("recordEntryReplies in the cache of the session", () => {
+  const COPY = { current: "Old body" };
+  const STORED = requestOf([
+    entry("entry-1", { kind: "fix", body: "Done.", repliedAt: NOW }),
+  ]);
+
+  test("asks the launch that keeps the cache, not the launch without tools", async () => {
+    const world = setUp({ answers: ["valid"], keeps: true });
+
+    await recordEntryReplies(world.context, TWO, true);
+
+    expect(world.kept).toHaveLength(1);
+  });
+
+  test("asks for the replies under the text purpose", async () => {
+    const world = setUp({ answers: ["valid"], keeps: true });
+
+    await recordEntryReplies(world.context, TWO, true);
+
+    expect(world.purposes).toEqual(["text"]);
+  });
+
+  test("names the launch as the one that writes the replies", async () => {
+    const world = setUp({ answers: ["valid"], keeps: true });
+
+    await recordEntryReplies(world.context, TWO, true);
+
+    expect(world.kept[0]?.label).toBe("replying");
+  });
+
+  test("asks for the answer in a json block", async () => {
+    const world = setUp({ answers: ["valid"], keeps: true });
+
+    await recordEntryReplies(world.context, TWO, true);
+
+    expect(world.kept[0]?.prompt).toContain(
+      "- 答えは、`json` の囲み1つだけにしてください。",
+    );
+  });
+
+  test("reads the replies out of the json block", async () => {
+    const world = setUp({ answers: ["valid"], keeps: true });
+
+    await recordEntryReplies(world.context, TWO, true);
+
+    expect(world.parsedWith).toEqual([["valid", 2]]);
+  });
+
+  test("stores the replies that it read", async () => {
+    const world = setUp({ answers: ["valid"], keeps: true });
+
+    await recordEntryReplies(world.context, TWO, true);
+
+    expect(world.recorded[0]?.replies).toEqual([
+      { entryId: "entry-1", kind: "fix", body: "Renamed it." },
+      { entryId: "entry-2", kind: "answer", body: "It is on purpose." },
+    ]);
+  });
+
+  test("returns the body that it read out of the same block", async () => {
+    const world = setUp({ answers: ["valid-with-body"], keeps: true });
+
+    const replied = await recordEntryReplies(world.context, TWO, true, COPY);
+
+    expect(replied.prBody).toBe("New body");
+  });
+
+  test("asks once more in the cache when the first answer cannot be read", async () => {
+    const world = setUp({ answers: ["broken", "valid"], keeps: true });
+
+    await recordEntryReplies(world.context, TWO, true);
+
+    expect(world.kept).toHaveLength(2);
+  });
+
+  test("tells on the second ask that the first answer was unusable", async () => {
+    const world = setUp({ answers: ["broken", "valid"], keeps: true });
+
+    await recordEntryReplies(world.context, TWO, true);
+
+    expect(world.kept[1]?.prompt).toStartWith("前の答えは");
+  });
+
+  test("keeps the format in the second ask", async () => {
+    const world = setUp({ answers: ["broken", "valid"], keeps: true });
+
+    await recordEntryReplies(world.context, TWO, true);
+
+    expect(world.kept[1]?.prompt).toContain(
+      "- 答えは、`json` の囲み1つだけにしてください。",
+    );
+  });
+
+  test("stores the fixed body of the fallback, not the unreadable answer", async () => {
+    const world = setUp({ answers: ["broken", "broken"], keeps: true });
+
+    await recordEntryReplies(world.context, TWO, true);
+
+    expect(world.recorded[0]?.replies.map((reply) => reply.body)).toEqual([
+      FALLBACK_FIX_REPLY_BODY,
+      FALLBACK_FIX_REPLY_BODY,
+    ]);
+  });
+
+  test("fails with no_commits after two unreadable answers when there are no commits", async () => {
+    const world = setUp({ answers: ["broken", "broken"], keeps: true });
+
+    const error = await recordEntryReplies(world.context, TWO, false).catch(
+      (thrown: unknown) => thrown,
+    );
+
+    expect(error).toMatchObject({ kind: "no_commits" });
+  });
+
+  test("asks for the body alone in the cache, under the text purpose", async () => {
+    const world = setUp({ answers: ["valid-with-body"], keeps: true });
+
+    await recordEntryReplies(world.context, STORED, true, COPY);
+
+    expect(world.purposes).toEqual(["text"]);
+  });
+
+  test("asks for the body alone in a json block", async () => {
+    const world = setUp({ answers: ["valid-with-body"], keeps: true });
+
+    await recordEntryReplies(world.context, STORED, true, COPY);
+
+    expect(world.kept[0]?.prompt).toContain(
+      "  - 囲みの中は、`prBody` だけを持つ、JSON の値1つです。",
+    );
+  });
+
+  test("returns the body alone that it read out of the block", async () => {
+    const world = setUp({ answers: ["valid-with-body"], keeps: true });
+
+    const result = await recordEntryReplies(world.context, STORED, true, COPY);
+
+    expect(result.prBody).toBe("New body");
+  });
+
+  test("returns no body when the block of the body alone cannot be read", async () => {
+    const world = setUp({ answers: ["nothing"], keeps: true });
+
+    const result = await recordEntryReplies(world.context, STORED, true, COPY);
+
+    expect(result.prBody).toBeUndefined();
   });
 });

@@ -750,12 +750,14 @@ function prBodyLines(ask: PrBodyAsk, withReplies: boolean): string[] {
  * @param entryCount 答えを求める中身の数。
  * @param retry 前の答えが、決まった形でなかったために、頼み直すか。
  * @param prBody 本文をどう頼むか。省くと、本文のことを頼まない。
+ * @param answer 答えの渡し方(`AnswerForm`)。`text` のときは、答えの形も頼む(`REPLIES_ANSWER_FORMAT_LINES`)。省くと `structured`。
  * @returns エージェントに渡す文。
  */
 export function entryRepliesPrompt(
   entryCount: number,
   retry: boolean,
   prBody?: PrBodyAsk,
+  answer: AnswerForm = "structured",
 ): string {
   return [
     ...(retry
@@ -769,6 +771,9 @@ export function entryRepliesPrompt(
     "- コミットを足していないときは、`fix` と答えないでください。",
     `- 答えの文は、修正依頼を出した人に向けて、日本語で書いてください。1件につき${REPLY_BODY_MAX_LENGTH}文字まで、全部で${REPLIES_TOTAL_MAX_LENGTH}文字までです。`,
     ...postMarkdownGuide("答えの文"),
+    ...(answer === "text"
+      ? [REPLIES_ANSWER_FORMAT_LINES, NO_TOOL_CALLS_LINE]
+      : []),
     ...(prBody === undefined ? [] : ["", ...prBodyLines(prBody, true)]),
   ].join("\n");
 }
@@ -780,13 +785,18 @@ export function entryRepliesPrompt(
  * 頼む中身は、答えと並べて頼むとき(`entryRepliesPrompt`)と同じである。
  *
  * @param ask 書き直させるときの頼み。控えがある場合(`revise`)だけを渡す。
+ * @param answer 答えの渡し方(`AnswerForm`)。`text` のときは、答えの形も頼む(`PR_BODY_ANSWER_FORMAT_LINES`)。省くと `structured`。
  * @returns エージェントに渡す文。
  */
 export function prBodyPrompt(
   ask: Extract<PrBodyAsk, { kind: "revise" }>,
+  answer: AnswerForm = "structured",
 ): string {
   return [
     "作業は終わり、修正依頼への答えは、もう保存してあります。次に、PR の本文を書いてください。ファイルを編集したり、コミットしたりしないでください。",
+    ...(answer === "text"
+      ? [PR_BODY_ANSWER_FORMAT_LINES, NO_TOOL_CALLS_LINE]
+      : []),
     ...prBodyLines(ask, false),
   ].join("\n");
 }
@@ -873,6 +883,28 @@ export type AnswerForm = "structured" | "text";
 /** 道具を渡したまま答えさせる起動に、道具を呼び出さないよう頼む行。呼び出しは、フックがすべて断る。 */
 export const NO_TOOL_CALLS_LINE =
   "- この起動では、道具を呼び出さないでください。呼び出しは、すべて断られます。";
+
+/** 答えを `json` の囲み1つで答えさせる頼みの、最初の行。形は `parseJsonAnswer` が読む。 */
+export const JSON_BLOCK_ONLY_LINE =
+  "- 答えは、`json` の囲み1つだけにしてください。前置きも後書きも付けないでください。";
+
+// JSON の文字列に、改行を入れる書き方を頼む行。行の頭にコードの囲みが現れると、囲みの数が変わるため。
+const JSON_LINE_BREAK_LINE = "  - 文字列の中の改行は、`\\n` と書いてください。";
+
+// 修正依頼の答えを、`json` の囲み1つで答えさせる頼み。形の SSOT は `src/server/infrastructure/agent/entry-replies.ts` である。
+const REPLIES_ANSWER_FORMAT_LINES = [
+  JSON_BLOCK_ONLY_LINE,
+  "  - 囲みの中は、`replies` と、あれば `prBody` を持つ、JSON の値1つです。",
+  "  - `replies` は、`entry`(番号)、`kind`(`fix`、`answer`、`decline` のどれか)、`body`(答えの文)を持つ値の並びです。",
+  JSON_LINE_BREAK_LINE,
+].join("\n");
+
+// PR の本文だけを、`json` の囲み1つで答えさせる頼み。
+const PR_BODY_ANSWER_FORMAT_LINES = [
+  JSON_BLOCK_ONLY_LINE,
+  "  - 囲みの中は、`prBody` だけを持つ、JSON の値1つです。",
+  JSON_LINE_BREAK_LINE,
+].join("\n");
 
 // 題と本文を、決まった行で分けて答えさせる頼み。形の SSOT は `src/server/domain/pr-text-answer.ts` である。
 const PR_TEXT_ANSWER_FORMAT_LINES = [

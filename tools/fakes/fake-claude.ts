@@ -5,7 +5,8 @@
  * 置き場には、セッションごとの金額と題、眠っている自分の pid を書く。
  * 作業の呼び出し(レビューではなく、`--json-schema` もない呼び出し)は、作業ログの画面で読めるよう、文、考え、道具の呼び出しを書く(`work-log-fixtures.ts`)。止められるまで待つ呼び出しは、道具の結果を返さないまま待つ。
  * PR の文を頼む呼び出しのうち、形を渡されたものは、答えを出す道具(`StructuredOutput`)を呼んだ印も書く。
- * 作業と同じ道具で、道具の呼び出しを断る設定のファイルを渡されたもの(`answersInText`)は、作業も道具の呼び出しもせず、題と本文を分けた文で答える(`prTextAnswer`)。
+ * 作業と同じ道具で、道具の呼び出しを断る設定のファイルを渡されたもの(`answersInText`)は、作業も道具の呼び出しもせず、頼む文に合わせた文で答える(`textAnswer`)。
+ * 修正依頼の答えと PR の本文だけには、`json` の囲み1つで、形を渡された呼び出しと同じ答えを返す。PR の文には、題と本文を分けた文で答える(`prTextAnswer`)。
  * 起動の印と終わりの印には、作業ログが読む時刻(`written_at`)を足す。
  * 終わりの印の前に、モデルを呼んだ記録(`telemetry-fixtures.ts`)を、環境変数が指す送り先へ送る。送り先がなければ、送らない。止められるまで待つ呼び出しは、待つ前に送る(動いている起動が、記録をすでに持つ形にする)。
  * 修正依頼の実行(プロンプトに依頼の区切りがある呼び出し)は、ふつうにコミットする。
@@ -572,6 +573,40 @@ export function prTextAnswer(title: string | null): string {
   ].join("\n");
 }
 
+// 本文だけを頼む文の書き出し(`run-work-item-prompts.ts` の `prBodyPrompt`)。
+const PR_BODY_ALONE_START =
+  "作業は終わり、修正依頼への答えは、もう保存してあります。";
+
+// 答えを、`json` の囲み1つの文にする。形は、頼む文(`REPLIES_ANSWER_FORMAT_LINES`)が決めた形である。
+function jsonBlock(value: unknown): string {
+  return ["```json", JSON.stringify(value), "```"].join("\n");
+}
+
+/**
+ * 文で答える呼び出し(`answersInText`)の、結果の文を作る。頼む文を見て、答えの形を選ぶ。
+ *
+ * - 修正依頼の答え(中身の数を書く文): `json` の囲みに、`entryReplies` と同じ答えを入れる
+ * - PR の本文だけ: `json` の囲みに、`prText` と同じ本文を、`prBody` で入れる
+ * - ほかは、PR の文: `prTextAnswer`
+ *
+ * @param prompt 渡されたプロンプト。
+ * @param session 続けるセッションの値のうち、題と、中身ごとの答えの種類。
+ */
+export function textAnswer(
+  prompt: string,
+  session: Pick<Session, "title" | "replyKinds" | "replyLocalPath">,
+): string {
+  if (ENTRY_COUNT.test(prompt)) {
+    return jsonBlock(
+      entryReplies(prompt, session.replyKinds, session.replyLocalPath),
+    );
+  }
+  if (prompt.startsWith(PR_BODY_ALONE_START)) {
+    return jsonBlock({ prBody: prText(session.title).body });
+  }
+  return prTextAnswer(session.title);
+}
+
 /**
  * PR の題と本文を作る。形は `infrastructure/agent/pr-text.ts` の JSON Schema に合わせる。
  *
@@ -1087,7 +1122,7 @@ async function main(): Promise<void> {
     ...resultEvent({
       sessionId,
       totalCostUsd: session.costUsd,
-      text: answersInText(call) ? prTextAnswer(session.title) : "Done.",
+      text: answersInText(call) ? textAnswer(call.prompt, session) : "Done.",
       structuredOutput: answer.value,
       modelUsage: modelUsageOf(
         session.modelCosts ?? {},
