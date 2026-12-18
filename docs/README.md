@@ -54,6 +54,7 @@
   - テストの決まりと、検査が確かめること、別のサーバーで確かめる手順: [docs/development/testing.md](./development/testing.md)
   - 文書の書き方（基準、基準からの外れ、機械で確かめない決まり）: [docs/development/writing.md](./development/writing.md)
   - 画面の撮影（`bun ui-check`）の使い方、撮れるものと撮れないもの: [docs/development/ui-check.md](./development/ui-check.md)
+  - 画面の確かめ（`bun run e2e`、Playwright）の使い方、書き方、Bun で動かすときの限界: [docs/development/e2e.md](./development/e2e.md)
   - リリースの作り方（版の名前、版を決める規則）と、動いているサーバーが自分の版を知る仕組み: [docs/development/release.md](./development/release.md)
 - 画面の決まり: [docs/ui/](./ui/)
   - 2つ以上の画面やダイアログにまたがる決まり: [docs/ui/principles.md](./ui/principles.md)

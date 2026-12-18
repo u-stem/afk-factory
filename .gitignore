@@ -53,3 +53,7 @@ mise.local.toml
 
 # 作業用の文書（仕様書、実装計画）。手元にだけ置き、コミットしない
 docs/superpowers/
+
+# bun run e2e の出力（Playwright）
+/test-results
+/playwright-report

@@ -66,6 +66,7 @@ import {
 } from "./scenarios";
 import { formatServeReport, parseServeMode } from "./serve-mode";
 import { serverEnv } from "./server-env";
+import { type Server, startServerProcess } from "./server-process";
 import { settle, unsettledReport } from "./settle";
 import { seedStatsHistoryAt } from "./stats-fixtures";
 import { seedStoppedItemAt } from "./stopped-fixtures";
@@ -131,12 +132,6 @@ const NEXT_FRAMES = `new Promise((resolve) =>
   requestAnimationFrame(() => requestAnimationFrame(() => resolve(true))),
 )`;
 
-// サーバーが止まるのを待つ時間。過ぎたら SIGKILL で止める。
-const SERVER_STOP_MS = 10_000;
-
-// サーバーが起動して URL を出すのを待つ時間。過ぎたら失敗にする。起動が詰まったときに、いつまでも待たないため。
-const SERVER_START_MS = 30_000;
-
 // サーバーを止めた後に、眠っていた偽の claude と偽の caffeinate が消えるのを待つ時間。
 const SLEEPER_STOP_MS = 5_000;
 
@@ -144,70 +139,17 @@ function heightFor(width: number): number {
   return width <= 480 ? 844 : 800;
 }
 
-/** 起動したサーバー。 */
-type Server = { readonly url: string; readonly stop: () => Promise<void> };
-
 // 起動したサーバーを止める関数。後片付けが、通常の終わりでもシグナルでも同じ道を通るために持つ。
 let stopServer: (() => Promise<void>) | undefined;
 // 今のサーバーが終わるのを待つ。--serve で、サーバーが勝手に終わったことに気づくために持つ。
 let serverExited: Promise<unknown> | undefined;
 
-async function startServer(env: Record<string, string>): Promise<Server> {
-  // 実行中の Bun をそのまま使い、mise で固定した版でサーバーも動かす。
-  const server = Bun.spawn([process.execPath, "src/server/main.ts"], {
-    cwd: REPO_ROOT,
-    env,
-    stdout: "pipe",
-    stderr: "inherit",
+function startServer(env: Record<string, string>): Promise<Server> {
+  // 起動の途中で止められても、サーバーを残さないよう、プロセスを起こした直後に登録する。
+  return startServerProcess(env, REPO_ROOT, ({ stop, exited }) => {
+    stopServer = stop;
+    serverExited = exited;
   });
-  // SIGTERM で止める。サーバーは、子(偽の claude など)をプロセスグループごと止めてから終わる。
-  const stop = async () => {
-    server.kill("SIGTERM");
-    const timer = setTimeout(() => server.kill("SIGKILL"), SERVER_STOP_MS);
-    await server.exited;
-    clearTimeout(timer);
-  };
-  // 起動の途中で止められても、サーバーを残さないよう、すぐ登録する。
-  stopServer = stop;
-  serverExited = server.exited;
-
-  // 起動のログに出る URL から、実際に割り当てられたポートを知る。
-  // URL を見つけた後も、読み続けて捨てる。読まないと、ログがパイプに詰まってサーバーが止まるため。
-  const { promise: found, resolve } = Promise.withResolvers<
-    string | undefined
-  >();
-  let output = "";
-  let listening = false;
-  void (async () => {
-    const decoder = new TextDecoder();
-    for await (const chunk of server.stdout) {
-      if (listening) continue;
-      output += decoder.decode(chunk, { stream: true });
-      const url = /http:\/\/127\.0\.0\.1:\d+\//.exec(output)?.[0];
-      if (url !== undefined) {
-        listening = true;
-        resolve(url);
-      }
-    }
-    resolve(undefined);
-  })();
-  let timer: Timer | undefined;
-  const timedOut = new Promise<"timed_out">((resolve) => {
-    timer = setTimeout(() => resolve("timed_out"), SERVER_START_MS);
-  });
-  let url: string | undefined;
-  try {
-    url = await Promise.race([found, timedOut]);
-  } finally {
-    clearTimeout(timer);
-  }
-  if (url !== undefined && url !== "timed_out") return { url, stop };
-  await stop();
-  throw new Error(
-    url === "timed_out"
-      ? `Server did not print its URL within ${SERVER_START_MS} ms:\n${output}`
-      : `Server exited before printing its URL:\n${output}`,
-  );
 }
 
 // 眠っている偽物。起動のたびに、自分の pid を名前にしたファイルを `folder` に置く。

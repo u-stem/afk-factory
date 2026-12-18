@@ -87,6 +87,39 @@ jobs:
       # CI では、重い実行の順番待ちを飛ばす(docs/development/testing.md の「重い実行の順番待ち」)。
       - run: bun ui-check --flow-only
 
+  # 画面を本物の Chromium で開いて確かめる(docs/development/e2e.md)。
+  # サーバーは ui-check と同じ隔離で起動し、偽の claude、gh と git の包みを使う。
+  # check、flow と並べて動かし、release の needs には入れない。ブランチの保護の必須にもしない。
+  e2e:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # mise.toml で固定したバージョンの Bun を使うために入れる。gh と gitleaks も入るが、このジョブでは使わない。
+      # 自動実行は切のままで着手が起きず、サーバーは gitleaks がなくても起動する(src/server/main.ts)。
+      - uses: jdx/mise-action@3277a0f272901982804abc53abd93520db809be4 # v5.4.0
+
+      - run: bun install --frozen-lockfile
+
+      # ブラウザと、その共有ライブラリを入れる。版は、固定した @playwright/test が決める。
+      - run: bunx --bun playwright install --with-deps chromium
+
+      # CI では、重い実行の順番待ちを飛ばす(docs/development/testing.md の「重い実行の順番待ち」)。
+      - run: bun run e2e
+
+      # 落ちたときだけ、レポートとトレース(test-results/ の中)を残す。
+      - if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: playwright-report
+          path: |
+            playwright-report/
+            test-results/
+          retention-days: 7
+
   # main への push のたびに、GitHub のリリースを1つ作る(docs/development/release.md)。
   # 仕事は2つの job に分ける。リポジトリのコードと、他人のアクションを動かす job には、書き込みの権限を渡さない。
   # 上の `concurrency` は、新しい push が来ると、動いている main の実行を取り消す。
