@@ -1,7 +1,6 @@
 import { Database } from "bun:sqlite";
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import {
-  chmodSync,
   closeSync,
   existsSync,
   mkdirSync,
@@ -220,17 +219,13 @@ describe("takeDatabaseLock in this process", () => {
     );
   });
 
-  test("rejects a folder that it cannot write to", () => {
-    const locked = join(dir, "locked");
-    mkdirSync(locked, { mode: 0o500 });
+  test("rejects a database whose folder is a file", () => {
+    const notFolder = join(dir, "not-a-folder");
+    writeFileSync(notFolder, "");
 
-    try {
-      expect(() => takeDatabaseLock(join(locked, "afk-factory.db"))).toThrow(
-        LockFileUnusableError,
-      );
-    } finally {
-      chmodSync(locked, 0o700);
-    }
+    expect(() => takeDatabaseLock(join(notFolder, "afk-factory.db"))).toThrow(
+      LockFileUnusableError,
+    );
   });
 
   test("refuses a second process on an existing lock file with user_version 1", async () => {
@@ -714,31 +709,39 @@ describe("writing the holder file", () => {
     expect(lock.holder).toBeUndefined();
   });
 
-  test("warns when the folder of the holder file cannot be written", () => {
+  test("warns when the temporary file cannot be written", () => {
     const lock = lockHere();
-    chmodSync(dir, 0o500);
+    // 一時ファイルの場所がフォルダだと、書けない。権限に頼らないので、root でも同じである。
+    mkdirSync(`${holderPathOf(databasePath)}.${HOLDER.pid}.tmp`);
     const warnings: string[] = [];
-    try {
-      writeHolderOrWarn(lock, HOLDER, (message) => warnings.push(message));
-    } finally {
-      chmodSync(dir, 0o700);
-    }
+    writeHolderOrWarn(lock, HOLDER, (message) => warnings.push(message));
 
     expect(warnings).toHaveLength(1);
   });
 });
 
-// 不変条件: 鍵を取った後、このプロセスの何も、鍵のファイルを開かない。
-// POSIX の助言ロックは、同じプロセスのどれか1つの記述子を閉じると、そのファイルのロックがすべて外れる。
-// このテストは、動いているプラットフォームで、その動きを確かめる。Linux の CI で落ちたら、不変条件は、そこで効いている。
-describe("the lock after this process opened and closed the lock file again", () => {
-  test("is still held after a raw file descriptor was opened and closed", async () => {
-    take(databasePath);
-    closeSync(openSync(lockPathOf(databasePath), "r"));
-    const second = spawnHolder(databasePath);
+// 不変条件: このプロセスの中で、鍵のファイルを開くのは、SQLite の接続だけである。
+// Linux のロックは、プロセスとファイルごとの POSIX の助言ロックで、同じプロセスのどの記述子を閉じても外れる。
+// SQLite は、自分の記述子を守る。生の記述子は、守られない。
+// macOS の SQLite は `flock` を使うので、別の記述子を閉じても、ロックは残る。
+// 下のテストは、どちらの動きも、プラットフォームごとに、そのまま確かめる。どちらも飛ばさない。
+const RAW_CLOSE_DROPS_THE_LOCK = process.platform === "linux";
 
-    expect(await firstLineOf(second)).toBe("HELD");
-  });
+describe("the lock after this process opened and closed the lock file again", () => {
+  test(
+    RAW_CLOSE_DROPS_THE_LOCK
+      ? "is dropped by closing a raw file descriptor on Linux, which is why only SQLite may open the lock file"
+      : "survives closing a raw file descriptor on this platform, although it would not on Linux",
+    async () => {
+      take(databasePath);
+      closeSync(openSync(lockPathOf(databasePath), "r"));
+      const second = spawnHolder(databasePath);
+
+      expect(await firstLineOf(second)).toBe(
+        RAW_CLOSE_DROPS_THE_LOCK ? "READY" : "HELD",
+      );
+    },
+  );
 
   test("is still held after a read-only SQLite connection was opened and closed", async () => {
     take(databasePath);
@@ -752,5 +755,71 @@ describe("the lock after this process opened and closed the lock file again", ()
     const second = spawnHolder(databasePath);
 
     expect(await firstLineOf(second)).toBe("HELD");
+  });
+
+  test("is still held after a second take of the lock in this process", async () => {
+    take(databasePath);
+    take(databasePath);
+    take(databasePath);
+    const second = spawnHolder(databasePath);
+
+    expect(await firstLineOf(second)).toBe("HELD");
+  });
+});
+
+// 記述子を開く道具を、鍵のモジュールと作り直しの道具に、置かない。
+// 鍵のファイルを、SQLite 以外で開くと、Linux では、鍵が外れる。コメントは、見ない。
+describe("the code that handles the lock file", () => {
+  const FILES = [
+    "database-lock.ts",
+    "../../../../tools/db/reset-database.ts",
+  ] as const;
+  const FORBIDDEN = [
+    "openSync",
+    "closeSync",
+    "createReadStream",
+    "createWriteStream",
+    "fs/promises",
+    "Bun.file(",
+    "Bun.write(",
+    "readSync",
+    "writeSync",
+  ] as const;
+
+  async function codeOf(file: string): Promise<string> {
+    const source = await Bun.file(join(import.meta.dir, file)).text();
+    return source
+      .split("\n")
+      .filter((line) => !/^\s*(\/\/|\/\*|\*)/.test(line))
+      .join("\n");
+  }
+
+  test.each(FILES)(
+    "%s does not use a function that opens a descriptor",
+    async (file) => {
+      const code = await codeOf(file);
+
+      expect(FORBIDDEN.filter((name) => code.includes(name))).toEqual([]);
+    },
+  );
+
+  test("the module still imports what it needs from node:fs, and no open function", async () => {
+    const code = await codeOf("database-lock.ts");
+    const names = /import \{([^}]*)\} from "node:fs"/.exec(code)?.[1] ?? "";
+
+    expect(
+      names
+        .split(",")
+        .map((name) => name.trim())
+        .filter((name) => name !== ""),
+    ).toEqual([
+      "chmodSync",
+      "mkdirSync",
+      "readFileSync",
+      "realpathSync",
+      "renameSync",
+      "rmSync",
+      "writeFileSync",
+    ]);
   });
 });

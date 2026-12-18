@@ -15,21 +15,23 @@
  * CLI は、サーバーの内側を import できないので、`src/cli/service/data-lock.ts` に読み取りの写しを持つ。
  * 食い違いは、`src/cli/service/data-lock.medium.test.ts` が見つける。
  *
- * 不変条件: 鍵を取った後、このプロセスの中の何も、`<DB>.lock` を開いてはならない。
- * POSIX の助言ロックは、同じプロセスのどれか1つの記述子を閉じると、そのファイルのロックがすべて外れる。
- * SQLite は、自分が開いた記述子については、閉じるのを遅らせて守る。生の `openSync` と `closeSync` は、守らない。
- * Linux ではこの動きが起きる(macOS の SQLite は `flock` を使うので、手元では起きない)。
- * このモジュールの生の `openSync` と `closeSync` は、`new Database` の前、鍵を取る前に、1度だけ行う。
- * `database-lock.medium.test.ts` が、鍵を取った後に、生の記述子と SQLite の読み取り専用の接続を開いて閉じても、
- * 鍵が残ることを、動くプラットフォームごとに確かめる。
+ * 不変条件: このプロセスの中で、`<DB>.lock` を開くのは、SQLite の接続だけである。
+ * `node:fs` の `openSync` など、記述子を開く関数に、鍵のファイルの場所を渡してはならない。
+ * 渡してよいのは、記述子を開かない `chmodSync` だけである。
+ * - Linux: ロックは、プロセスとファイルごとの POSIX の助言ロック(fcntl)である。
+ *   同じプロセスの、どの記述子を閉じても、そのファイルのロックがすべて外れる。
+ *   SQLite は、自分が開いた記述子の close を、ロックが残る間は遅らせて守る。生の記述子は、守られない。
+ * - macOS: SQLite は `flock` を使う。ロックは、開いたファイルの記述(open file description)ごとなので、
+ *   別の記述子を閉じても外れない。手元で起きないからといって、守らなくてよいわけではない。
+ * `database-lock.medium.test.ts` が、プラットフォームごとの動きを確かめ、モジュールの中身に、記述子を開く関数がないことを見る。
+ * 鍵のファイルは、SQLite が作る。権限は、作った直後に `chmodSync` で 0600 にする。
+ * ファイルは1ページ分の中身だけで、秘密を含まない。その間に読まれても困らない。
  */
 
 import { Database } from "bun:sqlite";
 import {
   chmodSync,
-  closeSync,
   mkdirSync,
-  openSync,
   readFileSync,
   realpathSync,
   renameSync,
@@ -231,8 +233,11 @@ const PAUSE_SPAN_MS = 70;
 
 // 1回、取ってみる。取れたら接続を、「使用中」なら undefined を返す。
 function tryOnce(lockPath: string): Database | undefined {
+  // ファイルは、ここで SQLite が作る。記述子を開く関数は、使わない(モジュールの不変条件)。
   const connection = new Database(lockPath);
   try {
+    // umask 次第の権限で作られるので、すぐに 0600 にする。`chmodSync` は、記述子を開かない。
+    chmodSync(lockPath, 0o600);
     // 待たない。待つと、2つ目のサーバーが、持ち主の終わりを黙って待つ。取り直しは、呼び出し側が数えて行う。
     connection.run("PRAGMA busy_timeout = 0");
     // 空のファイルでは、排他ロックが残らないので、1ページ分の中身を書く。ロックの前に書く(ジャーナルが残らない)。
@@ -295,7 +300,7 @@ export function readLiveHolder(
  * 「使用中」は、数回(既定で6回)、30ミリ秒から100ミリ秒の乱数の間を空けて、取り直してから、報告する。
  * 同時に取りにきた2つが、互いの一瞬の共有ロックで、どちらも断られないようにするためである。
  * 本当に持たれているときの待ちは、1秒に満たない。
- * 鍵のファイルは 0600 で作る。ジャーナルや WAL は作らない(取るために書くのは、最初の1回の `user_version` だけ)。
+ * 鍵のファイルは、SQLite が作り、すぐ 0600 にする。ジャーナルや WAL は作らない(取るために書くのは、最初の1回の `user_version` だけ)。
  *
  * @param databasePath `acquireDatabaseLock` が決めた、たどった先の DB の場所。
  * @param options 取り直しの回数と待ち方。テストが差し替える。
@@ -309,10 +314,6 @@ export function takeDatabaseLock(
   const pause = options.pause ?? ((ms: number) => Bun.sleepSync(ms));
   const lockPath = lockPathOf(databasePath);
   try {
-    // SQLite が作ると、umask 次第の権限になる。先に 0600 で作っておく。
-    // 生の記述子は、ここで閉じる。鍵を取った後は、開かない(モジュールの不変条件)。
-    closeSync(openSync(lockPath, "a", 0o600));
-    chmodSync(lockPath, 0o600);
     for (let attempt = 1; ; attempt += 1) {
       const connection = tryOnce(lockPath);
       if (connection !== undefined) {
