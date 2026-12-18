@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { mkdir, mkdtemp, rm } from "node:fs/promises";
+import { chmod, mkdir, mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -136,5 +136,32 @@ describe("readVersion in a repository with tags", () => {
 
     await rm(root, { recursive: true, force: true });
     expect(info.commit).toBeUndefined();
+  });
+
+  test("stops a git that ignores the request to end", async () => {
+    const root = await mkdtemp(join(tmpdir(), "afkctl-version-"));
+    const bin = join(root, "stubborn");
+    await mkdir(bin);
+    await Bun.write(
+      join(bin, "git"),
+      "#!/bin/sh\ntrap '' TERM\nwhile :; do :; done\n",
+    );
+    await chmod(join(bin, "git"), 0o755);
+
+    const started = performance.now();
+    await readVersion(root, { PATH: bin }, { timeoutMs: 200 });
+    const elapsed = performance.now() - started;
+
+    await rm(root, { recursive: true, force: true });
+    expect(elapsed).toBeLessThan(5000);
+  });
+
+  test("picks the highest tag by number, not by the order of git", async () => {
+    const root = await repository(["v0.2.0", "v0.10.0", "v0.9.0"]);
+
+    const info = await readVersion(root, { PATH });
+
+    await rm(root, { recursive: true, force: true });
+    expect(info.tag).toBe("v0.10.0");
   });
 });

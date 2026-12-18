@@ -1,4 +1,4 @@
-/** 画面と `afkctl` が、コミットを書くときの桁数。`git rev-parse --short` の既定と同じ。 */
+/** 画面と `afkctl` が、コミットを書くときの桁数。`git rev-parse --short` の既定と同じ。`afkctl version` が共有するのは、これを使う `shortCommit` だけである。 */
 const SHORT_COMMIT_LENGTH = 7;
 
 /** サーバーの版。API の `version` と同じ形。 */
@@ -20,7 +20,8 @@ export function shortCommit(commit: string): string {
  * サーバーの版を、1行の文にする。
  *
  * タグがあれば `v0.2.0 · cb88c21`、タグがなければコミットだけ、どちらも分からなければ null。
- * 画面の設定の隅と、`afkctl version` が、同じ書き方で出す。
+ * 使うのは、設定の画面の隅だけである。
+ * `afkctl version` は、書き方が違う(`v0.2.0 (cb88c21)`)ので、これを使わず、`shortCommit` だけを共有する。
  *
  * @param version サーバーが返した版。
  * @returns 1行の文。出すものがなければ null。

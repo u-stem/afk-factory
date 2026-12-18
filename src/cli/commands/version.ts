@@ -48,7 +48,9 @@ async function readServerVersion(context: Context) {
 
 async function run(_args: unknown, context: Context): Promise<void> {
   const local = await context.io.version();
-  const own = lineOf(local.tag ?? local.version, local.commit);
+  // サーバーの行と同じ決まりで書く。タグがあればタグとコミット、なければコミットだけ。
+  // git を読めないときだけ、`package.json` の版を出す。その版は、リリースでは変わらないので、動いている版の正ではない。
+  const own = lineOf(local.tag, local.commit) ?? local.version;
   println(context, `afkctl ${own}`);
   const server = await readServerVersion(context);
   if (server === undefined) return;

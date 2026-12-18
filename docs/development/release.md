@@ -88,8 +88,33 @@
   - MCP の `initialize` の答えの版
     - タグがあれば、先頭の `v` を除いた `X.Y.Z` である
     - なければ、`package.json` の版である
+    - `package.json` の版は、リリースで変わらないので、動いているコードより古いことがある
+    - MCP の仕様が `X.Y.Z` の形を求めるため、タグがないときも、コミットでなく、この版を載せる
   - `afkctl version`（`afkctl --version` と `-V` は、サーバーを呼ばない）
   - 設定の画面の隅（[settings.md](../ui/settings.md) の「サーバーの版」）
+
+## `afkctl` が出す版
+
+- 1行目は `afkctl` の版で、`afkctl` を動かしているチェックアウトを、サーバーと同じ決まりで読む
+  - タグがあれば、タグと短いコミットを出す（`afkctl v0.2.0 (cb88c21)`）
+  - タグがなければ、短いコミットだけを出す（`afkctl cb88c21`）
+  - git を読めないときだけ、`package.json` の版を出す（`afkctl 0.1.0`）
+    - ほかに知るものがないためである
+    - この版は古いことがある
+- 2行目は、サーバーの版である
+  - サーバーが知らせたタグとコミットを、同じ書き方で出す（`サーバー v0.2.0 (cb88c21)`）
+  - 知らせない、または形が合わないときは、出さない
+- 2つのコミットが違うときは、標準エラーに知らせる
+
+## タグの規則が2か所にある
+
+- タグの形、数の比べ方、いちばん大きいものの選び方は、2か所に書いてある
+  - サーバーの domain の `src/server/domain/release-tag.ts`
+  - CLI の `src/cli/version.ts`
+- 1か所にまとめられない
+  - サーバーは `src/shared/` を import できない（[dependency-rules.md](./dependency-rules.md) の「共有の依存」）
+  - CLI は、サーバーの domain を import できない（「CLI の依存」）
+- 食い違いは、`src/cli/version-parity.small.test.ts` が、形と選び方の両方で見つける
 
 ## 画面の撮影
 

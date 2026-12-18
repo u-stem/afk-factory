@@ -29,7 +29,7 @@ describe("afkctl version", () => {
     );
   });
 
-  test("prints the package version when the checkout has no tag", async () => {
+  test("prints the commit alone when the checkout has no tag", async () => {
     const result = await cli(
       ["version"],
       serverRoute({ tag: null, commit: null }),
@@ -42,7 +42,39 @@ describe("afkctl version", () => {
       },
     );
 
-    expect(result.stdout).toBe("afkctl 0.1.0 (abc1234)\n");
+    expect(result.stdout).toBe("afkctl abc1234\n");
+  });
+
+  test("prints the package version when git cannot be read", async () => {
+    const result = await cli(
+      ["version"],
+      serverRoute({ tag: null, commit: null }),
+      {
+        version: async () => ({
+          version: "0.1.0",
+          tag: undefined,
+          commit: undefined,
+        }),
+      },
+    );
+
+    expect(result.stdout).toBe("afkctl 0.1.0\n");
+  });
+
+  test("prints the tag alone when the checkout has a tag but no commit", async () => {
+    const result = await cli(
+      ["version"],
+      serverRoute({ tag: null, commit: null }),
+      {
+        version: async () => ({
+          version: "0.1.0",
+          tag: "v0.2.0",
+          commit: undefined,
+        }),
+      },
+    );
+
+    expect(result.stdout).toBe("afkctl v0.2.0\n");
   });
 
   test("prints the commit alone for a server without a tag", async () => {
@@ -156,10 +188,7 @@ describe("afkctl version", () => {
       "GET /api/factory": json({}, 500),
     });
 
-    expect([result.code, result.stdout]).toEqual([
-      0,
-      "afkctl 1.2.3 (abc1234)\n",
-    ]);
+    expect([result.code, result.stdout]).toEqual([0, "afkctl abc1234\n"]);
   });
 
   test("exits with 0 and prints only the checkout line when the server cannot be reached", async () => {
@@ -175,7 +204,7 @@ describe("afkctl version", () => {
 
     expect([result.code, result.stdout, result.stderr]).toEqual([
       0,
-      "afkctl 1.2.3 (abc1234)\n",
+      "afkctl abc1234\n",
       "",
     ]);
   });
@@ -190,7 +219,7 @@ describe("afkctl version", () => {
     expect([result.code, result.calls, result.stdout]).toEqual([
       0,
       [],
-      "afkctl 1.2.3 (abc1234)\n",
+      "afkctl abc1234\n",
     ]);
   });
 
@@ -199,7 +228,7 @@ describe("afkctl version", () => {
 
     const result = await cli(["version"], { "GET /api/factory": json(older) });
 
-    expect(result.stdout).toBe("afkctl 1.2.3 (abc1234)\n");
+    expect(result.stdout).toBe("afkctl abc1234\n");
   });
 
   test.each([
@@ -213,7 +242,7 @@ describe("afkctl version", () => {
         "GET /api/factory": json({ ...factory(), version }),
       });
 
-      expect(result.stdout).toBe("afkctl 1.2.3 (abc1234)\n");
+      expect(result.stdout).toBe("afkctl abc1234\n");
     },
   );
 
@@ -222,7 +251,7 @@ describe("afkctl version", () => {
       "GET /api/factory": json({ ...factory(), version: "v0.2.0" }),
     });
 
-    expect(result.stdout).toBe("afkctl 1.2.3 (abc1234)\n");
+    expect(result.stdout).toBe("afkctl abc1234\n");
   });
 
   test("leaves out a tag that is not a release tag", async () => {
