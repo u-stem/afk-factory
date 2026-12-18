@@ -237,8 +237,11 @@ export function awaitingInputCheckOutput(): string {
   return `${lines.join("\n")}\n`;
 }
 
-/** `awaitingInput` の見本の、呼び出しごとの費用(米ドル)。合計は、実行の金額の上限(10米ドル)に近い。 */
-export const AWAITING_INPUT_COSTS = { implement: 7.9, fix: 0.75 } as const;
+/**
+ * `awaitingInput` の見本の、呼び出しごとの費用(米ドル)。合計は、実行の金額の上限(10米ドル)に近い。
+ * 1回目の直しの後の残り(1.55米ドル)が、直しを始める下限(1.5米ドル)に足りるので、2回目の直しも始まり、直しの上限(2回)に達して止まる。
+ */
+export const AWAITING_INPUT_COSTS = { implement: 7.5, fix: 0.95 } as const;
 
 /** `checksRepeat` の見本の、呼び出しごとの費用(米ドル)。1回目で、残りが直しを始める下限(1.5米ドル)を下回る。 */
 export const CHECKS_REPEAT_COSTS = { implement: 9.4 } as const;
