@@ -139,17 +139,39 @@ describe("runTool with killGroup", () => {
     // 孫が、標準出力を持ったまま、長く生きる。
     const tool = await stub(`sleep 30 &\necho $! > ${pidFile}\nwait`);
 
+    // 道具が、孫の pid を書き終えてから、時間切れになるように、長めに待つ。
     const result = await runTool([tool], {
       env: { PATH: "/usr/bin:/bin" },
-      timeoutMs: 300,
+      timeoutMs: 3000,
       killGroup: true,
     });
-    const pid = Number((await Bun.file(pidFile).text()).trim());
-    await Bun.sleep(100);
+    const pid = await waitFor(async () => {
+      const written = Number((await Bun.file(pidFile).text()).trim());
+      return Number.isInteger(written) && written > 0 ? written : undefined;
+    }, 5000);
+    // 止められた孫は、親に回収されるまで、少しの間、残ることがある。
+    const gone = await waitFor(
+      async () => (isAlive(pid) ? undefined : true),
+      2000,
+    );
 
-    expect([result, isAlive(pid)]).toEqual([undefined, false]);
+    expect([result, gone]).toEqual([undefined, true]);
   });
 });
+
+// 値が得られるまで、期限(ミリ秒)まで、短い間隔で試す。
+async function waitFor<T>(
+  attempt: () => Promise<T | undefined>,
+  deadlineMs: number,
+): Promise<T> {
+  const end = Date.now() + deadlineMs;
+  for (;;) {
+    const value = await attempt().catch(() => undefined);
+    if (value !== undefined) return value;
+    if (Date.now() > end) throw new Error("timed out waiting");
+    await Bun.sleep(20);
+  }
+}
 
 function isAlive(pid: number): boolean {
   try {
