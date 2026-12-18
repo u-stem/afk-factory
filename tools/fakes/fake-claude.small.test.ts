@@ -25,6 +25,7 @@ import {
   FAKE_DEFAULT_MODEL,
   initEvent,
   isEntryRepliesSchema,
+  isPrBodySchema,
   isPrTextSchema,
   isReadinessSchema,
   isRevisionPrompt,
@@ -870,5 +871,19 @@ describe("readinessOutput", () => {
     expect(READINESS_FORMAT.parse(readinessOutput("Fix the checks."))).toEqual(
       [],
     );
+  });
+});
+
+describe("isPrBodySchema", () => {
+  test("recognizes the shape that asks for the pull request body alone", () => {
+    expect(isPrBodySchema(ENTRY_REPLIES_FORMAT.prBodyJsonSchema)).toBe(true);
+  });
+
+  test("tells the shape of the replies apart, which may also hold a body", () => {
+    expect(isPrBodySchema(ENTRY_REPLIES_FORMAT.jsonSchema)).toBe(false);
+  });
+
+  test("tells the shape of the pull request text apart", () => {
+    expect(isPrBodySchema(PR_TEXT_FORMAT.jsonSchema)).toBe(false);
   });
 });

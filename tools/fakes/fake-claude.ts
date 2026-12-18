@@ -11,6 +11,7 @@
  * ただし、依頼の中身が、質問(末尾が「?」)か、書き直しの頼み(「書き直」を含む)だけのときは、コミットしない(`replyKindOf`)。
  * `--json-schema` が修正依頼の答えの形なら、中身ごとに答える。質問には「回答」、書き直しの頼みには「見送り」、ほかには「修正」を返す。
  * 登録の前の確かめの形(`missing` を持つ形)なら、説明を読んで答える(`readinessOutput`)。説明が空なら足りない点を2つ、ほかは足りないものなしを返す。
+ * PR の本文だけを頼む形(`prBody` を持ち、`replies` を持たない形)なら、本文を返す。
  * PR の文の形(`title` と `body` を持ち、`reviewPoints` を持たない形)なら、PR の題と本文を返す。
  * 上のどれでもない形は、答えを作らず 2 で終わる。
  * サーバーの `claude-login.ts` と `claude-runner.ts` が渡す引数だけをまねる。ほかの呼び出しは、気づけるように 2 で終わる。
@@ -558,6 +559,19 @@ function hasProperty(jsonSchema: string, name: string): boolean {
 }
 
 /**
+ * 渡された形が、PR の本文だけを頼むものかを答える。`prBody` を持ち、`replies` を持たなければそうとみなす。
+ *
+ * 答えと並べて `prBody` を頼む形は、`replies` を持つので、含めない(`isEntryRepliesSchema`)。
+ *
+ * @param jsonSchema `--json-schema` の値。
+ */
+export function isPrBodySchema(jsonSchema: string): boolean {
+  return (
+    hasProperty(jsonSchema, "prBody") && !hasProperty(jsonSchema, "replies")
+  );
+}
+
+/**
  * 渡された形が、PR の文のものかを答える。`title` と `body` を持ち、`reviewPoints` を持たなければそうとみなす。
  *
  * `reviewPoints` を持つのは、初期設定の項目の PR の文である。偽の claude は、それには答えない。
@@ -917,6 +931,9 @@ function structuredAnswer(
       ),
       viaTool: false,
     };
+  }
+  if (isPrBodySchema(schema)) {
+    return { value: { prBody: prText(session.title).body }, viaTool: false };
   }
   if (isReadinessSchema(schema)) {
     return { value: readinessOutput(call.prompt), viaTool: false };
