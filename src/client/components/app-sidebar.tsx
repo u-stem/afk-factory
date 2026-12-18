@@ -32,6 +32,7 @@ import {
 } from "@/client/components/sidebar-buttons";
 import { SidebarLabel } from "@/client/components/sidebar-label";
 import { SidebarTooltip } from "@/client/components/sidebar-tooltip";
+import { SidebarVersion } from "@/client/components/sidebar-version";
 import { ThemeToggle } from "@/client/components/theme-toggle";
 import {
   Sidebar,
@@ -162,8 +163,16 @@ function LogoTile({ invisible = false }: { invisible?: boolean }) {
  * 畳んだときは、リンクを押せなくし(`inert`)、同じ位置にロゴの「開く」ボタンを重ねる。
  * リンクを外さないのは、アプリの名前を、ほかの項目の文字と同じ動きで消すため。
  * そのときリンクのロゴは見えなくし、ロゴを1つだけにする。「開く」のアイコンに替えたときに、下のロゴが透けないようにするため。
+ *
+ * 動いているサーバーの版(`serverVersion`)は、アプリの名前の下に1行で添える。
+ * 版はリンクの外に置く。リンクの名前に入らず、字を選べるようにするため。
+ * 版があるときは、名前の下に版の1行(1rem)の余白を空け、名前と版を合わせた高さを、ロゴの縦の中央に置く。
+ * 版がないとき(読めていないときも)は、余白を空けず、名前だけをロゴの縦の中央に置く。
+ * あとから版が分かったときは、名前が余白の分だけ滑って上がり、飛ばない。
+ *
+ * @param serverVersion 版の文字(`serverVersionText`)。出すものがなければ null。
  */
-function Brand() {
+function Brand({ serverVersion }: { serverVersion: string | null }) {
   const stayOnList = useStayOnList("");
   const { state, isMobile } = useSidebar();
   const reduceMotion = usePrefersReducedMotion();
@@ -217,10 +226,18 @@ function Brand() {
           >
             <LogoTile invisible={collapsed} />
             <SidebarLabel>
-              <span className="font-semibold tracking-tight">AFK Factory</span>
+              <span
+                className={cn(
+                  "block font-semibold tracking-tight transition-[margin] duration-200 ease-out motion-reduce:transition-none",
+                  serverVersion !== null && "mb-4",
+                )}
+              >
+                AFK Factory
+              </span>
             </SidebarLabel>
           </MotionLink>
         </SidebarMenuButton>
+        <SidebarVersion text={serverVersion} hidden={collapsed} />
         <SidebarLogoButton ref={logoButton}>
           <LogoTile />
         </SidebarLogoButton>
@@ -652,6 +669,7 @@ function ProductsSection({
  *   同じ画面のまま引き出しを閉じ終えたら、ここへフォーカスを戻す。
  * @param products ルートの loader が読んだ、生きているプロダクトの一覧。
  * @param autoRunSwitch フッターの先頭に置く、「自動進行」の入切の行。
+ * @param serverVersion 上端の行に出す、動いているサーバーの版の文字(`serverVersionText`)。出すものがなければ null。
  * @param onAddProduct プロダクトを追加するダイアログを開く関数。
  * @param onRetryProducts 一覧を一度も読めなかったときに、読み直す関数。
  */
@@ -659,12 +677,14 @@ export function AppSidebar({
   drawerTrigger,
   products,
   autoRunSwitch,
+  serverVersion,
   onAddProduct,
   onRetryProducts,
 }: {
   drawerTrigger: RefObject<HTMLButtonElement | null>;
   products: SidebarProducts;
   autoRunSwitch: ReactNode;
+  serverVersion: string | null;
   onAddProduct: () => void;
   onRetryProducts: () => void;
 }) {
@@ -714,7 +734,7 @@ export function AppSidebar({
       >
         <SidebarHeader>
           <Reveal>
-            <Brand />
+            <Brand serverVersion={serverVersion} />
           </Reveal>
           <Reveal>
             <CommandPaletteButton />
