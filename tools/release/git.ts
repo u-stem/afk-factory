@@ -1,10 +1,6 @@
 import type { Commit } from "./bump";
 import type { ReleaseGit } from "./plan";
 
-// 1つのコミットを区切る印と、その中の欄を区切る印。コミットの本文に出ない制御文字を使う。
-const RECORD_SEPARATOR = "\u001e";
-const FIELD_SEPARATOR = "\u001f";
-
 /**
  * git の標準出力を返す。失敗は投げる。
  *
@@ -37,14 +33,27 @@ function lines(text: string): readonly string[] {
   return text.split("\n").filter((line) => line !== "");
 }
 
-// `git log` の1件分。欄は、コミット、親、件名、本文の順。
-function toCommit(record: string): Commit {
-  const [, parents, subject, body] = record.split(FIELD_SEPARATOR);
-  return {
-    subject: subject ?? "",
-    body: body ?? "",
-    isMerge: (parents ?? "").split(" ").filter((id) => id !== "").length > 1,
-  };
+// `git log -z` が1件ごとに出す欄の数。コミット、親、件名、本文の順。
+const FIELDS_PER_COMMIT = 4;
+
+// 欄の区切りには NUL を使う。git は、コミットのメッセージに NUL を入れさせないので、本文の中の文字が、欄や件の区切りを偽れない。
+// `-z` では、1件の終わりにも NUL が付く。そのため、全体を NUL で分けると、欄が4つずつ並び、最後に空が1つ残る。
+export function parseCommits(text: string): readonly Commit[] {
+  const fields = text.split("\0");
+  fields.pop();
+  if (fields.length % FIELDS_PER_COMMIT !== 0) {
+    throw new Error("Could not read the output of git log.");
+  }
+  const commits: Commit[] = [];
+  for (let at = 0; at < fields.length; at += FIELDS_PER_COMMIT) {
+    commits.push({
+      subject: fields[at + 2] ?? "",
+      body: fields[at + 3] ?? "",
+      isMerge:
+        (fields[at + 1] ?? "").split(" ").filter((id) => id !== "").length > 1,
+    });
+  }
+  return commits;
 }
 
 /**
@@ -62,19 +71,15 @@ export function createReleaseGit(
       lines(await run(root, env, ["tag", "--points-at", sha])),
     reachableTags: async (sha) =>
       lines(await run(root, env, ["tag", "--merged", sha])),
-    commitsAfter: async (tag, sha) => {
-      const format = ["%H", "%P", "%s", "%b"].join(FIELD_SEPARATOR);
-      const text = await run(root, env, [
-        "log",
-        `--format=${format}${RECORD_SEPARATOR}`,
-        `${tag}..${sha}`,
-      ]);
-      return text
-        .split(RECORD_SEPARATOR)
-        .map((record) => record.replace(/^\n/, ""))
-        .filter((record) => record !== "")
-        .map(toCommit);
-    },
+    commitsAfter: async (tag, sha) =>
+      parseCommits(
+        await run(root, env, [
+          "log",
+          "-z",
+          "--format=%H%x00%P%x00%s%x00%b",
+          `${tag}..${sha}`,
+        ]),
+      ),
     tagExists: async (name) => {
       const child = Bun.spawn(
         ["git", "rev-parse", "--verify", "--quiet", `refs/tags/${name}`],

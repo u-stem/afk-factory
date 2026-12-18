@@ -3,6 +3,7 @@ import { mkdirSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
+import { bumpOf } from "./bump";
 import { createReleaseGit } from "./git";
 
 // 失敗した約束の、エラーの文を返す。成功したら、テストが気づけるよう空の文を返す。
@@ -135,6 +136,38 @@ describe("commitsAfter", () => {
       ["fix: on main", false],
       ["feat: on a topic", false],
     ]);
+  });
+
+  test("keeps the record separators of the old format in a body inside that commit", async () => {
+    commit("first");
+    gitOk(["tag", "v0.1.0"]);
+    const sha = commit(
+      "fix: a\n\nbody \u001e one \u001f two\n\u001ffeat!: forged \u001e\u001f\n\u001e",
+    );
+
+    const commits = await releaseGit().commitsAfter("v0.1.0", sha);
+
+    expect(commits.map((entry) => entry.subject)).toEqual(["fix: a"]);
+  });
+
+  test("does not let such a body change the bump", async () => {
+    commit("first");
+    gitOk(["tag", "v0.1.0"]);
+    const sha = commit("fix: a\n\n\u001e\u001f\u001efeat!: forged\u001f\u001f");
+
+    const commits = await releaseGit().commitsAfter("v0.1.0", sha);
+
+    expect(bumpOf(commits, 1)).toBe("patch");
+  });
+
+  test("still sees a real breaking footer that follows such bytes", async () => {
+    commit("first");
+    gitOk(["tag", "v0.1.0"]);
+    const sha = commit("fix: a\n\n\u001e\u001f\n\nBREAKING CHANGE: real");
+
+    const commits = await releaseGit().commitsAfter("v0.1.0", sha);
+
+    expect(bumpOf(commits, 1)).toBe("major");
   });
 
   test("lists no commit when the tag is on the commit itself", async () => {
