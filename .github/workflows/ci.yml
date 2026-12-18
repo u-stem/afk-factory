@@ -69,17 +69,19 @@ jobs:
       - run: gitleaks git --redact
 
   # main への push のたびに、GitHub のリリースを1つ作る(docs/development/release.md)。
-  # 書き込みの権限は、この job だけに足す。pull request では動かない。フォークの main でも動かない。
+  # 仕事は2つの job に分ける。リポジトリのコードと、他人のアクションを動かす job には、書き込みの権限を渡さない。
   # 上の `concurrency` は、新しい push が来ると、動いている main の実行を取り消す。
   # 取り消されたコミットには、リリースができない。それでよい。
   # 次のリリースは、前のコミットではなく前のタグから版を決めるので、その変更も次のリリースに入る。
-  release:
-    needs: check
+
+  # リリースのタグの名前を決める。読むだけで、書き込みの権限はない(既定の contents: read)。
+  # pull request では動かない。フォークの main でも動かない。
+  plan:
     if: github.event_name == 'push' && github.ref == 'refs/heads/main' && !github.event.repository.fork
     runs-on: ubuntu-latest
     timeout-minutes: 10
-    permissions:
-      contents: write
+    outputs:
+      tag: ${{ steps.plan.outputs.tag }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -87,18 +89,49 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
 
-      # mise.toml で固定したバージョンの Bun と gh を入れる。依存は入れない(bun install はしない)。
+      # mise.toml で固定したバージョンの Bun を入れる。依存は入れない(bun install はしない)。
       - uses: jdx/mise-action@3277a0f272901982804abc53abd93520db809be4 # v5.4.0
 
-      # リリースの版を決める。規則は tools/release/ にある。決めたタグを、次の手順へ渡す。
+      # リリースの版を決める。規則は tools/release/ にある。
       # すでにタグがあるコミットは、そのタグを返す。別のコミットに同じ名前のタグがあれば、ここで失敗する。
       # 読むコミットは、Actions が入れる環境変数 GITHUB_SHA(push では github.sha と同じ)である。
+      # --no-install は、ランナーで Bun にパッケージを取りに行かせないため。tools/release/ は、パッケージを読まない。
       - id: plan
-        run: bun tools/release/main.ts
+        run: bun --no-install tools/release/main.ts
 
-      # リリースがなければ作る。タグは、このコミットに付ける。すでにあれば、何も変えない。
+  # リリースを作る。リポジトリのコードも、アクションも動かさない。ランナーに入っている gh だけを使う。
+  # 受け取ったタグとコミットは、gh に渡す前に、形を確かめ直す。
+  release:
+    needs: [check, plan]
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && !github.event.repository.fork
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
       - name: Create the release
         run: |
+          set -euo pipefail
+          if ! [[ $TAG =~ ^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]]; then
+            echo "The tag is not vX.Y.Z: $TAG" >&2
+            exit 1
+          fi
+          if ! [[ $SHA =~ ^[0-9a-f]{40}$ ]]; then
+            echo "The commit is not a full commit id: $SHA" >&2
+            exit 1
+          fi
+          # gh release create の --target は、タグがまだないときの、新しいタグの置き場所である。
+          # タグがすでにあれば、無視される。そのため、先にタグの指すコミットを確かめ、このコミットでなければ失敗する。
+          # タグだけがあって、リリースがない場合も、この確かめを通る。
+          if found=$(gh api "repos/$GH_REPO/commits/$TAG" --jq .sha 2>&1); then
+            if [[ $found != "$SHA" ]]; then
+              echo "The tag $TAG points at $found, not at $SHA." >&2
+              exit 1
+            fi
+          elif [[ $found != *"HTTP 404"* ]]; then
+            echo "Could not look up the tag $TAG: $found" >&2
+            exit 1
+          fi
           if gh release view "$TAG" > /dev/null 2>&1; then
             echo "The release $TAG already exists."
           else
@@ -107,5 +140,5 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
-          TAG: ${{ steps.plan.outputs.tag }}
+          TAG: ${{ needs.plan.outputs.tag }}
           SHA: ${{ github.sha }}

@@ -126,8 +126,6 @@ describe("runRelease", () => {
 
 describe("outputOf", () => {
   test("writes the plan as lines for GITHUB_OUTPUT", () => {
-    expect(outputOf({ tag: "v0.1.1", tagged: false })).toBe(
-      "tag=v0.1.1\ntagged=false\n",
-    );
+    expect(outputOf({ tag: "v0.1.1", tagged: false })).toBe("tag=v0.1.1\n");
   });
 });

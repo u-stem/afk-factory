@@ -45,10 +45,10 @@ export async function runRelease(
 }
 
 /**
- * 計画を、ワークフローの `GITHUB_OUTPUT` に書く行にする。
+ * 計画を、ワークフローの `GITHUB_OUTPUT` に書く行にする。ワークフローが読むのは、タグの名前だけである。
  *
  * @param plan 決めた計画。
  */
 export function outputOf(plan: ReleasePlan): string {
-  return `tag=${plan.tag}\ntagged=${plan.tagged}\n`;
+  return `tag=${plan.tag}\n`;
 }
