@@ -1,11 +1,12 @@
 /**
- * 作業項目の追加のダイアログの、キーボードの操作と、送らない入力の扱いを確かめる。
+ * 作業項目の追加のダイアログの、キーボードの操作と、送らない入力の扱いと、足す前の確かめの答えを確かめる。
  *
  * 追加は送らない。サーバーの状態を変えないので、共有のサーバーで流せる。
  * 決まりの SSOT は docs/ui/principles.md の「ダイアログ」と「下書きと破棄」にある。
  */
 
 import { expect, test } from "@e2e/fixtures";
+import { READINESS_MISSING_TEXTS } from "@tools/fakes/fake-claude";
 
 import { openScreen } from "./screen";
 
@@ -78,4 +79,19 @@ test("a typed title is kept as a draft after the dialog is closed and the page r
   await expect(dialog.getByRole("textbox", { name: "タイトル" })).toHaveValue(
     "下書きのタイトル",
   );
+});
+
+// 確かめは、項目を保存しない。確かめの答えは、偽の claude が作る。
+test("the readiness check shows what the fake claude found missing", async ({
+  page,
+}) => {
+  await page.getByRole("button", { name: "項目を追加" }).press("Enter");
+  const dialog = page.getByRole("dialog", { name: "作業項目を追加" });
+  await dialog
+    .getByRole("textbox", { name: "タイトル" })
+    .fill("検索を速くする");
+
+  await dialog.getByRole("button", { name: "不足を確かめる" }).click();
+
+  await expect(dialog.getByText(READINESS_MISSING_TEXTS[0])).toBeVisible();
 });

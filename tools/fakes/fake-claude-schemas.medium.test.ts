@@ -1,0 +1,236 @@
+import { afterEach, beforeEach, describe, expect, test } from "bun:test";
+import {
+  existsSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+
+import { z } from "zod";
+
+import { preReviewPrompt } from "@/server/application/run-work-item-pre-review-prompts";
+import { entryRepliesPrompt } from "@/server/application/run-work-item-prompts";
+import { ENTRY_REPLIES_FORMAT } from "@/server/infrastructure/agent/entry-replies";
+import { PATTERN_ROUTING_FORMAT } from "@/server/infrastructure/agent/pattern-routing";
+import {
+  PR_TEXT_FORMAT,
+  SETUP_PR_TEXT_FORMAT,
+} from "@/server/infrastructure/agent/pr-text";
+import { READINESS_FORMAT } from "@/server/infrastructure/agent/readiness";
+import { DESIGN_FORMAT } from "@/server/infrastructure/design-format";
+import { INVESTIGATION_REPORT_FORMAT } from "@/server/infrastructure/investigation-report";
+import { REQUIREMENTS_FORMAT } from "@/server/infrastructure/requirements-format";
+import {
+  REVIEW_REPORT_FORMAT,
+  REVIEW_TRIAGE_FORMAT,
+} from "@/server/infrastructure/review-report";
+
+import { type Fakes, writeFakes } from "./fakes";
+
+// サーバーがエージェントに渡す、答えの形のすべてに、偽の claude がどう答えるかを確かめる。
+// 答える形は、サーバーの読み方が受ける答えを返す。答えない形は、2 で終わる。
+// 答えない形の一覧は、`docs/development/preview.md` の「偽の claude が答えないもの」と、同じでなければならない。
+// サーバーに形が増えると、「すべて」の数が合わなくなり、テストが落ちる。増えた形を、下の2つの表のどちらかに足す。
+
+const REPO_ROOT = join(import.meta.dir, "..", "..");
+
+// 偽の claude に流す、読むだけの `-p` の呼び出し。形を渡さなければ、作業の呼び出しになる。
+function claudeCall(
+  fakes: Fakes,
+  cwd: string,
+  prompt: string,
+  jsonSchema: string | null,
+) {
+  const mcpConfig = join(cwd, "mcp.json");
+  writeFileSync(mcpConfig, '{"mcpServers":{}}');
+  return Bun.spawn(
+    [
+      join(fakes.bin, "claude"),
+      "-p",
+      "--output-format",
+      "stream-json",
+      "--verbose",
+      "--permission-mode",
+      "dontAsk",
+      "--tools",
+      "Read",
+      "--mcp-config",
+      mcpConfig,
+      ...(jsonSchema === null ? [] : ["--json-schema", jsonSchema]),
+      "--",
+      prompt,
+    ],
+    { stdout: "pipe", stderr: "ignore", cwd },
+  );
+}
+
+const resultAnswer = z.object({ structured_output: z.unknown() });
+
+const REVIEW_FACTS = {
+  headSha: "a".repeat(40),
+  mode: "read_only",
+  executed: false,
+  stopReason: null,
+} as const;
+
+// 答える形。`accepts` は、サーバーの読み方が、答えを受けるか。
+const ANSWERED = [
+  {
+    name: "pull request text",
+    jsonSchema: PR_TEXT_FORMAT.jsonSchema,
+    prompt: "Write the pull request text.",
+    accepts: (value: unknown) => PR_TEXT_FORMAT.parse(value) !== undefined,
+  },
+  {
+    name: "replies to a change request",
+    jsonSchema: ENTRY_REPLIES_FORMAT.jsonSchema,
+    prompt: entryRepliesPrompt(1, false),
+    accepts: (value: unknown) =>
+      ENTRY_REPLIES_FORMAT.parse(value, 1) !== undefined,
+  },
+  {
+    name: "pull request body alone",
+    jsonSchema: ENTRY_REPLIES_FORMAT.prBodyJsonSchema,
+    prompt: "Write the pull request body.",
+    accepts: (value: unknown) =>
+      ENTRY_REPLIES_FORMAT.parsePrBody(value) !== undefined,
+  },
+  {
+    name: "review report",
+    jsonSchema: REVIEW_REPORT_FORMAT.jsonSchema,
+    prompt: "Report the review.",
+    accepts: (value: unknown) =>
+      REVIEW_REPORT_FORMAT.parse(value, REVIEW_FACTS) !== undefined,
+  },
+  {
+    name: "review triage",
+    jsonSchema: REVIEW_TRIAGE_FORMAT.jsonSchema,
+    prompt: "Judge whether to run the code.",
+    accepts: (value: unknown) =>
+      REVIEW_TRIAGE_FORMAT.parse(value) !== undefined,
+  },
+  {
+    name: "readiness",
+    jsonSchema: READINESS_FORMAT.jsonSchema,
+    prompt: "Check the work item.",
+    accepts: (value: unknown) => READINESS_FORMAT.parse(value) !== undefined,
+  },
+];
+
+// 答えない形。`label` は、`docs/development/preview.md` に書く名前。
+const UNANSWERED = [
+  { label: "要件の文書", jsonSchema: REQUIREMENTS_FORMAT.jsonSchema },
+  { label: "設計の文書", jsonSchema: DESIGN_FORMAT.jsonSchema },
+  { label: "調査の報告", jsonSchema: INVESTIGATION_REPORT_FORMAT.jsonSchema },
+  { label: "初期設定の PR の文", jsonSchema: SETUP_PR_TEXT_FORMAT.jsonSchema },
+  {
+    label: "着手の前の、パターンの判断",
+    jsonSchema: PATTERN_ROUTING_FORMAT.jsonSchema,
+  },
+];
+
+// サーバーのコードが、答えの形を作る呼び出し(`toAgentJsonSchema`)の数。定義と、テストは数えない。
+async function countServerSchemas(): Promise<number> {
+  let count = 0;
+  for await (const path of new Bun.Glob("src/server/**/*.ts").scan({
+    cwd: REPO_ROOT,
+  })) {
+    if (path.endsWith(".test.ts") || path.endsWith(".test-support.ts"))
+      continue;
+    const source = readFileSync(join(REPO_ROOT, path), "utf8");
+    count += source.match(/(?<!function )toAgentJsonSchema\(/g)?.length ?? 0;
+  }
+  return count;
+}
+
+// 文書の「偽の claude が答えないもの」の、最初の箇条書きの子の一覧。
+function documentedUnanswered(): string[] {
+  const document = readFileSync(
+    join(REPO_ROOT, "docs/development/preview.md"),
+    "utf8",
+  );
+  const section = document
+    .split("\n## ")
+    .find((part) => part.startsWith("偽の claude が答えないもの\n"));
+  if (section === undefined) throw new Error("The section is missing");
+  const lines = section.split("\n");
+  const start = lines.findIndex((line) => line.startsWith("- "));
+  const names: string[] = [];
+  for (const line of lines.slice(start + 1)) {
+    const name = /^ {2}- (.+)$/.exec(line)?.[1];
+    if (name === undefined) break;
+    names.push(name);
+  }
+  return names;
+}
+
+let root: string;
+let fakes: Fakes;
+
+beforeEach(async () => {
+  root = mkdtempSync(join(tmpdir(), "fake-claude-schemas-"));
+  const git = Bun.which("git");
+  if (git === null) throw new Error("git is not on the PATH");
+  fakes = await writeFakes(join(root, "fakes"), git);
+});
+
+afterEach(() => {
+  rmSync(root, { recursive: true, force: true });
+});
+
+describe("the answers of the fake claude to every shape that the server passes", () => {
+  test.each(ANSWERED)(
+    "answers the $name in a shape that the server accepts",
+    async ({ jsonSchema, prompt, accepts }) => {
+      const child = claudeCall(fakes, root, prompt, jsonSchema);
+      const lines = (await new Response(child.stdout).text())
+        .split("\n")
+        .filter((line) => line !== "");
+      const result = resultAnswer.parse(JSON.parse(lines.at(-1) ?? ""));
+
+      expect(accepts(result.structured_output)).toBe(true);
+    },
+  );
+
+  test.each(UNANSWERED)(
+    "exits with 2 for the shape of $label",
+    async ({ jsonSchema }) => {
+      const child = claudeCall(fakes, root, "Answer.", jsonSchema);
+
+      expect(await child.exited).toBe(2);
+    },
+  );
+
+  test("has every shape that the server passes in one of the two tables", async () => {
+    expect(await countServerSchemas()).toBe(
+      ANSWERED.length + UNANSWERED.length,
+    );
+  });
+
+  test("lists the shapes that it does not answer in the preview document", () => {
+    expect(documentedUnanswered().toSorted()).toEqual(
+      UNANSWERED.map((entry) => entry.label).toSorted(),
+    );
+  });
+});
+
+describe("the read of the change before a pull request", () => {
+  test("makes no commit", async () => {
+    writeFileSync(join(root, "fake-agent.json"), '{"mode":"commit"}\n');
+    const prompt = preReviewPrompt(
+      {
+        item: { title: "Show the stock", description: "Details" },
+        patchPath: "/work/change.patch",
+        headSha: "a".repeat(40),
+      },
+      () => "n1",
+    );
+    const child = claudeCall(fakes, root, prompt, null);
+    await new Response(child.stdout).text();
+
+    expect(existsSync(join(root, "fake-changes"))).toBe(false);
+  });
+});
