@@ -303,8 +303,9 @@ const PURGE_INTERVAL_MS = 24 * 60 * 60 * 1000;
 const RUNNER_SLOT = Symbol.for("afk-factory.runner");
 
 // 動いている実行の流れの集まりを、ここに置く。
-// 評価し直すと、前の評価の流れは止める合図を受けるが、止められない手順を終えるまで動き続ける。
-// 集まりを残して、新しい評価の `hasActive` が、その流れの終わるまで true を返し、同じ worktree への再開を控えられるようにする。
+// 評価し直すと、前の評価の `registry.stopAll()` が、登録した子のプロセスをすべて SIGKILL で止める。起動した子のプロセスは、止まる。
+// 止まらないのは、前の評価の流れ自身である。流れは、同じプロセスの中で、止める合図と子の失敗を受けて抜けるまで、動き続ける。
+// 集まりを残して、新しい評価の `hasActive` が、その流れが抜けるまで true を返し、同じ worktree への再開を控えられるようにする。
 const RUN_FLOWS_SLOT = Symbol.for("afk-factory.run-flows");
 
 // 終わりの合図を受ける関数を、もう置いたかの印。評価し直すたびに足すと、同じ合図を何度も受けるため。
@@ -1404,6 +1405,7 @@ const listRepositorySetups = createListRepositorySetups({
 const stopResumes = createStopResumes({
   runs: runRepository,
   settings: settingsRepository,
+  blocks,
   clock: systemClock,
 });
 const apiUseCases: ApiUseCases = {

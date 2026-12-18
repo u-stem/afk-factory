@@ -7,6 +7,7 @@ import type {
   RunRepository,
 } from "@/server/application/ports/run-repository";
 import type { WorkItemRepository } from "@/server/application/ports/work-item-repository";
+import type { StartBlocks } from "@/server/application/start-blocks";
 import {
   GATE_DOCUMENT_NAMES,
   GATE_DOCUMENTS,
@@ -132,12 +133,16 @@ export type StopResumes = () => ReadonlyMap<string, StopResumeState>;
  * 画面と CLI と MCP が、利用者に再開を求めずに自動で再開すると伝えるか、自動では再開しなかったと伝えるかを決めるのに使う(`stopResumeOf`)。
  * 読むたびに、一時停止の実行と、自動進行の設定と、今の時刻を読み直す。
  *
- * @param deps 実行と設定の保存先と、時計。
+ * 着手できない印(`blocks`)のある項目は、含めない(`none` と同じ)。着手は、印が外れるまで、その項目を再開しない(`stay-awake.ts` と同じ)。
+ * ファクトリーは、諦めたのではなく、条件が解けるのを待っている。理由は、印の文が、行と知らせの帯で、先に伝える。
+ *
+ * @param deps 実行と設定の保存先と、着手できない印と、時計。
  * @returns 呼ぶたびに、`will_resume` か `gave_up` の実行を、その ID から引ける形で返す関数。
  */
 export function createStopResumes(deps: {
   readonly runs: Pick<RunRepository, "listPaused">;
   readonly settings: Pick<FactorySettingsRepository, "get">;
+  readonly blocks: Pick<StartBlocks, "reasonOf">;
   readonly clock: Clock;
 }): StopResumes {
   return () => {
@@ -145,6 +150,7 @@ export function createStopResumes(deps: {
     const now = deps.clock.now();
     return new Map(
       deps.runs.listPaused().flatMap((run) => {
+        if (deps.blocks.reasonOf(run.workItemId) !== undefined) return [];
         const state = stopResumeOf(run, autoRun, now);
         return state === "none" ? [] : [[run.id, state] as const];
       }),

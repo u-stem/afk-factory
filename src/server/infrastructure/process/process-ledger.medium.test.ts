@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import {
+  chmodSync,
   existsSync,
   mkdtempSync,
   readdirSync,
@@ -10,10 +11,11 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
+import { waitForPid } from "@/server/infrastructure/process/pid-file";
 import {
   createProcessLedger,
-  readStartTimes,
-  readStartTimesAsync,
+  readProcessTable,
+  readProcessTableAsync,
 } from "@/server/infrastructure/process/process-ledger";
 import { createProcessRegistry } from "@/server/infrastructure/process/process-registry";
 import {
@@ -81,65 +83,228 @@ async function exitsWithin(
   );
 }
 
-describe("readStartTimes", () => {
-  test("reads the start time of a running process", () => {
-    expect(readStartTimes([process.pid])?.get(process.pid)).toMatch(
-      /^[A-Z][a-z]{2} [A-Z][a-z]{2} +\d+ \d\d:\d\d:\d\d \d{4}$/,
-    );
+// 偽の `ps`。`PATH` の先頭に置いて、呼び出しが失敗したときの姿を作る。
+function fakePs(script: string): void {
+  const path = join(folder, "ps");
+  writeFileSync(path, `#!/bin/sh\n${script}\n`);
+  chmodSync(path, 0o755);
+}
+
+// 偽の `ps` だけを `PATH` に置く間、`body` を動かす。
+async function withPath(body: () => Promise<void> | void): Promise<void> {
+  const path = process.env["PATH"];
+  process.env["PATH"] = folder;
+  try {
+    await body();
+  } finally {
+    if (path === undefined) delete process.env["PATH"];
+    else process.env["PATH"] = path;
+  }
+}
+
+describe("readProcessTable", () => {
+  test("reads the start time of the server in the format of ps", () => {
+    expect(
+      readProcessTable(process.pid)?.find((info) => info.pid === process.pid)
+        ?.startedAt,
+    ).toMatch(/^[A-Z][a-z]{2} [A-Z][a-z]{2} +\d+ \d\d:\d\d:\d\d \d{4}$/);
+  });
+
+  test("reads the process group of a child that leads its own group", () => {
+    const child = sleeper();
+
+    expect(
+      readProcessTable(process.pid)?.find((info) => info.pid === child.pid)
+        ?.pgid,
+    ).toBe(child.pid);
   });
 
   test("reads the same text every time for the same process", () => {
-    expect(readStartTimes([process.pid])?.get(process.pid)).toBe(
-      readStartTimes([process.pid])?.get(process.pid),
-    );
+    const startedAt = () =>
+      readProcessTable(process.pid)?.find((info) => info.pid === process.pid)
+        ?.startedAt;
+
+    expect(startedAt()).toBe(startedAt());
   });
 
-  test("leaves out a pid that is not running, and reads the others in one call", async () => {
-    const times = readStartTimes([process.pid, await deadPid()]);
+  test("leaves out a pid that is not running", async () => {
+    const gone = await deadPid();
 
-    expect([...(times?.keys() ?? [])]).toEqual([process.pid]);
-  });
-
-  test("tells that it could not ask when ps is not found", () => {
-    const path = process.env["PATH"];
-    process.env["PATH"] = folder;
-    try {
-      expect(readStartTimes([process.pid])).toBeUndefined();
-    } finally {
-      if (path === undefined) delete process.env["PATH"];
-      else process.env["PATH"] = path;
-    }
-  });
-
-  test("reads nothing for no pids", () => {
-    expect(readStartTimes([])?.size).toBe(0);
-  });
-});
-
-describe("readStartTimesAsync", () => {
-  test("reads the same text as the synchronous read", async () => {
-    expect(await readStartTimesAsync([process.pid])).toEqual(
-      readStartTimes([process.pid]),
-    );
-  });
-
-  test("reads nothing for no pids", async () => {
-    expect((await readStartTimesAsync([]))?.size).toBe(0);
+    expect(
+      readProcessTable(process.pid)?.some((info) => info.pid === gone),
+    ).toBe(false);
   });
 
   test("tells that it could not ask when ps is not found", async () => {
-    const path = process.env["PATH"];
-    process.env["PATH"] = folder;
-    try {
-      expect(await readStartTimesAsync([process.pid])).toBeUndefined();
-    } finally {
-      if (path === undefined) delete process.env["PATH"];
-      else process.env["PATH"] = path;
-    }
+    await withPath(() => {
+      expect(readProcessTable(process.pid)).toBeUndefined();
+    });
+  });
+
+  test("tells that it could not ask when ps exits with an error", async () => {
+    fakePs(
+      `echo "  ${process.pid}  ${process.pid} Mon Jan  1 00:00:00 2001"; exit 1`,
+    );
+
+    await withPath(() => {
+      expect(readProcessTable(process.pid)).toBeUndefined();
+    });
+  });
+
+  test("tells that it could not ask when ps prints nothing", async () => {
+    fakePs("exit 0");
+
+    await withPath(() => {
+      expect(readProcessTable(process.pid)).toBeUndefined();
+    });
+  });
+
+  test("tells that it could not ask when the server itself is not in the output", async () => {
+    fakePs('echo "    1     1 Mon Jan  1 00:00:00 2001"');
+
+    await withPath(() => {
+      expect(readProcessTable(process.pid)).toBeUndefined();
+    });
   });
 });
 
+describe("readProcessTableAsync", () => {
+  test("reads the server and a child as the synchronous read does", async () => {
+    const child = sleeper();
+    const fromAsync = await readProcessTableAsync(process.pid);
+    const sync = readProcessTable(process.pid);
+
+    expect(
+      [child.pid, process.pid].map((pid) =>
+        fromAsync?.find((i) => i.pid === pid),
+      ),
+    ).toEqual(
+      [child.pid, process.pid].map((pid) => sync?.find((i) => i.pid === pid)),
+    );
+  });
+
+  test("tells that it could not ask when ps is not found", async () => {
+    await withPath(async () => {
+      expect(await readProcessTableAsync(process.pid)).toBeUndefined();
+    });
+  });
+
+  test("tells that it could not ask when ps exits with an error", async () => {
+    fakePs(
+      `echo "  ${process.pid}  ${process.pid} Mon Jan  1 00:00:00 2001"; exit 1`,
+    );
+
+    await withPath(async () => {
+      expect(await readProcessTableAsync(process.pid)).toBeUndefined();
+    });
+  });
+
+  test("tells that it could not ask when ps prints nothing", async () => {
+    fakePs("exit 0");
+
+    await withPath(async () => {
+      expect(await readProcessTableAsync(process.pid)).toBeUndefined();
+    });
+  });
+});
+
+// 長が先に終わって、子孫だけが同じプロセスグループに残る姿。
+// 長の `sh` は、眠る孫を背景で起動して、その pid を書き、`release` が合図のファイルを作るまで待ってから終わる。孫は、長と同じプロセスグループに残る。
+async function leaderWithOrphan() {
+  const pidFile = join(folder, "orphan.pid");
+  const leader = startCommand(
+    [
+      "sh",
+      "-c",
+      `sleep 60 & echo $! > "${pidFile}"; while [ ! -e "${folder}/go" ]; do sleep 0.05; done`,
+    ],
+    { cwd: folder, env: ENV },
+  );
+  if (leader === undefined) throw new Error("sh did not start");
+  started.push(leader);
+  const orphan = await waitForPid(pidFile);
+  const release = () => writeFileSync(join(folder, "go"), "");
+  return { leader, orphan, release };
+}
+
+// プロセスが、最長 `waitMs` ミリ秒のうちに消えるか。孤児は親に回収されるまで、少しの間、残る。
+async function disappearsWithin(pid: number, waitMs: number): Promise<boolean> {
+  const giveUpAt = Date.now() + waitMs;
+  for (;;) {
+    try {
+      process.kill(pid, 0);
+    } catch {
+      return true;
+    }
+    if (Date.now() >= giveUpAt) return false;
+    await Bun.sleep(20);
+  }
+}
+
 describe("createProcessLedger", () => {
+  test("stops a child of the previous evaluation of this very server", async () => {
+    // 評価し直したサーバーは、同じ pid と起動時刻を持つ。前の評価の記録も、自分の記録として止める。
+    const child = sleeper();
+    await record(createProcessLedger({ dir, self: process.pid }), child.pid);
+
+    createProcessLedger({ dir, self: process.pid }).reap();
+
+    expect(await exitsWithin(child, 3000)).toBe(true);
+  });
+
+  test("stops the members of a group whose leader already ended", async () => {
+    const { leader, orphan, release } = await leaderWithOrphan();
+    await record(createProcessLedger({ dir }), leader.pid);
+    release();
+    await leader.exited;
+
+    createProcessLedger({ dir }).reap();
+
+    expect(await disappearsWithin(orphan, 3000)).toBe(true);
+  });
+
+  test("counts a group that only has members left", async () => {
+    const { leader, release } = await leaderWithOrphan();
+    await record(createProcessLedger({ dir }), leader.pid);
+    release();
+    await leader.exited;
+
+    expect(createProcessLedger({ dir }).reap()).toBe(1);
+  });
+
+  test("deletes the record of a group whose leader ended and that has no members", async () => {
+    const child = sleeper();
+    await record(createProcessLedger({ dir }), child.pid);
+    killProcessGroup(child.pid);
+    await child.exited;
+    const stopped: number[] = [];
+
+    createProcessLedger({
+      dir,
+      killGroup: (pgid) => stopped.push(pgid),
+    }).reap();
+
+    expect([stopped, readdirSync(dir)]).toEqual([[], []]);
+  });
+
+  test("stops nothing when the leader pid was reused, though its group has members", async () => {
+    const { leader, orphan } = await leaderWithOrphan();
+    // 長の pid を、別のプロセスが使い回した姿。起動時刻が違う。
+    mkdirIfMissing(dir);
+    writeFileSync(
+      join(dir, `${leader.pid}.json`),
+      JSON.stringify({
+        pid: leader.pid,
+        startedAt: "Mon Jan  1 00:00:00 2001",
+        owner: { pid: await deadPid(), startedAt: "Mon Jan  1 00:00:00 2001" },
+      }),
+    );
+
+    createProcessLedger({ dir }).reap();
+
+    expect(await disappearsWithin(orphan, 300)).toBe(false);
+  });
+
   test("stops a child that survived the death of the server", async () => {
     const child = sleeper();
     await record(createProcessLedger({ dir }), child.pid);
@@ -257,7 +422,9 @@ describe("createProcessLedger", () => {
   test("never stops the process group of the server itself", async () => {
     const gone = await deadPid();
     mkdirIfMissing(dir);
-    const own = readStartTimes([process.pid])?.get(process.pid) ?? "";
+    const own =
+      readProcessTable(process.pid)?.find((info) => info.pid === process.pid)
+        ?.startedAt ?? "";
     writeFileSync(
       join(dir, `${process.pid}.json`),
       JSON.stringify({
@@ -314,44 +481,26 @@ describe("createProcessLedger", () => {
     expect(createProcessLedger({ dir }).reap()).toBe(0);
   });
 
-  test("keeps the records when the start time cannot be read", async () => {
+  test("keeps the records when ps cannot be read", async () => {
     const child = sleeper();
     await record(createProcessLedger({ dir }), child.pid);
 
-    createProcessLedger({ dir, startTimes: () => undefined }).reap();
+    createProcessLedger({ dir, processes: () => undefined }).reap();
 
     expect(readdirSync(dir)).toEqual([`${child.pid}.json`]);
   });
 
-  test("records nothing when the start time cannot be read", async () => {
+  test("records nothing when ps cannot be read", async () => {
     const child = sleeper();
 
     const ledger = createProcessLedger({
       dir,
-      startTimesAsync: async () => undefined,
+      processesAsync: async () => undefined,
     });
     ledger.record(child.pid);
     await ledger.settled();
 
     expect(existsSync(dir)).toBe(false);
-  });
-
-  test("reads the start time of the server only once", async () => {
-    const asked: (readonly number[])[] = [];
-    const ledger = createProcessLedger({
-      dir,
-      startTimesAsync: async (pids) => {
-        asked.push(pids);
-        return new Map(pids.map((pid) => [pid, "T"] as const));
-      },
-    });
-
-    ledger.record(11);
-    await ledger.settled();
-    ledger.record(12);
-    await ledger.settled();
-
-    expect(asked).toEqual([[11, process.pid], [12]]);
   });
 
   test("does not write a record that was forgotten while the start time was read", async () => {

@@ -297,16 +297,27 @@ describe("stopResumeOf", () => {
 });
 
 describe("createStopResumes", () => {
-  const readWith = (autoRun: boolean, now: Date = NOW) =>
+  const readWith = (
+    autoRun: boolean,
+    now: Date = NOW,
+    blocked: readonly string[] = [],
+  ) =>
     createStopResumes({
       runs: {
         listPaused: () => [
           stopped(0),
-          { ...stopped(MAX_AUTO_RESUMES_AFTER_STOP), id: "run-spent" },
+          {
+            ...stopped(MAX_AUTO_RESUMES_AFTER_STOP),
+            id: "run-spent",
+            workItemId: "item-spent",
+          },
           { ...pausedRun("run-user", "item-user") },
         ],
       },
       settings: { get: () => ({ ...DEFAULT_FACTORY_SETTINGS, autoRun }) },
+      blocks: {
+        reasonOf: (id) => (blocked.includes(id) ? "missing_config" : undefined),
+      },
       clock: { now: () => now },
     })();
 
@@ -319,6 +330,12 @@ describe("createStopResumes", () => {
 
   test("names none while auto run is off", () => {
     expect([...readWith(false)]).toEqual([]);
+  });
+
+  test("leaves out a run whose item carries a start block, which the factory waits on", () => {
+    expect([...readWith(true, NOW, ["item-s"])]).toEqual([
+      ["run-spent", "gave_up"],
+    ]);
   });
 
   test("reads the clock when it is asked", () => {

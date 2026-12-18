@@ -184,7 +184,7 @@ export function createListWorkItems(deps: {
           issueChanged: changedItemIds.has(item.id),
           postMergeProblem: problems.get(item.id) ?? null,
           inputState: inputStateOf(item, queuedInputItemIds, unansweredItemIds),
-          stopResume: (run !== null && resuming.get(run.id)) || "none",
+          stopResume: run === null ? "none" : (resuming.get(run.id) ?? "none"),
           findingFixWait:
             item.kind === "review"
               ? deps.findingFixes.waitOf({

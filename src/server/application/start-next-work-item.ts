@@ -710,14 +710,16 @@ function resumeCandidate(
     const target = resumeTarget(deps, run);
     return !recentlyBlocked(deps, memory, target, NO_REPOSITORIES);
   });
+  // 1回の決めは、1つの時刻で行う。
+  const now = deps.clock.now();
   const id = nextResume(
     eligible.map((run) => ({
       runId: run.id,
       requestedAtMs: run.resumeRequestedAt?.getTime() ?? null,
-      autoResumeAtMs: autoResumeReadyAtMs(run, deps.clock.now()),
+      autoResumeAtMs: autoResumeReadyAtMs(run, now),
     })),
     settings.autoRun,
-    deps.clock.now().getTime(),
+    now.getTime(),
   );
   return eligible.find((run) => run.id === id);
 }

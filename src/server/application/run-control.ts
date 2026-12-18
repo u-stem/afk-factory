@@ -89,8 +89,9 @@ function isRunFlows(value: unknown): value is RunFlows {
  * 実行の流れの集まりを、`holder` の `slot` から読む。なければ作って置く。
  *
  * `bun --hot` は `main.ts` を評価し直すが、`globalThis` は残る。評価ごとに `RunControl` を作り直しても、
- * 前の評価の流れが、止める合図の後も、止められない手順を終えるまで動き続けることを、新しい評価が見られるようにする。
- * 新しい評価の `hasActive` が、その流れの終わるまで true を返し、同じ worktree への再開を控える。
+ * 前の評価の流れが、止める合図の後も、同じプロセスの中で抜けるまで動き続けることを、新しい評価が見られるようにする。
+ * 前の評価の子のプロセスは、その評価の登録(`ProcessRegistry`)が止めるので、ここが守るのは、子ではなく、流れ自身が worktree に触れる間である。
+ * 新しい評価の `hasActive` が、その流れが抜けるまで true を返し、同じ worktree への再開を控える。
  *
  * @param holder 集まりを置く場所。サーバーは `globalThis` を渡す。
  * @param slot 置く場所の鍵。
