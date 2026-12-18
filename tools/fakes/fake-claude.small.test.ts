@@ -6,9 +6,14 @@ import {
   implementPrompt,
   revisionPrompt,
 } from "@/server/application/run-work-item-prompts";
+import { readinessPrompt } from "@/server/application/work-item-readiness-prompts";
 import { claudeArgs } from "@/server/infrastructure/agent/claude-runner";
 import { ENTRY_REPLIES_FORMAT } from "@/server/infrastructure/agent/entry-replies";
-import { PR_TEXT_FORMAT } from "@/server/infrastructure/agent/pr-text";
+import {
+  PR_TEXT_FORMAT,
+  SETUP_PR_TEXT_FORMAT,
+} from "@/server/infrastructure/agent/pr-text";
+import { READINESS_FORMAT } from "@/server/infrastructure/agent/readiness";
 
 import { agentRequest } from "./agent-request-fixtures";
 import {
@@ -20,6 +25,8 @@ import {
   FAKE_DEFAULT_MODEL,
   initEvent,
   isEntryRepliesSchema,
+  isPrTextSchema,
+  isReadinessSchema,
   isRevisionPrompt,
   modelNameOf,
   modelUsageOf,
@@ -27,10 +34,13 @@ import {
   parseClaudeArgs,
   prText,
   rateLimitEvent,
+  READINESS_MISSING_TEXTS,
+  readinessOutput,
   replyKindOf,
   resultEvent,
   revisionEntries,
   workFlavorOf,
+  workItemDescription,
   workItemTitle,
 } from "./fake-claude";
 import { CHECKS_REPEAT } from "./stop-fixtures";
@@ -786,5 +796,79 @@ describe("nextSession and the reply kinds", () => {
     });
 
     expect(session.replyKinds).toBeUndefined();
+  });
+});
+
+function readinessPromptOf(description: string): string {
+  return readinessPrompt(
+    { title: "検索を速くする", description, kind: "feature", product: null },
+    () => "n1",
+  );
+}
+
+describe("isReadinessSchema", () => {
+  test("recognizes the shape of the readiness answer", () => {
+    expect(isReadinessSchema(READINESS_FORMAT.jsonSchema)).toBe(true);
+  });
+
+  test("tells the shape of the pull request text apart", () => {
+    expect(isReadinessSchema(PR_TEXT_FORMAT.jsonSchema)).toBe(false);
+  });
+});
+
+describe("isPrTextSchema", () => {
+  test("recognizes the shape of the pull request text", () => {
+    expect(isPrTextSchema(PR_TEXT_FORMAT.jsonSchema)).toBe(true);
+  });
+
+  test("tells the shape of the setup pull request text apart", () => {
+    expect(isPrTextSchema(SETUP_PR_TEXT_FORMAT.jsonSchema)).toBe(false);
+  });
+
+  test("tells the shape of the readiness answer apart", () => {
+    expect(isPrTextSchema(READINESS_FORMAT.jsonSchema)).toBe(false);
+  });
+
+  test("does not take an unknown shape for the pull request text", () => {
+    expect(isPrTextSchema('{"properties":{"foo":{"type":"string"}}}')).toBe(
+      false,
+    );
+  });
+});
+
+describe("workItemDescription", () => {
+  test("takes the fenced description", () => {
+    expect(workItemDescription(readinessPromptOf("遅い。"))).toBe("遅い。");
+  });
+
+  test("takes an empty description as an empty text", () => {
+    expect(workItemDescription(readinessPromptOf(""))).toBe("");
+  });
+
+  test("returns null when the prompt has no description block", () => {
+    expect(workItemDescription("Fix the checks.")).toBeNull();
+  });
+});
+
+describe("readinessOutput", () => {
+  test("answers that nothing is missing for an item with a description", () => {
+    expect(
+      READINESS_FORMAT.parse(readinessOutput(readinessPromptOf("遅い。"))),
+    ).toEqual([]);
+  });
+
+  test.each([
+    ["an empty description", ""],
+    ["a description of spaces", "  \n "],
+  ])("lists what is missing for %s", (_case, description) => {
+    expect(
+      READINESS_FORMAT.parse(readinessOutput(readinessPromptOf(description))),
+    ).toEqual([...READINESS_MISSING_TEXTS]);
+  });
+
+  test("answers that nothing is missing when the prompt has no description block", () => {
+    expect(READINESS_FORMAT.parse(readinessOutput("Fix the checks."))).toEqual(
+      [],
+    );
   });
 });
