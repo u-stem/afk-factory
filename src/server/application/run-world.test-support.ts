@@ -191,7 +191,7 @@ export function createRunWorld(db: AppDatabase, options: RunWorldOptions) {
     approved: false,
     autoMerge: false,
   });
-  let nextRunId = 0;
+  let nextId = 0;
   const runWorkItem = createRunWorkItem({
     ...base,
     runs,
@@ -272,13 +272,13 @@ export function createRunWorld(db: AppDatabase, options: RunWorldOptions) {
         ? { kind: "present" as const, config: CONFIG }
         : { kind: "missing" as const },
     cleanups: { schedule: () => undefined, take: () => undefined },
-    ids: { generate: () => `id-${(nextRunId += 1)}` },
+    ids: { generate: () => `id-${(nextId += 1)}` },
     wait: async () => undefined,
     ...options.deps,
   });
   // 始めた実行の約束を控える。着手の確かめは、実行を待たずに返るため。
   const pending: Promise<void>[] = [];
-  let nextId = 0;
+  let nextRunId = 0;
   const startNext = createStartNextWorkItem({
     settings: { get: () => settings },
     runs,
@@ -329,8 +329,8 @@ export function createRunWorld(db: AppDatabase, options: RunWorldOptions) {
     clock: { now: options.now },
     ids: {
       generate: () => {
-        nextId += 1;
-        return `run-new-${nextId}`;
+        nextRunId += 1;
+        return `run-new-${nextRunId}`;
       },
     },
     control,
