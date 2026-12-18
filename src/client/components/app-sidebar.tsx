@@ -23,6 +23,7 @@ import {
   useRef,
 } from "react";
 
+import { BrandLabel } from "@/client/components/brand-label";
 import { LogoMark } from "@/client/components/logo-mark";
 import { ProductMark } from "@/client/components/product-mark";
 import { Shortcut } from "@/client/components/shortcut";
@@ -162,8 +163,13 @@ function LogoTile({ invisible = false }: { invisible?: boolean }) {
  * 畳んだときは、リンクを押せなくし(`inert`)、同じ位置にロゴの「開く」ボタンを重ねる。
  * リンクを外さないのは、アプリの名前を、ほかの項目の文字と同じ動きで消すため。
  * そのときリンクのロゴは見えなくし、ロゴを1つだけにする。「開く」のアイコンに替えたときに、下のロゴが透けないようにするため。
+ *
+ * 動いているサーバーの版(`serverVersion`)は、アプリの名前の下の1行として、リンクの中身に入れる(`BrandLabel`)。
+ * 行のどこを押してもホームへ移り、畳むときは名前と一緒に消える。
+ *
+ * @param serverVersion 版の文字(`serverVersionText`)。出すものがなければ null。
  */
-function Brand() {
+function Brand({ serverVersion }: { serverVersion: string | null }) {
   const stayOnList = useStayOnList("");
   const { state, isMobile } = useSidebar();
   const reduceMotion = usePrefersReducedMotion();
@@ -217,7 +223,7 @@ function Brand() {
           >
             <LogoTile invisible={collapsed} />
             <SidebarLabel>
-              <span className="font-semibold tracking-tight">AFK Factory</span>
+              <BrandLabel serverVersion={serverVersion} />
             </SidebarLabel>
           </MotionLink>
         </SidebarMenuButton>
@@ -652,6 +658,7 @@ function ProductsSection({
  *   同じ画面のまま引き出しを閉じ終えたら、ここへフォーカスを戻す。
  * @param products ルートの loader が読んだ、生きているプロダクトの一覧。
  * @param autoRunSwitch フッターの先頭に置く、「自動進行」の入切の行。
+ * @param serverVersion 上端の行に出す、動いているサーバーの版の文字(`serverVersionText`)。出すものがなければ null。
  * @param onAddProduct プロダクトを追加するダイアログを開く関数。
  * @param onRetryProducts 一覧を一度も読めなかったときに、読み直す関数。
  */
@@ -659,12 +666,14 @@ export function AppSidebar({
   drawerTrigger,
   products,
   autoRunSwitch,
+  serverVersion,
   onAddProduct,
   onRetryProducts,
 }: {
   drawerTrigger: RefObject<HTMLButtonElement | null>;
   products: SidebarProducts;
   autoRunSwitch: ReactNode;
+  serverVersion: string | null;
   onAddProduct: () => void;
   onRetryProducts: () => void;
 }) {
@@ -714,7 +723,7 @@ export function AppSidebar({
       >
         <SidebarHeader>
           <Reveal>
-            <Brand />
+            <Brand serverVersion={serverVersion} />
           </Reveal>
           <Reveal>
             <CommandPaletteButton />

@@ -109,7 +109,7 @@
     - `package.json` の版は、リリースで変わらないので、動いているコードより古いことがある
     - MCP の仕様が `X.Y.Z` の形を求めるため、タグがないときも、コミットでなく、この版を載せる
   - `afkctl version`（`afkctl --version` と `-V` は、サーバーを呼ばない）
-  - 設定の画面の隅（[settings.md](../ui/settings.md) の「サーバーの版」）
+  - サイドバーの上端（[sidebar.md](../ui/sidebar.md) の「サーバーの版」）
 
 ## `afkctl` が出す版
 

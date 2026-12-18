@@ -48,6 +48,7 @@ import {
 import { subscribeNavigationStart } from "@/client/lib/navigation-start";
 import { productPageId } from "@/client/lib/product-page";
 import { readSidebarOpen } from "@/client/lib/sidebar-state";
+import { serverVersionText } from "@/shared/version-text";
 
 // ルートの loader が読む、プロダクトの一覧とファクトリーの状態を引く口。
 // router.tsx が AppShell を import しているので、ここから rootRoute を import すると循環になる。ID で引く。
@@ -200,6 +201,9 @@ export function AppShell() {
               products={products}
               autoRunSwitch={
                 <AutoRunSwitch factory={factory} autoRun={autoRun} />
+              }
+              serverVersion={
+                factory === null ? null : serverVersionText(factory.version)
               }
               onAddProduct={addProduct}
               onRetryProducts={retryProducts}

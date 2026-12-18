@@ -98,7 +98,6 @@ import {
 } from "@/client/lib/list-tabs";
 import { parseSettingsRepository } from "@/client/lib/product-settings-path";
 import { createSourceStale, markStale } from "@/client/lib/stale-data";
-import { serverVersionLabel } from "@/shared/version-text";
 import { sectionFactory } from "@/shared/work-item-sections";
 
 // ルートの部品の中では、loader のデータを読むフックに `<typeof router>` を必ず渡す。
@@ -699,13 +698,8 @@ function SettingsRoute() {
     undefined;
   const onMcp =
     useMatch({ from: settingsMcpRoute.id, shouldThrow: false }) !== undefined;
-  // 機能どうしは import しないので、動いているサーバーの版は app が渡す。ファクトリーの状態は、読めていなければ null。
-  const { factory } = rootRoute.useLoaderData<typeof router>();
   return (
     <SettingsPage
-      serverVersion={
-        factory === null ? null : serverVersionLabel(factory.version)
-      }
       view={
         onAgent
           ? "agent"
