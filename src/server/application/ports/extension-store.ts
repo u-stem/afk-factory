@@ -76,7 +76,7 @@ export interface ExtensionStore {
    * 書き出したフォルダが、着手のコミットの木と違う(`.gitattributes` が、ファイルを落とすか、中身を変えた)ときと、
    * `hooks/hooks.json` を取り出せないときも、捨てずに `ExtensionWriteError` を投げる。
    * 書き出した skill のフォルダも、木と比べる。プロダクトの拡張のものは、違えば同じく投げる。リポジトリの拡張のものは、違えば捨てて、理由を `skipped` に足す。
-   * 設定は2つ書く。`settings.json` と、それに `disableAllHooks` を足した `settings.no-hooks.json`(道具を渡さない起動が使う)。
+   * 設定は3つ書く。`settings.json` と、それに `disableAllHooks` を足した `settings.no-hooks.json`(道具を渡さない起動が使う)と、それに道具の呼び出しを断るフックを足した `settings.deny-tools.json`(道具を使わせない起動が使う)。
    *
    * @param runDir 実行の場所の絶対パス。
    * @param merged 重ねた拡張。

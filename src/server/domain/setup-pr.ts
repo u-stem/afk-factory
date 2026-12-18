@@ -22,7 +22,7 @@ export const SETUP_PR_LIMITS = {
  * `reviewPoints` と `excluded` と本文の書き方の要点。
  *
  * PR の文を頼む文(`setupPrTextPrompt`)が、そのまま写す。
- * 結果を頼む回は、道具を渡さないので、skill を読み直せない。要点だけは頼む文に持たせる。
+ * 結果を頼む回は、道具を使わせないので、skill を読み直せない。要点だけは頼む文に持たせる。
  * 同じ文は、初期設定の skill の「PR に添える説明」にもある。検査が、skill にこの文があることを確かめる。
  */
 export const PR_NOTE_GUIDANCE = [
