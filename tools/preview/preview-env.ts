@@ -3,7 +3,7 @@
  */
 
 import { isRealFactoryPort, REAL_FACTORY_PORTS } from "@tools/dev/port";
-import { serverEnv } from "@tools/ui-check/server-env";
+import { serverEnv } from "@tools/fakes/server-env";
 
 // 空きポートを探す回数の上限。OS が選ぶ空きポートは、本物のファクトリーのポートに当たらないので、実際は1回で済む。
 const PORT_ATTEMPTS = 20;
@@ -11,7 +11,7 @@ const PORT_ATTEMPTS = 20;
 /**
  * 見本のサーバーに渡す環境変数を作る。
  *
- * 撮影のサーバー(`serverEnv`)と同じ隔離を使い、本番モードの指定(`NODE_ENV`)だけを外す。
+ * e2e のサーバーと同じ隔離(`serverEnv`)を使い、本番モードの指定(`NODE_ENV`)だけを外す。
  * 外すと、サーバーは開発モードで動き、画面のコードの変更が HMR で映る。
  * 開発モードでは、使い捨ての置き場の確かめが働かないので、DB とデータの置き場とログインのフォルダとポートは、ここで必ず渡す。
  *

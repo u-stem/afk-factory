@@ -3339,7 +3339,7 @@ push する前に、gitleaks で、秘密の値が入っていないかを確か
 - レジストリへの問い合わせは、1つの名前につき、1回の `GET <レジストリ>/<名前>` である
   - レジストリは `https://registry.npmjs.org` である
     - 環境変数 `AFK_FACTORY_NPM_REGISTRY_URL` があれば、そのアドレスに問い合わせる
-    - 使うのは `bun ui-check` だけで、偽のレジストリに向ける
+    - 使うのは `bun preview` と `bun run e2e` だけで、偽のレジストリに向ける
     - 手元のアドレス（`127.0.0.1`、`localhost`、`[::1]`）だけを受け付ける
     - ほかの宛先は、起動時に断る
     - 決め方の SSOT は `src/server/infrastructure/npm/registry-url.ts` である

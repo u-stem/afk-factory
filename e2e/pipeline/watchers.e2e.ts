@@ -10,8 +10,8 @@
  */
 
 import type { IsolatedServer } from "@e2e/isolated-server";
-import { callLogPath } from "@tools/ui-check/fake-gh";
-import { STOP_ITEMS } from "@tools/ui-check/stop-fixtures";
+import { callLogPath } from "@tools/fakes/fake-gh";
+import { CHECKS_REPEAT } from "@tools/fakes/stop-fixtures";
 import { z } from "zod";
 
 import { expect, pipelineTest } from "./fixtures";
@@ -33,6 +33,9 @@ const STEP_MS = 60_000;
 
 // 間隔(60秒以上)を待たずに動くことを確かめる時間。回が間隔で動いたと見まがわないよう、間隔よりずっと短くする。
 const SOON_MS = 10_000;
+
+// 自動進行を入れた直後に、最初の着手が始まるまで待つ時間。
+const START_MS = 5_000;
 
 const callSchema = z.object({ call: z.string() });
 
@@ -130,16 +133,13 @@ test("the rounds of the watchers run right after boot and right after their sett
 
   await test.step("three items fail in the same way", async () => {
     // 同じ失敗が3回繰り返されると、改善案の回が、保留の項目を足す。足すのは、次の起動の直後の回である。
-    // この段は、約18秒かかる。起動の直後に自動進行を入れると、最初の着手が、15秒ごとの回まで遅れるため。
-    // 着手の見張り(`watchStart`)は、前の回が動いている間の頼みを覚えない(`createWatcher`)。
-    // 起動の直後の着手の回が動いている間に自動進行を入れると、その頼みが捨てられる。
     await patchSettings(factory.url, { autoRun: true });
     const ids: string[] = [];
     for (const description of ["The first.", "The second.", "The third."]) {
       ids.push(
         await addWorkItem(factory.url, {
           // この題の項目は、偽の claude が、直しを始める前に、検証が通らない失敗で止まる。
-          title: STOP_ITEMS.checksRepeat.title,
+          title: CHECKS_REPEAT.title,
           kind: "feature",
           description,
           productId,
@@ -147,6 +147,16 @@ test("the rounds of the watchers run right after boot and right after their sett
         }),
       );
     }
+    // 自動進行を入れた直後の頼みは、着手の回が動いている間でも、捨てられない。着手は、15秒ごとの回を待たない。
+    await expect
+      .poll(
+        async () =>
+          (await Promise.all(ids.map((id) => readItem(factory.url, id)))).map(
+            (item) => item.status,
+          ),
+        { timeout: START_MS },
+      )
+      .not.toEqual(["todo", "todo", "todo"]);
     await expect
       .poll(
         async () =>

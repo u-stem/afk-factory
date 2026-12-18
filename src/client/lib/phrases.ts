@@ -203,7 +203,7 @@ export function breakAfterPathSlashes(
 }
 
 // ハイフンの後。末尾では切らない。
-// 並んだハイフンの間でも切る。ui-check の WebKit は、`--flag` の2つのハイフンの間で改行したため。
+// 並んだハイフンの間でも切る。WebKit は、`--flag` の2つのハイフンの間で改行したため。
 const AFTER_HYPHEN = /(?<=-)(?=[\s\S])/;
 
 /**

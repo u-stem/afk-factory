@@ -53,7 +53,6 @@
   - DB の設計（テーブル、制約、DB に書き込む場所、DB の場所の決め方、マイグレーションの運用）: [docs/development/database.md](./development/database.md)
   - テストの決まりと、検査が確かめること、別のサーバーで確かめる手順: [docs/development/testing.md](./development/testing.md)
   - 文書の書き方（基準、基準からの外れ、機械で確かめない決まり）: [docs/development/writing.md](./development/writing.md)
-  - 画面の撮影（`bun ui-check`）の使い方、撮れるものと撮れないもの: [docs/development/ui-check.md](./development/ui-check.md)
   - 画面の見本（`bun preview`）の使い方、見本が持つものと、見せられないもの: [docs/development/preview.md](./development/preview.md)
   - 画面の確かめ（`bun run e2e`、Playwright）の使い方、書き方、Bun で動かすときの限界: [docs/development/e2e.md](./development/e2e.md)
   - リリースの作り方（版の名前、版を決める規則）と、動いているサーバーが自分の版を知る仕組み: [docs/development/release.md](./development/release.md)
@@ -66,5 +65,5 @@
   - 設定の画面: [docs/ui/settings.md](./ui/settings.md)
   - 統計の画面: [docs/ui/stats.md](./ui/stats.md)
   - 改善案の画面: [docs/ui/proposals.md](./ui/proposals.md)
-- 見た目: `bun preview` で開いた画面と、`bun ui-check` が撮る画像
+- 見た目: `bun preview` で開いた画面
 - 層の規則でないコードの書き方（実装の方針、コメント）と、エージェントへの作業の指示: [CLAUDE.md](../CLAUDE.md)

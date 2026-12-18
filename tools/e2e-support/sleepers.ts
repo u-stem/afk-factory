@@ -1,13 +1,13 @@
 /**
  * 眠っている偽の claude と偽の caffeinate が、サーバーを止めた後に残っていないかを確かめ、残っていれば止める。
  *
- * ui-check と e2e が使う。偽物は、起動のたびに、自分の pid を名前にしたファイルを置き場に置く(`fakes.ts`)。
+ * e2e が使う。偽物は、起動のたびに、自分の pid を名前にしたファイルを置き場に置く(`fakes.ts`)。
  */
 
 import { existsSync, readdirSync, rmSync } from "node:fs";
 import { join } from "node:path";
 
-import type { Fakes } from "@tools/ui-check/fakes";
+import type { Fakes } from "@tools/fakes/fakes";
 
 // サーバーを止めた後に、眠っていた偽の claude と偽の caffeinate が消えるのを待つ時間。
 const SLEEPER_STOP_MS = 5_000;
@@ -76,31 +76,6 @@ export async function waitForExit(pids: readonly number[]): Promise<number[]> {
     await Bun.sleep(100);
   }
   return pids.filter(isAlive);
-}
-
-/**
- * サーバーを止めた後に、眠っていた偽の claude と偽の caffeinate が残っていないことを確かめる。
- *
- * サーバーは、エージェントと caffeinate をプロセスグループごと止める。その止め方が効いているかを、ここで確かめる。
- * どちらも、流れの中で一度は起動しているはず。1つも起動していなければ、確かめられないので失敗にする。
- *
- * @param fakes 書き出した偽物。
- * @throws 起動した形跡がないか、止まらずに残っているものがあるとき。
- */
-export async function assertSleepersStopped(fakes: Fakes): Promise<void> {
-  for (const sleeper of sleepers(fakes)) {
-    const pids = sleepingPids(sleeper);
-    if (pids.length === 0) {
-      throw new Error(`No fake ${sleeper.name} was left running`);
-    }
-    const alive = await waitForExit(pids);
-    if (alive.length > 0) {
-      throw new Error(
-        `Fake ${sleeper.name} outlived the server: ${alive.join(", ")}`,
-      );
-    }
-    for (const pid of pids) forgetSleeper(sleeper, pid);
-  }
 }
 
 // 眠っている偽物が書いた pid のファイルを消す。止まったと確かめた pid にだけ使う。

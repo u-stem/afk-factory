@@ -22,8 +22,8 @@ import { systemClock } from "@/server/infrastructure/system-clock";
 // 連鎖: PR の取り込みがマージのコミットを書く -> マージ後の見張りがそれを読む -> 項目が完了になる。
 // 1つの SQLite を、前の段が書いた値のまま次の段に渡す。段の間に、DB への書き込みを挟まない。
 //
-// tools/ui-check/flow.ts の、次の確かめを置き換える。
-// - waitForPostMergeResults: マージ後の CI で、完了になる項目と、待ち続ける項目と、失敗が指標に数えられること
+// ここで確かめるのは、次のとおりである。
+// - マージ後の CI で、完了になる項目と、待ち続ける項目と、失敗が指標に数えられること
 // 別のテストが持つもの:
 // - 複数の PR の失敗の割合は、domain/metrics.small.test.ts の "rates the merges whose CI failed among the merges whose CI passed or failed" が持つ
 // 各段の単独の振る舞いは、sync-pull-requests と watch-merged-pull-requests の small / medium が持つ。

@@ -1,15 +1,15 @@
 /**
  * 作業ログのタブに出す、実行の出力(`runs/<実行の ID>/agent.jsonl`)の見本。
  *
- * 偽の claude が書く行(`tools/ui-check/work-log-fixtures.ts`)を、起動の印と終わりの印で挟んで並べる。
+ * 偽の claude が書く行(`tools/fakes/work-log-fixtures.ts`)を、起動の印と終わりの印で挟んで並べる。
  * パイプラインを流さないので、時刻は、実行の始まりから順に振る。
  */
 
 import {
   FAKE_CLAUDE_VERSION,
   FAKE_DEFAULT_MODEL,
-} from "@tools/ui-check/fake-claude";
-import { type WorkFlavor, workLines } from "@tools/ui-check/work-log-fixtures";
+} from "@tools/fakes/fake-claude";
+import { type WorkFlavor, workLines } from "@tools/fakes/work-log-fixtures";
 
 const SECOND_MS = 1000;
 

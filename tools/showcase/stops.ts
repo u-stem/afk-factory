@@ -5,18 +5,17 @@
  * 止まりは、サーバーが書くのと同じ保存先の書き込み(`parkForInput`)で足す。
  */
 
-import { ISSUE_STOP_ITEMS } from "@tools/ui-check/seed";
+import { ISSUE_STOP_ITEMS } from "@tools/showcase/seed";
 import {
   AWAITING_INPUT_CHECK_OUTPUT_PATH,
   AWAITING_INPUT_COSTS,
   AWAITING_INPUT_QUESTION,
   awaitingInputTestPaths,
-  CHECKS_REPEAT_COSTS,
   CLOSING_STOP_COMMIT_CLOSING,
   CLOSING_STOP_QUESTION,
   NO_CHANGE_CONCLUSIONS,
   STOP_ITEMS,
-} from "@tools/ui-check/stop-fixtures";
+} from "@tools/showcase/stop-fixtures";
 
 import type { InputRequestFacts } from "@/server/domain/input-request";
 import { toAgentMessage } from "@/server/domain/input-request";
@@ -110,14 +109,14 @@ const STOPS: readonly Stop[] = [
     kind: "feature",
     description: STOP_ITEMS.checksRepeat.description,
     failureKind: "checks_failed",
-    costUsd: CHECKS_REPEAT_COSTS.implement,
+    costUsd: STOP_ITEMS.checksRepeat.costs.implement,
     durationMinutes: 24,
     message: null,
     facts: {
       failedCheck: "test",
       fixCount: 0,
       activeMs: 24 * 60 * 1000,
-      costUsd: CHECKS_REPEAT_COSTS.implement,
+      costUsd: STOP_ITEMS.checksRepeat.costs.implement,
       budgetLow: true,
       fixNotStarted: true,
       changes: {

@@ -1,12 +1,12 @@
 /**
  * 見本のプロダクトとリポジトリと設定。
  *
- * 並びと名前は、撮影の見本(`tools/ui-check/seed.ts` の `SEED_PRODUCTS`)と同じにする。
+ * 並びと名前は、`seed.ts` の `SEED_PRODUCTS` と同じにする。
  * ここでも、自動実行は切にしたままにする。見本を開くサーバーが、作業を始めないため。
  */
 
-import { fakeNodeId } from "@tools/ui-check/fake-gh";
-import { SEED_PRODUCTS } from "@tools/ui-check/seed";
+import { fakeNodeId } from "@tools/fakes/fake-gh";
+import { SEED_PRODUCTS } from "@tools/showcase/seed";
 
 import { createSqliteFactorySettingsRepository } from "@/server/infrastructure/db/sqlite-factory-settings-repository";
 

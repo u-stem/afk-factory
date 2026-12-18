@@ -2,18 +2,18 @@
  * PR のレビューの項目の見本。
  *
  * ラベルを付けた PR から、ファクトリーが足すレビューの項目と、その実行の結果(レビュー報告)と、
- * GitHub への投稿の記録を、終わった形で足す。報告の中身は、撮影の見本(`tools/ui-check/review-fixtures.ts`)と同じである。
+ * GitHub への投稿の記録を、終わった形で足す。報告の中身は、レビューの見本(`tools/fakes/review-fixtures.ts`)と同じである。
  * 動いているレビューと、投稿の見張りが GitHub へ書く過程は足さない。
  */
 
-import { fakeNodeId } from "@tools/ui-check/fake-gh";
+import { fakeNodeId } from "@tools/fakes/fake-gh";
 import {
   REVIEW_FIXTURE_KEYS,
   REVIEW_ITEM_TITLES,
   REVIEW_PULL_REQUESTS,
   reviewOutputFor,
   reviewTriageFor,
-} from "@tools/ui-check/review-fixtures";
+} from "@tools/fakes/review-fixtures";
 
 import type { ReviewMode } from "@/server/domain/pull-request-review";
 import { toReviewReport } from "@/server/domain/pull-request-review";
@@ -120,7 +120,7 @@ const KEY_NAMES: Readonly<Record<FixtureKey, string>> = {
   clean: "review-clean",
 };
 
-// 撮影の見本の PR のほかに足す、レビューの項目。
+// 偽の claude のレビューの見本(`review-fixtures.ts`)のほかに足す、レビューの項目。
 const EXTRA_REVIEWS = [
   {
     key: "review-pending",
@@ -164,7 +164,7 @@ type ReviewEntry = {
   readonly title: string;
   readonly pullRequest: PullRequestSeed;
   readonly seed: ReviewSeed;
-  /** 報告の中身を選ぶ題。撮影の見本の題と同じにする。 */
+  /** 報告の中身を選ぶ題。偽の claude のレビューの見本(`review-fixtures.ts`)の題と同じにする。 */
   readonly outputTitle: string;
 };
 

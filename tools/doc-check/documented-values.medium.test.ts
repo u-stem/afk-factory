@@ -179,7 +179,7 @@ const COPIES: ReadonlyArray<readonly [string, string]> = [
   // サーバーのポート(`listen-port.ts`)
   ["CLAUDE.md", `本物のファクトリーのポート（${production} から ${lastPort}）`],
   [
-    "docs/development/ui-check.md",
+    "docs/development/preview.md",
     `本物のファクトリーのポート（${production} から ${lastPort}）`,
   ],
   [

@@ -1,4 +1,4 @@
-// 重い実行(`bun run test:parallel`、`bun ui-check`、`bun run e2e`)の入口が呼ぶ、順番待ち。
+// 重い実行(`bun run test:parallel`、`bun run e2e`)の入口が呼ぶ、順番待ち。
 // 置き場の決め方、飛ばす条件、待っている間のシグナルを扱い、本体は `queue.ts` に任せる。
 // 仕組みと理由は docs/development/testing.md の「重い実行の順番待ち」にある。
 

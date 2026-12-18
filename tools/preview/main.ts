@@ -16,16 +16,16 @@ import { join } from "node:path";
 import { parseArgs } from "node:util";
 
 import { watchSourceFiles } from "@tools/dev/source-watcher";
-import { buildShowcaseInChild } from "@tools/showcase/build-in-child";
 import {
   assertNoOutsideRequests,
   startFakeRegistry,
   startNetworkGuard,
-} from "@tools/ui-check/fake-registry";
-import { type Fakes, writeFakes } from "@tools/ui-check/fakes";
-import { createOrigins } from "@tools/ui-check/origins";
-import { formatServeReport, parseServeMode } from "@tools/ui-check/serve-mode";
+} from "@tools/fakes/fake-registry";
+import { type Fakes, writeFakes } from "@tools/fakes/fakes";
+import { createOrigins } from "@tools/fakes/origins";
+import { buildShowcaseInChild } from "@tools/showcase/build-in-child";
 
+import { formatPreviewReport, parsePreviewPort } from "./preview-args";
 import { chooseFreePort, previewEnv } from "./preview-env";
 
 const REPO_ROOT = join(import.meta.dir, "..", "..");
@@ -42,9 +42,8 @@ const { values } = parseArgs({
   options: { port: { type: "string" } },
   strict: true,
 });
-// ポートの指定は、撮影の `--serve --port` と同じ決まりで読む。本物のファクトリーのポートは断る。
-const requestedPort = parseServeMode({ serve: true, port: values.port })?.port;
-const port = requestedPort ?? chooseFreePort();
+// 本物のファクトリーのポートは断る。
+const port = parsePreviewPort(values.port) ?? chooseFreePort();
 
 const realGit = Bun.which("git");
 if (realGit === null) throw new Error("git is not on the PATH");
@@ -185,7 +184,7 @@ try {
     const env = previewEnv(showcaseRoot, fakesBin, process.env, network, port);
     const { url } = await startServer(env);
     const seconds = ((performance.now() - from) / 1000).toFixed(1);
-    for (const line of formatServeReport(url, showcase.paths))
+    for (const line of formatPreviewReport(url, showcase.paths))
       console.log(line);
     console.log(`Ready in ${seconds} s.`);
   };

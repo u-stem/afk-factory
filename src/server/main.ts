@@ -299,7 +299,7 @@ const REPOSITORY_ROOT = join(import.meta.dir, "..", "..");
 const packageVersion = await readPackageVersion(REPOSITORY_ROOT);
 
 // 動かしているチェックアウトの版(コミットと、そのコミットを指すリリースのタグ)。起動のときに1度だけ読む。
-// 読めなければ、どちらも null にして起動を続ける。`bun ui-check` だけが、決まった版を環境変数で渡す。
+// 読めなければ、どちらも null にして起動を続ける。`bun preview` と e2e だけが、決まった版を環境変数で渡す。
 async function resolveServerVersionOrExit() {
   try {
     const override = resolveVersionOverride(process.env);
@@ -535,7 +535,7 @@ function resolvePortOrExit(): number {
 // DB を開く前に決める。ポートが誤りなら、DB に触れずに終える。
 const port = resolvePortOrExit();
 
-// npm のレジストリの URL。本物は公開のレジストリを使う。`bun ui-check` だけが、手元の偽のレジストリに差し替える。
+// npm のレジストリの URL。本物は公開のレジストリを使う。`bun preview` と e2e だけが、手元の偽のレジストリに差し替える。
 function resolveRegistryUrlOrExit(): string | undefined {
   try {
     return resolveRegistryUrl(process.env);

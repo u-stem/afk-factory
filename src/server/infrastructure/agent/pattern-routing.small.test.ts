@@ -95,7 +95,7 @@ describe("PATTERN_ROUTING_FORMAT.parse", () => {
 describe("PATTERN_ROUTING_FORMAT.jsonSchema", () => {
   const schema: unknown = JSON.parse(PATTERN_ROUTING_FORMAT.jsonSchema);
 
-  test("names the findings, which the fake agent of ui-check tells apart", () => {
+  test("names the findings, which the fake agent tells apart", () => {
     expect(schema).toMatchObject({
       properties: {
         openDecisions: { type: "boolean" },

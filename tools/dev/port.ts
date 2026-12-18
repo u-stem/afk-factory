@@ -15,7 +15,7 @@ const LAST_WORKTREE_PORT = FIRST_WORKTREE_PORT + WORKTREE_PORT_COUNT - 1;
  * 本物のファクトリーが使うポートの範囲。本番から、開発と worktree の開発サーバーの最後までを含む。
  *
  * 見本のサーバーをここに置くと、本物と取り違えて、人だけの操作を押してしまう。
- * 見本を開くサーバー(`bun ui-check --serve` と `bun preview`)が、ここを避ける。
+ * 見本を開くサーバー(`bun preview`)が、ここを避ける。
  */
 export const REAL_FACTORY_PORTS = {
   first: PRODUCTION_PORT,
