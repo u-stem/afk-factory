@@ -25,6 +25,14 @@ export type PathLink =
       readonly target: string | undefined;
     }
   | {
+      /** PATH になく、リンクを置くフォルダに、`afkctl` という名前の、使えないものがある。 */
+      readonly kind: "blocked";
+      readonly path: string;
+      readonly entry: EntryKind;
+      /** リンクをたどった先。たどれなければ(壊れたリンク)undefined。 */
+      readonly target: string | undefined;
+    }
+  | {
       /** PATH になく、リンクを置けるフォルダがある。 */
       readonly kind: "place";
       readonly dir: string;
@@ -59,11 +67,11 @@ function pathDirs(path: string | undefined): string[] {
 /**
  * PATH の `afkctl` が、このチェックアウトのものかを調べる。何も書かない。
  *
- * PATH の順に探して、最初に見つかったものだけを見る。シェルが呼ぶのは、それだからである。
- * 実行できるかは問わない。ある名前は、上書きしない。
+ * PATH の順に探して、最初に見つかった、実行できる `afkctl` だけを見る。シェルが呼ぶのは、それだからである。
+ * 実行できないファイルと、フォルダと、壊れたリンクは、シェルと同じく、飛ばす。
  * リンクをたどった本当のパスが、このチェックアウトの `bin/afkctl` と同じなら、このチェックアウトのものとする。
  * `bun link` の2段のリンクも、`ln -s` のリンクも、同じに扱える。
- * 見つからなければ、リンクを置けるフォルダを探す。
+ * 見つからなければ、リンクを置けるフォルダを探す。そこに使えない `afkctl` があれば、置けないと伝える。
  *
  * @param host 環境。
  */
@@ -74,16 +82,27 @@ export async function inspectPathLink(host: ServiceHost): Promise<PathLink> {
   for (const dir of dirs) {
     const candidate = join(dir, "afkctl");
     const entry = await host.files.entryKind(candidate);
-    if (entry === undefined) continue;
+    if (entry === undefined || !(await host.files.isExecutable(candidate))) {
+      continue;
+    }
     const target = await host.files.realPath(candidate);
     if (target === ownReal) return { kind: "linked", path: candidate };
     return { kind: "elsewhere", path: candidate, entry, target };
   }
   for (const place of PLACES) {
     const dir = join(host.home, place);
-    if (dirs.includes(dir) && (await host.files.isWritableDirectory(dir))) {
-      return { kind: "place", dir };
+    if (!dirs.includes(dir) || !(await host.files.isWritableDirectory(dir))) {
+      continue;
     }
+    const path = join(dir, "afkctl");
+    const entry = await host.files.entryKind(path);
+    if (entry === undefined) return { kind: "place", dir };
+    return {
+      kind: "blocked",
+      path,
+      entry,
+      target: await host.files.realPath(path),
+    };
   }
   return {
     kind: "none",
@@ -120,27 +139,73 @@ function elsewhereOutcome(
   found: Extract<PathLink, { readonly kind: "elsewhere" }>,
 ): Outcome {
   const own = shellWord(launcherPath(host));
-  const what = {
-    symlink:
-      found.target === undefined
-        ? "リンクです。リンク先が、ありません。"
-        : `リンクです。リンク先は、${toOneLine(stripControl(found.target))} です。`,
-    file: "ファイルです。",
-    directory: "フォルダです。",
-    other: "ファイルでも、フォルダでも、リンクでもありません。",
-  }[found.entry];
+  const path = shellWord(found.path);
+  const what =
+    found.entry === "symlink"
+      ? `リンクです。リンク先は、${toOneLine(stripControl(found.target ?? found.path))} です。`
+      : "ファイルです。";
+  // リンクは、外しても、指す先を失わない。ファイルは、中身を失うので、外す手を案内せず、移す手を案内する。
+  const replace =
+    found.entry === "symlink"
+      ? `このチェックアウトのものに替えるなら、先に外してください: rm ${path}`
+      : `このチェックアウトのものに替えるなら、先に別の名前へ移してください: mv ${path} ${shellWord(`${found.path}.bak`)}`;
   return {
     state: "needs",
     text: `別の afkctl が PATH にあります: ${toOneLine(found.path)}`,
     next: [
       what,
       "上書きしません。",
-      ...(found.entry === "symlink" || found.entry === "file"
-        ? [
-            `このチェックアウトのものに替えるなら、先に外してください: rm ${shellWord(found.path)}`,
-          ]
-        : []),
+      replace,
       `外さずに使うときは、${own} を、パスを付けて呼んでください。`,
+    ],
+  };
+}
+
+// リンクを置くフォルダにある、`afkctl` という名前の使えないものを伝える。自動では、外さず、移さない。
+function blockedOutcome(
+  found: Extract<PathLink, { readonly kind: "blocked" }>,
+): Outcome {
+  const path = shellWord(found.path);
+  const shown = toOneLine(found.path);
+  const again = "そのあとで、もう一度実行してください。";
+  if (found.entry === "symlink" && found.target === undefined) {
+    return {
+      state: "needs",
+      text: `壊れたリンクがあり、リンクを置けません: ${shown}`,
+      next: [
+        "リンク先がないので、外しても、困ることはありません。",
+        "自動では、外しません。",
+        `外してください: rm ${path}`,
+        again,
+      ],
+    };
+  }
+  if (found.entry === "symlink") {
+    return {
+      state: "needs",
+      text: `実行できないものへのリンクがあり、リンクを置けません: ${shown}`,
+      next: [
+        `リンク先は、${toOneLine(stripControl(found.target ?? ""))} です。`,
+        "自動では、外しません。",
+        `外すときは: rm ${path}`,
+        again,
+      ],
+    };
+  }
+  return {
+    state: "needs",
+    text: `afkctl という実行できないものがあり、リンクを置けません: ${shown}`,
+    next: [
+      found.entry === "directory"
+        ? "フォルダです。"
+        : "実行できないファイルです。",
+      "自動では、動かしません。",
+      ...(found.entry === "file"
+        ? [
+            `別の名前へ移してください: mv ${path} ${shellWord(`${found.path}.bak`)}`,
+          ]
+        : ["別の場所へ移すか、外してください。"]),
+      again,
     ],
   };
 }
@@ -191,6 +256,8 @@ export async function placeAfkctl(
       };
     case "elsewhere":
       return elsewhereOutcome(host, found);
+    case "blocked":
+      return blockedOutcome(found);
     case "none":
       return noPlaceOutcome(host, found);
     case "place": {
