@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 
-import { parseOrigin } from "@/cli/service/update-verify";
+import { parseOrigin, verifyCheck } from "@/cli/service/update-verify";
 
 describe("parseOrigin", () => {
   test.each([
@@ -41,5 +41,60 @@ describe("parseOrigin", () => {
     "",
   ])("does not read %p", (url) => {
     expect(parseOrigin(url)).toBeUndefined();
+  });
+});
+
+describe("verifyCheck", () => {
+  const REPOSITORY = { owner: "owner", name: "repo" };
+
+  // 決めた check-runs を答える偽の gh。
+  async function verdictOf(
+    runs: readonly {
+      name: string;
+      conclusion: string | null;
+      app: string | null;
+    }[],
+  ) {
+    return await verifyCheck(
+      async () => ({ code: 0, stdout: JSON.stringify(runs) }),
+      "/bin/gh",
+      {},
+      REPOSITORY,
+      "ab".repeat(20),
+    );
+  }
+
+  const OK = { name: "check", conclusion: "success", app: "github-actions" };
+  const BAD = { name: "check", conclusion: "failure", app: "github-actions" };
+
+  test("passes when the only check succeeded", async () => {
+    expect(await verdictOf([OK])).toEqual({ kind: "passed" });
+  });
+
+  test("passes when every check succeeded", async () => {
+    expect(await verdictOf([OK, OK])).toEqual({ kind: "passed" });
+  });
+
+  test.each([
+    ["first", [OK, BAD]],
+    ["last", [BAD, OK]],
+  ])("does not pass when a failed check comes %s", async (_name, runs) => {
+    expect(await verdictOf(runs)).toEqual({
+      kind: "not-passed",
+      reason: "check が成功していません（failure）",
+    });
+  });
+
+  test("does not pass while one of the checks has not finished", async () => {
+    expect(await verdictOf([OK, { ...OK, conclusion: null }])).toEqual({
+      kind: "not-passed",
+      reason: "check が終わっていません",
+    });
+  });
+
+  test("ignores a check of another app next to a good one", async () => {
+    expect(await verdictOf([OK, { ...BAD, app: "other" }])).toEqual({
+      kind: "passed",
+    });
   });
 });

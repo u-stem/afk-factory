@@ -5,6 +5,7 @@ import type { ServerAnswer, ServiceHost, ToolResult } from "@/cli/service/host";
 import {
   BUN,
   fakeHost,
+  type FakeLaunchdState,
   fakeSay,
   HOME,
   installedPlist,
@@ -121,6 +122,8 @@ export type UpdateFakeOptions = WorldOptions & {
   readonly backups?: readonly string[];
   /** サービスが、読み込まれていないか。 */
   readonly stopped?: boolean;
+  /** launchd の偽物の状態を、上書きする。 */
+  readonly launchdState?: Partial<FakeLaunchdState>;
   /** サービスが、読み込まれているが、止まっているか。 */
   readonly loadedButStopped?: boolean;
   /** サービスの定義が入っていないか。 */
@@ -338,6 +341,7 @@ export function fakeUpdate(options: UpdateFakeOptions = {}) {
             loaded: true,
             running: options.loadedButStopped !== true,
             pid: 4242,
+            ...options.launchdState,
           },
     texts: {
       ...(options.notInstalled === true ? {} : { [UNIT]: installedPlist() }),
@@ -456,3 +460,17 @@ export function runUpdate(
   );
   return { ...fake, ...said, result };
 }
+
+/** 起こした後のサーバーが、更新先と違う版を名乗る。起動が終わっての、版の食い違い。 */
+export const WRONG_VERSION_AFTER_START: Pick<
+  UpdateFakeOptions,
+  "answerAfterStart"
+> = {
+  answerAfterStart: () => ({
+    kind: "factory",
+    running: false,
+    inFlight: false,
+    tag: "v0.9.0",
+    commit: "abcdef0",
+  }),
+};

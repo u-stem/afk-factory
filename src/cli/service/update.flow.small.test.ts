@@ -16,6 +16,7 @@ import {
   runUpdate,
   sha,
   short,
+  WRONG_VERSION_AFTER_START,
 } from "@/cli/service/update.test-support";
 
 // 更新の本体の、止めてから起こすまでの確かめ。
@@ -568,31 +569,41 @@ describe("an update that fails before the database moves", () => {
 });
 
 describe("an update that fails after the database moved", () => {
-  const NO_ANSWER = { answerAfterStart: () => ({ kind: "none" as const }) };
-
   test("does not go back", async () => {
-    const run = runUpdate({ ...NO_ANSWER, backupOnNewStart: true });
+    const run = runUpdate({
+      ...WRONG_VERSION_AFTER_START,
+      backupOnNewStart: true,
+    });
     await refusalOf(run.result);
 
     expect(run.world.state.head).toBe(sha(2));
   });
 
   test("leaves the service stopped", async () => {
-    const run = runUpdate({ ...NO_ANSWER, backupOnNewStart: true });
+    const run = runUpdate({
+      ...WRONG_VERSION_AFTER_START,
+      backupOnNewStart: true,
+    });
     await refusalOf(run.result);
 
     expect(run.launchd.state.loaded).toBe(false);
   });
 
   test("does not start the service again", async () => {
-    const run = runUpdate({ ...NO_ANSWER, backupOnNewStart: true });
+    const run = runUpdate({
+      ...WRONG_VERSION_AFTER_START,
+      backupOnNewStart: true,
+    });
     await refusalOf(run.result);
 
     expect(run.starts).toHaveLength(1);
   });
 
   test("names the backup, the guides and how to start again", async () => {
-    const run = runUpdate({ ...NO_ANSWER, backupOnNewStart: true });
+    const run = runUpdate({
+      ...WRONG_VERSION_AFTER_START,
+      backupOnNewStart: true,
+    });
 
     expect((await refusalOf(run.result)).hint).toBe(
       [
@@ -607,7 +618,7 @@ describe("an update that fails after the database moved", () => {
 
   test("does not count a backup that was there before", async () => {
     const run = runUpdate({
-      ...NO_ANSWER,
+      ...WRONG_VERSION_AFTER_START,
       backups: ["2026-12-01T00-00-00.db"],
       backupOnNewStart: true,
     });
@@ -617,7 +628,7 @@ describe("an update that fails after the database moved", () => {
   });
 
   test("does not go back when it cannot tell whether the database moved", async () => {
-    const run = runUpdate({ ...NO_ANSWER, listFails: "after" });
+    const run = runUpdate({ ...WRONG_VERSION_AFTER_START, listFails: "after" });
     const error = await refusalOf(run.result);
 
     expect([
@@ -702,7 +713,7 @@ describe("an exception that is not a refusal", () => {
 describe("a service that cannot be stopped while it recovers", () => {
   test("still tells where the backup is", async () => {
     const run = runUpdate({
-      answerAfterStart: () => ({ kind: "none" as const }),
+      ...WRONG_VERSION_AFTER_START,
       backupOnNewStart: true,
       unloadFailsOn: [2],
     });
@@ -771,7 +782,7 @@ describe("when the database may have been created by the failed start", () => {
     await refusalOf(run.result);
 
     expect(run.world.calls.find((call) => call.includes(" diff "))).toBe(
-      `${GIT} -C ${ROOT} diff --name-only --diff-filter=A ${sha(1)} ${sha(2)} -- ./src/server/infrastructure/db/migrations`,
+      `${GIT} -C ${ROOT} diff --no-renames --name-only --diff-filter=A ${sha(1)} ${sha(2)} -- ./src/server/infrastructure/db/migrations`,
     );
   });
 

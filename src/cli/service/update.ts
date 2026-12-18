@@ -3,7 +3,7 @@ import { dirname, join } from "node:path";
 import { CliError, failure } from "@/cli/errors";
 import { shellWord } from "@/cli/lib/shell";
 import { toOneLine } from "@/cli/lib/text";
-import type { ServiceBackend } from "@/cli/service/backend";
+import type { ServiceBackend, ServiceState } from "@/cli/service/backend";
 import type { ServerAnswer, ServiceHost } from "@/cli/service/host";
 import {
   backendOf,
@@ -338,6 +338,8 @@ type Progress = {
   rewritten: boolean;
   /** サービスを起こそうとしたか。起こした後の失敗では、DB のマイグレーションが始まったかもしれない。 */
   started: boolean;
+  /** 起こした後、サーバーが答えるのを待ちきれずに、時間切れになったか。 */
+  answerTimedOut: boolean;
 };
 
 // 道具と依存を入れる。入れた後の、チェックアウトの Bun を返す。
@@ -463,6 +465,7 @@ async function swapAndStart(run: UpdateRun, progress: Progress): Promise<void> {
     UPDATE_ANSWER_WAIT_MS,
   );
   if (answer === undefined) {
+    progress.answerTimedOut = true;
     throw failure("新しいサーバーが、時間内に答えませんでした。");
   }
   if (!reportsRelease(answer, release)) {
@@ -533,13 +536,25 @@ function reasonOf(error: unknown): string {
 // `drizzle.config.ts` の、マイグレーションを置くフォルダ(`out`)。
 const MIGRATIONS_OUT = /\bout:\s*"([^"]+)"/;
 
+/**
+ * `drizzle.config.ts` の中身から、マイグレーションを置くフォルダ(`out`)を読む。
+ *
+ * 読めないときは、マイグレーションを足したかを調べられなくなり、更新は、安全の側に倒れる。
+ * 本物の設定ファイルが読めることは、テストが確かめる。
+ *
+ * @param config `drizzle.config.ts` の中身。
+ * @returns チェックアウトの一番上からのパス。見つからなければ undefined。
+ */
+export function migrationsFolderOf(config: string): string | undefined {
+  return MIGRATIONS_OUT.exec(config)?.[1];
+}
+
 // 新しい版が、マイグレーションのファイルを足しているか。調べられないときは、足していると見なす。
 async function addsMigrations(run: UpdateRun): Promise<boolean> {
   const config = await run.deps.host.files.readText(
     join(run.root, "drizzle.config.ts"),
   );
-  const folder =
-    config === undefined ? undefined : MIGRATIONS_OUT.exec(config)?.[1];
+  const folder = config === undefined ? undefined : migrationsFolderOf(config);
   if (folder === undefined) return true;
   return (
     (await hasAddedFiles(
@@ -558,6 +573,7 @@ async function addsMigrations(run: UpdateRun): Promise<boolean> {
 // - 更新の前には DB がなく、新しい版がマイグレーションを足している(退避は作られない。DB が作られ、当たったかもしれない)
 async function migrationEvidence(
   run: UpdateRun,
+  progress: Progress,
 ): Promise<readonly string[] | undefined> {
   const after = await readBackups(run.deps.host, run.backupsFolder);
   if (after === undefined) {
@@ -572,7 +588,7 @@ async function migrationEvidence(
       "DB のマイグレーションが始まっていたので、元の版には戻していません。",
       ...added.map(
         (name) =>
-          `マイグレーションの前の DB: ${toOneLine(join(run.backupsFolder, name))}`,
+          `マイグレーションの前の DB: ${toOneLine(join(run.backupsFolder, name))}${progress.answerTimedOut ? "（書いている途中で止めたので、完全とは限りません）" : ""}`,
       ),
     ];
   }
@@ -582,6 +598,36 @@ async function migrationEvidence(
     "起動の途中で失敗しても、DB が作られて、マイグレーションが当たったかもしれません。元の版には戻していません。",
     `DB: ${toOneLine(run.definition.database)}`,
     "戻す DB の退避は、ありません。元の版に戻すなら、DB（と -wal、-shm）を消すと、元の版が作り直します。",
+  ];
+}
+
+// 答えの時間切れの後も、サービスが動いていて、DB の退避が増えているとき、その退避のファイル。
+// サーバーは、退避を `VACUUM INTO` で書き、マイグレーションを当ててから、待ち受けを始める。
+// 大きい DB では、待ちきれずに、まだ起動の途中のことがある。そのサーバーを止めると、退避が書きかけで残る。
+async function stillStarting(
+  run: UpdateRun,
+): Promise<readonly string[] | undefined> {
+  let state: ServiceState;
+  try {
+    state = await run.backend.inspect();
+  } catch {
+    return undefined;
+  }
+  if (!state.loaded || state.running !== true) return undefined;
+  const after = await readBackups(run.deps.host, run.backupsFolder);
+  const added = after?.filter((name) => !run.backupsBefore.includes(name));
+  if (added === undefined || added.length === 0) return undefined;
+  return [
+    "新しいサーバーは、まだ起動の途中です。マイグレーションを当てている途中と見られます。",
+    "止めず、元にも戻していません。更新の版は、まだ確かめられていません。",
+    ...added.map(
+      (name) =>
+        `DB の退避: ${toOneLine(join(run.backupsFolder, name))}（起動が終わるまで、書いている途中のことがあります。完全とは限りません）`,
+    ),
+    "起動が終わったかは、次で確かめてください。",
+    "  afkctl version（サーバーの版が、更新先になれば、終わりです）",
+    "  afkctl service status",
+    "  afkctl service logs",
   ];
 }
 
@@ -596,7 +642,13 @@ async function recover(
   const { deps, backend, root, head } = run;
   const { host } = deps;
   const message = `更新に失敗しました: ${reasonOf(error)}`;
-  const evidence = progress.started ? await migrationEvidence(run) : undefined;
+  if (progress.answerTimedOut) {
+    const starting = await stillStarting(run);
+    if (starting !== undefined) throw failure(message, starting.join("\n"));
+  }
+  const evidence = progress.started
+    ? await migrationEvidence(run, progress)
+    : undefined;
   if (evidence !== undefined) {
     const stopped = await stopForGood(host, backend);
     throw failure(
@@ -727,6 +779,7 @@ async function runUpdate(
       swapped: false,
       rewritten: false,
       started: false,
+      answerTimedOut: false,
     };
     try {
       await swapAndStart(full, progress);

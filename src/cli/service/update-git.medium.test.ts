@@ -115,12 +115,30 @@ describe("fetchRelease", () => {
     ]).toEqual([tip, sync(clone, home, "rev-parse", "HEAD")]);
   });
 
+  test("updates origin/main even when the fetch settings of the clone are narrowed", async () => {
+    const { git, release, clone, home } = await repositories();
+    sync(
+      clone,
+      home,
+      "config",
+      "remote.origin.fetch",
+      "+refs/heads/other:refs/remotes/origin/other",
+    );
+    const tip = release("v1.1.0");
+
+    await fetchRelease(git, "/clone");
+
+    expect(sync(clone, home, "rev-parse", "refs/remotes/origin/main")).toBe(
+      tip,
+    );
+  });
+
   test("refuses when origin cannot be reached", async () => {
     const { git, origin } = await repositories();
     await rm(origin, { recursive: true, force: true });
 
     expect((await refusalOf(fetchRelease(git, "/clone"))).hint).toContain(
-      "  git -C /clone fetch --tags origin main",
+      "  git -C /clone fetch --tags origin +refs/heads/main:refs/remotes/origin/main",
     );
   });
 });
@@ -383,6 +401,28 @@ describe("hasAddedFiles", () => {
     const { git, work, home, clone } = await repositories();
     const from = sync(clone, home, "rev-parse", "HEAD");
     const to = await commitFile(work, home, "db/migrations/0001.sql", "x");
+    sync(work, home, "push", "--quiet", "origin", "main");
+    await fetchRelease(git, "/clone");
+
+    expect(await hasAddedFiles(git, from, to, "db/migrations")).toBe(true);
+  });
+
+  test("is true when a new file is paired with a deleted similar file", async () => {
+    const { git, work, home, clone } = await repositories();
+    const body = Array.from({ length: 40 }, (_, i) => `line ${i}`).join("\n");
+    await commitFile(work, home, "db/migrations/0001.sql", body);
+    sync(work, home, "push", "--quiet", "origin", "main");
+    await fetchRelease(git, "/clone");
+    sync(clone, home, "merge", "--quiet", "--ff-only", "origin/main");
+    const from = sync(clone, home, "rev-parse", "HEAD");
+    // 古いファイルを消して、ほとんど同じ新しいファイルを足す。git は、名前の変更と見なす。
+    sync(work, home, "rm", "--quiet", "db/migrations/0001.sql");
+    const to = await commitFile(
+      work,
+      home,
+      "db/migrations/0002.sql",
+      `${body}\nmore`,
+    );
     sync(work, home, "push", "--quiet", "origin", "main");
     await fetchRelease(git, "/clone");
 

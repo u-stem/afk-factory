@@ -111,13 +111,15 @@ export async function verifyCheck(
   }
   const parsed = CheckRuns.safeParse(json);
   if (!parsed.success) return { kind: "unavailable" };
-  const checkRun = parsed.data.find(
+  // `check` の名前のジョブが複数あれば(再実行や、同じ名前のジョブ)、すべてが成功したときだけ通す。
+  const checkRuns = parsed.data.filter(
     (entry) => entry.name === CHECK_JOB && entry.app === CHECK_APP,
   );
-  if (checkRun === undefined) {
+  if (checkRuns.length === 0) {
     return { kind: "not-passed", reason: `${CHECK_JOB} の結果がありません` };
   }
-  if (checkRun.conclusion === "success") return { kind: "passed" };
+  const checkRun = checkRuns.find((entry) => entry.conclusion !== "success");
+  if (checkRun === undefined) return { kind: "passed" };
   return {
     kind: "not-passed",
     reason:

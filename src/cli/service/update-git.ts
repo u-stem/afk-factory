@@ -9,6 +9,9 @@ const GIT_TIMEOUT_MS = 15_000;
 // 取得の待ち時間の上限(ミリ秒)。ネットワークを待つ。
 const FETCH_TIMEOUT_MS = 90_000;
 
+// 取る枝。`remote.origin.fetch` の設定に関わらず、`origin/main` を更新するため、取り込み先まで書く。
+const FETCH_REFSPEC = "+refs/heads/main:refs/remotes/origin/main";
+
 // git が出す完全なコミット(SHA-1 は40桁、SHA-256 は64桁)。
 const COMMIT = /^[0-9a-f]{40,64}$/;
 
@@ -63,7 +66,7 @@ function commitOf(result: ToolResult | undefined): string | undefined {
  */
 export async function fetchRelease(git: Git, root: string): Promise<void> {
   const result = await git(
-    ["fetch", "--tags", "origin", "main"],
+    ["fetch", "--tags", "origin", FETCH_REFSPEC],
     FETCH_TIMEOUT_MS,
   );
   if (result?.code !== 0) {
@@ -73,7 +76,7 @@ export async function fetchRelease(git: Git, root: string): Promise<void> {
       [
         "ネットワークと、origin の認証（SSH の鍵など）を確かめてください。",
         "理由は、次のコマンドを手で実行すると、見えます。",
-        `  git -C ${shellWord(root)} fetch --tags origin main`,
+        `  git -C ${shellWord(root)} fetch --tags origin ${FETCH_REFSPEC}`,
         "パスフレーズや、初めて接続するホストの確認には、ここでは答えられません。手で実行して、答えてください。",
         "チェックアウトとサービスは、変えていません。",
       ].join("\n"),
@@ -240,6 +243,8 @@ export async function hasAddedFiles(
 ): Promise<boolean | undefined> {
   const result = await git([
     "diff",
+    // 名前の変更と見なされると、足されたファイルが、足したことにならない。似た古いファイルを消して、新しいマイグレーションを足したときも、足したと数える。
+    "--no-renames",
     "--name-only",
     "--diff-filter=A",
     from,

@@ -2,7 +2,14 @@ import { describe, expect, test } from "bun:test";
 
 import { refusalOf } from "@/cli/service/rejection.test-support";
 import { FACTORY_BUSY, ROOT, TARGET } from "@/cli/service/service.test-support";
-import { LOCK, runUpdate, sha, short } from "@/cli/service/update.test-support";
+import {
+  BACKUPS,
+  LOCK,
+  runUpdate,
+  sha,
+  short,
+  WRONG_VERSION_AFTER_START,
+} from "@/cli/service/update.test-support";
 
 // 更新の安全のための確かめ。シグナル、止め方、戻した後の確かめ、鍵。
 
@@ -78,7 +85,7 @@ describe("what is printed before the drain", () => {
 describe("leaving the service stopped", () => {
   test("disables it, so that it does not start at the next login", async () => {
     const run = runUpdate({
-      ...NO_ANSWER,
+      ...WRONG_VERSION_AFTER_START,
       backupOnNewStart: true,
     });
     await refusalOf(run.result);
@@ -88,7 +95,7 @@ describe("leaving the service stopped", () => {
 
   test("says that it could not stop the service, when migrations may have started", async () => {
     const run = runUpdate({
-      ...NO_ANSWER,
+      ...WRONG_VERSION_AFTER_START,
       backupOnNewStart: true,
       fakeOptions: {
         fail: { disable: { code: 1, stdout: "", stderr: "busy" } },
@@ -102,7 +109,7 @@ describe("leaving the service stopped", () => {
 
   test("does not move the checkout under a service that it could not stop", async () => {
     const run = runUpdate({
-      ...NO_ANSWER,
+      ...WRONG_VERSION_AFTER_START,
       fakeOptions: {
         fail: { disable: { code: 1, stdout: "", stderr: "busy" } },
       },
@@ -114,7 +121,7 @@ describe("leaving the service stopped", () => {
 
   test("tells how to stop the service first, and the steps by hand", async () => {
     const run = runUpdate({
-      ...NO_ANSWER,
+      ...WRONG_VERSION_AFTER_START,
       fakeOptions: {
         fail: { disable: { code: 1, stdout: "", stderr: "busy" } },
       },
@@ -128,6 +135,114 @@ describe("leaving the service stopped", () => {
         `  ${ROOT} で、mise install と bun install --frozen-lockfile を実行する`,
         "  afkctl service start",
       ].join("\n"),
+    );
+  });
+});
+
+describe("a timeout while the new server is still starting", () => {
+  const STARTING = { ...NO_ANSWER, backupOnNewStart: true };
+
+  test("does not stop the service", async () => {
+    const run = runUpdate(STARTING);
+    await refusalOf(run.result);
+
+    expect(
+      run.launchd.calls.filter((call) => call.startsWith("bootout")),
+    ).toEqual([`bootout ${TARGET}`]);
+  });
+
+  test("does not disable the service", async () => {
+    const run = runUpdate(STARTING);
+    await refusalOf(run.result);
+
+    expect(run.launchd.calls).not.toContain(`disable ${TARGET}`);
+  });
+
+  test("leaves the service running, on the new code", async () => {
+    const run = runUpdate(STARTING);
+    await refusalOf(run.result);
+
+    expect([run.launchd.state.running, run.world.state.head]).toEqual([
+      true,
+      sha(2),
+    ]);
+  });
+
+  test("does not start the old version", async () => {
+    const run = runUpdate(STARTING);
+    await refusalOf(run.result);
+
+    expect(run.starts).toHaveLength(1);
+  });
+
+  test("says that it is still starting, that the backup may be incomplete, and how to check", async () => {
+    const run = runUpdate(STARTING);
+
+    expect((await refusalOf(run.result)).hint).toBe(
+      [
+        "新しいサーバーは、まだ起動の途中です。マイグレーションを当てている途中と見られます。",
+        "止めず、元にも戻していません。更新の版は、まだ確かめられていません。",
+        `DB の退避: ${BACKUPS}/2026-12-19T00-00-01.db（起動が終わるまで、書いている途中のことがあります。完全とは限りません）`,
+        "起動が終わったかは、次で確かめてください。",
+        "  afkctl version（サーバーの版が、更新先になれば、終わりです）",
+        "  afkctl service status",
+        "  afkctl service logs",
+      ].join("\n"),
+    );
+  });
+
+  test("fails, because the version was not verified", async () => {
+    const run = runUpdate(STARTING);
+
+    expect((await refusalOf(run.result)).exitCode).toBe(1);
+  });
+
+  test("goes back as before when no backup appeared", async () => {
+    const run = runUpdate(NO_ANSWER);
+    await refusalOf(run.result);
+
+    expect(run.world.state.head).toBe(sha(1));
+  });
+
+  test("stops the service when launchd does not report it running", async () => {
+    const run = runUpdate({
+      ...STARTING,
+      launchdState: { unreadable: true },
+    });
+    await refusalOf(run.result);
+
+    expect(run.launchd.calls).toContain(`disable ${TARGET}`);
+  });
+
+  test("says that the backup may be incomplete when it stops the service", async () => {
+    const run = runUpdate({
+      ...STARTING,
+      launchdState: { unreadable: true },
+    });
+
+    expect((await refusalOf(run.result)).hint).toContain(
+      `マイグレーションの前の DB: ${BACKUPS}/2026-12-19T00-00-01.db（書いている途中で止めたので、完全とは限りません）`,
+    );
+  });
+
+  test("stops the service when launchd cannot be asked", async () => {
+    const run = runUpdate({
+      ...STARTING,
+      launchdState: { breakPrintAfterStart: true },
+    });
+    await refusalOf(run.result);
+
+    expect(run.world.state.head).toBe(sha(2));
+  });
+
+  test("does not mention an incomplete backup when the failure is not a timeout", async () => {
+    const run = runUpdate({
+      ...WRONG_VERSION_AFTER_START,
+      backupOnNewStart: true,
+    });
+
+    expect((await refusalOf(run.result)).hint).not.toContain(
+      "完全とは限りません",
     );
   });
 });

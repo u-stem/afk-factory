@@ -20,7 +20,7 @@ describe("choosing the release to update to", () => {
     await run.result;
 
     expect(run.world.calls[0]).toBe(
-      "/Users/example/bin/git -C /Users/example/afk-factory fetch --tags origin main",
+      "/Users/example/bin/git -C /Users/example/afk-factory fetch --tags origin +refs/heads/main:refs/remotes/origin/main",
     );
   });
 
@@ -28,7 +28,7 @@ describe("choosing the release to update to", () => {
     const run = runUpdate({ fetchFails: true });
 
     expect((await refusalOf(run.result)).hint).toContain(
-      "  git -C /Users/example/afk-factory fetch --tags origin main",
+      "  git -C /Users/example/afk-factory fetch --tags origin +refs/heads/main:refs/remotes/origin/main",
     );
   });
 
