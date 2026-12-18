@@ -165,11 +165,11 @@ export function createRunWorkItem(deps: RunWorkItemDeps): RunWorkItem {
   return async (runId) => {
     const run = deps.runs.findById(runId);
     if (run?.result !== "running") return;
+    // 実行が使う設定。実行を始めたときに1回だけ読む。設定は途中で変わりうるが、実行は始めの値で数える。金額の上限も、この値を止まりに残す。
+    const settings = deps.settings.get();
     const stop = deps.control.begin(run.id);
     const workspace: { current: Workspace } = { current: null };
     const lastMessage: { current: string | null } = { current: null };
-    // 実行が数えた金額の上限。実行を始めたときに読んだ設定の値で、止まりに残す。設定は途中で変わりうるが、実行は始めの値で数える。
-    const budgetUsd: { current: number | null } = { current: null };
     try {
       const item = deps.workItems.findById(run.workItemId);
       if (item?.status !== "running") {
@@ -181,11 +181,10 @@ export function createRunWorkItem(deps: RunWorkItemDeps): RunWorkItem {
         runKind: readRunKind(deps, run),
         item,
         stop,
-        settings: deps.settings.get(),
+        settings,
         workspace,
         lastMessage,
       };
-      budgetUsd.current = flow.settings.budgetUsd;
       // 準備を終えた実行は、続きから進める。準備の途中で止まった実行は、準備からやり直す。
       const context = finishedPreparing(run)
         ? await reopen(flow, run.startSha)
@@ -202,7 +201,7 @@ export function createRunWorkItem(deps: RunWorkItemDeps): RunWorkItem {
         deps,
         run,
         workspace.current,
-        { lastMessage: lastMessage.current, budgetUsd: budgetUsd.current },
+        { lastMessage: lastMessage.current, budgetUsd: settings.budgetUsd },
         error,
       );
     } finally {
@@ -1091,12 +1090,12 @@ const PAUSES = [
 // 入力待ちの止まりに残す、実行の側の値。エージェントが最後に書いた文と、実行が数えた金額の上限。
 type ParkedKeep = {
   readonly lastMessage: string | null;
-  readonly budgetUsd: number | null;
+  readonly budgetUsd: number;
 };
 
 // 流れを止めた例外を、利用の上限か CI のファイルの変更か門の一時停止か、入力待ちか、失敗として書く。
 // 一時停止にできなければ(`PAUSES`)、失敗にする。
-// `kept` は、入力待ちの止まりに残すもの。`lastMessage` は、エージェントが最後に書いた文。`budgetUsd` は、実行が数えた金額の上限で、実行を始める前に止まったときは null。
+// `kept` は、入力待ちの止まりに残すもの。`lastMessage` は、エージェントが最後に書いた文。`budgetUsd` は、実行が数えた金額の上限(実行を始めたときに読んだ設定の値)。
 async function settle(
   deps: RunWorkItemDeps,
   run: Run,
@@ -1242,7 +1241,7 @@ async function park(
     failure.kind,
     item.effectiveProductId,
     {
-      budgetUsd: kept.budgetUsd ?? deps.settings.get().budgetUsd,
+      budgetUsd: kept.budgetUsd,
       fixNotStarted: failure.fixNotStarted,
     },
   );
