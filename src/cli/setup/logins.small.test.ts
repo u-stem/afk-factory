@@ -289,6 +289,19 @@ describe("checkLogins for claude", () => {
     });
   });
 
+  test("passes the user name, which claude needs to read its login from the keychain", async () => {
+    const { toolCalls } = await check({
+      env: { PATH, HOME, USER: "example" },
+    });
+
+    expect(toolCalls[1]?.env).toEqual({
+      PATH,
+      HOME,
+      USER: "example",
+      CLAUDE_CONFIG_DIR: LOGIN,
+    });
+  });
+
   test("tells how to log in when claude is logged out", async () => {
     const { outcomes } = await check({ claude: "logged-out" });
 

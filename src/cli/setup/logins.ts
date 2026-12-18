@@ -158,6 +158,23 @@ async function checkGh(
   };
 }
 
+// claude は、ログインをキーチェーンから読むのに、利用者の名前(`USER`)を使う。
+// 渡さないと、ログインしていても、していないと答える(本物の claude で確かめた)。
+// launchd は、サービスに `USER` を渡すので、定義には写っていない。このシェルのものを渡す。
+function claudeEnv(
+  host: ServiceHost,
+  path: string,
+  loginDir: string,
+): Record<string, string> {
+  const user = host.env["USER"];
+  return {
+    PATH: path,
+    HOME: host.home,
+    ...(user === undefined ? {} : { USER: user }),
+    CLAUDE_CONFIG_DIR: loginDir,
+  };
+}
+
 // ログインのファイルがなければ、ログインはない。フォルダだけがあるときに claude を動かすと、claude が設定のファイルを作ってしまう。
 async function claudeLoggedIn(
   host: ServiceHost,
@@ -169,7 +186,7 @@ async function claudeLoggedIn(
     return false;
   }
   const result = await host.runTool([claude, "auth", "status", "--json"], {
-    env: { PATH: path, HOME: host.home, CLAUDE_CONFIG_DIR: loginDir },
+    env: claudeEnv(host, path, loginDir),
     timeoutMs: TIMEOUT_MS,
   });
   if (result === undefined) return undefined;
