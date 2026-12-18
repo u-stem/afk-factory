@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, test } from "bun:test";
-import { chmod, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { chmod, mkdtemp, realpath, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -72,6 +72,20 @@ describe("runTool", () => {
     const result = await runTool([tool], { env: {}, timeoutMs: 5000 });
 
     expect(result?.stdout.trim()).not.toBe(process.cwd());
+  });
+
+  test("runs in the folder that it was given", async () => {
+    const tool = await stub("pwd -P");
+    const folder = await mkdtemp(join(tmpdir(), "afkctl-cwd-"));
+    folders.push(folder);
+
+    const result = await runTool([tool], {
+      env: {},
+      timeoutMs: 5000,
+      cwd: folder,
+    });
+
+    expect(result?.stdout.trim()).toBe(await realpath(folder));
   });
 
   test("closes the standard input", async () => {

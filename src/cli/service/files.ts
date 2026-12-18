@@ -5,6 +5,7 @@ import {
   lstat,
   mkdir,
   open,
+  readdir,
   readFile,
   realpath,
   rename,
@@ -214,6 +215,7 @@ export function createFiles(options: FilesOptions = {}): ServiceFiles {
         return false;
       }
     },
+    listDirectory: (path) => orMissing(() => readdir(path)),
     async isFile(path) {
       return (await orMissing(() => stat(path)))?.isFile() === true;
     },

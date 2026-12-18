@@ -685,3 +685,52 @@ describe("isWritableDirectory", () => {
     );
   });
 });
+
+describe("listDirectory", () => {
+  test("lists the names in a folder", async () => {
+    const dir = await folder();
+    await writeFile(join(dir, "a.db"), "x");
+    await writeFile(join(dir, "b.db"), "x");
+
+    expect(
+      (await createFiles().listDirectory(dir))?.toSorted((a, b) =>
+        a.localeCompare(b),
+      ),
+    ).toEqual(["a.db", "b.db"]);
+  });
+
+  test("lists nothing for an empty folder", async () => {
+    const dir = await folder();
+
+    expect(await createFiles().listDirectory(dir)).toEqual([]);
+  });
+
+  test("gives nothing for a folder that does not exist", async () => {
+    const dir = await folder();
+
+    expect(
+      await createFiles().listDirectory(join(dir, "none")),
+    ).toBeUndefined();
+  });
+
+  test("gives nothing when a parent is a file", async () => {
+    const dir = await folder();
+    await writeFile(join(dir, "a"), "x");
+
+    expect(
+      await createFiles().listDirectory(join(dir, "a", "b")),
+    ).toBeUndefined();
+  });
+
+  test("throws when the folder cannot be read", async () => {
+    const dir = await folder();
+    await mkdir(join(dir, "closed"), { mode: 0o000 });
+
+    const error = await rejection(
+      createFiles().listDirectory(join(dir, "closed")),
+    );
+
+    await chmod(join(dir, "closed"), 0o700);
+    expect(error).toBeInstanceOf(Error);
+  });
+});

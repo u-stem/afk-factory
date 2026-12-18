@@ -26,6 +26,10 @@ export type ServiceFiles = {
   readonly size: (path: string) => Promise<number | undefined>;
   /** 通常のファイルで、実行できるか。 */
   readonly isExecutable: (path: string) => Promise<boolean>;
+  /** フォルダの中の名前の一覧。フォルダがなければ undefined。 */
+  readonly listDirectory: (
+    path: string,
+  ) => Promise<readonly string[] | undefined>;
   /** 通常のファイルか。 */
   readonly isFile: (path: string) => Promise<boolean>;
   /** フォルダか。 */
@@ -153,6 +157,7 @@ export type ServiceHost = {
    * 道具(`gh` や `claude`)を、絶対パスで動かして、終わりを待つ。
    *
    * 渡した環境変数だけで動かす。呼んだシェルの環境は、混ぜない。
+   * 作業のフォルダは、`cwd` で決める。渡さなければ、一時フォルダである。
    *
    * @returns 結果。起動できないときと、時間内に終わらないときは undefined。
    */
@@ -161,6 +166,8 @@ export type ServiceHost = {
     options: {
       readonly env: Readonly<Record<string, string>>;
       readonly timeoutMs: number;
+      /** 作業のフォルダの絶対パス。 */
+      readonly cwd?: string;
     },
   ) => Promise<ToolResult | undefined>;
   /** ミリ秒、待つ。`signal` が止まったら、すぐに終わる。 */

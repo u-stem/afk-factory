@@ -226,6 +226,17 @@ function fakeFiles(
       const real = await resolveLinks(path);
       return real !== undefined && executables.includes(real);
     },
+    listDirectory: async (path) => {
+      const prefix = `${path}/`;
+      const names = new Set<string>();
+      for (const key of texts.keys()) {
+        if (key.startsWith(prefix)) {
+          names.add(key.slice(prefix.length).split("/")[0] ?? "");
+        }
+      }
+      if (names.size === 0 && !directories.includes(path)) return undefined;
+      return [...names];
+    },
     isFile: async (path) => texts.has(path) || executables.includes(path),
     isDirectory: async (path) => directories.includes(path),
     isWritableDirectory: async (path) =>
@@ -324,6 +335,7 @@ type ToolCall = {
   readonly command: readonly string[];
   readonly env: Readonly<Record<string, string>>;
   readonly timeoutMs: number;
+  readonly cwd?: string;
 };
 
 /**
