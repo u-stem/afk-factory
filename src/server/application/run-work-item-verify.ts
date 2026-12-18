@@ -69,6 +69,7 @@ function toFixProblem(problem: Problem): FixProblem {
  *
  * 直させるのは、合わせて2回まで。それでも通らなければ、最初に見つけた問題の種類で失敗にする。
  * 整形の検証(`kind: "format"`)の失敗だけを直させる回は、数えない。数えない回にも、`FIX_LIMITS.formatRounds` までの限りがある。
+ * 実行の金額の残りが、直しの下限(`FIX_LIMITS.minBudgetUsd`)に足りなければ、直しを始めずに、同じ種類の失敗にする。
  * 整形の検証は、通らなくても、後ろの検証を流し続ける。直させる問題には、整形の失敗と、整形でない最初の失敗を、まとめて載せる。
  * 通らなかった検証の名前は、変わったときに実行へ書く。整形でない検証があれば、その名前を書く。次の検証で通れば、null に戻す。
  * worktree の HEAD が実行のブランチを指していなければ、ほかを確かめずに、ブランチへ戻らせる。
@@ -107,18 +108,23 @@ export async function verifyWithFixes(context: RunContext): Promise<Verified> {
     const free =
       problems.every((problem) => problem.format === true) &&
       formatRounds < FIX_LIMITS.formatRounds;
-    if (free) {
-      formatRounds += 1;
-    } else {
-      // 実行の記録から引き継いだ回数は、上限を超えていることもあるので、超えたときも止める。
-      if (fixCount >= MAX_FIXES) {
-        throw new RunFailure(
-          first.kind,
-          problems.map(problemText).join("\n\n"),
-        );
-      }
-      fixCount += 1;
+    // 実行の記録から引き継いだ回数は、上限を超えていることもあるので、超えたときも止める。
+    if (!free && fixCount >= MAX_FIXES) {
+      throw new RunFailure(first.kind, problems.map(problemText).join("\n\n"));
     }
+    // 直しの後に PR の本文を書かせる分まで残らないなら、直しを始めない。残りがなければ、`budgetLeft` が投げる。
+    const budgetLeft = context.usage.budgetLeft();
+    if (budgetLeft < FIX_LIMITS.minBudgetUsd) {
+      throw new RunFailure(
+        first.kind,
+        [
+          `the fix was not started because only $${budgetLeft.toFixed(2)} of the budget was left (it needs at least $${FIX_LIMITS.minBudgetUsd.toFixed(2)})`,
+          ...problems.map(problemText),
+        ].join("\n\n"),
+      );
+    }
+    if (free) formatRounds += 1;
+    else fixCount += 1;
     deps.runs.update(run.id, { phase: "fixing", fixCount });
     await context.session.work(
       fixPrompt(problems.map(toFixProblem), () => deps.ids.generate()),

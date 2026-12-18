@@ -1949,6 +1949,142 @@ describe("createRunWorkItem", () => {
       ]);
     });
 
+    describe("the budget left for a fix", () => {
+      const LINT_FAILS = { "bun lint": [failedCheck("lint error")] };
+      // 残りが、直しの下限(1.5 USD)にちょうど足りるだけの費用。
+      const JUST_ENOUGH = FIX_LIMITS.minBudgetUsd;
+
+      test("does not start a fix when the budget left is below the minimum", async () => {
+        const world = setUp({
+          settings: { budgetUsd: 10 },
+          outcomes: [completed({ totalCostUsd: 10 - JUST_ENOUGH + 0.1 })],
+          commandResults: LINT_FAILS,
+        });
+
+        await world.start();
+
+        expect(world.requests).toHaveLength(1);
+      });
+
+      test("fails with the kind of the first problem and says why no fix was started", async () => {
+        const world = setUp({
+          settings: { budgetUsd: 10 },
+          outcomes: [completed({ totalCostUsd: 9.4 })],
+          commandResults: LINT_FAILS,
+        });
+
+        await world.start();
+
+        expect([
+          world.latest().failureKind,
+          world.latest().failureDetail,
+        ]).toEqual([
+          "checks_failed",
+          "the fix was not started because only $0.60 of the budget was left (it needs at least $1.50)\n\ncheck lint failed:\nlint error",
+        ]);
+      });
+
+      test("keeps the kind of the first problem when it is not a check", async () => {
+        const world = setUp({
+          settings: { budgetUsd: 10 },
+          outcomes: [completed({ totalCostUsd: 9.4 })],
+          commits: [[UNSIGNED_COMMIT]],
+        });
+
+        await world.start();
+
+        expect(world.latest().failureKind).toBe("missing_trailer");
+      });
+
+      test("counts no fix for the one it did not start", async () => {
+        const world = setUp({
+          settings: { budgetUsd: 10 },
+          outcomes: [completed({ totalCostUsd: 9.4 })],
+          commandResults: LINT_FAILS,
+        });
+
+        await world.start();
+
+        expect(
+          world.updates.flatMap((changes) => changes.fixCount ?? []),
+        ).toEqual([]);
+      });
+
+      test("writes no fixing phase for the one it did not start", async () => {
+        const world = setUp({
+          settings: { budgetUsd: 10 },
+          outcomes: [completed({ totalCostUsd: 9.4 })],
+          commandResults: LINT_FAILS,
+        });
+
+        await world.start();
+
+        expect(
+          world.updates.flatMap((changes) => changes.phase ?? []),
+        ).not.toContain("fixing");
+      });
+
+      test("starts a fix when the budget left is exactly the minimum", async () => {
+        const world = setUp({
+          settings: { budgetUsd: 10 },
+          outcomes: [completed({ totalCostUsd: 10 - JUST_ENOUGH })],
+          commandResults: { "bun lint": [failedCheck("lint error"), PASSED] },
+        });
+
+        await world.start();
+
+        expect(world.latest().fixCount).toBe(1);
+      });
+
+      test("keeps the budget_exceeded failure when nothing is left", async () => {
+        const world = setUp({
+          settings: { budgetUsd: 10 },
+          outcomes: [completed({ totalCostUsd: 10 })],
+          commandResults: LINT_FAILS,
+        });
+
+        await world.start();
+
+        expect(world.latest().failureKind).toBe("budget_exceeded");
+      });
+
+      test("does not start a fix for the format failure only either", async () => {
+        const world = setUp({
+          settings: { budgetUsd: 10 },
+          outcomes: [completed({ totalCostUsd: 9.4 })],
+          config: {
+            ...CONFIG,
+            checks: [
+              { name: "format", run: "bun fmt --check", kind: "format" },
+              ...CONFIG.checks,
+            ],
+          },
+          commandResults: { "bun fmt --check": [failedCheck("not formatted")] },
+        });
+
+        await world.start();
+
+        expect(world.requests).toHaveLength(1);
+      });
+
+      test("checks the budget again before each fix", async () => {
+        const world = setUp({
+          settings: { budgetUsd: 10 },
+          outcomes: [
+            completed({ totalCostUsd: 1 }),
+            completed({ totalCostUsd: 9 }),
+          ],
+          commandResults: LINT_FAILS,
+        });
+
+        await world.start();
+
+        expect([world.latest().fixCount, world.requests.length]).toEqual([
+          1, 2,
+        ]);
+      });
+    });
+
     describe("a format check", () => {
       const FORMAT_CHECK = {
         name: "format",
