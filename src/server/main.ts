@@ -2157,7 +2157,7 @@ const cleanUpRuns = createCleanUpRuns({
 // 見張りの1回に掛ける決まり。見張りは、ここで決めた口(`WatcherGate`)を通して作る。
 // どの見張りの回も、動いているものとして数える(`InFlightWork`)。
 // 更新の準備の止めている間(`FactoryHold`)は、回を始めない。サーバー自身の発意で、GitHub に書いたり、子のプロセスを起こしたりするため。
-// 次の見張りに、頼み(`request`)で流す回と、実行が終わる回から流す回も、同じ口を通る。止めている間の頼みは、残さない。次の間隔が、解けた後の状態で、また流す。
+// 頼み(`request`)で流す回と、実行が終わる回から流す回も、同じ口を通る。止めている間の頼みは、1つだけ覚え、解けた後に流す(`flushHeldRequests`)。
 // 例外は、着手の見張り(`watchStart`)だけである。着手の側が、止めている間は何も始めないと決め、止めていることを画面に記録するために、流れ続ける。
 const WATCH_COUNTED: WatcherGate = { begin: () => inFlightWork.begin() };
 const WATCH_UNLESS_HELD: WatcherGate = {
@@ -2204,23 +2204,41 @@ Reflect.set(
   scheduleWatchers(purgeWatchers, intervalTimers),
 );
 
+// 止めている間に来た頼み(`issueIntakeSoon` など)を、止めが解けた後に流す。
+// 止めを解くのは、止める操作をやめる呼び出し(`DELETE`)と、期限切れの2つがある。どちらにも、流す合図を送る口はない。
+// 期限切れは、タイマーを持たない。そこで、止めている間も流れ続ける着手の見張り(`watchStart`)の回の終わりに、まとめて流す。
+// やめる呼び出しは、着手の確かめを急がせる(`startSoon`)ので、同じ回が流れる。期限切れは、着手の間隔(15秒)の内に流れる。
+// 覚えた頼みがなければ、何も起きない。止めている間は、見張りの側が飛ばすので、流れない。
+function flushHeldRequests() {
+  if (stopped) return;
+  routePatternsWatcher.flush();
+  issueIntakeWatcher.flush();
+  pullRequestReviewWatcher.flush();
+}
+
 const watchStart = createWatcher(
   "start the next work item",
-  () =>
-    gitTurn(async () => {
-      if (stopped) return;
-      try {
-        const result = await startNextWorkItem();
-        if ("started" in result) {
-          console.log(`Started work item ${result.started}`);
+  async () => {
+    try {
+      await gitTurn(async () => {
+        if (stopped) return;
+        try {
+          const result = await startNextWorkItem();
+          if ("started" in result) {
+            console.log(`Started work item ${result.started}`);
+          }
+        } finally {
+          // 実行の着手と再開は、すべてこの回を通り、実行が終わると `runSettled` がこの回を流す。
+          // そのため、回の終わりに状態を読み直して合わせれば足りる。実行の側から、スリープの防止を直に操作しない。
+          // 回が投げたときも合わせる。投げた回の後も、進んでいる実行があれば防ぎ続けるため。
+          reconcileKeepAwake();
         }
-      } finally {
-        // 実行の着手と再開は、すべてこの回を通り、実行が終わると `runSettled` がこの回を流す。
-        // そのため、回の終わりに状態を読み直して合わせれば足りる。実行の側から、スリープの防止を直に操作しない。
-        // 回が投げたときも合わせる。投げた回の後も、進んでいる実行があれば防ぎ続けるため。
-        reconcileKeepAwake();
-      }
-    }),
+      });
+    } finally {
+      // 着手の確かめが投げても、覚えた頼みは流す。錠の外で流すので、git の順番を待たせない。
+      flushHeldRequests();
+    }
+  },
   console.error,
   // 止めている間も流す。止めている間は、着手の側が何も始めない(`startNext`)。
   WATCH_COUNTED,

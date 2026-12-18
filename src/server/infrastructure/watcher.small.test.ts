@@ -393,7 +393,7 @@ describe("the gate of a watcher", () => {
     expect(finishers).toHaveLength(0);
   });
 
-  test("drops the request that came during a run when the gate skips after it", async () => {
+  test("does not run the request that came during a run while the gate skips after it", async () => {
     const { task, finishers } = controlledTask();
     const gate = { skipping: false };
     const watcher = createRequestableWatcher("do work", task, () => {}, {
@@ -409,7 +409,7 @@ describe("the gate of a watcher", () => {
     expect(finishers).toHaveLength(1);
   });
 
-  test("does not run the dropped request after the gate stops skipping", async () => {
+  test("runs the request that came during a run once the gate stops skipping and flushes", async () => {
     const { task, finishers } = controlledTask();
     const gate = { skipping: false };
     const watcher = createRequestableWatcher("do work", task, () => {}, {
@@ -422,9 +422,124 @@ describe("the gate of a watcher", () => {
     await flush();
     gate.skipping = false;
 
-    watcher.tick();
+    watcher.flush();
 
     expect(finishers).toHaveLength(2);
+  });
+
+  test("runs the request that came while the gate skips once the gate stops skipping and flushes", () => {
+    const { task, finishers } = controlledTask();
+    const gate = { skipping: true };
+    const watcher = createRequestableWatcher("do work", task, () => {}, {
+      skip: () => gate.skipping,
+    });
+    watcher.request();
+    gate.skipping = false;
+
+    watcher.flush();
+
+    expect(finishers).toHaveLength(1);
+  });
+
+  test("does not run the remembered request while the gate still skips on a flush", () => {
+    const { task, finishers } = controlledTask();
+    const watcher = createRequestableWatcher("do work", task, () => {}, {
+      skip: () => true,
+    });
+    watcher.request();
+
+    watcher.flush();
+
+    expect(finishers).toHaveLength(0);
+  });
+
+  test("runs the remembered request only once however many times it flushes", async () => {
+    const { task, finishers } = controlledTask();
+    const gate = { skipping: true };
+    const watcher = createRequestableWatcher("do work", task, () => {}, {
+      skip: () => gate.skipping,
+    });
+    watcher.request();
+    gate.skipping = false;
+    watcher.flush();
+    finishers[0]?.();
+    await flush();
+
+    watcher.flush();
+
+    expect(finishers).toHaveLength(1);
+  });
+
+  test("remembers many requests that came while the gate skips as one", async () => {
+    const { task, finishers } = controlledTask();
+    const gate = { skipping: true };
+    const watcher = createRequestableWatcher("do work", task, () => {}, {
+      skip: () => gate.skipping,
+    });
+    watcher.request();
+    watcher.request();
+    watcher.request();
+    gate.skipping = false;
+    watcher.flush();
+    finishers[0]?.();
+    await flush();
+
+    expect(finishers).toHaveLength(1);
+  });
+
+  test("does not run on a flush when no request was remembered", () => {
+    const { task, finishers } = controlledTask();
+    const watcher = createRequestableWatcher("do work", task, () => {}, {
+      skip: () => false,
+    });
+
+    watcher.flush();
+
+    expect(finishers).toHaveLength(0);
+  });
+
+  test("does not remember a tick that the gate skipped", () => {
+    const { task, finishers } = controlledTask();
+    const gate = { skipping: true };
+    const watcher = createRequestableWatcher("do work", task, () => {}, {
+      skip: () => gate.skipping,
+    });
+    watcher.tick();
+    gate.skipping = false;
+
+    watcher.flush();
+
+    expect(finishers).toHaveLength(0);
+  });
+
+  test("does not flush over a run that is still going", () => {
+    const { task, finishers } = controlledTask();
+    const watcher = createRequestableWatcher("do work", task, () => {}, {
+      skip: () => false,
+    });
+    watcher.tick();
+    watcher.request();
+
+    watcher.flush();
+
+    expect(finishers).toHaveLength(1);
+  });
+
+  test("answers the remembered request with the run of the next tick", async () => {
+    const { task, finishers } = controlledTask();
+    const gate = { skipping: true };
+    const watcher = createRequestableWatcher("do work", task, () => {}, {
+      skip: () => gate.skipping,
+    });
+    watcher.request();
+    gate.skipping = false;
+    watcher.tick();
+    finishers[0]?.();
+    await flush();
+
+    watcher.flush();
+
+    expect(finishers).toHaveLength(1);
   });
 
   test("lets a run that already began finish while the gate skips", async () => {

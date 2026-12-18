@@ -5,9 +5,11 @@
  */
 export type WatcherGate = {
   /**
-   * 真なら、この回を始めない。流している間の頼み(`request`)も、残さずに捨てる。
+   * 真なら、この回を始めない。
    *
-   * 次のタイマーの回が、そのときの状態で、もう一度決める。
+   * 間隔の回(`tick`)は、捨てる。次のタイマーの回が、そのときの状態で、もう一度決める。
+   * 頼み(`request`)は、1つだけ覚える。飛ばさなくなった後の最初の機会(`flush`)に、1回だけ流す。
+   * 人の操作が出した頼みを、次の間隔(長いと5分)まで失わないため。
    */
   readonly skip?: () => boolean;
   /**
@@ -28,23 +30,34 @@ export type WatcherGate = {
  * 流している間に何回頼まれても、直後の1回にまとめる。その1回の間に、また頼まれれば、さらに1回流す。
  * 失敗してもサーバーは止めず、`Failed to <label>:` で記録して、頼まれていれば続けて流す。
  * 口(`gate`)が飛ばすと言う間は、回を始めない。流している回は止めない。
+ * 飛ばしている間に来た頼みは、1つだけ覚える。飛ばさなくなったら、呼び出し側が `flush` で流す。
+ * 解ける時刻を知るタイマーは、ここには持たない。
  *
  * @param label 失敗の記録に入れる、仕事の名前。動詞から始める英語の句。
  * @param task 1回分の仕事。
  * @param logError 失敗の記録の出し先。省くと `console.error`。テストが差し替える。
  * @param gate 回を始めるかと、回を数えるかの口。省くと、いつも始め、数えない。
- * @returns タイマーから呼ぶ `tick` と、頼みを受ける `request`。どちらも仕事の終わりを待たずに返る。
+ * @returns タイマーから呼ぶ `tick` と、頼みを受ける `request` と、覚えた頼みを流す `flush`。どれも仕事の終わりを待たずに返る。
+ *   `flush` は、覚えた頼みがあり、口が飛ばさず、流していなければ、1回だけ流す。何度呼んでも、それ以上は流さない。
  */
 export function createRequestableWatcher(
   label: string,
   task: () => Promise<void>,
   logError: (message: string, error: unknown) => void = console.error,
   gate: WatcherGate = {},
-): { readonly tick: () => void; readonly request: () => void } {
+): {
+  readonly tick: () => void;
+  readonly request: () => void;
+  readonly flush: () => void;
+} {
   let running = false;
+  // 流していない間に頼まれたことと、流している間に頼まれたことの、両方をここに覚える。
   let requested = false;
+  const skipping = () => gate.skip?.() === true;
   const run = () => {
     running = true;
+    // 回が始まれば、それより前の頼みに応えたことになる。回の間に来た頼みは、この後に立てる。
+    requested = false;
     const end = gate.begin?.();
     // 仕事は、その場で始める。約束を返す前に投げても、失敗として扱い、`running` を立てたままにしない。
     new Promise<void>((resolve) => {
@@ -58,22 +71,20 @@ export function createRequestableWatcher(
       .finally(() => {
         running = false;
         end?.();
-        if (!requested) return;
-        requested = false;
-        start();
+        // 続けて流す回も、同じ口を通る。飛ばすなら、頼みは覚えたままにする。
+        if (requested && !skipping()) run();
       });
-  };
-  // 始める前に、飛ばす口を見る。頼みから続けて流す回も、同じ口を通る。
-  const start = () => {
-    if (gate.skip?.() !== true) run();
   };
   return {
     tick: () => {
-      if (!running) start();
+      if (!running && !skipping()) run();
     },
     request: () => {
-      if (running) requested = true;
-      else start();
+      if (running || skipping()) requested = true;
+      else run();
+    },
+    flush: () => {
+      if (requested && !running && !skipping()) run();
     },
   };
 }
