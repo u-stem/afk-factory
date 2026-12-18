@@ -67,3 +67,46 @@ jobs:
           path: node_modules/.cache/test-timings.json
           key: test-timings-${{ runner.os }}-${{ github.run_id }}
       - run: gitleaks git --redact
+
+  # main への push のたびに、GitHub のリリースを1つ作る(docs/development/release.md)。
+  # 書き込みの権限は、この job だけに足す。pull request では動かない。フォークの main でも動かない。
+  # 上の `concurrency` は、新しい push が来ると、動いている main の実行を取り消す。
+  # 取り消されたコミットには、リリースができない。それでよい。
+  # 次のリリースは、前のコミットではなく前のタグから版を決めるので、その変更も次のリリースに入る。
+  release:
+    needs: check
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && !github.event.repository.fork
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # 前のタグからの変更を読むため、履歴とタグをすべて取る。
+          fetch-depth: 0
+          persist-credentials: false
+
+      # mise.toml で固定したバージョンの Bun と gh を入れる。依存は入れない(bun install はしない)。
+      - uses: jdx/mise-action@3277a0f272901982804abc53abd93520db809be4 # v5.4.0
+
+      # リリースの版を決める。規則は tools/release/ にある。決めたタグを、次の手順へ渡す。
+      # すでにタグがあるコミットは、そのタグを返す。別のコミットに同じ名前のタグがあれば、ここで失敗する。
+      - id: plan
+        run: bun tools/release/main.ts
+        env:
+          GITHUB_SHA: ${{ github.sha }}
+
+      # リリースがなければ作る。タグは、このコミットに付ける。すでにあれば、何も変えない。
+      - name: Create the release
+        run: |
+          if gh release view "$TAG" > /dev/null 2>&1; then
+            echo "The release $TAG already exists."
+          else
+            gh release create "$TAG" --target "$SHA" --title "$TAG" --generate-notes
+          fi
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ steps.plan.outputs.tag }}
+          SHA: ${{ github.sha }}
