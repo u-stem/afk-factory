@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 
-import { isRealFactoryPort, previewEnv } from "./preview-env";
+import { previewEnv } from "./preview-env";
 
 const NETWORK = {
   registryUrl: "http://127.0.0.1:1111",
@@ -52,15 +52,4 @@ describe("previewEnv", () => {
       expect(() => envFor(port)).toThrow("real factory");
     },
   );
-});
-
-describe("isRealFactoryPort", () => {
-  test.each([
-    ["the first port", 23500, true],
-    ["the last port", 23509, true],
-    ["just below the range", 23499, false],
-    ["just above the range", 23510, false],
-  ])("answers for %s", (_case, port, expected) => {
-    expect(isRealFactoryPort(port)).toBe(expected);
-  });
 });

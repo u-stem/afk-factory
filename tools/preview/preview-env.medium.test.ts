@@ -1,6 +1,8 @@
 import { expect, test } from "bun:test";
 
-import { chooseFreePort, isRealFactoryPort } from "./preview-env";
+import { isRealFactoryPort } from "@tools/dev/port";
+
+import { chooseFreePort } from "./preview-env";
 
 test("chooseFreePort returns a port that is not one of the real factory", () => {
   expect(isRealFactoryPort(chooseFreePort())).toBe(false);

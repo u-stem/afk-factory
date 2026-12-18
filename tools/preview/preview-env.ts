@@ -2,30 +2,11 @@
  * `bun preview` が、開発モードのサーバーに渡す環境と、待ち受けるポートの決め方。
  */
 
+import { isRealFactoryPort, REAL_FACTORY_PORTS } from "@tools/dev/port";
 import { serverEnv } from "@tools/ui-check/server-env";
-
-import {
-  DEVELOPMENT_PORT,
-  PRODUCTION_PORT,
-  WORKTREE_PORT_COUNT,
-} from "@/server/infrastructure/listen-port";
-
-// 本物のファクトリーのポート。本番から、開発と worktree の開発サーバーの最後までを含む。
-// 見本をここに置くと、本物と取り違えて、人だけの操作を押してしまう。
-const REAL_FACTORY_FIRST_PORT = PRODUCTION_PORT;
-const REAL_FACTORY_LAST_PORT = DEVELOPMENT_PORT + WORKTREE_PORT_COUNT;
 
 // 空きポートを探す回数の上限。OS が選ぶ空きポートは、本物のファクトリーのポートに当たらないので、実際は1回で済む。
 const PORT_ATTEMPTS = 20;
-
-/**
- * ポートが、本物のファクトリーが使う範囲に入るかを答える。
- *
- * @param port ポート番号。
- */
-export function isRealFactoryPort(port: number): boolean {
-  return port >= REAL_FACTORY_FIRST_PORT && port <= REAL_FACTORY_LAST_PORT;
-}
 
 /**
  * 見本のサーバーに渡す環境変数を作る。
@@ -51,7 +32,7 @@ export function previewEnv(
 ): Record<string, string> {
   if (isRealFactoryPort(port)) {
     throw new Error(
-      `The preview must not use ${REAL_FACTORY_FIRST_PORT} to ${REAL_FACTORY_LAST_PORT}: those are the ports of the real factory`,
+      `The preview must not use ${REAL_FACTORY_PORTS.first} to ${REAL_FACTORY_PORTS.last}: those are the ports of the real factory`,
     );
   }
   const env = serverEnv(root, fakesBin, parent, network, port);
