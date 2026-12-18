@@ -6,12 +6,19 @@ import {
   implementPrompt,
   revisionPrompt,
 } from "@/server/application/run-work-item-prompts";
+import { readinessPrompt } from "@/server/application/work-item-readiness-prompts";
+import { SETTINGS_DENY_TOOLS_FILE } from "@/server/domain/extension";
 import { claudeArgs } from "@/server/infrastructure/agent/claude-runner";
 import { ENTRY_REPLIES_FORMAT } from "@/server/infrastructure/agent/entry-replies";
-import { PR_TEXT_FORMAT } from "@/server/infrastructure/agent/pr-text";
+import {
+  PR_TEXT_FORMAT,
+  SETUP_PR_TEXT_FORMAT,
+} from "@/server/infrastructure/agent/pr-text";
+import { READINESS_FORMAT } from "@/server/infrastructure/agent/readiness";
 
 import { agentRequest } from "./agent-request-fixtures";
 import {
+  answersInText,
   asksForLocalPath,
   commitsNothing,
   entryReplies,
@@ -20,17 +27,24 @@ import {
   FAKE_DEFAULT_MODEL,
   initEvent,
   isEntryRepliesSchema,
+  isPrBodySchema,
+  isPrTextSchema,
+  isReadinessSchema,
   isRevisionPrompt,
   modelNameOf,
   modelUsageOf,
   nextSession,
   parseClaudeArgs,
   prText,
+  prTextAnswer,
   rateLimitEvent,
+  READINESS_MISSING_TEXTS,
+  readinessOutput,
   replyKindOf,
   resultEvent,
   revisionEntries,
   workFlavorOf,
+  workItemDescription,
   workItemTitle,
 } from "./fake-claude";
 import { CHECKS_REPEAT } from "./stop-fixtures";
@@ -147,6 +161,45 @@ describe("parseClaudeArgs", () => {
     ["unknown subcommand", ["mcp", "list"]],
   ])("rejects a call it does not imitate (%s)", (_case, args) => {
     expect(() => parseClaudeArgs(args)).toThrow("unsupported");
+  });
+});
+
+describe("parseClaudeArgs for the settings file", () => {
+  test("reads the settings file that is passed", () => {
+    expect(printCall(PRINT_ARGS).settings).toBe("/ext/settings.json");
+  });
+});
+
+describe("answersInText", () => {
+  test("is true for the settings file that denies the tool calls", () => {
+    expect(
+      answersInText({ settings: `/ext/${SETTINGS_DENY_TOOLS_FILE}` }),
+    ).toBe(true);
+  });
+
+  test.each([
+    ["the settings file of a work launch", "/ext/settings.json"],
+    ["the settings file without hooks", "/ext/settings.no-hooks.json"],
+    ["no settings file", null],
+  ])("is false for %s", (_case, settings) => {
+    expect(answersInText({ settings })).toBe(false);
+  });
+
+  test("is true for the arguments that the real runner passes for such a launch", () => {
+    const args = claudeArgs(
+      "claude",
+      agentRequest({ denyToolCalls: true }),
+    ).slice(1);
+
+    expect(answersInText(printCall(args))).toBe(true);
+  });
+});
+
+describe("prTextAnswer", () => {
+  test("is read by the reader of the pull request text", () => {
+    expect(PR_TEXT_FORMAT.parseText(prTextAnswer("Add a cart"))).toEqual(
+      prText("Add a cart"),
+    );
   });
 });
 
@@ -464,6 +517,20 @@ describe("nextSession", () => {
       ).toBeCloseTo(cost, 10);
     },
   );
+
+  test("costs a call that answers in text like a call that gives a shape", () => {
+    expect(
+      nextSession(
+        { costUsd: 0.42, title: "t" },
+        {
+          resume: "s",
+          jsonSchema: null,
+          settings: `/ext/${SETTINGS_DENY_TOOLS_FILE}`,
+          prompt: "Write the text.",
+        },
+      ).costUsd,
+    ).toBeCloseTo(0.47, 10);
+  });
 
   test("costs the sample that cannot pay for a fix almost the whole budget in the first call", () => {
     const prompt = `Implement.\n\n<work-item-title-n1>\n${CHECKS_REPEAT.title}\n</work-item-title-n1>`;
@@ -786,5 +853,93 @@ describe("nextSession and the reply kinds", () => {
     });
 
     expect(session.replyKinds).toBeUndefined();
+  });
+});
+
+function readinessPromptOf(description: string): string {
+  return readinessPrompt(
+    { title: "検索を速くする", description, kind: "feature", product: null },
+    () => "n1",
+  );
+}
+
+describe("isReadinessSchema", () => {
+  test("recognizes the shape of the readiness answer", () => {
+    expect(isReadinessSchema(READINESS_FORMAT.jsonSchema)).toBe(true);
+  });
+
+  test("tells the shape of the pull request text apart", () => {
+    expect(isReadinessSchema(PR_TEXT_FORMAT.jsonSchema)).toBe(false);
+  });
+});
+
+describe("isPrTextSchema", () => {
+  test("recognizes the shape of the pull request text", () => {
+    expect(isPrTextSchema(PR_TEXT_FORMAT.jsonSchema)).toBe(true);
+  });
+
+  test("tells the shape of the setup pull request text apart", () => {
+    expect(isPrTextSchema(SETUP_PR_TEXT_FORMAT.jsonSchema)).toBe(false);
+  });
+
+  test("tells the shape of the readiness answer apart", () => {
+    expect(isPrTextSchema(READINESS_FORMAT.jsonSchema)).toBe(false);
+  });
+
+  test("does not take an unknown shape for the pull request text", () => {
+    expect(isPrTextSchema('{"properties":{"foo":{"type":"string"}}}')).toBe(
+      false,
+    );
+  });
+});
+
+describe("workItemDescription", () => {
+  test("takes the fenced description", () => {
+    expect(workItemDescription(readinessPromptOf("遅い。"))).toBe("遅い。");
+  });
+
+  test("takes an empty description as an empty text", () => {
+    expect(workItemDescription(readinessPromptOf(""))).toBe("");
+  });
+
+  test("returns null when the prompt has no description block", () => {
+    expect(workItemDescription("Fix the checks.")).toBeNull();
+  });
+});
+
+describe("readinessOutput", () => {
+  test("answers that nothing is missing for an item with a description", () => {
+    expect(
+      READINESS_FORMAT.parse(readinessOutput(readinessPromptOf("遅い。"))),
+    ).toEqual([]);
+  });
+
+  test.each([
+    ["an empty description", ""],
+    ["a description of spaces", "  \n "],
+  ])("lists what is missing for %s", (_case, description) => {
+    expect(
+      READINESS_FORMAT.parse(readinessOutput(readinessPromptOf(description))),
+    ).toEqual([...READINESS_MISSING_TEXTS]);
+  });
+
+  test("answers that nothing is missing when the prompt has no description block", () => {
+    expect(READINESS_FORMAT.parse(readinessOutput("Fix the checks."))).toEqual(
+      [],
+    );
+  });
+});
+
+describe("isPrBodySchema", () => {
+  test("recognizes the shape that asks for the pull request body alone", () => {
+    expect(isPrBodySchema(ENTRY_REPLIES_FORMAT.prBodyJsonSchema)).toBe(true);
+  });
+
+  test("tells the shape of the replies apart, which may also hold a body", () => {
+    expect(isPrBodySchema(ENTRY_REPLIES_FORMAT.jsonSchema)).toBe(false);
+  });
+
+  test("tells the shape of the pull request text apart", () => {
+    expect(isPrBodySchema(PR_TEXT_FORMAT.jsonSchema)).toBe(false);
   });
 });

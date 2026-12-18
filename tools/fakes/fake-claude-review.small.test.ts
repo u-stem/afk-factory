@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test";
 
+import { preReviewPrompt } from "@/server/application/run-work-item-pre-review-prompts";
 import { reviewExecutePrompt } from "@/server/application/run-work-item-review-prompts";
 import { createReadAuditor } from "@/server/infrastructure/agent/read-audit";
 import { REVIEW_REPORT_FORMAT } from "@/server/infrastructure/review-report";
@@ -45,6 +46,25 @@ describe("isReviewPrompt", () => {
               previousHeadSha: null,
               checks,
               ci: { kind: "none" },
+            },
+            () => "n1",
+          ),
+        ),
+      ).toBe(true);
+    },
+  );
+
+  test.each([[[]], [["The cart shows the stock."]]])(
+    "takes the real prompt that asks to read the change before a pull request (%p)",
+    (criteria) => {
+      expect(
+        isReviewPrompt(
+          preReviewPrompt(
+            {
+              item: { title: "Show the stock", description: "Details" },
+              patchPath: "/work/change.patch",
+              headSha: "a".repeat(40),
+              criteria,
             },
             () => "n1",
           ),

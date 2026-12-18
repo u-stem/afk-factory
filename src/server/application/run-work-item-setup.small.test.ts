@@ -525,7 +525,11 @@ function setUp(options: Options = {}) {
       if (text !== undefined && reads[text] !== undefined) return reads[text];
       return { kind: "missing" };
     },
-    prText: { jsonSchema: '{"type":"object"}', parse: () => undefined },
+    prText: {
+      jsonSchema: '{"type":"object"}',
+      parse: () => undefined,
+      parseText: () => undefined,
+    },
     // 初期設定の項目は、修正の実行ではないので、答えを書かせない。
     entryReplies: {
       jsonSchema: '{"type":"object"}',
@@ -536,6 +540,8 @@ function setUp(options: Options = {}) {
     setupPrText: {
       jsonSchema: '{"type":"setup"}',
       parse: () =>
+        Object.hasOwn(options, "prText") ? options.prText : PR_OUTPUT,
+      parseText: () =>
         Object.hasOwn(options, "prText") ? options.prText : PR_OUTPUT,
     },
     // 初期設定の項目は、調査の報告を使わない。
@@ -1521,12 +1527,72 @@ describe("a setup item", () => {
       expect(world.created[0]?.title).toBe("chore: add the factory config");
     });
 
-    test("asks for the setup form of the pull request text", async () => {
+    test("asks for the setup form of the pull request text in a json block", async () => {
       const world = setUp();
 
       await world.start();
 
-      expect(world.requests.at(-1)?.jsonSchema).toBe('{"type":"setup"}');
+      expect(world.requests.at(-1)?.prompt).toContain(
+        "- 答えは、`json` の囲み1つだけにしてください。",
+      );
+    });
+
+    test("asks for the pull request text without a JSON schema", async () => {
+      const world = setUp();
+
+      await world.start();
+
+      expect(world.requests.at(-1)?.jsonSchema).toBeNull();
+    });
+
+    test("denies the tool calls of the pull request text launch", async () => {
+      const world = setUp();
+
+      await world.start();
+
+      expect(world.requests.at(-1)?.denyToolCalls).toBe(true);
+    });
+
+    test("gives the pull request text launch the tools of the work launch", async () => {
+      const world = setUp();
+
+      await world.start();
+
+      expect(world.requests.at(-1)?.expected.tools).toEqual(
+        world.requests[0]?.expected.tools,
+      );
+    });
+
+    describe("when the text model differs from the base model", () => {
+      const DIFFERENT = {
+        ...DEFAULT_FACTORY_SETTINGS,
+        agentModel: "opus",
+        textModel: "sonnet",
+      } as const;
+
+      test("asks for the setup form with the JSON schema", async () => {
+        const world = setUp({ settings: DIFFERENT });
+
+        await world.start();
+
+        expect(world.requests.at(-1)?.jsonSchema).toBe('{"type":"setup"}');
+      });
+
+      test("gives the launch no tools", async () => {
+        const world = setUp({ settings: DIFFERENT });
+
+        await world.start();
+
+        expect(world.requests.at(-1)?.expected.tools).toEqual([]);
+      });
+
+      test("does not ask for a json block", async () => {
+        const world = setUp({ settings: DIFFERENT });
+
+        await world.start();
+
+        expect(world.requests.at(-1)?.prompt).not.toContain("`json` の囲み1つ");
+      });
     });
 
     test("starts with the fixed sentence of the factory", async () => {
@@ -1798,7 +1864,10 @@ describe("a setup item", () => {
     test("cuts the last message of the agent when it stands in for a long body", async () => {
       const world = setUp({
         prText: undefined,
-        outcomes: [completed(), completed(undefined, "x".repeat(20_000))],
+        outcomes: [
+          completed(PR_OUTPUT, "x".repeat(20_000)),
+          completed(undefined, "unreadable"),
+        ],
       });
 
       await world.start();
@@ -1806,6 +1875,63 @@ describe("a setup item", () => {
       expect(world.created[0]?.body).toContain(
         `${"x".repeat(16_000)}\n\n（本文が長いため、ここで省略しました）`,
       );
+    });
+
+    describe("when the answer in the json block cannot be read", () => {
+      const UNREADABLE = '```json\n{"title": "t", "reviewPoints": [1]}\n```';
+      const unreadable = () =>
+        setUp({
+          prText: undefined,
+          outcomes: [
+            completed(PR_OUTPUT, "Wrote the config."),
+            completed(undefined, UNREADABLE),
+          ],
+        });
+
+      test("puts the last message of the work in the body", async () => {
+        const world = unreadable();
+
+        await world.start();
+
+        expect(world.created[0]?.body).toContain("Wrote the config.");
+      });
+
+      test("does not publish the json block", async () => {
+        const world = unreadable();
+
+        await world.start();
+
+        expect(world.created[0]?.body).not.toContain("```json");
+      });
+
+      test("tells that the agent did not report in the form", async () => {
+        const world = unreadable();
+
+        await world.start();
+
+        expect(world.created[0]?.body).toContain(
+          "#### 判断が要る点\n\n- エージェントは決まった形で返しませんでした",
+        );
+      });
+
+      test("does not publish the json block either when no last message of the work is left", async () => {
+        const world = setUp({
+          run: {
+            ...RUN,
+            startSha: SHA,
+            defaultBranch: "trunk",
+            phase: "verifying",
+            sessionId: "session-0",
+            extensions: "[]",
+          },
+          prText: undefined,
+          outcomes: [completed(undefined, UNREADABLE)],
+        });
+
+        await world.start();
+
+        expect(world.created[0]?.body).not.toContain("```json");
+      });
     });
 
     describe("when the run reaches a limit while the pull request text is written", () => {

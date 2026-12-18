@@ -797,14 +797,22 @@ function setUp(options: Options = {}) {
     parseRepoConfig: (text) => {
       return text === "config" ? startConfig : { kind: "missing" };
     },
-    prText: { jsonSchema: "{}", parse: () => undefined },
+    prText: {
+      jsonSchema: "{}",
+      parse: () => undefined,
+      parseText: () => undefined,
+    },
     entryReplies: {
       jsonSchema: "{}",
       prBodyJsonSchema: "{}",
       parse: () => undefined,
       parsePrBody: () => undefined,
     },
-    setupPrText: { jsonSchema: "{}", parse: () => undefined },
+    setupPrText: {
+      jsonSchema: "{}",
+      parse: () => undefined,
+      parseText: () => undefined,
+    },
     requirementsFormat: {
       jsonSchema: "{}",
       parse: () => ({ kind: "invalid" }),

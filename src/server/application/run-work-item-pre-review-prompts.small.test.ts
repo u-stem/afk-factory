@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 
 import {
+  PRE_REVIEW_OPENING,
   preReviewPrompt,
   preReviewReportPrompt,
 } from "@/server/application/run-work-item-pre-review-prompts";
@@ -14,6 +15,10 @@ function task(item = { title: "Add search", description: "Make it fast." }) {
 }
 
 describe("preReviewPrompt", () => {
+  test("starts with the opening sentence that other code tells it by", () => {
+    expect(task().startsWith(PRE_REVIEW_OPENING)).toBe(true);
+  });
+
   test("tells where the patch of the change is", () => {
     expect(task()).toContain(PATCH);
   });

@@ -16,6 +16,10 @@ import {
 import type { FindingDeclineReason } from "@/server/domain/finding-fix-eligibility";
 import type { InputRequestFacts } from "@/server/domain/input-request";
 import type { MergeConflict } from "@/server/domain/merge-conflict";
+import {
+  PR_TEXT_BODY_MARKER,
+  PR_TEXT_TITLE_MARKER,
+} from "@/server/domain/pr-text-answer";
 import type { FailureKind } from "@/server/domain/run";
 import {
   fenceUntrusted,
@@ -859,21 +863,46 @@ export function fixPrompt(
 }
 
 /**
+ * PR の文の答えの渡し方。
+ *
+ * - `structured`: `--json-schema` で形を渡す。道具は渡さない
+ * - `text`: 形を頼む文に書き、結果の文を読む。道具は渡したままで、呼び出しはフックが断る(`AgentSession.answerKeepingCache`)
+ */
+export type PrTextAnswerForm = "structured" | "text";
+
+/** 道具を渡したまま答えさせる起動に、道具を呼び出さないよう頼む行。呼び出しは、フックがすべて断る。 */
+export const NO_TOOL_CALLS_LINE =
+  "- この起動では、道具を呼び出さないでください。呼び出しは、すべて断られます。";
+
+// 題と本文を、決まった行で分けて答えさせる頼み。形の SSOT は `src/server/domain/pr-text-answer.ts` である。
+const PR_TEXT_ANSWER_FORMAT_LINES = [
+  "- 答えは、次の形の文字列だけにしてください。前置きも後書きも、コードの囲みも付けないでください。",
+  `  - 1行目は \`${PR_TEXT_TITLE_MARKER}\` だけにします。`,
+  "  - 2行目は題です。1行で書きます。",
+  `  - 3行目は \`${PR_TEXT_BODY_MARKER}\` だけにします。`,
+  "  - 4行目から後ろが、すべて本文です。",
+].join("\n");
+
+/**
  * PR のタイトルと本文を書くよう頼む文を作る。
  *
  * テンプレートは、リポジトリのファイルから読んだ信頼しないデータなので、閉じられない区切りに入れて渡す。
  *
  * 既存のテストの行を書き換えたか消しているときだけ、本文に、そのテストと理由の節を足すよう頼む。パスは、ファクトリーが差分から決めて渡す。
  *
+ * `answer` が `text` のときは、答えの形も頼む。道具を渡したまま答えさせる起動は、`--json-schema` を使えないので、題と本文を決まった行で分けた文字列で答えさせる(`parsePrTextAnswer`)。道具は呼び出さないよう添える。
+ *
  * @param template PR のテンプレートの中身。
  * @param nextNonce 区切りの名前に付ける値を作る関数。
  * @param changedTests 既存の行を書き換えたか消したテストのファイル(`changedTestFiles`)。省くか空なら、テストの節は頼まない。
+ * @param answer 答えの渡し方。`structured` は、`--json-schema` で形を渡す起動で、形は頼まない。省くと `structured`。
  * @returns エージェントに渡す文。
  */
 export function prTextPrompt(
   template: string,
   nextNonce: () => string,
   changedTests: readonly string[] = [],
+  answer: PrTextAnswerForm = "structured",
 ): string {
   const fenced = fenceUntrusted(
     [
@@ -885,6 +914,9 @@ export function prTextPrompt(
   return [
     "この作業の PR のタイトルと本文を書いてください。",
     "- 本文は、下のテンプレートの見出しと、各欄のコメントに従って書いてください。",
+    ...(answer === "text"
+      ? [PR_TEXT_ANSWER_FORMAT_LINES, NO_TOOL_CALLS_LINE]
+      : []),
     ...changedTestLines(changedTests, fenced.nonce, false),
     "- 検証の結果と拡張の記録は、ファクトリーが本文の末尾に足すので、書かなくてよいです。",
     "- ファイルを編集したり、コミットしたりしないでください。作業は検証を通ったまま、ファクトリーが push します。",

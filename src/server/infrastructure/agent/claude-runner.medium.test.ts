@@ -1039,6 +1039,49 @@ describe("createClaudeRunner", () => {
       expect(writtenArgs()).toContain("/run/ext/settings.json");
     });
 
+    test("gives a session with tools that may not call them the settings file with the deny hook", async () => {
+      const command = fakeClaude(lines(INIT, SUCCESS));
+
+      await runner(command).run(request({ denyToolCalls: true }));
+
+      const args = writtenArgs();
+      expect(args[args.indexOf("--settings") + 1]).toBe(
+        "/run/ext/settings.deny-tools.json",
+      );
+    });
+
+    test("keeps every other argument of a session with tools when its calls are denied", async () => {
+      const command = fakeClaude(lines(INIT, SUCCESS));
+      const withoutDeny = { expected: denying, model: "sonnet" } as const;
+      await runner(command).run(request(withoutDeny));
+      const before = writtenArgs();
+
+      await runner(command).run(
+        request({ ...withoutDeny, denyToolCalls: true }),
+      );
+
+      expect(
+        writtenArgs().map((arg) =>
+          arg === "/run/ext/settings.deny-tools.json"
+            ? "/run/ext/settings.json"
+            : arg,
+        ),
+      ).toEqual(before);
+    });
+
+    test("gives a session without tools the settings file without hooks even when its calls are denied", async () => {
+      const command = fakeClaude(lines({ ...INIT, tools: [] }, SUCCESS));
+
+      await runner(command).run(
+        request({
+          expected: { ...EXPECTED, tools: [] },
+          denyToolCalls: true,
+        }),
+      );
+
+      expect(writtenArgs()).toContain("/run/ext/settings.no-hooks.json");
+    });
+
     test("leaves out --disallowedTools when there are no rules", async () => {
       const command = fakeClaude(lines(INIT, SUCCESS));
 

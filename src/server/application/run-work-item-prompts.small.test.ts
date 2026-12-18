@@ -1865,6 +1865,60 @@ describe("prTextPrompt", () => {
   });
 });
 
+describe("prTextPrompt for an answer in text", () => {
+  const prompt = prTextPrompt("## 何を変えたか", nonce, [], "text");
+
+  test("asks for the answer in the marked lines only", () => {
+    expect(prompt).toContain(
+      "- 答えは、次の形の文字列だけにしてください。前置きも後書きも、コードの囲みも付けないでください。",
+    );
+  });
+
+  test("tells what the first line is", () => {
+    expect(prompt).toContain("  - 1行目は `===TITLE===` だけにします。");
+  });
+
+  test("tells that the title is one line", () => {
+    expect(prompt).toContain("  - 2行目は題です。1行で書きます。");
+  });
+
+  test("tells what the third line is", () => {
+    expect(prompt).toContain("  - 3行目は `===BODY===` だけにします。");
+  });
+
+  test("tells that everything after is the body", () => {
+    expect(prompt).toContain("  - 4行目から後ろが、すべて本文です。");
+  });
+
+  test("tells the agent not to call a tool", () => {
+    expect(prompt).toContain(
+      "- この起動では、道具を呼び出さないでください。呼び出しは、すべて断られます。",
+    );
+  });
+
+  test("still fences the template at the end", () => {
+    expect(prompt).toEndWith(
+      `<pr-template-${NONCE}>\n## 何を変えたか\n</pr-template-${NONCE}>`,
+    );
+  });
+
+  test("is the prompt of the structured answer plus the lines of the format", () => {
+    const structured = prTextPrompt("## 何を変えたか", nonce).split("\n\n");
+
+    expect(
+      prompt
+        .split("\n\n")
+        .filter((paragraph) => structured.includes(paragraph)),
+    ).toEqual(structured);
+  });
+
+  test("does not ask for the format in the structured answer", () => {
+    expect(prTextPrompt("t", nonce, [], "structured")).not.toContain(
+      "===TITLE===",
+    );
+  });
+});
+
 describe("prTextPrompt for the changed existing tests", () => {
   const TESTS = ["src/a.test.ts", "src/b.spec.ts"];
 

@@ -246,6 +246,9 @@ const PR_OUTPUT = {
   body: "## 何を変えたか\n\n検索",
 };
 
+// 文で答えさせた起動(`denyToolCalls`)で、エージェントが形に沿って返した、PR の題と本文の文。偽の読み方は、この文だけを読める。
+const PR_OUTPUT_TEXT = `===TITLE===\n${PR_OUTPUT.title}\n===BODY===\n${PR_OUTPUT.body}`;
+
 // エージェントが形に沿って返した、要件。偽の読み方は、この値だけを読める。
 const REQUIREMENTS_OUTPUT = { summary: "Search the posts by title" };
 
@@ -338,6 +341,13 @@ function completed(
     rateLimit: null,
     ...overrides,
   };
+}
+
+// 形に沿った結果(`PR_OUTPUT`)を、同じ内容の文にする。ほかの結果は、そのまま返す。
+function inText(outcome: AgentOutcome): AgentOutcome {
+  return outcome.kind === "completed" && outcome.structuredOutput === PR_OUTPUT
+    ? { ...outcome, resultText: PR_OUTPUT_TEXT }
+    : outcome;
 }
 
 // エージェントが途中で止まった結果。`init` を受ける前に止まったものとする。
@@ -817,7 +827,8 @@ function setUp(options: Options = {}) {
             claudeCodeVersion: null,
             model: null,
           });
-        return outcome;
+        // 文で答えさせた起動は、形に沿った結果を、頼まれた形の文にして返す。
+        return request.denyToolCalls === true ? inText(outcome) : outcome;
       },
     },
     pullRequests: {
@@ -977,6 +988,8 @@ function setUp(options: Options = {}) {
       jsonSchema: SCHEMA,
       parse: (value): PrText | undefined =>
         value === PR_OUTPUT ? PR_OUTPUT : undefined,
+      parseText: (text): PrText | undefined =>
+        text === PR_OUTPUT_TEXT ? PR_OUTPUT : undefined,
     },
     // 実装の項目は、修正の実行ではないので、答えを書かせない。
     entryReplies: {
@@ -986,7 +999,11 @@ function setUp(options: Options = {}) {
       parsePrBody: () => undefined,
     },
     // 実装の項目は、初期設定の PR の文を使わない。
-    setupPrText: { jsonSchema: SCHEMA, parse: () => undefined },
+    setupPrText: {
+      jsonSchema: SCHEMA,
+      parse: () => undefined,
+      parseText: () => undefined,
+    },
     // 要件の段階が使う。形に沿った要件は、`REQUIREMENTS_OUTPUT` だけである。
     requirementsFormat: {
       jsonSchema: SCHEMA,
@@ -2789,7 +2806,7 @@ describe("createRunWorkItem", () => {
       await world.start();
 
       expect(
-        world.requests.some((request) => request.jsonSchema === SCHEMA),
+        world.requests.some((request) => request.denyToolCalls === true),
       ).toBe(false);
     });
 
@@ -2882,6 +2899,56 @@ describe("createRunWorkItem", () => {
       ]);
     });
 
+    test("puts the last message of the work, not the unread answer, in the body", async () => {
+      const world = setUp({
+        outcomes: [
+          completed({ resultText: "Work summary." }),
+          completed({
+            structuredOutput: undefined,
+            resultText: "===TITLE===\n===BODY===\nraw answer",
+          }),
+        ],
+      });
+
+      await world.start();
+
+      expect(world.textScans.map(({ title, body }) => [title, body])).toEqual([
+        ["Add search", "Work summary."],
+      ]);
+    });
+
+    test("puts the unread answer without the marker lines in the body when no last message is left", async () => {
+      const world = setUp({
+        run: { ...RESUMED, phase: "verifying" },
+        outcomes: [
+          completed({
+            structuredOutput: undefined,
+            resultText: "Sure.\n===TITLE===\n===BODY===\nraw answer",
+          }),
+        ],
+      });
+
+      await world.start();
+
+      expect(world.textScans.map(({ body }) => body)).toEqual([
+        "Sure.\nraw answer",
+      ]);
+    });
+
+    test("puts the last sentence of the agent in the body when the structured answer is not readable", async () => {
+      const world = setUp({
+        settings: { agentModel: "opus", textModel: "sonnet" },
+        outcomes: [
+          completed({ resultText: "Work summary." }),
+          completed({ structuredOutput: undefined, resultText: "The text." }),
+        ],
+      });
+
+      await world.start();
+
+      expect(world.textScans.map(({ body }) => body)).toEqual(["The text."]);
+    });
+
     test("fails with leak_found and the findings", async () => {
       const world = setUp({ textScan: TEXT_FOUND });
 
@@ -2941,14 +3008,115 @@ describe("createRunWorkItem", () => {
   });
 
   describe("pull request text", () => {
-    test("resumes the session with the JSON schema", async () => {
+    test("resumes the session without a JSON schema", async () => {
       const world = setUp();
 
       await world.start();
 
       expect(world.requests[1]).toMatchObject({
         resumeSessionId: "session-1",
-        jsonSchema: SCHEMA,
+        jsonSchema: null,
+      });
+    });
+
+    test("denies the tool calls of the launch", async () => {
+      const world = setUp();
+
+      await world.start();
+
+      expect(world.requests[1]?.denyToolCalls).toBe(true);
+    });
+
+    test("asks for the title and the body in the marked lines", async () => {
+      const world = setUp();
+
+      await world.start();
+
+      expect(world.requests[1]?.prompt).toContain(
+        `- 答えは、次の形の文字列だけにしてください。`,
+      );
+    });
+
+    test("reads the title and the body from the last sentence of the agent", async () => {
+      const world = setUp();
+
+      await world.start();
+
+      expect(world.created.map(({ title }) => title)).toEqual([
+        PR_OUTPUT.title,
+      ]);
+    });
+
+    describe("when the text model differs from the base model", () => {
+      const DIFFERENT = { agentModel: "opus", textModel: "sonnet" } as const;
+
+      test("resumes the session with the JSON schema", async () => {
+        const world = setUp({ settings: DIFFERENT });
+
+        await world.start();
+
+        expect(world.requests[1]).toMatchObject({
+          resumeSessionId: "session-1",
+          jsonSchema: SCHEMA,
+        });
+      });
+
+      test("does not deny the tool calls", async () => {
+        const world = setUp({ settings: DIFFERENT });
+
+        await world.start();
+
+        expect(world.requests[1]?.denyToolCalls).toBeUndefined();
+      });
+
+      test("does not ask for the marked lines", async () => {
+        const world = setUp({ settings: DIFFERENT });
+
+        await world.start();
+
+        expect(world.requests[1]?.prompt).not.toContain("===TITLE===");
+      });
+
+      test("writes the text without any tools", async () => {
+        const world = setUp({ settings: DIFFERENT });
+
+        await world.start();
+
+        expect(world.requests.map((request) => request.expected.tools)).toEqual(
+          [["Bash", "Edit"], []],
+        );
+      });
+
+      test("writes the text without any MCP servers", async () => {
+        const world = setUp({ settings: DIFFERENT });
+
+        await world.start();
+
+        expect(
+          world.requests.map((request) => request.expected.mcpServers),
+        ).toEqual([["docs"], []]);
+      });
+
+      test("reads the title from the structured output", async () => {
+        const world = setUp({ settings: DIFFERENT });
+
+        await world.start();
+
+        expect(world.created.map(({ title }) => title)).toEqual([
+          PR_OUTPUT.title,
+        ]);
+      });
+    });
+
+    describe("when the text model is the same as the base model", () => {
+      test("keeps the JSON schema out of the launch", async () => {
+        const world = setUp({
+          settings: { agentModel: "opus", textModel: "opus" },
+        });
+
+        await world.start();
+
+        expect(world.requests[1]?.jsonSchema).toBeNull();
       });
     });
 
@@ -3016,25 +3184,25 @@ describe("createRunWorkItem", () => {
       );
     });
 
-    test("writes the text without any tools", async () => {
+    test("writes the text with the tools of the work launch", async () => {
       const world = setUp();
 
       await world.start();
 
       expect(world.requests.map((request) => request.expected.tools)).toEqual([
         ["Bash", "Edit"],
-        [],
+        ["Bash", "Edit"],
       ]);
     });
 
-    test("writes the text without any MCP servers", async () => {
+    test("writes the text with the MCP servers of the work launch", async () => {
       const world = setUp();
 
       await world.start();
 
       expect(
         world.requests.map((request) => request.expected.mcpServers),
-      ).toEqual([["docs"], []]);
+      ).toEqual([["docs"], ["docs"]]);
     });
 
     test("tells the agent not to edit files or commit", async () => {
@@ -3555,13 +3723,13 @@ describe("createRunWorkItem", () => {
       );
     });
 
-    // エージェントが書いた本文を、形に沿った結果がないときの、そのままの文として返させる。
+    // 作業の最後の文を、読めなかった答えの代わりの本文として使わせる。
     function withBody(body: string, options: Options = {}) {
       return setUp({
         ...options,
         outcomes: [
-          completed(),
-          completed({ structuredOutput: undefined, resultText: body }),
+          completed({ resultText: body }),
+          completed({ structuredOutput: undefined, resultText: "unreadable" }),
         ],
       });
     }
@@ -4417,7 +4585,7 @@ describe("createRunWorkItem", () => {
         await world.start();
 
         expect(
-          world.requests.some((request) => request.jsonSchema === SCHEMA),
+          world.requests.some((request) => request.denyToolCalls === true),
         ).toBe(false);
       },
     );
@@ -4915,7 +5083,7 @@ describe("createRunWorkItem", () => {
 
       await world.start();
 
-      expect(world.requests[0]?.jsonSchema).toBe(SCHEMA);
+      expect(world.requests[0]?.denyToolCalls).toBe(true);
     });
 
     test("removes the half-made worktree when paused while preparing", async () => {
@@ -5105,7 +5273,7 @@ describe("createRunWorkItem", () => {
         ["implementing", false, "text"],
         ["pre_reviewing", true, "text"],
         ["pre_reviewing", false, "json"],
-        ["publishing", false, "json"],
+        ["publishing", false, "text"],
       ]);
     });
 
@@ -6003,7 +6171,7 @@ describe("createRunWorkItem", () => {
         ]),
       ).toEqual([
         ["implementing", false, "text"],
-        ["publishing", false, "json"],
+        ["publishing", false, "text"],
       ]);
     });
 

@@ -4,13 +4,18 @@
  * `fakes.ts` が書き出すシェルの包みから、`bun fake-claude.ts <置き場> <claude の引数>` で動く。
  * 置き場には、セッションごとの金額と題、眠っている自分の pid を書く。
  * 作業の呼び出し(レビューではなく、`--json-schema` もない呼び出し)は、作業ログの画面で読めるよう、文、考え、道具の呼び出しを書く(`work-log-fixtures.ts`)。止められるまで待つ呼び出しは、道具の結果を返さないまま待つ。
- * PR の文を頼む呼び出しは、答えを出す道具(`StructuredOutput`)を呼んだ印も書く。
+ * PR の文を頼む呼び出しのうち、形を渡されたものは、答えを出す道具(`StructuredOutput`)を呼んだ印も書く。
+ * 作業と同じ道具で、道具の呼び出しを断る設定のファイルを渡されたもの(`answersInText`)は、作業も道具の呼び出しもせず、題と本文を分けた文で答える(`prTextAnswer`)。
  * 起動の印と終わりの印には、作業ログが読む時刻(`written_at`)を足す。
  * 終わりの印の前に、モデルを呼んだ記録(`telemetry-fixtures.ts`)を、環境変数が指す送り先へ送る。送り先がなければ、送らない。止められるまで待つ呼び出しは、待つ前に送る(動いている起動が、記録をすでに持つ形にする)。
  * 修正依頼の実行(プロンプトに依頼の区切りがある呼び出し)は、ふつうにコミットする。
  * ただし、依頼の中身が、質問(末尾が「?」)か、書き直しの頼み(「書き直」を含む)だけのときは、コミットしない(`replyKindOf`)。
  * `--json-schema` が修正依頼の答えの形なら、中身ごとに答える。質問には「回答」、書き直しの頼みには「見送り」、ほかには「修正」を返す。
- * PR の文の形なら、PR の題と本文を返す。
+ * 登録の前の確かめの形(`missing` を持つ形)なら、説明を読んで答える(`readinessOutput`)。説明が空なら足りない点を2つ、ほかは足りないものなしを返す。
+ * PR の本文だけを頼む形(`prBody` を持ち、`replies` を持たない形)なら、本文を返す。
+ * PR を作る前に変更を読む頼み(`preReviewPrompt`)は、レビューと同じく、コミットしない。
+ * PR の文の形(`title` と `body` を持ち、`reviewPoints` を持たない形)なら、PR の題と本文を返す。
+ * 上のどれでもない形は、答えを作らず 2 で終わる。
  * サーバーの `claude-login.ts` と `claude-runner.ts` が渡す引数だけをまねる。ほかの呼び出しは、気づけるように 2 で終わる。
  */
 
@@ -20,7 +25,13 @@ import { join } from "node:path";
 
 import { z } from "zod";
 
+import { PRE_REVIEW_OPENING } from "@/server/application/run-work-item-pre-review-prompts";
 import { STRUCTURED_OUTPUT_TOOL } from "@/server/domain/agent-tools";
+import { SETTINGS_DENY_TOOLS_FILE } from "@/server/domain/extension";
+import {
+  PR_TEXT_BODY_MARKER,
+  PR_TEXT_TITLE_MARKER,
+} from "@/server/domain/pr-text-answer";
 
 import {
   reviewItemTitleOf,
@@ -93,8 +104,21 @@ type PrintCall = {
   readonly jsonSchema: string | null;
   /** `--model` で渡されたモデル。渡されなければ null。 */
   readonly model: string | null;
+  /** `--settings` で渡された設定のファイル。渡されなければ null。 */
+  readonly settings: string | null;
   readonly prompt: string;
 };
+
+/**
+ * 道具の呼び出しを断る設定のファイル(`SETTINGS_DENY_TOOLS_FILE`)を渡された、文で答える呼び出しか。
+ *
+ * 作業と同じ道具で起動しても、コミットも道具の呼び出しもせず、結果の文で答える。PR の文を頼む呼び出しである。
+ *
+ * @param call 読んだ呼び出し。
+ */
+export function answersInText(call: Pick<PrintCall, "settings">): boolean {
+  return call.settings?.endsWith(`/${SETTINGS_DENY_TOOLS_FILE}`) === true;
+}
 
 type ClaudeCall = { readonly kind: "auth_status" } | PrintCall;
 
@@ -151,6 +175,7 @@ export function parseClaudeArgs(args: readonly string[]): ClaudeCall {
     resume: values.get("--resume") ?? null,
     jsonSchema: values.get("--json-schema") ?? null,
     model: values.get("--model") ?? null,
+    settings: values.get("--settings") ?? null,
     prompt,
   };
 }
@@ -481,8 +506,14 @@ export function nextSession(
   call: Pick<PrintCall, "resume" | "jsonSchema" | "prompt"> & {
     /** `--model` で渡されたモデル。省くと、渡されなかったものとして扱う。 */
     readonly model?: string | null;
+    /** `--settings` で渡された設定のファイル。省くと、渡されなかったものとして扱う。 */
+    readonly settings?: string | null;
   },
 ): Session {
+  // 形を渡された呼び出しと、文で答える呼び出しは、答えだけを書く。作業ではない。
+  const answers =
+    call.jsonSchema !== null ||
+    answersInText({ settings: call.settings ?? null });
   // 題は、最初のプロンプトから取ったものを持ち続ける。費用は、題ごとに変わることがある。
   const title =
     previous?.title ?? workItemTitle(call.prompt) ?? reviewTitleOf(call.prompt);
@@ -490,14 +521,13 @@ export function nextSession(
     title === CHECKS_REPEAT.title
       ? { ...COSTS, ...CHECKS_REPEAT.costs }
       : COSTS;
-  const cost =
-    call.jsonSchema !== null
-      ? costs.answer
-      : call.resume !== null
-        ? costs.fix
-        : costs.implement;
+  const cost = answers
+    ? costs.answer
+    : call.resume !== null
+      ? costs.fix
+      : costs.implement;
   // 修正依頼の実行の最初の呼び出しが、中身ごとの答えの種類を決め、答えを頼む呼び出しまで残す。
-  const revising = call.jsonSchema === null && isRevisionPrompt(call.prompt);
+  const revising = !answers && isRevisionPrompt(call.prompt);
   const replyKinds = revising
     ? revisionEntries(call.prompt).map(replyKindOf)
     : previous?.replyKinds;
@@ -526,6 +556,23 @@ export function nextSession(
 }
 
 /**
+ * 文で答える呼び出し(`answersInText`)の、結果の文を作る。題と本文は、`prText` と同じである。
+ *
+ * 形は、PR の文を頼む文(`prTextPrompt`)が決めた、題と本文を分ける行である。
+ *
+ * @param title 作業項目の題。分からなければ null。
+ */
+export function prTextAnswer(title: string | null): string {
+  const text = prText(title);
+  return [
+    PR_TEXT_TITLE_MARKER,
+    text.title,
+    PR_TEXT_BODY_MARKER,
+    text.body,
+  ].join("\n");
+}
+
+/**
  * PR の題と本文を作る。形は `infrastructure/agent/pr-text.ts` の JSON Schema に合わせる。
  *
  * @param title 作業項目の題。分からなければ null。
@@ -548,6 +595,86 @@ export function prText(title: string | null): { title: string; body: string } {
 
 // `--json-schema` の形のうち、答え分けに使う項目だけ。
 const schemaShape = z.object({ properties: z.record(z.string(), z.unknown()) });
+
+// 渡された形が、名前の項目を持つか。
+function hasProperty(jsonSchema: string, name: string): boolean {
+  const parsed = schemaShape.safeParse(JSON.parse(jsonSchema));
+  return parsed.success && Object.hasOwn(parsed.data.properties, name);
+}
+
+/**
+ * 渡された形が、PR の本文だけを頼むものかを答える。`prBody` を持ち、`replies` を持たなければそうとみなす。
+ *
+ * 答えと並べて `prBody` を頼む形は、`replies` を持つので、含めない(`isEntryRepliesSchema`)。
+ *
+ * @param jsonSchema `--json-schema` の値。
+ */
+export function isPrBodySchema(jsonSchema: string): boolean {
+  return (
+    hasProperty(jsonSchema, "prBody") && !hasProperty(jsonSchema, "replies")
+  );
+}
+
+/**
+ * 渡された形が、PR の文のものかを答える。`title` と `body` を持ち、`reviewPoints` を持たなければそうとみなす。
+ *
+ * `reviewPoints` を持つのは、初期設定の項目の PR の文である。偽の claude は、それには答えない。
+ *
+ * @param jsonSchema `--json-schema` の値。
+ */
+export function isPrTextSchema(jsonSchema: string): boolean {
+  return (
+    hasProperty(jsonSchema, "title") &&
+    hasProperty(jsonSchema, "body") &&
+    !hasProperty(jsonSchema, "reviewPoints")
+  );
+}
+
+/**
+ * 渡された形が、登録の前の確かめの答えのものかを答える。`missing` を持てばそうとみなす。
+ *
+ * @param jsonSchema `--json-schema` の値。
+ */
+export function isReadinessSchema(jsonSchema: string): boolean {
+  return hasProperty(jsonSchema, "missing");
+}
+
+// サーバーの確かめの頼みの文(`work-item-readiness-prompts.ts` の `readinessPrompt`)で、説明を囲む区切り。
+const DESCRIPTION_BLOCK =
+  /<work-item-description-([^>\n]+)>\n([\s\S]*?)\n<\/work-item-description-\1>/;
+
+/**
+ * 頼みの文から、作業項目の説明を取り出す。
+ *
+ * @param prompt 渡されたプロンプト。
+ * @returns 説明の区切りの中身。区切りがなければ null。空の説明は空文字。
+ */
+export function workItemDescription(prompt: string): string | null {
+  return DESCRIPTION_BLOCK.exec(prompt)?.[2] ?? null;
+}
+
+/** 説明がないときに挙げる、足りない点。 */
+export const READINESS_MISSING_TEXTS = [
+  "何ができれば終わりかを、説明に書いてください。",
+  "直す対象の画面か API を、説明に書いてください。",
+] as const;
+
+/**
+ * 登録の前の確かめの答えを作る。形は `infrastructure/agent/readiness.ts` の JSON Schema に合わせる。
+ *
+ * 説明が空か空白だけなら、足りない点を挙げる。ほかは、足りないものなしにする。
+ *
+ * @param prompt 頼みの文。説明を読む。
+ */
+export function readinessOutput(prompt: string): unknown {
+  const description = workItemDescription(prompt);
+  return {
+    missing:
+      description?.trim() === ""
+        ? READINESS_MISSING_TEXTS.map((text) => ({ text }))
+        : [],
+  };
+}
 
 /**
  * 渡された形が、修正依頼の答えのものかを答える。`replies` を持てばそうとみなす。
@@ -632,12 +759,16 @@ export function reviewTitleOf(prompt: string): string | null {
 }
 
 /**
- * 渡されたプロンプトが、レビューで読むか、コードを動かして確かめる頼みかを答える。どちらも、コードを変えない。
+ * 渡されたプロンプトが、レビューで読むか、コードを動かして確かめるか、PR を作る前に変更を読む頼みかを答える。どれも、コードを変えない。
  *
  * @param prompt 渡されたプロンプト。
  */
 export function isReviewPrompt(prompt: string): boolean {
-  return REVIEW_PROMPT.test(prompt) || prompt.startsWith(REVIEW_EXECUTE_START);
+  return (
+    REVIEW_PROMPT.test(prompt) ||
+    prompt.startsWith(REVIEW_EXECUTE_START) ||
+    prompt.startsWith(PRE_REVIEW_OPENING)
+  );
 }
 
 /**
@@ -849,10 +980,17 @@ function structuredAnswer(
       viaTool: false,
     };
   }
-  return {
-    value: prText(session.title),
-    viaTool: true,
-  };
+  if (isPrBodySchema(schema)) {
+    return { value: { prBody: prText(session.title).body }, viaTool: false };
+  }
+  if (isReadinessSchema(schema)) {
+    return { value: readinessOutput(call.prompt), viaTool: false };
+  }
+  if (isPrTextSchema(schema)) {
+    return { value: prText(session.title), viaTool: true };
+  }
+  // 答えを知らない形に、PR の文を返さない。まねない呼び出しは、気づけるように 2 で終わる。
+  throw new Error("fake claude: unsupported --json-schema");
 }
 
 async function main(): Promise<void> {
@@ -885,10 +1023,11 @@ async function main(): Promise<void> {
   // 止められるまで待つ起動は、`system/init` を書く前に、記録を送る。テストは、`system/init` が届いてから止める。
   // 記録を後に送ると、`system/init` が届いた直後に止めたとき、記録が届くかが回ごとに変わる。
   // 本物の claude は、動いている間に記録を送るので、動いている起動が、記録をすでに持つ状態にもなる。作業ログは、動いている起動の内訳を出さない。
-  const mode =
-    call.jsonSchema === null
-      ? modeSchema.parse(await readJson("fake-agent.json")).mode
-      : undefined;
+  // 作業の呼び出しは、形を渡されず、文で答える呼び出しでもないものである。
+  const works = call.jsonSchema === null && !answersInText(call);
+  const mode = works
+    ? modeSchema.parse(await readJson("fake-agent.json")).mode
+    : undefined;
   const sleeps = mode === "sleep";
   if (sleeps) await postLaunchTelemetry();
 
@@ -907,7 +1046,7 @@ async function main(): Promise<void> {
   if (reviewTitleOf(call.prompt) !== null) {
     for (const event of reviewReadEvents(process.cwd())) emit(event);
   }
-  if (call.jsonSchema === null) {
+  if (works) {
     // レビューは、作業ログに書く道具を呼ばない。ほかの作業の呼び出しは、作業ログの画面のために書く。
     // 止められるまで待つ呼び出しは、最後の道具の結果を返さないまま待つ。
     if (!isReviewPrompt(call.prompt)) {
@@ -948,7 +1087,7 @@ async function main(): Promise<void> {
     ...resultEvent({
       sessionId,
       totalCostUsd: session.costUsd,
-      text: "Done.",
+      text: answersInText(call) ? prTextAnswer(session.title) : "Done.",
       structuredOutput: answer.value,
       modelUsage: modelUsageOf(
         session.modelCosts ?? {},

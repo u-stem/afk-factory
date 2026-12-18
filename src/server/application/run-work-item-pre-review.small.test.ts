@@ -167,6 +167,10 @@ function setUp(options: Options = {}) {
       checkCap();
       return COMPLETED;
     },
+    answerKeepingCache: () => {
+      throw new Error("the pre-PR review must not call answerKeepingCache");
+    },
+    keepsCache: () => false,
     answer: async (prompt, _schema, purpose) => {
       purposes.push(purpose);
       calls.push("answer");

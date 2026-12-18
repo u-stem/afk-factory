@@ -5,6 +5,10 @@ import type {
   SetupPrTextFormat,
 } from "@/server/application/ports/pr-text";
 import { PR_BODY_LIMIT } from "@/server/domain/pr-body";
+import {
+  parseJsonAnswer,
+  parsePrTextAnswer,
+} from "@/server/domain/pr-text-answer";
 import { SETUP_PR_LIMITS } from "@/server/domain/setup-pr";
 import { toAgentJsonSchema } from "@/server/infrastructure/agent-json-schema";
 
@@ -25,11 +29,14 @@ const prTextSchema = prTextAsked.extend({
  */
 export const PR_TEXT_FORMAT: PrTextFormat = {
   jsonSchema: toAgentJsonSchema(prTextAsked),
-  parse(value) {
-    const parsed = prTextSchema.safeParse(value);
-    return parsed.success ? parsed.data : undefined;
-  },
+  parse: parsePrTextValue,
+  parseText: (text) => parsePrTextValue(parsePrTextAnswer(text)),
 };
+
+function parsePrTextValue(value: unknown) {
+  const parsed = prTextSchema.safeParse(value);
+  return parsed.success ? parsed.data : undefined;
+}
 
 // 初期設定の項目の PR の文の、頼む形。`--json-schema` は、この形から作る。
 // 長さの上限(`SETUP_PR_LIMITS`と、本文の`PR_BODY_LIMIT`)は、頼む形に書く。上限を超えた答えは、決まった形でないものとして扱う。PR の本文が、GitHub の上限を超えないようにするため。
@@ -59,8 +66,11 @@ const setupPrTextSchema = setupPrTextAsked.extend({
  */
 export const SETUP_PR_TEXT_FORMAT: SetupPrTextFormat = {
   jsonSchema: toAgentJsonSchema(setupPrTextAsked),
-  parse(value) {
-    const parsed = setupPrTextSchema.safeParse(value);
-    return parsed.success ? parsed.data : undefined;
-  },
+  parse: parseSetupPrTextValue,
+  parseText: (text) => parseSetupPrTextValue(parseJsonAnswer(text)),
 };
+
+function parseSetupPrTextValue(value: unknown) {
+  const parsed = setupPrTextSchema.safeParse(value);
+  return parsed.success ? parsed.data : undefined;
+}
