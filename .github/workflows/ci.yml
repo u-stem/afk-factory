@@ -92,10 +92,9 @@ jobs:
 
       # リリースの版を決める。規則は tools/release/ にある。決めたタグを、次の手順へ渡す。
       # すでにタグがあるコミットは、そのタグを返す。別のコミットに同じ名前のタグがあれば、ここで失敗する。
+      # 読むコミットは、Actions が入れる環境変数 GITHUB_SHA(push では github.sha と同じ)である。
       - id: plan
         run: bun tools/release/main.ts
-        env:
-          GITHUB_SHA: ${{ github.sha }}
 
       # リリースがなければ作る。タグは、このコミットに付ける。すでにあれば、何も変えない。
       - name: Create the release
