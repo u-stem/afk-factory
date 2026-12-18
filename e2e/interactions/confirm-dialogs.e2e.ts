@@ -1,0 +1,67 @@
+/**
+ * 確認のダイアログが、開いて、取り消して閉じられることを確かめる。
+ *
+ * 実行のボタンは押さない。確かめるのは、フォーカスと、取り消した後に何も変わらないことである。
+ * 決まりの SSOT は docs/ui/detail.md の「PR を閉じるダイアログ」と、docs/ui/principles.md の「削除」にある。
+ */
+
+import { expect, test } from "@e2e/fixtures";
+import { showcasePath } from "@e2e/server-handoff";
+
+import { openScreen } from "./screen";
+
+test("the dialog to close a pull request starts on Cancel and Escape returns to the button", async ({
+  page,
+}) => {
+  await openScreen(
+    page,
+    showcasePath("/items/:review"),
+    "商品の一覧に、在庫の数を出す",
+  );
+  const cancelItem = page.getByRole("button", { name: "中止", exact: true });
+
+  // キーボードで開く。ポインターの押下は、ボタンが現れてすぐは受け付けない(`ACTION_ARRIVAL_GUARD_MS`)。
+  await cancelItem.press("Enter");
+  const dialog = page.getByRole("alertdialog", {
+    name: "PR を閉じて中止しますか",
+  });
+  await expect(
+    dialog.getByRole("button", { name: "キャンセル" }),
+  ).toBeFocused();
+  // 閉じる理由を選ぶまで、実行のボタンは押せない。
+  await expect(
+    dialog.getByRole("button", { name: "閉じて中止する" }),
+  ).toBeDisabled();
+
+  await page.keyboard.press("Escape");
+  await expect(dialog).toBeHidden();
+  await expect(cancelItem).toBeFocused();
+});
+
+test("cancelling the confirmation to delete a product keeps the product", async ({
+  page,
+}) => {
+  await openScreen(
+    page,
+    showcasePath("/products/:blog/settings"),
+    "ブログの設定",
+  );
+  const remove = page.getByRole("button", { name: "削除", exact: true });
+
+  await remove.press("Enter");
+  const dialog = page.getByRole("alertdialog", {
+    name: "「ブログ」を削除しますか？",
+  });
+  await expect(
+    dialog.getByRole("button", { name: "キャンセル" }),
+  ).toBeFocused();
+  await dialog.getByRole("button", { name: "キャンセル" }).click();
+
+  await expect(dialog).toBeHidden();
+  await expect(remove).toBeFocused();
+  await expect(
+    page
+      .getByRole("navigation", { name: "メイン" })
+      .getByRole("link", { name: "ブログ" }),
+  ).toBeVisible();
+});

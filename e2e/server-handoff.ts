@@ -51,3 +51,18 @@ export function readServer(): ServerHandoff {
   }
   return { url, paths: pathsSchema.parse(JSON.parse(paths)) };
 }
+
+/**
+ * 見本のパスの置き場(例: `/items/:review`)から、開くパスを引く。
+ *
+ * @param template 見本のパスの置き場。`tools/showcase/paths.ts` が作る。
+ * @returns ID を入れたパス。
+ * @throws 見本にその置き場がないとき。見本を変えたときに、テストが何を探していたかが分かるようにする。
+ */
+export function showcasePath(template: string): string {
+  const found = readServer().paths.find((entry) => entry.template === template);
+  if (found === undefined) {
+    throw new Error(`The showcase has no path for ${template}`);
+  }
+  return found.path;
+}
