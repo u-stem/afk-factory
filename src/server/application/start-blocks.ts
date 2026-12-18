@@ -23,7 +23,7 @@ export type AccessBlock = {
  * 拡張リポジトリの印は、拡張リポジトリの名前(`repository`)を持つ。作業するリポジトリではない。
  * 拡張リポジトリを結び直したときと、確かめ直して通ったときに、その拡張リポジトリの印をまとめて外すため。
  * 壊れている印(`extension_invalid`)は、悪いファイルと、上限を超えて持たなかった件数(`issues`)を持つ。
- * 調査の項目の、確認待ちの調査が上限に達している印(`investigation_backlog`)は、この型には入れない。確かめの印とは別に持つ(`StartBlocks`)。
+ * 待ちの印(`investigation_backlog`、`ci_running`)は、この型には入れない。確かめの印とは別に持つ(`StartBlocks`)。
  */
 type StartBlock =
   | { readonly reason: "missing_config"; readonly repository: string }
@@ -43,31 +43,42 @@ type StartBlock =
   | AccessBlock;
 
 /**
+ * 項目が、着手を待つ理由。リポジトリを持たない印である。
+ *
+ * - `investigation_backlog`: 確認待ちの調査が上限に達していて、調査に着手しない。人が結果を確認すると外れる
+ * - `ci_running`: PR の先頭のコミットの CI が終わっていなくて、レビューに着手しない。CI が終わるか、待つ上限が過ぎると外れる
+ */
+type StartWait = Extract<
+  StartBlockReason,
+  "investigation_backlog" | "ci_running"
+>;
+
+/**
  * 着手できない作業項目の印を、メモリに持つ。
  *
  * 印は2種類ある。
  * - 確かめの印: 設定のファイル、拡張リポジトリ、リポジトリを使ってはいけない理由の印。間隔を置いた確かめ直しの目印も兼ねる
- * - 調査の上限の印(`investigation_backlog`): 確認待ちの調査が上限に達していて、調査に着手しない印。リポジトリを持たない
+ * - 待ちの印(`StartWait`): 調査の上限(`investigation_backlog`)と、レビューの CI の待ち(`ci_running`)。リポジトリを持たない
  *
- * 2つは、別に持つ。上限の印が確かめの印を置き換えると、上限が空いたときに、間隔を置いていた確かめが、待たずにやり直されるため。
- * 画面と状態に出す理由(`reasonOf`)は、上限の印を先にする。着手の確かめは、上限の印の項目の確かめを、飛ばすため。
+ * 2つは、別に持つ。待ちの印が確かめの印を置き換えると、待ちが解けたときに、間隔を置いていた確かめが、待たずにやり直されるため。
+ * 画面と状態に出す理由(`reasonOf`)は、待ちの印を先にする。着手の確かめは、待ちの印の項目の確かめを、飛ばすため。
  *
  * 着手のユースケースが付け外しし、ファクトリーの状態のユースケースが読む。
  * 設定の PR の取り込みは、マージされたリポジトリの設定のファイルの印を外す。
  * サーバーを起こし直すと消える。次の着手で調べ直すので、持ち越さなくてよい。
  */
 export type StartBlocks = {
-  /** 作業項目の確かめの印を返す。なければ undefined。調査の上限の印は返さない(`reasonOf`)。 */
+  /** 作業項目の確かめの印を返す。なければ undefined。待ちの印は返さない(`reasonOf`)。 */
   get(workItemId: string): StartBlock | undefined;
-  /** 作業項目に確かめの印を付ける。前の確かめの印は置き換える。調査の上限の印は変えない。 */
+  /** 作業項目に確かめの印を付ける。前の確かめの印は置き換える。待ちの印は変えない。 */
   set(workItemId: string, block: StartBlock): void;
-  /** 作業項目に、調査の上限の印を付ける。確かめの印は変えない。 */
-  setBacklog(workItemId: string): void;
-  /** 作業項目の、調査の上限の印を外す。確かめの印は変えない。 */
-  clearBacklog(workItemId: string): void;
-  /** 作業項目の印を、確かめの印も調査の上限の印も、すべて外す。 */
+  /** 作業項目に、待ちの印を付ける。前の待ちの印は置き換える。確かめの印は変えない。 */
+  setWait(workItemId: string, wait: StartWait): void;
+  /** 作業項目の、待ちの印を外す。確かめの印は変えない。 */
+  clearWait(workItemId: string): void;
+  /** 作業項目の印を、確かめの印も待ちの印も、すべて外す。 */
   delete(workItemId: string): void;
-  /** 作業項目に出す、着手できない理由。調査の上限の印があればそれ、なければ確かめの印の理由。印がなければ undefined。 */
+  /** 作業項目に出す、着手できない理由。待ちの印があればそれ、なければ確かめの印の理由。印がなければ undefined。 */
   reasonOf(workItemId: string): StartBlockReason | undefined;
   /** リポジトリを使ってはいけない印のうち、`repository` のものを、すべて外す。設定のファイルと拡張リポジトリの印は外さない。名前は大文字と小文字を区別しない。 */
   clearAccess(repository: string): void;
@@ -116,21 +127,21 @@ export function startBlockKind(
  * @returns 着手、ファクトリーの状態、確かめ直し、設定の PR の取り込みのユースケースに、同じものを渡す置き場。
  */
 export function createStartBlocks(): StartBlocks {
-  // 印を付けた順に並べるため、確かめの印と調査の上限の印を、1つの表にまとめる。
-  // 調査の上限の印がなければ、確かめの印は必ずある。どちらの印も外れた項目は、表から除く。
+  // 印を付けた順に並べるため、確かめの印と待ちの印を、1つの表にまとめる。
+  // 待ちの印がなければ、確かめの印は必ずある。どちらの印も外れた項目は、表から除く。
   // 項目の組は、書き換えずに、置き換える。型が、2つの印の組み合わせを見分けるため。
   type Entry =
-    | { readonly backlog: true; readonly check: StartBlock | undefined }
-    | { readonly backlog: false; readonly check: StartBlock };
+    | { readonly wait: StartWait; readonly check: StartBlock | undefined }
+    | { readonly wait: null; readonly check: StartBlock };
   const entries = new Map<string, Entry>();
   const reasonOfEntry = (entry: Entry): StartBlockReason =>
-    entry.backlog ? "investigation_backlog" : entry.check.reason;
-  // 確かめの印だけを外す。上限の印があれば残し、なければ項目ごと除く。
+    entry.wait ?? entry.check.reason;
+  // 確かめの印だけを外す。待ちの印があれば残し、なければ項目ごと除く。
   const dropCheck = (workItemId: string, entry: Entry) => {
-    if (entry.backlog) {
-      entries.set(workItemId, { backlog: true, check: undefined });
-    } else {
+    if (entry.wait === null) {
       entries.delete(workItemId);
+    } else {
+      entries.set(workItemId, { wait: entry.wait, check: undefined });
     }
   };
   const clearChecks = (
@@ -154,26 +165,25 @@ export function createStartBlocks(): StartBlocks {
   return {
     get: (workItemId) => entries.get(workItemId)?.check,
     set: (workItemId, block) => {
+      const wait = entries.get(workItemId)?.wait ?? null;
       entries.set(
         workItemId,
-        entries.get(workItemId)?.backlog === true
-          ? { backlog: true, check: block }
-          : { backlog: false, check: block },
+        wait === null ? { wait: null, check: block } : { wait, check: block },
       );
     },
-    setBacklog: (workItemId) => {
+    setWait: (workItemId, wait) => {
       entries.set(workItemId, {
-        backlog: true,
+        wait,
         check: entries.get(workItemId)?.check,
       });
     },
-    clearBacklog: (workItemId) => {
+    clearWait: (workItemId) => {
       const entry = entries.get(workItemId);
       if (entry === undefined) return;
       if (entry.check === undefined) {
         entries.delete(workItemId);
       } else {
-        entries.set(workItemId, { backlog: false, check: entry.check });
+        entries.set(workItemId, { wait: null, check: entry.check });
       }
     },
     delete: (workItemId) => {

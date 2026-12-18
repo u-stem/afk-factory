@@ -5,6 +5,7 @@ import { DEFAULT_URL } from "@/cli/client";
 import type { PreviousReview } from "@/server/application/ports/pull-request-review-store";
 import { rereviewPrompt } from "@/server/application/run-work-item-review-prompts";
 import { REPLY_BODY_MAX_LENGTH } from "@/server/domain/change-request";
+import { CI_RECHECK_MS, CI_WAIT_CAP_MS } from "@/server/domain/commit-checks";
 import { CONFIG_LIMITS } from "@/server/domain/config-rules";
 import { ISSUE_OPEN_ITEM_LIMIT } from "@/server/domain/issue-intake";
 import { REVIEW_REPORT_LIMITS } from "@/server/domain/pull-request-review";
@@ -28,7 +29,8 @@ import {
 const REPO_ROOT = join(import.meta.dir, "..", "..");
 
 const MS_PER_SECOND = 1000;
-const MS_PER_HOUR = 60 * 60 * MS_PER_SECOND;
+const MS_PER_MINUTE = 60 * MS_PER_SECOND;
+const MS_PER_HOUR = 60 * MS_PER_MINUTE;
 
 const seconds = READINESS_LIMITS.timeoutMs / MS_PER_SECOND;
 const budget = READINESS_LIMITS.budgetUsd;
@@ -36,6 +38,9 @@ const hours = READINESS_MCP_LIMIT.windowMs / MS_PER_HOUR;
 const checks = READINESS_MCP_LIMIT.calls;
 const openItems = MCP_OPEN_ITEM_LIMIT;
 const issueOpenItems = ISSUE_OPEN_ITEM_LIMIT;
+
+const ciWaitMinutes = CI_WAIT_CAP_MS / MS_PER_MINUTE;
+const ciRecheckMinutes = CI_RECHECK_MS / MS_PER_MINUTE;
 
 const production = PRODUCTION_PORT;
 const development = DEVELOPMENT_PORT;
@@ -283,6 +288,14 @@ const COPIES: ReadonlyArray<readonly [string, string]> = [
     "docs/guide/pull-request-reviews.md",
     `先頭から${CONFIG_LIMITS.checks}件を超えた分の検証`,
   ],
+
+  // レビューが CI の終わりを待つ長さ(`CI_WAIT_CAP_MS`、`CI_RECHECK_MS`)
+  ["docs/factory/limits.md", `待つ上限は、${ciWaitMinutes}分である`],
+  [
+    "docs/factory/limits.md",
+    `待つ間は、${ciRecheckMinutes}分に1回だけ、チェックを読み直す`,
+  ],
+  ["docs/ui/list.md", `待つ上限（${ciWaitMinutes}分）`],
 
   // 再レビューに渡す、前のレビューの結果の長さ(`run-work-item-review-prompts.ts`)
   [

@@ -117,6 +117,10 @@ import { createRestoreRepository } from "@/server/application/restore-repository
 import { createRestoreWorkItem } from "@/server/application/restore-work-item";
 import { createResumeWorkItem } from "@/server/application/resume-work-item";
 import { createRetryWorkItem } from "@/server/application/retry-work-item";
+import {
+  createReadHeadChecks,
+  createReviewCiWait,
+} from "@/server/application/review-ci-wait";
 import { createReviewTextGate } from "@/server/application/review-text-gate";
 import { createRouteWorkItemPatterns } from "@/server/application/route-work-item-patterns";
 import { createRunControl, runFlowsIn } from "@/server/application/run-control";
@@ -1096,6 +1100,14 @@ const startNextWorkItem = createStartNextWorkItem({
   }),
   changeRequests: changeRequestRepository,
   blocks,
+  // レビューの項目は、PR の先頭のコミットの CI が終わるまで着手しない。
+  reviewCiWait: createReviewCiWait({
+    clock: systemClock,
+    read: createReadHeadChecks({
+      pullRequestIntake: pullRequestIntakeStore,
+      reviewPullRequests: githubReviewPullRequests,
+    }),
+  }),
   hold: factoryHold,
   state: startState,
   clock: systemClock,

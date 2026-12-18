@@ -305,6 +305,8 @@ type Options = {
   requestsAfterBranchCheck?: readonly ChangeRequest[];
   /** 確認待ちの項目の、今の PR を作った実行。新しい順。 */
   origins?: readonly InReviewRun[];
+  /** レビューの CI の終わりを待つ項目の ID。 */
+  waitsForCi?: readonly string[];
   /** パターンの判断の途中の項目の ID。 */
   judging?: readonly string[];
   /** ブランチの空きを確かめた後に、パターンの判断の途中になった項目の ID。 */
@@ -418,6 +420,10 @@ function setUp(options: Options = {}) {
         };
   };
   const hold = options.hold ?? { active: false };
+  // レビューの CI の待ちに尋ねた項目と、待ちを終えた項目と、残した候補。
+  const ciWaits: string[] = [];
+  const ciSettled: string[] = [];
+  const ciKept: string[][] = [];
   const gh = { loggedIn: options.ghLoggedIn ?? true, checks: 0 };
   const leakScanner = {
     available: options.leakScannerAvailable ?? true,
@@ -760,6 +766,18 @@ function setUp(options: Options = {}) {
       checks: extensionChecks,
     }),
     blocks,
+    reviewCiWait: {
+      waits: async (id) => {
+        ciWaits.push(id);
+        return options.waitsForCi?.includes(id) === true;
+      },
+      settle: (id) => {
+        ciSettled.push(id);
+      },
+      keepOnly: (ids) => {
+        ciKept.push([...ids]);
+      },
+    },
     hold: { active: () => hold.active },
     patternJudging: {
       isJudging: (id) =>
@@ -796,6 +814,9 @@ function setUp(options: Options = {}) {
 
   return {
     startNext,
+    ciWaits,
+    ciSettled,
+    ciKept,
     gh,
     hold,
     leakScanner,
@@ -5991,7 +6012,7 @@ describe("investigation items", () => {
 
     test("clears the mark once a place is free", async () => {
       const world = setUp({ candidates: [INVESTIGATION_A] });
-      world.blocks.setBacklog("item-a");
+      world.blocks.setWait("item-a", "investigation_backlog");
 
       await world.startNext();
 
@@ -6075,6 +6096,87 @@ describe("review items", () => {
     await world.startNext();
 
     expect(world.countedKinds).toContainEqual(["investigation"]);
+  });
+
+  describe("the wait for the CI of the pull request", () => {
+    test("does not start a review while its CI is running", async () => {
+      const world = setUp({ candidates: [REVIEW_A], waitsForCi: ["item-a"] });
+
+      expect(await world.startNext()).toEqual({ idle: "nothing_to_start" });
+    });
+
+    test("marks the review with the reason that it waits for the CI", async () => {
+      const world = setUp({ candidates: [REVIEW_A], waitsForCi: ["item-a"] });
+
+      await world.startNext();
+
+      expect(world.blocks.reasonOf("item-a")).toBe("ci_running");
+    });
+
+    test("starts the review below one that waits for its CI", async () => {
+      const world = setUp({
+        candidates: [REVIEW_A, candidate("item-c", 1, { kind: "review" })],
+        waitsForCi: ["item-a"],
+      });
+
+      expect(await world.startNext()).toEqual({ started: "item-c" });
+    });
+
+    test("starts an ordinary item below a review that waits for its CI", async () => {
+      const world = setUp({
+        candidates: [REVIEW_A, ITEM_B],
+        waitsForCi: ["item-a"],
+      });
+
+      expect(await world.startNext()).toEqual({ started: "item-b" });
+    });
+
+    test("starts the review once its CI does not hold it", async () => {
+      const world = setUp({ candidates: [REVIEW_A] });
+
+      expect(await world.startNext()).toEqual({ started: "item-a" });
+    });
+
+    test("clears the mark once the CI no longer holds the review", async () => {
+      const world = setUp({ candidates: [REVIEW_A] });
+      world.blocks.setWait("item-a", "ci_running");
+
+      await world.startNext();
+
+      expect(world.blocks.reasonOf("item-a")).toBeUndefined();
+    });
+
+    test("asks about reviews only", async () => {
+      const world = setUp({ candidates: [ITEM_A] });
+
+      await world.startNext();
+
+      expect(world.ciWaits).toEqual([]);
+    });
+
+    test("ends the wait record of the review that it started", async () => {
+      const world = setUp({ candidates: [REVIEW_A] });
+
+      await world.startNext();
+
+      expect(world.ciSettled).toEqual(["item-a"]);
+    });
+
+    test("does not end the wait record of a review that it did not start", async () => {
+      const world = setUp({ candidates: [REVIEW_A], waitsForCi: ["item-a"] });
+
+      await world.startNext();
+
+      expect(world.ciSettled).toEqual([]);
+    });
+
+    test("keeps the wait records of the candidates only", async () => {
+      const world = setUp({ candidates: [REVIEW_A, ITEM_B] });
+
+      await world.startNext();
+
+      expect(world.ciKept).toEqual([["item-a", "item-b"]]);
+    });
   });
 
   test("starts the run of a review with the branch of the chore kind", async () => {

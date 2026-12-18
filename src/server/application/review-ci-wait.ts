@@ -1,0 +1,136 @@
+import type { Clock } from "@/server/application/ports/clock";
+import type { GithubReviewPullRequests } from "@/server/application/ports/github-review-pull-requests";
+import type { PullRequestIntakeStore } from "@/server/application/ports/pull-request-intake-store";
+import {
+  CI_RECHECK_MS,
+  CI_WAIT_CAP_MS,
+  ciProgress,
+  type HeadChecks,
+} from "@/server/domain/commit-checks";
+
+/** レビューの項目の PR の、先頭のコミットのチェックを読む。読めなかったときは undefined。 */
+export type ReadHeadChecks = (
+  workItemId: string,
+) => Promise<HeadChecks | undefined>;
+
+/**
+ * レビューの項目の PR の、先頭のコミットのチェックを読む関数を作る。
+ *
+ * 項目が結んだ PR を、保存した記録から引き、GitHub で読む。
+ * PR の記録がないときと、記録が別の項目に結び直されているときと、PR が読めないときは、読めなかったものとして undefined を返す。
+ * そのとき、着手の確かめは待たずに、準備が失敗か中止にする。
+ *
+ * @param deps `pullRequestIntake` は項目が結んだ PR の記録。`reviewPullRequests` は GitHub の読み出し。
+ * @returns チェックを読む関数。
+ */
+export function createReadHeadChecks(deps: {
+  readonly pullRequestIntake: Pick<PullRequestIntakeStore, "findByWorkItem">;
+  readonly reviewPullRequests: Pick<GithubReviewPullRequests, "readHeadChecks">;
+}): ReadHeadChecks {
+  return async (workItemId) => {
+    const location = deps.pullRequestIntake.findByWorkItem(workItemId);
+    if (location === undefined || location.superseded) return undefined;
+    const answer = await deps.reviewPullRequests.readHeadChecks(location.id);
+    return answer.ok ? (answer.value ?? undefined) : undefined;
+  };
+}
+
+/** レビューの項目が、PR の CI の終わりを待つ状態を持つもの。 */
+export type ReviewCiWait = {
+  /**
+   * レビューの項目が、CI の終わりを待つべきかを答える。
+   *
+   * PR の先頭のコミットのチェックに、終わっていないものがあれば、待つ。次のときは、待たない。
+   * - チェックが1つも報告されていない
+   * - チェックを読めない(PR が見つからない、gh の失敗)。PR が開いていない
+   * - 待ち始めてから、上限(`CI_WAIT_CAP_MS`)が過ぎた
+   * 待ち始めた時刻は、先頭のコミットごとに数える。新しい push で先頭が変われば、数え直す。
+   * 待つ間は、`CI_RECHECK_MS` に1回だけ読む。それより短い間隔の呼び出しは、前の答えを使う。
+   * 上限が過ぎた項目は、先頭が変わらない限り、読み直しても待たない。着手できなかった回の後に、待ち直さないため。
+   *
+   * @param workItemId レビューの項目の ID。
+   * @returns 待つべきなら true。
+   */
+  waits(workItemId: string): Promise<boolean>;
+  /**
+   * 項目の待ちの記録を捨てる。項目に着手したときに呼ぶ。
+   *
+   * @param workItemId レビューの項目の ID。
+   */
+  settle(workItemId: string): void;
+  /**
+   * 項目の待ちの記録のうち、`workItemIds` にない項目のものを捨てる。
+   * 着手の候補でなくなった項目の記録を、残さないため。
+   *
+   * @param workItemIds 今の着手の候補の ID。
+   */
+  keepOnly(workItemIds: ReadonlySet<string>): void;
+};
+
+// 項目ごとに覚える、待ちの様子。`expired` は、待つ上限が過ぎたこと。
+type Entry = {
+  readonly headSha: string;
+  /** 待ち始めた時刻(ミリ秒)。 */
+  readonly since: number;
+  /** 最後に読んだ時刻(ミリ秒)。 */
+  readonly checkedAt: number;
+  readonly expired: boolean;
+};
+
+/**
+ * レビューの項目が、CI の終わりを待つかを決める記録を作る。
+ *
+ * 待ちの記録は、メモリにだけ持つ。サーバーを起こし直すと消えるので、待ちは、見張りが先頭のコミットを見つけた時刻から数え直す。
+ *
+ * @param deps `clock` は今の時刻。`read` は、PR の先頭のコミットのチェックを読む関数。
+ * @returns 待ちを決める記録。
+ */
+export function createReviewCiWait(deps: {
+  readonly clock: Clock;
+  readonly read: ReadHeadChecks;
+}): ReviewCiWait {
+  const entries = new Map<string, Entry>();
+  return {
+    waits: async (workItemId) => {
+      const now = deps.clock.now().getTime();
+      const entry = entries.get(workItemId);
+      // 読み直す間隔の内は、前の答えを使う。上限が過ぎたかだけを、時刻で確かめ直す。
+      if (
+        entry !== undefined &&
+        !entry.expired &&
+        now - entry.checkedAt < CI_RECHECK_MS
+      ) {
+        const expired = now - entry.since >= CI_WAIT_CAP_MS;
+        entries.set(workItemId, { ...entry, expired });
+        return !expired;
+      }
+      const read = await deps.read(workItemId);
+      if (
+        read === undefined ||
+        read.state !== "open" ||
+        ciProgress(read) !== "running"
+      ) {
+        entries.delete(workItemId);
+        return false;
+      }
+      // 先頭のコミットが同じなら、待ち始めた時刻を引き継ぐ。変わっていれば、新しい先頭の待ちを数え直す。
+      const since = entry?.headSha === read.headSha ? entry.since : now;
+      const expired = now - since >= CI_WAIT_CAP_MS;
+      entries.set(workItemId, {
+        headSha: read.headSha,
+        since,
+        checkedAt: now,
+        expired,
+      });
+      return !expired;
+    },
+    settle: (workItemId) => {
+      entries.delete(workItemId);
+    },
+    keepOnly: (workItemIds) => {
+      for (const workItemId of entries.keys()) {
+        if (!workItemIds.has(workItemId)) entries.delete(workItemId);
+      }
+    },
+  };
+}
