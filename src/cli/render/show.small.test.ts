@@ -2855,6 +2855,17 @@ describe("renderDetail", () => {
       expect(sectionOf(lines)).toContain("  続けるには: afkctl continue 16");
     });
 
+    test("says what continuing does, in lines of one sentence", () => {
+      const lines = show(waiting(), [STOPPED], [], PLAIN);
+
+      expect(sectionOf(lines)).toEqual(
+        expect.arrayContaining([
+          "  新しいセッションで今のブランチの続きから始めます。",
+          "  時間と金額と直しの回数は数え直します。",
+        ]),
+      );
+    });
+
     test("tells the command to complete without a change for a stop that left the work untouched", () => {
       const lines = show(waiting({ completable: true }), [STOPPED], [], PLAIN);
 

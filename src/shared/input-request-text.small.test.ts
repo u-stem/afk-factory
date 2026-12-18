@@ -44,6 +44,10 @@ describe("INPUT_REQUEST_TEXTS", () => {
       messageGone: "エージェントの最後の文は残っていません。",
       noteHeading: "補足",
       noteHint: "書いた文は続きの実行でエージェントに渡します。",
+      continueHint: [
+        "新しいセッションで今のブランチの続きから始めます。",
+        "時間と金額と直しの回数は数え直します。",
+      ],
       completeNoChange: "変更不要で完了にする",
       closeIssue: "元の Issue も閉じる",
       unreadable: "読めませんでした",

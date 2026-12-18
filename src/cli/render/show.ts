@@ -501,6 +501,7 @@ function inputRequestTail(
       ...head,
       "",
       `  続けるには: afkctl continue ${number}`,
+      ...INPUT_REQUEST_TEXTS.continueHint.map((sentence) => `  ${sentence}`),
       ...(request.completable
         ? [`  変更不要で完了にするには: afkctl complete-no-change ${number}`]
         : []),

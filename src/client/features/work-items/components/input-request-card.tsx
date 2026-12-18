@@ -273,6 +273,7 @@ function NoteForm({
   const id = useId();
   const fieldId = `${id}-note`;
   const hintId = `${id}-note-hint`;
+  const continueHintId = `${id}-continue-hint`;
   const errorId = `${id}-note-error`;
   const { errors } = form;
   return (
@@ -313,7 +314,14 @@ function NoteForm({
       </div>
       <FieldError id={errorId} message={errors.fields.note} />
       <div className="mt-3 flex flex-wrap items-center justify-end gap-x-4 gap-y-2">
+        {/* 「続ける」が何をするかを、ボタンの左に、狭い幅ではボタンの上に置く。ボタンとは aria-describedby で結ぶ。 */}
         <div className="min-w-0 flex-1 text-sm max-sm:basis-full">
+          <p
+            id={continueHintId}
+            className="text-xs text-muted-foreground text-pretty"
+          >
+            <Phrases text={INPUT_REQUEST_TEXTS.continueHint.join("")} />
+          </p>
           <FormAlert message={errors.form} failures={form.failures} />
         </div>
         {/* 完了にする側の組(「元の Issue も閉じる」と「変更不要で完了にする」)と「続ける」は、狭い幅で折り返しても、右に寄せたまま、順を保つ。「続ける」の位置は、左の組の出入りで動かない。 */}
@@ -346,6 +354,7 @@ function NoteForm({
             saving={form.saving}
             pending={form.pending}
             disabled={form.completing}
+            describedBy={continueHintId}
           />
         </div>
       </div>

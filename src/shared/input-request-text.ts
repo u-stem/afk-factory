@@ -16,6 +16,7 @@ type InputFailureKind = NonNullable<
  * 入力待ちのカードと、`afkctl show` の節が使う、小見出しと注意書きの文。
  *
  * エージェントの最後の文は、エージェントが書いたもので、ファクトリーが確かめていない。そのことを、小見出しの下に添える。
+ * `continueHint` は、「続ける」が何をするかを言う文で、1文ずつの並び。画面は、つなげて1行にする。`afkctl show` は、1文ずつの行にする。
  */
 export const INPUT_REQUEST_TEXTS = {
   factsHeading: "ファクトリーが確かめたこと",
@@ -25,6 +26,10 @@ export const INPUT_REQUEST_TEXTS = {
   messageGone: "エージェントの最後の文は残っていません。",
   noteHeading: "補足",
   noteHint: "書いた文は続きの実行でエージェントに渡します。",
+  continueHint: [
+    "新しいセッションで今のブランチの続きから始めます。",
+    "時間と金額と直しの回数は数え直します。",
+  ],
   completeNoChange: "変更不要で完了にする",
   closeIssue: "元の Issue も閉じる",
   unreadable: "読めませんでした",
