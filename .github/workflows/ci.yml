@@ -71,7 +71,7 @@ jobs:
   # 画面を本物の Chromium で開いて確かめる(docs/development/e2e.md)。
   # サーバーは使い捨ての DB で隔離して起動し、偽の claude、gh と git の包みを使う。
   # check と並べて動かし、release の needs には入れない。
-  # マージの前に、check と e2e の両方が通ることを、人が確かめる(CLAUDE.md の「CI」)。
+  # check と e2e は、main の ruleset が必須にしている(CLAUDE.md の「テスト」)。
   e2e:
     runs-on: ubuntu-latest
     timeout-minutes: 12
