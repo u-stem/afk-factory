@@ -642,8 +642,8 @@ async function waitForPosts(
  * 返信の投稿の状態が、見本の意図どおりかを確かめる。
  *
  * - `merged`: 行コメントと会話のコメントへの返信が、どちらも書かれる
- * - `revised`: 1回目と3回目は書かれ、2回目は止められる(この Mac のパスが残る)
- * - `closed`: 見送りの答えが、この Mac のパスを案内するので、止められる(`local_path`)
+ * - `revised`: 1回目と3回目は書かれ、2回目は止められる(手元のパスが残る)
+ * - `closed`: 見送りの答えが、手元のパスを案内するので、止められる(`local_path`)
  * - 偽の gh が受けた書き込みは、すべて見えない印(`FACTORY_POST_MARKER`)で始まり、自動の返信の1行(`REPLY_FOOTER`)で終わる
  * - 受け取ったコメントには、目のリアクションがつく
  * - 書き込みの本文(最初の空行より後)は、引用の印(`> `)で始まる行を持たず、エージェントが書いた Markdown のままである
@@ -2079,7 +2079,7 @@ export async function seedAndRun(input: {
     2,
   );
   // 画面からの依頼を3回挟んだ項目に、GitHub の質問を3回続けて足す。続けて受け取った3回の後に、受け取りが止まる。
-  // 1回目と3回目は返信が書かれ、2回目は、この Mac のメモのパスを案内するので、止められる。
+  // 1回目と3回目は返信が書かれ、2回目は、手元のメモのパスを案内するので、止められる。
   for (const count of [1, 2, 3]) {
     await receive(
       `GitHub comments ${count} of the revised item`,
@@ -2102,7 +2102,7 @@ export async function seedAndRun(input: {
     REVISION_REQUESTS.declined,
     1,
   );
-  // 見送られる項目にも、GitHub の頼みを足す。見送りの答えは、この Mac のメモのパスを案内するので、ファクトリーが返信を止める。
+  // 見送られる項目にも、GitHub の頼みを足す。見送りの答えは、手元のメモのパスを案内するので、ファクトリーが返信を止める。
   await patchSettings(url, { autoRun: true });
   await receive(
     "GitHub comment of the item to decline",

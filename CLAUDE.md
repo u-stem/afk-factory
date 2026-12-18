@@ -4,21 +4,21 @@
 
 ## コマンド
 
-| 目的                   | コマンド                                                    |
-| ---------------------- | ----------------------------------------------------------- |
-| 開発サーバー           | `bun dev`                                                   |
-| 本番モードのサーバー   | `bun start`                                                 |
-| 画面の撮影             | `bun ui-check`（画面を変えたとき。下の「フロントエンド」）  |
-| マイグレーションの作成 | `bun run db:generate --name <名前>`                         |
-| 開発用の DB の作り直し | `bun run db:reset`                                          |
-| 整形                   | `bun fmt`                                                   |
-| 整形の確認             | `bun fmt --check`                                           |
-| lint                   | `bunx oxlint --deny-warnings`                               |
-| 型検査                 | `bunx tsc --noEmit`                                         |
-| 依存の向きの検査       | `bunx --bun depcruise --config .dependency-cruiser.cjs src` |
-| 未使用コードの検出     | `bunx knip`                                                 |
-| テスト                 | `bun run test:parallel`                                     |
-| 依存の脆弱性の検査     | `bun audit`                                                 |
+| 目的                   | コマンド                                                           |
+| ---------------------- | ------------------------------------------------------------------ |
+| 開発サーバー           | `bun dev`                                                          |
+| 本番モードのサーバー   | `bun start`                                                        |
+| 画面の撮影             | `bun ui-check`（見た目か操作を変えたとき。下の「フロントエンド」） |
+| マイグレーションの作成 | `bun run db:generate --name <名前>`                                |
+| 開発用の DB の作り直し | `bun run db:reset`                                                 |
+| 整形                   | `bun fmt`                                                          |
+| 整形の確認             | `bun fmt --check`                                                  |
+| lint                   | `bunx oxlint --deny-warnings`                                      |
+| 型検査                 | `bunx tsc --noEmit`                                                |
+| 依存の向きの検査       | `bunx --bun depcruise --config .dependency-cruiser.cjs src`        |
+| 未使用コードの検出     | `bunx knip`                                                        |
+| テスト                 | `bun run test:parallel`                                            |
+| 依存の脆弱性の検査     | `bun audit`                                                        |
 
 変更を終える前に、表の次の7つを、すべて実行して通すこと。
 
@@ -188,13 +188,20 @@
 - UI 部品は shadcn/ui を使う
   - 追加は `bunx --bun shadcn@latest add <name>`
 - `src/client/components/ui/` の部品は、必要がなければ書き換えない
-- 画面を変えたら、`bun ui-check` で撮って確かめる
+- 見た目か操作を変えたときだけ、変えた画面と操作を確かめる
+  - 見た目も操作も変えない変更では、手元で `bun ui-check` を流さない
+    - 例: ロジック、API、パイプライン、文書だけの変更
+  - 撮るのは、変えた画面だけにする
+    - `bun ui-check --path <置き場のパス>` で絞る
   - 撮った画像は、開いて見て確かめる
   - PR のマージ後に、`.ui-check/` を丸ごと消す
-- 画面を変えたら、撮影で確かめた後、Chrome でも開いて確かめる
+- 見た目か操作を変えたら、撮影で確かめた後、変えた画面を Chrome でも開く
   - 理由: `bun ui-check` は、Chrome と違う描き方（WebKit）で撮るため
   - 理由: 押す、流す、キーボードで動かす動きは、撮影では確かめられないため
   - `bun ui-check --serve` で見本を起こしたままにし、Claude in Chrome の拡張で開く
+- 見本の流れ（着手から PR の取り込みまで）は、CI の job `flow` が確かめる
+  - 流れは `bun ui-check --flow-only` で、撮らずに流す
+  - 手元で流すのは、CI で落ちたものを再現するときだけにする
 - Chrome の拡張が使えないときは、Chrome での確かめは行わない
   - 行わなかったことと理由を、報告に書く
   - 拡張を入れるよう求めたり、そのために作業を止めたりはしない
@@ -210,7 +217,10 @@
 - 確かめ終えたら、自分が開いたタブを閉じてから、`--serve` を止める
   - `--serve` は、Ctrl-C か SIGTERM で止める
     - 理由: 強制終了すると、後片づけが残るため
-- 撮る範囲、撮れないもの、本物に触れない仕組み、`--serve` の使い方は `docs/development/ui-check.md` にある
+- 使い方は `docs/development/ui-check.md` にある
+  - 撮る範囲と、撮れないもの
+  - 本物に触れない仕組み
+  - `--serve` と `--flow-only` の使い方
 
 ## 依存
 

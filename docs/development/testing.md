@@ -237,7 +237,8 @@ NODE_ENV=production PORT=23999 \
 ## 偽物と本物のつなぎ
 
 `bun ui-check` の流れと偽物が、本物とずれないための結び方である。
-CI は `bun ui-check` を流さないので、型とテストで落とす。
+CI の job `check` は `bun ui-check` を流さないので、型とテストで落とす。
+流れの全体は、job `flow` が `bun ui-check --flow-only` で流す。
 
 - 流れが API を呼ぶ道は、型で結ぶ
   - `tools/ui-check/api.ts` が、`AppType` から導いたクライアントを作る

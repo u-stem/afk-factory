@@ -7,6 +7,7 @@
  * 画像は .ui-check/<実行時刻>/ に保存する。`--compare <フォルダ>` を渡すと、撮り終えた後に基準の画像と比べ、変わった画像だけを一覧にする。
  * `--serve` は、同じ見本の流れを流した後、撮らずに URL と置き場のパスの一覧を出し、止められるまで起動したままにする。
  * `--port <n>` を足すと、そのポートで待ち受ける。止めるときは、通常の実行と同じ片付けをする。
+ * `--flow-only` は、同じ見本の流れを流して、撮らずに終わる。ブラウザを使わないので、CI で動かせる。
  * 画面で console.error が出たら失敗する。
  * 仕組みと使い方は docs/development/ui-check.md にある。
  * 撮影は重いので、ほかの重い実行と同時には流さない(docs/development/testing.md の「重い実行の順番待ち」)。
@@ -39,6 +40,7 @@ import {
 } from "./fake-registry";
 import { type Fakes, writeFakes } from "./fakes";
 import { assertIsolatedLogin, seedAndRun } from "./flow";
+import { parseFlowOnly } from "./flow-only";
 import {
   allRects,
   COLLECT_MASKS,
@@ -541,14 +543,17 @@ const { values } = parseArgs({
     compare: { type: "string" },
     serve: { type: "boolean" },
     port: { type: "string" },
+    "flow-only": { type: "boolean" },
   },
   strict: true,
 });
 // 組み合わせの誤りは、サーバーを起動する前に知らせる。
+// --flow-only を先に読むのは、--port との組み合わせを、その名前で断るため。
+const flowOnly = parseFlowOnly(values);
 const serveMode = parseServeMode(values);
-// --serve は撮らないので、撮る組み合わせを作らない。
-const scenarios =
-  serveMode !== undefined ? [] : buildScenarios(parseFilters(values));
+// --serve と --flow-only は撮らないので、撮る組み合わせを作らない。
+const shoots = serveMode === undefined && !flowOnly;
+const scenarios = shoots ? buildScenarios(parseFilters(values)) : [];
 
 // 基準のフォルダの書き間違いに、何分もかかる撮影の後で気づかないよう、撮る前に確かめる。
 const baselineDir =
@@ -575,8 +580,8 @@ const outDir = join(
   ".ui-check",
   new Date().toISOString().replaceAll(":", "-"),
 );
-// --serve は、画像を保存しないので、フォルダも作らない。
-if (serveMode === undefined) await mkdir(outDir, { recursive: true });
+// --serve と --flow-only は、画像を保存しないので、フォルダも作らない。
+if (shoots) await mkdir(outDir, { recursive: true });
 
 const errors: string[] = [];
 
@@ -692,9 +697,8 @@ try {
     workItemId: string,
     choice: Parameters<typeof chooseRoutedPatternAt>[2],
   ) => chooseRoutedPatternAt(databasePath, workItemId, choice);
-  if (serveMode !== undefined) {
-    // 撮らずに、見本を流したままのサーバーを起動しておく。修正の実行を進行中にする `startRevision` は呼ばない。
-    // 呼ぶと `running` を一時停止するので、ほかの画面の状態が変わってしまう。
+  if (!shoots) {
+    // 撮らずに、見本の流れを流す。
     const result = await seedAndRun({
       url,
       fakes,
@@ -706,6 +710,20 @@ try {
       seedStoppedItem,
       chooseRoutedPattern,
     });
+    if (flowOnly) {
+      // 流れが通るかだけを確かめる。通常の実行の終わりと同じ確かめをして、片付けてから終わる。
+      // ブラウザは開かない。ここで終わるので、下の撮影には進まない。
+      // 修正の実行を進行中にする段階も、撮影では通るので、ここで通す。後から見る画面がないので、状態が変わってよい。
+      await result.startRevision();
+      await stopServer?.();
+      await assertSleepersStopped(fakes);
+      assertNoOutsideRequests(guard);
+      await cleanup();
+      console.log("The seeded flow passed.");
+      process.exit(0);
+    }
+    // --serve は、修正の実行を進行中にする `startRevision` を呼ばない。
+    // 呼ぶと `running` を一時停止するので、人が見る画面の状態が変わってしまう。
     // 見本の流れで、外へ出ようとした通信があれば、見本を使わせずに失敗にする。
     assertNoOutsideRequests(guard);
     // 見本を起こしたまま人が見る間は、長く続く。ほかの重い実行を待たせないよう、流し終えたところで返す。

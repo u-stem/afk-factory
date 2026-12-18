@@ -853,7 +853,7 @@ describe("entryReplies", () => {
     expect(ENTRY_REPLIES_FORMAT.parse(replies, 3)).toHaveLength(3);
   });
 
-  test("answers a question about a limit with a path on this Mac", () => {
+  test("answers a question about a limit with a path on this machine", () => {
     const replies = entryReplies(
       entryRepliesPrompt(2, false),
       ["answer", "answer"],
@@ -862,15 +862,15 @@ describe("entryReplies", () => {
 
     expect(
       replies.replies.map((reply) =>
-        reply.body.includes(`/home/${userInfo().username}/`),
+        reply.body.includes(`/srv/${userInfo().username}/`),
       ),
     ).toEqual([true, false]);
   });
 
-  test("does not point to a path on this Mac when the entry is a fix", () => {
+  test("does not point to a path on this machine when the entry is a fix", () => {
     const replies = entryReplies(entryRepliesPrompt(1, false), ["fix"], [true]);
 
-    expect(replies.replies[0]?.body).not.toContain("/home/");
+    expect(replies.replies[0]?.body).not.toContain("/srv/");
   });
 
   test("writes an answer in Markdown with a code span", () => {
@@ -961,14 +961,14 @@ describe("nextSession and the reply kinds", () => {
     expect(session.replyKinds).toEqual(["answer", "decline"]);
   });
 
-  test("finds the entry that asks for a path on this Mac", () => {
+  test("finds the entry that asks for a path on this machine", () => {
     expect([
       asksForLocalPath("注文番号が6桁を超えたときは、どうなりますか?"),
       asksForLocalPath("件名の長さに、上限はありますか?"),
     ]).toEqual([true, false]);
   });
 
-  test("decides for each entry whether the reply points to a path on this Mac", () => {
+  test("decides for each entry whether the reply points to a path on this machine", () => {
     const session = nextSession(undefined, {
       resume: null,
       jsonSchema: null,
