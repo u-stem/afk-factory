@@ -506,8 +506,8 @@ async function newTarget(
   writeText: () => Promise<WrittenPrText>,
 ): Promise<Target> {
   const base = context.defaultBranch ?? (await readDefaultBranch(context));
-  const text = await writeText();
-  await scanPrText(context, text);
+  const written = await writeText();
+  const text = await scanWrittenText(context, written);
   return {
     kind: "new",
     base,
@@ -515,7 +515,7 @@ async function newTarget(
       title: neutraliseClosingKeywords(text.title),
       body: neutraliseClosingKeywords(text.body),
     },
-    limit: text.limit,
+    limit: written.limit,
   };
 }
 
@@ -533,12 +533,39 @@ export async function scanPrText(
   context: RunContext,
   text: PrText,
 ): Promise<void> {
-  failOnLeak(
-    await scanPullRequestText(context.deps.leaks, context.stop, {
-      title: text.title,
-      body: text.body,
-    }),
-  );
+  failOnLeak(await readPrTextVerdict(context, text));
+}
+
+// 題と本文を走査にかけ、結果を返す。失敗にするかは、呼ぶ側が決める。
+function readPrTextVerdict(
+  context: RunContext,
+  text: PrText,
+): Promise<LeakVerdict> {
+  return scanPullRequestText(context.deps.leaks, context.stop, {
+    title: text.title,
+    body: text.body,
+  });
+}
+
+// 書かせた文を走査にかけ、PR に使う文を返す。見つかったとき、走査できなかったときは、失敗にする。
+// 例外は、代わりの文(`limit` がある)の本文が見つかったとき。作業の最後の文だけが原因かもしれず、検証を通った作業を失わないよう、その文を省いた本文に替えて、もう一度走査する。
+// 省いた本文も見つかれば、失敗にする。見つかった中身は、どこにも書かない。
+async function scanWrittenText(
+  context: RunContext,
+  written: WrittenPrText,
+): Promise<PrText> {
+  const verdict = await readPrTextVerdict(context, written);
+  if (
+    verdict.kind === "found" &&
+    written.limit !== undefined &&
+    written.bodyWithoutMessage !== undefined
+  ) {
+    const without = { title: written.title, body: written.bodyWithoutMessage };
+    await scanPrText(context, without);
+    return without;
+  }
+  failOnLeak(verdict);
+  return written;
 }
 
 // 走査が通らなかったときの失敗にする。文の走査も、見つかったものは `leak_found` にする。
@@ -556,7 +583,8 @@ function failOnLeak(verdict: LeakVerdict): void {
  *
  * 既存のテストのファイルを変えているときだけ、本文に、変えたテストと理由の節を頼む(`prTextPrompt`)。
  * 書かせる起動が、実行の金額か時間の上限に達したときも、PR は作る。検証とレビューを通った作業を、文が書けないことで失わないため(`answerPrText`)。
- * このときの題は作業項目の題、本文は実装のエージェントの最後の文で、先頭に、代わりの文であることを書く(`standInBody`)。
+ * このときの題は作業項目の題、本文は作業の最後の文(`RunContext.lastMessage`)で、先頭に、代わりの文であることを書く(`standInBody`)。
+ * 決まった形の答えがなく、起動の最後の文を本文にするときも、長さを切り、開いたままのコードのフェンスを閉じる(`limitBody`)。
  *
  * @param context 検証を通った実装の実行。同じセッションに頼む。
  * @param changes PR ぜんたいの変更。印と同じ範囲で、`publish` が渡す。
@@ -580,15 +608,16 @@ export async function writePrText(
   if (asked.kind === "limited") {
     return {
       title: context.item.title,
-      body: standInBody(context, asked.limit),
+      body: standInBody(context, asked.limit, false),
       limit: asked.limit,
+      bodyWithoutMessage: standInBody(context, asked.limit, true),
     };
   }
   const { outcome } = asked;
   return (
     context.deps.prText.parse(outcome.structuredOutput) ?? {
       title: context.item.title,
-      body: outcome.resultText,
+      body: limitBody(outcome.resultText),
     }
   );
 }
@@ -640,20 +669,30 @@ const PR_TEXT_LIMIT_NOTES: Readonly<Record<PrTextLimit, string>> = {
 /**
  * PR の文を書く段が上限に達したときの、代わりの本文を作る。
  *
- * 先頭に、上限に達したことと、題と本文の出どころを書く。その後に、実装のエージェントの最後の文を置く。
- * 最後の文は、長さの上限で切る(`limitBody`)。残っていなければ(再開した実行など)、残っていないと書く。
+ * 先頭に、上限に達したことと、題と本文の出どころを書く。その後に、作業の最後の文を置く。
+ * 作業の最後の文は、主のセッションの `work` が最後に完了したときの文である。直しの後なら、直しの文になる。
+ * 最後の文は、長さの上限で切り、開いたままのフェンスを閉じる(`limitBody`)。残っていなければ(再開した実行など)、残っていないと書く。
  * エージェントの文なので、決まった形の本文と同じく、走査と閉じる語の無効化を通す(`newTarget`)。
+ * `withoutMessage` が真なら、文を置かず、走査に引っかかったため省いたと書く。引っかかった文の中身は書かない。
  *
  * @param context 実装の実行。
  * @param limit 達した上限。
+ * @param withoutMessage 作業の最後の文を省くなら true。
  * @returns 代わりの本文。
  */
-export function standInBody(context: RunContext, limit: PrTextLimit): string {
+export function standInBody(
+  context: RunContext,
+  limit: PrTextLimit,
+  withoutMessage: boolean,
+): string {
   const message = context.lastMessage.current?.trim() ?? "";
   const head = `> この題と本文は、PR の文を書く段が${STAND_IN_LIMIT_LABELS[limit]}の上限に達したため、ファクトリーが代わりに置いた文です。`;
+  if (withoutMessage && message !== "") {
+    return `${head}\n> 題は作業項目の題です。作業の最後の文は、秘密の値の走査に引っかかったため、省きました。`;
+  }
   return message === ""
-    ? `${head}\n> 題は作業項目の題です。実装したエージェントの最後の文は残っていません。`
-    : `${head}\n> 題は作業項目の題で、本文は実装したエージェントの最後の文です。\n\n${limitBody(message)}`;
+    ? `${head}\n> 題は作業項目の題です。作業の最後の文は残っていません。`
+    : `${head}\n> 題は作業項目の題で、本文は作業の最後の文です。\n\n${limitBody(message)}`;
 }
 
 // `default_branch` を足す前に準備した実行は、PR の向き先を知らない。PR を作るのにネットワークを使うので、ここで複製を最新にして読む。

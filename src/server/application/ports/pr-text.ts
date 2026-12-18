@@ -17,6 +17,12 @@ export type PrTextLimit = "budget_exceeded" | "time_exceeded";
 export type WrittenPrText = PrText & {
   /** PR の文を書く段が達した上限。あれば、題と本文は、エージェントが書いたものではない。 */
   readonly limit?: PrTextLimit;
+  /**
+   * `limit` があるときの、作業の最後の文を省いた本文。
+   *
+   * 本文が秘密の値の走査に引っかかったときに、作業を失わず、この本文で PR を作るために持つ。
+   */
+  readonly bodyWithoutMessage?: string;
 };
 
 /** エージェントに PR の題と本文を書かせるときの、結果の形。 */

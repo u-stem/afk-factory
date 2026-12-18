@@ -19,7 +19,7 @@ import { limitBody, setupPrBody } from "@/server/domain/setup-pr";
  * CI の節は、書く時点の GitHub の設定を読んで作る(`ciSection`)。読めなくても、読めなかったと書くだけで、実行は止めない。
  * エージェントの本文が、閉じていないコードの囲いや HTML を残しても、ファクトリーの節を巻き込まないため。
  * 形に沿った結果がなくても、PR は作る。題は作業項目のタイトル、本文はエージェントの最後の文にして、2つの節は「決まった形で返しませんでした」と書く。
- * 書かせる起動が、実行の金額か時間の上限に達したときも、同じ形で PR を作る。本文は、実装のエージェントの最後の文を、先頭に代わりの文であることを添えて置く(`standInBody`)。
+ * 書かせる起動が、実行の金額か時間の上限に達したときも、同じ形で PR を作る。本文は、作業の最後の文を、先頭に代わりの文であることを添えて置く(`standInBody`)。2つの節には、決まった形で返さなかったとは書かず、上限に達したため書いていないと書く。
  * 設定を足した作業を、文が書けないことで失わないため。
  *
  * @param context 検証を通った初期設定の実行。同じセッションに頼む。
@@ -38,7 +38,6 @@ export async function writeSetupPrText(
       "text",
     ),
   );
-  const limit = asked.kind === "limited" ? asked.limit : undefined;
   const parsed =
     asked.kind === "answered"
       ? deps.setupPrText.parse(asked.outcome.structuredOutput)
@@ -47,7 +46,7 @@ export async function writeSetupPrText(
     title: item.title,
     body:
       asked.kind === "limited"
-        ? standInBody(context, asked.limit)
+        ? standInBody(context, asked.limit, false)
         : limitBody(asked.outcome.resultText),
   };
   const read = await deps.ciExposure.read(context.run.repository);
@@ -57,9 +56,21 @@ export async function writeSetupPrText(
   const addedClaudeMd = changes.some(
     (change) => change.path === CLAUDE_MD_PATH && change.status !== "D",
   );
+  const limited = asked.kind === "limited";
   return {
     title: text.title,
-    body: setupPrBody(parsed, text.body, ci, addedClaudeMd),
-    ...(limit === undefined ? {} : { limit }),
+    body: setupPrBody(parsed, text.body, ci, addedClaudeMd, limited),
+    ...(asked.kind === "limited"
+      ? {
+          limit: asked.limit,
+          bodyWithoutMessage: setupPrBody(
+            undefined,
+            standInBody(context, asked.limit, true),
+            ci,
+            addedClaudeMd,
+            true,
+          ),
+        }
+      : {}),
   };
 }

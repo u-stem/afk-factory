@@ -465,7 +465,9 @@ type Options = {
   /** 走査の結果。省くと、見つからない。 */
   leakScan?: LeakScanResult<CommitLeakFinding>;
   /** PR の文の走査の結果。省くと、見つからない。 */
-  textScan?: LeakScanResult<PrTextLeakFinding>;
+  textScan?:
+    | LeakScanResult<PrTextLeakFinding>
+    | ((input: LeakTextInput) => LeakScanResult<PrTextLeakFinding>);
   /** push の直前の、向き先の確かめの答え。省くと、push してよい。 */
   pushTarget?: PushTargetOutcome;
   /** この手順の途中で、利用者が止めたことにする。 */
@@ -484,6 +486,8 @@ type Options = {
     | "setStatus"
     | "leakScan"
     | "textScan"
+    /** PR の文を書かせる起動(2回目の起動)の途中。 */
+    | "textLaunch"
     | "listSymlinks"
     | "checkPushTarget";
 };
@@ -800,6 +804,7 @@ function setUp(options: Options = {}) {
       run: async (request) => {
         requests.push(request);
         stopAt("agent");
+        if (requests.length === 2) stopAt("textLaunch");
         const outcome = nextOutcome();
         // 実物のエージェントは、`system/init` を受けた時点で知らせてから、終わる。
         if (outcome.sessionId !== null)
@@ -862,7 +867,9 @@ function setUp(options: Options = {}) {
       scanText: async (input) => {
         textScans.push(input);
         stopAt("textScan");
-        return options.textScan ?? { kind: "clean" };
+        return typeof options.textScan === "function"
+          ? options.textScan(input)
+          : (options.textScan ?? { kind: "clean" });
       },
     },
     packageRegistry: { lookup: async () => ({ kind: "missing" }) },
@@ -2750,7 +2757,7 @@ describe("createRunWorkItem", () => {
         expect(world.created[0]?.title).toBe("Add search");
       });
 
-      test("puts the last message of the implementation in the body", async () => {
+      test("puts the last message of the work in the body", async () => {
         const world = setUp(BUDGET_STOP);
 
         await world.start();
@@ -2764,7 +2771,7 @@ describe("createRunWorkItem", () => {
         await world.start();
 
         expect(world.created[0]?.body).toStartWith(
-          "> この題と本文は、PR の文を書く段が金額の上限に達したため、ファクトリーが代わりに置いた文です。\n> 題は作業項目の題で、本文は実装したエージェントの最後の文です。\n\n",
+          "> この題と本文は、PR の文を書く段が金額の上限に達したため、ファクトリーが代わりに置いた文です。\n> 題は作業項目の題で、本文は作業の最後の文です。\n\n",
         );
       });
 
@@ -2854,13 +2861,82 @@ describe("createRunWorkItem", () => {
         ]);
       });
 
-      test("does not push when the text that stands in has secrets", async () => {
+      // 代わりの本文に入れた、エージェントの最後の文だけを、走査が見つけたことにする。
+      const FLAGS_THE_MESSAGE = (input: LeakTextInput) =>
+        input.body.includes("Implemented the search.")
+          ? ({
+              kind: "found",
+              findings: [
+                { kind: "pr_text", rule: "github-pat", field: "body", line: 5 },
+              ],
+            } as const)
+          : ({ kind: "clean" } as const);
+
+      test("opens the pull request without the message when the scan flags the message", async () => {
+        const world = setUp({ ...BUDGET_STOP, textScan: FLAGS_THE_MESSAGE });
+
+        await world.start();
+
+        expect(world.created[0]?.body).not.toContain("Implemented the search.");
+      });
+
+      test("says that the message was left out because of the scan, and quotes nothing", async () => {
+        const world = setUp({ ...BUDGET_STOP, textScan: FLAGS_THE_MESSAGE });
+
+        await world.start();
+
+        expect(world.created[0]?.body).toContain(
+          "> 題は作業項目の題です。作業の最後の文は、秘密の値の走査に引っかかったため、省きました。",
+        );
+      });
+
+      test("scans the text again after it leaves the message out", async () => {
+        const world = setUp({ ...BUDGET_STOP, textScan: FLAGS_THE_MESSAGE });
+
+        await world.start();
+
+        expect(world.textScans.length).toBe(2);
+      });
+
+      test("pushes when the text without the message is clean", async () => {
+        const world = setUp({ ...BUDGET_STOP, textScan: FLAGS_THE_MESSAGE });
+
+        await world.start();
+
+        expect(world.pushes.length).toBe(1);
+      });
+
+      test("keeps the run succeeded when it leaves the message out", async () => {
+        const world = setUp({ ...BUDGET_STOP, textScan: FLAGS_THE_MESSAGE });
+
+        await world.start();
+
+        expect(world.latest().result).toBe("succeeded");
+      });
+
+      test("fails with leak_found when the text is flagged even without the message", async () => {
         const world = setUp({
           ...BUDGET_STOP,
           textScan: {
             kind: "found",
             findings: [
-              { kind: "pr_text", rule: "github-pat", field: "body", line: 3 },
+              { kind: "pr_text", rule: "github-pat", field: "title", line: 1 },
+            ],
+          },
+        });
+
+        await world.start();
+
+        expect(world.latest().failureKind).toBe("leak_found");
+      });
+
+      test("does not push when the text is flagged even without the message", async () => {
+        const world = setUp({
+          ...BUDGET_STOP,
+          textScan: {
+            kind: "found",
+            findings: [
+              { kind: "pr_text", rule: "github-pat", field: "title", line: 1 },
             ],
           },
         });
@@ -2868,6 +2944,58 @@ describe("createRunWorkItem", () => {
         await world.start();
 
         expect(world.pushes).toEqual([]);
+      });
+
+      test("fails with leak_scan_failed when the scan cannot run, without trying again", async () => {
+        const world = setUp({
+          ...BUDGET_STOP,
+          textScan: { kind: "failed", detail: "gitleaks exited with code 1" },
+        });
+
+        await world.start();
+
+        expect([world.latest().failureKind, world.textScans.length]).toEqual([
+          "leak_scan_failed",
+          1,
+        ]);
+      });
+
+      test("does not push when the scan cannot run", async () => {
+        const world = setUp({
+          ...BUDGET_STOP,
+          textScan: { kind: "failed", detail: "gitleaks exited with code 1" },
+        });
+
+        await world.start();
+
+        expect(world.pushes).toEqual([]);
+      });
+
+      test("stops without opening the pull request when a stop comes with the limit", async () => {
+        const world = setUp({ ...BUDGET_STOP, stopDuring: "textLaunch" });
+
+        await world.start();
+
+        expect([world.created, world.pushes, world.statuses]).toEqual([
+          [],
+          [],
+          [],
+        ]);
+      });
+
+      test("uses the message of the fix round when the limit follows a fix", async () => {
+        const world = setUp({
+          commandResults: { "bun lint": [failedCheck("lint error"), PASSED] },
+          outcomes: [
+            completed({ resultText: "Implemented the search." }),
+            completed({ resultText: "Fixed the lint error." }),
+            stopped("budget_exceeded"),
+          ],
+        });
+
+        await world.start();
+
+        expect(world.created[0]?.body).toContain("\n\nFixed the lint error.");
       });
 
       test("wraps the closing words of the last message", async () => {
@@ -2883,7 +3011,7 @@ describe("createRunWorkItem", () => {
         expect(world.created[0]?.body).toContain("`Closes` #9 as asked.");
       });
 
-      test("cuts the last message of the implementation when it is long", async () => {
+      test("cuts the last message of the work when it is long", async () => {
         const world = setUp({
           outcomes: [
             completed({ resultText: "x".repeat(20_000) }),
@@ -2915,7 +3043,7 @@ describe("createRunWorkItem", () => {
         await world.start();
 
         expect(world.created[0]?.body).toContain(
-          "> 題は作業項目の題です。実装したエージェントの最後の文は残っていません。",
+          "> 題は作業項目の題です。作業の最後の文は残っていません。",
         );
       });
 
@@ -2930,7 +3058,7 @@ describe("createRunWorkItem", () => {
         await world.start();
 
         expect(world.created[0]?.body).toContain(
-          "実装したエージェントの最後の文は残っていません。\n\n<details>",
+          "作業の最後の文は残っていません。\n\n<details>",
         );
       });
 
@@ -2943,6 +3071,26 @@ describe("createRunWorkItem", () => {
 
         expect(world.changes.at(-1)?.run?.result).toBe("paused");
       });
+    });
+
+    test("cuts the text of the agent when it stands in for a long body", async () => {
+      const world = withBody("x".repeat(20_000));
+
+      await world.start();
+
+      expect(world.created[0]?.body).toContain(
+        `${"x".repeat(16_000)}\n\n（本文が長いため、ここで省略しました）`,
+      );
+    });
+
+    test("closes the code fence that the text of the agent leaves open when it stands in for the body", async () => {
+      const world = withBody("done\n```ts\ncode");
+
+      await world.start();
+
+      expect(world.created[0]?.body).toContain(
+        "done\n```ts\ncode\n```\n\n<details>",
+      );
     });
 
     test("marks the record when a change needs a human review", async () => {

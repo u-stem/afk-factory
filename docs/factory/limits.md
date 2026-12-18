@@ -869,7 +869,7 @@ PR 前のレビュー（[pipeline.md](./pipeline.md) の「PR 前のレビュー
   - 足りないものは、金額（`budget_short`）と時間（`time_short`）で、別に数える
   - 見送りは、記録される
   - PR の題と本文を書かせる起動が、実行の上限に達したときは、入力待ちにも失敗にもしない
-    - 作業項目の題と、実装のエージェントの最後の文で、PR を作る（[pipeline.md](./pipeline.md) の「PR」）
+    - 作業項目の題と、作業の最後の文で、PR を作る（[pipeline.md](./pipeline.md) の「PR」）
     - 実行は成功で、達した上限は `failureDetail` に残る
 - 値の SSOT は `src/server/domain/pre-pr-review.ts` の `PRE_PR_REVIEW_LIMITS` である
 - 上限は設定にしない

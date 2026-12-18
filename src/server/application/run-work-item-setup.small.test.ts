@@ -7,6 +7,10 @@ import type {
 import type { CommandRunner } from "@/server/application/ports/command-runner";
 import type { GitWorkspace } from "@/server/application/ports/git-workspace";
 import type { GithubAnswer } from "@/server/application/ports/github-repositories";
+import type {
+  LeakScanResult,
+  LeakTextInput,
+} from "@/server/application/ports/leak-scanner";
 import type { SetupPrText } from "@/server/application/ports/pr-text";
 import type {
   RepoConfig,
@@ -38,6 +42,7 @@ import {
   DEFAULT_FACTORY_SETTINGS,
   type FactorySettings,
 } from "@/server/domain/factory-settings";
+import type { PrTextLeakFinding } from "@/server/domain/leak-findings";
 import type { FailureKind } from "@/server/domain/run";
 import { setupPrNotice } from "@/server/domain/setup-pr";
 import type { WorkItem } from "@/server/domain/work-item";
@@ -239,6 +244,8 @@ type Options = {
   ci?: GithubAnswer<CiSettings>;
   /** ファクトリーの設定。省くと、`DEFAULT_FACTORY_SETTINGS`。 */
   settings?: FactorySettings;
+  /** PR の文の走査の結果。省くと、見つからない。 */
+  textScan?: (input: LeakTextInput) => LeakScanResult<PrTextLeakFinding>;
 };
 
 // 偽の ports で初期設定の流れを組み立て、呼び出しと書き込みを記録する。
@@ -441,7 +448,7 @@ function setUp(options: Options = {}) {
     },
     leaks: {
       scan: async () => ({ kind: "clean" }),
-      scanText: async () => ({ kind: "clean" }),
+      scanText: async (input) => options.textScan?.(input) ?? { kind: "clean" },
     },
     packageRegistry: { lookup: async () => ({ kind: "missing" }) },
     parseToml: (text: string): unknown => Bun.TOML.parse(text),
@@ -1772,11 +1779,11 @@ describe("a setup item", () => {
         await world.start();
 
         expect(world.created[0]?.body).toContain(
-          "\n\n---\n\n> この題と本文は、PR の文を書く段が時間の上限に達したため、ファクトリーが代わりに置いた文です。\n> 題は作業項目の題で、本文は実装したエージェントの最後の文です。\n\nWrote the config.",
+          "\n\n---\n\n> この題と本文は、PR の文を書く段が時間の上限に達したため、ファクトリーが代わりに置いた文です。\n> 題は作業項目の題で、本文は作業の最後の文です。\n\nWrote the config.",
         );
       });
 
-      test("tells that the agent did not report the points in the form", async () => {
+      test("tells in the sections that the limit was reached, not that the form was not returned", async () => {
         const world = setUp({
           outcomes: [completed(), stopped("budget_exceeded")],
         });
@@ -1784,7 +1791,45 @@ describe("a setup item", () => {
         await world.start();
 
         expect(world.created[0]?.body).toContain(
-          "#### 判断が要る点\n\n- エージェントは決まった形で返しませんでした",
+          "#### 判断が要る点\n\n- PR の文を書く段が実行の上限に達したため、エージェントは書いていません\n\n#### 入れなかったコマンド\n\n- PR の文を書く段が実行の上限に達したため、エージェントは書いていません",
+        );
+      });
+
+      test("does not say that the form was not returned", async () => {
+        const world = setUp({
+          outcomes: [completed(), stopped("budget_exceeded")],
+        });
+
+        await world.start();
+
+        expect(world.created[0]?.body).not.toContain(
+          "決まった形で返しませんでした",
+        );
+      });
+
+      test("leaves the message out of the body when the scan flags the text, and opens the pull request", async () => {
+        const world = setUp({
+          outcomes: [completed(), stopped("budget_exceeded")],
+          textScan: (input) =>
+            input.body.includes("Wrote the config.")
+              ? {
+                  kind: "found",
+                  findings: [
+                    {
+                      kind: "pr_text",
+                      rule: "github-pat",
+                      field: "body",
+                      line: 9,
+                    },
+                  ],
+                }
+              : { kind: "clean" },
+        });
+
+        await world.start();
+
+        expect(world.created[0]?.body).toContain(
+          "> 題は作業項目の題です。作業の最後の文は、秘密の値の走査に引っかかったため、省きました。",
         );
       });
 
