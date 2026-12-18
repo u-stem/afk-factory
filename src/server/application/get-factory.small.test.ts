@@ -189,6 +189,10 @@ type Options = {
   noItem?: boolean;
   /** 実行の流れが動いているとき。 */
   active?: boolean;
+  /** 動いている子のプロセスの数(実行の流れが持たない子も含む)。 */
+  children?: number;
+  /** 新しい作業の開始を止めている期限(UTC のミリ秒)。省くと、止めていない。 */
+  holdUntilMs?: number;
   /** 登録したリポジトリ。既定は acme/web だけ。 */
   registered?: readonly StoredRepository[];
   /** 直近に終わった実行。新しい順。 */
@@ -357,6 +361,8 @@ function setUp(options: Options = {}) {
     },
     blocks,
     state: { lastIdleReason: () => options.idleReason ?? null },
+    hold: { untilMs: () => options.holdUntilMs ?? null },
+    processes: { activeCount: () => options.children ?? 0 },
     clock: { now: () => clock.now },
     loginTimeoutMs: LOGIN_TIMEOUT_MS,
   });
@@ -385,6 +391,8 @@ describe("createGetFactory", () => {
       },
       usage: USAGE,
       running: true,
+      busy: true,
+      holdUntilMs: null,
       idleReason: "busy",
       inReviewCount: 2,
       pausedCount: 0,
@@ -1684,6 +1692,45 @@ describe("createGetFactory", () => {
     const { getFactory } = setUp({ running: RUNNING, noItem: true });
 
     expect((await getFactory()).running).toBe(false);
+  });
+
+  test.each([
+    ["nothing lives", {}, false],
+    ["a run is running", { running: RUNNING }, true],
+    ["a flow is active without a running run", { active: true }, true],
+    ["a child process lives", { children: 1 }, true],
+    ["several child processes live", { children: 3 }, true],
+  ] as const)(
+    "tells whether anything is busy when %s",
+    async (_case, options, busy) => {
+      const { getFactory } = setUp(options);
+
+      expect((await getFactory()).busy).toBe(busy);
+    },
+  );
+
+  test("tells a live child process is busy but not running", async () => {
+    const { getFactory } = setUp({ children: 1 });
+
+    expect((await getFactory()).running).toBe(false);
+  });
+
+  test("tells nothing is busy when the item of the running run is gone", async () => {
+    const { getFactory } = setUp({ running: RUNNING, noItem: true });
+
+    expect((await getFactory()).busy).toBe(false);
+  });
+
+  test("returns the end of the hold on new work", async () => {
+    const { getFactory } = setUp({ holdUntilMs: LATER.getTime() });
+
+    expect((await getFactory()).holdUntilMs).toBe(LATER.getTime());
+  });
+
+  test("returns no end of a hold when new work is not held", async () => {
+    const { getFactory } = setUp();
+
+    expect((await getFactory()).holdUntilMs).toBeNull();
   });
 
   test("returns no usage before a rate limit is recorded", async () => {

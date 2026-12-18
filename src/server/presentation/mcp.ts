@@ -338,6 +338,11 @@ function toFactoryResult(
       expiresAt: toIsoOrNull(factory.login.expiresAt),
     },
     running: factory.running,
+    busy: factory.busy,
+    hold:
+      factory.holdUntilMs === null
+        ? null
+        : { until: new Date(factory.holdUntilMs).toISOString() },
     idleReason: factory.idleReason,
     inReviewCount: factory.inReviewCount,
     pausedCount: factory.pausedCount,

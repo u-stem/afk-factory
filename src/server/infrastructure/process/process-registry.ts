@@ -15,9 +15,22 @@ export type ProcessRegistry = {
    *
    * @param stop 子のプロセスをプロセスグループごと止める関数。呼んだ側の待ちも終わらせる。
    * @param pid `detached` で起動した子の pid。プロセスグループの ID でもある。
+   * @param options `background` は、作業ではなく、動き続ける子(スリープの防止)のとき true。止めるときには止めるが、`activeCount` には数えない。
    * @returns 登録を外す関数。子のプロセスが終わったら呼ぶ。記録も消す。
    */
-  track(stop: () => void, pid: number): () => void;
+  track(
+    stop: () => void,
+    pid: number,
+    options?: { readonly background?: boolean },
+  ): () => void;
+  /**
+   * 今動いている、作業の子のプロセスの数。`background` の子は数えない。
+   *
+   * 実行のエージェント、登録の前の確かめと、パターンの判断のエージェント、git、gh、gitleaks、
+   * 検証と準備のコマンドが、数に入る。更新の前に、何も動いていないかを見るために使う(`ChildProcesses`)。
+   * 短い git と gh の呼び出しも数えるので、何もしていないように見えても、一瞬だけ 0 でなくなる。
+   */
+  activeCount(): number;
   /** 登録してあるすべての子のプロセスを止め、登録を空にする。その後は、登録を受け付けず、すぐ止める。 */
   stopAll(): void;
 };
@@ -32,24 +45,30 @@ export function createProcessRegistry(options?: {
   readonly ledger?: Pick<ProcessLedger, "record">;
 }): ProcessRegistry {
   const stops = new Set<() => void>();
+  // `stops` のうち、作業の子の止め方。`activeCount` が数える。
+  const working = new Set<() => void>();
   let closed = false;
   return {
-    track(stop, pid) {
+    track(stop, pid, trackOptions) {
       if (closed) {
         stop();
         return () => {};
       }
       stops.add(stop);
+      if (trackOptions?.background !== true) working.add(stop);
       const forget = options?.ledger?.record(pid);
       return () => {
         stops.delete(stop);
+        working.delete(stop);
         forget?.();
       };
     },
+    activeCount: () => working.size,
     stopAll() {
       closed = true;
       const running = [...stops];
       stops.clear();
+      working.clear();
       for (const stop of running) stop();
     },
   };

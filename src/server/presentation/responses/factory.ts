@@ -59,6 +59,13 @@ export function toFactoryResponse(factory: Awaited<ReturnType<GetFactory>>) {
         ? null
         : toUsageWindowResponse(factory.usageBlockingWindow),
     running: factory.running,
+    // 子のプロセスも含めて、何か動いているか。更新の前の確かめが読む。
+    busy: factory.busy,
+    // 新しい作業の開始を止めている期限。止めていなければ null。
+    hold:
+      factory.holdUntilMs === null
+        ? null
+        : { until: new Date(factory.holdUntilMs).toISOString() },
     idleReason: factory.idleReason,
     inReviewCount: factory.inReviewCount,
     pausedCount: factory.pausedCount,

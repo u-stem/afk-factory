@@ -439,6 +439,8 @@ function fakeUseCases(overrides: Partial<ApiUseCases> = {}): ApiUseCases {
       usage: null,
       usageBlockingWindow: null,
       running: false,
+      busy: false,
+      holdUntilMs: null,
       idleReason: null,
       inReviewCount: 0,
       pausedCount: 0,
@@ -456,6 +458,8 @@ function fakeUseCases(overrides: Partial<ApiUseCases> = {}): ApiUseCases {
       ok: true,
       value: DEFAULT_FACTORY_SETTINGS,
     }),
+    setFactoryHold: () => {},
+    clearFactoryHold: () => {},
     listRuns: () => [],
     retryWorkItem: async () => ({ ok: true }),
     confirmWorkItem: () => ({ ok: true }),
@@ -4916,6 +4920,8 @@ describe("GET /api/factory", () => {
           resetsAt: FINISHED_AT,
         },
         running: true,
+        busy: true,
+        holdUntilMs: null,
         idleReason: "busy",
         inReviewCount: 3,
         pausedCount: 1,
@@ -4995,6 +5001,8 @@ describe("GET /api/factory", () => {
           resetsAt: "2026-12-04T09:40:00.000Z",
         },
         running: true,
+        busy: true,
+        hold: null,
         idleReason: "busy",
         inReviewCount: 3,
         pausedCount: 1,
@@ -5030,6 +5038,8 @@ describe("GET /api/factory", () => {
         },
         usageBlockingWindow: null,
         running: false,
+        busy: false,
+        holdUntilMs: null,
         idleReason: null,
         inReviewCount: 0,
         pausedCount: 0,
@@ -9216,5 +9226,162 @@ describe("GET /api/setting-changes", () => {
       status: 400,
       body: { errors: [{ field, code: "invalid_type" }] },
     });
+  });
+});
+
+describe("PUT /api/factory/hold", () => {
+  function put(body: string): Init {
+    return {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body,
+    };
+  }
+
+  test("passes the seconds to the use case", async () => {
+    const seconds: number[] = [];
+    const useCases = fakeUseCases({
+      setFactoryHold: (value) => {
+        seconds.push(value);
+      },
+    });
+
+    await statusOf(useCases, "/api/factory/hold", put('{"seconds":90}'));
+
+    expect(seconds).toEqual([90]);
+  });
+
+  test("returns 200 with the state of the factory after the hold", async () => {
+    const result = await send(
+      fakeUseCases(),
+      "/api/factory/hold",
+      put('{"seconds":90}'),
+    );
+
+    expect(result.status).toBe(200);
+  });
+
+  test("returns the end of the hold in the state of the factory", async () => {
+    const useCases = fakeUseCases({
+      getFactory: async () => ({
+        ...(await fakeUseCases().getFactory()),
+        holdUntilMs: Date.parse("2026-12-18T09:01:30.000Z"),
+      }),
+    });
+
+    const result = await send(
+      useCases,
+      "/api/factory/hold",
+      put('{"seconds":90}'),
+    );
+
+    expect(result.body).toMatchObject({
+      hold: { until: "2026-12-18T09:01:30.000Z" },
+    });
+  });
+
+  test.each([10, 600])(
+    "accepts %i seconds, the edge of the range",
+    async (seconds) => {
+      const status = await statusOf(
+        fakeUseCases(),
+        "/api/factory/hold",
+        put(JSON.stringify({ seconds })),
+      );
+
+      expect(status).toBe(200);
+    },
+  );
+
+  test.each([
+    ["below the range", '{"seconds":9}'],
+    ["above the range", '{"seconds":601}'],
+    ["not an integer", '{"seconds":10.5}'],
+    ["a string", '{"seconds":"60"}'],
+    ["null", '{"seconds":null}'],
+    ["missing", "{}"],
+  ])("returns 400 for seconds that are %s", async (_case, body) => {
+    const result = await send(fakeUseCases(), "/api/factory/hold", put(body));
+
+    expect(result).toEqual({
+      status: 400,
+      body: { errors: [{ field: "seconds", code: "invalid_type" }] },
+    });
+  });
+
+  test("does not call the use case for a body that is refused", async () => {
+    const seconds: number[] = [];
+    const useCases = fakeUseCases({
+      setFactoryHold: (value) => {
+        seconds.push(value);
+      },
+    });
+
+    await statusOf(useCases, "/api/factory/hold", put('{"seconds":9}'));
+
+    expect(seconds).toEqual([]);
+  });
+
+  test("returns 400 for a body that is not JSON", async () => {
+    const status = await statusOf(
+      fakeUseCases(),
+      "/api/factory/hold",
+      put("not json"),
+    );
+
+    expect(status).toBe(400);
+  });
+});
+
+describe("DELETE /api/factory/hold", () => {
+  test("returns 204", async () => {
+    const status = await statusOf(
+      fakeUseCases(),
+      "/api/factory/hold",
+      remove(),
+    );
+
+    expect(status).toBe(204);
+  });
+
+  test("calls the use case", async () => {
+    let cleared = 0;
+    const useCases = fakeUseCases({
+      clearFactoryHold: () => {
+        cleared += 1;
+      },
+    });
+
+    await statusOf(useCases, "/api/factory/hold", remove());
+
+    expect(cleared).toBe(1);
+  });
+
+  test("returns 204 again when nothing is held", async () => {
+    const useCases = fakeUseCases();
+    await statusOf(useCases, "/api/factory/hold", remove());
+
+    expect(await statusOf(useCases, "/api/factory/hold", remove())).toBe(204);
+  });
+});
+
+describe("GET /api/factory about the hold and the busy state", () => {
+  test("returns busy as it is", async () => {
+    const useCases = fakeUseCases({
+      getFactory: async () => ({
+        ...(await fakeUseCases().getFactory()),
+        busy: true,
+      }),
+    });
+
+    const result = await send(useCases, "/api/factory");
+
+    expect(result.body).toMatchObject({ busy: true });
+  });
+
+  test("returns no hold when nothing is held", async () => {
+    const result = await send(fakeUseCases(), "/api/factory");
+
+    expect(result.body).toMatchObject({ hold: null });
   });
 });

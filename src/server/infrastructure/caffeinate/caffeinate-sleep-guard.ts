@@ -74,7 +74,7 @@ export function createCaffeinateSleepGuard(options: {
     };
     current = { mode, child, stop };
     // 登録が閉じた後は、すぐ `stop` が呼ばれ、`current` が空に戻る。
-    untrack = options.registry.track(stop, child.pid);
+    untrack = options.registry.track(stop, child.pid, { background: true });
     void child.exited.then(release);
   }
 

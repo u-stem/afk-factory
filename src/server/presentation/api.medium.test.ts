@@ -12,6 +12,7 @@ import { createApprovePush } from "@/server/application/approve-push";
 import { createCancelWorkItem } from "@/server/application/cancel-work-item";
 import { createCheckRepository } from "@/server/application/check-repository";
 import { createReadinessForTest } from "@/server/application/check-work-item-readiness.test-support";
+import { createClearFactoryHold } from "@/server/application/clear-factory-hold";
 import { createClearProductExtension } from "@/server/application/clear-product-extension";
 import { createCloseAndCancelWorkItem } from "@/server/application/close-and-cancel-work-item";
 import { createCloseAndRetryWorkItem } from "@/server/application/close-and-retry-work-item";
@@ -23,6 +24,7 @@ import { createContinueWorkItem } from "@/server/application/continue-work-item"
 import { createCreateExtensionRepository } from "@/server/application/create-extension-repository";
 import { createDeleteProduct } from "@/server/application/delete-product";
 import { createDeleteWorkItem } from "@/server/application/delete-work-item";
+import { createFactoryHold } from "@/server/application/factory-hold";
 import { createFindingFixProgress } from "@/server/application/finding-fix-progress";
 import { createFixRereviewWaits } from "@/server/application/fix-rereview-waits";
 import { createGetAuditProposalDraft } from "@/server/application/get-audit-proposal-draft";
@@ -79,6 +81,7 @@ import { createResumeWorkItem } from "@/server/application/resume-work-item";
 import { createRetryWorkItem } from "@/server/application/retry-work-item";
 import { createRunControl } from "@/server/application/run-control";
 import { createSetAuditProposalTreatment } from "@/server/application/set-audit-proposal-treatment";
+import { createSetFactoryHold } from "@/server/application/set-factory-hold";
 import { createSetProductExtension } from "@/server/application/set-product-extension";
 import { createSetProductIssueLabel } from "@/server/application/set-product-issue-label";
 import { createStartBlocks } from "@/server/application/start-blocks";
@@ -344,6 +347,7 @@ beforeEach(() => {
     workItems: repository,
     configs: { last: () => undefined },
   });
+  const factoryHold = createFactoryHold({ clock: systemClock });
   api = createApi({
     checkWorkItemReadiness: createReadinessForTest({
       products: productRepository,
@@ -570,6 +574,8 @@ beforeEach(() => {
       postMerge: createSqlitePostMergeWatchStore(db),
       blocks,
       state: createStartState(),
+      hold: factoryHold,
+      processes: { activeCount: () => 0 },
       clock: systemClock,
       loginTimeoutMs: 1000,
     }),
@@ -612,6 +618,14 @@ beforeEach(() => {
       onIssueIntakeChanged: () => {},
       onPullRequestReviewChanged: () => {},
       onMergedAuditEnabled: () => {},
+    }),
+    setFactoryHold: createSetFactoryHold({
+      hold: factoryHold,
+      onMayStart: () => {},
+    }),
+    clearFactoryHold: createClearFactoryHold({
+      hold: factoryHold,
+      onMayStart: () => {},
     }),
     listRuns: createListRuns({
       findingFixes,

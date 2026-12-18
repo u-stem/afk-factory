@@ -46,6 +46,8 @@ function idleFactory(overrides: Partial<Factory> = {}): Factory {
     usage: null,
     usageBlockingWindow: null,
     running: false,
+    busy: false,
+    hold: null,
     idleReason: null,
     inReviewCount: 0,
     pausedCount: 0,

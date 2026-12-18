@@ -206,6 +206,37 @@ describe("runCommand", () => {
     expect(await pending).toBeUndefined();
   });
 
+  test("counts a running command as active work in the registry", async () => {
+    const registry = createProcessRegistry();
+    const command = script("exec sleep 5");
+
+    const pending = runCommand([command], {
+      cwd: folder,
+      env: { PATH: process.env.PATH ?? "" },
+      timeoutMs: 10_000,
+      registry,
+    });
+    const during = registry.activeCount();
+    registry.stopAll();
+    await pending;
+
+    expect(during).toBe(1);
+  });
+
+  test("counts no command in the registry once the command ended", async () => {
+    const registry = createProcessRegistry();
+    const command = script("exit 0");
+
+    await runCommand([command], {
+      cwd: folder,
+      env: { PATH: process.env.PATH ?? "" },
+      timeoutMs: 10_000,
+      registry,
+    });
+
+    expect(registry.activeCount()).toBe(0);
+  });
+
   test("returns undefined at once for a command started after the registry stopped", async () => {
     const registry = createProcessRegistry();
     registry.stopAll();

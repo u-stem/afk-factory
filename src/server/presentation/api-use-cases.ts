@@ -6,6 +6,7 @@ import type { ApproveGateDocument } from "@/server/application/approve-gate-docu
 import type { ApprovePush } from "@/server/application/approve-push";
 import type { CancelWorkItem } from "@/server/application/cancel-work-item";
 import type { CheckWorkItemReadiness } from "@/server/application/check-work-item-readiness";
+import type { ClearFactoryHold } from "@/server/application/clear-factory-hold";
 import type { ClearProductExtension } from "@/server/application/clear-product-extension";
 import type { CloseAndCancelWorkItem } from "@/server/application/close-and-cancel-work-item";
 import type { CloseAndRetryWorkItem } from "@/server/application/close-and-retry-work-item";
@@ -53,6 +54,7 @@ import type { RestoreWorkItem } from "@/server/application/restore-work-item";
 import type { ResumeWorkItem } from "@/server/application/resume-work-item";
 import type { RetryWorkItem } from "@/server/application/retry-work-item";
 import type { SetAuditProposalTreatment } from "@/server/application/set-audit-proposal-treatment";
+import type { SetFactoryHold } from "@/server/application/set-factory-hold";
 import type { SetProductExtension } from "@/server/application/set-product-extension";
 import type { SetProductIssueLabel } from "@/server/application/set-product-issue-label";
 import type { UncancelWorkItem } from "@/server/application/uncancel-work-item";
@@ -102,6 +104,8 @@ export type ApiUseCases = {
   readonly setAuditProposalTreatment: SetAuditProposalTreatment;
   readonly listSettingChanges: ListSettingChanges;
   readonly updateFactorySettings: UpdateFactorySettings;
+  readonly setFactoryHold: SetFactoryHold;
+  readonly clearFactoryHold: ClearFactoryHold;
   readonly listRuns: ListRuns;
   readonly retryWorkItem: RetryWorkItem;
   readonly closeAndRetryWorkItem: CloseAndRetryWorkItem;

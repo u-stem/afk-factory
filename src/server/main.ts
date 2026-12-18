@@ -31,6 +31,7 @@ import { createCheckRegisteredExtensions } from "@/server/application/check-regi
 import { createCheckRepository } from "@/server/application/check-repository";
 import { createCheckWorkItemReadiness } from "@/server/application/check-work-item-readiness";
 import { createCleanUpRuns } from "@/server/application/clean-up-runs";
+import { createClearFactoryHold } from "@/server/application/clear-factory-hold";
 import { createClearProductExtension } from "@/server/application/clear-product-extension";
 import { createCloseAndCancelWorkItem } from "@/server/application/close-and-cancel-work-item";
 import { createCloseAndRetryWorkItem } from "@/server/application/close-and-retry-work-item";
@@ -120,6 +121,7 @@ import { createRouteWorkItemPatterns } from "@/server/application/route-work-ite
 import { createRunControl, runFlowsIn } from "@/server/application/run-control";
 import { createRunWorkItem } from "@/server/application/run-work-item";
 import { createSetAuditProposalTreatment } from "@/server/application/set-audit-proposal-treatment";
+import { createSetFactoryHold } from "@/server/application/set-factory-hold";
 import { createSetProductExtension } from "@/server/application/set-product-extension";
 import { createSetProductIssueLabel } from "@/server/application/set-product-issue-label";
 import { createStartBlocks } from "@/server/application/start-blocks";
@@ -1692,6 +1694,8 @@ const apiUseCases: ApiUseCases = {
     postMerge: postMergeWatchStore,
     blocks,
     state: startState,
+    hold: factoryHold,
+    processes: registry,
     clock: systemClock,
     loginTimeoutMs: API_LOGIN_TIMEOUT_MS,
   }),
@@ -1725,6 +1729,15 @@ const apiUseCases: ApiUseCases = {
     repository: createSqliteSettingChangeRepository(db),
   }),
   updateFactorySettings,
+  // 更新の準備のために、新しい作業の開始を止める。止めたときもやめたときも、着手の確かめを急がせる。MCP の入口には渡さない。
+  setFactoryHold: createSetFactoryHold({
+    hold: factoryHold,
+    onMayStart: startSoon,
+  }),
+  clearFactoryHold: createClearFactoryHold({
+    hold: factoryHold,
+    onMayStart: startSoon,
+  }),
   listRuns: createListRuns({
     runs: runRepository,
     changeRequests: changeRequestRepository,
