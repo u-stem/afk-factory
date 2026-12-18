@@ -1,0 +1,335 @@
+import { afterEach, beforeEach, describe, expect, test } from "bun:test";
+
+import { sql } from "drizzle-orm";
+
+import { createPostPullRequestReviews } from "@/server/application/post-pull-request-reviews";
+import { createFakeReviewGithub } from "@/server/application/review-github.test-support";
+import { createRunWorld } from "@/server/application/run-world.test-support";
+import { createStartPullRequestRereviews } from "@/server/application/start-pull-request-rereviews";
+import { DEFAULT_FACTORY_SETTINGS } from "@/server/domain/factory-settings";
+import { INTAKE_QUIET_PERIOD_MS } from "@/server/domain/github-comment";
+import { localNamesOf } from "@/server/domain/local-names";
+import { REREVIEW_LIMIT } from "@/server/domain/pull-request-review";
+import {
+  type AppDatabase,
+  openDatabase,
+} from "@/server/infrastructure/db/open-database";
+import { createSqliteProductRepository } from "@/server/infrastructure/db/sqlite-product-repository";
+import { createSqlitePullRequestIntakeStore } from "@/server/infrastructure/db/sqlite-pull-request-intake-store";
+import { createSqlitePullRequestReviewStore } from "@/server/infrastructure/db/sqlite-pull-request-review-store";
+import { createSqliteReviewPostStore } from "@/server/infrastructure/db/sqlite-review-post-store";
+import { createSqliteReviewReplyStore } from "@/server/infrastructure/db/sqlite-review-reply-store";
+import { createSqliteRunRepository } from "@/server/infrastructure/db/sqlite-run-repository";
+import { createSqliteWorkItemRepository } from "@/server/infrastructure/db/sqlite-work-item-repository";
+import { createPostTextPreparer } from "@/server/infrastructure/markdown/post-text-preparer";
+import {
+  REVIEW_REPORT_FORMAT,
+  REVIEW_TRIAGE_FORMAT,
+} from "@/server/infrastructure/review-report";
+import { systemClock } from "@/server/infrastructure/system-clock";
+
+// 連鎖: レビューの実行が報告を書く -> レビューを GitHub に投稿する -> 書き込める人が指摘に返信する
+//   -> 再レビューが始まる -> 新しいレビューの実行が報告を書き -> それを投稿する。
+// 1つの SQLite を、前の段が書いた値のまま次の段に渡す。段の間に、DB への書き込みを挟まない。
+// 偽の GitHub は、レビューを書いたときに決めた行のコメントの ID を持ち、返信の読み出しは、その ID の下に返信を置く。
+// 外への通信、サーバー、エージェントのプロセスは使わない。エージェントの報告は、本物の形(`REVIEW_REPORT_FORMAT`)で返す。
+//
+// tools/ui-check/flow.ts の、次の確かめを置き換える(PR 7 で flow.ts を消す)。
+// - waitForReviewRuns と addRereviews(約1164-1195行と1317-1404行): 返信ごとに再レビューが始まり、
+//   新しい実行の結果が投稿され、自動の再レビューが上限(3回)で止まる
+// 各段の単独の振る舞いは、run-work-item-review、post-pull-request-reviews、start-pull-request-rereviews の small / medium が持つ。
+
+const T0 = new Date("2026-12-11T08:00:00.000Z");
+const ENABLED = new Date("2026-12-10T00:00:00.000Z");
+const LABELED_AT = new Date("2026-12-09T09:00:00.000Z");
+const HEAD = "a".repeat(40);
+const CONFIG = "b".repeat(40);
+
+let db: AppDatabase;
+let now: Date;
+
+beforeEach(() => {
+  db = openDatabase(":memory:");
+  now = T0;
+});
+
+afterEach(() => {
+  db.$client.close();
+});
+
+function minutesLater(minutes: number): Date {
+  return new Date(now.getTime() + minutes * 60_000);
+}
+
+const LOCAL = localNamesOf(
+  {
+    data: "/Users/alice/.local/share/afk-factory",
+    login: "/Users/alice/.local/share/afk-factory/claude",
+    source: "/Users/alice/src/afk-factory",
+    home: "/Users/alice",
+  },
+  "alice",
+);
+
+// レビューは、下書きにせず、すぐ送る(`reviewDraft: "none"`)。下書きは、人が GitHub で送るまで、次の段へ進まない。
+const SETTINGS = {
+  ...DEFAULT_FACTORY_SETTINGS,
+  pullRequestReview: true,
+  pullRequestReviewPosting: true,
+  reviewDraft: "none",
+} as const;
+
+// 読むだけの起動が返す、読んだ場所の確かめ。作業のフォルダの外を読んでいない。
+const READ_AUDIT = {
+  reads: 3,
+  matched: 3,
+  outside: 0,
+  unconfirmed: 0,
+  unknown: 0,
+};
+
+// 回ごとに違う、1つの指摘を持つ報告。エージェントは、本物の形で返す。
+function reportOf(cycle: number) {
+  return {
+    summary: `Review number ${cycle}.`,
+    findings: [
+      {
+        path: "src/cache.ts",
+        line: 12,
+        label: "imo",
+        title: `Reads twice (${cycle})`,
+        body: "The second read can be stale.",
+      },
+    ],
+    unverified: [],
+  };
+}
+
+// 他人の PR(番号 1)に、ラベルが付いて、足したばかりのレビューの項目。実行は、まだない。
+function addReviewItem() {
+  const products = createSqliteProductRepository(db, {
+    clock: systemClock,
+    entry: "api",
+  });
+  products.add({ id: "p1", name: "Blog", createdAt: T0, updatedAt: T0 });
+  products.addRepository({
+    id: "r1",
+    productId: "p1",
+    fullName: "acme/blog",
+    githubId: "R_1",
+    createdAt: T0,
+  });
+  createSqlitePullRequestIntakeStore(db).addItem({
+    item: {
+      id: "review",
+      title: "acme/blog#1 のレビュー",
+      kind: "review",
+      description: "",
+      productId: "p1",
+      repository: null,
+      source: "github_pull_request",
+      status: "todo",
+      createdAt: T0,
+      updatedAt: T0,
+    },
+    pullRequest: {
+      id: "PR_1",
+      repository: "acme/blog",
+      repositoryId: "R_1",
+      number: 1,
+      url: "https://github.com/acme/blog/pull/1",
+    },
+    triggeredAt: T0,
+    headSha: HEAD,
+    at: T0,
+  });
+  return products;
+}
+
+// 着手、レビューの実行、投稿、返信の読み出しを、同じ DB と同じ偽の GitHub で組む。
+function setUp() {
+  const products = addReviewItem();
+  const github = createFakeReviewGithub({
+    repository: "acme/blog",
+    number: 1,
+    pullRequestId: "PR_1",
+    authorId: "U_author",
+    labeledAt: LABELED_AT,
+    now: () => now,
+    head: () => HEAD,
+    diff: new Map([["src/cache.ts", new Set([11, 12, 13])]]),
+  });
+  let cycles = 0;
+  const world = createRunWorld(db, {
+    now: () => now,
+    originHead: HEAD,
+    startSha: CONFIG,
+    repository: "acme/blog",
+    branch: "chore/afk",
+    products,
+    settings: { reviewDraft: "none" },
+    git: {
+      fetchPullRequestHead: async () => ({ ok: true, sha: HEAD }),
+      createWorktree: async () => true,
+      listPaths: async () => [],
+    },
+    deps: {
+      products,
+      reviews: createSqlitePullRequestReviewStore(db),
+      pullRequestIntake: createSqlitePullRequestIntakeStore(db),
+      reviewPullRequests: github.pullRequests,
+      reviewReport: REVIEW_REPORT_FORMAT,
+      reviewTriage: REVIEW_TRIAGE_FORMAT,
+    },
+    agent: (request) => {
+      if (request.jsonSchema === REVIEW_REPORT_FORMAT.jsonSchema) {
+        cycles += 1;
+        return {
+          structuredOutput: reportOf(cycles),
+          readAudit: READ_AUDIT,
+        };
+      }
+      return request.readOnly ? { readAudit: READ_AUDIT } : undefined;
+    },
+  });
+  const items = createSqliteWorkItemRepository(db);
+  const runs = createSqliteRunRepository(db);
+  const postStore = createSqliteReviewPostStore(db);
+  postStore.enabledAt(ENABLED);
+  const postReviews = createPostPullRequestReviews({
+    settings: { get: () => SETTINGS },
+    store: postStore,
+    pullRequests: github.pullRequests,
+    reviews: github.reviews,
+    leaks: { scanText: async () => ({ kind: "clean" }) },
+    workItems: items,
+    products,
+    local: LOCAL,
+    markdown: createPostTextPreparer(),
+    clock: { now: () => now },
+    pause: async () => undefined,
+    cleanReviews: { complete: () => undefined },
+    resolveThreads: async () => "go",
+    idGenerator: { generate: () => crypto.randomUUID() },
+    log: () => undefined,
+  });
+  let replyId = 0;
+  const startRereviews = createStartPullRequestRereviews({
+    settings: { get: () => SETTINGS },
+    store: createSqliteReviewReplyStore(db),
+    reviewPosts: postStore,
+    github: github.replyScan,
+    comments: github.comments,
+    reactions: github.reactions,
+    pause: async () => undefined,
+    clock: { now: () => now },
+    onMayStart: () => undefined,
+    log: () => undefined,
+    onError: (error) => {
+      throw error;
+    },
+  });
+  // 書き込める人が、いちばん新しいレビューの指摘に返信し、静かな時間が過ぎた後に、再レビューの回を流す。
+  async function reply() {
+    const latest = github.posted.at(-1);
+    if (latest === undefined) throw new Error("no review comment to reply to");
+    replyId += 1;
+    // 返信は、行のコメントより後に書かれる。
+    now = minutesLater(1);
+    github.addHumanReply({
+      id: `REPLY_${replyId}`,
+      rootId: latest.nodeId,
+      author: { id: "U_maintainer", login: "maintainer" },
+      body: "This does not apply. Please check again.",
+      createdAt: now,
+    });
+    now = new Date(now.getTime() + INTAKE_QUIET_PERIOD_MS + 1000);
+    await startRereviews();
+  }
+  // 着手の確かめを1回流し、実行が終わるのを待つ。
+  async function run() {
+    await world.startNext();
+    await world.settled();
+  }
+  return { world, github, items, runs, postReviews, reply, run };
+}
+
+function triggers(): unknown[][] {
+  return db.values(
+    sql`SELECT trigger FROM pull_request_reviews ORDER BY created_at, id`,
+  );
+}
+
+describe("a review of a pull request, from the first report to the re-review", () => {
+  test("writes the first review from the report of the run", async () => {
+    const world = setUp();
+    await world.run();
+    now = minutesLater(10);
+
+    await world.postReviews();
+
+    expect(
+      world.github.created.map((review) => review.comments.length),
+    ).toEqual([1]);
+  });
+
+  test("starts a re-review of the item when a person replies to the finding", async () => {
+    const world = setUp();
+    await world.run();
+    now = minutesLater(10);
+    await world.postReviews();
+
+    await world.reply();
+
+    expect(world.items.findById("review")?.status).toBe("todo");
+  });
+
+  test("runs the re-review as a new run that the reply caused", async () => {
+    const world = setUp();
+    await world.run();
+    now = minutesLater(10);
+    await world.postReviews();
+    await world.reply();
+
+    await world.run();
+
+    expect(triggers()).toEqual([["label"], ["reply"]]);
+  });
+
+  test("writes the new review as a second review of the same pull request", async () => {
+    const world = setUp();
+    await world.run();
+    now = minutesLater(10);
+    await world.postReviews();
+    await world.reply();
+    await world.run();
+    now = minutesLater(10);
+
+    await world.postReviews();
+
+    expect(
+      world.github.created.map((review) =>
+        review.body.includes("Review number 2"),
+      ),
+    ).toEqual([false, true]);
+  });
+
+  test("starts no more re-reviews after the limit of automatic re-reviews in a row", async () => {
+    const world = setUp();
+    await world.run();
+    for (let cycle = 1; cycle <= REREVIEW_LIMIT; cycle += 1) {
+      now = minutesLater(10);
+      await world.postReviews();
+      await world.reply();
+      await world.run();
+    }
+    now = minutesLater(10);
+    await world.postReviews();
+
+    await world.reply();
+
+    expect([world.items.findById("review")?.status, triggers().length]).toEqual(
+      ["reported", REREVIEW_LIMIT + 1],
+    );
+  });
+});
