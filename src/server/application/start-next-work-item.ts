@@ -887,9 +887,10 @@ async function continueOrIdle(
     return { idle: ghFailureIdleReason(runName.failure) };
   }
   if (runName.kind === "blocked") return { idle: "nothing_to_start" };
-  clearAccessBlock(deps, stopped.workItemId);
   // 書く直前にも確かめる。GitHub の確かめの間に、止める頼みが来たかもしれない。
+  // 印を外す前に確かめて、止めて戻るときに印を落とさない。確かめから書くまで、await を挟まない。
   if (deps.hold.active()) return { idle: "held" };
+  clearAccessBlock(deps, stopped.workItemId);
   const again = continuationCandidate(deps, memory);
   return again?.request.id === candidate.request.id && continueRun(deps, again)
     ? { started: stopped.workItemId }
@@ -963,9 +964,10 @@ async function reviseOrIdle(
     return { idle: ghFailureIdleReason(runName.failure) };
   }
   if (runName.kind === "blocked") return { idle: "nothing_to_start" };
-  clearAccessBlock(deps, origin.workItemId);
   // 書く直前にも確かめる。GitHub の確かめの間に、止める頼みが来たかもしれない。
+  // 印を外す前に確かめて、止めて戻るときに印を落とさない。確かめから書くまで、await を挟まない。
   if (deps.hold.active()) return { idle: "held" };
+  clearAccessBlock(deps, origin.workItemId);
   const again = revisionCandidate(deps, memory, revisions);
   return again?.request.id === candidate.request.id && reviseRun(deps, again)
     ? { started: origin.workItemId }
@@ -1046,10 +1048,11 @@ async function resumeOrIdle(
     return { idle: ghFailureIdleReason(runName.failure) };
   }
   if (runName.kind === "blocked") return { idle: "nothing_to_start" };
+  // 書く直前にも確かめる。GitHub の確かめの間に、止める頼みが来たかもしれない。
+  // 印を外す前に確かめて、止めて戻るときに印を落とさない。確かめから書くまで、await を挟まない。
+  if (deps.hold.active()) return { idle: "held" };
   // 印は、実行の名前まで確かめてから外す。途中で外すと、同じ印を付け直すまでの間、画面から印が消えるため。
   clearAccessBlock(deps, run.workItemId);
-  // 書く直前にも確かめる。GitHub の確かめの間に、止める頼みが来たかもしれない。
-  if (deps.hold.active()) return { idle: "held" };
   const again = resumeCandidate(deps, memory, livePausedRuns(deps), settings);
   return again?.id === run.id && resumeRun(deps, again)
     ? { started: run.workItemId }

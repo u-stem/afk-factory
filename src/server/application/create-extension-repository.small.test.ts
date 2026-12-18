@@ -59,6 +59,10 @@ type Options = {
   throws?: readonly ("prepare" | "create" | "push" | "lookup" | "link")[];
   /** 渡すと、作る gh は、これが解けるまで答えない。同時に届く要求を作るため。 */
   gate?: Promise<void>;
+  /** 新しい作業の開始を止めているか。テストが `active` を書き換えると、途中で止める頼みが来たことになる。 */
+  hold?: { active: boolean };
+  /** 利用者の git の名前を読んだときに呼ぶ。読む間に、止める頼みが来るなどを起こす。 */
+  onIdentity?: () => void;
 };
 
 // プロダクト、gh の答え、push の結果、結んだ結果を決めて組み立てる。呼ばれた順と引数を記録する。
@@ -82,6 +86,7 @@ function setUp(options: Options = {}) {
   const state = { now: NOW };
   const run = createCreateExtensionRepository({
     products: { findById: () => stored },
+    hold: { active: () => options.hold?.active === true },
     creator: {
       createPrivate: async (argument) => {
         events.push(`create ${argument}`);
@@ -101,6 +106,7 @@ function setUp(options: Options = {}) {
     git: {
       readIdentity: async () => {
         order.push("read identity");
+        options.onIdentity?.();
         if (identity instanceof Error) throw identity;
         return identity;
       },
@@ -133,6 +139,92 @@ function setUp(options: Options = {}) {
   });
   return { run, events, order, authors, logs, linkCalls, state };
 }
+
+describe("createCreateExtensionRepository while the factory holds new work", () => {
+  test("refuses with factory_held", async () => {
+    const { run } = setUp({ hold: { active: true } });
+
+    expect(await run("product-a", { name: "blog-extension" })).toEqual({
+      ok: false,
+      reason: "factory_held",
+    });
+  });
+
+  test("creates nothing", async () => {
+    const { run, events } = setUp({ hold: { active: true } });
+
+    await run("product-a", { name: "blog-extension" });
+
+    expect(events).toEqual([]);
+  });
+
+  test("reads no identity of the user", async () => {
+    const { run, order } = setUp({ hold: { active: true } });
+
+    await run("product-a", { name: "blog-extension" });
+
+    expect(order).toEqual([]);
+  });
+
+  test("creates nothing when the hold begins while it reads the identity", async () => {
+    const hold = { active: false };
+    const { run, events } = setUp({
+      hold,
+      onIdentity: () => {
+        hold.active = true;
+      },
+    });
+
+    await run("product-a", { name: "blog-extension" });
+
+    expect(events).toEqual([]);
+  });
+
+  test("refuses with factory_held when the hold begins while it reads the identity", async () => {
+    const hold = { active: false };
+    const { run } = setUp({
+      hold,
+      onIdentity: () => {
+        hold.active = true;
+      },
+    });
+
+    expect(await run("product-a", { name: "blog-extension" })).toEqual({
+      ok: false,
+      reason: "factory_held",
+    });
+  });
+
+  test("does not take a slot of the hour when the hold begins while it reads the identity", async () => {
+    const hold = { active: false };
+    let begun = false;
+    const { run } = setUp({
+      hold,
+      onIdentity: () => {
+        // 1回目の読み出しの間だけ、止める頼みが来る。
+        hold.active = !begun;
+        begun = true;
+      },
+    });
+    await run("product-a", { name: "blog-extension" });
+    hold.active = false;
+
+    expect(await run("product-a", { name: "blog-extension" })).toMatchObject({
+      ok: true,
+    });
+  });
+
+  test("creates once the hold is over", async () => {
+    const hold = { active: true };
+    const { run } = setUp({ hold });
+    await run("product-a", { name: "blog-extension" });
+    hold.active = false;
+
+    expect(await run("product-a", { name: "blog-extension" })).toMatchObject({
+      ok: true,
+    });
+  });
+});
 
 describe("createCreateExtensionRepository", () => {
   test("creates, pushes the template and links, in that order", async () => {

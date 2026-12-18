@@ -262,6 +262,7 @@ function setup(options: Setup = {}) {
     },
     clock,
     hold: { active: () => options.held === true },
+    inFlight: { begin: () => () => {} },
     agent: {
       run: async (request) => {
         calls.requests.push(request);

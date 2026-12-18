@@ -185,6 +185,8 @@ describe("CLOSE_AND_CANCEL_TEXTS", () => {
     "closeFailed",
     "closeUnconfirmed",
     "closeUnconfirmedNext",
+    "factoryHeld",
+    "factoryHeldNext",
   ] as const)("says the shared text as the retry does (%s)", (key) => {
     expect(CLOSE_AND_CANCEL_TEXTS[key]).toBe(CLOSE_PULL_REQUEST_TEXTS[key]);
   });
@@ -197,6 +199,11 @@ describe("closeAndCancelConflictOf", () => {
       "an item left unfinished after the close",
       { reason: "closed_not_finished" },
       "closed_not_finished",
+    ],
+    [
+      "a factory that holds new work",
+      { reason: "factory_held" },
+      "factory_held",
     ],
     ["an item that cannot be closed", { reason: "not_closable" }, "refused"],
     [
@@ -224,6 +231,11 @@ describe("closeAndRetryConflictOf", () => {
       "closed_not_finished",
     ],
     ["a pull request that changed", { reason: "pr_changed" }, "pr_changed"],
+    [
+      "a factory that holds new work",
+      { reason: "factory_held" },
+      "factory_held",
+    ],
     ["an item that cannot be closed", { reason: "not_closable" }, "refused"],
     ["a pull request that already ended", { reason: "conflict" }, "refused"],
     ["a body without a reason", { error: "Conflict" }, "refused"],

@@ -114,6 +114,10 @@ type Options = {
   readonly storedCloseReason?: CloseReason | null;
   readonly retryResult?: Awaited<ReturnType<RetryWorkItem>>;
   readonly retryError?: Error;
+  /** 新しい作業の開始を止めているか。テストが `active` を書き換えると、途中で止める頼みが来たことになる。 */
+  readonly hold?: { active: boolean };
+  /** PR の状態を読んだときに呼ぶ。読む間に、止める頼みが来るなどを起こす。 */
+  readonly onState?: () => void;
 };
 
 // 偽の ports で組み立て、呼び出しを順に記録する。
@@ -164,9 +168,11 @@ function setUp(options: Options = {}) {
         return true;
       },
     },
+    hold: { active: () => options.hold?.active === true },
     pullRequests: {
       state: async () => {
         steps.push("state");
+        options.onState?.();
         phase = "stated";
         return "status" in options
           ? options.status
@@ -211,6 +217,48 @@ const CLOSE_UNCONFIRMED = {
 } as const;
 
 const INPUT = { closeReason: "approach", prNumber: 7 } as const;
+
+describe("createCloseAndRetryWorkItem while the factory holds new work", () => {
+  test("refuses with factory_held", async () => {
+    const { closeAndRetry } = setUp({ hold: { active: true } });
+
+    expect(await closeAndRetry("item-1", INPUT)).toEqual({
+      ok: false,
+      reason: "factory_held",
+    });
+  });
+
+  test("runs nothing, and does not retry", async () => {
+    const { closeAndRetry, steps } = setUp({ hold: { active: true } });
+
+    await closeAndRetry("item-1", INPUT);
+
+    expect(steps).toEqual([]);
+  });
+
+  test("does not close the pull request when the hold begins while it reads the state", async () => {
+    const hold = { active: false };
+    const { closeAndRetry, steps } = setUp({
+      hold,
+      onState: () => {
+        hold.active = true;
+      },
+    });
+
+    await closeAndRetry("item-1", INPUT);
+
+    expect(steps).toEqual(["state"]);
+  });
+
+  test("retries once the hold is over", async () => {
+    const hold = { active: true };
+    const { closeAndRetry } = setUp({ hold });
+    await closeAndRetry("item-1", INPUT);
+    hold.active = false;
+
+    expect(await closeAndRetry("item-1", INPUT)).toEqual({ ok: true });
+  });
+});
 
 describe("createCloseAndRetryWorkItem", () => {
   test("succeeds for an item in review", async () => {

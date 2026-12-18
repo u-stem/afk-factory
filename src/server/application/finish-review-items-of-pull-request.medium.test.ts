@@ -707,6 +707,7 @@ describe("the paths that learn the end of the pull request", () => {
   function closeAndCancel() {
     const { finishReviews } = build();
     return createCloseAndCancelWorkItem({
+      hold: { active: () => false },
       workItems: createSqliteWorkItemRepository(db),
       runs: createSqliteRunRepository(db),
       pullRequests: pullRequests(),
@@ -724,6 +725,7 @@ describe("the paths that learn the end of the pull request", () => {
     const items = createSqliteWorkItemRepository(db);
     const runs = createSqliteRunRepository(db);
     return createCloseAndRetryWorkItem({
+      hold: { active: () => false },
       workItems: items,
       runs,
       pullRequests: pullRequests(),
@@ -822,6 +824,7 @@ describe("the paths that learn the end of the pull request", () => {
     addReview("review");
     const { finishReviews } = build();
     const failing = createCloseAndCancelWorkItem({
+      hold: { active: () => false },
       workItems: createSqliteWorkItemRepository(db),
       runs: createSqliteRunRepository(db),
       pullRequests: {

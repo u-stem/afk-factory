@@ -13,6 +13,7 @@ import { HTTPException } from "hono/http-exception";
 import type { MetricsSeriesInput } from "@/server/application/get-metrics-series";
 import type { RepeatedFailuresFilter } from "@/server/application/get-repeated-failures";
 import type { WorkItemDetail } from "@/server/application/get-work-item";
+import { createInFlightWork } from "@/server/application/in-flight-work";
 import type { ListedRun } from "@/server/application/list-runs";
 import type {
   SettingChangeList,
@@ -458,7 +459,7 @@ function fakeUseCases(overrides: Partial<ApiUseCases> = {}): ApiUseCases {
       ok: true,
       value: DEFAULT_FACTORY_SETTINGS,
     }),
-    setFactoryHold: () => {},
+    setFactoryHold: () => Date.parse("2026-12-18T09:01:30.000Z"),
     clearFactoryHold: () => {},
     listRuns: () => [],
     retryWorkItem: async () => ({ ok: true }),
@@ -4591,6 +4592,22 @@ describe("POST /api/products/:id/extension/repository", () => {
     });
   });
 
+  test("returns 409 with the code when the factory holds new work", async () => {
+    const useCases = fakeUseCases({
+      createExtensionRepository: async () => ({
+        ok: false,
+        reason: "factory_held",
+      }),
+    });
+
+    const result = await send(useCases, PATH, post(BODY));
+
+    expect(result).toEqual({
+      status: 409,
+      body: { code: "factory_held" },
+    });
+  });
+
   test("returns 409 with the name when the repository was created but not linked", async () => {
     const useCases = fakeUseCases({
       createExtensionRepository: async () => ({
@@ -6721,6 +6738,7 @@ describe("POST /api/work-items/:id/close-and-retry", () => {
       { error: "Conflict", reason: "closed_not_finished" },
     ],
     ["not_retryable", 409, { error: "Conflict", reason: "not_retryable" }],
+    ["factory_held", 409, { error: "Conflict", reason: "factory_held" }],
     ["close_failed", 503, { code: "close_failed" }],
     ["close_unconfirmed", 503, { code: "close_unconfirmed" }],
   ] as const)(
@@ -6821,6 +6839,7 @@ describe("POST /api/work-items/:id/close-and-cancel", () => {
       409,
       { error: "Conflict", reason: "closed_not_finished" },
     ],
+    ["factory_held", 409, { error: "Conflict", reason: "factory_held" }],
     ["close_failed", 503, { code: "close_failed" }],
     ["close_unconfirmed", 503, { code: "close_unconfirmed" }],
   ] as const)(
@@ -9243,6 +9262,7 @@ describe("PUT /api/factory/hold", () => {
     const useCases = fakeUseCases({
       setFactoryHold: (value) => {
         seconds.push(value);
+        return 0;
       },
     });
 
@@ -9251,33 +9271,31 @@ describe("PUT /api/factory/hold", () => {
     expect(seconds).toEqual([90]);
   });
 
-  test("returns 200 with the state of the factory after the hold", async () => {
+  test("returns 200 with the end of the hold", async () => {
     const result = await send(
       fakeUseCases(),
       "/api/factory/hold",
       put('{"seconds":90}'),
     );
 
-    expect(result.status).toBe(200);
+    expect(result).toEqual({
+      status: 200,
+      body: { until: "2026-12-18T09:01:30.000Z" },
+    });
   });
 
-  test("returns the end of the hold in the state of the factory", async () => {
+  test("does not read the state of the factory", async () => {
+    let reads = 0;
     const useCases = fakeUseCases({
-      getFactory: async () => ({
-        ...(await fakeUseCases().getFactory()),
-        holdUntilMs: Date.parse("2026-12-18T09:01:30.000Z"),
-      }),
+      getFactory: async () => {
+        reads += 1;
+        return fakeUseCases().getFactory();
+      },
     });
 
-    const result = await send(
-      useCases,
-      "/api/factory/hold",
-      put('{"seconds":90}'),
-    );
+    await statusOf(useCases, "/api/factory/hold", put('{"seconds":90}'));
 
-    expect(result.body).toMatchObject({
-      hold: { until: "2026-12-18T09:01:30.000Z" },
-    });
+    expect(reads).toBe(0);
   });
 
   test.each([10, 600])(
@@ -9314,6 +9332,7 @@ describe("PUT /api/factory/hold", () => {
     const useCases = fakeUseCases({
       setFactoryHold: (value) => {
         seconds.push(value);
+        return 0;
       },
     });
 
@@ -9383,5 +9402,84 @@ describe("GET /api/factory about the hold and the busy state", () => {
     const result = await send(fakeUseCases(), "/api/factory");
 
     expect(result.body).toMatchObject({ hold: null });
+  });
+});
+
+describe("the count of the requests that change the state", () => {
+  let errorLog: Mock<typeof console.error>;
+
+  beforeEach(() => {
+    errorLog = spyOn(console, "error").mockImplementation(() => {});
+  });
+
+  afterEach(() => {
+    errorLog.mockRestore();
+  });
+
+  // 要求を処理している間に数えた値を、使い捨てのユースケースから記録する。
+  async function countDuring(path: string, init: Init, throws = false) {
+    const work = createInFlightWork();
+    const seen: number[] = [];
+    const useCases = fakeUseCases({
+      pauseWorkItem: () => {
+        seen.push(work.count());
+        if (throws) throw new Error("the use case broke");
+        return { ok: true };
+      },
+      getFactory: async () => {
+        seen.push(work.count());
+        return fakeUseCases().getFactory();
+      },
+    });
+    const response = await createApi(useCases, { inFlight: work }).request(
+      path,
+      { ...init, headers: { ...HOST, ...init.headers } },
+    );
+    await response.arrayBuffer();
+    return { seen, work };
+  }
+
+  test("counts a request that changes the state while it is handled", async () => {
+    const { seen } = await countDuring(
+      `/api/work-items/${ID}/pause`,
+      post("{}"),
+    );
+
+    expect(seen).toEqual([1]);
+  });
+
+  test("does not count a request that only reads", async () => {
+    const { seen } = await countDuring("/api/factory", {});
+
+    expect(seen).toEqual([0]);
+  });
+
+  test("counts nothing after the request was answered", async () => {
+    const { work } = await countDuring(
+      `/api/work-items/${ID}/pause`,
+      post("{}"),
+    );
+
+    expect(work.count()).toBe(0);
+  });
+
+  test("counts nothing after a request that threw", async () => {
+    const { work } = await countDuring(
+      `/api/work-items/${ID}/pause`,
+      post("{}"),
+      true,
+    );
+
+    expect(work.count()).toBe(0);
+  });
+
+  test("does not count a request that the guard refused", async () => {
+    const { seen } = await countDuring(`/api/work-items/${ID}/pause`, {
+      method: "POST",
+      headers: { "Content-Type": "text/plain" },
+      body: "{}",
+    });
+
+    expect(seen).toEqual([]);
   });
 });

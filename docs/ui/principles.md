@@ -516,7 +516,8 @@ OS の動きを減らす設定（macOS の「視差効果を減らす」など�
       - 自動進行が切れていても出す
         - 人が頼んだ作業（再開、補足への答え、修正依頼）も止めるため
       - 文は、次にある
-        - `src/client/features/factory/lib/factory-status-line.ts` の `HOLD_TEXT`
+        - `src/shared/idle-status.ts` の `HOLD_TEXT`
+        - `afkctl status` も、同じ文を「着手しない理由」に出す
       - 重さは `waiting` で、指す先はない
         - 残り時間は出さない
         - 画面から止める操作も、解く操作もないため

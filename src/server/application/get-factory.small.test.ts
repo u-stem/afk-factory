@@ -191,6 +191,8 @@ type Options = {
   active?: boolean;
   /** 動いている子のプロセスの数(実行の流れが持たない子も含む)。 */
   children?: number;
+  /** 始めた仕事(見張りの回、判断、状態を変える要求)の数。 */
+  work?: number;
   /** 新しい作業の開始を止めている期限(UTC のミリ秒)。省くと、止めていない。 */
   holdUntilMs?: number;
   /** 登録したリポジトリ。既定は acme/web だけ。 */
@@ -363,6 +365,7 @@ function setUp(options: Options = {}) {
     state: { lastIdleReason: () => options.idleReason ?? null },
     hold: { untilMs: () => options.holdUntilMs ?? null },
     processes: { activeCount: () => options.children ?? 0 },
+    work: { count: () => options.work ?? 0 },
     clock: { now: () => clock.now },
     loginTimeoutMs: LOGIN_TIMEOUT_MS,
   });
@@ -1700,6 +1703,7 @@ describe("createGetFactory", () => {
     ["a flow is active without a running run", { active: true }, true],
     ["a child process lives", { children: 1 }, true],
     ["several child processes live", { children: 3 }, true],
+    ["a piece of work is in flight without a child process", { work: 1 }, true],
   ] as const)(
     "tells whether anything is busy when %s",
     async (_case, options, busy) => {
@@ -1731,6 +1735,52 @@ describe("createGetFactory", () => {
     const { getFactory } = setUp();
 
     expect((await getFactory()).holdUntilMs).toBeNull();
+  });
+
+  describe("what begins while the login is read", () => {
+    // 初めてのログインの読み出しを止めておき、その間に `begin` で状態を変えてから、読み出しを終えて答えを待つ。
+    async function factoryAfter(begin: (options: Options) => void) {
+      const options: Options = {};
+      const { getFactory, login } = setUp(options);
+      login.hold = true;
+      const pending = getFactory();
+      await settle();
+      begin(options);
+      login.release();
+      return pending;
+    }
+
+    test("tells a run that began during the read as running", async () => {
+      const factory = await factoryAfter((options) => {
+        options.active = true;
+      });
+
+      expect(factory.running).toBe(true);
+    });
+
+    test("tells a child process that began during the read as busy", async () => {
+      const factory = await factoryAfter((options) => {
+        options.children = 1;
+      });
+
+      expect(factory.busy).toBe(true);
+    });
+
+    test("tells a piece of work that began during the read as busy", async () => {
+      const factory = await factoryAfter((options) => {
+        options.work = 1;
+      });
+
+      expect(factory.busy).toBe(true);
+    });
+
+    test("returns a hold that began during the read", async () => {
+      const factory = await factoryAfter((options) => {
+        options.holdUntilMs = LATER.getTime();
+      });
+
+      expect(factory.holdUntilMs).toBe(LATER.getTime());
+    });
   });
 
   test("returns no usage before a rate limit is recorded", async () => {

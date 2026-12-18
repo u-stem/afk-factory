@@ -13,6 +13,7 @@ import {
 } from "@/server/application/start-conditions";
 import {
   diagnosis,
+  HELD_OUTCOME,
   judgeWithoutTools,
   type ToollessJudgementDeps,
   type ToollessJudgementSpec,
@@ -92,7 +93,7 @@ const LABEL = "pattern judgement";
  *   やり直す前に、実装から始めて詰まった証拠があるので、同じ文を判断し直さない。理由は書かない
  * - そうでなければ、起こす前に、判断を試みた印を書く(`markPatternJudged`)。使えない理由(ログインと利用の上限)で断った判断には、印を書かない。
  *   起こした後の失敗(時間切れ、金額の上限、エージェントの失敗、読めない答え、拡張の食い違い)は、印を書いた後の失敗になる。
- *   ただし、動かした後に、利用の上限に当たったか、止める合図が出て、答えがないときは、印を消す(`clearPatternJudged`)。判断を終えられなかっただけなので、次の回に判断し直す。
+ *   ただし、動かした後に、利用の上限に当たったか、止める合図が出て、答えがないときと、起こす前に新しい作業の開始を止める頼みが来たときは、印を消す(`clearPatternJudged`)。判断を終えられなかっただけなので、次の回に判断し直す。
  *   印が書けなければ(文が変わった)、その項目は飛ばす。印を書いた項目は、選びを書かなくても、既定のパターンで着手する。判断し直すのは、文を直したか、やり直したときだけである。
  * - 答えを読めたら、所見から選んだパターンと理由を書く(`chooseRoutedPattern`)。書けなければ(判断の間に文が変わったか、人が選んだ)、答えを捨てる
  *
@@ -216,7 +217,7 @@ async function routeOneSafely(
 /**
  * 1つの項目の判断の終わり方。
  *
- * - `unavailable`: 判断を終えられず、回を止める。使えない理由(ログインと利用の上限)で起こさずに断られたか、動かした後に、利用の上限に当たったか、止める合図が出た。印は、書いていないか、書いて消した(`clearPatternJudged`)
+ * - `unavailable`: 判断を終えられず、回を止める。使えない理由(ログインと利用の上限)で起こさずに断られたか、新しい作業の開始を止めていて起こさなかったか、動かした後に、利用の上限に当たったか、止める合図が出た。印は、書いていないか、書いて消した(`clearPatternJudged`)
  * - `settled`: 選びを書いたか、書こうとして断られたか、印を書いて失敗した。着手の確かめを急がせる
  * - `skipped`: 項目が変わっていて、何も書かずに飛ばした
  */
@@ -267,15 +268,22 @@ async function routeOne(
     // 印を書いた後に、利用の上限に当たったか、止める合図が出て、答えを得られなかったときは、印を消す。
     // 項目の失敗ではなく、判断を終えられなかっただけなので、既定のパターンで着手させず、次の回に判断し直す。
     // 止める合図が出ても、答えを読めていれば、選びを書く。
+    // 新しい作業の開始を止める頼みが来て、起こさなかったときも、印を消す。更新の後に、判断し直すため。
+    const held = trace.outcome === HELD_OUTCOME;
     if (
       marked &&
       (result.kind === "usage_limited" ||
+        held ||
         (signal.aborted && result.kind !== "judged"))
     ) {
       deps.workItems.clearPatternJudged(id, item.updatedAt);
       return "unavailable";
     }
-    if (result.kind === "not_logged_in" || result.kind === "usage_limited") {
+    if (
+      result.kind === "not_logged_in" ||
+      result.kind === "usage_limited" ||
+      held
+    ) {
       return "unavailable";
     }
     if (!marked) return "skipped";

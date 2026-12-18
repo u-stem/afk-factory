@@ -134,6 +134,8 @@ type Setup = {
   readonly autoRunOffAfter?: number;
   /** 新しい作業の開始を止めている。起こした数がこの数に達した後は、止めている。省くと、止めていない。 */
   readonly holdAfter?: number;
+  /** 拡張のファイルを確かめる間に、新しい作業の開始を止める頼みが来る。印を書いた後、起こす前である。 */
+  readonly holdWhileExtensionsCheck?: true;
   /** エージェントが動いている間に、止める合図を出す。 */
   readonly abortDuring?: true;
   /** 項目を読むと投げる。 */
@@ -183,6 +185,7 @@ function world(options: Setup = {}) {
     logins: number;
   } = { requests: [], logs: [], errors: [], settled: 0, logins: 0 };
   let rateLimit: RateLimitInfo | null = options.lastRateLimit ?? null;
+  let holdBegan = false;
   const workItems: WorkItemRepository = {
     ...repository,
     ...(options.markRefused === true ? { markPatternJudged: () => false } : {}),
@@ -233,7 +236,8 @@ function world(options: Setup = {}) {
       },
       clock: { now: () => T2 },
       hold: {
-        active: () => calls.requests.length >= (options.holdAfter ?? Infinity),
+        active: () =>
+          holdBegan || calls.requests.length >= (options.holdAfter ?? Infinity),
       },
       agent: {
         run: async (request) => {
@@ -258,7 +262,10 @@ function world(options: Setup = {}) {
             permissionMode: "bypassPermissions",
           },
           record: [],
-          findChange: async () => options.changed,
+          findChange: async () => {
+            if (options.holdWhileExtensionsCheck === true) holdBegan = true;
+            return options.changed;
+          },
         }),
       },
       logError: (message) => {
@@ -381,6 +388,26 @@ describe("the conditions of a round", () => {
     await round();
 
     expect(calls.logins).toBe(0);
+  });
+
+  test("does not launch the agent when the hold begins while the extensions are checked", async () => {
+    const { repository, round, calls } = world({
+      holdWhileExtensionsCheck: true,
+    });
+    addItem(repository, "item-a");
+
+    await round();
+
+    expect(calls.requests.length).toBe(0);
+  });
+
+  test("clears the mark when the hold begins while the extensions are checked", async () => {
+    const { repository, round } = world({ holdWhileExtensionsCheck: true });
+    addItem(repository, "item-a");
+
+    await round();
+
+    expect(judgementOf(repository, "item-a").judged).toBeNull();
   });
 
   test("does not launch the agent when not logged in", async () => {

@@ -477,6 +477,7 @@ beforeEach(() => {
     setProductExtension,
     createExtensionRepository: createCreateExtensionRepository({
       products: productRepository,
+      hold: { active: () => false },
       creator: {
         createPrivate: async (argument) => {
           createdRepositories.created.push(argument);
@@ -576,6 +577,7 @@ beforeEach(() => {
       state: createStartState(),
       hold: factoryHold,
       processes: { activeCount: () => 0 },
+      work: { count: () => 0 },
       clock: systemClock,
       loginTimeoutMs: 1000,
     }),
@@ -677,6 +679,7 @@ beforeEach(() => {
     }),
     retryWorkItem,
     closeAndRetryWorkItem: createCloseAndRetryWorkItem({
+      hold: { active: () => false },
       finishReviews: () => undefined,
       workItems: repository,
       runs: runRepository,
@@ -686,6 +689,7 @@ beforeEach(() => {
       onError: () => {},
     }),
     closeAndCancelWorkItem: createCloseAndCancelWorkItem({
+      hold: { active: () => false },
       finishReviews: () => undefined,
       workItems: repository,
       runs: runRepository,

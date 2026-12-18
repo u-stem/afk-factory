@@ -1,5 +1,9 @@
 import { describe, expect, test } from "bun:test";
 
+import {
+  createInFlightWork,
+  type InFlightWork,
+} from "@/server/application/in-flight-work";
 import { toPausedRuns } from "@/server/application/paused-run.test-support";
 import type {
   AgentOutcome,
@@ -11,6 +15,7 @@ import type { LoginStatus } from "@/server/application/ports/factory-status";
 import type { Run } from "@/server/application/ports/run-repository";
 import {
   diagnosis,
+  HELD_OUTCOME,
   type JudgementFailure,
   judgeWithoutTools,
   type ToollessJudgementSpec,
@@ -178,6 +183,12 @@ type Setup = {
   readonly hold?: { active: boolean };
   /** エージェントが動き始めたときに呼ぶ。動いている間に、止める頼みが来るなどを起こす。 */
   readonly onRun?: () => void;
+  /** 拡張のファイルを確かめたときに呼ぶ。用意の間に、止める頼みが来るなどを起こす。 */
+  readonly onExtensionCheck?: () => void;
+  /** 使い捨ての場所を作ったときに呼ぶ。 */
+  readonly onScratchOpen?: () => void;
+  /** 動いている判断を数える。省くと、数えない偽物。 */
+  readonly inFlight?: Pick<InFlightWork, "begin">;
 };
 
 // 答えは、`{ answer: string }` の形だけを受ける。
@@ -239,6 +250,7 @@ function setup(options: Setup = {}) {
     },
     clock: { now: () => NOW },
     hold: { active: () => options.hold?.active === true },
+    ...(options.inFlight === undefined ? {} : { inFlight: options.inFlight }),
     agent: {
       run: async (request) => {
         calls.requests.push(request);
@@ -262,7 +274,10 @@ function setup(options: Setup = {}) {
             permissionMode: "bypassPermissions",
           },
           record: [],
-          findChange: async () => options.changed,
+          findChange: async () => {
+            options.onExtensionCheck?.();
+            return options.changed;
+          },
         };
         return written;
       },
@@ -270,6 +285,7 @@ function setup(options: Setup = {}) {
     scratch: {
       open: async () => {
         calls.opened += 1;
+        options.onScratchOpen?.();
         const dir = `/scratch/${calls.opened}`;
         return {
           dir,
@@ -1061,6 +1077,81 @@ describe("judgeWithoutTools while the factory holds new work", () => {
     expect(marked).toBe(0);
   });
 
+  test("does not launch when the hold begins while the scratch space opens", async () => {
+    const hold = { active: false };
+    const { judge, calls } = setup({
+      hold,
+      onScratchOpen: () => {
+        hold.active = true;
+      },
+    });
+
+    await judge();
+
+    expect(calls.requests).toEqual([]);
+  });
+
+  test("does not launch when the hold begins while the extensions are checked", async () => {
+    const hold = { active: false };
+    const { judge, calls } = setup({
+      hold,
+      onExtensionCheck: () => {
+        hold.active = true;
+      },
+    });
+
+    await judge();
+
+    expect(calls.requests).toEqual([]);
+  });
+
+  test("traces the hold that begins while the extensions are checked", async () => {
+    const hold = { active: false };
+    const { judge } = setup({
+      hold,
+      onExtensionCheck: () => {
+        hold.active = true;
+      },
+    });
+
+    expect((await judge()).trace).toEqual(untracedOutcome(HELD_OUTCOME));
+  });
+
+  test("removes the scratch space when the hold begins while the extensions are checked", async () => {
+    const hold = { active: false };
+    const { judge, calls } = setup({
+      hold,
+      onExtensionCheck: () => {
+        hold.active = true;
+      },
+    });
+
+    await judge();
+
+    expect(calls.removed).toBe(1);
+  });
+
+  test("calls beforeLaunch before the hold that begins while the extensions are checked", async () => {
+    const hold = { active: false };
+    let marked = 0;
+    const { judge } = setup({
+      hold,
+      onExtensionCheck: () => {
+        hold.active = true;
+      },
+    });
+
+    await judge({
+      ...SPEC,
+      beforeLaunch: () => {
+        marked += 1;
+        return true;
+      },
+    });
+
+    expect(marked).toBe(1);
+  });
+
   test("leaves a judgement alone that is already running", async () => {
     const hold = { active: false };
     const { judge } = setup({
@@ -1071,5 +1162,88 @@ describe("judgeWithoutTools while the factory holds new work", () => {
     });
 
     expect((await judge()).result).toEqual({ kind: "judged", answer: "ok" });
+  });
+});
+
+describe("judgeWithoutTools counts a judgement in progress", () => {
+  test("counts it while it reads the login", async () => {
+    const inFlight = createInFlightWork();
+    const seen: number[] = [];
+    const { judge } = setup({
+      inFlight,
+      onLogin: () => {
+        seen.push(inFlight.count());
+      },
+    });
+
+    await judge();
+
+    expect(seen).toEqual([1]);
+  });
+
+  test("counts it while the scratch space opens", async () => {
+    const inFlight = createInFlightWork();
+    const seen: number[] = [];
+    const { judge } = setup({
+      inFlight,
+      onScratchOpen: () => {
+        seen.push(inFlight.count());
+      },
+    });
+
+    await judge();
+
+    expect(seen).toEqual([1]);
+  });
+
+  test("counts it while the agent runs", async () => {
+    const inFlight = createInFlightWork();
+    const seen: number[] = [];
+    const { judge } = setup({
+      inFlight,
+      onRun: () => {
+        seen.push(inFlight.count());
+      },
+    });
+
+    await judge();
+
+    expect(seen).toEqual([1]);
+  });
+
+  test("counts nothing after the agent answered", async () => {
+    const inFlight = createInFlightWork();
+    const { judge } = setup({ inFlight });
+
+    await judge();
+
+    expect(inFlight.count()).toBe(0);
+  });
+
+  test("counts nothing after the agent broke", async () => {
+    const inFlight = createInFlightWork();
+    const { judge } = setup({ inFlight, throws: true });
+
+    await judge().catch(() => undefined);
+
+    expect(inFlight.count()).toBe(0);
+  });
+
+  test("counts nothing after it was refused by the hold", async () => {
+    const inFlight = createInFlightWork();
+    const { judge } = setup({ inFlight, hold: { active: true } });
+
+    await judge();
+
+    expect(inFlight.count()).toBe(0);
+  });
+
+  test("counts nothing after it was refused for the login", async () => {
+    const inFlight = createInFlightWork();
+    const { judge } = setup({ inFlight, login: undefined });
+
+    await judge();
+
+    expect(inFlight.count()).toBe(0);
   });
 });

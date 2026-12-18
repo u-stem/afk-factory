@@ -174,6 +174,9 @@ export const CLOSE_PULL_REQUEST_TEXTS = {
   closeUnconfirmed: "PR を閉じられたか確かめられませんでした。",
   closeUnconfirmedNext:
     "GitHub で PR を確かめてください。項目は変えていません。",
+  factoryHeld: "更新の準備のため、いまは PR を閉じられません。",
+  factoryHeldNext:
+    "何も変えていません。しばらくしてからもう一度お試しください。",
 } as const;
 
 /**
@@ -187,6 +190,7 @@ export const CLOSE_PULL_REQUEST_TEXTS = {
  * - `closedNotFinished`: PR は閉じたが、項目を中止にできなかった(修正の実行が始まったなど)。項目は次の PR の確認で追いつく
  * - `closeFailed`: gh が終わりを返し、PR を閉じさせなかった。何も変わっていない
  * - `closeUnconfirmed`: gh が終わりを返さなかった。PR が閉じたかは分からない。項目は変えていない
+ * - `factoryHeld`: 新しい作業の開始を止めている(更新の準備)。PR を閉じる前に断られた。何も変えていない
  */
 export const CLOSE_AND_RETRY_TEXTS = {
   ...CLOSE_PULL_REQUEST_TEXTS,
@@ -211,15 +215,21 @@ export const CLOSE_AND_CANCEL_TEXTS = {
  * - `pr_changed`: PR を閉じる前に、確かめた PR と違うと断られた
  * - `closed_not_finished`: PR を閉じた後に、項目を中止にできなかった
  * - `closed_not_retryable`: PR を閉じて項目を中止にした後に、やり直しが断られた
+ * - `factory_held`: 新しい作業の開始を止めている(更新の準備)ので、PR を閉じる前に断られた。何も閉じていない
  */
 export type CloseAndRetryConflict =
-  "refused" | "pr_changed" | "closed_not_finished" | "closed_not_retryable";
+  | "refused"
+  | "pr_changed"
+  | "closed_not_finished"
+  | "closed_not_retryable"
+  | "factory_held";
 
 // 断られ方ごとの、サーバーの理由の名前。`refused` は、ここにない理由の既定なので載せない。
 const CLOSE_AND_RETRY_REASONS = {
   pr_changed: "pr_changed",
   closed_not_finished: "closed_not_finished",
   not_retryable: "closed_not_retryable",
+  factory_held: "factory_held",
 } as const satisfies Partial<Record<ConflictReason, CloseAndRetryConflict>>;
 
 /**

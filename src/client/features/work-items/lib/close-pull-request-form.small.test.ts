@@ -111,6 +111,24 @@ describe("closePullRequestFailureOf", () => {
     });
   });
 
+  test.each(["retry", "cancel"] as const)(
+    "says inline that the factory holds new work and nothing was closed (%s)",
+    (mode) => {
+      expect(
+        closePullRequestFailureOf(mode, {
+          ok: false,
+          reason: "conflict",
+          conflict: "factory_held",
+        }),
+      ).toEqual({
+        place: "inline",
+        message:
+          "更新の準備のため、いまは PR を閉じられません。何も変えていません。しばらくしてからもう一度お試しください。",
+        reload: false,
+      });
+    },
+  );
+
   test.each<[string, Failure, boolean]>([
     ["a refusal", { ok: false, reason: "conflict", conflict: "refused" }, true],
     ["an item that is gone", { ok: false, reason: "not_found" }, true],

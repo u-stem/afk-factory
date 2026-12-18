@@ -3,6 +3,7 @@ import { STATUS_CODES } from "node:http";
 import { Hono } from "hono";
 import { HTTPException } from "hono/http-exception";
 
+import type { InFlightWork } from "@/server/application/in-flight-work";
 import type { ApiUseCases } from "@/server/presentation/api-use-cases";
 import { requestGuard } from "@/server/presentation/request-guard";
 import {
@@ -31,7 +32,16 @@ type ApiOptions = {
    * 検査の前や、本文を読む間は、通常の idleTimeout が掛かったままなので、本文を少しずつ送って、接続を握り続けることはできない。
    */
   readonly liftIdleTimeout?: (request: Request) => void;
+  /**
+   * 状態を変える要求(GET と HEAD 以外)が動いている間を、数える口。
+   * 更新の前の確かめ(`Factory.busy`)が、要求の途中で子のプロセスがない間も、動いているとみなすために使う。
+   * 読むだけの要求は数えない。ファクトリーの状態を読み直す要求が、自分を数えないため。
+   */
+  readonly inFlight?: Pick<InFlightWork, "begin">;
 };
+
+// 読むだけの要求の方法。数えない。
+const READ_METHODS: ReadonlySet<string> = new Set(["GET", "HEAD"]);
 
 /**
  * `/api` の下の Hono のアプリを作る。
@@ -46,6 +56,19 @@ type ApiOptions = {
 export function createApi(useCases: ApiUseCases, options: ApiOptions = {}) {
   const app = new Hono().basePath("/api");
   app.use(requestGuard);
+  const inFlight = options.inFlight;
+  if (inFlight !== undefined) {
+    // 検査を通った、状態を変える要求を、答えを返し終えるまで数える。例外で終わっても、数え終える。
+    app.use(async (c, next) => {
+      if (READ_METHODS.has(c.req.method)) return next();
+      const end = inFlight.begin();
+      try {
+        await next();
+      } finally {
+        end();
+      }
+    });
+  }
   app.notFound((c) => c.json(NOT_FOUND, 404));
   app.onError((error, c) => {
     // このアプリで 400 の HTTPException を投げるのは、hono/validator だけである。

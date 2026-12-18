@@ -4644,6 +4644,29 @@ describe("change requests", () => {
       expect(await world.startNext()).toEqual({ idle: "held" });
     });
 
+    test("keeps the mark of the repository when the hold begins during the GitHub check of a revision", async () => {
+      const hold = { active: false };
+      const world = setUp({
+        ...WITH_REQUEST,
+        hold,
+        checkRepository: async (_productId, fullName) => {
+          hold.active = true;
+          return { kind: "allowed", fullName, githubId: "R_1" };
+        },
+      });
+      world.blocks.set("item-r", {
+        reason: "archived",
+        repository: "acme/web",
+      });
+
+      await world.startNext();
+
+      expect(world.blocks.get("item-r")).toEqual({
+        reason: "archived",
+        repository: "acme/web",
+      });
+    });
+
     test("starts the request once the hold is over", async () => {
       const hold = { active: true };
       const world = setUp({ ...WITH_REQUEST, hold });
@@ -6131,6 +6154,29 @@ describe("continuing a stop that a person answered", () => {
       expect(await world.startNext()).toEqual({ idle: "held" });
     });
 
+    test("keeps the mark of the repository when the hold begins during the GitHub check of a continuation", async () => {
+      const hold = { active: false };
+      const world = setUp({
+        ...WITH_ANSWER,
+        hold,
+        checkRepository: async (_productId, fullName) => {
+          hold.active = true;
+          return { kind: "allowed", fullName, githubId: "R_1" };
+        },
+      });
+      world.blocks.set("item-s", {
+        reason: "archived",
+        repository: "acme/web",
+      });
+
+      await world.startNext();
+
+      expect(world.blocks.get("item-s")).toEqual({
+        reason: "archived",
+        repository: "acme/web",
+      });
+    });
+
     test("continues once the hold is over", async () => {
       const hold = { active: true };
       const world = setUp({ ...WITH_ANSWER, hold });
@@ -6715,6 +6761,29 @@ describe("the hold for an update", () => {
     });
 
     expect(await world.startNext()).toEqual({ idle: "held" });
+  });
+
+  test("keeps the mark of the repository when the hold begins during the GitHub check of a resume", async () => {
+    const hold = { active: false };
+    const world = setUp({
+      ...WITH_PAUSED,
+      hold,
+      checkRepository: async (_productId, fullName) => {
+        hold.active = true;
+        return { kind: "allowed", fullName, githubId: "R_1" };
+      },
+    });
+    world.blocks.set("item-p", {
+      reason: "archived",
+      repository: "acme/web",
+    });
+
+    await world.startNext();
+
+    expect(world.blocks.get("item-p")).toEqual({
+      reason: "archived",
+      repository: "acme/web",
+    });
   });
 
   test("leaves the run in progress alone", async () => {

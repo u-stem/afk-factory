@@ -1,7 +1,7 @@
 import type { Factory } from "@/client/features/factory/api/factory-api";
 import { attentionText } from "@/shared/attention-text";
 import { formatDate } from "@/shared/date-format";
-import { idleStatus, type StatusTone } from "@/shared/idle-status";
+import { HOLD_TEXT, idleStatus, type StatusTone } from "@/shared/idle-status";
 import { loginState } from "@/shared/login";
 import { START_BLOCKED_TEXTS } from "@/shared/start-blocked-text";
 
@@ -33,9 +33,6 @@ const TO_AGENT_SETTINGS = { kind: "agent_settings" } as const;
 /** 読み直しに失敗して、前に読めた内容を出しているときの文。 */
 const STALE_DATA_TEXT =
   "最新の内容を読めません。前に読めた内容を出しています。";
-
-/** 更新の準備のために、新しい作業の開始を止めているときの文。 */
-const HOLD_TEXT = "更新の準備のため、新しい作業の開始を止めています";
 
 /**
  * ファクトリーの知らせに出す1行を決める。1つだけ出し、ログインの問題を一番先に出す。

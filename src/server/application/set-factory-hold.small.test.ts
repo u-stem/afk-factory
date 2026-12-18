@@ -35,6 +35,12 @@ describe("createSetFactoryHold", () => {
     expect(hold.untilMs()).toBe(NOW.getTime() + 30_000);
   });
 
+  test("returns the deadline", () => {
+    const { set } = build();
+
+    expect(set(90)).toBe(NOW.getTime() + 90_000);
+  });
+
   test("asks for a check of the start once", () => {
     const { set, calls } = build();
 

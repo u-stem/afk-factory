@@ -63,7 +63,7 @@ const REASONS = {
   update_hold_cli:
     "Only the coming afkctl update will call it, to hold new work while it waits for the server to be idle. It has no command of its own, so no afkctl command calls it until that command exists.",
   update_hold_mcp:
-    "It stops the factory from starting any work, including work that a person asked for, until it expires. An agent that could call it would stall the factory, and it belongs to the update of the server, which no MCP entry operates (the same family as afkctl service).",
+    "It is an operation for the update of the server, not a state that an agent is asked to use. It belongs to the same family as afkctl service, which no MCP entry operates. The MCP entry offers an agent only what it is meant to use, and keeping it out is not a guard (an agent with a shell on the same Mac can call the loopback API).",
   settings_history:
     "The history of the settings holds the values of settings that no MCP entry shows or changes, such as the posting of reviews, the draft mode, the fix of findings, the review before a pull request, the audit of merged pull requests, the model and effort of the agent, and the limits of money and time. An MCP entry that returned it would show those settings.",
 } as const;

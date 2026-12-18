@@ -1,3 +1,4 @@
+import type { FactoryHold } from "@/server/application/factory-hold";
 import type { Clock } from "@/server/application/ports/clock";
 import type {
   CreateRepositoryAnswer,
@@ -35,6 +36,7 @@ import type { GitIdentity } from "@/server/domain/git-identity";
  * - `not_linked`: GitHub には作ったが、プロダクトに結べなかった。`fullName` を持つ。作った後の手順で例外が出たときも、これにする
  * - `template_unreadable`: 同梱のひな形を読めない。何も作っていない
  * - `git_identity_unusable`: 利用者の git の名前かメールアドレスが、ないか、使えない形である。何も作っていない
+ * - `factory_held`: 新しい作業の開始を止めている(更新の準備)。GitHub に書く操作なので、何も作っていない
  *
  * 成功と `not_linked` は、ひな形を push できたか(`templatePushed`)を持つ。
  */
@@ -62,6 +64,8 @@ type CreateExtensionRepositoryResult =
   | { readonly ok: false; readonly reason: "template_unreadable" }
   // 利用者の git の名前かメールアドレスを読めない。ひな形のコミットの作者にできず、何も作っていない。
   | { readonly ok: false; readonly reason: "git_identity_unusable" }
+  // 新しい作業の開始を止めている。何も作っていない。
+  | { readonly ok: false; readonly reason: "factory_held" }
   | {
       readonly ok: false;
       readonly reason: "not_linked";
@@ -89,6 +93,8 @@ const REFUSALS: ReadonlySet<ExtensionRepositoryRefusal | GhFailure> = new Set<
  * 読めなければ(ないか、使えない形)、何も作らずに `git_identity_unusable` を返し、枠も取らない。
  * ひな形は、要求のたびに読む(`ExtensionTemplate.prepare`)。読めなければ、何も作らずに `template_unreadable` を返す。
  * 同じプロダクトの作る操作は、同時に1つだけ動く。2つ目は、`occupied` を返し、gh を動かさない。
+ * 新しい作業の開始を止めている間(`hold`)は、何も読まず、何も作らず、`factory_held` を返す。リポジトリを作るのは、GitHub への書き込みだからである。
+ * 更新の前の確かめが、書き込みの途中を見落とさないよう、作る直前(枠を取る前)にも確かめる。作った後の手順は、止めない。
  * 作った後の手順で、どんな例外が出ても、`not_linked` にする。例外は外へ出さず、記録に残す。
  * 結ぶのは、`set-product-extension` と同じ道で、結んでいるものがないときだけに限る(`ifEmpty`)。
  * 持ち主と権限の確かめ、作業するリポジトリと兼ねない決まり、忘れる記憶、着手の確かめは、そちらがそのまま行う。
@@ -103,13 +109,15 @@ const REFUSALS: ReadonlySet<ExtensionRepositoryRefusal | GhFailure> = new Set<
  * 枠は gh を呼ぶ前に取る。同時に届いた要求が、上限を超えて作れないようにするため。
  * 上限と名前の決まりの SSOT は、`domain/extension-repository.ts` である。
  *
- * @param deps プロダクトの保存先と、リポジトリを作る道具と、名前で引く GitHub への問い合わせと、利用者の git の名前を読む道具と、ひな形を push する道具と、
+ * @param deps プロダクトの保存先と、リポジトリを作る道具と、新しい作業の開始を止めている印と、名前で引く GitHub への問い合わせと、利用者の git の名前を読む道具と、ひな形を push する道具と、
  *   結ぶユースケースと、時計と、記録を残す関数(ひな形を push できなかったことと、結べなかったことを残す)。
  * @returns リポジトリを作る関数。
  */
 export function createCreateExtensionRepository(deps: {
   readonly products: Pick<ProductRepository, "findById">;
   readonly creator: ExtensionRepositoryCreator;
+  /** 新しい作業の開始を止めているか。止めている間は、リポジトリを作らない。 */
+  readonly hold: Pick<FactoryHold, "active">;
   readonly github: Pick<GithubRepositories, "findByName">;
   readonly git: Pick<GitWorkspace, "readIdentity">;
   readonly template: ExtensionTemplate;
@@ -216,6 +224,8 @@ export function createCreateExtensionRepository(deps: {
       deps.log(`Cannot read the bundled template: ${prepared.detail}`);
       return { ok: false, reason: "template_unreadable" };
     }
+    // 作る前の await(git の名前の読み出し)の間に、止める頼みが来たかもしれない。枠を取る前に、もう一度確かめる。
+    if (deps.hold.active()) return { ok: false, reason: "factory_held" };
     const releaseSlot = takeSlot();
     if (releaseSlot === undefined) {
       return {
@@ -248,6 +258,7 @@ export function createCreateExtensionRepository(deps: {
   }
 
   return async (productId, input) => {
+    if (deps.hold.active()) return { ok: false, reason: "factory_held" };
     const product = deps.products.findById(productId);
     if (product === undefined) return { ok: false, reason: "not_found" };
     if (product.extension !== null) return { ok: false, reason: "occupied" };

@@ -1,4 +1,5 @@
 import type { FactoryHold } from "@/server/application/factory-hold";
+import type { InFlightWork } from "@/server/application/in-flight-work";
 import {
   livePausedRuns,
   usageLimitEndsMs,
@@ -44,6 +45,8 @@ export type ToollessJudgementDeps = {
   readonly clock: Clock;
   /** 新しい作業の開始を止めているか。止めている間は、エージェントを起こさない(`judgeWithoutTools`)。 */
   readonly hold: Pick<FactoryHold, "active">;
+  /** 判断が動いている間を数える。更新の前の確かめが、エージェントを起こす前の待ちも、動いているとみなすため。 */
+  readonly inFlight: Pick<InFlightWork, "begin">;
   readonly agent: AgentRunner;
   readonly extensions: Pick<ExtensionStore, "writeBundled">;
   readonly scratch: ScratchSpaces;
@@ -127,6 +130,9 @@ export type ToollessJudgement<Answer> = {
   readonly trace: JudgementTrace;
 };
 
+/** 新しい作業の開始を止めていて、起こさなかった判断の診断の名前。呼ぶ側が、印を書いた後なら、消して回を止めるために読む。 */
+export const HELD_OUTCOME = "held";
+
 /**
  * エージェントを起こさなかった、または金額が分からない終わり方の診断を作る。
  *
@@ -176,9 +182,12 @@ const DETAIL_LOG_LENGTH = 500;
  *
  * 起こす前に、ログインと利用の上限を、着手と同じ読み出しで見る。自動進行の入切と、PR の確認待ちの上限は見ない。人が頼んだ作業なので。
  * 使えない理由があれば、起こさずにその理由を返す。
- * 新しい作業の開始を止めている間(`hold`)は、人が頼んだ判断も起こさず、`failed` を返す。診断の名前は `held`。
+ * 新しい作業の開始を止めている間(`hold`)は、人が頼んだ判断も起こさず、`failed` を返す。診断の名前は `held`(`HELD_OUTCOME`)。
+ * 止める頼みは、ログインを読む間と、場所と拡張を用意する間にも来うる。起こす前に、その後ろの最後の await を過ぎてから、もう一度確かめる。
  * 動いている判断は、止めない。
+ * 判断の始まりから終わりまでは、動いているものとして数える(`inFlight`)。子のプロセスを持たない待ちの間も、更新の前の確かめが見落とさないため。
  * 使えると分かったら、起こす前に `beforeLaunch` を呼ぶ。偽が返れば、起こさずに返す。
+ * 呼んだ後に止める頼みが来て起こさなかったときは、`beforeLaunch` が書いた印を、呼ぶ側が消す。診断の名前が `held` なら、印を消す。
  * 止める合図が出ていたら、時間のかかる読み出しの前と後で、起こさずに返す。頼んだ側は、もう答えを待っていない。
  * 新しいセッションとして起こし、記録は残さない。実行ではないので、作業ログにも実行の記録にも数えない。
  * 場所は、起動のたびに別に作り、どの終わり方でも消す。同じ判断を同時に走らせるかどうかは、呼ぶ側が決める。
@@ -193,8 +202,23 @@ export async function judgeWithoutTools<Answer>(
   spec: ToollessJudgementSpec<Answer>,
   signal: AbortSignal,
 ): Promise<ToollessJudgement<Answer>> {
+  const end = deps.inFlight.begin();
+  try {
+    return await judge(deps, spec, signal);
+  } finally {
+    end();
+  }
+}
+
+async function judge<Answer>(
+  deps: ToollessJudgementDeps,
+  spec: ToollessJudgementSpec<Answer>,
+  signal: AbortSignal,
+): Promise<ToollessJudgement<Answer>> {
   if (signal.aborted) return notJudged("failed", untracedOutcome("aborted"));
-  if (deps.hold.active()) return notJudged("failed", untracedOutcome("held"));
+  if (deps.hold.active()) {
+    return notJudged("failed", untracedOutcome(HELD_OUTCOME));
+  }
   const refusal = await unavailable(deps);
   if (refusal !== undefined) {
     return notJudged(refusal, untracedOutcome(refusal));
@@ -202,7 +226,9 @@ export async function judgeWithoutTools<Answer>(
   // ログインの読み出しは、10秒ほどかかることがある。その間に、頼んだ側が諦めているかもしれない。
   if (signal.aborted) return notJudged("failed", untracedOutcome("aborted"));
   // ログインを読む間に、止める頼みが来たかもしれない。起こす前の印を書く前に、もう一度確かめる。
-  if (deps.hold.active()) return notJudged("failed", untracedOutcome("held"));
+  if (deps.hold.active()) {
+    return notJudged("failed", untracedOutcome(HELD_OUTCOME));
+  }
   if (spec.beforeLaunch?.() === false) {
     return notJudged("failed", untracedOutcome("not_started"));
   }
@@ -219,6 +245,10 @@ export async function judgeWithoutTools<Answer>(
     // 書いた後に、拡張のファイルが変わっていないかを、起こす前に確かめる。実行と同じである。
     if ((await extensions.findChange()) !== undefined) {
       return notJudged("failed", untracedOutcome("extension_changed"));
+    }
+    // 用意の間(場所、拡張の書き出しと確かめ)にも、止める頼みが来うる。ここから起こすまでは、await を挟まない。
+    if (deps.hold.active()) {
+      return notJudged("failed", untracedOutcome(HELD_OUTCOME));
     }
     // 実行の外の起動なので、実行が写した設定はない。起こす時点の設定で選ぶ。
     const choice = launchChoiceOf(deps.settings.get(), spec.purpose);

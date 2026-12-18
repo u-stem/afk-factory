@@ -36,6 +36,11 @@ function conflictFailure(
         CLOSE_PULL_REQUEST_TEXTS.prChanged,
         `何も閉じていません。afkctl show ${itemNumber} で今の PR を確かめてください。`,
       );
+    case "factory_held":
+      return failure(
+        CLOSE_PULL_REQUEST_TEXTS.factoryHeld,
+        CLOSE_PULL_REQUEST_TEXTS.factoryHeldNext,
+      );
     case "refused":
       return failure(CLOSE_AND_RETRY_TEXTS.refused, `今の状態: ${statusLabel}`);
   }

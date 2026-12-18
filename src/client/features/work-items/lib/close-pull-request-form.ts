@@ -132,6 +132,12 @@ function conflictFailureOf(
         message: `${CLOSE_PULL_REQUEST_TEXTS.prChanged}何も閉じていません。「${mode === "retry" ? "やり直す" : "中止"}」を押し直して今の PR を確かめてください。`,
         reload: true,
       } as const;
+    case "factory_held":
+      return {
+        place: "inline",
+        message: `${CLOSE_PULL_REQUEST_TEXTS.factoryHeld}${CLOSE_PULL_REQUEST_TEXTS.factoryHeldNext}`,
+        reload: false,
+      } as const;
     case "refused":
       return {
         place: "inline",

@@ -356,6 +356,7 @@ beforeEach(async () => {
       state: createStartState(),
       hold: createFactoryHold({ clock: systemClock }),
       processes: { activeCount: () => 0 },
+      work: { count: () => 0 },
       clock: systemClock,
       loginTimeoutMs: 1000,
     }),

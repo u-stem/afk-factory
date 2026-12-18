@@ -16,6 +16,7 @@ import { toSettingChangesResponse } from "@/server/presentation/setting-changes-
  * ファクトリーの状態と設定と、設定の履歴と、更新の準備の止めのルート。
  *
  * 止め(`/factory/hold`)は、新しい作業の開始を、期限つきで止める。期限は必ず持ち、置き直すと延びる。進行中の実行は止めない。
+ * 止める操作は、期限だけを返す。止めている印は、ファクトリーの状態(`GET /factory`)の `hold` にもある。
  * 止めるのをやめる操作は、止めていなくても 204 を返す。
  *
  * @param useCases 各ルートが呼ぶユースケース。
@@ -38,9 +39,10 @@ export function factoryRoutes(useCases: ApiUseCases) {
         200,
       );
     })
-    .put("/factory/hold", jsonBody(factoryHoldBody), async (c) => {
-      useCases.setFactoryHold(c.req.valid("json").seconds);
-      return c.json(toFactoryResponse(await useCases.getFactory()), 200);
+    .put("/factory/hold", jsonBody(factoryHoldBody), (c) => {
+      const untilMs = useCases.setFactoryHold(c.req.valid("json").seconds);
+      // ファクトリーの状態は読まない。ログインの読み出しで、数秒待たせないため。更新する側が、止めた期限を知れば足りる。
+      return c.json({ until: new Date(untilMs).toISOString() }, 200);
     })
     .delete("/factory/hold", (c) => {
       useCases.clearFactoryHold();

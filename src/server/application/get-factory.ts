@@ -4,6 +4,7 @@ import { commentIntakeOf } from "@/server/application/comment-intake-state";
 import type { CleanReviewCompletion } from "@/server/application/complete-clean-review";
 import type { FactoryHold } from "@/server/application/factory-hold";
 import type { FindingFixProgress } from "@/server/application/finding-fix-progress";
+import type { InFlightWork } from "@/server/application/in-flight-work";
 import { inReviewPullRequests } from "@/server/application/in-review-pull-requests";
 import {
   countGateReviews,
@@ -87,9 +88,12 @@ type Factory = {
    *
    * 次のどれかが動いていれば真になる。
    * - 実行か、実行の流れ(`running`と同じ。止められない push から PR の作成までの区間も、流れが終わるまで含む)
-   * - 子のプロセス(`ChildProcesses`)。登録の前の確かめ、パターンの判断、git、gh、gitleaks、検証と準備のコマンドが当たる
-   * 流れの集まり(`RunControl`)と子のプロセスの登録(`ProcessRegistry`)は別の仕組みなので、両方を見る。
-   * 短い git と gh の呼び出しも子のプロセスなので、何もしていないように見えても、一瞬だけ真になることがある。
+   * - 子のプロセス(`ChildProcesses`)。claude、git、gh、gitleaks、検証と準備のコマンドが当たる。ログインを読む claude も含む
+   * - 始めた仕事(`InFlightWork`)。見張りの1回と、判断と、状態を変える API の要求が、始まりから終わりまで当たる
+   * 流れの集まり(`RunControl`)と子のプロセスの登録(`ProcessRegistry`)と仕事の数は別の仕組みなので、3つを見る。
+   * 仕事の数は、子のプロセスの間の隙間を埋める。見張りの1回の中で、gh の呼び出しの間に子がいない間も、真のままにする。
+   * 短い git と gh の呼び出しも数えるので、何もしていないように見えても、一瞬だけ真になることがある。
+   * スリープの防止(`caffeinate`)は、動き続けるだけの子なので数えない。
    */
   readonly busy: boolean;
   /** 新しい作業の開始を止めている期限(UTC のミリ秒)。止めていなければ null。 */
@@ -232,6 +236,8 @@ export function createGetFactory(deps: {
   readonly hold: Pick<FactoryHold, "untilMs">;
   /** 動いている子のプロセスを数える。 */
   readonly processes: ChildProcesses;
+  /** 始めた仕事(見張りの回、判断、状態を変える API の要求)を数える。子のプロセスがない間も、動いているとみなすため。 */
+  readonly work: Pick<InFlightWork, "count">;
   readonly clock: Clock;
   /** ログインを読むのを諦めるミリ秒。画面の応答が間に合う長さにする。 */
   readonly loginTimeoutMs: number;
@@ -405,10 +411,19 @@ export function createGetFactory(deps: {
     const gateReviewCount = countGateReviews(paused);
     const settings = deps.settings.get();
     const usage = deps.status.lastRateLimit()?.info ?? null;
+    // ログインの読み出しは、数秒かかることがある。実行と子のプロセスと止めを見るのは、読んだ後に、await を挟まずにまとめて行う。
+    // 前に見ると、読む間に始まったものを、偽の「動いていない」として返してしまう。
+    const login = {
+      ...(await readLogin()),
+      command: deps.status.loginCommand(),
+    };
     const running = hasRunning() || deps.control.hasActive();
+    const busy =
+      running || deps.processes.activeCount() > 0 || deps.work.count() > 0;
+    const holdUntilMs = deps.hold.untilMs();
     return {
       settings,
-      login: { ...(await readLogin()), command: deps.status.loginCommand() },
+      login,
       usage,
       usageBlockingWindow:
         usage === null || idleReason !== "usage_threshold"
@@ -416,8 +431,8 @@ export function createGetFactory(deps: {
           : (blockingUsageWindow(usage.windows, settings, deps.clock.now()) ??
             null),
       running,
-      busy: running || deps.processes.activeCount() > 0,
-      holdUntilMs: deps.hold.untilMs(),
+      busy,
+      holdUntilMs,
       idleReason,
       inReviewCount,
       pausedCount: deps.workItems.countByStatus("paused"),
