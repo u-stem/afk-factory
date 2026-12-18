@@ -1404,7 +1404,7 @@ afkctl service <install|uninstall|start|stop|restart|status|logs>
 | `--database <パス>`    | `install`                                 | DB のファイル。絶対パス。`--data-dir` と一緒に      |
 | `--data-dir <パス>`    | `install`                                 | `repos/` などを置くフォルダ。絶対パス               |
 | `--port <ポート>`      | `install`                                 | サーバーが待ち受けるポート。既定は 23500            |
-| `--now`                | `install`、`uninstall`、`stop`、`restart` | 実行が進行中でも、止めて進める                      |
+| `--now`                | `install`、`uninstall`、`stop`、`restart` | 実行や処理が動いていても、止めて進める              |
 | `-n`、`--lines <行数>` | `logs`                                    | 終わりから出す行数。既定は 100、上限は 10000        |
 | `-f`、`--follow`       | `logs`                                    | 出した後も、足された行を出し続ける。Ctrl-C で止める |
 | `--json`               | `status`                                  | 状態を JSON で出す                                  |
@@ -1423,7 +1423,7 @@ afkctl service <install|uninstall|start|stop|restart|status|logs>
   - 分からない欄は、「不明」です（`--json` では `null`）
   - launchd の出力の書式は、文書にないので、読めなければ「不明」にして、失敗にはしません
 - `logs -f` は、ログが `server.log.1` に移されたり、切り詰められたりしても、先頭から出し続けます
-- 実行が進行中のときの断り方と、`--now` は、[running.md](./running.md) の「実行が進行中のとき」にあります
+- 実行が進行中のときと、処理が動いているときの断り方と、`--now` は、[running.md](./running.md) の「実行が進行中のとき」にあります
 
 ### 補完を入れる
 

@@ -8,10 +8,12 @@ import { isCommit, isReleaseTag } from "@/cli/version";
 // サーバーは、ログインの状態を読む間、`GET /api/factory` の答えを5秒まで待たせることがある(`API_LOGIN_TIMEOUT_MS`)。
 export const PROBE_TIMEOUT_MS = 8000;
 
-// 読むのは、実行が進行中かと、版だけである。形の合わない版は、使わない。
+// 読むのは、実行が進行中か、何か動いているか(`busy`)と、版だけである。形の合わない版は、使わない。
 // `running` がない答えは、ファクトリーのサーバーの答えとして読まない。
+// `busy` は、新しいサーバーだけが知らせる。ないときは、古いサーバーなので、`running` で代える。
 const Body = z.object({
   running: z.boolean(),
+  busy: z.boolean().optional(),
   version: z.object({ tag: z.unknown(), commit: z.unknown() }).optional(),
 });
 
@@ -62,6 +64,7 @@ export async function probeServer(
     return {
       kind: "factory",
       running: body.data.running,
+      busy: body.data.busy ?? body.data.running,
       tag: known(body.data.version?.tag, isReleaseTag),
       commit: known(body.data.version?.commit, isCommit),
     };

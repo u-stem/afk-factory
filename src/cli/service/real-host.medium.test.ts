@@ -147,6 +147,7 @@ describe("createServiceHost", () => {
     expect(answer).toEqual({
       kind: "factory",
       running: true,
+      busy: true,
       tag: "v1.2.3",
       commit: "abcdef1",
     });

@@ -279,6 +279,7 @@ export function fakeSay() {
 export const FACTORY_IDLE: ServerAnswer = {
   kind: "factory",
   running: false,
+  busy: false,
   tag: undefined,
   commit: undefined,
 };
@@ -489,6 +490,16 @@ const PATH = `${TOOLS_DIR}:/usr/bin:/bin`;
 export const FACTORY_BUSY: ServerAnswer = {
   kind: "factory",
   running: true,
+  busy: true,
+  tag: undefined,
+  commit: undefined,
+};
+
+/** 実行は進行中でないが、確かめや判断のエージェントなどが動いている、ファクトリーのサーバーの答え。 */
+export const FACTORY_WORKING: ServerAnswer = {
+  kind: "factory",
+  running: false,
+  busy: true,
   tag: undefined,
   commit: undefined,
 };

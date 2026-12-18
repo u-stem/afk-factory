@@ -51,6 +51,7 @@ describe("probeServer", () => {
     expect(await probeServer(23500, transport, HELD)).toEqual({
       kind: "factory",
       running: true,
+      busy: true,
       tag: "v0.2.0",
       commit: "abcdef1234567890",
     });
@@ -62,8 +63,46 @@ describe("probeServer", () => {
     expect(await probeServer(23500, transport, HELD)).toEqual({
       kind: "factory",
       running: false,
+      busy: false,
       tag: undefined,
       commit: undefined,
+    });
+  });
+
+  test("reads that something lives although no run is in progress", async () => {
+    const { transport } = answering(
+      Response.json({ running: false, busy: true }),
+    );
+
+    expect(await probeServer(23500, transport, HELD)).toMatchObject({
+      running: false,
+      busy: true,
+    });
+  });
+
+  test("reads that nothing lives", async () => {
+    const { transport } = answering(
+      Response.json({ running: false, busy: false }),
+    );
+
+    expect(await probeServer(23500, transport, HELD)).toMatchObject({
+      busy: false,
+    });
+  });
+
+  test("takes a run in progress as busy when an old server does not tell busy", async () => {
+    const { transport } = answering(Response.json({ running: true }));
+
+    expect(await probeServer(23500, transport, HELD)).toMatchObject({
+      busy: true,
+    });
+  });
+
+  test("takes no run as not busy when an old server does not tell busy", async () => {
+    const { transport } = answering(Response.json({ running: false }));
+
+    expect(await probeServer(23500, transport, HELD)).toMatchObject({
+      busy: false,
     });
   });
 
@@ -78,6 +117,7 @@ describe("probeServer", () => {
     expect(await probeServer(23500, transport, HELD)).toEqual({
       kind: "factory",
       running: false,
+      busy: false,
       tag: undefined,
       commit: undefined,
     });

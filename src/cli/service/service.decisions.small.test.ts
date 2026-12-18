@@ -6,6 +6,7 @@ import { refusalOf } from "@/cli/service/rejection.test-support";
 import {
   FACTORY_BUSY,
   FACTORY_IDLE,
+  FACTORY_WORKING,
   type FakeLaunchdState,
   installedPlist,
   type Operation,
@@ -61,6 +62,11 @@ describe("the run guard of stop, restart, uninstall and a reloading install", ()
     ["nobody answers (refused)", NONE, undefined],
     ["an idle factory server", FACTORY_IDLE, undefined],
     ["a run in progress", FACTORY_BUSY, "実行が進行中です"],
+    [
+      "a process that is not a run",
+      FACTORY_WORKING,
+      "ファクトリーの処理が動いています",
+    ],
     ["a timeout", TIMEOUT, "時間内に答えませんでした"],
     [
       "an answer that is not the factory",
