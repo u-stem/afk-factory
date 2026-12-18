@@ -158,6 +158,7 @@ export async function runCli(argv: readonly string[], io: Io): Promise<number> {
         edit: io.edit,
         openUrl: io.openUrl,
         version: io.version,
+        service: io.service,
       },
       api: createClient(baseUrl, io.transport, spec.timeouts),
       baseUrl,

@@ -1,0 +1,214 @@
+import {
+  type Choice,
+  type CommandSpec,
+  flagOption,
+  type ParsedArgs,
+  stringOption,
+  takeOne,
+} from "@/cli/command";
+import { advise, type Context, printJson, println } from "@/cli/context";
+import { ReportedFailure, usageError } from "@/cli/errors";
+import { excerpt } from "@/cli/lib/text";
+import {
+  installService,
+  restartService,
+  type Say,
+  serviceStatus,
+  showLogs,
+  startService,
+  statusLines,
+  stopService,
+  uninstallService,
+} from "@/cli/service/service";
+
+// 操作の名前。ヘルプと補完に出す順である。
+const OPERATIONS = [
+  "install",
+  "uninstall",
+  "start",
+  "stop",
+  "restart",
+  "status",
+  "logs",
+] as const;
+
+type Operation = (typeof OPERATIONS)[number];
+
+// 操作の説明。ヘルプと補完が出す。
+const OPERATION_NOTES: Readonly<Record<Operation, string>> = {
+  install: "サービスを入れて、起こす。入っていれば、定義を書き直す",
+  uninstall: "サービスを外す。ログとデータは残す",
+  start: "止まっているサービスを起こす",
+  stop: "サービスを止める。start するまで止まったままにする",
+  restart: "サービスを起こし直す",
+  status: "サービスの状態を見る。動いていなければ、終了コード 1",
+  logs: "サーバーのログの終わりを出す",
+};
+
+function operationOf(text: string): Operation | undefined {
+  return OPERATIONS.find((operation) => operation === text);
+}
+
+const OPERATION_CHOICES: readonly Choice[] = OPERATIONS.map((value) => ({
+  value,
+  note: OPERATION_NOTES[value],
+}));
+
+// 操作ごとに、使えるオプション。ほかの操作のオプションは、黙って捨てず、使い方の誤りにする。
+const OPTIONS_OF: Readonly<Record<Operation, readonly string[]>> = {
+  install: ["database", "data-dir", "port", "now"],
+  uninstall: ["now"],
+  start: [],
+  stop: ["now"],
+  restart: ["now"],
+  status: ["json"],
+  logs: ["lines", "follow"],
+};
+
+const DEFAULT_LINES = 100;
+
+// ログを出す行数。1以上の整数だけを受ける。
+function readLines(text: string | undefined): number {
+  if (text === undefined) return DEFAULT_LINES;
+  if (!/^[1-9][0-9]{0,6}$/.test(text)) {
+    throw usageError(
+      `--lines は 1 以上の整数で指定してください: ${excerpt(text)}`,
+    );
+  }
+  return Number(text);
+}
+
+function rejectUnusableOptions(args: ParsedArgs, operation: Operation): void {
+  const usable = OPTIONS_OF[operation];
+  // 解いた値には、書かれたオプションだけがある。
+  for (const name of Object.keys(args.values)) {
+    if (!usable.includes(name)) {
+      throw usageError(`--${name} は、${operation} では使えません。`);
+    }
+  }
+}
+
+function sayOn(context: Context): Say {
+  return {
+    line: (text) => println(context, text),
+    raw: (text) => context.io.out(text),
+    note: (text) => advise(context, text),
+  };
+}
+
+async function run(args: ParsedArgs, context: Context): Promise<void> {
+  const word = takeOne(serviceCommand, args.positionals);
+  const operation = operationOf(word);
+  if (operation === undefined) {
+    throw usageError(
+      `知らない操作です: ${excerpt(word)}`,
+      `使えるのは、${OPERATIONS.join("、")} です。`,
+    );
+  }
+  rejectUnusableOptions(args, operation);
+  const deps = { host: context.io.service, say: sayOn(context) };
+  const now = flagOption(args, "now");
+  switch (operation) {
+    case "install":
+      return installService(deps, {
+        flags: {
+          database: stringOption(args, "database"),
+          dataDir: stringOption(args, "data-dir"),
+          port: stringOption(args, "port"),
+        },
+        now,
+      });
+    case "uninstall":
+      return uninstallService(deps, { now });
+    case "start":
+      return startService(deps);
+    case "stop":
+      return stopService(deps, { now });
+    case "restart":
+      return restartService(deps, { now });
+    case "logs":
+      return showLogs(deps, {
+        lines: readLines(stringOption(args, "lines")),
+        follow: flagOption(args, "follow"),
+      });
+    case "status": {
+      const report = await serviceStatus(context.io.service);
+      if (context.json) printJson(context, report);
+      else for (const line of statusLines(report)) println(context, line);
+      if (!report.installed) {
+        advise(context, "afkctl service install で、入れられます。");
+      }
+      // 動いていなければ、終了コード 1 にする。結果は、もう書いた。
+      if (report.running !== true) throw new ReportedFailure();
+    }
+  }
+}
+
+export const serviceCommand: CommandSpec = {
+  name: "service",
+  group: "ファクトリー",
+  summary: "サーバーを、サービスとして動かす（macOS）",
+  offline: true,
+  positionals: [
+    {
+      name: OPERATIONS.join("|"),
+      candidates: OPERATION_CHOICES,
+    },
+  ],
+  options: {
+    database: {
+      type: "string",
+      value: "パス",
+      description: "install: DB の絶対パス（--data-dir と一緒に）",
+      candidates: "file",
+    },
+    "data-dir": {
+      type: "string",
+      value: "パス",
+      description: "install: フォルダの絶対パス（--database と一緒に）",
+      candidates: "file",
+    },
+    port: {
+      type: "string",
+      value: "ポート",
+      description: "install: サーバーが待ち受けるポート（既定は 23500）",
+    },
+    now: {
+      type: "boolean",
+      description: "実行が進行中でも進める（stop、restart など）",
+    },
+    lines: {
+      type: "string",
+      short: "n",
+      value: "行数",
+      numeric: true,
+      description: "logs: 終わりから出す行数（既定は 100）",
+    },
+    follow: {
+      type: "boolean",
+      short: "f",
+      description: "logs: 足された行を出し続ける（Ctrl-C で止める）",
+    },
+    json: {
+      type: "boolean",
+      description: "status: 状態を JSON で出す",
+    },
+  },
+  examples: [
+    ["afkctl service install", "サーバーをサービスとして入れて、起こす"],
+    [
+      "afkctl service install --database /abs/a.db --data-dir /abs/data --port 23999",
+      "場所とポートを決めて入れる。試験用で、DB とフォルダは一緒に指定する",
+    ],
+    ["afkctl service status", "動いているか、どこを使っているかを見る"],
+    ["afkctl service logs -n 50", "ログの終わりの50行を出す"],
+    ["afkctl service logs -f", "ログを出し続ける。Ctrl-C で止める"],
+    ["afkctl service restart --now", "実行が進行中でも、起こし直す"],
+    ["afkctl service uninstall", "サービスを外す。ログとデータは残る"],
+    [
+      "afkctl service stop",
+      "止める。start するまで、ログインしても止まったまま",
+    ],
+  ],
+  run,
+};

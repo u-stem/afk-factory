@@ -4,6 +4,7 @@ import type { FileRead, TextRead } from "@/cli/input";
 import type { Style } from "@/cli/lib/style";
 import { escapeJson } from "@/cli/lib/text";
 import type { OpenResult } from "@/cli/opener";
+import type { ServiceHost } from "@/cli/service/host";
 import type { VersionInfo } from "@/cli/version";
 
 /**
@@ -35,6 +36,8 @@ export type Io = {
   readonly version: () => Promise<VersionInfo>;
   /** URL を、既定のブラウザで開く。 */
   readonly openUrl: (url: string) => Promise<OpenResult>;
+  /** `afkctl service` が使う、ファイルと `launchctl` などへのつなぎ目。 */
+  readonly service: ServiceHost;
   /** HTTP を送る関数。 */
   readonly transport: Transport;
   readonly now: () => Date;
@@ -58,6 +61,7 @@ type CommandIo = Pick<
   | "edit"
   | "openUrl"
   | "version"
+  | "service"
 >;
 
 /** 端末に出すときの表の幅の既定。端末の桁数が分からないときに使う。 */

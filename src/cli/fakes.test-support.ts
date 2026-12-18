@@ -15,6 +15,7 @@ import {
 import type { Context, Io } from "@/cli/context";
 import { createStyle } from "@/cli/lib/style";
 import { runCli } from "@/cli/run";
+import { fakeHost } from "@/cli/service/service.test-support";
 import type {
   AuditProposals,
   Factory,
@@ -126,6 +127,7 @@ export function fakeIo(overrides: Partial<Io> = {}) {
       commit: "abc1234",
     }),
     openUrl: async () => ({ kind: "ok" }),
+    service: fakeHost().host,
     transport: async () => Response.json({}, { status: 500 }),
     now: () => NOW,
     timeZone: TIME_ZONE,
@@ -161,6 +163,7 @@ export function fakeContext(
       edit: io.edit,
       openUrl: io.openUrl,
       version: io.version,
+      service: io.service,
     },
     api: createClient(BASE_URL, server.transport),
     baseUrl: BASE_URL,

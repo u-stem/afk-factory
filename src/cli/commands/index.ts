@@ -33,6 +33,7 @@ import { metricsCommand } from "@/cli/commands/metrics";
 import { openCommand } from "@/cli/commands/open";
 import { postReviewCommand } from "@/cli/commands/post-review";
 import { requestAuditCommand } from "@/cli/commands/request-audit";
+import { serviceCommand } from "@/cli/commands/service";
 import { showCommand } from "@/cli/commands/show";
 import { versionCommand } from "@/cli/commands/version";
 
@@ -62,6 +63,7 @@ export const COMMANDS: readonly CommandSpec[] = [
   restoreCommand,
   statusCommand,
   autoCommand,
+  serviceCommand,
   metricsCommand,
   failuresCommand,
   auditsCommand,
