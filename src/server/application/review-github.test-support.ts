@@ -24,6 +24,8 @@ import type { ReplyMeta } from "@/server/domain/review-reply";
 const ME = { kind: "user", id: "U_me", login: "me" } as const;
 
 type PostedComment = {
+  /** この行のコメントを持つレビューの整数の ID。 */
+  readonly reviewId: number;
   readonly nodeId: string;
   readonly path: string;
   readonly line: number;
@@ -88,8 +90,10 @@ export function createFakeReviewGithub(options: FakeReviewGithubOptions) {
     readDiff: async () => ({ ok: true, value: options.diff }),
     createReview: async (input) => {
       created.push({ body: input.body, comments: input.comments });
+      const reviewId = 70 + created.length;
       for (const comment of input.comments) {
         posted.push({
+          reviewId,
           nodeId: `PRRC_${posted.length + 1}`,
           path: comment.path,
           line: comment.line,
@@ -100,21 +104,26 @@ export function createFakeReviewGithub(options: FakeReviewGithubOptions) {
       return {
         ok: true,
         value: {
-          databaseId: 70 + created.length,
+          databaseId: reviewId,
           nodeId: `PRR_${created.length}`,
-          url: `${url}#pullrequestreview-${70 + created.length}`,
+          url: `${url}#pullrequestreview-${reviewId}`,
           state: input.draft ? "PENDING" : "COMMENTED",
         },
       };
     },
-    // 書いたレビューの行のコメントを、書いた順に読み戻す。
-    readReviewComments: async () => ({
+    // 渡されたレビューの行のコメントだけを、書いた順に読み戻す。作っていないレビューは、引けない(null)。
+    readReviewComments: async (_repository, _number, reviewId) => ({
       ok: true,
-      value: posted.map((comment): ReadBackComment => ({
-        nodeId: comment.nodeId,
-        path: comment.path,
-        body: comment.body,
-      })),
+      value:
+        reviewId > 70 && reviewId <= 70 + created.length
+          ? posted
+              .filter((comment) => comment.reviewId === reviewId)
+              .map((comment): ReadBackComment => ({
+                nodeId: comment.nodeId,
+                path: comment.path,
+                body: comment.body,
+              }))
+          : null,
     }),
     setStatus: async () => ({ ok: true, value: null }),
   };
