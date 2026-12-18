@@ -14,6 +14,7 @@ import {
   type Problem,
   type VerifiedConfig,
 } from "@/server/application/run-work-item-verification";
+import { FIX_LIMITS } from "@/server/domain/fix-limits";
 import {
   COMMIT_TRAILER,
   hasCommitTrailer,
@@ -26,7 +27,7 @@ type Commit = Awaited<
   ReturnType<RunContext["deps"]["git"]["commitsBetween"]>
 >[number];
 
-// エージェントに直させる回数の上限。検証のコマンドと末尾の行と衝突の印を合わせて数える。
+// エージェントに直させる回数の上限。検証のコマンドと末尾の行と衝突の印を合わせて数える。整形だけの直しは数えない(`FIX_LIMITS.formatRounds`)。
 export const MAX_FIXES = 2;
 
 // 衝突の印が残るファイルを、エージェントに渡す数の上限。超えた分は、直した後の検証で、また見つかる。
@@ -67,7 +68,9 @@ function toFixProblem(problem: Problem): FixProblem {
  * エージェントの作業を検証し、通らなければ同じセッションで直させる。
  *
  * 直させるのは、合わせて2回まで。それでも通らなければ、最初に見つけた問題の種類で失敗にする。
- * 通らなかった検証の名前は、変わったときに実行へ書く。次の検証で通れば、null に戻す。
+ * 整形の検証(`kind: "format"`)の失敗だけを直させる回は、数えない。数えない回にも、`FIX_LIMITS.formatRounds` までの限りがある。
+ * 整形の検証は、通らなくても、後ろの検証を流し続ける。直させる問題には、整形の失敗と、整形でない最初の失敗を、まとめて載せる。
+ * 通らなかった検証の名前は、変わったときに実行へ書く。整形でない検証があれば、その名前を書く。次の検証で通れば、null に戻す。
  * worktree の HEAD が実行のブランチを指していなければ、ほかを確かめずに、ブランチへ戻らせる。
  * 確かめるのは HEAD のコミットで、push の前にはブランチの先頭がそれと同じかを確かめるので、違えば検証が通っても push できないため。
  * コミットがなければ、直させずに失敗にする。段階は、検証に進める前に確かめるので、そのときの実装(直しの後なら直し)のまま残す。
@@ -83,6 +86,8 @@ export async function verifyWithFixes(context: RunContext): Promise<Verified> {
   // 一時停止から再開した実行は、直した回数と、通らなかった検証の名前を、実行の記録から引き継ぐ。
   let fixCount = run.fixCount;
   let recordedCheck = run.failedCheck;
+  // 上限に数えなかった、整形だけの直しの回数。一時停止から再開した流れは、数え直す。
+  let formatRounds = 0;
   for (;;) {
     // 検証に進むのは、確かめるコミットがあるとき(か、ブランチを離れていて、戻らせるとき)だけである。
     // コミットがなければ、段階を進める前に失敗にして、実装(か直し)で止まった実行として残す。
@@ -91,26 +96,43 @@ export async function verifyWithFixes(context: RunContext): Promise<Verified> {
     const { problems, commits, head, config } = await verify(context, state);
     // git の確かめは止める合図を受けないので、止めた後に、直しを数えることも、PR の段階へ進むこともしないよう、ここで確かめる。
     context.stop.check();
-    const failedCheck =
-      problems.find((problem) => problem.check !== undefined)?.check?.name ??
-      null;
+    const failedCheck = recordedCheckOf(problems);
     if (failedCheck !== recordedCheck) {
       deps.runs.update(run.id, { failedCheck });
       recordedCheck = failedCheck;
     }
     const [first] = problems;
     if (first === undefined) return { fixCount, commits, head, config };
-    // 実行の記録から引き継いだ回数は、上限を超えていることもあるので、超えたときも止める。
-    if (fixCount >= MAX_FIXES) {
-      throw new RunFailure(first.kind, problems.map(problemText).join("\n\n"));
+    // 整形の失敗だけなら、上限に数えずに直させる。回数に限りがあり、超えた分は、ほかの直しと同じに数える。
+    const free =
+      problems.every((problem) => problem.format === true) &&
+      formatRounds < FIX_LIMITS.formatRounds;
+    if (free) {
+      formatRounds += 1;
+    } else {
+      // 実行の記録から引き継いだ回数は、上限を超えていることもあるので、超えたときも止める。
+      if (fixCount >= MAX_FIXES) {
+        throw new RunFailure(
+          first.kind,
+          problems.map(problemText).join("\n\n"),
+        );
+      }
+      fixCount += 1;
     }
-    fixCount += 1;
     deps.runs.update(run.id, { phase: "fixing", fixCount });
     await context.session.work(
       fixPrompt(problems.map(toFixProblem), () => deps.ids.generate()),
       "build",
     );
   }
+}
+
+// 実行に書く、通らなかった検証の名前。整形でない検証があれば、その最初のものにする。
+// 整形の検証は、後ろの検証が通らなくても通らないことが多い。繰り返す失敗を名前でまとめるとき、原因の検証を名前にするため。
+function recordedCheckOf(problems: readonly Problem[]): string | null {
+  const failed = problems.filter((problem) => problem.check !== undefined);
+  const chosen = failed.find((problem) => problem.format !== true) ?? failed[0];
+  return chosen?.check?.name ?? null;
 }
 
 /**
@@ -304,7 +326,7 @@ async function conflictMarkerProblems(
 
 // 問題を、失敗の種類を決める順に並べる。残った衝突の印、コミットしていない変更、通らない検証、末尾の行のないコミットの順。
 // 衝突の印を先に置く。印が残る原因は、印そのものだからである。印があれば、検証のコマンドも通らないことが多い。
-// 検証のコマンドは、最初に通らなかったところで止める。
+// 検証のコマンドは、整形でない検証が最初に通らなかったところで止める(`runChecks`)。
 async function findProblems(
   context: RunContext,
   commits: readonly Commit[],
@@ -331,8 +353,7 @@ async function findProblems(
     config = setup.config;
   } else {
     config = context.config;
-    const failed = await runChecks(context, config.checks);
-    if (failed !== undefined) problems.push(failed);
+    problems.push(...(await runChecks(context, config.checks)));
   }
   const unsigned = commits.filter(
     (commit) => !hasCommitTrailer(commit.message),
@@ -348,20 +369,24 @@ async function findProblems(
   return { problems, config };
 }
 
-// 検証のコマンドを順に流し、最初に通らなかったところで止める。
+// 検証のコマンドを順に流す。整形の検証が通らなくても続け、整形でない検証が最初に通らなかったところで止める。
+// 整形の失敗は、後ろの検証の失敗を隠すので、続けて流し、まとめて直させる。
 async function runChecks(
   context: RunContext,
   checks: VerifiedConfig["checks"],
-): Promise<Problem | undefined> {
+): Promise<readonly Problem[]> {
+  const problems: Problem[] = [];
   for (const check of checks) {
     const result = await context.usage.runCommand(check.run);
-    if (!result.ok) {
-      return {
-        kind: "checks_failed",
-        detail: `check ${check.name} failed:`,
-        check: { name: check.name, output: outputTail(result.output) },
-      };
-    }
+    if (result.ok) continue;
+    const format = check.kind === "format";
+    problems.push({
+      kind: "checks_failed",
+      detail: `check ${check.name} failed:`,
+      check: { name: check.name, output: outputTail(result.output) },
+      ...(format ? { format } : {}),
+    });
+    if (!format) break;
   }
-  return undefined;
+  return problems;
 }

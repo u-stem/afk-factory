@@ -75,6 +75,36 @@ describe("parseRepoConfig", () => {
     });
   });
 
+  test("reads the kind of a check", () => {
+    const text = JSON.stringify({
+      checks: [{ name: "format", run: "bun fmt --check", kind: "format" }],
+    });
+
+    expect(parseRepoConfig(text)).toMatchObject({
+      config: {
+        checks: [{ name: "format", run: "bun fmt --check", kind: "format" }],
+      },
+    });
+  });
+
+  test.each([
+    ["an unknown word", "lint"],
+    ["a boolean", true],
+    ["null", null],
+  ])("reports the kind of a check that is %s", (_case, kind) => {
+    const text = JSON.stringify({
+      checks: [{ name: "format", run: "bun fmt --check", kind }],
+    });
+
+    expect(parseRepoConfig(text)).toEqual({
+      kind: "invalid",
+      issues: {
+        items: [{ kind: "shape", path: "checks.0.kind", problem: "invalid" }],
+        omitted: 0,
+      },
+    });
+  });
+
   test("tells that the file is missing", () => {
     expect(parseRepoConfig(undefined)).toEqual({ kind: "missing" });
   });

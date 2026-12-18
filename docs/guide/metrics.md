@@ -163,6 +163,8 @@ afkctl metrics --since 2026-11-01 --by week
   - 動いていた時間は、エージェントと `setup`、`checks` のコマンドが動いた時間です
   - 一時停止していた間と、複製の更新、push、PR の作成は、入りません
   - 画面の時間は、始めてから終わるまでです
+- `averageFixCount` は、整形の検証だけが通らなかった直しを、数えません
+  - 整形の検証は、設定の `checks` の `kind` が `format` のものです
 - 割合は、分子（`numerator`）と分母（`denominator`）で返します
 - 出せない数字は `null` にします
 - `humanCommitTotal` は、数えたマージの人のコミットの合計です

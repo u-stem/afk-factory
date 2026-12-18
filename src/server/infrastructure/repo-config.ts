@@ -5,7 +5,7 @@ import type {
   RepoConfigProblem,
   RepoConfigRead,
 } from "@/server/application/ports/repo-config";
-import { WORKFLOW_CHANGES } from "@/server/domain/config-rules";
+import { CHECK_KINDS, WORKFLOW_CHANGES } from "@/server/domain/config-rules";
 import { MAX_REPORTED_ISSUES } from "@/server/domain/reported-issues";
 
 // 空のコマンドは流しても意味がないので、すべて1文字以上にする。
@@ -14,7 +14,15 @@ const command = z.string().min(1);
 /** `.afk-factory/config.json` の形。設定のファイルの読み方の SSOT。 */
 const repoConfigSchema = z.object({
   setup: z.array(command).default([]),
-  checks: z.array(z.object({ name: command, run: command })).min(1),
+  checks: z
+    .array(
+      z.object({
+        name: command,
+        run: command,
+        kind: z.enum(CHECK_KINDS).optional(),
+      }),
+    )
+    .min(1),
   prTemplate: command.nullish().transform((path) => path ?? null),
   // 空の glob はどのパスにも合わないので、書き間違いとして断る。
   protectedPaths: z.array(z.string().min(1)).default([]),

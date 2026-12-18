@@ -11,6 +11,8 @@ export type Problem = {
   readonly detail: string;
   /** 通らなかった検証。検証のコマンドが通らなかった問題だけが持つ。 */
   readonly check?: FailedCheck;
+  /** 通らなかった検証が、整形の検証(`kind: "format"`)であること。整形の失敗だけの直しは、直しの上限に数えない。 */
+  readonly format?: true;
   /** エージェントに渡す問題。`detail` と違う形で渡すときだけ持つ。 */
   readonly fix?: FixProblem;
 };

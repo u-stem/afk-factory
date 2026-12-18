@@ -1,11 +1,15 @@
-import type { WorkflowChanges } from "@/server/domain/config-rules";
+import type { CheckKind, WorkflowChanges } from "@/server/domain/config-rules";
 
 /** リポジトリの `.afk-factory/config.json` の中身。ファクトリーは、準備で決めたコミット(PR を作る実行は着手のコミット、修正の実行は PR の基点)の時点から読む。 */
 export type RepoConfig = {
   /** 着手の前に、worktree の中で順に流すコマンド。 */
   readonly setup: readonly string[];
-  /** 検証のコマンド。流す順に並ぶ。1つ以上ある。 */
-  readonly checks: readonly { readonly name: string; readonly run: string }[];
+  /** 検証のコマンド。流す順に並ぶ。1つ以上ある。`kind` は、ファクトリーの特別な扱いを決める印で、省くと特別な扱いはない。 */
+  readonly checks: readonly {
+    readonly name: string;
+    readonly run: string;
+    readonly kind?: CheckKind | undefined;
+  }[];
   /** PR のテンプレートの、リポジトリ直下からのパス。決めていなければ null。 */
   readonly prTemplate: string | null;
   /** 変えたら人の確認が要る印を付けるパス(glob)。 */
