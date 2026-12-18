@@ -57,23 +57,36 @@ const ENV_FILES = [".env", ".env.production"] as const;
 
 const NOT_INSTALLED_HINT = "afkctl service install で入れてください。";
 
+/**
+ * root で動いていたら、断る。
+ *
+ * サービスも、PATH に置くリンクも、ユーザーごとのものなので、root の置き場所には置かない。
+ *
+ * @param host 環境。
+ * @param what 断る文に入れる、使えないものの名前。例: `afkctl setup`
+ * @throws {CliError} uid が 0 のとき。
+ */
+export function refuseRoot(host: ServiceHost, what: string): void {
+  if (host.uid === 0) {
+    throw failure(
+      `root では、${what}を使えません。`,
+      "サービスは、ユーザーごとに動きます。ふだんのユーザーで、実行してください。",
+    );
+  }
+}
+
 function backendOf(host: ServiceHost): ServiceBackend {
   if (host.backend === undefined) {
     throw failure(
       "サービスのコマンドは、今のところ macOS だけに対応しています。",
     );
   }
-  if (host.uid === 0) {
-    throw failure(
-      "root では、サービスのコマンドを使えません。",
-      "サービスは、ユーザーごとに動きます。ふだんのユーザーで、実行してください。",
-    );
-  }
+  refuseRoot(host, "サービスのコマンド");
   return host.backend;
 }
 
 /** インストール済みの定義の読み取りの結果。 */
-type Definition =
+export type Definition =
   | { readonly kind: "missing" }
   | { readonly kind: "unreadable" }
   | {
@@ -85,7 +98,13 @@ type Definition =
       readonly database: string;
     };
 
-async function readDefinition(
+/**
+ * インストール済みの定義を読む。
+ *
+ * @param host 環境。
+ * @param backend サービスを動かす仕組み。定義の置き場所を持つ。
+ */
+export async function readDefinition(
   host: ServiceHost,
   backend: ServiceBackend,
 ): Promise<Definition> {
@@ -356,8 +375,15 @@ export type InstallOptions = {
   readonly now: boolean;
 };
 
-// 消えるかもしれないフォルダには、入れない。サービスの作業のフォルダが、後で、なくなってしまう。
-async function refuseDisposableCheckout(host: ServiceHost): Promise<void> {
+/**
+ * 消えるかもしれないフォルダには、入れない。サービスの作業のフォルダが、後で、なくなってしまう。
+ *
+ * @param host 環境。
+ * @throws {CliError} チェックアウトの一番上でないとき、git の worktree のとき。
+ */
+export async function refuseDisposableCheckout(
+  host: ServiceHost,
+): Promise<void> {
   const marker = join(host.root, ".git");
   if (await host.files.isDirectory(marker)) return;
   const hint = "残す方のチェックアウトの afkctl で、もう一度実行してください。";
@@ -461,23 +487,33 @@ async function findEnvFiles(host: ServiceHost, say: Say): Promise<string[]> {
   return found;
 }
 
+/** `prepareInstall` の結果。何も書かずに決まる、入れるものの全部。 */
+export type InstallPlan = {
+  readonly backend: ServiceBackend;
+  readonly plan: ReturnType<typeof planEnvironment>;
+  /** チェックアウトの `mise.toml` が決める Bun の絶対パス。 */
+  readonly bun: string;
+  /** 書く定義の本文。 */
+  readonly text: string;
+};
+
 /**
- * サービスを入れて、起こす。入っていれば、定義を書き直す。
+ * 入れる前の確かめをして、書く定義を決める。何も書かない。
  *
- * 何かを書く前に、チェックアウト、道具、Bun、ポート、ほかのサーバー、オプションを確かめる。
- * 定義が変わらず、すでに読み込まれていれば、何もしない。
- * 定義が変わるときは、動いている実行があれば、`--now` がなければ断る。
- * 読み込みを外し、消えるのを待ってから、定義を書き、登録し直す。外せなければ、定義は書かない。
+ * チェックアウト、道具、Bun、オプションを確かめる。
+ * `install` と、`setup` の「入っている定義が今のものと同じか」の確かめが、同じ道を通る。
  *
- * @throws {CliError} 確かめに通らないとき、操作に失敗したとき。
+ * @param deps 環境と、出力の先。助言(足りなくても動く道具)は、`say` に書く。
+ * @param flags 場所とポートのオプション。
+ * @throws {CliError} 確かめに通らないとき。
  */
-export async function installService(
+export async function prepareInstall(
   deps: ServiceDeps,
-  options: InstallOptions,
-): Promise<void> {
+  flags: InstallFlags,
+): Promise<InstallPlan> {
   const { host, say } = deps;
   const backend = backendOf(host);
-  const plan = planEnvironment(host.env, options.flags);
+  const plan = planEnvironment(host.env, flags);
   await refuseDisposableCheckout(host);
   const bun = await bunOf(host);
   const entry = join(host.root, SERVER_ENTRY);
@@ -499,6 +535,28 @@ export async function installService(
       "チェックアウトか Bun のパスに、制御文字がないかを確かめてください。",
     );
   }
+  return { backend, plan, bun, text };
+}
+
+/**
+ * サービスを入れて、起こす。入っていれば、定義を書き直す。
+ *
+ * 何かを書く前に、チェックアウト、道具、Bun、ポート、ほかのサーバー、オプションを確かめる。
+ * 定義が変わらず、すでに読み込まれていれば、何もしない。
+ * 定義が変わるときは、動いている実行があれば、`--now` がなければ断る。
+ * 読み込みを外し、消えるのを待ってから、定義を書き、登録し直す。外せなければ、定義は書かない。
+ *
+ * @throws {CliError} 確かめに通らないとき、操作に失敗したとき。
+ */
+export async function installService(
+  deps: ServiceDeps,
+  options: InstallOptions,
+): Promise<void> {
+  const { host, say } = deps;
+  const { backend, plan, bun, text } = await prepareInstall(
+    deps,
+    options.flags,
+  );
   const locations = locationsOf(plan.environment, host.root, host.home);
   // 前の定義が読めなくても、これから書き直すので、止めない。
   const previous = await readDefinition(host, backend);
