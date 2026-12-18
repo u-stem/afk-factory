@@ -5,6 +5,7 @@ import {
   parsePrTextAnswer,
   PR_TEXT_BODY_MARKER,
   PR_TEXT_TITLE_MARKER,
+  withoutJsonAnswer,
   withoutPrTextMarkers,
 } from "@/server/domain/pr-text-answer";
 
@@ -193,5 +194,59 @@ describe("parseJsonAnswer", () => {
     ["an empty block", "```json\n```"],
   ])("refuses %s", (_case, text) => {
     expect(parseJsonAnswer(text)).toBeUndefined();
+  });
+});
+
+describe("withoutJsonAnswer", () => {
+  test("returns a plain text as it is", () => {
+    expect(withoutJsonAnswer("It is a plain sentence.")).toBe(
+      "It is a plain sentence.",
+    );
+  });
+
+  test("trims the text", () => {
+    expect(withoutJsonAnswer("\n  Sentence.  \n\n")).toBe("Sentence.");
+  });
+
+  test("drops a json block and keeps the text before it", () => {
+    expect(withoutJsonAnswer('Here it is.\n```json\n{"a":1}\n```')).toBe(
+      "Here it is.",
+    );
+  });
+
+  test("keeps the text after a block", () => {
+    expect(withoutJsonAnswer('```json\n{"a":1}\n```\nDone.')).toBe("Done.");
+  });
+
+  test("drops a block of another language too", () => {
+    expect(withoutJsonAnswer('Text.\n```\n{"a":1}\n```')).toBe("Text.");
+  });
+
+  test("drops every block", () => {
+    expect(
+      withoutJsonAnswer("One.\n```json\n1\n```\nTwo.\n```json\n2\n```\nThree."),
+    ).toBe("One.\nTwo.\nThree.");
+  });
+
+  test("drops a block that is not closed up to the end", () => {
+    expect(withoutJsonAnswer('Text.\n```json\n{"a":')).toBe("Text.");
+  });
+
+  test("reads a line break of CRLF as a line break", () => {
+    expect(withoutJsonAnswer('Text.\r\n```json\r\n{"a":1}\r\n```\r\n')).toBe(
+      "Text.",
+    );
+  });
+
+  test("returns nothing for a json value that has no block", () => {
+    expect(withoutJsonAnswer('{"conclusion":"x"}')).toBe("");
+  });
+
+  test("returns nothing for a json array that has no block", () => {
+    expect(withoutJsonAnswer('[{"a":1}]')).toBe("");
+  });
+
+  test("returns nothing when only a block was written", () => {
+    expect(withoutJsonAnswer('```json\n{"a":1}\n```')).toBe("");
   });
 });

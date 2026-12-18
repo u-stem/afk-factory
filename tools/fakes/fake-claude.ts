@@ -577,6 +577,9 @@ export function prTextAnswer(title: string | null): string {
 const PR_BODY_ALONE_START =
   "作業は終わり、修正依頼への答えは、もう保存してあります。";
 
+// 調査の報告を頼む文の一文(`run-work-item-investigation-prompts.ts` の `reportPrompt`)。
+const REPORT_ASKED = /次に、調査の報告を、決まった形の JSON で書いてください/;
+
 // 答えを、`json` の囲み1つの文にする。形は、頼む文(`REPLIES_ANSWER_FORMAT_LINES`)が決めた形である。
 function jsonBlock(value: unknown): string {
   return ["```json", JSON.stringify(value), "```"].join("\n");
@@ -587,6 +590,7 @@ function jsonBlock(value: unknown): string {
  *
  * - 修正依頼の答え(中身の数を書く文): `json` の囲みに、`entryReplies` と同じ答えを入れる
  * - PR の本文だけ: `json` の囲みに、`prText` と同じ本文を、`prBody` で入れる
+ * - 調査の報告: 答えない。形を渡された呼び出しと同じく、`Error` を投げる(2 で終わる)
  * - ほかは、PR の文: `prTextAnswer`
  *
  * @param prompt 渡されたプロンプト。
@@ -603,6 +607,10 @@ export function textAnswer(
   }
   if (prompt.startsWith(PR_BODY_ALONE_START)) {
     return jsonBlock({ prBody: prText(session.title).body });
+  }
+  // 調査の報告には、形を渡された呼び出しと同じく、答えない(2 で終わる)。
+  if (REPORT_ASKED.test(prompt)) {
+    throw new Error("fake claude: unsupported answer in text");
   }
   return prTextAnswer(session.title);
 }

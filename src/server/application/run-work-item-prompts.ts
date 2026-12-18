@@ -888,8 +888,9 @@ export const NO_TOOL_CALLS_LINE =
 export const JSON_BLOCK_ONLY_LINE =
   "- 答えは、`json` の囲み1つだけにしてください。前置きも後書きも付けないでください。";
 
-// JSON の文字列に、改行を入れる書き方を頼む行。行の頭にコードの囲みが現れると、囲みの数が変わるため。
-const JSON_LINE_BREAK_LINE = "  - 文字列の中の改行は、`\\n` と書いてください。";
+/** JSON の文字列に、改行を入れる書き方を頼む行。行の頭にコードの囲みが現れると、囲みの数が変わるため。 */
+export const JSON_LINE_BREAK_LINE =
+  "  - 文字列の中の改行は、`\\n` と書いてください。";
 
 // 修正依頼の答えを、`json` の囲み1つで答えさせる頼み。形の SSOT は `src/server/infrastructure/agent/entry-replies.ts` である。
 const REPLIES_ANSWER_FORMAT_LINES = [

@@ -200,6 +200,38 @@ function completed(structuredOutput: unknown, resultText = ""): AgentOutcome {
   };
 }
 
+function stopped(
+  kind: "budget_exceeded" | "timed_out" | "error" | "usage_limited",
+): AgentOutcome {
+  return {
+    kind,
+    sessionId: "session-1",
+    totalCostUsd: 1,
+    detail: "secret agent words",
+    durationMs: 60_000,
+    rateLimit: null,
+  };
+}
+
+// 形に沿った結果を、`json` の囲みの文にした結果。結果の文(前置き)を先に置く。形に沿った結果がなければ、そのまま。
+function inText(outcome: AgentOutcome): AgentOutcome {
+  if (outcome.kind !== "completed") return outcome;
+  const { structuredOutput } = outcome;
+  return {
+    ...outcome,
+    structuredOutput: undefined,
+    resultText:
+      structuredOutput === null || structuredOutput === undefined
+        ? outcome.resultText
+        : [
+            outcome.resultText,
+            "```json",
+            JSON.stringify(structuredOutput),
+            "```",
+          ].join("\n"),
+  };
+}
+
 type Options = {
   run?: Run;
   /** エージェントの結果。順に返す。 */
@@ -391,7 +423,8 @@ function setUp(options: Options = {}) {
             claudeCodeVersion: null,
             model: null,
           });
-        return outcome;
+        // キャッシュを読む起動は、形を渡さず、`json` の囲みの文で答える。
+        return request.denyToolCalls === true ? inText(outcome) : outcome;
       },
     },
     pullRequests: {
@@ -1356,24 +1389,44 @@ describe("an investigation", () => {
   });
 
   describe("the agent", () => {
-    test("works with tools first, then writes the report without any tool", async () => {
+    test("keeps the tools of the work in the report call", async () => {
       const world = setUp();
 
       await world.start();
 
-      expect(
-        world.requests.map((request) => request.expected.tools.length > 0),
-      ).toEqual([true, false]);
+      expect(world.requests[1]?.expected).toEqual(world.requests[0]?.expected);
     });
 
-    test("asks for the report in a form with the schema of the report", async () => {
+    test("denies the tool calls of the report call only", async () => {
       const world = setUp();
 
       await world.start();
 
-      expect(
-        world.requests.map((request) => request.jsonSchema === null),
-      ).toEqual([true, false]);
+      expect(world.requests.map((request) => request.denyToolCalls)).toEqual([
+        undefined,
+        true,
+      ]);
+    });
+
+    test("asks for the report without a schema", async () => {
+      const world = setUp();
+
+      await world.start();
+
+      expect(world.requests.map((request) => request.jsonSchema)).toEqual([
+        null,
+        null,
+      ]);
+    });
+
+    test("asks for the report in a json block", async () => {
+      const world = setUp();
+
+      await world.start();
+
+      expect(world.requests[1]?.prompt).toContain(
+        "- 答えは、`json` の囲み1つだけにしてください。",
+      );
     });
 
     test("tells the agent not to commit and not to push, and fences the title and the description", async () => {
@@ -1413,12 +1466,12 @@ describe("an investigation", () => {
       expect(world.requests[0]?.expected.mcpServers).toEqual(["afk-github"]);
     });
 
-    test("never hands an MCP server to the report call", async () => {
+    test("hands the same MCP server to the report call, which denies every call", async () => {
       const world = setUp();
 
       await world.start();
 
-      expect(world.requests[1]?.expected.mcpServers).toEqual([]);
+      expect(world.requests[1]?.expected.mcpServers).toEqual(["afk-github"]);
     });
 
     test("asks for the MCP server with the run and its repository", async () => {
@@ -1680,7 +1733,7 @@ describe("an investigation", () => {
       expect(world.requests).toHaveLength(3);
     });
 
-    test("uses the plain text of the last answer as an unstructured report", async () => {
+    test("uses the last text of the work as an unstructured report", async () => {
       const world = setUp({
         outcomes: [
           completed(null, "worked"),
@@ -1693,7 +1746,7 @@ describe("an investigation", () => {
 
       expect(world.latest().report).toEqual({
         overview: null,
-        conclusion: "plain B",
+        conclusion: "worked",
         confidence: null,
         confidenceReason: null,
         findings: [],
@@ -1705,10 +1758,24 @@ describe("an investigation", () => {
       });
     });
 
-    test("uses the plain text of the first answer when the second has none", async () => {
+    test("uses the text before the json block of the last answer when the work left no text", async () => {
       const world = setUp({
         outcomes: [
-          completed(null, "worked"),
+          completed(null, ""),
+          completed({ nope: 1 }, "plain A"),
+          completed({ nope: 2 }, "plain B"),
+        ],
+      });
+
+      await world.start();
+
+      expect(world.latest().report?.conclusion).toBe("plain B");
+    });
+
+    test("uses the text before the json block of the first answer when the second has none", async () => {
+      const world = setUp({
+        outcomes: [
+          completed(null, ""),
           completed({ nope: 1 }, "plain A"),
           completed({ nope: 2 }, "  "),
         ],
@@ -1717,6 +1784,37 @@ describe("an investigation", () => {
       await world.start();
 
       expect(world.latest().report?.conclusion).toBe("plain A");
+    });
+
+    test("never puts the json of the answers that cannot be read into the report", async () => {
+      const world = setUp({
+        outcomes: [
+          completed(null, ""),
+          completed({ nope: 1 }, ""),
+          completed({ nope: 2 }, ""),
+        ],
+      });
+
+      await world.start();
+
+      expect(world.latest()).toMatchObject({
+        failureKind: "no_result",
+        failureDetail: "the agent wrote no result",
+      });
+    });
+
+    test("never puts a json value that was written without a block into the report", async () => {
+      const world = setUp({
+        outcomes: [
+          completed(null, ""),
+          completed(null, '{"conclusion":"x"'),
+          completed(null, '{"conclusion":"y"'),
+        ],
+      });
+
+      await world.start();
+
+      expect(world.latest().failureKind).toBe("no_result");
     });
 
     test("uses the last text of the work when the report has no plain text", async () => {
@@ -1740,7 +1838,7 @@ describe("an investigation", () => {
     test("cuts the plain text at the limit of an unstructured report", async () => {
       const world = setUp({
         outcomes: [
-          completed(null, "work"),
+          completed(null, ""),
           completed(null, "x".repeat(9000)),
           completed(null, "x".repeat(9000)),
         ],
@@ -1789,19 +1887,6 @@ describe("an investigation", () => {
   });
 
   describe("a report call that fails hard", () => {
-    function stopped(
-      kind: "budget_exceeded" | "timed_out" | "error" | "usage_limited",
-    ): AgentOutcome {
-      return {
-        kind,
-        sessionId: "session-1",
-        totalCostUsd: 1,
-        detail: "secret agent words",
-        durationMs: 60_000,
-        rateLimit: null,
-      };
-    }
-
     test.each(["budget_exceeded", "timed_out", "error"] as const)(
       "concludes with the text of the investigation when the report call ends with %s",
       async (kind) => {
@@ -1893,7 +1978,7 @@ describe("an investigation", () => {
     test("uses the plain text of the first report answer when the second call fails", async () => {
       const world = setUp({
         outcomes: [
-          completed(null, "Looked at it."),
+          completed(null, ""),
           completed({ nope: 1 }, "plain A"),
           stopped("error"),
         ],
@@ -2004,9 +2089,9 @@ describe("an investigation", () => {
 
       await world.start();
 
-      expect(
-        world.requests.map((request) => request.jsonSchema !== null),
-      ).toEqual([true]);
+      expect(world.requests.map((request) => request.denyToolCalls)).toEqual([
+        true,
+      ]);
     });
 
     test("saves the report of a run that was asked again for the report", async () => {
@@ -2034,6 +2119,160 @@ describe("an investigation", () => {
       await world.start();
 
       expect(world.latest()).toMatchObject({ failureKind: "worktree_missing" });
+    });
+  });
+
+  describe("the report asked again in the cache of the session", () => {
+    test("asks again with the launch that denies the tool calls", async () => {
+      const world = setUp({
+        outcomes: [completed(null), completed({ nope: 1 }), completed(ANSWER)],
+      });
+
+      await world.start();
+
+      expect(world.requests.map((request) => request.denyToolCalls)).toEqual([
+        undefined,
+        true,
+        true,
+      ]);
+    });
+
+    test("asks again without a schema", async () => {
+      const world = setUp({
+        outcomes: [completed(null), completed({ nope: 1 }), completed(ANSWER)],
+      });
+
+      await world.start();
+
+      expect(world.requests.map((request) => request.jsonSchema)).toEqual([
+        null,
+        null,
+        null,
+      ]);
+    });
+
+    test("reads the report out of the json block", async () => {
+      const world = setUp({
+        outcomes: [completed(null), completed(ANSWER, "Here it is.")],
+      });
+
+      await world.start();
+
+      expect(world.latest().report).toEqual(REPORT);
+    });
+
+    test("never saves the block of the answer as the conclusion after the fallback", async () => {
+      const world = setUp({
+        outcomes: [
+          completed(null, "worked"),
+          completed({ nope: 1 }, "Here it is."),
+          completed({ nope: 2 }, "Again."),
+        ],
+      });
+
+      await world.start();
+
+      expect(world.latest().report?.conclusion).not.toContain("nope");
+    });
+  });
+
+  describe("the report asked with the tools removed, when the product has hooks", () => {
+    // フックを持つプロダクトの拡張では、フックが作業のフォルダを書き換えうるので、道具を渡さない起動にする。
+    const HOOKS = {
+      run: WITH_EXTENSION,
+      productStage: { ok: true, stage: { ...PRODUCT_STAGE, hooks: true } },
+    } as const;
+
+    test("works with tools first, then writes the report without any tool", async () => {
+      const world = setUp(HOOKS);
+
+      await world.start();
+
+      expect(
+        world.requests.map((request) => request.expected.tools.length > 0),
+      ).toEqual([true, false]);
+    });
+
+    test("never hands an MCP server to the report call", async () => {
+      const world = setUp(HOOKS);
+
+      await world.start();
+
+      expect(world.requests[1]?.expected.mcpServers).toEqual([]);
+    });
+
+    test("asks for the report in a form with the schema of the report", async () => {
+      const world = setUp(HOOKS);
+
+      await world.start();
+
+      expect(
+        world.requests.map((request) => request.jsonSchema === null),
+      ).toEqual([true, false]);
+    });
+
+    test("does not deny the tool calls", async () => {
+      const world = setUp(HOOKS);
+
+      await world.start();
+
+      expect(world.requests.map((request) => request.denyToolCalls)).toEqual([
+        undefined,
+        undefined,
+      ]);
+    });
+
+    test("does not ask for the json block", async () => {
+      const world = setUp(HOOKS);
+
+      await world.start();
+
+      expect(world.requests[1]?.prompt).not.toContain("```json");
+    });
+
+    test("uses the plain text of the last answer as an unstructured report", async () => {
+      const world = setUp({
+        ...HOOKS,
+        outcomes: [
+          completed(null, "worked"),
+          completed({ nope: 1 }, "plain A"),
+          completed({ nope: 2 }, "plain B"),
+        ],
+      });
+
+      await world.start();
+
+      expect(world.latest().report?.conclusion).toBe("plain B");
+    });
+
+    test("uses the plain text of the first answer when the second has none", async () => {
+      const world = setUp({
+        ...HOOKS,
+        outcomes: [
+          completed(null, "worked"),
+          completed({ nope: 1 }, "plain A"),
+          completed({ nope: 2 }, "  "),
+        ],
+      });
+
+      await world.start();
+
+      expect(world.latest().report?.conclusion).toBe("plain A");
+    });
+
+    test("uses the plain text of the first answer when the second call fails", async () => {
+      const world = setUp({
+        ...HOOKS,
+        outcomes: [
+          completed(null, "Looked at it."),
+          completed({ nope: 1 }, "plain A"),
+          stopped("error"),
+        ],
+      });
+
+      await world.start();
+
+      expect(world.latest().report?.conclusion).toBe("plain A");
     });
   });
 });

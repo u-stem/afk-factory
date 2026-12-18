@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { userInfo } from "node:os";
 
+import { reportPrompt } from "@/server/application/run-work-item-investigation-prompts";
 import {
   entryRepliesPrompt,
   implementPrompt,
@@ -253,6 +254,12 @@ describe("textAnswer", () => {
   test("answers the pull request text in the marked lines for any other prompt", () => {
     expect(textAnswer("Write the pull request text.", SESSION)).toBe(
       prTextAnswer("Add a cart"),
+    );
+  });
+
+  test("does not answer the report of an investigation, as with a schema", () => {
+    expect(() => textAnswer(reportPrompt(false, "text"), SESSION)).toThrow(
+      "fake claude: unsupported answer in text",
     );
   });
 });
