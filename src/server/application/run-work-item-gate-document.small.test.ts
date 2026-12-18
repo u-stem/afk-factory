@@ -220,6 +220,10 @@ function setUp(document: GateDocument, options: Options = {}) {
       if (options.readThrows !== undefined) throw options.readThrows;
       return COMPLETED;
     },
+    answerKeepingCache: () => {
+      throw new Error("the document must not call answerKeepingCache");
+    },
+    keepsCache: () => false,
     answer: async (prompt, schema, purpose) => {
       purposes.push(purpose);
       calls.push("answer");

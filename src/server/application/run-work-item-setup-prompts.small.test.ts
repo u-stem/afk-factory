@@ -4,7 +4,8 @@ import {
   setupPrompt,
   setupPrTextPrompt,
 } from "@/server/application/run-work-item-setup-prompts";
-import { PR_NOTE_GUIDANCE } from "@/server/domain/setup-pr";
+import { PR_BODY_LIMIT } from "@/server/domain/pr-body";
+import { PR_NOTE_GUIDANCE, SETUP_PR_LIMITS } from "@/server/domain/setup-pr";
 
 const NONCE = "0190-nonce";
 const nonce = () => NONCE;
@@ -56,6 +57,70 @@ describe("setupPrompt", () => {
 
   test("does not write the work item number", () => {
     expect(prompt).not.toMatch(/#\d/);
+  });
+});
+
+describe("setupPrTextPrompt for an answer in text", () => {
+  const prompt = setupPrTextPrompt("## 何を変えたか", nonce, "text");
+
+  test("asks for one json block and nothing else", () => {
+    expect(prompt).toContain(
+      "- 答えは、`json` の囲み1つだけにしてください。前置きも後書きも付けないでください。",
+    );
+  });
+
+  test("names the four fields of the value", () => {
+    expect(prompt).toContain(
+      "  - 囲みの中は、`title`、`body`、`reviewPoints`、`excluded` を持つ、JSON の値1つです。",
+    );
+  });
+
+  test("tells what the two list fields hold", () => {
+    expect(prompt).toContain(
+      "  - `reviewPoints` は文字列の並び、`excluded` は `run` と `reason` を持つ値の並びです。",
+    );
+  });
+
+  test("tells the limits of the title and of the body", () => {
+    expect(prompt).toContain(
+      `  - 長さの上限は、\`title\` が${SETUP_PR_LIMITS.title}字、\`body\` が${PR_BODY_LIMIT}字です。`,
+    );
+  });
+
+  test("tells the limits of the points", () => {
+    expect(prompt).toContain(
+      `  - \`reviewPoints\` は${SETUP_PR_LIMITS.reviewPoints}個まで、1つが${SETUP_PR_LIMITS.point}字までです。`,
+    );
+  });
+
+  test("tells the limits of the left out commands", () => {
+    expect(prompt).toContain(
+      `  - \`excluded\` は${SETUP_PR_LIMITS.excluded}個まで、\`run\` が${SETUP_PR_LIMITS.run}字、\`reason\` が${SETUP_PR_LIMITS.reason}字までです。`,
+    );
+  });
+
+  test("says that a value over a limit is read as not in the format", () => {
+    expect(prompt).toContain(
+      "  - 上限を超えると、決まった形でない答えとして扱われ、本文がそのまま PR になります。",
+    );
+  });
+
+  test("tells the agent not to call a tool", () => {
+    expect(prompt).toContain(
+      "- この起動では、道具を呼び出さないでください。呼び出しは、すべて断られます。",
+    );
+  });
+
+  test("still fences the template at the end", () => {
+    expect(prompt).toEndWith(
+      `<pr-template-${NONCE}>\n## 何を変えたか\n</pr-template-${NONCE}>`,
+    );
+  });
+
+  test("does not ask for the block in the structured answer", () => {
+    expect(setupPrTextPrompt("t", nonce, "structured")).not.toContain(
+      "`json` の囲み",
+    );
   });
 });
 

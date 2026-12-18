@@ -28,7 +28,10 @@ import {
   setPhase,
 } from "@/server/application/run-work-item-context";
 import { reviewBeforePullRequest } from "@/server/application/run-work-item-pre-review";
-import { prTextPrompt } from "@/server/application/run-work-item-prompts";
+import {
+  type PrTextAnswerForm,
+  prTextPrompt,
+} from "@/server/application/run-work-item-prompts";
 import {
   committedShas,
   leftBranch,
@@ -582,6 +585,7 @@ function failOnLeak(verdict: LeakVerdict): void {
 /**
  * エージェントに PR のタイトルと本文を書かせる。形に沿った結果がなくても、PR は作る。エージェントの作業を無駄にしないため。
  *
+ * 同じセッションのキャッシュを読めるときは、作業の起動と同じ道具で、呼び出しを断り、答えを文で書かせる。読めないときは、道具を渡さず、形に沿った結果で答えさせる(`askPrText`)。
  * 既存のテストのファイルを変えているときだけ、本文に、変えたテストと理由の節を頼む(`prTextPrompt`)。
  * 書かせる起動が、実行の金額か時間の上限に達したときも、PR は作る。検証とレビューを通った作業を、文が書けないことで失わないため(`answerPrText`)。
  * このときの題は作業項目の題、本文は作業の最後の文(`RunContext.lastMessage`)で、先頭に、代わりの文であることを書く(`standInBody`)。
@@ -595,16 +599,16 @@ export async function writePrText(
   context: RunContext,
   changes: readonly TreeChange[],
 ): Promise<WrittenPrText> {
-  const asked = await answerPrText(async () =>
-    context.session.answer(
+  const asked = await askPrText(
+    context,
+    async (answer) =>
       prTextPrompt(
         await findTemplate(context),
         () => context.deps.ids.generate(),
         changedTestFiles(changes),
+        answer,
       ),
-      context.deps.prText.jsonSchema,
-      "text",
-    ),
+    context.deps.prText,
   );
   if (asked.kind === "limited") {
     return {
@@ -614,13 +618,75 @@ export async function writePrText(
       bodyWithoutMessage: standInBody(context, asked.limit, true),
     };
   }
-  const { outcome } = asked;
   return (
-    context.deps.prText.parse(outcome.structuredOutput) ?? {
+    asked.parsed ?? {
       title: context.item.title,
-      body: limitBody(outcome.resultText),
+      body: limitBody(asked.resultText),
     }
   );
+}
+
+/** PR の文の答えを読む手。`PrTextFormat` と `SetupPrTextFormat` が、この形である。 */
+type PrTextReader<T> = {
+  /** `--json-schema` で渡す、答えの形。 */
+  readonly jsonSchema: string;
+  /** 形に沿った結果(`structuredOutput`)を読む。 */
+  parse(value: unknown): T | undefined;
+  /** 文で答えさせた結果(`resultText`)を読む。 */
+  parseText(text: string): T | undefined;
+};
+
+/**
+ * 同じセッションに、PR の文を書かせる起動を流し、答えを読む。実行の金額か時間の上限に達したときは、投げずに、達した上限を返す(`answerPrText`)。
+ *
+ * 書かせる起動は、2通りある。
+ * - 続けるセッションのキャッシュを読める(`keepsCache`)ときは、作業の起動と同じ道具で、呼び出しを断り、答えを文で書かせる(`answerKeepingCache`)。結果の文を読む(`parseText`)
+ * - 読めないとき(PR の文のモデルが、作業のモデルと違う)は、道具を渡さず、`--json-schema` で答えさせる(`answer`)。形に沿った結果を読む(`parse`)
+ *
+ * どちらも、読めなければ `parsed` は undefined で、呼ぶ側が代わりの文にする。結果の文(`resultText`)は、代わりの本文に使うために返す。
+ *
+ * @param context 検証を通った実行。同じセッションに頼む。
+ * @param prompt 頼む文を作る。答えの渡し方(`PrTextAnswerForm`)を受け取り、その形を頼む文を返す。
+ * @param reader 答えの形と、結果の読み方。
+ * @returns 読んだ答えと結果の文か、達した上限。
+ */
+export async function askPrText<T>(
+  context: RunContext,
+  prompt: (answer: PrTextAnswerForm) => Promise<string>,
+  reader: PrTextReader<T>,
+): Promise<
+  | {
+      readonly kind: "answered";
+      readonly parsed: T | undefined;
+      readonly resultText: string;
+    }
+  | { readonly kind: "limited"; readonly limit: PrTextLimit }
+> {
+  const { session } = context;
+  const asked = await answerPrText(async () => {
+    if (session.keepsCache("text")) {
+      const outcome = await session.answerKeepingCache(
+        await prompt("text"),
+        "text",
+      );
+      return {
+        parsed: reader.parseText(outcome.resultText),
+        resultText: outcome.resultText,
+      };
+    }
+    const outcome = await session.answer(
+      await prompt("structured"),
+      reader.jsonSchema,
+      "text",
+    );
+    return {
+      parsed: reader.parse(outcome.structuredOutput),
+      resultText: outcome.resultText,
+    };
+  });
+  return asked.kind === "limited"
+    ? asked
+    : { kind: "answered", ...asked.outcome };
 }
 
 /**
@@ -633,7 +699,7 @@ export async function writePrText(
  * @param ask 書かせる起動。
  * @returns 起動の結果か、達した上限。
  */
-export async function answerPrText<T>(
+async function answerPrText<T>(
   ask: () => Promise<T>,
 ): Promise<
   | { readonly kind: "answered"; readonly outcome: T }

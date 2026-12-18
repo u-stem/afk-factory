@@ -1,7 +1,7 @@
 import type { WrittenPrText } from "@/server/application/ports/pr-text";
 import type { RunContext } from "@/server/application/run-work-item-context";
 import {
-  answerPrText,
+  askPrText,
   findTemplate,
   standInBody,
 } from "@/server/application/run-work-item-publish";
@@ -32,23 +32,23 @@ export async function writeSetupPrText(
   changes: readonly TreeChange[],
 ): Promise<WrittenPrText> {
   const { deps, item } = context;
-  const asked = await answerPrText(async () =>
-    context.session.answer(
-      setupPrTextPrompt(await findTemplate(context), () => deps.ids.generate()),
-      deps.setupPrText.jsonSchema,
-      "text",
-    ),
+  const asked = await askPrText(
+    context,
+    async (answer) =>
+      setupPrTextPrompt(
+        await findTemplate(context),
+        () => deps.ids.generate(),
+        answer,
+      ),
+    deps.setupPrText,
   );
-  const parsed =
-    asked.kind === "answered"
-      ? deps.setupPrText.parse(asked.outcome.structuredOutput)
-      : undefined;
+  const parsed = asked.kind === "answered" ? asked.parsed : undefined;
   const text = parsed ?? {
     title: item.title,
     body:
       asked.kind === "limited"
         ? standInBody(context, asked.limit, false)
-        : limitBody(asked.outcome.resultText),
+        : limitBody(asked.resultText),
   };
   const read = await deps.ciExposure.read(context.run.repository);
   // 読む間に、一時停止か中止を頼まれていれば、ここで受ける。

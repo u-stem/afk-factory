@@ -409,6 +409,34 @@ export type AgentSession = {
     purpose: RunLaunchPurpose,
     label?: LaunchLabel,
   ): Promise<CompletedOutcome>;
+  /**
+   * 前の起動と同じ道具、MCP、拡張のまま、道具の呼び出しをフックですべて断り、文で答えを書かせる。
+   *
+   * `answer` は、道具を空にして `--json-schema` を渡すので、会話の前置きの先頭(道具の一覧)が変わり、続けるセッションのキャッシュを書き直す。
+   * この起動は、道具の一覧を変えず、形を渡さない(`jsonSchema` なし)ので、キャッシュを読める。答えの形は、頼む文に書き、結果の文(`resultText`)を呼ぶ側が読む。
+   * 作業の起動の拡張のフックは、この起動でも動く。道具の呼び出しの断りは、ほかのフックが `allow` を返しても勝つ。
+   * キャッシュはモデルごとなので、`purpose` のモデルが、セッションが前に動いたモデルと違うと、キャッシュは読めない。呼ぶ前に `keepsCache` で確かめる。
+   * 完了しなければ、その種類の `RunFailure` を投げる。
+   *
+   * @param prompt 頼む文。答えの形を書く。
+   * @param purpose 起動の目的。
+   * @param label 起動の名前。`answer` と同じ。
+   */
+  answerKeepingCache(
+    prompt: string,
+    purpose: RunLaunchPurpose,
+    label?: LaunchLabel,
+  ): Promise<CompletedOutcome>;
+  /**
+   * `purpose` の起動が、続けるセッションのキャッシュを読めるか。`answerKeepingCache` を使ってよいかの判断に使う。
+   *
+   * セッションが前に動いたモデルと、`purpose` の起動のモデルが同じなら真。
+   * 前に動いたモデルは、主のセッションなら `build` の起動のモデル、役割を持つセッションなら、役割の目的の起動のモデルである。
+   * どちらもモデルを渡さない設定なら、同じとみなす(続けた起動は、前のモデルのまま動く)。
+   *
+   * @param purpose これから起動する目的。
+   */
+  keepsCache(purpose: RunLaunchPurpose): boolean;
 };
 
 /**

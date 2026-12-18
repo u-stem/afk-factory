@@ -144,6 +144,8 @@ function setUp(options: Options = {}) {
         return COMPLETED;
       },
       answer: async () => COMPLETED,
+      answerKeepingCache: async () => COMPLETED,
+      keepsCache: () => false,
     }),
     deps: {
       settings: {

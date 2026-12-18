@@ -74,6 +74,10 @@ function setUp(options: { answers: readonly unknown[] }) {
       read: async (): Promise<never> => {
         throw new Error("the reply call does not read");
       },
+      answerKeepingCache: async (): Promise<never> => {
+        throw new Error("the reply call does not keep the cache");
+      },
+      keepsCache: () => false,
       answer: async (prompt, jsonSchema, purpose) => {
         asked.push({ prompt, jsonSchema });
         purposes.push(purpose);

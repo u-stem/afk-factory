@@ -4,7 +4,8 @@
  * `fakes.ts` が書き出すシェルの包みから、`bun fake-claude.ts <置き場> <claude の引数>` で動く。
  * 置き場には、セッションごとの金額と題、眠っている自分の pid を書く。
  * 作業の呼び出し(レビューではなく、`--json-schema` もない呼び出し)は、作業ログの画面で読めるよう、文、考え、道具の呼び出しを書く(`work-log-fixtures.ts`)。止められるまで待つ呼び出しは、道具の結果を返さないまま待つ。
- * PR の文を頼む呼び出しは、答えを出す道具(`StructuredOutput`)を呼んだ印も書く。
+ * PR の文を頼む呼び出しのうち、形を渡されたものは、答えを出す道具(`StructuredOutput`)を呼んだ印も書く。
+ * 作業と同じ道具で、道具の呼び出しを断る設定のファイルを渡されたもの(`answersInText`)は、作業も道具の呼び出しもせず、題と本文を分けた文で答える(`prTextAnswer`)。
  * 起動の印と終わりの印には、作業ログが読む時刻(`written_at`)を足す。
  * 終わりの印の前に、モデルを呼んだ記録(`telemetry-fixtures.ts`)を、環境変数が指す送り先へ送る。送り先がなければ、送らない。止められるまで待つ呼び出しは、待つ前に送る(動いている起動が、記録をすでに持つ形にする)。
  * 修正依頼の実行(プロンプトに依頼の区切りがある呼び出し)は、ふつうにコミットする。
@@ -21,6 +22,11 @@ import { join } from "node:path";
 import { z } from "zod";
 
 import { STRUCTURED_OUTPUT_TOOL } from "@/server/domain/agent-tools";
+import { SETTINGS_DENY_TOOLS_FILE } from "@/server/domain/extension";
+import {
+  PR_TEXT_BODY_MARKER,
+  PR_TEXT_TITLE_MARKER,
+} from "@/server/domain/pr-text-answer";
 
 import {
   reviewItemTitleOf,
@@ -93,8 +99,21 @@ type PrintCall = {
   readonly jsonSchema: string | null;
   /** `--model` で渡されたモデル。渡されなければ null。 */
   readonly model: string | null;
+  /** `--settings` で渡された設定のファイル。渡されなければ null。 */
+  readonly settings: string | null;
   readonly prompt: string;
 };
+
+/**
+ * 道具の呼び出しを断る設定のファイル(`SETTINGS_DENY_TOOLS_FILE`)を渡された、文で答える呼び出しか。
+ *
+ * 作業と同じ道具で起動しても、コミットも道具の呼び出しもせず、結果の文で答える。PR の文を頼む呼び出しである。
+ *
+ * @param call 読んだ呼び出し。
+ */
+export function answersInText(call: Pick<PrintCall, "settings">): boolean {
+  return call.settings?.endsWith(`/${SETTINGS_DENY_TOOLS_FILE}`) === true;
+}
 
 type ClaudeCall = { readonly kind: "auth_status" } | PrintCall;
 
@@ -151,6 +170,7 @@ export function parseClaudeArgs(args: readonly string[]): ClaudeCall {
     resume: values.get("--resume") ?? null,
     jsonSchema: values.get("--json-schema") ?? null,
     model: values.get("--model") ?? null,
+    settings: values.get("--settings") ?? null,
     prompt,
   };
 }
@@ -481,8 +501,14 @@ export function nextSession(
   call: Pick<PrintCall, "resume" | "jsonSchema" | "prompt"> & {
     /** `--model` で渡されたモデル。省くと、渡されなかったものとして扱う。 */
     readonly model?: string | null;
+    /** `--settings` で渡された設定のファイル。省くと、渡されなかったものとして扱う。 */
+    readonly settings?: string | null;
   },
 ): Session {
+  // 形を渡された呼び出しと、文で答える呼び出しは、答えだけを書く。作業ではない。
+  const answers =
+    call.jsonSchema !== null ||
+    answersInText({ settings: call.settings ?? null });
   // 題は、最初のプロンプトから取ったものを持ち続ける。費用は、題ごとに変わることがある。
   const title =
     previous?.title ?? workItemTitle(call.prompt) ?? reviewTitleOf(call.prompt);
@@ -490,14 +516,13 @@ export function nextSession(
     title === CHECKS_REPEAT.title
       ? { ...COSTS, ...CHECKS_REPEAT.costs }
       : COSTS;
-  const cost =
-    call.jsonSchema !== null
-      ? costs.answer
-      : call.resume !== null
-        ? costs.fix
-        : costs.implement;
+  const cost = answers
+    ? costs.answer
+    : call.resume !== null
+      ? costs.fix
+      : costs.implement;
   // 修正依頼の実行の最初の呼び出しが、中身ごとの答えの種類を決め、答えを頼む呼び出しまで残す。
-  const revising = call.jsonSchema === null && isRevisionPrompt(call.prompt);
+  const revising = !answers && isRevisionPrompt(call.prompt);
   const replyKinds = revising
     ? revisionEntries(call.prompt).map(replyKindOf)
     : previous?.replyKinds;
@@ -523,6 +548,23 @@ export function nextSession(
     ...(replyKinds === undefined ? {} : { replyKinds }),
     ...(replyLocalPath === undefined ? {} : { replyLocalPath }),
   };
+}
+
+/**
+ * 文で答える呼び出し(`answersInText`)の、結果の文を作る。題と本文は、`prText` と同じである。
+ *
+ * 形は、PR の文を頼む文(`prTextPrompt`)が決めた、題と本文を分ける行である。
+ *
+ * @param title 作業項目の題。分からなければ null。
+ */
+export function prTextAnswer(title: string | null): string {
+  const text = prText(title);
+  return [
+    PR_TEXT_TITLE_MARKER,
+    text.title,
+    PR_TEXT_BODY_MARKER,
+    text.body,
+  ].join("\n");
 }
 
 /**
@@ -885,10 +927,11 @@ async function main(): Promise<void> {
   // 止められるまで待つ起動は、`system/init` を書く前に、記録を送る。テストは、`system/init` が届いてから止める。
   // 記録を後に送ると、`system/init` が届いた直後に止めたとき、記録が届くかが回ごとに変わる。
   // 本物の claude は、動いている間に記録を送るので、動いている起動が、記録をすでに持つ状態にもなる。作業ログは、動いている起動の内訳を出さない。
-  const mode =
-    call.jsonSchema === null
-      ? modeSchema.parse(await readJson("fake-agent.json")).mode
-      : undefined;
+  // 作業の呼び出しは、形を渡されず、文で答える呼び出しでもないものである。
+  const works = call.jsonSchema === null && !answersInText(call);
+  const mode = works
+    ? modeSchema.parse(await readJson("fake-agent.json")).mode
+    : undefined;
   const sleeps = mode === "sleep";
   if (sleeps) await postLaunchTelemetry();
 
@@ -907,7 +950,7 @@ async function main(): Promise<void> {
   if (reviewTitleOf(call.prompt) !== null) {
     for (const event of reviewReadEvents(process.cwd())) emit(event);
   }
-  if (call.jsonSchema === null) {
+  if (works) {
     // レビューは、作業ログに書く道具を呼ばない。ほかの作業の呼び出しは、作業ログの画面のために書く。
     // 止められるまで待つ呼び出しは、最後の道具の結果を返さないまま待つ。
     if (!isReviewPrompt(call.prompt)) {
@@ -948,7 +991,7 @@ async function main(): Promise<void> {
     ...resultEvent({
       sessionId,
       totalCostUsd: session.costUsd,
-      text: "Done.",
+      text: answersInText(call) ? prTextAnswer(session.title) : "Done.",
       structuredOutput: answer.value,
       modelUsage: modelUsageOf(
         session.modelCosts ?? {},

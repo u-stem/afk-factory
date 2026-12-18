@@ -692,6 +692,146 @@ describe("createAgentSessions", () => {
   });
 });
 
+describe("answerKeepingCache of createAgentSessions", () => {
+  test("gives the launch the tools and the MCP servers of the work launch", async () => {
+    const world = scenario([MAIN, ANSWER]);
+    const { session } = world.open();
+    await session.work("implement", "build");
+
+    await session.answerKeepingCache("write the pull request text", "text");
+
+    expect(world.requests[1]?.expected).toEqual(world.requests[0]?.expected);
+  });
+
+  test("passes no JSON schema", async () => {
+    const world = scenario([MAIN]);
+
+    await world.open().session.answerKeepingCache("write", "text");
+
+    expect(world.requests[0]?.jsonSchema).toBeNull();
+  });
+
+  test("asks the runner to deny the tool calls", async () => {
+    const world = scenario([MAIN]);
+
+    await world.open().session.answerKeepingCache("write", "text");
+
+    expect(world.requests[0]?.denyToolCalls).toBe(true);
+  });
+
+  test("is not a read-only launch", async () => {
+    const world = scenario([MAIN]);
+
+    await world.open().session.answerKeepingCache("write", "text");
+
+    expect(world.requests[0]?.readOnly).toBe(false);
+  });
+
+  test("continues the main session", async () => {
+    const world = scenario([MAIN, ANSWER]);
+    const { session } = world.open();
+    await session.work("implement", "build");
+
+    await session.answerKeepingCache("write", "text");
+
+    expect(world.requests[1]?.resumeSessionId).toBe("main-session");
+  });
+
+  test("chooses the model by the purpose it was given", async () => {
+    const world = scenario([MAIN]);
+
+    await world
+      .open({
+        ...DEFAULT_FACTORY_SETTINGS,
+        agentModel: "opus",
+        textModel: "opus",
+      })
+      .session.answerKeepingCache("write", "text");
+
+    expect(world.requests[0]?.model).toBe("opus");
+  });
+
+  test("labels the launch with the phase of the run", async () => {
+    const world = scenario([MAIN]);
+
+    await world.open().session.answerKeepingCache("write", "text");
+
+    expect(world.requests[0]?.launchLabel).toBe("implementing");
+  });
+
+  test("labels the launch with the name it was given", async () => {
+    const world = scenario([MAIN]);
+
+    await world.open().session.answerKeepingCache("write", "text", "replying");
+
+    expect(world.requests[0]?.launchLabel).toBe("replying");
+  });
+
+  test("replaces the cost of the session with the total that the launch reported", async () => {
+    const world = scenario([MAIN, ANSWER]);
+    const { session } = world.open();
+    await session.work("implement", "build");
+
+    await session.answerKeepingCache("write", "text");
+
+    expect(world.run().costUsd).toBe(1.5);
+  });
+
+  test("does not hand the last sentence to the stop that waits for input", async () => {
+    const world = scenario([MAIN]);
+
+    await world.open().session.answerKeepingCache("write", "text");
+
+    expect(world.completed).toEqual([]);
+  });
+
+  test("throws the failure of the run when the launch stopped at the budget", async () => {
+    const world = scenario([{ ...MAIN, stop: "budget_exceeded" }]);
+
+    const error = await caught(
+      world.open().session.answerKeepingCache("write", "text"),
+    );
+
+    expect(error).toMatchObject({ kind: "budget_exceeded" });
+  });
+});
+
+describe("keepsCache of createAgentSessions", () => {
+  const SAME = { ...DEFAULT_FACTORY_SETTINGS, agentModel: "sonnet" } as const;
+
+  test("is true when no model is chosen for either purpose", () => {
+    expect(scenario([]).open().session.keepsCache("text")).toBe(true);
+  });
+
+  test("is true when the text model is not overridden", () => {
+    expect(scenario([]).open(SAME).session.keepsCache("text")).toBe(true);
+  });
+
+  test("is true when the text model is the same as the base model", () => {
+    const settings = { ...SAME, textModel: "sonnet" } as const;
+
+    expect(scenario([]).open(settings).session.keepsCache("text")).toBe(true);
+  });
+
+  test("is false when the text model differs from the base model", () => {
+    const settings = { ...SAME, textModel: "haiku" } as const;
+
+    expect(scenario([]).open(settings).session.keepsCache("text")).toBe(false);
+  });
+
+  test("is true for the build purpose itself", () => {
+    const settings = { ...SAME, textModel: "haiku" } as const;
+
+    expect(scenario([]).open(settings).session.keepsCache("build")).toBe(true);
+  });
+
+  test("is false for a secondary session, whose previous launch read with other tools", () => {
+    const { secondarySession } = scenario([]).open();
+
+    expect(secondarySession("pre_review").keepsCache("review")).toBe(false);
+  });
+});
+
 describe("the launch record of createAgentSessions", () => {
   test("records the launch of the main session with the version", async () => {
     const world = scenario([{ ...MAIN, claudeCodeVersion: "2.1.348" }]);
