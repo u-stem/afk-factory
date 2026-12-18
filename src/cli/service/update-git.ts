@@ -1,4 +1,5 @@
 import { failure } from "@/cli/errors";
+import { shellWord } from "@/cli/lib/shell";
 import { toOneLine } from "@/cli/lib/text";
 import type { ServiceHost, ToolResult } from "@/cli/service/host";
 import { highestReleaseTag } from "@/cli/version";
@@ -57,19 +58,24 @@ function commitOf(result: ToolResult | undefined): string | undefined {
 /**
  * `origin` から、`main` とタグを取る。作業のフォルダと、ブランチは動かさない。
  *
+ * @param root チェックアウトの絶対パス。失敗の案内に、手で動かすコマンドとして出す。
  * @throws {CliError} 取れなかったとき。何も変わっていない。
  */
-export async function fetchRelease(git: Git): Promise<void> {
+export async function fetchRelease(git: Git, root: string): Promise<void> {
   const result = await git(
     ["fetch", "--tags", "origin", "main"],
     FETCH_TIMEOUT_MS,
   );
   if (result?.code !== 0) {
+    // git の標準エラーは捨てているので、理由は、手で動かして見てもらう。
     throw failure(
       "origin から最新の版を取得できませんでした。",
       [
         "ネットワークと、origin の認証（SSH の鍵など）を確かめてください。",
-        "何も変えていません。",
+        "理由は、次のコマンドを手で実行すると、見えます。",
+        `  git -C ${shellWord(root)} fetch --tags origin main`,
+        "パスフレーズや、初めて接続するホストの確認には、ここでは答えられません。手で実行して、答えてください。",
+        "チェックアウトとサービスは、変えていません。",
       ].join("\n"),
     );
   }

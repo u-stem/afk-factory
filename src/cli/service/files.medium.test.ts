@@ -734,3 +734,43 @@ describe("listDirectory", () => {
     expect(error).toBeInstanceOf(Error);
   });
 });
+
+describe("createExclusive", () => {
+  test("creates a file that does not exist, and says so", async () => {
+    const dir = await folder();
+
+    expect(
+      await createFiles().createExclusive(join(dir, "lock"), "1\n", 0o600),
+    ).toBe(true);
+  });
+
+  test("writes the text with the mode", async () => {
+    const dir = await folder();
+    await createFiles().createExclusive(join(dir, "lock"), "1\n", 0o600);
+
+    expect([
+      await readFile(join(dir, "lock"), "utf8"),
+      (await stat(join(dir, "lock"))).mode & 0o777,
+    ]).toEqual(["1\n", 0o600]);
+  });
+
+  test("says false and keeps the file that is there", async () => {
+    const dir = await folder();
+    await writeFile(join(dir, "lock"), "mine");
+
+    expect([
+      await createFiles().createExclusive(join(dir, "lock"), "other", 0o600),
+      await readFile(join(dir, "lock"), "utf8"),
+    ]).toEqual([false, "mine"]);
+  });
+
+  test("throws when the folder does not exist", async () => {
+    const dir = await folder();
+
+    expect(
+      await rejection(
+        createFiles().createExclusive(join(dir, "none", "lock"), "1", 0o600),
+      ),
+    ).toBeInstanceOf(Error);
+  });
+});

@@ -6,6 +6,9 @@ import type { ServiceHost } from "@/cli/service/host";
 // CI で、リリースの前に通すジョブの名前。`.github/workflows/ci.yml` の `check` と同じ。
 const CHECK_JOB = "check";
 
+// そのジョブを動かす、GitHub Actions の slug。ほかのアプリが、同じ名前のチェックを報告しても、受けない。
+const CHECK_APP = "github-actions";
+
 // gh が GitHub に問い合わせる時間の上限(ミリ秒)。
 const GH_TIMEOUT_MS = 30_000;
 
@@ -46,8 +49,13 @@ export function parseOrigin(url: string): Repository | undefined {
 }
 
 // `gh api` に、`--jq` で絞らせた答え。ジョブの名前と、結果だけである。
+// `app` は、そのチェックを報告したアプリの名前(slug)。GitHub Actions のものだけを受ける。
 const CheckRuns = z.array(
-  z.object({ name: z.string(), conclusion: z.string().nullable() }),
+  z.object({
+    name: z.string(),
+    conclusion: z.string().nullable(),
+    app: z.string().nullable(),
+  }),
 );
 
 /**
@@ -90,7 +98,7 @@ export async function verifyCheck(
       "github.com",
       path,
       "--jq",
-      "[.check_runs[] | {name: .name, conclusion: .conclusion}]",
+      "[.check_runs[] | {name: .name, conclusion: .conclusion, app: .app.slug}]",
     ],
     { env, timeoutMs: GH_TIMEOUT_MS },
   );
@@ -103,7 +111,9 @@ export async function verifyCheck(
   }
   const parsed = CheckRuns.safeParse(json);
   if (!parsed.success) return { kind: "unavailable" };
-  const checkRun = parsed.data.find((entry) => entry.name === CHECK_JOB);
+  const checkRun = parsed.data.find(
+    (entry) => entry.name === CHECK_JOB && entry.app === CHECK_APP,
+  );
   if (checkRun === undefined) {
     return { kind: "not-passed", reason: `${CHECK_JOB} の結果がありません` };
   }

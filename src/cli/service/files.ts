@@ -198,6 +198,21 @@ export function createFiles(options: FilesOptions = {}): ServiceFiles {
     async makeDir(path, mode) {
       await mkdir(path, { recursive: true, mode });
     },
+    async createExclusive(path, text, mode) {
+      try {
+        await writeFile(path, text, { mode, flag: "wx" });
+        return true;
+      } catch (error) {
+        if (
+          error instanceof Error &&
+          "code" in error &&
+          error.code === "EEXIST"
+        ) {
+          return false;
+        }
+        throw error;
+      }
+    },
     async remove(path) {
       await rm(path, { force: true });
     },

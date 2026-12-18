@@ -6,7 +6,6 @@ import { toOneLine } from "@/cli/lib/text";
 import type { ServiceBackend } from "@/cli/service/backend";
 import type { ServerAnswer, ServiceHost } from "@/cli/service/host";
 import {
-  ANSWER_WAIT_MS,
   backendOf,
   bunOf,
   type Definition,
@@ -24,6 +23,7 @@ import {
   waitForFactory,
   waitUntilUnloaded,
 } from "@/cli/service/service";
+import { guardSignals, type SignalGuard } from "@/cli/service/signal-guard";
 import { findTool } from "@/cli/service/tools";
 import {
   advanceTo,
@@ -40,6 +40,7 @@ import {
   readOriginUrl,
   rewindTo,
 } from "@/cli/service/update-git";
+import { takeUpdateLock } from "@/cli/service/update-lock";
 import {
   parseOrigin,
   type Repository,
@@ -57,24 +58,19 @@ import { highestReleaseTag } from "@/cli/version";
 const UPDATE_ANSWER_WAIT_MS = 120_000;
 
 // `mise install` と `bun install` の待ち時間の上限(ミリ秒)。道具や依存を、ネットワークから取ることがある。
+// 時間切れでは、孫のプロセスまで止める(`killGroup`)。戻す操作が、同じフォルダで、入れ直すため。
 const INSTALL_TIMEOUT_MS = 15 * 60_000;
 
-// 道具に、呼んだシェルから写す環境変数。
-// `claude` と `gh` は、利用者の名前(`USER`)がないと、キーチェーンのログインを読めない。
-// SSH の鍵を使う取得には、鍵の置き場(`SSH_AUTH_SOCK`)が要る。
-const SHELL_VARIABLES = [
-  "USER",
-  "LANG",
-  "TMPDIR",
-  "SHELL",
-  "SSH_AUTH_SOCK",
-  "XDG_CONFIG_HOME",
-  "XDG_CACHE_HOME",
-  "XDG_DATA_HOME",
+// git が、リポジトリを探すときの場所を決める変数。作業のフォルダは `-C` で決めるので、呼んだシェルのものは、渡さない。
+const GIT_LOCATION_VARIABLES = [
+  "GIT_DIR",
+  "GIT_WORK_TREE",
+  "GIT_INDEX_FILE",
+  "GIT_COMMON_DIR",
+  "GIT_OBJECT_DIRECTORY",
+  "GIT_NAMESPACE",
+  "GIT_PREFIX",
 ] as const;
-
-// gh にだけ、呼んだシェルから写す環境変数。ログインの場所と、トークンである。
-const GH_VARIABLES = ["GH_TOKEN", "GITHUB_TOKEN", "GH_CONFIG_DIR"] as const;
 
 // git が、利用者に問い合わせて待ち続けないようにする。標準入力も閉じている。
 const GIT_ENV = { GIT_TERMINAL_PROMPT: "0" } as const;
@@ -84,7 +80,7 @@ const GH_ENV = { GH_PROMPT_DISABLED: "1", NO_COLOR: "1" } as const;
 
 /** `update` のオプション。 */
 export type UpdateOptions = {
-  /** 何も変えず、新しい版があるかだけを伝えるか。 */
+  /** サービスとチェックアウトを変えず、新しい版があるかだけを伝えるか。 */
   readonly check: boolean;
   /** 実行が進行中でも、止めてよいか。 */
   readonly now: boolean;
@@ -114,22 +110,25 @@ type Choice =
   // 候補がない。
   | { readonly kind: "none" };
 
-// 呼んだシェルの環境から、道具に渡すものを作る。
+// 道具に渡す環境変数を作る。
+// `afkctl update` は、利用者のシェルで動き、手で更新するときと同じ道具を動かす。
+// そのため、シェルの環境をすべて渡す(`MISE_*`、トークン、プロキシ、`SSL_CERT_FILE` など)。
+// `resolveBun` も、シェルの環境で `mise which bun` を動かす。インストールと探す側が、食い違わないためである。
+// `without` の変数だけは、渡さない。`extra` は、シェルの値に勝つ。
 function toolEnv(
   host: ServiceHost,
   path: string,
-  names: readonly string[],
   extra: Readonly<Record<string, string>>,
+  without: readonly string[] = [],
 ): Record<string, string> {
   const env: Record<string, string> = { PATH: path, HOME: host.home };
-  for (const name of [...SHELL_VARIABLES, ...names]) {
-    const value = host.env[name];
-    if (value !== undefined && value !== "") env[name] = value;
+  for (const [name, value] of Object.entries(host.env)) {
+    if (value !== undefined && !without.includes(name)) env[name] = value;
   }
   return { ...env, ...extra };
 }
 
-// PATH から、道具を探す。見つからなければ、何も変えずに断る。
+// PATH から、道具を探す。見つからなければ、チェックアウトとサービスを変えずに断る。
 async function requireTool(
   host: ServiceHost,
   path: string,
@@ -139,7 +138,7 @@ async function requireTool(
   if (tool === undefined) {
     throw failure(
       `${name} が PATH に見つかりません。`,
-      "更新は、これを PATH から探して動かします。何も変えていません。",
+      "更新は、これを PATH から探して動かします。チェックアウトとサービスは、変えていません。",
     );
   }
   return tool;
@@ -244,7 +243,7 @@ async function checkReason(
       "gh が動くか、GitHub にログインしているかを、確かめてください。",
       "  gh auth status",
       "ネットワークにつながっているかも、確かめてください。",
-      "何も変えていません。",
+      "チェックアウトとサービスは、変えていません。",
     ].join("\n"),
   );
 }
@@ -352,6 +351,7 @@ async function installDependencies(
     env,
     cwd: root,
     timeoutMs: INSTALL_TIMEOUT_MS,
+    killGroup: true,
   });
   if (installed?.code !== 0) {
     throw failure(
@@ -362,7 +362,7 @@ async function installDependencies(
   const bun = await bunOf(host, root);
   const dependencies = await host.runTool(
     [bun, "install", "--frozen-lockfile"],
-    { env, cwd: root, timeoutMs: INSTALL_TIMEOUT_MS },
+    { env, cwd: root, timeoutMs: INSTALL_TIMEOUT_MS, killGroup: true },
   );
   if (dependencies?.code !== 0) {
     throw failure(
@@ -373,18 +373,19 @@ async function installDependencies(
   return bun;
 }
 
-// 読み込まれていれば外して、消えるのを待つ。失敗しても、投げない。
-async function stopQuietly(
+// サービスを止める(無効にして、外す)。次の `afkctl service start` まで、ログインしても、起きない。
+// 外す操作だけでは、ログインのたびに launchd が起こすため。
+// 本当に外れたかを返す。失敗しても、投げない。
+async function stopForGood(
   host: ServiceHost,
   backend: ServiceBackend,
-): Promise<void> {
+): Promise<boolean> {
   try {
-    if ((await backend.inspect()).loaded) {
-      await backend.unload();
-      await waitUntilUnloaded(host, backend);
-    }
+    await backend.stop();
+    await waitUntilUnloaded(host, backend);
+    return true;
   } catch {
-    // 止められなかったことは、呼んだ側が伝える。
+    return false;
   }
 }
 
@@ -398,13 +399,26 @@ type UpdateRun = {
   readonly env: Readonly<Record<string, string>>;
   readonly head: Head;
   readonly release: Release;
-  /** 更新の前に、サービスが動いている(かもしれない)状態だったか。止まっていたものは、起こさない。 */
-  readonly wasRunning: boolean;
+  /**
+   * 更新の前に、サービスが読み込まれていたか。
+   * 読み込まれていないのは、`afkctl service stop` で止めたものなので、更新しても、起こさない。
+   * 読み込まれていれば、動いていなくても(起動に失敗し続けていても)、更新の後に起こす。
+   */
+  readonly wasLoaded: boolean;
+  /** シグナルの見張り。更新の間、`afkctl` が半端なまま終わらないようにする。 */
+  readonly guard: SignalGuard;
   /** 更新の前に、サービスの DB のファイルがあったか。 */
   readonly databaseExisted: boolean;
   readonly backupsFolder: string;
   readonly backupsBefore: readonly string[];
 };
+
+// シグナルを受けていたら、続きをやめる。投げた失敗は、元の版に戻す道に入る。
+function stopIfInterrupted(run: UpdateRun): void {
+  if (run.guard.interrupted()) {
+    throw failure("中断の合図を受けたので、更新を止めました。");
+  }
+}
 
 // 更新の本体のうち、止めた後にする部分。
 async function swapAndStart(run: UpdateRun, progress: Progress): Promise<void> {
@@ -416,10 +430,13 @@ async function swapAndStart(run: UpdateRun, progress: Progress): Promise<void> {
   say.line(
     `チェックアウトを進めます: ${versionText(release.tag, release.commit)}`,
   );
+  stopIfInterrupted(run);
   progress.swapped = true;
   await advanceTo(git, head, release.commit);
+  stopIfInterrupted(run);
   say.line("道具と依存を入れます（mise install、bun install）…");
   const bun = await installDependencies(host, mise, root, env);
+  stopIfInterrupted(run);
   const [current, ...rest] = definition.installed.programArguments;
   if (bun !== current) {
     // Bun の版が変わったので、定義の Bun のパスだけを書き換える。ほかは、そのままにする。
@@ -432,8 +449,9 @@ async function swapAndStart(run: UpdateRun, progress: Progress): Promise<void> {
     await host.files.writeText(backend.unitPath, text, 0o600);
     say.line(`定義の Bun を書き換えました: ${toOneLine(bun)}`);
   }
-  // 止まっていたサービスは、起こさない。止めたままにしたのは、利用者の判断かもしれないため。
-  if (!run.wasRunning) return;
+  // 読み込まれていなかったサービスは、起こさない。`afkctl service stop` で止めたのは、利用者の判断のため。
+  if (!run.wasLoaded) return;
+  stopIfInterrupted(run);
   progress.started = true;
   await backend.start();
   say.line(
@@ -454,12 +472,17 @@ async function swapAndStart(run: UpdateRun, progress: Progress): Promise<void> {
   }
 }
 
-// 元の版に戻して、起こし直す。元は止まっていたなら、止めたままにする。
+// 元の版に戻して、起こし直す。元は読み込まれていなかったなら、止めたままにする。
 async function rollBack(run: UpdateRun, progress: Progress): Promise<void> {
   const { deps, backend, definition, root, git, mise, env, head } = run;
   const { host, say } = deps;
   say.line(`元の版に戻します: ${versionText(head.tag, head.commit)}`);
-  await stopQuietly(host, backend);
+  // 動いているサーバーの下で、チェックアウトを動かさない。外れたと確かめられなければ、何も動かさない。
+  if (run.wasLoaded && !(await stopForGood(host, backend))) {
+    throw failure(
+      "サービスを止められなかったので、チェックアウトを動かしていません。",
+    );
+  }
   if (progress.swapped) {
     await rewindTo(git, head);
     await installDependencies(host, mise, root, env);
@@ -467,11 +490,22 @@ async function rollBack(run: UpdateRun, progress: Progress): Promise<void> {
   if (progress.rewritten) {
     await host.files.writeText(backend.unitPath, definition.text, 0o600);
   }
-  if (!run.wasRunning) return;
+  if (!run.wasLoaded) return;
   await backend.start();
-  const answer = await waitForFactory(host, definition.port, ANSWER_WAIT_MS);
+  // 起こす前と同じ長さだけ待つ。起動の途中の元のサーバーを、止めてしまわないため。
+  const answer = await waitForFactory(
+    host,
+    definition.port,
+    UPDATE_ANSWER_WAIT_MS,
+  );
   if (answer === undefined) {
     throw failure("元の版のサーバーが、時間内に答えませんでした。");
+  }
+  // 版を知らせない古いサーバーは、確かめられないので、答えたことだけで足りるとする。
+  if (answer.commit !== undefined && !sameCommit(answer.commit, head.commit)) {
+    throw failure(
+      `元の版のサーバーが、違う版を名乗っています。元の版: ${versionText(head.tag, head.commit)}、サーバー: ${serverText(answer)}`,
+    );
   }
 }
 
@@ -487,7 +521,7 @@ function manualSteps(run: UpdateRun, progress: Progress): string[] {
     ...(progress.rewritten
       ? ["  afkctl service install（定義の Bun のパスを、書き直す）"]
       : []),
-    ...(run.wasRunning ? ["  afkctl service start"] : []),
+    ...(run.wasLoaded ? ["  afkctl service start"] : []),
   ];
 }
 
@@ -564,12 +598,14 @@ async function recover(
   const message = `更新に失敗しました: ${reasonOf(error)}`;
   const evidence = progress.started ? await migrationEvidence(run) : undefined;
   if (evidence !== undefined) {
-    await stopQuietly(host, backend);
+    const stopped = await stopForGood(host, backend);
     throw failure(
       message,
       [
         ...evidence,
-        "サービスは、止めたままです。",
+        stopped
+          ? "サービスは、止めたままです。"
+          : "サービスを止められませんでした。afkctl service stop で、止めてください。",
         `元の版に戻すときは、${join(root, "docs/guide/data.md")} の「戻す」と、${join(root, "docs/guide/upgrading.md")} の「古い版に戻すとき」に従ってください。`,
         "原因を直して、新しい版のまま起こすときは、afkctl service start を実行してください。",
       ].join("\n"),
@@ -578,12 +614,14 @@ async function recover(
   try {
     await rollBack(run, progress);
   } catch (rollbackError) {
-    await stopQuietly(host, backend);
+    const stopped = !run.wasLoaded || (await stopForGood(host, backend));
     throw failure(
       message,
       [
         `元の版に戻す操作も、失敗しました: ${reasonOf(rollbackError)}`,
-        "サービスは、止めたままです。手で戻すときは、次を実行してください。",
+        stopped
+          ? "サービスは、止めたままです。手で戻すときは、次を実行してください。"
+          : "サービスを止められませんでした。先に afkctl service stop で止めてから、手で戻してください。",
         ...manualSteps(run, progress),
       ].join("\n"),
     );
@@ -592,18 +630,22 @@ async function recover(
     message,
     [
       `元の版 ${versionText(head.tag, head.commit)} に戻しました。`,
-      run.wasRunning
+      run.wasLoaded
         ? "サービスは、元の版で動いています。"
-        : "サービスは、止めたままです。更新の前から、止まっていました。",
+        : "サービスは、止めたままです。更新の前から、読み込まれていませんでした。",
     ].join("\n"),
   );
 }
 
 // 止める前の確かめと、止めてからの更新。
-async function performUpdate(
+async function runUpdate(
   run: Omit<
     UpdateRun,
-    "wasRunning" | "databaseExisted" | "backupsFolder" | "backupsBefore"
+    | "wasLoaded"
+    | "guard"
+    | "databaseExisted"
+    | "backupsFolder"
+    | "backupsBefore"
   >,
   now: boolean,
 ): Promise<void> {
@@ -615,7 +657,7 @@ async function performUpdate(
       "チェックアウトに、コミットしていない変更があります。",
       [
         `チェックアウト: ${toOneLine(run.root)}`,
-        "変更をコミットするか、片付けてから、もう一度実行してください。何も変えていません。",
+        "変更をコミットするか、片付けてから、もう一度実行してください。チェックアウトとサービスは、変えていません。",
       ].join("\n"),
     );
   }
@@ -625,10 +667,11 @@ async function performUpdate(
       [
         `チェックアウト: ${toOneLine(run.root)}`,
         "更新は、先へ進めるだけです。ローカルのコミットは、別のブランチに移すなどして、片付けてください。",
-        "何も変えていません。",
+        "チェックアウトとサービスは、変えていません。",
       ].join("\n"),
     );
   }
+  // 動いているものを守る確かめ(DB、実行の進行中)は、動いているかもしれないサービスにだけ要る。
   const own = mayRun(state) ? state : undefined;
   await refuseWhileDataHeld(host, definition.database, own);
   if (own === undefined) await refuseWhilePortHeld(host, definition.port);
@@ -639,14 +682,11 @@ async function performUpdate(
       "DB の退避のフォルダを読めませんでした。",
       [
         `フォルダ: ${toOneLine(backupsFolder)}`,
-        "権限を確かめてください。何も変えていません。",
+        "権限を確かめてください。チェックアウトとサービスは、変えていません。",
       ].join("\n"),
     );
   }
   const databaseExisted = await host.files.isFile(definition.database);
-  say.line(
-    `更新します: ${versionText(head.tag, head.commit)} → ${versionText(release.tag, release.commit)}`,
-  );
   // 止めるまで、新しい作業を始めないよう、サーバーに頼む。何も動いていなくても頼む。
   const hold =
     own === undefined
@@ -659,44 +699,73 @@ async function performUpdate(
           now,
           true,
         );
-  await releasingOnFailure(hold, async () => {
-    if (state.loaded) {
-      await backend.unload();
-      await waitUntilUnloaded(host, backend);
-    }
-  });
-  const full: UpdateRun = {
-    ...run,
-    wasRunning: own !== undefined,
-    databaseExisted,
-    backupsFolder,
-    backupsBefore,
-  };
-  const progress: Progress = {
-    swapped: false,
-    rewritten: false,
-    started: false,
-  };
-  try {
-    await swapAndStart(full, progress);
-  } catch (error) {
-    await recover(full, progress, error);
-  }
   say.line(
-    `更新しました: ${versionText(head.tag, head.commit)} → ${versionText(release.tag, release.commit)}`,
+    `更新します: ${versionText(head.tag, head.commit)} → ${versionText(release.tag, release.commit)}`,
   );
-  if (!full.wasRunning) {
+  // 外してから、起こし直しか、元に戻すまでの間に、`afkctl` が終わると、半端な状態が残る。その間は、シグナルで終わらない。
+  const guard = guardSignals(() =>
+    say.note(
+      "中断の合図を受けました。サービスを安全な状態にするまで、続けます。",
+    ),
+  );
+  try {
+    await releasingOnFailure(hold, async () => {
+      if (state.loaded) {
+        await backend.unload();
+        await waitUntilUnloaded(host, backend);
+      }
+    });
+    const full: UpdateRun = {
+      ...run,
+      wasLoaded: state.loaded,
+      guard,
+      databaseExisted,
+      backupsFolder,
+      backupsBefore,
+    };
+    const progress: Progress = {
+      swapped: false,
+      rewritten: false,
+      started: false,
+    };
+    try {
+      await swapAndStart(full, progress);
+    } catch (error) {
+      await recover(full, progress, error);
+    }
     say.line(
-      "サービスは止まっていたので、起こしていません。afkctl service start で起こすと、新しい版で動きます。",
+      `更新しました: ${versionText(head.tag, head.commit)} → ${versionText(release.tag, release.commit)}`,
     );
-    say.line("起こしていないので、サーバーの版の確認は、していません。");
-    return;
+    if (!full.wasLoaded) {
+      say.line(
+        "サービスは読み込まれていなかった（afkctl service stop で止めたものなど）ので、起こしていません。afkctl service start で起こすと、新しい版で動きます。",
+      );
+      say.line("起こしていないので、サーバーの版の確認は、していません。");
+      return;
+    }
+    const after = (await readBackups(host, backupsFolder)) ?? [];
+    for (const name of after.filter(
+      (entry) => !backupsBefore.includes(entry),
+    )) {
+      say.line(
+        `DB のマイグレーションを当てました。当てる前の DB: ${toOneLine(join(backupsFolder, name))}`,
+      );
+    }
+  } finally {
+    guard.release();
   }
-  const after = (await readBackups(host, backupsFolder)) ?? [];
-  for (const name of after.filter((entry) => !backupsBefore.includes(entry))) {
-    say.line(
-      `DB のマイグレーションを当てました。当てる前の DB: ${toOneLine(join(backupsFolder, name))}`,
-    );
+}
+
+// 鍵を取って、更新する。同時に、2つの更新が進まないようにする。
+async function performUpdate(
+  run: Parameters<typeof runUpdate>[0],
+  now: boolean,
+): Promise<void> {
+  const release = await takeUpdateLock(run.deps.host, run.backend);
+  try {
+    await runUpdate(run, now);
+  } finally {
+    await release();
   }
 }
 
@@ -705,13 +774,14 @@ async function performUpdate(
  *
  * 更新先は、`origin` の `main` に含まれ、CI の `check` が成功した、いちばん新しいリリースのタグである。
  * 更新の対象は、サービスの定義の作業のフォルダである。`afkctl` を動かしているチェックアウトとは限らない。
- * まず `origin` から取る。取れなければ、何も変えずに断る。
- * `check` なら、版を伝えるだけで終わる。止めることも、チェックアウトを動かすこともない。
+ * まず `origin` から取る。取れなければ、チェックアウトとサービスを変えずに断る。
+ * `check` なら、版を伝えるだけで終わる。サービスを止めることも、チェックアウトを動かすこともない(取得は、する)。
  *
  * 更新は、次の順に進む。
+ * 0. 鍵を取る。ほかの更新が動いていれば、断る
  * 1. チェックアウトが、きれいで、先へ進めるだけで済み、DB を使うサーバーがほかにいないことを確かめる
  * 2. 実行が進行中なら、`now` がなければ断る。サーバーに新しい作業の開始を止めてもらい、動いている処理が終わるのを待つ
- * 3. サービスを外し、ログを退避する。止まっていたサービスは、外すだけで、最後まで起こさない
+ * 3. サービスを外し、ログを退避する。読み込まれていなかったサービスは、外す操作も、起こす操作もしない
  * 4. チェックアウトを進め、`mise install` と `bun install --frozen-lockfile` を実行する。Bun のパスが変われば、定義だけ書き換える
  * 5. サービスを起こし、サーバーが更新先の版を名乗るまで待つ
  *
@@ -719,7 +789,9 @@ async function performUpdate(
  * 起こそうとする前なら、チェックアウトと定義を元に戻して、元の版で起こす。
  * 起こそうとした後で、マイグレーションが始まったかもしれないとき(DB の退避が増えた、
  * または、DB がなかったところに新しい版がマイグレーションを足した)は、戻さず、止めたままにして、手順を示す。
- * 止まっていたサービスは、起こさないので、失敗しても、コードと依存と定義を戻すだけである。
+ * 読み込まれていなかったサービスは、起こさないので、失敗しても、コードと依存と定義を戻すだけである。
+ * 更新は、鍵のファイルで、同時に1つしか進まない。外してから終わるまでは、シグナルでは終わらず、区切りで更新をやめて、元に戻す。
+ * 止めたままにするときは、無効にして外す(`stop`)。ログインでも、自分では起動しない。
  *
  * @param deps 環境と、出力の先。
  * @param options `check` は確かめるだけか。`now` は、実行が進行中でも止めてよいか。
@@ -736,19 +808,21 @@ export async function updateService(
   const path = host.env["PATH"] ?? "";
   const gitPath = await requireTool(host, path, "git");
   const ghPath = await requireTool(host, path, "gh");
-  const env = toolEnv(host, path, [], {});
-  const git = createGit(host.runTool, gitPath, root, {
-    ...env,
-    ...GIT_ENV,
-  });
+  const env = toolEnv(host, path, {});
+  const git = createGit(
+    host.runTool,
+    gitPath,
+    root,
+    toolEnv(host, path, GIT_ENV, GIT_LOCATION_VARIABLES),
+  );
   say.line("origin から、最新のリリースを取得します…");
-  await fetchRelease(git);
+  await fetchRelease(git, root);
   const head = await readHead(git);
   const skipped: Skipped[] = [];
   const choice = await chooseRelease(
     deps,
     git,
-    { path: ghPath, env: toolEnv(host, path, GH_VARIABLES, GH_ENV) },
+    { path: ghPath, env: toolEnv(host, path, GH_ENV) },
     head,
     skipped,
   );

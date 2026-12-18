@@ -8,6 +8,12 @@ import { runUpdate, sha, short } from "@/cli/service/update.test-support";
 
 const BOOTOUT = `bootout ${TARGET}`;
 
+const SHELL_ENV = {
+  PATH: "/Users/example/bin:/usr/bin:/bin",
+  HOME: "/Users/example",
+  USER: "example",
+};
+
 describe("choosing the release to update to", () => {
   test("fetches main and the tags from origin first", async () => {
     const run = runUpdate({}, { check: true });
@@ -16,6 +22,48 @@ describe("choosing the release to update to", () => {
     expect(run.world.calls[0]).toBe(
       "/Users/example/bin/git -C /Users/example/afk-factory fetch --tags origin main",
     );
+  });
+
+  test("shows the command to run by hand when the fetch fails", async () => {
+    const run = runUpdate({ fetchFails: true });
+
+    expect((await refusalOf(run.result)).hint).toContain(
+      "  git -C /Users/example/afk-factory fetch --tags origin main",
+    );
+  });
+
+  test("says that a passphrase cannot be answered when the fetch fails", async () => {
+    const run = runUpdate({ fetchFails: true });
+
+    expect((await refusalOf(run.result)).hint).toContain(
+      "パスフレーズや、初めて接続するホストの確認には、ここでは答えられません。",
+    );
+  });
+
+  test("says that the checkout and the service are unchanged when the fetch fails", async () => {
+    const run = runUpdate({ fetchFails: true });
+
+    expect((await refusalOf(run.result)).hint).toContain(
+      "チェックアウトとサービスは、変えていません。",
+    );
+  });
+
+  test("skips a check that another app reported", async () => {
+    const run = runUpdate({ checkApp: "some-other-app" }, { check: true });
+    await run.result;
+
+    expect(run.notes).toEqual([
+      "v1.1.0 は飛ばしました: check の結果がありません",
+    ]);
+  });
+
+  test("skips a check that no app reported", async () => {
+    const run = runUpdate({ checkApp: null }, { check: true });
+    await run.result;
+
+    expect(run.notes).toEqual([
+      "v1.1.0 は飛ばしました: check の結果がありません",
+    ]);
   });
 
   test("refuses when the fetch fails", async () => {
@@ -178,7 +226,7 @@ describe("choosing the release to update to", () => {
     expect(
       run.world.calls.find((call) => call.includes("/Users/example/bin/gh")),
     ).toBe(
-      `/Users/example/bin/gh api --hostname github.com repos/example-owner/example-repo/commits/${"02".repeat(20)}/check-runs?filter=latest&per_page=100 --jq [.check_runs[] | {name: .name, conclusion: .conclusion}]`,
+      `/Users/example/bin/gh api --hostname github.com repos/example-owner/example-repo/commits/${"02".repeat(20)}/check-runs?filter=latest&per_page=100 --jq [.check_runs[] | {name: .name, conclusion: .conclusion, app: .app.slug}]`,
     );
   });
 
@@ -261,11 +309,46 @@ describe("choosing the release to update to", () => {
     await run.result;
 
     expect(run.world.toolCalls[0]?.env).toEqual({
-      PATH: "/Users/example/bin:/usr/bin:/bin",
-      HOME: "/Users/example",
-      USER: "example",
+      ...SHELL_ENV,
       GIT_TERMINAL_PROMPT: "0",
     });
+  });
+
+  test("passes the whole environment of the shell to gh, with its own settings", async () => {
+    const run = runUpdate(
+      { fakeOptions: { env: { ...SHELL_ENV, GH_TOKEN: "token" } } },
+      { check: true },
+    );
+    await run.result;
+
+    expect(
+      run.world.toolCalls.find((call) => call.command[0]?.endsWith("/gh"))?.env,
+    ).toEqual({
+      ...SHELL_ENV,
+      GH_TOKEN: "token",
+      GH_PROMPT_DISABLED: "1",
+      NO_COLOR: "1",
+    });
+  });
+
+  test("keeps GIT_DIR of the shell away from git", async () => {
+    const run = runUpdate(
+      { fakeOptions: { env: { ...SHELL_ENV, GIT_DIR: "/elsewhere" } } },
+      { check: true },
+    );
+    await run.result;
+
+    expect(run.world.toolCalls[0]?.env["GIT_DIR"]).toBeUndefined();
+  });
+
+  test("lets the settings of update win over the shell", async () => {
+    const run = runUpdate(
+      { fakeOptions: { env: { ...SHELL_ENV, GIT_TERMINAL_PROMPT: "1" } } },
+      { check: true },
+    );
+    await run.result;
+
+    expect(run.world.toolCalls[0]?.env["GIT_TERMINAL_PROMPT"]).toBe("0");
   });
 
   test("refuses when there is no PATH at all", async () => {

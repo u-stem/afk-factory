@@ -18,6 +18,15 @@ export type ServiceFiles = {
   ) => Promise<void>;
   /** フォルダを、親ごと作る。あれば何もしない。 */
   readonly makeDir: (path: string, mode: number) => Promise<void>;
+  /**
+   * ファイルを、なければ作って書く。すでにあれば、何も書かずに false を返す。
+   * 確かめる処理と作る処理を分けない。ほかのプロセスとの、排他に使う。
+   */
+  readonly createExclusive: (
+    path: string,
+    text: string,
+    mode: number,
+  ) => Promise<boolean>;
   /** ファイルを消す。なければ何もしない。 */
   readonly remove: (path: string) => Promise<void>;
   /** 名前を変える。行き先にファイルがあれば、置き換える。 */
@@ -135,6 +144,10 @@ export type ServiceHost = {
   readonly home: string;
   /** このユーザーの uid。持たない環境では undefined。 */
   readonly uid: number | undefined;
+  /** この `afkctl` のプロセスの pid。ほかのプロセスとの排他で、持ち主として書く。 */
+  readonly pid: number;
+  /** その pid のプロセスが、生きているか。 */
+  readonly isProcessAlive: (pid: number) => Promise<boolean>;
   /** サービスを動かす仕組み。対応しない環境では undefined。 */
   readonly backend: ServiceBackend | undefined;
   readonly files: ServiceFiles;
@@ -168,6 +181,11 @@ export type ServiceHost = {
       readonly timeoutMs: number;
       /** 作業のフォルダの絶対パス。 */
       readonly cwd?: string;
+      /**
+       * 道具を、自分のプロセスグループで動かして、時間切れのときは、孫のプロセスまで止める。
+       * 端末の Ctrl-C は、道具には届かなくなる。
+       */
+      readonly killGroup?: boolean;
     },
   ) => Promise<ToolResult | undefined>;
   /** ミリ秒、待つ。`signal` が止まったら、すぐに終わる。 */

@@ -98,7 +98,7 @@ describe("fetchRelease", () => {
     const { git, release } = await repositories();
     release("v1.1.0");
 
-    await fetchRelease(git);
+    await fetchRelease(git, "/clone");
 
     expect(await listTags(git)).toEqual(["v1.0.0", "v1.1.0"]);
   });
@@ -107,7 +107,7 @@ describe("fetchRelease", () => {
     const { git, release, clone, home } = await repositories();
     const tip = release("v1.1.0");
 
-    await fetchRelease(git);
+    await fetchRelease(git, "/clone");
 
     expect([
       sync(clone, home, "rev-parse", "refs/remotes/origin/main"),
@@ -119,8 +119,8 @@ describe("fetchRelease", () => {
     const { git, origin } = await repositories();
     await rm(origin, { recursive: true, force: true });
 
-    expect((await refusalOf(fetchRelease(git))).message).toBe(
-      "origin から最新の版を取得できませんでした。",
+    expect((await refusalOf(fetchRelease(git, "/clone"))).hint).toContain(
+      "  git -C /clone fetch --tags origin main",
     );
   });
 });
@@ -219,7 +219,7 @@ describe("isAncestor", () => {
   test("is true for an older commit", async () => {
     const { git, release } = await repositories();
     release("v1.1.0");
-    await fetchRelease(git);
+    await fetchRelease(git, "/clone");
 
     expect(
       await isAncestor(
@@ -240,7 +240,7 @@ describe("isAncestor", () => {
   test("is false for a newer commit", async () => {
     const { git, release } = await repositories();
     release("v1.1.0");
-    await fetchRelease(git);
+    await fetchRelease(git, "/clone");
 
     expect(
       await isAncestor(
@@ -264,7 +264,7 @@ describe("moving the checkout", () => {
   test("fast-forwards a branch to the commit", async () => {
     const { git, release, clone, home } = await repositories();
     const tip = release("v1.1.0");
-    await fetchRelease(git);
+    await fetchRelease(git, "/clone");
 
     await advanceTo(git, await readHead(git), tip);
 
@@ -274,7 +274,7 @@ describe("moving the checkout", () => {
   test("keeps the branch when it fast-forwards", async () => {
     const { git, release, clone, home } = await repositories();
     const tip = release("v1.1.0");
-    await fetchRelease(git);
+    await fetchRelease(git, "/clone");
 
     await advanceTo(git, await readHead(git), tip);
 
@@ -284,7 +284,7 @@ describe("moving the checkout", () => {
   test("keeps a detached head detached", async () => {
     const { git, release, clone, home } = await repositories();
     const tip = release("v1.1.0");
-    await fetchRelease(git);
+    await fetchRelease(git, "/clone");
     sync(clone, home, "checkout", "--quiet", "--detach");
 
     await advanceTo(git, await readHead(git), tip);
@@ -301,7 +301,7 @@ describe("moving the checkout", () => {
   test("refuses to merge when the branch has diverged", async () => {
     const { git, release, clone, home } = await repositories();
     const tip = release("v1.1.0");
-    await fetchRelease(git);
+    await fetchRelease(git, "/clone");
     sync(clone, home, "commit", "--quiet", "--allow-empty", "-m", "local");
 
     expect(
@@ -313,7 +313,7 @@ describe("moving the checkout", () => {
     const { git, release, clone, home } = await repositories();
     const before = await readHead(git);
     const tip = release("v1.1.0");
-    await fetchRelease(git);
+    await fetchRelease(git, "/clone");
     await advanceTo(git, before, tip);
 
     await rewindTo(git, before);
@@ -325,7 +325,7 @@ describe("moving the checkout", () => {
     const { git, release, clone } = await repositories();
     const before = await readHead(git);
     const tip = release("v1.1.0");
-    await fetchRelease(git);
+    await fetchRelease(git, "/clone");
     await advanceTo(git, before, tip);
     await writeFile(join(clone, "scratch.txt"), "x");
 
@@ -339,7 +339,7 @@ describe("moving the checkout", () => {
     sync(clone, home, "checkout", "--quiet", "--detach");
     const before = await readHead(git);
     const tip = release("v1.1.0");
-    await fetchRelease(git);
+    await fetchRelease(git, "/clone");
     await advanceTo(git, before, tip);
 
     await rewindTo(git, before);
@@ -384,7 +384,7 @@ describe("hasAddedFiles", () => {
     const from = sync(clone, home, "rev-parse", "HEAD");
     const to = await commitFile(work, home, "db/migrations/0001.sql", "x");
     sync(work, home, "push", "--quiet", "origin", "main");
-    await fetchRelease(git);
+    await fetchRelease(git, "/clone");
 
     expect(await hasAddedFiles(git, from, to, "db/migrations")).toBe(true);
   });
@@ -394,7 +394,7 @@ describe("hasAddedFiles", () => {
     const from = sync(clone, home, "rev-parse", "HEAD");
     const to = await commitFile(work, home, "other/a.txt", "x");
     sync(work, home, "push", "--quiet", "origin", "main");
-    await fetchRelease(git);
+    await fetchRelease(git, "/clone");
 
     expect(await hasAddedFiles(git, from, to, "db/migrations")).toBe(false);
   });
@@ -404,7 +404,7 @@ describe("hasAddedFiles", () => {
     const mid = await commitFile(work, home, "db/migrations/0001.sql", "x");
     const to = await commitFile(work, home, "db/migrations/0001.sql", "y");
     sync(work, home, "push", "--quiet", "origin", "main");
-    await fetchRelease(git);
+    await fetchRelease(git, "/clone");
     sync(clone, home, "merge", "--quiet", "--ff-only", "origin/main");
 
     expect(await hasAddedFiles(git, mid, to, "db/migrations")).toBe(false);

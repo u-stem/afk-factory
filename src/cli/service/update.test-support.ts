@@ -37,6 +37,9 @@ export const NEW_BUN = "/Users/example/.mise/installs/bun/2/bin/bun";
 /** 偽のサービスが使う、DB の退避のフォルダ。 */
 export const BACKUPS = `${HOME}/.local/share/afk-factory/backups`;
 
+/** 更新の鍵のファイル。 */
+export const LOCK = `${HOME}/Library/Logs/afk-factory/update.lock`;
+
 /** 偽のサービスが使う DB。 */
 export const DATABASE = `${HOME}/.local/share/afk-factory/afk-factory.db`;
 
@@ -59,6 +62,8 @@ export type WorldOptions = {
   readonly dirty?: boolean;
   /** 取得を失敗させるか。 */
   readonly fetchFails?: boolean;
+  /** `check` のチェックを報告したアプリの slug。null なら、アプリがない。既定は GitHub Actions。 */
+  readonly checkApp?: string | null;
   /** `gh` の答え。`ok` は、結果を返す。 */
   readonly gh?: "ok" | "fails" | "garbled" | "unlisted";
   /** `origin` の URL。 */
@@ -79,6 +84,8 @@ export type WorldOptions = {
   readonly migrationsAdded?: boolean;
   /** `git diff` を失敗させるか。 */
   readonly diffFails?: boolean;
+  /** `mise install` の途中で、Ctrl-C(SIGINT)を受けたことにするか。 */
+  readonly signalOnMise?: boolean;
   /** `mise install` が、`CliError` でない例外を投げるか。 */
   readonly miseThrows?: boolean;
 };
@@ -94,6 +101,10 @@ export type UpdateFakeOptions = WorldOptions & {
   }) => ServerAnswer;
   /** 新しい版を起こしたときに、DB の退避が増えるか。 */
   readonly backupOnNewStart?: boolean;
+  /** 更新の鍵のファイルの中身。なければ、鍵はない。 */
+  readonly lock?: string;
+  /** 鍵を作れず、消せもしない(ほかが作り直し続ける)状態にするか。 */
+  readonly lockStuck?: boolean;
   /** 更新の前に、DB のファイルがないか。 */
   readonly noDatabase?: boolean;
   /** `drizzle.config.ts` の状態。既定は、マイグレーションのフォルダを書いたもの。 */
@@ -125,11 +136,14 @@ export type UpdateFakeOptions = WorldOptions & {
 const DEFAULT_TAGS = { "v1.0.0": 1, "v1.1.0": 2 } as const;
 
 /** 偽の GitHub の、コミットごとの `check` の結果から、`gh api` の出力を作る。 */
-function checkRunsOf(conclusion: string | null | undefined): string {
+function checkRunsOf(
+  conclusion: string | null | undefined,
+  app: string | null,
+): string {
   if (conclusion === undefined) return "[]";
   return JSON.stringify([
-    { name: "lint", conclusion: "success" },
-    { name: "check", conclusion },
+    { name: "lint", conclusion: "success", app: "github-actions" },
+    { name: "check", conclusion, app },
   ]);
 }
 
@@ -167,6 +181,7 @@ function createWorld(options: WorldOptions) {
     readonly command: readonly string[];
     readonly env: Readonly<Record<string, string>>;
     readonly cwd: string | undefined;
+    readonly killGroup: boolean | undefined;
   }[] = [];
 
   const isAncestor = (ancestor: string, descendant: string): boolean => {
@@ -252,7 +267,12 @@ function createWorld(options: WorldOptions) {
       ([key]) => sha(Number(key)) === commit,
     );
     if (options.gh === "unlisted") return ok(JSON.stringify({ oops: 1 }));
-    return ok(checkRunsOf(entry === undefined ? undefined : entry[1]));
+    return ok(
+      checkRunsOf(
+        entry === undefined ? undefined : entry[1],
+        "checkApp" in options ? (options.checkApp ?? null) : "github-actions",
+      ),
+    );
   };
 
   const run: ServiceHost["runTool"] = async (command, toolOptions) => {
@@ -263,12 +283,14 @@ function createWorld(options: WorldOptions) {
       command,
       env: toolOptions.env,
       cwd: toolOptions.cwd,
+      killGroup: toolOptions.killGroup,
     });
     if (name === "git") return git(args.slice(2));
     if (name === "gh") return gh(args);
     if (name === "mise") {
       state.miseCalls += 1;
       if (options.miseThrows === true) throw new Error("mise exploded");
+      if (options.signalOnMise === true) process.emit("SIGINT");
       return options.miseFailsOn?.includes(state.miseCalls) === true
         ? fail()
         : ok();
@@ -320,6 +342,7 @@ export function fakeUpdate(options: UpdateFakeOptions = {}) {
     texts: {
       ...(options.notInstalled === true ? {} : { [UNIT]: installedPlist() }),
       ...(options.noDatabase === true ? {} : { [DATABASE]: "db" }),
+      ...(options.lock === undefined ? {} : { [LOCK]: options.lock }),
       ...(options.drizzleConfig === "missing"
         ? {}
         : {
@@ -375,6 +398,14 @@ export function fakeUpdate(options: UpdateFakeOptions = {}) {
     backend: base.host.backend === undefined ? undefined : backend,
     files: {
       ...base.host.files,
+      createExclusive: async (path, text, mode) =>
+        options.lockStuck === true && path === LOCK
+          ? false
+          : await base.host.files.createExclusive(path, text, mode),
+      remove: async (path) => {
+        if (options.lockStuck === true && path === LOCK) return;
+        await base.host.files.remove(path);
+      },
       rename: async (from, to) => {
         if (options.logRotateFails === true) throw new Error("busy");
         await base.host.files.rename(from, to);

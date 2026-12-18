@@ -19,7 +19,7 @@ export const updateCommand: CommandSpec = {
   options: {
     check: {
       type: "boolean",
-      description: "何も変えず、新しい版があるかだけを確かめる",
+      description: "サービスとチェックアウトを変えず、版を比べるだけ",
     },
     now: {
       type: "boolean",

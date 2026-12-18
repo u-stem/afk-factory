@@ -209,6 +209,13 @@ function fakeFiles(
       log.push(`mkdir ${path} ${mode.toString(8)}`);
       events.push("mkdir");
     },
+    createExclusive: async (path, text, mode) => {
+      if (texts.has(path)) return false;
+      log.push(`create ${path}`);
+      texts.set(path, text);
+      modes.set(path, mode);
+      return true;
+    },
     remove: async (path) => {
       log.push(`remove ${path}`);
       events.push("remove");
@@ -378,6 +385,8 @@ export function fakeHost(
     /** 答えるのが遅いポート。答えが、実際の時計で、この時間(ミリ秒)かかる。 */
     readonly slowProbeMs?: number;
     readonly supported?: boolean;
+    /** 生きているプロセスの pid。ほかは、いないものとして答える。 */
+    readonly alivePids?: readonly number[];
     readonly uid?: number | undefined;
     /** 足す、存在するフォルダ。 */
     readonly directories?: readonly string[];
@@ -448,6 +457,8 @@ export function fakeHost(
     root: ROOT,
     home: HOME,
     uid: "uid" in options ? options.uid : UID,
+    pid: 4321,
+    isProcessAlive: async (pid) => (options.alivePids ?? []).includes(pid),
     backend: options.supported === false ? undefined : backend,
     files: memory.files,
     resolveBun: async () => bun,

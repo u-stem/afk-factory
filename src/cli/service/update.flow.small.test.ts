@@ -124,6 +124,43 @@ describe("a successful update", () => {
     });
   });
 
+  test("gives the installers the whole environment of the shell", async () => {
+    const run = runUpdate({
+      fakeOptions: {
+        env: {
+          PATH: "/Users/example/bin:/usr/bin:/bin",
+          HOME: "/Users/example",
+          USER: "example",
+          MISE_DATA_DIR: "/data/mise",
+          HTTPS_PROXY: "http://proxy.example:8080",
+          GIT_DIR: "/elsewhere",
+        },
+      },
+    });
+    await run.result;
+
+    expect(
+      run.world.toolCalls.find((call) => call.command[0] === MISE)?.env,
+    ).toMatchObject({
+      MISE_DATA_DIR: "/data/mise",
+      HTTPS_PROXY: "http://proxy.example:8080",
+    });
+  });
+
+  test("runs the installers in a group of their own, to stop them as a whole", async () => {
+    const run = runUpdate();
+    await run.result;
+
+    expect(
+      run.world.toolCalls
+        .filter(
+          (call) =>
+            call.command[0] === MISE || call.command[2] === "--frozen-lockfile",
+        )
+        .map((call) => call.killGroup),
+    ).toEqual([true, true]);
+  });
+
   test("waits up to 120 seconds for the new server", async () => {
     const run = runUpdate({
       answerAfterStart: ({ index }) =>
@@ -217,7 +254,7 @@ describe("a service that was not running", () => {
 
     expect(run.out.slice(-3)).toEqual([
       `更新しました: ${OLD} → ${NEW}`,
-      "サービスは止まっていたので、起こしていません。afkctl service start で起こすと、新しい版で動きます。",
+      "サービスは読み込まれていなかった（afkctl service stop で止めたものなど）ので、起こしていません。afkctl service start で起こすと、新しい版で動きます。",
       "起こしていないので、サーバーの版の確認は、していません。",
     ]);
   });
@@ -238,15 +275,15 @@ describe("a service that was not running", () => {
     );
   });
 
-  test("unloads a service that was loaded but stopped, and leaves it unloaded", async () => {
+  test("starts a service that was loaded but not running", async () => {
     const run = runUpdate({
-      ...STOPPED,
       stopped: false,
       loadedButStopped: true,
+      server: { kind: "none" },
     });
     await run.result;
 
-    expect([run.launchd.state.loaded, run.starts]).toEqual([false, []]);
+    expect([run.launchd.state.loaded, run.starts]).toEqual([true, [sha(2)]]);
   });
 
   test("goes back, without starting, when the update fails", async () => {
@@ -260,7 +297,7 @@ describe("a service that was not running", () => {
     ]).toEqual([
       sha(1),
       false,
-      `元の版 ${OLD} に戻しました。\nサービスは、止めたままです。更新の前から、止まっていました。`,
+      `元の版 ${OLD} に戻しました。\nサービスは、止めたままです。更新の前から、読み込まれていませんでした。`,
     ]);
   });
 
@@ -317,7 +354,7 @@ describe("waiting for the work of the server before stopping", () => {
     });
     await run.result;
 
-    expect(run.out[2]).toBe(
+    expect(run.out[1]).toBe(
       "サーバーの処理が終わるのを待っています（最長30秒）…",
     );
   });

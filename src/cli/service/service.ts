@@ -48,8 +48,8 @@ const LOG_LIMIT_BYTES = 10 * 1024 * 1024;
 const UNLOAD_WAIT_MS = 70_000;
 const UNLOAD_POLL_MS = 500;
 
-/** 起こした後、サーバーが答えるのを待つ上限(ミリ秒)。 */
-export const ANSWER_WAIT_MS = 20_000;
+// 起こした後、サーバーが答えるのを待つ上限(ミリ秒)。
+const ANSWER_WAIT_MS = 20_000;
 const ANSWER_POLL_MS = 1000;
 
 // 止める前に、動いている処理が終わるのを待つ上限(ミリ秒)と、確かめる間隔。

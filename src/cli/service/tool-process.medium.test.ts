@@ -110,3 +110,52 @@ describe("runTool", () => {
     ).toBeUndefined();
   });
 });
+
+describe("runTool with killGroup", () => {
+  test("returns the standard output of a tool that ends in time", async () => {
+    const tool = await stub("echo hello");
+
+    expect(
+      await runTool([tool], { env: {}, timeoutMs: 5000, killGroup: true }),
+    ).toEqual({ code: 0, stdout: "hello\n" });
+  });
+
+  test("gives nothing when the tool does not end in time", async () => {
+    const tool = await stub("exec sleep 30");
+
+    expect(
+      await runTool([tool], {
+        env: { PATH: "/usr/bin:/bin" },
+        timeoutMs: 200,
+        killGroup: true,
+      }),
+    ).toBeUndefined();
+  });
+
+  test("stops a grandchild too when the tool does not end in time", async () => {
+    const folder = await mkdtemp(join(tmpdir(), "afkctl-group-"));
+    folders.push(folder);
+    const pidFile = join(folder, "grandchild.pid");
+    // 孫が、標準出力を持ったまま、長く生きる。
+    const tool = await stub(`sleep 30 &\necho $! > ${pidFile}\nwait`);
+
+    const result = await runTool([tool], {
+      env: { PATH: "/usr/bin:/bin" },
+      timeoutMs: 300,
+      killGroup: true,
+    });
+    const pid = Number((await Bun.file(pidFile).text()).trim());
+    await Bun.sleep(100);
+
+    expect([result, isAlive(pid)]).toEqual([undefined, false]);
+  });
+});
+
+function isAlive(pid: number): boolean {
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch {
+    return false;
+  }
+}

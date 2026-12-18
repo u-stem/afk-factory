@@ -1,6 +1,7 @@
 import { tmpdir } from "node:os";
 
 import type { ToolResult } from "@/cli/service/host";
+import { killGroup } from "@/cli/service/kill-group";
 
 /**
  * 道具を動かして、終わりを待つ。
@@ -12,6 +13,8 @@ import type { ToolResult } from "@/cli/service/host";
  * @param command 実行ファイルの絶対パスと、引数。
  * @param options `env` は、道具に渡す環境変数のすべて。`timeoutMs` は、待つ時間の上限(ミリ秒)。
  *   `cwd` は、作業のフォルダ。
+ *   `killGroup` は、道具を新しいセッション(プロセスグループ)で動かし、時間切れでは、そのグループ全体を止める。
+ *   孫のプロセスが、道具が止まった後も、標準出力や作業のフォルダを使い続けないためである。
  * @returns 結果。起動できないときと、時間内に終わらないときは undefined。
  */
 export async function runTool(
@@ -20,8 +23,11 @@ export async function runTool(
     readonly env: Readonly<Record<string, string>>;
     readonly timeoutMs: number;
     readonly cwd?: string;
+    readonly killGroup?: boolean;
   },
 ): Promise<ToolResult | undefined> {
+  const group = options.killGroup === true;
+  let timer: ReturnType<typeof setTimeout> | undefined;
   try {
     const child = Bun.spawn([...command], {
       cwd: options.cwd ?? tmpdir(),
@@ -29,9 +35,13 @@ export async function runTool(
       stdin: "ignore",
       stdout: "pipe",
       stderr: "ignore",
-      timeout: options.timeoutMs,
       killSignal: "SIGKILL",
+      // グループで動かすときは、Bun の時間切れ(直の子だけを止める)を使わず、自分で、グループごと止める。
+      ...(group ? { detached: true } : { timeout: options.timeoutMs }),
     });
+    if (group) {
+      timer = setTimeout(() => killGroup(child), options.timeoutMs);
+    }
     const [stdout, code] = await Promise.all([
       new Response(child.stdout).text(),
       child.exited,
@@ -40,5 +50,7 @@ export async function runTool(
   } catch {
     // 実行ファイルがないときは、起動の時点で投げられる。
     return undefined;
+  } finally {
+    clearTimeout(timer);
   }
 }
