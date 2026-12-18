@@ -209,3 +209,54 @@ describe("isNoDomain", () => {
     ).toBe(false);
   });
 });
+
+// 実機で捕まえた `print` の、書式の写し(捨てのラベル。ほかの欄は省いた)。
+// 動いている job の、起動の1.5秒後。入れ子の欄は、タブ2つの字下げで、`state` を繰り返す。
+const CAPTURED_RUNNING = [
+  "gui/501/afk-factory.test = {",
+  "\tactive count = 1",
+  "\tstate = running",
+  "\truns = 1",
+  "\tpid = 6081",
+  "\tlast exit code = (never exited)",
+  "\tevent triggers = {",
+  "\t\tstate = nested",
+  "\t}",
+  "}",
+].join("\n");
+
+// すぐに終わる job が、KeepAlive と ThrottleInterval 30 で、再び起こされるのを待っているところ。
+const CAPTURED_LOOP_FIRST = [
+  "gui/501/afk-factory.test = {",
+  "\tstate = spawn scheduled",
+  "\truns = 1",
+  "\tlast exit code = 1",
+  "}",
+].join("\n");
+const CAPTURED_LOOP_LATER = CAPTURED_LOOP_FIRST.replace("runs = 1", "runs = 2");
+
+describe("parsePrint of what launchd printed on a real Mac", () => {
+  test("reads a running job", () => {
+    expect(parsePrint(CAPTURED_RUNNING)).toEqual({
+      state: "running",
+      pid: 6081,
+      runs: 1,
+      running: true,
+      lastExit: "(never exited)",
+    });
+  });
+
+  test("reads a job that exited and waits to be spawned again as not running", () => {
+    expect(parsePrint(CAPTURED_LOOP_FIRST)).toEqual({
+      state: "spawn scheduled",
+      pid: undefined,
+      runs: 1,
+      running: false,
+      lastExit: "1",
+    });
+  });
+
+  test("sees the runs grow in a crash loop", () => {
+    expect(parsePrint(CAPTURED_LOOP_LATER).runs).toBe(2);
+  });
+});

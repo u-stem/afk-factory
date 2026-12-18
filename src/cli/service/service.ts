@@ -91,7 +91,12 @@ async function readDefinition(
     kind: "ok",
     installed,
     text,
-    port: locationsOf(installed.environment, host.root, host.home).port,
+    // 相対パスは、サーバーを動かす作業のフォルダ(定義の `WorkingDirectory`)を基準に読まれる。
+    port: locationsOf(
+      installed.environment,
+      installed.workingDirectory,
+      host.home,
+    ).port,
   };
 }
 
@@ -129,6 +134,15 @@ function mayRun(state: ServiceState): state is LoadedState {
   return state.loaded && state.running !== false;
 }
 
+// 答えが分からないときの文。
+const UNKNOWN_ANSWER = {
+  timeout:
+    "サーバーが、時間内に答えませんでした。実行が進行中かどうか、分かりません。",
+  error: "サーバーが、エラーで答えました。実行が進行中かどうか、分かりません。",
+  "not-factory":
+    "サーバーの答えを読めませんでした。実行が進行中かどうか、分かりません。",
+} as const;
+
 /**
  * 実行が進行中なら、`--now` がなければ、断る。
  *
@@ -158,9 +172,7 @@ async function refuseWhileRunInProgress(
     );
   }
   throw failure(
-    answer.reason === "timeout"
-      ? `サーバーが、時間内に答えませんでした。実行が進行中かどうか、分かりません。`
-      : "サーバーの答えを読めませんでした。実行が進行中かどうか、分かりません。",
+    UNKNOWN_ANSWER[answer.reason],
     [
       "サーバーが忙しいだけなら、少し待って、もう一度実行してください。",
       "実行が進行中でも、止めてよいなら、--now を付けて、もう一度実行してください。",
@@ -168,30 +180,65 @@ async function refuseWhileRunInProgress(
   );
 }
 
+// ほかのサーバーを調べるのに、これより長くかかったら、調べていると伝える(ミリ秒)。
+const SLOW_CHECK_MS = 2000;
+
 /**
  * ほかに、ファクトリーのサーバーが動いていたら、断る。
  *
  * サーバーは、同じデータを2つで使うことを、自分では防がない。
- * 割り当てているポートの範囲と、これから使うポートを調べる。サービス自身が動いているポートは、除く。
+ * 割り当てているポートの範囲と、これから使うポートに、同時に問い合わせる。サービス自身が動いているポートは、除く。
+ * ファクトリーのサーバーが答えたら、断る。
+ * 忙しくて答えが遅いとき、5xx のときも、ファクトリーのサーバーかもしれないので、断る。
+ * つなぐのを拒まれたときと、ファクトリーのサーバーでないとはっきり分かる答え(JSON でない本文、4xx、形の違う JSON)のときは、進める。
  *
  * @param own サービス自身が動いているポート。動いていなければ undefined。
  */
 async function refuseWhileAnotherServer(
-  host: ServiceHost,
+  deps: ServiceDeps,
   target: number,
   own: number | undefined,
 ): Promise<void> {
+  const { host, say } = deps;
   const ports = [...new Set([...FACTORY_PORTS, target])].filter(
     (port) => port !== own,
   );
-  for (const port of ports) {
-    const answer = await host.probeServer(port);
-    if (answer.kind !== "factory") continue;
+  // 遅いときだけ、調べていると伝える。速く終われば、合図で、待つのをやめる。
+  const done = new AbortController();
+  const slow = host.sleep(SLOW_CHECK_MS, done.signal).then(() => {
+    if (!done.signal.aborted) {
+      say.note("ほかのサーバーが動いていないかを、確かめています。");
+    }
+  });
+  const answers = await Promise.all(
+    ports.map(async (port) => ({ port, answer: await host.probeServer(port) })),
+  );
+  done.abort();
+  await slow;
+  const factory = answers.find(({ answer }) => answer.kind === "factory");
+  if (factory !== undefined) {
     throw failure(
-      `ポート ${port} で、ほかのサーバーが動いています。`,
+      `ポート ${factory.port} で、ほかのサーバーが動いています。`,
       [
         "同じデータを、2つのサーバーで使わないよう、先にそのサーバーを止めてください。",
         "サービスを入れたら、サーバーを手で起動（bun start）しないでください。",
+      ].join("\n"),
+    );
+  }
+  const unsure = answers.find(
+    ({ answer }) =>
+      answer.kind === "unknown" && answer.reason !== "not-factory",
+  );
+  if (unsure !== undefined) {
+    throw failure(
+      `ポート ${unsure.port} のサーバーが、${
+        unsure.answer.kind === "unknown" && unsure.answer.reason === "timeout"
+          ? "時間内に答えませんでした"
+          : "エラーで答えました"
+      }。ほかのファクトリーのサーバーかどうか、分かりません。`,
+      [
+        "少し待って、もう一度実行してください。",
+        "ファクトリーのサーバーなら、先にそのサーバーを止めてください。",
       ].join("\n"),
     );
   }
@@ -259,7 +306,7 @@ async function waitUntilAnswering(
   }
 }
 
-// 起こした後の状態を伝える。サーバーが答えるまで待つ。答えなければ、読み込んだだけだと伝える。
+// 起こした後の状態を伝える。サーバーが答えるまで待ってから、状態を読む。答えなければ、読み込んだだけだと伝える。
 async function reportStarted(
   deps: ServiceDeps,
   backend: ServiceBackend,
@@ -267,16 +314,16 @@ async function reportStarted(
   verb: string,
 ): Promise<void> {
   const { host, say } = deps;
+  if (!(await waitUntilAnswering(host, port))) {
+    say.line("サービスを読み込みましたが、サーバーは、まだ答えていません。");
+    say.line("afkctl service logs で、起動のようすを確かめてください。");
+    return;
+  }
   let state: ServiceState | undefined;
   try {
     state = await backend.inspect();
   } catch {
     state = undefined;
-  }
-  if (!(await waitUntilAnswering(host, port))) {
-    say.line("サービスを読み込みましたが、サーバーは、まだ答えていません。");
-    say.line("afkctl service logs で、起動のようすを確かめてください。");
-    return;
   }
   if (state === undefined) {
     say.line(`${verb}。状態は afkctl service status で確かめてください。`);
@@ -475,13 +522,22 @@ export async function installService(
   }
   // 動いているサービスは、今のポートを使っている。定義が読めなければ、既定のポートとする。
   const own = mayRun(state) ? portOfDefinition(previous) : undefined;
-  await refuseWhileAnotherServer(host, locations.port, own);
-  // 動いているサービスが、定義を読めないときは、そのサービスが、使っているものとする。
-  if (own === undefined || (previous.kind === "ok" && own !== locations.port)) {
+  await refuseWhileAnotherServer(deps, locations.port, own);
+  // 動いているサービスが使っているものとするのは、そのサービスが使っているはずのポートだけである。
+  // 定義が読めないときの、既定のポートも同じで、ほかのポートは、ほかのプロセスが使っていないかを確かめる。
+  if (own === undefined || own !== locations.port) {
     await refuseWhilePortHeld(host, locations.port);
   }
   if (own !== undefined) {
     await refuseWhileRunInProgress(host, own, "入れ直す", options.now);
+  }
+  if (
+    previous.kind === "ok" &&
+    previous.installed.workingDirectory !== host.root
+  ) {
+    say.line(
+      `サービスを、別のチェックアウトに移します: ${toOneLine(previous.installed.workingDirectory)} → ${toOneLine(host.root)}`,
+    );
   }
   if (state.loaded) {
     await backend.unload();
@@ -563,7 +619,7 @@ export async function startService(deps: ServiceDeps): Promise<void> {
     return;
   }
   const own = mayRun(state) ? definition.port : undefined;
-  await refuseWhileAnotherServer(host, definition.port, own);
+  await refuseWhileAnotherServer(deps, definition.port, own);
   if (own === undefined) await refuseWhilePortHeld(host, definition.port);
   await makeLogDir(host, backend);
   await rotateLog(host, backend, say);
@@ -621,7 +677,7 @@ export async function restartService(
   const definition = requireDefinition(await readDefinition(host, backend));
   const state = await backend.inspect();
   const own = mayRun(state) ? definition.port : undefined;
-  await refuseWhileAnotherServer(host, definition.port, own);
+  await refuseWhileAnotherServer(deps, definition.port, own);
   if (own === undefined) await refuseWhilePortHeld(host, definition.port);
   else await refuseWhileRunInProgress(host, own, "再起動する", options.now);
   if (state.loaded) {
@@ -758,7 +814,11 @@ export async function serviceStatus(host: ServiceHost): Promise<StatusReport> {
         : null,
     locations:
       definition.kind === "ok"
-        ? locationsOf(definition.installed.environment, host.root, host.home)
+        ? locationsOf(
+            definition.installed.environment,
+            definition.installed.workingDirectory,
+            host.home,
+          )
         : null,
     server,
     definition: backend.unitPath,
@@ -885,7 +945,7 @@ export async function showLogs(
   }
   say.raw(stripControl(tail.text));
   if (options.follow) {
-    await host.files.follow(backend.logPath, tail.end, (text) =>
+    await host.files.follow(backend.logPath, tail.end, tail.identity, (text) =>
       say.raw(stripControl(text)),
     );
   }

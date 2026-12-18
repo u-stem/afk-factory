@@ -38,7 +38,8 @@ const PLIST_NONE = {};
 // サーバーの答えの、5つの見本。
 const NONE: ServerAnswer = { kind: "none" };
 const TIMEOUT: ServerAnswer = { kind: "unknown", reason: "timeout" };
-const UNREADABLE: ServerAnswer = { kind: "unknown", reason: "unreadable" };
+const NOT_FACTORY: ServerAnswer = { kind: "unknown", reason: "not-factory" };
+const ERROR: ServerAnswer = { kind: "unknown", reason: "error" };
 
 const NO_WRITES: string[] = [];
 
@@ -60,7 +61,12 @@ describe("the run guard of stop, restart, uninstall and a reloading install", ()
     ["an idle factory server", FACTORY_IDLE, undefined],
     ["a run in progress", FACTORY_BUSY, "実行が進行中です"],
     ["a timeout", TIMEOUT, "時間内に答えませんでした"],
-    ["an unreadable answer", UNREADABLE, "答えを読めませんでした"],
+    [
+      "an answer that is not the factory",
+      NOT_FACTORY,
+      "答えを読めませんでした",
+    ],
+    ["an error answer", ERROR, "エラーで答えました"],
   ];
   const CASES = OPERATIONS.flatMap(([operation, marker]) =>
     ANSWERS.flatMap(([label, answer, refusal]) => [
@@ -398,12 +404,28 @@ describe("ports and other servers for install, start and restart", () => {
       { other: { 23510: FACTORY_IDLE }, held: false, refusal: undefined },
     ],
     [
-      "something unreadable on 23500",
-      { other: { 23500: UNREADABLE }, held: false, refusal: undefined },
+      "an answer that is not the factory on 23500",
+      { other: { 23500: NOT_FACTORY }, held: false, refusal: undefined },
     ],
     [
       "a timeout on 23500",
-      { other: { 23500: TIMEOUT }, held: false, refusal: undefined },
+      {
+        other: { 23500: TIMEOUT },
+        held: false,
+        refusal: "ポート 23500 のサーバーが、時間内に答えませんでした",
+      },
+    ],
+    [
+      "a server error on 23504",
+      {
+        other: { 23504: ERROR },
+        held: false,
+        refusal: "ポート 23504 のサーバーが、エラーで答えました",
+      },
+    ],
+    [
+      "a timeout on a port outside the range",
+      { other: { 23510: TIMEOUT }, held: false, refusal: undefined },
     ],
     [
       "another process holds the port",

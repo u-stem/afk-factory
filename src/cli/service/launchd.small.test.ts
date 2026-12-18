@@ -337,3 +337,64 @@ describe("a missing login session", () => {
     expect(error instanceof CliError ? error.hint : "").toContain("SSH");
   });
 });
+
+// 実機の、失敗の出力の写し。
+describe("failures as launchctl printed them on a real Mac", () => {
+  const ALREADY_LOADED: LaunchctlResult = {
+    code: 5,
+    stdout: "",
+    stderr:
+      "Bootstrap failed: 5: Input/output error\nTry re-running the command as root for richer errors.\n",
+  };
+  const NOT_LOADED_BOOTOUT: LaunchctlResult = {
+    code: 3,
+    stdout: "",
+    stderr: "Boot-out failed: 3: No such process\n",
+  };
+
+  test("quotes both lines of a bootstrap that finds the job already loaded", async () => {
+    const launchctl = fakeLaunchctl({ bootstrap: ALREADY_LOADED });
+
+    expect(
+      (await rejection(backendWith(launchctl.run).start())).message,
+    ).toContain("Input/output error Try re-running the command as root");
+  });
+
+  test("enables the label before it bootstraps, because a disabled label fails the same way", async () => {
+    const launchctl = fakeLaunchctl();
+    await backendWith(launchctl.run).start();
+
+    expect(launchctl.calls.map((call) => call.args[0])).toEqual([
+      "enable",
+      "bootstrap",
+    ]);
+  });
+
+  test("takes a bootout of a job that is not loaded as done, after it looked", async () => {
+    const launchctl = fakeLaunchctl({
+      bootout: NOT_LOADED_BOOTOUT,
+      print: NOT_LOADED,
+    });
+
+    expect(await backendWith(launchctl.run).unload()).toBeUndefined();
+  });
+
+  test("looks with print before it believes a bootout that failed", async () => {
+    const launchctl = fakeLaunchctl({
+      bootout: NOT_LOADED_BOOTOUT,
+      print: NOT_LOADED,
+    });
+    await backendWith(launchctl.run).unload();
+
+    expect(launchctl.calls.map((call) => call.args[0])).toEqual([
+      "bootout",
+      "print",
+    ]);
+  });
+
+  test("reads a kickstart that succeeds without output", async () => {
+    const launchctl = fakeLaunchctl();
+
+    expect(await backendWith(launchctl.run).kick()).toBeUndefined();
+  });
+});

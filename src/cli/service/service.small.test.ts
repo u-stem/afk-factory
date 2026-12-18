@@ -605,15 +605,15 @@ describe("installService when it is already installed", () => {
     expect(error.message).toContain("実行が進行中です");
   });
 
-  test("does not guard a service that is known to be stopped", async () => {
+  test("treats an answer on the port of a stopped service as another server", async () => {
     const run = install({
       launchd: { loaded: true, running: false },
       texts: { [UNIT]: plist({ LANG: "C" }) },
       server: { kind: "unknown", reason: "timeout" },
     });
-    await run.result;
+    const error = await failureOf(run.result);
 
-    expect(run.launchd.calls).toContain(`bootout ${TARGET}`);
+    expect(error.message).toContain("ポート 23500 のサーバーが");
   });
 
   test("is not stopped by a plist that it cannot read", async () => {
@@ -1484,7 +1484,7 @@ describe("showLogs", () => {
     const run = logs({ texts: { [LOG]: "a\n" } }, 100, true);
     await run.result;
 
-    expect(run.memory.log).toEqual([`follow ${LOG} 2`]);
+    expect(run.memory.log).toEqual([`follow ${LOG} 2 77`]);
   });
 
   test("prints what it follows", async () => {

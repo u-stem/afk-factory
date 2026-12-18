@@ -47,6 +47,8 @@ export type FakeLaunchdState = {
   tearing: number;
   /** `print` の出力から、状態と pid が読めない(書式が違う)。 */
   unreadable: boolean;
+  /** `print` の `state` の欄に出す語。止まっているときの既定は `waiting`、動いているときは `running`。 */
+  stateName: string | undefined;
 };
 
 const OK: LaunchctlResult = { code: 0, stdout: "", stderr: "" };
@@ -90,6 +92,7 @@ function fakeLaunchd(
     started: false,
     tearing: 0,
     unreadable: false,
+    stateName: undefined,
     ...initial,
   };
   const calls: string[] = [];
@@ -99,7 +102,7 @@ function fakeLaunchd(
       ? "gui/501/afk-factory.server = {\n\tsomething = else\n}\n"
       : [
           "gui/501/afk-factory.server = {",
-          `\tstate = ${state.running ? "running" : "waiting"}`,
+          `\tstate = ${state.stateName ?? (state.running ? "running" : "waiting")}`,
           ...(state.running && state.pid > 0 ? [`\tpid = ${state.pid}`] : []),
           `\truns = ${state.runs}`,
           `\tlast exit code = ${state.lastExit}`,
@@ -200,10 +203,10 @@ function fakeFiles(
       if (text === undefined) return undefined;
       const all = text.split("\n");
       const last = all.slice(-lines - 1).join("\n");
-      return { text: last, end: text.length };
+      return { text: last, end: text.length, identity: 77 };
     },
-    follow: async (path, from, write) => {
-      log.push(`follow ${path} ${from}`);
+    follow: async (path, from, identity, write) => {
+      log.push(`follow ${path} ${from} ${identity}`);
       write("followed\n");
     },
   };
@@ -257,6 +260,8 @@ export function fakeHost(
     readonly server?: ServerAnswer;
     readonly afterStart?: ServerAnswer;
     readonly otherServers?: Readonly<Record<number, ServerAnswer>>;
+    /** 答えるのが遅いポート。答えが、実際の時計で、この時間(ミリ秒)かかる。 */
+    readonly slowProbeMs?: number;
     readonly supported?: boolean;
     readonly uid?: number | undefined;
   } = {},
@@ -311,13 +316,23 @@ export function fakeHost(
     },
     probeServer: async (port) => {
       probes.push(port);
+      if (launchd.state.started) events.push("probe after start");
+      if (options.slowProbeMs !== undefined) {
+        await new Promise((resolve) =>
+          setTimeout(resolve, options.slowProbeMs),
+        );
+      }
       const other = options.otherServers?.[port];
       if (other !== undefined) return other;
       if (port !== serverPort) return { kind: "none" };
       if (launchd.state.started) return options.afterStart ?? FACTORY_IDLE;
       return options.server ?? { kind: "none" };
     },
-    sleep: async (ms) => {
+    // 待った時間は、時計を進めるだけで、実際には待たない。ただし、1周だけ、本物の時計を回す。
+    // 合図で終わった待ちは、数えない。
+    sleep: async (ms, signal) => {
+      await new Promise((resolve) => setTimeout(resolve, 0));
+      if (signal?.aborted === true) return;
       sleeps.push(ms);
       clock += ms;
     },
@@ -343,6 +358,7 @@ export const FACTORY_BUSY: ServerAnswer = {
 /** インストール済みの plist の見本。`install` が書くものと同じ形で、環境変数を足せる。 */
 export function installedPlist(
   environment: Readonly<Record<string, string>> = {},
+  workingDirectory: string = ROOT,
 ): string {
   const backend = createLaunchdBackend({
     run: async () => ({ code: 0, stdout: "", stderr: "" }),
@@ -351,7 +367,7 @@ export function installedPlist(
   });
   return backend.render({
     programArguments: [BUN, "src/server/main.ts"],
-    workingDirectory: ROOT,
+    workingDirectory,
     environment: { NODE_ENV: "production", PATH, ...environment },
   });
 }

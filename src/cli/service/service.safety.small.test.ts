@@ -82,9 +82,9 @@ describe("another factory server", () => {
     expect(error.message).toContain("ポート 23999");
   });
 
-  test("does not mind a busy answer from something that is not the factory", async () => {
+  test("does not mind an answer from something that is clearly not the factory", async () => {
     const run = runOperation("install", {
-      otherServers: { 23501: { kind: "unknown", reason: "unreadable" } },
+      otherServers: { 23501: { kind: "unknown", reason: "not-factory" } },
     });
     await run.result;
 
@@ -1133,5 +1133,379 @@ describe("status with odd definitions and odd failures", () => {
     expect((await serviceStatus(host)).problems.join("\n")).toContain(
       "launchd に問い合わせられませんでした: Error: boom",
     );
+  });
+});
+
+// 答えが分からないポートも、はっきり分かるポートも、同じ規則で扱う。
+describe("another server whose answer is not clear", () => {
+  test("refuses when a port does not answer in time", async () => {
+    const run = runOperation("install", {
+      otherServers: { 23503: { kind: "unknown", reason: "timeout" } },
+    });
+    const error = await refusalOf(run.result);
+
+    expect(error.message).toBe(
+      "ポート 23503 のサーバーが、時間内に答えませんでした。ほかのファクトリーのサーバーかどうか、分かりません。",
+    );
+  });
+
+  test("refuses when a port answers with a server error", async () => {
+    const run = runOperation("install", {
+      otherServers: { 23505: { kind: "unknown", reason: "error" } },
+    });
+    const error = await refusalOf(run.result);
+
+    expect(error.message).toContain(
+      "ポート 23505 のサーバーが、エラーで答えました",
+    );
+  });
+
+  test("advises to wait or to stop that server", async () => {
+    const run = runOperation("install", {
+      otherServers: { 23503: { kind: "unknown", reason: "timeout" } },
+    });
+    const error = await refusalOf(run.result);
+
+    expect(error.hint).toBe(
+      "少し待って、もう一度実行してください。\nファクトリーのサーバーなら、先にそのサーバーを止めてください。",
+    );
+  });
+
+  test("changes nothing when it refuses", async () => {
+    const run = runOperation("install", {
+      otherServers: { 23503: { kind: "unknown", reason: "timeout" } },
+    });
+    await refusalOf(run.result);
+
+    expect([run.memory.log, run.launchd.calls]).toEqual([
+      [],
+      [`print ${TARGET}`],
+    ]);
+  });
+
+  test("prefers to name a factory server when another port is silent", async () => {
+    const run = runOperation("install", {
+      otherServers: {
+        23501: { kind: "unknown", reason: "timeout" },
+        23507: FACTORY_IDLE,
+      },
+    });
+    const error = await refusalOf(run.result);
+
+    expect(error.message).toContain("ポート 23507 で、ほかのサーバー");
+  });
+
+  test.each(["start", "restart"] as const)(
+    "%s refuses on a silent port too",
+    async (operation) => {
+      const run = runOperation(operation, {
+        texts: { [UNIT]: installedPlist() },
+        otherServers: { 23502: { kind: "unknown", reason: "error" } },
+      });
+      const error = await refusalOf(run.result);
+
+      expect(error.message).toContain("ポート 23502");
+    },
+  );
+
+  test("goes on when the silent port is the one of its own running service", async () => {
+    const run = runOperation("install", {
+      launchd: RUNNING,
+      texts: { [UNIT]: installedPlist(CHANGED) },
+      server: FACTORY_IDLE,
+      portHeld: true,
+    });
+    await run.result;
+
+    expect(run.launchd.calls).toContain(`bootstrap gui/501 ${UNIT}`);
+  });
+});
+
+// 同時に問い合わせる。
+describe("the check for other servers runs all at once", () => {
+  test("asks every port even when the first one is a factory server", async () => {
+    const run = runOperation("install", {
+      otherServers: { 23500: FACTORY_IDLE },
+    });
+    await refusalOf(run.result);
+
+    expect([...run.probes].sort((a, b) => a - b)).toEqual([
+      23500, 23501, 23502, 23503, 23504, 23505, 23506, 23507, 23508, 23509,
+    ]);
+  });
+
+  test("asks the target port as well", async () => {
+    const run = runOperation(
+      "install",
+      { otherServers: { 23999: FACTORY_IDLE } },
+      { flags: { port: "23999" } },
+    );
+    await refusalOf(run.result);
+
+    expect(run.probes).toContain(23999);
+  });
+
+  test("waits about once, not once per port", async () => {
+    const started = Date.now();
+    const run = runOperation("install", {
+      slowProbeMs: 40,
+      otherServers: { 23509: FACTORY_IDLE },
+    });
+    await refusalOf(run.result);
+
+    expect(Date.now() - started).toBeLessThan(300);
+  });
+
+  test("says that it is checking when the answers are slow", async () => {
+    const run = runOperation("install", { slowProbeMs: 40 });
+    await run.result;
+
+    expect(run.notes).toContain(
+      "ほかのサーバーが動いていないかを、確かめています。",
+    );
+  });
+
+  test("says nothing about checking when the answers are quick", async () => {
+    const run = runOperation("install");
+    await run.result;
+
+    expect(run.notes.some((line) => line.includes("確かめています"))).toBe(
+      false,
+    );
+  });
+});
+
+// 動いているサービスの定義が読めないとき、使っていると見なすのは、そのサービスが使うはずのポートだけである。
+describe("an unreadable plist and another port", () => {
+  const UNREADABLE = { texts: { [UNIT]: "this is not a plist" } };
+
+  test("refuses a new port that another process holds", async () => {
+    const run = runOperation(
+      "install",
+      { ...UNREADABLE, launchd: RUNNING, server: FACTORY_IDLE, portHeld: true },
+      { flags: { port: "23999" } },
+    );
+    const error = await refusalOf(run.result);
+
+    expect(error.message).toBe(
+      "ポート 23999 を、ほかのプロセスが使っています。",
+    );
+  });
+
+  test("writes nothing when it refuses", async () => {
+    const run = runOperation(
+      "install",
+      { ...UNREADABLE, launchd: RUNNING, server: FACTORY_IDLE, portHeld: true },
+      { flags: { port: "23999" } },
+    );
+    await refusalOf(run.result);
+
+    expect([run.memory.log, run.launchd.calls]).toEqual([
+      [],
+      [`print ${TARGET}`],
+    ]);
+  });
+
+  test("goes on when the new port is free", async () => {
+    const run = runOperation(
+      "install",
+      { ...UNREADABLE, launchd: RUNNING, server: FACTORY_IDLE },
+      { flags: { port: "23999" } },
+    );
+    await run.result;
+
+    expect(run.launchd.calls).toContain(`bootstrap gui/501 ${UNIT}`);
+  });
+
+  test("a missing plist is treated in the same way", async () => {
+    const run = runOperation(
+      "install",
+      { launchd: RUNNING, server: FACTORY_IDLE, portHeld: true },
+      { flags: { port: "23999" } },
+    );
+    const error = await refusalOf(run.result);
+
+    expect(error.message).toContain("ポート 23999");
+  });
+
+  test("still treats the default port as the one of the running job", async () => {
+    const run = runOperation("install", {
+      ...UNREADABLE,
+      launchd: RUNNING,
+      server: FACTORY_IDLE,
+      portHeld: true,
+    });
+    await run.result;
+
+    expect(run.launchd.calls).toContain(`bootstrap gui/501 ${UNIT}`);
+  });
+});
+
+// 起こした後は、サーバーが答えてから、状態を読む。
+describe("what the report of a start waits for", () => {
+  test("reads the state after the server has answered", async () => {
+    const run = runOperation("install");
+    await run.result;
+
+    expect(run.events.slice(run.events.indexOf("launchctl bootstrap"))).toEqual(
+      ["launchctl bootstrap", "probe after start", "launchctl print"],
+    );
+  });
+
+  test("does not read the state when the server never answers", async () => {
+    const run = runOperation("install", { afterStart: { kind: "none" } });
+    await run.result;
+
+    expect(run.events.at(-1)).toBe("probe after start");
+  });
+});
+
+// 相対パスは、サーバーの作業のフォルダ(定義の WorkingDirectory)から読まれる。
+describe("locations in a definition of another checkout", () => {
+  const OTHER = "/Users/example/other-checkout";
+
+  test("resolves relative locations against the working directory of the definition", async () => {
+    const { host } = fakeHost({
+      texts: {
+        [UNIT]: installedPlist(
+          { DATABASE_PATH: "data/a.db", AFK_FACTORY_DATA_DIR: "data" },
+          OTHER,
+        ),
+      },
+    });
+
+    expect((await serviceStatus(host)).locations).toMatchObject({
+      database: `${OTHER}/data/a.db`,
+      dataDir: `${OTHER}/data`,
+    });
+  });
+
+  test("does not resolve them against this checkout", async () => {
+    const { host } = fakeHost({
+      texts: {
+        [UNIT]: installedPlist({ DATABASE_PATH: "data/a.db" }, OTHER),
+      },
+    });
+
+    expect((await serviceStatus(host)).locations?.database).not.toContain(ROOT);
+  });
+});
+
+// 別のチェックアウトに移すことは、ふつうの操作である。断らず、1行で伝える。
+describe("installing from another checkout", () => {
+  const OLD = "/Users/example/old-checkout";
+
+  test("says where the service moves from and to", async () => {
+    const run = runOperation("install", {
+      texts: { [UNIT]: installedPlist({}, OLD) },
+    });
+    await run.result;
+
+    expect(run.out).toContain(
+      `サービスを、別のチェックアウトに移します: ${OLD} → ${ROOT}`,
+    );
+  });
+
+  test("does not refuse", async () => {
+    const run = runOperation("install", {
+      texts: { [UNIT]: installedPlist({}, OLD) },
+    });
+    await run.result;
+
+    expect(run.memory.texts.get(UNIT)).toContain(
+      `<key>WorkingDirectory</key>\n  <string>${ROOT}</string>`,
+    );
+  });
+
+  test("says it before it unloads the old job", async () => {
+    const run = runOperation("install", {
+      launchd: RUNNING,
+      texts: { [UNIT]: installedPlist({}, OLD) },
+      server: FACTORY_IDLE,
+      portHeld: true,
+    });
+    await run.result;
+
+    expect(run.out[0]).toContain("別のチェックアウトに移します");
+  });
+
+  test("says nothing about a move when the checkout is the same", async () => {
+    const run = runOperation("install", {
+      texts: { [UNIT]: installedPlist(CHANGED) },
+    });
+    await run.result;
+
+    expect(run.out.some((line) => line.includes("別のチェックアウト"))).toBe(
+      false,
+    );
+  });
+
+  test("says nothing about a move on a fresh install", async () => {
+    const run = runOperation("install");
+    await run.result;
+
+    expect(run.out.some((line) => line.includes("別のチェックアウト"))).toBe(
+      false,
+    );
+  });
+
+  test("does not say it when it refuses first", async () => {
+    const run = runOperation("install", {
+      texts: { [UNIT]: installedPlist({}, OLD) },
+      otherServers: { 23500: FACTORY_IDLE },
+    });
+    await refusalOf(run.result);
+
+    expect(run.out).toEqual([]);
+  });
+});
+
+// 実機で確かめた、起動に失敗し続ける job の状態。
+describe("a crash loop as launchd shows it", () => {
+  const LOOP = {
+    loaded: true,
+    running: false,
+    stateName: "spawn scheduled",
+    lastExit: "1",
+  } as const;
+
+  test("is not taken for a running job", async () => {
+    const { host } = fakeHost({
+      texts: { [UNIT]: installedPlist() },
+      launchd: { ...LOOP, runs: 1 },
+    });
+
+    expect((await serviceStatus(host)).running).toBe(false);
+  });
+
+  test("warns already after the first exit", async () => {
+    const { host } = fakeHost({
+      texts: { [UNIT]: installedPlist() },
+      launchd: { ...LOOP, runs: 1 },
+    });
+
+    expect((await serviceStatus(host)).problems.join("\n")).toContain(
+      "起動に失敗し続けているかもしれません。afkctl service logs",
+    );
+  });
+
+  test("warns after the second run", async () => {
+    const { host } = fakeHost({
+      texts: { [UNIT]: installedPlist() },
+      launchd: { ...LOOP, runs: 2 },
+    });
+
+    expect((await serviceStatus(host)).problems.join("\n")).toContain(
+      "起動に失敗し続けているかもしれません",
+    );
+  });
+
+  test("shows the last exit code and the runs", async () => {
+    const { host } = fakeHost({
+      texts: { [UNIT]: installedPlist() },
+      launchd: { ...LOOP, runs: 2 },
+    });
+
+    expect(await serviceStatus(host)).toMatchObject({ runs: 2, lastExit: "1" });
   });
 });
