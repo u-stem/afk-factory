@@ -30,16 +30,21 @@
 
 ## 画面が古くなったことの検知
 
-- サーバーの版が変わったことは、ファクトリーの状態の `version.commit` で知る
-  - 比べて、知らせる、読み込み直す仕組みは `src/client/hooks/use-outdated-screen.ts` にある
+- サーバーの版が変わったことは、2つの信号で知る
+  - ファクトリーの状態の `version.commit`
+  - 配信中の HTML にある、スクリプトとスタイルシートの URL
+    - 本番だけで使う（開発用のサーバーは、ファイルを直すたびに URL が変わる）
+- 比べて、知らせる、読み込み直す仕組みは `src/client/hooks/use-outdated-screen.ts` にある
   - アプリの枠（`AppShell`）に1つだけ置く
 - loader の読み直しは、作業が進んでいないと止まるので、それだけには頼らない
-  - フックが、コミットだけを、自分で読む（`AppShell` が渡す `probeServerCommit`）
+  - フックが、版を自分で確かめる（`AppShell` が渡す `probeServer`）
   - この読み取りは loader を通らないので、失敗しても、ファクトリーの知らせは出ない
 - 人が使っている最中かは、`src/client/hooks/use-screen-activity.ts` が DOM から読む
   - 判定の規則は、DOM に触らない関数にある
     - `src/client/lib/outdated-screen.ts`
     - `src/client/lib/screen-busy.ts`
+    - `src/client/lib/outdated-notice.ts`
+    - `src/client/lib/served-assets.ts`
 - 決まりは [docs/ui/principles.md](../ui/principles.md) の「画面が古くなったとき」にある
 
 ## 動きの道具

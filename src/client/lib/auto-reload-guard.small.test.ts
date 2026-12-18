@@ -2,10 +2,14 @@ import { describe, expect, test } from "bun:test";
 
 import {
   AUTO_RELOAD_STORAGE_KEY,
-  readAutoReloadAt,
-  recordAutoReload,
+  readAutoReloads,
   reloadWithinGuard,
 } from "@/client/lib/auto-reload-guard";
+import {
+  AUTO_RELOAD_CAP,
+  AUTO_RELOAD_GAP_MS,
+  NO_AUTO_RELOADS,
+} from "@/client/lib/outdated-screen";
 
 function storageOf(initial: Record<string, string>) {
   const items = new Map(Object.entries(initial));
@@ -14,6 +18,10 @@ function storageOf(initial: Record<string, string>) {
     getItem: (key: string) => items.get(key) ?? null,
     setItem: (key: string, value: string) => void items.set(key, value),
   };
+}
+
+function savedRecord(times: readonly number[], stopped = false) {
+  return { [AUTO_RELOAD_STORAGE_KEY]: JSON.stringify({ times, stopped }) };
 }
 
 const broken = {
@@ -25,74 +33,79 @@ const broken = {
   },
 };
 
-describe("readAutoReloadAt", () => {
-  test("reads the time that was recorded", () => {
-    const storage = storageOf({ [AUTO_RELOAD_STORAGE_KEY]: "1234" });
-    expect(readAutoReloadAt(storage)).toBe(1234);
+const NOW = 100_000_000;
+
+describe("readAutoReloads", () => {
+  test("reads the record that was saved", () => {
+    expect(readAutoReloads(storageOf(savedRecord([1234], true)))).toEqual({
+      times: [1234],
+      stopped: true,
+    });
   });
 
-  test("reads nothing when nothing was recorded", () => {
-    expect(readAutoReloadAt(storageOf({}))).toBeNull();
+  test("reads an empty record when nothing was saved", () => {
+    expect(readAutoReloads(storageOf({}))).toEqual(NO_AUTO_RELOADS);
   });
 
-  test("reads nothing from a value that is not a time", () => {
+  test("reads an empty record from text that is not JSON", () => {
     const storage = storageOf({ [AUTO_RELOAD_STORAGE_KEY]: "soon" });
-    expect(readAutoReloadAt(storage)).toBeNull();
-  });
-});
-
-describe("recordAutoReload", () => {
-  test("records the time", () => {
-    const storage = storageOf({});
-    recordAutoReload(storage, 5678);
-    expect(storage.items.get(AUTO_RELOAD_STORAGE_KEY)).toBe("5678");
+    expect(readAutoReloads(storage)).toEqual(NO_AUTO_RELOADS);
   });
 
-  test("reports that the time was recorded", () => {
-    expect(recordAutoReload(storageOf({}), 5678)).toBe(true);
+  test("reads an empty record from JSON of another shape", () => {
+    const storage = storageOf({ [AUTO_RELOAD_STORAGE_KEY]: '{"times":"x"}' });
+    expect(readAutoReloads(storage)).toEqual(NO_AUTO_RELOADS);
   });
 
-  test("reports that the time could not be recorded", () => {
-    expect(recordAutoReload(broken, 5678)).toBe(false);
-  });
-
-  test("reads nothing when the storage is not available", () => {
-    expect(readAutoReloadAt(broken)).toBeNull();
+  test("reads an empty record when the storage is not available", () => {
+    expect(readAutoReloads(broken)).toEqual(NO_AUTO_RELOADS);
   });
 });
 
 describe("reloadWithinGuard", () => {
   test("reloads when nothing was recorded", () => {
     let reloads = 0;
-    reloadWithinGuard(storageOf({}), 100_000, () => void (reloads += 1));
+    reloadWithinGuard(storageOf({}), NOW, () => void (reloads += 1));
     expect(reloads).toBe(1);
+  });
+
+  test("reports that it reloaded", () => {
+    expect(reloadWithinGuard(storageOf({}), NOW, () => undefined)).toBe(true);
   });
 
   test("records the time of the reload", () => {
     const storage = storageOf({});
-    reloadWithinGuard(storage, 100_000, () => undefined);
-    expect(storage.items.get(AUTO_RELOAD_STORAGE_KEY)).toBe("100000");
-  });
-
-  test("reports that it reloaded", () => {
-    expect(reloadWithinGuard(storageOf({}), 100_000, () => undefined)).toBe(
-      true,
-    );
+    reloadWithinGuard(storage, NOW, () => undefined);
+    expect(readAutoReloads(storage)).toEqual({ times: [NOW], stopped: false });
   });
 
   test("does not reload right after a reload", () => {
     let reloads = 0;
-    const storage = storageOf({ [AUTO_RELOAD_STORAGE_KEY]: "100000" });
-    reloadWithinGuard(storage, 100_001, () => void (reloads += 1));
+    const storage = storageOf(savedRecord([NOW]));
+    reloadWithinGuard(storage, NOW + 1, () => void (reloads += 1));
     expect(reloads).toBe(0);
   });
 
   test("reports that it did not reload right after a reload", () => {
-    const storage = storageOf({ [AUTO_RELOAD_STORAGE_KEY]: "100000" });
-    expect(reloadWithinGuard(storage, 100_001, () => undefined)).toBe(false);
+    const storage = storageOf(savedRecord([NOW]));
+    expect(reloadWithinGuard(storage, NOW + 1, () => undefined)).toBe(false);
   });
 
-  test("does not reload when the time cannot be recorded", () => {
+  test("stops for good at the cap and records it", () => {
+    const times = Array.from(
+      { length: AUTO_RELOAD_CAP },
+      (_, index) => NOW + index * AUTO_RELOAD_GAP_MS,
+    );
+    const storage = storageOf(savedRecord(times));
+    reloadWithinGuard(
+      storage,
+      NOW + AUTO_RELOAD_CAP * AUTO_RELOAD_GAP_MS,
+      () => undefined,
+    );
+    expect(readAutoReloads(storage).stopped).toBe(true);
+  });
+
+  test("does not reload when the record cannot be saved", () => {
     let reloads = 0;
     const readOnly = {
       getItem: () => null,
@@ -100,11 +113,11 @@ describe("reloadWithinGuard", () => {
         throw new Error("storage is full");
       },
     };
-    reloadWithinGuard(readOnly, 100_000, () => void (reloads += 1));
+    reloadWithinGuard(readOnly, NOW, () => void (reloads += 1));
     expect(reloads).toBe(0);
   });
 
   test("does not reload without a storage", () => {
-    expect(reloadWithinGuard(null, 100_000, () => undefined)).toBe(false);
+    expect(reloadWithinGuard(null, NOW, () => undefined)).toBe(false);
   });
 });

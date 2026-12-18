@@ -61,34 +61,104 @@ export function overlayOpen(root: {
   return root.querySelector(OVERLAY_SELECTOR) !== null;
 }
 
+/**
+ * 文字を選んでいる最中かを決める。読んでいる文や、写そうとしている文を、読み込み直しで失わないため。
+ *
+ * @param selection `document.getSelection()` の結果。
+ */
+export function isSelecting(
+  selection: { readonly isCollapsed: boolean; toString(): string } | null,
+): boolean {
+  return (
+    selection !== null && !selection.isCollapsed && selection.toString() !== ""
+  );
+}
+
+// 押したり切り替えたりする、オンとオフを持つ部品。HTML のチェックボックスとラジオ、ARIA の `checkbox`、`radio`、`switch`。
+const TOGGLE_SELECTOR =
+  'input[type="checkbox"], input[type="radio"], [role="checkbox"], [role="radio"], [role="switch"]';
+
+// サイドバーの中の部品は数えない。「自動進行」のスイッチのように、押すとすぐ保存され、画面を移っても残るため。
+const SIDEBAR_SELECTOR = '[data-sidebar="sidebar"]';
+
 /** 入力した文字を持つ欄の性質。DOM の `HTMLInputElement` と `HTMLTextAreaElement` が満たす。 */
 export type TypedField = {
   readonly value: string;
   readonly isConnected: boolean;
 };
 
+/** オンとオフを持つ部品の性質。DOM の `Element` が満たす。ネイティブの部品は `checked` を、ARIA の部品は `aria-checked` を持つ。 */
+export type ToggleControl = {
+  readonly isConnected: boolean;
+  readonly checked?: unknown;
+  getAttribute(name: string): string | null;
+};
+
+function toggleState(control: ToggleControl): string {
+  return typeof control.checked === "boolean"
+    ? String(control.checked)
+    : (control.getAttribute("aria-checked") ?? "");
+}
+
 /**
- * 人が文字を打った欄を覚え、保存していない文字が残っているかを答える。
+ * 文書にある、オンとオフを持つ部品を集める。サイドバーの中のものは除く。
  *
- * 画面の欄には、保存していない文字を知る共通の仕組みがない。
- * そのため、人が文字を打った欄で、画面に残り、中身が空でないものを、保存していない文字とみなす。
- * 保存に成功しても、欄が画面に残り、文字が残っていれば、保存していない文字として数える。
- * 数えすぎる側に倒れるので、自動の読み込み直しが遅れることはあっても、入力が消えることはない。
- * ダイアログの欄は、閉じると DOM から外れるので、数えなくなる。
- *
- * @returns `noteTyped` は、人が文字を打った欄を覚える。`hasUnsavedText` は、数える欄が残っているか。
+ * @param root 文書。
  */
-export function createTypedFieldTracker() {
+export function toggleControls<
+  T extends ToggleControl & { closest(selectors: string): unknown },
+>(root: { querySelectorAll(selectors: string): Iterable<T> }): T[] {
+  return [...root.querySelectorAll(TOGGLE_SELECTOR)].filter(
+    (control) => control.closest(SIDEBAR_SELECTOR) === null,
+  );
+}
+
+/**
+ * 人が変えた入力を覚え、保存していない変更が残っているかを答える。
+ *
+ * 画面の欄には、保存していない変更を知る共通の仕組みがない。そのため、次の2つを、保存していない変更とみなす。
+ * 文字を入れる欄は、人が文字を打ち、画面に残り、中身が空でないもの。
+ * オンとオフを持つ部品は、人が最初に触る前の状態(`registerToggles`)と、今の状態が違い、画面に残っているもの。
+ * 保存に成功しても、欄や部品が残り、状態が違えば、数え続ける。すぐ保存される設定のスイッチも、その画面を離れるまで数える。
+ * 数えすぎる側に倒れるので、自動の読み込み直しが遅れることはあっても、入力や選択が消えることはない。
+ * ダイアログの中のものは、閉じると DOM から外れるので、数えなくなる。
+ * 覚えたものは、DOM から外れたら、覚え直すたびと見直すたびに捨てる。長く開いたタブに、古い要素を溜めないため。
+ *
+ * @returns `noteTyped` は、人が文字を打った欄を覚える。
+ *   `registerToggles` は、まだ覚えていない部品の今の状態を、触る前の状態として覚える。人が触る直前(ポインターを押す、フォーカスが入る)に呼ぶ。
+ *   `hasUnsavedChanges` は、保存していない変更が残っているか。
+ */
+export function createChangedControlTracker() {
   const typed = new Set<TypedField>();
+  const toggles = new Map<ToggleControl, string>();
+
+  const prune = () => {
+    for (const field of typed) {
+      if (!field.isConnected || field.value === "") typed.delete(field);
+    }
+    for (const control of toggles.keys()) {
+      if (!control.isConnected) toggles.delete(control);
+    }
+  };
+
   return {
     noteTyped: (field: TypedField) => {
       typed.add(field);
+      prune();
     },
-    hasUnsavedText: () => {
-      for (const field of typed) {
-        if (!field.isConnected || field.value === "") typed.delete(field);
+    registerToggles: (controls: Iterable<ToggleControl>) => {
+      for (const control of controls) {
+        if (!toggles.has(control)) toggles.set(control, toggleState(control));
       }
-      return typed.size > 0;
+      prune();
+    },
+    hasUnsavedChanges: () => {
+      prune();
+      if (typed.size > 0) return true;
+      for (const [control, first] of toggles) {
+        if (toggleState(control) !== first) return true;
+      }
+      return false;
     },
   };
 }

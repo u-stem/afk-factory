@@ -256,39 +256,31 @@ export function notifyError(message: string, undo?: () => void): void {
 /**
  * トーストを消す。もう消えていれば、何もしない。
  *
- * @param id `notifySuccess` が返した ID。
+ * @param id `notifySuccess` などが返した ID。
  */
 export function dismissToast(id: string | number): void {
   toast.dismiss(id);
 }
 
-// 画面の古さの知らせの ID。同じ ID で出し直すと、sonner は重ねずに、出ている知らせを更新する。
-const OUTDATED_SCREEN_TOAST_ID = "outdated-screen";
-
 /**
  * 開いている画面が、動いているサーバーより古いことを、トーストで知らせる。
  *
  * ほかのトーストと違い、自分では消えない。画面が古い間は、読み込み直すまで残す。
- * 閉じるボタンと、スワイプで消せる。消したら `onDismiss` を呼ぶ。
- * 出しているトーストは1つだけで、続けて呼んでも重ならない。
+ * 閉じるボタンと、スワイプで閉じられる。閉じたら `onDismiss` を呼ぶ。`dismissToast` で消したときも呼ばれる。
+ * 重ならないようにするのは、呼ぶ側の役目(`stepNotice`)。
  *
  * @param reload 「読み込み直す」で呼ぶ関数。
- * @param onDismiss 人が閉じたときに呼ぶ関数。`dismissOutdatedScreen` で消したときも呼ばれる。
+ * @param onDismiss トーストが閉じられたとき、消されたときに呼ぶ関数。
+ * @returns 出したトーストの ID。`dismissToast` に渡すと、そのトーストを消す。
  */
 export function notifyOutdatedScreen(
   reload: () => void,
   onDismiss: () => void,
-): void {
-  toast(<ClampedText text="サーバーが新しい版になりました" />, {
-    id: OUTDATED_SCREEN_TOAST_ID,
+): string | number {
+  return toast(<ClampedText text="新しい版になりました" />, {
     duration: Infinity,
     closeButton: true,
     action: { label: "読み込み直す", onClick: reload },
     onDismiss,
   });
-}
-
-/** 画面の古さの知らせを消す。出ていなければ、何もしない。 */
-export function dismissOutdatedScreen(): void {
-  toast.dismiss(OUTDATED_SCREEN_TOAST_ID);
 }
