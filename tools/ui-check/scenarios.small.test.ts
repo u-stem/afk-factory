@@ -17,6 +17,7 @@ import {
   buildScenarios,
   CANCELED_ITEM_PATH,
   CAUSE_ITEM_PATH,
+  CHECKS_REPEAT_RUNS_PATH,
   CI_FILES_RUNS_PATH,
   CLOSED_RUNS_PATH,
   CLOSING_STOP_RUNS_PATH,
@@ -152,6 +153,7 @@ const IDS = {
   investigationLongItem: "0190-investigation-long",
   investigationBrokenItem: "0190-investigation-broken",
   awaitingInputItem: "0190-awaiting-input",
+  checksRepeatItem: "0190-checks-repeat",
   closingStopItem: "0190-closing-stop",
   unchangedStopItem: "0190-unchanged-stop",
   noChangeDoneItem: "0190-no-change-done",
@@ -176,8 +178,8 @@ const IDS = {
 };
 
 describe("buildScenarios", () => {
-  test("takes 760 shots by default", () => {
-    expect(buildScenarios({}).length).toBe(760);
+  test("takes 768 shots by default", () => {
+    expect(buildScenarios({}).length).toBe(768);
   });
 
   test("never takes the same shot twice", () => {
@@ -264,6 +266,7 @@ describe("buildScenarios", () => {
     CLOSED_RUNS_PATH,
     AWAITING_INPUT_RUNS_PATH,
     AWAITING_INPUT_LOG_PATH,
+    CHECKS_REPEAT_RUNS_PATH,
     CLOSING_STOP_RUNS_PATH,
     UNCHANGED_STOP_RUNS_PATH,
     NO_CHANGE_DONE_RUNS_PATH,
@@ -490,6 +493,13 @@ describe("buildScenarios", () => {
     },
   );
 
+  test("shoots the awaiting-input card with its path lists opened at every width and theme", () => {
+    const shots = buildScenarios({ path: AWAITING_INPUT_RUNS_PATH }).filter(
+      (s) => s.opener === "input-paths-open",
+    );
+    expect(shots.length).toBe(4);
+  });
+
   test("shoots the jump from a stop run to its last statement only at the wide width", () => {
     const shots = buildScenarios({ path: NO_CHANGE_DONE_RUNS_PATH }).filter(
       (s) => s.opener === "stop-message-link",
@@ -645,7 +655,7 @@ describe("buildScenarios", () => {
   });
 
   test("shoots every page in the requested accent", () => {
-    expect(buildScenarios({ accent: "yellow" }).length).toBe(746);
+    expect(buildScenarios({ accent: "yellow" }).length).toBe(754);
   });
 
   test("uses the requested width for the accent sweep too", () => {
@@ -750,6 +760,7 @@ describe("resolvePath", () => {
     [REVIEW_RETRIED_RUNS_PATH, "/items/0190-review-held/runs"],
     [AWAITING_INPUT_RUNS_PATH, "/items/0190-awaiting-input/runs"],
     [AWAITING_INPUT_LOG_PATH, "/items/0190-awaiting-input/log"],
+    [CHECKS_REPEAT_RUNS_PATH, "/items/0190-checks-repeat/runs"],
     [CLOSING_STOP_RUNS_PATH, "/items/0190-closing-stop/runs"],
     [UNCHANGED_STOP_RUNS_PATH, "/items/0190-unchanged-stop/runs"],
     [ISSUE_UNCHANGED_STOP_RUNS_PATH, "/items/0190-issue-unchanged-stop/runs"],

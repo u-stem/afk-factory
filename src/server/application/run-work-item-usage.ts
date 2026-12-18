@@ -9,6 +9,7 @@ import {
   SessionCapReached,
 } from "@/server/application/run-work-item-context";
 import type { FactorySettings } from "@/server/domain/factory-settings";
+import { BUDGET_USED_UP_DETAIL_PREFIX } from "@/server/domain/run";
 import type { SecondarySessionRole } from "@/server/domain/run-session";
 
 /**
@@ -64,7 +65,7 @@ export function createRunUsage(
     if (left <= 0) {
       throw new RunFailure(
         "budget_exceeded",
-        `used up the budget of $${settings.budgetUsd}`,
+        `${BUDGET_USED_UP_DETAIL_PREFIX}${settings.budgetUsd}`,
       );
     }
     return left;
@@ -131,7 +132,7 @@ export function createRunUsage(
             throw new SessionCapReached(
               role,
               "budget",
-              `used up the budget of $${cap.budgetUsd} for the ${role} session`,
+              `${BUDGET_USED_UP_DETAIL_PREFIX}${cap.budgetUsd} for the ${role} session`,
             );
           }
           bound.budget = capLeft <= left;

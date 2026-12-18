@@ -58,7 +58,10 @@ import {
 } from "./review-fixtures";
 import { riskFilesFor } from "./risk-fixtures";
 import {
+  AWAITING_INPUT_COSTS,
   AWAITING_INPUT_QUESTION,
+  awaitingInputFilesFor,
+  CHECKS_REPEAT_COSTS,
   CLOSING_STOP_COMMIT_CLOSING,
   CLOSING_STOP_QUESTION,
   NO_CHANGE_CONCLUSIONS,
@@ -579,12 +582,21 @@ export function nextSession(
     readonly model?: string | null;
   },
 ): Session {
+  // 題は、最初のプロンプトから取ったものを持ち続ける。費用は、題ごとに変わることがある。
+  const title =
+    previous?.title ?? workItemTitle(call.prompt) ?? reviewTitleOf(call.prompt);
+  const costs =
+    title === STOP_ITEMS.awaitingInput.title
+      ? { ...COSTS, ...AWAITING_INPUT_COSTS }
+      : title === STOP_ITEMS.checksRepeat.title
+        ? { ...COSTS, ...CHECKS_REPEAT_COSTS }
+        : COSTS;
   const cost =
     call.jsonSchema !== null
-      ? COSTS.answer
+      ? costs.answer
       : call.resume !== null
-        ? COSTS.fix
-        : COSTS.implement;
+        ? costs.fix
+        : costs.implement;
   // 修正依頼の実行の最初の呼び出しが、中身ごとの答えの種類を決め、答えを頼む呼び出しまで残す。
   const revising = call.jsonSchema === null && isRevisionPrompt(call.prompt);
   const replyKinds = revising
@@ -594,8 +606,6 @@ export function nextSession(
     ? revisionEntries(call.prompt).map(asksForLocalPath)
     : previous?.replyLocalPath;
   // 呼び出しの金額は、この起動が呼んだモデルの分に足す。前の起動のモデルの分は、そのまま残る。
-  const title =
-    previous?.title ?? workItemTitle(call.prompt) ?? reviewTitleOf(call.prompt);
   const model = modelNameOf(call.model ?? null, previous?.model, title);
   const modelCosts = {
     ...previous?.modelCosts,
@@ -1245,8 +1255,11 @@ async function commit(title: string | null): Promise<void> {
   const file = join(folder, `${count + 1}.md`);
   await Bun.write(file, `- ${title ?? FALLBACK_TITLE}\n`);
   git(["add", "--", file]);
-  // 危険度の見本の題は、同じコミットに、危険度の理由になるファイルも足す。
-  for (const extra of riskFilesFor(title)) {
+  // 危険度の見本の題と、入力待ちの見本の題は、同じコミットに、ほかのファイルも足す。
+  for (const extra of [
+    ...riskFilesFor(title),
+    ...awaitingInputFilesFor(title),
+  ]) {
     await Bun.write(extra.path, extra.text);
     git(["add", "--", extra.path]);
   }

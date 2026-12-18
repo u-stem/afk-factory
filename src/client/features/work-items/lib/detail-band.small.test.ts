@@ -5,7 +5,9 @@ import {
   type BandItem,
   bandOf,
   type BandReasonItem,
+  bandSaysFixLimit,
 } from "@/client/features/work-items/lib/detail-band";
+import type { WorkItemRunSummary } from "@/shared/api-types";
 import {
   PR_MERGED_DONE_TEXT,
   REREVIEW_KEPT_TEXT,
@@ -37,6 +39,39 @@ function reasonItem(overrides: Partial<BandReasonItem> = {}): BandReasonItem {
     relabelKept: false,
     findingFixWait: null,
     ...overrides,
+  };
+}
+
+// 帯の事実を取り出す、開いた止まり。事実は、見たい欄だけを上書きする。
+function stopWith(
+  facts: Partial<NonNullable<NonNullable<BandItem["inputRequest"]>["facts"]>>,
+): NonNullable<BandItem["inputRequest"]> {
+  return {
+    id: "stop-1",
+    state: "unanswered",
+    failureKind: "checks_failed",
+    facts: {
+      failedCheck: "test",
+      fixCount: 1,
+      fixLimit: 2,
+      activeMs: 0,
+      costUsd: 9.4,
+      budgetUsd: 10,
+      budgetLow: false,
+      fixNotStarted: false,
+      headSha: null,
+      changes: null,
+      uncommitted: null,
+      reviewFlags: null,
+      ...facts,
+    },
+    factsUnreadable: false,
+    agentMessage: null,
+    agentMessageTruncated: false,
+    askedAt: "2026-12-04T01:00:00.000Z",
+    note: null,
+    answeredAt: null,
+    completable: false,
   };
 }
 
@@ -90,6 +125,32 @@ describe("bandFactsOf", () => {
         true,
       ).changeRequestWait,
     ).toBeUndefined();
+  });
+
+  test("takes from the stop whether no fix was started for want of budget", () => {
+    expect(
+      bandFactsOf(
+        bandItem({
+          status: "awaiting_input",
+          inputRequest: stopWith({ fixNotStarted: true }),
+        }),
+        undefined,
+        undefined,
+      ).fixNotStarted,
+    ).toBe(true);
+  });
+
+  test("does not say that no fix was started when the facts could not be read", () => {
+    expect(
+      bandFactsOf(
+        bandItem({
+          status: "awaiting_input",
+          inputRequest: { ...stopWith({}), facts: null },
+        }),
+        undefined,
+        undefined,
+      ).fixNotStarted,
+    ).toBe(false);
   });
 
   test("takes the cancel reason of the item", () => {
@@ -167,5 +228,91 @@ describe("bandOf", () => {
       text,
       label,
     });
+  });
+});
+
+describe("bandSaysFixLimit", () => {
+  const SUMMARY: WorkItemRunSummary = {
+    phase: "fixing",
+    fixCount: 2,
+    result: "failed",
+    failureKind: "checks_failed",
+    startedAt: "2026-12-04T01:00:00.000Z",
+    prNumber: null,
+    prUrl: null,
+    pauseReason: null,
+    resumeRequested: false,
+    activeMs: 0,
+    pausedMs: 0,
+    resumesAt: null,
+    stopResume: "none",
+    originRunId: null,
+  };
+  // 実行は要約だけを持てばよいので、事実の `run` を、要約に置き換える。
+  const facts = (
+    run: WorkItemRunSummary,
+    state: "unanswered" | "queued",
+    fixLimit: number | undefined,
+  ) => ({
+    ...bandFactsOf(
+      bandItem({
+        status: "awaiting_input",
+        inputRequest: {
+          id: "stop-1",
+          state,
+          failureKind: "checks_failed",
+          facts: null,
+          factsUnreadable: false,
+          agentMessage: null,
+          agentMessageTruncated: false,
+          askedAt: "2026-12-04T01:00:00.000Z",
+          note: null,
+          answeredAt: null,
+          completable: false,
+        },
+      }),
+      undefined,
+      undefined,
+      fixLimit,
+    ),
+    run,
+  });
+
+  test("is true when the band says the limit was reached", () => {
+    expect(bandSaysFixLimit(facts(SUMMARY, "unanswered", 2), 0)).toBe(true);
+  });
+
+  test("is false while fixes are left", () => {
+    expect(
+      bandSaysFixLimit(facts({ ...SUMMARY, fixCount: 1 }, "unanswered", 2), 0),
+    ).toBe(false);
+  });
+
+  test("is false when the limit is not known", () => {
+    expect(bandSaysFixLimit(facts(SUMMARY, "unanswered", undefined), 0)).toBe(
+      false,
+    );
+  });
+
+  test("is false when the band says that no fix was started", () => {
+    expect(
+      bandSaysFixLimit(
+        {
+          ...facts({ ...SUMMARY, fixCount: 1 }, "unanswered", 2),
+          fixNotStarted: true,
+        },
+        0,
+      ),
+    ).toBe(false);
+  });
+
+  test("is false when the band says something else", () => {
+    expect(bandSaysFixLimit(facts(SUMMARY, "queued", 2), 0)).toBe(false);
+  });
+
+  test("is false when the band has no text", () => {
+    expect(
+      bandSaysFixLimit(bandFactsOf(bandItem(), undefined, undefined, 2), 0),
+    ).toBe(false);
   });
 });

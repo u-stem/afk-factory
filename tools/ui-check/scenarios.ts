@@ -290,6 +290,9 @@ export const AWAITING_INPUT_RUNS_PATH = "/items/:awaiting-input-id/runs";
 /** 検証が通らずに、問いを書いて止まった項目(入力待ち)の、作業ログのタブの置き場のパス。実装と、2回の直しの、3つの起動の区切りを撮る。 */
 export const AWAITING_INPUT_LOG_PATH = "/items/:awaiting-input-id/log";
 
+/** 検証が通らず、残りの金額が足りずに直しを始めなかった項目(入力待ち)の、状況のタブの置き場のパス。知らせの帯の、直しを始めなかった文と、費用の行を撮る。 */
+export const CHECKS_REPEAT_RUNS_PATH = "/items/:checks-repeat-id/runs";
+
 /** コミットのメッセージに閉じる語を書いて止まった項目(入力待ち)の、状況のタブの置き場のパス。入力を求めるカードの、人の確認が要る変更に写る、閉じる Issue の参照を撮る。 */
 export const CLOSING_STOP_RUNS_PATH = "/items/:closing-stop-id/runs";
 
@@ -439,6 +442,7 @@ const PATHS = [
   REVIEW_RETRIED_RUNS_PATH,
   AWAITING_INPUT_RUNS_PATH,
   AWAITING_INPUT_LOG_PATH,
+  CHECKS_REPEAT_RUNS_PATH,
   CLOSING_STOP_RUNS_PATH,
   UNCHANGED_STOP_RUNS_PATH,
   NO_CHANGE_DONE_RUNS_PATH,
@@ -550,6 +554,7 @@ export type SeededIds = {
   readonly investigationLongItem: string;
   readonly investigationBrokenItem: string;
   readonly awaitingInputItem: string;
+  readonly checksRepeatItem: string;
   readonly closingStopItem: string;
   readonly unchangedStopItem: string;
   readonly noChangeDoneItem: string;
@@ -607,6 +612,7 @@ export type SeededIds = {
  * - `log-open-notes`: 作業ログのタブで、閉じている起動の区切りをすべて開き、最初の起動の終わりの一言(失敗した呼び出し)を画面の真ん中に運ぶ
  * - `log-open-notes-context`: 同じく、2つ目の起動の終わりの一言(コンテキストが上限に近い)を画面の真ん中に運ぶ
  * - `stop-message-link`: 変更不要で完了にした項目の状況のタブで、止まりの回の「エージェントが最後に書いた文を作業ログで読む」のリンクを押す。作業ログのタブへ移り、最後の文を含む区切りが開いて、その文が見える位置に着く
+ * - `input-paths-open`: 入力待ちの項目の状況のタブで、カードの「パスの一覧」のボタンをすべて押して、パスの並びを開く。「変えたファイル」の行を画面の上へ運び、見えている範囲を撮る
  * - `pre-pr-review-open`: PR 前のレビューを受けた項目の状況のタブで、回の「PR 前のレビュー」の行を押して指摘の一覧を開き、最初の指摘の本文も開く
  * - `pre-pr-review-forced`: 設定が切れていて、危険度が高いために PR 前のレビューを受けた項目の状況のタブで、最初の回を開き、その回の「PR 前のレビュー」の行を見える位置へ運ぶ
  * - `requirements-open`: 要件から始めるパターンで、PR 前のレビューを受けた項目の状況のタブで、回の「要件」の行を押して、要件を開く
@@ -659,6 +665,7 @@ export type Opener =
   | "log-open-notes"
   | "log-open-notes-context"
   | "stop-message-link"
+  | "input-paths-open"
   | "pre-pr-review-open"
   | "pre-pr-review-forced"
   | "requirements-open"
@@ -762,6 +769,8 @@ const OPENER_PAGES: readonly (readonly [
   ["log-open-notes-context", AWAITING_INPUT_LOG_PATH, undefined],
   // 状況のタブの止まりの回のリンクを押して、作業ログのタブの最後の文に着いた位置を撮る。広い幅だけで足りる。
   ["stop-message-link", NO_CHANGE_DONE_RUNS_PATH, [1280]],
+  // 入力待ちのカードの、畳んだパスの並びを、すべて開く。閉じた形は、操作のない撮影が写す。
+  ["input-paths-open", AWAITING_INPUT_RUNS_PATH, undefined],
   // PR 前のレビューの指摘の一覧と、最初の指摘の本文を開く。
   ["pre-pr-review-open", PRE_PR_REVIEW_RUNS_PATH, undefined],
   // 設定が切れていて、危険度が高いために受けた PR 前のレビュー。修正を重ねた項目の、最初の回を開く。
@@ -1079,6 +1088,8 @@ export function resolvePath(path: Path, ids: SeededIds): string {
       return `/items/${ids.awaitingInputItem}/runs`;
     case AWAITING_INPUT_LOG_PATH:
       return `/items/${ids.awaitingInputItem}/log`;
+    case CHECKS_REPEAT_RUNS_PATH:
+      return `/items/${ids.checksRepeatItem}/runs`;
     case CLOSING_STOP_RUNS_PATH:
       return `/items/${ids.closingStopItem}/runs`;
     case UNCHANGED_STOP_RUNS_PATH:

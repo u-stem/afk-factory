@@ -44,6 +44,19 @@ export const FAILURE_TEXTS = {
 export const NO_COMMITS_DETAIL = "the agent made no commits";
 
 /**
+ * 直しを始めずに失敗にしたときの、詳細の最初の文の頭。サーバーの `src/server/domain/run.ts` の `FIX_NOT_STARTED_DETAIL_PREFIX` と、同じ文字でなければならない(テストが確かめる)。
+ * 画面は、この文で始まる詳細から、この文を省き、問題だけを箱に出す。知らせの帯が、始められなかったことを日本語で言っているため。
+ */
+export const FIX_NOT_STARTED_DETAIL_PREFIX =
+  "the fix was not started because only $";
+
+/**
+ * 実行の金額の上限を使い切ったときの、詳細の最初の文の頭。サーバーの `BUDGET_USED_UP_DETAIL_PREFIX` と、同じ文字でなければならない(テストが確かめる)。
+ * 画面は、問題が続くときに、この文を省く。
+ */
+export const BUDGET_USED_UP_DETAIL_PREFIX = "used up the budget of $";
+
+/**
  * 人の判断を待つ一時停止の理由の文。キーは、一時停止の理由の `ci_files_changed`、`requirements_review`、`design_review` である。
  *
  * 一覧の行と詳細と、ブラウザの通知が使う。

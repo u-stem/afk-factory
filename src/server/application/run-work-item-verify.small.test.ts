@@ -113,6 +113,45 @@ describe("verifyWithFixes when the budget cannot be read", () => {
   });
 });
 
+describe("verifyWithFixes when no fix can be paid for", () => {
+  // 作業のフォルダにコミットしていない変更があるので、検証は通らない。残りの金額だけを替える。
+  const failing = (budgetLeft: () => number) => {
+    const { context } = setUp();
+    return {
+      ...context,
+      deps: {
+        ...context.deps,
+        git: { ...context.deps.git, isClean: async () => false },
+      },
+      usage: { ...context.usage, budgetLeft },
+    };
+  };
+
+  test("marks the failure when the budget left is below the minimum of a fix", async () => {
+    const failure = await verifyWithFixes(failing(() => 0.2)).catch(
+      (caught: unknown) => caught,
+    );
+
+    expect(failure).toMatchObject({
+      kind: "checks_failed",
+      fixNotStarted: true,
+    });
+  });
+
+  test("does not mark the failure that the fixes ran out", async () => {
+    const context = failing(() => 100);
+    const failure = await verifyWithFixes({
+      ...context,
+      run: { ...context.run, fixCount: 2 },
+    }).catch((caught: unknown) => caught);
+
+    expect(failure).toMatchObject({
+      kind: "checks_failed",
+      fixNotStarted: false,
+    });
+  });
+});
+
 describe("committedShas", () => {
   test("lists the commits from the range base to the head of the branch", async () => {
     const { context, ranges } = setUp();

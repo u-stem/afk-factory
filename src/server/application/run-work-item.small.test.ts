@@ -35,7 +35,10 @@ import type {
 } from "@/server/application/ports/work-item-repository";
 import { createRunControl } from "@/server/application/run-control";
 import { createRunWorkItem } from "@/server/application/run-work-item";
-import { SessionCapReached } from "@/server/application/run-work-item-context";
+import {
+  outputTail,
+  SessionCapReached,
+} from "@/server/application/run-work-item-context";
 import {
   createFakeAgentTelemetry,
   createFakeGateRedos,
@@ -1503,7 +1506,7 @@ describe("createRunWorkItem", () => {
     await world.start();
 
     expect(world.latest().failureDetail).toBe(
-      `setup command bun install failed:\n${output.slice(-4000)}`,
+      `setup command bun install failed:\n${outputTail(output)}`,
     );
   });
 
@@ -2370,7 +2373,7 @@ describe("createRunWorkItem", () => {
         resumeSessionId: "session-1",
         jsonSchema: null,
         prompt: fixPrompt(
-          [{ check: { name: "lint", output: output.slice(-4000) } }],
+          [{ check: { name: "lint", output: outputTail(output) } }],
           () => NONCE,
         ),
       });
@@ -3924,6 +3927,51 @@ describe("createRunWorkItem", () => {
         });
       });
 
+      test("remembers the budget limit that the run counted against, not the one set while it ran", async () => {
+        const settings = { budgetUsd: 10 };
+        // 最初の起動の終わりで、上限を変える。実行が数えた上限は、始めに読んだ10米ドルのまま。
+        const first = completed();
+        Object.defineProperty(first, "sessionId", {
+          get: () => {
+            settings.budgetUsd = 50;
+            return "session-1";
+          },
+        });
+        const world = setUp({ ...KEEPS_FAILING, settings, outcomes: [first] });
+
+        await world.start();
+
+        expect(world.parks[0]?.request.facts.budgetUsd).toBe(10);
+      });
+
+      test("remembers that no fix was started for want of budget", async () => {
+        const world = setUp({
+          ...KEEPS_FAILING,
+          settings: { budgetUsd: 10 },
+          outcomes: [completed({ totalCostUsd: 9.4 })],
+        });
+
+        await world.start();
+
+        expect(world.parks[0]?.request.facts.fixNotStarted).toBe(true);
+      });
+
+      test("remembers that the fixes ran out and not the budget", async () => {
+        const world = setUp(KEEPS_FAILING);
+
+        await world.start();
+
+        expect(world.parks[0]?.request.facts.fixNotStarted).toBe(false);
+      });
+
+      test("remembers the budget limit of the run", async () => {
+        const world = setUp({ ...KEEPS_FAILING, settings: { budgetUsd: 25 } });
+
+        await world.start();
+
+        expect(world.parks[0]?.request.facts.budgetUsd).toBe(25);
+      });
+
       test("reads the difference from the start commit to the head", async () => {
         const world = setUp(KEEPS_FAILING);
 
@@ -3993,6 +4041,7 @@ describe("createRunWorkItem", () => {
           {
             reason: "依存の宣言かロックファイルを変えた",
             paths: ["package.json"],
+            omitted: 0,
           },
         ]);
       });
@@ -7886,6 +7935,9 @@ describe("createRunWorkItem", () => {
             fixLimit: 2,
             activeMs: 0,
             costUsd: 0,
+            budgetUsd: 10,
+            budgetLow: false,
+            fixNotStarted: false,
             headSha: null,
             changes: null,
             uncommitted: null,
@@ -7913,6 +7965,9 @@ describe("createRunWorkItem", () => {
             fixLimit: 2,
             activeMs: 0,
             costUsd: 0,
+            budgetUsd: 10,
+            budgetLow: false,
+            fixNotStarted: false,
             headSha: null,
             changes: null,
             uncommitted: null,

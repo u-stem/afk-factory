@@ -34,6 +34,10 @@ const factsSchema = z.strictObject({
   fixLimit: countSchema,
   activeMs: z.number().nonnegative(),
   costUsd: z.number().nonnegative(),
+  // 後から足した欄(金額の上限、金額が縛ったか、直しを始めなかったか)は、持たない前の記録を、値なし(null か false)で読む。
+  budgetUsd: z.number().positive().nullable().default(null),
+  budgetLow: z.boolean().default(false),
+  fixNotStarted: z.boolean().default(false),
   headSha: z.string().nullable(),
   changes: z
     .strictObject({
@@ -48,7 +52,14 @@ const factsSchema = z.strictObject({
     .strictObject({ paths: pathsSchema, omitted: countSchema })
     .nullable(),
   reviewFlags: z
-    .array(z.strictObject({ reason: z.string(), paths: pathsSchema }))
+    .array(
+      z.strictObject({
+        reason: z.string(),
+        paths: pathsSchema,
+        // 省いた数を別の欄に持つ前の記録は、この欄がない。
+        omitted: countSchema.optional(),
+      }),
+    )
     .nullable(),
 });
 

@@ -85,6 +85,79 @@ describe("stageProgress", () => {
     },
   );
 
+  describe("the implementation stage of a run that stopped at the verification", () => {
+    const rejected = (
+      phase: RunPhase,
+      failureKind: Run["failureKind"],
+      result: RunResult = "failed",
+    ) =>
+      stageProgress(
+        { ...run(phase, result), failureKind },
+        2,
+        NORMAL_STAGES,
+      ).stages.map((stage) => stage.state);
+
+    test.each(["verifying", "fixing"] as const)(
+      "is ended when the checks did not pass in the %s phase",
+      (phase) => {
+        expect(rejected(phase, "checks_failed")).toEqual([
+          "done",
+          "ended",
+          "failed",
+          "upcoming",
+        ]);
+      },
+    );
+
+    test.each(["missing_trailer", "conflict_unresolved"] as const)(
+      "is ended for %s",
+      (kind) => {
+        expect(rejected("verifying", kind)[1]).toBe("ended");
+      },
+    );
+
+    test("is ended under the stop mark when the run is a stop", () => {
+      const stopped = {
+        ...run("fixing", "failed", 2, {
+          id: "s",
+          state: "unanswered",
+          hasAgentMessage: true,
+        }),
+        failureKind: "checks_failed",
+      } as const;
+
+      expect(
+        stageProgress(stopped, 2, NORMAL_STAGES).stages.map(
+          (stage) => stage.state,
+        ),
+      ).toEqual(["done", "ended", "stopped", "upcoming"]);
+    });
+
+    test("is done when the run failed for another reason", () => {
+      expect(rejected("verifying", "budget_exceeded")[1]).toBe("done");
+    });
+
+    test("is done when the failure has no kind", () => {
+      expect(rejected("verifying", null)[1]).toBe("done");
+    });
+
+    test("is done while the run is still verifying", () => {
+      expect(rejected("verifying", null, "running")[1]).toBe("done");
+    });
+
+    test("is done when the run passed the verification", () => {
+      expect(rejected("publishing", "checks_failed")[1]).toBe("done");
+    });
+
+    test("is done when the run was paused at the verification", () => {
+      expect(rejected("verifying", "checks_failed", "paused")[1]).toBe("done");
+    });
+
+    test("leaves the preparation done", () => {
+      expect(rejected("verifying", "checks_failed")[0]).toBe("done");
+    });
+  });
+
   test("keeps the current stage of a running run that has a stop", () => {
     const running = run("implementing", "running", 0, {
       id: "s",

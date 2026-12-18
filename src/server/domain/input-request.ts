@@ -23,6 +23,15 @@ export const INPUT_REQUEST_LIMITS = {
 } as const;
 
 /**
+ * 止まりに残す、人の確認が要る変更の印の1つ。理由と、当たったパス(上限まで)と、上限で省いたパスの数。
+ *
+ * `omitted` は、省いた数を別に持つ欄である。持つ前の記録は、省いた数を、パスの並びの最後の「ほかN件」の文として持つので、この欄がない。
+ */
+type StoredReviewFlag = Omit<ReviewFlag, "kind"> & {
+  readonly omitted?: number | undefined;
+};
+
+/**
  * 止まったときに、ファクトリーが確かめた事実。
  *
  * エージェントの言い分ではなく、ファクトリーが数えたり読んだりした値だけを持つ。読めなかった欄は null にする。
@@ -38,6 +47,15 @@ export type InputRequestFacts = {
   readonly activeMs: number;
   /** 止まるまでの費用(米ドル)。 */
   readonly costUsd: number;
+  /** 実行が数えた、1回の実行の金額の上限(米ドル。実行を始めたときに読んだ設定の値)。上限は設定で変わるので、止まりに残す。この項目を持たない前の記録は null。 */
+  readonly budgetUsd: number | null;
+  /**
+   * 残りの金額が、直しを始められる下限(`FIX_LIMITS.minBudgetUsd`)を下回って止まったか。止まったときの上限と費用から、ファクトリーが決めた値。
+   * 金額が、実行を縛ったことを言う。この項目を持たない前の記録は false。
+   */
+  readonly budgetLow: boolean;
+  /** 残りの金額が足りず、直しを始めずに止まったか。この項目を持たない前の記録は false。 */
+  readonly fixNotStarted: boolean;
   /** 止まったときのブランチの先頭のコミット。読めなかったときは null。 */
   readonly headSha: string | null;
   /** コミットした差分の、ファイル数と行数と、パス。読めなかったときは null。`omitted` は、パスの上限で省いた数。 */
@@ -54,7 +72,7 @@ export type InputRequestFacts = {
     readonly omitted: number;
   } | null;
   /** 人の確認が要る変更の印。読めなかったときは null。止まりに残す形は、種類を持たない理由とパスだけである。 */
-  readonly reviewFlags: readonly Omit<ReviewFlag, "kind">[] | null;
+  readonly reviewFlags: readonly StoredReviewFlag[] | null;
 };
 
 /** 新しく足す、入力待ちの止まり。 */

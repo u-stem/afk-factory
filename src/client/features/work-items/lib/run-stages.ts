@@ -13,6 +13,13 @@ import {
 } from "@/shared/flow-pattern";
 import { isStopRun, PHASE_LABELS, phaseText } from "@/shared/run-labels";
 
+// 検証で、作業が通らなかったことを表す失敗の種類。実装の段階を、受け入れられた作業として数えない(`stageProgress`)。
+const REJECTED_KINDS: ReadonlySet<Run["failureKind"]> = new Set([
+  "checks_failed",
+  "missing_trailer",
+  "conflict_unresolved",
+]);
+
 /**
  * 実行の段階の並びの1つ。`id` は、実行の段階(`RunPhase`)の名前で、直し(`fixing`)は検証の中の段階として扱う。
  *
@@ -111,9 +118,11 @@ export function runStagesOfRun(
 /**
  * 段階の状態。`failed`、`paused`、`canceled` は、その結果の実行が止まった段階。
  * `stopped` は、入力待ちの止まりで止まった実行が止まった段階(`isStopRun`)。結果の記録は失敗のままだが、失敗の印にはしない。
+ * `ended` は、実行が検証で通らずに止まったときの実装の段階。作業は終わったが、受け入れられていない。成功の印にも、失敗の印にもしない。
  */
 export type StageState =
   | "done"
+  | "ended"
   | "current"
   | "paused"
   | "failed"
@@ -149,15 +158,18 @@ const STATE_AT = {
 // 段階の状態を決めるときの、実行の見方。
 // `redone` は、人が設計のやり直しを頼んで終えた実行で、設計まで終えたものとして、印を付ける(中止の印にしない)。
 // `waiting` は、設計のやり直しで足され、まだ始まっていない実行で、その段階は、まだの印にする(一時停止の印にしない)。
+// `endedAt` は、検証で通らずに止まった実行の、終わった扱いにする実装の段階の位置。ないときは -1。
 type StageRunView = {
   readonly result: RunResult;
   readonly stopped: boolean;
+  readonly endedAt: number;
   readonly redone: boolean;
   readonly waiting: boolean;
 };
 
 function stateOf(index: number, at: number, run: StageRunView): StageState {
   const { result, stopped } = run;
+  if (index === run.endedAt) return "ended";
   if (run.redone) return at === -1 || index > at ? "upcoming" : "done";
   if (run.waiting) return at === -1 || index >= at ? "upcoming" : "done";
   // 成功した実行は、最後に着いた段階までを終えている。並びにない段階で成功したときは、すべてを終えたとみなす。
@@ -176,10 +188,12 @@ function stateOf(index: number, at: number, run: StageRunView): StageState {
  * 入力待ちの止まりで止まった実行(`isStopRun`)が止まった段階は、失敗でなく `stopped` にする。その先は、失敗と同じく、まだの印のままにする。
  * 人が要件か設計のやり直しを頼んで終えた実行は、その段階までを終えた(`done`)ことにする。中止の印は付けない。人が止めたのではなく、書き直しを頼んだため。
  * 要件か設計のやり直しで足され、まだ始まっていない実行(理由 `requirements_redo`、`design_redo`)は、その段階を、まだ(`upcoming`)にする。一時停止の印は付けない。
+ * 検証で、作業が通らずに止まった実行(`checks_failed`、`missing_trailer`、`conflict_unresolved`)の実装の段階は、終えた印(`done`)にせず、`ended` にする。受け入れられていない作業を、成功として見せないため。
+ * ほかの段階と、ほかの理由で止まった実行と、進行中、一時停止、中止の実行は、変えない。
  * 成功した実行は、最後に着いた段階までを終えている。PR を更新した実行は、最後の段階に着く。
  * 答えだけで終えた修正の実行(コミットを足さなかった実行)は、実装で終わる。検証と PR の段階は、通らないので、並びに出さない。
  *
- * @param run 実行の段階、結果、直しに入った回数、止まった入力待ちの止まりの行き先(`inputRequest`)。
+ * @param run 実行の段階、結果、失敗の種類、直しに入った回数、止まった入力待ちの止まりの行き先(`inputRequest`)。
  * @param fixLimit 直しの上限。ファクトリーの状態が読めていなければ undefined で、分母を出さない。
  * @param stages 段階の並び。実行のパターンから作る(`runStagesOf`)。
  * @returns 段階の並びと、示す段階の名前と位置、直しの回数。
@@ -190,6 +204,7 @@ export function stageProgress(
     readonly result: RunResult;
     readonly fixCount: number;
     readonly inputRequest: Run["inputRequest"];
+    readonly failureKind?: Run["failureKind"] | undefined;
     readonly pauseReason?: Run["pauseReason"] | undefined;
     readonly requirementsRedone?: boolean | undefined;
     readonly designRedone?: boolean | undefined;
@@ -198,9 +213,17 @@ export function stageProgress(
   stages: readonly RunStage[],
 ): StageProgress {
   const id = stageIdOf(run.phase);
+  const rejected =
+    run.result === "failed" &&
+    id === "verifying" &&
+    run.failureKind !== undefined &&
+    REJECTED_KINDS.has(run.failureKind);
   const view: StageRunView = {
     result: run.result,
     stopped: isStopRun(run),
+    endedAt: rejected
+      ? stages.findIndex((stage) => stage.id === "implementing")
+      : -1,
     redone:
       run.result === "canceled" &&
       (run.requirementsRedone === true || run.designRedone === true),

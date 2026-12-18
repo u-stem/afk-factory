@@ -19,6 +19,7 @@ import type {
 } from "@/client/features/work-items/api/work-items-api";
 import { AgentMarkdown } from "@/client/features/work-items/components/agent-markdown";
 import { CompleteNoChangeButton } from "@/client/features/work-items/components/complete-no-change-button";
+import { DisclosedList } from "@/client/features/work-items/components/disclosed-list";
 import { useFormShortcuts } from "@/client/features/work-items/hooks/use-form-shortcuts";
 import { useInputRequestForm } from "@/client/features/work-items/hooks/use-input-request-form";
 import {
@@ -47,40 +48,95 @@ function Code({ children }: { children: string }) {
   );
 }
 
-// 事実の1行の値。値の文、コードの字体の名前、パスの並び、人の確認が要る変更の理由ごとの並び、のうち、持つものを出す。
-function FactValue({ row }: { row: InputFactRow }) {
+// パスが、この数以下なら、一覧を開かずに、そのまま出す。数件のために、押す手間を足さないため。
+const INLINE_PATHS_MAX = 3;
+
+// パスの並びと、省いた分の「ほか N 件」。
+function PathList({
+  paths,
+  more,
+}: {
+  paths: readonly string[];
+  more: string | undefined;
+}) {
   return (
     <>
-      {row.text !== "" && <Phrases text={row.text} />}
-      {row.code !== undefined && <Code>{row.code}</Code>}
-      {row.paths !== undefined && row.paths.length > 0 && (
-        <ul className="mt-1 grid gap-0.5">
-          {row.paths.map((path) => (
-            <li key={path}>
-              <Code>{path}</Code>
-            </li>
-          ))}
-        </ul>
-      )}
-      {row.more !== undefined && (
+      <ul className="grid gap-0.5">
+        {paths.map((path) => (
+          <li key={path}>
+            <Code>{path}</Code>
+          </li>
+        ))}
+      </ul>
+      {more !== undefined && (
         <span className="mt-1 block text-muted-foreground text-pretty">
-          <Phrases text={row.more} />
+          <Phrases text={more} />
         </span>
       )}
+    </>
+  );
+}
+
+// 人の確認が要る変更の、理由1つ分。パスが多いときは、理由に件数を添え、一覧を開く形にする。
+function FlagItem({
+  flag,
+}: {
+  flag: NonNullable<InputFactRow["flags"]>[number];
+}) {
+  const reasonId = useId();
+  const reason = (text: string) => (
+    <span id={reasonId} className="text-pretty">
+      <Phrases text={text} />
+    </span>
+  );
+  if (flag.paths.length <= INLINE_PATHS_MAX) {
+    return (
+      <>
+        {reason(flag.reason)}
+        <div className="mt-0.5">
+          <PathList paths={flag.paths} more={undefined} />
+        </div>
+      </>
+    );
+  }
+  return (
+    <DisclosedList
+      lead={reason(`${flag.reason}（${flag.count}件）`)}
+      labelId={reasonId}
+    >
+      <PathList paths={flag.paths} more={flag.more} />
+    </DisclosedList>
+  );
+}
+
+// 事実の1行の値。値の文、コードの字体の名前、パスの並び、人の確認が要る変更の理由ごとの並び、のうち、持つものを出す。
+// パスが多い並びは、件数の文の後ろに、一覧を開くボタンを置いて畳む(`DisclosedList`)。
+// `labelId` は、行の見出し(`dt`)の `id`で、一覧を開くボタンの名前に足す。
+function FactValue({ row, labelId }: { row: InputFactRow; labelId: string }) {
+  const text = row.text !== "" && <Phrases text={row.text} />;
+  const folded = row.paths !== undefined && row.paths.length > INLINE_PATHS_MAX;
+  return (
+    <>
+      {folded ? (
+        <DisclosedList lead={text} labelId={labelId}>
+          <PathList paths={row.paths ?? []} more={row.more} />
+        </DisclosedList>
+      ) : (
+        <>
+          {text}
+          {row.paths !== undefined && row.paths.length > 0 && (
+            <div className="mt-1">
+              <PathList paths={row.paths} more={row.more} />
+            </div>
+          )}
+        </>
+      )}
+      {row.code !== undefined && <Code>{row.code}</Code>}
       {row.flags !== undefined && (
         <ul className="grid gap-1">
           {row.flags.map((flag) => (
             <li key={flag.reason}>
-              <span className="text-pretty">
-                <Phrases text={flag.reason} />
-              </span>
-              <ul className="mt-0.5 grid gap-0.5">
-                {flag.paths.map((path) => (
-                  <li key={path}>
-                    <Code>{path}</Code>
-                  </li>
-                ))}
-              </ul>
+              <FlagItem flag={flag} />
             </li>
           ))}
         </ul>
@@ -91,13 +147,19 @@ function FactValue({ row }: { row: InputFactRow }) {
 
 // ファクトリーが確かめたこと。検証、直した回数、変えたファイル、コミットしていない変更、人の確認が要る変更の並び。
 // 最後の文の後ろに置き、細い線で分ける。枠は重ねない。
-function Facts({ stop }: { stop: InputRequest }) {
+function Facts({
+  stop,
+  bandSaysFixLimit,
+}: {
+  stop: InputRequest;
+  bandSaysFixLimit: boolean;
+}) {
   const headingId = useId();
   const rows = inputFactRows(
     stop.failureKind,
     stop.factsUnreadable ? null : stop.facts,
-    // 止まった理由は、同じ画面の知らせの帯が言う。時間と費用は、すぐ下の回の行が言う。ここでは重ねない。
-    { withReason: false, informativeOnly: true },
+    // 止まった理由と、直しの上限に達したことは、同じ画面の知らせの帯が言う。時間と費用は、すぐ下の回の行が言う。ここでは重ねない。
+    { withReason: false, informativeOnly: true, bandSaysFixLimit },
   );
   // 言うことが残らなければ、見出しごと出さない。
   if (rows.length === 0) return null;
@@ -110,11 +172,16 @@ function Facts({ stop }: { stop: InputRequest }) {
         {INPUT_REQUEST_TEXTS.factsHeading}
       </h3>
       <dl className="mt-2 grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-1.5 text-[13px] max-sm:grid-cols-1 max-sm:gap-y-0">
-        {rows.map((row) => (
+        {rows.map((row, index) => (
           <div key={row.label} className="contents">
-            <dt className="text-muted-foreground max-sm:mt-1.5">{row.label}</dt>
+            <dt
+              id={`${headingId}-row-${index}`}
+              className="text-muted-foreground max-sm:mt-1.5"
+            >
+              {row.label}
+            </dt>
             <dd className="min-w-0">
-              <FactValue row={row} />
+              <FactValue row={row} labelId={`${headingId}-row-${index}`} />
             </dd>
           </div>
         ))}
@@ -216,6 +283,7 @@ function NoteForm({
   const id = useId();
   const fieldId = `${id}-note`;
   const hintId = `${id}-note-hint`;
+  const continueHintId = `${id}-continue-hint`;
   const errorId = `${id}-note-error`;
   const { errors } = form;
   return (
@@ -256,7 +324,14 @@ function NoteForm({
       </div>
       <FieldError id={errorId} message={errors.fields.note} />
       <div className="mt-3 flex flex-wrap items-center justify-end gap-x-4 gap-y-2">
+        {/* 「続ける」が何をするかを、ボタンの左に、狭い幅ではボタンの上に置く。ボタンとは aria-describedby で結ぶ。 */}
         <div className="min-w-0 flex-1 text-sm max-sm:basis-full">
+          <p
+            id={continueHintId}
+            className="text-xs text-muted-foreground text-pretty"
+          >
+            <Phrases text={INPUT_REQUEST_TEXTS.continueHint.join("")} />
+          </p>
           <FormAlert message={errors.form} failures={form.failures} />
         </div>
         {/* 完了にする側の組(「元の Issue も閉じる」と「変更不要で完了にする」)と「続ける」は、狭い幅で折り返しても、右に寄せたまま、順を保つ。「続ける」の位置は、左の組の出入りで動かない。 */}
@@ -289,6 +364,7 @@ function NoteForm({
             saving={form.saving}
             pending={form.pending}
             disabled={form.completing}
+            describedBy={continueHintId}
           />
         </div>
       </div>
@@ -323,10 +399,12 @@ function CardBody({
   itemId,
   stop,
   fromIssue,
+  bandSaysFixLimit,
 }: {
   itemId: string;
   stop: InputRequest;
   fromIssue: boolean;
+  bandSaysFixLimit: boolean;
 }) {
   const headingId = useId();
   const present = useIsPresent();
@@ -366,7 +444,7 @@ function CardBody({
         {/* 最後の文と事実は、止まりが替わったら置き換える。読む順は、エージェントの言うこと、ファクトリーが確かめたこと、人の答えである。 */}
         <StateSwap swapKey={stop.id}>
           <LastMessage stop={stop} />
-          <Facts stop={stop} />
+          <Facts stop={stop} bandSaysFixLimit={bandSaysFixLimit} />
         </StateSwap>
         {/* フォームは、止まりが替わっても作り直さない。打った文を、新しい止まりの下書きとして残すため。 */}
         {/* 答えたかで、フォームと答えた後の表示を、その場で置き換える。高さは外の `HeightReveal` が動かす。 */}
@@ -396,17 +474,20 @@ function CardBody({
  * @param status 作業項目の状態。入力待ちでなければ、カードを出さない。
  * @param stop 開いた止まり。なければ、カードを出さない。
  * @param fromIssue 項目が GitHub の Issue から来たか。そうで、完了にできる止まりのときだけ、「元の Issue も閉じる」を出す。
+ * @param bandSaysFixLimit 知らせの帯が、直しの上限に達したことを言っているか。言っていれば、「直した回数」の行を出さない。
  */
 export function InputRequestCard({
   itemId,
   status,
   stop,
   fromIssue,
+  bandSaysFixLimit,
 }: {
   itemId: string;
   status: WorkItemStatus;
   stop: InputRequest | null;
   fromIssue: boolean;
+  bandSaysFixLimit: boolean;
 }) {
   // 作業ログのタブも、同じ条件(`shownInputRequest`)で、カードに文があるかを決める。
   const shown = shownInputRequest(status, stop);
@@ -417,7 +498,12 @@ export function InputRequestCard({
     <AnimatePresence initial={false} onExitComplete={focusMainHeadingIfLost}>
       {shown !== null && (
         <HeightReveal key="input-request">
-          <CardBody itemId={itemId} stop={shown} fromIssue={fromIssue} />
+          <CardBody
+            itemId={itemId}
+            stop={shown}
+            fromIssue={fromIssue}
+            bandSaysFixLimit={bandSaysFixLimit}
+          />
         </HeightReveal>
       )}
     </AnimatePresence>

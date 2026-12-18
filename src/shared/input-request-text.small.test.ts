@@ -12,6 +12,9 @@ const FACTS: InputFacts = {
   fixLimit: 2,
   activeMs: 12 * 60_000,
   costUsd: 0.756,
+  budgetUsd: 10,
+  budgetLow: false,
+  fixNotStarted: false,
   headSha: "a".repeat(40),
   changes: {
     files: 3,
@@ -41,6 +44,10 @@ describe("INPUT_REQUEST_TEXTS", () => {
       messageGone: "エージェントの最後の文は残っていません。",
       noteHeading: "補足",
       noteHint: "書いた文は続きの実行でエージェントに渡します。",
+      continueHint: [
+        "新しいセッションで今のブランチの続きから始めます。",
+        "時間と金額と直しの回数は数え直します。",
+      ],
       completeNoChange: "変更不要で完了にする",
       closeIssue: "元の Issue も閉じる",
       unreadable: "読めませんでした",
@@ -101,7 +108,10 @@ describe("inputFactRows", () => {
   });
 
   test("gives the cost in dollars", () => {
-    expect(rowOf("費用")).toEqual({ label: "費用", text: "$0.76" });
+    expect(rowOf("費用")).toEqual({
+      label: "費用",
+      text: "$0.76（上限 $10.00）",
+    });
   });
 
   test("gives the changed files with the lines and the paths up to the limit", () => {
@@ -194,7 +204,9 @@ describe("inputFactRows", () => {
     ).toEqual({
       label: "人の確認が要る変更",
       text: "",
-      flags: [{ reason: "依存の定義を変えた", paths: ["package.json"] }],
+      flags: [
+        { reason: "依存の定義を変えた", paths: ["package.json"], count: 1 },
+      ],
     });
   });
 
@@ -263,8 +275,26 @@ describe("inputFactRows with informativeOnly", () => {
     });
   });
 
-  test("leaves out the cost that the attempt row below shows", () => {
+  test("leaves out the cost that the attempt row below shows, unless the stop is at the budget", () => {
     expect(informativeRow("費用", FACTS)).toBeUndefined();
+  });
+
+  test("says only the cost when the limit was not kept", () => {
+    expect(rowOf("費用", { ...FACTS, budgetUsd: null })?.text).toBe("$0.76");
+  });
+
+  test("keeps the cost against its limit on a stop at the budget", () => {
+    expect(informativeRow("費用", FACTS, "budget_exceeded")).toEqual({
+      label: "費用",
+      text: "$0.76（上限 $10.00）",
+    });
+  });
+
+  test("keeps only the cost on a stop at the budget when the limit was not kept", () => {
+    expect(
+      informativeRow("費用", { ...FACTS, budgetUsd: null }, "budget_exceeded")
+        ?.text,
+    ).toBe("$0.76");
   });
 
   test("leaves out the cost on a stop at the time limit too", () => {
@@ -276,6 +306,69 @@ describe("inputFactRows with informativeOnly", () => {
       label: "直した回数",
       text: "2回（上限2回）",
     });
+  });
+
+  test("leaves out the number of fixes when the band already says the limit was reached", () => {
+    expect(
+      inputFactRows("checks_failed", FACTS, {
+        withReason: false,
+        informativeOnly: true,
+        bandSaysFixLimit: true,
+      }).find((row) => row.label === "直した回数"),
+    ).toBeUndefined();
+  });
+
+  test("keeps the number of fixes on the CLI, which has no band", () => {
+    expect(
+      inputFactRows("checks_failed", FACTS, {
+        withReason: true,
+        bandSaysFixLimit: true,
+      }).find((row) => row.label === "直した回数")?.text,
+    ).toBe("2回（上限2回）");
+  });
+
+  test("gives the number of fixes without the limit when no fix was started for want of budget", () => {
+    expect(
+      informativeRow("直した回数", {
+        ...FACTS,
+        fixCount: 1,
+        fixNotStarted: true,
+      }),
+    ).toEqual({ label: "直した回数", text: "1回" });
+  });
+
+  test("keeps the cost against its limit when no fix was started for want of budget", () => {
+    expect(
+      informativeRow("費用", { ...FACTS, fixNotStarted: true })?.text,
+    ).toBe("$0.76（上限 $10.00）");
+  });
+
+  test("keeps the cost against its limit when the budget left is below the minimum of a fix", () => {
+    expect(informativeRow("費用", { ...FACTS, budgetLow: true })?.text).toBe(
+      "$0.76（上限 $10.00）",
+    );
+  });
+
+  test("tells on the CLI why no fix was started", () => {
+    expect(
+      rowOf("直しを始めなかった理由", { ...FACTS, fixNotStarted: true }),
+    ).toEqual({
+      label: "直しを始めなかった理由",
+      text: "残りの金額が足りませんでした",
+    });
+  });
+
+  test("has no row about a fix that was not started when one was", () => {
+    expect(rowOf("直しを始めなかった理由")).toBeUndefined();
+  });
+
+  test("has no such row on the card, where the band says it", () => {
+    expect(
+      informativeRow("直しを始めなかった理由", {
+        ...FACTS,
+        fixNotStarted: true,
+      }),
+    ).toBeUndefined();
   });
 
   test("leaves out the number of fixes when no fix was made", () => {
@@ -347,7 +440,9 @@ describe("inputFactRows with informativeOnly", () => {
           { reason: "依存の定義を変えた", paths: ["package.json"] },
         ],
       })?.flags,
-    ).toEqual([{ reason: "依存の定義を変えた", paths: ["package.json"] }]);
+    ).toEqual([
+      { reason: "依存の定義を変えた", paths: ["package.json"], count: 1 },
+    ]);
   });
 
   test("keeps the flags row when the changed files could not be read", () => {
@@ -412,5 +507,52 @@ describe("inputFactRows with informativeOnly", () => {
       "変えたファイル",
       "人の確認が要る変更",
     ]);
+  });
+});
+
+describe("the paths of a flag that were left out", () => {
+  const flagsOf = (flags: NonNullable<InputFacts["reviewFlags"]>) =>
+    rowOf("人の確認が要る変更", { ...FACTS, reviewFlags: flags })?.flags;
+
+  test("counts the paths that were left out as well", () => {
+    expect(
+      flagsOf([{ reason: "r", paths: ["a.ts", "b.ts"], omitted: 3 }])?.[0]
+        ?.count,
+    ).toBe(5);
+  });
+
+  test("says how many paths were left out", () => {
+    expect(
+      flagsOf([{ reason: "r", paths: ["a.ts"], omitted: 3 }])?.[0]?.more,
+    ).toBe("ほか3件");
+  });
+
+  test("has no line about the left out paths when none were", () => {
+    expect(
+      flagsOf([{ reason: "r", paths: ["a.ts"], omitted: 0 }])?.[0],
+    ).toEqual({ reason: "r", paths: ["a.ts"], count: 1 });
+  });
+
+  test("keeps a path that is named like the line about the left out paths", () => {
+    expect(
+      flagsOf([{ reason: "r", paths: ["a.ts", "ほか3件"], omitted: 0 }])?.[0]
+        ?.count,
+    ).toBe(2);
+  });
+
+  test("reads the left out paths of a record from before the field, from its last entry", () => {
+    expect(flagsOf([{ reason: "r", paths: ["a.ts", "ほか3件"] }])?.[0]).toEqual(
+      { reason: "r", paths: ["a.ts"], more: "ほか3件", count: 4 },
+    );
+  });
+
+  test("reads a record from before the field that left nothing out as it is", () => {
+    expect(
+      flagsOf([{ reason: "r", paths: ["a.ts", "b.ts"] }])?.[0]?.count,
+    ).toBe(2);
+  });
+
+  test("reads a record from before the field without paths as it is", () => {
+    expect(flagsOf([{ reason: "r", paths: [] }])?.[0]?.count).toBe(0);
   });
 });
