@@ -2594,6 +2594,7 @@ describe("tools/call: results", () => {
           fixLimit: 2,
           activeMs: 1000,
           costUsd: 0.5,
+          budgetUsd: 10,
           headSha: null,
           changes: {
             files: 1,

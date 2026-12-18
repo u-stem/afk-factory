@@ -3167,6 +3167,14 @@ describe("createRunWorkItem", () => {
         });
       });
 
+      test("remembers the budget limit in force when the run stopped", async () => {
+        const world = setUp({ ...KEEPS_FAILING, settings: { budgetUsd: 25 } });
+
+        await world.start();
+
+        expect(world.parks[0]?.request.facts.budgetUsd).toBe(25);
+      });
+
       test("reads the difference from the start commit to the head", async () => {
         const world = setUp(KEEPS_FAILING);
 
@@ -7083,6 +7091,7 @@ describe("createRunWorkItem", () => {
             fixLimit: 2,
             activeMs: 0,
             costUsd: 0,
+            budgetUsd: 10,
             headSha: null,
             changes: null,
             uncommitted: null,
@@ -7110,6 +7119,7 @@ describe("createRunWorkItem", () => {
             fixLimit: 2,
             activeMs: 0,
             costUsd: 0,
+            budgetUsd: 10,
             headSha: null,
             changes: null,
             uncommitted: null,

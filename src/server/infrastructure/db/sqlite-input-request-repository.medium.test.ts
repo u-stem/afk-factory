@@ -27,6 +27,7 @@ const FACTS: InputRequestFacts = {
   fixLimit: 2,
   activeMs: 720_000,
   costUsd: 0.76,
+  budgetUsd: 10,
   headSha: "a".repeat(40),
   changes: {
     files: 3,
@@ -114,6 +115,18 @@ describe("stringifyFacts and parseStoredFacts", () => {
       uncommitted: null,
       reviewFlags: null,
     };
+
+    expect(parseStoredFacts(stringifyFacts(facts))).toEqual(facts);
+  });
+
+  test("reads facts that were written before the budget limit was kept, with no limit", () => {
+    const { budgetUsd: _budgetUsd, ...old } = FACTS;
+
+    expect(parseStoredFacts(JSON.stringify(old))?.budgetUsd).toBeNull();
+  });
+
+  test("reads back the facts with no budget limit", () => {
+    const facts: InputRequestFacts = { ...FACTS, budgetUsd: null };
 
     expect(parseStoredFacts(stringifyFacts(facts))).toEqual(facts);
   });

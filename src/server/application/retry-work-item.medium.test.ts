@@ -31,6 +31,7 @@ const FACTS = {
   fixLimit: 2,
   activeMs: 1000,
   costUsd: 0.5,
+  budgetUsd: 10,
   headSha: "a".repeat(40),
   changes: null,
   uncommitted: null,

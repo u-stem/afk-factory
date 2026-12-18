@@ -990,6 +990,7 @@ describe("the MCP entry with a real database", () => {
             fixLimit: 2,
             activeMs: 0,
             costUsd: 0,
+            budgetUsd: 10,
             headSha: null,
             changes: null,
             uncommitted: null,

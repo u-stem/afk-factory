@@ -12,6 +12,7 @@ const FACTS: InputFacts = {
   fixLimit: 2,
   activeMs: 12 * 60_000,
   costUsd: 0.756,
+  budgetUsd: 10,
   headSha: "a".repeat(40),
   changes: {
     files: 3,
@@ -101,7 +102,10 @@ describe("inputFactRows", () => {
   });
 
   test("gives the cost in dollars", () => {
-    expect(rowOf("費用")).toEqual({ label: "費用", text: "$0.76" });
+    expect(rowOf("費用")).toEqual({
+      label: "費用",
+      text: "$0.76（上限 $10.00）",
+    });
   });
 
   test("gives the changed files with the lines and the paths up to the limit", () => {
@@ -263,8 +267,26 @@ describe("inputFactRows with informativeOnly", () => {
     });
   });
 
-  test("leaves out the cost that the attempt row below shows", () => {
+  test("leaves out the cost that the attempt row below shows, unless the stop is at the budget", () => {
     expect(informativeRow("費用", FACTS)).toBeUndefined();
+  });
+
+  test("says only the cost when the limit was not kept", () => {
+    expect(rowOf("費用", { ...FACTS, budgetUsd: null })?.text).toBe("$0.76");
+  });
+
+  test("keeps the cost against its limit on a stop at the budget", () => {
+    expect(informativeRow("費用", FACTS, "budget_exceeded")).toEqual({
+      label: "費用",
+      text: "$0.76（上限 $10.00）",
+    });
+  });
+
+  test("keeps only the cost on a stop at the budget when the limit was not kept", () => {
+    expect(
+      informativeRow("費用", { ...FACTS, budgetUsd: null }, "budget_exceeded")
+        ?.text,
+    ).toBe("$0.76");
   });
 
   test("leaves out the cost on a stop at the time limit too", () => {

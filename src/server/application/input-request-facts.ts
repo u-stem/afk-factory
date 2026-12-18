@@ -121,6 +121,7 @@ async function flagsOf(
  * @param workspace 作業のフォルダと、範囲の起点(着手のコミット)。
  * @param kind 止まった理由。通らなかった検証の名前は、検証が通らなかったときだけ残す。
  * @param productId 作業項目が今使うプロダクトの ID。決まっていなければ null。元の Issue を、PR を作るリポジトリの Issue と見分けるために使う。
+ * @param budgetUsd 止まったときの設定の、1回の実行の金額の上限(米ドル)。上限は設定で変わるので、実行の行ではなく、止まりに残す。
  * @returns 事実。
  */
 export async function gatherFacts(
@@ -129,6 +130,7 @@ export async function gatherFacts(
   workspace: NonNullable<Workspace>,
   kind: FailureKind,
   productId: string | null,
+  budgetUsd: number,
 ): Promise<InputRequestFacts> {
   const { git } = deps;
   const headSha =
@@ -149,6 +151,7 @@ export async function gatherFacts(
     fixLimit: MAX_FIXES,
     activeMs: run.activeMs,
     costUsd: run.costUsd,
+    budgetUsd,
     headSha,
     changes: diff === null ? null : changesOf(diff),
     uncommitted:

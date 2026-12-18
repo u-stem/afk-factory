@@ -67,6 +67,7 @@ const FACTS: InputRequestFacts = {
   fixLimit: 2,
   activeMs: 1000,
   costUsd: 0.5,
+  budgetUsd: 10,
   headSha: null,
   changes: null,
   uncommitted: null,

@@ -1225,6 +1225,7 @@ async function park(
     workspace,
     failure.kind,
     item.effectiveProductId,
+    deps.settings.get().budgetUsd,
   );
   try {
     await deps.git.writePatch(

@@ -34,6 +34,8 @@ const factsSchema = z.strictObject({
   fixLimit: countSchema,
   activeMs: z.number().nonnegative(),
   costUsd: z.number().nonnegative(),
+  // 上限を残す前の記録は、この欄を持たない。読み戻すときは null にする。
+  budgetUsd: z.number().positive().nullable().default(null),
   headSha: z.string().nullable(),
   changes: z
     .strictObject({

@@ -198,9 +198,12 @@ function setUp(options: Options = {}) {
       { worktree: WORKTREE, base: BASE },
       kind,
       "product-1",
+      BUDGET_USD,
     );
   return { gather, calls };
 }
+
+const BUDGET_USD = 10;
 
 describe("gatherFacts", () => {
   test("gives the numbers of the run that the factory counted", async () => {
@@ -213,6 +216,12 @@ describe("gatherFacts", () => {
       activeMs: 12 * 60_000,
       costUsd: 0.756,
     });
+  });
+
+  test("gives the budget limit that the caller read", async () => {
+    const { gather } = setUp();
+
+    expect((await gather()).budgetUsd).toBe(BUDGET_USD);
   });
 
   test("gives the head of the branch", async () => {

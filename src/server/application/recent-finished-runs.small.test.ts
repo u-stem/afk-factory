@@ -124,6 +124,7 @@ const REQUEST: NewInputRequest = {
     fixLimit: 2,
     activeMs: 0,
     costUsd: 0,
+    budgetUsd: 10,
     headSha: null,
     changes: null,
     uncommitted: null,

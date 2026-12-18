@@ -38,6 +38,8 @@ export type InputRequestFacts = {
   readonly activeMs: number;
   /** 止まるまでの費用(米ドル)。 */
   readonly costUsd: number;
+  /** 止まったときの、1回の実行の金額の上限(米ドル)。上限は設定で変わるので、止まりに残す。この項目を持たない前の記録は null。 */
+  readonly budgetUsd: number | null;
   /** 止まったときのブランチの先頭のコミット。読めなかったときは null。 */
   readonly headSha: string | null;
   /** コミットした差分の、ファイル数と行数と、パス。読めなかったときは null。`omitted` は、パスの上限で省いた数。 */
