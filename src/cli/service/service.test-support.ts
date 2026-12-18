@@ -28,6 +28,8 @@ import {
 
 export const ROOT = "/Users/example/afk-factory";
 export const HOME = "/Users/example";
+/** 偽のシェルの利用者の名前。 */
+export const USER = "example";
 export const BUN = "/Users/example/.mise/bin/bun";
 export const TOOLS_DIR = "/Users/example/bin";
 const UID = 501;
@@ -303,13 +305,15 @@ function ghHosts(login: FakeLogin): string {
 function fakeToolResult(
   name: string,
   logins: { readonly gh: FakeLogin; readonly claude: FakeLogin },
+  env: Readonly<Record<string, string>>,
 ): ToolResult | undefined {
   if (name !== "gh" && name !== "claude") return undefined;
   const login = logins[name];
   if (login === "unavailable") return undefined;
   if (login === "garbled") return { code: 0, stdout: "not json" };
   if (name === "gh") return { code: 0, stdout: ghHosts(login) };
-  const loggedIn = login === "logged-in";
+  // 本物の claude は、`USER` がないと、ログインをキーチェーンから読めず、ログインしていないと答える。
+  const loggedIn = login === "logged-in" && (env["USER"] ?? "") !== "";
   return { code: loggedIn ? 0 : 1, stdout: JSON.stringify({ loggedIn }) };
 }
 
@@ -414,7 +418,7 @@ export function fakeHost(
   let clock = 0;
   const serverPort = options.serverPort ?? 23500;
   const host: ServiceHost = {
-    env: options.env ?? { PATH: `${TOOLS_DIR}:/usr/bin:/bin`, HOME },
+    env: options.env ?? { PATH: `${TOOLS_DIR}:/usr/bin:/bin`, HOME, USER },
     root: ROOT,
     home: HOME,
     uid: "uid" in options ? options.uid : UID,
@@ -447,7 +451,11 @@ export function fakeHost(
     // 合図で終わった待ちは、数えない。
     runTool: async (command, toolOptions) => {
       toolCalls.push({ command, ...toolOptions });
-      return fakeToolResult(basename(command[0] ?? ""), logins);
+      return fakeToolResult(
+        basename(command[0] ?? ""),
+        logins,
+        toolOptions.env,
+      );
     },
     sleep: async (ms, signal) => {
       await new Promise((resolve) => setTimeout(resolve, 0));

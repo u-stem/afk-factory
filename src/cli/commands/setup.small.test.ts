@@ -9,6 +9,7 @@ import {
   ROOT,
   TOOLS_DIR,
   UNIT,
+  USER,
 } from "@/cli/service/service.test-support";
 
 const LOCAL = `${HOME}/.local/bin`;
@@ -20,7 +21,7 @@ async function run(
   options: Parameters<typeof fakeHost>[0] = {},
 ) {
   const fake = fakeHost({
-    env: { PATH, HOME },
+    env: { PATH, HOME, USER },
     directories: [LOCAL, LOGIN],
     ...options,
     texts: { [`${LOGIN}/.claude.json`]: "{}", ...options.texts },
@@ -71,7 +72,7 @@ describe("afkctl setup", () => {
 
   test("does the same job the second time without a change", async () => {
     const fake = fakeHost({
-      env: { PATH, HOME },
+      env: { PATH, HOME, USER },
       directories: [LOCAL, LOGIN],
       texts: { [`${LOGIN}/.claude.json`]: "{}" },
     });
@@ -145,7 +146,7 @@ describe("afkctl setup", () => {
 
   test("does not run claude when it checks a login folder without a login file", async () => {
     const fake = fakeHost({
-      env: { PATH, HOME },
+      env: { PATH, HOME, USER },
       directories: [LOCAL, LOGIN],
     });
 
@@ -245,7 +246,7 @@ describe("afkctl setup", () => {
 
   test("works without the server, even with an unusable address", async () => {
     const fake = fakeHost({
-      env: { PATH, HOME },
+      env: { PATH, HOME, USER },
       directories: [LOCAL, LOGIN],
     });
 
@@ -288,7 +289,7 @@ describe("afkctl service install and the PATH", () => {
 
   test("points to setup when the afkctl on the PATH is another checkout", async () => {
     const fake = fakeHost({
-      env: { PATH, HOME },
+      env: { PATH, HOME, USER },
       directories: [LOCAL],
       links: { [`${LOCAL}/afkctl`]: "/Users/example/other/bin/afkctl" },
       extraExecutables: ["/Users/example/other/bin/afkctl"],
@@ -307,7 +308,7 @@ describe("afkctl service install and the PATH", () => {
 
   test("says nothing about setup when afkctl is on the PATH", async () => {
     const fake = fakeHost({
-      env: { PATH, HOME },
+      env: { PATH, HOME, USER },
       directories: [LOCAL],
       links: { [`${LOCAL}/afkctl`]: `${ROOT}/bin/afkctl` },
     });

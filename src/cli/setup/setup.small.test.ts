@@ -11,6 +11,7 @@ import {
   ROOT,
   TOOLS_DIR,
   UNIT,
+  USER,
 } from "@/cli/service/service.test-support";
 import { runSetup } from "@/cli/setup/setup";
 
@@ -30,7 +31,7 @@ function machine(
   login: { readonly file: boolean } = { file: true },
 ) {
   return fakeHost({
-    env: { PATH, HOME },
+    env: { PATH, HOME, USER },
     directories: [LOCAL, LOGIN],
     ...options,
     texts: {
@@ -243,7 +244,7 @@ describe("runSetup", () => {
   test("looks for the login where the planned service will keep it", async () => {
     const login = "/Users/example/xdg/afk-factory/claude";
     const run = await setup({
-      env: { PATH, HOME, XDG_DATA_HOME: "/Users/example/xdg" },
+      env: { PATH, HOME, USER, XDG_DATA_HOME: "/Users/example/xdg" },
       directories: [LOCAL, login],
       texts: { [`${login}/.claude.json`]: "{}" },
     });
@@ -303,7 +304,7 @@ describe("runSetup and the tools that it runs", () => {
 
   test("uses the environment of the installed service for the gh login", async () => {
     const run = await setup({
-      env: { PATH, HOME, GH_CONFIG_DIR: "/shell/gh" },
+      env: { PATH, HOME, USER, GH_CONFIG_DIR: "/shell/gh" },
       texts: { [UNIT]: installedPlist({ GH_CONFIG_DIR: "/service/gh" }) },
       launchd: { loaded: true, running: true },
     });
@@ -313,7 +314,7 @@ describe("runSetup and the tools that it runs", () => {
 
   test("does not use the gh folder of the shell when the installed service has none", async () => {
     const run = await setup({
-      env: { PATH, HOME, GH_CONFIG_DIR: "/shell/gh" },
+      env: { PATH, HOME, USER, GH_CONFIG_DIR: "/shell/gh" },
       texts: { [UNIT]: installedPlist() },
       launchd: { loaded: true, running: true },
     });
@@ -334,7 +335,7 @@ describe("runSetup and the tools that it runs", () => {
 
   test("finds the tools in the PATH of the installed service that the shell lacks", async () => {
     const run = await setup({
-      env: { PATH: `${LOCAL}:/usr/bin`, HOME },
+      env: { PATH: `${LOCAL}:/usr/bin`, HOME, USER },
       texts: { [UNIT]: installedPlist() },
       launchd: { loaded: true, running: true },
     });
@@ -375,7 +376,7 @@ describe("runSetup and the tools that it runs", () => {
 
   test("never hands the token of the shell to gh", async () => {
     const run = await setup({
-      env: { PATH, HOME, GH_TOKEN: "secret-token" },
+      env: { PATH, HOME, USER, GH_TOKEN: "secret-token" },
     });
 
     expect(run.toolCalls[0]?.env).not.toHaveProperty("GH_TOKEN");

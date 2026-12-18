@@ -11,6 +11,7 @@ import { checkLogins, claudeLoginCommand } from "@/cli/setup/logins";
 import { loginCommandLine } from "@/server/infrastructure/agent/claude-login";
 import { GH_PINNED_ENV } from "@/server/infrastructure/gh/gh-env";
 import { AUTH_STATUS_ARGS } from "@/server/infrastructure/gh/gh-outcome";
+import { childEnv } from "@/server/infrastructure/process/child-env";
 
 // 層の規則で、CLI は server の内側を import できない。
 // ログインの確かめの引数と環境は、CLI に写している。写しが、サーバーのものと食い違っていないかを、ここで突き合わせる。
@@ -40,6 +41,37 @@ describe("the question about the gh login", () => {
 
   test("has the pinned environment that the server uses", async () => {
     expect((await ghCall())?.env).toMatchObject(GH_PINNED_ENV);
+  });
+});
+
+describe("the question about the claude login", () => {
+  test("gets the variables that the server passes to its children", async () => {
+    const shell = {
+      PATH: `${TOOLS_DIR}:/usr/bin`,
+      HOME,
+      USER: "example",
+      LANG: "C",
+      TMPDIR: "/tmp/x",
+      SHELL: "/bin/zsh",
+      GH_TOKEN: "left-out",
+    };
+    const login = locationsOf({}, ROOT, HOME).login;
+    const fake = fakeHost({
+      env: shell,
+      directories: [login],
+      texts: { [`${login}/.claude.json`]: "{}" },
+    });
+
+    await checkLogins(
+      fake.host,
+      locationsOf({}, ROOT, HOME),
+      { PATH: shell.PATH },
+      false,
+    );
+
+    expect(fake.toolCalls[1]?.env).toEqual(
+      childEnv(shell, { CLAUDE_CONFIG_DIR: login }),
+    );
   });
 });
 

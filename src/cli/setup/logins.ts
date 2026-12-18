@@ -158,6 +158,27 @@ async function checkGh(
   };
 }
 
+// claude に、このシェルから写す変数。サーバーが子のプロセスに写すもの(`childEnv`)のうち、`PATH` と `HOME` を除いたもの。
+// 食い違いは `logins-server-parity.small.test.ts` が見つける。
+const CLAUDE_SHELL_VARIABLES = ["USER", "LANG", "TMPDIR", "SHELL"] as const;
+
+// claude を、サーバーが動かすときと同じ名前の変数で動かす。
+// claude は、ログインをキーチェーンから読むのに、利用者の名前(`USER`)を使う。
+// 渡さないと、ログインしていても、していないと答える(本物の claude で確かめた)。
+// これらは、launchd がサービスに渡すもので、定義には写っていない。このシェルのものを渡す。空の値は、渡さない。
+function claudeEnv(
+  host: ServiceHost,
+  path: string,
+  loginDir: string,
+): Record<string, string> {
+  const env: Record<string, string> = { PATH: path, HOME: host.home };
+  for (const name of CLAUDE_SHELL_VARIABLES) {
+    const value = host.env[name];
+    if (value !== undefined && value !== "") env[name] = value;
+  }
+  return { ...env, CLAUDE_CONFIG_DIR: loginDir };
+}
+
 // ログインのファイルがなければ、ログインはない。フォルダだけがあるときに claude を動かすと、claude が設定のファイルを作ってしまう。
 async function claudeLoggedIn(
   host: ServiceHost,
@@ -169,7 +190,7 @@ async function claudeLoggedIn(
     return false;
   }
   const result = await host.runTool([claude, "auth", "status", "--json"], {
-    env: { PATH: path, HOME: host.home, CLAUDE_CONFIG_DIR: loginDir },
+    env: claudeEnv(host, path, loginDir),
     timeoutMs: TIMEOUT_MS,
   });
   if (result === undefined) return undefined;
@@ -230,6 +251,8 @@ export type Environment = Readonly<Record<string, string | undefined>>;
  * ログインの確かめは、サーバーと同じ問い合わせ(`gh auth status`、`claude auth status --json`)である。
  * `gh` は、GitHub に問い合わせるので、通信できないときは、ログインの有無が分からない。そのときは、ログインを促さない。
  * `claude` は、ファクトリー専用のログインのフォルダを使う。ログインのファイルがなければ、動かさない。
+ * `claude` には、利用者の名前(`USER`)などを、このシェルから渡す。サービスの定義には、写っていないためである。
+ * 別の利用者のシェル(`sudo` など)から動かすと、サービスが見るものと食い違う。
  * トークンは、読まず、出さない。
  * ログインしていなくても、止めない。次の手を示すだけである。
  *
