@@ -15,6 +15,7 @@ import { seedStatsHistory } from "@tools/showcase/stats-fixtures";
 
 import { openDatabase } from "@/server/infrastructure/db/open-database";
 
+import { seedCiFiles } from "./ci-files";
 import { createContext, type ShowcaseIds } from "./context";
 import { seedGates } from "./gates";
 import { seedImplementation } from "./implementation";
@@ -91,6 +92,8 @@ export async function buildShowcase(
     seedGates(context);
     seedIntake(context);
     seedReviews(context);
+    // 画面を開くたびに複製から差分を読む項目なので、データの置き場の複製も作る。
+    await seedCiFiles(context, join(places.dataDir, "repos"));
     // 過去の PR とレビューと止まった実行。統計の推移を描くために、今から遡る日に足す。
     seedStatsHistory(context.db, now);
     return { places, ids: context.ids, paths: showcasePaths(context) };

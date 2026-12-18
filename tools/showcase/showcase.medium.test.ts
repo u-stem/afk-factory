@@ -131,6 +131,28 @@ describe("buildShowcase", () => {
     TEST_TIMEOUT_MS,
   );
 
+  test("holds a run on a workflow change that the clone in the data dir shows", () => {
+    const held = createSqliteRunRepository(db)
+      .listPaused()
+      .find((run) => run.pauseReason === "ci_files_changed");
+    const changed = Bun.spawnSync(
+      [
+        "git",
+        `--git-dir=${join(showcase.places.dataDir, "repos", "acme", "blog-worker.git")}`,
+        "diff",
+        "--name-only",
+        held?.startSha ?? "",
+        held?.heldSha ?? "",
+      ],
+      { env: { PATH: process.env.PATH ?? "" } },
+    );
+
+    expect(changed.stdout.toString().trim().split("\n")).toEqual([
+      ".github/workflows/ci.yml",
+      ".github/workflows/preview.yml",
+    ]);
+  });
+
   test("writes nothing the startup purge would remove", () => {
     const old = db.$client
       .query("SELECT count(*) AS count FROM work_items WHERE deleted_at <= ?")
