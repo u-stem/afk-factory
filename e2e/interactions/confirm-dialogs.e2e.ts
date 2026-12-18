@@ -20,7 +20,7 @@ test("the dialog to close a pull request starts on Cancel and Escape returns to 
   );
   const cancelItem = page.getByRole("button", { name: "中止", exact: true });
 
-  // キーボードで開く。ポインターの押下は、ボタンが現れてすぐは受け付けない(`ACTION_ARRIVAL_GUARD_MS`)。
+  // キーボードで開き、閉じた後に、フォーカスがこのボタンへ戻ることまで確かめる。
   await cancelItem.press("Enter");
   const dialog = page.getByRole("alertdialog", {
     name: "PR を閉じて中止しますか",

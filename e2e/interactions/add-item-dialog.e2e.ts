@@ -34,7 +34,12 @@ test("Tab stays inside the dialog and Escape returns focus to the button", async
 
 test.describe("sending an empty title", () => {
   // サーバーが、空のタイトルを 400 で断る。ブラウザが、その応答を console.error に出す。
-  test.use({ allowedErrors: [/status of 400/] });
+  // 許すのは、追加の API への 400 だけである。ほかの要求の 400 は、失敗にする。
+  test.use({
+    allowedErrors: {
+      patterns: [{ text: /status of 400/, url: /\/api\/work-items$/ }],
+    },
+  });
 
   test("shows the required message and keeps the dialog open", async ({
     page,
@@ -51,7 +56,7 @@ test.describe("sending an empty title", () => {
   });
 });
 
-test("a typed title is kept as a draft when the dialog is closed", async ({
+test("a typed title is kept as a draft after the dialog is closed and the page reloaded", async ({
   page,
 }) => {
   const trigger = page.getByRole("button", { name: "項目を追加" });
@@ -62,6 +67,11 @@ test("a typed title is kept as a draft when the dialog is closed", async ({
     .fill("下書きのタイトル");
   await page.keyboard.press("Escape");
   await expect(dialog).toBeHidden();
+  // 再読み込みを挟み、メモリではなく、localStorage から戻ることを確かめる。
+  await page.reload();
+  await expect(
+    page.getByRole("heading", { level: 1, name: "作業項目" }),
+  ).toBeVisible();
 
   await trigger.press("Enter");
 
