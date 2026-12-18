@@ -9,19 +9,20 @@ import { expect, test } from "@e2e/fixtures";
 
 import { openScreen } from "./screen";
 
-test("the theme is chosen with arrow keys and Space, and is kept after a reload", async ({
+test("the theme is chosen with arrow keys, and is kept after a reload", async ({
   page,
 }) => {
   await openScreen(page, "/settings", "設定");
   const themes = page.getByRole("radiogroup", { name: "テーマ" });
   const dark = themes.getByRole("radio", { name: "ダーク" });
 
-  // 矢印のキーはフォーカスだけを動かし、Space で選ぶ。矢印で選ぶと、動かしただけで画面の色が替わるため。
+  // 矢印のキーは、フォーカスを動かし、動いた先を選ぶ。
+  // 人が押すときと同じに、キーを押したまま確かめる。
   await themes.getByRole("radio", { name: "自動" }).focus();
-  await page.keyboard.press("ArrowLeft");
+  await page.keyboard.down("ArrowLeft");
   await expect(dark).toBeFocused();
-  await expect(dark).not.toBeChecked();
-  await page.keyboard.press("Space");
+  await expect(dark).toBeChecked();
+  await page.keyboard.up("ArrowLeft");
   await expect(dark).toBeChecked();
   await expect(page.locator("html")).toHaveClass(/(^|\s)dark(\s|$)/);
 
