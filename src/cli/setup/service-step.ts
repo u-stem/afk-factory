@@ -78,13 +78,6 @@ function runningOutcome(
   };
 }
 
-// 入っているサービスの、場所とポートの変数。入れ直しの案内は、これを写す。
-const LOCATION_VARIABLES = [
-  "DATABASE_PATH",
-  "AFK_FACTORY_DATA_DIR",
-  "PORT",
-] as const;
-
 /** 入れ直すときに、入っている定義の値から変える場所とポート。変えないものは undefined。 */
 type Requested = {
   readonly database: string | undefined;
@@ -113,34 +106,29 @@ function installedLocations(
 /**
  * 入っているサービスを入れ直すコマンドを、入っている定義の値から作る。
  *
- * 場所とポートは、既定でないものだけを、オプションに写す。
+ * 場所とポートは、既定と同じでも、いつも全部を書く。
+ * 省くと、貼ったシェルの環境変数(`XDG_DATA_HOME` など)で、場所が変わってしまうことがある。
  * 素の `service install` は、場所を既定に戻してしまうので、案内に使わない。
+ *
+ * @param requested 入っている値の代わりに使う、指定された値。
  */
 function reinstallCommand(
   host: ServiceHost,
   installed: InstalledService,
   requested: Requested,
 ): string {
-  const defaults = locationsOf(
-    Object.fromEntries(
-      Object.entries(installed.environment).filter(
-        ([name]) => !LOCATION_VARIABLES.some((variable) => variable === name),
-      ),
-    ),
-    installed.workingDirectory,
-    host.home,
-  );
   const actual = installedLocations(host, installed);
-  const database = requested.database ?? actual.database;
-  const dataDir = requested.dataDir ?? actual.dataDir;
-  const port = requested.port ?? actual.port;
-  const words = [shellWord(launcherPath(host)), "service", "install"];
-  if (database !== defaults.database || dataDir !== defaults.dataDir) {
-    words.push("--database", shellWord(database));
-    words.push("--data-dir", shellWord(dataDir));
-  }
-  if (port !== defaults.port) words.push("--port", String(port));
-  return words.join(" ");
+  return [
+    shellWord(launcherPath(host)),
+    "service",
+    "install",
+    "--database",
+    shellWord(requested.database ?? actual.database),
+    "--data-dir",
+    shellWord(requested.dataDir ?? actual.dataDir),
+    "--port",
+    String(requested.port ?? actual.port),
+  ].join(" ");
 }
 
 // 指定されたオプションだけを、絶対パスと数にして返す。指定のないものは undefined。
@@ -202,7 +190,7 @@ async function checkInstalled(
       next: [
         "書き替えません。",
         "このチェックアウトに移すときは、次を実行してください。",
-        "場所とポートは、入っているサービスと同じものを付けてあります。",
+        "場所とポートは、入っているサービスと同じものを、全部付けてあります。",
         again(),
       ],
     };
@@ -228,7 +216,7 @@ async function checkInstalled(
       next: [
         "書き替えません。",
         "入れ直すときは、次を実行してください。",
-        "場所とポートは、入っているサービスと同じものを付けてあります。",
+        "場所とポートは、入っているサービスと同じものを、全部付けてあります。",
         again(),
       ],
     };
@@ -243,7 +231,7 @@ async function checkInstalled(
         `このチェックアウト: ${toOneLine(pinned)}`,
         "書き替えません。",
         "入れ直すときは、次を実行してください。",
-        "場所とポートは、入っているサービスと同じものを付けてあります。",
+        "場所とポートは、入っているサービスと同じものを、全部付けてあります。",
         again(),
       ],
     };
@@ -327,7 +315,7 @@ export async function checkService(
       );
       return;
     }
-    report.outcome(unusable(previous, host));
+    report.outcome(unusable(previous, host, backend.unitPath));
   } catch (error) {
     if (error instanceof CliError) {
       report.outcome(refusal(error));
@@ -337,10 +325,17 @@ export async function checkService(
   }
 }
 
+// 場所を読み取れないサービスを入れ直すコマンドの形。値は、利用者が埋める。
+function placeholderCommand(host: ServiceHost): string {
+  return `${shellWord(launcherPath(host))} service install --database <パス> --data-dir <パス> --port <ポート>`;
+}
+
 // 読めない定義と、定義のない読み込みは、黙って書き替えない。
+// 元の場所とポートが分からないので、素の `service install` は示さない。入れ直すと、場所が既定に戻る。
 function unusable(
   previous: Exclude<Definition, { readonly kind: "ok" }>,
   host: ServiceHost,
+  unitPath: string,
 ): Outcome {
   if (previous.kind === "unreadable") {
     return {
@@ -348,8 +343,11 @@ function unusable(
       text: "入っているサービスの定義を読めません。",
       next: [
         "書き替えません。",
-        "場所やポートのオプションを付けて入れていたなら、同じものを付けてください。",
-        `書き直すときは、実行してください: ${shellWord(launcherPath(host))} service install`,
+        `定義のファイル: ${toOneLine(unitPath)}`,
+        "このファイルから、データベース、データのフォルダ、ポートを読み取ってください。",
+        "入れ直すときは、それを --database、--data-dir、--port として渡します。",
+        "渡さないと、場所が既定に戻ります。",
+        placeholderCommand(host),
       ],
     };
   }
@@ -358,7 +356,11 @@ function unusable(
     text: "launchd には読み込まれていますが、定義のファイルがありません。",
     next: [
       "書き替えません。",
-      "afkctl service uninstall で外してから、もう一度実行してください。",
+      "元の場所とポートは、読み取れません。",
+      "afkctl service uninstall で外します。",
+      "入れ直すときは、場所とポートを自分で決めて、渡してください。",
+      "渡さないと、場所が既定になります。",
+      placeholderCommand(host),
     ],
   };
 }

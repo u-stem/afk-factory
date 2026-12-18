@@ -247,6 +247,8 @@ describe("checkService when the service is installed", () => {
     AFK_FACTORY_DATA_DIR: "/Users/example/t",
   };
   const ASK = `${LAUNCHER} service install`;
+  // 場所とポートが既定のサービスを入れ直すコマンド。既定の値も、省かずに書く。
+  const DEFAULT_ASK = `${ASK} --database /Users/example/.local/share/afk-factory/afk-factory.db --data-dir /Users/example/.local/share/afk-factory --port 23500`;
 
   test("leaves a running service as it is", async () => {
     const run = await step({ ...same, launchd: RUNNING });
@@ -389,8 +391,8 @@ describe("checkService when the service is installed", () => {
         next: [
           "書き替えません。",
           "このチェックアウトに移すときは、次を実行してください。",
-          "場所とポートは、入っているサービスと同じものを付けてあります。",
-          ASK,
+          "場所とポートは、入っているサービスと同じものを、全部付けてあります。",
+          DEFAULT_ASK,
         ],
       },
     ]);
@@ -427,11 +429,11 @@ describe("checkService when the service is installed", () => {
     });
 
     expect(run.outcomes[0]?.next?.at(-1)).toBe(
-      `${ASK} --database '/Users/my name/a.db' --data-dir '/Users/my name'`,
+      `${ASK} --database '/Users/my name/a.db' --data-dir '/Users/my name' --port 23500`,
     );
   });
 
-  test("leaves out the options that the installed service sets to the default", async () => {
+  test("writes the places even when they are the defaults", async () => {
     const run = await step({
       texts: {
         [UNIT]: installedPlist(
@@ -447,7 +449,23 @@ describe("checkService when the service is installed", () => {
       launchd: RUNNING,
     });
 
-    expect(run.outcomes[0]?.next?.at(-1)).toBe(ASK);
+    expect(run.outcomes[0]?.next?.at(-1)).toBe(DEFAULT_ASK);
+  });
+
+  test("writes a place that the installed service finds through XDG_DATA_HOME", async () => {
+    const run = await step({
+      texts: {
+        [UNIT]: installedPlist(
+          { XDG_DATA_HOME: "/Users/example/xdg" },
+          "/Users/example/other",
+        ),
+      },
+      launchd: RUNNING,
+    });
+
+    expect(run.outcomes[0]?.next?.at(-1)).toBe(
+      `${ASK} --database /Users/example/xdg/afk-factory/afk-factory.db --data-dir /Users/example/xdg/afk-factory --port 23500`,
+    );
   });
 
   test("names the option that differs from what was asked", async () => {
@@ -507,8 +525,8 @@ describe("checkService when the service is installed", () => {
         next: [
           "書き替えません。",
           "入れ直すときは、次を実行してください。",
-          "場所とポートは、入っているサービスと同じものを付けてあります。",
-          ASK,
+          "場所とポートは、入っているサービスと同じものを、全部付けてあります。",
+          DEFAULT_ASK,
         ],
       },
     ]);
@@ -532,8 +550,8 @@ describe("checkService when the service is installed", () => {
           `このチェックアウト: ${pinned}`,
           "書き替えません。",
           "入れ直すときは、次を実行してください。",
-          "場所とポートは、入っているサービスと同じものを付けてあります。",
-          ASK,
+          "場所とポートは、入っているサービスと同じものを、全部付けてあります。",
+          DEFAULT_ASK,
         ],
       },
     ]);
@@ -548,7 +566,7 @@ describe("checkService when the service is installed", () => {
     });
 
     expect(run.outcomes[0]?.next?.at(-1)).toBe(
-      `${ASK} --database /Users/example/t/a.db --data-dir /Users/example/t`,
+      `${ASK} --database /Users/example/t/a.db --data-dir /Users/example/t --port 23500`,
     );
   });
 
@@ -563,7 +581,7 @@ describe("checkService when the service is installed", () => {
     expect(run.outcomes[0]?.state).toBe("ok");
   });
 
-  test("tells how to rewrite a definition that cannot be read, without hiding the places", async () => {
+  test("shows the definition file and does not hide the places when it cannot be read", async () => {
     const run = await step({ texts: { [UNIT]: "garbage" }, launchd: RUNNING });
 
     expect(run.outcomes).toEqual([
@@ -572,14 +590,23 @@ describe("checkService when the service is installed", () => {
         text: "入っているサービスの定義を読めません。",
         next: [
           "書き替えません。",
-          "場所やポートのオプションを付けて入れていたなら、同じものを付けてください。",
-          `書き直すときは、実行してください: ${ASK}`,
+          `定義のファイル: ${UNIT}`,
+          "このファイルから、データベース、データのフォルダ、ポートを読み取ってください。",
+          "入れ直すときは、それを --database、--data-dir、--port として渡します。",
+          "渡さないと、場所が既定に戻ります。",
+          `${ASK} --database <パス> --data-dir <パス> --port <ポート>`,
         ],
       },
     ]);
   });
 
-  test("tells how to remove a service that has no definition", async () => {
+  test("does not show a bare install when the definition cannot be read", async () => {
+    const run = await step({ texts: { [UNIT]: "garbage" }, launchd: RUNNING });
+
+    expect(run.outcomes[0]?.next).not.toContain(ASK);
+  });
+
+  test("says the places cannot be read for a service that has no definition", async () => {
     const run = await step({ launchd: RUNNING });
 
     expect(run.outcomes).toEqual([
@@ -588,7 +615,11 @@ describe("checkService when the service is installed", () => {
         text: "launchd には読み込まれていますが、定義のファイルがありません。",
         next: [
           "書き替えません。",
-          "afkctl service uninstall で外してから、もう一度実行してください。",
+          "元の場所とポートは、読み取れません。",
+          "afkctl service uninstall で外します。",
+          "入れ直すときは、場所とポートを自分で決めて、渡してください。",
+          "渡さないと、場所が既定になります。",
+          `${ASK} --database <パス> --data-dir <パス> --port <ポート>`,
         ],
       },
     ]);
