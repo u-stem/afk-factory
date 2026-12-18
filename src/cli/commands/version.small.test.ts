@@ -151,6 +151,24 @@ describe("afkctl version", () => {
     );
   });
 
+  test("says that the commits differ when both have all forty digits", async () => {
+    const result = await cli(
+      ["version"],
+      serverRoute({ tag: "v0.2.0", commit: SERVER }),
+      {
+        version: async () => ({
+          version: "0.1.0",
+          tag: "v0.3.0",
+          commit: "1234567".padEnd(40, "0"),
+        }),
+      },
+    );
+
+    expect(result.stderr).toBe(
+      "afkctl とサーバーのコミットが違います。食い違うと、操作が失敗することがあります（docs/guide/upgrading.md）。\n",
+    );
+  });
+
   test("does not compare when the checkout has no commit", async () => {
     const result = await cli(
       ["version"],
