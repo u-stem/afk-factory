@@ -160,6 +160,22 @@ export function countHumanCommits(
  */
 export const NO_COMMITS_DETAIL = "the agent made no commits";
 
+/**
+ * 直しを始めずに失敗にしたときの、失敗の詳細の最初の文の頭。この文の後に、見つけた問題が続く。
+ * 残りの金額と、直しを始める下限が、続く(`run-work-item-verify.ts`)。
+ *
+ * 画面は、同じ頭を `src/shared/run-failure-text.ts` に持ち、問題だけを箱に出すため、この文を省く(`failureOutput`)。
+ * サーバーは `shared` を import できないので、定数は別に持ち、`run-failure-text.small.test.ts` が同じ頭であることを確かめる。
+ */
+export const FIX_NOT_STARTED_DETAIL_PREFIX =
+  "the fix was not started because only $";
+
+/**
+ * 実行の金額の上限を使い切ったときの、失敗の詳細の最初の文の頭。直しの前に使い切ったときは、この文の後に、見つけた問題が続く。
+ * 画面が省く理由と、2つの定数が同じ頭であることを確かめる仕組みは、`FIX_NOT_STARTED_DETAIL_PREFIX` と同じである。
+ */
+export const BUDGET_USED_UP_DETAIL_PREFIX = "used up the budget of $";
+
 /** 実行が失敗した理由の種類。 */
 export type FailureKind = (typeof FAILURE_KINDS)[number];
 

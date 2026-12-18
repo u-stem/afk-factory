@@ -17,6 +17,7 @@ import {
 import { FIX_LIMITS } from "@/server/domain/fix-limits";
 import {
   COMMIT_TRAILER,
+  FIX_NOT_STARTED_DETAIL_PREFIX,
   hasCommitTrailer,
   NO_COMMITS_DETAIL,
 } from "@/server/domain/run";
@@ -122,7 +123,7 @@ export async function verifyWithFixes(context: RunContext): Promise<Verified> {
       throw new RunFailure(
         first.kind,
         [
-          `the fix was not started because only $${budgetLeft.toFixed(2)} of the budget was left (it needs at least $${minBudget.toFixed(2)})`,
+          `${FIX_NOT_STARTED_DETAIL_PREFIX}${budgetLeft.toFixed(2)} of the budget was left (it needs at least $${minBudget.toFixed(2)})`,
           ...problems.map(problemText),
         ].join("\n\n"),
         { fixNotStarted: true },

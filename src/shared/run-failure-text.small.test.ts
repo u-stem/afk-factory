@@ -1,12 +1,16 @@
 import { describe, expect, test } from "bun:test";
 
 import {
+  BUDGET_USED_UP_DETAIL_PREFIX as SERVER_BUDGET_USED_UP_DETAIL_PREFIX,
   DECISION_PAUSE_REASONS,
+  FIX_NOT_STARTED_DETAIL_PREFIX as SERVER_FIX_NOT_STARTED_DETAIL_PREFIX,
   NO_COMMITS_DETAIL as SERVER_NO_COMMITS_DETAIL,
   PAUSE_REASONS,
 } from "@/server/domain/run";
 import {
+  BUDGET_USED_UP_DETAIL_PREFIX,
   FAILURE_TEXTS,
+  FIX_NOT_STARTED_DETAIL_PREFIX,
   isDecisionPauseReason,
   NO_COMMITS_DETAIL,
 } from "@/shared/run-failure-text";
@@ -14,6 +18,20 @@ import {
 describe("NO_COMMITS_DETAIL", () => {
   test("is the sentence that the server writes when the agent made no commits", () => {
     expect(NO_COMMITS_DETAIL).toBe(SERVER_NO_COMMITS_DETAIL);
+  });
+});
+
+describe("the first sentences of the details that the factory writes before the problems", () => {
+  test("is the same for the fix that was not started", () => {
+    expect(FIX_NOT_STARTED_DETAIL_PREFIX).toBe(
+      SERVER_FIX_NOT_STARTED_DETAIL_PREFIX,
+    );
+  });
+
+  test("is the same for the budget that was used up", () => {
+    expect(BUDGET_USED_UP_DETAIL_PREFIX).toBe(
+      SERVER_BUDGET_USED_UP_DETAIL_PREFIX,
+    );
   });
 });
 
