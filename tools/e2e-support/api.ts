@@ -1,5 +1,5 @@
 /**
- * 見本の流れが、サーバーの API を呼ぶための型付きのクライアント。
+ * ui-check の見本の流れと、e2e のパイプラインのテストが、サーバーの API を呼ぶための型付きのクライアント。
  *
  * 型は `AppType`(Hono RPC)から導く。ルートの名前、リクエストの本文、応答の項目が変わると、
  * 呼び出す側が型検査で落ちる。画面を撮る前に、API の変更に気づくため。
@@ -9,7 +9,7 @@ import { hc, type InferRequestType } from "hono/client";
 
 import type { AppType } from "@/server/presentation/api";
 
-/** API の1回の呼び出しを諦めるまでの時間。サーバーが止まっても、ui-check が止まらずに失敗にする。 */
+/** API の1回の呼び出しを諦めるまでの時間。サーバーが止まっても、呼び出す側が止まらずに失敗にする。 */
 export const REQUEST_TIMEOUT_MS = 12_000;
 
 /**

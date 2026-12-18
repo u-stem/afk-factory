@@ -11,6 +11,7 @@ import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
+import { assertIsolatedLogin } from "@tools/e2e-support/login";
 import {
   buildShowcaseInChild,
   type BuiltShowcase,
@@ -21,7 +22,6 @@ import {
   startNetworkGuard,
 } from "@tools/ui-check/fake-registry";
 import { writeFakes } from "@tools/ui-check/fakes";
-import { assertIsolatedLogin } from "@tools/ui-check/flow";
 import { createOrigins } from "@tools/ui-check/origins";
 import { serverEnv } from "@tools/ui-check/server-env";
 import { startServerProcess } from "@tools/ui-check/server-process";

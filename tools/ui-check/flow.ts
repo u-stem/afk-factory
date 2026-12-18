@@ -7,18 +7,18 @@
 
 import { join } from "node:path";
 
+import {
+  apiOf,
+  expectStatus,
+  type PatchSettings,
+  REQUEST_TIMEOUT_MS,
+} from "@tools/e2e-support/api";
 import { z } from "zod";
 
 import { FACTORY_POST_MARKER } from "@/server/domain/github-comment";
 import { REPLY_FOOTER } from "@/server/domain/github-reply";
 import { LIST_MAX_LIMIT } from "@/shared/server-limits";
 
-import {
-  apiOf,
-  expectStatus,
-  type PatchSettings,
-  REQUEST_TIMEOUT_MS,
-} from "./api";
 import { REVISION_SLEEP_FILE } from "./fake-claude";
 import {
   commentsPath,
@@ -433,26 +433,6 @@ async function patchSettings(
     204,
     "PATCH factory/settings",
   );
-}
-
-/**
- * サーバーが、偽の claude のログインと、使い捨ての置き場のログインのフォルダを使っていることを確かめる。
- *
- * ログインしている間は、設定画面にログインのコマンドが出ず、画像では確かめられないため、API から読む。
- *
- * @param baseUrl サーバーの URL。
- * @param folder 使い捨ての置き場。ログインのコマンドが指すフォルダは、この中にあるはず。
- * @throws ログインしていないか、コマンドがほかの場所を指していれば `Error`。
- */
-export async function assertIsolatedLogin(
-  baseUrl: string,
-  folder: string,
-): Promise<void> {
-  const { login } = await readFactory(baseUrl);
-  if (!login.loggedIn) throw new Error("The fake claude is not logged in");
-  if (!login.command.includes(folder)) {
-    throw new Error(`The login folder is outside ${folder}: ${login.command}`);
-  }
 }
 
 function prNumberOf(items: readonly ListedItem[], id: string): number {
