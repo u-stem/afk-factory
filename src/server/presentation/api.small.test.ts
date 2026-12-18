@@ -9403,6 +9403,21 @@ describe("GET /api/factory about the hold and the busy state", () => {
 
     expect(result.body).toMatchObject({ hold: null });
   });
+
+  test("returns the end of the hold as a time", async () => {
+    const useCases = fakeUseCases({
+      getFactory: async () => ({
+        ...(await fakeUseCases().getFactory()),
+        holdUntilMs: Date.parse("2026-12-18T09:01:30.000Z"),
+      }),
+    });
+
+    const result = await send(useCases, "/api/factory");
+
+    expect(result.body).toMatchObject({
+      hold: { until: "2026-12-18T09:01:30.000Z" },
+    });
+  });
 });
 
 describe("the count of the requests that change the state", () => {
