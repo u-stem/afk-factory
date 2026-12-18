@@ -357,8 +357,9 @@ async function openAddFromProposal(view: Bun.WebView): Promise<void> {
 // サーバーの版が、画面を開いた後に変わった状態を作る。
 // ページの fetch を包み、`/api/factory` の応答の `version` だけを、別のコミットに書き換える。製品のコードには、撮影のための入口を足さない。
 // 自動の読み込み直しを起こさないため、タブは見えている印にし、人が触った印(ポインターの動き)を付ける。
-// これで、画面は、触らずに60秒待つ側の規則に入り、知らせだけが出る。
-// 次の版の確認は、タブが見える状態に戻ったときの読み直しに乗せる。周期を待たずに済む。
+// これで、画面は、触らずに待つ側の規則に入り、知らせだけが出る。
+// 読み直しと版の確かめは、`visibilitychange` をページから出して、周期を待たずに動かす。
+// スクリプトが出したものは、隠れていたタブが戻った直後には数えない(`useScreenActivity`)。数えると、画面がすぐ読み込み直す。
 const MAKE_SCREEN_OUTDATED = `(() => {
   Object.defineProperty(document, "visibilityState", { configurable: true, get: () => "visible" });
   Object.defineProperty(document, "hidden", { configurable: true, get: () => false });
