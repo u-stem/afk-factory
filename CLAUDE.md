@@ -245,8 +245,11 @@
 - 書き方、テストを書くファイル、カバレッジの基準、計測を外す `COVERAGE=off` は `docs/development/testing.md` にある
 - CI を通すために、既存のテストを削除、スキップ、弱体化しない
 - マージの前に、CI の job `check` と `e2e` が、どちらも通っていること
-  - main に、ブランチの保護は掛けていない
-  - 通っていることは、マージする側が確かめる
+  - GitHub の ruleset「main requires CI」が、main にこの2つを必須にしている
+  - どちらかが通るまで、マージは断られる
+  - ブランチを main に追いつかせる必要はない
+    - 「require branches to be up to date」は切ってある
+  - `e2e` の job ができる前に切ったブランチは、main を取り込むと、その check が付く
 - `bun run test:parallel` と `bun run e2e` は、マシン全体で1つずつ流れる
   - ほかが流れている間は、自動で待つ
   - 理由と飛ばし方は `docs/development/testing.md` の「重い実行の順番待ち」にある
