@@ -11,7 +11,11 @@
  * 修正依頼の実行(プロンプトに依頼の区切りがある呼び出し)は、ふつうにコミットする。
  * ただし、依頼の中身が、質問(末尾が「?」)か、書き直しの頼み(「書き直」を含む)だけのときは、コミットしない(`replyKindOf`)。
  * `--json-schema` が修正依頼の答えの形なら、中身ごとに答える。質問には「回答」、書き直しの頼みには「見送り」、ほかには「修正」を返す。
- * PR の文の形なら、PR の題と本文を返す。
+ * 登録の前の確かめの形(`missing` を持つ形)なら、説明を読んで答える(`readinessOutput`)。説明が空なら足りない点を2つ、ほかは足りないものなしを返す。
+ * PR の本文だけを頼む形(`prBody` を持ち、`replies` を持たない形)なら、本文を返す。
+ * PR を作る前に変更を読む頼み(`preReviewPrompt`)は、レビューと同じく、コミットしない。
+ * PR の文の形(`title` と `body` を持ち、`reviewPoints` を持たない形)なら、PR の題と本文を返す。
+ * 上のどれでもない形は、答えを作らず 2 で終わる。
  * サーバーの `claude-login.ts` と `claude-runner.ts` が渡す引数だけをまねる。ほかの呼び出しは、気づけるように 2 で終わる。
  */
 
@@ -21,6 +25,7 @@ import { join } from "node:path";
 
 import { z } from "zod";
 
+import { PRE_REVIEW_OPENING } from "@/server/application/run-work-item-pre-review-prompts";
 import { STRUCTURED_OUTPUT_TOOL } from "@/server/domain/agent-tools";
 import { SETTINGS_DENY_TOOLS_FILE } from "@/server/domain/extension";
 import {
@@ -591,6 +596,86 @@ export function prText(title: string | null): { title: string; body: string } {
 // `--json-schema` の形のうち、答え分けに使う項目だけ。
 const schemaShape = z.object({ properties: z.record(z.string(), z.unknown()) });
 
+// 渡された形が、名前の項目を持つか。
+function hasProperty(jsonSchema: string, name: string): boolean {
+  const parsed = schemaShape.safeParse(JSON.parse(jsonSchema));
+  return parsed.success && Object.hasOwn(parsed.data.properties, name);
+}
+
+/**
+ * 渡された形が、PR の本文だけを頼むものかを答える。`prBody` を持ち、`replies` を持たなければそうとみなす。
+ *
+ * 答えと並べて `prBody` を頼む形は、`replies` を持つので、含めない(`isEntryRepliesSchema`)。
+ *
+ * @param jsonSchema `--json-schema` の値。
+ */
+export function isPrBodySchema(jsonSchema: string): boolean {
+  return (
+    hasProperty(jsonSchema, "prBody") && !hasProperty(jsonSchema, "replies")
+  );
+}
+
+/**
+ * 渡された形が、PR の文のものかを答える。`title` と `body` を持ち、`reviewPoints` を持たなければそうとみなす。
+ *
+ * `reviewPoints` を持つのは、初期設定の項目の PR の文である。偽の claude は、それには答えない。
+ *
+ * @param jsonSchema `--json-schema` の値。
+ */
+export function isPrTextSchema(jsonSchema: string): boolean {
+  return (
+    hasProperty(jsonSchema, "title") &&
+    hasProperty(jsonSchema, "body") &&
+    !hasProperty(jsonSchema, "reviewPoints")
+  );
+}
+
+/**
+ * 渡された形が、登録の前の確かめの答えのものかを答える。`missing` を持てばそうとみなす。
+ *
+ * @param jsonSchema `--json-schema` の値。
+ */
+export function isReadinessSchema(jsonSchema: string): boolean {
+  return hasProperty(jsonSchema, "missing");
+}
+
+// サーバーの確かめの頼みの文(`work-item-readiness-prompts.ts` の `readinessPrompt`)で、説明を囲む区切り。
+const DESCRIPTION_BLOCK =
+  /<work-item-description-([^>\n]+)>\n([\s\S]*?)\n<\/work-item-description-\1>/;
+
+/**
+ * 頼みの文から、作業項目の説明を取り出す。
+ *
+ * @param prompt 渡されたプロンプト。
+ * @returns 説明の区切りの中身。区切りがなければ null。空の説明は空文字。
+ */
+export function workItemDescription(prompt: string): string | null {
+  return DESCRIPTION_BLOCK.exec(prompt)?.[2] ?? null;
+}
+
+/** 説明がないときに挙げる、足りない点。 */
+export const READINESS_MISSING_TEXTS = [
+  "何ができれば終わりかを、説明に書いてください。",
+  "直す対象の画面か API を、説明に書いてください。",
+] as const;
+
+/**
+ * 登録の前の確かめの答えを作る。形は `infrastructure/agent/readiness.ts` の JSON Schema に合わせる。
+ *
+ * 説明が空か空白だけなら、足りない点を挙げる。ほかは、足りないものなしにする。
+ *
+ * @param prompt 頼みの文。説明を読む。
+ */
+export function readinessOutput(prompt: string): unknown {
+  const description = workItemDescription(prompt);
+  return {
+    missing:
+      description?.trim() === ""
+        ? READINESS_MISSING_TEXTS.map((text) => ({ text }))
+        : [],
+  };
+}
+
 /**
  * 渡された形が、修正依頼の答えのものかを答える。`replies` を持てばそうとみなす。
  *
@@ -674,12 +759,16 @@ export function reviewTitleOf(prompt: string): string | null {
 }
 
 /**
- * 渡されたプロンプトが、レビューで読むか、コードを動かして確かめる頼みかを答える。どちらも、コードを変えない。
+ * 渡されたプロンプトが、レビューで読むか、コードを動かして確かめるか、PR を作る前に変更を読む頼みかを答える。どれも、コードを変えない。
  *
  * @param prompt 渡されたプロンプト。
  */
 export function isReviewPrompt(prompt: string): boolean {
-  return REVIEW_PROMPT.test(prompt) || prompt.startsWith(REVIEW_EXECUTE_START);
+  return (
+    REVIEW_PROMPT.test(prompt) ||
+    prompt.startsWith(REVIEW_EXECUTE_START) ||
+    prompt.startsWith(PRE_REVIEW_OPENING)
+  );
 }
 
 /**
@@ -891,10 +980,17 @@ function structuredAnswer(
       viaTool: false,
     };
   }
-  return {
-    value: prText(session.title),
-    viaTool: true,
-  };
+  if (isPrBodySchema(schema)) {
+    return { value: { prBody: prText(session.title).body }, viaTool: false };
+  }
+  if (isReadinessSchema(schema)) {
+    return { value: readinessOutput(call.prompt), viaTool: false };
+  }
+  if (isPrTextSchema(schema)) {
+    return { value: prText(session.title), viaTool: true };
+  }
+  // 答えを知らない形に、PR の文を返さない。まねない呼び出しは、気づけるように 2 で終わる。
+  throw new Error("fake claude: unsupported --json-schema");
 }
 
 async function main(): Promise<void> {
