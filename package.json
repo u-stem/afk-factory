@@ -10,6 +10,7 @@
     "db:generate": "bun --bun drizzle-kit generate",
     "db:reset": "bun tools/db/reset.ts",
     "dev": "bun tools/dev/main.ts",
+    "e2e": "bunx --bun playwright test",
     "start": "NODE_ENV=production bun src/server/main.ts",
     "test:parallel": "bun tools/coverage/run.ts",
     "typecheck": "tsc --noEmit",
@@ -51,6 +52,7 @@
   "devDependencies": {
     "@commitlint/cli": "21.3.0",
     "@commitlint/config-conventional": "21.3.0",
+    "@playwright/test": "1.66.0",
     "@swc/core": "1.16.22",
     "@tailwindcss/typography": "0.5.20",
     "@types/bun": "1.4.5",
