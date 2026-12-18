@@ -39,17 +39,6 @@ const FLAG_ONLY = [
   { name: "PORT", flag: "--port" },
 ] as const;
 
-/**
- * ファクトリーのサーバーに割り当てているポートの範囲。
- *
- * `src/server/infrastructure/listen-port.ts` の `PRODUCTION_PORT` から、`DEVELOPMENT_PORT` と `WORKTREE_PORT_COUNT` の分までの写しで、食い違いは `definition-parity.small.test.ts` が見つける。
- * 同じデータを、2つのサーバーで使わないよう、サービスを起こす前に、この範囲を調べる。
- */
-export const FACTORY_PORTS: readonly number[] = Array.from(
-  { length: 10 },
-  (_, index) => 23500 + index,
-);
-
 /** 写さない変数。シェルにあっても、plist には、決して書かない。サービスは gh のログインを使う。 */
 const TOKENS = ["GH_TOKEN", "GITHUB_TOKEN", "ANTHROPIC_API_KEY"] as const;
 

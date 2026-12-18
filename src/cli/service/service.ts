@@ -8,9 +8,9 @@ import type {
   ServiceDefinition,
   ServiceState,
 } from "@/cli/service/backend";
+import { DATA_LOCKED_EXIT_CODE, holderText } from "@/cli/service/data-lock";
 import {
   DEFAULT_PORT,
-  FACTORY_PORTS,
   type InstallFlags,
   type Locations,
   locationsOf,
@@ -77,6 +77,8 @@ type Definition =
       readonly installed: InstalledService;
       readonly text: string;
       readonly port: number;
+      /** サービスが使う DB の場所。 */
+      readonly database: string;
     };
 
 async function readDefinition(
@@ -87,16 +89,18 @@ async function readDefinition(
   if (text === undefined) return { kind: "missing" };
   const installed = backend.describe(text);
   if (installed === undefined) return { kind: "unreadable" };
+  // 相対パスは、サーバーを動かす作業のフォルダ(定義の `WorkingDirectory`)を基準に読まれる。
+  const locations = locationsOf(
+    installed.environment,
+    installed.workingDirectory,
+    host.home,
+  );
   return {
     kind: "ok",
     installed,
     text,
-    // 相対パスは、サーバーを動かす作業のフォルダ(定義の `WorkingDirectory`)を基準に読まれる。
-    port: locationsOf(
-      installed.environment,
-      installed.workingDirectory,
-      host.home,
-    ).port,
+    port: locations.port,
+    database: locations.database,
   };
 }
 
@@ -180,68 +184,49 @@ async function refuseWhileRunInProgress(
   );
 }
 
-// ほかのサーバーを調べるのに、これより長くかかったら、調べていると伝える(ミリ秒)。
-const SLOW_CHECK_MS = 2000;
-
 /**
- * ほかに、ファクトリーのサーバーが動いていたら、断る。
+ * ほかのサーバーが、サービスが使う DB を使っていたら、断る。
  *
- * サーバーは、同じデータを2つで使うことを、自分では防がない。
- * 割り当てているポートの範囲と、これから使うポートに、同時に問い合わせる。サービス自身が動いているポートは、除く。
- * ファクトリーのサーバーが答えたら、断る。
- * 忙しくて答えが遅いとき、5xx のときも、ファクトリーのサーバーかもしれないので、断る。
- * つなぐのを拒まれたときと、ファクトリーのサーバーでないとはっきり分かる答え(JSON でない本文、4xx、形の違う JSON)のときは、進める。
+ * サーバーは、1つの DB を1つだけで使う。DB の隣の鍵を、起動の最初に持つ(`docs/development/database.md`)。
+ * ここでは、鍵を持つサーバーがいるかを、取らずに調べる。起こす前に断るのは、案内のためである。守りは、サーバー自身の鍵である。
+ * 持ち主が、サービス自身が動かしているプロセスなら、断らない。
+ * サービスが動いていて、持ち主が分からないか、サービスの pid が分からないときも、断らない。サービス自身かもしれないためである。
+ * 鍵を調べられなかったときは、断る。
  *
- * @param own サービス自身が動いているポート。動いていなければ undefined。
+ * @param own サービス自身が動いているかもしれない状態。動いていなければ undefined。
  */
-async function refuseWhileAnotherServer(
-  deps: ServiceDeps,
-  target: number,
-  own: number | undefined,
+async function refuseWhileDataHeld(
+  host: ServiceHost,
+  database: string,
+  own: LoadedState | undefined,
 ): Promise<void> {
-  const { host, say } = deps;
-  const ports = [...new Set([...FACTORY_PORTS, target])].filter(
-    (port) => port !== own,
-  );
-  // 遅いときだけ、調べていると伝える。速く終われば、合図で、待つのをやめる。
-  const done = new AbortController();
-  const slow = host.sleep(SLOW_CHECK_MS, done.signal).then(() => {
-    if (!done.signal.aborted) {
-      say.note("ほかのサーバーが動いていないかを、確かめています。");
-    }
-  });
-  const answers = await Promise.all(
-    ports.map(async (port) => ({ port, answer: await host.probeServer(port) })),
-  );
-  done.abort();
-  await slow;
-  const factory = answers.find(({ answer }) => answer.kind === "factory");
-  if (factory !== undefined) {
+  const lock = await host.databaseLock(database);
+  if (lock.kind === "free") return;
+  if (lock.kind === "unknown") {
     throw failure(
-      `ポート ${factory.port} で、ほかのサーバーが動いています。`,
+      "ほかのサーバーが、データベースを使っていないかを、確かめられませんでした。",
       [
-        "同じデータを、2つのサーバーで使わないよう、先にそのサーバーを止めてください。",
-        "サービスを入れたら、サーバーを手で起動（bun start）しないでください。",
+        `データベース: ${toOneLine(database)}`,
+        "鍵のファイルを、読み取れませんでした。",
+        "権限と、ファイルの中身を確かめてください。",
       ].join("\n"),
     );
   }
-  const unsure = answers.find(
-    ({ answer }) =>
-      answer.kind === "unknown" && answer.reason !== "not-factory",
-  );
-  if (unsure !== undefined) {
-    throw failure(
-      `ポート ${unsure.port} のサーバーが、${
-        unsure.answer.kind === "unknown" && unsure.answer.reason === "timeout"
-          ? "時間内に答えませんでした"
-          : "エラーで答えました"
-      }。ほかのファクトリーのサーバーかどうか、分かりません。`,
-      [
-        "少し待って、もう一度実行してください。",
-        "ファクトリーのサーバーなら、先にそのサーバーを止めてください。",
-      ].join("\n"),
-    );
+  const { holder } = lock;
+  if (
+    own !== undefined &&
+    (own.pid === undefined || holder === undefined || holder.pid === own.pid)
+  ) {
+    return;
   }
+  throw failure(
+    "ほかのサーバーが、データベースを使っています。",
+    [
+      `データベース: ${toOneLine(database)}`,
+      `使っているサーバー: ${holderText(holder)}`,
+      "同じデータを、2つのサーバーで使わないよう、先にそのサーバーを止めてください。",
+    ].join("\n"),
+  );
 }
 
 // ポートが使われているのに、サービスのものと言えないときは、断る。
@@ -522,7 +507,11 @@ export async function installService(
   }
   // 動いているサービスは、今のポートを使っている。定義が読めなければ、既定のポートとする。
   const own = mayRun(state) ? portOfDefinition(previous) : undefined;
-  await refuseWhileAnotherServer(deps, locations.port, own);
+  await refuseWhileDataHeld(
+    host,
+    locations.database,
+    mayRun(state) ? state : undefined,
+  );
   // 動いているサービスが使っているものとするのは、そのサービスが使っているはずのポートだけである。
   // 定義が読めないときの、既定のポートも同じで、ほかのポートは、ほかのプロセスが使っていないかを確かめる。
   if (own === undefined || own !== locations.port) {
@@ -619,7 +608,11 @@ export async function startService(deps: ServiceDeps): Promise<void> {
     return;
   }
   const own = mayRun(state) ? definition.port : undefined;
-  await refuseWhileAnotherServer(deps, definition.port, own);
+  await refuseWhileDataHeld(
+    host,
+    definition.database,
+    mayRun(state) ? state : undefined,
+  );
   if (own === undefined) await refuseWhilePortHeld(host, definition.port);
   await makeLogDir(host, backend);
   await rotateLog(host, backend, say);
@@ -677,7 +670,11 @@ export async function restartService(
   const definition = requireDefinition(await readDefinition(host, backend));
   const state = await backend.inspect();
   const own = mayRun(state) ? definition.port : undefined;
-  await refuseWhileAnotherServer(deps, definition.port, own);
+  await refuseWhileDataHeld(
+    host,
+    definition.database,
+    mayRun(state) ? state : undefined,
+  );
   if (own === undefined) await refuseWhilePortHeld(host, definition.port);
   else await refuseWhileRunInProgress(host, own, "再起動する", options.now);
   if (state.loaded) {
@@ -745,11 +742,44 @@ async function missingParts(
   return problems;
 }
 
+// DB の鍵についての、気をつけることを集める。
+// 止まっていて、最後の終了が「ほかのサーバーがデータを使っていた」なら、今の持ち主を添えて伝える。
+// 動いていて、鍵の持ち主が、サービスの pid と違うときは、伝える。
+async function dataProblems(
+  host: ServiceHost,
+  database: string,
+  state: ServiceState | undefined,
+  exitedForData: boolean,
+): Promise<string[]> {
+  if (exitedForData) {
+    const lock = await host.databaseLock(database);
+    if (lock.kind === "held") {
+      return [
+        `ほかのサーバーが、データベースを使っています（${holderText(lock.holder)}）。サービスは、それを見つけて、終了しました。そのサーバーを止めると、launchd が起こし直します。`,
+      ];
+    }
+    return [
+      "前の起動は、ほかのサーバーがデータベースを使っていたため、終了しました。今は使われていません。launchd が起こし直します。",
+    ];
+  }
+  if (state?.loaded !== true || state.running !== true) return [];
+  const { pid } = state;
+  if (pid === undefined) return [];
+  const lock = await host.databaseLock(database);
+  if (lock.kind !== "held" || lock.holder === undefined) return [];
+  if (lock.holder.pid === pid) return [];
+  return [
+    `データベースを使っているのは、このサービス（pid ${pid}）ではなく、別のサーバーです（${holderText(lock.holder)}）。`,
+  ];
+}
+
 /**
  * サービスの状態を集める。
  *
  * launchd の出力の書式は、文書にない。読めない欄は null にして、失敗にしない。
  * 動いていないのに、ポートにファクトリーのサーバーが答えるときは、別のサーバーがいると伝える。
+ * 最後の終了が、ほかのサーバーがデータを使っていた終了コードなら、今の持ち主と一緒に伝える。
+ * 動いていても、DB の鍵の持ち主が、サービスの pid と違うときは、伝える。
  * 動いているのは、サービス自身のプロセスが動いているときだけである。
  */
 export async function serviceStatus(host: ServiceHost): Promise<StatusReport> {
@@ -780,7 +810,13 @@ export async function serviceStatus(host: ServiceHost): Promise<StatusReport> {
       "launchd には読み込まれていますが、定義のファイルがありません。afkctl service uninstall で外せます。",
     );
   }
-  if (state?.loaded === true && maybeFailing(state)) {
+  // 最後の終了が「ほかのサーバーがデータを使っていた」なら、一般の失敗の注意の代わりに、それを伝える。
+  const exitedForData =
+    definition.kind === "ok" &&
+    state?.loaded === true &&
+    state.running === false &&
+    state.lastExit === String(DATA_LOCKED_EXIT_CODE);
+  if (state?.loaded === true && maybeFailing(state) && !exitedForData) {
     problems.push(
       "起動に失敗し続けているかもしれません。afkctl service logs で、理由を確かめてください。",
     );
@@ -797,6 +833,9 @@ export async function serviceStatus(host: ServiceHost): Promise<StatusReport> {
         `このサービスではない、別のサーバーが、ポート ${definition.port} で動いています。`,
       );
     }
+    problems.push(
+      ...(await dataProblems(host, definition.database, state, exitedForData)),
+    );
   }
   const loadedState = state?.loaded === true ? state : undefined;
   return {

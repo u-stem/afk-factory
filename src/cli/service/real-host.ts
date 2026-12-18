@@ -1,5 +1,6 @@
 import type { Transport } from "@/cli/client";
 import { resolveBun } from "@/cli/service/bun-path";
+import { probeDataLock } from "@/cli/service/data-lock";
 import { createFiles, pause } from "@/cli/service/files";
 import type { ServiceHost } from "@/cli/service/host";
 import { createLaunchctlRunner } from "@/cli/service/launchctl-process";
@@ -51,6 +52,7 @@ export function createServiceHost(options: HostOptions): ServiceHost {
     portHeld: (port) => isPortHeld(port),
     probeServer: (port) =>
       probeServer(port, options.transport, { isHeld: isPortHeld }),
+    databaseLock: async (databasePath) => probeDataLock(databasePath),
     sleep: pause,
     now: () => Date.now(),
   };

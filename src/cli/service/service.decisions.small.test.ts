@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test";
 
+import type { DataLockState } from "@/cli/service/data-lock";
 import type { ServerAnswer } from "@/cli/service/host";
 import { refusalOf } from "@/cli/service/rejection.test-support";
 import {
@@ -359,77 +360,105 @@ describe("start and restart by the state of the plist and of the job", () => {
   });
 });
 
-describe("ports and other servers for install, start and restart", () => {
+describe("the database lock and the port for install, start and restart", () => {
   type Row = {
     other: Record<number, ServerAnswer>;
+    lock: DataLockState;
     held: boolean;
     refusal: string | undefined;
   };
+  const HELD_BY_OTHER: DataLockState = {
+    kind: "held",
+    holder: {
+      pid: 777,
+      startedAt: "2026-12-18T01:02:03.000Z",
+      port: 23501,
+      checkout: "/Users/example/other",
+      tag: null,
+      commit: null,
+    },
+  };
+  const FREE: DataLockState = { kind: "free" };
   const ROWS: readonly (readonly [string, Row])[] = [
-    ["nothing else", { other: {}, held: false, refusal: undefined }],
     [
-      "a factory server on 23500",
+      "nothing else",
+      { other: {}, lock: FREE, held: false, refusal: undefined },
+    ],
+    [
+      "a server that holds the database",
       {
-        other: { 23500: FACTORY_IDLE },
+        other: {},
+        lock: HELD_BY_OTHER,
         held: false,
-        refusal: "ポート 23500 で、ほかのサーバー",
+        refusal: "ほかのサーバーが、データベースを使っています",
       },
     ],
     [
-      "a busy factory server on 23500",
+      "a holder that is not known",
       {
-        other: { 23500: FACTORY_BUSY },
+        other: {},
+        lock: { kind: "held", holder: undefined },
         held: false,
-        refusal: "ポート 23500 で、ほかのサーバー",
+        refusal: "ほかのサーバーが、データベースを使っています",
       },
     ],
     [
-      "a factory server on 23505",
+      "a lock that cannot be read",
       {
-        other: { 23505: FACTORY_IDLE },
+        other: {},
+        lock: { kind: "unknown" },
         held: false,
-        refusal: "ポート 23505 で、ほかのサーバー",
+        refusal: "確かめられませんでした",
       },
     ],
     [
-      "a factory server on 23509",
+      "a factory server on a port of bun dev",
       {
-        other: { 23509: FACTORY_IDLE },
+        other: { 23501: FACTORY_IDLE },
+        lock: FREE,
         held: false,
-        refusal: "ポート 23509 で、ほかのサーバー",
+        refusal: undefined,
       },
     ],
     [
-      "a factory server outside the range",
-      { other: { 23510: FACTORY_IDLE }, held: false, refusal: undefined },
-    ],
-    [
-      "an answer that is not the factory on 23500",
-      { other: { 23500: NOT_FACTORY }, held: false, refusal: undefined },
+      "a busy factory server on 23505",
+      {
+        other: { 23505: FACTORY_BUSY },
+        lock: FREE,
+        held: false,
+        refusal: undefined,
+      },
     ],
     [
       "a timeout on 23500",
       {
         other: { 23500: TIMEOUT },
+        lock: FREE,
         held: false,
-        refusal: "ポート 23500 のサーバーが、時間内に答えませんでした",
+        refusal: undefined,
       },
     ],
     [
       "a server error on 23504",
+      { other: { 23504: ERROR }, lock: FREE, held: false, refusal: undefined },
+    ],
+    [
+      "an answer that is not the factory on 23500",
       {
-        other: { 23504: ERROR },
+        other: { 23500: NOT_FACTORY },
+        lock: FREE,
         held: false,
-        refusal: "ポート 23504 のサーバーが、エラーで答えました",
+        refusal: undefined,
       },
     ],
     [
-      "a timeout on a port outside the range",
-      { other: { 23510: TIMEOUT }, held: false, refusal: undefined },
-    ],
-    [
       "another process holds the port",
-      { other: {}, held: true, refusal: "ポート 23500 を、ほかのプロセス" },
+      {
+        other: {},
+        lock: FREE,
+        held: true,
+        refusal: "ポート 23500 を、ほかのプロセス",
+      },
     ],
   ];
 
@@ -445,6 +474,7 @@ describe("ports and other servers for install, start and restart", () => {
       const run = runOperation(operation, {
         texts: plist,
         otherServers: row.other,
+        databaseLock: row.lock,
         portHeld: row.held,
       });
       if (row.refusal === undefined) {

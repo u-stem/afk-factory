@@ -15,39 +15,19 @@ import {
   lockPathOf,
   takeDatabaseLock,
 } from "@/server/infrastructure/db/database-lock";
+import {
+  type LockHolderProcess,
+  startLockHolder,
+} from "@/server/infrastructure/db/database-lock.test-support";
 
 import { resetDatabase } from "./reset-database";
 
 // 使い捨てのリポジトリの置き場(`<一時フォルダ>/repo`)を渡して、DB を作り直す。ふだんの DB には触れない。
 
-const MODULE_PATH = join(
-  import.meta.dir,
-  "..",
-  "..",
-  "src/server/infrastructure/db/database-lock.ts",
-);
-
-// サーバーと同じ鍵を取り、標準入力が閉じるまで持つ子のプロセス。
-const HOLDER_SCRIPT = `
-import { acquireDatabaseLock, writeHolder } from ${JSON.stringify(MODULE_PATH)};
-const result = acquireDatabaseLock(globalThis, process.env.LOCK_DB);
-if (result.kind !== "acquired") process.exit(2);
-writeHolder(result.lock, {
-  pid: process.pid,
-  startedAt: new Date().toISOString(),
-  port: 4321,
-  checkout: "/Users/example/repo",
-  tag: null,
-  commit: null,
-});
-console.log("READY");
-await Bun.stdin.text();
-`;
-
 let dir: string;
 let repositoryRoot: string;
 let databasePath: string;
-let holder: Bun.Subprocess<"pipe", "pipe", "ignore"> | undefined;
+let holder: LockHolderProcess | undefined;
 
 beforeEach(() => {
   dir = realpathSync(mkdtempSync(join(tmpdir(), "afk-factory-reset-")));
@@ -71,15 +51,7 @@ function reset() {
 }
 
 async function startHolder(): Promise<void> {
-  holder = Bun.spawn([process.execPath, "-e", HOLDER_SCRIPT], {
-    env: { PATH: process.env["PATH"] ?? "", LOCK_DB: databasePath },
-    stdin: "pipe",
-    stdout: "pipe",
-    stderr: "ignore",
-  });
-  const reader = holder.stdout.getReader();
-  await reader.read();
-  reader.releaseLock();
+  holder = await startLockHolder(databasePath);
 }
 
 describe("resetDatabase", () => {

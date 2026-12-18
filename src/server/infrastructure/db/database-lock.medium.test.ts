@@ -26,35 +26,18 @@ import {
   takeDatabaseLock,
   writeHolder,
 } from "@/server/infrastructure/db/database-lock";
+import {
+  firstLineOf,
+  type LockHolderProcess,
+  spawnLockHolder,
+} from "@/server/infrastructure/db/database-lock.test-support";
 
 // 本物の子のプロセスと、使い捨てのフォルダで、鍵の性質を確かめる。
 // 鍵は、使い捨てのフォルダの中のファイルにだけ掛ける。ふだんの DB には、触れない。
 
-const MODULE_PATH = join(import.meta.dir, "database-lock.ts");
-
-// 鍵を取り、持ち主を書き、標準入力が閉じるまで持つ子のプロセス。取れなければ、持ち主を出して終わる。
-const HOLDER_SCRIPT = `
-import { acquireDatabaseLock, writeHolder } from ${JSON.stringify(MODULE_PATH)};
-const result = acquireDatabaseLock(globalThis, process.env.LOCK_DB);
-if (result.kind === "held") {
-  console.log("HELD");
-  process.exit(75);
-}
-writeHolder(result.lock, {
-  pid: process.pid,
-  startedAt: new Date().toISOString(),
-  port: 4321,
-  checkout: "/Users/example/repo",
-  tag: null,
-  commit: null,
-});
-console.log("READY");
-await Bun.stdin.text();
-`;
-
 let dir: string;
 let databasePath: string;
-const children: Bun.Subprocess<"pipe", "pipe", "pipe">[] = [];
+const children: LockHolderProcess[] = [];
 const taken: DatabaseLock[] = [];
 
 beforeEach(() => {
@@ -73,33 +56,15 @@ afterEach(() => {
   rmSync(dir, { recursive: true, force: true });
 });
 
-async function firstLine(child: Bun.Subprocess<"pipe", "pipe", "pipe">) {
-  const reader = child.stdout.getReader();
-  const decoder = new TextDecoder();
-  let text = "";
-  while (!text.includes("\n")) {
-    const chunk = await reader.read();
-    if (chunk.done) break;
-    text += decoder.decode(chunk.value, { stream: true });
-  }
-  reader.releaseLock();
-  return text.trim();
-}
-
 function spawnHolder(path: string) {
-  const child = Bun.spawn([process.execPath, "-e", HOLDER_SCRIPT], {
-    env: { PATH: process.env["PATH"] ?? "", LOCK_DB: path },
-    stdin: "pipe",
-    stdout: "pipe",
-    stderr: "pipe",
-  });
+  const child = spawnLockHolder(path);
   children.push(child);
   return child;
 }
 
 async function startHolder(path: string) {
   const child = spawnHolder(path);
-  await firstLine(child);
+  await firstLineOf(child);
   return child;
 }
 
@@ -164,7 +129,7 @@ describe("takeDatabaseLock with another process", () => {
   test("lets only one of two processes started together hold it", async () => {
     const first = spawnHolder(databasePath);
     const second = spawnHolder(databasePath);
-    const lines = await Promise.all([firstLine(first), firstLine(second)]);
+    const lines = await Promise.all([firstLineOf(first), firstLineOf(second)]);
 
     expect(lines.toSorted()).toEqual(["HELD", "READY"]);
   });
@@ -372,7 +337,7 @@ describe("acquireDatabaseLock", () => {
     acquireDatabaseLock(host, databasePath);
     const second = spawnHolder(databasePath);
 
-    expect(await firstLine(second)).toBe("HELD");
+    expect(await firstLineOf(second)).toBe("HELD");
   });
 
   test("fails loudly when the database path changed", () => {

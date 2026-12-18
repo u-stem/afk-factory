@@ -1,4 +1,5 @@
 import type { ServiceBackend } from "@/cli/service/backend";
+import type { DataLockState } from "@/cli/service/data-lock";
 
 /** サービスの操作が使う、ファイルの入出力。本物は `files.ts`、テストは偽物を渡す。 */
 export type ServiceFiles = {
@@ -104,6 +105,8 @@ export type ServiceHost = {
   readonly portHeld: (port: number) => Promise<boolean>;
   /** そのポートのサーバーに問い合わせる。 */
   readonly probeServer: (port: number) => Promise<ServerAnswer>;
+  /** その DB の鍵を、サーバーが持っているか。鍵は取らず、何も書かない。 */
+  readonly databaseLock: (databasePath: string) => Promise<DataLockState>;
   /** ミリ秒、待つ。`signal` が止まったら、すぐに終わる。 */
   readonly sleep: (ms: number, signal?: AbortSignal) => Promise<void>;
   /** 今の時刻(エポックからのミリ秒)。待つ時間の上限を数えるのに使う。 */
