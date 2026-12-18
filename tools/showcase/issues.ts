@@ -216,5 +216,8 @@ export function seedIntake(context: ShowcaseContext): void {
       failedCheck: "test",
     },
   });
+  if (context.items.findById(improvement.id) === undefined) {
+    throw new Error("The improvement proposal was not added");
+  }
   context.register("improvement", improvement.id);
 }

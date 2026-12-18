@@ -11,13 +11,15 @@ import { REVISION_REQUESTS, STORE_WORK_ITEMS } from "@tools/ui-check/seed";
 import type { ChangeRequestReplyKind } from "@/server/domain/change-request";
 import type { FailureKind } from "@/server/domain/run";
 import { createSqliteChangeRequestRepository } from "@/server/infrastructure/db/sqlite-change-request-repository";
-import { createSqlitePostMergeWatchStore } from "@/server/infrastructure/db/sqlite-post-merge-watch-store";
 
 import { type ShowcaseContext, stableId } from "./context";
 import { runLogLines } from "./logs";
 
 const STORE_WEB = "acme/store-web";
 const SHA = (seed: string) => seed.repeat(40).slice(0, 40);
+
+/** マージした `answered` の PR のマージのコミット。監査が写す。 */
+export const ANSWERED_MERGE_COMMIT = SHA("c");
 
 /** 1つの依頼とその修正の実行の見本の値。 */
 type Revision = {
@@ -72,7 +74,6 @@ function addPullRequestItem(
       defaultBranch: "main",
       pushedSha: SHA("b"),
       humanCommitCount: 0,
-      mergeCommitSha: SHA("c"),
     },
   });
   move(input.key, "todo", "running", {
@@ -178,9 +179,9 @@ function reviseOnce(
     }),
     finishedAt,
   );
-  items.setStatus(context.itemId(revision.itemKey), "running", "in_review", {
-    at: finishedAt,
-    actor: "factory",
+  context.move(revision.itemKey, "running", "in_review", {
+    agoMinutes: revision.agoMinutes - 9,
+    runKey,
     reason:
       outcome === "pushed"
         ? "pr_updated"
@@ -189,7 +190,6 @@ function reviseOnce(
           : outcome === "declined"
             ? "request_declined"
             : outcome,
-    runId,
   });
   return runKey;
 }
@@ -258,7 +258,7 @@ export async function seedRevisions(context: ShowcaseContext): Promise<void> {
     title: "商品の一覧の並べ替えの順を、サーバーで決める",
     kind: "feature",
     description: "並べ替えの順は、検索の条件と一緒に API へ渡す。",
-    number: 112,
+    number: 32,
     agoMinutes: 60 * 60,
   });
   reviseOnce(
@@ -277,16 +277,16 @@ export async function seedRevisions(context: ShowcaseContext): Promise<void> {
     },
     1,
   );
+  // マージするのは、この項目だけである。マージしたときに、マージのコミットが決まる。
+  context.runs.update(context.runId("answered-1"), {
+    mergeCommitSha: ANSWERED_MERGE_COMMIT,
+  });
   move("answered", "in_review", "merge_checking", {
     reason: "pr_merged",
     agoMinutes: 60 * 50,
     runKey: "answered-1",
   });
-  createSqlitePostMergeWatchStore(context.db).recordCi(
-    context.runId("answered-1"),
-    "passed",
-    ago(60 * 50 - 10),
-  );
+  context.recordPostMergeCi("answered-1", "passed", 60 * 50 - 10);
 
   // 頼みを見送って、PR が閉じられて中止になった項目。
   addPullRequestItem(context, {

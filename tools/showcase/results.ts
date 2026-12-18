@@ -13,6 +13,7 @@ import {
   INVESTIGATION_ITEMS,
   investigationOutputFor,
 } from "@tools/ui-check/investigation-fixtures";
+import { eq } from "drizzle-orm";
 
 import type { AuditSighting } from "@/server/domain/audit-attribution";
 import {
@@ -20,9 +21,9 @@ import {
   toInvestigationReport,
   unstructuredInvestigationReport,
 } from "@/server/domain/investigation";
-import { audits } from "@/server/infrastructure/db/schema";
+import { audits, runs } from "@/server/infrastructure/db/schema";
 
-import type { ShowcaseContext } from "./context";
+import { type ShowcaseContext, stableId } from "./context";
 
 const STORE_WEB = "acme/store-web";
 
@@ -167,8 +168,8 @@ type AuditSeed = {
 const AUDIT_SEEDS: readonly AuditSeed[] = [
   {
     key: "audit",
-    title: `${AUDIT_TITLE_PREFIX}acme/store-web#101`,
-    originRunKey: "review-1",
+    title: `${AUDIT_TITLE_PREFIX}acme/store-web#105`,
+    originRunKey: "post-merge-failed-1",
     end: "reported",
     sightings: [
       {
@@ -199,7 +200,7 @@ const AUDIT_SEEDS: readonly AuditSeed[] = [
   {
     key: "audit-recorded",
     title: AUDIT_RECORDED_ITEM.title,
-    originRunKey: "closed-1",
+    originRunKey: "answered-1",
     end: "audit_recorded",
     sightings: [
       {
@@ -227,11 +228,20 @@ function seedAudits(context: ShowcaseContext): void {
       source: "audit",
       createdAgoMinutes: seed.agoMinutes + 30,
     });
+    // 見直すのは、マージした PR である。マージのコミットは、その実行が持つ値を写す。
+    const merged = db
+      .select({ sha: runs.mergeCommitSha })
+      .from(runs)
+      .where(eq(runs.id, origin.id))
+      .get();
+    if (merged?.sha === null || merged === undefined) {
+      throw new Error(`The run ${seed.originRunKey} was not merged`);
+    }
     db.insert(audits)
       .values({
         workItemId: context.itemId(seed.key),
         runId: origin.id,
-        mergeCommitSha: "a".repeat(40),
+        mergeCommitSha: merged.sha,
         createdAt: ago(seed.agoMinutes + 30),
         basis: "sample",
       })
@@ -279,10 +289,12 @@ export function seedResults(context: ShowcaseContext): void {
   seedAudits(context);
   // 過去の監査3件と、案の扱いと、案から足した作業項目。見直す PR は、PR を作った実行のうち、監査のないものを使う。
   seedAuditHistory(context.db, context.now);
-  const productId = context.ids.products["store"];
-  if (productId === undefined) throw new Error("No store product");
-  context.ids.items["auditable"] = seedAuditableItem(context.db, context.now, {
-    productId,
-    repository: STORE_WEB,
-  });
+  context.register(
+    "auditable",
+    seedAuditableItem(context.db, context.now, {
+      id: stableId("item", "auditable"),
+      productId: context.productId("store"),
+      repository: STORE_WEB,
+    }),
+  );
 }

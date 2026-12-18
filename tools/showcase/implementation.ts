@@ -11,7 +11,6 @@ import { seedStoppedItem } from "@tools/ui-check/stopped-fixtures";
 
 import type { ChangeSummary } from "@/server/domain/change-summary";
 import type { RiskAssessment } from "@/server/domain/risk-tier";
-import { createSqlitePostMergeWatchStore } from "@/server/infrastructure/db/sqlite-post-merge-watch-store";
 
 import { type ShowcaseContext, stableId } from "./context";
 import { runLogLines } from "./logs";
@@ -322,7 +321,7 @@ export async function seedImplementation(
     result: "succeeded",
     costUsd: 1.9,
     changes: {
-      ...prRunChanges({ repository: STORE_WEB, number: 103, seed: "d" }),
+      ...prRunChanges({ repository: STORE_WEB, number: 31, seed: "d" }),
       mergeCommitSha: SHA("e"),
     },
   });
@@ -341,11 +340,7 @@ export async function seedImplementation(
     agoMinutes: 60 * 30,
     runKey: "merged-1",
   });
-  createSqlitePostMergeWatchStore(context.db).recordCi(
-    context.runId("merged-1"),
-    "passed",
-    context.ago(60 * 30 - 10),
-  );
+  context.recordPostMergeCi("merged-1", "passed", 60 * 30 - 10);
 
   // マージ後の CI を待つ項目と、CI が失敗した項目。
   for (const [key, title, number, description] of [
@@ -398,11 +393,7 @@ export async function seedImplementation(
     });
   }
   // 失敗の記録は、項目を完了にしない。人が「完了にする」を押すまで、マージ後の CI の失敗として残る。
-  createSqlitePostMergeWatchStore(context.db).recordCi(
-    context.runId("post-merge-failed-1"),
-    "failed",
-    context.ago(90),
-  );
+  context.recordPostMergeCi("post-merge-failed-1", "failed", 90);
 
   // 初期設定の項目。普通の項目と同じ段階の並びで出る。
   addItem("setup", {
@@ -440,7 +431,7 @@ export async function seedImplementation(
   const stoppedId = stableId("item", "stopped");
   seedStoppedItem(context.db, context.ago(30), {
     id: stoppedId,
-    productId: context.ids.products["store"] ?? "",
+    productId: context.productId("store"),
     repository: "acme/store-admin",
   });
   context.ids.items["stopped"] = stoppedId;

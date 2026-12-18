@@ -4,6 +4,7 @@ import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
+import { autoResumeReadyAtMs } from "@/server/application/paused-runs";
 import { nextResume } from "@/server/domain/next-work-item";
 import {
   WORK_ITEM_KINDS,
@@ -24,6 +25,9 @@ import { systemClock } from "@/server/infrastructure/system-clock";
 
 import { buildShowcase, type Showcase } from "./showcase";
 
+// 全体を並行して流すと、1つの作り直しが数秒かかる。余裕を持って待つ。
+const TEST_TIMEOUT_MS = 60_000;
+
 const NOW = new Date("2026-12-19T03:00:00.000Z");
 const DAY_MS = 24 * 60 * 60 * 1000;
 
@@ -41,7 +45,7 @@ beforeAll(async () => {
   showcase = await buildShowcase(root, NOW);
   buildMs = performance.now() - startedAt;
   db = openDatabase(showcase.places.databasePath, { backup: false });
-}, 30_000);
+}, TEST_TIMEOUT_MS);
 
 afterAll(async () => {
   db.$client.close();
@@ -112,20 +116,20 @@ describe("buildShowcase", () => {
     ).toEqual([]);
   });
 
-  test("keeps the ids the same when it builds again", async () => {
-    const other = await mkdtemp(join(tmpdir(), "afk-showcase-test-"));
-    try {
-      const again = await buildShowcase(other, NOW);
+  test(
+    "keeps the ids the same when it builds again",
+    async () => {
+      const other = await mkdtemp(join(tmpdir(), "afk-showcase-test-"));
+      try {
+        const again = await buildShowcase(other, NOW);
 
-      // 監査を頼める項目の ID だけは、撮影の見本の書き込み(`seedAuditableItem`)が、毎回新しく決める。
-      const { auditable: _again, ...againItems } = again.ids.items;
-      const { auditable: _first, ...firstItems } = showcase.ids.items;
-
-      expect(againItems).toEqual(firstItems);
-    } finally {
-      await rm(other, { recursive: true, force: true });
-    }
-  }, 30_000);
+        expect(again.ids).toEqual(showcase.ids);
+      } finally {
+        await rm(other, { recursive: true, force: true });
+      }
+    },
+    TEST_TIMEOUT_MS,
+  );
 
   test("writes nothing the startup purge would remove", () => {
     const old = db.$client
@@ -202,7 +206,10 @@ describe("the work the server could start from the showcase", () => {
     expect(requested).toEqual([]);
   });
 
-  test("picks no run to resume while auto-run is off", () => {
+  test("picks no run to resume", () => {
+    const settings = createSqliteFactorySettingsRepository(db, {
+      clock: systemClock,
+    }).get();
     const paused = createSqliteRunRepository(db).listPaused();
 
     expect(
@@ -210,9 +217,9 @@ describe("the work the server could start from the showcase", () => {
         paused.map((run) => ({
           runId: run.id,
           requestedAtMs: run.resumeRequestedAt?.getTime() ?? null,
-          autoResumeAtMs: null,
+          autoResumeAtMs: autoResumeReadyAtMs(run, NOW),
         })),
-        false,
+        settings.autoRun,
         NOW.getTime(),
       ),
     ).toBeUndefined();

@@ -12,6 +12,7 @@ import { join } from "node:path";
 import type { RunChanges } from "@/server/application/ports/run-repository";
 import type { StatusChange } from "@/server/application/ports/work-item-repository";
 import type { FlowPattern, PatternChooser } from "@/server/domain/flow-pattern";
+import type { PostMergeCi } from "@/server/domain/post-merge";
 import type { RunPhase, RunResult } from "@/server/domain/run";
 import type {
   NewWorkItem,
@@ -20,6 +21,7 @@ import type {
   WorkItemStatus,
 } from "@/server/domain/work-item";
 import type { AppDatabase } from "@/server/infrastructure/db/open-database";
+import { createSqlitePostMergeWatchStore } from "@/server/infrastructure/db/sqlite-post-merge-watch-store";
 import { createSqliteProductRepository } from "@/server/infrastructure/db/sqlite-product-repository";
 import { createSqliteRunRepository } from "@/server/infrastructure/db/sqlite-run-repository";
 import { createSqliteWorkItemRepository } from "@/server/infrastructure/db/sqlite-work-item-repository";
@@ -137,6 +139,14 @@ export type ShowcaseContext = {
   readonly itemId: (key: string) => string;
   /** 実行の ID を引く。足していなければ投げる。 */
   readonly runId: (key: string) => string;
+  /** プロダクトの ID を引く。足していなければ投げる。 */
+  readonly productId: (key: string) => string;
+  /** マージのコミットの CI の結果を書く。書けなければ投げる。 */
+  readonly recordPostMergeCi: (
+    runKey: string,
+    result: PostMergeCi,
+    agoMinutes: number,
+  ) => void;
   /** 実行の出力を書く。 */
   readonly writeRunLog: (
     runKey: string,
@@ -215,6 +225,19 @@ export function createContext(input: {
     ago,
     itemId,
     runId,
+    productId(key) {
+      const id = ids.products[key];
+      if (id === undefined) throw new Error(`No showcase product: ${key}`);
+      return id;
+    },
+    recordPostMergeCi(runKey, result, agoMinutes) {
+      const written = createSqlitePostMergeWatchStore(db).recordCi(
+        runId(runKey),
+        result,
+        ago(agoMinutes),
+      );
+      if (!written) throw new Error(`Could not record the CI of ${runKey}`);
+    },
     newItem,
     register(key, id) {
       ids.items[key] = id;

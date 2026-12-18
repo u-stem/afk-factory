@@ -29,6 +29,8 @@ const PULL_REQUEST_NUMBER = 9001;
 
 /** 項目を置く先。プロダクトの ID と、そのプロダクトに登録したリポジトリの正式な表記。 */
 export type AuditableTarget = {
+  /** 足す項目の ID。省くと、新しい ID を決める。 */
+  readonly id?: string;
   readonly productId: string;
   readonly repository: string;
 };
@@ -48,7 +50,7 @@ export function seedAuditableItem(
 ): string {
   const items = createSqliteWorkItemRepository(db);
   const runs = createSqliteRunRepository(db);
-  const itemId = Bun.randomUUIDv7();
+  const itemId = target.id ?? Bun.randomUUIDv7();
   const runId = Bun.randomUUIDv7();
   const startedAt = new Date(now.getTime() - 40 * DAY_MS - 2 * HOUR_MS);
   const reviewedAt = new Date(startedAt.getTime() + 30 * MINUTE_MS);
