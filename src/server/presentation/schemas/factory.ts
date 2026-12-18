@@ -1,5 +1,9 @@
 import { z } from "zod";
 
+import {
+  HOLD_MAX_SECONDS,
+  HOLD_MIN_SECONDS,
+} from "@/server/domain/factory-hold";
 import { pageLimit } from "@/server/presentation/schemas/common";
 import { jstDay } from "@/server/presentation/schemas/metrics";
 
@@ -53,3 +57,8 @@ export const settingChangesQuery = z
       query.since <= query.until,
     { path: ["until"] },
   );
+
+// 新しい作業の開始を止める長さ。整数の秒で、範囲の外と数でないものは断る。
+export const factoryHoldBody = z.object({
+  seconds: z.number().int().min(HOLD_MIN_SECONDS).max(HOLD_MAX_SECONDS),
+});

@@ -6,6 +6,7 @@ import type { ServiceHost } from "@/cli/service/host";
 import { createLaunchctlRunner } from "@/cli/service/launchctl-process";
 import { createLaunchdBackend } from "@/cli/service/launchd";
 import { isPortHeld } from "@/cli/service/port-probe";
+import { holdServer, releaseServer } from "@/cli/service/server-hold";
 import { probeServer } from "@/cli/service/server-probe";
 import { runTool } from "@/cli/service/tool-process";
 
@@ -53,6 +54,8 @@ export function createServiceHost(options: HostOptions): ServiceHost {
     portHeld: (port) => isPortHeld(port),
     probeServer: (port) =>
       probeServer(port, options.transport, { isHeld: isPortHeld }),
+    holdServer: (port, seconds) => holdServer(port, seconds, options.transport),
+    releaseServer: (port) => releaseServer(port, options.transport),
     databaseLock: async (databasePath) => probeDataLock(databasePath),
     runTool,
     sleep: pause,

@@ -129,6 +129,7 @@ function build(setup: Setup = {}) {
     },
   };
   const closeAndCancel: CloseAndCancelWorkItem = createCloseAndCancelWorkItem({
+    hold: { active: () => false },
     finishReviews: () => undefined,
     workItems: items,
     runs,

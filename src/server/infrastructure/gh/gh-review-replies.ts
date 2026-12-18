@@ -20,6 +20,7 @@ import {
   usesEnvToken,
 } from "@/server/infrastructure/gh/gh-outcome";
 import { judgeRest } from "@/server/infrastructure/gh/gh-rest-outcome";
+import type { ProcessRegistry } from "@/server/infrastructure/process/process-registry";
 import { runCommandResult } from "@/server/infrastructure/process/spawn-command";
 
 // 返信の印だけを読む(`REPLIES_QUERY`)。本文、パス、差分の断片は、1つも頼まない。
@@ -130,10 +131,12 @@ function toEditorId(raw: z.infer<typeof actorSchema>): string | null {
  *   `pageCap` は、スレッドを読む回の数の上限。
  *   `maxStdoutBytes` は、gh の標準出力の大きさの上限。超えたら、時間切れではなく、読めない答えとして扱う。
  *   `log` は、出力が上限を超えて止めたときに、英語の1行を渡す。出力の中身は渡さない。
+ *   `registry` があれば、動いている gh を登録する。止めるときにまとめて止められ、更新の前の確かめが、動いている数に数える。
  * @returns 返信を読む ports。
  */
 export function createGhReviewReplies(options: {
   readonly command: string;
+  readonly registry?: ProcessRegistry | undefined;
   readonly timeoutMs: number;
   readonly pageCap: number;
   readonly maxStdoutBytes: number;
@@ -145,6 +148,7 @@ export function createGhReviewReplies(options: {
       cwd: tmpdir(),
       env,
       timeoutMs: options.timeoutMs,
+      registry: options.registry,
       maxStdoutBytes: options.maxStdoutBytes,
     });
     if (result === "too_large") {

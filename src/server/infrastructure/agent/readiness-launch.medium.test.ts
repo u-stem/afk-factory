@@ -98,6 +98,8 @@ function readiness(command: string) {
     runs: { listPaused: () => [] },
     workItems: { findById: () => undefined },
     settings: { get: () => DEFAULT_FACTORY_SETTINGS },
+    hold: { active: () => false },
+    inFlight: { begin: () => () => {} },
     clock: { now: () => NOW },
     agent: createClaudeRunner({
       command,

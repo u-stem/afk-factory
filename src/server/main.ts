@@ -31,6 +31,7 @@ import { createCheckRegisteredExtensions } from "@/server/application/check-regi
 import { createCheckRepository } from "@/server/application/check-repository";
 import { createCheckWorkItemReadiness } from "@/server/application/check-work-item-readiness";
 import { createCleanUpRuns } from "@/server/application/clean-up-runs";
+import { createClearFactoryHold } from "@/server/application/clear-factory-hold";
 import { createClearProductExtension } from "@/server/application/clear-product-extension";
 import { createCloseAndCancelWorkItem } from "@/server/application/close-and-cancel-work-item";
 import { createCloseAndRetryWorkItem } from "@/server/application/close-and-retry-work-item";
@@ -45,6 +46,7 @@ import { createCreateExtensionRepository } from "@/server/application/create-ext
 import { createDeleteMcpWorkItem } from "@/server/application/delete-mcp-work-item";
 import { createDeleteProduct } from "@/server/application/delete-product";
 import { createDeleteWorkItem } from "@/server/application/delete-work-item";
+import { createFactoryHold } from "@/server/application/factory-hold";
 import { createFindingFixHolds } from "@/server/application/finding-fix-holds";
 import { createFindingFixProgress } from "@/server/application/finding-fix-progress";
 import { createFinishClosedPullRequestItems } from "@/server/application/finish-closed-pull-request-items";
@@ -64,6 +66,7 @@ import { createGetWorkItem } from "@/server/application/get-work-item";
 import { createHandOffReviewFindings } from "@/server/application/hand-off-review-findings";
 import { createHeldCiChanges } from "@/server/application/held-ci-files";
 import { createHoldWorkItem } from "@/server/application/hold-work-item";
+import { createInFlightWork } from "@/server/application/in-flight-work";
 import { createIntakeRound } from "@/server/application/intake-round";
 import { createListCiFiles } from "@/server/application/list-ci-files";
 import { createListFinishedWorkItems } from "@/server/application/list-finished-work-items";
@@ -119,6 +122,7 @@ import { createRouteWorkItemPatterns } from "@/server/application/route-work-ite
 import { createRunControl, runFlowsIn } from "@/server/application/run-control";
 import { createRunWorkItem } from "@/server/application/run-work-item";
 import { createSetAuditProposalTreatment } from "@/server/application/set-audit-proposal-treatment";
+import { createSetFactoryHold } from "@/server/application/set-factory-hold";
 import { createSetProductExtension } from "@/server/application/set-product-extension";
 import { createSetProductIssueLabel } from "@/server/application/set-product-issue-label";
 import { createStartBlocks } from "@/server/application/start-blocks";
@@ -273,6 +277,7 @@ import { uuidV7IdGenerator } from "@/server/infrastructure/uuid-v7-id-generator"
 import {
   createRequestableWatcher,
   createWatcher,
+  type WatcherGate,
 } from "@/server/infrastructure/watcher";
 import {
   runWatchersOnce,
@@ -748,6 +753,7 @@ const factoryStatus = createCachedLoginStatus(
     loginDir: dirs.login,
     env: process.env,
     clock: systemClock,
+    registry,
   }),
   systemClock,
 );
@@ -803,6 +809,11 @@ const agentTelemetrySessions = createAgentTelemetrySessions({
 // 錠の順番を待つ間に見張りを止めた(開発中の評価し直しを含む)ときは、片付けと着手は、順番が来ても何もしない。閉じた接続で動かないため。
 const gitTurn = createLock();
 const startState = createStartState();
+// 更新の準備のために、新しい作業の開始を止める印。メモリにだけ持ち、起こし直すと消える。
+// 着手、判断、ファクトリーの状態、止める操作が、同じ印を見る。
+const factoryHold = createFactoryHold({ clock: systemClock });
+// サーバーが始めた仕事(見張りの1回、判断、状態を変える API の要求)の数。更新の前の確かめ(`inFlight`)が、子のプロセスの間の隙間も見るため。
+const inFlightWork = createInFlightWork();
 const keepAwake = createKeepAwake({
   guard: sleepGuard,
   runs: runRepository,
@@ -1048,6 +1059,8 @@ const routeWorkItemPatterns = createRouteWorkItemPatterns({
   products: productRepository,
   settings: settingsRepository,
   clock: systemClock,
+  hold: factoryHold,
+  inFlight: inFlightWork,
   agent: agentRunner,
   extensions: extensionStore,
   scratch: createScratchSpaces({
@@ -1088,6 +1101,7 @@ const startNextWorkItem = createStartNextWorkItem({
   }),
   changeRequests: changeRequestRepository,
   blocks,
+  hold: factoryHold,
   state: startState,
   clock: systemClock,
   ids: uuidV7IdGenerator,
@@ -1326,6 +1340,8 @@ const checkWorkItemReadiness = createCheckWorkItemReadiness({
   workItems: repository,
   settings: settingsRepository,
   clock: systemClock,
+  hold: factoryHold,
+  inFlight: inFlightWork,
   agent: agentRunner,
   extensions: extensionStore,
   scratch: createScratchSpaces({
@@ -1611,6 +1627,7 @@ const apiUseCases: ApiUseCases = {
   createExtensionRepository: createCreateExtensionRepository({
     products: productRepository,
     creator: githubRepositoryCreator,
+    hold: factoryHold,
     github: githubRepositories,
     // ひな形のコミットの作者にする、利用者の git の名前とメールアドレスを読む。
     git,
@@ -1685,6 +1702,9 @@ const apiUseCases: ApiUseCases = {
     postMerge: postMergeWatchStore,
     blocks,
     state: startState,
+    hold: factoryHold,
+    processes: registry,
+    work: inFlightWork,
     clock: systemClock,
     loginTimeoutMs: API_LOGIN_TIMEOUT_MS,
   }),
@@ -1718,6 +1738,15 @@ const apiUseCases: ApiUseCases = {
     repository: createSqliteSettingChangeRepository(db),
   }),
   updateFactorySettings,
+  // 更新の準備のために、新しい作業の開始を止める。止めたときもやめたときも、着手の確かめを急がせる。MCP の入口には渡さない。
+  setFactoryHold: createSetFactoryHold({
+    hold: factoryHold,
+    onMayStart: startSoon,
+  }),
+  clearFactoryHold: createClearFactoryHold({
+    hold: factoryHold,
+    onMayStart: startSoon,
+  }),
   listRuns: createListRuns({
     runs: runRepository,
     changeRequests: changeRequestRepository,
@@ -1746,6 +1775,7 @@ const apiUseCases: ApiUseCases = {
     workItems: repository,
     runs: runRepository,
     pullRequests,
+    hold: factoryHold,
     finishReviews: finishReviewItemsOfPullRequest,
     retry: retryWorkItem,
     clock: systemClock,
@@ -1756,6 +1786,7 @@ const apiUseCases: ApiUseCases = {
     workItems: repository,
     runs: runRepository,
     pullRequests,
+    hold: factoryHold,
     finishReviews: finishReviewItemsOfPullRequest,
     git,
     cleanups: runCleanupRepository,
@@ -1930,6 +1961,8 @@ const apiUseCases: ApiUseCases = {
 // 登録の前の確かめは、検査と本文の検証を通った後に、idleTimeout を外す。`server` は、下で待ち受けを始めた後に読む。
 const api = createApi(apiUseCases, {
   liftIdleTimeout: (request) => server.timeout(request, 0),
+  // 状態を変える要求を、答えを返し終えるまで、動いているものとして数える。
+  inFlight: inFlightWork,
 });
 // 利用者の別の Claude が使う MCP の入口。画面だけに残す操作は渡さない(`McpUseCases`)。
 // 自動進行は止める関数だけを渡す。入れる操作と、予算と上限の変更は、型の上でできない。
@@ -2121,13 +2154,28 @@ const cleanUpRuns = createCleanUpRuns({
   dirs,
   onError: logError,
 });
+// 見張りの1回に掛ける決まり。見張りは、ここで決めた口(`WatcherGate`)を通して作る。
+// どの見張りの回も、動いているものとして数える(`InFlightWork`)。
+// 更新の準備の止めている間(`FactoryHold`)は、回を始めない。サーバー自身の発意で、GitHub に書いたり、子のプロセスを起こしたりするため。
+// 頼み(`request`)で流す回と、実行が終わる回から流す回も、同じ口を通る。止めている間の頼みは、1つだけ覚え、解けた後に流す(`flushHeldRequests`)。
+// 例外は、着手の見張り(`watchStart`)だけである。着手の側が、止めている間は何も始めないと決め、止めていることを画面に記録するために、流れ続ける。
+const WATCH_COUNTED: WatcherGate = { begin: () => inFlightWork.begin() };
+const WATCH_UNLESS_HELD: WatcherGate = {
+  ...WATCH_COUNTED,
+  skip: () => factoryHold.active(),
+};
+
 // 前の回が終わっていなければ飛ばす。遅い git で、同じ片付けを重ねないため。
-const watchCleanUp = createWatcher("clean up the runs", () =>
-  gitTurn(async () => {
-    if (stopped) return;
-    const count = await cleanUpRuns();
-    if (count > 0) console.log(`Cleaned up ${count} run(s)`);
-  }),
+const watchCleanUp = createWatcher(
+  "clean up the runs",
+  () =>
+    gitTurn(async () => {
+      if (stopped) return;
+      const count = await cleanUpRuns();
+      if (count > 0) console.log(`Cleaned up ${count} run(s)`);
+    }),
+  console.error,
+  WATCH_UNLESS_HELD,
 );
 
 // 失敗してもサーバーは止めない。次の回にまた試す。
@@ -2156,28 +2204,57 @@ Reflect.set(
   scheduleWatchers(purgeWatchers, intervalTimers),
 );
 
-const watchStart = createWatcher("start the next work item", () =>
-  gitTurn(async () => {
-    if (stopped) return;
+// 止めている間に来た頼み(`issueIntakeSoon` など)を、止めが解けた後に流す。
+// 止めを解くのは、止める操作をやめる呼び出し(`DELETE`)と、期限切れの2つがある。どちらにも、流す合図を送る口はない。
+// 期限切れは、タイマーを持たない。そこで、止めている間も流れ続ける着手の見張り(`watchStart`)の回の終わりに、まとめて流す。
+// やめる呼び出しは、着手の確かめを急がせる(`startSoon`)ので、同じ回が流れる。期限切れは、着手の間隔(15秒)の内に流れる。
+// 覚えた頼みがなければ、何も起きない。止めている間は、見張りの側が飛ばすので、流れない。
+function flushHeldRequests() {
+  if (stopped) return;
+  routePatternsWatcher.flush();
+  issueIntakeWatcher.flush();
+  pullRequestReviewWatcher.flush();
+}
+
+const watchStart = createWatcher(
+  "start the next work item",
+  async () => {
     try {
-      const result = await startNextWorkItem();
-      if ("started" in result) {
-        console.log(`Started work item ${result.started}`);
-      }
+      await gitTurn(async () => {
+        if (stopped) return;
+        try {
+          const result = await startNextWorkItem();
+          if ("started" in result) {
+            console.log(`Started work item ${result.started}`);
+          }
+        } finally {
+          // 実行の着手と再開は、すべてこの回を通り、実行が終わると `runSettled` がこの回を流す。
+          // そのため、回の終わりに状態を読み直して合わせれば足りる。実行の側から、スリープの防止を直に操作しない。
+          // 回が投げたときも合わせる。投げた回の後も、進んでいる実行があれば防ぎ続けるため。
+          reconcileKeepAwake();
+        }
+      });
     } finally {
-      // 実行の着手と再開は、すべてこの回を通り、実行が終わると `runSettled` がこの回を流す。
-      // そのため、回の終わりに状態を読み直して合わせれば足りる。実行の側から、スリープの防止を直に操作しない。
-      // 回が投げたときも合わせる。投げた回の後も、進んでいる実行があれば防ぎ続けるため。
-      reconcileKeepAwake();
+      // 着手の確かめが投げても、覚えた頼みは流す。錠の外で流すので、git の順番を待たせない。
+      flushHeldRequests();
     }
-  }),
+  },
+  console.error,
+  // 止めている間も流す。止めている間は、着手の側が何も始めない(`startNext`)。
+  WATCH_COUNTED,
 );
-const watchPullRequests = createWatcher("sync the pull requests", () =>
-  syncPullRequests(),
+const watchPullRequests = createWatcher(
+  "sync the pull requests",
+  () => syncPullRequests(),
+  console.error,
+  WATCH_UNLESS_HELD,
 );
 // 前の回が終わっていなければ飛ばす。遅い gh で、同じ読み出しを重ねないため。
-const watchComments = createWatcher("receive the GitHub comments", () =>
-  stopped ? Promise.resolve() : receiveGithubComments(),
+const watchComments = createWatcher(
+  "receive the GitHub comments",
+  () => (stopped ? Promise.resolve() : receiveGithubComments()),
+  console.error,
+  WATCH_UNLESS_HELD,
 );
 
 // 間隔ごとの回(`tick`)は、前の回が終わっていなければ飛ばす。遅い gh で、同じ読み出しを重ねないため。
@@ -2198,6 +2275,8 @@ const issueIntakeWatcher = createRequestableWatcher(
     isStopped: () => stopped,
     onError: errorLogger("Error in a step of the Issue intake:"),
   }),
+  console.error,
+  WATCH_UNLESS_HELD,
 );
 
 // パターンの判断の見張り。着手の見張りと同じ間隔で流し、頼みも受ける(`routePatternsSoon`)。
@@ -2210,6 +2289,8 @@ const routePatternsWatcher = createRequestableWatcher(
     if (stopped) return;
     await routeWorkItemPatterns.round(routePatternsAbort.signal);
   },
+  console.error,
+  WATCH_UNLESS_HELD,
 );
 
 // PR のレビューの見張り。Issue の見張りと同じ作りで、別の見張りにする。Issue の読み出しが遅くても、PR を待たせないため。
@@ -2234,6 +2315,8 @@ const pullRequestReviewWatcher = createRequestableWatcher(
     isStopped: () => stopped,
     onError: errorLogger("Error in a step of the pull request review intake:"),
   }),
+  console.error,
+  WATCH_UNLESS_HELD,
 );
 
 // マージのコミットの CI を待つ項目を見張り、CI が決まれば完了にする。マージのコミットのチェックの状態を、GitHub から読む。GitHub には何も書かない。
@@ -2249,6 +2332,8 @@ const watchMergedPullRequests = createWatcher(
     log: logLine,
     onError: errorLogger("Error in the post-merge watch:"),
   }),
+  console.error,
+  WATCH_UNLESS_HELD,
 );
 
 // 繰り返している失敗に、改善の提案を、保留の項目として足す。記録だけを読み、GitHub には何も書かず、エージェントは起こさない。
@@ -2268,6 +2353,8 @@ const watchImprovementProposals = createWatcher(
     log: logLine,
     onError: errorNameLogger("Error in the improvement proposal:"),
   }),
+  console.error,
+  WATCH_UNLESS_HELD,
 );
 
 // マージされた、ファクトリー自身の PR を1件選び、見直す調査の項目として足す。設定の「マージした PR の監査」が入っているときだけ動く。
@@ -2287,12 +2374,17 @@ const watchMergedAudit = createWatcher(
     log: logLine,
     onError: errorNameLogger("Error in the merged pull request audit:"),
   }),
+  console.error,
+  WATCH_UNLESS_HELD,
 );
 
 // 前の回が終わっていなければ飛ばす。遅い gh で、同じ投稿を重ねないため。
 // 投稿は、1回までにする。重なった回があっても、保存先の `beginAll` が、1つの返信に1回しか権利を渡さない。
-const watchReplies = createWatcher("post the replies to GitHub", () =>
-  stopped ? Promise.resolve() : postGithubReplies(),
+const watchReplies = createWatcher(
+  "post the replies to GitHub",
+  () => (stopped ? Promise.resolve() : postGithubReplies()),
+  console.error,
+  WATCH_UNLESS_HELD,
 );
 
 // 見張りを始める前に、前のプロセスや前の評価で途中になった実行を一時停止にする。
@@ -2306,6 +2398,7 @@ createPauseInterruptedRuns({
 })();
 // 見張りの表。最初の1回、間隔のタイマー、止めることを、すべてこの表から決める。
 // 見張りは、ここに足せば、起動で流れ、間隔で流れ、評価し直すときに止まる。表の外にタイマーを置かない。
+// 更新の準備の止め(`FactoryHold`)の間に回を飛ばすかは、表では決めない。頼みで流す回も飛ばすため、見張りを作る口(`WATCH_UNLESS_HELD`)で決める。
 // `watchCleanUp` は、自分のタイマーを持たない。掃除(`purge`)と、実行が終わる回から呼ぶため。
 const runnerWatchers = [
   { run: watchStart, everyMs: START_INTERVAL_MS },

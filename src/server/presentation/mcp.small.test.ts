@@ -362,6 +362,8 @@ const FACTORY: Factory = {
   },
   usageBlockingWindow: null,
   running: true,
+  inFlight: true,
+  holdUntilMs: null,
   idleReason: "busy",
   inReviewCount: 2,
   pausedCount: 1,
@@ -2976,6 +2978,8 @@ describe("tools/call: results", () => {
       settings: { autoRun: true },
       login: { loggedIn: true, expiresAt: "2026-12-20T00:00:00.000Z" },
       running: true,
+      inFlight: true,
+      hold: null,
       idleReason: "busy",
       inReviewCount: 2,
       pausedCount: 1,
@@ -2987,6 +2991,25 @@ describe("tools/call: results", () => {
         commit: "cb88c214e5d7a3b0f1c2d3e4f5a6b7c8d9e0f1a2",
         tag: "v0.2.0",
       },
+    });
+  });
+
+  test("returns the end of the hold on new work, and that a process lives without a run", async () => {
+    const { useCases } = fakeUseCases({
+      getFactory: async () => ({
+        ...FACTORY,
+        running: false,
+        inFlight: true,
+        holdUntilMs: Date.parse("2026-12-18T09:01:30.000Z"),
+      }),
+    });
+
+    const result = await callTool(useCases, "get_factory_status");
+
+    expect(result.structuredContent).toMatchObject({
+      running: false,
+      inFlight: true,
+      hold: { until: "2026-12-18T09:01:30.000Z" },
     });
   });
 
@@ -4102,6 +4125,22 @@ describe("check_work_item", () => {
 
     expect(result.structuredContent).toMatchObject({
       agent: "usage_limited",
+      ready: false,
+    });
+  });
+
+  test("returns not ready when the agent check is held for an update", async () => {
+    const { useCases } = fakeUseCases({
+      checkWorkItemReadiness: async () => ({
+        ok: true,
+        value: { items: [], agent: "held" },
+      }),
+    });
+
+    const result = await callTool(useCases, "check_work_item", { title: "x" });
+
+    expect(result.structuredContent).toMatchObject({
+      agent: "held",
       ready: false,
     });
   });

@@ -14,6 +14,7 @@ import { createCommentIntakeBackoff } from "@/server/application/comment-intake-
 import { createCommentIntakeHolds } from "@/server/application/comment-intake-holds";
 import { createDeleteMcpWorkItem } from "@/server/application/delete-mcp-work-item";
 import { createDeleteWorkItem } from "@/server/application/delete-work-item";
+import { createFactoryHold } from "@/server/application/factory-hold";
 import { createFindingFixProgress } from "@/server/application/finding-fix-progress";
 import { createFixRereviewWaits } from "@/server/application/fix-rereview-waits";
 import { createGetFactory } from "@/server/application/get-factory";
@@ -353,6 +354,9 @@ beforeEach(async () => {
       postMerge: createSqlitePostMergeWatchStore(db),
       blocks,
       state: createStartState(),
+      hold: createFactoryHold({ clock: systemClock }),
+      processes: { activeCount: () => 0 },
+      work: { count: () => 0 },
       clock: systemClock,
       loginTimeoutMs: 1000,
     }),

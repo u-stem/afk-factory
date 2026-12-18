@@ -1,7 +1,7 @@
 import type { Factory } from "@/client/features/factory/api/factory-api";
 import { attentionText } from "@/shared/attention-text";
 import { formatDate } from "@/shared/date-format";
-import { idleStatus, type StatusTone } from "@/shared/idle-status";
+import { HOLD_TEXT, idleStatus, type StatusTone } from "@/shared/idle-status";
 import { loginState } from "@/shared/login";
 import { START_BLOCKED_TEXTS } from "@/shared/start-blocked-text";
 
@@ -37,7 +37,10 @@ const STALE_DATA_TEXT =
 /**
  * ファクトリーの知らせに出す1行を決める。1つだけ出し、ログインの問題を一番先に出す。
  *
- * 優先の順: ログインなし、ログインの期限切れ、着手しない理由(自動進行が入っているときだけ)、失敗の繰り返し、ログインの期限が近い。
+ * 優先の順: ログインなし、ログインの期限切れ、新しい作業の開始を止めていること、着手しない理由(自動進行が入っているときだけ)、失敗の繰り返し、ログインの期限が近い。
+ * 新しい作業の開始を止めていること(`hold`)は、人の手が要るログインの問題の次に置く。
+ * 止めているのは、更新する人が、短い間だけ決めたことで、期限が来れば解ける。ログインの問題は、止めている間も人を待っているので、先に出す。
+ * 止めている間は、ほかの着手しない理由を確かめない(`startNext`)ので、理由より先に置く。自動進行が切れていても、人が頼んだ作業まで止めるので、出す。
  * 人の出番(`attention`)のうち、画面に置き場のないものだけを足す。
  * 着手を止める理由と PR の確認待ちの上限は、着手しない理由が、ワークフローの変更の承認待ちは、一覧の行と詳細の知らせの帯が出すため。
  * 失敗の繰り返しは、いま起きていることなので、着手しない理由の次に置く。
@@ -72,6 +75,9 @@ export function factoryStatusLine(
       link: TO_AGENT_SETTINGS,
       tone: "action",
     };
+  }
+  if (factory.hold !== null) {
+    return { text: HOLD_TEXT, link: null, tone: "waiting" };
   }
   const idle = idleStatus(factory, now);
   if (idle !== null) return { ...idle, link: null };

@@ -83,6 +83,7 @@ const SELF_RESOLVING: readonly StartIdleReason[] = [
 
 // この Mac で誰かが何かしないと解けない理由と、することがない理由。
 const NEEDS_SOMEONE: readonly StartIdleReason[] = [
+  "held",
   "auto_run_off",
   "busy",
   "not_logged_in",

@@ -262,6 +262,10 @@ export function productRoutes(useCases: ApiUseCases) {
         // もう結んでいるので、何も作っていない。今の状態とのぶつかりなので 409 にする。
         if (result.reason === "occupied")
           return c.json(EXTENSION_OCCUPIED, 409);
+        // 新しい作業の開始を止めている(更新の準備)。何も作っていない。結んでいるときと同じに、今の状態とのぶつかりなので 409 にする。
+        if (result.reason === "factory_held") {
+          return c.json({ code: "factory_held" as const }, 409);
+        }
         // 作ったが、結べなかった。GitHub には、作ったリポジトリが残っている。
         if (result.reason === "not_linked") {
           return c.json(

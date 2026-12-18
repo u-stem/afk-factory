@@ -39,6 +39,8 @@ function idleFactory(overrides: Partial<Factory> = {}): Factory {
     usage: null,
     usageBlockingWindow: null,
     running: false,
+    inFlight: false,
+    hold: null,
     idleReason: null,
     inReviewCount: 0,
     pausedCount: 0,
@@ -270,6 +272,7 @@ describe("idleStatus", () => {
   });
 
   test.each([
+    ["held", "held"],
     ["busy", "busy"],
     ["nothing to start", "nothing_to_start"],
     ["not logged in", "not_logged_in"],

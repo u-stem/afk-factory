@@ -151,6 +151,10 @@ export function reasonOfServerCode(
   return "server";
 }
 
+/** 新しい作業の開始を止めている(更新の準備)ときの文。何も作っていない。 */
+export const FACTORY_HELD_MESSAGE =
+  "更新の準備のため、いまはリポジトリを作れません。何も作っていません。しばらくしてからもう一度お試しください。";
+
 /** 別の画面で、もう拡張リポジトリを結んでいたときの文。何も作っていない。 */
 export const OCCUPIED_MESSAGE =
   "別の画面で拡張リポジトリを結んだので何も作りませんでした。";
@@ -180,6 +184,7 @@ export function createFailureErrors(
         | "unconfirmed"
         | "template_unreadable"
         | "git_identity_unusable"
+        | "factory_held"
         | "network"
         | "server";
     }
@@ -199,6 +204,9 @@ export function createFailureErrors(
   }
   if (failure.reason === "git_identity_unusable") {
     return { ...NO_ERRORS, form: GIT_IDENTITY_UNUSABLE_MESSAGE };
+  }
+  if (failure.reason === "factory_held") {
+    return { ...NO_ERRORS, form: FACTORY_HELD_MESSAGE };
   }
   return { ...NO_ERRORS, form: UNKNOWN_RESULT_MESSAGE };
 }

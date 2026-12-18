@@ -37,12 +37,14 @@ const NO_FLAGS: InstallFlags = {
 const RUN_IN_PROGRESS = {
   kind: "factory",
   running: true,
+  inFlight: true,
   tag: undefined,
   commit: undefined,
 } as const;
 const IDLE = {
   kind: "factory",
   running: false,
+  inFlight: false,
   tag: "v0.2.0",
   commit: "abcdef1234567",
 } as const;
@@ -1202,6 +1204,7 @@ describe("serviceStatus", () => {
       server: {
         kind: "factory",
         running: false,
+        inFlight: false,
         tag: undefined,
         commit: undefined,
       },
@@ -1302,6 +1305,7 @@ describe("statusLines", () => {
       server: {
         kind: "factory",
         running: false,
+        inFlight: false,
         tag: undefined,
         commit: "abcdef1234567",
       },
@@ -1317,6 +1321,7 @@ describe("statusLines", () => {
       server: {
         kind: "factory",
         running: false,
+        inFlight: false,
         tag: "v0.2.0",
         commit: undefined,
       },
@@ -1332,6 +1337,7 @@ describe("statusLines", () => {
       server: {
         kind: "factory",
         running: false,
+        inFlight: false,
         tag: undefined,
         commit: undefined,
       },

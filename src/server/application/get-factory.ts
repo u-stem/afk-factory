@@ -2,7 +2,9 @@ import { type Attention, listAttention } from "@/server/application/attention";
 import { LOGIN_CACHE_MS } from "@/server/application/cached-login-status";
 import { commentIntakeOf } from "@/server/application/comment-intake-state";
 import type { CleanReviewCompletion } from "@/server/application/complete-clean-review";
+import type { FactoryHold } from "@/server/application/factory-hold";
 import type { FindingFixProgress } from "@/server/application/finding-fix-progress";
+import type { InFlightWork } from "@/server/application/in-flight-work";
 import { inReviewPullRequests } from "@/server/application/in-review-pull-requests";
 import {
   countGateReviews,
@@ -12,6 +14,7 @@ import {
 import { listPendingChangeItems } from "@/server/application/pending-issue-changes";
 import type { RateLimitInfo } from "@/server/application/ports/agent-runner";
 import type { ChangeRequestRepository } from "@/server/application/ports/change-request-repository";
+import type { ChildProcesses } from "@/server/application/ports/child-processes";
 import type { Clock } from "@/server/application/ports/clock";
 import type { FactorySettingsRepository } from "@/server/application/ports/factory-settings-repository";
 import type {
@@ -80,6 +83,21 @@ type Factory = {
    * 画面が、読み直しを続けるかを決めるのに使う。
    */
   readonly running: boolean;
+  /**
+   * サーバーが始めたものが、何か動いているか。更新の前に、何も止めずに済むかを決めるのに使う。
+   *
+   * 次のどれかが動いていれば真になる。
+   * - 実行か、実行の流れ(`running`と同じ。止められない push から PR の作成までの区間も、流れが終わるまで含む)
+   * - 子のプロセス(`ChildProcesses`)。claude、git、gh、gitleaks、検証と準備のコマンドが当たる。ログインを読む claude も含む
+   * - 始めた仕事(`InFlightWork`)。見張りの1回と、判断と、状態を変える API の要求が、始まりから終わりまで当たる
+   * 流れの集まり(`RunControl`)と子のプロセスの登録(`ProcessRegistry`)と仕事の数は別の仕組みなので、3つを見る。
+   * 仕事の数は、子のプロセスの間の隙間を埋める。見張りの1回の中で、gh の呼び出しの間に子がいない間も、真のままにする。
+   * 短い git と gh の呼び出しも数えるので、何もしていないように見えても、一瞬だけ真になることがある。
+   * スリープの防止(`caffeinate`)は、動き続けるだけの子なので数えない。
+   */
+  readonly inFlight: boolean;
+  /** 新しい作業の開始を止めている期限(UTC のミリ秒)。止めていなければ null。 */
+  readonly holdUntilMs: number | null;
   /** 最後の着手の確かめが着手しなかった理由。まだ確かめていないか、最後に着手したなら null。 */
   readonly idleReason: StartIdleReason | null;
   /** 開いた PR が人の確認を待っている作業項目の数。確認待ちと、修正の実行が動いている項目を数える。 */
@@ -214,6 +232,12 @@ export function createGetFactory(deps: {
   readonly postMerge: Pick<PostMergeWatchStore, "listChecking">;
   readonly blocks: StartBlocks;
   readonly state: Pick<StartState, "lastIdleReason">;
+  /** 新しい作業の開始を止めている期限を読む。 */
+  readonly hold: Pick<FactoryHold, "untilMs">;
+  /** 動いている子のプロセスを数える。 */
+  readonly processes: ChildProcesses;
+  /** 始めた仕事(見張りの回、判断、状態を変える API の要求)を数える。子のプロセスがない間も、動いているとみなすため。 */
+  readonly work: Pick<InFlightWork, "count">;
   readonly clock: Clock;
   /** ログインを読むのを諦めるミリ秒。画面の応答が間に合う長さにする。 */
   readonly loginTimeoutMs: number;
@@ -387,16 +411,28 @@ export function createGetFactory(deps: {
     const gateReviewCount = countGateReviews(paused);
     const settings = deps.settings.get();
     const usage = deps.status.lastRateLimit()?.info ?? null;
+    // ログインの読み出しは、数秒かかることがある。実行と子のプロセスと止めを見るのは、読んだ後に、await を挟まずにまとめて行う。
+    // 前に見ると、読む間に始まったものを、偽の「動いていない」として返してしまう。
+    const login = {
+      ...(await readLogin()),
+      command: deps.status.loginCommand(),
+    };
+    const running = hasRunning() || deps.control.hasActive();
+    const inFlight =
+      running || deps.processes.activeCount() > 0 || deps.work.count() > 0;
+    const holdUntilMs = deps.hold.untilMs();
     return {
       settings,
-      login: { ...(await readLogin()), command: deps.status.loginCommand() },
+      login,
       usage,
       usageBlockingWindow:
         usage === null || idleReason !== "usage_threshold"
           ? null
           : (blockingUsageWindow(usage.windows, settings, deps.clock.now()) ??
             null),
-      running: hasRunning() || deps.control.hasActive(),
+      running,
+      inFlight,
+      holdUntilMs,
       idleReason,
       inReviewCount,
       pausedCount: deps.workItems.countByStatus("paused"),

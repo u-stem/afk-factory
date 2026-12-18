@@ -6,6 +6,7 @@ import type { Clock } from "@/server/application/ports/clock";
 import type { FactoryStatus } from "@/server/application/ports/factory-status";
 import { mergeUsageWindows } from "@/server/domain/usage-window";
 import { childEnv } from "@/server/infrastructure/process/child-env";
+import type { ProcessRegistry } from "@/server/infrastructure/process/process-registry";
 import { runCommand } from "@/server/infrastructure/process/spawn-command";
 
 // `claude auth status` を諦めるまでの既定のミリ秒。手元の設定を読むだけで、ネットワークを待たない。
@@ -67,6 +68,7 @@ export function loginCommandLine(loginDir: string): string {
  *   `loginDir` は、ファクトリー専用のログインのフォルダ(`CLAUDE_CONFIG_DIR`)。
  *   `env` はサーバーの環境(`process.env`)。許した変数だけを子に写す。
  *   `clock` は、利用の上限の状態を記録した時刻と、枠を重ねるときの今の時刻を決める。
+ *   `registry` があれば、動いている claude を登録する。止めるときにまとめて止められ、更新の前の確かめ(`inFlight`)が数える。
  * @returns 状態の ports。
  */
 export function createClaudeLogin(options: {
@@ -74,6 +76,7 @@ export function createClaudeLogin(options: {
   readonly loginDir: string;
   readonly env: Readonly<Record<string, string | undefined>>;
   readonly clock: Clock;
+  readonly registry?: ProcessRegistry | undefined;
 }): FactoryStatus {
   let rateLimit: ReturnType<FactoryStatus["lastRateLimit"]> = null;
   return {
@@ -85,6 +88,7 @@ export function createClaudeLogin(options: {
           cwd: tmpdir(),
           env: childEnv(options.env, { CLAUDE_CONFIG_DIR: options.loginDir }),
           timeoutMs,
+          registry: options.registry,
         },
       );
       return outcome === undefined

@@ -26,6 +26,7 @@ import {
   judgeGraphql,
   usesEnvToken,
 } from "@/server/infrastructure/gh/gh-outcome";
+import type { ProcessRegistry } from "@/server/infrastructure/process/process-registry";
 import { runCommandResult } from "@/server/infrastructure/process/spawn-command";
 
 /**
@@ -212,10 +213,12 @@ function toPullRequest(
  *   `maxStdoutBytes` は、gh の標準出力の大きさの上限。超えたら、時間切れではなく、読めない答えとして扱う。
  *   `log` は、出力が上限を超えたときと、見分けられない PR を飛ばしたときに、英語の1行を渡す。題と本文は渡さない。
  *   どれも `main.ts` が既定を渡し、テストは偽の gh と小さな上限を渡す。
+ *   `registry` があれば、動いている gh を登録する。止めるときにまとめて止められ、更新の前の確かめが、動いている数に数える。
  * @returns PR を読む ports。
  */
 export function createGhReviewPullRequests(options: {
   readonly command: string;
+  readonly registry?: ProcessRegistry | undefined;
   readonly timeoutMs: number;
   readonly pageCap: number;
   readonly maxStdoutBytes: number;
@@ -227,6 +230,7 @@ export function createGhReviewPullRequests(options: {
       cwd: tmpdir(),
       env,
       timeoutMs: options.timeoutMs,
+      registry: options.registry,
       maxStdoutBytes: options.maxStdoutBytes,
     });
     // 出力が大きすぎて止めたことは、時間切れと分けて残す。文は固定で、出力の中身は書かない。

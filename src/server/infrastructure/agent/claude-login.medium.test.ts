@@ -4,6 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 import { createClaudeLogin } from "@/server/infrastructure/agent/claude-login";
+import type { ProcessRegistry } from "@/server/infrastructure/process/process-registry";
 
 const LOGIN_DIR = "/data/claude";
 
@@ -134,5 +135,27 @@ describe("createClaudeLogin", () => {
       loggedIn: true,
       expiresAt: null,
     });
+  });
+
+  test("registers the claude that it runs, so that the update can see it", async () => {
+    const tracked = { count: 0 };
+    const registry: ProcessRegistry = {
+      track: () => {
+        tracked.count += 1;
+        return () => {};
+      },
+      activeCount: () => 0,
+      stopAll: () => {},
+    };
+
+    await createClaudeLogin({
+      command: fakeClaude(statusOf({ loggedIn: true })),
+      loginDir: LOGIN_DIR,
+      env: { PATH: "/usr/bin:/bin" },
+      clock: { now: () => new Date("2026-12-03T09:00:00.000Z") },
+      registry,
+    }).login(5000);
+
+    expect(tracked.count).toBe(1);
   });
 });

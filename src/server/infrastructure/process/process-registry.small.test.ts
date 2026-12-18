@@ -66,6 +66,62 @@ describe("createProcessRegistry", () => {
   });
 });
 
+describe("activeCount", () => {
+  test("is zero when nothing is tracked", () => {
+    expect(createProcessRegistry().activeCount()).toBe(0);
+  });
+
+  test("counts each tracked child", () => {
+    const registry = createProcessRegistry();
+    registry.track(() => {}, 100);
+    registry.track(() => {}, 101);
+
+    expect(registry.activeCount()).toBe(2);
+  });
+
+  test("stops counting a child that was untracked", () => {
+    const registry = createProcessRegistry();
+    const untrack = registry.track(() => {}, 100);
+
+    untrack();
+
+    expect(registry.activeCount()).toBe(0);
+  });
+
+  test("does not count a background child", () => {
+    const registry = createProcessRegistry();
+    registry.track(() => {}, 100, { background: true });
+
+    expect(registry.activeCount()).toBe(0);
+  });
+
+  test("counts a child that is not marked as background", () => {
+    const registry = createProcessRegistry();
+    registry.track(() => {}, 100, { background: false });
+
+    expect(registry.activeCount()).toBe(1);
+  });
+
+  test("still stops a background child at stopAll", () => {
+    const registry = createProcessRegistry();
+    const stopped: string[] = [];
+    registry.track(() => stopped.push("guard"), 100, { background: true });
+
+    registry.stopAll();
+
+    expect(stopped).toEqual(["guard"]);
+  });
+
+  test("counts nothing after stopAll", () => {
+    const registry = createProcessRegistry();
+    registry.track(() => {}, 100);
+
+    registry.stopAll();
+
+    expect(registry.activeCount()).toBe(0);
+  });
+});
+
 describe("createProcessRegistry with a ledger", () => {
   function setUp() {
     const events: string[] = [];

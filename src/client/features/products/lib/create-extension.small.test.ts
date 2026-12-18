@@ -7,6 +7,7 @@ import {
   defaultRepositoryName,
   describeCreateError,
   EXTENSION_TEMPLATE_FILES,
+  FACTORY_HELD_MESSAGE,
   GIT_IDENTITY_UNUSABLE_MESSAGE,
   NEUTRAL_REPOSITORY_NAME,
   notLinkedNotice,
@@ -193,6 +194,13 @@ describe("createFailureErrors", () => {
     expect(
       createFailureErrors({ ok: false, reason: "git_identity_unusable" }),
     ).toEqual({ ...NO_ERRORS, form: GIT_IDENTITY_UNUSABLE_MESSAGE });
+  });
+
+  test("says that nothing was created while the factory holds new work", () => {
+    expect(createFailureErrors({ ok: false, reason: "factory_held" })).toEqual({
+      ...NO_ERRORS,
+      form: FACTORY_HELD_MESSAGE,
+    });
   });
 
   test("tells where to set the git name and email", () => {

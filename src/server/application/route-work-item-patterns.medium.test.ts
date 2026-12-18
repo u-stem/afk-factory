@@ -132,6 +132,10 @@ type Setup = {
   readonly chooseRefused?: true;
   /** 起こした数がこの数に達した後は、自動進行が切れている。 */
   readonly autoRunOffAfter?: number;
+  /** 新しい作業の開始を止めている。起こした数がこの数に達した後は、止めている。省くと、止めていない。 */
+  readonly holdAfter?: number;
+  /** 拡張のファイルを確かめる間に、新しい作業の開始を止める頼みが来る。印を書いた後、起こす前である。 */
+  readonly holdWhileExtensionsCheck?: true;
   /** エージェントが動いている間に、止める合図を出す。 */
   readonly abortDuring?: true;
   /** 項目を読むと投げる。 */
@@ -181,6 +185,7 @@ function world(options: Setup = {}) {
     logins: number;
   } = { requests: [], logs: [], errors: [], settled: 0, logins: 0 };
   let rateLimit: RateLimitInfo | null = options.lastRateLimit ?? null;
+  let holdBegan = false;
   const workItems: WorkItemRepository = {
     ...repository,
     ...(options.markRefused === true ? { markPatternJudged: () => false } : {}),
@@ -230,6 +235,10 @@ function world(options: Setup = {}) {
         }),
       },
       clock: { now: () => T2 },
+      hold: {
+        active: () =>
+          holdBegan || calls.requests.length >= (options.holdAfter ?? Infinity),
+      },
       agent: {
         run: async (request) => {
           const index = calls.requests.length;
@@ -253,7 +262,10 @@ function world(options: Setup = {}) {
             permissionMode: "bypassPermissions",
           },
           record: [],
-          findChange: async () => options.changed,
+          findChange: async () => {
+            if (options.holdWhileExtensionsCheck === true) holdBegan = true;
+            return options.changed;
+          },
         }),
       },
       logError: (message) => {
@@ -344,6 +356,53 @@ describe("the conditions of a round", () => {
 
   test("writes no mark while auto-run is off", async () => {
     const { repository, round } = world({ autoRun: false });
+    addItem(repository, "item-a");
+
+    await round();
+
+    expect(judgementOf(repository, "item-a").judged).toBeNull();
+  });
+
+  test("does not launch the agent while the factory holds new work", async () => {
+    const { repository, round, calls } = world({ holdAfter: 0 });
+    addItem(repository, "item-a");
+
+    await round();
+
+    expect(calls.requests.length).toBe(0);
+  });
+
+  test("writes no mark while the factory holds new work", async () => {
+    const { repository, round } = world({ holdAfter: 0 });
+    addItem(repository, "item-a");
+
+    await round();
+
+    expect(judgementOf(repository, "item-a").judged).toBeNull();
+  });
+
+  test("reads no login while the factory holds new work", async () => {
+    const { repository, round, calls } = world({ holdAfter: 0 });
+    addItem(repository, "item-a");
+
+    await round();
+
+    expect(calls.logins).toBe(0);
+  });
+
+  test("does not launch the agent when the hold begins while the extensions are checked", async () => {
+    const { repository, round, calls } = world({
+      holdWhileExtensionsCheck: true,
+    });
+    addItem(repository, "item-a");
+
+    await round();
+
+    expect(calls.requests.length).toBe(0);
+  });
+
+  test("clears the mark when the hold begins while the extensions are checked", async () => {
+    const { repository, round } = world({ holdWhileExtensionsCheck: true });
     addItem(repository, "item-a");
 
     await round();
@@ -942,6 +1001,16 @@ describe("a judgement that stops before an answer, so that it is not given up", 
 describe("a round that the situation changes", () => {
   test("stops before the next item when auto-run is switched off meanwhile", async () => {
     const { repository, round, calls } = world({ autoRunOffAfter: 1 });
+    addItem(repository, "item-a");
+    addItem(repository, "item-b");
+
+    await round();
+
+    expect(calls.requests.length).toBe(1);
+  });
+
+  test("stops before the next item when the factory starts to hold new work meanwhile", async () => {
+    const { repository, round, calls } = world({ holdAfter: 1 });
     addItem(repository, "item-a");
     addItem(repository, "item-b");
 

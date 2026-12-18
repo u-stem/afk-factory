@@ -736,6 +736,31 @@ describe("createClaudeRunner", () => {
     });
   });
 
+  test("counts a running agent as active work in the registry", async () => {
+    const registry = createProcessRegistry();
+    const command = fakeClaude(lines(INIT, SUCCESS));
+    let during = -1;
+
+    await runner(command, registry).run(
+      request({
+        onInit: () => {
+          during = registry.activeCount();
+        },
+      }),
+    );
+
+    expect(during).toBe(1);
+  });
+
+  test("counts no agent in the registry once the agent finished", async () => {
+    const registry = createProcessRegistry();
+    const command = fakeClaude(lines(INIT, SUCCESS));
+
+    await runner(command, registry).run(request());
+
+    expect(registry.activeCount()).toBe(0);
+  });
+
   test("stops the agent when the signal is aborted", async () => {
     const command = fakeClaude(lines(INIT), "exec sleep 5");
     const controller = new AbortController();

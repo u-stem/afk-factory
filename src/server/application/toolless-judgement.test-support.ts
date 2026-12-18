@@ -40,6 +40,8 @@ export function createToollessDepsForTest(
     workItems: { findById: () => undefined },
     settings: { get: () => DEFAULT_FACTORY_SETTINGS },
     clock: systemClock,
+    hold: { active: () => false },
+    inFlight: { begin: () => () => {} },
     extensions: {
       writeBundled: async (dir) => ({
         dir: `${dir}/ext`,

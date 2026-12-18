@@ -186,6 +186,7 @@ function build(settings: { autoRun: boolean }) {
     },
     checkExtensions: async () => undefined,
     blocks: createStartBlocks(),
+    hold: { active: () => false },
     patternJudging: { isJudging: () => false },
     findingHolds: { labelOf: () => "present" },
     state: { record: () => undefined },

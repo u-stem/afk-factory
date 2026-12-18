@@ -65,6 +65,38 @@ describe("renderStatus", () => {
     );
   });
 
+  test("says that new work is held for an update", () => {
+    const state = withAutoRun({
+      idleReason: "held",
+      hold: { until: "2026-12-07T06:00:00.000Z" },
+    });
+
+    expect(renderStatus(toSafe(state), PLAIN).at(-1)).toBe(
+      "着手しない理由  更新の準備のため、新しい作業の開始を止めています",
+    );
+  });
+
+  test("says the hold even when auto run is off", () => {
+    const base = factory({ hold: { until: "2026-12-07T06:00:00.000Z" } });
+    const state = { ...base, settings: { ...base.settings, autoRun: false } };
+
+    expect(renderStatus(toSafe(state), PLAIN).at(-1)).toBe(
+      "着手しない理由  更新の準備のため、新しい作業の開始を止めています",
+    );
+  });
+
+  test("says the hold before another reason that was recorded earlier", () => {
+    const state = withAutoRun({
+      idleReason: "usage_limited",
+      usageLimitEndsAt: "2026-12-07T06:00:00.000Z",
+      hold: { until: "2026-12-07T06:00:00.000Z" },
+    });
+
+    expect(renderStatus(toSafe(state), PLAIN).at(-1)).toBe(
+      "着手しない理由  更新の準備のため、新しい作業の開始を止めています",
+    );
+  });
+
   test("lists what needs the user, as the browser notification says it", () => {
     const state = withAutoRun({
       idleReason: "gh_not_logged_in",

@@ -2,6 +2,7 @@ import {
   type CloseRefusal,
   createCloseWorkItemPullRequest,
 } from "@/server/application/close-work-item-pull-request";
+import type { FactoryHold } from "@/server/application/factory-hold";
 import type { FinishReviewItemsOfPullRequest } from "@/server/application/finish-review-items-of-pull-request";
 import type { Clock } from "@/server/application/ports/clock";
 import type { GitWorkspace } from "@/server/application/ports/git-workspace";
@@ -45,6 +46,8 @@ export function createCloseAndCancelWorkItem(deps: {
     "listInReview" | "findById" | "closedPullRequestRunIds" | "update"
   >;
   readonly pullRequests: Pick<PullRequestHost, "state" | "close">;
+  /** 新しい作業の開始を止めているか。止めている間は、PR を閉じない(`createCloseWorkItemPullRequest`)。 */
+  readonly hold: Pick<FactoryHold, "active">;
   readonly finishReviews: FinishReviewItemsOfPullRequest;
   readonly git: Pick<GitWorkspace, "removeWorktree">;
   /** 消せなかった worktree を、後で片付ける予定。 */

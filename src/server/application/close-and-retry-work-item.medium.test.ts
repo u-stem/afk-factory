@@ -146,6 +146,7 @@ function build(setup: Setup = {}) {
     clock: { now: () => CLOSED_AT },
   });
   const closeAndRetry: CloseAndRetryWorkItem = createCloseAndRetryWorkItem({
+    hold: { active: () => false },
     finishReviews: () => undefined,
     workItems: items,
     runs,

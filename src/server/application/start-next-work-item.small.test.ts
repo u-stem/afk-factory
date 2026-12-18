@@ -256,6 +256,10 @@ type Options = {
   deleted?: readonly string[];
   /** 状態を移せない作業項目の ID。 */
   unmovable?: readonly string[];
+  /** 新しい作業の開始を止めているか。テストが `active` を書き換えると、確かめの途中で止める頼みが来たことになる。 */
+  hold?: { active: boolean };
+  /** ブランチの空きを確かめたときに呼ぶ。確かめの途中で、止める頼みが来るなどを起こす。 */
+  onBranchCheck?: () => void;
   /** 項目の読み直しに返す、候補の元の値からの変更。 */
   changed?: Partial<WorkItem>;
   /** ブランチの空きを確かめた後の読み直しに返す、項目の変更。 */
@@ -413,6 +417,7 @@ function setUp(options: Options = {}) {
           status: found.status,
         };
   };
+  const hold = options.hold ?? { active: false };
   const gh = { loggedIn: options.ghLoggedIn ?? true, checks: 0 };
   const leakScanner = {
     available: options.leakScannerAvailable ?? true,
@@ -657,6 +662,7 @@ function setUp(options: Options = {}) {
     git: {
       branchTaken: async (fullName, branch) => {
         branchChecks.push([fullName, branch]);
+        options.onBranchCheck?.();
         return options.takenBranches?.includes(branch) === true;
       },
     },
@@ -754,6 +760,7 @@ function setUp(options: Options = {}) {
       checks: extensionChecks,
     }),
     blocks,
+    hold: { active: () => hold.active },
     patternJudging: {
       isJudging: (id) =>
         options.judging?.includes(id) === true ||
@@ -790,6 +797,7 @@ function setUp(options: Options = {}) {
   return {
     startNext,
     gh,
+    hold,
     leakScanner,
     clock,
     listed,
@@ -4607,6 +4615,68 @@ describe("change requests", () => {
     items: { "item-r": { status: "in_review" } },
   };
 
+  describe("while the factory holds new work", () => {
+    test("leaves the request queued", async () => {
+      const world = setUp({ ...WITH_REQUEST, hold: { active: true } });
+
+      expect(await world.startNext()).toEqual({ idle: "held" });
+    });
+
+    test("starts no revision run", async () => {
+      const world = setUp({ ...WITH_REQUEST, hold: { active: true } });
+
+      await world.startNext();
+
+      expect(world.revisions).toEqual([]);
+    });
+
+    test("starts no revision run when the hold begins during the GitHub check", async () => {
+      const hold = { active: false };
+      const world = setUp({
+        ...WITH_REQUEST,
+        hold,
+        checkRepository: async (_productId, fullName) => {
+          hold.active = true;
+          return { kind: "allowed", fullName, githubId: "R_1" };
+        },
+      });
+
+      expect(await world.startNext()).toEqual({ idle: "held" });
+    });
+
+    test("keeps the mark of the repository when the hold begins during the GitHub check of a revision", async () => {
+      const hold = { active: false };
+      const world = setUp({
+        ...WITH_REQUEST,
+        hold,
+        checkRepository: async (_productId, fullName) => {
+          hold.active = true;
+          return { kind: "allowed", fullName, githubId: "R_1" };
+        },
+      });
+      world.blocks.set("item-r", {
+        reason: "archived",
+        repository: "acme/web",
+      });
+
+      await world.startNext();
+
+      expect(world.blocks.get("item-r")).toEqual({
+        reason: "archived",
+        repository: "acme/web",
+      });
+    });
+
+    test("starts the request once the hold is over", async () => {
+      const hold = { active: true };
+      const world = setUp({ ...WITH_REQUEST, hold });
+      await world.startNext();
+      hold.active = false;
+
+      expect(await world.startNext()).toEqual({ started: "item-r" });
+    });
+  });
+
   test("starts the revision run although the stops fill the backlog", async () => {
     const world = setUp({ ...WITH_REQUEST, unanswered: 3 });
 
@@ -6055,6 +6125,68 @@ describe("continuing a stop that a person answered", () => {
     runCount: 2,
   };
 
+  describe("while the factory holds new work", () => {
+    test("leaves the answer waiting", async () => {
+      const world = setUp({ ...WITH_ANSWER, hold: { active: true } });
+
+      expect(await world.startNext()).toEqual({ idle: "held" });
+    });
+
+    test("starts no continuation run", async () => {
+      const world = setUp({ ...WITH_ANSWER, hold: { active: true } });
+
+      await world.startNext();
+
+      expect(world.continuations).toEqual([]);
+    });
+
+    test("starts no continuation run when the hold begins during the GitHub check", async () => {
+      const hold = { active: false };
+      const world = setUp({
+        ...WITH_ANSWER,
+        hold,
+        checkRepository: async (_productId, fullName) => {
+          hold.active = true;
+          return { kind: "allowed", fullName, githubId: "R_1" };
+        },
+      });
+
+      expect(await world.startNext()).toEqual({ idle: "held" });
+    });
+
+    test("keeps the mark of the repository when the hold begins during the GitHub check of a continuation", async () => {
+      const hold = { active: false };
+      const world = setUp({
+        ...WITH_ANSWER,
+        hold,
+        checkRepository: async (_productId, fullName) => {
+          hold.active = true;
+          return { kind: "allowed", fullName, githubId: "R_1" };
+        },
+      });
+      world.blocks.set("item-s", {
+        reason: "archived",
+        repository: "acme/web",
+      });
+
+      await world.startNext();
+
+      expect(world.blocks.get("item-s")).toEqual({
+        reason: "archived",
+        repository: "acme/web",
+      });
+    });
+
+    test("continues once the hold is over", async () => {
+      const hold = { active: true };
+      const world = setUp({ ...WITH_ANSWER, hold });
+      await world.startNext();
+      hold.active = false;
+
+      expect(await world.startNext()).toEqual({ started: "item-s" });
+    });
+  });
+
   test("starts a continuation run", async () => {
     const world = setUp(WITH_ANSWER);
 
@@ -6506,5 +6638,159 @@ describe("continuing a stop that a person answered", () => {
 
       expect(await world.startNext()).toEqual({ idle: "nothing_to_start" });
     });
+  });
+});
+
+describe("the hold for an update", () => {
+  // 止めている間は、どの種類の作業も始めない。表の各行は、止めなければ始まる作業である。
+  const WORK: readonly (readonly [string, Options])[] = [
+    ["a todo item with auto run on", {}],
+    ["a requested resume with auto run on", WITH_PAUSED],
+    [
+      "a requested resume with auto run off",
+      { ...WITH_PAUSED, settings: { autoRun: false } },
+    ],
+    [
+      "an automatic resume after the factory stopped",
+      { ...WITH_PAUSED, paused: [stoppedRun(0)] },
+    ],
+  ];
+
+  test.each(WORK)("starts nothing for %s", async (_case, options) => {
+    const world = setUp({ ...options, hold: { active: true } });
+
+    expect(await world.startNext()).toEqual({ idle: "held" });
+  });
+
+  test.each(WORK)(
+    "writes nothing to the stores for %s",
+    async (_case, options) => {
+      const world = setUp({ ...options, hold: { active: true } });
+
+      await world.startNext();
+
+      expect([world.added, world.statuses, world.started]).toEqual([
+        [],
+        [],
+        [],
+      ]);
+    },
+  );
+
+  test.each(WORK)(
+    "starts %s again once the hold is over",
+    async (_case, options) => {
+      const hold = { active: true };
+      const world = setUp({ ...options, hold });
+      await world.startNext();
+      hold.active = false;
+
+      expect("started" in (await world.startNext())).toBe(true);
+    },
+  );
+
+  test("reads nothing from GitHub while it holds", async () => {
+    const world = setUp({ hold: { active: true } });
+
+    await world.startNext();
+
+    expect(world.checked).toEqual([]);
+  });
+
+  test("does not sync a clone while it holds", async () => {
+    const world = setUp({ hold: { active: true } });
+
+    await world.startNext();
+
+    expect(world.synced).toEqual([]);
+  });
+
+  test("records the hold as the reason that it started nothing", async () => {
+    const world = setUp({ hold: { active: true } });
+
+    await world.startNext();
+
+    expect(world.recorded).toEqual([{ idle: "held" }]);
+  });
+
+  test("holds before it looks at the other reasons", async () => {
+    const world = setUp({
+      hold: { active: true },
+      running: RUNNING,
+      ghLoggedIn: false,
+    });
+
+    expect(await world.startNext()).toEqual({ idle: "held" });
+  });
+
+  test("starts no item when the hold begins during the branch check", async () => {
+    const hold = { active: false };
+    const world = setUp({
+      hold,
+      onBranchCheck: () => {
+        hold.active = true;
+      },
+    });
+
+    expect(await world.startNext()).toEqual({ idle: "held" });
+  });
+
+  test("adds no run when the hold begins during the branch check", async () => {
+    const hold = { active: false };
+    const world = setUp({
+      hold,
+      onBranchCheck: () => {
+        hold.active = true;
+      },
+    });
+
+    await world.startNext();
+
+    expect(world.added).toEqual([]);
+  });
+
+  test("resumes no run when the hold begins during the GitHub check", async () => {
+    const hold = { active: false };
+    const world = setUp({
+      ...WITH_PAUSED,
+      hold,
+      checkRepository: async (_productId, fullName) => {
+        hold.active = true;
+        return { kind: "allowed", fullName, githubId: "R_1" };
+      },
+    });
+
+    expect(await world.startNext()).toEqual({ idle: "held" });
+  });
+
+  test("keeps the mark of the repository when the hold begins during the GitHub check of a resume", async () => {
+    const hold = { active: false };
+    const world = setUp({
+      ...WITH_PAUSED,
+      hold,
+      checkRepository: async (_productId, fullName) => {
+        hold.active = true;
+        return { kind: "allowed", fullName, githubId: "R_1" };
+      },
+    });
+    world.blocks.set("item-p", {
+      reason: "archived",
+      repository: "acme/web",
+    });
+
+    await world.startNext();
+
+    expect(world.blocks.get("item-p")).toEqual({
+      reason: "archived",
+      repository: "acme/web",
+    });
+  });
+
+  test("leaves the run in progress alone", async () => {
+    const world = setUp({ running: RUNNING, hold: { active: true } });
+
+    await world.startNext();
+
+    expect(world.updates).toEqual([]);
   });
 });

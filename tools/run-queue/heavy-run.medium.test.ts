@@ -104,16 +104,20 @@ describe("enterHeavyRun", () => {
   test(
     "prints who it waits for on stderr",
     async () => {
-      const { holder, waiter } = await startWaiter();
+      const holder = startFixture(60_000);
+      await waitForOutput(holder.stdout, "entered");
+      const waiter = startFixture(60_000);
 
-      holder.kill("SIGKILL");
-      await waitForOutput(waiter.stdout, "entered");
-      waiter.kill("SIGKILL");
-      await waiter.exited;
-
-      expect(await new Response(waiter.stderr).text()).toContain(
+      // 持ち主を止める前に、待つ行が出るのを待つ。札ができた直後に止めると、待つ側は最初の試しで鍵を取れてしまい、待つ行を出さない。
+      const printed = await waitForOutput(
+        waiter.stderr,
         `[run-queue] Waiting for another heavy run: pid ${holder.pid}, "fixture"`,
+      ).then(
+        () => true,
+        () => false,
       );
+
+      expect(printed).toBe(true);
     },
     TIMEOUT_MS,
   );

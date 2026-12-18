@@ -125,6 +125,18 @@ describe("afkctl close-and-cancel", () => {
     ]);
   });
 
+  test("says that nothing was changed when the factory holds new work", async () => {
+    const result = await cli(
+      ["close-and-cancel", "16", "--pr", "7", "--reason", "other"],
+      { ...LISTS, [CLOSE]: conflict("factory_held") },
+    );
+
+    expect([result.code, result.stderr]).toEqual([
+      1,
+      "afkctl: 更新の準備のため、いまは PR を閉じられません。\n  何も変えていません。しばらくしてからもう一度お試しください。\n",
+    ]);
+  });
+
   test("says that the pull request was closed and the item follows when the item was not finished", async () => {
     const result = await cli(
       ["close-and-cancel", "16", "--pr", "7", "--reason", "other"],

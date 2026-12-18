@@ -46,6 +46,8 @@ function idleFactory(overrides: Partial<Factory> = {}): Factory {
     usage: null,
     usageBlockingWindow: null,
     running: false,
+    inFlight: false,
+    hold: null,
     idleReason: null,
     inReviewCount: 0,
     pausedCount: 0,
@@ -279,6 +281,7 @@ describe("factoryStatusLine", () => {
   test.each([
     "not_logged_in",
     "login_expired",
+    "held",
     "auto_run_off",
     "busy",
     "nothing_to_start",
@@ -460,5 +463,103 @@ describe("factoryStatusLine", () => {
 
   test("shows nothing when the factory could not be read", () => {
     expect(factoryStatusLine(null, NOW)).toBeNull();
+  });
+
+  describe("while the factory holds new work for an update", () => {
+    const HOLD = { until: new Date(2026, 11, 4, 8, 35).toISOString() };
+    const HELD_TEXT = "更新の準備のため、新しい作業の開始を止めています";
+    const REPEATED: Factory["attention"] = [
+      {
+        key: "failures:r2",
+        kind: "repeated_failure",
+        failureKind: "checks_failed",
+        stopped: false,
+        workItemId: "item-2",
+        title: "ログインを直す",
+      },
+    ];
+
+    test("says so quietly, without a link or a countdown", () => {
+      expect(factoryStatusLine(idleFactory({ hold: HOLD }), NOW)).toEqual({
+        text: HELD_TEXT,
+        link: null,
+        tone: "waiting",
+      });
+    });
+
+    test("says so while auto run is off, because work that a person asked for is held too", () => {
+      const factory = idleFactory({ hold: HOLD });
+
+      expect(factory.settings.autoRun).toBe(false);
+      expect(factoryStatusLine(factory, NOW)?.text).toBe(HELD_TEXT);
+    });
+
+    test("comes after the notice of data from before a failed reload", () => {
+      expect(
+        factoryStatusLine(idleFactory({ hold: HOLD }), NOW, true)?.text,
+      ).toBe("最新の内容を読めません。前に読めた内容を出しています。");
+    });
+
+    test("comes after a login that is not there", () => {
+      const factory = idleFactory({
+        hold: HOLD,
+        login: { loggedIn: false, expiresAt: null, command: "claude" },
+      });
+
+      expect(factoryStatusLine(factory, NOW)?.text).toBe(
+        "claude にログインしてください",
+      );
+    });
+
+    test("comes after a login that has expired", () => {
+      const factory = idleFactory({
+        hold: HOLD,
+        login: {
+          loggedIn: true,
+          expiresAt: new Date(2026, 11, 4, 8, 0).toISOString(),
+          command: "claude",
+        },
+      });
+
+      expect(factoryStatusLine(factory, NOW)?.text).toBe(
+        "claude のログインの期限が切れました",
+      );
+    });
+
+    test.each([
+      ["a reason that waits", { idleReason: "usage_limited" }],
+      ["a reason that needs a person", { idleReason: "gh_not_logged_in" }],
+      ["a full review backlog", { idleReason: "review_backlog" }],
+    ] as const)("comes before %s", (_case, overrides) => {
+      const factory = autoRunning({ ...overrides, hold: HOLD });
+
+      expect(factoryStatusLine(factory, NOW)?.text).toBe(HELD_TEXT);
+    });
+
+    test("comes before a failure that repeats", () => {
+      const factory = idleFactory({ hold: HOLD, attention: REPEATED });
+
+      expect(factoryStatusLine(factory, NOW)?.text).toBe(HELD_TEXT);
+    });
+
+    test("comes before the warning that the login expires soon", () => {
+      const factory = idleFactory({
+        hold: HOLD,
+        login: { loggedIn: true, expiresAt: IN_THREE_DAYS, command: "claude" },
+      });
+
+      expect(factoryStatusLine(factory, NOW)?.text).toBe(HELD_TEXT);
+    });
+
+    test("lets the next line show once the hold is gone", () => {
+      const factory = autoRunning({
+        idleReason: "gh_not_logged_in",
+        hold: null,
+      });
+
+      expect(factoryStatusLine(factory, NOW)?.text).toBe(
+        "gh にログインしてください",
+      );
+    });
   });
 });

@@ -1,3 +1,4 @@
+import type { FactoryHold } from "@/server/application/factory-hold";
 import type { FinishReviewItemsOfPullRequest } from "@/server/application/finish-review-items-of-pull-request";
 import type { Clock } from "@/server/application/ports/clock";
 import type { PullRequestHost } from "@/server/application/ports/pull-request-host";
@@ -14,6 +15,7 @@ import type { CloseReason } from "@/server/domain/run";
  * - `close_failed`: gh が終わりを返し、PR を閉じなかった。何も変えていない
  * - `close_unconfirmed`: gh が終わりを返さなかった。GitHub が閉じた後かもしれない。項目は変えていない
  * - `closed_not_finished`: PR は閉じたが、項目を中止にできなかった。項目は、次の PR の取り込みが追いつく
+ * - `factory_held`: 新しい作業の開始を止めている(更新の準備)。GitHub に書く操作なので、何も変えず、PR も閉じない
  */
 export type CloseRefusal =
   | "not_found"
@@ -22,7 +24,8 @@ export type CloseRefusal =
   | "conflict"
   | "close_failed"
   | "close_unconfirmed"
-  | "closed_not_finished";
+  | "closed_not_finished"
+  | "factory_held";
 
 type CloseWorkItemPullRequestResult =
   | {
@@ -52,6 +55,7 @@ const CLOSED_NOT_FINISHED = {
   ok: false,
   reason: "closed_not_finished",
 } as const;
+const FACTORY_HELD = { ok: false, reason: "factory_held" } as const;
 
 /**
  * 確認待ちの作業項目の PR を閉じ、項目を中止にするユースケースを作る。
@@ -68,6 +72,8 @@ const CLOSED_NOT_FINISHED = {
  * 1 と 2 の間にサーバーが止まったときは、PR は閉じていて、項目は確認待ちのまま残る。次の PR の取り込みが、閉じた PR として中止にする。閉じた理由は、画面で選べる。
  * 項目を中止にしたら、閉じた PR のレビューの項目も、その場で終わらせる(`createFinishReviewItemsOfPullRequest`)。5分ごとのレビューの見張りを待たないため。
  * 「やり直す」でも同じである。閉じた PR のレビューの項目は終わり、やり直しで作る新しい PR とは結ばない。
+ * 新しい作業の開始を止めている間(`hold`)は、何も読まず、何も変えず、PR も閉じずに `factory_held` を返す。
+ * PR を閉じるのは、GitHub への書き込みだからである。更新の前の確かめが、書き込みの途中を見落とさないよう、閉じる直前にも確かめる。
  * 項目の種別は問わない。
  * 状態の読みと、閉じるのと、それぞれの await に、項目の状態が動き得る。並んでいた修正依頼が自動で始まると、項目は確認待ちを離れる。
  * - PR を閉じる直前に、PR を作った実行が同じで、項目が確認待ちのままかを読み直す。違えば、閉じずに `conflict` を返す。修正の実行の下で、PR を閉じないため。
@@ -82,7 +88,7 @@ const CLOSED_NOT_FINISHED = {
  *
  * @param deps 作業項目と実行の保存先、PR の ports、時刻の ports、失敗を記録する関数。
  *   `onError` は、PR を閉じられなかった理由を記録する。
- * @returns 項目がなければ `not_found` を、確認待ちでないか PR を作った実行がなければ `not_closable` を、PR の番号が確かめたものと違えば `pr_changed` を、PR が開いていないか閉じる前に項目が動いていれば `conflict` を、PR を閉じられなければ `close_failed` か `close_unconfirmed` を、閉じた後に項目を終えられなければ `closed_not_finished` を返す関数。
+ * @returns 新しい作業の開始を止めていれば `factory_held` を、項目がなければ `not_found` を、確認待ちでないか PR を作った実行がなければ `not_closable` を、PR の番号が確かめたものと違えば `pr_changed` を、PR が開いていないか閉じる前に項目が動いていれば `conflict` を、PR を閉じられなければ `close_failed` か `close_unconfirmed` を、閉じた後に項目を終えられなければ `closed_not_finished` を返す関数。
  *   項目が中止になれば、PR を作った実行と、中止にしたのが自分かを、成功とともに返す。
  */
 export function createCloseWorkItemPullRequest(deps: {
@@ -92,6 +98,8 @@ export function createCloseWorkItemPullRequest(deps: {
     "listInReview" | "findById" | "closedPullRequestRunIds" | "update"
   >;
   readonly pullRequests: Pick<PullRequestHost, "state" | "close">;
+  /** 新しい作業の開始を止めているか。止めている間は、PR を閉じない。 */
+  readonly hold: Pick<FactoryHold, "active">;
   /** 項目を中止にした直後に、閉じた PR のレビューの項目を終わらせる。 */
   readonly finishReviews: FinishReviewItemsOfPullRequest;
   readonly clock: Clock;
@@ -102,6 +110,7 @@ export function createCloseWorkItemPullRequest(deps: {
     deps.runs.listInReview().find((run) => run.workItemId === id);
 
   return async (id, input) => {
+    if (deps.hold.active()) return FACTORY_HELD;
     const item = deps.workItems.findById(id);
     if (item === undefined) return NOT_FOUND;
     if (item.status !== "in_review") return NOT_CLOSABLE;
@@ -118,6 +127,8 @@ export function createCloseWorkItemPullRequest(deps: {
     if (state === undefined) return closeFailed(deps, id, prNumber, undefined);
     // 状態を読む間に、修正依頼が自動で始まったかもしれない。閉じる直前に読み直し、閉じずに断る。
     if (originOf(id)?.id !== origin.id) return CONFLICT;
+    // 状態を読む間に、止める頼みが来たかもしれない。書き込みの直前にも確かめる。
+    if (deps.hold.active()) return FACTORY_HELD;
     const closed = await deps.pullRequests.close({
       fullName: origin.repository,
       number: prNumber,

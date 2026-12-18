@@ -925,6 +925,7 @@ describe("closeAndRetry", () => {
     ["not_retryable", "closed_not_retryable"],
     ["closed_not_finished", "closed_not_finished"],
     ["pr_changed", "pr_changed"],
+    ["factory_held", "factory_held"],
   ] as const)(
     "tells how the conflict stopped on 409 (%s)",
     async (reason, expected) => {

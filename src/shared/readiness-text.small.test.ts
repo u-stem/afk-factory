@@ -45,4 +45,12 @@ describe("READINESS_AGENT_NOTES", () => {
       expect(READINESS_AGENT_NOTES[agent]).toContain("確かめていません");
     },
   );
+
+  test("tells that the check is stopped for an update when held", () => {
+    expect(READINESS_AGENT_NOTES.held).toContain("更新の準備のため");
+  });
+
+  test("asks to check again later when held", () => {
+    expect(READINESS_AGENT_NOTES.held).toContain("もう一度確かめてください");
+  });
 });

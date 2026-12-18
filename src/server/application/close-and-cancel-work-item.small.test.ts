@@ -101,6 +101,10 @@ type Options = {
   /** 状態の履歴が、PR を閉じたと残している実行の ID。 */
   readonly closedRunIds?: readonly string[];
   readonly removeError?: Error;
+  /** 新しい作業の開始を止めているか。テストが `active` を書き換えると、途中で止める頼みが来たことになる。 */
+  readonly hold?: { active: boolean };
+  /** PR の状態を読んだときに呼ぶ。読む間に、止める頼みが来るなどを起こす。 */
+  readonly onState?: () => void;
 };
 
 // 偽の ports で組み立て、呼び出しを順に記録する。
@@ -148,9 +152,11 @@ function setUp(options: Options = {}) {
         return true;
       },
     },
+    hold: { active: () => options.hold?.active === true },
     pullRequests: {
       state: async () => {
         steps.push("state");
+        options.onState?.();
         return "status" in options
           ? options.status
           : {
@@ -198,6 +204,72 @@ function setUp(options: Options = {}) {
 }
 
 const INPUT = { closeReason: "approach", prNumber: 7 } as const;
+
+describe("createCloseAndCancelWorkItem while the factory holds new work", () => {
+  test("refuses with factory_held", async () => {
+    const { closeAndCancel } = setUp({ hold: { active: true } });
+
+    expect(await closeAndCancel("item-1", INPUT)).toEqual({
+      ok: false,
+      reason: "factory_held",
+    });
+  });
+
+  test("runs nothing", async () => {
+    const { closeAndCancel, steps } = setUp({ hold: { active: true } });
+
+    await closeAndCancel("item-1", INPUT);
+
+    expect(steps).toEqual([]);
+  });
+
+  test("refuses before it looks at the item", async () => {
+    const { closeAndCancel } = setUp({ hold: { active: true }, stored: null });
+
+    expect(await closeAndCancel("item-1", INPUT)).toEqual({
+      ok: false,
+      reason: "factory_held",
+    });
+  });
+
+  test("does not close the pull request when the hold begins while it reads the state", async () => {
+    const hold = { active: false };
+    const { closeAndCancel, steps } = setUp({
+      hold,
+      onState: () => {
+        hold.active = true;
+      },
+    });
+
+    await closeAndCancel("item-1", INPUT);
+
+    expect(steps).toEqual(["state"]);
+  });
+
+  test("refuses with factory_held when the hold begins while it reads the state", async () => {
+    const hold = { active: false };
+    const { closeAndCancel } = setUp({
+      hold,
+      onState: () => {
+        hold.active = true;
+      },
+    });
+
+    expect(await closeAndCancel("item-1", INPUT)).toEqual({
+      ok: false,
+      reason: "factory_held",
+    });
+  });
+
+  test("closes the pull request again once the hold is over", async () => {
+    const hold = { active: true };
+    const { closeAndCancel } = setUp({ hold });
+    await closeAndCancel("item-1", INPUT);
+    hold.active = false;
+
+    expect(await closeAndCancel("item-1", INPUT)).toEqual({ ok: true });
+  });
+});
 
 describe("createCloseAndCancelWorkItem", () => {
   test("succeeds for an item in review", async () => {

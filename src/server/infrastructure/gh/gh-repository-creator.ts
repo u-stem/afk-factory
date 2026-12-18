@@ -19,6 +19,7 @@ import {
   RATE_LIMIT_TEXT,
   usesEnvToken,
 } from "@/server/infrastructure/gh/gh-outcome";
+import type { ProcessRegistry } from "@/server/infrastructure/process/process-registry";
 import {
   type CappedCommandResult,
   runCommandResult,
@@ -115,10 +116,12 @@ function judgeCreate(
  *   `timeoutMs` は、gh を諦めるまでのミリ秒。
  *   `maxStdoutBytes` は、gh の標準出力の大きさの上限。
  *   どれも `main.ts` が既定を渡し、テストは偽の gh を渡す。
+ *   `registry` があれば、動いている gh を登録する。止めるときにまとめて止められ、更新の前の確かめが、動いている数に数える。
  * @returns リポジトリを作る ports。
  */
 export function createGhRepositoryCreator(options: {
   readonly command: string;
+  readonly registry?: ProcessRegistry | undefined;
   readonly env: Readonly<Record<string, string | undefined>>;
   readonly timeoutMs: number;
   readonly maxStdoutBytes: number;
@@ -135,6 +138,7 @@ export function createGhRepositoryCreator(options: {
           cwd: tmpdir(),
           env,
           timeoutMs: options.timeoutMs,
+          registry: options.registry,
           maxStdoutBytes: options.maxStdoutBytes,
         },
       );

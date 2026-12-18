@@ -146,6 +146,33 @@ describe("createCheckMcpWorkItemReadiness", () => {
     expect(world.calls).toHaveLength(READINESS_MCP_LIMIT.calls + 1);
   });
 
+  test("does not count a check that the hold kept from starting the agent", async () => {
+    const world = setUp(async () => ({
+      ok: true,
+      value: { items: [], agent: "held" },
+    }));
+    for (let count = 0; count < READINESS_MCP_LIMIT.calls + 1; count += 1) {
+      await run(world.check);
+    }
+
+    expect(world.calls).toHaveLength(READINESS_MCP_LIMIT.calls + 1);
+  });
+
+  test("counts a check of the agent that failed for another reason", async () => {
+    const world = setUp(async () => ({
+      ok: true,
+      value: { items: [], agent: "failed" },
+    }));
+    for (let count = 0; count < READINESS_MCP_LIMIT.calls; count += 1) {
+      await run(world.check);
+    }
+
+    expect(await run(world.check)).toMatchObject({
+      ok: false,
+      reason: "too_many_checks",
+    });
+  });
+
   test("counts a check that threw, because the agent may have run", async () => {
     const world = setUp(async () => {
       throw new Error("the runner broke");

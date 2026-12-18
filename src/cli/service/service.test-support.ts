@@ -3,6 +3,7 @@ import { basename } from "node:path";
 import type { DataLockState } from "@/cli/service/data-lock";
 import type { InstallFlags } from "@/cli/service/definition";
 import type {
+  HoldResult,
   ServerAnswer,
   ServiceFiles,
   ServiceHost,
@@ -279,6 +280,7 @@ export function fakeSay() {
 export const FACTORY_IDLE: ServerAnswer = {
   kind: "factory",
   running: false,
+  inFlight: false,
   tag: undefined,
   commit: undefined,
 };
@@ -352,6 +354,13 @@ export function fakeHost(
     readonly server?: ServerAnswer;
     readonly afterStart?: ServerAnswer;
     readonly otherServers?: Readonly<Record<number, ServerAnswer>>;
+    /**
+     * サービスのポートの、止めてもらった後の答えの並び。止めてもらうと、`server` の代わりに、1回の問い合わせごとに1つずつ返す。
+     * 並びの最後の答えは、その後の問い合わせにも返す。
+     */
+    readonly afterHold?: readonly [ServerAnswer, ...ServerAnswer[]];
+    /** 止めてもらう頼みの結果。既定は `held`。 */
+    readonly holdResult?: HoldResult;
     /** DB の鍵の状態。既定は、鍵を持つサーバーがいない。 */
     readonly databaseLock?: DataLockState;
     /** 答えるのが遅いポート。答えが、実際の時計で、この時間(ミリ秒)かかる。 */
@@ -412,6 +421,11 @@ export function fakeHost(
     home: HOME,
   });
   const probes: number[] = [];
+  // 止めてもらった頼みと、やめてもらった頼み。
+  const holdRequests: { port: number; seconds: number }[] = [];
+  const releases: number[] = [];
+  let held = false;
+  let afterHoldProbes = 0;
   const holds: number[] = [];
   const locks: string[] = [];
   const sleeps: number[] = [];
@@ -440,8 +454,26 @@ export function fakeHost(
       const other = options.otherServers?.[port];
       if (other !== undefined) return other;
       if (port !== serverPort) return { kind: "none" };
+      if (held && !launchd.state.started && options.afterHold !== undefined) {
+        const answers = options.afterHold;
+        const index = Math.min(afterHoldProbes, answers.length - 1);
+        afterHoldProbes += 1;
+        return answers[index] ?? FACTORY_IDLE;
+      }
       if (launchd.state.started) return options.afterStart ?? FACTORY_IDLE;
       return options.server ?? { kind: "none" };
+    },
+    holdServer: async (port, seconds) => {
+      holdRequests.push({ port, seconds });
+      events.push("hold server");
+      const result = options.holdResult ?? "held";
+      held = result === "held";
+      return result;
+    },
+    releaseServer: async (port) => {
+      releases.push(port);
+      events.push("release server");
+      held = false;
     },
     databaseLock: async (databasePath) => {
       locks.push(databasePath);
@@ -471,6 +503,8 @@ export function fakeHost(
     launchd,
     memory,
     probes,
+    holdRequests,
+    releases,
     holds,
     locks,
     sleeps,
@@ -489,6 +523,16 @@ const PATH = `${TOOLS_DIR}:/usr/bin:/bin`;
 export const FACTORY_BUSY: ServerAnswer = {
   kind: "factory",
   running: true,
+  inFlight: true,
+  tag: undefined,
+  commit: undefined,
+};
+
+/** 実行は進行中でないが、確かめや判断のエージェントなどが動いている、ファクトリーのサーバーの答え。 */
+export const FACTORY_WORKING: ServerAnswer = {
+  kind: "factory",
+  running: false,
+  inFlight: true,
   tag: undefined,
   commit: undefined,
 };

@@ -77,6 +77,7 @@ export type GhLimits = {
  * @param options.env gh を動かすときの環境変数。
  * @param options.reposDir 複製を置くフォルダ。PR を作る git が使う。
  * @param options.registry 子のプロセスの登録先。止めるときに、まとめて止めるため。
+ *   どの gh の ports も、動かす gh を登録する。更新の前の確かめ(`inFlight`)が、動いている gh を数えるため。
  * @param options.log 上限で止めたことなど、1行の記録の出し先。
  * @returns ports ごとの実装。
  */
@@ -93,6 +94,7 @@ export function createGhAdapters(
   return {
     repositories: createGhRepositories({
       command: GH_COMMAND,
+      registry,
       timeoutMs: limits.timeoutMs,
       listTimeoutMs: limits.list.timeoutMs,
       listPageCap: limits.list.pageCap,
@@ -112,11 +114,13 @@ export function createGhAdapters(
     }),
     ciExposure: createGhCiExposure({
       command: GH_COMMAND,
+      registry,
       timeoutMs: limits.timeoutMs,
     }),
     // 見張りの中で、ラベルを付けた PR を読む。Issue と同じ上限を使う。
     reviewPullRequests: createGhReviewPullRequests({
       command: GH_COMMAND,
+      registry,
       timeoutMs: limits.issues.timeoutMs,
       pageCap: limits.issues.pageCap,
       maxStdoutBytes: limits.issues.maxStdoutBytes,
@@ -125,6 +129,7 @@ export function createGhAdapters(
     // API の要求の中で、PR を1つ読む。時間だけは、`timeoutMs` に縮める。
     reviewPullRequestsForRequest: createGhReviewPullRequests({
       command: GH_COMMAND,
+      registry,
       timeoutMs: limits.timeoutMs,
       pageCap: limits.issues.pageCap,
       maxStdoutBytes: limits.issues.maxStdoutBytes,
@@ -132,6 +137,7 @@ export function createGhAdapters(
     }),
     comments: createGhComments({
       command: GH_COMMAND,
+      registry,
       timeoutMs: limits.comments.timeoutMs,
       pageCap: limits.comments.pageCap,
       maxStdoutBytes: limits.comments.maxStdoutBytes,
@@ -139,6 +145,7 @@ export function createGhAdapters(
     }),
     reviewReplies: createGhReviewReplies({
       command: GH_COMMAND,
+      registry,
       timeoutMs: limits.comments.timeoutMs,
       pageCap: limits.comments.pageCap,
       maxStdoutBytes: limits.comments.maxStdoutBytes,
@@ -146,18 +153,21 @@ export function createGhAdapters(
     }),
     reactions: createGhReactions({
       command: GH_COMMAND,
+      registry,
       timeoutMs: limits.replies.timeoutMs,
       maxStdoutBytes: limits.replies.maxStdoutBytes,
       log,
     }),
     replies: createGhReplies({
       command: GH_COMMAND,
+      registry,
       timeoutMs: limits.replies.timeoutMs,
       maxStdoutBytes: limits.replies.maxStdoutBytes,
       log,
     }),
     issues: createGhIssues({
       command: GH_COMMAND,
+      registry,
       timeoutMs: limits.issues.timeoutMs,
       pageCap: limits.issues.pageCap,
       maxStdoutBytes: limits.issues.maxStdoutBytes,
@@ -165,11 +175,13 @@ export function createGhAdapters(
     }),
     mergeChecks: createGhMergeChecks({
       command: GH_COMMAND,
+      registry,
       timeoutMs: limits.issues.timeoutMs,
       maxStdoutBytes: limits.issues.maxStdoutBytes,
     }),
     reviews: createGhReviews({
       command: GH_COMMAND,
+      registry,
       timeoutMs: limits.reviews.timeoutMs,
       pageCap: limits.reviews.pageCap,
       maxStdoutBytes: limits.reviews.maxStdoutBytes,
@@ -177,12 +189,14 @@ export function createGhAdapters(
     }),
     repositoryCreator: createGhRepositoryCreator({
       command: GH_COMMAND,
+      registry,
       env,
       timeoutMs: limits.create.timeoutMs,
       maxStdoutBytes: limits.create.maxStdoutBytes,
     }),
     reader: createGhReader({
       command: GH_COMMAND,
+      registry,
       timeoutMs: limits.reader.timeoutMs,
       maxStdoutBytes: limits.reader.maxStdoutBytes,
       log,

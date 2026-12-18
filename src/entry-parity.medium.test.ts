@@ -60,6 +60,10 @@ const REASONS = {
     "Only the add dialog reads it, to start from a proposal when a person presses the button of its row. The CLI has no add from a proposal, and no MCP entry shows the proposals.",
   audit_proposals:
     "The proposals come from the audit of merged pull requests, a setting that no MCP entry shows or changes, and their titles are text that an audit agent wrote. An MCP entry that returned them would show that setting and pass the text to another agent.",
+  update_hold_cli:
+    "Only the coming afkctl update will call it, to hold new work while it waits for the server to be idle. It has no command of its own, so no afkctl command calls it until that command exists.",
+  update_hold_mcp:
+    "It is an operation for the update of the server, not a state that an agent is asked to use. It belongs to the same family as afkctl service, which no MCP entry operates. The MCP entry offers an agent only what it is meant to use, and keeping it out is not a guard (an agent with a shell on the same Mac can call the loopback API).",
   settings_history:
     "The history of the settings holds the values of settings that no MCP entry shows or changes, such as the posting of reviews, the draft mode, the fix of findings, the review before a pull request, the audit of merged pull requests, the model and effort of the agent, and the limits of money and time. An MCP entry that returned it would show those settings.",
 } as const;
@@ -211,6 +215,10 @@ const OPERATIONS: Readonly<Record<string, Row>> = {
   // 設定のうち、CLI が送るのは `autoRun` だけで、MCP の入口は止める(`stop_auto_run`)だけである。
   // 金額と時間の上限などの設定と、自動進行を入れる操作(MCP の入口だけ)は、画面に残す。
   "PATCH /factory/settings": { cli: true, mcp: tool("stop_auto_run") },
+  // 更新の準備のために、新しい作業の開始を、期限つきで止める。使うのは、これから作る `afkctl update` だけである。
+  // 進行中の実行は止めない。期限が来れば、自分で解ける。
+  "PUT /factory/hold": { cli: "update_hold_cli", mcp: "update_hold_mcp" },
+  "DELETE /factory/hold": { cli: "update_hold_cli", mcp: "update_hold_mcp" },
 };
 
 // 本番のコードは動かさない。ルートの一覧を読むためだけに、アプリを作る。
@@ -254,6 +262,8 @@ const API_USE_CASES: ApiUseCases = {
   setAuditProposalTreatment: unused,
   listSettingChanges: unused,
   updateFactorySettings: unused,
+  setFactoryHold: unused,
+  clearFactoryHold: unused,
   listRuns: unused,
   retryWorkItem: unused,
   closeAndRetryWorkItem: unused,

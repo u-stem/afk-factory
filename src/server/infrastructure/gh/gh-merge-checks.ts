@@ -10,6 +10,7 @@ import {
   judgeGraphql,
   usesEnvToken,
 } from "@/server/infrastructure/gh/gh-outcome";
+import type { ProcessRegistry } from "@/server/infrastructure/process/process-registry";
 import { runCommandResult } from "@/server/infrastructure/process/spawn-command";
 
 // 1回の問い合わせで引くコミットの数。別名を1つずつ付けるので、問い合わせの文が大きくなりすぎない数にする。
@@ -94,10 +95,12 @@ function stateOf(
  *   `timeoutMs` は、gh を1回動かすのを諦めるミリ秒。
  *   `maxStdoutBytes` は、gh の標準出力の大きさの上限。超えたら、時間切れではなく、読めない答えとして扱う。
  *   どれも `main.ts` が既定を渡し、テストは偽の gh と小さな上限を渡す。
+ *   `registry` があれば、動いている gh を登録する。止めるときにまとめて止められ、更新の前の確かめが、動いている数に数える。
  * @returns チェックの状態を読む ports。
  */
 export function createGhMergeChecks(options: {
   readonly command: string;
+  readonly registry?: ProcessRegistry | undefined;
   readonly timeoutMs: number;
   readonly maxStdoutBytes: number;
 }): GithubMergeChecks {
@@ -129,6 +132,7 @@ export function createGhMergeChecks(options: {
             cwd: tmpdir(),
             env,
             timeoutMs: options.timeoutMs,
+            registry: options.registry,
             maxStdoutBytes: options.maxStdoutBytes,
           },
         );

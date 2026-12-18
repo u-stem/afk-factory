@@ -4,7 +4,7 @@ import { toOneLine } from "@/cli/lib/text";
 import { type Cell, formatPairs } from "@/cli/table";
 import type { Factory } from "@/shared/api-types";
 import { attentionText } from "@/shared/attention-text";
-import { idleStatus } from "@/shared/idle-status";
+import { HOLD_TEXT, idleStatus } from "@/shared/idle-status";
 import { loginSentence } from "@/shared/login";
 
 /**
@@ -41,7 +41,11 @@ export function renderStatus(factory: Safe<Factory>, env: RenderEnv): string[] {
   const alreadyListed = factory.attention.some(
     (attention) => attention.key === `idle:${factory.idleReason}`,
   );
-  add("着手しない理由", alreadyListed ? undefined : idle);
+  // 止めているときは、画面のファクトリーの知らせと同じ文を、着手しない理由として出す。止めている間は、ほかの理由を確かめない。
+  add(
+    "着手しない理由",
+    factory.hold !== null ? HOLD_TEXT : alreadyListed ? undefined : idle,
+  );
   const lines = formatPairs(pairs);
   if (factory.attention.length > 0) {
     lines.push("", style.bold("人の出番"));

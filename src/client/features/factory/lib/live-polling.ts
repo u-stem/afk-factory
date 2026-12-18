@@ -29,6 +29,7 @@ export const REVIEW_POLLING_INTERVAL_MS = 15 * 1000;
  * 人が答えて、続きの実行の枠を待っている入力待ちの止まりがあるか(`inputQueuedCount`)、
  * 設定のファイルをまだ読んでいないリポジトリがある(`configsUnread`。サーバーが一定の間で偽にする)ときは、
  * 画面の外で状態がすぐ変わりうるので、短い間隔で読み直す。
+ * 新しい作業の開始を止めている間(`hold`)も、短い間隔で読み直す。期限が来て解けたことを、すぐ知らせから消すため。
  * 確認待ちの項目だけがあるときは、PR の取り込みを待つだけなので、長い間隔で読み直す。
  *
  * @param factory ルートの loader が読んだファクトリーの状態。一度も読めていなければ null。
@@ -41,7 +42,8 @@ export function livePollingInterval(factory: Factory | null): number | null {
     factory.running ||
     factory.pausedCount > 0 ||
     factory.inputQueuedCount > 0 ||
-    factory.configsUnread
+    factory.configsUnread ||
+    factory.hold !== null
   ) {
     return LIVE_POLLING_INTERVAL_MS;
   }

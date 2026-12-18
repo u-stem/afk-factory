@@ -13,6 +13,7 @@ import { HTTPException } from "hono/http-exception";
 import type { MetricsSeriesInput } from "@/server/application/get-metrics-series";
 import type { RepeatedFailuresFilter } from "@/server/application/get-repeated-failures";
 import type { WorkItemDetail } from "@/server/application/get-work-item";
+import { createInFlightWork } from "@/server/application/in-flight-work";
 import type { ListedRun } from "@/server/application/list-runs";
 import type {
   SettingChangeList,
@@ -439,6 +440,8 @@ function fakeUseCases(overrides: Partial<ApiUseCases> = {}): ApiUseCases {
       usage: null,
       usageBlockingWindow: null,
       running: false,
+      inFlight: false,
+      holdUntilMs: null,
       idleReason: null,
       inReviewCount: 0,
       pausedCount: 0,
@@ -456,6 +459,8 @@ function fakeUseCases(overrides: Partial<ApiUseCases> = {}): ApiUseCases {
       ok: true,
       value: DEFAULT_FACTORY_SETTINGS,
     }),
+    setFactoryHold: () => Date.parse("2026-12-18T09:01:30.000Z"),
+    clearFactoryHold: () => {},
     listRuns: () => [],
     retryWorkItem: async () => ({ ok: true }),
     confirmWorkItem: () => ({ ok: true }),
@@ -4587,6 +4592,22 @@ describe("POST /api/products/:id/extension/repository", () => {
     });
   });
 
+  test("returns 409 with the code when the factory holds new work", async () => {
+    const useCases = fakeUseCases({
+      createExtensionRepository: async () => ({
+        ok: false,
+        reason: "factory_held",
+      }),
+    });
+
+    const result = await send(useCases, PATH, post(BODY));
+
+    expect(result).toEqual({
+      status: 409,
+      body: { code: "factory_held" },
+    });
+  });
+
   test("returns 409 with the name when the repository was created but not linked", async () => {
     const useCases = fakeUseCases({
       createExtensionRepository: async () => ({
@@ -4916,6 +4937,8 @@ describe("GET /api/factory", () => {
           resetsAt: FINISHED_AT,
         },
         running: true,
+        inFlight: true,
+        holdUntilMs: null,
         idleReason: "busy",
         inReviewCount: 3,
         pausedCount: 1,
@@ -4995,6 +5018,8 @@ describe("GET /api/factory", () => {
           resetsAt: "2026-12-04T09:40:00.000Z",
         },
         running: true,
+        inFlight: true,
+        hold: null,
         idleReason: "busy",
         inReviewCount: 3,
         pausedCount: 1,
@@ -5030,6 +5055,8 @@ describe("GET /api/factory", () => {
         },
         usageBlockingWindow: null,
         running: false,
+        inFlight: false,
+        holdUntilMs: null,
         idleReason: null,
         inReviewCount: 0,
         pausedCount: 0,
@@ -6711,6 +6738,7 @@ describe("POST /api/work-items/:id/close-and-retry", () => {
       { error: "Conflict", reason: "closed_not_finished" },
     ],
     ["not_retryable", 409, { error: "Conflict", reason: "not_retryable" }],
+    ["factory_held", 409, { error: "Conflict", reason: "factory_held" }],
     ["close_failed", 503, { code: "close_failed" }],
     ["close_unconfirmed", 503, { code: "close_unconfirmed" }],
   ] as const)(
@@ -6811,6 +6839,7 @@ describe("POST /api/work-items/:id/close-and-cancel", () => {
       409,
       { error: "Conflict", reason: "closed_not_finished" },
     ],
+    ["factory_held", 409, { error: "Conflict", reason: "factory_held" }],
     ["close_failed", 503, { code: "close_failed" }],
     ["close_unconfirmed", 503, { code: "close_unconfirmed" }],
   ] as const)(
@@ -9216,5 +9245,256 @@ describe("GET /api/setting-changes", () => {
       status: 400,
       body: { errors: [{ field, code: "invalid_type" }] },
     });
+  });
+});
+
+describe("PUT /api/factory/hold", () => {
+  function put(body: string): Init {
+    return {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body,
+    };
+  }
+
+  test("passes the seconds to the use case", async () => {
+    const seconds: number[] = [];
+    const useCases = fakeUseCases({
+      setFactoryHold: (value) => {
+        seconds.push(value);
+        return 0;
+      },
+    });
+
+    await statusOf(useCases, "/api/factory/hold", put('{"seconds":90}'));
+
+    expect(seconds).toEqual([90]);
+  });
+
+  test("returns 200 with the end of the hold", async () => {
+    const result = await send(
+      fakeUseCases(),
+      "/api/factory/hold",
+      put('{"seconds":90}'),
+    );
+
+    expect(result).toEqual({
+      status: 200,
+      body: { until: "2026-12-18T09:01:30.000Z" },
+    });
+  });
+
+  test("does not read the state of the factory", async () => {
+    let reads = 0;
+    const useCases = fakeUseCases({
+      getFactory: async () => {
+        reads += 1;
+        return fakeUseCases().getFactory();
+      },
+    });
+
+    await statusOf(useCases, "/api/factory/hold", put('{"seconds":90}'));
+
+    expect(reads).toBe(0);
+  });
+
+  test.each([10, 600])(
+    "accepts %i seconds, the edge of the range",
+    async (seconds) => {
+      const status = await statusOf(
+        fakeUseCases(),
+        "/api/factory/hold",
+        put(JSON.stringify({ seconds })),
+      );
+
+      expect(status).toBe(200);
+    },
+  );
+
+  test.each([
+    ["below the range", '{"seconds":9}'],
+    ["above the range", '{"seconds":601}'],
+    ["not an integer", '{"seconds":10.5}'],
+    ["a string", '{"seconds":"60"}'],
+    ["null", '{"seconds":null}'],
+    ["missing", "{}"],
+  ])("returns 400 for seconds that are %s", async (_case, body) => {
+    const result = await send(fakeUseCases(), "/api/factory/hold", put(body));
+
+    expect(result).toEqual({
+      status: 400,
+      body: { errors: [{ field: "seconds", code: "invalid_type" }] },
+    });
+  });
+
+  test("does not call the use case for a body that is refused", async () => {
+    const seconds: number[] = [];
+    const useCases = fakeUseCases({
+      setFactoryHold: (value) => {
+        seconds.push(value);
+        return 0;
+      },
+    });
+
+    await statusOf(useCases, "/api/factory/hold", put('{"seconds":9}'));
+
+    expect(seconds).toEqual([]);
+  });
+
+  test("returns 400 for a body that is not JSON", async () => {
+    const status = await statusOf(
+      fakeUseCases(),
+      "/api/factory/hold",
+      put("not json"),
+    );
+
+    expect(status).toBe(400);
+  });
+});
+
+describe("DELETE /api/factory/hold", () => {
+  test("returns 204", async () => {
+    const status = await statusOf(
+      fakeUseCases(),
+      "/api/factory/hold",
+      remove(),
+    );
+
+    expect(status).toBe(204);
+  });
+
+  test("calls the use case", async () => {
+    let cleared = 0;
+    const useCases = fakeUseCases({
+      clearFactoryHold: () => {
+        cleared += 1;
+      },
+    });
+
+    await statusOf(useCases, "/api/factory/hold", remove());
+
+    expect(cleared).toBe(1);
+  });
+
+  test("returns 204 again when nothing is held", async () => {
+    const useCases = fakeUseCases();
+    await statusOf(useCases, "/api/factory/hold", remove());
+
+    expect(await statusOf(useCases, "/api/factory/hold", remove())).toBe(204);
+  });
+});
+
+describe("GET /api/factory about the hold and the in-flight state", () => {
+  test("returns inFlight as it is", async () => {
+    const useCases = fakeUseCases({
+      getFactory: async () => ({
+        ...(await fakeUseCases().getFactory()),
+        inFlight: true,
+      }),
+    });
+
+    const result = await send(useCases, "/api/factory");
+
+    expect(result.body).toMatchObject({ inFlight: true });
+  });
+
+  test("returns no hold when nothing is held", async () => {
+    const result = await send(fakeUseCases(), "/api/factory");
+
+    expect(result.body).toMatchObject({ hold: null });
+  });
+
+  test("returns the end of the hold as a time", async () => {
+    const useCases = fakeUseCases({
+      getFactory: async () => ({
+        ...(await fakeUseCases().getFactory()),
+        holdUntilMs: Date.parse("2026-12-18T09:01:30.000Z"),
+      }),
+    });
+
+    const result = await send(useCases, "/api/factory");
+
+    expect(result.body).toMatchObject({
+      hold: { until: "2026-12-18T09:01:30.000Z" },
+    });
+  });
+});
+
+describe("the count of the requests that change the state", () => {
+  let errorLog: Mock<typeof console.error>;
+
+  beforeEach(() => {
+    errorLog = spyOn(console, "error").mockImplementation(() => {});
+  });
+
+  afterEach(() => {
+    errorLog.mockRestore();
+  });
+
+  // 要求を処理している間に数えた値を、使い捨てのユースケースから記録する。
+  async function countDuring(path: string, init: Init, throws = false) {
+    const work = createInFlightWork();
+    const seen: number[] = [];
+    const useCases = fakeUseCases({
+      pauseWorkItem: () => {
+        seen.push(work.count());
+        if (throws) throw new Error("the use case broke");
+        return { ok: true };
+      },
+      getFactory: async () => {
+        seen.push(work.count());
+        return fakeUseCases().getFactory();
+      },
+    });
+    const response = await createApi(useCases, { inFlight: work }).request(
+      path,
+      { ...init, headers: { ...HOST, ...init.headers } },
+    );
+    await response.arrayBuffer();
+    return { seen, work };
+  }
+
+  test("counts a request that changes the state while it is handled", async () => {
+    const { seen } = await countDuring(
+      `/api/work-items/${ID}/pause`,
+      post("{}"),
+    );
+
+    expect(seen).toEqual([1]);
+  });
+
+  test("does not count a request that only reads", async () => {
+    const { seen } = await countDuring("/api/factory", {});
+
+    expect(seen).toEqual([0]);
+  });
+
+  test("counts nothing after the request was answered", async () => {
+    const { work } = await countDuring(
+      `/api/work-items/${ID}/pause`,
+      post("{}"),
+    );
+
+    expect(work.count()).toBe(0);
+  });
+
+  test("counts nothing after a request that threw", async () => {
+    const { work } = await countDuring(
+      `/api/work-items/${ID}/pause`,
+      post("{}"),
+      true,
+    );
+
+    expect(work.count()).toBe(0);
+  });
+
+  test("does not count a request that the guard refused", async () => {
+    const { seen } = await countDuring(`/api/work-items/${ID}/pause`, {
+      method: "POST",
+      headers: { "Content-Type": "text/plain" },
+      body: "{}",
+    });
+
+    expect(seen).toEqual([]);
   });
 });

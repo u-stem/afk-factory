@@ -398,6 +398,47 @@ async function makeScreenOutdated(view: Bun.WebView): Promise<void> {
   await settle(view, MOTION_SETTLE_MS);
 }
 
+// 新しい作業の開始を止めている状態を作る。
+// ページの fetch を包み、`/api/factory` の応答の `hold` だけを、5分後を期限にした印に書き換える。製品のコードには、撮影のための入口を足さない。
+// 止めるのは、本物では更新する側の操作(`PUT /api/factory/hold`)で、撮影のサーバーの状態は変えない。
+// 読み直しは、タブが見える状態に戻ったことにして、周期を待たずに起こす(`useLivePolling`)。
+const MAKE_HOLD_VISIBLE = `(() => {
+  Object.defineProperty(document, "visibilityState", { configurable: true, get: () => "visible" });
+  Object.defineProperty(document, "hidden", { configurable: true, get: () => false });
+  const original = window.fetch.bind(window);
+  window.fetch = async (input, init) => {
+    const response = await original(input, init);
+    const href = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
+    if (new URL(href, location.href).pathname !== "/api/factory" || !response.ok) return response;
+    const body = await response.json();
+    const hold = { until: new Date(Date.now() + 5 * 60 * 1000).toISOString() };
+    return Response.json({ ...body, hold }, { status: response.status });
+  };
+  document.dispatchEvent(new Event("visibilitychange"));
+  return true;
+})()`;
+
+// ファクトリーの知らせに、止めていることの文が出るまで待つ。時間内に出なければ false。
+const WAIT_FOR_HOLD_NOTICE = `Promise.race([
+  new Promise((resolve) => setTimeout(() => resolve(false), 10000)),
+  new Promise((resolve) => {
+    const check = () =>
+      (document.querySelector('[role="status"]')?.textContent ?? "").includes("更新の準備のため")
+        ? resolve(true)
+        : requestAnimationFrame(check);
+    check();
+  }),
+])`;
+
+// 新しい作業の開始を止めている状態にして、ファクトリーの知らせに文が出るまで待つ。
+async function showUpdateHold(view: Bun.WebView): Promise<void> {
+  await view.evaluate(MAKE_HOLD_VISIBLE);
+  if ((await view.evaluate(WAIT_FOR_HOLD_NOTICE)) !== true) {
+    throw new Error("The notice of the hold on new work did not appear");
+  }
+  await settle(view, MOTION_SETTLE_MS);
+}
+
 // 上の帯の「…」を押して、メニューを開く。
 async function openMoreMenu(view: Bun.WebView): Promise<void> {
   await clickWithText(view, 'button[aria-label="その他の操作"]', undefined);
@@ -904,6 +945,9 @@ async function runOpener(view: Bun.WebView, opener: Opener): Promise<void> {
       return;
     case "outdated-screen":
       await makeScreenOutdated(view);
+      return;
+    case "update-hold":
+      await showUpdateHold(view);
       return;
     case "add-pattern":
       await openAddDialog(view, "acme/store-web");

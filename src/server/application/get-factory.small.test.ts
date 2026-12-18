@@ -189,6 +189,12 @@ type Options = {
   noItem?: boolean;
   /** 実行の流れが動いているとき。 */
   active?: boolean;
+  /** 動いている子のプロセスの数(実行の流れが持たない子も含む)。 */
+  children?: number;
+  /** 始めた仕事(見張りの回、判断、状態を変える要求)の数。 */
+  work?: number;
+  /** 新しい作業の開始を止めている期限(UTC のミリ秒)。省くと、止めていない。 */
+  holdUntilMs?: number;
   /** 登録したリポジトリ。既定は acme/web だけ。 */
   registered?: readonly StoredRepository[];
   /** 直近に終わった実行。新しい順。 */
@@ -357,6 +363,9 @@ function setUp(options: Options = {}) {
     },
     blocks,
     state: { lastIdleReason: () => options.idleReason ?? null },
+    hold: { untilMs: () => options.holdUntilMs ?? null },
+    processes: { activeCount: () => options.children ?? 0 },
+    work: { count: () => options.work ?? 0 },
     clock: { now: () => clock.now },
     loginTimeoutMs: LOGIN_TIMEOUT_MS,
   });
@@ -385,6 +394,8 @@ describe("createGetFactory", () => {
       },
       usage: USAGE,
       running: true,
+      inFlight: true,
+      holdUntilMs: null,
       idleReason: "busy",
       inReviewCount: 2,
       pausedCount: 0,
@@ -1684,6 +1695,92 @@ describe("createGetFactory", () => {
     const { getFactory } = setUp({ running: RUNNING, noItem: true });
 
     expect((await getFactory()).running).toBe(false);
+  });
+
+  test.each([
+    ["nothing lives", {}, false],
+    ["a run is running", { running: RUNNING }, true],
+    ["a flow is active without a running run", { active: true }, true],
+    ["a child process lives", { children: 1 }, true],
+    ["several child processes live", { children: 3 }, true],
+    ["a piece of work is in flight without a child process", { work: 1 }, true],
+  ] as const)(
+    "tells whether anything is in flight when %s",
+    async (_case, options, inFlight) => {
+      const { getFactory } = setUp(options);
+
+      expect((await getFactory()).inFlight).toBe(inFlight);
+    },
+  );
+
+  test("tells a live child process is in flight but not running", async () => {
+    const { getFactory } = setUp({ children: 1 });
+
+    expect((await getFactory()).running).toBe(false);
+  });
+
+  test("tells nothing is in flight when the item of the running run is gone", async () => {
+    const { getFactory } = setUp({ running: RUNNING, noItem: true });
+
+    expect((await getFactory()).inFlight).toBe(false);
+  });
+
+  test("returns the end of the hold on new work", async () => {
+    const { getFactory } = setUp({ holdUntilMs: LATER.getTime() });
+
+    expect((await getFactory()).holdUntilMs).toBe(LATER.getTime());
+  });
+
+  test("returns no end of a hold when new work is not held", async () => {
+    const { getFactory } = setUp();
+
+    expect((await getFactory()).holdUntilMs).toBeNull();
+  });
+
+  describe("what begins while the login is read", () => {
+    // 初めてのログインの読み出しを止めておき、その間に `begin` で状態を変えてから、読み出しを終えて答えを待つ。
+    async function factoryAfter(begin: (options: Options) => void) {
+      const options: Options = {};
+      const { getFactory, login } = setUp(options);
+      login.hold = true;
+      const pending = getFactory();
+      await settle();
+      begin(options);
+      login.release();
+      return pending;
+    }
+
+    test("tells a run that began during the read as running", async () => {
+      const factory = await factoryAfter((options) => {
+        options.active = true;
+      });
+
+      expect(factory.running).toBe(true);
+    });
+
+    test("tells a child process that began during the read as in flight", async () => {
+      const factory = await factoryAfter((options) => {
+        options.children = 1;
+      });
+
+      expect(factory.inFlight).toBe(true);
+    });
+
+    test("tells a piece of work that began during the read as in flight", async () => {
+      const factory = await factoryAfter((options) => {
+        options.work = 1;
+      });
+
+      expect(factory.inFlight).toBe(true);
+    });
+
+    test("returns a hold that began during the read", async () => {
+      const factory = await factoryAfter((options) => {
+        options.holdUntilMs = LATER.getTime();
+      });
+
+      expect(factory.holdUntilMs).toBe(LATER.getTime());
+    });
   });
 
   test("returns no usage before a rate limit is recorded", async () => {

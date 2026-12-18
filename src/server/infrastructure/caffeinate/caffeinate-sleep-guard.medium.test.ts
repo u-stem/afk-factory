@@ -101,6 +101,7 @@ function countingRegistry(): ProcessRegistry & { readonly size: () => number } {
       };
     },
     stopAll: () => undefined,
+    activeCount: () => 0,
     size: () => stops.size,
   };
 }
@@ -164,6 +165,7 @@ describe("createCaffeinateSleepGuard", () => {
         };
       },
       stopAll: () => undefined,
+      activeCount: () => 0,
     };
     const guard = createGuard(sleepingCaffeinate(), registry);
     guard.hold("working");
@@ -171,6 +173,23 @@ describe("createCaffeinateSleepGuard", () => {
     guard.hold("waiting");
 
     expect(events).toEqual(["track", "track", "untrack"]);
+  });
+
+  test("tracks the caffeinate as a background child, not as work", () => {
+    const options: unknown[] = [];
+    const registry: ProcessRegistry = {
+      track: (_stop, _pid, trackOptions) => {
+        options.push(trackOptions);
+        return () => undefined;
+      },
+      stopAll: () => undefined,
+      activeCount: () => 0,
+    };
+    const guard = createGuard(sleepingCaffeinate(), registry);
+
+    guard.hold("working");
+
+    expect(options).toEqual([{ background: true }]);
   });
 
   test("does not start another caffeinate after the old one exits late", async () => {

@@ -52,6 +52,13 @@ const UNLOAD_POLL_MS = 500;
 const ANSWER_WAIT_MS = 20_000;
 const ANSWER_POLL_MS = 1000;
 
+// 止める前に、動いている処理が終わるのを待つ上限(ミリ秒)と、確かめる間隔。
+const DRAIN_WAIT_MS = 30_000;
+const DRAIN_POLL_MS = 1000;
+// 待つ間、サーバーに新しい作業の開始を止めてもらう長さ(秒)。待つ上限より長くする。
+// サーバーを止めるまでの間に切れても、サーバーが自分で解くので、止めたままにはならない。
+const DRAIN_HOLD_SECONDS = 60;
+
 // サーバーが、起動のときに読む設定のファイル。中身は、決して読まない。あるかどうかだけを見る。
 const ENV_FILES = [".env", ".env.production"] as const;
 
@@ -171,32 +178,84 @@ const UNKNOWN_ANSWER = {
 } as const;
 
 /**
- * 実行が進行中なら、`--now` がなければ、断る。
+ * 止める前にサーバーに頼んだ、新しい作業の開始の止め。
  *
- * サーバーを止めると、進行中の実行は一時停止になる。止める前に、問い合わせる。
+ * 止めた後に失敗したときは、`release` で、外す。
+ * 止めたまま進めたときは、そのままにする。サーバーは、止められて、止めも一緒に消えるため。
+ */
+type ServerHold = {
+  /** 頼んだ止めを、やめてもらう。サーバーに届かなくても、投げない。 */
+  readonly release: () => Promise<void>;
+};
+
+// 進行中の実行があって、止められないときの断り。
+function runInProgress(verb: string): CliError {
+  return failure(
+    `実行が進行中です。今${verb}と、その実行は一時停止になります。`,
+    [
+      "自動進行が入っていれば、サーバーを起こし直した後に、自分で再開します。",
+      "実行が終わるのを待つか、--now を付けて、もう一度実行してください。",
+    ].join("\n"),
+  );
+}
+
+// 実行はないが、確かめや判断などが動いていて、止められないときの断り。待ったときは、待ったことも言う。
+function processesRunning(
+  verb: string,
+  waitedMs: number | undefined,
+): CliError {
+  const waited =
+    waitedMs === undefined
+      ? ""
+      : `${waitedMs / 1000}秒待ちましたが、終わりませんでした。`;
+  return failure(
+    `確かめや判断など、ファクトリーの処理が動いています。${waited}今${verb}と、その処理は途中で止まります。`,
+    [
+      "実行は進行中ではありません。",
+      ...(waitedMs === undefined
+        ? []
+        : ["新しい処理を始めないよう頼んだ止めは、外しました。"]),
+      "処理が終わるのを待つか、--now を付けて、もう一度実行してください。",
+    ].join("\n"),
+  );
+}
+
+/**
+ * 実行が進行中か、サーバーが始めたものが何か動いていれば、`--now` がなければ、断る。
+ *
+ * サーバーを止めると、進行中の実行は一時停止になり、動いている確かめや判断のエージェントは、何も答えずに止まる。止める前に、問い合わせる。
+ * 何か動いているかは、サーバーが知らせる `inFlight` で決める。知らせない古いサーバーは、実行が進行中か(`running`)で決める。
  * 「つなぐのを拒まれた」(サーバーがいない)ときだけ、守るものがないので進める。
  * 時間切れや、読めない答えは、分からないので、断る。
  *
+ * 実行が進行中なら、待たずに断る。実行は長いので、待っても終わらないことが多い。
+ * 実行はなく、ほかの処理だけが動いているときは、サーバーに新しい作業の開始を止めてもらい(`holdServer`)、終わるのを待つ。
+ * 見張りの1回(git の読み出しなど)は短く、待てば終わる。止めずに待つと、次の回が始まり、いつまでも空かないため。
+ * 待つ上限は `DRAIN_WAIT_MS`。上限を超えるか、待つ間に実行が始まったら、止めをやめて(`releaseServer`)、断る。
+ * 止める口がない古いサーバーと、止めを頼めなかったときは、待たずに断る。
+ *
  * @param verb 「止める」「再起動する」のように、今からする操作。「今 ○○と」の形で文に入る。
+ * @returns 進めてよいとき、頼んだ止め。止めを頼まずに進めるときは undefined。
+ *   止めたままにするので、操作が失敗したら、呼ぶ側が `release` する。
  */
 async function refuseWhileRunInProgress(
   host: ServiceHost,
+  say: Say,
   port: number,
   verb: string,
   now: boolean,
-): Promise<void> {
-  if (now) return;
+): Promise<ServerHold | undefined> {
+  if (now) return undefined;
   const answer = await host.probeServer(port);
-  if (answer.kind === "none") return;
+  if (answer.kind === "none") return undefined;
   if (answer.kind === "factory") {
-    if (!answer.running) return;
-    throw failure(
-      `実行が進行中です。今${verb}と、その実行は一時停止になります。`,
-      [
-        "自動進行が入っていれば、サーバーを起こし直した後に、自分で再開します。",
-        "実行が終わるのを待つか、--now を付けて、もう一度実行してください。",
-      ].join("\n"),
-    );
+    if (!answer.inFlight) return undefined;
+    if (answer.running) throw runInProgress(verb);
+    // 実行がなくても、登録の前の確かめなどが動いている。止めてもらって、終わるのを待つ。
+    if ((await host.holdServer(port, DRAIN_HOLD_SECONDS)) !== "held") {
+      throw processesRunning(verb, undefined);
+    }
+    return await waitForProcesses(host, say, port, verb);
   }
   throw failure(
     UNKNOWN_ANSWER[answer.reason],
@@ -205,6 +264,54 @@ async function refuseWhileRunInProgress(
       "実行が進行中でも、止めてよいなら、--now を付けて、もう一度実行してください。",
     ].join("\n"),
   );
+}
+
+// 止めてもらった後、動いている処理が終わるのを待つ。進めてよければ、止めを残して返す。
+// 断るときは、止めをやめてから投げる。
+async function waitForProcesses(
+  host: ServiceHost,
+  say: Say,
+  port: number,
+  verb: string,
+): Promise<ServerHold> {
+  const hold: ServerHold = { release: () => host.releaseServer(port) };
+  say.line("サーバーの処理が終わるのを待っています（最長30秒）…");
+  const deadline = host.now() + DRAIN_WAIT_MS;
+  for (;;) {
+    const answer = await host.probeServer(port);
+    // サーバーが消えたか、終わった。進めてよい。
+    if (answer.kind === "none") return hold;
+    if (answer.kind === "factory" && !answer.inFlight) return hold;
+    if (answer.kind === "factory" && answer.running) {
+      await hold.release();
+      throw runInProgress(verb);
+    }
+    if (answer.kind === "unknown") {
+      await hold.release();
+      throw failure(
+        UNKNOWN_ANSWER[answer.reason],
+        "少し待って、もう一度実行してください。",
+      );
+    }
+    if (host.now() >= deadline) {
+      await hold.release();
+      throw processesRunning(verb, DRAIN_WAIT_MS);
+    }
+    await host.sleep(DRAIN_POLL_MS);
+  }
+}
+
+// 失敗したら、サーバーに頼んだ止めを外してから、投げ直す。止めがなければ、そのまま流す。
+async function releasingOnFailure(
+  hold: ServerHold | undefined,
+  action: () => Promise<void>,
+): Promise<void> {
+  try {
+    await action();
+  } catch (error) {
+    await hold?.release();
+    throw error;
+  }
 }
 
 /**
@@ -493,19 +600,22 @@ async function findEnvFiles(host: ServiceHost, say: Say): Promise<string[]> {
  * 何も書かない。DB の鍵は、取らずに調べ(`probeDataLock`)、ポートは、つないですぐに切る(`isPortHeld`)。
  * `install` が書く前に通る。`setup` の `--check` も、入れられるかを伝えるために、同じ確かめを通る。
  *
+ * @param say 動いている処理が終わるのを待つ間の、知らせの出力先。
  * @param previous 今、入っている定義。
  * @param state 今の、launchd の状態。
  * @param locations これから使う場所とポート。
  * @param now 実行が進行中でも、止めてよいか。
+ * @returns サーバーに頼んだ止め。頼まなかったときは undefined。失敗したら、呼ぶ側が外す。
  * @throws {CliError} ほかのサーバーが DB かポートを使っているとき、動いている実行を止めることになるとき。
  */
 export async function refuseInstallBlockers(
   host: ServiceHost,
+  say: Say,
   previous: Definition,
   state: ServiceState,
   locations: Locations,
   now: boolean,
-): Promise<void> {
+): Promise<ServerHold | undefined> {
   // 動いているサービスは、今のポートを使っている。定義が読めなければ、既定のポートとする。
   const own = mayRun(state) ? portOfDefinition(previous) : undefined;
   // サービス自身が持つ鍵として扱うのは、動いているサービスが使っている DB と、これから使う DB が同じときだけである。
@@ -525,9 +635,8 @@ export async function refuseInstallBlockers(
   if (own === undefined || own !== locations.port) {
     await refuseWhilePortHeld(host, locations.port);
   }
-  if (own !== undefined) {
-    await refuseWhileRunInProgress(host, own, "入れ直す", now);
-  }
+  if (own === undefined) return undefined;
+  return await refuseWhileRunInProgress(host, say, own, "入れ直す", now);
 }
 
 /** `prepareInstall` の結果。何も書かずに決まる、入れるものの全部。 */
@@ -610,32 +719,43 @@ export async function installService(
     say.line("変更はありません。サービスは、すでに入っています。");
     return;
   }
-  await refuseInstallBlockers(host, previous, state, locations, options.now);
-  if (
-    previous.kind === "ok" &&
-    previous.installed.workingDirectory !== host.root
-  ) {
+  const hold = await refuseInstallBlockers(
+    host,
+    say,
+    previous,
+    state,
+    locations,
+    options.now,
+  );
+  await releasingOnFailure(hold, async () => {
+    if (
+      previous.kind === "ok" &&
+      previous.installed.workingDirectory !== host.root
+    ) {
+      say.line(
+        `サービスを、別のチェックアウトに移します: ${toOneLine(previous.installed.workingDirectory)} → ${toOneLine(host.root)}`,
+      );
+    }
+    if (state.loaded) {
+      await backend.unload();
+      await waitUntilUnloaded(host, backend);
+    }
+    await host.files.makeDir(dirname(backend.unitPath), 0o755);
+    await makeLogDir(host, backend);
+    await host.files.writeText(backend.unitPath, text, 0o600);
+    await rotateLog(host, backend, say);
+    await backend.start();
     say.line(
-      `サービスを、別のチェックアウトに移します: ${toOneLine(previous.installed.workingDirectory)} → ${toOneLine(host.root)}`,
+      state.loaded ? "サービスを入れ直しました" : "サービスを入れました",
     );
-  }
-  if (state.loaded) {
-    await backend.unload();
-    await waitUntilUnloaded(host, backend);
-  }
-  await host.files.makeDir(dirname(backend.unitPath), 0o755);
-  await makeLogDir(host, backend);
-  await host.files.writeText(backend.unitPath, text, 0o600);
-  await rotateLog(host, backend, say);
-  await backend.start();
-  say.line(state.loaded ? "サービスを入れ直しました" : "サービスを入れました");
-  say.line(`  定義: ${toOneLine(backend.unitPath)}`);
-  say.line(`  ログ: ${toOneLine(backend.logPath)}`);
-  say.line(`  チェックアウト: ${toOneLine(host.root)}`);
-  say.line(`  Bun: ${toOneLine(bun)}`);
-  say.line("使う場所:");
-  for (const line of placeLines(locations, envFiles)) say.line(line);
-  await reportStarted(deps, backend, locations.port, "起動しました");
+    say.line(`  定義: ${toOneLine(backend.unitPath)}`);
+    say.line(`  ログ: ${toOneLine(backend.logPath)}`);
+    say.line(`  チェックアウト: ${toOneLine(host.root)}`);
+    say.line(`  Bun: ${toOneLine(bun)}`);
+    say.line("使う場所:");
+    for (const line of placeLines(locations, envFiles)) say.line(line);
+    await reportStarted(deps, backend, locations.port, "起動しました");
+  });
   say.note(
     "PATH や Bun の場所が変わったら、afkctl service install をもう一度実行してください。",
   );
@@ -666,16 +786,19 @@ export async function uninstallService(
     say.line("サービスは、入っていません。");
     return;
   }
-  if (mayRun(state)) {
-    await refuseWhileRunInProgress(
-      host,
-      portOfDefinition(definition),
-      "外す",
-      options.now,
-    );
-  }
-  if (state.loaded) await backend.unload();
-  await host.files.remove(backend.unitPath);
+  const hold = mayRun(state)
+    ? await refuseWhileRunInProgress(
+        host,
+        say,
+        portOfDefinition(definition),
+        "外す",
+        options.now,
+      )
+    : undefined;
+  await releasingOnFailure(hold, async () => {
+    if (state.loaded) await backend.unload();
+    await host.files.remove(backend.unitPath);
+  });
   say.line("サービスを外しました。ログとデータは、残しています。");
   say.line(`  ログ: ${toOneLine(backend.logPath)}`);
 }
@@ -730,15 +853,16 @@ export async function stopService(
   if (definition.kind === "missing" && !state.loaded) {
     throw failure("サービスは、入っていません。", NOT_INSTALLED_HINT);
   }
-  if (mayRun(state)) {
-    await refuseWhileRunInProgress(
-      host,
-      portOfDefinition(definition),
-      "止める",
-      options.now,
-    );
-  }
-  await backend.stop();
+  const hold = mayRun(state)
+    ? await refuseWhileRunInProgress(
+        host,
+        say,
+        portOfDefinition(definition),
+        "止める",
+        options.now,
+      )
+    : undefined;
+  await releasingOnFailure(hold, () => backend.stop());
   say.line(
     "止めました。afkctl service start で動かすまで、ログインしても止まったままです。",
   );
@@ -766,17 +890,28 @@ export async function restartService(
     definition.database,
     mayRun(state) ? state : undefined,
   );
+  let hold: ServerHold | undefined;
   if (own === undefined) await refuseWhilePortHeld(host, definition.port);
-  else await refuseWhileRunInProgress(host, own, "再起動する", options.now);
-  if (state.loaded) {
-    await backend.unload();
-    await waitUntilUnloaded(host, backend);
+  else {
+    hold = await refuseWhileRunInProgress(
+      host,
+      say,
+      own,
+      "再起動する",
+      options.now,
+    );
   }
-  // 古いプロセスが消えてから、ログを退避する。
-  await makeLogDir(host, backend);
-  await rotateLog(host, backend, say);
-  await backend.start();
-  await reportStarted(deps, backend, definition.port, "再起動しました");
+  await releasingOnFailure(hold, async () => {
+    if (state.loaded) {
+      await backend.unload();
+      await waitUntilUnloaded(host, backend);
+    }
+    // 古いプロセスが消えてから、ログを退避する。
+    await makeLogDir(host, backend);
+    await rotateLog(host, backend, say);
+    await backend.start();
+    await reportStarted(deps, backend, definition.port, "再起動しました");
+  });
 }
 
 /** `status` が集めた事実。分からない欄は null。 */

@@ -631,6 +631,7 @@ export type CreateExtensionFieldError = InferResponseType<
  * - `unconfirmed`: gh が、作ったかどうかを答えなかった
  * - `template_unreadable`: 同梱のひな形を読めない。何も作っていない
  * - `git_identity_unusable`: 利用者の git の名前かメールアドレスが、ないか、使えない形である。何も作っていない
+ * - `factory_held`: 新しい作業の開始を止めている(更新の準備)。何も作っていない
  */
 export type CreateExtensionFailure =
   | {
@@ -647,6 +648,7 @@ export type CreateExtensionFailure =
         | "unconfirmed"
         | "template_unreadable"
         | "git_identity_unusable"
+        | "factory_held"
         | "network"
         | "server";
     }
@@ -715,6 +717,9 @@ export async function createExtensionRepository(
     const payload = await response.json().catch(() => undefined);
     if (payload?.code === "extension_occupied") {
       return { ok: false, reason: "occupied" };
+    }
+    if (payload?.code === "factory_held") {
+      return { ok: false, reason: "factory_held" };
     }
     return payload?.code === "created_not_linked"
       ? {
