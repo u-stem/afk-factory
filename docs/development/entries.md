@@ -8,7 +8,9 @@
   - 画面と CLI は、API を呼ぶ
   - MCP の入口は、API と同じユースケースを呼ぶ
 - API の操作でない CLI のコマンドは、分類表に行を持たない
-  - 例は、`afkctl service`、`afkctl setup`、`afkctl version`、`afkctl completion` である
+  - 例は、次のコマンドである
+    - `afkctl service`、`afkctl setup`、`afkctl update`
+    - `afkctl version`、`afkctl completion`
   - コマンドの一覧は、[cli.md](../guide/cli.md) の「コマンド」の表が持つ
     - 足し忘れは、`src/entry-parity.medium.test.ts` が見つける
   - `afkctl service` は、この Mac のサービス（launchd）を操作する、ローカルのコマンドである
@@ -16,6 +18,17 @@
     - MCP の入口には、出さない
       - 利用者の Mac の launchd を、エージェントに操作させないため
       - 止める操作は、実行を一時停止にする
+  - `afkctl update` は、この Mac のサービスを、最新のリリースに更新する、ローカルのコマンドである
+    - 更新は、`git` と `gh` と `mise` を、この Mac で動かして行う
+    - サーバーの API は、次の2つのために呼ぶ
+      - 止める前の確かめに、`GET /api/factory` を読む
+      - 新しい作業の開始を止めるために、`/api/factory/hold` を呼ぶ
+      - 呼ぶのは、サービスのポートへ直にである
+      - `AfkApi`（`src/cli/client.ts`）は通らない
+      - 分類表の CLI の列は、`true` にせず、理由を書く
+    - サービスの操作は、`afkctl service` と同じ処理を通す
+    - MCP の入口には、出さない
+      - 利用者の Mac のサービスとチェックアウトを、エージェントに更新させないため
   - `afkctl setup` は、この Mac の PATH とサービスを整える、ローカルのコマンドである
     - サーバーの API は、呼ばない
       - 画面の URL を出すために、サービスのポートへの問い合わせだけを使う
@@ -119,9 +132,9 @@
     - 止めている間は、人が頼んだ作業も始まらない
     - 進行中の実行は、止めない
     - 決まりは、[limits.md](../factory/limits.md) の「更新の準備の止め」にある
-  - CLI には、まだコマンドがない
-    - 使うのは、これから作る `afkctl update` だけである
-    - そのコマンドが呼ぶとき、分類表の CLI の列を、`true` に直す
+  - CLI は、`afkctl update` だけが呼ぶ
+    - サービスのポートへ直に呼ぶので、`AfkApi` には、メソッドがない
+    - そのため、分類表の CLI の列は、`true` ではなく、理由である
   - MCP の入口には、出さない
     - 更新する側の操作であって、エージェントに頼む状態の操作ではないため
     - 更新は、サーバーを動かす Mac の操作で、`afkctl service` と同じ側にある
