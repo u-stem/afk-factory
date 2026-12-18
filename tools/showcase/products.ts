@@ -15,13 +15,6 @@ import { type ShowcaseContext, stableId } from "./context";
 /** 見本のプロダクトの鍵。`SEED_PRODUCTS` の並びと同じ。 */
 export const PRODUCT_KEYS = ["first", "blog", "store"] as const;
 
-/** 見本のプロダクトの鍵から、プロダクトの名前を引く。 */
-export const PRODUCT_NAMES: Readonly<Record<string, string>> = {
-  first: "afk-factory",
-  blog: "ブログ",
-  store: "ストア",
-};
-
 /**
  * 見本に、プロダクトとリポジトリと拡張リポジトリを足す。
  *
