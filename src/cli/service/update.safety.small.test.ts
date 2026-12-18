@@ -409,7 +409,7 @@ describe("the lock of the update", () => {
     const run = runUpdate({}, { check: true });
     await run.result;
 
-    expect(run.memory.lockLog).not.toContain(`create ${LOCK}`);
+    expect(run.memory.lockLog).toEqual([]);
   });
 
   test("refuses an update while another update is alive", async () => {
