@@ -28,6 +28,20 @@
 - サーバーから押し出す形（SSE）にはしない
   - 仕組みが小さく、今の `router.invalidate()` の流れにそのまま乗るため
 
+## 画面が古くなったことの検知
+
+- サーバーの版が変わったことは、ファクトリーの状態の `version.commit` で知る
+  - 比べて、知らせる、読み込み直す仕組みは `src/client/hooks/use-outdated-screen.ts` にある
+  - アプリの枠（`AppShell`）に1つだけ置く
+- loader の読み直しは、作業が進んでいないと止まるので、それだけには頼らない
+  - フックが、コミットだけを、自分で読む（`AppShell` が渡す `probeServerCommit`）
+  - この読み取りは loader を通らないので、失敗しても、ファクトリーの知らせは出ない
+- 人が使っている最中かは、`src/client/hooks/use-screen-activity.ts` が DOM から読む
+  - 判定の規則は、DOM に触らない関数にある
+    - `src/client/lib/outdated-screen.ts`
+    - `src/client/lib/screen-busy.ts`
+- 決まりは [docs/ui/principles.md](../ui/principles.md) の「画面が古くなったとき」にある
+
 ## 動きの道具
 
 - 動きは motion（`motion/react`）で付ける

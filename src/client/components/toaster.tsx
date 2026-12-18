@@ -74,6 +74,8 @@ export function Toaster() {
         },
         // ボタンの角の丸みを、アプリの小さな部品にそろえる。
         actionButtonStyle: { borderRadius: "calc(var(--radius) - 4px)" },
+        // 閉じるボタンを持つのは、自分で消えない画面の古さの知らせだけ(`notifyOutdatedScreen`)。
+        closeButtonAriaLabel: "閉じる",
       }}
     />
   );
@@ -258,4 +260,35 @@ export function notifyError(message: string, undo?: () => void): void {
  */
 export function dismissToast(id: string | number): void {
   toast.dismiss(id);
+}
+
+// 画面の古さの知らせの ID。同じ ID で出し直すと、sonner は重ねずに、出ている知らせを更新する。
+const OUTDATED_SCREEN_TOAST_ID = "outdated-screen";
+
+/**
+ * 開いている画面が、動いているサーバーより古いことを、トーストで知らせる。
+ *
+ * ほかのトーストと違い、自分では消えない。画面が古い間は、読み込み直すまで残す。
+ * 閉じるボタンと、スワイプで消せる。消したら `onDismiss` を呼ぶ。
+ * 出しているトーストは1つだけで、続けて呼んでも重ならない。
+ *
+ * @param reload 「読み込み直す」で呼ぶ関数。
+ * @param onDismiss 人が閉じたときに呼ぶ関数。`dismissOutdatedScreen` で消したときも呼ばれる。
+ */
+export function notifyOutdatedScreen(
+  reload: () => void,
+  onDismiss: () => void,
+): void {
+  toast(<ClampedText text="サーバーが新しい版になりました" />, {
+    id: OUTDATED_SCREEN_TOAST_ID,
+    duration: Infinity,
+    closeButton: true,
+    action: { label: "読み込み直す", onClick: reload },
+    onDismiss,
+  });
+}
+
+/** 画面の古さの知らせを消す。出ていなければ、何もしない。 */
+export function dismissOutdatedScreen(): void {
+  toast.dismiss(OUTDATED_SCREEN_TOAST_ID);
 }
