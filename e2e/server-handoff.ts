@@ -1,0 +1,53 @@
+/**
+ * 隔離したサーバーの URL と、見本のパスを、`globalSetup` からテストへ渡す。
+ *
+ * `globalSetup` は、テストのファイルを読む前に動き、環境変数はワーカーへ引き継がれる。
+ * サーバーは `globalSetup` が1つ起こして、すべてのプロジェクトとワーカーが共有する。
+ * パスの一覧は、見本から導くので、テストの題を作るために、ファイルを読む時点で要る。
+ */
+
+import { z } from "zod";
+
+import type { IsolatedServer } from "./isolated-server";
+
+const URL_VARIABLE = "AFK_E2E_SERVER_URL";
+const PATHS_VARIABLE = "AFK_E2E_SHOWCASE_PATHS";
+
+const pathsSchema = z.array(
+  z.object({ template: z.string(), path: z.string() }),
+);
+
+/** テストが見る、サーバーと見本の情報。 */
+export type ServerHandoff = {
+  readonly url: string;
+  readonly paths: z.infer<typeof pathsSchema>;
+};
+
+/**
+ * 起こしたサーバーの情報を、環境変数に書く。
+ *
+ * @param server 起こした隔離サーバー。
+ */
+export function publishServer(
+  server: Pick<IsolatedServer, "url" | "paths">,
+): void {
+  process.env[URL_VARIABLE] = server.url;
+  process.env[PATHS_VARIABLE] = JSON.stringify(server.paths);
+}
+
+/**
+ * `globalSetup` が書いた、サーバーの情報を読む。
+ *
+ * @returns サーバーの URL と、見本で開ける画面のパス。
+ * @throws `globalSetup` を通らずに読んだとき。
+ */
+export function readServer(): ServerHandoff {
+  const url = process.env[URL_VARIABLE];
+  const paths = process.env[PATHS_VARIABLE];
+  if (url === undefined || paths === undefined) {
+    throw new Error(
+      "The isolated server is not running: run the tests with `bun run e2e` so that globalSetup starts it",
+    );
+  }
+  return { url, paths: pathsSchema.parse(JSON.parse(paths)) };
+}
