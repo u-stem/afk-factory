@@ -363,6 +363,7 @@ export type AttemptFailure = {
  * @param run 回の実行の結果、失敗の種類、通らなかった検証、失敗の詳細。
  * @param newest 一番新しい回か。
  * @param itemStatus 作業項目の状態。
+ * @param stopReasonInBand 知らせの帯が、入力待ちの止まった理由を言っているか(`bandShowsStopReason`)。一番新しい回の詳細から、ファクトリーの最初の文を省いてよいかを決める。
  * @returns 出すもの。失敗していない回と、出すものが何もない回は undefined(中身の箱ごと出さず、空の余白を残さないため)。
  */
 export function attemptFailureOf(
@@ -372,6 +373,7 @@ export function attemptFailureOf(
   >,
   newest: boolean,
   itemStatus: WorkItemStatus,
+  stopReasonInBand = false,
 ): AttemptFailure | undefined {
   if (run.result !== "failed") return undefined;
   const reason =
@@ -379,7 +381,8 @@ export function attemptFailureOf(
     (newest && (itemStatus === "failed" || itemStatus === "awaiting_input"))
       ? undefined
       : failureText({ failureKind: run.failureKind, phase: run.phase });
-  const output = failureOutput(run);
+  // 帯が止まった理由を言うのは、一番新しい回だけである。前の回の詳細からは、ファクトリーの文を省かない。
+  const output = failureOutput(run, newest && stopReasonInBand);
   if (reason === undefined && run.failedCheck === null && output === null) {
     return undefined;
   }

@@ -35,6 +35,7 @@ import {
   pullRequestConflictNotice,
 } from "@/shared/pull-request-conflict-text";
 import { commentIntakeNotice } from "@/shared/request-entry-text";
+import { bandShowsStopReason } from "@/shared/run-labels";
 
 // 元の Issue の変化の知らせ。確認済みにする操作は、この部品が持つ。見せている変化の時刻を、操作に添える。
 function IssueChangeSection({
@@ -95,6 +96,8 @@ export function DetailRunsTab({
   const { text: stallText, label: stallLabel } = bandOf(item, facts, now);
   // 帯が、直しの上限に達したことを言うときは、入力待ちのカードが、同じ回数の行を重ねない。
   const fixLimitInBand = bandSaysFixLimit(facts, now);
+  // 帯が、入力待ちの止まった理由を言うときだけ、一番新しい回の詳細から、ファクトリーの最初の文を省く。帯と同じ決め方を使う。
+  const stopReasonInBand = bandShowsStopReason(facts);
   // 設定のファイルか拡張リポジトリが壊れているときだけ、知らせの帯の文の下に、誤りの場所を並べる。並べきれない分は、数を最後の行に出す。
   // 同時に壊れて持つことはない。着手の確かめが、設定のファイルを先に確かめるため。
   const configIssueItems = [
@@ -175,6 +178,7 @@ export function DetailRunsTab({
         onToggle={onToggle}
         fixLimit={fixLimit}
         itemStatus={item.status}
+        stopReasonInBand={stopReasonInBand}
         rereviewPending={item.rereviewPending}
         itemKind={item.kind}
         currentPrUrl={pullRequest?.url ?? null}

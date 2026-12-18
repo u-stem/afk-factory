@@ -13,6 +13,7 @@ import {
   attemptText,
   AUDIT_CLEAN_DONE_TEXT,
   AUDIT_RECORDED_DONE_TEXT,
+  bandShowsStopReason,
   changeRequestWaitText,
   confidenceLabelText,
   doneReasonText,
@@ -1849,6 +1850,54 @@ describe("an item that waits for input", () => {
       expect(bandOfStop(REACHED, 2, "queued")).toBe(
         "実行の枠が空いたら続きを始めます",
       );
+    });
+  });
+
+  describe("bandShowsStopReason", () => {
+    test("is true while nobody answered", () => {
+      expect(
+        bandShowsStopReason(
+          item("awaiting_input", { run: STOPPED, inputState: "unanswered" }),
+        ),
+      ).toBe(true);
+    });
+
+    test("is true when no stop is open", () => {
+      expect(
+        bandShowsStopReason(
+          item("awaiting_input", { run: STOPPED, inputState: null }),
+        ),
+      ).toBe(true);
+    });
+
+    test("is false after the answer, when the band tells about the queue", () => {
+      expect(
+        bandShowsStopReason(
+          item("awaiting_input", { run: STOPPED, inputState: "queued" }),
+        ),
+      ).toBe(false);
+    });
+
+    test("is false when the repository reason takes the band", () => {
+      expect(
+        bandShowsStopReason(
+          item("awaiting_input", {
+            run: STOPPED,
+            inputState: "unanswered",
+            startBlocker: "no_push",
+          }),
+        ),
+      ).toBe(false);
+    });
+
+    test("is false without a run", () => {
+      expect(
+        bandShowsStopReason(item("awaiting_input", { inputState: null })),
+      ).toBe(false);
+    });
+
+    test("is false for an item that failed, whose band does not say the fix sentence", () => {
+      expect(bandShowsStopReason(item("failed", { run: STOPPED }))).toBe(false);
     });
   });
 

@@ -825,6 +825,33 @@ export function rereviewPendingText(
   }
 }
 
+// 入力待ちの項目の文が、何を言うか。リポジトリを使えない理由が先、次に、答えた後の続きの待ち、次に、止まった実行の理由。
+// 文を決める関数(`stallReasonText`)と、帯が止まった理由を言うかの答え(`bandShowsStopReason`)が、同じ決め方を使う。
+function awaitingInputPart(
+  item: Pick<WorkItemSummary, "status" | "run" | "startBlocker" | "inputState">,
+): "blocked" | "queued" | "reason" | "none" {
+  if (startBlockerText(item) !== undefined) return "blocked";
+  if (item.inputState === "queued") return "queued";
+  return item.run === null || item.run.failureKind === null ? "none" : "reason";
+}
+
+/**
+ * 詳細の知らせの帯が、入力待ちの止まった理由を言っているか。
+ *
+ * リポジトリを使えない理由と、人が答えた後の続きの待ちが、帯を占めているときは、言っていない。
+ * 失敗の詳細にある、ファクトリーの最初の文(`failureOutput`)を省いてよいかの決めに使う。帯が言うときだけ、同じことを詳細で重ねない。
+ *
+ * @param item 作業項目の状態、今の実行の要約、着手できない理由、入力待ちの止まりの状態。
+ * @returns 入力待ちで、帯が止まった理由(と、直しをめぐる文)を言っていれば true。
+ */
+export function bandShowsStopReason(
+  item: Pick<WorkItemSummary, "status" | "run" | "startBlocker" | "inputState">,
+): boolean {
+  return (
+    item.status === "awaiting_input" && awaitingInputPart(item) === "reason"
+  );
+}
+
 /**
  * 項目が進まない理由の文を決める。一覧の行の2行目と、詳細の知らせの帯に出す。
  *
@@ -860,9 +887,9 @@ export function stallReasonText(
         ? undefined
         : failureText({ failureKind: run.failureKind, phase: run.phase });
     case "awaiting_input": {
-      const blocked = startBlockerText(item);
-      if (blocked !== undefined) return blocked;
-      if (item.inputState === "queued") {
+      const part = awaitingInputPart(item);
+      if (part === "blocked") return startBlockerText(item);
+      if (part === "queued") {
         return surface === "band" ? INPUT_QUEUED_BAND : INPUT_QUEUED_ROW;
       }
       if (run === null || run.failureKind === null) return undefined;

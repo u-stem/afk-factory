@@ -47,7 +47,8 @@ describe("failureOutput", () => {
     const show = (
       failureKind: Parameters<typeof failureOutput>[0]["failureKind"],
       failureDetail: string,
-    ) => failureOutput({ failureKind, failedCheck: "test", failureDetail });
+    ) =>
+      failureOutput({ failureKind, failedCheck: "test", failureDetail }, true);
 
     test("leaves out the sentence of a fix that was not started", () => {
       expect(
@@ -90,12 +91,29 @@ describe("failureOutput", () => {
 
     test("keeps the sentence when no check is named", () => {
       expect(
-        failureOutput({
-          failureKind: "budget_exceeded",
-          failedCheck: null,
-          failureDetail: "used up the budget of $10",
-        }),
+        failureOutput(
+          {
+            failureKind: "budget_exceeded",
+            failedCheck: null,
+            failureDetail: "used up the budget of $10",
+          },
+          true,
+        ),
       ).toEqual({ output: "used up the budget of $10" });
+    });
+
+    test("keeps the sentence when the band does not say the same", () => {
+      expect(
+        failureOutput({
+          failureKind: "checks_failed",
+          failedCheck: "test",
+          failureDetail:
+            "the fix was not started because only $0.60 of the budget was left (it needs at least $1.50)\n\ncheck test failed:\n1 failed",
+        }),
+      ).toEqual({
+        output:
+          "the fix was not started because only $0.60 of the budget was left (it needs at least $1.50)\n\ncheck test failed:\n1 failed",
+      });
     });
   });
 
