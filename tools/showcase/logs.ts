@@ -1,7 +1,7 @@
 /**
  * 作業ログのタブに出す、実行の出力(`runs/<実行の ID>/agent.jsonl`)の見本。
  *
- * 偽の claude が書く行(`tools/ui-check/work-log-fixtures.ts`)を、起動の印と終わりの印で挟んで並べる。
+ * 偽の claude が書く行(`tools/fakes/work-log-fixtures.ts`)を、起動の印と終わりの印で挟んで並べる。
  * パイプラインを流さないので、時刻は、実行の始まりから順に振る。
  */
 

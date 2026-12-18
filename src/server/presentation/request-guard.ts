@@ -1,6 +1,6 @@
 import { createMiddleware } from "hono/factory";
 
-// ポートは比べない。bun ui-check が空いているポートでサーバーを起動するため。
+// ポートは比べない。`bun preview` と e2e が空いているポートでサーバーを起動するため。
 const LOOPBACK_HOST = /^(?:127\.0\.0\.1|localhost)(?::\d+)?$/i;
 
 // 引数の付いた `application/json; charset=utf-8` も受け付ける。

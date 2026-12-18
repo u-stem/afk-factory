@@ -7,7 +7,7 @@ import { REGISTRY_URL_VARIABLE } from "@/server/infrastructure/npm/registry-url"
 // ほかの変数(利用者のトークンや、afk-factory の設定)は渡さない。サーバーと偽物が、利用者のものに触れないため。
 const PASSED_VARIABLES = ["PATH", "HOME", "USER", "LANG", "TMPDIR", "SHELL"];
 
-// サイドバーの上端に出る、サーバーの版。起動のたびに画面が変わらないよう、チェックアウトの git を読ませず、決まった値を渡す。
+// サイドバーの上端に出る、サーバーの版。チェックアウトの状態に画面が左右されないよう、git を読ませず、決まった値を渡す。
 const FIXED_VERSION = `v0.2.0@${"0123456789abcdef".repeat(2)}01234567`;
 
 /**

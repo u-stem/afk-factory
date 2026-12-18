@@ -2720,7 +2720,7 @@ DB の場所は、`resolveDatabasePath` が次の順で決める。
   - 古い鍵を片づける処理は、持たない
   - pid のファイルを、鍵にはしない
 - DB 自身に掛けない
-  - DB は WAL で開き、`bun ui-check` の見本づくりなどの道具が、別の接続で開くことがある
+  - DB は WAL で開き、`bun preview` の見本づくりなどの道具が、別の接続で開くことがある
   - 専用のファイルなら、DB の読み書きと干渉しない
 - 鍵と持ち主の読み書きは、`src/server/infrastructure/db/database-lock.ts` が持つ
   - 権限は 0600 である

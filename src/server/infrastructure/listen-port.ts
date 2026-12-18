@@ -6,7 +6,7 @@ export const DEVELOPMENT_PORT = 23501;
 /**
  * `bun dev` が git の worktree で使うポートの数。DEVELOPMENT_PORT の次から連続して並ぶ。
  *
- * 使うのは `tools/` だけである(`bun dev` と、本物のファクトリーのポートを避ける `bun ui-check --serve`)。
+ * 使うのは `tools/` だけである(`bun dev` と、本物のファクトリーのポートを避ける `bun preview`)。
  * knip は `src/` しか見ないので、`@public` で、未使用の出力としないよう伝える。
  *
  * @public
@@ -54,7 +54,7 @@ export function readPortOverride(
  *
  * - `PORT` があれば、それを使う
  * - なければ、開発なら {@link DEVELOPMENT_PORT}、本番なら {@link PRODUCTION_PORT}
- * - 0 は OS が空きポートを割り当てる。`bun ui-check` が使う
+ * - 0 は OS が空きポートを割り当てる。`bun preview` と e2e が使う
  *
  * @param env 環境変数。空文字の `PORT` は、ないものとみなす。
  * @param development 開発モードか。`serve()` の `development` と同じ判定を渡す。

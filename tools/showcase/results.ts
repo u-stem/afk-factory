@@ -1,7 +1,7 @@
 /**
  * 結果の文を持つ項目の見本。調査と、マージされた PR の監査。
  *
- * 報告の中身は、撮影の見本(`tools/ui-check/investigation-fixtures.ts`)と同じものを、
+ * 報告の中身は、偽の claude の報告(`tools/fakes/investigation-fixtures.ts`)と同じものを、
  * サーバーが報告を整える関数(`toInvestigationReport`)に通して、実行に書く。
  */
 

@@ -2,7 +2,7 @@ import type { ServerVersion } from "@/server/application/ports/server-version";
 import { isReleaseTag } from "@/server/domain/release-tag";
 
 /**
- * サーバーの版を、git から読まずに決める環境変数。`bun ui-check` が、撮るたびに画面が変わらないよう、決まった版を渡すために使う。
+ * サーバーの版を、git から読まずに決める環境変数。`bun preview` と e2e が、チェックアウトの状態に画面が左右されないよう、決まった版を渡すために使う。
  *
  * 値は `<タグ>@<コミット>` で、どちらも空にできる。本物のファクトリーは、この変数を使わない。
  */

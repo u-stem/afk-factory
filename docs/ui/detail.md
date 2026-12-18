@@ -2685,7 +2685,6 @@
           - 状況のタブのスクロールの位置を、持ち越している（`resetScroll={false}`）
           - 位置が飛ぶ見え方は、ちらつきなので、入れない
         - 後の枠の描画の後にも移るのは、描いた直後の1回だけでは、先頭に戻ったため
-          - 撮影（`stop-message-link`）で、先頭に戻ることを確かめた
           - 戻したのは、`window.scrollTo(0, y)` の呼び出しである
             - 呼び出し元は、`motion-dom` の `KeyframesResolver` である
             - 行の高さ（`height: "auto"`）の測りの後に、測り始めの位置へ戻す
@@ -2693,7 +2692,7 @@
             - 開く区切りは、初めから開いて描く（下の「動き」）
         - 後の枠は、motion の `frame.postRender` の2段で取る
           - 1段では、測りと順が前後しうるため
-          - 2段で、撮影が着くことを確かめた
+          - 2段で、最後の文に着く
   - 移った後は、人の操作に任せる
     - 人が区切りを閉じたら、閉じたままにする
     - 読み直しでも、引き戻さない
@@ -2711,7 +2710,7 @@
     - `src/client/features/work-items/lib/work-log.ts`
     - `parseLogAt` と `revealTargetOf` と `sectionOpenOf` である
   - 見直す時期: motion を上げたとき
-    - 確認方法: `bun ui-check` の `stop-message-link` の画像で、最後の文に着いていること
+    - 確認方法: `bun preview` を Chrome で開き、止まった項目の知らせの、最後の文へのリンクを押して、最後の文に着いていること
   - 移る先は、行の `data-log-entry` で見つける
     - 描いた後の処理は、`src/client/features/work-items/components/work-log.tsx` にある
 - 動き
@@ -2843,10 +2842,8 @@
     - 文の途中の「。」と、文末の「.」は残す
   - 項目は、本文と同じ大きさで、最後の行の整え（`text-pretty`）をしない
     - 短い文では効かないため
-    - 整えた行の字が重なって見えたのは、ui-check の撮影だけである
-      - ui-check は、macOS では WebKit で描く（`Bun.WebView` の既定）
+    - 整えた行の字が重なって見えたのは、macOS の WebKit だけである
       - Chrome では、重なるかを確かめていない
-      - 重ならないなら、この回避は、ui-check の撮影のためだけにある
     - 見直す時期と確認方法は、`markdown-prose.tsx` の `SIZES` の上の注にある
 - 目次は、報告の章と節の見出しを、2段に並べる
   - 項目は、画面に出ている見出しと同じ順である

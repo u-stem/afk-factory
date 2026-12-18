@@ -78,7 +78,7 @@ test.each([
 ## 別のサーバーで確かめる
 
 本物の `claude` と `gh` を使う実行を、別のサーバーを起こして確かめるときの決まりである。
-画面だけを確かめるときは、偽物で動く `bun ui-check` を使う。
+画面だけを確かめるときは、偽物で動く `bun preview` を使う（[preview.md](./preview.md)）。
 
 - 本番モードで起こし、DB とデータのフォルダを、1つの一時フォルダの中に置く
   - 2つは、一緒に指定する
@@ -250,9 +250,10 @@ NODE_ENV=production PORT=23999 \
 
 ## 偽物と本物のつなぎ
 
-`bun ui-check` の流れと偽物が、本物とずれないための結び方である。
-CI の job `check` は `bun ui-check` を流さないので、型とテストで落とす。
-流れの全体は、job `flow` が `bun ui-check --flow-only` で流す。
+偽物（`tools/fakes/`）が、本物とずれないための結び方である。
+偽物を使う `bun preview` と `bun run e2e` は、CI の job `check` で流れない。
+そのため、ずれは型とテストで落とす。
+パイプラインの通しは、job `e2e` が流す（[e2e.md](./e2e.md)）。
 
 - 流れが API を呼ぶ道は、型で結ぶ
   - `tools/e2e-support/api.ts` が、`AppType` から導いたクライアントを作る
@@ -260,32 +261,32 @@ CI の job `check` は `bun ui-check` を流さないので、型とテストで
 - 偽の `gh` は、問い合わせの文を、本物の文との完全一致で見分ける
   - 文は、本物のアダプター（`src/server/infrastructure/gh/`）が export する
   - 偽物と、偽物のテストだけが使うので、export には `@public` を付ける
-    - knip は `tools/ui-check/` を入口に数えないため
+    - knip は `tools/` を入口に数えないため
     - `claude-runner.ts` の `claudeArgs` も、同じ理由で `@public` を付けている
   - どの文も、見分けの表（`GRAPHQL_ROUTES`）の1行にしか当たらない
-  - `tools/ui-check/fake-gh-queries.small.test.ts` が、それを確かめる
-  - `tools/ui-check/fake-gh-queries.medium.test.ts` が、足し忘れを見つける
+  - `tools/fakes/fake-gh-queries.small.test.ts` が、それを確かめる
+  - `tools/fakes/fake-gh-queries.medium.test.ts` が、足し忘れを見つける
     - `gh/` の下のファイルを自分で探して読み込む
     - export された `*QUERY` の文字列が、偽の `gh` の一覧にないと、落ちる
   - 見つけられないものは、`export` していない問い合わせである
   - 関数で作る問い合わせ（`queryOf`、`contentsQuery`）も、見つけられない
-    - この2つは、契約のテストと `bun ui-check` が見つける
+    - この2つは、契約のテストと `bun run e2e` が見つける
 - 偽の `gh` の答えは、本物のアダプターに読ませて確かめる
   - 本物のアダプターを、偽の `gh` に向けて動かす
   - 答えの形がずれると、アダプターが断るので、テストが落ちる
   - テストは、次の2つのファイルにある
-    - `tools/ui-check/fakes.medium.test.ts`
-    - `tools/ui-check/fakes-contract.medium.test.ts`
+    - `tools/fakes/fakes.medium.test.ts`
+    - `tools/fakes/fakes-contract.medium.test.ts`
 - 偽の `claude` の引数は、本物の起動引数（`claudeArgs`）と突き合わせる
   - `claudeArgs` は `claude-runner.ts` が export する（`@public` を付ける）
   - 偽の `claude` が知る引数の名前は、`claudeArgs` が渡す名前と、過不足なく同じにする
-  - 本物が引数を足すと、`tools/ui-check/fake-claude-args.small.test.ts` が落ちる
+  - 本物が引数を足すと、`tools/fakes/fake-claude-args.small.test.ts` が落ちる
   - 偽の `claude` が読み間違えるときも、同じテストが落ちる
 - 偽の `claude` が出す行は、本物の読み手に通して確かめる
   - `system/init` と `rate_limit_event` と `result` は `parseStreamLine` に通す
   - 道具の呼び出しの行は `parseToolActivity` に通す
   - 作業ログの行は `parseWorkLogLine` に通す（`work-log-fixtures.small.test.ts`）
-  - テストは `tools/ui-check/fake-claude-stream.small.test.ts` にある
+  - テストは `tools/fakes/fake-claude-stream.small.test.ts` にある
 
 ## 文書の書き方
 
@@ -487,10 +488,8 @@ CI の job `check` は `bun ui-check` を流さないので、型とテストで
 
 ### 重い実行の順番待ち
 
-- 次の3つは、マシン全体で、同時に1つしか流れない
+- 次の2つは、マシン全体で、同時に1つしか流れない
   - `bun run test:parallel`
-  - `bun ui-check`
-    - `--compare` と `--path` などの撮影も含む
   - `bun run e2e`
 - 理由は、複数の worktree とセッションが、同時に流すと遅くなり、結果を信じられなくなるため
   - `bun run test:parallel` は、すべてのコアを使う
@@ -498,9 +497,8 @@ CI の job `check` は `bun ui-check` を流さないので、型とテストで
 - 流す前に、鍵を取る
   - 鍵を持つ実行が終わるまで、次の実行は自動で待つ
   - 待つ実行は、着いた順に始まる
-  - 入口は、次の3つである
+  - 入口は、次の2つである
     - `tools/coverage/run.ts`
-    - `tools/ui-check/main.ts`
     - `e2e/global-setup.ts`
   - 仕組みは `tools/run-queue/` にある
 - 鍵は、利用者ごとに1つで、リポジトリの外にある
@@ -528,9 +526,9 @@ CI の job `check` は `bun ui-check` を流さないので、型とテストで
   - 入口は、互いを呼ばない
   - 入口を起こすテストは、`AFK_FACTORY_SKIP_RUN_QUEUE` を渡して、本物の鍵に触れない
 - 置き場が使えないなど、順番待ちが働かないときは、警告を出して、待たずに進める
-  - 順番待ちの失敗で、テストと撮影を止めないため
-- `bun ui-check --serve` は、見本の流れが終わるまでだけ鍵を持つ
-  - URL を出して人が見ている間は、鍵を返している
+  - 順番待ちの失敗で、テストを止めないため
+- `bun preview` は、鍵を持たない
+  - 見本を起こしたままにするだけで、重くないため
 - 守らないもの
   - 軽い確認（`tsc`、`oxlint`、`knip` など）
   - パスを指した `bun test <パス>` と、`COVERAGE=off bun test <パス>`

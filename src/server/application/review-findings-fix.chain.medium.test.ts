@@ -40,11 +40,11 @@ import { systemClock } from "@/server/infrastructure/system-clock";
 // 偽の GitHub は、レビューを書いたときに決めた行のコメントの ID を持ち、返信とスレッドの解決の宛先は、その ID から決まる。
 // 外への通信、サーバー、エージェントのプロセスは使わない。
 //
-// tools/ui-check/flow.ts の、次の確かめを置き換える。
-// - waitForFindingAnswers: 行の指摘への返信がスレッドに書かれて解決され、PR 全体への指摘への返信が、答えの枠の行を持つ会話のコメントに書かれる。本文に引用の行がない
-// - followFixOfFindings のうち、指摘が元の項目の修正に渡って直されること
+// ここで確かめるのは、次のとおりである。
+// - 行の指摘への返信がスレッドに書かれて解決され、PR 全体への指摘への返信が、答えの枠の行を持つ会話のコメントに書かれる。本文に引用の行がない
+// - 指摘が元の項目の修正に渡って直されること
 // 別のテストが持つもの:
-// - 修正の後の再レビューの判断が `head_moved` になること(followFixOfFindings)は、start-fix-rereviews.medium.test.ts の "the head is not the commit the fix run pushed" が持つ
+// - 修正の後の再レビューの判断が `head_moved` になることは、start-fix-rereviews.medium.test.ts の "the head is not the commit the fix run pushed" が持つ
 // 各段の単独の振る舞いは、post-pull-request-reviews、hand-off-review-findings、post-github-replies の medium が持つ。
 
 const START = new Date("2026-12-11T09:00:00.000Z");
