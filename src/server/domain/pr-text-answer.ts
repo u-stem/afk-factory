@@ -24,8 +24,10 @@ function unfenced(lines: readonly string[]): readonly string[] {
   const first = lines.findIndex((line) => !isBlank(line));
   const last = lines.findLastIndex((line) => !isBlank(line));
   if (first === -1 || last <= first) return lines;
-  const opens = /^```[\w-]*$/.test(lines[first]?.trim() ?? "");
-  return opens && lines[last]?.trim() === "```"
+  // `slice` と `join` で、範囲内の1行を取る。`first` と `last` は、行の番号なので、行がなくなることはない。
+  const firstLine = lines.slice(first, first + 1).join("");
+  const lastLine = lines.slice(last, last + 1).join("");
+  return /^```[\w-]*$/.test(firstLine.trim()) && lastLine.trim() === "```"
     ? lines.slice(first + 1, last)
     : lines;
 }
