@@ -235,6 +235,23 @@ const CAPTURED_LOOP_FIRST = [
 ].join("\n");
 const CAPTURED_LOOP_LATER = CAPTURED_LOOP_FIRST.replace("runs = 1", "runs = 2");
 
+// サーバーが、ほかのサーバーが DB を使っていたために、終了コード 75 で終わった job。
+// 終了コードの書式は、実機で見た終了コード 1 の形(`last exit code = 1`)と同じである。
+const CAPTURED_EXITED_FOR_DATA = CAPTURED_LOOP_LATER.replace(
+  "last exit code = 1",
+  "last exit code = 75",
+);
+
+describe("parsePrint of a job that ended because another server used the database", () => {
+  test("reads the exit code 75 as a bare number", () => {
+    expect(parsePrint(CAPTURED_EXITED_FOR_DATA).lastExit).toBe("75");
+  });
+
+  test("reads it as a job that does not run", () => {
+    expect(parsePrint(CAPTURED_EXITED_FOR_DATA).running).toBe(false);
+  });
+});
+
 describe("parsePrint of what launchd printed on a real Mac", () => {
   test("reads a running job", () => {
     expect(parsePrint(CAPTURED_RUNNING)).toEqual({

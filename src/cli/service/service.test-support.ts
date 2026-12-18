@@ -1,3 +1,4 @@
+import type { DataLockState } from "@/cli/service/data-lock";
 import type { InstallFlags } from "@/cli/service/definition";
 import type {
   ServerAnswer,
@@ -239,6 +240,7 @@ export const FACTORY_IDLE: ServerAnswer = {
  * サーバーの答えは、サービスのポート(`serverPort`、既定は 23500)では、サービスが起こされる前は `server`、後は `afterStart` である。
  * 答えない(`none`)のが既定で、起こされた後の既定は、ファクトリーのサーバーの答えである。
  * ほかのポートの答えは、`otherServers` で決める。
+ * DB の鍵の状態は、`databaseLock` で決める。調べた DB の場所は、`locks` に残る。
  */
 export function fakeHost(
   options: {
@@ -260,6 +262,8 @@ export function fakeHost(
     readonly server?: ServerAnswer;
     readonly afterStart?: ServerAnswer;
     readonly otherServers?: Readonly<Record<number, ServerAnswer>>;
+    /** DB の鍵の状態。既定は、鍵を持つサーバーがいない。 */
+    readonly databaseLock?: DataLockState;
     /** 答えるのが遅いポート。答えが、実際の時計で、この時間(ミリ秒)かかる。 */
     readonly slowProbeMs?: number;
     readonly supported?: boolean;
@@ -299,6 +303,7 @@ export function fakeHost(
   });
   const probes: number[] = [];
   const holds: number[] = [];
+  const locks: string[] = [];
   const sleeps: number[] = [];
   let clock = 0;
   const serverPort = options.serverPort ?? 23500;
@@ -328,6 +333,10 @@ export function fakeHost(
       if (launchd.state.started) return options.afterStart ?? FACTORY_IDLE;
       return options.server ?? { kind: "none" };
     },
+    databaseLock: async (databasePath) => {
+      locks.push(databasePath);
+      return options.databaseLock ?? { kind: "free" };
+    },
     // 待った時間は、時計を進めるだけで、実際には待たない。ただし、1周だけ、本物の時計を回す。
     // 合図で終わった待ちは、数えない。
     sleep: async (ms, signal) => {
@@ -338,7 +347,17 @@ export function fakeHost(
     },
     now: () => clock,
   };
-  return { host, backend, launchd, memory, probes, holds, sleeps, events };
+  return {
+    host,
+    backend,
+    launchd,
+    memory,
+    probes,
+    holds,
+    locks,
+    sleeps,
+    events,
+  };
 }
 
 const LABEL = "afk-factory.server";

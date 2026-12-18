@@ -23,34 +23,55 @@ const PATH_OF_TOOLS = `${BIN}:/usr/bin:/bin`;
 const RUNNING = { loaded: true, running: true } as const;
 const CHANGED = { LANG: "C" } as const;
 
-// D1: ほかのファクトリーのサーバーが、同じデータを使っていないか。
-describe("another factory server", () => {
-  test("refuses to install on a new port while a hand-started server runs on 23500", async () => {
-    const run = runOperation(
-      "install",
-      { otherServers: { 23500: FACTORY_IDLE } },
-      { flags: { port: "23999" } },
-    );
+const DATABASE = `${HOME}/.local/share/afk-factory/afk-factory.db`;
+
+// ほかのサーバーが持つ鍵の、見本。
+const OTHER_HOLDER = {
+  pid: 777,
+  startedAt: "2026-12-18T01:02:03.000Z",
+  port: 23501,
+  checkout: "/Users/example/other-checkout",
+  tag: null,
+  commit: null,
+} as const;
+const HELD_BY_OTHER = { kind: "held", holder: OTHER_HOLDER } as const;
+
+// D1: ほかのサーバーが、同じ DB を使っていないか。
+describe("another server that holds the database", () => {
+  test("refuses to install", async () => {
+    const run = runOperation("install", { databaseLock: HELD_BY_OTHER });
     const error = await refusalOf(run.result);
 
-    expect(error.message).toBe(
-      "ポート 23500 で、ほかのサーバーが動いています。",
+    expect(error.message).toBe("ほかのサーバーがデータベースを使っています。");
+  });
+
+  test("names the database and the holder", async () => {
+    const run = runOperation("install", { databaseLock: HELD_BY_OTHER });
+    const error = await refusalOf(run.result);
+
+    expect(error.hint).toContain(
+      `データベース: ${DATABASE}\n使っているサーバー: pid 777、ポート 23501、チェックアウト /Users/example/other-checkout、開始 2026-12-18T01:02:03.000Z`,
     );
   });
 
   test("says to stop the other server first", async () => {
-    const run = runOperation("install", {
-      otherServers: { 23500: FACTORY_IDLE },
-    });
+    const run = runOperation("install", { databaseLock: HELD_BY_OTHER });
     const error = await refusalOf(run.result);
 
     expect(error.hint).toContain("先にそのサーバーを止めてください");
   });
 
-  test("changes nothing when it refuses", async () => {
+  test("says that the holder is not known when the holder file is missing", async () => {
     const run = runOperation("install", {
-      otherServers: { 23500: FACTORY_IDLE },
+      databaseLock: { kind: "held", holder: undefined },
     });
+    const error = await refusalOf(run.result);
+
+    expect(error.hint).toContain("使っているサーバー: 持ち主は分かりません");
+  });
+
+  test("changes nothing when it refuses", async () => {
+    const run = runOperation("install", { databaseLock: HELD_BY_OTHER });
     await refusalOf(run.result);
 
     expect([run.memory.log, run.launchd.calls]).toEqual([
@@ -59,103 +80,296 @@ describe("another factory server", () => {
     ]);
   });
 
-  test.each([23501, 23503, 23509])(
-    "refuses when a server runs on %d, a port of bun dev",
-    async (port) => {
-      const run = runOperation("install", {
-        otherServers: { [port]: FACTORY_IDLE },
+  test("refuses when the lock cannot be read", async () => {
+    const run = runOperation("install", { databaseLock: { kind: "unknown" } });
+    const error = await refusalOf(run.result);
+
+    expect(error.message).toContain("確かめられませんでした");
+  });
+
+  test.each(["start", "restart"] as const)(
+    "%s refuses while another server holds the database",
+    async (operation) => {
+      const run = runOperation(operation, {
+        texts: { [UNIT]: installedPlist() },
+        databaseLock: HELD_BY_OTHER,
       });
       const error = await refusalOf(run.result);
 
-      expect(error.message).toContain(`ポート ${port}`);
+      expect(error.message).toContain("データベースを使っています");
     },
   );
-
-  test("refuses when a server already runs on the port that was asked for", async () => {
-    const run = runOperation(
-      "install",
-      { otherServers: { 23999: FACTORY_IDLE } },
-      { flags: { port: "23999" } },
-    );
-    const error = await refusalOf(run.result);
-
-    expect(error.message).toContain("ポート 23999");
-  });
-
-  test("does not mind an answer from something that is clearly not the factory", async () => {
-    const run = runOperation("install", {
-      otherServers: { 23501: { kind: "unknown", reason: "not-factory" } },
-    });
-    await run.result;
-
-    expect(run.launchd.calls).toContain(`bootstrap gui/501 ${UNIT}`);
-  });
-
-  test("does not refuse because of its own running service", async () => {
-    const run = runOperation("install", {
-      launchd: RUNNING,
-      texts: { [UNIT]: installedPlist(CHANGED) },
-      server: FACTORY_IDLE,
-      portHeld: true,
-    });
-    await run.result;
-
-    expect(run.launchd.calls).toContain(`bootstrap gui/501 ${UNIT}`);
-  });
-
-  test("refuses when its own service runs on another port and a hand server runs on 23500", async () => {
-    const run = runOperation("install", {
-      launchd: RUNNING,
-      texts: { [UNIT]: installedPlist({ PORT: "23777" }) },
-      serverPort: 23777,
-      server: FACTORY_IDLE,
-      otherServers: { 23500: FACTORY_IDLE },
-    });
-    const error = await refusalOf(run.result);
-
-    expect(error.message).toContain("ポート 23500");
-  });
-
-  test("refuses to start while a hand-started server runs", async () => {
-    const run = runOperation("start", {
-      texts: { [UNIT]: installedPlist({ PORT: "23777" }) },
-      otherServers: { 23500: FACTORY_IDLE },
-    });
-    const error = await refusalOf(run.result);
-
-    expect(error.message).toContain("ポート 23500");
-  });
 
   test("starts nothing when it refuses to start", async () => {
     const run = runOperation("start", {
       texts: { [UNIT]: installedPlist() },
-      otherServers: { 23503: FACTORY_IDLE },
+      databaseLock: HELD_BY_OTHER,
     });
     await refusalOf(run.result);
 
     expect(run.launchd.calls).toEqual([`print ${TARGET}`]);
   });
 
-  test("refuses to restart a stopped service while a hand-started server runs", async () => {
-    const run = runOperation("restart", {
-      texts: { [UNIT]: installedPlist() },
-      otherServers: { 23502: FACTORY_IDLE },
-    });
-    const error = await refusalOf(run.result);
-
-    expect(error.message).toContain("ポート 23502");
-  });
-
-  test("does not mind another server when the service only has to be stopped", async () => {
+  test("does not mind it when the service only has to be stopped", async () => {
     const run = runOperation("stop", {
       texts: { [UNIT]: installedPlist() },
       launchd: RUNNING,
       server: FACTORY_IDLE,
-      otherServers: { 23503: FACTORY_IDLE },
+      databaseLock: HELD_BY_OTHER,
     });
     await run.result;
 
     expect(run.launchd.calls).toContain(`disable ${TARGET}`);
+  });
+
+  test("does not mind a factory server on another port that uses another database", async () => {
+    const run = runOperation("install", {
+      otherServers: { 23501: FACTORY_IDLE },
+    });
+    await run.result;
+
+    expect(run.launchd.calls).toContain(`bootstrap gui/501 ${UNIT}`);
+  });
+});
+
+// D1b: サービス自身が持つ鍵は、断らない。
+describe("the lock that the service holds itself", () => {
+  const OWN = { loaded: true, running: true, pid: 4242 } as const;
+  const HELD_BY_SERVICE = {
+    kind: "held",
+    holder: { ...OTHER_HOLDER, pid: 4242 },
+  } as const;
+
+  test("does not refuse an install that reloads the running service", async () => {
+    const run = runOperation("install", {
+      launchd: OWN,
+      texts: { [UNIT]: installedPlist(CHANGED) },
+      server: FACTORY_IDLE,
+      portHeld: true,
+      databaseLock: HELD_BY_SERVICE,
+    });
+    await run.result;
+
+    expect(run.launchd.calls).toContain(`bootstrap gui/501 ${UNIT}`);
+  });
+
+  test("does not refuse a restart of the running service", async () => {
+    const run = runOperation("restart", {
+      launchd: OWN,
+      texts: { [UNIT]: installedPlist() },
+      server: FACTORY_IDLE,
+      databaseLock: HELD_BY_SERVICE,
+    });
+    await run.result;
+
+    expect(run.launchd.calls).toContain(`bootstrap gui/501 ${UNIT}`);
+  });
+
+  test("refuses when the running service is not the holder", async () => {
+    const run = runOperation("restart", {
+      launchd: OWN,
+      texts: { [UNIT]: installedPlist() },
+      server: FACTORY_IDLE,
+      databaseLock: HELD_BY_OTHER,
+    });
+    const error = await refusalOf(run.result);
+
+    expect(error.message).toContain("データベースを使っています");
+  });
+
+  test("does not refuse when the holder of a running service is not known", async () => {
+    const run = runOperation("restart", {
+      launchd: OWN,
+      texts: { [UNIT]: installedPlist() },
+      server: FACTORY_IDLE,
+      databaseLock: { kind: "held", holder: undefined },
+    });
+    await run.result;
+
+    expect(run.launchd.calls).toContain(`bootstrap gui/501 ${UNIT}`);
+  });
+
+  test("does not refuse when the pid of the running service is not known", async () => {
+    const run = runOperation("restart", {
+      launchd: { loaded: true, unreadable: true },
+      texts: { [UNIT]: installedPlist() },
+      server: FACTORY_IDLE,
+      databaseLock: HELD_BY_OTHER,
+    });
+    await run.result;
+
+    expect(run.launchd.calls).toContain(`bootstrap gui/501 ${UNIT}`);
+  });
+
+  test("refuses a move to another database that an unknown process holds", async () => {
+    const run = runOperation(
+      "install",
+      {
+        launchd: OWN,
+        texts: {
+          [UNIT]: installedPlist({
+            DATABASE_PATH: "/Users/example/trial/a.db",
+            AFK_FACTORY_DATA_DIR: "/Users/example/trial/d",
+          }),
+        },
+        server: FACTORY_IDLE,
+        databaseLock: { kind: "held", holder: undefined },
+      },
+      {
+        flags: {
+          database: "/Users/example/trial/b.db",
+          dataDir: "/Users/example/trial/d",
+        },
+      },
+    );
+    const error = await refusalOf(run.result);
+
+    expect(error.message).toContain("データベースを使っています");
+  });
+
+  test("writes nothing when it refuses a move to another database", async () => {
+    const run = runOperation(
+      "install",
+      {
+        launchd: OWN,
+        texts: {
+          [UNIT]: installedPlist({
+            DATABASE_PATH: "/Users/example/trial/a.db",
+            AFK_FACTORY_DATA_DIR: "/Users/example/trial/d",
+          }),
+        },
+        server: FACTORY_IDLE,
+        databaseLock: { kind: "held", holder: undefined },
+      },
+      {
+        flags: {
+          database: "/Users/example/trial/b.db",
+          dataDir: "/Users/example/trial/d",
+        },
+      },
+    );
+    await refusalOf(run.result);
+
+    expect([run.memory.log, run.launchd.calls]).toEqual([
+      [],
+      [`print ${TARGET}`],
+    ]);
+  });
+
+  test("does not refuse a reinstall on the same database that an unknown holder holds", async () => {
+    const run = runOperation(
+      "install",
+      {
+        launchd: OWN,
+        texts: {
+          [UNIT]: installedPlist({
+            DATABASE_PATH: "/Users/example/trial/a.db",
+            AFK_FACTORY_DATA_DIR: "/Users/example/trial/d",
+          }),
+        },
+        server: FACTORY_IDLE,
+        databaseLock: { kind: "held", holder: undefined },
+      },
+      {
+        flags: {
+          database: "/Users/example/trial/a.db",
+          dataDir: "/Users/example/trial/d",
+          port: "23999",
+        },
+      },
+    );
+    await run.result;
+
+    expect(run.launchd.calls).toContain(`bootstrap gui/501 ${UNIT}`);
+  });
+
+  test("refuses when the service is loaded but not running and another server holds it", async () => {
+    const run = runOperation("restart", {
+      launchd: { loaded: true, running: false },
+      texts: { [UNIT]: installedPlist() },
+      databaseLock: HELD_BY_SERVICE,
+    });
+    const error = await refusalOf(run.result);
+
+    expect(error.message).toContain("データベースを使っています");
+  });
+});
+
+// D1c: 調べる DB は、サービスの定義が使う DB である。
+describe("the database that is checked", () => {
+  test("is the usual database of the production mode", async () => {
+    const run = runOperation("install");
+    await run.result;
+
+    expect(run.locks).toEqual([DATABASE]);
+  });
+
+  test("is the one that --database names", async () => {
+    const run = runOperation(
+      "install",
+      {},
+      {
+        flags: {
+          database: "/Users/example/trial/a.db",
+          dataDir: "/Users/example/trial/d",
+        },
+      },
+    );
+    await run.result;
+
+    expect(run.locks).toEqual(["/Users/example/trial/a.db"]);
+  });
+
+  test("is the one the installed definition names, for start", async () => {
+    const run = runOperation("start", {
+      texts: {
+        [UNIT]: installedPlist({
+          DATABASE_PATH: "/Users/example/trial/a.db",
+          AFK_FACTORY_DATA_DIR: "/Users/example/trial/d",
+        }),
+      },
+    });
+    await run.result;
+
+    expect(run.locks).toEqual(["/Users/example/trial/a.db"]);
+  });
+
+  test("is read against the checkout of the definition when it is relative", async () => {
+    const run = runOperation("restart", {
+      texts: {
+        [UNIT]: installedPlist(
+          { DATABASE_PATH: "data/a.db", AFK_FACTORY_DATA_DIR: "data" },
+          "/Users/example/other-checkout",
+        ),
+      },
+    });
+    await run.result;
+
+    expect(run.locks).toEqual(["/Users/example/other-checkout/data/a.db"]);
+  });
+
+  test("is not looked at when nothing changes", async () => {
+    const first = runOperation("install");
+    await first.result;
+    const run = runOperation("install", {
+      launchd: { loaded: true, running: true },
+      texts: { [UNIT]: first.memory.texts.get(UNIT) ?? "" },
+      server: FACTORY_IDLE,
+    });
+    await run.result;
+
+    expect(run.locks).toEqual([]);
+  });
+
+  test("is not looked at for stop and uninstall", async () => {
+    const run = runOperation("stop", {
+      texts: { [UNIT]: installedPlist() },
+      launchd: RUNNING,
+      server: FACTORY_IDLE,
+    });
+    await run.result;
+
+    expect(run.locks).toEqual([]);
   });
 });
 
@@ -1136,79 +1350,45 @@ describe("status with odd definitions and odd failures", () => {
   });
 });
 
-// 答えが分からないポートも、はっきり分かるポートも、同じ規則で扱う。
-describe("another server whose answer is not clear", () => {
-  test("refuses when a port does not answer in time", async () => {
+// ポートの範囲は、もう調べない。調べるのは、これから使うポートが、使われていないかだけである。
+describe("the ports of other servers", () => {
+  test("asks no port of the old range before it starts the service", async () => {
+    const run = runOperation("install", {
+      otherServers: { 23501: FACTORY_IDLE, 23507: FACTORY_IDLE },
+    });
+    await run.result;
+
+    expect(run.probes.filter((port) => port !== 23500)).toEqual([]);
+  });
+
+  test("does not refuse when a port of bun dev does not answer in time", async () => {
     const run = runOperation("install", {
       otherServers: { 23503: { kind: "unknown", reason: "timeout" } },
     });
+    await run.result;
+
+    expect(run.launchd.calls).toContain(`bootstrap gui/501 ${UNIT}`);
+  });
+
+  test("says nothing about checking for other servers", async () => {
+    const run = runOperation("install", { slowProbeMs: 40 });
+    await run.result;
+
+    expect(run.notes.some((line) => line.includes("確かめています"))).toBe(
+      false,
+    );
+  });
+
+  test("still refuses a port that another process holds", async () => {
+    const run = runOperation("install", { portHeld: true });
     const error = await refusalOf(run.result);
 
     expect(error.message).toBe(
-      "ポート 23503 のサーバーが、時間内に答えませんでした。ほかのファクトリーのサーバーかどうか、分かりません。",
+      "ポート 23500 を、ほかのプロセスが使っています。",
     );
   });
 
-  test("refuses when a port answers with a server error", async () => {
-    const run = runOperation("install", {
-      otherServers: { 23505: { kind: "unknown", reason: "error" } },
-    });
-    const error = await refusalOf(run.result);
-
-    expect(error.message).toContain(
-      "ポート 23505 のサーバーが、エラーで答えました",
-    );
-  });
-
-  test("advises to wait or to stop that server", async () => {
-    const run = runOperation("install", {
-      otherServers: { 23503: { kind: "unknown", reason: "timeout" } },
-    });
-    const error = await refusalOf(run.result);
-
-    expect(error.hint).toBe(
-      "少し待って、もう一度実行してください。\nファクトリーのサーバーなら、先にそのサーバーを止めてください。",
-    );
-  });
-
-  test("changes nothing when it refuses", async () => {
-    const run = runOperation("install", {
-      otherServers: { 23503: { kind: "unknown", reason: "timeout" } },
-    });
-    await refusalOf(run.result);
-
-    expect([run.memory.log, run.launchd.calls]).toEqual([
-      [],
-      [`print ${TARGET}`],
-    ]);
-  });
-
-  test("prefers to name a factory server when another port is silent", async () => {
-    const run = runOperation("install", {
-      otherServers: {
-        23501: { kind: "unknown", reason: "timeout" },
-        23507: FACTORY_IDLE,
-      },
-    });
-    const error = await refusalOf(run.result);
-
-    expect(error.message).toContain("ポート 23507 で、ほかのサーバー");
-  });
-
-  test.each(["start", "restart"] as const)(
-    "%s refuses on a silent port too",
-    async (operation) => {
-      const run = runOperation(operation, {
-        texts: { [UNIT]: installedPlist() },
-        otherServers: { 23502: { kind: "unknown", reason: "error" } },
-      });
-      const error = await refusalOf(run.result);
-
-      expect(error.message).toContain("ポート 23502");
-    },
-  );
-
-  test("goes on when the silent port is the one of its own running service", async () => {
+  test("goes on when the port is the one of its own running service", async () => {
     const run = runOperation("install", {
       launchd: RUNNING,
       texts: { [UNIT]: installedPlist(CHANGED) },
@@ -1218,60 +1398,6 @@ describe("another server whose answer is not clear", () => {
     await run.result;
 
     expect(run.launchd.calls).toContain(`bootstrap gui/501 ${UNIT}`);
-  });
-});
-
-// 同時に問い合わせる。
-describe("the check for other servers runs all at once", () => {
-  test("asks every port even when the first one is a factory server", async () => {
-    const run = runOperation("install", {
-      otherServers: { 23500: FACTORY_IDLE },
-    });
-    await refusalOf(run.result);
-
-    expect([...run.probes].sort((a, b) => a - b)).toEqual([
-      23500, 23501, 23502, 23503, 23504, 23505, 23506, 23507, 23508, 23509,
-    ]);
-  });
-
-  test("asks the target port as well", async () => {
-    const run = runOperation(
-      "install",
-      { otherServers: { 23999: FACTORY_IDLE } },
-      { flags: { port: "23999" } },
-    );
-    await refusalOf(run.result);
-
-    expect(run.probes).toContain(23999);
-  });
-
-  test("waits about once, not once per port", async () => {
-    const started = Date.now();
-    const run = runOperation("install", {
-      slowProbeMs: 40,
-      otherServers: { 23509: FACTORY_IDLE },
-    });
-    await refusalOf(run.result);
-
-    expect(Date.now() - started).toBeLessThan(300);
-  });
-
-  test("says that it is checking when the answers are slow", async () => {
-    const run = runOperation("install", { slowProbeMs: 40 });
-    await run.result;
-
-    expect(run.notes).toContain(
-      "ほかのサーバーが動いていないかを、確かめています。",
-    );
-  });
-
-  test("says nothing about checking when the answers are quick", async () => {
-    const run = runOperation("install");
-    await run.result;
-
-    expect(run.notes.some((line) => line.includes("確かめています"))).toBe(
-      false,
-    );
   });
 });
 
@@ -1452,7 +1578,7 @@ describe("installing from another checkout", () => {
   test("does not say it when it refuses first", async () => {
     const run = runOperation("install", {
       texts: { [UNIT]: installedPlist({}, OLD) },
-      otherServers: { 23500: FACTORY_IDLE },
+      databaseLock: HELD_BY_OTHER,
     });
     await refusalOf(run.result);
 
@@ -1507,5 +1633,197 @@ describe("a crash loop as launchd shows it", () => {
     });
 
     expect(await serviceStatus(host)).toMatchObject({ runs: 2, lastExit: "1" });
+  });
+});
+
+// 最後の終了が、ほかのサーバーがデータを使っていた終了コードのとき。
+describe("status when another server holds the database", () => {
+  const EXITED_FOR_DATA = {
+    loaded: true,
+    running: false,
+    lastExit: "75",
+    runs: 3,
+  } as const;
+
+  async function problemsOf(options: Parameters<typeof fakeHost>[0]) {
+    const { host } = fakeHost(options);
+    return (await serviceStatus(host)).problems;
+  }
+
+  test("names the holder instead of the generic note about failing starts", async () => {
+    expect(
+      await problemsOf({
+        texts: { [UNIT]: installedPlist() },
+        launchd: EXITED_FOR_DATA,
+        databaseLock: HELD_BY_OTHER,
+      }),
+    ).toEqual([
+      "ほかのサーバーがデータベースを使っています（pid 777、ポート 23501、チェックアウト /Users/example/other-checkout、開始 2026-12-18T01:02:03.000Z）。サービスはそれを見つけて終了しました。そのサーバーを止めると、launchd が起こし直します。",
+    ]);
+  });
+
+  test("says so even when the holder is not known", async () => {
+    expect(
+      (
+        await problemsOf({
+          texts: { [UNIT]: installedPlist() },
+          launchd: EXITED_FOR_DATA,
+          databaseLock: { kind: "held", holder: undefined },
+        })
+      ).join("\n"),
+    ).toContain("持ち主は分かりません");
+  });
+
+  test("says that the database is not used any more when the holder is gone", async () => {
+    expect(
+      await problemsOf({
+        texts: { [UNIT]: installedPlist() },
+        launchd: EXITED_FOR_DATA,
+      }),
+    ).toEqual([
+      "前の起動は、ほかのサーバーがデータベースを使っていたため終了しました。今は使われていません。launchd が起こし直します。",
+    ]);
+  });
+
+  test("keeps the generic note for another exit code", async () => {
+    expect(
+      (
+        await problemsOf({
+          texts: { [UNIT]: installedPlist() },
+          launchd: { ...EXITED_FOR_DATA, lastExit: "1" },
+          databaseLock: HELD_BY_OTHER,
+        })
+      ).join("\n"),
+    ).toContain("起動に失敗し続けているかもしれません");
+  });
+
+  test("says that it could not check when the lock file cannot be read", async () => {
+    expect(
+      await problemsOf({
+        texts: { [UNIT]: installedPlist() },
+        launchd: EXITED_FOR_DATA,
+        databaseLock: { kind: "unknown" },
+      }),
+    ).toEqual([
+      `前の起動は、ほかのサーバーがデータベースを使っていたため終了しました。今も使われているかは、確かめられませんでした。鍵のファイルを読めません: ${DATABASE}.lock`,
+    ]);
+  });
+
+  test("does not say that the database is free when it could not check", async () => {
+    expect(
+      (
+        await problemsOf({
+          texts: { [UNIT]: installedPlist() },
+          launchd: EXITED_FOR_DATA,
+          databaseLock: { kind: "unknown" },
+        })
+      ).join("\n"),
+    ).not.toContain("今は使われていません");
+  });
+
+  test("shows an unreadable lock file of a service that stopped for another reason", async () => {
+    expect(
+      (
+        await problemsOf({
+          texts: { [UNIT]: installedPlist() },
+          launchd: { ...EXITED_FOR_DATA, lastExit: "1" },
+          databaseLock: { kind: "unknown" },
+        })
+      ).join("\n"),
+    ).toContain(`データベースの鍵のファイルを読めません: ${DATABASE}.lock`);
+  });
+
+  test("shows an unreadable lock file of a running service", async () => {
+    expect(
+      (
+        await problemsOf({
+          texts: { [UNIT]: installedPlist() },
+          launchd: { loaded: true, running: true, pid: 4242 },
+          server: FACTORY_IDLE,
+          databaseLock: { kind: "unknown" },
+        })
+      ).join("\n"),
+    ).toContain("鍵のファイルを読めません");
+  });
+
+  test("shows the last exit code of the job", async () => {
+    const { host } = fakeHost({
+      texts: { [UNIT]: installedPlist() },
+      launchd: EXITED_FOR_DATA,
+      databaseLock: HELD_BY_OTHER,
+    });
+
+    expect(statusLines(await serviceStatus(host)).join("\n")).toContain(
+      "終了コード 75",
+    );
+  });
+});
+
+// 動いているサービスが、鍵の持ち主でないとき。
+describe("status when the holder of the lock is not the running service", () => {
+  const RUNNING_AS_4242 = { loaded: true, running: true, pid: 4242 } as const;
+
+  async function problemsOf(options: Parameters<typeof fakeHost>[0]) {
+    const { host } = fakeHost({
+      texts: { [UNIT]: installedPlist() },
+      server: FACTORY_IDLE,
+      ...options,
+    });
+    return (await serviceStatus(host)).problems.join("\n");
+  }
+
+  test("says who holds the database", async () => {
+    expect(
+      await problemsOf({
+        launchd: RUNNING_AS_4242,
+        databaseLock: HELD_BY_OTHER,
+      }),
+    ).toContain(
+      "データベースを使っているのは、このサービス（pid 4242）ではなく、別のサーバーです（pid 777、",
+    );
+  });
+
+  test("is quiet when the service holds it", async () => {
+    expect(
+      await problemsOf({
+        launchd: RUNNING_AS_4242,
+        databaseLock: {
+          kind: "held",
+          holder: { ...OTHER_HOLDER, pid: 4242 },
+        },
+      }),
+    ).toBe("");
+  });
+
+  test("is quiet when the holder is not known", async () => {
+    expect(
+      await problemsOf({
+        launchd: RUNNING_AS_4242,
+        databaseLock: { kind: "held", holder: undefined },
+      }),
+    ).toBe("");
+  });
+
+  test("is quiet when nobody holds the lock", async () => {
+    expect(await problemsOf({ launchd: RUNNING_AS_4242 })).toBe("");
+  });
+
+  test("is quiet when the pid of the running service is not known", async () => {
+    expect(
+      await problemsOf({
+        launchd: { loaded: true, running: true, pid: 0 },
+        databaseLock: HELD_BY_OTHER,
+      }),
+    ).toBe("");
+  });
+
+  test("does not look at the lock when the service does not run", async () => {
+    const { host, locks } = fakeHost({
+      texts: { [UNIT]: installedPlist() },
+      databaseLock: HELD_BY_OTHER,
+    });
+    await serviceStatus(host);
+
+    expect(locks).toEqual([]);
   });
 });

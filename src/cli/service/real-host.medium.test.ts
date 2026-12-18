@@ -105,6 +105,14 @@ describe("createServiceHost", () => {
     });
   });
 
+  test("looks at the lock of a database that no server ever used", async () => {
+    const { host, home } = await setup();
+
+    expect(await host.databaseLock(join(home, "afk-factory.db"))).toEqual({
+      kind: "free",
+    });
+  });
+
   test("falls back to the launchctl of the system when no path is given", async () => {
     const home = await mkdtemp(join(tmpdir(), "afkctl-home-"));
     folders.push(home);

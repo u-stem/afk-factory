@@ -3,27 +3,21 @@
  *
  * DB のファイルと `-wal`、`-shm` を消し、マイグレーションを当て直した空の DB を作る。
  * リポジトリの `data/` の外のファイルと、本番モードでは何もせずに失敗する。
+ * サーバーが DB を使っている間も、何もせずに失敗する。
  */
 
-import { rmSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 
-import { resolveDatabasePath } from "@/server/infrastructure/db/database-path";
-import { openDatabase } from "@/server/infrastructure/db/open-database";
-import { resetRefusalOnDisk } from "@/server/infrastructure/db/reset-target";
+import { resetDatabase } from "./reset-database";
 
-const REPO_ROOT = join(import.meta.dir, "..", "..");
-
-const path = resolveDatabasePath(process.env, REPO_ROOT, homedir());
-const reason = resetRefusalOnDisk(process.env, REPO_ROOT, path);
-if (reason !== undefined) {
-  console.error(reason);
+const result = resetDatabase({
+  env: process.env,
+  repositoryRoot: join(import.meta.dir, "..", ".."),
+  homeDirectory: homedir(),
+});
+if (!result.ok) {
+  console.error(result.message);
   process.exit(1);
 }
-
-for (const file of [path, `${path}-wal`, `${path}-shm`]) {
-  rmSync(file, { force: true });
-}
-openDatabase(path, { backup: false }).$client.close();
-console.log(`Recreated the development database at ${path}`);
+console.log(`Recreated the development database at ${result.path}`);

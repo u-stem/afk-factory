@@ -2,7 +2,6 @@ import { describe, expect, test } from "bun:test";
 
 import {
   DEFAULT_PORT,
-  FACTORY_PORTS,
   locationsOf,
   parsePort,
   planEnvironment,
@@ -364,15 +363,5 @@ describe("locationsOf", () => {
 describe("SERVER_ENTRY", () => {
   test("is the file that bun start runs", () => {
     expect(SERVER_ENTRY).toBe("src/server/main.ts");
-  });
-});
-
-describe("FACTORY_PORTS", () => {
-  test("is the reserved range, 23500 to 23509", () => {
-    expect([
-      FACTORY_PORTS[0],
-      FACTORY_PORTS.at(-1),
-      FACTORY_PORTS.length,
-    ]).toEqual([23500, 23509, 10]);
   });
 });

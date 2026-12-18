@@ -605,15 +605,15 @@ describe("installService when it is already installed", () => {
     expect(error.message).toContain("実行が進行中です");
   });
 
-  test("treats an answer on the port of a stopped service as another server", async () => {
+  test("treats a port that another process holds as taken, even when the service is stopped", async () => {
     const run = install({
       launchd: { loaded: true, running: false },
       texts: { [UNIT]: plist({ LANG: "C" }) },
-      server: { kind: "unknown", reason: "timeout" },
+      portHeld: true,
     });
     const error = await failureOf(run.result);
 
-    expect(error.message).toContain("ポート 23500 のサーバーが");
+    expect(error.message).toContain("ポート 23500 を、ほかのプロセス");
   });
 
   test("is not stopped by a plist that it cannot read", async () => {
