@@ -123,7 +123,10 @@ jobs:
           # gh release create の --target は、タグがまだないときの、新しいタグの置き場所である。
           # タグがすでにあれば、無視される。そのため、先にタグの指すコミットを確かめ、このコミットでなければ失敗する。
           # タグだけがあって、リリースがない場合も、この確かめを通る。
-          if found=$(gh api "repos/$GH_REPO/commits/$TAG" --jq .sha 2>&1); then
+          # タグの参照を、名前の完全な一致で読む。ないときは HTTP 404 が返る。
+          # コミットを読む入口(commits/<名前>)は、ないときに HTTP 422 を返すので使わない。
+          # 人が注釈つきのタグを付けていれば、タグのオブジェクトの ID が返り、ここで食い違って失敗する。
+          if found=$(gh api "repos/$GH_REPO/git/ref/tags/$TAG" --jq .object.sha 2>&1); then
             if [[ $found != "$SHA" ]]; then
               echo "The tag $TAG points at $found, not at $SHA." >&2
               exit 1
