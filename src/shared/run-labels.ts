@@ -583,7 +583,7 @@ const FIX_ROUND_KINDS: ReadonlySet<FailureKind | null> = new Set([
  * @param stop 直しの上限と、直しを始めなかったか。
  * @returns 理由の文に続ける文(「。」から始まる)。足さないときは空の文字列。
  */
-export function fixStopText(
+function fixStopText(
   run: Pick<WorkItemRunSummary, "failureKind" | "fixCount">,
   stop: FixStopField,
 ): string {
