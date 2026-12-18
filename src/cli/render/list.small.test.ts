@@ -75,6 +75,7 @@ describe("renderUnfinished", () => {
             activeMs: 0,
             pausedMs: 0,
             resumesAt: null,
+            resumesAfterStop: false,
             originRunId: null,
           },
         }),

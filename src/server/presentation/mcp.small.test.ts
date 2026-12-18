@@ -63,6 +63,7 @@ const SUMMARY: ListedWorkItem = {
   postMergeProblem: null,
   inputState: null,
   findingFixWait: null,
+  resumesAfterStop: false,
 };
 
 const DETAIL: WorkItemDetail = {
@@ -164,6 +165,7 @@ const FAILED_RUN: ListedRun = {
   targetSha: null,
   conflictHeadSha: null,
   prClosed: false,
+  resumesAfterStop: false,
   noCommitEnding: null,
   inputRequest: null,
   continuesInputRequest: null,
@@ -2033,6 +2035,7 @@ describe("tools/call: results", () => {
           resumeRequested: false,
           pausedMs: 0,
           resumesAt: null,
+          resumesAfterStop: false,
           changeSummary: null,
           risk: null,
           prePrReviews: [],
@@ -2784,6 +2787,23 @@ describe("tools/call: results", () => {
           resumesAt: "2026-12-04T14:00:00.000Z",
         },
       ],
+    });
+  });
+
+  test("returns that the factory resumes a stopped run by itself", async () => {
+    const paused: ListedRun = {
+      ...FAILED_RUN,
+      result: "paused",
+      pauseReason: "factory_stopped",
+      pausedAt: STARTED_AT,
+      resumesAfterStop: true,
+    };
+    const { useCases } = fakeUseCases({ listRuns: () => [paused] });
+
+    const result = await callTool(useCases, "get_work_item", { id: ID });
+
+    expect(result.structuredContent).toMatchObject({
+      runs: [{ pauseReason: "factory_stopped", resumesAfterStop: true }],
     });
   });
 

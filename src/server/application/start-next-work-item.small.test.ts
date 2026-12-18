@@ -21,6 +21,7 @@ import type {
 import type {
   InReviewRun,
   NewRun,
+  PausedRun,
   Run,
   RunChanges,
 } from "@/server/application/ports/run-repository";
@@ -50,6 +51,7 @@ import {
 } from "@/server/domain/factory-settings";
 import type { InputRequest } from "@/server/domain/input-request";
 import type { GithubRepository } from "@/server/domain/repository-access";
+import { MAX_AUTO_RESUMES_AFTER_STOP } from "@/server/domain/run";
 import type { StartBlockReason } from "@/server/domain/start-blocker";
 import { UNKNOWN_RESET_WAIT_MS } from "@/server/domain/usage-limit";
 import type {
@@ -266,7 +268,7 @@ type Options = {
   addRun?: () => void;
   runWorkItem?: () => Promise<void>;
   /** 一時停止の実行。 */
-  paused?: readonly Run[];
+  paused?: readonly PausedRun[];
   /** ブランチの空きを確かめた後に返す、一時停止の実行。確かめの途中で「再開」を押されたとき。 */
   pausedAfterBranchCheck?: readonly Run[];
   /** claude のログインを確かめた後に返す、一時停止の実行。確かめの await の間に、中止して元に戻されたとき。 */
@@ -2064,6 +2066,155 @@ describe("usage-limit pauses", () => {
     });
 
     expect(await world.startNext()).toEqual({ idle: "auto_run_off" });
+  });
+});
+
+// ファクトリーが止まって一時停止にした実行。「再開」は押されていない。再開した回数を指せる。
+function stoppedRun(
+  autoResumes: number,
+  overrides: Partial<Run> = {},
+): PausedRun {
+  return {
+    ...PAUSED,
+    pauseReason: "factory_stopped",
+    resumeRequestedAt: null,
+    autoResumes,
+    ...overrides,
+  };
+}
+
+describe("pauses by a stopped factory", () => {
+  test("resumes the run by itself when auto run is on", async () => {
+    const world = setUp({ ...WITH_PAUSED, paused: [stoppedRun(0)] });
+
+    expect(await world.startNext()).toEqual({ started: "item-p" });
+  });
+
+  test("records the resume as a factory change with its own reason", async () => {
+    const world = setUp({ ...WITH_PAUSED, paused: [stoppedRun(0)] });
+
+    await world.startNext();
+
+    expect(world.changes[0]).toMatchObject({
+      actor: "factory",
+      reason: "factory_stopped_resume",
+      runId: "run-p",
+    });
+  });
+
+  test("starts the resumed run", async () => {
+    const world = setUp({ ...WITH_PAUSED, paused: [stoppedRun(0)] });
+
+    await world.startNext();
+
+    expect(world.started).toEqual(["run-p"]);
+  });
+
+  test("resumes a run that was paused while it prepared, like a requested resume", async () => {
+    const world = setUp({
+      ...WITH_PAUSED,
+      paused: [stoppedRun(0, { phase: "preparing" })],
+    });
+
+    await world.startNext();
+
+    expect(world.started).toEqual(["run-p"]);
+  });
+
+  test("resumes the run one resume short of the limit", async () => {
+    const world = setUp({
+      ...WITH_PAUSED,
+      paused: [stoppedRun(MAX_AUTO_RESUMES_AFTER_STOP - 1)],
+    });
+
+    expect(await world.startNext()).toEqual({ started: "item-p" });
+  });
+
+  test("leaves the run once the factory resumed it as often as allowed", async () => {
+    const world = setUp({
+      ...WITH_PAUSED,
+      paused: [stoppedRun(MAX_AUTO_RESUMES_AFTER_STOP)],
+    });
+
+    await world.startNext();
+
+    expect(world.statuses).not.toContainEqual(["item-p", "paused", "running"]);
+  });
+
+  test("starts the next todo item instead of a run that used up its resumes", async () => {
+    const world = setUp({
+      ...WITH_PAUSED,
+      paused: [stoppedRun(MAX_AUTO_RESUMES_AFTER_STOP)],
+    });
+
+    expect(await world.startNext()).toEqual({ started: "item-a" });
+  });
+
+  test("leaves the run while auto run is off", async () => {
+    const world = setUp({
+      ...WITH_PAUSED,
+      paused: [stoppedRun(0)],
+      settings: { autoRun: false },
+    });
+
+    expect(await world.startNext()).toEqual({ idle: "auto_run_off" });
+  });
+
+  test("waits while another run holds the slot", async () => {
+    const world = setUp({
+      ...WITH_PAUSED,
+      paused: [stoppedRun(0)],
+      running: RUNNING,
+    });
+
+    expect(await world.startNext()).toEqual({ idle: "busy" });
+  });
+
+  test("does not touch a run that is still running", async () => {
+    const world = setUp({
+      candidates: [ITEM_A],
+      running: { ...RUNNING, pauseReason: "factory_stopped" },
+    });
+
+    await world.startNext();
+
+    expect(world.statuses).toEqual([]);
+  });
+
+  test("resumes a run that a person asked to resume before a stopped one", async () => {
+    const world = setUp({
+      candidates: [
+        ITEM_A,
+        PAUSED_ITEM,
+        candidate("item-q", 10, { status: "paused" }),
+      ],
+      paused: [
+        stoppedRun(0, {
+          id: "run-q",
+          workItemId: "item-q",
+          pausedAt: new Date(1),
+        }),
+        PAUSED,
+      ],
+    });
+
+    expect(await world.startNext()).toEqual({ started: "item-p" });
+  });
+
+  test("records a requested resume as a human change that uses no automatic resume", async () => {
+    const world = setUp({
+      ...WITH_PAUSED,
+      paused: [
+        stoppedRun(MAX_AUTO_RESUMES_AFTER_STOP, { resumeRequestedAt: NOW }),
+      ],
+    });
+
+    await world.startNext();
+
+    expect(world.changes[0]).toMatchObject({
+      actor: "human",
+      reason: "resume",
+    });
   });
 });
 

@@ -1,4 +1,5 @@
 import type { FindingFixProgress } from "@/server/application/finding-fix-progress";
+import type { ResumingAfterStop } from "@/server/application/paused-runs";
 import { listPendingChangeItems } from "@/server/application/pending-issue-changes";
 import type { ChangeRequestRepository } from "@/server/application/ports/change-request-repository";
 import type { Clock } from "@/server/application/ports/clock";
@@ -55,6 +56,11 @@ export type ListedWorkItem = WorkItemSummary & {
    * 待っている間は、人の出番ではない。一覧が、項目を置くタブと区切りと、2行目の文を決めるのに使う。
    */
   readonly findingFixWait: FindingFixWait | null;
+  /**
+   * 一時停止の項目の最後の実行を、ファクトリーが止まった後に、ファクトリーが自分で再開するか。
+   * 真のとき、一覧の行と詳細は、利用者に再開を求めず、自動で再開すると伝える(`resumesAfterStop`)。
+   */
+  readonly resumesAfterStop: boolean;
 };
 
 // 入力待ちの項目の、開いた止まりの状態。答えた後の止まりを先に見る。
@@ -94,6 +100,7 @@ export type ListWorkItems = () => WorkItemList;
  *   指摘の修正の読みは、確認待ちのレビューの項目が、修正を待っているかを足すのに使う。
  *   元の Issue の変化は、確認済みにしていない変化がある項目を、1回の読みで決めるのに使う。
  *   マージの後の問題は、CI を待つ項目から、知らせる問題がある項目を、1回の読みで決めるのに使う。
+ *   止まった後の再開は、ファクトリーが自分で再開する実行を、1回の読みで決めるのに使う。
  * @returns 並び順の順に、最後の実行と、実際に使うリポジトリと、着手できない理由と、依頼が並んでいるかと、PR が衝突しているかと、元の Issue の変化があるかと、入力待ちの止まりの状態と、指摘の修正の待ちを足した、終わっていない作業項目と、終わった項目の数を返す関数。
  */
 export function createListWorkItems(deps: {
@@ -117,6 +124,8 @@ export function createListWorkItems(deps: {
   readonly issues: Pick<IssueIntakeStore, "listChanges">;
   /** マージのコミットの CI を待つ項目。人に知らせる問題を持つ項目を、1回の読みで決める。 */
   readonly postMerge: Pick<PostMergeWatchStore, "listChecking">;
+  /** ファクトリーが止まった後に、自分で再開する実行。一覧の行が、再開を求めない文を出すのに使う。 */
+  readonly resumingAfterStop: ResumingAfterStop;
   readonly clock: Clock;
 }): ListWorkItems {
   return () => {
@@ -148,6 +157,7 @@ export function createListWorkItems(deps: {
       ),
     );
     const now = deps.clock.now();
+    const resuming = deps.resumingAfterStop();
     const problems = new Map(
       deps.postMerge.listChecking().flatMap((check) => {
         const problem = postMergeProblemOf(
@@ -174,6 +184,7 @@ export function createListWorkItems(deps: {
           issueChanged: changedItemIds.has(item.id),
           postMergeProblem: problems.get(item.id) ?? null,
           inputState: inputStateOf(item, queuedInputItemIds, unansweredItemIds),
+          resumesAfterStop: run !== null && resuming.has(run.id),
           findingFixWait:
             item.kind === "review"
               ? deps.findingFixes.waitOf({

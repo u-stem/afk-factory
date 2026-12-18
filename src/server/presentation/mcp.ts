@@ -280,6 +280,7 @@ function toRunResult(run: ListedRun) {
     resumeRequested: run.resumeRequestedAt !== null,
     pausedMs: run.pausedMs,
     resumesAt: resumesAtOf(run),
+    resumesAfterStop: run.resumesAfterStop,
     // 起動が使った claude の版。ファクトリーが読み、版の形を確かめた値で、エージェントの文ではない。
     claudeCodeVersions: run.claudeCodeVersions,
     // 動いたモデルの完全な名前。ファクトリーが読み、名前の形を確かめた値で、エージェントの文ではない。

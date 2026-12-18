@@ -1,5 +1,7 @@
+import type { FactorySettingsRepository } from "@/server/application/ports/factory-settings-repository";
 import type { FactoryStatus } from "@/server/application/ports/factory-status";
 import type {
+  PausedRun,
   Run,
   RunRepository,
 } from "@/server/application/ports/run-repository";
@@ -8,6 +10,7 @@ import {
   GATE_DOCUMENT_NAMES,
   GATE_DOCUMENTS,
 } from "@/server/domain/gate-document";
+import { MAX_AUTO_RESUMES_AFTER_STOP } from "@/server/domain/run";
 import { usageLimitEndMs } from "@/server/domain/usage-limit";
 
 type RecordedRateLimit = ReturnType<FactoryStatus["lastRateLimit"]>;
@@ -24,7 +27,7 @@ type RecordedRateLimit = ReturnType<FactoryStatus["lastRateLimit"]>;
 export function livePausedRuns(deps: {
   readonly runs: Pick<RunRepository, "listPaused">;
   readonly workItems: Pick<WorkItemRepository, "findById">;
-}): readonly Run[] {
+}): readonly PausedRun[] {
   return deps.runs
     .listPaused()
     .filter(
@@ -64,17 +67,84 @@ export function autoResumeAtMs(
 }
 
 /**
+ * 一時停止の実行を、ファクトリーが自分で再開してよくなる時刻を返す。
+ *
+ * 利用の上限で止めた実行は、解除の時刻(`autoResumeAtMs`)である。
+ * ファクトリーが止まって一時停止にした実行は、止めた時刻である。待たずに、止めた直後から再開してよい。
+ * ただし、ファクトリーが自分で再開した回数が上限(`MAX_AUTO_RESUMES_AFTER_STOP`)に達した実行は、再開してよくならない。
+ * 再開するたびにサーバーが止まる実行が、止まっては再開する繰り返しに入らないための歯止めである。
+ * 止めた時刻が分からなければ、エポックを返す。分からない時刻を待たせる理由はないため。
+ * 数えるのは、ファクトリーの再開だけである。人の「再開」は数えない。
+ *
+ * @param run 一時停止の実行。
+ * @returns 再開してよくなる時刻(UTC のミリ秒)。自分では再開しない実行と、上限に達した実行は null。
+ */
+export function autoResumeReadyAtMs(run: PausedRun): number | null {
+  if (run.pauseReason !== "factory_stopped") return autoResumeAtMs(run);
+  return (run.autoResumes ?? 0) < MAX_AUTO_RESUMES_AFTER_STOP
+    ? (run.pausedAt?.getTime() ?? 0)
+    : null;
+}
+
+/**
+ * ファクトリーが止まって一時停止にした実行を、この回の自動進行で、ファクトリーが自分で再開するかを答える。
+ *
+ * 画面が、利用者に再開を求めずに、自動で再開すると伝えるかを決めるのに使う。
+ * 自動進行が切れていれば、再開しない。利用者が「再開」を押した後は、その再開を待っているので、自動の再開ではない。
+ * 利用の上限の一時停止は、解除の時刻の文で伝えるので、ここでは答えない。
+ *
+ * @param run 一時停止の実行。
+ * @param autoRun 自動進行が入っているか。
+ * @returns ファクトリーが自分で再開するなら true。
+ */
+export function resumesAfterStop(run: PausedRun, autoRun: boolean): boolean {
+  return (
+    autoRun &&
+    run.pauseReason === "factory_stopped" &&
+    run.resumeRequestedAt === null &&
+    autoResumeReadyAtMs(run) !== null
+  );
+}
+
+/** ファクトリーが止まった後に、自分で再開する実行の ID を読む関数。 */
+export type ResumingAfterStop = () => ReadonlySet<string>;
+
+/**
+ * ファクトリーが止まった後に、自分で再開する実行の ID を読む関数を作る。
+ *
+ * 画面と CLI と MCP が、利用者に再開を求めずに、自動で再開すると伝えるかを決めるのに使う(`resumesAfterStop`)。
+ * 読むたびに、一時停止の実行と、自動進行の設定を読み直す。
+ *
+ * @param deps 実行と設定の保存先。
+ * @returns 呼ぶたびに、自分で再開する実行の ID の集合を返す関数。
+ */
+export function createResumingAfterStop(deps: {
+  readonly runs: Pick<RunRepository, "listPaused">;
+  readonly settings: Pick<FactorySettingsRepository, "get">;
+}): ResumingAfterStop {
+  return () => {
+    const { autoRun } = deps.settings.get();
+    return new Set(
+      deps.runs
+        .listPaused()
+        .filter((run) => resumesAfterStop(run, autoRun))
+        .map((run) => run.id),
+    );
+  };
+}
+
+/**
  * 一時停止の実行を、この Mac の前で誰かが何かをしなくても、ファクトリーが再開するかを答える。
  *
- * 再開するのは、利用者が「再開」を押した実行と、利用の上限が解けたら自分で再開する実行(`autoResumeAtMs`)。
+ * 再開するのは、利用者が「再開」を押した実行と、利用の上限が解けたら自分で再開する実行(`autoResumeAtMs`)と、ファクトリーが止まって一時停止にして、自分で再開できる回数が残る実行(`autoResumeReadyAtMs`)。
  * 利用者が止めた実行と、人の判断を待つ実行(CI のファイルの変更の承認と、要件と設計の確認。`isDecisionPauseReason`)は、人が操作するまで再開しない。
  * 時刻が過ぎたか、着手を控える理由が解けたかは見ない。待てば再開するかだけを答える。
  *
  * @param run 一時停止の実行。
  * @returns 人の操作なしで、待てば再開するなら true。
  */
-export function resumesByItself(run: Run): boolean {
-  return run.resumeRequestedAt !== null || autoResumeAtMs(run) !== null;
+export function resumesByItself(run: PausedRun): boolean {
+  return run.resumeRequestedAt !== null || autoResumeReadyAtMs(run) !== null;
 }
 
 /**

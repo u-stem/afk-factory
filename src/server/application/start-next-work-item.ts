@@ -9,7 +9,7 @@ import { findingSwitchOf } from "@/server/application/finding-fix-hold";
 import type { FindingFixHolds } from "@/server/application/finding-fix-holds";
 import { firstFreeBranch } from "@/server/application/free-branch";
 import {
-  autoResumeAtMs,
+  autoResumeReadyAtMs,
   countGateReviews,
   livePausedRuns,
 } from "@/server/application/paused-runs";
@@ -25,6 +25,7 @@ import type { InputRequestRepository } from "@/server/application/ports/input-re
 import type { LeakScanner } from "@/server/application/ports/leak-scanner";
 import type { ProductRepository } from "@/server/application/ports/product-repository";
 import type {
+  PausedRun,
   Run,
   RunRepository,
 } from "@/server/application/ports/run-repository";
@@ -443,7 +444,7 @@ async function startNext(
 /** 1回の着手の確かめで、門を通った後に、各段が共有する値。 */
 type StartRound = {
   readonly settings: FactorySettings;
-  readonly paused: readonly Run[];
+  readonly paused: readonly PausedRun[];
   readonly usage: ReturnType<typeof usageIdle>;
   readonly revisions: RevisionScope;
   readonly configRound: ConfigRound;
@@ -702,7 +703,7 @@ async function loginAndToolsIdle(
 function resumeCandidate(
   deps: StartNextDeps,
   memory: Memory,
-  paused: readonly Run[],
+  paused: readonly PausedRun[],
   settings: AutoRunSetting,
 ): Run | undefined {
   const eligible = paused.filter((run) => {
@@ -713,7 +714,7 @@ function resumeCandidate(
     eligible.map((run) => ({
       runId: run.id,
       requestedAtMs: run.resumeRequestedAt?.getTime() ?? null,
-      autoResumeAtMs: autoResumeAtMs(run),
+      autoResumeAtMs: autoResumeReadyAtMs(run),
     })),
     settings.autoRun,
     deps.clock.now().getTime(),
@@ -1087,9 +1088,14 @@ async function checkRunName(
 // 作業項目と実行は、1つのトランザクションで移す。移せなければ(読み直す間に状態が変わったなど)、どちらも一時停止のまま残す。
 function resumeRun(deps: StartNextDeps, run: Run): boolean {
   const now = deps.clock.now();
-  // 「再開」を押された実行は人の、利用の上限の解除で再開した実行はファクトリーの移り変わりとして残す。
+  // 「再開」を押された実行は人の、ファクトリーが自分で再開した実行はファクトリーの移り変わりとして残す。
+  // 自分で再開するのは、利用の上限の解除と、ファクトリーが止まったことによる一時停止である。後者の回数は、この行から数える(`MAX_AUTO_RESUMES_AFTER_STOP`)。
   const requested = run.resumeRequestedAt !== null;
-  const reason = requested ? "resume" : "usage_limit_reset";
+  const reason = requested
+    ? "resume"
+    : run.pauseReason === "factory_stopped"
+      ? "factory_stopped_resume"
+      : "usage_limit_reset";
   const resumed = deps.workItems.setStatus(
     run.workItemId,
     "paused",

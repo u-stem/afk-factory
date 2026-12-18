@@ -76,7 +76,10 @@ import { createListWorkItems } from "@/server/application/list-work-items";
 import { createMoveWorkItem } from "@/server/application/move-work-item";
 import { createPauseInterruptedRuns } from "@/server/application/pause-interrupted-runs";
 import { createPauseWorkItem } from "@/server/application/pause-work-item";
-import { livePausedRuns } from "@/server/application/paused-runs";
+import {
+  createResumingAfterStop,
+  livePausedRuns,
+} from "@/server/application/paused-runs";
 import { createPostGithubReplies } from "@/server/application/post-github-replies";
 import { createPostIssueNotices } from "@/server/application/post-issue-notices";
 import { createPostPullRequestReviews } from "@/server/application/post-pull-request-reviews";
@@ -1388,6 +1391,11 @@ const listRepositorySetups = createListRepositorySetups({
   workItems: repository,
   configs: repositoryConfigs,
 });
+// 画面と CLI と MCP が、ファクトリーが止まった後に自分で再開する実行を、同じ決まりで読むために、1つを共有する。
+const resumingAfterStop = createResumingAfterStop({
+  runs: runRepository,
+  settings: settingsRepository,
+});
 const apiUseCases: ApiUseCases = {
   addWorkItem,
   checkWorkItemReadiness,
@@ -1403,6 +1411,7 @@ const apiUseCases: ApiUseCases = {
     conflicts: pullRequestConflicts,
     findingFixes: findingFixProgress,
     issues: issueIntakeStore,
+    resumingAfterStop,
   }),
   listFinishedWorkItems: createListFinishedWorkItems({
     repository,
@@ -1608,6 +1617,7 @@ const apiUseCases: ApiUseCases = {
     settings: settingsRepository,
     inputRequests: inputRequestRepository,
     workItems: repository,
+    resumingAfterStop,
     clock: systemClock,
   }),
   retryWorkItem,

@@ -170,6 +170,7 @@ function listRuns(
   runs: readonly Run[] = [RUN],
   candidate?: PostableReview,
   threadResolves: ReadonlyMap<string, readonly ThreadResolve[]> = new Map(),
+  resuming: readonly string[] = [],
 ) {
   return createListRuns({
     runs: {
@@ -197,6 +198,7 @@ function listRuns(
     settings: { get: () => ({ ...DEFAULT_FACTORY_SETTINGS, ...settings }) },
     inputRequests: { listByWorkItem: () => stops },
     workItems: { findById: (id) => (id === "item-1" ? item : undefined) },
+    resumingAfterStop: () => new Set(resuming),
     clock: { now: () => NOW },
   });
 }
@@ -239,6 +241,7 @@ describe("createListRuns and the findings that were handed off", () => {
       settings: { get: () => DEFAULT_FACTORY_SETTINGS },
       inputRequests: { listByWorkItem: () => [] },
       workItems: { findById: () => ITEM },
+      resumingAfterStop: () => new Set(),
       clock: { now: () => NOW },
     });
   }
@@ -421,6 +424,7 @@ describe("createListRuns and the requirements", () => {
       settings: { get: () => DEFAULT_FACTORY_SETTINGS },
       inputRequests: { listByWorkItem: () => [] },
       workItems: { findById: () => ITEM },
+      resumingAfterStop: () => new Set(),
       clock: { now: () => NOW },
     })("item-1");
   }
@@ -487,6 +491,7 @@ describe("createListRuns", () => {
       {
         ...RUN,
         prClosed: false,
+        resumesAfterStop: false,
         noCommitEnding: null,
         changeRequest: null,
         inputRequest: null,
@@ -539,10 +544,38 @@ describe("createListRuns", () => {
       settings: { get: () => DEFAULT_FACTORY_SETTINGS },
       inputRequests: { listByWorkItem: () => [] },
       workItems: { findById: () => ITEM },
+      resumingAfterStop: () => new Set(),
       clock: { now: () => NOW },
     });
 
     expect(list("item-1")).toEqual([]);
+  });
+
+  test("says which runs the factory resumes by itself after a stop", () => {
+    expect(
+      listRuns(
+        [],
+        [],
+        new Map(),
+        [],
+        [],
+        new Map(),
+        {},
+        new Map(),
+        new Map(),
+        ITEM,
+        [RUN],
+        undefined,
+        new Map(),
+        [RUN.id],
+      )("item-1")?.map((run) => run.resumesAfterStop),
+    ).toEqual([true]);
+  });
+
+  test("says that the factory does not resume the other runs", () => {
+    expect(listRuns()("item-1")?.map((run) => run.resumesAfterStop)).toEqual([
+      false,
+    ]);
   });
 
   test("returns undefined for a work item that is missing or deleted", () => {
@@ -1228,6 +1261,7 @@ describe("createListRuns and the pre-PR reviews", () => {
       settings: { get: () => DEFAULT_FACTORY_SETTINGS },
       inputRequests: { listByWorkItem: () => [] },
       workItems: { findById: () => ITEM },
+      resumingAfterStop: () => new Set(),
       clock: { now: () => NOW },
     })("item-1");
   }
@@ -1289,6 +1323,7 @@ describe("createListRuns and the launches of the agent", () => {
       settings: { get: () => DEFAULT_FACTORY_SETTINGS },
       inputRequests: { listByWorkItem: () => [] },
       workItems: { findById: () => ITEM },
+      resumingAfterStop: () => new Set(),
       clock: { now: () => NOW },
     })("item-1");
   }
@@ -1401,6 +1436,7 @@ describe("createListRuns and the design", () => {
       settings: { get: () => DEFAULT_FACTORY_SETTINGS },
       inputRequests: { listByWorkItem: () => [] },
       workItems: { findById: () => ITEM },
+      resumingAfterStop: () => new Set(),
       clock: { now: () => NOW },
     })("item-1");
   }
@@ -1511,6 +1547,7 @@ describe("createListRuns and the redo of the design", () => {
       settings: { get: () => DEFAULT_FACTORY_SETTINGS },
       inputRequests: { listByWorkItem: () => [] },
       workItems: { findById: () => ITEM },
+      resumingAfterStop: () => new Set(),
       clock: { now: () => NOW },
     })("item-1");
   }
@@ -1663,6 +1700,7 @@ describe("createListRuns and the redo of the requirements at the gate of the des
       settings: { get: () => DEFAULT_FACTORY_SETTINGS },
       inputRequests: { listByWorkItem: () => [] },
       workItems: { findById: () => ITEM },
+      resumingAfterStop: () => new Set(),
       clock: { now: () => NOW },
     })("item-1");
   }

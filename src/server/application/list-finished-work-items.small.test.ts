@@ -153,6 +153,7 @@ describe("createListFinishedWorkItems", () => {
         postMergeProblem: null,
         inputState: null,
         findingFixWait: null,
+        resumesAfterStop: false,
       },
     ]);
   });

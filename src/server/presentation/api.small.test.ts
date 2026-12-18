@@ -109,6 +109,7 @@ const RUNNING_RUN: Run = {
 const LISTED_RUN: ListedRun = {
   ...RUNNING_RUN,
   prClosed: false,
+  resumesAfterStop: false,
   noCommitEnding: null,
   inputRequest: null,
   continuesInputRequest: null,
@@ -616,6 +617,7 @@ describe("GET /api/work-items", () => {
             postMergeProblem: null,
             inputState: null,
             findingFixWait: null,
+            resumesAfterStop: false,
             effectiveRepository: null,
           },
         ],
@@ -695,6 +697,7 @@ describe("GET /api/work-items", () => {
             postMergeProblem: null,
             inputState: null,
             findingFixWait: null,
+            resumesAfterStop: false,
             effectiveRepository: "acme/blog",
           },
         ],
@@ -732,6 +735,7 @@ describe("GET /api/work-items", () => {
               activeMs: 480_000,
               pausedMs: 0,
               resumesAt: null,
+              resumesAfterStop: false,
               originRunId: null,
             },
             startBlocker: null,
@@ -747,6 +751,51 @@ describe("GET /api/work-items", () => {
         doneCount: 0,
         doneCountByProduct: {},
       },
+    });
+  });
+
+  test("tells in the summary of the latest run that the factory resumes it after a stop", async () => {
+    const useCases = fakeUseCases({
+      listWorkItems: () => ({
+        items: [
+          {
+            id: ID,
+            source: "ui",
+            number: 12,
+            title: "Add a work item",
+            kind: "feature",
+            status: "paused",
+            position: 0,
+            createdAt: CREATED_AT,
+            effectiveProductId: null,
+            finishedAt: null,
+            repository: "acme/blog",
+            run: {
+              ...RUNNING_RUN,
+              result: "paused",
+              pauseReason: "factory_stopped",
+              pausedAt: STARTED_AT,
+            },
+            startBlocker: null,
+            changeRequestQueued: false,
+            pullRequestConflicting: false,
+            issueChanged: false,
+            postMergeProblem: null,
+            inputState: null,
+            findingFixWait: null,
+            resumesAfterStop: true,
+            effectiveRepository: "acme/blog",
+          },
+        ],
+        doneCount: 0,
+        doneCountByProduct: new Map(),
+      }),
+    });
+
+    const result = await send(useCases, "/api/work-items");
+
+    expect(result.body).toMatchObject({
+      items: [{ run: { resumesAfterStop: true } }],
     });
   });
 
@@ -775,6 +824,7 @@ describe("GET /api/work-items", () => {
             postMergeProblem: null,
             inputState: null,
             findingFixWait: null,
+            resumesAfterStop: false,
           },
         ],
         doneCount: 0,
@@ -816,6 +866,7 @@ describe("GET /api/work-items", () => {
             postMergeProblem: null,
             inputState: null,
             findingFixWait: null,
+            resumesAfterStop: false,
           },
         ],
         doneCount: 0,
@@ -854,6 +905,7 @@ describe("GET /api/work-items", () => {
             postMergeProblem: null,
             inputState: null,
             findingFixWait: null,
+            resumesAfterStop: false,
             effectiveRepository: null,
           },
         ],
@@ -918,6 +970,7 @@ describe("GET /api/work-items/done", () => {
               postMergeProblem: null,
               inputState: null,
               findingFixWait: null,
+              resumesAfterStop: false,
             },
           ],
           hasMore: true,
@@ -5367,6 +5420,7 @@ describe("GET /api/work-items/:id/runs", () => {
             resumeRequested: false,
             pausedMs: 0,
             resumesAt: null,
+            resumesAfterStop: false,
             extensions: EXTENSION_RECORD,
             closeReason: null,
             prClosed: false,
@@ -6398,6 +6452,26 @@ describe("GET /api/work-items/:id/runs", () => {
     const result = await send(useCases, `/api/work-items/${ID}/runs`);
 
     expect(result.body).toMatchObject({ items: [{ resumesAt: null }] });
+  });
+
+  test("returns that the factory resumes a stopped run by itself", async () => {
+    const useCases = fakeUseCases({
+      listRuns: () => [
+        {
+          ...LISTED_RUN,
+          result: "paused",
+          pauseReason: "factory_stopped",
+          pausedAt: STARTED_AT,
+          resumesAfterStop: true,
+        },
+      ],
+    });
+
+    const result = await send(useCases, `/api/work-items/${ID}/runs`);
+
+    expect(result.body).toMatchObject({
+      items: [{ pauseReason: "factory_stopped", resumesAfterStop: true }],
+    });
   });
 
   test("returns the name of the failed check", async () => {

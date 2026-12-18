@@ -57,6 +57,36 @@ describe("hasClockText", () => {
 });
 
 describe("pausedRunHint", () => {
+  test("tells that the factory goes on by itself after a stop, so nobody needs to resume", () => {
+    expect(
+      pausedRunHint({
+        pauseReason: "factory_stopped",
+        resumeRequested: false,
+        resumesAfterStop: true,
+      }),
+    ).toBe("実行の枠が空いたら自動でこの回の続きから進めます。");
+  });
+
+  test("tells that the run goes on once resumed after a person pressed resume on a stop", () => {
+    expect(
+      pausedRunHint({
+        pauseReason: "factory_stopped",
+        resumeRequested: true,
+        resumesAfterStop: true,
+      }),
+    ).toBe("再開するとこの回の続きから進めます。");
+  });
+
+  test("tells to resume after a stop that the factory does not resume by itself", () => {
+    expect(
+      pausedRunHint({
+        pauseReason: "factory_stopped",
+        resumeRequested: false,
+        resumesAfterStop: false,
+      }),
+    ).toBe("再開するとこの回の続きから進めます。");
+  });
+
   test.each<[PauseReason, string]>([
     ["ci_files_changed", "承認するとこの回の続きから進めます。"],
     ["requirements_review", "要件を承認するとこの回の続きから進めます。"],
@@ -66,12 +96,22 @@ describe("pausedRunHint", () => {
     ["requirements_redo", "実行の枠が空いたら要件を書き直します。"],
     ["design_redo", "実行の枠が空いたら設計を書き直します。"],
   ])("tells what moves the paused run on (%s)", (pauseReason, text) => {
-    expect(pausedRunHint({ pauseReason, resumeRequested: false })).toBe(text);
+    expect(
+      pausedRunHint({
+        pauseReason,
+        resumeRequested: false,
+        resumesAfterStop: false,
+      }),
+    ).toBe(text);
   });
 
   test("tells that the redo of a design starts when a slot is free, though a resume was asked for", () => {
     expect(
-      pausedRunHint({ pauseReason: "design_redo", resumeRequested: true }),
+      pausedRunHint({
+        pauseReason: "design_redo",
+        resumeRequested: true,
+        resumesAfterStop: false,
+      }),
     ).toBe("実行の枠が空いたら設計を書き直します。");
   });
 
@@ -82,15 +122,23 @@ describe("pausedRunHint", () => {
   ])(
     "tells that the run goes on by itself when a slot is free after the approval (%s)",
     (pauseReason) => {
-      expect(pausedRunHint({ pauseReason, resumeRequested: true })).toBe(
-        "実行の枠が空いたらこの回の続きから進めます。",
-      );
+      expect(
+        pausedRunHint({
+          pauseReason,
+          resumeRequested: true,
+          resumesAfterStop: false,
+        }),
+      ).toBe("実行の枠が空いたらこの回の続きから進めます。");
     },
   );
 
   test("tells that the run goes on once resumed after a person pressed resume", () => {
-    expect(pausedRunHint({ pauseReason: "user", resumeRequested: true })).toBe(
-      "再開するとこの回の続きから進めます。",
-    );
+    expect(
+      pausedRunHint({
+        pauseReason: "user",
+        resumeRequested: true,
+        resumesAfterStop: false,
+      }),
+    ).toBe("再開するとこの回の続きから進めます。");
   });
 });

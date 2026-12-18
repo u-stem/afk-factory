@@ -67,6 +67,15 @@ export const DECISION_PAUSE_REASONS = [
 ] as const satisfies readonly (typeof PAUSE_REASONS)[number][];
 
 /**
+ * ファクトリーが止まった後に、ファクトリーが同じ実行を自分で再開してよい回数の上限。
+ *
+ * 再開するたびにサーバーが止まる実行が、止まっては再開する繰り返しに入らないための歯止めである。
+ * 上限に達した実行は、人が「再開」を押すまで、一時停止のまま残る。
+ * 数えるのは、状態の履歴の理由 `factory_stopped_resume` の行である。人の「再開」は数えず、数を戻しもしない。
+ */
+export const MAX_AUTO_RESUMES_AFTER_STOP = 2;
+
+/**
  * PR をマージせずに閉じた理由の値。人が画面で選ぶ。
  *
  * `intent` は意図違い、`approach` は方針違い、`defect` は不具合、`too_big` は大きすぎる、`other` はその他。

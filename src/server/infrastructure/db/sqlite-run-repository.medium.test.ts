@@ -1235,6 +1235,75 @@ describe("pause", () => {
     ]);
   });
 
+  describe("the count of automatic resumes", () => {
+    const AT = new Date("2026-12-04T09:00:00.000Z");
+
+    // 一時停止の実行と項目を作り、理由を指して、再開と再度の一時停止を1往復させる。
+    function cycle(
+      runId: string,
+      reason: "factory_stopped_resume" | "resume",
+    ): void {
+      const items = createSqliteWorkItemRepository(db);
+      items.setStatus("item-a", "paused", "running", {
+        at: AT,
+        actor: "factory",
+        reason,
+        runId,
+        run: { result: "running", pauseReason: null },
+      });
+      items.setStatus("item-a", "running", "paused", {
+        at: AT,
+        actor: "factory",
+        reason: "factory_stopped",
+        runId,
+        run: { result: "paused", pauseReason: "factory_stopped" },
+      });
+    }
+
+    function setUpPausedRuns() {
+      addWorkItem("item-a", "paused");
+      const repository = createSqliteRunRepository(db);
+      repository.add(newRun("run-1"));
+      repository.add(newRun("run-2", { attempt: 2 }));
+      repository.update("run-1", {
+        result: "paused",
+        pauseReason: "factory_stopped",
+      });
+      repository.update("run-2", {
+        result: "paused",
+        pauseReason: "factory_stopped",
+      });
+      return repository;
+    }
+
+    test("is zero for a run that the factory never resumed", () => {
+      const repository = setUpPausedRuns();
+
+      expect(repository.listPaused().map((run) => run.autoResumes)).toEqual([
+        0, 0,
+      ]);
+    });
+
+    test("counts each resume that the factory made after a stop", () => {
+      const repository = setUpPausedRuns();
+      cycle("run-1", "factory_stopped_resume");
+      cycle("run-1", "factory_stopped_resume");
+
+      expect(repository.listPaused().map((run) => run.autoResumes)).toEqual([
+        2, 0,
+      ]);
+    });
+
+    test("does not count a resume that a person asked for", () => {
+      const repository = setUpPausedRuns();
+      cycle("run-1", "resume");
+
+      expect(repository.listPaused().map((run) => run.autoResumes)).toEqual([
+        0, 0,
+      ]);
+    });
+  });
+
   test("refuses an unknown pause reason", () => {
     addWorkItem("item-a");
     const repository = createSqliteRunRepository(db);

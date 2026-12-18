@@ -62,6 +62,7 @@ const RUN: WorkItemRunSummary = {
   activeMs: 0,
   pausedMs: 0,
   resumesAt: null,
+  resumesAfterStop: false,
   originRunId: null,
 };
 
@@ -818,6 +819,20 @@ describe("rowNoteOf for paused items", () => {
       "ファクトリーが止まりました",
     ],
     [
+      "factory stopped, which the factory resumes by itself",
+      { pauseReason: "factory_stopped", resumesAfterStop: true },
+      "ファクトリーが止まりました · 自動で再開します",
+    ],
+    [
+      "factory stopped, which a person asked to resume",
+      {
+        pauseReason: "factory_stopped",
+        resumesAfterStop: true,
+        resumeRequested: true,
+      },
+      "再開を待っています",
+    ],
+    [
       "CI files changed",
       { pauseReason: "ci_files_changed" },
       "ワークフローの変更を確かめてください",
@@ -1053,6 +1068,16 @@ describe("stallReasonText", () => {
       "factory stopped",
       { pauseReason: "factory_stopped" },
       "ファクトリーが止まりました",
+    ],
+    [
+      "factory stopped, which the factory resumes by itself",
+      { pauseReason: "factory_stopped", resumesAfterStop: true },
+      "ファクトリーが止まりました · 自動で再開します",
+    ],
+    [
+      "a mark of an automatic resume on a pause by another reason",
+      { pauseReason: "usage_limit", resumesAfterStop: true },
+      "利用の上限に達しました",
     ],
     [
       "usage limit without a reset time",

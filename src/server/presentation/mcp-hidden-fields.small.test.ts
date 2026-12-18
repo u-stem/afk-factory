@@ -79,6 +79,7 @@ const RUN: ListedRun = {
   targetSha: null,
   conflictHeadSha: null,
   prClosed: false,
+  resumesAfterStop: false,
   noCommitEnding: null,
   inputRequest: null,
   continuesInputRequest: null,
@@ -121,6 +122,7 @@ const LISTED: ListedWorkItem = {
   postMergeProblem: null,
   inputState: null,
   findingFixWait: null,
+  resumesAfterStop: false,
 };
 
 const DETAIL: WorkItemDetail = {

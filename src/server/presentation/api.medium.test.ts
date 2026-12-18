@@ -396,6 +396,7 @@ beforeEach(() => {
       blocks,
       conflicts: pullRequestConflicts,
       issues: createSqliteIssueIntakeStore(db, () => {}),
+      resumingAfterStop: () => new Set(),
     }),
     listFinishedWorkItems: createListFinishedWorkItems({
       repository,
@@ -632,6 +633,7 @@ beforeEach(() => {
       }),
       inputRequests: createSqliteInputRequestRepository(db),
       workItems: repository,
+      resumingAfterStop: () => new Set(),
       clock: systemClock,
     }),
     recordCloseReason: createRecordCloseReason({

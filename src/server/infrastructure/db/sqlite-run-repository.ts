@@ -23,6 +23,7 @@ import type {
   NewGateRedoRun,
   NewRevisionRun,
   NewRun,
+  PausedRun,
   RevisingRun,
   Run,
   RunChanges,
@@ -42,6 +43,7 @@ import {
   isRunResult,
 } from "@/server/domain/run";
 import { isWorkItemKind } from "@/server/domain/work-item";
+import type { StatusChangeReason } from "@/server/domain/work-item-status";
 import {
   parseStoredChangeSummary,
   stringifyChangeSummary,
@@ -409,13 +411,30 @@ export function createSqliteRunRepository(db: AppDatabase): RunRepository {
     },
 
     listPaused() {
+      // 自動の再開の回数は、状態の履歴の行から数える。再開と同じトランザクションで書く行なので、ずれない。
+      // 実行の ID の索引で結ぶので、一時停止の実行が数件のうちは、1回の読みで済む。
+      const resumeReason: StatusChangeReason = "factory_stopped_resume";
       return db
-        .select(RUN_COLUMNS)
+        .select({
+          ...RUN_COLUMNS,
+          autoResumes: count(workItemStatusChanges.id),
+        })
         .from(runs)
+        .leftJoin(
+          workItemStatusChanges,
+          and(
+            eq(workItemStatusChanges.runId, runs.id),
+            eq(workItemStatusChanges.reason, resumeReason),
+          ),
+        )
         .where(eq(runs.result, "paused"))
+        .groupBy(runs.id)
         .orderBy(asc(runs.startedAt), asc(runs.id))
         .all()
-        .map(toRun);
+        .map(({ autoResumes, ...row }): PausedRun => ({
+          ...toRun(row),
+          autoResumes,
+        }));
     },
 
     listRecentlyFinished(limit) {

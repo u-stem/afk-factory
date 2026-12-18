@@ -87,6 +87,7 @@ const OWN_STATUS_CHANGE_REASONS = [
   "cancel",
   "undo_cancel",
   "factory_stopped",
+  "factory_stopped_resume",
   "usage_limit",
   "usage_limit_reset",
   "ci_files_changed",
@@ -122,6 +123,7 @@ const OWN_STATUS_CHANGE_REASONS = [
  * 失敗へ移すときは、失敗の種類を理由にする。
  * `hold` と `release` と `pause` と `resume` と `cancel` と `undo_cancel` と `retry` は、人の操作。
  * `factory_stopped` は、ファクトリーが止まって途中になった実行を、起動時に一時停止にしたとき。
+ * `factory_stopped_resume` は、その一時停止を、ファクトリーが自分で再開したとき。人の `resume` と、見分けるための理由である。
  * `usage_limit` は利用の上限で一時停止にしたとき、`usage_limit_reset` はその解除の時刻にファクトリーが再開したとき。
  * `ci_files_changed` は、push の直前に、CI のファイルの変更で一時停止にしたとき。
  * `push_approved` は、人が「承認して進める」を押したとき（状態は一時停止のまま変わらない）。

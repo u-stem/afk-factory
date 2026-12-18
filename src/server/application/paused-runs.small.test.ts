@@ -2,13 +2,18 @@ import { describe, expect, test } from "bun:test";
 
 import {
   autoResumeAtMs,
+  autoResumeReadyAtMs,
   countGateReviews,
+  createResumingAfterStop,
   livePausedRuns,
+  resumesAfterStop,
   resumesByItself,
   usageLimitEndsMs,
 } from "@/server/application/paused-runs";
 import type { RateLimitInfo } from "@/server/application/ports/agent-runner";
-import type { Run } from "@/server/application/ports/run-repository";
+import type { PausedRun, Run } from "@/server/application/ports/run-repository";
+import { DEFAULT_FACTORY_SETTINGS } from "@/server/domain/factory-settings";
+import { MAX_AUTO_RESUMES_AFTER_STOP } from "@/server/domain/run";
 import { UNKNOWN_RESET_WAIT_MS } from "@/server/domain/usage-limit";
 import type { WorkItem, WorkItemStatus } from "@/server/domain/work-item";
 
@@ -99,6 +104,17 @@ describe("livePausedRuns", () => {
     },
   );
 
+  test("keeps the count of automatic resumes of each run", () => {
+    const runs = livePausedRuns({
+      runs: {
+        listPaused: () => [{ ...pausedRun("run-1", "item-1"), autoResumes: 2 }],
+      },
+      workItems: { findById: () => itemWith("paused") },
+    });
+
+    expect(runs.map((run) => run.autoResumes)).toEqual([2]);
+  });
+
   test("drops the runs of deleted items", () => {
     const runs = livePausedRuns({
       runs: { listPaused: () => [pausedRun("run-1", "item-1")] },
@@ -171,7 +187,106 @@ describe("autoResumeAtMs", () => {
   });
 });
 
+// ファクトリーが止まって一時停止にした実行。再開した回数を指せる。
+function stopped(autoResumes?: number): PausedRun {
+  return {
+    ...pausedRun("run-s", "item-s"),
+    pauseReason: "factory_stopped",
+    ...(autoResumes === undefined ? {} : { autoResumes }),
+  };
+}
+
+describe("autoResumeReadyAtMs", () => {
+  test("is the reset time of a usage-limit pause", () => {
+    expect(autoResumeReadyAtMs(limited(LATER))).toBe(LATER.getTime());
+  });
+
+  test("is the pause time of a pause by a stopped factory", () => {
+    expect(autoResumeReadyAtMs(stopped(0))).toBe(NOW.getTime());
+  });
+
+  test("is the epoch for a stopped factory whose pause time is unknown", () => {
+    expect(autoResumeReadyAtMs({ ...stopped(0), pausedAt: null })).toBe(0);
+  });
+
+  test("counts a run that was never resumed as resumable", () => {
+    expect(autoResumeReadyAtMs(stopped())).toBe(NOW.getTime());
+  });
+
+  test("is still resumable one resume short of the limit", () => {
+    expect(autoResumeReadyAtMs(stopped(MAX_AUTO_RESUMES_AFTER_STOP - 1))).toBe(
+      NOW.getTime(),
+    );
+  });
+
+  test("is null once the factory resumed the run as often as allowed", () => {
+    expect(
+      autoResumeReadyAtMs(stopped(MAX_AUTO_RESUMES_AFTER_STOP)),
+    ).toBeNull();
+  });
+
+  test("is null for a pause by the user", () => {
+    expect(autoResumeReadyAtMs(pausedRun("run-p", "item-p"))).toBeNull();
+  });
+});
+
+describe("resumesAfterStop", () => {
+  test("is true while the allowance is left and auto run is on", () => {
+    expect(resumesAfterStop(stopped(0), true)).toBe(true);
+  });
+
+  test("is false while auto run is off", () => {
+    expect(resumesAfterStop(stopped(0), false)).toBe(false);
+  });
+
+  test("is false once the allowance is used up", () => {
+    expect(resumesAfterStop(stopped(MAX_AUTO_RESUMES_AFTER_STOP), true)).toBe(
+      false,
+    );
+  });
+
+  test("is false once the user asked to resume, since the user resumes it", () => {
+    expect(
+      resumesAfterStop({ ...stopped(0), resumeRequestedAt: NOW }, true),
+    ).toBe(false);
+  });
+
+  test("is false for a usage-limit pause", () => {
+    expect(resumesAfterStop(limited(LATER), true)).toBe(false);
+  });
+});
+
+describe("createResumingAfterStop", () => {
+  const readWith = (autoRun: boolean) =>
+    createResumingAfterStop({
+      runs: {
+        listPaused: () => [
+          stopped(0),
+          { ...stopped(MAX_AUTO_RESUMES_AFTER_STOP), id: "run-spent" },
+          { ...pausedRun("run-user", "item-user") },
+        ],
+      },
+      settings: { get: () => ({ ...DEFAULT_FACTORY_SETTINGS, autoRun }) },
+    })();
+
+  test("names the runs that the factory resumes by itself", () => {
+    expect([...readWith(true)]).toEqual(["run-s"]);
+  });
+
+  test("names none while auto run is off", () => {
+    expect([...readWith(false)]).toEqual([]);
+  });
+});
+
 describe("resumesByItself", () => {
+  test("resumes a pause by a stopped factory while the allowance is left", () => {
+    expect(resumesByItself(stopped(1))).toBe(true);
+  });
+
+  test("does not resume a pause by a stopped factory after the allowance", () => {
+    expect(resumesByItself(stopped(MAX_AUTO_RESUMES_AFTER_STOP))).toBe(false);
+  });
+
   test("resumes a usage-limit pause when the limit lifts", () => {
     expect(resumesByItself(limited(LATER))).toBe(true);
   });
