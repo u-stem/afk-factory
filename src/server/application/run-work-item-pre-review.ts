@@ -127,6 +127,7 @@ const PATCH_FILE = "pre-pr-review.patch";
  * - 実行の金額か時間の残りが、レビューの上限と、PR の題と本文を書かせる分の予備(`PRE_PR_REVIEW_LIMITS`)の合計に足りない
  *
  * レビューは、読む道具だけの、新しいセッションで行う。作業項目のタイトルと説明と、変更のパッチのファイルだけを渡す。
+ * 実装の実行が、このコミットで通した検証の名前も渡す。通ったものとして伝える。この起動はコマンドを動かせないので、動かし直させない。
  * 主のセッションの文脈も、実装したエージェントの文も、渡さない。主のセッションの ID と最後の文は、変えない。
  * 新しいセッションは、同じ役割の前のセッションを続けない(`fresh`)。前の先頭のコミットの文脈を、持ち越さないため。
  * 決まった形の報告は、形に沿わなければ1回だけ頼み直す。それでも得られなければ、失敗(`no_report`)を記録する。平文は、残さない。
@@ -140,12 +141,14 @@ const PATCH_FILE = "pre-pr-review.patch";
  * @param head 検証した、push するコミット。
  * @param diff PR ぜんたいの差分。読めなければ undefined。空なら、見送る。
  * @param risk PR に書くのと同じ判定の、変更の危険度。働くかの判断と、記録の `forcedReason` に使う。決めなかった実行は undefined。
+ * @param verifiedChecks 検証が、このコミットで通した、設定の検証。検証は、すべて通ったときだけ、ここに進む。名前を、頼みに渡す。
  */
 export async function reviewBeforePullRequest(
   context: RunContext,
   head: string,
   diff: readonly TreeDiffEntry[] | undefined,
   risk: RiskAssessment | undefined,
+  verifiedChecks: readonly { readonly name: string }[],
 ): Promise<void> {
   const { deps, run, item } = context;
   const enabled = deps.settings.get().prePrReview;
@@ -217,9 +220,13 @@ export async function reviewBeforePullRequest(
   };
   try {
     finish(
-      await review(context, head, recorded, criteria, (count) => {
-        outsideReads += count;
-      }),
+      await review(
+        context,
+        { head, recorded, criteria, verifiedChecks },
+        (count) => {
+          outsideReads += count;
+        },
+      ),
     );
   } catch (error) {
     const failed = failureOf(error);
@@ -289,11 +296,15 @@ function leftOf(read: () => number): number {
 // パッチを書けなければ、`diff_unreadable`。形に沿った報告を、2回頼んでも得られなければ、`no_report`。
 async function review(
   context: RunContext,
-  head: string,
-  recorded: { readonly costUsd: number; readonly activeMs: number },
-  criteria: readonly string[],
+  target: {
+    readonly head: string;
+    readonly recorded: { readonly costUsd: number; readonly activeMs: number };
+    readonly criteria: readonly string[];
+    readonly verifiedChecks: readonly { readonly name: string }[];
+  },
   onOutsideReads: (count: number) => void,
 ): Promise<Extract<Outcome, { outcome: "reviewed" | "failed" }>> {
+  const { head, recorded, criteria, verifiedChecks } = target;
   const { deps, run, item } = context;
   const patchPath = `${deps.dirs.runs}/${run.id}/${PATCH_FILE}`;
   try {
@@ -323,8 +334,9 @@ async function review(
   const purpose = launchPurposeOfRole(ROLE);
   // パッチは、実行のフォルダに置くので、作業のフォルダの外にある。外を読んだ数に入れない。
   await session.read(
-    preReviewPrompt({ item, patchPath, headSha: head, criteria }, () =>
-      deps.ids.generate(),
+    preReviewPrompt(
+      { item, patchPath, headSha: head, criteria, verifiedChecks },
+      () => deps.ids.generate(),
     ),
     purpose,
     [patchPath],
@@ -338,7 +350,11 @@ async function review(
   } as const;
   for (const retry of [false, true]) {
     const answered = await session.answer(
-      preReviewReportPrompt(retry, criteria.length > 0),
+      preReviewReportPrompt(
+        retry,
+        criteria.length > 0,
+        verifiedChecks.length > 0,
+      ),
       deps.reviewReport.jsonSchema,
       purpose,
     );

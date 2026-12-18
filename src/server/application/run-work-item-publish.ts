@@ -203,7 +203,13 @@ export async function publish(
   // PR を作る前に、検証した変更を、新しいセッションでレビューして記録する。記録するだけで、この後の流れは変えない。
   // 使う PR(前の流れが作った PR)があるときは、もう PR があるので、レビューしない。
   if (existing === undefined) {
-    await reviewBeforePullRequest(context, verified.head, counted, risk);
+    await reviewBeforePullRequest(
+      context,
+      verified.head,
+      counted,
+      risk,
+      verified.config.checks,
+    );
   }
   const target: Target =
     existing === undefined
