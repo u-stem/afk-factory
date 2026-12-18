@@ -539,7 +539,7 @@ async function startFromCandidates(
     const id = nextWorkItem(candidates, skipped);
     const candidate = candidates.find((ready) => ready.id === id);
     // 着手できる項目がなくても、確かめの途中で「再開」を押されていれば、この回で再開する。
-    // 押したときの確かめの催促は、この回に重なって飛ばされるので、次の回まで待たせないため。
+    // 押したときの確かめの催促は、この回の直後に流れるが、もう1回分の確かめを待たせないため。
     if (candidate === undefined) return nothingToStart();
     skipped.add(candidate.id);
     // 初期設定の項目は、同じリポジトリの別の初期設定が進んでいる間は着手しない。足す PR を2本作らないため。
@@ -1601,7 +1601,7 @@ async function start(
     return "skipped";
   }
   // 確かめの途中で「再開」を押されたら、待機中の項目より先に、この回で再開する。
-  // 押したときの確かめの催促は、この回に重なって飛ばされるので、次の回を待つと、待機中の項目に枠を取られるため。
+  // 押したときの確かめの催促は、この回の直後に流れるので、それを待つと、待機中の項目に枠を取られるため。
   // 修正依頼と入力待ちの続きも同じ。人が頼んだ作業は、待機中の項目より先に始める。
   if (
     resumeCandidate(deps, memory, livePausedRuns(deps), settings) !==
