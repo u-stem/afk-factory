@@ -24,7 +24,7 @@ describe("preReviewPrompt", () => {
 
   // PR 前のレビューは、終わった後にファクトリーが検証を流さないので、検証のことは伝えない。
   test("does not tell the agent about the checks that the factory runs", () => {
-    expect(task()).not.toContain("すべての検証を流す必要はありません");
+    expect(task()).not.toContain("すべての検証を流すのは、ファクトリーです");
   });
 
   test("fences the title and the description of the item", () => {

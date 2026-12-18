@@ -10,6 +10,6 @@ describe("investigationPrompt", () => {
       () => "n1",
     );
 
-    expect(prompt).not.toContain("すべての検証を流す必要はありません");
+    expect(prompt).not.toContain("すべての検証を流すのは、ファクトリーです");
   });
 });

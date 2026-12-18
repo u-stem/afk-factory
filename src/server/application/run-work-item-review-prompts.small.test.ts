@@ -59,7 +59,7 @@ describe("reviewPrompt", () => {
 
   // レビューの実行は、終わった後にファクトリーが検証を流さないので、検証のことは伝えない。
   test("does not tell the agent about the checks that the factory runs", () => {
-    expect(task()).not.toContain("すべての検証を流す必要はありません");
+    expect(task()).not.toContain("すべての検証を流すのは、ファクトリーです");
   });
 
   test("tells that the agent cannot write to GitHub", () => {

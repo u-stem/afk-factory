@@ -37,8 +37,19 @@ const CHECKS_RUN_BY_FACTORY =
 // 修正の実行は、コミットを足さずに終えることがある。そのときは検証を流さないので、コミットを足したときの話にする。
 const CHECKS_RUN_BY_FACTORY_ON_COMMIT =
   "コミットを足して作業が終わると、ファクトリーが、このリポジトリの設定にある検証のコマンドを、すべて流します。通らなければ、その出力を渡して、直すよう頼みます。";
-const RUN_RELATED_CHECKS_ONLY =
-  "作業の間は、変えたものに関わるテストと検証だけを流してください。終える前に、すべての検証を流す必要はありません。";
+// 作業の間に流すのは、変えた直後の軽い確かめだけにする。すべての検証を流すのは、ファクトリーである。
+const RUN_RELATED_CHECKS_EARLY =
+  "作業の間は、変えたものに関わるテストと検証だけを、変えた直後に流してください。";
+const FACTORY_RUNS_ALL_CHECKS =
+  "すべての検証を流すのは、ファクトリーです。終える前に、自分で流す必要はありません。";
+
+// ほかのファイルが使う形を変えるときの作り方。実装と続きの実行に、同じ文を渡す。
+const SHARED_SHAPE_RULES_TEXT = [
+  "型、必須の欄、関数の引数、interface のように、ほかのファイルが使うものを変えるときは、次のように進めてください。",
+  "- 変える前に、それを使うファイルの数を、検索で調べてください。多いときは、一度に変えず、小さな段に分ける計画を立ててください。",
+  "- 先に広げて、最後に締めてください。新しい欄は任意で足し、使う側を移してから、必須にします。新しいメソッドは足して、呼ぶ側を移してから、古いものを消します。締めるまでを、この作業の中で終えてください。",
+  "- 変えた直後に、テストのコードも含めて、型の検査かコンパイルを行うコマンドを流してください。通ったまま進めて、壊れたまま次の変更に移らないでください。コマンドは、`.afk-factory/config.json` の `checks` か、リポジトリの案内にあります。",
+].join("\n");
 
 describe("implementPrompt", () => {
   test("fences the title and the description", () => {
@@ -88,10 +99,84 @@ describe("implementPrompt", () => {
     expect(prompt).toContain(CHECKS_RUN_BY_FACTORY);
   });
 
-  test("tells to run only the checks related to the change while working", () => {
+  test("tells to run the checks related to the change right after changing it", () => {
     const prompt = implementPrompt({ title: "t", description: "" }, nonce);
 
-    expect(prompt).toContain(RUN_RELATED_CHECKS_ONLY);
+    expect(prompt).toContain(RUN_RELATED_CHECKS_EARLY);
+  });
+
+  test("tells that the factory, not the agent, runs all the checks", () => {
+    const prompt = implementPrompt({ title: "t", description: "" }, nonce);
+
+    expect(prompt).toContain(FACTORY_RUNS_ALL_CHECKS);
+  });
+
+  test("tells to count the files that use a shared shape before changing it", () => {
+    const prompt = implementPrompt({ title: "t", description: "" }, nonce);
+
+    expect(prompt).toContain(
+      "変える前に、それを使うファイルの数を、検索で調べてください。",
+    );
+  });
+
+  test("tells to plan small steps when many files use the shape", () => {
+    const prompt = implementPrompt({ title: "t", description: "" }, nonce);
+
+    expect(prompt).toContain(
+      "多いときは、一度に変えず、小さな段に分ける計画を立ててください。",
+    );
+  });
+
+  test("tells to widen first and tighten last", () => {
+    const prompt = implementPrompt({ title: "t", description: "" }, nonce);
+
+    expect(prompt).toContain(
+      "先に広げて、最後に締めてください。新しい欄は任意で足し、使う側を移してから、必須にします。新しいメソッドは足して、呼ぶ側を移してから、古いものを消します。",
+    );
+  });
+
+  test("tells to finish the tightening within the work", () => {
+    const prompt = implementPrompt({ title: "t", description: "" }, nonce);
+
+    expect(prompt).toContain("締めるまでを、この作業の中で終えてください。");
+  });
+
+  test("tells to run the type check with the tests right after changing a shape", () => {
+    const prompt = implementPrompt({ title: "t", description: "" }, nonce);
+
+    expect(prompt).toContain(
+      "変えた直後に、テストのコードも含めて、型の検査かコンパイルを行うコマンドを流してください。",
+    );
+  });
+
+  test("tells to keep the check passing instead of moving on while broken", () => {
+    const prompt = implementPrompt({ title: "t", description: "" }, nonce);
+
+    expect(prompt).toContain(
+      "通ったまま進めて、壊れたまま次の変更に移らないでください。",
+    );
+  });
+
+  test("tells where the commands of the checks are", () => {
+    const prompt = implementPrompt({ title: "t", description: "" }, nonce);
+
+    expect(prompt).toContain(
+      "コマンドは、`.afk-factory/config.json` の `checks` か、リポジトリの案内にあります。",
+    );
+  });
+
+  test("gives the whole rules about a shared shape", () => {
+    const prompt = implementPrompt({ title: "t", description: "" }, nonce);
+
+    expect(prompt).toContain(SHARED_SHAPE_RULES_TEXT);
+  });
+
+  test("puts the rules about a shared shape after the notice of the checks", () => {
+    const prompt = implementPrompt({ title: "t", description: "" }, nonce);
+
+    expect(
+      prompt.indexOf("ほかのファイルが使うものを変えるとき"),
+    ).toBeGreaterThan(prompt.indexOf(FACTORY_RUNS_ALL_CHECKS));
   });
 
   test("puts the sentence about asking before the fences", () => {
@@ -141,8 +226,36 @@ describe("continuationPrompt", () => {
     expect(prompt()).toContain(CHECKS_RUN_BY_FACTORY);
   });
 
-  test("tells to run only the checks related to the change while working", () => {
-    expect(prompt()).toContain(RUN_RELATED_CHECKS_ONLY);
+  test("tells to run the checks related to the change right after changing it", () => {
+    expect(prompt()).toContain(RUN_RELATED_CHECKS_EARLY);
+  });
+
+  test("tells that the factory, not the agent, runs all the checks", () => {
+    expect(prompt()).toContain(FACTORY_RUNS_ALL_CHECKS);
+  });
+
+  test("tells to widen first and tighten last", () => {
+    expect(prompt()).toContain("先に広げて、最後に締めてください。");
+  });
+
+  test("tells to run the type check with the tests right after changing a shape", () => {
+    expect(prompt()).toContain(
+      "変えた直後に、テストのコードも含めて、型の検査かコンパイルを行うコマンドを流してください。",
+    );
+  });
+
+  test("tells to finish the tightening within the work", () => {
+    expect(prompt()).toContain("締めるまでを、この作業の中で終えてください。");
+  });
+
+  test("gives the whole rules about a shared shape", () => {
+    expect(prompt()).toContain(SHARED_SHAPE_RULES_TEXT);
+  });
+
+  test("puts the rules about a shared shape after the notice of the checks", () => {
+    expect(prompt().indexOf(SHARED_SHAPE_RULES_TEXT)).toBeGreaterThan(
+      prompt().indexOf(FACTORY_RUNS_ALL_CHECKS),
+    );
   });
 
   test("tells why the run stopped", () => {
@@ -744,10 +857,23 @@ describe("revisionPrompt", () => {
     expect(prompt).not.toContain("\n\n作業が終わると、ファクトリーが");
   });
 
-  test("tells to run only the checks related to the change while working", () => {
+  test("tells to run the checks related to the change right after changing it", () => {
     const prompt = revisionPrompt(ITEM, REQUEST, START, nonce);
 
-    expect(prompt).toContain(RUN_RELATED_CHECKS_ONLY);
+    expect(prompt).toContain(RUN_RELATED_CHECKS_EARLY);
+  });
+
+  test("tells that the factory, not the agent, runs all the checks", () => {
+    const prompt = revisionPrompt(ITEM, REQUEST, START, nonce);
+
+    expect(prompt).toContain(FACTORY_RUNS_ALL_CHECKS);
+  });
+
+  // 修正の実行は、頼まれた直しだけを足す。共有の型を広げて締める進め方は、実装と続きの実行にだけ頼む。
+  test("does not add the rules about a shared shape", () => {
+    const prompt = revisionPrompt(ITEM, REQUEST, START, nonce);
+
+    expect(prompt).not.toContain("ほかのファイルが使うものを変えるとき");
   });
 
   test("forbids reading the conversation of the pull request on GitHub", () => {
@@ -1549,6 +1675,13 @@ describe("prBodyPrompt", () => {
 
 describe("fixPrompt", () => {
   const FAILED = { check: { name: "lint", output: "boom" } };
+
+  // 直しの実行は、通らなかった出力を直す。広げて締める進め方は、作業の最初の実行にだけ頼む。
+  test("does not add the rules about a shared shape", () => {
+    expect(fixPrompt([FAILED], nonce)).not.toContain(
+      "ほかのファイルが使うものを変えるとき",
+    );
+  });
 
   test("fences the name of a failing check", () => {
     const prompt = fixPrompt([FAILED], nonce);
