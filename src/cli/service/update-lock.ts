@@ -45,13 +45,21 @@ export async function takeUpdateLock(
     if (await host.isProcessAlive(owner)) {
       throw failure(
         `ほかの afkctl update が動いています（pid ${owner}）。`,
-        "終わるのを待ってから、もう一度実行してください。",
+        [
+          "終わるのを待ってから、もう一度実行してください。",
+          `鍵のファイル: ${toOneLine(path)}`,
+          "pid が、別のプロセスに使われているだけで、ほかの afkctl update が動いていなければ、このファイルを消してください。",
+        ].join("\n"),
       );
     }
     await host.files.remove(path);
   }
   throw failure(
     "更新の鍵を取れませんでした。",
-    "ほかの afkctl update が、同時に始まったかもしれません。少し待って、もう一度実行してください。",
+    [
+      "ほかの afkctl update が、同時に始まったかもしれません。少し待って、もう一度実行してください。",
+      `鍵のファイル: ${toOneLine(path)}`,
+      "動いている更新がなければ、このファイルを消してください。",
+    ].join("\n"),
   );
 }

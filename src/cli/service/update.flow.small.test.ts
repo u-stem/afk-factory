@@ -302,19 +302,6 @@ describe("a service that was not running", () => {
     ]);
   });
 
-  test("restores the definition when the update fails after it replaced the Bun", async () => {
-    const run = runUpdate({
-      ...STOPPED,
-      bunAfterUpdate: NEW_BUN,
-      bunInstallFailsOn: [2],
-    });
-    await run.result;
-
-    expect(run.memory.texts.get(UNIT)).toBe(
-      installedPlist().replace("/Users/example/.mise/bin/bun", NEW_BUN),
-    );
-  });
-
   test("does not tell to start it when it cannot go back", async () => {
     const run = runUpdate({ ...STOPPED, mergeFails: true, rewindFails: true });
 
@@ -856,10 +843,102 @@ describe("an update that cannot go back", () => {
         "サービスは、止めたままです。手で戻すときは、次を実行してください。",
         `  git -C ${ROOT} reset --keep ${sha(1)}`,
         `  ${ROOT} で、mise install と bun install --frozen-lockfile を実行する`,
-        "  afkctl service install（定義の Bun のパスを、書き直す）",
         "  afkctl service start",
       ].join("\n"),
     );
+  });
+
+  test("writes the original definition back before it gives the steps by hand", async () => {
+    const run = runUpdate({
+      bunAfterUpdate: NEW_BUN,
+      rewindFails: true,
+      ...NO_ANSWER,
+    });
+    await refusalOf(run.result);
+
+    expect(run.memory.texts.get(UNIT)).toBe(installedPlist());
+  });
+
+  test("tells which afkctl to use only when it cannot write the definition back", async () => {
+    const run = runUpdate({
+      bunAfterUpdate: NEW_BUN,
+      rewindFails: true,
+      restoreWriteFails: true,
+      ...NO_ANSWER,
+    });
+
+    expect((await refusalOf(run.result)).hint).toBe(
+      [
+        "元の版に戻す操作も、失敗しました: チェックアウトを元の版に戻せませんでした。",
+        "サービスは、止めたままです。手で戻すときは、次を実行してください。",
+        `  git -C ${ROOT} reset --keep ${sha(1)}`,
+        `  ${ROOT} で、mise install と bun install --frozen-lockfile を実行する`,
+        "  定義の Bun のパスを、元に戻せませんでした。次で、書き直してください。",
+        `    ${ROOT}/bin/afkctl service install`,
+        "    サービスにしているチェックアウトの afkctl で、最初に入れたときと同じ --database、--data-dir、--port を付けます。",
+        "  afkctl service start",
+      ].join("\n"),
+    );
+  });
+
+  test("does not tell to use install when the definition was never rewritten", async () => {
+    const run = runUpdate({ rewindFails: true, ...NO_ANSWER });
+
+    expect((await refusalOf(run.result)).hint).not.toContain("service install");
+  });
+
+  test.each([
+    ["the work tree is left dirty", { rewindLeavesDirty: true }],
+    ["HEAD does not move", { rewindKeepsHead: true }],
+  ])(
+    "does not take the checkout for restored when %s",
+    async (_name, extra) => {
+      const run = runUpdate({ ...NO_ANSWER, ...extra });
+
+      expect((await refusalOf(run.result)).hint).toContain(
+        "元の版に戻す操作も、失敗しました: チェックアウトを元の版に戻した後の状態が、元と違います。",
+      );
+    },
+  );
+
+  test("gives the steps by hand when the checkout is not as it was", async () => {
+    const run = runUpdate({ ...NO_ANSWER, rewindKeepsHead: true });
+
+    expect((await refusalOf(run.result)).hint).toContain(
+      `  git -C ${ROOT} reset --keep ${sha(1)}`,
+    );
+  });
+
+  test("runs the git commands that move the checkout in a group of their own", async () => {
+    const run = runUpdate({ ...NO_ANSWER });
+    await refusalOf(run.result);
+
+    expect(
+      run.world.toolCalls
+        .filter((call) => ["merge", "reset"].includes(call.command[3] ?? ""))
+        .map((call) => [call.command[3], call.killGroup, call.timeoutMs]),
+    ).toEqual([
+      ["merge", true, 300_000],
+      ["reset", true, 300_000],
+    ]);
+  });
+
+  test("runs the git commands that move a detached checkout in a group of their own", async () => {
+    const run = runUpdate({ ...NO_ANSWER, branch: undefined });
+    await refusalOf(run.result);
+
+    expect(
+      run.world.toolCalls
+        .filter((call) => call.command[3] === "checkout")
+        .map((call) => call.killGroup),
+    ).toEqual([true, true]);
+  });
+
+  test("does not run the reading git commands in a group of their own", async () => {
+    const run = runUpdate({}, { check: true });
+    await run.result;
+
+    expect(run.world.toolCalls[0]?.killGroup).toBeUndefined();
   });
 
   test("shows a detached checkout out in the steps by hand", async () => {

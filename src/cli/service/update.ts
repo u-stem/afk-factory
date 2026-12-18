@@ -475,6 +475,13 @@ async function swapAndStart(run: UpdateRun, progress: Progress): Promise<void> {
   }
 }
 
+// 元に戻す途中で、マイグレーションの跡が見つかった。戻さずに、止めたままにする。
+class MigrationSuspected extends Error {
+  constructor(readonly evidence: readonly string[]) {
+    super("The migration may have started while the service was stopping.");
+  }
+}
+
 // 元の版に戻して、起こし直す。元は読み込まれていなかったなら、止めたままにする。
 async function rollBack(run: UpdateRun, progress: Progress): Promise<void> {
   const { deps, backend, definition, root, git, mise, env, head } = run;
@@ -485,6 +492,12 @@ async function rollBack(run: UpdateRun, progress: Progress): Promise<void> {
     throw failure(
       "サービスを止められなかったので、チェックアウトを動かしていません。",
     );
+  }
+  // 外れたと確かめた今、もう一度、マイグレーションの跡を見る。
+  // 最初に見てから、外れるまでの間に、動いていたサーバーが、始めたかもしれない。
+  if (progress.started) {
+    const evidence = await migrationEvidence(run, progress);
+    if (evidence !== undefined) throw new MigrationSuspected(evidence);
   }
   if (progress.swapped) {
     await rewindTo(git, head);
@@ -512,8 +525,24 @@ async function rollBack(run: UpdateRun, progress: Progress): Promise<void> {
   }
 }
 
+// 書き換えた定義を、元の本文に戻す。戻せたか。
+async function restoreDefinition(run: UpdateRun): Promise<boolean> {
+  try {
+    await run.deps.host.files.writeText(
+      run.backend.unitPath,
+      run.definition.text,
+      0o600,
+    );
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 // 手で元に戻すときの手順。
-function manualSteps(run: UpdateRun, progress: Progress): string[] {
+// 定義は、先に元の本文を書き戻す。戻せなかったときだけ、`install` を案内する。
+// `install` は、定義を、コマンドを動かしたチェックアウトと、オプションから、作り直すためである。
+function manualSteps(run: UpdateRun, definitionNeedsHand: boolean): string[] {
   const { root, head } = run;
   const path = shellWord(root);
   return [
@@ -521,8 +550,12 @@ function manualSteps(run: UpdateRun, progress: Progress): string[] {
       ? `  git -C ${path} checkout --detach ${head.commit}`
       : `  git -C ${path} reset --keep ${head.commit}`,
     `  ${path} で、mise install と bun install --frozen-lockfile を実行する`,
-    ...(progress.rewritten
-      ? ["  afkctl service install（定義の Bun のパスを、書き直す）"]
+    ...(definitionNeedsHand
+      ? [
+          "  定義の Bun のパスを、元に戻せませんでした。次で、書き直してください。",
+          `    ${shellWord(join(root, "bin/afkctl"))} service install`,
+          "    サービスにしているチェックアウトの afkctl で、最初に入れたときと同じ --database、--data-dir、--port を付けます。",
+        ]
       : []),
     ...(run.wasLoaded ? ["  afkctl service start"] : []),
   ];
@@ -613,10 +646,15 @@ async function stillStarting(
   } catch {
     return undefined;
   }
-  if (!state.loaded || state.running !== true) return undefined;
+  // 起動した回数が 1(起こしたのは、更新の1回だけ)で、増えた退避も1つのときだけ、起動の途中と見なす。
+  // マイグレーションに失敗するサーバーは、終わって、launchd が(30秒以内に)起こし直す。
+  // 2回以上起動していれば、落ち続けている。回数が分からなければ、見分けられないので、起動の途中とは見なさない。
+  if (!state.loaded || state.running !== true || state.runs !== 1) {
+    return undefined;
+  }
   const after = await readBackups(run.deps.host, run.backupsFolder);
   const added = after?.filter((name) => !run.backupsBefore.includes(name));
-  if (added === undefined || added.length === 0) return undefined;
+  if (added === undefined || added.length !== 1) return undefined;
   return [
     "新しいサーバーは、まだ起動の途中です。マイグレーションを当てている途中と見られます。",
     "止めず、元にも戻していません。更新の版は、まだ確かめられていません。",
@@ -634,12 +672,32 @@ async function stillStarting(
 // 更新が失敗した後の始末。必ず投げる。
 // 起こそうとする前の失敗は、いつでも元の版に戻せる。
 // 起こそうとした後の失敗は、マイグレーションが始まったかもしれないとき(`migrationEvidence`)は、コードを戻さず、止めたままにする。
+// マイグレーションが始まった疑いがあるとき、戻さずに、止めたままにする失敗。
+function stayStoppedFailure(
+  run: UpdateRun,
+  message: string,
+  evidence: readonly string[],
+  stopped: boolean,
+): CliError {
+  return failure(
+    message,
+    [
+      ...evidence,
+      stopped
+        ? "サービスは、止めたままです。"
+        : "サービスを止められませんでした。afkctl service stop で、止めてください。",
+      `元の版に戻すときは、${join(run.root, "docs/guide/data.md")} の「戻す」と、${join(run.root, "docs/guide/upgrading.md")} の「古い版に戻すとき」に従ってください。`,
+      "原因を直して、新しい版のまま起こすときは、afkctl service start を実行してください。",
+    ].join("\n"),
+  );
+}
+
 async function recover(
   run: UpdateRun,
   progress: Progress,
   error: unknown,
 ): Promise<never> {
-  const { deps, backend, root, head } = run;
+  const { deps, backend, head } = run;
   const { host } = deps;
   const message = `更新に失敗しました: ${reasonOf(error)}`;
   if (progress.answerTimedOut) {
@@ -650,23 +708,24 @@ async function recover(
     ? await migrationEvidence(run, progress)
     : undefined;
   if (evidence !== undefined) {
-    const stopped = await stopForGood(host, backend);
-    throw failure(
+    throw stayStoppedFailure(
+      run,
       message,
-      [
-        ...evidence,
-        stopped
-          ? "サービスは、止めたままです。"
-          : "サービスを止められませんでした。afkctl service stop で、止めてください。",
-        `元の版に戻すときは、${join(root, "docs/guide/data.md")} の「戻す」と、${join(root, "docs/guide/upgrading.md")} の「古い版に戻すとき」に従ってください。`,
-        "原因を直して、新しい版のまま起こすときは、afkctl service start を実行してください。",
-      ].join("\n"),
+      evidence,
+      await stopForGood(host, backend),
     );
   }
   try {
     await rollBack(run, progress);
   } catch (rollbackError) {
+    // 戻す途中で、マイグレーションの跡が見つかった。サービスは、もう外れている。
+    if (rollbackError instanceof MigrationSuspected) {
+      throw stayStoppedFailure(run, message, rollbackError.evidence, true);
+    }
     const stopped = !run.wasLoaded || (await stopForGood(host, backend));
+    // 手で戻す前に、定義だけは、元の本文を書き戻しておく。
+    const definitionNeedsHand =
+      progress.rewritten && !(await restoreDefinition(run));
     throw failure(
       message,
       [
@@ -674,7 +733,7 @@ async function recover(
         stopped
           ? "サービスは、止めたままです。手で戻すときは、次を実行してください。"
           : "サービスを止められませんでした。先に afkctl service stop で止めてから、手で戻してください。",
-        ...manualSteps(run, progress),
+        ...manualSteps(run, definitionNeedsHand),
       ].join("\n"),
     );
   }

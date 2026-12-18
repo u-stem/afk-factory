@@ -69,6 +69,10 @@ export type WorldOptions = {
   readonly gh?: "ok" | "fails" | "garbled" | "unlisted";
   /** `origin` の URL。 */
   readonly origin?: string;
+  /** 元に戻した後も、作業のフォルダにコミットしていない変更が残るか。 */
+  readonly rewindLeavesDirty?: boolean;
+  /** 元に戻す操作が成功と答えても、HEAD を動かさないか。 */
+  readonly rewindKeepsHead?: boolean;
   /** 早送りの `merge` を失敗させるか。 */
   readonly mergeFails?: boolean;
   /** `mise install` の、何回目かを失敗させる(1 から数える)。 */
@@ -116,6 +120,12 @@ export type UpdateFakeOptions = WorldOptions & {
   readonly logRotateFails?: boolean;
   /** 何回目の `unload` を失敗させるか(1 から数える)。 */
   readonly unloadFailsOn?: readonly number[];
+  /** 止める(`stop`)ときに、DB の退避が増えるか。止める間に、サーバーが退避を書き終えた、という状況。 */
+  readonly backupOnStop?: boolean;
+  /** 新しい版を起こしたとき、退避が2つ増えるか。 */
+  readonly secondBackupOnStart?: boolean;
+  /** 定義の2回目の書き込み(元の本文を戻す書き込み)を失敗させるか。 */
+  readonly restoreWriteFails?: boolean;
   /** 起こすたびに、DB の退避が増えるか。 */
   readonly backupOnEveryStart?: boolean;
   /** はじめからある、DB の退避の名前。 */
@@ -172,6 +182,7 @@ function createWorld(options: WorldOptions) {
   const state = {
     head: sha(initialHead),
     branch: "branch" in options ? options.branch : "main",
+    rewound: false,
     miseCalls: 0,
     bunInstallCalls: 0,
   };
@@ -185,6 +196,7 @@ function createWorld(options: WorldOptions) {
     readonly env: Readonly<Record<string, string>>;
     readonly cwd: string | undefined;
     readonly killGroup: boolean | undefined;
+    readonly timeoutMs: number;
   }[] = [];
 
   const isAncestor = (ancestor: string, descendant: string): boolean => {
@@ -234,17 +246,27 @@ function createWorld(options: WorldOptions) {
       case "symbolic-ref":
         return state.branch === undefined ? fail() : ok(`${state.branch}\n`);
       case "status":
-        return ok(options.dirty === true ? " M README.md\n" : "");
+        return ok(
+          options.dirty === true ||
+            (state.rewound && options.rewindLeavesDirty === true)
+            ? " M README.md\n"
+            : "",
+        );
       case "merge":
         if (options.mergeFails === true) return fail();
         state.head = rest.at(-1) ?? state.head;
         return ok();
       case "checkout":
-        if (options.rewindFails === true && rest.includes(sha(initialHead))) {
-          return fail();
+      case "reset": {
+        const target = rest.at(-1) ?? state.head;
+        if (target === sha(initialHead)) {
+          if (options.rewindFails === true) return fail();
+          state.rewound = true;
+          if (options.rewindKeepsHead === true) return ok();
         }
-        state.head = rest.at(-1) ?? state.head;
+        state.head = target;
         return ok();
+      }
       case "diff":
         if (options.diffFails === true) return fail(128);
         return ok(
@@ -252,10 +274,6 @@ function createWorld(options: WorldOptions) {
             ? "src/server/infrastructure/db/migrations/0042_next.sql\n"
             : "",
         );
-      case "reset":
-        if (options.rewindFails === true) return fail();
-        state.head = rest.at(-1) ?? state.head;
-        return ok();
       default:
         return fail(129);
     }
@@ -287,6 +305,7 @@ function createWorld(options: WorldOptions) {
       env: toolOptions.env,
       cwd: toolOptions.cwd,
       killGroup: toolOptions.killGroup,
+      timeoutMs: toolOptions.timeoutMs,
     });
     if (name === "git") return git(args.slice(2));
     if (name === "gh") return gh(args);
@@ -373,6 +392,7 @@ export function fakeUpdate(options: UpdateFakeOptions = {}) {
   const starts: string[] = [];
   let listCalls = 0;
   let unloads = 0;
+  let unitWrites = 0;
   const backend = {
     ...base.backend,
     unload: async () => {
@@ -394,6 +414,18 @@ export function fakeUpdate(options: UpdateFakeOptions = {}) {
           `${BACKUPS}/2026-12-19T00-00-0${starts.length}.db`,
           "db",
         );
+        if (options.secondBackupOnStart === true) {
+          base.memory.texts.set(
+            `${BACKUPS}/2026-12-19T00-00-0${starts.length}-second.db`,
+            "db",
+          );
+        }
+      }
+    },
+    stop: async () => {
+      await base.backend.stop();
+      if (options.backupOnStop === true) {
+        base.memory.texts.set(`${BACKUPS}/2026-12-19T00-00-09-late.db`, "db");
       }
     },
   };
@@ -409,6 +441,15 @@ export function fakeUpdate(options: UpdateFakeOptions = {}) {
       remove: async (path) => {
         if (options.lockStuck === true && path === LOCK) return;
         await base.host.files.remove(path);
+      },
+      writeText: async (path, text, mode) => {
+        if (path === UNIT) {
+          unitWrites += 1;
+          if (options.restoreWriteFails === true && unitWrites >= 2) {
+            throw new Error("read-only");
+          }
+        }
+        await base.host.files.writeText(path, text, mode);
       },
       rename: async (from, to) => {
         if (options.logRotateFails === true) throw new Error("busy");

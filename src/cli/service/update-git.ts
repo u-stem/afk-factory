@@ -9,16 +9,28 @@ const GIT_TIMEOUT_MS = 15_000;
 // 取得の待ち時間の上限(ミリ秒)。ネットワークを待つ。
 const FETCH_TIMEOUT_MS = 90_000;
 
+// チェックアウトを動かす git の待ち時間の上限(ミリ秒)。ファイルを書き換えるので、短い時間で止めない。
+// 自分のプロセスグループで動かし、端末の Ctrl-C も受けない。途中で止まると、ファイルだけが書き換わって、HEAD が動かないことがある。
+const MOVE: GitOptions = { timeoutMs: 5 * 60_000, killGroup: true };
+
 // 取る枝。`remote.origin.fetch` の設定に関わらず、`origin/main` を更新するため、取り込み先まで書く。
 const FETCH_REFSPEC = "+refs/heads/main:refs/remotes/origin/main";
 
 // git が出す完全なコミット(SHA-1 は40桁、SHA-256 は64桁)。
 const COMMIT = /^[0-9a-f]{40,64}$/;
 
+/** `Git` の呼び方の指定。 */
+type GitOptions = {
+  /** 待つ時間の上限(ミリ秒)。 */
+  readonly timeoutMs?: number;
+  /** 自分のプロセスグループで動かすか。端末の Ctrl-C は届かず、時間切れでは孫まで止める。 */
+  readonly killGroup?: boolean;
+};
+
 /** git の引数を、チェックアウトの中で動かす。起動できないときと、時間内に終わらないときは undefined。 */
 export type Git = (
   args: readonly string[],
-  timeoutMs?: number,
+  options?: GitOptions,
 ) => Promise<ToolResult | undefined>;
 
 /**
@@ -37,8 +49,12 @@ export function createGit(
   root: string,
   env: Readonly<Record<string, string>>,
 ): Git {
-  return (args, timeoutMs = GIT_TIMEOUT_MS) =>
-    run([gitPath, "-C", root, ...args], { env, timeoutMs });
+  return (args, options = {}) =>
+    run([gitPath, "-C", root, ...args], {
+      env,
+      timeoutMs: options.timeoutMs ?? GIT_TIMEOUT_MS,
+      ...(options.killGroup === true ? { killGroup: true } : {}),
+    });
 }
 
 /** チェックアウトの今の位置。 */
@@ -65,10 +81,9 @@ function commitOf(result: ToolResult | undefined): string | undefined {
  * @throws {CliError} 取れなかったとき。何も変わっていない。
  */
 export async function fetchRelease(git: Git, root: string): Promise<void> {
-  const result = await git(
-    ["fetch", "--tags", "origin", FETCH_REFSPEC],
-    FETCH_TIMEOUT_MS,
-  );
+  const result = await git(["fetch", "--tags", "origin", FETCH_REFSPEC], {
+    timeoutMs: FETCH_TIMEOUT_MS,
+  });
   if (result?.code !== 0) {
     // git の標準エラーは捨てているので、理由は、手で動かして見てもらう。
     throw failure(
@@ -206,6 +221,7 @@ export async function advanceTo(
     head.branch === undefined
       ? ["checkout", "--quiet", "--detach", commit]
       : ["merge", "--quiet", "--ff-only", commit],
+    MOVE,
   );
   if (result?.code !== 0) {
     throw failure("チェックアウトを新しい版に進められませんでした。");
@@ -215,17 +231,25 @@ export async function advanceTo(
 /**
  * チェックアウトを、`head` の位置に戻す。作業のフォルダの未コミットの変更は、守る(`reset --keep`)。
  *
+ * 戻した後に、HEAD が元のコミットで、作業のフォルダがきれいかを確かめる。
+ *
  * @param head 戻す先の位置。
- * @throws {CliError} 戻せなかったとき。
+ * @throws {CliError} 戻せなかったとき、戻した後の状態が元と違うとき。
  */
 export async function rewindTo(git: Git, head: Head): Promise<void> {
   const result = await git(
     head.branch === undefined
       ? ["checkout", "--quiet", "--detach", head.commit]
       : ["reset", "--quiet", "--keep", head.commit],
+    MOVE,
   );
   if (result?.code !== 0) {
     throw failure("チェックアウトを元の版に戻せませんでした。");
+  }
+  // 途中で止まった操作は、ファイルだけを書き換えて、HEAD を動かさないことがある。戻した後の状態を確かめる。
+  const commit = commitOf(await git(["rev-parse", "HEAD"]));
+  if (commit !== head.commit || !(await isClean(git))) {
+    throw failure("チェックアウトを元の版に戻した後の状態が、元と違います。");
   }
 }
 

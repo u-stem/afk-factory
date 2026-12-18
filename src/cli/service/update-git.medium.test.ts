@@ -339,7 +339,7 @@ describe("moving the checkout", () => {
     expect(sync(clone, home, "rev-parse", "HEAD")).toBe(before.commit);
   });
 
-  test("keeps a change that does not collide when it goes back", async () => {
+  test("refuses when it goes back but the work tree is not clean", async () => {
     const { git, release, clone } = await repositories();
     const before = await readHead(git);
     const tip = release("v1.1.0");
@@ -347,9 +347,9 @@ describe("moving the checkout", () => {
     await advanceTo(git, before, tip);
     await writeFile(join(clone, "scratch.txt"), "x");
 
-    await rewindTo(git, before);
-
-    expect(await Bun.file(join(clone, "scratch.txt")).text()).toBe("x");
+    expect((await refusalOf(rewindTo(git, before))).message).toBe(
+      "チェックアウトを元の版に戻した後の状態が、元と違います。",
+    );
   });
 
   test("goes back to a detached head", async () => {

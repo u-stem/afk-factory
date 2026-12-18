@@ -197,6 +197,26 @@ describe("a timeout while the new server is still starting", () => {
     expect((await refusalOf(run.result)).exitCode).toBe(1);
   });
 
+  test("stops the service when it has started more than once", async () => {
+    const run = runUpdate({ ...STARTING, launchdState: { runs: 2 } });
+    await refusalOf(run.result);
+
+    expect(run.launchd.calls).toContain(`disable ${TARGET}`);
+  });
+
+  test("does not mention the still starting server when it has started more than once", async () => {
+    const run = runUpdate({ ...STARTING, launchdState: { runs: 2 } });
+
+    expect((await refusalOf(run.result)).hint).not.toContain("起動の途中");
+  });
+
+  test("stops the service when more than one backup appeared", async () => {
+    const run = runUpdate({ ...STARTING, secondBackupOnStart: true });
+    await refusalOf(run.result);
+
+    expect(run.launchd.calls).toContain(`disable ${TARGET}`);
+  });
+
   test("goes back as before when no backup appeared", async () => {
     const run = runUpdate(NO_ANSWER);
     await refusalOf(run.result);
@@ -244,6 +264,36 @@ describe("a timeout while the new server is still starting", () => {
     expect((await refusalOf(run.result)).hint).not.toContain(
       "完全とは限りません",
     );
+  });
+});
+
+describe("a backup that appears while the service is being stopped", () => {
+  test("keeps the code, because the migration may have started", async () => {
+    const run = runUpdate({ ...NO_ANSWER, backupOnStop: true });
+    await refusalOf(run.result);
+
+    expect(run.world.state.head).toBe(sha(2));
+  });
+
+  test("names the late backup, and that it may be incomplete", async () => {
+    const run = runUpdate({ ...NO_ANSWER, backupOnStop: true });
+
+    expect((await refusalOf(run.result)).hint).toBe(
+      [
+        "DB のマイグレーションが始まっていたので、元の版には戻していません。",
+        `マイグレーションの前の DB: ${BACKUPS}/2026-12-19T00-00-09-late.db（書いている途中で止めたので、完全とは限りません）`,
+        "サービスは、止めたままです。",
+        `元の版に戻すときは、${ROOT}/docs/guide/data.md の「戻す」と、${ROOT}/docs/guide/upgrading.md の「古い版に戻すとき」に従ってください。`,
+        "原因を直して、新しい版のまま起こすときは、afkctl service start を実行してください。",
+      ].join("\n"),
+    );
+  });
+
+  test("does not start the old version", async () => {
+    const run = runUpdate({ ...NO_ANSWER, backupOnStop: true });
+    await refusalOf(run.result);
+
+    expect(run.starts).toHaveLength(1);
   });
 });
 
@@ -341,6 +391,18 @@ describe("the lock of the update", () => {
     );
   });
 
+  test("says where the lock is and that it may be deleted when a pid is only reused", async () => {
+    const run = runUpdate({ lock: "777\n", fakeOptions: { alivePids: [777] } });
+
+    expect((await refusalOf(run.result)).hint).toBe(
+      [
+        "終わるのを待ってから、もう一度実行してください。",
+        `鍵のファイル: ${LOCK}`,
+        "pid が、別のプロセスに使われているだけで、ほかの afkctl update が動いていなければ、このファイルを消してください。",
+      ].join("\n"),
+    );
+  });
+
   test("leaves the lock of a living update alone", async () => {
     const run = runUpdate({ lock: "777\n", fakeOptions: { alivePids: [777] } });
     await refusalOf(run.result);
@@ -380,6 +442,14 @@ describe("the lock of the update", () => {
 
     expect((await refusalOf(run.result)).message).toBe(
       "更新の鍵を取れませんでした。",
+    );
+  });
+
+  test("says where the lock is when it cannot take it", async () => {
+    const run = runUpdate({ lock: "777\n", lockStuck: true });
+
+    expect((await refusalOf(run.result)).hint).toContain(
+      `鍵のファイル: ${LOCK}`,
     );
   });
 });
