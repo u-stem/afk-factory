@@ -430,6 +430,23 @@ describe("toReviewReport", () => {
 
     expect(report?.summary).toBe("No blocker.\n\nOne finding.");
   });
+
+  test("turns the escaped line breaks of a finding body into real ones", () => {
+    const report = toReviewReport(
+      draft({
+        findings: [
+          {
+            label: "imo",
+            title: "Reads twice",
+            body: String.raw`First.\n\nSecond.`,
+          },
+        ],
+      }),
+      FACTS,
+    );
+
+    expect(report?.findings[0]?.body).toBe("First.\n\nSecond.");
+  });
 });
 
 describe("toReviewReport, the verdicts on the previous findings", () => {

@@ -547,6 +547,7 @@ export type ReviewReportFacts = {
  * エージェントが埋めた欄を、上限に収めたレビュー報告にする。
  *
  * 長さの上限を超えた欄は切る。件数の上限を超えた件は落とす。見出しも本文も空の指摘と、空の行は落とす。
+ * 概要と指摘の本文は、本物の改行が1つもなければ、文字としての改行の綴り(`\n`)を、切る前に本物の改行にする(`unescapeLineBreaks`)。
  * 指摘は、印の強い順(`FINDING_LABELS`)に並べ直してから、上限で落とす。同じ印の中は、書かれた順のままである。
  * 指摘のパスが、null か、空か、空白だけなら、PR 全体への指摘にする。PR 全体への指摘は、行も null にする。
  * 指摘の行が、1 以上の整数でなければ、ファイル全体への指摘(null)にする。
@@ -568,7 +569,7 @@ export function toReviewReport(
 ): ReviewReport | undefined {
   const limits = REVIEW_REPORT_LIMITS;
   const tally: Tally = { truncated: false };
-  // 概要は、段落を持つ欄である。二重にエスケープされた改行を、切る前に直す。
+  // 概要と指摘の本文は、段落を持つ欄である。二重にエスケープされた改行を、切る前に直す。
   const summary = clip(
     unescapeLineBreaks(draft.summary),
     limits.summary,
@@ -598,7 +599,12 @@ export function toReviewReport(
             line: path === null ? null : lineOf(finding.line),
             label: finding.label,
             title: oneLine(finding.title, limits.findingTitle, tally),
-            body: clip(finding.body, limits.findingBody, tally),
+            // 本文も段落を持つ欄なので、概要と同じに直す(`unescapeLineBreaks`)。
+            body: clip(
+              unescapeLineBreaks(finding.body),
+              limits.findingBody,
+              tally,
+            ),
           };
         })
         .filter((finding) => finding.title !== "" || finding.body !== "")
