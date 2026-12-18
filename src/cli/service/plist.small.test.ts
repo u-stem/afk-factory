@@ -294,3 +294,108 @@ describe("readInstalled with values that look like entities", () => {
     );
   });
 });
+
+// 手で書き直された plist(エディタが整えたもの、`plutil` が書き直したもの)を読めること。
+function stringOf(text: string): unknown {
+  const value = parsePlist(
+    `<plist version="1.0"><string>${text}</string></plist>`,
+  );
+  return value;
+}
+
+describe("parsePlist tolerates a hand-edited file", () => {
+  test("reads a plist element with extra spaces", () => {
+    expect(
+      parsePlist(`<plist version="1.0" ><string>a</string></plist >`),
+    ).toBe("a");
+  });
+
+  test("reads a plist element without a version", () => {
+    expect(parsePlist(`<plist><string>a</string></plist>`)).toBe("a");
+  });
+
+  test("reads spaces inside plain tags", () => {
+    expect(
+      parsePlist(
+        `<plist version="1.0"><dict ><key >A</key ><true /></dict ></plist>`,
+      ),
+    ).toEqual(new Map([["A", true]]));
+  });
+
+  test("reads a decimal character reference", () => {
+    expect(stringOf("&#65;&#26085;")).toBe("A日");
+  });
+
+  test("reads a hexadecimal character reference", () => {
+    expect(stringOf("&#x41;&#x1F600;")).toBe("A\u{1F600}");
+  });
+
+  test("keeps a character reference to an ampersand as text", () => {
+    expect(stringOf("&#38;lt;")).toBe("&lt;");
+  });
+
+  test.each([
+    ["a control character", "&#1;"],
+    ["NUL", "&#0;"],
+    ["a code point beyond Unicode", "&#x110000;"],
+    ["a lone surrogate", "&#xD800;"],
+    ["an unknown name", "&nbsp;"],
+    ["a bare ampersand", "a & b"],
+  ])("gives up on %s", (_case, text) => {
+    expect(stringOf(text)).toBeUndefined();
+  });
+
+  test("gives up on a tag that has attributes it does not know", () => {
+    expect(
+      parsePlist(`<plist version="1.0"><string id="1">a</string></plist>`),
+    ).toBeUndefined();
+  });
+
+  test("reads CDATA as text", () => {
+    expect(stringOf("<![CDATA[a<b&c]]>")).toBe("a<b&c");
+  });
+
+  test("joins text and CDATA", () => {
+    expect(stringOf("x<![CDATA[<y>]]>&amp;z")).toBe("x<y>&z");
+  });
+
+  test("reads an empty CDATA as an empty string", () => {
+    expect(stringOf("<![CDATA[]]>")).toBe("");
+  });
+
+  test("keeps a string that is only a space", () => {
+    expect(stringOf(" ")).toBe(" ");
+  });
+
+  test("reads a whole hand-edited plist", () => {
+    const text = `<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0" >
+  <dict >
+    <!-- edited by hand -->
+    <key>Label</key><string>afk-factory.server</string>
+    <key>ProgramArguments</key>
+    <array >
+      <string><![CDATA[/Users/example/My Tools/bun]]></string >
+      <string>src/server/main.ts</string>
+    </array>
+    <key>WorkingDirectory</key><string>/Users/example/&#97;fk</string>
+    <key>EnvironmentVariables</key>
+    <dict><key>PORT</key><string>23999</string></dict>
+    <key>StandardOutPath</key><string>/Users/example/server.log</string>
+  </dict>
+</plist>`;
+
+    expect(readInstalled(text)).toEqual({
+      label: "afk-factory.server",
+      programArguments: ["/Users/example/My Tools/bun", "src/server/main.ts"],
+      workingDirectory: "/Users/example/afk",
+      environment: { PORT: "23999" },
+      logPath: "/Users/example/server.log",
+    });
+  });
+
+  test("gives up without throwing on a file that is something else", () => {
+    expect(readInstalled("\u0000\u0001 binary \ufffe")).toBeUndefined();
+  });
+});

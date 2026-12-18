@@ -1,6 +1,10 @@
 import { describe, expect, test } from "bun:test";
 
-import { isNotLoaded, parsePrint } from "@/cli/service/launchctl-print";
+import {
+  isNoDomain,
+  isNotLoaded,
+  parsePrint,
+} from "@/cli/service/launchctl-print";
 
 // `launchctl print` の出力の見本。書式は文書にない(変わりうる)ので、見本は、手元で見た形を写したもの。
 const RUNNING = [
@@ -105,32 +109,103 @@ describe("parsePrint", () => {
   });
 });
 
-describe("isNotLoaded", () => {
-  test.each([
-    ["exit 113", { code: 113, stdout: "", stderr: "" }],
-    [
-      "the message of print",
-      {
-        code: 1,
-        stdout: "",
-        stderr: 'Could not find service "afk-factory.server" in domain',
-      },
-    ],
-    [
-      "the message of bootout",
-      { code: 3, stdout: "", stderr: "Boot-out failed: 3: No such process" },
-    ],
-  ])("recognizes %s", (_case, result) => {
-    expect(isNotLoaded(result)).toBe(true);
+describe("parsePrint runs", () => {
+  test("reads how many times the service started", () => {
+    expect(parsePrint("\tstate = waiting\n\truns = 3").runs).toBe(3);
   });
 
-  test("does not take another failure for it", () => {
+  test("does not read runs of a nested block", () => {
+    expect(parsePrint("\tenv = {\n\t\truns = 9\n\t}").runs).toBeUndefined();
+  });
+
+  test("ignores runs that is not a number", () => {
+    expect(parsePrint("\truns = many").runs).toBeUndefined();
+  });
+});
+
+// 実機の出力の写し。
+const REAL_NOT_FOUND = {
+  code: 113,
+  stdout: "Bad request.\n",
+  stderr:
+    'Could not find service "afk-factory.server" in domain for user gui: 501\n',
+};
+const REAL_NO_DOMAIN = {
+  code: 112,
+  stdout: "Bad request.\n",
+  stderr: "Could not find domain for user gui: 99999\n",
+};
+
+describe("isNotLoaded", () => {
+  test("recognizes the answer of a service that is not loaded", () => {
+    expect(isNotLoaded(REAL_NOT_FOUND)).toBe(true);
+  });
+
+  test("recognizes exit 113 by itself", () => {
+    expect(isNotLoaded({ code: 113, stdout: "", stderr: "" })).toBe(true);
+  });
+
+  test("recognizes the message by itself", () => {
     expect(
-      isNotLoaded({ code: 1, stdout: "", stderr: "Operation not permitted" }),
+      isNotLoaded({
+        code: 1,
+        stdout: "",
+        stderr: 'Could not find service "x" in domain',
+      }),
+    ).toBe(true);
+  });
+
+  test("does not take a missing domain for it", () => {
+    expect(isNotLoaded(REAL_NO_DOMAIN)).toBe(false);
+  });
+
+  test("does not take a different failure for it", () => {
+    expect(
+      isNotLoaded({
+        code: 3,
+        stdout: "",
+        stderr: "Boot-out failed: 3: No such process",
+      }),
     ).toBe(false);
   });
 
   test("does not take a success for it", () => {
     expect(isNotLoaded({ code: 0, stdout: "", stderr: "" })).toBe(false);
+  });
+
+  test("does not take a success that quotes the message for it", () => {
+    expect(
+      isNotLoaded({ code: 0, stdout: "Could not find service", stderr: "" }),
+    ).toBe(false);
+  });
+});
+
+describe("isNoDomain", () => {
+  test("recognizes the answer for a missing domain", () => {
+    expect(isNoDomain(REAL_NO_DOMAIN)).toBe(true);
+  });
+
+  test("recognizes exit 112 by itself", () => {
+    expect(isNoDomain({ code: 112, stdout: "", stderr: "" })).toBe(true);
+  });
+
+  test("recognizes the message by itself", () => {
+    expect(
+      isNoDomain({
+        code: 1,
+        stdout: "",
+        stderr: "Could not find domain for user",
+      }),
+    ).toBe(true);
+  });
+
+  test("does not take a missing service for it", () => {
+    expect(isNoDomain(REAL_NOT_FOUND)).toBe(false);
+  });
+
+  test("does not take a success for it", () => {
+    expect(
+      isNoDomain({ code: 0, stdout: "Could not find domain", stderr: "" }),
+    ).toBe(false);
   });
 });

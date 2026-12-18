@@ -20,6 +20,8 @@ export type ServiceState =
       /** 動いているか。仕組みの出力から読み取れなければ undefined。 */
       readonly running: boolean | undefined;
       readonly pid: number | undefined;
+      /** 起動した回数。読み取れなければ undefined。 */
+      readonly runs: number | undefined;
       /** 最後の終了。仕組みの言葉のまま。読み取れなければ undefined。 */
       readonly lastExit: string | undefined;
     };
@@ -48,8 +50,6 @@ export type ServiceBackend = {
   readonly stop: () => Promise<void>;
   /** 登録を外す。読み込まれていなくても、失敗にしない。 */
   readonly unload: () => Promise<void>;
-  /** 動いているものを止めて、起こし直す。 */
-  readonly restart: () => Promise<void>;
   /** 登録済みで止まっているものを、起こす。 */
   readonly kick: () => Promise<void>;
 };

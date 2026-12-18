@@ -4,6 +4,7 @@ import { failure } from "@/cli/errors";
 import { excerpt, stripControl } from "@/cli/lib/text";
 import type { InstalledService, ServiceBackend } from "@/cli/service/backend";
 import {
+  isNoDomain,
   isNotLoaded,
   type LaunchctlResult,
   parsePrint,
@@ -23,7 +24,7 @@ export type LaunchctlRun = (
 
 // 問い合わせと登録は、すぐ終わる。
 const QUICK_MS = 15_000;
-// 止める操作は、サーバーが終わるのを待つ。launchd は、SIGTERM の後、長くても60秒で SIGKILL を送る。
+// 止める操作(`bootout`)は、サーバーが終わるのを待つ。launchd は、SIGTERM の後、長くても60秒で SIGKILL を送る。
 const STOPPING_MS = 90_000;
 
 // 失敗の文に添える、`launchctl` の出力。端末の制御に使える文字は除く。
@@ -69,6 +70,19 @@ export function createLaunchdBackend(options: {
     return options.run(args, timeoutMs);
   }
 
+  // 失敗を、利用者に見せる形にする。ドメインがない失敗は、どの操作でも同じ文にする。
+  function failed(args: readonly string[], result: LaunchctlResult) {
+    if (isNoDomain(result)) {
+      return failure(
+        `ログインのセッション（${domain}）が見つかりません。`,
+        "SSH などでは、サービスを操作できません。Mac にログインした状態の、ターミナルで実行してください。",
+      );
+    }
+    return failure(
+      `launchctl ${args.join(" ")} が失敗しました（終了コード ${result.code}）: ${outputOf(result)}`,
+    );
+  }
+
   // 成功だけを受ける。失敗は、動詞と終了コードと出力を添えて、投げる。
   async function expectOk(
     args: readonly string[],
@@ -76,9 +90,7 @@ export function createLaunchdBackend(options: {
   ): Promise<void> {
     const result = await launchctl(args, timeoutMs);
     if (result.code === 0) return;
-    throw failure(
-      `launchctl ${args.join(" ")} が失敗しました（終了コード ${result.code}）: ${outputOf(result)}`,
-    );
+    throw failed(args, result);
   }
 
   const backend: ServiceBackend = {
@@ -99,16 +111,13 @@ export function createLaunchdBackend(options: {
     async inspect() {
       const result = await launchctl(["print", target]);
       if (isNotLoaded(result)) return { loaded: false };
-      if (result.code !== 0) {
-        throw failure(
-          `launchctl print が失敗しました（終了コード ${result.code}）: ${outputOf(result)}`,
-        );
-      }
+      if (result.code !== 0) throw failed(["print", target], result);
       const facts = parsePrint(result.stdout);
       return {
         loaded: true,
         running: facts.running,
         pid: facts.pid,
+        runs: facts.runs,
         lastExit: facts.lastExit,
       };
     },
@@ -126,12 +135,7 @@ export function createLaunchdBackend(options: {
       if (result.code === 0 || isNotLoaded(result)) return;
       // 読み込まれていないときの文と終了コードは、版で違う。問い合わせて、本当に消えているかで決める。
       if (!(await backend.inspect()).loaded) return;
-      throw failure(
-        `launchctl bootout が失敗しました（終了コード ${result.code}）: ${outputOf(result)}`,
-      );
-    },
-    async restart() {
-      await expectOk(["kickstart", "-k", target], STOPPING_MS);
+      throw failed(["bootout", target], result);
     },
     async kick() {
       await expectOk(["kickstart", target]);

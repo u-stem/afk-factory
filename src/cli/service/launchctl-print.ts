@@ -15,6 +15,8 @@ export type PrintFacts = {
   readonly running: boolean | undefined;
   /** 最後の終了の欄の値。例: `0`、`1`、`(never exited)`。 */
   readonly lastExit: string | undefined;
+  /** 起動した回数(`runs` の欄)。 */
+  readonly runs: number | undefined;
 };
 
 // サービスの辞書の直下の欄。字下げは、タブ1つか、空白4つまで。入れ子の欄(`environment = {` の中など)は読まない。
@@ -53,25 +55,46 @@ export function parsePrint(text: string): PrintFacts {
       : state === undefined
         ? undefined
         : false;
+  const runsText = fields.get("runs");
   return {
     state,
     pid,
+    runs:
+      runsText !== undefined && /^[0-9]+$/.test(runsText)
+        ? Number(runsText)
+        : undefined,
     running,
     lastExit: fields.get("last exit code") ?? fields.get("last exit status"),
   };
 }
 
 /**
- * `launchctl` の失敗が「そのサービスは読み込まれていない」ことを指すか。
+ * `launchctl` の失敗が「そのサービスは見つからない」ことを指すか。
  *
- * 終了コードと文は、macOS の版で違う。コード 113 と、文の言い回しの両方で見る。
+ * 終了コード 113 か、`Could not find service` の文だけを、これとみなす。
+ * ドメインがない失敗(`isNoDomain`)は、別の、致命的な失敗である。
  *
  * @param result `launchctl` の結果。
  */
 export function isNotLoaded(result: LaunchctlResult): boolean {
-  if (result.code === 0) return false;
   return (
     result.code === 113 ||
-    /could not find|no such process/i.test(`${result.stderr}${result.stdout}`)
+    (result.code !== 0 &&
+      /Could not find service/i.test(`${result.stderr}${result.stdout}`))
+  );
+}
+
+/**
+ * `launchctl` の失敗が「ログインのセッション(`gui/<uid>` のドメイン)がない」ことを指すか。
+ *
+ * SSH だけで入っているときなどに起きる。どの操作も、できない。
+ *
+ * @param result `launchctl` の結果。
+ */
+export function isNoDomain(result: LaunchctlResult): boolean {
+  return (
+    result.code === 112 ||
+    (result.code !== 0 &&
+      /Could not find domain/i.test(`${result.stderr}${result.stdout}`))
   );
 }

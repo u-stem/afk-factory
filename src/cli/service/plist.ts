@@ -126,26 +126,99 @@ export function renderPlist(spec: PlistSpec): string {
   return `${lines.join("\n")}\n`;
 }
 
-// 見出し(`<?xml ?>`、`<!DOCTYPE>`)とコメントは、読み飛ばす。
-const TOKEN = /<!--[\s\S]*?-->|<\?[\s\S]*?\?>|<![^>]*>|<[^>]+>|[^<]+/g;
+// 見出し(`<?xml ?>`、`<!DOCTYPE>`)とコメントは、読み飛ばす。CDATA は、本文として読む。
+const TOKEN =
+  /<!--[\s\S]*?-->|<!\[CDATA\[[\s\S]*?\]\]>|<\?[\s\S]*?\?>|<![^>]*>|<[^>]+>|[^<]+/g;
+
+// 本文を持つ要素の開始。この直後の空白は、値の一部である。
+const TEXT_TAGS: ReadonlySet<string> = new Set([
+  "<string>",
+  "<key>",
+  "<integer>",
+  "<real>",
+]);
+
+// 手で書き直された plist を読めるよう、タグの中の空白と、`<plist>` の属性は、無視する。
+function normalizeTag(token: string): string {
+  const closing = /^<\/([A-Za-z]+)\s*>$/.exec(token);
+  if (closing !== null) return `</${closing[1]}>`;
+  if (/^<plist(?:\s[^>]*)?>$/.test(token)) return "<plist>";
+  const simple = /^<([A-Za-z]+)\s*(\/?)>$/.exec(token);
+  return simple === null ? token : `<${simple[1]}${simple[2]}>`;
+}
 
 function tokensOf(text: string): string[] {
-  return Array.from(text.matchAll(TOKEN), (match) => match[0]).filter(
-    (token) =>
-      !token.startsWith("<!") && !token.startsWith("<?") && token.trim() !== "",
+  const tokens: string[] = [];
+  // 本文は、続く断片(CDATA を含む)を、1つにつなぐ。
+  const pushText = (piece: string) => {
+    if (piece === "") return;
+    const last = tokens.at(-1);
+    if (last !== undefined && !last.startsWith("<")) {
+      tokens[tokens.length - 1] = `${last}${piece}`;
+    } else {
+      tokens.push(piece);
+    }
+  };
+  for (const [token] of text.matchAll(TOKEN)) {
+    if (token.startsWith("<![CDATA[")) {
+      pushText(
+        token
+          .slice("<![CDATA[".length, -"]]>".length)
+          .replaceAll("&", "&amp;")
+          .replaceAll("<", "&lt;"),
+      );
+    } else if (token.startsWith("<!") || token.startsWith("<?")) {
+      continue;
+    } else if (token.startsWith("<")) {
+      tokens.push(normalizeTag(token));
+    } else {
+      pushText(token);
+    }
+  }
+  // 構造の間の空白は捨てる。本文を持つ要素の中の空白は、値なので残す。
+  return tokens.filter(
+    (token, index) =>
+      token.startsWith("<") ||
+      token.trim() !== "" ||
+      TEXT_TAGS.has(tokens[index - 1] ?? ""),
   );
 }
 
-// 実体参照は、`renderPlist` が書く5つだけを読む。ほかは、読めないものとして断る。
+// 文字参照(`&#60;`、`&#x3C;`)を、文字にする。XML に書けない文字は、読めないものとして、undefined にする。
+function codePointOf(digits: string, radix: number): string | undefined {
+  const codePoint = Number.parseInt(digits, radix);
+  if (codePoint > 0x10ffff) return undefined;
+  const char = String.fromCodePoint(codePoint);
+  return isXmlText(char) ? char : undefined;
+}
+
+const ENTITIES: Readonly<Record<string, string>> = {
+  amp: "&",
+  lt: "<",
+  gt: ">",
+  quot: '"',
+  apos: "'",
+};
+
+// 実体参照は、名前の5つと、数の文字参照を読む。ほかは、読めないものとして断る。
+// 1回の置き換えで読むので、`&amp;lt;` は `&lt;` になる(`<` にはならない)。
 function unescapeXml(text: string): string | undefined {
-  if (/&(?!(?:amp|lt|gt|quot|apos);)/.test(text)) return undefined;
-  // `&amp;` を最後に戻す。先に戻すと、`&amp;lt;` を `<` にしてしまう。
-  return text
-    .replaceAll("&lt;", "<")
-    .replaceAll("&gt;", ">")
-    .replaceAll("&quot;", '"')
-    .replaceAll("&apos;", "'")
-    .replaceAll("&amp;", "&");
+  let valid = true;
+  const result = text.replaceAll(
+    /&([a-z]+|#[0-9]+|#x[0-9a-fA-F]+);/g,
+    (reference, body: string) => {
+      let char: string | undefined;
+      if (body.startsWith("#x")) char = codePointOf(body.slice(2), 16);
+      else if (body.startsWith("#")) char = codePointOf(body.slice(1), 10);
+      else char = ENTITIES[body];
+      if (char === undefined) valid = false;
+      return char ?? reference;
+    },
+  );
+  // 読み終えた後に、`&` が残るのは、参照の形でない `&` があるとき。
+  return valid && !/&(?!(?:[a-z]+|#[0-9]+|#x[0-9a-fA-F]+);)/.test(text)
+    ? result
+    : undefined;
 }
 
 // 読み終えた値と、次に読む位置。
@@ -247,7 +320,7 @@ function readValue(tokens: readonly string[], at: number): Read {
  */
 export function parsePlist(text: string): PlistValue | undefined {
   const tokens = tokensOf(text);
-  if (tokens[0] !== `<plist version="1.0">`) return undefined;
+  if (tokens[0] !== "<plist>") return undefined;
   const top = readValue(tokens, 1);
   if (top === undefined || tokens[top.next] !== "</plist>") return undefined;
   return top.next + 1 === tokens.length ? top.value : undefined;

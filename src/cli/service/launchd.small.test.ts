@@ -9,9 +9,14 @@ import { rejection } from "@/cli/service/rejection.test-support";
 const OK: LaunchctlResult = { code: 0, stdout: "", stderr: "" };
 const NOT_LOADED: LaunchctlResult = {
   code: 113,
-  stdout: "",
+  stdout: "Bad request.\n",
   stderr:
-    'Could not find service "afk-factory.server" in domain for user gui: 501',
+    'Could not find service "afk-factory.server" in domain for user gui: 501\n',
+};
+const NO_DOMAIN: LaunchctlResult = {
+  code: 112,
+  stdout: "Bad request.\n",
+  stderr: "Could not find domain for user gui: 501\n",
 };
 const LOADED_PRINT: LaunchctlResult = {
   code: 0,
@@ -143,9 +148,9 @@ describe("a failure without output", () => {
     });
 
     expect(
-      (await rejection(backendWith(launchctl.run).restart())).message,
+      (await rejection(backendWith(launchctl.run).kick())).message,
     ).toContain(
-      "launchctl kickstart -k gui/501/afk-factory.server が失敗しました",
+      "launchctl kickstart gui/501/afk-factory.server が失敗しました",
     );
   });
 });
@@ -177,6 +182,7 @@ describe("stop", () => {
         stdout: "",
         stderr: "Boot-out failed: 3: No such process",
       },
+      print: NOT_LOADED,
     });
 
     expect(await backendWith(launchctl.run).stop()).toBeUndefined();
@@ -223,15 +229,9 @@ describe("unload", () => {
   });
 });
 
-describe("restart and kick", () => {
-  test("kills and restarts with kickstart -k", async () => {
-    const launchctl = fakeLaunchctl();
-
-    await backendWith(launchctl.run).restart();
-
-    expect(launchctl.calls.map((call) => call.args)).toEqual([
-      ["kickstart", "-k", `gui/501/${SERVICE_LABEL}`],
-    ]);
+describe("kick", () => {
+  test("has no restart that kills the service with a signal of its own", () => {
+    expect("restart" in backendWith(fakeLaunchctl().run)).toBe(false);
   });
 
   test("starts a loaded service with kickstart", async () => {
@@ -263,6 +263,7 @@ describe("inspect", () => {
       loaded: true,
       running: true,
       pid: 77,
+      runs: undefined,
       lastExit: undefined,
     });
   });
@@ -293,5 +294,46 @@ describe("inspect", () => {
     expect(
       (await rejection(backendWith(launchctl.run).inspect())).message,
     ).toContain("bad [31mred");
+  });
+});
+
+describe("a missing login session", () => {
+  test("says so when print finds no domain", async () => {
+    const launchctl = fakeLaunchctl({ print: NO_DOMAIN });
+
+    expect(
+      (await rejection(backendWith(launchctl.run).inspect())).message,
+    ).toContain("ログインのセッション（gui/501）が見つかりません");
+  });
+
+  test("does not take it for a service that is not loaded", async () => {
+    const launchctl = fakeLaunchctl({ print: NO_DOMAIN });
+
+    expect(
+      await rejection(backendWith(launchctl.run).inspect()),
+    ).toBeInstanceOf(CliError);
+  });
+
+  test("says so when start finds no domain", async () => {
+    const launchctl = fakeLaunchctl({ enable: NO_DOMAIN });
+
+    expect(
+      (await rejection(backendWith(launchctl.run).start())).message,
+    ).toContain("ログインのセッション");
+  });
+
+  test("does not pretend that unload worked when no domain is found", async () => {
+    const launchctl = fakeLaunchctl({ bootout: NO_DOMAIN, print: NO_DOMAIN });
+
+    expect(
+      (await rejection(backendWith(launchctl.run).unload())).message,
+    ).toContain("ログインのセッション");
+  });
+
+  test("tells where to run the command", async () => {
+    const launchctl = fakeLaunchctl({ print: NO_DOMAIN });
+    const error = await rejection(backendWith(launchctl.run).inspect());
+
+    expect(error instanceof CliError ? error.hint : "").toContain("SSH");
   });
 });
