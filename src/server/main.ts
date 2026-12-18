@@ -821,9 +821,10 @@ const keepAwake = createKeepAwake({
 // 見張りを止めた後は、すぐの確かめも始めない。止めた評価の実行が終わって、閉じた接続で着手しないため。
 let stopped = false;
 // 見張り(`watchStart`)は、着手のユースケースより後に作るので、ここでは遅れて呼ぶ。
-// 見張りは前の回が終わっていなければ飛ばすので、15秒ごとの確かめと重なっても、同時には走らない。
+// 前の回が流れている間に呼ばれたら、その回の直後に1回だけ流し直す。同時には走らず、頼みも読み落とさない。
+// 流している回は、頼みより前の状態を読んでいるかもしれないため。
 function startSoon() {
-  if (!stopped) watchStart();
+  if (!stopped) watchStart.request();
 }
 // 判断を待つ項目のパターンを、次の間隔を待たずに選ぶ。前の回が流れている間に呼ばれたら、その回の直後に1回だけ流し直す。
 // Issue から項目を足したときと、やり直して待機中に戻したときに呼ぶ。
@@ -867,7 +868,7 @@ function runSettled() {
   factoryStatus.forgetLogin();
   if (stopped) return;
   watchCleanUp();
-  watchStart();
+  watchStart.request();
   watchReplies();
   // 終わったレビューの結果を、次の間隔を待たずに書く。
   pullRequestReviewSoon();
@@ -2210,7 +2211,7 @@ function flushHeldRequests() {
   pullRequestReviewWatcher.flush();
 }
 
-const watchStart = createWatcher(
+const watchStart = createRequestableWatcher(
   "start the next work item",
   async () => {
     try {
@@ -2395,7 +2396,7 @@ createPauseInterruptedRuns({
 // 更新の準備の止め(`FactoryHold`)の間に回を飛ばすかは、表では決めない。頼みで流す回も飛ばすため、見張りを作る口(`WATCH_UNLESS_HELD`)で決める。
 // `watchCleanUp` は、自分のタイマーを持たない。掃除(`purge`)と、実行が終わる回から呼ぶため。
 const runnerWatchers = [
-  { run: watchStart, everyMs: START_INTERVAL_MS },
+  { run: watchStart.tick, everyMs: START_INTERVAL_MS },
   { run: routePatternsWatcher.tick, everyMs: START_INTERVAL_MS },
   { run: watchPullRequests, everyMs: PULL_REQUEST_INTERVAL_MS },
   { run: watchComments, everyMs: COMMENT_INTAKE_INTERVAL_MS },
