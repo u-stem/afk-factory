@@ -89,7 +89,7 @@ async function readCommit(
   const commit = (
     await gitOutput(root, ["rev-parse", "--short", "HEAD"], env)
   )?.trim();
-  return commit !== undefined && isCommit(commit) ? commit : undefined;
+  return isCommit(commit ?? "") ? commit : undefined;
 }
 
 // HEAD を指すリリースのタグ。複数あれば、版の大きいもの(git の版の並びで先頭)。

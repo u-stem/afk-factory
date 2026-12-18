@@ -124,4 +124,17 @@ describe("readVersion in a repository with tags", () => {
     await rm(root, { recursive: true, force: true });
     expect([info.tag, info.commit]).toEqual([undefined, undefined]);
   });
+
+  test("has no commit in a repository that has none yet", async () => {
+    const root = await mkdtemp(join(tmpdir(), "afkctl-version-"));
+    Bun.spawnSync(["git", "init", "--quiet"], {
+      cwd: root,
+      env: { PATH, HOME: root, GIT_CONFIG_NOSYSTEM: "1" },
+    });
+
+    const info = await readVersion(root, { PATH });
+
+    await rm(root, { recursive: true, force: true });
+    expect(info.commit).toBeUndefined();
+  });
 });
