@@ -671,6 +671,7 @@ export function outputTail(output: string): string {
     const marker = omittedLinesMarker(linesBefore(output, head));
     const room = OUTPUT_TAIL_LIMIT - marker.length;
     if (output.length - head <= room) return `${marker}${output.slice(head)}`;
+    // 収まらなかった分(省いた行を言う1行の長さ)だけ、始まりを後ろへ送る。次の行の頭は、今の頭より必ず後になる。
     start = output.length - room;
   }
 }

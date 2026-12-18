@@ -91,6 +91,13 @@ describe("outputTail", () => {
     );
   });
 
+  test("moves on to the next line when the first line head leaves no room for the marker", () => {
+    // 最初に見つける行の頭の後ろが、上限には収まるが、省いた行を言う1行を足すと収まらない。
+    const output = `${"a".repeat(10)}\n${"b".repeat(3995)}\nend`;
+
+    expect(outputTail(output)).toBe("... 2 earlier lines omitted\nend");
+  });
+
   test("cuts a last line longer than the limit by characters and says so", () => {
     const output = `HEAD${"x".repeat(5000)}TAIL`;
     const tail = outputTail(output);
