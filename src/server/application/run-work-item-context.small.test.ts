@@ -93,9 +93,39 @@ describe("outputTail", () => {
 
   test("moves on to the next line when the first line head leaves no room for the marker", () => {
     // 最初に見つける行の頭の後ろが、上限には収まるが、省いた行を言う1行を足すと収まらない。
-    const output = `${"a".repeat(10)}\n${"b".repeat(3995)}\nend`;
+    const output = `${"a".repeat(39)}\n${`${"c".repeat(99)}\n`.repeat(40)}`;
 
-    expect(outputTail(output)).toBe("... 2 earlier lines omitted\nend");
+    expect(outputTail(output)).toBe(
+      `... 2 earlier lines omitted\n${output.slice(140)}`,
+    );
+  });
+
+  test("keeps the end of a long line that is not the last line", () => {
+    const tail = outputTail(`${"x".repeat(5000)}\nok\n`);
+
+    expect(tail.endsWith("xxx\nok\n")).toBe(true);
+  });
+
+  test("says that it cut a long line that is not the last line in the middle", () => {
+    const tail = outputTail(`${"x".repeat(5000)}\nok\n`);
+
+    expect(tail.split("\n")[0]).toMatch(
+      /^\.\.\. \d+ earlier characters omitted \(cut in the middle of a line\)$/,
+    );
+  });
+
+  test("cuts by characters when the lines it could start at keep less than half of the limit", () => {
+    const output = `${"x".repeat(2500)}\n${"y".repeat(1600)}\nend`;
+
+    expect(outputTail(output).endsWith(`${"y".repeat(1600)}\nend`)).toBe(true);
+  });
+
+  test("keeps the lines when they fill at least half of the limit", () => {
+    const output = `${"x".repeat(2000)}\n${"y".repeat(2100)}\nend`;
+
+    expect(outputTail(output)).toBe(
+      `... 1 earlier line omitted\n${"y".repeat(2100)}\nend`,
+    );
   });
 
   test("starts at the first kept line when the cut falls on a line head", () => {

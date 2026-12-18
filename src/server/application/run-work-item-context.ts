@@ -668,7 +668,8 @@ function omittedLinesMarker(lines: number): string {
  *
  * 長さは、省いたことを言う1行を含めて、上限(4000字)までにする。
  * 上限を超えるときは、行の頭から始まる末尾を残し、先頭に、省いた行の数を言う1行(`... 352 earlier lines omitted`)を付ける。
- * 最後の行だけで上限に収まらないときは、行の途中から文字で切り、先頭に、省いた文字の数と、行の途中で切ったことを言う1行を付ける。
+ * 行の頭から残せる分が、上限の半分に満たないときは(長い行が、末尾に近いとき)、行の頭にこだわらず、行の途中から文字で切る。長い行の中身を、まるごと省かないため。
+ * 先頭には、省いた文字の数と、行の途中で切ったことを言う1行を付ける。
  * 先頭の1行は、リポジトリの出力と同じ文字の並びでも、偽れる。表示と、エージェントへの頼みの区切りの中にだけ使うので、判断には使わない。
  *
  * @param output コマンドの出力。
@@ -680,8 +681,11 @@ export function outputTail(output: string): string {
   for (;;) {
     const head =
       output[start - 1] === "\n" ? start : output.indexOf("\n", start) + 1;
-    // 行の頭が見つからないか(`indexOf` の -1 から 0 になる)、見つけた頭が出力の終わりなら、最後の行は、1行では収まらない。
-    if (head === 0 || head >= output.length) return cutByCharacters(output);
+    // 行の頭が見つからないか(`indexOf` の -1 から 0 になる)、行の頭から残せる分が、上限の半分に満たないなら、文字で切る。
+    // 長い行を、まるごと省くと、その行の中身が、残らないため。
+    if (head === 0 || output.length - head < OUTPUT_TAIL_LIMIT / 2) {
+      return cutByCharacters(output);
+    }
     const marker = omittedLinesMarker(linesBefore(output, head));
     const room = OUTPUT_TAIL_LIMIT - marker.length;
     if (output.length - head <= room) return `${marker}${output.slice(head)}`;
