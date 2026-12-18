@@ -1,6 +1,10 @@
 import { describe, expect, test } from "bun:test";
 
-import { codeSpan, safeSpan } from "@/server/domain/markdown-code";
+import {
+  closeCodeFence,
+  codeSpan,
+  safeSpan,
+} from "@/server/domain/markdown-code";
 
 describe("codeSpan", () => {
   test.each([
@@ -43,5 +47,42 @@ describe("safeSpan", () => {
 
   test("does not cut a text when there is no limit", () => {
     expect(safeSpan("a".repeat(500), "hidden")).toBe(`\`${"a".repeat(500)}\``);
+  });
+});
+
+describe("closeCodeFence", () => {
+  test.each([
+    ["a closed fence", "a\n```\ncode\n```\nb"],
+    ["no fence", "plain text"],
+    ["an inline run of three backticks", "use ```x``` here"],
+    ["an inline code span at the start of a line", "```x``` here"],
+    ["a longer fence that holds a shorter one", "````\n```\n````"],
+    ["a closing fence that is longer", "```\ncode\n`````"],
+  ])("keeps %s as it is", (_case, text) => {
+    expect(closeCodeFence(text)).toBe(text);
+  });
+
+  test.each([
+    ["backticks", "a\n```ts\ncode", "a\n```ts\ncode\n```"],
+    ["tildes", "~~~\ncode", "~~~\ncode\n~~~"],
+    ["a long fence", "````\n```\ncode", "````\n```\ncode\n````"],
+    ["a fence of another kind inside", "```\n~~~\ncode", "```\n~~~\ncode\n```"],
+    ["an indented fence", "  ```\ncode", "  ```\ncode\n```"],
+  ])("closes %s that is left open", (_case, text, expected) => {
+    expect(closeCodeFence(text)).toBe(expected);
+  });
+
+  test("does not close the fence with a line that has text after the marker", () => {
+    expect(closeCodeFence("```\ncode\n``` text")).toBe(
+      "```\ncode\n``` text\n```",
+    );
+  });
+
+  test("does not read a line that is indented by four spaces as a fence", () => {
+    expect(closeCodeFence("    ```\ncode")).toBe("    ```\ncode");
+  });
+
+  test("starts the closing fence on a new line when the text ends with a line break", () => {
+    expect(closeCodeFence("```\ncode\n")).toBe("```\ncode\n```");
   });
 });

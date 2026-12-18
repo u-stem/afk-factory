@@ -78,6 +78,34 @@ describe("setupPrSections", () => {
     ]);
   });
 
+  test("tells that the agent did not return the form when there are no notes", () => {
+    expect(
+      setupPrSections(undefined, CI, true).split("\n\n").slice(1, 5),
+    ).toEqual([
+      "#### 判断が要る点",
+      "- エージェントは決まった形で返しませんでした",
+      "#### 入れなかったコマンド",
+      "- エージェントは決まった形で返しませんでした",
+    ]);
+  });
+
+  test("tells that the limit was reached, not that the form was not returned, when there are no notes", () => {
+    expect(
+      setupPrSections(undefined, CI, true, true).split("\n\n").slice(1, 5),
+    ).toEqual([
+      "#### 判断が要る点",
+      "- PR の文を書く段が実行の上限に達したため、エージェントは書いていません",
+      "#### 入れなかったコマンド",
+      "- PR の文を書く段が実行の上限に達したため、エージェントは書いていません",
+    ]);
+  });
+
+  test("passes the limit to the sections of the body", () => {
+    expect(setupPrBody(undefined, "text", CI, true, true)).toContain(
+      "実行の上限に達したため",
+    );
+  });
+
   test("puts the CI section after the left out commands", () => {
     expect(setupPrSections(NOTES, CI, true)).toEndWith(
       "- `bun e2e`: secrets が要る\n\n#### CI\n\nCI の節",
@@ -246,6 +274,26 @@ describe("limitBody", () => {
     expect(limitBody("a".repeat(SETUP_PR_LIMITS.body + 1))).toBe(
       `${"a".repeat(SETUP_PR_LIMITS.body)}\n\n（本文が長いため、ここで省略しました）`,
     );
+  });
+
+  test("does not cut inside a surrogate pair", () => {
+    const body = `${"a".repeat(SETUP_PR_LIMITS.body - 1)}😀tail`;
+
+    expect(limitBody(body)).toBe(
+      `${"a".repeat(SETUP_PR_LIMITS.body - 1)}\n\n（本文が長いため、ここで省略しました）`,
+    );
+  });
+
+  test("closes the code fence that the cut leaves open, before the note", () => {
+    const body = `\`\`\`\n${"a".repeat(SETUP_PR_LIMITS.body)}`;
+
+    expect(limitBody(body)).toBe(
+      `\`\`\`\n${"a".repeat(SETUP_PR_LIMITS.body - 4)}\n\`\`\`\n\n（本文が長いため、ここで省略しました）`,
+    );
+  });
+
+  test("closes the code fence that the body itself leaves open", () => {
+    expect(limitBody("text\n```ts\ncode")).toBe("text\n```ts\ncode\n```");
   });
 });
 

@@ -44,3 +44,39 @@ export function safeSpan(text: string, hidden: string, max?: number): string {
   if (/[<>]/.test(text)) return hidden;
   return codeSpan(max === undefined ? text : clip(text, max));
 }
+
+// フェンスの行。行頭の空白は3つまで。それ以上の字下げは、コードの塊の行で、フェンスではない。
+const FENCE_LINE = /^ {0,3}(?:`{3,}|~{3,})/;
+
+/**
+ * 閉じずに終わったコードのフェンスを、末尾で閉じる。
+ *
+ * エージェントが書いた文の後ろに、ファクトリーの文を足すとき、文がフェンスを開いたままだと、足した文がコードとして描かれる。
+ * 文を長さで切った後にも、同じことが起きる。
+ * 閉じる行は、開いた行と同じ種類(バッククォートかチルダ)で、同じ長さにする。
+ * 開いたフェンスがなければ、そのまま返す。
+ *
+ * @param text 閉じるフェンスを探す文。
+ * @returns 開いたフェンスが残っていれば、閉じる行を足した文。ほかは、そのまま。
+ */
+export function closeCodeFence(text: string): string {
+  let open: string | undefined;
+  for (const line of text.split("\n")) {
+    const match = FENCE_LINE.exec(line);
+    if (match === null) continue;
+    const marker = match[0].trimStart();
+    const rest = line.slice(match[0].length);
+    if (open === undefined) {
+      // バッククォートのフェンスの説明に、バッククォートは書けない。書いてあれば、行内のコードである。
+      if (!(marker.startsWith("`") && rest.includes("`"))) open = marker;
+    } else if (
+      marker.charAt(0) === open.charAt(0) &&
+      marker.length >= open.length &&
+      rest.trim() === ""
+    ) {
+      open = undefined;
+    }
+  }
+  if (open === undefined) return text;
+  return `${text.endsWith("\n") ? text : `${text}\n`}${open}`;
+}
