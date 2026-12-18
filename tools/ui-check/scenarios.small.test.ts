@@ -98,6 +98,7 @@ import {
   scenarioName,
   seededPaths,
   SETUP_RUNS_PATH,
+  STOPPED_RUNS_PATH,
   STORE_DONE_PATH,
   STORE_PATH,
   STORE_SETTINGS_PATH,
@@ -129,6 +130,7 @@ const IDS = {
   designGateItem: "0190-design-gate",
   designRedoneItem: "0190-design-redone",
   pausedItem: "0190-paused",
+  stoppedItem: "0190-stopped",
   canceledItem: "0190-canceled",
   closedItem: "0190-closed",
   mcpItem: "0190-mcp",
@@ -175,7 +177,7 @@ const IDS = {
 
 describe("buildScenarios", () => {
   test("takes 748 shots by default", () => {
-    expect(buildScenarios({}).length).toBe(748);
+    expect(buildScenarios({}).length).toBe(752);
   });
 
   test("never takes the same shot twice", () => {
@@ -304,6 +306,11 @@ describe("buildScenarios", () => {
       4,
       "revising",
     ]);
+  });
+
+  test("shoots the stopped item only once the revision run is going on", () => {
+    const data = buildScenarios({ path: STOPPED_RUNS_PATH }).map((s) => s.data);
+    expect([...new Set(data)]).toEqual(["revising"]);
   });
 
   test("shoots the conflict notice, and again once the resolution is asked for", () => {
@@ -635,7 +642,7 @@ describe("buildScenarios", () => {
   });
 
   test("shoots every page in the requested accent", () => {
-    expect(buildScenarios({ accent: "yellow" }).length).toBe(734);
+    expect(buildScenarios({ accent: "yellow" }).length).toBe(738);
   });
 
   test("uses the requested width for the accent sweep too", () => {
@@ -683,6 +690,7 @@ describe("resolvePath", () => {
     [REVISED_LOG_PATH, "/items/0190-revised/log"],
     [PAUSED_ITEM_PATH, "/items/0190-paused"],
     [PAUSED_RUNS_PATH, "/items/0190-paused/runs"],
+    [STOPPED_RUNS_PATH, "/items/0190-stopped/runs"],
     [CANCELED_ITEM_PATH, "/items/0190-canceled"],
     [CLOSED_RUNS_PATH, "/items/0190-closed/runs"],
     [MCP_ITEM_PATH, "/items/0190-mcp"],

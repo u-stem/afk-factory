@@ -147,6 +147,13 @@ export const PAUSED_ITEM_PATH = "/items/:paused-id";
 /** 一時停止した項目の、状況のタブの置き場のパス。一時停止した回と、止まった段階の印を撮る。 */
 export const PAUSED_RUNS_PATH = "/items/:paused-id/runs";
 
+/**
+ * ファクトリーが止まって一時停止になった項目の、状況のタブの置き場のパス。「ファクトリーが止まりました · 自動で再開します」を撮る。
+ *
+ * 項目は、見本の流れの最後(`data: "revising"`)に、修正の実行が枠を取っている間だけ足す。撮るのは、その画面だけである。
+ */
+export const STOPPED_RUNS_PATH = "/items/:stopped-id/runs";
+
 /** 利用者が中止した項目の、詳細の画面の置き場のパス。中止の状態と「やり直す」を撮る。 */
 export const CANCELED_ITEM_PATH = "/items/:canceled-id";
 
@@ -395,6 +402,7 @@ const PATHS = [
   REVISED_LOG_PATH,
   PAUSED_ITEM_PATH,
   PAUSED_RUNS_PATH,
+  STOPPED_RUNS_PATH,
   CANCELED_ITEM_PATH,
   CLOSED_RUNS_PATH,
   REVISED_ITEM_PATH,
@@ -520,6 +528,7 @@ export type SeededIds = {
   readonly designRedoneItem: string;
   readonly ciFilesItem: string;
   readonly pausedItem: string;
+  readonly stoppedItem: string;
   readonly canceledItem: string;
   readonly closedItem: string;
   readonly mcpItem: string;
@@ -776,8 +785,12 @@ const OPENER_PAGES: readonly (readonly [
 const REVISING_PATHS: readonly Path[] = [
   REVISION_RUNS_PATH,
   CONFLICT_RUNS_PATH,
+  STOPPED_RUNS_PATH,
   "/auto",
 ];
+
+// REVISING_PATHS のうち、その時機にだけ項目が足されるもの。見本を登録した直後には、項目がないので撮らない。
+const REVISING_ONLY_PATHS: readonly Path[] = [STOPPED_RUNS_PATH];
 
 /** 1枚の撮影の条件。 */
 export type Scenario = {
@@ -874,7 +887,10 @@ export function buildScenarios(filters: Filters): Scenario[] {
     accents,
     "empty",
   );
-  const seeded = combine(paths, themes, widths, accents, "seeded");
+  const seededPaths = paths.filter(
+    (path) => !REVISING_ONLY_PATHS.includes(path),
+  );
+  const seeded = combine(seededPaths, themes, widths, accents, "seeded");
   const opened = openerScenarios(paths, themes, widths, accents);
   // 修正の実行が進行中の画面は、いちばん最後に撮る。
   const revising = combine(
@@ -981,6 +997,8 @@ export function resolvePath(path: Path, ids: SeededIds): string {
       return `/items/${ids.pausedItem}`;
     case PAUSED_RUNS_PATH:
       return `/items/${ids.pausedItem}/runs`;
+    case STOPPED_RUNS_PATH:
+      return `/items/${ids.stoppedItem}/runs`;
     case CANCELED_ITEM_PATH:
       return `/items/${ids.canceledItem}`;
     case CLOSED_RUNS_PATH:

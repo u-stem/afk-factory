@@ -1888,6 +1888,7 @@ async function waitForIssueClosed(
  * 返す `startRevision` は、`running` を一時停止して枠を空け、並んでいる依頼を始めさせる。依頼の実行は、止められるまで動く。
  * 修正の実行が進行中の画面は、`running` と同時には作れないので、ほかの画面を撮り終えた後に呼ぶ。
  * 呼ぶと、修正の実行が枠を取った後に、`conflict` の衝突の解消を頼む。依頼は並んだまま残り、頼んだ後の知らせを撮れる。
+ * 続けて、ファクトリーが止まって一時停止になった項目(`stopped`)を足す。枠が埋まっているので、自動進行が入っていても、再開されずに一時停止のまま残る。
  *
  * `conflict` を足した直後に、Issue からの追加を入れ、ラベルを付けた2つの Issue を、作業項目として足させる。「追加元」が GitHub の Issue の項目を撮るため。
  * 1つは、「ブログ」だけが登録したリポジトリの Issue で、プロダクトとリポジトリが決まる。
@@ -1897,7 +1898,7 @@ async function waitForIssueClosed(
  *
  * やり直すのは、起動し直して消えた利用の上限の状態を、もう一度受け取るため。失敗の項目の実行も2回になる。
  *
- * @param input `url` は今のサーバーの URL。`fakes` は偽物の置き場。`restart` はサーバーを起動し直し、新しい URL を返す。`markAsAudit` は、項目の追加元を `audit` に書き換える。`seedAuditHistory` は、過去の監査を、見本の DB に足す。`seedStatsHistory` は、過去の PR とレビューを、見本の DB に足す。`seedAuditableItem` は、完了して、まだ監査していない項目を、見本の DB に足し、その ID を返す。`chooseRoutedPattern` は、待機中の項目に、ファクトリーが選んだ流れを書く。
+ * @param input `url` は今のサーバーの URL。`fakes` は偽物の置き場。`restart` はサーバーを起動し直し、新しい URL を返す。`markAsAudit` は、項目の追加元を `audit` に書き換える。`seedAuditHistory` は、過去の監査を、見本の DB に足す。`seedStatsHistory` は、過去の PR とレビューを、見本の DB に足す。`seedAuditableItem` は、完了して、まだ監査していない項目を、見本の DB に足し、その ID を返す。`seedStoppedItem` は、ファクトリーが止まって一時停止になった項目を、見本の DB に足す。`chooseRoutedPattern` は、待機中の項目に、ファクトリーが選んだ流れを書く。
  * @returns 最後のサーバーの URL と、置き場のパスを差し替える ID。
  */
 export async function seedAndRun(input: {
@@ -1911,6 +1912,11 @@ export async function seedAndRun(input: {
     readonly productId: string;
     readonly repository: string;
   }) => string;
+  readonly seedStoppedItem: (target: {
+    readonly id: string;
+    readonly productId: string;
+    readonly repository: string;
+  }) => void;
   readonly chooseRoutedPattern: (
     workItemId: string,
     choice: RoutedChoice | null,
@@ -2739,7 +2745,18 @@ export async function seedAndRun(input: {
       conflict,
       1,
     );
+    // ファクトリーが止まって一時停止になった項目は、修正の実行が枠を取っている間に足す。
+    // 枠が空いている間に足すと、自動進行が入っているので、足した直後に再開し、一時停止の画面が残らない。
+    // 再開は、並んでいる依頼より先に枠を取るので、足すのは、依頼の実行が始まった後にする。
+    input.seedStoppedItem({
+      id: stopped,
+      productId: storeProduct.id,
+      repository: STORE_WORK_ITEMS.revised.repository,
+    });
   };
+
+  // ファクトリーが止まって一時停止になった項目の ID。足すのは `startRevision` なので、先に決める。
+  const stopped = Bun.randomUUIDv7();
 
   // 後から不具合が見つかった項目。完了した `merged` を原因の項目として結んだ不具合の項目を、最後に足す。ほかの項目の番号を動かさないため。
   // 保留で足すので、着手しない。結びは、画面と同じ API の本文(`causedBy`)で送る。
@@ -2759,6 +2776,7 @@ export async function seedAndRun(input: {
       workItem,
       causeItem: merged,
       auditableItem: auditable,
+      stoppedItem: stopped,
       defectItem: defect,
       product: product.id,
       emptyProduct: emptyProduct.id,
