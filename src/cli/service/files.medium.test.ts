@@ -6,6 +6,8 @@ import {
   mkdtemp,
   readdir,
   readFile,
+  readlink,
+  realpath,
   rename,
   rm,
   stat,
@@ -388,7 +390,9 @@ describe("follow", () => {
   test("starts over when the file is replaced by a larger one", async () => {
     const dir = await folder();
     await writeFile(join(dir, "log"), "ab\n");
-    const follow = following(join(dir, "log"), 3);
+    // 位置を測ったファイルの印を渡す。渡さないと、最初に見に行く前に替わったとき、替わったことが分からない。
+    const { ino } = await stat(join(dir, "log"));
+    const follow = following(join(dir, "log"), 3, ino);
 
     await rename(join(dir, "log"), join(dir, "log.1"));
     await writeFile(join(dir, "log"), "a much longer new file\n");
@@ -546,5 +550,138 @@ describe("pause", () => {
     await pause(30);
 
     expect(Date.now() - started).toBeGreaterThanOrEqual(25);
+  });
+});
+
+describe("entryKind", () => {
+  test("says a file is a file", async () => {
+    const dir = await folder();
+    await writeFile(join(dir, "a"), "x");
+
+    expect(await createFiles().entryKind(join(dir, "a"))).toBe("file");
+  });
+
+  test("says a folder is a directory", async () => {
+    const dir = await folder();
+
+    expect(await createFiles().entryKind(dir)).toBe("directory");
+  });
+
+  test("does not follow a link", async () => {
+    const dir = await folder();
+    await writeFile(join(dir, "a"), "x");
+    await symlink(join(dir, "a"), join(dir, "link"));
+
+    expect(await createFiles().entryKind(join(dir, "link"))).toBe("symlink");
+  });
+
+  test("says a link whose target is gone is a link", async () => {
+    const dir = await folder();
+    await symlink(join(dir, "none"), join(dir, "link"));
+
+    expect(await createFiles().entryKind(join(dir, "link"))).toBe("symlink");
+  });
+
+  test("gives nothing for a path that does not exist", async () => {
+    const dir = await folder();
+
+    expect(await createFiles().entryKind(join(dir, "none"))).toBeUndefined();
+  });
+
+  test("says anything else is other", async () => {
+    // フォルダの中にある、ファイルでもフォルダでもリンクでもないもの。ソケットを使う。
+    const dir = await folder();
+    const server = Bun.listen({
+      unix: join(dir, "socket"),
+      socket: { data() {} },
+    });
+
+    const kind = await createFiles().entryKind(join(dir, "socket"));
+
+    server.stop(true);
+    expect(kind).toBe("other");
+  });
+});
+
+describe("realPath", () => {
+  test("follows every link of a chain", async () => {
+    const dir = await folder();
+    await writeFile(join(dir, "a"), "x");
+    await symlink(join(dir, "a"), join(dir, "one"));
+    await symlink(join(dir, "one"), join(dir, "two"));
+
+    expect(await createFiles().realPath(join(dir, "two"))).toBe(
+      await realpath(join(dir, "a")),
+    );
+  });
+
+  test("gives nothing for a link whose target is gone", async () => {
+    const dir = await folder();
+    await symlink(join(dir, "none"), join(dir, "link"));
+
+    expect(await createFiles().realPath(join(dir, "link"))).toBeUndefined();
+  });
+
+  test("gives nothing for links that loop", async () => {
+    const dir = await folder();
+    await symlink(join(dir, "b"), join(dir, "a"));
+    await symlink(join(dir, "a"), join(dir, "b"));
+
+    expect(await createFiles().realPath(join(dir, "a"))).toBeUndefined();
+  });
+});
+
+describe("makeSymlink", () => {
+  test("makes a link to the target", async () => {
+    const dir = await folder();
+    await writeFile(join(dir, "a"), "x");
+
+    await createFiles().makeSymlink(join(dir, "a"), join(dir, "link"));
+
+    expect(await readlink(join(dir, "link"))).toBe(join(dir, "a"));
+  });
+
+  test("fails when something is already there", async () => {
+    const dir = await folder();
+    await writeFile(join(dir, "link"), "x");
+
+    expect(
+      await rejection(
+        createFiles().makeSymlink(join(dir, "a"), join(dir, "link")),
+      ),
+    ).toBeInstanceOf(Error);
+  });
+});
+
+describe("isWritableDirectory", () => {
+  test("says a folder that the user can write is writable", async () => {
+    const dir = await folder();
+
+    expect(await createFiles().isWritableDirectory(dir)).toBe(true);
+  });
+
+  test("says a folder without the write permission is not", async () => {
+    const dir = await folder();
+    await chmod(dir, 0o500);
+
+    const writable = await createFiles().isWritableDirectory(dir);
+
+    await chmod(dir, 0o700);
+    expect(writable).toBe(false);
+  });
+
+  test("says a file is not", async () => {
+    const dir = await folder();
+    await writeFile(join(dir, "a"), "x");
+
+    expect(await createFiles().isWritableDirectory(join(dir, "a"))).toBe(false);
+  });
+
+  test("says a path that does not exist is not", async () => {
+    const dir = await folder();
+
+    expect(await createFiles().isWritableDirectory(join(dir, "none"))).toBe(
+      false,
+    );
   });
 });

@@ -77,6 +77,9 @@ bun start  # 本番モード
   - ほかの OS では、どの操作も、対応していないと伝えて、終了コード 1 で止まります
 - 動かす仕組みは、ユーザーごとの launchd のエージェント（LaunchAgent）です
 - 入れた後の `afkctl` のコマンドの一覧は、[cli.md](./cli.md) の「サービスとして動かす」にあります
+- 初めて使うときは、`./setup` が、サービスも入れます
+  - `afkctl setup` が、`afkctl service install` と同じ処理を呼びます
+  - 手順は、[setup.md](./setup.md) の「インストール」にあります
 
 ### 入れる
 

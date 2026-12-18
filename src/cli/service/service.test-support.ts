@@ -1,9 +1,12 @@
+import { basename } from "node:path";
+
 import type { DataLockState } from "@/cli/service/data-lock";
 import type { InstallFlags } from "@/cli/service/definition";
 import type {
   ServerAnswer,
   ServiceFiles,
   ServiceHost,
+  ToolResult,
 } from "@/cli/service/host";
 /**
  * サービスのコマンドのテストが使う、偽の環境。
@@ -156,6 +159,14 @@ function fakeLaunchd(
   return { run, calls, state };
 }
 
+/** メモリの上のファイルの、`afkctl setup` のための取り決め。 */
+type FakeFileOptions = {
+  /** 記号リンク。リンクのパスから、指す先(絶対パス)へ。 */
+  readonly links?: Readonly<Record<string, string>>;
+  /** 書き込めないフォルダ。`directories` にあっても、書き込めない。 */
+  readonly unwritable?: readonly string[];
+};
+
 /** メモリの上のファイル。操作を記録する。 */
 function fakeFiles(
   initial: Readonly<Record<string, string>> = {},
@@ -163,11 +174,23 @@ function fakeFiles(
   sizes: Readonly<Record<string, number>> = {},
   directories: readonly string[] = [],
   events: string[] = [],
+  setup: FakeFileOptions = {},
 ) {
+  const links = new Map(Object.entries(setup.links ?? {}));
   const texts = new Map(Object.entries(initial));
   const log: string[] = [];
   const reads: string[] = [];
   const modes = new Map<string, number>();
+  // リンクをたどった先。輪になっているか、たどれなければ undefined。
+  const resolveLinks = async (path: string): Promise<string | undefined> => {
+    let current = path;
+    for (let hops = 0; hops < 16; hops += 1) {
+      const next = links.get(current);
+      if (next === undefined) return current;
+      current = next;
+    }
+    return undefined;
+  };
   const files: ServiceFiles = {
     readText: async (path) => {
       reads.push(path);
@@ -196,9 +219,33 @@ function fakeFiles(
       texts.delete(from);
     },
     size: async (path) => sizes[path] ?? texts.get(path)?.length,
-    isExecutable: async (path) => executables.includes(path),
+    isExecutable: async (path) => {
+      const real = await resolveLinks(path);
+      return real !== undefined && executables.includes(real);
+    },
     isFile: async (path) => texts.has(path) || executables.includes(path),
     isDirectory: async (path) => directories.includes(path),
+    isWritableDirectory: async (path) =>
+      directories.includes(path) && !(setup.unwritable ?? []).includes(path),
+    entryKind: async (path) => {
+      if (links.has(path)) return "symlink";
+      if (texts.has(path) || executables.includes(path)) return "file";
+      return directories.includes(path) ? "directory" : undefined;
+    },
+    realPath: async (path) => {
+      const current = await resolveLinks(path);
+      if (current === undefined) return undefined;
+      const exists =
+        texts.has(current) ||
+        executables.includes(current) ||
+        directories.includes(current);
+      return exists ? current : undefined;
+    },
+    makeSymlink: async (target, path) => {
+      log.push(`symlink ${path} ${target}`);
+      events.push("symlink");
+      links.set(path, target);
+    },
     tail: async (path, lines) => {
       const text = texts.get(path);
       if (text === undefined) return undefined;
@@ -211,7 +258,7 @@ function fakeFiles(
       write("followed\n");
     },
   };
-  return { files, texts, log, modes, reads };
+  return { files, texts, log, modes, reads, links };
 }
 
 /** 出力を集める、`Say`。 */
@@ -232,6 +279,45 @@ export const FACTORY_IDLE: ServerAnswer = {
   running: false,
   tag: undefined,
   commit: undefined,
+};
+
+/** 偽の道具の、ログインの答え。`unverified` は、`gh` が GitHub に問い合わせられなかった答え。 */
+export type FakeLogin =
+  "logged-in" | "logged-out" | "unverified" | "garbled" | "unavailable";
+
+// 偽の `gh auth status --json hosts` の答え。ログインしていなければ、ホストがない。
+function ghHosts(login: FakeLogin): string {
+  if (login === "logged-out") return JSON.stringify({ hosts: {} });
+  const state = login === "unverified" ? "error" : "success";
+  return JSON.stringify({
+    hosts: { "github.com": [{ state, active: true, host: "github.com" }] },
+  });
+}
+
+/**
+ * 偽の `gh` と `claude` の答え。ほかの道具は、起動できない(undefined)。
+ *
+ * `gh auth status --json hosts` は、JSON を出して 0 で終わる。
+ * `claude auth status --json` は、どちらでも JSON を出す。ログインしていなければ 1 で終わる。
+ */
+function fakeToolResult(
+  name: string,
+  logins: { readonly gh: FakeLogin; readonly claude: FakeLogin },
+): ToolResult | undefined {
+  if (name !== "gh" && name !== "claude") return undefined;
+  const login = logins[name];
+  if (login === "unavailable") return undefined;
+  if (login === "garbled") return { code: 0, stdout: "not json" };
+  if (name === "gh") return { code: 0, stdout: ghHosts(login) };
+  const loggedIn = login === "logged-in";
+  return { code: loggedIn ? 0 : 1, stdout: JSON.stringify({ loggedIn }) };
+}
+
+/** 偽の `runTool` が受けた呼び出し。 */
+type ToolCall = {
+  readonly command: readonly string[];
+  readonly env: Readonly<Record<string, string>>;
+  readonly timeoutMs: number;
 };
 
 /**
@@ -268,6 +354,16 @@ export function fakeHost(
     readonly slowProbeMs?: number;
     readonly supported?: boolean;
     readonly uid?: number | undefined;
+    /** 足す、存在するフォルダ。 */
+    readonly directories?: readonly string[];
+    /** 存在するが、書き込めないフォルダ。 */
+    readonly unwritable?: readonly string[];
+    /** 記号リンク。リンクのパスから、指す先(絶対パス)へ。 */
+    readonly links?: Readonly<Record<string, string>>;
+    /** 偽の `gh` のログイン。既定はログイン済み。 */
+    readonly gh?: FakeLogin;
+    /** 偽の `claude` のログイン。既定はログイン済み。 */
+    readonly claude?: FakeLogin;
   } = {},
 ) {
   const events: string[] = [];
@@ -275,9 +371,15 @@ export function fakeHost(
   const tools = ["claude", "gh", "git", "gitleaks", "caffeinate", "ps"]
     .filter((name) => !(options.missingTools ?? []).includes(name))
     .map((name) => `${TOOLS_DIR}/${name}`);
+  const toolCalls: ToolCall[] = [];
+  const logins = {
+    gh: options.gh ?? "logged-in",
+    claude: options.claude ?? "logged-in",
+  } as const;
   const bun = "bun" in options ? options.bun : BUN;
   const executables = [
     ...tools,
+    `${ROOT}/bin/afkctl`,
     ...(options.extraExecutables ?? []),
     ...(bun !== undefined && options.bunExecutable !== false ? [bun] : []),
   ];
@@ -293,8 +395,12 @@ export function fakeHost(
     initial,
     executables,
     options.sizes,
-    git === "directory" ? [`${ROOT}/.git`] : [],
+    [
+      ...(git === "directory" ? [`${ROOT}/.git`] : []),
+      ...(options.directories ?? []),
+    ],
     events,
+    { links: options.links ?? {}, unwritable: options.unwritable ?? [] },
   );
   const backend = createLaunchdBackend({
     run: launchd.run,
@@ -339,6 +445,10 @@ export function fakeHost(
     },
     // 待った時間は、時計を進めるだけで、実際には待たない。ただし、1周だけ、本物の時計を回す。
     // 合図で終わった待ちは、数えない。
+    runTool: async (command, toolOptions) => {
+      toolCalls.push({ command, ...toolOptions });
+      return fakeToolResult(basename(command[0] ?? ""), logins);
+    },
     sleep: async (ms, signal) => {
       await new Promise((resolve) => setTimeout(resolve, 0));
       if (signal?.aborted === true) return;
@@ -357,6 +467,7 @@ export function fakeHost(
     locks,
     sleeps,
     events,
+    toolCalls,
   };
 }
 

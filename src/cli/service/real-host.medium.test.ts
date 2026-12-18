@@ -188,4 +188,18 @@ describe("createServiceHost", () => {
 
     expect(await host.files.readText(join(home, "x"))).toBe("y");
   });
+
+  test("runs a tool with only the environment it was given", async () => {
+    const { host, home } = await setup();
+    const tool = join(home, "tool");
+    await writeFile(tool, "#!/bin/sh\nprintf '%s' \"$ONLY\"\n");
+    await chmod(tool, 0o755);
+
+    const result = await host.runTool([tool], {
+      env: { ONLY: "yes" },
+      timeoutMs: 5000,
+    });
+
+    expect(result).toEqual({ code: 0, stdout: "yes" });
+  });
 });

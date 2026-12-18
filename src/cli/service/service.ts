@@ -57,23 +57,36 @@ const ENV_FILES = [".env", ".env.production"] as const;
 
 const NOT_INSTALLED_HINT = "afkctl service install で入れてください。";
 
+/**
+ * root で動いていたら、断る。
+ *
+ * サービスも、PATH に置くリンクも、ユーザーごとのものなので、root の置き場所には置かない。
+ *
+ * @param host 環境。
+ * @param what 断る文に入れる、使えないものの名前と助詞。例: `afkctl setup を`
+ * @throws {CliError} uid が 0 のとき。
+ */
+export function refuseRoot(host: ServiceHost, what: string): void {
+  if (host.uid === 0) {
+    throw failure(
+      `root では、${what}使えません。`,
+      "サービスは、ユーザーごとに動きます。ふだんのユーザーで、実行してください。",
+    );
+  }
+}
+
 function backendOf(host: ServiceHost): ServiceBackend {
   if (host.backend === undefined) {
     throw failure(
       "サービスのコマンドは、今のところ macOS だけに対応しています。",
     );
   }
-  if (host.uid === 0) {
-    throw failure(
-      "root では、サービスのコマンドを使えません。",
-      "サービスは、ユーザーごとに動きます。ふだんのユーザーで、実行してください。",
-    );
-  }
+  refuseRoot(host, "サービスのコマンドを");
   return host.backend;
 }
 
 /** インストール済みの定義の読み取りの結果。 */
-type Definition =
+export type Definition =
   | { readonly kind: "missing" }
   | { readonly kind: "unreadable" }
   | {
@@ -85,7 +98,13 @@ type Definition =
       readonly database: string;
     };
 
-async function readDefinition(
+/**
+ * インストール済みの定義を読む。
+ *
+ * @param host 環境。
+ * @param backend サービスを動かす仕組み。定義の置き場所を持つ。
+ */
+export async function readDefinition(
   host: ServiceHost,
   backend: ServiceBackend,
 ): Promise<Definition> {
@@ -356,8 +375,15 @@ export type InstallOptions = {
   readonly now: boolean;
 };
 
-// 消えるかもしれないフォルダには、入れない。サービスの作業のフォルダが、後で、なくなってしまう。
-async function refuseDisposableCheckout(host: ServiceHost): Promise<void> {
+/**
+ * 消えるかもしれないフォルダには、入れない。サービスの作業のフォルダが、後で、なくなってしまう。
+ *
+ * @param host 環境。
+ * @throws {CliError} チェックアウトの一番上でないとき、git の worktree のとき。
+ */
+export async function refuseDisposableCheckout(
+  host: ServiceHost,
+): Promise<void> {
   const marker = join(host.root, ".git");
   if (await host.files.isDirectory(marker)) return;
   const hint = "残す方のチェックアウトの afkctl で、もう一度実行してください。";
@@ -462,22 +488,75 @@ async function findEnvFiles(host: ServiceHost, say: Say): Promise<string[]> {
 }
 
 /**
- * サービスを入れて、起こす。入っていれば、定義を書き直す。
+ * 入れる前の、読み取りだけの確かめ。ほかのサーバーとポートと、進行中の実行を見て、障りがあれば断る。
  *
- * 何かを書く前に、チェックアウト、道具、Bun、ポート、ほかのサーバー、オプションを確かめる。
- * 定義が変わらず、すでに読み込まれていれば、何もしない。
- * 定義が変わるときは、動いている実行があれば、`--now` がなければ断る。
- * 読み込みを外し、消えるのを待ってから、定義を書き、登録し直す。外せなければ、定義は書かない。
+ * 何も書かない。DB の鍵は、取らずに調べ(`probeDataLock`)、ポートは、つないですぐに切る(`isPortHeld`)。
+ * `install` が書く前に通る。`setup` の `--check` も、入れられるかを伝えるために、同じ確かめを通る。
  *
- * @throws {CliError} 確かめに通らないとき、操作に失敗したとき。
+ * @param previous 今、入っている定義。
+ * @param state 今の、launchd の状態。
+ * @param locations これから使う場所とポート。
+ * @param now 実行が進行中でも、止めてよいか。
+ * @throws {CliError} ほかのサーバーが DB かポートを使っているとき、動いている実行を止めることになるとき。
  */
-export async function installService(
-  deps: ServiceDeps,
-  options: InstallOptions,
+export async function refuseInstallBlockers(
+  host: ServiceHost,
+  previous: Definition,
+  state: ServiceState,
+  locations: Locations,
+  now: boolean,
 ): Promise<void> {
+  // 動いているサービスは、今のポートを使っている。定義が読めなければ、既定のポートとする。
+  const own = mayRun(state) ? portOfDefinition(previous) : undefined;
+  // サービス自身が持つ鍵として扱うのは、動いているサービスが使っている DB と、これから使う DB が同じときだけである。
+  // 別の DB に移すときの、新しい DB を持つプロセスは、サービス自身ではない。
+  // 定義が読めないときは、既定の DB を使っているものとして扱う(ポートと同じ)。
+  const runningDatabase =
+    previous.kind === "ok"
+      ? previous.database
+      : locationsOf({}, host.root, host.home).database;
+  await refuseWhileDataHeld(
+    host,
+    locations.database,
+    mayRun(state) && runningDatabase === locations.database ? state : undefined,
+  );
+  // 動いているサービスが使っているものとするのは、そのサービスが使っているはずのポートだけである。
+  // 定義が読めないときの、既定のポートも同じで、ほかのポートは、ほかのプロセスが使っていないかを確かめる。
+  if (own === undefined || own !== locations.port) {
+    await refuseWhilePortHeld(host, locations.port);
+  }
+  if (own !== undefined) {
+    await refuseWhileRunInProgress(host, own, "入れ直す", now);
+  }
+}
+
+/** `prepareInstall` の結果。何も書かずに決まる、入れるものの全部。 */
+export type InstallPlan = {
+  readonly backend: ServiceBackend;
+  readonly plan: ReturnType<typeof planEnvironment>;
+  /** チェックアウトの `mise.toml` が決める Bun の絶対パス。 */
+  readonly bun: string;
+  /** 書く定義の本文。 */
+  readonly text: string;
+};
+
+/**
+ * 入れる前の確かめをして、書く定義を決める。何も書かない。
+ *
+ * チェックアウト、道具、Bun、オプションを確かめる。
+ * `install` と、サービスがまだ入っていないときの `setup` が、同じ道を通る。
+ *
+ * @param deps 環境と、出力の先。助言(足りなくても動く道具)は、`say` に書く。
+ * @param flags 場所とポートのオプション。
+ * @throws {CliError} 確かめに通らないとき。
+ */
+export async function prepareInstall(
+  deps: ServiceDeps,
+  flags: InstallFlags,
+): Promise<InstallPlan> {
   const { host, say } = deps;
   const backend = backendOf(host);
-  const plan = planEnvironment(host.env, options.flags);
+  const plan = planEnvironment(host.env, flags);
   await refuseDisposableCheckout(host);
   const bun = await bunOf(host);
   const entry = join(host.root, SERVER_ENTRY);
@@ -499,6 +578,28 @@ export async function installService(
       "チェックアウトか Bun のパスに、制御文字がないかを確かめてください。",
     );
   }
+  return { backend, plan, bun, text };
+}
+
+/**
+ * サービスを入れて、起こす。入っていれば、定義を書き直す。
+ *
+ * 何かを書く前に、チェックアウト、道具、Bun、ポート、ほかのサーバー、オプションを確かめる。
+ * 定義が変わらず、すでに読み込まれていれば、何もしない。
+ * 定義が変わるときは、動いている実行があれば、`--now` がなければ断る。
+ * 読み込みを外し、消えるのを待ってから、定義を書き、登録し直す。外せなければ、定義は書かない。
+ *
+ * @throws {CliError} 確かめに通らないとき、操作に失敗したとき。
+ */
+export async function installService(
+  deps: ServiceDeps,
+  options: InstallOptions,
+): Promise<void> {
+  const { host, say } = deps;
+  const { backend, plan, bun, text } = await prepareInstall(
+    deps,
+    options.flags,
+  );
   const locations = locationsOf(plan.environment, host.root, host.home);
   // 前の定義が読めなくても、これから書き直すので、止めない。
   const previous = await readDefinition(host, backend);
@@ -509,28 +610,7 @@ export async function installService(
     say.line("変更はありません。サービスは、すでに入っています。");
     return;
   }
-  // 動いているサービスは、今のポートを使っている。定義が読めなければ、既定のポートとする。
-  const own = mayRun(state) ? portOfDefinition(previous) : undefined;
-  // サービス自身が持つ鍵として扱うのは、動いているサービスが使っている DB と、これから使う DB が同じときだけである。
-  // 別の DB に移すときの、新しい DB を持つプロセスは、サービス自身ではない。
-  // 定義が読めないときは、既定の DB を使っているものとして扱う(ポートと同じ)。
-  const runningDatabase =
-    previous.kind === "ok"
-      ? previous.database
-      : locationsOf({}, host.root, host.home).database;
-  await refuseWhileDataHeld(
-    host,
-    locations.database,
-    mayRun(state) && runningDatabase === locations.database ? state : undefined,
-  );
-  // 動いているサービスが使っているものとするのは、そのサービスが使っているはずのポートだけである。
-  // 定義が読めないときの、既定のポートも同じで、ほかのポートは、ほかのプロセスが使っていないかを確かめる。
-  if (own === undefined || own !== locations.port) {
-    await refuseWhilePortHeld(host, locations.port);
-  }
-  if (own !== undefined) {
-    await refuseWhileRunInProgress(host, own, "入れ直す", options.now);
-  }
+  await refuseInstallBlockers(host, previous, state, locations, options.now);
   if (
     previous.kind === "ok" &&
     previous.installed.workingDirectory !== host.root

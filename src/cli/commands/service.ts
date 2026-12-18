@@ -20,6 +20,7 @@ import {
   stopService,
   uninstallService,
 } from "@/cli/service/service";
+import { pathHint } from "@/cli/setup/path-link";
 
 // 操作の名前。ヘルプと補完に出す順である。
 const OPERATIONS = [
@@ -89,7 +90,12 @@ function rejectUnusableOptions(args: ParsedArgs, operation: Operation): void {
   }
 }
 
-function sayOn(context: Context): Say {
+/**
+ * コマンドの出力先を、サービスの操作が書く先(`Say`)にする。
+ *
+ * @param context 呼び出しの文脈。
+ */
+export function sayOn(context: Context): Say {
   return {
     line: (text) => println(context, text),
     raw: (text) => context.io.out(text),
@@ -110,8 +116,8 @@ async function run(args: ParsedArgs, context: Context): Promise<void> {
   const deps = { host: context.io.service, say: sayOn(context) };
   const now = flagOption(args, "now");
   switch (operation) {
-    case "install":
-      return installService(deps, {
+    case "install": {
+      await installService(deps, {
         flags: {
           database: stringOption(args, "database"),
           dataDir: stringOption(args, "data-dir"),
@@ -119,6 +125,11 @@ async function run(args: ParsedArgs, context: Context): Promise<void> {
         },
         now,
       });
+      // 入れた後で、`afkctl` が PATH から呼べなければ、初めての準備の入口を教える。
+      const hint = await pathHint(context.io.service);
+      if (hint !== undefined) advise(context, hint);
+      return;
+    }
     case "uninstall":
       return uninstallService(deps, { now });
     case "start":
