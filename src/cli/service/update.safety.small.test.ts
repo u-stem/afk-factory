@@ -376,6 +376,35 @@ describe("the lock of the update", () => {
     expect(run.memory.texts.has(LOCK)).toBe(false);
   });
 
+  test("is taken even when the checkout is already the newest", async () => {
+    const run = runUpdate({ head: 2 });
+    await run.result;
+
+    expect(run.memory.lockLog).toContain(`create ${LOCK} 4321 update`);
+  });
+
+  test("is taken before the definition is read", async () => {
+    const run = runUpdate({
+      notInstalled: true,
+      lock: "777 install\n",
+      fakeOptions: { alivePids: [777] },
+    });
+
+    expect((await refusalOf(run.result)).message).toBe(
+      "ほかの afkctl の操作（install）が、サービスを変えています（pid 777）。",
+    );
+  });
+
+  test("is not read by --check even while another operation holds it", async () => {
+    const run = runUpdate(
+      { lock: "777 install\n", fakeOptions: { alivePids: [777] } },
+      { check: true },
+    );
+    await run.result;
+
+    expect(run.out.at(-1)).toContain("更新があります");
+  });
+
   test("is not taken by --check", async () => {
     const run = runUpdate({}, { check: true });
     await run.result;

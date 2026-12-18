@@ -868,16 +868,6 @@ async function runUpdate(
   }
 }
 
-// サービスの操作の鍵を取って、更新する。ほかの操作と同時に進まないようにする。
-async function performUpdate(
-  run: Parameters<typeof runUpdate>[0],
-  now: boolean,
-): Promise<void> {
-  await withServiceLock(run.deps.host, run.backend, "update", () =>
-    runUpdate(run, now),
-  );
-}
-
 /**
  * サービスのチェックアウトを、最新のリリースに更新して、起こし直す。
  *
@@ -887,7 +877,7 @@ async function performUpdate(
  * `check` なら、版を伝えるだけで終わる。サービスを止めることも、チェックアウトを動かすこともない(取得は、する)。
  *
  * 更新は、次の順に進む。
- * 0. 鍵を取る。サービスを変えるほかの操作が動いていれば、断る
+ * 0. 鍵を取る(`check` は取らない)。定義を読む前、`origin` から取る前に取る。サービスを変えるほかの操作が動いていれば、断る
  * 1. チェックアウトが、きれいで、先へ進めるだけで済み、DB を使うサーバーがほかにいないことを確かめる
  * 2. 実行が進行中なら、`now` がなければ断る。サーバーに新しい作業の開始を止めてもらい、動いている処理が終わるのを待つ
  * 3. サービスを外し、ログを退避する。読み込まれていなかったサービスは、外す操作も、起こす操作もしない
@@ -910,8 +900,25 @@ export async function updateService(
   deps: ServiceDeps,
   options: UpdateOptions,
 ): Promise<void> {
+  const backend = backendOf(deps.host);
+  // 確かめるだけなら、何も変えないので、鍵は取らない。
+  // 更新するときは、定義と版を読む前に鍵を取る。待つ間に、ほかの操作が終わっても、古い値で動かないためである。
+  if (options.check) {
+    await checkOrUpdate(deps, options, backend);
+    return;
+  }
+  await withServiceLock(deps.host, backend, "update", () =>
+    checkOrUpdate(deps, options, backend),
+  );
+}
+
+// 鍵を持っている(更新するとき)か、鍵が要らない(確かめるだけ)ときに、進める。
+async function checkOrUpdate(
+  deps: ServiceDeps,
+  options: UpdateOptions,
+  backend: ServiceBackend,
+): Promise<void> {
   const { host, say } = deps;
-  const backend = backendOf(host);
   const definition = requireDefinition(await readDefinition(host, backend));
   const root = definition.installed.workingDirectory;
   const path = host.env["PATH"] ?? "";
@@ -951,7 +958,7 @@ export async function updateService(
     return;
   }
   const mise = await requireTool(host, path, "mise");
-  await performUpdate(
+  await runUpdate(
     {
       deps,
       backend,
