@@ -19,6 +19,7 @@ import type {
 } from "@/client/features/work-items/api/work-items-api";
 import { AgentMarkdown } from "@/client/features/work-items/components/agent-markdown";
 import { CompleteNoChangeButton } from "@/client/features/work-items/components/complete-no-change-button";
+import { DisclosedList } from "@/client/features/work-items/components/disclosed-list";
 import { useFormShortcuts } from "@/client/features/work-items/hooks/use-form-shortcuts";
 import { useInputRequestForm } from "@/client/features/work-items/hooks/use-input-request-form";
 import {
@@ -47,40 +48,90 @@ function Code({ children }: { children: string }) {
   );
 }
 
-// 事実の1行の値。値の文、コードの字体の名前、パスの並び、人の確認が要る変更の理由ごとの並び、のうち、持つものを出す。
-function FactValue({ row }: { row: InputFactRow }) {
+// パスが、この数以下なら、一覧を開かずに、そのまま出す。数件のために、押す手間を足さないため。
+const INLINE_PATHS_MAX = 3;
+
+// パスの並びと、省いた分の「ほか N 件」。
+function PathList({
+  paths,
+  more,
+}: {
+  paths: readonly string[];
+  more: string | undefined;
+}) {
   return (
     <>
-      {row.text !== "" && <Phrases text={row.text} />}
-      {row.code !== undefined && <Code>{row.code}</Code>}
-      {row.paths !== undefined && row.paths.length > 0 && (
-        <ul className="mt-1 grid gap-0.5">
-          {row.paths.map((path) => (
-            <li key={path}>
-              <Code>{path}</Code>
-            </li>
-          ))}
-        </ul>
-      )}
-      {row.more !== undefined && (
+      <ul className="grid gap-0.5">
+        {paths.map((path) => (
+          <li key={path}>
+            <Code>{path}</Code>
+          </li>
+        ))}
+      </ul>
+      {more !== undefined && (
         <span className="mt-1 block text-muted-foreground text-pretty">
-          <Phrases text={row.more} />
+          <Phrases text={more} />
         </span>
       )}
+    </>
+  );
+}
+
+// 人の確認が要る変更の、理由1つ分。パスが多いときは、理由に件数を添え、一覧を開く形にする。
+function FlagItem({
+  flag,
+}: {
+  flag: NonNullable<InputFactRow["flags"]>[number];
+}) {
+  const reason = (text: string) => (
+    <span className="text-pretty">
+      <Phrases text={text} />
+    </span>
+  );
+  if (flag.paths.length <= INLINE_PATHS_MAX) {
+    return (
+      <>
+        {reason(flag.reason)}
+        <div className="mt-0.5">
+          <PathList paths={flag.paths} more={undefined} />
+        </div>
+      </>
+    );
+  }
+  return (
+    <DisclosedList lead={reason(`${flag.reason}（${flag.count}件）`)}>
+      <PathList paths={flag.paths} more={undefined} />
+    </DisclosedList>
+  );
+}
+
+// 事実の1行の値。値の文、コードの字体の名前、パスの並び、人の確認が要る変更の理由ごとの並び、のうち、持つものを出す。
+// パスが多い並びは、件数の文の後ろに、一覧を開くボタンを置いて畳む(`DisclosedList`)。
+function FactValue({ row }: { row: InputFactRow }) {
+  const text = row.text !== "" && <Phrases text={row.text} />;
+  const folded = row.paths !== undefined && row.paths.length > INLINE_PATHS_MAX;
+  return (
+    <>
+      {folded ? (
+        <DisclosedList lead={text}>
+          <PathList paths={row.paths ?? []} more={row.more} />
+        </DisclosedList>
+      ) : (
+        <>
+          {text}
+          {row.paths !== undefined && row.paths.length > 0 && (
+            <div className="mt-1">
+              <PathList paths={row.paths} more={row.more} />
+            </div>
+          )}
+        </>
+      )}
+      {row.code !== undefined && <Code>{row.code}</Code>}
       {row.flags !== undefined && (
         <ul className="grid gap-1">
           {row.flags.map((flag) => (
             <li key={flag.reason}>
-              <span className="text-pretty">
-                <Phrases text={flag.reason} />
-              </span>
-              <ul className="mt-0.5 grid gap-0.5">
-                {flag.paths.map((path) => (
-                  <li key={path}>
-                    <Code>{path}</Code>
-                  </li>
-                ))}
-              </ul>
+              <FlagItem flag={flag} />
             </li>
           ))}
         </ul>

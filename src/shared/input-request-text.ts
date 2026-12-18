@@ -37,7 +37,7 @@ export const INPUT_REQUEST_TEXTS = {
  * - `code`: コードの字体で出す値(検証の名前)
  * - `paths`: コードの字体で並べるパス。リポジトリが書いた文なので、信頼しない
  * - `more`: パスの上限で省いた分(`ほか2件`)
- * - `flags`: 人の確認が要る変更。理由ごとに、当たったパスを持つ
+ * - `flags`: 人の確認が要る変更。理由ごとに、当たったパスと、その数を持つ
  */
 export type InputFactRow = {
   readonly label: string;
@@ -48,6 +48,8 @@ export type InputFactRow = {
   readonly flags?: readonly {
     readonly reason: string;
     readonly paths: readonly string[];
+    /** 理由に当たるパスの数。止まりに残すとき(`INPUT_REQUEST_LIMITS.paths`)に省いた分も含む。 */
+    readonly count: number;
   }[];
 };
 
@@ -93,6 +95,30 @@ function uncommittedRows(facts: InputFacts): readonly InputFactRow[] {
   ];
 }
 
+// 止まりに残すとき、上限で省いた数は、最後の1つの文(`ほか3件`)として、パスの並びに足してある(`flagsOf`)。
+const OMITTED_ENTRY = /^ほか(\d+)件$/;
+
+/**
+ * 人の確認が要る変更の、パスの並びの1つが、省いた数を言う文なら、その数を読む。
+ *
+ * @param entry パスの並びの1つ。
+ * @returns 省いた数。パスなら null。
+ */
+export function omittedCountOf(entry: string): number | null {
+  const found = OMITTED_ENTRY.exec(entry);
+  return found?.[1] === undefined ? null : Number(found[1]);
+}
+
+/**
+ * 人の確認が要る変更の、1つの理由に当たるパスの数を数える。省いた分も含む。
+ *
+ * @param paths 理由ごとのパスの並び。最後に、省いた数の文があることがある。
+ * @returns パスの数。
+ */
+export function flagCount(paths: readonly string[]): number {
+  return paths.reduce((sum, entry) => sum + (omittedCountOf(entry) ?? 1), 0);
+}
+
 function flagsRow(facts: InputFacts): InputFactRow {
   const label = "人の確認が要る変更";
   const { reviewFlags } = facts;
@@ -104,6 +130,7 @@ function flagsRow(facts: InputFacts): InputFactRow {
     flags: reviewFlags.map((flag) => ({
       reason: flag.reason,
       paths: flag.paths,
+      count: flagCount(flag.paths),
     })),
   };
 }

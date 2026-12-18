@@ -594,6 +594,28 @@ async function pressStopMessageLink(view: Bun.WebView): Promise<void> {
   await settle(view, MOTION_SETTLE_MS * 2);
 }
 
+// 入力待ちのカードの、閉じた「パスの一覧」のボタンを、上から順にすべて押す。
+// 押すと下の並びが動くので、1つ押すたびに、閉じたボタンを探し直す。見えていないボタンは押せないので、先に見える位置へ運ぶ。
+// 文言は、`src/client/features/work-items/components/disclosed-list.tsx` の `DISCLOSED_LIST_LABEL` である。
+async function openInputPaths(view: Bun.WebView): Promise<void> {
+  const selector = 'button[aria-expanded="false"][aria-controls]';
+  // ボタンの数より多く、押さない。見つからなくなれば、そこで終わる。
+  for (let pressed = 0; pressed < 10; pressed++) {
+    const moved = await view.evaluate(`(() => {
+      const button = [...document.querySelectorAll(${JSON.stringify(selector)})].find((element) =>
+        (element.textContent ?? "").includes("パスの一覧"));
+      if (!button) return false;
+      button.scrollIntoView({ block: "center", behavior: "instant" });
+      return true;
+    })()`);
+    if (moved !== true) break;
+    await clickWithText(view, selector, "パスの一覧");
+    await Bun.sleep(MOTION_SETTLE_MS / 4);
+  }
+  await view.evaluate("window.scrollTo(0, 0)");
+  await settle(view, MOTION_SETTLE_MS);
+}
+
 // 右の欄の目次の項目を押す。見出しまで滑らかにスクロールする動きが終わるまで待つ。
 async function pressOutlineEntry(
   view: Bun.WebView,
@@ -837,6 +859,9 @@ async function runOpener(view: Bun.WebView, opener: Opener): Promise<void> {
       return;
     case "stop-message-link":
       await pressStopMessageLink(view);
+      return;
+    case "input-paths-open":
+      await openInputPaths(view);
       return;
     case "requirements-open":
       await openGateDocument(view, "要件");

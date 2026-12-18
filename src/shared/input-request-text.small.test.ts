@@ -1,9 +1,11 @@
 import { describe, expect, test } from "bun:test";
 
 import {
+  flagCount,
   INPUT_REQUEST_TEXTS,
   inputFactRows,
   type InputFacts,
+  omittedCountOf,
 } from "@/shared/input-request-text";
 
 const FACTS: InputFacts = {
@@ -198,7 +200,9 @@ describe("inputFactRows", () => {
     ).toEqual({
       label: "人の確認が要る変更",
       text: "",
-      flags: [{ reason: "依存の定義を変えた", paths: ["package.json"] }],
+      flags: [
+        { reason: "依存の定義を変えた", paths: ["package.json"], count: 1 },
+      ],
     });
   });
 
@@ -388,7 +392,9 @@ describe("inputFactRows with informativeOnly", () => {
           { reason: "依存の定義を変えた", paths: ["package.json"] },
         ],
       })?.flags,
-    ).toEqual([{ reason: "依存の定義を変えた", paths: ["package.json"] }]);
+    ).toEqual([
+      { reason: "依存の定義を変えた", paths: ["package.json"], count: 1 },
+    ]);
   });
 
   test("keeps the flags row when the changed files could not be read", () => {
@@ -453,5 +459,33 @@ describe("inputFactRows with informativeOnly", () => {
       "変えたファイル",
       "人の確認が要る変更",
     ]);
+  });
+});
+
+describe("omittedCountOf", () => {
+  test("reads the number of paths that were left out", () => {
+    expect(omittedCountOf("ほか22件")).toBe(22);
+  });
+
+  test("gives nothing for a path", () => {
+    expect(omittedCountOf("src/a.ts")).toBeNull();
+  });
+
+  test("gives nothing for a line that only starts like the omitted one", () => {
+    expect(omittedCountOf("ほか22件です")).toBeNull();
+  });
+});
+
+describe("flagCount", () => {
+  test("counts the paths of a flag", () => {
+    expect(flagCount(["a.ts", "b.ts"])).toBe(2);
+  });
+
+  test("counts the paths that were left out as well", () => {
+    expect(flagCount(["a.ts", "b.ts", "ほか3件"])).toBe(5);
+  });
+
+  test("counts nothing for a flag without paths", () => {
+    expect(flagCount([])).toBe(0);
   });
 });

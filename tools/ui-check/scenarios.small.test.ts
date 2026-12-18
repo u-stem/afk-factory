@@ -176,8 +176,8 @@ const IDS = {
 };
 
 describe("buildScenarios", () => {
-  test("takes 756 shots by default", () => {
-    expect(buildScenarios({}).length).toBe(756);
+  test("takes 760 shots by default", () => {
+    expect(buildScenarios({}).length).toBe(760);
   });
 
   test("never takes the same shot twice", () => {
@@ -487,6 +487,13 @@ describe("buildScenarios", () => {
     },
   );
 
+  test("shoots the awaiting-input card with its path lists opened at every width and theme", () => {
+    const shots = buildScenarios({ path: AWAITING_INPUT_RUNS_PATH }).filter(
+      (s) => s.opener === "input-paths-open",
+    );
+    expect(shots.length).toBe(4);
+  });
+
   test("shoots the jump from a stop run to its last statement only at the wide width", () => {
     const shots = buildScenarios({ path: NO_CHANGE_DONE_RUNS_PATH }).filter(
       (s) => s.opener === "stop-message-link",
@@ -642,7 +649,7 @@ describe("buildScenarios", () => {
   });
 
   test("shoots every page in the requested accent", () => {
-    expect(buildScenarios({ accent: "yellow" }).length).toBe(742);
+    expect(buildScenarios({ accent: "yellow" }).length).toBe(746);
   });
 
   test("uses the requested width for the accent sweep too", () => {
