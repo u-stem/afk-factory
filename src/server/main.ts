@@ -142,13 +142,7 @@ import { createWorkItemAssembler } from "@/server/application/work-item-assemble
 import { AGENT_GITHUB_PATH } from "@/server/domain/agent-github";
 import { AGENT_TELEMETRY_PATH } from "@/server/domain/agent-telemetry";
 import { EXTENSION_TEMPLATE_FILES } from "@/server/domain/extension-repository";
-import {
-  DATA_PLACEHOLDER,
-  HOME_PLACEHOLDER,
-  type LocalNames,
-  LOGIN_PLACEHOLDER,
-  SOURCE_PLACEHOLDER,
-} from "@/server/domain/local-names";
+import { localNamesOf } from "@/server/domain/local-names";
 import { releaseVersionOf } from "@/server/domain/release-tag";
 import { agentEnv } from "@/server/infrastructure/agent/agent-env";
 import { createClaudeLogin } from "@/server/infrastructure/agent/claude-login";
@@ -1271,15 +1265,15 @@ function osUserName(): string {
 // データのフォルダの下にあるものは、データのフォルダの名前になる。ホームは、一番短いので、最後に当たる。
 // ログインのフォルダ(`dirs.login`)は、いつも、リポジトリの外のデータの置き場(`afk-factory`)の下にある。
 // データのフォルダは、開発では `afk-factory-dev` で、`AFK_FACTORY_DATA_DIR` があれば、その場所になる。ログインのフォルダは、そのどちらの下にもない。そのため、別に挙げる。
-const local: LocalNames = {
-  folders: [
-    { path: dirname(dirs.repos), placeholder: DATA_PLACEHOLDER },
-    { path: dirs.login, placeholder: LOGIN_PLACEHOLDER },
-    { path: REPOSITORY_ROOT, placeholder: SOURCE_PLACEHOLDER },
-    { path: homedir(), placeholder: HOME_PLACEHOLDER },
-  ],
-  userName: osUserName(),
-};
+const local = localNamesOf(
+  {
+    data: dirname(dirs.repos),
+    login: dirs.login,
+    source: REPOSITORY_ROOT,
+    home: homedir(),
+  },
+  osUserName(),
+);
 // エージェントが書いた Markdown を、GitHub に書く文にする。返信とレビューの投稿が使う。
 const postTextPreparer = createPostTextPreparer();
 // ファクトリーの返信を、GitHub に投稿する。本文に出してはいけない、この Mac のパスとユーザー名は、`local` で決めて渡す。

@@ -26,6 +26,35 @@ export const LOGIN_PLACEHOLDER = "AFK_FACTORY_LOGIN";
 /** ファクトリー自身のソースのフォルダを書き換える先。 */
 export const SOURCE_PLACEHOLDER = "AFK_FACTORY_SOURCE";
 
+/**
+ * 実行している Mac の場所から、GitHub に書く文で書き換える名前を組む。
+ *
+ * 長いパスから先に当たるので、並べる順に意味はない。データのフォルダの下にあるものは、データのフォルダの名前になる。
+ * ホームは、一番短いので、最後に当たる。
+ *
+ * @param places 書き換える場所。`data` はデータのフォルダ、`login` はエージェントのログインのフォルダ(データのフォルダの外にあることがある)、`source` はファクトリー自身のソース、`home` はホーム。
+ * @param userName OS のユーザー名。分からなければ空文字で、名前の確かめを掛けない。
+ */
+export function localNamesOf(
+  places: {
+    readonly data: string;
+    readonly login: string;
+    readonly source: string;
+    readonly home: string;
+  },
+  userName: string,
+): LocalNames {
+  return {
+    folders: [
+      { path: places.data, placeholder: DATA_PLACEHOLDER },
+      { path: places.login, placeholder: LOGIN_PLACEHOLDER },
+      { path: places.source, placeholder: SOURCE_PLACEHOLDER },
+      { path: places.home, placeholder: HOME_PLACEHOLDER },
+    ],
+    userName,
+  };
+}
+
 /** 文の中の、書き換える範囲。`end` は、範囲の後ろ。 */
 export type FolderMatch = {
   readonly start: number;
