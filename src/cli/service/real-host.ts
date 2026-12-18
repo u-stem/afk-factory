@@ -7,6 +7,7 @@ import { createLaunchctlRunner } from "@/cli/service/launchctl-process";
 import { createLaunchdBackend } from "@/cli/service/launchd";
 import { isPortHeld } from "@/cli/service/port-probe";
 import { probeServer } from "@/cli/service/server-probe";
+import { runTool } from "@/cli/service/tool-process";
 
 /** `createServiceHost` に渡すもの。 */
 type HostOptions = {
@@ -24,7 +25,7 @@ type HostOptions = {
 };
 
 /**
- * サービスのコマンドが使う、本物の環境を作る。
+ * サービスのコマンドと `afkctl setup` が使う、本物の環境を作る。
  *
  * macOS(`darwin`)でなければ、動かす仕組みを持たない。コマンドは、それを見て、対応していないと伝える。
  */
@@ -53,6 +54,7 @@ export function createServiceHost(options: HostOptions): ServiceHost {
     probeServer: (port) =>
       probeServer(port, options.transport, { isHeld: isPortHeld }),
     databaseLock: async (databasePath) => probeDataLock(databasePath),
+    runTool,
     sleep: pause,
     now: () => Date.now(),
   };

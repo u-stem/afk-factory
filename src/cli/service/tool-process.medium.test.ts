@@ -1,0 +1,98 @@
+import { afterEach, describe, expect, test } from "bun:test";
+import { chmod, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+
+import { runTool } from "@/cli/service/tool-process";
+
+// 本物の `gh` や `claude` は動かさない。テストが一時フォルダに置いた偽の実行ファイルを動かす。
+const folders: string[] = [];
+
+afterEach(async () => {
+  await Promise.all(
+    folders
+      .splice(0)
+      .map((folder) => rm(folder, { recursive: true, force: true })),
+  );
+});
+
+async function stub(body: string): Promise<string> {
+  const folder = await mkdtemp(join(tmpdir(), "afkctl-tool-"));
+  folders.push(folder);
+  const path = join(folder, "tool");
+  await writeFile(path, `#!/bin/sh\n${body}\n`);
+  await chmod(path, 0o755);
+  return path;
+}
+
+describe("runTool", () => {
+  test("returns the standard output", async () => {
+    const tool = await stub("echo hello");
+
+    expect(await runTool([tool], { env: {}, timeoutMs: 5000 })).toEqual({
+      code: 0,
+      stdout: "hello\n",
+    });
+  });
+
+  test("returns the exit code of a tool that fails", async () => {
+    const tool = await stub("exit 3");
+
+    expect(await runTool([tool], { env: {}, timeoutMs: 5000 })).toEqual({
+      code: 3,
+      stdout: "",
+    });
+  });
+
+  test("passes the arguments", async () => {
+    const tool = await stub('printf "%s," "$@"');
+
+    const result = await runTool([tool, "auth", "status"], {
+      env: {},
+      timeoutMs: 5000,
+    });
+
+    expect(result?.stdout).toBe("auth,status,");
+  });
+
+  test("passes only the environment it was given", async () => {
+    const tool = await stub('printf "%s|%s" "$ONLY" "${HOME-unset}"');
+
+    const result = await runTool([tool], {
+      env: { ONLY: "yes" },
+      timeoutMs: 5000,
+    });
+
+    expect(result?.stdout).toBe("yes|unset");
+  });
+
+  test("runs in a folder of its own, not in the folder it was called from", async () => {
+    const tool = await stub("pwd -P");
+
+    const result = await runTool([tool], { env: {}, timeoutMs: 5000 });
+
+    expect(result?.stdout.trim()).not.toBe(process.cwd());
+  });
+
+  test("closes the standard input", async () => {
+    const tool = await stub("cat; echo done");
+
+    const result = await runTool([tool], { env: {}, timeoutMs: 5000 });
+
+    expect(result?.stdout).toBe("done\n");
+  });
+
+  test("gives nothing when the tool does not exist", async () => {
+    expect(
+      await runTool(["/nonexistent/tool"], { env: {}, timeoutMs: 5000 }),
+    ).toBeUndefined();
+  });
+
+  test("gives nothing when the tool does not end in time", async () => {
+    const tool = await stub("exec sleep 30");
+
+    expect(
+      await runTool([tool], { env: { PATH: "/usr/bin:/bin" }, timeoutMs: 200 }),
+    ).toBeUndefined();
+  });
+});

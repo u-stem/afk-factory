@@ -1,7 +1,10 @@
 import type { ServiceBackend } from "@/cli/service/backend";
 import type { DataLockState } from "@/cli/service/data-lock";
 
-/** サービスの操作が使う、ファイルの入出力。本物は `files.ts`、テストは偽物を渡す。 */
+/** パスにあるものの種類。リンクは、たどらずに数える。 */
+export type EntryKind = "symlink" | "file" | "directory" | "other";
+
+/** サービスの操作と `afkctl setup` が使う、ファイルの入出力。本物は `files.ts`、テストは偽物を渡す。 */
 export type ServiceFiles = {
   /** ファイルを読む。なければ undefined。 */
   readonly readText: (path: string) => Promise<string | undefined>;
@@ -25,6 +28,14 @@ export type ServiceFiles = {
   readonly isFile: (path: string) => Promise<boolean>;
   /** フォルダか。 */
   readonly isDirectory: (path: string) => Promise<boolean>;
+  /** 自分が書き込めるフォルダか。 */
+  readonly isWritableDirectory: (path: string) => Promise<boolean>;
+  /** パスにあるものの種類。リンクはたどらない。なければ undefined。 */
+  readonly entryKind: (path: string) => Promise<EntryKind | undefined>;
+  /** リンクをすべてたどった、本当のパス。なければ(リンク先がないときも)undefined。 */
+  readonly realPath: (path: string) => Promise<string | undefined>;
+  /** `path` に、`target` を指す記号リンクを作る。`path` に何かあれば、失敗する。 */
+  readonly makeSymlink: (target: string, path: string) => Promise<void>;
   /**
    * 終わりの `lines` 行を読む。
    *
@@ -82,8 +93,16 @@ export type ServerAnswer =
       readonly commit: string | undefined;
     };
 
+/** `ServiceHost.runTool` の結果。 */
+export type ToolResult = {
+  /** 終了コード。 */
+  readonly code: number;
+  /** 標準出力。標準エラーは受け取らない。 */
+  readonly stdout: string;
+};
+
 /**
- * サービスのコマンドが使う、環境とのつなぎ目をまとめたもの。
+ * サービスのコマンドと `afkctl setup` が使う、環境とのつなぎ目をまとめたもの。
  *
  * `main.ts` が本物(`real-host.ts`)を渡し、テストは偽物を渡す。
  */
@@ -107,6 +126,20 @@ export type ServiceHost = {
   readonly probeServer: (port: number) => Promise<ServerAnswer>;
   /** その DB の鍵を、サーバーが持っているか。鍵は取らず、何も書かない。 */
   readonly databaseLock: (databasePath: string) => Promise<DataLockState>;
+  /**
+   * 道具(`gh` や `claude`)を、絶対パスで動かして、終わりを待つ。
+   *
+   * 渡した環境変数だけで動かす。呼んだシェルの環境は、混ぜない。
+   *
+   * @returns 結果。起動できないときと、時間内に終わらないときは undefined。
+   */
+  readonly runTool: (
+    command: readonly string[],
+    options: {
+      readonly env: Readonly<Record<string, string>>;
+      readonly timeoutMs: number;
+    },
+  ) => Promise<ToolResult | undefined>;
   /** ミリ秒、待つ。`signal` が止まったら、すぐに終わる。 */
   readonly sleep: (ms: number, signal?: AbortSignal) => Promise<void>;
   /** 今の時刻(エポックからのミリ秒)。待つ時間の上限を数えるのに使う。 */

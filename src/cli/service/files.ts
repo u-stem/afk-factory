@@ -2,16 +2,19 @@ import { constants } from "node:fs";
 import {
   access,
   chmod,
+  lstat,
   mkdir,
   open,
   readFile,
+  realpath,
   rename,
   rm,
   stat,
+  symlink,
   writeFile,
 } from "node:fs/promises";
 
-import type { ServiceFiles } from "@/cli/service/host";
+import type { EntryKind, ServiceFiles } from "@/cli/service/host";
 
 // ファイルや親のフォルダがない失敗か。
 function isMissing(error: unknown): boolean {
@@ -30,6 +33,16 @@ async function orMissing<T>(read: () => Promise<T>): Promise<T | undefined> {
     if (isMissing(error)) return undefined;
     throw error;
   }
+}
+
+function kindOf(info: {
+  isSymbolicLink: () => boolean;
+  isFile: () => boolean;
+  isDirectory: () => boolean;
+}): EntryKind {
+  if (info.isSymbolicLink()) return "symlink";
+  if (info.isFile()) return "file";
+  return info.isDirectory() ? "directory" : "other";
 }
 
 // 終わりから読むときの、1回に読む大きさ。
@@ -206,6 +219,31 @@ export function createFiles(options: FilesOptions = {}): ServiceFiles {
     },
     async isDirectory(path) {
       return (await orMissing(() => stat(path)))?.isDirectory() === true;
+    },
+    async isWritableDirectory(path) {
+      const info = await orMissing(() => stat(path));
+      if (info === undefined || !info.isDirectory()) return false;
+      try {
+        await access(path, constants.W_OK);
+        return true;
+      } catch {
+        return false;
+      }
+    },
+    async entryKind(path) {
+      const info = await orMissing(() => lstat(path));
+      return info === undefined ? undefined : kindOf(info);
+    },
+    async realPath(path) {
+      try {
+        return await realpath(path);
+      } catch {
+        // ない、リンクが切れている、リンクが輪になっている、のどれも、「たどれない」として扱う。
+        return undefined;
+      }
+    },
+    async makeSymlink(target, path) {
+      await symlink(target, path);
     },
     tail: (path, lines) =>
       tailOf(path, lines, options.tailLimitBytes ?? TAIL_LIMIT_BYTES),
