@@ -1,3 +1,5 @@
+import { CliError } from "@/cli/errors";
+
 /**
  * 失敗するはずの処理を待って、投げられたエラーを返す。
  *
@@ -15,4 +17,16 @@ export async function rejection(run: Promise<unknown>): Promise<Error> {
     throw error;
   }
   throw new Error("expected the promise to reject");
+}
+
+/**
+ * 利用者に見せて終える失敗(`CliError`)を、待って返す。
+ *
+ * @param run 失敗するはずの処理。
+ * @throws `CliError` でない失敗のとき、または失敗しなかったとき。
+ */
+export async function refusalOf(run: Promise<unknown>): Promise<CliError> {
+  const error = await rejection(run);
+  if (error instanceof CliError) return error;
+  throw error;
 }

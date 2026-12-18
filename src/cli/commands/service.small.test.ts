@@ -151,7 +151,12 @@ describe("afkctl service install", () => {
     const result = await run(["install", "--now", "--port", "23999"], {
       texts: { [UNIT]: text },
       launchd: { loaded: true, running: true },
-      server: { running: true, tag: undefined, commit: undefined },
+      server: {
+        kind: "factory",
+        running: true,
+        tag: undefined,
+        commit: undefined,
+      },
     });
 
     expect(result.fake.launchd.calls).toContain(`bootout ${TARGET}`);
@@ -213,6 +218,34 @@ describe("afkctl service status", () => {
     const result = await run(["status"], { texts: { [UNIT]: text } });
 
     expect(result.stderr).toBe("");
+  });
+
+  test("prints the problems on the standard output", async () => {
+    const text = await installedText();
+    const result = await run(["status"], {
+      texts: { [UNIT]: text },
+      launchd: { loaded: true, running: false },
+    });
+
+    expect(result.stdout).toContain(
+      "注意: 起動に失敗し続けているかもしれません",
+    );
+  });
+
+  test("does not point at install for a job that launchd still holds", async () => {
+    const result = await run(["status"], {
+      launchd: { loaded: true, running: true },
+    });
+
+    expect(result.stderr).toBe("");
+  });
+
+  test("exits with 0 for a job that runs even though its plist is gone", async () => {
+    const result = await run(["status"], {
+      launchd: { loaded: true, running: true },
+    });
+
+    expect(result.code).toBe(0);
   });
 
   test("exits with 1 and points at install when nothing is installed", async () => {
@@ -282,7 +315,12 @@ describe("afkctl service stop, start, restart and uninstall", () => {
     const result = await run(["stop"], {
       texts: { [UNIT]: text },
       launchd: { loaded: true, running: true },
-      server: { running: true, tag: undefined, commit: undefined },
+      server: {
+        kind: "factory",
+        running: true,
+        tag: undefined,
+        commit: undefined,
+      },
     });
 
     expect(result.stderr).toContain("実行が進行中です。今止めると");
@@ -293,7 +331,12 @@ describe("afkctl service stop, start, restart and uninstall", () => {
     const result = await run(["stop", "--now"], {
       texts: { [UNIT]: text },
       launchd: { loaded: true, running: true },
-      server: { running: true, tag: undefined, commit: undefined },
+      server: {
+        kind: "factory",
+        running: true,
+        tag: undefined,
+        commit: undefined,
+      },
     });
 
     expect(result.code).toBe(0);
@@ -313,7 +356,7 @@ describe("afkctl service stop, start, restart and uninstall", () => {
       launchd: { loaded: true, running: true },
     });
 
-    expect(result.fake.launchd.calls).toContain(`kickstart -k ${TARGET}`);
+    expect(result.fake.launchd.calls).toContain(`bootout ${TARGET}`);
   });
 
   test("uninstalls the service", async () => {
@@ -353,7 +396,7 @@ describe("afkctl service logs", () => {
     expect(result.stdout).toBe("b\n");
   });
 
-  test.each(["0", "-3", "abc", "1.5", "99999999"])(
+  test.each(["0", "-3", "abc", "1.5", "99999999", "10001"])(
     "refuses --lines %s",
     async (value) => {
       const result = await run(["logs", `--lines=${value}`], {
@@ -363,6 +406,22 @@ describe("afkctl service logs", () => {
       expect(result.code).toBe(2);
     },
   );
+
+  test("accepts the largest number of lines", async () => {
+    const result = await run(["logs", "--lines=10000"], {
+      texts: { [LOG]: "a\n" },
+    });
+
+    expect(result.code).toBe(0);
+  });
+
+  test("names the largest number of lines in the message", async () => {
+    const result = await run(["logs", "--lines=10001"], {
+      texts: { [LOG]: "a\n" },
+    });
+
+    expect(result.stderr).toContain("1 から 10000 の整数");
+  });
 
   test("follows with -f", async () => {
     const result = await run(["logs", "-f"], { texts: { [LOG]: "a\n" } });

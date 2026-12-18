@@ -1,18 +1,26 @@
+import type { InstallFlags } from "@/cli/service/definition";
 import type {
-  ServerFacts,
+  ServerAnswer,
   ServiceFiles,
   ServiceHost,
 } from "@/cli/service/host";
-import type { LaunchctlResult } from "@/cli/service/launchctl-print";
 /**
  * サービスのコマンドのテストが使う、偽の環境。
  *
  * 本番のコードからは import しない。
- * ファイルはメモリの上にあり、`launchctl` は、状態を持つ偽物である。本物の `launchctl`、ホームフォルダ、ポートには触れない。
+ * ファイルはメモリの上にあり、`launchctl` は、状態を持つ偽物である。本物の `launchctl`、ホームフォルダ、ポート、時計には触れない。
  */
+import type { LaunchctlResult } from "@/cli/service/launchctl-print";
 import { createLaunchdBackend } from "@/cli/service/launchd";
 import type { LaunchctlRun } from "@/cli/service/launchd";
-import type { Say } from "@/cli/service/service";
+import {
+  installService,
+  restartService,
+  type Say,
+  startService,
+  stopService,
+  uninstallService,
+} from "@/cli/service/service";
 
 export const ROOT = "/Users/example/afk-factory";
 export const HOME = "/Users/example";
@@ -26,12 +34,37 @@ export type FakeLaunchdState = {
   running: boolean;
   pid: number;
   lastExit: string;
+  runs: number;
   /** 起こした(`bootstrap` か `kickstart`)後の `print` を、失敗させる。 */
   breakPrintAfterStart: boolean;
   printBroken: boolean;
+  /** `bootout` の後も、この回数だけ、`print` が、読み込まれたままと答える(止まるまでの間)。 */
+  slowUnload: number;
+  /** `bootout` が成功しても、読み込みが消えない。 */
+  stuckLoaded: boolean;
+  /** 起こされたか。偽のサーバーが、答え始める印。 */
+  started: boolean;
+  tearing: number;
+  /** `print` の出力から、状態と pid が読めない(書式が違う)。 */
+  unreadable: boolean;
 };
 
 const OK: LaunchctlResult = { code: 0, stdout: "", stderr: "" };
+
+/** `launchctl print` が、読み込まれていないサービスに返すもの。実機の出力の写し。 */
+const NOT_LOADED_RESULT: LaunchctlResult = {
+  code: 113,
+  stdout: "Bad request.\n",
+  stderr:
+    'Could not find service "afk-factory.server" in domain for user gui: 501\n',
+};
+
+/** ログインのセッションがないときに返すもの。実機の出力の写し。 */
+export const NO_DOMAIN_RESULT: LaunchctlResult = {
+  code: 112,
+  stdout: "Bad request.\n",
+  stderr: "Could not find domain for user gui: 501\n",
+};
 
 /**
  * 状態を持つ、偽の `launchctl`。呼ばれた引数を、1行にして記録する。
@@ -42,19 +75,44 @@ const OK: LaunchctlResult = { code: 0, stdout: "", stderr: "" };
 function fakeLaunchd(
   initial: Partial<FakeLaunchdState> = {},
   fail: Readonly<Record<string, LaunchctlResult>> = {},
+  events: string[] = [],
 ) {
   const state: FakeLaunchdState = {
     loaded: false,
     running: false,
     pid: 4242,
     lastExit: "(never exited)",
+    runs: 1,
     breakPrintAfterStart: false,
     printBroken: false,
+    slowUnload: 0,
+    stuckLoaded: false,
+    started: false,
+    tearing: 0,
+    unreadable: false,
     ...initial,
   };
   const calls: string[] = [];
+  const printLoaded = () => ({
+    code: 0,
+    stdout: state.unreadable
+      ? "gui/501/afk-factory.server = {\n\tsomething = else\n}\n"
+      : [
+          "gui/501/afk-factory.server = {",
+          `\tstate = ${state.running ? "running" : "waiting"}`,
+          ...(state.running && state.pid > 0 ? [`\tpid = ${state.pid}`] : []),
+          `\truns = ${state.runs}`,
+          `\tlast exit code = ${state.lastExit}`,
+          "\tenvironment = {",
+          "\t\tstate = nested",
+          "\t}",
+          "}",
+        ].join("\n"),
+    stderr: "",
+  });
   const run: LaunchctlRun = async (args) => {
     calls.push(args.join(" "));
+    events.push(`launchctl ${args[0] ?? ""}`);
     const verb = args[0] ?? "";
     const failed = fail[verb];
     if (failed !== undefined) return failed;
@@ -63,35 +121,28 @@ function fakeLaunchd(
         if (state.printBroken) {
           return { code: 1, stdout: "", stderr: "launchd is busy" };
         }
-        if (!state.loaded) {
-          return {
-            code: 113,
-            stdout: "",
-            stderr: 'Could not find service "afk-factory.server"',
-          };
+        if (state.tearing > 0) {
+          state.tearing -= 1;
+          return printLoaded();
         }
-        return {
-          code: 0,
-          stdout: [
-            "gui/501/afk-factory.server = {",
-            `\tstate = ${state.running ? "running" : "waiting"}`,
-            ...(state.running && state.pid > 0 ? [`\tpid = ${state.pid}`] : []),
-            `\tlast exit code = ${state.lastExit}`,
-            "}",
-          ].join("\n"),
-          stderr: "",
-        };
+        return state.loaded ? printLoaded() : NOT_LOADED_RESULT;
       case "bootstrap":
         state.loaded = true;
         state.running = true;
+        state.started = true;
         state.printBroken = state.breakPrintAfterStart;
         return OK;
       case "bootout":
-        state.loaded = false;
-        state.running = false;
+        if (!state.stuckLoaded) {
+          state.loaded = false;
+          state.running = false;
+          state.started = false;
+          state.tearing = state.slowUnload;
+        }
         return OK;
       case "kickstart":
         state.running = true;
+        state.started = true;
         state.printBroken = state.breakPrintAfterStart;
         return OK;
       default:
@@ -106,26 +157,36 @@ function fakeFiles(
   initial: Readonly<Record<string, string>> = {},
   executables: readonly string[] = [],
   sizes: Readonly<Record<string, number>> = {},
+  directories: readonly string[] = [],
+  events: string[] = [],
 ) {
   const texts = new Map(Object.entries(initial));
   const log: string[] = [];
+  const reads: string[] = [];
   const modes = new Map<string, number>();
   const files: ServiceFiles = {
-    readText: async (path) => texts.get(path),
+    readText: async (path) => {
+      reads.push(path);
+      return texts.get(path);
+    },
     writeText: async (path, text, mode) => {
       log.push(`write ${path}`);
+      events.push(`write ${path}`);
       texts.set(path, text);
       modes.set(path, mode);
     },
     makeDir: async (path, mode) => {
       log.push(`mkdir ${path} ${mode.toString(8)}`);
+      events.push("mkdir");
     },
     remove: async (path) => {
       log.push(`remove ${path}`);
+      events.push("remove");
       texts.delete(path);
     },
     rename: async (from, to) => {
       log.push(`rename ${from} ${to}`);
+      events.push("rotate");
       const text = texts.get(from);
       if (text !== undefined) texts.set(to, text);
       texts.delete(from);
@@ -133,6 +194,7 @@ function fakeFiles(
     size: async (path) => sizes[path] ?? texts.get(path)?.length,
     isExecutable: async (path) => executables.includes(path),
     isFile: async (path) => texts.has(path) || executables.includes(path),
+    isDirectory: async (path) => directories.includes(path),
     tail: async (path, lines) => {
       const text = texts.get(path);
       if (text === undefined) return undefined;
@@ -145,7 +207,7 @@ function fakeFiles(
       write("followed\n");
     },
   };
-  return { files, texts, log, modes };
+  return { files, texts, log, modes, reads };
 }
 
 /** 出力を集める、`Say`。 */
@@ -160,7 +222,21 @@ export function fakeSay() {
   return { say, out, notes };
 }
 
-/** 必要な道具が、すべて `TOOLS_DIR` にある、偽の環境で、サービスの操作を動かす。 */
+/** 動いているファクトリーのサーバーの答え。実行は進行中でない。 */
+export const FACTORY_IDLE: ServerAnswer = {
+  kind: "factory",
+  running: false,
+  tag: undefined,
+  commit: undefined,
+};
+
+/**
+ * 必要な道具が、すべて `TOOLS_DIR` にある、偽の環境を作る。
+ *
+ * サーバーの答えは、サービスのポート(`serverPort`、既定は 23500)では、サービスが起こされる前は `server`、後は `afterStart` である。
+ * 答えない(`none`)のが既定で、起こされた後の既定は、ファクトリーのサーバーの答えである。
+ * ほかのポートの答えは、`otherServers` で決める。
+ */
 export function fakeHost(
   options: {
     readonly env?: Readonly<Record<string, string | undefined>>;
@@ -174,12 +250,19 @@ export function fakeHost(
     readonly bun?: string | undefined;
     readonly bunExecutable?: boolean;
     readonly entryExists?: boolean;
+    /** チェックアウトの `.git`。既定は、フォルダ。 */
+    readonly git?: "directory" | "file" | "none";
     readonly portHeld?: boolean;
-    readonly server?: ServerFacts | undefined;
+    readonly serverPort?: number;
+    readonly server?: ServerAnswer;
+    readonly afterStart?: ServerAnswer;
+    readonly otherServers?: Readonly<Record<number, ServerAnswer>>;
     readonly supported?: boolean;
+    readonly uid?: number | undefined;
   } = {},
 ) {
-  const launchd = fakeLaunchd(options.launchd, options.fail);
+  const events: string[] = [];
+  const launchd = fakeLaunchd(options.launchd, options.fail, events);
   const tools = ["claude", "gh", "git", "gitleaks", "caffeinate", "ps"]
     .filter((name) => !(options.missingTools ?? []).includes(name))
     .map((name) => `${TOOLS_DIR}/${name}`);
@@ -189,13 +272,21 @@ export function fakeHost(
     ...(options.extraExecutables ?? []),
     ...(bun !== undefined && options.bunExecutable !== false ? [bun] : []),
   ];
+  const git = options.git ?? "directory";
   const initial = {
     ...(options.entryExists === false
       ? {}
       : { [`${ROOT}/src/server/main.ts`]: "// server" }),
+    ...(git === "file" ? { [`${ROOT}/.git`]: "gitdir: elsewhere" } : {}),
     ...options.texts,
   };
-  const memory = fakeFiles(initial, executables, options.sizes);
+  const memory = fakeFiles(
+    initial,
+    executables,
+    options.sizes,
+    git === "directory" ? [`${ROOT}/.git`] : [],
+    events,
+  );
   const backend = createLaunchdBackend({
     run: launchd.run,
     uid: UID,
@@ -203,10 +294,14 @@ export function fakeHost(
   });
   const probes: number[] = [];
   const holds: number[] = [];
+  const sleeps: number[] = [];
+  let clock = 0;
+  const serverPort = options.serverPort ?? 23500;
   const host: ServiceHost = {
     env: options.env ?? { PATH: `${TOOLS_DIR}:/usr/bin:/bin`, HOME },
     root: ROOT,
     home: HOME,
+    uid: "uid" in options ? options.uid : UID,
     backend: options.supported === false ? undefined : backend,
     files: memory.files,
     resolveBun: async () => bun,
@@ -216,8 +311,93 @@ export function fakeHost(
     },
     probeServer: async (port) => {
       probes.push(port);
-      return options.server;
+      const other = options.otherServers?.[port];
+      if (other !== undefined) return other;
+      if (port !== serverPort) return { kind: "none" };
+      if (launchd.state.started) return options.afterStart ?? FACTORY_IDLE;
+      return options.server ?? { kind: "none" };
     },
+    sleep: async (ms) => {
+      sleeps.push(ms);
+      clock += ms;
+    },
+    now: () => clock,
   };
-  return { host, backend, launchd, memory, probes, holds };
+  return { host, backend, launchd, memory, probes, holds, sleeps, events };
+}
+
+const LABEL = "afk-factory.server";
+export const TARGET = `gui/501/${LABEL}`;
+export const UNIT = `${HOME}/Library/LaunchAgents/${LABEL}.plist`;
+export const LOG = `${HOME}/Library/Logs/afk-factory/server.log`;
+const PATH = `${TOOLS_DIR}:/usr/bin:/bin`;
+
+/** 実行が進行中の、ファクトリーのサーバーの答え。 */
+export const FACTORY_BUSY: ServerAnswer = {
+  kind: "factory",
+  running: true,
+  tag: undefined,
+  commit: undefined,
+};
+
+/** インストール済みの plist の見本。`install` が書くものと同じ形で、環境変数を足せる。 */
+export function installedPlist(
+  environment: Readonly<Record<string, string>> = {},
+): string {
+  const backend = createLaunchdBackend({
+    run: async () => ({ code: 0, stdout: "", stderr: "" }),
+    uid: UID,
+    home: HOME,
+  });
+  return backend.render({
+    programArguments: [BUN, "src/server/main.ts"],
+    workingDirectory: ROOT,
+    environment: { NODE_ENV: "production", PATH, ...environment },
+  });
+}
+
+/** 操作の名前。 */
+export type Operation = "install" | "uninstall" | "start" | "stop" | "restart";
+
+const NO_FLAGS: InstallFlags = {
+  database: undefined,
+  dataDir: undefined,
+  port: undefined,
+};
+
+/**
+ * 偽の環境で、操作を1つ動かす。
+ *
+ * @param operation 動かす操作。
+ * @param options 偽の環境の決め方。
+ * @param extra `flags` は `install` のオプション、`now` は `--now`。
+ * @returns 偽の環境の記録と、操作の結果(`result`)。結果は、待たずに返す。
+ */
+export function runOperation(
+  operation: Operation,
+  options: Parameters<typeof fakeHost>[0] = {},
+  extra: { flags?: Partial<InstallFlags>; now?: boolean } = {},
+) {
+  const fake = fakeHost(options);
+  const said = fakeSay();
+  const deps = { host: fake.host, say: said.say };
+  const now = extra.now ?? false;
+  const result: Promise<void> = (() => {
+    switch (operation) {
+      case "install":
+        return installService(deps, {
+          flags: { ...NO_FLAGS, ...extra.flags },
+          now,
+        });
+      case "uninstall":
+        return uninstallService(deps, { now });
+      case "start":
+        return startService(deps);
+      case "stop":
+        return stopService(deps, { now });
+      case "restart":
+        return restartService(deps, { now });
+    }
+  })();
+  return { ...fake, ...said, result };
 }

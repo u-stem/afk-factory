@@ -66,13 +66,14 @@ const OPTIONS_OF: Readonly<Record<Operation, readonly string[]>> = {
 };
 
 const DEFAULT_LINES = 100;
+const MAX_LINES = 10_000;
 
-// ログを出す行数。1以上の整数だけを受ける。
+// ログを出す行数。1から上限までの整数だけを受ける。
 function readLines(text: string | undefined): number {
   if (text === undefined) return DEFAULT_LINES;
-  if (!/^[1-9][0-9]{0,6}$/.test(text)) {
+  if (!/^[1-9][0-9]{0,4}$/.test(text) || Number(text) > MAX_LINES) {
     throw usageError(
-      `--lines は 1 以上の整数で指定してください: ${excerpt(text)}`,
+      `--lines は 1 から ${MAX_LINES} の整数で指定してください: ${excerpt(text)}`,
     );
   }
   return Number(text);
@@ -135,7 +136,7 @@ async function run(args: ParsedArgs, context: Context): Promise<void> {
       const report = await serviceStatus(context.io.service);
       if (context.json) printJson(context, report);
       else for (const line of statusLines(report)) println(context, line);
-      if (!report.installed) {
+      if (!report.installed && report.loaded !== true) {
         advise(context, "afkctl service install で、入れられます。");
       }
       // 動いていなければ、終了コード 1 にする。結果は、もう書いた。

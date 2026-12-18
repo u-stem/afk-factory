@@ -34,8 +34,18 @@ const NO_FLAGS: InstallFlags = {
   dataDir: undefined,
   port: undefined,
 };
-const RUN_IN_PROGRESS = { running: true, tag: undefined, commit: undefined };
-const IDLE = { running: false, tag: "v0.2.0", commit: "abcdef1234567" };
+const RUN_IN_PROGRESS = {
+  kind: "factory",
+  running: true,
+  tag: undefined,
+  commit: undefined,
+} as const;
+const IDLE = {
+  kind: "factory",
+  running: false,
+  tag: "v0.2.0",
+  commit: "abcdef1234567",
+} as const;
 
 // インストール済みの plist の見本。`install` が書くものと同じ形で、環境変数を足せる。
 function plist(environment: Readonly<Record<string, string>> = {}): string {
@@ -471,6 +481,7 @@ describe("installService when it is already installed", () => {
     expect(run.launchd.calls).toEqual([
       `print ${TARGET}`,
       `bootout ${TARGET}`,
+      `print ${TARGET}`,
       `enable ${TARGET}`,
       `bootstrap gui/501 ${UNIT}`,
       `print ${TARGET}`,
@@ -542,25 +553,26 @@ describe("installService when it is already installed", () => {
     expect(run.launchd.calls).toContain(`bootout ${TARGET}`);
   });
 
-  test("does not ask the server when --now is given", async () => {
+  test("does not wait for the server when --now is given", async () => {
     const run = install(
       {
         launchd: { loaded: true, running: true },
         texts: { [UNIT]: plist({ LANG: "C" }) },
+        server: { kind: "unknown", reason: "timeout" },
         portHeld: true,
       },
       { now: true },
     );
     await run.result;
 
-    expect(run.probes).toEqual([]);
+    expect(run.launchd.calls).toContain(`bootout ${TARGET}`);
   });
 
   test("reloads when the server cannot be reached", async () => {
     const run = install({
       launchd: { loaded: true, running: true },
       texts: { [UNIT]: plist({ LANG: "C" }) },
-      server: undefined,
+      server: { kind: "none" },
       portHeld: true,
     });
     await run.result;
@@ -568,38 +580,40 @@ describe("installService when it is already installed", () => {
     expect(run.launchd.calls).toContain(`bootout ${TARGET}`);
   });
 
-  test("asks the port of the new definition when the old plist is gone", async () => {
+  test("guards the default port when the old plist is gone", async () => {
     const run = install({
       launchd: { loaded: true, running: true },
-      server: IDLE,
+      server: RUN_IN_PROGRESS,
     });
-    await run.result;
+    const error = await failureOf(run.result);
 
-    expect(run.probes).toEqual([23500]);
+    expect(error.message).toContain("実行が進行中です");
   });
 
-  test("asks the port of the old definition about the run", async () => {
+  test("guards the port of the old definition, not the new one", async () => {
     const run = install(
       {
         launchd: { loaded: true, running: true },
         texts: { [UNIT]: plist({ PORT: "23777" }) },
-        server: IDLE,
+        serverPort: 23777,
+        server: RUN_IN_PROGRESS,
       },
       { flags: { port: "23999" } },
     );
-    await run.result;
+    const error = await failureOf(run.result);
 
-    expect(run.probes).toEqual([23777]);
+    expect(error.message).toContain("実行が進行中です");
   });
 
-  test("does not ask the server when the service is not running", async () => {
+  test("does not guard a service that is known to be stopped", async () => {
     const run = install({
       launchd: { loaded: true, running: false },
       texts: { [UNIT]: plist({ LANG: "C" }) },
+      server: { kind: "unknown", reason: "timeout" },
     });
     await run.result;
 
-    expect(run.probes).toEqual([]);
+    expect(run.launchd.calls).toContain(`bootout ${TARGET}`);
   });
 
   test("is not stopped by a plist that it cannot read", async () => {
@@ -871,7 +885,10 @@ describe("startService", () => {
     });
     await run.result;
 
-    expect(run.memory.log).toEqual([`rename ${LOG} ${LOG}.1`]);
+    expect(run.memory.log).toEqual([
+      "mkdir /Users/example/Library/Logs/afk-factory 700",
+      `rename ${LOG} ${LOG}.1`,
+    ]);
   });
 
   test("says that it started even when launchd does not tell", async () => {
@@ -892,11 +909,6 @@ describe("a plist that cannot be read", () => {
     [
       "start",
       (host: ServiceHost) => startService({ host, say: fakeSay().say }),
-    ],
-    [
-      "stop",
-      (host: ServiceHost) =>
-        stopService({ host, say: fakeSay().say }, { now: false }),
     ],
     [
       "restart",
@@ -1035,7 +1047,7 @@ describe("restartService", () => {
     expect(error.message).toBe("サービスは、入っていません。");
   });
 
-  test("kickstarts with -k", async () => {
+  test("boots the service out and in again, without kickstart -k", async () => {
     const run = restart({
       texts: { [UNIT]: plist() },
       launchd: { loaded: true, running: true },
@@ -1045,7 +1057,10 @@ describe("restartService", () => {
 
     expect(run.launchd.calls).toEqual([
       `print ${TARGET}`,
-      `kickstart -k ${TARGET}`,
+      `bootout ${TARGET}`,
+      `print ${TARGET}`,
+      `enable ${TARGET}`,
+      `bootstrap gui/501 ${UNIT}`,
       `print ${TARGET}`,
     ]);
   });
@@ -1086,7 +1101,7 @@ describe("restartService", () => {
     );
     await run.result;
 
-    expect(run.launchd.calls).toContain(`kickstart -k ${TARGET}`);
+    expect(run.launchd.calls).toContain(`bootout ${TARGET}`);
   });
 
   test("starts a service that is not loaded", async () => {
@@ -1117,7 +1132,10 @@ describe("restartService", () => {
     });
     await run.result;
 
-    expect(run.memory.log).toEqual([`rename ${LOG} ${LOG}.1`]);
+    expect(run.memory.log).toEqual([
+      "mkdir /Users/example/Library/Logs/afk-factory 700",
+      `rename ${LOG} ${LOG}.1`,
+    ]);
   });
 });
 
@@ -1132,6 +1150,7 @@ describe("serviceStatus", () => {
     const { host } = fakeHost({
       texts: { [UNIT]: plist({ PORT: "23777" }) },
       launchd: { loaded: true, running: true },
+      serverPort: 23777,
       server: IDLE,
     });
 
@@ -1140,6 +1159,7 @@ describe("serviceStatus", () => {
       loaded: true,
       running: true,
       pid: 4242,
+      runs: 1,
       lastExit: "(never exited)",
       checkout: ROOT,
       bun: BUN,
@@ -1152,18 +1172,18 @@ describe("serviceStatus", () => {
       server: { tag: "v0.2.0", commit: "abcdef1234567" },
       definition: UNIT,
       log: LOG,
+      problems: [],
     });
   });
 
-  test("asks the server only while the service runs", async () => {
+  test("does not take the version of another server for its own", async () => {
     const fake = fakeHost({
       texts: { [UNIT]: plist() },
       launchd: { loaded: true, running: false },
       server: IDLE,
     });
-    await serviceStatus(fake.host);
 
-    expect(fake.probes).toEqual([]);
+    expect((await serviceStatus(fake.host)).server).toBeNull();
   });
 
   test("leaves the version unknown when the server does not answer", async () => {
@@ -1179,7 +1199,12 @@ describe("serviceStatus", () => {
     const { host } = fakeHost({
       texts: { [UNIT]: plist() },
       launchd: { loaded: true, running: true },
-      server: { running: false, tag: undefined, commit: undefined },
+      server: {
+        kind: "factory",
+        running: false,
+        tag: undefined,
+        commit: undefined,
+      },
     });
 
     expect((await serviceStatus(host)).server).toEqual({
@@ -1274,7 +1299,12 @@ describe("statusLines", () => {
     const text = await lines({
       texts: { [UNIT]: plist() },
       launchd: { loaded: true, running: true },
-      server: { running: false, tag: undefined, commit: "abcdef1234567" },
+      server: {
+        kind: "factory",
+        running: false,
+        tag: undefined,
+        commit: "abcdef1234567",
+      },
     });
 
     expect(text).toContain("abcdef1");
@@ -1284,7 +1314,12 @@ describe("statusLines", () => {
     const text = await lines({
       texts: { [UNIT]: plist() },
       launchd: { loaded: true, running: true },
-      server: { running: false, tag: "v0.2.0", commit: undefined },
+      server: {
+        kind: "factory",
+        running: false,
+        tag: "v0.2.0",
+        commit: undefined,
+      },
     });
 
     expect(text).toContain("v0.2.0");
@@ -1294,7 +1329,12 @@ describe("statusLines", () => {
     const text = await lines({
       texts: { [UNIT]: plist() },
       launchd: { loaded: true, running: true },
-      server: { running: false, tag: undefined, commit: undefined },
+      server: {
+        kind: "factory",
+        running: false,
+        tag: undefined,
+        commit: undefined,
+      },
     });
 
     expect(text).toContain("サーバーの版");

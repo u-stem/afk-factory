@@ -1,6 +1,6 @@
 import { dirname, isAbsolute, join } from "node:path";
 
-import { failure } from "@/cli/errors";
+import { CliError, failure } from "@/cli/errors";
 import { stripControl, toOneLine } from "@/cli/lib/text";
 import type {
   InstalledService,
@@ -9,6 +9,8 @@ import type {
   ServiceState,
 } from "@/cli/service/backend";
 import {
+  DEFAULT_PORT,
+  FACTORY_PORTS,
   type InstallFlags,
   type Locations,
   locationsOf,
@@ -38,6 +40,17 @@ export type ServiceDeps = {
 /** ログがこの大きさ(バイト)を超えていたら、起動の前に、退避する。launchd は、ログを回さない。 */
 const LOG_LIMIT_BYTES = 10 * 1024 * 1024;
 
+// 外した後、読み込みが消えるのを待つ上限(ミリ秒)。launchd は、SIGTERM の後、長くても60秒で SIGKILL を送る。
+const UNLOAD_WAIT_MS = 70_000;
+const UNLOAD_POLL_MS = 500;
+
+// 起こした後、サーバーが答えるのを待つ上限(ミリ秒)。
+const ANSWER_WAIT_MS = 20_000;
+const ANSWER_POLL_MS = 1000;
+
+// サーバーが、起動のときに読む設定のファイル。中身は、決して読まない。あるかどうかだけを見る。
+const ENV_FILES = [".env", ".env.production"] as const;
+
 const NOT_INSTALLED_HINT = "afkctl service install で入れてください。";
 
 function backendOf(host: ServiceHost): ServiceBackend {
@@ -46,41 +59,82 @@ function backendOf(host: ServiceHost): ServiceBackend {
       "サービスのコマンドは、今のところ macOS だけに対応しています。",
     );
   }
+  if (host.uid === 0) {
+    throw failure(
+      "root では、サービスのコマンドを使えません。",
+      "サービスは、ユーザーごとに動きます。ふだんのユーザーで、実行してください。",
+    );
+  }
   return host.backend;
 }
 
-// インストール済みの定義。なければ undefined。ファイルがあっても読めなければ、読めないと伝えて止める。
-async function installedOf(
+/** インストール済みの定義の読み取りの結果。 */
+type Definition =
+  | { readonly kind: "missing" }
+  | { readonly kind: "unreadable" }
+  | {
+      readonly kind: "ok";
+      readonly installed: InstalledService;
+      readonly text: string;
+      readonly port: number;
+    };
+
+async function readDefinition(
   host: ServiceHost,
   backend: ServiceBackend,
-): Promise<InstalledService | undefined> {
+): Promise<Definition> {
   const text = await host.files.readText(backend.unitPath);
-  if (text === undefined) return undefined;
+  if (text === undefined) return { kind: "missing" };
   const installed = backend.describe(text);
-  if (installed === undefined) {
+  if (installed === undefined) return { kind: "unreadable" };
+  return {
+    kind: "ok",
+    installed,
+    text,
+    port: locationsOf(installed.environment, host.root, host.home).port,
+  };
+}
+
+// 定義が読めなければ、定義のない場合と同じく、既定のポートを使っているものとして扱う。
+function portOfDefinition(definition: Definition): number {
+  return definition.kind === "ok" ? definition.port : DEFAULT_PORT;
+}
+
+// 読める定義が要る操作の前に、確かめる。
+function requireDefinition(
+  definition: Definition,
+): Extract<Definition, { readonly kind: "ok" }> {
+  if (definition.kind === "missing") {
+    throw failure("サービスは、入っていません。", NOT_INSTALLED_HINT);
+  }
+  if (definition.kind === "unreadable") {
     throw failure(
-      `インストール済みの定義を読めません: ${backend.unitPath}`,
+      "インストール済みの定義を読めません。",
       "afkctl service install で、書き直してください。",
     );
   }
-  return installed;
+  return definition;
 }
 
-function portOf(installed: InstalledService, host: ServiceHost): number {
-  return locationsOf(installed.environment, host.root, host.home).port;
-}
+type LoadedState = Extract<ServiceState, { readonly loaded: true }>;
 
-function isRunning(
-  state: ServiceState,
-): state is Extract<ServiceState, { readonly loaded: true }> {
+// 動いていると、分かっているか。
+function isRunning(state: ServiceState): state is LoadedState {
   return state.loaded && state.running === true;
+}
+
+// 動いているかもしれないか。読み込まれていて、止まっているとは、分かっていない。
+// 分からないときは、動いているものとして守る。
+function mayRun(state: ServiceState): state is LoadedState {
+  return state.loaded && state.running !== false;
 }
 
 /**
  * 実行が進行中なら、`--now` がなければ、断る。
  *
  * サーバーを止めると、進行中の実行は一時停止になる。止める前に、問い合わせる。
- * 問い合わせられないとき(つながらない、答えが読めない)は、守るものがないので、そのまま進める。
+ * 「つなぐのを拒まれた」(サーバーがいない)ときだけ、守るものがないので進める。
+ * 時間切れや、読めない答えは、分からないので、断る。
  *
  * @param verb 「止める」「再起動する」のように、今からする操作。「今 ○○と」の形で文に入る。
  */
@@ -91,15 +145,56 @@ async function refuseWhileRunInProgress(
   now: boolean,
 ): Promise<void> {
   if (now) return;
-  const facts = await host.probeServer(port);
-  if (facts?.running !== true) return;
+  const answer = await host.probeServer(port);
+  if (answer.kind === "none") return;
+  if (answer.kind === "factory") {
+    if (!answer.running) return;
+    throw failure(
+      `実行が進行中です。今${verb}と、その実行は一時停止になります。`,
+      [
+        "自動進行が入っていれば、サーバーを起こし直した後に、自分で再開します。",
+        "実行が終わるのを待つか、--now を付けて、もう一度実行してください。",
+      ].join("\n"),
+    );
+  }
   throw failure(
-    `実行が進行中です。今${verb}と、その実行は一時停止になります。`,
+    answer.reason === "timeout"
+      ? `サーバーが、時間内に答えませんでした。実行が進行中かどうか、分かりません。`
+      : "サーバーの答えを読めませんでした。実行が進行中かどうか、分かりません。",
     [
-      "自動進行が入っていれば、サーバーを起こし直した後に、自分で再開します。",
-      "実行が終わるのを待つか、--now を付けて、もう一度実行してください。",
+      "サーバーが忙しいだけなら、少し待って、もう一度実行してください。",
+      "実行が進行中でも、止めてよいなら、--now を付けて、もう一度実行してください。",
     ].join("\n"),
   );
+}
+
+/**
+ * ほかに、ファクトリーのサーバーが動いていたら、断る。
+ *
+ * サーバーは、同じデータを2つで使うことを、自分では防がない。
+ * 割り当てているポートの範囲と、これから使うポートを調べる。サービス自身が動いているポートは、除く。
+ *
+ * @param own サービス自身が動いているポート。動いていなければ undefined。
+ */
+async function refuseWhileAnotherServer(
+  host: ServiceHost,
+  target: number,
+  own: number | undefined,
+): Promise<void> {
+  const ports = [...new Set([...FACTORY_PORTS, target])].filter(
+    (port) => port !== own,
+  );
+  for (const port of ports) {
+    const answer = await host.probeServer(port);
+    if (answer.kind !== "factory") continue;
+    throw failure(
+      `ポート ${port} で、ほかのサーバーが動いています。`,
+      [
+        "同じデータを、2つのサーバーで使わないよう、先にそのサーバーを止めてください。",
+        "サービスを入れたら、サーバーを手で起動（bun start）しないでください。",
+      ].join("\n"),
+    );
+  }
 }
 
 // ポートが使われているのに、サービスのものと言えないときは、断る。
@@ -126,20 +221,70 @@ async function rotateLog(
   say.line(`ログが10 MB を超えていたので、${backend.logPath}.1 に移しました。`);
 }
 
-// 起こした後の状態を、1行で伝える。問い合わせられなければ、伝えるだけにして、失敗にはしない。
-async function reportStarted(
+// ログのフォルダを作る。launchd は、ログの親のフォルダを作らない。
+async function makeLogDir(
+  host: ServiceHost,
   backend: ServiceBackend,
-  say: Say,
+): Promise<void> {
+  await host.files.makeDir(dirname(backend.logPath), 0o700);
+}
+
+// 外した後、読み込みが消えるのを待つ。消える前に登録し直すと、launchd が断る。
+async function waitUntilUnloaded(
+  host: ServiceHost,
+  backend: ServiceBackend,
+): Promise<void> {
+  const deadline = host.now() + UNLOAD_WAIT_MS;
+  while ((await backend.inspect()).loaded) {
+    if (host.now() >= deadline) {
+      throw failure(
+        "サービスの読み込みが、消えませんでした。止まるのを待ちましたが、終わりませんでした。",
+        "しばらくしてから、もう一度実行してください。続くときは、afkctl service status で状態を確かめてください。",
+      );
+    }
+    await host.sleep(UNLOAD_POLL_MS);
+  }
+}
+
+// 起こした後、サーバーが答えるのを待つ。
+async function waitUntilAnswering(
+  host: ServiceHost,
+  port: number,
+): Promise<boolean> {
+  const deadline = host.now() + ANSWER_WAIT_MS;
+  for (;;) {
+    if ((await host.probeServer(port)).kind === "factory") return true;
+    if (host.now() >= deadline) return false;
+    await host.sleep(ANSWER_POLL_MS);
+  }
+}
+
+// 起こした後の状態を伝える。サーバーが答えるまで待つ。答えなければ、読み込んだだけだと伝える。
+async function reportStarted(
+  deps: ServiceDeps,
+  backend: ServiceBackend,
+  port: number,
   verb: string,
 ): Promise<void> {
-  let state: ServiceState;
+  const { host, say } = deps;
+  let state: ServiceState | undefined;
   try {
     state = await backend.inspect();
   } catch {
-    say.line(`${verb}。状態は afkctl service status で確かめてください。`);
+    state = undefined;
+  }
+  if (!(await waitUntilAnswering(host, port))) {
+    say.line("サービスを読み込みましたが、サーバーは、まだ答えていません。");
+    say.line("afkctl service logs で、起動のようすを確かめてください。");
     return;
   }
-  if (state.loaded && state.running === true && state.pid !== undefined) {
+  if (state === undefined) {
+    say.line(`${verb}。状態は afkctl service status で確かめてください。`);
+  } else if (
+    state.loaded &&
+    state.running === true &&
+    state.pid !== undefined
+  ) {
     say.line(`${verb}（pid ${state.pid}）。`);
   } else {
     say.line(
@@ -148,17 +293,24 @@ async function reportStarted(
   }
 }
 
-function placeLines(locations: Locations): string[] {
+function placeLines(
+  locations: Locations,
+  envFiles: readonly string[],
+): string[] {
   const rows: readonly (readonly [string, string])[] = [
     ["データベース", locations.database],
     ["データのフォルダ", locations.dataDir],
     ["Claude のログイン", locations.login],
     ["ポート", String(locations.port)],
   ];
-  return formatPairs(
+  const lines = formatPairs(
     rows.map(([label, value]) => [{ text: label }, { text: value }] as const),
     "  ",
   );
+  if (envFiles.length > 0) {
+    lines.push(`  （${envFiles.join("、")} の値で、変わることがあります）`);
+  }
+  return lines;
 }
 
 /** `install` のオプション。 */
@@ -167,6 +319,23 @@ export type InstallOptions = {
   /** 実行が進行中でも、止めてよいか。 */
   readonly now: boolean;
 };
+
+// 消えるかもしれないフォルダには、入れない。サービスの作業のフォルダが、後で、なくなってしまう。
+async function refuseDisposableCheckout(host: ServiceHost): Promise<void> {
+  const marker = join(host.root, ".git");
+  if (await host.files.isDirectory(marker)) return;
+  const hint = "残す方のチェックアウトの afkctl で、もう一度実行してください。";
+  if (await host.files.isFile(marker)) {
+    throw failure(
+      "このチェックアウトは、git の worktree です。サービスの置き場所にはできません。",
+      hint,
+    );
+  }
+  throw failure(
+    "このフォルダは、git のチェックアウトの一番上ではありません。",
+    hint,
+  );
+}
 
 // Bun を探して、動かせることを確かめる。
 async function bunOf(host: ServiceHost): Promise<string> {
@@ -230,14 +399,39 @@ function reportNotCopied(
       `${plan.notCopiedRelative.join("、")} は絶対パスでないので、写していません。`,
     );
   }
+  for (const { name, flag } of plan.notCopiedWithoutFlag) {
+    say.note(
+      `${name} は、写していません。使うときは、${flag} を付けてください。`,
+    );
+  }
+  if (plan.droppedPathEntries > 0) {
+    say.note(
+      `PATH から、空の要素と相対パスの要素を、${plan.droppedPathEntries}件除きました。`,
+    );
+  }
+}
+
+// サーバーが起動のときに読む設定のファイルがあれば、知らせる。中身は読まない。
+async function findEnvFiles(host: ServiceHost, say: Say): Promise<string[]> {
+  const found: string[] = [];
+  for (const name of ENV_FILES) {
+    if (await host.files.isFile(join(host.root, name))) found.push(name);
+  }
+  if (found.length > 0) {
+    say.note(
+      `${found.join("、")} があります。サーバーは、起動のときに読み込みます（中身は、読んでいません）。サービスの定義が示す場所やポートと、違う値を使うことがあります。`,
+    );
+  }
+  return found;
 }
 
 /**
  * サービスを入れて、起こす。入っていれば、定義を書き直す。
  *
- * 何かを書く前に、道具と Bun とポートとオプションを確かめる。
+ * 何かを書く前に、チェックアウト、道具、Bun、ポート、ほかのサーバー、オプションを確かめる。
  * 定義が変わらず、すでに読み込まれていれば、何もしない。
- * 定義が変わるときは、読み込み直す。動いている実行があれば、`--now` がなければ断る。
+ * 定義が変わるときは、動いている実行があれば、`--now` がなければ断る。
+ * 読み込みを外し、消えるのを待ってから、定義を書き、登録し直す。外せなければ、定義は書かない。
  *
  * @throws {CliError} 確かめに通らないとき、操作に失敗したとき。
  */
@@ -248,6 +442,7 @@ export async function installService(
   const { host, say } = deps;
   const backend = backendOf(host);
   const plan = planEnvironment(host.env, options.flags);
+  await refuseDisposableCheckout(host);
   const bun = await bunOf(host);
   const entry = join(host.root, SERVER_ENTRY);
   if (!(await host.files.isFile(entry))) {
@@ -270,34 +465,32 @@ export async function installService(
   }
   const locations = locationsOf(plan.environment, host.root, host.home);
   // 前の定義が読めなくても、これから書き直すので、止めない。
-  const current = await host.files.readText(backend.unitPath);
-  const previous =
-    current === undefined ? undefined : backend.describe(current);
+  const previous = await readDefinition(host, backend);
   const state = await backend.inspect();
-  const unchanged = current === text;
   reportNotCopied(plan, say);
-  if (unchanged && state.loaded) {
+  const envFiles = await findEnvFiles(host, say);
+  if (previous.kind === "ok" && previous.text === text && state.loaded) {
     say.line("変更はありません。サービスは、すでに入っています。");
     return;
   }
-  // 今のサービスが、同じポートで動いているなら、使っているのは、そのサービスである。
-  const previousPort =
-    previous === undefined ? undefined : portOf(previous, host);
-  const ours = isRunning(state) && previousPort === locations.port;
-  if (!ours) await refuseWhilePortHeld(host, locations.port);
-  if (isRunning(state)) {
-    await refuseWhileRunInProgress(
-      host,
-      previousPort ?? locations.port,
-      "入れ直す",
-      options.now,
-    );
+  // 動いているサービスは、今のポートを使っている。定義が読めなければ、既定のポートとする。
+  const own = mayRun(state) ? portOfDefinition(previous) : undefined;
+  await refuseWhileAnotherServer(host, locations.port, own);
+  // 動いているサービスが、定義を読めないときは、そのサービスが、使っているものとする。
+  if (own === undefined || (previous.kind === "ok" && own !== locations.port)) {
+    await refuseWhilePortHeld(host, locations.port);
+  }
+  if (own !== undefined) {
+    await refuseWhileRunInProgress(host, own, "入れ直す", options.now);
+  }
+  if (state.loaded) {
+    await backend.unload();
+    await waitUntilUnloaded(host, backend);
   }
   await host.files.makeDir(dirname(backend.unitPath), 0o755);
-  await host.files.makeDir(dirname(backend.logPath), 0o700);
+  await makeLogDir(host, backend);
   await host.files.writeText(backend.unitPath, text, 0o600);
   await rotateLog(host, backend, say);
-  if (state.loaded) await backend.unload();
   await backend.start();
   say.line(state.loaded ? "サービスを入れ直しました" : "サービスを入れました");
   say.line(`  定義: ${toOneLine(backend.unitPath)}`);
@@ -305,8 +498,8 @@ export async function installService(
   say.line(`  チェックアウト: ${toOneLine(host.root)}`);
   say.line(`  Bun: ${toOneLine(bun)}`);
   say.line("使う場所:");
-  for (const line of placeLines(locations)) say.line(line);
-  await reportStarted(backend, say, "起動しました");
+  for (const line of placeLines(locations, envFiles)) say.line(line);
+  await reportStarted(deps, backend, locations.port, "起動しました");
   say.note(
     "PATH や Bun の場所が変わったら、afkctl service install をもう一度実行してください。",
   );
@@ -321,6 +514,8 @@ export type StopOptions = {
 /**
  * サービスを外す。ログとデータは、残す。
  *
+ * 定義のファイルが読めなくても、ないときも、launchd が読み込んでいれば、外す。
+ *
  * @throws {CliError} 動いている実行があって `--now` がないとき、操作に失敗したとき。
  */
 export async function uninstallService(
@@ -329,18 +524,19 @@ export async function uninstallService(
 ): Promise<void> {
   const { host, say } = deps;
   const backend = backendOf(host);
-  const installed = await installedOf(host, backend);
+  const definition = await readDefinition(host, backend);
   const state = await backend.inspect();
-  if (installed === undefined && !state.loaded) {
+  if (definition.kind === "missing" && !state.loaded) {
     say.line("サービスは、入っていません。");
     return;
   }
-  if (isRunning(state)) {
-    const port =
-      installed === undefined
-        ? locationsOf({}, host.root, host.home).port
-        : portOf(installed, host);
-    await refuseWhileRunInProgress(host, port, "外す", options.now);
+  if (mayRun(state)) {
+    await refuseWhileRunInProgress(
+      host,
+      portOfDefinition(definition),
+      "外す",
+      options.now,
+    );
   }
   if (state.loaded) await backend.unload();
   await host.files.remove(backend.unitPath);
@@ -351,15 +547,12 @@ export async function uninstallService(
 /**
  * 止まっているサービスを、起こす。
  *
- * @throws {CliError} 入っていないとき、ポートをほかが使っているとき、操作に失敗したとき。
+ * @throws {CliError} 入っていないとき、ほかのサーバーが動いているとき、操作に失敗したとき。
  */
 export async function startService(deps: ServiceDeps): Promise<void> {
   const { host, say } = deps;
   const backend = backendOf(host);
-  const installed = await installedOf(host, backend);
-  if (installed === undefined) {
-    throw failure("サービスは、入っていません。", NOT_INSTALLED_HINT);
-  }
+  const definition = requireDefinition(await readDefinition(host, backend));
   const state = await backend.inspect();
   if (isRunning(state)) {
     say.line(
@@ -369,15 +562,20 @@ export async function startService(deps: ServiceDeps): Promise<void> {
     );
     return;
   }
-  await refuseWhilePortHeld(host, portOf(installed, host));
+  const own = mayRun(state) ? definition.port : undefined;
+  await refuseWhileAnotherServer(host, definition.port, own);
+  if (own === undefined) await refuseWhilePortHeld(host, definition.port);
+  await makeLogDir(host, backend);
   await rotateLog(host, backend, say);
   if (state.loaded) await backend.kick();
   else await backend.start();
-  await reportStarted(backend, say, "起動しました");
+  await reportStarted(deps, backend, definition.port, "起動しました");
 }
 
 /**
  * サービスを止める。次に `start` するまで、ログインしても止まったままにする。
+ *
+ * 定義のファイルが読めなくても、ないときも、launchd が読み込んでいれば、止める。
  *
  * @throws {CliError} 入っていないとき、動いている実行があって `--now` がないとき、操作に失敗したとき。
  */
@@ -387,15 +585,15 @@ export async function stopService(
 ): Promise<void> {
   const { host, say } = deps;
   const backend = backendOf(host);
-  const installed = await installedOf(host, backend);
-  if (installed === undefined) {
+  const definition = await readDefinition(host, backend);
+  const state = await backend.inspect();
+  if (definition.kind === "missing" && !state.loaded) {
     throw failure("サービスは、入っていません。", NOT_INSTALLED_HINT);
   }
-  const state = await backend.inspect();
-  if (isRunning(state)) {
+  if (mayRun(state)) {
     await refuseWhileRunInProgress(
       host,
-      portOf(installed, host),
+      portOfDefinition(definition),
       "止める",
       options.now,
     );
@@ -409,7 +607,10 @@ export async function stopService(
 /**
  * サービスを、起こし直す。止まっていれば、起こす。
  *
- * @throws {CliError} 入っていないとき、動いている実行があって `--now` がないとき、ポートをほかが使っているとき、操作に失敗したとき。
+ * 動いているサービスは、外して(launchd が SIGTERM を送り、サーバーが自分で終わる)、消えるのを待ち、登録し直す。
+ * `kickstart -k` は使わない。送る合図が文書になく、SIGKILL かもしれない。
+ *
+ * @throws {CliError} 入っていないとき、動いている実行があって `--now` がないとき、ほかのサーバーが動いているとき、操作に失敗したとき。
  */
 export async function restartService(
   deps: ServiceDeps,
@@ -417,29 +618,31 @@ export async function restartService(
 ): Promise<void> {
   const { host, say } = deps;
   const backend = backendOf(host);
-  const installed = await installedOf(host, backend);
-  if (installed === undefined) {
-    throw failure("サービスは、入っていません。", NOT_INSTALLED_HINT);
-  }
+  const definition = requireDefinition(await readDefinition(host, backend));
   const state = await backend.inspect();
-  const port = portOf(installed, host);
-  if (isRunning(state)) {
-    await refuseWhileRunInProgress(host, port, "再起動する", options.now);
-  } else {
-    await refuseWhilePortHeld(host, port);
+  const own = mayRun(state) ? definition.port : undefined;
+  await refuseWhileAnotherServer(host, definition.port, own);
+  if (own === undefined) await refuseWhilePortHeld(host, definition.port);
+  else await refuseWhileRunInProgress(host, own, "再起動する", options.now);
+  if (state.loaded) {
+    await backend.unload();
+    await waitUntilUnloaded(host, backend);
   }
+  // 古いプロセスが消えてから、ログを退避する。
+  await makeLogDir(host, backend);
   await rotateLog(host, backend, say);
-  if (state.loaded) await backend.restart();
-  else await backend.start();
-  await reportStarted(backend, say, "再起動しました");
+  await backend.start();
+  await reportStarted(deps, backend, definition.port, "再起動しました");
 }
 
 /** `status` が集めた事実。分からない欄は null。 */
 export type StatusReport = {
+  /** 定義のファイルがあるか。 */
   readonly installed: boolean;
   readonly loaded: boolean | null;
   readonly running: boolean | null;
   readonly pid: number | null;
+  readonly runs: number | null;
   readonly lastExit: string | null;
   readonly checkout: string | null;
   readonly bun: string | null;
@@ -450,47 +653,117 @@ export type StatusReport = {
   } | null;
   readonly definition: string;
   readonly log: string;
+  /** 気をつけることの文。問題がなければ空。 */
+  readonly problems: readonly string[];
 };
+
+// 起動に失敗し続けているかもしれないか。止まっているか、2回以上起動して、最後が正常に続いていないとき。
+function maybeFailing(state: LoadedState): boolean {
+  if (state.running === false) return true;
+  return (
+    state.runs !== undefined &&
+    state.runs >= 2 &&
+    state.lastExit !== undefined &&
+    state.lastExit !== "(never exited)"
+  );
+}
+
+// 定義が指す Bun とサーバーの入口が、まだあるかを確かめる。ないものを、挙げる。
+async function missingParts(
+  host: ServiceHost,
+  installed: InstalledService,
+): Promise<string[]> {
+  const problems: string[] = [];
+  const [bun, entry] = installed.programArguments;
+  if (bun !== undefined && !(await host.files.isExecutable(bun))) {
+    problems.push(
+      `Bun が見つかりません: ${toOneLine(bun)}。afkctl service install をやり直してください。`,
+    );
+  }
+  const entryPath = join(installed.workingDirectory, entry ?? SERVER_ENTRY);
+  if (!(await host.files.isFile(entryPath))) {
+    problems.push(
+      `サーバーの入口が見つかりません: ${toOneLine(entryPath)}。afkctl service install をやり直してください。`,
+    );
+  }
+  return problems;
+}
 
 /**
  * サービスの状態を集める。
  *
  * launchd の出力の書式は、文書にない。読めない欄は null にして、失敗にしない。
- * サーバーの版は、サービスが動いているときだけ、そのポートに問い合わせる。
+ * 動いていないのに、ポートにファクトリーのサーバーが答えるときは、別のサーバーがいると伝える。
+ * 動いているのは、サービス自身のプロセスが動いているときだけである。
  */
 export async function serviceStatus(host: ServiceHost): Promise<StatusReport> {
   const backend = backendOf(host);
-  const text = await host.files.readText(backend.unitPath);
-  const installed = text === undefined ? undefined : backend.describe(text);
+  const definition = await readDefinition(host, backend);
+  const problems: string[] = [];
   let state: ServiceState | undefined;
   try {
     state = await backend.inspect();
-  } catch {
+  } catch (error) {
     state = undefined;
+    const message = error instanceof CliError ? error.message : String(error);
+    problems.push(
+      `launchd に問い合わせられませんでした: ${toOneLine(message)}`,
+    );
   }
-  const running = state === undefined ? null : isRunning(state);
-  const facts =
-    running === true && installed !== undefined
-      ? await host.probeServer(portOf(installed, host))
-      : undefined;
+  // 読み込まれていて、動いているかが読めないときは、動いているかどうかを、null にする。
+  const running =
+    state === undefined ? null : state.loaded ? (state.running ?? null) : false;
+  const loaded = state === undefined ? null : state.loaded;
+  if (definition.kind === "unreadable") {
+    problems.push(
+      "定義のファイルを読めません。afkctl service install で、書き直してください。",
+    );
+  }
+  if (definition.kind === "missing" && state?.loaded === true) {
+    problems.push(
+      "launchd には読み込まれていますが、定義のファイルがありません。afkctl service uninstall で外せます。",
+    );
+  }
+  if (state?.loaded === true && maybeFailing(state)) {
+    problems.push(
+      "起動に失敗し続けているかもしれません。afkctl service logs で、理由を確かめてください。",
+    );
+  }
+  let server: StatusReport["server"] = null;
+  if (definition.kind === "ok") {
+    problems.push(...(await missingParts(host, definition.installed)));
+    const answer = await host.probeServer(definition.port);
+    if (answer.kind === "factory" && running === true) {
+      server = { tag: answer.tag ?? null, commit: answer.commit ?? null };
+    }
+    if (answer.kind === "factory" && running === false) {
+      problems.push(
+        `このサービスではない、別のサーバーが、ポート ${definition.port} で動いています。`,
+      );
+    }
+  }
+  const loadedState = state?.loaded === true ? state : undefined;
   return {
-    installed: text !== undefined,
-    loaded: state === undefined ? null : state.loaded,
+    installed: definition.kind !== "missing",
+    loaded,
     running,
-    pid: state?.loaded === true ? (state.pid ?? null) : null,
-    lastExit: state?.loaded === true ? (state.lastExit ?? null) : null,
-    checkout: installed?.workingDirectory ?? null,
-    bun: installed?.programArguments[0] ?? null,
+    pid: loadedState?.pid ?? null,
+    runs: loadedState?.runs ?? null,
+    lastExit: loadedState?.lastExit ?? null,
+    checkout:
+      definition.kind === "ok" ? definition.installed.workingDirectory : null,
+    bun:
+      definition.kind === "ok"
+        ? (definition.installed.programArguments[0] ?? null)
+        : null,
     locations:
-      installed === undefined
-        ? null
-        : locationsOf(installed.environment, host.root, host.home),
-    server:
-      facts === undefined
-        ? null
-        : { tag: facts.tag ?? null, commit: facts.commit ?? null },
+      definition.kind === "ok"
+        ? locationsOf(definition.installed.environment, host.root, host.home)
+        : null,
+    server,
     definition: backend.unitPath,
     log: backend.logPath,
+    problems,
   };
 }
 
@@ -524,23 +797,38 @@ function serverText(report: StatusReport): string | undefined {
   return short === null ? tag : `${tag} (${short})`;
 }
 
+function orUnknown(value: string | null): string {
+  return value === null ? UNKNOWN : toOneLine(value);
+}
+
+// 定義のファイルの有無と、launchd の読み込みの有無を、1つの語にする。
+function installedText(report: StatusReport): string {
+  if (report.installed) return "入っています";
+  return report.loaded === true
+    ? "入っていません（ただし、launchd には読み込まれています）"
+    : "入っていません";
+}
+
 /**
  * 状態を、人が読む行にする。
  *
  * ファイルから読んだ値は、端末の制御に使える文字を除いて出す。
+ * 気をつけることは、表の後に、「注意」として並べる。
  *
  * @param report `serviceStatus` の結果。
  */
 export function statusLines(report: StatusReport): string[] {
   const rows: [string, string | undefined][] = [
-    ["サービス", report.installed ? "入っています" : "入っていません"],
+    ["サービス", installedText(report)],
   ];
-  if (report.installed) {
+  if (report.installed || report.loaded === true) {
     rows.push(["定義", toOneLine(report.definition)]);
     rows.push(["状態", stateText(report)]);
     if (report.running === false) {
       rows.push(["最後の終了", lastExitText(report.lastExit)]);
     }
+  }
+  if (report.installed) {
     rows.push(["チェックアウト", orUnknown(report.checkout)]);
     rows.push(["Bun", orUnknown(report.bun)]);
     rows.push(["データベース", orUnknown(report.locations?.database ?? null)]);
@@ -559,15 +847,12 @@ export function statusLines(report: StatusReport): string[] {
     rows.push(["サーバーの版", serverText(report)]);
   }
   rows.push(["ログ", toOneLine(report.log)]);
-  return formatPairs(
+  const table = formatPairs(
     rows.flatMap(([label, value]) =>
       value === undefined ? [] : [[{ text: label }, { text: value }] as const],
     ),
   );
-}
-
-function orUnknown(value: string | null): string {
-  return value === null ? UNKNOWN : toOneLine(value);
+  return [...table, ...report.problems.map((line) => `注意: ${line}`)];
 }
 
 /** `logs` のオプション。 */
