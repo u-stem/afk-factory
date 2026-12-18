@@ -40,9 +40,11 @@ import { systemClock } from "@/server/infrastructure/system-clock";
 // 偽の GitHub は、レビューを書いたときに決めた行のコメントの ID を持ち、返信とスレッドの解決の宛先は、その ID から決まる。
 // 外への通信、サーバー、エージェントのプロセスは使わない。
 //
-// tools/ui-check/flow.ts の、次の確かめを置き換える(PR 7 で flow.ts を消す)。
-// - followFixOfFindings と waitForFindingAnswers(約1241-1332行): 指摘が元の項目の修正に渡り、直され、
-//   行の指摘への返信がスレッドに書かれて解決され、PR 全体への指摘への返信が会話に書かれる
+// tools/ui-check/flow.ts の、次の確かめを置き換える。
+// - waitForFindingAnswers: 行の指摘への返信がスレッドに書かれて解決され、PR 全体への指摘への返信が、答えの枠の行を持つ会話のコメントに書かれる。本文に引用の行がない
+// - followFixOfFindings のうち、指摘が元の項目の修正に渡って直されること
+// 別のテストが持つもの:
+// - 修正の後の再レビューの判断が `head_moved` になること(followFixOfFindings)は、start-fix-rereviews.medium.test.ts の "the head is not the commit the fix run pushed" が持つ
 // 各段の単独の振る舞いは、post-pull-request-reviews、hand-off-review-findings、post-github-replies の medium が持つ。
 
 const START = new Date("2026-12-11T09:00:00.000Z");
@@ -460,5 +462,33 @@ describe("the findings of a review, from the post to the replies", () => {
           body.endsWith("\n\n<sub>AFK Factory による自動の返信です</sub>"),
       ),
     ).toEqual([true, true]);
+  });
+
+  test("opens the comment in the conversation with the line that names the findings of the review body", async () => {
+    const world = setUp();
+    await throughTheFix(world);
+    now = REPLIED_AT;
+
+    await world.postReplies();
+
+    // `github-reply.ts` の `FINDING_ANSWERS_LINE` と同じ文である。
+    expect(world.github.conversation[0]?.split("\n")[1]).toBe(
+      "レビューの本文に書いた指摘に答えます。",
+    );
+  });
+
+  test("writes no line of a reply as a quote", async () => {
+    const world = setUp();
+    await throughTheFix(world);
+    now = REPLIED_AT;
+
+    await world.postReplies();
+
+    expect(
+      [
+        ...world.github.threadReplies.map((reply) => reply.body),
+        ...world.github.conversation,
+      ].map((body) => body.split("\n").some((line) => line.startsWith(">"))),
+    ).toEqual([false, false]);
   });
 });

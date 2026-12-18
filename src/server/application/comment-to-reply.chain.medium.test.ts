@@ -29,9 +29,8 @@ import { createPostTextPreparer } from "@/server/infrastructure/markdown/post-te
 // 1つの SQLite を、前の段が書いた値のまま次の段に渡す。段の間に、DB への書き込みを挟まない。
 // 外への通信、サーバー、エージェントのプロセスは使わない。GitHub と git と、エージェントの答えだけがメモリの偽である。
 //
-// tools/ui-check/flow.ts の、次の確かめを置き換える(PR 7 で flow.ts を消す)。
-// - assertReplyPosts(約653-735行): 返信の投稿の状態(書かれる、手元のパスで止まる)と、書かれた本文の枠
-// - 同じ関数の、受け取ったコメントへの目のリアクション
+// tools/ui-check/flow.ts の、次の確かめを置き換える。
+// - assertReplyPosts: 返信の投稿の状態(書かれる、手元のパスで止まる)、書かれた本文の枠、本文に引用の行がないこと、受け取ったコメントへの目のリアクション
 // 各段の単独の振る舞いは、receive-github-comments、start-next-work-item、run-work-item-revise、post-github-replies の small / medium が持つ。
 
 const T0 = new Date("2026-12-09T00:00:00.000Z");
@@ -392,5 +391,21 @@ describe("comments on a pull request, from the receipt to the reply", () => {
           body.endsWith("\n\n<sub>AFK Factory による自動の返信です</sub>"),
       ),
     ).toEqual([true, true]);
+  });
+
+  test("writes no line of a reply as a quote", async () => {
+    const world = setUp();
+    await receiveAll(world);
+    await world.world.startNext();
+    await world.world.settled();
+    now = POSTED_AT;
+
+    await world.post();
+
+    expect(
+      world.fake.written.map((body) =>
+        body.split("\n").some((line) => line.startsWith(">")),
+      ),
+    ).toEqual([false, false]);
   });
 });

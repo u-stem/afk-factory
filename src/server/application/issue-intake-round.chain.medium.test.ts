@@ -25,8 +25,8 @@ import { systemClock } from "@/server/infrastructure/system-clock";
 // 変化の読み出しで、ファクトリーのコメント(`isFactoryComment`)だけを外す。
 // 知らせの文の頭の印と、ファクトリーのコメントの判定が、食い違えば、自分の知らせが「新しいコメント」に数えられる。
 //
-// tools/ui-check/flow.ts の、次の確かめを置き換える(PR 7 で flow.ts を消す)。
-// - addIssueItems の最後の待ち(約1559-1575行): ファクトリーが書いたコメントを数えず、新しいコメントが2件になる
+// tools/ui-check/flow.ts の、次の確かめを置き換える。
+// - addIssueItems の最後の待ち: ファクトリーが書いたコメントを数えず、新しいコメントが2件になる
 // 各段の単独の振る舞いは、add-github-issues、post-issue-notices、check-issue-changes の small / medium が持つ。
 
 const CREATED_AT = new Date("2026-12-01T00:00:00.000Z");

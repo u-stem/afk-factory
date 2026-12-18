@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 
+import { createGetMetrics } from "@/server/application/get-metrics";
 import type { GithubMergeChecks } from "@/server/application/ports/github-merge-checks";
 import { createPullRequestConflicts } from "@/server/application/pull-request-conflicts";
 import { answerAllWith } from "@/server/application/pull-request-states.test-support";
@@ -11,6 +12,7 @@ import {
   type AppDatabase,
   openDatabase,
 } from "@/server/infrastructure/db/open-database";
+import { createSqliteMetricsSource } from "@/server/infrastructure/db/sqlite-metrics-source";
 import { createSqlitePostMergeWatchStore } from "@/server/infrastructure/db/sqlite-post-merge-watch-store";
 import { createSqliteProductRepository } from "@/server/infrastructure/db/sqlite-product-repository";
 import { createSqliteRunRepository } from "@/server/infrastructure/db/sqlite-run-repository";
@@ -20,8 +22,10 @@ import { systemClock } from "@/server/infrastructure/system-clock";
 // 連鎖: PR の取り込みがマージのコミットを書く -> マージ後の見張りがそれを読む -> 項目が完了になる。
 // 1つの SQLite を、前の段が書いた値のまま次の段に渡す。段の間に、DB への書き込みを挟まない。
 //
-// tools/ui-check/flow.ts の、次の確かめを置き換える(PR 7 で flow.ts を消す)。
-// - waitForPostMergeResults(約506-545行): マージ後の CI で、完了になる項目と、待ち続ける項目
+// tools/ui-check/flow.ts の、次の確かめを置き換える。
+// - waitForPostMergeResults: マージ後の CI で、完了になる項目と、待ち続ける項目と、失敗が指標に数えられること
+// 別のテストが持つもの:
+// - 複数の PR の失敗の割合は、domain/metrics.small.test.ts の "rates the merges whose CI failed among the merges whose CI passed or failed" が持つ
 // 各段の単独の振る舞いは、sync-pull-requests と watch-merged-pull-requests の small / medium が持つ。
 // ここで確かめるのは、段をまたぐ値(マージのコミットの SHA)が、実際に通じることだけである。
 
@@ -199,5 +203,21 @@ describe("a merged pull request, from the sync to the check after the merge", ()
     await watch();
 
     expect(world.items.findById("item-a")?.status).toBe("merge_checking");
+  });
+
+  test("counts the failed checks of the merge in the metrics", async () => {
+    const world = inReview();
+    await buildSync(world)();
+    const { watch } = buildWatch(world, { state: "failure" });
+    await watch();
+
+    const metrics = createGetMetrics({
+      source: createSqliteMetricsSource(db),
+    })({ since: AT, until: null });
+
+    expect(metrics.postMergeCiFailures).toEqual({
+      numerator: 1,
+      denominator: 1,
+    });
   });
 });

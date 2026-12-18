@@ -34,9 +34,10 @@ import { systemClock } from "@/server/infrastructure/system-clock";
 // 偽の GitHub は、レビューを書いたときに決めた行のコメントの ID を持ち、返信の読み出しは、その ID の下に返信を置く。
 // 外への通信、サーバー、エージェントのプロセスは使わない。エージェントの報告は、本物の形(`REVIEW_REPORT_FORMAT`)で返す。
 //
-// tools/ui-check/flow.ts の、次の確かめを置き換える(PR 7 で flow.ts を消す)。
-// - waitForReviewRuns と addRereviews(約1164-1195行と1317-1404行): 返信ごとに再レビューが始まり、
-//   新しい実行の結果が投稿され、自動の再レビューが上限(3回)で止まる
+// tools/ui-check/flow.ts の、次の確かめを置き換える。
+// - waitForReviewRuns と addRereviews のうち、返信ごとに再レビューが始まり、新しい実行の結果が投稿され、自動の再レビューが上限(3回)で止まること
+// 別のテストが持つもの:
+// - ラベルの付け直しが再レビューを始めること(addRereviews の stopped)は、add-github-pull-requests.medium.test.ts の "starts a re-review after the review that was running reports" が持つ
 // 各段の単独の振る舞いは、run-work-item-review、post-pull-request-reviews、start-pull-request-rereviews の small / medium が持つ。
 
 const T0 = new Date("2026-12-11T08:00:00.000Z");
