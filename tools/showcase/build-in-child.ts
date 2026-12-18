@@ -28,6 +28,12 @@ export async function buildShowcaseInChild(
   root: string,
   repoRoot: string,
 ): Promise<BuiltShowcase> {
+  // 子は `process.execPath` で起こす。Node で動いていると、子が Bun の API で落ち、原因の分からないエラーになる。
+  if (process.versions.bun === undefined) {
+    throw new Error(
+      "The showcase must be built under Bun: run the e2e with `bun run e2e` or `bunx --bun playwright test`",
+    );
+  }
   const built = Bun.spawn(
     [process.execPath, join(repoRoot, "tools/showcase/build-cli.ts"), root],
     { cwd: repoRoot, stdout: "pipe", stderr: "inherit" },

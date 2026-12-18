@@ -26,12 +26,10 @@ for (const { template, path } of readServer().paths) {
     test.info().annotations.push({ type: "path", description: path });
     await page.goto(path);
 
-    // 画面を移る間の進み具合の線が消え、見出しが出るまで待つ。
+    // 読み込み中の部品(`pendingComponent`)はないので、見出しはルーターの読み込みが終わった後にしか出ない。
+    // 見出しが出た後に遅れて起きるエラーは、拾えない。
     const heading = page.getByRole("heading", { level: 1 });
     await expect(heading).toBeVisible();
-    await expect(
-      page.getByRole("progressbar", { name: "読み込み中" }),
-    ).toBeHidden();
 
     if (template === NOT_FOUND_TEMPLATE) {
       await expect(heading).toHaveText(NOT_FOUND_TITLE);
