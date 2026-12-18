@@ -15,6 +15,7 @@ import {
   judgeGraphql,
   usesEnvToken,
 } from "@/server/infrastructure/gh/gh-outcome";
+import type { ProcessRegistry } from "@/server/infrastructure/process/process-registry";
 import { runCommandResult } from "@/server/infrastructure/process/spawn-command";
 
 // 1件のリポジトリで読む項目。owner の種類と、組織ならログインしているユーザーがメンバーかも読む。
@@ -174,10 +175,12 @@ function parseName(body: unknown): FoundRepository | undefined {
  *   `listTimeoutMs` は、候補の一覧を諦めるまでのミリ秒。すべてのページを合わせてこの時間に収める。
  *   `listPageCap` は、一覧で読むページの数の上限。達したら、読んだところまでを `truncated` として返す。
  *   どれも `main.ts` が既定を渡し、テストは偽の gh と短い時間や小さな上限を渡す。
+ *   `registry` があれば、動いている gh を登録する。止めるときにまとめて止められ、更新の前の確かめが、動いている数に数える。
  * @returns 問い合わせの ports。
  */
 export function createGhRepositories(options: {
   readonly command: string;
+  readonly registry?: ProcessRegistry | undefined;
   readonly timeoutMs: number;
   readonly listTimeoutMs: number;
   readonly listPageCap: number;
@@ -193,6 +196,7 @@ export function createGhRepositories(options: {
         cwd: tmpdir(),
         env,
         timeoutMs,
+        registry: options.registry,
       }),
       usesEnvToken(env),
     );

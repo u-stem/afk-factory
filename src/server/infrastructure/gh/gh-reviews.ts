@@ -30,6 +30,7 @@ import {
   usesEnvToken,
 } from "@/server/infrastructure/gh/gh-outcome";
 import { judgeRest } from "@/server/infrastructure/gh/gh-rest-outcome";
+import type { ProcessRegistry } from "@/server/infrastructure/process/process-registry";
 import {
   type CappedCommandResult,
   runCommandResult,
@@ -188,6 +189,7 @@ function judgeWrite<T>(
 
 type GhReviewsOptions = {
   readonly command: string;
+  readonly registry?: ProcessRegistry | undefined;
   readonly timeoutMs: number;
   /** 一覧を読むページの数の上限。差分は1ページが100ファイル、行のコメントは1ページが100件である。差分は、超えたら、読めたところまでを返す。 */
   readonly pageCap: number;
@@ -210,6 +212,7 @@ type GhReviewsOptions = {
  *   `pageCap` は差分を読むページの数の上限。`maxStdoutBytes` は標準出力の大きさの上限。
  *   `log` は、出力が上限を超えて止めたときに、英語の1行を渡す。出力の中身は渡さない。
  *   どれも `main.ts` が既定を渡し、テストは偽の gh を渡す。
+ *   `registry` があれば、動いている gh を登録する。止めるときにまとめて止められ、更新の前の確かめが、動いている数に数える。
  * @returns レビューを読み書きする ports。
  */
 export function createGhReviews(options: GhReviewsOptions): GithubReviews {
@@ -219,6 +222,7 @@ export function createGhReviews(options: GhReviewsOptions): GithubReviews {
       cwd: tmpdir(),
       env,
       timeoutMs: options.timeoutMs,
+      registry: options.registry,
       maxStdoutBytes: options.maxStdoutBytes,
       ...(stdin === undefined ? {} : { stdin }),
     });

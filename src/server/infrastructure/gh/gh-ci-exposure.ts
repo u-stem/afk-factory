@@ -27,6 +27,7 @@ import {
   type RestAnswer,
 } from "@/server/infrastructure/gh/gh-rest-outcome";
 import { readWorkflows } from "@/server/infrastructure/gh/gh-workflow-files";
+import type { ProcessRegistry } from "@/server/infrastructure/process/process-registry";
 import { runCommandResult } from "@/server/infrastructure/process/spawn-command";
 
 // 1回の REST の問い合わせ。`paginate` が真なら、すべてのページを読み、ページの本文の配列にして返させる。
@@ -528,10 +529,12 @@ export async function readCiSettings(
  *
  * @param options `command` は実行する gh のパスか名前。`timeoutMs` は、1回の gh を諦めるまでのミリ秒。
  *   どちらも `main.ts` が既定を渡し、テストは偽の gh と短い時間を渡す。
+ *   `registry` があれば、動いている gh を登録する。止めるときにまとめて止められ、更新の前の確かめが、動いている数に数える。
  * @returns CI の設定を読む ports。
  */
 export function createGhCiExposure(options: {
   readonly command: string;
+  readonly registry?: ProcessRegistry | undefined;
   readonly timeoutMs: number;
 }): CiExposureSource {
   // gh を1回動かし、結果と、環境変数のトークンを渡したかを返す。
@@ -541,6 +544,7 @@ export function createGhCiExposure(options: {
       cwd: tmpdir(),
       env,
       timeoutMs: options.timeoutMs,
+      registry: options.registry,
     });
     return { result, envToken: usesEnvToken(env) };
   }

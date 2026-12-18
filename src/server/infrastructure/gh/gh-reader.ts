@@ -39,6 +39,7 @@ import {
   PULL_REQUEST_STATES_OF,
 } from "@/server/infrastructure/gh/gh-reader-graphql";
 import { judgeRest } from "@/server/infrastructure/gh/gh-rest-outcome";
+import type { ProcessRegistry } from "@/server/infrastructure/process/process-registry";
 import { runCommandResult } from "@/server/infrastructure/process/spawn-command";
 
 // `--json` に頼むフィールド。読まない項目は頼まず、応答を小さく保つ。
@@ -301,10 +302,12 @@ function isListLimit(value: number): boolean {
  *   `maxStdoutBytes` は、gh の標準出力の大きさの上限。超えたら、時間切れではなく、読めない答えとして扱う。
  *   `log` は、出力が上限を超えて止めたときに、英語の1行を渡す。出力の中身は渡さない。
  *   どれも `main.ts` が既定を渡し、テストは偽の gh と小さな上限を渡す。
+ *   `registry` があれば、動いている gh を登録する。止めるときにまとめて止められ、更新の前の確かめが、動いている数に数える。
  * @returns PR と Issue を読む ports。
  */
 export function createGhReader(options: {
   readonly command: string;
+  readonly registry?: ProcessRegistry | undefined;
   readonly timeoutMs: number;
   readonly maxStdoutBytes: number;
   readonly log: (message: string) => void;
@@ -316,6 +319,7 @@ export function createGhReader(options: {
       cwd: tmpdir(),
       env,
       timeoutMs: options.timeoutMs,
+      registry: options.registry,
       maxStdoutBytes: options.maxStdoutBytes,
     });
     // 出力が大きすぎて止めたことは、時間切れと分けて残す。文は固定で、出力の中身は書かない。

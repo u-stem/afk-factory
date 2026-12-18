@@ -23,6 +23,7 @@ import {
   parseJson,
   RATE_LIMIT_TEXT,
 } from "@/server/infrastructure/gh/gh-outcome";
+import type { ProcessRegistry } from "@/server/infrastructure/process/process-registry";
 import {
   type CappedCommandResult,
   runCommandResult,
@@ -306,6 +307,7 @@ type Mutate = (
 /** gh を動かす設定。`createGhReplies` と `createCommentWriter` が同じ形で受ける。 */
 type GhWriteOptions = {
   readonly command: string;
+  readonly registry?: ProcessRegistry | undefined;
   readonly timeoutMs: number;
   readonly maxStdoutBytes: number;
   readonly log: (message: string) => void;
@@ -323,6 +325,7 @@ async function runMutation(
       cwd: tmpdir(),
       env: ghQueryEnv(process.env),
       timeoutMs: options.timeoutMs,
+      registry: options.registry,
       maxStdoutBytes: options.maxStdoutBytes,
       stdin: JSON.stringify({ query, variables }),
     },
@@ -429,6 +432,7 @@ export function createCommentWriter(
  *   `maxStdoutBytes` は、gh の標準出力の大きさの上限。
  *   `log` は、出力が上限を超えて止めたときに、英語の1行を渡す。出力の中身は渡さない。
  *   どれも `main.ts` が既定を渡し、テストは偽の gh を渡す。
+ *   `registry` があれば、動いている gh を登録する。止めるときにまとめて止められ、更新の前の確かめが、動いている数に数える。
  * @returns コメントを書く ports。
  */
 export function createGhReplies(options: GhWriteOptions): GithubReplies {

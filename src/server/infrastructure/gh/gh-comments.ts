@@ -19,6 +19,7 @@ import {
   judgeGraphql,
   usesEnvToken,
 } from "@/server/infrastructure/gh/gh-outcome";
+import type { ProcessRegistry } from "@/server/infrastructure/process/process-registry";
 import { runCommandResult } from "@/server/infrastructure/process/spawn-command";
 
 // 他人の文を読む前に、印だけを読む問い合わせ(1回目)。本文、パス、差分の断片は、1つも頼まない。
@@ -279,10 +280,12 @@ function toContent(node: ContentNode): GithubCommentContent {
  *   `maxStdoutBytes` は、gh の標準出力の大きさの上限。超えたら、時間切れではなく、読めない答えとして扱う。
  *   `log` は、出力が上限を超えて止めたときに、英語の1行を渡す。出力の中身は渡さない。
  *   どれも `main.ts` が既定を渡し、テストは偽の gh と小さな上限を渡す。
+ *   `registry` があれば、動いている gh を登録する。止めるときにまとめて止められ、更新の前の確かめが、動いている数に数える。
  * @returns コメントを読む ports。
  */
 export function createGhComments(options: {
   readonly command: string;
+  readonly registry?: ProcessRegistry | undefined;
   readonly timeoutMs: number;
   readonly pageCap: number;
   readonly maxStdoutBytes: number;
@@ -300,6 +303,7 @@ export function createGhComments(options: {
         cwd: tmpdir(),
         env,
         timeoutMs: options.timeoutMs,
+        registry: options.registry,
         maxStdoutBytes: options.maxStdoutBytes,
       },
     );
