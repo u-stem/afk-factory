@@ -45,6 +45,7 @@ import { createCreateExtensionRepository } from "@/server/application/create-ext
 import { createDeleteMcpWorkItem } from "@/server/application/delete-mcp-work-item";
 import { createDeleteProduct } from "@/server/application/delete-product";
 import { createDeleteWorkItem } from "@/server/application/delete-work-item";
+import { createFactoryHold } from "@/server/application/factory-hold";
 import { createFindingFixHolds } from "@/server/application/finding-fix-holds";
 import { createFindingFixProgress } from "@/server/application/finding-fix-progress";
 import { createFinishClosedPullRequestItems } from "@/server/application/finish-closed-pull-request-items";
@@ -803,6 +804,9 @@ const agentTelemetrySessions = createAgentTelemetrySessions({
 // 錠の順番を待つ間に見張りを止めた(開発中の評価し直しを含む)ときは、片付けと着手は、順番が来ても何もしない。閉じた接続で動かないため。
 const gitTurn = createLock();
 const startState = createStartState();
+// 更新の準備のために、新しい作業の開始を止める印。メモリにだけ持ち、起こし直すと消える。
+// 着手、判断、ファクトリーの状態、止める操作が、同じ印を見る。
+const factoryHold = createFactoryHold({ clock: systemClock });
 const keepAwake = createKeepAwake({
   guard: sleepGuard,
   runs: runRepository,
@@ -1088,6 +1092,7 @@ const startNextWorkItem = createStartNextWorkItem({
   }),
   changeRequests: changeRequestRepository,
   blocks,
+  hold: factoryHold,
   state: startState,
   clock: systemClock,
   ids: uuidV7IdGenerator,

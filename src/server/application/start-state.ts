@@ -3,10 +3,12 @@ import type { GhFailure } from "@/server/domain/gh-failure";
 /**
  * 着手しなかった理由。確かめる順に並べてある。
  *
+ * `held` は、更新の準備のために、新しい作業の開始を止めていること(`FactoryHold`)。ほかのどの理由よりも先に確かめる。
  * `gh_missing` から `gh_token_rejected` は、使うリポジトリを GitHub で確かめられず、その回の着手を見送ったこと。
  * gh のログインがないことは、確かめの途中で分かっても `gh_not_logged_in` にする。
  */
 export type StartIdleReason =
+  | "held"
   | "auto_run_off"
   | "busy"
   | "not_logged_in"
@@ -85,6 +87,7 @@ export function classifyIdleReason(reason: StartIdleReason) {
     case "gh_unexpected":
     case "gh_token_rejected":
       return { resolution: "person", reason } as const;
+    case "held":
     case "auto_run_off":
     case "busy":
     case "nothing_to_start":

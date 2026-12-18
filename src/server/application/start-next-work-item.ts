@@ -5,6 +5,7 @@ import type {
   CheckRepository,
   RepositoryCheckOutcome,
 } from "@/server/application/check-repository";
+import type { FactoryHold } from "@/server/application/factory-hold";
 import { findingSwitchOf } from "@/server/application/finding-fix-hold";
 import type { FindingFixHolds } from "@/server/application/finding-fix-holds";
 import { firstFreeBranch } from "@/server/application/free-branch";
@@ -160,6 +161,11 @@ type StartNextDeps = {
   readonly patternJudging: Pick<RouteWorkItemPatterns, "isJudging">;
   /** 並んでいる指摘だけの依頼の、ラベルの確かめの結果。確かめていないか、ラベルがない依頼は、始めない。 */
   readonly findingHolds: Pick<FindingFixHolds, "labelOf">;
+  /**
+   * 新しい作業の開始を止めているか。更新の準備のために、短い間だけ止める(`FactoryHold`)。
+   * 止めている間は、自動の着手も、再開も、人が頼んだ作業も始めない。進行中の実行には触れない。
+   */
+  readonly hold: Pick<FactoryHold, "active">;
   /** 確かめの結果の記録先。画面が、着手しない理由を出すために読む。 */
   readonly state: Pick<StartState, "record">;
   readonly clock: Clock;
@@ -377,6 +383,8 @@ async function startNext(
   deps: StartNextDeps,
   memory: Memory,
 ): Promise<StartNextResult> {
+  // 止めている間は、何も読まず、何も始めない。複製の取り込みと GitHub への問い合わせも、控える。
+  if (deps.hold.active()) return { idle: "held" };
   const paused = livePausedRuns(deps);
   const settings = deps.settings.get();
   const resume = resumeCandidate(deps, memory, paused, settings);
@@ -526,6 +534,8 @@ async function startFromCandidates(
       : result;
   };
   for (;;) {
+    // 確かめに時間がかかる間に、止める頼みが来たときは、次の候補を確かめずに戻る。
+    if (deps.hold.active()) return { idle: "held" };
     const id = nextWorkItem(candidates, skipped);
     const candidate = candidates.find((ready) => ready.id === id);
     // 着手できる項目がなくても、確かめの途中で「再開」を押されていれば、この回で再開する。
@@ -878,6 +888,8 @@ async function continueOrIdle(
   }
   if (runName.kind === "blocked") return { idle: "nothing_to_start" };
   clearAccessBlock(deps, stopped.workItemId);
+  // 書く直前にも確かめる。GitHub の確かめの間に、止める頼みが来たかもしれない。
+  if (deps.hold.active()) return { idle: "held" };
   const again = continuationCandidate(deps, memory);
   return again?.request.id === candidate.request.id && continueRun(deps, again)
     ? { started: stopped.workItemId }
@@ -952,6 +964,8 @@ async function reviseOrIdle(
   }
   if (runName.kind === "blocked") return { idle: "nothing_to_start" };
   clearAccessBlock(deps, origin.workItemId);
+  // 書く直前にも確かめる。GitHub の確かめの間に、止める頼みが来たかもしれない。
+  if (deps.hold.active()) return { idle: "held" };
   const again = revisionCandidate(deps, memory, revisions);
   return again?.request.id === candidate.request.id && reviseRun(deps, again)
     ? { started: origin.workItemId }
@@ -1034,6 +1048,8 @@ async function resumeOrIdle(
   if (runName.kind === "blocked") return { idle: "nothing_to_start" };
   // 印は、実行の名前まで確かめてから外す。途中で外すと、同じ印を付け直すまでの間、画面から印が消えるため。
   clearAccessBlock(deps, run.workItemId);
+  // 書く直前にも確かめる。GitHub の確かめの間に、止める頼みが来たかもしれない。
+  if (deps.hold.active()) return { idle: "held" };
   const again = resumeCandidate(deps, memory, livePausedRuns(deps), settings);
   return again?.id === run.id && resumeRun(deps, again)
     ? { started: run.workItemId }
@@ -1600,6 +1616,8 @@ async function start(
   }
   // 確かめた拡張リポジトリと、今結んであるものが違えば、確かめ直すまで着手しない。結び直しは、確かめの途中でもありうる。
   if (!sameExtension(checked, now.extension)) return "skipped";
+  // 実行を足す直前にも確かめる。ここまでの await の間に、止める頼みが来たかもしれない。足した後では、止められない。
+  if (deps.hold.active()) return "skipped";
   const runId = deps.ids.generate();
   const startedAt = deps.clock.now();
   deps.runs.add({

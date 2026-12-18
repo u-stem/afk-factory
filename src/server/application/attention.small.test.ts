@@ -503,6 +503,7 @@ describe("listAttention", () => {
     });
 
     test.each([
+      "held",
       "auto_run_off",
       "busy",
       "usage_limited",

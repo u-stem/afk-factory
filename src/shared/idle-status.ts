@@ -144,6 +144,8 @@ export function idleStatus(
       };
     case "gh_token_rejected":
       return { text: GH_TOKEN_REJECTED_TEXT, tone: "action" };
+    // 止めていることは、理由ではなく、止めている印(`hold`)から決める。自動進行が切れていても伝えるため(`factoryStatusLine`)。
+    case "held":
     // ログインの問題は、理由より先に、ログインの状態から決める。
     case "not_logged_in":
     case "login_expired":

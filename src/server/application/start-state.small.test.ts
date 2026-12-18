@@ -75,7 +75,7 @@ describe("classifyIdleReason", () => {
     });
   });
 
-  test.each(["auto_run_off", "busy", "nothing_to_start"] as const)(
+  test.each(["held", "auto_run_off", "busy", "nothing_to_start"] as const)(
     "has nothing to resolve (%s)",
     (reason) => {
       expect(classifyIdleReason(reason)).toEqual({ resolution: "none" });

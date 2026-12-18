@@ -270,6 +270,7 @@ describe("idleStatus", () => {
   });
 
   test.each([
+    ["held", "held"],
     ["busy", "busy"],
     ["nothing to start", "nothing_to_start"],
     ["not logged in", "not_logged_in"],

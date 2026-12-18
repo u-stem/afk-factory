@@ -279,6 +279,7 @@ describe("factoryStatusLine", () => {
   test.each([
     "not_logged_in",
     "login_expired",
+    "held",
     "auto_run_off",
     "busy",
     "nothing_to_start",
