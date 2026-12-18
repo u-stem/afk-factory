@@ -5,7 +5,7 @@
  * 各段は、下の層のテスト(`*.medium.test.ts`)が単独で確かめている。
  * ここで守るのは、前の段の本物の出力を、次の段が受け取って動くことと、プロセスとしての配線である。
  * - 着手: 本物の worktree で動き、本物の push が origin に届き、偽の `gh pr create` が PR を作る
- * - レビュー: ファクトリー自身の PR がレビューの項目になり、レビューが GitHub に送られる
+ * - レビュー: ファクトリー自身の PR がレビューの項目になり、CI が終わるまで待ち、その後、レビューが GitHub に送られる
  * - コメント: 手元のパスを含む返信は止まり(書き込みが0件)、ほかの返信は印と末尾の1行を付けて書かれる
  * - 再レビュー: 送ったレビューへの返信が、2回目のレビューを始め、それも送られる
  * - マージ: マージを取り込み、マージのコミットの CI が通って、項目が完了になる
@@ -98,10 +98,12 @@ async function reactedSubjects(server: IsolatedServer): Promise<string[]> {
 
 // 偽の gh の PR の置き場に、ファクトリーが作った PR を、ラベルを付けた PR として書く。
 // 指摘の行が差分に出るので、レビューの指摘は、差分の行のコメントとして書かれる。
+// `checks` は、先頭のコミットの CI の様子である。レビューは、CI が終わるまで着手しない。
 async function labelPullRequest(
   server: IsolatedServer,
   labeledAt: string,
   state: "OPEN" | "MERGED",
+  checks: "pending" | "success",
 ): Promise<void> {
   await Bun.write(
     pullRequestsPath(server.fakes.ghState, REPOSITORY),
@@ -117,6 +119,7 @@ async function labelPullRequest(
             PR_NUMBER,
           ),
           state,
+          checks,
           files: ["src/search/filter-products.ts", "src/search/search-box.tsx"],
         },
       ],
@@ -192,13 +195,35 @@ test("a work item goes from its start to a merged pull request, and the pieces p
     );
   });
 
-  await test.step("the pull request of the factory becomes a review item and its review is posted", async () => {
-    await labelPullRequest(factory, labeledAt, "OPEN");
+  await test.step("the review waits while the CI of the pull request is running", async () => {
+    await labelPullRequest(factory, labeledAt, "OPEN", "pending");
     await patchSettings(factory.url, {
       pullRequestReview: true,
       pullRequestReviewPosting: true,
       reviewFindingFix: false,
     });
+    // 項目は足されるが、CI が終わるまで、待機中のまま着手しない。
+    await expect
+      .poll(
+        async () => {
+          const found = (await listItems(factory.url)).find(
+            (listed) => listed.source === "github_pull_request",
+          );
+          review = found?.id ?? "";
+          return found === undefined
+            ? null
+            : [found.status, found.startBlocker].join(",");
+        },
+        { timeout: STEP_MS },
+      )
+      .toBe("todo,ci_running");
+    expect(await readRuns(factory.url, review)).toEqual([]);
+  });
+
+  await test.step("the pull request of the factory becomes a review item and its review is posted once the CI has finished", async () => {
+    await labelPullRequest(factory, labeledAt, "OPEN", "success");
+    // 待つ間の読み直しは1分に1回なので、起こし直して、すぐ読ませる。
+    await factory.restart();
     await expect
       .poll(
         async () => {
@@ -299,7 +324,7 @@ test("a work item goes from its start to a merged pull request, and the pieces p
   });
 
   await test.step("the pull request is merged and the item is done once the checks of the merge commit pass", async () => {
-    await labelPullRequest(factory, labeledAt, "MERGED");
+    await labelPullRequest(factory, labeledAt, "MERGED", "success");
     await Bun.write(github(`pr-${PR_NUMBER}`), "MERGED");
     // マージの取り込みは、起動の直後の回で行う。マージのコミットの確かめは、取り込みが書いた後の、次の起動の直後の回で行う。
     // 起こす前の回は、読む項目がないので、60秒の間隔を待たずに済ませるため、2回起こす。
