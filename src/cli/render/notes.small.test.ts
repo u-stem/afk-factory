@@ -244,6 +244,10 @@ describe("phaseText", () => {
     );
   });
 
+  test("adds no number to the fix phase before a counted fix", () => {
+    expect(phaseText({ phase: "fixing", fixCount: 0 }, "feature")).toBe("直し");
+  });
+
   test("names the investigation phase of an investigation", () => {
     expect(
       phaseText({ phase: "implementing", fixCount: 0 }, "investigation"),
