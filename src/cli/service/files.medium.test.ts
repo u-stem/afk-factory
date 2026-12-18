@@ -390,7 +390,9 @@ describe("follow", () => {
   test("starts over when the file is replaced by a larger one", async () => {
     const dir = await folder();
     await writeFile(join(dir, "log"), "ab\n");
-    const follow = following(join(dir, "log"), 3);
+    // 位置を測ったファイルの印を渡す。渡さないと、最初に見に行く前に替わったとき、替わったことが分からない。
+    const { ino } = await stat(join(dir, "log"));
+    const follow = following(join(dir, "log"), 3, ino);
 
     await rename(join(dir, "log"), join(dir, "log.1"));
     await writeFile(join(dir, "log"), "a much longer new file\n");
