@@ -13,7 +13,15 @@
  * 同じ DB を別の接続で開くことがあるため。専用のファイルなら、DB の読み書きと干渉しない。
  *
  * CLI は、サーバーの内側を import できないので、`src/cli/service/data-lock.ts` に読み取りの写しを持つ。
- * 食い違いは、`src/cli/service/data-lock-parity.medium.test.ts` が見つける。
+ * 食い違いは、`src/cli/service/data-lock.medium.test.ts` が見つける。
+ *
+ * 不変条件: 鍵を取った後、このプロセスの中の何も、`<DB>.lock` を開いてはならない。
+ * POSIX の助言ロックは、同じプロセスのどれか1つの記述子を閉じると、そのファイルのロックがすべて外れる。
+ * SQLite は、自分が開いた記述子については、閉じるのを遅らせて守る。生の `openSync` と `closeSync` は、守らない。
+ * Linux ではこの動きが起きる(macOS の SQLite は `flock` を使うので、手元では起きない)。
+ * このモジュールの生の `openSync` と `closeSync` は、`new Database` の前、鍵を取る前に、1度だけ行う。
+ * `database-lock.medium.test.ts` が、鍵を取った後に、生の記述子と SQLite の読み取り専用の接続を開いて閉じても、
+ * 鍵が残ることを、動くプラットフォームごとに確かめる。
  */
 
 import { Database } from "bun:sqlite";
@@ -153,8 +161,9 @@ function lockTargetOf(databasePath: string): string {
   return canonicalDatabasePath(databasePath);
 }
 
-// 鍵のファイルに、1ページ分の中身を持たせた印。
-const markedRow = z.object({ user_version: z.literal(1) });
+// 鍵のファイルの `user_version`。0 のときだけ、1 を書く。
+// 空のファイルに1ページ分の中身を持たせるためで、1 より大きい値は、後の版が意味を持たせたかもしれないので、そのままにする。
+const versionRow = z.object({ user_version: z.number().int() });
 
 function isBusy(error: unknown): boolean {
   return (
@@ -194,43 +203,131 @@ export function readHolder(databasePath: string): LockHolder | undefined {
   }
 }
 
-/**
- * DB の鍵を、すぐに取る。待たない。
- *
- * 取れたら、プロセスが終わるまで持ち続ける。取れなければ(ほかのプロセスが持っているとき)、持ち主を返す。
- * 鍵のファイルは 0600 で作る。ジャーナルや WAL は作らない(取るために書くのは、最初の1回の `user_version` だけ)。
- *
- * @param databasePath `acquireDatabaseLock` が決めた、たどった先の DB の場所。
- * @throws {Error} 鍵のファイルを開けないとき、SQLite が「使用中」以外で失敗したとき。
- */
-export function takeDatabaseLock(databasePath: string): TakeResult {
-  const lockPath = lockPathOf(databasePath);
-  // SQLite が作ると、umask 次第の権限になる。先に 0600 で作っておく。
-  closeSync(openSync(lockPath, "a", 0o600));
-  chmodSync(lockPath, 0o600);
+/** 鍵のファイルを、使えないことを表す。開けない、データベースでない、権限がない、など。 */
+export class LockFileUnusableError extends Error {
+  override name = "LockFileUnusableError";
+
+  constructor(lockPath: string, options: { cause: unknown }) {
+    super(
+      `The lock file cannot be used: ${printable(lockPath)}. If no server is running, delete it and ${printable(`${lockPath}.json`)}.`,
+      options,
+    );
+  }
+}
+
+/** `takeDatabaseLock` のオプション。テストが差し替える。 */
+export type TakeOptions = {
+  /** 「使用中」のときに、取り直す回数の上限(最初の1回を含む)。 */
+  readonly attempts?: number;
+  /** 取り直す前に、待つ。引数はミリ秒。 */
+  readonly pause?: (ms: number) => void;
+  /** 0 以上 1 未満の乱数。待つ長さを散らすのに使う。 */
+  readonly random?: () => number;
+};
+
+const DEFAULT_ATTEMPTS = 6;
+const PAUSE_MIN_MS = 30;
+const PAUSE_SPAN_MS = 70;
+
+// 1回、取ってみる。取れたら接続を、「使用中」なら undefined を返す。
+function tryOnce(lockPath: string): Database | undefined {
   const connection = new Database(lockPath);
   try {
-    // 待たない。待つと、2つ目のサーバーが、持ち主の終わりを黙って待つ。
+    // 待たない。待つと、2つ目のサーバーが、持ち主の終わりを黙って待つ。取り直しは、呼び出し側が数えて行う。
     connection.run("PRAGMA busy_timeout = 0");
     // 空のファイルでは、排他ロックが残らないので、1ページ分の中身を書く。ロックの前に書く(ジャーナルが残らない)。
-    const version = connection.query("PRAGMA user_version").get();
-    if (!markedRow.safeParse(version).success) {
+    const version = versionRow.safeParse(
+      connection.query("PRAGMA user_version").get(),
+    );
+    if (version.success && version.data.user_version === 0) {
       connection.run("PRAGMA user_version = 1");
     }
     connection.run("PRAGMA locking_mode = EXCLUSIVE");
     connection.run("BEGIN EXCLUSIVE");
     // 排他モードでは、取ったロックは、トランザクションを終えても外れない。
     connection.run("COMMIT");
+    return connection;
   } catch (error) {
     connection.close();
-    if (isBusy(error))
-      return { kind: "held", holder: readHolder(databasePath) };
+    if (isBusy(error)) return undefined;
     throw error;
   }
-  return {
-    kind: "acquired",
-    lock: { databasePath, connection, holder: undefined },
-  };
+}
+
+/**
+ * 持ち主の pid が、生きているか。生きていないものは、持ち主として示さない。
+ * 権限がなくて信号を送れないとき(EPERM)は、生きているものとする。
+ *
+ * @param pid 持ち主の pid。
+ */
+export function isProcessAlive(pid: number): boolean {
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch (error) {
+    return !(
+      error instanceof Error &&
+      "code" in error &&
+      error.code === "ESRCH"
+    );
+  }
+}
+
+/**
+ * 持ち主の情報を読み、その pid が生きているときだけ返す。
+ * 死んだプロセスの残りは、持ち主として示さない。鍵は、ほかの誰かが持っている(新しい持ち主が書く前など)。
+ *
+ * @param databasePath 鍵の名前に使う、たどった先の DB の場所。
+ * @param alive pid が生きているかを調べる関数。テストが差し替える。
+ */
+export function readLiveHolder(
+  databasePath: string,
+  alive: (pid: number) => boolean = isProcessAlive,
+): LockHolder | undefined {
+  const holder = readHolder(databasePath);
+  return holder !== undefined && alive(holder.pid) ? holder : undefined;
+}
+
+/**
+ * DB の鍵を、取る。
+ *
+ * 取れたら、プロセスが終わるまで持ち続ける。取れなければ(ほかのプロセスが持っているとき)、持ち主を返す。
+ * 「使用中」は、数回(既定で6回)、30ミリ秒から100ミリ秒の乱数の間を空けて、取り直してから、報告する。
+ * 同時に取りにきた2つが、互いの一瞬の共有ロックで、どちらも断られないようにするためである。
+ * 本当に持たれているときの待ちは、1秒に満たない。
+ * 鍵のファイルは 0600 で作る。ジャーナルや WAL は作らない(取るために書くのは、最初の1回の `user_version` だけ)。
+ *
+ * @param databasePath `acquireDatabaseLock` が決めた、たどった先の DB の場所。
+ * @param options 取り直しの回数と待ち方。テストが差し替える。
+ * @throws {LockFileUnusableError} 鍵のファイルを開けないとき、データベースでないとき、SQLite が「使用中」以外で失敗したとき。
+ */
+export function takeDatabaseLock(
+  databasePath: string,
+  options: TakeOptions = {},
+): TakeResult {
+  const { attempts = DEFAULT_ATTEMPTS, random = Math.random } = options;
+  const pause = options.pause ?? ((ms: number) => Bun.sleepSync(ms));
+  const lockPath = lockPathOf(databasePath);
+  try {
+    // SQLite が作ると、umask 次第の権限になる。先に 0600 で作っておく。
+    // 生の記述子は、ここで閉じる。鍵を取った後は、開かない(モジュールの不変条件)。
+    closeSync(openSync(lockPath, "a", 0o600));
+    chmodSync(lockPath, 0o600);
+    for (let attempt = 1; ; attempt += 1) {
+      const connection = tryOnce(lockPath);
+      if (connection !== undefined) {
+        return {
+          kind: "acquired",
+          lock: { databasePath, connection, holder: undefined },
+        };
+      }
+      if (attempt >= attempts) break;
+      pause(PAUSE_MIN_MS + Math.floor(random() * PAUSE_SPAN_MS));
+    }
+  } catch (error) {
+    throw new LockFileUnusableError(lockPath, { cause: error });
+  }
+  return { kind: "held", holder: readLiveHolder(databasePath) };
 }
 
 /**
@@ -243,10 +340,37 @@ export function takeDatabaseLock(databasePath: string): TakeResult {
 export function writeHolder(lock: DatabaseLock, holder: LockHolder): void {
   const path = holderPathOf(lock.databasePath);
   const temporary = `${path}.${holder.pid}.tmp`;
-  writeFileSync(temporary, `${JSON.stringify(holder)}\n`, { mode: 0o600 });
-  chmodSync(temporary, 0o600);
-  renameSync(temporary, path);
+  try {
+    writeFileSync(temporary, `${JSON.stringify(holder)}\n`, { mode: 0o600 });
+    chmodSync(temporary, 0o600);
+    renameSync(temporary, path);
+  } catch (error) {
+    // 置き換えに失敗しても、一時ファイルを残さない。前の回の残りがあっても、上書きするので困らない。
+    rmSync(temporary, { force: true });
+    throw error;
+  }
   lock.holder = holder;
+}
+
+/**
+ * 持ち主の情報を書く。書けなくても、投げない。持ち主の情報は、断る文のための情報だけで、起動を止めてはならない。
+ *
+ * @param lock 取った鍵。
+ * @param holder 書く情報。
+ * @param warn 書けなかったときに、1行の英語の警告を渡す関数。
+ */
+export function writeHolderOrWarn(
+  lock: DatabaseLock,
+  holder: LockHolder,
+  warn: (message: string) => void,
+): void {
+  try {
+    writeHolder(lock, holder);
+  } catch (error) {
+    warn(
+      `Could not write the holder file ${printable(holderPathOf(lock.databasePath))}: ${printable(String(error))}. The server goes on.`,
+    );
+  }
 }
 
 /**
@@ -304,11 +428,14 @@ export type AcquireResult = TakeResult | { readonly kind: "in-memory" };
  *
  * @param host 鍵を置く、評価し直しの間も残るオブジェクト(`globalThis`)。
  * @param databasePath `resolveDatabasePath` が決めた DB の場所。
+ * @param options 取り直しの回数と待ち方。テストが差し替える。
  * @throws {DatabasePathChangedError} 評価し直しの間に、DB の場所が変わったとき。
+ * @throws {LockFileUnusableError} 鍵のファイルを使えないとき。
  */
 export function acquireDatabaseLock(
   host: object,
   databasePath: string,
+  options: TakeOptions = {},
 ): AcquireResult {
   if (databasePath === IN_MEMORY) return { kind: "in-memory" };
   const stored: unknown = Reflect.get(host, LOCK_SLOT);
@@ -321,7 +448,7 @@ export function acquireDatabaseLock(
     }
     return { kind: "acquired", lock: stored };
   }
-  const taken = takeDatabaseLock(target);
+  const taken = takeDatabaseLock(target, options);
   if (taken.kind === "acquired") Reflect.set(host, LOCK_SLOT, taken.lock);
   return taken;
 }

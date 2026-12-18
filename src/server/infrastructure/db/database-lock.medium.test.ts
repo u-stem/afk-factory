@@ -1,8 +1,12 @@
+import { Database } from "bun:sqlite";
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import {
+  chmodSync,
+  closeSync,
   existsSync,
   mkdirSync,
   mkdtempSync,
+  openSync,
   readdirSync,
   realpathSync,
   rmSync,
@@ -18,17 +22,21 @@ import {
   type DatabaseLock,
   DatabasePathChangedError,
   holderPathOf,
+  isProcessAlive,
+  LockFileUnusableError,
   type LockHolder,
   lockPathOf,
   readHolder,
+  readLiveHolder,
   removeOwnHolder,
   removeOwnHolderOf,
   takeDatabaseLock,
+  type TakeOptions,
   writeHolder,
+  writeHolderOrWarn,
 } from "@/server/infrastructure/db/database-lock";
 import {
   firstLineOf,
-  type LockHolderProcess,
   spawnLockHolder,
 } from "@/server/infrastructure/db/database-lock.test-support";
 
@@ -37,7 +45,7 @@ import {
 
 let dir: string;
 let databasePath: string;
-const children: LockHolderProcess[] = [];
+const children: Pick<Bun.Subprocess, "kill">[] = [];
 const taken: DatabaseLock[] = [];
 
 beforeEach(() => {
@@ -68,8 +76,9 @@ async function startHolder(path: string) {
   return child;
 }
 
-function take(path: string) {
-  const result = takeDatabaseLock(path);
+// 取り直さない。「使用中」の確かめを、すぐに終わらせるため。取り直しは、専用の節で確かめる。
+function take(path: string, options: TakeOptions = { attempts: 1 }) {
+  const result = takeDatabaseLock(path, options);
   if (result.kind === "acquired") taken.push(result.lock);
   return result;
 }
@@ -81,13 +90,13 @@ describe("takeDatabaseLock with another process", () => {
     expect(take(databasePath).kind).toBe("held");
   });
 
-  test("fails at once, without waiting for the holder", async () => {
+  test("gives up well under a second when the holder really holds it", async () => {
     await startHolder(databasePath);
     const started = performance.now();
 
-    take(databasePath);
+    take(databasePath, {});
 
-    expect(performance.now() - started).toBeLessThan(500);
+    expect(performance.now() - started).toBeLessThan(1000);
   });
 
   test("tells who holds it", async () => {
@@ -149,11 +158,12 @@ describe("takeDatabaseLock in this process", () => {
     expect(take(databasePath).kind).toBe("held");
   });
 
-  test("keeps the first lock when the refused connection is closed", () => {
+  test("keeps the first lock when the refused connection is closed", async () => {
     take(databasePath);
     take(databasePath);
+    const second = spawnHolder(databasePath);
 
-    expect(take(databasePath).kind).toBe("held");
+    expect(await firstLineOf(second)).toBe("HELD");
   });
 
   test("creates only the lock file, with mode 0600", () => {
@@ -199,7 +209,58 @@ describe("takeDatabaseLock in this process", () => {
   test("rejects a lock file that is not a database", () => {
     writeFileSync(lockPathOf(databasePath), "this is not a database file");
 
-    expect(() => takeDatabaseLock(databasePath)).toThrow();
+    expect(() => takeDatabaseLock(databasePath)).toThrow(LockFileUnusableError);
+  });
+
+  test("tells where the lock file is and what to do when it cannot be used", () => {
+    writeFileSync(lockPathOf(databasePath), "this is not a database file");
+
+    expect(() => takeDatabaseLock(databasePath)).toThrow(
+      `The lock file cannot be used: ${lockPathOf(databasePath)}. If no server is running, delete it and ${lockPathOf(databasePath)}.json.`,
+    );
+  });
+
+  test("rejects a folder that it cannot write to", () => {
+    const locked = join(dir, "locked");
+    mkdirSync(locked, { mode: 0o500 });
+
+    try {
+      expect(() => takeDatabaseLock(join(locked, "afk-factory.db"))).toThrow(
+        LockFileUnusableError,
+      );
+    } finally {
+      chmodSync(locked, 0o700);
+    }
+  });
+
+  test("refuses a second process on an existing lock file with user_version 1", async () => {
+    const first = take(databasePath);
+    if (first.kind === "acquired") first.lock.connection.close();
+    taken.length = 0;
+    await startHolder(databasePath);
+
+    expect(take(databasePath).kind).toBe("held");
+  });
+
+  test("sets user_version of a new lock file to 1", () => {
+    const result = take(databasePath);
+
+    expect(
+      result.kind === "acquired" &&
+        result.lock.connection.query("PRAGMA user_version").get(),
+    ).toEqual({ user_version: 1 });
+  });
+
+  test("leaves a higher user_version as it is", () => {
+    const writer = new Database(lockPathOf(databasePath));
+    writer.run("PRAGMA user_version = 7");
+    writer.close();
+    const result = take(databasePath);
+
+    expect(
+      result.kind === "acquired" &&
+        result.lock.connection.query("PRAGMA user_version").get(),
+    ).toEqual({ user_version: 7 });
   });
 });
 
@@ -401,5 +462,295 @@ describe("removeOwnHolderOf", () => {
 
   test("does nothing when no lock was taken", () => {
     expect(removeOwnHolderOf({})).toBeUndefined();
+  });
+});
+
+describe("takeDatabaseLock when the lock is busy for a moment", () => {
+  function holdHere(): DatabaseLock {
+    const result = take(databasePath);
+    if (result.kind !== "acquired") throw new Error("the lock was not taken");
+    return result.lock;
+  }
+
+  test("tries again, with a pause between the tries, and then reports held", () => {
+    holdHere();
+    const pauses: number[] = [];
+    const result = takeDatabaseLock(databasePath, {
+      pause: (ms) => pauses.push(ms),
+      random: () => 0.5,
+    });
+
+    expect([result.kind, pauses]).toEqual(["held", [65, 65, 65, 65, 65]]);
+  });
+
+  test("keeps every pause between 30 and 100 milliseconds", () => {
+    holdHere();
+    const pauses: number[] = [];
+    takeDatabaseLock(databasePath, {
+      attempts: 40,
+      pause: (ms) => pauses.push(ms),
+      random: (() => {
+        let next = 0;
+        return () => {
+          next = (next + 0.13) % 1;
+          return next;
+        };
+      })(),
+    });
+
+    expect(pauses.every((ms) => ms >= 30 && ms < 100)).toBe(true);
+  });
+
+  test("does not pause when it is asked to try once", () => {
+    holdHere();
+    const pauses: number[] = [];
+    takeDatabaseLock(databasePath, {
+      attempts: 1,
+      pause: (ms) => pauses.push(ms),
+    });
+
+    expect(pauses).toEqual([]);
+  });
+
+  test("takes the lock when the holder lets go during the tries", () => {
+    const first = holdHere();
+    const result = takeDatabaseLock(databasePath, {
+      pause: () => {
+        first.connection.close();
+        taken.length = 0;
+      },
+    });
+    if (result.kind === "acquired") taken.push(result.lock);
+
+    expect(result.kind).toBe("acquired");
+  });
+
+  test("absorbs a single read-only probe in another process that holds a shared lock for a moment", async () => {
+    const first = holdHere();
+    first.connection.close();
+    taken.length = 0;
+    // CLI の調べ方と同じ。読み取り専用で開き、共有ロックを求めたまま、待つ。
+    const probe = Bun.spawn(
+      [
+        process.execPath,
+        "-e",
+        `import { Database } from "bun:sqlite";
+const db = new Database(process.env.LOCK_FILE, { readonly: true });
+db.run("BEGIN");
+db.query("SELECT count(*) FROM sqlite_master").get();
+console.log("SHARED");
+await Bun.sleep(60000);`,
+      ],
+      {
+        env: {
+          PATH: process.env["PATH"] ?? "",
+          LOCK_FILE: lockPathOf(databasePath),
+        },
+        stdout: "pipe",
+        stderr: "ignore",
+      },
+    );
+    children.push(probe);
+    const reader = probe.stdout.getReader();
+    await reader.read();
+    reader.releaseLock();
+    const result = takeDatabaseLock(databasePath, {
+      pause: () => {
+        // 調べる側が終わるのは、一瞬である。プロセスが消えて、OS がロックを外すまで、待つ。
+        probe.kill("SIGKILL");
+        Bun.sleepSync(100);
+      },
+    });
+    if (result.kind === "acquired") taken.push(result.lock);
+
+    expect(result.kind).toBe("acquired");
+  });
+
+  test("always lets exactly one of two synchronised starts win", async () => {
+    // 同じ瞬間に取りにきた2つが、互いの一瞬の共有ロックで、どちらも断られないことを、30組で確かめる。
+    const first = take(databasePath);
+    if (first.kind === "acquired") first.lock.connection.close();
+    taken.length = 0;
+    const wrong: string[] = [];
+    for (let pair = 0; pair < 30; pair += 1) {
+      const folder = mkdtempSync(join(dir, "pair-"));
+      const path = join(folder, "afk-factory.db");
+      const existing = takeDatabaseLock(path, { attempts: 1 });
+      if (existing.kind === "acquired") existing.lock.connection.close();
+      const gate = join(folder, "go");
+      const a = spawnLockHolder(path, { gate });
+      const b = spawnLockHolder(path, { gate });
+      children.push(a, b);
+      await Promise.all([firstLineOf(a), firstLineOf(b)]);
+      writeFileSync(gate, "");
+      const outcome = (await Promise.all([firstLineOf(a), firstLineOf(b)]))
+        .toSorted()
+        .join("+");
+      if (outcome !== "HELD+READY") wrong.push(`${pair}: ${outcome}`);
+      a.kill("SIGKILL");
+      b.kill("SIGKILL");
+      await Promise.all([a.exited, b.exited]);
+    }
+
+    expect(wrong).toEqual([]);
+  }, 120_000);
+});
+
+describe("a holder file of a process that is gone", () => {
+  const HOLDER: LockHolder = {
+    pid: 1,
+    startedAt: "2026-12-18T01:02:03.000Z",
+    port: 23500,
+    checkout: "/Users/example/repo",
+    tag: null,
+    commit: null,
+  };
+
+  async function deadPid(): Promise<number> {
+    const child = Bun.spawn([process.execPath, "-e", ""], {
+      stdout: "ignore",
+      stderr: "ignore",
+    });
+    await child.exited;
+    return child.pid;
+  }
+
+  test("is not shown as the holder of a lock that someone else holds", async () => {
+    const child = await startHolder(databasePath);
+    writeFileSync(
+      holderPathOf(databasePath),
+      JSON.stringify({ ...HOLDER, pid: await deadPid() }),
+    );
+    child.kill("SIGCONT");
+    const result = take(databasePath);
+
+    expect(result).toEqual({ kind: "held", holder: undefined });
+  });
+
+  test("is shown when its process is alive", async () => {
+    const child = await startHolder(databasePath);
+
+    expect(readLiveHolder(databasePath)?.pid).toBe(child.pid);
+  });
+
+  test("is not shown when the check says that the process is gone", async () => {
+    await startHolder(databasePath);
+
+    expect(readLiveHolder(databasePath, () => false)).toBeUndefined();
+  });
+
+  test("counts this process as alive", () => {
+    expect(isProcessAlive(process.pid)).toBe(true);
+  });
+
+  test("counts a process that exited as gone", async () => {
+    expect(isProcessAlive(await deadPid())).toBe(false);
+  });
+
+  test("counts a process of another user as alive", () => {
+    // pid 1 は、別のユーザーのプロセスなので、信号を送れない(EPERM)。生きているものとして扱う。
+    expect(isProcessAlive(1)).toBe(true);
+  });
+});
+
+describe("writing the holder file", () => {
+  const HOLDER: LockHolder = {
+    pid: process.pid,
+    startedAt: "2026-12-18T01:02:03.000Z",
+    port: null,
+    checkout: "/Users/example/repo",
+    tag: null,
+    commit: null,
+  };
+
+  function lockHere(): DatabaseLock {
+    const result = take(databasePath);
+    if (result.kind !== "acquired") throw new Error("the lock was not taken");
+    return result.lock;
+  }
+
+  test("warns once and goes on when the target cannot be written", () => {
+    const lock = lockHere();
+    // 置き換え先がフォルダだと、置き換えに失敗する。
+    mkdirSync(holderPathOf(databasePath));
+    const warnings: string[] = [];
+    writeHolderOrWarn(lock, HOLDER, (message) => warnings.push(message));
+
+    expect(warnings).toHaveLength(1);
+  });
+
+  test("names the file in the warning", () => {
+    const lock = lockHere();
+    mkdirSync(holderPathOf(databasePath));
+    const warnings: string[] = [];
+    writeHolderOrWarn(lock, HOLDER, (message) => warnings.push(message));
+
+    expect(warnings[0]).toContain(holderPathOf(databasePath));
+  });
+
+  test("leaves no temporary file behind when the replacing failed", () => {
+    const lock = lockHere();
+    mkdirSync(holderPathOf(databasePath));
+    writeHolderOrWarn(lock, HOLDER, () => undefined);
+
+    expect(readdirSync(dir).toSorted()).toEqual([
+      "afk-factory.db.lock",
+      "afk-factory.db.lock.json",
+    ]);
+  });
+
+  test("does not warn when it can write", () => {
+    const warnings: string[] = [];
+    writeHolderOrWarn(lockHere(), HOLDER, (message) => warnings.push(message));
+
+    expect(warnings).toEqual([]);
+  });
+
+  test("does not take the holder for written when it failed", () => {
+    const lock = lockHere();
+    mkdirSync(holderPathOf(databasePath));
+    writeHolderOrWarn(lock, HOLDER, () => undefined);
+
+    expect(lock.holder).toBeUndefined();
+  });
+
+  test("warns when the folder of the holder file cannot be written", () => {
+    const lock = lockHere();
+    chmodSync(dir, 0o500);
+    const warnings: string[] = [];
+    try {
+      writeHolderOrWarn(lock, HOLDER, (message) => warnings.push(message));
+    } finally {
+      chmodSync(dir, 0o700);
+    }
+
+    expect(warnings).toHaveLength(1);
+  });
+});
+
+// 不変条件: 鍵を取った後、このプロセスの何も、鍵のファイルを開かない。
+// POSIX の助言ロックは、同じプロセスのどれか1つの記述子を閉じると、そのファイルのロックがすべて外れる。
+// このテストは、動いているプラットフォームで、その動きを確かめる。Linux の CI で落ちたら、不変条件は、そこで効いている。
+describe("the lock after this process opened and closed the lock file again", () => {
+  test("is still held after a raw file descriptor was opened and closed", async () => {
+    take(databasePath);
+    closeSync(openSync(lockPathOf(databasePath), "r"));
+    const second = spawnHolder(databasePath);
+
+    expect(await firstLineOf(second)).toBe("HELD");
+  });
+
+  test("is still held after a read-only SQLite connection was opened and closed", async () => {
+    take(databasePath);
+    const reader = new Database(lockPathOf(databasePath), { readonly: true });
+    try {
+      reader.query("SELECT count(*) FROM sqlite_master").get();
+    } catch {
+      // 排他ロックを持つ接続が同じプロセスにいるので、読めなくてもよい。開いて閉じることが、確かめたいことである。
+    }
+    reader.close();
+    const second = spawnHolder(databasePath);
+
+    expect(await firstLineOf(second)).toBe("HELD");
   });
 });

@@ -3,6 +3,7 @@ import {
   existsSync,
   mkdirSync,
   mkdtempSync,
+  readFileSync,
   realpathSync,
   rmSync,
   writeFileSync,
@@ -117,6 +118,46 @@ describe("resetDatabase", () => {
       existsSync(lockPathOf(databasePath)),
       existsSync(holderPathOf(databasePath)),
     ]).toEqual([true, true]);
+  });
+
+  test("leaves no holder file of its own behind", () => {
+    reset();
+
+    expect(existsSync(holderPathOf(databasePath))).toBe(false);
+  });
+
+  test("removes a holder file that a dead server left behind", () => {
+    writeFileSync(
+      holderPathOf(databasePath),
+      JSON.stringify({
+        pid: 1,
+        startedAt: "2026-12-18T01:02:03.000Z",
+        port: null,
+        checkout: "/Users/example/repo",
+        tag: null,
+        commit: null,
+      }),
+    );
+    reset();
+
+    expect(existsSync(holderPathOf(databasePath))).toBe(false);
+  });
+
+  test("refuses with one line when the lock file cannot be used", () => {
+    writeFileSync(lockPathOf(databasePath), "this is not a database file");
+    const result = reset();
+
+    expect(!result.ok && result.message).toBe(
+      `The lock file cannot be used: ${lockPathOf(databasePath)}. If no server is running, delete it and ${lockPathOf(databasePath)}.json.`,
+    );
+  });
+
+  test("deletes nothing when the lock file cannot be used", () => {
+    writeFileSync(databasePath, "old contents");
+    writeFileSync(lockPathOf(databasePath), "this is not a database file");
+    reset();
+
+    expect(readFileSync(databasePath, "utf8")).toBe("old contents");
   });
 
   test("still refuses a database outside data/", () => {

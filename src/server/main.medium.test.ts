@@ -113,7 +113,10 @@ const LISTENING_TIMEOUT_MS = 30_000;
 
 type Server = Bun.Subprocess<"ignore", "pipe", "pipe">;
 
-function spawnServer(root: string): Server {
+function spawnServer(
+  root: string,
+  extraEnv: Readonly<Record<string, string>> = {},
+): Server {
   return Bun.spawn([process.execPath, join(ROOT, "src/server/main.ts")], {
     cwd: ROOT,
     env: {
@@ -126,6 +129,7 @@ function spawnServer(root: string): Server {
       AFK_FACTORY_DATA_DIR: join(root, "data"),
       AFK_FACTORY_VERSION_OVERRIDE: FIXED_VERSION,
       BUN_RUNTIME_TRANSPILER_CACHE_PATH: "0",
+      ...extraEnv,
     },
     stdin: "ignore",
     stdout: "pipe",
@@ -161,11 +165,16 @@ describe("a second start on a database a live server holds", () => {
     first = spawnServer(root);
     await untilListening(first);
     const second = spawnServer(root);
-    const [stderr, code] = await Promise.all([
-      new Response(second.stderr).text(),
-      second.exited,
-    ]);
-    refused = { code, stderr };
+    try {
+      const [stderr, code] = await Promise.all([
+        new Response(second.stderr).text(),
+        second.exited,
+      ]);
+      refused = { code, stderr };
+    } finally {
+      // 断られなかったときも、2つ目を残さない。
+      second.kill("SIGKILL");
+    }
   }, LISTENING_TIMEOUT_MS);
 
   afterAll(async () => {
@@ -222,5 +231,42 @@ describe("a server that was stopped with SIGTERM", () => {
     ).json();
 
     expect(holder.pid).toBe(next?.pid);
+  });
+});
+
+describe("a start that stops after it took the lock", () => {
+  let root = "";
+  let code = 0;
+  let listener: ReturnType<typeof Bun.serve> | undefined;
+
+  beforeAll(async () => {
+    root = await makeRoot();
+    // 使用中のポートは、OS が選んだものを、こちらが先に使う。本物のファクトリーのポートは使わない。
+    listener = Bun.serve({
+      hostname: "127.0.0.1",
+      port: 0,
+      fetch: () => new Response(""),
+    });
+    const server = spawnServer(root, { PORT: String(listener.port) });
+    try {
+      code = await server.exited;
+    } finally {
+      server.kill("SIGKILL");
+    }
+  }, LISTENING_TIMEOUT_MS);
+
+  afterAll(async () => {
+    await listener?.stop(true);
+    await rm(root, { recursive: true, force: true });
+  });
+
+  test("stops because the port is in use", () => {
+    expect(code).toBe(1);
+  });
+
+  test("removes its holder file, so that no dead pid is left behind", async () => {
+    expect(
+      await Bun.file(join(root, "afk-factory.db.lock.json")).exists(),
+    ).toBe(false);
   });
 });

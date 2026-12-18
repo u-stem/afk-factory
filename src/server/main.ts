@@ -177,8 +177,9 @@ import {
   type DatabaseLock,
   DatabasePathChangedError,
   heldMessage,
+  LockFileUnusableError,
   removeOwnHolderOf,
-  writeHolder,
+  writeHolderOrWarn,
 } from "@/server/infrastructure/db/database-lock";
 import { resolveDatabasePath } from "@/server/infrastructure/db/database-path";
 import {
@@ -571,6 +572,9 @@ function holderOf(listeningPort: number) {
   };
 }
 
+// 終わるときに、持ち主の情報を消す関数を、もう置いたかの印。評価し直すたびに足すと、同じ後片づけを何度も行うため。
+const HOLDER_CLEANUP_SLOT = Symbol.for("afk-factory.holder-cleanup");
+
 function takeDatabaseLockOrExit(path: string): DatabaseLock | undefined {
   try {
     const result = acquireDatabaseLock(globalThis, path);
@@ -582,14 +586,27 @@ function takeDatabaseLockOrExit(path: string): DatabaseLock | undefined {
       process.exit(DATA_LOCKED_EXIT_CODE);
     }
     if (result.kind === "in-memory") return undefined;
-    // 持ち主は、評価し直すたびに書き直す。版は、評価し直しの間に変わりうる。
-    writeHolder(result.lock, holderOf(port));
+    // 鍵を取った後の終わり方は、どれも(ポートが使用中、DB を開けない、合図)、自分の持ち主の情報を消す。
+    // 死んだ pid を残さないためで、消すのは自分のものだけである。SIGKILL では消えないが、読む側が pid の生死を確かめる。
+    if (Reflect.get(globalThis, HOLDER_CLEANUP_SLOT) !== true) {
+      Reflect.set(globalThis, HOLDER_CLEANUP_SLOT, true);
+      process.on("exit", () => {
+        removeOwnHolderOf(globalThis);
+      });
+    }
+    // 持ち主は、評価し直すたびに書き直す。版は、評価し直しの間に変わりうる。書けなくても、起動は止めない。
+    writeHolderOrWarn(result.lock, holderOf(port), console.warn);
     return result.lock;
   } catch (error) {
-    if (error instanceof DatabasePathChangedError) {
+    if (
+      error instanceof DatabasePathChangedError ||
+      error instanceof LockFileUnusableError
+    ) {
       console.error(error.message);
     } else {
-      console.error(`Failed to take the database lock for ${path}:`, error);
+      console.error(
+        `Failed to take the database lock for ${path}: ${error instanceof Error ? error.message : String(error)}`,
+      );
     }
     process.exit(1);
   }
@@ -2060,7 +2077,7 @@ function serveOrExit() {
 const server = serveOrExit();
 // `PORT=0` のときは、OS が選んだポートに、持ち主の情報を直す。
 if (databaseLock !== undefined) {
-  writeHolder(databaseLock, holderOf(server.port ?? port));
+  writeHolderOrWarn(databaseLock, holderOf(server.port ?? port), console.warn);
 }
 
 // 前の掃除の予定と見張りを先に止める。閉じた接続に、掃除と着手が走らないようにするため。
@@ -2322,8 +2339,7 @@ if (Reflect.get(globalThis, SIGNALS_SLOT) !== true) {
   Reflect.set(globalThis, SIGNALS_SLOT, true);
   for (const signal of ["SIGINT", "SIGTERM"] as const) {
     process.once(signal, () => {
-      // 持ち主の情報だけを消す。鍵そのものは、プロセスが終わるときに OS が外す。
-      removeOwnHolderOf(globalThis);
+      // 持ち主の情報は、`process.exit` の後の `exit` の処理が消す。鍵そのものは、プロセスが終わるときに OS が外す。
       const stopRunner: unknown = Reflect.get(globalThis, RUNNER_SLOT);
       if (typeof stopRunner === "function") {
         Reflect.apply(stopRunner, undefined, []);
