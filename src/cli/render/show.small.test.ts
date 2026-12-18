@@ -2978,6 +2978,30 @@ describe("renderDetail", () => {
       );
     });
 
+    test("gives the number of the flag's paths that were left out after its paths", () => {
+      const lines = show(
+        waiting({
+          facts: {
+            ...INPUT_FACTS,
+            reviewFlags: [
+              {
+                reason: "依存の定義を変えた",
+                paths: ["package.json"],
+                omitted: 3,
+              },
+            ],
+          },
+        }),
+        [STOPPED],
+        [],
+        PLAIN,
+      );
+
+      expect(sectionOf(lines)).toContain(
+        "                      - 依存の定義を変えた: package.json、ほか3件",
+      );
+    });
+
     test("puts the section of the stop after the description and before the runs", () => {
       const lines = show(waiting(), [STOPPED], [], PLAIN);
 
