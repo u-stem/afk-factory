@@ -1,0 +1,147 @@
+import { afterEach, describe, expect, test } from "bun:test";
+import { chmod, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { createServer } from "node:net";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+
+import type { Transport } from "@/cli/client";
+import { createServiceHost } from "@/cli/service/real-host";
+
+// 本物の `launchctl` と、ホームフォルダには触れない。
+// ホームは一時フォルダで、`launchctl` は、その中に置いた偽の実行ファイルである。
+const folders: string[] = [];
+
+afterEach(async () => {
+  await Promise.all(
+    folders
+      .splice(0)
+      .map((folder) => rm(folder, { recursive: true, force: true })),
+  );
+});
+
+const transport: Transport = async () =>
+  Response.json({
+    running: true,
+    version: { tag: "v1.2.3", commit: "abcdef1" },
+  });
+
+async function setup(
+  overrides: { platform?: string; uid?: number | undefined } = {},
+) {
+  const home = await mkdtemp(join(tmpdir(), "afkctl-home-"));
+  folders.push(home);
+  const record = join(home, "calls.txt");
+  const launchctl = join(home, "launchctl");
+  await writeFile(
+    launchctl,
+    `#!/bin/sh\nprintf '%s\\n' "$*" >> '${record}'\nprintf '\\tstate = running\\n\\tpid = 321\\n'\n`,
+  );
+  await chmod(launchctl, 0o755);
+  const host = createServiceHost({
+    platform: overrides.platform ?? "darwin",
+    env: { PATH: join(home, "nowhere") },
+    root: join(home, "repo"),
+    home,
+    uid: "uid" in overrides ? overrides.uid : 501,
+    transport,
+    launchctlPath: launchctl,
+  });
+  return { host, home, record };
+}
+
+describe("createServiceHost", () => {
+  test("has no backend off macOS", async () => {
+    const { host } = await setup({ platform: "linux" });
+
+    expect(host.backend).toBeUndefined();
+  });
+
+  test("has no backend without a uid", async () => {
+    const { host } = await setup({ uid: undefined });
+
+    expect(host.backend).toBeUndefined();
+  });
+
+  test("puts the plist in the LaunchAgents folder of the given home", async () => {
+    const { host, home } = await setup();
+
+    expect(host.backend?.unitPath).toBe(
+      join(home, "Library", "LaunchAgents", "afk-factory.server.plist"),
+    );
+  });
+
+  test("talks to the launchctl that it was given", async () => {
+    const { host, record } = await setup();
+
+    await host.backend?.inspect();
+
+    expect(await readFile(record, "utf8")).toBe(
+      "print gui/501/afk-factory.server\n",
+    );
+  });
+
+  test("reads the answer of the stub as a running service", async () => {
+    const { host } = await setup();
+
+    expect(await host.backend?.inspect()).toMatchObject({
+      loaded: true,
+      running: true,
+    });
+  });
+
+  test("falls back to the launchctl of the system when no path is given", async () => {
+    const home = await mkdtemp(join(tmpdir(), "afkctl-home-"));
+    folders.push(home);
+    const host = createServiceHost({
+      platform: "darwin",
+      env: {},
+      root: home,
+      home,
+      uid: 501,
+      transport,
+    });
+
+    // 本物の `launchctl` は、動かさない。バックエンドを持つことだけを確かめる。
+    expect(host.backend?.logPath).toBe(
+      join(home, "Library", "Logs", "afk-factory", "server.log"),
+    );
+  });
+
+  test("gives nothing for bun when mise is not on the PATH", async () => {
+    const { host } = await setup();
+
+    expect(await host.resolveBun(host.root)).toBeUndefined();
+  });
+
+  test("reads the version of a server through the transport", async () => {
+    const { host } = await setup();
+
+    expect(await host.probeServer(23999)).toEqual({
+      running: true,
+      tag: "v1.2.3",
+      commit: "abcdef1",
+    });
+  });
+
+  test("says a port that nobody listens on is free", async () => {
+    const { host } = await setup();
+    const port = await new Promise<number>((resolve) => {
+      const server = createServer();
+      server.listen(0, "127.0.0.1", () => {
+        const address = server.address();
+        const chosen =
+          typeof address === "object" && address !== null ? address.port : 0;
+        server.close(() => resolve(chosen));
+      });
+    });
+
+    expect(await host.portHeld(port)).toBe(false);
+  });
+
+  test("reads and writes files through the real files", async () => {
+    const { host, home } = await setup();
+    await host.files.writeText(join(home, "x"), "y", 0o600);
+
+    expect(await host.files.readText(join(home, "x"))).toBe("y");
+  });
+});

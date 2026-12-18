@@ -1,0 +1,73 @@
+import type { ServiceBackend } from "@/cli/service/backend";
+
+/** サービスの操作が使う、ファイルの入出力。本物は `files.ts`、テストは偽物を渡す。 */
+export type ServiceFiles = {
+  /** ファイルを読む。なければ undefined。 */
+  readonly readText: (path: string) => Promise<string | undefined>;
+  /** ファイルを書く。同じフォルダの一時ファイルに書いてから、置き換える。権限は `mode` にする。 */
+  readonly writeText: (
+    path: string,
+    text: string,
+    mode: number,
+  ) => Promise<void>;
+  /** フォルダを、親ごと作る。あれば何もしない。 */
+  readonly makeDir: (path: string, mode: number) => Promise<void>;
+  /** ファイルを消す。なければ何もしない。 */
+  readonly remove: (path: string) => Promise<void>;
+  /** 名前を変える。行き先にファイルがあれば、置き換える。 */
+  readonly rename: (from: string, to: string) => Promise<void>;
+  /** ファイルの大きさ(バイト)。なければ undefined。 */
+  readonly size: (path: string) => Promise<number | undefined>;
+  /** 通常のファイルで、実行できるか。 */
+  readonly isExecutable: (path: string) => Promise<boolean>;
+  /** 通常のファイルか。 */
+  readonly isFile: (path: string) => Promise<boolean>;
+  /**
+   * 終わりの `lines` 行を読む。
+   *
+   * @returns 読んだ文字列と、読み終えた位置(バイト)。ファイルがなければ undefined。
+   */
+  readonly tail: (
+    path: string,
+    lines: number,
+  ) => Promise<{ readonly text: string; readonly end: number } | undefined>;
+  /** `from` の位置から後に足された文字列を、止められるまで、`write` に渡し続ける。 */
+  readonly follow: (
+    path: string,
+    from: number,
+    write: (text: string) => void,
+  ) => Promise<void>;
+};
+
+/** 動いているサーバーに問い合わせて分かったこと。 */
+export type ServerFacts = {
+  /** 実行が進行中か。 */
+  readonly running: boolean;
+  /** サーバーの版のタグ。知らせなければ undefined。 */
+  readonly tag: string | undefined;
+  /** サーバーの短いコミット。知らせなければ undefined。 */
+  readonly commit: string | undefined;
+};
+
+/**
+ * サービスのコマンドが使う、環境とのつなぎ目をまとめたもの。
+ *
+ * `main.ts` が本物(`real-host.ts`)を渡し、テストは偽物を渡す。
+ */
+export type ServiceHost = {
+  /** コマンドを実行したシェルの環境変数。PATH を写すのに使う。 */
+  readonly env: Readonly<Record<string, string | undefined>>;
+  /** この `afkctl` が属するチェックアウトの絶対パス。サービスが動かすサーバーの場所になる。 */
+  readonly root: string;
+  /** ホームフォルダの絶対パス。 */
+  readonly home: string;
+  /** サービスを動かす仕組み。対応しない環境では undefined。 */
+  readonly backend: ServiceBackend | undefined;
+  readonly files: ServiceFiles;
+  /** チェックアウトの `mise.toml` が決める Bun の絶対パス。見つからなければ undefined。 */
+  readonly resolveBun: (root: string) => Promise<string | undefined>;
+  /** 127.0.0.1 の、そのポートで、だれかが待ち受けているか。 */
+  readonly portHeld: (port: number) => Promise<boolean>;
+  /** そのポートのサーバーに問い合わせる。つながらないか、答えが読めなければ undefined。 */
+  readonly probeServer: (port: number) => Promise<ServerFacts | undefined>;
+};

@@ -1,0 +1,424 @@
+import { afterEach, describe, expect, test } from "bun:test";
+import {
+  appendFile,
+  chmod,
+  mkdir,
+  mkdtemp,
+  readdir,
+  readFile,
+  rename,
+  rm,
+  stat,
+  symlink,
+  writeFile,
+} from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+
+import { createFiles } from "@/cli/service/files";
+import { rejection } from "@/cli/service/rejection.test-support";
+
+// どれも、テストごとに作る一時フォルダの中だけを使う。ホームフォルダには触れない。
+const folders: string[] = [];
+
+afterEach(async () => {
+  await Promise.all(
+    folders
+      .splice(0)
+      .map((folder) => rm(folder, { recursive: true, force: true })),
+  );
+});
+
+async function folder(): Promise<string> {
+  const path = await mkdtemp(join(tmpdir(), "afkctl-files-"));
+  folders.push(path);
+  return path;
+}
+
+describe("readText", () => {
+  test("reads a file", async () => {
+    const dir = await folder();
+    await writeFile(join(dir, "a"), "日本語");
+
+    expect(await createFiles().readText(join(dir, "a"))).toBe("日本語");
+  });
+
+  test("gives nothing for a file that does not exist", async () => {
+    const dir = await folder();
+
+    expect(await createFiles().readText(join(dir, "none"))).toBeUndefined();
+  });
+
+  test("gives nothing when a parent is a file", async () => {
+    const dir = await folder();
+    await writeFile(join(dir, "a"), "x");
+
+    expect(await createFiles().readText(join(dir, "a", "b"))).toBeUndefined();
+  });
+
+  test("fails on a folder", async () => {
+    const dir = await folder();
+
+    expect(await rejection(createFiles().readText(dir))).toBeInstanceOf(Error);
+  });
+});
+
+describe("writeText", () => {
+  test("writes the text", async () => {
+    const dir = await folder();
+
+    await createFiles().writeText(join(dir, "a.plist"), "text", 0o600);
+
+    expect(await readFile(join(dir, "a.plist"), "utf8")).toBe("text");
+  });
+
+  test("sets the mode of the file", async () => {
+    const dir = await folder();
+
+    await createFiles().writeText(join(dir, "a.plist"), "text", 0o600);
+
+    expect((await stat(join(dir, "a.plist"))).mode & 0o777).toBe(0o600);
+  });
+
+  test("tightens the mode of a file that was loose", async () => {
+    const dir = await folder();
+    await writeFile(join(dir, "a.plist"), "old");
+    await chmod(join(dir, "a.plist"), 0o644);
+
+    await createFiles().writeText(join(dir, "a.plist"), "new", 0o600);
+
+    expect((await stat(join(dir, "a.plist"))).mode & 0o777).toBe(0o600);
+  });
+
+  test("leaves no temporary file behind", async () => {
+    const dir = await folder();
+
+    await createFiles().writeText(join(dir, "a.plist"), "text", 0o600);
+
+    expect(await readdir(dir)).toEqual(["a.plist"]);
+  });
+
+  test("leaves the old file and no temporary file when it fails", async () => {
+    const dir = await folder();
+    await mkdir(join(dir, "target"));
+
+    expect(
+      await rejection(
+        createFiles().writeText(join(dir, "target"), "text", 0o600),
+      ),
+    ).toBeInstanceOf(Error);
+  });
+
+  test("cleans up the temporary file when it fails", async () => {
+    const dir = await folder();
+    await mkdir(join(dir, "target"));
+    await createFiles()
+      .writeText(join(dir, "target"), "text", 0o600)
+      .catch(() => undefined);
+
+    expect(await readdir(dir)).toEqual(["target"]);
+  });
+});
+
+describe("makeDir, remove, rename and size", () => {
+  test("makes a folder with its parents, with the mode", async () => {
+    const dir = await folder();
+
+    await createFiles().makeDir(join(dir, "a", "b"), 0o700);
+
+    expect((await stat(join(dir, "a", "b"))).mode & 0o777).toBe(0o700);
+  });
+
+  test("does nothing when the folder exists", async () => {
+    const dir = await folder();
+
+    expect(await createFiles().makeDir(dir, 0o700)).toBeUndefined();
+  });
+
+  test("removes a file", async () => {
+    const dir = await folder();
+    await writeFile(join(dir, "a"), "x");
+
+    await createFiles().remove(join(dir, "a"));
+
+    expect(await readdir(dir)).toEqual([]);
+  });
+
+  test("does not mind a file that is already gone", async () => {
+    const dir = await folder();
+
+    expect(await createFiles().remove(join(dir, "none"))).toBeUndefined();
+  });
+
+  test("renames over an old file", async () => {
+    const dir = await folder();
+    await writeFile(join(dir, "a"), "new");
+    await writeFile(join(dir, "b"), "old");
+
+    await createFiles().rename(join(dir, "a"), join(dir, "b"));
+
+    expect(await readFile(join(dir, "b"), "utf8")).toBe("new");
+  });
+
+  test("reports the size of a file", async () => {
+    const dir = await folder();
+    await writeFile(join(dir, "a"), "12345");
+
+    expect(await createFiles().size(join(dir, "a"))).toBe(5);
+  });
+
+  test("reports no size for a missing file", async () => {
+    const dir = await folder();
+
+    expect(await createFiles().size(join(dir, "none"))).toBeUndefined();
+  });
+});
+
+describe("isExecutable and isFile", () => {
+  test("accepts an executable file", async () => {
+    const dir = await folder();
+    await writeFile(join(dir, "tool"), "#!/bin/sh\n");
+    await chmod(join(dir, "tool"), 0o755);
+
+    expect(await createFiles().isExecutable(join(dir, "tool"))).toBe(true);
+  });
+
+  test("rejects a file that is not executable", async () => {
+    const dir = await folder();
+    await writeFile(join(dir, "tool"), "x");
+    await chmod(join(dir, "tool"), 0o644);
+
+    expect(await createFiles().isExecutable(join(dir, "tool"))).toBe(false);
+  });
+
+  test("rejects a folder", async () => {
+    const dir = await folder();
+
+    expect(await createFiles().isExecutable(dir)).toBe(false);
+  });
+
+  test("rejects a missing file", async () => {
+    const dir = await folder();
+
+    expect(await createFiles().isExecutable(join(dir, "none"))).toBe(false);
+  });
+
+  test("follows a link to an executable file", async () => {
+    const dir = await folder();
+    await writeFile(join(dir, "tool"), "x");
+    await chmod(join(dir, "tool"), 0o755);
+    await symlink(join(dir, "tool"), join(dir, "link"));
+
+    expect(await createFiles().isExecutable(join(dir, "link"))).toBe(true);
+  });
+
+  test("knows a file", async () => {
+    const dir = await folder();
+    await writeFile(join(dir, "a"), "x");
+
+    expect(await createFiles().isFile(join(dir, "a"))).toBe(true);
+  });
+
+  test("does not take a folder for a file", async () => {
+    const dir = await folder();
+
+    expect(await createFiles().isFile(dir)).toBe(false);
+  });
+
+  test("does not take a missing path for a file", async () => {
+    const dir = await folder();
+
+    expect(await createFiles().isFile(join(dir, "none"))).toBe(false);
+  });
+});
+
+describe("tail", () => {
+  async function tailOf(content: string | Buffer, lines: number) {
+    const dir = await folder();
+    await writeFile(join(dir, "log"), content);
+    return createFiles().tail(join(dir, "log"), lines);
+  }
+
+  test("gives nothing for a missing file", async () => {
+    const dir = await folder();
+
+    expect(await createFiles().tail(join(dir, "none"), 5)).toBeUndefined();
+  });
+
+  test("gives the last lines", async () => {
+    expect((await tailOf("a\nb\nc\nd\n", 2))?.text).toBe("c\nd\n");
+  });
+
+  test("gives all lines when there are fewer", async () => {
+    expect((await tailOf("a\nb\n", 10))?.text).toBe("a\nb\n");
+  });
+
+  test("ends the last line with a newline even if the file does not", async () => {
+    expect((await tailOf("a\nb", 2))?.text).toBe("a\nb\n");
+  });
+
+  test("gives nothing for an empty file", async () => {
+    expect((await tailOf("", 5))?.text).toBe("");
+  });
+
+  test("keeps empty lines", async () => {
+    expect((await tailOf("a\n\n\nb\n", 3))?.text).toBe("\n\nb\n");
+  });
+
+  test("reports the size of the file as the end", async () => {
+    expect((await tailOf("a\nb\n", 1))?.end).toBe(4);
+  });
+
+  test("reads a file larger than one block", async () => {
+    const lines = Array.from({ length: 5000 }, (_, index) => `line ${index}`);
+
+    expect((await tailOf(`${lines.join("\n")}\n`, 3))?.text).toBe(
+      "line 4997\nline 4998\nline 4999\n",
+    );
+  });
+
+  test("does not cut a multibyte character at a block boundary", async () => {
+    // 3バイトの文字で、64 KiB の境目をまたぐ行を作る。
+    const long = `${"あ".repeat(30000)}\n`;
+    const content = `${long}${long}tail\n`;
+
+    expect((await tailOf(content, 1))?.text).toBe("tail\n");
+  });
+
+  test("keeps the whole last line when the file is longer than one block", async () => {
+    const content = `${"x".repeat(100_000)}\nlast\n`;
+
+    expect((await tailOf(content, 2))?.text).toBe(
+      `${"x".repeat(100_000)}\nlast\n`,
+    );
+  });
+});
+
+describe("follow", () => {
+  async function until(condition: () => boolean): Promise<void> {
+    const deadline = Date.now() + 5000;
+    while (!condition()) {
+      if (Date.now() > deadline) throw new Error("timed out");
+      await new Promise((resolve) => setTimeout(resolve, 5));
+    }
+  }
+
+  function following(path: string, from: number) {
+    const controller = new AbortController();
+    const got: string[] = [];
+    const files = createFiles({ signal: controller.signal, intervalMs: 5 });
+    const done = files.follow(path, from, (text) => got.push(text));
+    return {
+      got,
+      text: () => got.join(""),
+      stop: async () => {
+        controller.abort();
+        await done;
+      },
+    };
+  }
+
+  test("prints what is appended", async () => {
+    const dir = await folder();
+    await writeFile(join(dir, "log"), "old\n");
+    const follow = following(join(dir, "log"), 4);
+
+    await appendFile(join(dir, "log"), "new\n");
+    await until(() => follow.text() === "new\n");
+    await follow.stop();
+
+    expect(follow.text()).toBe("new\n");
+  });
+
+  test("does not print what was there before", async () => {
+    const dir = await folder();
+    await writeFile(join(dir, "log"), "old\n");
+    const follow = following(join(dir, "log"), 4);
+
+    await appendFile(join(dir, "log"), "x\n");
+    await until(() => follow.text() !== "");
+    await follow.stop();
+
+    expect(follow.text()).not.toContain("old");
+  });
+
+  test("starts from the top when the file is cut short", async () => {
+    const dir = await folder();
+    await writeFile(join(dir, "log"), "a long old line\n");
+    const follow = following(join(dir, "log"), 16);
+
+    await writeFile(join(dir, "log"), "new\n");
+    await until(() => follow.text() === "new\n");
+    await follow.stop();
+
+    expect(follow.text()).toBe("new\n");
+  });
+
+  test("starts over when the file is replaced by a larger one", async () => {
+    const dir = await folder();
+    await writeFile(join(dir, "log"), "ab\n");
+    const follow = following(join(dir, "log"), 3);
+
+    await rename(join(dir, "log"), join(dir, "log.1"));
+    await writeFile(join(dir, "log"), "a much longer new file\n");
+    await until(() => follow.text() === "a much longer new file\n");
+    await follow.stop();
+
+    expect(follow.text()).toBe("a much longer new file\n");
+  });
+
+  test("waits for a file that does not exist yet", async () => {
+    const dir = await folder();
+    const follow = following(join(dir, "log"), 0);
+
+    await writeFile(join(dir, "log"), "born\n");
+    await until(() => follow.text() === "born\n");
+    await follow.stop();
+
+    expect(follow.text()).toBe("born\n");
+  });
+
+  test("reads a multibyte character that arrives in two parts", async () => {
+    const dir = await folder();
+    await writeFile(join(dir, "log"), "");
+    const follow = following(join(dir, "log"), 0);
+    const bytes = Buffer.from("あ\n");
+
+    await appendFile(join(dir, "log"), bytes.subarray(0, 1));
+    await new Promise((resolve) => setTimeout(resolve, 30));
+    await appendFile(join(dir, "log"), bytes.subarray(1));
+    await until(() => follow.text().endsWith("\n"));
+    await follow.stop();
+
+    expect(follow.text()).toBe("あ\n");
+  });
+
+  test("stops while it waits for the next look", async () => {
+    const dir = await folder();
+    const controller = new AbortController();
+    const done = createFiles({ signal: controller.signal }).follow(
+      join(dir, "log"),
+      0,
+      () => undefined,
+    );
+
+    await new Promise((resolve) => setTimeout(resolve, 30));
+    controller.abort();
+
+    expect(await done).toBeUndefined();
+  });
+
+  test("stops at once when it is told to before it starts", async () => {
+    const dir = await folder();
+    const controller = new AbortController();
+    controller.abort();
+
+    expect(
+      await createFiles({ signal: controller.signal }).follow(
+        join(dir, "log"),
+        0,
+        () => undefined,
+      ),
+    ).toBeUndefined();
+  });
+});
