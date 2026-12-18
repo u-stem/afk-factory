@@ -171,7 +171,12 @@ type FakeFileOptions = {
 };
 
 // サービスの操作の鍵のファイルと、それを置くログのフォルダ。
-const LOCK_FILE_SUFFIX = "/service.lock";
+const LOCK_FILE_PART = "/service.lock";
+
+// 鍵のファイルか、取り除くために移した鍵のファイル(`service.lock.<pid>.stale`)か。
+function isLockPath(path: string): boolean {
+  return path.includes(LOCK_FILE_PART);
+}
 const LOG_FOLDER_SUFFIX = "/Library/Logs/afk-factory";
 
 /**
@@ -228,7 +233,7 @@ function fakeFiles(
     },
     createExclusive: async (path, text, mode) => {
       if (texts.has(path)) return false;
-      if (path.endsWith(LOCK_FILE_SUFFIX)) {
+      if (isLockPath(path)) {
         lockLog.push(`create ${path} ${text.trim()}`);
       } else log.push(`create ${path}`);
       texts.set(path, text);
@@ -236,7 +241,7 @@ function fakeFiles(
       return true;
     },
     remove: async (path) => {
-      if (path.endsWith(LOCK_FILE_SUFFIX)) lockLog.push(`remove ${path}`);
+      if (isLockPath(path)) lockLog.push(`remove ${path}`);
       else {
         log.push(`remove ${path}`);
         events.push("remove");
@@ -244,8 +249,11 @@ function fakeFiles(
       texts.delete(path);
     },
     rename: async (from, to) => {
-      log.push(`rename ${from} ${to}`);
-      events.push("rotate");
+      if (isLockPath(from)) lockLog.push(`rename ${from} ${to}`);
+      else {
+        log.push(`rename ${from} ${to}`);
+        events.push("rotate");
+      }
       const text = texts.get(from);
       if (text !== undefined) texts.set(to, text);
       texts.delete(from);

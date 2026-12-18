@@ -260,6 +260,160 @@ describe("withServiceLock", () => {
     expect(error.message).toBe("サービスの操作の鍵を取れませんでした。");
   });
 
+  test("does not remove the new lock of another operation that appeared while it took over", async () => {
+    const fake = fakeHost({
+      texts: { [LOCK]: "777 update\n" },
+    });
+    const files = {
+      ...fake.host.files,
+      rename: async (from: string, to: string) => {
+        // 見立てて、移すまでの間に、ほかの操作が、新しい鍵を作った。
+        fake.memory.texts.set(LOCK, "888 stop\n");
+        await fake.host.files.rename(from, to);
+      },
+    };
+    const error = await refusalOf(
+      withServiceLock(
+        { ...fake.host, files },
+        fake.backend,
+        "restart",
+        async () => {},
+      ),
+    );
+
+    expect([error.message, fake.memory.texts.get(LOCK)]).toEqual([
+      "サービスの操作の鍵を取れませんでした。",
+      "888 stop\n",
+    ]);
+  });
+
+  test("leaves no moved lock behind when it puts a new lock back", async () => {
+    const fake = fakeHost({ texts: { [LOCK]: "777 update\n" } });
+    const files = {
+      ...fake.host.files,
+      rename: async (from: string, to: string) => {
+        fake.memory.texts.set(LOCK, "888 stop\n");
+        await fake.host.files.rename(from, to);
+      },
+    };
+    await refusalOf(
+      withServiceLock(
+        { ...fake.host, files },
+        fake.backend,
+        "restart",
+        async () => {},
+      ),
+    );
+
+    expect(
+      [...fake.memory.texts.keys()].filter((key) => key.endsWith(".stale")),
+    ).toEqual([]);
+  });
+
+  test("takes a lock that another operation removed while it took over", async () => {
+    const fake = fakeHost({ texts: { [LOCK]: "777 update\n" } });
+    const files = {
+      ...fake.host.files,
+      rename: async (from: string, to: string) => {
+        fake.memory.texts.delete(LOCK);
+        await fake.host.files.rename(from, to);
+      },
+    };
+    let ran = false;
+    await withServiceLock(
+      { ...fake.host, files },
+      fake.backend,
+      "stop",
+      async () => {
+        ran = true;
+      },
+    );
+
+    expect(ran).toBe(true);
+  });
+
+  test("moves a lock that is gone to a name of its own, then deletes it", async () => {
+    const fake = fakeHost({ texts: { [LOCK]: "777 update\n" } });
+    await withServiceLock(fake.host, fake.backend, "stop", async () => {});
+
+    expect(fake.memory.lockLog).toContain(`rename ${LOCK} ${LOCK}.4321.stale`);
+  });
+
+  test("refuses when the lock cannot be moved", async () => {
+    const fake = fakeHost({ texts: { [LOCK]: "777 update\n" } });
+    const files = {
+      ...fake.host.files,
+      rename: async () => {
+        throw new Error("denied");
+      },
+    };
+    const error = await refusalOf(
+      withServiceLock(
+        { ...fake.host, files },
+        fake.backend,
+        "stop",
+        async () => {},
+      ),
+    );
+
+    expect(error.message).toBe("サービスの操作の鍵を取れませんでした。");
+  });
+
+  test("leaves a lock of another owner alone when it lets go", async () => {
+    const fake = fakeHost();
+    await withServiceLock(fake.host, fake.backend, "stop", async () => {
+      fake.memory.texts.set(LOCK, "888 install\n");
+    });
+
+    expect(fake.memory.texts.get(LOCK)).toBe("888 install\n");
+  });
+
+  test("lets go without a failure when the lock is already gone", async () => {
+    const fake = fakeHost();
+    const run = withServiceLock(fake.host, fake.backend, "stop", async () => {
+      fake.memory.texts.delete(LOCK);
+    });
+
+    expect(await run).toBeUndefined();
+  });
+
+  test("waits once for a lock that is still empty, and reads it again", async () => {
+    const fake = fakeHost({ texts: { [LOCK]: "" }, alivePids: [777] });
+    let reads = 0;
+    const files = {
+      ...fake.host.files,
+      readText: async () => {
+        reads += 1;
+        return reads === 1 ? "" : "777 install\n";
+      },
+    };
+    const error = await refusalOf(
+      withServiceLock(
+        { ...fake.host, files },
+        fake.backend,
+        "stop",
+        async () => {},
+      ),
+    );
+
+    expect([error.message, fake.sleeps]).toEqual([
+      "ほかの afkctl の操作（install）が、サービスを変えています（pid 777）。",
+      [100],
+    ]);
+  });
+
+  test("refuses a lock that stays empty after the wait", async () => {
+    const fake = fakeHost({ texts: { [LOCK]: "" } });
+    const error = await refusalOf(
+      withServiceLock(fake.host, fake.backend, "stop", async () => {}),
+    );
+
+    expect([error.message, fake.sleeps]).toEqual([
+      "サービスの操作の鍵を読めません。",
+      [100],
+    ]);
+  });
+
   test("does not name an operation it does not know", async () => {
     const fake = fakeHost({
       texts: { [LOCK]: "777 something\n" },

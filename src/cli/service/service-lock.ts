@@ -9,6 +9,9 @@ import { makeLogDir } from "@/cli/service/log-dir";
 // サービスの操作の鍵のファイルの名前。サービスのログのフォルダに置く。
 const LOCK_NAME = "service.lock";
 
+// 作った直後の鍵は、中身がまだ空のことがある。書き終えるのを待つ時間(ミリ秒)。
+const EMPTY_LOCK_WAIT_MS = 100;
+
 /** サービスを変える操作の名前。鍵に書く。 */
 const SERVICE_OPERATIONS = [
   "install",
@@ -70,6 +73,56 @@ export async function withServiceLock(
   }
 }
 
+// 鍵を読む。作った直後で、まだ中身が書かれていないときは、少し待って、もう一度読む。
+async function readLock(
+  host: ServiceHost,
+  path: string,
+): Promise<string | undefined> {
+  const text = await host.files.readText(path);
+  if (text === undefined || text.trim() !== "") return text;
+  await host.sleep(EMPTY_LOCK_WAIT_MS);
+  return await host.files.readText(path);
+}
+
+// 鍵を手放す。持ち主が自分のときだけ消す。ほかの持ち主の鍵は、残す。
+async function releaseLock(host: ServiceHost, path: string): Promise<void> {
+  const text = await host.files.readText(path);
+  if (text !== undefined && parseOwner(text)?.pid === host.pid) {
+    await host.files.remove(path);
+  }
+}
+
+/**
+ * 持ち主のいない鍵を、取り除く。
+ *
+ * 消す前に、自分だけの名前へ移す。直接消すと、2つの操作が同時に残りの鍵を見つけたとき、
+ * 片方が取り直した新しい鍵を、もう片方が消してしまうためである。
+ * 移したものが、見立てた持ち主の鍵でなければ、ほかの操作の新しい鍵を移したので、元に戻す。
+ *
+ * @returns 取り除けたか。取り除けなかったときは、取り直しても、鍵は取れない。
+ */
+async function removeStale(
+  host: ServiceHost,
+  path: string,
+  owner: Owner,
+): Promise<boolean> {
+  const moved = `${path}.${host.pid}.stale`;
+  try {
+    await host.files.rename(path, moved);
+  } catch {
+    // 先に、ほかの操作が取り除いた。取り直しで、様子を見る。
+    return true;
+  }
+  const text = await host.files.readText(moved);
+  if (text === undefined || parseOwner(text)?.pid === owner.pid) {
+    await host.files.remove(moved);
+    return true;
+  }
+  await host.files.createExclusive(path, text, 0o600);
+  await host.files.remove(moved);
+  return false;
+}
+
 // 鍵を取る。鍵を手放す関数を返す。
 async function takeLock(
   host: ServiceHost,
@@ -86,9 +139,9 @@ async function takeLock(
         0o600,
       )
     ) {
-      return () => host.files.remove(path);
+      return () => releaseLock(host, path);
     }
-    const text = await host.files.readText(path);
+    const text = await readLock(host, path);
     // 読む前に、持ち主が鍵を手放した。取り直す。
     if (text === undefined) continue;
     const owner = parseOwner(text);
@@ -111,7 +164,7 @@ async function takeLock(
         ].join("\n"),
       );
     }
-    await host.files.remove(path);
+    if (!(await removeStale(host, path, owner))) break;
   }
   throw failure(
     "サービスの操作の鍵を取れませんでした。",

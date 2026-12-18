@@ -106,7 +106,7 @@ export type UpdateFakeOptions = WorldOptions & {
   }) => ServerAnswer;
   /** 新しい版を起こしたときに、DB の退避が増えるか。 */
   readonly backupOnNewStart?: boolean;
-  /** 更新の鍵のファイルの中身。なければ、鍵はない。 */
+  /** サービスの操作の鍵のファイルの中身。なければ、鍵はない。 */
   readonly lock?: string;
   /** 鍵を作れず、消せもしない(ほかが作り直し続ける)状態にするか。 */
   readonly lockStuck?: boolean;
