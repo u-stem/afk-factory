@@ -107,6 +107,24 @@ jobs:
       # ブラウザと、その共有ライブラリを入れる。版は、固定した @playwright/test が決める。
       - run: bunx --bun playwright install --with-deps chromium
 
+      # 日本語の字を、実際の CJK のフォントで並べるため入れる。
+      # 字の幅が実際と違うと、折り返しと横のはみ出しの確かめ(narrow-dark)が、意味を失う。
+      # 取得した .deb をキャッシュして、毎回の `apt-get update` と取得を省く(上の zsh と同じ作り)。
+      - id: fonts-cache
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/cjk-font-debs
+          # 入れ替えたいときは、末尾の v1 を上げる。
+          key: cjk-font-debs-${{ runner.os }}-${{ runner.arch }}-v1
+      - if: steps.fonts-cache.outputs.cache-hit != 'true'
+        run: |
+          sudo apt-get update
+          mkdir -p ~/.cache/cjk-font-debs
+          cd ~/.cache/cjk-font-debs
+          apt-get download fonts-noto-cjk
+      # キャッシュした .deb が、ランナーの新しいイメージに合わなければ、apt で入れ直す。
+      - run: sudo dpkg -i ~/.cache/cjk-font-debs/*.deb || (sudo apt-get update && sudo apt-get install -y --no-install-recommends fonts-noto-cjk)
+
       # CI では、重い実行の順番待ちを飛ばす(docs/development/testing.md の「重い実行の順番待ち」)。
       - run: bun run e2e
 

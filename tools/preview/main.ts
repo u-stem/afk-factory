@@ -16,6 +16,7 @@ import { join } from "node:path";
 import { parseArgs } from "node:util";
 
 import { watchSourceFiles } from "@tools/dev/source-watcher";
+import { buildShowcaseInChild } from "@tools/showcase/build-in-child";
 import {
   assertNoOutsideRequests,
   startFakeRegistry,
@@ -24,7 +25,6 @@ import {
 import { type Fakes, writeFakes } from "@tools/ui-check/fakes";
 import { createOrigins } from "@tools/ui-check/origins";
 import { formatServeReport, parseServeMode } from "@tools/ui-check/serve-mode";
-import { z } from "zod";
 
 import { chooseFreePort, previewEnv } from "./preview-env";
 
@@ -161,27 +161,6 @@ async function startServer(
   return { url, process: spawned };
 }
 
-// 見本を作る道具の出力。開ける画面のパスだけを読む。
-const buildOutput = z.object({
-  paths: z.array(z.object({ template: z.string(), path: z.string() })),
-});
-
-// 見本を、子のプロセスで作る。動かし続けるこのプロセスは `--hot` ではないので、
-// DB の作りが変わった後も、いつも今の保存先のコードで書くためである。
-async function buildInChild(root: string) {
-  const built = Bun.spawn(
-    [process.execPath, join(REPO_ROOT, "tools/showcase/build-cli.ts"), root],
-    { cwd: REPO_ROOT, stdout: "pipe", stderr: "inherit" },
-  );
-  const [code, output] = await Promise.all([
-    built.exited,
-    new Response(built.stdout).text(),
-  ]);
-  if (code !== 0)
-    throw new Error(`Building the showcase failed (exit code ${code})`);
-  return buildOutput.parse(JSON.parse(output));
-}
-
 try {
   fakes = await writeFakes(join(session, "fakes"), realGit);
   // 偽の gh が、見本のリポジトリを候補に答え、設定のファイルの確かめが通るよう、origin を置く。
@@ -198,7 +177,7 @@ try {
     generation += 1;
     const previous = showcaseRoot;
     showcaseRoot = join(session, `showcase-${generation}`);
-    const showcase = await buildInChild(showcaseRoot);
+    const showcase = await buildShowcaseInChild(showcaseRoot, REPO_ROOT);
     // 作っている間に止められたときは、サーバーを起こさない。後片づけの後に、起こしたサーバーが残らないため。
     if (cleaning !== undefined) return;
     if (previous !== undefined)
