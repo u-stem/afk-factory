@@ -1,22 +1,21 @@
 /**
  * 見本の画面を、Chrome で見るためのサーバーを起こす道具。`bun preview` で動かす。
  *
- * 見本(`tools/showcase/`)を新しい一時フォルダに作り、開発モードのサーバー(`bun --hot src/server/main.ts`)を、
+ * 見本(`tools/showcase/`)を新しい一時フォルダに作り(子のプロセスで、いつも今のコードで作る)、開発モードのサーバー(`bun --hot src/server/main.ts`)を、
  * 空いているポートで起こす。画面のコードを変えると、HMR で映る。
- * 自動実行は切のまま、パスには中身を持たない偽の gh と claude を置くので、見本の項目に着手しない。
+ * 自動実行は切のまま、パスには作業を始めない偽の gh と claude を置くので、見本の項目に着手しない。
  * `src/` の下でファイルが増えたか減ったときは、`bun dev` と同じく、サーバーを起こし直す。起こし直すたびに、見本を新しい一時フォルダに作り直す。
  * 止めるのは Ctrl-C か SIGTERM。サーバーと一時フォルダを片付けて終わる。
  * 使い方と、見せられないものは docs/development/preview.md にある。
  */
 
-import { existsSync, readdirSync, rmSync, watch } from "node:fs";
+import { existsSync, readdirSync, rmSync } from "node:fs";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { parseArgs } from "node:util";
 
-import { haveFilesChanged } from "@tools/dev/files";
-import { buildShowcase, type Showcase } from "@tools/showcase/showcase";
+import { watchSourceFiles } from "@tools/dev/source-watcher";
 import {
   assertNoOutsideRequests,
   startFakeRegistry,
@@ -25,14 +24,12 @@ import {
 import { type Fakes, writeFakes } from "@tools/ui-check/fakes";
 import { createOrigins } from "@tools/ui-check/origins";
 import { formatServeReport, parseServeMode } from "@tools/ui-check/serve-mode";
+import { z } from "zod";
 
 import { chooseFreePort, previewEnv } from "./preview-env";
 
 const REPO_ROOT = join(import.meta.dir, "..", "..");
 const SRC_DIR = join(REPO_ROOT, "src");
-
-// 保存の一連の書き込みをひとまとめにするための待ち時間。`bun dev` と同じ。
-const DEBOUNCE_MS = 100;
 
 // サーバーが URL を出すのを待つ時間と、止まるのを待つ時間。
 const START_TIMEOUT_MS = 60_000;
@@ -164,15 +161,25 @@ async function startServer(
   return { url, process: spawned };
 }
 
-async function scanFiles(): Promise<Set<string>> {
-  const files = new Set<string>();
-  for await (const path of new Bun.Glob("**/*").scan({
-    cwd: SRC_DIR,
-    onlyFiles: true,
-  })) {
-    files.add(path);
-  }
-  return files;
+// 見本を作る道具の出力。開ける画面のパスだけを読む。
+const buildOutput = z.object({
+  paths: z.array(z.object({ template: z.string(), path: z.string() })),
+});
+
+// 見本を、子のプロセスで作る。動かし続けるこのプロセスは `--hot` ではないので、
+// DB の作りが変わった後も、いつも今の保存先のコードで書くためである。
+async function buildInChild(root: string) {
+  const built = Bun.spawn(
+    [process.execPath, join(REPO_ROOT, "tools/showcase/build-cli.ts"), root],
+    { cwd: REPO_ROOT, stdout: "pipe", stderr: "inherit" },
+  );
+  const [code, output] = await Promise.all([
+    built.exited,
+    new Response(built.stdout).text(),
+  ]);
+  if (code !== 0)
+    throw new Error(`Building the showcase failed (exit code ${code})`);
+  return buildOutput.parse(JSON.parse(output));
 }
 
 try {
@@ -187,11 +194,13 @@ try {
   const fakesBin = fakes.bin;
 
   // 見本を作って、サーバーを起こす。URL と、開ける画面のパスを出す。
-  const launch = async (from: number): Promise<Showcase> => {
+  const launch = async (from: number): Promise<void> => {
     generation += 1;
     const previous = showcaseRoot;
     showcaseRoot = join(session, `showcase-${generation}`);
-    const showcase = await buildShowcase(showcaseRoot, new Date());
+    const showcase = await buildInChild(showcaseRoot);
+    // 作っている間に止められたときは、サーバーを起こさない。後片づけの後に、起こしたサーバーが残らないため。
+    if (cleaning !== undefined) return;
     if (previous !== undefined)
       rmSync(previous, { recursive: true, force: true });
     const env = previewEnv(showcaseRoot, fakesBin, process.env, network, port);
@@ -200,39 +209,23 @@ try {
     for (const line of formatServeReport(url, showcase.paths))
       console.log(line);
     console.log(`Ready in ${seconds} s.`);
-    return showcase;
   };
   await launch(startedAt);
 
   // `src/` の下でファイルが増えたか減ったときに、見本とサーバーを作り直す。
-  let knownFiles = await scanFiles();
-  let restarting = false;
-  let pending = false;
-  const restartIfFilesChanged = async (): Promise<void> => {
-    if (restarting) {
-      pending = true;
-      return;
-    }
-    restarting = true;
-    try {
-      do {
-        pending = false;
-        const next = await scanFiles();
-        if (!haveFilesChanged(knownFiles, next)) continue;
-        console.log("[preview] files were added or removed; rebuilding");
-        knownFiles = next;
-        await stopServer();
-        if (cleaning !== undefined) return;
-        await launch(performance.now());
-      } while (pending);
-    } finally {
-      restarting = false;
-    }
-  };
-  let timer: ReturnType<typeof setTimeout> | undefined;
-  watch(SRC_DIR, { recursive: true }, () => {
-    clearTimeout(timer);
-    timer = setTimeout(() => void restartIfFilesChanged(), DEBOUNCE_MS);
+  // 作り直しが失敗したら、片付けて失敗にする。一時フォルダを残さないため。
+  await watchSourceFiles({
+    directory: SRC_DIR,
+    onChange: async () => {
+      console.log("[preview] files were added or removed; rebuilding");
+      await stopServer();
+      if (cleaning !== undefined) return;
+      await launch(performance.now());
+    },
+    onError: (error) => {
+      console.error(error instanceof Error ? error.message : String(error));
+      void cleanup().finally(() => process.exit(1));
+    },
   });
 
   // 外へ出ようとした通信は、止めるときに知らせる。見本の画面を見る間は、失敗にしない。
