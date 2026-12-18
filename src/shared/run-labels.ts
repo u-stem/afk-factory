@@ -358,7 +358,7 @@ export function changeRequestWaitText(wait: ChangeRequestWait): string {
 }
 
 /**
- * 実行の段階を書く。直しの段階では、何回目かを添える(`直し 1/2`)。
+ * 実行の段階を書く。直しの段階では、何回目かを添える(`直し 1/2`)。数える直しの前(整形だけの直しの間)は、回数を添えない(`直し`)。
  *
  * @param phase 今の段階。
  * @param fixCount 直しに入った回数。
@@ -386,6 +386,8 @@ export function phaseText(
         return PHASE_LABELS[phase];
     }
   }
+  // 数える直しの前は、回数がない。整形だけの直しは、数えない。
+  if (fixCount === 0) return PHASE_LABELS.fixing;
   return fixLimit === undefined
     ? `${PHASE_LABELS.fixing} ${fixCount}`
     : `${PHASE_LABELS.fixing} ${fixCount}/${fixLimit}`;

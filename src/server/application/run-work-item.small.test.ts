@@ -72,6 +72,7 @@ import {
   DEFAULT_FACTORY_SETTINGS,
   type FactorySettings,
 } from "@/server/domain/factory-settings";
+import { FIX_LIMITS } from "@/server/domain/fix-limits";
 import type { FlowPattern } from "@/server/domain/flow-pattern";
 import type { GateDocument, GateRedo } from "@/server/domain/gate-document";
 import type { InputRequest } from "@/server/domain/input-request";
@@ -1946,6 +1947,408 @@ describe("createRunWorkItem", () => {
         "bun lint",
         "bun test",
       ]);
+    });
+
+    describe("the budget left for a fix", () => {
+      const LINT_FAILS = { "bun lint": [failedCheck("lint error")] };
+      // 残りが、直しの下限(1.5 USD)にちょうど足りるだけの費用。
+      const JUST_ENOUGH = FIX_LIMITS.minBudgetUsd;
+
+      test("does not start a fix when the budget left is below the minimum", async () => {
+        const world = setUp({
+          settings: { budgetUsd: 10 },
+          outcomes: [completed({ totalCostUsd: 10 - JUST_ENOUGH + 0.1 })],
+          commandResults: LINT_FAILS,
+        });
+
+        await world.start();
+
+        expect(world.requests).toHaveLength(1);
+      });
+
+      test("fails with the kind of the first problem and says why no fix was started", async () => {
+        const world = setUp({
+          settings: { budgetUsd: 10 },
+          outcomes: [completed({ totalCostUsd: 9.4 })],
+          commandResults: LINT_FAILS,
+        });
+
+        await world.start();
+
+        expect([
+          world.latest().failureKind,
+          world.latest().failureDetail,
+        ]).toEqual([
+          "checks_failed",
+          "the fix was not started because only $0.60 of the budget was left (it needs at least $1.50)\n\ncheck lint failed:\nlint error",
+        ]);
+      });
+
+      test("keeps the kind of the first problem when it is not a check", async () => {
+        const world = setUp({
+          settings: { budgetUsd: 10 },
+          outcomes: [completed({ totalCostUsd: 9.4 })],
+          commits: [[UNSIGNED_COMMIT]],
+        });
+
+        await world.start();
+
+        expect(world.latest().failureKind).toBe("missing_trailer");
+      });
+
+      test("counts no fix for the one it did not start", async () => {
+        const world = setUp({
+          settings: { budgetUsd: 10 },
+          outcomes: [completed({ totalCostUsd: 9.4 })],
+          commandResults: LINT_FAILS,
+        });
+
+        await world.start();
+
+        expect(
+          world.updates.flatMap((changes) => changes.fixCount ?? []),
+        ).toEqual([]);
+      });
+
+      test("writes no fixing phase for the one it did not start", async () => {
+        const world = setUp({
+          settings: { budgetUsd: 10 },
+          outcomes: [completed({ totalCostUsd: 9.4 })],
+          commandResults: LINT_FAILS,
+        });
+
+        await world.start();
+
+        expect(
+          world.updates.flatMap((changes) => changes.phase ?? []),
+        ).not.toContain("fixing");
+      });
+
+      test("starts a fix when the budget left is exactly the minimum", async () => {
+        const world = setUp({
+          settings: { budgetUsd: 10 },
+          outcomes: [completed({ totalCostUsd: 10 - JUST_ENOUGH })],
+          commandResults: { "bun lint": [failedCheck("lint error"), PASSED] },
+        });
+
+        await world.start();
+
+        expect(world.latest().fixCount).toBe(1);
+      });
+
+      test("keeps the budget_exceeded failure when nothing is left", async () => {
+        const world = setUp({
+          settings: { budgetUsd: 10 },
+          outcomes: [completed({ totalCostUsd: 10 })],
+          commandResults: LINT_FAILS,
+        });
+
+        await world.start();
+
+        expect(world.latest().failureKind).toBe("budget_exceeded");
+      });
+
+      test("keeps the problems in the detail when nothing is left", async () => {
+        const world = setUp({
+          settings: { budgetUsd: 10 },
+          outcomes: [completed({ totalCostUsd: 10 })],
+          commandResults: LINT_FAILS,
+        });
+
+        await world.start();
+
+        expect(world.latest().failureDetail).toBe(
+          "used up the budget of $10\n\ncheck lint failed:\nlint error",
+        );
+      });
+
+      test("does not record the failed check for a failure of the budget", async () => {
+        const world = setUp({
+          settings: { budgetUsd: 10 },
+          outcomes: [completed({ totalCostUsd: 10 })],
+          commandResults: LINT_FAILS,
+        });
+
+        await world.start();
+
+        expect(world.latest().failedCheck).toBeNull();
+      });
+
+      describe("for the format failure only", () => {
+        const FORMAT_ONLY = {
+          config: {
+            ...CONFIG,
+            checks: [
+              { name: "format", run: "bun fmt --check", kind: "format" },
+              ...CONFIG.checks,
+            ],
+          } satisfies RepoConfig,
+          commandResults: { "bun fmt --check": [failedCheck("not formatted")] },
+        } as const;
+
+        test("starts a fix that is not counted when only the reserve is left", async () => {
+          const world = setUp({
+            ...FORMAT_ONLY,
+            settings: { budgetUsd: 10 },
+            outcomes: [completed({ totalCostUsd: 9.4 })],
+            commandResults: { "bun fmt --check": [failedCheck("x"), PASSED] },
+          });
+
+          await world.start();
+
+          expect(world.latest().result).toBe("succeeded");
+        });
+
+        test("does not start a fix that is not counted when the reserve is not left", async () => {
+          const world = setUp({
+            ...FORMAT_ONLY,
+            settings: { budgetUsd: 10 },
+            outcomes: [completed({ totalCostUsd: 9.6 })],
+          });
+
+          await world.start();
+
+          expect(world.latest().failureDetail).toBe(
+            "the fix was not started because only $0.40 of the budget was left (it needs at least $0.50)\n\ncheck format failed:\nnot formatted",
+          );
+        });
+
+        test("asks for the minimum of a counted fix once the free rounds are used", async () => {
+          const world = setUp({
+            ...FORMAT_ONLY,
+            settings: { budgetUsd: 10 },
+            // 数えない2回は通る。3回目は数える直しなので、残り1.1 USD では足りない。
+            outcomes: [
+              completed({ totalCostUsd: 1 }),
+              completed({ totalCostUsd: 2 }),
+              completed({ totalCostUsd: 8.9 }),
+            ],
+          });
+
+          await world.start();
+
+          expect([
+            world.latest().failureDetail?.split("\n")[0],
+            world.requests.length,
+          ]).toEqual([
+            "the fix was not started because only $1.10 of the budget was left (it needs at least $1.50)",
+            3,
+          ]);
+        });
+      });
+
+      test("checks the budget again before each fix", async () => {
+        const world = setUp({
+          settings: { budgetUsd: 10 },
+          outcomes: [
+            completed({ totalCostUsd: 1 }),
+            completed({ totalCostUsd: 9 }),
+          ],
+          commandResults: LINT_FAILS,
+        });
+
+        await world.start();
+
+        expect([world.latest().fixCount, world.requests.length]).toEqual([
+          1, 2,
+        ]);
+      });
+    });
+
+    describe("a format check", () => {
+      const FORMAT_CHECK = {
+        name: "format",
+        run: "bun fmt --check",
+        kind: "format",
+      } as const;
+      const WITH_FORMAT: RepoConfig = {
+        ...CONFIG,
+        checks: [FORMAT_CHECK, ...CONFIG.checks],
+      };
+      const formatFailed = failedCheck("not formatted");
+
+      test("keeps running the checks after it fails", async () => {
+        const world = setUp({
+          config: WITH_FORMAT,
+          commandResults: {
+            "bun fmt --check": [formatFailed],
+            "bun lint": [failedCheck("lint error")],
+          },
+        });
+
+        await world.start();
+
+        expect(world.commands.slice(0, 3)).toEqual([
+          "bun install",
+          "bun fmt --check",
+          "bun lint",
+        ]);
+      });
+
+      test("stops the checks at the first failure after it", async () => {
+        const world = setUp({
+          config: WITH_FORMAT,
+          commandResults: {
+            "bun fmt --check": [formatFailed],
+            "bun lint": [failedCheck("lint error")],
+          },
+        });
+
+        await world.start();
+
+        expect(world.commands.slice(0, 3).includes("bun test")).toBe(false);
+      });
+
+      test("asks for the fix of the format failure together with the next failure", async () => {
+        const world = setUp({
+          config: WITH_FORMAT,
+          commandResults: {
+            "bun fmt --check": [formatFailed, PASSED],
+            "bun lint": [failedCheck("lint error"), PASSED],
+          },
+        });
+
+        await world.start();
+
+        expect(world.requests[1]?.prompt).toBe(
+          fixPrompt(
+            [
+              { check: { name: "format", output: "not formatted" } },
+              { check: { name: "lint", output: "lint error" } },
+            ],
+            () => NONCE,
+          ),
+        );
+      });
+
+      test("records the next failure, not the format failure, as the failed check", async () => {
+        const world = setUp({
+          config: WITH_FORMAT,
+          commandResults: {
+            "bun fmt --check": [formatFailed, PASSED],
+            "bun lint": [failedCheck("lint error"), PASSED],
+          },
+        });
+
+        await world.start();
+
+        expect(failedCheckWrites(world)).toEqual(["lint", null]);
+      });
+
+      test("records the format check when nothing else fails", async () => {
+        const world = setUp({
+          config: WITH_FORMAT,
+          commandResults: { "bun fmt --check": [formatFailed, PASSED] },
+        });
+
+        await world.start();
+
+        expect(failedCheckWrites(world)).toEqual(["format", null]);
+      });
+
+      test("does not count a fix that is for the format failure only", async () => {
+        const world = setUp({
+          config: WITH_FORMAT,
+          commandResults: { "bun fmt --check": [formatFailed, PASSED] },
+        });
+
+        await world.start();
+
+        expect(world.latest()).toMatchObject({
+          fixCount: 0,
+          result: "succeeded",
+        });
+      });
+
+      test("enters the fixing phase for a fix that is not counted", async () => {
+        const world = setUp({
+          config: WITH_FORMAT,
+          commandResults: { "bun fmt --check": [formatFailed, PASSED] },
+        });
+
+        await world.start();
+
+        expect(world.updates.flatMap((changes) => changes.phase ?? [])).toEqual(
+          [
+            "preparing",
+            "implementing",
+            "verifying",
+            "fixing",
+            "verifying",
+            "publishing",
+          ],
+        );
+      });
+
+      test("counts a fix for the format failure and another failure", async () => {
+        const world = setUp({
+          config: WITH_FORMAT,
+          commandResults: {
+            "bun fmt --check": [formatFailed, PASSED],
+            "bun lint": [failedCheck("lint error"), PASSED],
+          },
+        });
+
+        await world.start();
+
+        expect(world.latest().fixCount).toBe(1);
+      });
+
+      test("counts a fix for the format failure and another kind of problem", async () => {
+        const world = setUp({
+          config: WITH_FORMAT,
+          clean: [false, true],
+          commandResults: { "bun fmt --check": [formatFailed, PASSED] },
+        });
+
+        await world.start();
+
+        expect(world.latest().fixCount).toBe(1);
+      });
+
+      test("stops counting for free after the bound, and fails when the limit is used up", async () => {
+        const world = setUp({
+          config: WITH_FORMAT,
+          commandResults: { "bun fmt --check": [formatFailed] },
+        });
+
+        await world.start();
+
+        expect([
+          world.latest().failureKind,
+          world.latest().fixCount,
+          world.requests.length,
+        ]).toEqual([
+          "checks_failed",
+          MAX_FIXES,
+          1 + FIX_LIMITS.formatRounds + MAX_FIXES,
+        ]);
+      });
+
+      test("still gives a resumed run at the fix limit a fix for the format failure only", async () => {
+        const world = setUp({
+          run: { ...RESUMED, phase: "fixing", fixCount: MAX_FIXES },
+          config: WITH_FORMAT,
+          commandResults: { "bun fmt --check": [formatFailed, PASSED] },
+        });
+
+        await world.start();
+
+        expect(world.latest().result).toBe("succeeded");
+      });
+
+      test("fails with the detail of the format failure when it keeps failing", async () => {
+        const world = setUp({
+          config: WITH_FORMAT,
+          commandResults: { "bun fmt --check": [formatFailed] },
+        });
+
+        await world.start();
+
+        expect(world.latest().failureDetail).toBe(
+          "check format failed:\nnot formatted",
+        );
+      });
     });
 
     test("resumes the same session with the tail of the failing output", async () => {

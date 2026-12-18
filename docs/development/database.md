@@ -248,7 +248,7 @@
 | `branch`               | text    | 実行が使ったブランチ。NOT NULL。複製と origin で空いている名前を選ぶ                                                          |
 | `start_sha`            | text    | 作業を始める前のコミット。NULL ならまだ決まっていない                                                                         |
 | `phase`                | text    | 今の段階。NOT NULL                                                                                                            |
-| `fix_count`            | integer | 検証の失敗を直した回数。NOT NULL                                                                                              |
+| `fix_count`            | integer | 検証の失敗を直した回数。整形だけの直しは数えない。NOT NULL                                                                    |
 | `result`               | text    | 結果。NOT NULL。動いている間は `running`                                                                                      |
 | `failure_kind`         | text    | 失敗した理由の種類。NULL なら失敗していない                                                                                   |
 | `failure_detail`       | text    | 失敗の詳細。成功した実行では、PR を作った後に起きたことの注記。NULL ならない                                                  |

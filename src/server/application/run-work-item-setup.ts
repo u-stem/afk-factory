@@ -62,14 +62,14 @@ export type SetupFindings = {
  * @param context 準備を終えた、初期設定の実行。
  * @param head 検証する HEAD のコミット。
  * @param clean 流す前に、作業ツリーがきれいだったか。
- * @param runChecks 設定の `checks` を流す。落ちた最初の検証を、問題にして返す。
+ * @param runChecks 設定の `checks` を流す。落ちた検証を、問題にして返す。
  * @returns 見つけた問題と、検証に使った設定。
  */
 export async function findSetupProblems(
   context: RunContext,
   head: string,
   clean: boolean,
-  runChecks: (config: RepoConfig) => Promise<Problem | undefined>,
+  runChecks: (config: RepoConfig) => Promise<readonly Problem[]>,
 ): Promise<SetupFindings> {
   const { deps, run, worktree } = context;
   const problems: Problem[] = [...(await changeProblems(context, head))];
@@ -90,10 +90,9 @@ export async function findSetupProblems(
   for (const check of config.checks) {
     if (isNoOpCheck(check.run)) problems.push(noOpProblem(check));
   }
-  const failed =
-    (await runSetupCommands(context, config.setup)) ??
-    (await runChecks(config));
-  if (failed !== undefined) problems.push(failed);
+  const setupFailed = await runSetupCommands(context, config.setup);
+  if (setupFailed === undefined) problems.push(...(await runChecks(config)));
+  else problems.push(setupFailed);
   if (clean && !(await deps.git.isClean(worktree))) {
     problems.push(await leftoverProblem(context));
   }

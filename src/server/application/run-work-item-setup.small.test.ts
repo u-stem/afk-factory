@@ -1141,6 +1141,57 @@ describe("a setup item", () => {
         expect(world.statuses).toEqual(["in_review"]);
       });
 
+      describe("a format check of the config", () => {
+        const formatted: Options = {
+          heads: [{ text: "own" }],
+          reads: {
+            own: {
+              kind: "present",
+              config: {
+                ...AGENT_CONFIG,
+                checks: [
+                  { name: "agent-format", run: "bun fmt", kind: "format" },
+                  ...AGENT_CONFIG.checks,
+                ],
+              },
+            },
+          },
+        };
+
+        test("keeps running the checks after it fails", async () => {
+          const world = setUp({
+            ...formatted,
+            commandResults: {
+              "bun fmt": [{ ok: false, output: "unformatted" }],
+            },
+          });
+
+          await world.start();
+
+          expect(world.commands.slice(0, 4)).toEqual([
+            "bun install --frozen-lockfile",
+            "bun fmt",
+            "bun lint",
+            "bun test",
+          ]);
+        });
+
+        test("does not count the fix for it", async () => {
+          const world = setUp({
+            ...formatted,
+            commandResults: {
+              "bun fmt": [{ ok: false, output: "unformatted" }, PASSED],
+            },
+          });
+
+          await world.start();
+
+          expect(
+            world.updates.flatMap((changes) => changes.fixCount ?? []),
+          ).toEqual([0]);
+        });
+      });
+
       test("asks for at most the same number of fixes as an ordinary item", async () => {
         const world = setUp({
           commandResults: { "bun test": [{ ok: false, output: "boom" }] },
