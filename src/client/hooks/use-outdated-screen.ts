@@ -109,7 +109,8 @@ export function useOutdatedScreen(
   if (tracked.baseline !== baseline) setBaseline(tracked.baseline);
   const outdated = tracked.outdated || assetsStale;
   // 知らせを人が閉じた版。同じ版では、出し直さない。
-  const versionKey = `${commit ?? ""}|${assetsStale ? "assets" : ""}`;
+  // 古いと決めた信号の組み合わせは、鍵に入れない。後から信号が加わっても、サーバーは同じ版のままだからである。
+  const versionKey = commit ?? "";
   const dismissedFor = useRef<string | null>(null);
   const readActivity = useScreenActivity();
 
@@ -144,12 +145,16 @@ export function useOutdatedScreen(
         current = undefined;
       }
     };
+    // 読み込み直すと決めた後は、見直さない。ページが替わるまでの間に、知らせを出さないため。
+    let reloading = false;
     const review = () => {
+      if (reloading) return;
       const activity = readActivity();
       if (
         reloadPlan({ outdated, ...activity }) === "reload" &&
         reloadWithinGuard(tabStorage(), Date.now(), reload)
       ) {
+        reloading = true;
         return;
       }
       handle(activity.overlayOpen ? "overlay" : "free");
