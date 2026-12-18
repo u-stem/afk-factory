@@ -23,6 +23,7 @@ import {
   useRef,
 } from "react";
 
+import { BrandLabel } from "@/client/components/brand-label";
 import { LogoMark } from "@/client/components/logo-mark";
 import { ProductMark } from "@/client/components/product-mark";
 import { Shortcut } from "@/client/components/shortcut";
@@ -32,7 +33,6 @@ import {
 } from "@/client/components/sidebar-buttons";
 import { SidebarLabel } from "@/client/components/sidebar-label";
 import { SidebarTooltip } from "@/client/components/sidebar-tooltip";
-import { SidebarVersion } from "@/client/components/sidebar-version";
 import { ThemeToggle } from "@/client/components/theme-toggle";
 import {
   Sidebar,
@@ -164,11 +164,8 @@ function LogoTile({ invisible = false }: { invisible?: boolean }) {
  * リンクを外さないのは、アプリの名前を、ほかの項目の文字と同じ動きで消すため。
  * そのときリンクのロゴは見えなくし、ロゴを1つだけにする。「開く」のアイコンに替えたときに、下のロゴが透けないようにするため。
  *
- * 動いているサーバーの版(`serverVersion`)は、アプリの名前の下に1行で添える。
- * 版はリンクの外に置く。リンクの名前に入らず、字を選べるようにするため。
- * 版があるときは、名前の下に版の1行(1rem)の余白を空け、名前と版を合わせた高さを、ロゴの縦の中央に置く。
- * 版がないとき(読めていないときも)は、余白を空けず、名前だけをロゴの縦の中央に置く。
- * あとから版が分かったときは、名前が余白の分だけ滑って上がり、飛ばない。
+ * 動いているサーバーの版(`serverVersion`)は、アプリの名前の下の1行として、リンクの中身に入れる(`BrandLabel`)。
+ * 行のどこを押してもホームへ移り、畳むときは名前と一緒に消える。
  *
  * @param serverVersion 版の文字(`serverVersionText`)。出すものがなければ null。
  */
@@ -226,18 +223,10 @@ function Brand({ serverVersion }: { serverVersion: string | null }) {
           >
             <LogoTile invisible={collapsed} />
             <SidebarLabel>
-              <span
-                className={cn(
-                  "block font-semibold tracking-tight transition-[margin] duration-200 ease-out motion-reduce:transition-none",
-                  serverVersion !== null && "mb-4",
-                )}
-              >
-                AFK Factory
-              </span>
+              <BrandLabel serverVersion={serverVersion} />
             </SidebarLabel>
           </MotionLink>
         </SidebarMenuButton>
-        <SidebarVersion text={serverVersion} hidden={collapsed} />
         <SidebarLogoButton ref={logoButton}>
           <LogoTile />
         </SidebarLogoButton>
