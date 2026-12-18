@@ -711,6 +711,7 @@ async function openSession(
     review: prepared.review,
     record: extensions.record,
     usage: prepared.usage,
+    lastMessage: flow.lastMessage,
     ...createAgentSessions(deps, {
       runId: run.id,
       usage: prepared.usage,

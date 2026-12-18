@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test";
 
+import { PR_BODY_LIMIT } from "@/server/domain/pr-body";
 import { SETUP_PR_LIMITS } from "@/server/domain/setup-pr";
 import { satisfiesJsonSchema } from "@/server/infrastructure/agent-json-schema.test-support";
 import {
@@ -169,7 +170,7 @@ describe("SETUP_PR_TEXT_FORMAT.jsonSchema", () => {
     expect([
       schema.properties.title.maxLength,
       schema.properties.body.maxLength,
-    ]).toEqual([SETUP_PR_LIMITS.title, SETUP_PR_LIMITS.body]);
+    ]).toEqual([SETUP_PR_LIMITS.title, PR_BODY_LIMIT]);
   });
 
   test("tells the agent the limits of the points", () => {

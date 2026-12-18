@@ -4,6 +4,7 @@ import type {
   PrTextFormat,
   SetupPrTextFormat,
 } from "@/server/application/ports/pr-text";
+import { PR_BODY_LIMIT } from "@/server/domain/pr-body";
 import { SETUP_PR_LIMITS } from "@/server/domain/setup-pr";
 import { toAgentJsonSchema } from "@/server/infrastructure/agent-json-schema";
 
@@ -31,10 +32,10 @@ export const PR_TEXT_FORMAT: PrTextFormat = {
 };
 
 // 初期設定の項目の PR の文の、頼む形。`--json-schema` は、この形から作る。
-// 長さの上限(`SETUP_PR_LIMITS`)は、頼む形に書く。上限を超えた答えは、決まった形でないものとして扱う。PR の本文が、GitHub の上限を超えないようにするため。
+// 長さの上限(`SETUP_PR_LIMITS`と、本文の`PR_BODY_LIMIT`)は、頼む形に書く。上限を超えた答えは、決まった形でないものとして扱う。PR の本文が、GitHub の上限を超えないようにするため。
 const setupPrTextAsked = z.object({
   title: z.string().max(SETUP_PR_LIMITS.title),
-  body: z.string().max(SETUP_PR_LIMITS.body),
+  body: z.string().max(PR_BODY_LIMIT),
   reviewPoints: z
     .array(z.string().max(SETUP_PR_LIMITS.point))
     .max(SETUP_PR_LIMITS.reviewPoints),

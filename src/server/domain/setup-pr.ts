@@ -7,11 +7,10 @@ import { proseText } from "@/server/domain/markdown-prose";
  *
  * GitHub の本文は65,536字までである。ファクトリーの節(最大でも約3万字)と、本文と、ファクトリーの記録が、合わせて入るように決める。
  * 上限を超えて返したときは、決まった形で返さなかったものとして扱う(`src/server/infrastructure/agent/pr-text.ts`)。
- * 本文だけは、決まった形で返さなかったときの代わりの本文も、この長さに切る(`limitBody`)。
+ * 本文の長さの上限は、実装の PR と共通なので、ここに持たない(`PR_BODY_LIMIT`)。
  */
 export const SETUP_PR_LIMITS = {
   title: 256,
-  body: 16_000,
   reviewPoints: 10,
   point: 300,
   excluded: 15,
@@ -32,20 +31,6 @@ export const PR_NOTE_GUIDANCE = [
   "本文は、足したものと、流した検証の結果を、短く書きます。",
   "`reviewPoints` と `excluded` に書いたことは、本文で繰り返しません。",
 ] as const;
-
-const BODY_CUT_NOTE = "（本文が長いため、ここで省略しました）";
-
-/**
- * 本文を、`SETUP_PR_LIMITS.body` の長さに切る。切ったときは、末尾に、省略したと書く。
- *
- * @param body エージェントが書いた本文。
- * @returns 上限以内なら、そのまま。超えれば、上限まで切り、省略の注記を足したもの。
- */
-export function limitBody(body: string): string {
-  return body.length <= SETUP_PR_LIMITS.body
-    ? body
-    : `${body.slice(0, SETUP_PR_LIMITS.body)}\n\n${BODY_CUT_NOTE}`;
-}
 
 /**
  * 初期設定の PR の本文に、いつも足す決まった文。短い前置きと、1文ずつの箇条書きである。
@@ -73,6 +58,9 @@ export function setupPrNotice(addedClaudeMd: boolean): string {
 
 // エージェントが、決まった形で返さなかったときの、2つの節に入れる文。
 const NOT_REPORTED = "エージェントは決まった形で返しませんでした";
+// PR の文を書く段が、実行の上限に達して、エージェントに書かせられなかったときの、同じ2つの節に入れる文。
+const NOT_ASKED_AT_LIMIT =
+  "PR の文を書く段が実行の上限に達したため、エージェントは書いていません";
 
 /** エージェントが挙げた、人に判断してほしい点と、入れなかったコマンド。 */
 type SetupPrNotes = {
@@ -96,20 +84,23 @@ type SetupPrNotes = {
  * @param notes エージェントが決まった形で返した値。返さなかったときは undefined。
  * @param ci CI の節(`ciSection`)。
  * @param addedClaudeMd この PR が `CLAUDE.md` を足したか。足したときだけ、決まった文が、それを伝える。
+ * @param limitReached PR の文を書く段が、上限に達したか。`notes` がないとき、2つの節に、決まった形で返さなかったとは書かず、上限に達したと書く。
  * @returns 本文の後に足す、空の行でつないだ文。
  */
 export function setupPrSections(
   notes: SetupPrNotes | undefined,
   ci: string,
   addedClaudeMd: boolean,
+  limitReached = false,
 ): string {
+  const missing = limitReached ? NOT_ASKED_AT_LIMIT : NOT_REPORTED;
   const points =
     notes === undefined
-      ? [NOT_REPORTED]
+      ? [missing]
       : notes.reviewPoints.map(proseText).filter((point) => point !== "");
   const excluded =
     notes === undefined
-      ? [NOT_REPORTED]
+      ? [missing]
       : notes.excluded
           .filter((command) => command.run.trim() !== "")
           .map(
@@ -136,6 +127,7 @@ export function setupPrSections(
  * @param body エージェントが書いた本文。
  * @param ci CI の節(`ciSection`)。
  * @param addedClaudeMd この PR が `CLAUDE.md` を足したか。
+ * @param limitReached PR の文を書く段が、上限に達したか(`setupPrSections`)。
  * @returns PR の本文。この後に、ファクトリーの記録が足される。
  */
 export function setupPrBody(
@@ -143,8 +135,13 @@ export function setupPrBody(
   body: string,
   ci: string,
   addedClaudeMd: boolean,
+  limitReached = false,
 ): string {
-  return [setupPrSections(notes, ci, addedClaudeMd), "---", body].join("\n\n");
+  return [
+    setupPrSections(notes, ci, addedClaudeMd, limitReached),
+    "---",
+    body,
+  ].join("\n\n");
 }
 
 function reasonText(reason: string): string {

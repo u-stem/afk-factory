@@ -7,6 +7,10 @@ import type {
 import type { CommandRunner } from "@/server/application/ports/command-runner";
 import type { GitWorkspace } from "@/server/application/ports/git-workspace";
 import type { GithubAnswer } from "@/server/application/ports/github-repositories";
+import type {
+  LeakScanResult,
+  LeakTextInput,
+} from "@/server/application/ports/leak-scanner";
 import type { SetupPrText } from "@/server/application/ports/pr-text";
 import type {
   RepoConfig,
@@ -38,6 +42,7 @@ import {
   DEFAULT_FACTORY_SETTINGS,
   type FactorySettings,
 } from "@/server/domain/factory-settings";
+import type { PrTextLeakFinding } from "@/server/domain/leak-findings";
 import type { FailureKind } from "@/server/domain/run";
 import { setupPrNotice } from "@/server/domain/setup-pr";
 import type { WorkItem } from "@/server/domain/work-item";
@@ -239,6 +244,8 @@ type Options = {
   ci?: GithubAnswer<CiSettings>;
   /** ファクトリーの設定。省くと、`DEFAULT_FACTORY_SETTINGS`。 */
   settings?: FactorySettings;
+  /** PR の文の走査の結果。省くと、見つからない。 */
+  textScan?: (input: LeakTextInput) => LeakScanResult<PrTextLeakFinding>;
 };
 
 // 偽の ports で初期設定の流れを組み立て、呼び出しと書き込みを記録する。
@@ -248,6 +255,7 @@ function setUp(options: Options = {}) {
   const requests: AgentRequest[] = [];
   const commands: string[] = [];
   const created: { title: string; body: string; base: string }[] = [];
+  const pushes: string[] = [];
   const statuses: string[] = [];
   const failures: { reason: string; run: RunChanges | undefined }[] = [];
   const readPaths: string[] = [];
@@ -414,7 +422,10 @@ function setUp(options: Options = {}) {
       },
     },
     pullRequests: {
-      push: async () => ({ ok: true, detail: "" }),
+      push: async (input) => {
+        pushes.push(input.sha);
+        return { ok: true, detail: "" };
+      },
       create: async (input) => {
         created.push(input);
         return {
@@ -441,7 +452,7 @@ function setUp(options: Options = {}) {
     },
     leaks: {
       scan: async () => ({ kind: "clean" }),
-      scanText: async () => ({ kind: "clean" }),
+      scanText: async (input) => options.textScan?.(input) ?? { kind: "clean" },
     },
     packageRegistry: { lookup: async () => ({ kind: "missing" }) },
     parseToml: (text: string): unknown => Bun.TOML.parse(text),
@@ -566,6 +577,7 @@ function setUp(options: Options = {}) {
     requests,
     commands,
     created,
+    pushes,
     statuses,
     failures,
     readPaths,
@@ -1793,6 +1805,160 @@ describe("a setup item", () => {
       expect(world.created[0]?.body).toContain(
         `${"x".repeat(16_000)}\n\n（本文が長いため、ここで省略しました）`,
       );
+    });
+
+    describe("when the run reaches a limit while the pull request text is written", () => {
+      const stopped = (
+        kind: "budget_exceeded" | "timed_out",
+      ): AgentOutcome => ({
+        kind,
+        sessionId: null,
+        totalCostUsd: null,
+        detail: `the agent stopped: ${kind}`,
+        durationMs: 100,
+        rateLimit: null,
+      });
+
+      test("opens the pull request with the title of the item", async () => {
+        const world = setUp({
+          outcomes: [completed(), stopped("budget_exceeded")],
+        });
+
+        await world.start();
+
+        expect(world.created[0]?.title).toBe("Set up the repository");
+      });
+
+      test("puts the last message of the agent after the rule, below the note", async () => {
+        const world = setUp({ outcomes: [completed(), stopped("timed_out")] });
+
+        await world.start();
+
+        expect(world.created[0]?.body).toContain(
+          "\n\n---\n\n> この題と本文は、PR の文を書く段が時間の上限に達したため、ファクトリーが代わりに置いた文です。\n> 題は作業項目の題で、本文は作業の最後の文です。\n\nWrote the config.",
+        );
+      });
+
+      test("tells in the sections that the limit was reached, not that the form was not returned", async () => {
+        const world = setUp({
+          outcomes: [completed(), stopped("budget_exceeded")],
+        });
+
+        await world.start();
+
+        expect(world.created[0]?.body).toContain(
+          "#### 判断が要る点\n\n- PR の文を書く段が実行の上限に達したため、エージェントは書いていません\n\n#### 入れなかったコマンド\n\n- PR の文を書く段が実行の上限に達したため、エージェントは書いていません",
+        );
+      });
+
+      test("does not say that the form was not returned", async () => {
+        const world = setUp({
+          outcomes: [completed(), stopped("budget_exceeded")],
+        });
+
+        await world.start();
+
+        expect(world.created[0]?.body).not.toContain(
+          "決まった形で返しませんでした",
+        );
+      });
+
+      test("does not launch the agent for the text when nothing is left, and opens the pull request", async () => {
+        const world = setUp({
+          settings: { ...DEFAULT_FACTORY_SETTINGS, budgetUsd: 1 },
+        });
+
+        await world.start();
+
+        expect([world.requests.length, world.created[0]?.title]).toEqual([
+          1,
+          "Set up the repository",
+        ]);
+      });
+
+      test("puts the stand-in note in the pull request when nothing is left before the launch", async () => {
+        const world = setUp({
+          settings: { ...DEFAULT_FACTORY_SETTINGS, budgetUsd: 1 },
+        });
+
+        await world.start();
+
+        expect(world.created[0]?.body).toContain(
+          "\n\n---\n\n> この題と本文は、PR の文を書く段が金額の上限に達したため、ファクトリーが代わりに置いた文です。",
+        );
+      });
+
+      test("fails with leak_found when the text without the message is flagged too", async () => {
+        const world = setUp({
+          outcomes: [completed(), stopped("budget_exceeded")],
+          textScan: () => ({
+            kind: "found",
+            findings: [
+              { kind: "pr_text", rule: "github-pat", field: "title", line: 1 },
+            ],
+          }),
+        });
+
+        await world.start();
+
+        expect(world.latest().failureKind).toBe("leak_found");
+      });
+
+      test("does not push when the text without the message is flagged too", async () => {
+        const world = setUp({
+          outcomes: [completed(), stopped("budget_exceeded")],
+          textScan: () => ({
+            kind: "found",
+            findings: [
+              { kind: "pr_text", rule: "github-pat", field: "title", line: 1 },
+            ],
+          }),
+        });
+
+        await world.start();
+
+        expect(world.pushes).toEqual([]);
+      });
+
+      test("leaves the message out of the body when the scan flags the text, and opens the pull request", async () => {
+        const world = setUp({
+          outcomes: [completed(), stopped("budget_exceeded")],
+          textScan: (input) =>
+            input.body.includes("Wrote the config.")
+              ? {
+                  kind: "found",
+                  findings: [
+                    {
+                      kind: "pr_text",
+                      rule: "github-pat",
+                      field: "body",
+                      line: 9,
+                    },
+                  ],
+                }
+              : { kind: "clean" },
+        });
+
+        await world.start();
+
+        expect(world.created[0]?.body).toContain(
+          "> 題は作業項目の題です。作業の最後の文は、秘密の値の走査に引っかかったため、省きました。",
+        );
+      });
+
+      test("keeps the run succeeded and keeps the limit in the failure detail", async () => {
+        const world = setUp({
+          outcomes: [completed(), stopped("budget_exceeded")],
+        });
+
+        await world.start();
+
+        expect(world.updates.at(-1)).toMatchObject({
+          result: "succeeded",
+          failureDetail:
+            "the pull request text was not written because the run used up the budget",
+        });
+      });
     });
 
     test("tells that the agent did not report the points in the form", async () => {

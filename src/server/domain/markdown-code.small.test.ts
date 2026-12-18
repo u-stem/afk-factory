@@ -1,6 +1,13 @@
 import { describe, expect, test } from "bun:test";
 
-import { codeSpan, safeSpan } from "@/server/domain/markdown-code";
+import { micromark } from "micromark";
+import { gfm, gfmHtml } from "micromark-extension-gfm";
+
+import {
+  closeCodeFence,
+  codeSpan,
+  safeSpan,
+} from "@/server/domain/markdown-code";
 
 describe("codeSpan", () => {
   test.each([
@@ -43,5 +50,99 @@ describe("safeSpan", () => {
 
   test("does not cut a text when there is no limit", () => {
     expect(safeSpan("a".repeat(500), "hidden")).toBe(`\`${"a".repeat(500)}\``);
+  });
+});
+
+describe("closeCodeFence", () => {
+  test.each([
+    ["a closed fence", "a\n```\ncode\n```\nb"],
+    ["no fence", "plain text"],
+    ["an inline run of three backticks", "use ```x``` here"],
+    ["an inline code span at the start of a line", "```x``` here"],
+    ["a longer fence that holds a shorter one", "````\n```\n````"],
+    ["a closing fence that is longer", "```\ncode\n`````"],
+  ])("keeps %s as it is", (_case, text) => {
+    expect(closeCodeFence(text)).toBe(text);
+  });
+
+  test.each([
+    ["backticks", "a\n```ts\ncode", "a\n```ts\ncode\n```"],
+    ["tildes", "~~~\ncode", "~~~\ncode\n~~~"],
+    ["a long fence", "````\n```\ncode", "````\n```\ncode\n````"],
+    ["a fence of another kind inside", "```\n~~~\ncode", "```\n~~~\ncode\n```"],
+    ["an indented fence", "  ```\n  code", "  ```\n  code\n  ```"],
+    [
+      "a fence in a list item, with the indent of the item",
+      "- item\n  ```sh\n  cmd",
+      "- item\n  ```sh\n  cmd\n  ```",
+    ],
+    [
+      "a fence in an ordered list item",
+      "1. item\n   ```sh\n   cmd",
+      "1. item\n   ```sh\n   cmd\n   ```",
+    ],
+  ])("closes %s that is left open", (_case, text, expected) => {
+    expect(closeCodeFence(text)).toBe(expected);
+  });
+
+  test.each([
+    ["a fence in a block quote", "> ```sh\n> cmd"],
+    ["a fence in a nested list item", "- a\n  - b\n    ```sh\n    cmd"],
+    [
+      "a fence that the end of a list item already closed",
+      "- item\n  ```sh\n  cmd\n\nparagraph",
+    ],
+  ])(
+    "leaves %s as it is, because it cannot be closed in the same place",
+    (_case, text) => {
+      expect(closeCodeFence(text)).toBe(text);
+    },
+  );
+
+  test("does not close the fence with a line that has text after the marker", () => {
+    expect(closeCodeFence("```\ncode\n``` text")).toBe(
+      "```\ncode\n``` text\n```",
+    );
+  });
+
+  test("does not read a line that is indented by four spaces as a fence", () => {
+    expect(closeCodeFence("    ```\ncode")).toBe("    ```\ncode");
+  });
+
+  test("starts the closing fence on a new line when the text ends with a line break", () => {
+    expect(closeCodeFence("```\ncode\n")).toBe("```\ncode\n```");
+  });
+});
+
+describe("closeCodeFence rendered like GitHub", () => {
+  const RECORD = "<details>\n\n<summary>record</summary>\n\nbody\n\n</details>";
+  const render = (body: string) =>
+    micromark(`${closeCodeFence(body)}\n\n${RECORD}`, {
+      extensions: [gfm()],
+      htmlExtensions: [gfmHtml()],
+      allowDangerousHtml: true,
+    });
+
+  // 記録の折りたたみが、コードの中に描かれると、タグが文字として出る。
+  test.each([
+    ["a fence at the top level", "```sh\ncmd"],
+    ["an indented fence at the top level", "   ```sh\n   cmd"],
+    ["a tilde fence", "~~~sh\ncmd"],
+    ["a fence in a list item", "- item\n  ```sh\n  cmd"],
+    ["a fence in an ordered list item", "1. item\n   ```sh\n   cmd"],
+    ["a fence in a nested list item", "- a\n  - b\n    ```sh\n    cmd"],
+    ["a fence in a block quote", "> ```sh\n> cmd"],
+    [
+      "a fence that the end of a list item already closed",
+      "- item\n  ```sh\n  cmd\n\nparagraph",
+    ],
+  ])("draws the record outside of the code after %s", (_case, body) => {
+    expect(render(body)).not.toContain("&lt;details&gt;");
+  });
+
+  test("draws the record as a folding block after a fence in a list item", () => {
+    expect(render("- item\n  ```sh\n  cmd")).toContain(
+      "<details>\n<summary>record</summary>",
+    );
   });
 });

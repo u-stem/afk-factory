@@ -37,7 +37,7 @@ export type RunFlow = {
   readonly workspace: { current: Workspace };
   /**
    * エージェントが最後に書いた文。`work` の起動が完了したときだけ書く(`answer` の文は書かない)。
-   * 入力待ちの止まりに残す。一度も完了していなければ null。時間切れと金額切れの起動は、文を持たない。
+   * 入力待ちの止まりに残し、PR の文を書く段が上限に達したときの本文にも使う(`RunContext.lastMessage`)。一度も完了していなければ null。時間切れと金額切れの起動は、文を持たない。
    */
   readonly lastMessage: { current: string | null };
 };

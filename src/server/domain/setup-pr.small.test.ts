@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 
+import { limitBody, PR_BODY_LIMIT } from "@/server/domain/pr-body";
 import {
-  limitBody,
   SETUP_PR_LIMITS,
   setupPrBody,
   setupPrNotice,
@@ -76,6 +76,34 @@ describe("setupPrSections", () => {
       "#### CI",
       "CI の節",
     ]);
+  });
+
+  test("tells that the agent did not return the form when there are no notes", () => {
+    expect(
+      setupPrSections(undefined, CI, true).split("\n\n").slice(1, 5),
+    ).toEqual([
+      "#### 判断が要る点",
+      "- エージェントは決まった形で返しませんでした",
+      "#### 入れなかったコマンド",
+      "- エージェントは決まった形で返しませんでした",
+    ]);
+  });
+
+  test("tells that the limit was reached, not that the form was not returned, when there are no notes", () => {
+    expect(
+      setupPrSections(undefined, CI, true, true).split("\n\n").slice(1, 5),
+    ).toEqual([
+      "#### 判断が要る点",
+      "- PR の文を書く段が実行の上限に達したため、エージェントは書いていません",
+      "#### 入れなかったコマンド",
+      "- PR の文を書く段が実行の上限に達したため、エージェントは書いていません",
+    ]);
+  });
+
+  test("passes the limit to the sections of the body", () => {
+    expect(setupPrBody(undefined, "text", CI, true, true)).toContain(
+      "実行の上限に達したため",
+    );
   });
 
   test("puts the CI section after the left out commands", () => {
@@ -235,20 +263,6 @@ describe("setupPrBody", () => {
   });
 });
 
-describe("limitBody", () => {
-  test("keeps a body within the limit", () => {
-    expect(limitBody("a".repeat(SETUP_PR_LIMITS.body))).toBe(
-      "a".repeat(SETUP_PR_LIMITS.body),
-    );
-  });
-
-  test("cuts a body over the limit and says so", () => {
-    expect(limitBody("a".repeat(SETUP_PR_LIMITS.body + 1))).toBe(
-      `${"a".repeat(SETUP_PR_LIMITS.body)}\n\n（本文が長いため、ここで省略しました）`,
-    );
-  });
-});
-
 describe("the size of the pull request body", () => {
   // GitHub の本文の上限。
   const GITHUB_LIMIT = 65_536;
@@ -278,7 +292,7 @@ describe("the size of the pull request body", () => {
 
       const body = setupPrBody(
         notes,
-        limitBody("b".repeat(SETUP_PR_LIMITS.body * 2)),
+        limitBody("b".repeat(PR_BODY_LIMIT * 2)),
         CI,
         true,
       );
