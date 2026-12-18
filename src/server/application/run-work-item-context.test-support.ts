@@ -566,6 +566,7 @@ export function fakeContext(
     session: { work: unused, read: unused, answer: unused },
     secondarySession: unused,
     stop: createRunControl().begin("run-1"),
+    lastMessage: { current: null },
     ...rest,
   };
   // 種類は、差し替えた実行と、やり直しの保存先から読む。実行の参照を差し替えるテストが、種類も揃えて渡さずに済むように。

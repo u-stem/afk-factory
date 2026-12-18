@@ -629,6 +629,13 @@ export type RunContext = {
     options?: SecondarySessionOptions,
   ): AgentSession;
   readonly stop: RunStop;
+  /**
+   * 主のセッションの `work` が最後に完了したときの、エージェントの最後の文。
+   *
+   * 一度も完了していなければ null。再開した実行は、再開してから完了した分だけを持つ。
+   * PR の文を書く段が上限に達したとき、本文の代わりに使う(`writePrText`)。
+   */
+  readonly lastMessage: { readonly current: string | null };
 };
 
 export const MS_PER_MINUTE = 60_000;

@@ -2231,6 +2231,8 @@ describe("createRunWorkItem", () => {
         {
           settings: { budgetUsd: 10 },
           outcomes: [completed({ totalCostUsd: 10 })],
+          // 検証が通らないと、直しの起動が、残りのない金額を読んで止まる。通ったときの PR の文は、代わりの文で書く。
+          commandResults: { "bun lint": [failedCheck("lint error")] },
         },
         "budget_exceeded",
       ],
@@ -2732,6 +2734,217 @@ describe("createRunWorkItem", () => {
       ]).toEqual(["Add search", "Implemented the search."]);
     });
 
+    describe("when the run reaches a limit while the pull request text is written", () => {
+      const BUDGET_STOP: Options = {
+        outcomes: [completed(), stopped("budget_exceeded")],
+      };
+      const TIME_STOP: Options = {
+        outcomes: [completed(), stopped("timed_out")],
+      };
+
+      test("opens the pull request with the title of the work item", async () => {
+        const world = setUp(BUDGET_STOP);
+
+        await world.start();
+
+        expect(world.created[0]?.title).toBe("Add search");
+      });
+
+      test("puts the last message of the implementation in the body", async () => {
+        const world = setUp(BUDGET_STOP);
+
+        await world.start();
+
+        expect(world.created[0]?.body).toContain("\n\nImplemented the search.");
+      });
+
+      test("says in the body that the budget was used up", async () => {
+        const world = setUp(BUDGET_STOP);
+
+        await world.start();
+
+        expect(world.created[0]?.body).toStartWith(
+          "> この題と本文は、PR の文を書く段が金額の上限に達したため、ファクトリーが代わりに置いた文です。\n> 題は作業項目の題で、本文は実装したエージェントの最後の文です。\n\n",
+        );
+      });
+
+      test("says in the body that the time limit was used up", async () => {
+        const world = setUp(TIME_STOP);
+
+        await world.start();
+
+        expect(world.created[0]?.body).toContain("時間の上限に達したため");
+      });
+
+      test("still puts the record of the factory after the text", async () => {
+        const world = setUp(BUDGET_STOP);
+
+        await world.start();
+
+        expect(world.created[0]?.body).toContain(
+          "Implemented the search.\n\n<details>\n\n<summary>ファクトリーの記録",
+        );
+      });
+
+      test("keeps the run succeeded with the pull request", async () => {
+        const world = setUp(BUDGET_STOP);
+
+        await world.start();
+
+        expect(world.latest()).toMatchObject({
+          result: "succeeded",
+          prNumber: 7,
+        });
+      });
+
+      test("moves the work item to review instead of waiting for input", async () => {
+        const world = setUp(BUDGET_STOP);
+
+        await world.start();
+
+        expect([world.parks.length, world.statuses]).toEqual([
+          0,
+          [["running", "in_review"]],
+        ]);
+      });
+
+      test("keeps the budget that the run used up in the failure detail", async () => {
+        const world = setUp(BUDGET_STOP);
+
+        await world.start();
+
+        expect(world.latest().failureDetail).toBe(
+          "the pull request text was not written because the run used up the budget",
+        );
+      });
+
+      test("keeps the time limit that the run used up in the failure detail", async () => {
+        const world = setUp(TIME_STOP);
+
+        await world.start();
+
+        expect(world.latest().failureDetail).toBe(
+          "the pull request text was not written because the run used up the time limit",
+        );
+      });
+
+      test("does not launch the agent when the budget is already used up", async () => {
+        const world = setUp({ settings: { budgetUsd: 1 } });
+
+        await world.start();
+
+        expect(world.requests.length).toBe(1);
+      });
+
+      test("opens the pull request when the budget is already used up", async () => {
+        const world = setUp({ settings: { budgetUsd: 1 } });
+
+        await world.start();
+
+        expect(world.created[0]?.title).toBe("Add search");
+      });
+
+      test("scans the text that stands in", async () => {
+        const world = setUp(BUDGET_STOP);
+
+        await world.start();
+
+        expect(world.textScans.map(({ title }) => title)).toEqual([
+          "Add search",
+        ]);
+      });
+
+      test("does not push when the text that stands in has secrets", async () => {
+        const world = setUp({
+          ...BUDGET_STOP,
+          textScan: {
+            kind: "found",
+            findings: [
+              { kind: "pr_text", rule: "github-pat", field: "body", line: 3 },
+            ],
+          },
+        });
+
+        await world.start();
+
+        expect(world.pushes).toEqual([]);
+      });
+
+      test("wraps the closing words of the last message", async () => {
+        const world = setUp({
+          outcomes: [
+            completed({ resultText: "Closes #9 as asked." }),
+            stopped("budget_exceeded"),
+          ],
+        });
+
+        await world.start();
+
+        expect(world.created[0]?.body).toContain("`Closes` #9 as asked.");
+      });
+
+      test("cuts the last message of the implementation when it is long", async () => {
+        const world = setUp({
+          outcomes: [
+            completed({ resultText: "x".repeat(20_000) }),
+            stopped("budget_exceeded"),
+          ],
+        });
+
+        await world.start();
+
+        expect(world.created[0]?.body).toContain(
+          `${"x".repeat(16_000)}\n\n（本文が長いため、ここで省略しました）`,
+        );
+      });
+
+      test("keeps the text that stands in as the copy of the body that the factory wrote", async () => {
+        const world = setUp(BUDGET_STOP);
+
+        await world.start();
+
+        expect(world.latest().prBody).toContain("Implemented the search.");
+      });
+
+      test("says that there is no last message when the run was resumed at the publishing phase", async () => {
+        const world = setUp({
+          run: PUBLISHING,
+          outcomes: [stopped("budget_exceeded")],
+        });
+
+        await world.start();
+
+        expect(world.created[0]?.body).toContain(
+          "> 題は作業項目の題です。実装したエージェントの最後の文は残っていません。",
+        );
+      });
+
+      test("does not put a message when the last message is blank", async () => {
+        const world = setUp({
+          outcomes: [
+            completed({ resultText: " \n " }),
+            stopped("budget_exceeded"),
+          ],
+        });
+
+        await world.start();
+
+        expect(world.created[0]?.body).toContain(
+          "実装したエージェントの最後の文は残っていません。\n\n<details>",
+        );
+      });
+
+      test("still pauses when the usage limit is reached while the text is written", async () => {
+        const world = setUp({
+          outcomes: [completed(), stopped("usage_limited", REJECTED)],
+        });
+
+        await world.start();
+
+        expect(world.changes.at(-1)?.run?.result).toBe("paused");
+      });
+    });
+
     test("marks the record when a change needs a human review", async () => {
       const world = setUp({
         changes: [fileChange("M", ".claude/settings.json")],
@@ -2922,14 +3135,6 @@ describe("createRunWorkItem", () => {
         "the agent runs out of money",
         { outcomes: [stopped("budget_exceeded")] },
       ],
-      [
-        "the agent runs out of money while it writes the pull request",
-        { outcomes: [completed(), stopped("budget_exceeded")] },
-      ],
-      [
-        "the agent runs out of time while it writes the pull request",
-        { outcomes: [completed(), stopped("timed_out")] },
-      ],
     ])("waits for input instead of failing when %s", async (_case, options) => {
       const world = setUp(options);
 
@@ -2947,6 +3152,10 @@ describe("createRunWorkItem", () => {
         { leakScan: { kind: "failed", detail: "gitleaks exited with code 1" } },
       ],
       ["the agent fails", { outcomes: [stopped("error")] }],
+      [
+        "the agent fails while it writes the pull request",
+        { outcomes: [completed(), stopped("error")] },
+      ],
       [
         "an extension file changed",
         { extensionChanges: [{ path: undefined }, { path: "settings.json" }] },
@@ -3275,19 +3484,6 @@ describe("createRunWorkItem", () => {
           world.parks[0]?.request.agentMessage,
           world.parks[0]?.request.agentMessageTruncated,
         ]).toEqual([null, false]);
-      });
-
-      test("keeps the message of the work, not the answer that wrote the pull request", async () => {
-        const world = setUp({
-          outcomes: [
-            completed({ resultText: "the question" }),
-            stopped("budget_exceeded"),
-          ],
-        });
-
-        await world.start();
-
-        expect(world.parks[0]?.request.agentMessage).toBe("the question");
       });
 
       test("keeps the end of a long message and says that it was cut", async () => {

@@ -234,13 +234,20 @@ describe("isParkableStop", () => {
   );
 
   test.each(["time_exceeded", "budget_exceeded"] as const)(
-    "parks %s while the agent works and while the text of the pull request is written",
+    "parks %s while the agent works",
     (kind) => {
-      expect(
-        [...WORKING, "publishing" as const].map((phase) =>
-          isParkableStop(kind, phase),
-        ),
-      ).toEqual([true, true, true, true]);
+      expect(WORKING.map((phase) => isParkableStop(kind, phase))).toEqual([
+        true,
+        true,
+        true,
+      ]);
+    },
+  );
+
+  test.each(["time_exceeded", "budget_exceeded"] as const)(
+    "does not park %s while the text of the pull request is written, which falls back to a text instead",
+    (kind) => {
+      expect(isParkableStop(kind, "publishing")).toBe(false);
     },
   );
 

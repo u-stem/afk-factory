@@ -1,6 +1,10 @@
-import type { PrText } from "@/server/application/ports/pr-text";
+import type { WrittenPrText } from "@/server/application/ports/pr-text";
 import type { RunContext } from "@/server/application/run-work-item-context";
-import { findTemplate } from "@/server/application/run-work-item-publish";
+import {
+  answerPrText,
+  findTemplate,
+  standInBody,
+} from "@/server/application/run-work-item-publish";
 import { setupPrTextPrompt } from "@/server/application/run-work-item-setup-prompts";
 import { judgeCiExposure } from "@/server/domain/ci-exposure";
 import type { TreeChange } from "@/server/domain/ci-files";
@@ -15,25 +19,36 @@ import { limitBody, setupPrBody } from "@/server/domain/setup-pr";
  * CI の節は、書く時点の GitHub の設定を読んで作る(`ciSection`)。読めなくても、読めなかったと書くだけで、実行は止めない。
  * エージェントの本文が、閉じていないコードの囲いや HTML を残しても、ファクトリーの節を巻き込まないため。
  * 形に沿った結果がなくても、PR は作る。題は作業項目のタイトル、本文はエージェントの最後の文にして、2つの節は「決まった形で返しませんでした」と書く。
+ * 書かせる起動が、実行の金額か時間の上限に達したときも、同じ形で PR を作る。本文は、実装のエージェントの最後の文を、先頭に代わりの文であることを添えて置く(`standInBody`)。
+ * 設定を足した作業を、文が書けないことで失わないため。
  *
  * @param context 検証を通った初期設定の実行。同じセッションに頼む。
  * @param changes 着手のコミットから検証した HEAD までの変更。`CLAUDE.md` を足したかを、決まった文に反映する。
- * @returns PR の題と本文。`publish` の `writeText` に渡す。
+ * @returns PR の題と本文。`publish` の `writeText` に渡す。上限に達したときは、達した上限を `limit` に持つ。
  */
 export async function writeSetupPrText(
   context: RunContext,
   changes: readonly TreeChange[],
-): Promise<PrText> {
+): Promise<WrittenPrText> {
   const { deps, item } = context;
-  const outcome = await context.session.answer(
-    setupPrTextPrompt(await findTemplate(context), () => deps.ids.generate()),
-    deps.setupPrText.jsonSchema,
-    "text",
+  const asked = await answerPrText(async () =>
+    context.session.answer(
+      setupPrTextPrompt(await findTemplate(context), () => deps.ids.generate()),
+      deps.setupPrText.jsonSchema,
+      "text",
+    ),
   );
-  const parsed = deps.setupPrText.parse(outcome.structuredOutput);
+  const limit = asked.kind === "limited" ? asked.limit : undefined;
+  const parsed =
+    asked.kind === "answered"
+      ? deps.setupPrText.parse(asked.outcome.structuredOutput)
+      : undefined;
   const text = parsed ?? {
     title: item.title,
-    body: limitBody(outcome.resultText),
+    body:
+      asked.kind === "limited"
+        ? standInBody(context, asked.limit)
+        : limitBody(asked.outcome.resultText),
   };
   const read = await deps.ciExposure.read(context.run.repository);
   // 読む間に、一時停止か中止を頼まれていれば、ここで受ける。
@@ -45,5 +60,6 @@ export async function writeSetupPrText(
   return {
     title: text.title,
     body: setupPrBody(parsed, text.body, ci, addedClaudeMd),
+    ...(limit === undefined ? {} : { limit }),
   };
 }

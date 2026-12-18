@@ -1744,6 +1744,65 @@ describe("a setup item", () => {
       );
     });
 
+    describe("when the run reaches a limit while the pull request text is written", () => {
+      const stopped = (
+        kind: "budget_exceeded" | "timed_out",
+      ): AgentOutcome => ({
+        kind,
+        sessionId: null,
+        totalCostUsd: null,
+        detail: `the agent stopped: ${kind}`,
+        durationMs: 100,
+        rateLimit: null,
+      });
+
+      test("opens the pull request with the title of the item", async () => {
+        const world = setUp({
+          outcomes: [completed(), stopped("budget_exceeded")],
+        });
+
+        await world.start();
+
+        expect(world.created[0]?.title).toBe("Set up the repository");
+      });
+
+      test("puts the last message of the agent after the rule, below the note", async () => {
+        const world = setUp({ outcomes: [completed(), stopped("timed_out")] });
+
+        await world.start();
+
+        expect(world.created[0]?.body).toContain(
+          "\n\n---\n\n> この題と本文は、PR の文を書く段が時間の上限に達したため、ファクトリーが代わりに置いた文です。\n> 題は作業項目の題で、本文は実装したエージェントの最後の文です。\n\nWrote the config.",
+        );
+      });
+
+      test("tells that the agent did not report the points in the form", async () => {
+        const world = setUp({
+          outcomes: [completed(), stopped("budget_exceeded")],
+        });
+
+        await world.start();
+
+        expect(world.created[0]?.body).toContain(
+          "#### 判断が要る点\n\n- エージェントは決まった形で返しませんでした",
+        );
+      });
+
+      test("keeps the run succeeded and keeps the limit in the failure detail", async () => {
+        const world = setUp({
+          outcomes: [completed(), stopped("budget_exceeded")],
+        });
+
+        await world.start();
+
+        expect(world.updates.at(-1)).toMatchObject({
+          result: "succeeded",
+          failureDetail:
+            "the pull request text was not written because the run used up the budget",
+        });
+      });
+    });
+
     test("tells that the agent did not report the points in the form", async () => {
       const world = setUp({ prText: undefined });
 

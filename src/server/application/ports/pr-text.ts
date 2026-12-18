@@ -1,6 +1,24 @@
 /** PR の題と本文。 */
 export type PrText = { readonly title: string; readonly body: string };
 
+/**
+ * PR の文を書く段が、実行の上限に達して書けなかったときの、上限の種類。
+ *
+ * - `budget_exceeded`: 金額の上限
+ * - `time_exceeded`: 時間の上限
+ */
+export type PrTextLimit = "budget_exceeded" | "time_exceeded";
+
+/**
+ * PR の題と本文に、書く段が上限に達して、ファクトリーが代わりに置いた文であることを添えたもの。
+ *
+ * 上限に達していなければ、`limit` はない。
+ */
+export type WrittenPrText = PrText & {
+  /** PR の文を書く段が達した上限。あれば、題と本文は、エージェントが書いたものではない。 */
+  readonly limit?: PrTextLimit;
+};
+
 /** エージェントに PR の題と本文を書かせるときの、結果の形。 */
 export type PrTextFormat = {
   /** エージェントに渡す JSON Schema の文字列。 */
