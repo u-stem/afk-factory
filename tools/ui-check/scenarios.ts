@@ -290,6 +290,9 @@ export const AWAITING_INPUT_RUNS_PATH = "/items/:awaiting-input-id/runs";
 /** 検証が通らずに、問いを書いて止まった項目(入力待ち)の、作業ログのタブの置き場のパス。実装と、2回の直しの、3つの起動の区切りを撮る。 */
 export const AWAITING_INPUT_LOG_PATH = "/items/:awaiting-input-id/log";
 
+/** 検証が通らず、残りの金額が足りずに直しを始めなかった項目(入力待ち)の、状況のタブの置き場のパス。知らせの帯の、直しを始めなかった文と、費用の行を撮る。 */
+export const CHECKS_REPEAT_RUNS_PATH = "/items/:checks-repeat-id/runs";
+
 /** コミットのメッセージに閉じる語を書いて止まった項目(入力待ち)の、状況のタブの置き場のパス。入力を求めるカードの、人の確認が要る変更に写る、閉じる Issue の参照を撮る。 */
 export const CLOSING_STOP_RUNS_PATH = "/items/:closing-stop-id/runs";
 
@@ -439,6 +442,7 @@ const PATHS = [
   REVIEW_RETRIED_RUNS_PATH,
   AWAITING_INPUT_RUNS_PATH,
   AWAITING_INPUT_LOG_PATH,
+  CHECKS_REPEAT_RUNS_PATH,
   CLOSING_STOP_RUNS_PATH,
   UNCHANGED_STOP_RUNS_PATH,
   NO_CHANGE_DONE_RUNS_PATH,
@@ -550,6 +554,7 @@ export type SeededIds = {
   readonly investigationLongItem: string;
   readonly investigationBrokenItem: string;
   readonly awaitingInputItem: string;
+  readonly checksRepeatItem: string;
   readonly closingStopItem: string;
   readonly unchangedStopItem: string;
   readonly noChangeDoneItem: string;
@@ -1079,6 +1084,8 @@ export function resolvePath(path: Path, ids: SeededIds): string {
       return `/items/${ids.awaitingInputItem}/runs`;
     case AWAITING_INPUT_LOG_PATH:
       return `/items/${ids.awaitingInputItem}/log`;
+    case CHECKS_REPEAT_RUNS_PATH:
+      return `/items/${ids.checksRepeatItem}/runs`;
     case CLOSING_STOP_RUNS_PATH:
       return `/items/${ids.closingStopItem}/runs`;
     case UNCHANGED_STOP_RUNS_PATH:

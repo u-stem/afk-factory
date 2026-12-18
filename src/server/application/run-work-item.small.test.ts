@@ -3570,6 +3570,26 @@ describe("createRunWorkItem", () => {
         });
       });
 
+      test("remembers that no fix was started for want of budget", async () => {
+        const world = setUp({
+          ...KEEPS_FAILING,
+          settings: { budgetUsd: 10 },
+          outcomes: [completed({ totalCostUsd: 9.4 })],
+        });
+
+        await world.start();
+
+        expect(world.parks[0]?.request.facts.fixNotStarted).toBe(true);
+      });
+
+      test("remembers that the fixes ran out and not the budget", async () => {
+        const world = setUp(KEEPS_FAILING);
+
+        await world.start();
+
+        expect(world.parks[0]?.request.facts.fixNotStarted).toBe(false);
+      });
+
       test("remembers the budget limit in force when the run stopped", async () => {
         const world = setUp({ ...KEEPS_FAILING, settings: { budgetUsd: 25 } });
 
@@ -7495,6 +7515,8 @@ describe("createRunWorkItem", () => {
             activeMs: 0,
             costUsd: 0,
             budgetUsd: 10,
+            budgetLow: false,
+            fixNotStarted: false,
             headSha: null,
             changes: null,
             uncommitted: null,
@@ -7523,6 +7545,8 @@ describe("createRunWorkItem", () => {
             activeMs: 0,
             costUsd: 0,
             budgetUsd: 10,
+            budgetLow: false,
+            fixNotStarted: false,
             headSha: null,
             changes: null,
             uncommitted: null,

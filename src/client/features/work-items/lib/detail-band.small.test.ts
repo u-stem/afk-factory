@@ -42,6 +42,39 @@ function reasonItem(overrides: Partial<BandReasonItem> = {}): BandReasonItem {
   };
 }
 
+// 帯の事実を取り出す、開いた止まり。事実は、見たい欄だけを上書きする。
+function stopWith(
+  facts: Partial<NonNullable<NonNullable<BandItem["inputRequest"]>["facts"]>>,
+): NonNullable<BandItem["inputRequest"]> {
+  return {
+    id: "stop-1",
+    state: "unanswered",
+    failureKind: "checks_failed",
+    facts: {
+      failedCheck: "test",
+      fixCount: 1,
+      fixLimit: 2,
+      activeMs: 0,
+      costUsd: 9.4,
+      budgetUsd: 10,
+      budgetLow: false,
+      fixNotStarted: false,
+      headSha: null,
+      changes: null,
+      uncommitted: null,
+      reviewFlags: null,
+      ...facts,
+    },
+    factsUnreadable: false,
+    agentMessage: null,
+    agentMessageTruncated: false,
+    askedAt: "2026-12-04T01:00:00.000Z",
+    note: null,
+    answeredAt: null,
+    completable: false,
+  };
+}
+
 describe("bandFactsOf", () => {
   test("has no current run while the item waits", () => {
     expect(bandFactsOf(bandItem(), undefined, undefined).run).toBeNull();
@@ -92,6 +125,32 @@ describe("bandFactsOf", () => {
         true,
       ).changeRequestWait,
     ).toBeUndefined();
+  });
+
+  test("takes from the stop whether no fix was started for want of budget", () => {
+    expect(
+      bandFactsOf(
+        bandItem({
+          status: "awaiting_input",
+          inputRequest: stopWith({ fixNotStarted: true }),
+        }),
+        undefined,
+        undefined,
+      ).fixNotStarted,
+    ).toBe(true);
+  });
+
+  test("does not say that no fix was started when the facts could not be read", () => {
+    expect(
+      bandFactsOf(
+        bandItem({
+          status: "awaiting_input",
+          inputRequest: { ...stopWith({}), facts: null },
+        }),
+        undefined,
+        undefined,
+      ).fixNotStarted,
+    ).toBe(false);
   });
 
   test("takes the cancel reason of the item", () => {
@@ -233,6 +292,18 @@ describe("bandSaysFixLimit", () => {
     expect(bandSaysFixLimit(facts(SUMMARY, "unanswered", undefined), 0)).toBe(
       false,
     );
+  });
+
+  test("is false when the band says that no fix was started", () => {
+    expect(
+      bandSaysFixLimit(
+        {
+          ...facts({ ...SUMMARY, fixCount: 1 }, "unanswered", 2),
+          fixNotStarted: true,
+        },
+        0,
+      ),
+    ).toBe(false);
   });
 
   test("is false when the band says something else", () => {

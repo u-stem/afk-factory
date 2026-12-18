@@ -52,6 +52,8 @@ export function bandFactsOf(
     // マージのコミットの CI が失敗したか終わらないときは、人が決める。帯が、起きたことと、することを言う。
     postMergeProblem: postMergeProblemOfState(item.status, item.postMerge),
     fixLimit,
+    // 残りの金額が足りず直しを始めなかった止まりは、帯が、そのことを言う。事実は、止まったときの値である。
+    fixNotStarted: item.inputRequest?.facts?.fixNotStarted === true,
   };
 }
 

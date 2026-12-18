@@ -125,6 +125,7 @@ export async function verifyWithFixes(context: RunContext): Promise<Verified> {
           `the fix was not started because only $${budgetLeft.toFixed(2)} of the budget was left (it needs at least $${minBudget.toFixed(2)})`,
           ...problems.map(problemText),
         ].join("\n\n"),
+        { fixNotStarted: true },
       );
     }
     if (free) formatRounds += 1;

@@ -40,6 +40,13 @@ export type InputRequestFacts = {
   readonly costUsd: number;
   /** 止まったときの、1回の実行の金額の上限(米ドル)。上限は設定で変わるので、止まりに残す。この項目を持たない前の記録は null。 */
   readonly budgetUsd: number | null;
+  /**
+   * 残りの金額が、直しを始められる下限(`FIX_LIMITS.minBudgetUsd`)を下回って止まったか。止まったときの上限と費用から、ファクトリーが決めた値。
+   * 金額が、実行を縛ったことを言う。この項目を持たない前の記録は false。
+   */
+  readonly budgetLow: boolean;
+  /** 残りの金額が足りず、直しを始めずに止まったか。この項目を持たない前の記録は false。 */
+  readonly fixNotStarted: boolean;
   /** 止まったときのブランチの先頭のコミット。読めなかったときは null。 */
   readonly headSha: string | null;
   /** コミットした差分の、ファイル数と行数と、パス。読めなかったときは null。`omitted` は、パスの上限で省いた数。 */

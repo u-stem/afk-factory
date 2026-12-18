@@ -197,6 +197,8 @@ describe("continuationPrompt", () => {
     activeMs: 720_000,
     costUsd: 0.76,
     budgetUsd: 10,
+    budgetLow: false,
+    fixNotStarted: false,
     headSha: "a".repeat(40),
     changes: {
       files: 3,

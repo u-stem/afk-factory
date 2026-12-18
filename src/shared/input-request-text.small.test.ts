@@ -15,6 +15,8 @@ const FACTS: InputFacts = {
   activeMs: 12 * 60_000,
   costUsd: 0.756,
   budgetUsd: 10,
+  budgetLow: false,
+  fixNotStarted: false,
   headSha: "a".repeat(40),
   changes: {
     files: 3,
@@ -325,6 +327,50 @@ describe("inputFactRows with informativeOnly", () => {
         bandSaysFixLimit: true,
       }).find((row) => row.label === "直した回数")?.text,
     ).toBe("2回（上限2回）");
+  });
+
+  test("gives the number of fixes without the limit when no fix was started for want of budget", () => {
+    expect(
+      informativeRow("直した回数", {
+        ...FACTS,
+        fixCount: 1,
+        fixNotStarted: true,
+      }),
+    ).toEqual({ label: "直した回数", text: "1回" });
+  });
+
+  test("keeps the cost against its limit when no fix was started for want of budget", () => {
+    expect(
+      informativeRow("費用", { ...FACTS, fixNotStarted: true })?.text,
+    ).toBe("$0.76（上限 $10.00）");
+  });
+
+  test("keeps the cost against its limit when the budget left is below the minimum of a fix", () => {
+    expect(informativeRow("費用", { ...FACTS, budgetLow: true })?.text).toBe(
+      "$0.76（上限 $10.00）",
+    );
+  });
+
+  test("tells on the CLI why no fix was started", () => {
+    expect(
+      rowOf("直しを始めなかった理由", { ...FACTS, fixNotStarted: true }),
+    ).toEqual({
+      label: "直しを始めなかった理由",
+      text: "残りの金額が足りませんでした",
+    });
+  });
+
+  test("has no row about a fix that was not started when one was", () => {
+    expect(rowOf("直しを始めなかった理由")).toBeUndefined();
+  });
+
+  test("has no such row on the card, where the band says it", () => {
+    expect(
+      informativeRow("直しを始めなかった理由", {
+        ...FACTS,
+        fixNotStarted: true,
+      }),
+    ).toBeUndefined();
   });
 
   test("leaves out the number of fixes when no fix was made", () => {

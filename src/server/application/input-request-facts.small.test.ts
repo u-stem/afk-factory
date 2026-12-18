@@ -161,6 +161,7 @@ function setUp(options: Options = {}) {
   const gather = (
     run: Run = RUN,
     kind: Parameters<typeof gatherFacts>[3] = "checks_failed",
+    fixNotStarted = false,
   ) =>
     gatherFacts(
       {
@@ -198,7 +199,7 @@ function setUp(options: Options = {}) {
       { worktree: WORKTREE, base: BASE },
       kind,
       "product-1",
-      BUDGET_USD,
+      { budgetUsd: BUDGET_USD, fixNotStarted },
     );
   return { gather, calls };
 }
@@ -222,6 +223,28 @@ describe("gatherFacts", () => {
     const { gather } = setUp();
 
     expect((await gather()).budgetUsd).toBe(BUDGET_USD);
+  });
+
+  test("gives whether no fix was started for want of budget", async () => {
+    const { gather } = setUp();
+
+    expect((await gather(RUN, "checks_failed", true)).fixNotStarted).toBe(true);
+  });
+
+  test("says the budget is low when what is left cannot pay for a fix", async () => {
+    const { gather } = setUp();
+
+    expect(
+      (await gather({ ...RUN, costUsd: BUDGET_USD - 1.4 })).budgetLow,
+    ).toBe(true);
+  });
+
+  test("says the budget is not low when what is left can pay for a fix", async () => {
+    const { gather } = setUp();
+
+    expect(
+      (await gather({ ...RUN, costUsd: BUDGET_USD - 1.5 })).budgetLow,
+    ).toBe(false);
   });
 
   test("gives the head of the branch", async () => {

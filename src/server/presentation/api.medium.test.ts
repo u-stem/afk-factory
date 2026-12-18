@@ -3717,6 +3717,8 @@ describe("assembled continue API", () => {
           activeMs: 1000,
           costUsd: 0.5,
           budgetUsd: 10,
+          budgetLow: false,
+          fixNotStarted: false,
           headSha: null,
           changes: null,
           uncommitted: null,
@@ -3987,6 +3989,8 @@ describe("assembled complete-no-change API", () => {
           activeMs: 1000,
           costUsd: 0.5,
           budgetUsd: 10,
+          budgetLow: false,
+          fixNotStarted: false,
           headSha: COMPLETE_START,
           changes: {
             files: 0,

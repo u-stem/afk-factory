@@ -61,6 +61,7 @@ import {
   AWAITING_INPUT_COSTS,
   AWAITING_INPUT_QUESTION,
   awaitingInputFilesFor,
+  CHECKS_REPEAT_COSTS,
   CLOSING_STOP_COMMIT_CLOSING,
   CLOSING_STOP_QUESTION,
   NO_CHANGE_CONCLUSIONS,
@@ -587,7 +588,9 @@ export function nextSession(
   const costs =
     title === STOP_ITEMS.awaitingInput.title
       ? { ...COSTS, ...AWAITING_INPUT_COSTS }
-      : COSTS;
+      : title === STOP_ITEMS.checksRepeat.title
+        ? { ...COSTS, ...CHECKS_REPEAT_COSTS }
+        : COSTS;
   const cost =
     call.jsonSchema !== null
       ? costs.answer

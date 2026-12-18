@@ -1233,6 +1233,8 @@ describe("createGetWorkItem", () => {
       activeMs: 1000,
       costUsd: 0.5,
       budgetUsd: 10,
+      budgetLow: false,
+      fixNotStarted: false,
       headSha: START,
       changes: { files: 0, additions: 0, deletions: 0, paths: [], omitted: 0 },
       uncommitted: { paths: [], omitted: 0 },

@@ -553,40 +553,46 @@ export type CancelReasonField = {
 };
 
 /**
- * 直しの上限。ファクトリーの状態から取る。詳細の知らせの帯だけが読む。読めていなければ、省くか undefined。
+ * 直しをめぐる、入力待ちの帯の事実。詳細の知らせの帯だけが読む。
+ *
+ * - `fixLimit`: 直しの上限。ファクトリーの状態から取る。読めていなければ、省くか undefined
+ * - `fixNotStarted`: 残りの金額が足りず、直しを始めずに止まったか。開いた止まりの事実から取る。省けば false
  */
-export type FixLimitField = {
+export type FixStopField = {
   readonly fixLimit?: number | undefined;
+  readonly fixNotStarted?: boolean | undefined;
 };
 
-// 直しの回を通る失敗の種類。止まった理由の文の後ろに、直しの上限に達したことを足す。
+// 直しの回を通る失敗の種類。止まった理由の文の後ろに、直しをめぐる文を足す。
 const FIX_ROUND_KINDS: ReadonlySet<FailureKind | null> = new Set([
   "checks_failed",
   "missing_trailer",
 ]);
 
 /**
- * 直しの上限に達したことを言う、理由の文の後ろに足す文を決める。
+ * 直しをめぐる止まりで、理由の文の後ろに足す文を決める。
  *
- * 検証が通らなかったか、コミットの末尾の行が欠けたまま、直した回数が上限に達した止まりだけが、足す。
- * 上限が読めていないときも、足さない。一覧の行と通知は、短い理由の文のままである。
+ * 検証が通らなかったか、コミットの末尾の行が欠けたまま止まった実行だけが、足す。
+ * - 残りの金額が足りず、直しを始めなかった止まり: 「残りの金額が足りず直しを始められませんでした」
+ * - 直した回数が上限に達した止まり: 「直しの上限（2回）に達しました」。回数は、数える直しの回数である(整形だけの直しは数えない)
+ *
+ * 前の文を先に決める。両方に当たることはない(直しを始めるかは、上限を見た後に、金額を見るため)。
+ * 上限が読めていないときは、2つ目は足さない。一覧の行と通知は、短い理由の文のままである。
  *
  * @param run 止まった実行の失敗の種類と、直した回数。
- * @param fixLimit 直しの上限。読めていなければ undefined。
+ * @param stop 直しの上限と、直しを始めなかったか。
  * @returns 理由の文に続ける文(「。」から始まる)。足さないときは空の文字列。
  */
-export function fixLimitReachedText(
+export function fixStopText(
   run: Pick<WorkItemRunSummary, "failureKind" | "fixCount">,
-  fixLimit: number | undefined,
+  stop: FixStopField,
 ): string {
-  if (
-    fixLimit === undefined ||
-    run.fixCount < fixLimit ||
-    !FIX_ROUND_KINDS.has(run.failureKind)
-  ) {
-    return "";
+  if (!FIX_ROUND_KINDS.has(run.failureKind)) return "";
+  if (stop.fixNotStarted === true) {
+    return "。残りの金額が足りず直しを始められませんでした";
   }
-  return `。直しの上限（${fixLimit}回）に達しました`;
+  if (stop.fixLimit === undefined || run.fixCount < stop.fixLimit) return "";
+  return `。直しの上限（${stop.fixLimit}回）に達しました`;
 }
 
 /**
@@ -825,7 +831,7 @@ export function rereviewPendingText(
  * 失敗は失敗の理由、入力待ちは止まった実行の失敗の種類、待機中は着手できない理由、一時停止は一時停止の理由である。
  * 中止は、ファクトリーが決めた理由があるときだけ、その文である(`ISSUE_CLOSED_CANCEL_TEXT`)。利用者が中止した項目は、本人が分かっているので、文を持たない。
  * 入力待ちは、人が答えた後は、続きの枠を待っていることを言う。一覧の行は「続きを待っています」、詳細の帯は「実行の枠が空いたら続きを始めます」と書く(`surface`)。
- * 入力待ちの帯だけは、直しの上限に達していれば、そのことを理由の文に続ける(`fixLimitReachedText`)。一覧の行と通知は、短いままである。
+ * 入力待ちの帯だけは、直しの上限に達していれば、そのことを理由の文に続ける(`fixStopText`)。一覧の行と通知は、短いままである。
  * 一時停止と入力待ちでも、リポジトリを使えずに再開か続きができなければ、その理由を先に出す。それぞれの理由より、進まない理由として強いため。
  * 利用者が止めた一時停止は、「再開」を押すまで理由を出さない(`pauseText`)。
  *
@@ -842,7 +848,7 @@ export function stallReasonText(
   > &
     CancelReasonField &
     PostMergeProblemField &
-    FixLimitField,
+    FixStopField,
   now: number,
   timeZone?: string,
   surface: "row" | "band" = "row",
@@ -864,9 +870,7 @@ export function stallReasonText(
         failureKind: run.failureKind,
         phase: run.phase,
       });
-      return surface === "band"
-        ? `${reason}${fixLimitReachedText(run, item.fixLimit)}`
-        : reason;
+      return surface === "band" ? `${reason}${fixStopText(run, item)}` : reason;
     }
     case "paused": {
       const blocked = startBlockerText(item);
@@ -919,7 +923,7 @@ export function stallBandTextOf(
   > &
     CancelReasonField &
     PostMergeProblemField &
-    FixLimitField & {
+    FixStopField & {
       readonly changeRequestWait?: ChangeRequestWait | undefined;
     },
   now: number,

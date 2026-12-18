@@ -991,6 +991,8 @@ describe("the MCP entry with a real database", () => {
             activeMs: 0,
             costUsd: 0,
             budgetUsd: 10,
+            budgetLow: false,
+            fixNotStarted: false,
             headSha: null,
             changes: null,
             uncommitted: null,

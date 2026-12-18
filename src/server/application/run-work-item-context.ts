@@ -259,10 +259,17 @@ export type RunWorkItemDeps = {
 /** 実行を、その種類の失敗で終わらせる例外。流れの途中から、後始末の1か所へ戻るために使う。 */
 export class RunFailure extends Error {
   readonly kind: FailureKind;
+  /** 残りの金額が足りず、直しを始めずに終わった失敗か。入力待ちの止まりの事実に残す(`InputRequestFacts.fixNotStarted`)。 */
+  readonly fixNotStarted: boolean;
 
-  constructor(kind: FailureKind, detail: string) {
+  constructor(
+    kind: FailureKind,
+    detail: string,
+    options: { readonly fixNotStarted?: boolean } = {},
+  ) {
     super(detail);
     this.kind = kind;
+    this.fixNotStarted = options.fixNotStarted === true;
   }
 }
 

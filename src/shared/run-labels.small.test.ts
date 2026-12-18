@@ -1765,6 +1765,55 @@ describe("an item that waits for input", () => {
       );
     });
 
+    test("says in the band that no fix was started for want of budget", () => {
+      expect(
+        stallBandTextOf(
+          {
+            ...item("awaiting_input", {
+              run: { ...STOPPED, fixCount: 1 },
+              inputState: "unanswered",
+            }),
+            fixLimit: 2,
+            fixNotStarted: true,
+          },
+          NOW_MS,
+        ),
+      ).toBe(
+        "検証が通りませんでした。残りの金額が足りず直しを始められませんでした",
+      );
+    });
+
+    test("says the budget and not the limit when both could be said", () => {
+      expect(
+        stallBandTextOf(
+          {
+            ...item("awaiting_input", {
+              run: REACHED,
+              inputState: "unanswered",
+            }),
+            fixLimit: 2,
+            fixNotStarted: true,
+          },
+          NOW_MS,
+        ),
+      ).toContain("残りの金額が足りず");
+    });
+
+    test("keeps the text of a stop that does not go through the fix rounds when no fix was started", () => {
+      expect(
+        stallBandTextOf(
+          {
+            ...item("awaiting_input", {
+              run: { ...REACHED, failureKind: "budget_exceeded" },
+              inputState: "unanswered",
+            }),
+            fixNotStarted: true,
+          },
+          NOW_MS,
+        ),
+      ).toBe("金額の上限に達しました");
+    });
+
     test("keeps the short text in the row", () => {
       expect(
         rowNoteOf(

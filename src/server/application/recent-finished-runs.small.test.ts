@@ -125,6 +125,8 @@ const REQUEST: NewInputRequest = {
     activeMs: 0,
     costUsd: 0,
     budgetUsd: 10,
+    budgetLow: false,
+    fixNotStarted: false,
     headSha: null,
     changes: null,
     uncommitted: null,

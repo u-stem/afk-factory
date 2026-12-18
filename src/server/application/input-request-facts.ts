@@ -11,6 +11,7 @@ import { ciFilePaths } from "@/server/application/run-work-item-publish";
 import { MAX_FIXES } from "@/server/application/run-work-item-verify";
 import { scanTestFiles } from "@/server/application/scan-test-files";
 import { CONFIG_PATH } from "@/server/domain/config-rules";
+import { FIX_LIMITS } from "@/server/domain/fix-limits";
 import {
   INPUT_REQUEST_LIMITS,
   type InputRequestFacts,
@@ -121,7 +122,7 @@ async function flagsOf(
  * @param workspace 作業のフォルダと、範囲の起点(着手のコミット)。
  * @param kind 止まった理由。通らなかった検証の名前は、検証が通らなかったときだけ残す。
  * @param productId 作業項目が今使うプロダクトの ID。決まっていなければ null。元の Issue を、PR を作るリポジトリの Issue と見分けるために使う。
- * @param budgetUsd 止まったときの設定の、1回の実行の金額の上限(米ドル)。上限は設定で変わるので、実行の行ではなく、止まりに残す。
+ * @param budget 止まったときの設定の、1回の実行の金額の上限(米ドル)と、残りの金額が足りず直しを始めなかったか。上限は設定で変わるので、実行の行ではなく、止まりに残す。
  * @returns 事実。
  */
 export async function gatherFacts(
@@ -130,7 +131,10 @@ export async function gatherFacts(
   workspace: NonNullable<Workspace>,
   kind: FailureKind,
   productId: string | null,
-  budgetUsd: number,
+  budget: {
+    readonly budgetUsd: number;
+    readonly fixNotStarted: boolean;
+  },
 ): Promise<InputRequestFacts> {
   const { git } = deps;
   const headSha =
@@ -151,7 +155,9 @@ export async function gatherFacts(
     fixLimit: MAX_FIXES,
     activeMs: run.activeMs,
     costUsd: run.costUsd,
-    budgetUsd,
+    budgetUsd: budget.budgetUsd,
+    budgetLow: budget.budgetUsd - run.costUsd < FIX_LIMITS.minBudgetUsd,
+    fixNotStarted: budget.fixNotStarted,
     headSha,
     changes: diff === null ? null : changesOf(diff),
     uncommitted:

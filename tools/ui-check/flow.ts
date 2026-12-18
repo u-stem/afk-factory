@@ -2819,6 +2819,7 @@ export async function seedAndRun(input: {
       designGateItem: designGate,
       designRedoneItem: designRedone,
       awaitingInputItem: awaitingInput,
+      checksRepeatItem: checksRepeat,
       closingStopItem: closingStop,
       unchangedStopItem: unchangedStop,
       noChangeDoneItem: noChangeDone,

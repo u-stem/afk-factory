@@ -150,6 +150,14 @@ function hasNothingToCheck(facts: InputFacts): boolean {
   );
 }
 
+// 金額が、実行を縛ったか。金額の上限で止まったときと、残りの金額が足りず直しを始めなかったときと、止まったときの残りが、直しを始める下限を下回ったときである。
+// 下限は、サーバーが止まったときに決めて残す(`budgetLow`)。
+function costBoundsRun(failureKind: InputFailureKind, facts: InputFacts) {
+  return (
+    failureKind === "budget_exceeded" || facts.fixNotStarted || facts.budgetLow
+  );
+}
+
 /**
  * 止まりの事実を、画面と `afkctl` が並べる行にする。
  *
@@ -157,7 +165,7 @@ function hasNothingToCheck(facts: InputFacts): boolean {
  * 事実を丸ごと読めなかったときは、止まった理由の行(あれば)と、読めなかったことを言う1行だけを返す。
  *
  * 画面のカードは、`informativeOnly` で、同じ画面の知らせの帯と回の行がすでに言う行を省く。
- * 費用は、カードのすぐ下の回の行が同じ値を出すので、金額の上限で止まったときだけ、上限を添えて出す。上限に対する位置を言うためである。
+ * 費用は、カードのすぐ下の回の行が同じ値を出すので、金額が実行を縛ったときだけ、上限を添えて出す(`costBoundsRun`)。上限に対する位置を言うためである。
  * 動いていた時間は、回の行が出す時間(始めてから終わるまで)と別の数なので、時間の上限で止まったときだけ出す。上限が数えるのは、この時間である。
  * 直した回数は、直していれば出し、0回なら出さない。知らせの帯が、直しの上限に達したことを言っているときも、出さない(`bandSaysFixLimit`)。
  * 変えたファイルは、何もコミットしなかった止まりで、変えたファイルが0件のときに出さない。帯が同じことを言う。
@@ -187,10 +195,21 @@ export function inputFactRows(
     facts.failedCheck === null
       ? []
       : [{ label: "通らなかった検証", text: "", code: facts.failedCheck }];
+  // 直しを始めなかった止まりは、上限を添えない。まだ直せるように読めてしまうため。
   const fixCount: InputFactRow = {
     label: "直した回数",
-    text: `${facts.fixCount}回（上限${facts.fixLimit}回）`,
+    text: facts.fixNotStarted
+      ? `${facts.fixCount}回`
+      : `${facts.fixCount}回（上限${facts.fixLimit}回）`,
   };
+  const fixNotStarted: readonly InputFactRow[] = facts.fixNotStarted
+    ? [
+        {
+          label: "直しを始めなかった理由",
+          text: "残りの金額が足りませんでした",
+        },
+      ]
+    : [];
   const cost: InputFactRow = {
     label: "費用",
     text:
@@ -210,7 +229,7 @@ export function inputFactRows(
         ? [fixCount]
         : []),
       ...(failureKind === "time_exceeded" ? [activeTime] : []),
-      ...(failureKind === "budget_exceeded" ? [cost] : []),
+      ...(costBoundsRun(failureKind, facts) ? [cost] : []),
       ...(failureKind === "no_commits" && facts.changes?.files === 0
         ? []
         : [changesRow(facts)]),
@@ -222,6 +241,7 @@ export function inputFactRows(
     ...reason,
     ...failedCheck,
     fixCount,
+    ...fixNotStarted,
     activeTime,
     cost,
     changesRow(facts),

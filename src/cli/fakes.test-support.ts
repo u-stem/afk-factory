@@ -271,6 +271,8 @@ export const INPUT_FACTS: NonNullable<
   activeMs: 12 * 60_000,
   costUsd: 0.756,
   budgetUsd: 10,
+  budgetLow: false,
+  fixNotStarted: false,
   headSha: "a".repeat(40),
   changes: {
     files: 3,

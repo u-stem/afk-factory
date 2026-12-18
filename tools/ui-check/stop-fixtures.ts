@@ -9,6 +9,7 @@
  *   - 検証の出力は、ファクトリーが残す4000字を超える長さになる
  *   - 費用は、実行の金額の上限(10米ドル)に近い
  * - `unchangedStop`: 何もコミットせず、すでに解消済みで変更は要らないと結論する。コミットがないので、手つかずのまま入力待ちになり、入力待ちのカードに「変更不要で完了にする」が出る
+ * - `checksRepeat`: 問いを書かない。1回目の呼び出しで金額の上限に近い費用を使い、残りの金額が足りず、直しを始めずに入力待ちになる。知らせの帯が、そのことを言う
  * - `closingStop`: `awaitingInput` と同じ止まり方をする。コミットのメッセージに、閉じる語を書く。カードの、人の確認が要る変更に、閉じる Issue の参照が写る
  * - `noChangeDone`: `unchangedStop` と同じ止まり方をする。流し方(`flow.ts`)が、人の操作として変更不要で完了にする。知らせの帯の完了の理由を撮る
  * - `issueUnchangedStop`: `unchangedStop` と同じ止まり方をする、GitHub の Issue から足した項目。カードに「元の Issue も閉じる」が出る。題と説明は、Issue の題と本文になる
@@ -24,6 +25,10 @@ export const STOP_ITEMS = {
   awaitingInput: {
     title: "注文の API で、割引コードの併用を止める",
     description: "割引コードは、1つの注文に1つまでにする。",
+  },
+  checksRepeat: {
+    title: "注文の API で、注文の履歴を新しい順に並べる",
+    description: "注文の日の新しい順に並べる。",
   },
   closingStop: {
     title: "注文の API で、注文のメモを200文字までにする",
@@ -232,8 +237,11 @@ export function awaitingInputCheckOutput(): string {
   return `${lines.join("\n")}\n`;
 }
 
-/** 見本の項目の、呼び出しごとの費用(米ドル)。合計は、実行の金額の上限(10米ドル)に近い。 */
+/** `awaitingInput` の見本の、呼び出しごとの費用(米ドル)。合計は、実行の金額の上限(10米ドル)に近い。 */
 export const AWAITING_INPUT_COSTS = { implement: 7.9, fix: 0.75 } as const;
+
+/** `checksRepeat` の見本の、呼び出しごとの費用(米ドル)。1回目で、残りが直しを始める下限(1.5米ドル)を下回る。 */
+export const CHECKS_REPEAT_COSTS = { implement: 9.4 } as const;
 
 /** `closingStop` の見本で、偽の claude が最後に書く問い。 */
 export const CLOSING_STOP_QUESTION = [
