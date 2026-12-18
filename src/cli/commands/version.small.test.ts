@@ -12,12 +12,12 @@ const CLI_AT_SERVER_COMMIT = {
   version: async () => ({
     version: "0.1.0",
     tag: "v0.2.0",
-    commit: "cb88c21",
+    commit: SERVER,
   }),
 };
 
 describe("afkctl version", () => {
-  test("prints the line of the checkout and the line of the server", async () => {
+  test("prints both commits with the same seven digits", async () => {
     const result = await cli(
       ["version"],
       serverRoute({ tag: "v0.2.0", commit: SERVER }),

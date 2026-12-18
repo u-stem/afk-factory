@@ -18,16 +18,16 @@ describe("readVersion", () => {
     expect(info.version).toBe(expected);
   });
 
-  test("reads the short commit of the checkout", async () => {
+  test("reads the full commit of the checkout", async () => {
     const info = await readVersion(ROOT, { PATH });
 
-    expect(info.commit).toMatch(/^[0-9a-f]{7,40}$/);
+    expect(info.commit).toMatch(/^[0-9a-f]{40}$/);
   });
 
   test("does not let GIT_DIR of the caller point at another repository", async () => {
     const info = await readVersion(ROOT, { PATH, GIT_DIR: "/nonexistent" });
 
-    expect(info.commit).toMatch(/^[0-9a-f]{7,40}$/);
+    expect(info.commit).toMatch(/^[0-9a-f]{40}$/);
   });
 
   test("leaves out the commit when git is not on the PATH", async () => {
