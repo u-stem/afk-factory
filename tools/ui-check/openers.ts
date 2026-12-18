@@ -596,6 +596,7 @@ async function pressStopMessageLink(view: Bun.WebView): Promise<void> {
 
 // 入力待ちのカードの、閉じた「パスの一覧」のボタンを、上から順にすべて押す。
 // 押すと下の並びが動くので、1つ押すたびに、閉じたボタンを探し直す。見えていないボタンは押せないので、先に見える位置へ運ぶ。
+// 押し終えたら、開いた並びが見えるよう、「変えたファイル」の行を、画面の上の近くへ運ぶ。
 // 文言は、`src/client/features/work-items/components/disclosed-list.tsx` の `DISCLOSED_LIST_LABEL` である。
 async function openInputPaths(view: Bun.WebView): Promise<void> {
   const selector = 'button[aria-expanded="false"][aria-controls]';
@@ -612,7 +613,15 @@ async function openInputPaths(view: Bun.WebView): Promise<void> {
     await clickWithText(view, selector, "パスの一覧");
     await Bun.sleep(MOTION_SETTLE_MS / 4);
   }
-  await view.evaluate("window.scrollTo(0, 0)");
+  // 開いた並びが見えるよう、「変えたファイル」の行を、画面の上の近くへ運ぶ。撮るのは見えている範囲だけである。
+  await view.evaluate(`(() => {
+    const label = [...document.querySelectorAll("dt")].find((element) =>
+      (element.textContent ?? "").includes("変えたファイル"));
+    if (!label) return false;
+    label.scrollIntoView({ block: "start", behavior: "instant" });
+    window.scrollBy(0, -80);
+    return true;
+  })()`);
   await settle(view, MOTION_SETTLE_MS);
 }
 
