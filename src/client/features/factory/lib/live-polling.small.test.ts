@@ -78,6 +78,10 @@ describe("livePollingInterval", () => {
     ["an item is paused", { pausedCount: 1 }],
     ["an answered stop waits for a slot", { inputQueuedCount: 1 }],
     ["a config file has not been read yet", { configsUnread: true }],
+    [
+      "new work is held for an update",
+      { hold: { until: "2026-12-18T09:01:00.000Z" } },
+    ],
   ])("polls fast when %s", (_case, overrides) => {
     expect(livePollingInterval(idleFactory(overrides))).toBe(
       LIVE_POLLING_INTERVAL_MS,

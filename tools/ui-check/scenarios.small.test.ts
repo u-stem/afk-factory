@@ -176,8 +176,8 @@ const IDS = {
 };
 
 describe("buildScenarios", () => {
-  test("takes 756 shots by default", () => {
-    expect(buildScenarios({}).length).toBe(756);
+  test("takes 760 shots by default", () => {
+    expect(buildScenarios({}).length).toBe(760);
   });
 
   test("never takes the same shot twice", () => {
@@ -232,7 +232,7 @@ describe("buildScenarios", () => {
   );
 
   test("shoots the auto tab again for the revision run and the checks before registration", () => {
-    expect(buildScenarios({ path: "/auto" }).length).toBe(28);
+    expect(buildScenarios({ path: "/auto" }).length).toBe(32);
   });
 
   test.each([
@@ -451,7 +451,10 @@ describe("buildScenarios", () => {
 
   test("shoots the check before registration from a page that leaves the product undecided", () => {
     const shots = buildScenarios({ path: "/auto" }).filter(
-      (s) => s.opener !== undefined && s.opener !== "outdated-screen",
+      (s) =>
+        s.opener !== undefined &&
+        s.opener !== "outdated-screen" &&
+        s.opener !== "update-hold",
     );
     expect(new Set(shots.map((s) => s.opener))).toEqual(
       new Set([
@@ -642,7 +645,7 @@ describe("buildScenarios", () => {
   });
 
   test("shoots every page in the requested accent", () => {
-    expect(buildScenarios({ accent: "yellow" }).length).toBe(742);
+    expect(buildScenarios({ accent: "yellow" }).length).toBe(746);
   });
 
   test("uses the requested width for the accent sweep too", () => {
@@ -912,6 +915,13 @@ describe("scenarioName", () => {
   test("opens the notice of an outdated screen on the list of work items", () => {
     const paths = buildScenarios({})
       .filter((s) => s.opener === "outdated-screen")
+      .map((s) => s.path);
+    expect(new Set(paths)).toEqual(new Set(["/auto"]));
+  });
+
+  test("opens the notice of the hold on new work on the list of work items", () => {
+    const paths = buildScenarios({})
+      .filter((s) => s.opener === "update-hold")
       .map((s) => s.path);
     expect(new Set(paths)).toEqual(new Set(["/auto"]));
   });
