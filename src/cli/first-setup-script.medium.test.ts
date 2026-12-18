@@ -1,0 +1,391 @@
+import { afterAll, beforeAll, describe, expect, test } from "bun:test";
+import {
+  chmod,
+  copyFile,
+  mkdir,
+  mkdtemp,
+  readFile,
+  realpath,
+  rm,
+  symlink,
+  writeFile,
+} from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+
+// リポジトリ直下の `setup` を、偽の `mise` と `bun` で動かす。
+// 本物の `mise install` は動かさず、ネットワークにも触れない。リポジトリの代わりの置き場に、`setup` と `bin/afkctl` だけを写す。
+// 本物のリポジトリの `node_modules` は、触らない。
+
+const ROOT = join(import.meta.dir, "..", "..");
+const SETUP = join(ROOT, "setup");
+
+let scratch = "";
+let counter = 0;
+
+beforeAll(async () => {
+  scratch = await mkdtemp(join(tmpdir(), "afkctl-first-setup-"));
+});
+
+afterAll(async () => {
+  await rm(scratch, { recursive: true, force: true });
+});
+
+type Behavior = {
+  /** 偽の `mise install`。`untrusted` は、`mise trust` の後でだけ成功する。 */
+  readonly install?: "ok" | "fail" | "untrusted";
+  /** 偽の `mise which bun`。 */
+  readonly which?: "ok" | "fail";
+  /** 偽の `bun install`。 */
+  readonly bunInstall?: "ok" | "fail";
+};
+
+// 置き場、偽の道具、呼び出しの記録を作る。`name` は、置き場のフォルダ名で、空白を含んでよい。
+async function layout(name: string, behavior: Behavior = {}) {
+  const base = join(scratch, `case-${(counter += 1)}`);
+  const repo = join(base, name);
+  const fakes = join(base, "fakes");
+  const record = join(base, "calls.txt");
+  const trusted = join(base, "trusted");
+  await mkdir(join(repo, "bin"), { recursive: true });
+  await mkdir(fakes, { recursive: true });
+  await copyFile(SETUP, join(repo, "setup"));
+  await chmod(join(repo, "setup"), 0o755);
+  await copyFile(join(ROOT, "bin", "afkctl"), join(repo, "bin", "afkctl"));
+  await writeFile(join(repo, "mise.toml"), "[tools]\n");
+  await writeFile(record, "");
+
+  const bun = join(fakes, "bun");
+  await writeFile(
+    bun,
+    [
+      "#!/bin/sh",
+      `{ printf 'bun'; printf ' [%s]' "$@"; printf '\\n'; } >> '${record}'`,
+      'if [ "$1" = install ]; then',
+      behavior.bunInstall === "fail" ? "  exit 1" : ":",
+      '  for arg in "$@"; do',
+      '    case $arg in --cwd=*) mkdir -p "${arg#--cwd=}/node_modules" ;; esac',
+      "  done",
+      "fi",
+      "exit 0",
+      "",
+    ].join("\n"),
+  );
+  await chmod(bun, 0o755);
+
+  const installBody = {
+    ok: "exit 0",
+    fail: "exit 1",
+    untrusted: `[ -f '${trusted}' ] && exit 0; exit 1`,
+  }[behavior.install ?? "ok"];
+  const whichBody =
+    behavior.which === "fail" ? "exit 1" : `echo '${bun}'; exit 0`;
+  const mise = join(fakes, "mise");
+  await writeFile(
+    mise,
+    [
+      "#!/bin/sh",
+      `{ printf 'mise'; printf ' [%s]' "$@"; printf '\\n'; } >> '${record}'`,
+      "case $3 in",
+      `  install) ${installBody} ;;`,
+      `  trust) : > '${trusted}'; exit 0 ;;`,
+      `  which) ${whichBody} ;;`,
+      "esac",
+      "exit 0",
+      "",
+    ].join("\n"),
+  );
+  await chmod(mise, 0o755);
+
+  // 起動の道具だけを PATH に置く。mise と bun は、偽物だけを足す。
+  const bare = join(base, "bare");
+  await mkdir(bare);
+  for (const tool of ["dirname", "readlink", "mkdir"]) {
+    const found = Bun.which(tool);
+    if (found !== null) await symlink(found, join(bare, tool));
+  }
+  return {
+    base,
+    repo: await realpath(repo),
+    record,
+    withTools: `${fakes}:${bare}`,
+    withoutMise: bare,
+  };
+}
+
+async function run(
+  command: readonly string[],
+  options: { readonly cwd: string; readonly path: string },
+) {
+  const child = Bun.spawn([...command], {
+    cwd: options.cwd,
+    env: { PATH: options.path, HOME: process.env["HOME"] ?? "" },
+    stdin: "ignore",
+    stdout: "pipe",
+    stderr: "pipe",
+  });
+  const [stdout, stderr, code] = await Promise.all([
+    new Response(child.stdout).text(),
+    new Response(child.stderr).text(),
+    child.exited,
+  ]);
+  return { stdout, stderr, code };
+}
+
+async function calls(record: string): Promise<string[]> {
+  return (await readFile(record, "utf8")).split("\n").filter(Boolean);
+}
+
+describe("setup on a machine that has neither Bun nor dependencies", () => {
+  test("exits with 0", async () => {
+    const lay = await layout("repo");
+
+    const result = await run([join(lay.repo, "setup")], {
+      cwd: lay.base,
+      path: lay.withTools,
+    });
+
+    expect(result.code).toBe(0);
+  });
+
+  test("says one plain line for each step, in order", async () => {
+    const lay = await layout("repo");
+
+    const result = await run([join(lay.repo, "setup")], {
+      cwd: lay.base,
+      path: lay.withTools,
+    });
+
+    expect(result.stdout).toBe(
+      [
+        "setup: mise install を実行します（mise.toml の道具を入れます）。",
+        "setup: bun install を実行します（依存を入れます）。",
+        "setup: afkctl setup に引き継ぎます。",
+        "",
+      ].join("\n"),
+    );
+  });
+
+  test("installs the tools of the checkout, then the dependencies, then hands over", async () => {
+    const lay = await layout("repo");
+
+    await run([join(lay.repo, "setup")], {
+      cwd: lay.base,
+      path: lay.withTools,
+    });
+
+    expect(await calls(lay.record)).toEqual([
+      `mise [-C] [${lay.repo}] [install]`,
+      `mise [-C] [${lay.repo}] [which] [bun]`,
+      `bun [install] [--cwd=${lay.repo}] [--frozen-lockfile]`,
+      `mise [-C] [${lay.repo}] [which] [bun]`,
+      `bun [--no-install] [--no-env-file] [--config=${lay.repo}/bunfig.toml] [${lay.repo}/src/cli/main.ts] [setup]`,
+    ]);
+  });
+
+  test("passes its arguments to afkctl setup", async () => {
+    const lay = await layout("repo");
+
+    await run([join(lay.repo, "setup"), "--check", "--port", "23999"], {
+      cwd: lay.base,
+      path: lay.withTools,
+    });
+
+    expect((await calls(lay.record)).at(-1)).toEndWith(
+      "[setup] [--check] [--port] [23999]",
+    );
+  });
+
+  test("works from a folder that has a space in its name", async () => {
+    const lay = await layout("my repo");
+
+    const result = await run([join(lay.repo, "setup")], {
+      cwd: lay.base,
+      path: lay.withTools,
+    });
+
+    expect(result.code).toBe(0);
+  });
+
+  test("finds the checkout when it is called by a relative path", async () => {
+    const lay = await layout("repo");
+
+    const result = await run(["repo/setup"], {
+      cwd: lay.base,
+      path: lay.withTools,
+    });
+
+    expect([result.code, (await calls(lay.record))[0]]).toEqual([
+      0,
+      `mise [-C] [${lay.repo}] [install]`,
+    ]);
+  });
+
+  test("finds the checkout when it is called from the folder itself", async () => {
+    const lay = await layout("repo");
+
+    const result = await run(["./setup"], {
+      cwd: lay.repo,
+      path: lay.withTools,
+    });
+
+    expect(result.code).toBe(0);
+  });
+
+  test("can run twice", async () => {
+    const lay = await layout("repo");
+    await run([join(lay.repo, "setup")], {
+      cwd: lay.base,
+      path: lay.withTools,
+    });
+
+    const second = await run([join(lay.repo, "setup")], {
+      cwd: lay.base,
+      path: lay.withTools,
+    });
+
+    expect(second.code).toBe(0);
+  });
+});
+
+describe("setup when something is missing", () => {
+  test("says that mise is missing, and what to do", async () => {
+    const lay = await layout("repo");
+
+    const result = await run([join(lay.repo, "setup")], {
+      cwd: lay.base,
+      path: lay.withoutMise,
+    });
+
+    expect([result.code, result.stdout, result.stderr.split("\n")]).toEqual([
+      1,
+      "",
+      [
+        "setup: mise が見つかりません。",
+        "  mise を入れて、PATH に通してください（https://mise.jdx.dev）。",
+        `  入れたら、${join(lay.repo, "setup")} をもう一度実行してください。`,
+        "",
+      ],
+    ]);
+  });
+
+  test("runs nothing when mise is missing", async () => {
+    const lay = await layout("repo");
+
+    await run([join(lay.repo, "setup")], {
+      cwd: lay.base,
+      path: lay.withoutMise,
+    });
+
+    expect(await calls(lay.record)).toEqual([]);
+  });
+
+  test("trusts mise.toml and tries again when mise refuses to install", async () => {
+    const lay = await layout("repo", { install: "untrusted" });
+
+    const result = await run([join(lay.repo, "setup")], {
+      cwd: lay.base,
+      path: lay.withTools,
+    });
+
+    expect([result.code, (await calls(lay.record)).slice(0, 3)]).toEqual([
+      0,
+      [
+        `mise [-C] [${lay.repo}] [install]`,
+        `mise [-C] [${lay.repo}] [trust] [${lay.repo}/mise.toml]`,
+        `mise [-C] [${lay.repo}] [install]`,
+      ],
+    ]);
+  });
+
+  test("says that it trusts mise.toml", async () => {
+    const lay = await layout("repo", { install: "untrusted" });
+
+    const result = await run([join(lay.repo, "setup")], {
+      cwd: lay.base,
+      path: lay.withTools,
+    });
+
+    expect(result.stdout.split("\n")[1]).toBe(
+      "setup: mise.toml を信頼して、もう一度 mise install を実行します。",
+    );
+  });
+
+  test("stops when mise install fails even after trusting", async () => {
+    const lay = await layout("repo", { install: "fail" });
+
+    const result = await run([join(lay.repo, "setup")], {
+      cwd: lay.base,
+      path: lay.withTools,
+    });
+
+    expect([result.code, result.stderr.split("\n")[0]]).toEqual([
+      1,
+      "setup: mise install に失敗しました。",
+    ]);
+  });
+
+  test("does not install the dependencies when mise install fails", async () => {
+    const lay = await layout("repo", { install: "fail" });
+
+    await run([join(lay.repo, "setup")], {
+      cwd: lay.base,
+      path: lay.withTools,
+    });
+
+    expect(
+      (await calls(lay.record)).filter((line) => line.startsWith("bun")),
+    ).toEqual([]);
+  });
+
+  test("stops when mise does not know the Bun of the checkout", async () => {
+    const lay = await layout("repo", { which: "fail" });
+
+    const result = await run([join(lay.repo, "setup")], {
+      cwd: lay.base,
+      path: lay.withTools,
+    });
+
+    expect([result.code, result.stderr.split("\n")[0]]).toEqual([
+      1,
+      "setup: mise が、このリポジトリの Bun を見つけられませんでした。",
+    ]);
+  });
+
+  test("stops and says which step failed when bun install fails", async () => {
+    const lay = await layout("repo", { bunInstall: "fail" });
+
+    const result = await run([join(lay.repo, "setup")], {
+      cwd: lay.base,
+      path: lay.withTools,
+    });
+
+    expect([result.code, result.stderr.split("\n")[0]]).toEqual([
+      1,
+      "setup: bun install に失敗しました。",
+    ]);
+  });
+
+  test("does not hand over when bun install fails", async () => {
+    const lay = await layout("repo", { bunInstall: "fail" });
+
+    const result = await run([join(lay.repo, "setup")], {
+      cwd: lay.base,
+      path: lay.withTools,
+    });
+
+    expect(result.stdout).not.toContain("引き継ぎます");
+  });
+});
+
+describe("the setup file", () => {
+  test("is executable", async () => {
+    const info = await Bun.file(SETUP).stat();
+
+    expect(info.mode & 0o111).toBe(0o111);
+  });
+
+  test("starts with the shell that bin/afkctl uses", async () => {
+    expect((await Bun.file(SETUP).text()).split("\n")[0]).toBe("#!/bin/sh");
+  });
+});

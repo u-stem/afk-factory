@@ -26,11 +26,42 @@ afk-factory を使い始めるまでの手順です。
 
 ## インストール
 
+clone した後は、リポジトリのフォルダで、`./setup` を実行します。
+
 ```bash
-mise install
-gh auth login
-bun install
+git clone <リポジトリの URL>
+cd afk-factory
+./setup
 ```
+
+`./setup` は、`mise` だけがあれば動きます。
+Bun も、`node_modules` も、先に要りません。
+次の順に進み、1つの手順は、1行で伝えます。
+
+- `mise install` で、`mise.toml` の道具（Bun、gh、gitleaks）を入れます
+- そのリポジトリの Bun で、`bun install --frozen-lockfile` を実行します
+- `afkctl setup` に引き継ぎます
+  - `afkctl` を、`PATH` にあるフォルダに置きます
+  - `gh` と `claude` のログインを確かめます
+  - macOS では、サーバーをサービスとして入れます
+  - 詳しくは、[cli.md](./cli.md) の「初めての準備をする」にあります
+
+`./setup` の引数は、`afkctl setup` に、そのまま渡します。
+何度実行しても、2度目は何も変えません。
+
+- `mise` は、先に入れておきます
+  - `./setup` は、`mise` 自身を入れません
+  - ないときは、入れる場所を示して、終了コード 1 で止まります
+- 何かが失敗したときは、どの手順が失敗したかと、次の手を示します
+  - 直してから、もう一度 `./setup` を実行します
+- `mise.toml` を信頼していないと、古い `mise` は、入れるのを断ります
+  - そのときは、`mise.toml` を信頼して、もう一度試します
+- 何も変えずに確かめるときは、`afkctl setup --check` を使います
+  - `./setup --check` も、`mise install` と `bun install` は実行します
+
+`afkctl setup` が「要対応」と示した項目は、自分で済ませます。
+たとえば、次の `gh` のログインと、「ログイン」の節の `claude` のログインです。
+済ませた後に、もう一度 `./setup` か `afkctl setup` を実行すると、確かめられます。
 
 `gh`（[GitHub CLI](https://cli.github.com/)）は、`mise install` で入ります。
 `gh auth login` で、GitHub にログインします。

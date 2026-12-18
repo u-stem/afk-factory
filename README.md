@@ -5,6 +5,9 @@ Bun + TypeScript 製で、サーバーと管理画面を1つのプロセスで�
 
 ## 使い方
 
+- clone した後は、リポジトリのフォルダで `./setup` を実行します
+  - 必要なのは、`mise` だけです
+  - Bun と依存の導入、`afkctl` の PATH への設置、サービスの導入まで進みます
 - 使い始めるときは、[セットアップ](./docs/guide/setup.md) から読んでください
 - 自動進行を始める前に、[安全について](./docs/guide/safety.md) を読んでください
 - GitHub の Issue から作業項目を足すときは、[GitHub の Issue から足す](./docs/guide/issues.md) を読んでください

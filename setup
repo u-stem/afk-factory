@@ -1,0 +1,59 @@
+#!/bin/sh
+# git clone の後の、最初の入口。Bun も node_modules もない状態で動く。
+#
+# mise で、mise.toml の道具(Bun、gh など)を入れ、リポジトリの Bun で依存を入れて、`afkctl setup` に引き継ぐ。
+# 判断は持たない。PATH へのリンク、ログインの確認、サービスは、`afkctl setup` が受け持つ。
+# 何度実行しても、2度目は何も変えない。引数は、`afkctl setup` にそのまま渡す。
+# 呼んだ場所は変えない。リポジトリの場所は、このファイルの場所から求める。
+
+# 途中の1行を標準出力に書く。
+step() {
+  printf 'setup: %s\n' "$1"
+}
+
+# 失敗の文と、次の手を、標準エラーに書いて終える。1つ目が文、残りが次の手。
+fail() {
+  printf 'setup: %s\n' "$1" >&2
+  shift
+  for line in "$@"; do
+    printf '  %s\n' "$line" >&2
+  done
+  exit 1
+}
+
+# リポジトリの場所。呼んだ場所からの相対パスのときは、絶対パスにする。`bun --cwd` は、絶対パスを求める。
+root=$(dirname -- "$0")
+case $root in
+  /*) ;;
+  *) root=$PWD/$root ;;
+esac
+
+command -v mise >/dev/null 2>&1 ||
+  fail "mise が見つかりません。" \
+    "mise を入れて、PATH に通してください（https://mise.jdx.dev）。" \
+    "入れたら、$0 をもう一度実行してください。"
+
+step "mise install を実行します（mise.toml の道具を入れます）。"
+if ! mise -C "$root" install; then
+  # 信頼していない設定のファイルは、古い mise では、入れるのを断られる。信頼してから、もう一度試す。
+  step "mise.toml を信頼して、もう一度 mise install を実行します。"
+  if ! { mise -C "$root" trust "$root/mise.toml" && mise -C "$root" install; }; then
+    fail "mise install に失敗しました。" \
+      "上の mise の出力を確かめてください。" \
+      "直したら、$0 をもう一度実行してください。"
+  fi
+fi
+
+bun=$(mise -C "$root" which bun) ||
+  fail "mise が、このリポジトリの Bun を見つけられませんでした。" \
+    "mise install の出力を確かめてください。" \
+    "直したら、$0 をもう一度実行してください。"
+
+step "bun install を実行します（依存を入れます）。"
+"$bun" install --cwd="$root" --frozen-lockfile ||
+  fail "bun install に失敗しました。" \
+    "上の bun の出力を確かめてください。" \
+    "直したら、$0 をもう一度実行してください。"
+
+step "afkctl setup に引き継ぎます。"
+exec "$root/bin/afkctl" setup "$@"

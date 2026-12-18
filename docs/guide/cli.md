@@ -12,6 +12,18 @@
 
 ## 入れ方
 
+clone した後は、リポジトリのフォルダで、`./setup` を実行します。
+
+```bash
+./setup
+```
+
+- `./setup` は、`mise install` と `bun install` の後で、`afkctl setup` を呼びます
+  - `afkctl` を `PATH` に置く手順も、`afkctl setup` が持ちます
+  - 何をするかは、下の「初めての準備をする」にあります
+  - 全体の手順は、[setup.md](./setup.md) の「インストール」にあります
+
+リンクを自分で置くときは、`bun link` も使えます。
 リポジトリのフォルダで、次を実行します。
 
 ```bash
