@@ -38,7 +38,7 @@ type Operation = (typeof OPERATIONS)[number];
 // 操作の説明。ヘルプと補完が出す。
 const OPERATION_NOTES: Readonly<Record<Operation, string>> = {
   install: "サービスを入れて、起こす。入っていれば、定義を書き直す",
-  uninstall: "サービスを外す。ログとデータは残す",
+  uninstall: "サービスと通知のアプリを外す。ログとデータは残す",
   start: "止まっているサービスを起こす",
   stop: "サービスを止める。start するまで止まったままにする",
   restart: "サービスを起こし直す",
@@ -216,7 +216,10 @@ export const serviceCommand: CommandSpec = {
     ["afkctl service logs -n 50", "ログの終わりの50行を出す"],
     ["afkctl service logs -f", "ログを出し続ける。Ctrl-C で止める"],
     ["afkctl service restart --now", "実行が進行中でも、起こし直す"],
-    ["afkctl service uninstall", "サービスを外す。ログとデータは残る"],
+    [
+      "afkctl service uninstall",
+      "サービスと通知のアプリを外す。ログとデータは残る",
+    ],
     [
       "afkctl service stop",
       "止める。start するまで、ログインしても止まったまま",

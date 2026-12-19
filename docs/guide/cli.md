@@ -192,7 +192,7 @@ ln -s <リポジトリ>/bin/afkctl ~/.bun/bin/afkctl
 | コマンド                   | 何をするか                                                   |
 | -------------------------- | ------------------------------------------------------------ |
 | `afkctl service install`   | サーバーを、ログイン時に起動するサービスとして入れて、起こす |
-| `afkctl service uninstall` | サービスを外す。ログとデータは、残す                         |
+| `afkctl service uninstall` | サービスと通知のアプリを外す。ログとデータは、残す           |
 | `afkctl service start`     | 止まっているサービスを起こす                                 |
 | `afkctl service stop`      | サービスを止める。`start` するまで、止まったままにする       |
 | `afkctl service restart`   | サービスを起こし直す                                         |
@@ -1499,6 +1499,12 @@ afkctl service <install|uninstall|start|stop|restart|status|logs>
 - `uninstall` は、終わった更新の登録と、その定義（`update.plist`）も、片づけます
   - 更新が動いているときは、サービスも外さずに、断ります
   - 更新の記録（`update.json`）と、ログ（`update.log`）は、残します
+- `uninstall` は、`afkctl setup` が作った、通知のアプリと印も、消します
+  - 消したときは、1行で伝えます
+  - サービスが入っていないときも、消します
+  - 消せなくても、サービスを外すことは、失敗にしません
+    - 消せなかったことを、1行だけ伝えます
+  - 入れ直した後は、`afkctl setup` で、通知を設定し直します
 - `logs -f` は、ログが `server.log.1` に移されたり、切り詰められたりしても、先頭から出し続けます
 - 実行が進行中のときと、処理が動いているときの待ち方と断り方と、`--now` は、[running.md](./running.md) の「実行が進行中のとき」にあります
 

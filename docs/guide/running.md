@@ -205,7 +205,7 @@ afkctl service install
 | `afkctl service restart`   | 外して、入れ直す。止まっていれば、起こす             |
 | `afkctl service status`    | 動いているか、どこを使っているかを見る               |
 | `afkctl service logs`      | ログの終わりを出す                                   |
-| `afkctl service uninstall` | 定義を外す。ログとデータは、残す                     |
+| `afkctl service uninstall` | 定義と通知のアプリを外す。ログとデータは、残す       |
 
 - 新しい版に上げるときは、`afkctl update` か、設定の「全般」の「更新する」を使います
   - 手順は、[upgrading.md](./upgrading.md) の「サービスとして動かしているとき」にあります
@@ -263,6 +263,8 @@ afkctl service install
 - `uninstall` は、終わった更新の登録と定義（`update.plist`）も、片づけます
   - 更新が動いているときは、何も外さずに、断ります
   - 更新のログ（`update.log`）と、記録（`update.json`）は、残します
+- `uninstall` は、`afkctl setup` が作った、通知のアプリと印も、消します
+  - 詳しくは、[cli.md](./cli.md) の「サービスとして動かす」にあります
 - 定義のファイルが読めなくても、なくても、launchd が読み込んでいれば、`stop` と `uninstall` で止めて外せます
   - このとき、実行の確かめは、既定のポートに行います
 - ログインのセッションがないとき（SSH だけで入っているときなど）は、どの操作も、そう伝えて止まります
