@@ -49,7 +49,8 @@
 
 ## 1つだけを選ぶ組
 
-- 組は、`src/client/components/ui/radio-group.tsx` の `RadioGroup` と `RadioGroupItem` で書く
+- 組は、`RadioGroup` と `RadioGroupItem` で書く
+  - 場所は `src/client/components/ui/radio-group.tsx` である
   - Radix の `RadioGroup` は、直に import しない
   - `.oxlintrc.json` の `no-restricted-imports` が断る
 - 理由は、Radix が組の枠にも `tabIndex=0` を付けるため
