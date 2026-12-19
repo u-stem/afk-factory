@@ -3,6 +3,7 @@ import { describe, expect, test } from "bun:test";
 import type { Factory } from "@/client/features/factory/api/factory-api";
 import type { UpdateOutage } from "@/client/features/factory/lib/update-outage";
 import {
+  autoUpdateUnavailableReason,
   describeUpdate,
   OUTAGE_LOST_TEXT,
   updateTagOf,
@@ -14,19 +15,35 @@ const TO = { tag: "v0.22.0", commit: "cd".repeat(20) };
 
 function display(
   update: Factory["update"],
-  options: { running?: boolean; outage?: UpdateOutage } = {},
+  options: {
+    running?: boolean;
+    outage?: UpdateOutage;
+    autoUpdate?: boolean;
+  } = {},
 ) {
   return describeUpdate(update, {
     running: options.running ?? false,
     outage: options.outage ?? "none",
+    autoUpdate: options.autoUpdate ?? false,
   });
 }
 
-function textOf(update: Factory["update"], running = false): string {
-  return display(update, { running })
+function textOf(
+  update: Factory["update"],
+  running = false,
+  autoUpdate = false,
+): string {
+  return display(update, { running, autoUpdate })
     .parts.map((part) => (part.code ? `\`${part.text}\`` : part.text))
     .join("");
 }
+
+const AUTOMATIC: Extract<Factory["update"], { kind: "available" }> = {
+  kind: "available",
+  tag: "v0.22.0",
+  blocker: null,
+  automatic: true,
+};
 
 function failed(
   overrides: Partial<Extract<Factory["update"], { kind: "failed" }>>,
@@ -132,6 +149,54 @@ describe("the sentence of the state", () => {
     expect(
       textOf({ kind: "available", tag: "v0.22.0", blocker: null }, true),
     ).toBe("v0.22.0 があります。進行中の作業が終わってから更新します。");
+  });
+
+  test("says that it updates between the works when the automatic update is on", () => {
+    expect(textOf(AUTOMATIC, false, true)).toBe(
+      "v0.22.0 があります。作業の合間に更新します。",
+    );
+  });
+
+  test("says the same when a run is in progress and the automatic update is on", () => {
+    expect(textOf(AUTOMATIC, true, true)).toBe(
+      "v0.22.0 があります。作業の合間に更新します。",
+    );
+  });
+
+  test("says nothing about the gap when the server will not start the release by itself", () => {
+    expect(textOf({ ...AUTOMATIC, automatic: false }, false, true)).toBe(
+      "v0.22.0 があります。",
+    );
+  });
+
+  test("adds the wait for the work when the server will not start the release by itself", () => {
+    expect(textOf({ ...AUTOMATIC, automatic: false }, true, true)).toBe(
+      "v0.22.0 があります。進行中の作業が終わってから更新します。",
+    );
+  });
+
+  test("says nothing about the gap for a server that does not tell whether it will start", () => {
+    expect(
+      textOf({ kind: "available", tag: "v0.22.0", blocker: null }, false, true),
+    ).toBe("v0.22.0 があります。");
+  });
+
+  test("says nothing about the gap when the switch is off, even if the server would start", () => {
+    expect(textOf(AUTOMATIC, false, false)).toBe("v0.22.0 があります。");
+  });
+
+  test("keeps the button to update at once when the automatic update is on", () => {
+    expect(display(AUTOMATIC, { autoUpdate: true }).action).toBe("start");
+  });
+
+  test("says nothing about the automatic update for a release that is blocked", () => {
+    expect(
+      textOf(
+        { kind: "available", tag: "v0.22.0", blocker: "dirty" },
+        false,
+        true,
+      ),
+    ).not.toContain("合間");
   });
 
   test("says nothing about the work for a release that is blocked, even when a run is in progress", () => {
@@ -311,5 +376,22 @@ describe("updateTagOf", () => {
     ["a current checkout", { kind: "current" }, null],
   ])("for %s is %p", (_name, update, tag) => {
     expect(updateTagOf(update)).toBe(tag);
+  });
+});
+
+describe("autoUpdateUnavailableReason", () => {
+  test("says why the switch cannot be pressed when the server does not run as the service", () => {
+    expect(autoUpdateUnavailableReason({ kind: "not-service" })).toBe(
+      "サービスとして動かしていないため、更新を始められません。",
+    );
+  });
+
+  test.each<[string, Factory["update"]]>([
+    ["checking", { kind: "checking" }],
+    ["current", { kind: "current" }],
+    ["unknown", { kind: "unknown" }],
+    ["available", { kind: "available", tag: "v0.22.0", blocker: null }],
+  ])("lets the switch be pressed for %s", (_name, update) => {
+    expect(autoUpdateUnavailableReason(update)).toBeUndefined();
   });
 });

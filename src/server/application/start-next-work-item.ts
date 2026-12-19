@@ -68,6 +68,7 @@ import {
   type StartNextResult,
   type StartState,
 } from "@/server/application/start-state";
+import type { UpdateRun } from "@/server/application/update-run";
 import {
   type ChangeRequest,
   everyEntryAnswers,
@@ -169,6 +170,11 @@ type StartNextDeps = {
    * 止めている間は、自動の着手も、再開も、人が頼んだ作業も始めない。進行中の実行には触れない。
    */
   readonly hold: Pick<FactoryHold, "active">;
+  /**
+   * 自動の更新。実行が動いていない合間に、新しい作業より先に予約する。
+   * 予約したら、新しい作業の開始を止めた(`hold`)ので、この回は何も始めない。
+   */
+  readonly update: Pick<UpdateRun, "reserveAutomatic">;
   /** 確かめの結果の記録先。画面が、着手しない理由を出すために読む。 */
   readonly state: Pick<StartState, "record">;
   readonly clock: Clock;
@@ -389,6 +395,13 @@ async function startNext(
 ): Promise<StartNextResult> {
   // 止めている間は、何も読まず、何も始めない。複製の取り込みと GitHub への問い合わせも、控える。
   if (deps.hold.active()) return { idle: "held" };
+  // 実行が動いていない合間なら、着手より先に、自動の更新を予約する。
+  // 待機中の項目が続くと、合間は、実行が終わってから次を始めるまでの間にしかない。見張りは、その間を捉えられない。
+  // 動いている実行があるときは、予約しない。予約すると、人の操作で着手を頼んでも、更新が終わるまで断られる。
+  // 自動進行が切れていても、予約する。自動の更新は、自動進行とは別の設定である。
+  if (!slotTaken(deps) && deps.update.reserveAutomatic()) {
+    return { idle: "held" };
+  }
   const paused = livePausedRuns(deps);
   const settings = deps.settings.get();
   const resume = resumeCandidate(deps, memory, paused, settings);

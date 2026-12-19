@@ -1217,6 +1217,13 @@ export const commentIntake = sqliteTable("comment_intake", {
   enabledAt: integer("enabled_at", { mode: "timestamp_ms" }).notNull(),
 });
 
+// 最後に更新を始めた版のタグ。`id` が常に 1 の1行だけを持つ。
+// 更新に失敗して戻ると、サーバーのメモリが消えるので、同じ版を自動で繰り返さないために、始める前に書く。
+export const lastUpdateStart = sqliteTable("last_update_start", {
+  id: integer("id").primaryKey(),
+  tag: text("tag").notNull(),
+});
+
 // GitHub への返信の投稿を、初めて動かした時刻。`id` が常に 1 の1行だけを持つ。
 // この時刻より前に終わった実行の返信は、投稿しない。1度書いたら変えない。
 export const replyPosting = sqliteTable("reply_posting", {
@@ -1402,6 +1409,10 @@ export const factorySettings = sqliteTable("factory_settings", {
     .default(false),
   // 既定値 false を DB に持たせるのは、`keepAwake` と同じ理由。domain の `DEFAULT_FACTORY_SETTINGS` と揃える。
   mergedAudit: integer("merged_audit", { mode: "boolean" })
+    .notNull()
+    .default(false),
+  // 既定値 false を DB に持たせるのは、`keepAwake` と同じ理由。domain の `DEFAULT_FACTORY_SETTINGS` と揃える。
+  autoUpdate: integer("auto_update", { mode: "boolean" })
     .notNull()
     .default(false),
   timeLimitMinutes: integer("time_limit_minutes").notNull(),

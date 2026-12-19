@@ -6,6 +6,7 @@ import {
   createCheckRepository,
   type RepositoryCheckOutcome,
 } from "@/server/application/check-repository";
+import { createFactoryHold } from "@/server/application/factory-hold";
 import {
   type PausedRunFixture,
   toPausedRuns,
@@ -43,6 +44,10 @@ import {
   type StartNextWorkItem,
 } from "@/server/application/start-next-work-item";
 import {
+  createUpdateRun,
+  type UpdateRun,
+} from "@/server/application/update-run";
+import {
   AUTO_CONFLICT_ENTRY_BODY,
   type ChangeRequest,
   CONFLICT_ENTRY_BODY,
@@ -59,6 +64,7 @@ import {
   MAX_AUTO_RESUMES_AFTER_STOP,
 } from "@/server/domain/run";
 import type { StartBlockReason } from "@/server/domain/start-blocker";
+import type { UpdateRecord } from "@/server/domain/update-run";
 import { UNKNOWN_RESET_WAIT_MS } from "@/server/domain/usage-limit";
 import type {
   WorkItem,
@@ -258,6 +264,10 @@ type Options = {
   unmovable?: readonly string[];
   /** 新しい作業の開始を止めているか。テストが `active` を書き換えると、確かめの途中で止める頼みが来たことになる。 */
   hold?: { active: boolean };
+  /** 自動の更新を、予約できるか。呼ばれた回数は、結果の `automaticUpdates` にある。 */
+  automaticUpdate?: boolean;
+  /** 自動の更新の本物。渡すと、`automaticUpdate` より先に使う。 */
+  updateRun?: Pick<UpdateRun, "reserveAutomatic">;
   /** ブランチの空きを確かめたときに呼ぶ。確かめの途中で、止める頼みが来るなどを起こす。 */
   onBranchCheck?: () => void;
   /** 項目の読み直しに返す、候補の元の値からの変更。 */
@@ -404,6 +414,7 @@ function setUp(options: Options = {}) {
   const errors: unknown[] = [];
   const settled = { count: 0 };
   const recorded: Awaited<ReturnType<StartNextWorkItem>>[] = [];
+  const automaticUpdates = { asked: 0 };
   // テストが書き換える。gh の答えと、時計と、gh に確かめた回数。
   const branchChecks: [string, string][] = [];
   // テストが書き換える、着手の候補。
@@ -779,6 +790,12 @@ function setUp(options: Options = {}) {
       },
     },
     hold: { active: () => hold.active },
+    update: options.updateRun ?? {
+      reserveAutomatic: () => {
+        automaticUpdates.asked += 1;
+        return options.automaticUpdate === true;
+      },
+    },
     patternJudging: {
       isJudging: (id) =>
         options.judging?.includes(id) === true ||
@@ -836,6 +853,7 @@ function setUp(options: Options = {}) {
     started,
     errors,
     recorded,
+    automaticUpdates,
     settled,
     checked,
     lookedUp,
@@ -6894,5 +6912,208 @@ describe("the hold for an update", () => {
     await world.startNext();
 
     expect(world.updates).toEqual([]);
+  });
+});
+
+describe("the automatic update, in the gap between two works", () => {
+  test("starts nothing, and says the hold, when an update is reserved", async () => {
+    const world = setUp({ automaticUpdate: true });
+
+    expect(await world.startNext()).toEqual({ idle: "held" });
+  });
+
+  test("writes nothing to the stores when an update is reserved", async () => {
+    const world = setUp({ ...WITH_PAUSED, automaticUpdate: true });
+
+    await world.startNext();
+
+    expect([world.added, world.statuses, world.started]).toEqual([[], [], []]);
+  });
+
+  test("reads nothing from GitHub when an update is reserved", async () => {
+    const world = setUp({ automaticUpdate: true });
+
+    await world.startNext();
+
+    expect(world.checked).toEqual([]);
+  });
+
+  test("puts the update before an automatic resume after the factory stopped", async () => {
+    const world = setUp({
+      ...WITH_PAUSED,
+      paused: [stoppedRun(0)],
+      automaticUpdate: true,
+    });
+
+    expect(await world.startNext()).toEqual({ idle: "held" });
+  });
+
+  test("records the hold as the reason that it started nothing", async () => {
+    const world = setUp({ automaticUpdate: true });
+
+    await world.startNext();
+
+    expect(world.recorded).toEqual([{ idle: "held" }]);
+  });
+
+  test("starts the next item when no update is reserved", async () => {
+    const world = setUp({ automaticUpdate: false });
+
+    expect("started" in (await world.startNext())).toBe(true);
+  });
+
+  test("does not ask for an update while a run is running", async () => {
+    const world = setUp({ running: RUNNING, automaticUpdate: true });
+
+    expect([await world.startNext(), world.automaticUpdates.asked]).toEqual([
+      { idle: "busy" },
+      0,
+    ]);
+  });
+
+  test("does not ask for an update while the factory holds", async () => {
+    const world = setUp({ hold: { active: true }, automaticUpdate: true });
+
+    await world.startNext();
+
+    expect(world.automaticUpdates.asked).toBe(0);
+  });
+
+  test("asks for an update even when auto run is off", async () => {
+    const world = setUp({
+      settings: { autoRun: false },
+      automaticUpdate: true,
+    });
+
+    expect(await world.startNext()).toEqual({ idle: "held" });
+  });
+});
+
+describe("the automatic update with the real update run", () => {
+  const AT = Date.parse("2026-12-19T12:00:00.000Z");
+
+  // 動いている実行の有無を、テストが書き換えられる世界。更新の本物と、本物の止めを使う。
+  function updating() {
+    let nowMs = AT;
+    const clock = { now: () => new Date(nowMs) };
+    const hold = createFactoryHold({ clock });
+    let record: UpdateRecord | undefined;
+    let remembered: string | null = null;
+    const starts = { count: 0 };
+    const updateRun = createUpdateRun({
+      updates: {
+        status: () => ({ kind: "available", tag: "v0.22.0", blocker: null }),
+        recheck: () => {},
+      },
+      records: { read: async () => record },
+      starter: {
+        start: async () => {
+          starts.count += 1;
+          return { ok: true };
+        },
+      },
+      hold,
+      busy: () => false,
+      autoUpdate: () => true,
+      starts: {
+        lastTag: () => remembered,
+        remember: (tag) => {
+          remembered = tag;
+        },
+      },
+      onError: () => {},
+      log: () => {},
+      clock,
+      server: { commit: null, startedAtMs: 0 },
+      onMayStart: () => {},
+      isStopped: () => false,
+    });
+    const options: Options = {
+      hold: {
+        get active() {
+          return hold.active();
+        },
+      },
+      updateRun,
+      running: RUNNING,
+    };
+    return {
+      updateRun,
+      starts,
+      options,
+      world: setUp(options),
+      finishRun: () => {
+        delete options.running;
+      },
+      startRun: () => {
+        options.running = RUNNING;
+      },
+      advance: (ms: number) => {
+        nowMs += ms;
+      },
+      now: () => nowMs,
+      setRecord: (next: UpdateRecord) => {
+        record = next;
+      },
+    };
+  }
+
+  const FAILED = (nowMs: number): UpdateRecord => ({
+    phase: "rollback",
+    outcome: "rolled-back",
+    from: { tag: "v0.21.0", commit: "ab".repeat(20) },
+    to: { tag: "v0.22.0", commit: "cd".repeat(20) },
+    message: null,
+    startedAtMs: nowMs,
+    updatedAtMs: nowMs,
+  });
+
+  test("does not reserve while a run is running, however long it takes", async () => {
+    const w = updating();
+
+    await w.world.startNext();
+    w.advance(60 * 60 * 1000);
+    await w.world.startNext();
+
+    expect(await w.updateRun.view()).toEqual({
+      kind: "available",
+      tag: "v0.22.0",
+      blocker: null,
+      automatic: true,
+    });
+  });
+
+  test("updates before the next item, even with items waiting", async () => {
+    const w = updating();
+    w.finishRun();
+
+    const result = await w.world.startNext();
+    await w.updateRun.tick();
+
+    expect([result, w.world.added, w.starts.count]).toEqual([
+      { idle: "held" },
+      [],
+      1,
+    ]);
+  });
+
+  test("starts the next item after the update failed, and does not try the same release again", async () => {
+    const w = updating();
+    w.finishRun();
+    await w.world.startNext();
+    await w.updateRun.tick();
+    w.setRecord(FAILED(w.now() + 1));
+    await w.updateRun.tick();
+
+    const next = await w.world.startNext();
+    w.startRun();
+    w.finishRun();
+    const again = await w.world.startNext();
+
+    expect(["started" in next, "started" in again, w.starts.count]).toEqual([
+      true,
+      true,
+      1,
+    ]);
   });
 });

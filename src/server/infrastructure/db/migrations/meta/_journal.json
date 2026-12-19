@@ -855,6 +855,20 @@
       "when": 1797515624552,
       "tag": "0121_add_audit_item_destination",
       "breakpoints": true
+    },
+    {
+      "idx": 122,
+      "version": "6",
+      "when": 1797662781429,
+      "tag": "0122_auto_update",
+      "breakpoints": true
+    },
+    {
+      "idx": 123,
+      "version": "6",
+      "when": 1797662944451,
+      "tag": "0123_last_update_start",
+      "breakpoints": true
     }
   ]
 }

@@ -749,6 +749,7 @@ function SettingsGeneralRoute() {
           version={factory.version}
           update={factory.update}
           running={factory.running}
+          autoUpdate={factory.settings.autoUpdate}
         />
       )}
     </GeneralSettings>

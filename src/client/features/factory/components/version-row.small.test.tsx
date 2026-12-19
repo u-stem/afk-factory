@@ -22,7 +22,11 @@ function render(
   return renderToStaticMarkup(
     <VersionRow
       version={version}
-      display={describeUpdate(update, { running: false, outage: "none" })}
+      display={describeUpdate(update, {
+        running: false,
+        outage: "none",
+        autoUpdate: false,
+      })}
       action={action === null ? null : <button type="button">{action}</button>}
     />,
   );

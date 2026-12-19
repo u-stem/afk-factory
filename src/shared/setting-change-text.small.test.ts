@@ -60,6 +60,7 @@ describe("settingChangeKeyText", () => {
       "mergedAudit",
       "マージした PR の監査",
     ],
+    ["the automatic update", "factory", "autoUpdate", "自動で更新する"],
     ["a key of a product", "product", "name", "名前"],
     ["a key of a repository", "repository", "removed", "外す"],
     [

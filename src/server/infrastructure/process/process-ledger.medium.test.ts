@@ -1,4 +1,11 @@
-import { afterEach, beforeEach, describe, expect, test } from "bun:test";
+import {
+  afterEach,
+  beforeEach,
+  describe,
+  expect,
+  setDefaultTimeout,
+  test,
+} from "bun:test";
 import {
   chmodSync,
   existsSync,
@@ -28,6 +35,11 @@ import {
 // 「消えた」は、記録を消す関数(`record` の戻り値)を呼ばないことで作る。
 
 const ENV = { PATH: process.env["PATH"] ?? "" };
+
+// 実際の子が消えるのを待つ上限(ミリ秒)。負荷が高いと、終了の回収が遅れる。
+// 待ちの合計より、テスト1つの上限を長くする(既定の5秒では、待つ前に切れる)。
+const GONE_WAIT_MS = 10_000;
+setDefaultTimeout(30_000);
 
 let folder: string;
 let dir: string;
@@ -249,7 +261,7 @@ describe("createProcessLedger", () => {
 
     createProcessLedger({ dir, self: process.pid }).reap();
 
-    expect(await exitsWithin(child, 3000)).toBe(true);
+    expect(await exitsWithin(child, GONE_WAIT_MS)).toBe(true);
   });
 
   test("stops the members of a group whose leader already ended", async () => {
@@ -260,7 +272,7 @@ describe("createProcessLedger", () => {
 
     createProcessLedger({ dir }).reap();
 
-    expect(await disappearsWithin(orphan, 3000)).toBe(true);
+    expect(await disappearsWithin(orphan, GONE_WAIT_MS)).toBe(true);
   });
 
   test("counts a group that only has members left", async () => {
@@ -311,7 +323,7 @@ describe("createProcessLedger", () => {
 
     createProcessLedger({ dir }).reap();
 
-    expect(await exitsWithin(child, 3000)).toBe(true);
+    expect(await exitsWithin(child, GONE_WAIT_MS)).toBe(true);
   });
 
   test("counts the process groups that it stopped", async () => {
@@ -405,7 +417,7 @@ describe("createProcessLedger", () => {
 
     createProcessLedger({ dir }).reap();
 
-    expect(await exitsWithin(child, 3000)).toBe(true);
+    expect(await exitsWithin(child, GONE_WAIT_MS)).toBe(true);
   });
 
   test("deletes the record of a child that already ended", async () => {
@@ -557,14 +569,21 @@ describe("a registry that keeps a ledger", () => {
     const registry = createProcessRegistry({
       ledger: createProcessLedger({ dir }),
     });
-    const running = runCommandResult(["sleep", "0.5"], {
-      cwd: folder,
-      env: ENV,
-      timeoutMs: 5000,
-      registry,
-    });
-    await Bun.sleep(150);
-    const records = readdirSync(dir).length;
+    // 記録が現れるのを確かめるまで、終わらない命令。待つ時間を、負荷に合わせて決めないため。
+    const go = join(folder, "go");
+    const running = runCommandResult(
+      ["sh", "-c", `while [ ! -e "${go}" ]; do sleep 0.05; done`],
+      { cwd: folder, env: ENV, timeoutMs: 20_000, registry },
+    );
+    const giveUpAt = Date.now() + GONE_WAIT_MS;
+    while (
+      (!existsSync(dir) || readdirSync(dir).length === 0) &&
+      Date.now() < giveUpAt
+    ) {
+      await Bun.sleep(20);
+    }
+    const records = existsSync(dir) ? readdirSync(dir).length : 0;
+    writeFileSync(go, "");
     await running;
 
     expect(records).toBe(1);

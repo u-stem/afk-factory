@@ -40,6 +40,7 @@ const ALL_CHANGED: FactorySettings = {
   reviewFindingFix: false,
   prePrReview: true,
   mergedAudit: true,
+  autoUpdate: true,
   timeLimitMinutes: 30,
   budgetUsd: 2.5,
   usageThresholdPercent: 50,
@@ -150,6 +151,17 @@ describe("createSqliteFactorySettingsRepository", () => {
     });
 
     expect(repository.get().mergedAudit).toBe(false);
+  });
+
+  test("reads the auto update as off for a row saved without it", () => {
+    db.run(
+      sql`INSERT INTO factory_settings (id, auto_run, time_limit_minutes, budget_usd, usage_threshold_percent, review_backlog_limit) VALUES (1, 1, 60, 10, 80, 3)`,
+    );
+    const repository = createSqliteFactorySettingsRepository(db, {
+      clock: systemClock,
+    });
+
+    expect(repository.get().autoUpdate).toBe(false);
   });
 
   test("reads the weekly threshold as 90 for a row saved without it", () => {

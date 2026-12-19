@@ -4982,6 +4982,7 @@ describe("GET /api/factory", () => {
           reviewFindingFix: true,
           prePrReview: false,
           mergedAudit: false,
+          autoUpdate: false,
           timeLimitMinutes: 60,
           budgetUsd: 10,
           usageThresholdPercent: 80,
@@ -5371,6 +5372,11 @@ describe("PATCH /api/factory/settings", () => {
       "wrong type for mergedAudit",
       '{"mergedAudit":"yes"}',
       [{ field: "mergedAudit", code: "invalid_type" }],
+    ],
+    [
+      "wrong type for autoUpdate",
+      '{"autoUpdate":"yes"}',
+      [{ field: "autoUpdate", code: "invalid_type" }],
     ],
     ["not JSON", "{", [{ field: "", code: "invalid_type" }]],
   ])("returns 400 for a malformed body (%s)", async (_case, body, errors) => {

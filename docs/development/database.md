@@ -2197,6 +2197,7 @@
 | `review_finding_fix`             | integer | ファクトリーが作った PR のレビューの指摘を、元の項目に渡すか。NOT NULL。0 か 1。既定値 1 |
 | `pre_pr_review`                  | integer | PR を作る前に、自分の変更をレビューして記録するか。NOT NULL。0 か 1。既定値 0            |
 | `merged_audit`                   | integer | マージした PR を、監査の調査の項目として足すか。NOT NULL。0 か 1。既定値 0               |
+| `auto_update`                    | integer | 新しいリリースを、自動で更新するか。NOT NULL。0 か 1。既定値 0                           |
 | `audit_item_product_id`          | text    | 作業項目の行き先のプロダクトの ID。NULL なら、作らない                                   |
 | `audit_item_repository`          | text    | 行き先のリポジトリの `owner/name`。NULL かは、上の列と同じ                               |
 | `agent_model`                    | text    | 基本のモデルの別名。NULL なら渡さない。値は下にある                                      |
@@ -2221,6 +2222,7 @@
   - `review_finding_fix`
   - `pre_pr_review`
   - `merged_audit`
+  - `auto_update`
   - 理由は、行のある表に NOT NULL の列を、1つのマイグレーションで足すため
 - 読み戻した値が範囲を外れているときは、例外にする
 - 設定を変えた記録は、`setting_changes` に残す
@@ -2356,6 +2358,21 @@
   - 期間で絞って、新しい順に、件数を区切って読むため
 - 並びは、変えた時刻の新しい順にする
   - 同じ時刻なら、足した順の新しい方を先にする
+
+### last_update_start
+
+| 列    | 型      | 意味                                               |
+| ----- | ------- | -------------------------------------------------- |
+| `id`  | integer | 主キー。常に 1                                     |
+| `tag` | text    | 最後に更新を始めた版のタグ。NOT NULL。例 `v0.22.0` |
+
+- 1行だけを持つ
+- 更新を始める前に書く
+  - 次に書くときは、上書きする
+- 自動の更新が、同じ版を繰り返さないために読む
+  - 更新の記録（`update.json`）は、読めないことがあるため、頼らない
+- `factory_settings` には持たない
+  - 利用者が画面から変える設定ではないため
 
 ### counters
 

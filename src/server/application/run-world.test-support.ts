@@ -332,6 +332,7 @@ export function createRunWorld(db: AppDatabase, options: RunWorldOptions) {
       keepOnly: () => undefined,
     },
     hold: { active: () => false },
+    update: { reserveAutomatic: () => false },
     patternJudging: { isJudging: () => false },
     findingHolds: options.findingHolds ?? { labelOf: () => "present" },
     state: { record: () => undefined },
