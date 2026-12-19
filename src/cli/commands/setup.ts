@@ -33,7 +33,7 @@ async function run(args: ParsedArgs, context: Context): Promise<void> {
 export const setupCommand: CommandSpec = {
   name: "setup",
   group: "ファクトリー",
-  summary: "初めての準備をする（PATH、ログインの確認、サービス、通知）",
+  summary: "初めての準備をする（PATH、ログイン、サービス、通知）",
   offline: true,
   positionals: [],
   options: {
