@@ -73,3 +73,48 @@ export async function readStreamLimited(
   }
   return { kind: "ok", text: text + decoder.decode() };
 }
+
+/**
+ * 流れてくる入力(標準入力)から、1行ずつ読む口を作る。
+ *
+ * 流れは、最初に読むときに開く。読まないコマンドは、標準入力に触れない。
+ * 改行は、行に含めない。行末の CR も外す。
+ * 読んだ分の続きは、次に読むときまで持つので、続けて何度読んでもよい。
+ * 入力が閉じたら、残りがなければ undefined を返す。改行で終わらない最後の行は、そのまま返す。
+ *
+ * 端末の入力を、生のモードにはしない。Ctrl-C は、端末の既定のとおり、プロセスを中断する。
+ *
+ * @param open 流れを開く関数。
+ * @returns 次の1行を読む関数。
+ */
+export function createLineReader(
+  open: () => ReadableStream<Uint8Array>,
+): () => Promise<string | undefined> {
+  const decoder = new TextDecoder();
+  let reader: ReadableStreamDefaultReader<Uint8Array> | undefined;
+  let buffered = "";
+  let ended = false;
+  return async () => {
+    for (;;) {
+      const newline = buffered.indexOf("\n");
+      if (newline >= 0) {
+        const line = buffered.slice(0, newline);
+        buffered = buffered.slice(newline + 1);
+        return line.replace(/\r$/, "");
+      }
+      if (ended) {
+        const rest = buffered;
+        buffered = "";
+        return rest === "" ? undefined : rest.replace(/\r$/, "");
+      }
+      reader ??= open().getReader();
+      const { done, value } = await reader.read();
+      if (done) {
+        ended = true;
+        buffered += decoder.decode();
+      } else {
+        buffered += decoder.decode(value, { stream: true });
+      }
+    }
+  };
+}

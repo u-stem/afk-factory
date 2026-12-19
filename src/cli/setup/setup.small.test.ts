@@ -13,6 +13,7 @@ import {
   UNIT,
   USER,
 } from "@/cli/service/service.test-support";
+import type { LinePrompt } from "@/cli/setup/notify-step";
 import { runSetup } from "@/cli/setup/setup";
 
 const LAUNCHER = `${ROOT}/bin/afkctl`;
@@ -47,13 +48,18 @@ async function setup(
     check?: boolean;
     flags?: Partial<InstallFlags>;
     loginFile?: boolean;
+    prompt?: LinePrompt;
   } = {},
 ) {
   const fake = machine(options, { file: run.loginFile ?? true });
   const said = fakeSay();
   const result = await runSetup(
     { host: fake.host, say: said.say },
-    { flags: { ...NO_FLAGS, ...run.flags }, check: run.check ?? false },
+    {
+      flags: { ...NO_FLAGS, ...run.flags },
+      check: run.check ?? false,
+      prompt: run.prompt,
+    },
   );
   return { ...fake, ...said, result };
 }
@@ -71,13 +77,14 @@ describe("runSetup", () => {
     expect(run.out).toContain("準備ができました。");
   });
 
-  test("goes through the three steps in order", async () => {
+  test("goes through the four steps in order", async () => {
     const run = await setup();
 
     expect(run.out.filter((line) => /^[0-9]\. /.test(line))).toEqual([
       "1. afkctl を PATH に置く",
       "2. ログイン",
       "3. サービス",
+      "4. 通知",
     ]);
   });
 
@@ -156,13 +163,13 @@ describe("runSetup", () => {
     const fake = machine();
     await runSetup(
       { host: fake.host, say: fakeSay().say },
-      { flags: NO_FLAGS, check: false },
+      { flags: NO_FLAGS, check: false, prompt: undefined },
     );
     const written = fake.memory.log.length;
 
     await runSetup(
       { host: fake.host, say: fakeSay().say },
-      { flags: NO_FLAGS, check: false },
+      { flags: NO_FLAGS, check: false, prompt: undefined },
     );
 
     expect(fake.memory.log).toHaveLength(written);
@@ -172,13 +179,13 @@ describe("runSetup", () => {
     const fake = machine();
     await runSetup(
       { host: fake.host, say: fakeSay().say },
-      { flags: NO_FLAGS, check: false },
+      { flags: NO_FLAGS, check: false, prompt: undefined },
     );
     const before = fake.launchd.calls.length;
 
     await runSetup(
       { host: fake.host, say: fakeSay().say },
-      { flags: NO_FLAGS, check: false },
+      { flags: NO_FLAGS, check: false, prompt: undefined },
     );
 
     expect(fake.launchd.calls.slice(before)).toEqual([
@@ -190,12 +197,12 @@ describe("runSetup", () => {
     const fake = machine();
     await runSetup(
       { host: fake.host, say: fakeSay().say },
-      { flags: NO_FLAGS, check: false },
+      { flags: NO_FLAGS, check: false, prompt: undefined },
     );
 
     const second = await runSetup(
       { host: fake.host, say: fakeSay().say },
-      { flags: NO_FLAGS, check: false },
+      { flags: NO_FLAGS, check: false, prompt: undefined },
     );
 
     expect(second).toEqual({ needs: 0 });
@@ -398,7 +405,7 @@ describe("runSetup when the definition cannot be read", () => {
     const said = fakeSay();
     const result = await runSetup(
       { host, say: said.say },
-      { flags: NO_FLAGS, check },
+      { flags: NO_FLAGS, check, prompt: undefined },
     );
     return { ...fake, ...said, result };
   }
@@ -447,7 +454,7 @@ describe("runSetup refuses", () => {
     const error = await refusalOf(
       runSetup(
         { host: fake.host, say: fakeSay().say },
-        { flags: NO_FLAGS, check: false },
+        { flags: NO_FLAGS, check: false, prompt: undefined },
       ),
     );
 
@@ -460,7 +467,7 @@ describe("runSetup refuses", () => {
     const error = await refusalOf(
       runSetup(
         { host: fake.host, say: fakeSay().say },
-        { flags: NO_FLAGS, check: false },
+        { flags: NO_FLAGS, check: false, prompt: undefined },
       ),
     );
 
@@ -473,7 +480,7 @@ describe("runSetup refuses", () => {
     const error = await refusalOf(
       runSetup(
         { host: fake.host, say: fakeSay().say },
-        { flags: NO_FLAGS, check: false },
+        { flags: NO_FLAGS, check: false, prompt: undefined },
       ),
     );
 
@@ -487,7 +494,7 @@ describe("runSetup refuses", () => {
 
     await runSetup(
       { host: fake.host, say: fakeSay().say },
-      { flags: NO_FLAGS, check: false },
+      { flags: NO_FLAGS, check: false, prompt: undefined },
     ).catch(() => {});
 
     expect(fake.memory.log).toEqual([]);
@@ -502,6 +509,7 @@ describe("runSetup refuses", () => {
         {
           flags: { ...NO_FLAGS, database: "/Users/example/a.db" },
           check: false,
+          prompt: undefined,
         },
       ),
     );

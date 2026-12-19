@@ -19,6 +19,11 @@ async function run(args: ParsedArgs, context: Context): Promise<void> {
         port: stringOption(args, "port"),
       },
       check: flagOption(args, "check"),
+      // 聞けるのは、入力も出力も端末のときだけである。
+      prompt:
+        context.io.inIsTty && context.io.outIsTty
+          ? { readLine: context.io.readLine }
+          : undefined,
     },
   );
   // 結果は、もう書いた。手の要る項目があれば、終了コードだけを 1 にする。
@@ -28,7 +33,7 @@ async function run(args: ParsedArgs, context: Context): Promise<void> {
 export const setupCommand: CommandSpec = {
   name: "setup",
   group: "ファクトリー",
-  summary: "初めての準備をする（PATH、ログインの確認、サービス）",
+  summary: "初めての準備をする（PATH、ログインの確認、サービス、通知）",
   offline: true,
   positionals: [],
   options: {
@@ -55,7 +60,10 @@ export const setupCommand: CommandSpec = {
     },
   },
   examples: [
-    ["afkctl setup", "PATH にリンクを置き、ログインを確かめ、サービスを入れる"],
+    [
+      "afkctl setup",
+      "PATH にリンクを置き、ログインを確かめ、サービスを入れ、通知を設定する",
+    ],
     ["afkctl setup --check", "何も変えず、整っているかだけを確かめる"],
     [
       "afkctl setup --database /abs/a.db --data-dir /abs/data --port 23999",

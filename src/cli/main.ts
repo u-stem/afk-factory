@@ -9,7 +9,11 @@ import { join } from "node:path";
 
 import type { Io } from "@/cli/context";
 import { editInEditor } from "@/cli/editor";
-import { readFileLimited, readStreamLimited } from "@/cli/input";
+import {
+  createLineReader,
+  readFileLimited,
+  readStreamLimited,
+} from "@/cli/input";
 import { openUrl } from "@/cli/opener";
 import { loopbackNoProxy } from "@/cli/proxy";
 import { runCli } from "@/cli/run";
@@ -38,6 +42,7 @@ const io: Io = {
   inIsTty: process.stdin.isTTY === true,
   columns: process.stdout.columns,
   readStdin: (maxBytes) => readStreamLimited(Bun.stdin.stream(), maxBytes),
+  readLine: createLineReader(() => Bun.stdin.stream()),
   readFile: readFileLimited,
   edit: (initial, maxBytes) => editInEditor(initial, maxBytes, process.env),
   version: () => readVersion(root, process.env),
