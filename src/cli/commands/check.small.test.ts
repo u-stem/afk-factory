@@ -170,6 +170,39 @@ describe("afkctl check", () => {
     });
   });
 
+  describe("on a terminal", () => {
+    const TERMINAL = { outIsTty: true, env: { NO_COLOR: "1" } };
+
+    test("puts a check before the sentence that nothing is missing", async () => {
+      const result = await cli(["check", "t"], routes(), TERMINAL);
+
+      expect(result.stdout).toBe("✓ 足りないものはありません。\n");
+    });
+
+    test("puts a bang before each thing that is missing", async () => {
+      const result = await cli(["check", "t"], routes(json(MISSING)), TERMINAL);
+
+      expect(result.stdout).toBe(
+        [
+          "足りないものがあります。",
+          "! プロダクトを選んでください",
+          "! 完了の条件を書いてください",
+          "",
+        ].join("\n"),
+      );
+    });
+
+    test("puts a bang before the note that the agent did not judge", async () => {
+      const answer = { items: [], agent: "usage_limited", ready: false };
+
+      const result = await cli(["check", "t"], routes(json(answer)), TERMINAL);
+
+      expect(result.stdout.split("\n")[1]).toBe(
+        "! 利用の上限に達しているので、説明の足りない点は確かめていません。",
+      );
+    });
+  });
+
   describe("when the agent gave no judgement", () => {
     test("says that the text was not checked and exits with 1 even when nothing is listed", async () => {
       const answer = { items: [], agent: "usage_limited", ready: false };
