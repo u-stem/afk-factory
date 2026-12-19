@@ -1026,7 +1026,7 @@ describe("the review of a run that executed the code", () => {
     await run();
 
     expect(world.created[0]?.body).toContain(
-      "動かさずに終えました。理由(エージェントが書いた文):\n\nThe build script is odd.",
+      "コードを動かさなかった理由(エージェントが書いた文):\n\nThe build script is odd.",
     );
   });
 

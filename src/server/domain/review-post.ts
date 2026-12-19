@@ -752,12 +752,12 @@ export type ReviewBodyInput = {
  * 枠は、ファクトリーが決める。次の順に並べる。段落の間は、空行を1つ挟む。
  * 1. 枠の行: レビューしたコミット、コードを動かしたか、PR が動いたこと
  * 2. 投稿の印(`reviewMarker`)。エージェントが書いた文より前に置く。エージェントの文が、印を巻き込まないため
- * 3. コードを動かさずに終えた理由(あるときだけ)
- * 4. 概要。理由があるときは、「概要(エージェントが書いた文):」の行を前に置く。理由と概要を、続けて置かないため
- * 5. 「指摘はありません。」か、行への指摘の件数
- * 6. 行のコメントにしなかった指摘。1件ごとに、1行目は印と題(`**[IMO]** 題`)、2行目は場所(`` `path:line` ``。PR 全体への指摘は、場所の行を書かない)、空行を挟んで本文
- * 7. 省いた指摘の件数
- * 8. 確かめていないこと。箇条書き
+ * 3. 概要。結論から読めるように、エージェントが書いた文の最初に置く
+ * 4. 「指摘はありません。」か、行への指摘の件数
+ * 5. 行のコメントにしなかった指摘。1件ごとに、1行目は印と題(`**[IMO]** 題`)、2行目は場所(`` `path:line` ``。PR 全体への指摘は、場所の行を書かない)、空行を挟んで本文
+ * 6. 省いた指摘の件数
+ * 7. 確かめていないこと。箇条書き
+ * 8. コードを動かさなかったか、途中で止めた理由(あるときだけ)
  * 9. 自動のレビューであることを伝える、小さな1行(`REVIEW_FOOTER`)
  * エージェントの文は、`preparePostText` が、閉じていない囲みを閉じてあるので、後ろの段落を巻き込まない。
  * エージェントの文と文の間には、ファクトリーが書く、字下げのない行が入る。前の文が、箇条書きや引用で終わっても、後ろの文を、その続きに読ませないため。
@@ -786,13 +786,23 @@ function findingPlace(finding: TextFinding): string[] {
   ];
 }
 
-// 方式の行。動かして確かめたか、読んだだけか。読むだけの方式は、コードを動かさない決まりの PR だったことを添える。
-// 動かすつもりで動かさなかったレビューは、理由を、別の節に書く(`stopReason`)。
+// 方式の行。動かして確かめたか、途中で止めたか、読んだだけか。読むだけの方式は、コードを動かさない決まりの PR だったことを添える。
+// 理由(`stopReason`)は、エージェントが書いた文を含むので、この行に混ぜず、終わりの節に書く(`reasonSection`)。
 function methodLine(input: ReviewBodyInput): string {
-  if (input.executed) return "コードを動かして確かめました。";
+  if (input.executed) {
+    return input.stopReason === null
+      ? "コードを動かして確かめました。"
+      : "コードを動かして確かめている途中で、止めました。";
+  }
   return input.readOnly
     ? "コードは動かさず読んだだけです。この PR は、コードを動かさない決まりの PR です(ほかの人の PR、フォークの PR、同意した版から動いた PR など)。"
     : "コードは動かさず読んだだけです。";
+}
+
+// コードを動かさなかったか、途中で止めた理由の節。
+function reasonSection(stopReason: string, executed: boolean): string {
+  const heading = executed ? "途中で止めた理由" : "コードを動かさなかった理由";
+  return `${heading}(エージェントが書いた文):\n\n${stopReason}`;
 }
 
 function buildBody(input: ReviewBodyInput, kept: number): string {
@@ -804,20 +814,7 @@ function buildBody(input: ReviewBodyInput, kept: number): string {
     );
   }
   // 印は、枠の行の後ろ、エージェントが書いた文の前に置く。
-  const sections: string[] = [reviewMarker(input.postId)];
-  if (input.stopReason !== null) {
-    // 止まったレビューは、指摘がないとは言わない。理由は、エージェントが書いた文なので、そう断る。
-    sections.push(
-      `コードを動かして確かめるつもりでしたが、動かさずに終えました。理由(エージェントが書いた文):\n\n${input.stopReason}`,
-    );
-  }
-  // エージェントが書いた文を、2つ続けて置かない。前の文が、箇条書きや引用で終わると、後ろの文の字下げが、その続きに読まれて、後ろの文のコードが、地の文になる。
-  // 理由と概要の間には、ファクトリーが書く、字下げのない行を挟む。
-  sections.push(
-    input.stopReason === null
-      ? input.summary
-      : `概要(エージェントが書いた文):\n\n${input.summary}`,
-  );
+  const sections: string[] = [reviewMarker(input.postId), input.summary];
   if (input.clean) sections.push("指摘はありません。");
   if (input.inlineCount > 0) {
     sections.push(`行への指摘が${input.inlineCount}件あります。`);
@@ -842,6 +839,11 @@ function buildBody(input: ReviewBodyInput, kept: number): string {
     sections.push(
       `確かめていないこと:\n\n${input.unverified.map((item) => `- ${item}`).join("\n")}`,
     );
+  }
+  if (input.stopReason !== null) {
+    // エージェントが書いた文を、2つ続けて置かない。前の文が、箇条書きや引用で終わると、後ろの文の字下げが、その続きに読まれて、後ろの文のコードが、地の文になる。
+    // 理由の前には、ファクトリーが書く、字下げのない見出しの行を挟む。
+    sections.push(reasonSection(input.stopReason, input.executed));
   }
   return [lines.join("\n"), ...sections, REVIEW_FOOTER].join("\n\n");
 }
