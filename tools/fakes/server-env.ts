@@ -46,6 +46,7 @@ export function serverEnv(
     // メモリの DB にしないのは、PR の取り込みのために、同じ DB で起動し直すため。
     DATABASE_PATH: join(root, "afk-factory.db"),
     // 複製と実行のフォルダも、普段使うデータの置き場に作らず、使い捨ての一時フォルダに置く。
+    // 偽の afkctl は、更新の記録を、`XDG_DATA_HOME` の隣のこのフォルダに書く(`tools/fakes/fakes.ts`)。2つは、並べておく。
     AFK_FACTORY_DATA_DIR: join(root, "data"),
     // ログインのフォルダ(`CLAUDE_CONFIG_DIR`)を、利用者のデータの置き場から外す。設定画面のログインのコマンドにも、この場所が出る。
     XDG_DATA_HOME: join(root, "xdg"),

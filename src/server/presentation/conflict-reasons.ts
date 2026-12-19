@@ -41,6 +41,8 @@ export const CONFLICT_REASONS = [
   "design_unaffordable",
   "requirements_unaffordable",
   "factory_held",
+  "not_updatable",
+  "update_started",
   "conflict",
 ] as const;
 

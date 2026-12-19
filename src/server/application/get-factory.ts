@@ -2,6 +2,7 @@ import { type Attention, listAttention } from "@/server/application/attention";
 import { LOGIN_CACHE_MS } from "@/server/application/cached-login-status";
 import { commentIntakeOf } from "@/server/application/comment-intake-state";
 import type { CleanReviewCompletion } from "@/server/application/complete-clean-review";
+import { createFactoryActivity } from "@/server/application/factory-activity";
 import type { FactoryHold } from "@/server/application/factory-hold";
 import type { FindingFixProgress } from "@/server/application/finding-fix-progress";
 import type { InFlightWork } from "@/server/application/in-flight-work";
@@ -55,7 +56,7 @@ import {
 } from "@/server/domain/change-request";
 import type { FactorySettings } from "@/server/domain/factory-settings";
 import { postMergeProblemOf } from "@/server/domain/post-merge";
-import type { UpdateStatus } from "@/server/domain/update-status";
+import type { UpdateView } from "@/server/domain/update-run";
 import { activeUsageLimitEndMs } from "@/server/domain/usage-limit";
 import {
   blockingUsageWindow,
@@ -133,10 +134,11 @@ type Factory = {
   /** 動いているサーバーの版。起動のときに決めた値で、動いている間は変わらない。 */
   readonly version: ServerVersion;
   /**
-   * 新しいリリースがあるかの状態。見張りが確かめた最後の結果で、画面だけが読む。MCP の入口には出さない。
-   * 確かめ終えていないときは `checking`、サービスとして動いていないときは `not-service` である。
+   * 新しいリリースがあるかの状態と、画面から始めた更新の進み具合。画面だけが読む。MCP の入口には出さない。
+   * 見張りが確かめた最後の結果で、確かめ終えていないときは `checking`、サービスとして動いていないときは `not-service` である。
+   * 更新を予約しているときは `waiting`、更新が始まっているときは `updating`、最後の更新が失敗したときは `failed` である。
    */
-  readonly update: UpdateStatus;
+  readonly update: UpdateView;
 };
 
 export type GetFactory = () => Promise<Factory>;
@@ -182,8 +184,8 @@ const UNREAD_LOGIN: LoginStatus = { loggedIn: false, expiresAt: null };
 export function createGetFactory(deps: {
   /** 動いているサーバーの版。起動のときに1度だけ読んだものを渡す。 */
   readonly version: ServerVersion;
-  /** 新しいリリースの見張り。今の状態を読むだけで、確かめには行かない。 */
-  readonly updates: { readonly status: () => UpdateStatus };
+  /** 新しいリリースと、画面から始めた更新の状態。今の状態を読むだけで、確かめには行かない。更新の記録を読む。 */
+  readonly updates: { readonly view: () => Promise<UpdateView> };
   readonly settings: Pick<FactorySettingsRepository, "get">;
   readonly status: Pick<
     FactoryStatus,
@@ -394,12 +396,7 @@ export function createGetFactory(deps: {
     });
   }
 
-  function hasRunning(): boolean {
-    const run = deps.runs.findRunning();
-    return (
-      run !== undefined && deps.workItems.findById(run.workItemId) !== undefined
-    );
-  }
+  const activity = createFactoryActivity(deps);
 
   return async () => {
     const paused = livePausedRuns({
@@ -425,9 +422,10 @@ export function createGetFactory(deps: {
       ...(await readLogin()),
       command: deps.status.loginCommand(),
     };
-    const running = hasRunning() || deps.control.hasActive();
-    const inFlight =
-      running || deps.processes.activeCount() > 0 || deps.work.count() > 0;
+    // 更新の記録の読み出しも、await を挟むので、ここで済ませる。
+    const update = await deps.updates.view();
+    const running = activity.running();
+    const inFlight = activity.inFlight();
     const holdUntilMs = deps.hold.untilMs();
     return {
       settings,
@@ -499,7 +497,7 @@ export function createGetFactory(deps: {
         workItems: { ...deps.workItems, findById },
       }),
       version: deps.version,
-      update: deps.updates.status(),
+      update,
     };
   };
 }

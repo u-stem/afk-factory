@@ -51,8 +51,9 @@ async function start(
 ): Promise<Started> {
   const folder = await mkdtemp(join(tmpdir(), "afk-release-watch-"));
   for (const name of ["bin", "home", "xdg"]) await mkdir(join(folder, name));
-  // PATH は空のフォルダだけなので、偽の afkctl が使う sleep だけを、置く。
+  // PATH は空のフォルダだけなので、偽の afkctl が使う sleep と date だけを、置く。
   await symlink("/bin/sleep", join(folder, "bin", "sleep"));
+  await symlink("/bin/date", join(folder, "bin", "date"));
   for (const [name, text] of Object.entries(files(folder))) {
     const path = join(folder, name);
     await writeFile(path, text);
@@ -358,6 +359,221 @@ describe("the release watch of a real server", () => {
       } finally {
         await rm(folder, { recursive: true, force: true });
       }
+    },
+    STARTUP_TIMEOUT_MS,
+  );
+});
+
+// 更新の登録(`--background`)に答える偽の afkctl。確かめ(`--check`)には報告を出し、登録には、引数を残して、更新の記録を書く。
+// 記録の時刻は、ミリ秒を 999 にする。サーバーが始めると決めた時刻より前に見えないためである。
+function updatingAfkctl(dir: string): string {
+  const record = [
+    '{"format":1,"pid":4321,"from":null,"to":null,"phase":"tools","outcome":null,"message":null,',
+    '"startedAt":"\'"$now"\'","updatedAt":"\'"$now"\'"}',
+  ].join("");
+  return [
+    "#!/bin/sh",
+    'case "$2" in',
+    `  --check) printf '%s\\n' '${REPORT}' ;;`,
+    "  --background)",
+    `    printf '%s' "$*" > '${dir}/background-args'`,
+    "    now=$(date -u +%Y-%m-%dT%H:%M:%S.999Z)",
+    `    printf '%s\\n' '${record}' > '${dir}/data/update.json' ;;`,
+    "  *) exit 2 ;;",
+    "esac",
+    "",
+  ].join("\n");
+}
+
+async function sendUpdate(url: string, method: "POST" | "DELETE") {
+  const response = await fetch(`${url}api/factory/update`, {
+    method,
+    headers: { "Content-Type": "application/json" },
+    ...(method === "POST" ? { body: "{}" } : {}),
+  });
+  return {
+    status: response.status,
+    body:
+      method === "POST" || response.status === 409
+        ? await response.json()
+        : null,
+  };
+}
+
+async function holdOf(url: string): Promise<unknown> {
+  const body: unknown = await (await fetch(`${url}api/factory`)).json();
+  if (typeof body !== "object" || body === null || !("hold" in body)) {
+    throw new Error("the response has no hold");
+  }
+  return body.hold;
+}
+
+// 偽の afkctl が、更新の記録を書き終えるのを待つ。書く前に、記録を書き換えると、後から上書きされる。
+async function untilRecorded(folder: string): Promise<void> {
+  for (let attempt = 0; attempt < 200; attempt += 1) {
+    const text = await readFile(
+      join(folder, "data", "update.json"),
+      "utf8",
+    ).catch(() => "");
+    if (text.endsWith("\n")) return;
+    await Bun.sleep(50);
+  }
+  throw new Error("the fake afkctl did not write the record");
+}
+
+async function startUpdatable() {
+  const result = await start(
+    (dir) => ({ AFK_FACTORY_AFKCTL_PATH: join(dir, "afkctl") }),
+    (dir) => ({ afkctl: updatingAfkctl(dir) }),
+  );
+  await untilKind(result.url, ["available"]);
+  return result;
+}
+
+describe("the update that the screen starts, on a real server", () => {
+  test(
+    "answers a press with a reservation",
+    async () => {
+      const { url } = await startUpdatable();
+
+      expect(await sendUpdate(url, "POST")).toEqual({
+        status: 200,
+        body: { kind: "waiting", tag: "v0.22.0" },
+      });
+    },
+    STARTUP_TIMEOUT_MS,
+  );
+
+  test(
+    "starts the update with the pid of the server when no work is running",
+    async () => {
+      const { url, pid, folder } = await startUpdatable();
+      await sendUpdate(url, "POST");
+      await untilRecorded(folder);
+
+      expect(await readFile(join(folder, "background-args"), "utf8")).toBe(
+        `update --background --server-pid ${pid}`,
+      );
+    },
+    STARTUP_TIMEOUT_MS,
+  );
+
+  test(
+    "holds new work while the update runs",
+    async () => {
+      const { url } = await startUpdatable();
+      await sendUpdate(url, "POST");
+      await untilKind(url, ["updating"]);
+
+      expect(await holdOf(url)).toMatchObject({ until: expect.any(String) });
+    },
+    STARTUP_TIMEOUT_MS,
+  );
+
+  test(
+    "does not count the start of the update as work in flight",
+    async () => {
+      const { url } = await startUpdatable();
+      await sendUpdate(url, "POST");
+      await untilKind(url, ["updating"]);
+
+      expect(await inFlightOf(url)).toBe(false);
+    },
+    STARTUP_TIMEOUT_MS,
+  );
+
+  test(
+    "refuses to cancel once the update started",
+    async () => {
+      const { url } = await startUpdatable();
+      await sendUpdate(url, "POST");
+      await untilKind(url, ["updating"]);
+
+      expect(await sendUpdate(url, "DELETE")).toEqual({
+        status: 409,
+        body: { error: "Conflict", reason: "update_started" },
+      });
+    },
+    STARTUP_TIMEOUT_MS,
+  );
+
+  test(
+    "shows the failure that the record ends with, and lets go of the hold",
+    async () => {
+      const { url, folder } = await startUpdatable();
+      await sendUpdate(url, "POST");
+      await untilRecorded(folder);
+      const ended = {
+        format: 1,
+        pid: 4321,
+        from: null,
+        to: null,
+        phase: "hold",
+        outcome: "refused",
+        message: "実行が進行中です。",
+        startedAt: "2099-01-01T00:00:00.000Z",
+        updatedAt: "2099-01-01T00:00:01.000Z",
+      };
+      await writeFile(
+        join(folder, "data", "update.json"),
+        JSON.stringify(ended),
+      );
+      await untilKind(url, ["failed"]);
+      // 止めを解くのは、見張りの次の回(5秒ごと)である。
+      let hold = await holdOf(url);
+      for (let attempt = 0; attempt < 200 && hold !== null; attempt += 1) {
+        await Bun.sleep(50);
+        hold = await holdOf(url);
+      }
+
+      expect(hold).toBeNull();
+    },
+    STARTUP_TIMEOUT_MS,
+  );
+
+  test(
+    "cancels without a reservation without trouble",
+    async () => {
+      const { url } = await startUpdatable();
+
+      expect((await sendUpdate(url, "DELETE")).status).toBe(204);
+    },
+    STARTUP_TIMEOUT_MS,
+  );
+
+  test(
+    "refuses a press when the server has no afkctl to run, and runs nothing",
+    async () => {
+      const { url } = await start(() => ({}));
+
+      expect(await sendUpdate(url, "POST")).toEqual({
+        status: 409,
+        body: { error: "Conflict", reason: "not_updatable" },
+      });
+    },
+    STARTUP_TIMEOUT_MS,
+  );
+
+  test(
+    "refuses a press from another site, and runs nothing",
+    async () => {
+      const { url, folder } = await startUpdatable();
+      const response = await fetch(`${url}api/factory/update`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Origin: "http://evil.example",
+        },
+        body: "{}",
+      });
+      await Bun.sleep(300);
+
+      expect([
+        response.status,
+        await readFile(join(folder, "background-args"), "utf8").catch(
+          () => "none",
+        ),
+      ]).toEqual([403, "none"]);
     },
     STARTUP_TIMEOUT_MS,
   );

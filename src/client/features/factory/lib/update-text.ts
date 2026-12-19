@@ -1,4 +1,5 @@
 import type { Factory } from "@/client/features/factory/api/factory-api";
+import type { UpdateOutage } from "@/client/features/factory/lib/update-outage";
 import { code, plain, type TextPart } from "@/client/lib/text-parts";
 import { shortCommit } from "@/shared/version-text";
 
@@ -8,51 +9,178 @@ const BLOCKER_SENTENCES = {
   diverged: "チェックアウトに独自のコミットがあるため、更新できません。",
 } as const;
 
+/** サーバーが答えず、長く戻らないときの文。ファクトリーの知らせも、同じ文を出す。 */
+export const OUTAGE_LOST_TEXT =
+  "サーバーが答えません。ターミナルで afkctl service status を実行してください。";
+
 /**
- * 設定の「版」の行に出す、新しい版の状態の文を作る。
+ * 更新しているときの文。設定の「版」の行と、ファクトリーの知らせが、同じ文を出す。
  *
- * 更新の手順の名前(`afkctl update`)は、コードの字体の片にする。
+ * @param tag 更新先のタグ。分からなければ null。
+ */
+export function updatingText(tag: string | null): string {
+  const target = tag === null ? "" : `${tag} に`;
+  return `${target}更新しています。その間、サーバーは止まります。`;
+}
+
+/** 更新の状態から、更新先のタグを取る。更新の状態でなければ null。 */
+export function updateTagOf(update: Factory["update"]): string | null {
+  return update.kind === "waiting" || update.kind === "updating"
+    ? update.tag
+    : null;
+}
+
+type RecordedVersion = { readonly tag: string | null; readonly commit: string };
+
+function versionName(version: RecordedVersion): string {
+  return version.tag ?? shortCommit(version.commit);
+}
+
+/** 設定の「版」の行が、状態の文の下に出すもの。 */
+export type UpdateDisplay = {
+  /** 状態の文の片の並び。 */
+  readonly parts: TextPart[];
+  /** 文の次の行に出す理由。なければ null。 */
+  readonly reason: string | null;
+  /** 文の下に置く操作。置かなければ null。`start` は「更新する」、`cancel` は「取り消す」。 */
+  readonly action: "start" | "cancel" | null;
+  /**
+   * 操作の置き場の高さを取っておくか。
+   * 更新を始める、待つ、更新中、失敗の間は、操作が出入りしても、行の高さが跳ねないよう、取っておく。
+   */
+  readonly slot: boolean;
+};
+
+const COMMAND = "afkctl service status";
+
+// 更新の流れの中の状態の文。操作が出入りしても行の高さが跳ねないよう、置き場を取っておく。
+function sentence(
+  parts: TextPart[],
+  action: UpdateDisplay["action"] = null,
+): UpdateDisplay {
+  return { parts, reason: null, action, slot: true };
+}
+
+/**
+ * 設定の「版」の行に出す、状態の文と、文の下の操作を決める。
+ *
+ * 更新の手順の名前(`afkctl service status` など)は、コードの字体の片にする。
+ * 新しい版があり、更新できるときは、動いている作業があれば、終わってから更新することを添える。
+ * サーバーが答えない間(`outage`)は、更新の状態に関わらず、更新中か、戻らないことを出す。
  *
  * @param update ファクトリーの状態の `update`。
- * @returns 文の片の並び。
+ * @param options `running` は実行が進行中か。`outage` は、サーバーが答えない間の見せ方。
+ * @returns 文と、理由と、操作と、操作の置き場の高さ。
  */
-export function updateParts(update: Factory["update"]): TextPart[] {
+export function describeUpdate(
+  update: Factory["update"],
+  options: { readonly running: boolean; readonly outage: UpdateOutage },
+): UpdateDisplay {
+  if (options.outage === "restarting") {
+    return sentence([plain(updatingText(updateTagOf(update)))]);
+  }
+  if (options.outage === "lost") {
+    return sentence([
+      plain("サーバーが答えません。ターミナルで "),
+      code(COMMAND),
+      plain(" を実行してください。"),
+    ]);
+  }
   switch (update.kind) {
     case "checking":
-      return [plain("新しい版を確認しています")];
+      return plainText("新しい版を確認しています");
     case "current":
-      return [plain("最新です")];
+      return plainText("最新です");
     case "restart-needed":
-      return [
-        plain(
-          `チェックアウトは ${update.tag ?? shortCommit(update.commit)} です。`,
-        ),
-        code("afkctl service restart"),
-        plain(" で切り替わります。"),
-      ];
+      return {
+        parts: [
+          plain(
+            `チェックアウトは ${update.tag ?? shortCommit(update.commit)} です。`,
+          ),
+          code("afkctl service restart"),
+          plain(" で切り替わります。"),
+        ],
+        reason: null,
+        action: null,
+        slot: false,
+      };
     case "unknown":
-      return [
-        plain(
-          "新しい版を確認できませんでした。ネットワークと gh のログインを確かめてください。",
-        ),
-      ];
+      return plainText(
+        "新しい版を確認できませんでした。ネットワークと gh のログインを確かめてください。",
+      );
     case "not-service":
-      return [
-        plain(
-          "サービスとして動かしていないため、ここからは更新を確かめられません。",
-        ),
-      ];
+      return plainText(
+        "サービスとして動かしていないため、ここからは更新を確かめられません。",
+      );
     case "available":
       return update.blocker === null
-        ? [
-            plain(`${update.tag} があります。`),
-            code("afkctl update"),
-            plain(" で更新できます。"),
-          ]
-        : [
-            plain(
-              `${update.tag} があります。${BLOCKER_SENTENCES[update.blocker]}`,
-            ),
-          ];
+        ? sentence(
+            [
+              plain(
+                options.running
+                  ? `${update.tag} があります。進行中の作業が終わってから更新します。`
+                  : `${update.tag} があります。`,
+              ),
+            ],
+            "start",
+          )
+        : plainText(
+            `${update.tag} があります。${BLOCKER_SENTENCES[update.blocker]}`,
+          );
+    case "waiting":
+      return sentence(
+        [
+          plain(
+            "進行中の作業が終わるのを待っています。新しい作業は始めません。",
+          ),
+        ],
+        "cancel",
+      );
+    case "updating":
+      return sentence([plain(updatingText(update.tag))]);
+    case "failed":
+      return failed(update);
+  }
+}
+
+function plainText(text: string): UpdateDisplay {
+  return { parts: [plain(text)], reason: null, action: null, slot: false };
+}
+
+// 最後の更新が失敗したときの文。もう一度始められるときだけ、「更新する」を置く。
+function failed(
+  update: Extract<Factory["update"], { kind: "failed" }>,
+): UpdateDisplay {
+  const action = update.retry === null ? null : "start";
+  switch (update.outcome) {
+    case "rolled-back": {
+      const target = update.to === null ? "" : `${versionName(update.to)} に`;
+      const back =
+        update.from === null ? "元の版に" : `${versionName(update.from)} に`;
+      return {
+        parts: [plain(`${target}更新できませんでした。${back}戻しました。`)],
+        reason: update.message,
+        action,
+        slot: true,
+      };
+    }
+    case "refused":
+      return {
+        parts: [plain("更新できませんでした。")],
+        reason: update.message,
+        action,
+        slot: true,
+      };
+    case "unconfirmed":
+      return {
+        parts: [
+          plain("更新が途中で止まりました。"),
+          code(COMMAND),
+          plain(" で確かめてください。"),
+        ],
+        reason: null,
+        action,
+        slot: true,
+      };
   }
 }

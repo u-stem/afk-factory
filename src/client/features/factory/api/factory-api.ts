@@ -1,5 +1,6 @@
 import { hc, type InferResponseType } from "hono/client";
 
+import { factoryAnswers } from "@/client/features/factory/lib/factory-answers";
 import { readFieldErrors } from "@/client/lib/api-result";
 import type { AppType } from "@/server/presentation/api";
 import type { Factory } from "@/shared/api-types";
@@ -39,10 +40,18 @@ export type SettingsSaveFailure =
  * @throws 通信に失敗したときと、200 以外の応答のとき。読めなかったときの扱いは、ルートの loader が決める。
  */
 export async function fetchFactory(): Promise<Factory> {
-  const response = await factory.$get();
+  // 答えなかったことは、更新の間のサーバーの停止を見分けるために、覚える(`factoryAnswers`)。
+  const response = await factory.$get().catch((error: unknown) => {
+    factoryAnswers.failed();
+    throw error;
+  });
   // RPC の型には 200 しかないが、500 も届きうる。型で絞り込まれないよう、数値として比べる。
   const status: number = response.status;
-  if (status !== 200) throw new Error(`Failed to load the factory: ${status}`);
+  if (status !== 200) {
+    factoryAnswers.failed();
+    throw new Error(`Failed to load the factory: ${status}`);
+  }
+  factoryAnswers.answered();
   return response.json();
 }
 
@@ -64,4 +73,46 @@ export async function updateFactorySettings(
   if (response.status === 400) return readFieldErrors(response);
   // RPC の型にない状態(500、403、415 など)も届きうる。
   return { ok: false, reason: "server" };
+}
+
+/**
+ * 更新の予約と取り消しの結果。
+ *
+ * `conflict` は、今の状態ではできなかったこと(409)。画面が古くなっている。
+ * `failed` は、通信の失敗と、それ以外の失敗の応答。
+ */
+export type UpdateRequestResult<T> =
+  | { readonly ok: true; readonly value: T }
+  | { readonly ok: false; readonly reason: "conflict" | "failed" };
+
+/**
+ * 更新を予約する。失敗しても例外は投げず、理由を返す。
+ *
+ * @returns 予約した更新の状態(二度押しなら、同じ状態)。
+ */
+export async function reserveUpdate(): Promise<
+  UpdateRequestResult<Factory["update"]>
+> {
+  const response = await factory.update
+    .$post({ json: {} })
+    .catch(() => undefined);
+  if (response === undefined) return { ok: false, reason: "failed" };
+  if (response.status === 409) return { ok: false, reason: "conflict" };
+  if (response.status !== 200) return { ok: false, reason: "failed" };
+  const value = await response.json().catch(() => undefined);
+  return value === undefined
+    ? { ok: false, reason: "failed" }
+    : { ok: true, value };
+}
+
+/**
+ * 更新の予約を取り消す。失敗しても例外は投げず、理由を返す。
+ *
+ * 予約していなくても成功する。更新が始まっていれば、`conflict` になる。
+ */
+export async function cancelUpdate(): Promise<UpdateRequestResult<null>> {
+  const response = await factory.update.$delete().catch(() => undefined);
+  if (response === undefined) return { ok: false, reason: "failed" };
+  if (response.status === 204) return { ok: true, value: null };
+  return { ok: false, reason: response.status === 409 ? "conflict" : "failed" };
 }

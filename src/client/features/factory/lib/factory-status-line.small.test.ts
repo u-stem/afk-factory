@@ -563,4 +563,103 @@ describe("factoryStatusLine", () => {
       );
     });
   });
+
+  describe("while the update of the server is on the way", () => {
+    const HOLD = { until: new Date(2026, 11, 4, 8, 35).toISOString() };
+    const HELD_TEXT = "更新の準備のため、新しい作業の開始を止めています";
+    const UPDATING = {
+      kind: "updating",
+      tag: "v0.22.0",
+    } as const satisfies Factory["update"];
+
+    test("links a reserved update to the general settings, where it can be cancelled", () => {
+      const factory = idleFactory({
+        hold: HOLD,
+        update: { kind: "waiting", tag: "v0.22.0" },
+      });
+
+      expect(factoryStatusLine(factory, NOW)).toEqual({
+        text: HELD_TEXT,
+        link: { kind: "general_settings" },
+        tone: "waiting",
+      });
+    });
+
+    test("does not link a hold of the terminal, which cannot be cancelled here", () => {
+      const factory = idleFactory({
+        hold: HOLD,
+        update: { kind: "available", tag: "v0.22.0", blocker: null },
+      });
+
+      expect(factoryStatusLine(factory, NOW)?.link).toBeNull();
+    });
+
+    test("says that the update is in progress, quietly", () => {
+      const factory = idleFactory({ hold: HOLD, update: UPDATING });
+
+      expect(factoryStatusLine(factory, NOW)).toEqual({
+        text: "v0.22.0 に更新しています。その間、サーバーは止まります。",
+        link: null,
+        tone: "waiting",
+      });
+    });
+
+    test("says that the update is in progress, though the hold has not been read", () => {
+      expect(
+        factoryStatusLine(idleFactory({ update: UPDATING }), NOW)?.text,
+      ).toBe("v0.22.0 に更新しています。その間、サーバーは止まります。");
+    });
+
+    test("comes after a login that is not there", () => {
+      const factory = idleFactory({
+        update: UPDATING,
+        login: { loggedIn: false, expiresAt: null, command: "claude" },
+      });
+
+      expect(factoryStatusLine(factory, NOW)?.text).toBe(
+        "claude にログインしてください",
+      );
+    });
+
+    test("replaces the notice of data from before a failed reload while the server restarts", () => {
+      const factory = idleFactory({ update: UPDATING });
+
+      expect(factoryStatusLine(factory, NOW, true, "restarting")).toEqual({
+        text: "v0.22.0 に更新しています。その間、サーバーは止まります。",
+        link: null,
+        tone: "waiting",
+      });
+    });
+
+    test("says that the update is in progress for a reservation seen last", () => {
+      const factory = idleFactory({
+        hold: HOLD,
+        update: { kind: "waiting", tag: "v0.22.0" },
+      });
+
+      expect(factoryStatusLine(factory, NOW, true, "restarting")?.text).toBe(
+        "v0.22.0 に更新しています。その間、サーバーは止まります。",
+      );
+    });
+
+    test("says that the server does not answer, and asks for a person, after the limit", () => {
+      const factory = idleFactory({ update: UPDATING });
+
+      expect(factoryStatusLine(factory, NOW, true, "lost")).toEqual({
+        text: "サーバーが答えません。ターミナルで afkctl service status を実行してください。",
+        link: null,
+        tone: "action",
+      });
+    });
+
+    test("shows nothing of an update when the factory was not read, even for a restart", () => {
+      expect(factoryStatusLine(null, NOW, false, "restarting")).toBeNull();
+    });
+
+    test("keeps the notice of data from before a failed reload when it is not an update", () => {
+      expect(factoryStatusLine(idleFactory(), NOW, true, "none")?.text).toBe(
+        "最新の内容を読めません。前に読めた内容を出しています。",
+      );
+    });
+  });
 });

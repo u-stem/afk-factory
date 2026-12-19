@@ -59,6 +59,7 @@ import type { SetProductExtension } from "@/server/application/set-product-exten
 import type { SetProductIssueLabel } from "@/server/application/set-product-issue-label";
 import type { UncancelWorkItem } from "@/server/application/uncancel-work-item";
 import type { UpdateFactorySettings } from "@/server/application/update-factory-settings";
+import type { UpdateRun } from "@/server/application/update-run";
 import type { UpdateWorkItem } from "@/server/application/update-work-item";
 import type { WithdrawChangeRequest } from "@/server/application/withdraw-change-request";
 
@@ -106,6 +107,8 @@ export type ApiUseCases = {
   readonly updateFactorySettings: UpdateFactorySettings;
   readonly setFactoryHold: SetFactoryHold;
   readonly clearFactoryHold: ClearFactoryHold;
+  readonly reserveUpdate: UpdateRun["reserve"];
+  readonly cancelUpdate: UpdateRun["cancel"];
   readonly listRuns: ListRuns;
   readonly retryWorkItem: RetryWorkItem;
   readonly closeAndRetryWorkItem: CloseAndRetryWorkItem;
