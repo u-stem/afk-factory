@@ -125,15 +125,18 @@ function sameCommit(recorded: string, running: string): boolean {
 }
 
 // 画面から始めた更新を持たないサーバーが、記録を自分の更新に関わるものとして扱うか。
-// 版が分かる記録は、動いている版が、元の版か更新先なら、関わる。
-// 版が分からない記録(取得の途中で止まった、取る前に断った)は、このサーバーが動いている間に始まったものだけが関わる。
+// 終わった記録は、動いている版が、元の版のままのときだけ関わる。
+//   更新先の版で動いていれば、その後に、更新か戻す操作があった。失敗の表示は、動いている版が変わるまでだからである。
+// 途中の記録は、動いている版が、元の版か更新先なら関わる。更新するプロセスが、起こし直したサーバーも、同じ記録を読むため。
+// 版が分からない記録(取得の途中で止まった、取る前に断った)と、サーバー自身の版が分からないときは、
+// このサーバーが動いている間に始まったものだけが関わる。
 // 古い更新の記録を、今の更新の状態に見せないため。
 function concernsServer(record: UpdateRecord, server: RunningServer): boolean {
-  const versions = [record.from, record.to].filter(
-    (version) => version !== null,
-  );
-  if (versions.length > 0 && server.commit !== null) {
-    const commit = server.commit;
+  const { commit } = server;
+  const candidates =
+    record.outcome === null ? [record.from, record.to] : [record.from];
+  const versions = candidates.filter((version) => version !== null);
+  if (versions.length > 0 && commit !== null) {
     return versions.some((version) => sameCommit(version.commit, commit));
   }
   return (

@@ -5,6 +5,7 @@ import type { UpdateStarter } from "@/server/application/ports/update-starter";
 import type { ReleaseWatch } from "@/server/application/watch-release";
 import {
   RESERVATION_HOLD_SECONDS,
+  type ResolvedUpdate,
   resolveUpdateView,
   type UpdateAttempt,
   type UpdateView,
@@ -62,7 +63,10 @@ export type UpdateRun = {
  * - 予約の間に、新しい版がなくなったとき
  * - 更新を始められなかったとき
  * - 始めた更新が、終わったとき、失敗したとき、途中で消えたとき
- * ほかの止め(端末の `afkctl update` が頼んだもの)を、見張りのたびに解かないため。
+ * 解くのは、最後に自分が置いた止めだけである。
+ * そのあとに、端末の `afkctl update` や `afkctl service restart` が置き直した止めは、解かない。
+ * 止めを延ばすときも、ほかの長い止めは、縮めない。
+ * ほかの止めを、見張りのたびに解かないため。
  *
  * @param deps `updates` は新しい版の見張り。`records` は更新の記録。
  *   `starter` は更新を始める口で、更新を始められないサーバー(見張りがないもの)では undefined。
@@ -74,7 +78,7 @@ export function createUpdateRun(deps: {
   readonly updates: Pick<ReleaseWatch, "status" | "recheck">;
   readonly records: UpdateRecords;
   readonly starter: UpdateStarter | undefined;
-  readonly hold: Pick<FactoryHold, "set" | "clear">;
+  readonly hold: Pick<FactoryHold, "set" | "clear" | "untilMs">;
   readonly busy: () => boolean;
   readonly clock: Clock;
   readonly server: {
@@ -88,17 +92,39 @@ export function createUpdateRun(deps: {
   // 始めた更新が、失敗せずに終わった後に、見張りに確かめ直させたか。
   let rechecked = false;
 
-  const resolve = (record: Awaited<ReturnType<UpdateRecords["read"]>>) =>
-    resolveUpdateView({
+  // 最後に自分が置いた止めの期限(`set` が返したもの)。置いていなければ null。
+  let placedUntilMs: number | null = null;
+
+  const resolve = (
+    record: Awaited<ReturnType<UpdateRecords["read"]>>,
+  ): ResolvedUpdate => {
+    const resolved = resolveUpdateView({
       status: deps.updates.status(),
       attempt,
       record,
       nowMs: deps.clock.now().getTime(),
       server: deps.server,
     });
+    // 動いている作業がなければ、待たずに、すぐ更新が始まる。始まるまでの間も、更新中として示す。
+    // 待ちを一瞬だけ示して、すぐ更新中に替えると、画面がちらつくため。作業が動いているときは、待ちのままである。
+    if (attempt.kind === "waiting" && !deps.busy()) {
+      return { ...resolved, view: { kind: "updating", tag: attempt.tag } };
+    }
+    return resolved;
+  };
 
+  // 止めを置く。ほかの止め(端末の `afkctl update` が頼んだ長い止め)は、縮めない。
+  const extendHold = () => {
+    const current = deps.hold.untilMs();
+    const wanted = deps.clock.now().getTime() + RESERVATION_HOLD_SECONDS * 1000;
+    if (current !== null && current >= wanted) return;
+    placedUntilMs = deps.hold.set(RESERVATION_HOLD_SECONDS);
+  };
+
+  // 最後に自分が置いた止めだけを解く。そのあとに、ほかが置き直した止めは、解かない。
   const releaseHold = () => {
-    deps.hold.clear();
+    if (deps.hold.untilMs() === placedUntilMs) deps.hold.clear();
+    placedUntilMs = null;
     deps.onMayStart();
   };
 
@@ -117,7 +143,7 @@ export function createUpdateRun(deps: {
       drop();
       return;
     }
-    deps.hold.set(RESERVATION_HOLD_SECONDS);
+    extendHold();
     if (deps.busy()) return;
     // 始めると決めたら、登録を待つ間も、始めた更新として扱う。取り消しと重ならないよう、await の前に決める。
     attempt = {
@@ -140,7 +166,9 @@ export function createUpdateRun(deps: {
     if (current.kind !== "started") return;
     const { holds, settled } = resolve(record);
     if (holds) {
-      deps.hold.set(RESERVATION_HOLD_SECONDS);
+      extendHold();
+      // 失敗と見なした後に、遅れて記録が書かれたときも、終わりに解けるよう、置いたことを覚える。
+      if (!current.holding) attempt = { ...current, holding: true };
     } else if (current.holding) {
       attempt = { ...current, holding: false };
       releaseHold();
@@ -157,7 +185,7 @@ export function createUpdateRun(deps: {
       const { view } = resolve(await deps.records.read());
       // 二度押しと、開いている別の画面からの頼みは、同じ状態を返す。
       if (
-        view.kind === "waiting" ||
+        attempt.kind === "waiting" ||
         (view.kind === "updating" && attempt.kind === "started")
       ) {
         return { ok: true, view };
@@ -173,7 +201,7 @@ export function createUpdateRun(deps: {
       }
       attempt = { kind: "waiting", tag };
       rechecked = false;
-      deps.hold.set(RESERVATION_HOLD_SECONDS);
+      extendHold();
       deps.onMayStart();
       return { ok: true, view: { kind: "waiting", tag } };
     },

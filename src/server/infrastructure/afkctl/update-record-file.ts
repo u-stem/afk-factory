@@ -30,6 +30,21 @@ const RecordSchema = z.object({
   updatedAt: z.string(),
 });
 
+// 失敗の文の前置き。更新の失敗の文は、「更新に失敗しました: 」に理由を続ける(`src/cli/service/update.ts`)。
+// 画面は、「更新できませんでした」を自分の文で言うので、理由だけを出す。CLI が端末に出す文は、変えない。
+const FAILURE_PREFIX = "更新に失敗しました: ";
+
+// 記録の文から、理由だけを取る。理由が残らなければ null。
+function reasonOf(message: string | null): string | null {
+  if (message === null) return null;
+  const reason = (
+    message.startsWith(FAILURE_PREFIX)
+      ? message.slice(FAILURE_PREFIX.length)
+      : message
+  ).slice(0, MESSAGE_LIMIT);
+  return reason === "" ? null : reason;
+}
+
 // ISO 8601 の時刻を、ミリ秒にする。読めなければ null。
 function timeOf(iso: string): number | null {
   const ms = Date.parse(iso);
@@ -58,7 +73,7 @@ export function parseUpdateRecord(text: string): UpdateRecord | undefined {
     to,
     phase,
     outcome,
-    message: message === null ? null : message.slice(0, MESSAGE_LIMIT),
+    message: reasonOf(message),
     startedAtMs: timeOf(startedAt),
     updatedAtMs: timeOf(updatedAt),
   };

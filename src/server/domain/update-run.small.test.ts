@@ -13,6 +13,7 @@ const OLD = "ab".repeat(20);
 const NEW = "cd".repeat(20);
 const NOW = Date.parse("2026-12-19T12:00:00.000Z");
 const SERVER_STARTED = NOW - 60 * 60 * 1000;
+const NEW_VERSION = { tag: "v0.22.0", commit: NEW };
 const START_AFTER_SERVER = SERVER_STARTED + 1;
 
 const AVAILABLE: UpdateStatus = {
@@ -254,6 +255,39 @@ describe("an update that this server did not start", () => {
       resolve({ record: record(), commit: OLD.slice(0, 7) }).view.kind,
     ).toBe("updating");
   });
+
+  test("hides a finished failure when the server runs the version it updated to, after another update", () => {
+    expect(
+      resolve({
+        record: record({ outcome: "rolled-back", message: "reason" }),
+        commit: NEW,
+      }).view,
+    ).toEqual(AVAILABLE);
+  });
+
+  test("hides a finished failure of another version", () => {
+    expect(
+      resolve({
+        record: record({ outcome: "refused" }),
+        commit: "ef".repeat(20),
+      }).view,
+    ).toEqual(AVAILABLE);
+  });
+
+  test.each(["rolled-back", "refused", "unconfirmed"] as const)(
+    "shows a failure that ended as %s without versions only when it began while the server ran",
+    (outcome) => {
+      const view = (startedAtMs: number) =>
+        resolve({
+          record: record({ outcome, from: null, to: NEW_VERSION, startedAtMs }),
+        }).view.kind;
+
+      expect([view(SERVER_STARTED + 1), view(SERVER_STARTED - 1)]).toEqual([
+        "failed",
+        "available",
+      ]);
+    },
+  );
 
   test("shows a failure that began from the version that the server runs", () => {
     expect(

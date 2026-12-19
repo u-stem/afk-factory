@@ -192,7 +192,7 @@ describe("reserving an update", () => {
   });
 
   test("gives the same answer to a second press, and holds once", async () => {
-    const w = world();
+    const w = world({ busy: true });
     await w.run.reserve();
 
     const second = await w.run.reserve();
@@ -296,6 +296,28 @@ describe("waiting for the work to end", () => {
     expect(w.calls.start).toBe(1);
   });
 
+  test("shows the update as started at once, without a wait in between, when no work is running", async () => {
+    const w = world();
+    await w.run.reserve();
+
+    expect(await w.run.view()).toEqual({ kind: "updating", tag: "v0.22.0" });
+  });
+
+  test("shows a wait while work is running", async () => {
+    const w = world({ busy: true });
+    await w.run.reserve();
+
+    expect(await w.run.view()).toEqual({ kind: "waiting", tag: "v0.22.0" });
+  });
+
+  test("goes back to a wait when work starts after the update was shown as started", async () => {
+    const w = world();
+    await w.run.reserve();
+    w.setBusy(true);
+
+    expect((await w.run.view()).kind).toBe("waiting");
+  });
+
   test("is updating when the update started, before the record appears", async () => {
     const w = world();
     await w.run.reserve();
@@ -327,6 +349,49 @@ describe("waiting for the work to end", () => {
     w.run.cancel();
 
     expect(w.calls.mayStart).toBe(2);
+  });
+
+  test("does not lift a longer hold that the terminal placed after the reservation", async () => {
+    const w = world({ busy: true });
+    await w.run.reserve();
+    w.hold.set(600);
+
+    w.run.cancel();
+
+    expect(w.hold.active()).toBe(true);
+  });
+
+  test("does not shorten a longer hold that is there when it extends", async () => {
+    const w = world({ busy: true });
+    await w.run.reserve();
+    const longer = w.hold.set(600);
+
+    w.advance(5_000);
+    await w.run.tick();
+
+    expect(w.hold.untilMs()).toBe(longer);
+  });
+
+  test("does not lift the hold of the terminal that was there before the reservation", async () => {
+    const w = world({ busy: true });
+    w.hold.set(600);
+    await w.run.reserve();
+
+    w.run.cancel();
+
+    expect(w.hold.active()).toBe(true);
+  });
+
+  test("takes over a hold of the terminal when it runs out before the update ends", async () => {
+    const w = world({ busy: true });
+    await w.run.reserve();
+    w.hold.set(60);
+
+    w.advance(40_000);
+    await w.run.tick();
+    w.run.cancel();
+
+    expect(w.hold.active()).toBe(false);
   });
 
   test("is cancelled twice without trouble", async () => {
@@ -530,6 +595,24 @@ describe("starting the update", () => {
     ]);
   });
 
+  test("releases a hold that was placed again by a late record, when that record ends", async () => {
+    const w = world();
+    await w.run.reserve();
+    await w.run.tick();
+    w.advance(UPDATE_RECORD_WAIT_MS);
+    await w.run.tick();
+    w.setRecord(recordOf(w.now(), { phase: "tools" }));
+    await w.run.tick();
+
+    w.advance(1_000);
+    w.setRecord(
+      recordOf(w.now() - 1_000, { outcome: "rolled-back", phase: "rollback" }),
+    );
+    await w.run.tick();
+
+    expect(w.hold.active()).toBe(false);
+  });
+
   test("asks the watch to check again once, when the update ended without a failure", async () => {
     const w = world();
     await w.run.reserve();
@@ -557,6 +640,7 @@ describe("starting the update", () => {
     const w = world();
     await w.run.reserve();
     await w.run.tick();
+    w.setBusy(true);
     w.setRecord(recordOf(w.now() + 1, { outcome: "rolled-back" }));
     w.blockNextRead();
     const ticking = w.run.tick();

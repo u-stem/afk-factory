@@ -46,6 +46,23 @@ describe("parseUpdateRecord", () => {
     ).toMatchObject({ outcome: "rolled-back", message: "更新に失敗しました" });
   });
 
+  test("reads only the reason of a failure sentence of the update", () => {
+    expect(
+      parseUpdateRecord(
+        record({
+          outcome: "rolled-back",
+          message: "更新に失敗しました: 新しいサーバーが答えませんでした。",
+        }),
+      )?.message,
+    ).toBe("新しいサーバーが答えませんでした。");
+  });
+
+  test("reads no reason when nothing follows the front of the failure sentence", () => {
+    expect(
+      parseUpdateRecord(record({ message: "更新に失敗しました: " }))?.message,
+    ).toBeNull();
+  });
+
   test("reads a record without versions", () => {
     expect(parseUpdateRecord(record({ from: null, to: null }))).toMatchObject({
       from: null,
