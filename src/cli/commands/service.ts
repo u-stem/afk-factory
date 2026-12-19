@@ -8,6 +8,8 @@ import {
 } from "@/cli/command";
 import { advise, type Context, printJson, println } from "@/cli/context";
 import { ReportedFailure, usageError } from "@/cli/errors";
+import { homeRelative } from "@/cli/lib/place";
+import { withMark } from "@/cli/lib/style";
 import { excerpt } from "@/cli/lib/text";
 import {
   installService,
@@ -20,6 +22,7 @@ import {
   stopService,
   uninstallService,
 } from "@/cli/service/service";
+import { statusScene } from "@/cli/service/status-scene";
 import { pathHint } from "@/cli/setup/path-link";
 
 // 操作の名前。ヘルプと補完に出す順である。
@@ -90,16 +93,49 @@ function rejectUnusableOptions(args: ParsedArgs, operation: Operation): void {
   }
 }
 
+// 端末に出す場面の字下げ。印が、この桁に入る。パイプには付けない。
+const SCENE_INDENT = "  ";
+
 /**
  * コマンドの出力先を、サービスの操作が書く先(`Say`)にする。
+ *
+ * 標準出力が端末なら、行に場面の字下げと印を付け、パスを `~/…` に短くする。
+ * 端末でなければ、今までの文をそのまま書く。
  *
  * @param context 呼び出しの文脈。
  */
 export function sayOn(context: Context): Say {
+  const { style } = context;
+  const indent = style.marked ? SCENE_INDENT : "";
+  const { home } = context.io.service;
   return {
-    line: (text) => println(context, text),
+    line: (text) => println(context, `${indent}${text}`),
     raw: (text) => context.io.out(text),
     note: (text) => advise(context, text),
+    mark: (kind, text) =>
+      println(context, `${indent}${withMark(style, kind, text)}`),
+    detail: (text) =>
+      println(context, style.marked ? `${indent}  ${text}` : text),
+    plain: (text) => {
+      if (!style.marked) println(context, text);
+    },
+    title: (text) => {
+      if (!style.marked) return;
+      println(context, `${indent}${style.bold(text)}`);
+      println(context, "");
+    },
+    conclude: (text, plain, took) => {
+      if (!style.marked) {
+        println(context, plain);
+        return;
+      }
+      println(context, "");
+      const time = took === undefined ? "" : `  ${style.dim(took)}`;
+      println(context, `${indent}${style.bold(text)}${time}`);
+    },
+    step: (doing, options) =>
+      context.screen.step(doing, { ...options, indent }),
+    place: (path) => (style.marked ? homeRelative(path, home) : path),
   };
 }
 
@@ -145,8 +181,18 @@ async function run(args: ParsedArgs, context: Context): Promise<void> {
       });
     case "status": {
       const report = await serviceStatus(context.io.service);
+      const say = sayOn(context);
       if (context.json) printJson(context, report);
-      else for (const line of statusLines(report)) println(context, line);
+      else {
+        const lines = context.style.marked
+          ? statusScene(report, {
+              style: context.style,
+              width: context.width,
+              place: say.place,
+            })
+          : statusLines(report);
+        for (const line of lines) println(context, line);
+      }
       if (!report.installed && report.loaded !== true) {
         advise(context, "afkctl service install で、入れられます。");
       }

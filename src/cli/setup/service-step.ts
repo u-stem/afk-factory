@@ -17,6 +17,7 @@ import {
   refuseInstallBlockers,
   type Say,
   type ServiceDeps,
+  SILENT_SAY,
 } from "@/cli/service/service";
 import type { Outcome, Reporter } from "@/cli/setup/outcome";
 import { launcherPath } from "@/cli/setup/path-link";
@@ -57,10 +58,6 @@ export type ServiceStepOptions = {
   /** 調べるだけにするか。 */
   readonly check: boolean;
 };
-
-// 何も書かない。入れるかどうかを決めるための確かめが、助言を2度書かないようにする。
-const ignore = (): void => {};
-const SILENT: Say = { line: ignore, raw: ignore, note: ignore };
 
 /**
  * 文の中の、素の `afkctl service` と `afkctl setup` を、このチェックアウトの `bin/afkctl` のパスに替える。
@@ -357,13 +354,13 @@ export async function checkService(
     if (previous.kind === "missing" && !state.loaded) {
       // 入れられない理由(足りない道具、ほかのサーバーが使っているポートや DB)は、`--check` でも伝える。
       const prepared = await prepareInstall(
-        { host, say: SILENT },
+        { host, say: SILENT_SAY },
         options.flags,
       );
       if (options.check) {
         await refuseInstallBlockers(
           host,
-          SILENT,
+          SILENT_SAY,
           previous,
           state,
           locationsOf(prepared.plan.environment, host.root, host.home),

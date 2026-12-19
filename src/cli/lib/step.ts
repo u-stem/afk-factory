@@ -31,7 +31,7 @@ export type Clock = {
 export type CursorGuard = (restore: () => void) => () => void;
 
 /** 待つ間の1行。終わらせたら、以後の呼び出しは何もしない。 */
-type Step = {
+export type Step = {
   /** 終わった行を、静かに残す。`text` を省けば、始めの文を残す。 */
   readonly done: (text?: string) => void;
   /** 失敗した行を残す。`text` を省けば、始めの文を残す。 */
@@ -41,7 +41,7 @@ type Step = {
 };
 
 /** `step` に渡すオプション。 */
-type StepOptions = {
+export type StepOptions = {
   /** `plain` のとき、始めに出す1行。省けば、何も出さない。 */
   readonly plain?: string | undefined;
   /** 行の頭の字下げ。`plain` では使わない。 */

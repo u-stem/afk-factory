@@ -56,6 +56,27 @@ describe("stopping the service while only a process of the server is working", (
     expect(run.out[0]).toBe(WAITING_LINE);
   });
 
+  test("shows the wait as a step that it leaves as done", async () => {
+    const run = stopping({ afterHold: [FACTORY_WORKING, FACTORY_IDLE] });
+    await run.result;
+
+    expect(run.steps).toEqual([
+      {
+        doing: "サーバーの処理が終わるのを待っています（最長30秒）",
+        ended: "done",
+        text: "処理が終わりました",
+      },
+      { doing: "サービスを止めています", ended: "clear", text: undefined },
+    ]);
+  });
+
+  test("leaves nothing of the wait when it refuses", async () => {
+    const run = stopping({ afterHold: [FACTORY_WORKING] });
+    await refusalOf(run.result);
+
+    expect(run.steps.map((step) => step.ended)).toEqual(["clear"]);
+  });
+
   test("stops once the process has ended", async () => {
     const run = stopping({
       afterHold: [FACTORY_WORKING, FACTORY_WORKING, FACTORY_IDLE],

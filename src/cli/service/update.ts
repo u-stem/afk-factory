@@ -19,8 +19,8 @@ import {
   releasingOnFailure,
   requireDefinition,
   rotateLog,
-  type Say,
   type ServiceDeps,
+  SILENT_SAY,
   waitForFactory,
   waitUntilUnloaded,
 } from "@/cli/service/service";
@@ -1055,10 +1055,6 @@ async function updateWithRecord(
   }
 }
 
-// 何も書かない出力の先。JSON の報告の間は、標準出力に、報告のほかを出さない。
-const nothing = () => {};
-const SILENT: Say = { line: nothing, raw: nothing, note: nothing };
-
 // `serverPid` のプロセスが、サービスのサーバーか。サービスならその定義を返す。
 // 読むのは launchd の状態と定義のファイルだけで、git も gh も呼ばない。
 // サービスの pid と違うときと、読めないときは、サービスではないとする。
@@ -1102,7 +1098,7 @@ async function reportAsJson(
     deps.say.line(formatReport(notServiceReport()));
     return;
   }
-  const quiet: ServiceDeps = { host: deps.host, say: SILENT };
+  const quiet: ServiceDeps = { host: deps.host, say: SILENT_SAY };
   const { git, head, choice } = await findRelease(quiet, definition);
   if (choice.kind === "none") throw noReleaseFailure();
   const update = choice.kind === "update";

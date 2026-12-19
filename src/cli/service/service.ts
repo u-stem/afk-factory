@@ -1,6 +1,8 @@
 import { dirname, isAbsolute, join } from "node:path";
 
 import { CliError, failure } from "@/cli/errors";
+import type { Step, StepOptions } from "@/cli/lib/step";
+import type { MarkKind } from "@/cli/lib/style";
 import { stripControl, toOneLine } from "@/cli/lib/text";
 import type {
   InstalledService,
@@ -36,14 +38,59 @@ import {
 import { startBudget } from "@/cli/service/wait-budget";
 import { formatPairs } from "@/cli/table";
 
-/** 操作の結果を書く先。 */
+/**
+ * 操作の結果を書く先。
+ *
+ * 端末(標準出力が端末のとき)とパイプで、見せ方が違う。
+ * パイプには、今までの文をそのまま書く。印も、字下げも、段階の行も付けない。
+ */
 export type Say = {
-  /** 標準出力に1行書く。 */
+  /** 標準出力に1行書く。端末では、場面の字下げを付ける。 */
   readonly line: (text: string) => void;
-  /** 標準出力に、そのまま書く。改行は含めて渡す。 */
+  /** 標準出力に、そのまま書く。改行は含めて渡す。質問に使う。 */
   readonly raw: (text: string) => void;
   /** 標準エラーに、助言を1行書く。 */
   readonly note: (text: string) => void;
+  /** 印を付けた1行を書く。印は、端末のときだけ付く。 */
+  readonly mark: (kind: MarkKind, text: string) => void;
+  /** 前の行の文に揃えて、補足を1行書く。端末では字下げし、パイプでは字下げしない。 */
+  readonly detail: (text: string) => void;
+  /** パイプのときだけ書く1行。端末では、段階の行や題が、同じことを伝える。 */
+  readonly plain: (text: string) => void;
+  /** 題を書く。端末のときだけで、パイプには何も書かない。 */
+  readonly title: (text: string) => void;
+  /**
+   * 終わりの文を書く。
+   *
+   * @param text 端末に書く文。太字で書き、前に空行を置く。
+   * @param plain パイプに書く文。
+   * @param took 端末で、文に薄く添える、かかった時間。
+   */
+  readonly conclude: (
+    text: string,
+    plain: string,
+    took: string | undefined,
+  ) => void;
+  /** 待つ間の1行を始める。 */
+  readonly step: (doing: string, options?: StepOptions) => Step;
+  /** 端末に見せるパスを短くする(`~/…`)。パイプでは、そのまま返す。 */
+  readonly place: (path: string) => string;
+};
+
+const nothing = (): void => {};
+
+/** 何も書かない `Say`。入れるかどうかを決める確かめの助言を、2度書かないときと、JSON の報告のときに使う。 */
+export const SILENT_SAY: Say = {
+  line: nothing,
+  raw: nothing,
+  note: nothing,
+  mark: nothing,
+  detail: nothing,
+  plain: nothing,
+  title: nothing,
+  conclude: nothing,
+  step: () => ({ done: nothing, fail: nothing, clear: nothing }),
+  place: (path) => path,
 };
 
 /** サービスの操作が使うもの。 */
@@ -200,6 +247,34 @@ const UNKNOWN_ANSWER = {
 } as const;
 
 /**
+ * 待つ処理を、待つ間の1行で包む。
+ *
+ * 終わったら `done` の行を残す。投げたら、何も残さない。失敗の文は、投げた側が書くため。
+ *
+ * @param say 書く先。
+ * @param doing 待つ間に見せる文。
+ * @param done 終わったときに残す文。undefined なら、何も残さない。
+ * @param action 待つ処理。
+ * @param plain パイプに出す、今までの1行。
+ */
+async function stepped<T>(
+  say: Say,
+  doing: string,
+  done: string | undefined,
+  action: () => Promise<T>,
+  plain?: string,
+): Promise<T> {
+  const step = say.step(doing, { plain });
+  try {
+    const result = await action();
+    if (done !== undefined) step.done(done);
+    return result;
+  } finally {
+    step.clear();
+  }
+}
+
+/**
  * 止める前にサーバーに頼んだ、新しい作業の開始の止め。
  *
  * 止めた後に失敗したときは、`release` で、外す。
@@ -309,36 +384,46 @@ async function waitForProcesses(
   announce: boolean,
 ): Promise<ServerHold> {
   const hold: ServerHold = { release: () => host.releaseServer(port) };
-  let told = false;
+  // 待つ必要が見つかるまでは、始めない。
+  const waiting: { step: Step | undefined } = { step: undefined };
   const tell = () => {
-    if (told) return;
-    told = true;
-    say.line("サーバーの処理が終わるのを待っています（最長30秒）…");
+    waiting.step ??= say.step(
+      "サーバーの処理が終わるのを待っています（最長30秒）",
+      {
+        plain: "サーバーの処理が終わるのを待っています（最長30秒）…",
+      },
+    );
   };
   if (announce) tell();
   const deadline = host.now() + DRAIN_WAIT_MS;
-  for (;;) {
-    const answer = await host.probeServer(port);
-    // サーバーが消えたか、終わった。進めてよい。
-    if (answer.kind === "none") return hold;
-    if (answer.kind === "factory" && !answer.inFlight) return hold;
-    if (answer.kind === "factory" && answer.running) {
-      await hold.release();
-      throw runInProgress(verb);
+  try {
+    for (;;) {
+      const answer = await host.probeServer(port);
+      // サーバーが消えたか、終わった。進めてよい。
+      if (answer.kind === "none") break;
+      if (answer.kind === "factory" && !answer.inFlight) break;
+      if (answer.kind === "factory" && answer.running) {
+        await hold.release();
+        throw runInProgress(verb);
+      }
+      if (answer.kind === "unknown") {
+        await hold.release();
+        throw failure(
+          UNKNOWN_ANSWER[answer.reason],
+          "少し待って、もう一度実行してください。",
+        );
+      }
+      if (host.now() >= deadline) {
+        await hold.release();
+        throw processesRunning(verb, DRAIN_WAIT_MS);
+      }
+      tell();
+      await host.sleep(DRAIN_POLL_MS);
     }
-    if (answer.kind === "unknown") {
-      await hold.release();
-      throw failure(
-        UNKNOWN_ANSWER[answer.reason],
-        "少し待って、もう一度実行してください。",
-      );
-    }
-    if (host.now() >= deadline) {
-      await hold.release();
-      throw processesRunning(verb, DRAIN_WAIT_MS);
-    }
-    tell();
-    await host.sleep(DRAIN_POLL_MS);
+    waiting.step?.done("処理が終わりました");
+    return hold;
+  } finally {
+    waiting.step?.clear();
   }
 }
 
@@ -469,25 +554,36 @@ export async function waitForFactory(
   }
 }
 
-// 起こした後、サーバーが答えるのを待つ。
-async function waitUntilAnswering(
-  host: ServiceHost,
-  port: number,
-): Promise<boolean> {
-  return (await waitForFactory(host, port, ANSWER_WAIT_MS)) !== undefined;
+// 起こした後、サーバーが答えるのを待つ。答えたか。
+async function awaitAnswer(deps: ServiceDeps, port: number): Promise<boolean> {
+  const step = deps.say.step("サーバーが答えるのを待っています");
+  try {
+    const answer = await waitForFactory(deps.host, port, ANSWER_WAIT_MS);
+    if (answer === undefined) {
+      step.fail("サーバーは、時間内に答えませんでした");
+      return false;
+    }
+    step.done("サーバーが答えました");
+    return true;
+  } finally {
+    step.clear();
+  }
 }
 
-// 起こした後の状態を伝える。サーバーが答えるまで待ってから、状態を読む。答えなければ、読み込んだだけだと伝える。
+// 起こした後の状態を伝える。答えなければ、読み込んだだけだと伝える。
 async function reportStarted(
   deps: ServiceDeps,
   backend: ServiceBackend,
-  port: number,
+  answered: boolean,
   verb: string,
 ): Promise<void> {
-  const { host, say } = deps;
-  if (!(await waitUntilAnswering(host, port))) {
-    say.line("サービスを読み込みましたが、サーバーは、まだ答えていません。");
-    say.line("afkctl service logs で、起動のようすを確かめてください。");
+  const { say } = deps;
+  if (!answered) {
+    say.mark(
+      "attention",
+      "サービスを読み込みましたが、サーバーは、まだ答えていません。",
+    );
+    say.detail("afkctl service logs で、起動のようすを確かめてください。");
     return;
   }
   let state: ServiceState | undefined;
@@ -497,15 +593,19 @@ async function reportStarted(
     state = undefined;
   }
   if (state === undefined) {
-    say.line(`${verb}。状態は afkctl service status で確かめてください。`);
+    say.mark(
+      "done",
+      `${verb}。状態は afkctl service status で確かめてください。`,
+    );
   } else if (
     state.loaded &&
     state.running === true &&
     state.pid !== undefined
   ) {
-    say.line(`${verb}（pid ${state.pid}）。`);
+    say.mark("done", `${verb}（pid ${state.pid}）。`);
   } else {
-    say.line(
+    say.mark(
+      "done",
       `${verb}。動き始めたかは、afkctl service status で確かめてください。`,
     );
   }
@@ -514,11 +614,12 @@ async function reportStarted(
 function placeLines(
   locations: Locations,
   envFiles: readonly string[],
+  place: (path: string) => string,
 ): string[] {
   const rows: readonly (readonly [string, string])[] = [
-    ["データベース", locations.database],
-    ["データのフォルダ", locations.dataDir],
-    ["Claude のログイン", locations.login],
+    ["データベース", place(locations.database)],
+    ["データのフォルダ", place(locations.dataDir)],
+    ["Claude のログイン", place(locations.login)],
     ["ポート", String(locations.port)],
   ];
   const lines = formatPairs(
@@ -813,7 +914,7 @@ async function installLocked(
   reportNotCopied(plan, say);
   const envFiles = await findEnvFiles(host, say);
   if (previous.kind === "ok" && previous.text === text && state.loaded) {
-    say.line("変更はありません。サービスは、すでに入っています。");
+    say.mark("done", "変更はありません。サービスは、すでに入っています。");
     return { kind: "done" };
   }
   const hold = await refuseInstallBlockers(
@@ -830,28 +931,40 @@ async function installLocked(
       previous.installed.workingDirectory !== host.root
     ) {
       say.line(
-        `サービスを、別のチェックアウトに移します: ${toOneLine(previous.installed.workingDirectory)} → ${toOneLine(host.root)}`,
+        `サービスを、別のチェックアウトに移します: ${toOneLine(say.place(previous.installed.workingDirectory))} → ${toOneLine(say.place(host.root))}`,
       );
     }
     if (state.loaded) {
-      await backend.unload();
-      await waitUntilUnloaded(host, backend);
+      await stepped(
+        say,
+        "サービスを止めています",
+        "サービスを止めました",
+        async () => {
+          await backend.unload();
+          await waitUntilUnloaded(host, backend);
+        },
+      );
     }
     await host.files.makeDir(dirname(backend.unitPath), 0o755);
     await makeLogDir(host, backend);
     await host.files.writeText(backend.unitPath, text, 0o600);
     await rotateLog(host, backend, say);
     await backend.start();
-    say.line(
+    // 書く文は、答えを待った後に並べる。端末で、待つ間の行が、文の間に挟まらないようにする。
+    const answered = await awaitAnswer(deps, locations.port);
+    say.mark(
+      "done",
       state.loaded ? "サービスを入れ直しました" : "サービスを入れました",
     );
-    say.line(`  定義: ${toOneLine(backend.unitPath)}`);
-    say.line(`  ログ: ${toOneLine(backend.logPath)}`);
-    say.line(`  チェックアウト: ${toOneLine(host.root)}`);
-    say.line(`  Bun: ${toOneLine(bun)}`);
+    say.line(`  定義: ${toOneLine(say.place(backend.unitPath))}`);
+    say.line(`  ログ: ${toOneLine(say.place(backend.logPath))}`);
+    say.line(`  チェックアウト: ${toOneLine(say.place(host.root))}`);
+    say.line(`  Bun: ${toOneLine(say.place(bun))}`);
     say.line("使う場所:");
-    for (const line of placeLines(locations, envFiles)) say.line(line);
-    await reportStarted(deps, backend, locations.port, "起動しました");
+    for (const line of placeLines(locations, envFiles, say.place)) {
+      say.line(line);
+    }
+    await reportStarted(deps, backend, answered, "起動しました");
   });
   say.note(
     "PATH や Bun の場所が変わったら、afkctl service install をもう一度実行してください。",
@@ -910,7 +1023,7 @@ async function uninstallLocked(
   const definition = await readDefinition(host, backend);
   const state = await backend.inspect();
   if (definition.kind === "missing" && !state.loaded) {
-    say.line("サービスは、入っていません。");
+    say.mark("idle", "サービスは、入っていません。");
     if (retired) say.line(RETIRED_JOB);
     await removeNotifierApp(host, say);
     return;
@@ -928,8 +1041,8 @@ async function uninstallLocked(
     if (state.loaded) await backend.unload();
     await host.files.remove(backend.unitPath);
   });
-  say.line("サービスを外しました。ログとデータは、残しています。");
-  say.line(`  ログ: ${toOneLine(backend.logPath)}`);
+  say.mark("done", "サービスを外しました。ログとデータは、残しています。");
+  say.line(`  ログ: ${toOneLine(say.place(backend.logPath))}`);
   if (retired) say.line(RETIRED_JOB);
   await removeNotifierApp(host, say);
 }
@@ -952,7 +1065,8 @@ async function startLocked(deps: ServiceDeps): Promise<void> {
   const definition = requireDefinition(await readDefinition(host, backend));
   const state = await backend.inspect();
   if (isRunning(state)) {
-    say.line(
+    say.mark(
+      "done",
       state.pid === undefined
         ? "すでに動いています。"
         : `すでに動いています（pid ${state.pid}）。`,
@@ -970,7 +1084,8 @@ async function startLocked(deps: ServiceDeps): Promise<void> {
   await rotateLog(host, backend, say);
   if (state.loaded) await backend.kick();
   else await backend.start();
-  await reportStarted(deps, backend, definition.port, "起動しました");
+  const answered = await awaitAnswer(deps, definition.port);
+  await reportStarted(deps, backend, answered, "起動しました");
 }
 
 /**
@@ -1010,8 +1125,11 @@ async function stopLocked(
         options.now,
       )
     : undefined;
-  await releasingOnFailure(hold, () => backend.stop());
-  say.line(
+  await releasingOnFailure(hold, () =>
+    stepped(say, "サービスを止めています", undefined, () => backend.stop()),
+  );
+  say.mark(
+    "done",
     "止めました。afkctl service start で動かすまで、ログインしても止まったままです。",
   );
 }
@@ -1061,14 +1179,22 @@ async function restartLocked(
   }
   await releasingOnFailure(hold, async () => {
     if (state.loaded) {
-      await backend.unload();
-      await waitUntilUnloaded(host, backend);
+      await stepped(
+        say,
+        "サービスを止めています",
+        "サービスを止めました",
+        async () => {
+          await backend.unload();
+          await waitUntilUnloaded(host, backend);
+        },
+      );
     }
     // 古いプロセスが消えてから、ログを退避する。
     await makeLogDir(host, backend);
     await rotateLog(host, backend, say);
     await backend.start();
-    await reportStarted(deps, backend, definition.port, "再起動しました");
+    const answered = await awaitAnswer(deps, definition.port);
+    await reportStarted(deps, backend, answered, "再起動しました");
   });
 }
 
@@ -1277,9 +1403,10 @@ export async function serviceStatus(host: ServiceHost): Promise<StatusReport> {
   };
 }
 
-const UNKNOWN = "不明";
+/** 読めなかった欄に書く語。 */
+export const UNKNOWN = "不明";
 
-function lastExitText(lastExit: string | null): string {
+export function lastExitText(lastExit: string | null): string {
   if (lastExit === null) return UNKNOWN;
   if (lastExit === "(never exited)") return "まだ終了していません";
   return /^[0-9]+$/.test(lastExit)
@@ -1299,7 +1426,7 @@ function stateText(report: StatusReport): string {
     : "止まっています";
 }
 
-function serverText(report: StatusReport): string | undefined {
+export function serverText(report: StatusReport): string | undefined {
   if (report.server === null) return undefined;
   const { tag, commit } = report.server;
   const short = commit === null ? null : commit.slice(0, 7);
@@ -1307,7 +1434,7 @@ function serverText(report: StatusReport): string | undefined {
   return short === null ? tag : `${tag} (${short})`;
 }
 
-function orUnknown(value: string | null): string {
+export function orUnknown(value: string | null): string {
   return value === null ? UNKNOWN : toOneLine(value);
 }
 

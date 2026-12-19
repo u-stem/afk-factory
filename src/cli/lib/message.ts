@@ -34,6 +34,19 @@ export function hintText(style: Style, text: string): string {
 }
 
 /**
+ * 文の中の `afkctl …` のコマンドだけを水色にする。地の文は、そのまま出す。
+ *
+ * 呼び出し側は、端末の制御に使える文字を、先に除いておく(`stripControl`)。
+ *
+ * @param style 装飾の組。
+ * @param text 洗った後の文。
+ * @returns 装飾を付けた文。色を使わないときは、文のまま。
+ */
+export function commandText(style: Style, text: string): string {
+  return text.replaceAll(COMMAND, (command) => style.cyan(command));
+}
+
+/**
  * 失敗の1行を作る。
  *
  * 端末では `✗ 文`。端末でないときは、文の前に `afkctl:` を付ける。出力を読む道具が、何の失敗か見分けられるようにするため。

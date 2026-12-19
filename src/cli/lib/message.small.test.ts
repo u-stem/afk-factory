@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 
-import { failureLine, hintText } from "@/cli/lib/message";
+import { commandText, failureLine, hintText } from "@/cli/lib/message";
 import { createStyle } from "@/cli/lib/style";
 
 const DIM = (text: string) => `\u001b[2m${text}\u001b[22m`;
@@ -74,6 +74,20 @@ describe("hintText", () => {
     const plain = hintText(createStyle(false), "afkctl list か afkctl show で");
 
     expect(plain).toBe("afkctl list か afkctl show で");
+  });
+});
+
+describe("commandText", () => {
+  test("returns the text as it is without color", () => {
+    expect(
+      commandText(createStyle(false), "一覧は afkctl list で見られます。"),
+    ).toBe("一覧は afkctl list で見られます。");
+  });
+
+  test("paints only the command and leaves the sentence as it is", () => {
+    expect(
+      commandText(createStyle(true), "一覧は afkctl list で見られます。"),
+    ).toBe(`一覧は ${CYAN("afkctl list")} で見られます。`);
   });
 });
 
