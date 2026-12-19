@@ -94,6 +94,9 @@ const FETCH_RETRY_WAIT_MS = 500;
 // 取得の git に付ける設定。利用者の設定には書かず、この1回のコマンドの間だけ効く。
 // - `credential.helper` の空の値が、利用者の設定の認証(キーチェーンなど)をすべて外す。次の行で、gh のログインを使う
 // - 自動の保守は動かさない。サービスの裏で、残るプロセスを増やさないため
+// - 取る先の URL を、同じ URL に書き換える設定を足す。利用者の `url.<ベース>.insteadOf`(`https://github.com/` を SSH に替えるものなど)に、HTTPS を書き換えられないため。
+//   git は、いちばん長く一致する書き換えを使う。完全な URL の一致は、ベースだけの一致より長い
+// - 認証の問い合わせ(`core.askPass`)は、空にする。ログインに失敗しても、問い合わせの窓を出さないため
 // - 参照のロックは、少し待つ。別の git が、同じ参照を更新している間に、すぐ失敗しないため
 function fetchArguments(source: FetchSource): string[] {
   return [
@@ -101,6 +104,10 @@ function fetchArguments(source: FetchSource): string[] {
     "credential.helper=",
     "-c",
     `credential.helper=!${shellWord(source.gh)} auth git-credential`,
+    "-c",
+    `url.${source.url}.insteadOf=${source.url}`,
+    "-c",
+    "core.askPass=",
     "-c",
     "gc.auto=0",
     "-c",

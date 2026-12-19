@@ -22,7 +22,7 @@ describe("choosing the release to update to", () => {
     expect(
       run.world.calls.find((call) => call.includes(" fetch --tags ")),
     ).toBe(
-      "/Users/example/bin/git -C /Users/example/afk-factory -c credential.helper= -c credential.helper=!/Users/example/bin/gh auth git-credential -c gc.auto=0 -c maintenance.auto=false -c core.filesRefLockTimeout=5000 fetch --tags https://github.com/example-owner/example-repo.git +refs/heads/main:refs/remotes/origin/main",
+      "/Users/example/bin/git -C /Users/example/afk-factory -c credential.helper= -c credential.helper=!/Users/example/bin/gh auth git-credential -c url.https://github.com/example-owner/example-repo.git.insteadOf=https://github.com/example-owner/example-repo.git -c core.askPass= -c gc.auto=0 -c maintenance.auto=false -c core.filesRefLockTimeout=5000 fetch --tags https://github.com/example-owner/example-repo.git +refs/heads/main:refs/remotes/origin/main",
     );
   });
 
@@ -30,7 +30,7 @@ describe("choosing the release to update to", () => {
     const run = runUpdate({ fetchFails: true });
 
     expect((await refusalOf(run.result)).hint).toContain(
-      "  git -C /Users/example/afk-factory -c credential.helper= -c 'credential.helper=!/Users/example/bin/gh auth git-credential' -c gc.auto=0 -c maintenance.auto=false -c core.filesRefLockTimeout=5000 fetch --tags https://github.com/example-owner/example-repo.git +refs/heads/main:refs/remotes/origin/main",
+      "  git -C /Users/example/afk-factory -c credential.helper= -c 'credential.helper=!/Users/example/bin/gh auth git-credential' -c url.https://github.com/example-owner/example-repo.git.insteadOf=https://github.com/example-owner/example-repo.git -c core.askPass= -c gc.auto=0 -c maintenance.auto=false -c core.filesRefLockTimeout=5000 fetch --tags https://github.com/example-owner/example-repo.git +refs/heads/main:refs/remotes/origin/main",
     );
   });
 
@@ -316,6 +316,8 @@ describe("choosing the release to update to", () => {
       ...SHELL_ENV,
       GIT_TERMINAL_PROMPT: "0",
       GIT_OPTIONAL_LOCKS: "0",
+      GIT_ASKPASS: "",
+      SSH_ASKPASS: "",
     });
   });
 
@@ -335,6 +337,19 @@ describe("choosing the release to update to", () => {
       NO_COLOR: "1",
     });
   });
+
+  test.each(["GIT_ASKPASS", "SSH_ASKPASS"])(
+    "does not let %s of the shell open a prompt",
+    async (name) => {
+      const run = runUpdate(
+        { fakeOptions: { env: { ...SHELL_ENV, [name]: "/shell/askpass" } } },
+        { check: true },
+      );
+      await run.result;
+
+      expect(run.world.toolCalls[0]?.env[name]).toBe("");
+    },
+  );
 
   test("keeps GIT_DIR of the shell away from git", async () => {
     const run = runUpdate(

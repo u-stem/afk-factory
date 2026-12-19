@@ -82,7 +82,13 @@ const GIT_LOCATION_VARIABLES = [
 // git が、利用者に問い合わせて待ち続けないようにする。標準入力も閉じている。
 // `GIT_OPTIONAL_LOCKS=0` は、`git status` に、索引の更新を試みさせない。
 // サーバーの見張りが、チェックアウトで作業している利用者の `git add` や `git commit` を、索引の鍵で邪魔しないため。
-const GIT_ENV = { GIT_TERMINAL_PROMPT: "0", GIT_OPTIONAL_LOCKS: "0" } as const;
+// `GIT_ASKPASS` と `SSH_ASKPASS` は空にする。ログインに失敗しても、利用者の環境の askpass の窓を、出さないため。
+const GIT_ENV = {
+  GIT_TERMINAL_PROMPT: "0",
+  GIT_OPTIONAL_LOCKS: "0",
+  GIT_ASKPASS: "",
+  SSH_ASKPASS: "",
+} as const;
 
 // gh が、問い合わせず、色も付けないようにする。
 const GH_ENV = { GH_PROMPT_DISABLED: "1", NO_COLOR: "1" } as const;

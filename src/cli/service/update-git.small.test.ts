@@ -79,6 +79,10 @@ describe("fetchRelease", () => {
       "-c",
       "credential.helper=!/Users/example/bin/gh auth git-credential",
       "-c",
+      "url.https://github.com/example-owner/example-repo.git.insteadOf=https://github.com/example-owner/example-repo.git",
+      "-c",
+      "core.askPass=",
+      "-c",
       "gc.auto=0",
       "-c",
       "maintenance.auto=false",
@@ -118,7 +122,7 @@ describe("fetchRelease", () => {
     expect(
       (await refusalOf(fetchRelease(world.git, "/clone", world.source))).hint,
     ).toContain(
-      "  git -C /clone -c credential.helper= -c 'credential.helper=!/Users/example/bin/gh auth git-credential' -c gc.auto=0",
+      "  git -C /clone -c credential.helper= -c 'credential.helper=!/Users/example/bin/gh auth git-credential' -c url.https://github.com/example-owner/example-repo.git.insteadOf=https://github.com/example-owner/example-repo.git -c core.askPass= -c gc.auto=0",
     );
   });
 });

@@ -178,6 +178,42 @@ describe("fetchRelease", () => {
     );
   });
 
+  test("keeps the https url when the user rewrites https://github.com/ to ssh", async () => {
+    const { home } = await repositories();
+    const config = join(home, "rewrite.gitconfig");
+    await writeFile(
+      config,
+      '[url "git@github.com:"]\n\tinsteadOf = https://github.com/\n',
+    );
+    const url = "https://github.com/example-owner/example-repo.git";
+    const calls: (readonly string[])[] = [];
+    await fetchRelease(
+      async (args) => {
+        calls.push(args);
+        return { code: 0, stdout: "" };
+      },
+      "/clone",
+      { url, gh: GH, sleep: Bun.sleep },
+    );
+    const settings = (calls[0] ?? []).slice(
+      0,
+      (calls[0] ?? []).indexOf("fetch"),
+    );
+    const resolve = (...flags: string[]) =>
+      Bun.spawnSync(["git", ...flags, "ls-remote", "--get-url", url], {
+        cwd: home,
+        env: { ...env(home), GIT_CONFIG_GLOBAL: config },
+      })
+        .stdout.toString()
+        .trim();
+
+    // 設定を付けないと、利用者の書き換えが効く。付けると、HTTPS のまま取る。
+    expect([resolve(), resolve(...settings)]).toEqual([
+      "git@github.com:example-owner/example-repo.git",
+      url,
+    ]);
+  });
+
   test("lets two fetches of the same clone both succeed", async () => {
     const { git, release } = await repositories();
     const outcomes: boolean[] = [];
