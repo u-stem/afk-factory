@@ -75,6 +75,8 @@ async function setup() {
     uid: 501,
     transport,
     launchctlPath: launchctl,
+    // 通知は出さない。何も書かない偽の実行ファイルに替える。
+    osascriptPath: "/usr/bin/true",
   });
   const backend = host.backend;
   if (backend === undefined) throw new Error("the backend is missing");

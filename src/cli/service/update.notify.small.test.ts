@@ -1,7 +1,12 @@
 import { describe, expect, test } from "bun:test";
 
 import type { ServiceHost } from "@/cli/service/host";
-import { fakeSay } from "@/cli/service/service.test-support";
+import {
+  fakeSay,
+  HOME,
+  TOOLS_DIR,
+  USER,
+} from "@/cli/service/service.test-support";
 import { updateService } from "@/cli/service/update";
 import { parseUpdateRecord } from "@/cli/service/update-record";
 import {
@@ -90,6 +95,21 @@ describe("the notification of an update that left the factory stopped", () => {
     expect(shown[0]?.env).toEqual({
       PATH: "/usr/bin:/bin",
       HOME: "/Users/example",
+    });
+  });
+
+  test("passes the language of the job on to osascript", async () => {
+    const { shown } = await run({
+      ...LEFT_STOPPED_RUN,
+      fakeOptions: {
+        env: { PATH: TOOLS_DIR, HOME, USER, LANG: "ja_JP.UTF-8" },
+      },
+    });
+
+    expect(shown[0]?.env).toEqual({
+      PATH: "/usr/bin:/bin",
+      HOME: "/Users/example",
+      LANG: "ja_JP.UTF-8",
     });
   });
 

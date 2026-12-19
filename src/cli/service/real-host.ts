@@ -24,6 +24,8 @@ type HostOptions = {
   readonly transport: Transport;
   /** `launchctl` の絶対パス。テストが偽の実行ファイルに替える。 */
   readonly launchctlPath?: string;
+  /** 通知を出す `osascript` の絶対パス。既定は `/usr/bin/osascript`。テストが偽の実行ファイルに替える。 */
+  readonly osascriptPath?: string;
 };
 
 /**
@@ -33,6 +35,7 @@ type HostOptions = {
  */
 export function createServiceHost(options: HostOptions): ServiceHost {
   const { uid } = options;
+  const osascript = options.osascriptPath ?? OSASCRIPT;
   return {
     env: options.env,
     root: options.root,
@@ -60,10 +63,10 @@ export function createServiceHost(options: HostOptions): ServiceHost {
     holdServer: (port, seconds) => holdServer(port, seconds, options.transport),
     releaseServer: (port) => releaseServer(port, options.transport),
     databaseLock: async (databasePath) => probeDataLock(databasePath),
+    // 通知の道具だけは、渡されたパスで動かす。呼ぶ側は、いつも既定のパスを渡す。
     runTool: (command, toolOptions) =>
-      // テストが、本物の通知を、画面に出さないための守り。通知は、偽の環境でだけ確かめる。
-      command[0] === OSASCRIPT && process.env["NODE_ENV"] === "test"
-        ? Promise.resolve(undefined)
+      command[0] === OSASCRIPT
+        ? runTool([osascript, ...command.slice(1)], toolOptions)
         : runTool(command, toolOptions),
     sleep: pause,
     now: () => Date.now(),

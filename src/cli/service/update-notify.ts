@@ -21,8 +21,18 @@ const NOTICE_SCRIPT = [
   "end run",
 ] as const;
 
-// 道具に渡す環境変数。PATH は、システムの道具の場所だけにする。
+// 道具に渡す PATH。システムの道具の場所だけにする。
 const NOTICE_PATH = "/usr/bin:/bin";
+
+// 道具に渡す環境変数。LANG は、あれば渡す。日本語の引数を、正しく読ませるため(更新の job が運ぶ)。
+function noticeEnv(host: ServiceHost): Record<string, string> {
+  const lang = host.env["LANG"];
+  return {
+    PATH: NOTICE_PATH,
+    HOME: host.home,
+    ...(lang === undefined ? {} : { LANG: lang }),
+  };
+}
 
 // 通知する終わりの形の、本文。ほかの形は、サーバーが動いているか、更新した人が見ているので、通知しない。
 function noticeOf(outcome: UpdateOutcome): string | undefined {
@@ -52,7 +62,7 @@ async function show(
         text,
       ],
       {
-        env: { PATH: NOTICE_PATH, HOME: host.home },
+        env: noticeEnv(host),
         timeoutMs: NOTIFY_TIMEOUT_MS,
       },
     );
@@ -73,7 +83,7 @@ async function show(
  * サーバーが止まっていると、画面は何も伝えられない。裏で動く更新の最後の手段として、通知を出す。
  * 通知を出すのは、終わりの形(`left-stopped`、`unconfirmed`)を記録に書いた後である。
  * 終わりの形は、最初の1回だけが有効で、通知もその1回だけである。
- * 通知を出せなくても、更新の終わりの形、記録、終了コード、ログは変わらない。出せなかったことだけを、`note` に伝える。
+ * 通知を出せなくても、更新の終わりの形、記録、終了コードは変わらない。出せなかったことだけを、`note` に伝える。
  * SIGKILL で消された更新は、終わりの形を書けないので、通知も出せない。
  *
  * @param inner 終わりの形を書く、もとの口。
