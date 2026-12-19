@@ -47,7 +47,7 @@ describe("renderSettingChanges", () => {
     );
   });
 
-  test("cuts a long value, so that it does not squeeze the target", () => {
+  test("does not cut a long value", () => {
     const [change] = settingChanges().items;
     const long = "x".repeat(80);
     const lines = renderSettingChanges(
@@ -55,7 +55,7 @@ describe("renderSettingChanges", () => {
       PLAIN,
     );
 
-    expect(lines[1]).toEndWith(`${"x".repeat(23)}…`);
+    expect(lines[1]).toEndWith(long);
   });
 
   test("puts a value of several lines on one line", () => {
@@ -72,8 +72,52 @@ describe("renderSettingChanges", () => {
     expect(renderSettingChanges([], PLAIN)).toEqual([NO_SETTING_CHANGES_TEXT]);
   });
 
-  test("cuts the target to the width of the terminal", () => {
-    expect(render({ ...PLAIN, width: 70 })[1]).toContain("…");
+  test("moves the item and the values to a line below when the width is short", () => {
+    expect(render({ ...PLAIN, width: 50 }).slice(0, 4)).toEqual([
+      "日時            入口               対象",
+      "                項目            前  後",
+      "12月10日 19:00  ファクトリー       Docs（プロダクト）",
+      "                完全に削除      —   —",
+    ]);
+  });
+
+  test("does not move anything when the row fits", () => {
+    expect(render({ ...PLAIN, width: 200 })).toEqual(render());
+  });
+
+  test("wraps a long value of the after column under itself", () => {
+    const [change] = settingChanges().items;
+    const lines = renderSettingChanges(
+      toSafe(
+        change === undefined
+          ? []
+          : [
+              {
+                ...change,
+                after: "acme/store-web acme/store-api acme/store-docs",
+              },
+            ],
+      ),
+      { ...PLAIN, width: 60 },
+    );
+
+    expect(lines.slice(3, 6)).toEqual([
+      "                完全に削除  —   acme/store-web",
+      "                                acme/store-api",
+      "                                acme/store-docs",
+    ]);
+  });
+
+  test("dims the date, the entry and the value before, and makes the target bold", () => {
+    const [change] = settingChanges().items;
+    const lines = renderSettingChanges(
+      toSafe(change === undefined ? [] : [change]),
+      { ...PLAIN, style: createStyle(true) },
+    );
+
+    expect(lines[1]).toBe(
+      "\u001b[2m12月10日 19:00\u001b[22m  \u001b[2mファクトリー\u001b[22m  \u001b[1mDocs（プロダクト）\u001b[22m  完全に削除  \u001b[2m—\u001b[22m   —",
+    );
   });
 
   test("does not put the text of the server into the lines as a control character", () => {

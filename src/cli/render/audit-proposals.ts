@@ -1,8 +1,13 @@
 import type { RenderEnv } from "@/cli/context";
+import { flowLines } from "@/cli/lib/prose";
 import type { Safe } from "@/cli/lib/safe";
+import type { MarkKind } from "@/cli/lib/style";
 import { toOneLine } from "@/cli/lib/text";
-import { formatTable } from "@/cli/table";
-import type { AuditProposals } from "@/shared/api-types";
+import { formatTable, markedCell } from "@/cli/table";
+import type {
+  AuditProposals,
+  AuditProposalTreatment,
+} from "@/shared/api-types";
 import {
   AUDIT_COUNT_LABELS,
   AUDIT_RECURRED_TEXT,
@@ -12,6 +17,13 @@ import {
 } from "@/shared/audit-proposal-text";
 import { formatDateTime } from "@/shared/date-format";
 import { STATUS_LABELS } from "@/shared/work-item-labels";
+
+// 扱いの印。未決は、あなたの決めが要るので `!`、対応すると決めたものは、進める途中なので `›`、見送ったものは `-` である。
+const TREATMENT_MARKS: Record<AuditProposalTreatment, MarkKind> = {
+  open: "attention",
+  accepted: "running",
+  dismissed: "idle",
+};
 
 type Report = Safe<AuditProposals>;
 type Proposal = Report["proposals"][number];
@@ -31,6 +43,8 @@ function auditsLine(report: Report): string {
  *
  * 1行が1つの案で、回数の多い順、同じなら最後が新しい順に並ぶ。重さは、案を挙げた指摘のうち、いちばん重いものである。
  * 先頭に、期間の監査の数を1行で添える。
+ * 端末では、扱いの頭に印を付け、題を太字にする。番号と防げた段と最後は薄くする。
+ * 幅が足りなければ、題を折る。それでも足りなければ、最後と扱いを、行の下の1行に移す。
  *
  * @param report 改善案の一覧。
  * @param env 端末の状態。
@@ -38,7 +52,10 @@ function auditsLine(report: Report): string {
  */
 export function renderAuditProposals(report: Report, env: RenderEnv): string[] {
   if (report.proposals.length === 0) {
-    return [auditsLine(report), noAuditProposalsText(report.audits.total)];
+    return [
+      ...flowLines(auditsLine(report), { first: "", width: env.width }),
+      noAuditProposalsText(report.audits.total),
+    ];
   }
   const header = ["番号", "回数", "重さ", "防げた段", "題", "最後", "扱い"];
   const table = formatTable(
@@ -49,7 +66,7 @@ export function renderAuditProposals(report: Report, env: RenderEnv): string[] {
           { text: `#${proposal.number}`, paint: env.style.dim },
           { text: String(proposal.count) },
           { text: AUDIT_SEVERITY_LABELS[proposal.severity] },
-          { text: proposal.stage },
+          { text: proposal.stage, paint: env.style.dim },
           { text: proposal.title, paint: env.style.bold },
           {
             text: formatDateTime(
@@ -57,8 +74,13 @@ export function renderAuditProposals(report: Report, env: RenderEnv): string[] {
               env.now,
               env.timeZone,
             ),
+            paint: env.style.dim,
           },
-          { text: AUDIT_TREATMENT_LABELS[proposal.treatment] },
+          markedCell(
+            env.style,
+            TREATMENT_MARKS[proposal.treatment],
+            AUDIT_TREATMENT_LABELS[proposal.treatment],
+          ),
         ],
       })),
     ],
@@ -67,9 +89,15 @@ export function renderAuditProposals(report: Report, env: RenderEnv): string[] {
       flex: 4,
       indent: "",
       width: env.width,
+      overflow: "wrap",
+      fold: 5,
     },
   );
-  return [auditsLine(report), "", ...table];
+  return [
+    ...flowLines(auditsLine(report), { first: "", width: env.width }),
+    "",
+    ...table,
+  ];
 }
 
 /**
@@ -90,14 +118,23 @@ export function renderAuditProposalEvidence(
 ): string[] {
   const when = (iso: string) =>
     formatDateTime(new Date(iso), env.now, env.timeZone);
+  const line = (text: string) =>
+    flowLines(text, { first: "", rest: "  ", width: env.width });
   return [
-    env.style.bold(`#${proposal.number}  ${toOneLine(proposal.title)}`),
-    `防げた段: ${proposal.stage}　扱い: ${AUDIT_TREATMENT_LABELS[proposal.treatment]}　${proposal.count}回（${when(proposal.firstAt)} から ${when(proposal.lastAt)}）`,
+    ...flowLines(`#${proposal.number}  ${toOneLine(proposal.title)}`, {
+      first: "",
+      rest: "  ",
+      width: env.width,
+      paint: env.style.bold,
+    }),
+    ...line(
+      `防げた段: ${proposal.stage}　扱い: ${AUDIT_TREATMENT_LABELS[proposal.treatment]}　${proposal.count}回（${when(proposal.firstAt)} から ${when(proposal.lastAt)}）`,
+    ),
     ...(proposal.workItem === null
       ? []
-      : [
+      : line(
           `作業項目: #${proposal.workItem.number} ${STATUS_LABELS[proposal.workItem.status]}${proposal.recurred ? `　${AUDIT_RECURRED_TEXT}` : ""}`,
-        ]),
+        )),
     "",
     ...formatTable(
       proposal.evidence.map((line) => ({
@@ -111,9 +148,10 @@ export function renderAuditProposalEvidence(
       })),
       {
         align: ["right", "left", "left", "left", "left"],
-        flex: 1,
+        flex: 3,
         indent: "",
         width: env.width,
+        overflow: "wrap",
       },
     ),
   ];

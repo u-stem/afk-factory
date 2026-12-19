@@ -1,7 +1,7 @@
 import { valueAt } from "@/cli/lib/array";
 import { MARK_GLYPHS, type MarkKind, type Style } from "@/cli/lib/style";
 import { displayWidth, toOneLine, truncate } from "@/cli/lib/text";
-import { wrapKeepingWords } from "@/cli/lib/wrap";
+import { longestWord, wrapKeepingWords } from "@/cli/lib/wrap";
 
 /** 表の1つのセル。`paint` は、幅を数えた後に文字へ掛ける装飾(色や薄さ)。 */
 export type Cell = {
@@ -51,6 +51,9 @@ const MIN_FLEX_WIDTH = 8;
 
 // 折る列を、これより狭くはしない。狭すぎると、1行に数文字しか入らず、読めない。
 const MIN_WRAP_WIDTH = 12;
+
+// 折る列が、これより狭くなるときは、`fold` の列から後ろを、下の行に移す。移せない表は、`MIN_WRAP_WIDTH` まで折る。
+const FOLD_WRAP_WIDTH = 24;
 
 // セルは、1行にして出す。複数行の文字列(サーバーが返したタイトルなど)が、表の行を偽れないようにするため。
 function oneLine(cell: Cell): Cell {
@@ -134,7 +137,17 @@ function layoutOf(rows: readonly Row[], options: TableOptions) {
     widths.reduce((sum, width) => sum + width, 0) -
     flexWidth +
     GAP.length * (widths.length - 1);
-  const least = options.overflow === "wrap" ? MIN_WRAP_WIDTH : MIN_FLEX_WIDTH;
+  // 折る列は、最も広い語より狭くしない。語を切らないためである。
+  const widestWord = Math.max(
+    0,
+    ...rows.map((row) =>
+      longestWord(valueAt(row.cells, options.flex, NO_CELL).text),
+    ),
+  );
+  const least =
+    options.overflow === "wrap"
+      ? Math.max(MIN_WRAP_WIDTH, widestWord)
+      : MIN_FLEX_WIDTH;
   const room =
     options.width === undefined
       ? flexWidth
@@ -142,7 +155,11 @@ function layoutOf(rows: readonly Row[], options: TableOptions) {
   const shown = widths.map((width, column) =>
     column === options.flex ? room : width,
   );
-  return { widths, flexWidth, fixed, least, room, shown };
+  const foldAt =
+    options.overflow === "wrap"
+      ? Math.max(FOLD_WRAP_WIDTH, widestWord)
+      : MIN_FLEX_WIDTH;
+  return { flexWidth, fixed, least, foldAt, room, shown };
 }
 
 // 1つの列から後ろを、下の行に移した表にする。上の行と下の行の列は、別々にそろえる。
@@ -205,11 +222,14 @@ export function formatTable(
   options: TableOptions,
 ): string[] {
   const rows = source.map(oneLineRow);
-  const { flexWidth, fixed, least, room, shown } = layoutOf(rows, options);
+  const { flexWidth, fixed, least, foldAt, room, shown } = layoutOf(
+    rows,
+    options,
+  );
   if (
     options.fold !== undefined &&
     options.width !== undefined &&
-    fixed + Math.min(flexWidth, least) > options.width
+    fixed + Math.min(flexWidth, foldAt) > options.width
   ) {
     return foldedTable(rows, options, options.fold);
   }

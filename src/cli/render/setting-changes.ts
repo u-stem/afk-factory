@@ -1,8 +1,7 @@
 import type { RenderEnv } from "@/cli/context";
 import type { Safe } from "@/cli/lib/safe";
-import { toOneLine, truncate } from "@/cli/lib/text";
 import { formatTable } from "@/cli/table";
-import type { SettingChange, SettingChangeItem } from "@/shared/api-types";
+import type { SettingChangeItem } from "@/shared/api-types";
 import { formatDateTime } from "@/shared/date-format";
 import {
   settingChangeEntryText,
@@ -14,14 +13,6 @@ import {
 // 値がないことの印と、読めなかった行の空き。
 const NONE = "—";
 
-// 「前」と「後」の列の、最も広い幅。長い値が、対象の列を潰さないようにする。
-const VALUE_WIDTH = 24;
-
-// 値を、1行にして、幅に収める。値は、サーバーが返した文字列を含むので、改行を畳んでから切る。
-function valueCell(value: Safe<SettingChange>["before"]): string {
-  return truncate(toOneLine(settingValueText(value)), VALUE_WIDTH);
-}
-
 /** 変更が1つもないときの文。 */
 export const NO_SETTING_CHANGES_TEXT = "この期間に設定の変更はありません。";
 
@@ -30,6 +21,9 @@ export const NO_SETTING_CHANGES_TEXT = "この期間に設定の変更はあり�
  *
  * 並びは、受け取った順(新しい順)のままにする。値は、真偽を「入」「切」にして、短く書く。
  * 値がなかったことと、なくなったことは「—」で書く。
+ * 対象と値は、リポジトリの名前などを含むので、切らない。
+ * 幅が足りなければ、後の値を折る。それでも足りなければ、項目から後ろを、行の下の1行に移す。
+ * 日時と入口と前の値は薄く、対象は太字にする。
  *
  * @param items 設定の履歴。新しい順。
  * @param env 端末の状態。
@@ -48,14 +42,14 @@ export function renderSettingChanges(
         "unreadable" in change
           ? {
               cells: [
-                { text: NONE },
-                { text: NONE },
+                { text: NONE, paint: env.style.dim },
+                { text: NONE, paint: env.style.dim },
                 {
                   text: `読めない行（#${change.id}）`,
                   paint: env.style.bold,
                 },
                 { text: `読めなかった列: ${change.unreadable}` },
-                { text: NONE },
+                { text: NONE, paint: env.style.dim },
                 { text: NONE },
               ],
             }
@@ -67,24 +61,33 @@ export function renderSettingChanges(
                     env.now,
                     env.timeZone,
                   ),
+                  paint: env.style.dim,
                 },
-                { text: settingChangeEntryText(change) },
+                {
+                  text: settingChangeEntryText(change),
+                  paint: env.style.dim,
+                },
                 {
                   text: settingChangeTargetText(change),
                   paint: env.style.bold,
                 },
                 { text: settingChangeKeyText(change) },
-                { text: valueCell(change.before) },
-                { text: valueCell(change.after) },
+                {
+                  text: settingValueText(change.before),
+                  paint: env.style.dim,
+                },
+                { text: settingValueText(change.after) },
               ],
             },
       ),
     ],
     {
       align: ["left", "left", "left", "left", "left", "left"],
-      flex: 2,
+      flex: 5,
       indent: "",
       width: env.width,
+      overflow: "wrap",
+      fold: 3,
     },
   );
 }
