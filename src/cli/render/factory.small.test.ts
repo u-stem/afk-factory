@@ -18,6 +18,10 @@ const PLAIN: RenderEnv = {
 // 端末に出すときの装飾。色は切って、印だけを付ける。
 const MARKED: RenderEnv = { ...PLAIN, style: createStyle(false, true) };
 
+// サーバーが返すログインのコマンドの形。ログインのフォルダを指定して、`claude auth login` を動かす。
+const LOGIN_COMMAND =
+  "CLAUDE_CONFIG_DIR=/Users/example/.local/share/afk-factory/claude claude auth login";
+
 function withAutoRun(overrides: Partial<Factory>): Factory {
   const base = factory(overrides);
   return { ...base, settings: { ...base.settings, autoRun: true } };
@@ -31,6 +35,7 @@ const INPUT_NEEDED = {
   key: "input:input-1",
   kind: "input_needed",
   workItemId: "w1",
+  workItemNumber: 1,
   title: "ログインを直す",
 } as const;
 
@@ -39,6 +44,7 @@ const GATE_REVIEW = {
   kind: "decision_needed",
   reason: "design_review",
   workItemId: "w2",
+  workItemNumber: 1,
   title: "設計を確かめる",
 } as const;
 
@@ -47,6 +53,7 @@ const CI_REVIEW = {
   kind: "decision_needed",
   reason: "ci_files_changed",
   workItemId: "w3",
+  workItemNumber: 1,
   title: "ワークフローを直す",
 } as const;
 
@@ -67,6 +74,14 @@ describe("renderStatus", () => {
     });
 
     expect(render(state)[0]).toBe("  AFK Factory  cb88c21");
+  });
+
+  test("names only the factory when the version has an unexpected shape", () => {
+    const state = withAutoRun({
+      version: { tag: "<script>", commit: "not a commit" },
+    });
+
+    expect(render(state)[0]).toBe("  AFK Factory");
   });
 
   test("names only the factory when the version is not known", () => {
@@ -142,6 +157,22 @@ describe("renderStatus", () => {
       "    要件と設計の確認待ち  4件",
       "    一時停止              1件",
     ]);
+  });
+
+  test("marks the counts that wait for the user, but not the pauses", () => {
+    const state = withAutoRun({
+      running: true,
+      inReviewCount: 1,
+      awaitingInputCount: 1,
+      gateReviewCount: 1,
+      pausedCount: 1,
+    });
+
+    expect(
+      render(state, MARKED)
+        .slice(6)
+        .map((line) => line.slice(0, 4)),
+    ).toEqual(["  ! ", "  ! ", "  ! ", "    "]);
   });
 
   test("leaves out a count that is zero", () => {
@@ -254,7 +285,7 @@ describe("renderStatus: what needs the user", () => {
       "    自動進行が止まっています",
       "",
       "    ワークフローの変更を確かめてください",
-      "    ワークフローを直す",
+      "    #1 ワークフローを直す",
       "",
     ]);
   });
@@ -264,7 +295,7 @@ describe("renderStatus: what needs the user", () => {
 
     expect(lines.slice(8, 10)).toEqual([
       "    ワークフローの変更を確かめてください",
-      "    \u001b[2mワークフローを直す\u001b[22m",
+      "    \u001b[2m#1 ワークフローを直す\u001b[22m",
     ]);
   });
 
@@ -281,6 +312,7 @@ describe("renderStatus: what needs the user", () => {
           key: "issue_changed:w1",
           kind: "issue_changed",
           workItemId: "w1",
+          workItemNumber: 1,
           title: "ログインを直す",
           bodyEdited: false,
           newComments: 3,
@@ -291,7 +323,7 @@ describe("renderStatus: what needs the user", () => {
     expect(render(state).slice(4, 7)).toEqual([
       "",
       "    元の Issue に新しいコメントが3件あります",
-      "    ログインを直す",
+      "    #1 ログインを直す",
     ]);
   });
 
@@ -302,6 +334,7 @@ describe("renderStatus: what needs the user", () => {
           key: "pull_request_conflicting:run-1",
           kind: "pull_request_conflicting",
           workItemId: "w1",
+          workItemNumber: 1,
           title: "ログインを直す",
         },
       ],
@@ -309,7 +342,7 @@ describe("renderStatus: what needs the user", () => {
 
     expect(render(state).slice(5, 7)).toEqual([
       "    PR が既定のブランチと衝突しています",
-      "    ログインを直す",
+      "    #1 ログインを直す",
     ]);
   });
 
@@ -318,7 +351,7 @@ describe("renderStatus: what needs the user", () => {
 
     expect(render(state).slice(5, 7)).toEqual([
       "    作業が止まり入力を待っています",
-      "    ログインを直す",
+      "    #1 ログインを直す",
     ]);
   });
 
@@ -352,7 +385,35 @@ describe("renderStatus: what needs the user", () => {
       attention: [{ ...INPUT_NEEDED, title: "a\u001b[2Jb" }],
     });
 
-    expect(render(state)[6]).toBe("    a[2Jb");
+    expect(render(state)[6]).toBe("    #1 a[2Jb");
+  });
+});
+
+describe("renderStatus: the number of an item", () => {
+  test("puts the number before the name of the item", () => {
+    const state = factory({
+      attention: [{ ...INPUT_NEEDED, workItemNumber: 84 }],
+    });
+
+    expect(render(state)[6]).toBe("    #84 ログインを直す");
+  });
+
+  test("leaves the number out for a failure that repeats", () => {
+    const state = factory({
+      attention: [
+        {
+          key: "failures:run-1",
+          kind: "repeated_failure",
+          failureKind: "checks_failed",
+          stopped: false,
+          workItemId: "w1",
+          title: "ログインを直す",
+          workItemNumber: 84,
+        },
+      ],
+    });
+
+    expect(render(state)[6]).not.toContain("#84");
   });
 });
 
@@ -412,7 +473,7 @@ describe("renderStatus: the login", () => {
   const ABOUT_TO_EXPIRE = {
     loggedIn: true,
     expiresAt: "2026-12-10T00:00:00.000Z",
-    command: "claude auth login",
+    command: LOGIN_COMMAND,
   };
 
   test("marks a login that is about to expire", () => {
@@ -420,7 +481,7 @@ describe("renderStatus: the login", () => {
 
     expect(lines.slice(5, 7)).toEqual([
       "  ! ログイン  ログインの期限が 12月10日 に切れます",
-      "              claude auth login",
+      `    ${LOGIN_COMMAND}`,
     ]);
   });
 
@@ -436,7 +497,7 @@ describe("renderStatus: the login", () => {
     const login = {
       loggedIn: false,
       expiresAt: null,
-      command: "claude auth login",
+      command: LOGIN_COMMAND,
     };
 
     expect(render(withAutoRun({ login }), MARKED)[5]).toBe(
@@ -454,7 +515,7 @@ describe("renderStatus: the login", () => {
     const login = {
       loggedIn: false,
       expiresAt: null,
-      command: "claude auth login",
+      command: LOGIN_COMMAND,
     };
 
     expect(render(withAutoRun({ login }))[5]).toBe(
@@ -466,7 +527,7 @@ describe("renderStatus: the login", () => {
     const login = {
       loggedIn: false,
       expiresAt: null,
-      command: "claude auth login",
+      command: LOGIN_COMMAND,
     };
 
     const lines = render(withAutoRun({ login }), {
@@ -474,9 +535,7 @@ describe("renderStatus: the login", () => {
       style: createStyle(true),
     });
 
-    expect(lines[6]).toBe(
-      "              \u001b[36mclaude auth login\u001b[39m",
-    );
+    expect(lines[6]).toBe(`    \u001b[36m${LOGIN_COMMAND}\u001b[39m`);
   });
 
   test("dims the labels when color is on", () => {

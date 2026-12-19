@@ -2,6 +2,7 @@ import type { RenderEnv } from "@/cli/context";
 import type { Safe } from "@/cli/lib/safe";
 import { type MarkKind, withMark } from "@/cli/lib/style";
 import { displayWidth, toOneLine, wrapText } from "@/cli/lib/text";
+import { parseServerVersion } from "@/cli/server-version";
 import type { Factory } from "@/shared/api-types";
 import { attentionText } from "@/shared/attention-text";
 import { HOLD_TEXT, idleStatus } from "@/shared/idle-status";
@@ -90,6 +91,18 @@ function reasonOf(factory: Safe<Factory>, env: RenderEnv): string | undefined {
     : undefined;
 }
 
+// 本文が項目の名前のときだけ、名前の前に項目の番号を添える。`afkctl show` に渡せるようにするため。
+// 失敗の繰り返しの本文は、失敗の文である。2つの失敗は別の項目のものでもあるので、番号を添えない。
+// 番号を持たない古いサーバーの応答では、名前だけを出す。
+function withNumber(
+  attention: Safe<Factory>["attention"][number],
+  body: string,
+): string {
+  if (!("workItemNumber" in attention)) return body;
+  if (attention.kind === "repeated_failure") return body;
+  return `#${attention.workItemNumber} ${body}`;
+}
+
 // 人の出番。題と、何が止まっているかの本文を、1件ずつ空行で区切って並べる。
 function attentionLines(factory: Safe<Factory>, env: RenderEnv): string[] {
   const { style } = env;
@@ -101,12 +114,11 @@ function attentionLines(factory: Safe<Factory>, env: RenderEnv): string[] {
   ];
   for (const attention of factory.attention) {
     const { title, body } = attentionText(attention);
+    const named = withNumber(attention, toOneLine(body));
     lines.push(
       "",
       ...wrapped(toOneLine(title), room).map((line) => `${BODY_INDENT}${line}`),
-      ...wrapped(toOneLine(body), room).map(
-        (line) => `${BODY_INDENT}${style.dim(line)}`,
-      ),
+      ...wrapped(named, room).map((line) => `${BODY_INDENT}${style.dim(line)}`),
     );
   }
   return lines;
@@ -147,14 +159,28 @@ function listedCounts(factory: Safe<Factory>) {
 // 件数の行。0件は書かない。人の出番の一覧が全部を書いている件数も書かない。
 function countRows(factory: Safe<Factory>): Row[] {
   const listed = listedCounts(factory);
-  const counts: readonly (readonly [string, number, number])[] = [
-    ["PR の確認待ち", factory.inReviewCount, 0],
-    ["入力待ち", factory.awaitingInputCount, listed.input],
-    ["要件と設計の確認待ち", factory.gateReviewCount, listed.gate],
-    ["一時停止", factory.pausedCount, listed.decision],
+  // 人の確認や入力を待つ件数には、手が要ることを示す印を付ける。一覧の同じ区切りと同じである。一時停止には付けない。
+  const counts: readonly (readonly [
+    string,
+    number,
+    number,
+    MarkKind | undefined,
+  ])[] = [
+    ["PR の確認待ち", factory.inReviewCount, 0, "attention"],
+    ["入力待ち", factory.awaitingInputCount, listed.input, "attention"],
+    ["要件と設計の確認待ち", factory.gateReviewCount, listed.gate, "attention"],
+    ["一時停止", factory.pausedCount, listed.decision, undefined],
   ];
-  return counts.flatMap(([label, count, named]) =>
-    count === 0 || count <= named ? [] : [{ label, value: `${count}件` }],
+  return counts.flatMap(([label, count, named, mark]) =>
+    count === 0 || count <= named
+      ? []
+      : [
+          {
+            label,
+            value: `${count}件`,
+            ...(mark === undefined ? {} : { mark }),
+          },
+        ],
   );
 }
 
@@ -195,7 +221,8 @@ function rowLines(rowList: readonly Row[], env: RenderEnv): string[] {
       ...rest.map((line) => `${" ".repeat(valueColumn)}${line}`),
     ];
     if (row.command !== undefined) {
-      lines.push(`${" ".repeat(valueColumn)}${style.cyan(row.command)}`);
+      // コマンドは、切らず、折らない。コピーして使えるようにするため。値の桁ではなく、本文の字下げに置いて、幅を超えにくくする。
+      lines.push(`${BODY_INDENT}${style.cyan(row.command)}`);
     }
     return lines;
   });
@@ -217,7 +244,15 @@ function rowLines(rowList: readonly Row[], env: RenderEnv): string[] {
  */
 export function renderStatus(factory: Safe<Factory>, env: RenderEnv): string[] {
   const { style } = env;
-  const version = serverVersionText(factory.version);
+  // 版を知らせない古いサーバーでは、名前だけを出す。
+  const server = parseServerVersion(factory);
+  const version =
+    server === undefined
+      ? null
+      : serverVersionText({
+          tag: server.tag ?? null,
+          commit: server.commit ?? null,
+        });
   const lines = [
     `${INDENT}${style.bold("AFK Factory")}${version === null ? "" : `${LABEL_GAP}${style.dim(version)}`}`,
     "",

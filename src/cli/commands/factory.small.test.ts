@@ -48,6 +48,34 @@ describe("afkctl status", () => {
     ]);
   });
 
+  test("names only the factory for a server that does not send the version", async () => {
+    const { version: _version, ...older } = factory();
+
+    const result = await cli(["status"], {
+      "GET /api/factory": json(older),
+    });
+
+    expect(result.stdout.split("\n")[0]).toBe("  AFK Factory");
+  });
+
+  test("shows the name alone for a server that does not send the number of an item", async () => {
+    const result = await cli(["status"], {
+      "GET /api/factory": json({
+        ...factory(),
+        attention: [
+          {
+            key: "input:input-1",
+            kind: "input_needed",
+            workItemId: "w1",
+            title: "ログインを直す",
+          },
+        ],
+      }),
+    });
+
+    expect(result.stdout).toContain("\n    ログインを直す\n");
+  });
+
   test("prints the response as it is with --json", async () => {
     const state = factory();
 
