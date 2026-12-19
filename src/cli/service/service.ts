@@ -25,6 +25,7 @@ import type { ServerAnswer, ServiceHost } from "@/cli/service/host";
 import { makeLogDir } from "@/cli/service/log-dir";
 import { withServiceLock } from "@/cli/service/service-lock";
 import { checkTools } from "@/cli/service/tools";
+import { startBudget } from "@/cli/service/wait-budget";
 import { formatPairs } from "@/cli/table";
 
 /** 操作の結果を書く先。 */
@@ -49,10 +50,15 @@ const LOG_LIMIT_BYTES = 10 * 1024 * 1024;
 // 外した後、読み込みが消えるのを待つ上限(ミリ秒)。launchd は、SIGTERM の後、長くても60秒で SIGKILL を送る。
 const UNLOAD_WAIT_MS = 70_000;
 const UNLOAD_POLL_MS = 500;
+// 待つ間に、壁時計が飛んでも(スリープの後など)、1回の確かめに数える長さの上限(ミリ秒)。
+// 1回の `launchctl print` の上限(15秒)に、余裕を足した長さである。
+const UNLOAD_STEP_CAP_MS = UNLOAD_POLL_MS + 30_000;
 
 // 起こした後、サーバーが答えるのを待つ上限(ミリ秒)。
 const ANSWER_WAIT_MS = 20_000;
 const ANSWER_POLL_MS = 1000;
+// 1回の問い合わせの上限(8秒)に、余裕を足した長さ。`UNLOAD_STEP_CAP_MS` と同じ理由である。
+const ANSWER_STEP_CAP_MS = ANSWER_POLL_MS + 20_000;
 
 // 止める前に、動いている処理が終わるのを待つ上限(ミリ秒)と、確かめる間隔。
 const DRAIN_WAIT_MS = 30_000;
@@ -411,13 +417,14 @@ export async function rotateLog(
 }
 
 // 外した後、読み込みが消えるのを待つ。消える前に登録し直すと、launchd が断る。
+// 待つ間にスリープしても、期限が切れないよう、経過は `startBudget` で数える。
 export async function waitUntilUnloaded(
   host: ServiceHost,
   backend: ServiceBackend,
 ): Promise<void> {
-  const deadline = host.now() + UNLOAD_WAIT_MS;
+  const budget = startBudget(host.now, UNLOAD_WAIT_MS, UNLOAD_STEP_CAP_MS);
   while ((await backend.inspect()).loaded) {
-    if (host.now() >= deadline) {
+    if (budget.exhausted()) {
       throw failure(
         "サービスの読み込みが、消えませんでした。止まるのを待ちましたが、終わりませんでした。",
         "しばらくしてから、もう一度実行してください。続くときは、afkctl service status で状態を確かめてください。",
@@ -433,6 +440,8 @@ export type FactoryAnswer = Extract<ServerAnswer, { readonly kind: "factory" }>;
 /**
  * 起こした後、ファクトリーのサーバーが答えるのを待つ。
  *
+ * 待つ間にスリープしても、期限が切れないよう、経過は `startBudget` で数える。
+ *
  * @param host 環境。
  * @param port サーバーのポート。
  * @param waitMs 待つ上限(ミリ秒)。
@@ -443,11 +452,11 @@ export async function waitForFactory(
   port: number,
   waitMs: number,
 ): Promise<FactoryAnswer | undefined> {
-  const deadline = host.now() + waitMs;
+  const budget = startBudget(host.now, waitMs, ANSWER_STEP_CAP_MS);
   for (;;) {
     const answer = await host.probeServer(port);
     if (answer.kind === "factory") return answer;
-    if (host.now() >= deadline) return undefined;
+    if (budget.exhausted()) return undefined;
     await host.sleep(ANSWER_POLL_MS);
   }
 }
