@@ -70,6 +70,20 @@ describe("renderTopHelp", () => {
     );
   });
 
+  test("paints the commands of the examples cyan on a terminal", () => {
+    const lines = renderTopHelp(createStyle(true), URL);
+
+    expect(lines.at(lines.indexOf("\u001b[1m例\u001b[22m") + 1)).toBe(
+      "  \u001b[36mafkctl list\u001b[39m                           \u001b[2m終わっていない項目を状態ごとに出す\u001b[22m",
+    );
+  });
+
+  test("paints the commands of the footer cyan on a terminal", () => {
+    expect(renderTopHelp(createStyle(true), URL).at(-1)).toBe(
+      "\u001b[2mコマンドの使い方: \u001b[22m\u001b[36mafkctl <コマンド> --help\u001b[39m\u001b[2m（\u001b[22m\u001b[36mafkctl help <コマンド>\u001b[39m\u001b[2m でも可）\u001b[22m",
+    );
+  });
+
   test("makes the headings bold on a terminal", () => {
     const lines = renderTopHelp(createStyle(true), URL);
 
@@ -113,6 +127,15 @@ describe("the width of the help", () => {
 });
 
 describe("renderCommandHelp", () => {
+  test("paints the command of an example cyan on a terminal", () => {
+    const lines = renderCommandHelp(commandNamed("show"), createStyle(true));
+    const first = lines.at(lines.indexOf("\u001b[1m例\u001b[22m") + 1);
+
+    expect(first).toBe(
+      `  \u001b[36m${commandNamed("show").examples[0]?.[0]}\u001b[39m`,
+    );
+  });
+
   test("shows the usage, the options and the examples", () => {
     const lines = renderCommandHelp(commandNamed("add"), PLAIN);
 
