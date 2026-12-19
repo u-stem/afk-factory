@@ -4,6 +4,7 @@ import type { RenderEnv } from "@/cli/context";
 import { factory, NOW, TIME_ZONE } from "@/cli/fakes.test-support";
 import { toSafe } from "@/cli/lib/safe";
 import { createStyle } from "@/cli/lib/style";
+import { displayWidth } from "@/cli/lib/text";
 import { renderStatus } from "@/cli/render/factory";
 import type { Factory } from "@/shared/api-types";
 
@@ -14,44 +15,139 @@ const PLAIN: RenderEnv = {
   timeZone: TIME_ZONE,
 };
 
+// 端末に出すときの装飾。色は切って、印だけを付ける。
+const MARKED: RenderEnv = { ...PLAIN, style: createStyle(false, true) };
+
 function withAutoRun(overrides: Partial<Factory>): Factory {
   const base = factory(overrides);
   return { ...base, settings: { ...base.settings, autoRun: true } };
 }
 
+function render(state: Factory, env: RenderEnv = PLAIN): string[] {
+  return renderStatus(toSafe(state), env);
+}
+
+const INPUT_NEEDED = {
+  key: "input:input-1",
+  kind: "input_needed",
+  workItemId: "w1",
+  title: "ログインを直す",
+} as const;
+
+const GATE_REVIEW = {
+  key: "paused:run-2",
+  kind: "decision_needed",
+  reason: "design_review",
+  workItemId: "w2",
+  title: "設計を確かめる",
+} as const;
+
+const CI_REVIEW = {
+  key: "paused:run-3",
+  kind: "decision_needed",
+  reason: "ci_files_changed",
+  workItemId: "w3",
+  title: "ワークフローを直す",
+} as const;
+
 describe("renderStatus", () => {
-  test("lists the state of the factory", () => {
+  test("names the factory and its version first", () => {
+    expect(render(withAutoRun({})).slice(0, 2)).toEqual([
+      "  AFK Factory  v0.2.0",
+      "",
+    ]);
+  });
+
+  test("names the short commit when the version has no tag", () => {
+    const state = withAutoRun({
+      version: {
+        tag: null,
+        commit: "cb88c214e5d7a3b0f1c2d3e4f5a6b7c8d9e0f1a2",
+      },
+    });
+
+    expect(render(state)[0]).toBe("  AFK Factory  cb88c21");
+  });
+
+  test("names only the factory when the version is not known", () => {
+    const state = withAutoRun({ version: { tag: null, commit: null } });
+
+    expect(render(state)[0]).toBe("  AFK Factory");
+  });
+
+  test("dims the version and makes the name bold when color is on", () => {
+    const [first] = render(factory(), { ...PLAIN, style: createStyle(true) });
+
+    expect(first).toBe(
+      "  \u001b[1mAFK Factory\u001b[22m  \u001b[2mv0.2.0\u001b[22m",
+    );
+  });
+
+  test("says the factory runs with the arrow mark", () => {
+    const state = withAutoRun({ running: true });
+
+    expect(render(state, MARKED)[2]).toBe("  › 動いています");
+  });
+
+  test("says the factory rests with the dash mark", () => {
+    const state = withAutoRun({ idleReason: "nothing_to_start" });
+
+    expect(render(state, MARKED)[2]).toBe(
+      "  - 休んでいます  着手できる作業項目はありません",
+    );
+  });
+
+  test("leaves the marks out when the output is not a terminal", () => {
+    const state = withAutoRun({ running: true });
+
+    expect(render(state)[2]).toBe("  動いています");
+  });
+
+  test("says nothing about why when the factory rests before it looked", () => {
+    expect(render(withAutoRun({}))[2]).toBe("  休んでいます");
+  });
+
+  test("says that nothing starts while auto run is off and the factory rests", () => {
+    expect(render(factory())[2]).toBe(
+      "  休んでいます  自動進行が切れているため着手されません",
+    );
+  });
+
+  test("does not say that nothing starts while the factory runs with auto run off", () => {
+    expect(render(factory({ running: true }))[2]).toBe("  動いています");
+  });
+
+  test("lists the state of the factory below the state line", () => {
+    const state = withAutoRun({ running: true });
+
+    expect(render(state).slice(3)).toEqual([
+      "",
+      "    自動進行  入",
+      "    ログイン  ログインしています（期限: 12月27日）",
+    ]);
+  });
+
+  test("lists the counts that are not zero", () => {
     const state = withAutoRun({
       running: true,
       inReviewCount: 2,
       pausedCount: 1,
       awaitingInputCount: 3,
+      gateReviewCount: 4,
     });
 
-    expect(renderStatus(toSafe(state), PLAIN)).toEqual([
-      "自動進行       入",
-      "ログイン       ログインしています（期限: 12月27日）",
-      "ファクトリー   動いています",
-      "PR の確認待ち  2件",
-      "入力待ち       3件",
-      "一時停止       1件",
+    expect(render(state).slice(6)).toEqual([
+      "    PR の確認待ち         2件",
+      "    入力待ち              3件",
+      "    要件と設計の確認待ち  4件",
+      "    一時停止              1件",
     ]);
   });
 
-  test("lists the designs that wait for a check after the stops that wait for input", () => {
-    const state = withAutoRun({ gateReviewCount: 2 });
+  test("leaves out a count that is zero", () => {
+    const lines = render(withAutoRun({ running: true, inReviewCount: 1 }));
 
-    expect(renderStatus(toSafe(state), PLAIN)).toContain(
-      "要件と設計の確認待ち  2件",
-    );
-  });
-
-  test("leaves the designs that wait for a check out when there are none", () => {
-    const lines = renderStatus(toSafe(withAutoRun({})), PLAIN);
-
-    expect(lines.some((line) => line.includes("要件と設計の確認待ち"))).toBe(
-      false,
-    );
+    expect(lines.some((line) => line.includes("0件"))).toBe(false);
   });
 
   test("says why the factory does not start while it waits", () => {
@@ -60,8 +156,20 @@ describe("renderStatus", () => {
       usageLimitEndsAt: "2026-12-07T06:00:00.000Z",
     });
 
-    expect(renderStatus(toSafe(state), PLAIN).at(-1)).toBe(
-      "着手しない理由  利用の上限に達しました。15:00 に再開します。",
+    expect(render(state)[2]).toBe(
+      "  休んでいます  利用の上限に達しました。15:00 に再開します。",
+    );
+  });
+
+  test("says why the factory does not start while it also runs", () => {
+    const state = withAutoRun({
+      running: true,
+      idleReason: "usage_limited",
+      usageLimitEndsAt: "2026-12-07T06:00:00.000Z",
+    });
+
+    expect(render(state)[2]).toBe(
+      "  動いています  利用の上限に達しました。15:00 に再開します。",
     );
   });
 
@@ -71,8 +179,8 @@ describe("renderStatus", () => {
       hold: { until: "2026-12-07T06:00:00.000Z" },
     });
 
-    expect(renderStatus(toSafe(state), PLAIN).at(-1)).toBe(
-      "着手しない理由  更新の準備のため、新しい作業の開始を止めています",
+    expect(render(state)[2]).toBe(
+      "  休んでいます  更新の準備のため、新しい作業の開始を止めています",
     );
   });
 
@@ -80,8 +188,8 @@ describe("renderStatus", () => {
     const base = factory({ hold: { until: "2026-12-07T06:00:00.000Z" } });
     const state = { ...base, settings: { ...base.settings, autoRun: false } };
 
-    expect(renderStatus(toSafe(state), PLAIN).at(-1)).toBe(
-      "着手しない理由  更新の準備のため、新しい作業の開始を止めています",
+    expect(render(state)[2]).toBe(
+      "  休んでいます  更新の準備のため、新しい作業の開始を止めています",
     );
   });
 
@@ -92,38 +200,78 @@ describe("renderStatus", () => {
       hold: { until: "2026-12-07T06:00:00.000Z" },
     });
 
-    expect(renderStatus(toSafe(state), PLAIN).at(-1)).toBe(
-      "着手しない理由  更新の準備のため、新しい作業の開始を止めています",
+    expect(render(state)[2]).toBe(
+      "  休んでいます  更新の準備のため、新しい作業の開始を止めています",
     );
   });
 
-  test("lists what needs the user, as the browser notification says it", () => {
+  test("moves the reason to the next line when it does not fit the width", () => {
     const state = withAutoRun({
-      idleReason: "gh_not_logged_in",
-      attention: [
-        {
-          key: "idle:gh_not_logged_in",
-          kind: "start_blocked",
-          reason: "gh_not_logged_in",
-        },
-        {
-          key: "paused:run-1",
-          kind: "decision_needed",
-          reason: "ci_files_changed",
-          workItemId: "w1",
-          title: "ログインを直す",
-        },
-      ],
+      idleReason: "held",
+      hold: { until: "2026-12-07T06:00:00.000Z" },
     });
 
-    expect(renderStatus(toSafe(state), PLAIN).slice(-6)).toEqual([
+    expect(render(state, { ...PLAIN, width: 40 }).slice(2, 6)).toEqual([
+      "  休んでいます",
+      "    更新の準備のため、新しい作業の開始を",
+      "    止めています",
       "",
-      "人の出番",
-      "  gh にログインしてください",
-      "    自動進行が止まっています",
-      "  ワークフローの変更を確かめてください",
-      "    ログインを直す",
     ]);
+  });
+
+  test("dims the reason when color is on", () => {
+    const state = withAutoRun({ idleReason: "nothing_to_start" });
+
+    expect(render(state, { ...PLAIN, style: createStyle(true) })[2]).toBe(
+      "  \u001b[2m-\u001b[22m \u001b[1m休んでいます\u001b[22m  \u001b[2m着手できる作業項目はありません\u001b[22m",
+    );
+  });
+});
+
+describe("renderStatus: what needs the user", () => {
+  const needing = withAutoRun({
+    running: true,
+    idleReason: "gh_not_logged_in",
+    attention: [
+      {
+        key: "idle:gh_not_logged_in",
+        kind: "start_blocked",
+        reason: "gh_not_logged_in",
+      },
+      CI_REVIEW,
+    ],
+  });
+
+  test("counts what needs the user under the state line", () => {
+    expect(render(needing, MARKED)[3]).toBe("  ! あなたの出番が2件あります");
+  });
+
+  test("lists what needs the user, as the browser notification says it", () => {
+    expect(render(needing).slice(3, 11)).toEqual([
+      "  あなたの出番が2件あります",
+      "",
+      "    gh にログインしてください",
+      "    自動進行が止まっています",
+      "",
+      "    ワークフローの変更を確かめてください",
+      "    ワークフローを直す",
+      "",
+    ]);
+  });
+
+  test("dims the item that waits and leaves the sentence of the title plain", () => {
+    const lines = render(needing, { ...PLAIN, style: createStyle(true) });
+
+    expect(lines.slice(8, 10)).toEqual([
+      "    ワークフローの変更を確かめてください",
+      "    \u001b[2mワークフローを直す\u001b[22m",
+    ]);
+  });
+
+  test("does not list anything when nobody is needed", () => {
+    const lines = render(withAutoRun({ running: true }));
+
+    expect(lines.some((line) => line.includes("あなたの出番"))).toBe(false);
   });
 
   test("lists a change of the Issue with the name of the item", () => {
@@ -140,9 +288,9 @@ describe("renderStatus", () => {
       ],
     });
 
-    expect(renderStatus(toSafe(state), PLAIN).slice(-3)).toEqual([
-      "人の出番",
-      "  元の Issue に新しいコメントが3件あります",
+    expect(render(state).slice(4, 7)).toEqual([
+      "",
+      "    元の Issue に新しいコメントが3件あります",
       "    ログインを直す",
     ]);
   });
@@ -159,28 +307,17 @@ describe("renderStatus", () => {
       ],
     });
 
-    expect(renderStatus(toSafe(state), PLAIN).slice(-3)).toEqual([
-      "人の出番",
-      "  PR が既定のブランチと衝突しています",
+    expect(render(state).slice(5, 7)).toEqual([
+      "    PR が既定のブランチと衝突しています",
       "    ログインを直す",
     ]);
   });
 
   test("lists a stop that waits for input with the name of the item", () => {
-    const state = factory({
-      attention: [
-        {
-          key: "input:input-1",
-          kind: "input_needed",
-          workItemId: "w1",
-          title: "ログインを直す",
-        },
-      ],
-    });
+    const state = factory({ attention: [INPUT_NEEDED] });
 
-    expect(renderStatus(toSafe(state), PLAIN).slice(-3)).toEqual([
-      "人の出番",
-      "  作業が止まり入力を待っています",
+    expect(render(state).slice(5, 7)).toEqual([
+      "    作業が止まり入力を待っています",
       "    ログインを直す",
     ]);
   });
@@ -197,37 +334,171 @@ describe("renderStatus", () => {
       ],
     });
 
-    expect(
-      renderStatus(toSafe(state), PLAIN).some((line) =>
-        line.includes("着手しない理由"),
-      ),
-    ).toBe(false);
+    expect(render(state)[2]).toBe("  休んでいます");
+  });
+
+  test("wraps a title that does not fit the width", () => {
+    const state = factory({
+      attention: [{ ...INPUT_NEEDED, title: "あ".repeat(30) }],
+    });
+
+    const lines = render(state, { ...PLAIN, width: 30 });
+
+    expect(lines.filter((line) => displayWidth(line) > 30)).toEqual([]);
   });
 
   test("removes control characters from the titles", () => {
     const state = factory({
-      attention: [
-        {
-          key: "paused:run-1",
-          kind: "decision_needed",
-          reason: "ci_files_changed",
-          workItemId: "w1",
-          title: "a\u001b[2Jb",
-        },
-      ],
+      attention: [{ ...INPUT_NEEDED, title: "a\u001b[2Jb" }],
     });
 
-    expect(renderStatus(toSafe(state), PLAIN).at(-1)).toBe("    a[2Jb");
+    expect(render(state)[6]).toBe("    a[2Jb");
+  });
+});
+
+describe("renderStatus: counts that the list already says", () => {
+  test("leaves out the stops that wait for input when each one is listed", () => {
+    const state = withAutoRun({
+      awaitingInputCount: 1,
+      attention: [INPUT_NEEDED],
+    });
+
+    expect(render(state).some((line) => line.includes("入力待ち  "))).toBe(
+      false,
+    );
   });
 
-  test("dims the labels when color is on", () => {
-    const state = factory();
+  test("keeps the stops that wait for input when the list does not say all of them", () => {
+    const state = withAutoRun({
+      awaitingInputCount: 2,
+      attention: [INPUT_NEEDED],
+    });
 
-    const [first] = renderStatus(toSafe(state), {
+    expect(render(state).at(-1)).toBe("    入力待ち  2件");
+  });
+
+  test("leaves out the designs that wait for a check when each one is listed", () => {
+    const state = withAutoRun({
+      gateReviewCount: 1,
+      pausedCount: 1,
+      attention: [GATE_REVIEW],
+    });
+
+    expect(render(state).at(-1)).toBe(
+      "    ログイン  ログインしています（期限: 12月27日）",
+    );
+  });
+
+  test("keeps the pauses that do not wait for a decision", () => {
+    const state = withAutoRun({
+      pausedCount: 2,
+      attention: [CI_REVIEW],
+    });
+
+    expect(render(state).at(-1)).toBe("    一時停止  2件");
+  });
+
+  test("keeps the pull requests that wait for a check", () => {
+    const state = withAutoRun({
+      inReviewCount: 1,
+      attention: [INPUT_NEEDED],
+    });
+
+    expect(render(state).at(-1)).toBe("    PR の確認待ち  1件");
+  });
+});
+
+describe("renderStatus: the login", () => {
+  const ABOUT_TO_EXPIRE = {
+    loggedIn: true,
+    expiresAt: "2026-12-10T00:00:00.000Z",
+    command: "claude auth login",
+  };
+
+  test("marks a login that is about to expire", () => {
+    const lines = render(withAutoRun({ login: ABOUT_TO_EXPIRE }), MARKED);
+
+    expect(lines.slice(5, 7)).toEqual([
+      "  ! ログイン  ログインの期限が 12月10日 に切れます",
+      "              claude auth login",
+    ]);
+  });
+
+  test("marks a login that has expired", () => {
+    const login = { ...ABOUT_TO_EXPIRE, expiresAt: "2026-12-06T00:00:00.000Z" };
+
+    expect(render(withAutoRun({ login }), MARKED)[5]).toBe(
+      "  ✗ ログイン  ログインの期限が切れました",
+    );
+  });
+
+  test("marks a login that is not there", () => {
+    const login = {
+      loggedIn: false,
+      expiresAt: null,
+      command: "claude auth login",
+    };
+
+    expect(render(withAutoRun({ login }), MARKED)[5]).toBe(
+      "  ✗ ログイン  ログインしていません",
+    );
+  });
+
+  test("does not mark a login that is fine", () => {
+    expect(render(withAutoRun({}), MARKED)[5]).toBe(
+      "    ログイン  ログインしています（期限: 12月27日）",
+    );
+  });
+
+  test("keeps the sentence of the login when the output is not a terminal", () => {
+    const login = {
+      loggedIn: false,
+      expiresAt: null,
+      command: "claude auth login",
+    };
+
+    expect(render(withAutoRun({ login }))[5]).toBe(
+      "    ログイン  ログインしていません",
+    );
+  });
+
+  test("paints the command to log in cyan when color is on", () => {
+    const login = {
+      loggedIn: false,
+      expiresAt: null,
+      command: "claude auth login",
+    };
+
+    const lines = render(withAutoRun({ login }), {
       ...PLAIN,
       style: createStyle(true),
     });
 
-    expect(first).toContain("\u001b[2m自動進行\u001b[22m");
+    expect(lines[6]).toBe(
+      "              \u001b[36mclaude auth login\u001b[39m",
+    );
+  });
+
+  test("dims the labels when color is on", () => {
+    const [first] = render(factory({ running: true }), {
+      ...PLAIN,
+      style: createStyle(true),
+    }).slice(4);
+
+    expect(first).toBe("    \u001b[2m自動進行\u001b[22m  切");
+  });
+
+  test("cuts a long sentence to the width", () => {
+    const state = withAutoRun({
+      login: {
+        loggedIn: true,
+        expiresAt: "2026-12-27T00:00:00.000Z",
+        command: "x",
+      },
+    });
+
+    const lines = render(state, { ...PLAIN, width: 24 });
+
+    expect(lines.filter((line) => displayWidth(line) > 24)).toEqual([]);
   });
 });
