@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, test } from "bun:test";
 
 import {
   buildWorkLog,
+  CLAIM_CHECKING_LAUNCH,
   isLaunchLabel,
   type LaunchLabel,
   PRE_REVIEWING_LAUNCH,
@@ -571,6 +572,10 @@ describe("isLaunchLabel", () => {
 
   test("accepts the launch of the review before the pull request", () => {
     expect(isLaunchLabel(PRE_REVIEWING_LAUNCH)).toBe(true);
+  });
+
+  test("accepts the launch of the check of the claims", () => {
+    expect(isLaunchLabel(CLAIM_CHECKING_LAUNCH)).toBe(true);
   });
 
   test.each(["", "reply", "Replying", "<b>x</b>"])(

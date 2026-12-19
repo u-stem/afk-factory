@@ -15,6 +15,10 @@ describe("isSecondarySessionRole", () => {
     expect(isSecondarySessionRole("design")).toBe(true);
   });
 
+  test("accepts the role of the claim check", () => {
+    expect(isSecondarySessionRole("claim_check")).toBe(true);
+  });
+
   test.each([
     ["main session", "main"],
     ["unknown value", "reviewer"],
@@ -32,11 +36,19 @@ describe("launchLabelOfRole", () => {
   test("names the launches of the design after the design phase", () => {
     expect(launchLabelOfRole("design")).toBe("designing");
   });
+
+  test("names the launches of the claim check after the check of the claims", () => {
+    expect(launchLabelOfRole("claim_check")).toBe("claim_checking");
+  });
 });
 
 describe("launchPurposeOfRole", () => {
   test("runs the pre review as a review", () => {
     expect(launchPurposeOfRole("pre_review")).toBe("review");
+  });
+
+  test("runs the claim check as a review", () => {
+    expect(launchPurposeOfRole("claim_check")).toBe("review");
   });
 
   test.each(["requirements", "design"] as const)(

@@ -1,6 +1,7 @@
 import { isOneOf } from "@/server/domain/is-one-of";
 import type { RunLaunchPurpose } from "@/server/domain/launch-purpose";
 import {
+  CLAIM_CHECKING_LAUNCH,
   type LaunchLabel,
   PRE_REVIEWING_LAUNCH,
 } from "@/server/domain/work-log";
@@ -11,12 +12,14 @@ import {
  * `pre_review` は、PR を作る前に、新しいセッションで差分をレビューさせる起動である。
  * `requirements` は、実装の前に、新しいセッションで要件を書かせる起動である。
  * `design` は、実装の前に、新しいセッションで設計を書かせる起動である。
+ * `claim_check` は、PR の本文の主張を、道具を持たない新しいセッションで、ファクトリーの記録と照らさせる起動である。
  * 値の SSOT は、この定数である。主のセッション(`runs.session_id`)には、役割を付けない。
  */
 const SECONDARY_SESSION_ROLES = [
   "pre_review",
   "requirements",
   "design",
+  "claim_check",
 ] as const;
 
 /** 実行が、主のセッションのほかに持つセッションの役割。 */
@@ -27,6 +30,7 @@ const LAUNCH_LABELS = {
   pre_review: PRE_REVIEWING_LAUNCH,
   requirements: "defining_requirements",
   design: "designing",
+  claim_check: CLAIM_CHECKING_LAUNCH,
 } as const satisfies Record<SecondarySessionRole, LaunchLabel>;
 
 /**
@@ -43,6 +47,7 @@ const LAUNCH_PURPOSES = {
   pre_review: "review",
   requirements: "plan",
   design: "plan",
+  claim_check: "review",
 } as const satisfies Record<SecondarySessionRole, RunLaunchPurpose>;
 
 /**
