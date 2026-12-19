@@ -140,6 +140,7 @@ describe("runTool with killGroup", () => {
     const tool = await stub(`sleep 30 &\necho $! > ${pidFile}\nwait`);
 
     // 道具が、孫の pid を書き終えてから、時間切れになるように、長めに待つ。
+    // pid は、止められる前に書かれているので、読む待ちは短くてよい。
     const result = await runTool([tool], {
       env: { PATH: "/usr/bin:/bin" },
       timeoutMs: 3000,
@@ -148,7 +149,7 @@ describe("runTool with killGroup", () => {
     const pid = await waitFor(async () => {
       const written = Number((await Bun.file(pidFile).text()).trim());
       return Number.isInteger(written) && written > 0 ? written : undefined;
-    }, 5000);
+    }, 1000);
     // 止められた孫は、親に回収されるまで、少しの間、残ることがある。
     const gone = await waitFor(
       async () => (isAlive(pid) ? undefined : true),
@@ -156,7 +157,7 @@ describe("runTool with killGroup", () => {
     );
 
     expect([result, gone]).toEqual([undefined, true]);
-  });
+  }, 15_000);
 });
 
 // 値が得られるまで、期限(ミリ秒)まで、短い間隔で試す。
