@@ -35,6 +35,23 @@ describe("runTool", () => {
     });
   });
 
+  test("returns the standard error when it is asked for", async () => {
+    const tool = await stub("echo oops >&2; exit 2");
+
+    expect(
+      await runTool([tool], { env: {}, timeoutMs: 5000, captureStderr: true }),
+    ).toEqual({ code: 2, stdout: "", stderr: "oops\n" });
+  });
+
+  test("does not return the standard error unless it is asked for", async () => {
+    const tool = await stub("echo oops >&2; exit 2");
+
+    expect(await runTool([tool], { env: {}, timeoutMs: 5000 })).toEqual({
+      code: 2,
+      stdout: "",
+    });
+  });
+
   test("returns the exit code of a tool that fails", async () => {
     const tool = await stub("exit 3");
 

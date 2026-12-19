@@ -318,6 +318,7 @@ describe("choosing the release to update to", () => {
       GIT_OPTIONAL_LOCKS: "0",
       GIT_ASKPASS: "",
       SSH_ASKPASS: "",
+      LC_ALL: "C",
     });
   });
 

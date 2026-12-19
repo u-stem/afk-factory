@@ -50,13 +50,17 @@ describe("readHead", () => {
 });
 
 // 取得の呼び出しごとに、答えを順に返す偽の git。数えて、待ちも記録する。
-function fetchWorld(answers: readonly ({ code: number } | undefined)[]) {
+function fetchWorld(
+  answers: readonly ({ code: number; stderr?: string } | undefined)[],
+) {
   const calls: (readonly string[])[] = [];
   const waits: number[] = [];
   const git: Git = async (args) => {
     calls.push(args);
     const answer = answers[calls.length - 1];
-    return answer === undefined ? undefined : { code: answer.code, stdout: "" };
+    return answer === undefined
+      ? undefined
+      : { code: answer.code, stdout: "", stderr: answer.stderr ?? "" };
   };
   const source = {
     url: "https://github.com/example-owner/example-repo.git",
@@ -95,18 +99,63 @@ describe("fetchRelease", () => {
     ]);
   });
 
-  test("tries again when git exits with an error, and then succeeds", async () => {
-    const world = fetchWorld([{ code: 1 }, { code: 0 }]);
+  test.each([
+    [
+      "a ref that changed under it",
+      "error: cannot lock ref 'refs/remotes/origin/main': is at ab but expected cd",
+    ],
+    [
+      "a lock of a ref that another git holds",
+      "fatal: Unable to create '/clone/.git/refs/remotes/origin/main.lock': File exists.",
+    ],
+  ])("tries again after %s, and then succeeds", async (_name, stderr) => {
+    const world = fetchWorld([{ code: 1, stderr }, { code: 0 }]);
     await fetchRelease(world.git, "/clone", world.source);
 
     expect([world.calls.length, world.waits]).toEqual([2, [500]]);
   });
 
-  test("gives up after 3 attempts", async () => {
-    const world = fetchWorld([{ code: 1 }, { code: 1 }, { code: 1 }]);
+  test("gives up after 3 attempts at a clash of refs", async () => {
+    const clash = { code: 1, stderr: "error: cannot lock ref 'x': is at a" };
+    const world = fetchWorld([clash, clash, clash]);
     await refusalOf(fetchRelease(world.git, "/clone", world.source));
 
     expect(world.calls.length).toBe(3);
+  });
+
+  test.each([
+    ["the network", "fatal: unable to access 'https://github.com/o/n.git/'"],
+    [
+      "the login",
+      "fatal: Authentication failed for 'https://github.com/o/n.git/'",
+    ],
+  ])("does not try again after a failure of %s", async (_name, stderr) => {
+    const world = fetchWorld([{ code: 128, stderr }]);
+    await refusalOf(fetchRelease(world.git, "/clone", world.source));
+
+    expect([world.calls.length, world.waits]).toEqual([1, []]);
+  });
+
+  test("asks git for the standard error", async () => {
+    const world = fetchWorld([{ code: 0 }]);
+    const asked: (boolean | undefined)[] = [];
+    await fetchRelease(
+      async (args, options) => {
+        asked.push(options?.captureStderr);
+        return await world.git(args, options);
+      },
+      "/clone",
+      world.source,
+    );
+
+    expect(asked).toEqual([true]);
+  });
+
+  test("does not try again when the standard error is empty", async () => {
+    const world = fetchWorld([{ code: 1 }]);
+    await refusalOf(fetchRelease(world.git, "/clone", world.source));
+
+    expect(world.calls.length).toBe(1);
   });
 
   test("does not try again when git did not finish in time", async () => {

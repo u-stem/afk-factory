@@ -88,6 +88,8 @@ const GIT_ENV = {
   GIT_OPTIONAL_LOCKS: "0",
   GIT_ASKPASS: "",
   SSH_ASKPASS: "",
+  // 標準エラーの文を、利用者の言語に訳させない。取得の失敗の種類を、文で見分けるため(`update-git.ts` の `REF_CLASH`)。
+  LC_ALL: "C",
 } as const;
 
 // gh が、問い合わせず、色も付けないようにする。

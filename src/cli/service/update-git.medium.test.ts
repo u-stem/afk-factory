@@ -38,6 +38,8 @@ function env(home: string): Record<string, string> {
   return {
     PATH,
     HOME: home,
+    // 標準エラーの文を、訳させない(`afkctl update` が git に渡す環境と同じ)。
+    LC_ALL: "C",
     GIT_CONFIG_NOSYSTEM: "1",
     GIT_CONFIG_GLOBAL: "/dev/null",
     GIT_AUTHOR_NAME: "Test",

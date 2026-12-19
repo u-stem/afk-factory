@@ -25,6 +25,8 @@ type GitOptions = {
   readonly timeoutMs?: number;
   /** 自分のプロセスグループで動かすか。端末の Ctrl-C は届かず、時間切れでは孫まで止める。 */
   readonly killGroup?: boolean;
+  /** 標準エラーも受け取るか。 */
+  readonly captureStderr?: boolean;
 };
 
 /** git の引数を、チェックアウトの中で動かす。起動できないときと、時間内に終わらないときは undefined。 */
@@ -54,6 +56,7 @@ export function createGit(
       env,
       timeoutMs: options.timeoutMs ?? GIT_TIMEOUT_MS,
       ...(options.killGroup === true ? { killGroup: true } : {}),
+      ...(options.captureStderr === true ? { captureStderr: true } : {}),
     });
 }
 
@@ -83,6 +86,12 @@ export type FetchSource = {
   /** ミリ秒、待つ。取り直す前の間に使う。 */
   readonly sleep: (ms: number) => Promise<void>;
 };
+
+// 別の git が同じ参照を更新していて、取得が失敗したときの、標準エラーの文。
+// - `cannot lock ref`: 更新の前の値が、ほかの git に変えられた(`is at X but expected Y`)
+// - `Unable to create '….lock'`: 参照の鍵を、ほかの git が持っている
+// 文は、利用者の言語で訳される。`afkctl update` は、git の環境に `LC_ALL=C` を渡して、いつも同じ文にする。
+const REF_CLASH = /cannot lock ref|Unable to create '[^']*\.lock'/;
 
 // 取得を、取り直す回数の上限(最初の1回を含む)。
 // ほかの git が同じ参照を更新した直後は、更新の前の値を見ていた取得が、先に失敗する。
@@ -127,7 +136,8 @@ function fetchArguments(source: FetchSource): string[] {
  * `origin` の設定には頼らず、URL を直に渡す。`origin` が SSH でも、同じ HTTPS で取る。
  * サービスの環境では、SSH の鍵が使えるとは限らないためである。
  * `afkctl update` とサーバーの見張りの取得が重なると、一方の参照の更新が、もう一方の読んだ値とずれて失敗する。
- * git が異常終了の値で終わったときは、短く待って、取り直す。時間切れと起動の失敗は、取り直さない。
+ * 標準エラーが、ほかの git との参照の取り合い(`REF_CLASH`)を示すときだけ、短く待って、取り直す。
+ * ネットワークとログインの失敗、時間切れ、起動の失敗は、取り直さない。
  *
  * @param git チェックアウトの中で git を動かす関数。
  * @param root チェックアウトの絶対パス。失敗の案内に、手で動かすコマンドとして出す。
@@ -141,9 +151,19 @@ export async function fetchRelease(
 ): Promise<void> {
   const args = fetchArguments(source);
   for (let attempt = 1; ; attempt += 1) {
-    const result = await git(args, { timeoutMs: FETCH_TIMEOUT_MS });
+    const result = await git(args, {
+      timeoutMs: FETCH_TIMEOUT_MS,
+      captureStderr: true,
+    });
     if (result?.code === 0) return;
-    if (result === undefined || attempt === FETCH_ATTEMPTS) break;
+    // 参照の取り合いのときだけ取り直す。ネットワークとログインの失敗は、待たずに断る。
+    if (
+      result === undefined ||
+      attempt === FETCH_ATTEMPTS ||
+      !REF_CLASH.test(result.stderr ?? "")
+    ) {
+      break;
+    }
     await source.sleep(FETCH_RETRY_WAIT_MS);
   }
   // git の標準エラーは捨てているので、理由は、手で動かして見てもらう。
