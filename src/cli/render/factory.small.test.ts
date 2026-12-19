@@ -417,6 +417,105 @@ describe("renderStatus: the number of an item", () => {
   });
 });
 
+describe("renderStatus: entries with the same title", () => {
+  const input = (number: number, title: string) =>
+    ({
+      key: `input:${number}`,
+      kind: "input_needed",
+      workItemId: `w${number}`,
+      workItemNumber: number,
+      title,
+    }) as const;
+  const conflict = (number: number, title: string) =>
+    ({
+      key: `pull_request_conflicting:${number}`,
+      kind: "pull_request_conflicting",
+      workItemId: `w${number}`,
+      workItemNumber: number,
+      title,
+    }) as const;
+
+  test("writes the title once and one line for each entry", () => {
+    const state = factory({
+      attention: [input(15, "a"), input(16, "b"), input(17, "c")],
+    });
+
+    expect(render(state).slice(4)).toEqual([
+      "",
+      "    作業が止まり入力を待っています",
+      "    #15 a",
+      "    #16 b",
+      "    #17 c",
+      "",
+      "    自動進行  切",
+      "    ログイン  ログインしています（期限: 12月27日）",
+    ]);
+  });
+
+  test("counts every entry in the heading", () => {
+    const state = factory({
+      attention: [input(15, "a"), input(16, "b"), input(17, "c")],
+    });
+
+    expect(render(state)[3]).toBe("  あなたの出番が3件あります");
+  });
+
+  test("keeps the order of the first entry of each group and the order inside a group", () => {
+    const state = factory({
+      attention: [
+        input(1, "a"),
+        conflict(2, "b"),
+        input(3, "c"),
+        conflict(4, "d"),
+      ],
+    });
+
+    expect(render(state).slice(6, 14)).toEqual([
+      "    #1 a",
+      "    #3 c",
+      "",
+      "    PR が既定のブランチと衝突しています",
+      "    #2 b",
+      "    #4 d",
+      "",
+      "    自動進行  切",
+    ]);
+  });
+
+  test("writes the same body only once in a group", () => {
+    const repeated = (id: string) =>
+      ({
+        key: `failures:${id}`,
+        kind: "repeated_failure",
+        failureKind: "checks_failed",
+        stopped: false,
+        workItemId: id,
+        workItemNumber: 1,
+        title: id,
+      }) as const;
+    const state = factory({ attention: [repeated("a"), repeated("b")] });
+
+    expect(render(state).slice(4, 8)).toEqual([
+      "",
+      "    直近2回の実行が同じ理由で失敗しました",
+      "    検証が通りませんでした",
+      "",
+    ]);
+  });
+
+  test("lines up the rest of a long name after the number", () => {
+    const state = factory({ attention: [input(15, "あ".repeat(20))] });
+
+    const lines = render(state, { ...PLAIN, width: 30 });
+    const at = lines.findIndex((line) => line.includes("#15"));
+
+    expect(lines.slice(at, at + 2)).toEqual([
+      "    #15 あああああああああああ",
+      "        あああああああああ",
+    ]);
+  });
+});
+
 describe("renderStatus: counts that the list already says", () => {
   test("leaves out the stops that wait for input when each one is listed", () => {
     const state = withAutoRun({

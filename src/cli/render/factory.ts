@@ -91,19 +91,51 @@ function reasonOf(factory: Safe<Factory>, env: RenderEnv): string | undefined {
     : undefined;
 }
 
-// 本文が項目の名前のときだけ、名前の前に項目の番号を添える。`afkctl show` に渡せるようにするため。
+// 本文が項目の名前のときだけ、名前の前に添える項目の番号(`#84 `)。`afkctl show` に渡せるようにするため。
 // 失敗の繰り返しの本文は、失敗の文である。2つの失敗は別の項目のものでもあるので、番号を添えない。
 // 番号を持たない古いサーバーの応答では、名前だけを出す。
-function withNumber(
-  attention: Safe<Factory>["attention"][number],
-  body: string,
-): string {
-  if (!("workItemNumber" in attention)) return body;
-  if (attention.kind === "repeated_failure") return body;
-  return `#${attention.workItemNumber} ${body}`;
+function numberPrefix(attention: Safe<Factory>["attention"][number]): string {
+  if (!("workItemNumber" in attention)) return "";
+  if (attention.kind === "repeated_failure") return "";
+  return `#${attention.workItemNumber} `;
 }
 
-// 人の出番。題と、何が止まっているかの本文を、1件ずつ空行で区切って並べる。
+// 本文の1行。番号の後ろに続く文は、折っても、番号の後ろに揃える。
+function bodyLines(
+  prefix: string,
+  text: string,
+  room: number | undefined,
+): string[] {
+  const hang = " ".repeat(displayWidth(prefix));
+  return wrapped(
+    text,
+    room === undefined ? undefined : room - displayWidth(prefix),
+  ).map((line, index) => `${index === 0 ? prefix : hang}${line}`);
+}
+
+// 人の出番を、同じ題ごとにまとめる。題は1度だけ書き、本文を1件ずつ並べる。
+// 組は、最初の1件が現れた順に並べ、組の中は、現れた順のままにする。
+// 同じ組の中に、同じ本文の行が2つ並ぶときは、1つだけ書く(項目を指さない本文は、題と同じく、同じ文になる)。
+function attentionGroups(
+  attention: Safe<Factory>["attention"],
+  room: number | undefined,
+): { readonly title: string; readonly bodies: readonly string[][] }[] {
+  const groups = new Map<string, Map<string, string[]>>();
+  for (const entry of attention) {
+    const { title, body } = attentionText(entry);
+    const key = toOneLine(title);
+    const lines = bodyLines(numberPrefix(entry), toOneLine(body), room);
+    const bodies = groups.get(key) ?? new Map<string, string[]>();
+    bodies.set(lines.join("\n"), lines);
+    groups.set(key, bodies);
+  }
+  return [...groups].map(([title, bodies]) => ({
+    title,
+    bodies: [...bodies.values()],
+  }));
+}
+
+// 人の出番。題ごとに空行で区切って並べる。件数は、まとめる前の件数である。
 function attentionLines(factory: Safe<Factory>, env: RenderEnv): string[] {
   const { style } = env;
   const room =
@@ -112,13 +144,11 @@ function attentionLines(factory: Safe<Factory>, env: RenderEnv): string[] {
   const lines = [
     `${INDENT}${withMark(style, "attention", style.bold(heading))}`,
   ];
-  for (const attention of factory.attention) {
-    const { title, body } = attentionText(attention);
-    const named = withNumber(attention, toOneLine(body));
+  for (const group of attentionGroups(factory.attention, room)) {
     lines.push(
       "",
-      ...wrapped(toOneLine(title), room).map((line) => `${BODY_INDENT}${line}`),
-      ...wrapped(named, room).map((line) => `${BODY_INDENT}${style.dim(line)}`),
+      ...wrapped(group.title, room).map((line) => `${BODY_INDENT}${line}`),
+      ...group.bodies.flat().map((line) => `${BODY_INDENT}${style.dim(line)}`),
     );
   }
   return lines;
