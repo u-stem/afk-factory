@@ -74,29 +74,82 @@ function commitOf(result: ToolResult | undefined): string | undefined {
   return COMMIT.test(text) ? text : undefined;
 }
 
+/** `fetchRelease` が取る先と、その認証。 */
+export type FetchSource = {
+  /** 取る先の URL。GitHub では `https://github.com/<所有者>/<名前>.git`。 */
+  readonly url: string;
+  /** gh の絶対パス。HTTPS の認証に、gh のログインを使う。 */
+  readonly gh: string;
+  /** ミリ秒、待つ。取り直す前の間に使う。 */
+  readonly sleep: (ms: number) => Promise<void>;
+};
+
+// 取得を、取り直す回数の上限(最初の1回を含む)。
+// ほかの git が同じ参照を更新した直後は、更新の前の値を見ていた取得が、先に失敗する。
+// 取り直せば、更新した後の値から始めるので、通る。
+const FETCH_ATTEMPTS = 3;
+// 取り直す前の待ち(ミリ秒)。同じ参照を更新している git が、終わるのを待つ。
+const FETCH_RETRY_WAIT_MS = 500;
+
+// 取得の git に付ける設定。利用者の設定には書かず、この1回のコマンドの間だけ効く。
+// - `credential.helper` の空の値が、利用者の設定の認証(キーチェーンなど)をすべて外す。次の行で、gh のログインを使う
+// - 自動の保守は動かさない。サービスの裏で、残るプロセスを増やさないため
+// - 参照のロックは、少し待つ。別の git が、同じ参照を更新している間に、すぐ失敗しないため
+function fetchArguments(source: FetchSource): string[] {
+  return [
+    "-c",
+    "credential.helper=",
+    "-c",
+    `credential.helper=!${shellWord(source.gh)} auth git-credential`,
+    "-c",
+    "gc.auto=0",
+    "-c",
+    "maintenance.auto=false",
+    "-c",
+    "core.filesRefLockTimeout=5000",
+    "fetch",
+    "--tags",
+    source.url,
+    FETCH_REFSPEC,
+  ];
+}
+
 /**
- * `origin` から、`main` とタグを取る。作業のフォルダと、ブランチは動かさない。
+ * `source` から、`main` とタグを取る。作業のフォルダと、ブランチは動かさない。
  *
+ * `origin` の設定には頼らず、URL を直に渡す。`origin` が SSH でも、同じ HTTPS で取る。
+ * サービスの環境では、SSH の鍵が使えるとは限らないためである。
+ * `afkctl update` とサーバーの見張りの取得が重なると、一方の参照の更新が、もう一方の読んだ値とずれて失敗する。
+ * git が異常終了の値で終わったときは、短く待って、取り直す。時間切れと起動の失敗は、取り直さない。
+ *
+ * @param git チェックアウトの中で git を動かす関数。
  * @param root チェックアウトの絶対パス。失敗の案内に、手で動かすコマンドとして出す。
+ * @param source 取る先と、認証に使う gh と、待つ関数。
  * @throws {CliError} 取れなかったとき。何も変わっていない。
  */
-export async function fetchRelease(git: Git, root: string): Promise<void> {
-  const result = await git(["fetch", "--tags", "origin", FETCH_REFSPEC], {
-    timeoutMs: FETCH_TIMEOUT_MS,
-  });
-  if (result?.code !== 0) {
-    // git の標準エラーは捨てているので、理由は、手で動かして見てもらう。
-    throw failure(
-      "origin から最新の版を取得できませんでした。",
-      [
-        "ネットワークと、origin の認証（SSH の鍵など）を確かめてください。",
-        "理由は、次のコマンドを手で実行すると、見えます。",
-        `  git -C ${shellWord(root)} fetch --tags origin ${FETCH_REFSPEC}`,
-        "パスフレーズや、初めて接続するホストの確認には、ここでは答えられません。手で実行して、答えてください。",
-        "チェックアウトとサービスは、変えていません。",
-      ].join("\n"),
-    );
+export async function fetchRelease(
+  git: Git,
+  root: string,
+  source: FetchSource,
+): Promise<void> {
+  const args = fetchArguments(source);
+  for (let attempt = 1; ; attempt += 1) {
+    const result = await git(args, { timeoutMs: FETCH_TIMEOUT_MS });
+    if (result?.code === 0) return;
+    if (result === undefined || attempt === FETCH_ATTEMPTS) break;
+    await source.sleep(FETCH_RETRY_WAIT_MS);
   }
+  // git の標準エラーは捨てているので、理由は、手で動かして見てもらう。
+  throw failure(
+    "origin から最新の版を取得できませんでした。",
+    [
+      "ネットワークと、gh のログインを確かめてください。",
+      "  gh auth status",
+      "理由は、次のコマンドを手で実行すると、見えます。",
+      `  git -C ${shellWord(root)} ${args.map(shellWord).join(" ")}`,
+      "チェックアウトとサービスは、変えていません。",
+    ].join("\n"),
+  );
 }
 
 /**

@@ -73,7 +73,9 @@ const GIT_LOCATION_VARIABLES = [
 ] as const;
 
 // git が、利用者に問い合わせて待ち続けないようにする。標準入力も閉じている。
-const GIT_ENV = { GIT_TERMINAL_PROMPT: "0" } as const;
+// `GIT_OPTIONAL_LOCKS=0` は、`git status` に、索引の更新を試みさせない。
+// サーバーの見張りが、チェックアウトで作業している利用者の `git add` や `git commit` を、索引の鍵で邪魔しないため。
+const GIT_ENV = { GIT_TERMINAL_PROMPT: "0", GIT_OPTIONAL_LOCKS: "0" } as const;
 
 // gh が、問い合わせず、色も付けないようにする。
 const GH_ENV = { GH_PROMPT_DISABLED: "1", NO_COLOR: "1" } as const;
@@ -179,18 +181,11 @@ async function chooseRelease(
   deps: ServiceDeps,
   git: Git,
   gh: { readonly path: string; readonly env: Record<string, string> },
+  repository: Repository,
   head: Head,
   skipped: Skipped[],
 ): Promise<Choice> {
   const { host } = deps;
-  const url = await readOriginUrl(git);
-  const repository = parseOrigin(url);
-  if (repository === undefined) {
-    throw failure(
-      "origin が、github.com のリポジトリではありません。",
-      `origin: ${toOneLine(url)}`,
-    );
-  }
   let names = await listTags(git);
   for (;;) {
     const tag = highestReleaseTag(names);
@@ -303,10 +298,7 @@ function reportNoUpdate(
   choice: Exclude<Choice, { readonly kind: "update" }>,
 ): void {
   if (choice.kind === "none") {
-    throw failure(
-      "リリースのタグが見つかりません。",
-      "origin の main に含まれるリリース（vX.Y.Z）が、1つもありません。",
-    );
+    throw noReleaseFailure();
   }
   if (choice.same) {
     deps.say.line(`最新です: ${versionText(head.tag, head.commit)}`);
@@ -892,6 +884,7 @@ async function runUpdate(
  * サービスを変える操作は、OS の排他の鍵で、同時に1つしか進まない(`service install` などと共通)。外してから終わるまでは、シグナルでは終わらず、区切りで更新をやめて、元に戻す。
  * 止めたままにするときは、無効にして外す(`stop`)。ログインでも、自分では起動しない。
  *
+ *
  * @param deps 環境と、出力の先。
  * @param options `check` は確かめるだけか。`now` は、実行が進行中でも止めてよいか。
  * @throws {CliError} 確かめに通らないとき、更新に失敗したとき。
@@ -912,6 +905,59 @@ export async function updateService(
   );
 }
 
+// origin から取って、チェックアウトの位置と、更新先を決める。
+async function findRelease(
+  deps: ServiceDeps,
+  definition: Extract<Definition, { readonly kind: "ok" }>,
+) {
+  const { host, say } = deps;
+  const root = definition.installed.workingDirectory;
+  const path = host.env["PATH"] ?? "";
+  const gitPath = await requireTool(host, path, "git");
+  const ghPath = await requireTool(host, path, "gh");
+  const git = createGit(
+    host.runTool,
+    gitPath,
+    root,
+    toolEnv(host, path, GIT_ENV, GIT_LOCATION_VARIABLES),
+  );
+  // 取る前に、origin を読む。GitHub でなければ、何も取らずに断る。
+  const url = await readOriginUrl(git);
+  const repository = parseOrigin(url);
+  if (repository === undefined) {
+    throw failure(
+      "origin が、github.com のリポジトリではありません。",
+      `origin: ${toOneLine(url)}`,
+    );
+  }
+  say.line("origin から、最新のリリースを取得します…");
+  await fetchRelease(git, root, {
+    url: `https://github.com/${repository.owner}/${repository.name}.git`,
+    gh: ghPath,
+    sleep: host.sleep,
+  });
+  const head = await readHead(git);
+  const skipped: Skipped[] = [];
+  const choice = await chooseRelease(
+    deps,
+    git,
+    { path: ghPath, env: toolEnv(host, path, GH_ENV) },
+    repository,
+    head,
+    skipped,
+  );
+  reportSkipped(deps, skipped);
+  return { git, head, choice, root, path };
+}
+
+// リリースのタグが1つもないときの失敗。
+function noReleaseFailure(): CliError {
+  return failure(
+    "リリースのタグが見つかりません。",
+    "origin の main に含まれるリリース（vX.Y.Z）が、1つもありません。",
+  );
+}
+
 // 鍵を持っている(更新するとき)か、鍵が要らない(確かめるだけ)ときに、進める。
 async function checkOrUpdate(
   deps: ServiceDeps,
@@ -920,29 +966,7 @@ async function checkOrUpdate(
 ): Promise<void> {
   const { host, say } = deps;
   const definition = requireDefinition(await readDefinition(host, backend));
-  const root = definition.installed.workingDirectory;
-  const path = host.env["PATH"] ?? "";
-  const gitPath = await requireTool(host, path, "git");
-  const ghPath = await requireTool(host, path, "gh");
-  const env = toolEnv(host, path, {});
-  const git = createGit(
-    host.runTool,
-    gitPath,
-    root,
-    toolEnv(host, path, GIT_ENV, GIT_LOCATION_VARIABLES),
-  );
-  say.line("origin から、最新のリリースを取得します…");
-  await fetchRelease(git, root);
-  const head = await readHead(git);
-  const skipped: Skipped[] = [];
-  const choice = await chooseRelease(
-    deps,
-    git,
-    { path: ghPath, env: toolEnv(host, path, GH_ENV) },
-    head,
-    skipped,
-  );
-  reportSkipped(deps, skipped);
+  const { git, head, choice, root, path } = await findRelease(deps, definition);
   const server = await host.probeServer(definition.port);
   if (options.check) {
     reportVersions(deps, head, server, choice);
@@ -966,7 +990,7 @@ async function checkOrUpdate(
       root,
       git,
       mise,
-      env,
+      env: toolEnv(host, path, {}),
       head,
       release: choice.release,
     },

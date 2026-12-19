@@ -1,6 +1,12 @@
 import { describe, expect, test } from "bun:test";
 
-import { commitOfTag, type Git, readHead } from "@/cli/service/update-git";
+import { refusalOf } from "@/cli/service/rejection.test-support";
+import {
+  commitOfTag,
+  fetchRelease,
+  type Git,
+  readHead,
+} from "@/cli/service/update-git";
 
 // git の出力が、想定と違うときの、読み方の確かめ。本物の git は動かさない。
 
@@ -40,5 +46,79 @@ describe("readHead", () => {
     });
 
     expect((await readHead(git)).branch).toBeUndefined();
+  });
+});
+
+// 取得の呼び出しごとに、答えを順に返す偽の git。数えて、待ちも記録する。
+function fetchWorld(answers: readonly ({ code: number } | undefined)[]) {
+  const calls: (readonly string[])[] = [];
+  const waits: number[] = [];
+  const git: Git = async (args) => {
+    calls.push(args);
+    const answer = answers[calls.length - 1];
+    return answer === undefined ? undefined : { code: answer.code, stdout: "" };
+  };
+  const source = {
+    url: "https://github.com/example-owner/example-repo.git",
+    gh: "/Users/example/bin/gh",
+    sleep: async (ms: number) => {
+      waits.push(ms);
+    },
+  };
+  return { git, calls, waits, source };
+}
+
+describe("fetchRelease", () => {
+  test("gives the https url and the gh login to git for this command only", async () => {
+    const world = fetchWorld([{ code: 0 }]);
+    await fetchRelease(world.git, "/clone", world.source);
+
+    expect(world.calls[0]).toEqual([
+      "-c",
+      "credential.helper=",
+      "-c",
+      "credential.helper=!/Users/example/bin/gh auth git-credential",
+      "-c",
+      "gc.auto=0",
+      "-c",
+      "maintenance.auto=false",
+      "-c",
+      "core.filesRefLockTimeout=5000",
+      "fetch",
+      "--tags",
+      "https://github.com/example-owner/example-repo.git",
+      "+refs/heads/main:refs/remotes/origin/main",
+    ]);
+  });
+
+  test("tries again when git exits with an error, and then succeeds", async () => {
+    const world = fetchWorld([{ code: 1 }, { code: 0 }]);
+    await fetchRelease(world.git, "/clone", world.source);
+
+    expect([world.calls.length, world.waits]).toEqual([2, [500]]);
+  });
+
+  test("gives up after 3 attempts", async () => {
+    const world = fetchWorld([{ code: 1 }, { code: 1 }, { code: 1 }]);
+    await refusalOf(fetchRelease(world.git, "/clone", world.source));
+
+    expect(world.calls.length).toBe(3);
+  });
+
+  test("does not try again when git did not finish in time", async () => {
+    const world = fetchWorld([undefined]);
+    await refusalOf(fetchRelease(world.git, "/clone", world.source));
+
+    expect(world.calls.length).toBe(1);
+  });
+
+  test("quotes the credential helper in the command to run by hand", async () => {
+    const world = fetchWorld([undefined]);
+
+    expect(
+      (await refusalOf(fetchRelease(world.git, "/clone", world.source))).hint,
+    ).toContain(
+      "  git -C /clone -c credential.helper= -c 'credential.helper=!/Users/example/bin/gh auth git-credential' -c gc.auto=0",
+    );
   });
 });
