@@ -3,13 +3,18 @@ import { describe, expect, test } from "bun:test";
 import type { TreeDiffEntry } from "@/server/application/ports/git-workspace";
 import type { IssueLocation } from "@/server/application/ports/issue-intake-store";
 import type { LeakScanInput } from "@/server/application/ports/leak-scanner";
-import type { PrText } from "@/server/application/ports/pr-text";
-import type { RunChanges } from "@/server/application/ports/run-repository";
+import type { PrText, WrittenPrText } from "@/server/application/ports/pr-text";
+import type {
+  Run,
+  RunChanges,
+} from "@/server/application/ports/run-repository";
+import type { WorkLogSource } from "@/server/application/ports/work-log-reader";
 import { createRunControl, RunStopped } from "@/server/application/run-control";
 import { RunPaused } from "@/server/application/run-work-item-context";
 import {
   BASE,
   BRANCH,
+  createFakeClaimChecks,
   createFakePrePrReviews,
   fakeContext,
   HEAD,
@@ -27,6 +32,7 @@ import type { Verified } from "@/server/application/run-work-item-verify";
 import type { PackageLookup } from "@/server/domain/added-dependencies";
 import type { TreeChange } from "@/server/domain/ci-files";
 import { DEFAULT_FACTORY_SETTINGS } from "@/server/domain/factory-settings";
+import type { ClaimCheck } from "@/server/domain/pr-claim-check";
 
 const NOW = new Date("2026-12-09T09:00:00.000Z");
 const SIGNED = { sha: HEAD, message: `feat: add search\n\n${TRAILER}` };
@@ -91,6 +97,22 @@ type Options = {
   readonly body?: string;
   /** エージェントが書いた、PR の題。省くと、`TEXT` の題。 */
   readonly title?: string;
+  /** 題と本文のほかに、文を書く手順が返す値(代わりの文の上限、エージェントの本文だけ)。 */
+  readonly written?: Partial<WrittenPrText>;
+  /** はじめから持つ、実行ごとの、本文のコマンドの確かめの結果。 */
+  readonly claimRows?: Readonly<Record<string, ClaimCheck>>;
+  /** 実行ごとの作業ログ。省くと、空のログ。Error なら、読めない。 */
+  readonly workLogs?: Readonly<Record<string, WorkLogSource | Error>>;
+  /** 作業項目の、今の実行のほかの実行。 */
+  readonly others?: readonly Run[];
+  /** 今の実行が、作業のフォルダを借りる実行の ID。続きの実行にする。 */
+  readonly continues?: string;
+  /** true なら、PR の作成の途中で止まった実行の再開。使う PR は、ない(あれば `reusedBody`)。 */
+  readonly resumed?: true;
+  /** true なら、PR を作ろうとしたら、同じブランチの開いた PR が既にあり、それを使う(`reused`)。 */
+  readonly createReused?: true;
+  /** 作業ログを読むたびに呼ぶ。止める合図を、読む間に出すために使う。 */
+  readonly onLogRead?: () => void;
   /** 前の流れが作った PR の、今の本文。あれば、その PR を使い、本文の記録を書き換える。 */
   readonly reusedBody?: string;
   /** 範囲のコミットのメッセージ。省くと、末尾の行だけのコミット1つ。 */
@@ -126,8 +148,17 @@ function setUp(options: Options = {}) {
   const written: (readonly TreeChange[])[] = [];
   const lookups: string[] = [];
   const prePrReviews = createFakePrePrReviews();
+  const claimChecks = createFakeClaimChecks();
+  for (const [runId, row] of Object.entries(options.claimRows ?? {})) {
+    claimChecks.save(runId, row, NOW);
+  }
   const control = createRunControl();
   const base = fakeContext(NOW, {
+    ...(options.continues === undefined
+      ? {}
+      : {
+          run: { ...fakeContext(NOW).run, continuesRunId: options.continues },
+        }),
     stop: control.begin("run-1"),
     base: options.base ?? BASE,
     usage: {
@@ -155,6 +186,22 @@ function setUp(options: Options = {}) {
         }),
       },
       prePrReviews,
+      claimChecks,
+      workLog: {
+        read: async (runId) => {
+          options.onLogRead?.();
+          const found = options.workLogs?.[runId] ?? {
+            lines: [],
+            headCut: false,
+          };
+          if (found instanceof Error) throw found;
+          return found;
+        },
+      },
+      runs: {
+        ...fakeContext(NOW).deps.runs,
+        listByWorkItem: () => options.others ?? [],
+      },
       reviewReport: {
         jsonSchema: "{}",
         parse: (_value, facts) => ({
@@ -251,7 +298,7 @@ function setUp(options: Options = {}) {
             ok: true,
             number: 7,
             url: "https://github.com/acme/blog/pull/7",
-            reused: false,
+            reused: options.createReused === true,
           };
         },
         findOpen: async () =>
@@ -311,7 +358,7 @@ function setUp(options: Options = {}) {
     ? { ...withKind, item: { ...withKind.item, effectiveProductId: null } }
     : withKind;
   const reused =
-    options.reusedBody === undefined
+    options.reusedBody === undefined && options.resumed !== true
       ? withProduct
       : {
           ...withProduct,
@@ -336,6 +383,7 @@ function setUp(options: Options = {}) {
       return {
         title: options.title ?? TEXT.title,
         body: options.body ?? TEXT.body,
+        ...options.written,
       };
     });
   return {
@@ -356,6 +404,7 @@ function setUp(options: Options = {}) {
     messageReads,
     rewritten,
     prePrReviews,
+    claimChecks,
   };
 }
 
@@ -2037,5 +2086,413 @@ describe("recordHasDependencySection", () => {
     expect(recordHasDependencySection("#### 足した依存\n\n- `a`: x")).toBe(
       false,
     );
+  });
+});
+
+describe("the commands of the body, in the record of a new pull request", () => {
+  // `bun run e2e` は、検証の設定にも作業ログにもない。
+  const UNBACKED = "## 確認したこと\n\n- `bun run e2e`";
+  const UNBACKED_LINE =
+    "- 記録で裏づけられない: `bun run e2e` — 検証の設定にも作業ログにもない";
+  const FOUND: ClaimCheck = {
+    outcome: "checked",
+    examined: 1,
+    claims: [{ quote: "bun run e2e", verdict: "unsupported", source: "rule" }],
+  };
+
+  function ran(command: string): WorkLogSource {
+    return {
+      lines: [
+        {
+          kind: "tool_use",
+          entryId: "0:0",
+          at: null,
+          id: "toolu_1",
+          name: "Bash",
+          input: { command },
+          nested: false,
+        },
+      ],
+      headCut: false,
+    };
+  }
+
+  describe("a pull request that the run creates", () => {
+    test("writes the commands that no record backs", async () => {
+      const world = setUp({ body: UNBACKED });
+
+      await world.run();
+
+      expect(world.created[0]?.body).toContain(
+        `#### 本文のコマンドの確かめ\n\n${UNBACKED_LINE}`,
+      );
+    });
+
+    test("puts the section before the verification", async () => {
+      const world = setUp({ body: UNBACKED });
+
+      await world.run();
+
+      expect(world.created[0]?.body).toMatch(
+        /本文のコマンドの確かめ[\s\S]*#### 検証/,
+      );
+    });
+
+    test("does not change the text of the agent", async () => {
+      const world = setUp({ body: UNBACKED });
+
+      await world.run();
+
+      expect(world.created[0]?.body.startsWith(UNBACKED)).toBe(true);
+    });
+
+    test("saves the result with the run", async () => {
+      const world = setUp({ body: UNBACKED });
+
+      await world.run();
+
+      expect(world.claimChecks.rows().get("run-1")).toEqual(FOUND);
+    });
+
+    test("writes that nothing was found when the log backs every command", async () => {
+      const world = setUp({
+        body: UNBACKED,
+        workLogs: { "run-1": ran("bun run e2e") },
+      });
+
+      await world.run();
+
+      expect(world.created[0]?.body).toContain(
+        "- 本文のコマンド1件のうち、記録で裏づけられないものは見つかっていません",
+      );
+    });
+
+    test("writes nothing when the body holds no command", async () => {
+      const world = setUp();
+
+      await world.run();
+
+      expect(world.created[0]?.body).not.toContain("本文のコマンドの確かめ");
+    });
+
+    test("saves a result that holds no command when the body holds none", async () => {
+      const world = setUp();
+
+      await world.run();
+
+      expect(world.claimChecks.rows().get("run-1")).toEqual({
+        outcome: "checked",
+        examined: 0,
+        claims: [],
+      });
+    });
+
+    test("backs a command by the log of an earlier run that shares the work tree", async () => {
+      const world = setUp({
+        body: UNBACKED,
+        continues: "run-0",
+        others: [{ ...fakeContext(NOW).run, id: "run-0" }],
+        workLogs: { "run-0": ran("bun run e2e") },
+      });
+
+      await world.run();
+
+      expect(world.created[0]?.body).not.toContain("記録で裏づけられない:");
+    });
+  });
+
+  describe("a pull request that the factory wrote instead of the agent", () => {
+    const STAND_IN = {
+      body: UNBACKED,
+      written: {
+        limit: "budget_exceeded",
+        bodyWithoutMessage: "省いた",
+      },
+    } as const;
+
+    test("says that it did not check", async () => {
+      const world = setUp(STAND_IN);
+
+      await world.run();
+
+      expect(world.created[0]?.body).toContain(
+        "- 行っていません（本文が、ファクトリーが代わりに置いた文のため）",
+      );
+    });
+
+    test("saves that it did not check", async () => {
+      const world = setUp(STAND_IN);
+
+      await world.run();
+
+      expect(world.claimChecks.rows().get("run-1")).toEqual({
+        outcome: "failed",
+        examined: 1,
+        reason: "stand_in",
+      });
+    });
+
+    test("does not read a log", async () => {
+      const reads: string[] = [];
+      const world = setUp({ ...STAND_IN, onLogRead: () => reads.push("read") });
+
+      await world.run();
+
+      expect(reads).toEqual([]);
+    });
+
+    test("writes nothing when the stand-in body holds no command", async () => {
+      const world = setUp({ ...STAND_IN, body: "代わりの文" });
+
+      await world.run();
+
+      expect(world.created[0]?.body).not.toContain("本文のコマンドの確かめ");
+    });
+  });
+
+  describe("when the check cannot be made", () => {
+    test("still creates the pull request when a log cannot be read", async () => {
+      const world = setUp({
+        body: UNBACKED,
+        workLogs: { "run-1": new Error("EIO") },
+      });
+
+      await world.run();
+
+      expect(world.created).toHaveLength(1);
+    });
+
+    test("says why it did not check when a log cannot be read", async () => {
+      const world = setUp({
+        body: UNBACKED,
+        workLogs: { "run-1": new Error("EIO") },
+      });
+
+      await world.run();
+
+      expect(world.created[0]?.body).toContain(
+        "- 行っていません（確かめの途中で失敗したため）",
+      );
+    });
+
+    test("finishes the run as a success when a log cannot be read", async () => {
+      const world = setUp({
+        body: UNBACKED,
+        workLogs: { "run-1": new Error("EIO") },
+      });
+
+      await world.run();
+
+      expect(world.finished[0]?.result).toBe("succeeded");
+    });
+
+    test("writes the failure to the log", async () => {
+      const world = setUp({
+        body: UNBACKED,
+        workLogs: { "run-1": new Error("EIO") },
+      });
+
+      await world.run();
+
+      expect(world.logged).toContain(
+        "Failed to check the commands in the pull request body of run run-1: Error: EIO",
+      );
+    });
+
+    test("says that the log is incomplete and reports nothing when the head of a log was not read", async () => {
+      const world = setUp({
+        body: UNBACKED,
+        workLogs: { "run-1": { lines: [], headCut: true } },
+      });
+
+      await world.run();
+
+      expect(world.created[0]?.body).toContain(
+        "- 行っていません（作業ログが不完全なため）",
+      );
+    });
+
+    test("lets the stop signal through while a log is read, and creates no pull request", async () => {
+      let halt = (): void => {};
+      const world = setUp({ body: UNBACKED, onLogRead: () => halt() });
+      halt = world.halt;
+
+      expect(await thrown(world.run())).toBeInstanceOf(RunStopped);
+    });
+
+    test("creates no pull request when the stop signal comes while a log is read", async () => {
+      let halt = (): void => {};
+      const world = setUp({ body: UNBACKED, onLogRead: () => halt() });
+      halt = world.halt;
+      await thrown(world.run());
+
+      expect(world.created).toEqual([]);
+    });
+  });
+
+  describe("a run that continues with the pull request of the earlier flow", () => {
+    test("writes the saved result of this run, without checking the body again", async () => {
+      const world = setUp({
+        reusedBody: "古い本文",
+        claimRows: { "run-1": FOUND },
+        workLogs: { "run-1": new Error("EIO") },
+      });
+
+      await world.run();
+
+      expect(world.rewritten[0]).toContain(UNBACKED_LINE);
+    });
+
+    test("does not tell that the result is the one of an earlier push", async () => {
+      const world = setUp({
+        reusedBody: "古い本文",
+        claimRows: { "run-1": FOUND },
+      });
+
+      await world.run();
+
+      expect(world.rewritten[0]).not.toContain("前の push のときの結果");
+    });
+
+    test("keeps the saved result", async () => {
+      const world = setUp({
+        reusedBody: "古い本文",
+        claimRows: { "run-1": FOUND },
+      });
+
+      await world.run();
+
+      expect(world.claimChecks.rows().get("run-1")).toEqual(FOUND);
+    });
+
+    test("writes nothing when this run saved no result", async () => {
+      const world = setUp({ reusedBody: "古い本文" });
+
+      await world.run();
+
+      expect(world.rewritten[0]).not.toContain("本文のコマンドの確かめ");
+    });
+
+    test("saves no result when this run saved none", async () => {
+      const world = setUp({ reusedBody: "古い本文" });
+
+      await world.run();
+
+      expect(world.claimChecks.rows().size).toBe(0);
+    });
+
+    test("does not ask for the text of the body", async () => {
+      const world = setUp({ reusedBody: "古い本文" });
+
+      await world.run();
+
+      expect(world.written).toEqual([]);
+    });
+  });
+
+  describe("a run that resumed before the pull request was made", () => {
+    test("checks the new body again and replaces the saved result", async () => {
+      const world = setUp({
+        resumed: true,
+        body: "コマンドなし",
+        claimRows: { "run-1": FOUND },
+      });
+
+      await world.run();
+
+      expect(world.claimChecks.rows().get("run-1")).toEqual({
+        outcome: "checked",
+        examined: 0,
+        claims: [],
+      });
+    });
+
+    test("writes the result of the new body", async () => {
+      const world = setUp({ resumed: true, body: UNBACKED });
+
+      await world.run();
+
+      expect(world.created[0]?.body).toContain(UNBACKED_LINE);
+    });
+  });
+
+  describe("when the pull request that the run tried to make was already there", () => {
+    const REUSED = { createReused: true, body: UNBACKED } as const;
+
+    test("says that the body of the pull request is not the checked one", async () => {
+      const world = setUp(REUSED);
+
+      await world.run();
+
+      expect(world.rewritten[0]).toContain(
+        "- 行っていません（既にあった PR を使い、その本文は確かめた文ではないため）",
+      );
+    });
+
+    test("does not write the commands of the body that it checked", async () => {
+      const world = setUp(REUSED);
+
+      await world.run();
+
+      expect(world.rewritten[0]).not.toContain(UNBACKED_LINE);
+    });
+
+    test("removes the saved result", async () => {
+      const world = setUp(REUSED);
+
+      await world.run();
+
+      expect(world.claimChecks.rows().has("run-1")).toBe(false);
+    });
+
+    test("writes nothing when the body that it wrote held no command", async () => {
+      const world = setUp({ createReused: true });
+
+      await world.run();
+
+      expect(world.rewritten[0]).not.toContain("本文のコマンドの確かめ");
+    });
+
+    test("keeps the saved result of a run that used the pull request that it found", async () => {
+      const world = setUp({
+        reusedBody: "古い本文",
+        claimRows: { "run-1": FOUND },
+        createReused: true,
+      });
+
+      await world.run();
+
+      expect(world.claimChecks.rows().get("run-1")).toEqual(FOUND);
+    });
+  });
+
+  describe("a setup run", () => {
+    // ファクトリーが先に置く節にも、コマンドらしい文がある。「確認したこと」の節は、エージェントの本文だけにある。
+    const FACTORY_SECTIONS =
+      "#### 入れなかったコマンド\n\n- `bun e2e`: secrets が要る\n\n---\n\n";
+
+    test("checks only the section that the agent wrote", async () => {
+      const world = setUp({
+        setup: true,
+        body: `${FACTORY_SECTIONS}${UNBACKED}`,
+      });
+
+      await world.run();
+
+      expect(world.claimChecks.rows().get("run-1")).toEqual(FOUND);
+    });
+
+    test("does not write a command of the sections that the factory added", async () => {
+      const world = setUp({
+        setup: true,
+        body: `${FACTORY_SECTIONS}${UNBACKED}`,
+      });
+
+      await world.run();
+
+      expect(
+        world.created[0]?.body.split("ファクトリーの記録")[1],
+      ).not.toContain("bun e2e");
+    });
   });
 });

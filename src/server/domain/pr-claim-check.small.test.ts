@@ -47,7 +47,7 @@ describe("claimCheckSection", () => {
       claimCheckSection({ outcome: "checked", examined: 4, claims: [] }, false),
     ).toEqual([
       "#### 本文のコマンドの確かめ",
-      "- 本文のコマンド 4 件のうち、記録で裏づけられないものは見つかっていません",
+      "- 本文のコマンド4件のうち、記録で裏づけられないものは見つかっていません",
     ]);
   });
 
@@ -154,14 +154,18 @@ describe("carriedOver", () => {
 
   test("keeps the claims that remain and drops the others", () => {
     expect(
-      carriedOver(found("bun run a", "bun run b"), "`bun run b` だけ").claims,
-    ).toEqual([claim("bun run b")]);
+      carriedOver(found("bun run a", "bun run b"), "`bun run b` だけ"),
+    ).toEqual({
+      outcome: "checked",
+      examined: 4,
+      claims: [claim("bun run b")],
+    });
   });
 
   test("compares the quote and the body with the white space squeezed", () => {
     expect(
-      carriedOver(found("bun   test  a"), "`bun test\n a` を流した").claims,
-    ).toEqual([claim("bun   test  a")]);
+      carriedOver(found("bun   test  a"), "`bun test\n a` を流した"),
+    ).toEqual(found("bun   test  a"));
   });
 
   test("keeps a check that was not made as it is", () => {

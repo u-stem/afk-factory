@@ -2,6 +2,7 @@ import type { AgentTelemetryLaunch } from "@/server/application/agent-telemetry-
 import type { AgentTelemetryTarget } from "@/server/application/ports/agent-runner";
 import type { GateRedoRepository } from "@/server/application/ports/gate-redo-repository";
 import type { GitWorkspace } from "@/server/application/ports/git-workspace";
+import type { PrClaimCheckRepository } from "@/server/application/ports/pr-claim-check-repository";
 import type { PrePrReviewRepository } from "@/server/application/ports/pre-pr-review-repository";
 import type { RunDesignRepository } from "@/server/application/ports/run-design-repository";
 import type { RunLaunchRepository } from "@/server/application/ports/run-launch-repository";
@@ -21,6 +22,7 @@ import type { NewRunDesign, RunDesign } from "@/server/domain/design";
 import type { StageExtensions } from "@/server/domain/extension";
 import { DEFAULT_FACTORY_SETTINGS } from "@/server/domain/factory-settings";
 import type { GateRedo, InFlow } from "@/server/domain/gate-document";
+import type { ClaimCheck } from "@/server/domain/pr-claim-check";
 import type { PrePrReview } from "@/server/domain/pre-pr-review";
 import type {
   NewRunRequirements,
@@ -139,6 +141,28 @@ export function createFakeRunLaunches(): Pick<
     recordUsedModels: (id, usedModels) => {
       const launch = stored[id];
       if (launch !== undefined) stored[id] = { ...launch, usedModels };
+    },
+    rows: () => stored,
+  };
+}
+
+/**
+ * メモリに持つ、PR の本文の確かめの結果の保存先。
+ *
+ * @returns 保存先。`rows` は、実行の ID ごとの今の結果を返す。
+ */
+export function createFakeClaimChecks(): Pick<
+  PrClaimCheckRepository,
+  "save" | "find" | "remove"
+> & { rows(): ReadonlyMap<string, ClaimCheck> } {
+  const stored = new Map<string, ClaimCheck>();
+  return {
+    save: (runId, check) => {
+      stored.set(runId, check);
+    },
+    find: (runId) => stored.get(runId),
+    remove: (runId) => {
+      stored.delete(runId);
     },
     rows: () => stored,
   };
@@ -449,6 +473,9 @@ export function fakeContext(
       runSessions: createFakeRunSessions(),
       runLaunches: createFakeRunLaunches(),
       prePrReviews: createFakePrePrReviews(),
+      claimChecks: createFakeClaimChecks(),
+      workLog: { read: unused },
+      launchRecords: { listByWorkItem: () => new Map() },
       runRequirements: createFakeRunRequirements(),
       requirementsRedos: createFakeGateRedos(),
       runDesigns: createFakeRunDesigns(),

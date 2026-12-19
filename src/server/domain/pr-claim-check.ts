@@ -166,7 +166,7 @@ export function claimCheckSection(
       ? [`行っていません（${FAILURE_LABELS[check.reason]}）`]
       : check.claims.length === 0
         ? [
-            `本文のコマンド ${check.examined} 件のうち、記録で裏づけられないものは見つかっていません`,
+            `本文のコマンド${check.examined}件のうち、記録で裏づけられないものは見つかっていません`,
           ]
         : check.claims.map(
             (claim) =>

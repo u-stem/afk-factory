@@ -217,6 +217,7 @@ import { createSqliteIssueIntakeStore } from "@/server/infrastructure/db/sqlite-
 import { createSqliteMergedAuditStore } from "@/server/infrastructure/db/sqlite-merged-audit-store";
 import { createSqliteMetricsSource } from "@/server/infrastructure/db/sqlite-metrics-source";
 import { createSqlitePostMergeWatchStore } from "@/server/infrastructure/db/sqlite-post-merge-watch-store";
+import { createSqlitePrClaimCheckRepository } from "@/server/infrastructure/db/sqlite-pr-claim-check-repository";
 import { createSqlitePrePrReviewRepository } from "@/server/infrastructure/db/sqlite-pre-pr-review-repository";
 import { createSqliteProductRepository } from "@/server/infrastructure/db/sqlite-product-repository";
 import { createSqlitePullRequestIntakeStore } from "@/server/infrastructure/db/sqlite-pull-request-intake-store";
@@ -1019,6 +1020,8 @@ const agentRunner = createClaudeRunner({
 // 拡張のファイルを書く。実行と、登録の前の確かめが使う。
 const extensionStore = createExtensionStore();
 const prePrReviewRepository = createSqlitePrePrReviewRepository(db);
+// 実行のエージェントの出力を読む。実行が本文の確かめに、画面が作業ログに使う。
+const workLogReader = createWorkLogReader({ dirs });
 const runDesignRepository = createSqliteRunDesignRepository(db);
 const designRedoRepository = createSqliteDesignRedoRepository(db);
 const runRequirementsRepository = createSqliteRunRequirementsRepository(db);
@@ -1033,6 +1036,10 @@ const runWorkItem = createRunWorkItem({
   runSessions: createSqliteRunSessionRepository(db),
   runLaunches: runLaunchRepository,
   prePrReviews: prePrReviewRepository,
+  // PR の本文に書いたコマンドを、記録と照らした結果。
+  claimChecks: createSqlitePrClaimCheckRepository(db),
+  workLog: workLogReader,
+  launchRecords: runLaunchRepository,
   runRequirements: runRequirementsRepository,
   requirementsRedos: requirementsRedoRepository,
   runDesigns: runDesignRepository,
@@ -2012,7 +2019,7 @@ const apiUseCases: ApiUseCases = {
   readWorkLog: createReadWorkLog({
     workItems: repository,
     runs: runRepository,
-    logs: createWorkLogReader({ dirs }),
+    logs: workLogReader,
     calls: agentApiCalls,
     logError,
   }),

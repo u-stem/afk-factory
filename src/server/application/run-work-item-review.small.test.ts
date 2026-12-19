@@ -33,6 +33,7 @@ import { createRunWorkItem } from "@/server/application/run-work-item";
 import type { RunWorkItemDeps } from "@/server/application/run-work-item-context";
 import {
   createFakeAgentTelemetry,
+  createFakeClaimChecks,
   createFakeGateRedos,
   createFakePrePrReviews,
   createFakeRunDesigns,
@@ -513,6 +514,9 @@ function setUp(options: Options = {}) {
     runSessions: createFakeRunSessions(),
     runLaunches: createFakeRunLaunches(),
     prePrReviews: createFakePrePrReviews(),
+    claimChecks: createFakeClaimChecks(),
+    workLog: { read: async () => ({ lines: [], headCut: false }) },
+    launchRecords: { listByWorkItem: () => new Map() },
     runRequirements: createFakeRunRequirements(),
     requirementsRedos: createFakeGateRedos(),
     runDesigns: createFakeRunDesigns(),
