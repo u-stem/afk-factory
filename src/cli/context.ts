@@ -1,8 +1,9 @@
 import type { AfkApi, Transport } from "@/cli/client";
 import type { EditOutcome } from "@/cli/editor";
 import type { FileRead, TextRead } from "@/cli/input";
-import type { Style } from "@/cli/lib/style";
-import { escapeJson } from "@/cli/lib/text";
+import { hintText } from "@/cli/lib/message";
+import { type Style, withMark } from "@/cli/lib/style";
+import { escapeJson, stripControl } from "@/cli/lib/text";
 import type { OpenResult } from "@/cli/opener";
 import type { ServiceHost } from "@/cli/service/host";
 import type { VersionInfo } from "@/cli/version";
@@ -122,16 +123,41 @@ export function println(context: Context, line: string): void {
 }
 
 /**
- * 次の手などの助言を、標準エラーに薄く書く。
+ * 1件の操作が済んだことを、標準出力に1行で書く。
+ *
+ * 端末では、文の頭に `✓` を付ける。パイプとファイルには、文をそのまま書く。
+ *
+ * @param context 呼び出しの文脈。
+ * @param line 書く1行。改行は付けて書く。印は付けない。
+ */
+export function printSuccess(context: Context, line: string): void {
+  println(context, withMark(context.style, "done", line));
+}
+
+/**
+ * `printSuccess` の行の下に続ける補足を、標準出力に1行で書く。
+ *
+ * 端末では、成功の文の頭に付く印と同じ幅だけ字下げして、文に揃える。パイプとファイルには、字下げしない。
+ *
+ * @param context 呼び出しの文脈。
+ * @param line 書く1行。装飾は、呼び出し側が付ける。
+ */
+export function printDetail(context: Context, line: string): void {
+  println(context, `${context.style.marked ? "  " : ""}${line}`);
+}
+
+/**
+ * 次の手などの助言を、標準エラーに薄く書く。文の中の `afkctl …` のコマンドは、水色にする。
  *
  * 結果(足した項目、一覧の表、項目ごとの成否)は標準出力、助言は標準エラーに分ける。`gh` と同じ決まりである。
  * 結果をパイプに渡しても、助言が混ざらない。
+ * 端末の制御に使える文字は、色を付ける前に除く。
  *
  * @param context 呼び出しの文脈。
  * @param line 書く1行。改行は付けて書く。
  */
 export function advise(context: Context, line: string): void {
-  context.io.err(`${context.errStyle.dim(line)}\n`);
+  context.io.err(`${hintText(context.errStyle, stripControl(line))}\n`);
 }
 
 /**

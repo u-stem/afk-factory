@@ -3,6 +3,7 @@ import { describe, expect, test } from "bun:test";
 import { applyAll, type Outcome } from "@/cli/commands/batch";
 import { CliError, failure } from "@/cli/errors";
 import { fakeContext } from "@/cli/fakes.test-support";
+import { createStyle } from "@/cli/lib/style";
 
 const done = (line: string): Outcome => ({ kind: "done", line });
 const rejected = (label: string, hint?: string): Outcome => ({
@@ -20,6 +21,47 @@ describe("applyAll", () => {
     ).catch(() => {});
 
     expect(stderr().split("\n")[0]).toBe("afkctl: b: できません。");
+  });
+
+  test("starts the line of a rejected item with a red mark on a terminal", async () => {
+    const { context, stderr } = fakeContext(
+      {},
+      { errStyle: createStyle(true) },
+    );
+
+    await applyAll(context, ["a", "b"], async (target) =>
+      target === "a" ? done("a: ok") : rejected("b"),
+    ).catch(() => {});
+
+    expect(stderr().split("\n")[0]).toBe(
+      "\u001b[31m✗\u001b[39m b: できません。",
+    );
+  });
+
+  test("dims the hint of a rejected item and paints its command on a terminal", async () => {
+    const { context, stderr } = fakeContext(
+      {},
+      { errStyle: createStyle(true) },
+    );
+
+    await applyAll(context, ["a", "b"], async (target) =>
+      target === "a" ? done("a: ok") : rejected("b", "afkctl list で確かめる"),
+    ).catch(() => {});
+
+    expect(stderr().split("\n")[0]).toBe(
+      "\u001b[31m✗\u001b[39m b: できません。\u001b[2m（\u001b[22m\u001b[36mafkctl list\u001b[39m\u001b[2m で確かめる）\u001b[22m",
+    );
+  });
+
+  test("puts a check before the line of a done item on a terminal", async () => {
+    const { context, stdout } = fakeContext(
+      {},
+      { style: createStyle(false, true) },
+    );
+
+    await applyAll(context, ["a"], async () => done("a: ok"));
+
+    expect(stdout()).toBe("✓ a: ok\n");
   });
 
   test("writes the next step to the standard error", async () => {

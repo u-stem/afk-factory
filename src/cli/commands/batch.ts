@@ -1,5 +1,7 @@
-import { advise, type Context, println } from "@/cli/context";
+import { advise, type Context, printSuccess } from "@/cli/context";
 import { CliError, failure, ReportedFailure } from "@/cli/errors";
+import { failureLine, hintText } from "@/cli/lib/message";
+import type { Style } from "@/cli/lib/style";
 import { toOneLine } from "@/cli/lib/text";
 
 /** 項目1件の操作の結果。 */
@@ -12,10 +14,12 @@ export type Outcome =
       readonly error: CliError;
     };
 
-// できなかった項目の行。文と、次の手を1行にして、項目の名前の後ろに続ける。
-function rejectedLine(label: string, error: CliError): string {
+// できなかった項目の行。文と、次の手を1行にして、項目の名前の後ろに続ける。次の手は、薄く書く。
+function rejectedLine(style: Style, label: string, error: CliError): string {
   const hint = toOneLine(error.hint ?? "");
-  return `afkctl: ${label}: ${toOneLine(error.message)}${hint === "" ? "" : `（${hint}）`}\n`;
+  const message = `${label}: ${toOneLine(error.message)}`;
+  const tail = hint === "" ? "" : hintText(style, `（${hint}）`);
+  return `${failureLine(style, message)}${tail}\n`;
 }
 
 // 途中で止まった失敗に、残りの項目に手を付けていないことを添える。
@@ -65,12 +69,14 @@ export async function applyAll<T>(
     }
     if (outcome.kind === "done") {
       done.push(target);
-      println(context, outcome.line);
+      printSuccess(context, outcome.line);
       continue;
     }
     if (targets.length === 1) throw outcome.error;
     rejected += 1;
-    context.io.err(rejectedLine(outcome.label, outcome.error));
+    context.io.err(
+      rejectedLine(context.errStyle, outcome.label, outcome.error),
+    );
   }
   adviseNext();
   if (rejected === 0) return;

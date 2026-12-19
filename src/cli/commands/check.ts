@@ -13,9 +13,16 @@ import {
   kindOption,
   readDescription,
 } from "@/cli/commands/shared";
-import { advise, type Context, printJson, println } from "@/cli/context";
+import {
+  advise,
+  type Context,
+  printJson,
+  println,
+  printSuccess,
+} from "@/cli/context";
 import { failure, ReportedFailure } from "@/cli/errors";
 import { toSafe } from "@/cli/lib/safe";
+import { withMark } from "@/cli/lib/style";
 import { toOneLine } from "@/cli/lib/text";
 import {
   READINESS_AGENT_NOTES,
@@ -61,7 +68,7 @@ async function run(args: ParsedArgs, context: Context): Promise<void> {
       );
     }
     if (readiness.ready) {
-      println(context, "足りないものはありません。");
+      printSuccess(context, "足りないものはありません。");
     } else {
       println(
         context,
@@ -69,11 +76,19 @@ async function run(args: ParsedArgs, context: Context): Promise<void> {
           ? "ファクトリーが決められる足りないものは見つかりませんでした。"
           : "足りないものがあります。",
       );
+      const { style } = context;
+      // 端末では、手が要ることを `!` で示す。端末でないときは、行頭の `- ` で項目を区切る。
       for (const item of readiness.items) {
-        println(context, `- ${toOneLine(readinessItemText(item))}`);
+        const text = toOneLine(readinessItemText(item));
+        println(
+          context,
+          style.marked ? withMark(style, "attention", text) : `- ${text}`,
+        );
       }
       const note = READINESS_AGENT_NOTES[readiness.agent];
-      if (note !== null) println(context, `${note}。`);
+      if (note !== null) {
+        println(context, withMark(style, "attention", `${note}。`));
+      }
     }
   }
   // 足りないものがあるときと、エージェントが判断を返さなかったときは、終了コード 1 にする。答えは書いたので、失敗の文は足さない。

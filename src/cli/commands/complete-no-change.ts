@@ -5,7 +5,7 @@ import {
   takeOne,
 } from "@/cli/command";
 import { itemNotFound } from "@/cli/commands/shared";
-import { type Context, println } from "@/cli/context";
+import { type Context, printSuccess } from "@/cli/context";
 import { failure } from "@/cli/errors";
 import { createItemResolver, nameOf } from "@/cli/resolve";
 import {
@@ -50,7 +50,7 @@ async function run(args: ParsedArgs, context: Context): Promise<void> {
         conflictHint(result.reason, item.number, detail.status),
       );
     case "ok":
-      println(
+      printSuccess(
         context,
         `${nameOf(item)}を変更不要で完了にしました。` +
           (closeIssue ? "元の Issue も閉じます。" : ""),

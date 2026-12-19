@@ -1,25 +1,10 @@
-import { z } from "zod";
-
 import type { CommandSpec } from "@/cli/command";
 import { advise, type Context, println } from "@/cli/context";
-import { isCommit, isReleaseTag } from "@/cli/version";
+import { parseServerVersion } from "@/cli/server-version";
 import { shortCommit } from "@/shared/version-text";
 
 // サーバーの版を待つ時間の上限(ミリ秒)。サーバーが起きていなくても、版の表示を待たせないため。
 const SERVER_TIMEOUT_MS = 3000;
-
-// サーバーが返した版。欄は、形が合うものだけを使う。
-const ServerBody = z.object({
-  version: z.object({ tag: z.unknown(), commit: z.unknown() }),
-});
-
-// 形の合う文字列だけを返す。サーバーの文字列は、そのまま端末に出さない。
-function known(
-  value: unknown,
-  fits: (text: string) => boolean,
-): string | undefined {
-  return typeof value === "string" && fits(value) ? value : undefined;
-}
 
 // `名前 (コミット)` の形にする。名前がなければコミットだけ。どちらもなければ undefined。
 function lineOf(
@@ -35,12 +20,7 @@ function lineOf(
 async function readServerVersion(context: Context) {
   if (!context.mayCallServer) return undefined;
   try {
-    const body = ServerBody.safeParse(await context.api.getFactory());
-    if (!body.success) return undefined;
-    return {
-      tag: known(body.data.version.tag, isReleaseTag),
-      commit: known(body.data.version.commit, isCommit),
-    };
+    return parseServerVersion(await context.api.getFactory());
   } catch {
     return undefined;
   }

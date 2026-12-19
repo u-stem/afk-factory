@@ -503,6 +503,7 @@ describe("createGetFactory", () => {
         kind: "input_needed",
         workItemId: "item-1",
         title: "Title of item-1",
+        workItemNumber: 12,
       },
     ]);
   });
@@ -523,6 +524,7 @@ describe("createGetFactory", () => {
         reason: "ci_files_changed",
         workItemId: "item-p",
         title: "Title of item-p",
+        workItemNumber: 12,
       },
     ]);
   });
@@ -543,6 +545,7 @@ describe("createGetFactory", () => {
         reason: "design_review",
         workItemId: "item-p",
         title: "Title of item-p",
+        workItemNumber: 12,
       },
     ]);
   });
@@ -588,6 +591,7 @@ describe("createGetFactory", () => {
         stopped: false,
         workItemId: "item-1",
         title: "Title of item-1",
+        workItemNumber: 12,
       },
     ]);
   });
@@ -647,6 +651,7 @@ describe("createGetFactory", () => {
         failureKind: "branch_diverged",
         workItemId: "item-1",
         title: "Title of item-1",
+        workItemNumber: 12,
       },
     ]);
   });
@@ -668,6 +673,7 @@ describe("createGetFactory", () => {
         kind: "change_request_declined",
         workItemId: "item-1",
         title: "Title of item-1",
+        workItemNumber: 12,
       },
     ]);
   });
@@ -771,6 +777,7 @@ describe("createGetFactory", () => {
         kind: "investigation_reported",
         workItemId: "item-1",
         title: "Title of item-1",
+        workItemNumber: 12,
       },
     ]);
   });
@@ -894,6 +901,7 @@ describe("createGetFactory", () => {
           kind: "post_merge_problem",
           workItemId: "item-1",
           title: "Title of item-1",
+          workItemNumber: 12,
           problem: "ci_failed",
         },
       ]);
@@ -937,6 +945,7 @@ describe("createGetFactory", () => {
           kind: "issue_changed",
           workItemId: "item-1",
           title: "Title of item-1",
+          workItemNumber: 12,
           bodyEdited: true,
           newComments: 2,
         },
@@ -1114,6 +1123,7 @@ describe("createGetFactory", () => {
           kind: "comment_intake_paused",
           workItemId: "item-1",
           title: "Title of item-1",
+          workItemNumber: 12,
         },
       ]);
     });
@@ -1129,6 +1139,7 @@ describe("createGetFactory", () => {
           kind: "reply_held",
           workItemId: "item-1",
           title: "Title of item-1",
+          workItemNumber: 12,
         },
       ]);
     });
@@ -1182,6 +1193,7 @@ describe("createGetFactory", () => {
           kind: "pull_request_conflicting",
           workItemId: "item-1",
           title: "Title of item-1",
+          workItemNumber: 12,
         },
       ]);
     });

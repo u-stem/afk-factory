@@ -21,7 +21,13 @@ import {
   readDescription,
   requireTerminal,
 } from "@/cli/commands/shared";
-import { advise, type Context, printJson, println } from "@/cli/context";
+import {
+  advise,
+  type Context,
+  printDetail,
+  printJson,
+  printSuccess,
+} from "@/cli/context";
 import { type CliError, failure } from "@/cli/errors";
 import { type Safe, toSafe } from "@/cli/lib/safe";
 import { toOneLine } from "@/cli/lib/text";
@@ -96,7 +102,7 @@ function mismatch(
 
 // 足した項目の画面の URL。端末では、押して開ける。
 function printScreen(context: Context, id: string): void {
-  println(
+  printDetail(
     context,
     context.style.dim(`画面: ${screenUrl(context.baseUrl, id)}`),
   );
@@ -148,7 +154,7 @@ async function run(args: ParsedArgs, context: Context): Promise<void> {
     if (context.json) {
       printJson(context, { id: result.id });
     } else {
-      println(
+      printSuccess(
         context,
         `「${toOneLine(title)}」(${toSafe(result.id)})を追加しました（${KIND_LABELS[kind]}）。`,
       );
@@ -163,7 +169,7 @@ async function run(args: ParsedArgs, context: Context): Promise<void> {
   }
   if (!context.json) {
     // 画面に出す状態と種別は、頼んだ値ではなく、サーバーが記録した値にする。
-    println(
+    printSuccess(
       context,
       `${nameOf(added)}を追加しました（${KIND_LABELS[added.kind]}、${STATUS_LABELS[added.status]}）。`,
     );
@@ -175,7 +181,7 @@ async function run(args: ParsedArgs, context: Context): Promise<void> {
           `プロダクト: ${toOneLine(product.name)}（プロダクトが1つだけなので選びました）`,
         );
       } else {
-        println(
+        printDetail(
           context,
           context.style.dim(`プロダクト: ${toOneLine(product.name)}`),
         );

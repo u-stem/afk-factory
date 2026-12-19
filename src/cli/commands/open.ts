@@ -1,5 +1,5 @@
 import { type CommandSpec, type ParsedArgs, takeOptional } from "@/cli/command";
-import { type Context, println } from "@/cli/context";
+import { type Context, printSuccess } from "@/cli/context";
 import { failure } from "@/cli/errors";
 import type { OpenResult } from "@/cli/opener";
 import { createItemResolver, nameOf } from "@/cli/resolve";
@@ -33,7 +33,7 @@ async function run(args: ParsedArgs, context: Context): Promise<void> {
   const url = screenUrl(context.baseUrl, item?.id);
   const result = await context.io.openUrl(url);
   if (result.kind !== "ok") throw openFailure(result, url);
-  println(
+  printSuccess(
     context,
     item === undefined
       ? "画面をブラウザで開きました。"

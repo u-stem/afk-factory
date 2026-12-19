@@ -1,17 +1,271 @@
 import type { RenderEnv } from "@/cli/context";
 import type { Safe } from "@/cli/lib/safe";
-import { toOneLine } from "@/cli/lib/text";
-import { type Cell, formatPairs } from "@/cli/table";
+import { type MarkKind, withMark } from "@/cli/lib/style";
+import { displayWidth, toOneLine, wrapText } from "@/cli/lib/text";
+import { parseServerVersion } from "@/cli/server-version";
 import type { Factory } from "@/shared/api-types";
 import { attentionText } from "@/shared/attention-text";
 import { HOLD_TEXT, idleStatus } from "@/shared/idle-status";
-import { loginSentence } from "@/shared/login";
+import { loginSentence, loginState } from "@/shared/login";
+import { serverVersionText } from "@/shared/version-text";
+import {
+  abnormalSectionNote,
+  sectionFactory,
+} from "@/shared/work-item-sections";
+
+// 状態の行の字下げ。印があるときは、印がこの桁に入る。
+const INDENT = "  ";
+
+// 状態の行の文字の字下げ。出番の文と、件数の行もここから書く。印の幅(印と空白の2桁)の分、状態の行の文字より右に置く。
+const BODY_INDENT = "    ";
+
+const RUNNING_TEXT = "動いています";
+
+const IDLE_TEXT = "休んでいます";
+
+// 自動進行が入っていて、着手の確かめが「着手できるものがない」で終わっているときの理由。画面は、この理由を出さない。
+const NOTHING_TO_START_TEXT = "着手できる作業項目はありません";
+
+// 見出しと値の間の空白。
+const LABEL_GAP = "  ";
+
+// 件数の行。値は、行を出すときに決める。
+type Row = {
+  readonly label: string;
+  readonly value: string;
+  /** 手が要る、失敗している行には印を付ける。ふだんの行は付けない。 */
+  readonly mark?: MarkKind;
+  /** 値の下に、利用者が打つコマンドを添える。 */
+  readonly command?: string;
+};
+
+// 1行の文字を、幅を超えるときだけ、次の行に折る。幅が決まっていなければ(パイプやファイル)折らない。
+function wrapped(text: string, room: number | undefined): string[] {
+  return room === undefined ? [text] : wrapText(text, Math.max(1, room));
+}
+
+// 状態の行。動いているか、休んでいるかを書く。理由は、薄く後ろに添える。入りきらなければ、次の行に折って書く。
+function stateLines(
+  factory: Safe<Factory>,
+  env: RenderEnv,
+  reason: string | undefined,
+): string[] {
+  const { style } = env;
+  const head = `${INDENT}${withMark(
+    style,
+    factory.running ? "running" : "idle",
+    style.bold(factory.running ? RUNNING_TEXT : IDLE_TEXT),
+  )}`;
+  if (reason === undefined) return [head];
+  const text = toOneLine(reason);
+  const inline = displayWidth(head) + LABEL_GAP.length + displayWidth(text);
+  if (env.width === undefined || inline <= env.width) {
+    return [`${head}${LABEL_GAP}${style.dim(text)}`];
+  }
+  return [
+    head,
+    ...wrapped(text, env.width - BODY_INDENT.length).map(
+      (line) => `${BODY_INDENT}${style.dim(line)}`,
+    ),
+  ];
+}
+
+// 着手しなかった理由。止めているときは、画面の知らせと同じ文を書く。止めている間は、ほかの理由を確かめない。
+// 人の出番にも入っている理由は、人の出番だけに書く。
+// 動いていない間だけ、次の2つを書く。どちらも、動いている間は、伝えることがない。
+// - 自動進行が切れているときは、一覧の待機中と同じ文で、着手されないこと
+// - 着手の確かめが、着手できる作業項目がないと答えたとき
+function reasonOf(factory: Safe<Factory>, env: RenderEnv): string | undefined {
+  if (factory.hold !== null) return HOLD_TEXT;
+  const listed = factory.attention.some(
+    (attention) => attention.key === `idle:${factory.idleReason}`,
+  );
+  if (listed) return undefined;
+  const idle = idleStatus(factory, env.now, env.timeZone)?.text;
+  if (idle !== undefined || factory.running) return idle;
+  if (!factory.settings.autoRun) {
+    return abnormalSectionNote("todo", sectionFactory(factory));
+  }
+  return factory.idleReason === "nothing_to_start"
+    ? NOTHING_TO_START_TEXT
+    : undefined;
+}
+
+// 本文が項目の名前のときだけ、名前の前に添える項目の番号(`#84 `)。`afkctl show` に渡せるようにするため。
+// 失敗の繰り返しの本文は、失敗の文である。2つの失敗は別の項目のものでもあるので、番号を添えない。
+// 番号を持たない古いサーバーの応答では、名前だけを出す。
+function numberPrefix(attention: Safe<Factory>["attention"][number]): string {
+  if (!("workItemNumber" in attention)) return "";
+  if (attention.kind === "repeated_failure") return "";
+  return `#${attention.workItemNumber} `;
+}
+
+// 本文の1行。番号の後ろに続く文は、折っても、番号の後ろに揃える。
+function bodyLines(
+  prefix: string,
+  text: string,
+  room: number | undefined,
+): string[] {
+  const hang = " ".repeat(displayWidth(prefix));
+  return wrapped(
+    text,
+    room === undefined ? undefined : room - displayWidth(prefix),
+  ).map((line, index) => `${index === 0 ? prefix : hang}${line}`);
+}
+
+// 人の出番を、同じ題ごとにまとめる。題は1度だけ書き、本文を1件ずつ並べる。
+// 組は、最初の1件が現れた順に並べ、組の中は、現れた順のままにする。
+// 同じ組の中に、同じ本文の行が2つ並ぶときは、1つだけ書く(項目を指さない本文は、題と同じく、同じ文になる)。
+function attentionGroups(
+  attention: Safe<Factory>["attention"],
+  room: number | undefined,
+): { readonly title: string; readonly bodies: readonly string[][] }[] {
+  const groups = new Map<string, Map<string, string[]>>();
+  for (const entry of attention) {
+    const { title, body } = attentionText(entry);
+    const key = toOneLine(title);
+    const lines = bodyLines(numberPrefix(entry), toOneLine(body), room);
+    const bodies = groups.get(key) ?? new Map<string, string[]>();
+    bodies.set(lines.join("\n"), lines);
+    groups.set(key, bodies);
+  }
+  return [...groups].map(([title, bodies]) => ({
+    title,
+    bodies: [...bodies.values()],
+  }));
+}
+
+// 人の出番。題ごとに空行で区切って並べる。件数は、まとめる前の件数である。
+function attentionLines(factory: Safe<Factory>, env: RenderEnv): string[] {
+  const { style } = env;
+  const room =
+    env.width === undefined ? undefined : env.width - BODY_INDENT.length;
+  const heading = `あなたの出番が${factory.attention.length}件あります`;
+  const lines = [
+    `${INDENT}${withMark(style, "attention", style.bold(heading))}`,
+  ];
+  for (const group of attentionGroups(factory.attention, room)) {
+    lines.push(
+      "",
+      ...wrapped(group.title, room).map((line) => `${BODY_INDENT}${line}`),
+      ...group.bodies.flat().map((line) => `${BODY_INDENT}${style.dim(line)}`),
+    );
+  }
+  return lines;
+}
+
+// ログインの行の印。切れているか、ログインしていなければ失敗、期限が近ければ手が要る。ふだんは付けない。
+function loginMark(
+  factory: Safe<Factory>,
+  env: RenderEnv,
+): MarkKind | undefined {
+  switch (loginState(factory.login, env.now.getTime())) {
+    case "logged_out":
+    case "expired":
+      return "failed";
+    case "expiring":
+      return "attention";
+    case "logged_in":
+      return undefined;
+  }
+}
+
+// 人の出番の一覧が、すでに1件ずつ書いている件数。件数の行は、一覧と同じことを2度言わないために、これで足りるかを見る。
+function listedCounts(factory: Safe<Factory>) {
+  const entries = factory.attention;
+  return {
+    input: entries.filter((entry) => entry.kind === "input_needed").length,
+    decision: entries.filter((entry) => entry.kind === "decision_needed")
+      .length,
+    gate: entries.filter(
+      (entry) =>
+        entry.kind === "decision_needed" &&
+        (entry.reason === "requirements_review" ||
+          entry.reason === "design_review"),
+    ).length,
+  };
+}
+
+// 件数の行。0件は書かない。人の出番の一覧が全部を書いている件数も書かない。
+function countRows(factory: Safe<Factory>): Row[] {
+  const listed = listedCounts(factory);
+  // 人の確認や入力を待つ件数には、手が要ることを示す印を付ける。一覧の同じ区切りと同じである。一時停止には付けない。
+  const counts: readonly (readonly [
+    string,
+    number,
+    number,
+    MarkKind | undefined,
+  ])[] = [
+    ["PR の確認待ち", factory.inReviewCount, 0, "attention"],
+    ["入力待ち", factory.awaitingInputCount, listed.input, "attention"],
+    ["要件と設計の確認待ち", factory.gateReviewCount, listed.gate, "attention"],
+    ["一時停止", factory.pausedCount, listed.decision, undefined],
+  ];
+  return counts.flatMap(([label, count, named, mark]) =>
+    count === 0 || count <= named
+      ? []
+      : [
+          {
+            label,
+            value: `${count}件`,
+            ...(mark === undefined ? {} : { mark }),
+          },
+        ],
+  );
+}
+
+function rows(factory: Safe<Factory>, env: RenderEnv): Row[] {
+  const mark = loginMark(factory, env);
+  return [
+    { label: "自動進行", value: factory.settings.autoRun ? "入" : "切" },
+    {
+      label: "ログイン",
+      value: loginSentence(factory.login, env.now, env.timeZone),
+      ...(mark === undefined
+        ? {}
+        : { mark, command: toOneLine(factory.login.command) }),
+    },
+    ...countRows(factory),
+  ];
+}
+
+// 見出しを薄くして、値と並べる。手が要る行は、印を、状態の行の印と同じ桁に置く。端末でなければ、印の桁は空白にする。
+function rowLines(rowList: readonly Row[], env: RenderEnv): string[] {
+  const { style } = env;
+  const labelWidth = Math.max(...rowList.map((row) => displayWidth(row.label)));
+  const valueColumn = BODY_INDENT.length + labelWidth + LABEL_GAP.length;
+  return rowList.flatMap((row) => {
+    const lead =
+      row.mark !== undefined && style.marked
+        ? `${INDENT}${style.mark(row.mark)} `
+        : BODY_INDENT;
+    // 値が幅に収まらなければ、値の桁から、次の行に折る。
+    const parts = wrapped(
+      row.value,
+      env.width === undefined ? undefined : env.width - valueColumn,
+    );
+    const first = parts.slice(0, 1).join("");
+    const rest = parts.slice(1);
+    const lines = [
+      `${lead}${style.dim(row.label)}${" ".repeat(labelWidth - displayWidth(row.label))}${LABEL_GAP}${first}`,
+      ...rest.map((line) => `${" ".repeat(valueColumn)}${line}`),
+    ];
+    if (row.command !== undefined) {
+      // コマンドは、切らず、折らない。コピーして使えるようにするため。値の桁ではなく、本文の字下げに置いて、幅を超えにくくする。
+      lines.push(`${BODY_INDENT}${style.cyan(row.command)}`);
+    }
+    return lines;
+  });
+}
 
 /**
  * ファクトリーの状態を、読む形にする。
  *
- * 人の出番(ブラウザの通知と同じ文)は、下に並べる。
+ * 1行目は名前と版、次に、動いているか休んでいるかと、その理由を書く。
+ * 人の出番(ブラウザの通知と同じ文)があれば、状態の行の下に、1件ずつ並べる。
+ * そのあとに、自動進行の入切、ログイン、0件でない件数を、薄い見出しで並べる。
  * 着手しなかった理由が人の出番にも入っているときは、人の出番だけに書く。
+ * 件数は、人の出番の一覧が1件ずつ書いているものは、書かない(一覧が全部を書いていなければ、件数を書く)。
  * 人の出番の題と文には、項目のタイトルが入る。サーバーの値は、洗った型(`Safe`)でだけ受ける。
  *
  * @param factory ファクトリーの状態。
@@ -20,39 +274,21 @@ import { loginSentence } from "@/shared/login";
  */
 export function renderStatus(factory: Safe<Factory>, env: RenderEnv): string[] {
   const { style } = env;
-  const pairs: (readonly [Cell, Cell])[] = [];
-  const add = (label: string, value: string | undefined) => {
-    if (value !== undefined) {
-      pairs.push([{ text: label, paint: style.dim }, { text: value }]);
-    }
-  };
-  add("自動進行", factory.settings.autoRun ? "入" : "切");
-  add("ログイン", loginSentence(factory.login, env.now, env.timeZone));
-  add("ファクトリー", factory.running ? "動いています" : "動いていません");
-  add("PR の確認待ち", `${factory.inReviewCount}件`);
-  add("入力待ち", `${factory.awaitingInputCount}件`);
-  // 設計の門を使う項目だけの数なので、0件のときは出さない。
-  add(
-    "要件と設計の確認待ち",
-    factory.gateReviewCount === 0 ? undefined : `${factory.gateReviewCount}件`,
-  );
-  add("一時停止", `${factory.pausedCount}件`);
-  const idle = idleStatus(factory, env.now, env.timeZone)?.text;
-  const alreadyListed = factory.attention.some(
-    (attention) => attention.key === `idle:${factory.idleReason}`,
-  );
-  // 止めているときは、画面のファクトリーの知らせと同じ文を、着手しない理由として出す。止めている間は、ほかの理由を確かめない。
-  add(
-    "着手しない理由",
-    factory.hold !== null ? HOLD_TEXT : alreadyListed ? undefined : idle,
-  );
-  const lines = formatPairs(pairs);
-  if (factory.attention.length > 0) {
-    lines.push("", style.bold("人の出番"));
-    for (const attention of factory.attention) {
-      const { title, body } = attentionText(attention);
-      lines.push(`  ${toOneLine(title)}`, `    ${style.dim(toOneLine(body))}`);
-    }
-  }
+  // 版を知らせない古いサーバーでは、名前だけを出す。
+  const server = parseServerVersion(factory);
+  const version =
+    server === undefined
+      ? null
+      : serverVersionText({
+          tag: server.tag ?? null,
+          commit: server.commit ?? null,
+        });
+  const lines = [
+    `${INDENT}${style.bold("AFK Factory")}${version === null ? "" : `${LABEL_GAP}${style.dim(version)}`}`,
+    "",
+    ...stateLines(factory, env, reasonOf(factory, env)),
+  ];
+  if (factory.attention.length > 0) lines.push(...attentionLines(factory, env));
+  lines.push("", ...rowLines(rows(factory, env), env));
   return lines;
 }

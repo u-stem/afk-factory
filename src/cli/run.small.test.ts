@@ -259,15 +259,39 @@ describe("runCli", () => {
     ]);
   });
 
-  test("paints the name of the tool in red only on a terminal", async () => {
+  test("starts the error with a red mark on a terminal", async () => {
     const result = await cli(["lst"], {}, { errIsTty: true });
 
     expect(result.stderr.split("\n")[0]).toBe(
-      "\u001b[31mafkctl:\u001b[39m 不明なコマンドです: lst",
+      "\u001b[31m✗\u001b[39m 不明なコマンドです: lst",
     );
   });
 
-  test("does not paint with NO_COLOR", async () => {
+  test("dims the next step of an error and paints its command on a terminal", async () => {
+    const result = await cli(["lst"], {}, { errIsTty: true });
+
+    expect(result.stderr.split("\n")[1]).toBe(
+      "  \u001b[2mもしかして: \u001b[22m\u001b[36mafkctl list\u001b[39m",
+    );
+  });
+
+  test("paints the command of the usage line on a terminal", async () => {
+    const result = await cli(["list", "--dnoe"], {}, { errIsTty: true });
+
+    expect(result.stderr).toContain(
+      "\u001b[2m使い方: \u001b[22m\u001b[36mafkctl list --help\u001b[39m",
+    );
+  });
+
+  test("starts the error with the name of the tool when only the output is a terminal", async () => {
+    const result = await cli(["lst"], {}, { outIsTty: true });
+
+    expect(result.stderr.split("\n")[0]).toBe(
+      "afkctl: 不明なコマンドです: lst",
+    );
+  });
+
+  test("keeps the mark but does not paint with NO_COLOR", async () => {
     const result = await cli(
       ["lst"],
       {},
@@ -277,9 +301,7 @@ describe("runCli", () => {
       },
     );
 
-    expect(result.stderr.split("\n")[0]).toBe(
-      "afkctl: 不明なコマンドです: lst",
-    );
+    expect(result.stderr.split("\n")[0]).toBe("✗ 不明なコマンドです: lst");
   });
 
   test.each([
@@ -292,15 +314,13 @@ describe("runCli", () => {
       { outIsTty: true, columns: 80 },
     );
 
-    expect(result.stdout.split("\n")[0]).toBe("自動進行       切");
+    expect(result.stdout.split("\n")[4]).toBe("    自動進行  切");
   });
 
   test("does not paint the error with --no-color", async () => {
     const result = await cli(["lst", "--no-color"], {}, { errIsTty: true });
 
-    expect(result.stderr.split("\n")[0]).toBe(
-      "afkctl: 不明なコマンドです: lst",
-    );
+    expect(result.stderr).not.toContain("\u001b");
   });
 
   test("does not paint the help with --no-color", async () => {
@@ -333,8 +353,8 @@ describe("runCli", () => {
       { outIsTty: true, columns: 80 },
     );
 
-    expect(result.stdout.split("\n")[0]).toBe(
-      "\u001b[2m自動進行\u001b[22m       切",
+    expect(result.stdout.split("\n")[4]).toBe(
+      "    \u001b[2m自動進行\u001b[22m  切",
     );
   });
 

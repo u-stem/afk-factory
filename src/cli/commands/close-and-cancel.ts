@@ -4,7 +4,7 @@ import {
   closeFailureOf,
   readClosingArguments,
 } from "@/cli/commands/close-pull-request";
-import { advise, type Context, println } from "@/cli/context";
+import { advise, type Context, printSuccess } from "@/cli/context";
 import { type CliError, failure } from "@/cli/errors";
 import { createItemResolver, nameOf } from "@/cli/resolve";
 import {
@@ -59,7 +59,7 @@ async function run(args: ParsedArgs, context: Context): Promise<void> {
         STATUS_LABELS[item.status],
       );
     case "ok":
-      println(context, `${nameOf(item)}の PR を閉じ、中止にしました。`);
+      printSuccess(context, `${nameOf(item)}の PR を閉じ、中止にしました。`);
       advise(context, "閉じた PR とブランチは GitHub に残ります。");
       return;
     default:

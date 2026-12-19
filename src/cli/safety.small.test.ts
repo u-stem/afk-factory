@@ -164,6 +164,7 @@ function routesWith(tamper: (value: unknown) => unknown) {
               kind: "decision_needed",
               reason: "ci_files_changed",
               workItemId: "w1",
+              workItemNumber: 1,
               title: "ログイン",
             },
           ],

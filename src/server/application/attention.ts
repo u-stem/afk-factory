@@ -57,6 +57,8 @@ export type Attention =
       readonly reason: DecisionPauseReason;
       readonly workItemId: string;
       readonly title: string;
+      /** 項目の番号。画面と `afkctl` が項目を指す番号で、`afkctl show` に渡せる。 */
+      readonly workItemNumber: number;
     }
   | {
       readonly key: string;
@@ -68,6 +70,8 @@ export type Attention =
       readonly kind: "input_needed";
       readonly workItemId: string;
       readonly title: string;
+      /** 項目の番号。画面と `afkctl` が項目を指す番号で、`afkctl show` に渡せる。 */
+      readonly workItemNumber: number;
     }
   | {
       readonly key: string;
@@ -82,6 +86,8 @@ export type Attention =
       /** 新しい方の実行の作業項目。 */
       readonly workItemId: string;
       readonly title: string;
+      /** 項目の番号。画面と `afkctl` が項目を指す番号で、`afkctl show` に渡せる。 */
+      readonly workItemNumber: number;
     }
   | {
       readonly key: string;
@@ -90,6 +96,8 @@ export type Attention =
       readonly failureKind: FailureKind;
       readonly workItemId: string;
       readonly title: string;
+      /** 項目の番号。画面と `afkctl` が項目を指す番号で、`afkctl show` に渡せる。 */
+      readonly workItemNumber: number;
     }
   | {
       readonly key: string;
@@ -97,6 +105,8 @@ export type Attention =
       readonly kind: "change_request_answered";
       readonly workItemId: string;
       readonly title: string;
+      /** 項目の番号。画面と `afkctl` が項目を指す番号で、`afkctl show` に渡せる。 */
+      readonly workItemNumber: number;
     }
   | {
       readonly key: string;
@@ -104,6 +114,8 @@ export type Attention =
       readonly kind: "change_request_declined";
       readonly workItemId: string;
       readonly title: string;
+      /** 項目の番号。画面と `afkctl` が項目を指す番号で、`afkctl show` に渡せる。 */
+      readonly workItemNumber: number;
     }
   | {
       readonly key: string;
@@ -115,6 +127,8 @@ export type Attention =
       readonly kind: "comment_intake_paused";
       readonly workItemId: string;
       readonly title: string;
+      /** 項目の番号。画面と `afkctl` が項目を指す番号で、`afkctl show` に渡せる。 */
+      readonly workItemNumber: number;
     }
   | {
       readonly key: string;
@@ -125,6 +139,8 @@ export type Attention =
       readonly kind: "investigation_reported";
       readonly workItemId: string;
       readonly title: string;
+      /** 項目の番号。画面と `afkctl` が項目を指す番号で、`afkctl show` に渡せる。 */
+      readonly workItemNumber: number;
     }
   | {
       readonly key: string;
@@ -135,6 +151,8 @@ export type Attention =
       readonly kind: "review_reported";
       readonly workItemId: string;
       readonly title: string;
+      /** 項目の番号。画面と `afkctl` が項目を指す番号で、`afkctl show` に渡せる。 */
+      readonly workItemNumber: number;
     }
   | {
       readonly key: string;
@@ -145,6 +163,8 @@ export type Attention =
       readonly kind: "reply_held";
       readonly workItemId: string;
       readonly title: string;
+      /** 項目の番号。画面と `afkctl` が項目を指す番号で、`afkctl show` に渡せる。 */
+      readonly workItemNumber: number;
     }
   | {
       readonly key: string;
@@ -155,6 +175,8 @@ export type Attention =
       readonly kind: "pull_request_conflicting";
       readonly workItemId: string;
       readonly title: string;
+      /** 項目の番号。画面と `afkctl` が項目を指す番号で、`afkctl show` に渡せる。 */
+      readonly workItemNumber: number;
     }
   | {
       readonly key: string;
@@ -169,6 +191,8 @@ export type Attention =
       readonly kind: "issue_changed";
       readonly workItemId: string;
       readonly title: string;
+      /** 項目の番号。画面と `afkctl` が項目を指す番号で、`afkctl show` に渡せる。 */
+      readonly workItemNumber: number;
       /** 本文が編集されたか。文に書く。 */
       readonly bodyEdited: boolean;
       /** 新しいコメントの数。文に書く。100 に達したときは、それ以上ある。 */
@@ -186,6 +210,8 @@ export type Attention =
       readonly kind: "post_merge_problem";
       readonly workItemId: string;
       readonly title: string;
+      /** 項目の番号。画面と `afkctl` が項目を指す番号で、`afkctl show` に渡せる。 */
+      readonly workItemNumber: number;
       /** 起きた問題。文に書く。 */
       readonly problem: PostMergeProblem;
     };
@@ -354,6 +380,7 @@ export function listAttention(input: {
         reason: run.pauseReason,
         workItemId: run.workItemId,
         title: item.title,
+        workItemNumber: item.number,
       },
     ];
   });
@@ -367,6 +394,7 @@ export function listAttention(input: {
         kind: "input_needed",
         workItemId: request.workItemId,
         title: owner.title,
+        workItemNumber: owner.number,
       },
     ];
   });
@@ -403,6 +431,7 @@ export function listAttention(input: {
             stopped: isStopped(newer) && isStopped(older),
             workItemId: newer.workItemId,
             title: item.title,
+            workItemNumber: item.number,
           },
         ]
       : [];
@@ -418,6 +447,7 @@ export function listAttention(input: {
         failureKind,
         workItemId: run.workItemId,
         title: owner.title,
+        workItemNumber: owner.number,
       },
     ];
   });
@@ -435,6 +465,7 @@ export function listAttention(input: {
               : "change_request_answered",
           workItemId: run.workItemId,
           title: owner.title,
+          workItemNumber: owner.number,
         },
       ];
     },
@@ -450,6 +481,7 @@ export function listAttention(input: {
           kind: "comment_intake_paused",
           workItemId,
           title: owner.title,
+          workItemNumber: owner.number,
         },
       ];
     },
@@ -465,6 +497,7 @@ export function listAttention(input: {
           kind: "reply_held",
           workItemId,
           title: owner.title,
+          workItemNumber: owner.number,
         },
       ];
     },
@@ -480,6 +513,7 @@ export function listAttention(input: {
           kind: "pull_request_conflicting",
           workItemId,
           title: owner.title,
+          workItemNumber: owner.number,
         },
       ];
     },
@@ -499,6 +533,7 @@ export function listAttention(input: {
         kind,
         workItemId: run.workItemId,
         title: owner.title,
+        workItemNumber: owner.number,
       },
     ];
   });
@@ -516,6 +551,7 @@ export function listAttention(input: {
           kind: "issue_changed",
           workItemId,
           title: owner.title,
+          workItemNumber: owner.number,
           bodyEdited: changes.bodyEditedAt !== null,
           newComments: changes.newComments,
         },
@@ -534,6 +570,7 @@ export function listAttention(input: {
           kind: "post_merge_problem",
           workItemId,
           title: owner.title,
+          workItemNumber: owner.number,
           problem,
         },
       ];

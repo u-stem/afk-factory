@@ -1,6 +1,12 @@
 import { type CommandSpec, type ParsedArgs, takeOne } from "@/cli/command";
 import { JSON_OPTION } from "@/cli/commands/shared";
-import { advise, type Context, printJson, println } from "@/cli/context";
+import {
+  advise,
+  type Context,
+  printJson,
+  println,
+  printSuccess,
+} from "@/cli/context";
 import { usageError } from "@/cli/errors";
 import { toSafe } from "@/cli/lib/safe";
 import { renderStatus } from "@/cli/render/factory";
@@ -65,7 +71,7 @@ export const autoCommand: CommandSpec = {
       throw usageError(`on か off を指定してください: ${text}`);
     }
     await context.api.setAutoRun(text === "on");
-    println(
+    printSuccess(
       context,
       text === "on" ? "自動進行を始めました。" : "自動進行を止めました。",
     );

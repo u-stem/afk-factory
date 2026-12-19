@@ -5,6 +5,7 @@ import {
   type OptionSpec,
 } from "@/cli/command";
 import { COMMANDS, GROUP_ORDER } from "@/cli/commands";
+import { hintText } from "@/cli/lib/message";
 import type { Style } from "@/cli/lib/style";
 import { displayWidth, padEnd } from "@/cli/lib/text";
 
@@ -22,6 +23,15 @@ const TOP_EXAMPLES: readonly (readonly [string, string])[] = [
   ["afkctl show 16", "項目の説明と実行の履歴を出す"],
   ["afkctl hold 3 4", "いくつかをまとめて保留にする"],
 ];
+
+// 幅をそろえる空白には、色を掛けない。色は、文字にだけ掛ける。
+function paintPadded(
+  paint: (text: string) => string,
+  text: string,
+  width: number,
+): string {
+  return paint(text) + " ".repeat(Math.max(0, width - displayWidth(text)));
+}
 
 /**
  * コマンドの一覧のヘルプ。`afkctl` だけを打ったときと、`--help` に出す。
@@ -70,7 +80,7 @@ export function renderTopHelp(
     style.bold("例"),
     ...TOP_EXAMPLES.map(
       ([command, note]) =>
-        `  ${padEnd(command, exampleWidth)}  ${style.dim(note)}`,
+        `  ${paintPadded(style.cyan, command, exampleWidth)}  ${style.dim(note)}`,
     ),
   );
   lines.push(
@@ -82,7 +92,8 @@ export function renderTopHelp(
       ? `  接続先は ${url.text} です。AFK_FACTORY_URL で変えられます`
       : `  AFK_FACTORY_URL の値は使えません: ${url.text}（http://127.0.0.1 か http://localhost の URL にしてください。既定は ${DEFAULT_URL}）`,
     "",
-    style.dim(
+    hintText(
+      style,
       "コマンドの使い方: afkctl <コマンド> --help（afkctl help <コマンド> でも可）",
     ),
   );
@@ -155,7 +166,7 @@ export function renderCommandHelp(spec: HelpSource, style: Style): string[] {
   if (spec.examples.length > 0) {
     lines.push("", style.bold("例"));
     for (const [command, note] of spec.examples) {
-      lines.push(`  ${command}`, `    ${style.dim(note)}`);
+      lines.push(`  ${style.cyan(command)}`, `    ${style.dim(note)}`);
     }
   }
   return lines;

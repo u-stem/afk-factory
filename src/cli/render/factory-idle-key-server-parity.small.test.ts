@@ -54,15 +54,12 @@ describe("the key of an idle reason in the status of afkctl", () => {
         settings: { ...base.settings, autoRun: true },
         attention: serverAttention(reason),
       };
-      const hasText = idleStatus(toSafe(state), NOW, TIME_ZONE) !== null;
-      // 人の出番にあれば、同じことを繰り返さない。なければ、文を出す。
-      const expected = hasText && state.attention.length === 0;
+      const text = idleStatus(toSafe(state), NOW, TIME_ZONE)?.text;
+      // 人の出番にあれば、同じことを繰り返さない。なければ、状態の行に文を出す。
+      const expected = text !== undefined && state.attention.length === 0;
+      const stateLine = renderStatus(toSafe(state), PLAIN)[2] ?? "";
 
-      expect(
-        renderStatus(toSafe(state), PLAIN).some((line) =>
-          line.includes("着手しない理由"),
-        ),
-      ).toBe(expected);
+      expect(text !== undefined && stateLine.includes(text)).toBe(expected);
     },
   );
 });

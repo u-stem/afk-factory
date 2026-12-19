@@ -4,7 +4,7 @@ import {
   resolveSeenRun,
   RUN_OPTION,
 } from "@/cli/commands/shared";
-import { type Context, println } from "@/cli/context";
+import { type Context, printSuccess } from "@/cli/context";
 import { failure } from "@/cli/errors";
 import { nameOf } from "@/cli/resolve";
 import { CONFIRM_CONFLICT_TEXTS } from "@/shared/action-conflict-text";
@@ -25,7 +25,7 @@ async function run(args: ParsedArgs, context: Context): Promise<void> {
           : `今の状態: ${STATUS_LABELS[item.status]}`,
       );
     case "ok":
-      println(context, `${nameOf(item)}を完了にしました。`);
+      printSuccess(context, `${nameOf(item)}を完了にしました。`);
   }
 }
 

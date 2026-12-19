@@ -10,7 +10,7 @@ import {
 } from "@/cli/command";
 import { applyAll, type Outcome } from "@/cli/commands/batch";
 import { itemNotFound, itemNotFoundText } from "@/cli/commands/shared";
-import { type Context, println } from "@/cli/context";
+import { type Context, printSuccess } from "@/cli/context";
 import { failure, usageError } from "@/cli/errors";
 import { toSafe } from "@/cli/lib/safe";
 import { excerpt } from "@/cli/lib/text";
@@ -296,7 +296,7 @@ async function runMove(args: ParsedArgs, context: Context): Promise<void> {
       "一覧を確かめてもう一度試してください。",
     );
   }
-  println(
+  printSuccess(
     context,
     anchor === undefined
       ? `${nameOf(item)}を先頭に移しました。`
