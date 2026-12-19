@@ -178,6 +178,134 @@ describe("verifiedCommands", () => {
     expect(verifiedCommands(`## 確認したこと\n\n${line}`)).toEqual([]);
   });
 
+  test.each([
+    ["a check that was not made", "- `bun run e2e` は確かめていない"],
+    [
+      "a check that was not made, in a polite form",
+      "- `bun run e2e` は確かめていません",
+    ],
+    ["a run that did not happen", "- `bun run e2e` は実行しませんでした"],
+    ["a run that was not possible", "- `bun run e2e` は動かせなかった"],
+    ["a run that was left out", "- `bun run e2e` は実行せず"],
+    ["a command that could not be run", "- `bun run e2e` は流せていない"],
+    [
+      "a command that could not be started",
+      "- `bun run e2e` は動かせていません",
+    ],
+    [
+      "a command that was not run, in a short form",
+      "- `bun run e2e` は走らせてない",
+    ],
+    [
+      "a command that was not run, with a longer verb",
+      "- `bun run e2e` は走らせていません",
+    ],
+    ["a check that CI makes", "- `bun run e2e` は CI で確認します"],
+    ["a check that CI runs", "- `bun run e2e` は CI が回す"],
+    ["a run for later", "- `bun run e2e` はあとで流します"],
+    ["a run that is planned", "- `bun run e2e` を流す予定"],
+    ["a run that is not needed", "- `bun run e2e` は不要"],
+    ["a command that was left out", "- `bun run e2e` は対象外"],
+    ["English that says it was not verified", "- `bun run e2e` not verified"],
+    [
+      "English that says it could not be run",
+      "- `bun run e2e` could not run here",
+    ],
+    ["English that says to do", "- TODO `bun run e2e`"],
+    ["a plain no", "- `bun run e2e` ありません"],
+  ])("does not take the commands of a line that says %s", (_case, line) => {
+    expect(verifiedCommands(`## 確認したこと\n\n${line}`)).toEqual([]);
+  });
+
+  test("does not take the command of an item whose child item says it was not run", () => {
+    expect(
+      verifiedCommands("## 確認したこと\n\n- `bun run e2e`\n  - 未実施"),
+    ).toEqual([]);
+  });
+
+  test("does not take the command of a child item when the parent item says it was not run", () => {
+    expect(
+      verifiedCommands(
+        "## 確認したこと\n\n- 次は流していません\n  - `bun run e2e`",
+      ),
+    ).toEqual([]);
+  });
+
+  test("does not take the command of a row when another cell of the row says it was not run", () => {
+    expect(
+      verifiedCommands(
+        "## 確認したこと\n\n| 画面 | `bun run e2e` | 動かせませんでした |",
+      ),
+    ).toEqual([]);
+  });
+
+  test("takes the command of the next row after a row that says it was not run", () => {
+    expect(
+      verifiedCommands(
+        "## 確認したこと\n\n| a | `bun run e2e` | 未実施 |\n| b | `bun test a` | 通った |",
+      ),
+    ).toEqual(["bun test a"]);
+  });
+
+  test("takes the command of the next item after an item that says it was not run", () => {
+    expect(
+      verifiedCommands(
+        "## 確認したこと\n\n- `bun run e2e` 未実施\n- `bun test a`",
+      ),
+    ).toEqual(["bun test a"]);
+  });
+
+  test("does not take the command of a paragraph when a later line of the paragraph says it was not run", () => {
+    expect(
+      verifiedCommands(
+        "## 確認したこと\n\n`bun run e2e` を流そうとしたが、\n動かなかった。ませんでした",
+      ),
+    ).toEqual([]);
+  });
+
+  test("takes the command of the next paragraph after a paragraph that says it was not run", () => {
+    expect(
+      verifiedCommands(
+        "## 確認したこと\n\n`bun run e2e` は流していません\n\n`bun test a`",
+      ),
+    ).toEqual(["bun test a"]);
+  });
+
+  test("takes the command of a sibling item at a deeper level, after a negation of another list", () => {
+    expect(
+      verifiedCommands("## 確認したこと\n\n- 流していません\n\n- `bun test a`"),
+    ).toEqual(["bun test a"]);
+  });
+
+  test("does not read a line that is longer than the limit", () => {
+    expect(
+      verifiedCommands(
+        `## 確認したこと\n\n- \`bun run e2e\` ${"あ".repeat(2_000)}\n- \`bun test a\``,
+      ),
+    ).toEqual(["bun test a"]);
+  });
+
+  test.each([
+    ["backticks", "`".repeat(1_000_000)],
+    ["spaces", ` ${" ".repeat(1_000_000)}x`],
+    ["a heading of spaces", `#${" ".repeat(1_000_000)}x`],
+    ["pairs of backticks", "`a ``b ```c ".repeat(80_000)],
+    ["tabs and hashes", "# a \t#".repeat(150_000)],
+    ["variables", "$ a=b ".repeat(150_000)],
+    ["comments", "<!--".repeat(250_000)],
+    ["many short lines", "`a b`\n".repeat(150_000)],
+    ["many backslashes", "\\".repeat(500_000)],
+    ["a table of escaped pipes", "| `a \\| b` ".repeat(80_000)],
+  ])(
+    "reads a body of about 1,000,000 characters in a short time (%s)",
+    (_case, text) => {
+      const started = Date.now();
+      verifiedCommands(`## 確認したこと\n\n${text}`);
+
+      expect(Date.now() - started).toBeLessThan(1_000);
+    },
+  );
+
   test("takes the commands of the next line after a line that says it was not run", () => {
     expect(
       verifiedCommands(
