@@ -261,6 +261,157 @@ describe("afkctl wrapper", () => {
       expect(await exitCode("afkctl", args)).toBe(2);
     },
   );
+
+  describe("for the update that the screen starts", () => {
+    const BACKGROUND = ["update", "--background", "--server-pid", "4321"];
+    const RECORD_FORMAT = z.object({
+      format: z.literal(1),
+      pid: z.number(),
+      from: z.object({ tag: z.string(), commit: z.string() }).nullable(),
+      to: z.object({ tag: z.string(), commit: z.string() }).nullable(),
+      phase: z.string(),
+      outcome: z.string().nullable(),
+      message: z.string().nullable(),
+      startedAt: z.string(),
+      updatedAt: z.string(),
+    });
+
+    // サーバーの環境と同じ並び。`XDG_DATA_HOME` の隣に、データのフォルダ(`data/repos`)がある。
+    function serverFolders(): { xdg: string; data: string } {
+      const xdg = join(root, "server", "xdg");
+      const data = join(root, "server", "data");
+      mkdirSync(xdg, { recursive: true });
+      mkdirSync(join(data, "repos"), { recursive: true });
+      return { xdg, data };
+    }
+
+    async function background(
+      env: Record<string, string>,
+    ): Promise<{ code: number; stderr: string }> {
+      const child = Bun.spawn([join(fakes.bin, "afkctl"), ...BACKGROUND], {
+        stdout: "ignore",
+        stderr: "pipe",
+        env: { PATH: process.env["PATH"] ?? "", ...env },
+      });
+      const [stderr, code] = await Promise.all([
+        new Response(child.stderr).text(),
+        child.exited,
+      ]);
+      return { code, stderr };
+    }
+
+    function recordOf(data: string) {
+      return RECORD_FORMAT.parse(
+        JSON.parse(readFileSync(join(data, "update.json"), "utf8")),
+      );
+    }
+
+    test("writes a record of an update in progress, by default", async () => {
+      const { xdg, data } = serverFolders();
+
+      await background({ XDG_DATA_HOME: xdg });
+
+      expect(recordOf(data)).toMatchObject({
+        phase: "tools",
+        outcome: null,
+        message: null,
+        to: { tag: "v0.22.0" },
+      });
+    });
+
+    test("finds the data folder when XDG_DATA_HOME itself does not exist yet", async () => {
+      const { xdg, data } = serverFolders();
+      rmSync(xdg, { recursive: true });
+
+      await background({ XDG_DATA_HOME: xdg });
+
+      expect(existsSync(join(data, "update.json"))).toBe(true);
+    });
+
+    test.each([
+      ["rolled-back", "rollback"],
+      ["refused", "hold"],
+      ["unconfirmed", "stop"],
+    ])("writes a record that ends as %s", async (scenario, phase) => {
+      const { xdg, data } = serverFolders();
+      writeFileSync(fakes.afkctlUpdate, `${scenario}\n`);
+
+      await background({ XDG_DATA_HOME: xdg });
+
+      expect(recordOf(data)).toMatchObject({
+        phase,
+        outcome: scenario,
+      });
+    });
+
+    test("gives a reason of its own to a record that ended", async () => {
+      const { xdg, data } = serverFolders();
+      writeFileSync(fakes.afkctlUpdate, "refused\n");
+
+      await background({ XDG_DATA_HOME: xdg });
+
+      expect(recordOf(data).message).toBe(
+        "実行が進行中です。今更新すると、その実行は一時停止になります。",
+      );
+    });
+
+    test("ends the time of the record with 999 milliseconds, so that it is never before the start", async () => {
+      const { xdg, data } = serverFolders();
+
+      await background({ XDG_DATA_HOME: xdg });
+
+      expect(recordOf(data).startedAt).toMatch(/\.999Z$/);
+    });
+
+    test("is refused with a sentence, and writes nothing, when the scenario is not-started", async () => {
+      const { xdg, data } = serverFolders();
+      writeFileSync(fakes.afkctlUpdate, "not-started\n");
+
+      const result = await background({ XDG_DATA_HOME: xdg });
+
+      expect([
+        result.code,
+        result.stderr,
+        existsSync(join(data, "update.json")),
+      ]).toEqual([1, "afkctl: 更新は、すでに動いています。\n", false]);
+    });
+
+    test("ends with 0 and writes nothing when the scenario is lost", async () => {
+      const { xdg, data } = serverFolders();
+      writeFileSync(fakes.afkctlUpdate, "lost\n");
+
+      const result = await background({ XDG_DATA_HOME: xdg });
+
+      expect([result.code, existsSync(join(data, "update.json"))]).toEqual([
+        0,
+        false,
+      ]);
+    });
+
+    test("refuses a scenario that it does not know", async () => {
+      const { xdg } = serverFolders();
+      writeFileSync(fakes.afkctlUpdate, "explode\n");
+
+      expect((await background({ XDG_DATA_HOME: xdg })).code).toBe(2);
+    });
+
+    test("writes nothing without the data folder of the server", async () => {
+      const xdg = join(root, "alone", "xdg");
+      mkdirSync(xdg, { recursive: true });
+
+      expect((await background({ XDG_DATA_HOME: xdg })).code).toBe(2);
+    });
+
+    test("writes nothing when it does not know where the data of the server is", async () => {
+      expect((await background({})).code).toBe(2);
+    });
+
+    test("never touches launchd: it does not run launchctl", async () => {
+      expect(
+        readFileSync(join(fakes.bin, "afkctl"), "utf8").includes("launchctl"),
+      ).toBe(false);
+    });
+  });
 });
 
 describe("caffeinate wrapper", () => {

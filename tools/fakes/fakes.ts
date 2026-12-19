@@ -29,6 +29,18 @@ export type Fakes = {
    * 見本は、新しいリリースがある報告を置く。ほかの状態を見るときは、この中身を書き換える。
    */
   readonly afkctlReport: string;
+  /**
+   * 偽の `afkctl update --background` が、どう終わるかを決めるファイル。中身は、次のどれか1語である。
+   * 見本は `updating` を置く。ほかの状態を見るときは、この中身を書き換えて、もう一度「更新する」を押す。
+   *
+   * - `updating`: 更新が動いている記録を書く。更新中の状態になる
+   * - `rolled-back`: 元の版に戻した記録を書く
+   * - `refused`: 何も変えずに断った記録を書く
+   * - `unconfirmed`: 状態を確かめられない失敗の記録を書く
+   * - `not-started`: 記録を書かず、断りの文を出して、0 以外で終わる
+   * - `lost`: 記録を書かずに、0 で終わる。記録が現れない失敗になる
+   */
+  readonly afkctlUpdate: string;
 };
 
 // コミットの作者と、既定のブランチ。利用者の git の設定を読ませないので、ここで決める。
@@ -118,17 +130,50 @@ function gitScript(realGit: string, fakes: Fakes): string {
   ].join("\n");
 }
 
-// 偽の afkctl。新しい版の見張りが動かす `afkctl update --check --json --server-pid <pid>` にだけ答える。
-// 報告のファイルの中身を、そのまま標準出力に出す。ほかの引数では、何もせずに 2 で終わる。
+// 偽の afkctl。サーバーが動かす2つの呼び出しにだけ答える。ほかの引数では、何もせずに 2 で終わる。
 // 本物の afkctl、git、gh、launchd には触れない。
+//
+// - `update --check --json --server-pid <pid>`: 報告のファイルの中身を、そのまま標準出力に出す(新しい版の見張り)
+// - `update --background --server-pid <pid>`: 更新の記録(`update.json`)を、シナリオに従って書いて終わる(画面の「更新する」)
+//   更新の job は動かさない。サーバーが読む記録だけを、サーバーのデータのフォルダに置く。
+//
+// データのフォルダは、サーバーが運ぶ `XDG_DATA_HOME` の隣の `data` である(`serverEnv`)。`XDG_DATA_HOME` 自身は、まだなくてもよい。
+// サーバーが作るフォルダ(`repos`)を持たなければ、何も書かない。ほかの場所に、記録を置かないため。
+// 記録の時刻は、ミリ秒を 999 にする。サーバーが更新を始めると決めた時刻より、前に見えないためである。
 function afkctlScript(fakes: Fakes): string {
+  const from =
+    '{"tag":"v0.2.0","commit":"0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"}';
+  const to =
+    '{"tag":"v0.22.0","commit":"fedcba9876543210fedcba9876543210fedcba9876543210fedcba9876543210"}';
   return [
     "#!/bin/sh",
-    '[ "$1" = update ] && [ "$2" = --check ] && [ "$3" = --json ] && [ "$4" = --server-pid ] && [ "$#" -eq 5 ] || {',
+    'if [ "$#" -eq 5 ] && [ "$1" = update ] && [ "$2" = --check ] && [ "$3" = --json ] && [ "$4" = --server-pid ]; then',
+    `  exec cat ${shellQuote(fakes.afkctlReport)}`,
+    "fi",
+    'if [ "$#" -ne 4 ] || [ "$1" != update ] || [ "$2" != --background ] || [ "$3" != --server-pid ]; then',
     '  echo "fake afkctl: unexpected arguments: $*" >&2',
     "  exit 2",
+    "fi",
+    'data="${XDG_DATA_HOME%/*}/data"',
+    '[ -n "${XDG_DATA_HOME:-}" ] && [ -d "$data/repos" ] || {',
+    '  echo "fake afkctl: no data folder of the server" >&2',
+    "  exit 2",
     "}",
-    `exec cat ${shellQuote(fakes.afkctlReport)}`,
+    `scenario=$(cat ${shellQuote(fakes.afkctlUpdate)})`,
+    "now=$(date -u +%Y-%m-%dT%H:%M:%S.999Z)",
+    'case "$scenario" in',
+    "  updating) phase=tools; outcome=null; message=null ;;",
+    `  rolled-back) phase=rollback; outcome='"rolled-back"'; message='"更新に失敗しました: 新しいサーバーが答えませんでした。"' ;;`,
+    `  refused) phase=hold; outcome='"refused"'; message='"実行が進行中です。今更新すると、その実行は一時停止になります。"' ;;`,
+    `  unconfirmed) phase=stop; outcome='"unconfirmed"'; message='"サービスを外す途中で、状態を確かめられなくなりました。"' ;;`,
+    '  not-started) echo "afkctl: 更新は、すでに動いています。" >&2; exit 1 ;;',
+    "  lost) exit 0 ;;",
+    '  *) echo "fake afkctl: unknown scenario: $scenario" >&2; exit 2 ;;',
+    "esac",
+    `from='${from}'`,
+    `to='${to}'`,
+    `printf '{"format":1,"pid":%s,"from":%s,"to":%s,"phase":"%s","outcome":%s,"message":%s,"startedAt":"%s","updatedAt":"%s"}\\n' "$$" "$from" "$to" "$phase" "$outcome" "$message" "$now" "$now" > "$data/update.json.tmp"`,
+    'mv "$data/update.json.tmp" "$data/update.json"',
     "",
   ].join("\n");
 }
@@ -157,6 +202,7 @@ export async function writeFakes(
     caffeinateState: join(folder, "caffeinate"),
     gitConfig: join(folder, "gitconfig"),
     afkctlReport: join(folder, "afkctl-report.json"),
+    afkctlUpdate: join(folder, "afkctl-update"),
   };
   for (const dir of [
     fakes.bin,
@@ -171,6 +217,7 @@ export async function writeFakes(
   }
   await Bun.write(fakes.gitConfig, GIT_CONFIG);
   await Bun.write(fakes.afkctlReport, `${AFKCTL_REPORT}\n`);
+  await Bun.write(fakes.afkctlUpdate, "updating\n");
   await writeExecutable(
     join(fakes.bin, "claude"),
     bunScript(join(import.meta.dir, "fake-claude.ts"), [fakes.claudeState]),
