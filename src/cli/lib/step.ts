@@ -1,3 +1,4 @@
+import { valueAt } from "@/cli/lib/array";
 import type { Style } from "@/cli/lib/style";
 import { displayWidth, truncate } from "@/cli/lib/text";
 
@@ -182,7 +183,11 @@ export function createScreen(options: ScreenOptions): Screen {
 
   const draw = (active: Active) => {
     const elapsed = clock.now() - active.startedAt;
-    const frame = FRAMES[Math.floor(elapsed / FRAME_MS) % FRAMES.length] ?? "";
+    const frame = valueAt(
+      FRAMES,
+      Math.floor(elapsed / FRAME_MS) % FRAMES.length,
+      "⠋",
+    );
     const seconds = elapsed >= SHOW_ELAPSED_MS ? liveElapsed(elapsed) : "";
     const head = `${active.indent}${frame} `;
     const tail = seconds === "" ? "" : `  ${seconds}`;

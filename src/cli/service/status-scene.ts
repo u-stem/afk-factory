@@ -1,3 +1,4 @@
+import { valueAt } from "@/cli/lib/array";
 import { commandText } from "@/cli/lib/message";
 import { type MarkKind, type Style, withMark } from "@/cli/lib/style";
 import { toOneLine, wrapText } from "@/cli/lib/text";
@@ -134,13 +135,16 @@ export function statusScene(report: StatusReport, env: SceneEnv): string[] {
   const room =
     env.width === undefined ? 1 : Math.max(1, env.width - BODY_INDENT.length);
   for (const problem of report.problems) {
-    const [first = "", ...rest] =
+    const wrapped =
       env.width === undefined
         ? [toOneLine(problem)]
         : wrapText(toOneLine(problem), room);
+    const first = valueAt(wrapped, 0, "");
     lines.push(
       `${INDENT}${withMark(style, "attention", commandText(style, first))}`,
-      ...rest.map((line) => `${BODY_INDENT}${commandText(style, line)}`),
+      ...wrapped
+        .slice(1)
+        .map((line) => `${BODY_INDENT}${commandText(style, line)}`),
     );
   }
   const table = formatPairs(

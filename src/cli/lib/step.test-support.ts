@@ -61,12 +61,12 @@ type Written = { readonly stream: "out" | "err"; readonly text: string };
  * 偽の時計と見張りで、`Screen` を作る。書かれたものは、書かれた順に集める。
  *
  * @param mode 描き方。
- * @param width 描く行を収める桁数。
+ * @param width 描く行を収める桁数。null なら、桁数が分からない。
  * @param color 色を付けるか。
  */
 export function testScreen(
   mode: StepMode,
-  width: number | undefined = 80,
+  width: number | null = 80,
   color = false,
 ) {
   const clocked = fakeClock();
@@ -77,7 +77,7 @@ export function testScreen(
     mode,
     out: (text) => written.push({ stream: "out", text }),
     err: (text) => written.push({ stream: "err", text }),
-    width,
+    width: width ?? undefined,
     clock: clocked.clock,
     guard: guarded.guard,
     style,

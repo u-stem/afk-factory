@@ -219,6 +219,15 @@ describe("a spinner step", () => {
     expect(text("err")).toContain("  ⠹ とても長い文が…");
   });
 
+  test("does not cut the drawn line when the width is unknown", () => {
+    const { screen, advance, text } = testScreen("spinner", null);
+    screen.step("あいうえおかきくけこさしすせそ");
+
+    advance(160);
+
+    expect(text("err")).toContain("⠹ あいうえおかきくけこさしすせそ");
+  });
+
   test("does not cut the line that it keeps", () => {
     const { screen, text } = testScreen("spinner", 20);
 

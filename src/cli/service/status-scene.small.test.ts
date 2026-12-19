@@ -31,13 +31,13 @@ const STYLE = createStyle(false, true);
 
 function scene(
   overrides: Partial<StatusReport> = {},
-  width: number | undefined = 80,
+  width: number | null = 80,
 ) {
   return statusScene(
     { ...BASE, ...overrides },
     {
       style: STYLE,
-      width,
+      width: width ?? undefined,
       place: (path) => path.replace("/Users/example", "~"),
     },
   );
@@ -100,7 +100,7 @@ describe("statusScene problems", () => {
   });
 
   test("does not wrap when the width is unknown", () => {
-    const lines = scene({ problems: ["あいうえおかきくけこ"] }, undefined);
+    const lines = scene({ problems: ["あいうえおかきくけこ"] }, null);
 
     expect(lines[1]).toBe("  ! あいうえおかきくけこ");
   });
