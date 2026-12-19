@@ -168,12 +168,14 @@ type FakeFileOptions = {
   readonly links?: Readonly<Record<string, string>>;
   /** 書き込めないフォルダ。`directories` にあっても、書き込めない。 */
   readonly unwritable?: readonly string[];
+  /** ほかのプロセスが、排他の鍵を持っているファイル。 */
+  readonly heldLocks?: readonly string[];
 };
 
 // サービスの操作の鍵のファイルと、それを置くログのフォルダ。
 const LOCK_FILE_PART = "/service.lock";
 
-// 鍵のファイルか、取り除くために移した鍵のファイル(`service.lock.<pid>.stale`)か。
+// 鍵のファイル(`service.lock.db`)か、持ち主を書くファイル(`service.lock`)か。
 function isLockPath(path: string): boolean {
   return path.includes(LOCK_FILE_PART);
 }
@@ -198,6 +200,8 @@ function fakeFiles(
   const texts = new Map(Object.entries(initial));
   const log: string[] = [];
   const lockLog: string[] = [];
+  // このプロセスが持っている鍵。
+  const mine = new Set<string>();
   let lockFolderMade = false;
   const reads: string[] = [];
   const modes = new Map<string, number>();
@@ -217,8 +221,11 @@ function fakeFiles(
       return texts.get(path);
     },
     writeText: async (path, text, mode) => {
-      log.push(`write ${path}`);
-      events.push(`write ${path}`);
+      if (isLockPath(path)) lockLog.push(`write ${path} ${text.trim()}`);
+      else {
+        log.push(`write ${path}`);
+        events.push(`write ${path}`);
+      }
       texts.set(path, text);
       modes.set(path, mode);
     },
@@ -231,14 +238,18 @@ function fakeFiles(
       log.push(`mkdir ${path} ${mode.toString(8)}`);
       events.push("mkdir");
     },
-    createExclusive: async (path, text, mode) => {
-      if (texts.has(path)) return false;
-      if (isLockPath(path)) {
-        lockLog.push(`create ${path} ${text.trim()}`);
-      } else log.push(`create ${path}`);
-      texts.set(path, text);
-      modes.set(path, mode);
-      return true;
+    lockExclusive: async (path) => {
+      if ((setup.heldLocks ?? []).includes(path) || mine.has(path)) {
+        return undefined;
+      }
+      mine.add(path);
+      lockLog.push(`lock ${path}`);
+      return {
+        release: async () => {
+          mine.delete(path);
+          lockLog.push(`unlock ${path}`);
+        },
+      };
     },
     remove: async (path) => {
       if (isLockPath(path)) lockLog.push(`remove ${path}`);
@@ -249,11 +260,8 @@ function fakeFiles(
       texts.delete(path);
     },
     rename: async (from, to) => {
-      if (isLockPath(from)) lockLog.push(`rename ${from} ${to}`);
-      else {
-        log.push(`rename ${from} ${to}`);
-        events.push("rotate");
-      }
+      log.push(`rename ${from} ${to}`);
+      events.push("rotate");
       const text = texts.get(from);
       if (text !== undefined) texts.set(to, text);
       texts.delete(from);
@@ -424,6 +432,8 @@ export function fakeHost(
     readonly unwritable?: readonly string[];
     /** 記号リンク。リンクのパスから、指す先(絶対パス)へ。 */
     readonly links?: Readonly<Record<string, string>>;
+    /** ほかのプロセスが、排他の鍵を持っているファイル。 */
+    readonly heldLocks?: readonly string[];
     /** 偽の `gh` のログイン。既定はログイン済み。 */
     readonly gh?: FakeLogin;
     /** 偽の `claude` のログイン。既定はログイン済み。 */
@@ -464,7 +474,11 @@ export function fakeHost(
       ...(options.directories ?? []),
     ],
     events,
-    { links: options.links ?? {}, unwritable: options.unwritable ?? [] },
+    {
+      links: options.links ?? {},
+      unwritable: options.unwritable ?? [],
+      heldLocks: options.heldLocks ?? [],
+    },
   );
   const backend = createLaunchdBackend({
     run: launchd.run,

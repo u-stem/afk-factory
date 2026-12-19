@@ -15,6 +15,7 @@ import {
 } from "@/cli/service/service.test-support";
 
 const LOCK = `${HOME}/Library/Logs/afk-factory/service.lock`;
+const LOCK_DB = `${HOME}/Library/Logs/afk-factory/service.lock.db`;
 const RUNNING = { loaded: true, running: true } as const;
 const BOOTOUT_FAILS = {
   bootout: { code: 5, stdout: "", stderr: "Boot-out failed: 5" },
@@ -80,12 +81,13 @@ const SCENARIOS: readonly Scenario[] = [
 
 describe.each(SCENARIOS)("the lock of $operation", (scenario) => {
   const { operation, works, fails } = scenario;
+  const held = { ...works, heldLocks: [LOCK_DB] };
 
-  test("is taken with the pid and the name of the operation", async () => {
+  test("is taken on the file for the lock", async () => {
     const run = runOperation(operation, works);
     await run.result;
 
-    expect(run.memory.lockLog).toContain(`create ${LOCK} 4321 ${operation}`);
+    expect(run.memory.lockLog).toContain(`lock ${LOCK_DB}`);
   });
 
   test("is made in the folder of the log, before it is taken", async () => {
@@ -94,27 +96,41 @@ describe.each(SCENARIOS)("the lock of $operation", (scenario) => {
 
     expect(run.memory.lockLog.slice(0, 2)).toEqual([
       `mkdir ${HOME}/Library/Logs/afk-factory 700`,
-      `create ${LOCK} 4321 ${operation}`,
+      `lock ${LOCK_DB}`,
     ]);
+  });
+
+  test("tells the pid and the name of the operation while it runs", async () => {
+    const run = runOperation(operation, works);
+    await run.result;
+
+    expect(run.memory.lockLog).toContain(`write ${LOCK} 4321 ${operation}`);
   });
 
   test("is let go after a success", async () => {
     const run = runOperation(operation, works);
     await run.result;
 
-    expect(run.memory.texts.has(LOCK)).toBe(false);
+    expect(run.memory.lockLog.at(-1)).toBe(`unlock ${LOCK_DB}`);
   });
 
   test("is let go after a failure", async () => {
     const run = runOperation(operation, fails);
     await run.result.catch(() => undefined);
 
+    expect(run.memory.lockLog.at(-1)).toBe(`unlock ${LOCK_DB}`);
+  });
+
+  test("deletes the file of the owner when it is let go", async () => {
+    const run = runOperation(operation, works);
+    await run.result;
+
     expect(run.memory.texts.has(LOCK)).toBe(false);
   });
 
-  test("refuses while another operation is alive, and says which", async () => {
+  test("refuses while another operation holds it, and says which", async () => {
     const run = runOperation(operation, {
-      ...works,
+      ...held,
       texts: { ...works?.texts, [LOCK]: "777 update\n" },
       alivePids: [777],
     });
@@ -124,20 +140,16 @@ describe.each(SCENARIOS)("the lock of $operation", (scenario) => {
     );
   });
 
-  test("changes nothing while another operation is alive", async () => {
-    const run = runOperation(operation, {
-      ...works,
-      texts: { ...works?.texts, [LOCK]: "777 update\n" },
-      alivePids: [777],
-    });
+  test("changes nothing while another operation holds it", async () => {
+    const run = runOperation(operation, held);
     await refusalOf(run.result);
 
     expect([run.launchd.calls, run.memory.log]).toEqual([[], []]);
   });
 
-  test("leaves the lock of a living operation alone", async () => {
+  test("leaves the file of the owner alone when it refuses", async () => {
     const run = runOperation(operation, {
-      ...works,
+      ...held,
       texts: { ...works?.texts, [LOCK]: "777 update\n" },
       alivePids: [777],
     });
@@ -146,25 +158,14 @@ describe.each(SCENARIOS)("the lock of $operation", (scenario) => {
     expect(run.memory.texts.get(LOCK)).toBe("777 update\n");
   });
 
-  test("takes over the lock of an operation that is gone", async () => {
+  test("goes on when only the file of an owner that is gone is left", async () => {
     const run = runOperation(operation, {
       ...works,
       texts: { ...works?.texts, [LOCK]: "777 update\n" },
     });
     await run.result;
 
-    expect(run.memory.lockLog).toContain(`create ${LOCK} 4321 ${operation}`);
-  });
-
-  test("refuses a lock that it cannot read", async () => {
-    const run = runOperation(operation, {
-      ...works,
-      texts: { ...works?.texts, [LOCK]: "" },
-    });
-
-    expect((await refusalOf(run.result)).message).toBe(
-      "サービスの操作の鍵を読めません。",
-    );
+    expect(run.memory.lockLog).toContain(`write ${LOCK} 4321 ${operation}`);
   });
 });
 
@@ -221,13 +222,25 @@ describe("withServiceLock", () => {
     expect(seen).toBe("4321 stop\n");
   });
 
+  test("returns what the action returns", async () => {
+    const fake = fakeHost();
+    const result = await withServiceLock(
+      fake.host,
+      fake.backend,
+      "stop",
+      async () => 42,
+    );
+
+    expect(result).toBe(42);
+  });
+
   test("lets go of the lock when the action throws", async () => {
     const fake = fakeHost();
     await withServiceLock(fake.host, fake.backend, "stop", async () => {
       throw new Error("failed");
     }).catch(() => undefined);
 
-    expect(fake.memory.texts.has(LOCK)).toBe(false);
+    expect(fake.memory.lockLog.at(-1)).toBe(`unlock ${LOCK_DB}`);
   });
 
   test("passes the error of the action on", async () => {
@@ -241,181 +254,83 @@ describe("withServiceLock", () => {
     expect(error.message).toBe("failed");
   });
 
-  test("refuses to take a lock that vanishes each time it looks at it", async () => {
+  test("lets go of the lock when the owner cannot be written", async () => {
     const fake = fakeHost();
     const files = {
       ...fake.host.files,
-      createExclusive: async () => false,
-      readText: async () => undefined,
-    };
-    const error = await refusalOf(
-      withServiceLock(
-        { ...fake.host, files },
-        fake.backend,
-        "stop",
-        async () => {},
-      ),
-    );
-
-    expect(error.message).toBe("サービスの操作の鍵を取れませんでした。");
-  });
-
-  test("does not remove the new lock of another operation that appeared while it took over", async () => {
-    const fake = fakeHost({
-      texts: { [LOCK]: "777 update\n" },
-    });
-    const files = {
-      ...fake.host.files,
-      rename: async (from: string, to: string) => {
-        // 見立てて、移すまでの間に、ほかの操作が、新しい鍵を作った。
-        fake.memory.texts.set(LOCK, "888 stop\n");
-        await fake.host.files.rename(from, to);
+      writeText: async () => {
+        throw new Error("disk full");
       },
     };
-    const error = await refusalOf(
-      withServiceLock(
-        { ...fake.host, files },
-        fake.backend,
-        "restart",
-        async () => {},
-      ),
-    );
-
-    expect([error.message, fake.memory.texts.get(LOCK)]).toEqual([
-      "サービスの操作の鍵を取れませんでした。",
-      "888 stop\n",
-    ]);
-  });
-
-  test("leaves no moved lock behind when it puts a new lock back", async () => {
-    const fake = fakeHost({ texts: { [LOCK]: "777 update\n" } });
-    const files = {
-      ...fake.host.files,
-      rename: async (from: string, to: string) => {
-        fake.memory.texts.set(LOCK, "888 stop\n");
-        await fake.host.files.rename(from, to);
-      },
-    };
-    await refusalOf(
-      withServiceLock(
-        { ...fake.host, files },
-        fake.backend,
-        "restart",
-        async () => {},
-      ),
-    );
-
-    expect(
-      [...fake.memory.texts.keys()].filter((key) => key.endsWith(".stale")),
-    ).toEqual([]);
-  });
-
-  test("takes a lock that another operation removed while it took over", async () => {
-    const fake = fakeHost({ texts: { [LOCK]: "777 update\n" } });
-    const files = {
-      ...fake.host.files,
-      rename: async (from: string, to: string) => {
-        fake.memory.texts.delete(LOCK);
-        await fake.host.files.rename(from, to);
-      },
-    };
-    let ran = false;
     await withServiceLock(
       { ...fake.host, files },
       fake.backend,
       "stop",
-      async () => {
-        ran = true;
-      },
-    );
+      async () => {},
+    ).catch(() => undefined);
 
-    expect(ran).toBe(true);
+    expect(fake.memory.lockLog.at(-1)).toBe(`unlock ${LOCK_DB}`);
   });
 
-  test("moves a lock that is gone to a name of its own, then deletes it", async () => {
-    const fake = fakeHost({ texts: { [LOCK]: "777 update\n" } });
-    await withServiceLock(fake.host, fake.backend, "stop", async () => {});
-
-    expect(fake.memory.lockLog).toContain(`rename ${LOCK} ${LOCK}.4321.stale`);
-  });
-
-  test("refuses when the lock cannot be moved", async () => {
-    const fake = fakeHost({ texts: { [LOCK]: "777 update\n" } });
+  test("lets go of the lock even when the owner cannot be deleted", async () => {
+    const fake = fakeHost();
     const files = {
       ...fake.host.files,
-      rename: async () => {
+      remove: async () => {
         throw new Error("denied");
       },
     };
-    const error = await refusalOf(
-      withServiceLock(
-        { ...fake.host, files },
-        fake.backend,
-        "stop",
-        async () => {},
-      ),
-    );
+    await withServiceLock(
+      { ...fake.host, files },
+      fake.backend,
+      "stop",
+      async () => {},
+    ).catch(() => undefined);
 
-    expect(error.message).toBe("サービスの操作の鍵を取れませんでした。");
+    expect(fake.memory.lockLog.at(-1)).toBe(`unlock ${LOCK_DB}`);
   });
 
-  test("leaves a lock of another owner alone when it lets go", async () => {
-    const fake = fakeHost();
+  test("refuses a second lock in the same process while the first is held", async () => {
+    const fake = fakeHost({ alivePids: [4321] });
+    let inner: string | undefined;
     await withServiceLock(fake.host, fake.backend, "stop", async () => {
-      fake.memory.texts.set(LOCK, "888 install\n");
+      inner = (
+        await refusalOf(
+          withServiceLock(fake.host, fake.backend, "start", async () => {}),
+        )
+      ).message;
     });
 
-    expect(fake.memory.texts.get(LOCK)).toBe("888 install\n");
-  });
-
-  test("lets go without a failure when the lock is already gone", async () => {
-    const fake = fakeHost();
-    const run = withServiceLock(fake.host, fake.backend, "stop", async () => {
-      fake.memory.texts.delete(LOCK);
-    });
-
-    expect(await run).toBeUndefined();
-  });
-
-  test("waits once for a lock that is still empty, and reads it again", async () => {
-    const fake = fakeHost({ texts: { [LOCK]: "" }, alivePids: [777] });
-    let reads = 0;
-    const files = {
-      ...fake.host.files,
-      readText: async () => {
-        reads += 1;
-        return reads === 1 ? "" : "777 install\n";
-      },
-    };
-    const error = await refusalOf(
-      withServiceLock(
-        { ...fake.host, files },
-        fake.backend,
-        "stop",
-        async () => {},
-      ),
+    expect(inner).toBe(
+      "ほかの afkctl の操作（stop）が、サービスを変えています（pid 4321）。",
     );
-
-    expect([error.message, fake.sleeps]).toEqual([
-      "ほかの afkctl の操作（install）が、サービスを変えています（pid 777）。",
-      [100],
-    ]);
   });
 
-  test("refuses a lock that stays empty after the wait", async () => {
-    const fake = fakeHost({ texts: { [LOCK]: "" } });
-    const error = await refusalOf(
-      withServiceLock(fake.host, fake.backend, "stop", async () => {}),
-    );
+  test.each([
+    ["is not there", undefined, [777]],
+    ["cannot be read", "not a pid\n", [777]],
+    ["is of a process that is gone", "777 install\n", []],
+  ] as const)(
+    "does not name an owner when the file of the owner %s",
+    async (_name, text, alive) => {
+      const fake = fakeHost({
+        heldLocks: [LOCK_DB],
+        alivePids: alive,
+        ...(text === undefined ? {} : { texts: { [LOCK]: text } }),
+      });
+      const error = await refusalOf(
+        withServiceLock(fake.host, fake.backend, "stop", async () => {}),
+      );
 
-    expect([error.message, fake.sleeps]).toEqual([
-      "サービスの操作の鍵を読めません。",
-      [100],
-    ]);
-  });
+      expect(error.message).toBe(
+        "ほかの afkctl の操作が、サービスを変えています。",
+      );
+    },
+  );
 
   test("does not name an operation it does not know", async () => {
     const fake = fakeHost({
+      heldLocks: [LOCK_DB],
       texts: { [LOCK]: "777 something\n" },
       alivePids: [777],
     });
@@ -428,22 +343,13 @@ describe("withServiceLock", () => {
     );
   });
 
-  test("shows where the lock is and when it may be deleted", async () => {
-    const fake = fakeHost({
-      texts: { [LOCK]: "777 install\n" },
-      alivePids: [777],
-    });
+  test("asks to wait, and does not ask to delete a file", async () => {
+    const fake = fakeHost({ heldLocks: [LOCK_DB] });
     const error = await refusalOf(
       withServiceLock(fake.host, fake.backend, "stop", async () => {}),
     );
 
-    expect(error.hint).toBe(
-      [
-        "終わるのを待ってから、もう一度実行してください。",
-        `鍵のファイル: ${LOCK}`,
-        "pid が、別のプロセスに使われているだけで、ほかの afkctl の操作が動いていなければ、このファイルを消してください。",
-      ].join("\n"),
-    );
+    expect(error.hint).toBe("終わるのを待ってから、もう一度実行してください。");
   });
 });
 
@@ -469,10 +375,7 @@ describe("the definition that install writes", () => {
   });
 
   test("is not decided while another operation holds the lock", async () => {
-    const fake = fakeHost({
-      texts: { [LOCK]: "777 update\n" },
-      alivePids: [777],
-    });
+    const fake = fakeHost({ heldLocks: [LOCK_DB] });
     let resolved = 0;
     const host = {
       ...fake.host,

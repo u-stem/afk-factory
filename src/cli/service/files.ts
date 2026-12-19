@@ -1,3 +1,4 @@
+import { Database } from "bun:sqlite";
 import { constants } from "node:fs";
 import {
   access,
@@ -23,6 +24,13 @@ function isMissing(error: unknown): boolean {
     error instanceof Error &&
     "code" in error &&
     (error.code === "ENOENT" || error.code === "ENOTDIR")
+  );
+}
+
+// ほかのプロセスが鍵を持っている失敗か。
+function isBusy(error: unknown): boolean {
+  return (
+    error instanceof Error && "code" in error && error.code === "SQLITE_BUSY"
   );
 }
 
@@ -198,20 +206,26 @@ export function createFiles(options: FilesOptions = {}): ServiceFiles {
     async makeDir(path, mode) {
       await mkdir(path, { recursive: true, mode });
     },
-    async createExclusive(path, text, mode) {
+    async lockExclusive(path) {
+      // 権限を 0600 にして、なければ作る。SQLite が作ると、umask 次第の権限になる。
+      await writeFile(path, "", { mode: 0o600, flag: "a" });
+      const database = new Database(path);
       try {
-        await writeFile(path, text, { mode, flag: "wx" });
-        return true;
+        // 待たない。持ち主がいれば、すぐ SQLITE_BUSY になる。
+        database.run("PRAGMA busy_timeout = 0");
+        // 書かなくても、排他の鍵は取れる。ジャーナルは作らない(既定の rollback journal)。
+        database.run("BEGIN EXCLUSIVE");
       } catch (error) {
-        if (
-          error instanceof Error &&
-          "code" in error &&
-          error.code === "EEXIST"
-        ) {
-          return false;
-        }
+        database.close();
+        if (isBusy(error)) return undefined;
         throw error;
       }
+      return {
+        release: async () => {
+          // 閉じれば、取り消されて、鍵が外れる。
+          database.close();
+        },
+      };
     },
     async remove(path) {
       await rm(path, { force: true });

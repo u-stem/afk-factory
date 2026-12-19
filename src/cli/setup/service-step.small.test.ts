@@ -263,13 +263,14 @@ describe("checkService when the service is not installed", () => {
 
 describe("checkService and the lock of the service operations", () => {
   const LOCK = `${HOME}/Library/Logs/afk-factory/service.lock`;
+  const LOCK_DB = `${HOME}/Library/Logs/afk-factory/service.lock.db`;
 
   test("takes the lock once when it installs", async () => {
     const run = await step();
 
     expect(
-      run.memory.lockLog.filter((entry) => entry.startsWith("create")),
-    ).toEqual([`create ${LOCK} 4321 install`]);
+      run.memory.lockLog.filter((entry) => entry.startsWith("lock ")),
+    ).toEqual([`lock ${LOCK_DB}`]);
   });
 
   test("lets go of the lock after it installs", async () => {
@@ -299,12 +300,12 @@ describe("checkService and the lock of the service operations", () => {
     const written = installedPlist({ LANG: "C" });
     const files = {
       ...fake.host.files,
-      createExclusive: async (path: string, text: string, mode: number) => {
+      lockExclusive: async (path: string) => {
         // 「入っていない」と見た後、鍵を取る前に、ほかの操作が入れた。
         fake.memory.texts.set(UNIT, written);
         fake.launchd.state.loaded = true;
         fake.launchd.state.running = true;
-        return await fake.host.files.createExclusive(path, text, mode);
+        return await fake.host.files.lockExclusive(path);
       },
     };
     const host = { ...fake.host, files };
@@ -329,11 +330,11 @@ describe("checkService and the lock of the service operations", () => {
     const collected = collect();
     const files = {
       ...fake.host.files,
-      createExclusive: async (path: string, text: string, mode: number) => {
+      lockExclusive: async (path: string) => {
         fake.memory.texts.set(UNIT, installedPlist());
         fake.launchd.state.loaded = true;
         fake.launchd.state.running = true;
-        return await fake.host.files.createExclusive(path, text, mode);
+        return await fake.host.files.lockExclusive(path);
       },
     };
     await checkService(
@@ -350,9 +351,9 @@ describe("checkService and the lock of the service operations", () => {
     const collected = collect();
     const files = {
       ...fake.host.files,
-      createExclusive: async (path: string, text: string, mode: number) => {
+      lockExclusive: async (path: string) => {
         fake.memory.texts.set(UNIT, "not a plist");
-        return await fake.host.files.createExclusive(path, text, mode);
+        return await fake.host.files.lockExclusive(path);
       },
     };
     await checkService(
@@ -368,6 +369,7 @@ describe("checkService and the lock of the service operations", () => {
 
   test("turns a lock held by another operation into something to do", async () => {
     const run = await step({
+      heldLocks: [LOCK_DB],
       texts: { [LOCK]: "777 update\n" },
       alivePids: [777],
     });
@@ -380,6 +382,7 @@ describe("checkService and the lock of the service operations", () => {
 
   test("does not install while another operation holds the lock", async () => {
     const run = await step({
+      heldLocks: [LOCK_DB],
       texts: { [LOCK]: "777 update\n" },
       alivePids: [777],
     });

@@ -1,16 +1,14 @@
 import { dirname, join } from "node:path";
 
 import { failure } from "@/cli/errors";
-import { toOneLine } from "@/cli/lib/text";
 import type { ServiceBackend } from "@/cli/service/backend";
 import type { ServiceHost } from "@/cli/service/host";
 import { makeLogDir } from "@/cli/service/log-dir";
 
 // サービスの操作の鍵のファイルの名前。サービスのログのフォルダに置く。
-const LOCK_NAME = "service.lock";
-
-// 作った直後の鍵は、中身がまだ空のことがある。書き終えるのを待つ時間(ミリ秒)。
-const EMPTY_LOCK_WAIT_MS = 100;
+// 鍵そのもの(OS が持ち主の終了で外す)と、持ち主を伝えるだけのファイルは、別のファイルである。
+const LOCK_NAME = "service.lock.db";
+const OWNER_NAME = "service.lock";
 
 /** サービスを変える操作の名前。鍵に書く。 */
 const SERVICE_OPERATIONS = [
@@ -48,9 +46,9 @@ function operationText(owner: Owner): string {
  * サービスを変える操作(`install`、`uninstall`、`start`、`stop`、`restart`、`update`)は、すべて同じ鍵を使う。
  * 同時に、2つの操作が進まないようにするためである。
  *
- * 鍵は、ログのフォルダのファイルで、持ち主の pid と操作の名前を書く。ファイルは、なければ作る形で作る(確かめと作成を分けない)。
- * すでにあるときは、pid のプロセスが生きていれば、断る。いなければ、前の操作が途中で終えた残りなので、消して、取り直す。
- * pid を読めない鍵は、書いている途中かもしれないので、断る。
+ * 鍵は、OS の排他の鍵である。持ち主のプロセスが、どう終わっても、OS が外す。残りの鍵は、できない。
+ * 持ち主の pid と操作の名前は、別のファイルに書く。断る文に入れるだけで、鍵の判断には使わない。
+ * 書いた持ち主が、もういないとき、読めないときは、名前と pid を省いて断る。
  * 操作が投げても、鍵は手放す。
  *
  * @param host 環境。
@@ -66,113 +64,33 @@ export async function withServiceLock<T>(
   operation: ServiceOperation,
   action: () => Promise<T>,
 ): Promise<T> {
-  const release = await takeLock(host, backend, operation);
+  await makeLogDir(host, backend);
+  const folder = dirname(backend.logPath);
+  const ownerPath = join(folder, OWNER_NAME);
+  const lock = await host.files.lockExclusive(join(folder, LOCK_NAME));
+  if (lock === undefined) throw await refusal(host, ownerPath);
   try {
+    await host.files.writeText(ownerPath, `${host.pid} ${operation}\n`, 0o600);
     return await action();
   } finally {
-    await release();
-  }
-}
-
-// 鍵を読む。作った直後で、まだ中身が書かれていないときは、少し待って、もう一度読む。
-async function readLock(
-  host: ServiceHost,
-  path: string,
-): Promise<string | undefined> {
-  const text = await host.files.readText(path);
-  if (text === undefined || text.trim() !== "") return text;
-  await host.sleep(EMPTY_LOCK_WAIT_MS);
-  return await host.files.readText(path);
-}
-
-// 鍵を手放す。持ち主が自分のときだけ消す。ほかの持ち主の鍵は、残す。
-async function releaseLock(host: ServiceHost, path: string): Promise<void> {
-  const text = await host.files.readText(path);
-  if (text !== undefined && parseOwner(text)?.pid === host.pid) {
-    await host.files.remove(path);
-  }
-}
-
-/**
- * 持ち主のいない鍵を、取り除く。
- *
- * 消す前に、自分だけの名前へ移す。直接消すと、2つの操作が同時に残りの鍵を見つけたとき、
- * 片方が取り直した新しい鍵を、もう片方が消してしまうためである。
- * 移したものが、見立てた持ち主の鍵でなければ、ほかの操作の新しい鍵を移したので、元に戻す。
- *
- * @returns 取り除けたか。取り除けなかったときは、取り直しても、鍵は取れない。
- */
-async function removeStale(
-  host: ServiceHost,
-  path: string,
-  owner: Owner,
-): Promise<boolean> {
-  const moved = `${path}.${host.pid}.stale`;
-  try {
-    await host.files.rename(path, moved);
-  } catch {
-    // 先に、ほかの操作が取り除いた。取り直しで、様子を見る。
-    return true;
-  }
-  const text = await host.files.readText(moved);
-  if (text === undefined || parseOwner(text)?.pid === owner.pid) {
-    await host.files.remove(moved);
-    return true;
-  }
-  await host.files.createExclusive(path, text, 0o600);
-  await host.files.remove(moved);
-  return false;
-}
-
-// 鍵を取る。鍵を手放す関数を返す。
-async function takeLock(
-  host: ServiceHost,
-  backend: ServiceBackend,
-  operation: ServiceOperation,
-): Promise<() => Promise<void>> {
-  await makeLogDir(host, backend);
-  const path = join(dirname(backend.logPath), LOCK_NAME);
-  for (let attempt = 0; attempt < 2; attempt += 1) {
-    if (
-      await host.files.createExclusive(
-        path,
-        `${host.pid} ${operation}\n`,
-        0o600,
-      )
-    ) {
-      return () => releaseLock(host, path);
+    try {
+      // 鍵を手放す前に消す。手放した後に消すと、次の持ち主が書いたものを消しうる。
+      await host.files.remove(ownerPath);
+    } finally {
+      await lock.release();
     }
-    const text = await readLock(host, path);
-    // 読む前に、持ち主が鍵を手放した。取り直す。
-    if (text === undefined) continue;
-    const owner = parseOwner(text);
-    if (owner === undefined) {
-      throw failure(
-        "サービスの操作の鍵を読めません。",
-        [
-          `鍵のファイル: ${toOneLine(path)}`,
-          "ほかの afkctl の操作が動いていなければ、このファイルを消してください。",
-        ].join("\n"),
-      );
-    }
-    if (await host.isProcessAlive(owner.pid)) {
-      throw failure(
-        `ほかの afkctl の操作${operationText(owner)}が、サービスを変えています（pid ${owner.pid}）。`,
-        [
-          "終わるのを待ってから、もう一度実行してください。",
-          `鍵のファイル: ${toOneLine(path)}`,
-          "pid が、別のプロセスに使われているだけで、ほかの afkctl の操作が動いていなければ、このファイルを消してください。",
-        ].join("\n"),
-      );
-    }
-    if (!(await removeStale(host, path, owner))) break;
   }
-  throw failure(
-    "サービスの操作の鍵を取れませんでした。",
-    [
-      "ほかの afkctl の操作が、同時に始まったかもしれません。少し待って、もう一度実行してください。",
-      `鍵のファイル: ${toOneLine(path)}`,
-      "動いている操作がなければ、このファイルを消してください。",
-    ].join("\n"),
+}
+
+// 鍵を持つ操作を伝える断り。持ち主のファイルが読めて、そのプロセスが生きていれば、名前と pid を添える。
+async function refusal(host: ServiceHost, ownerPath: string) {
+  const text = await host.files.readText(ownerPath);
+  const owner = text === undefined ? undefined : parseOwner(text);
+  const known = owner !== undefined && (await host.isProcessAlive(owner.pid));
+  return failure(
+    known
+      ? `ほかの afkctl の操作${operationText(owner)}が、サービスを変えています（pid ${owner.pid}）。`
+      : "ほかの afkctl の操作が、サービスを変えています。",
+    "終わるのを待ってから、もう一度実行してください。",
   );
 }
