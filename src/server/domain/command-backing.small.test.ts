@@ -110,6 +110,16 @@ describe("unbackedParts", () => {
     ["a command that runs in the background", "bun dev", "bun dev &"],
     ["a command in a shell", "bun test", 'bash -c "cd web && bun test"'],
     ["a command in a shell with a login", "bun test", "sh -lc 'bun test'"],
+    [
+      "a command in a shell with a variable",
+      "bun test",
+      "FOO=1 bash -c 'bun test'",
+    ],
+    [
+      "a command in a shell that has a flag before",
+      "bun test",
+      "bash -e -c 'bun test'",
+    ],
     ["a command in a subshell", "bun test", "(cd web; bun test)"],
     [
       "a command in a loop over quoted commands",
@@ -196,6 +206,14 @@ describe("unbackedParts", () => {
           "bun audit",
         ),
       ).toBe(false);
+    });
+
+    test("reads a shell without -c as an ordinary command", () => {
+      expect(backed("bash run.sh", "bash run.sh")).toBe(true);
+    });
+
+    test("does not read the script of a shell without -c as a command", () => {
+      expect(backed("bash bun-test.sh", "bun test")).toBe(false);
     });
 
     test("backs a command that stands in the body of a loop without a list", () => {
