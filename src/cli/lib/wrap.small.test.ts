@@ -162,6 +162,42 @@ describe("wrapText that keeps punctuation off the edge of a line", () => {
     expect(wrapText("あい。", 2, avoid)).toEqual(["あ", "い", "。"]);
   });
 
+  test.each([
+    [".", "あいう.えお"],
+    [",", "あいう,えお"],
+    [")", "あいう)えお"],
+    ["]", "あいう]えお"],
+    ["?", "あいう?えお"],
+    ["!", "あいう!えお"],
+    [":", "あいう:えお"],
+    [";", "あいう;えお"],
+    ["a full-width colon", "あいう：えお"],
+    ["a full-width semicolon", "あいう；えお"],
+    ["an ellipsis", "あいう…えお"],
+  ])("sends the character before %s to the next line", (_case, text) => {
+    expect(wrapText(text, 6, avoid)[1]).toMatch(/^う./u);
+  });
+
+  test("does not take a dot inside a word for a mark", () => {
+    expect(wrapText("あい ab.cd", 6, avoid)).toEqual(["あい", "ab.cd"]);
+  });
+
+  test("keeps a long run of closing marks from making lines of one character", () => {
+    const lines = wrapText(`あ${"。".repeat(30)}`, 10, avoid);
+
+    expect(
+      lines.slice(0, -1).every((line) => Array.from(line).length > 1),
+    ).toBe(true);
+  });
+
+  test("breaks a run of closing marks as plain text when it reaches the start of the line", () => {
+    expect(wrapText(`あ${"。".repeat(7)}`, 6, avoid)).toEqual([
+      "あ。。",
+      "。。。",
+      "。。",
+    ]);
+  });
+
   test("does not push the only character of a line", () => {
     expect(wrapText("あ。", 2, avoid)).toEqual(["あ", "。"]);
   });
@@ -203,6 +239,26 @@ describe("wrapKeepingWords", () => {
       "a",
       "acme/afk-factory",
       "b",
+    ]);
+  });
+
+  test("breaks a list joined with dots at the dots", () => {
+    expect(
+      wrapKeepingWords("PR · 12月18日 8:04 · 5分 · $1.48 · PR #352", 24),
+    ).toEqual(["PR · 12月18日 8:04 · 5分", "$1.48 · PR #352"]);
+  });
+
+  test("does not break inside an entry of a list", () => {
+    expect(
+      wrapKeepingWords("変更1ファイル（+8 −0） · 危険度: 高（保護パス）", 30),
+    ).toEqual(["変更1ファイル（+8 −0）", "危険度: 高（保護パス）"]);
+  });
+
+  test("breaks an entry that is wider than the line between its words", () => {
+    expect(wrapKeepingWords("a · bbbb cccc dddd · e", 9)).toEqual([
+      "a",
+      "bbbb cccc",
+      "dddd · e",
     ]);
   });
 });

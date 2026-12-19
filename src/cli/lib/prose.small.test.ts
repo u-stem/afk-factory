@@ -166,6 +166,134 @@ describe("proseLines that reads Markdown", () => {
   });
 });
 
+describe("proseLines that tells bold from a double star in a path or a formula", () => {
+  test.each([
+    ["a glob path", "protect src/**/*.ts and test/**/*.ts"],
+    ["a power", "x**2 + y**2"],
+    ["a letter after the closing marks", "**a**b"],
+    ["a digit before the opening marks", "2**a** x"],
+    ["a backslash before the opening marks", "\\**a** x"],
+  ])("leaves %s as written", (_case, text) => {
+    expect(proseLines(text, marked(60))).toEqual([text]);
+  });
+
+  test("makes bold the text that Japanese letters are next to", () => {
+    expect(proseLines("これは**大事**です", marked(60))).toEqual([
+      "これは<大事>です",
+    ]);
+  });
+
+  test("looks for the closing marks outside code", () => {
+    expect(proseLines("**Use `**` for bold** now", marked(60))).toEqual([
+      "<Use `**` for bold> now",
+    ]);
+  });
+
+  test("leaves the marks in a link destination as written", () => {
+    expect(proseLines("[a](https://e.com/**x**) **b**", marked(60))).toEqual([
+      "[a](https://e.com/**x**) <b>",
+    ]);
+  });
+
+  test("leaves the marks in a URL as written", () => {
+    expect(proseLines("see https://e.com/a**b** **c**", marked(60))).toEqual([
+      "see https://e.com/a**b** <c>",
+    ]);
+  });
+
+  test("leaves the marks as written when the first closing marks cannot close", () => {
+    expect(proseLines("**a x**2 b**", marked(60))).toEqual(["**a x**2 b**"]);
+  });
+
+  test("ends the URL at the end of the line", () => {
+    expect(proseLines("**a** https://e.com/x**", marked(60))).toEqual([
+      "<a> https://e.com/x**",
+    ]);
+  });
+
+  test("leaves a link destination that does not close as written", () => {
+    expect(proseLines("[a](b **c**", marked(60))).toEqual(["[a](b <c>"]);
+  });
+
+  test("makes bold the text after a double star that cannot open", () => {
+    expect(proseLines("x**2 **b**", marked(60))).toEqual(["x**2 <b>"]);
+  });
+});
+
+describe("proseLines for the end of a code fence", () => {
+  test("is not ended by a shorter fence", () => {
+    expect(proseLines("````\n```\n**a**\n````\n**b**", marked(40))).toEqual([
+      "````",
+      "```",
+      "**a**",
+      "````",
+      "<b>",
+    ]);
+  });
+
+  test("is not ended by a fence of another character", () => {
+    expect(proseLines("~~~\n```\n**a**\n~~~", marked(40))).toEqual([
+      "~~~",
+      "```",
+      "**a**",
+      "~~~",
+    ]);
+  });
+
+  test("is not ended by a line with text after the marks", () => {
+    expect(proseLines("```\n``` x\n**a**\n```", marked(40))).toEqual([
+      "```",
+      "``` x",
+      "**a**",
+      "```",
+    ]);
+  });
+
+  test("is ended by a longer fence", () => {
+    expect(proseLines("```\n**a**\n`````\n**b**", marked(40))).toEqual([
+      "```",
+      "**a**",
+      "`````",
+      "<b>",
+    ]);
+  });
+
+  test("does not start at a backtick fence that has a backtick in its info", () => {
+    expect(proseLines("```inline``` **b**", marked(40))).toEqual([
+      "```inline``` <b>",
+    ]);
+  });
+
+  test("starts at a tilde fence that has a backtick in its info", () => {
+    expect(proseLines("~~~a`b\n**c**", marked(40))).toEqual([
+      "~~~a`b",
+      "**c**",
+    ]);
+  });
+
+  test("starts inside a list item", () => {
+    expect(proseLines("- ```\n  **a**\n  ```\n**b**", marked(40))).toEqual([
+      "- ```",
+      "  **a**",
+      "  ```",
+      "<b>",
+    ]);
+  });
+
+  test("starts inside a numbered item inside a quote", () => {
+    expect(proseLines("> 1. ```\n> **a**\n> ```\n**b**", marked(40))).toEqual([
+      "> 1. ```",
+      "> **a**",
+      "> ```",
+      "<b>",
+    ]);
+  });
+
+  test("does not start at two marks", () => {
+    expect(proseLines("``\n**a**", marked(40))).toEqual(["``", "<a>"]);
+  });
+});
+
 describe("proseLines for a code fence", () => {
   test("keeps the text inside a fence as written", () => {
     expect(proseLines("```\n## a **b**\n```", marked(40))).toEqual([

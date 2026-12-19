@@ -3564,6 +3564,27 @@ describe("renderDetail on a terminal", () => {
     expect(runRowsOf(lines).length).toBeGreaterThan(1);
   });
 
+  test("breaks the details of a run at the dots, and never inside an entry", () => {
+    const lines = show(
+      detail(),
+      [
+        run({
+          result: "succeeded",
+          prNumber: 12,
+          claudeCodeVersions: ["2.1.352"],
+        }),
+      ],
+      [],
+      { ...TTY, width: 44 },
+    );
+
+    expect(runRowsOf(lines)).toEqual([
+      "  ✓ 1回目  成功  実装 · 12月4日 9:10 · 30分",
+      "                 $1.23 · PR #12",
+      "                 Claude Code 2.1.352",
+    ]);
+  });
+
   test("does not cut the note of a run", () => {
     const failed = run({ result: "failed", failureKind: "checks_failed" });
 

@@ -20,6 +20,21 @@ const CLOSERS: ReadonlySet<string> = new Set([
   "》",
   "！",
   "？",
+  "：",
+  "；",
+  "…",
+]);
+
+// 日本語の字や句読点の直後に続く、半角の閉じる印。「あ.」や「（あ）,」の `.` と `,` は、行の頭に置かない。
+const ASCII_CLOSERS: ReadonlySet<string> = new Set([
+  ".",
+  ",",
+  ")",
+  "]",
+  "?",
+  "!",
+  ":",
+  ";",
 ]);
 
 // 行の終わりに置かない文字。折る位置が、この文字の後に来たら、次の行へ送る。
@@ -83,7 +98,12 @@ function tokenize(text: string, options: WidthOptions | undefined): Token[] {
       continue;
     }
     const last = tokens.at(-1);
-    if (width < 2 && last?.kind === "atom" && last.atom.word) {
+    // 全角の字のすぐ後ろに続く半角の閉じる印は、語に含めず、単位にする。
+    const afterWide = last?.kind === "atom" && !last.atom.word;
+    const closer =
+      (width >= 2 || afterWide) &&
+      (CLOSERS.has(segment) || (width < 2 && ASCII_CLOSERS.has(segment)));
+    if (width < 2 && !closer && last?.kind === "atom" && last.atom.word) {
       tokens[tokens.length - 1] = {
         kind: "atom",
         atom: {
@@ -100,9 +120,9 @@ function tokenize(text: string, options: WidthOptions | undefined): Token[] {
         start,
         end,
         width,
-        word: width < 2,
-        closer: CLOSERS.has(segment),
-        opener: OPENERS.has(segment),
+        word: width < 2 && !closer,
+        closer,
+        opener: width >= 2 && OPENERS.has(segment),
       },
     });
   }
@@ -226,7 +246,14 @@ export function wrapRanges(
     // 収まらない。行を閉じて、次の行に置く。連れて送る単位があれば、先に次の行へ置く。
     const before = [...line];
     let carried = takeCarried(atom);
-    if (widthOf(carried) - (carried[0]?.gap ?? 0) + gap + atom.width > width) {
+    // 連れて送る単位が、閉じる印だけの連なりのときと、行の半分を超えるときと、次の行に収まらないときは、送らない。
+    // 送ると、1字だけの短い行や、収まらない行ができるためである。そのときは、閉じる印を、行の頭に置く。
+    const carriedWidth = widthOf(carried) - (carried[0]?.gap ?? 0);
+    if (
+      carried[0]?.atom.closer === true ||
+      carriedWidth * 2 > width ||
+      carriedWidth + gap + atom.width > width
+    ) {
       line = before;
       carried = [];
     }
@@ -283,18 +310,40 @@ export function longestWord(text: string, options?: WidthOptions): number {
   );
 }
 
+// 並べた項目の区切り。`a · b · c` のように、点でつないだ文は、この区切りで折る。
+const LIST_SEPARATOR = " · ";
+
 /**
  * 1行の文字列を、語を切らずに折る。語が幅より長ければ、その行は幅を超える。
  *
  * パス、URL、ID、リポジトリ名を、利用者がそのままコピーできるようにするための折り方である。
  * 句読点と括弧は、行の端に置かない。
+ * `a · b · c` のように点でつないだ文は、区切りで折り、項目の途中では折らない。
+ * 折った行の終わりの区切りは、省く。1つの項目だけで幅を超えるときは、その項目を語の間で折る。
  *
  * @param text 折る文字列。1行であること。
  * @param width 1行の桁数。
  * @returns 折った行。
  */
 export function wrapKeepingWords(text: string, width: number): string[] {
-  return wrapText(text, Math.max(width, longestWord(text)), {
-    avoidEdgePunctuation: true,
-  });
+  const wrap = (part: string) =>
+    wrapText(part, Math.max(width, longestWord(part)), {
+      avoidEdgePunctuation: true,
+    });
+  if (!text.includes(LIST_SEPARATOR)) return wrap(text);
+  const lines: string[] = [];
+  let current = "";
+  for (const entry of text.split(LIST_SEPARATOR)) {
+    const joined = `${current}${LIST_SEPARATOR}${entry}`;
+    if (current !== "" && displayWidth(joined) <= width) {
+      current = joined;
+      continue;
+    }
+    for (const piece of wrap(entry)) {
+      if (current !== "") lines.push(current);
+      current = piece;
+    }
+  }
+  lines.push(current);
+  return lines;
 }

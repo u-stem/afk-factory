@@ -13,9 +13,6 @@ const QUOTE_MARK = /^[ \t]*>/u;
 // 行の頭の、箇条書きの印(`-`、`*`、`+`、`1.`、`1)`)。
 const BULLET = /^(?:[-*+]|\d{1,9}[.)])[ \t]+/u;
 
-// コードの囲みの、始まりと終わりの行。
-const FENCE = /^[ \t]*(?:>[ \t]*)*(?:```|~~~)/u;
-
 // 見出しの行。`#` の後ろに、空白と文字が続くものだけを見出しとする。
 const HEADING = /^#{1,6}[ \t]+(?=\S)/u;
 
@@ -44,25 +41,72 @@ type Parsed = {
   readonly bold: readonly LineRange[];
 };
 
-// `**文**` を太字の範囲にして、`**` を外す。コードの `` ` `` の中は、書かれたまま残す。
-// 終わらない `**` と、空白で始まるか終わる `**` は、書かれたまま残す。
+// `**` の外側に英数字などが続くときは、太字の印ではない。パス(`src/**/*.ts`)や式(`x**2`)の一部と読む。
+// ASCII の英数字と、`/`、`.`、`*`、`_`、`\` である。日本語の文字は、太字の印の外側に続いてよい。
+const NOT_A_MARK_NEIGHBOR = /[A-Za-z0-9/.*_\\]/u;
+
+// 書かれたまま残す塊の終わりを返す。`text` の `index` が、塊の始まりでなければ undefined。
+// 塊は、コードの `` ` `` の中、リンクの宛先(`](…)`)、URL である。
+function literalEnd(text: string, index: number): number | undefined {
+  if (text[index] === "`") {
+    const close = text.indexOf("`", index + 1);
+    return close === -1 ? undefined : close + 1;
+  }
+  if (text.startsWith("](", index)) {
+    const close = text.indexOf(")", index + 2);
+    return close === -1 ? undefined : close + 1;
+  }
+  if (/^https?:\/\//u.test(text.slice(index, index + 8))) {
+    const space = text.slice(index).search(/\s/u);
+    return space === -1 ? text.length : index + space;
+  }
+  return undefined;
+}
+
+// 太字の終わりの `**` の位置を返す。始まりの `**` の次の位置(`from`)から探す。
+// 塊(`literalEnd`)の中は飛ばす。最初に見つけた `**` が終わりにできなければ、太字ではないと決めて undefined にする。
+function boldEnd(text: string, from: number): number | undefined {
+  let index = from;
+  while (index < text.length) {
+    const skipped = literalEnd(text, index);
+    if (skipped !== undefined) {
+      index = skipped;
+    } else if (text.startsWith("**", index)) {
+      const before = text.charAt(index - 1);
+      const after = text.charAt(index + 2);
+      const closes =
+        index > from && !/\s/u.test(before) && !NOT_A_MARK_NEIGHBOR.test(after);
+      return closes ? index : undefined;
+    } else {
+      index += 1;
+    }
+  }
+  return undefined;
+}
+
+// `**文**` を太字の範囲にして、`**` を外す。
+// コードの `` ` `` の中と、リンクの宛先と、URL は、書かれたまま残す。
+// 迷うときは、書かれたまま残す。終わらない `**`、空白で始まるか終わる `**`、
+// 英数字などに続く `**`(`src/**/*.ts`、`x**2`)は、太字の印にしない。
 function parseBold(text: string): Parsed {
   let plain = "";
   const bold: LineRange[] = [];
   let index = 0;
   while (index < text.length) {
-    if (text[index] === "`") {
-      const close = text.indexOf("`", index + 1);
-      if (close !== -1) {
-        plain += text.slice(index, close + 1);
-        index = close + 1;
-        continue;
-      }
+    const skipped = literalEnd(text, index);
+    if (skipped !== undefined) {
+      plain += text.slice(index, skipped);
+      index = skipped;
+      continue;
     }
-    if (text.startsWith("**", index)) {
-      const close = text.indexOf("**", index + 2);
-      const inner = close === -1 ? "" : text.slice(index + 2, close);
-      if (inner !== "" && inner.trim() === inner) {
+    if (
+      text.startsWith("**", index) &&
+      !NOT_A_MARK_NEIGHBOR.test(text.charAt(index - 1)) &&
+      !/[\s*]/u.test(text.charAt(index + 2))
+    ) {
+      const close = boldEnd(text, index + 2);
+      if (close !== undefined) {
+        const inner = text.slice(index + 2, close);
         bold.push([plain.length, plain.length + inner.length]);
         plain += inner;
         index = close + 2;
@@ -171,13 +215,43 @@ function codeLines(line: string, options: ProseOptions): string[] {
   return lines.map((text) => `${lead}${text}`);
 }
 
+// コードの囲みの、印の文字と長さ。
+type Fence = { readonly char: string; readonly length: number };
+
+// 行から、引用の印と箇条書きの印を除いた、残り。囲みは、引用と箇条書きの中にも書ける。
+function afterPrefix(line: string): string {
+  const { quote, marker } = splitPrefix(line);
+  return line.slice(quote.length + (marker?.length ?? 0)).trimStart();
+}
+
+// コードの囲みを始める行か。印は、`` ` `` か `~` の3つ以上である。
+// `` ` `` の囲みは、後ろの文に `` ` `` を含まないときだけ、囲みである(` ```inline``` text` は、コードの `` ` `` である)。
+function openingFence(line: string): Fence | undefined {
+  const text = afterPrefix(line);
+  const char = text.charAt(0);
+  if (char !== "`" && char !== "~") return undefined;
+  const length =
+    text.length - text.replace(char === "`" ? /^`+/u : /^~+/u, "").length;
+  if (length < 3) return undefined;
+  if (char === "`" && text.slice(length).includes("`")) return undefined;
+  return { char, length };
+}
+
+// 囲みを終える行か。同じ文字を、始まりと同じかそれより長く並べただけの行である。
+function closesFence(line: string, fence: Fence): boolean {
+  const text = afterPrefix(line).trimEnd();
+  return text.length >= fence.length && text === fence.char.repeat(text.length);
+}
+
 /**
  * 書いた人の文(複数行の Markdown)を、幅に収まる行にする。
  *
  * 折った行は、箇条書きなら文字の始まりに、引用なら `> ` を付けて、番号付きなら番号の後ろに、揃える。
  * `bold` があれば、見出しの `#` を外して太字にし、`**文**` の `**` を外して太字にする。
  * それ以外の Markdown(リンク、コードの `` ` ``、表、画像)は、書かれたまま出す。
- * コードの囲み(```)の中は、字を変えず、折っても字下げを保つ。閉じない囲みは、最後までコードとして扱う。
+ * 英数字などに続く `**`(パスの `a/**` や、式の `x**2`)は、太字の印にしない。コードと、リンクの宛先と、URL の中の `**` も、同じである。
+ * コードの囲み(```と~~~)の中は、字を変えず、折っても字下げを保つ。閉じない囲みは、最後までコードとして扱う。
+ * 囲みは、始まりの文字と長さを覚え、同じ文字を同じ長さ以上に並べただけの行で終わる。引用と箇条書きの中の囲みも、囲みである。
  * 行は、増やしたり減らしたりしない。折るときの空白と、行の終わりの空白だけを除く。
  *
  * @param text 洗った後の文。前後の空白は、呼び出し側が除く。
@@ -185,14 +259,15 @@ function codeLines(line: string, options: ProseOptions): string[] {
  * @returns 折った行。空の行は、空の文字列で残す。
  */
 export function proseLines(text: string, options: ProseOptions): string[] {
-  let inFence = false;
+  let fence: Fence | undefined;
   return text.split("\n").flatMap((raw) => {
     const line = expandTabs(raw.trimEnd(), options.startColumn, WIDE);
-    if (FENCE.test(line)) {
-      inFence = !inFence;
+    if (fence !== undefined) {
+      if (closesFence(line, fence)) fence = undefined;
       return codeLines(line, options);
     }
-    if (inFence) return codeLines(line, options);
+    fence = openingFence(line);
+    if (fence !== undefined) return codeLines(line, options);
     if (line === "") return [""];
     return textLines(line, options);
   });
