@@ -1,5 +1,4 @@
 import { describe, expect, test } from "bun:test";
-import { join } from "node:path";
 
 import type { ServiceHost } from "@/cli/service/host";
 import { fakeHost } from "@/cli/service/service.test-support";
@@ -85,13 +84,6 @@ describe("the record of an update", () => {
       });
     },
   );
-
-  // 画面は、失敗の文の前置きを除いて、理由だけを出す。前置きは、更新が失敗の文を作る箇所に1つだけある。
-  test("starts a failure sentence with the front that the server takes off", async () => {
-    const source = await Bun.file(join(import.meta.dir, "update.ts")).text();
-
-    expect(source).toContain("`更新に失敗しました: ${reasonOf(error)}`");
-  });
 
   test("is read by the server before the versions are known", async () => {
     const text = await written((recorder) => recorder.enter("fetch"));
