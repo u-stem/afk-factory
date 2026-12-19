@@ -193,6 +193,7 @@ function build(settings: { autoRun: boolean }) {
       keepOnly: () => undefined,
     },
     hold: { active: () => false },
+    update: { reserveAutomatic: () => false },
     patternJudging: { isJudging: () => false },
     findingHolds: { labelOf: () => "present" },
     state: { record: () => undefined },

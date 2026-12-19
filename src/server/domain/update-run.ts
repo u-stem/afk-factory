@@ -108,6 +108,18 @@ export const RESERVATION_HOLD_SECONDS = 30;
 /** 更新を始めてから、記録が現れるのを待つ上限(ミリ秒)。更新の job は、始まってすぐ、最初の記録を書く。 */
 export const UPDATE_RECORD_WAIT_MS = 60 * 1000;
 
+/**
+ * 自動の予約が、動いている処理の終わりを待つ上限(ミリ秒)。
+ * 過ぎたら諦めて、新しい作業の開始を解く。終わらない処理のために、作業が始まらなくなるのを防ぐ。
+ */
+export const AUTO_WAIT_MS = 5 * 60 * 1000;
+
+/** 自動で始めた更新が、何も変えずに断られた後、同じ版をもう一度試すまでの間(ミリ秒)。 */
+export const AUTO_REFUSED_RETRY_MS = 10 * 60 * 1000;
+
+/** 自動で始めた更新が断られた後に、同じ版をもう一度試す回数の上限。サーバーを起こし直すまで数える。 */
+export const AUTO_REFUSED_RETRY_LIMIT = 2;
+
 /** 記録が更新されないまま、更新が途中で消えたとみなすまでの長さ(ミリ秒)。 */
 export const UPDATE_STALL_MS = 10 * 60 * 1000;
 

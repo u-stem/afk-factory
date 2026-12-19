@@ -236,6 +236,7 @@ import { createSqliteRunRepository } from "@/server/infrastructure/db/sqlite-run
 import { createSqliteRunRequirementsRepository } from "@/server/infrastructure/db/sqlite-run-requirements-repository";
 import { createSqliteRunSessionRepository } from "@/server/infrastructure/db/sqlite-run-session-repository";
 import { createSqliteSettingChangeRepository } from "@/server/infrastructure/db/sqlite-setting-change-repository";
+import { createSqliteUpdateStarts } from "@/server/infrastructure/db/sqlite-update-starts";
 import { createSqliteWorkItemRepository } from "@/server/infrastructure/db/sqlite-work-item-repository";
 import { DESIGN_FORMAT } from "@/server/infrastructure/design-format";
 import {
@@ -907,6 +908,9 @@ const updateRun = createUpdateRun({
           log: console.error,
         }),
   hold: factoryHold,
+  autoUpdate: () => settingsRepository.get().autoUpdate,
+  starts: createSqliteUpdateStarts(db),
+  onError: errorLogger("Error in the memory of the update:"),
   busy: createFactoryActivity({
     runs: runRepository,
     workItems: repository,
@@ -1173,6 +1177,7 @@ const routeWorkItemPatterns = createRouteWorkItemPatterns({
   onSettled: startSoon,
 });
 const startNextWorkItem = createStartNextWorkItem({
+  update: updateRun,
   patternJudging: routeWorkItemPatterns,
   settings: settingsRepository,
   findingHolds: findingFixHolds,
