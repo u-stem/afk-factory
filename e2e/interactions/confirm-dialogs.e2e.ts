@@ -33,6 +33,12 @@ test("the dialog to close a pull request starts on Cancel and Escape returns to 
     dialog.getByRole("button", { name: "閉じて中止する" }),
   ).toBeDisabled();
 
+  // 理由は、フォーカスして Space で選べる。この選びは、サーバーに送らない。
+  const reason = dialog.getByRole("radio").first();
+  await reason.focus();
+  await page.keyboard.press("Space");
+  await expect(reason).toBeChecked();
+
   await page.keyboard.press("Escape");
   await expect(dialog).toBeHidden();
   await expect(cancelItem).toBeFocused();
