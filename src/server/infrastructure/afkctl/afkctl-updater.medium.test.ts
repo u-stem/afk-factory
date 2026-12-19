@@ -210,4 +210,42 @@ describe("createAfkctlUpdater", () => {
 
     expect(active).toBe(0);
   });
+
+  test("records the same failure once, however often the check fails", async () => {
+    const { afkctl, folder } = await fake(`echo 'no network' >&2; exit 1`);
+    const { updater, logs } = updaterOf(afkctl, folder);
+    await updater.check();
+    await updater.check();
+    await updater.check();
+
+    expect(logs).toEqual(["The release check exited with 1: no network"]);
+  });
+
+  test("records a failure again when the reason changes", async () => {
+    const { afkctl, folder } = await fake(
+      `if [ -f "${"$"}(dirname "${"$"}0")/second" ]; then echo 'bad login' >&2; else touch "${"$"}(dirname "${"$"}0")/second"; echo 'no network' >&2; fi; exit 1`,
+    );
+    const { updater, logs } = updaterOf(afkctl, folder);
+    await updater.check();
+    await updater.check();
+
+    expect(logs).toEqual([
+      "The release check exited with 1: no network",
+      "The release check exited with 1: bad login",
+    ]);
+  });
+
+  test("records once that the check works again, and then records a new failure", async () => {
+    const { afkctl, folder } = await fake(
+      `n=$(cat "$(dirname "$0")/n" 2>/dev/null || echo 0); echo $((n + 1)) > "$(dirname "$0")/n"; case $n in 1|2) printf '%s\\n' '${AVAILABLE}';; *) echo 'down' >&2; exit 1;; esac`,
+    );
+    const { updater, logs } = updaterOf(afkctl, folder);
+    for (let round = 0; round < 5; round += 1) await updater.check();
+
+    expect(logs).toEqual([
+      "The release check exited with 1: down",
+      "The release check works again.",
+      "The release check exited with 1: down",
+    ]);
+  });
 });

@@ -89,6 +89,14 @@ export function createAfkctlUpdater(options: {
   readonly registry: ProcessRegistry;
   readonly log: (message: string) => void;
 }): Updater {
+  // 最後に記録した失敗の理由。同じ理由を、確かめるたびに記録しないため。確かめられたら、忘れる。
+  let lastFailure: string | undefined;
+  // 失敗を、理由が前と違うときだけ記録する。
+  const fail = (reason: string): undefined => {
+    if (reason !== lastFailure) options.log(reason);
+    lastFailure = reason;
+    return undefined;
+  };
   return {
     check: async () => {
       const outcome = await runCommand(
@@ -111,20 +119,22 @@ export function createAfkctlUpdater(options: {
         },
       );
       if (outcome === undefined) {
-        options.log("The release check did not run or did not finish.");
-        return undefined;
+        return fail("The release check did not run or did not finish.");
       }
       if (outcome.exitCode !== 0) {
         // 標準エラーの1行目だけを、理由として記録する。
         const reason = outcome.stderr.trim().split("\n", 1).join("");
-        options.log(
+        return fail(
           `The release check exited with ${outcome.exitCode}: ${reason.slice(0, 200)}`,
         );
-        return undefined;
       }
       const observation = parseUpdateReport(outcome.stdout);
       if (observation === undefined) {
-        options.log("The release check printed a report that cannot be read.");
+        return fail("The release check printed a report that cannot be read.");
+      }
+      if (lastFailure !== undefined) {
+        options.log("The release check works again.");
+        lastFailure = undefined;
       }
       return observation;
     },
