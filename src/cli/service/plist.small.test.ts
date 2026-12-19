@@ -56,6 +56,32 @@ describe("renderPlist", () => {
 `);
   });
 
+  test("writes a one-shot job without KeepAlive and ThrottleInterval", () => {
+    const text = renderPlist({ ...SPEC, oneShot: true });
+
+    expect([
+      text.includes("<key>RunAtLoad</key>"),
+      text.includes("<key>KeepAlive</key>"),
+      text.includes("<key>ThrottleInterval</key>"),
+    ]).toEqual([true, false, false]);
+  });
+
+  test("gives a one-shot job five minutes between SIGTERM and SIGKILL", () => {
+    expect(renderPlist({ ...SPEC, oneShot: true })).toContain(
+      "<key>ExitTimeOut</key>\n  <integer>300</integer>",
+    );
+  });
+
+  test("leaves the default of launchd to the service", () => {
+    expect(renderPlist(SPEC)).not.toContain("ExitTimeOut");
+  });
+
+  test("reads a one-shot job back as the same definition", () => {
+    const text = renderPlist({ ...SPEC, oneShot: true });
+
+    expect(readInstalled(text)).toEqual(SPEC);
+  });
+
   test("sorts the environment variables by name", () => {
     const text = renderPlist({
       ...SPEC,

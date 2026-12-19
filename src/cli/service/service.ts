@@ -25,6 +25,14 @@ import type { ServerAnswer, ServiceHost } from "@/cli/service/host";
 import { makeLogDir } from "@/cli/service/log-dir";
 import { withServiceLock } from "@/cli/service/service-lock";
 import { checkTools } from "@/cli/service/tools";
+import { retireUpdateJob, withJobLock } from "@/cli/service/update-job";
+import {
+  readUpdateStatus,
+  updateProblems,
+  updateRow,
+  type UpdateStatus,
+} from "@/cli/service/update-status";
+import { startBudget } from "@/cli/service/wait-budget";
 import { formatPairs } from "@/cli/table";
 
 /** 操作の結果を書く先。 */
@@ -49,10 +57,15 @@ const LOG_LIMIT_BYTES = 10 * 1024 * 1024;
 // 外した後、読み込みが消えるのを待つ上限(ミリ秒)。launchd は、SIGTERM の後、長くても60秒で SIGKILL を送る。
 const UNLOAD_WAIT_MS = 70_000;
 const UNLOAD_POLL_MS = 500;
+// 待つ間に、壁時計が飛んでも(スリープの後など)、1回の確かめに数える長さの上限(ミリ秒)。
+// 1回の `launchctl print` の上限(15秒)に、余裕を足した長さである。
+const UNLOAD_STEP_CAP_MS = UNLOAD_POLL_MS + 30_000;
 
 // 起こした後、サーバーが答えるのを待つ上限(ミリ秒)。
 const ANSWER_WAIT_MS = 20_000;
 const ANSWER_POLL_MS = 1000;
+// 1回の問い合わせの上限(8秒)に、余裕を足した長さ。`UNLOAD_STEP_CAP_MS` と同じ理由である。
+const ANSWER_STEP_CAP_MS = ANSWER_POLL_MS + 20_000;
 
 // 止める前に、動いている処理が終わるのを待つ上限(ミリ秒)と、確かめる間隔。
 const DRAIN_WAIT_MS = 30_000;
@@ -411,13 +424,14 @@ export async function rotateLog(
 }
 
 // 外した後、読み込みが消えるのを待つ。消える前に登録し直すと、launchd が断る。
+// 待つ間にスリープしても、期限が切れないよう、経過は `startBudget` で数える。
 export async function waitUntilUnloaded(
   host: ServiceHost,
   backend: ServiceBackend,
 ): Promise<void> {
-  const deadline = host.now() + UNLOAD_WAIT_MS;
+  const budget = startBudget(host.now, UNLOAD_WAIT_MS, UNLOAD_STEP_CAP_MS);
   while ((await backend.inspect()).loaded) {
-    if (host.now() >= deadline) {
+    if (budget.exhausted()) {
       throw failure(
         "サービスの読み込みが、消えませんでした。止まるのを待ちましたが、終わりませんでした。",
         "しばらくしてから、もう一度実行してください。続くときは、afkctl service status で状態を確かめてください。",
@@ -433,6 +447,8 @@ export type FactoryAnswer = Extract<ServerAnswer, { readonly kind: "factory" }>;
 /**
  * 起こした後、ファクトリーのサーバーが答えるのを待つ。
  *
+ * 待つ間にスリープしても、期限が切れないよう、経過は `startBudget` で数える。
+ *
  * @param host 環境。
  * @param port サーバーのポート。
  * @param waitMs 待つ上限(ミリ秒)。
@@ -443,11 +459,11 @@ export async function waitForFactory(
   port: number,
   waitMs: number,
 ): Promise<FactoryAnswer | undefined> {
-  const deadline = host.now() + waitMs;
+  const budget = startBudget(host.now, waitMs, ANSWER_STEP_CAP_MS);
   for (;;) {
     const answer = await host.probeServer(port);
     if (answer.kind === "factory") return answer;
-    if (host.now() >= deadline) return undefined;
+    if (budget.exhausted()) return undefined;
     await host.sleep(ANSWER_POLL_MS);
   }
 }
@@ -852,17 +868,23 @@ export type StopOptions = {
  * サービスを外す。ログとデータは、残す。
  *
  * 定義のファイルが読めなくても、ないときも、launchd が読み込んでいれば、外す。
+ * 終わった更新の登録と定義(`update.plist`)も、片づける。更新が動いていれば、何も外さずに断る。
+ * 更新の記録とログは、データとログなので、残す。
  *
- * @throws {CliError} 動いている実行があって `--now` がないとき、操作に失敗したとき。
+ * @throws {CliError} 動いている実行があって `--now` がないとき、更新が動いているとき、操作に失敗したとき。
  */
 export async function uninstallService(
   deps: ServiceDeps,
   options: StopOptions,
 ): Promise<void> {
-  await withServiceLock(deps.host, backendOf(deps.host), "uninstall", () =>
-    uninstallLocked(deps, options),
+  const backend = backendOf(deps.host);
+  // 更新を登録する操作も、止める。外している間に、更新が登録されないためである。
+  await withServiceLock(deps.host, backend, "uninstall", () =>
+    withJobLock(deps.host, backend, () => uninstallLocked(deps, options)),
   );
 }
+
+const RETIRED_JOB = "終わった更新の登録と定義を、片づけました。";
 
 // 鍵を持って、外す。
 async function uninstallLocked(
@@ -871,10 +893,13 @@ async function uninstallLocked(
 ): Promise<void> {
   const { host, say } = deps;
   const backend = backendOf(host);
+  // 動いている更新があれば、ここで断る。サービスは、まだ何も変えていない。
+  const retired = await retireUpdateJob(host, backend);
   const definition = await readDefinition(host, backend);
   const state = await backend.inspect();
   if (definition.kind === "missing" && !state.loaded) {
     say.line("サービスは、入っていません。");
+    if (retired) say.line(RETIRED_JOB);
     return;
   }
   const hold = mayRun(state)
@@ -892,6 +917,7 @@ async function uninstallLocked(
   });
   say.line("サービスを外しました。ログとデータは、残しています。");
   say.line(`  ログ: ${toOneLine(backend.logPath)}`);
+  if (retired) say.line(RETIRED_JOB);
 }
 
 /**
@@ -1048,8 +1074,12 @@ export type StatusReport = {
     readonly tag: string | null;
     readonly commit: string | null;
   } | null;
+  /** 更新の状態。伝えることがなければ null。 */
+  readonly update: UpdateStatus | null;
   readonly definition: string;
   readonly log: string;
+  /** 更新の job のログ。 */
+  readonly updateLog: string;
   /** 気をつけることの文。問題がなければ空。 */
   readonly problems: readonly string[];
 };
@@ -1172,7 +1202,16 @@ export async function serviceStatus(host: ServiceHost): Promise<StatusReport> {
     );
   }
   let server: StatusReport["server"] = null;
-  if (definition.kind === "ok") {
+  let update: UpdateStatus | null = null;
+  const locations =
+    definition.kind === "ok"
+      ? locationsOf(
+          definition.installed.environment,
+          definition.installed.workingDirectory,
+          host.home,
+        )
+      : null;
+  if (definition.kind === "ok" && locations !== null) {
     problems.push(...(await missingParts(host, definition.installed)));
     const answer = await host.probeServer(definition.port);
     if (answer.kind === "factory" && running === true) {
@@ -1185,6 +1224,19 @@ export async function serviceStatus(host: ServiceHost): Promise<StatusReport> {
     }
     problems.push(
       ...(await dataProblems(host, definition.database, state, exitedForData)),
+    );
+    update = await readUpdateStatus(
+      host,
+      backend.updateJob,
+      locations.dataDir,
+      server,
+    );
+    problems.push(
+      ...updateProblems(
+        update,
+        backend.updateJob.logPath,
+        definition.installed.workingDirectory,
+      ),
     );
   }
   const loadedState = state?.loaded === true ? state : undefined;
@@ -1201,17 +1253,12 @@ export async function serviceStatus(host: ServiceHost): Promise<StatusReport> {
       definition.kind === "ok"
         ? (definition.installed.programArguments[0] ?? null)
         : null,
-    locations:
-      definition.kind === "ok"
-        ? locationsOf(
-            definition.installed.environment,
-            definition.installed.workingDirectory,
-            host.home,
-          )
-        : null,
+    locations,
     server,
+    update,
     definition: backend.unitPath,
     log: backend.logPath,
+    updateLog: backend.updateJob.logPath,
     problems,
   };
 }
@@ -1294,6 +1341,7 @@ export function statusLines(report: StatusReport): string[] {
       report.locations === null ? UNKNOWN : String(report.locations.port),
     ]);
     rows.push(["サーバーの版", serverText(report)]);
+    rows.push(["更新", updateRow(report.update)]);
   }
   rows.push(["ログ", toOneLine(report.log)]);
   const table = formatPairs(

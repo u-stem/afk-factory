@@ -43,6 +43,12 @@ import {
   rewindTo,
 } from "@/cli/service/update-git";
 import {
+  createRecorder,
+  NO_RECORDER,
+  type UpdateOutcome,
+  type UpdateRecorder,
+} from "@/cli/service/update-record";
+import {
   formatReport,
   notServiceReport,
   UPDATE_REPORT_FORMAT,
@@ -108,6 +114,11 @@ export type UpdateOptions = {
    * 違うか、サービスの pid を読めなければ、git も gh も呼ばずに、サービスではないと答える。
    */
   readonly serverPid?: number | undefined;
+  /**
+   * 経過と終わりの形を書く、記録のファイルの絶対パス。
+   * 裏で動かす更新(`update-job.ts`)が付ける。付けなければ、何も書かない。
+   */
+  readonly report?: string | undefined;
 };
 
 /** 更新先に選んだ、リリース。 */
@@ -312,24 +323,22 @@ function reportStaleServer(
   }
 }
 
-// 更新の先がないときの伝え方。
+// 更新の先がないときの伝え方。1行目の文を返す。
 function reportNoUpdate(
   deps: ServiceDeps,
   head: Head,
   server: ServerAnswer,
   choice: Exclude<Choice, { readonly kind: "update" }>,
-): void {
+): string {
   if (choice.kind === "none") {
     throw noReleaseFailure();
   }
-  if (choice.same) {
-    deps.say.line(`最新です: ${versionText(head.tag, head.commit)}`);
-  } else {
-    deps.say.line(
-      `チェックアウトは、最新のリリース ${choice.release.tag} より先に進んでいます。`,
-    );
-  }
+  const headline = choice.same
+    ? `最新です: ${versionText(head.tag, head.commit)}`
+    : `チェックアウトは、最新のリリース ${choice.release.tag} より先に進んでいます。`;
+  deps.say.line(headline);
   reportStaleServer(deps, head, server);
+  return headline;
 }
 
 // バックアップのフォルダにあるファイルの名前。フォルダがなければ空。読めなければ undefined。
@@ -423,6 +432,8 @@ type UpdateRun = {
   readonly wasLoaded: boolean;
   /** シグナルの見張り。更新の間、`afkctl` が半端なまま終わらないようにする。 */
   readonly guard: SignalGuard;
+  /** 経過を書く口。記録しない更新では、何も書かない。 */
+  readonly record: UpdateRecorder;
   /** 更新の前に、サービスの DB のファイルがあったか。 */
   readonly databaseExisted: boolean;
   readonly backupsFolder: string;
@@ -433,6 +444,14 @@ type UpdateRun = {
 function stopIfInterrupted(run: UpdateRun): void {
   if (run.guard.interrupted()) {
     throw failure("中断の合図を受けたので、更新を止めました。");
+  }
+}
+
+// サービスを外す前に、シグナルを受けていたら、何も変えずに断る。
+// 外す前の区切りで見るだけで、確かめや取得の途中では、終わらない。
+function refuseIfInterrupted(guard: SignalGuard | undefined): void {
+  if (guard?.interrupted() === true) {
+    throw failure("中断の合図を受けたので、何も変えずに止めました。");
   }
 }
 
@@ -448,9 +467,11 @@ async function swapAndStart(run: UpdateRun, progress: Progress): Promise<void> {
   );
   stopIfInterrupted(run);
   progress.swapped = true;
+  await run.record.enter("swap");
   await advanceTo(git, head, release.commit);
   stopIfInterrupted(run);
   say.line("道具と依存を入れます（mise install、bun install）…");
+  await run.record.enter("tools");
   const bun = await installDependencies(host, mise, root, env);
   stopIfInterrupted(run);
   const [current, ...rest] = definition.installed.programArguments;
@@ -469,10 +490,12 @@ async function swapAndStart(run: UpdateRun, progress: Progress): Promise<void> {
   if (!run.wasLoaded) return;
   stopIfInterrupted(run);
   progress.started = true;
+  await run.record.enter("start");
   await backend.start();
   say.line(
     `サーバーが答えるのを待っています（最長${UPDATE_ANSWER_WAIT_MS / 1000}秒）…`,
   );
+  await run.record.enter("verify");
   const answer = await waitForFactory(
     host,
     definition.port,
@@ -500,6 +523,7 @@ class MigrationSuspected extends Error {
 async function rollBack(run: UpdateRun, progress: Progress): Promise<void> {
   const { deps, backend, definition, root, git, mise, env, head } = run;
   const { host, say } = deps;
+  await run.record.enter("rollback");
   say.line(`元の版に戻します: ${versionText(head.tag, head.commit)}`);
   // 動いているサーバーの下で、チェックアウトを動かさない。外れたと確かめられなければ、何も動かさない。
   if (run.wasLoaded && !(await stopForGood(host, backend))) {
@@ -706,60 +730,90 @@ function stayStoppedFailure(
   );
 }
 
+// 失敗の後の始末の結果。投げる失敗と、記録に書く終わりの形。
+type Recovery = {
+  readonly failure: CliError;
+  readonly outcome: UpdateOutcome;
+};
+
 async function recover(
   run: UpdateRun,
   progress: Progress,
   error: unknown,
 ): Promise<never> {
+  const { failure: thrown, outcome } = await settle(run, progress, error);
+  await run.record.finish(outcome, thrown.message);
+  throw thrown;
+}
+
+// 更新が失敗した後の始末。投げる失敗と、終わりの形を決める。
+async function settle(
+  run: UpdateRun,
+  progress: Progress,
+  error: unknown,
+): Promise<Recovery> {
   const { deps, backend, head } = run;
   const { host } = deps;
   const message = `更新に失敗しました: ${reasonOf(error)}`;
   if (progress.answerTimedOut) {
     const starting = await stillStarting(run);
-    if (starting !== undefined) throw failure(message, starting.join("\n"));
+    if (starting !== undefined) {
+      return {
+        failure: failure(message, starting.join("\n")),
+        outcome: "unconfirmed",
+      };
+    }
   }
   const evidence = progress.started
     ? await migrationEvidence(run, progress)
     : undefined;
   if (evidence !== undefined) {
-    throw stayStoppedFailure(
-      run,
-      message,
-      evidence,
-      await stopForGood(host, backend),
-    );
+    const stopped = await stopForGood(host, backend);
+    return {
+      failure: stayStoppedFailure(run, message, evidence, stopped),
+      outcome: stopped ? "left-stopped" : "unconfirmed",
+    };
   }
   try {
     await rollBack(run, progress);
   } catch (rollbackError) {
     // 戻す途中で、マイグレーションの跡が見つかった。サービスは、もう外れている。
     if (rollbackError instanceof MigrationSuspected) {
-      throw stayStoppedFailure(run, message, rollbackError.evidence, true);
+      return {
+        failure: stayStoppedFailure(run, message, rollbackError.evidence, true),
+        outcome: "left-stopped",
+      };
     }
     const stopped = !run.wasLoaded || (await stopForGood(host, backend));
     // 手で戻す前に、定義だけは、元の本文を書き戻しておく。
     const definitionNeedsHand =
       progress.rewritten && !(await restoreDefinition(run));
-    throw failure(
+    return {
+      failure: failure(
+        message,
+        [
+          `元の版に戻す操作も、失敗しました: ${reasonOf(rollbackError)}`,
+          stopped
+            ? "サービスは、止めたままです。手で戻すときは、次を実行してください。"
+            : "サービスを止められませんでした。先に afkctl service stop で止めてから、手で戻してください。",
+          ...manualSteps(run, definitionNeedsHand),
+        ].join("\n"),
+      ),
+      outcome: stopped ? "left-stopped" : "unconfirmed",
+    };
+  }
+  return {
+    failure: failure(
       message,
       [
-        `元の版に戻す操作も、失敗しました: ${reasonOf(rollbackError)}`,
-        stopped
-          ? "サービスは、止めたままです。手で戻すときは、次を実行してください。"
-          : "サービスを止められませんでした。先に afkctl service stop で止めてから、手で戻してください。",
-        ...manualSteps(run, definitionNeedsHand),
+        `元の版 ${versionText(head.tag, head.commit)} に戻しました。`,
+        run.wasLoaded
+          ? "サービスは、元の版で動いています。"
+          : "サービスは、止めたままです。更新の前から、読み込まれていませんでした。",
       ].join("\n"),
-    );
-  }
-  throw failure(
-    message,
-    [
-      `元の版 ${versionText(head.tag, head.commit)} に戻しました。`,
-      run.wasLoaded
-        ? "サービスは、元の版で動いています。"
-        : "サービスは、止めたままです。更新の前から、読み込まれていませんでした。",
-    ].join("\n"),
-  );
+    ),
+    outcome: "rolled-back",
+  };
 }
 
 // 止める前の確かめと、止めてからの更新。
@@ -773,6 +827,7 @@ async function runUpdate(
     | "backupsBefore"
   >,
   now: boolean,
+  early: SignalGuard | undefined,
 ): Promise<void> {
   const { deps, backend, definition, git, head, release } = run;
   const { host, say } = deps;
@@ -812,6 +867,8 @@ async function runUpdate(
     );
   }
   const databaseExisted = await host.files.isFile(definition.database);
+  refuseIfInterrupted(early);
+  await run.record.enter("hold");
   // 止めるまで、新しい作業を始めないよう、サーバーに頼む。何も動いていなくても頼む。
   const hold =
     own === undefined
@@ -828,13 +885,18 @@ async function runUpdate(
     `更新します: ${versionText(head.tag, head.commit)} → ${versionText(release.tag, release.commit)}`,
   );
   // 外してから、起こし直しか、元に戻すまでの間に、`afkctl` が終わると、半端な状態が残る。その間は、シグナルで終わらない。
-  const guard = guardSignals(() =>
-    say.note(
-      "中断の合図を受けました。サービスを安全な状態にするまで、続けます。",
-    ),
-  );
+  // 記録する更新は、取得の前から見張っているので(`early`)、その見張りを引き継ぐ。
+  const guard =
+    early ??
+    guardSignals(() =>
+      say.note(
+        "中断の合図を受けました。サービスを安全な状態にするまで、続けます。",
+      ),
+    );
   try {
     await releasingOnFailure(hold, async () => {
+      refuseIfInterrupted(early);
+      await run.record.enter("stop");
       if (state.loaded) {
         await backend.unload();
         await waitUntilUnloaded(host, backend);
@@ -859,9 +921,9 @@ async function runUpdate(
     } catch (error) {
       await recover(full, progress, error);
     }
-    say.line(
-      `更新しました: ${versionText(head.tag, head.commit)} → ${versionText(release.tag, release.commit)}`,
-    );
+    const done = `更新しました: ${versionText(head.tag, head.commit)} → ${versionText(release.tag, release.commit)}`;
+    say.line(done);
+    await run.record.finish("updated", done);
     if (!full.wasLoaded) {
       say.line(
         "サービスは読み込まれていなかった（afkctl service stop で止めたものなど）ので、起こしていません。afkctl service start で起こすと、新しい版で動きます。",
@@ -878,7 +940,7 @@ async function runUpdate(
       );
     }
   } finally {
-    guard.release();
+    if (early === undefined) guard.release();
   }
 }
 
@@ -910,8 +972,12 @@ async function runUpdate(
  * 経過の文と、飛ばしたタグの案内は出さない。失敗すれば、標準出力には何も出さず、終了コード 1 で終わる。
  * `serverPid` があれば、サービスの pid と比べる。違うか、読めなければ、git も gh も呼ばない。
  *
+ * `report` があれば、段階が変わるたびに、記録に書き、どう終わっても、終わりの形を書く(`update-record.ts`)。
+ * 記録を書けなくても、更新は止めない。
+ * 記録する更新は、取得の前からシグナルを見張り、サービスを外す前の区切りで、何も変えずに断る。
+ *
  * @param deps 環境と、出力の先。
- * @param options `check` は確かめるだけか。`now` は、実行が進行中でも止めてよいか。`json` と `serverPid` は、サーバーの見張りの口。
+ * @param options `check` は確かめるだけか。`now` は、実行が進行中でも止めてよいか。`json` と `serverPid` は、サーバーの見張りの口。`report` は、記録のファイル。
  * @throws {CliError} 確かめに通らないとき、更新に失敗したとき。
  */
 export async function updateService(
@@ -926,12 +992,61 @@ export async function updateService(
   // 確かめるだけなら、何も変えないので、鍵は取らない。
   // 更新するときは、定義と版を読む前に鍵を取る。待つ間に、ほかの操作が終わっても、古い値で動かないためである。
   if (options.check) {
-    await checkOrUpdate(deps, options, backend);
+    await checkOrUpdate(deps, options, backend, NO_TRACKING);
     return;
   }
-  await withServiceLock(deps.host, backend, "update", () =>
-    checkOrUpdate(deps, options, backend),
+  if (options.report === undefined) {
+    await withServiceLock(deps.host, backend, "update", () =>
+      checkOrUpdate(deps, options, backend, NO_TRACKING),
+    );
+    return;
+  }
+  await updateWithRecord(deps, options, options.report, backend);
+}
+
+/** 更新の記録と、早めに掛けたシグナルの見張り。記録しない更新では、どちらもない。 */
+type Tracking = {
+  readonly record: UpdateRecorder;
+  readonly early: SignalGuard | undefined;
+};
+
+const NO_TRACKING: Tracking = { record: NO_RECORDER, early: undefined };
+
+// 記録の文に入れる、失敗の理由。
+function recordedReason(error: unknown): string {
+  return error instanceof CliError ? error.message : String(error);
+}
+
+// 記録しながら更新する。どう終わっても、終わりの形を書く。
+// 終わりの形を決めた箇所(`recover` など)が書いていれば、ここでは書かない。
+// サービスを外す段階に入った後の、決めていない失敗は、状態を確かめられない失敗にする。入る前なら、何も変えずに断ったことにする。
+async function updateWithRecord(
+  deps: ServiceDeps,
+  options: UpdateOptions,
+  report: string,
+  backend: ServiceBackend,
+): Promise<void> {
+  const { host, say } = deps;
+  const record = createRecorder(host, report, say.note);
+  const early = guardSignals(() =>
+    say.note(
+      "中断の合図を受けました。サービスを外す前なら、何も変えずに止めます。",
+    ),
   );
+  try {
+    await record.enter("fetch");
+    await withServiceLock(host, backend, "update", () =>
+      checkOrUpdate(deps, options, backend, { record, early }),
+    );
+  } catch (error) {
+    await record.finish(
+      record.touched() ? "unconfirmed" : "refused",
+      recordedReason(error),
+    );
+    throw error;
+  } finally {
+    early.release();
+  }
 }
 
 // 何も書かない出力の先。JSON の報告の間は、標準出力に、報告のほかを出さない。
@@ -1055,10 +1170,19 @@ async function checkOrUpdate(
   deps: ServiceDeps,
   options: UpdateOptions,
   backend: ServiceBackend,
+  tracking: Tracking,
 ): Promise<void> {
   const { host, say } = deps;
+  const { record, early } = tracking;
   const definition = requireDefinition(await readDefinition(host, backend));
   const { git, head, choice, root, path } = await findRelease(deps, definition);
+  if (choice.kind !== "none") {
+    record.versions(
+      { tag: head.tag ?? null, commit: head.commit },
+      choice.release,
+    );
+  }
+  refuseIfInterrupted(early);
   const server = await host.probeServer(definition.port);
   if (options.check) {
     reportVersions(deps, head, server, choice);
@@ -1070,7 +1194,7 @@ async function checkOrUpdate(
     return;
   }
   if (choice.kind !== "update") {
-    reportNoUpdate(deps, head, server, choice);
+    await record.finish("current", reportNoUpdate(deps, head, server, choice));
     return;
   }
   const mise = await requireTool(host, path, "mise");
@@ -1085,7 +1209,9 @@ async function checkOrUpdate(
       env: toolEnv(host, path, {}),
       head,
       release: choice.release,
+      record,
     },
     options.now,
+    early,
   );
 }

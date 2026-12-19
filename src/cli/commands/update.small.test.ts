@@ -123,9 +123,102 @@ describe("afkctl update", () => {
     },
   );
 
+  test("refuses --server-pid without --json or --background", async () => {
+    const result = await run(["--server-pid", "4242"]);
+
+    expect(result.stderr).toContain(
+      "--server-pid は、--json か --background と一緒に指定してください。",
+    );
+  });
+
   test("does not call the server API", async () => {
     const result = await run(["--check"]);
 
     expect(result.calls).toEqual([]);
+  });
+});
+
+describe("afkctl update --background", () => {
+  test("registers the job and tells it", async () => {
+    const result = await run(["--background"]);
+
+    expect(result.stdout).toContain("更新を、裏で始めました。");
+  });
+
+  test("exits with 0 when the job was registered", async () => {
+    const result = await run(["--background"]);
+
+    expect(result.code).toBe(0);
+  });
+
+  test("does not update in this process", async () => {
+    const result = await run(["--background"]);
+
+    expect(result.fake.world.calls).toEqual([]);
+  });
+
+  test("starts the job when the pid is the server of the service", async () => {
+    const result = await run(["--background", "--server-pid", "4242"]);
+
+    expect(result.fake.launchd.job.bootstraps).toBe(1);
+  });
+
+  test("exits with 1 and starts nothing when the pid is not the server", async () => {
+    const result = await run(["--background", "--server-pid", "1"]);
+
+    expect([result.code, result.fake.launchd.job.bootstraps]).toEqual([1, 0]);
+  });
+
+  test("always records in the default place", async () => {
+    const result = await run(["--background"]);
+
+    expect(result.stdout).toContain(
+      "  記録: /Users/example/.local/share/afk-factory/update.json",
+    );
+  });
+
+  test("refuses --report, which status would not read", async () => {
+    const result = await run(["--background", "--report", "/tmp/x/u.json"]);
+
+    expect([result.code, result.stderr]).toEqual([
+      2,
+      expect.stringContaining("--report は、--background とは使えません。"),
+    ]);
+  });
+
+  test.each(["--check", "--now"])("cannot go with %s", async (flag) => {
+    const result = await run(["--background", flag]);
+
+    expect(result.code).toBe(2);
+  });
+
+  test("exits with 1 when an update is already running", async () => {
+    const result = await run(["--background"], {
+      fakeOptions: { job: { loaded: true, state: "running" } },
+    });
+
+    expect(result.code).toBe(1);
+  });
+});
+
+describe("afkctl update --report", () => {
+  test("writes the record of the update to the file", async () => {
+    const result = await run(["--report", "/tmp/x/u.json"]);
+
+    expect(result.fake.memory.texts.get("/tmp/x/u.json")).toContain(
+      '"outcome":"updated"',
+    );
+  });
+
+  test("refuses a path that is not absolute", async () => {
+    const result = await run(["--report", "u.json"]);
+
+    expect(result.stderr).toContain("--report は絶対パスで指定してください");
+  });
+
+  test("cannot go with --check", async () => {
+    const result = await run(["--check", "--report", "/tmp/x/u.json"]);
+
+    expect(result.code).toBe(2);
   });
 });

@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 
 import {
+  carriedEnvironment,
   DEFAULT_PORT,
   locationsOf,
   parsePort,
@@ -363,5 +364,63 @@ describe("locationsOf", () => {
 describe("SERVER_ENTRY", () => {
   test("is the file that bun start runs", () => {
     expect(SERVER_ENTRY).toBe("src/server/main.ts");
+  });
+});
+
+// 更新の job が運ぶ環境。サービスの定義が運ぶ変数のうち、場所と言語だけである。
+describe("carriedEnvironment", () => {
+  const SHELL = {
+    PATH: "/opt/homebrew/bin:/usr/bin",
+    HOME: "/Users/example",
+    LANG: "ja_JP.UTF-8",
+    XDG_DATA_HOME: "/Users/example/data",
+    XDG_CONFIG_HOME: "/Users/example/config",
+    GH_CONFIG_DIR: "/Users/example/gh",
+    GH_TOKEN: "token",
+    GITHUB_TOKEN: "token",
+    ANTHROPIC_API_KEY: "key",
+  };
+
+  test("carries every variable that the definition copies from the shell", () => {
+    const { environment } = planEnvironment(SHELL, NONE);
+
+    expect(Object.keys(carriedEnvironment(environment)).toSorted()).toEqual(
+      Object.keys(environment)
+        .filter((name) => name !== "NODE_ENV")
+        .toSorted(),
+    );
+  });
+
+  test("leaves out the mode of the server and the places of its data", () => {
+    const { environment } = planEnvironment(SHELL, {
+      database: "/Users/example/a.db",
+      dataDir: "/Users/example/data",
+      port: "23999",
+    });
+
+    expect(Object.keys(carriedEnvironment(environment)).toSorted()).toEqual([
+      "GH_CONFIG_DIR",
+      "LANG",
+      "PATH",
+      "XDG_CONFIG_HOME",
+      "XDG_DATA_HOME",
+    ]);
+  });
+
+  test("leaves out a token even when a hand-edited definition holds one", () => {
+    expect(
+      carriedEnvironment({
+        PATH: "/usr/bin",
+        GH_TOKEN: "token",
+        GITHUB_TOKEN: "token",
+        ANTHROPIC_API_KEY: "key",
+      }),
+    ).toEqual({ PATH: "/usr/bin" });
+  });
+
+  test("leaves out a variable that the definition does not carry", () => {
+    expect(carriedEnvironment({ PATH: "/usr/bin" })).toEqual({
+      PATH: "/usr/bin",
+    });
   });
 });

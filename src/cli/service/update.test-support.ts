@@ -94,6 +94,8 @@ export type WorldOptions = {
   readonly diffFails?: boolean;
   /** `mise install` の途中で、Ctrl-C(SIGINT)を受けたことにするか。 */
   readonly signalOnMise?: boolean;
+  /** 取得の途中で、終了の合図(SIGTERM)を受けたことにするか。 */
+  readonly signalOnFetch?: boolean;
   /** `mise install` が、`CliError` でない例外を投げるか。 */
   readonly miseThrows?: boolean;
 };
@@ -223,6 +225,7 @@ function createWorld(options: WorldOptions) {
     const [verb, ...rest] = args;
     switch (verb) {
       case "fetch":
+        if (options.signalOnFetch === true) process.emit("SIGTERM");
         return options.fetchFails === true ? fail(128) : ok();
       case "remote":
         return ok(`${options.origin ?? ORIGIN}\n`);

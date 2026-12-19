@@ -26,12 +26,14 @@ import {
   stopService,
   uninstallService,
 } from "@/cli/service/service";
+import { CAFFEINATE } from "@/cli/service/update-background";
 
 export const ROOT = "/Users/example/afk-factory";
 export const HOME = "/Users/example";
 /** 偽のシェルの利用者の名前。 */
 export const USER = "example";
 export const BUN = "/Users/example/.mise/bin/bun";
+
 export const TOOLS_DIR = "/Users/example/bin";
 const UID = 501;
 
@@ -58,7 +60,57 @@ export type FakeLaunchdState = {
   stateName: string | undefined;
 };
 
+/** 偽の launchd の、更新の job 1つの状態。 */
+export type FakeJobState = {
+  loaded: boolean;
+  /** `print` の `state` の欄に出す語。 */
+  state: "running" | "not running" | "spawn scheduled";
+  /** 動いているときの pid。 */
+  pid: number;
+  runs: number;
+  lastExit: string;
+  /** `bootout` の後も、この回数だけ、`print` が、読み込まれたままと答える。 */
+  slowUnload: number;
+  tearing: number;
+  /** `bootstrap` が呼ばれる直前に、ほかの登録が割り込んで、動き始めたことにする。 */
+  rivalRegistersFirst: boolean;
+  /** `bootout` を受けたときに、動いていたか。受けた順に、記録する。 */
+  bootouts: boolean[];
+  /** `bootstrap` が成功した回数。 */
+  bootstraps: number;
+};
+
 const OK: LaunchctlResult = { code: 0, stdout: "", stderr: "" };
+
+/** 登録済みのラベルへの `bootstrap` の答え。実機の出力の写し。 */
+const ALREADY_LOADED_RESULT: LaunchctlResult = {
+  code: 5,
+  stdout: "",
+  stderr: "Bootstrap failed: 5: Input/output error\n",
+};
+
+/** 読み込まれていないラベルへの `bootout` の答え。実機の出力の写し。 */
+const NOT_BOOTED_RESULT: LaunchctlResult = {
+  code: 3,
+  stdout: "",
+  stderr: "Boot-out failed: 3: No such process\n",
+};
+
+/** 更新の job の `launchctl print` が、読み込まれていないラベルに返すもの。 */
+const JOB_NOT_LOADED_RESULT: LaunchctlResult = {
+  code: 113,
+  stdout: "Bad request.\n",
+  stderr:
+    'Could not find service "afk-factory.update" in domain for user gui: 501\n',
+};
+
+// 更新の job への呼び出しか。ラベルか、定義のファイルの名前で見分ける。
+function isJobCall(args: readonly string[]): boolean {
+  return args.some(
+    (arg) =>
+      arg.endsWith("/afk-factory.update") || arg.endsWith("/update.plist"),
+  );
+}
 
 /** `launchctl print` が、読み込まれていないサービスに返すもの。実機の出力の写し。 */
 const NOT_LOADED_RESULT: LaunchctlResult = {
@@ -85,6 +137,8 @@ function fakeLaunchd(
   initial: Partial<FakeLaunchdState> = {},
   fail: Readonly<Record<string, LaunchctlResult>> = {},
   events: string[] = [],
+  jobInitial: Partial<FakeJobState> = {},
+  jobFail: Readonly<Record<string, LaunchctlResult>> = {},
 ) {
   const state: FakeLaunchdState = {
     loaded: false,
@@ -102,7 +156,70 @@ function fakeLaunchd(
     stateName: undefined,
     ...initial,
   };
+  const job: FakeJobState = {
+    loaded: false,
+    state: "running",
+    pid: 5151,
+    runs: 1,
+    lastExit: "(never exited)",
+    slowUnload: 0,
+    tearing: 0,
+    rivalRegistersFirst: false,
+    bootouts: [],
+    bootstraps: 0,
+    ...jobInitial,
+  };
   const calls: string[] = [];
+  const jobCalls: string[] = [];
+  const printJob = (): LaunchctlResult => ({
+    code: 0,
+    stdout: [
+      "gui/501/afk-factory.update = {",
+      `\tstate = ${job.state}`,
+      ...(job.state === "running" ? [`\tpid = ${job.pid}`] : []),
+      `\truns = ${job.runs}`,
+      // 空の値は、終了の欄を、出さないことにする。
+      ...(job.lastExit === "" ? [] : [`\tlast exit code = ${job.lastExit}`]),
+      "}",
+    ].join("\n"),
+    stderr: "",
+  });
+  const runJob = (args: readonly string[]): LaunchctlResult => {
+    jobCalls.push(args.join(" "));
+    events.push(`job ${args[0] ?? ""}`);
+    const verb = args[0] ?? "";
+    const failed = jobFail[verb];
+    if (failed !== undefined) return failed;
+    switch (verb) {
+      case "print":
+        if (job.tearing > 0) {
+          job.tearing -= 1;
+          return printJob();
+        }
+        return job.loaded ? printJob() : JOB_NOT_LOADED_RESULT;
+      case "bootstrap":
+        if (job.rivalRegistersFirst) {
+          job.rivalRegistersFirst = false;
+          job.loaded = true;
+          job.state = "running";
+        }
+        if (job.loaded) return ALREADY_LOADED_RESULT;
+        job.loaded = true;
+        job.state = "running";
+        job.runs = 1;
+        job.lastExit = "(never exited)";
+        job.bootstraps += 1;
+        return OK;
+      case "bootout":
+        job.bootouts.push(job.loaded && job.state === "running");
+        if (!job.loaded) return NOT_BOOTED_RESULT;
+        job.loaded = false;
+        job.tearing = job.slowUnload;
+        return OK;
+      default:
+        return OK;
+    }
+  };
   const printLoaded = () => ({
     code: 0,
     stdout: state.unreadable
@@ -121,6 +238,7 @@ function fakeLaunchd(
     stderr: "",
   });
   const run: LaunchctlRun = async (args) => {
+    if (isJobCall(args)) return runJob(args);
     calls.push(args.join(" "));
     events.push(`launchctl ${args[0] ?? ""}`);
     const verb = args[0] ?? "";
@@ -159,7 +277,7 @@ function fakeLaunchd(
         return OK;
     }
   };
-  return { run, calls, state };
+  return { run, calls, state, job, jobCalls };
 }
 
 /** メモリの上のファイルの、`afkctl setup` のための取り決め。 */
@@ -172,12 +290,12 @@ type FakeFileOptions = {
   readonly heldLocks?: readonly string[];
 };
 
-// サービスの操作の鍵のファイルと、それを置くログのフォルダ。
-const LOCK_FILE_PART = "/service.lock";
+// サービスの操作の鍵のファイルと、更新の job を登録する鍵のファイル。置き場所は、ログのフォルダである。
+const LOCK_FILE_PARTS = ["/service.lock", "/update.lock"] as const;
 
-// 鍵のファイル(`service.lock.db`)か、持ち主を書くファイル(`service.lock`)か。
+// 鍵のファイル(`service.lock.db`、`update.lock.db`)か、持ち主を書くファイル(`service.lock`)か。
 function isLockPath(path: string): boolean {
-  return path.includes(LOCK_FILE_PART);
+  return LOCK_FILE_PARTS.some((part) => path.includes(part));
 }
 const LOG_FOLDER_SUFFIX = "/Library/Logs/afk-factory";
 
@@ -438,10 +556,22 @@ export function fakeHost(
     readonly gh?: FakeLogin;
     /** 偽の `claude` のログイン。既定はログイン済み。 */
     readonly claude?: FakeLogin;
+    /** 更新の job の、はじめの状態。 */
+    readonly job?: Partial<FakeJobState>;
+    /** 更新の job の `launchctl` を、動詞ごとに失敗させる。 */
+    readonly failJob?: Readonly<Record<string, LaunchctlResult>>;
+    /** `/usr/bin/caffeinate` が、ないか。 */
+    readonly noCaffeinate?: boolean;
   } = {},
 ) {
   const events: string[] = [];
-  const launchd = fakeLaunchd(options.launchd, options.fail, events);
+  const launchd = fakeLaunchd(
+    options.launchd,
+    options.fail,
+    events,
+    options.job,
+    options.failJob,
+  );
   const tools = ["claude", "gh", "git", "gitleaks", "caffeinate", "ps"]
     .filter((name) => !(options.missingTools ?? []).includes(name))
     .map((name) => `${TOOLS_DIR}/${name}`);
@@ -454,6 +584,7 @@ export function fakeHost(
   const executables = [
     ...tools,
     `${ROOT}/bin/afkctl`,
+    ...(options.noCaffeinate === true ? [] : [CAFFEINATE]),
     ...(options.extraExecutables ?? []),
     ...(bun !== undefined && options.bunExecutable !== false ? [bun] : []),
   ];

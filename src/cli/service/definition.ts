@@ -24,6 +24,12 @@ const PATH_VARIABLES = [
 // インストールのシェルから、写す変数。言語の設定と、場所を指す変数である。
 const COPIED = ["LANG", ...PATH_VARIABLES] as const;
 
+/**
+ * サービスの定義が、インストールのシェルから運ぶ変数の名前。`PATH` と、`LANG` と、場所を指す変数である。
+ * 更新の job も、これだけを運ぶ。ほかの変数は、サーバーのためのものか、秘密の値を持ちうる。
+ */
+const CARRIED = ["PATH", ...COPIED] as const;
+
 function isPathVariable(name: string): boolean {
   return PATH_VARIABLES.some((variable) => variable === name);
 }
@@ -210,6 +216,27 @@ export function planEnvironment(
     ),
     droppedPathEntries: cleaned.dropped,
   };
+}
+
+/**
+ * サービスの定義の環境から、更新の job に運ぶ変数だけを取り出す。
+ *
+ * `NODE_ENV`、`DATABASE_PATH`、`AFK_FACTORY_DATA_DIR`、`PORT` は、サーバーを動かすためのもので、取り出さない。
+ * トークンは、定義に書かない(`TOKENS`)が、手で書き足されていても、取り出さない。
+ * job は、gh のログインを、`GH_CONFIG_DIR` と `XDG_CONFIG_HOME` の指す設定で使う。
+ *
+ * @param environment サービスの定義の `EnvironmentVariables`。
+ * @returns job の plist に書く環境変数。
+ */
+export function carriedEnvironment(
+  environment: Readonly<Record<string, string>>,
+): Record<string, string> {
+  const carried: Record<string, string> = {};
+  for (const name of CARRIED) {
+    const value = environment[name];
+    if (value !== undefined) carried[name] = value;
+  }
+  return carried;
 }
 
 /** サーバーが使う場所。 */
