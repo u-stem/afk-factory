@@ -171,7 +171,11 @@ describe("afkctl check", () => {
   });
 
   describe("on a terminal", () => {
-    const TERMINAL = { outIsTty: true, env: { NO_COLOR: "1" } };
+    const TERMINAL = {
+      outIsTty: true,
+      errIsTty: true,
+      env: { NO_COLOR: "1" },
+    };
 
     test("puts a check before the sentence that nothing is missing", async () => {
       const result = await cli(["check", "t"], routes(), TERMINAL);
@@ -349,5 +353,86 @@ describe("afkctl check", () => {
 
       expect([result.code, result.calls]).toEqual([2, []]);
     });
+  });
+});
+
+// 標準出力と標準エラーが端末のとき、答えを待つ間の1行を、標準エラーに描く。
+describe("afkctl check while it waits for the answer", () => {
+  // 答えを待つ間に、2秒たって、タイマーが1回動いたことにする。
+  async function waiting(answer: Response) {
+    const ticks: (() => void)[] = [];
+    let time = 0;
+    const err: string[] = [];
+    const result = await cli(
+      ["check", "ログインを直す"],
+      {
+        "GET /api/products": json({ items: [STORE] }),
+        "POST /api/work-items/readiness": () => {
+          time = 2000;
+          for (const tick of ticks) tick();
+          return answer;
+        },
+      },
+      {
+        outIsTty: true,
+        errIsTty: true,
+        columns: 80,
+        env: { NO_COLOR: "1" },
+        clock: {
+          now: () => time,
+          every: (_ms, tick) => {
+            ticks.push(tick);
+            return () => {};
+          },
+        },
+        err: (text) => err.push(text),
+      },
+    );
+    return { ...result, err: err.join("") };
+  }
+
+  test("draws the waiting line with the time on the error output", async () => {
+    const result = await waiting(json(READY));
+
+    expect(result.err).toContain("⠴ 足りないものを確かめています  2秒");
+  });
+
+  test("erases the line and brings the cursor back before the result", async () => {
+    const result = await waiting(json(READY));
+
+    expect(result.err).toContain("\r\u001b[2K\u001b[?25hプロダクト:");
+  });
+
+  test("writes only the result on the standard output", async () => {
+    const result = await waiting(json(READY));
+
+    expect(result.stdout).toBe("✓ 足りないものはありません。\n");
+  });
+
+  test("writes a line when the wait starts and a line when the result comes without motion", async () => {
+    const result = await cli(["check", "t"], routes(), {
+      outIsTty: true,
+      errIsTty: true,
+      env: { NO_COLOR: "1", AFK_FACTORY_NO_MOTION: "1" },
+    });
+
+    expect(result.stdout).toBe(
+      "› 足りないものを確かめています\n✓ 足りないものはありません。\n",
+    );
+  });
+
+  test("writes nothing about the wait in a pipe", async () => {
+    const result = await cli(["check", "t"], routes());
+
+    expect(result.stdout).toBe("足りないものはありません。\n");
+  });
+
+  test("erases the line before it fails", async () => {
+    const result = await waiting(json({ error: "x" }, 500));
+
+    expect([result.code, result.err.includes("\u001b[?25h")]).toEqual([
+      1,
+      true,
+    ]);
   });
 });
