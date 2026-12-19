@@ -197,7 +197,7 @@ describe("createAfkctlUpdater", () => {
     expect([await checking, await untilGone(child)]).toEqual([undefined, true]);
   });
 
-  test("counts the afkctl as a working child while it runs", async () => {
+  test("does not count the afkctl as a working child while it runs", async () => {
     const { afkctl, folder } = await fake(
       `sleep 60 &\necho $! > "$(dirname "$0")/child"\nwait`,
     );
@@ -208,6 +208,6 @@ describe("createAfkctlUpdater", () => {
     registry.stopAll();
     await checking;
 
-    expect(active).toBe(1);
+    expect(active).toBe(0);
   });
 });

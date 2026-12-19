@@ -122,6 +122,19 @@ async function updateOf(url: string): Promise<{ kind: string; tag?: string }> {
   return tag === undefined ? { kind } : { kind, tag };
 }
 
+async function inFlightOf(url: string): Promise<boolean> {
+  const body: unknown = await (await fetch(`${url}api/factory`)).json();
+  if (
+    typeof body !== "object" ||
+    body === null ||
+    !("inFlight" in body) ||
+    typeof body.inFlight !== "boolean"
+  ) {
+    throw new Error("the response has no inFlight");
+  }
+  return body.inFlight;
+}
+
 async function untilKind(url: string, kinds: readonly string[]) {
   for (let attempt = 0; attempt < 200; attempt += 1) {
     const update = await updateOf(url);
@@ -200,6 +213,23 @@ describe("the release watch of a real server", () => {
       );
 
       expect(await updateOf(url)).toEqual({ kind: "checking" });
+    },
+    STARTUP_TIMEOUT_MS,
+  );
+
+  test(
+    "does not count a check that is still running as work in flight",
+    async () => {
+      const { url } = await start(
+        (dir) => ({ AFK_FACTORY_AFKCTL_PATH: join(dir, "afkctl") }),
+        () => ({ afkctl: "#!/bin/sh\nsleep 30 &\nwait\n" }),
+      );
+      await Bun.sleep(500);
+
+      expect([await updateOf(url), await inFlightOf(url)]).toEqual([
+        { kind: "checking" },
+        false,
+      ]);
     },
     STARTUP_TIMEOUT_MS,
   );

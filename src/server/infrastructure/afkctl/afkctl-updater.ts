@@ -71,6 +71,7 @@ export function parseUpdateReport(
  * 選ぶ規則は CLI にあり、ここには書かない。報告を読むだけである。
  * `afkctl` は、自分がサービスの pid と違えば、git も gh も呼ばず、サービスではないと答える。
  * 子は自分のプロセスグループで動き、時間切れと、`registry` の `stopAll` で、孫まで止まる。
+ * 子は作業として数えない(`background`)。読むだけなので、更新や再起動を、待たせず、断らせない。
  * 失敗(起動できない、時間切れ、終了コードが 0 でない、読めない報告)は、投げずに undefined にして、理由を `log` に1行出す。
  *
  * @param options `afkctl` は実行ファイルの絶対パス。`cwd` はチェックアウトの絶対パス。
@@ -103,6 +104,8 @@ export function createAfkctlUpdater(options: {
           timeoutMs: options.timeoutMs,
           maxStdoutBytes: MAX_REPORT_BYTES,
           registry: options.registry,
+          // 読むだけの確かめは、作業として数えない。数えると、更新や再起動の前の確かめが、確かめの終わりを待つ。
+          background: true,
         },
       );
       if (outcome === undefined) {

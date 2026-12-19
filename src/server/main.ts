@@ -2213,11 +2213,14 @@ const cleanUpRuns = createCleanUpRuns({
   onError: logError,
 });
 // 見張りの1回に掛ける決まり。見張りは、ここで決めた口(`WatcherGate`)を通して作る。
-// どの見張りの回も、動いているものとして数える(`InFlightWork`)。
+// 見張りの回は、動いているものとして数える(`InFlightWork`)。例外は、新しい版の見張りだけである(`WATCH_NOT_COUNTED`)。
 // 更新の準備の止めている間(`FactoryHold`)は、回を始めない。サーバー自身の発意で、GitHub に書いたり、子のプロセスを起こしたりするため。
 // 頼み(`request`)で流す回と、実行が終わる回から流す回も、同じ口を通る。止めている間の頼みは、1つだけ覚え、解けた後に流す(`flushHeldRequests`)。
 // 例外は、着手の見張り(`watchStart`)だけである。着手の側が、止めている間は何も始めないと決め、止めていることを画面に記録するために、流れ続ける。
 const WATCH_COUNTED: WatcherGate = { begin: () => inFlightWork.begin() };
+// 新しい版の見張りだけは、動いているものとして数えない。読むだけで、遅いネットワークの間も、更新や再起動を待たせず、断らせないため。
+// 子のプロセスも、作業として数えない(`background`)。止めている間(`FactoryHold`)は、ほかの見張りと同じく、始めない。
+const WATCH_NOT_COUNTED: WatcherGate = { skip: () => factoryHold.active() };
 const WATCH_UNLESS_HELD: WatcherGate = {
   ...WATCH_COUNTED,
   skip: () => factoryHold.active(),
@@ -2436,13 +2439,13 @@ const watchMergedAudit = createWatcher(
   WATCH_UNLESS_HELD,
 );
 
-// 新しいリリースを確かめる。前の回が終わっていなければ飛ばす。GitHub には何も書かず、チェックアウトも動かさない。
+// 新しいリリースを確かめる。前の回が終わっていなければ飛ばす。GitHub には何も書かず、チェックアウトも動かさず、動いているものとして数えない。
 // 失敗は見張りの中で受け、状態を「確認できない」にする(前に新しい版を見つけていれば保つ)。
 const watchRelease = createWatcher(
   "check for a new release",
   releaseWatch.run,
   console.error,
-  WATCH_UNLESS_HELD,
+  WATCH_NOT_COUNTED,
 );
 
 // 前の回が終わっていなければ飛ばす。遅い gh で、同じ投稿を重ねないため。
