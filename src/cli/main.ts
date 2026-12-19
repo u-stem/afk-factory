@@ -14,6 +14,7 @@ import {
   readFileLimited,
   readStreamLimited,
 } from "@/cli/input";
+import { guardCursor, realClock } from "@/cli/lib/step-host";
 import { openUrl } from "@/cli/opener";
 import { loopbackNoProxy } from "@/cli/proxy";
 import { runCli } from "@/cli/run";
@@ -62,6 +63,8 @@ const io: Io = {
   transport: (input, init) => fetch(input, init),
   now: () => new Date(),
   timeZone: undefined,
+  clock: realClock,
+  guard: guardCursor,
 };
 
 try {
