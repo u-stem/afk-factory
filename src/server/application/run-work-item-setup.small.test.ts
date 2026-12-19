@@ -24,6 +24,7 @@ import { createRunControl } from "@/server/application/run-control";
 import { createRunWorkItem } from "@/server/application/run-work-item";
 import {
   createFakeAgentTelemetry,
+  createFakeClaimChecks,
   createFakeGateRedos,
   createFakePrePrReviews,
   createFakeRunDesigns,
@@ -315,6 +316,9 @@ function setUp(options: Options = {}) {
     runSessions: createFakeRunSessions(),
     runLaunches: createFakeRunLaunches(),
     prePrReviews: createFakePrePrReviews(),
+    claimChecks: createFakeClaimChecks(),
+    workLog: { read: async () => ({ lines: [], headCut: false }) },
+    launchRecords: { listByWorkItem: () => new Map() },
     runRequirements: createFakeRunRequirements(),
     requirementsRedos: createFakeGateRedos(),
     runDesigns: createFakeRunDesigns(),
@@ -1611,6 +1615,30 @@ describe("a setup item", () => {
       expect(world.created[0]?.body).toContain(
         "\n\n---\n\n## 何を変えたか\n\n設定を足した",
       );
+    });
+
+    test("writes the commands of the body of the agent that no record backs", async () => {
+      const world = setUp({
+        prText: { ...PR_OUTPUT, body: "## 確認したこと\n\n- `bun run e2e`" },
+      });
+
+      await world.start();
+
+      expect(world.created[0]?.body).toContain(
+        "- 記録で裏づけられない: `bun run e2e` — 検証の設定にも作業ログにもない",
+      );
+    });
+
+    test("does not write a command that the factory put in a section of its own", async () => {
+      const world = setUp({
+        prText: { ...PR_OUTPUT, body: "## 確認したこと\n\n- `bun run e2e`" },
+      });
+
+      await world.start();
+
+      expect(
+        world.created[0]?.body.split("ファクトリーの記録")[1],
+      ).not.toContain("`bun e2e`");
     });
 
     test("carries the points that need a decision", async () => {

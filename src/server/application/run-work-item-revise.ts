@@ -14,6 +14,12 @@ import {
   withDeletedLines,
 } from "@/server/application/run-work-item-change-summary";
 import {
+  carriedClaimCheck,
+  checkBodyClaims,
+  forgetClaimCheck,
+  saveClaimCheck,
+} from "@/server/application/run-work-item-claim-check";
+import {
   type ConflictResolutionContext,
   finishInReview,
   moveToInReview,
@@ -45,6 +51,7 @@ import {
   ensureVerifiedBranch,
   factoryClosingLines,
   factoryRecord,
+  proseBeforeRecord,
   type ProseNotice,
   readPushScope,
   readSkippedTestsAndDependencies,
@@ -84,6 +91,7 @@ import {
 import type { GitIdentity } from "@/server/domain/git-identity";
 import { isSafeBranchName } from "@/server/domain/merge-commit";
 import type { MergeConflict } from "@/server/domain/merge-conflict";
+import { carriedOver } from "@/server/domain/pr-claim-check";
 import { changedTestFiles } from "@/server/domain/review-flags";
 import { workTreeOwnerId } from "@/server/domain/run";
 import { toSingleLine } from "@/server/domain/untrusted-text";
@@ -940,6 +948,17 @@ async function publishRevision(
   }
   // 書き直した本文を使えるかを、走査と同じく、push の前に決める。決めた理由は、実行の失敗の詳細に残す。
   const refresh = await readyProse(context, body);
+  // 書き直した本文を使うときは、その文に書いたコマンドを、記録と照らす。記録するだけで、止める合図のほかは、この後の流れを変えない。
+  // 使わないときは、本文は前のままなので、前の実行の結果を引き継ぐ(下の `carriedClaims`)。
+  const claims =
+    refresh.kind === "use"
+      ? await checkBodyClaims(context, {
+          body: refresh.prose,
+          standIn: false,
+          verification: verified.config,
+        })
+      : undefined;
+  const carriedClaims = carriedClaimCheck(context, body.originRunId);
   await ensureVerifiedBranch(context, verified);
   // 衝突の解消の実行は、承認と確かめがすべて済んだ今、検証した木で、きれいなマージのコミットを作る。push するのは、そのコミットだけである。
   const toPush = await commitToPush(context, verified.head);
@@ -978,28 +997,33 @@ async function publishRevision(
   }
   // 記録は2通り作る。文を置き換えるときは、わけの1行がない記録。置き換えないときは、わけの1行がある記録。
   // 人が書き換えたかは、本文を読んだ後に分かるので、どちらを書くかは、読んだ後に決まる(`withRefreshedProse`)。
-  const recordsFor = (check: DependencyCheck) => ({
-    replaced: factoryRecord(context, verified, flags, shownRisk, check),
-    kept: factoryRecord(
-      context,
-      verified,
-      flags,
-      shownRisk,
-      check,
-      refresh.kind === "keep" ? refresh.notice : "edited",
-    ),
+  // 本文に書いたコマンドの確かめは、置き換えるときは、この実行が確かめた結果。置き換えないときは、前の実行の結果のうち、引用が今の本文に残るものである。
+  // 今の本文は、読んだ後でないと分からないので、置き換えない記録は、本文を受けて作る。
+  const recordsFor = (check: DependencyCheck, current: string) => ({
+    replaced: factoryRecord(context, verified, flags, shownRisk, check, {
+      claims:
+        claims === undefined ? undefined : { check: claims, carried: false },
+    }),
+    kept: factoryRecord(context, verified, flags, shownRisk, check, {
+      notice: refresh.kind === "keep" ? refresh.notice : "edited",
+      claims:
+        carriedClaims === undefined
+          ? undefined
+          : {
+              check: carriedOver(carriedClaims, proseBeforeRecord(current)),
+              carried: true,
+            },
+    }),
   });
-  const records = recordsFor(dependencies);
   // 衝突の解消の実行は、足した依存を確かめない。置き換える記録が「足した依存」の節を持っていれば、消さずに、確かめていないことを書く。
   // 本文は人が書き換えられるので、読むのは、記録の中の節の見出しの有無だけで、本文の文は写さない。
-  const unchecked =
-    context.resolution === null
-      ? undefined
-      : recordsFor(DEPENDENCIES_UNCHECKED);
   const recordsOf = (current: string) =>
-    unchecked !== undefined && recordHasDependencySection(current)
-      ? unchecked
-      : records;
+    recordsFor(
+      context.resolution !== null && recordHasDependencySection(current)
+        ? DEPENDENCIES_UNCHECKED
+        : dependencies,
+      current,
+    );
   const closing = factoryClosingLines(context);
   // 書き込みの結果が分からなくなっても(時間切れ、実行が途中で止まる)、置き換えるつもりの文を、書く前に実行に残す。
   // 次の修正の実行が、GitHub にある文を、人が書き換えた文と取り違えないため(`prBodies`)。
@@ -1040,6 +1064,12 @@ async function publishRevision(
     rewritten.unconfirmed !== true
   ) {
     deps.runs.update(run.id, { prBody: null });
+    // 確かめた文を、PR に書かなかったので、その結果は保存しない。前の試みの結果が残っていれば、消す。
+    forgetClaimCheck(context);
+  } else if (claims !== undefined) {
+    // 確かめた文を、PR に書いたか、書いたかもしれないので、結果を保存する。
+    // 書く前に保存しないのは、書く前に失敗した実行の結果を、次の修正の実行が、PR の本文の結果として引き継がないため。
+    saveClaimCheck(context, claims);
   }
   const finishedAt = deps.clock.now();
   const succeeded: RunChanges = {

@@ -57,6 +57,7 @@ import {
   githubPullRequests,
   improvementProposals,
   inputRequests,
+  prClaimChecks,
   prePrReviews,
   products,
   pullRequestReviewComments,
@@ -786,7 +787,7 @@ export function createSqliteWorkItemRepository(
               ),
             )
             .run();
-          // 主のセッションのほかに持つセッションと、エージェントの起動の記録と、モデルを呼んだ記録と、PR 前のレビューの記録は、実行を指すので、実行より先に消す。
+          // 主のセッションのほかに持つセッションと、エージェントの起動の記録と、モデルを呼んだ記録と、PR 前のレビューの記録と、PR の本文の確かめの結果は、実行を指すので、実行より先に消す。
           tx.delete(runSessions)
             .where(inArray(runSessions.runId, purgedRunIds))
             .run();
@@ -798,6 +799,9 @@ export function createSqliteWorkItemRepository(
             .run();
           tx.delete(prePrReviews)
             .where(inArray(prePrReviews.runId, purgedRunIds))
+            .run();
+          tx.delete(prClaimChecks)
+            .where(inArray(prClaimChecks.runId, purgedRunIds))
             .run();
           // 要件と設計のやり直しは、実行を指す(新しい実行と前の実行の両方)ので、実行より先に消す。要件と設計も、実行を指すので、同じ。
           tx.delete(designRedos)

@@ -27,6 +27,7 @@ import type { InvestigationReportFormat } from "@/server/application/ports/inves
 import type { IssueIntakeStore } from "@/server/application/ports/issue-intake-store";
 import type { LeakScanner } from "@/server/application/ports/leak-scanner";
 import type { PackageRegistry } from "@/server/application/ports/package-registry";
+import type { PrClaimCheckRepository } from "@/server/application/ports/pr-claim-check-repository";
 import type {
   PrTextFormat,
   SetupPrTextFormat,
@@ -57,6 +58,7 @@ import type {
 import type { RunRequirementsRepository } from "@/server/application/ports/run-requirements-repository";
 import type { RunSessionRepository } from "@/server/application/ports/run-session-repository";
 import type { WorkItemRepository } from "@/server/application/ports/work-item-repository";
+import type { WorkLogReader } from "@/server/application/ports/work-log-reader";
 import type { PullRequestConflicts } from "@/server/application/pull-request-conflicts";
 import type { ReviewCi } from "@/server/application/review-ci";
 import type { RunControl, RunStop } from "@/server/application/run-control";
@@ -99,6 +101,15 @@ export type RunWorkItemDeps = {
   readonly runLaunches: Pick<RunLaunchRepository, "add" | "recordUsedModels">;
   /** PR 前のレビューの記録を、実行の先頭のコミットごとに、1回だけ頼むために読み、書く。 */
   readonly prePrReviews: Pick<PrePrReviewRepository, "listByRun" | "record">;
+  /** PR の本文に書いたコマンドを、記録と照らした結果を、実行ごとに書き、再開した実行と修正の実行が読む。 */
+  readonly claimChecks: Pick<
+    PrClaimCheckRepository,
+    "save" | "find" | "remove"
+  >;
+  /** PR の本文の確かめが、同じ作業のフォルダの実行すべての作業ログから、エージェントが動かしたコマンドを読む。 */
+  readonly workLog: Pick<WorkLogReader, "read">;
+  /** PR の本文の確かめが、起動したのに作業ログが空の実行を見つけるために、作業項目の起動の記録を読む。 */
+  readonly launchRecords: Pick<RunLaunchRepository, "listByWorkItem">;
   /**
    * 実行ごとの要件を、要件の段階が書き、再開と実装の頼みが読む。
    * 続きの実行と PR の記録は、流れのいちばん新しい要件(`findLatestOfFlow`)を読む。要件のやり直しの後は、やり直しの要件である。

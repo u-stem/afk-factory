@@ -22,6 +22,12 @@ import {
   withDeletedLines,
 } from "@/server/application/run-work-item-change-summary";
 import {
+  checkBodyClaims,
+  forgetClaimCheck,
+  saveClaimCheck,
+  savedClaimCheck,
+} from "@/server/application/run-work-item-claim-check";
+import {
   finishInReview,
   type RunContext,
   RunFailure,
@@ -78,6 +84,11 @@ import {
 } from "@/server/domain/gate-document";
 import { safeSpan } from "@/server/domain/markdown-code";
 import { limitBody } from "@/server/domain/pr-body";
+import {
+  type ClaimCheck,
+  claimCheckSection,
+  notChecked,
+} from "@/server/domain/pr-claim-check";
 import { withoutPrTextMarkers } from "@/server/domain/pr-text-answer";
 import type { PrePrReviewSkipReason } from "@/server/domain/pre-pr-review";
 import {
@@ -220,6 +231,20 @@ export async function publish(
     existing === undefined
       ? await newTarget(context, () => writeText(flagChanges))
       : { kind: "existing", pullRequest: existing };
+  // 本文に書いたコマンドを、記録と照らす。記録するだけで、止める合図のほかは、PR の作り方を変えない。
+  // 使う PR(前の流れが作った PR)は、この実行が前の流れで保存した結果を、そのまま使う。
+  const claims: ClaimCheck | undefined =
+    target.kind === "existing"
+      ? savedClaimCheck(context)
+      : await checkBodyClaims(context, {
+          body: target.text.body,
+          standIn: target.limit !== undefined,
+          verification: verified.config,
+        });
+  // 結果は、再開した実行が使えるよう、PR を作る前に保存する。PR を作る実行の結果は、前の流れで失敗しても、引き継ぐ相手(修正の実行)がない。
+  if (target.kind === "new" && claims !== undefined) {
+    saveClaimCheck(context, claims);
+  }
   // 道具を使わせずに書かせるが、念のため、検証したものと同じブランチだけを push する。
   await ensureVerifiedBranch(context, verified);
   // ここから PR を作り終えるまでは、一時停止と中止を受けない。PR を作った後に、作業項目を止めないため。
@@ -230,7 +255,10 @@ export async function publish(
     sha: verified.head,
   });
   if (!pushed.ok) throw new RunFailure("publish_failed", pushed.detail);
-  const record = factoryRecord(context, verified, flags, risk, dependencies);
+  const record = factoryRecord(context, verified, flags, risk, dependencies, {
+    claims:
+      claims === undefined ? undefined : { check: claims, carried: false },
+  });
   const created =
     target.kind === "existing"
       ? { ...target.pullRequest, reused: true }
@@ -256,10 +284,22 @@ export async function publish(
     notes.push(PR_TEXT_LIMIT_NOTES[target.limit]);
   }
   if (created.reused) {
+    // 作ろうとして既にあった PR の本文は、確かめた文ではない。確かめたと書かず、結果も残さない。
+    const reusedRecord =
+      target.kind === "new" && claims !== undefined && claims.examined > 0
+        ? factoryRecord(context, verified, flags, risk, dependencies, {
+            claims: {
+              check: notChecked(claims, "reused_pull_request"),
+              carried: false,
+            },
+          })
+        : record;
+    if (target.kind === "new") forgetClaimCheck(context);
     const rewritten = await deps.pullRequests.rewriteBody({
       fullName: run.repository,
       number: created.number,
-      rewrite: (body) => withRecord(body, record, factoryClosingLines(context)),
+      rewrite: (body) =>
+        withRecord(body, reusedRecord, factoryClosingLines(context)),
     });
     if (!rewritten.ok) {
       notes.push(`could not rewrite the factory record: ${rewritten.detail}`);
@@ -885,6 +925,19 @@ export function recordHasDependencySection(body: string): boolean {
   return DEPENDENCY_SECTION.test(record);
 }
 
+/**
+ * 本文の、ファクトリーの記録より前の文を返す。記録がなければ、本文の全体を返す。
+ *
+ * 記録は、本文に書いたコマンドを引用するので、本文の中に引用が残るかを調べるときは、記録を除く(`carriedOver`)。
+ * 記録の始まりは、最後に現れた折りたたみの始まりである(`withRecord` と同じ)。
+ *
+ * @param body PR の今の本文。
+ */
+export function proseBeforeRecord(body: string): string {
+  const start = [...body.matchAll(RECORD_START)].at(-1)?.index;
+  return start === undefined ? body : body.slice(0, start);
+}
+
 // 前の流れが作った PR の本文の、ファクトリーの記録を置き換える。
 // 記録の前の文は、ファクトリーの閉じる行(`keepLines`)のほかの閉じる語を包む(`neutraliseClosingKeywords`)。この変更の前に作った PR も、次の書き換えで直る。
 // 記録の後の文は、人が足したものなので、包まない。
@@ -1032,6 +1085,7 @@ function proseNoticeLine(notice: ProseNotice): string {
 // 衝突の解消の実行は、テストの印を決めないので、そのことを、見出しと、人の確認が要る変更の欄に書く。
 // 危険度を決めた実行は、見出しの次に、危険度の1行を足す(`riskLine`)。決めなかった実行は、足さない。
 // 修正の実行が、エージェントが書いた文を置き換えなかったときは、その次に、そのわけの1行を足す(`proseNoticeLine`)。
+// 本文に書いたコマンドの確かめがあれば、足した依存の次(検証の前)に、その節を足す(`claimCheckSection`)。コマンドを書いていない本文には、足さない。
 // リポジトリとエージェントから来た名前とパスは、コードとして書く。
 // `@org/team` のような名前で人に通知が飛ばず、HTML としても読まれないため。
 export function factoryRecord(
@@ -1040,8 +1094,15 @@ export function factoryRecord(
   flags: readonly ReviewFlag[],
   risk: RiskAssessment | undefined,
   dependencies: DependencyCheck,
-  notice?: ProseNotice,
+  extras: {
+    /** 本文の、エージェントが書いた部分を置き換えなかったわけ。 */
+    readonly notice?: ProseNotice | undefined;
+    /** 本文に書いたコマンドの確かめの結果。`carried` は、前の push のときの結果を引き継いだものか。 */
+    readonly claims?:
+      { readonly check: ClaimCheck; readonly carried: boolean } | undefined;
+  } = {},
 ): string {
+  const { notice, claims } = extras;
   // 衝突の解消の実行は、テストの印を決めない(`publishRevision`)。前の実行の印は、記録から消えるので、そのことを書く。
   const testFlagsUnchecked = context.resolution !== null;
   const now = context.deps.clock.now();
@@ -1082,6 +1143,9 @@ export function factoryRecord(
     ...(dependencyLines.length === 0
       ? []
       : ["#### 足した依存", bullets(dependencyLines)]),
+    ...(claims === undefined
+      ? []
+      : claimCheckSection(claims.check, claims.carried)),
     "#### 検証",
     bullets([
       `直した回数: ${verified.fixCount}`,

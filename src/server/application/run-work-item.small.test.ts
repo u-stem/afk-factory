@@ -41,6 +41,7 @@ import {
 } from "@/server/application/run-work-item-context";
 import {
   createFakeAgentTelemetry,
+  createFakeClaimChecks,
   createFakeGateRedos,
   createFakePrePrReviews,
   createFakeRunDesigns,
@@ -657,6 +658,9 @@ function setUp(options: Options = {}) {
     runSessions,
     runLaunches,
     prePrReviews,
+    claimChecks: createFakeClaimChecks(),
+    workLog: { read: async () => ({ lines: [], headCut: false }) },
+    launchRecords: { listByWorkItem: () => new Map() },
     runRequirements:
       options.unreadable === "requirements"
         ? { ...runRequirements, findByRun: () => undefined }

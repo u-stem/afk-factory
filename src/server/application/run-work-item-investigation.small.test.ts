@@ -18,6 +18,7 @@ import { createRunControl } from "@/server/application/run-control";
 import { createRunWorkItem } from "@/server/application/run-work-item";
 import {
   createFakeAgentTelemetry,
+  createFakeClaimChecks,
   createFakeGateRedos,
   createFakePrePrReviews,
   createFakeRunDesigns,
@@ -314,6 +315,9 @@ function setUp(options: Options = {}) {
     runSessions: createFakeRunSessions(),
     runLaunches: createFakeRunLaunches(),
     prePrReviews: createFakePrePrReviews(),
+    claimChecks: createFakeClaimChecks(),
+    workLog: { read: async () => ({ lines: [], headCut: false }) },
+    launchRecords: { listByWorkItem: () => new Map() },
     runRequirements: createFakeRunRequirements(),
     requirementsRedos: createFakeGateRedos(),
     runDesigns: createFakeRunDesigns(),

@@ -2472,6 +2472,41 @@
   - 画面と API には、出さない
 - 画面と `afkctl` が、実行ごとに、記録した順（`created_at`、同じ時刻なら足した順）に読む
 
+### pr_claim_checks
+
+| 列              | 型      | 意味                                                                      |
+| --------------- | ------- | ------------------------------------------------------------------------- |
+| `run_id`        | text    | 主キー。本文を書いた実行。`runs.id` への外部キー                          |
+| `outcome`       | text    | NOT NULL。結果。`checked`（確かめた）、`failed`（確かめなかった）         |
+| `reason`        | text    | 確かめなかった理由。`checked` の行は NULL                                 |
+| `command_count` | integer | NOT NULL。本文で見つけて、確かめの対象にしたコマンドの数                  |
+| `claims`        | text    | NOT NULL。記録で裏づけられない主張の JSON 文字列。確かめなかった行は `[]` |
+| `created_at`    | integer | NOT NULL。保存した時刻。UTC のミリ秒                                      |
+
+- PR の本文に書いたコマンドを、記録と照らした結果を持つ（[pipeline.md](../factory/pipeline.md) の「本文のコマンドの確かめ」）
+  - 記録するだけで、ファクトリーの動きは変えない
+- 実行ごとに1行である
+  - 再開した実行は、同じ行を置き換える
+  - 本文を PR に書かなかった実行は、行を消す
+  - 修正の実行は、本文を PR に書いた後に、行を保存する
+    - 書く前に失敗した実行の結果を、次の修正の実行が引き継がないため
+- コマンドを1つも書いていない本文も、`command_count` が 0 の行を持つ
+  - 修正の実行が、前の実行の結果を引き継ぐとき、さらに前の結果を取り違えないため
+  - 記録には、何も書かない
+- `outcome` と `reason` の値は、domain が決める
+  - `outcome` の値は、`src/server/domain/pr-claim-check.ts` の `ClaimCheck` の型である
+  - `reason` の値の定数は、同じファイルの `CLAIM_CHECK_FAILURE_REASONS` である
+  - CHECK を付けず、読み戻すときに infrastructure で弾く（「列と制約の決まり」）
+  - `reused_pull_request` は、行に残さない
+    - 記録の文にだけ使う
+- `claims` の形は、domain の `Claim` の並びである
+  - 読み戻すときに、厳密な形で確かめる
+  - 読み戻せない行は、`failed` で、`reason` が `unreadable_record` の結果として読む
+    - 結果を読めなくして、PR を作る流れを止めないため
+    - 行ごとに、ログに1回だけ書く
+- 主張の数は、`claims` の長さで数える
+  - 手（`source`）と判定（`verdict`）の別も、`claims` の中にある
+
 ## 削除
 
 - 作業項目は論理削除にする
@@ -2487,7 +2522,7 @@
 - 削除から保持期間（`src/server/domain/retention.ts` の `RETENTION_MS`）を過ぎた行は、サーバーが完全に消す
   - サーバーの起動時に1回、その後 `PURGE_INTERVAL_MS`（`src/server/main.ts`）ごとに消す
   - ちょうど保持期間の行も消す
-  - 消すときは先にその項目の次の25個を、この順に消す
+  - 消すときは先にその項目の次の26個を、この順に消す
     - 入力待ちの止まり（`input_requests`）
     - 状態の履歴（`work_item_status_changes`）
     - 返信の投稿の記録（`github_posts`）
@@ -2505,6 +2540,7 @@
     - エージェントの起動の記録（`run_launches`）
     - モデルを呼んだ記録（`run_api_calls`）
     - PR 前のレビューの記録（`pre_pr_reviews`）
+    - PR の本文の確かめの結果（`pr_claim_checks`）
     - 要件のやり直しの記録（`requirements_redos`）
     - 要件の記録（`run_requirements`）
     - 設計のやり直しの記録（`design_redos`）
