@@ -1,9 +1,13 @@
 import type { CommandSpec } from "@/cli/command";
 import { type Context, println } from "@/cli/context";
 import { withMark } from "@/cli/lib/style";
+import { padEnd } from "@/cli/lib/text";
 import { parseServerVersion } from "@/cli/server-version";
-import { formatPairs } from "@/cli/table";
 import { shortCommit } from "@/shared/version-text";
+
+// 端末で、版の桁をそろえる。見出しの幅は、「サーバー」の8桁で、見出しと版の間は空白2つである。
+const LABEL_WIDTH = 8;
+const GAP = "  ";
 
 // サーバーの版を待つ時間の上限(ミリ秒)。サーバーが起きていなくても、版の表示を待たせないため。
 const SERVER_TIMEOUT_MS = 3000;
@@ -37,7 +41,7 @@ function adviseMismatch(context: Context): void {
     `${withMark(style, "attention", style.dim("afkctl とサーバーのコミットが違います。食い違うと、操作が失敗することがあります。"))}\n`,
   );
   io.err(
-    `${lead}${style.dim("そろえるには: ")}${style.cyan("afkctl update")}${style.dim("（サービスのとき。ほかは docs/guide/upgrading.md）")}\n`,
+    `${lead}${style.dim("そろえるには: ")}${style.cyan("afkctl update")}${style.dim("（サービスのとき。ほかは git pull とサーバーの再起動。docs/guide/upgrading.md）")}\n`,
   );
 }
 
@@ -50,6 +54,12 @@ async function run(_args: unknown, context: Context): Promise<void> {
       local.tag,
       local.commit === undefined ? undefined : shortCommit(local.commit),
     ) ?? local.version;
+  // 見出しの幅は、決まっている。`afkctl` の行は、サーバーを待たずに、先に書く。
+  const row = (label: string, value: string) =>
+    context.style.marked
+      ? `${context.style.dim(padEnd(label, LABEL_WIDTH))}${GAP}${value}`
+      : `${label} ${value}`;
+  println(context, row("afkctl", own));
   const server = await readServerVersion(context);
   const line =
     server === undefined
@@ -58,18 +68,7 @@ async function run(_args: unknown, context: Context): Promise<void> {
           server.tag,
           server.commit === undefined ? undefined : shortCommit(server.commit),
         );
-  // 端末では、2行の版の桁をそろえる。パイプとファイルには、見出しと版を空白1つでつなぐ。
-  if (context.style.marked && line !== undefined) {
-    for (const text of formatPairs([
-      [{ text: "afkctl", paint: context.style.dim }, { text: own }],
-      [{ text: "サーバー", paint: context.style.dim }, { text: line }],
-    ])) {
-      println(context, text);
-    }
-  } else {
-    println(context, `afkctl ${own}`);
-    if (line !== undefined) println(context, `サーバー ${line}`);
-  }
+  if (line !== undefined) println(context, row("サーバー", line));
   // 形の確かめは、短く切ったコミットも受けるので、長さが揃うとは限らない。短い方が、長い方の前方に当たるかで比べる。
   if (
     server !== undefined &&
