@@ -36,32 +36,21 @@ describe("afkctl setup", () => {
 
     expect(result.stdout).toBe(
       [
-        "afkctl のセットアップをします: /Users/example/afk-factory",
-        "1. afkctl を PATH に置く",
-        "  [完了] afkctl を PATH に置きました: /Users/example/.local/bin/afkctl",
-        "      /Users/example/afk-factory/bin/afkctl へのリンクです。",
-        "2. ログイン",
-        "  [済み] gh（github.com）に、ログインしています。",
-        "  [済み] claude（ファクトリー専用）に、ログインしています。",
-        "3. サービス",
-        "  サービスを入れます（afkctl service install と同じ処理です）。",
-        "    サービスを入れました",
-        "      定義: /Users/example/Library/LaunchAgents/afk-factory.server.plist",
-        "      ログ: /Users/example/Library/Logs/afk-factory/server.log",
-        "      チェックアウト: /Users/example/afk-factory",
-        "      Bun: /Users/example/.mise/bin/bun",
-        "    使う場所:",
-        "      データベース       /Users/example/.local/share/afk-factory/afk-factory.db",
-        "      データのフォルダ   /Users/example/.local/share/afk-factory",
-        "      Claude のログイン  /Users/example/.local/share/afk-factory/claude",
-        "      ポート             23500",
-        "    起動しました（pid 4242）。",
-        "  [完了] サービスを入れて、起こしました。",
-        "4. 通知",
-        "  [省略] 更新が止まったときの通知は、スクリプトエディタのアイコンで出ます。",
-        "      ターミナルで /Users/example/afk-factory/bin/afkctl setup を実行すると、AFK Factory のアイコンに変えられます。",
+        "AFK Factory のセットアップ",
+        "/Users/example/afk-factory",
+        "  [完了]   afkctl      PATH に置きました  /Users/example/.local/bin/afkctl",
+        "      リンク先: /Users/example/afk-factory/bin/afkctl",
+        "  [済み]   GitHub      ログインしています  github.com",
+        "  [済み]   Claude      ログインしています  ファクトリー専用",
+        "  [完了]   サービス    入れて、起こしました  http://127.0.0.1:23500",
+        "      データベース: /Users/example/.local/share/afk-factory/afk-factory.db",
+        "      データのフォルダ: /Users/example/.local/share/afk-factory",
+        "      PATH や Bun の場所が変わったら、次を、もう一度実行してください。",
+        "      /Users/example/afk-factory/bin/afkctl service install",
+        "  [省略]   通知        スクリプトエディタのアイコンで出ます",
+        "      AFK Factory のアイコンに変えるには、ターミナルで、次を実行してください。",
+        "      /Users/example/afk-factory/bin/afkctl setup",
         "準備ができました。",
-        "画面: http://127.0.0.1:23500",
         "",
       ].join("\n"),
     );
@@ -85,21 +74,16 @@ describe("afkctl setup", () => {
 
     expect(second.stdout).toBe(
       [
-        "afkctl のセットアップをします: /Users/example/afk-factory",
-        "1. afkctl を PATH に置く",
-        "  [済み] afkctl は、すでに PATH にあります: /Users/example/.local/bin/afkctl",
-        "2. ログイン",
-        "  [済み] gh（github.com）に、ログインしています。",
-        "  [済み] claude（ファクトリー専用）に、ログインしています。",
-        "3. サービス",
-        "  [済み] サービスは、入っていて、動いています。",
-        "      データベース: /Users/example/.local/share/afk-factory/afk-factory.db",
-        "      データのフォルダ: /Users/example/.local/share/afk-factory",
-        "4. 通知",
-        "  [省略] 更新が止まったときの通知は、スクリプトエディタのアイコンで出ます。",
-        "      ターミナルで /Users/example/afk-factory/bin/afkctl setup を実行すると、AFK Factory のアイコンに変えられます。",
+        "AFK Factory のセットアップ",
+        "/Users/example/afk-factory",
+        "  [済み]   afkctl      PATH にあります  /Users/example/.local/bin/afkctl",
+        "  [済み]   GitHub      ログインしています  github.com",
+        "  [済み]   Claude      ログインしています  ファクトリー専用",
+        "  [済み]   サービス    動いています  http://127.0.0.1:23500",
+        "  [省略]   通知        スクリプトエディタのアイコンで出ます",
+        "      AFK Factory のアイコンに変えるには、ターミナルで、次を実行してください。",
+        "      /Users/example/afk-factory/bin/afkctl setup",
         "準備ができました。",
-        "画面: http://127.0.0.1:23500",
         "",
       ].join("\n"),
     );
@@ -108,16 +92,24 @@ describe("afkctl setup", () => {
   test("reports what is left and exits with 1 when a login is missing", async () => {
     const result = await run([], { gh: "logged-out", claude: "logged-out" });
 
-    expect([result.code, result.stdout.split("\n").slice(4, 10)]).toEqual([
+    expect([result.code, result.stdout.split("\n").slice(4, 8)]).toEqual([
       1,
       [
-        "2. ログイン",
-        "  [要対応] gh（github.com）に、ログインしていません。",
+        "  [要対応] GitHub      ログインしていません  github.com",
         "      gh auth login",
-        "  [要対応] claude（ファクトリー専用）に、ログインしていません。",
+        "  [要対応] Claude      ログインしていません  ファクトリー専用",
         `      CLAUDE_CONFIG_DIR=${LOGIN} claude auth login`,
-        "3. サービス",
       ],
+    ]);
+  });
+
+  test("counts what is left and says how to run it again", async () => {
+    const result = await run([], { gh: "logged-out", claude: "logged-out" });
+
+    expect(result.stdout.split("\n").slice(-3)).toEqual([
+      "あと2件で準備ができます。",
+      "済ませたら、もう一度実行してください: /Users/example/afk-factory/bin/afkctl setup",
+      "",
     ]);
   });
 
@@ -127,21 +119,24 @@ describe("afkctl setup", () => {
     expect([result.code, result.stdout]).toEqual([
       1,
       [
-        "afkctl のセットアップを確かめます（何も変えません）: /Users/example/afk-factory",
-        "1. afkctl を PATH に置く",
-        "  [要対応] afkctl が PATH にありません。置き場所: /Users/example/.local/bin/afkctl",
-        "      置くには、/Users/example/afk-factory/bin/afkctl setup を実行してください。",
-        "2. ログイン",
-        "  [済み] gh（github.com）に、ログインしています。",
-        "  [済み] claude（ファクトリー専用）に、ログインしています。",
-        "3. サービス",
-        "  [要対応] サービスが、入っていません。",
-        "      /Users/example/afk-factory/bin/afkctl setup で入れます。",
-        "4. 通知",
-        "  [省略] 更新が止まったときの通知は、スクリプトエディタのアイコンで出ます。",
-        "      /Users/example/afk-factory/bin/afkctl setup で、AFK Factory のアイコンに変えられます。",
-        "要対応が2件あります。",
-        "整えるには、実行してください: /Users/example/afk-factory/bin/afkctl setup（手で済ませる項目は、各項目の下に書いてあります）",
+        "AFK Factory のセットアップ",
+        "/Users/example/afk-factory",
+        "確かめるだけで、何も変えません",
+        "  [要対応] afkctl      PATH にありません",
+        "      置き場所: /Users/example/.local/bin/afkctl",
+        "      置くには、次を実行してください。",
+        "      /Users/example/afk-factory/bin/afkctl setup",
+        "  [済み]   GitHub      ログインしています  github.com",
+        "  [済み]   Claude      ログインしています  ファクトリー専用",
+        "  [要対応] サービス    入っていません",
+        "      入れるには、次を実行してください。",
+        "      /Users/example/afk-factory/bin/afkctl setup",
+        "  [省略]   通知        スクリプトエディタのアイコンで出ます",
+        "      AFK Factory のアイコンに変えるには、次を実行してください。",
+        "      /Users/example/afk-factory/bin/afkctl setup",
+        "あと2件で準備ができます。",
+        "整えるには、実行してください: /Users/example/afk-factory/bin/afkctl setup",
+        "手で済ませる項目は、各項目の下に書いてあります。",
         "",
       ].join("\n"),
     ]);
@@ -191,17 +186,18 @@ describe("afkctl setup", () => {
       server: FACTORY_IDLE,
     });
 
-    expect([result.code, result.stdout.split("\n").slice(-9)]).toEqual([
+    expect([result.code, result.stdout.split("\n").slice(-10)]).toEqual([
       0,
       [
-        "  [済み] サービスは、入っていて、動いています。",
-        "      データベース: /Users/example/t/a.db",
-        "      データのフォルダ: /Users/example/t",
-        "4. 通知",
-        "  [省略] 更新が止まったときの通知は、スクリプトエディタのアイコンで出ます。",
-        "      /Users/example/afk-factory/bin/afkctl setup で、AFK Factory のアイコンに変えられます。",
+        "確かめるだけで、何も変えません",
+        "  [済み]   afkctl      PATH にあります  /Users/example/.local/bin/afkctl",
+        "  [済み]   GitHub      ログインしています  github.com",
+        "  [済み]   Claude      ログインしています  ファクトリー専用",
+        "  [済み]   サービス    動いています  http://127.0.0.1:23500",
+        "  [省略]   通知        スクリプトエディタのアイコンで出ます",
+        "      AFK Factory のアイコンに変えるには、次を実行してください。",
+        "      /Users/example/afk-factory/bin/afkctl setup",
         "すべて整っています。",
-        "画面: http://127.0.0.1:23500",
         "",
       ],
     ]);
@@ -210,7 +206,7 @@ describe("afkctl setup", () => {
   test("passes the port to the service", async () => {
     const result = await run(["--port", "23999"], { serverPort: 23999 });
 
-    expect(result.stdout).toContain("画面: http://127.0.0.1:23999");
+    expect(result.stdout).toContain("  http://127.0.0.1:23999\n");
   });
 
   test("passes the places to the service", async () => {
@@ -365,6 +361,7 @@ describe("afkctl service install and the PATH", () => {
         {
           service: fake.host,
           ...terminal,
+          env: { NO_COLOR: "1" },
           readLine: async () => {
             asked.push("read");
             return rest.shift();
@@ -383,7 +380,9 @@ describe("afkctl service install and the PATH", () => {
     test("skips the question on a terminal that says no", async () => {
       const { stdout } = await ask({ inIsTty: true, outIsTty: true }, ["n"]);
 
-      expect(stdout).toContain("  [省略] 通知のアプリを作りませんでした。");
+      expect(stdout).toContain(
+        "  - 通知        通知のアプリを作りませんでした\n",
+      );
     });
 
     test("ends with 0 when the question was answered with no", async () => {
@@ -403,5 +402,139 @@ describe("afkctl service install and the PATH", () => {
 
       expect(asked).toEqual([]);
     });
+  });
+});
+
+// 標準出力と標準エラーが端末のときの出力。色は切って、印と字下げを見る。
+async function runInTerminal(
+  argv: readonly string[],
+  options: Parameters<typeof fakeHost>[0] = {},
+  io: Parameters<typeof cli>[2] = {},
+) {
+  const fake = fakeHost({
+    env: { PATH, HOME, USER },
+    directories: [LOCAL, LOGIN],
+    ...options,
+    texts: { [`${LOGIN}/.claude.json`]: "{}", ...options.texts },
+  });
+  const result = await cli(
+    ["setup", ...argv],
+    {},
+    {
+      service: fake.host,
+      outIsTty: true,
+      errIsTty: true,
+      columns: 80,
+      env: { NO_COLOR: "1" },
+      ...io,
+    },
+  );
+  return { ...result, fake };
+}
+
+describe("afkctl setup in a terminal", () => {
+  test("shows one line for each item with a mark and the next steps under them", async () => {
+    const result = await runInTerminal([], { gh: "logged-out" });
+
+    expect(result.stdout).toBe(
+      [
+        "  AFK Factory のセットアップ",
+        "  ~/afk-factory",
+        "",
+        "  ✓ afkctl      PATH に置きました  ~/.local/bin/afkctl",
+        "                リンク先: ~/afk-factory/bin/afkctl",
+        "  ! GitHub      ログインしていません  github.com",
+        "                gh auth login",
+        "  ✓ Claude      ログインしています  ファクトリー専用",
+        "  ✓ サービス    入れて、起こしました  http://127.0.0.1:23500",
+        "                データベース: ~/.local/share/afk-factory/afk-factory.db",
+        "                データのフォルダ: ~/.local/share/afk-factory",
+        "                PATH や Bun の場所が変わったら、次を、もう一度実行してください。",
+        "                /Users/example/afk-factory/bin/afkctl service install",
+        "  - 通知        スクリプトエディタのアイコンで出ます",
+        "                AFK Factory のアイコンに変えるには、ターミナルで、次を実行して",
+        "                ください。",
+        "                /Users/example/afk-factory/bin/afkctl setup",
+        "",
+        "  あと1件で準備ができます。",
+        "  済ませたら、もう一度実行してください: /Users/example/afk-factory/bin/afkctl setup",
+        "",
+      ].join("\n"),
+    );
+  });
+
+  test("ends with 1 when something is left", async () => {
+    const result = await runInTerminal([], { gh: "logged-out" });
+
+    expect(result.code).toBe(1);
+  });
+
+  test("says it is ready when nothing is left", async () => {
+    const result = await runInTerminal([]);
+
+    expect(result.stdout.split("\n").slice(-3)).toEqual([
+      "",
+      "  準備ができました。",
+      "",
+    ]);
+  });
+
+  test("keeps the line of an item that is checked without motion", async () => {
+    const result = await runInTerminal(
+      [],
+      {},
+      { env: { NO_COLOR: "1", AFK_FACTORY_NO_MOTION: "1" } },
+    );
+
+    expect(result.stdout).toContain(
+      "  › GitHub      確かめています\n  ✓ GitHub      ログインしています",
+    );
+  });
+
+  test("tells where the checkout is with a path under the home shortened", async () => {
+    const result = await runInTerminal(["--check"]);
+
+    expect(result.stdout.split("\n").slice(0, 4)).toEqual([
+      "  AFK Factory のセットアップ",
+      "  ~/afk-factory",
+      "  確かめるだけで、何も変えません",
+      "",
+    ]);
+  });
+});
+
+describe("afkctl setup asks in a terminal", () => {
+  // 描く時計。時刻を聞くたびに進めるので、書くたびに、回っている行が描き直される。
+  function drawingClock() {
+    let time = 0;
+    return {
+      now: () => {
+        time += 200;
+        return time;
+      },
+      every: () => () => {},
+    };
+  }
+
+  test("clears the spinning line before the question and does not draw it again before the answer", async () => {
+    const events: string[] = [];
+    await runInTerminal(
+      [],
+      {},
+      {
+        inIsTty: true,
+        clock: drawingClock(),
+        out: (text) => events.push(`out ${text}`),
+        err: (text) => events.push(`err ${JSON.stringify(text)}`),
+        readLine: async () => {
+          events.push("read");
+          return "n";
+        },
+      },
+    );
+    const ask = events.findIndex((event) => event.includes("始めますか"));
+    const read = events.indexOf("read");
+
+    expect(events.slice(ask, read)).toEqual([events[ask] ?? ""]);
   });
 });

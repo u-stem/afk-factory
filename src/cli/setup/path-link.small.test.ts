@@ -263,7 +263,9 @@ describe("placeAfkctl", () => {
 
     expect(await placeAfkctl(host, false)).toEqual({
       state: "ok",
-      text: `afkctl は、すでに PATH にあります: ${LOCAL}/afkctl`,
+      label: "afkctl",
+      text: "PATH にあります",
+      sub: `${LOCAL}/afkctl`,
     });
   });
 
@@ -280,8 +282,10 @@ describe("placeAfkctl", () => {
 
     expect(await placeAfkctl(host, false)).toEqual({
       state: "done",
-      text: `afkctl を PATH に置きました: ${LOCAL}/afkctl`,
-      next: [`${LAUNCHER} へのリンクです。`],
+      label: "afkctl",
+      text: "PATH に置きました",
+      sub: `${LOCAL}/afkctl`,
+      next: [{ label: "リンク先", path: LAUNCHER }],
     });
   });
 
@@ -308,8 +312,13 @@ describe("placeAfkctl", () => {
 
     expect(await placeAfkctl(host, true)).toEqual({
       state: "needs",
-      text: `afkctl が PATH にありません。置き場所: ${LOCAL}/afkctl`,
-      next: [`置くには、${LAUNCHER} setup を実行してください。`],
+      label: "afkctl",
+      text: "PATH にありません",
+      next: [
+        { label: "置き場所", path: `${LOCAL}/afkctl` },
+        "置くには、次を実行してください。",
+        { command: `${LAUNCHER} setup` },
+      ],
     });
   });
 
@@ -332,11 +341,14 @@ describe("placeAfkctl", () => {
 
     expect(await placeAfkctl(host, false)).toEqual({
       state: "needs",
-      text: `別の afkctl が PATH にあります: ${LOCAL}/afkctl`,
+      label: "afkctl",
+      text: "別の afkctl が PATH にあります",
+      sub: `${LOCAL}/afkctl`,
       next: [
         `リンクです。リンク先は、${OTHER} です。`,
         "上書きしません。",
-        `このチェックアウトのものに替えるなら、先に外してください: rm ${LOCAL}/afkctl`,
+        "このチェックアウトのものに替えるなら、先に外してください。",
+        { command: `rm ${LOCAL}/afkctl` },
         `外さずに使うときは、${LAUNCHER} を、パスを付けて呼んでください。`,
       ],
     });
@@ -350,11 +362,14 @@ describe("placeAfkctl", () => {
 
     expect(await placeAfkctl(host, false)).toEqual({
       state: "needs",
-      text: `別の afkctl が PATH にあります: ${LOCAL}/afkctl`,
+      label: "afkctl",
+      text: "別の afkctl が PATH にあります",
+      sub: `${LOCAL}/afkctl`,
       next: [
         "ファイルです。",
         "上書きしません。",
-        `このチェックアウトのものに替えるなら、先に別の名前へ移してください: mv ${LOCAL}/afkctl ${LOCAL}/afkctl.bak`,
+        "このチェックアウトのものに替えるなら、先に別の名前へ移してください。",
+        { command: `mv ${LOCAL}/afkctl ${LOCAL}/afkctl.bak` },
         `外さずに使うときは、${LAUNCHER} を、パスを付けて呼んでください。`,
       ],
     });
@@ -389,7 +404,7 @@ describe("placeAfkctl", () => {
 
     const outcome = await placeAfkctl(host, false);
 
-    expect(outcome.next?.some((line) => line.includes("rm "))).toBe(false);
+    expect(JSON.stringify(outcome.next)).not.toContain("rm ");
   });
 
   test("tells that a broken link blocks the place, and the exact path to remove", async () => {
@@ -402,11 +417,14 @@ describe("placeAfkctl", () => {
     expect([outcome, memory.log]).toEqual([
       {
         state: "needs",
-        text: `壊れたリンクがあり、リンクを置けません: ${LOCAL}/afkctl`,
+        label: "afkctl",
+        text: "壊れたリンクがあり、リンクを置けません",
+        sub: `${LOCAL}/afkctl`,
         next: [
           "リンク先がないので、外しても、困ることはありません。",
           "自動では、外しません。",
-          `外してください: rm ${LOCAL}/afkctl`,
+          "外してください。",
+          { command: `rm ${LOCAL}/afkctl` },
           "そのあとで、もう一度実行してください。",
         ],
       },
@@ -422,11 +440,14 @@ describe("placeAfkctl", () => {
 
     expect(await placeAfkctl(host, false)).toEqual({
       state: "needs",
-      text: `実行できないものへのリンクがあり、リンクを置けません: ${LOCAL}/afkctl`,
+      label: "afkctl",
+      text: "実行できないものへのリンクがあり、リンクを置けません",
+      sub: `${LOCAL}/afkctl`,
       next: [
         "リンク先は、/Users/example/notes.txt です。",
         "自動では、外しません。",
-        `外すときは: rm ${LOCAL}/afkctl`,
+        "外すときは、次を実行してください。",
+        { command: `rm ${LOCAL}/afkctl` },
         "そのあとで、もう一度実行してください。",
       ],
     });
@@ -442,11 +463,14 @@ describe("placeAfkctl", () => {
     expect([outcome, memory.log]).toEqual([
       {
         state: "needs",
-        text: `afkctl という実行できないものがあり、リンクを置けません: ${LOCAL}/afkctl`,
+        label: "afkctl",
+        text: "afkctl という実行できないものがあり、リンクを置けません",
+        sub: `${LOCAL}/afkctl`,
         next: [
           "実行できないファイルです。",
           "自動では、動かしません。",
-          `別の名前へ移してください: mv ${LOCAL}/afkctl ${LOCAL}/afkctl.bak`,
+          "別の名前へ移してください。",
+          { command: `mv ${LOCAL}/afkctl ${LOCAL}/afkctl.bak` },
           "そのあとで、もう一度実行してください。",
         ],
       },
@@ -473,7 +497,7 @@ describe("placeAfkctl", () => {
     });
 
     expect((await placeAfkctl(host, true)).text).toBe(
-      `壊れたリンクがあり、リンクを置けません: ${LOCAL}/afkctl`,
+      "壊れたリンクがあり、リンクを置けません",
     );
   });
 
@@ -482,13 +506,14 @@ describe("placeAfkctl", () => {
 
     expect(await placeAfkctl(host, false)).toEqual({
       state: "needs",
-      text: "afkctl が PATH になく、リンクを置けるフォルダもありません。",
+      label: "afkctl",
+      text: "PATH になく、リンクを置けるフォルダもありません",
       next: [
         "PATH にあるフォルダにリンクを置いてください。次の例は、~/.local/bin に置きます。",
-        `mkdir -p ${LOCAL}`,
-        `ln -s ${LAUNCHER} ${LOCAL}/afkctl`,
+        { command: `mkdir -p ${LOCAL}` },
+        { command: `ln -s ${LAUNCHER} ${LOCAL}/afkctl` },
         "~/.local/bin が PATH になければ、シェルの設定（~/.zshrc など）に、次の行を足してください。",
-        `export PATH="${LOCAL}:$PATH"`,
+        { command: `export PATH="${LOCAL}:$PATH"` },
         "シェルの設定は、書き換えません。",
       ],
     });
@@ -501,8 +526,8 @@ describe("placeAfkctl", () => {
 
     expect(outcome.next).toEqual([
       "PATH にあるフォルダにリンクを置いてください。次の例は、~/.local/bin に置きます。",
-      `mkdir -p ${LOCAL}`,
-      `ln -s ${LAUNCHER} ${LOCAL}/afkctl`,
+      { command: `mkdir -p ${LOCAL}` },
+      { command: `ln -s ${LAUNCHER} ${LOCAL}/afkctl` },
       "シェルの設定は、書き換えません。",
     ]);
   });
@@ -512,9 +537,9 @@ describe("placeAfkctl", () => {
 
     const outcome = await placeAfkctl({ ...host, home: "/Users/a$b" }, false);
 
-    expect(outcome.next).toContain(
-      `export PATH='/Users/a$b/.local/bin:'"$PATH"`,
-    );
+    expect(outcome.next).toContainEqual({
+      command: `export PATH='/Users/a$b/.local/bin:'"$PATH"`,
+    });
   });
 
   test("writes the folder as it is in the PATH line when it has a space", async () => {
@@ -522,7 +547,9 @@ describe("placeAfkctl", () => {
 
     const outcome = await placeAfkctl({ ...host, home: "/Users/a b" }, false);
 
-    expect(outcome.next).toContain(`export PATH="/Users/a b/.local/bin:$PATH"`);
+    expect(outcome.next).toContainEqual({
+      command: `export PATH="/Users/a b/.local/bin:$PATH"`,
+    });
   });
 
   test("makes nothing when it tells how to link by hand", async () => {
@@ -547,7 +574,9 @@ describe("placeAfkctl", () => {
 
     expect(await placeAfkctl(failing, false)).toEqual({
       state: "needs",
-      text: `リンクを置けませんでした: ${LOCAL}/afkctl`,
+      label: "afkctl",
+      text: "リンクを置けませんでした",
+      sub: `${LOCAL}/afkctl`,
       next: ["Error: EEXIST: file already exists"],
     });
   });

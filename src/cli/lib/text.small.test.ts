@@ -178,6 +178,33 @@ describe("wrapText", () => {
   });
 });
 
+describe("wrapText that keeps punctuation off the start of a line", () => {
+  test("leaves the full stop at the end of the line before", () => {
+    expect(wrapText("あいう。えお", 6, { hangPunctuation: true })).toEqual([
+      "あいう。",
+      "えお",
+    ]);
+  });
+
+  test("leaves a closing bracket at the end of the line before", () => {
+    expect(wrapText("あいう）えお", 6, { hangPunctuation: true })).toEqual([
+      "あいう）",
+      "えお",
+    ]);
+  });
+
+  test("breaks as usual without the option", () => {
+    expect(wrapText("あいう。えお", 6)).toEqual(["あいう", "。えお"]);
+  });
+
+  test("breaks before a character that may start a line", () => {
+    expect(wrapText("あいうえお", 6, { hangPunctuation: true })).toEqual([
+      "あいう",
+      "えお",
+    ]);
+  });
+});
+
 describe("wrapText with ambiguous-width characters counted as wide", () => {
   test("counts a Greek letter as two columns", () => {
     expect(wrapText("αβγδ", 4, { ambiguousWide: true })).toEqual(["αβ", "γδ"]);

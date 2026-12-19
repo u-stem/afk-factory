@@ -163,6 +163,27 @@ export function expandTabs(
   return result;
 }
 
+// 行の頭に置かない文字。折る位置が、この文字の前に来たら、前の行の終わりに置く。
+const NOT_AT_LINE_START: ReadonlySet<string> = new Set([
+  "。",
+  "、",
+  "，",
+  "．",
+  "）",
+  "」",
+  "』",
+  "】",
+]);
+
+/** 折り方の指定。 */
+export type WrapOptions = WidthOptions & {
+  /**
+   * 句読点と閉じ括弧を、行の頭に置かないか。
+   * 置かないときは、前の行が、その分(最大2桁)だけ幅を超える。呼び出し側は、その分の余裕を見る。
+   */
+  readonly hangPunctuation?: boolean;
+};
+
 /**
  * 1行の文字列を、幅に収まるよう、書記素の境目で折る。
  *
@@ -171,13 +192,13 @@ export function expandTabs(
  *
  * @param text 折る文字列。1行であること。タブは、先に `expandTabs` で空白にする。
  * @param width 1行の桁数。1 未満なら折らない。
- * @param options 幅の数え方。
+ * @param options 幅の数え方と、折り方。
  * @returns 折った行。幅に収まるなら、そのまま1行。1つの書記素が幅より広いときは、それだけで1行にする。
  */
 export function wrapText(
   text: string,
   width: number,
-  options?: WidthOptions,
+  options?: WrapOptions,
 ): string[] {
   if (width < 1 || displayWidth(text, options) <= width) return [text];
   const lines: string[] = [];
@@ -185,7 +206,9 @@ export function wrapText(
   let used = 0;
   for (const { segment } of graphemes.segment(text)) {
     const next = displayWidth(segment, options);
-    if (used > 0 && used + next > width) {
+    const hangs =
+      options?.hangPunctuation === true && NOT_AT_LINE_START.has(segment);
+    if (used > 0 && used + next > width && !hangs) {
       lines.push(line);
       line = "";
       used = 0;

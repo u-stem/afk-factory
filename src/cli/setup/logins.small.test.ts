@@ -9,14 +9,29 @@ import {
   USER,
 } from "@/cli/service/service.test-support";
 import {
-  checkLogins,
+  checkClaudeLogin,
+  checkGhLogin,
   claudeLoginCommand,
   type Environment,
 } from "@/cli/setup/logins";
+import type { Outcome } from "@/cli/setup/outcome";
 
 const LOGIN = `${HOME}/.local/share/afk-factory/claude`;
 const PATH = `${TOOLS_DIR}:/usr/bin:/bin`;
 const LOGIN_FILE = `${LOGIN}/.claude.json`;
+
+// `gh` と `claude` の確かめを、この順にして、結果を並べる。
+async function checkLogins(
+  host: Parameters<typeof checkGhLogin>[0],
+  locations: Parameters<typeof checkClaudeLogin>[1],
+  environment: Environment,
+  fromService: boolean,
+): Promise<Outcome[]> {
+  return [
+    await checkGhLogin(host, environment, fromService),
+    await checkClaudeLogin(host, locations, environment, fromService),
+  ];
+}
 
 // サービスの環境変数で、2つの確かめをした結果を返す。ログインのファイルは、既定である。
 async function check(
@@ -43,7 +58,9 @@ describe("checkLogins for gh", () => {
 
     expect(outcomes[0]).toEqual({
       state: "ok",
-      text: "gh（github.com）に、ログインしています。",
+      label: "GitHub",
+      text: "ログインしています",
+      sub: "github.com",
     });
   });
 
@@ -162,8 +179,10 @@ describe("checkLogins for gh", () => {
 
     expect(outcomes[0]).toEqual({
       state: "needs",
-      text: "gh（github.com）に、ログインしていません。",
-      next: ["gh auth login"],
+      label: "GitHub",
+      text: "ログインしていません",
+      sub: "github.com",
+      next: [{ command: "gh auth login" }],
     });
   });
 
@@ -172,10 +191,12 @@ describe("checkLogins for gh", () => {
 
     expect(outcomes[0]).toEqual({
       state: "needs",
-      text: "gh のログインを確かめられませんでした。",
+      label: "GitHub",
+      text: "ログインを確かめられませんでした",
       next: [
         "gh auth status は、GitHub に問い合わせます。ネットワークにつながっているかを、確かめてください。",
-        "つながっていても続くときは、gh auth status を手で実行して、確かめてください。",
+        "つながっていても続くときは、次を手で実行して、確かめてください。",
+        { command: "gh auth status" },
       ],
     });
   });
@@ -183,19 +204,19 @@ describe("checkLogins for gh", () => {
   test("does not tell to log in when it could not check", async () => {
     const { outcomes } = await check({ gh: "unverified" });
 
-    expect(outcomes[0]?.next).not.toContain("gh auth login");
+    expect(outcomes[0]?.next).not.toContainEqual({ command: "gh auth login" });
   });
 
   test("says it could not check when gh does not answer in time", async () => {
     const { outcomes } = await check({ gh: "unavailable" });
 
-    expect(outcomes[0]?.text).toBe("gh のログインを確かめられませんでした。");
+    expect(outcomes[0]?.text).toBe("ログインを確かめられませんでした");
   });
 
   test("says it could not check when the answer is not JSON", async () => {
     const { outcomes } = await check({ gh: "garbled" });
 
-    expect(outcomes[0]?.text).toBe("gh のログインを確かめられませんでした。");
+    expect(outcomes[0]?.text).toBe("ログインを確かめられませんでした");
   });
 
   test("says it could not check when the answer has another shape", async () => {
@@ -212,7 +233,7 @@ describe("checkLogins for gh", () => {
       false,
     );
 
-    expect(outcomes[0]?.text).toBe("gh のログインを確かめられませんでした。");
+    expect(outcomes[0]?.text).toBe("ログインを確かめられませんでした");
   });
 
   test("says gh is missing when it is not on the PATH", async () => {
@@ -221,9 +242,11 @@ describe("checkLogins for gh", () => {
     expect([outcomes[0], toolCalls.length]).toEqual([
       {
         state: "needs",
-        text: "gh が PATH に見つかりません。",
+        label: "GitHub",
+        text: "gh が PATH に見つかりません",
         next: [
-          `${ROOT}/setup を実行すると、このリポジトリの道具（gh、Bun）が、その実行の PATH に足されます。`,
+          "このリポジトリの道具（gh、Bun）は、次を実行すると、その実行の PATH に足されます。",
+          { command: `${ROOT}/setup` },
           "mise の shims か activate で、PATH に通すこともできます。",
         ],
       },
@@ -246,8 +269,8 @@ describe("checkLogins for gh", () => {
     const { outcomes } = await check({}, { environment: { PATH: "/usr/bin" } });
 
     expect(outcomes.map((outcome) => outcome.text)).toEqual([
-      "gh が PATH に見つかりません。",
-      "claude が PATH に見つかりません。",
+      "gh が PATH に見つかりません",
+      "claude が PATH に見つかりません",
     ]);
   });
 
@@ -264,8 +287,8 @@ describe("checkLogins for gh", () => {
     const { outcomes } = await check({}, { environment: {} });
 
     expect(outcomes.map((outcome) => outcome.text)).toEqual([
-      "gh が PATH に見つかりません。",
-      "claude が PATH に見つかりません。",
+      "gh が PATH に見つかりません",
+      "claude が PATH に見つかりません",
     ]);
   });
 });
@@ -276,7 +299,9 @@ describe("checkLogins for claude", () => {
 
     expect(outcomes[1]).toEqual({
       state: "ok",
-      text: "claude（ファクトリー専用）に、ログインしています。",
+      label: "Claude",
+      text: "ログインしています",
+      sub: "ファクトリー専用",
     });
   });
 
@@ -315,9 +340,7 @@ describe("checkLogins for claude", () => {
   test("says claude is logged out when the shell has no user name", async () => {
     const { outcomes } = await check({ env: { PATH, HOME } });
 
-    expect(outcomes[1]?.text).toBe(
-      "claude（ファクトリー専用）に、ログインしていません。",
-    );
+    expect(outcomes[1]?.text).toBe("ログインしていません");
   });
 
   test("tells how to log in when claude is logged out", async () => {
@@ -325,8 +348,10 @@ describe("checkLogins for claude", () => {
 
     expect(outcomes[1]).toEqual({
       state: "needs",
-      text: "claude（ファクトリー専用）に、ログインしていません。",
-      next: [`CLAUDE_CONFIG_DIR=${LOGIN} claude auth login`],
+      label: "Claude",
+      text: "ログインしていません",
+      sub: "ファクトリー専用",
+      next: [{ command: `CLAUDE_CONFIG_DIR=${LOGIN} claude auth login` }],
     });
   });
 
@@ -356,17 +381,13 @@ describe("checkLogins for claude", () => {
       false,
     );
 
-    expect(outcomes[1]?.text).toBe(
-      "claude（ファクトリー専用）に、ログインしていません。",
-    );
+    expect(outcomes[1]?.text).toBe("ログインしていません");
   });
 
   test("reads an answer that is not JSON as logged out", async () => {
     const { outcomes } = await check({ claude: "garbled" });
 
-    expect(outcomes[1]?.text).toBe(
-      "claude（ファクトリー専用）に、ログインしていません。",
-    );
+    expect(outcomes[1]?.text).toBe("ログインしていません");
   });
 
   test("says it could not check when claude does not answer", async () => {
@@ -374,8 +395,13 @@ describe("checkLogins for claude", () => {
 
     expect(outcomes[1]).toEqual({
       state: "needs",
-      text: "claude のログインを確かめられませんでした。",
-      next: ["claude auth status を手で実行して、確かめてください。"],
+      label: "Claude",
+      text: "ログインを確かめられませんでした",
+      sub: "ファクトリー専用",
+      next: [
+        "次を手で実行して、確かめてください。",
+        { command: "claude auth status" },
+      ],
     });
   });
 
@@ -384,7 +410,8 @@ describe("checkLogins for claude", () => {
 
     expect(outcomes[1]).toEqual({
       state: "needs",
-      text: "claude が PATH に見つかりません。",
+      label: "Claude",
+      text: "claude が PATH に見つかりません",
       next: [
         "Claude Code を入れて、PATH に通してください（https://docs.anthropic.com/en/docs/claude-code）。",
       ],

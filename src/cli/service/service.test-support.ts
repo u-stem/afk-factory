@@ -1,5 +1,6 @@
 import { basename, dirname } from "node:path";
 
+import { createStyle } from "@/cli/lib/style";
 import type { DataLockState } from "@/cli/service/data-lock";
 import type { InstallFlags } from "@/cli/service/definition";
 import type {
@@ -528,7 +529,8 @@ export function fakeSay() {
     detail: (text) => out.push(text),
     plain: (text) => out.push(text),
     blank: () => {},
-    dim: (text) => text,
+    style: createStyle(false),
+    width: undefined,
     title: () => {},
     conclude: (_text, plain) => out.push(plain),
     step: (doing, options) => {

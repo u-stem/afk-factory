@@ -10,15 +10,13 @@ import {
   ROOT,
 } from "@/cli/service/service.test-support";
 import { checkNotifier, type LinePrompt } from "@/cli/setup/notify-step";
-import type { Outcome } from "@/cli/setup/outcome";
 
 // 通知の確かめと設定。道具(`osacompile`、`open` など)と、利用者の答えは、偽物である。本物は動かさない。
 
 const PATHS = notifierPaths(HOME);
 const LAUNCHER = `${ROOT}/bin/afkctl`;
 const SETUP = `${LAUNCHER} setup`;
-const FALLBACK_LINE =
-  "更新が止まったときの通知は、スクリプトエディタのアイコンで出ます。";
+const FALLBACK_TEXT = "スクリプトエディタのアイコンで出ます";
 const UNCHANGED_LINE =
   "更新が止まったときの通知は、今までのまま、スクリプトエディタのアイコンで出ます。";
 const SAMPLE_BODY =
@@ -65,7 +63,6 @@ async function run(options: RunOptions = {}) {
     },
   };
   const said = fakeSay();
-  const outcomes: Outcome[] = [];
   const lines: string[] = [];
   const answers = [...(options.answers ?? [])];
   const prompt: LinePrompt | undefined =
@@ -77,27 +74,18 @@ async function run(options: RunOptions = {}) {
             return answers.shift();
           },
         };
-  await checkNotifier(
-    {
-      host,
-      say: {
-        ...said.say,
-        raw: (text) => {
-          trace.push(`raw ${text}`);
-          said.say.raw(text);
-        },
-      },
-    },
+  const outcome = await checkNotifier(
+    { host, say: said.say },
     { check: options.check ?? false, prompt },
     {
-      outcome: (outcome) => outcomes.push(outcome),
       line: (text) => {
         trace.push(`line ${text}`);
         lines.push(text);
       },
+      ask: (text) => trace.push(`raw ${text}`),
     },
   );
-  return { fake, host, said, outcomes, lines, trace };
+  return { fake, host, said, outcomes: [outcome], lines, trace };
 }
 
 describe("on a machine that is not macOS", () => {
@@ -107,7 +95,9 @@ describe("on a machine that is not macOS", () => {
     expect(outcomes).toEqual([
       {
         state: "skipped",
-        text: "通知のアプリは、macOS だけが対象です。この環境では、作りません。",
+        label: "通知",
+        text: "macOS だけが対象です",
+        next: ["通知のアプリは、この環境では、作りません。"],
       },
     ]);
   });
@@ -126,8 +116,12 @@ describe("a check", () => {
     expect(outcomes).toEqual([
       {
         state: "skipped",
-        text: FALLBACK_LINE,
-        next: [`${SETUP} で、AFK Factory のアイコンに変えられます。`],
+        label: "通知",
+        text: FALLBACK_TEXT,
+        next: [
+          "AFK Factory のアイコンに変えるには、次を実行してください。",
+          { command: SETUP },
+        ],
       },
     ]);
   });
@@ -143,10 +137,7 @@ describe("a check", () => {
     const { outcomes } = await run({ check: true, installed: build });
 
     expect(outcomes).toEqual([
-      {
-        state: "ok",
-        text: "更新が止まったときの通知は、AFK Factory のアイコンで出ます。",
-      },
+      { state: "ok", label: "通知", text: "AFK Factory のアイコンで出ます" },
     ]);
   });
 
@@ -156,8 +147,12 @@ describe("a check", () => {
     expect(outcomes).toEqual([
       {
         state: "ok",
-        text: "更新が止まったときの通知は、AFK Factory のアイコンで出ます。",
-        next: [`アプリの作りが新しくなっています。${SETUP} で、作り直せます。`],
+        label: "通知",
+        text: "AFK Factory のアイコンで出ます",
+        next: [
+          "アプリの作りが新しくなっています。次を実行すると、作り直せます。",
+          { command: SETUP },
+        ],
       },
     ]);
   });
@@ -233,7 +228,9 @@ describe("an app that is there and marked", () => {
     expect(outcomes).toEqual([
       {
         state: "done",
-        text: "通知のアプリを、新しい作りに直しました。許可は、そのまま残っています。",
+        label: "通知",
+        text: "通知のアプリを、新しい作りに直しました",
+        next: ["許可は、そのまま残っています。"],
       },
     ]);
   });
@@ -256,8 +253,12 @@ describe("an app that is there and marked", () => {
       [
         {
           state: "skipped",
-          text: "通知のアプリを作り直せませんでした: codesign の終了コードは 1 です",
-          next: ["今までのアプリで、通知は出ます。"],
+          label: "通知",
+          text: "通知のアプリを作り直せませんでした",
+          next: [
+            "codesign の終了コードは 1 です",
+            "今までのアプリで、通知は出ます。",
+          ],
         },
       ],
       markerOf("old"),
@@ -316,9 +317,11 @@ describe("when the input is not a terminal", () => {
     expect(outcomes).toEqual([
       {
         state: "skipped",
-        text: FALLBACK_LINE,
+        label: "通知",
+        text: FALLBACK_TEXT,
         next: [
-          `ターミナルで ${SETUP} を実行すると、AFK Factory のアイコンに変えられます。`,
+          "AFK Factory のアイコンに変えるには、ターミナルで、次を実行してください。",
+          { command: SETUP },
         ],
       },
     ]);
@@ -361,10 +364,12 @@ describe("on a terminal", () => {
     expect(outcomes).toEqual([
       {
         state: "skipped",
-        text: "通知のアプリを作りませんでした。",
+        label: "通知",
+        text: "通知のアプリを作りませんでした",
         next: [
           UNCHANGED_LINE,
-          `作るときは、${SETUP} をもう一度実行してください。`,
+          "作るときは、次を、もう一度実行してください。",
+          { command: SETUP },
         ],
       },
     ]);
@@ -374,7 +379,7 @@ describe("on a terminal", () => {
     const { trace, outcomes } = await run({ answers: [] });
 
     expect([trace.slice(-2), outcomes.map((outcome) => outcome.state)]).toEqual(
-      [["read", "raw \n"], ["skipped"]],
+      [["read", "line "], ["skipped"]],
     );
   });
 
@@ -459,7 +464,8 @@ describe("on a terminal", () => {
       expect(outcomes).toEqual([
         {
           state: "done",
-          text: "更新が止まったときの通知を、AFK Factory のアイコンで出すようにしました。",
+          label: "通知",
+          text: "AFK Factory のアイコンで出るようにしました",
         },
       ]);
     });
@@ -487,11 +493,13 @@ describe("on a terminal", () => {
       expect(outcomes).toEqual([
         {
           state: "skipped",
-          text: "見本の通知が見えなかったので、設定を終えていません。",
+          label: "通知",
+          text: "見本の通知が見えなかったので、設定を終えていません",
           next: [
             UNCHANGED_LINE,
             "システム設定 → 通知 → AFK Factory で、通知を許可してください。",
-            `許可したら、${SETUP} をもう一度実行してください。`,
+            "許可したら、次を、もう一度実行してください。",
+            { command: SETUP },
           ],
         },
       ]);
@@ -500,7 +508,7 @@ describe("on a terminal", () => {
     test("ends the line of the question when the input closes", async () => {
       const { trace } = await run({ answers: ["", ""] });
 
-      expect(trace.at(-1)).toBe("raw \n");
+      expect(trace.at(-1)).toBe("line ");
     });
 
     test("gives the tools the environment of the notification", async () => {
@@ -522,8 +530,9 @@ describe("on a terminal", () => {
       expect(outcomes).toEqual([
         {
           state: "skipped",
-          text: "通知のアプリを作れませんでした: osacompile の終了コードは 1 です",
-          next: [UNCHANGED_LINE],
+          label: "通知",
+          text: "通知のアプリを作れませんでした",
+          next: ["osacompile の終了コードは 1 です", UNCHANGED_LINE],
         },
       ]);
     });
@@ -543,8 +552,8 @@ describe("on a terminal", () => {
         host: { noIcon: true },
       });
 
-      expect(outcomes.map((outcome) => outcome.text)).toEqual([
-        `通知のアプリを作れませんでした: アイコンの画像がありません: ${ROOT}/src/client/pwa/icon-512.png`,
+      expect(outcomes.map((outcome) => outcome.next?.[0])).toEqual([
+        `アイコンの画像がありません: ${ROOT}/src/client/pwa/icon-512.png`,
       ]);
     });
 
@@ -554,8 +563,8 @@ describe("on a terminal", () => {
         host: { notifierTools: { failOn: ["--request-permission"] } },
       });
 
-      expect(outcomes.map((outcome) => outcome.text)).toEqual([
-        "通知のアプリを作れませんでした: open の終了コードは 1 です",
+      expect(outcomes.map((outcome) => outcome.next?.[0])).toEqual([
+        "open の終了コードは 1 です",
       ]);
     });
 
@@ -565,8 +574,8 @@ describe("on a terminal", () => {
         host: { notifierTools: { failOn: ["見本"] } },
       });
 
-      expect(outcomes.map((outcome) => outcome.text)).toEqual([
-        "通知のアプリを作れませんでした: open の終了コードは 1 です",
+      expect(outcomes.map((outcome) => outcome.next?.[0])).toEqual([
+        "open の終了コードは 1 です",
       ]);
     });
 
@@ -595,8 +604,7 @@ describe("something that goes wrong beside the build", () => {
   async function broken(thrown: unknown) {
     const fake = fakeHost();
     const said = fakeSay();
-    const outcomes: Outcome[] = [];
-    await checkNotifier(
+    const outcome = await checkNotifier(
       {
         host: {
           ...fake.host,
@@ -610,31 +618,32 @@ describe("something that goes wrong beside the build", () => {
         say: said.say,
       },
       { check: false, prompt: undefined },
-      { outcome: (outcome) => outcomes.push(outcome), line: () => undefined },
+      { line: () => undefined, ask: () => undefined },
     );
-    return outcomes;
+    return [outcome];
   }
 
   test("tells the reason and that nothing changed", async () => {
     expect(await broken(new Error("denied"))).toEqual([
       {
         state: "skipped",
-        text: "通知の設定を進められませんでした: denied",
-        next: [UNCHANGED_LINE],
+        label: "通知",
+        text: "通知の設定を進められませんでした",
+        next: ["denied", UNCHANGED_LINE],
       },
     ]);
   });
 
   test("tells a thing that was thrown but is not an error", async () => {
-    expect((await broken("boom")).map((outcome) => outcome.text)).toEqual([
-      "通知の設定を進められませんでした: boom",
+    expect((await broken("boom")).map((outcome) => outcome.next?.[0])).toEqual([
+      "boom",
     ]);
   });
 
   test("tells the reason in one line", async () => {
     expect(
-      (await broken(new Error("a\nb\tc"))).map((outcome) => outcome.text),
-    ).toEqual(["通知の設定を進められませんでした: a b c"]);
+      (await broken(new Error("a\nb\tc"))).map((outcome) => outcome.next?.[0]),
+    ).toEqual(["a b c"]);
   });
 });
 

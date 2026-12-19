@@ -9,8 +9,8 @@ import {
   writeMarker,
 } from "@/cli/service/notifier-app";
 import type { ServiceDeps } from "@/cli/service/service";
-import type { Outcome, Reporter } from "@/cli/setup/outcome";
-import { qualify } from "@/cli/setup/service-step";
+import type { Outcome, Prompter } from "@/cli/setup/outcome";
+import { qualifiedOutcome } from "@/cli/setup/service-step";
 
 /** 利用者に、1行の答えを聞く口。端末のときだけ持つ。 */
 export type LinePrompt = {
@@ -33,7 +33,11 @@ const LAUNCH_TIMEOUT_MS = 10_000;
 const SAMPLE_TEXT =
   "これは見本の通知です。更新が止まったときも、このアイコンで出ます。";
 
+// 項目の名前。
+const LABEL = "通知";
+
 const CURRENT = "AFK Factory のアイコンで出ます";
+const CURRENT_DONE = "AFK Factory のアイコンで出るようにしました";
 const FALLBACK = "スクリプトエディタのアイコンで出ます";
 
 // 今までの通知のままであることを伝える行。
@@ -52,8 +56,9 @@ function failed(text: string, error: unknown, next: string): Outcome {
   const reason = error instanceof Error ? error.message : String(error);
   return {
     state: "skipped",
-    text: `${text}: ${toOneLine(stripControl(reason))}`,
-    next: [next],
+    label: LABEL,
+    text,
+    next: [toOneLine(stripControl(reason)), next],
   };
 }
 
@@ -61,28 +66,30 @@ function failed(text: string, error: unknown, next: string): Outcome {
 async function setUp(
   deps: ServiceDeps,
   prompt: LinePrompt,
-  report: Reporter,
+  prompter: Prompter,
 ): Promise<Outcome> {
-  const { host, say } = deps;
-  report.line(
+  const { host } = deps;
+  prompter.line(
     "  更新に失敗して止まったときの通知を、AFK Factory のアイコンで出します。",
   );
-  report.line(
+  prompter.line(
     "  小さなアプリを作り、macOS が画面の右上で、通知の許可を求めます。",
   );
-  report.line(
+  prompter.line(
     "  許可を求める画面は、30秒ほどで消えます。出たら、すぐ「許可」を押してください。",
   );
-  say.raw("  始めますか？ [Y/n] ");
+  prompter.ask("  始めますか？ [Y/n] ");
   const start = await prompt.readLine();
-  if (start === undefined) say.raw("\n");
+  if (start === undefined) prompter.line("");
   if (!isYes(start, true)) {
     return {
       state: "skipped",
-      text: "通知のアプリを作りませんでした。",
+      label: LABEL,
+      text: "通知のアプリを作りませんでした",
       next: [
         UNCHANGED,
-        "作るときは、afkctl setup をもう一度実行してください。",
+        "作るときは、次を、もう一度実行してください。",
+        { command: "afkctl setup" },
       ],
     };
   }
@@ -90,33 +97,36 @@ async function setUp(
   try {
     // 前の印が、見えたと答えるまで、新しいアプリを使ってよいと言わないように、先に消す。
     await removeMarker(host);
-    report.line("  通知のアプリを作っています…");
+    prompter.line("  通知のアプリを作っています…");
     build = await buildNotifier(host);
     await launchNotifier(host, ["--request-permission"], LAUNCH_TIMEOUT_MS);
-    report.line("  「許可」を押したら、Enter を押してください。");
+    prompter.line("  「許可」を押したら、Enter を押してください。");
     await prompt.readLine();
     await launchNotifier(host, [NOTICE_TITLE, SAMPLE_TEXT], LAUNCH_TIMEOUT_MS);
   } catch (error) {
     return failed("通知のアプリを作れませんでした", error, UNCHANGED);
   }
-  say.raw("  見本の通知は見えましたか？ [y/N] ");
+  prompter.ask("  見本の通知は見えましたか？ [y/N] ");
   const seen = await prompt.readLine();
-  if (seen === undefined) say.raw("\n");
+  if (seen === undefined) prompter.line("");
   if (!isYes(seen, false)) {
     return {
       state: "skipped",
-      text: "見本の通知が見えなかったので、設定を終えていません。",
+      label: LABEL,
+      text: "見本の通知が見えなかったので、設定を終えていません",
       next: [
         UNCHANGED,
         "システム設定 → 通知 → AFK Factory で、通知を許可してください。",
-        "許可したら、afkctl setup をもう一度実行してください。",
+        "許可したら、次を、もう一度実行してください。",
+        { command: "afkctl setup" },
       ],
     };
   }
   await writeMarker(host, build);
   return {
     state: "done",
-    text: "更新が止まったときの通知を、AFK Factory のアイコンで出すようにしました。",
+    label: LABEL,
+    text: CURRENT_DONE,
   };
 }
 
@@ -129,16 +139,14 @@ async function keepUpToDate(
   const { host } = deps;
   // 今のチェックアウトの指紋を調べられなければ、作り直せないので、古いとは言わない。
   const current = await currentBuild(host).catch(() => built);
-  const ok: Outcome = {
-    state: "ok",
-    text: `更新が止まったときの通知は、${CURRENT}。`,
-  };
+  const ok: Outcome = { state: "ok", label: LABEL, text: CURRENT };
   if (current === built) return ok;
   if (options.check) {
     return {
       ...ok,
       next: [
-        "アプリの作りが新しくなっています。afkctl setup で、作り直せます。",
+        "アプリの作りが新しくなっています。次を実行すると、作り直せます。",
+        { command: "afkctl setup" },
       ],
     };
   }
@@ -153,7 +161,9 @@ async function keepUpToDate(
   }
   return {
     state: "done",
-    text: "通知のアプリを、新しい作りに直しました。許可は、そのまま残っています。",
+    label: LABEL,
+    text: "通知のアプリを、新しい作りに直しました",
+    next: ["許可は、そのまま残っています。"],
   };
 }
 
@@ -172,55 +182,54 @@ async function keepUpToDate(
  *
  * @param deps 環境と、出力の先。
  * @param options オプション。
- * @param rawReport 結果を書く先。
+ * @param prompter 質問と、質問の前の説明を書く先。
+ * @returns 項目の結果。勧めるコマンドは、いつも、パス付きにしてある。
  */
 export async function checkNotifier(
   deps: ServiceDeps,
   options: NotifyStepOptions,
-  rawReport: Reporter,
-): Promise<void> {
+  prompter: Prompter,
+): Promise<Outcome> {
   const { host } = deps;
   // 勧めるコマンドは、いつも、パス付きにする。
-  const report: Reporter = {
-    line: rawReport.line,
-    outcome: (outcome) =>
-      rawReport.outcome({
-        ...outcome,
-        text: qualify(host, outcome.text),
-        ...(outcome.next === undefined
-          ? {}
-          : { next: outcome.next.map((line) => qualify(host, line)) }),
-      }),
-  };
+  return qualifiedOutcome(
+    host,
+    await outcomeOfNotifier(deps, options, prompter),
+  );
+}
+
+async function outcomeOfNotifier(
+  deps: ServiceDeps,
+  options: NotifyStepOptions,
+  prompter: Prompter,
+): Promise<Outcome> {
+  const { host } = deps;
   if (host.backend === undefined) {
-    report.outcome({
+    return {
       state: "skipped",
-      text: "通知のアプリは、macOS だけが対象です。この環境では、作りません。",
-    });
-    return;
+      label: LABEL,
+      text: "macOS だけが対象です",
+      next: ["通知のアプリは、この環境では、作りません。"],
+    };
   }
   try {
     const built = await readNotifier(host);
-    if (built !== undefined) {
-      report.outcome(await keepUpToDate(deps, options, built));
-      return;
-    }
+    if (built !== undefined) return await keepUpToDate(deps, options, built);
     if (options.check || options.prompt === undefined) {
-      report.outcome({
+      return {
         state: "skipped",
-        text: `更新が止まったときの通知は、${FALLBACK}。`,
+        label: LABEL,
+        text: FALLBACK,
         next: [
           options.check
-            ? "afkctl setup で、AFK Factory のアイコンに変えられます。"
-            : "ターミナルで afkctl setup を実行すると、AFK Factory のアイコンに変えられます。",
+            ? "AFK Factory のアイコンに変えるには、次を実行してください。"
+            : "AFK Factory のアイコンに変えるには、ターミナルで、次を実行してください。",
+          { command: "afkctl setup" },
         ],
-      });
-      return;
+      };
     }
-    report.outcome(await setUp(deps, options.prompt, report));
+    return await setUp(deps, options.prompt, prompter);
   } catch (error) {
-    report.outcome(
-      failed("通知の設定を進められませんでした", error, UNCHANGED),
-    );
+    return failed("通知の設定を進められませんでした", error, UNCHANGED);
   }
 }

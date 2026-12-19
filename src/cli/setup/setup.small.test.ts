@@ -77,29 +77,33 @@ describe("runSetup", () => {
     expect(run.out).toContain("準備ができました。");
   });
 
-  test("goes through the four steps in order", async () => {
+  test("goes through the five items in order", async () => {
     const run = await setup();
 
-    expect(run.out.filter((line) => /^[0-9]\. /.test(line))).toEqual([
-      "1. afkctl を PATH に置く",
-      "2. ログイン",
-      "3. サービス",
-      "4. 通知",
-    ]);
+    expect(
+      run.out.flatMap((line) => {
+        const name = /^ {2}\[[^\]]+\] +(\S+)/.exec(line)?.[1];
+        return name === undefined ? [] : [name];
+      }),
+    ).toEqual(["afkctl", "GitHub", "Claude", "サービス", "通知"]);
   });
 
-  test("tells the checkout in the first line", async () => {
+  test("tells the name and the checkout in the first lines", async () => {
     const run = await setup();
 
-    expect(run.out[0]).toBe(`afkctl のセットアップをします: ${ROOT}`);
+    expect(run.out.slice(0, 2)).toEqual(["AFK Factory のセットアップ", ROOT]);
   });
 
-  test("tells the checkout in the first line of a check", async () => {
+  test("tells in the third line that a check changes nothing", async () => {
     const run = await setup({}, { check: true });
 
-    expect(run.out[0]).toBe(
-      `afkctl のセットアップを確かめます（何も変えません）: ${ROOT}`,
-    );
+    expect(run.out[2]).toBe("確かめるだけで、何も変えません");
+  });
+
+  test("does not tell that in a run that changes things", async () => {
+    const run = await setup();
+
+    expect(run.out[2]).not.toBe("確かめるだけで、何も変えません");
   });
 
   test("counts the things that need the user", async () => {
@@ -117,19 +121,19 @@ describe("runSetup", () => {
   test("tells how to do the things left, after the install", async () => {
     const run = await setup({ gh: "logged-out" });
 
-    expect(run.out.slice(-3)).toEqual([
-      "要対応が1件あります。",
+    expect(run.out.slice(-2)).toEqual([
+      "あと1件で準備ができます。",
       `済ませたら、もう一度実行してください: ${LAUNCHER} setup`,
-      "画面: http://127.0.0.1:23500",
     ]);
   });
 
   test("tells how to fix when it only checks", async () => {
     const run = await setup({ gh: "logged-out" }, { check: true });
 
-    expect(run.out.slice(-2)).toEqual([
-      "要対応が3件あります。",
-      `整えるには、実行してください: ${LAUNCHER} setup（手で済ませる項目は、各項目の下に書いてあります）`,
+    expect(run.out.slice(-3)).toEqual([
+      "あと3件で準備ができます。",
+      `整えるには、実行してください: ${LAUNCHER} setup`,
+      "手で済ませる項目は、各項目の下に書いてあります。",
     ]);
   });
 
@@ -144,10 +148,7 @@ describe("runSetup", () => {
       { check: true },
     );
 
-    expect(run.out.slice(-2)).toEqual([
-      "すべて整っています。",
-      "画面: http://127.0.0.1:23500",
-    ]);
+    expect(run.out.at(-1)).toBe("すべて整っています。");
   });
 
   test("changes nothing when it only checks", async () => {
@@ -208,10 +209,22 @@ describe("runSetup", () => {
     expect(second).toEqual({ needs: 0 });
   });
 
+  test("shows the address after the service line when the server answers", async () => {
+    const run = await setup({
+      texts: { [UNIT]: installedPlist({ PATH }) },
+      launchd: { loaded: true, running: true },
+      server: FACTORY_IDLE,
+    });
+
+    expect(run.out).toContain(
+      "  [済み]   サービス    動いています  http://127.0.0.1:23500",
+    );
+  });
+
   test("shows no address when the server does not answer", async () => {
     const run = await setup({}, { check: true });
 
-    expect(run.out.some((line) => line.startsWith("画面:"))).toBe(false);
+    expect(run.out.some((line) => line.includes("http://"))).toBe(false);
   });
 
   test("shows the port of the installed service", async () => {
@@ -222,7 +235,7 @@ describe("runSetup", () => {
       server: FACTORY_IDLE,
     });
 
-    expect(run.out.at(-1)).toBe("画面: http://127.0.0.1:23999");
+    expect(run.out.join("\n")).toContain("  http://127.0.0.1:23999");
   });
 
   test("shows the port of the option when the service is not installed", async () => {
@@ -231,7 +244,7 @@ describe("runSetup", () => {
       { flags: { port: "23999" } },
     );
 
-    expect(run.out.at(-1)).toBe("画面: http://127.0.0.1:23999");
+    expect(run.out.join("\n")).toContain("  http://127.0.0.1:23999");
   });
 
   test("looks for the login where the installed service keeps it", async () => {
@@ -419,16 +432,14 @@ describe("runSetup when the definition cannot be read", () => {
   test("says why", async () => {
     const run = await unreadable(false);
 
-    expect(run.out).toContain(
-      "  [要対応] サービスの定義を読めませんでした: Error: EACCES: permission denied",
-    );
+    expect(run.out).toContain("  [要対応] サービス    定義を読めませんでした");
   });
 
   test("still reports the PATH step", async () => {
     const run = await unreadable(false);
 
     expect(run.out).toContain(
-      `  [完了] afkctl を PATH に置きました: ${LOCAL}/afkctl`,
+      `  [完了]   afkctl      PATH に置きました  ${LOCAL}/afkctl`,
     );
   });
 
@@ -436,7 +447,7 @@ describe("runSetup when the definition cannot be read", () => {
     const run = await unreadable(false);
 
     expect(run.out).toContain(
-      "  [済み] gh（github.com）に、ログインしています。",
+      "  [済み]   GitHub      ログインしています  github.com",
     );
   });
 

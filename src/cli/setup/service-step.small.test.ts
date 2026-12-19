@@ -13,7 +13,6 @@ import {
   ROOT,
   UNIT,
 } from "@/cli/service/service.test-support";
-import type { Outcome, Reporter } from "@/cli/setup/outcome";
 import {
   checkService,
   type DefinitionRead,
@@ -27,17 +26,6 @@ const NO_FLAGS: InstallFlags = {
   port: undefined,
 };
 
-// 結果と途中の行を集める。
-function collect() {
-  const outcomes: Outcome[] = [];
-  const lines: string[] = [];
-  const report: Reporter = {
-    outcome: (outcome) => outcomes.push(outcome),
-    line: (text) => lines.push(text),
-  };
-  return { report, outcomes, lines };
-}
-
 // `setup` が、最初に1度だけ読む定義。
 async function definitionOf(host: ServiceHost): Promise<DefinitionRead> {
   return (await readInstalledDefinition(host)) ?? { kind: "missing" };
@@ -49,17 +37,15 @@ async function step(
 ) {
   const fake = fakeHost(options);
   const said = fakeSay();
-  const collected = collect();
-  await checkService(
+  const outcome = await checkService(
     { host: fake.host, say: said.say },
     {
       definition: await definitionOf(fake.host),
       flags: { ...NO_FLAGS, ...step.flags },
       check: step.check ?? false,
     },
-    collected.report,
   );
-  return { ...fake, ...said, ...collected };
+  return { ...fake, ...said, outcomes: [outcome] };
 }
 
 const RUNNING = { loaded: true, running: true } as const;
@@ -74,48 +60,67 @@ describe("checkService when the service is not installed", () => {
   test("says it installed and started the service", async () => {
     const run = await step();
 
-    expect(run.outcomes).toEqual([
-      { state: "done", text: "サービスを入れて、起こしました。" },
+    expect(run.outcomes[0]).toMatchObject({
+      state: "done",
+      label: "サービス",
+      text: "入れて、起こしました",
+    });
+  });
+
+  test("shows the places of the install under the line", async () => {
+    const run = await step();
+
+    expect(run.outcomes[0]?.next?.slice(0, 2)).toEqual([
+      {
+        label: "データベース",
+        path: "/Users/example/.local/share/afk-factory/afk-factory.db",
+      },
+      {
+        label: "データのフォルダ",
+        path: "/Users/example/.local/share/afk-factory",
+      },
     ]);
   });
 
-  test("says what it does before the output of the install", async () => {
+  test("does not write the output of the install", async () => {
     const run = await step();
 
-    expect(run.lines).toEqual([
-      "  サービスを入れます（afkctl service install と同じ処理です）。",
+    expect(run.out).toEqual([]);
+  });
+
+  test("leaves the notes of the install under the line, with the full path", async () => {
+    const run = await step();
+
+    expect(run.outcomes[0]?.next?.slice(2)).toEqual([
+      "PATH や Bun の場所が変わったら、次を、もう一度実行してください。",
+      { command: `${LAUNCHER} service install` },
     ]);
   });
 
-  test("shows the output of the install, indented", async () => {
+  test("writes no note of its own", async () => {
     const run = await step();
 
-    expect(run.out.slice(0, 2)).toEqual([
-      "    サービスを入れました",
-      `      定義: ${UNIT}`,
-    ]);
+    expect(run.notes).toEqual([]);
   });
 
-  test("indents the notes of the install too", async () => {
+  test("shows the waits of the install and leaves nothing of them", async () => {
     const run = await step();
 
-    expect(run.notes).toEqual([
-      `    PATH や Bun の場所が変わったら、${LAUNCHER} service install をもう一度実行してください。`,
-    ]);
+    expect(run.steps.map((entry) => entry.ended)).toEqual(["clear"]);
   });
 
   test("warns once about a tool that is not needed, from the install", async () => {
     const run = await step({ missingTools: ["gitleaks"] });
 
-    expect(run.notes[0]).toBe(
-      "    gitleaks が PATH にありません。なくても動きますが、一部の機能が働きません。",
+    expect(run.outcomes[0]?.next).toContain(
+      "gitleaks が PATH にありません。なくても動きますが、一部の機能が働きません。",
     );
   });
 
   test("does not warn about it when it only checks", async () => {
     const run = await step({ missingTools: ["gitleaks"] }, { check: true });
 
-    expect(run.notes).toEqual([]);
+    expect(JSON.stringify(run.outcomes[0]?.next)).not.toContain("gitleaks");
   });
 
   test("passes the options to the install", async () => {
@@ -139,8 +144,12 @@ describe("checkService when the service is not installed", () => {
     expect(run.outcomes).toEqual([
       {
         state: "needs",
-        text: "サービスが、入っていません。",
-        next: [`${LAUNCHER} setup で入れます。`],
+        label: "サービス",
+        text: "入っていません",
+        next: [
+          "入れるには、次を実行してください。",
+          { command: `${LAUNCHER} setup` },
+        ],
       },
     ]);
   });
@@ -150,6 +159,7 @@ describe("checkService when the service is not installed", () => {
 
     expect(run.outcomes[0]).toMatchObject({
       state: "needs",
+      label: "サービス",
       text: expect.stringContaining("launchctl"),
     });
   });
@@ -157,7 +167,6 @@ describe("checkService when the service is not installed", () => {
   test("says it could not confirm that the service runs after the install", async () => {
     const fake = fakeHost();
     const said = fakeSay();
-    const collected = collect();
     const real = fake.host.backend;
     if (real === undefined) throw new Error("the fake host has a backend");
     // 入れた後の問い合わせは、読み込まれているが、動いていない、と答える。
@@ -178,23 +187,26 @@ describe("checkService when the service is not installed", () => {
       },
     };
 
-    await checkService(
+    const outcome = await checkService(
       { host, say: said.say },
       {
         definition: await definitionOf(host),
         flags: NO_FLAGS,
         check: false,
       },
-      collected.report,
     );
 
-    expect(collected.outcomes).toEqual([
-      {
-        state: "needs",
-        text: "サービスを入れましたが、動いていることを確かめられません。",
-        next: [`${LAUNCHER} service logs で、起動のようすを確かめてください。`],
-      },
-    ]);
+    expect(outcome).toMatchObject({
+      state: "needs",
+      label: "サービス",
+      text: "入れましたが、動いていることを確かめられません",
+      next: [
+        "起動のようすを、次で確かめてください。",
+        { command: `${LAUNCHER} service logs` },
+        "PATH や Bun の場所が変わったら、次を、もう一度実行してください。",
+        { command: `${LAUNCHER} service install` },
+      ],
+    });
   });
 
   test("reports a refusal of the install as a thing to do", async () => {
@@ -203,6 +215,7 @@ describe("checkService when the service is not installed", () => {
     expect(run.outcomes).toEqual([
       {
         state: "needs",
+        label: "サービス",
         text: "gh が PATH に見つかりません。",
         next: [
           "サーバーは、これらを PATH から探して動かします。インストールした PATH のシェルで、もう一度実行してください。",
@@ -223,6 +236,7 @@ describe("checkService when the service is not installed", () => {
     expect(run.outcomes).toEqual([
       {
         state: "needs",
+        label: "サービス",
         text: `サーバーの入口がありません: ${ROOT}/src/server/main.ts`,
         next: [],
       },
@@ -252,7 +266,6 @@ describe("checkService when the service is not installed", () => {
     const result = checkService(
       { host, say: fakeSay().say },
       { definition: { kind: "missing" }, flags: NO_FLAGS, check: false },
-      collect().report,
     );
 
     expect(await result.catch((error: unknown) => error)).toBeInstanceOf(
@@ -316,7 +329,6 @@ describe("checkService and the lock of the service operations", () => {
         flags: NO_FLAGS,
         check: false,
       },
-      collect().report,
     );
 
     expect([
@@ -327,7 +339,6 @@ describe("checkService and the lock of the service operations", () => {
 
   test("reports what the other install left", async () => {
     const fake = fakeHost();
-    const collected = collect();
     const files = {
       ...fake.host.files,
       lockExclusive: async (path: string) => {
@@ -337,18 +348,16 @@ describe("checkService and the lock of the service operations", () => {
         return await fake.host.files.lockExclusive(path);
       },
     };
-    await checkService(
+    const outcome = await checkService(
       { host: { ...fake.host, files }, say: fakeSay().say },
       { definition: { kind: "missing" }, flags: NO_FLAGS, check: false },
-      collected.report,
     );
 
-    expect(collected.outcomes[0]?.state).toBe("ok");
+    expect(outcome.state).toBe("ok");
   });
 
   test("reports a definition that the other operation left unreadable", async () => {
     const fake = fakeHost();
-    const collected = collect();
     const files = {
       ...fake.host.files,
       lockExclusive: async (path: string) => {
@@ -356,15 +365,12 @@ describe("checkService and the lock of the service operations", () => {
         return await fake.host.files.lockExclusive(path);
       },
     };
-    await checkService(
+    const outcome = await checkService(
       { host: { ...fake.host, files }, say: fakeSay().say },
       { definition: { kind: "missing" }, flags: NO_FLAGS, check: false },
-      collected.report,
     );
 
-    expect(collected.outcomes[0]?.text).toBe(
-      "入っているサービスの定義を読めません。",
-    );
+    expect(outcome.text).toBe("入っている定義を読めません");
   });
 
   test("turns a lock held by another operation into something to do", async () => {
@@ -398,6 +404,7 @@ describe("checkService and what stops the install", () => {
     expect(run.outcomes).toEqual([
       {
         state: "needs",
+        label: "サービス",
         text: "ポート 23500 を、ほかのプロセスが使っています。",
         next: [
           "手で起動したサーバー（bun start）があれば、止めてから、もう一度実行してください。",
@@ -463,7 +470,7 @@ describe("checkService and what stops the install", () => {
   test("says the install is possible when nothing blocks it", async () => {
     const run = await step({}, { check: true });
 
-    expect(run.outcomes[0]?.text).toBe("サービスが、入っていません。");
+    expect(run.outcomes[0]?.text).toBe("入っていません");
   });
 });
 
@@ -471,19 +478,17 @@ describe("checkService and the commands that it suggests", () => {
   test("writes the full path in the refusal hints of the install", async () => {
     const run = await step({ texts: { [UNIT]: "garbage" } });
 
-    expect(run.outcomes[0]?.next?.at(-1)).toContain(
-      `${LAUNCHER} service install`,
-    );
+    expect(run.outcomes[0]?.next?.at(-1)).toEqual({
+      command: expect.stringContaining(`${LAUNCHER} service install`),
+    });
   });
 
   test("does not double a path that is already there", async () => {
     const run = await step({ texts: { [UNIT]: "garbage" }, launchd: RUNNING });
 
-    expect(
-      run.outcomes[0]?.next?.some((line) =>
-        line.includes(`${LAUNCHER}${LAUNCHER}`),
-      ),
-    ).toBe(false);
+    expect(JSON.stringify(run.outcomes[0]?.next)).not.toContain(
+      `${LAUNCHER}${LAUNCHER}`,
+    );
   });
 
   test("writes a path with a space in quotes", async () => {
@@ -493,51 +498,47 @@ describe("checkService and the commands that it suggests", () => {
       texts: { [UNIT]: installedPlist({}, root) },
     });
     const host = { ...fake.host, root };
-    const collected = collect();
 
-    await checkService(
+    const outcome = await checkService(
       { host, say: fakeSay().say },
       {
         definition: await definitionOf(host),
         flags: NO_FLAGS,
         check: false,
       },
-      collected.report,
     );
 
-    expect(collected.outcomes[0]?.next?.[0]).toBe(
-      `'${root}/bin/afkctl' service start で起こせます。`,
-    );
+    expect(outcome.next?.[1]).toEqual({
+      command: `'${root}/bin/afkctl' service start`,
+    });
   });
 });
 
 describe("checkService when the definition could not be read", () => {
   test("says so, and does not install or rewrite", async () => {
     const fake = fakeHost();
-    const collected = collect();
 
-    await checkService(
+    const outcome = await checkService(
       { host: fake.host, say: fakeSay().say },
       {
         definition: { kind: "failed", message: "EACCES: permission denied" },
         flags: NO_FLAGS,
         check: false,
       },
-      collected.report,
     );
 
-    expect([collected.outcomes, fake.memory.log]).toEqual([
-      [
-        {
-          state: "needs",
-          text: "サービスの定義を読めませんでした: EACCES: permission denied",
-          next: [
-            `定義のファイル: ${UNIT}`,
-            "権限と、ファイルの中身を確かめてください。",
-            "確かめるまで、入れず、書き替えません。",
-          ],
-        },
-      ],
+    expect([outcome, fake.memory.log]).toEqual([
+      {
+        state: "needs",
+        label: "サービス",
+        text: "定義を読めませんでした",
+        next: [
+          "EACCES: permission denied",
+          { label: "定義のファイル", path: UNIT },
+          "権限と、ファイルの中身を確かめてください。",
+          "確かめるまで、入れず、書き替えません。",
+        ],
+      },
       [],
     ]);
   });
@@ -605,26 +606,22 @@ describe("checkService when the service is installed", () => {
     const run = await step({ ...same, launchd: RUNNING });
 
     expect(run.outcomes).toEqual([
-      {
-        state: "ok",
-        text: "サービスは、入っていて、動いています。",
-        next: [
-          "データベース: /Users/example/.local/share/afk-factory/afk-factory.db",
-          "データのフォルダ: /Users/example/.local/share/afk-factory",
-        ],
-      },
+      { state: "ok", label: "サービス", text: "動いています" },
     ]);
   });
 
-  test("shows the places that the service runs on", async () => {
-    const run = await step({
-      texts: { [UNIT]: installedPlist(PLACES) },
-      launchd: RUNNING,
-    });
+  test("shows the places that the service runs on when a place is asked", async () => {
+    const run = await step(
+      {
+        texts: { [UNIT]: installedPlist(PLACES) },
+        launchd: RUNNING,
+      },
+      { flags: { port: "23500" } },
+    );
 
     expect(run.outcomes[0]?.next).toEqual([
-      "データベース: /Users/example/t/a.db",
-      "データのフォルダ: /Users/example/t",
+      { label: "データベース", path: "/Users/example/t/a.db" },
+      { label: "データのフォルダ", path: "/Users/example/t" },
     ]);
   });
 
@@ -679,10 +676,13 @@ describe("checkService when the service is installed", () => {
     expect(run.outcomes).toEqual([
       {
         state: "needs",
-        text: "サービスは、入っていますが、止まっています。",
+        label: "サービス",
+        text: "入っていますが、止まっています",
         next: [
-          `${LAUNCHER} service start で起こせます。`,
-          `起こしても止まるときは、${LAUNCHER} service logs で、理由を確かめてください。`,
+          "起こすには、次を実行してください。",
+          { command: `${LAUNCHER} service start` },
+          "起こしても止まるときは、次で、理由を確かめてください。",
+          { command: `${LAUNCHER} service logs` },
         ],
       },
     ]);
@@ -704,7 +704,7 @@ describe("checkService when the service is installed", () => {
     });
 
     expect(run.outcomes[0]?.text).toBe(
-      "サービスは入っていますが、動いているかを読めませんでした。",
+      "入っていますが、動いているかを読めませんでした",
     );
   });
 
@@ -714,8 +714,12 @@ describe("checkService when the service is installed", () => {
     expect(run.outcomes).toEqual([
       {
         state: "needs",
-        text: "サービスの定義はありますが、読み込まれていません。",
-        next: [`${LAUNCHER} service start で起こせます。`],
+        label: "サービス",
+        text: "定義はありますが、読み込まれていません",
+        next: [
+          "起こすには、次を実行してください。",
+          { command: `${LAUNCHER} service start` },
+        ],
       },
     ]);
   });
@@ -738,12 +742,14 @@ describe("checkService when the service is installed", () => {
     expect(run.outcomes).toEqual([
       {
         state: "needs",
-        text: "サービスは、別のチェックアウトを指しています: /Users/example/other",
+        label: "サービス",
+        text: "別のチェックアウトを指しています",
+        sub: "/Users/example/other",
         next: [
           "書き替えません。",
           "このチェックアウトに移すときは、次を実行してください。",
           "場所とポートは、入っているサービスと同じものを、全部付けてあります。",
-          DEFAULT_ASK,
+          { command: DEFAULT_ASK },
         ],
       },
     ]);
@@ -760,9 +766,9 @@ describe("checkService when the service is installed", () => {
       launchd: RUNNING,
     });
 
-    expect(run.outcomes[0]?.next?.at(-1)).toBe(
-      `${ASK} --database /Users/example/t/a.db --data-dir /Users/example/t --port 23999`,
-    );
+    expect(run.outcomes[0]?.next?.at(-1)).toEqual({
+      command: `${ASK} --database /Users/example/t/a.db --data-dir /Users/example/t --port 23999`,
+    });
   });
 
   test("quotes a place with a space in the command", async () => {
@@ -779,9 +785,9 @@ describe("checkService when the service is installed", () => {
       launchd: RUNNING,
     });
 
-    expect(run.outcomes[0]?.next?.at(-1)).toBe(
-      `${ASK} --database '/Users/my name/a.db' --data-dir '/Users/my name' --port 23500`,
-    );
+    expect(run.outcomes[0]?.next?.at(-1)).toEqual({
+      command: `${ASK} --database '/Users/my name/a.db' --data-dir '/Users/my name' --port 23500`,
+    });
   });
 
   test("writes the places even when they are the defaults", async () => {
@@ -800,7 +806,9 @@ describe("checkService when the service is installed", () => {
       launchd: RUNNING,
     });
 
-    expect(run.outcomes[0]?.next?.at(-1)).toBe(DEFAULT_ASK);
+    expect(run.outcomes[0]?.next?.at(-1)).toEqual({
+      command: DEFAULT_ASK,
+    });
   });
 
   test("writes a place that the installed service finds through XDG_DATA_HOME", async () => {
@@ -814,9 +822,9 @@ describe("checkService when the service is installed", () => {
       launchd: RUNNING,
     });
 
-    expect(run.outcomes[0]?.next?.at(-1)).toBe(
-      `${ASK} --database /Users/example/xdg/afk-factory/afk-factory.db --data-dir /Users/example/xdg/afk-factory --port 23500`,
-    );
+    expect(run.outcomes[0]?.next?.at(-1)).toEqual({
+      command: `${ASK} --database /Users/example/xdg/afk-factory/afk-factory.db --data-dir /Users/example/xdg/afk-factory --port 23500`,
+    });
   });
 
   test("names the option that differs from what was asked", async () => {
@@ -828,12 +836,15 @@ describe("checkService when the service is installed", () => {
     expect(run.outcomes).toEqual([
       {
         state: "needs",
-        text: "入っているサービスの場所かポートが、指定と違います。",
+        label: "サービス",
+        text: "場所かポートが、指定と違います",
         next: [
           "--port: 入っているのは 23500、指定は 23999",
           "書き替えません。",
           "指定どおりに入れ直すときは、次を実行してください。",
-          `${ASK} --database /Users/example/t/a.db --data-dir /Users/example/t --port 23999`,
+          {
+            command: `${ASK} --database /Users/example/t/a.db --data-dir /Users/example/t --port 23999`,
+          },
         ],
       },
     ]);
@@ -872,12 +883,14 @@ describe("checkService when the service is installed", () => {
     expect(run.outcomes).toEqual([
       {
         state: "needs",
-        text: `サービスが使う Bun が、見つかりません: ${BUN}`,
+        label: "サービス",
+        text: "使う Bun が、見つかりません",
+        sub: BUN,
         next: [
           "書き替えません。",
           "入れ直すときは、次を実行してください。",
           "場所とポートは、入っているサービスと同じものを、全部付けてあります。",
-          DEFAULT_ASK,
+          { command: DEFAULT_ASK },
         ],
       },
     ]);
@@ -895,14 +908,15 @@ describe("checkService when the service is installed", () => {
     expect(run.outcomes).toEqual([
       {
         state: "needs",
-        text: "サービスが使う Bun が、このチェックアウトの Bun と違います。",
+        label: "サービス",
+        text: "使う Bun が、このチェックアウトの Bun と違います",
         next: [
-          `入っているサービス: ${BUN}`,
-          `このチェックアウト: ${pinned}`,
+          { label: "入っているサービス", path: BUN },
+          { label: "このチェックアウト", path: pinned },
           "書き替えません。",
           "入れ直すときは、次を実行してください。",
           "場所とポートは、入っているサービスと同じものを、全部付けてあります。",
-          DEFAULT_ASK,
+          { command: DEFAULT_ASK },
         ],
       },
     ]);
@@ -916,9 +930,9 @@ describe("checkService when the service is installed", () => {
       launchd: RUNNING,
     });
 
-    expect(run.outcomes[0]?.next?.at(-1)).toBe(
-      `${ASK} --database /Users/example/t/a.db --data-dir /Users/example/t --port 23500`,
-    );
+    expect(run.outcomes[0]?.next?.at(-1)).toEqual({
+      command: `${ASK} --database /Users/example/t/a.db --data-dir /Users/example/t --port 23500`,
+    });
   });
 
   test("does not compare the Bun when this checkout has none", async () => {
@@ -938,14 +952,17 @@ describe("checkService when the service is installed", () => {
     expect(run.outcomes).toEqual([
       {
         state: "needs",
-        text: "入っているサービスの定義を読めません。",
+        label: "サービス",
+        text: "入っている定義を読めません",
         next: [
           "書き替えません。",
-          `定義のファイル: ${UNIT}`,
+          { label: "定義のファイル", path: UNIT },
           "このファイルから、データベース、データのフォルダ、ポートを読み取ってください。",
           "入れ直すときは、それを --database、--data-dir、--port として渡します。",
           "渡さないと、場所が既定に戻ります。",
-          `${ASK} --database <パス> --data-dir <パス> --port <ポート>`,
+          {
+            command: `${ASK} --database <パス> --data-dir <パス> --port <ポート>`,
+          },
         ],
       },
     ]);
@@ -954,7 +971,7 @@ describe("checkService when the service is installed", () => {
   test("does not show a bare install when the definition cannot be read", async () => {
     const run = await step({ texts: { [UNIT]: "garbage" }, launchd: RUNNING });
 
-    expect(run.outcomes[0]?.next).not.toContain(ASK);
+    expect(run.outcomes[0]?.next).not.toContainEqual({ command: ASK });
   });
 
   test("says the places cannot be read for a service that has no definition", async () => {
@@ -963,14 +980,18 @@ describe("checkService when the service is installed", () => {
     expect(run.outcomes).toEqual([
       {
         state: "needs",
-        text: "launchd には読み込まれていますが、定義のファイルがありません。",
+        label: "サービス",
+        text: "launchd には読み込まれていますが、定義のファイルがありません",
         next: [
           "書き替えません。",
           "元の場所とポートは、読み取れません。",
-          `${LAUNCHER} service uninstall で外します。`,
+          "外すには、次を実行してください。",
+          { command: `${LAUNCHER} service uninstall` },
           "入れ直すときは、場所とポートを自分で決めて、渡してください。",
           "渡さないと、場所が既定になります。",
-          `${ASK} --database <パス> --data-dir <パス> --port <ポート>`,
+          {
+            command: `${ASK} --database <パス> --data-dir <パス> --port <ポート>`,
+          },
         ],
       },
     ]);
@@ -995,9 +1016,12 @@ describe("checkService off macOS", () => {
     expect(run.outcomes).toEqual([
       {
         state: "skipped",
-        text: "サービスは、macOS だけが対象です。この環境では、入れません。",
+        label: "サービス",
+        text: "macOS だけが対象です",
         next: [
-          "サーバーは、リポジトリで bun start を実行して起動してください。",
+          "この環境では、入れません。",
+          "サーバーは、リポジトリで、次を実行して起動してください。",
+          { command: "bun start" },
         ],
       },
     ]);

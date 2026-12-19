@@ -2,7 +2,7 @@ import { dirname, isAbsolute, join } from "node:path";
 
 import { CliError, failure } from "@/cli/errors";
 import type { Step, StepOptions } from "@/cli/lib/step";
-import type { MarkKind } from "@/cli/lib/style";
+import { createStyle, type MarkKind, type Style } from "@/cli/lib/style";
 import { stripControl, toOneLine } from "@/cli/lib/text";
 import type {
   InstalledService,
@@ -59,9 +59,11 @@ export type Say = {
   readonly plain: (text: string) => void;
   /** 空行を書く。端末のときだけで、パイプには何も書かない。 */
   readonly blank: () => void;
-  /** 薄い字にする。色を使わないときは、文字のまま。 */
-  readonly dim: (text: string) => string;
-  /** 題を書く。端末のときだけで、パイプには何も書かない。 */
+  /** 標準出力の装飾。端末でなければ、印も色も付けない。 */
+  readonly style: Style;
+  /** 標準出力に収める桁数。端末でなければ undefined(折らない)。 */
+  readonly width: number | undefined;
+  /** 題を太字で書く。端末のときだけで、パイプには何も書かない。 */
   readonly title: (text: string) => void;
   /**
    * 終わりの文を書く。
@@ -92,7 +94,8 @@ export const SILENT_SAY: Say = {
   detail: nothing,
   plain: nothing,
   blank: nothing,
-  dim: (text) => text,
+  style: createStyle(false),
+  width: undefined,
   title: nothing,
   conclude: nothing,
   step: () => ({ done: nothing, fail: nothing, clear: nothing }),
@@ -130,6 +133,16 @@ const DRAIN_HOLD_SECONDS = 60;
 
 // サーバーが、起動のときに読む設定のファイル。中身は、決して読まない。あるかどうかだけを見る。
 const ENV_FILES = [".env", ".env.production"] as const;
+
+/**
+ * `install` が、終わりに添える助言。コマンドの前後に分けて持つ。
+ * `afkctl setup` が、コマンドを水色の行にして、助言の下に置くために使う。
+ */
+export const REINSTALL_NOTE = {
+  before: "PATH や Bun の場所が変わったら、",
+  command: "afkctl service install",
+  after: " をもう一度実行してください。",
+} as const;
 
 const NOT_INSTALLED_HINT = "afkctl service install で入れてください。";
 
@@ -973,7 +986,7 @@ async function installLocked(
     await reportStarted(deps, backend, answered, "起動しました");
   });
   say.note(
-    "PATH や Bun の場所が変わったら、afkctl service install をもう一度実行してください。",
+    `${REINSTALL_NOTE.before}${REINSTALL_NOTE.command}${REINSTALL_NOTE.after}`,
   );
   return { kind: "done" };
 }

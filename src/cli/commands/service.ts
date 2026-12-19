@@ -125,11 +125,10 @@ export function sayOn(context: Context, scene = true): Say {
     blank: () => {
       if (style.marked) println(context, "");
     },
-    dim: style.dim,
+    style,
+    width: context.width,
     title: (text) => {
-      if (!style.marked) return;
-      println(context, `${indent}${style.bold(text)}`);
-      println(context, "");
+      if (style.marked) println(context, `${indent}${style.bold(text)}`);
     },
     conclude: (text, plain, took) => {
       if (!style.marked) {

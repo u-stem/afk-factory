@@ -305,7 +305,7 @@ function reportVersions(
   const lines = formatPairs(
     rows.map(
       ([label, value]) =>
-        [{ text: label, paint: deps.say.dim }, { text: value }] as const,
+        [{ text: label, paint: deps.say.style.dim }, { text: value }] as const,
     ),
   );
   for (const line of lines) deps.say.line(line);
@@ -1311,6 +1311,7 @@ async function checkOrUpdate(
   }
   const mise = await requireTool(host, path, "mise");
   say.title(`${head.tag ?? head.commit.slice(0, 7)} → ${choice.release.tag}`);
+  say.blank();
   await runUpdate(
     {
       deps,
