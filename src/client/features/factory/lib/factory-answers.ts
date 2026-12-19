@@ -46,4 +46,4 @@ export function createFactoryAnswers(now: () => number) {
 }
 
 /** アプリで1つの入れ物。`fetchFactory` が書き、`useUpdateOutage` が読む。 */
-export const factoryAnswers = createFactoryAnswers(() => Date.now());
+export const factoryAnswers = createFactoryAnswers(Date.now);

@@ -13,6 +13,7 @@ const OLD = "ab".repeat(20);
 const NEW = "cd".repeat(20);
 const NOW = Date.parse("2026-12-19T12:00:00.000Z");
 const SERVER_STARTED = NOW - 60 * 60 * 1000;
+const START_AFTER_SERVER = SERVER_STARTED + 1;
 
 const AVAILABLE: UpdateStatus = {
   kind: "available",
@@ -134,6 +135,15 @@ describe("an update that the screen reserved", () => {
     expect(view).toEqual({ kind: "updating", tag: "v0.22.0" });
   });
 
+  test("shows the target of the update from the start while the record has no versions yet", () => {
+    expect(
+      resolve({
+        attempt: STARTED,
+        record: record({ from: null, to: null, phase: "fetch" }),
+      }).view,
+    ).toEqual({ kind: "updating", tag: "v0.22.0" });
+  });
+
   test("stops holding when the record says it failed", () => {
     const failed = resolve({
       attempt: STARTED,
@@ -210,6 +220,19 @@ describe("an update that this server did not start", () => {
       holds: false,
       settled: false,
     });
+  });
+
+  test("does not know the target of an update in progress that has no versions yet", () => {
+    expect(
+      resolve({
+        record: record({
+          from: null,
+          to: null,
+          phase: "fetch",
+          startedAtMs: START_AFTER_SERVER,
+        }),
+      }).view,
+    ).toEqual({ kind: "updating", tag: null });
   });
 
   test("shows an update in progress when the server runs the version it updates to", () => {

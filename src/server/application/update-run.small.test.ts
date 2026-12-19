@@ -50,6 +50,9 @@ function world(
   const hold = createFactoryHold({ clock });
   let status: UpdateStatus = options.status ?? AVAILABLE;
   let record: UpdateRecord | undefined;
+  // 次の記録の読み出しを、解くまで待たせる。
+  let releaseRead: (() => void) | undefined;
+  let blockNextRead = false;
   let busy = options.busy ?? false;
   let stopped = options.stopped ?? false;
   const calls = { start: 0, mayStart: 0, recheck: 0, reads: 0 };
@@ -68,6 +71,12 @@ function world(
     records: {
       read: async () => {
         calls.reads += 1;
+        if (blockNextRead) {
+          blockNextRead = false;
+          await new Promise<void>((resolve) => {
+            releaseRead = resolve;
+          });
+        }
         return record;
       },
     },
@@ -116,6 +125,12 @@ function world(
     },
     setStartResult: (next: UpdateStart) => {
       startResult = next;
+    },
+    blockNextRead: () => {
+      blockNextRead = true;
+    },
+    unblockRead: () => {
+      releaseRead?.();
     },
     blockStart: () => {
       blockStart = true;
@@ -536,6 +551,21 @@ describe("starting the update", () => {
     await w.run.tick();
 
     expect(w.calls.recheck).toBe(0);
+  });
+
+  test("leaves a new reservation alone when it was made while the record was being read", async () => {
+    const w = world();
+    await w.run.reserve();
+    await w.run.tick();
+    w.setRecord(recordOf(w.now() + 1, { outcome: "rolled-back" }));
+    w.blockNextRead();
+    const ticking = w.run.tick();
+
+    await w.run.reserve();
+    w.unblockRead();
+    await ticking;
+
+    expect((await w.run.view()).kind).toBe("waiting");
   });
 
   test("does not take the record of an older update as its own", async () => {
