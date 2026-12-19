@@ -22,6 +22,7 @@ export const factorySettingsBody = z
     reviewFindingFix: z.boolean().optional(),
     prePrReview: z.boolean().optional(),
     mergedAudit: z.boolean().optional(),
+    autoUpdate: z.boolean().optional(),
     timeLimitMinutes: z.unknown().optional(),
     budgetUsd: z.unknown().optional(),
     usageThresholdPercent: z.unknown().optional(),

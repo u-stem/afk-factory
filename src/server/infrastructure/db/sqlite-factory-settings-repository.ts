@@ -29,6 +29,7 @@ const COLUMNS = {
   reviewFindingFix: factorySettings.reviewFindingFix,
   prePrReview: factorySettings.prePrReview,
   mergedAudit: factorySettings.mergedAudit,
+  autoUpdate: factorySettings.autoUpdate,
   timeLimitMinutes: factorySettings.timeLimitMinutes,
   budgetUsd: factorySettings.budgetUsd,
   usageThresholdPercent: factorySettings.usageThresholdPercent,

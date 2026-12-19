@@ -417,6 +417,7 @@ export function factory(overrides: Partial<Factory> = {}): Factory {
       reviewFindingFix: true,
       prePrReview: false,
       mergedAudit: false,
+      autoUpdate: false,
       timeLimitMinutes: 60,
       budgetUsd: 5,
       usageThresholdPercent: 80,

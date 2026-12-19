@@ -76,6 +76,12 @@ export type FactorySettings = {
    * 切れている間は、何も読まず、何も足さない。
    */
   readonly mergedAudit: boolean;
+  /**
+   * true なら、サーバーが、新しいリリースを見つけたとき、動いている作業がない合間に、自分で更新を始める(`update-run.ts`)。
+   * 入れると、main に入ったリリースのコードが、人が押さなくても、この Mac で動く。そのため、利用者の側の MCP の入口からは入れられない。
+   * 自動進行(`autoRun`)とは別で、自動進行が切れていても働く。既定は false。
+   */
+  readonly autoUpdate: boolean;
   /** 1回の実行に使える時間の上限(分)。 */
   readonly timeLimitMinutes: number;
   /** 1回の実行に使える金額の上限(米ドル)。 */
@@ -126,6 +132,7 @@ export const DEFAULT_FACTORY_SETTINGS: FactorySettings = {
   reviewFindingFix: true,
   prePrReview: false,
   mergedAudit: false,
+  autoUpdate: false,
   timeLimitMinutes: 60,
   budgetUsd: 10,
   usageThresholdPercent: 80,
@@ -165,6 +172,7 @@ const BOOLEAN_FIELDS = [
   "reviewFindingFix",
   "prePrReview",
   "mergedAudit",
+  "autoUpdate",
 ] as const satisfies readonly (keyof FactorySettings)[];
 
 // ラベルの接頭辞の項目。

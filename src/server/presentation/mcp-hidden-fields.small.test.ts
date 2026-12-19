@@ -424,6 +424,8 @@ const CASES: readonly Case[] = [
         "Turning it on makes every implementation run spend extra money on a review before its pull request, and turning it off would let the caller stop it silently, so the user changes it on the screen only (docs/development/entries.md).",
       mergedAudit:
         "Turning it on makes the factory start an investigation of a merged pull request every day and spend money on it, and turning it off would let the caller stop it silently, so the user changes it on the screen only (docs/development/entries.md).",
+      autoUpdate:
+        "Turning it on lets the server replace its own code with a new release without a person pressing update, and turning it off would let the caller stop it silently, so the user changes it on the screen only (docs/development/entries.md).",
       timeLimitMinutes: SETTING_HIDDEN,
       budgetUsd: SETTING_HIDDEN,
       usageThresholdPercent: SETTING_HIDDEN,

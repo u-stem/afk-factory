@@ -1404,6 +1404,10 @@ export const factorySettings = sqliteTable("factory_settings", {
   mergedAudit: integer("merged_audit", { mode: "boolean" })
     .notNull()
     .default(false),
+  // 既定値 false を DB に持たせるのは、`keepAwake` と同じ理由。domain の `DEFAULT_FACTORY_SETTINGS` と揃える。
+  autoUpdate: integer("auto_update", { mode: "boolean" })
+    .notNull()
+    .default(false),
   timeLimitMinutes: integer("time_limit_minutes").notNull(),
   budgetUsd: real("budget_usd").notNull(),
   usageThresholdPercent: integer("usage_threshold_percent").notNull(),
