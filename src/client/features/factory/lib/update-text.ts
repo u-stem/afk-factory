@@ -9,9 +9,6 @@ const BLOCKER_SENTENCES = {
   diverged: "チェックアウトに独自のコミットがあるため、更新できません。",
 } as const;
 
-// 更新を始められなかった理由が分からないときの文。
-const NO_REASON_TEXT = "更新の記録が現れませんでした。";
-
 /** サーバーが答えず、長く戻らないときの文。ファクトリーの知らせも、同じ文を出す。 */
 export const OUTAGE_LOST_TEXT =
   "サーバーが答えません。ターミナルで afkctl service status を実行してください。";
@@ -170,7 +167,7 @@ function failed(
     case "refused":
       return {
         parts: [plain("更新できませんでした。")],
-        reason: update.message ?? NO_REASON_TEXT,
+        reason: update.message,
         action,
         slot: true,
       };

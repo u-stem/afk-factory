@@ -1,12 +1,12 @@
 import type { FactoryAnswers } from "@/client/features/factory/lib/factory-answers";
-import { STALE_NOTICE_DELAY_MS } from "@/client/features/factory/lib/live-polling";
 
 /**
  * サーバーが答えない間に、更新を待つのをやめるまでの長さ(ミリ秒)。
  *
  * 更新の間、サーバーは止まる。止まった後、起こし直されるまでに、道具の取得などで数分かかりうる。
  * 10分を過ぎても戻らないなら、更新が止まったものとして、端末で確かめてもらう。
- * 長さは、最後にサーバーが答えた時刻から数える。
+ * 長さは、答えなくなった時刻(`FactoryAnswers.failingSince`)から数える。
+ * 最後に答えた時刻から数えると、ふたを閉じていた間も数えて、開いた直後に「戻らない」と出てしまう。
  */
 export const UPDATE_OUTAGE_LIMIT_MS = 10 * 60 * 1000;
 
@@ -19,11 +19,19 @@ export const UPDATE_OUTAGE_LIMIT_MS = 10 * 60 * 1000;
  */
 export type UpdateOutage = "none" | "restarting" | "lost";
 
+// 更新の待ちか更新中を、最後に見ていて、2回続けて答えなかったときだけ、更新で止まっているとみなす。
+// 1回だけの失敗で、待ちの文が、更新中に替わって、すぐ戻るのを防ぐため。
+function outageSince(input: {
+  readonly kind: string | null;
+  readonly answers: FactoryAnswers;
+}): number | null {
+  const { kind, answers } = input;
+  if (kind !== "waiting" && kind !== "updating") return null;
+  return answers.failures >= 2 ? answers.failingSince : null;
+}
+
 /**
  * 最後に見た更新の状態と、サーバーの答えから、見せ方を決める。
- *
- * 更新の待ちか更新中を最後に見て、そのあとサーバーが答えないときだけ、`none` 以外にする。
- * 読み直しが1回だけ失敗したときは、更新中に替えない(`STALE_NOTICE_DELAY_MS`)。待ちの文が、一瞬だけ更新中に替わるのを防ぐため。
  *
  * @param input `kind` は最後に見た更新の状態の種類。`answers` はサーバーの答えの記録。`nowMs` は今の時刻。
  * @returns 見せ方。
@@ -33,16 +41,15 @@ export function updateOutage(input: {
   readonly answers: FactoryAnswers;
   readonly nowMs: number;
 }): UpdateOutage {
-  const { kind, answers, nowMs } = input;
-  if (kind !== "waiting" && kind !== "updating") return "none";
-  if (!answers.failing || answers.answeredAt === null) return "none";
-  const silentMs = nowMs - answers.answeredAt;
-  if (silentMs >= UPDATE_OUTAGE_LIMIT_MS) return "lost";
-  return silentMs >= STALE_NOTICE_DELAY_MS ? "restarting" : "none";
+  const since = outageSince(input);
+  if (since === null) return "none";
+  return input.nowMs - since >= UPDATE_OUTAGE_LIMIT_MS ? "lost" : "restarting";
 }
 
 /**
  * 見せ方が次に変わる時刻(ミリ秒)。変わらないなら null。
+ *
+ * 更新中に替わるのは、2回目の失敗のときで、答えの記録の変化として届く。ここでは、戻らないに替わる時刻だけを返す。
  *
  * @param input `updateOutage` と同じ。
  */
@@ -51,12 +58,8 @@ export function nextOutageChangeAt(input: {
   readonly answers: FactoryAnswers;
   readonly nowMs: number;
 }): number | null {
-  const { kind, answers, nowMs } = input;
-  if (kind !== "waiting" && kind !== "updating") return null;
-  if (!answers.failing || answers.answeredAt === null) return null;
-  const boundaries = [
-    answers.answeredAt + STALE_NOTICE_DELAY_MS,
-    answers.answeredAt + UPDATE_OUTAGE_LIMIT_MS,
-  ];
-  return boundaries.find((at) => at > nowMs) ?? null;
+  const since = outageSince(input);
+  if (since === null) return null;
+  const at = since + UPDATE_OUTAGE_LIMIT_MS;
+  return at > input.nowMs ? at : null;
 }

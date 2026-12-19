@@ -109,6 +109,7 @@ function NoticeLink({ link }: { link: StatusLink }) {
  * サーバーが更新で止まっている間(`useUpdateOutage`)は、前の内容の文に代えて、更新中の文を出す。
  *
  * 読み上げの領域(`role="status"`)は、知らせがないときも置いたままにする。後から出た文が読み上げられるため。
+ * 設定の「全般」で、「版」の行が同じ更新中の文を出すときだけは、ここを読み上げない(`aria-live="off"`)。文は見えたままである。
  * 出入りは高さごと動かし、文が替わるときは、前の文を一度に置き換え、新しい文がその場で現れる。
  * 文が替わって行の数が変わるときも、高さを動かす(`HeightReveal`)。画面を開いたときに出ている知らせは、動かさない。
  * 外の枠の角丸に沿って切る。上端の地が、枠の角からはみ出さないため。
@@ -124,11 +125,17 @@ export function FactoryNotice({ factory }: { factory: Factory | null }) {
   // サーバーが更新で止まっている間は、前の内容の知らせに代えて、更新中の知らせを出す。
   const outage = useUpdateOutage(factory?.update.kind ?? null);
   const line = factoryStatusLine(factory, new Date(now), stale, outage);
+  // 設定の「全般」では、「版」の行が、同じ更新中の文を、読み上げの領域で出す。2回読み上げないよう、ここは読み上げない。
+  // 文は見えたままである。ほかの知らせは、変わらず読み上げる。
+  const matchRoute = useMatchRoute();
+  const rowSpeaks =
+    matchRoute({ to: "/settings" }) !== false &&
+    (outage !== "none" || factory?.update.kind === "updating");
 
   return (
     <div
       role="status"
-      aria-live="polite"
+      aria-live={rowSpeaks ? "off" : "polite"}
       className="shrink-0 overflow-clip rounded-t-[inherit]"
     >
       <AnimatePresence initial={false}>

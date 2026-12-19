@@ -67,10 +67,26 @@ test("the update button waits for the running work, can be cancelled, and starts
   ).toBeVisible();
 
   // 押すと、すぐ待ちになり、同じボタンが「取り消す」に替わる。
+  const box = await start.boundingBox();
+  if (box === null) throw new Error("The update button has no box");
+  const cancelRequests: string[] = [];
+  page.on("request", (request) => {
+    if (request.method() === "DELETE") cancelRequests.push(request.url());
+  });
   await start.click();
   await expect(
     sentence("進行中の作業が終わるのを待っています。新しい作業は始めません。"),
   ).toBeVisible();
+  await expect(cancel).toBeVisible();
+
+  // 続けて押した2回目は、同じ場所に出た「取り消す」を押しても、取り消さない。
+  // 本物の2回目の押下と同じく、`detail` が 2 の押下を1回だけ送る。
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+  await page.mouse.down({ clickCount: 2 });
+  await page.mouse.up({ clickCount: 2 });
+  // 取り消しが送られていれば、次の読み出しの前に、送られている。
+  await expectStatus(apiOf(factory.url).factory.$get(), 200, "GET factory");
+  expect(cancelRequests).toEqual([]);
   await expect(cancel).toBeVisible();
 
   // ほかの画面の上の知らせから、取り消しのある画面へ行ける。

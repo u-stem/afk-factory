@@ -2,6 +2,7 @@ import { describe, expect, test } from "bun:test";
 
 import { createFactoryAnswers } from "@/client/features/factory/lib/factory-answers";
 
+// 呼ぶたびに、並べた時刻を1つずつ返す時計。
 function answersAt(times: number[]) {
   let index = 0;
   return createFactoryAnswers(
@@ -13,7 +14,8 @@ describe("createFactoryAnswers", () => {
   test("starts without an answer", () => {
     expect(answersAt([1]).snapshot()).toEqual({
       answeredAt: null,
-      failing: false,
+      failures: 0,
+      failingSince: null,
     });
   });
 
@@ -22,39 +24,66 @@ describe("createFactoryAnswers", () => {
 
     answers.answered();
 
-    expect(answers.snapshot()).toEqual({ answeredAt: 1000, failing: false });
+    expect(answers.snapshot()).toEqual({
+      answeredAt: 1000,
+      failures: 0,
+      failingSince: null,
+    });
   });
 
-  test("remembers a failure and keeps the time of the last answer", () => {
-    const answers = answersAt([1000]);
-    answers.answered();
-
-    answers.failed();
-
-    expect(answers.snapshot()).toEqual({ answeredAt: 1000, failing: true });
-  });
-
-  test("forgets the failure at the next answer", () => {
+  test("remembers a failure with the time it began, and keeps the time of the last answer", () => {
     const answers = answersAt([1000, 2000]);
     answers.answered();
+
+    answers.failed();
+
+    expect(answers.snapshot()).toEqual({
+      answeredAt: 1000,
+      failures: 1,
+      failingSince: 2000,
+    });
+  });
+
+  test("counts the failures in a row, and keeps the time of the first", () => {
+    const answers = answersAt([1000, 2000, 3000]);
+    answers.answered();
+    answers.failed();
+
+    answers.failed();
+
+    expect(answers.snapshot()).toEqual({
+      answeredAt: 1000,
+      failures: 2,
+      failingSince: 2000,
+    });
+  });
+
+  test("forgets the failures at the next answer", () => {
+    const answers = answersAt([1000, 2000, 3000]);
+    answers.answered();
     answers.failed();
 
     answers.answered();
 
-    expect(answers.snapshot()).toEqual({ answeredAt: 2000, failing: false });
+    expect(answers.snapshot()).toEqual({
+      answeredAt: 3000,
+      failures: 0,
+      failingSince: null,
+    });
   });
 
-  test("keeps the same snapshot while nothing changed", () => {
-    const answers = answersAt([1000]);
+  test("begins a new run of failures after an answer", () => {
+    const answers = answersAt([1000, 2000, 3000, 4000]);
+    answers.answered();
     answers.failed();
-    const before = answers.snapshot();
+    answers.answered();
 
     answers.failed();
 
-    expect(answers.snapshot()).toBe(before);
+    expect(answers.snapshot().failingSince).toBe(4000);
   });
 
-  test("tells the listeners when it changed", () => {
+  test("tells the listeners at every answer and every failure", () => {
     const answers = answersAt([1000]);
     let calls = 0;
     answers.subscribe(() => {
@@ -62,21 +91,10 @@ describe("createFactoryAnswers", () => {
     });
 
     answers.answered();
-
-    expect(calls).toBe(1);
-  });
-
-  test("does not tell the listeners when nothing changed", () => {
-    const answers = answersAt([1000]);
     answers.failed();
-    let calls = 0;
-    answers.subscribe(() => {
-      calls += 1;
-    });
-
     answers.failed();
 
-    expect(calls).toBe(0);
+    expect(calls).toBe(3);
   });
 
   test("stops telling a listener that left", () => {

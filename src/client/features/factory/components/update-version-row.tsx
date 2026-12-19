@@ -29,7 +29,7 @@ export function UpdateVersionRow({
   update: Factory["update"];
   running: boolean;
 }) {
-  const { shown, act } = useUpdateControl(update);
+  const { shown, act } = useUpdateControl(update, running);
   const outage = useUpdateOutage(shown.kind);
   const display = describeUpdate(shown, { running, outage });
   const { action } = display;
@@ -50,7 +50,10 @@ export function UpdateVersionRow({
             type="button"
             variant="outline"
             size="sm"
-            onClick={() => {
+            onClick={(event) => {
+              // 2回目以降の押下は受けない。「更新する」を押した場所に、すぐ「取り消す」が出るので、
+              // 続けて押した人が、始めたばかりの予約を、自分で取り消さないため。キーボードの操作は、1回目(detail が 0)である。
+              if (event.detail > 1) return;
               void act(action);
             }}
           >

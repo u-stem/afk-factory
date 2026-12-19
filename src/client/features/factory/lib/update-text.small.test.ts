@@ -155,10 +155,10 @@ describe("the reason under the sentence", () => {
     ).toBe("実行が進行中です。");
   });
 
-  test("says that no record appeared when the reason is not known", () => {
-    expect(display(failed({ outcome: "refused", message: null })).reason).toBe(
-      "更新の記録が現れませんでした。",
-    );
+  test("is not given for an update that was refused for a reason that is not known", () => {
+    expect(
+      display(failed({ outcome: "refused", message: null })).reason,
+    ).toBeNull();
   });
 
   test("is not given for an update that was rolled back without a reason", () => {

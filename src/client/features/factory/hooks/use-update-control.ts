@@ -9,6 +9,10 @@ import {
   type UpdateRequestResult,
 } from "@/client/features/factory/api/factory-api";
 import { factoryAnswers } from "@/client/features/factory/lib/factory-answers";
+import {
+  cancelledView,
+  reservedView,
+} from "@/client/features/factory/lib/update-optimistic";
 
 type Update = Factory["update"];
 
@@ -24,24 +28,6 @@ type Pending = {
    */
   readonly settled: boolean;
 };
-
-// 更新を始められる状態なら、予約した後の状態。
-function reservedView(update: Update): Update | null {
-  if (update.kind === "available" && update.blocker === null) {
-    return { kind: "waiting", tag: update.tag };
-  }
-  if (update.kind === "failed" && update.retry !== null) {
-    return { kind: "waiting", tag: update.retry.tag };
-  }
-  return null;
-}
-
-// 予約している状態なら、取り消した後の状態。
-function cancelledView(update: Update): Update | null {
-  return update.kind === "waiting"
-    ? { kind: "available", tag: update.tag, blocker: null }
-    : null;
-}
 
 const FAILURE_TEXTS = {
   start: {
@@ -66,9 +52,13 @@ const FAILURE_TEXTS = {
  * 要求が済めば、読み直しを待たずに、次の押下を受ける。
  *
  * @param update ルートの loader が読んだ、更新の状態。
+ * @param running 実行が進行中か。進行中でなければ、押した直後から、更新中として出す。
  * @returns `shown` は今出す状態。`act` は押したときに呼ぶ関数。
  */
-export function useUpdateControl(update: Update): {
+export function useUpdateControl(
+  update: Update,
+  running: boolean,
+): {
   shown: Update;
   act: (action: "start" | "cancel") => Promise<void>;
 } {
@@ -99,7 +89,14 @@ export function useUpdateControl(update: Update): {
     });
     if (result.ok) {
       const view = answered(result.value);
-      setPending((current) => (current === null ? null : { ...current, view }));
+      // 更新中として出し始めたものを、サーバーの「待ち」の答えで、待ちに戻さない。サーバーは、すぐ更新を始める。
+      // 作業が動いていたなら、読み直した状態が、待ちを出す。
+      setPending((current) =>
+        current === null ||
+        (current.view.kind === "updating" && view.kind === "waiting")
+          ? current
+          : { ...current, view },
+      );
     } else {
       setPending(null);
       notifyError(FAILURE_TEXTS[action][result.reason]);
@@ -112,7 +109,7 @@ export function useUpdateControl(update: Update): {
     // サーバーの状態が押す前と同じでも(予約がすぐ捨てられたときなど)、押した後の状態を出し続けないため。
     const answers = factoryAnswers.snapshot();
     const fresh =
-      !answers.failing &&
+      answers.failures === 0 &&
       answers.answeredAt !== null &&
       answers.answeredAt >= answeredAfter;
     setPending((current) =>
@@ -123,7 +120,7 @@ export function useUpdateControl(update: Update): {
   const act = async (action: "start" | "cancel") => {
     if (working.current) return;
     if (action === "start") {
-      const optimistic = reservedView(shown);
+      const optimistic = reservedView(shown, running);
       if (optimistic === null) return;
       await perform(action, optimistic, reserveUpdate, (value) => value);
       return;
