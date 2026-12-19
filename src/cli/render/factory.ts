@@ -1,7 +1,8 @@
 import type { RenderEnv } from "@/cli/context";
 import type { Safe } from "@/cli/lib/safe";
 import { type MarkKind, withMark } from "@/cli/lib/style";
-import { displayWidth, toOneLine, wrapText } from "@/cli/lib/text";
+import { displayWidth, toOneLine } from "@/cli/lib/text";
+import { wrapText } from "@/cli/lib/wrap";
 import { parseServerVersion } from "@/cli/server-version";
 import type { Factory } from "@/shared/api-types";
 import { attentionText } from "@/shared/attention-text";

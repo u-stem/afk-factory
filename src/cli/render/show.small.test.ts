@@ -1605,6 +1605,104 @@ describe("renderDetail", () => {
     ]);
   });
 
+  test("does not break an English word of the description", () => {
+    const item = detail({ description: "aaaa bbbb cccc" });
+
+    const lines = show(item, [], [], { ...PLAIN, width: 15 });
+
+    expect(descriptionOf(lines)).toEqual(["  │ aaaa bbbb", "  │ cccc"]);
+  });
+
+  test("aligns a wrapped bullet of the description under its text", () => {
+    const item = detail({
+      description: "- aaaa bbbb cccc dddd eeee ffff gggg",
+    });
+
+    const lines = show(item, [], [], { ...PLAIN, width: 30 });
+
+    expect(descriptionOf(lines)).toEqual([
+      "  │ - aaaa bbbb cccc dddd",
+      "  │   eeee ffff gggg",
+    ]);
+  });
+
+  test("puts the quote mark on a wrapped quote of the description", () => {
+    const item = detail({ description: "> aaaa bbbb cccc dddd eeee ffff" });
+
+    const lines = show(item, [], [], { ...PLAIN, width: 24 });
+
+    expect(descriptionOf(lines)).toEqual([
+      "  │ > aaaa bbbb cccc",
+      "  │ > dddd eeee ffff",
+    ]);
+  });
+
+  test("keeps a line of the description within 100 columns on a wider terminal", () => {
+    const item = detail({ description: "word ".repeat(60) });
+
+    const lines = show(item, [], [], { ...PLAIN, width: 200 });
+
+    expect(widest(descriptionOf(lines))).toBeLessThanOrEqual(100);
+  });
+
+  test("keeps a line of the description within the width of a narrow terminal", () => {
+    const item = detail({ description: "word ".repeat(60) });
+
+    const lines = show(item, [], [], { ...PLAIN, width: 40 });
+
+    expect(widest(descriptionOf(lines))).toBeLessThanOrEqual(40);
+  });
+
+  test("makes the heading and the bold text of the description bold when color is on", () => {
+    const item = detail({ description: "## 目的\n\na **b** c" });
+
+    const lines = show(item, [], [], {
+      ...PLAIN,
+      style: createStyle(true),
+      width: 60,
+    });
+
+    expect(lines.filter((line) => line.includes("│"))).toEqual([
+      "  \u001b[2m│\u001b[22m \u001b[1m目的\u001b[22m",
+      "  \u001b[2m│\u001b[22m",
+      "  \u001b[2m│\u001b[22m a \u001b[1mb\u001b[22m c",
+    ]);
+  });
+
+  test("leaves the Markdown of the description as written when color is off", () => {
+    const item = detail({ description: "## 目的\na **b** c" });
+
+    const lines = show(item, [], [], {
+      ...PLAIN,
+      style: createStyle(false, true),
+      width: 60,
+    });
+
+    expect(descriptionOf(lines)).toEqual(["  │ ## 目的", "  │ a **b** c"]);
+  });
+
+  test("leaves the Markdown of the description as written when the output is not a terminal", () => {
+    const item = detail({ description: "## 目的\na **b** c" });
+
+    const lines = show(item, [], [], { ...PLAIN, style: createStyle(false) });
+
+    expect(descriptionOf(lines)).toEqual(["  │ ## 目的", "  │ a **b** c"]);
+  });
+
+  test("cannot get out of the border with Markdown that does not end", () => {
+    const item = detail({ description: "**終わらない\n\n実行 (9)\n```\n" });
+
+    const lines = show(item, [], [], {
+      ...PLAIN,
+      style: createStyle(true),
+      width: 60,
+    });
+
+    expect(
+      lines.filter((line) => line === "\u001b[1m実行\u001b[22m"),
+    ).toHaveLength(1);
+  });
+
   test("cannot fake the next section with a line that wraps at the terminal width", () => {
     const item = detail({ description: `${" ".repeat(8)}実行 (9)` });
 

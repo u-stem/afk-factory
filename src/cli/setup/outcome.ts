@@ -1,6 +1,7 @@
 import { hintText } from "@/cli/lib/message";
 import { type MarkKind, type Style } from "@/cli/lib/style";
-import { padEnd, wrapText } from "@/cli/lib/text";
+import { padEnd } from "@/cli/lib/text";
+import { wrapText } from "@/cli/lib/wrap";
 
 /**
  * セットアップの1つの確かめの結果の状態。
@@ -100,13 +101,12 @@ function bodyLines(line: NextLine, env: OutcomeEnv): string[] {
   const { style } = env;
   const pad = " ".repeat(BODY_INDENT);
   if (typeof line === "string") {
-    // 句読点は、行の頭に置かず、前の行の終わりに置く。その分(2桁)の余裕を見る。
     const room =
-      env.width === undefined ? 1 : Math.max(1, env.width - BODY_INDENT - 2);
+      env.width === undefined ? 1 : Math.max(1, env.width - BODY_INDENT);
     const pieces =
       env.width === undefined
         ? [line]
-        : wrapText(line, room, { hangPunctuation: true });
+        : wrapText(line, room, { avoidEdgePunctuation: true });
     return pieces.map((piece) => `${pad}${hintText(style, piece)}`);
   }
   if ("command" in line) return [`${pad}${style.cyan(line.command)}`];

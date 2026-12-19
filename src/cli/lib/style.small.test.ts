@@ -85,6 +85,14 @@ describe("marks", () => {
       createStyle(true).marked,
     ]).toEqual([false, true, true]);
   });
+
+  test("tells whether the colors are on", () => {
+    expect([
+      createStyle(false).colored,
+      createStyle(false, true).colored,
+      createStyle(true).colored,
+    ]).toEqual([false, false, true]);
+  });
 });
 
 describe("withMark", () => {

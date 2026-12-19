@@ -125,7 +125,7 @@ describe("outcomeLines in a terminal", () => {
     expect(
       outcomeLines(
         { ...BASE, next: ["あいうえおかきくけこ"] },
-        { ...MARKED, width: 16 + 2 + 10 },
+        { ...MARKED, width: 16 + 10 },
       ).slice(1),
     ).toEqual(["                あいうえお", "                かきくけこ"]);
   });

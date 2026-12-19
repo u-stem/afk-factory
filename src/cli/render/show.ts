@@ -1,13 +1,8 @@
 import type { Product, Run, WorkItemDetail } from "@/cli/client";
 import type { RenderEnv } from "@/cli/context";
+import { proseLines, READING_WIDTH } from "@/cli/lib/prose";
 import type { Safe } from "@/cli/lib/safe";
-import {
-  displayWidth,
-  expandTabs,
-  toOneLine,
-  truncate,
-  wrapText,
-} from "@/cli/lib/text";
+import { displayWidth, toOneLine, truncate } from "@/cli/lib/text";
 import { pauseText, phaseText, rowNote } from "@/cli/render/notes";
 import { type Cell, formatPairs, formatTable, type Row } from "@/cli/table";
 import { changeSummaryLine } from "@/shared/change-summary-text";
@@ -313,9 +308,11 @@ function attributes(
 /**
  * 書いた人の言葉を、左に線を引いた行にする。説明と、並んでいる修正依頼の中身が使う。
  *
- * 言葉は、そのまま出す(複数行の Markdown)。後ろの節を偽れないよう、
- * 1行ごとに線を付け、端末の幅より長い行は、折って、折った行にも線を付ける。
- * 幅が決まっていなければ(パイプやファイル)、折らない。
+ * 後ろの節を偽れないよう、1行ごとに線を付ける。
+ * 端末の幅より長い行は、折って、折った行にも線を付ける(`proseLines`)。
+ * 折る幅は、端末がどれだけ広くても、線を含めて100桁までである。
+ * 色を使えるときは、Markdown の見出しと `**太字**` を整える。ほかは、書かれたまま出す。
+ * 幅が決まっていなければ(パイプやファイル)、折らず、整えない。
  *
  * @param text 洗った、書いた人の言葉。
  * @param empty 言葉が空のときに出す1行。
@@ -324,22 +321,20 @@ function bordered(text: string, empty: string, env: RenderEnv): string[] {
   const { style } = env;
   const body = text.trim();
   if (body === "") return [`  ${style.dim(empty)}`];
-  const room =
-    env.width === undefined ? 0 : env.width - DESCRIPTION_PREFIX_WIDTH;
   // 折る幅は、全角か半角か決まらない文字を全角と数える。端末の設定が違っても、折り返しが、線の外に出ないようにする。
   // タブは、線の後ろの桁から数えて、空白にする。タブのまま測ると、幅が0桁になり、端末の幅を超えて折り返される。
-  // パイプやファイルには、説明の文字を変えずに出す。
-  const wide = { ambiguousWide: true };
-  const layout = (line: string) =>
+  const lines =
     env.width === undefined
-      ? line
-      : expandTabs(line, DESCRIPTION_PREFIX_WIDTH, wide);
-  return body.split("\n").flatMap((line) =>
-    wrapText(layout(line.trimEnd()), room, wide).map((piece) => {
-      const text = piece === "" ? "" : ` ${piece}`;
-      return `  ${style.dim(BORDER)}${text}`;
-    }),
-  );
+      ? body.split("\n").map((line) => line.trimEnd())
+      : proseLines(body, {
+          room: Math.min(env.width, READING_WIDTH) - DESCRIPTION_PREFIX_WIDTH,
+          startColumn: DESCRIPTION_PREFIX_WIDTH,
+          bold: style.colored ? style.bold : undefined,
+        });
+  return lines.map((piece) => {
+    const text = piece === "" ? "" : ` ${piece}`;
+    return `  ${style.dim(BORDER)}${text}`;
+  });
 }
 
 /**
