@@ -16,7 +16,7 @@ import {
   type InvestigationReport,
   unstructuredInvestigationReport,
 } from "@/server/domain/investigation";
-import { withoutJsonAnswer } from "@/server/domain/pr-text-answer";
+import { proseOrNothing } from "@/server/domain/pr-text-answer";
 import type { FailureKind } from "@/server/domain/run";
 
 /**
@@ -51,7 +51,7 @@ export async function readOptionalConfig(
  * 報告は、終えるまで保存しない。報告で止まった実行は、再開したときに、調査を頼み直さず、報告だけを頼み直す。
  * 形に沿わない答えは、同じ渡し方で、1回だけ頼み直す。それでも形に沿わなければ、平文を結論に入れた報告にする(`unstructuredInvestigationReport`)。
  * 形に沿った結果で答えさせたときの平文は、報告の起動の最後の文、調査の最後の文の順に使う。
- * 文で答えさせたときの平文は、調査の最後の文、報告の起動の最後の文から囲みと JSON を除いた文の順に使う(`withoutJsonAnswer`)。囲みの中の JSON を、結論に載せないため。
+ * 文で答えさせたときの平文は、調査の最後の文、報告の起動の最後の文の順に使う。ただし、報告の起動の最後の文は、囲みの行か JSON の始まりに見える行が1つでもあれば、全体を使わない(`proseOrNothing`)。囲みの中の JSON も、囲みのない JSON も、結論に載せないため。
  * どれも空なら、失敗(`no_result`)にする。失敗の詳細に、エージェントの出力は入れない。
  *
  * @param context 準備を終えた実行。
@@ -111,9 +111,9 @@ async function writeReport(
     inText = answered.form === "text";
     return {
       report: format.parse(answered.value),
-      // 文で答えさせた答えの文は、`json` の囲みを含む。囲みの外の前置きだけを、平文にする。
+      // 文で答えさせた答えの文は、`json` の囲みを含む。囲みも JSON もない文だけを、平文にする。
       resultText: inText
-        ? withoutJsonAnswer(answered.resultText)
+        ? proseOrNothing(answered.resultText)
         : answered.resultText,
     };
   };

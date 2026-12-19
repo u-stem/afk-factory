@@ -94,41 +94,48 @@ export function withoutPrTextMarkers(text: string): string {
     .trim();
 }
 
-// 前後の空白を除いた行が、囲みのない JSON の始まりに見えるか。
-// `[` の次が文字の行は、Markdown のリンクなので、文として残す。`[1]:` と `[1](` も、JSON として読めないので残す。
+// 行頭の引用の印(`>`)と空白を除く。囲みを引用の中に書かれても、囲みの行と見分けるため。
+function withoutQuotePrefix(line: string): string {
+  return line.replace(/^(?:\s*>)*\s*/, "");
+}
+
+// 行が、コードの囲みの行(バッククォートかチルダが3つ以上)か。
+function isFenceLine(line: string): boolean {
+  return /^(?:`{3,}|~{3,})/.test(line);
+}
+
+// 行が、囲みのない JSON の始まりに見えるか。
+// `{` は、次が `"`、`}`、行末のときだけである。`{{template}}` や `{変数}` は、文として残す。
+// `[` は、次が `{`、`[`、`"`、`]`、行末のとき、または、数字と区切りだけで行末に閉じるときだけである。
+// `[1] foo` と `[2024-01-01] 記録` は、文として残す。
 function startsJson(line: string): boolean {
-  if (line.startsWith("{")) return true;
-  if (/^\[\d+\][(:]/.test(line)) return false;
-  return /^\[(?:$|[\s{["\d\-\]])/.test(line);
+  return (
+    /^\{(?:["}]|$)/.test(line) || /^\[(?:[{["\]]|$|[\d,. -]*\]$)/.test(line)
+  );
 }
 
 /**
- * 文字列の答えから、コードの囲みと、JSON だけの答えを除いた文を返す。
+ * 文字列の答えを、はっきり文だと言えるときだけ、そのまま返す。
  *
- * `json` の囲みで答えさせたのに、読めなかった答えの文のうち、人が読んでよい前置きだけを、代わりの文に使うときに使う。
- * 囲みの中の JSON を、人にも GitHub にも見せないため。
- * - 言語に関わらず、バッククォートとチルダのすべての囲みを、囲みの行ごと除く
- * - 閉じていない囲みは、その行から最後までを除く
- * - 除いた後の文で、JSON の始まりに見える最初の行から最後までを、囲みのない JSON とみなして除く
- *   - 前置きの後に続く JSON も、複数の行にわたる JSON も除くため
- *   - 行頭が `{` の行は、JSON の始まりである
- *   - 行頭が `[` の行は、その次が行末、空白、`{`、`[`、`"`、数字、`-`、`]` のどれかのときだけ、JSON の始まりである
- *   - `[文字` で始まる行(リンクなど)と、`[1]:` や `[1](` で始まる行(参照の定義、番号つきのリンク)は、文として残す
- *   - 行の途中にある `{` と `[` は、見ない
+ * `json` の囲みで答えさせたのに、読めなかった答えの文を、代わりの文に使うときに使う。
+ * 囲みの中の JSON を、人にも GitHub にも見せないため。囲みや JSON を除いて残すことはせず、疑わしければ空にする。
+ * 次の行が1つでもあれば、文ではないとみなして空文字を返す。行の頭の引用の印(`>`)と空白は、除いて見る。
+ * - コードの囲みの行(バッククォートかチルダが3つ以上で始まる行)。言語は問わない
+ * - JSON の始まりに見える行
+ *   - `{` の次が `"`、`}`、行末のどれかである行
+ *   - `[` の次が `{`、`[`、`"`、`]`、行末のどれかである行
+ *   - `[` の後が、数字、`,`、空白、`.`、`-` だけで、`]` で行末に閉じる行(`[1, 2]` や `[-1]`)
+ *
+ * `[1] foo`、`[注意] 重要`、`{{template}}`、リンク、表のような行は、文として残す。
+ * 行の途中に書かれた JSON(`結論です。{"a":1}`)は、見ない。
  *
  * @param text エージェントの最後の文。
- * @returns 前後の空白を除いた文。除くものしかなければ空文字。
+ * @returns 文なら、前後の空白を除いた文。そうでなければ空文字。
  */
-export function withoutJsonAnswer(text: string): string {
-  let inFence = false;
-  const kept = linesOf(text).filter((line) => {
-    const trimmed = line.trim();
-    const isFenceLine = trimmed.startsWith("```") || trimmed.startsWith("~~~");
-    if (isFenceLine) inFence = !inFence;
-    return !inFence && !isFenceLine;
-  });
-  const jsonAt = kept.findIndex((line) => startsJson(line.trim()));
-  return (jsonAt === -1 ? kept : kept.slice(0, jsonAt)).join("\n").trim();
+export function proseOrNothing(text: string): string {
+  const lines = linesOf(text).map((line) => withoutQuotePrefix(line));
+  const isProse = !lines.some((line) => isFenceLine(line) || startsJson(line));
+  return isProse ? linesOf(text).join("\n").trim() : "";
 }
 
 const JSON_FENCE_OPEN = "```json";

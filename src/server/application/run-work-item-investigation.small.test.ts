@@ -1759,7 +1759,21 @@ describe("an investigation", () => {
       });
     });
 
-    test("uses the text before the json block of the last answer when the work left no text", async () => {
+    test("uses the text of the work when the answers have a json block", async () => {
+      const world = setUp({
+        outcomes: [
+          completed(null, "the summary of the work"),
+          completed({ nope: 1 }, "plain A"),
+          completed({ nope: 2 }, "plain B"),
+        ],
+      });
+
+      await world.start();
+
+      expect(world.latest().report?.conclusion).toBe("the summary of the work");
+    });
+
+    test("never uses the text around a json block when the work left no text", async () => {
       const world = setUp({
         outcomes: [
           completed(null, ""),
@@ -1770,21 +1784,7 @@ describe("an investigation", () => {
 
       await world.start();
 
-      expect(world.latest().report?.conclusion).toBe("plain B");
-    });
-
-    test("uses the text before the json block of the first answer when the second has none", async () => {
-      const world = setUp({
-        outcomes: [
-          completed(null, ""),
-          completed({ nope: 1 }, "plain A"),
-          completed({ nope: 2 }, "  "),
-        ],
-      });
-
-      await world.start();
-
-      expect(world.latest().report?.conclusion).toBe("plain A");
+      expect(world.latest().failureKind).toBe("no_result");
     });
 
     test("never puts the json of the answers that cannot be read into the report", async () => {
@@ -1810,6 +1810,20 @@ describe("an investigation", () => {
           completed(null, ""),
           completed(null, '{"conclusion":"x"'),
           completed(null, '{"conclusion":"y"'),
+        ],
+      });
+
+      await world.start();
+
+      expect(world.latest().failureKind).toBe("no_result");
+    });
+
+    test("never puts a json value after a preface into the report", async () => {
+      const world = setUp({
+        outcomes: [
+          completed(null, ""),
+          completed(null, 'Here is the report:\n{"overview":"x"}'),
+          completed(null, 'Here is the report:\n{"overview":"y"}'),
         ],
       });
 
@@ -1980,7 +1994,7 @@ describe("an investigation", () => {
       const world = setUp({
         outcomes: [
           completed(null, ""),
-          completed({ nope: 1 }, "plain A"),
+          completed(null, "plain A"),
           stopped("error"),
         ],
       });

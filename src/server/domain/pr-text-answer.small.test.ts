@@ -5,7 +5,7 @@ import {
   parsePrTextAnswer,
   PR_TEXT_BODY_MARKER,
   PR_TEXT_TITLE_MARKER,
-  withoutJsonAnswer,
+  proseOrNothing,
   withoutPrTextMarkers,
 } from "@/server/domain/pr-text-answer";
 
@@ -197,127 +197,65 @@ describe("parseJsonAnswer", () => {
   });
 });
 
-describe("withoutJsonAnswer", () => {
-  test("returns a plain text as it is", () => {
-    expect(withoutJsonAnswer("It is a plain sentence.")).toBe(
-      "It is a plain sentence.",
-    );
-  });
-
+describe("proseOrNothing", () => {
   test("trims the text", () => {
-    expect(withoutJsonAnswer("\n  Sentence.  \n\n")).toBe("Sentence.");
-  });
-
-  test("drops a json block and keeps the text before it", () => {
-    expect(withoutJsonAnswer('Here it is.\n```json\n{"a":1}\n```')).toBe(
-      "Here it is.",
-    );
-  });
-
-  test("keeps the text after a block", () => {
-    expect(withoutJsonAnswer('```json\n{"a":1}\n```\nDone.')).toBe("Done.");
-  });
-
-  test("drops a block of another language too", () => {
-    expect(withoutJsonAnswer('Text.\n```\n{"a":1}\n```')).toBe("Text.");
-  });
-
-  test("drops every block", () => {
-    expect(
-      withoutJsonAnswer("One.\n```json\n1\n```\nTwo.\n```json\n2\n```\nThree."),
-    ).toBe("One.\nTwo.\nThree.");
-  });
-
-  test("drops a block that is not closed up to the end", () => {
-    expect(withoutJsonAnswer('Text.\n```json\n{"a":')).toBe("Text.");
+    expect(proseOrNothing("\n  Sentence.  \n\n")).toBe("Sentence.");
   });
 
   test("reads a line break of CRLF as a line break", () => {
-    expect(withoutJsonAnswer('Text.\r\n```json\r\n{"a":1}\r\n```\r\n')).toBe(
-      "Text.",
-    );
-  });
-
-  test("returns nothing for a json value that has no block", () => {
-    expect(withoutJsonAnswer('{"conclusion":"x"}')).toBe("");
-  });
-
-  test("returns nothing for a json array that has no block", () => {
-    expect(withoutJsonAnswer('[{"a":1}]')).toBe("");
-  });
-
-  test("returns nothing when only a block was written", () => {
-    expect(withoutJsonAnswer('```json\n{"a":1}\n```')).toBe("");
-  });
-
-  test("drops a json object written after a preface", () => {
-    expect(
-      withoutJsonAnswer(
-        'Here is the report:\n{"overview":"x","conclusion":"y"}',
-      ),
-    ).toBe("Here is the report:");
-  });
-
-  test("drops a json array written after a preface", () => {
-    expect(withoutJsonAnswer('Summary\n\n[{"a":1}]')).toBe("Summary");
-  });
-
-  test("drops a json value that is spread over lines", () => {
-    expect(withoutJsonAnswer('Report.\n  {\n    "a": 1\n  }\nDone.')).toBe(
-      "Report.",
-    );
-  });
-
-  test("drops a tilde block with a language", () => {
-    expect(withoutJsonAnswer('Text.\n~~~json\n{"a":1}\n~~~\nDone.')).toBe(
-      "Text.\nDone.",
-    );
-  });
-
-  test("drops a tilde block without a language", () => {
-    expect(withoutJsonAnswer("Text.\n~~~\nplain\n~~~")).toBe("Text.");
-  });
-
-  test("keeps a prose that has no json", () => {
-    expect(withoutJsonAnswer("First line.\nSecond line.")).toBe(
-      "First line.\nSecond line.",
-    );
-  });
-
-  test("keeps a line of a markdown link", () => {
-    expect(withoutJsonAnswer("Text.\n[設計の文書](docs/design.md)")).toBe(
-      "Text.\n[設計の文書](docs/design.md)",
-    );
-  });
-
-  test("keeps a line of a reference definition", () => {
-    expect(withoutJsonAnswer("Text.\n[1]: https://example.com")).toBe(
-      "Text.\n[1]: https://example.com",
-    );
-  });
-
-  test("keeps a line of a numbered link", () => {
-    expect(withoutJsonAnswer("Text.\n[1](docs/design.md)")).toBe(
-      "Text.\n[1](docs/design.md)",
-    );
+    expect(proseOrNothing("One.\r\nTwo.\r\n")).toBe("One.\nTwo.");
   });
 
   test.each([
-    ["a bracket alone", "["],
-    ["an array of objects", '[{"a":1}]'],
-    ["an array of strings", '["a"]'],
-    ["an array of numbers", "[1, 2]"],
-    ["a negative number", "[-1]"],
-    ["an empty array", "[]"],
-    ["a nested array", "[[1]]"],
-    ["a bracket and a space", "[ 1 ]"],
-  ])("drops a json array that starts with %s", (_case, line) => {
-    expect(withoutJsonAnswer(`Text.\n${line}\nMore.`)).toBe("Text.");
+    ["a json block", 'Here it is.\n```json\n{"a":1}\n```'],
+    ["a block without a language", 'Text.\n```\n{"a":1}\n```'],
+    ["a tilde block", 'Text.\n~~~json\n{"a":1}\n~~~'],
+    ["a tilde block without a language", "Text.\n~~~\nplain\n~~~"],
+    ["a block that is not closed", 'Text.\n```json\n{"a":'],
+    ["a long fence", 'Text.\n````json\n{"a":1}\n````'],
+    ["an indented fence", 'Text.\n  ```json\n{"a":1}\n  ```'],
+    [
+      "a block that a tilde fence closes",
+      'Text.\n```json\n{"a":1}\n~~~\n{"b":2}',
+    ],
+    ["a quoted fence", 'Text.\n> ```json\n> {"a":1}\n> ```'],
+    ["a block of CRLF", 'Text.\r\n```json\r\n{"a":1}\r\n```\r\n'],
+  ])("returns nothing for %s", (_case, text) => {
+    expect(proseOrNothing(text)).toBe("");
   });
 
-  test("keeps a prose that has a bracket in the middle of a line", () => {
-    expect(withoutJsonAnswer("See the list [1] and {the map}.")).toBe(
-      "See the list [1] and {the map}.",
-    );
+  test.each([
+    ["an object alone", '{"conclusion":"x"}'],
+    ["an object after a preface", 'intro\n{"a":1}'],
+    ["an object whose first key is on the next line", 'intro\n{\n  "a": 1\n}'],
+    ["an empty object", "intro\n{}"],
+    ["an array of objects after a preface", 'intro\n[{"a":1}]'],
+    ["an array of strings", 'intro\n["a"]'],
+    ["an array of numbers", "intro\n[1, 2]"],
+    ["a negative number", "intro\n[-1]"],
+    ["an empty array", "intro\n[]"],
+    ["a nested array", "intro\n[[1]]"],
+    ["a bracket alone", "intro\n[\n1\n]"],
+    ["an indented value", 'intro\n   {"a":1}'],
+  ])("returns nothing for %s", (_case, text) => {
+    expect(proseOrNothing(text)).toBe("");
+  });
+
+  test.each([
+    ["a plain sentence", "It is a plain sentence."],
+    ["two lines", "First line.\nSecond line."],
+    ["a numbered line", "[1] foo\nbar"],
+    ["an empty checkbox line", "[ ] todo\nmore"],
+    ["a checkbox in a list", "- [ ] a"],
+    ["a label in brackets", "[注意] 重要"],
+    ["a line of a date in brackets", "[2024-01-01] 記録"],
+    ["a template", "{{template}} を使う"],
+    ["a variable in braces", "{ここ} は変数"],
+    ["a markdown link", "[設計](x)"],
+    ["a reference definition", "[1]: http://x"],
+    ["a table", "| a | b |\n| - | - |\n| 1 | 2 |"],
+    ["a json value in the middle of a line", '結論です。{"a":1}'],
+  ])("returns the text as it is for %s", (_case, text) => {
+    expect(proseOrNothing(text)).toBe(text);
   });
 });
