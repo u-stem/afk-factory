@@ -113,6 +113,24 @@ async function tailOf(
   }
 }
 
+// 同じフォルダの一時ファイルに書いて、置き換える。読む側が、書きかけを見ないため。
+async function writeAtomic(
+  path: string,
+  data: string | Uint8Array,
+  mode: number,
+): Promise<void> {
+  const temporary = `${path}.${process.pid}.tmp`;
+  try {
+    await writeFile(temporary, data, { mode });
+    // umask に削られた分を、戻す。
+    await chmod(temporary, mode);
+    await rename(temporary, path);
+  } catch (error) {
+    await rm(temporary, { force: true });
+    throw error;
+  }
+}
+
 /** `createFiles` のオプション。 */
 type FilesOptions = {
   /** `follow` を止める合図。本物の `afkctl` は渡さず、Ctrl-C で終える。 */
@@ -195,19 +213,12 @@ async function followFile(
 export function createFiles(options: FilesOptions = {}): ServiceFiles {
   return {
     readText: (path) => orMissing(() => readFile(path, "utf8")),
-    async writeText(path, text, mode) {
-      // 同じフォルダの一時ファイルに書いて、置き換える。読む側が、書きかけを見ないため。
-      const temporary = `${path}.${process.pid}.tmp`;
-      try {
-        await writeFile(temporary, text, { mode });
-        // umask に削られた分を、戻す。
-        await chmod(temporary, mode);
-        await rename(temporary, path);
-      } catch (error) {
-        await rm(temporary, { force: true });
-        throw error;
-      }
+    writeText: (path, text, mode) => writeAtomic(path, text, mode),
+    readBytes: async (path) => {
+      const bytes = await orMissing(() => readFile(path));
+      return bytes === undefined ? undefined : new Uint8Array(bytes);
     },
+    writeBytes: (path, bytes, mode) => writeAtomic(path, bytes, mode),
     async makeDir(path, mode) {
       await mkdir(path, { recursive: true, mode });
     },
@@ -241,6 +252,9 @@ export function createFiles(options: FilesOptions = {}): ServiceFiles {
     },
     async remove(path) {
       await rm(path, { force: true });
+    },
+    async removeTree(path) {
+      await rm(path, { recursive: true, force: true });
     },
     rename,
     async size(path) {

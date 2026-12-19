@@ -1,4 +1,4 @@
-import { basename } from "node:path";
+import { basename, dirname } from "node:path";
 
 import type { DataLockState } from "@/cli/service/data-lock";
 import type { InstallFlags } from "@/cli/service/definition";
@@ -35,6 +35,12 @@ export const USER = "example";
 export const BUN = "/Users/example/.mise/bin/bun";
 
 export const TOOLS_DIR = "/Users/example/bin";
+
+/** 偽のチェックアウトにある、アイコンの画像の場所。 */
+export const ICON = `${ROOT}/src/client/pwa/icon-512.png`;
+
+/** 偽のアイコンの画像の中身。 */
+export const ICON_BYTES = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x00, 0x01]);
 const UID = 501;
 
 /** 偽の launchd の、サービス1つの状態。 */
@@ -288,6 +294,8 @@ type FakeFileOptions = {
   readonly unwritable?: readonly string[];
   /** ほかのプロセスが、排他の鍵を持っているファイル。 */
   readonly heldLocks?: readonly string[];
+  /** バイト列のファイル。パスから中身へ。 */
+  readonly bytes?: Readonly<Record<string, Uint8Array>>;
 };
 
 // サービスの操作の鍵のファイルと、更新の job を登録する鍵のファイル。置き場所は、ログのフォルダである。
@@ -316,6 +324,12 @@ function fakeFiles(
 ) {
   const links = new Map(Object.entries(setup.links ?? {}));
   const texts = new Map(Object.entries(initial));
+  const bytes = new Map(Object.entries(setup.bytes ?? {}));
+  // 作られたフォルダも、あるものとして数える。
+  const dirs = new Set(directories);
+  // パスの下にあるものか。パスそのものも含む。
+  const isUnder = (path: string, root: string) =>
+    path === root || path.startsWith(`${root}/`);
   const log: string[] = [];
   const lockLog: string[] = [];
   // このプロセスが持っている鍵。
@@ -347,7 +361,33 @@ function fakeFiles(
       texts.set(path, text);
       modes.set(path, mode);
     },
+    readBytes: async (path) => bytes.get(path),
+    writeBytes: async (path, content, mode) => {
+      log.push(`write ${path}`);
+      events.push(`write ${path}`);
+      bytes.set(path, content);
+      modes.set(path, mode);
+    },
+    removeTree: async (path) => {
+      const existed = [...dirs, ...texts.keys(), ...bytes.keys()].some((key) =>
+        isUnder(key, path),
+      );
+      if (!existed) return;
+      log.push(`remove tree ${path}`);
+      events.push("remove tree");
+      for (const key of dirs) if (isUnder(key, path)) dirs.delete(key);
+      for (const key of texts.keys()) {
+        if (isUnder(key, path)) texts.delete(key);
+      }
+      for (const key of bytes.keys()) {
+        if (isUnder(key, path)) bytes.delete(key);
+      }
+    },
     makeDir: async (path, mode) => {
+      // 親ごと作る。
+      for (let at = path; at !== "/" && at !== "."; at = dirname(at)) {
+        dirs.add(at);
+      }
       if (!lockFolderMade && path.endsWith(LOG_FOLDER_SUFFIX)) {
         lockFolderMade = true;
         lockLog.push(`mkdir ${path} ${mode.toString(8)}`);
@@ -376,6 +416,7 @@ function fakeFiles(
         events.push("remove");
       }
       texts.delete(path);
+      bytes.delete(path);
     },
     rename: async (from, to) => {
       log.push(`rename ${from} ${to}`);
@@ -383,6 +424,24 @@ function fakeFiles(
       const text = texts.get(from);
       if (text !== undefined) texts.set(to, text);
       texts.delete(from);
+      // フォルダは、中のものごと、動かす。
+      const moved = (key: string) => `${to}${key.slice(from.length)}`;
+      for (const key of [...dirs].filter((dir) => isUnder(dir, from))) {
+        dirs.delete(key);
+        dirs.add(moved(key));
+      }
+      for (const key of [...texts.keys()].filter((name) =>
+        name.startsWith(`${from}/`),
+      )) {
+        texts.set(moved(key), texts.get(key) ?? "");
+        texts.delete(key);
+      }
+      for (const [key, content] of [...bytes].filter(([name]) =>
+        name.startsWith(`${from}/`),
+      )) {
+        bytes.set(moved(key), content);
+        bytes.delete(key);
+      }
     },
     size: async (path) => sizes[path] ?? texts.get(path)?.length,
     isExecutable: async (path) => {
@@ -392,30 +451,34 @@ function fakeFiles(
     listDirectory: async (path) => {
       const prefix = `${path}/`;
       const names = new Set<string>();
-      for (const key of texts.keys()) {
+      for (const key of [...texts.keys(), ...bytes.keys(), ...dirs]) {
         if (key.startsWith(prefix)) {
           names.add(key.slice(prefix.length).split("/")[0] ?? "");
         }
       }
-      if (names.size === 0 && !directories.includes(path)) return undefined;
+      if (names.size === 0 && !dirs.has(path)) return undefined;
       return [...names];
     },
-    isFile: async (path) => texts.has(path) || executables.includes(path),
-    isDirectory: async (path) => directories.includes(path),
+    isFile: async (path) =>
+      texts.has(path) || bytes.has(path) || executables.includes(path),
+    isDirectory: async (path) => dirs.has(path),
     isWritableDirectory: async (path) =>
-      directories.includes(path) && !(setup.unwritable ?? []).includes(path),
+      dirs.has(path) && !(setup.unwritable ?? []).includes(path),
     entryKind: async (path) => {
       if (links.has(path)) return "symlink";
-      if (texts.has(path) || executables.includes(path)) return "file";
-      return directories.includes(path) ? "directory" : undefined;
+      if (texts.has(path) || bytes.has(path) || executables.includes(path)) {
+        return "file";
+      }
+      return dirs.has(path) ? "directory" : undefined;
     },
     realPath: async (path) => {
       const current = await resolveLinks(path);
       if (current === undefined) return undefined;
       const exists =
         texts.has(current) ||
+        bytes.has(current) ||
         executables.includes(current) ||
-        directories.includes(current);
+        dirs.has(current);
       return exists ? current : undefined;
     },
     makeSymlink: async (target, path) => {
@@ -435,7 +498,7 @@ function fakeFiles(
       write("followed\n");
     },
   };
-  return { files, texts, log, lockLog, modes, reads, links };
+  return { files, texts, bytes, dirs, log, lockLog, modes, reads, links };
 }
 
 /** 出力を集める、`Say`。 */
@@ -491,6 +554,74 @@ function fakeToolResult(
   // 本物の claude は、`USER` がないと、ログインをキーチェーンから読めず、ログインしていないと答える。
   const loggedIn = login === "logged-in" && (env["USER"] ?? "") !== "";
   return { code: loggedIn ? 0 : 1, stdout: JSON.stringify({ loggedIn }) };
+}
+
+/** 偽の、通知のアプリを組み立てる道具(と、アプリを起こす `open`)の決め方。 */
+export type NotifierTools = {
+  /** 起動できない(時間切れも)道具の名前。 */
+  readonly missing?: readonly string[];
+  /** 終了コード 1 で終わる呼び出し。呼び出しの引数をつないだ文が、これを含めば失敗する。 */
+  readonly failOn?: readonly string[];
+  /** `plutil -convert json` が出す、Info.plist のキー。 */
+  readonly plistKeys?: readonly string[];
+  /** `plutil -convert json` が出す文。キーの代わりに、この文を、そのまま出す。 */
+  readonly plistOutput?: string;
+};
+
+const NOTIFIER_TOOL_NAMES = [
+  "osacompile",
+  "plutil",
+  "iconutil",
+  "codesign",
+  "open",
+] as const;
+
+/** `osacompile` が付ける、Info.plist のキーの見本。 */
+export const OSACOMPILE_KEYS = [
+  "CFBundleName",
+  "CFBundleIconFile",
+  "CFBundleIconName",
+  "NSAppleEventsUsageDescription",
+  "NSCameraUsageDescription",
+  "NSHomeKitUsageDescription",
+  "LSRequiresCarbon",
+] as const;
+
+function isNotifierTool(path: string | undefined): boolean {
+  return NOTIFIER_TOOL_NAMES.some((name) => path === `/usr/bin/${name}`);
+}
+
+// 偽の `osacompile`、`plutil`、`iconutil`、`codesign`、`open`。メモリの上のファイルだけに触れる。
+// `osacompile` は、アプリのフォルダと、`Assets.car` を作る。ほかは、何も作らない。
+async function fakeNotifierTool(
+  command: readonly string[],
+  files: ServiceFiles,
+  tools: NotifierTools,
+): Promise<ToolResult | undefined> {
+  const name = basename(command[0] ?? "");
+  if (tools.missing?.includes(name) === true) return undefined;
+  const sentence = command.join(" ");
+  if (tools.failOn?.some((part) => sentence.includes(part)) === true) {
+    return { code: 1, stdout: "" };
+  }
+  if (name === "osacompile") {
+    const output = command[command.indexOf("-o") + 1] ?? "";
+    await files.makeDir(`${output}/Contents/Resources`, 0o755);
+    await files.writeText(`${output}/Contents/Resources/Assets.car`, "", 0o644);
+  }
+  if (name === "plutil" && command[1] === "-convert") {
+    return {
+      code: 0,
+      stdout:
+        tools.plistOutput ??
+        JSON.stringify(
+          Object.fromEntries(
+            (tools.plistKeys ?? OSACOMPILE_KEYS).map((key) => [key, "x"]),
+          ),
+        ),
+    };
+  }
+  return { code: 0, stdout: "" };
 }
 
 /** 偽の `runTool` が受けた呼び出し。 */
@@ -562,6 +693,10 @@ export function fakeHost(
     readonly failJob?: Readonly<Record<string, LaunchctlResult>>;
     /** `/usr/bin/caffeinate` が、ないか。 */
     readonly noCaffeinate?: boolean;
+    /** チェックアウトに、アイコンの画像が、ないか。 */
+    readonly noIcon?: boolean;
+    /** 通知のアプリを組み立てる道具と、アプリを起こす `open` の答え。 */
+    readonly notifierTools?: NotifierTools;
   } = {},
 ) {
   const events: string[] = [];
@@ -609,6 +744,7 @@ export function fakeHost(
       links: options.links ?? {},
       unwritable: options.unwritable ?? [],
       heldLocks: options.heldLocks ?? [],
+      bytes: options.noIcon === true ? {} : { [ICON]: ICON_BYTES },
     },
   );
   const backend = createLaunchdBackend({
@@ -681,6 +817,13 @@ export function fakeHost(
     // 合図で終わった待ちは、数えない。
     runTool: async (command, toolOptions) => {
       toolCalls.push({ command, ...toolOptions });
+      if (isNotifierTool(command[0])) {
+        return await fakeNotifierTool(
+          command,
+          memory.files,
+          options.notifierTools ?? {},
+        );
+      }
       return fakeToolResult(
         basename(command[0] ?? ""),
         logins,

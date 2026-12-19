@@ -5,6 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 import type { Transport } from "@/cli/client";
+import { OPEN } from "@/cli/service/notifier-app";
 import { createServiceHost } from "@/cli/service/real-host";
 import { OSASCRIPT } from "@/cli/service/update-notify";
 
@@ -61,6 +62,10 @@ async function setup(
     `#!/bin/sh\nprintf '%s\\n' "$*" >> '${notified}'\n`,
   );
   await chmod(osascript, 0o755);
+  const open = join(home, "open");
+  const opened = join(home, "opened.txt");
+  await writeFile(open, `#!/bin/sh\nprintf '%s\\n' "$*" >> '${opened}'\n`);
+  await chmod(open, 0o755);
   const host = createServiceHost({
     platform: overrides.platform ?? "darwin",
     env: { PATH: join(home, "nowhere") },
@@ -70,8 +75,9 @@ async function setup(
     transport,
     launchctlPath: launchctl,
     osascriptPath: osascript,
+    openPath: open,
   });
-  return { host, home, record, notified };
+  return { host, home, record, notified, opened };
 }
 
 describe("createServiceHost", () => {
@@ -252,5 +258,27 @@ describe("createServiceHost", () => {
     });
 
     expect(await readFile(notified, "utf8")).toBe("-e return 0 title\n");
+  });
+
+  test("runs the given open instead of the one of the system", async () => {
+    const { host, opened } = await setup();
+
+    await host.runTool([OPEN, "-n", "-g", "/app", "--args", "title"], {
+      env: {},
+      timeoutMs: 5000,
+    });
+
+    expect(await readFile(opened, "utf8")).toBe("-n -g /app --args title\n");
+  });
+
+  test("does not replace a tool that is named after an argument", async () => {
+    const { host, home, notified } = await setup();
+    const tool = join(home, "tool");
+    await writeFile(tool, "#!/bin/sh\nexit 0\n");
+    await chmod(tool, 0o755);
+
+    await host.runTool([tool, OSASCRIPT], { env: {}, timeoutMs: 5000 });
+
+    expect(await Bun.file(notified).exists()).toBe(false);
   });
 });
