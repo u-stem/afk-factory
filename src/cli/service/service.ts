@@ -1229,7 +1229,7 @@ export async function serviceStatus(host: ServiceHost): Promise<StatusReport> {
       host,
       backend.updateJob,
       locations.dataDir,
-      server?.commit ?? undefined,
+      server,
     );
     problems.push(
       ...updateProblems(

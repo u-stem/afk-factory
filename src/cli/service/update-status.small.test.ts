@@ -27,6 +27,9 @@ const FINISHED = {
   lastExit: "0",
 } as const;
 
+// 合図などで、終了コード 0 で終わらなかった job。
+const KILLED = { ...FINISHED, lastExit: "9" } as const;
+
 function record(overrides: Partial<UpdateRecord> = {}): string {
   const base: UpdateRecord = {
     format: 1,
@@ -43,6 +46,12 @@ function record(overrides: Partial<UpdateRecord> = {}): string {
 }
 
 type HostOptions = Parameters<typeof fakeHost>[0];
+
+// サービスが外れていて、サーバーが答えない。
+const DOWN: HostOptions = {
+  launchd: { loaded: false },
+  server: { kind: "none" },
+};
 
 // サービスは動いていて、サーバーは `OLD` の版を名乗る。
 function statusOf(options: HostOptions = {}, report?: string) {
@@ -170,7 +179,7 @@ describe("a failed update that is over", () => {
 
   test("tells the reason and the place of the log", async () => {
     expect(await problemsOf({ job: FINISHED }, ROLLED_BACK)).toEqual([
-      `最後の更新は、失敗しました（元の版に戻しました）: 更新に失敗しました: bun install が失敗しました。。ログ: ${JOB_LOG}`,
+      `最後の更新: 元の版に戻しました。更新に失敗しました: bun install が失敗しました。（ログ: ${JOB_LOG}）`,
     ]);
   });
 
@@ -180,7 +189,7 @@ describe("a failed update that is over", () => {
     ["unconfirmed", "サービスの状態を確かめられていません"],
   ] as const)("says what %s means", async (outcome, text) => {
     const problems = await problemsOf(
-      { job: FINISHED },
+      { ...DOWN, job: FINISHED },
       record({ outcome, message: "x" }),
     );
 
@@ -257,15 +266,69 @@ describe("a failed update that is over", () => {
         record({ outcome: "unconfirmed", message: null }),
       ),
     ).toEqual([
-      `最後の更新は、失敗しました（サービスの状態を確かめられていません）。ログ: ${JOB_LOG}`,
+      `最後の更新: サービスの状態を確かめられていません。（ログ: ${JOB_LOG}）`,
     ]);
+  });
+});
+
+describe("a service that is up again", () => {
+  test("does not say that an update stopped midway when the server answers", async () => {
+    expect(
+      await updateOf({ job: FINISHED }, record({ phase: "stop" })),
+    ).toBeNull();
+  });
+
+  test("does not say that a job ended without a record when the server answers", async () => {
+    expect(await updateOf({ job: FINISHED })).toBeNull();
+  });
+
+  test("does not say that the service was left stopped when the server answers", async () => {
+    expect(
+      await updateOf(
+        { job: FINISHED },
+        record({ outcome: "left-stopped", message: "x" }),
+      ),
+    ).toBeNull();
+  });
+
+  test("still says it when the service is loaded but the server does not answer", async () => {
+    expect(
+      (
+        await updateOf(
+          { job: KILLED, server: { kind: "none" } },
+          record({ phase: "stop" }),
+        )
+      )?.state,
+    ).toBe("stopped-midway");
+  });
+
+  test("still says it when another server answers on the port of a service that is not loaded", async () => {
+    expect(
+      (
+        await updateOf(
+          { job: KILLED, launchd: { loaded: false } },
+          record({ phase: "stop" }),
+        )
+      )?.state,
+    ).toBe("stopped-midway");
+  });
+
+  test("still tells a failure that rolled back, however the server answers", async () => {
+    expect(
+      (
+        await updateOf(
+          { job: FINISHED },
+          record({ outcome: "rolled-back", message: "x" }),
+        )
+      )?.state,
+    ).toBe("failed");
   });
 });
 
 describe("an update that was cut off", () => {
   test("reports the phase when the job is over and the record has no end", async () => {
     expect(
-      await updateOf({ job: FINISHED }, record({ phase: "tools" })),
+      await updateOf({ ...DOWN, job: KILLED }, record({ phase: "tools" })),
     ).toEqual({
       state: "stopped-midway",
       phase: "tools",
@@ -275,12 +338,12 @@ describe("an update that was cut off", () => {
   });
 
   test("reports it also when the registration of the job is gone", async () => {
-    expect((await updateOf({}, record()))?.state).toBe("stopped-midway");
+    expect((await updateOf(DOWN, record()))?.state).toBe("stopped-midway");
   });
 
   test("tells where the way to mend it is, with the phase and the log", async () => {
     expect(
-      await problemsOf({ job: FINISHED }, record({ phase: "stop" })),
+      await problemsOf({ ...DOWN, job: KILLED }, record({ phase: "stop" })),
     ).toEqual([
       `更新が、途中で止まりました（段階: サービスを外す）。サービスが外れたままのことがあります。ログ: ${JOB_LOG}`,
       `直し方は、${ROOT}/docs/guide/upgrading.md の「更新する側が止まったとき」にあります。`,
@@ -290,12 +353,22 @@ describe("an update that was cut off", () => {
   test("does not take a pid that another process has taken for a running update", async () => {
     // 記録の pid を、別のプロセスが使っていても、launchd の job が動いていなければ、動いているとは言わない。
     expect(
-      (await updateOf({ job: FINISHED }, record({ pid: process.pid })))?.state,
+      (await updateOf({ ...DOWN, job: KILLED }, record({ pid: process.pid })))
+        ?.state,
     ).toBe("stopped-midway");
   });
 
+  test("takes a clean exit with no end in the record for a record that could not be written", async () => {
+    expect(
+      await updateOf({ ...DOWN, job: FINISHED }, record({ phase: "verify" })),
+    ).toEqual({ state: "no-record", exit: "0" });
+  });
+
   test("does not look at the process of the pid at all", async () => {
-    const run = statusOf({ job: FINISHED, alivePids: [JOB_PID] }, record());
+    const run = statusOf(
+      { ...DOWN, job: KILLED, alivePids: [JOB_PID] },
+      record(),
+    );
 
     expect((await run.report).update?.state).toBe("stopped-midway");
   });
@@ -303,26 +376,31 @@ describe("an update that was cut off", () => {
 
 describe("a job that ended without a record", () => {
   test("reports the exit code", async () => {
-    expect(await updateOf({ job: FINISHED })).toEqual({
+    expect(await updateOf({ ...DOWN, job: FINISHED })).toEqual({
       state: "no-record",
       exit: "0",
     });
   });
 
   test("says that the exit code is not known when launchd does not print one", async () => {
-    expect(await problemsOf({ job: { ...FINISHED, lastExit: "" } })).toEqual([
+    expect(
+      await problemsOf({ ...DOWN, job: { ...FINISHED, lastExit: "" } }),
+    ).toEqual([
       `更新の job が、記録を書かずに終わりました（終了コード 不明）。ログ: ${JOB_LOG}`,
     ]);
   });
 
   test("tells it with the place of the log", async () => {
-    expect(await problemsOf({ job: FINISHED })).toEqual([
+    expect(await problemsOf({ ...DOWN, job: FINISHED })).toEqual([
       `更新の job が、記録を書かずに終わりました（終了コード 0）。ログ: ${JOB_LOG}`,
     ]);
   });
 
   test("says that the exit code is not known when launchd does not tell it", async () => {
-    const run = statusOf({ job: { ...FINISHED, lastExit: "(never exited)" } });
+    const run = statusOf({
+      ...DOWN,
+      job: { ...FINISHED, lastExit: "(never exited)" },
+    });
     const report = await run.report;
 
     expect(report.update).toEqual({
@@ -332,17 +410,17 @@ describe("a job that ended without a record", () => {
   });
 
   test("says nothing when there is no job and no record", async () => {
-    expect(await updateOf()).toBeNull();
+    expect(await updateOf(DOWN)).toBeNull();
   });
 
   test("treats a record of a format that it does not know as none", async () => {
     expect(
-      await updateOf({ job: FINISHED }, JSON.stringify({ format: 2 })),
+      await updateOf({ ...DOWN, job: FINISHED }, JSON.stringify({ format: 2 })),
     ).toEqual({ state: "no-record", exit: "0" });
   });
 
   test("treats a record that is not JSON as none", async () => {
-    expect(await updateOf({}, "{")).toBeNull();
+    expect(await updateOf(DOWN, "{")).toBeNull();
   });
 });
 

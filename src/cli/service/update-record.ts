@@ -93,7 +93,8 @@ const UpdateRecordSchema = z.object({
  * 更新の記録。
  *
  * `outcome` が null の間は、更新の途中である。
- * 途中のまま、更新するプロセスが消えたかは、`pid` ではなく、launchd の job の状態で決める。
+ * 更新が動いているかは、記録ではなく、launchd の job の状態で決める。
+ * `pid` は、job の pid と等しいときに、記録が、その job のものだと見分けるだけに使う。
  * pid は、消えた後に別のプロセスが使うことがあるためである。
  */
 export type UpdateRecord = z.infer<typeof UpdateRecordSchema>;
