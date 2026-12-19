@@ -49,6 +49,18 @@ const BODY = {
 };
 
 describe("afkctl add", () => {
+  test("indents the line of the screen under the check on a terminal", async () => {
+    const result = await cli(["add", "ログインを直す"], routes(), {
+      outIsTty: true,
+      env: { NO_COLOR: "1" },
+    });
+
+    expect(result.stdout.split("\n").slice(0, 2)).toEqual([
+      "✓ #27 「ログインを直す」を追加しました（機能、待機中）。",
+      `  画面: http://127.0.0.1:23500/items/${NEW_ID}`,
+    ]);
+  });
+
   test("adds an item and names it with its number", async () => {
     const result = await cli(["add", "ログインを直す"], routes());
 

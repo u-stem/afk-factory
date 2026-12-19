@@ -10,7 +10,7 @@ import {
   itemNotFound,
   readContent,
 } from "@/cli/commands/shared";
-import { advise, type Context, println } from "@/cli/context";
+import { advise, type Context, printSuccess } from "@/cli/context";
 import { failure, usageError } from "@/cli/errors";
 import { toSafe } from "@/cli/lib/safe";
 import { createItemResolver, nameOf, resolveItems } from "@/cli/resolve";
@@ -45,7 +45,7 @@ async function runRequest(args: ParsedArgs, context: Context): Promise<void> {
         `今の状態: ${STATUS_LABELS[item.status]}`,
       );
     case "ok":
-      println(context, `${nameOf(item)}に修正を依頼しました。`);
+      printSuccess(context, `${nameOf(item)}に修正を依頼しました。`);
       advise(
         context,
         `実行の枠が空くと修正を始めます。取り下げるには: afkctl withdraw-change-request ${item.number}`,
@@ -140,7 +140,7 @@ async function runResolveConflict(
         `今の状態: ${STATUS_LABELS[item.status]}`,
       );
     case "ok":
-      println(context, `${nameOf(item)}の衝突の解消を頼みました。`);
+      printSuccess(context, `${nameOf(item)}の衝突の解消を頼みました。`);
       advise(
         context,
         `実行の枠が空くと既定のブランチを取り込んで解消します。取り下げるには: afkctl withdraw-change-request ${item.number}`,

@@ -57,6 +57,16 @@ describe("the commands that change the status", () => {
     expect([result.code, result.stdout]).toEqual([0, stdout]);
   });
 
+  test("puts a check before what was done on a terminal", async () => {
+    const result = await cli(
+      ["hold", "16"],
+      { ...LISTS, [`POST /api/work-items/${ITEM.id}/hold`]: noContent() },
+      { outIsTty: true, env: { NO_COLOR: "1" } },
+    );
+
+    expect(result.stdout).toBe("✓ #16 「ログインを直す」を保留にしました。\n");
+  });
+
   test.each([
     ["hold", "保留を解くには: afkctl release 16\n"],
     ["pause", "続けるには: afkctl resume 16\n"],
@@ -70,7 +80,7 @@ describe("the commands that change the status", () => {
     expect(result.stderr).toBe(hint);
   });
 
-  test("dims the next step when the standard error is a terminal", async () => {
+  test("dims the next step and paints its command when the standard error is a terminal", async () => {
     const result = await cli(
       ["hold", "16"],
       {
@@ -81,7 +91,7 @@ describe("the commands that change the status", () => {
     );
 
     expect(result.stderr).toBe(
-      "\u001b[2m保留を解くには: afkctl release 16\u001b[22m\n",
+      "\u001b[2m保留を解くには: \u001b[22m\u001b[36mafkctl release 16\u001b[39m\n",
     );
   });
 

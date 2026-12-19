@@ -4,7 +4,7 @@ import {
   itemNotFound,
   readNote,
 } from "@/cli/commands/shared";
-import { advise, type Context, println } from "@/cli/context";
+import { advise, type Context, printSuccess } from "@/cli/context";
 import { failure } from "@/cli/errors";
 import { toSafe } from "@/cli/lib/safe";
 import { createItemResolver, nameOf } from "@/cli/resolve";
@@ -46,7 +46,7 @@ async function run(args: ParsedArgs, context: Context): Promise<void> {
           : `今の状態: ${STATUS_LABELS[detail.status]}`,
       );
     case "ok":
-      println(
+      printSuccess(
         context,
         note.trim() === ""
           ? `${nameOf(item)}を補足なしで続けます。`

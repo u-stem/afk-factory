@@ -11,6 +11,7 @@ import { completeCommand } from "@/cli/commands/complete";
 import { type Context, type Io, outputWidth } from "@/cli/context";
 import { CliError, ReportedFailure, usageError } from "@/cli/errors";
 import { renderCommandHelp, renderTopHelp } from "@/cli/help";
+import { failureLine, hintText } from "@/cli/lib/message";
 import { colorEnabled, createStyle } from "@/cli/lib/style";
 import { excerpt, stripControl } from "@/cli/lib/text";
 
@@ -41,12 +42,22 @@ function takeNoColor(argv: readonly string[]): {
   return { argv: [...kept, ...tail], noColor: kept.length !== head.length };
 }
 
+// 標準エラーの装飾。色は、端末で、切られていないときだけ。印は、端末なら色を切っていても付く。
+function errorStyle(io: Io, noColor: boolean) {
+  return createStyle(colorEnabled(io.errIsTty, io.env, noColor), io.errIsTty);
+}
+
+// 標準出力の装飾。
+function outputStyle(io: Io, noColor: boolean) {
+  return createStyle(colorEnabled(io.outIsTty, io.env, noColor), io.outIsTty);
+}
+
 function writeLines(write: (text: string) => void, lines: readonly string[]) {
   write(`${lines.join("\n")}\n`);
 }
 
-// 失敗の文と、次の手を、標準エラーに書く。`afkctl:` は、色を使えるときだけ赤にする。
-// 文と次の手には、利用者が書いた値や、サーバーが返した値が入りうる。端末の制御に使える文字は、ここで必ず除く。
+// 失敗の文と、次の手を、標準エラーに書く。端末では `✗ 文`、端末でなければ `afkctl: 文` で始める。
+// 文と次の手には、利用者が書いた値や、サーバーが返した値が入りうる。端末の制御に使える文字は、色を付ける前に、ここで必ず除く。
 function reportError(
   error: unknown,
   io: Io,
@@ -54,19 +65,19 @@ function reportError(
   noColor: boolean,
 ) {
   if (error instanceof ReportedFailure) return;
-  const style = createStyle(colorEnabled(io.errIsTty, io.env, noColor));
+  const style = errorStyle(io, noColor);
   const known = error instanceof CliError ? error : undefined;
   const message =
     known?.message ?? `予期しないエラーが起きました: ${String(error)}`;
   const hint = known === undefined ? UNEXPECTED_HINT : known.hint;
-  const lines = [`${style.red("afkctl:")} ${stripControl(message)}`];
+  const lines = [failureLine(style, stripControl(message))];
   for (const line of stripControl(hint ?? "").split("\n")) {
-    if (line !== "") lines.push(`  ${line}`);
+    if (line !== "") lines.push(`  ${hintText(style, line)}`);
   }
   if (known?.exitCode === 2) {
     const usage =
       command === undefined ? "afkctl --help" : `afkctl ${command.name} --help`;
-    lines.push(`  使い方: ${usage}`);
+    lines.push(`  ${hintText(style, `使い方: ${usage}`)}`);
   }
   writeLines(io.err, lines);
 }
@@ -114,7 +125,7 @@ export async function runCli(argv: readonly string[], io: Io): Promise<number> {
     first === "help" ? [rest[0], ["--help"]] : [commandOf(first), rest];
   let spec: CommandSpec | undefined;
   try {
-    const style = createStyle(colorEnabled(io.outIsTty, io.env, taken.noColor));
+    const style = outputStyle(io, taken.noColor);
     if (name === undefined || name === "--help" || name === "-h") {
       writeLines(io.out, renderTopHelp(style, urlForHelp(io)));
       return 0;
@@ -167,7 +178,7 @@ export async function runCli(argv: readonly string[], io: Io): Promise<number> {
         spec.offline !== true ||
         (urlForHelp(io).valid && !isVersionFlag(first)),
       style,
-      errStyle: createStyle(colorEnabled(io.errIsTty, io.env, taken.noColor)),
+      errStyle: errorStyle(io, taken.noColor),
       width: outputWidth(io),
       json: flagOption(parsed, "json"),
       now: io.now(),

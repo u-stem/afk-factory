@@ -20,7 +20,7 @@ import {
   readDescription,
   requireTerminal,
 } from "@/cli/commands/shared";
-import { type Context, println } from "@/cli/context";
+import { type Context, println, printSuccess } from "@/cli/context";
 import { failure, usageError } from "@/cli/errors";
 import { toSafe } from "@/cli/lib/safe";
 import {
@@ -117,7 +117,7 @@ async function run(args: ParsedArgs, context: Context): Promise<void> {
     throw fieldErrorsFailure(toSafe(result.errors));
   }
   if (result.kind === "not_found") throw itemNotFound();
-  println(
+  printSuccess(
     context,
     `${nameOf({ number: item.number, title: title === undefined ? item.title : toSafe(title) })}を更新しました。`,
   );

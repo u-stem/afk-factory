@@ -1,6 +1,6 @@
 import { type CommandSpec, type ParsedArgs, takeOne } from "@/cli/command";
 import { itemNotFound } from "@/cli/commands/shared";
-import { type Context, println } from "@/cli/context";
+import { type Context, println, printSuccess } from "@/cli/context";
 import { failure } from "@/cli/errors";
 import { createItemResolver, nameOf } from "@/cli/resolve";
 
@@ -29,7 +29,10 @@ async function run(args: ParsedArgs, context: Context): Promise<void> {
     changes.latestAt,
   );
   if (result.kind === "not_found") throw itemNotFound();
-  println(context, `${nameOf(item)}の元の Issue の変更を確認済みにしました。`);
+  printSuccess(
+    context,
+    `${nameOf(item)}の元の Issue の変更を確認済みにしました。`,
+  );
 }
 
 /** 元の Issue の本文の編集とコメントの追加を、人が確かめて確認済みにするコマンド。 */

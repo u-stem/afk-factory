@@ -1,6 +1,6 @@
 import { type CommandSpec, type ParsedArgs, takeOne } from "@/cli/command";
 import { itemNotFound } from "@/cli/commands/shared";
-import { type Context, println } from "@/cli/context";
+import { type Context, printSuccess } from "@/cli/context";
 import { failure } from "@/cli/errors";
 import { createItemResolver, nameOf } from "@/cli/resolve";
 import { AUDIT_REQUEST_CONFLICT_TEXTS } from "@/shared/action-conflict-text";
@@ -18,7 +18,7 @@ async function run(args: ParsedArgs, context: Context): Promise<void> {
         `何も足していません。afkctl show ${item.number} で今の状態を読んでください。`,
       );
     case "ok":
-      println(
+      printSuccess(
         context,
         `${nameOf(item)}の PR の監査を #${result.number} として足しました。`,
       );
