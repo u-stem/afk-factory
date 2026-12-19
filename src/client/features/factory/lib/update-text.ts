@@ -23,6 +23,24 @@ export function updatingText(tag: string | null): string {
   return `${target}更新しています。その間、サーバーは止まります。`;
 }
 
+// サービスとして動いていないサーバーは、更新を始める口を持たない。
+const NOT_SERVICE_REASON =
+  "サービスとして動かしていないため、更新を始められません。";
+
+/**
+ * 「自動で更新する」のスイッチを、押せない見た目にする理由。
+ *
+ * サービスとして動いていないサーバーでは、入れても更新を始められない。保存した値は、そのまま見せる。
+ *
+ * @param update ファクトリーの状態の `update`。
+ * @returns 押せない理由の文。押せるときは undefined。
+ */
+export function autoUpdateUnavailableReason(
+  update: Factory["update"],
+): string | undefined {
+  return update.kind === "not-service" ? NOT_SERVICE_REASON : undefined;
+}
+
 /** 更新の状態から、更新先のタグを取る。更新の状態でなければ null。 */
 export function updateTagOf(update: Factory["update"]): string | null {
   return update.kind === "waiting" || update.kind === "updating"

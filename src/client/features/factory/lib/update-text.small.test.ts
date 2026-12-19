@@ -3,6 +3,7 @@ import { describe, expect, test } from "bun:test";
 import type { Factory } from "@/client/features/factory/api/factory-api";
 import type { UpdateOutage } from "@/client/features/factory/lib/update-outage";
 import {
+  autoUpdateUnavailableReason,
   describeUpdate,
   OUTAGE_LOST_TEXT,
   updateTagOf,
@@ -351,5 +352,22 @@ describe("updateTagOf", () => {
     ["a current checkout", { kind: "current" }, null],
   ])("for %s is %p", (_name, update, tag) => {
     expect(updateTagOf(update)).toBe(tag);
+  });
+});
+
+describe("autoUpdateUnavailableReason", () => {
+  test("says why the switch cannot be pressed when the server does not run as the service", () => {
+    expect(autoUpdateUnavailableReason({ kind: "not-service" })).toBe(
+      "サービスとして動かしていないため、更新を始められません。",
+    );
+  });
+
+  test.each<[string, Factory["update"]]>([
+    ["checking", { kind: "checking" }],
+    ["current", { kind: "current" }],
+    ["unknown", { kind: "unknown" }],
+    ["available", { kind: "available", tag: "v0.22.0", blocker: null }],
+  ])("lets the switch be pressed for %s", (_name, update) => {
+    expect(autoUpdateUnavailableReason(update)).toBeUndefined();
   });
 });
