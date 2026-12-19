@@ -488,17 +488,15 @@ describe("renderStatus: the login", () => {
     expect(first).toBe("    \u001b[2m自動進行\u001b[22m  切");
   });
 
-  test("cuts a long sentence to the width", () => {
-    const state = withAutoRun({
-      login: {
-        loggedIn: true,
-        expiresAt: "2026-12-27T00:00:00.000Z",
-        command: "x",
-      },
-    });
+  test("keeps every line within the width by wrapping a long sentence", () => {
+    const lines = render(withAutoRun({}), { ...PLAIN, width: 30 });
 
-    const lines = render(state, { ...PLAIN, width: 24 });
+    expect(lines.filter((line) => displayWidth(line) > 30)).toEqual([]);
+  });
 
-    expect(lines.filter((line) => displayWidth(line) > 24)).toEqual([]);
+  test("starts the rest of a wrapped sentence under its own column", () => {
+    const lines = render(withAutoRun({}), { ...PLAIN, width: 30 });
+
+    expect(lines[6]?.startsWith(" ".repeat(14))).toBe(true);
   });
 });

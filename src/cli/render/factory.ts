@@ -1,7 +1,7 @@
 import type { RenderEnv } from "@/cli/context";
 import type { Safe } from "@/cli/lib/safe";
 import { type MarkKind, withMark } from "@/cli/lib/style";
-import { displayWidth, toOneLine, truncate, wrapText } from "@/cli/lib/text";
+import { displayWidth, toOneLine, wrapText } from "@/cli/lib/text";
 import type { Factory } from "@/shared/api-types";
 import { attentionText } from "@/shared/attention-text";
 import { HOLD_TEXT, idleStatus } from "@/shared/idle-status";
@@ -183,12 +183,16 @@ function rowLines(rowList: readonly Row[], env: RenderEnv): string[] {
       row.mark !== undefined && style.marked
         ? `${INDENT}${style.mark(row.mark)} `
         : BODY_INDENT;
-    const value =
-      env.width === undefined
-        ? row.value
-        : truncate(row.value, env.width - valueColumn);
+    // 値が幅に収まらなければ、値の桁から、次の行に折る。
+    const parts = wrapped(
+      row.value,
+      env.width === undefined ? undefined : env.width - valueColumn,
+    );
+    const first = parts.slice(0, 1).join("");
+    const rest = parts.slice(1);
     const lines = [
-      `${lead}${style.dim(row.label)}${" ".repeat(labelWidth - displayWidth(row.label))}${LABEL_GAP}${value}`,
+      `${lead}${style.dim(row.label)}${" ".repeat(labelWidth - displayWidth(row.label))}${LABEL_GAP}${first}`,
+      ...rest.map((line) => `${" ".repeat(valueColumn)}${line}`),
     ];
     if (row.command !== undefined) {
       lines.push(`${" ".repeat(valueColumn)}${style.cyan(row.command)}`);
