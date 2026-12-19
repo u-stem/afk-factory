@@ -59,50 +59,50 @@ describe("createLineReader", () => {
   }
 
   test("reads the lines one by one without the line breaks", async () => {
-    const read = createLineReader(opening("a\nb\n"));
+    const { read } = createLineReader(opening("a\nb\n"));
 
     expect(await readAll(read, 2)).toEqual(["a", "b"]);
   });
 
   test("gives nothing after the last line", async () => {
-    const read = createLineReader(opening("a\n"));
+    const { read } = createLineReader(opening("a\n"));
 
     expect(await readAll(read, 2)).toEqual(["a", undefined]);
   });
 
   test("gives nothing for an input that was closed at once", async () => {
-    const read = createLineReader(opening());
+    const { read } = createLineReader(opening());
 
     expect(await read()).toBeUndefined();
   });
 
   test("gives the last line that has no line break", async () => {
-    const read = createLineReader(opening("a\nb"));
+    const { read } = createLineReader(opening("a\nb"));
 
     expect(await readAll(read, 3)).toEqual(["a", "b", undefined]);
   });
 
   test("drops the carriage return of a line", async () => {
-    const read = createLineReader(opening("a\r\nb\r"));
+    const { read } = createLineReader(opening("a\r\nb\r"));
 
     expect(await readAll(read, 2)).toEqual(["a", "b"]);
   });
 
   test("gives an empty line as it is", async () => {
-    const read = createLineReader(opening("\n\n"));
+    const { read } = createLineReader(opening("\n\n"));
 
     expect(await readAll(read, 3)).toEqual(["", "", undefined]);
   });
 
   test("joins a line that came in pieces", async () => {
-    const read = createLineReader(opening("ab", "c\nd", "\n"));
+    const { read } = createLineReader(opening("ab", "c\nd", "\n"));
 
     expect(await readAll(read, 2)).toEqual(["abc", "d"]);
   });
 
   test("joins a character that came in pieces", async () => {
     const bytes = new TextEncoder().encode("あ\n");
-    const read = createLineReader(
+    const { read } = createLineReader(
       () =>
         new ReadableStream({
           start(controller) {
@@ -128,12 +128,42 @@ describe("createLineReader", () => {
 
   test("opens the input once for all the lines", async () => {
     let opened = 0;
-    const read = createLineReader(() => {
+    const { read } = createLineReader(() => {
       opened += 1;
       return streamOf("a\nb\n");
     });
     await readAll(read, 3);
 
     expect(opened).toBe(1);
+  });
+
+  test("closes the input that was opened", async () => {
+    let cancelled = 0;
+    const lines = createLineReader(
+      () =>
+        new ReadableStream({
+          pull(controller) {
+            controller.enqueue(new TextEncoder().encode("a\n"));
+          },
+          cancel() {
+            cancelled += 1;
+          },
+        }),
+    );
+    await lines.read();
+    await lines.close();
+
+    expect(cancelled).toBe(1);
+  });
+
+  test("does not open the input when it is closed without a read", async () => {
+    let opened = 0;
+    const lines = createLineReader(() => {
+      opened += 1;
+      return streamOf();
+    });
+    await lines.close();
+
+    expect(opened).toBe(0);
   });
 });

@@ -74,6 +74,18 @@ export async function readStreamLimited(
   return { kind: "ok", text: text + decoder.decode() };
 }
 
+/** `createLineReader` が作る、1行ずつ読む口。 */
+export type LineReader = {
+  /** 次の1行を読む。入力が閉じていて、残りがなければ undefined。 */
+  readonly read: () => Promise<string | undefined>;
+  /**
+   * 流れを手放す。読んでいなければ、何もしない(流れを開かない)。
+   *
+   * 開いたままの標準入力は、プロセスを終わらせない。読む口を作った側が、終わりに1度だけ呼ぶ。
+   */
+  readonly close: () => Promise<void>;
+};
+
 /**
  * 流れてくる入力(標準入力)から、1行ずつ読む口を作る。
  *
@@ -85,36 +97,41 @@ export async function readStreamLimited(
  * 端末の入力を、生のモードにはしない。Ctrl-C は、端末の既定のとおり、プロセスを中断する。
  *
  * @param open 流れを開く関数。
- * @returns 次の1行を読む関数。
+ * @returns 1行ずつ読む口と、流れを手放す関数。
  */
 export function createLineReader(
   open: () => ReadableStream<Uint8Array>,
-): () => Promise<string | undefined> {
+): LineReader {
   const decoder = new TextDecoder();
   let reader: ReadableStreamDefaultReader<Uint8Array> | undefined;
   let buffered = "";
   let ended = false;
-  return async () => {
-    for (;;) {
-      const newline = buffered.indexOf("\n");
-      if (newline >= 0) {
-        const line = buffered.slice(0, newline);
-        buffered = buffered.slice(newline + 1);
-        return line.replace(/\r$/, "");
+  return {
+    read: async () => {
+      for (;;) {
+        const newline = buffered.indexOf("\n");
+        if (newline >= 0) {
+          const line = buffered.slice(0, newline);
+          buffered = buffered.slice(newline + 1);
+          return line.replace(/\r$/, "");
+        }
+        if (ended) {
+          const rest = buffered;
+          buffered = "";
+          return rest === "" ? undefined : rest.replace(/\r$/, "");
+        }
+        reader ??= open().getReader();
+        const { done, value } = await reader.read();
+        if (done) {
+          ended = true;
+          buffered += decoder.decode();
+        } else {
+          buffered += decoder.decode(value, { stream: true });
+        }
       }
-      if (ended) {
-        const rest = buffered;
-        buffered = "";
-        return rest === "" ? undefined : rest.replace(/\r$/, "");
-      }
-      reader ??= open().getReader();
-      const { done, value } = await reader.read();
-      if (done) {
-        ended = true;
-        buffered += decoder.decode();
-      } else {
-        buffered += decoder.decode(value, { stream: true });
-      }
-    }
+    },
+    close: async () => {
+      await reader?.cancel();
+    },
   };
 }
