@@ -115,29 +115,27 @@ export function verifiedCommands(body: string): readonly string[] {
   for (const line of withoutComments(body.replaceAll("\r\n", "\n")).split(
     "\n",
   )) {
-    const fenced = FENCE.exec(line);
+    // 正規表現の group は、`slice` で取る。group が欠ける分岐を、持たないためである。
+    const [marker = "", info = ""] = FENCE.exec(line)?.slice(1) ?? [];
     if (fence !== undefined) {
       if (
-        fenced !== null &&
-        fenced[1]?.startsWith(fence.char) === true &&
-        (fenced[1]?.length ?? 0) >= fence.length &&
-        fenced[2]?.trim() === ""
+        marker.startsWith(fence.char) &&
+        marker.length >= fence.length &&
+        info.trim() === ""
       ) {
         fence = undefined;
       }
       continue;
     }
-    if (fenced !== null) {
-      const marker = fenced[1] ?? "";
+    if (marker !== "") {
       fence = { char: marker.charAt(0), length: marker.length };
       continue;
     }
-    const heading = HEADING.exec(line);
-    if (heading !== null) {
-      const level = heading[1]?.length ?? 0;
-      if (heading[2]?.includes(SECTION_KEYWORD) === true) {
-        sectionLevel = Math.min(sectionLevel ?? level, level);
-      } else if (sectionLevel !== undefined && level <= sectionLevel) {
+    const [hashes = "", title = ""] = HEADING.exec(line)?.slice(1) ?? [];
+    if (hashes !== "") {
+      if (title.includes(SECTION_KEYWORD)) {
+        sectionLevel = Math.min(sectionLevel ?? hashes.length, hashes.length);
+      } else if (sectionLevel !== undefined && hashes.length <= sectionLevel) {
         sectionLevel = undefined;
       }
       continue;

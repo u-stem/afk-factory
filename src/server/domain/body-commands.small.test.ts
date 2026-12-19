@@ -186,6 +186,16 @@ describe("verifiedCommands", () => {
     ).toEqual(["bun test a.ts"]);
   });
 
+  test("removes the one space on each side of a span", () => {
+    expect(verifiedCommands("## 確認したこと\n\n`` bun run e2e ``")).toEqual([
+      "bun run e2e",
+    ]);
+  });
+
+  test("does not take a span that holds only spaces", () => {
+    expect(verifiedCommands("## 確認したこと\n\n`   `")).toEqual([]);
+  });
+
   test("does not take a span that is longer than the limit", () => {
     expect(
       verifiedCommands(`## 確認したこと\n\n\`bun ${"a".repeat(300)}\``),

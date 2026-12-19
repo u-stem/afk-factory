@@ -6,6 +6,7 @@ import {
 } from "@/server/application/run-work-item-context.test-support";
 import {
   factoryRecord,
+  proseBeforeRecord,
   recordHasDependencySection,
   withRecord,
   withRefreshedProse,
@@ -213,5 +214,29 @@ describe("a record that was written before the paths were hidden", () => {
         [],
       ).body,
     ).toBe(`新しい文\n\n${NEW}\n\n追記`);
+  });
+});
+
+describe("proseBeforeRecord", () => {
+  const RECORD = recordOf();
+
+  test("returns the text before the record", () => {
+    expect(proseBeforeRecord(`本文\n\n${RECORD}\n\n追記`)).toBe("本文\n\n");
+  });
+
+  test("returns the whole body when it has no record", () => {
+    expect(proseBeforeRecord("本文だけ")).toBe("本文だけ");
+  });
+
+  test("cuts at the last record when the body holds two", () => {
+    expect(proseBeforeRecord(`${RECORD}\n\n中\n\n${RECORD}`)).toBe(
+      `${RECORD}\n\n中\n\n`,
+    );
+  });
+
+  test("cuts at the record whose line breaks are CRLF", () => {
+    expect(
+      proseBeforeRecord(`本文\r\n\r\n${RECORD.replaceAll("\n", "\r\n")}`),
+    ).toBe("本文\r\n\r\n");
   });
 });

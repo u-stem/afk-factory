@@ -56,38 +56,40 @@ function basename(token: string): string {
 }
 
 // 1つの文(区切りの間)の語。コマンドの語がなければ空。
+// 配列の位置の値は、`slice` で取る。位置が範囲の外になる分岐を、持たないためである。
 function wordsOf(segment: string): Words {
   const tokens = segment
     .split(/\s+/)
     .filter((token) => token !== "" && token !== "&");
-  let at = 0;
-  while (
-    at < tokens.length &&
-    (ENV_ASSIGNMENT.test(tokens[at] ?? "") || WRAPPERS.has(tokens[at] ?? ""))
-  ) {
-    at += 1;
-  }
-  const head = tokens[at];
-  if (head === undefined) return [];
+  const start = tokens.findIndex(
+    (token) => !ENV_ASSIGNMENT.test(token) && !WRAPPERS.has(token),
+  );
+  if (start === -1) return [];
   // コマンド名は、パスの最後の部分にする。`./node_modules/.bin/tsc` と `tsc` を同じにするため。
-  const name = basename(head);
+  const name = basename(tokens.slice(start, start + 1).join(""));
   if (IGNORED_COMMANDS.has(name)) return [];
   const launched = LAUNCHERS.has(name);
   const words: string[] = launched ? [] : [name];
   // 道具の直後の `run` `x` は、語に数えない。
   let verbs = launched;
-  for (let index = at + 1; index < tokens.length; index += 1) {
-    const token = tokens[index] ?? "";
+  let skipValue = false;
+  for (const token of tokens.slice(start + 1)) {
+    if (skipValue) {
+      skipValue = false;
+      continue;
+    }
     if (token.startsWith("-")) {
-      if (VALUE_FLAGS.has(token)) index += 1;
+      skipValue = VALUE_FLAGS.has(token);
       continue;
     }
     if (verbs && LAUNCH_VERBS.has(token)) continue;
     verbs = false;
     words.push(token);
   }
-  const [first, ...rest] = words;
-  return launched && first !== undefined ? [basename(first), ...rest] : words;
+  // 道具の後の最初の語は、コマンド名なので、パスの最後の部分にする。
+  return launched
+    ? words.map((word, index) => (index === 0 ? basename(word) : word))
+    : words;
 }
 
 // 文を、区切りごとの語の並びにする。語のない文は除く。
@@ -112,14 +114,20 @@ function sameWord(a: string, b: string): boolean {
   );
 }
 
+// 2つの語の並びが、同じ長さで、語ごとに同じか。
+function sameWords(a: Words, b: Words): boolean {
+  return (
+    a.length === b.length &&
+    a.every((word, index) =>
+      b.slice(index, index + 1).some((other) => sameWord(word, other)),
+    )
+  );
+}
+
 // `needle` が `haystack` の中に、続けて現れるか。
 function contains(haystack: Words, needle: Words): boolean {
   for (let start = 0; start + needle.length <= haystack.length; start += 1) {
-    if (
-      needle.every((word, offset) =>
-        sameWord(word, haystack[start + offset] ?? ""),
-      )
-    ) {
+    if (sameWords(needle, haystack.slice(start, start + needle.length))) {
       return true;
     }
   }
@@ -130,7 +138,7 @@ function contains(haystack: Words, needle: Words): boolean {
 function startsWith(words: Words, prefix: Words): boolean {
   return (
     prefix.length <= words.length &&
-    prefix.every((word, offset) => sameWord(word, words[offset] ?? ""))
+    sameWords(prefix, words.slice(0, prefix.length))
   );
 }
 

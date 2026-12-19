@@ -114,6 +114,21 @@ describe("backedByRecord", () => {
     expect(backedByRecord(["bun test"])("bun run e2e | tail")).toBe(false);
   });
 
+  test.each([
+    ["only an environment variable", "FOO=bar"],
+    ["only variables", "FOO=bar && BAZ=1"],
+    ["only a launcher", "bun --version"],
+  ])(
+    "backs a command that is %s, because it holds no word to compare",
+    (_case, written) => {
+      expect(backedByRecord(["git status"])(written)).toBe(true);
+    },
+  );
+
+  test("ignores the empty part after a separator", () => {
+    expect(backedByRecord(["bun test"])("bun test &&")).toBe(true);
+  });
+
   test("backs a command that holds no word to compare", () => {
     expect(backedByRecord(["bun test"])("cd /work/tree")).toBe(true);
   });
