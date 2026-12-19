@@ -118,6 +118,23 @@ export interface GithubReviews {
   ): Promise<GithubAnswer<ReviewDiff | null>>;
 
   /**
+   * PR の、あるコミットの版の差分を、ファイルごとに読む。
+   *
+   * 取り込み先のブランチと、そのコミットを比べる。PR の先頭が動いた後に、レビューした版の差分を読むために使う。
+   * 比べられる範囲は、GitHub の答えの1ページ目(ファイルは最大300件)までである。答えに出ないファイルは、差分にないものとして扱う。
+   *
+   * @param repository リポジトリの正式な表記(`owner/name`)。
+   * @param baseRefName 取り込み先のブランチの名前(`refs/heads/` を除いたもの)。形が違えば、gh を動かさずに失敗を返す。
+   * @param sha 差分を読むコミット。形が違えば、gh を動かさずに失敗を返す。
+   * @returns 読めた差分。GitHub が比べられないと答えたとき(コミットが消えたなど)は null。
+   */
+  readDiffAt(
+    repository: string,
+    baseRefName: string,
+    sha: string,
+  ): Promise<GithubAnswer<ReviewDiff | null>>;
+
+  /**
    * PR に、レビューを1つ書く。決して、承認も変更の依頼もしない。
    *
    * 送るときは `COMMENT` で、送らない下書きなら、`draft` を真にする。

@@ -622,6 +622,28 @@ describe("the real reviews read from and written to the fake gh", () => {
     expect(answer.ok && answer.value?.has("src/a.ts")).toBe(true);
   });
 
+  test("reads the diff of the commit that is the head of the pull request, against a branch with a slash and a hash in its name", async () => {
+    addRepository();
+    placePullRequests([PLACED]);
+
+    const answer = await reviews().readDiffAt(REPOSITORY, "release/a#b", HEAD);
+
+    expect(answer.ok && answer.value?.has("src/a.ts")).toBe(true);
+  });
+
+  test("answers null for a commit that the pull request does not have", async () => {
+    addRepository();
+    placePullRequests([PLACED]);
+
+    const answer = await reviews().readDiffAt(
+      REPOSITORY,
+      "main",
+      "d".repeat(40),
+    );
+
+    expect(answer).toEqual({ ok: true, value: null });
+  });
+
   test("writes a review and reads it back as a review of the viewer", async () => {
     addRepository();
     placePullRequests([PLACED]);

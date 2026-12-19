@@ -44,14 +44,18 @@ const T0 = new Date("2026-12-11T08:00:00.000Z");
 const ENABLED = new Date("2026-12-10T00:00:00.000Z");
 const LABELED_AT = new Date("2026-12-09T09:00:00.000Z");
 const HEAD = "a".repeat(40);
+const MOVED = "c".repeat(40);
 const CONFIG = "b".repeat(40);
 
 let db: AppDatabase;
 let now: Date;
+// PR の今の先頭。レビューの実行が終わった後に、動かして使う。
+let head: string;
 
 beforeEach(() => {
   db = openDatabase(":memory:");
   now = T0;
+  head = HEAD;
 });
 
 afterEach(() => {
@@ -157,7 +161,7 @@ function setUp() {
     authorId: "U_author",
     labeledAt: LABELED_AT,
     now: () => now,
-    head: () => HEAD,
+    head: () => head,
     diff: new Map([["src/cache.ts", new Set([11, 12, 13])]]),
   });
   let cycles = 0;
@@ -277,6 +281,18 @@ describe("a review of a pull request, from the first report to the re-review", (
   test("starts a re-review of the item when a person replies to the finding", async () => {
     const world = setUp();
     await world.run();
+    now = minutesLater(10);
+    await world.postReviews();
+
+    await world.reply();
+
+    expect(world.items.findById("review")?.status).toBe("todo");
+  });
+
+  test("starts a re-review when a person replies to the finding of a review that was written after the head had moved", async () => {
+    const world = setUp();
+    await world.run();
+    head = MOVED;
     now = minutesLater(10);
     await world.postReviews();
 

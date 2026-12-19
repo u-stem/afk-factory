@@ -18,6 +18,7 @@
  * ファクトリーが書いたレビュー(`reviews.jsonl`)の行コメントも、1つずつ、スレッド(`PRRT_PRRC_<レビューの ID>_<位置>`)として答える。
  * ファイルがない PR は、コメントのない PR として答える。PR のブランチの先頭は、`pr create` が覚えたブランチの名前で、origin から引く。
  * PR にレビューを書く呼び出し(`gh-reviews.ts`)も答える。差分(`pulls/<番号>/files`)は、置き場の PR の `files` にあるファイルを、80行の追加として返す。
+ * 取り込み先のブランチとの比較(`compare/<ブランチ>...<sha>`)も、同じファイルを同じ形で返す。引けるのは、PR の今の先頭に一致する `sha` だけで、知らない `sha` は HTTP 404 で答える。
  * レビューの作成(`POST pulls/<番号>/reviews`)は、置き場の `reviews.jsonl` に1行足し、送った(`event` がある)か、下書きかを答える。
  * 作ったレビューは、ログインしているユーザーのレビューとして、読み戻す問い合わせにも出る。ログイン名は、先に別の問い合わせで答える。
  * 置き場の PR の `pendingReview` が真なら、未送信のレビューが既にあるものとして答える。`"factory"` なら、その下書きは、ファクトリーの印を持つ。
@@ -1810,6 +1811,30 @@ const UNSUPPORTED_REST = (path: string): Answer => ({
   stderr: `fake gh: unsupported request: ${path}\n`,
 });
 
+// 取り込み先のブランチと、コミットの比較(`compare/<ブランチ>...<sha>`)の答え。
+// 偽の PR は、今の先頭のコミットしか持たない。その先頭に一致するコミットだけが引け、ファイルは、PR の差分と同じものを、1ページ目にだけ返す。
+// 知らないコミットは、本物の GitHub と同じく、HTTP 404 で答える。
+function compareAnswer(
+  call: Extract<GhCall, { readonly kind: "rest_read" }>,
+  entries: readonly FakePullRequestEntry[],
+  repository: string,
+  sha: string,
+): Answer {
+  const entry = entries.find(
+    (candidate) =>
+      candidate.repository.toLowerCase() === repository.toLowerCase() &&
+      candidate.headSha === sha,
+  );
+  if (entry === undefined) return REST_NOT_FOUND;
+  return json({
+    status: "ahead",
+    files:
+      call.fields.page === "1"
+        ? entry.files.map((filename) => ({ filename, patch: fakePatch() }))
+        : [],
+  });
+}
+
 /**
  * `gh api --method GET repos/<owner>/<name>/pulls/<番号>/...` の答えを作る。
  *
@@ -1827,6 +1852,13 @@ export function reviewReadAnswer(
   entries: readonly FakePullRequestEntry[],
   reviews: readonly FakeReview[],
 ): Answer {
+  const compared =
+    /^repos\/([^/]+\/[^/]+)\/compare\/.+\.\.\.([0-9a-f]{40,64})$/.exec(
+      call.path,
+    );
+  if (compared !== null) {
+    return compareAnswer(call, entries, compared[1] ?? "", compared[2] ?? "");
+  }
   const match =
     /^repos\/([^/]+\/[^/]+)\/pulls\/(\d+)\/(?:(files)|reviews\/(\d+)\/comments)$/.exec(
       call.path,
