@@ -2,6 +2,7 @@ import { describe, expect, test } from "bun:test";
 
 import { HEAD_QUERY } from "@/server/infrastructure/gh/gh-comments";
 import {
+  HEAD_CHECKS_QUERY,
   QUERY as PULL_REQUESTS_QUERY,
   SNAPSHOT_QUERY,
   STATE_QUERY as PULL_REQUEST_STATES_QUERY,
@@ -9,10 +10,12 @@ import {
 
 import {
   type FakePullRequestEntry,
+  isPullRequestHeadChecksQuery,
   isPullRequestSnapshotQuery,
   isPullRequestsQuery,
   isPullRequestStatesQuery,
   parsePullRequestsFile,
+  pullRequestHeadChecksAnswer,
   pullRequestsAnswer,
   pullRequestSnapshotAnswer,
   pullRequestsPath,
@@ -33,6 +36,7 @@ const ENTRY: FakePullRequestEntry = {
   files: [],
   pendingReview: false,
   discardsDrafts: false,
+  checks: "none",
 };
 
 describe("the queries about pull requests", () => {
@@ -46,6 +50,14 @@ describe("the queries about pull requests", () => {
 
   test("tells the query that reads one pull request by its node ID", () => {
     expect(isPullRequestSnapshotQuery(SNAPSHOT_QUERY)).toBe(true);
+  });
+
+  test("tells the query that reads the checks of the head commit", () => {
+    expect(isPullRequestHeadChecksQuery(HEAD_CHECKS_QUERY)).toBe(true);
+  });
+
+  test("does not take the snapshot query as the query of the checks", () => {
+    expect(isPullRequestHeadChecksQuery(SNAPSHOT_QUERY)).toBe(false);
   });
 
   test("does not take the query of the comments, which also reads the head", () => {
@@ -142,5 +154,50 @@ describe("the store of the pull requests", () => {
 
   test("refuses a file of the wrong shape", () => {
     expect(() => parsePullRequestsFile('{"pullRequests":[{}]}')).toThrow();
+  });
+});
+
+describe("pullRequestHeadChecksAnswer", () => {
+  const checksOf = (checks: FakePullRequestEntry["checks"]) =>
+    JSON.parse(
+      pullRequestHeadChecksAnswer("PR_1", [{ ...ENTRY, checks }]).stdout,
+    ).data.node.commits.nodes[0].commit;
+
+  test("answers the head commit", () => {
+    expect(checksOf("success").oid).toBe("a".repeat(40));
+  });
+
+  test("answers no rollup for a commit without checks", () => {
+    expect(checksOf("none").statusCheckRollup).toBeNull();
+  });
+
+  test("answers a run that is still going for pending checks", () => {
+    expect(checksOf("pending").statusCheckRollup).toMatchObject({
+      state: "PENDING",
+      contexts: {
+        nodes: [
+          { name: "check", status: "COMPLETED" },
+          { name: "e2e", status: "IN_PROGRESS", conclusion: null },
+        ],
+      },
+    });
+  });
+
+  test("answers only passed runs for successful checks", () => {
+    expect(
+      checksOf("success").statusCheckRollup.contexts.nodes.map(
+        (run: { conclusion: string }) => run.conclusion,
+      ),
+    ).toEqual(["SUCCESS", "SUCCESS"]);
+  });
+
+  test("answers a failed run for failed checks", () => {
+    expect(checksOf("failure").statusCheckRollup.state).toBe("FAILURE");
+  });
+
+  test("answers null for an unknown ID", () => {
+    expect(
+      JSON.parse(pullRequestHeadChecksAnswer("PR_9", [ENTRY]).stdout).data.node,
+    ).toBeNull();
   });
 });

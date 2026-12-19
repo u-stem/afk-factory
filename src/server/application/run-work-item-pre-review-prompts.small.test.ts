@@ -69,7 +69,7 @@ describe("preReviewPrompt", () => {
   });
 
   test("shares the viewpoint about passing the checks with the review of a pull request", () => {
-    expect(reviewPrompt(reviewInput())).toContain(
+    expect(reviewPrompt(reviewInput(), () => "n1")).toContain(
       "検証を通すだけで、課題を解いていない変更も探してください。",
     );
   });
@@ -79,7 +79,7 @@ describe("preReviewPrompt", () => {
       "見るのは、動作の誤り、見落とされた場合分け、壊れうる呼び出し元、足りないテスト、安全でない書き方、読みにくさです";
 
     expect(
-      [task(), reviewPrompt(reviewInput())].map((text) =>
+      [task(), reviewPrompt(reviewInput(), () => "n1")].map((text) =>
         text.includes(aspects),
       ),
     ).toEqual([true, true]);
@@ -91,6 +91,7 @@ function reviewInput() {
     pullRequestNumber: 1,
     headSha: HEAD,
     mode: "read_only" as const,
+    ci: { kind: "none" } as const,
   };
 }
 
@@ -275,5 +276,66 @@ describe("preReviewReportPrompt with criteria", () => {
 
   test("says nothing of criteria without them", () => {
     expect(preReviewReportPrompt(false)).not.toContain("受け入れ条件");
+  });
+});
+
+describe("preReviewPrompt and the checks that the run passed", () => {
+  const input = (verifiedChecks?: readonly { name: string }[]) => ({
+    item: { title: "T", description: "D" },
+    patchPath: "/tmp/p.patch",
+    headSha: HEAD,
+    ...(verifiedChecks === undefined ? {} : { verifiedChecks }),
+  });
+
+  test("says nothing of the checks when none was passed", () => {
+    expect(preReviewPrompt(input(), () => "n1")).not.toContain(
+      "verified-checks",
+    );
+  });
+
+  test("tells that the checks passed, cannot be run here and need not be run again", () => {
+    expect(preReviewPrompt(input([{ name: "lint" }]), () => "n1")).toContain(
+      "- 実装の実行は、このコミットで、リポジトリの検証をすべて通しました。検証の名前は <verified-checks-n1> の区切りの中にあります。この起動では、コマンドを動かせません。検証をもう一度動かす必要はありません。検証が通ったことは、確かめ済みとして扱ってください。検証が見ていない点を、探してください。",
+    );
+  });
+
+  test("gives the names one to a line in a fence", () => {
+    expect(
+      preReviewPrompt(input([{ name: "lint" }, { name: "test" }]), () => "n1"),
+    ).toContain("<verified-checks-n1>\nlint\ntest\n</verified-checks-n1>");
+  });
+
+  test("makes a name that holds a line break one line", () => {
+    expect(preReviewPrompt(input([{ name: "a\nb" }]), () => "n1")).toContain(
+      "<verified-checks-n1>\na?b\n</verified-checks-n1>",
+    );
+  });
+
+  test("cuts a long name", () => {
+    expect(
+      preReviewPrompt(input([{ name: "n".repeat(101) }]), () => "n1"),
+    ).toContain(`${"n".repeat(100)}…`);
+  });
+
+  test("gives at most the number of checks that a configuration may have", () => {
+    const many = Array.from({ length: 21 }, (_, index) => ({
+      name: `check-${index}`,
+    }));
+
+    expect(preReviewPrompt(input(many), () => "n1")).not.toContain("check-20");
+  });
+});
+
+describe("preReviewReportPrompt and the checks that the run passed", () => {
+  test("tells that the passed checks are verified and not unverified", () => {
+    expect(preReviewReportPrompt(false, false, true)).toContain(
+      "- 渡した検証が通ったことは、確かめ済みです。確かめていないことには、書かないでください。",
+    );
+  });
+
+  test("does not tell that when no check was passed", () => {
+    expect(preReviewReportPrompt(false, false, false)).not.toContain(
+      "渡した検証が通ったこと",
+    );
   });
 });

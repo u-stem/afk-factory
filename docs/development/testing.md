@@ -212,6 +212,7 @@ NODE_ENV=production PORT=23999 \
     - `src/cli/client.ts` の `DEFAULT_URL` が、本番のポートを指すことも確かめる
   - 設定のファイルの上限（`CONFIG_LIMITS`）の、`docs/factory/pipeline.md` の写し
   - レビューの行のコメントと、1回に数える返信の上限
+  - レビューが CI の終わりを待つ長さと、読み直す間隔
   - 再レビューに渡す、前のレビューの結果の長さ
     - 結果の長さの上限と、答えの行の長さの定数は、読まない
     - 指摘の件数の上限（`REVIEW_REPORT_LIMITS`）と、返信の本文の上限は読む

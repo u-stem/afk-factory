@@ -989,3 +989,257 @@ describe("readPullRequest", () => {
     });
   });
 });
+
+describe("readHeadChecks", () => {
+  function headChecks(
+    contexts: readonly unknown[] | null,
+    overrides: {
+      rollupState?: string;
+      totalCount?: number;
+      node?: unknown;
+    } = {},
+  ) {
+    return {
+      json: {
+        data: {
+          node: overrides.node ?? {
+            __typename: "PullRequest",
+            id: "PR_1",
+            state: "OPEN",
+            commits: {
+              nodes: [
+                {
+                  commit: {
+                    oid: HEAD,
+                    statusCheckRollup:
+                      contexts === null
+                        ? null
+                        : {
+                            state: overrides.rollupState ?? "SUCCESS",
+                            contexts: {
+                              totalCount:
+                                overrides.totalCount ?? contexts.length,
+                              nodes: contexts,
+                            },
+                          },
+                  },
+                },
+              ],
+            },
+          },
+        },
+      },
+    };
+  }
+
+  const run = (name: string, status: string, conclusion: string | null) => ({
+    __typename: "CheckRun",
+    name,
+    status,
+    conclusion,
+  });
+
+  test("reads the head commit and the names and outcomes of its checks", async () => {
+    const answer = await reader(
+      fakeGh([
+        headChecks([
+          run("test", "COMPLETED", "SUCCESS"),
+          run("e2e", "COMPLETED", "FAILURE"),
+        ]),
+      ]),
+    ).readHeadChecks("PR_1");
+
+    expect(answer).toEqual({
+      ok: true,
+      value: {
+        state: "open",
+        headSha: HEAD,
+        checks: [
+          { name: "test", outcome: "success" },
+          { name: "e2e", outcome: "failure" },
+        ],
+        omitted: 0,
+        rollupPending: false,
+      },
+    });
+  });
+
+  test.each([
+    ["IN_PROGRESS", "in_progress"],
+    ["QUEUED", "queued"],
+    ["WAITING", "queued"],
+    ["PENDING", "queued"],
+    ["REQUESTED", "queued"],
+    ["SOMETHING_NEW", "unknown"],
+  ] as const)("maps the run status %s to %s", async (status, outcome) => {
+    const answer = await reader(
+      fakeGh([headChecks([run("test", status, null)])]),
+    ).readHeadChecks("PR_1");
+
+    expect(answer.ok && answer.value?.checks[0]?.outcome).toBe(outcome);
+  });
+
+  test("maps a completed run without a conclusion to unknown", async () => {
+    const answer = await reader(
+      fakeGh([headChecks([run("test", "COMPLETED", null)])]),
+    ).readHeadChecks("PR_1");
+
+    expect(answer.ok && answer.value?.checks[0]?.outcome).toBe("unknown");
+  });
+
+  test("maps a conclusion that GitHub added later to unknown", async () => {
+    const answer = await reader(
+      fakeGh([headChecks([run("test", "COMPLETED", "EXPLODED")])]),
+    ).readHeadChecks("PR_1");
+
+    expect(answer.ok && answer.value?.checks[0]?.outcome).toBe("unknown");
+  });
+
+  test("reads a commit status by its context and state", async () => {
+    const answer = await reader(
+      fakeGh([
+        headChecks([
+          {
+            __typename: "StatusContext",
+            context: "ci/legacy",
+            state: "PENDING",
+          },
+        ]),
+      ]),
+    ).readHeadChecks("PR_1");
+
+    expect(answer.ok && answer.value?.checks).toEqual([
+      { name: "ci/legacy", outcome: "pending" },
+    ]);
+  });
+
+  test("says rollupPending when GitHub counts the checks as pending", async () => {
+    const answer = await reader(
+      fakeGh([
+        headChecks([run("test", "COMPLETED", "SUCCESS")], {
+          rollupState: "PENDING",
+        }),
+      ]),
+    ).readHeadChecks("PR_1");
+
+    expect(answer.ok && answer.value?.rollupPending).toBe(true);
+  });
+
+  test("counts the checks it did not read as omitted", async () => {
+    const answer = await reader(
+      fakeGh([
+        headChecks([run("test", "COMPLETED", "SUCCESS")], { totalCount: 130 }),
+      ]),
+    ).readHeadChecks("PR_1");
+
+    expect(answer.ok && answer.value?.omitted).toBe(129);
+  });
+
+  test("counts a check of a shape it does not know as omitted", async () => {
+    const answer = await reader(
+      fakeGh([
+        headChecks([
+          { __typename: "Mystery" },
+          run("test", "COMPLETED", "SUCCESS"),
+        ]),
+      ]),
+    ).readHeadChecks("PR_1");
+
+    expect(answer.ok && answer.value?.omitted).toBe(1);
+  });
+
+  test("returns no checks for a commit that has none", async () => {
+    const answer = await reader(fakeGh([headChecks(null)])).readHeadChecks(
+      "PR_1",
+    );
+
+    expect(answer.ok && answer.value).toEqual({
+      state: "open",
+      headSha: HEAD,
+      checks: [],
+      omitted: 0,
+      rollupPending: false,
+    });
+  });
+
+  test("passes the ID as a variable, not in the text of the query", async () => {
+    await reader(fakeGh([headChecks([])])).readHeadChecks("PR_1");
+
+    const query = argsOf(1).find((arg) => arg.startsWith("query=")) ?? "";
+    expect({
+      id: argsOf(1).includes("id=PR_1"),
+      queryHasId: query.includes("PR_1"),
+    }).toEqual({ id: true, queryHasId: false });
+  });
+
+  test("returns null for a node that is not a pull request", async () => {
+    const command = fakeGh([headChecks([], { node: { __typename: "Issue" } })]);
+
+    expect(await reader(command).readHeadChecks("I_1")).toEqual({
+      ok: true,
+      value: null,
+    });
+  });
+
+  test("returns null for a pull request without commits", async () => {
+    const command = fakeGh([
+      headChecks([], {
+        node: {
+          __typename: "PullRequest",
+          id: "PR_1",
+          state: "OPEN",
+          commits: { nodes: [] },
+        },
+      }),
+    ]);
+
+    expect(await reader(command).readHeadChecks("PR_1")).toEqual({
+      ok: true,
+      value: null,
+    });
+  });
+
+  test("returns null for a pull request that GitHub could not find", async () => {
+    const command = fakeGh([
+      {
+        exitCode: 1,
+        json: { data: { node: null }, errors: [{ type: "NOT_FOUND" }] },
+      },
+    ]);
+
+    expect(await reader(command).readHeadChecks("PR_1")).toEqual({
+      ok: true,
+      value: null,
+    });
+  });
+
+  test("fails for an answer in a shape that it does not know", async () => {
+    const command = fakeGh([{ json: { data: [] } }]);
+
+    expect(await reader(command).readHeadChecks("PR_1")).toEqual({
+      ok: false,
+      failure: "gh_unexpected",
+    });
+  });
+
+  test("fails for an ID that is not a node ID, without calling gh", async () => {
+    const command = fakeGh([headChecks([])]);
+
+    expect({
+      answer: await reader(command).readHeadChecks("a b"),
+      calls: calls(),
+    }).toEqual({
+      answer: { ok: false, failure: "gh_unexpected" },
+      calls: 0,
+    });
+  });
+
+  test("fails when gh asks for a login", async () => {
+    const command = fakeGh([{ exitCode: 4, stderr: "gh auth login" }]);
+
+    expect(await reader(command).readHeadChecks("PR_1")).toEqual({
+      ok: false,
+      failure: "gh_unauthenticated",
+    });
+  });
+});

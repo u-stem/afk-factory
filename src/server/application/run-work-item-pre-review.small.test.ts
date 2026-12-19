@@ -80,6 +80,8 @@ type Options = {
   readonly kind?: WorkItemKind;
   /** 変更の危険度。省くと、決めなかった実行(undefined)。 */
   readonly risk?: RiskAssessment;
+  /** 実装の実行が、このコミットで通した検証。省くと、設定に検証がない。 */
+  readonly verifiedChecks?: readonly { readonly name: string }[];
   /** 実行の金額の残り(米ドル)。省くと、十分。数でなく Error なら、残りを数えるものが、その失敗を投げる。 */
   readonly budgetLeft?: number | Error;
   readonly timeLeft?: number | Error;
@@ -279,7 +281,13 @@ function setUp(options: Options = {}) {
     : base;
   return {
     run: (head = HEAD, diff: readonly TreeDiffEntry[] | undefined = [ENTRY]) =>
-      reviewBeforePullRequest(context, head, diff, options.risk),
+      reviewBeforePullRequest(
+        context,
+        head,
+        diff,
+        options.risk,
+        options.verifiedChecks ?? [],
+      ),
     reviews,
     sessions,
     calls,
@@ -383,6 +391,46 @@ describe("reviewBeforePullRequest", () => {
       expect(world.prompts.at(-1)).toContain(
         "条件ごとに1行ずつ、満たしている、満たしていない、確かめられなかった、のどれかを書いてください",
       );
+    });
+
+    test("gives the names of the checks that the run passed, in a fence", async () => {
+      const world = setUp({
+        verifiedChecks: [{ name: "lint" }, { name: "test" }],
+      });
+
+      await world.run();
+
+      expect(world.prompts[0]).toContain(
+        "<verified-checks-nonce>\nlint\ntest\n</verified-checks-nonce>",
+      );
+    });
+
+    test("tells the review that the checks passed and need not be run again", async () => {
+      const world = setUp({ verifiedChecks: [{ name: "lint" }] });
+
+      await world.run();
+
+      expect(world.prompts[0]).toContain(
+        "実装の実行は、このコミットで、リポジトリの検証をすべて通しました。",
+      );
+    });
+
+    test("tells the report not to list the passed checks as unverified", async () => {
+      const world = setUp({ verifiedChecks: [{ name: "lint" }] });
+
+      await world.run();
+
+      expect(world.prompts.at(-1)).toContain(
+        "渡した検証が通ったことは、確かめ済みです。",
+      );
+    });
+
+    test("says nothing of the checks when the configuration has none", async () => {
+      const world = setUp({ verifiedChecks: [] });
+
+      await world.run();
+
+      expect(world.prompts.join("\n")).not.toContain("verified-checks");
     });
 
     test("gives no criteria when the requirements were not approved", async () => {

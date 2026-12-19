@@ -186,6 +186,12 @@ function build(settings: { autoRun: boolean }) {
     },
     checkExtensions: async () => undefined,
     blocks: createStartBlocks(),
+    // CI の終わりは待たない。
+    reviewCiWait: {
+      waits: async () => false,
+      settle: () => undefined,
+      keepOnly: () => undefined,
+    },
     hold: { active: () => false },
     patternJudging: { isJudging: () => false },
     findingHolds: { labelOf: () => "present" },

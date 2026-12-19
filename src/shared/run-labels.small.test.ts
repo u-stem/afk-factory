@@ -1011,6 +1011,14 @@ describe("stallReasonText", () => {
     );
   });
 
+  test("tells that a todo review waits for the CI to finish", () => {
+    const blocked = item("todo", { startBlocker: "ci_running" });
+
+    expect(stallReasonText(blocked, NOW_MS)).toBe(
+      "CI を待っています（最長30分）",
+    );
+  });
+
   test("tells nothing for an item that waits for the result to be confirmed", () => {
     expect(
       stallReasonText(item("reported", { run: RUN }), NOW_MS),

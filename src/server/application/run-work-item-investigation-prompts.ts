@@ -1,3 +1,9 @@
+import {
+  type AnswerForm,
+  JSON_BLOCK_ONLY_LINE,
+  JSON_LINE_BREAK_LINE,
+  NO_TOOL_CALLS_LINE,
+} from "@/server/application/run-work-item-prompts";
 import { INVESTIGATION_REPORT_LIMITS } from "@/server/domain/investigation";
 import { fenceUntrusted } from "@/server/domain/untrusted-text";
 import type { WorkItem } from "@/server/domain/work-item";
@@ -52,21 +58,39 @@ export function investigationPrompt(
 export const INVESTIGATION_CONTINUE_PROMPT =
   "調査は一時停止していました。止まったところから、調査を続けてください。コミットしないでください。ファイルを書き換えないでください。push もしないでください。";
 
+// 調査報告を、`json` の囲み1つで答えさせる頼み。形の SSOT は `src/server/infrastructure/investigation-report.ts` である。
+const REPORT_ANSWER_FORMAT_LINES = [
+  JSON_BLOCK_ONLY_LINE,
+  "  - 囲みの中は、`overview`、`scope`、`conclusion`、`confidence`、`confidenceReason`、`unverified`、`nextSteps`、`findings` を持つ、JSON の値1つです。",
+  "  - `scope`、`unverified`、`nextSteps` は文字列の並びです。`findings` は、`title`、`body`、`references`(文字列の並び)を持つ値の並びです。",
+  JSON_LINE_BREAK_LINE,
+].join("\n");
+
 /**
  * 調査報告を書くよう頼む文を作る。
  *
- * 道具を渡さずに、調査の続きのセッションで頼む。調べた中身は、もうセッションの中にある。
+ * 調査の続きのセッションで頼む。調べた中身は、もうセッションの中にある。
  * 報告の枠は、ファクトリーが決める(`INVESTIGATION_REPORT_LIMITS`)。エージェントは、欄を埋める。
  * 上限を超えた分は、ファクトリーが切る。形に沿わない答えのやり直しでは、そのことを先頭に書く。
  *
+ * `answer` が `text` のときは、答えの形も頼む。作業と同じ道具を渡したまま、呼び出しを断る起動は、`--json-schema` を使えないので、`json` の囲み1つで答えさせる(`parseJsonAnswer`)。道具は呼び出さないよう添える。
+ * 読む形は、`--json-schema` を渡す起動と同じ形(`INVESTIGATION_REPORT_FORMAT`)である。
+ *
  * @param retry 前の答えが、決まった形でなかったために、頼み直すか。
+ * @param answer 答えの渡し方(`AnswerForm`)。省くと `structured`。
  * @returns エージェントに渡す文。
  */
-export function reportPrompt(retry: boolean): string {
+export function reportPrompt(
+  retry: boolean,
+  answer: AnswerForm = "structured",
+): string {
   const limits = INVESTIGATION_REPORT_LIMITS;
   return [
     ...(retry ? ["前の答えは、決まった形ではありませんでした。"] : []),
     "調査は終わりました。次に、調査の報告を、決まった形の JSON で書いてください。ファイルを編集したり、コミットしたりしないでください。",
+    ...(answer === "text"
+      ? [REPORT_ANSWER_FORMAT_LINES, NO_TOOL_CALLS_LINE]
+      : []),
     "- 言葉は、作業項目が書かれた言語に合わせてください。迷ったときは、日本語で書いてください。",
     "- 報告は、3つの章からなります。概要(`overview` と `scope`)、結論(`conclusion`、`confidence`、`confidenceReason`、`unverified`、`nextSteps`)、調査内容(`findings`)です。",
     `- \`overview\`(概要): 何を聞かれ、何を調べたかを、1〜2文の1段落で書いてください。必須です。${limits.overview}文字までです。答えは、ここに書かないでください。答えは \`conclusion\` に書きます。短く書いてください。`,

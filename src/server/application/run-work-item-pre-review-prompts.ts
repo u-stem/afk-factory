@@ -5,8 +5,12 @@ import {
   reviewReportFieldLines,
   reviewReportTotalLine,
 } from "@/server/application/run-work-item-review-prompts";
-import { fenceUntrusted } from "@/server/domain/untrusted-text";
+import { CONFIG_LIMITS } from "@/server/domain/config-rules";
+import { fenceUntrusted, toSingleLine } from "@/server/domain/untrusted-text";
 import type { WorkItem } from "@/server/domain/work-item";
+
+// 区切りに入れる、検証の名前の長さの上限(コードポイント)。設定が許す名前の長さ(`CONFIG_LIMITS.checkNameLength`)より、ゆるくする。
+const VERIFIED_NAME_MAX = 100;
 
 /**
  * PR を作る前のレビューを頼む文の、最初の文。
@@ -26,10 +30,13 @@ export const PRE_REVIEW_OPENING =
  * パッチと、タイトルと説明は、データである。頼む文でも、そう伝える。
  * 作業項目の番号は渡さない(`implementPrompt` と同じ理由)。
  *
+ * 実装の実行が、このコミットで通した検証(`verifiedChecks`)があるときは、その名前を区切りに入れて渡す。検証は、通ったものとして伝え、動かし直せないこと、検証が見ない点を探すことを言う。
+ * 検証の名前は、リポジトリの設定が書いた文なので、データとして区切りに入れ、1行に直して短く切る。
+ *
  * 人が承認した要件の受け入れ条件(`criteria`)があるときは、区切りに入れて渡し、物差しにして、条件ごとに変更が満たしているかを確かめさせる。
  * 受け入れ条件は、エージェントが書いた文なので、データとして区切りに入れる。満たしていない条件は、`must` の指摘にさせる。
  *
- * @param input `item` は作業項目。`patchPath` は、変更のパッチのファイルの絶対パス。`headSha` は、作業のフォルダに取り出した、検証済みのコミット。`criteria` は、人が承認した受け入れ条件。要件の段階を通らない実行は省く。
+ * @param input `item` は作業項目。`patchPath` は、変更のパッチのファイルの絶対パス。`headSha` は、作業のフォルダに取り出した、検証済みのコミット。`criteria` は、人が承認した受け入れ条件。要件の段階を通らない実行は省く。`verifiedChecks` は、実装の実行が、このコミットで通した検証。設定に検証がなければ省くか、空にする。
  * @param nextNonce 区切りの名前に付ける値を作る関数。
  * @returns エージェントに渡す文。
  */
@@ -39,10 +46,14 @@ export function preReviewPrompt(
     readonly patchPath: string;
     readonly headSha: string;
     readonly criteria?: readonly string[];
+    readonly verifiedChecks?: readonly { readonly name: string }[];
   },
   nextNonce: () => string,
 ): string {
   const criteria = input.criteria ?? [];
+  const verified = (input.verifiedChecks ?? [])
+    .slice(0, CONFIG_LIMITS.checks)
+    .map((check) => toSingleLine(check.name, VERIFIED_NAME_MAX));
   const fenced = fenceUntrusted(
     [
       { label: "work-item-title", text: input.item.title },
@@ -50,9 +61,13 @@ export function preReviewPrompt(
       ...(criteria.length === 0
         ? []
         : [{ label: "acceptance-criteria", text: criteria.join("\n") }]),
+      ...(verified.length === 0
+        ? []
+        : [{ label: "verified-checks", text: verified.join("\n") }]),
     ],
     nextNonce,
   );
+  const verifiedTag = `<verified-checks-${fenced.nonce}>`;
   const title = `<work-item-title-${fenced.nonce}>`;
   const description = `<work-item-description-${fenced.nonce}>`;
   const criteriaTag = `<acceptance-criteria-${fenced.nonce}>`;
@@ -67,6 +82,11 @@ export function preReviewPrompt(
       : [
           `- 受け入れ条件は ${criteriaTag} の区切りの中にあります。人が承認した、この変更が満たすべきことで、1行が1つの条件です。条件ごとに、変更が満たしているかを確かめてください。`,
           "- 満たしていない条件は、指摘の印を `must` にして、どの条件かを本文に引いて書いてください。確かめられなかった条件は、確かめられなかったと分かるように覚えておいてください。",
+        ]),
+    ...(verified.length === 0
+      ? []
+      : [
+          `- 実装の実行は、このコミットで、リポジトリの検証をすべて通しました。検証の名前は ${verifiedTag} の区切りの中にあります。この起動では、コマンドを動かせません。検証をもう一度動かす必要はありません。検証が通ったことは、確かめ済みとして扱ってください。検証が見ていない点を、探してください。`,
         ]),
     REVIEW_ASPECTS_LINE,
     REVIEW_TAMPERING_LINE,
@@ -93,17 +113,26 @@ const CRITERIA_SUMMARY_LINE =
  * 受け入れ条件を渡したレビュー(`withCriteria`)には、条件ごとの結果を、概要の決まりの下に、その例外として書かせる。報告の形は変えない。
  *
  * @param retry 前の答えが、決まった形でなかったために頼み直すか。
+ * 検証の名前を渡したレビュー(`withVerified`)には、検証が通ったことは確かめ済みで、確かめていないことに書かないと伝える。
+ *
  * @param withCriteria レビューの頼みに、受け入れ条件を渡したか。
+ * @param withVerified レビューの頼みに、通った検証の名前を渡したか。
  * @returns エージェントに渡す文。
  */
 export function preReviewReportPrompt(
   retry: boolean,
   withCriteria = false,
+  withVerified = false,
 ): string {
   return [
     ...(retry ? ["前の答えは、決まった形ではありませんでした。"] : []),
     "レビューは終わりました。次に、レビューの報告を、決まった形の JSON で書いてください。ファイルを編集したり、コミットしたりしないでください。",
     "- コードは、動かしていません。動かさないと確かめられない点は、確かめていないこととして書いてください。",
+    ...(withVerified
+      ? [
+          "- 渡した検証が通ったことは、確かめ済みです。確かめていないことには、書かないでください。",
+        ]
+      : []),
     "- 言葉は、作業項目が書かれた言語に合わせてください。迷ったときは、日本語で書いてください。",
     ...(withCriteria
       ? [

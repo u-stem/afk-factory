@@ -16,6 +16,7 @@ import type {
 } from "@/server/application/ports/pr-text";
 import type { OpenPullRequest } from "@/server/application/ports/pull-request-host";
 import type { RunChanges } from "@/server/application/ports/run-repository";
+import { askInForm } from "@/server/application/run-work-item-answer";
 import {
   readChangeDiff,
   withDeletedLines,
@@ -29,7 +30,7 @@ import {
 } from "@/server/application/run-work-item-context";
 import { reviewBeforePullRequest } from "@/server/application/run-work-item-pre-review";
 import {
-  type PrTextAnswerForm,
+  type AnswerForm,
   prTextPrompt,
 } from "@/server/application/run-work-item-prompts";
 import {
@@ -207,7 +208,13 @@ export async function publish(
   // PR を作る前に、検証した変更を、新しいセッションでレビューして記録する。記録するだけで、この後の流れは変えない。
   // 使う PR(前の流れが作った PR)があるときは、もう PR があるので、レビューしない。
   if (existing === undefined) {
-    await reviewBeforePullRequest(context, verified.head, counted, risk);
+    await reviewBeforePullRequest(
+      context,
+      verified.head,
+      counted,
+      risk,
+      verified.config.checks,
+    );
   }
   const target: Target =
     existing === undefined
@@ -641,7 +648,7 @@ export async function writePrText(
  */
 export function unreadBody(
   context: RunContext,
-  answered: { readonly form: PrTextAnswerForm; readonly resultText: string },
+  answered: { readonly form: AnswerForm; readonly resultText: string },
   fromAnswer: (resultText: string) => string,
 ): string {
   if (answered.form === "structured") return limitBody(answered.resultText);
@@ -662,53 +669,45 @@ type PrTextReader<T> = {
 /**
  * 同じセッションに、PR の文を書かせる起動を流し、答えを読む。実行の金額か時間の上限に達したときは、投げずに、達した上限を返す(`answerPrText`)。
  *
- * 書かせる起動は、2通りある。
+ * 書かせる起動は、2通りある(`askInForm`)。
  * - 続けるセッションのキャッシュを読める(`keepsCache`)ときは、作業の起動と同じ道具で、呼び出しを断り、答えを文で書かせる(`answerKeepingCache`)。結果の文を読む(`parseText`)
  * - 読めないとき(PR の文のモデルが、作業のモデルと違う)は、道具を渡さず、`--json-schema` で答えさせる(`answer`)。形に沿った結果を読む(`parse`)
  *
  * どちらも、読めなければ `parsed` は undefined で、呼ぶ側が代わりの文にする。結果の文(`resultText`)は、代わりの本文に使うために返す。
  *
  * @param context 検証を通った実行。同じセッションに頼む。
- * @param prompt 頼む文を作る。答えの渡し方(`PrTextAnswerForm`)を受け取り、その形を頼む文を返す。
+ * @param prompt 頼む文を作る。答えの渡し方(`AnswerForm`)を受け取り、その形を頼む文を返す。
  * @param reader 答えの形と、結果の読み方。
  * @returns 読んだ答えと結果の文か、達した上限。
  */
 export async function askPrText<T>(
   context: RunContext,
-  prompt: (answer: PrTextAnswerForm) => Promise<string>,
+  prompt: (answer: AnswerForm) => Promise<string>,
   reader: PrTextReader<T>,
 ): Promise<
   | {
       readonly kind: "answered";
       /** 答えの渡し方。`text` は文で答えさせ、`structured` は形に沿った結果で答えさせた。 */
-      readonly form: PrTextAnswerForm;
+      readonly form: AnswerForm;
       readonly parsed: T | undefined;
       readonly resultText: string;
     }
   | { readonly kind: "limited"; readonly limit: PrTextLimit }
 > {
-  const { session } = context;
   const asked = await answerPrText(async () => {
-    if (session.keepsCache("text")) {
-      const outcome = await session.answerKeepingCache(
-        await prompt("text"),
-        "text",
-      );
-      return {
-        form: "text" as const,
-        parsed: reader.parseText(outcome.resultText),
-        resultText: outcome.resultText,
-      };
-    }
-    const outcome = await session.answer(
-      await prompt("structured"),
-      reader.jsonSchema,
-      "text",
-    );
+    const answered = await askInForm(context.session, {
+      prompt,
+      jsonSchema: reader.jsonSchema,
+      purpose: "text",
+    });
     return {
-      form: "structured" as const,
-      parsed: reader.parse(outcome.structuredOutput),
-      resultText: outcome.resultText,
+      form: answered.form,
+      // 文で答えさせた答えは、PR の文の読み方(`parseText`)で、結果の文から読む。
+      parsed:
+        answered.form === "text"
+          ? reader.parseText(answered.resultText)
+          : reader.parse(answered.value),
+      resultText: answered.resultText,
     };
   });
   return asked.kind === "limited"

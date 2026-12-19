@@ -1032,11 +1032,15 @@ function patternTask(context: RunContext): string {
 // 再レビュー(返信を受けたもの、ラベルを付け直したもの、修正の後のもの)は、前のレビューの結果と、きっかけになった返信を、後ろに足す。
 function reviewTask(context: RunContext): string {
   const target = reviewTargetOf(context);
-  const first = reviewPrompt({
-    pullRequestNumber: target.pullRequestNumber,
-    headSha: target.headSha,
-    mode: target.mode,
-  });
+  const first = reviewPrompt(
+    {
+      pullRequestNumber: target.pullRequestNumber,
+      headSha: target.headSha,
+      mode: target.mode,
+      ci: target.ci,
+    },
+    () => context.deps.ids.generate(),
+  );
   const rereview = context.deps.reviews.findRereview(
     context.run.id,
     target.pullRequestId,

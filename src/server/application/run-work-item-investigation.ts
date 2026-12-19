@@ -1,4 +1,5 @@
 import type { RepoConfig } from "@/server/application/ports/repo-config";
+import { askInForm } from "@/server/application/run-work-item-answer";
 import { concludeReported } from "@/server/application/run-work-item-conclude";
 import {
   type RunContext,
@@ -15,6 +16,7 @@ import {
   type InvestigationReport,
   unstructuredInvestigationReport,
 } from "@/server/domain/investigation";
+import { withoutJsonAnswer } from "@/server/domain/pr-text-answer";
 import type { FailureKind } from "@/server/domain/run";
 
 /**
@@ -43,11 +45,13 @@ export async function readOptionalConfig(
  *
  * 2つの段階に分ける。
  * - 調査(`implementing`): 実装と同じ道具と許可で、エージェントに調べさせる。コミットも push もさせない
- * - 報告(`reporting`): 道具を渡さずに、調査報告を決まった形(`InvestigationReportFormat`)で書かせる
+ * - 報告(`reporting`): 調査報告を決まった形(`InvestigationReportFormat`)で書かせる
  *
+ * 報告は、続けるセッションのキャッシュを読めるときは、調査と同じ道具で、呼び出しを断り、`json` の囲み1つの文で書かせる。読めないときは、道具を渡さず、形に沿った結果で書かせる(`askInForm`)。
  * 報告は、終えるまで保存しない。報告で止まった実行は、再開したときに、調査を頼み直さず、報告だけを頼み直す。
- * 形に沿わない答えは、1回だけ頼み直す。それでも形に沿わなければ、平文を結論に入れた報告にする(`unstructuredInvestigationReport`)。
- * 平文は、報告の起動の最後の文、調査の最後の文の順に使う。
+ * 形に沿わない答えは、同じ渡し方で、1回だけ頼み直す。それでも形に沿わなければ、平文を結論に入れた報告にする(`unstructuredInvestigationReport`)。
+ * 形に沿った結果で答えさせたときの平文は、報告の起動の最後の文、調査の最後の文の順に使う。
+ * 文で答えさせたときの平文は、調査の最後の文、報告の起動の最後の文から囲みと JSON を除いた文の順に使う(`withoutJsonAnswer`)。囲みの中の JSON を、結論に載せないため。
  * どれも空なら、失敗(`no_result`)にする。失敗の詳細に、エージェントの出力は入れない。
  *
  * @param context 準備を終えた実行。
@@ -92,26 +96,37 @@ async function writeReport(
 ): Promise<{ report: InvestigationReport; note?: string }> {
   const { investigationReport: format } = context.deps;
   let plain: string | undefined;
+  // 文で答えさせた(`text`)かどうか。平文の使い方が変わる。
+  let inText = false;
+  // 平文の候補を、使いたい順に並べる。
+  const sources = () => (inText ? [workText, plain] : [plain, workText]);
+  const ask = async (retry: boolean) => {
+    const answered = await askInForm(context.session, {
+      prompt: async (form) => reportPrompt(retry, form),
+      jsonSchema: format.jsonSchema,
+      purpose: "build",
+    });
+    inText = answered.form === "text";
+    return {
+      report: format.parse(answered.value),
+      // 文で答えさせた答えの文は、`json` の囲みを含む。囲みの外の前置きだけを、平文にする。
+      resultText: inText
+        ? withoutJsonAnswer(answered.resultText)
+        : answered.resultText,
+    };
+  };
   try {
-    const first = await context.session.answer(
-      reportPrompt(false),
-      format.jsonSchema,
-      "build",
-    );
-    let report = format.parse(first.structuredOutput);
+    const first = await ask(false);
+    let report = first.report;
     plain = first.resultText;
     if (report === undefined) {
-      const second = await context.session.answer(
-        reportPrompt(true),
-        format.jsonSchema,
-        "build",
-      );
-      report = format.parse(second.structuredOutput);
+      const second = await ask(true);
+      report = second.report;
       // 平文は、新しい答えを先に使う。
       plain =
         second.resultText.trim() === "" ? first.resultText : second.resultText;
     }
-    const result = report ?? unstructuredInvestigationReport([plain, workText]);
+    const result = report ?? unstructuredInvestigationReport(sources());
     if (result === undefined) {
       throw new RunFailure("no_result", "the agent wrote no result");
     }
@@ -124,7 +139,7 @@ async function writeReport(
     const fallback =
       note === undefined
         ? undefined
-        : unstructuredInvestigationReport([plain, workText]);
+        : unstructuredInvestigationReport(sources());
     if (note === undefined || fallback === undefined) throw error;
     return {
       report: fallback,

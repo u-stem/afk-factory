@@ -32,7 +32,7 @@ function blocks(
       issues: EXTENSION_ISSUES,
     });
   }
-  if (options.backlog === true) marks.setBacklog(ITEM.id);
+  if (options.backlog === true) marks.setWait(ITEM.id, "investigation_backlog");
   return marks;
 }
 
@@ -59,7 +59,7 @@ describe("resolveWorkItemStart", () => {
 
   test("gives the other mark again once the limit mark is gone", () => {
     const marks = blocks("extension_invalid", { backlog: true });
-    marks.clearBacklog(ITEM.id);
+    marks.clearWait(ITEM.id);
 
     const result = resolveWorkItemStart(ITEM, ["acme/web"], marks);
 

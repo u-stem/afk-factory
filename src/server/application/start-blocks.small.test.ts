@@ -181,7 +181,7 @@ describe("createStartBlocks", () => {
   describe("the mark of the limit of reported investigations", () => {
     test("is listed with its own reason", () => {
       const blocks = createStartBlocks();
-      blocks.setBacklog("item-1");
+      blocks.setWait("item-1", "investigation_backlog");
 
       expect(blocks.list()).toEqual([
         { workItemId: "item-1", reason: "investigation_backlog" },
@@ -190,7 +190,7 @@ describe("createStartBlocks", () => {
 
     test("is not a check mark", () => {
       const blocks = createStartBlocks();
-      blocks.setBacklog("item-1");
+      blocks.setWait("item-1", "investigation_backlog");
 
       expect(blocks.get("item-1")).toBeUndefined();
     });
@@ -199,7 +199,7 @@ describe("createStartBlocks", () => {
       const blocks = createStartBlocks();
       blocks.set("item-1", BROKEN);
 
-      blocks.setBacklog("item-1");
+      blocks.setWait("item-1", "investigation_backlog");
 
       expect(blocks.get("item-1")).toEqual(BROKEN);
     });
@@ -208,7 +208,7 @@ describe("createStartBlocks", () => {
       const blocks = createStartBlocks();
       blocks.set("item-1", BROKEN);
 
-      blocks.setBacklog("item-1");
+      blocks.setWait("item-1", "investigation_backlog");
 
       expect(blocks.reasonOf("item-1")).toBe("investigation_backlog");
     });
@@ -216,25 +216,25 @@ describe("createStartBlocks", () => {
     test("shows the check mark again once it is cleared", () => {
       const blocks = createStartBlocks();
       blocks.set("item-1", BROKEN);
-      blocks.setBacklog("item-1");
+      blocks.setWait("item-1", "investigation_backlog");
 
-      blocks.clearBacklog("item-1");
+      blocks.clearWait("item-1");
 
       expect(blocks.reasonOf("item-1")).toBe("extension_invalid");
     });
 
     test("leaves nothing in the list once it is cleared", () => {
       const blocks = createStartBlocks();
-      blocks.setBacklog("item-1");
+      blocks.setWait("item-1", "investigation_backlog");
 
-      blocks.clearBacklog("item-1");
+      blocks.clearWait("item-1");
 
       expect(blocks.list()).toEqual([]);
     });
 
     test("keeps its place in the list when a check mark is set later", () => {
       const blocks = createStartBlocks();
-      blocks.setBacklog("item-1");
+      blocks.setWait("item-1", "investigation_backlog");
       blocks.set("item-2", MISSING);
       blocks.set("item-1", BROKEN);
 
@@ -247,7 +247,7 @@ describe("createStartBlocks", () => {
     test("is removed together with the check mark by delete", () => {
       const blocks = createStartBlocks();
       blocks.set("item-1", BROKEN);
-      blocks.setBacklog("item-1");
+      blocks.setWait("item-1", "investigation_backlog");
 
       blocks.delete("item-1");
 
@@ -257,7 +257,7 @@ describe("createStartBlocks", () => {
     test("is not removed when a check mark is cleared by repository", () => {
       const blocks = createStartBlocks();
       blocks.set("item-1", BROKEN);
-      blocks.setBacklog("item-1");
+      blocks.setWait("item-1", "investigation_backlog");
 
       blocks.clearExtension("acme/kit");
 
@@ -267,13 +267,49 @@ describe("createStartBlocks", () => {
     test("does nothing to clear what an item does not have", () => {
       const blocks = createStartBlocks();
 
-      blocks.clearBacklog("item-1");
+      blocks.clearWait("item-1");
 
       expect(blocks.list()).toEqual([]);
     });
 
     test("tells no reason for an item with no mark", () => {
       expect(createStartBlocks().reasonOf("item-1")).toBeUndefined();
+    });
+  });
+
+  describe("the mark of the wait for the CI of a review", () => {
+    test("is listed with its own reason", () => {
+      const blocks = createStartBlocks();
+      blocks.setWait("item-1", "ci_running");
+
+      expect(blocks.list()).toEqual([
+        { workItemId: "item-1", reason: "ci_running" },
+      ]);
+    });
+
+    test("replaces the mark of another kind of wait", () => {
+      const blocks = createStartBlocks();
+      blocks.setWait("item-1", "investigation_backlog");
+
+      blocks.setWait("item-1", "ci_running");
+
+      expect(blocks.reasonOf("item-1")).toBe("ci_running");
+    });
+
+    test("is not a check mark", () => {
+      const blocks = createStartBlocks();
+      blocks.setWait("item-1", "ci_running");
+
+      expect(blocks.get("item-1")).toBeUndefined();
+    });
+
+    test("leaves nothing in the list once it is cleared", () => {
+      const blocks = createStartBlocks();
+      blocks.setWait("item-1", "ci_running");
+
+      blocks.clearWait("item-1");
+
+      expect(blocks.list()).toEqual([]);
     });
   });
 });
