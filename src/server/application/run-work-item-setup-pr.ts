@@ -62,6 +62,7 @@ export async function writeSetupPrText(
   return {
     title: text.title,
     body: setupPrBody(parsed, text.body, ci, addedClaudeMd, limited),
+    claimText: text.body,
     ...(asked.kind === "limited"
       ? {
           limit: asked.limit,

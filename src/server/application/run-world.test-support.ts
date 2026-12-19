@@ -204,6 +204,8 @@ export function createRunWorld(db: AppDatabase, options: RunWorldOptions) {
     commands: { run: async () => ({ ok: true, output: "" }) },
     agent: {
       run: async (request: AgentRequest) => {
+        // PR の本文の主張の判定は、ほかの起動と数えない。答えは、主張を1つも挙げない(`fakeContext` の `claimJudge`)。
+        if (request.launchLabel === "claim_checking") return completed();
         // 答えを頼む呼び出しだけが、本物の形の答えを持つ。作業の呼び出しは、何も返さない。
         const answer = { replies: options.replies?.(entryCount) ?? [] };
         if (request.jsonSchema === ENTRY_REPLIES_FORMAT.jsonSchema) {

@@ -87,6 +87,8 @@ import { limitBody } from "@/server/domain/pr-body";
 import {
   type ClaimCheck,
   claimCheckSection,
+  hasContradiction,
+  isNothingToCheck,
   notChecked,
 } from "@/server/domain/pr-claim-check";
 import { withoutPrTextMarkers } from "@/server/domain/pr-text-answer";
@@ -154,7 +156,9 @@ const REPOSITORY_TEMPLATES = [
  *
  * 題と本文を決める手順(`writeText`)は、呼ぶ側が渡す。実装の実行は `writePrText`、初期設定の実行は `writeSetupPrText` を渡す。
  * 手順が、文を書く段で実行の金額か時間の上限に達したと答えたときは(`WrittenPrText.limit`)、代わりの文のまま PR を作り、上限に達したことを、成功の実行の `failureDetail` に残す。
- * 文を書く段の後は、エージェントを起こさず、金額と時間の残りも読まないので、上限に達した実行も、push と PR の作成まで進める。
+ * 代わりの文のときは、その後に、エージェントを起こさず(本文の主張の判定も起こさない)、金額と時間の残りも読まないので、上限に達した実行も、push と PR の作成まで進める。
+ * 書けたときは、走査と閉じる語の包みの後、push の前に、本文の主張を記録と照らす(`checkBodyClaims`)。道具を持たない新しいセッションを1回だけ起こす。
+ * 照らす間の失敗と上限は、記録に書くだけで、PR の作り方を変えない。止める合図(一時停止と中止)と、拡張の食い違い(`extension_mismatch`)は通す。
  *
  * @param context 検証を通った実行。
  * @param verified 検証の結果。直させた回数と検証の名前を折りたたみに書き、人の確認が要る変更の印を、その設定から決める。コミットは、ブランチの変化の確かめと push に使う。
@@ -231,15 +235,17 @@ export async function publish(
     existing === undefined
       ? await newTarget(context, () => writeText(flagChanges))
       : { kind: "existing", pullRequest: existing };
-  // 本文に書いたコマンドを、記録と照らす。記録するだけで、止める合図のほかは、PR の作り方を変えない。
-  // 使う PR(前の流れが作った PR)は、この実行が前の流れで保存した結果を、そのまま使う。
+  // 本文のコマンドと主張を、記録と照らす。記録するだけで、止める合図のほかは、PR の作り方を変えない。
+  // 照らす間に、道具を持たない新しいセッションを、1回だけ起動する。起動は、ここで終わる。この後にエージェントを起動する手順はない。
+  // 使う PR(前の流れが作った PR)は、起動せず、この実行が前の流れで保存した結果を、そのまま使う。
   const claims: ClaimCheck | undefined =
     target.kind === "existing"
       ? savedClaimCheck(context)
       : await checkBodyClaims(context, {
-          body: target.text.body,
+          body: target.claimText,
           standIn: target.limit !== undefined,
-          verification: verified.config,
+          verified,
+          files: counted,
         });
   // 結果は、再開した実行が使えるよう、PR を作る前に保存する。PR を作る実行の結果は、前の流れで失敗しても、引き継ぐ相手(修正の実行)がない。
   if (target.kind === "new" && claims !== undefined) {
@@ -286,7 +292,7 @@ export async function publish(
   if (created.reused) {
     // 作ろうとして既にあった PR の本文は、確かめた文ではない。確かめたと書かず、結果も残さない。
     const reusedRecord =
-      target.kind === "new" && claims !== undefined && claims.examined > 0
+      target.kind === "new" && claims !== undefined && !isNothingToCheck(claims)
         ? factoryRecord(context, verified, flags, risk, dependencies, {
             claims: {
               check: notChecked(claims, "reused_pull_request"),
@@ -381,6 +387,8 @@ type Target =
   | {
       readonly kind: "new";
       readonly text: PrText;
+      /** 本文の主張の確かめが読む、エージェントが書いた部分。閉じる語を包んである。 */
+      readonly claimText: string;
       readonly base: string;
       readonly limit: PrTextLimit | undefined;
     };
@@ -567,6 +575,7 @@ async function newTarget(
       title: neutraliseClosingKeywords(text.title),
       body: neutraliseClosingKeywords(text.body),
     },
+    claimText: neutraliseClosingKeywords(written.claimText ?? text.body),
     limit: written.limit,
   };
 }
@@ -1085,7 +1094,8 @@ function proseNoticeLine(notice: ProseNotice): string {
 // 衝突の解消の実行は、テストの印を決めないので、そのことを、見出しと、人の確認が要る変更の欄に書く。
 // 危険度を決めた実行は、見出しの次に、危険度の1行を足す(`riskLine`)。決めなかった実行は、足さない。
 // 修正の実行が、エージェントが書いた文を置き換えなかったときは、その次に、そのわけの1行を足す(`proseNoticeLine`)。
-// 本文に書いたコマンドの確かめがあれば、足した依存の次(検証の前)に、その節を足す(`claimCheckSection`)。コマンドを書いていない本文には、足さない。
+// 本文の主張の確かめがあれば、足した依存の次(検証の前)に、その節を足す(`claimCheckSection`)。本文が空で、確かめるものがなかったときは、足さない。
+// 記録と合わない主張(`contradicted`)があれば、見出しに印を出す。裏づけられない主張(`unsupported`)だけのときは、印を出さない。
 // リポジトリとエージェントから来た名前とパスは、コードとして書く。
 // `@org/team` のような名前で人に通知が飛ばず、HTML としても読まれないため。
 export function factoryRecord(
@@ -1097,7 +1107,7 @@ export function factoryRecord(
   extras: {
     /** 本文の、エージェントが書いた部分を置き換えなかったわけ。 */
     readonly notice?: ProseNotice | undefined;
-    /** 本文に書いたコマンドの確かめの結果。`carried` は、前の push のときの結果を引き継いだものか。 */
+    /** 本文の主張の確かめの結果。`carried` は、前の push のときの結果を引き継いだものか。 */
     readonly claims?:
       { readonly check: ClaimCheck; readonly carried: boolean } | undefined;
   } = {},
@@ -1114,6 +1124,9 @@ export function factoryRecord(
     ...(flags.length === 0 ? [] : ["人の確認が要る変更あり"]),
     ...(testFlagsUnchecked ? ["テストの印は未確認"] : []),
     ...(needsDependencyLook(dependencies, now) ? ["足した依存に要確認"] : []),
+    ...(claims !== undefined && hasContradiction(claims.check)
+      ? ["記録と合わない主張あり"]
+      : []),
   ];
   const summary =
     headings.length === 0

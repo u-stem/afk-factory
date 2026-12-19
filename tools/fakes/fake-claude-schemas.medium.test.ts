@@ -13,6 +13,7 @@ import { z } from "zod";
 
 import { preReviewPrompt } from "@/server/application/run-work-item-pre-review-prompts";
 import { entryRepliesPrompt } from "@/server/application/run-work-item-prompts";
+import { CLAIM_JUDGE_FORMAT } from "@/server/infrastructure/agent/claim-judge";
 import { ENTRY_REPLIES_FORMAT } from "@/server/infrastructure/agent/entry-replies";
 import { PATTERN_ROUTING_FORMAT } from "@/server/infrastructure/agent/pattern-routing";
 import {
@@ -117,6 +118,12 @@ const ANSWERED = [
     jsonSchema: READINESS_FORMAT.jsonSchema,
     prompt: "Check the work item.",
     accepts: (value: unknown) => READINESS_FORMAT.parse(value) !== undefined,
+  },
+  {
+    name: "claims of the pull request body",
+    jsonSchema: CLAIM_JUDGE_FORMAT.jsonSchema,
+    prompt: "Check the claims of the body.",
+    accepts: (value: unknown) => CLAIM_JUDGE_FORMAT.parse(value) !== undefined,
   },
 ];
 

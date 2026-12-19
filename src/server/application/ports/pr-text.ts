@@ -28,6 +28,12 @@ export type WrittenPrText = PrText & {
    * 本文が秘密の値の走査に引っかかったときに、作業を失わず、この本文で PR を作るために持つ。
    */
   readonly bodyWithoutMessage?: string;
+  /**
+   * 本文の主張の確かめが読む、エージェントが書いた部分。
+   *
+   * 本文が、ファクトリーが足した節を含むとき(初期設定の PR)だけ持つ。省くと、本文の全体を、エージェントの文として読む。
+   */
+  readonly claimText?: string;
 };
 
 /** エージェントに PR の題と本文を書かせるときの、結果の形。 */

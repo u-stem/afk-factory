@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { userInfo } from "node:os";
 
+import { claimJudgePrompt } from "@/server/application/run-work-item-claim-prompts";
 import { reportPrompt } from "@/server/application/run-work-item-investigation-prompts";
 import {
   entryRepliesPrompt,
@@ -11,6 +12,7 @@ import {
 import { readinessPrompt } from "@/server/application/work-item-readiness-prompts";
 import { SETTINGS_DENY_TOOLS_FILE } from "@/server/domain/extension";
 import { parseJsonAnswer } from "@/server/domain/pr-text-answer";
+import { CLAIM_JUDGE_FORMAT } from "@/server/infrastructure/agent/claim-judge";
 import { claudeArgs } from "@/server/infrastructure/agent/claude-runner";
 import { ENTRY_REPLIES_FORMAT } from "@/server/infrastructure/agent/entry-replies";
 import {
@@ -20,15 +22,18 @@ import {
 import { READINESS_FORMAT } from "@/server/infrastructure/agent/readiness";
 
 import { agentRequest } from "./agent-request-fixtures";
+import { CLAIM_CONTRADICTED } from "./claim-fixtures";
 import {
   answersInText,
   asksForLocalPath,
+  claimJudgeOutput,
   commitsNothing,
   entryReplies,
   FAKE_CLAUDE_REVISION_VERSION,
   FAKE_CLAUDE_VERSION,
   FAKE_DEFAULT_MODEL,
   initEvent,
+  isClaimJudgeSchema,
   isEntryRepliesSchema,
   isPrBodySchema,
   isPrTextSchema,
@@ -661,6 +666,18 @@ describe("prText", () => {
   test("falls back to a fixed title without one", () => {
     expect(prText(null).title).toBe("偽の claude の変更");
   });
+
+  test("writes the claim of the fixture in the body of the item of the fixture", () => {
+    expect(prText(CLAIM_CONTRADICTED.title).body).toContain(
+      `- ${CLAIM_CONTRADICTED.statement}`,
+    );
+  });
+
+  test("writes no claim in the body of another item", () => {
+    expect(prText("Add a cart").body).not.toContain(
+      CLAIM_CONTRADICTED.statement,
+    );
+  });
 });
 
 describe("isRevisionPrompt", () => {
@@ -988,6 +1005,59 @@ describe("readinessOutput", () => {
     expect(READINESS_FORMAT.parse(readinessOutput("Fix the checks."))).toEqual(
       [],
     );
+  });
+});
+
+describe("isClaimJudgeSchema", () => {
+  test("recognizes the shape of the judge of the claims", () => {
+    expect(isClaimJudgeSchema(CLAIM_JUDGE_FORMAT.jsonSchema)).toBe(true);
+  });
+
+  test("tells the shape of the pull request text apart", () => {
+    expect(isClaimJudgeSchema(PR_TEXT_FORMAT.jsonSchema)).toBe(false);
+  });
+});
+
+describe("claimJudgeOutput", () => {
+  function promptOf(body: string): string {
+    return claimJudgePrompt(
+      {
+        body,
+        checks: [],
+        fixCount: 0,
+        files: undefined,
+        criteria: [],
+        review: undefined,
+        commands: undefined,
+      },
+      () => "n1",
+    );
+  }
+
+  test("raises no claim by default", () => {
+    expect(
+      CLAIM_JUDGE_FORMAT.parse(
+        claimJudgeOutput(promptOf(prText("Add a cart").body)),
+      ),
+    ).toEqual([]);
+  });
+
+  test("raises the claim that the body of the fixture holds", () => {
+    expect(
+      CLAIM_JUDGE_FORMAT.parse(
+        claimJudgeOutput(promptOf(prText(CLAIM_CONTRADICTED.title).body)),
+      ),
+    ).toEqual([
+      {
+        quote: CLAIM_CONTRADICTED.statement,
+        verdict: "contradicted",
+        reason: CLAIM_CONTRADICTED.reason,
+      },
+    ]);
+  });
+
+  test("does not hold the claim of the fixture in the fixed part of the prompt", () => {
+    expect(promptOf("本文")).not.toContain(CLAIM_CONTRADICTED.statement);
   });
 });
 

@@ -15,7 +15,7 @@ const CREATED_AT = new Date("2026-12-01T00:00:00.000Z");
 const LATER = new Date("2026-12-01T01:00:00.000Z");
 
 const FOUND: ClaimCheck = {
-  outcome: "checked",
+  outcome: "complete",
   examined: 3,
   claims: [{ quote: "bun run e2e", verdict: "unsupported", source: "rule" }],
 };
@@ -74,10 +74,56 @@ describe("createSqlitePrClaimCheckRepository", () => {
 
   test("reads back a check that found nothing", () => {
     const repository = createSqlitePrClaimCheckRepository(db);
-    const none: ClaimCheck = { outcome: "checked", examined: 2, claims: [] };
+    const none: ClaimCheck = { outcome: "complete", examined: 2, claims: [] };
     repository.save("run-1", none, CREATED_AT);
 
     expect(repository.find("run-1")).toEqual(none);
+  });
+
+  test("reads back a check with the claims of the judge, with their reasons", () => {
+    const repository = createSqlitePrClaimCheckRepository(db);
+    const judged: ClaimCheck = {
+      outcome: "complete",
+      examined: 1,
+      claims: [
+        {
+          quote: "すべて通った",
+          verdict: "contradicted",
+          source: "judge",
+          reason: "最後の結果は失敗",
+        },
+        { quote: "bun run e2e", verdict: "unsupported", source: "rule" },
+      ],
+    };
+    repository.save("run-1", judged, CREATED_AT);
+
+    expect(repository.find("run-1")).toEqual(judged);
+  });
+
+  test.each(["commands_only", "judge_only"] as const)(
+    "reads back a check of the kind %s, with its reason and claims",
+    (outcome) => {
+      const repository = createSqlitePrClaimCheckRepository(db);
+      const partial: ClaimCheck = {
+        outcome,
+        examined: 2,
+        claims: [
+          { quote: "bun run e2e", verdict: "unsupported", source: "rule" },
+        ],
+        reason: "time_cap",
+      };
+      repository.save("run-1", partial, CREATED_AT);
+
+      expect(repository.find("run-1")).toEqual(partial);
+    },
+  );
+
+  test("writes no reason for a check that was made in full", () => {
+    createSqlitePrClaimCheckRepository(db).save("run-1", FOUND, CREATED_AT);
+
+    expect(db.values(sql`SELECT reason FROM pr_claim_checks`)).toEqual([
+      [null],
+    ]);
   });
 
   test("reads back a check that was not made, with its reason", () => {
@@ -206,7 +252,76 @@ describe("createSqlitePrClaimCheckRepository", () => {
       logged.mockRestore();
     });
 
-    test("reads a checked row that holds a reason as a check that was not made", () => {
+    test("reads an old checked row as a check that was not made", () => {
+      const repository = createSqlitePrClaimCheckRepository(db);
+      repository.save("run-1", FOUND, CREATED_AT);
+      corrupt("run-1", "outcome", "checked");
+      const logged = spyOn(console, "error").mockImplementation(() => {});
+
+      expect(repository.find("run-1")).toEqual({
+        outcome: "failed",
+        examined: 3,
+        reason: "unreadable_record",
+      });
+      logged.mockRestore();
+    });
+
+    test("reads a partial row without a reason as a check that was not made", () => {
+      const repository = createSqlitePrClaimCheckRepository(db);
+      repository.save("run-1", FOUND, CREATED_AT);
+      corrupt("run-1", "outcome", "commands_only");
+      const logged = spyOn(console, "error").mockImplementation(() => {});
+
+      expect(repository.find("run-1")).toEqual({
+        outcome: "failed",
+        examined: 3,
+        reason: "unreadable_record",
+      });
+      logged.mockRestore();
+    });
+
+    test("reads a partial row with claims in a wrong shape as a check that was not made", () => {
+      const repository = createSqlitePrClaimCheckRepository(db);
+      repository.save(
+        "run-1",
+        {
+          outcome: "commands_only",
+          examined: 3,
+          claims: [],
+          reason: "time_cap",
+        },
+        CREATED_AT,
+      );
+      corrupt("run-1", "claims", "not json");
+      const logged = spyOn(console, "error").mockImplementation(() => {});
+
+      expect(repository.find("run-1")).toEqual({
+        outcome: "failed",
+        examined: 3,
+        reason: "unreadable_record",
+      });
+      logged.mockRestore();
+    });
+
+    test("reads a judge claim without a reason as a check that was not made", () => {
+      const repository = createSqlitePrClaimCheckRepository(db);
+      repository.save("run-1", FOUND, CREATED_AT);
+      corrupt(
+        "run-1",
+        "claims",
+        '[{"quote":"a","verdict":"contradicted","source":"judge"}]',
+      );
+      const logged = spyOn(console, "error").mockImplementation(() => {});
+
+      expect(repository.find("run-1")).toEqual({
+        outcome: "failed",
+        examined: 3,
+        reason: "unreadable_record",
+      });
+      logged.mockRestore();
+    });
+
+    test("reads a complete row that holds a reason as a check that was not made", () => {
       const repository = createSqlitePrClaimCheckRepository(db);
       repository.save("run-1", FOUND, CREATED_AT);
       corrupt("run-1", "reason", "error");

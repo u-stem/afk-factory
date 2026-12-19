@@ -4,9 +4,9 @@ import { z } from "zod";
 import type { PrClaimCheckRepository } from "@/server/application/ports/pr-claim-check-repository";
 import {
   type Claim,
-  CLAIM_SOURCES,
   CLAIM_VERDICTS,
   type ClaimCheck,
+  claimsOf,
   isClaimCheckFailureReason,
 } from "@/server/domain/pr-claim-check";
 import type { AppDatabase } from "@/server/infrastructure/db/open-database";
@@ -15,12 +15,21 @@ import { prClaimChecks } from "@/server/infrastructure/db/schema";
 type Row = typeof prClaimChecks.$inferSelect;
 
 // 保存する主張の形。読み戻すときに、厳密に確かめる。
+// 主張を挙げた手(`source`)ごとに形が違う。規則は理由を持たず、判定は理由を持つ。
 const claimsSchema = z.array(
-  z.strictObject({
-    quote: z.string(),
-    verdict: z.enum(CLAIM_VERDICTS),
-    source: z.enum(CLAIM_SOURCES),
-  }),
+  z.discriminatedUnion("source", [
+    z.strictObject({
+      quote: z.string(),
+      verdict: z.literal("unsupported"),
+      source: z.literal("rule"),
+    }),
+    z.strictObject({
+      quote: z.string(),
+      verdict: z.enum(CLAIM_VERDICTS),
+      source: z.literal("judge"),
+      reason: z.string(),
+    }),
+  ]),
 );
 
 // 保存した主張の JSON を読む。形が合わなければ undefined。
@@ -36,6 +45,7 @@ function parseClaims(json: string): readonly Claim[] | undefined {
 /**
  * 保存した行から、本文の確かめの結果を読み戻す。
  *
+ * 結果が `complete` の行は、理由を持たない。ほかの結果の行は、理由を持つ。
  * 読み戻せない行(結果や理由の値を知らない、結果と理由の組が合わない、主張の形が合わない)は、
  * 確かめなかった結果(`unreadable_record`)にする。PR を作る流れと、記録を、読めなくしないため。
  *
@@ -47,31 +57,26 @@ function readClaimCheck(
   row: Row,
   onUnreadable: (row: Row) => void,
 ): ClaimCheck {
-  if (row.outcome === "checked" && row.reason === null) {
+  const examined = row.commandCount;
+  if (row.outcome === "complete" && row.reason === null) {
+    const claims = parseClaims(row.claims);
+    if (claims !== undefined) return { outcome: "complete", examined, claims };
+  } else if (
+    (row.outcome === "commands_only" || row.outcome === "judge_only") &&
+    isClaimCheckFailureReason(row.reason)
+  ) {
     const claims = parseClaims(row.claims);
     if (claims !== undefined) {
-      return {
-        outcome: "checked",
-        examined: row.commandCount,
-        claims,
-      };
+      return { outcome: row.outcome, examined, claims, reason: row.reason };
     }
   } else if (
     row.outcome === "failed" &&
     isClaimCheckFailureReason(row.reason)
   ) {
-    return {
-      outcome: "failed",
-      examined: row.commandCount,
-      reason: row.reason,
-    };
+    return { outcome: "failed", examined, reason: row.reason };
   }
   onUnreadable(row);
-  return {
-    outcome: "failed",
-    examined: row.commandCount,
-    reason: "unreadable_record",
-  };
+  return { outcome: "failed", examined, reason: "unreadable_record" };
 }
 
 /**
@@ -91,9 +96,9 @@ export function createSqlitePrClaimCheckRepository(
       const values = {
         runId,
         outcome: check.outcome,
-        reason: check.outcome === "failed" ? check.reason : null,
+        reason: check.outcome === "complete" ? null : check.reason,
         commandCount: check.examined,
-        claims: JSON.stringify(check.outcome === "checked" ? check.claims : []),
+        claims: JSON.stringify(claimsOf(check)),
         createdAt: at,
       };
       db.insert(prClaimChecks)

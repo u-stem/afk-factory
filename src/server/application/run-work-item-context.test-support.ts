@@ -523,6 +523,7 @@ export function fakeContext(
       ids: { generate: () => "nonce" },
       agentTelemetry: createFakeAgentTelemetry(),
       dirs: { runs: "/data/runs" },
+      local: { folders: [], userName: "" },
       logError: unused,
       log: unused,
       auditProposals: { numbers: unused },
@@ -534,6 +535,8 @@ export function fakeContext(
       factoryPrTemplate: "factory template",
       parseRepoConfig: unused,
       prText: { jsonSchema: "{}", parse: unused, parseText: unused },
+      // 既定は、主張を1つも挙げない答え。
+      claimJudge: { jsonSchema: "{}", parse: () => [] },
       entryReplies: {
         jsonSchema: "{}",
         prBodyJsonSchema: "{}",

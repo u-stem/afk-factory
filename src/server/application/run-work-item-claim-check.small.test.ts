@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test";
 
+import type { LeakTextInput } from "@/server/application/ports/leak-scanner";
 import type { Run } from "@/server/application/ports/run-repository";
 import type { WorkLogSource } from "@/server/application/ports/work-log-reader";
 import { createRunControl, RunStopped } from "@/server/application/run-control";
@@ -10,37 +11,73 @@ import {
   saveClaimCheck,
   savedClaimCheck,
 } from "@/server/application/run-work-item-claim-check";
+import type { ClaimFile } from "@/server/application/run-work-item-claim-prompts";
+import {
+  RunFailure,
+  type SecondarySessionOptions,
+  SessionCapReached,
+  UsageLimitReached,
+} from "@/server/application/run-work-item-context";
 import {
   createFakeClaimChecks,
+  createFakePrePrReviews,
+  createFakeRunRequirements,
   fakeContext,
 } from "@/server/application/run-work-item-context.test-support";
-import type { ClaimCheck } from "@/server/domain/pr-claim-check";
+import type { Verified } from "@/server/application/run-work-item-verify";
+import type { LaunchPurpose } from "@/server/domain/launch-purpose";
+import type { LocalNames } from "@/server/domain/local-names";
+import type { ClaimCheck, JudgedClaim } from "@/server/domain/pr-claim-check";
+import type { PrePrReview } from "@/server/domain/pre-pr-review";
 import type { RunLaunch } from "@/server/domain/run-launch";
+import type { SecondarySessionRole } from "@/server/domain/run-session";
 import type { WorkLogLine } from "@/server/domain/work-log";
 
 const NOW = new Date("2026-12-20T09:00:00.000Z");
+const HEAD = "a".repeat(40);
 
-const VERIFICATION = {
-  checks: [{ name: "lint", run: "bunx oxlint --deny-warnings" }],
-  protectedPaths: [],
+const VERIFIED: Verified = {
+  fixCount: 0,
+  commits: HEAD,
+  head: HEAD,
+  config: {
+    checks: [{ name: "lint", run: "bunx oxlint --deny-warnings" }],
+    protectedPaths: [],
+  },
 };
 
 const SECTION = "## 確認したこと\n\n";
 
-function ran(command: string): WorkLogLine {
-  return {
-    kind: "tool_use",
-    entryId: "0:0",
-    at: null,
-    id: "toolu_1",
-    name: "Bash",
-    input: { command },
-    nested: false,
-  };
+let calls = 0;
+
+function ran(command: string, error?: boolean): readonly WorkLogLine[] {
+  calls += 1;
+  const id = `toolu_${calls}`;
+  return [
+    {
+      kind: "tool_use",
+      entryId: "0:0",
+      at: null,
+      id,
+      name: "Bash",
+      input: { command },
+      nested: false,
+    },
+    ...(error === undefined
+      ? []
+      : [
+          {
+            kind: "tool_result" as const,
+            id,
+            content: "out",
+            error,
+          },
+        ]),
+  ];
 }
 
 function log(...commands: string[]): WorkLogSource {
-  return { lines: commands.map(ran), headCut: false };
+  return { lines: commands.flatMap((command) => ran(command)), headCut: false };
 }
 
 const EMPTY_LOG: WorkLogSource = { lines: [], headCut: false };
@@ -57,6 +94,48 @@ const LAUNCH: RunLaunch = {
   usedModels: null,
 };
 
+const COMPLETED = {
+  kind: "completed",
+  sessionId: "session-x",
+  totalCostUsd: 0,
+  resultText: "done",
+  structuredOutput: "answer",
+  durationMs: 0,
+  rateLimit: null,
+} as const;
+
+const REPORT = {
+  outcome: "reviewed",
+  stopReason: null,
+  summary: "Looks fine.",
+  findings: [],
+  unverified: [],
+  headSha: HEAD,
+  mode: "read_only",
+  executed: false,
+  previous: null,
+  unstructured: false,
+  truncated: false,
+} as const;
+
+function reviewed(
+  overrides: Partial<Extract<PrePrReview, { outcome: "reviewed" }>> = {},
+): PrePrReview {
+  return {
+    runId: "run-1",
+    headSha: HEAD,
+    outcome: "reviewed",
+    reason: null,
+    report: REPORT,
+    costUsd: 0,
+    activeMs: 0,
+    outsideReadCount: 0,
+    forcedReason: null,
+    createdAt: NOW,
+    ...overrides,
+  };
+}
+
 type Setup = {
   /** 実行の ID ごとの、作業ログ。ない実行は、空のログ。 */
   readonly logs?: Readonly<Record<string, WorkLogSource | Error>>;
@@ -70,12 +149,36 @@ type Setup = {
   readonly setup?: readonly string[];
   /** 今の実行が、作業のフォルダを借りる実行の ID。続きの実行にする。 */
   readonly continues?: string;
+  /** 判定が答える主張。省くと、1つも挙げない。 */
+  readonly judged?: readonly JudgedClaim[];
+  /** 判定の起動が投げる例外。 */
+  readonly judgeThrows?: unknown;
+  /** true なら、判定の答えは、決まった形でない。 */
+  readonly unreadableAnswer?: true;
+  /** 理由の走査の結果。省くと、見つからない。 */
+  readonly scan?: "found" | "failed";
+  /** この Mac の名前。 */
+  readonly local?: LocalNames;
+  /** 受け入れ条件。省くと、要件がない。 */
+  readonly criteria?: readonly string[];
+  /** true なら、受け入れ条件を、人が承認していない。 */
+  readonly unapproved?: true;
+  /** PR 前のレビューの記録。 */
+  readonly reviews?: readonly PrePrReview[];
 };
 
 function setUp(options: Setup = {}) {
   const claimChecks = createFakeClaimChecks();
   const logged: string[] = [];
   const reads: string[] = [];
+  const prompts: string[] = [];
+  const schemas: string[] = [];
+  const purposes: LaunchPurpose[] = [];
+  const opened: {
+    readonly role: SecondarySessionRole;
+    readonly options: SecondarySessionOptions | undefined;
+  }[] = [];
+  const scans: LeakTextInput[] = [];
   const control = createRunControl();
   const base = fakeContext(NOW);
   const others: readonly Run[] = (options.others ?? []).map((other) => ({
@@ -92,6 +195,31 @@ function setUp(options: Setup = {}) {
       protectedPaths: [],
       workflowChanges: "hold",
     },
+    secondarySession: (role, sessionOptions) => {
+      opened.push({ role, options: sessionOptions });
+      return {
+        work: () => {
+          throw new Error("the claim check must not call work");
+        },
+        read: () => {
+          throw new Error("the claim check must not call read");
+        },
+        answerKeepingCache: () => {
+          throw new Error("the claim check must not call answerKeepingCache");
+        },
+        keepsCache: () => false,
+        answer: async (prompt, schema, purpose) => {
+          prompts.push(prompt);
+          schemas.push(schema);
+          purposes.push(purpose);
+          if (options.judgeThrows !== undefined) throw options.judgeThrows;
+          return {
+            ...COMPLETED,
+            structuredOutput: options.unreadableAnswer ? null : "answer",
+          };
+        },
+      };
+    },
     deps: {
       claimChecks: options.saveFails
         ? {
@@ -101,6 +229,29 @@ function setUp(options: Setup = {}) {
             },
           }
         : claimChecks,
+      claimJudge: {
+        jsonSchema: "judge-schema",
+        parse: (value) =>
+          value === "answer" ? (options.judged ?? []) : undefined,
+      },
+      local: options.local ?? { folders: [], userName: "" },
+      leaks: {
+        scan: async () => ({ kind: "clean" }),
+        scanText: async (input) => {
+          scans.push(input);
+          if (options.scan === "found") {
+            return {
+              kind: "found",
+              findings: [
+                { kind: "pr_text", rule: "x", field: "body", line: 1 },
+              ],
+            };
+          }
+          return options.scan === "failed"
+            ? { kind: "failed", detail: "gitleaks is gone" }
+            : { kind: "clean" };
+        },
+      },
       runs: {
         ...base.deps.runs,
         listByWorkItem: () => [
@@ -125,23 +276,58 @@ function setUp(options: Setup = {}) {
           return found;
         },
       },
+      prePrReviews: createFakePrePrReviews(options.reviews),
+      runRequirements: createFakeRunRequirements(
+        options.criteria === undefined
+          ? []
+          : [
+              {
+                runId: "run-1",
+                summary: "s",
+                outOfScope: [],
+                openQuestions: [],
+                costUsd: 0,
+                activeMs: 0,
+                createdAt: NOW,
+                acceptanceCriteria: [...options.criteria],
+                digest: "d",
+                approvedAt: options.unapproved ? null : NOW,
+                approvedDigest: options.unapproved ? null : "d",
+              },
+            ],
+      ),
       logError: (message) => {
         logged.push(message);
       },
     },
   });
-  return { context, claimChecks, logged, reads, control };
+  return {
+    context,
+    claimChecks,
+    logged,
+    reads,
+    prompts,
+    schemas,
+    purposes,
+    opened,
+    scans,
+    control,
+  };
 }
 
 function check(
   context: ReturnType<typeof setUp>["context"],
   body: string,
-  standIn = false,
+  options: {
+    readonly standIn?: boolean;
+    readonly files?: readonly ClaimFile[] | undefined;
+  } = {},
 ): Promise<ClaimCheck> {
   return checkBodyClaims(context, {
     body,
-    standIn,
-    verification: VERIFICATION,
+    standIn: options.standIn ?? false,
+    verified: VERIFIED,
+    files: options.files,
   });
 }
 
@@ -152,25 +338,43 @@ async function thrown(promise: Promise<unknown>): Promise<unknown> {
   );
 }
 
+// 規則が挙げる主張。
+function unbacked(quote: string) {
+  return { quote, verdict: "unsupported", source: "rule" } as const;
+}
+
 describe("checkBodyClaims", () => {
-  test("finds nothing to check when the body holds no command", async () => {
+  test("finds nothing to check when the body holds no command and the judge finds no claim", async () => {
     const { context } = setUp();
 
     expect(
       await check(context, "## 何を変えたか\n\n`bun dev` で試せます"),
-    ).toEqual({ outcome: "checked", examined: 0, claims: [] });
+    ).toEqual({ outcome: "complete", examined: 0, claims: [] });
   });
 
-  test("does not read a log when the body holds no command", async () => {
-    const { context, reads } = setUp();
-    await check(context, "なし");
+  test("checks nothing for an empty body", async () => {
+    const { context } = setUp();
 
-    expect(reads).toEqual([]);
+    expect(await check(context, "  \n")).toEqual({
+      outcome: "commands_only",
+      examined: 0,
+      claims: [],
+      reason: "empty_body",
+    });
+  });
+
+  test("launches no judge for an empty body", async () => {
+    const { context, opened, reads } = setUp();
+    await check(context, "");
+
+    expect([opened, reads]).toEqual([[], []]);
   });
 
   test("does not check a body that the factory put in place of the agent's", async () => {
     const { context, reads } = setUp();
-    const result = await check(context, `${SECTION}\`bun run e2e\``, true);
+    const result = await check(context, `${SECTION}\`bun run e2e\``, {
+      standIn: true,
+    });
 
     expect([result, reads]).toEqual([
       { outcome: "failed", examined: 1, reason: "stand_in" },
@@ -178,11 +382,18 @@ describe("checkBodyClaims", () => {
     ]);
   });
 
+  test("launches no judge for a body that the factory put in place of the agent's", async () => {
+    const { context, opened } = setUp();
+    await check(context, "本文", { standIn: true });
+
+    expect(opened).toEqual([]);
+  });
+
   test("backs a command that the agent ran in this run", async () => {
     const { context } = setUp({ logs: { "run-1": log("bun run e2e") } });
 
     expect(await check(context, `${SECTION}\`bun run e2e\``)).toEqual({
-      outcome: "checked",
+      outcome: "complete",
       examined: 1,
       claims: [],
     });
@@ -192,11 +403,9 @@ describe("checkBodyClaims", () => {
     const { context } = setUp({ logs: { "run-1": log("bun test") } });
 
     expect(await check(context, `${SECTION}\`bun run e2e\``)).toEqual({
-      outcome: "checked",
+      outcome: "complete",
       examined: 1,
-      claims: [
-        { quote: "bun run e2e", verdict: "unsupported", source: "rule" },
-      ],
+      claims: [unbacked("bun run e2e")],
     });
   });
 
@@ -273,11 +482,9 @@ describe("checkBodyClaims", () => {
 
     expect([result, reads]).toEqual([
       {
-        outcome: "checked",
+        outcome: "complete",
         examined: 1,
-        claims: [
-          { quote: "bun run e2e", verdict: "unsupported", source: "rule" },
-        ],
+        claims: [unbacked("bun run e2e")],
       },
       ["run-1"],
     ]);
@@ -298,14 +505,15 @@ describe("checkBodyClaims", () => {
     });
   });
 
-  test("says that the log is incomplete when the head of a log was not read", async () => {
+  test("says that the commands were not checked when the head of a log was not read", async () => {
     const { context } = setUp({
-      logs: { "run-1": { lines: [ran("bun run e2e")], headCut: true } },
+      logs: { "run-1": { lines: ran("bun run e2e"), headCut: true } },
     });
 
     expect(await check(context, `${SECTION}\`bun run e2e\``)).toEqual({
-      outcome: "failed",
+      outcome: "judge_only",
       examined: 1,
+      claims: [],
       reason: "log_incomplete",
     });
   });
@@ -321,12 +529,12 @@ describe("checkBodyClaims", () => {
     });
 
     expect(await check(context, `${SECTION}\`bun run e2e\``)).toMatchObject({
-      outcome: "failed",
+      outcome: "judge_only",
       reason: "log_incomplete",
     });
   });
 
-  test("says that the log is incomplete when a run that started the agent has an empty log", async () => {
+  test("says that the commands were not checked when a run that started the agent has an empty log", async () => {
     const { context } = setUp({
       continues: "run-0",
       logs: { "run-1": log("bun test") },
@@ -335,7 +543,7 @@ describe("checkBodyClaims", () => {
     });
 
     expect(await check(context, `${SECTION}\`bun run e2e\``)).toMatchObject({
-      outcome: "failed",
+      outcome: "judge_only",
       reason: "log_incomplete",
     });
   });
@@ -348,7 +556,7 @@ describe("checkBodyClaims", () => {
     });
 
     expect(await check(context, `${SECTION}\`bun run e2e\``)).toMatchObject({
-      outcome: "checked",
+      outcome: "complete",
     });
   });
 
@@ -364,13 +572,14 @@ describe("checkBodyClaims", () => {
     });
   });
 
-  describe("when something goes wrong", () => {
-    test("does not throw and says that the check failed when a log cannot be read", async () => {
+  describe("when something goes wrong with the commands", () => {
+    test("does not throw and says that the commands were not checked when a log cannot be read", async () => {
       const { context } = setUp({ logs: { "run-1": new Error("EIO") } });
 
       expect(await check(context, `${SECTION}\`bun run e2e\``)).toEqual({
-        outcome: "failed",
+        outcome: "judge_only",
         examined: 1,
+        claims: [],
         reason: "error",
       });
     });
@@ -382,7 +591,31 @@ describe("checkBodyClaims", () => {
       await check(context, `${SECTION}\`bun run e2e\``);
 
       expect(logged).toEqual([
-        "Failed to check the commands in the pull request body of run run-1:",
+        "Failed to read the work log of run run-1 to check the pull request body:",
+      ]);
+    });
+
+    test("says that the commands were not checked when the check of the commands itself fails", async () => {
+      const { context, logged } = setUp();
+      const broken = {
+        ...context,
+        config: {
+          get setup(): readonly string[] {
+            throw new Error("boom");
+          },
+          checks: [],
+          prTemplate: null,
+          protectedPaths: [],
+          workflowChanges: "hold" as const,
+        },
+      };
+
+      expect([
+        await check(broken, `${SECTION}\`bun run e2e\``),
+        logged,
+      ]).toEqual([
+        { outcome: "judge_only", examined: 1, claims: [], reason: "error" },
+        ["Failed to check the commands in the pull request body of run run-1:"],
       ]);
     });
 
@@ -401,8 +634,10 @@ describe("checkBodyClaims", () => {
         },
       };
 
-      expect(await check(broken, `${SECTION}\`bun run e2e\``)).toMatchObject({
-        reason: "error",
+      expect(await check(broken, `${SECTION}\`bun run e2e\``)).toEqual({
+        outcome: "failed",
+        examined: 1,
+        reason: "agent_error",
       });
     });
 
@@ -478,11 +713,11 @@ describe("checkBodyClaims", () => {
 
     const result = await check(context, `${SECTION}${lines.join("\n")}`);
 
-    expect(result.outcome === "checked" ? result.claims.length : -1).toBe(50);
+    expect(result.outcome === "complete" ? result.claims.length : -1).toBe(50);
   });
 
   describe("the work on the logs", () => {
-    test("says that the log is incomplete when the commands of the logs are more than the limit", async () => {
+    test("says that the commands were not checked when the commands of the logs are more than the limit", async () => {
       const big = Array.from(
         { length: 150 },
         (_, n) => `bun x ${"a".repeat(9_000)}${n}`,
@@ -490,7 +725,7 @@ describe("checkBodyClaims", () => {
       const { context } = setUp({ logs: { "run-1": log(...big) } });
 
       expect(await check(context, `${SECTION}\`bun run e2e\``)).toMatchObject({
-        outcome: "failed",
+        outcome: "judge_only",
         reason: "log_incomplete",
       });
     });
@@ -503,7 +738,7 @@ describe("checkBodyClaims", () => {
       const { context } = setUp({ logs: { "run-1": log(...same) } });
 
       expect(await check(context, `${SECTION}\`bun run e2e\``)).toMatchObject({
-        outcome: "checked",
+        outcome: "complete",
       });
     });
 
@@ -516,25 +751,556 @@ describe("checkBodyClaims", () => {
       });
 
       expect(await check(context, `${SECTION}\`bun test\``)).toMatchObject({
-        outcome: "checked",
+        outcome: "complete",
         claims: [],
       });
     });
 
-    test("reads the logs one run at a time", async () => {
+    test("reads the logs one run at a time, the earliest first", async () => {
       const { context, reads } = setUp({
         continues: "run-0",
         others: [{ id: "run-0" }, { id: "run-2", originRunId: "run-0" }],
       });
       await check(context, `${SECTION}\`bun run e2e\``);
 
-      expect(reads).toEqual(["run-1", "run-0", "run-2"]);
+      expect(reads).toEqual(["run-2", "run-0", "run-1"]);
+    });
+
+    test("reads the logs when the body holds no command, for the judge", async () => {
+      const { context, reads } = setUp();
+      await check(context, "何も書いていない本文");
+
+      expect(reads).toEqual(["run-1"]);
+    });
+  });
+
+  describe("the judge", () => {
+    const BODY = `${SECTION}全部のテストが通った。\n\n\`bun run e2e\` も流した。`;
+
+    test("opens one session of the claim check role", async () => {
+      const { context, opened } = setUp();
+      await check(context, BODY);
+
+      expect(opened.map((one) => one.role)).toEqual(["claim_check"]);
+    });
+
+    test("caps the role at 0.5 dollars and 3 minutes in total, without a reserve", async () => {
+      const { context, opened } = setUp();
+      await check(context, BODY);
+
+      expect(opened[0]?.options?.cap).toEqual({
+        budgetUsd: 0.5,
+        timeMs: 180_000,
+      });
+    });
+
+    test("starts a new session each time", async () => {
+      const { context, opened } = setUp();
+      await check(context, BODY);
+
+      expect(opened[0]?.options?.fresh).toBe(true);
+    });
+
+    test("asks once, as a review, in the shape of the answer", async () => {
+      const { context, schemas, purposes } = setUp();
+      await check(context, BODY);
+
+      expect([schemas, purposes]).toEqual([["judge-schema"], ["review"]]);
+    });
+
+    test("gives the body to the judge", async () => {
+      const { context, prompts } = setUp();
+      await check(context, BODY);
+
+      expect(prompts[0]).toContain("全部のテストが通った。");
+    });
+
+    test("gives the checks and the number of the fixes to the judge", async () => {
+      const { context, prompts } = setUp();
+      await check(context, BODY);
+
+      expect(prompts[0]).toContain("lint: bunx oxlint --deny-warnings");
+    });
+
+    test("gives the changed files to the judge", async () => {
+      const { context, prompts } = setUp();
+      await check(context, BODY, {
+        files: [{ status: "M", path: "src/a.ts", added: 3, deleted: 1 }],
+      });
+
+      expect(prompts[0]).toContain("M src/a.ts +3 -1");
+    });
+
+    test("tells the judge that the diff is not given", async () => {
+      const { context, prompts } = setUp();
+      await check(context, BODY, { files: undefined });
+
+      expect(prompts[0]).toContain("差分は渡していません");
+    });
+
+    test("gives the acceptance criteria that a person approved", async () => {
+      const { context, prompts } = setUp({ criteria: ["検索ができる"] });
+      await check(context, BODY);
+
+      expect(prompts[0]).toContain("検索ができる");
+    });
+
+    test("does not give the criteria that nobody approved", async () => {
+      const { context, prompts } = setUp({
+        criteria: ["検索ができる"],
+        unapproved: true,
+      });
+      await check(context, BODY);
+
+      expect(prompts[0]).not.toContain("検索ができる");
+    });
+
+    test("gives the summary and the must titles of the review before the pull request", async () => {
+      const { context, prompts } = setUp({
+        reviews: [
+          reviewed({
+            report: {
+              ...REPORT,
+              summary: "概要の文",
+              findings: [
+                {
+                  path: null,
+                  line: null,
+                  label: "must",
+                  title: "題の文",
+                  body: "x",
+                },
+                {
+                  path: null,
+                  line: null,
+                  label: "nits",
+                  title: "細かい題",
+                  body: "x",
+                },
+              ],
+            },
+          }),
+        ],
+      });
+      await check(context, BODY);
+
+      expect(
+        ["概要の文", "題の文", "細かい題"].map((text) =>
+          prompts[0]?.includes(text),
+        ),
+      ).toEqual([true, true, false]);
+    });
+
+    test("marks a review of another commit", async () => {
+      const { context, prompts } = setUp({
+        reviews: [reviewed({ headSha: "b".repeat(40) })],
+      });
+      await check(context, BODY);
+
+      expect(prompts[0]).toContain("いまの変更より前のコミットのもの");
+    });
+
+    test("does not mark a review of this commit", async () => {
+      const { context, prompts } = setUp({ reviews: [reviewed()] });
+      await check(context, BODY);
+
+      expect(prompts[0]).not.toContain("いまの変更より前のコミットのもの");
+    });
+
+    test("takes the newest review", async () => {
+      const { context, prompts } = setUp({
+        reviews: [
+          reviewed({
+            report: { ...REPORT, summary: "新しい概要" },
+            createdAt: new Date(NOW.getTime() + 1_000),
+          }),
+          reviewed({
+            headSha: "c".repeat(40),
+            report: { ...REPORT, summary: "古い概要" },
+          }),
+        ],
+      });
+      await check(context, BODY);
+
+      expect(prompts[0]).toContain("新しい概要");
+    });
+
+    test("does not take a review that did not finish", async () => {
+      const { context, prompts } = setUp({
+        reviews: [
+          {
+            ...reviewed(),
+            outcome: "failed",
+            reason: "no_report",
+            report: null,
+          },
+        ],
+      });
+      await check(context, BODY);
+
+      expect(prompts[0]).toContain("PR 前のレビュー: 結果は渡していません");
+    });
+
+    test("gives the commands of the logs, the newest first, with the last result", async () => {
+      const { context, prompts } = setUp({
+        logs: {
+          "run-1": {
+            lines: [...ran("bun test", true), ...ran("bun lint", false)],
+            headCut: false,
+          },
+        },
+      });
+      await check(context, BODY);
+
+      expect(prompts[0]).toContain(
+        "[成功] 1回 今回 bun lint\n[失敗] 1回 今回 bun test",
+      );
+    });
+
+    test("counts a command that ran many times, and keeps its last result", async () => {
+      const { context, prompts } = setUp({
+        logs: {
+          "run-1": {
+            lines: [...ran("bun test", true), ...ran("bun test", false)],
+            headCut: false,
+          },
+        },
+      });
+      await check(context, BODY);
+
+      expect(prompts[0]).toContain("[成功] 2回 今回 bun test");
+    });
+
+    test("marks a command that only an earlier run ran", async () => {
+      const { context, prompts } = setUp({
+        continues: "run-0",
+        logs: { "run-0": { lines: ran("bun e2e", false), headCut: false } },
+        others: [{ id: "run-0" }],
+      });
+      await check(context, BODY);
+
+      expect(prompts[0]).toContain("[成功] 1回 前の実行 bun e2e");
+    });
+
+    test("writes the places of this Mac in the commands as the short names", async () => {
+      const { context, prompts } = setUp({
+        local: {
+          folders: [{ path: "/Users/someone", placeholder: "~" }],
+          userName: "someone",
+        },
+        logs: { "run-1": log("cat /Users/someone/x.txt") },
+      });
+      await check(context, BODY);
+
+      expect(prompts[0]).toContain("cat ~/x.txt");
+    });
+
+    test("tells the judge that the list of the commands is not given when the log is incomplete", async () => {
+      const { context, prompts } = setUp({
+        logs: { "run-1": { lines: [], headCut: true } },
+      });
+      await check(context, BODY);
+
+      expect(prompts[0]).toContain("作業ログが不完全なので、一覧を渡せません");
+    });
+
+    test("keeps a claim whose quote is in the body", async () => {
+      const { context } = setUp({
+        logs: { "run-1": log("bun run e2e") },
+        judged: [
+          {
+            quote: "全部のテストが通った",
+            verdict: "contradicted",
+            reason: "最後の結果は失敗",
+          },
+        ],
+      });
+
+      expect(await check(context, BODY)).toEqual({
+        outcome: "complete",
+        examined: 1,
+        claims: [
+          {
+            quote: "全部のテストが通った",
+            verdict: "contradicted",
+            source: "judge",
+            reason: "最後の結果は失敗",
+          },
+        ],
+      });
+    });
+
+    test("drops a claim whose quote is not in the body", async () => {
+      const { context } = setUp({
+        logs: { "run-1": log("bun run e2e") },
+        judged: [
+          { quote: "本文にない文", verdict: "contradicted", reason: "x" },
+        ],
+      });
+
+      expect(await check(context, BODY)).toMatchObject({ claims: [] });
+    });
+
+    test("merges a claim of the judge with the claim of the rule when the quotes overlap", async () => {
+      const { context } = setUp({
+        judged: [
+          {
+            quote: "`bun run e2e` も流した",
+            verdict: "unsupported",
+            reason: "記録にない",
+          },
+        ],
+      });
+
+      expect(await check(context, BODY)).toMatchObject({
+        claims: [unbacked("bun run e2e")],
+      });
+    });
+
+    test("keeps the claim of the judge that the record contradicts, in place of the claim of the rule", async () => {
+      const { context } = setUp({
+        judged: [
+          {
+            quote: "`bun run e2e` も流した",
+            verdict: "contradicted",
+            reason: "失敗した",
+          },
+        ],
+      });
+
+      expect(await check(context, BODY)).toMatchObject({
+        claims: [{ source: "judge", quote: "`bun run e2e` も流した" }],
+      });
+    });
+
+    test("drops the claim whose reason holds a name of this Mac", async () => {
+      const { context } = setUp({
+        logs: { "run-1": log("bun run e2e") },
+        local: {
+          folders: [{ path: "/Users/someone", placeholder: "~" }],
+          userName: "someone",
+        },
+        judged: [
+          {
+            quote: "全部のテストが通った",
+            verdict: "contradicted",
+            reason: "/Users/someone/work の結果は失敗",
+          },
+        ],
+      });
+
+      expect(await check(context, BODY)).toMatchObject({ claims: [] });
+    });
+
+    test("scans the reasons before it keeps them", async () => {
+      const { context, scans } = setUp({
+        judged: [
+          {
+            quote: "全部のテストが通った",
+            verdict: "contradicted",
+            reason: "A",
+          },
+          {
+            quote: "`bun run e2e` も流した",
+            verdict: "unsupported",
+            reason: "B",
+          },
+        ],
+      });
+      await check(context, BODY);
+
+      expect(scans.map((scan) => [scan.title, scan.body])).toEqual([
+        ["", "A\nB"],
+      ]);
+    });
+
+    test("does not scan when the judge raised no claim", async () => {
+      const { context, scans } = setUp();
+      await check(context, BODY);
+
+      expect(scans).toEqual([]);
+    });
+
+    test.each(["found", "failed"] as const)(
+      "drops all the claims of the judge when the scan says %s",
+      async (scan) => {
+        const { context } = setUp({
+          scan,
+          judged: [
+            {
+              quote: "全部のテストが通った",
+              verdict: "contradicted",
+              reason: "A",
+            },
+          ],
+        });
+
+        expect(await check(context, BODY)).toMatchObject({
+          outcome: "commands_only",
+          reason: "leak",
+          claims: [unbacked("bun run e2e")],
+        });
+      },
+    );
+
+    test("writes only the reason to the log when the scan finds something", async () => {
+      const { context, logged } = setUp({
+        scan: "found",
+        judged: [
+          {
+            quote: "全部のテストが通った",
+            verdict: "contradicted",
+            reason: "A",
+          },
+        ],
+      });
+      await check(context, BODY);
+
+      expect(logged).toEqual([]);
+    });
+
+    test("lets the stop signal through, while the reasons are scanned", async () => {
+      const { context, control } = setUp({
+        judged: [
+          {
+            quote: "全部のテストが通った",
+            verdict: "contradicted",
+            reason: "A",
+          },
+        ],
+      });
+      const stopping = {
+        ...context,
+        deps: {
+          ...context.deps,
+          leaks: {
+            ...context.deps.leaks,
+            scanText: async () => {
+              control.stopAll();
+              return { kind: "clean" as const };
+            },
+          },
+        },
+      };
+
+      expect(await thrown(check(stopping, BODY))).toBeInstanceOf(RunStopped);
+    });
+
+    test.each([
+      [
+        "the cap of the money",
+        new SessionCapReached("claim_check", "budget", "cap"),
+        "budget_cap",
+      ],
+      [
+        "the cap of the time",
+        new SessionCapReached("claim_check", "time", "cap"),
+        "time_cap",
+      ],
+      [
+        "the limit of the money of the run",
+        new RunFailure("budget_exceeded", "x"),
+        "run_limit",
+      ],
+      [
+        "the limit of the time of the run",
+        new RunFailure("time_exceeded", "x"),
+        "run_limit",
+      ],
+      ["the usage limit", new UsageLimitReached(null), "usage_limited"],
+      [
+        "a failure of the agent",
+        new RunFailure("agent_error", "x"),
+        "agent_error",
+      ],
+      ["an unexpected failure", new Error("boom"), "agent_error"],
+    ] as const)(
+      "keeps the result of the commands and says why the judge was not made (%s)",
+      async (_case, error, reason) => {
+        const { context } = setUp({ judgeThrows: error });
+
+        expect(await check(context, BODY)).toEqual({
+          outcome: "commands_only",
+          examined: 1,
+          claims: [unbacked("bun run e2e")],
+          reason,
+        });
+      },
+    );
+
+    test("says that no answer was read when the answer is not in the shape", async () => {
+      const { context } = setUp({ unreadableAnswer: true });
+
+      expect(await check(context, BODY)).toMatchObject({
+        outcome: "commands_only",
+        reason: "no_answer",
+      });
+    });
+
+    test("does not ask again when the answer is not in the shape", async () => {
+      const { context, prompts } = setUp({ unreadableAnswer: true });
+      await check(context, BODY);
+
+      expect(prompts).toHaveLength(1);
+    });
+
+    test("fails the check when neither the commands nor the judge could be done", async () => {
+      const { context } = setUp({
+        logs: { "run-1": new Error("EIO") },
+        judgeThrows: new SessionCapReached("claim_check", "time", "cap"),
+      });
+
+      expect(await check(context, BODY)).toEqual({
+        outcome: "failed",
+        examined: 1,
+        reason: "time_cap",
+      });
+    });
+
+    test("writes the reason, and not the message, to the log", async () => {
+      const { context, logged } = setUp({
+        judgeThrows: new RunFailure("agent_error", "secret text of the agent"),
+      });
+      await check(context, BODY);
+
+      expect(logged).toEqual([
+        "The check of the claims in the pull request body of run run-1 did not finish:",
+      ]);
+    });
+
+    test("lets a mismatch of the extension through, as the other launches do", async () => {
+      const { context } = setUp({
+        judgeThrows: new RunFailure("extension_mismatch", "ext changed"),
+      });
+
+      expect(await thrown(check(context, BODY))).toBeInstanceOf(RunFailure);
+    });
+
+    test("lets the stop signal through from the session", async () => {
+      const { context } = setUp({ judgeThrows: new RunStopped() });
+
+      expect(await thrown(check(context, BODY))).toBeInstanceOf(RunStopped);
+    });
+
+    test("does not save a result that it made", async () => {
+      const { context, claimChecks } = setUp({
+        judged: [
+          {
+            quote: "全部のテストが通った",
+            verdict: "contradicted",
+            reason: "A",
+          },
+        ],
+      });
+      await check(context, BODY);
+
+      expect(claimChecks.rows().size).toBe(0);
     });
   });
 });
 
 describe("saveClaimCheck", () => {
-  const CHECK: ClaimCheck = { outcome: "checked", examined: 0, claims: [] };
+  const CHECK: ClaimCheck = { outcome: "complete", examined: 0, claims: [] };
 
   test("saves the result with the run", () => {
     const { context, claimChecks } = setUp();
@@ -568,7 +1334,7 @@ describe("saveClaimCheck", () => {
 });
 
 describe("savedClaimCheck", () => {
-  const SAVED: ClaimCheck = { outcome: "checked", examined: 1, claims: [] };
+  const SAVED: ClaimCheck = { outcome: "complete", examined: 1, claims: [] };
 
   test("returns the result that this run saved", () => {
     const { context, claimChecks } = setUp();
@@ -608,7 +1374,7 @@ describe("forgetClaimCheck", () => {
     const { context, claimChecks } = setUp();
     claimChecks.save(
       "run-1",
-      { outcome: "checked", examined: 0, claims: [] },
+      { outcome: "complete", examined: 0, claims: [] },
       NOW,
     );
     forgetClaimCheck(context);
@@ -620,7 +1386,7 @@ describe("forgetClaimCheck", () => {
     const { context, claimChecks } = setUp();
     claimChecks.save(
       "run-0",
-      { outcome: "checked", examined: 0, claims: [] },
+      { outcome: "complete", examined: 0, claims: [] },
       NOW,
     );
     forgetClaimCheck(context);
@@ -649,7 +1415,7 @@ describe("forgetClaimCheck", () => {
 });
 
 describe("carriedClaimCheck", () => {
-  const EARLIER: ClaimCheck = { outcome: "checked", examined: 2, claims: [] };
+  const EARLIER: ClaimCheck = { outcome: "complete", examined: 2, claims: [] };
   const NEWER: ClaimCheck = {
     outcome: "failed",
     examined: 3,

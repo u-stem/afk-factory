@@ -13,6 +13,7 @@
  * ただし、依頼の中身が、質問(末尾が「?」)か、書き直しの頼み(「書き直」を含む)だけのときは、コミットしない(`replyKindOf`)。
  * `--json-schema` が修正依頼の答えの形なら、中身ごとに答える。質問には「回答」、書き直しの頼みには「見送り」、ほかには「修正」を返す。
  * 登録の前の確かめの形(`missing` を持つ形)なら、説明を読んで答える(`readinessOutput`)。説明が空なら足りない点を2つ、ほかは足りないものなしを返す。
+ * PR の本文の主張の判定の形(`claims` を持つ形)なら、主張を1つも挙げない。題が `CLAIM_CONTRADICTED.title` の項目の本文だけは、足された文を引いて1件挙げる(`claimJudgeOutput`)。
  * PR の本文だけを頼む形(`prBody` を持ち、`replies` を持たない形)なら、本文を返す。
  * PR を作る前に変更を読む頼み(`preReviewPrompt`)は、レビューと同じく、コミットしない。
  * PR の文の形(`title` と `body` を持ち、`reviewPoints` を持たない形)なら、PR の題と本文を返す。
@@ -34,6 +35,7 @@ import {
   PR_TEXT_TITLE_MARKER,
 } from "@/server/domain/pr-text-answer";
 
+import { CLAIM_CONTRADICTED } from "./claim-fixtures";
 import {
   reviewItemTitleOf,
   reviewOutputFor,
@@ -631,7 +633,12 @@ export function prText(title: string | null): { title: string; body: string } {
       "## 見てほしい点",
       "なし",
       "## 確認したこと",
-      "- 偽の claude が書いた本文です",
+      [
+        "- 偽の claude が書いた本文です",
+        ...(name === CLAIM_CONTRADICTED.title
+          ? [`- ${CLAIM_CONTRADICTED.statement}`]
+          : []),
+      ].join("\n"),
     ].join("\n\n"),
   };
 }
@@ -716,6 +723,36 @@ export function readinessOutput(prompt: string): unknown {
       description?.trim() === ""
         ? READINESS_MISSING_TEXTS.map((text) => ({ text }))
         : [],
+  };
+}
+
+/**
+ * 渡された形が、PR の本文の主張の判定のものかを答える。`claims` を持てばそうとみなす。
+ *
+ * @param jsonSchema `--json-schema` の値。
+ */
+export function isClaimJudgeSchema(jsonSchema: string): boolean {
+  return hasProperty(jsonSchema, "claims");
+}
+
+/**
+ * PR の本文の主張の判定の答えを作る。形は `infrastructure/agent/claim-judge.ts` の JSON Schema に合わせる。
+ *
+ * 頼みの文に、見本の主張の文(`CLAIM_CONTRADICTED.statement`)があれば、その文を引いて、記録と合わないと答える。ほかは、主張を1つも挙げない。
+ *
+ * @param prompt 頼みの文。本文を読む。
+ */
+export function claimJudgeOutput(prompt: string): unknown {
+  return {
+    claims: prompt.includes(CLAIM_CONTRADICTED.statement)
+      ? [
+          {
+            quote: CLAIM_CONTRADICTED.statement,
+            verdict: "contradicted",
+            reason: CLAIM_CONTRADICTED.reason,
+          },
+        ]
+      : [],
   };
 }
 
@@ -1028,6 +1065,9 @@ function structuredAnswer(
   }
   if (isReadinessSchema(schema)) {
     return { value: readinessOutput(call.prompt), viaTool: false };
+  }
+  if (isClaimJudgeSchema(schema)) {
+    return { value: claimJudgeOutput(call.prompt), viaTool: false };
   }
   if (isPrTextSchema(schema)) {
     return { value: prText(session.title), viaTool: true };

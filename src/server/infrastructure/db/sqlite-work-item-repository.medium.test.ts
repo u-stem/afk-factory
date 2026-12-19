@@ -1311,7 +1311,7 @@ describe("number", () => {
       });
       createSqlitePrClaimCheckRepository(db).save(
         `run-of-${id}`,
-        { outcome: "checked", examined: 0, claims: [] },
+        { outcome: "complete", examined: 0, claims: [] },
         CREATED_AT,
       );
     }
