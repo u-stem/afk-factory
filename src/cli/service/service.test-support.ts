@@ -40,7 +40,7 @@ export const TOOLS_DIR = "/Users/example/bin";
 export const ICON = `${ROOT}/src/client/pwa/icon-512.png`;
 
 /** 偽のアイコンの画像の中身。 */
-export const ICON_BYTES = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x00, 0x01]);
+const ICON_BYTES = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x00, 0x01]);
 const UID = 501;
 
 /** 偽の launchd の、サービス1つの状態。 */

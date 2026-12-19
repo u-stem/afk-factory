@@ -26,11 +26,9 @@ const APP_FILE = "AFK Factory.app";
 /** 通知の題。アプリの名前でもある。 */
 export const NOTICE_TITLE = "AFK Factory";
 
-/**
- * `--request-permission` で起こしたアプリが、許可を求める画面を出したまま動き続ける長さ(秒)。
- * macOS は、許可を求める画面を約30秒で消す。それより長く動かして、消えるまで待つ。
- */
-export const PERMISSION_WAIT_SECONDS = 35;
+// `--request-permission` で起こしたアプリが、許可を求める画面を出したまま動き続ける長さ(秒)。
+// macOS は、許可を求める画面を約30秒で消す。それより長く動かして、消えるまで待つ。
+const PERMISSION_WAIT_SECONDS = 35;
 
 // アプリのスクリプト。引数なしは、何もしない。`--request-permission` は、許可を求めて、画面が消えるまで動く。
 // 題と本文を渡すと、通知を1つ出す。JXA は、返事のブロックが別のスレッドで動いて落ちるので、使わない。
