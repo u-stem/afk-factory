@@ -88,6 +88,7 @@ import { createStartBlocks } from "@/server/application/start-blocks";
 import { createStartState } from "@/server/application/start-state";
 import { createUncancelWorkItem } from "@/server/application/uncancel-work-item";
 import { createUpdateFactorySettings } from "@/server/application/update-factory-settings";
+import { createUpdateRun } from "@/server/application/update-run";
 import { createUpdateWorkItem } from "@/server/application/update-work-item";
 import { createWithdrawChangeRequest } from "@/server/application/withdraw-change-request";
 import type { GithubRepository } from "@/server/domain/repository-access";
@@ -348,6 +349,18 @@ beforeEach(() => {
     configs: { last: () => undefined },
   });
   const factoryHold = createFactoryHold({ clock: systemClock });
+  // 更新を始める口を持たないサーバーと同じ。予約は断る。
+  const updateRun = createUpdateRun({
+    updates: { status: () => ({ kind: "not-service" }), recheck: () => {} },
+    records: { read: async () => undefined },
+    starter: undefined,
+    hold: factoryHold,
+    busy: () => false,
+    clock: systemClock,
+    server: { commit: null, startedAtMs: 0 },
+    onMayStart: () => {},
+    isStopped: () => false,
+  });
   api = createApi({
     checkWorkItemReadiness: createReadinessForTest({
       products: productRepository,
@@ -552,7 +565,7 @@ beforeEach(() => {
     }),
     getFactory: createGetFactory({
       version: { commit: null, tag: null },
-      updates: { status: () => ({ kind: "not-service" }) },
+      updates: { view: async () => ({ kind: "not-service" }) },
       findingFixes,
       cleanReviews: { awaitsPost: () => false },
       extensionChecks: { last: () => undefined, requestedAt: () => undefined },
@@ -630,6 +643,8 @@ beforeEach(() => {
       hold: factoryHold,
       onMayStart: () => {},
     }),
+    reserveUpdate: updateRun.reserve,
+    cancelUpdate: updateRun.cancel,
     listRuns: createListRuns({
       findingFixes,
       runs: runRepository,

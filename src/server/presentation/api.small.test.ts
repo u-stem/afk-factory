@@ -462,6 +462,11 @@ function fakeUseCases(overrides: Partial<ApiUseCases> = {}): ApiUseCases {
     }),
     setFactoryHold: () => Date.parse("2026-12-18T09:01:30.000Z"),
     clearFactoryHold: () => {},
+    reserveUpdate: async () => ({
+      ok: true,
+      view: { kind: "waiting", tag: "v0.22.0" },
+    }),
+    cancelUpdate: () => ({ ok: true }),
     listRuns: () => [],
     retryWorkItem: async () => ({ ok: true }),
     confirmWorkItem: () => ({ ok: true }),
@@ -9391,6 +9396,130 @@ describe("DELETE /api/factory/hold", () => {
     await statusOf(useCases, "/api/factory/hold", remove());
 
     expect(await statusOf(useCases, "/api/factory/hold", remove())).toBe(204);
+  });
+});
+
+describe("POST /api/factory/update", () => {
+  test("returns 200 with the state of the reserved update", async () => {
+    const result = await send(
+      fakeUseCases(),
+      "/api/factory/update",
+      post("{}"),
+    );
+
+    expect(result).toEqual({
+      status: 200,
+      body: { kind: "waiting", tag: "v0.22.0" },
+    });
+  });
+
+  test("returns 409 with the reason when the update cannot be reserved", async () => {
+    const useCases = fakeUseCases({
+      reserveUpdate: async () => ({ ok: false, reason: "not_updatable" }),
+    });
+
+    const result = await send(useCases, "/api/factory/update", post("{}"));
+
+    expect(result).toEqual({
+      status: 409,
+      body: { error: "Conflict", reason: "not_updatable" },
+    });
+  });
+
+  test("passes nothing to the use case, not a version, a path or a hurry", async () => {
+    const calls: unknown[][] = [];
+    const useCases = fakeUseCases({
+      reserveUpdate: async (...args) => {
+        calls.push(args);
+        return { ok: true, view: { kind: "waiting", tag: "v0.22.0" } };
+      },
+    });
+
+    await statusOf(
+      useCases,
+      "/api/factory/update",
+      post('{"tag":"v0.1.0","path":"/tmp/x","now":true}'),
+    );
+
+    expect(calls).toEqual([[]]);
+  });
+
+  test("returns 400 for a body that is not JSON", async () => {
+    const status = await statusOf(
+      fakeUseCases(),
+      "/api/factory/update",
+      post("not json"),
+    );
+
+    expect(status).toBe(400);
+  });
+
+  test("returns 415 for a body that is not sent as JSON", async () => {
+    const status = await statusOf(fakeUseCases(), "/api/factory/update", {
+      method: "POST",
+      headers: { "Content-Type": "text/plain" },
+      body: "{}",
+    });
+
+    expect(status).toBe(415);
+  });
+
+  test("returns 403 for a request from another site", async () => {
+    const status = await statusOf(fakeUseCases(), "/api/factory/update", {
+      ...post("{}"),
+      headers: {
+        "Content-Type": "application/json",
+        Origin: "http://evil.example",
+      },
+    });
+
+    expect(status).toBe(403);
+  });
+
+  test("returns 403 for a host that is not this machine", async () => {
+    const response = await createApi(fakeUseCases()).request(
+      "/api/factory/update",
+      {
+        ...post("{}"),
+        headers: {
+          "Content-Type": "application/json",
+          Host: "factory.example",
+        },
+      },
+    );
+
+    expect(response.status).toBe(403);
+  });
+});
+
+describe("DELETE /api/factory/update", () => {
+  test("returns 204 when the reservation was cancelled", async () => {
+    expect(
+      await statusOf(fakeUseCases(), "/api/factory/update", remove()),
+    ).toBe(204);
+  });
+
+  test("returns 409 with the reason when the update has started", async () => {
+    const useCases = fakeUseCases({
+      cancelUpdate: () => ({ ok: false, reason: "update_started" }),
+    });
+
+    const result = await send(useCases, "/api/factory/update", remove());
+
+    expect(result).toEqual({
+      status: 409,
+      body: { error: "Conflict", reason: "update_started" },
+    });
+  });
+
+  test("returns 403 for a request from another site", async () => {
+    const status = await statusOf(
+      fakeUseCases(),
+      "/api/factory/update",
+      remove({ Origin: "http://evil.example" }),
+    );
+
+    expect(status).toBe(403);
   });
 });
 

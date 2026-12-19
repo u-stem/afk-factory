@@ -2,9 +2,13 @@ import { Hono } from "hono";
 
 import type { ApiUseCases } from "@/server/presentation/api-use-cases";
 import { jstPeriod } from "@/server/presentation/jst-date";
-import type { ApiFieldError } from "@/server/presentation/responses/errors";
+import {
+  type ApiFieldError,
+  conflict,
+} from "@/server/presentation/responses/errors";
 import { toFactoryResponse } from "@/server/presentation/responses/factory";
 import { jsonBody, queryParams } from "@/server/presentation/routes/validators";
+import { emptyBody } from "@/server/presentation/schemas/common";
 import {
   factoryHoldBody,
   factorySettingsBody,
@@ -18,6 +22,14 @@ import { toSettingChangesResponse } from "@/server/presentation/setting-changes-
  * 止め(`/factory/hold`)は、新しい作業の開始を、期限つきで止める。期限は必ず持ち、置き直すと延びる。進行中の実行は止めない。
  * 止める操作は、期限だけを返す。止めている印は、ファクトリーの状態(`GET /factory`)の `hold` にもある。
  * 止めるのをやめる操作は、止めていなくても 204 を返す。
+ *
+ * 更新(`/factory/update`)は、画面だけの操作である。
+ * 予約(`POST`)は、新しい作業の開始を止め、動いている作業が終わるのを待ってから、更新を始める。
+ * 受けるのは、新しい版があり妨げがないときと、前の更新が失敗して、もう一度始められるときだけで、ほかは 409 を返す。
+ * 版も、パスも、急ぐ指定も、受けない。入れる版は、始めた時点の最新のリリースである。
+ * 予約していて、まだ更新を始めていなければ、取り消せる(`DELETE`)。始めた後は 409 を返す。
+ * 取り消しは、予約がなくても 204 を返す。
+ * 進み具合は、ファクトリーの状態(`GET /factory`)の `update` にある。
  *
  * @param useCases 各ルートが呼ぶユースケース。
  * @returns `/api` を除いた全体のパスでルートを持つ Hono のアプリ。`createApi` が束ねる。
@@ -46,6 +58,16 @@ export function factoryRoutes(useCases: ApiUseCases) {
     })
     .delete("/factory/hold", (c) => {
       useCases.clearFactoryHold();
+      return c.body(null, 204);
+    })
+    .post("/factory/update", jsonBody(emptyBody), async (c) => {
+      const result = await useCases.reserveUpdate();
+      if (!result.ok) return c.json(conflict(result.reason), 409);
+      return c.json(result.view, 200);
+    })
+    .delete("/factory/update", (c) => {
+      const result = useCases.cancelUpdate();
+      if (!result.ok) return c.json(conflict(result.reason), 409);
       return c.body(null, 204);
     })
     .patch("/factory/settings", jsonBody(factorySettingsBody), (c) => {

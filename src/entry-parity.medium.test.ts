@@ -64,6 +64,8 @@ const REASONS = {
     "Only afkctl update calls it, to hold new work while it waits for the server to be idle. It talks to the port of the service directly through the host of the service commands, not through AfkApi, so no AfkApi method calls it.",
   update_hold_mcp:
     "It is an operation for the update of the server, not a state that an agent is asked to use. It belongs to the same family as afkctl service, which no MCP entry operates. The MCP entry offers an agent only what it is meant to use, and keeping it out is not a guard (an agent with a shell on the same Mac can call the loopback API).",
+  update_from_screen:
+    "Starting the update of the server stops the service, swaps the checkout of the factory and starts it again, on the Mac of the user. It is the user's own decision on the screen, the same as the local commands afkctl service and afkctl update, which no MCP entry operates. The CLI has its own commands for it, and the screen is the only entry that asks the server to do it after the running work ended. Keeping it out of the entries is not a guard (an agent with a shell on the same Mac can call the loopback API); the guard is the check of the request (the host, the origin and the content type) that every operation has.",
   settings_history:
     "The history of the settings holds the values of settings that no MCP entry shows or changes, such as the posting of reviews, the draft mode, the fix of findings, the review before a pull request, the audit of merged pull requests, the model and effort of the agent, and the limits of money and time. An MCP entry that returned it would show those settings.",
 } as const;
@@ -219,6 +221,9 @@ const OPERATIONS: Readonly<Record<string, Row>> = {
   // 進行中の実行は止めない。期限が来れば、自分で解ける。
   "PUT /factory/hold": { cli: "update_hold_cli", mcp: "update_hold_mcp" },
   "DELETE /factory/hold": { cli: "update_hold_cli", mcp: "update_hold_mcp" },
+  // 画面の「更新する」。予約と取り消し。端末では `afkctl update` が同じ更新を行う。どちらの入口にも出さない。
+  "POST /factory/update": screenOnly("update_from_screen"),
+  "DELETE /factory/update": screenOnly("update_from_screen"),
 };
 
 // 本番のコードは動かさない。ルートの一覧を読むためだけに、アプリを作る。
@@ -264,6 +269,8 @@ const API_USE_CASES: ApiUseCases = {
   updateFactorySettings: unused,
   setFactoryHold: unused,
   clearFactoryHold: unused,
+  reserveUpdate: unused,
+  cancelUpdate: unused,
   listRuns: unused,
   retryWorkItem: unused,
   closeAndRetryWorkItem: unused,

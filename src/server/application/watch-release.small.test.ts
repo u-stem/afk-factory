@@ -248,4 +248,13 @@ describe("when the release watch checks again", () => {
 
     expect(timed.checks()).toBe(4);
   });
+
+  test("checks at the next call after a recheck was asked for", async () => {
+    const timed = timedWatch([CURRENT]);
+    await timed.watch.run();
+    timed.watch.recheck();
+    await timed.watch.run();
+
+    expect(timed.checks()).toBe(2);
+  });
 });

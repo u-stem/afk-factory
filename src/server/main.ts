@@ -46,6 +46,7 @@ import { createCreateExtensionRepository } from "@/server/application/create-ext
 import { createDeleteMcpWorkItem } from "@/server/application/delete-mcp-work-item";
 import { createDeleteProduct } from "@/server/application/delete-product";
 import { createDeleteWorkItem } from "@/server/application/delete-work-item";
+import { createFactoryActivity } from "@/server/application/factory-activity";
 import { createFactoryHold } from "@/server/application/factory-hold";
 import { createFindingFixHolds } from "@/server/application/finding-fix-holds";
 import { createFindingFixProgress } from "@/server/application/finding-fix-progress";
@@ -139,6 +140,7 @@ import { createKeepAwake } from "@/server/application/stay-awake";
 import { createSyncPullRequests } from "@/server/application/sync-pull-requests";
 import { createUncancelWorkItem } from "@/server/application/uncancel-work-item";
 import { createUpdateFactorySettings } from "@/server/application/update-factory-settings";
+import { createUpdateRun } from "@/server/application/update-run";
 import { createUpdateWorkItem } from "@/server/application/update-work-item";
 import { createWatchMergedPullRequests } from "@/server/application/watch-merged-pull-requests";
 import { createReleaseWatch } from "@/server/application/watch-release";
@@ -149,12 +151,14 @@ import { AGENT_TELEMETRY_PATH } from "@/server/domain/agent-telemetry";
 import { EXTENSION_TEMPLATE_FILES } from "@/server/domain/extension-repository";
 import { localNamesOf } from "@/server/domain/local-names";
 import { releaseVersionOf } from "@/server/domain/release-tag";
+import { createAfkctlUpdateStarter } from "@/server/infrastructure/afkctl/afkctl-update-starter";
 import { createAfkctlUpdater } from "@/server/infrastructure/afkctl/afkctl-updater";
 import {
   InvalidAfkctlPathError,
   resolveReleaseWatch,
 } from "@/server/infrastructure/afkctl/release-watch-config";
 import { releaseWatchEnv } from "@/server/infrastructure/afkctl/release-watch-env";
+import { createUpdateRecordFile } from "@/server/infrastructure/afkctl/update-record-file";
 import { agentEnv } from "@/server/infrastructure/agent/agent-env";
 import { createClaudeLogin } from "@/server/infrastructure/agent/claude-login";
 import { createClaudeRunner } from "@/server/infrastructure/agent/claude-runner";
@@ -370,6 +374,13 @@ const SIGNALS_SLOT = Symbol.for("afk-factory.signals");
 // 新しいリリースの見張りを呼ぶ間隔。起動のときにも、1回流す。
 // 確かめる間隔(15分)と、失敗の後に取り直す間隔は、ユースケースが決める(`nextUpdateCheckDelayMs`)。時刻が来るまで、呼んでも何もしない。
 const RELEASE_WATCH_TICK_MS = 60 * 1000;
+
+// 画面から始めた更新の見張りを呼ぶ間隔。予約の間、止めを延ばし(30秒)、動いている作業が終わったら更新を始める。
+// 読むのは、メモリと、小さな記録のファイルだけである。
+const UPDATE_RUN_TICK_MS = 5 * 1000;
+
+// 更新を始める登録(`afkctl update --background`)を諦めるまでの時間。登録だけを行い、更新そのものは待たない。
+const UPDATE_START_TIMEOUT_MS = 30 * 1000;
 
 // 新しいリリースの確かめを諦めるまでの時間。子の `afkctl` が、取得(90秒)と gh の問い合わせを待つ長さに、余裕を足す。
 // 更新の準備が、動いている処理の終わりを待つ間(最長30秒)に、長く掛からないよう、これより長くしない。
@@ -873,6 +884,42 @@ const releaseWatch = createReleaseWatch({
         }),
   clock: systemClock,
   serverCommit: serverVersion.commit,
+  isStopped: () => stopped,
+});
+// 画面から始める更新。予約を受けて、動いている作業が終わるのを待ち、更新を始める。
+// 更新を始める口(`afkctl update --background`)は、見張りと同じ `afkctl` で、同じ条件のときだけ作る。
+// 見張りを動かさないサーバー(`bun dev`、版を固定した見本とテスト)は、更新を始める口も持たず、予約を断る。
+// 更新の記録は、サービスの定義が決めるデータのフォルダの `update.json` で、`afkctl` が書く。
+// 動いているかの答えは、ファクトリーの状態(`Factory.inFlight`)と同じものを使う。待つ側と画面が、違う答えを見ないため。
+const updateRun = createUpdateRun({
+  updates: releaseWatch,
+  records: createUpdateRecordFile(join(dirname(dirs.repos), "update.json")),
+  starter:
+    releaseWatchConfig.kind === "off"
+      ? undefined
+      : createAfkctlUpdateStarter({
+          afkctl: releaseWatchConfig.afkctl,
+          cwd: REPOSITORY_ROOT,
+          env: releaseWatchEnv(process.env),
+          pid: process.pid,
+          timeoutMs: UPDATE_START_TIMEOUT_MS,
+          registry,
+          log: console.error,
+        }),
+  hold: factoryHold,
+  busy: createFactoryActivity({
+    runs: runRepository,
+    workItems: repository,
+    control,
+    processes: registry,
+    work: inFlightWork,
+  }).inFlight,
+  clock: systemClock,
+  server: {
+    commit: serverVersion.commit,
+    startedAtMs: systemClock.now().getTime(),
+  },
+  onMayStart: startSoon,
   isStopped: () => stopped,
 });
 // 見張り(`watchStart`)は、着手のユースケースより後に作るので、ここでは遅れて呼ぶ。
@@ -1741,7 +1788,7 @@ const apiUseCases: ApiUseCases = {
   }),
   getFactory: createGetFactory({
     version: serverVersion,
-    updates: releaseWatch,
+    updates: updateRun,
     settings: settingsRepository,
     status: factoryStatus,
     runs: runRepository,
@@ -1806,6 +1853,13 @@ const apiUseCases: ApiUseCases = {
     hold: factoryHold,
     onMayStart: startSoon,
   }),
+  reserveUpdate: async () => {
+    const result = await updateRun.reserve();
+    // 答えを返し終えてから、予約を見る。この要求も、数える仕事(`InFlightWork`)なので、返す前に見ると、動いている作業に見える。
+    if (result.ok) setTimeout(watchUpdate, 0);
+    return result;
+  },
+  cancelUpdate: updateRun.cancel,
   listRuns: createListRuns({
     runs: runRepository,
     changeRequests: changeRequestRepository,
@@ -2449,6 +2503,15 @@ const watchRelease = createWatcher(
   WATCH_NOT_COUNTED,
 );
 
+// 画面から始めた更新を見る。前の回が終わっていなければ飛ばす。
+// 動いているものとして数えない。数えると、動いている作業が終わるのを待つ更新が、自分を待つ。
+// 止めている間(`FactoryHold`)も飛ばさない。止めを延ばすのが、この見張りである。
+const watchUpdate = createWatcher(
+  "follow the update",
+  updateRun.tick,
+  console.error,
+);
+
 // 前の回が終わっていなければ飛ばす。遅い gh で、同じ投稿を重ねないため。
 // 投稿は、1回までにする。重なった回があっても、保存先の `beginAll` が、1つの返信に1回しか権利を渡さない。
 const watchReplies = createWatcher(
@@ -2486,6 +2549,7 @@ const runnerWatchers = [
   { run: watchImprovementProposals, everyMs: IMPROVEMENT_PROPOSAL_INTERVAL_MS },
   { run: watchMergedAudit, everyMs: MERGED_AUDIT_INTERVAL_MS },
   { run: watchRelease, everyMs: RELEASE_WATCH_TICK_MS },
+  { run: watchUpdate, everyMs: UPDATE_RUN_TICK_MS },
 ];
 // 起動時の完全な削除と片付けは、一時停止の後に、ほかの見張りより先に流す。失敗にした実行の片付けの予定も、この回で片付けるため。
 runWatchersOnce([...purgeWatchers, ...runnerWatchers]);

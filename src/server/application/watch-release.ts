@@ -12,6 +12,8 @@ export type ReleaseWatch = {
   readonly run: () => Promise<void>;
   /** 今の状態。 */
   readonly status: () => UpdateStatus;
+  /** 次に呼ばれたときに、確かめる時刻を待たずに確かめる。更新が終わった後に、古い結果を出し続けないため。 */
+  readonly recheck: () => void;
 };
 
 /**
@@ -56,5 +58,8 @@ export function createReleaseWatch(deps: {
       status = nextUpdateStatus(status, outcome ?? "failed", deps.serverCommit);
     },
     status: () => status,
+    recheck: () => {
+      nextCheckAtMs = 0;
+    },
   };
 }
