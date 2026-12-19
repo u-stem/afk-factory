@@ -16,6 +16,8 @@ import {
   writeFile,
 } from "node:fs/promises";
 
+import { failure } from "@/cli/errors";
+import { toOneLine } from "@/cli/lib/text";
 import type { EntryKind, ServiceFiles } from "@/cli/service/host";
 
 // ファイルや親のフォルダがない失敗か。
@@ -26,6 +28,9 @@ function isMissing(error: unknown): boolean {
     (error.code === "ENOENT" || error.code === "ENOTDIR")
   );
 }
+
+// 鍵を取るときに、ほかのプロセスが持つ鍵を待つ時間(ミリ秒)。
+const LOCK_WAIT_MS = 100;
 
 // ほかのプロセスが鍵を持っている失敗か。
 function isBusy(error: unknown): boolean {
@@ -211,14 +216,21 @@ export function createFiles(options: FilesOptions = {}): ServiceFiles {
       await writeFile(path, "", { mode: 0o600, flag: "a" });
       const database = new Database(path);
       try {
-        // 待たない。持ち主がいれば、すぐ SQLITE_BUSY になる。
-        database.run("PRAGMA busy_timeout = 0");
-        // 書かなくても、排他の鍵は取れる。ジャーナルは作らない(既定の rollback journal)。
+        // 短く待つ。0 だと、同時に始まった操作が、互いの共有ロックに阻まれて、全員が断られることがある。
+        // 持ち主がいるときも、この時間のあとで、SQLITE_BUSY になる。
+        database.run(`PRAGMA busy_timeout = ${LOCK_WAIT_MS}`);
+        // 書かなくても、排他の鍵は取れる。ジャーナルは、既定の rollback journal(WAL にしない)。
         database.run("BEGIN EXCLUSIVE");
       } catch (error) {
         database.close();
         if (isBusy(error)) return undefined;
-        throw error;
+        throw failure(
+          "サービスの操作の鍵のファイルを使えません。",
+          [
+            `鍵のファイル: ${toOneLine(path)}`,
+            "ほかの afkctl の操作が動いていなければ、このファイルを消してください。",
+          ].join("\n"),
+        );
       }
       return {
         release: async () => {
