@@ -110,6 +110,26 @@ function findIoUsage(source: string): string[] {
   );
 }
 
+// サーバーの入口(`src/server/main.ts`)を起こすテストは、新しい版の見張りを、偽の afkctl にするか、動かさないようにする。
+// 見張りは、渡さなければ本物の `bin/afkctl` を動かし、本物の HOME の launchd と、動かしているチェックアウトに触れるため。
+// 次のどれかを、そのテストのソースが持つことを求める。
+// - `AFK_FACTORY_AFKCTL_PATH`: 偽の afkctl を渡す
+// - `AFK_FACTORY_VERSION_OVERRIDE`: 版を固定する。固定した版では、偽の afkctl を渡さなければ、見張りは動かない
+// - `serverEnv(`: 隔離したサーバーの環境を作る。偽の afkctl を、いつも渡す
+const SPAWNS_SERVER = /Bun\.spawn(?:Sync)?\(\s*\[[^\]]*src\/server\/main\.ts/;
+const WATCH_GUARDS = [
+  "AFK_FACTORY_AFKCTL_PATH",
+  "AFK_FACTORY_VERSION_OVERRIDE",
+  "serverEnv(",
+];
+
+function startsServerWithRealWatch(source: string): boolean {
+  return (
+    SPAWNS_SERVER.test(source) &&
+    !WATCH_GUARDS.some((guard) => source.includes(guard))
+  );
+}
+
 // domain の最上位にある、文字列の並びの型(`readonly string[]`、`string[]`、`ReadonlyArray<string>`、`Array<string>`)を付けた定数の宣言。名前が入る。
 // 値の集まりが閉じているなら、`as const` の配列から型を導く。型と配列の写しが、食い違うのを防ぐため。
 // 見つけられるのは、開いた文字列の並びだけである。
@@ -289,6 +309,44 @@ describe("testSizeOf", () => {
   });
 });
 
+describe("startsServerWithRealWatch", () => {
+  test("finds a test that starts the server without a guard", () => {
+    expect(
+      startsServerWithRealWatch(
+        'Bun.spawn(["bun", join(ROOT, "src/server/main.ts")], { env: {} });',
+      ),
+    ).toBe(true);
+  });
+
+  test("finds the start when the arguments are on several lines", () => {
+    expect(
+      startsServerWithRealWatch(
+        'Bun.spawn([\n  process.execPath,\n  join(ROOT, "src/server/main.ts"),\n], {});',
+      ),
+    ).toBe(true);
+  });
+
+  test.each([
+    "AFK_FACTORY_AFKCTL_PATH: fake",
+    "AFK_FACTORY_VERSION_OVERRIDE: FIXED",
+    "const env = serverEnv(root, bin, process.env, network);",
+  ])("accepts a start that has the guard %s", (guard) => {
+    expect(
+      startsServerWithRealWatch(
+        `${guard}\nBun.spawn(["bun", join(ROOT, "src/server/main.ts")], {});`,
+      ),
+    ).toBe(false);
+  });
+
+  test("ignores a file that only names the entry as data", () => {
+    expect(
+      startsServerWithRealWatch(
+        'const args = ["/bin/bun", "src/server/main.ts"]; Bun.spawn(["plutil"]);',
+      ),
+    ).toBe(false);
+  });
+});
+
 describe("findIoUsage", () => {
   test.each([
     [
@@ -384,6 +442,15 @@ describe("repository", () => {
       (path) => testSizeOf(path) === undefined,
     );
     expect(unsized).toEqual([]);
+  });
+
+  test("tests that start the server never run the real afkctl for the release watch", async () => {
+    const offenders: string[] = [];
+    for (const path of listTestFiles()) {
+      const source = await Bun.file(`${REPOSITORY_ROOT}/${path}`).text();
+      if (startsServerWithRealWatch(source)) offenders.push(path);
+    }
+    expect(offenders).toEqual([]);
   });
 
   test("small tests use no files, processes, or network", async () => {

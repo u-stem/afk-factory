@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
-import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { chmod, mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -42,6 +42,14 @@ beforeAll(async () => {
   root = await mkdtemp(join(tmpdir(), "afkctl-medium-"));
   workDir = join(root, "work dir");
   await mkdir(workDir);
+  // 新しい版の見張りは、本物の `bin/afkctl` ではなく、サービスではないと答えるだけの偽物で動かす。
+  // 本物は、本物の HOME の launchd と、動かしているチェックアウトに触れるため。
+  const fakeAfkctl = join(root, "afkctl");
+  await writeFile(
+    fakeAfkctl,
+    `#!/bin/sh\necho '{"format":1,"service":null,"head":null,"latest":null,"update":false,"blocker":null}'\n`,
+  );
+  await chmod(fakeAfkctl, 0o755);
   server = Bun.spawn(["bun", join(ROOT, "src/server/main.ts")], {
     cwd: ROOT,
     env: {
@@ -52,6 +60,7 @@ beforeAll(async () => {
       DATABASE_PATH: join(root, "afk-factory.db"),
       AFK_FACTORY_DATA_DIR: join(root, "data"),
       XDG_DATA_HOME: join(root, "xdg"),
+      AFK_FACTORY_AFKCTL_PATH: fakeAfkctl,
     },
     stdin: "ignore",
     stdout: "pipe",
