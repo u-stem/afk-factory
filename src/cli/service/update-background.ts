@@ -82,7 +82,7 @@ async function register(
     // 登録が断られたのが、重なった別の登録のためなら、その更新を止めずに、そう伝える。
     const state = await inspectJobQuietly(job);
     if (state.kind === "running" || state.kind === "unknown") {
-      throw jobBusyFailure(state, ALREADY_RUNNING, job.logPath);
+      throw jobBusyFailure(state, ALREADY_RUNNING, job);
     }
     throw error;
   }

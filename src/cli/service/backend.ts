@@ -59,6 +59,8 @@ export type UpdateJob = {
   readonly start: () => Promise<void>;
   /** 登録を外す。登録がなくても、失敗にしない。動いているものを外すと、止まる。 */
   readonly remove: () => Promise<void>;
+  /** 利用者が、手で登録を外すときのコマンド。状態を読めない登録を、外す手段として伝える。 */
+  readonly removeCommand: string;
 };
 
 /**

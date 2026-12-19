@@ -93,6 +93,16 @@ describe("an update that is running", () => {
     ]);
   });
 
+  test("tells how to boot the registration out by hand when it cannot tell", async () => {
+    const run = uninstall({
+      job: { loaded: true, state: "spawn scheduled", runs: 0 },
+    });
+
+    expect((await refusalOf(run.result)).hint).toContain(
+      "  launchctl bootout gui/501/afk-factory.update",
+    );
+  });
+
   test("refuses by the lock of the service, which the running update holds", async () => {
     const run = uninstall({
       job: { loaded: true, state: "running" },

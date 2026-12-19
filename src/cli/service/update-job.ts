@@ -73,15 +73,18 @@ export async function inspectJobQuietly(
 /**
  * 動いているか、動き出すところかもしれない job があるときの断り。
  *
+ * 動いているか読めない登録は、自分では外さない。
+ * 読めない登録が、いつまでも続くときのために、手で外すコマンドを添える。
+ *
  * @param state `running` か `unknown` の状態。
  * @param refusal 断りの1行目。
- * @param logPath job のログのファイル。
+ * @param job 更新の job。
  * @returns 利用者に見せて終える失敗。
  */
 export function jobBusyFailure(
   state: Extract<UpdateJobState, { readonly kind: "running" | "unknown" }>,
   refusal: string,
-  logPath: string,
+  job: UpdateJob,
 ) {
   const pid =
     state.kind === "running" && state.pid !== undefined
@@ -90,11 +93,16 @@ export function jobBusyFailure(
   return failure(
     `${refusal}${pid}`,
     [
-      state.kind === "running"
-        ? "更新が終わるのを待ってから、もう一度実行してください。"
-        : "更新の job が、始まるところか、状態を読めません。しばらくしてから、もう一度実行してください。",
+      ...(state.kind === "running"
+        ? ["更新が終わるのを待ってから、もう一度実行してください。"]
+        : [
+            "更新の job が、始まるところか、状態を読めません。しばらくしてから、もう一度実行してください。",
+            "いつまでも変わらないときは、動いている更新がないことを、ps と update.log で確かめてください。",
+            "ないときは、次で登録を外せます。",
+            `  ${job.removeCommand}`,
+          ]),
       "経過は afkctl service status で見られます。",
-      `ログ: ${logPath}`,
+      `ログ: ${job.logPath}`,
     ].join("\n"),
   );
 }
@@ -138,7 +146,7 @@ export async function clearFinishedJob(
   const state = await job.inspect();
   if (state.kind === "absent") return false;
   if (state.kind !== "finished") {
-    throw jobBusyFailure(state, refusal, job.logPath);
+    throw jobBusyFailure(state, refusal, job);
   }
   await job.remove();
   await waitUntilGone(host, job);

@@ -429,6 +429,22 @@ describe("a job that is already there", () => {
     expect(run.launchd.job.bootouts).toEqual([]);
   });
 
+  test("tells how to boot the registration out by hand when it cannot tell whether the job runs", async () => {
+    const run = launch({
+      job: { loaded: true, state: "spawn scheduled", runs: 0 },
+    });
+
+    expect((await refusalOf(run.result)).hint).toContain(
+      "  launchctl bootout gui/501/afk-factory.update",
+    );
+  });
+
+  test("does not tell how to boot out a job that is running", async () => {
+    const run = launch({ job: { loaded: true, state: "running" } });
+
+    expect((await refusalOf(run.result)).hint).not.toContain("bootout");
+  });
+
   test("says that it cannot tell whether the job runs", async () => {
     const run = launch({
       job: { loaded: true, state: "spawn scheduled", runs: 0 },

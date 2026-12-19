@@ -431,6 +431,12 @@ describe("the update job", () => {
     );
   });
 
+  test("tells the command that boots its registration out by hand", () => {
+    expect(jobWith().job.removeCommand).toBe(
+      "launchctl bootout gui/501/afk-factory.update",
+    );
+  });
+
   test("renders a one-shot plist with the label of the job and its log", () => {
     const definition = {
       programArguments: ["/usr/bin/caffeinate", "-i", "/r/bin/afkctl"],

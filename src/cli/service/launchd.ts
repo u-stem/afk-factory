@@ -149,6 +149,7 @@ export function createLaunchdBackend(options: {
       await expectOk(["bootstrap", domain, jobUnitPath]);
     },
     remove: () => bootOut(jobTarget),
+    removeCommand: `launchctl bootout ${jobTarget}`,
   };
 
   const backend: ServiceBackend = {
