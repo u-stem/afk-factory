@@ -81,10 +81,10 @@ function terminalLines(
   const valueColumn = itemColumn + itemWidth + GAP.length;
   const room = Math.max(MIN_VALUE_WIDTH, width - valueColumn);
   return entries.flatMap((entry) => {
-    const [first = "", ...more] = wrapKeepingWords(entry.values, room);
+    const pieces = wrapKeepingWords(entry.values, room);
     return [
-      `${style.dim(padEnd(entry.date, dateWidth))}${GAP}${style.bold(padEnd(entry.item, itemWidth))}${GAP}${first}`.trimEnd(),
-      ...more.map((piece) => `${" ".repeat(valueColumn)}${piece}`),
+      `${style.dim(padEnd(entry.date, dateWidth))}${GAP}${style.bold(padEnd(entry.item, itemWidth))}${GAP}${pieces.slice(0, 1).join("")}`.trimEnd(),
+      ...pieces.slice(1).map((piece) => `${" ".repeat(valueColumn)}${piece}`),
       ...(entry.meta === undefined
         ? []
         : flowLines(entry.meta, {
