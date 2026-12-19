@@ -5,6 +5,11 @@ import { DEFAULT_URL } from "@/cli/client";
 import type { PreviousReview } from "@/server/application/ports/pull-request-review-store";
 import { rereviewPrompt } from "@/server/application/run-work-item-review-prompts";
 import { REPLY_BODY_MAX_LENGTH } from "@/server/domain/change-request";
+import {
+  CI_RECHECK_MS,
+  CI_REGISTER_GRACE_MS,
+  CI_WAIT_CAP_MS,
+} from "@/server/domain/commit-checks";
 import { CONFIG_LIMITS } from "@/server/domain/config-rules";
 import { ISSUE_OPEN_ITEM_LIMIT } from "@/server/domain/issue-intake";
 import { REVIEW_REPORT_LIMITS } from "@/server/domain/pull-request-review";
@@ -20,6 +25,7 @@ import {
   PRODUCTION_PORT,
   WORKTREE_PORT_COUNT,
 } from "@/server/infrastructure/listen-port";
+import { START_BLOCKER_LABELS } from "@/shared/run-labels";
 
 // 文書が、コードの値を写して書いた数を、コードの値から作った文と突き合わせる。
 // 文書は、人が読む数をそのまま書く。定数の名前に置き換えない。
@@ -28,7 +34,8 @@ import {
 const REPO_ROOT = join(import.meta.dir, "..", "..");
 
 const MS_PER_SECOND = 1000;
-const MS_PER_HOUR = 60 * 60 * MS_PER_SECOND;
+const MS_PER_MINUTE = 60 * MS_PER_SECOND;
+const MS_PER_HOUR = 60 * MS_PER_MINUTE;
 
 const seconds = READINESS_LIMITS.timeoutMs / MS_PER_SECOND;
 const budget = READINESS_LIMITS.budgetUsd;
@@ -36,6 +43,10 @@ const hours = READINESS_MCP_LIMIT.windowMs / MS_PER_HOUR;
 const checks = READINESS_MCP_LIMIT.calls;
 const openItems = MCP_OPEN_ITEM_LIMIT;
 const issueOpenItems = ISSUE_OPEN_ITEM_LIMIT;
+
+const ciWaitMinutes = CI_WAIT_CAP_MS / MS_PER_MINUTE;
+const ciRecheckMinutes = CI_RECHECK_MS / MS_PER_MINUTE;
+const ciGraceMinutes = CI_REGISTER_GRACE_MS / MS_PER_MINUTE;
 
 const production = PRODUCTION_PORT;
 const development = DEVELOPMENT_PORT;
@@ -284,6 +295,18 @@ const COPIES: ReadonlyArray<readonly [string, string]> = [
     `先頭から${CONFIG_LIMITS.checks}件を超えた分の検証`,
   ],
 
+  // レビューが CI の終わりを待つ長さ(`CI_WAIT_CAP_MS`、`CI_RECHECK_MS`)
+  ["docs/factory/limits.md", `待つ上限は、${ciWaitMinutes}分である`],
+  [
+    "docs/factory/limits.md",
+    `チェックは、${ciRecheckMinutes}分に1回だけ読み直す`,
+  ],
+  ["docs/ui/list.md", `待つ上限（${ciWaitMinutes}分）`],
+  [
+    "docs/factory/limits.md",
+    `チェックが付くまで待つのは、${ciGraceMinutes}分までである`,
+  ],
+
   // 再レビューに渡す、前のレビューの結果の長さ(`run-work-item-review-prompts.ts`)
   [
     "docs/factory/limits.md",
@@ -316,6 +339,12 @@ describe("the values that documents copy from the code", () => {
       expect(documents.get(path ?? "")).toContain(sentence);
     },
   );
+});
+
+describe("the label of the wait for the CI", () => {
+  test("names the cap of the wait in minutes", () => {
+    expect(START_BLOCKER_LABELS.ci_running).toContain(`最長${ciWaitMinutes}分`);
+  });
 });
 
 describe("the default URL of the CLI", () => {

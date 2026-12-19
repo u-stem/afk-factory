@@ -8,6 +8,12 @@ import type {
   LabeledPullRequests,
   PullRequestSnapshot,
 } from "@/server/application/ports/github-review-pull-requests";
+import {
+  type CheckOutcome,
+  type CommitCheck,
+  type HeadChecks,
+  isCheckOutcome,
+} from "@/server/domain/commit-checks";
 import { isViewer } from "@/server/domain/issue-intake";
 import type {
   GithubPullRequest,
@@ -63,6 +69,19 @@ export const STATE_QUERY =
  */
 export const SNAPSHOT_QUERY = `query($id: ID!) { viewer { id login } node(id: $id) { __typename ... on PullRequest { id state isCrossRepository headRefOid baseRefName lastEditedAt editor { __typename ... on Node { id } } author { __typename ... on Node { id } } repository { id nameWithOwner } labels(first: 100) { nodes { name } } timelineItems(itemTypes: [LABELED_EVENT], last: 100) { nodes { __typename ... on LabeledEvent { createdAt label { name updatedAt } ${ACTOR} } } } titleEvents: timelineItems(itemTypes: [RENAMED_TITLE_EVENT], last: 1) { nodes { __typename ... on RenamedTitleEvent { ${ACTOR} } } } } } }`;
 
+/**
+ * PR の先頭のコミットのチェックを読む問い合わせ。
+ *
+ * チェックの集まり(`statusCheckRollup`)の状態と、チェックの名前と結果を、先頭の100件まで読む。
+ * チェックの実行(`CheckRun`)と、コミットステータス(`StatusContext`)の両方を読む。
+ * チェックを読むコミットは、PR の最後のコミットである。
+ * ID は、問い合わせの文に埋め込まず、変数に渡す。
+ *
+ * @public
+ */
+export const HEAD_CHECKS_QUERY =
+  "query($id: ID!) { node(id: $id) { __typename ... on PullRequest { id state commits(last: 1) { nodes { commit { oid statusCheckRollup { state contexts(first: 100) { totalCount nodes { __typename ... on CheckRun { name status conclusion } ... on StatusContext { context state } } } } } } } } } }";
+
 // 1回の問い合わせで引く ID の数。GitHub の `nodes` の上限(100)より小さく、余裕を持たせる。
 const STATE_CHUNK = 50;
 
@@ -91,6 +110,84 @@ const stateNodeSchema = z.object({
   __typename: z.literal("PullRequest"),
   id: z.string().regex(NODE_ID),
   state: stateSchema,
+});
+
+// チェック1つ。実行(`CheckRun`)かコミットステータス(`StatusContext`)で、知っている形のものだけを読む。
+// 終わっていない実行は結論を持たない。終わった実行の結論の語は、`CheckOutcome` の語に合わせる。知らない語は `unknown` にする。
+const checkNodeSchema = z.discriminatedUnion("__typename", [
+  z
+    .object({
+      __typename: z.literal("CheckRun"),
+      name: z.string(),
+      status: z.string(),
+      conclusion: z.string().nullable(),
+    })
+    .transform((node): CommitCheck => ({
+      name: node.name,
+      outcome: outcomeOfRun(node.status, node.conclusion),
+    })),
+  z
+    .object({
+      __typename: z.literal("StatusContext"),
+      context: z.string(),
+      state: z.string(),
+    })
+    .transform((node): CommitCheck => ({
+      name: node.context,
+      outcome: knownOutcome(node.state),
+    })),
+]);
+
+// 小文字にした語が `CheckOutcome` にあれば、その語。なければ `unknown`。
+function knownOutcome(word: string): CheckOutcome {
+  const lowered = word.toLowerCase();
+  return isCheckOutcome(lowered) ? lowered : "unknown";
+}
+
+// 実行の状態と結論から、結果を決める。終わった実行(`COMPLETED`)は結論、終わっていない実行は待ちか動いている印にする。
+function outcomeOfRun(status: string, conclusion: string | null): CheckOutcome {
+  switch (status) {
+    case "COMPLETED":
+      return conclusion === null ? "unknown" : knownOutcome(conclusion);
+    case "IN_PROGRESS":
+      return "in_progress";
+    case "QUEUED":
+    case "WAITING":
+    case "PENDING":
+    case "REQUESTED":
+      return "queued";
+    default:
+      return "unknown";
+  }
+}
+
+const headChecksAnswerSchema = z.object({
+  data: z.object({ node: z.unknown() }),
+});
+
+// PR の最後のコミットと、そのチェック。PR でないノードと、形の違うノードは、読めない(null)として扱う。
+const headChecksNodeSchema = z.object({
+  __typename: z.literal("PullRequest"),
+  id: z.string().regex(NODE_ID),
+  state: stateSchema,
+  commits: z.object({
+    nodes: z.array(
+      z.object({
+        commit: z.object({
+          oid: z.string().regex(/^[0-9a-f]{40,64}$/),
+          statusCheckRollup: z
+            .object({
+              state: z.string(),
+              contexts: z.object({
+                totalCount: z.number().int().nonnegative(),
+                nodes: z.array(z.unknown()),
+              }),
+            })
+            .nullable(),
+        }),
+      }),
+    ),
+  }),
 });
 
 // PR の見分けと場所。ここが読めない PR は、足さないだけでなく、断った記録も書けない。
@@ -416,6 +513,47 @@ export function createGhReviewPullRequests(options: {
           labels: node.data.labels.nodes.map((label) => label.name),
           events: node.data.timelineItems.nodes,
         } satisfies PullRequestSnapshot,
+      };
+    },
+
+    async readHeadChecks(id) {
+      if (!NODE_ID.test(id)) return { ok: false, failure: "gh_unexpected" };
+      const { result, envToken } = await run([
+        "api",
+        "graphql",
+        "-f",
+        `query=${HEAD_CHECKS_QUERY}`,
+        "-f",
+        `id=${id}`,
+      ]);
+      // 消えた PR は、`NOT_FOUND` の誤りと null で返る。読めないものとして null で答える。
+      const answer = judgeGraphql(result, envToken, new Set(["NOT_FOUND"]));
+      if (!answer.ok) return answer;
+      const parsed = headChecksAnswerSchema.safeParse(answer.body);
+      if (!parsed.success) return { ok: false, failure: "gh_unexpected" };
+      const node = headChecksNodeSchema.safeParse(parsed.data.data.node);
+      const last = node.success ? node.data.commits.nodes[0] : undefined;
+      if (!node.success || last === undefined) return { ok: true, value: null };
+      const { commit } = last;
+      // チェックが1つもないコミットは、集まりが null で返る。
+      const rollup = commit.statusCheckRollup;
+      const checks = (rollup?.contexts.nodes ?? []).flatMap((context) => {
+        const check = checkNodeSchema.safeParse(context);
+        return check.success ? [check.data] : [];
+      });
+      return {
+        ok: true,
+        value: {
+          state: node.data.state,
+          headSha: commit.oid,
+          checks,
+          // 件数の上限で読まなかった分と、形が読めなかった分。
+          omitted: Math.max(
+            0,
+            (rollup?.contexts.totalCount ?? 0) - checks.length,
+          ),
+          rollupPending: rollup?.state === "PENDING",
+        } satisfies HeadChecks,
       };
     },
   };

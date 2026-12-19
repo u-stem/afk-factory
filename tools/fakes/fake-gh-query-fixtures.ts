@@ -47,6 +47,11 @@ export const SERVED_BY_ROUTE: readonly (readonly [string, string, string])[] = [
     "isPullRequestSnapshotQuery",
   ],
   [
+    "gh-review-pull-requests HEAD_CHECKS_QUERY",
+    reviewPullRequests.HEAD_CHECKS_QUERY,
+    "isPullRequestHeadChecksQuery",
+  ],
+  [
     "gh-review-pull-requests QUERY",
     reviewPullRequests.QUERY,
     "isPullRequestsQuery",

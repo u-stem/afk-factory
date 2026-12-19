@@ -40,6 +40,7 @@ import {
   type ConfigRound,
   type RepositoryConfigs,
 } from "@/server/application/repository-configs";
+import type { ReviewCiWait } from "@/server/application/review-ci-wait";
 import type { RouteWorkItemPatterns } from "@/server/application/route-work-item-patterns";
 import type { RunControl } from "@/server/application/run-control";
 import {
@@ -157,6 +158,8 @@ type StartNextDeps = {
   /** 生きているプロダクトが結んだ全拡張リポジトリの確かめ。`extensionChecks` と同じ回を渡す。 */
   readonly checkExtensions: CheckRegisteredExtensions;
   readonly blocks: StartBlocks;
+  /** レビューの項目が、PR の CI の終わりを待つかを決める。待つ間は、着手しない。 */
+  readonly reviewCiWait: ReviewCiWait;
   /** パターンの判断の途中の項目を引く。印を書いた後でも、選びを書くまでは着手しない。 */
   readonly patternJudging: Pick<RouteWorkItemPatterns, "isJudging">;
   /** 並んでいる指摘だけの依頼の、ラベルの確かめの結果。確かめていないか、ラベルがない依頼は、始めない。 */
@@ -273,6 +276,7 @@ const LEAK_SCANNER_CACHE_MS = 5 * 60 * 1000;
  * 調査とレビューの項目は、PR の確認待ちの上限の外にある。PR を作らないので、上限に達していても着手し、上限にも数えない。
  * 調査には、確認待ちの調査の数の上限がある(`INVESTIGATION_REPORTED_LIMIT`)。達していれば、調査には着手せず、印(`investigation_backlog`)を付ける。数えるのは、確認待ちの調査だけである。レビューの項目は数えず、ほかの種別には効かない。
  * 調査とレビューは、設定のファイルを求めない。初期設定より前にも着手できる。
+ * レビューには、PR の先頭のコミットの CI が終わっていなければ着手しない、待ちがある(`reviewCiWait`)。待つ間は、印(`ci_running`)を付け、次の候補へ進む。チェックがないか、読めないか、待つ上限が過ぎたときは、待たない。
  * gh のログインと gitleaks の起動は、通った答えだけを5分間使い回す。通らなかった答えは、次の回にすぐ確かめ直す。
  * 候補は、並び順の上から、リポジトリが決まった待機中の項目を選ぶ。
  * ファクトリーによるパターンの判断を待つ項目(`needsPatternJudgement`)と、判断の途中の項目(`patternJudging`)は、選ばない。ほかの候補は、そのまま着手する。
@@ -494,6 +498,7 @@ async function startFromCandidates(
 ): Promise<StartNextResult> {
   const { settings, paused, revisions, configRound, extensionRound } = round;
   const candidates = readyCandidates(deps);
+  deps.reviewCiWait.keepOnly(new Set(candidates.map((ready) => ready.id)));
   forgetStaleBlocks(
     deps.blocks,
     candidates,
@@ -557,10 +562,19 @@ async function startFromCandidates(
     // 確認待ちの調査が上限に達していれば、調査には着手しない。人が結果を確認すると、次の回で外れる。
     // 上限の印は、確かめの印とは別に付ける。上限が空いたときに、間隔を置いていた確かめを、待たずにやり直さないため。
     if (investigationBacklogFull(deps, candidate)) {
-      deps.blocks.setBacklog(candidate.id);
+      deps.blocks.setWait(candidate.id, "investigation_backlog");
       continue;
     }
-    deps.blocks.clearBacklog(candidate.id);
+    // レビューは、PR の先頭のコミットの CI が終わるまで着手しない。待つ間は、次の候補へ進む。
+    // 待ちの印は、確かめの印とは別に付ける。待ちが解けたときに、間隔を置いていた確かめを、待たずにやり直さないため。
+    if (
+      flowOf(candidate.kind) === "review" &&
+      (await deps.reviewCiWait.waits(candidate.id))
+    ) {
+      deps.blocks.setWait(candidate.id, "ci_running");
+      continue;
+    }
+    deps.blocks.clearWait(candidate.id);
     const access = await checkAccess(
       deps,
       memory,
@@ -603,7 +617,10 @@ async function startFromCandidates(
       extension.extension,
       settings,
     );
-    if (outcome === "started") return { started: candidate.id };
+    if (outcome === "started") {
+      deps.reviewCiWait.settle(candidate.id);
+      return { started: candidate.id };
+    }
     if (outcome === "resume") return nothingToStart();
   }
 }

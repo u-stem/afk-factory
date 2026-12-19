@@ -322,6 +322,12 @@ export function createRunWorld(db: AppDatabase, options: RunWorldOptions) {
     },
     checkExtensions: async () => undefined,
     blocks: createStartBlocks(),
+    // CI の終わりは待たない。
+    reviewCiWait: {
+      waits: async () => false,
+      settle: () => undefined,
+      keepOnly: () => undefined,
+    },
     hold: { active: () => false },
     patternJudging: { isJudging: () => false },
     findingHolds: options.findingHolds ?? { labelOf: () => "present" },

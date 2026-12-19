@@ -523,7 +523,7 @@ export function fakeContext(
         findByWorkItem: () => undefined,
         adoptKeptRelabel: () => {},
       },
-      reviewPullRequests: { readPullRequest: unused },
+      reviewPullRequests: { readPullRequest: unused, readHeadChecks: unused },
       reviews: {
         record: unused,
         findByRunId: unused,

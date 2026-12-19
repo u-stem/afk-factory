@@ -10,6 +10,7 @@ import type { WorkItemStatus } from "@/server/domain/work-item";
  * `extension_unavailable` は、プロダクトの拡張リポジトリを取り込めないこと。
  * `extension_invalid` は、拡張リポジトリの中身が、読めないか形に合わないこと。
  * `investigation_backlog` は調査の項目だけが持つ。確認待ちの調査が上限に達していて、人が結果を確認するまで着手しないこと。
+ * `ci_running` はレビューの項目だけが持つ。PR の先頭のコミットの CI が終わっていなくて、終わるのを待っていること。
  */
 export type StartBlockReason =
   | "missing_config"
@@ -19,6 +20,7 @@ export type StartBlockReason =
   | "extension_unavailable"
   | "extension_invalid"
   | "investigation_backlog"
+  | "ci_running"
   | RepositoryDenial;
 
 /** 待機中の項目に着手できない理由と、一時停止の項目を再開できない理由と、入力待ちの項目を続けられない理由。 */
@@ -51,7 +53,8 @@ export function startBlocker(input: {
       input.block === "setup_in_progress" ||
       input.block === "extension_unavailable" ||
       input.block === "extension_invalid" ||
-      input.block === "investigation_backlog"
+      input.block === "investigation_backlog" ||
+      input.block === "ci_running"
       ? null
       : input.block;
   }

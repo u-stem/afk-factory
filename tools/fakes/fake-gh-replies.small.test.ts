@@ -28,6 +28,7 @@ const ENTRY: FakePullRequestEntry = {
   files: ["src/a.ts"],
   pendingReview: false,
   discardsDrafts: false,
+  checks: "none",
 };
 
 const REVIEW: FakeReview = {
