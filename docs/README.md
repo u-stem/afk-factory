@@ -49,7 +49,7 @@
     - ほかの事実は、書かずに、この一覧の行き先へ書く
   - 画面、CLI、MCP の入口の揃え方と作り方: [docs/development/entries.md](./development/entries.md)
     - 内容は、どの操作をどの入口に出すか、分類表、検査、MCP とエージェント向けの入口の作りである
-  - フロントエンドの作り方（loader の読み直し、動きの道具の使い方）: [docs/development/frontend.md](./development/frontend.md)
+  - フロントエンドの作り方（loader の読み直し、1つだけを選ぶ組の部品、動きの道具の使い方）: [docs/development/frontend.md](./development/frontend.md)
   - DB の設計（テーブル、制約、DB に書き込む場所、DB の場所の決め方、マイグレーションの運用）: [docs/development/database.md](./development/database.md)
   - テストの決まりと、検査が確かめること、別のサーバーで確かめる手順: [docs/development/testing.md](./development/testing.md)
   - 文書の書き方（基準、基準からの外れ、機械で確かめない決まり）: [docs/development/writing.md](./development/writing.md)

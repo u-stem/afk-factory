@@ -53,7 +53,7 @@ function render(
 describe("StatTiles", () => {
   test("is a group of radios with a name", () => {
     expect(render([WITH_DETAIL])).toContain(
-      'role="radiogroup" aria-required="false" dir="ltr" aria-label="推移に出す数字"',
+      'role="radiogroup" aria-required="false" dir="ltr" data-slot="radio-group" aria-label="推移に出す数字"',
     );
   });
 

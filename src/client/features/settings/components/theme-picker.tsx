@@ -1,8 +1,8 @@
 import { CheckIcon } from "lucide-react";
 import { m } from "motion/react";
-import { RadioGroup } from "radix-ui";
 import { useRef } from "react";
 
+import { RadioGroup, RadioGroupItem } from "@/client/components/ui/radio-group";
 import { ThemeThumbnail } from "@/client/features/settings/components/theme-thumbnail";
 import { useTheme } from "@/client/hooks/use-theme";
 import { CHECK_SPRING } from "@/client/lib/motion";
@@ -30,14 +30,14 @@ export function ThemePicker({ labelledBy }: { labelledBy: string }) {
   };
 
   return (
-    <RadioGroup.Root
+    <RadioGroup
       value={preference}
       onValueChange={handleChange}
       aria-labelledby={labelledBy}
       className="grid grid-cols-3 gap-3.5"
     >
       {OPTIONS.map(({ value, label }) => (
-        <RadioGroup.Item
+        <RadioGroupItem
           key={value}
           value={value}
           ref={(element) => {
@@ -65,8 +65,8 @@ export function ThemePicker({ labelledBy }: { labelledBy: string }) {
           <span className="mt-2.5 block text-center text-[13px] text-muted-foreground group-data-[state=checked]:font-semibold group-data-[state=checked]:text-foreground">
             {label}
           </span>
-        </RadioGroup.Item>
+        </RadioGroupItem>
       ))}
-    </RadioGroup.Root>
+    </RadioGroup>
   );
 }

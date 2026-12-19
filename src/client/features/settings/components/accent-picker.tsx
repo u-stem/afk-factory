@@ -1,8 +1,8 @@
 import { CheckIcon } from "lucide-react";
 import { LayoutGroup, m } from "motion/react";
-import { RadioGroup } from "radix-ui";
 import { useId, useState } from "react";
 
+import { RadioGroup, RadioGroupItem } from "@/client/components/ui/radio-group";
 import { useAccent } from "@/client/hooks/use-accent";
 import {
   ACCENT_IDS,
@@ -23,7 +23,7 @@ export function AccentPicker({ labelledBy }: { labelledBy: string }) {
   return (
     <div>
       <LayoutGroup id={layoutGroupId}>
-        <RadioGroup.Root
+        <RadioGroup
           value={accent}
           onValueChange={(value) => setAccent(parseAccent(value))}
           aria-labelledby={labelledBy}
@@ -32,7 +32,7 @@ export function AccentPicker({ labelledBy }: { labelledBy: string }) {
           {ACCENT_IDS.map((id) => (
             // 輪は丸の兄弟として、この包みの中に描く。丸の子にすると、ホバーで丸と一緒に大きくなる。
             <span key={id} className="relative size-8">
-              <RadioGroup.Item
+              <RadioGroupItem
                 value={id}
                 aria-label={ACCENT_LABELS[id]}
                 // この丸の中だけ、その色のトークンが効く(globals.css の割り当て)。
@@ -54,7 +54,7 @@ export function AccentPicker({ labelledBy }: { labelledBy: string }) {
                 >
                   <CheckIcon className="size-3.5" strokeWidth={3} />
                 </m.span>
-              </RadioGroup.Item>
+              </RadioGroupItem>
               {accent === id && (
                 <m.span
                   layoutId="accent-halo"
@@ -65,7 +65,7 @@ export function AccentPicker({ labelledBy }: { labelledBy: string }) {
               )}
             </span>
           ))}
-        </RadioGroup.Root>
+        </RadioGroup>
       </LayoutGroup>
       {/* 読み上げは丸の aria-label が担うので、ここは隠す。高さを固定し、名前が変わってもずれないようにする。 */}
       <p aria-hidden="true" className="mt-2.5 h-5 text-[13px] font-semibold">

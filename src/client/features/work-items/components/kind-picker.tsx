@@ -1,8 +1,8 @@
 import { LayoutGroup } from "motion/react";
-import { RadioGroup } from "radix-ui";
 import { type Ref, useId } from "react";
 
 import { SelectionPill } from "@/client/components/selection-pill";
+import { RadioGroup, RadioGroupItem } from "@/client/components/ui/radio-group";
 import type { WorkItemKind } from "@/client/features/work-items/api/work-items-api";
 import { KindLabel } from "@/client/features/work-items/components/kind-status-label";
 import type { KindChoice } from "@/client/features/work-items/lib/kind-availability";
@@ -50,7 +50,7 @@ export function KindPicker({
 
   return (
     <LayoutGroup id={layoutGroupId}>
-      <RadioGroup.Root
+      <RadioGroup
         ref={ref}
         value={value}
         onValueChange={onChange}
@@ -60,7 +60,7 @@ export function KindPicker({
         className="inline-flex w-fit flex-wrap gap-0.5 rounded-lg bg-muted p-0.5"
       >
         {choices.map(({ kind, disabled }) => (
-          <RadioGroup.Item
+          <RadioGroupItem
             key={kind}
             value={kind}
             disabled={disabled}
@@ -68,9 +68,9 @@ export function KindPicker({
           >
             {value === kind && <SelectionPill layoutId="kind-selection" />}
             {KIND_LABELS[kind]}
-          </RadioGroup.Item>
+          </RadioGroupItem>
         ))}
-      </RadioGroup.Root>
+      </RadioGroup>
     </LayoutGroup>
   );
 }
