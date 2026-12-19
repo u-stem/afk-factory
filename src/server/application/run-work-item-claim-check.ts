@@ -3,24 +3,12 @@ import type { RunContext } from "@/server/application/run-work-item-context";
 import type { VerifiedConfig } from "@/server/application/run-work-item-verification";
 import { agentCommands } from "@/server/domain/agent-commands";
 import { verifiedCommands } from "@/server/domain/body-commands";
-import { backedByRecord } from "@/server/domain/command-backing";
+import { unbackedParts } from "@/server/domain/command-backing";
 import {
   type ClaimCheck,
   NOTHING_TO_CHECK,
 } from "@/server/domain/pr-claim-check";
 import { workTreeOwnerId } from "@/server/domain/run";
-
-// 確かめの結果を、実行に保存して返す。保存できなくても、結果は返す。
-function remember(context: RunContext, check: ClaimCheck): ClaimCheck {
-  guarded(context, "save the claim check", () => {
-    context.deps.claimChecks.save(
-      context.run.id,
-      check,
-      context.deps.clock.now(),
-    );
-  });
-  return check;
-}
 
 // 本文の確かめに使う読み書きを、失敗しても投げずに、ログに残して続ける。
 // 本文の確かめは記録するだけなので、保存や読み出しの失敗で、PR を作る流れを止めない。
@@ -38,12 +26,42 @@ function guarded<T>(
 }
 
 /**
+ * 本文の確かめの結果を、実行に保存する。同じ実行の結果は、置き換える。
+ *
+ * 保存できなくても、投げずに、ログに残す。
+ *
+ * @param context 実行。
+ * @param check 保存する結果。
+ */
+export function saveClaimCheck(context: RunContext, check: ClaimCheck): void {
+  guarded(context, "save the claim check", () => {
+    context.deps.claimChecks.save(
+      context.run.id,
+      check,
+      context.deps.clock.now(),
+    );
+  });
+}
+
+/** 実行の作業ログから読む、動かしたコマンドの、文字数の合計の上限。同じコマンドは1回だけ数える。超えたら、ログは不完全とみなす。 */
+const LOG_COMMAND_CHARS_MAX = 1_000_000;
+
+/** 本文の確かめが挙げる主張の数の上限。 */
+const CLAIMS_MAX = 50;
+
+/** 作業ログのコマンド1つの、数える長さの上限(文字数)。`unbackedParts` が読む長さと同じ。 */
+const LOG_COMMAND_LENGTH_MAX = 10_000;
+
+/**
  * 同じ作業のフォルダの実行すべての作業ログから、エージェントが動かしたコマンドを読む。
  *
  * 作業ログは、実行ごとの別のファイルである。修正の実行と続きの実行は、前の実行が動かしたコマンドも裏づけにするため、全部読む。
  * 次のどれかがあれば、ログは不完全とみなし、何も返さない。
  * - 大きいので、先頭を読まなかったログ
  * - エージェントを起動した記録があるのに、空のログ
+ * - 動かしたコマンドの文字数の合計が、上限(`LOG_COMMAND_CHARS_MAX`)を超えるログ
+ * 作業ログは、実行ごとに1つずつ読み、読むたびにコマンドを取り出す。ほかの処理に時間を渡しながら進め、全体の仕事を上限で抑える。
+ * 同じコマンドは1回だけ数え、1つのコマンドは先頭から10,000文字までを数える。
  *
  * @param context 実行。
  * @returns コマンドの文。ログが不完全なら undefined。
@@ -63,29 +81,38 @@ async function readAgentCommands(
       .map((other) => other.id),
   ];
   const launched = deps.launchRecords.listByWorkItem(run.workItemId);
-  const commands: string[] = [];
+  const commands = new Set<string>();
+  let chars = 0;
   for (const runId of members) {
     const source = await deps.workLog.read(runId);
     const lost =
       source.lines.length === 0 && (launched.get(runId)?.length ?? 0) > 0;
     if (source.headCut || lost) return undefined;
-    commands.push(...agentCommands(source.lines));
+    for (const command of agentCommands(source.lines)) {
+      const counted = command.slice(0, LOG_COMMAND_LENGTH_MAX);
+      if (commands.has(counted)) continue;
+      chars += counted.length;
+      if (chars > LOG_COMMAND_CHARS_MAX) return undefined;
+      commands.add(counted);
+    }
   }
-  return commands;
+  return [...commands];
 }
 
 /**
- * PR の本文の「確認したこと」に書いたコマンドを、記録と照らし、結果を実行に保存する。
+ * PR の本文の「確認したこと」に書いたコマンドを、記録と照らす。
  *
+ * 結果は保存しない。PR に書いたと分かった後に、`saveClaimCheck` で保存する。
  * 記録するだけで、PR の作り方も、本文も、変えない。止める合図(`RunStopped`)のほかは、何があっても投げない。
  * 読めないログ、ないファイル、想定しない失敗は、確かめなかった結果(`failed`)にして、ログに残す。
  * 見つけたコマンドがなければ、何も読まない。本文が代わりの文のときも、読まない。
  * 照らす記録は、検証の名前とコマンド、準備のコマンド、同じ作業のフォルダの実行すべての作業ログのコマンドである。
+ * 本文のコマンドは、つないだ文(`&&` `;` など)のうち、記録に裏づけられない文だけを、主張にする(`unbackedParts`)。主張は50件までである。
  * ログが不完全なときは、何も挙げず、不完全だったことを結果にする。
  *
  * @param context 実行。
  * @param input `body` は、確かめる本文(エージェントが書いた部分)。`standIn` は、本文がファクトリーの代わりの文なら true。`verification` は、検証に使った設定。
- * @returns 結果。保存できなくても返す。
+ * @returns 結果。
  */
 export async function checkBodyClaims(
   context: RunContext,
@@ -97,13 +124,9 @@ export async function checkBodyClaims(
 ): Promise<ClaimCheck> {
   const commands = verifiedCommands(input.body);
   const examined = commands.length;
-  if (examined === 0) return remember(context, NOTHING_TO_CHECK);
+  if (examined === 0) return NOTHING_TO_CHECK;
   if (input.standIn) {
-    return remember(context, {
-      outcome: "failed",
-      examined,
-      reason: "stand_in",
-    });
+    return { outcome: "failed", examined, reason: "stand_in" };
   }
   let check: ClaimCheck;
   try {
@@ -113,7 +136,7 @@ export async function checkBodyClaims(
     if (logged === undefined) {
       check = { outcome: "failed", examined, reason: "log_incomplete" };
     } else {
-      const backed = backedByRecord([
+      const unbacked = unbackedParts([
         ...input.verification.checks.flatMap((check) => [
           check.name,
           check.run,
@@ -121,16 +144,15 @@ export async function checkBodyClaims(
         ...(context.config?.setup ?? []),
         ...logged,
       ]);
+      const quotes = [...new Set(commands.flatMap(unbacked))];
       check = {
         outcome: "checked",
         examined,
-        claims: commands
-          .filter((command) => !backed(command))
-          .map((quote) => ({
-            quote,
-            verdict: "unsupported" as const,
-            source: "rule" as const,
-          })),
+        claims: quotes.slice(0, CLAIMS_MAX).map((quote) => ({
+          quote,
+          verdict: "unsupported" as const,
+          source: "rule" as const,
+        })),
       };
     }
   } catch (error) {
@@ -141,7 +163,7 @@ export async function checkBodyClaims(
     );
     check = { outcome: "failed", examined, reason: "error" };
   }
-  return remember(context, check);
+  return check;
 }
 
 /**

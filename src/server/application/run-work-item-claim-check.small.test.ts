@@ -7,6 +7,7 @@ import {
   carriedClaimCheck,
   checkBodyClaims,
   forgetClaimCheck,
+  saveClaimCheck,
   savedClaimCheck,
 } from "@/server/application/run-work-item-claim-check";
 import {
@@ -165,17 +166,6 @@ describe("checkBodyClaims", () => {
     await check(context, "なし");
 
     expect(reads).toEqual([]);
-  });
-
-  test("saves the result for a body that held no command", async () => {
-    const { context, claimChecks } = setUp();
-    await check(context, "なし");
-
-    expect(claimChecks.rows().get("run-1")).toEqual({
-      outcome: "checked",
-      examined: 0,
-      claims: [],
-    });
   });
 
   test("does not check a body that the factory put in place of the agent's", async () => {
@@ -374,15 +364,6 @@ describe("checkBodyClaims", () => {
     });
   });
 
-  test("saves the result that it returns", async () => {
-    const { context, claimChecks } = setUp({
-      logs: { "run-1": log("bun test") },
-    });
-    const result = await check(context, `${SECTION}\`bun run e2e\``);
-
-    expect(claimChecks.rows().get("run-1")).toEqual(result);
-  });
-
   describe("when something goes wrong", () => {
     test("does not throw and says that the check failed when a log cannot be read", async () => {
       const { context } = setUp({ logs: { "run-1": new Error("EIO") } });
@@ -405,19 +386,6 @@ describe("checkBodyClaims", () => {
       ]);
     });
 
-    test("saves the failure", async () => {
-      const { context, claimChecks } = setUp({
-        logs: { "run-1": new Error("EIO") },
-      });
-      await check(context, `${SECTION}\`bun run e2e\``);
-
-      expect(claimChecks.rows().get("run-1")).toEqual({
-        outcome: "failed",
-        examined: 1,
-        reason: "error",
-      });
-    });
-
     test("fails the check when the list of the runs cannot be read", async () => {
       const { context } = setUp();
       const broken = {
@@ -436,23 +404,6 @@ describe("checkBodyClaims", () => {
       expect(await check(broken, `${SECTION}\`bun run e2e\``)).toMatchObject({
         reason: "error",
       });
-    });
-
-    test("returns the result when it cannot be saved", async () => {
-      const { context } = setUp({ saveFails: true });
-
-      expect(await check(context, "なし")).toEqual({
-        outcome: "checked",
-        examined: 0,
-        claims: [],
-      });
-    });
-
-    test("writes the failure of the save to the log", async () => {
-      const { context, logged } = setUp({ saveFails: true });
-      await check(context, "なし");
-
-      expect(logged).toEqual(["Failed to save the claim check of run run-1:"]);
     });
 
     test("lets the stop signal through, at the start", async () => {
@@ -486,13 +437,133 @@ describe("checkBodyClaims", () => {
       ).toBeInstanceOf(RunStopped);
     });
 
-    test("does not save a result when it was stopped", async () => {
-      const { context, control, claimChecks } = setUp();
-      control.stopAll();
-      await check(context, `${SECTION}\`bun run e2e\``).catch(() => {});
+    test("does not save a result that it made", async () => {
+      const { context, claimChecks } = setUp({
+        logs: { "run-1": log("bun test") },
+      });
+      await check(context, `${SECTION}\`bun run e2e\``);
 
       expect(claimChecks.rows().size).toBe(0);
     });
+  });
+
+  test("returns every part of a joined command that no record backs, once each", async () => {
+    const { context } = setUp({ logs: { "run-1": log("bun test") } });
+
+    expect(
+      await check(
+        context,
+        `${SECTION}- \`bun test && bun run e2e\`\n- \`bun run e2e; bun run lint2\``,
+      ),
+    ).toMatchObject({
+      examined: 2,
+      claims: [{ quote: "bun run e2e" }, { quote: "bun run lint2" }],
+    });
+  });
+
+  test("does not count a command that only the arguments of another command hold", async () => {
+    const { context } = setUp({ logs: { "run-1": log("ls e2e") } });
+
+    expect(await check(context, `${SECTION}\`bun run e2e\``)).toMatchObject({
+      claims: [{ quote: "bun run e2e" }],
+    });
+  });
+
+  test("reports at most 50 claims", async () => {
+    const { context } = setUp();
+    const lines = Array.from(
+      { length: 50 },
+      (_, n) => `- \`bun run a${n} && bun run b${n}\``,
+    );
+
+    const result = await check(context, `${SECTION}${lines.join("\n")}`);
+
+    expect(result.outcome === "checked" ? result.claims.length : -1).toBe(50);
+  });
+
+  describe("the work on the logs", () => {
+    test("says that the log is incomplete when the commands of the logs are more than the limit", async () => {
+      const big = Array.from(
+        { length: 150 },
+        (_, n) => `bun x ${"a".repeat(9_000)}${n}`,
+      );
+      const { context } = setUp({ logs: { "run-1": log(...big) } });
+
+      expect(await check(context, `${SECTION}\`bun run e2e\``)).toMatchObject({
+        outcome: "failed",
+        reason: "log_incomplete",
+      });
+    });
+
+    test("counts a command that is repeated once", async () => {
+      const same = Array.from(
+        { length: 200 },
+        () => `bun x ${"a".repeat(9_000)}`,
+      );
+      const { context } = setUp({ logs: { "run-1": log(...same) } });
+
+      expect(await check(context, `${SECTION}\`bun run e2e\``)).toMatchObject({
+        outcome: "checked",
+      });
+    });
+
+    test("counts a command by its first 10,000 characters", async () => {
+      const long = `bun test ${"a".repeat(100_000)}`;
+      const { context } = setUp({
+        logs: {
+          "run-1": log(...Array.from({ length: 200 }, (_, n) => `${long}${n}`)),
+        },
+      });
+
+      expect(await check(context, `${SECTION}\`bun test\``)).toMatchObject({
+        outcome: "checked",
+        claims: [],
+      });
+    });
+
+    test("reads the logs one run at a time", async () => {
+      const { context, reads } = setUp({
+        continues: "run-0",
+        others: [{ id: "run-0" }, { id: "run-2", originRunId: "run-0" }],
+      });
+      await check(context, `${SECTION}\`bun run e2e\``);
+
+      expect(reads).toEqual(["run-1", "run-0", "run-2"]);
+    });
+  });
+});
+
+describe("saveClaimCheck", () => {
+  const CHECK: ClaimCheck = { outcome: "checked", examined: 0, claims: [] };
+
+  test("saves the result with the run", () => {
+    const { context, claimChecks } = setUp();
+    saveClaimCheck(context, CHECK);
+
+    expect(claimChecks.rows().get("run-1")).toEqual(CHECK);
+  });
+
+  test("replaces the result of the same run", () => {
+    const { context, claimChecks } = setUp();
+    saveClaimCheck(context, CHECK);
+    saveClaimCheck(context, {
+      outcome: "failed",
+      examined: 1,
+      reason: "error",
+    });
+
+    expect(claimChecks.rows().get("run-1")).toEqual({
+      outcome: "failed",
+      examined: 1,
+      reason: "error",
+    });
+  });
+
+  test("does not throw, and writes to the log, when it cannot save", () => {
+    const { context, logged } = setUp({ saveFails: true });
+    saveClaimCheck(context, CHECK);
+
+    expect(logged).toEqual(["Failed to save the claim check of run run-1:"]);
   });
 });
 

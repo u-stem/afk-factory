@@ -24,6 +24,7 @@ import {
 import {
   checkBodyClaims,
   forgetClaimCheck,
+  saveClaimCheck,
   savedClaimCheck,
 } from "@/server/application/run-work-item-claim-check";
 import {
@@ -240,6 +241,10 @@ export async function publish(
           standIn: target.limit !== undefined,
           verification: verified.config,
         });
+  // 結果は、再開した実行が使えるよう、PR を作る前に保存する。PR を作る実行の結果は、前の流れで失敗しても、引き継ぐ相手(修正の実行)がない。
+  if (target.kind === "new" && claims !== undefined) {
+    saveClaimCheck(context, claims);
+  }
   // 道具を使わせずに書かせるが、念のため、検証したものと同じブランチだけを push する。
   await ensureVerifiedBranch(context, verified);
   // ここから PR を作り終えるまでは、一時停止と中止を受けない。PR を作った後に、作業項目を止めないため。

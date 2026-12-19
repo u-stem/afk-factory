@@ -17,6 +17,7 @@ import {
   carriedClaimCheck,
   checkBodyClaims,
   forgetClaimCheck,
+  saveClaimCheck,
 } from "@/server/application/run-work-item-claim-check";
 import {
   type ConflictResolutionContext,
@@ -1063,8 +1064,12 @@ async function publishRevision(
     rewritten.unconfirmed !== true
   ) {
     deps.runs.update(run.id, { prBody: null });
-    // 確かめた文を、PR に書かなかったので、その結果も、PR の本文の結果として残さない。
+    // 確かめた文を、PR に書かなかったので、その結果は保存しない。前の試みの結果が残っていれば、消す。
     forgetClaimCheck(context);
+  } else if (claims !== undefined) {
+    // 確かめた文を、PR に書いたか、書いたかもしれないので、結果を保存する。
+    // 書く前に保存しないのは、書く前に失敗した実行の結果を、次の修正の実行が、PR の本文の結果として引き継がないため。
+    saveClaimCheck(context, claims);
   }
   const finishedAt = deps.clock.now();
   const succeeded: RunChanges = {

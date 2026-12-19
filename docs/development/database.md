@@ -2488,11 +2488,14 @@
 - 実行ごとに1行である
   - 再開した実行は、同じ行を置き換える
   - 本文を PR に書かなかった実行は、行を消す
+  - 修正の実行は、本文を PR に書いた後に、行を保存する
+    - 書く前に失敗した実行の結果を、次の修正の実行が引き継がないため
 - コマンドを1つも書いていない本文も、`command_count` が 0 の行を持つ
   - 修正の実行が、前の実行の結果を引き継ぐとき、さらに前の結果を取り違えないため
   - 記録には、何も書かない
 - `outcome` と `reason` の値は、domain が決める
-  - 値の定数は、`src/server/domain/pr-claim-check.ts` である
+  - `outcome` の値は、`src/server/domain/pr-claim-check.ts` の `ClaimCheck` の型である
+  - `reason` の値の定数は、同じファイルの `CLAIM_CHECK_FAILURE_REASONS` である
   - CHECK を付けず、読み戻すときに infrastructure で弾く（「列と制約の決まり」）
   - `reused_pull_request` は、行に残さない
     - 記録の文にだけ使う

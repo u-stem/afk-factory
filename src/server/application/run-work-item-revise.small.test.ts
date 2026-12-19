@@ -6707,6 +6707,16 @@ describe("the commands of the body, in the record of a revision run", () => {
       );
     });
 
+    test("writes only the part of a joined command that no record backs", async () => {
+      const world = setUp({
+        newBody: "## 確認したこと\n\n- `bun test && bun run e2e`",
+      });
+
+      await world.start();
+
+      expect(world.rewritten[0]?.body).toContain(UNBACKED_LINE);
+    });
+
     test("does not tell that the result is the one of an earlier push", async () => {
       const world = setUp({ newBody: UNBACKED });
 
@@ -7035,6 +7045,31 @@ describe("the commands of the body, in the record of a revision run", () => {
       await world.start();
 
       expect(world.claimChecks.rows().has("run-2")).toBe(true);
+    });
+
+    test("does not save the result when the run fails before the body is written", async () => {
+      const world = setUp({
+        newBody: UNBACKED,
+        push: { ok: false, detail: "rejected" },
+      });
+
+      await world.start();
+
+      expect(world.claimChecks.rows().has("run-2")).toBe(false);
+    });
+
+    test("does not save the result before the body is written", async () => {
+      const world = setUp({ newBody: UNBACKED });
+      const saved: string[] = [];
+      const original = world.claimChecks.save;
+      world.claimChecks.save = (...args) => {
+        saved.push(...world.publishOrder);
+        original(...args);
+      };
+
+      await world.start();
+
+      expect(saved).toContain("rewrite");
     });
 
     test("keeps the result when the body was written", async () => {
