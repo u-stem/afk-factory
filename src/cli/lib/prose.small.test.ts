@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 
-import { proseLines } from "@/cli/lib/prose";
+import { flowLines, proseLines } from "@/cli/lib/prose";
 import { displayWidth } from "@/cli/lib/text";
 
 const plain = (room: number) => ({
@@ -231,6 +231,66 @@ describe("proseLines for a code fence", () => {
       "abcdef",
       "```",
     ]);
+  });
+});
+
+describe("flowLines", () => {
+  test("puts the first mark before the text", () => {
+    expect(flowLines("aaaa bbbb", { first: "  ", width: 40 })).toEqual([
+      "  aaaa bbbb",
+    ]);
+  });
+
+  test("wraps under the text", () => {
+    expect(flowLines("aaaa bbbb cccc", { first: "  1. ", width: 14 })).toEqual([
+      "  1. aaaa bbbb",
+      "     cccc",
+    ]);
+  });
+
+  test("uses the given mark for the lines after the first", () => {
+    expect(
+      flowLines("aaaa bbbb cccc", { first: "- ", rest: "  ", width: 10 }),
+    ).toEqual(["- aaaa", "  bbbb", "  cccc"]);
+  });
+
+  test("does not wrap when the width is not given", () => {
+    expect(
+      flowLines("aaaa bbbb cccc", { first: "  ", width: undefined }),
+    ).toEqual(["  aaaa bbbb cccc"]);
+  });
+
+  test("keeps a line within 100 columns on a wider terminal", () => {
+    const lines = flowLines("word ".repeat(60).trim(), {
+      first: "  ",
+      width: 300,
+    });
+
+    expect(
+      Math.max(...lines.map((line) => displayWidth(line))),
+    ).toBeLessThanOrEqual(100);
+  });
+
+  test("paints each piece, and leaves an empty piece alone", () => {
+    expect(
+      flowLines("aaaa bbbb", {
+        first: "  ",
+        width: 8,
+        paint: (text) => `<${text}>`,
+      }),
+    ).toEqual(["  <aaaa>", "  <bbbb>"]);
+  });
+
+  test("does not cut a long word", () => {
+    expect(
+      flowLines("see https://example.com/a/b/c", { first: "  ", width: 12 }),
+    ).toEqual(["  see", "  https://example.com/a/b/c"]);
+  });
+
+  test("keeps an empty text as one line with no paint on it", () => {
+    expect(
+      flowLines("", { first: "  ", width: 12, paint: (text) => `<${text}>` }),
+    ).toEqual(["  "]);
   });
 });
 

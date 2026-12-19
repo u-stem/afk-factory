@@ -1,10 +1,18 @@
 import type { Product, Run, WorkItemDetail } from "@/cli/client";
 import type { RenderEnv } from "@/cli/context";
-import { proseLines, READING_WIDTH } from "@/cli/lib/prose";
+import { flowLines, proseLines, READING_WIDTH } from "@/cli/lib/prose";
 import type { Safe } from "@/cli/lib/safe";
+import type { MarkKind } from "@/cli/lib/style";
 import { displayWidth, toOneLine, truncate } from "@/cli/lib/text";
 import { pauseText, phaseText, rowNote } from "@/cli/render/notes";
-import { type Cell, formatPairs, formatTable, type Row } from "@/cli/table";
+import { statusMarkOf } from "@/cli/render/status-mark";
+import {
+  type Cell,
+  formatPairs,
+  formatTable,
+  markedCell,
+  type Row,
+} from "@/cli/table";
 import { changeSummaryLine } from "@/shared/change-summary-text";
 import { claudeCodeVersionsText } from "@/shared/claude-code-version-text";
 import { currentRunOf } from "@/shared/current-run";
@@ -116,6 +124,31 @@ const DESCRIPTION_PREFIX_WIDTH = displayWidth(`  ${BORDER} `, {
   ambiguousWide: true,
 });
 
+// 1文を、折って、字下げして並べる。語は切らない。幅が決まっていなければ(パイプやファイル)折らない。
+function sentence(
+  text: string,
+  env: RenderEnv,
+  first = "  ",
+  rest?: string,
+): string[] {
+  return flowLines(text, { first, rest, width: env.width });
+}
+
+// `sentence` を薄く書く。補足や、利用者が打つコマンドの案内に使う。
+function dimSentence(
+  text: string,
+  env: RenderEnv,
+  first = "  ",
+  rest?: string,
+): string[] {
+  return flowLines(text, {
+    first,
+    rest,
+    width: env.width,
+    paint: env.style.dim,
+  });
+}
+
 type Detail = Safe<WorkItemDetail>;
 type Runs = readonly Safe<Run>[];
 type Products = readonly Safe<Product>[];
@@ -156,9 +189,16 @@ function attributes(
 ): string[] {
   const { style } = env;
   const pairs: (readonly [Cell, Cell])[] = [];
-  const add = (label: string, value: string | undefined) => {
+  const add = (
+    label: string,
+    value: string | undefined,
+    paint?: (text: string) => string,
+  ) => {
     if (value !== undefined) {
-      pairs.push([{ text: label, paint: style.dim }, { text: value }]);
+      pairs.push([
+        { text: label, paint: style.dim },
+        { text: value, paint },
+      ]);
     }
   };
   add(LABELS.kind, KIND_LABELS[detail.kind]);
@@ -169,7 +209,10 @@ function attributes(
   ) {
     add(LABELS.pattern, preImplementationText(detail.pattern));
   }
-  add(LABELS.status, STATUS_LABELS[detail.status]);
+  pairs.push([
+    { text: LABELS.status, paint: style.dim },
+    markedCell(style, statusMarkOf(detail), STATUS_LABELS[detail.status]),
+  ]);
   // 状態の下に、段階と経った時間、着手できない理由などを添える。確認待ちとマージ後の CI 待ちの PR は、PR の行と「マージ後」の行に出る。
   // 画面の詳細の知らせの帯(`stallBandTextOf`)と同じ事実を、端末の書き方で言う。次の違いは、意図したものである。
   // - 答えた後の入力待ちは、一覧の行の短い文を出す。帯の長い文は、「入力」の節にある
@@ -301,8 +344,12 @@ function attributes(
     formatDateTime(new Date(iso), env.now, env.timeZone);
   add(LABELS.createdAt, at(detail.createdAt));
   add(LABELS.updatedAt, at(detail.updatedAt));
-  add(LABELS.screen, screen);
-  return formatPairs(pairs, "  ");
+  add(LABELS.screen, screen, style.dim);
+  return formatPairs(
+    pairs,
+    "  ",
+    env.width === undefined ? undefined : Math.min(env.width, READING_WIDTH),
+  );
 }
 
 /**
@@ -390,12 +437,10 @@ function changeRequestLines(detail: Detail, env: RenderEnv): string[] {
     // 自動進行が切れているための待ち(`auto_run`)は、端末が自動進行の入切を読まないので、ここでは言えない。
     ...(wait === undefined
       ? []
-      : [`  ${style.dim(changeRequestWaitText(wait))}`]),
+      : dimSentence(changeRequestWaitText(wait), env)),
     ...body,
     // 取り下げたコメントは、受け取り直さない。取り下げる前に、読めるようにする。
-    ...(hasGithubEntry(entries)
-      ? [`  ${style.dim(WITHDRAW_GITHUB_NOTE)}`]
-      : []),
+    ...(hasGithubEntry(entries) ? dimSentence(WITHDRAW_GITHUB_NOTE, env) : []),
     "",
   ];
 }
@@ -413,11 +458,7 @@ function commentIntakeLines(detail: Detail, env: RenderEnv): string[] {
     env.timeZone,
   );
   if (notice === undefined) return [];
-  return [
-    env.style.bold(notice.title),
-    `  ${env.style.dim(notice.detail)}`,
-    "",
-  ];
+  return [env.style.bold(notice.title), ...dimSentence(notice.detail, env), ""];
 }
 
 /**
@@ -436,11 +477,7 @@ function pullRequestConflictLines(
     `「afkctl resolve-conflict ${detail.number}」を実行する`,
   );
   if (notice === undefined) return [];
-  return [
-    env.style.bold(notice.title),
-    `  ${env.style.dim(notice.detail)}`,
-    "",
-  ];
+  return [env.style.bold(notice.title), ...dimSentence(notice.detail, env), ""];
 }
 
 // 事実の1行を、表の行にする。パスと、省いた数と、人の確認が要る変更は、値の列の下に並べる。
@@ -478,17 +515,17 @@ function inputRequestTail(
   const { style } = env;
   const message =
     request.agentMessage === null
-      ? [`  ${INPUT_REQUEST_TEXTS.messageGone}`]
+      ? sentence(INPUT_REQUEST_TEXTS.messageGone, env)
       : [
           ...bordered(request.agentMessage, "", env),
           ...(request.agentMessageTruncated
-            ? [`  ${style.dim(INPUT_REQUEST_TEXTS.messageTruncated)}`]
+            ? dimSentence(INPUT_REQUEST_TEXTS.messageTruncated, env)
             : []),
         ];
   const head = [
     "",
     `  ${style.bold(INPUT_REQUEST_TEXTS.messageHeading)}`,
-    `  ${style.dim(`（${INPUT_REQUEST_TEXTS.messageNote}）`)}`,
+    ...dimSentence(`（${INPUT_REQUEST_TEXTS.messageNote}）`, env),
     ...message,
   ];
   if (request.answeredAt === null) {
@@ -497,28 +534,34 @@ function inputRequestTail(
     return [
       ...head,
       "",
-      `  続けるには: afkctl continue ${number}`,
-      ...INPUT_REQUEST_TEXTS.continueHint.map((sentence) => `  ${sentence}`),
+      ...sentence(`続けるには: afkctl continue ${number}`, env),
+      ...INPUT_REQUEST_TEXTS.continueHint.flatMap((line) =>
+        sentence(line, env),
+      ),
       ...(request.completable
-        ? [`  変更不要で完了にするには: afkctl complete-no-change ${number}`]
+        ? sentence(
+            `変更不要で完了にするには: afkctl complete-no-change ${number}`,
+            env,
+          )
         : []),
       ...(request.completable && fromIssue
-        ? [
-            "  元の Issue も閉じます。閉じないときは: " +
+        ? sentence(
+            "元の Issue も閉じます。閉じないときは: " +
               `afkctl complete-no-change ${number} --keep-issue`,
-          ]
+            env,
+          )
         : []),
     ];
   }
   const answer =
     request.note === null
-      ? ["  補足なしで続けます。"]
+      ? sentence("補足なしで続けます。", env)
       : [
           `  ${style.bold(INPUT_REQUEST_TEXTS.noteHeading)}`,
           ...bordered(request.note, "", env),
           "",
         ];
-  return [...head, "", ...answer, `  ${INPUT_QUEUED_BAND}。`];
+  return [...head, "", ...answer, ...sentence(`${INPUT_QUEUED_BAND}。`, env)];
 }
 
 /**
@@ -540,6 +583,7 @@ function inputRequestLines(detail: Detail, env: RenderEnv): string[] {
         env,
       ),
       "  ",
+      env.width === undefined ? undefined : Math.min(env.width, READING_WIDTH),
     ),
     ...inputRequestTail(request, detail.number, detail.issue !== null, env),
     "",
@@ -566,12 +610,15 @@ function replyLines(
   const { style } = env;
   const postText = (post: Post, kind: "reply" | "notice") => {
     const line = replyPostLine(post, kind);
-    return `  ${style.dim(line.link === null ? line.text : `${line.text} · ${line.link}`)}`;
+    return dimSentence(
+      line.link === null ? line.text : `${line.text} · ${line.link}`,
+      env,
+    );
   };
   // 返信したスレッドを解決した結果があれば、返信の投稿の状態の次の行に出す。
   const threadText = (post: Post): string[] => {
     const line = threadResolveLine(post);
-    return line === null ? [] : [`  ${style.dim(line)}`];
+    return line === null ? [] : dimSentence(line, env);
   };
   // レビューの指摘への答えは、結果の一部である。結果と同じく、端末でない出力には、頼まれたときだけ出す。
   const isWithheldReply = (entry: Entry) =>
@@ -610,17 +657,17 @@ function replyLines(
                 ...(entry.reply.post === null
                   ? []
                   : [
-                      postText(entry.reply.post, "reply"),
+                      ...postText(entry.reply.post, "reply"),
                       ...threadText(entry.reply.post),
                     ]),
               ]),
         ]),
         ...(request.entries.some(isWithheldReply)
-          ? ["", `  ${style.dim(replyWithheldText(number))}`]
+          ? ["", ...dimSentence(replyWithheldText(number), env)]
           : []),
         ...(request.notice === null
           ? []
-          : ["", postText(request.notice, "notice")]),
+          : ["", ...postText(request.notice, "notice")]),
       ],
     ];
   });
@@ -658,14 +705,17 @@ function requirementsBody(
     ...listLines(
       style.bold(REQUIREMENTS_SECTION_LABELS.acceptanceCriteria),
       requirements.acceptanceCriteria,
+      env,
     ),
     ...listLines(
       style.bold(REQUIREMENTS_SECTION_LABELS.outOfScope),
       requirements.outOfScope,
+      env,
     ),
     ...listLines(
       style.bold(REQUIREMENTS_SECTION_LABELS.openQuestions),
       requirements.openQuestions,
+      env,
     ),
   ];
 }
@@ -680,10 +730,11 @@ function designBody(
     "",
     `  ${style.bold(DESIGN_SECTION_LABELS.approach)}`,
     ...bordered(design.approach, "", env),
-    ...listLines(style.bold(DESIGN_SECTION_LABELS.files), design.files),
+    ...listLines(style.bold(DESIGN_SECTION_LABELS.files), design.files, env),
     ...listLines(
       style.bold(DESIGN_SECTION_LABELS.openQuestions),
       design.openQuestions,
+      env,
     ),
   ];
 }
@@ -745,7 +796,7 @@ function gateDocumentLines(
         [
           head,
           ...noteBlock,
-          `  ${style.dim(gateWithheldText(document, number))}`,
+          ...dimSentence(gateWithheldText(document, number), env),
         ],
       ];
     }
@@ -809,11 +860,29 @@ function runResultPaint(
   return run.result === "failed" ? style.red : undefined;
 }
 
+// 実行の行の頭の印。成功は `✓`、失敗は `✗`、進行中は `›`、止まったものと中止は `-`、人の答えを待っているものは `!` である。
+// 人を待っているのは、答えを待つ止まりと、要件か設計の確認を待つ一時停止で、どちらも今の実行だけである。
+function runMarkOf(run: Safe<Run>, waiting: boolean): MarkKind {
+  if (waiting) return "attention";
+  switch (run.result) {
+    case "succeeded":
+      return "done";
+    case "failed":
+      return isStopRun(run) ? "idle" : "failed";
+    case "running":
+      return "running";
+    case "paused":
+    case "canceled":
+      return "idle";
+  }
+}
+
 function runRow(
   run: Safe<Run>,
   kind: Detail["kind"],
   originItem: Detail["originItem"],
   env: RenderEnv,
+  mark: MarkKind,
 ): Row {
   const { style } = env;
   const details = [
@@ -845,7 +914,7 @@ function runRow(
     );
   return {
     cells: [
-      { text: attemptText(run.attempt), paint: style.dim },
+      markedCell(style, mark, attemptText(run.attempt), style.dim),
       {
         text: runResultLabelOf(run),
         paint: runResultPaint(run, style),
@@ -858,9 +927,11 @@ function runRow(
 
 type Report = NonNullable<Safe<Run>["report"]>;
 
-// 1行の項目の並び。サーバーの値を、1行に直して、字下げの箇条書きにする。
-function bulletLines(items: readonly string[]): string[] {
-  return items.map((item) => `    - ${toOneLine(item)}`);
+// 1行の項目の並び。サーバーの値を、1行に直して、字下げの箇条書きにする。折った行は、文字の始まりに揃える。
+function bulletLines(items: readonly string[], env: RenderEnv): string[] {
+  return items.flatMap((item) =>
+    sentence(toOneLine(item), env, "    - ", "      "),
+  );
 }
 
 // 結論の下の、確信度の1行。段があるときだけ出す。理由があれば、点でつなぐ。理由は、エージェントが書いた文なので、1行に直す。
@@ -868,9 +939,11 @@ function confidenceLines(report: Report, env: RenderEnv): string[] {
   if (report.confidence === null) return [];
   const label = confidenceLabelText(report.confidence);
   const reason = toOneLine(report.confidenceReason ?? "");
-  return [
-    `    ${env.style.dim(reason === "" ? label : `${label} · ${reason}`)}`,
-  ];
+  return dimSentence(
+    reason === "" ? label : `${label} · ${reason}`,
+    env,
+    "    ",
+  );
 }
 
 /**
@@ -886,13 +959,19 @@ function confidenceLines(report: Report, env: RenderEnv): string[] {
 function reportLines(report: Report, env: RenderEnv): string[] {
   const lines = reportBodyLines(report, env);
   return report.truncated
-    ? [...lines, "", `  ${env.style.dim(REPORT_TRUNCATED_TEXT)}`]
+    ? [...lines, "", ...dimSentence(REPORT_TRUNCATED_TEXT, env)]
     : lines;
 }
 
 // 小見出しと、1行の項目の並び。項目がなければ、空の並び。
-function listLines(label: string, items: readonly string[]): string[] {
-  return items.length === 0 ? [] : ["", `  ${label}`, ...bulletLines(items)];
+function listLines(
+  label: string,
+  items: readonly string[],
+  env: RenderEnv,
+): string[] {
+  return items.length === 0
+    ? []
+    : ["", `  ${label}`, ...bulletLines(items, env)];
 }
 
 // 調査内容の1件。見出し、本文、参照の順。
@@ -903,14 +982,14 @@ function findingLines(
 ): string[] {
   return [
     ...(index === 0 ? [] : [""]),
-    `  ${index + 1}. ${toOneLine(finding.title)}`,
+    ...sentence(toOneLine(finding.title), env, `  ${index + 1}. `),
     ...(finding.body.trim() === "" ? [] : bordered(finding.body, "", env)),
     ...(finding.references.length === 0
       ? []
       : [
           `    ${env.style.dim(`${INVESTIGATION_REPORT_HEADINGS.references}:`)}`,
-          ...finding.references.map(
-            (reference) => `      ${toOneLine(reference)}`,
+          ...finding.references.flatMap((reference) =>
+            sentence(toOneLine(reference), env, "      "),
           ),
         ]),
   ];
@@ -931,6 +1010,7 @@ function reportBodyLines(report: Report, env: RenderEnv): string[] {
           ...listLines(
             style.bold(INVESTIGATION_REPORT_HEADINGS.scope),
             report.scope,
+            env,
           ),
           "",
         ]
@@ -941,10 +1021,12 @@ function reportBodyLines(report: Report, env: RenderEnv): string[] {
     ...listLines(
       style.bold(INVESTIGATION_REPORT_HEADINGS.unverified),
       report.unverified,
+      env,
     ),
     ...listLines(
       style.bold(INVESTIGATION_REPORT_HEADINGS.nextSteps),
       report.nextSteps,
+      env,
     ),
     ...(report.findings.length === 0
       ? []
@@ -984,8 +1066,16 @@ function reviewLines(
     const place = `${REVIEW_FINDING_LABEL_TEXT[finding.label]} · ${toOneLine(findingLocationText(finding))}`;
     return [
       ...(index === 0 ? [] : [""]),
-      `  ${index + 1}. ${style.dim(fix === undefined ? place : `${place} · ${FINDING_FIX_LABELS[fix.status]}`)}`,
-      ...(finding.title === "" ? [] : [`     ${toOneLine(finding.title)}`]),
+      ...dimSentence(
+        fix === undefined
+          ? place
+          : `${place} · ${FINDING_FIX_LABELS[fix.status]}`,
+        env,
+        `  ${index + 1}. `,
+      ),
+      ...(finding.title === ""
+        ? []
+        : sentence(toOneLine(finding.title), env, "     ")),
       ...(finding.body.trim() === "" ? [] : bordered(finding.body, "", env)),
       // 見送った理由と答えは、修正の実行が書いた文なので、線を付けて出す。
       ...(fix === undefined || !("reply" in fix)
@@ -997,7 +1087,7 @@ function reviewLines(
     ];
   });
   return [
-    `  ${reviewModeText(report)}`,
+    ...sentence(reviewModeText(report), env),
     // 動かさなかった理由は、エージェントが書いた文を含む。方式の行には混ぜず、線を付けて別に出す。
     ...(report.stopReason === null
       ? []
@@ -1015,14 +1105,17 @@ function reviewLines(
           "",
           `  ${style.bold(REVIEW_REPORT_HEADINGS.findings)}`,
           ...(report.findings.length === 0
-            ? [`  ${style.dim(NO_FINDINGS_TEXT)}`]
+            ? dimSentence(NO_FINDINGS_TEXT, env)
             : findings),
         ]),
     ...listLines(
       style.bold(REVIEW_REPORT_HEADINGS.unverified),
       report.unverified,
+      env,
     ),
-    ...(report.truncated ? ["", `  ${style.dim(REPORT_TRUNCATED_TEXT)}`] : []),
+    ...(report.truncated
+      ? ["", ...dimSentence(REPORT_TRUNCATED_TEXT, env)]
+      : []),
     "",
     ...postLines(post, env, canRetry),
   ];
@@ -1041,29 +1134,24 @@ function postLines(
   canRetry: boolean,
 ): string[] {
   if (post === null) return [];
-  const { style } = env;
   const facts = reviewPostFacts(post, canRetry);
   const reads = reviewReadsText(post);
   const rerun = rereviewFacts(post);
+  // 最初の行は見出しの後ろに続け、次の行は、見出しの後ろの文字に揃える。
+  const labeled = (label: string, lines: readonly string[]) =>
+    lines.flatMap((line, index) =>
+      index === 0
+        ? dimSentence(`${label}: ${line}`, env, "  ", "    ")
+        : dimSentence(line, env, "    "),
+    );
   return [
-    ...(rerun === null
-      ? []
-      : rerun.map(
-          (line, index) =>
-            `  ${style.dim(index === 0 ? `${REVIEW_RERUN_LABEL}: ${line}` : `  ${line}`)}`,
-        )),
-    ...facts.lines.map(
-      (line, index) =>
-        `  ${style.dim(index === 0 ? `${REVIEW_POST_LABEL}: ${line}` : `  ${line}`)}`,
-    ),
-    ...(facts.url === null ? [] : [`  ${style.dim(`  ${facts.url}`)}`]),
-    ...threadResolveLines(post).map(
-      (line, index) =>
-        `  ${style.dim(index === 0 ? `${REVIEW_THREADS_LABEL}: ${line}` : `  ${line}`)}`,
-    ),
+    ...(rerun === null ? [] : labeled(REVIEW_RERUN_LABEL, rerun)),
+    ...labeled(REVIEW_POST_LABEL, facts.lines),
+    ...(facts.url === null ? [] : dimSentence(facts.url, env, "    ")),
+    ...labeled(REVIEW_THREADS_LABEL, threadResolveLines(post)),
     ...(reads === null
       ? []
-      : [`  ${style.dim(`${REVIEW_READS_LABEL}: ${reads}`)}`]),
+      : dimSentence(`${REVIEW_READS_LABEL}: ${reads}`, env, "  ", "    ")),
   ];
 }
 
@@ -1094,7 +1182,7 @@ function resultLines(
     const when = `  ${style.dim(`${attemptText(run.attempt)} · ${at}`)}`;
     if (run.reviewReport === null) {
       return run.reviewReportUnreadable
-        ? [heading, when, `  ${REVIEW_UNREADABLE_TEXT}`, ""]
+        ? [heading, when, ...sentence(REVIEW_UNREADABLE_TEXT, env), ""]
         : [];
     }
     // 結果は、エージェントが書いた文を含む。端末でない出力(エージェントが読みうる)には、頼まれたときだけ出す。
@@ -1102,7 +1190,10 @@ function resultLines(
       return [
         heading,
         when,
-        `  ${style.dim(`結果は端末でないため出していません。端末で afkctl show ${detail.number} を開いて読んでください`)}`,
+        ...dimSentence(
+          `結果は端末でないため出していません。端末で afkctl show ${detail.number} を開いて読んでください`,
+          env,
+        ),
         ...postLines(run.reviewPost, env, canRetry),
         "",
       ];
@@ -1121,13 +1212,19 @@ function resultLines(
         ? []
         : [
             "",
-            `  ${style.dim(`読んだら: afkctl confirm ${detail.number} --run ${run.attempt}`)}`,
+            ...dimSentence(
+              `読んだら: afkctl confirm ${detail.number} --run ${run.attempt}`,
+              env,
+            ),
           ]),
       // 投稿していないレビューは、読んだ後に、GitHub へ投稿するよう頼める。画面の投稿の行のボタンと同じ操作である。
       ...(run.reviewPost?.requestable === true
         ? [
             "",
-            `  ${style.dim(`GitHub に投稿するには: afkctl post-review ${detail.number} --run ${run.attempt}`)}`,
+            ...dimSentence(
+              `GitHub に投稿するには: afkctl post-review ${detail.number} --run ${run.attempt}`,
+              env,
+            ),
           ]
         : []),
       "",
@@ -1139,7 +1236,7 @@ function resultLines(
       ? [
           style.bold("調査結果"),
           `  ${style.dim(`${attemptText(run.attempt)} · ${at}`)}`,
-          `  ${REPORT_UNREADABLE_TEXT}`,
+          ...sentence(REPORT_UNREADABLE_TEXT, env),
           "",
         ]
       : [];
@@ -1152,7 +1249,10 @@ function resultLines(
       ? []
       : [
           "",
-          `  ${style.dim(`読んだら: afkctl confirm ${detail.number} --run ${run.attempt}`)}`,
+          ...dimSentence(
+            `読んだら: afkctl confirm ${detail.number} --run ${run.attempt}`,
+            env,
+          ),
         ]),
     "",
   ];
@@ -1184,7 +1284,12 @@ export function renderDetail(
 ): string[] {
   const { style } = env;
   const lines = [
-    `${style.dim(`#${detail.number}`)}  ${style.bold(toOneLine(detail.title))}`,
+    ...flowLines(toOneLine(detail.title), {
+      first: `${style.dim(`#${detail.number}`)}  `,
+      rest: " ".repeat(displayWidth(`#${detail.number}  `)),
+      width: env.width,
+      paint: style.bold,
+    }),
     "",
     ...attributes(detail, runs, products, env, screen),
     "",
@@ -1201,15 +1306,36 @@ export function renderDetail(
     lines.push(style.bold("実行"), `  ${style.dim("実行はまだありません。")}`);
     return lines;
   }
+  // 人の答えを待っている実行は、今の実行だけである。
+  const waiting = new Set<Safe<Run>>();
+  const [latest] = runs;
+  if (
+    latest !== undefined &&
+    detail.status === "awaiting_input" &&
+    isStopRun(latest)
+  ) {
+    waiting.add(latest);
+  }
+  const gate = detail.status === "paused" ? gateOf(runs) : undefined;
+  if (gate !== undefined) waiting.add(gate.run);
   lines.push(
-    style.bold(`実行 (${runs.length})`),
+    `${style.bold("実行")} ${style.dim(String(runs.length))}`,
     ...formatTable(
-      runs.map((run) => runRow(run, detail.kind, detail.originItem, env)),
+      runs.map((run) =>
+        runRow(
+          run,
+          detail.kind,
+          detail.originItem,
+          env,
+          runMarkOf(run, waiting.has(run)),
+        ),
+      ),
       {
         align: ["left", "left", "left"],
         flex: 2,
         indent: "  ",
         width: env.width,
+        overflow: "wrap",
       },
     ),
   );

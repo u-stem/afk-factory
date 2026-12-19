@@ -1,5 +1,5 @@
 import { displayWidth, expandTabs } from "@/cli/lib/text";
-import { type LineRange, wrapRanges } from "@/cli/lib/wrap";
+import { type LineRange, wrapKeepingWords, wrapRanges } from "@/cli/lib/wrap";
 
 /** 読み物の1行の、桁数の上限。端末がどれだけ広くても、これより長い行は作らない。 */
 export const READING_WIDTH = 100;
@@ -196,4 +196,40 @@ export function proseLines(text: string, options: ProseOptions): string[] {
     if (line === "") return [""];
     return textLines(line, options);
   });
+}
+
+/**
+ * 1行の文を、折って、字下げして並べる。語は切らない。
+ *
+ * 折る幅は、端末がどれだけ広くても、100桁までである。
+ * 幅が決まっていなければ(パイプやファイル)、折らない。
+ *
+ * @param text 洗った後の、1行の文。
+ * @param options `first` は1行目の頭に置く字(字下げや番号。装飾を含んでよい)、
+ *   `rest` は2行目からの頭(既定は、`first` と同じ幅の空白)、
+ *   `width` は端末の幅、`paint` は文に掛ける装飾である。
+ * @returns 折った行。
+ */
+export function flowLines(
+  text: string,
+  options: {
+    readonly first: string;
+    readonly rest?: string | undefined;
+    readonly width: number | undefined;
+    readonly paint?: ((text: string) => string) | undefined;
+  },
+): string[] {
+  const { first, width, paint } = options;
+  const rest = options.rest ?? " ".repeat(displayWidth(first));
+  const pieces =
+    width === undefined
+      ? [text]
+      : wrapKeepingWords(
+          text,
+          Math.min(width, READING_WIDTH) - displayWidth(first),
+        );
+  return pieces.map(
+    (piece, index) =>
+      `${index === 0 ? first : rest}${paint === undefined || piece === "" ? piece : paint(piece)}`,
+  );
 }

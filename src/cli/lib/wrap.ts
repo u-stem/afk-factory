@@ -264,3 +264,37 @@ export function wrapText(
     text.slice(start, end),
   );
 }
+
+/**
+ * 折るときに、途中で切らない語のうち、最も広いものの幅を数える。
+ *
+ * 英数字の語、パス、コミット、URL は、1つの語である。全角の字は、1字が1つの語である。
+ * この幅より狭くは折れない。表の列を折るとき、語を切らないために、折る幅の下限に使う。
+ *
+ * @param text 数える文字列。
+ * @param options 幅の数え方。
+ */
+export function longestWord(text: string, options?: WidthOptions): number {
+  return Math.max(
+    0,
+    ...tokenize(text, options).map((token) =>
+      token.kind === "atom" ? token.atom.width : 0,
+    ),
+  );
+}
+
+/**
+ * 1行の文字列を、語を切らずに折る。語が幅より長ければ、その行は幅を超える。
+ *
+ * パス、URL、ID、リポジトリ名を、利用者がそのままコピーできるようにするための折り方である。
+ * 句読点と括弧は、行の端に置かない。
+ *
+ * @param text 折る文字列。1行であること。
+ * @param width 1行の桁数。
+ * @returns 折った行。
+ */
+export function wrapKeepingWords(text: string, width: number): string[] {
+  return wrapText(text, Math.max(width, longestWord(text)), {
+    avoidEdgePunctuation: true,
+  });
+}

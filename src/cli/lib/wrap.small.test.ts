@@ -1,7 +1,12 @@
 import { describe, expect, test } from "bun:test";
 
 import { displayWidth } from "@/cli/lib/text";
-import { wrapRanges, wrapText } from "@/cli/lib/wrap";
+import {
+  longestWord,
+  wrapKeepingWords,
+  wrapRanges,
+  wrapText,
+} from "@/cli/lib/wrap";
 
 describe("wrapText", () => {
   test("keeps a text that fits as one line", () => {
@@ -167,6 +172,37 @@ describe("wrapRanges", () => {
     expect(wrapRanges("one two three", 8)).toEqual([
       [0, 7],
       [8, 13],
+    ]);
+  });
+});
+
+describe("longestWord", () => {
+  test("is the width of the widest English word", () => {
+    expect(longestWord("a src/cli/lib/wrap.ts bb")).toBe(19);
+  });
+
+  test("is the width of one full-width character in Japanese text", () => {
+    expect(longestWord("機能を足す")).toBe(2);
+  });
+
+  test("is 0 for an empty text", () => {
+    expect(longestWord("")).toBe(0);
+  });
+});
+
+describe("wrapKeepingWords", () => {
+  test("wraps at the width", () => {
+    expect(wrapKeepingWords("aaaa bbbb cccc", 9)).toEqual([
+      "aaaa bbbb",
+      "cccc",
+    ]);
+  });
+
+  test("does not break a word that is wider than the width", () => {
+    expect(wrapKeepingWords("a u-stem/afk-factory b", 6)).toEqual([
+      "a",
+      "u-stem/afk-factory",
+      "b",
     ]);
   });
 });
