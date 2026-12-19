@@ -14,10 +14,13 @@ import {
   readFileLimited,
   readStreamLimited,
 } from "@/cli/input";
+import { guardCursor, realClock } from "@/cli/lib/step-host";
+import { quietWriter, tolerateOutputErrors } from "@/cli/lib/stream-errors";
 import { openUrl } from "@/cli/opener";
 import { loopbackNoProxy } from "@/cli/proxy";
 import { runCli } from "@/cli/run";
 import { createServiceHost } from "@/cli/service/real-host";
+import { isGuarded } from "@/cli/service/signal-guard";
 import { readVersion } from "@/cli/version";
 
 // ループバックへの通信を、環境のプロキシに通さない。作業項目の内容を、プロキシに渡さないため(`proxy.ts`)。
@@ -25,10 +28,11 @@ import { readVersion } from "@/cli/version";
 Object.assign(process.env, loopbackNoProxy(process.env));
 
 // `afkctl list | head` のように、読み手が先に閉じても、失敗にしない。
-process.stdout.on("error", (error: NodeJS.ErrnoException) => {
-  if (error.code === "EPIPE") process.exit(0);
-  throw error;
-});
+// 端末を閉じた後の書き込みの失敗も、更新の途中で、プロセスを終わらせない。
+tolerateOutputErrors(
+  { stdout: process.stdout, stderr: process.stderr },
+  { guarded: isGuarded, exit: (code) => process.exit(code) },
+);
 
 // チェックアウトの一番上。`bin/afkctl` が、リンクをたどって求めた場所で、このファイルは `src/cli/` にある。
 const root = join(import.meta.dir, "..", "..");
@@ -38,12 +42,15 @@ const lines = createLineReader(() => Bun.stdin.stream());
 
 const io: Io = {
   env: process.env,
-  out: (text) => process.stdout.write(text),
-  err: (text) => process.stderr.write(text),
+  out: quietWriter(process.stdout, isGuarded),
+  err: quietWriter(process.stderr, isGuarded),
   outIsTty: process.stdout.isTTY === true,
   errIsTty: process.stderr.isTTY === true,
   inIsTty: process.stdin.isTTY === true,
-  columns: process.stdout.columns,
+  // 描くたびに読むので、端末の大きさを変えても、追える。
+  get columns() {
+    return process.stdout.columns;
+  },
   readStdin: (maxBytes) => readStreamLimited(Bun.stdin.stream(), maxBytes),
   readLine: lines.read,
   readFile: readFileLimited,
@@ -62,6 +69,8 @@ const io: Io = {
   transport: (input, init) => fetch(input, init),
   now: () => new Date(),
   timeZone: undefined,
+  clock: realClock,
+  guard: guardCursor,
 };
 
 try {

@@ -33,6 +33,19 @@ describe("a signal during the update", () => {
     );
   });
 
+  test("shows a stop by the signal as an interrupt, not as a failure of the tools", async () => {
+    const run = runUpdate({ signalOnMerge: true });
+    await refusalOf(run.result);
+
+    expect(
+      run.steps.find((step) => step.doing === "道具と依存を入れています"),
+    ).toEqual({
+      doing: "道具と依存を入れています",
+      ended: "fail",
+      text: "中断の合図を受けたので、止めました",
+    });
+  });
+
   test("goes back to the old version", async () => {
     const run = runUpdate({ signalOnMise: true });
     await refusalOf(run.result);

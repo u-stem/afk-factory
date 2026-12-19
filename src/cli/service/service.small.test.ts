@@ -1067,6 +1067,28 @@ describe("restartService", () => {
     ]);
   });
 
+  test("shows the stop and the wait for the answer as steps", async () => {
+    const run = restart({
+      texts: { [UNIT]: plist() },
+      launchd: { loaded: true, running: true },
+      server: IDLE,
+    });
+    await run.result;
+
+    expect(run.steps).toEqual([
+      {
+        doing: "サービスを止めています",
+        ended: "done",
+        text: "サービスを止めました",
+      },
+      {
+        doing: "サーバーが答えるのを待っています",
+        ended: "done",
+        text: "サーバーが答えました",
+      },
+    ]);
+  });
+
   test("does not check the port of a service that runs", async () => {
     const run = restart({
       texts: { [UNIT]: plist() },

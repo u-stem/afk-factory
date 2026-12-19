@@ -12,6 +12,7 @@ import { type Context, type Io, outputWidth } from "@/cli/context";
 import { CliError, ReportedFailure, usageError } from "@/cli/errors";
 import { renderCommandHelp, renderTopHelp } from "@/cli/help";
 import { failureLine, hintText } from "@/cli/lib/message";
+import { createScreen, type Screen, stepMode } from "@/cli/lib/step";
 import { colorEnabled, createStyle } from "@/cli/lib/style";
 import { excerpt, stripControl } from "@/cli/lib/text";
 
@@ -124,6 +125,7 @@ export async function runCli(argv: readonly string[], io: Io): Promise<number> {
   const [name, args]: readonly [string | undefined, readonly string[]] =
     first === "help" ? [rest[0], ["--help"]] : [commandOf(first), rest];
   let spec: CommandSpec | undefined;
+  let screen: Screen | undefined;
   try {
     const style = outputStyle(io, taken.noColor);
     if (name === undefined || name === "--help" || name === "-h") {
@@ -157,11 +159,21 @@ export async function runCli(argv: readonly string[], io: Io): Promise<number> {
     // サーバーを呼ばないコマンドは、接続先が使えない値でも動く。
     const baseUrl =
       spec.offline === true ? offlineUrl(io) : parseBaseUrl(configuredUrl(io));
+    screen = createScreen({
+      mode: stepMode(io),
+      out: io.out,
+      err: io.err,
+      width: () => outputWidth(io),
+      clock: io.clock,
+      guard: io.guard,
+      style,
+      errStyle: errorStyle(io, taken.noColor),
+    });
     const context: Context = {
       // コマンドには、HTTP を送る関数を渡さない。サーバーは、`api` を通してだけ呼べる。
       io: {
-        out: io.out,
-        err: io.err,
+        out: screen.out,
+        err: screen.err,
         inIsTty: io.inIsTty,
         outIsTty: io.outIsTty,
         readStdin: io.readStdin,
@@ -172,6 +184,7 @@ export async function runCli(argv: readonly string[], io: Io): Promise<number> {
         version: io.version,
         service: io.service,
       },
+      screen,
       api: createClient(baseUrl, io.transport, spec.timeouts),
       baseUrl,
       mayCallServer:
@@ -185,8 +198,11 @@ export async function runCli(argv: readonly string[], io: Io): Promise<number> {
       timeZone: io.timeZone,
     };
     await spec.run(parsed, context);
+    screen.close();
     return 0;
   } catch (error) {
+    // 描いている途中の行を消して、カーソルを戻してから、失敗を書く。
+    screen?.close();
     reportError(error, io, spec, taken.noColor);
     return error instanceof CliError ? error.exitCode : 1;
   }

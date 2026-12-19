@@ -1,5 +1,6 @@
 import { basename, dirname } from "node:path";
 
+import { createStyle } from "@/cli/lib/style";
 import type { DataLockState } from "@/cli/service/data-lock";
 import type { InstallFlags } from "@/cli/service/definition";
 import type {
@@ -501,16 +502,55 @@ function fakeFiles(
   return { files, texts, bytes, dirs, log, lockLog, modes, reads, links };
 }
 
-/** 出力を集める、`Say`。 */
+/** 偽の `Say` が受けた、待つ間の1行。 */
+type SaidStep = {
+  readonly doing: string;
+  /** どう終わったか。まだ終わっていなければ undefined。 */
+  readonly ended: "done" | "fail" | "clear" | undefined;
+  /** `done` と `fail` に渡された文。 */
+  readonly text: string | undefined;
+};
+
+/**
+ * 出力を集める、`Say`。
+ *
+ * 標準出力がパイプのときと同じ文を `out` に集める。印も字下げも付けない。
+ * 待つ間の1行は、始めの `plain` の文だけを `out` に書き、始まりと終わりを `steps` に残す。
+ */
 export function fakeSay() {
   const out: string[] = [];
   const notes: string[] = [];
+  const steps: SaidStep[] = [];
   const say: Say = {
     line: (text) => out.push(text),
     raw: (text) => out.push(text),
     note: (text) => notes.push(text),
+    mark: (_kind, text) => out.push(text),
+    detail: (text) => out.push(text),
+    plain: (text) => out.push(text),
+    blank: () => {},
+    style: createStyle(false),
+    width: undefined,
+    title: () => {},
+    conclude: (_text, plain) => out.push(plain),
+    step: (doing, options) => {
+      if (options?.plain !== undefined) out.push(options.plain);
+      const index =
+        steps.push({ doing, ended: undefined, text: undefined }) - 1;
+      const end = (ended: "done" | "fail" | "clear", text?: string) => {
+        const step = steps[index];
+        if (step === undefined || step.ended !== undefined) return;
+        steps[index] = { ...step, ended, text };
+      };
+      return {
+        done: (text) => end("done", text),
+        fail: (text) => end("fail", text),
+        clear: () => end("clear"),
+      };
+    },
+    place: (path) => path,
   };
-  return { say, out, notes };
+  return { say, out, notes, steps };
 }
 
 /** 動いているファクトリーのサーバーの答え。実行は進行中でない。 */

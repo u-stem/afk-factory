@@ -38,13 +38,20 @@ async function run(args: ParsedArgs, context: Context): Promise<void> {
   const description = await readDescription(args, context);
   const { product, implied } = await chooseProduct(args, context);
 
-  const result = await context.api.checkWorkItemReadiness({
-    title,
-    kind,
-    description: description ?? "",
-    productId: product?.id ?? null,
-    repository: stringOption(args, "repo") ?? null,
-  });
+  // エージェントの答えを待つ間は、1行を回す。結果は、その行を消してから書く。
+  // `--json` は、結果を標準出力に JSON だけで出すので、段階の行は付けない。
+  const waiting = context.json
+    ? undefined
+    : context.screen.step("足りないものを確かめています");
+  const result = await context.api
+    .checkWorkItemReadiness({
+      title,
+      kind,
+      description: description ?? "",
+      productId: product?.id ?? null,
+      repository: stringOption(args, "repo") ?? null,
+    })
+    .finally(() => waiting?.clear());
   if (result.kind === "invalid") {
     throw fieldErrorsFailure(toSafe(result.errors));
   }

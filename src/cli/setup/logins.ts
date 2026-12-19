@@ -6,7 +6,7 @@ import { shellWord } from "@/cli/lib/shell";
 import type { Locations } from "@/cli/service/definition";
 import type { ServiceHost } from "@/cli/service/host";
 import { findTool } from "@/cli/service/tools";
-import type { Outcome } from "@/cli/setup/outcome";
+import type { NextLine, Outcome } from "@/cli/setup/outcome";
 
 // ログインの確かめを諦めるまでの時間(ミリ秒)。`gh auth status` は、GitHub に問い合わせるので、ネットワークを待つ。
 const TIMEOUT_MS = 10_000;
@@ -86,14 +86,23 @@ function ghEnv(
 const MISSING_PATH_NOTE =
   "調べた PATH は、入っているサービスの定義のものです。";
 
+// 項目の名前。
+const GH_LABEL = "GitHub";
+const CLAUDE_LABEL = "Claude";
+
+// ログインが、ファクトリー専用のものであることを、結果に添える。
+const CLAUDE_SUB = "ファクトリー専用";
+
 function missingTool(
+  label: string,
   name: string,
-  next: readonly string[],
+  next: readonly NextLine[],
   fromService: boolean,
 ): Outcome {
   return {
     state: "needs",
-    text: `${name} が PATH に見つかりません。`,
+    label,
+    text: `${name} が PATH に見つかりません`,
     next: fromService ? [MISSING_PATH_NOTE, ...next] : next,
   };
 }
@@ -115,7 +124,7 @@ function ghState(stdout: string): "in" | "out" | "unverified" {
     : "unverified";
 }
 
-async function checkGh(
+async function ghOutcome(
   host: ServiceHost,
   environment: Environment,
   path: string,
@@ -124,9 +133,11 @@ async function checkGh(
   const gh = await findTool("gh", path, host.files.isExecutable);
   if (gh === undefined) {
     return missingTool(
+      GH_LABEL,
       "gh",
       [
-        `${shellWord(join(host.root, "setup"))} を実行すると、このリポジトリの道具（gh、Bun）が、その実行の PATH に足されます。`,
+        "このリポジトリの道具（gh、Bun）は、次を実行すると、その実行の PATH に足されます。",
+        { command: shellWord(join(host.root, "setup")) },
         "mise の shims か activate で、PATH に通すこともできます。",
       ],
       fromService,
@@ -138,22 +149,31 @@ async function checkGh(
   });
   const state = result === undefined ? "unverified" : ghState(result.stdout);
   if (state === "in") {
-    return { state: "ok", text: "gh（github.com）に、ログインしています。" };
+    return {
+      state: "ok",
+      label: GH_LABEL,
+      text: "ログインしています",
+      sub: "github.com",
+    };
   }
   if (state === "out") {
     return {
       state: "needs",
-      text: "gh（github.com）に、ログインしていません。",
-      next: ["gh auth login"],
+      label: GH_LABEL,
+      text: "ログインしていません",
+      sub: "github.com",
+      next: [{ command: "gh auth login" }],
     };
   }
   // 通信できないときと、時間内に終わらなかったときは、ログインの有無が分からない。ログインを促さない。
   return {
     state: "needs",
-    text: "gh のログインを確かめられませんでした。",
+    label: GH_LABEL,
+    text: "ログインを確かめられませんでした",
     next: [
       "gh auth status は、GitHub に問い合わせます。ネットワークにつながっているかを、確かめてください。",
-      "つながっていても続くときは、gh auth status を手で実行して、確かめてください。",
+      "つながっていても続くときは、次を手で実行して、確かめてください。",
+      { command: "gh auth status" },
     ],
   };
 }
@@ -204,7 +224,7 @@ async function claudeLoggedIn(
   return parsed.success && parsed.data.loggedIn;
 }
 
-async function checkClaude(
+async function claudeOutcome(
   host: ServiceHost,
   path: string,
   loginDir: string,
@@ -213,6 +233,7 @@ async function checkClaude(
   const claude = await findTool("claude", path, host.files.isExecutable);
   if (claude === undefined) {
     return missingTool(
+      CLAUDE_LABEL,
       "claude",
       [`Claude Code を入れて、PATH に通してください（${CLAUDE_URL}）。`],
       fromService,
@@ -222,20 +243,29 @@ async function checkClaude(
   if (loggedIn === undefined) {
     return {
       state: "needs",
-      text: "claude のログインを確かめられませんでした。",
-      next: [`claude auth status を手で実行して、確かめてください。`],
+      label: CLAUDE_LABEL,
+      text: "ログインを確かめられませんでした",
+      sub: CLAUDE_SUB,
+      next: [
+        "次を手で実行して、確かめてください。",
+        { command: "claude auth status" },
+      ],
     };
   }
   if (loggedIn) {
     return {
       state: "ok",
-      text: "claude（ファクトリー専用）に、ログインしています。",
+      label: CLAUDE_LABEL,
+      text: "ログインしています",
+      sub: CLAUDE_SUB,
     };
   }
   return {
     state: "needs",
-    text: "claude（ファクトリー専用）に、ログインしていません。",
-    next: [claudeLoginCommand(loginDir)],
+    label: CLAUDE_LABEL,
+    text: "ログインしていません",
+    sub: CLAUDE_SUB,
+    next: [{ command: claudeLoginCommand(loginDir) }],
   };
 }
 
@@ -243,34 +273,57 @@ async function checkClaude(
 export type Environment = Readonly<Record<string, string | undefined>>;
 
 /**
- * `gh` と `claude` が使えて、ログインしているかを確かめる。何も書かない。
+ * `gh` が使えて、ログインしているかを確かめる。何も書かない。
  *
- * 道具を探す PATH と、gh のログインの場所は、サービスの環境変数のものを使う。
+ * 道具を探す PATH と、`gh` のログインの場所は、サービスの環境変数のものを使う。
  * 入っているサービスがあれば、その定義の環境変数である。なければ、これから入れる定義のものである。
  * このシェルの環境で確かめると、サービスが見るものと食い違うことがあるためである。
- * ログインの確かめは、サーバーと同じ問い合わせ(`gh auth status`、`claude auth status --json`)である。
+ * ログインの確かめは、サーバーと同じ問い合わせ(`gh auth status`)である。
  * `gh` は、GitHub に問い合わせるので、通信できないときは、ログインの有無が分からない。そのときは、ログインを促さない。
+ * トークンは、読まず、出さない。
+ * ログインしていなくても、止めない。次の手を示すだけである。
+ *
+ * @param host 環境。
+ * @param environment サービスの環境変数。
+ * @param fromService `environment` が、入っているサービスの定義のものか。
+ */
+export async function checkGhLogin(
+  host: ServiceHost,
+  environment: Environment,
+  fromService: boolean,
+): Promise<Outcome> {
+  return await ghOutcome(
+    host,
+    environment,
+    environment["PATH"] ?? "",
+    fromService,
+  );
+}
+
+/**
+ * `claude` が使えて、ログインしているかを確かめる。何も書かない。
+ *
+ * 道具を探す PATH は、`checkGhLogin` と同じく、サービスの環境変数のものを使う。
+ * ログインの確かめは、サーバーと同じ問い合わせ(`claude auth status --json`)である。
  * `claude` は、ファクトリー専用のログインのフォルダを使う。ログインのファイルがなければ、動かさない。
  * `claude` には、利用者の名前(`USER`)などを、このシェルから渡す。サービスの定義には、写っていないためである。
  * 別の利用者のシェル(`sudo` など)から動かすと、サービスが見るものと食い違う。
- * トークンは、読まず、出さない。
- * ログインしていなくても、止めない。次の手を示すだけである。
  *
  * @param host 環境。
  * @param locations サーバーが使う場所。ログインのフォルダを持つ。
  * @param environment サービスの環境変数。
  * @param fromService `environment` が、入っているサービスの定義のものか。
- * @returns `gh`、`claude` の順の結果。
  */
-export async function checkLogins(
+export async function checkClaudeLogin(
   host: ServiceHost,
   locations: Locations,
   environment: Environment,
   fromService: boolean,
-): Promise<Outcome[]> {
-  const path = environment["PATH"] ?? "";
-  return [
-    await checkGh(host, environment, path, fromService),
-    await checkClaude(host, path, locations.login, fromService),
-  ];
+): Promise<Outcome> {
+  return await claudeOutcome(
+    host,
+    environment["PATH"] ?? "",
+    locations.login,
+    fromService,
+  );
 }

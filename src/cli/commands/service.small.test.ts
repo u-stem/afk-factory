@@ -438,3 +438,148 @@ describe("afkctl service logs", () => {
     expect(result.code).toBe(1);
   });
 });
+
+// 標準出力と標準エラーが端末のときの出力。色は切って、印と字下げを見る。
+async function runInTerminal(
+  argv: readonly string[],
+  options: Parameters<typeof fakeHost>[0] = {},
+) {
+  const fake = fakeHost(options);
+  const result = await cli(
+    ["service", ...argv],
+    {},
+    {
+      service: fake.host,
+      outIsTty: true,
+      errIsTty: true,
+      columns: 80,
+      env: { NO_COLOR: "1" },
+    },
+  );
+  return { ...result, fake };
+}
+
+const RUNNING = { loaded: true, running: true } as const;
+
+describe("afkctl service in a terminal", () => {
+  test("leaves a quiet line for each wait and a line for the result", async () => {
+    const result = await runInTerminal(["restart"], {
+      texts: { [UNIT]: await installedText() },
+      launchd: RUNNING,
+    });
+
+    expect(result.stdout).toBe(
+      [
+        "  ✓ サービスを止めました",
+        "  ✓ サーバーが答えました",
+        "  ✓ 再起動しました（pid 4242）。",
+        "",
+      ].join("\n"),
+    );
+  });
+
+  test("warns with a mark when the server does not answer", async () => {
+    const result = await runInTerminal(["restart"], {
+      texts: { [UNIT]: await installedText() },
+      launchd: RUNNING,
+      afterStart: { kind: "none" },
+    });
+
+    expect(result.stdout).toContain(
+      "  ✗ サーバーは、時間内に答えませんでした\n  ! サービスを読み込みましたが、サーバーは、まだ答えていません。\n    afkctl service logs で、起動のようすを確かめてください。\n",
+    );
+  });
+
+  test("shortens the paths of an install under the home", async () => {
+    const result = await runInTerminal(["install"]);
+
+    expect(result.stdout).toContain(
+      "    定義: ~/Library/LaunchAgents/afk-factory.server.plist\n",
+    );
+  });
+
+  test("keeps the paths of an install whole in a pipe", async () => {
+    const result = await run(["install"]);
+
+    expect(result.stdout).toContain(`  定義: ${UNIT}\n`);
+  });
+
+  test("tells a service that runs in the first line of the status", async () => {
+    const result = await runInTerminal(["status"], {
+      texts: { [UNIT]: await installedText() },
+      launchd: RUNNING,
+    });
+
+    expect(result.stdout.split("\n")[0]).toBe(
+      "  ✓ 動いています  pid 4242 · http://127.0.0.1:23500",
+    );
+  });
+
+  test("shows a service that the user stopped with a dash", async () => {
+    const result = await runInTerminal(["status"], {
+      texts: { [UNIT]: await installedText() },
+      launchd: { loaded: false },
+    });
+
+    expect(result.stdout.split("\n")[0]).toBe("  - 止まっています");
+  });
+
+  test("shows a service that stopped by itself as a failure", async () => {
+    const result = await runInTerminal(["status"], {
+      texts: { [UNIT]: await installedText() },
+      launchd: { loaded: true, running: false, lastExit: "1" },
+    });
+
+    expect(result.stdout.split("\n")[0]).toBe(
+      "  ✗ 止まっています  読み込み済み",
+    );
+  });
+
+  test("puts what to take care of right under the first line", async () => {
+    const result = await runInTerminal(["status"], {
+      texts: { [UNIT]: await installedText() },
+      launchd: { loaded: true, running: false, lastExit: "1" },
+    });
+
+    expect(result.stdout.split("\n")[1]).toBe(
+      "  ! 起動に失敗し続けているかもしれません。afkctl service logs で、理由を確かめて",
+    );
+  });
+
+  test("lists the places under the first line, shortened", async () => {
+    const result = await runInTerminal(["status"], {
+      texts: { [UNIT]: await installedText() },
+      launchd: RUNNING,
+    });
+
+    expect(result.stdout).toContain(
+      "    データベース       ~/.local/share/afk-factory/afk-factory.db\n",
+    );
+  });
+
+  test("shows a service that is not installed with a dash", async () => {
+    const result = await runInTerminal(["status"]);
+
+    expect(result.stdout.split("\n")[0]).toBe("  - 入っていません");
+  });
+
+  test("still exits with 1 when the service does not run", async () => {
+    const result = await runInTerminal(["status"], {
+      texts: { [UNIT]: await installedText() },
+      launchd: { loaded: false },
+    });
+
+    expect(result.code).toBe(1);
+  });
+
+  test("keeps the table of a status in a pipe", async () => {
+    const result = await run(["status"], {
+      texts: { [UNIT]: await installedText() },
+      launchd: RUNNING,
+    });
+
+    expect(result.stdout.split("\n")[0]).toBe(
+      "サービス           入っています",
+    );
+  });
+});

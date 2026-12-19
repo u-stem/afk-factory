@@ -1,6 +1,10 @@
 import { afterEach, describe, expect, test } from "bun:test";
 
-import { guardSignals, type SignalGuard } from "@/cli/service/signal-guard";
+import {
+  guardSignals,
+  isGuarded,
+  type SignalGuard,
+} from "@/cli/service/signal-guard";
 
 // 本物のシグナルは送らない。`process.emit` で、受けたことにする。
 const guards: SignalGuard[] = [];
@@ -48,5 +52,32 @@ describe("guardSignals", () => {
     guarded().release();
 
     expect(process.listenerCount("SIGINT")).toBe(before);
+  });
+});
+
+describe("isGuarded", () => {
+  test("is false when nothing is guarded", () => {
+    expect(isGuarded()).toBe(false);
+  });
+
+  test("is true while a guard is held", () => {
+    guarded();
+
+    expect(isGuarded()).toBe(true);
+  });
+
+  test("is false after the guard is released", () => {
+    guarded().release();
+
+    expect(isGuarded()).toBe(false);
+  });
+
+  test("counts a guard once however many times it is released", () => {
+    const first = guarded();
+    guarded();
+    first.release();
+    first.release();
+
+    expect(isGuarded()).toBe(true);
   });
 });

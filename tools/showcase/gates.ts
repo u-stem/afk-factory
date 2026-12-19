@@ -345,6 +345,12 @@ export function seedGates(context: ShowcaseContext): void {
       pausedAt: ago(60 * 2 - 36),
     },
   });
+  // 書き直させると、前の実行は終わる。止めた時刻は残し、止まる理由は外す(`redoGate`)。
+  context.runs.update(context.runId("design-redone-1"), {
+    result: "canceled",
+    finishedAt: ago(60 * 2 - 30),
+    pauseReason: null,
+  });
   db.insert(designRedos)
     .values({
       runId: context.runId("design-redone-2"),

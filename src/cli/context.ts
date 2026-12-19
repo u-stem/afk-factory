@@ -2,6 +2,7 @@ import type { AfkApi, Transport } from "@/cli/client";
 import type { EditOutcome } from "@/cli/editor";
 import type { FileRead, TextRead } from "@/cli/input";
 import { hintText } from "@/cli/lib/message";
+import type { Clock, CursorGuard, Screen } from "@/cli/lib/step";
 import { type Style, withMark } from "@/cli/lib/style";
 import { escapeJson, stripControl } from "@/cli/lib/text";
 import type { OpenResult } from "@/cli/opener";
@@ -46,6 +47,10 @@ export type Io = {
   readonly now: () => Date;
   /** 日時を書く時間帯(IANA の名前)。undefined なら、この端末の時間帯。 */
   readonly timeZone: string | undefined;
+  /** 待つ間の1行を描くための、時計とタイマー。 */
+  readonly clock: Clock;
+  /** 待つ間の1行を描くときの、カーソルの見張り。 */
+  readonly guard: CursorGuard;
 };
 
 /**
@@ -85,6 +90,11 @@ export type RenderEnv = {
 /** コマンドの本体が受け取る、1回の呼び出しの文脈。 */
 export type Context = RenderEnv & {
   readonly io: CommandIo;
+  /**
+   * 待つ間の1行。`io.out` と `io.err` は、これを通して書く。
+   * 描いている間に書くと、先に消してから書き、また描く。
+   */
+  readonly screen: Screen;
   /** 標準エラーの装飾。標準出力が端末でも、標準エラーがファイルなら、色は付かない。 */
   readonly errStyle: Style;
   readonly api: AfkApi;

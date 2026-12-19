@@ -42,6 +42,72 @@ function stepsOf(events: readonly string[]): string[] {
   return events.filter((event) => STEPS.some((step) => event.startsWith(step)));
 }
 
+describe("the stages of an update as steps", () => {
+  test("shows the fetch, the stop, the tools and the start", async () => {
+    const run = runUpdate();
+    await run.result;
+
+    expect(
+      run.steps.map((step) => [step.doing, step.ended, step.text]),
+    ).toEqual([
+      ["最新のリリースを確かめています", "clear", undefined],
+      ["作業の区切りを待っています", "done", "作業の区切りで止めました"],
+      ["道具と依存を入れています", "done", "道具と依存を入れました"],
+      ["サーバーの答えを待っています", "done", "新しい版で動き始めました"],
+    ]);
+  });
+
+  test("marks the stage that failed and shows the way back", async () => {
+    const run = runUpdate({ miseFailsOn: [1] });
+    await refusalOf(run.result);
+
+    expect(
+      run.steps.slice(2).map((step) => [step.doing, step.ended, step.text]),
+    ).toEqual([
+      ["道具と依存を入れています", "fail", "道具と依存を入れられませんでした"],
+      ["元の版に戻しています", "done", "元の版に戻しました"],
+      [
+        "元の版のサーバーの答えを待っています",
+        "done",
+        "元の版で動き始めました",
+      ],
+    ]);
+  });
+
+  test("marks the wait for the new server when it does not answer", async () => {
+    const run = runUpdate({ answerAfterStart: () => ({ kind: "none" }) });
+    await refusalOf(run.result);
+
+    expect(
+      run.steps.find((step) => step.doing === "サーバーの答えを待っています"),
+    ).toEqual({
+      doing: "サーバーの答えを待っています",
+      ended: "fail",
+      text: "新しいサーバーが、答えませんでした",
+    });
+  });
+
+  test("marks the wait for the new server when it names another version", async () => {
+    const run = runUpdate(WRONG_VERSION_AFTER_START);
+    await refusalOf(run.result);
+
+    expect(
+      run.steps.find((step) => step.doing === "サーバーの答えを待っています")
+        ?.text,
+    ).toBe("新しいサーバーの版が、更新先と違います");
+  });
+
+  test("leaves nothing of the stop when a run in progress refuses it", async () => {
+    const run = runUpdate({ server: FACTORY_WORKING });
+    await refusalOf(run.result);
+
+    expect(
+      run.steps.find((step) => step.doing === "作業の区切りを待っています")
+        ?.ended,
+    ).toBe("clear");
+  });
+});
+
 describe("a successful update", () => {
   test("says what it updated", async () => {
     const run = runUpdate();

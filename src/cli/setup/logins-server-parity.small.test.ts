@@ -7,7 +7,11 @@ import {
   ROOT,
   TOOLS_DIR,
 } from "@/cli/service/service.test-support";
-import { checkLogins, claudeLoginCommand } from "@/cli/setup/logins";
+import {
+  checkClaudeLogin,
+  checkGhLogin,
+  claudeLoginCommand,
+} from "@/cli/setup/logins";
 import { loginCommandLine } from "@/server/infrastructure/agent/claude-login";
 import { GH_PINNED_ENV } from "@/server/infrastructure/gh/gh-env";
 import { AUTH_STATUS_ARGS } from "@/server/infrastructure/gh/gh-outcome";
@@ -17,12 +21,7 @@ import { childEnv } from "@/server/infrastructure/process/child-env";
 // ログインの確かめの引数と環境は、CLI に写している。写しが、サーバーのものと食い違っていないかを、ここで突き合わせる。
 async function ghCall() {
   const fake = fakeHost();
-  await checkLogins(
-    fake.host,
-    locationsOf({}, ROOT, HOME),
-    { PATH: `${TOOLS_DIR}:/usr/bin` },
-    false,
-  );
+  await checkGhLogin(fake.host, { PATH: `${TOOLS_DIR}:/usr/bin` }, false);
   return fake.toolCalls[0];
 }
 
@@ -62,14 +61,14 @@ describe("the question about the claude login", () => {
       texts: { [`${login}/.claude.json`]: "{}" },
     });
 
-    await checkLogins(
+    await checkClaudeLogin(
       fake.host,
       locationsOf({}, ROOT, HOME),
       { PATH: shell.PATH },
       false,
     );
 
-    expect(fake.toolCalls[1]?.env).toEqual(
+    expect(fake.toolCalls[0]?.env).toEqual(
       childEnv(shell, { CLAUDE_CONFIG_DIR: login }),
     );
   });

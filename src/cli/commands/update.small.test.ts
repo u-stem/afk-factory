@@ -222,3 +222,124 @@ describe("afkctl update --report", () => {
     expect(result.code).toBe(2);
   });
 });
+
+// 標準出力と標準エラーが端末のときの出力。色は切って、印と字下げを見る。
+async function runInTerminal(
+  argv: readonly string[],
+  options: Parameters<typeof fakeUpdate>[0] = {},
+  env: Readonly<Record<string, string>> = {},
+) {
+  const fake = fakeUpdate(options);
+  const result = await cli(
+    ["update", ...argv],
+    {},
+    {
+      service: fake.host,
+      outIsTty: true,
+      errIsTty: true,
+      columns: 80,
+      env: { NO_COLOR: "1", ...env },
+    },
+  );
+  return { ...result, fake };
+}
+
+describe("afkctl update in a terminal", () => {
+  test("shows the versions as a title and the stages as quiet lines", async () => {
+    const result = await runInTerminal([]);
+
+    expect(result.stdout).toBe(
+      [
+        "  v1.0.0 → v1.1.0",
+        "",
+        "  ✓ 作業の区切りで止めました",
+        "  ✓ 道具と依存を入れました",
+        "  ✓ 新しい版で動き始めました",
+        "",
+        "  v1.1.0 に更新しました。  0.0秒",
+        "",
+      ].join("\n"),
+    );
+  });
+
+  test("keeps the failed stage and shows the way back", async () => {
+    const result = await runInTerminal([], { miseFailsOn: [1] });
+
+    expect(result.stdout).toBe(
+      [
+        "  v1.0.0 → v1.1.0",
+        "",
+        "  ✓ 作業の区切りで止めました",
+        "  ✗ 道具と依存を入れられませんでした",
+        "  ✓ 元の版に戻しました",
+        "  ✓ 元の版で動き始めました",
+        "",
+      ].join("\n"),
+    );
+  });
+
+  test("still tells why it failed on the error output", async () => {
+    const result = await runInTerminal([], { miseFailsOn: [1] });
+
+    expect(result.stderr).toContain(
+      "✗ 更新に失敗しました: mise install が失敗しました。",
+    );
+  });
+
+  test("tells that it is up to date with a check mark", async () => {
+    const result = await runInTerminal([], { head: 2 });
+
+    expect(result.stdout).toBe("  ✓ 最新です: v1.1.0 (0202020)\n");
+  });
+
+  test("shows the table of --check with dim labels and asks for a hand when there is an update", async () => {
+    const result = await runInTerminal(["--check"]);
+
+    expect(result.stdout).toBe(
+      [
+        "  チェックアウト  v1.0.0 (0101010)",
+        "  サーバー        v1.0.0 (0101010)",
+        "  最新のリリース  v1.1.0 (0202020)",
+        "",
+        "  ! 更新があります。afkctl update で、更新できます。",
+        "",
+      ].join("\n"),
+    );
+  });
+
+  test("writes a line when a stage starts and when it ends without motion", async () => {
+    const result = await runInTerminal([], {}, { AFK_FACTORY_NO_MOTION: "1" });
+
+    expect(result.stdout).toContain(
+      "  › 道具と依存を入れています\n  ✓ 道具と依存を入れました\n",
+    );
+  });
+
+  test("keeps the old sentences in a pipe", async () => {
+    const result = await run([]);
+
+    expect(result.stdout).toBe(
+      [
+        "origin から、最新のリリースを取得します…",
+        `更新します: v1.0.0 (${short(1)}) → v1.1.0 (${short(2)})`,
+        `チェックアウトを進めます: v1.1.0 (${short(2)})`,
+        "道具と依存を入れます（mise install、bun install）…",
+        "サーバーが答えるのを待っています（最長120秒）…",
+        `更新しました: v1.0.0 (${short(1)}) → v1.1.0 (${short(2)})`,
+        "",
+      ].join("\n"),
+    );
+  });
+
+  test("does not indent the json report", async () => {
+    const result = await runInTerminal(["--check", "--json"]);
+
+    expect(result.stdout.startsWith("{")).toBe(true);
+  });
+
+  test("does not indent the lines of --background", async () => {
+    const result = await runInTerminal(["--background"]);
+
+    expect(result.stdout.startsWith("更新を、裏で始めました。")).toBe(true);
+  });
+});

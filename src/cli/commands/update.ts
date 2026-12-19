@@ -69,7 +69,11 @@ async function run(args: ParsedArgs, context: Context): Promise<void> {
       "--background は、いつも既定の場所に記録します。afkctl service status が、そこを読みます。",
     );
   }
-  const deps = { host: context.io.service, say: sayOn(context) };
+  // JSON と、裏で始める更新の出力は、端末でも、字下げも印も付けない。
+  const deps = {
+    host: context.io.service,
+    say: sayOn(context, !json && !background),
+  };
   if (background) {
     await startBackgroundUpdate(deps, { serverPid });
     return;

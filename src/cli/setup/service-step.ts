@@ -15,10 +15,12 @@ import {
   prepareInstall,
   readDefinition,
   refuseInstallBlockers,
+  REINSTALL_NOTE,
   type Say,
   type ServiceDeps,
+  SILENT_SAY,
 } from "@/cli/service/service";
-import type { Outcome, Reporter } from "@/cli/setup/outcome";
+import type { NextLine, Outcome } from "@/cli/setup/outcome";
 import { launcherPath } from "@/cli/setup/path-link";
 
 /**
@@ -58,9 +60,8 @@ export type ServiceStepOptions = {
   readonly check: boolean;
 };
 
-// 何も書かない。入れるかどうかを決めるための確かめが、助言を2度書かないようにする。
-const ignore = (): void => {};
-const SILENT: Say = { line: ignore, raw: ignore, note: ignore };
+// 項目の名前。
+const LABEL = "サービス";
 
 /**
  * 文の中の、素の `afkctl service` と `afkctl setup` を、このチェックアウトの `bin/afkctl` のパスに替える。
@@ -72,19 +73,57 @@ const SILENT: Say = { line: ignore, raw: ignore, note: ignore };
  * @param host 環境。
  * @param text 替える文。
  */
-export function qualify(host: ServiceHost, text: string): string {
+function qualify(host: ServiceHost, text: string): string {
   return text.replaceAll(
     /(?<![\w/'-])afkctl (?=service\b|setup\b)/g,
     `${shellWord(launcherPath(host))} `,
   );
 }
 
-// 行の頭に空白を足して書く。サービスの操作の出力を、セットアップの出力の中に収める。
-function indented(host: ServiceHost, say: Say): Say {
+/**
+ * 結果の中の、勧めるコマンドを、パス付きにする。
+ *
+ * @param host 環境。
+ * @param outcome 結果。
+ */
+export function qualifiedOutcome(host: ServiceHost, outcome: Outcome): Outcome {
+  const qualifyLine = (line: NextLine): NextLine => {
+    if (typeof line === "string") return qualify(host, line);
+    return "command" in line ? { command: qualify(host, line.command) } : line;
+  };
   return {
-    ...say,
-    line: (text) => say.line(`    ${qualify(host, text)}`),
-    note: (text) => say.note(`    ${qualify(host, text)}`),
+    ...outcome,
+    text: qualify(host, outcome.text),
+    ...(outcome.next === undefined
+      ? {}
+      : { next: outcome.next.map(qualifyLine) }),
+  };
+}
+
+// 入れる操作の助言を、項目の行の下に置く行にする。コマンドを含む助言は、コマンドを別の行にする。
+function noteLines(text: string): NextLine[] {
+  const { before, command, after } = REINSTALL_NOTE;
+  return text === `${before}${command}${after}`
+    ? [`${before}次を、もう一度実行してください。`, { command }]
+    : [text];
+}
+
+// サービスを入れる操作が書く文を、捨てる。結果は、項目の1行が伝える。
+// 助言は、集めて、項目の行の下に添える。待つ間の1行は、残さずに、消す。
+function quiet(say: Say, notes: NextLine[]): Say {
+  return {
+    ...SILENT_SAY,
+    note: (text) => notes.push(...noteLines(stripControl(text))),
+    step: (doing) => {
+      const step = say.step(doing);
+      return {
+        done: () => step.clear(),
+        fail: () => step.clear(),
+        clear: step.clear,
+      };
+    },
+    style: say.style,
+    width: say.width,
   };
 }
 
@@ -92,36 +131,47 @@ function indented(host: ServiceHost, say: Say): Say {
 function refusal(error: CliError): Outcome {
   return {
     state: "needs",
+    label: LABEL,
     text: toOneLine(stripControl(error.message)),
     next: error.hint === undefined ? [] : error.hint.split("\n"),
   };
 }
 
+// 使っている場所の行。
+function placeLines(locations: Locations): NextLine[] {
+  return [
+    { label: "データベース", path: toOneLine(locations.database) },
+    { label: "データのフォルダ", path: toOneLine(locations.dataDir) },
+  ];
+}
+
 // 動いているかが分かっているとき以外は、整ったとは言わない。
-// 動いているときは、何を使って動いているかを添える。
+// 動いているときは、場所を指定したときだけ、何を使って動いているかを添える。
 function runningOutcome(
   running: boolean | undefined,
   locations: Locations,
+  showPlaces: boolean,
 ): Outcome {
   if (running === true) {
     return {
       state: "ok",
-      text: "サービスは、入っていて、動いています。",
-      next: [
-        `データベース: ${toOneLine(locations.database)}`,
-        `データのフォルダ: ${toOneLine(locations.dataDir)}`,
-      ],
+      label: LABEL,
+      text: "動いています",
+      ...(showPlaces ? { next: placeLines(locations) } : {}),
     };
   }
   return {
     state: "needs",
+    label: LABEL,
     text:
       running === false
-        ? "サービスは、入っていますが、止まっています。"
-        : "サービスは入っていますが、動いているかを読めませんでした。",
+        ? "入っていますが、止まっています"
+        : "入っていますが、動いているかを読めませんでした",
     next: [
-      "afkctl service start で起こせます。",
-      "起こしても止まるときは、afkctl service logs で、理由を確かめてください。",
+      "起こすには、次を実行してください。",
+      { command: "afkctl service start" },
+      "起こしても止まるときは、次で、理由を確かめてください。",
+      { command: "afkctl service logs" },
     ],
   };
 }
@@ -229,16 +279,21 @@ async function checkInstalled(
 ): Promise<Outcome> {
   const actual = installedLocations(host, installed);
   const requested = requestedOf(host, flags);
-  const again = (asked: Requested = NOTHING_REQUESTED) =>
-    reinstallCommand(host, installed, asked);
+  const again = (asked: Requested = NOTHING_REQUESTED) => ({
+    command: reinstallCommand(host, installed, asked),
+  });
+  const sameForAll =
+    "場所とポートは、入っているサービスと同じものを、全部付けてあります。";
   if (installed.workingDirectory !== host.root) {
     return {
       state: "needs",
-      text: `サービスは、別のチェックアウトを指しています: ${toOneLine(installed.workingDirectory)}`,
+      label: LABEL,
+      text: "別のチェックアウトを指しています",
+      sub: toOneLine(installed.workingDirectory),
       next: [
         "書き替えません。",
         "このチェックアウトに移すときは、次を実行してください。",
-        "場所とポートは、入っているサービスと同じものを、全部付けてあります。",
+        sameForAll,
         again(),
       ],
     };
@@ -247,7 +302,8 @@ async function checkInstalled(
   if (differences.length > 0) {
     return {
       state: "needs",
-      text: "入っているサービスの場所かポートが、指定と違います。",
+      label: LABEL,
+      text: "場所かポートが、指定と違います",
       next: [
         ...differences,
         "書き替えません。",
@@ -260,11 +316,13 @@ async function checkInstalled(
   if (bun !== undefined && !(await host.files.isExecutable(bun))) {
     return {
       state: "needs",
-      text: `サービスが使う Bun が、見つかりません: ${toOneLine(bun)}`,
+      label: LABEL,
+      text: "使う Bun が、見つかりません",
+      sub: toOneLine(bun),
       next: [
         "書き替えません。",
         "入れ直すときは、次を実行してください。",
-        "場所とポートは、入っているサービスと同じものを、全部付けてあります。",
+        sameForAll,
         again(),
       ],
     };
@@ -273,23 +331,32 @@ async function checkInstalled(
   if (bun !== undefined && pinned !== undefined && pinned !== bun) {
     return {
       state: "needs",
-      text: "サービスが使う Bun が、このチェックアウトの Bun と違います。",
+      label: LABEL,
+      text: "使う Bun が、このチェックアウトの Bun と違います",
       next: [
-        `入っているサービス: ${toOneLine(bun)}`,
-        `このチェックアウト: ${toOneLine(pinned)}`,
+        { label: "入っているサービス", path: toOneLine(bun) },
+        { label: "このチェックアウト", path: toOneLine(pinned) },
         "書き替えません。",
         "入れ直すときは、次を実行してください。",
-        "場所とポートは、入っているサービスと同じものを、全部付けてあります。",
+        sameForAll,
         again(),
       ],
     };
   }
+  const places =
+    flags.database !== undefined ||
+    flags.dataDir !== undefined ||
+    flags.port !== undefined;
   return loaded.loaded
-    ? runningOutcome(loaded.running, actual)
+    ? runningOutcome(loaded.running, actual, places)
     : {
         state: "needs",
-        text: "サービスの定義はありますが、読み込まれていません。",
-        next: ["afkctl service start で起こせます。"],
+        label: LABEL,
+        text: "定義はありますが、読み込まれていません",
+        next: [
+          "起こすには、次を実行してください。",
+          { command: "afkctl service start" },
+        ],
       };
 }
 
@@ -301,123 +368,151 @@ async function checkInstalled(
  * 動いているサーバーを、起こし直さない。
  * macOS でなければ、対象外として、`bun start` を案内する。
  *
+ * 入れたときは、入れる操作の文を書かない。待つ間の1行だけを、項目の行の上に見せる。
+ *
  * @param deps 環境と、出力の先。
  * @param options オプション。
- * @param report 結果を書く先。
+ * @returns 項目の結果。勧めるコマンドは、いつも、パス付きにしてある。
  * @throws {CliError} 使い方の誤りと、確かめの失敗でない失敗のとき。
  */
 export async function checkService(
   deps: ServiceDeps,
   options: ServiceStepOptions,
-  rawReport: Reporter,
-): Promise<void> {
+): Promise<Outcome> {
+  return qualifiedOutcome(deps.host, await outcomeOfService(deps, options));
+}
+
+async function outcomeOfService(
+  deps: ServiceDeps,
+  options: ServiceStepOptions,
+): Promise<Outcome> {
   const { host, say } = deps;
-  // 勧めるコマンドは、いつも、パス付きにする。
-  const report: Reporter = {
-    line: rawReport.line,
-    outcome: (outcome) =>
-      rawReport.outcome({
-        ...outcome,
-        text: qualify(host, outcome.text),
-        ...(outcome.next === undefined
-          ? {}
-          : { next: outcome.next.map((line) => qualify(host, line)) }),
-      }),
-  };
   const backend = host.backend;
   if (backend === undefined) {
-    report.outcome({
+    return {
       state: "skipped",
-      text: "サービスは、macOS だけが対象です。この環境では、入れません。",
-      next: ["サーバーは、リポジトリで bun start を実行して起動してください。"],
-    });
-    return;
+      label: LABEL,
+      text: "macOS だけが対象です",
+      next: [
+        "この環境では、入れません。",
+        "サーバーは、リポジトリで、次を実行して起動してください。",
+        { command: "bun start" },
+      ],
+    };
   }
   const previous = options.definition;
   if (previous.kind === "failed") {
-    report.outcome({
+    return {
       state: "needs",
-      text: `サービスの定義を読めませんでした: ${previous.message}`,
+      label: LABEL,
+      text: "定義を読めませんでした",
       next: [
-        `定義のファイル: ${toOneLine(backend.unitPath)}`,
+        previous.message,
+        { label: "定義のファイル", path: toOneLine(backend.unitPath) },
         "権限と、ファイルの中身を確かめてください。",
         "確かめるまで、入れず、書き替えません。",
       ],
-    });
-    return;
+    };
   }
   try {
     const state = await backend.inspect();
     if (previous.kind === "ok") {
-      report.outcome(
-        await checkInstalled(host, previous.installed, options.flags, state),
+      return await checkInstalled(
+        host,
+        previous.installed,
+        options.flags,
+        state,
       );
-      return;
     }
     if (previous.kind === "missing" && !state.loaded) {
       // 入れられない理由(足りない道具、ほかのサーバーが使っているポートや DB)は、`--check` でも伝える。
       const prepared = await prepareInstall(
-        { host, say: SILENT },
+        { host, say: SILENT_SAY },
         options.flags,
       );
       if (options.check) {
         await refuseInstallBlockers(
           host,
-          SILENT,
+          SILENT_SAY,
           previous,
           state,
           locationsOf(prepared.plan.environment, host.root, host.home),
           false,
         );
-        report.outcome({
+        return {
           state: "needs",
-          text: "サービスが、入っていません。",
-          next: [`${shellWord(launcherPath(host))} setup で入れます。`],
-        });
-        return;
+          label: LABEL,
+          text: "入っていません",
+          next: [
+            "入れるには、次を実行してください。",
+            { command: `${shellWord(launcherPath(host))} setup` },
+          ],
+        };
       }
-      report.line(
-        "  サービスを入れます（afkctl service install と同じ処理です）。",
-      );
+      const notes: NextLine[] = [];
       const installed = await installService(
-        { host, say: indented(host, say) },
+        { host, say: quiet(say, notes) },
         // 入れるのは、読み込まれていないときだけである。進行中の実行を止めることは、ない。
         // 「入っていない」と見てから鍵を取るまでの間に、ほかの操作が入れたものは、書き直さない。
         { flags: options.flags, now: false, onlyIfMissing: true },
       );
       if (installed.kind === "kept") {
-        report.outcome(
-          installed.previous.kind === "ok"
-            ? await checkInstalled(
-                host,
-                installed.previous.installed,
-                options.flags,
-                installed.state,
-              )
-            : unusable(installed.previous, host, backend.unitPath),
-        );
-        return;
+        return installed.previous.kind === "ok"
+          ? await checkInstalled(
+              host,
+              installed.previous.installed,
+              options.flags,
+              installed.state,
+            )
+          : unusable(installed.previous, host, backend.unitPath);
       }
       const after = await backend.inspect();
-      report.outcome(
-        after.loaded && after.running === true
-          ? { state: "done", text: "サービスを入れて、起こしました。" }
-          : {
-              state: "needs",
-              text: "サービスを入れましたが、動いていることを確かめられません。",
-              next: [
-                "afkctl service logs で、起動のようすを確かめてください。",
-              ],
-            },
+      const running = after.loaded && after.running === true;
+      // 入れる操作の文は、書かない。ほかの場所は、`service status` が見せる。
+      const where: NextLine[] = [
+        "定義、ログ、Bun の場所は、次で見られます。",
+        { command: "afkctl service status" },
+      ];
+      if (!running) {
+        return {
+          state: "needs",
+          label: LABEL,
+          text: "入れましたが、動いていることを確かめられません",
+          next: [
+            "起動のようすを、次で確かめてください。",
+            { command: "afkctl service logs" },
+            ...where,
+            ...notes,
+          ],
+        };
+      }
+      const places = placeLines(
+        locationsOf(prepared.plan.environment, host.root, host.home),
       );
-      return;
+      // 動いてはいるが、サーバーが答えていない。手が要る項目には数えない(入れる操作と同じ)。
+      return installed.answered
+        ? {
+            state: "done",
+            label: LABEL,
+            text: "入れて、起こしました",
+            next: [...places, ...where, ...notes],
+          }
+        : {
+            state: "unconfirmed",
+            label: LABEL,
+            text: "入れましたが、サーバーがまだ答えていません",
+            next: [
+              "起動が終わったかを、次で確かめてください。",
+              { command: "afkctl service logs" },
+              ...places,
+              ...where,
+              ...notes,
+            ],
+          };
     }
-    report.outcome(unusable(previous, host, backend.unitPath));
+    return unusable(previous, host, backend.unitPath);
   } catch (error) {
-    if (error instanceof CliError) {
-      report.outcome(refusal(error));
-      return;
-    }
+    if (error instanceof CliError) return refusal(error);
     throw error;
   }
 }
@@ -437,27 +532,30 @@ function unusable(
   if (previous.kind === "unreadable") {
     return {
       state: "needs",
-      text: "入っているサービスの定義を読めません。",
+      label: LABEL,
+      text: "入っている定義を読めません",
       next: [
         "書き替えません。",
-        `定義のファイル: ${toOneLine(unitPath)}`,
+        { label: "定義のファイル", path: toOneLine(unitPath) },
         "このファイルから、データベース、データのフォルダ、ポートを読み取ってください。",
         "入れ直すときは、それを --database、--data-dir、--port として渡します。",
         "渡さないと、場所が既定に戻ります。",
-        placeholderCommand(host),
+        { command: placeholderCommand(host) },
       ],
     };
   }
   return {
     state: "needs",
-    text: "launchd には読み込まれていますが、定義のファイルがありません。",
+    label: LABEL,
+    text: "launchd には読み込まれていますが、定義のファイルがありません",
     next: [
       "書き替えません。",
       "元の場所とポートは、読み取れません。",
-      "afkctl service uninstall で外します。",
+      "外すには、次を実行してください。",
+      { command: "afkctl service uninstall" },
       "入れ直すときは、場所とポートを自分で決めて、渡してください。",
       "渡さないと、場所が既定になります。",
-      placeholderCommand(host),
+      { command: placeholderCommand(host) },
     ],
   };
 }

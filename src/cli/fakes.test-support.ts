@@ -13,6 +13,7 @@ import {
   type WorkItemDetail,
 } from "@/cli/client";
 import type { Context, Io } from "@/cli/context";
+import { createScreen } from "@/cli/lib/step";
 import { createStyle } from "@/cli/lib/style";
 import { runCli } from "@/cli/run";
 import { fakeHost } from "@/cli/service/service.test-support";
@@ -132,6 +133,8 @@ export function fakeIo(overrides: Partial<Io> = {}) {
     transport: async () => Response.json({}, { status: 500 }),
     now: () => NOW,
     timeZone: TIME_ZONE,
+    clock: { now: () => 0, every: () => () => {} },
+    guard: () => () => {},
     ...overrides,
   };
   return { io, stdout: () => out, stderr: () => err };
@@ -153,10 +156,23 @@ export function fakeContext(
 ) {
   const { io, stdout, stderr } = fakeIo();
   const server = fakeServer(routes);
-  const context: Context = {
-    io: {
+  // 既定は、標準出力が端末でない形(今までの文をそのまま出す)。
+  const screen =
+    overrides.screen ??
+    createScreen({
+      mode: "plain",
       out: io.out,
       err: io.err,
+      width: () => undefined,
+      clock: io.clock,
+      guard: io.guard,
+      style: createStyle(false),
+      errStyle: createStyle(false),
+    });
+  const context: Context = {
+    io: {
+      out: screen.out,
+      err: screen.err,
       inIsTty: io.inIsTty,
       outIsTty: io.outIsTty,
       readStdin: io.readStdin,
@@ -167,6 +183,7 @@ export function fakeContext(
       version: io.version,
       service: io.service,
     },
+    screen,
     api: createClient(BASE_URL, server.transport),
     baseUrl: BASE_URL,
     mayCallServer: true,

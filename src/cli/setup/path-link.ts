@@ -3,7 +3,7 @@ import { join, resolve } from "node:path";
 import { shellWord } from "@/cli/lib/shell";
 import { stripControl, toOneLine } from "@/cli/lib/text";
 import type { EntryKind, ServiceHost } from "@/cli/service/host";
-import type { Outcome } from "@/cli/setup/outcome";
+import type { NextLine, Outcome } from "@/cli/setup/outcome";
 
 // リンクを置く先。ホームの下の、この順で、最初に使えるものを選ぶ。
 // PATH にあって、書き込めるフォルダだけを使う。mise の置き場所のような、ほかの道具のフォルダには置かない。
@@ -134,6 +134,8 @@ export async function pathHint(host: ServiceHost): Promise<string | undefined> {
     : `afkctl が PATH にありません。${command} setup で、PATH に置けます。`;
 }
 
+const LABEL = "afkctl";
+
 function elsewhereOutcome(
   host: ServiceHost,
   found: Extract<PathLink, { readonly kind: "elsewhere" }>,
@@ -145,17 +147,25 @@ function elsewhereOutcome(
       ? `リンクです。リンク先は、${toOneLine(stripControl(found.target ?? found.path))} です。`
       : "ファイルです。";
   // リンクは、外しても、指す先を失わない。ファイルは、中身を失うので、外す手を案内せず、移す手を案内する。
-  const replace =
+  const replace: NextLine[] =
     found.entry === "symlink"
-      ? `このチェックアウトのものに替えるなら、先に外してください: rm ${path}`
-      : `このチェックアウトのものに替えるなら、先に別の名前へ移してください: mv ${path} ${shellWord(`${found.path}.bak`)}`;
+      ? [
+          "このチェックアウトのものに替えるなら、先に外してください。",
+          { command: `rm ${path}` },
+        ]
+      : [
+          "このチェックアウトのものに替えるなら、先に別の名前へ移してください。",
+          { command: `mv ${path} ${shellWord(`${found.path}.bak`)}` },
+        ];
   return {
     state: "needs",
-    text: `別の afkctl が PATH にあります: ${toOneLine(found.path)}`,
+    label: LABEL,
+    text: "別の afkctl が PATH にあります",
+    sub: toOneLine(found.path),
     next: [
       what,
       "上書きしません。",
-      replace,
+      ...replace,
       `外さずに使うときは、${own} を、パスを付けて呼んでください。`,
     ],
   };
@@ -166,35 +176,43 @@ function blockedOutcome(
   found: Extract<PathLink, { readonly kind: "blocked" }>,
 ): Outcome {
   const path = shellWord(found.path);
-  const shown = toOneLine(found.path);
+  const sub = toOneLine(found.path);
   const again = "そのあとで、もう一度実行してください。";
   if (found.entry === "symlink") {
     if (found.target === undefined) {
       return {
         state: "needs",
-        text: `壊れたリンクがあり、リンクを置けません: ${shown}`,
+        label: LABEL,
+        text: "壊れたリンクがあり、リンクを置けません",
+        sub,
         next: [
           "リンク先がないので、外しても、困ることはありません。",
           "自動では、外しません。",
-          `外してください: rm ${path}`,
+          "外してください。",
+          { command: `rm ${path}` },
           again,
         ],
       };
     }
     return {
       state: "needs",
-      text: `実行できないものへのリンクがあり、リンクを置けません: ${shown}`,
+      label: LABEL,
+      text: "実行できないものへのリンクがあり、リンクを置けません",
+      sub,
       next: [
         `リンク先は、${toOneLine(stripControl(found.target))} です。`,
         "自動では、外しません。",
-        `外すときは: rm ${path}`,
+        "外すときは、次を実行してください。",
+        { command: `rm ${path}` },
         again,
       ],
     };
   }
   return {
     state: "needs",
-    text: `afkctl という実行できないものがあり、リンクを置けません: ${shown}`,
+    label: LABEL,
+    text: "afkctl という実行できないものがあり、リンクを置けません",
+    sub,
     next: [
       found.entry === "directory"
         ? "フォルダです。"
@@ -202,7 +220,8 @@ function blockedOutcome(
       "自動では、動かしません。",
       ...(found.entry === "file"
         ? [
-            `別の名前へ移してください: mv ${path} ${shellWord(`${found.path}.bak`)}`,
+            "別の名前へ移してください。",
+            { command: `mv ${path} ${shellWord(`${found.path}.bak`)}` },
           ]
         : ["別の場所へ移すか、外してください。"]),
       again,
@@ -217,16 +236,19 @@ function noPlaceOutcome(
   const dir = join(host.home, PLACES[0]);
   return {
     state: "needs",
-    text: "afkctl が PATH になく、リンクを置けるフォルダもありません。",
+    label: LABEL,
+    text: "PATH になく、リンクを置けるフォルダもありません",
     next: [
       "PATH にあるフォルダにリンクを置いてください。次の例は、~/.local/bin に置きます。",
-      `mkdir -p ${shellWord(dir)}`,
-      `ln -s ${shellWord(launcherPath(host))} ${shellWord(join(dir, "afkctl"))}`,
+      { command: `mkdir -p ${shellWord(dir)}` },
+      {
+        command: `ln -s ${shellWord(launcherPath(host))} ${shellWord(join(dir, "afkctl"))}`,
+      },
       ...(found.suggestedOnPath
         ? []
         : [
             "~/.local/bin が PATH になければ、シェルの設定（~/.zshrc など）に、次の行を足してください。",
-            pathLine(dir),
+            { command: pathLine(dir) },
           ]),
       "シェルの設定は、書き換えません。",
     ],
@@ -252,7 +274,9 @@ export async function placeAfkctl(
     case "linked":
       return {
         state: "ok",
-        text: `afkctl は、すでに PATH にあります: ${toOneLine(found.path)}`,
+        label: LABEL,
+        text: "PATH にあります",
+        sub: toOneLine(found.path),
       };
     case "elsewhere":
       return elsewhereOutcome(host, found);
@@ -266,8 +290,13 @@ export async function placeAfkctl(
       if (check) {
         return {
           state: "needs",
-          text: `afkctl が PATH にありません。置き場所: ${toOneLine(link)}`,
-          next: [`置くには、${shellWord(own)} setup を実行してください。`],
+          label: LABEL,
+          text: "PATH にありません",
+          next: [
+            { label: "置き場所", path: toOneLine(link) },
+            "置くには、次を実行してください。",
+            { command: `${shellWord(own)} setup` },
+          ],
         };
       }
       try {
@@ -275,14 +304,18 @@ export async function placeAfkctl(
       } catch (error) {
         return {
           state: "needs",
-          text: `リンクを置けませんでした: ${toOneLine(link)}`,
+          label: LABEL,
+          text: "リンクを置けませんでした",
+          sub: toOneLine(link),
           next: [toOneLine(stripControl(String(error)))],
         };
       }
       return {
         state: "done",
-        text: `afkctl を PATH に置きました: ${toOneLine(link)}`,
-        next: [`${toOneLine(own)} へのリンクです。`],
+        label: LABEL,
+        text: "PATH に置きました",
+        sub: toOneLine(link),
+        next: [{ label: "リンク先", path: toOneLine(own) }],
       };
     }
   }
