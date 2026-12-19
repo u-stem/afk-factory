@@ -413,6 +413,8 @@ type Options = {
    * 準備と push の前で、答えを変えたいときに使う。`prStatus` より先に使う。
    */
   prStatuses?: readonly (PullRequestStatus | undefined)[];
+  /** 本文の主張の判定を起動した後に、PR の状態として答える値。判定の間に、人が承認したことを作る。 */
+  statusAfterJudge?: PullRequestStatus;
   push?: { ok: boolean; detail: string };
   leakScan?: LeakScanResult<CommitLeakFinding>;
   pushTarget?: PushTargetOutcome;
@@ -922,6 +924,12 @@ function setUp(options: Options = {}) {
       },
       state: async (): Promise<PullRequestStatus | undefined> => {
         stateReads.push(1);
+        if (
+          options.statusAfterJudge !== undefined &&
+          claimRequests.length > 0
+        ) {
+          return options.statusAfterJudge;
+        }
         if (nextStatus !== undefined) return nextStatus();
         return "prStatus" in options
           ? options.prStatus
@@ -6464,6 +6472,33 @@ describe("a conflict resolution that the factory queued, when the review state i
         ]).toEqual(["review_state_unsafe", detail]);
       },
     );
+
+    test("fails with review_state_unsafe when a person approved while the judge of the claims ran", async () => {
+      const world = setUp({
+        ...SAFE,
+        prStatuses: [OPEN_ON_TRUNK],
+        statusAfterJudge: APPROVED,
+      });
+
+      await world.start();
+
+      expect([world.claimRequests.length, world.latest().failureKind]).toEqual([
+        1,
+        "review_state_unsafe",
+      ]);
+    });
+
+    test("pushes nothing when a person approved while the judge of the claims ran", async () => {
+      const world = setUp({
+        ...SAFE,
+        prStatuses: [OPEN_ON_TRUNK],
+        statusAfterJudge: APPROVED,
+      });
+
+      await world.start();
+
+      expect([world.seals, world.pushes]).toEqual([[], []]);
+    });
 
     test("makes no merge commit and pushes nothing", async () => {
       const world = changedAfterStart(APPROVED);

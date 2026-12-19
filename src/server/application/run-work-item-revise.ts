@@ -925,6 +925,22 @@ async function publishRevision(
   );
   const { added, links } = await readPushScope(context, verified.head, changes);
   await checkBeforePush(context, verified.head, ciFilePaths(added, links));
+  // 書き直した本文を使えるかを、走査と同じく、push の前に決める。決めた理由は、実行の失敗の詳細に残す。
+  const refresh = await readyProse(context, body);
+  // 書き直した本文を使うときは、その文のコマンドと主張を、記録と照らす。記録するだけで、止める合図のほかは、この後の流れを変えない。
+  // 照らす間に、道具を持たない新しいセッションを、1回だけ起動する。衝突の解消の実行は、差分を渡さない(`counted` がない)。
+  // 使わないときは、起動せず、本文は前のままなので、前の実行の結果を引き継ぐ(下の `carriedClaims`)。
+  const claims =
+    refresh.kind === "use"
+      ? await checkBodyClaims(context, {
+          body: refresh.prose,
+          standIn: false,
+          verified,
+          files: counted,
+        })
+      : undefined;
+  // 本文の確かめ(新しいセッションを起こす、3分までかかる確かめ)を先に済ませ、PR の状態は、その後に読む。
+  // 確かめの間に、人が承認するか、自動マージを設定することがある。ファクトリーが並べた依頼は、push の直前の状態で確かめる。
   const status = await deps.pullRequests.state(run.repository, prNumber);
   context.stop.check();
   if (status === undefined || status.state !== "open") {
@@ -946,20 +962,6 @@ async function publishRevision(
         : "push the fix",
     );
   }
-  // 書き直した本文を使えるかを、走査と同じく、push の前に決める。決めた理由は、実行の失敗の詳細に残す。
-  const refresh = await readyProse(context, body);
-  // 書き直した本文を使うときは、その文のコマンドと主張を、記録と照らす。記録するだけで、止める合図のほかは、この後の流れを変えない。
-  // 照らす間に、道具を持たない新しいセッションを、1回だけ起動する。衝突の解消の実行は、差分を渡さない(`counted` がない)。
-  // 使わないときは、起動せず、本文は前のままなので、前の実行の結果を引き継ぐ(下の `carriedClaims`)。
-  const claims =
-    refresh.kind === "use"
-      ? await checkBodyClaims(context, {
-          body: refresh.prose,
-          standIn: false,
-          verified,
-          files: counted,
-        })
-      : undefined;
   const carriedClaims = carriedClaimCheck(context, body.originRunId);
   await ensureVerifiedBranch(context, verified);
   // 衝突の解消の実行は、承認と確かめがすべて済んだ今、検証した木で、きれいなマージのコミットを作る。push するのは、そのコミットだけである。

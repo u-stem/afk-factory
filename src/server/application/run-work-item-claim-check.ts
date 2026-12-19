@@ -294,7 +294,8 @@ function judgeFailureOf(error: unknown): {
  * 道具も MCP サーバーも持たない、新しいセッションを1回だけ起動する。役割の合計に、金額と時間の上限を掛ける(`CLAIM_CHECK_LIMITS`)。頼み直さない。
  * 答えの引用が本文にないものは、捨てる。判定の理由は、この Mac の場所の名前を含むものを捨て、残りを、秘密の値の走査にかける。
  * 走査で見つかったか、走査できなければ、判定の結果をすべて捨てる(`leak`)。
- * 止める合図(`RunStopped`)のほかは、何があっても投げない。上限、利用の上限、起動の失敗、読めない答え、想定しない失敗は、判定をしなかった理由にする。
+ * 止める合図(`RunStopped`)と、拡張の食い違い(`extension_mismatch`)のほかは、何があっても投げない。
+ * 上限、利用の上限、起動の失敗、読めない答え、想定しない失敗は、判定をしなかった理由にする。
  *
  * @param context 実行。
  * @param input `body` は本文。`verified` は検証の結果。`files` は変えたファイルで、差分を渡さないときは undefined。
@@ -342,6 +343,10 @@ async function judgeClaims(
       : { reason: "leak" };
   } catch (error) {
     if (error instanceof RunStopped) throw error;
+    // 拡張のファイルが書き換わった起動は、ほかの場所と同じく、飲み込まず、実行を失敗にする。
+    if (error instanceof RunFailure && error.kind === "extension_mismatch") {
+      throw error;
+    }
     const failure = judgeFailureOf(error);
     deps.logError(
       `The check of the claims in the pull request body of run ${context.run.id} did not finish:`,
@@ -381,7 +386,7 @@ function combined(examined: number, rule: Part, judge: Part): ClaimCheck {
  * PR の本文に書いた主張を、ファクトリーの記録と照らす。
  *
  * 結果は保存しない。PR に書いたと分かった後に、`saveClaimCheck` で保存する。
- * 記録するだけで、PR の作り方も、本文も、変えない。止める合図(`RunStopped`)のほかは、何があっても投げない。
+ * 記録するだけで、PR の作り方も、本文も、変えない。止める合図(`RunStopped`)と、拡張の食い違い(`extension_mismatch`)のほかは、何があっても投げない。
  * 確かめは2つある。本文のコマンドを、記録と照らす規則と、本文の主張を、新しいセッションが記録と照らす判定である。
  * 片方が行えなくても、もう片方の結果は残し、行わなかった理由を結果に持たせる(`ClaimCheck`)。
  * 本文が空のときは、何も確かめない(`NOTHING_TO_CHECK`)。

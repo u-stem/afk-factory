@@ -217,7 +217,7 @@ function oneLine(text: string): string {
  * 判定の答えから、記録に載せる主張を選ぶ。
  *
  * 引用が本文に、一字一句、そのまま現れるものだけを残す(空白の並びと、見えない文字は、同じとみなす)。本文にない引用は、捨てる。
- * 引用と理由は、見えない文字を除き、1行にする。整えた後に空になるものと、同じ引用の重なりは、捨てる。
+ * 引用と理由は、見えない文字を除き、1行にする。整えた後の引用が8文字に満たないもの、理由が空になるもの、同じ引用の重なりは、捨てる。
  * 同じ引用が、2つの印で答えられたときは、記録が反対を示すもの(`contradicted`)を残す。
  *
  * @param answered 判定が答えた主張。
@@ -233,7 +233,13 @@ export function judgedClaims(
   for (const one of answered) {
     const quote = oneLine(one.quote);
     const reason = oneLine(one.reason);
-    if (quote === "" || reason === "" || !text.includes(quote)) continue;
+    if (
+      Array.from(quote).length < JUDGED_QUOTE_MIN_LENGTH ||
+      reason === "" ||
+      !text.includes(quote)
+    ) {
+      continue;
+    }
     const kept = byQuote.get(quote);
     if (kept !== undefined && kept.verdict === "contradicted") continue;
     byQuote.set(quote, {
@@ -246,18 +252,20 @@ export function judgedClaims(
   return [...byQuote.values()];
 }
 
-// 2つの引用が重なるか。どちらかが、もう一方を含む。空白の並びは、同じとみなす。
-function overlaps(a: string, b: string): boolean {
-  const left = squeezed(a);
-  const right = squeezed(b);
-  return left.includes(right) || right.includes(left);
+// 引用 `outer` が、引用 `inner` を含むか。空白の並びは、同じとみなす。
+function contains(outer: string, inner: string): boolean {
+  return squeezed(outer).includes(squeezed(inner));
 }
+
+/** 判定の引用の、長さの下限(正規化した後の文字数)。短い引用は、本文のどこにでも当たり、規則の主張を巻き込むため、捨てる。 */
+const JUDGED_QUOTE_MIN_LENGTH = 8;
 
 /**
  * 規則の主張と、判定の主張を、引用の重なりで1件にまとめて並べる。
  *
- * 引用が重なる2件は、1件にする。判定が記録の反対を示した主張(`contradicted`)があれば、その主張を残す。
- * 判定が裏づけられないと答えた主張は、重なる規則の主張がすでにあるので、規則の主張を残す。
+ * 判定の引用が、規則の引用を含むときだけ、1件にする。規則の引用が、判定の引用を含むだけのときは、重ねない。
+ * 判定が記録の反対を示した主張(`contradicted`)があれば、含まれる規則の主張を消して、その主張を残す。
+ * 判定が裏づけられないと答えた主張は、含まれる規則の主張がすでにあるので、規則の主張を残す。
  * 並びは、記録が反対を示すもの、裏づけられないもの、の順で、同じ印の中は、規則の主張、判定の主張の順である。
  *
  * @param rule 規則が挙げた主張。
@@ -272,12 +280,12 @@ export function mergedClaims(
     (claim) => claim.verdict === "contradicted",
   );
   const keptRule = rule.filter(
-    (claim) => !contradicted.some((one) => overlaps(one.quote, claim.quote)),
+    (claim) => !contradicted.some((one) => contains(one.quote, claim.quote)),
   );
   const keptJudged = judged.filter(
     (claim) =>
       claim.verdict === "contradicted" ||
-      !keptRule.some((one) => overlaps(one.quote, claim.quote)),
+      !keptRule.some((one) => contains(claim.quote, one.quote)),
   );
   return [...keptRule, ...keptJudged].toSorted(
     (a, b) =>

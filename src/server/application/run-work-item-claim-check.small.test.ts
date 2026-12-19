@@ -1268,6 +1268,14 @@ describe("checkBodyClaims", () => {
       ]);
     });
 
+    test("lets a mismatch of the extension through, as the other launches do", async () => {
+      const { context } = setUp({
+        judgeThrows: new RunFailure("extension_mismatch", "ext changed"),
+      });
+
+      expect(await thrown(check(context, BODY))).toBeInstanceOf(RunFailure);
+    });
+
     test("lets the stop signal through from the session", async () => {
       const { context } = setUp({ judgeThrows: new RunStopped() });
 

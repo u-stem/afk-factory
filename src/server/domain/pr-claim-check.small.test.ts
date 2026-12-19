@@ -551,6 +551,33 @@ describe("judgedClaims", () => {
     ).toEqual(judged("全部のテストが通った", "contradicted", "ab c"));
   });
 
+  test("drops a quote of one character, which any body holds", () => {
+    expect(
+      judgedClaims(
+        [{ quote: "e", verdict: "contradicted", reason: "x" }],
+        "bun run e2e を流した",
+      ),
+    ).toEqual([]);
+  });
+
+  test("drops a quote of seven characters", () => {
+    expect(
+      judgedClaims(
+        [{ quote: "bun run", verdict: "contradicted", reason: "x" }],
+        "bun run e2e を流した",
+      ),
+    ).toEqual([]);
+  });
+
+  test("keeps a quote of eight characters", () => {
+    expect(
+      judgedClaims(
+        [{ quote: "bun run2", verdict: "contradicted", reason: "x" }],
+        "bun run2 e2e を流した",
+      ),
+    ).toHaveLength(1);
+  });
+
   test("keeps the claim that the record contradicts when the same quote came twice", () => {
     expect(
       judgedClaims(
@@ -593,6 +620,19 @@ describe("judgedClaims", () => {
 });
 
 describe("mergedClaims", () => {
+  test("keeps the claim of the rule when the quote of the judge is only a part of it", () => {
+    expect(mergedClaims([claim("bun run e2e")], [judged("run e2e")])).toEqual([
+      judged("run e2e"),
+      claim("bun run e2e"),
+    ]);
+  });
+
+  test("keeps the claim of the rule when a judge that does not back the claim quotes only a part of it", () => {
+    expect(
+      mergedClaims([claim("bun run e2e")], [judged("run e2e", "unsupported")]),
+    ).toEqual([claim("bun run e2e"), judged("run e2e", "unsupported")]);
+  });
+
   test("keeps the claim of the rule when the judge says the same command is not backed", () => {
     expect(
       mergedClaims(
