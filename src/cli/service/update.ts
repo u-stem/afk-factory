@@ -19,6 +19,7 @@ import {
   releasingOnFailure,
   requireDefinition,
   rotateLog,
+  type Say,
   type ServiceDeps,
   waitForFactory,
   waitUntilUnloaded,
@@ -41,6 +42,12 @@ import {
   readOriginUrl,
   rewindTo,
 } from "@/cli/service/update-git";
+import {
+  formatReport,
+  notServiceReport,
+  UPDATE_REPORT_FORMAT,
+  type UpdateBlocker,
+} from "@/cli/service/update-report";
 import {
   parseOrigin,
   type Repository,
@@ -86,6 +93,13 @@ export type UpdateOptions = {
   readonly check: boolean;
   /** 実行が進行中でも、止めてよいか。 */
   readonly now: boolean;
+  /** 確かめた結果を、人向けの表でなく、JSON の1行で出すか。`check` と一緒のときだけ。 */
+  readonly json?: boolean;
+  /**
+   * この pid のプロセスが、サービスのサーバーであるときだけ確かめる。`json` と一緒のときだけ。
+   * 違うか、サービスの pid を読めなければ、git も gh も呼ばずに、サービスではないと答える。
+   */
+  readonly serverPid?: number | undefined;
 };
 
 /** 更新先に選んだ、リリース。 */
@@ -884,15 +898,22 @@ async function runUpdate(
  * サービスを変える操作は、OS の排他の鍵で、同時に1つしか進まない(`service install` などと共通)。外してから終わるまでは、シグナルでは終わらず、区切りで更新をやめて、元に戻す。
  * 止めたままにするときは、無効にして外す(`stop`)。ログインでも、自分では起動しない。
  *
+ * `check` と `json` なら、結果を JSON の1行で、標準出力にだけ出す(`update-report.ts`)。
+ * 経過の文と、飛ばしたタグの案内は出さない。失敗すれば、標準出力には何も出さず、終了コード 1 で終わる。
+ * `serverPid` があれば、サービスの pid と比べる。違うか、読めなければ、git も gh も呼ばない。
  *
  * @param deps 環境と、出力の先。
- * @param options `check` は確かめるだけか。`now` は、実行が進行中でも止めてよいか。
+ * @param options `check` は確かめるだけか。`now` は、実行が進行中でも止めてよいか。`json` と `serverPid` は、サーバーの見張りの口。
  * @throws {CliError} 確かめに通らないとき、更新に失敗したとき。
  */
 export async function updateService(
   deps: ServiceDeps,
   options: UpdateOptions,
 ): Promise<void> {
+  if (options.check && options.json === true) {
+    await reportAsJson(deps, options.serverPid);
+    return;
+  }
   const backend = backendOf(deps.host);
   // 確かめるだけなら、何も変えないので、鍵は取らない。
   // 更新するときは、定義と版を読む前に鍵を取る。待つ間に、ほかの操作が終わっても、古い値で動かないためである。
@@ -902,6 +923,68 @@ export async function updateService(
   }
   await withServiceLock(deps.host, backend, "update", () =>
     checkOrUpdate(deps, options, backend),
+  );
+}
+
+// 何も書かない出力の先。JSON の報告の間は、標準出力に、報告のほかを出さない。
+const SILENT: Say = { line: () => {}, raw: () => {}, note: () => {} };
+
+// `serverPid` のプロセスが、サービスのサーバーか。サービスならその定義を返す。
+// 読むのは launchd の状態と定義のファイルだけで、git も gh も呼ばない。
+// サービスの pid と違うときと、読めないときは、サービスではないとする。
+async function serviceOf(
+  host: ServiceHost,
+  serverPid: number | undefined,
+): Promise<Extract<Definition, { readonly kind: "ok" }> | undefined> {
+  if (host.backend === undefined) return undefined;
+  const backend = backendOf(host);
+  if (serverPid !== undefined) {
+    let state: ServiceState;
+    try {
+      state = await backend.inspect();
+    } catch {
+      return undefined;
+    }
+    if (!state.loaded || state.pid !== serverPid) return undefined;
+  }
+  return requireDefinition(await readDefinition(host, backend));
+}
+
+// 新しいリリースがあるときの、更新できない理由。更新できるなら null。
+// 並びは、更新の本体(`runUpdate`)の確かめと同じ。
+async function blockerOf(
+  git: Git,
+  head: Head,
+  release: Release,
+): Promise<UpdateBlocker | null> {
+  if (!(await isClean(git))) return "dirty";
+  if (!(await isAncestor(git, head.commit, release.commit))) return "diverged";
+  return null;
+}
+
+// 確かめた結果を、JSON の1行で出す。
+async function reportAsJson(
+  deps: ServiceDeps,
+  serverPid: number | undefined,
+): Promise<void> {
+  const definition = await serviceOf(deps.host, serverPid);
+  if (definition === undefined) {
+    deps.say.line(formatReport(notServiceReport()));
+    return;
+  }
+  const quiet: ServiceDeps = { host: deps.host, say: SILENT };
+  const { git, head, choice } = await findRelease(quiet, definition);
+  if (choice.kind === "none") throw noReleaseFailure();
+  const update = choice.kind === "update";
+  deps.say.line(
+    formatReport({
+      format: UPDATE_REPORT_FORMAT,
+      service: { port: definition.port },
+      head: { tag: head.tag ?? null, commit: head.commit },
+      latest: choice.release,
+      update,
+      blocker: update ? await blockerOf(git, head, choice.release) : null,
+    }),
   );
 }
 

@@ -87,6 +87,42 @@ describe("afkctl update", () => {
     expect(result.stdout).toContain("afkctl update");
   });
 
+  test("prints the json report with --check --json", async () => {
+    const result = await run(["--check", "--json", "--server-pid", "4242"]);
+
+    expect(JSON.parse(result.stdout)).toMatchObject({
+      format: 1,
+      update: true,
+    });
+  });
+
+  test("prints a report that says it is not the service for another pid", async () => {
+    const result = await run(["--check", "--json", "--server-pid", "1"]);
+
+    expect(JSON.parse(result.stdout)).toMatchObject({ service: null });
+  });
+
+  test("refuses --json without --check", async () => {
+    const result = await run(["--json"]);
+
+    expect(result.code).toBe(2);
+  });
+
+  test("refuses --server-pid without --json", async () => {
+    const result = await run(["--check", "--server-pid", "4242"]);
+
+    expect(result.code).toBe(2);
+  });
+
+  test.each(["0", "-1", "abc", "1.5", "12345678901"])(
+    "refuses --server-pid %s",
+    async (pid) => {
+      const result = await run(["--check", "--json", "--server-pid", pid]);
+
+      expect(result.code).toBe(2);
+    },
+  );
+
   test("does not call the server API", async () => {
     const result = await run(["--check"]);
 
