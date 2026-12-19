@@ -35,7 +35,9 @@ function observationOf(
 ): UpdateObservation | undefined {
   if (report.service === null) return { kind: "not-service" };
   if (!report.update) {
-    return report.blocker === null ? { kind: "current" } : undefined;
+    return report.blocker === null && report.head !== null
+      ? { kind: "current", head: report.head }
+      : undefined;
   }
   if (report.latest === null) return undefined;
   return {

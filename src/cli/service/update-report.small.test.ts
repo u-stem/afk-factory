@@ -54,6 +54,7 @@ describe("the report of the update check", () => {
   test("is read by the server when the checkout is current", () => {
     expect(parseUpdateReport(formatReport(report({ update: false })))).toEqual({
       kind: "current",
+      head: { tag: "v0.21.0", commit: COMMIT },
     });
   });
 

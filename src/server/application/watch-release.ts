@@ -23,12 +23,14 @@ export type ReleaseWatch = {
  * `isStopped` が真の間は、確かめた結果を捨てる。止める途中の子の失敗を、状態にしないため。
  * 呼ばれる間隔は、確かめる間隔より短くてよい。確かめる時刻(`nextUpdateCheckDelayMs`)が来るまでは、何もしない。
  *
- * @param deps `updater` は確かめる口。`clock` は確かめる時刻を決める時計。`isStopped` はサーバーを止めているか。
+ * @param deps `updater` は確かめる口。`clock` は確かめる時刻を決める時計。`serverCommit` はこのサーバーの版のコミット。`isStopped` はサーバーを止めているか。
  * @returns 見張りの1回を流す関数と、今の状態を読む関数。
  */
 export function createReleaseWatch(deps: {
   readonly updater: Updater | undefined;
   readonly clock: Clock;
+  /** このサーバーが動かしている版のコミット。分からなければ null。チェックアウトの位置と比べる。 */
+  readonly serverCommit: string | null;
   readonly isStopped: () => boolean;
 }): ReleaseWatch {
   let status: UpdateStatus =
@@ -51,7 +53,7 @@ export function createReleaseWatch(deps: {
       failuresInARow = outcome === undefined ? failuresInARow + 1 : 0;
       nextCheckAtMs =
         deps.clock.now().getTime() + nextUpdateCheckDelayMs(failuresInARow);
-      status = nextUpdateStatus(status, outcome ?? "failed");
+      status = nextUpdateStatus(status, outcome ?? "failed", deps.serverCommit);
     },
     status: () => status,
   };

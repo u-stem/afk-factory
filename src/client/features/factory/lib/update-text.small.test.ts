@@ -29,6 +29,16 @@ describe("updateParts", () => {
       "v0.22.0 があります。チェックアウトに独自のコミットがあるため、更新できません。",
     ],
     [
+      "a checkout that waits for a restart",
+      { kind: "restart-needed", tag: "v0.22.0", commit: "ab".repeat(20) },
+      "チェックアウトは v0.22.0 です。`afkctl service restart` で切り替わります。",
+    ],
+    [
+      "a checkout without a tag that waits for a restart",
+      { kind: "restart-needed", tag: null, commit: "ab".repeat(20) },
+      "チェックアウトは abababa です。`afkctl service restart` で切り替わります。",
+    ],
+    [
       "unknown",
       { kind: "unknown" },
       "新しい版を確認できませんでした。ネットワークと gh のログインを確かめてください。",

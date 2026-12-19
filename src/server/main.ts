@@ -872,6 +872,7 @@ const releaseWatch = createReleaseWatch({
           log: console.error,
         }),
   clock: systemClock,
+  serverCommit: serverVersion.commit,
   isStopped: () => stopped,
 });
 // 見張り(`watchStart`)は、着手のユースケースより後に作るので、ここでは遅れて呼ぶ。

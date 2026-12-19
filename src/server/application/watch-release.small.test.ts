@@ -9,9 +9,17 @@ import {
   type UpdateObservation,
 } from "@/server/domain/update-status";
 
+const COMMIT = "ab".repeat(20);
+
+// サーバーの版と同じ位置のチェックアウトを、最新と見る確かめ。
+const CURRENT: UpdateObservation = {
+  kind: "current",
+  head: { tag: "v0.22.0", commit: COMMIT },
+};
+
 function watchOf(
   answers: readonly (UpdateObservation | undefined | Error)[],
-  options: { stopped?: () => boolean } = {},
+  options: { stopped?: () => boolean; serverCommit?: string | null } = {},
 ) {
   let index = 0;
   // 呼ぶたびに1日進む時計。確かめる時刻は、いつも来ている。
@@ -33,19 +41,21 @@ function watchOf(
   return createReleaseWatch({
     updater,
     clock: everyDay,
+    serverCommit:
+      options.serverCommit === undefined ? COMMIT : options.serverCommit,
     isStopped: options.stopped ?? (() => false),
   });
 }
 
 describe("createReleaseWatch", () => {
   test("is checking until the first check ends", () => {
-    expect(watchOf([{ kind: "current" }]).status()).toEqual({
+    expect(watchOf([CURRENT]).status()).toEqual({
       kind: "checking",
     });
   });
 
   test("shows what the check found", async () => {
-    const watch = watchOf([{ kind: "current" }]);
+    const watch = watchOf([CURRENT]);
     await watch.run();
 
     expect(watch.status()).toEqual({ kind: "current" });
@@ -96,7 +106,7 @@ describe("createReleaseWatch", () => {
   test("forgets a release after a check that says it is current", async () => {
     const watch = watchOf([
       { kind: "available", tag: "v0.22.0", blocker: null },
-      { kind: "current" },
+      CURRENT,
     ]);
     await watch.run();
     await watch.run();
@@ -105,16 +115,35 @@ describe("createReleaseWatch", () => {
   });
 
   test("drops the result of a check that ends after the server was stopped", async () => {
-    const watch = watchOf([{ kind: "current" }], { stopped: () => true });
+    const watch = watchOf([CURRENT], { stopped: () => true });
     await watch.run();
 
     expect(watch.status()).toEqual({ kind: "checking" });
+  });
+
+  test("asks for a restart when the checkout is not the version that the server runs", async () => {
+    const watch = watchOf([CURRENT], { serverCommit: "cd".repeat(20) });
+    await watch.run();
+
+    expect(watch.status()).toEqual({
+      kind: "restart-needed",
+      tag: "v0.22.0",
+      commit: COMMIT,
+    });
+  });
+
+  test("says current when the server does not know its own version", async () => {
+    const watch = watchOf([CURRENT], { serverCommit: null });
+    await watch.run();
+
+    expect(watch.status()).toEqual({ kind: "current" });
   });
 
   test("is not the service, and checks nothing, without an updater", async () => {
     const watch = createReleaseWatch({
       updater: undefined,
       clock: { now: () => new Date(0) },
+      serverCommit: null,
       isStopped: () => false,
     });
     await watch.run();
@@ -137,6 +166,7 @@ function timedWatch(answers: readonly (UpdateObservation | undefined)[]) {
   const watch = createReleaseWatch({
     updater,
     clock: { now: () => new Date(nowMs) },
+    serverCommit: COMMIT,
     isStopped: () => false,
   });
   return {
@@ -150,7 +180,7 @@ function timedWatch(answers: readonly (UpdateObservation | undefined)[]) {
 
 describe("when the release watch checks again", () => {
   test("does not check again before the usual interval", async () => {
-    const timed = timedWatch([{ kind: "current" }]);
+    const timed = timedWatch([CURRENT]);
     await timed.watch.run();
     timed.advance(UPDATE_CHECK_INTERVAL_MS - 1);
     await timed.watch.run();
@@ -159,7 +189,7 @@ describe("when the release watch checks again", () => {
   });
 
   test("checks again at the usual interval", async () => {
-    const timed = timedWatch([{ kind: "current" }]);
+    const timed = timedWatch([CURRENT]);
     await timed.watch.run();
     timed.advance(UPDATE_CHECK_INTERVAL_MS);
     await timed.watch.run();
@@ -168,7 +198,7 @@ describe("when the release watch checks again", () => {
   });
 
   test("checks again soon after a failure", async () => {
-    const timed = timedWatch([undefined, { kind: "current" }]);
+    const timed = timedWatch([undefined, CURRENT]);
     await timed.watch.run();
     timed.advance(UPDATE_RETRY_DELAY_MS);
     await timed.watch.run();
@@ -177,7 +207,7 @@ describe("when the release watch checks again", () => {
   });
 
   test("does not check again before the retry delay", async () => {
-    const timed = timedWatch([undefined, { kind: "current" }]);
+    const timed = timedWatch([undefined, CURRENT]);
     await timed.watch.run();
     timed.advance(UPDATE_RETRY_DELAY_MS - 1);
     await timed.watch.run();
@@ -186,7 +216,7 @@ describe("when the release watch checks again", () => {
   });
 
   test("shows the result of the retry", async () => {
-    const timed = timedWatch([undefined, { kind: "current" }]);
+    const timed = timedWatch([undefined, CURRENT]);
     await timed.watch.run();
     timed.advance(UPDATE_RETRY_DELAY_MS);
     await timed.watch.run();
@@ -207,7 +237,7 @@ describe("when the release watch checks again", () => {
   });
 
   test("starts the retries again after a check that worked", async () => {
-    const timed = timedWatch([undefined, { kind: "current" }, undefined]);
+    const timed = timedWatch([undefined, CURRENT, undefined]);
     await timed.watch.run();
     timed.advance(UPDATE_RETRY_DELAY_MS);
     await timed.watch.run();

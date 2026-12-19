@@ -1,5 +1,6 @@
 import type { Factory } from "@/client/features/factory/api/factory-api";
 import { code, plain, type TextPart } from "@/client/lib/text-parts";
+import { shortCommit } from "@/shared/version-text";
 
 // 新しいリリースがあるが、更新できないときの、理由の文。
 const BLOCKER_SENTENCES = {
@@ -21,6 +22,14 @@ export function updateParts(update: Factory["update"]): TextPart[] {
       return [plain("新しい版を確認しています")];
     case "current":
       return [plain("最新です")];
+    case "restart-needed":
+      return [
+        plain(
+          `チェックアウトは ${update.tag ?? shortCommit(update.commit)} です。`,
+        ),
+        code("afkctl service restart"),
+        plain(" で切り替わります。"),
+      ];
     case "unknown":
       return [
         plain(

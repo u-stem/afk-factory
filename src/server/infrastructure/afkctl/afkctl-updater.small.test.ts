@@ -39,6 +39,7 @@ describe("parseUpdateReport", () => {
   test("reads a checkout that is current", () => {
     expect(parseUpdateReport(report({ update: false }))).toEqual({
       kind: "current",
+      head: { tag: "v0.21.0", commit: COMMIT },
     });
   });
 
@@ -51,7 +52,7 @@ describe("parseUpdateReport", () => {
   });
 
   test("reads the line with its line break", () => {
-    expect(parseUpdateReport(`${report({ update: false })}\n`)).toEqual({
+    expect(parseUpdateReport(`${report({ update: false })}\n`)).toMatchObject({
       kind: "current",
     });
   });
@@ -67,6 +68,7 @@ describe("parseUpdateReport", () => {
       report({ latest: { tag: "v1.2", commit: COMMIT } }),
     ],
     ["a missing latest with an update", report({ latest: null })],
+    ["no head for a current checkout", report({ update: false, head: null })],
     [
       "a blocker without an update",
       report({ update: false, blocker: "dirty" }),

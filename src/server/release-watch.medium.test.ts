@@ -192,6 +192,57 @@ describe("the release watch of a real server", () => {
   );
 
   test(
+    "asks for a restart when the checkout is not the commit that the server runs",
+    async () => {
+      const current = JSON.stringify({
+        format: 1,
+        service: { port: 23500 },
+        head: { tag: "v0.22.0", commit: "ab".repeat(20) },
+        latest: { tag: "v0.22.0", commit: "ab".repeat(20) },
+        update: false,
+        blocker: null,
+      });
+      const { url } = await start(
+        (dir) => ({ AFK_FACTORY_AFKCTL_PATH: join(dir, "afkctl") }),
+        () => ({ afkctl: `#!/bin/sh\nprintf '%s\\n' '${current}'\n` }),
+      );
+
+      expect(await untilKind(url, ["restart-needed"])).toEqual({
+        kind: "restart-needed",
+        tag: "v0.22.0",
+      });
+    },
+    STARTUP_TIMEOUT_MS,
+  );
+
+  test(
+    "says current when the checkout is the commit that the server runs",
+    async () => {
+      const current = JSON.stringify({
+        format: 1,
+        service: { port: 23500 },
+        head: {
+          tag: "v0.2.0",
+          commit: "0123456789abcdef".repeat(2) + "01234567",
+        },
+        latest: {
+          tag: "v0.2.0",
+          commit: "0123456789abcdef".repeat(2) + "01234567",
+        },
+        update: false,
+        blocker: null,
+      });
+      const { url } = await start(
+        (dir) => ({ AFK_FACTORY_AFKCTL_PATH: join(dir, "afkctl") }),
+        () => ({ afkctl: `#!/bin/sh\nprintf '%s\\n' '${current}'\n` }),
+      );
+
+      expect(await untilKind(url, ["current"])).toEqual({ kind: "current" });
+    },
+    STARTUP_TIMEOUT_MS,
+  );
+
+  test(
     "says unknown when the afkctl fails",
     async () => {
       const { url } = await start(
