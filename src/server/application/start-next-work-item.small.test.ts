@@ -7079,6 +7079,7 @@ describe("the automatic update with the real update run", () => {
       kind: "available",
       tag: "v0.22.0",
       blocker: null,
+      automatic: true,
     });
   });
 
