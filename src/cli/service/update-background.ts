@@ -5,6 +5,7 @@ import { toOneLine } from "@/cli/lib/text";
 import type { ServiceBackend, UpdateJob } from "@/cli/service/backend";
 import { carriedEnvironment, locationsOf } from "@/cli/service/definition";
 import type { ServiceHost } from "@/cli/service/host";
+import { makeLogDir } from "@/cli/service/log-dir";
 import {
   backendOf,
   readDefinition,
@@ -161,6 +162,7 @@ export async function startBackgroundUpdate(
       "チェックアウトか、記録のパスに、制御文字がないかを確かめてください。",
     );
   }
+  await makeLogDir(host, backend);
   await withJobLock(host, backend, async () => {
     await clearFinishedJob(host, backend, ALREADY_RUNNING);
     await register(host, job, text, report);

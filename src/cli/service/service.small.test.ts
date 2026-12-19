@@ -1172,8 +1172,10 @@ describe("serviceStatus", () => {
         port: 23777,
       },
       server: { tag: "v0.2.0", commit: "abcdef1234567" },
+      update: null,
       definition: UNIT,
       log: LOG,
+      updateLog: `${HOME}/Library/Logs/afk-factory/update.log`,
       problems: [],
     });
   });

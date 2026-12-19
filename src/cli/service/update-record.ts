@@ -25,7 +25,7 @@ export const UPDATE_RECORD_FORMAT = 1;
  * - `verify`: 新しいサーバーが、更新先の版を名乗るのを待っている
  * - `rollback`: 元の版に戻している
  */
-export const UPDATE_PHASES = [
+const UPDATE_PHASES = [
   "fetch",
   "hold",
   "stop",
@@ -49,7 +49,7 @@ export type UpdatePhase = (typeof UPDATE_PHASES)[number];
  * - `left-stopped`: 失敗して、サービスを止めたままにした
  * - `unconfirmed`: 失敗して、サービスの状態を確かめられない(起動の途中、止められなかったなど)
  */
-export const UPDATE_OUTCOMES = [
+const UPDATE_OUTCOMES = [
   "updated",
   "current",
   "refused",

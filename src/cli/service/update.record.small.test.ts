@@ -281,6 +281,31 @@ describe("the record of a signal", () => {
     expect(run.fake.holdRequests).toEqual([]);
   });
 
+  test("lets go of the hold on the server when the signal comes while it is held", async () => {
+    const fake = fakeUpdate();
+    const said = fakeSay();
+    const host: ServiceHost = {
+      ...fake.host,
+      holdServer: async (port, seconds) => {
+        process.emit("SIGTERM");
+        return await fake.host.holdServer(port, seconds);
+      },
+    };
+    const error = await updateService(
+      { host, say: said.say },
+      { check: false, now: false, report: REPORT },
+    ).then(
+      () => undefined,
+      (thrown: unknown) => thrown,
+    );
+
+    expect([
+      error instanceof Error,
+      fake.releases,
+      fake.world.state.head,
+    ]).toEqual([true, [23500], sha(1)]);
+  });
+
   test("ends with rolled-back when the signal comes after the service was stopped", async () => {
     const run = await recorded({ signalOnMise: true });
 

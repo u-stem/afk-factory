@@ -7,7 +7,6 @@ import type {
   UpdateJobState,
 } from "@/cli/service/backend";
 import type { ServiceHost } from "@/cli/service/host";
-import { makeLogDir } from "@/cli/service/log-dir";
 import { startBudget } from "@/cli/service/wait-budget";
 
 // 更新の job を登録する操作の鍵のファイルの名前。サービスのログのフォルダに置く。
@@ -26,6 +25,7 @@ const JOB_GONE_STEP_CAP_MS = JOB_GONE_POLL_MS + 30_000;
  *
  * 鍵は、OS の排他の鍵である。持ち主が、どう終わっても、OS が外す。
  * 同時に登録しようとした操作と、登録を片づける操作は、互いを待たず、断る。
+ * 鍵のファイルは、サービスのログのフォルダに置く。呼ぶ側が、先に `makeLogDir` で作っておく。
  *
  * @param host 環境。
  * @param backend サービスを動かす仕組み。ログのフォルダを持つ。
@@ -38,7 +38,6 @@ export async function withJobLock<T>(
   backend: ServiceBackend,
   action: () => Promise<T>,
 ): Promise<T> {
-  await makeLogDir(host, backend);
   const lock = await host.files.lockExclusive(
     join(dirname(backend.logPath), JOB_LOCK_NAME),
   );
@@ -144,4 +143,30 @@ export async function clearFinishedJob(
   await job.remove();
   await waitUntilGone(host, job);
   return true;
+}
+
+/**
+ * 終わった更新の登録と定義を、片づける。鍵を持って呼ぶ。
+ *
+ * 動いている job と、動いているか読めない job は、外さずに断る。
+ * ログと記録は、消さない。ログとデータは、残すものだからである。
+ *
+ * @param host 環境。
+ * @param backend サービスを動かす仕組み。更新の job を持つ。
+ * @returns 何かを片づけたか。
+ * @throws {CliError} 更新が動いているとき、登録が消えないとき。
+ */
+export async function retireUpdateJob(
+  host: ServiceHost,
+  backend: ServiceBackend,
+): Promise<boolean> {
+  const cleared = await clearFinishedJob(
+    host,
+    backend,
+    "更新が動いているので、サービスを外せません。",
+  );
+  const { unitPath } = backend.updateJob;
+  const hadUnit = await host.files.isFile(unitPath);
+  if (hadUnit) await host.files.remove(unitPath);
+  return cleared || hadUnit;
 }
