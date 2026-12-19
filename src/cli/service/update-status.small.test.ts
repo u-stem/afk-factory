@@ -278,8 +278,31 @@ describe("a service that is up again", () => {
     ).toBeNull();
   });
 
-  test("does not say that a job ended without a record when the server answers", async () => {
+  test("does not say that a job ended without a record when it ended with 0 and the server answers", async () => {
     expect(await updateOf({ job: FINISHED })).toBeNull();
+  });
+
+  test("still says that a job ended without a record when it ended with an error, as the afkctl does before it can write one", async () => {
+    expect(await updateOf({ job: { ...FINISHED, lastExit: "1" } })).toEqual({
+      state: "no-record",
+      exit: "1",
+    });
+  });
+
+  test("still says it when launchd does not print the exit code, which is not 0", async () => {
+    expect(await updateOf({ job: { ...FINISHED, lastExit: "" } })).toEqual({
+      state: "no-record",
+      exit: null,
+    });
+  });
+
+  test("says nothing when a job ended with an error but the record has an end that is not a failure", async () => {
+    expect(
+      await updateOf(
+        { job: { ...FINISHED, lastExit: "1" } },
+        record({ outcome: "updated", message: "x" }),
+      ),
+    ).toBeNull();
   });
 
   test("does not say that the service was left stopped when the server answers", async () => {

@@ -102,6 +102,7 @@ function isSuperseded(record: UpdateRecord, server: ServerOfService): boolean {
  * 更新が止まったことと、サービスが止まったままのことは、サービスが動いて、サーバーが答えていれば、伝えない。
  * 利用者が直した後も、古い記録が、サービスが止まっていると、言い続けないためである。
  * サーバーが答えなければ、サービスが読み込まれていても、伝える。
+ * 記録を書く前に、0 以外で終わった job は、サーバーが答えていても、伝える。更新が失敗したと、どこにも出ないためである。
  *
  * @param host 環境。
  * @param job 更新の job。
@@ -131,10 +132,15 @@ export async function readUpdateStatus(
     };
   }
   // サービスが動いていれば、止まったとは言わない。失敗の理由だけを、伝える。
+  // 記録がなく、0 以外で終わった job は、記録を書く前に失敗した(`afkctl` が mise を見つけられないなど)。
+  // サービスには触れていないので、サーバーは答えるが、更新が失敗したことは、伝える。
   if (server !== null) {
-    return record === undefined || record.outcome === null
-      ? null
-      : failedStatus(record, server);
+    if (record === undefined) {
+      return state.kind === "finished" && state.exit !== "0"
+        ? { state: "no-record", exit: state.exit ?? null }
+        : null;
+    }
+    return record.outcome === null ? null : failedStatus(record, server);
   }
   // 終了コード 0 で終わった job は、最後まで動いた。終わりの形がないのは、最後の書き込みが失敗したためである。
   if (

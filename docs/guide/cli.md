@@ -1452,7 +1452,7 @@ afkctl service <install|uninstall|start|stop|restart|status|logs>
       - サービスが動いて、サーバーが答えているときは、出しません
       - 直し方は、[upgrading.md](./upgrading.md) の「更新する側が止まったとき」にあります
     - 更新の job が、記録を書かずに終わったとき
-      - サービスが動いて、サーバーが答えているときは、出しません
+      - サービスが動いて、サーバーが答えているときは、終了コード 0 なら出しません
     - 更新の job が、動いているのか、終わったのか、読めないとき
   - `--json` の `update` と `updateLog` が、更新の状態と、`update.log` の場所です
   - 分からない欄は、「不明」です（`--json` では `null`）
