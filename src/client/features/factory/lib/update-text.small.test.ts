@@ -14,16 +14,25 @@ const TO = { tag: "v0.22.0", commit: "cd".repeat(20) };
 
 function display(
   update: Factory["update"],
-  options: { running?: boolean; outage?: UpdateOutage } = {},
+  options: {
+    running?: boolean;
+    outage?: UpdateOutage;
+    autoUpdate?: boolean;
+  } = {},
 ) {
   return describeUpdate(update, {
     running: options.running ?? false,
     outage: options.outage ?? "none",
+    autoUpdate: options.autoUpdate ?? false,
   });
 }
 
-function textOf(update: Factory["update"], running = false): string {
-  return display(update, { running })
+function textOf(
+  update: Factory["update"],
+  running = false,
+  autoUpdate = false,
+): string {
+  return display(update, { running, autoUpdate })
     .parts.map((part) => (part.code ? `\`${part.text}\`` : part.text))
     .join("");
 }
@@ -132,6 +141,37 @@ describe("the sentence of the state", () => {
     expect(
       textOf({ kind: "available", tag: "v0.22.0", blocker: null }, true),
     ).toBe("v0.22.0 があります。進行中の作業が終わってから更新します。");
+  });
+
+  test("says that it updates between the works when the automatic update is on", () => {
+    expect(
+      textOf({ kind: "available", tag: "v0.22.0", blocker: null }, false, true),
+    ).toBe("v0.22.0 があります。作業の合間に更新します。");
+  });
+
+  test("says the same when a run is in progress and the automatic update is on", () => {
+    expect(
+      textOf({ kind: "available", tag: "v0.22.0", blocker: null }, true, true),
+    ).toBe("v0.22.0 があります。作業の合間に更新します。");
+  });
+
+  test("keeps the button to update at once when the automatic update is on", () => {
+    expect(
+      display(
+        { kind: "available", tag: "v0.22.0", blocker: null },
+        { autoUpdate: true },
+      ).action,
+    ).toBe("start");
+  });
+
+  test("says nothing about the automatic update for a release that is blocked", () => {
+    expect(
+      textOf(
+        { kind: "available", tag: "v0.22.0", blocker: "dirty" },
+        false,
+        true,
+      ),
+    ).not.toContain("合間");
   });
 
   test("says nothing about the work for a release that is blocked, even when a run is in progress", () => {

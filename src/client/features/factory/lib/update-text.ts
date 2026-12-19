@@ -67,14 +67,20 @@ function sentence(
  * 更新の手順の名前(`afkctl service status` など)は、コードの字体の片にする。
  * 新しい版があり、更新できるときは、動いている作業があれば、終わってから更新することを添える。
  * サーバーが答えない間(`outage`)は、更新の状態に関わらず、更新中か、戻らないことを出す。
+ * 自動の更新が入っているときは、作業の合間に更新することを添える。実行が進行中かには、よらない。
  *
  * @param update ファクトリーの状態の `update`。
  * @param options `running` は実行が進行中か。`outage` は、サーバーが答えない間の見せ方。
+ *   `autoUpdate` は、自動の更新が入っているか。
  * @returns 文と、理由と、操作と、操作の置き場の高さ。
  */
 export function describeUpdate(
   update: Factory["update"],
-  options: { readonly running: boolean; readonly outage: UpdateOutage },
+  options: {
+    readonly running: boolean;
+    readonly outage: UpdateOutage;
+    readonly autoUpdate: boolean;
+  },
 ): UpdateDisplay {
   if (options.outage === "restarting") {
     return sentence([plain(updatingText(updateTagOf(update)))]);
@@ -114,16 +120,7 @@ export function describeUpdate(
       );
     case "available":
       return update.blocker === null
-        ? sentence(
-            [
-              plain(
-                options.running
-                  ? `${update.tag} があります。進行中の作業が終わってから更新します。`
-                  : `${update.tag} があります。`,
-              ),
-            ],
-            "start",
-          )
+        ? sentence([plain(availableSentence(update.tag, options))], "start")
         : plainText(
             `${update.tag} があります。${BLOCKER_SENTENCES[update.blocker]}`,
           );
@@ -141,6 +138,18 @@ export function describeUpdate(
     case "failed":
       return failed(update);
   }
+}
+
+// 新しい版があり、更新できるときの文。自動の更新が入っていれば、作業の合間に更新する。
+// 入っていなくて、実行が進行中なら、終わってから更新することを添える。
+function availableSentence(
+  tag: string,
+  options: { readonly running: boolean; readonly autoUpdate: boolean },
+): string {
+  if (options.autoUpdate) return `${tag} があります。作業の合間に更新します。`;
+  return options.running
+    ? `${tag} があります。進行中の作業が終わってから更新します。`
+    : `${tag} があります。`;
 }
 
 function plainText(text: string): UpdateDisplay {
