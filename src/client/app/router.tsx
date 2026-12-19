@@ -19,6 +19,7 @@ import { useShellSwitches } from "@/client/app/shell-switches";
 import { fetchFactory } from "@/client/features/factory/api/factory-api";
 import { AgentSettings } from "@/client/features/factory/components/agent-settings";
 import { GitHubSettings } from "@/client/features/factory/components/github-settings";
+import { VersionRow } from "@/client/features/factory/components/version-row";
 import {
   fetchProduct,
   fetchProducts,
@@ -33,7 +34,7 @@ import {
 } from "@/client/features/products/lib/product-list";
 import { fetchProposals } from "@/client/features/proposals/api/proposals-api";
 import { ProposalsPage } from "@/client/features/proposals/components/proposals-page";
-import { AppearanceSettings } from "@/client/features/settings/components/appearance-settings";
+import { GeneralSettings } from "@/client/features/settings/components/general-settings";
 import { McpSettings } from "@/client/features/settings/components/mcp-settings";
 import { NotificationsSettings } from "@/client/features/settings/components/notifications-settings";
 import { SettingsPage } from "@/client/features/settings/components/settings-page";
@@ -676,13 +677,21 @@ function ProposalsRoute() {
   );
 }
 
-// 設定の画面の枠。見出しと、外観、エージェント、GitHub、通知、MCP のタブを持ち、ページの本文を `Outlet` に描く。
+// 設定の画面の枠。見出しと、全般、エージェント、GitHub、通知、MCP のタブを持ち、ページの本文を `Outlet` に描く。
 // 5つのページを子のルートにして、ページを移っても枠を作り直さない。
 // 子のルートは、どのページかを URL で表し、そのページの本文だけを描く。読むものは持たない(ファクトリーの状態は、ルートの loader が読んだものを使う)。
-// 一覧の枠(`workItemsRoute`)と同じく、最初のページ(外観)は枠のパス(`/settings`)そのものにする。
+// 一覧の枠(`workItemsRoute`)と同じく、最初のページ(全般)は枠のパス(`/settings`)そのものにする。
+// 枠の loader は、ファクトリーの状態を読み直す。「全般」の「版の行」が、新しい版の状態を出すため。
+// 根の loader は、設定へ移っただけでは動かないので、設定を開くたびに、ここで読む。読めなくても投げず、最後に読めた値を返す。
+const loadSettingsFactory = createLastGoodLoader(fetchFactory);
 const settingsRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: "/settings",
+  loader: async ({ route }) => {
+    const factory = await loadSettingsFactory();
+    markStale(route.id, factory.stale);
+    return { factory: factory.value };
+  },
   component: SettingsRoute,
 });
 
@@ -709,10 +718,10 @@ function SettingsRoute() {
               ? "notifications"
               : onMcp
                 ? "mcp"
-                : "appearance"
+                : "general"
       }
       links={{
-        appearance: linkOptions({ to: "/settings" }),
+        general: linkOptions({ to: "/settings" }),
         agent: linkOptions({ to: "/settings/agent" }),
         github: linkOptions({ to: "/settings/github" }),
         notifications: linkOptions({ to: "/settings/notifications" }),
@@ -724,11 +733,23 @@ function SettingsRoute() {
   );
 }
 
-const settingsAppearanceRoute = createRoute({
+const settingsGeneralRoute = createRoute({
   getParentRoute: () => settingsRoute,
   path: "/",
-  component: AppearanceSettings,
+  component: SettingsGeneralRoute,
 });
+
+function SettingsGeneralRoute() {
+  // 機能どうしは import しないので、ファクトリーの状態から作る「版の行」は、app が渡す。読めていないときは、行を置かない。
+  const { factory } = settingsRoute.useLoaderData<typeof router>();
+  return (
+    <GeneralSettings>
+      {factory !== null && (
+        <VersionRow version={factory.version} update={factory.update} />
+      )}
+    </GeneralSettings>
+  );
+}
 
 const settingsAgentRoute = createRoute({
   getParentRoute: () => settingsRoute,
@@ -1018,7 +1039,7 @@ const routeTree = rootRoute.addChildren([
   ]),
   proposalsRoute,
   settingsRoute.addChildren([
-    settingsAppearanceRoute,
+    settingsGeneralRoute,
     settingsAgentRoute,
     settingsGitHubRoute,
     settingsNotificationsRoute,

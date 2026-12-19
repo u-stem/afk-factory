@@ -83,11 +83,27 @@ describe("livePollingInterval", () => {
       "new work is held for an update",
       { hold: { until: "2026-12-18T09:01:00.000Z" } },
     ],
+    [
+      "the server is still checking for a new release",
+      { update: { kind: "checking" } },
+    ],
   ])("polls fast when %s", (_case, overrides) => {
     expect(livePollingInterval(idleFactory(overrides))).toBe(
       LIVE_POLLING_INTERVAL_MS,
     );
   });
+
+  test.each<[string, Factory["update"]]>([
+    ["current", { kind: "current" }],
+    ["unknown", { kind: "unknown" }],
+    ["not-service", { kind: "not-service" }],
+    ["available", { kind: "available", tag: "v0.22.0", blocker: null }],
+  ])(
+    "does not poll when the new release check ended as %s",
+    (_name, update) => {
+      expect(livePollingInterval(idleFactory({ update }))).toBeNull();
+    },
+  );
 
   test("does not poll for a stop that waits for an answer of a person", () => {
     expect(
