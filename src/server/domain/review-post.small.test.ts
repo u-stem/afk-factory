@@ -772,33 +772,45 @@ describe("composeReviewBody", () => {
     expect(composeReviewBody(bodyInput())).not.toContain("指摘はありません。");
   });
 
-  test("says that the review stopped and writes the reason of the agent as it is", () => {
+  test("says once that the code was not run, the conclusion first and the reason of the agent as it is at the end", () => {
     const body = composeReviewBody(
-      bodyInput({ stopReason: "Not safe.\n\nSecond" }),
+      bodyInput({
+        stopReason: "Not safe.\n\nSecond",
+        summary: "Sum.",
+        unverified: ["U"],
+      }),
     );
 
-    expect(body).toContain(
-      "動かさずに終えました。理由(エージェントが書いた文):\n\nNot safe.\n\nSecond",
+    expect(body).toBe(
+      [
+        `${FACTORY_POST_MARKER}\nレビューしたコミット: \`${SHA}\`\nコードは動かさず読んだだけです。`,
+        "<!-- afk-factory-review:post-1 -->",
+        "Sum.",
+        "確かめていないこと:\n\n- U",
+        "コードを動かさなかった理由(エージェントが書いた文):\n\nNot safe.\n\nSecond",
+        REVIEW_FOOTER,
+      ].join("\n\n"),
     );
   });
 
-  test("puts a line of the factory between the reason and the summary", () => {
+  test("does not say that a review that stopped midway checked the code by running it", () => {
     const body = composeReviewBody(
-      bodyInput({ stopReason: "Not safe.", summary: "Sum." }),
+      bodyInput({ executed: true, stopReason: "The pull request closed." }),
     );
 
-    expect(body).toContain(
-      "Not safe.\n\n概要(エージェントが書いた文):\n\nSum.",
-    );
+    expect([body.split("\n")[2], body.includes("途中で止めた理由")]).toEqual([
+      "コードを動かして確かめている途中で、止めました。",
+      true,
+    ]);
   });
 
-  test("does not let a reason that ends in a list make code of the summary into a paragraph", () => {
-    const summary = preparePostText(
+  test("does not let a summary that ends in a list make code of the reason into a paragraph", () => {
+    const stopReason = preparePostText(
       "    @victim",
       { folders: [], userName: "" },
       "block",
     ).text;
-    const body = composeReviewBody(bodyInput({ stopReason: "- a", summary }));
+    const body = composeReviewBody(bodyInput({ stopReason, summary: "- a" }));
 
     expect(visibleMentions(renderLikeGithub(body))).toEqual([]);
   });

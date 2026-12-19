@@ -509,11 +509,20 @@ describe("reviewReportPrompt", () => {
     );
   });
 
-  test("asks a review that declined to run the code to say so and to write a must finding", () => {
+  test("asks a review that declined to run the code to write a must finding when the code is dangerous", () => {
     expect(
       report({ mode: "executing", executed: false, stopReason: "A script." }),
     ).toContain("印が `must` の指摘として、1件書いてください");
   });
+
+  test.each([false, true])(
+    "asks not to repeat in the summary that the code was not run when executed is %p, since the factory writes it",
+    (executed) => {
+      expect(
+        report({ mode: "executing", executed, stopReason: "A script." }),
+      ).toContain("概要と、確かめていないことには書かないでください。");
+    },
+  );
 
   test("asks for one of the four labels and no other", () => {
     expect(report({})).toContain(
