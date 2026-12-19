@@ -284,6 +284,37 @@ describe("withoutJsonAnswer", () => {
     );
   });
 
+  test("keeps a line of a markdown link", () => {
+    expect(withoutJsonAnswer("Text.\n[設計の文書](docs/design.md)")).toBe(
+      "Text.\n[設計の文書](docs/design.md)",
+    );
+  });
+
+  test("keeps a line of a reference definition", () => {
+    expect(withoutJsonAnswer("Text.\n[1]: https://example.com")).toBe(
+      "Text.\n[1]: https://example.com",
+    );
+  });
+
+  test("keeps a line of a numbered link", () => {
+    expect(withoutJsonAnswer("Text.\n[1](docs/design.md)")).toBe(
+      "Text.\n[1](docs/design.md)",
+    );
+  });
+
+  test.each([
+    ["a bracket alone", "["],
+    ["an array of objects", '[{"a":1}]'],
+    ["an array of strings", '["a"]'],
+    ["an array of numbers", "[1, 2]"],
+    ["a negative number", "[-1]"],
+    ["an empty array", "[]"],
+    ["a nested array", "[[1]]"],
+    ["a bracket and a space", "[ 1 ]"],
+  ])("drops a json array that starts with %s", (_case, line) => {
+    expect(withoutJsonAnswer(`Text.\n${line}\nMore.`)).toBe("Text.");
+  });
+
   test("keeps a prose that has a bracket in the middle of a line", () => {
     expect(withoutJsonAnswer("See the list [1] and {the map}.")).toBe(
       "See the list [1] and {the map}.",

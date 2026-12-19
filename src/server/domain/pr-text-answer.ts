@@ -94,6 +94,14 @@ export function withoutPrTextMarkers(text: string): string {
     .trim();
 }
 
+// 前後の空白を除いた行が、囲みのない JSON の始まりに見えるか。
+// `[` の次が文字の行は、Markdown のリンクなので、文として残す。`[1]:` と `[1](` も、JSON として読めないので残す。
+function startsJson(line: string): boolean {
+  if (line.startsWith("{")) return true;
+  if (/^\[\d+\][(:]/.test(line)) return false;
+  return /^\[(?:$|[\s{["\d\-\]])/.test(line);
+}
+
 /**
  * 文字列の答えから、コードの囲みと、JSON だけの答えを除いた文を返す。
  *
@@ -101,8 +109,11 @@ export function withoutPrTextMarkers(text: string): string {
  * 囲みの中の JSON を、人にも GitHub にも見せないため。
  * - 言語に関わらず、バッククォートとチルダのすべての囲みを、囲みの行ごと除く
  * - 閉じていない囲みは、その行から最後までを除く
- * - 除いた後の文で、行頭が `{` か `[` の最初の行から最後までを、囲みのない JSON とみなして除く
+ * - 除いた後の文で、JSON の始まりに見える最初の行から最後までを、囲みのない JSON とみなして除く
  *   - 前置きの後に続く JSON も、複数の行にわたる JSON も除くため
+ *   - 行頭が `{` の行は、JSON の始まりである
+ *   - 行頭が `[` の行は、その次が行末、空白、`{`、`[`、`"`、数字、`-`、`]` のどれかのときだけ、JSON の始まりである
+ *   - `[文字` で始まる行(リンクなど)と、`[1]:` や `[1](` で始まる行(参照の定義、番号つきのリンク)は、文として残す
  *   - 行の途中にある `{` と `[` は、見ない
  *
  * @param text エージェントの最後の文。
@@ -116,7 +127,7 @@ export function withoutJsonAnswer(text: string): string {
     if (isFenceLine) inFence = !inFence;
     return !inFence && !isFenceLine;
   });
-  const jsonAt = kept.findIndex((line) => /^[{[]/.test(line.trim()));
+  const jsonAt = kept.findIndex((line) => startsJson(line.trim()));
   return (jsonAt === -1 ? kept : kept.slice(0, jsonAt)).join("\n").trim();
 }
 
