@@ -187,6 +187,16 @@ describe("afkctl audits accept, dismiss and reopen", () => {
     expect(result.stdout).toBe(line);
   });
 
+  test("puts a check before what it did on a terminal", async () => {
+    const result = await cli(
+      ["audits", "dismiss", "3"],
+      { [ROUTE]: noContent() },
+      { outIsTty: true, env: { NO_COLOR: "1" } },
+    );
+
+    expect(result.stdout).toBe("✓ 案 #3 の扱いを「見送る」にしました。\n");
+  });
+
   test("advises on the standard error that an accepted proposal leads the prompt", async () => {
     const result = await cli(["audits", "accept", "3"], {
       [ROUTE]: noContent(),

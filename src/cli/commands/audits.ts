@@ -1,7 +1,13 @@
 import { type CommandSpec, type ParsedArgs, stringOption } from "@/cli/command";
 import { readPeriod, SINCE_OPTION, UNTIL_OPTION } from "@/cli/commands/period";
 import { fieldErrorsFailure, JSON_OPTION } from "@/cli/commands/shared";
-import { advise, type Context, printJson, println } from "@/cli/context";
+import {
+  advise,
+  type Context,
+  printJson,
+  println,
+  printSuccess,
+} from "@/cli/context";
 import { failure, usageError } from "@/cli/errors";
 import { toSafe } from "@/cli/lib/safe";
 import { excerpt } from "@/cli/lib/text";
@@ -91,12 +97,12 @@ async function setTreatment(
       ...(workItem === undefined ? {} : { workItem }),
     });
   }
-  println(
+  printSuccess(
     context,
     `案 #${number} の扱いを「${AUDIT_TREATMENT_LABELS[treatment]}」にしました。`,
   );
   if (workItem !== undefined) {
-    println(
+    printSuccess(
       context,
       `案 #${number} の作業項目 #${workItem.number} を作りました。`,
     );
