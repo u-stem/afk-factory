@@ -1,5 +1,8 @@
 import type { RenderEnv } from "@/cli/context";
+import { flowLines } from "@/cli/lib/prose";
 import type { Safe } from "@/cli/lib/safe";
+import { displayWidth, padEnd, toOneLine } from "@/cli/lib/text";
+import { wrapKeepingWords } from "@/cli/lib/wrap";
 import { formatTable } from "@/cli/table";
 import type { SettingChangeItem } from "@/shared/api-types";
 import { formatDateTime } from "@/shared/date-format";
@@ -13,17 +16,95 @@ import {
 // 値がないことの印と、読めなかった行の空き。
 const NONE = "—";
 
+// 列と列の間の空白。
+const GAP = "  ";
+
 /** 変更が1つもないときの文。 */
 export const NO_SETTING_CHANGES_TEXT = "この期間に設定の変更はありません。";
 
+// 端末で、項目を書く列の最も広い幅。1つの長い項目名が、値の列を潰さないようにする。
+const ITEM_WIDTH = 40;
+
+// 値の列を、これより狭くはしない。
+const MIN_VALUE_WIDTH = 16;
+
+// 端末に出す、1つの変更。
+type Entry = {
+  readonly date: string;
+  readonly item: string;
+  readonly values: string;
+  /** 下の行に薄く書く、対象と入口。読めない行は、持たない。 */
+  readonly meta: string | undefined;
+};
+
+function entryOf(change: Safe<SettingChangeItem>, env: RenderEnv): Entry {
+  if ("unreadable" in change) {
+    return {
+      date: NONE,
+      item: `読めない行（#${change.id}）`,
+      values: `読めなかった列: ${change.unreadable}`,
+      meta: undefined,
+    };
+  }
+  return {
+    date: formatDateTime(new Date(change.changedAt), env.now, env.timeZone),
+    item: settingChangeKeyText(change),
+    values: `${settingValueText(change.before)} → ${settingValueText(change.after)}`,
+    meta: `${settingChangeTargetText(change)} · ${settingChangeEntryText(change)}`,
+  };
+}
+
+// 端末に出す。1つの変更を2行にする。1行目は、日時、項目、前と後の値で、何が変わったかを先に言う。
+// 2行目は、項目の位置から、薄く、対象と入口を書く。項目の列は、行をまたいでそろえる。
+function terminalLines(
+  items: readonly Safe<SettingChangeItem>[],
+  env: RenderEnv,
+  width: number,
+): string[] {
+  const entries = items.map((change) => {
+    const entry = entryOf(change, env);
+    return {
+      ...entry,
+      date: toOneLine(entry.date),
+      item: toOneLine(entry.item),
+      values: toOneLine(entry.values),
+      meta: entry.meta === undefined ? undefined : toOneLine(entry.meta),
+    };
+  });
+  const { style } = env;
+  const dateWidth = Math.max(...entries.map((e) => displayWidth(e.date)));
+  const itemWidth = Math.min(
+    ITEM_WIDTH,
+    Math.max(...entries.map((e) => displayWidth(e.item))),
+  );
+  const itemColumn = dateWidth + GAP.length;
+  const valueColumn = itemColumn + itemWidth + GAP.length;
+  const room = Math.max(MIN_VALUE_WIDTH, width - valueColumn);
+  return entries.flatMap((entry) => {
+    const [first = "", ...more] = wrapKeepingWords(entry.values, room);
+    return [
+      `${style.dim(padEnd(entry.date, dateWidth))}${GAP}${style.bold(padEnd(entry.item, itemWidth))}${GAP}${first}`.trimEnd(),
+      ...more.map((piece) => `${" ".repeat(valueColumn)}${piece}`),
+      ...(entry.meta === undefined
+        ? []
+        : flowLines(entry.meta, {
+            first: " ".repeat(itemColumn),
+            width,
+            paint: style.dim,
+          })),
+    ];
+  });
+}
+
 /**
- * 設定の履歴を、1つの変更を1行にした表にする。
+ * 設定の履歴を、変更ごとにして出す。
  *
  * 並びは、受け取った順(新しい順)のままにする。値は、真偽を「入」「切」にして、短く書く。
  * 値がなかったことと、なくなったことは「—」で書く。
- * 対象と値は、リポジトリの名前などを含むので、切らない。
- * 幅が足りなければ、後の値を折る。それでも足りなければ、項目から後ろを、行の下の1行に移す。
- * 日時と入口と前の値は薄く、対象は太字にする。
+ * 端末では、1つの変更を2行にして、何が変わったかを先に言う。値と対象は、切らない。
+ * - 1行目: 日時(薄く)、項目(太字)、前と後の値
+ * - 2行目: 項目の位置から、薄く、対象と入口
+ * 端末でないとき(パイプとファイル)は、日時、入口、対象、項目、前、後の表にする。
  *
  * @param items 設定の履歴。新しい順。
  * @param env 端末の状態。
@@ -34,22 +115,20 @@ export function renderSettingChanges(
   env: RenderEnv,
 ): string[] {
   if (items.length === 0) return [NO_SETTING_CHANGES_TEXT];
+  if (env.width !== undefined) return terminalLines(items, env, env.width);
   const header = ["日時", "入口", "対象", "項目", "前", "後"];
   return formatTable(
     [
-      { cells: header.map((text) => ({ text, paint: env.style.dim })) },
+      { cells: header.map((text) => ({ text })) },
       ...items.map((change) =>
         "unreadable" in change
           ? {
               cells: [
-                { text: NONE, paint: env.style.dim },
-                { text: NONE, paint: env.style.dim },
-                {
-                  text: `読めない行（#${change.id}）`,
-                  paint: env.style.bold,
-                },
+                { text: NONE },
+                { text: NONE },
+                { text: `読めない行（#${change.id}）` },
                 { text: `読めなかった列: ${change.unreadable}` },
-                { text: NONE, paint: env.style.dim },
+                { text: NONE },
                 { text: NONE },
               ],
             }
@@ -61,21 +140,11 @@ export function renderSettingChanges(
                     env.now,
                     env.timeZone,
                   ),
-                  paint: env.style.dim,
                 },
-                {
-                  text: settingChangeEntryText(change),
-                  paint: env.style.dim,
-                },
-                {
-                  text: settingChangeTargetText(change),
-                  paint: env.style.bold,
-                },
+                { text: settingChangeEntryText(change) },
+                { text: settingChangeTargetText(change) },
                 { text: settingChangeKeyText(change) },
-                {
-                  text: settingValueText(change.before),
-                  paint: env.style.dim,
-                },
+                { text: settingValueText(change.before) },
                 { text: settingValueText(change.after) },
               ],
             },
@@ -83,11 +152,9 @@ export function renderSettingChanges(
     ],
     {
       align: ["left", "left", "left", "left", "left", "left"],
-      flex: 5,
+      flex: 2,
       indent: "",
-      width: env.width,
-      overflow: "wrap",
-      fold: 3,
+      width: undefined,
     },
   );
 }
