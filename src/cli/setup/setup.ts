@@ -10,6 +10,7 @@ import {
   type ServiceDeps,
 } from "@/cli/service/service";
 import { checkLogins } from "@/cli/setup/logins";
+import { checkNotifier, type LinePrompt } from "@/cli/setup/notify-step";
 import { type Outcome, outcomeLines, type Reporter } from "@/cli/setup/outcome";
 import { launcherPath, placeAfkctl } from "@/cli/setup/path-link";
 import {
@@ -22,6 +23,8 @@ export type SetupOptions = {
   readonly flags: InstallFlags;
   /** 調べるだけにするか。何も変えない。 */
   readonly check: boolean;
+  /** 利用者に1行の答えを聞く口。標準入力か標準出力が端末でなければ、聞けないので undefined。 */
+  readonly prompt: LinePrompt | undefined;
 };
 
 /** `runSetup` の結果。 */
@@ -36,9 +39,11 @@ export type SetupResult = {
  * 1. `afkctl` を PATH に置く
  * 2. `gh` と `claude` のログインを確かめる
  * 3. サービスを確かめて、なければ入れる(macOS だけ)
+ * 4. 更新が止まったときの通知を確かめて、端末なら、聞いてから設定する(macOS だけ)
  *
  * 何度実行しても、2度目は何も変えない。`check` なら、1度目も何も変えない。
  * 手が要る項目があっても、後の確かめは続ける。
+ * 4つ目は、設定しなくても、知らせは届くので、手が要る項目に数えない。
  *
  * @param deps 環境と、出力の先。
  * @param options オプション。
@@ -99,6 +104,12 @@ export async function runSetup(
   await checkService(
     deps,
     { ...options, definition: definition ?? { kind: "missing" } },
+    report,
+  );
+  say.line("4. 通知");
+  await checkNotifier(
+    deps,
+    { check: options.check, prompt: options.prompt },
     report,
   );
 

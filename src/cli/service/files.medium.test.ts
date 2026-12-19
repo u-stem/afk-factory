@@ -734,3 +734,90 @@ describe("listDirectory", () => {
     expect(error).toBeInstanceOf(Error);
   });
 });
+
+describe("readBytes", () => {
+  test("reads the bytes of a file as they are", async () => {
+    const dir = await folder();
+    await writeFile(
+      join(dir, "a.png"),
+      new Uint8Array([0x89, 0x50, 0x00, 0xff]),
+    );
+
+    expect(await createFiles().readBytes(join(dir, "a.png"))).toEqual(
+      new Uint8Array([0x89, 0x50, 0x00, 0xff]),
+    );
+  });
+
+  test("gives nothing for a file that does not exist", async () => {
+    const dir = await folder();
+
+    expect(await createFiles().readBytes(join(dir, "none"))).toBeUndefined();
+  });
+
+  test("fails on a folder", async () => {
+    const dir = await folder();
+
+    expect(await rejection(createFiles().readBytes(dir))).toBeInstanceOf(Error);
+  });
+});
+
+describe("writeBytes", () => {
+  test("writes the bytes as they are", async () => {
+    const dir = await folder();
+
+    await createFiles().writeBytes(
+      join(dir, "a.png"),
+      new Uint8Array([0x89, 0x00, 0xff]),
+      0o600,
+    );
+
+    expect(new Uint8Array(await readFile(join(dir, "a.png")))).toEqual(
+      new Uint8Array([0x89, 0x00, 0xff]),
+    );
+  });
+
+  test("sets the mode of the file", async () => {
+    const dir = await folder();
+
+    await createFiles().writeBytes(join(dir, "a.png"), new Uint8Array(), 0o600);
+
+    expect((await stat(join(dir, "a.png"))).mode & 0o777).toBe(0o600);
+  });
+
+  test("leaves no temporary file behind", async () => {
+    const dir = await folder();
+
+    await createFiles().writeBytes(join(dir, "a.png"), new Uint8Array(), 0o600);
+
+    expect(await readdir(dir)).toEqual(["a.png"]);
+  });
+});
+
+describe("removeTree", () => {
+  test("removes a folder with everything in it", async () => {
+    const dir = await folder();
+    await mkdir(join(dir, "app", "Contents"), { recursive: true });
+    await writeFile(join(dir, "app", "Contents", "a"), "x");
+
+    await createFiles().removeTree(join(dir, "app"));
+
+    expect(await readdir(dir)).toEqual([]);
+  });
+
+  test("does not mind a folder that is already gone", async () => {
+    const dir = await folder();
+
+    expect(await createFiles().removeTree(join(dir, "none"))).toBeUndefined();
+  });
+
+  test("removes a link without touching its target", async () => {
+    const dir = await folder();
+    await mkdir(join(dir, "target"));
+    await writeFile(join(dir, "target", "a"), "x");
+    await symlink(join(dir, "target"), join(dir, "link"));
+
+    await createFiles().removeTree(join(dir, "link"));
+
+    expect(await readdir(join(dir, "target"))).toEqual(["a"]);
+  });
+});

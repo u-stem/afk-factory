@@ -119,6 +119,7 @@ export function fakeIo(overrides: Partial<Io> = {}) {
     inIsTty: false,
     columns: undefined,
     readStdin: async () => ({ kind: "ok", text: "" }),
+    readLine: async () => undefined,
     readFile: async () => ({ kind: "unreadable" }),
     edit: async () => ({ kind: "ok", text: "" }),
     version: async () => ({
@@ -159,6 +160,7 @@ export function fakeContext(
       inIsTty: io.inIsTty,
       outIsTty: io.outIsTty,
       readStdin: io.readStdin,
+      readLine: io.readLine,
       readFile: io.readFile,
       edit: io.edit,
       openUrl: io.openUrl,

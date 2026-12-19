@@ -22,6 +22,14 @@ export type ServiceFiles = {
     text: string,
     mode: number,
   ) => Promise<void>;
+  /** ファイルを、バイト列として読む。なければ undefined。 */
+  readonly readBytes: (path: string) => Promise<Uint8Array | undefined>;
+  /** バイト列を書く。`writeText` と同じく、同じフォルダの一時ファイルに書いてから、置き換える。 */
+  readonly writeBytes: (
+    path: string,
+    bytes: Uint8Array,
+    mode: number,
+  ) => Promise<void>;
   /** フォルダを、親ごと作る。あれば何もしない。 */
   readonly makeDir: (path: string, mode: number) => Promise<void>;
   /**
@@ -35,6 +43,8 @@ export type ServiceFiles = {
   readonly lockExclusive: (path: string) => Promise<FileLock | undefined>;
   /** ファイルを消す。なければ何もしない。 */
   readonly remove: (path: string) => Promise<void>;
+  /** フォルダを、中身ごと消す。なければ何もしない。記号リンクは、リンクだけを消す。 */
+  readonly removeTree: (path: string) => Promise<void>;
   /** 名前を変える。行き先にファイルがあれば、置き換える。 */
   readonly rename: (from: string, to: string) => Promise<void>;
   /** ファイルの大きさ(バイト)。なければ undefined。 */

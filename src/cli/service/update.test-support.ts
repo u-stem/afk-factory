@@ -2,6 +2,7 @@ import { basename } from "node:path";
 
 import type { DataLockState } from "@/cli/service/data-lock";
 import type { ServerAnswer, ServiceHost, ToolResult } from "@/cli/service/host";
+import { notifierPaths } from "@/cli/service/notifier-app";
 import {
   BUN,
   fakeHost,
@@ -34,6 +35,9 @@ export function short(number: number): string {
 
 /** 更新の後に使う、別の Bun。 */
 export const NEW_BUN = "/Users/example/.mise/installs/bun/2/bin/bun";
+
+/** 通知のアプリと印の場所。 */
+const NOTIFIER = notifierPaths(HOME);
 
 /** 偽のサービスが使う、DB の退避のフォルダ。 */
 export const BACKUPS = `${HOME}/.local/share/afk-factory/backups`;
@@ -103,6 +107,11 @@ export type WorldOptions = {
    * `denied` は終了コード 1、`missing` は起動できないか時間切れ(undefined)、`throws` は例外。
    */
   readonly notifier?: "shown" | "denied" | "missing" | "throws";
+  /**
+   * 偽の `open` の答え。既定は `shown`(終了コード 0)。
+   * `denied` は終了コード 1、`missing` は起動できないか時間切れ(undefined)、`throws` は例外。
+   */
+  readonly opener?: "shown" | "denied" | "missing" | "throws";
 };
 
 /** 偽の環境の、決め方。 */
@@ -120,6 +129,11 @@ export type UpdateFakeOptions = WorldOptions & {
   readonly lock?: string;
   /** ほかのプロセスが、排他の鍵を持っているか。 */
   readonly lockHeld?: boolean;
+  /**
+   * 通知のアプリ。ない(undefined)のが既定。
+   * `usable` は、印とアプリのフォルダの両方がある。`unreadable` は、アプリのフォルダはあるが、印を読むと失敗する。
+   */
+  readonly notifierApp?: "usable" | "unreadable";
   /** 更新の前に、DB のファイルがないか。 */
   readonly noDatabase?: boolean;
   /** `drizzle.config.ts` の状態。既定は、マイグレーションのフォルダを書いたもの。 */
@@ -329,6 +343,12 @@ function createWorld(options: WorldOptions) {
       if (options.notifier === "missing") return undefined;
       return options.notifier === "denied" ? fail(1) : ok();
     }
+    if (name === "open") {
+      // 本物の `open` は、動かさない。呼ばれた引数は、`calls` と `toolCalls` に残る。
+      if (options.opener === "throws") throw new Error("opener exploded");
+      if (options.opener === "missing") return undefined;
+      return options.opener === "denied" ? fail(1) : ok();
+    }
     if (name === "mise") {
       state.miseCalls += 1;
       if (options.miseThrows === true) throw new Error("mise exploded");
@@ -386,6 +406,11 @@ export function fakeUpdate(options: UpdateFakeOptions = {}) {
     texts: {
       ...(options.notInstalled === true ? {} : { [UNIT]: installedPlist() }),
       ...(options.noDatabase === true ? {} : { [DATABASE]: "db" }),
+      ...(options.notifierApp === undefined
+        ? {}
+        : {
+            [NOTIFIER.marker]: `${JSON.stringify({ format: 1, build: "abc" })}\n`,
+          }),
       ...(options.lock === undefined ? {} : { [LOCK]: options.lock }),
       ...(options.drizzleConfig === "missing"
         ? {}
@@ -404,7 +429,10 @@ export function fakeUpdate(options: UpdateFakeOptions = {}) {
       ...(options.bunAfterUpdate === undefined ? [] : [options.bunAfterUpdate]),
     ],
     missingTools: options.missingTools ?? [],
-    directories: options.noBackupsFolder === true ? [] : [BACKUPS],
+    directories: [
+      ...(options.noBackupsFolder === true ? [] : [BACKUPS]),
+      ...(options.notifierApp === undefined ? [] : [NOTIFIER.app]),
+    ],
     server: options.server ?? idle(world.initialHead),
     ...(options.databaseLock === undefined
       ? {}
@@ -467,6 +495,12 @@ export function fakeUpdate(options: UpdateFakeOptions = {}) {
       rename: async (from, to) => {
         if (options.logRotateFails === true) throw new Error("busy");
         await base.host.files.rename(from, to);
+      },
+      readText: async (path) => {
+        if (path === NOTIFIER.marker && options.notifierApp === "unreadable") {
+          throw new Error("denied");
+        }
+        return await base.host.files.readText(path);
       },
       listDirectory: async (path) => {
         listCalls += 1;

@@ -2,7 +2,7 @@
 # git clone の後の、最初の入口。Bun も node_modules もない状態で動く。
 #
 # mise で、このリポジトリの mise.toml の道具(Bun、gh など)を入れ、リポジトリの Bun で依存を入れて、`afkctl setup` に引き継ぐ。
-# 判断は持たない。PATH へのリンク、ログインの確認、サービスは、`afkctl setup` が受け持つ。
+# 判断は持たない。PATH へのリンク、ログインの確認、サービス、通知は、`afkctl setup` が受け持つ。
 # 何度実行しても、2度目は何も変えない。引数は、`afkctl setup` にそのまま渡す。
 # リポジトリの場所は、このファイルの場所から求める。リンクは、bin/afkctl と同じ方法でたどる。
 # mise.toml を信頼するかは、利用者が決める。`mise trust` は、ここでは実行しない。

@@ -57,6 +57,9 @@ describe("afkctl setup", () => {
         "      ポート             23500",
         "    起動しました（pid 4242）。",
         "  [完了] サービスを入れて、起こしました。",
+        "4. 通知",
+        "  [省略] 更新が止まったときの通知は、スクリプトエディタのアイコンで出ます。",
+        "      ターミナルで /Users/example/afk-factory/bin/afkctl setup を実行すると、AFK Factory のアイコンに変えられます。",
         "準備ができました。",
         "画面: http://127.0.0.1:23500",
         "",
@@ -92,6 +95,9 @@ describe("afkctl setup", () => {
         "  [済み] サービスは、入っていて、動いています。",
         "      データベース: /Users/example/.local/share/afk-factory/afk-factory.db",
         "      データのフォルダ: /Users/example/.local/share/afk-factory",
+        "4. 通知",
+        "  [省略] 更新が止まったときの通知は、スクリプトエディタのアイコンで出ます。",
+        "      ターミナルで /Users/example/afk-factory/bin/afkctl setup を実行すると、AFK Factory のアイコンに変えられます。",
         "準備ができました。",
         "画面: http://127.0.0.1:23500",
         "",
@@ -131,6 +137,9 @@ describe("afkctl setup", () => {
         "3. サービス",
         "  [要対応] サービスが、入っていません。",
         "      /Users/example/afk-factory/bin/afkctl setup で入れます。",
+        "4. 通知",
+        "  [省略] 更新が止まったときの通知は、スクリプトエディタのアイコンで出ます。",
+        "      /Users/example/afk-factory/bin/afkctl setup で、AFK Factory のアイコンに変えられます。",
         "要対応が2件あります。",
         "整えるには、実行してください: /Users/example/afk-factory/bin/afkctl setup（手で済ませる項目は、各項目の下に書いてあります）",
         "",
@@ -182,12 +191,15 @@ describe("afkctl setup", () => {
       server: FACTORY_IDLE,
     });
 
-    expect([result.code, result.stdout.split("\n").slice(-6)]).toEqual([
+    expect([result.code, result.stdout.split("\n").slice(-9)]).toEqual([
       0,
       [
         "  [済み] サービスは、入っていて、動いています。",
         "      データベース: /Users/example/t/a.db",
         "      データのフォルダ: /Users/example/t",
+        "4. 通知",
+        "  [省略] 更新が止まったときの通知は、スクリプトエディタのアイコンで出ます。",
+        "      /Users/example/afk-factory/bin/afkctl setup で、AFK Factory のアイコンに変えられます。",
         "すべて整っています。",
         "画面: http://127.0.0.1:23500",
         "",
@@ -332,5 +344,64 @@ describe("afkctl service install and the PATH", () => {
     );
 
     expect(result.stderr).not.toContain("setup");
+  });
+
+  describe("the question about the notification", () => {
+    // 端末の入出力で、答えを順に返す。尽きたら、入力が閉じたことにする。
+    async function ask(
+      terminal: { inIsTty: boolean; outIsTty: boolean },
+      answers: readonly (string | undefined)[],
+    ) {
+      const fake = fakeHost({
+        env: { PATH, HOME, USER },
+        directories: [LOCAL, LOGIN],
+        texts: { [`${LOGIN}/.claude.json`]: "{}" },
+      });
+      const rest = [...answers];
+      const asked: string[] = [];
+      const result = await cli(
+        ["setup"],
+        {},
+        {
+          service: fake.host,
+          ...terminal,
+          readLine: async () => {
+            asked.push("read");
+            return rest.shift();
+          },
+        },
+      );
+      return { ...result, asked };
+    }
+
+    test("asks on a terminal", async () => {
+      const { asked } = await ask({ inIsTty: true, outIsTty: true }, ["n"]);
+
+      expect(asked).toEqual(["read"]);
+    });
+
+    test("skips the question on a terminal that says no", async () => {
+      const { stdout } = await ask({ inIsTty: true, outIsTty: true }, ["n"]);
+
+      expect(stdout).toContain("  [省略] 通知のアプリを作りませんでした。");
+    });
+
+    test("ends with 0 when the question was answered with no", async () => {
+      const { code } = await ask({ inIsTty: true, outIsTty: true }, ["n"]);
+
+      expect(code).toBe(0);
+    });
+
+    test("does not ask when the input is not a terminal", async () => {
+      const { asked } = await ask({ inIsTty: false, outIsTty: true }, ["y"]);
+
+      expect(asked).toEqual([]);
+    });
+
+    test("does not ask when the output is not a terminal", async () => {
+      const { asked } = await ask({ inIsTty: true, outIsTty: false }, ["y"]);
+
+      expect(asked).toEqual([]);
+    });
   });
 });

@@ -68,8 +68,11 @@ const SILENT: Say = { line: ignore, raw: ignore, note: ignore };
  * セットアップの出力が勧めるコマンドは、貼ればそのまま動くものにする。
  * 1つ目の確かめで PATH に置けていなければ、素の `afkctl` は見つからない。
  * すでに、パスの付いたものと、引用符で囲んだものは、替えない。
+ *
+ * @param host 環境。
+ * @param text 替える文。
  */
-function qualify(host: ServiceHost, text: string): string {
+export function qualify(host: ServiceHost, text: string): string {
   return text.replaceAll(
     /(?<![\w/'-])afkctl (?=service\b|setup\b)/g,
     `${shellWord(launcherPath(host))} `,

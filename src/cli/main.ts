@@ -9,7 +9,11 @@ import { join } from "node:path";
 
 import type { Io } from "@/cli/context";
 import { editInEditor } from "@/cli/editor";
-import { readFileLimited, readStreamLimited } from "@/cli/input";
+import {
+  createLineReader,
+  readFileLimited,
+  readStreamLimited,
+} from "@/cli/input";
 import { openUrl } from "@/cli/opener";
 import { loopbackNoProxy } from "@/cli/proxy";
 import { runCli } from "@/cli/run";
@@ -29,6 +33,9 @@ process.stdout.on("error", (error: NodeJS.ErrnoException) => {
 // チェックアウトの一番上。`bin/afkctl` が、リンクをたどって求めた場所で、このファイルは `src/cli/` にある。
 const root = join(import.meta.dir, "..", "..");
 
+// 標準入力を1行ずつ読む口。読んだ後は、開いた流れを、終わりに手放す。
+const lines = createLineReader(() => Bun.stdin.stream());
+
 const io: Io = {
   env: process.env,
   out: (text) => process.stdout.write(text),
@@ -38,6 +45,7 @@ const io: Io = {
   inIsTty: process.stdin.isTTY === true,
   columns: process.stdout.columns,
   readStdin: (maxBytes) => readStreamLimited(Bun.stdin.stream(), maxBytes),
+  readLine: lines.read,
   readFile: readFileLimited,
   edit: (initial, maxBytes) => editInEditor(initial, maxBytes, process.env),
   version: () => readVersion(root, process.env),
@@ -56,4 +64,8 @@ const io: Io = {
   timeZone: undefined,
 };
 
-process.exitCode = await runCli(Bun.argv.slice(2), io);
+try {
+  process.exitCode = await runCli(Bun.argv.slice(2), io);
+} finally {
+  await lines.close();
+}

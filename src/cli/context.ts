@@ -28,6 +28,8 @@ export type Io = {
   readonly columns: number | undefined;
   /** 標準入力を、上限までの大きさで、最後まで読む。 */
   readonly readStdin: (maxBytes: number) => Promise<TextRead>;
+  /** 標準入力から、次の1行を読む。改行は含めない。入力が閉じていれば undefined。端末の入力に使う。 */
+  readonly readLine: () => Promise<string | undefined>;
   /** ファイルを、通常のファイルに限り、上限までの大きさで読む。 */
   readonly readFile: (path: string, maxBytes: number) => Promise<FileRead>;
   /** テキストを、利用者のエディタで編集してもらう。上限(バイト)を超える結果は、読み切らずに止める。 */
@@ -57,6 +59,7 @@ type CommandIo = Pick<
   | "inIsTty"
   | "outIsTty"
   | "readStdin"
+  | "readLine"
   | "readFile"
   | "edit"
   | "openUrl"

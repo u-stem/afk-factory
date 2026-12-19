@@ -20,6 +20,8 @@ import {
 
 const REPORT = "/Users/example/.local/share/afk-factory/update.json";
 const OSASCRIPT = "/usr/bin/osascript";
+const OPEN = "/usr/bin/open";
+const APP = `${HOME}/Library/Application Support/afk-factory/AFK Factory.app`;
 const LEFT_STOPPED =
   "更新に失敗し、ファクトリーが止まっています。ターミナルで afkctl service status を実行してください。";
 const UNCONFIRMED =
@@ -64,10 +66,13 @@ async function run(
   const shown = fake.world.toolCalls.filter(
     (call) => call.command[0] === OSASCRIPT,
   );
+  const opened = fake.world.toolCalls.filter(
+    (call) => call.command[0] === OPEN,
+  );
   const record = parseUpdateRecord(
     (await fake.host.files.readText(REPORT)) ?? "",
   );
-  return { fake, said, error, shown, outcomesWhenShown, record };
+  return { fake, said, error, shown, opened, outcomesWhenShown, record };
 }
 
 describe("the notification of an update that left the factory stopped", () => {
@@ -260,5 +265,136 @@ describe("a notification that cannot be shown", () => {
     const { said } = await run(LEFT_STOPPED_RUN);
 
     expect(said.notes.some((note) => note.includes("通知"))).toBe(false);
+  });
+});
+
+describe("a notification with the app of the notifier", () => {
+  test("opens a new instance of the app in the background with the title and the text", async () => {
+    const { opened } = await run({
+      ...LEFT_STOPPED_RUN,
+      notifierApp: "usable",
+    });
+
+    expect(opened.map((call) => call.command)).toEqual([
+      [OPEN, "-n", "-g", APP, "--args", "AFK Factory", LEFT_STOPPED],
+    ]);
+  });
+
+  test("shows the text of an update that left the state unconfirmed", async () => {
+    const { opened } = await run({ ...UNCONFIRMED_RUN, notifierApp: "usable" });
+
+    expect(opened.map((call) => call.command.at(-1))).toEqual([UNCONFIRMED]);
+  });
+
+  test("does not run osascript when the app was opened", async () => {
+    const { shown } = await run({ ...LEFT_STOPPED_RUN, notifierApp: "usable" });
+
+    expect(shown).toEqual([]);
+  });
+
+  test("gives open the environment and the limit of osascript", async () => {
+    const { opened } = await run({
+      ...LEFT_STOPPED_RUN,
+      notifierApp: "usable",
+      fakeOptions: {
+        env: { PATH: TOOLS_DIR, HOME, USER, LANG: "ja_JP.UTF-8" },
+      },
+    });
+
+    expect([opened[0]?.env, opened[0]?.timeoutMs]).toEqual([
+      { PATH: "/usr/bin:/bin", HOME, LANG: "ja_JP.UTF-8" },
+      5_000,
+    ]);
+  });
+
+  test("is opened after the outcome was written to the record", async () => {
+    const fake = fakeUpdate({ ...LEFT_STOPPED_RUN, notifierApp: "usable" });
+    const outcomes: (string | null | undefined)[] = [];
+    const host: ServiceHost = {
+      ...fake.host,
+      runTool: async (command, toolOptions) => {
+        if (command[0] === OPEN) {
+          const text = await fake.host.files.readText(REPORT);
+          outcomes.push(
+            text === undefined ? undefined : parseUpdateRecord(text)?.outcome,
+          );
+        }
+        return await fake.host.runTool(command, toolOptions);
+      },
+    };
+    await updateService(
+      { host, say: fakeSay().say },
+      { check: false, now: false, report: REPORT },
+    ).catch(() => undefined);
+
+    expect(outcomes).toEqual(["left-stopped"]);
+  });
+
+  test.each(["denied", "missing", "throws"] as const)(
+    "falls back to osascript when open fails (%s)",
+    async (opener) => {
+      const { shown } = await run({
+        ...LEFT_STOPPED_RUN,
+        notifierApp: "usable",
+        opener,
+      });
+
+      expect(shown.map((call) => call.command.at(-1))).toEqual([LEFT_STOPPED]);
+    },
+  );
+
+  test("falls back to osascript when the marker cannot be read", async () => {
+    const { shown, opened } = await run({
+      ...LEFT_STOPPED_RUN,
+      notifierApp: "unreadable",
+    });
+
+    expect([opened.length, shown.length]).toEqual([0, 1]);
+  });
+
+  test("says nothing on the log when it fell back and osascript showed it", async () => {
+    const { said } = await run({
+      ...LEFT_STOPPED_RUN,
+      notifierApp: "usable",
+      opener: "denied",
+    });
+
+    expect(said.notes.some((note) => note.includes("通知"))).toBe(false);
+  });
+
+  test("tells once that it was not shown when open and osascript both fail", async () => {
+    const { said } = await run({
+      ...LEFT_STOPPED_RUN,
+      notifierApp: "usable",
+      opener: "denied",
+      notifier: "denied",
+    });
+
+    expect(
+      said.notes.filter((note) => note.startsWith("通知を出せませんでした")),
+    ).toHaveLength(1);
+  });
+
+  test("keeps the failure that is thrown when the app cannot be opened", async () => {
+    const shown = await run(LEFT_STOPPED_RUN);
+    const broken = await run({
+      ...LEFT_STOPPED_RUN,
+      notifierApp: "usable",
+      opener: "throws",
+    });
+
+    expect(String(broken.error)).toBe(String(shown.error));
+  });
+
+  test("uses osascript when there is no app", async () => {
+    const { opened } = await run(LEFT_STOPPED_RUN);
+
+    expect(opened).toEqual([]);
+  });
+
+  test("opens nothing when the update ended in another way", async () => {
+    const { opened } = await run({ notifierApp: "usable" });
+
+    expect(opened).toEqual([]);
   });
 });

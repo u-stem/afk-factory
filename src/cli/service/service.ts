@@ -23,6 +23,7 @@ import {
 } from "@/cli/service/definition";
 import type { ServerAnswer, ServiceHost } from "@/cli/service/host";
 import { makeLogDir } from "@/cli/service/log-dir";
+import { removeNotifier } from "@/cli/service/notifier-app";
 import { withServiceLock } from "@/cli/service/service-lock";
 import { checkTools } from "@/cli/service/tools";
 import { retireUpdateJob, withJobLock } from "@/cli/service/update-job";
@@ -870,6 +871,7 @@ export type StopOptions = {
  * 定義のファイルが読めなくても、ないときも、launchd が読み込んでいれば、外す。
  * 終わった更新の登録と定義(`update.plist`)も、片づける。更新が動いていれば、何も外さずに断る。
  * 更新の記録とログは、データとログなので、残す。
+ * 通知のアプリと印(`afkctl setup` が作ったもの)も、消す。消せなくても、外すことは、失敗にしない。
  *
  * @throws {CliError} 動いている実行があって `--now` がないとき、更新が動いているとき、操作に失敗したとき。
  */
@@ -886,6 +888,16 @@ export async function uninstallService(
 
 const RETIRED_JOB = "終わった更新の登録と定義を、片づけました。";
 
+// 通知のアプリと印を消して、1行伝える。何もなければ、何も言わない。
+// 消せなくても、サービスを外すことは、失敗にしない。
+async function removeNotifierApp(host: ServiceHost, say: Say): Promise<void> {
+  try {
+    if (await removeNotifier(host)) say.line("通知のアプリを消しました。");
+  } catch (error) {
+    say.note(`通知のアプリを消せませんでした: ${toOneLine(String(error))}`);
+  }
+}
+
 // 鍵を持って、外す。
 async function uninstallLocked(
   deps: ServiceDeps,
@@ -900,6 +912,7 @@ async function uninstallLocked(
   if (definition.kind === "missing" && !state.loaded) {
     say.line("サービスは、入っていません。");
     if (retired) say.line(RETIRED_JOB);
+    await removeNotifierApp(host, say);
     return;
   }
   const hold = mayRun(state)
@@ -918,6 +931,7 @@ async function uninstallLocked(
   say.line("サービスを外しました。ログとデータは、残しています。");
   say.line(`  ログ: ${toOneLine(backend.logPath)}`);
   if (retired) say.line(RETIRED_JOB);
+  await removeNotifierApp(host, say);
 }
 
 /**
