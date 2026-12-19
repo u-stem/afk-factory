@@ -228,6 +228,14 @@ describe("the work the server could start from the showcase", () => {
     expect(requested).toEqual([]);
   });
 
+  test("has at most one paused run for each item", () => {
+    const items = createSqliteRunRepository(db)
+      .listPaused()
+      .map((run) => run.workItemId);
+
+    expect(items.length - new Set(items).size).toBe(0);
+  });
+
   test("picks no run to resume", () => {
     const settings = createSqliteFactorySettingsRepository(db, {
       clock: systemClock,
