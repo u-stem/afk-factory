@@ -111,6 +111,66 @@
   - `afkctl version`（`afkctl --version` と `-V` は、サーバーを呼ばない）
   - サイドバーの上端（[sidebar.md](../ui/sidebar.md) の「サーバーの版」）
 
+## 新しい版の見張り
+
+- サーバーは、新しいリリースがあるかを見張る
+  - 確かめるのは、起動のときと、15分ごとである
+  - 読むだけで、チェックアウトもサービスも動かさない
+  - 更新は、利用者が `afkctl update` で行う
+- 確かめる規則は、CLI の1か所だけにある
+  - 更新先を選ぶ規則は `src/cli/service/update.ts` の `chooseRelease` である
+  - サーバーは、規則を持たない
+  - サーバーは、自分のチェックアウトの `bin/afkctl` を、子のプロセスで動かす
+    - 動かすのは `afkctl update --check --json --server-pid <このサーバーの pid>` である
+    - 実装は `src/server/infrastructure/afkctl/afkctl-updater.ts` にある
+- `afkctl` は、報告を JSON の1行で出す
+  - 形は `src/cli/service/update-report.ts` にある
+  - サーバーは、報告を `zod` で検証する
+  - 形が合わない報告と、知らない形の版の報告は、確かめられなかったものとして扱う
+- `afkctl` は、渡された pid が、launchd のサービスの pid と同じときだけ確かめる
+  - 違うとき、pid を読めないときは、git も gh も呼ばない
+  - サービスではないと答える
+  - `bun dev`、手で起こした `bun start`、テストのサーバーに、チェックアウトを触らせないためである
+- 取得は、GitHub から HTTPS で行う
+  - 認証は、gh のログインを使う
+  - launchd の環境で、SSH の鍵が使えるとは限らないためである
+  - 利用者の git の設定は、書き換えない
+  - `afkctl update` の取得と重なっても、失敗しない
+    - 同じ参照の更新が重なったときは、短く待って、取り直す
+- 状態は、メモリに置く
+  - 起動のたびに確かめ直すので、DB には置かない
+  - 状態は、次の5つである
+    - `checking`: 確かめ終えていない
+    - `current`: 最新である
+    - `available`: 新しいリリースがある
+      - タグと、更新できない理由（`dirty` か `diverged`）を持つ
+    - `unknown`: 確かめられなかった
+    - `not-service`: サービスとして動いていない
+  - 確かめられなかったときは、前に `available` と分かっていれば、保つ
+    - 一時の失敗で、見つけた新しい版を消さないためである
+    - それ以外は `unknown` にする
+- 見張りの1回は、次の決まりに従う
+  - 更新の準備の止め（`FactoryHold`）の間は、始めない（`WATCH_UNLESS_HELD`）
+  - 前の回が終わるまで、次の回を始めない
+  - 2分で諦める
+  - サーバーを止めるときと、時間切れのときは、子と孫のプロセスを止める
+  - 動いているものとして数える
+    - 更新の前の確かめは、見張りの1回の間を、動いているとみなす
+    - 動いている回が終わらなければ、更新の前の確かめは、待つか断る
+- 状態は `GET /api/factory` の `update` に出る
+  - 画面の設定の「版」の行が読む（[settings.md](../ui/settings.md) の「版の行」）
+  - MCP の入口は返さない
+- 環境変数 `AFK_FACTORY_AFKCTL_PATH` で、動かす `afkctl` を替えられる
+  - 値は、実行ファイルの絶対パスである
+  - `bun preview` と e2e が、偽の `afkctl` を渡すために使う
+  - 本物のファクトリーは、この変数を使わない
+- 見張りを動かさないのは、次のときである
+  - `AFK_FACTORY_AFKCTL_PATH` がなく、版を固定している（`AFK_FACTORY_VERSION_OVERRIDE`）
+  - `AFK_FACTORY_AFKCTL_PATH` がなく、本番のモード（`NODE_ENV=production`）でない
+  - 動かさないときの状態は `not-service` である
+  - 見本と e2e が、本物の HOME の launchd と、動かしているチェックアウトに、触れないためである
+    - 見本と e2e のサーバーは、いつも偽の `afkctl` を渡される（`tools/fakes/server-env.ts`）
+
 ## `afkctl` が出す版
 
 - 1行目は `afkctl` の版で、`afkctl` を動かしているチェックアウトを、サーバーと同じ決まりで読む

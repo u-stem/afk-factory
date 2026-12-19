@@ -29,6 +29,7 @@ describe("serverEnv", () => {
   test("passes only the allowed variables and the overrides", () => {
     expect(Object.keys(envOf()).sort()).toEqual(
       [
+        "AFK_FACTORY_AFKCTL_PATH",
         "AFK_FACTORY_DATA_DIR",
         "AFK_FACTORY_NPM_REGISTRY_URL",
         "AFK_FACTORY_VERSION_OVERRIDE",
@@ -84,6 +85,17 @@ describe("serverEnv", () => {
     expect(envOf().AFK_FACTORY_VERSION_OVERRIDE).toBe(
       "v0.2.0@0123456789abcdef0123456789abcdef01234567",
     );
+  });
+
+  test("always gives the server the fake afkctl, from the folder of the fakes", () => {
+    expect(envOf().AFK_FACTORY_AFKCTL_PATH).toBe("/tmp/root/fakes/bin/afkctl");
+  });
+
+  test("does not take the afkctl of the parent", () => {
+    expect(
+      envOf({ ...PARENT, AFK_FACTORY_AFKCTL_PATH: "/real/bin/afkctl" })
+        .AFK_FACTORY_AFKCTL_PATH,
+    ).toBe("/tmp/root/fakes/bin/afkctl");
   });
 
   test.each(["HTTP_PROXY", "HTTPS_PROXY", "ALL_PROXY"])(

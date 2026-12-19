@@ -23,6 +23,7 @@ import type { FindingFixWait } from "@/server/domain/finding-fix-status";
 import type { InputRequest } from "@/server/domain/input-request";
 import type { IssueChanges } from "@/server/domain/issue-change";
 import type { StoredRepository } from "@/server/domain/repository-identity";
+import type { UpdateStatus } from "@/server/domain/update-status";
 import type { WorkItem, WorkItemStatus } from "@/server/domain/work-item";
 
 const NOW = new Date("2026-12-03T09:00:00.000Z");
@@ -215,6 +216,8 @@ type Options = {
   mergeChecks?: readonly PostMergeCheck[];
   /** 作業項目の状態。省いた項目は、一時停止の実行があれば一時停止、なければ進行中。 */
   itemStatuses?: Readonly<Record<string, WorkItemStatus>>;
+  /** 新しいリリースの見張りが答える状態。省くと、確認中。 */
+  update?: UpdateStatus;
 };
 
 function setUp(options: Options = {}) {
@@ -247,6 +250,7 @@ function setUp(options: Options = {}) {
   }
   const getFactory = createGetFactory({
     version: VERSION,
+    updates: { status: () => options.update ?? { kind: "checking" } },
     settings: {
       get: () => ({
         ...DEFAULT_FACTORY_SETTINGS,
@@ -409,7 +413,19 @@ describe("createGetFactory", () => {
       blocked: [{ workItemId: "item-2", reason: "missing_config" }],
       attention: [],
       version: VERSION,
+      update: { kind: "checking" },
     });
+  });
+
+  test("returns the state of the release watch as it is", async () => {
+    const update: UpdateStatus = {
+      kind: "available",
+      tag: "v0.22.0",
+      blocker: "dirty",
+    };
+    const { getFactory } = setUp({ update });
+
+    expect((await getFactory()).update).toEqual(update);
   });
 
   test("returns the version of the server it was given", async () => {

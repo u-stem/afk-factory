@@ -454,6 +454,7 @@ function fakeUseCases(overrides: Partial<ApiUseCases> = {}): ApiUseCases {
       blocked: [],
       attention: [],
       version: { commit: null, tag: null },
+      update: { kind: "not-service" },
     }),
     updateFactorySettings: () => ({
       ok: true,
@@ -4957,6 +4958,7 @@ describe("GET /api/factory", () => {
           },
         ],
         version: { commit: SERVER_COMMIT, tag: "v0.2.0" },
+        update: { kind: "available", tag: "v0.22.0", blocker: "dirty" },
       }),
     });
 
@@ -5038,6 +5040,7 @@ describe("GET /api/factory", () => {
           },
         ],
         version: { commit: SERVER_COMMIT, tag: "v0.2.0" },
+        update: { kind: "available", tag: "v0.22.0", blocker: "dirty" },
       },
     });
   });
@@ -5069,6 +5072,7 @@ describe("GET /api/factory", () => {
         blocked: [],
         attention: [],
         version: { commit: null, tag: null },
+        update: { kind: "unknown" },
       }),
     });
 
@@ -5092,6 +5096,12 @@ describe("GET /api/factory", () => {
     const result = await send(fakeUseCases(), "/api/factory");
 
     expect(result.body).toMatchObject({ version: { commit: null, tag: null } });
+  });
+
+  test("returns the state of the release watch", async () => {
+    const result = await send(fakeUseCases(), "/api/factory");
+
+    expect(result.body).toMatchObject({ update: { kind: "not-service" } });
   });
 });
 

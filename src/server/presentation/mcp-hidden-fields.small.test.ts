@@ -195,6 +195,7 @@ const FACTORY = toFactoryResponse({
   blocked: [],
   attention: [],
   version: { commit: null, tag: null },
+  update: { kind: "not-service" },
 });
 
 const PRODUCT = toProductSummaryResponse({
@@ -399,6 +400,8 @@ const CASES: readonly Case[] = [
         "The fixed end of the Issue label; it only goes with the setting, which is for the screen.",
       blocked:
         "Start blocks carry repository details; the caller reads startBlocker of an item instead.",
+      update:
+        "Whether a newer release exists, for the version row of the settings screen; updating the server is done on the Mac with afkctl update, and the MCP entry has no operation for it (docs/development/entries.md).",
     },
   },
   {

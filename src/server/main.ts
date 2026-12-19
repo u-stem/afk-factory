@@ -141,6 +141,7 @@ import { createUncancelWorkItem } from "@/server/application/uncancel-work-item"
 import { createUpdateFactorySettings } from "@/server/application/update-factory-settings";
 import { createUpdateWorkItem } from "@/server/application/update-work-item";
 import { createWatchMergedPullRequests } from "@/server/application/watch-merged-pull-requests";
+import { createReleaseWatch } from "@/server/application/watch-release";
 import { createWithdrawChangeRequest } from "@/server/application/withdraw-change-request";
 import { createWorkItemAssembler } from "@/server/application/work-item-assembler";
 import { AGENT_GITHUB_PATH } from "@/server/domain/agent-github";
@@ -148,6 +149,11 @@ import { AGENT_TELEMETRY_PATH } from "@/server/domain/agent-telemetry";
 import { EXTENSION_TEMPLATE_FILES } from "@/server/domain/extension-repository";
 import { localNamesOf } from "@/server/domain/local-names";
 import { releaseVersionOf } from "@/server/domain/release-tag";
+import { createAfkctlUpdater } from "@/server/infrastructure/afkctl/afkctl-updater";
+import {
+  InvalidAfkctlPathError,
+  resolveReleaseWatch,
+} from "@/server/infrastructure/afkctl/release-watch-config";
 import { agentEnv } from "@/server/infrastructure/agent/agent-env";
 import { createClaudeLogin } from "@/server/infrastructure/agent/claude-login";
 import { createClaudeRunner } from "@/server/infrastructure/agent/claude-runner";
@@ -231,6 +237,7 @@ import {
   createGhAdapters,
   type GhLimits,
 } from "@/server/infrastructure/gh/gh-adapters";
+import { ghLoginEnv } from "@/server/infrastructure/gh/gh-env";
 import { createGitExtensionTemplate } from "@/server/infrastructure/git/git-extension-template";
 import { createGitWorkspace } from "@/server/infrastructure/git/git-workspace";
 import { readServerVersion } from "@/server/infrastructure/git/server-version";
@@ -255,6 +262,7 @@ import {
   resolveRegistryUrl,
 } from "@/server/infrastructure/npm/registry-url";
 import { readPackageVersion } from "@/server/infrastructure/package-version";
+import { childEnv } from "@/server/infrastructure/process/child-env";
 import { createProcessLedger } from "@/server/infrastructure/process/process-ledger";
 import { createProcessRegistry } from "@/server/infrastructure/process/process-registry";
 import { parseRepoConfig } from "@/server/infrastructure/repo-config";
@@ -359,6 +367,14 @@ const RUN_FLOWS_SLOT = Symbol.for("afk-factory.run-flows");
 
 // 終わりの合図を受ける関数を、もう置いたかの印。評価し直すたびに足すと、同じ合図を何度も受けるため。
 const SIGNALS_SLOT = Symbol.for("afk-factory.signals");
+
+// 新しいリリースがあるかを確かめる間隔。起動のときにも、1回流す。
+// 1回は、GitHub から git で取得して、gh でリリースの CI を調べる。リリースは、1日に数回までなので、間隔は長くてよい。
+const RELEASE_WATCH_INTERVAL_MS = 15 * 60 * 1000;
+
+// 新しいリリースの確かめを諦めるまでの時間。子の `afkctl` が、取得(90秒)と gh の問い合わせを待つ長さに、余裕を足す。
+// 更新の準備が、動いている処理の終わりを待つ間(最長30秒)に、長く掛からないよう、これより長くしない。
+const RELEASE_CHECK_TIMEOUT_MS = 2 * 60 * 1000;
 
 // 次の作業項目に着手できるかを調べる間隔。着手しないときは、DB と設定を読むだけで終わる。
 const START_INTERVAL_MS = 15 * 1000;
@@ -553,6 +569,22 @@ function resolveRegistryUrlOrExit(): string | undefined {
 }
 
 const registryUrl = resolveRegistryUrlOrExit();
+
+// 新しい版の見張りを、動かすか、どの `afkctl` で動かすか。本物のサービスは、チェックアウトの `bin/afkctl` で動かす。
+// 版を固定した見本と e2e のサーバーは、偽の `afkctl` を渡されなければ動かさない(`resolveReleaseWatch`)。
+function resolveReleaseWatchOrExit() {
+  try {
+    return resolveReleaseWatch(process.env, REPOSITORY_ROOT);
+  } catch (error) {
+    if (error instanceof InvalidAfkctlPathError) {
+      console.error(error.message);
+      process.exit(1);
+    }
+    throw error;
+  }
+}
+
+const releaseWatchConfig = resolveReleaseWatchOrExit();
 
 // DB を開く前に、DB の鍵を取る。マイグレーション、退避、フォルダの作成と掃除、子のプロセスの後片づけ、実行の一時停止は、すべてこの後である。
 // 鍵は、1つの DB を1つのサーバーだけが使うための、本当の守りである(`database-lock.ts`)。ポートは、守りにならない(`serveOrExit` を参照)。
@@ -824,6 +856,24 @@ const keepAwake = createKeepAwake({
 });
 // 見張りを止めた後は、すぐの確かめも始めない。止めた評価の実行が終わって、閉じた接続で着手しないため。
 let stopped = false;
+// 新しいリリースがあるかの見張り。自分のチェックアウトの `afkctl` を子のプロセスで動かして確かめる。
+// 子のプロセスは `registry` に登録するので、終わるときと時間切れで、孫まで止まる。環境には、gh のログインに要る変数だけを足す。
+// `afkctl` は、渡した pid がサービスのものと違えば、git も gh も呼ばない。
+const releaseWatch = createReleaseWatch({
+  updater:
+    releaseWatchConfig.kind === "off"
+      ? undefined
+      : createAfkctlUpdater({
+          afkctl: releaseWatchConfig.afkctl,
+          cwd: REPOSITORY_ROOT,
+          env: childEnv(process.env, ghLoginEnv(process.env)),
+          pid: process.pid,
+          timeoutMs: RELEASE_CHECK_TIMEOUT_MS,
+          registry,
+          log: console.error,
+        }),
+  isStopped: () => stopped,
+});
 // 見張り(`watchStart`)は、着手のユースケースより後に作るので、ここでは遅れて呼ぶ。
 // 前の回が流れている間に呼ばれたら、その回の直後に1回だけ流し直す。同時には走らず、頼みも読み落とさない。
 // 流している回は、頼みより前の状態を読んでいるかもしれないため。
@@ -1690,6 +1740,7 @@ const apiUseCases: ApiUseCases = {
   }),
   getFactory: createGetFactory({
     version: serverVersion,
+    updates: releaseWatch,
     settings: settingsRepository,
     status: factoryStatus,
     runs: runRepository,
@@ -2385,6 +2436,15 @@ const watchMergedAudit = createWatcher(
   WATCH_UNLESS_HELD,
 );
 
+// 新しいリリースを確かめる。前の回が終わっていなければ飛ばす。GitHub には何も書かず、チェックアウトも動かさない。
+// 失敗は見張りの中で受け、状態を「確認できない」にする(前に新しい版を見つけていれば保つ)。
+const watchRelease = createWatcher(
+  "check for a new release",
+  releaseWatch.run,
+  console.error,
+  WATCH_UNLESS_HELD,
+);
+
 // 前の回が終わっていなければ飛ばす。遅い gh で、同じ投稿を重ねないため。
 // 投稿は、1回までにする。重なった回があっても、保存先の `beginAll` が、1つの返信に1回しか権利を渡さない。
 const watchReplies = createWatcher(
@@ -2421,6 +2481,7 @@ const runnerWatchers = [
   { run: watchMergedPullRequests, everyMs: POST_MERGE_INTERVAL_MS },
   { run: watchImprovementProposals, everyMs: IMPROVEMENT_PROPOSAL_INTERVAL_MS },
   { run: watchMergedAudit, everyMs: MERGED_AUDIT_INTERVAL_MS },
+  { run: watchRelease, everyMs: RELEASE_WATCH_INTERVAL_MS },
 ];
 // 起動時の完全な削除と片付けは、一時停止の後に、ほかの見張りより先に流す。失敗にした実行の片付けの予定も、この回で片付けるため。
 runWatchersOnce([...purgeWatchers, ...runnerWatchers]);

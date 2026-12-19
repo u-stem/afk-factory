@@ -83,5 +83,7 @@ export function toFactoryResponse(factory: Awaited<ReturnType<GetFactory>>) {
     attention: factory.attention,
     // 動いているサーバーの版。画面と `afkctl version` が示す。コミットは、画面と端末が短く切って書く。
     version: { commit: factory.version.commit, tag: factory.version.tag },
+    // 新しいリリースがあるかの状態。見張りが確かめた最後の結果で、設定の画面の「版」の行だけが読む。MCP の入口には出さない。
+    update: factory.update,
   };
 }

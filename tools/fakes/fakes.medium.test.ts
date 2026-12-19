@@ -233,6 +233,36 @@ describe("claude wrapper structured answers", () => {
   });
 });
 
+describe("afkctl wrapper", () => {
+  const CHECK = ["update", "--check", "--json", "--server-pid", "4321"];
+
+  test("prints the report file as it is", async () => {
+    writeFileSync(fakes.afkctlReport, "written by the test\n");
+
+    expect(await run("afkctl", CHECK)).toBe("written by the test\n");
+  });
+
+  test("starts with a report that has a new release", async () => {
+    expect(JSON.parse(await run("afkctl", CHECK))).toMatchObject({
+      update: true,
+      latest: { tag: "v0.22.0" },
+    });
+  });
+
+  test.each([
+    ["no arguments", []],
+    ["another command", ["service", "stop"]],
+    ["a real update", ["update"]],
+    ["a check without the report", ["update", "--check"]],
+    ["an extra argument", [...CHECK, "--now"]],
+  ])(
+    "refuses %s, so that it can never change anything",
+    async (_name, args) => {
+      expect(await exitCode("afkctl", args)).toBe(2);
+    },
+  );
+});
+
 describe("caffeinate wrapper", () => {
   function waitForRecordedPid(): Promise<number> {
     return pollFor(() => {

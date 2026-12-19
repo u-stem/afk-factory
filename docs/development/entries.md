@@ -20,6 +20,8 @@
       - 止める操作は、実行を一時停止にする
   - `afkctl update` は、この Mac のサービスを、最新のリリースに更新する、ローカルのコマンドである
     - 更新は、`git` と `gh` と `mise` を、この Mac で動かして行う
+    - `afkctl update --check --json` は、サーバーが新しい版を見張るために動かす
+      - 結果を JSON の1行で出し、サーバーの API は呼ばない
     - サーバーの API は、次の2つのために呼ぶ
       - 止める前の確かめに、`GET /api/factory` を読む
       - 新しい作業の開始を止めるために、`/api/factory/hold` を呼ぶ
@@ -50,6 +52,10 @@
       - MCP の入口の `get_factory_status` も、同じ形で返す
       - 読むだけの事実で、操作ではないため
       - 決め方は、[release.md](./release.md) の「サーバーが版を知る」にある
+    - 新しいリリースがあるかの状態（`update`）も、`GET /api/factory` に持たせた
+      - 画面の設定の「版」の行だけが読み、MCP の入口の `get_factory_status` は返さない
+      - 更新は、利用者の Mac で `afkctl update` が行う操作で、MCP の入口には出さないため
+      - 決め方は、[release.md](./release.md) の「新しい版の見張り」にある
   - 入力の既定と形の違いも、決めない
     - 例は、`kind` を省いたときの扱いである
     - CLI と MCP の入口は、省くと `feature` にする
