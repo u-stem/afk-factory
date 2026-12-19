@@ -178,7 +178,9 @@ describe("createAfkctlUpdater", () => {
     const { afkctl, folder } = await fake(
       `sleep 60 &\necho $! > "$(dirname "$0")/child"\nwait`,
     );
-    const { updater } = updaterOf(afkctl, folder, { timeoutMs: 400 });
+    // 時間切れは、起動から数える。短すぎると、負荷の下で、スクリプトが孫の pid を書く前に止められ、
+    // pid を待つ間(最長5秒)に、テストの上限(5秒)を超える。起動に余裕を持たせる。
+    const { updater } = updaterOf(afkctl, folder, { timeoutMs: 2000 });
     const result = await updater.check();
     const child = await readPid(join(folder, "child"));
 
