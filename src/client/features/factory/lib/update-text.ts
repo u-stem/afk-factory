@@ -85,7 +85,7 @@ function sentence(
  * 更新の手順の名前(`afkctl service status` など)は、コードの字体の片にする。
  * 新しい版があり、更新できるときは、動いている作業があれば、終わってから更新することを添える。
  * サーバーが答えない間(`outage`)は、更新の状態に関わらず、更新中か、戻らないことを出す。
- * 自動の更新が入っているときは、作業の合間に更新することを添える。実行が進行中かには、よらない。
+ * 自動の更新が入っていて、サーバーがその版を自分で始めるとき(`automatic`)は、作業の合間に更新することを添える。実行が進行中かには、よらない。
  *
  * @param update ファクトリーの状態の `update`。
  * @param options `running` は実行が進行中か。`outage` は、サーバーが答えない間の見せ方。
@@ -138,7 +138,7 @@ export function describeUpdate(
       );
     case "available":
       return update.blocker === null
-        ? sentence([plain(availableSentence(update.tag, options))], "start")
+        ? sentence([plain(availableSentence(update, options))], "start")
         : plainText(
             `${update.tag} があります。${BLOCKER_SENTENCES[update.blocker]}`,
           );
@@ -158,13 +158,18 @@ export function describeUpdate(
   }
 }
 
-// 新しい版があり、更新できるときの文。自動の更新が入っていれば、作業の合間に更新する。
-// 入っていなくて、実行が進行中なら、終わってから更新することを添える。
+// 新しい版があり、更新できるときの文。
+// 自動の更新が入っていて、サーバーがこの版を自分で始めるときは、作業の合間に更新する。
+// サーバーが始めない版(人が取り消した版、もう始めた版)と、古いサーバー(答えに `automatic` がない)では、入っていても言わない。
+// ここで言わないときは、実行が進行中なら、終わってから更新することを添える。
 function availableSentence(
-  tag: string,
+  update: Extract<Factory["update"], { readonly kind: "available" }>,
   options: { readonly running: boolean; readonly autoUpdate: boolean },
 ): string {
-  if (options.autoUpdate) return `${tag} があります。作業の合間に更新します。`;
+  const { tag } = update;
+  if (options.autoUpdate && update.automatic === true) {
+    return `${tag} があります。作業の合間に更新します。`;
+  }
   return options.running
     ? `${tag} があります。進行中の作業が終わってから更新します。`
     : `${tag} があります。`;

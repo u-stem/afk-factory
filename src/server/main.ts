@@ -911,6 +911,7 @@ const updateRun = createUpdateRun({
   autoUpdate: () => settingsRepository.get().autoUpdate,
   starts: createSqliteUpdateStarts(db),
   onError: errorLogger("Error in the memory of the update:"),
+  log: logLine,
   busy: createFactoryActivity({
     runs: runRepository,
     workItems: repository,

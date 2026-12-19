@@ -7022,6 +7022,7 @@ describe("the automatic update with the real update run", () => {
         },
       },
       onError: () => {},
+      log: () => {},
       clock,
       server: { commit: null, startedAtMs: 0 },
       onMayStart: () => {},

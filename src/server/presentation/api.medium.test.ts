@@ -359,6 +359,7 @@ beforeEach(() => {
     autoUpdate: () => false,
     starts: { lastTag: () => null, remember: () => {} },
     onError: () => {},
+    log: () => {},
     clock: systemClock,
     server: { commit: null, startedAtMs: 0 },
     onMayStart: () => {},

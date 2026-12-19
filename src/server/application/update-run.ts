@@ -95,6 +95,7 @@ export type UpdateRun = {
  * 同じ版の更新を、自動で繰り返さないため、更新を始める前に、更新先のタグを残す(`UpdateStarts`)。
  * 更新が失敗して戻ると、サーバーは起こし直されて、メモリが消える。更新の記録は、読めなくなることがある。
  * どちらにも頼らず、残したタグと同じ版は、自動では始めない。もっと新しい版が出れば、また始める。
+ * 残したタグが読めない間は、自動では始めない。読めなくなったときと、読めるようになったときに、1回ずつ知らせる。
  * 例外は、自動で始めた更新が、何も変えずに断られた(`refused`)ときである。
  * 断られた理由が、始める直前に動き出した処理かもしれないので、間を置いて、回数を限って、もう一度試す。
  * タグを残せなかったときと、読めなかったときは、自動では始めない。
@@ -103,7 +104,7 @@ export type UpdateRun = {
  *   `starter` は更新を始める口で、更新を始められないサーバー(見張りがないもの)では undefined。
  *   `hold` は止める印の置き場。`busy` は、動いている作業があるか(自分と、見張りの確かめは数えない)。
  *   `server` は、動いているサーバーの版のコミットと、起動した時刻(ミリ秒)。
- *   `autoUpdate` は、自動の更新が入っているか。`starts` は、更新を始めた版の記憶。`onError` は、記憶の失敗の出し先。
+ *   `autoUpdate` は、自動の更新が入っているか。`starts` は、更新を始めた版の記憶。`onError` は、記憶の失敗の出し先。`log` は、記憶が読めるようになったことの出し先。
  *   `onMayStart` は、止めを置いた後と解いた後に呼ぶ。着手の確かめを急がせる。`isStopped` はサーバーを止めているか。
  */
 export function createUpdateRun(deps: {
@@ -115,6 +116,7 @@ export function createUpdateRun(deps: {
   readonly autoUpdate: () => boolean;
   readonly starts: UpdateStarts;
   readonly onError: (error: unknown) => void;
+  readonly log: (message: string) => void;
   readonly clock: Clock;
   readonly server: {
     readonly commit: string | null;
@@ -174,22 +176,52 @@ export function createUpdateRun(deps: {
     deps.onMayStart();
   };
 
-  // 自動の更新が、この版を始めてよいか。残したタグと同じ版は、断られた後に間を置いたときだけ始める。
-  // 読めないときは、繰り返すかもしれないので、始めない。
-  const mayRepeat = (tag: string): boolean => {
+  // 残したタグと、版の関係。`retry` は、断られた後に、もう一度試してよい版である。
+  // 読めない間は、`unreadable` である。読めなくなったときと、戻ったときに、1回ずつ知らせる。
+  let markerFailing = false;
+  const markerOf = (tag: string): "free" | "retry" | "used" | "unreadable" => {
     let last: string | null;
     try {
       last = deps.starts.lastTag();
     } catch (error) {
-      deps.onError(error);
-      return false;
+      if (!markerFailing) deps.onError(error);
+      markerFailing = true;
+      return "unreadable";
     }
-    if (last !== tag) return true;
-    if (retry === null || retry.tag !== tag) return false;
-    if (deps.clock.now().getTime() < retry.atMs) return false;
-    retry = null;
-    return true;
+    if (markerFailing) {
+      markerFailing = false;
+      deps.log("The memory of the update can be read again.");
+    }
+    if (last !== tag) return "free";
+    return retry !== null && retry.tag === tag ? "retry" : "used";
   };
+
+  // 自動の更新が、今の版を始めうるか。自動の更新の入切、前の更新の終わり、断られた後の間は、見ない。
+  // 何も変えない。画面の文(`automatic`)と、予約(`reserveAutomatic`)が、同じ条件を使うため。
+  const automaticCandidate = (): {
+    readonly tag: string;
+    readonly marker: "free" | "retry";
+  } | null => {
+    const status = deps.updates.status();
+    if (
+      deps.starter === undefined ||
+      status.kind !== "available" ||
+      status.blocker !== null ||
+      declined.has(status.tag)
+    ) {
+      return null;
+    }
+    const marker = markerOf(status.tag);
+    return marker === "free" || marker === "retry"
+      ? { tag: status.tag, marker }
+      : null;
+  };
+
+  // 画面が示す状態にする。新しい版があるときは、自動で始めるかを添える。
+  const present = (view: UpdateView): UpdateView =>
+    view.kind === "available"
+      ? { ...view, automatic: automaticCandidate() !== null }
+      : view;
 
   // 予約を捨てて、止めを解く。
   const drop = () => {
@@ -285,7 +317,7 @@ export function createUpdateRun(deps: {
   };
 
   return {
-    view: async () => resolve(await deps.records.read()).view,
+    view: async () => present(resolve(await deps.records.read()).view),
     reserve: async () => {
       const { view } = resolve(await deps.records.read());
       // 二度押しと、開いている別の画面からの頼みは、同じ状態を返す。
@@ -327,21 +359,23 @@ export function createUpdateRun(deps: {
         attempt.kind === "none" ||
         attempt.kind === "not-started" ||
         (attempt.kind === "started" && !attempt.holding);
-      const status = deps.updates.status();
+      const nowMs = deps.clock.now().getTime();
       if (
         deps.isStopped() ||
-        deps.starter === undefined ||
         !deps.autoUpdate() ||
         !over ||
-        status.kind !== "available" ||
-        status.blocker !== null ||
-        deps.clock.now().getTime() < pausedUntilMs ||
-        declined.has(status.tag) ||
-        !mayRepeat(status.tag)
+        nowMs < pausedUntilMs
       ) {
         return false;
       }
-      attempt = { kind: "waiting", tag: status.tag };
+      const candidate = automaticCandidate();
+      if (candidate === null) return false;
+      // 断られた版は、間が過ぎたときだけ、1回試す。
+      if (candidate.marker === "retry") {
+        if (retry === null || nowMs < retry.atMs) return false;
+        retry = null;
+      }
+      attempt = { kind: "waiting", tag: candidate.tag };
       origin = "auto";
       reservedAtMs = deps.clock.now().getTime();
       rechecked = false;

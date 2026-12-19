@@ -38,6 +38,13 @@ function textOf(
     .join("");
 }
 
+const AUTOMATIC: Extract<Factory["update"], { kind: "available" }> = {
+  kind: "available",
+  tag: "v0.22.0",
+  blocker: null,
+  automatic: true,
+};
+
 function failed(
   overrides: Partial<Extract<Factory["update"], { kind: "failed" }>>,
 ): Factory["update"] {
@@ -145,24 +152,41 @@ describe("the sentence of the state", () => {
   });
 
   test("says that it updates between the works when the automatic update is on", () => {
-    expect(
-      textOf({ kind: "available", tag: "v0.22.0", blocker: null }, false, true),
-    ).toBe("v0.22.0 があります。作業の合間に更新します。");
+    expect(textOf(AUTOMATIC, false, true)).toBe(
+      "v0.22.0 があります。作業の合間に更新します。",
+    );
   });
 
   test("says the same when a run is in progress and the automatic update is on", () => {
+    expect(textOf(AUTOMATIC, true, true)).toBe(
+      "v0.22.0 があります。作業の合間に更新します。",
+    );
+  });
+
+  test("says nothing about the gap when the server will not start the release by itself", () => {
+    expect(textOf({ ...AUTOMATIC, automatic: false }, false, true)).toBe(
+      "v0.22.0 があります。",
+    );
+  });
+
+  test("adds the wait for the work when the server will not start the release by itself", () => {
+    expect(textOf({ ...AUTOMATIC, automatic: false }, true, true)).toBe(
+      "v0.22.0 があります。進行中の作業が終わってから更新します。",
+    );
+  });
+
+  test("says nothing about the gap for a server that does not tell whether it will start", () => {
     expect(
-      textOf({ kind: "available", tag: "v0.22.0", blocker: null }, true, true),
-    ).toBe("v0.22.0 があります。作業の合間に更新します。");
+      textOf({ kind: "available", tag: "v0.22.0", blocker: null }, false, true),
+    ).toBe("v0.22.0 があります。");
+  });
+
+  test("says nothing about the gap when the switch is off, even if the server would start", () => {
+    expect(textOf(AUTOMATIC, false, false)).toBe("v0.22.0 があります。");
   });
 
   test("keeps the button to update at once when the automatic update is on", () => {
-    expect(
-      display(
-        { kind: "available", tag: "v0.22.0", blocker: null },
-        { autoUpdate: true },
-      ).action,
-    ).toBe("start");
+    expect(display(AUTOMATIC, { autoUpdate: true }).action).toBe("start");
   });
 
   test("says nothing about the automatic update for a release that is blocked", () => {

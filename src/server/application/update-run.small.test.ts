@@ -69,6 +69,8 @@ function world(
   // 更新を始めた版の記憶。サーバーを起こし直しても残るので、`restart` でも消さない。
   let lastTag: string | null = options.lastTag ?? null;
   const errors: unknown[] = [];
+  const logs: string[] = [];
+  let readFails = options.readFails ?? false;
   const calls = { start: 0, mayStart: 0, recheck: 0, reads: 0 };
   let startResult: UpdateStart =
     typeof options.starter === "object" ? options.starter : { ok: true };
@@ -113,7 +115,7 @@ function world(
     autoUpdate: () => autoUpdate,
     starts: {
       lastTag: () => {
-        if (options.readFails) throw new Error("cannot read");
+        if (readFails) throw new Error("cannot read");
         return lastTag;
       },
       remember: (tag) => {
@@ -123,6 +125,9 @@ function world(
     },
     onError: (error) => {
       errors.push(error);
+    },
+    log: (message) => {
+      logs.push(message);
     },
     clock,
     server: { commit: OLD, startedAtMs: START - 60 * 60 * 1000 },
@@ -134,6 +139,10 @@ function world(
   return {
     run,
     errors,
+    logs,
+    setReadFails: (next: boolean) => {
+      readFails = next;
+    },
     lastTag: () => lastTag,
     setAutoUpdate: (next: boolean) => {
       autoUpdate = next;
@@ -372,7 +381,7 @@ describe("waiting for the work to end", () => {
       w.calls.start,
       w.hold.active(),
       await w.run.view(),
-    ]).toEqual([{ ok: true }, 0, false, AVAILABLE]);
+    ]).toEqual([{ ok: true }, 0, false, { ...AVAILABLE, automatic: false }]);
   });
 
   test("lets the start of work look again when it is cancelled", async () => {
@@ -731,7 +740,7 @@ describe("the state of an update that the server did not start", () => {
   });
 
   test("shows the watch when there is no record", async () => {
-    expect(await world().run.view()).toEqual(AVAILABLE);
+    expect(await world().run.view()).toEqual({ ...AVAILABLE, automatic: true });
   });
 });
 
@@ -1238,5 +1247,130 @@ describe("the next release after an automatic update", () => {
     await w.run.tick();
 
     expect(w.hold.active()).toBe(false);
+  });
+});
+
+describe("whether the view says the server will start the release by itself", () => {
+  const automaticOf = async (w: ReturnType<typeof world>) => {
+    const view = await w.run.view();
+    return view.kind === "available" ? view.automatic : undefined;
+  };
+
+  test("says yes for a release that it would start, even when the setting is off", async () => {
+    const w = world({ autoUpdate: false });
+
+    expect(await automaticOf(w)).toBe(true);
+  });
+
+  test("says no for a release that cannot be installed", async () => {
+    const w = world({
+      status: { kind: "available", tag: "v0.22.0", blocker: "dirty" },
+    });
+
+    expect(await automaticOf(w)).toBe(false);
+  });
+
+  test("says no when nothing can start the update", async () => {
+    const w = world({ starter: "none" });
+
+    expect(await automaticOf(w)).toBe(false);
+  });
+
+  test("says no for a release that a person cancelled", async () => {
+    const w = world({ busy: true });
+    await w.run.reserve();
+    w.run.cancel();
+
+    expect(await automaticOf(w)).toBe(false);
+  });
+
+  test("says no for a release that was already started", async () => {
+    const w = world({ lastTag: "v0.22.0" });
+
+    expect(await automaticOf(w)).toBe(false);
+  });
+
+  test("says yes for a newer release than the one that was started", async () => {
+    const w = world({ lastTag: "v0.21.0" });
+
+    expect(await automaticOf(w)).toBe(true);
+  });
+
+  test("says no when the memory cannot be read", async () => {
+    const w = world({ readFails: true });
+
+    expect(await automaticOf(w)).toBe(false);
+  });
+
+  test("says yes during the pause after a give-up, because it will start later", async () => {
+    const w = world({ autoUpdate: true, busy: true });
+    w.run.reserveAutomatic();
+    w.advance(AUTO_WAIT_MS);
+    await w.run.tick();
+
+    expect(await automaticOf(w)).toBe(true);
+  });
+
+  test("does not use up the retry of a refused release", async () => {
+    const w = world({ autoUpdate: true });
+    w.run.reserveAutomatic();
+    await w.run.tick();
+    w.setRecord(recordOf(w.now() + 1, { outcome: "refused", phase: "fetch" }));
+    await w.run.tick();
+    w.advance(AUTO_REFUSED_RETRY_MS);
+
+    await w.run.view();
+
+    expect(w.run.reserveAutomatic()).toBe(true);
+  });
+
+  test("adds nothing to a state that is not a new release", async () => {
+    const w = world({ status: { kind: "current" } });
+
+    expect(await w.run.view()).toEqual({ kind: "current" });
+  });
+});
+
+describe("telling that the memory of the update cannot be read", () => {
+  test("tells once while it stays unreadable", async () => {
+    const w = world({ autoUpdate: true, readFails: true });
+
+    w.run.reserveAutomatic();
+    w.run.reserveAutomatic();
+    await w.run.view();
+
+    expect(w.errors.length).toBe(1);
+  });
+
+  test("tells once when it can be read again, and not before", async () => {
+    const w = world({ autoUpdate: true, readFails: true });
+    w.run.reserveAutomatic();
+
+    w.setReadFails(false);
+    w.run.reserveAutomatic();
+    w.run.cancel();
+    w.run.reserveAutomatic();
+
+    expect(w.logs).toEqual(["The memory of the update can be read again."]);
+  });
+
+  test("tells again when it fails again after it was read", async () => {
+    const w = world({ autoUpdate: true, readFails: true });
+    w.run.reserveAutomatic();
+    w.setReadFails(false);
+    await w.run.view();
+
+    w.setReadFails(true);
+    await w.run.view();
+
+    expect(w.errors.length).toBe(2);
+  });
+
+  test("tells nothing while it is read", async () => {
+    const w = world({ autoUpdate: true });
+
+    w.run.reserveAutomatic();
+
+    expect([w.errors, w.logs]).toEqual([[], []]);
   });
 });
