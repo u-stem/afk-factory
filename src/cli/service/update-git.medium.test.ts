@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, test } from "bun:test";
-import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 
@@ -38,6 +38,8 @@ function env(home: string): Record<string, string> {
   return {
     PATH,
     HOME: home,
+    // 標準エラーの文を、訳させない(`afkctl update` が git に渡す環境と同じ)。
+    LC_ALL: "C",
     GIT_CONFIG_NOSYSTEM: "1",
     GIT_CONFIG_GLOBAL: "/dev/null",
     GIT_AUTHOR_NAME: "Test",
@@ -52,6 +54,18 @@ function sync(cwd: string, home: string, ...args: string[]): string {
   const result = Bun.spawnSync(["git", ...args], { cwd, env: env(home) });
   if (result.exitCode !== 0) throw new Error(result.stderr.toString());
   return result.stdout.toString().trim();
+}
+
+// 認証に使う gh。取る先は手元のフォルダなので、実際には動かない。
+const GH = "/nonexistent/gh";
+
+// origin の URL を読んで、そこから取る。
+async function fetchNow(git: Git): Promise<void> {
+  await fetchRelease(git, "/clone", {
+    url: await readOriginUrl(git),
+    gh: GH,
+    sleep: Bun.sleep,
+  });
 }
 
 async function gitPath(): Promise<string> {
@@ -98,7 +112,7 @@ describe("fetchRelease", () => {
     const { git, release } = await repositories();
     release("v1.1.0");
 
-    await fetchRelease(git, "/clone");
+    await fetchNow(git);
 
     expect(await listTags(git)).toEqual(["v1.0.0", "v1.1.0"]);
   });
@@ -107,7 +121,7 @@ describe("fetchRelease", () => {
     const { git, release, clone, home } = await repositories();
     const tip = release("v1.1.0");
 
-    await fetchRelease(git, "/clone");
+    await fetchNow(git);
 
     expect([
       sync(clone, home, "rev-parse", "refs/remotes/origin/main"),
@@ -126,21 +140,93 @@ describe("fetchRelease", () => {
     );
     const tip = release("v1.1.0");
 
-    await fetchRelease(git, "/clone");
+    await fetchNow(git);
 
     expect(sync(clone, home, "rev-parse", "refs/remotes/origin/main")).toBe(
       tip,
     );
   });
 
-  test("refuses when origin cannot be reached", async () => {
+  test("refuses when the source cannot be reached", async () => {
     const { git, origin } = await repositories();
     await rm(origin, { recursive: true, force: true });
 
-    expect((await refusalOf(fetchRelease(git, "/clone"))).hint).toContain(
-      "  git -C /clone fetch --tags origin +refs/heads/main:refs/remotes/origin/main",
+    expect((await refusalOf(fetchNow(git))).hint).toContain(
+      `fetch --tags ${origin} +refs/heads/main:refs/remotes/origin/main`,
     );
   });
+
+  test("does not write the settings of the user or of the clone", async () => {
+    const { git, release, clone } = await repositories();
+    release("v1.1.0");
+    const before = await readFile(join(clone, ".git", "config"), "utf8");
+
+    await fetchNow(git);
+
+    expect(await readFile(join(clone, ".git", "config"), "utf8")).toBe(before);
+  });
+
+  test("waits for a git that holds the lock of the ref for a moment", async () => {
+    const { git, release, clone, home } = await repositories();
+    const tip = release("v1.1.0");
+    const lock = join(clone, ".git", "refs", "remotes", "origin", "main.lock");
+    await writeFile(lock, "");
+    setTimeout(() => void rm(lock, { force: true }), 300);
+
+    await fetchNow(git);
+
+    expect(sync(clone, home, "rev-parse", "refs/remotes/origin/main")).toBe(
+      tip,
+    );
+  });
+
+  test("keeps the https url when the user rewrites https://github.com/ to ssh", async () => {
+    const { home } = await repositories();
+    const config = join(home, "rewrite.gitconfig");
+    await writeFile(
+      config,
+      '[url "git@github.com:"]\n\tinsteadOf = https://github.com/\n',
+    );
+    const url = "https://github.com/example-owner/example-repo.git";
+    const calls: (readonly string[])[] = [];
+    await fetchRelease(
+      async (args) => {
+        calls.push(args);
+        return { code: 0, stdout: "" };
+      },
+      "/clone",
+      { url, gh: GH, sleep: Bun.sleep },
+    );
+    const settings = (calls[0] ?? []).slice(
+      0,
+      (calls[0] ?? []).indexOf("fetch"),
+    );
+    const resolve = (...flags: string[]) =>
+      Bun.spawnSync(["git", ...flags, "ls-remote", "--get-url", url], {
+        cwd: home,
+        env: { ...env(home), GIT_CONFIG_GLOBAL: config },
+      })
+        .stdout.toString()
+        .trim();
+
+    // 設定を付けないと、利用者の書き換えが効く。付けると、HTTPS のまま取る。
+    expect([resolve(), resolve(...settings)]).toEqual([
+      "git@github.com:example-owner/example-repo.git",
+      url,
+    ]);
+  });
+
+  test("lets two fetches of the same clone both succeed", async () => {
+    const { git, release } = await repositories();
+    const outcomes: boolean[] = [];
+    for (const tag of ["v1.1.0", "v1.2.0", "v1.3.0"]) {
+      release(tag);
+      const results = await Promise.allSettled([fetchNow(git), fetchNow(git)]);
+      outcomes.push(results.every((result) => result.status === "fulfilled"));
+    }
+
+    expect(outcomes).toEqual([true, true, true]);
+  }, 20_000);
 });
 
 describe("reading the checkout", () => {
@@ -237,7 +323,7 @@ describe("isAncestor", () => {
   test("is true for an older commit", async () => {
     const { git, release } = await repositories();
     release("v1.1.0");
-    await fetchRelease(git, "/clone");
+    await fetchNow(git);
 
     expect(
       await isAncestor(
@@ -258,7 +344,7 @@ describe("isAncestor", () => {
   test("is false for a newer commit", async () => {
     const { git, release } = await repositories();
     release("v1.1.0");
-    await fetchRelease(git, "/clone");
+    await fetchNow(git);
 
     expect(
       await isAncestor(
@@ -282,7 +368,7 @@ describe("moving the checkout", () => {
   test("fast-forwards a branch to the commit", async () => {
     const { git, release, clone, home } = await repositories();
     const tip = release("v1.1.0");
-    await fetchRelease(git, "/clone");
+    await fetchNow(git);
 
     await advanceTo(git, await readHead(git), tip);
 
@@ -292,7 +378,7 @@ describe("moving the checkout", () => {
   test("keeps the branch when it fast-forwards", async () => {
     const { git, release, clone, home } = await repositories();
     const tip = release("v1.1.0");
-    await fetchRelease(git, "/clone");
+    await fetchNow(git);
 
     await advanceTo(git, await readHead(git), tip);
 
@@ -302,7 +388,7 @@ describe("moving the checkout", () => {
   test("keeps a detached head detached", async () => {
     const { git, release, clone, home } = await repositories();
     const tip = release("v1.1.0");
-    await fetchRelease(git, "/clone");
+    await fetchNow(git);
     sync(clone, home, "checkout", "--quiet", "--detach");
 
     await advanceTo(git, await readHead(git), tip);
@@ -319,7 +405,7 @@ describe("moving the checkout", () => {
   test("refuses to merge when the branch has diverged", async () => {
     const { git, release, clone, home } = await repositories();
     const tip = release("v1.1.0");
-    await fetchRelease(git, "/clone");
+    await fetchNow(git);
     sync(clone, home, "commit", "--quiet", "--allow-empty", "-m", "local");
 
     expect(
@@ -331,7 +417,7 @@ describe("moving the checkout", () => {
     const { git, release, clone, home } = await repositories();
     const before = await readHead(git);
     const tip = release("v1.1.0");
-    await fetchRelease(git, "/clone");
+    await fetchNow(git);
     await advanceTo(git, before, tip);
 
     await rewindTo(git, before);
@@ -343,7 +429,7 @@ describe("moving the checkout", () => {
     const { git, release, clone } = await repositories();
     const before = await readHead(git);
     const tip = release("v1.1.0");
-    await fetchRelease(git, "/clone");
+    await fetchNow(git);
     await advanceTo(git, before, tip);
     await writeFile(join(clone, "scratch.txt"), "x");
 
@@ -357,7 +443,7 @@ describe("moving the checkout", () => {
     sync(clone, home, "checkout", "--quiet", "--detach");
     const before = await readHead(git);
     const tip = release("v1.1.0");
-    await fetchRelease(git, "/clone");
+    await fetchNow(git);
     await advanceTo(git, before, tip);
 
     await rewindTo(git, before);
@@ -402,7 +488,7 @@ describe("hasAddedFiles", () => {
     const from = sync(clone, home, "rev-parse", "HEAD");
     const to = await commitFile(work, home, "db/migrations/0001.sql", "x");
     sync(work, home, "push", "--quiet", "origin", "main");
-    await fetchRelease(git, "/clone");
+    await fetchNow(git);
 
     expect(await hasAddedFiles(git, from, to, "db/migrations")).toBe(true);
   });
@@ -412,7 +498,7 @@ describe("hasAddedFiles", () => {
     const body = Array.from({ length: 40 }, (_, i) => `line ${i}`).join("\n");
     await commitFile(work, home, "db/migrations/0001.sql", body);
     sync(work, home, "push", "--quiet", "origin", "main");
-    await fetchRelease(git, "/clone");
+    await fetchNow(git);
     sync(clone, home, "merge", "--quiet", "--ff-only", "origin/main");
     const from = sync(clone, home, "rev-parse", "HEAD");
     // 古いファイルを消して、ほとんど同じ新しいファイルを足す。git は、名前の変更と見なす。
@@ -424,7 +510,7 @@ describe("hasAddedFiles", () => {
       `${body}\nmore`,
     );
     sync(work, home, "push", "--quiet", "origin", "main");
-    await fetchRelease(git, "/clone");
+    await fetchNow(git);
 
     expect(await hasAddedFiles(git, from, to, "db/migrations")).toBe(true);
   });
@@ -434,7 +520,7 @@ describe("hasAddedFiles", () => {
     const from = sync(clone, home, "rev-parse", "HEAD");
     const to = await commitFile(work, home, "other/a.txt", "x");
     sync(work, home, "push", "--quiet", "origin", "main");
-    await fetchRelease(git, "/clone");
+    await fetchNow(git);
 
     expect(await hasAddedFiles(git, from, to, "db/migrations")).toBe(false);
   });
@@ -444,7 +530,7 @@ describe("hasAddedFiles", () => {
     const mid = await commitFile(work, home, "db/migrations/0001.sql", "x");
     const to = await commitFile(work, home, "db/migrations/0001.sql", "y");
     sync(work, home, "push", "--quiet", "origin", "main");
-    await fetchRelease(git, "/clone");
+    await fetchNow(git);
     sync(clone, home, "merge", "--quiet", "--ff-only", "origin/main");
 
     expect(await hasAddedFiles(git, mid, to, "db/migrations")).toBe(false);

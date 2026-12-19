@@ -32,6 +32,8 @@ async function startRefused(
       XDG_DATA_HOME: join(root, "xdg"),
       NODE_ENV: "production",
       PORT: "0",
+      // 断るのは、見張りを始める前だが、断る処理が壊れても、本物の afkctl を動かさないよう、版を固定する。
+      AFK_FACTORY_VERSION_OVERRIDE: FIXED_VERSION,
       // Bun が `$HOME/Library/Caches/bun` に作る変換の保存を止める。ファクトリーが作ったものだけを見るため。
       BUN_RUNTIME_TRANSPILER_CACHE_PATH: "0",
       ...extraEnv(root),

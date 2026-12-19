@@ -179,7 +179,7 @@ function NumberSettingRow<Field extends NumberSettingField>({
                 )}
                 <div className="relative">
                   {spec.unitBefore && unit}
-                  {/* 外観の行と同じく、行の名前で欄を名付け、欄が2つなら見分ける名前と単位を足す。 */}
+                  {/* 全般のページの行と同じく、行の名前で欄を名付け、欄が2つなら見分ける名前と単位を足す。 */}
                   <Input
                     ref={form.inputRef(spec.field)}
                     aria-labelledby={[

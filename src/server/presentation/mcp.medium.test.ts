@@ -331,6 +331,7 @@ beforeEach(async () => {
     }),
     getFactory: createGetFactory({
       version: { commit: null, tag: null },
+      updates: { status: () => ({ kind: "not-service" }) },
       findingFixes,
       cleanReviews: { awaitsPost: () => false },
       extensionChecks: { last: () => undefined, requestedAt: () => undefined },

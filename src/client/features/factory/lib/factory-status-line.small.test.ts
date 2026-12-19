@@ -59,6 +59,7 @@ function idleFactory(overrides: Partial<Factory> = {}): Factory {
     fixLimit: 2,
     blocked: [],
     attention: [],
+    update: { kind: "not-service" },
     version: {
       commit: "cb88c214e5d7a3b0f1c2d3e4f5a6b7c8d9e0f1a2",
       tag: "v0.2.0",

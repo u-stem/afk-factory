@@ -42,6 +42,12 @@ describe("previewEnv", () => {
     expect(envFor(40000)["PATH"]).toBe("/tmp/fakes/bin:/usr/bin");
   });
 
+  test("gives the server the fake afkctl, so that the release watch runs in development", () => {
+    expect(envFor(40000)["AFK_FACTORY_AFKCTL_PATH"]).toBe(
+      "/tmp/fakes/bin/afkctl",
+    );
+  });
+
   test("does not pass variables outside the allowlist", () => {
     expect(envFor(40000)["SECRET_TOKEN"]).toBeUndefined();
   });

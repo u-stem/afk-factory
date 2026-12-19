@@ -6,11 +6,11 @@ import { PageTabs } from "@/client/components/page-tabs";
 
 /** 設定の画面のページ。 */
 export type SettingsView =
-  "appearance" | "agent" | "github" | "notifications" | "mcp";
+  "general" | "agent" | "github" | "notifications" | "mcp";
 
-// タブの並び順。外観、エージェント、GitHub、通知、MCP の順にする。
+// タブの並び順。全般、エージェント、GitHub、通知、MCP の順にする。
 const SETTINGS_TABS: readonly { view: SettingsView; label: string }[] = [
-  { view: "appearance", label: "外観" },
+  { view: "general", label: "全般" },
   { view: "agent", label: "エージェント" },
   { view: "github", label: "GitHub" },
   { view: "notifications", label: "通知" },

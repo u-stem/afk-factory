@@ -15,6 +15,8 @@ type CommandOptions = {
   /** 標準出力の大きさの上限(バイト)。超えたら、コマンドを止めて、出力を捨てる。省くと、上限を置かない。 */
   readonly maxStdoutBytes?: number | undefined;
   readonly registry?: ProcessRegistry | undefined;
+  /** 真なら、作業の子として数えない(`registry` の `background`)。止めるときには止まる。読むだけの子に使う。 */
+  readonly background?: boolean | undefined;
   readonly signal?: AbortSignal | undefined;
 };
 
@@ -149,6 +151,7 @@ export type CappedCommandResult = CommandResult | "too_large";
  *   `stdin` は標準入力に渡す文字列。省くと、標準入力には何も渡さない。
  *   `maxStdoutBytes` は標準出力の大きさの上限。超えたら、プロセスグループごと止めて、`too_large` を返す。省くと、`too_large` は返らない。
  *   `registry` があれば、読み終えるまでの間、止め方を登録する。`stopAll` で止まると、`stopped` になる。
+ *   `background` が真なら、その子を作業として数えない。止めるときには止まる。
  *   `signal` があれば、合図で止める。止まると、`stopped` になる。
  * @returns 終わりまで読めた結果か、`not_started` か `stopped`。`maxStdoutBytes` を渡したときは、`too_large` もある。
  */
@@ -172,7 +175,9 @@ export async function runCommandResult(
     resolve("stopped");
   };
   const timer = setTimeout(stop, options.timeoutMs);
-  const untrack = options.registry?.track(stop, child.pid);
+  const untrack = options.registry?.track(stop, child.pid, {
+    background: options.background === true,
+  });
   options.signal?.addEventListener("abort", stop, { once: true });
   if (options.signal?.aborted === true) stop();
   try {

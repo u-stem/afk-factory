@@ -216,7 +216,10 @@ function createWorld(options: WorldOptions) {
   const ok = (stdout = ""): ToolResult => ({ code: 0, stdout });
   const fail = (code = 1): ToolResult => ({ code, stdout: "" });
 
-  const git = (args: readonly string[]): ToolResult => {
+  const git = (all: readonly string[]): ToolResult => {
+    // 先頭の `-c <設定>` は、この1回のコマンドだけの設定。動詞は、その後ろにある。
+    let args = all;
+    while (args[0] === "-c") args = args.slice(2);
     const [verb, ...rest] = args;
     switch (verb) {
       case "fetch":

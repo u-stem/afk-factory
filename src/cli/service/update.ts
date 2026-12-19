@@ -19,6 +19,7 @@ import {
   releasingOnFailure,
   requireDefinition,
   rotateLog,
+  type Say,
   type ServiceDeps,
   waitForFactory,
   waitUntilUnloaded,
@@ -41,6 +42,12 @@ import {
   readOriginUrl,
   rewindTo,
 } from "@/cli/service/update-git";
+import {
+  formatReport,
+  notServiceReport,
+  UPDATE_REPORT_FORMAT,
+  type UpdateBlocker,
+} from "@/cli/service/update-report";
 import {
   parseOrigin,
   type Repository,
@@ -73,7 +80,17 @@ const GIT_LOCATION_VARIABLES = [
 ] as const;
 
 // git が、利用者に問い合わせて待ち続けないようにする。標準入力も閉じている。
-const GIT_ENV = { GIT_TERMINAL_PROMPT: "0" } as const;
+// `GIT_OPTIONAL_LOCKS=0` は、`git status` に、索引の更新を試みさせない。
+// サーバーの見張りが、チェックアウトで作業している利用者の `git add` や `git commit` を、索引の鍵で邪魔しないため。
+// `GIT_ASKPASS` と `SSH_ASKPASS` は空にする。ログインに失敗しても、利用者の環境の askpass の窓を、出さないため。
+const GIT_ENV = {
+  GIT_TERMINAL_PROMPT: "0",
+  GIT_OPTIONAL_LOCKS: "0",
+  GIT_ASKPASS: "",
+  SSH_ASKPASS: "",
+  // 標準エラーの文を、利用者の言語に訳させない。取得の失敗の種類を、文で見分けるため(`update-git.ts` の `REF_CLASH`)。
+  LC_ALL: "C",
+} as const;
 
 // gh が、問い合わせず、色も付けないようにする。
 const GH_ENV = { GH_PROMPT_DISABLED: "1", NO_COLOR: "1" } as const;
@@ -84,6 +101,13 @@ export type UpdateOptions = {
   readonly check: boolean;
   /** 実行が進行中でも、止めてよいか。 */
   readonly now: boolean;
+  /** 確かめた結果を、人向けの表でなく、JSON の1行で出すか。`check` と一緒のときだけ。 */
+  readonly json?: boolean;
+  /**
+   * この pid のプロセスが、サービスのサーバーであるときだけ確かめる。`json` と一緒のときだけ。
+   * 違うか、サービスの pid を読めなければ、git も gh も呼ばずに、サービスではないと答える。
+   */
+  readonly serverPid?: number | undefined;
 };
 
 /** 更新先に選んだ、リリース。 */
@@ -179,18 +203,11 @@ async function chooseRelease(
   deps: ServiceDeps,
   git: Git,
   gh: { readonly path: string; readonly env: Record<string, string> },
+  repository: Repository,
   head: Head,
   skipped: Skipped[],
 ): Promise<Choice> {
   const { host } = deps;
-  const url = await readOriginUrl(git);
-  const repository = parseOrigin(url);
-  if (repository === undefined) {
-    throw failure(
-      "origin が、github.com のリポジトリではありません。",
-      `origin: ${toOneLine(url)}`,
-    );
-  }
   let names = await listTags(git);
   for (;;) {
     const tag = highestReleaseTag(names);
@@ -303,10 +320,7 @@ function reportNoUpdate(
   choice: Exclude<Choice, { readonly kind: "update" }>,
 ): void {
   if (choice.kind === "none") {
-    throw failure(
-      "リリースのタグが見つかりません。",
-      "origin の main に含まれるリリース（vX.Y.Z）が、1つもありません。",
-    );
+    throw noReleaseFailure();
   }
   if (choice.same) {
     deps.say.line(`最新です: ${versionText(head.tag, head.commit)}`);
@@ -892,14 +906,22 @@ async function runUpdate(
  * サービスを変える操作は、OS の排他の鍵で、同時に1つしか進まない(`service install` などと共通)。外してから終わるまでは、シグナルでは終わらず、区切りで更新をやめて、元に戻す。
  * 止めたままにするときは、無効にして外す(`stop`)。ログインでも、自分では起動しない。
  *
+ * `check` と `json` なら、結果を JSON の1行で、標準出力にだけ出す(`update-report.ts`)。
+ * 経過の文と、飛ばしたタグの案内は出さない。失敗すれば、標準出力には何も出さず、終了コード 1 で終わる。
+ * `serverPid` があれば、サービスの pid と比べる。違うか、読めなければ、git も gh も呼ばない。
+ *
  * @param deps 環境と、出力の先。
- * @param options `check` は確かめるだけか。`now` は、実行が進行中でも止めてよいか。
+ * @param options `check` は確かめるだけか。`now` は、実行が進行中でも止めてよいか。`json` と `serverPid` は、サーバーの見張りの口。
  * @throws {CliError} 確かめに通らないとき、更新に失敗したとき。
  */
 export async function updateService(
   deps: ServiceDeps,
   options: UpdateOptions,
 ): Promise<void> {
+  if (options.check && options.json === true) {
+    await reportAsJson(deps, options.serverPid);
+    return;
+  }
   const backend = backendOf(deps.host);
   // 確かめるだけなら、何も変えないので、鍵は取らない。
   // 更新するときは、定義と版を読む前に鍵を取る。待つ間に、ほかの操作が終わっても、古い値で動かないためである。
@@ -912,6 +934,122 @@ export async function updateService(
   );
 }
 
+// 何も書かない出力の先。JSON の報告の間は、標準出力に、報告のほかを出さない。
+const nothing = () => {};
+const SILENT: Say = { line: nothing, raw: nothing, note: nothing };
+
+// `serverPid` のプロセスが、サービスのサーバーか。サービスならその定義を返す。
+// 読むのは launchd の状態と定義のファイルだけで、git も gh も呼ばない。
+// サービスの pid と違うときと、読めないときは、サービスではないとする。
+async function serviceOf(
+  host: ServiceHost,
+  serverPid: number | undefined,
+): Promise<Extract<Definition, { readonly kind: "ok" }> | undefined> {
+  if (host.backend === undefined) return undefined;
+  const backend = backendOf(host);
+  if (serverPid !== undefined) {
+    let state: ServiceState;
+    try {
+      state = await backend.inspect();
+    } catch {
+      return undefined;
+    }
+    if (!state.loaded || state.pid !== serverPid) return undefined;
+  }
+  return requireDefinition(await readDefinition(host, backend));
+}
+
+// 新しいリリースがあるときの、更新できない理由。更新できるなら null。
+// 並びは、更新の本体(`runUpdate`)の確かめと同じ。
+async function blockerOf(
+  git: Git,
+  head: Head,
+  release: Release,
+): Promise<UpdateBlocker | null> {
+  if (!(await isClean(git))) return "dirty";
+  if (!(await isAncestor(git, head.commit, release.commit))) return "diverged";
+  return null;
+}
+
+// 確かめた結果を、JSON の1行で出す。
+async function reportAsJson(
+  deps: ServiceDeps,
+  serverPid: number | undefined,
+): Promise<void> {
+  const definition = await serviceOf(deps.host, serverPid);
+  if (definition === undefined) {
+    deps.say.line(formatReport(notServiceReport()));
+    return;
+  }
+  const quiet: ServiceDeps = { host: deps.host, say: SILENT };
+  const { git, head, choice } = await findRelease(quiet, definition);
+  if (choice.kind === "none") throw noReleaseFailure();
+  const update = choice.kind === "update";
+  deps.say.line(
+    formatReport({
+      format: UPDATE_REPORT_FORMAT,
+      service: { port: definition.port },
+      head: { tag: head.tag ?? null, commit: head.commit },
+      latest: choice.release,
+      update,
+      blocker: update ? await blockerOf(git, head, choice.release) : null,
+    }),
+  );
+}
+
+// origin から取って、チェックアウトの位置と、更新先を決める。
+async function findRelease(
+  deps: ServiceDeps,
+  definition: Extract<Definition, { readonly kind: "ok" }>,
+) {
+  const { host, say } = deps;
+  const root = definition.installed.workingDirectory;
+  const path = host.env["PATH"] ?? "";
+  const gitPath = await requireTool(host, path, "git");
+  const ghPath = await requireTool(host, path, "gh");
+  const git = createGit(
+    host.runTool,
+    gitPath,
+    root,
+    toolEnv(host, path, GIT_ENV, GIT_LOCATION_VARIABLES),
+  );
+  // 取る前に、origin を読む。GitHub でなければ、何も取らずに断る。
+  const url = await readOriginUrl(git);
+  const repository = parseOrigin(url);
+  if (repository === undefined) {
+    throw failure(
+      "origin が、github.com のリポジトリではありません。",
+      `origin: ${toOneLine(url)}`,
+    );
+  }
+  say.line("origin から、最新のリリースを取得します…");
+  await fetchRelease(git, root, {
+    url: `https://github.com/${repository.owner}/${repository.name}.git`,
+    gh: ghPath,
+    sleep: host.sleep,
+  });
+  const head = await readHead(git);
+  const skipped: Skipped[] = [];
+  const choice = await chooseRelease(
+    deps,
+    git,
+    { path: ghPath, env: toolEnv(host, path, GH_ENV) },
+    repository,
+    head,
+    skipped,
+  );
+  reportSkipped(deps, skipped);
+  return { git, head, choice, root, path };
+}
+
+// リリースのタグが1つもないときの失敗。
+function noReleaseFailure(): CliError {
+  return failure(
+    "リリースのタグが見つかりません。",
+    "origin の main に含まれるリリース（vX.Y.Z）が、1つもありません。",
+  );
+}
+
 // 鍵を持っている(更新するとき)か、鍵が要らない(確かめるだけ)ときに、進める。
 async function checkOrUpdate(
   deps: ServiceDeps,
@@ -920,29 +1058,7 @@ async function checkOrUpdate(
 ): Promise<void> {
   const { host, say } = deps;
   const definition = requireDefinition(await readDefinition(host, backend));
-  const root = definition.installed.workingDirectory;
-  const path = host.env["PATH"] ?? "";
-  const gitPath = await requireTool(host, path, "git");
-  const ghPath = await requireTool(host, path, "gh");
-  const env = toolEnv(host, path, {});
-  const git = createGit(
-    host.runTool,
-    gitPath,
-    root,
-    toolEnv(host, path, GIT_ENV, GIT_LOCATION_VARIABLES),
-  );
-  say.line("origin から、最新のリリースを取得します…");
-  await fetchRelease(git, root);
-  const head = await readHead(git);
-  const skipped: Skipped[] = [];
-  const choice = await chooseRelease(
-    deps,
-    git,
-    { path: ghPath, env: toolEnv(host, path, GH_ENV) },
-    head,
-    skipped,
-  );
-  reportSkipped(deps, skipped);
+  const { git, head, choice, root, path } = await findRelease(deps, definition);
   const server = await host.probeServer(definition.port);
   if (options.check) {
     reportVersions(deps, head, server, choice);
@@ -966,7 +1082,7 @@ async function checkOrUpdate(
       root,
       git,
       mise,
-      env,
+      env: toolEnv(host, path, {}),
       head,
       release: choice.release,
     },

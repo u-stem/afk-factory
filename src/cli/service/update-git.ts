@@ -25,6 +25,8 @@ type GitOptions = {
   readonly timeoutMs?: number;
   /** 自分のプロセスグループで動かすか。端末の Ctrl-C は届かず、時間切れでは孫まで止める。 */
   readonly killGroup?: boolean;
+  /** 標準エラーも受け取るか。 */
+  readonly captureStderr?: boolean;
 };
 
 /** git の引数を、チェックアウトの中で動かす。起動できないときと、時間内に終わらないときは undefined。 */
@@ -54,6 +56,7 @@ export function createGit(
       env,
       timeoutMs: options.timeoutMs ?? GIT_TIMEOUT_MS,
       ...(options.killGroup === true ? { killGroup: true } : {}),
+      ...(options.captureStderr === true ? { captureStderr: true } : {}),
     });
 }
 
@@ -74,29 +77,106 @@ function commitOf(result: ToolResult | undefined): string | undefined {
   return COMMIT.test(text) ? text : undefined;
 }
 
+/** `fetchRelease` が取る先と、その認証。 */
+export type FetchSource = {
+  /** 取る先の URL。GitHub では `https://github.com/<所有者>/<名前>.git`。 */
+  readonly url: string;
+  /** gh の絶対パス。HTTPS の認証に、gh のログインを使う。 */
+  readonly gh: string;
+  /** ミリ秒、待つ。取り直す前の間に使う。 */
+  readonly sleep: (ms: number) => Promise<void>;
+};
+
+// 別の git が同じ参照を更新していて、取得が失敗したときの、標準エラーの文。
+// - `cannot lock ref`: 更新の前の値が、ほかの git に変えられた(`is at X but expected Y`)
+// - `Unable to create '….lock'`: 参照の鍵を、ほかの git が持っている
+// 文は、利用者の言語で訳される。`afkctl update` は、git の環境に `LC_ALL=C` を渡して、いつも同じ文にする。
+const REF_CLASH = /cannot lock ref|Unable to create '[^']*\.lock'/;
+
+// 取得を、取り直す回数の上限(最初の1回を含む)。
+// ほかの git が同じ参照を更新した直後は、更新の前の値を見ていた取得が、先に失敗する。
+// 取り直せば、更新した後の値から始めるので、通る。
+const FETCH_ATTEMPTS = 3;
+// 取り直す前の待ち(ミリ秒)。同じ参照を更新している git が、終わるのを待つ。
+const FETCH_RETRY_WAIT_MS = 500;
+
+// 取得の git に付ける設定。利用者の設定には書かず、この1回のコマンドの間だけ効く。
+// - `credential.helper` の空の値が、利用者の設定の認証(キーチェーンなど)をすべて外す。次の行で、gh のログインを使う
+// - 自動の保守は動かさない。サービスの裏で、残るプロセスを増やさないため
+// - 取る先の URL を、同じ URL に書き換える設定を足す。利用者の `url.<ベース>.insteadOf`(`https://github.com/` を SSH に替えるものなど)に、HTTPS を書き換えられないため。
+//   git は、いちばん長く一致する書き換えを使う。完全な URL の一致は、ベースだけの一致より長い
+// - 認証の問い合わせ(`core.askPass`)は、空にする。ログインに失敗しても、問い合わせの窓を出さないため
+// - 参照のロックは、少し待つ。別の git が、同じ参照を更新している間に、すぐ失敗しないため
+function fetchArguments(source: FetchSource): string[] {
+  return [
+    "-c",
+    "credential.helper=",
+    "-c",
+    `credential.helper=!${shellWord(source.gh)} auth git-credential`,
+    "-c",
+    `url.${source.url}.insteadOf=${source.url}`,
+    "-c",
+    "core.askPass=",
+    "-c",
+    "gc.auto=0",
+    "-c",
+    "maintenance.auto=false",
+    "-c",
+    "core.filesRefLockTimeout=5000",
+    "fetch",
+    "--tags",
+    source.url,
+    FETCH_REFSPEC,
+  ];
+}
+
 /**
- * `origin` から、`main` とタグを取る。作業のフォルダと、ブランチは動かさない。
+ * `source` から、`main` とタグを取る。作業のフォルダと、ブランチは動かさない。
  *
+ * `origin` の設定には頼らず、URL を直に渡す。`origin` が SSH でも、同じ HTTPS で取る。
+ * サービスの環境では、SSH の鍵が使えるとは限らないためである。
+ * `afkctl update` とサーバーの見張りの取得が重なると、一方の参照の更新が、もう一方の読んだ値とずれて失敗する。
+ * 標準エラーが、ほかの git との参照の取り合い(`REF_CLASH`)を示すときだけ、短く待って、取り直す。
+ * ネットワークとログインの失敗、時間切れ、起動の失敗は、取り直さない。
+ *
+ * @param git チェックアウトの中で git を動かす関数。
  * @param root チェックアウトの絶対パス。失敗の案内に、手で動かすコマンドとして出す。
+ * @param source 取る先と、認証に使う gh と、待つ関数。
  * @throws {CliError} 取れなかったとき。何も変わっていない。
  */
-export async function fetchRelease(git: Git, root: string): Promise<void> {
-  const result = await git(["fetch", "--tags", "origin", FETCH_REFSPEC], {
-    timeoutMs: FETCH_TIMEOUT_MS,
-  });
-  if (result?.code !== 0) {
-    // git の標準エラーは捨てているので、理由は、手で動かして見てもらう。
-    throw failure(
-      "origin から最新の版を取得できませんでした。",
-      [
-        "ネットワークと、origin の認証（SSH の鍵など）を確かめてください。",
-        "理由は、次のコマンドを手で実行すると、見えます。",
-        `  git -C ${shellWord(root)} fetch --tags origin ${FETCH_REFSPEC}`,
-        "パスフレーズや、初めて接続するホストの確認には、ここでは答えられません。手で実行して、答えてください。",
-        "チェックアウトとサービスは、変えていません。",
-      ].join("\n"),
-    );
+export async function fetchRelease(
+  git: Git,
+  root: string,
+  source: FetchSource,
+): Promise<void> {
+  const args = fetchArguments(source);
+  for (let attempt = 1; ; attempt += 1) {
+    const result = await git(args, {
+      timeoutMs: FETCH_TIMEOUT_MS,
+      captureStderr: true,
+    });
+    if (result?.code === 0) return;
+    // 参照の取り合いのときだけ取り直す。ネットワークとログインの失敗は、待たずに断る。
+    if (
+      result === undefined ||
+      attempt === FETCH_ATTEMPTS ||
+      !REF_CLASH.test(result.stderr ?? "")
+    ) {
+      break;
+    }
+    await source.sleep(FETCH_RETRY_WAIT_MS);
   }
+  // git の標準エラーは捨てているので、理由は、手で動かして見てもらう。
+  throw failure(
+    "origin から最新の版を取得できませんでした。",
+    [
+      "ネットワークと、gh のログインを確かめてください。",
+      "  gh auth status",
+      "理由は、次のコマンドを手で実行すると、見えます。",
+      `  git -C ${shellWord(root)} ${args.map(shellWord).join(" ")}`,
+      "チェックアウトとサービスは、変えていません。",
+    ].join("\n"),
+  );
 }
 
 /**

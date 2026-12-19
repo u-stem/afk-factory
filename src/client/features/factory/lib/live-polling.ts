@@ -30,6 +30,8 @@ export const REVIEW_POLLING_INTERVAL_MS = 15 * 1000;
  * 設定のファイルをまだ読んでいないリポジトリがある(`configsUnread`。サーバーが一定の間で偽にする)ときは、
  * 画面の外で状態がすぐ変わりうるので、短い間隔で読み直す。
  * 新しい作業の開始を止めている間(`hold`)も、短い間隔で読み直す。期限が来て解けたことを、すぐ知らせから消すため。
+ * 新しいリリースを確かめている間(`update` が `checking`)も、短い間隔で読み直す。設定の「版」の行を、結果が出たときに出すため。
+ * 見張りが諦めれば、読み直しは終わる(docs/development/release.md の「新しい版の見張り」)。
  * 確認待ちの項目だけがあるときは、PR の取り込みを待つだけなので、長い間隔で読み直す。
  *
  * @param factory ルートの loader が読んだファクトリーの状態。一度も読めていなければ null。
@@ -43,7 +45,8 @@ export function livePollingInterval(factory: Factory | null): number | null {
     factory.pausedCount > 0 ||
     factory.inputQueuedCount > 0 ||
     factory.configsUnread ||
-    factory.hold !== null
+    factory.hold !== null ||
+    factory.update.kind === "checking"
   ) {
     return LIVE_POLLING_INTERVAL_MS;
   }

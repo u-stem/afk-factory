@@ -186,6 +186,10 @@ try {
     const seconds = ((performance.now() - from) / 1000).toFixed(1);
     for (const line of formatPreviewReport(url, showcase.paths))
       console.log(line);
+    // 設定の「版の行」の状態は、偽の afkctl が出す報告で決まる。別の状態を見るときに、書き換える場所を出す。
+    if (fakes !== undefined) {
+      console.log(`Release report of the fake afkctl: ${fakes.afkctlReport}`);
+    }
     console.log(`Ready in ${seconds} s.`);
   };
   await launch(startedAt);

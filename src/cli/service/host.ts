@@ -132,8 +132,10 @@ export type HoldResult = "held" | "unsupported" | "failed";
 export type ToolResult = {
   /** 終了コード。 */
   readonly code: number;
-  /** 標準出力。標準エラーは受け取らない。 */
+  /** 標準出力。 */
   readonly stdout: string;
+  /** 標準エラー。`captureStderr` を頼んだときだけ持つ。 */
+  readonly stderr?: string;
 };
 
 /**
@@ -192,6 +194,8 @@ export type ServiceHost = {
        * 端末の Ctrl-C は、道具には届かなくなる。
        */
       readonly killGroup?: boolean;
+      /** 標準エラーも受け取る。省くと、捨てる。道具が出す文で、失敗の種類を見分けるときだけ使う。 */
+      readonly captureStderr?: boolean;
     },
   ) => Promise<ToolResult | undefined>;
   /** ミリ秒、待つ。`signal` が止まったら、すぐに終わる。 */

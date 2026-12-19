@@ -12,7 +12,7 @@ import { join } from "node:path";
 
 /** 書き出した偽物と、その置き場。どれも絶対パス。 */
 export type Fakes = {
-  /** PATH の先頭に足すフォルダ。`claude`、`gh`、`git`、`caffeinate` を置く。 */
+  /** PATH の先頭に足すフォルダ。`claude`、`gh`、`git`、`caffeinate`、`afkctl` を置く。 */
   readonly bin: string;
   /** origin の bare リポジトリを `<owner>/<name>.git` に置くフォルダ。 */
   readonly origins: string;
@@ -24,6 +24,11 @@ export type Fakes = {
   readonly caffeinateState: string;
   /** git の包みが、利用者の設定の代わりに読ませる設定のファイル。 */
   readonly gitConfig: string;
+  /**
+   * 偽の `afkctl` が、標準出力にそのまま出す報告のファイル。新しい版の見張りが読む。
+   * 見本は、新しいリリースがある報告を置く。ほかの状態を見るときは、この中身を書き換える。
+   */
+  readonly afkctlReport: string;
 };
 
 // コミットの作者と、既定のブランチ。利用者の git の設定を読ませないので、ここで決める。
@@ -35,6 +40,17 @@ const GIT_CONFIG = [
   "\tdefaultBranch = main",
   "",
 ].join("\n");
+
+// 偽の afkctl が出す、既定の報告。新しいリリース(v0.22.0)があって、更新できる。
+// 動いている版は、見本のサーバーの版(`server-env.ts` の `FIXED_VERSION`)と同じタグにする。
+const AFKCTL_REPORT = JSON.stringify({
+  format: 1,
+  service: { port: 23500 },
+  head: { tag: "v0.2.0", commit: "0123456789abcdef".repeat(2) + "01234567" },
+  latest: { tag: "v0.22.0", commit: "fedcba9876543210".repeat(2) + "fedcba98" },
+  update: true,
+  blocker: null,
+});
 
 /**
  * 文字列を、シェルの1語のまま読まれるように単一引用符で囲む。
@@ -102,13 +118,28 @@ function gitScript(realGit: string, fakes: Fakes): string {
   ].join("\n");
 }
 
+// 偽の afkctl。新しい版の見張りが動かす `afkctl update --check --json --server-pid <pid>` にだけ答える。
+// 報告のファイルの中身を、そのまま標準出力に出す。ほかの引数では、何もせずに 2 で終わる。
+// 本物の afkctl、git、gh、launchd には触れない。
+function afkctlScript(fakes: Fakes): string {
+  return [
+    "#!/bin/sh",
+    '[ "$1" = update ] && [ "$2" = --check ] && [ "$3" = --json ] && [ "$4" = --server-pid ] && [ "$#" -eq 5 ] || {',
+    '  echo "fake afkctl: unexpected arguments: $*" >&2',
+    "  exit 2",
+    "}",
+    `exec cat ${shellQuote(fakes.afkctlReport)}`,
+    "",
+  ].join("\n");
+}
+
 async function writeExecutable(path: string, text: string): Promise<void> {
   await Bun.write(path, text);
   await chmod(path, 0o755);
 }
 
 /**
- * 偽の `claude`、`gh`、`caffeinate` と、git の包みを書き出す。
+ * 偽の `claude`、`gh`、`caffeinate`、`afkctl` と、git の包みを書き出す。
  *
  * @param folder 置き場を作るフォルダ。呼ぶ側が作って消す。
  * @param realGit 包みから動かす本物の git の絶対パス。
@@ -125,6 +156,7 @@ export async function writeFakes(
     claudeState: join(folder, "claude"),
     caffeinateState: join(folder, "caffeinate"),
     gitConfig: join(folder, "gitconfig"),
+    afkctlReport: join(folder, "afkctl-report.json"),
   };
   for (const dir of [
     fakes.bin,
@@ -138,6 +170,7 @@ export async function writeFakes(
     await mkdir(join(fakes.claudeState, dir), { recursive: true });
   }
   await Bun.write(fakes.gitConfig, GIT_CONFIG);
+  await Bun.write(fakes.afkctlReport, `${AFKCTL_REPORT}\n`);
   await writeExecutable(
     join(fakes.bin, "claude"),
     bunScript(join(import.meta.dir, "fake-claude.ts"), [fakes.claudeState]),
@@ -152,5 +185,6 @@ export async function writeFakes(
   );
   await writeExecutable(join(fakes.bin, "git"), gitScript(realGit, fakes));
   await writeExecutable(join(fakes.bin, "caffeinate"), caffeinateScript(fakes));
+  await writeExecutable(join(fakes.bin, "afkctl"), afkctlScript(fakes));
   return fakes;
 }

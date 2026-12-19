@@ -15,12 +15,14 @@ const SHELL_ENV = {
 };
 
 describe("choosing the release to update to", () => {
-  test("fetches main and the tags from origin first", async () => {
+  test("fetches main and the tags over https with the login of gh", async () => {
     const run = runUpdate({}, { check: true });
     await run.result;
 
-    expect(run.world.calls[0]).toBe(
-      "/Users/example/bin/git -C /Users/example/afk-factory fetch --tags origin +refs/heads/main:refs/remotes/origin/main",
+    expect(
+      run.world.calls.find((call) => call.includes(" fetch --tags ")),
+    ).toBe(
+      "/Users/example/bin/git -C /Users/example/afk-factory -c credential.helper= -c credential.helper=!/Users/example/bin/gh auth git-credential -c url.https://github.com/example-owner/example-repo.git.insteadOf=https://github.com/example-owner/example-repo.git -c core.askPass= -c gc.auto=0 -c maintenance.auto=false -c core.filesRefLockTimeout=5000 fetch --tags https://github.com/example-owner/example-repo.git +refs/heads/main:refs/remotes/origin/main",
     );
   });
 
@@ -28,15 +30,15 @@ describe("choosing the release to update to", () => {
     const run = runUpdate({ fetchFails: true });
 
     expect((await refusalOf(run.result)).hint).toContain(
-      "  git -C /Users/example/afk-factory fetch --tags origin +refs/heads/main:refs/remotes/origin/main",
+      "  git -C /Users/example/afk-factory -c credential.helper= -c 'credential.helper=!/Users/example/bin/gh auth git-credential' -c url.https://github.com/example-owner/example-repo.git.insteadOf=https://github.com/example-owner/example-repo.git -c core.askPass= -c gc.auto=0 -c maintenance.auto=false -c core.filesRefLockTimeout=5000 fetch --tags https://github.com/example-owner/example-repo.git +refs/heads/main:refs/remotes/origin/main",
     );
   });
 
-  test("says that a passphrase cannot be answered when the fetch fails", async () => {
+  test("tells to check the login of gh when the fetch fails", async () => {
     const run = runUpdate({ fetchFails: true });
 
     expect((await refusalOf(run.result)).hint).toContain(
-      "パスフレーズや、初めて接続するホストの確認には、ここでは答えられません。",
+      "ネットワークと、gh のログインを確かめてください。",
     );
   });
 
@@ -205,7 +207,9 @@ describe("choosing the release to update to", () => {
     await run.result;
 
     expect(
-      run.world.calls.filter((call) => call.includes("/Users/example/bin/gh")),
+      run.world.calls.filter((call) =>
+        call.startsWith("/Users/example/bin/gh "),
+      ),
     ).toHaveLength(1);
   });
 
@@ -224,7 +228,7 @@ describe("choosing the release to update to", () => {
     await run.result;
 
     expect(
-      run.world.calls.find((call) => call.includes("/Users/example/bin/gh")),
+      run.world.calls.find((call) => call.startsWith("/Users/example/bin/gh ")),
     ).toBe(
       `/Users/example/bin/gh api --hostname github.com repos/example-owner/example-repo/commits/${"02".repeat(20)}/check-runs?filter=latest&per_page=100 --jq [.check_runs[] | {name: .name, conclusion: .conclusion, app: .app.slug}]`,
     );
@@ -243,7 +247,7 @@ describe("choosing the release to update to", () => {
     await run.result;
 
     expect(
-      run.world.calls.find((call) => call.includes("/Users/example/bin/gh")),
+      run.world.calls.find((call) => call.startsWith("/Users/example/bin/gh ")),
     ).toContain("repos/example-owner/example-repo/commits/");
   });
 
@@ -311,6 +315,10 @@ describe("choosing the release to update to", () => {
     expect(run.world.toolCalls[0]?.env).toEqual({
       ...SHELL_ENV,
       GIT_TERMINAL_PROMPT: "0",
+      GIT_OPTIONAL_LOCKS: "0",
+      GIT_ASKPASS: "",
+      SSH_ASKPASS: "",
+      LC_ALL: "C",
     });
   });
 
@@ -330,6 +338,19 @@ describe("choosing the release to update to", () => {
       NO_COLOR: "1",
     });
   });
+
+  test.each(["GIT_ASKPASS", "SSH_ASKPASS"])(
+    "does not let %s of the shell open a prompt",
+    async (name) => {
+      const run = runUpdate(
+        { fakeOptions: { env: { ...SHELL_ENV, [name]: "/shell/askpass" } } },
+        { check: true },
+      );
+      await run.result;
+
+      expect(run.world.toolCalls[0]?.env[name]).toBe("");
+    },
+  );
 
   test("keeps GIT_DIR of the shell away from git", async () => {
     const run = runUpdate(
