@@ -33,13 +33,30 @@ describe("afkctl list", () => {
     expect([result.code, result.stdout]).toEqual([
       0,
       [
-        "失敗 (1)",
+        "失敗 1",
         "  #1  機能  壊れた  ストア  12月4日",
         "",
-        "待機中 (1)  上から順に着手します",
+        "待機中 1  上から順に着手します",
         "  #2  機能  待つ            12月4日",
         "",
       ].join("\n"),
+    ]);
+  });
+
+  test("marks the headings on a terminal", async () => {
+    const result = await cli(["list"], ROUTES, {
+      outIsTty: true,
+      columns: 40,
+      env: { NO_COLOR: "1" },
+    });
+
+    expect(result.stdout.split("\n").map((line) => line.slice(0, 1))).toEqual([
+      "✗",
+      " ",
+      "",
+      "-",
+      " ",
+      "",
     ]);
   });
 
@@ -57,7 +74,7 @@ describe("afkctl list", () => {
 
     expect(result.stdout).toBe(
       [
-        "確認待ち (2)",
+        "確認待ち 2",
         "  #4  機能  調べた  12月4日",
         "            調査の結果が出ました",
         "  #3  機能  直した  12月4日",
@@ -79,7 +96,7 @@ describe("afkctl list", () => {
       }),
     });
 
-    expect(result.stdout).toContain("確認待ち (2)");
+    expect(result.stdout).toContain("確認待ち 2");
   });
 
   test.each([["awaiting_input"], ["入力待ち"]])(
@@ -96,7 +113,7 @@ describe("afkctl list", () => {
         }),
       });
 
-      expect(result.stdout).toContain("入力待ち (1)");
+      expect(result.stdout).toContain("入力待ち 1");
     },
   );
 
@@ -112,7 +129,7 @@ describe("afkctl list", () => {
       }),
     });
 
-    expect(result.stdout).toContain("確認待ち (1)");
+    expect(result.stdout).toContain("確認待ち 1");
   });
 
   test("says nothing starts when auto-run is off, as the screen does", async () => {
@@ -122,7 +139,7 @@ describe("afkctl list", () => {
     });
 
     expect(result.stdout).toContain(
-      "待機中 (1)  自動進行が切れているため着手されません",
+      "待機中 1  自動進行が切れているため着手されません",
     );
   });
 
@@ -136,13 +153,13 @@ describe("afkctl list", () => {
       }),
     });
 
-    expect(result.stdout).toContain("待機中 (1)  上から順に着手します");
+    expect(result.stdout).toContain("待機中 1  上から順に着手します");
   });
 
   test("keeps the usual waiting note when the factory state cannot be read", async () => {
     const result = await cli(["list"], ROUTES);
 
-    expect(result.stdout).toContain("待機中 (1)  上から順に着手します");
+    expect(result.stdout).toContain("待機中 1  上から順に着手します");
   });
 
   test("points to the finished items on the standard error", async () => {

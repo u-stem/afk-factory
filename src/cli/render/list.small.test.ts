@@ -21,6 +21,9 @@ const PLAIN: RenderEnv = {
   timeZone: TIME_ZONE,
 };
 
+// 端末に出すときの装飾。色は切って、印だけを付ける。
+const MARKED: RenderEnv = { ...PLAIN, style: createStyle(false, true) };
+
 const STORE = product({ id: "p-store", name: "ストア" });
 
 // サーバーの値は、洗ってから渡す(`toSafe`)。
@@ -91,14 +94,14 @@ describe("renderUnfinished", () => {
     };
 
     expect(unfinished(list, [], PLAIN)).toEqual([
-      "失敗 (1)",
+      "失敗 1",
       "   #1  機能    壊れた項目  12月4日",
       "               検証が通りませんでした",
       "",
-      "待機中 (1)  上から順に着手します",
+      "待機中 1  上から順に着手します",
       "   #3  機能    待つ項目    12月4日",
       "",
-      "保留 (1)  着手されません",
+      "保留 1  着手されません",
       "  #12  不具合  保留の項目  12月4日",
     ]);
   });
@@ -114,11 +117,11 @@ describe("renderUnfinished", () => {
     };
 
     expect(
-      unfinished(list, [], PLAIN).filter((line) => line.includes("(1)")),
-    ).toEqual(["入力待ち (1)", "失敗 (1)"]);
+      unfinished(list, [], PLAIN).filter((line) => line.endsWith(" 1")),
+    ).toEqual(["入力待ち 1", "失敗 1"]);
   });
 
-  test("does not paint the heading of the items that wait for input like an error", () => {
+  test("marks the heading of the items that wait for input as a thing to do, not as an error", () => {
     const list = {
       items: [
         summary({ number: 2, title: "問う項目", status: "awaiting_input" }),
@@ -129,8 +132,43 @@ describe("renderUnfinished", () => {
     const colored = { ...PLAIN, style: createStyle(true) };
 
     expect(unfinished(list, [], colored)[0]).toBe(
-      colored.style.bold("入力待ち (1)"),
+      "\u001b[33m!\u001b[39m \u001b[1m入力待ち\u001b[22m \u001b[2m1\u001b[22m",
     );
+  });
+
+  test.each([
+    ["awaiting_input", "!"],
+    ["failed", "✗"],
+    ["in_review", "!"],
+    ["reported", "!"],
+    ["paused", "-"],
+    ["running", "›"],
+    ["merge_checking", "›"],
+    ["todo", "-"],
+    ["on_hold", "-"],
+  ] as const)("marks the heading of %s with %s", (status, mark) => {
+    const list = {
+      items: [summary({ number: 1, title: "a", status })],
+      doneCount: 0,
+      doneCountByProduct: {},
+    };
+
+    const [heading] = unfinished(list, [], MARKED);
+
+    expect(heading?.slice(0, 1)).toBe(mark);
+  });
+
+  test("puts the mark and the count in the heading on a terminal", () => {
+    const list = {
+      items: [
+        summary({ number: 1, title: "a", status: "in_review" }),
+        summary({ number: 2, title: "b", status: "in_review" }),
+      ],
+      doneCount: 0,
+      doneCountByProduct: {},
+    };
+
+    expect(unfinished(list, [], MARKED)[0]).toBe("! 確認待ち 2");
   });
 
   test("says nothing starts in the waiting section while auto-run is off", () => {
@@ -145,7 +183,7 @@ describe("renderUnfinished", () => {
         factory: { autoRun: false },
       }),
     ).toEqual([
-      "待機中 (1)  自動進行が切れているため着手されません",
+      "待機中 1  自動進行が切れているため着手されません",
       "  #1  機能  a  12月4日",
     ]);
   });
@@ -161,7 +199,7 @@ describe("renderUnfinished", () => {
       unfinished(list, [], PLAIN, {
         factory: { autoRun: true },
       })[0],
-    ).toBe("待機中 (1)  上から順に着手します");
+    ).toBe("待機中 1  上から順に着手します");
   });
 
   test("adds the product column only when an item has a product", () => {
@@ -175,7 +213,7 @@ describe("renderUnfinished", () => {
     };
 
     expect(unfinished(list, [STORE], PLAIN)).toEqual([
-      "待機中 (2)  上から順に着手します",
+      "待機中 2  上から順に着手します",
       "  #1  機能  a  ストア  12月4日",
       "  #2  機能  b          12月4日",
     ]);
@@ -192,7 +230,7 @@ describe("renderUnfinished", () => {
     };
 
     expect(unfinished(list, [STORE], PLAIN)).toEqual([
-      "待機中 (2)  上から順に着手します",
+      "待機中 2  上から順に着手します",
       "  #1  機能  a  ストア  12月4日",
       "  #2  機能  b          12月4日",
     ]);
@@ -312,7 +350,7 @@ describe("renderUnfinished", () => {
     const lines = unfinished(list, [], { ...PLAIN, style });
 
     expect(lines.slice(0, 2)).toEqual([
-      "\u001b[31m失敗 (1)\u001b[39m",
+      "\u001b[31m✗\u001b[39m \u001b[1m失敗\u001b[22m \u001b[2m1\u001b[22m",
       "  \u001b[2m#1\u001b[22m  機能  a  \u001b[2m12月4日\u001b[22m",
     ]);
   });
@@ -342,6 +380,32 @@ describe("renderFinished", () => {
       "#5  完了  終わった  12月5日",
       "#4  中止  やめた",
     ]);
+  });
+
+  test("marks a done item with a check and a canceled item with a dash on a terminal", () => {
+    const page = {
+      items: [
+        summary({ number: 5, title: "終わった", status: "done" }),
+        summary({ number: 4, title: "やめた", status: "canceled" }),
+      ],
+      hasMore: false,
+    };
+
+    expect(finished(page, [], MARKED).map((line) => line.slice(4, 8))).toEqual([
+      "✓ 完了",
+      "- 中止",
+    ]);
+  });
+
+  test("paints the marks of the finished items and leaves the label plain", () => {
+    const page = {
+      items: [summary({ number: 5, title: "終わった", status: "done" })],
+      hasMore: false,
+    };
+
+    expect(
+      finished(page, [], { ...PLAIN, style: createStyle(true) })[0],
+    ).toContain("\u001b[32m✓\u001b[39m 完了");
   });
 
   test("says that --limit can show older items", () => {

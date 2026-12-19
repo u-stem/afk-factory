@@ -19,7 +19,7 @@ export const MARK_KINDS = [
 export type MarkKind = (typeof MARK_KINDS)[number];
 
 // 印の文字。`●○→│` は、日本語の端末で2桁になるので使わない。
-const MARK_GLYPHS: Record<MarkKind, string> = {
+export const MARK_GLYPHS: Record<MarkKind, string> = {
   done: "✓",
   attention: "!",
   failed: "✗",

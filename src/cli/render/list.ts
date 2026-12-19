@@ -1,8 +1,9 @@
 import type { FinishedList, Product, WorkItemList } from "@/cli/client";
 import type { RenderEnv } from "@/cli/context";
 import type { Safe } from "@/cli/lib/safe";
+import { MARK_GLYPHS, type MarkKind, withMark } from "@/cli/lib/style";
 import { rowNote } from "@/cli/render/notes";
-import { columnWidths, formatTable, type Row } from "@/cli/table";
+import { type Cell, columnWidths, formatTable, type Row } from "@/cli/table";
 import type { WorkItemStatus, WorkItemSummary } from "@/shared/api-types";
 import { formatDate } from "@/shared/date-format";
 import { doneEmptyText, unfinishedEmptyText } from "@/shared/empty-text";
@@ -11,6 +12,7 @@ import {
   listedStatusOf,
   SECTION_ORDER,
   type SectionFactory,
+  type SectionId,
   sectionNote,
   sectionOf,
 } from "@/shared/work-item-sections";
@@ -37,12 +39,24 @@ function emptyText(
 // 番号の列だけを右に寄せる。ほかの列は左に寄せる。
 const ALIGN = ["right"] as const;
 
+// 区切りの見出しの印。人の手が要るものは `!`、失敗は `✗`、ファクトリーが進めているものは `›`、待っているだけのものは `-`。
+const SECTION_MARKS: Record<SectionId, MarkKind> = {
+  awaiting_input: "attention",
+  failed: "failed",
+  in_review: "attention",
+  paused: "idle",
+  running: "running",
+  merge_checking: "running",
+  todo: "idle",
+  on_hold: "idle",
+};
+
 // 一覧の1行。プロダクトの列は、どれかの項目にプロダクト名が付くときだけ置く。
 function toRows(
   items: readonly Safe<WorkItemSummary>[],
   products: readonly Safe<Product>[],
   env: RenderEnv,
-  lead: (item: Safe<WorkItemSummary>) => string,
+  lead: (item: Safe<WorkItemSummary>) => Cell,
   date: (item: Safe<WorkItemSummary>) => string | null,
 ): Row[] {
   const names = new Map(products.map((product) => [product.id, product.name]));
@@ -55,7 +69,7 @@ function toRows(
     return {
       cells: [
         { text: `#${item.number}`, paint: env.style.dim },
-        { text: lead(item) },
+        lead(item),
         { text: item.title },
         ...(withProduct
           ? [
@@ -81,6 +95,19 @@ function toRows(
         : { note: { text: note, paint: env.style.dim } }),
     };
   });
+}
+
+// 終わった項目の状態の列。端末では、完了に `✓`、中止に `-` を、ラベルの前に付ける。
+// 印の色は、幅を数えた後に掛ける。印そのものは、1桁で、文字の先頭に置く。
+function finishedCell(status: WorkItemStatus, env: RenderEnv): Cell {
+  const label = STATUS_LABELS[status];
+  if (!env.style.marked) return { text: label };
+  const kind: MarkKind = status === "done" ? "done" : "idle";
+  return {
+    text: `${MARK_GLYPHS[kind]} ${label}`,
+    paint: (text) =>
+      `${env.style.mark(kind)}${text.slice(MARK_GLYPHS[kind].length)}`,
+  };
 }
 
 // 終わった項目の数。プロダクトで絞っていれば、そのプロダクトの数である。
@@ -131,7 +158,7 @@ export function renderUnfinished(
     items,
     products,
     env,
-    (item) => KIND_LABELS[item.kind],
+    (item) => ({ text: KIND_LABELS[item.kind] }),
     (item) => item.createdAt,
   );
   const minWidths = columnWidths(all);
@@ -142,11 +169,11 @@ export function renderUnfinished(
     const inSection = all.filter((_, index) => sectionIds[index] === id);
     if (inSection.length === 0) continue;
     if (lines.length > 0) lines.push("");
-    const heading = `${STATUS_LABELS[id]} (${inSection.length})`;
+    const { style } = env;
     const text = sectionNote(id, filter.factory);
-    const note = text === undefined ? "" : `  ${env.style.dim(text)}`;
-    const paint = id === "failed" ? env.style.red : env.style.bold;
-    lines.push(paint(heading) + note);
+    const note = text === undefined ? "" : `  ${style.dim(text)}`;
+    const heading = `${style.bold(STATUS_LABELS[id])} ${style.dim(String(inSection.length))}`;
+    lines.push(withMark(style, SECTION_MARKS[id], heading) + note);
     lines.push(
       ...formatTable(inSection, {
         align: ALIGN,
@@ -211,7 +238,7 @@ export function renderFinished(
     page.items,
     products,
     env,
-    (item) => STATUS_LABELS[item.status],
+    (item) => finishedCell(item.status, env),
     (item) => item.finishedAt,
   );
   return formatTable(table, {
