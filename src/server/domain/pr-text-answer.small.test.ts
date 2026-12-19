@@ -249,4 +249,44 @@ describe("withoutJsonAnswer", () => {
   test("returns nothing when only a block was written", () => {
     expect(withoutJsonAnswer('```json\n{"a":1}\n```')).toBe("");
   });
+
+  test("drops a json object written after a preface", () => {
+    expect(
+      withoutJsonAnswer(
+        'Here is the report:\n{"overview":"x","conclusion":"y"}',
+      ),
+    ).toBe("Here is the report:");
+  });
+
+  test("drops a json array written after a preface", () => {
+    expect(withoutJsonAnswer('Summary\n\n[{"a":1}]')).toBe("Summary");
+  });
+
+  test("drops a json value that is spread over lines", () => {
+    expect(withoutJsonAnswer('Report.\n  {\n    "a": 1\n  }\nDone.')).toBe(
+      "Report.",
+    );
+  });
+
+  test("drops a tilde block with a language", () => {
+    expect(withoutJsonAnswer('Text.\n~~~json\n{"a":1}\n~~~\nDone.')).toBe(
+      "Text.\nDone.",
+    );
+  });
+
+  test("drops a tilde block without a language", () => {
+    expect(withoutJsonAnswer("Text.\n~~~\nplain\n~~~")).toBe("Text.");
+  });
+
+  test("keeps a prose that has no json", () => {
+    expect(withoutJsonAnswer("First line.\nSecond line.")).toBe(
+      "First line.\nSecond line.",
+    );
+  });
+
+  test("keeps a prose that has a bracket in the middle of a line", () => {
+    expect(withoutJsonAnswer("See the list [1] and {the map}.")).toBe(
+      "See the list [1] and {the map}.",
+    );
+  });
 });

@@ -99,9 +99,11 @@ export function withoutPrTextMarkers(text: string): string {
  *
  * `json` の囲みで答えさせたのに、読めなかった答えの文のうち、人が読んでよい前置きだけを、代わりの文に使うときに使う。
  * 囲みの中の JSON を、人にも GitHub にも見せないため。
- * - 言語に関わらず、すべての囲みを、囲みの行ごと除く
+ * - 言語に関わらず、バッククォートとチルダのすべての囲みを、囲みの行ごと除く
  * - 閉じていない囲みは、その行から最後までを除く
- * - 除いた後の文が `{` か `[` で始まるときは、囲みのない JSON とみなし、空にする
+ * - 除いた後の文で、行頭が `{` か `[` の最初の行から最後までを、囲みのない JSON とみなして除く
+ *   - 前置きの後に続く JSON も、複数の行にわたる JSON も除くため
+ *   - 行の途中にある `{` と `[` は、見ない
  *
  * @param text エージェントの最後の文。
  * @returns 前後の空白を除いた文。除くものしかなければ空文字。
@@ -109,12 +111,13 @@ export function withoutPrTextMarkers(text: string): string {
 export function withoutJsonAnswer(text: string): string {
   let inFence = false;
   const kept = linesOf(text).filter((line) => {
-    const isFenceLine = line.trim().startsWith("```");
+    const trimmed = line.trim();
+    const isFenceLine = trimmed.startsWith("```") || trimmed.startsWith("~~~");
     if (isFenceLine) inFence = !inFence;
     return !inFence && !isFenceLine;
   });
-  const prose = kept.join("\n").trim();
-  return /^[{[]/.test(prose) ? "" : prose;
+  const jsonAt = kept.findIndex((line) => /^[{[]/.test(line.trim()));
+  return (jsonAt === -1 ? kept : kept.slice(0, jsonAt)).join("\n").trim();
 }
 
 const JSON_FENCE_OPEN = "```json";
