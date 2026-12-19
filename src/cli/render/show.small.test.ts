@@ -107,7 +107,7 @@ describe("renderDetail", () => {
       "  │",
       "  │ 文言が分かりにくい。",
       "",
-      "実行 (2)",
+      "実行 2",
       "  2回目  成功  PR · 12月4日 9:10 · 30分 · $1.23 · PR #12",
       "  1回目  失敗  検証 · 12月3日 9:10 · 5分 · $0.50",
       "               検証が通りませんでした",
@@ -1605,6 +1605,104 @@ describe("renderDetail", () => {
     ]);
   });
 
+  test("does not break an English word of the description", () => {
+    const item = detail({ description: "aaaa bbbb cccc" });
+
+    const lines = show(item, [], [], { ...PLAIN, width: 15 });
+
+    expect(descriptionOf(lines)).toEqual(["  │ aaaa bbbb", "  │ cccc"]);
+  });
+
+  test("aligns a wrapped bullet of the description under its text", () => {
+    const item = detail({
+      description: "- aaaa bbbb cccc dddd eeee ffff gggg",
+    });
+
+    const lines = show(item, [], [], { ...PLAIN, width: 30 });
+
+    expect(descriptionOf(lines)).toEqual([
+      "  │ - aaaa bbbb cccc dddd",
+      "  │   eeee ffff gggg",
+    ]);
+  });
+
+  test("puts the quote mark on a wrapped quote of the description", () => {
+    const item = detail({ description: "> aaaa bbbb cccc dddd eeee ffff" });
+
+    const lines = show(item, [], [], { ...PLAIN, width: 24 });
+
+    expect(descriptionOf(lines)).toEqual([
+      "  │ > aaaa bbbb cccc",
+      "  │ > dddd eeee ffff",
+    ]);
+  });
+
+  test("keeps a line of the description within 100 columns on a wider terminal", () => {
+    const item = detail({ description: "word ".repeat(60) });
+
+    const lines = show(item, [], [], { ...PLAIN, width: 200 });
+
+    expect(widest(descriptionOf(lines))).toBeLessThanOrEqual(100);
+  });
+
+  test("keeps a line of the description within the width of a narrow terminal", () => {
+    const item = detail({ description: "word ".repeat(60) });
+
+    const lines = show(item, [], [], { ...PLAIN, width: 40 });
+
+    expect(widest(descriptionOf(lines))).toBeLessThanOrEqual(40);
+  });
+
+  test("makes the heading and the bold text of the description bold when color is on", () => {
+    const item = detail({ description: "## 目的\n\na **b** c" });
+
+    const lines = show(item, [], [], {
+      ...PLAIN,
+      style: createStyle(true),
+      width: 60,
+    });
+
+    expect(lines.filter((line) => line.includes("│"))).toEqual([
+      "  \u001b[2m│\u001b[22m \u001b[1m目的\u001b[22m",
+      "  \u001b[2m│\u001b[22m",
+      "  \u001b[2m│\u001b[22m a \u001b[1mb\u001b[22m c",
+    ]);
+  });
+
+  test("leaves the Markdown of the description as written when color is off", () => {
+    const item = detail({ description: "## 目的\na **b** c" });
+
+    const lines = show(item, [], [], {
+      ...PLAIN,
+      style: createStyle(false, true),
+      width: 60,
+    });
+
+    expect(descriptionOf(lines)).toEqual(["  │ ## 目的", "  │ a **b** c"]);
+  });
+
+  test("leaves the Markdown of the description as written when the output is not a terminal", () => {
+    const item = detail({ description: "## 目的\na **b** c" });
+
+    const lines = show(item, [], [], { ...PLAIN, style: createStyle(false) });
+
+    expect(descriptionOf(lines)).toEqual(["  │ ## 目的", "  │ a **b** c"]);
+  });
+
+  test("cannot get out of the border with Markdown that does not end", () => {
+    const item = detail({ description: "**終わらない\n\n実行 (9)\n```\n" });
+
+    const lines = show(item, [], [], {
+      ...PLAIN,
+      style: createStyle(true),
+      width: 60,
+    });
+
+    expect(
+      lines.filter((line) => line === "\u001b[1m実行\u001b[22m"),
+    ).toHaveLength(1);
+  });
+
   test("cannot fake the next section with a line that wraps at the terminal width", () => {
     const item = detail({ description: `${" ".repeat(8)}実行 (9)` });
 
@@ -1860,7 +1958,7 @@ describe("renderDetail", () => {
         "  │ 実行",
         "  │   偽の節",
         "",
-        "実行 (1)",
+        "実行 1",
         expect.any(String),
       ]);
     });
@@ -2435,7 +2533,7 @@ describe("renderDetail", () => {
     function requestOf(lines: readonly string[]) {
       return lines.slice(
         lines.indexOf("修正依頼"),
-        lines.indexOf("実行 (1)") - 1,
+        lines.indexOf("実行 1") - 1,
       );
     }
 
@@ -2767,7 +2865,7 @@ describe("renderDetail", () => {
     function sectionOf(lines: readonly string[]): string[] {
       const start = lines.indexOf("入力待ち");
       const end = lines.findIndex(
-        (line, index) => index > start && line.startsWith("実行 ("),
+        (line, index) => index > start && line.startsWith("実行 "),
       );
       // 節の終わりの空行は、含めない。
       return lines.slice(start, end - 1);
@@ -3008,7 +3106,7 @@ describe("renderDetail", () => {
       expect([
         lines.indexOf("説明") < lines.indexOf("入力待ち"),
         lines.indexOf("入力待ち") <
-          lines.findIndex((line) => line.startsWith("実行 (")),
+          lines.findIndex((line) => line.startsWith("実行 ")),
       ]).toEqual([true, true]);
     });
 
@@ -3277,5 +3375,238 @@ describe("renderDetail", () => {
         expect(lines.join("\n")).not.toContain("受け取り");
       },
     );
+  });
+});
+
+describe("renderDetail on a terminal", () => {
+  const TTY: RenderEnv = {
+    ...PLAIN,
+    style: createStyle(false, true),
+    width: 100,
+  };
+  const COLOR: RenderEnv = { ...TTY, style: createStyle(true) };
+
+  // 実行の表の行。見出し(`実行 N`)の次から、次の節の前の空行の手前まで。
+  function runRowsOf(lines: readonly string[]): string[] {
+    const start = lines.findIndex((line) =>
+      Bun.stripANSI(line).startsWith("実行 "),
+    );
+    const rest = lines.slice(start + 1);
+    const end = rest.indexOf("");
+    return end === -1 ? rest : rest.slice(0, end);
+  }
+
+  // 状態の行。見出しと値の間の空白は、ほかの行の見出しの幅で決まるので、空白をそろえて比べる。
+  const statusLineOf = (lines: readonly string[]) =>
+    (lines.find((line) => line.includes("状態")) ?? "").replaceAll(
+      /\s+/gu,
+      " ",
+    );
+
+  describe("the status", () => {
+    test.each([
+      ["done", "✓ 完了"],
+      ["canceled", "- 中止"],
+      ["running", "› 進行中"],
+      ["in_review", "! 確認待ち"],
+      ["failed", "✗ 失敗"],
+      ["todo", "- 待機中"],
+    ] as const)(
+      "puts the mark of the list before the status (%s)",
+      (status, text) => {
+        const lines = show(detail({ status }), [], [], TTY);
+
+        expect(statusLineOf(lines)).toBe(` 状態 ${text}`);
+      },
+    );
+
+    test("puts no mark when the output is not a terminal", () => {
+      const lines = show(detail({ status: "done" }), [], [], PLAIN);
+
+      expect(statusLineOf(lines)).toBe(" 状態 完了");
+    });
+
+    test("colors only the mark", () => {
+      const lines = show(detail({ status: "done" }), [], [], COLOR);
+
+      expect(
+        lines.some((line) => line.endsWith("\u001b[32m✓\u001b[39m 完了")),
+      ).toBe(true);
+    });
+
+    test("does not call a review that waits for a fix an item that waits for a person", () => {
+      const lines = show(
+        detail({
+          status: "reported",
+          kind: "review",
+          findingFixWait: "fix_running",
+        }),
+        [],
+        [],
+        TTY,
+      );
+
+      expect(statusLineOf(lines)).toBe(" 状態 › 確認待ち");
+    });
+  });
+
+  test("dims the URL of the screen", () => {
+    const lines = show(detail(), [], [], COLOR);
+
+    expect(
+      lines.some((line) => line.includes("\u001b[2mhttp://127.0.0.1:23500/")),
+    ).toBe(true);
+  });
+
+  test("wraps a long title under the title", () => {
+    const lines = show(detail({ number: 16, title: "あ".repeat(60) }), [], [], {
+      ...TTY,
+      width: 40,
+    });
+
+    expect(lines.slice(0, 3)).toEqual([
+      `#16  ${"あ".repeat(17)}`,
+      `     ${"あ".repeat(17)}`,
+      `     ${"あ".repeat(17)}`,
+    ]);
+  });
+
+  test("keeps a long title on one line when the output is not a terminal", () => {
+    const lines = show(
+      detail({ number: 16, title: "あ".repeat(60) }),
+      [],
+      [],
+      PLAIN,
+    );
+
+    expect(lines[0]).toBe(`#16  ${"あ".repeat(60)}`);
+  });
+
+  describe("the mark at the head of a run", () => {
+    test.each([
+      ["succeeded", "✓"],
+      ["failed", "✗"],
+      ["running", "›"],
+      ["paused", "-"],
+      ["canceled", "-"],
+    ] as const)("is the mark of a run that is %s", (result, mark) => {
+      const lines = show(detail(), [run({ result })], [], TTY);
+
+      expect(runRowsOf(lines)[0]?.startsWith(`  ${mark} `)).toBe(true);
+    });
+
+    test("is the mark of a stop that waits for an answer", () => {
+      const stop = run({
+        result: "failed",
+        failureKind: "checks_failed",
+        inputRequest: {
+          id: "stop-1",
+          state: "unanswered",
+          hasAgentMessage: true,
+        },
+      });
+
+      const lines = show(detail({ status: "awaiting_input" }), [stop], [], TTY);
+
+      expect(runRowsOf(lines)[0]?.startsWith("  ! 1回目")).toBe(true);
+    });
+
+    test("is the mark of a stop that was answered", () => {
+      const stop = run({
+        result: "failed",
+        failureKind: "checks_failed",
+        inputRequest: { id: "stop-1", state: "queued", hasAgentMessage: true },
+      });
+
+      const lines = show(detail({ status: "running" }), [stop], [], TTY);
+
+      expect(runRowsOf(lines)[0]?.startsWith("  - 1回目")).toBe(true);
+    });
+
+    test("is the mark of a run that waits at the gate", () => {
+      const gate = run({
+        result: "paused",
+        phase: "defining_requirements",
+        pauseReason: "requirements_review",
+        requirements: REQUIREMENTS_SAMPLE,
+      });
+
+      const lines = show(detail({ status: "paused" }), [gate], [], TTY);
+
+      expect(runRowsOf(lines)[0]?.startsWith("  ! 1回目")).toBe(true);
+    });
+
+    test("is not on a run when the output is not a terminal", () => {
+      const lines = show(detail(), [run({ result: "succeeded" })], [], PLAIN);
+
+      expect(runRowsOf(lines)[0]?.startsWith("  1回目")).toBe(true);
+    });
+
+    test("is colored by what it means", () => {
+      const lines = show(detail(), [run({ result: "failed" })], [], COLOR);
+
+      expect(runRowsOf(lines)[0]).toContain("\u001b[31m✗\u001b[39m");
+    });
+  });
+
+  test("writes the count of the runs after the heading like the list", () => {
+    const lines = show(detail(), [run()], [], PLAIN);
+
+    expect(lines).toContain("実行 1");
+  });
+
+  test("wraps the details of a run under themselves", () => {
+    const lines = show(detail(), [run({ result: "succeeded" })], [], {
+      ...TTY,
+      width: 44,
+    });
+
+    expect(runRowsOf(lines).length).toBeGreaterThan(1);
+  });
+
+  test("breaks the details of a run at the dots, and never inside an entry", () => {
+    const lines = show(
+      detail(),
+      [
+        run({
+          result: "succeeded",
+          prNumber: 12,
+          claudeCodeVersions: ["2.1.352"],
+        }),
+      ],
+      [],
+      { ...TTY, width: 44 },
+    );
+
+    expect(runRowsOf(lines)).toEqual([
+      "  ✓ 1回目  成功  実装 · 12月4日 9:10 · 30分",
+      "                 $1.23 · PR #12",
+      "                 Claude Code 2.1.352",
+    ]);
+  });
+
+  test("does not cut the note of a run", () => {
+    const failed = run({ result: "failed", failureKind: "checks_failed" });
+
+    const lines = show(detail(), [failed], [], { ...TTY, width: 24 });
+
+    expect(runRowsOf(lines).join("").replaceAll(" ", "")).toContain(
+      "検証が通りませんでした",
+    );
+  });
+
+  test("wraps the sentences of a section under the text", () => {
+    const item = detail({
+      status: "awaiting_input",
+      inputRequest: inputRequest(),
+    });
+
+    const lines = show(item, [run()], [], { ...TTY, width: 40 });
+
+    expect(
+      lines
+        .filter((line) => !line.includes("://"))
+        .every((line) => displayWidth(line, { ambiguousWide: true }) <= 40),
+    ).toBe(true);
   });
 });

@@ -22,41 +22,47 @@ const PLAIN: RenderEnv = {
 
 const PERIOD = { since: "2026-12-01", until: "2026-12-06" };
 
-// 見出しと値の組。列の空白は数えない。
-function pairs(lines: readonly string[]): [string, string][] {
-  return lines.map((line) => {
-    const [label = "", value = ""] = line
-      .split(/ {2,}/)
-      .filter((part) => part !== "");
-    return [label.trim(), value];
-  });
-}
-
-// 見出しと値の組の行。表の前の空行より上である。
-function pairLines(lines: readonly string[]): string[] {
-  return sections(lines)[0] ?? [];
-}
-
-// 空行で区切った、出力のまとまり。0番目は見出しと値の組、1番目は指摘の結果の表、2番目からは変更の要約の区分の表。
-function sections(lines: readonly string[]): string[][] {
-  return lines.reduce<string[][]>(
-    (grouped, line) =>
-      line === ""
-        ? [...grouped, []]
-        : [...grouped.slice(0, -1), [...(grouped.at(-1) ?? []), line]],
-    [[]],
+// 見出しの行。字下げのない行のうち、1行目の期間を除いたもの。
+function headingsOf(lines: readonly string[]): string[] {
+  return lines.filter(
+    (line, index) => index > 0 && line !== "" && !line.startsWith(" "),
   );
 }
 
-// 指摘の結果の表の行。
-function tableLines(lines: readonly string[]): string[] {
-  return sections(lines)[1] ?? [];
+// 行から、空行までのまとまり。`start` で始まる行(字下げは除いて比べる)から、次の空行の手前まで。
+function blockOf(lines: readonly string[], start: string): string[] {
+  const from = lines.findIndex((line) => line.trim().startsWith(start));
+  const rest = lines.slice(from);
+  const end = rest.indexOf("");
+  return end === -1 ? rest : rest.slice(0, end);
 }
 
-const SIZE_TABLE = 2;
-const FLAG_TABLE = 3;
-const RISK_TABLE = 4;
-const REVIEW_TABLE = 5;
+// 節の見出しの下の行。見出しの行と同じ行から、次の空行の手前まで数え、見出しの行は除く。
+function sectionOf(lines: readonly string[], heading: string): string[] {
+  const rest = lines.slice(lines.indexOf(heading));
+  const end = rest.indexOf("");
+  return (end === -1 ? rest : rest.slice(0, end)).slice(1);
+}
+
+// 見出しと値の組。列の空白は数えない。割合の補足の前の空白も詰める。
+function pairs(lines: readonly string[]): [string, string][] {
+  return lines.map((line) => {
+    const [label = "", value = ""] = line
+      .trim()
+      .split(/ {2,}/)
+      .filter((part) => part !== "");
+    return [label.trim(), value.replace(/(%)\s+（/, "$1（")];
+  });
+}
+
+// すべての節の、見出しと値の組。
+function allPairs(lines: readonly string[]): [string, string][] {
+  return pairs(
+    ["PR", "マージの後", "流れ", "レビュー", "PR 前のレビュー"].flatMap(
+      (heading) => sectionOf(lines, heading),
+    ),
+  );
+}
 
 // 区分の表の見出しと値の組。表の値は、右に寄せた列なので、空白で区切って読む。
 function cells(line: string | undefined): string[] {
@@ -64,29 +70,74 @@ function cells(line: string | undefined): string[] {
 }
 
 describe("renderMetrics", () => {
-  test("lists the numbers with their labels", () => {
-    expect(pairs(pairLines(renderMetrics(metrics(), PERIOD, PLAIN)))).toEqual([
-      ["期間", "2026-12-01 〜 2026-12-06（JST）"],
+  test("names the period on the first line", () => {
+    expect(renderMetrics(metrics(), PERIOD, PLAIN)[0]).toBe(
+      "期間  2026-12-01 〜 2026-12-06（JST）",
+    );
+  });
+
+  test("divides the numbers into sections with a heading each", () => {
+    expect(headingsOf(renderMetrics(metrics(), PERIOD, PLAIN))).toEqual([
+      "PR",
+      "マージの後",
+      "流れ",
+      "レビュー",
+      "変更",
+      "PR 前のレビュー",
+      "モデルごとの呼び出し",
+    ]);
+  });
+
+  test("puts an empty line between the sections", () => {
+    const lines = renderMetrics(metrics(), PERIOD, PLAIN);
+
+    expect(
+      headingsOf(lines).every(
+        (heading) => lines[lines.indexOf(heading) - 1] === "",
+      ),
+    ).toBe(true);
+  });
+
+  test("lists the numbers of the pull requests", () => {
+    const lines = renderMetrics(metrics(), PERIOD, PLAIN);
+
+    expect(pairs(sectionOf(lines, "PR"))).toEqual([
       ["PR の件数", "4"],
       ["マージした", "3"],
       ["閉じた", "1"],
-      ["閉じた理由: 意図違い", "0"],
       ["閉じた理由: 方針違い", "1"],
-      ["閉じた理由: 不具合", "0"],
-      ["閉じた理由: 大きすぎる", "0"],
-      ["閉じた理由: その他", "0"],
-      ["閉じた理由: まだ選んでいない", "0"],
       ["人の手を入れずにマージ", "33%（1 / 3）"],
       ["人がコミットを足さずにマージ", "67%（2 / 3）"],
-      ["マージ後の CI が失敗した割合", "0%（0 / 2）"],
-      ["後から不具合が見つかった割合", "33%（1 / 3）"],
-      ["直しの回数の平均", "0.5"],
       ["止まった割合", "17%（1 / 6）"],
-      ["やり直した回数", "1"],
-      ["登録から PR までの時間の中央値", "42分"],
       ["確認待ちの時間の中央値", "90分"],
       ["マージ1件あたりの費用", "$2.31"],
+    ]);
+  });
+
+  test("lists the numbers after the merge", () => {
+    const lines = renderMetrics(metrics(), PERIOD, PLAIN);
+
+    expect(pairs(sectionOf(lines, "マージの後"))).toEqual([
+      ["マージ後の CI が失敗した割合", "0%（0 / 2）"],
+      ["後から不具合が見つかった割合", "33%（1 / 3）"],
+    ]);
+  });
+
+  test("lists the numbers of the flow", () => {
+    const lines = renderMetrics(metrics(), PERIOD, PLAIN);
+
+    expect(pairs(sectionOf(lines, "流れ"))).toEqual([
+      ["登録から PR までの時間の中央値", "42分"],
+      ["直しの回数の平均", "0.5"],
+      ["やり直した回数", "1"],
       ["マージ1件あたりの動いていた時間", "18分"],
+    ]);
+  });
+
+  test("lists the numbers of the reviews", () => {
+    const lines = renderMetrics(metrics(), PERIOD, PLAIN);
+
+    expect(pairs(sectionOf(lines, "レビュー"))).toEqual([
       ["レビューの回数", "5"],
       ["コードを動かした", "2"],
       ["読むだけ", "3"],
@@ -105,40 +156,68 @@ describe("renderMetrics", () => {
     ]);
   });
 
-  test("indents the parts of the number of pull requests", () => {
-    const lines = renderMetrics(metrics(), PERIOD, PLAIN);
+  test("indents a row under its heading, and a part of a number deeper", () => {
+    const lines = sectionOf(renderMetrics(metrics(), PERIOD, PLAIN), "PR");
 
-    expect(lines.slice(2, 4).map((line) => line.startsWith("  "))).toEqual([
-      true,
-      true,
+    expect(lines.slice(0, 3).map((line) => line.search(/\S/))).toEqual([
+      2, 4, 4,
     ]);
   });
 
-  test("starts every value at the same display column", () => {
-    const lines = pairLines(renderMetrics(metrics(), PERIOD, PLAIN));
-    const values = pairs(lines).map(([, value]) => value);
-    const starts = lines.map((line, index) =>
-      displayWidth(line.slice(0, line.length - (values[index] ?? "").length)),
-    );
+  test("leaves out the reasons for closing that no pull request has", () => {
+    const lines = renderMetrics(metrics(), PERIOD, PLAIN);
 
-    expect(new Set(starts).size).toBe(1);
+    expect(
+      sectionOf(lines, "PR").filter((line) => line.includes("閉じた理由")),
+    ).toHaveLength(1);
   });
 
+  test("keeps the reason for closing that was not chosen", () => {
+    const base = metrics();
+    const lines = renderMetrics(
+      metrics({
+        closeReasonCounts: { ...base.closeReasonCounts, unset: 2 },
+      }),
+      PERIOD,
+      PLAIN,
+    );
+
+    expect(
+      pairs(sectionOf(lines, "PR")).find(([label]) =>
+        label.includes("まだ選んでいない"),
+      ),
+    ).toEqual(["閉じた理由: まだ選んでいない", "2"]);
+  });
+
+  test.each(["PR", "マージの後", "流れ", "レビュー", "PR 前のレビュー"])(
+    "ends every number of the section %s at the same display column",
+    (heading) => {
+      const rows = sectionOf(renderMetrics(metrics(), PERIOD, PLAIN), heading);
+      const ends = rows.map((line) =>
+        displayWidth(line.replace(/\s*（.*）$/, "").replace(/(%|分)\s*$/, "")),
+      );
+
+      expect(new Set(ends).size).toBe(1);
+    },
+  );
+
   test("lays out the outcomes of the findings by label as a table", () => {
-    expect(tableLines(renderMetrics(metrics(), PERIOD, PLAIN))).toEqual([
-      "指摘の印  修正済み  見送り  回答済み  修正に失敗  修正中  状態なし  計",
-      "MUST             1       0         0           0       0         0   1",
-      "IMO              2       1         0           1       0         0   4",
-      "NITS             0       1         1           0       0         0   2",
-      "Q                0       0         0           0       1         0   1",
-      "計               3       2         1           1       1         0   8",
+    expect(
+      blockOf(renderMetrics(metrics(), PERIOD, PLAIN), "指摘の印"),
+    ).toEqual([
+      "  指摘の印  修正済み  見送り  回答済み  修正に失敗  修正中  状態なし  計",
+      "  MUST             1       0         0           0       0         0   1",
+      "  IMO              2       1         0           1       0         0   4",
+      "  NITS             0       1         1           0       0         0   2",
+      "  Q                0       0         0           0       1         0   1",
+      "  計               3       2         1           1       1         0   8",
     ]);
   });
 
   test("keeps the table in 80 columns", () => {
     const widest = Math.max(
-      ...tableLines(renderMetrics(metrics(), PERIOD, PLAIN)).map((line) =>
-        displayWidth(line),
+      ...blockOf(renderMetrics(metrics(), PERIOD, PLAIN), "指摘の印").map(
+        (line) => displayWidth(line),
       ),
     );
 
@@ -170,7 +249,7 @@ describe("renderMetrics", () => {
       PLAIN,
     );
     const widest = Math.max(
-      ...tableLines(lines).map((line) => displayWidth(line)),
+      ...blockOf(lines, "指摘の印").map((line) => displayWidth(line)),
     );
 
     expect(widest).toBeLessThanOrEqual(80);
@@ -179,8 +258,47 @@ describe("renderMetrics", () => {
   test("dims the header of the table when colors are on", () => {
     const colored = { ...PLAIN, style: createStyle(true) };
 
-    expect(tableLines(renderMetrics(metrics(), PERIOD, colored))[0]).toContain(
-      "\u001b[2m",
+    expect(
+      blockOf(
+        renderMetrics(metrics(), PERIOD, colored),
+        "\u001b[2m指摘の印",
+      )[0],
+    ).toContain("\u001b[2m");
+  });
+
+  test("dims a row of a table whose numbers are all zero", () => {
+    const colored = { ...PLAIN, style: createStyle(true) };
+    const { reviews } = metrics();
+    const none = {
+      fixed: 0,
+      declined: 0,
+      answered: 0,
+      failed: 0,
+      fixing: 0,
+      undetermined: 0,
+    };
+
+    const lines = renderMetrics(
+      metrics({
+        reviews: {
+          ...reviews,
+          findingOutcomes: {
+            ...reviews.findingOutcomes,
+            countsByLabel: {
+              ...reviews.findingOutcomes.countsByLabel,
+              must: none,
+            },
+          },
+        },
+      }),
+      PERIOD,
+      colored,
+    );
+
+    expect(
+      lines.find((line) => line.startsWith("  \u001b[2mMUST\u001b[22m")),
+    ).toBe(
+      "  \u001b[2mMUST\u001b[22m             \u001b[2m0\u001b[22m       \u001b[2m0\u001b[22m         \u001b[2m0\u001b[22m           \u001b[2m0\u001b[22m       \u001b[2m0\u001b[22m         \u001b[2m0\u001b[22m   \u001b[2m0\u001b[22m",
     );
   });
 
@@ -197,9 +315,9 @@ describe("renderMetrics", () => {
   });
 
   test("puts the main number before the number without human commits", () => {
-    const labels = pairs(renderMetrics(metrics(), PERIOD, PLAIN)).map(
-      ([label]) => label,
-    );
+    const labels = pairs(
+      sectionOf(renderMetrics(metrics(), PERIOD, PLAIN), "PR"),
+    ).map(([label]) => label);
 
     expect(labels.indexOf("人の手を入れずにマージ")).toBe(
       labels.indexOf("人がコミットを足さずにマージ") - 1,
@@ -243,9 +361,9 @@ describe("renderMetrics", () => {
   ] as const)(
     "shows a dash for a number it cannot give (%s)",
     (_case, missing, label) => {
-      const value = pairs(renderMetrics(metrics(missing), PERIOD, PLAIN)).find(
-        ([row]) => row === label,
-      )?.[1];
+      const value = allPairs(
+        renderMetrics(metrics(missing), PERIOD, PLAIN),
+      ).find(([row]) => row === label)?.[1];
 
       expect(value).toBe("—");
     },
@@ -287,7 +405,7 @@ describe("renderMetrics", () => {
     "shows a dash for a number of the reviews it cannot give (%s)",
     (_case, missing, label, nth) => {
       const { reviews } = metrics();
-      const value = pairs(
+      const value = allPairs(
         renderMetrics(
           metrics({ reviews: { ...reviews, ...missing } }),
           PERIOD,
@@ -298,6 +416,20 @@ describe("renderMetrics", () => {
       expect(value).toBe("—");
     },
   );
+
+  test("dims a dash when colors are on", () => {
+    const colored = { ...PLAIN, style: createStyle(true) };
+
+    const lines = renderMetrics(
+      metrics({ costUsdPerMerge: null }),
+      PERIOD,
+      colored,
+    );
+
+    expect(lines.some((line) => line.endsWith("\u001b[2m—\u001b[22m"))).toBe(
+      true,
+    );
+  });
 
   test.each([
     ["no dates", { since: undefined, until: undefined }, "すべて"],
@@ -312,13 +444,36 @@ describe("renderMetrics", () => {
       "最初 〜 2026-12-06（JST）",
     ],
   ] as const)("names the period (%s)", (_case, period, text) => {
-    expect(pairs(renderMetrics(metrics(), period, PLAIN))[0]?.[1]).toBe(text);
+    expect(renderMetrics(metrics(), period, PLAIN)[0]).toBe(`期間  ${text}`);
   });
 
-  test("dims the labels of the top rows when colors are on", () => {
+  test("dims the labels of the rows when colors are on", () => {
     const colored = { ...PLAIN, style: createStyle(true) };
 
-    expect(renderMetrics(metrics(), PERIOD, colored)[0]).toContain("\u001b[2m");
+    expect(
+      sectionOf(
+        renderMetrics(metrics(), PERIOD, colored),
+        "\u001b[1mPR\u001b[22m",
+      )[0],
+    ).toContain("\u001b[2mPR の件数\u001b[22m");
+  });
+
+  test("makes the heading of a section bold when colors are on", () => {
+    const colored = { ...PLAIN, style: createStyle(true) };
+
+    expect(renderMetrics(metrics(), PERIOD, colored)).toContain(
+      "\u001b[1mPR\u001b[22m",
+    );
+  });
+
+  test("dims the detail of a ratio when colors are on", () => {
+    const colored = { ...PLAIN, style: createStyle(true) };
+
+    expect(
+      renderMetrics(metrics(), PERIOD, colored).some((line) =>
+        line.endsWith("\u001b[2m（1 / 3）\u001b[22m"),
+      ),
+    ).toBe(true);
   });
 });
 
@@ -423,97 +578,98 @@ describe("renderMetricsSeries", () => {
   });
 });
 
+const SIZE_TITLE = "変更の大きさ（PR）";
+const FLAG_TITLE = "変更の印（PR）";
+const RISK_TITLE = "危険度（PR）";
+const REVIEW_SIZE_TITLE = "変更の大きさ（レビュー）";
+const RESULT_TITLE = "PR 前のレビューの結果（PR）";
+const AGREEMENT_TITLE = "PR 前と PR 後のレビュー（PR）";
+
 describe("renderMetrics by the change", () => {
   test("lays out the pull requests by the size of the change as a table", () => {
-    const lines = sections(renderMetrics(metrics(), PERIOD, PLAIN))[SIZE_TABLE];
+    const lines = blockOf(renderMetrics(metrics(), PERIOD, PLAIN), SIZE_TITLE);
 
     expect(lines).toEqual([
-      "変更の大きさ（PR）  PR  マージ  人の手を入れずに  不具合",
-      "50行未満             1       1             1 / 1   0 / 1",
-      "50〜199行            1       1             0 / 1   1 / 1",
-      "200〜499行           1       0             0 / 1   0 / 0",
-      "500行以上            0       0             0 / 0   0 / 0",
-      "記録なし             1       1             0 / 0   0 / 1",
+      "  変更の大きさ（PR）  PR  マージ  人の手を入れずに  不具合",
+      "  50行未満             1       1             1 / 1   0 / 1",
+      "  50〜199行            1       1             0 / 1   1 / 1",
+      "  200〜499行           1       0             0 / 1   0 / 0",
+      "  500行以上            0       0             0 / 0   0 / 0",
+      "  記録なし             1       1             0 / 0   0 / 1",
     ]);
   });
 
   test("lays out the pull requests by the flags as a table, with the kinds under the flagged ones", () => {
-    const lines = sections(renderMetrics(metrics(), PERIOD, PLAIN))[FLAG_TABLE];
+    const lines = blockOf(renderMetrics(metrics(), PERIOD, PLAIN), FLAG_TITLE);
 
     expect(lines).toEqual([
-      "変更の印（PR）      PR  マージ  人の手を入れずに  不具合",
-      "あり                 1       1             0 / 1   1 / 1",
-      "・依存               1       1             0 / 1   1 / 1",
-      "・マイグレーション   1       1             0 / 1   1 / 1",
-      "なし                 1       1             1 / 1   0 / 1",
-      "記録なし             1       1             0 / 0   0 / 1",
+      "  変更の印（PR）      PR  マージ  人の手を入れずに  不具合",
+      "  あり                 1       1             0 / 1   1 / 1",
+      "  ・依存               1       1             0 / 1   1 / 1",
+      "  ・マイグレーション   1       1             0 / 1   1 / 1",
+      "  なし                 1       1             1 / 1   0 / 1",
+      "  記録なし             1       1             0 / 0   0 / 1",
     ]);
   });
 
   test("leaves out the kinds without pull requests", () => {
-    const lines = sections(renderMetrics(metrics(), PERIOD, PLAIN))[FLAG_TABLE];
+    const lines = blockOf(renderMetrics(metrics(), PERIOD, PLAIN), FLAG_TITLE);
 
-    expect((lines ?? []).filter((line) => line.startsWith("・")).length).toBe(
-      2,
-    );
+    expect(lines.filter((line) => line.trim().startsWith("・")).length).toBe(2);
   });
 
   test("keeps the rows of the sizes without pull requests", () => {
-    const lines = sections(renderMetrics(metrics(), PERIOD, PLAIN))[SIZE_TABLE];
+    const lines = blockOf(renderMetrics(metrics(), PERIOD, PLAIN), SIZE_TITLE);
 
-    expect(cells(lines?.[4])).toEqual([
-      "500行以上",
-      "0",
-      "0",
-      "0 / 0",
-      "0 / 0",
-    ]);
+    expect(cells(lines[4])).toEqual(["500行以上", "0", "0", "0 / 0", "0 / 0"]);
   });
 
   test("lays out the pull requests by the risk of the change as a table", () => {
-    const lines = sections(renderMetrics(metrics(), PERIOD, PLAIN))[RISK_TABLE];
+    const lines = blockOf(renderMetrics(metrics(), PERIOD, PLAIN), RISK_TITLE);
 
     expect(lines).toEqual([
-      "危険度（PR）  PR  マージ  人の手を入れずに  不具合",
-      "低             1       1             1 / 1   0 / 1",
-      "中             1       1             0 / 1   1 / 1",
-      "高             1       0             0 / 1   0 / 0",
-      "記録なし       1       1             0 / 0   0 / 1",
+      "  危険度（PR）  PR  マージ  人の手を入れずに  不具合",
+      "  低             1       1             1 / 1   0 / 1",
+      "  中             1       1             0 / 1   1 / 1",
+      "  高             1       0             0 / 1   0 / 0",
+      "  記録なし       1       1             0 / 0   0 / 1",
     ]);
   });
 
   test("lays out the reviews by the size of the change as a table", () => {
-    const lines = sections(renderMetrics(metrics(), PERIOD, PLAIN))[
-      REVIEW_TABLE
-    ];
+    const lines = blockOf(
+      renderMetrics(metrics(), PERIOD, PLAIN),
+      REVIEW_SIZE_TITLE,
+    );
 
     expect(lines).toEqual([
-      "変更の大きさ（レビュー）  回数   費用  指摘/回  MUST あり",
-      "50行未満                     2  $0.75      1.5      0 / 2",
-      "50〜199行                    1  $1.50      4.0      1 / 1",
-      "200〜499行                   0      —        —      0 / 0",
-      "500行以上                    1  $3.25      6.0      0 / 1",
-      "記録なし                     1  $1.50        —      0 / 0",
+      "  変更の大きさ（レビュー）  回数   費用  指摘/回  MUST あり",
+      "  50行未満                     2  $0.75      1.5      0 / 2",
+      "  50〜199行                    1  $1.50      4.0      1 / 1",
+      "  200〜499行                   0      —        —      0 / 0",
+      "  500行以上                    1  $3.25      6.0      0 / 1",
+      "  記録なし                     1  $1.50        —      0 / 0",
     ]);
   });
 
   test("shows no findings per review for a size whose reviews could not tell them", () => {
-    const lines = sections(renderMetrics(metrics(), PERIOD, PLAIN))[
-      REVIEW_TABLE
-    ];
+    const lines = blockOf(
+      renderMetrics(metrics(), PERIOD, PLAIN),
+      REVIEW_SIZE_TITLE,
+    );
 
-    expect(cells(lines?.[5])[3]).toBe("—");
+    expect(cells(lines[5])[3]).toBe("—");
   });
 
   test.each([
-    ["sizes of the pull requests", SIZE_TABLE],
-    ["flags of the pull requests", FLAG_TABLE],
-    ["risks of the pull requests", RISK_TABLE],
-    ["sizes of the reviews", REVIEW_TABLE],
-  ])("keeps the table of the %s in 80 columns", (_name, index) => {
+    ["sizes of the pull requests", SIZE_TITLE],
+    ["flags of the pull requests", FLAG_TITLE],
+    ["risks of the pull requests", RISK_TITLE],
+    ["sizes of the reviews", REVIEW_SIZE_TITLE],
+  ])("keeps the table of the %s in 80 columns", (_name, title) => {
     const widest = Math.max(
-      ...(sections(renderMetrics(metrics(), PERIOD, PLAIN))[index] ?? []).map(
-        (line) => displayWidth(line),
+      ...blockOf(renderMetrics(metrics(), PERIOD, PLAIN), title).map((line) =>
+        displayWidth(line),
       ),
     );
 
@@ -549,7 +705,7 @@ describe("renderMetrics by the change", () => {
       PLAIN,
     );
     const widest = Math.max(
-      ...(sections(lines)[FLAG_TABLE] ?? []).map((line) => displayWidth(line)),
+      ...blockOf(lines, FLAG_TITLE).map((line) => displayWidth(line)),
     );
 
     expect(widest).toBeLessThanOrEqual(80);
@@ -557,12 +713,38 @@ describe("renderMetrics by the change", () => {
 
   test("dims the headers of the tables when colors are on", () => {
     const colored = { ...PLAIN, style: createStyle(true) };
-    const headers = [SIZE_TABLE, FLAG_TABLE, RISK_TABLE, REVIEW_TABLE].map(
-      (index) =>
-        sections(renderMetrics(metrics(), PERIOD, colored))[index]?.[0] ?? "",
+    const lines = renderMetrics(metrics(), PERIOD, colored);
+    const headers = [SIZE_TITLE, FLAG_TITLE, RISK_TITLE, REVIEW_SIZE_TITLE].map(
+      (title) => blockOf(lines, `\u001b[2m${title}`)[0] ?? "",
     );
 
     expect(headers.every((header) => header.includes("\u001b[2m"))).toBe(true);
+  });
+
+  test("dims a row without any pull request, and keeps it", () => {
+    const colored = { ...PLAIN, style: createStyle(true) };
+
+    const lines = blockOf(
+      renderMetrics(metrics(), PERIOD, colored),
+      `\u001b[2m${SIZE_TITLE}`,
+    );
+
+    expect(lines[4]).toBe(
+      "  \u001b[2m500行以上\u001b[22m            \u001b[2m0\u001b[22m       \u001b[2m0\u001b[22m             \u001b[2m0 / 0\u001b[22m   \u001b[2m0 / 0\u001b[22m",
+    );
+  });
+
+  test("does not dim a row that has a pull request", () => {
+    const colored = { ...PLAIN, style: createStyle(true) };
+
+    const lines = blockOf(
+      renderMetrics(metrics(), PERIOD, colored),
+      `\u001b[2m${SIZE_TITLE}`,
+    );
+
+    expect(lines[1]).toBe(
+      "  50行未満             1       1             1 / 1   0 / 1",
+    );
   });
 
   test("keeps every size and group but no kind for a period without pull requests", () => {
@@ -573,25 +755,21 @@ describe("renderMetrics by the change", () => {
     );
 
     expect([
-      sections(lines)[SIZE_TABLE]?.length,
-      sections(lines)[FLAG_TABLE]?.length,
-      sections(lines)[REVIEW_TABLE]?.length,
+      blockOf(lines, SIZE_TITLE).length,
+      blockOf(lines, FLAG_TITLE).length,
+      blockOf(lines, REVIEW_SIZE_TITLE).length,
     ]).toEqual([6, 4, 6]);
   });
 });
 
-const PRE_PR_BLOCK = 6;
-const PRE_PR_RESULT_TABLE = 7;
-const PRE_PR_AGREEMENT_TABLE = 8;
-
 describe("renderMetrics of the pre-PR reviews", () => {
   test("lists the numbers under the name of the pre-PR reviews", () => {
-    const lines = sections(renderMetrics(metrics(), PERIOD, PLAIN))[
-      PRE_PR_BLOCK
-    ];
+    const lines = sectionOf(
+      renderMetrics(metrics(), PERIOD, PLAIN),
+      "PR 前のレビュー",
+    );
 
-    expect(pairs(lines ?? [])).toEqual([
-      ["PR 前のレビュー", ""],
+    expect(pairs(lines)).toEqual([
       ["PR 前にレビューした", "5"],
       ["PR 前のレビューを終えられなかった", "2"],
       ["終えられなかった理由: レビューの金額の上限", "1"],
@@ -628,35 +806,37 @@ describe("renderMetrics of the pre-PR reviews", () => {
     );
 
     expect(
-      (sections(lines)[PRE_PR_BLOCK] ?? []).filter((line) =>
+      sectionOf(lines, "PR 前のレビュー").filter((line) =>
         line.includes("理由"),
       ),
     ).toEqual([]);
   });
 
   test("lays out the pull requests by the result of the review as a table", () => {
-    const lines = sections(renderMetrics(metrics(), PERIOD, PLAIN))[
-      PRE_PR_RESULT_TABLE
-    ];
+    const lines = blockOf(
+      renderMetrics(metrics(), PERIOD, PLAIN),
+      RESULT_TITLE,
+    );
 
     expect(lines).toEqual([
-      "PR 前のレビューの結果（PR）  PR  マージ  人の手を入れずに  不具合",
-      "MUST の指摘あり               1       1             0 / 1   1 / 1",
-      "MUST の指摘なし               2       2             2 / 2   0 / 2",
-      "レビューなし                  1       0             0 / 1   0 / 0",
+      "  PR 前のレビューの結果（PR）  PR  マージ  人の手を入れずに  不具合",
+      "  MUST の指摘あり               1       1             0 / 1   1 / 1",
+      "  MUST の指摘なし               2       2             2 / 2   0 / 2",
+      "  レビューなし                  1       0             0 / 1   0 / 0",
     ]);
   });
 
   test("lays out the must of the two reviews as a table with the totals", () => {
-    const lines = sections(renderMetrics(metrics(), PERIOD, PLAIN))[
-      PRE_PR_AGREEMENT_TABLE
-    ];
+    const lines = blockOf(
+      renderMetrics(metrics(), PERIOD, PLAIN),
+      AGREEMENT_TITLE,
+    );
 
     expect(lines).toEqual([
-      "PR 前と PR 後のレビュー（PR）  PR 後 MUST あり  PR 後 MUST なし  計",
-      "PR 前 MUST あり                              1                0   1",
-      "PR 前 MUST なし                              1                1   2",
-      "計                                           2                1   3",
+      "  PR 前と PR 後のレビュー（PR）  PR 後 MUST あり  PR 後 MUST なし  計",
+      "  PR 前 MUST あり                              1                0   1",
+      "  PR 前 MUST なし                              1                1   2",
+      "  計                                           2                1   3",
     ]);
   });
 
@@ -680,9 +860,7 @@ describe("renderMetrics of the pre-PR reviews", () => {
       PLAIN,
     );
     const widest = Math.max(
-      ...(sections(lines)[PRE_PR_RESULT_TABLE] ?? []).map((line) =>
-        displayWidth(line),
-      ),
+      ...blockOf(lines, RESULT_TITLE).map((line) => displayWidth(line)),
     );
 
     expect(widest).toBeLessThanOrEqual(80);
@@ -707,23 +885,17 @@ describe("renderMetrics of the pre-PR reviews", () => {
       PLAIN,
     );
     const widest = Math.max(
-      ...(sections(lines)[PRE_PR_AGREEMENT_TABLE] ?? []).map((line) =>
-        displayWidth(line),
-      ),
+      ...blockOf(lines, AGREEMENT_TITLE).map((line) => displayWidth(line)),
     );
 
     expect(widest).toBeLessThanOrEqual(80);
   });
 
-  test("dims the heading and the headers when colors are on", () => {
+  test("dims the headers of the tables when colors are on", () => {
     const colored = { ...PLAIN, style: createStyle(true) };
-    const heads = [
-      PRE_PR_BLOCK,
-      PRE_PR_RESULT_TABLE,
-      PRE_PR_AGREEMENT_TABLE,
-    ].map(
-      (index) =>
-        sections(renderMetrics(metrics(), PERIOD, colored))[index]?.[0] ?? "",
+    const lines = renderMetrics(metrics(), PERIOD, colored);
+    const heads = [RESULT_TITLE, AGREEMENT_TITLE].map(
+      (title) => blockOf(lines, `\u001b[2m${title}`)[0] ?? "",
     );
 
     expect(heads.every((head) => head.includes("\u001b[2m"))).toBe(true);
@@ -765,8 +937,7 @@ describe("renderMetrics of the pre-PR reviews", () => {
       PLAIN,
     );
 
-    expect(pairs(sections(lines)[PRE_PR_BLOCK] ?? [])).toEqual([
-      ["PR 前のレビュー", ""],
+    expect(pairs(sectionOf(lines, "PR 前のレビュー"))).toEqual([
       ["PR 前にレビューした", "0"],
       ["PR 前のレビューを終えられなかった", "0"],
       ["PR 前のレビューを見送った", "0"],
@@ -783,11 +954,13 @@ describe("renderMetrics of the pre-PR reviews", () => {
 });
 
 describe("renderMetrics of the model calls", () => {
-  // 出力の最後のまとまり(表の見出しの行から、記録が届いた起動の行まで)。
+  // 出力の最後のまとまり(見出しの次の行から、記録が届いた起動の行まで)。字下げは除く。
   function modelBlock(overrides: Partial<Metrics["modelCalls"]> = {}) {
     const calls = { ...metrics().modelCalls, ...overrides };
     const lines = renderMetrics(metrics({ modelCalls: calls }), PERIOD, PLAIN);
-    return sections(lines).at(-1) ?? [];
+    return lines
+      .slice(lines.indexOf("モデルごとの呼び出し"))
+      .map((line) => line.trimStart());
   }
 
   test("gives the table the name of the calls and the four columns", () => {
@@ -863,8 +1036,17 @@ describe("renderMetrics of the model calls", () => {
         costUsd: 99_999.99,
       },
     ];
+    const lines = renderMetrics(
+      metrics({
+        modelCalls: { ...metrics().modelCalls, models },
+      }),
+      PERIOD,
+      PLAIN,
+    );
     const widest = Math.max(
-      ...modelBlock({ models }).map((line) => displayWidth(line)),
+      ...lines
+        .slice(lines.indexOf("モデルごとの呼び出し"))
+        .map((line) => displayWidth(line)),
     );
 
     expect(widest).toBeLessThanOrEqual(80);
@@ -883,5 +1065,20 @@ describe("renderMetrics of the model calls", () => {
       "モデルごとの呼び出し",
       "この期間の起動7件に、記録は届いていません。",
     ]);
+  });
+
+  test("dims a model row whose numbers are all zero", () => {
+    const colored = { ...PLAIN, style: createStyle(true) };
+    const models = [{ model: "idle", requests: 0, failures: 0, costUsd: null }];
+
+    const lines = renderMetrics(
+      metrics({ modelCalls: { ...metrics().modelCalls, models } }),
+      PERIOD,
+      colored,
+    );
+
+    expect(lines.some((line) => line.includes("\u001b[2midle\u001b[22m"))).toBe(
+      true,
+    );
   });
 });

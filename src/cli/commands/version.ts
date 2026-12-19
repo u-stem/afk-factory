@@ -1,7 +1,13 @@
 import type { CommandSpec } from "@/cli/command";
-import { advise, type Context, println } from "@/cli/context";
+import { type Context, println } from "@/cli/context";
+import { withMark } from "@/cli/lib/style";
+import { padEnd } from "@/cli/lib/text";
 import { parseServerVersion } from "@/cli/server-version";
 import { shortCommit } from "@/shared/version-text";
+
+// 端末で、版の桁をそろえる。見出しの幅は、「サーバー」の8桁で、見出しと版の間は空白2つである。
+const LABEL_WIDTH = 8;
+const GAP = "  ";
 
 // サーバーの版を待つ時間の上限(ミリ秒)。サーバーが起きていなくても、版の表示を待たせないため。
 const SERVER_TIMEOUT_MS = 3000;
@@ -26,6 +32,19 @@ async function readServerVersion(context: Context) {
   }
 }
 
+// コミットが違うときに知らせる。標準エラーに、`!` を付けた1行と、直し方の1行を書く。
+// 直し方のコマンドは水色にする。端末でないときは、印も字下げも付けない。
+function adviseMismatch(context: Context): void {
+  const { errStyle: style, io } = context;
+  const lead = style.marked ? "  " : "";
+  io.err(
+    `${withMark(style, "attention", style.dim("afkctl とサーバーのコミットが違います。食い違うと、操作が失敗することがあります。"))}\n`,
+  );
+  io.err(
+    `${lead}${style.dim("そろえるには: ")}${style.cyan("afkctl update")}${style.dim("（サービスのとき。ほかは git pull とサーバーの再起動。docs/guide/upgrading.md）")}\n`,
+  );
+}
+
 async function run(_args: unknown, context: Context): Promise<void> {
   const local = await context.io.version();
   // サーバーの行と同じ決まりで書く。タグがあればタグとコミット、なければコミットだけ。
@@ -35,26 +54,31 @@ async function run(_args: unknown, context: Context): Promise<void> {
       local.tag,
       local.commit === undefined ? undefined : shortCommit(local.commit),
     ) ?? local.version;
-  println(context, `afkctl ${own}`);
+  // 見出しの幅は、決まっている。`afkctl` の行は、サーバーを待たずに、先に書く。
+  const row = (label: string, value: string) =>
+    context.style.marked
+      ? `${context.style.dim(padEnd(label, LABEL_WIDTH))}${GAP}${value}`
+      : `${label} ${value}`;
+  println(context, row("afkctl", own));
   const server = await readServerVersion(context);
-  if (server === undefined) return;
-  const line = lineOf(
-    server.tag,
-    server.commit === undefined ? undefined : shortCommit(server.commit),
-  );
-  if (line === undefined) return;
-  println(context, `サーバー ${line}`);
+  const line =
+    server === undefined
+      ? undefined
+      : lineOf(
+          server.tag,
+          server.commit === undefined ? undefined : shortCommit(server.commit),
+        );
+  if (line !== undefined) println(context, row("サーバー", line));
   // 形の確かめは、短く切ったコミットも受けるので、長さが揃うとは限らない。短い方が、長い方の前方に当たるかで比べる。
   if (
+    server !== undefined &&
+    line !== undefined &&
     local.commit !== undefined &&
     server.commit !== undefined &&
     !server.commit.startsWith(local.commit) &&
     !local.commit.startsWith(server.commit)
   ) {
-    advise(
-      context,
-      "afkctl とサーバーのコミットが違います。食い違うと、操作が失敗することがあります（docs/guide/upgrading.md）。",
-    );
+    adviseMismatch(context);
   }
 }
 

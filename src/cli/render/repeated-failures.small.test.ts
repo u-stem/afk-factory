@@ -54,10 +54,49 @@ describe("renderRepeatedFailures", () => {
     expect(render()[10]).toContain("0192ce07-8c4f-7d66-afec-2482b5c9b040");
   });
 
-  test("cuts the kind of the failure to the width of the terminal", () => {
-    const [, row] = render({ ...PLAIN, width: 60 });
+  test("folds the counts under the kind of the failure when the width is short", () => {
+    expect(render({ ...PLAIN, width: 60 }).slice(0, 5)).toEqual([
+      "リポジトリ  失敗の種類                        失敗した検証",
+      "            回数  作業項目  最後の失敗",
+      "acme/web    検証が通りませんでした            lint",
+      "               4         2  12月3日 10:00",
+      "acme/api    準備のコマンドが通りませんでした  —",
+    ]);
+  });
 
-    expect(row).toContain("…");
+  test("wraps the kind of the failure under itself when the width is shorter", () => {
+    expect(render({ ...PLAIN, width: 30 }).slice(2, 5)).toEqual([
+      "acme/web    検証が通りま  lint",
+      "            せんでした",
+      "               4         2  12月3日 10:00",
+    ]);
+  });
+
+  test("never cuts what the kind of the failure says", () => {
+    const text = render({ ...PLAIN, width: 40 }).join("");
+
+    expect(text).not.toContain("…");
+  });
+
+  test("puts a mark before the kind of the failure on a terminal", () => {
+    const lines = render({ ...PLAIN, style: createStyle(false, true) });
+
+    expect(lines[1]).toContain("✗ 検証が通りませんでした");
+  });
+
+  test("makes the repository bold and dims the counts of the items and the time when colors are on", () => {
+    const lines = render({ ...PLAIN, style: createStyle(true) });
+
+    expect(lines[1]).toBe(
+      "\u001b[1macme/web\u001b[22m    \u001b[31m✗\u001b[39m 検証が通りませんでした            lint             4         \u001b[2m2\u001b[22m  \u001b[2m12月3日 10:00\u001b[22m",
+    );
+  });
+
+  test("wraps the name of the failure above the runs when the width is short", () => {
+    expect(render({ ...PLAIN, width: 30 }).slice(10, 12)).toEqual([
+      "acme/web  検証が通りませんでし",
+      "  た（lint）",
+    ]);
   });
 
   test("does not put the text of the server into the lines as a control character", () => {

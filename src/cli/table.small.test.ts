@@ -7,6 +7,7 @@ import {
   columnWidths,
   formatPairs,
   formatTable,
+  markedCell,
   type Row,
 } from "@/cli/table";
 
@@ -186,6 +187,51 @@ describe("formatPairs", () => {
   });
 });
 
+describe("formatPairs that wraps the value", () => {
+  test("aligns the next line of a long value under the value", () => {
+    const lines = formatPairs(
+      [
+        [{ text: "状態" }, { text: "aaaa bbbb cccc dddd" }],
+        [{ text: "" }, { text: "memo" }],
+      ],
+      "  ",
+      18,
+    );
+
+    expect(lines).toEqual([
+      "  状態  aaaa bbbb",
+      "        cccc dddd",
+      "        memo",
+    ]);
+  });
+
+  test("does not cut a URL that is wider than the room", () => {
+    const lines = formatPairs(
+      [[{ text: "画面" }, { text: "http://127.0.0.1:23500/items/abc" }]],
+      "  ",
+      20,
+    );
+
+    expect(lines).toEqual(["  画面  http://127.0.0.1:23500/items/abc"]);
+  });
+
+  test("paints each wrapped line of the value", () => {
+    const lines = formatPairs(
+      [[{ text: "a" }, { text: "bbbb cccc", paint: (text) => `<${text}>` }]],
+      "",
+      9,
+    );
+
+    expect(lines).toEqual(["a  <bbbb>", "   <cccc>"]);
+  });
+
+  test("does not wrap when the width is not given", () => {
+    const lines = formatPairs([[{ text: "a" }, { text: "bbbb cccc" }]]);
+
+    expect(lines).toEqual(["a  bbbb cccc"]);
+  });
+});
+
 describe("the cells", () => {
   const FORGED = "x\n  #99  機能  偽の行";
 
@@ -230,5 +276,210 @@ describe("the cells", () => {
     const lines = formatPairs([[{ text: "状態" }, { text: FORGED }]], "  ");
 
     expect(lines).toEqual(["  状態  x #99 機能 偽の行"]);
+  });
+});
+
+describe("formatTable that wraps instead of cutting", () => {
+  const WRAP = { ...OPTIONS, overflow: "wrap" } as const;
+
+  test("wraps the flexible column under itself", () => {
+    const lines = formatTable(
+      [row("16", "ログイン画面のエラーを分かりやすく直す", "機能")],
+      { ...WRAP, width: 30 },
+    );
+
+    expect(lines).toEqual([
+      "  16  ログイン画面のエラ  機能",
+      "      ーを分かりやすく直",
+      "      す",
+    ]);
+  });
+
+  test("does not break a word of the flexible column", () => {
+    const lines = formatTable(
+      [row("16", "acme/afk-factory-extension", "機能")],
+      { ...WRAP, width: 20 },
+    );
+
+    expect(lines).toEqual(["  16  acme/afk-factory-extension  機能"]);
+  });
+
+  test("keeps the other columns on the first line", () => {
+    const lines = formatTable(
+      [row("16", "aaaa bbbb cccc dddd eeee ffff", "機能")],
+      { ...WRAP, width: 32 },
+    );
+
+    expect(lines.map((line) => line.endsWith("機能"))).toEqual([true, false]);
+  });
+
+  test("does not wrap when the width is not given", () => {
+    const lines = formatTable([row("16", "aaaa bbbb cccc dddd", "機能")], WRAP);
+
+    expect(lines).toEqual(["  16  aaaa bbbb cccc dddd  機能"]);
+  });
+
+  test("wraps the note under the flexible column", () => {
+    const lines = formatTable(
+      [
+        {
+          cells: [{ text: "16" }, { text: "title" }, { text: "機能" }],
+          note: { text: "aaaa bbbb cccc dddd eeee ffff" },
+        },
+      ],
+      { ...WRAP, width: 24 },
+    );
+
+    expect(lines.slice(1)).toEqual([
+      "      aaaa bbbb cccc",
+      "      dddd eeee ffff",
+    ]);
+  });
+
+  test("does not break a word of the note that is wider than the room", () => {
+    const lines = formatTable(
+      [
+        {
+          cells: [{ text: "16" }, { text: "title" }, { text: "機能" }],
+          note: { text: "01a23a03-3ee2-7035-a513-b1b5edca1526" },
+        },
+      ],
+      { ...WRAP, width: 20 },
+    );
+
+    expect(lines[1]).toBe("      01a23a03-3ee2-7035-a513-b1b5edca1526");
+  });
+
+  test("paints each wrapped piece of the flexible column", () => {
+    const lines = formatTable(
+      [
+        {
+          cells: [
+            { text: "16" },
+            { text: "aaaa bbbb cccc", paint: (text) => `<${text}>` },
+            { text: "機能" },
+          ],
+        },
+      ],
+      { ...WRAP, width: 24, flex: 1 },
+    );
+
+    expect(lines).toEqual(["  16  <aaaa bbbb>     機能", "      <cccc>"]);
+  });
+});
+
+describe("formatTable that folds the columns after one", () => {
+  const FOLD = {
+    ...OPTIONS,
+    align: ["left", "left", "left"],
+    flex: 2,
+    fold: 2,
+    overflow: "wrap",
+  } as const;
+
+  test("keeps one line for a row when it fits", () => {
+    const lines = formatTable([row("a", "b", "c")], { ...FOLD, width: 80 });
+
+    expect(lines).toEqual(["  a  b  c"]);
+  });
+
+  test("moves the columns after the fold to the line below, under the second column", () => {
+    const lines = formatTable(
+      [row("aaaa", "bbbb", "acme/afk-factory-extension")],
+      { ...FOLD, width: 20 },
+    );
+
+    expect(lines).toEqual([
+      "  aaaa  bbbb",
+      "        acme/afk-factory-extension",
+    ]);
+  });
+
+  test("folds every row in the same way", () => {
+    const lines = formatTable(
+      [row("aaaa", "bbbb", "acme/afk-factory-extension"), row("a", "b", "c")],
+      { ...FOLD, width: 20 },
+    );
+
+    expect(lines).toEqual([
+      "  aaaa  bbbb",
+      "        acme/afk-factory-extension",
+      "  a     b",
+      "        c",
+    ]);
+  });
+
+  test("keeps the note under the flexible column when it is above the fold", () => {
+    const lines = formatTable(
+      [
+        {
+          cells: [{ text: "aaaa" }, { text: "bbbb" }, { text: "c" }],
+          note: { text: "memo" },
+        },
+      ],
+      { ...FOLD, align: ["left", "left", "left"], flex: 0, fold: 2, width: 9 },
+    );
+
+    expect(lines).toEqual(["  aaaa  bbbb", "  memo", "        c"]);
+  });
+
+  test("does not fold when the width is not given", () => {
+    const lines = formatTable(
+      [row("aaaa", "bbbb", "acme/afk-factory-extension")],
+      FOLD,
+    );
+
+    expect(lines).toEqual(["  aaaa  bbbb  acme/afk-factory-extension"]);
+  });
+});
+
+describe("markedCell", () => {
+  test("puts the mark before the text on a terminal", () => {
+    expect(markedCell(createStyle(false, true), "done", "完了").text).toBe(
+      "✓ 完了",
+    );
+  });
+
+  test("leaves the text alone when the output is not a terminal", () => {
+    expect(markedCell(createStyle(false), "done", "完了").text).toBe("完了");
+  });
+
+  test("paints the mark and the text separately", () => {
+    const cell = markedCell(
+      createStyle(true),
+      "done",
+      "完了",
+      (text) => `<${text}>`,
+    );
+
+    expect(cell.paint?.("✓ 完了")).toBe("\u001b[32m✓\u001b[39m <完了>");
+  });
+
+  test("paints a piece without the mark as the text", () => {
+    const cell = markedCell(
+      createStyle(true),
+      "done",
+      "完了",
+      (text) => `<${text}>`,
+    );
+
+    expect(cell.paint?.("続き")).toBe("<続き>");
+  });
+
+  test("paints only the mark when there is no paint for the text", () => {
+    const cell = markedCell(createStyle(true), "failed", "失敗");
+
+    expect(cell.paint?.("✗ 失敗")).toBe("\u001b[31m✗\u001b[39m 失敗");
+  });
+
+  test("leaves a piece that is empty as it is", () => {
+    const cell = markedCell(
+      createStyle(true),
+      "done",
+      "完了",
+      (text) => `<${text}>`,
+    );
+
+    expect(cell.paint?.("")).toBe("");
   });
 });

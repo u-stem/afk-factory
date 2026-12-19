@@ -53,7 +53,7 @@ describe("afkctl show", () => {
   test("lists the runs", async () => {
     const result = await cli(["show", "16"], ROUTES);
 
-    expect(result.stdout).toContain("実行 (1)");
+    expect(result.stdout).toContain("実行 1");
   });
 
   test("prints the item and its runs as they are with --json", async () => {

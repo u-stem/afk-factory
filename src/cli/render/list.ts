@@ -1,9 +1,16 @@
 import type { FinishedList, Product, WorkItemList } from "@/cli/client";
 import type { RenderEnv } from "@/cli/context";
 import type { Safe } from "@/cli/lib/safe";
-import { MARK_GLYPHS, type MarkKind, withMark } from "@/cli/lib/style";
+import { withMark } from "@/cli/lib/style";
 import { rowNote } from "@/cli/render/notes";
-import { type Cell, columnWidths, formatTable, type Row } from "@/cli/table";
+import { SECTION_MARKS, statusMarkOf } from "@/cli/render/status-mark";
+import {
+  type Cell,
+  columnWidths,
+  formatTable,
+  markedCell,
+  type Row,
+} from "@/cli/table";
 import type { WorkItemStatus, WorkItemSummary } from "@/shared/api-types";
 import { formatDate } from "@/shared/date-format";
 import { doneEmptyText, unfinishedEmptyText } from "@/shared/empty-text";
@@ -12,7 +19,6 @@ import {
   listedStatusOf,
   SECTION_ORDER,
   type SectionFactory,
-  type SectionId,
   sectionNote,
   sectionOf,
 } from "@/shared/work-item-sections";
@@ -38,18 +44,6 @@ function emptyText(
 
 // 番号の列だけを右に寄せる。ほかの列は左に寄せる。
 const ALIGN = ["right"] as const;
-
-// 区切りの見出しの印。人の手が要るものは `!`、失敗は `✗`、ファクトリーが進めているものは `›`、待っているだけのものは `-`。
-const SECTION_MARKS: Record<SectionId, MarkKind> = {
-  awaiting_input: "attention",
-  failed: "failed",
-  in_review: "attention",
-  paused: "idle",
-  running: "running",
-  merge_checking: "running",
-  todo: "idle",
-  on_hold: "idle",
-};
 
 // 一覧の1行。プロダクトの列は、どれかの項目にプロダクト名が付くときだけ置く。
 function toRows(
@@ -98,16 +92,8 @@ function toRows(
 }
 
 // 終わった項目の状態の列。端末では、完了に `✓`、中止に `-` を、ラベルの前に付ける。
-// 印の色は、幅を数えた後に掛ける。印そのものは、1桁で、文字の先頭に置く。
 function finishedCell(status: WorkItemStatus, env: RenderEnv): Cell {
-  const label = STATUS_LABELS[status];
-  if (!env.style.marked) return { text: label };
-  const kind: MarkKind = status === "done" ? "done" : "idle";
-  return {
-    text: `${MARK_GLYPHS[kind]} ${label}`,
-    paint: (text) =>
-      `${env.style.mark(kind)}${text.slice(MARK_GLYPHS[kind].length)}`,
-  };
+  return markedCell(env.style, statusMarkOf({ status }), STATUS_LABELS[status]);
 }
 
 // 終わった項目の数。プロダクトで絞っていれば、そのプロダクトの数である。

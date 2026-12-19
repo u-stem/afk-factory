@@ -1,7 +1,8 @@
 import type { RenderEnv } from "@/cli/context";
+import { flowLines } from "@/cli/lib/prose";
 import type { Safe } from "@/cli/lib/safe";
 import { toOneLine } from "@/cli/lib/text";
-import { formatTable } from "@/cli/table";
+import { formatTable, markedCell } from "@/cli/table";
 import type { RepeatedFailures } from "@/shared/api-types";
 import { claudeCodeVersionsText } from "@/shared/claude-code-version-text";
 import { formatDateTime } from "@/shared/date-format";
@@ -32,6 +33,8 @@ export function noRepeatedFailuresText(
  *
  * 表は、1つの失敗を1行にする。直近の実行は、作業項目の ID と、何回目の実行かを添える。
  * 失敗した実行が使った Claude Code の版は、失敗の名前の下に1行で添える。
+ * 端末では、失敗の種類に `✗` を付け、リポジトリを太字にする。
+ * 幅が足りなければ、失敗の種類を折る。それでも足りなければ、回数から後ろを、行の下の1行に移す。リポジトリは切らない。
  * ID は、`afkctl show` に渡せる。失敗の詳細と、作業項目のタイトルは、応答が持たないので出さない。
  *
  * @param report 繰り返している失敗。
@@ -64,11 +67,11 @@ export function renderRepeatedFailures(
       ...report.groups.map((group) => ({
         cells: [
           { text: group.repository, paint: env.style.bold },
-          { text: FAILURE_LABELS[group.failureKind] },
+          markedCell(env.style, "failed", FAILURE_LABELS[group.failureKind]),
           { text: group.failedCheck ?? NONE },
           { text: String(group.runCount) },
-          { text: String(group.workItemCount) },
-          { text: when(group.lastFailedAt) },
+          { text: String(group.workItemCount), paint: env.style.dim },
+          { text: when(group.lastFailedAt), paint: env.style.dim },
         ],
       })),
     ],
@@ -77,23 +80,26 @@ export function renderRepeatedFailures(
       flex: 1,
       indent: "",
       width: env.width,
+      overflow: "wrap",
+      fold: 3,
     },
   );
   const recent = report.groups.flatMap((group) => [
     "",
     // 表を通らない行なので、サーバーの文字列に含まれる改行を、ここで1行にする。
-    // 区切りの空白2つが畳まれないよう、文字列ごとに畳む。
-    env.style.bold(
+    // 区切りの空白2つが畳まれないよう、文字列ごとに畳む。長ければ、2行目を字下げして折る。
+    ...flowLines(
       `${toOneLine(group.repository)}  ${FAILURE_LABELS[group.failureKind]}${group.failedCheck === null ? "" : `（${toOneLine(group.failedCheck)}）`}`,
+      { first: "", rest: "  ", width: env.width, paint: env.style.bold },
     ),
     // 版が変わった後に失敗が増えたかを読めるよう、失敗した実行が使った版を、古い失敗から順に出す。知らせた起動がなければ出さない。
     ...(group.claudeCodeVersions.length === 0
       ? []
-      : [
-          env.style.dim(
-            `  ${claudeCodeVersionsText(group.claudeCodeVersions)}`,
-          ),
-        ]),
+      : flowLines(claudeCodeVersionsText(group.claudeCodeVersions), {
+          first: "  ",
+          width: env.width,
+          paint: env.style.dim,
+        })),
     ...formatTable(
       group.evidence.map((run) => ({
         cells: [

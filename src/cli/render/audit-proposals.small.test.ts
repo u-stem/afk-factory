@@ -4,6 +4,7 @@ import type { RenderEnv } from "@/cli/context";
 import { auditProposals, NOW, TIME_ZONE } from "@/cli/fakes.test-support";
 import { toSafe } from "@/cli/lib/safe";
 import { createStyle } from "@/cli/lib/style";
+import { displayWidth } from "@/cli/lib/text";
 import {
   renderAuditProposalEvidence,
   renderAuditProposals,
@@ -73,8 +74,58 @@ describe("renderAuditProposals", () => {
     ).toEqual(["#3", "#5"]);
   });
 
-  test("cuts the title to the width of the terminal", () => {
-    expect(render({ ...PLAIN, width: 50 })[3]).toContain("…");
+  test("wraps the title under itself when the width is short", () => {
+    expect(render({ ...PLAIN, width: 78 }).slice(2)).toEqual([
+      "番号  回数  重さ  防げた段  題                         最後           扱い",
+      "  #3     3  中    レビュー  レビューに差分を渡す       12月3日 10:00  未決",
+      "  #5     1  重大  検証      テストの期待値を書き換え   12月2日 10:00  対応する",
+      "                            させない",
+    ]);
+  });
+
+  test("folds the last time and the treatment under the title when the width is shorter", () => {
+    expect(render({ ...PLAIN, width: 50 }).slice(2)).toEqual([
+      "番号  回数  重さ  防げた段  題",
+      "      最後           扱い",
+      "  #3     3  中    レビュー  レビューに差分を渡す",
+      "      12月3日 10:00  未決",
+      "  #5     1  重大  検証      テストの期待値を書き換",
+      "                            えさせない",
+      "      12月2日 10:00  対応する",
+    ]);
+  });
+
+  test("never cuts the title", () => {
+    expect(render({ ...PLAIN, width: 50 }).join("")).not.toContain("…");
+  });
+
+  test.each([
+    ["open", "! 未決"],
+    ["accepted", "› 対応する"],
+    ["dismissed", "- 見送る"],
+  ] as const)(
+    "puts a mark before the treatment %s on a terminal",
+    (treatment, text) => {
+      const report = auditProposals();
+      const [first] = report.proposals;
+      const lines = renderAuditProposals(
+        toSafe({
+          ...report,
+          proposals: first === undefined ? [] : [{ ...first, treatment }],
+        }),
+        { ...PLAIN, style: createStyle(false, true) },
+      );
+
+      expect(lines.at(-1)).toEndWith(text);
+    },
+  );
+
+  test("makes the title bold and dims the number, the stage and the last time when colors are on", () => {
+    const lines = render({ ...PLAIN, style: createStyle(true) });
+
+    expect(lines[3]).toBe(
+      "  \u001b[2m#3\u001b[22m     3  中    \u001b[2mレビュー\u001b[22m  \u001b[1mレビューに差分を渡す\u001b[22m              \u001b[2m12月3日 10:00\u001b[22m  \u001b[33m!\u001b[39m 未決",
+    );
   });
 
   test("says that the period has no proposal, after the number of the audits", () => {
@@ -180,5 +231,19 @@ describe("renderAuditProposalEvidence", () => {
         PLAIN,
       )[0],
     ).toBe("#3  a b");
+  });
+
+  test("wraps the name and the facts of the proposal under themselves when the width is short", () => {
+    const lines = evidence(0, { ...PLAIN, width: 24 });
+
+    expect(lines.slice(0, 4).every((line) => displayWidth(line) <= 24)).toBe(
+      true,
+    );
+  });
+
+  test("makes the name of the proposal bold when colors are on", () => {
+    expect(evidence(0, { ...PLAIN, style: createStyle(true) })[0]).toStartWith(
+      "\u001b[1m#3",
+    );
   });
 });

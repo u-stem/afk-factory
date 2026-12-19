@@ -9,7 +9,6 @@ import {
   stripControl,
   toOneLine,
   truncate,
-  wrapText,
 } from "@/cli/lib/text";
 
 describe("displayWidth", () => {
@@ -141,84 +140,6 @@ describe("escapeJson", () => {
     expect(text.replaceAll("\n", "")).not.toMatch(
       /[\p{Cc}\p{Cf}\p{Zl}\p{Zp}\u{3164}\u{180e}]/u,
     );
-  });
-});
-
-describe("wrapText", () => {
-  test("keeps a text that fits", () => {
-    expect(wrapText("機能を足す", 10)).toEqual(["機能を足す"]);
-  });
-
-  test("breaks a long text into lines that fit the width", () => {
-    expect(wrapText("機能を足して整える", 6)).toEqual([
-      "機能を",
-      "足して",
-      "整える",
-    ]);
-  });
-
-  test("does not break inside a grapheme", () => {
-    expect(wrapText("ab👨\u{200d}👩\u{200d}👧cd", 2)).toEqual([
-      "ab",
-      "👨\u{200d}👩\u{200d}👧",
-      "cd",
-    ]);
-  });
-
-  test("puts a character wider than the width on a line of its own", () => {
-    expect(wrapText("機能", 1)).toEqual(["機", "能"]);
-  });
-
-  test("does not break when there is no width to fit", () => {
-    expect(wrapText("abc", 0)).toEqual(["abc"]);
-  });
-
-  test("keeps an empty text as one empty line", () => {
-    expect(wrapText("", 4)).toEqual([""]);
-  });
-});
-
-describe("wrapText that keeps punctuation off the start of a line", () => {
-  test("leaves the full stop at the end of the line before", () => {
-    expect(wrapText("あいう。えお", 6, { hangPunctuation: true })).toEqual([
-      "あいう。",
-      "えお",
-    ]);
-  });
-
-  test("leaves a closing bracket at the end of the line before", () => {
-    expect(wrapText("あいう）えお", 6, { hangPunctuation: true })).toEqual([
-      "あいう）",
-      "えお",
-    ]);
-  });
-
-  test("breaks as usual without the option", () => {
-    expect(wrapText("あいう。えお", 6)).toEqual(["あいう", "。えお"]);
-  });
-
-  test("breaks before a character that may start a line", () => {
-    expect(wrapText("あいうえお", 6, { hangPunctuation: true })).toEqual([
-      "あいう",
-      "えお",
-    ]);
-  });
-});
-
-describe("wrapText with ambiguous-width characters counted as wide", () => {
-  test("counts a Greek letter as two columns", () => {
-    expect(wrapText("αβγδ", 4, { ambiguousWide: true })).toEqual(["αβ", "γδ"]);
-  });
-
-  test("counts a Greek letter as one column by default", () => {
-    expect(wrapText("αβγδ", 4)).toEqual(["αβγδ"]);
-  });
-
-  test("counts a box-drawing line as two columns each", () => {
-    expect(wrapText("─".repeat(6), 6, { ambiguousWide: true })).toEqual([
-      "───",
-      "───",
-    ]);
   });
 });
 

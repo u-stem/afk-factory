@@ -36,6 +36,8 @@ export type Style = {
   readonly yellow: (text: string) => string;
   /** 利用者が打つコマンドに使う水色。ほかの文字には使わない。 */
   readonly cyan: (text: string) => string;
+  /** 色と太字を付けるか。印を付ける(`marked`)ときでも、色を切っていれば false になる。 */
+  readonly colored: boolean;
   /** 印を付けるか。端末に出すときだけ true で、色を切っていても true になる。 */
   readonly marked: boolean;
   /** 印を1つ返す。印を付けないとき(`marked` が false)は空文字。 */
@@ -105,17 +107,19 @@ function styleOf(
   paints: typeof PLAIN_PAINTS,
   marks: Record<MarkKind, string>,
   marked: boolean,
+  colored: boolean,
 ): Style {
   return {
     ...paints,
+    colored,
     marked,
     mark: (kind) => (marked ? marks[kind] : ""),
   };
 }
 
-const PLAIN_STYLE = styleOf(PLAIN_PAINTS, PLAIN_MARKS, false);
-const MARKED_STYLE = styleOf(PLAIN_PAINTS, PLAIN_MARKS, true);
-const COLORED_STYLE = styleOf(COLORED_PAINTS, COLORED_MARKS, true);
+const PLAIN_STYLE = styleOf(PLAIN_PAINTS, PLAIN_MARKS, false, false);
+const MARKED_STYLE = styleOf(PLAIN_PAINTS, PLAIN_MARKS, true, false);
+const COLORED_STYLE = styleOf(COLORED_PAINTS, COLORED_MARKS, true, true);
 
 /**
  * 装飾の組を返す。

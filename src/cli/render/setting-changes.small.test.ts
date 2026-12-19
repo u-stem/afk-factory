@@ -47,7 +47,7 @@ describe("renderSettingChanges", () => {
     );
   });
 
-  test("cuts a long value, so that it does not squeeze the target", () => {
+  test("does not cut a long value", () => {
     const [change] = settingChanges().items;
     const long = "x".repeat(80);
     const lines = renderSettingChanges(
@@ -55,7 +55,7 @@ describe("renderSettingChanges", () => {
       PLAIN,
     );
 
-    expect(lines[1]).toEndWith(`${"x".repeat(23)}…`);
+    expect(lines[1]).toEndWith(long);
   });
 
   test("puts a value of several lines on one line", () => {
@@ -72,8 +72,107 @@ describe("renderSettingChanges", () => {
     expect(renderSettingChanges([], PLAIN)).toEqual([NO_SETTING_CHANGES_TEXT]);
   });
 
-  test("cuts the target to the width of the terminal", () => {
-    expect(render({ ...PLAIN, width: 70 })[1]).toContain("…");
+  test("says what changed first, with two lines for a change, on a terminal", () => {
+    expect(render({ ...PLAIN, width: 80 })).toEqual([
+      "12月10日 19:00  完全に削除      — → —",
+      "                Docs（プロダクト） · ファクトリー",
+      "12月10日 18:30  拡張リポジトリ  — → acme/ext",
+      "                Web（プロダクト） · API（画面か CLI）",
+      "12月10日 7:00   レビューの投稿  切 → 入",
+      "                ファクトリー · MCP",
+    ]);
+  });
+
+  test("wraps a long value under the values, and cuts nothing", () => {
+    const [change] = settingChanges().items;
+    const lines = renderSettingChanges(
+      toSafe(
+        change === undefined
+          ? []
+          : [
+              {
+                ...change,
+                after: "acme/store-web acme/store-api acme/store-docs",
+              },
+            ],
+      ),
+      { ...PLAIN, width: 50 },
+    );
+
+    expect(lines).toEqual([
+      "12月10日 19:00  完全に削除  — → acme/store-web",
+      "                            acme/store-api",
+      "                            acme/store-docs",
+      "                Docs（プロダクト） · ファクトリー",
+    ]);
+  });
+
+  test("aligns the item column across the rows, and shows a row that could not be read on one line", () => {
+    const [first] = settingChanges().items;
+    const lines = renderSettingChanges(
+      toSafe(
+        first === undefined
+          ? []
+          : [first, { id: 9, unreadable: "before" as const }],
+      ),
+      { ...PLAIN, width: 80 },
+    );
+
+    expect(lines).toEqual([
+      "12月10日 19:00  完全に削除        — → —",
+      "                Docs（プロダクト） · ファクトリー",
+      "—               読めない行（#9）  読めなかった列: before",
+    ]);
+  });
+
+  test("does not stretch the item column for a very long item name", () => {
+    const [change] = settingChanges().items;
+    const lines = renderSettingChanges(
+      toSafe(
+        change === undefined
+          ? []
+          : [{ ...change, key: "x".repeat(60), scope: "factory" as const }],
+      ),
+      { ...PLAIN, width: 120 },
+    );
+
+    expect(lines[0]).toContain(`${"x".repeat(60)}  `);
+  });
+
+  test("keeps the values in a room of at least 16 columns", () => {
+    const [change] = settingChanges().items;
+    const lines = renderSettingChanges(
+      toSafe(
+        change === undefined
+          ? []
+          : [{ ...change, after: "a b c d e f g h i j k l" }],
+      ),
+      { ...PLAIN, width: 20 },
+    );
+
+    expect(lines.slice(0, 2)).toEqual([
+      "12月10日 19:00  完全に削除  — → a b c d e f",
+      "                            g h i j k l",
+    ]);
+  });
+
+  test("dims the date and the line below, and makes the item bold when colors are on", () => {
+    const [change] = settingChanges().items;
+    const lines = renderSettingChanges(
+      toSafe(change === undefined ? [] : [change]),
+      { ...PLAIN, width: 80, style: createStyle(true) },
+    );
+
+    expect(lines).toEqual([
+      "\u001b[2m12月10日 19:00\u001b[22m  \u001b[1m完全に削除\u001b[22m  — → —",
+      "                \u001b[2mDocs（プロダクト） · ファクトリー\u001b[22m",
+    ]);
+  });
+
+  test("keeps the table for the output that is not a terminal", () => {
+    expect(render()[0]).toBe(
+      "日時            入口               対象                項目            前  後",
+    );
   });
 
   test("does not put the text of the server into the lines as a control character", () => {

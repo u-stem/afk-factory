@@ -133,7 +133,7 @@ describe("afkctl version", () => {
     expect(result.stderr).toBe("");
   });
 
-  test("says in one line that the commits differ", async () => {
+  test("says that the commits differ, and how to make them agree", async () => {
     const result = await cli(
       ["version"],
       serverRoute({ tag: "v0.2.0", commit: SERVER }),
@@ -147,7 +147,7 @@ describe("afkctl version", () => {
     );
 
     expect(result.stderr).toBe(
-      "afkctl とサーバーのコミットが違います。食い違うと、操作が失敗することがあります（docs/guide/upgrading.md）。\n",
+      "afkctl とサーバーのコミットが違います。食い違うと、操作が失敗することがあります。\nそろえるには: afkctl update（サービスのとき。ほかは git pull とサーバーの再起動。docs/guide/upgrading.md）\n",
     );
   });
 
@@ -165,7 +165,7 @@ describe("afkctl version", () => {
     );
 
     expect(result.stderr).toBe(
-      "afkctl とサーバーのコミットが違います。食い違うと、操作が失敗することがあります（docs/guide/upgrading.md）。\n",
+      "afkctl とサーバーのコミットが違います。食い違うと、操作が失敗することがあります。\nそろえるには: afkctl update（サービスのとき。ほかは git pull とサーバーの再起動。docs/guide/upgrading.md）\n",
     );
   });
 
@@ -319,5 +319,80 @@ describe("afkctl version", () => {
     );
 
     expect(result.stderr).toBe("");
+  });
+
+  describe("on a terminal", () => {
+    const MISMATCH = {
+      version: async () => ({
+        version: "0.1.0",
+        tag: "v0.3.0",
+        commit: "1234567",
+      }),
+      outIsTty: true,
+      errIsTty: true,
+    };
+
+    test("aligns the two versions", async () => {
+      const result = await cli(
+        ["version"],
+        serverRoute({ tag: "v0.2.0", commit: SERVER }),
+        { ...CLI_AT_SERVER_COMMIT, outIsTty: true, env: { NO_COLOR: "1" } },
+      );
+
+      expect(result.stdout).toBe(
+        "afkctl    v0.2.0 (cb88c21)\nサーバー  v0.2.0 (cb88c21)\n",
+      );
+    });
+
+    test("prints the version of afkctl alone when the server knows nothing", async () => {
+      const result = await cli(
+        ["version"],
+        serverRoute({ tag: null, commit: null }),
+        { ...CLI_AT_SERVER_COMMIT, outIsTty: true, env: { NO_COLOR: "1" } },
+      );
+
+      expect(result.stdout).toBe("afkctl    v0.2.0 (cb88c21)\n");
+    });
+
+    test("writes the line of afkctl before it asks the server", async () => {
+      const events: string[] = [];
+
+      await cli(["version"], serverRoute({ tag: null, commit: null }), {
+        ...CLI_AT_SERVER_COMMIT,
+        outIsTty: true,
+        env: { NO_COLOR: "1" },
+        out: (text) => events.push(text),
+        transport: async () => {
+          events.push("request");
+          return json(factory()).clone();
+        },
+      });
+
+      expect(events[0]).toBe("afkctl    v0.2.0 (cb88c21)\n");
+    });
+
+    test("puts a mark before the line that says the commits differ, and indents the line under it", async () => {
+      const result = await cli(
+        ["version"],
+        serverRoute({ tag: "v0.2.0", commit: SERVER }),
+        { ...MISMATCH, env: { NO_COLOR: "1" } },
+      );
+
+      expect(result.stderr).toBe(
+        "! afkctl とサーバーのコミットが違います。食い違うと、操作が失敗することがあります。\n  そろえるには: afkctl update（サービスのとき。ほかは git pull とサーバーの再起動。docs/guide/upgrading.md）\n",
+      );
+    });
+
+    test("colors the command to make them agree, and nothing else but the mark", async () => {
+      const result = await cli(
+        ["version"],
+        serverRoute({ tag: "v0.2.0", commit: SERVER }),
+        MISMATCH,
+      );
+
+      expect(result.stderr.split("\n")[1]).toBe(
+        "  \u001b[2mそろえるには: \u001b[22m\u001b[36mafkctl update\u001b[39m\u001b[2m（サービスのとき。ほかは git pull とサーバーの再起動。docs/guide/upgrading.md）\u001b[22m",
+      );
+    });
   });
 });

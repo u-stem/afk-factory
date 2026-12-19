@@ -1,7 +1,8 @@
 import { valueAt } from "@/cli/lib/array";
 import { commandText } from "@/cli/lib/message";
 import { type MarkKind, type Style, withMark } from "@/cli/lib/style";
-import { toOneLine, wrapText } from "@/cli/lib/text";
+import { toOneLine } from "@/cli/lib/text";
+import { wrapText } from "@/cli/lib/wrap";
 import {
   lastExitText,
   orUnknown,
