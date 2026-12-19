@@ -154,6 +154,7 @@ import {
   InvalidAfkctlPathError,
   resolveReleaseWatch,
 } from "@/server/infrastructure/afkctl/release-watch-config";
+import { releaseWatchEnv } from "@/server/infrastructure/afkctl/release-watch-env";
 import { agentEnv } from "@/server/infrastructure/agent/agent-env";
 import { createClaudeLogin } from "@/server/infrastructure/agent/claude-login";
 import { createClaudeRunner } from "@/server/infrastructure/agent/claude-runner";
@@ -237,7 +238,6 @@ import {
   createGhAdapters,
   type GhLimits,
 } from "@/server/infrastructure/gh/gh-adapters";
-import { ghLoginEnv } from "@/server/infrastructure/gh/gh-env";
 import { createGitExtensionTemplate } from "@/server/infrastructure/git/git-extension-template";
 import { createGitWorkspace } from "@/server/infrastructure/git/git-workspace";
 import { readServerVersion } from "@/server/infrastructure/git/server-version";
@@ -262,7 +262,6 @@ import {
   resolveRegistryUrl,
 } from "@/server/infrastructure/npm/registry-url";
 import { readPackageVersion } from "@/server/infrastructure/package-version";
-import { childEnv } from "@/server/infrastructure/process/child-env";
 import { createProcessLedger } from "@/server/infrastructure/process/process-ledger";
 import { createProcessRegistry } from "@/server/infrastructure/process/process-registry";
 import { parseRepoConfig } from "@/server/infrastructure/repo-config";
@@ -857,7 +856,7 @@ const keepAwake = createKeepAwake({
 // 見張りを止めた後は、すぐの確かめも始めない。止めた評価の実行が終わって、閉じた接続で着手しないため。
 let stopped = false;
 // 新しいリリースがあるかの見張り。自分のチェックアウトの `afkctl` を子のプロセスで動かして確かめる。
-// 子のプロセスは `registry` に登録するので、終わるときと時間切れで、孫まで止まる。環境には、gh のログインに要る変数だけを足す。
+// 子のプロセスは `registry` に登録するので、終わるときと時間切れで、孫まで止まる。環境は、サービスの定義が運ぶ変数と、gh のログインの変数だけにする。
 // `afkctl` は、渡した pid がサービスのものと違えば、git も gh も呼ばない。
 const releaseWatch = createReleaseWatch({
   updater:
@@ -866,7 +865,7 @@ const releaseWatch = createReleaseWatch({
       : createAfkctlUpdater({
           afkctl: releaseWatchConfig.afkctl,
           cwd: REPOSITORY_ROOT,
-          env: childEnv(process.env, ghLoginEnv(process.env)),
+          env: releaseWatchEnv(process.env),
           pid: process.pid,
           timeoutMs: RELEASE_CHECK_TIMEOUT_MS,
           registry,
