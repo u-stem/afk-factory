@@ -469,7 +469,7 @@ export const prClaimChecks = sqliteTable("pr_claim_checks", {
   runId: text("run_id")
     .primaryKey()
     .references(() => runs.id),
-  // 結果。値は domain が決め(`CLAIM_CHECK_OUTCOMES`)、CHECK を付けない(同上)。
+  // 結果(`checked` か `failed`)。値は domain が決め(`ClaimCheck`)、CHECK を付けない(同上)。
   outcome: text("outcome").notNull(),
   // 確かめなかった理由。値は domain が決める(`CLAIM_CHECK_FAILURE_REASONS`)。確かめた行は NULL。
   reason: text("reason"),

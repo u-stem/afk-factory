@@ -1604,6 +1604,18 @@ describe("entryRepliesPrompt for the pull request body", () => {
     );
   });
 
+  test("tells to delete or rewrite what is written as run but was not", () => {
+    expect(entryRepliesPrompt(1, false, REVISE)).toContain(
+      "動かしていないものが、動かしたこととして今の本文に書いてあれば、消すか、確かめていないと書き直してください。",
+    );
+  });
+
+  test("does not tell to delete what was not run without the other way", () => {
+    expect(entryRepliesPrompt(1, false, REVISE)).not.toContain(
+      "動かしていないものは、今の本文にあっても消してください。",
+    );
+  });
+
   test("tells to return the current body when it is already true", () => {
     expect(entryRepliesPrompt(1, false, REVISE)).toContain(
       "- 本文が今も正しいときは、今の本文をそのまま入れてください。",

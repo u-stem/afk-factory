@@ -145,12 +145,38 @@ function quoted(quote: string): string {
   );
 }
 
+/** 記録の節に並べる、主張の行の数の上限。超えた分は、数だけを書く。 */
+const SECTION_LINES_MAX = 10;
+
+/** 記録の節に並べる、主張の行の文字数の合計の上限。本文が、GitHub の大きさの上限に近づかないため。 */
+const SECTION_CHARS_MAX = 2_000;
+
+// 主張の行。上限(`SECTION_LINES_MAX` と `SECTION_CHARS_MAX`)を超えた分は、「ほかN件」にする。
+function claimLines(claims: readonly Claim[]): readonly string[] {
+  const lines: string[] = [];
+  let chars = 0;
+  for (const claim of claims) {
+    const line = `${VERDICT_LABELS[claim.verdict]}: ${quoted(claim.quote)} — ${CLAIM_REASONS[claim.source]}`;
+    if (
+      lines.length >= SECTION_LINES_MAX ||
+      chars + line.length > SECTION_CHARS_MAX
+    ) {
+      break;
+    }
+    lines.push(line);
+    chars += line.length;
+  }
+  const omitted = claims.length - lines.length;
+  return omitted > 0 ? [...lines, `ほか${omitted}件`] : lines;
+}
+
 /**
  * 本文の確かめの結果を、ファクトリーの記録の節にする。
  *
  * 見つけたコマンドがないとき(`examined` が 0)は、何も書かない。
  * 本文のコマンドは、コードの範囲にして書く。メンションと HTML と、Issue を閉じる語が、効かないようにするため。
  * 保存した値のうち、読むのは引用だけである。理由の文は、決まった文を書く。
+ * 主張の行は、10行までで、文字数の合計も2,000までである。超えた分は、「ほかN件」と数だけを書く。
  *
  * @param check 結果。
  * @param carried 前の push のときの結果を引き継いだものか。
@@ -168,10 +194,7 @@ export function claimCheckSection(
         ? [
             `本文のコマンド${check.examined}件のうち、記録で裏づけられないものは見つかっていません`,
           ]
-        : check.claims.map(
-            (claim) =>
-              `${VERDICT_LABELS[claim.verdict]}: ${quoted(claim.quote)} — ${CLAIM_REASONS[claim.source]}`,
-          );
+        : claimLines(check.claims);
   return [
     "#### 本文のコマンドの確かめ",
     ...(carried ? ["前の push のときの結果"] : []),

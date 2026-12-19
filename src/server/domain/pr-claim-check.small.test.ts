@@ -112,6 +112,48 @@ describe("claimCheckSection", () => {
     ).toContain(`${"a".repeat(195)}…\``);
   });
 
+  test("writes ten lines and the number of the rest", () => {
+    const check = found(
+      ...Array.from({ length: 13 }, (_, n) => `bun run a${n}`),
+    );
+
+    expect(claimCheckSection(check, false)[1]?.split("\n")).toHaveLength(11);
+  });
+
+  test("writes the number of the claims that it left out", () => {
+    const check = found(
+      ...Array.from({ length: 13 }, (_, n) => `bun run a${n}`),
+    );
+
+    expect(claimCheckSection(check, false)[1]?.split("\n").at(-1)).toBe(
+      "- ほか3件",
+    );
+  });
+
+  test("writes all lines when there are ten", () => {
+    const check = found(
+      ...Array.from({ length: 10 }, (_, n) => `bun run a${n}`),
+    );
+
+    expect(claimCheckSection(check, false)[1]).not.toContain("ほか");
+  });
+
+  test("stops before the characters of the lines pass the limit", () => {
+    const check = found(
+      ...Array.from({ length: 10 }, (_, n) => `bun ${"a".repeat(190)}${n}`),
+    );
+
+    expect(claimCheckSection(check, false)[1]?.length).toBeLessThan(2_100);
+  });
+
+  test("says how many claims the limit of the characters left out", () => {
+    const check = found(
+      ...Array.from({ length: 10 }, (_, n) => `bun ${"a".repeat(190)}${n}`),
+    );
+
+    expect(claimCheckSection(check, false)[1]).toMatch(/\n- ほか\d+件$/);
+  });
+
   test("does not read the reason that was stored with a claim", () => {
     const stored = {
       ...claim("bun run e2e"),
