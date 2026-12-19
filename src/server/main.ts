@@ -160,6 +160,7 @@ import {
 import { releaseWatchEnv } from "@/server/infrastructure/afkctl/release-watch-env";
 import { createUpdateRecordFile } from "@/server/infrastructure/afkctl/update-record-file";
 import { agentEnv } from "@/server/infrastructure/agent/agent-env";
+import { CLAIM_JUDGE_FORMAT } from "@/server/infrastructure/agent/claim-judge";
 import { createClaudeLogin } from "@/server/infrastructure/agent/claude-login";
 import { createClaudeRunner } from "@/server/infrastructure/agent/claude-runner";
 import { ENTRY_REPLIES_FORMAT } from "@/server/infrastructure/agent/entry-replies";
@@ -1029,6 +1030,27 @@ const requirementsRedoRepository = createSqliteRequirementsRedoRepository(db);
 // 監査の指摘が挙げた、改善案の台帳。監査の報告の読み取りと、次の監査の頼みと、一覧の API が読む。
 const auditProposalStore = createSqliteAuditProposalStore(db);
 const mergedAuditStore = createSqliteMergedAuditStore(db);
+// OS のユーザー名。返信の本文に、パスの部分として出してはいけない名前である。分からなければ空文字にして、確かめを掛けない。
+function osUserName(): string {
+  try {
+    return userInfo().username;
+  } catch {
+    return process.env["USER"] ?? "";
+  }
+}
+// GitHub に書く文で、書き換える、この Mac のフォルダと、残ってはいけない名前。長いパスから先に当てる(`localFolderMatches`)。
+// データのフォルダの下にあるものは、データのフォルダの名前になる。ホームは、一番短いので、最後に当たる。
+// ログインのフォルダ(`dirs.login`)は、いつも、リポジトリの外のデータの置き場(`afk-factory`)の下にある。
+// データのフォルダは、開発では `afk-factory-dev` で、`AFK_FACTORY_DATA_DIR` があれば、その場所になる。ログインのフォルダは、そのどちらの下にもない。そのため、別に挙げる。
+const local = localNamesOf(
+  {
+    data: dirname(dirs.repos),
+    login: dirs.login,
+    source: REPOSITORY_ROOT,
+    home: homedir(),
+  },
+  osUserName(),
+);
 // エージェントの起動の記録(claude の版を含む)。実行が足し、実行の一覧が読む。
 const runLaunchRepository = createSqliteRunLaunchRepository(db);
 const runWorkItem = createRunWorkItem({
@@ -1088,6 +1110,7 @@ const runWorkItem = createRunWorkItem({
     },
   },
   dirs,
+  local,
   // リポジトリの `.mcp.json` が、このサーバー自身の MCP の入口を指していたら、エージェントに渡さない。
   // ポートは、待ち受けを始めた後に決まる(`PORT=0` のときは、OS が割り当てる)ので、読むときに答える。
   // 開発用のサーバーでも、本番の固定のポートの入口は渡さない。同じ利用者の、動いている本番のサーバーを、エージェントに操作させないため。
@@ -1120,6 +1143,7 @@ const runWorkItem = createRunWorkItem({
   factoryPrTemplate: FACTORY_PR_TEMPLATE,
   parseRepoConfig,
   prText: PR_TEXT_FORMAT,
+  claimJudge: CLAIM_JUDGE_FORMAT,
   entryReplies: ENTRY_REPLIES_FORMAT,
   setupPrText: SETUP_PR_TEXT_FORMAT,
   requirementsFormat: REQUIREMENTS_FORMAT,
@@ -1377,27 +1401,6 @@ const closeIssues = createCloseIssues({
   log: logLine,
   onError: errorLogger("Error in closing the Issues:"),
 });
-// OS のユーザー名。返信の本文に、パスの部分として出してはいけない名前である。分からなければ空文字にして、確かめを掛けない。
-function osUserName(): string {
-  try {
-    return userInfo().username;
-  } catch {
-    return process.env["USER"] ?? "";
-  }
-}
-// GitHub に書く文で、書き換える、この Mac のフォルダと、残ってはいけない名前。長いパスから先に当てる(`localFolderMatches`)。
-// データのフォルダの下にあるものは、データのフォルダの名前になる。ホームは、一番短いので、最後に当たる。
-// ログインのフォルダ(`dirs.login`)は、いつも、リポジトリの外のデータの置き場(`afk-factory`)の下にある。
-// データのフォルダは、開発では `afk-factory-dev` で、`AFK_FACTORY_DATA_DIR` があれば、その場所になる。ログインのフォルダは、そのどちらの下にもない。そのため、別に挙げる。
-const local = localNamesOf(
-  {
-    data: dirname(dirs.repos),
-    login: dirs.login,
-    source: REPOSITORY_ROOT,
-    home: homedir(),
-  },
-  osUserName(),
-);
 // エージェントが書いた Markdown を、GitHub に書く文にする。返信とレビューの投稿が使う。
 const postTextPreparer = createPostTextPreparer();
 // ファクトリーの返信を、GitHub に投稿する。本文に出してはいけない、この Mac のパスとユーザー名は、`local` で決めて渡す。

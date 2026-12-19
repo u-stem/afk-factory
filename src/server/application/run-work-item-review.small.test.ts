@@ -773,6 +773,7 @@ function setUp(options: Options = {}) {
     ids: { generate: () => NONCE },
     agentTelemetry: createFakeAgentTelemetry(),
     dirs: { runs: "/data/runs" },
+    local: { folders: [], userName: "" },
     logError: (message, error) => {
       logged.push([message, error]);
     },
@@ -812,6 +813,8 @@ function setUp(options: Options = {}) {
       parse: () => undefined,
       parsePrBody: () => undefined,
     },
+    // PR の本文の主張の判定は、主張を1つも挙げない。
+    claimJudge: { jsonSchema: "{}", parse: () => [] },
     setupPrText: {
       jsonSchema: "{}",
       parse: () => undefined,

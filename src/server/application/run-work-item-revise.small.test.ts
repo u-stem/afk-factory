@@ -28,8 +28,12 @@ import type {
 } from "@/server/application/ports/run-repository";
 import type { StatusChange } from "@/server/application/ports/work-item-repository";
 import type { WorkLogSource } from "@/server/application/ports/work-log-reader";
-import { createRunControl } from "@/server/application/run-control";
+import { createRunControl, RunStopped } from "@/server/application/run-control";
 import { createRunWorkItem } from "@/server/application/run-work-item";
+import {
+  RunFailure,
+  UsageLimitReached,
+} from "@/server/application/run-work-item-context";
 import {
   createFakeClaimChecks,
   createFakeRunDesigns,
@@ -59,7 +63,7 @@ import type {
   CommitLeakFinding,
   PrTextLeakFinding,
 } from "@/server/domain/leak-findings";
-import type { ClaimCheck } from "@/server/domain/pr-claim-check";
+import type { ClaimCheck, JudgedClaim } from "@/server/domain/pr-claim-check";
 import type { FindingLabel } from "@/server/domain/pull-request-review";
 import type { RunRequirements } from "@/server/domain/requirements";
 import type { RiskAssessment } from "@/server/domain/risk-tier";
@@ -417,6 +421,10 @@ type Options = {
   prBody?: string;
   /** はじめから持つ、実行ごとの、本文のコマンドの確かめの結果。省くと、なし。 */
   claimRows?: Readonly<Record<string, ClaimCheck>>;
+  /** 本文の主張の判定が答える主張。省くと、1つも挙げない。 */
+  judged?: readonly JudgedClaim[];
+  /** 本文の主張の判定の起動が投げる例外。 */
+  judgeThrows?: unknown;
   /** 実行ごとの作業ログ。省くと、空のログ。Error なら、読めない。 */
   workLogs?: Readonly<Record<string, WorkLogSource | Error>>;
   /** ファクトリーが書いた、エージェントの文(控え)。新しい順。省くと、`PR_PROSE` だけ。空なら、控えがない。 */
@@ -465,6 +473,8 @@ const REPLIES_VALUE = "replies-value";
 // 本文だけを頼む呼び出しの、結果の形と、返す結果の印。
 const BODY_SCHEMA = "body-schema";
 const BODY_VALUE = "body-value";
+// 本文の主張の判定が返す、形に沿った結果の見本。
+const JUDGE_VALUE = "judge-value";
 
 // 本文だけを頼む文の書き出し(`prBodyPrompt`)。答えと並べて頼む文と見分ける。
 const BODY_ALONE_PROMPT_START =
@@ -487,6 +497,8 @@ function setUp(options: Options = {}) {
   const updates: RunChanges[] = [];
   const changes: [WorkItemStatus, WorkItemStatus, StatusChange][] = [];
   const requests: AgentRequest[] = [];
+  // 本文の主張の判定の起動。ほかの起動と数えない。
+  const claimRequests: AgentRequest[] = [];
   const commands: string[] = [];
   const restores: [string, string, string][] = [];
   const patches: [string, string, string][] = [];
@@ -826,6 +838,21 @@ function setUp(options: Options = {}) {
     },
     agent: {
       run: async (request: AgentRequest) => {
+        // 本文の主張の判定は、作業と答えの並びを使わず、`requests` にも数えない。
+        if (request.launchLabel === "claim_checking") {
+          claimRequests.push(request);
+          events.push("claims");
+          if (options.judgeThrows !== undefined) throw options.judgeThrows;
+          return {
+            kind: "completed" as const,
+            sessionId: "session-claim",
+            totalCostUsd: 0,
+            resultText: "",
+            structuredOutput: JUDGE_VALUE,
+            durationMs: 0,
+            rateLimit: null,
+          };
+        }
         requests.push(request);
         if (options.stopDuring === "agent") control.stop(run.id);
         if (options.agentError !== undefined) throw options.agentError;
@@ -927,6 +954,11 @@ function setUp(options: Options = {}) {
           ? (options.newBody ?? PR_PROSE)
           : undefined,
     },
+    claimJudge: {
+      jsonSchema: "judge-schema",
+      parse: (value: unknown) =>
+        value === JUDGE_VALUE ? (options.judged ?? []) : undefined,
+    },
     leaks: {
       scan: async (input: LeakScanInput) => {
         leakScans.push(input);
@@ -941,6 +973,13 @@ function setUp(options: Options = {}) {
           bodyScans.push(input);
           publishOrder.push("scan body");
           return options.bodyScan ?? { kind: "clean" as const };
+        }
+        // 判定の理由の走査は、マージのコミットのオブジェクトの走査と見分ける。
+        if (
+          options.judged !== undefined &&
+          input.body === options.judged.map((one) => one.reason).join("\n")
+        ) {
+          return { kind: "clean" as const };
         }
         objectScans.push(input);
         events.push("scan object");
@@ -1017,6 +1056,7 @@ function setUp(options: Options = {}) {
     latest,
     changes,
     requests,
+    claimRequests,
     commands,
     restores,
     patches,
@@ -5758,6 +5798,7 @@ describe("publishing a conflict resolution", () => {
 
     expect(world.events).toEqual([
       "identity",
+      "claims",
       "seal",
       "scan object",
       "push",
@@ -6664,13 +6705,13 @@ describe("a revision run that asks for the replies in the cache of the session",
   });
 });
 
-describe("the commands of the body, in the record of a revision run", () => {
+describe("the claims of the body, in the record of a revision run", () => {
   // 本文に、「確認したこと」の節がある。`bun run e2e` は、検証の設定にも作業ログにもない。
   const UNBACKED = "## 確認したこと\n\n- `bun run e2e`";
   const UNBACKED_LINE =
     "- 記録で裏づけられない: `bun run e2e` — 検証の設定にも作業ログにもない";
   const FOUND: ClaimCheck = {
-    outcome: "checked",
+    outcome: "complete",
     examined: 1,
     claims: [{ quote: "bun run e2e", verdict: "unsupported", source: "rule" }],
   };
@@ -6703,7 +6744,7 @@ describe("the commands of the body, in the record of a revision run", () => {
       await world.start();
 
       expect(world.rewritten[0]?.body).toContain(
-        `#### 本文のコマンドの確かめ\n\n${UNBACKED_LINE}`,
+        `#### 本文の主張の確かめ\n\n${UNBACKED_LINE}`,
       );
     });
 
@@ -6731,7 +6772,7 @@ describe("the commands of the body, in the record of a revision run", () => {
       await world.start();
 
       expect(world.rewritten[0]?.body).toMatch(
-        /本文のコマンドの確かめ[\s\S]*#### 検証/,
+        /本文の主張の確かめ[\s\S]*#### 検証/,
       );
     });
 
@@ -6759,7 +6800,7 @@ describe("the commands of the body, in the record of a revision run", () => {
       await world.start();
 
       expect(world.rewritten[0]?.body).toContain(
-        "- 本文のコマンド1件のうち、記録で裏づけられないものは見つかっていません",
+        "- 記録と合わない主張は見つかっていません",
       );
     });
 
@@ -6794,12 +6835,14 @@ describe("the commands of the body, in the record of a revision run", () => {
       expect(world.rewritten[0]?.body).not.toContain("記録で裏づけられない:");
     });
 
-    test("writes nothing when the new body holds no command", async () => {
+    test("writes that no claim disagrees with the record when the new body holds no command", async () => {
       const world = setUp({ newBody: "何も動かしていない" });
 
       await world.start();
 
-      expect(world.rewritten[0]?.body).not.toContain("本文のコマンドの確かめ");
+      expect(world.rewritten[0]?.body).toContain(
+        "#### 本文の主張の確かめ\n\n- 記録と合わない主張は見つかっていません",
+      );
     });
 
     test("saves a result that holds no command when the new body holds none", async () => {
@@ -6808,7 +6851,7 @@ describe("the commands of the body, in the record of a revision run", () => {
       await world.start();
 
       expect(world.claimChecks.rows().get("run-2")).toEqual({
-        outcome: "checked",
+        outcome: "complete",
         examined: 0,
         claims: [],
       });
@@ -6823,7 +6866,7 @@ describe("the commands of the body, in the record of a revision run", () => {
       await world.start();
 
       expect(world.rewritten[0]?.body).toContain(
-        "- 行っていません（作業ログが不完全なため）",
+        "- 本文のコマンドの確かめは行っていません（作業ログが不完全なため）",
       );
     });
 
@@ -6850,7 +6893,7 @@ describe("the commands of the body, in the record of a revision run", () => {
       await world.start();
 
       expect(world.logged).toContain(
-        "Failed to check the commands in the pull request body of run run-2: Error: EIO",
+        "Failed to read the work log of run run-2 to check the pull request body: Error: EIO",
       );
     });
 
@@ -6881,6 +6924,150 @@ describe("the commands of the body, in the record of a revision run", () => {
     });
   });
 
+  describe("the judge of the claims", () => {
+    const CONTRADICTED: JudgedClaim = {
+      quote: "全部のテストが通った",
+      verdict: "contradicted",
+      reason: "最後の bun test は失敗",
+    };
+    const BODY = "## 確認したこと\n\n- 全部のテストが通った";
+
+    test("launches the judge once when the run writes the new body", async () => {
+      const world = setUp({ newBody: BODY });
+
+      await world.start();
+
+      expect(world.claimRequests).toHaveLength(1);
+    });
+
+    test("gives the judge the new body", async () => {
+      const world = setUp({ newBody: BODY });
+
+      await world.start();
+
+      expect(world.claimRequests[0]?.prompt).toContain(
+        "- 全部のテストが通った",
+      );
+    });
+
+    test("opens a new session without any tool or server", async () => {
+      const world = setUp({ newBody: BODY });
+
+      await world.start();
+
+      expect([
+        world.claimRequests[0]?.expected.tools,
+        world.claimRequests[0]?.expected.mcpServers,
+        world.claimRequests[0]?.resumeSessionId,
+      ]).toEqual([[], [], null]);
+    });
+
+    test("gives the judge the files that the pull request changed, with the lines", async () => {
+      const world = setUp({
+        newBody: BODY,
+        prChanges: [fileChange("src/a.ts")],
+        treeDiff: [countedChange("src/a.ts", 4, 2)],
+      });
+
+      await world.start();
+
+      expect(world.claimRequests[0]?.prompt).toContain("M src/a.ts +4 -2");
+    });
+
+    test("does not give the diff of a conflict resolution run", async () => {
+      const world = setUp({
+        ...MERGED_ON_TARGET,
+        commits: [[NEW_COMMIT_SIGNED]],
+        markers: [[]],
+        newBody: BODY,
+      });
+
+      await world.start();
+
+      expect(world.claimRequests[0]?.prompt).toContain("差分は渡していません");
+    });
+
+    test("writes a claim that the record contradicts, and marks the heading", async () => {
+      const world = setUp({ newBody: BODY, judged: [CONTRADICTED] });
+
+      await world.start();
+
+      expect(world.rewritten[0]?.body).toContain(
+        "<summary>ファクトリーの記録（記録と合わない主張あり）</summary>",
+      );
+    });
+
+    test("writes the reason of the claim in a code span", async () => {
+      const world = setUp({ newBody: BODY, judged: [CONTRADICTED] });
+
+      await world.start();
+
+      expect(world.rewritten[0]?.body).toContain(
+        "- 記録と合わない: `全部のテストが通った` — `最後の bun test は失敗`",
+      );
+    });
+
+    test("saves the claim of the judge with the run", async () => {
+      const world = setUp({ newBody: BODY, judged: [CONTRADICTED] });
+
+      await world.start();
+
+      expect(world.claimChecks.rows().get("run-2")).toMatchObject({
+        outcome: "complete",
+        claims: [{ source: "judge", verdict: "contradicted" }],
+      });
+    });
+
+    test("asks the judge before the merge commit is sealed", async () => {
+      const world = setUp({
+        ...MERGED_ON_TARGET,
+        commits: [[NEW_COMMIT_SIGNED]],
+        markers: [[]],
+        newBody: BODY,
+      });
+
+      await world.start();
+
+      expect(world.events.indexOf("claims")).toBeLessThan(
+        world.events.indexOf("seal"),
+      );
+    });
+
+    test.each([
+      ["a failure of the agent", new RunFailure("agent_error", "x")],
+      ["the usage limit", new UsageLimitReached(null)],
+    ])("still updates the pull request after %s", async (_case, error) => {
+      const world = setUp({ newBody: BODY, judgeThrows: error });
+
+      await world.start();
+
+      expect([world.latest().result, world.rewritten.length]).toEqual([
+        "succeeded",
+        1,
+      ]);
+    });
+
+    test("says that only the commands were checked when the judge could not be made", async () => {
+      const world = setUp({
+        newBody: UNBACKED,
+        judgeThrows: new UsageLimitReached(null),
+      });
+
+      await world.start();
+
+      expect(world.rewritten[0]?.body).toContain(
+        "主張の確かめは行っていません（利用の上限に達したため）。確かめたのは、本文のコマンドだけです",
+      );
+    });
+
+    test("lets the stop signal through from the judge, and updates nothing", async () => {
+      const world = setUp({ newBody: BODY, judgeThrows: new RunStopped() });
+      await world.start().catch(() => undefined);
+
+      expect(world.rewritten).toEqual([]);
+    });
+  });
+
   describe("when the run does not replace the body", () => {
     // エージェントが、書き直した本文を返さない。本文は前のままで、前の push のときの結果を引き継ぐ。
     const KEPT = { newBody: null } as const;
@@ -6897,7 +7084,7 @@ describe("the commands of the body, in the record of a revision run", () => {
       await world.start();
 
       expect(world.rewritten[0]?.body).toContain(
-        `#### 本文のコマンドの確かめ\n\n前の push のときの結果\n\n${UNBACKED_LINE}`,
+        `#### 本文の主張の確かめ\n\n前の push のときの結果\n\n${UNBACKED_LINE}`,
       );
     });
 
@@ -6912,7 +7099,7 @@ describe("the commands of the body, in the record of a revision run", () => {
       await world.start();
 
       expect(world.rewritten[0]?.body).toContain(
-        "- 本文のコマンド1件のうち、記録で裏づけられないものは見つかっていません",
+        "- 記録と合わない主張は見つかっていません",
       );
     });
 
@@ -6934,7 +7121,7 @@ describe("the commands of the body, in the record of a revision run", () => {
 
       await world.start();
 
-      expect(world.rewritten[0]?.body).not.toContain("本文のコマンドの確かめ");
+      expect(world.rewritten[0]?.body).not.toContain("本文の主張の確かめ");
     });
 
     test("carries the result of the newest earlier run that has one", async () => {
@@ -6967,6 +7154,14 @@ describe("the commands of the body, in the record of a revision run", () => {
       expect(world.claimChecks.rows().size).toBe(0);
     });
 
+    test("launches no judge", async () => {
+      const world = setUp({ ...KEPT, earlierRuns: [ORIGIN] });
+
+      await world.start();
+
+      expect(world.claimRequests).toEqual([]);
+    });
+
     test("keeps the line of the reason together with the carried result", async () => {
       const world = setUp({
         ...KEPT,
@@ -6997,7 +7192,7 @@ describe("the commands of the body, in the record of a revision run", () => {
 
       await world.start();
 
-      expect(world.rewritten[0]?.body).not.toContain("本文のコマンドの確かめ");
+      expect(world.rewritten[0]?.body).not.toContain("本文の主張の確かめ");
     });
 
     test("carries the earlier result for the commands that remain in the edited body", async () => {

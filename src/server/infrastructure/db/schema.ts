@@ -460,7 +460,7 @@ export const prePrReviews = sqliteTable(
   ],
 );
 
-// PR の本文の確かめの結果。PR を作るか書き換える実行が、本文に書いたコマンドを、記録と照らしたときに足す。
+// PR の本文の確かめの結果。PR を作るか書き換える実行が、本文に書いたコマンドと主張を、記録と照らしたときに足す。
 // 記録するだけで、ファクトリーの動きは変えない。実行ごとに1行で、再開した実行は、同じ行を置き換える。
 // 作業項目を完全に消すときは、先にこの表の行を消す(docs/development/database.md の「削除」)。
 export const prClaimChecks = sqliteTable("pr_claim_checks", {
@@ -469,13 +469,14 @@ export const prClaimChecks = sqliteTable("pr_claim_checks", {
   runId: text("run_id")
     .primaryKey()
     .references(() => runs.id),
-  // 結果(`checked` か `failed`)。値は domain が決め(`ClaimCheck`)、CHECK を付けない(同上)。
+  // 結果(`complete`、`commands_only`、`judge_only`、`failed`)。値は domain が決め(`ClaimCheck`)、CHECK を付けない(同上)。
   outcome: text("outcome").notNull(),
-  // 確かめなかった理由。値は domain が決める(`CLAIM_CHECK_FAILURE_REASONS`)。確かめた行は NULL。
+  // 確かめを一部か全部しなかった理由。値は domain が決める(`CLAIM_CHECK_FAILURE_REASONS`)。`complete` の行は NULL。
   reason: text("reason"),
   // 本文で見つけて、確かめの対象にしたコマンドの数。確かめなかった行も、見つけた数を持つ。
   commandCount: integer("command_count").notNull(),
-  // 記録で裏づけられない主張の JSON 文字列。形は domain の `Claim` の並びで、読み戻すときに infrastructure で確かめる。確かめなかった行は `[]`。
+  // 記録と合わない主張の JSON 文字列。形は domain の `Claim` の並びで、読み戻すときに infrastructure で確かめる。`failed` の行は `[]`。
+  // 主張を挙げた手(`source`)と印(`verdict`)を持つので、手ごとの数は、JSON を読んで数える。
   claims: text("claims").notNull(),
   // 保存した時刻。UTC のミリ秒。
   createdAt: integer("created_at", { mode: "timestamp_ms" }).notNull(),

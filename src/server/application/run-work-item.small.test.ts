@@ -86,6 +86,7 @@ import {
   prTextLeakDetail,
   type PrTextLeakFinding,
 } from "@/server/domain/leak-findings";
+import type { ClaimCheck } from "@/server/domain/pr-claim-check";
 import type { PrePrReview } from "@/server/domain/pre-pr-review";
 import type { ReviewReport } from "@/server/domain/pull-request-review";
 import type { RunRequirements } from "@/server/domain/requirements";
@@ -445,6 +446,8 @@ type Options = {
   parkThrows?: boolean;
   /** はじめから持つ、PR 前のレビューの記録。省くと、ない。 */
   prePrReviews?: readonly PrePrReview[];
+  /** はじめから持つ、実行ごとの、本文の主張の確かめの結果。省くと、ない。 */
+  claimRows?: Readonly<Record<string, ClaimCheck>>;
   /** 項目が選んだパターン。省くと、選んでいない。実行のパターンも、`runPattern` を省くと、これと同じになる。 */
   pattern?: FlowPattern;
   /** 実行が始めたときに決めたパターン。項目のパターンが選び直された後を表す。省くと、項目のパターンと同じ。null なら、記録がない。 */
@@ -514,6 +517,8 @@ function setUp(options: Options = {}) {
   const statuses: [WorkItemStatus, WorkItemStatus][] = [];
   const changes: StatusChange[] = [];
   const requests: AgentRequest[] = [];
+  // PR の本文の主張の判定の起動。ほかの起動と数えない。
+  const claimRequests: AgentRequest[] = [];
   const commands: string[] = [];
   const commandTimeouts: number[] = [];
   const pushes: string[] = [];
@@ -592,6 +597,10 @@ function setUp(options: Options = {}) {
   });
   const runLaunches = createFakeRunLaunches();
   const prePrReviews = createFakePrePrReviews(options.prePrReviews);
+  const claimChecks = createFakeClaimChecks();
+  for (const [runId, row] of Object.entries(options.claimRows ?? {})) {
+    claimChecks.save(runId, row, NOW);
+  }
   const flowOf = (runId: string) => options.flows?.[runId] ?? runId;
   const attemptOf = (runId: string) => options.attempts?.[runId] ?? 1;
   const runDesigns = createFakeRunDesigns(options.designs, flowOf, attemptOf);
@@ -658,7 +667,7 @@ function setUp(options: Options = {}) {
     runSessions,
     runLaunches,
     prePrReviews,
-    claimChecks: createFakeClaimChecks(),
+    claimChecks,
     workLog: { read: async () => ({ lines: [], headCut: false }) },
     launchRecords: { listByWorkItem: () => new Map() },
     runRequirements:
@@ -820,6 +829,15 @@ function setUp(options: Options = {}) {
     },
     agent: {
       run: async (request) => {
+        // PR の本文の主張の判定は、ほかの起動の答えの並びを使わず、`requests` にも数えない。主張は1つも挙げない。
+        if (request.launchLabel === "claim_checking") {
+          claimRequests.push(request);
+          return completed({
+            totalCostUsd: 0,
+            durationMs: 0,
+            structuredOutput: undefined,
+          });
+        }
         requests.push(request);
         stopAt("agent");
         if (requests.length === 2) stopAt("textLaunch");
@@ -952,6 +970,7 @@ function setUp(options: Options = {}) {
     ids: { generate: () => NONCE },
     agentTelemetry: createFakeAgentTelemetry(),
     dirs: { runs: RUNS_DIR },
+    local: { folders: [], userName: "" },
     logError: (message, error) => {
       logged.push([message, error]);
     },
@@ -1002,6 +1021,8 @@ function setUp(options: Options = {}) {
       parse: () => undefined,
       parsePrBody: () => undefined,
     },
+    // PR の本文の主張の判定は、主張を1つも挙げない。
+    claimJudge: { jsonSchema: SCHEMA, parse: () => [] },
     // 実装の項目は、初期設定の PR の文を使わない。
     setupPrText: {
       jsonSchema: SCHEMA,
@@ -1076,6 +1097,7 @@ function setUp(options: Options = {}) {
     runSessions,
     runLaunches,
     prePrReviews,
+    claimChecks,
     runRequirements,
     runDesigns,
     parks,
@@ -1084,6 +1106,7 @@ function setUp(options: Options = {}) {
     statuses,
     changes,
     requests,
+    claimRequests,
     commands,
     commandTimeouts,
     pushes,
@@ -1139,6 +1162,13 @@ async function composedRecord(options: Options = {}): Promise<string> {
   const world = setUp(options);
   await world.start();
   return (world.created[0]?.body ?? "").slice(`${PR_OUTPUT.body}\n\n`.length);
+}
+
+// 実行が作った PR の記録の後に、再開した実行が使う、本文の主張の確かめの結果。作った実行が保存したものである。
+async function composedClaimRows(): Promise<Record<string, ClaimCheck>> {
+  const world = setUp();
+  await world.start();
+  return Object.fromEntries(world.claimChecks.rows());
 }
 
 // 前の流れが作った PR の本文。エージェントの書いた本文の後に、その時のファクトリーの記録がある。
@@ -1404,6 +1434,8 @@ describe("createRunWorkItem", () => {
           "危険度: 低",
           "#### 人の確認が要る変更",
           "- なし",
+          "#### 本文の主張の確かめ",
+          "- 記録と合わない主張は見つかっていません",
           "#### 検証",
           "- 直した回数: 0\n- `lint`: 通った\n- `test`: 通った",
           "#### 拡張",
@@ -5330,7 +5362,10 @@ describe("createRunWorkItem", () => {
 
       expect(
         world.runSessions.rows().map((row) => [row.role, row.sessionId]),
-      ).toEqual([["pre_review", "session-pre"]]);
+      ).toEqual([
+        ["claim_check", null],
+        ["pre_review", "session-pre"],
+      ]);
     });
 
     test("records the launches of the run, the review among them", async () => {
@@ -7808,6 +7843,7 @@ describe("createRunWorkItem", () => {
         run: PUBLISHING,
         openPullRequest: OPEN_PR,
         openBody: fixed.created[0]?.body ?? "",
+        claimRows: await composedClaimRows(),
       });
 
       await world.start();
@@ -7823,6 +7859,7 @@ describe("createRunWorkItem", () => {
         run: PUBLISHING,
         openPullRequest: OPEN_PR,
         openBody: `${quoted}\n\n${OPEN_BODY}`,
+        claimRows: await composedClaimRows(),
       });
 
       await world.start();
@@ -7838,6 +7875,7 @@ describe("createRunWorkItem", () => {
         run: PUBLISHING,
         openPullRequest: OPEN_PR,
         openBody: `${OPEN_BODY}\n\n人が後で足した文`,
+        claimRows: await composedClaimRows(),
       });
 
       await world.start();
@@ -7895,7 +7933,13 @@ describe("createRunWorkItem", () => {
       await world.start();
 
       expect(world.rewritten).toEqual([
-        { number: 7, body: `人が書いた本文\n\n${record}` },
+        {
+          number: 7,
+          body: `人が書いた本文\n\n${record.replace(
+            "- 記録と合わない主張は見つかっていません",
+            "- 行っていません（既にあった PR を使い、その本文は確かめた文ではないため）",
+          )}`,
+        },
       ]);
     });
 

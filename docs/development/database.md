@@ -2474,16 +2474,16 @@
 
 ### pr_claim_checks
 
-| 列              | 型      | 意味                                                                      |
-| --------------- | ------- | ------------------------------------------------------------------------- |
-| `run_id`        | text    | 主キー。本文を書いた実行。`runs.id` への外部キー                          |
-| `outcome`       | text    | NOT NULL。結果。`checked`（確かめた）、`failed`（確かめなかった）         |
-| `reason`        | text    | 確かめなかった理由。`checked` の行は NULL                                 |
-| `command_count` | integer | NOT NULL。本文で見つけて、確かめの対象にしたコマンドの数                  |
-| `claims`        | text    | NOT NULL。記録で裏づけられない主張の JSON 文字列。確かめなかった行は `[]` |
-| `created_at`    | integer | NOT NULL。保存した時刻。UTC のミリ秒                                      |
+| 列              | 型      | 意味                                                                |
+| --------------- | ------- | ------------------------------------------------------------------- |
+| `run_id`        | text    | 主キー。本文を書いた実行。`runs.id` への外部キー                    |
+| `outcome`       | text    | NOT NULL。結果。`complete`、`commands_only`、`judge_only`、`failed` |
+| `reason`        | text    | 確かめを一部か全部しなかった理由。`complete` の行は NULL            |
+| `command_count` | integer | NOT NULL。本文で見つけて、確かめの対象にしたコマンドの数            |
+| `claims`        | text    | NOT NULL。記録と合わない主張の JSON 文字列。`failed` の行は `[]`    |
+| `created_at`    | integer | NOT NULL。保存した時刻。UTC のミリ秒                                |
 
-- PR の本文に書いたコマンドを、記録と照らした結果を持つ（[pipeline.md](../factory/pipeline.md) の「本文のコマンドの確かめ」）
+- PR の本文に書いたコマンドと主張を、記録と照らした結果を持つ（[pipeline.md](../factory/pipeline.md) の「本文の主張の確かめ」）
   - 記録するだけで、ファクトリーの動きは変えない
 - 実行ごとに1行である
   - 再開した実行は、同じ行を置き換える
@@ -2492,7 +2492,16 @@
     - 書く前に失敗した実行の結果を、次の修正の実行が引き継がないため
 - コマンドを1つも書いていない本文も、`command_count` が 0 の行を持つ
   - 修正の実行が、前の実行の結果を引き継ぐとき、さらに前の結果を取り違えないため
+- 本文が空の実行は、`outcome` が `commands_only` で、`reason` が `empty_body` の行を持つ
   - 記録には、何も書かない
+- `outcome` は、2つの確かめのどれを行ったかを表す
+  - `complete` は、どちらも行った
+  - `commands_only` は、コマンドの確かめだけを行った
+    - `reason` は、判定をしなかった理由である
+  - `judge_only` は、主張の判定だけを行った
+    - `reason` は、コマンドの確かめをしなかった理由である
+  - `failed` は、どちらも行わなかった
+    - `reason` は、その理由である
 - `outcome` と `reason` の値は、domain が決める
   - `outcome` の値は、`src/server/domain/pr-claim-check.ts` の `ClaimCheck` の型である
   - `reason` の値の定数は、同じファイルの `CLAIM_CHECK_FAILURE_REASONS` である
@@ -2502,10 +2511,14 @@
 - `claims` の形は、domain の `Claim` の並びである
   - 読み戻すときに、厳密な形で確かめる
   - 読み戻せない行は、`failed` で、`reason` が `unreadable_record` の結果として読む
+    - 知らない `outcome` の行も、同じに読む
     - 結果を読めなくして、PR を作る流れを止めないため
     - 行ごとに、ログに1回だけ書く
 - 主張の数は、`claims` の長さで数える
   - 手（`source`）と判定（`verdict`）の別も、`claims` の中にある
+  - 手ごとの数は、JSON を読んで数える
+  - 判定が挙げた主張（`source` が `judge`）だけが、理由（`reason`）を持つ
+    - エージェントが書いた文を、見えない文字を除き、1行にした値である
 
 ## 削除
 

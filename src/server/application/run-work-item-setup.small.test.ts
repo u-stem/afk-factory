@@ -254,6 +254,8 @@ function setUp(options: Options = {}) {
   const updates: RunChanges[] = [];
   const events: string[] = [];
   const requests: AgentRequest[] = [];
+  // PR の本文の主張の判定の起動。ほかの起動と数えない。
+  const claimRequests: AgentRequest[] = [];
   const commands: string[] = [];
   const created: { title: string; body: string; base: string }[] = [];
   const pushes: string[] = [];
@@ -413,6 +415,15 @@ function setUp(options: Options = {}) {
     },
     agent: {
       run: async (request) => {
+        // PR の本文の主張の判定は、ほかの起動の答えの並びを使わず、`requests` にも数えない。主張は1つも挙げない。
+        if (request.launchLabel === "claim_checking") {
+          claimRequests.push(request);
+          return {
+            ...completed(undefined, ""),
+            totalCostUsd: 0,
+            durationMs: 0,
+          };
+        }
         events.push("agent");
         requests.push(request);
         const outcome = nextOutcome();
@@ -498,6 +509,7 @@ function setUp(options: Options = {}) {
     ids: { generate: () => NONCE },
     agentTelemetry: createFakeAgentTelemetry(),
     dirs: { runs: "/data/runs" },
+    local: { folders: [], userName: "" },
     logError: () => {},
     log: () => {},
     auditProposals: { numbers: () => new Set<number>() },
@@ -541,6 +553,8 @@ function setUp(options: Options = {}) {
       parse: () => undefined,
       parsePrBody: () => undefined,
     },
+    // PR の本文の主張の判定は、主張を1つも挙げない。
+    claimJudge: { jsonSchema: "{}", parse: () => [] },
     setupPrText: {
       jsonSchema: '{"type":"setup"}',
       parse: () =>
@@ -586,6 +600,7 @@ function setUp(options: Options = {}) {
     updates,
     events,
     requests,
+    claimRequests,
     commands,
     created,
     pushes,
@@ -1639,6 +1654,24 @@ describe("a setup item", () => {
       expect(
         world.created[0]?.body.split("ファクトリーの記録")[1],
       ).not.toContain("`bun e2e`");
+    });
+
+    test("gives the judge of the claims the body of the agent", async () => {
+      const world = setUp();
+
+      await world.start();
+
+      expect(world.claimRequests[0]?.prompt).toContain("設定を足した");
+    });
+
+    test("does not give the judge of the claims a section that the factory put in", async () => {
+      const world = setUp();
+
+      await world.start();
+
+      expect(world.claimRequests[0]?.prompt).not.toContain(
+        "e2e の検証を入れるか",
+      );
     });
 
     test("carries the points that need a decision", async () => {

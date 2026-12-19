@@ -11,6 +11,7 @@ import type {
 import type { AuditProposalStore } from "@/server/application/ports/audit-proposal-store";
 import type { ChangeRequestRepository } from "@/server/application/ports/change-request-repository";
 import type { CiExposureSource } from "@/server/application/ports/ci-exposure-source";
+import type { ClaimJudgeFormat } from "@/server/application/ports/claim-judge-format";
 import type { Clock } from "@/server/application/ports/clock";
 import type { CommandRunner } from "@/server/application/ports/command-runner";
 import type { DesignFormat } from "@/server/application/ports/design-format";
@@ -72,6 +73,7 @@ import {
 } from "@/server/domain/gate-document";
 import type { GitIdentity } from "@/server/domain/git-identity";
 import type { RunLaunchPurpose } from "@/server/domain/launch-purpose";
+import type { LocalNames } from "@/server/domain/local-names";
 import type { MergeConflict } from "@/server/domain/merge-conflict";
 import type { ReviewMode } from "@/server/domain/pull-request-review";
 import type { FailureKind, RunPhase } from "@/server/domain/run";
@@ -201,6 +203,8 @@ export type RunWorkItemDeps = {
   };
   /** `runs` は、実行の場所を置くフォルダの絶対パス。 */
   readonly dirs: { readonly runs: string };
+  /** GitHub に書く文に出さない、この Mac の場所の名前。PR の本文の主張の判定に渡す文と、判定が書いた理由に使う。 */
+  readonly local: LocalNames;
   /** 拡張を読めなかった理由を、ログに残す。`message` は、どの実行のどの読み出しかを書いた英語の文。 */
   readonly logError: (message: string, error: unknown) => void;
   /** 失敗ではない出来事を、ログに残す。`message` は、どの実行の何かを書いた英語の文。 */
@@ -238,6 +242,8 @@ export type RunWorkItemDeps = {
   /** `.afk-factory/config.json` の文面を読む。ないか、壊れているかも答える。 */
   readonly parseRepoConfig: (text: string | undefined) => RepoConfigRead;
   readonly prText: PrTextFormat;
+  /** PR の本文の主張を、記録と照らして、エージェントに挙げさせる形。 */
+  readonly claimJudge: ClaimJudgeFormat;
   /** 修正の実行が、依頼の中身ごとの答えを、エージェントに書かせる形。 */
   readonly entryReplies: EntryRepliesFormat;
   /** 初期設定の項目の PR の文を、エージェントに書かせる形。 */

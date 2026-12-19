@@ -948,14 +948,16 @@ async function publishRevision(
   }
   // 書き直した本文を使えるかを、走査と同じく、push の前に決める。決めた理由は、実行の失敗の詳細に残す。
   const refresh = await readyProse(context, body);
-  // 書き直した本文を使うときは、その文に書いたコマンドを、記録と照らす。記録するだけで、止める合図のほかは、この後の流れを変えない。
-  // 使わないときは、本文は前のままなので、前の実行の結果を引き継ぐ(下の `carriedClaims`)。
+  // 書き直した本文を使うときは、その文のコマンドと主張を、記録と照らす。記録するだけで、止める合図のほかは、この後の流れを変えない。
+  // 照らす間に、道具を持たない新しいセッションを、1回だけ起動する。衝突の解消の実行は、差分を渡さない(`counted` がない)。
+  // 使わないときは、起動せず、本文は前のままなので、前の実行の結果を引き継ぐ(下の `carriedClaims`)。
   const claims =
     refresh.kind === "use"
       ? await checkBodyClaims(context, {
           body: refresh.prose,
           standIn: false,
-          verification: verified.config,
+          verified,
+          files: counted,
         })
       : undefined;
   const carriedClaims = carriedClaimCheck(context, body.originRunId);
@@ -997,7 +999,7 @@ async function publishRevision(
   }
   // 記録は2通り作る。文を置き換えるときは、わけの1行がない記録。置き換えないときは、わけの1行がある記録。
   // 人が書き換えたかは、本文を読んだ後に分かるので、どちらを書くかは、読んだ後に決まる(`withRefreshedProse`)。
-  // 本文に書いたコマンドの確かめは、置き換えるときは、この実行が確かめた結果。置き換えないときは、前の実行の結果のうち、引用が今の本文に残るものである。
+  // 本文の主張の確かめは、置き換えるときは、この実行が確かめた結果。置き換えないときは、前の実行の結果のうち、引用が今の本文に残るものである。
   // 今の本文は、読んだ後でないと分からないので、置き換えない記録は、本文を受けて作る。
   const recordsFor = (check: DependencyCheck, current: string) => ({
     replaced: factoryRecord(context, verified, flags, shownRisk, check, {
