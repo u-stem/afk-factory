@@ -1,8 +1,8 @@
 import { LayoutGroup } from "motion/react";
-import { RadioGroup } from "radix-ui";
 import { type Ref, useId } from "react";
 
 import { SelectionPill } from "@/client/components/selection-pill";
+import { RadioGroup, RadioGroupItem } from "@/client/components/ui/radio-group";
 import type { CloseReason } from "@/client/features/work-items/api/work-items-api";
 import { useCloseReason } from "@/client/features/work-items/hooks/use-close-reason";
 import { toCloseReason } from "@/client/features/work-items/lib/close-reason";
@@ -37,7 +37,7 @@ export function CloseReasonOptions({
       {/* 選んでいない間は、値を空にする。Radix は、どの項目も選ばれていない並びとして扱う。 */}
       {/* 狭い幅では、並びを幅いっぱいにし、各項目を文字の幅に合わせて分ける。 */}
       {/* 375px 未満では、文字をもう一段小さくし、項目の間と余白を詰める。5つの理由の文字だけで 320px の並びの幅に近く、12px では収まらないため。 */}
-      <RadioGroup.Root
+      <RadioGroup
         ref={groupRef}
         value={value ?? ""}
         onValueChange={(next) => {
@@ -48,7 +48,7 @@ export function CloseReasonOptions({
         className="flex w-full gap-0 rounded-lg bg-muted p-0.5 min-[375px]:gap-0.5 sm:inline-flex sm:w-fit"
       >
         {CLOSE_REASONS.map((reason) => (
-          <RadioGroup.Item
+          <RadioGroupItem
             key={reason}
             value={reason}
             className="relative isolate h-7 flex-auto rounded-md px-0 text-[11px] font-medium whitespace-nowrap text-muted-foreground transition-[color] outline-none hover:text-foreground focus-visible:ring-[3px] focus-visible:ring-ring/50 data-[state=checked]:text-foreground min-[375px]:px-1 min-[375px]:text-xs sm:flex-none sm:px-3 sm:text-[13px]"
@@ -57,9 +57,9 @@ export function CloseReasonOptions({
               <SelectionPill layoutId="close-reason-selection" />
             )}
             {CLOSE_REASON_LABELS[reason]}
-          </RadioGroup.Item>
+          </RadioGroupItem>
         ))}
-      </RadioGroup.Root>
+      </RadioGroup>
     </LayoutGroup>
   );
 }

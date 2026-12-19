@@ -44,6 +44,34 @@ test("the dialog to close a pull request starts on Cancel and Escape returns to 
   await expect(cancelItem).toBeFocused();
 });
 
+test("Shift+Tab leaves the close reasons while none is chosen", async ({
+  page,
+}) => {
+  await openScreen(
+    page,
+    showcasePath("/items/:review"),
+    "商品の一覧に、在庫の数を出す",
+  );
+  await page.getByRole("button", { name: "中止", exact: true }).press("Enter");
+  const dialog = page.getByRole("alertdialog", {
+    name: "PR を閉じて中止しますか",
+  });
+  const cancel = dialog.getByRole("button", { name: "キャンセル" });
+  const first = dialog.getByRole("radio").first();
+
+  // 何も選んでいない組は、先頭の理由にだけ、選ばずに止まる。
+  await expect(cancel).toBeFocused();
+  await page.keyboard.press("Shift+Tab");
+  await expect(first).toBeFocused();
+  await expect(first).not.toBeChecked();
+
+  // 組はダイアログの最初の止まり先なので、Shift+Tab は中を最後の「閉じて中止する」へ回す。
+  await page.keyboard.press("Shift+Tab");
+  await expect(
+    dialog.getByRole("button", { name: "閉じて中止する" }),
+  ).toBeFocused();
+});
+
 test("cancelling the confirmation to delete a product keeps the product", async ({
   page,
 }) => {

@@ -1,8 +1,8 @@
 import { LayoutGroup, m } from "motion/react";
-import { RadioGroup } from "radix-ui";
 import { useId } from "react";
 
 import { Phrases } from "@/client/components/phrases";
+import { RadioGroup, RadioGroupItem } from "@/client/components/ui/radio-group";
 import { TileSparkline } from "@/client/features/stats/components/tile-sparkline";
 import type { StatValue } from "@/client/features/stats/lib/stat-format";
 import {
@@ -72,14 +72,14 @@ export function StatTiles({
     <LayoutGroup id={layoutGroupId}>
       {/* 線は、枠の背景と、数字の間の隙間(1px)で引く。数字の背景は地の色にして、隙間だけに枠の色を見せる。 */}
       {/* 背景は、枠の線の内側だけに塗る。線の下にも塗ると、線だけ濃く(ダークでは明るく)重なるため。 */}
-      <RadioGroup.Root
+      <RadioGroup
         value={selected}
         onValueChange={trendMetricChangeHandler(onSelect)}
         aria-label="推移に出す数字"
         className="grid grid-cols-2 gap-px overflow-hidden rounded-xl border border-border bg-border bg-clip-padding @2xl:grid-cols-4"
       >
         {tiles.map((tile) => (
-          <RadioGroup.Item
+          <RadioGroupItem
             key={tile.id}
             value={tile.id}
             aria-label={tileName(tile)}
@@ -108,9 +108,9 @@ export function StatTiles({
               sparkline={tile.sparkline}
               selected={selected === tile.id}
             />
-          </RadioGroup.Item>
+          </RadioGroupItem>
         ))}
-      </RadioGroup.Root>
+      </RadioGroup>
     </LayoutGroup>
   );
 }
