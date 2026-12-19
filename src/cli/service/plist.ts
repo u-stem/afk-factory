@@ -31,6 +31,9 @@ type PlistValue =
   | readonly PlistValue[]
   | ReadonlyMap<string, PlistValue>;
 
+// 合図(SIGTERM)から強制終了(SIGKILL)までの秒数。既定の20秒ほどでは、戻す道(外す待ち70秒、起動の待ち120秒など)が切れるので、5分にする。0 は無限で使わない。
+const JOB_EXIT_TIMEOUT_SECONDS = 300;
+
 // XML 1.0 で書けない文字。制御文字(タブ、改行、復帰を除く)と、U+FFFE、U+FFFF、対のないサロゲートである。
 // `u` フラグを付けると、サロゲートの対は1つの文字として読まれ、対のないものだけが、書けない側に当たる。
 const NOT_XML_CHAR = /[^\t\n\r\u0020-\uD7FF\uE000-\uFFFD\u{10000}-\u{10FFFF}]/u;
@@ -87,6 +90,7 @@ function byName(a: readonly [string, string], b: readonly [string, string]) {
  * - `RunAtLoad` と `KeepAlive` で、ログインのときに起動し、落ちたら起こし直す
  * - `ThrottleInterval` で、起こし直しを30秒に1回までにする。起動に失敗し続けても、速く回り続けない
  * - `oneShot` の job は、`RunAtLoad` だけを書く。登録した直後に1回動き、終わったら、そのままにする
+ * - `oneShot` の job は、`ExitTimeOut` を長くする。合図を受けてから、元に戻す道が終わるまで、強制終了しない
  * - `ProcessType` は `Interactive` にする。既定の `Standard` だと、launchd がバックグラウンドの扱いで、CPU と IO を絞ることがある。エージェントを絞らないため
  * - 標準出力と標準エラーは、同じファイルに書く。launchd はログを回さない
  *
@@ -129,6 +133,12 @@ export function renderPlist(spec: PlistSpec): string {
         ]),
     keyElement("ProcessType", "  "),
     stringElement("Interactive", "  "),
+    ...(spec.oneShot === true
+      ? [
+          keyElement("ExitTimeOut", "  "),
+          `  <integer>${JOB_EXIT_TIMEOUT_SECONDS}</integer>`,
+        ]
+      : []),
     keyElement("StandardOutPath", "  "),
     stringElement(spec.logPath, "  "),
     keyElement("StandardErrorPath", "  "),

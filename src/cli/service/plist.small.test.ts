@@ -66,6 +66,16 @@ describe("renderPlist", () => {
     ]).toEqual([true, false, false]);
   });
 
+  test("gives a one-shot job five minutes between SIGTERM and SIGKILL", () => {
+    expect(renderPlist({ ...SPEC, oneShot: true })).toContain(
+      "<key>ExitTimeOut</key>\n  <integer>300</integer>",
+    );
+  });
+
+  test("leaves the default of launchd to the service", () => {
+    expect(renderPlist(SPEC)).not.toContain("ExitTimeOut");
+  });
+
   test("reads a one-shot job back as the same definition", () => {
     const text = renderPlist({ ...SPEC, oneShot: true });
 

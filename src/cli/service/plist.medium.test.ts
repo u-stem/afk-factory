@@ -137,6 +137,7 @@ describe.skipIf(process.platform !== "darwin")(
         EnvironmentVariables: JOB_SPEC.environment,
         RunAtLoad: true,
         ProcessType: "Interactive",
+        ExitTimeOut: 300,
         StandardOutPath: JOB_SPEC.logPath,
         StandardErrorPath: JOB_SPEC.logPath,
       });
