@@ -77,6 +77,7 @@ describe("notificationContent", () => {
       key: "input:input-1",
       kind: "input_needed",
       workItemId: "item-1",
+      workItemNumber: 1,
       title: "ログインを直す",
     };
 
@@ -94,6 +95,7 @@ describe("notificationContent", () => {
       kind: "decision_needed",
       reason: "ci_files_changed",
       workItemId: "item-1",
+      workItemNumber: 1,
       title: "Add a login form",
     };
 
@@ -112,6 +114,7 @@ describe("notificationContent", () => {
       failureKind: "checks_failed",
       stopped: false,
       workItemId: "item-2",
+      workItemNumber: 1,
       title: "Fix the layout",
     };
 
@@ -139,6 +142,7 @@ describe("notificationContent", () => {
         key: "change_request:run-3",
         kind,
         workItemId: "item-2",
+        workItemNumber: 1,
         title: "Fix the layout",
       };
 
@@ -156,6 +160,7 @@ describe("notificationContent", () => {
       key: "issue_changed:item-2",
       kind: "issue_changed",
       workItemId: "item-2",
+      workItemNumber: 1,
       title: "Add search",
       bodyEdited: true,
       newComments: 2,
@@ -174,6 +179,7 @@ describe("notificationContent", () => {
       key: "post_merge:run-3:ci_failed",
       kind: "post_merge_problem",
       workItemId: "item-2",
+      workItemNumber: 1,
       title: "Add search",
       problem: "ci_failed",
     };
@@ -191,6 +197,7 @@ describe("notificationContent", () => {
       key: "investigation_reported:run-3",
       kind: "investigation_reported",
       workItemId: "item-2",
+      workItemNumber: 1,
       title: "Why is the build slow",
     };
 
@@ -208,6 +215,7 @@ describe("notificationContent", () => {
       kind: "change_request_failed",
       failureKind: "branch_diverged",
       workItemId: "item-2",
+      workItemNumber: 1,
       title: "Fix the layout",
     };
 
@@ -226,6 +234,7 @@ describe("notificationContent", () => {
       failureKind: "checks_failed",
       stopped: false,
       workItemId: "a/b",
+      workItemNumber: 1,
       title: "t",
     };
 

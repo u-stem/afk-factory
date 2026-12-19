@@ -2358,6 +2358,12 @@ PR 前のレビュー（[pipeline.md](./pipeline.md) の「PR 前のレビュー
 | `post_merge_problem`       | マージした PR の項目が、マージのコミットの CI の失敗か、終わらないことのために、人の判断を待っている | `post_merge:<実行の ID>:<問題>`        |
 | `issue_changed`            | マージ後の CI 待ちでない、終わっていない項目の、元の Issue の変化を、確認済みにしていない            | `issue_changed:<項目の ID>:<起点>`     |
 
+- 項目を指す人の出番は、項目の ID と名前のほかに、番号（`workItemNumber`）を持つ
+  - `start_blocked` と `review_backlog` は、項目を指さないので、持たない
+  - 番号は、画面と `afkctl` が項目を指す番号である
+  - `afkctl status` が、名前の前に出す
+    - `afkctl show` に渡せる
+  - 通知の文は、番号を使わない
 - `start_blocked` の理由は、`classifyIdleReason` が `person` に振り分けるものである
   - 着手しない理由は、自動進行が切れていれば `auto_run_off` になる
     - そのため、`start_blocked` と `review_backlog` は、自動進行が入っているときだけ現れる

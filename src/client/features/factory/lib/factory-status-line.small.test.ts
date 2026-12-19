@@ -319,6 +319,7 @@ describe("factoryStatusLine", () => {
       failureKind: "checks_failed",
       stopped: false,
       workItemId: "item-2",
+      workItemNumber: 1,
       title: "ログインを直す",
     };
     const REPEATED: Factory["attention"] = [ENTRY];
@@ -397,6 +398,7 @@ describe("factoryStatusLine", () => {
           kind: "decision_needed",
           reason: "ci_files_changed",
           workItemId: "item-1",
+          workItemNumber: 1,
           title: "ログインを直す",
         },
       ],
@@ -412,6 +414,7 @@ describe("factoryStatusLine", () => {
           key: "pull_request_conflicting:run-1",
           kind: "pull_request_conflicting",
           workItemId: "item-1",
+          workItemNumber: 1,
           title: "ログインを直す",
         },
       ],
@@ -427,6 +430,7 @@ describe("factoryStatusLine", () => {
           key: "issue_changed:item-1",
           kind: "issue_changed",
           workItemId: "item-1",
+          workItemNumber: 1,
           title: "ログインを直す",
           bodyEdited: true,
           newComments: 1,
@@ -477,6 +481,7 @@ describe("factoryStatusLine", () => {
         failureKind: "checks_failed",
         stopped: false,
         workItemId: "item-2",
+        workItemNumber: 1,
         title: "ログインを直す",
       },
     ];

@@ -184,6 +184,7 @@ describe("listAttention", () => {
           kind: "input_needed",
           workItemId: "item-1",
           title: "Title of item-1",
+          workItemNumber: 1,
         },
       ]);
     });
@@ -272,6 +273,7 @@ describe("listAttention", () => {
           failureKind: "branch_diverged",
           workItemId: "item-1",
           title: "Title of item-1",
+          workItemNumber: 1,
         },
       ]);
     });
@@ -329,6 +331,7 @@ describe("listAttention", () => {
           kind: "change_request_answered",
           workItemId: "item-1",
           title: "Title of item-1",
+          workItemNumber: 1,
         },
       ]);
     });
@@ -344,6 +347,7 @@ describe("listAttention", () => {
           kind: "change_request_declined",
           workItemId: "item-1",
           title: "Title of item-1",
+          workItemNumber: 1,
         },
       ]);
     });
@@ -376,6 +380,7 @@ describe("listAttention", () => {
           kind: "comment_intake_paused",
           workItemId: "item-1",
           title: "Title of item-1",
+          workItemNumber: 1,
         },
       ]);
     });
@@ -423,6 +428,7 @@ describe("listAttention", () => {
           kind: "reply_held",
           workItemId: "item-1",
           title: "Title of item-1",
+          workItemNumber: 1,
         },
       ]);
     });
@@ -459,6 +465,7 @@ describe("listAttention", () => {
           kind: "pull_request_conflicting",
           workItemId: "item-1",
           title: "Title of item-1",
+          workItemNumber: 1,
         },
       ]);
     });
@@ -564,6 +571,7 @@ describe("listAttention", () => {
           reason: "ci_files_changed",
           workItemId: "item-1",
           title: "Title of item-1",
+          workItemNumber: 1,
         },
       ]);
     });
@@ -578,6 +586,7 @@ describe("listAttention", () => {
           reason: "design_review",
           workItemId: "item-1",
           title: "Title of item-1",
+          workItemNumber: 1,
         },
       ]);
     });
@@ -635,6 +644,7 @@ describe("listAttention", () => {
           stopped: false,
           workItemId: "item-2",
           title: "Title of item-2",
+          workItemNumber: 1,
         },
       ]);
     });
@@ -877,6 +887,7 @@ describe("a reported investigation", () => {
         kind: "investigation_reported",
         workItemId: "item-1",
         title: "Title of item-1",
+        workItemNumber: 1,
       },
     ]);
   });
@@ -893,6 +904,7 @@ describe("a reported investigation", () => {
         kind: "review_reported",
         workItemId: "item-1",
         title: "Title of item-1",
+        workItemNumber: 1,
       },
     ]);
   });
@@ -954,6 +966,7 @@ describe("a change of the Issue that the item came from", () => {
         kind: "issue_changed",
         workItemId: "item-1",
         title: "Title of item-1",
+        workItemNumber: 1,
         bodyEdited: true,
         newComments: 2,
       },
@@ -1044,6 +1057,7 @@ describe("a change of the Issue that the item came from", () => {
       "newComments",
       "title",
       "workItemId",
+      "workItemNumber",
     ]);
   });
 
@@ -1078,6 +1092,7 @@ describe("a problem after the merge of a pull request", () => {
         kind: "post_merge_problem",
         workItemId: "item-1",
         title: "Title of item-1",
+        workItemNumber: 1,
         problem: "ci_failed",
       },
     ]);
@@ -1116,6 +1131,7 @@ describe("a problem after the merge of a pull request", () => {
       "problem",
       "title",
       "workItemId",
+      "workItemNumber",
     ]);
   });
 
