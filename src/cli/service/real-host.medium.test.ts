@@ -6,6 +6,7 @@ import { join } from "node:path";
 
 import type { Transport } from "@/cli/client";
 import { createServiceHost } from "@/cli/service/real-host";
+import { OSASCRIPT } from "@/cli/service/update-notify";
 
 // 本物の `launchctl` と、ホームフォルダには触れない。
 // ホームは一時フォルダで、`launchctl` は、その中に置いた偽の実行ファイルである。
@@ -232,5 +233,17 @@ describe("createServiceHost", () => {
     });
 
     expect(result).toEqual({ code: 0, stdout: "yes" });
+  });
+
+  test("does not run osascript under the test runner", async () => {
+    const { host } = await setup();
+
+    // 守りが外れていても、通知は出ない、何も表示しないスクリプトだけを渡す。
+    const result = await host.runTool([OSASCRIPT, "-e", "return 0"], {
+      env: {},
+      timeoutMs: 5000,
+    });
+
+    expect(result).toBeUndefined();
   });
 });

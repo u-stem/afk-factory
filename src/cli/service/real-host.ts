@@ -9,6 +9,7 @@ import { isPortHeld } from "@/cli/service/port-probe";
 import { holdServer, releaseServer } from "@/cli/service/server-hold";
 import { probeServer } from "@/cli/service/server-probe";
 import { runTool } from "@/cli/service/tool-process";
+import { OSASCRIPT } from "@/cli/service/update-notify";
 
 /** `createServiceHost` に渡すもの。 */
 type HostOptions = {
@@ -59,7 +60,11 @@ export function createServiceHost(options: HostOptions): ServiceHost {
     holdServer: (port, seconds) => holdServer(port, seconds, options.transport),
     releaseServer: (port) => releaseServer(port, options.transport),
     databaseLock: async (databasePath) => probeDataLock(databasePath),
-    runTool,
+    runTool: (command, toolOptions) =>
+      // テストが、本物の通知を、画面に出さないための守り。通知は、偽の環境でだけ確かめる。
+      command[0] === OSASCRIPT && process.env["NODE_ENV"] === "test"
+        ? Promise.resolve(undefined)
+        : runTool(command, toolOptions),
     sleep: pause,
     now: () => Date.now(),
   };
