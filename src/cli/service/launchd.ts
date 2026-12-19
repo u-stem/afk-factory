@@ -2,14 +2,23 @@ import { join } from "node:path";
 
 import { failure } from "@/cli/errors";
 import { excerpt, stripControl } from "@/cli/lib/text";
-import type { InstalledService, ServiceBackend } from "@/cli/service/backend";
+import type {
+  InstalledService,
+  ServiceBackend,
+  UpdateJob,
+} from "@/cli/service/backend";
 import {
   isNoDomain,
   isNotLoaded,
   type LaunchctlResult,
   parsePrint,
 } from "@/cli/service/launchctl-print";
-import { readInstalled, renderPlist, SERVICE_LABEL } from "@/cli/service/plist";
+import {
+  readInstalled,
+  renderPlist,
+  SERVICE_LABEL,
+  UPDATE_JOB_LABEL,
+} from "@/cli/service/plist";
 
 /**
  * `launchctl` を1回動かす関数。
@@ -49,19 +58,15 @@ export function createLaunchdBackend(options: {
 }): ServiceBackend {
   const domain = `gui/${options.uid}`;
   const target = `${domain}/${SERVICE_LABEL}`;
+  const jobTarget = `${domain}/${UPDATE_JOB_LABEL}`;
   const unitPath = join(
     options.home,
     "Library",
     "LaunchAgents",
     `${SERVICE_LABEL}.plist`,
   );
-  const logPath = join(
-    options.home,
-    "Library",
-    "Logs",
-    "afk-factory",
-    "server.log",
-  );
+  const logFolder = join(options.home, "Library", "Logs", "afk-factory");
+  const logPath = join(logFolder, "server.log");
 
   async function launchctl(
     args: readonly string[],
@@ -93,9 +98,63 @@ export function createLaunchdBackend(options: {
     throw failed(args, result);
   }
 
+  // `print` の結果を読む。登録がなければ undefined。
+  async function printOf(label: string) {
+    const result = await launchctl(["print", label]);
+    if (isNotLoaded(result)) return undefined;
+    if (result.code !== 0) throw failed(["print", label], result);
+    return parsePrint(result.stdout);
+  }
+
+  // 登録を外す。読み込まれていなければ、失敗にしない。
+  async function bootOut(label: string): Promise<void> {
+    const result = await launchctl(["bootout", label], STOPPING_MS);
+    if (result.code === 0 || isNotLoaded(result)) return;
+    // 読み込まれていないときの文と終了コードは、版で違う。問い合わせて、本当に消えているかで決める。
+    if ((await printOf(label)) === undefined) return;
+    throw failed(["bootout", label], result);
+  }
+
+  // 更新の job の定義と、ログの場所。
+  const jobUnitPath = join(logFolder, "update.plist");
+  const jobLogPath = join(logFolder, "update.log");
+
+  // 更新の job を、launchd の言葉から直す。
+  // 「終わった」と言うのは、止まっていて、1回以上動いたと読めるときだけにする。
+  // 始まる前のものを終わったものとして外すと、これから動く更新を止めてしまう。
+  const updateJob: UpdateJob = {
+    unitPath: jobUnitPath,
+    logPath: jobLogPath,
+    render: (definition) =>
+      renderPlist({
+        label: UPDATE_JOB_LABEL,
+        logPath: jobLogPath,
+        oneShot: true,
+        ...definition,
+      }),
+    async inspect() {
+      const facts = await printOf(jobTarget);
+      if (facts === undefined) return { kind: "absent" };
+      if (facts.running === true) return { kind: "running", pid: facts.pid };
+      if (
+        facts.state === "not running" &&
+        facts.runs !== undefined &&
+        facts.runs >= 1
+      ) {
+        return { kind: "finished", exit: facts.lastExit };
+      }
+      return { kind: "unknown" };
+    },
+    async start() {
+      await expectOk(["bootstrap", domain, jobUnitPath]);
+    },
+    remove: () => bootOut(jobTarget),
+  };
+
   const backend: ServiceBackend = {
     unitPath,
     logPath,
+    updateJob,
     render: (definition) =>
       renderPlist({ label: SERVICE_LABEL, logPath, ...definition }),
     describe(text): InstalledService | undefined {
@@ -109,10 +168,8 @@ export function createLaunchdBackend(options: {
       };
     },
     async inspect() {
-      const result = await launchctl(["print", target]);
-      if (isNotLoaded(result)) return { loaded: false };
-      if (result.code !== 0) throw failed(["print", target], result);
-      const facts = parsePrint(result.stdout);
+      const facts = await printOf(target);
+      if (facts === undefined) return { loaded: false };
       return {
         loaded: true,
         running: facts.running,
@@ -130,13 +187,7 @@ export function createLaunchdBackend(options: {
       await expectOk(["disable", target]);
       await backend.unload();
     },
-    async unload() {
-      const result = await launchctl(["bootout", target], STOPPING_MS);
-      if (result.code === 0 || isNotLoaded(result)) return;
-      // 読み込まれていないときの文と終了コードは、版で違う。問い合わせて、本当に消えているかで決める。
-      if (!(await backend.inspect()).loaded) return;
-      throw failed(["bootout", target], result);
-    },
+    unload: () => bootOut(target),
     async kick() {
       await expectOk(["kickstart", target]);
     },

@@ -27,6 +27,41 @@ export type ServiceState =
     };
 
 /**
+ * 更新を裏で動かす job の、今の状態。仕組みの言葉は、この型に直して渡す。
+ *
+ * - `absent`: 登録がない
+ * - `running`: 動いている
+ * - `finished`: 1回動いて、終わった。登録は残っている
+ * - `unknown`: 登録はあるが、動いているのか、終わったのか、読み取れない。始まる前のものも、ここに入る
+ */
+export type UpdateJobState =
+  | { readonly kind: "absent" }
+  | { readonly kind: "running"; readonly pid: number | undefined }
+  | { readonly kind: "finished"; readonly exit: string | undefined }
+  | { readonly kind: "unknown" };
+
+/**
+ * 更新を、サーバーとは別の job として、裏で動かす入口。
+ *
+ * 登録した直後に、1回だけ動く。サービスを外しても、止まらない。
+ * 終わった job は、登録が残る。次の登録の前に、`remove` で外す。
+ */
+export type UpdateJob = {
+  /** job の定義のファイルの絶対パス。ログインで起動しない場所に置く。 */
+  readonly unitPath: string;
+  /** job の出力を書くファイルの絶対パス。 */
+  readonly logPath: string;
+  /** 定義のファイルの中身を作る。 */
+  readonly render: (definition: ServiceDefinition) => string;
+  /** 今の状態を問い合わせる。仕組みが答えなければ、投げる。 */
+  readonly inspect: () => Promise<UpdateJobState>;
+  /** 登録して、すぐ動かす。すでに登録があれば、投げる。 */
+  readonly start: () => Promise<void>;
+  /** 登録を外す。登録がなくても、失敗にしない。動いているものを外すと、止まる。 */
+  readonly remove: () => Promise<void>;
+};
+
+/**
  * サービスを動かす仕組み(macOS なら launchd)への入口。
  *
  * アプリケーションの部分(`service.ts`)は、この型だけを知る。
@@ -52,4 +87,6 @@ export type ServiceBackend = {
   readonly unload: () => Promise<void>;
   /** 登録済みで止まっているものを、起こす。 */
   readonly kick: () => Promise<void>;
+  /** 更新を裏で動かす job。 */
+  readonly updateJob: UpdateJob;
 };

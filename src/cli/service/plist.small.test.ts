@@ -56,6 +56,22 @@ describe("renderPlist", () => {
 `);
   });
 
+  test("writes a one-shot job without KeepAlive and ThrottleInterval", () => {
+    const text = renderPlist({ ...SPEC, oneShot: true });
+
+    expect([
+      text.includes("<key>RunAtLoad</key>"),
+      text.includes("<key>KeepAlive</key>"),
+      text.includes("<key>ThrottleInterval</key>"),
+    ]).toEqual([true, false, false]);
+  });
+
+  test("reads a one-shot job back as the same definition", () => {
+    const text = renderPlist({ ...SPEC, oneShot: true });
+
+    expect(readInstalled(text)).toEqual(SPEC);
+  });
+
   test("sorts the environment variables by name", () => {
     const text = renderPlist({
       ...SPEC,

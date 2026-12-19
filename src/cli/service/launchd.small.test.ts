@@ -398,3 +398,190 @@ describe("failures as launchctl printed them on a real Mac", () => {
     expect(await backendWith(launchctl.run).kick()).toBeUndefined();
   });
 });
+
+// 更新を裏で動かす job。サービスとは別のラベルで、LaunchAgents には置かない。
+describe("the update job", () => {
+  const JOB_TARGET = "gui/501/afk-factory.update";
+  const FINISHED_PRINT: LaunchctlResult = {
+    code: 0,
+    stdout: [
+      "gui/501/afk-factory.update = {",
+      "\tstate = not running",
+      "\truns = 1",
+      "\tlast exit code = 0",
+      "}",
+    ].join("\n"),
+    stderr: "",
+  };
+
+  function jobWith(answers: Readonly<Record<string, LaunchctlResult>> = {}) {
+    const launchctl = fakeLaunchctl(answers);
+    return { job: backendWith(launchctl.run).updateJob, launchctl };
+  }
+
+  test("keeps the plist in the folder of the logs, not in LaunchAgents", () => {
+    expect(jobWith().job.unitPath).toBe(
+      "/Users/example/Library/Logs/afk-factory/update.plist",
+    );
+  });
+
+  test("writes the output to update.log beside the log of the server", () => {
+    expect(jobWith().job.logPath).toBe(
+      "/Users/example/Library/Logs/afk-factory/update.log",
+    );
+  });
+
+  test("renders a one-shot plist with the label of the job and its log", () => {
+    const definition = {
+      programArguments: ["/usr/bin/caffeinate", "-i", "/r/bin/afkctl"],
+      workingDirectory: "/r",
+      environment: { PATH: "/usr/bin" },
+    };
+
+    expect(jobWith().job.render(definition)).toBe(
+      renderPlist({
+        ...definition,
+        label: "afk-factory.update",
+        logPath: "/Users/example/Library/Logs/afk-factory/update.log",
+        oneShot: true,
+      }),
+    );
+  });
+
+  test("looks at its own label, not at the label of the service", async () => {
+    const { job, launchctl } = jobWith({ print: NOT_LOADED });
+
+    await job.inspect();
+
+    expect(launchctl.calls.map((call) => call.args)).toEqual([
+      ["print", JOB_TARGET],
+    ]);
+  });
+
+  test("is absent when launchd does not know the label", async () => {
+    expect(await jobWith({ print: NOT_LOADED }).job.inspect()).toEqual({
+      kind: "absent",
+    });
+  });
+
+  test("is running with the pid that launchd reports", async () => {
+    const running: LaunchctlResult = {
+      code: 0,
+      stdout:
+        "gui/501/afk-factory.update = {\n\tstate = running\n\tpid = 88\n}\n",
+      stderr: "",
+    };
+
+    expect(await jobWith({ print: running }).job.inspect()).toEqual({
+      kind: "running",
+      pid: 88,
+    });
+  });
+
+  test("is finished when it is registered, not running, and ran once", async () => {
+    expect(await jobWith({ print: FINISHED_PRINT }).job.inspect()).toEqual({
+      kind: "finished",
+      exit: "0",
+    });
+  });
+
+  test("is unknown while the first run is still scheduled", async () => {
+    const scheduled: LaunchctlResult = {
+      code: 0,
+      stdout:
+        "gui/501/afk-factory.update = {\n\tstate = spawn scheduled\n\truns = 0\n\tlast exit code = (never exited)\n}\n",
+      stderr: "",
+    };
+
+    expect(await jobWith({ print: scheduled }).job.inspect()).toEqual({
+      kind: "unknown",
+    });
+  });
+
+  test("is unknown when the output cannot be read", async () => {
+    const odd: LaunchctlResult = {
+      code: 0,
+      stdout: "gui/501/afk-factory.update = {\n\tsomething = else\n}\n",
+      stderr: "",
+    };
+
+    expect(await jobWith({ print: odd }).job.inspect()).toEqual({
+      kind: "unknown",
+    });
+  });
+
+  test("is unknown when it is not running and the number of runs is not printed", async () => {
+    const noRuns: LaunchctlResult = {
+      code: 0,
+      stdout: "gui/501/afk-factory.update = {\n\tstate = not running\n}\n",
+      stderr: "",
+    };
+
+    expect(await jobWith({ print: noRuns }).job.inspect()).toEqual({
+      kind: "unknown",
+    });
+  });
+
+  test("fails when launchctl fails for another reason", async () => {
+    const busy: LaunchctlResult = {
+      code: 1,
+      stdout: "",
+      stderr: "launchd is busy",
+    };
+
+    expect(
+      (await rejection(jobWith({ print: busy }).job.inspect())).message,
+    ).toContain("launchd is busy");
+  });
+
+  test("starts with a bootstrap of its own plist and nothing else", async () => {
+    const { job, launchctl } = jobWith();
+
+    await job.start();
+
+    expect(launchctl.calls.map((call) => call.args)).toEqual([
+      [
+        "bootstrap",
+        "gui/501",
+        "/Users/example/Library/Logs/afk-factory/update.plist",
+      ],
+    ]);
+  });
+
+  test("fails with the output of launchctl when the bootstrap fails", async () => {
+    const { job } = jobWith({
+      bootstrap: {
+        code: 5,
+        stdout: "",
+        stderr: "Bootstrap failed: 5: Input/output error",
+      },
+    });
+
+    expect((await rejection(job.start())).message).toContain(
+      "Input/output error",
+    );
+  });
+
+  test("removes its own label with a bootout", async () => {
+    const { job, launchctl } = jobWith();
+
+    await job.remove();
+
+    expect(launchctl.calls.map((call) => call.args)).toEqual([
+      ["bootout", JOB_TARGET],
+    ]);
+  });
+
+  test("takes a bootout of a label that is gone as done", async () => {
+    const { job } = jobWith({
+      bootout: {
+        code: 3,
+        stdout: "",
+        stderr: "Boot-out failed: 3: No such process",
+      },
+      print: NOT_LOADED,
+    });
+
+    expect(await job.remove()).toBeUndefined();
+  });
+});
