@@ -10,7 +10,7 @@ import { safeSpan } from "@/server/domain/markdown-code";
  * - `reused_pull_request`: 既にあった PR を使ったので、その本文は、確かめた文ではない(保存しない。記録の文だけに使う)
  * - `unreadable_record`: 保存した結果を読み戻せなかった(読み戻すときだけ付ける。書き込みでは使わない)
  */
-export const CLAIM_CHECK_FAILURE_REASONS = [
+const CLAIM_CHECK_FAILURE_REASONS = [
   "stand_in",
   "log_incomplete",
   "error",
