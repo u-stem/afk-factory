@@ -168,9 +168,26 @@ type FakeFileOptions = {
   readonly links?: Readonly<Record<string, string>>;
   /** 書き込めないフォルダ。`directories` にあっても、書き込めない。 */
   readonly unwritable?: readonly string[];
+  /** ほかのプロセスが、排他の鍵を持っているファイル。 */
+  readonly heldLocks?: readonly string[];
 };
 
-/** メモリの上のファイル。操作を記録する。 */
+// サービスの操作の鍵のファイルと、それを置くログのフォルダ。
+const LOCK_FILE_PART = "/service.lock";
+
+// 鍵のファイル(`service.lock.db`)か、持ち主を書くファイル(`service.lock`)か。
+function isLockPath(path: string): boolean {
+  return path.includes(LOCK_FILE_PART);
+}
+const LOG_FOLDER_SUFFIX = "/Library/Logs/afk-factory";
+
+/**
+ * メモリの上のファイル。操作を記録する。
+ *
+ * サービスの操作の鍵の出入りは、`log` と `events` に入れず、`lockLog` に記録する。
+ * どの操作も、最初に鍵を取るので、ログのフォルダを作る最初の1回も、鍵のものとして、`lockLog` に記録する。
+ * こうして、`log` と `events` は、操作そのものが書いたものだけになる。
+ */
 function fakeFiles(
   initial: Readonly<Record<string, string>> = {},
   executables: readonly string[] = [],
@@ -182,6 +199,10 @@ function fakeFiles(
   const links = new Map(Object.entries(setup.links ?? {}));
   const texts = new Map(Object.entries(initial));
   const log: string[] = [];
+  const lockLog: string[] = [];
+  // このプロセスが持っている鍵。
+  const mine = new Set<string>();
+  let lockFolderMade = false;
   const reads: string[] = [];
   const modes = new Map<string, number>();
   // リンクをたどった先。輪になっているか、たどれなければ undefined。
@@ -200,25 +221,42 @@ function fakeFiles(
       return texts.get(path);
     },
     writeText: async (path, text, mode) => {
-      log.push(`write ${path}`);
-      events.push(`write ${path}`);
+      if (isLockPath(path)) lockLog.push(`write ${path} ${text.trim()}`);
+      else {
+        log.push(`write ${path}`);
+        events.push(`write ${path}`);
+      }
       texts.set(path, text);
       modes.set(path, mode);
     },
     makeDir: async (path, mode) => {
+      if (!lockFolderMade && path.endsWith(LOG_FOLDER_SUFFIX)) {
+        lockFolderMade = true;
+        lockLog.push(`mkdir ${path} ${mode.toString(8)}`);
+        return;
+      }
       log.push(`mkdir ${path} ${mode.toString(8)}`);
       events.push("mkdir");
     },
-    createExclusive: async (path, text, mode) => {
-      if (texts.has(path)) return false;
-      log.push(`create ${path}`);
-      texts.set(path, text);
-      modes.set(path, mode);
-      return true;
+    lockExclusive: async (path) => {
+      if ((setup.heldLocks ?? []).includes(path) || mine.has(path)) {
+        return undefined;
+      }
+      mine.add(path);
+      lockLog.push(`lock ${path}`);
+      return {
+        release: async () => {
+          mine.delete(path);
+          lockLog.push(`unlock ${path}`);
+        },
+      };
     },
     remove: async (path) => {
-      log.push(`remove ${path}`);
-      events.push("remove");
+      if (isLockPath(path)) lockLog.push(`remove ${path}`);
+      else {
+        log.push(`remove ${path}`);
+        events.push("remove");
+      }
       texts.delete(path);
     },
     rename: async (from, to) => {
@@ -279,7 +317,7 @@ function fakeFiles(
       write("followed\n");
     },
   };
-  return { files, texts, log, modes, reads, links };
+  return { files, texts, log, lockLog, modes, reads, links };
 }
 
 /** 出力を集める、`Say`。 */
@@ -394,6 +432,8 @@ export function fakeHost(
     readonly unwritable?: readonly string[];
     /** 記号リンク。リンクのパスから、指す先(絶対パス)へ。 */
     readonly links?: Readonly<Record<string, string>>;
+    /** ほかのプロセスが、排他の鍵を持っているファイル。 */
+    readonly heldLocks?: readonly string[];
     /** 偽の `gh` のログイン。既定はログイン済み。 */
     readonly gh?: FakeLogin;
     /** 偽の `claude` のログイン。既定はログイン済み。 */
@@ -434,7 +474,11 @@ export function fakeHost(
       ...(options.directories ?? []),
     ],
     events,
-    { links: options.links ?? {}, unwritable: options.unwritable ?? [] },
+    {
+      links: options.links ?? {},
+      unwritable: options.unwritable ?? [],
+      heldLocks: options.heldLocks ?? [],
+    },
   );
   const backend = createLaunchdBackend({
     run: launchd.run,
@@ -609,7 +653,7 @@ export function runOperation(
         return installService(deps, {
           flags: { ...NO_FLAGS, ...extra.flags },
           now,
-        });
+        }).then(() => undefined);
       case "uninstall":
         return uninstallService(deps, { now });
       case "start":

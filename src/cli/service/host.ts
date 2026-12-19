@@ -6,6 +6,12 @@ const ENTRY_KINDS = ["symlink", "file", "directory", "other"] as const;
 /** パスにあるものの種類。リンクは、たどらずに数える。 */
 export type EntryKind = (typeof ENTRY_KINDS)[number];
 
+/** 取った排他の鍵。 */
+type FileLock = {
+  /** 鍵を手放す。 */
+  readonly release: () => Promise<void>;
+};
+
 /** サービスの操作と `afkctl setup` が使う、ファイルの入出力。本物は `files.ts`、テストは偽物を渡す。 */
 export type ServiceFiles = {
   /** ファイルを読む。なければ undefined。 */
@@ -19,14 +25,14 @@ export type ServiceFiles = {
   /** フォルダを、親ごと作る。あれば何もしない。 */
   readonly makeDir: (path: string, mode: number) => Promise<void>;
   /**
-   * ファイルを、なければ作って書く。すでにあれば、何も書かずに false を返す。
-   * 確かめる処理と作る処理を分けない。ほかのプロセスとの、排他に使う。
+   * OS が持ち主の終了で手放す、排他の鍵を取る。
+   *
+   * ほかのプロセスが持っていれば、短く(100ミリ秒)待ってから、undefined を返す。
+   * 同時に始まった操作の全員が、互いに阻まれて断られないための、待ちである。
+   * 持ち主が、どう終わっても(SIGKILL を含む)、鍵は OS が外す。残りの鍵の掃除は、要らない。
+   * 鍵に使うファイルは、なければ作る。中身は使わない。
    */
-  readonly createExclusive: (
-    path: string,
-    text: string,
-    mode: number,
-  ) => Promise<boolean>;
+  readonly lockExclusive: (path: string) => Promise<FileLock | undefined>;
   /** ファイルを消す。なければ何もしない。 */
   readonly remove: (path: string) => Promise<void>;
   /** 名前を変える。行き先にファイルがあれば、置き換える。 */

@@ -5,6 +5,7 @@ import { FACTORY_BUSY, ROOT, TARGET } from "@/cli/service/service.test-support";
 import {
   BACKUPS,
   LOCK,
+  LOCK_DB,
   runUpdate,
   sha,
   short,
@@ -348,70 +349,97 @@ describe("the old server after a rollback", () => {
 });
 
 describe("the lock of the update", () => {
-  test("is taken in the folder of the log, with the pid", async () => {
+  test("is taken with the pid and the name of the operation", async () => {
     const run = runUpdate();
     await run.result;
 
-    expect(run.memory.log).toContain(`create ${LOCK}`);
+    expect(run.memory.lockLog).toContain(`write ${LOCK} 4321 update`);
   });
 
   test("is let go after a successful update", async () => {
     const run = runUpdate();
     await run.result;
 
-    expect(run.memory.texts.has(LOCK)).toBe(false);
+    expect(run.memory.lockLog.at(-1)).toBe(`unlock ${LOCK_DB}`);
   });
 
   test("is let go after a failed update", async () => {
     const run = runUpdate({ miseFailsOn: [1] });
     await refusalOf(run.result);
 
-    expect(run.memory.texts.has(LOCK)).toBe(false);
+    expect(run.memory.lockLog.at(-1)).toBe(`unlock ${LOCK_DB}`);
   });
 
   test("is let go after a refusal", async () => {
     const run = runUpdate({ dirty: true });
     await refusalOf(run.result);
 
+    expect(run.memory.lockLog.at(-1)).toBe(`unlock ${LOCK_DB}`);
+  });
+
+  test("leaves no file of the owner behind", async () => {
+    const run = runUpdate();
+    await run.result;
+
     expect(run.memory.texts.has(LOCK)).toBe(false);
+  });
+
+  test("is taken even when the checkout is already the newest", async () => {
+    const run = runUpdate({ head: 2 });
+    await run.result;
+
+    expect(run.memory.lockLog).toContain(`lock ${LOCK_DB}`);
+  });
+
+  test("is taken before the definition is read", async () => {
+    const run = runUpdate({
+      notInstalled: true,
+      lockHeld: true,
+      lock: "777 install\n",
+      fakeOptions: { alivePids: [777] },
+    });
+
+    expect((await refusalOf(run.result)).message).toBe(
+      "ほかの afkctl の操作（install）が、サービスを変えています（pid 777）。",
+    );
+  });
+
+  test("is not taken by --check even while another operation holds it", async () => {
+    const run = runUpdate({ lockHeld: true }, { check: true });
+    await run.result;
+
+    expect(run.out.at(-1)).toContain("更新があります");
   });
 
   test("is not taken by --check", async () => {
     const run = runUpdate({}, { check: true });
     await run.result;
 
-    expect(run.memory.log).not.toContain(`create ${LOCK}`);
+    expect(run.memory.lockLog).toEqual([]);
   });
 
-  test("refuses an update while another update is alive", async () => {
-    const run = runUpdate({ lock: "777\n", fakeOptions: { alivePids: [777] } });
+  test("refuses an update while another operation holds it", async () => {
+    const run = runUpdate({
+      lockHeld: true,
+      lock: "777 update\n",
+      fakeOptions: { alivePids: [777] },
+    });
 
     expect((await refusalOf(run.result)).message).toBe(
-      "ほかの afkctl update が動いています（pid 777）。",
+      "ほかの afkctl の操作（update）が、サービスを変えています（pid 777）。",
     );
   });
 
-  test("says where the lock is and that it may be deleted when a pid is only reused", async () => {
-    const run = runUpdate({ lock: "777\n", fakeOptions: { alivePids: [777] } });
+  test("asks to wait for the other operation", async () => {
+    const run = runUpdate({ lockHeld: true });
 
     expect((await refusalOf(run.result)).hint).toBe(
-      [
-        "終わるのを待ってから、もう一度実行してください。",
-        `鍵のファイル: ${LOCK}`,
-        "pid が、別のプロセスに使われているだけで、ほかの afkctl update が動いていなければ、このファイルを消してください。",
-      ].join("\n"),
+      "終わるのを待ってから、もう一度実行してください。",
     );
   });
 
-  test("leaves the lock of a living update alone", async () => {
-    const run = runUpdate({ lock: "777\n", fakeOptions: { alivePids: [777] } });
-    await refusalOf(run.result);
-
-    expect(run.memory.texts.get(LOCK)).toBe("777\n");
-  });
-
-  test("changes nothing while another update is alive", async () => {
-    const run = runUpdate({ lock: "777\n", fakeOptions: { alivePids: [777] } });
+  test("changes nothing while another operation holds it", async () => {
+    const run = runUpdate({ lockHeld: true });
     await refusalOf(run.result);
 
     expect(
@@ -419,37 +447,10 @@ describe("the lock of the update", () => {
     ).toEqual([]);
   });
 
-  test("takes over the lock of an update that is gone", async () => {
-    const run = runUpdate({ lock: "777\n" });
+  test("ignores the file of an owner that is gone", async () => {
+    const run = runUpdate({ lock: "777 update\n" });
     await run.result;
 
     expect(run.out.at(-1)).toBe(`更新しました: ${OLD} → v1.1.0 (${short(2)})`);
-  });
-
-  test.each(["", "not a pid\n", "-3\n", "0\n"])(
-    "refuses a lock that it cannot read (%p)",
-    async (lock) => {
-      const run = runUpdate({ lock });
-
-      expect((await refusalOf(run.result)).message).toBe(
-        "更新の鍵を読めません。",
-      );
-    },
-  );
-
-  test("refuses when the lock cannot be taken over", async () => {
-    const run = runUpdate({ lock: "777\n", lockStuck: true });
-
-    expect((await refusalOf(run.result)).message).toBe(
-      "更新の鍵を取れませんでした。",
-    );
-  });
-
-  test("says where the lock is when it cannot take it", async () => {
-    const run = runUpdate({ lock: "777\n", lockStuck: true });
-
-    expect((await refusalOf(run.result)).hint).toContain(
-      `鍵のファイル: ${LOCK}`,
-    );
   });
 });

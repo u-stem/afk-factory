@@ -376,11 +376,25 @@ export async function checkService(
       report.line(
         "  サービスを入れます（afkctl service install と同じ処理です）。",
       );
-      await installService(
+      const installed = await installService(
         { host, say: indented(host, say) },
         // 入れるのは、読み込まれていないときだけである。進行中の実行を止めることは、ない。
-        { flags: options.flags, now: false },
+        // 「入っていない」と見てから鍵を取るまでの間に、ほかの操作が入れたものは、書き直さない。
+        { flags: options.flags, now: false, onlyIfMissing: true },
       );
+      if (installed.kind === "kept") {
+        report.outcome(
+          installed.previous.kind === "ok"
+            ? await checkInstalled(
+                host,
+                installed.previous.installed,
+                options.flags,
+                installed.state,
+              )
+            : unusable(installed.previous, host, backend.unitPath),
+        );
+        return;
+      }
       const after = await backend.inspect();
       report.outcome(
         after.loaded && after.running === true

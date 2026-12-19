@@ -5,8 +5,10 @@ import type { InstallFlags } from "@/cli/service/definition";
 import type { ServiceHost } from "@/cli/service/host";
 import {
   BUN,
+  FACTORY_IDLE,
   fakeHost,
   fakeSay,
+  HOME,
   installedPlist,
   ROOT,
   UNIT,
@@ -256,6 +258,136 @@ describe("checkService when the service is not installed", () => {
     expect(await result.catch((error: unknown) => error)).toBeInstanceOf(
       TypeError,
     );
+  });
+});
+
+describe("checkService and the lock of the service operations", () => {
+  const LOCK = `${HOME}/Library/Logs/afk-factory/service.lock`;
+  const LOCK_DB = `${HOME}/Library/Logs/afk-factory/service.lock.db`;
+
+  test("takes the lock once when it installs", async () => {
+    const run = await step();
+
+    expect(
+      run.memory.lockLog.filter((entry) => entry.startsWith("lock ")),
+    ).toEqual([`lock ${LOCK_DB}`]);
+  });
+
+  test("lets go of the lock after it installs", async () => {
+    const run = await step();
+
+    expect(run.memory.texts.has(LOCK)).toBe(false);
+  });
+
+  test("takes no lock when it only checks", async () => {
+    const run = await step({}, { check: true });
+
+    expect(run.memory.lockLog).toEqual([]);
+  });
+
+  test("takes no lock when the service is already installed", async () => {
+    const run = await step({
+      launchd: RUNNING,
+      texts: { [UNIT]: installedPlist() },
+      server: FACTORY_IDLE,
+    });
+
+    expect(run.memory.lockLog).toEqual([]);
+  });
+
+  test("does not rewrite a service that another install finished while it waited", async () => {
+    const fake = fakeHost();
+    const written = installedPlist({ LANG: "C" });
+    const files = {
+      ...fake.host.files,
+      lockExclusive: async (path: string) => {
+        // 「入っていない」と見た後、鍵を取る前に、ほかの操作が入れた。
+        fake.memory.texts.set(UNIT, written);
+        fake.launchd.state.loaded = true;
+        fake.launchd.state.running = true;
+        return await fake.host.files.lockExclusive(path);
+      },
+    };
+    const host = { ...fake.host, files };
+    await checkService(
+      { host, say: fakeSay().say },
+      {
+        definition: { kind: "missing" },
+        flags: NO_FLAGS,
+        check: false,
+      },
+      collect().report,
+    );
+
+    expect([
+      fake.memory.texts.get(UNIT),
+      fake.launchd.calls.filter((call) => !call.startsWith("print")),
+    ]).toEqual([written, []]);
+  });
+
+  test("reports what the other install left", async () => {
+    const fake = fakeHost();
+    const collected = collect();
+    const files = {
+      ...fake.host.files,
+      lockExclusive: async (path: string) => {
+        fake.memory.texts.set(UNIT, installedPlist());
+        fake.launchd.state.loaded = true;
+        fake.launchd.state.running = true;
+        return await fake.host.files.lockExclusive(path);
+      },
+    };
+    await checkService(
+      { host: { ...fake.host, files }, say: fakeSay().say },
+      { definition: { kind: "missing" }, flags: NO_FLAGS, check: false },
+      collected.report,
+    );
+
+    expect(collected.outcomes[0]?.state).toBe("ok");
+  });
+
+  test("reports a definition that the other operation left unreadable", async () => {
+    const fake = fakeHost();
+    const collected = collect();
+    const files = {
+      ...fake.host.files,
+      lockExclusive: async (path: string) => {
+        fake.memory.texts.set(UNIT, "not a plist");
+        return await fake.host.files.lockExclusive(path);
+      },
+    };
+    await checkService(
+      { host: { ...fake.host, files }, say: fakeSay().say },
+      { definition: { kind: "missing" }, flags: NO_FLAGS, check: false },
+      collected.report,
+    );
+
+    expect(collected.outcomes[0]?.text).toBe(
+      "入っているサービスの定義を読めません。",
+    );
+  });
+
+  test("turns a lock held by another operation into something to do", async () => {
+    const run = await step({
+      heldLocks: [LOCK_DB],
+      texts: { [LOCK]: "777 update\n" },
+      alivePids: [777],
+    });
+
+    expect(run.outcomes[0]).toMatchObject({
+      state: "needs",
+      text: "ほかの afkctl の操作（update）が、サービスを変えています（pid 777）。",
+    });
+  });
+
+  test("does not install while another operation holds the lock", async () => {
+    const run = await step({
+      heldLocks: [LOCK_DB],
+      texts: { [LOCK]: "777 update\n" },
+      alivePids: [777],
+    });
+
+    expect(run.memory.texts.has(UNIT)).toBe(false);
   });
 });
 

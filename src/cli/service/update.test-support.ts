@@ -38,8 +38,11 @@ export const NEW_BUN = "/Users/example/.mise/installs/bun/2/bin/bun";
 /** 偽のサービスが使う、DB の退避のフォルダ。 */
 export const BACKUPS = `${HOME}/.local/share/afk-factory/backups`;
 
-/** 更新の鍵のファイル。 */
-export const LOCK = `${HOME}/Library/Logs/afk-factory/update.lock`;
+/** サービスの操作の持ち主を書くファイル。 */
+export const LOCK = `${HOME}/Library/Logs/afk-factory/service.lock`;
+
+/** サービスの操作の排他の鍵に使うファイル。 */
+export const LOCK_DB = `${HOME}/Library/Logs/afk-factory/service.lock.db`;
 
 /** 偽のサービスが使う DB。 */
 export const DATABASE = `${HOME}/.local/share/afk-factory/afk-factory.db`;
@@ -106,10 +109,10 @@ export type UpdateFakeOptions = WorldOptions & {
   }) => ServerAnswer;
   /** 新しい版を起こしたときに、DB の退避が増えるか。 */
   readonly backupOnNewStart?: boolean;
-  /** 更新の鍵のファイルの中身。なければ、鍵はない。 */
+  /** 持ち主を書くファイルの中身。なければ、ファイルはない。 */
   readonly lock?: string;
-  /** 鍵を作れず、消せもしない(ほかが作り直し続ける)状態にするか。 */
-  readonly lockStuck?: boolean;
+  /** ほかのプロセスが、排他の鍵を持っているか。 */
+  readonly lockHeld?: boolean;
   /** 更新の前に、DB のファイルがないか。 */
   readonly noDatabase?: boolean;
   /** `drizzle.config.ts` の状態。既定は、マイグレーションのフォルダを書いたもの。 */
@@ -353,6 +356,7 @@ export function fakeUpdate(options: UpdateFakeOptions = {}) {
       : (options.bunAfterUpdate ?? BUN);
   const base = fakeHost({
     ...options.fakeOptions,
+    ...(options.lockHeld === true ? { heldLocks: [LOCK_DB] } : {}),
     launchd:
       options.stopped === true
         ? {}
@@ -434,14 +438,6 @@ export function fakeUpdate(options: UpdateFakeOptions = {}) {
     backend: base.host.backend === undefined ? undefined : backend,
     files: {
       ...base.host.files,
-      createExclusive: async (path, text, mode) =>
-        options.lockStuck === true && path === LOCK
-          ? false
-          : await base.host.files.createExclusive(path, text, mode),
-      remove: async (path) => {
-        if (options.lockStuck === true && path === LOCK) return;
-        await base.host.files.remove(path);
-      },
       writeText: async (path, text, mode) => {
         if (path === UNIT) {
           unitWrites += 1;
