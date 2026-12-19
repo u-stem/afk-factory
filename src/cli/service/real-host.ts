@@ -9,6 +9,7 @@ import { isPortHeld } from "@/cli/service/port-probe";
 import { holdServer, releaseServer } from "@/cli/service/server-hold";
 import { probeServer } from "@/cli/service/server-probe";
 import { runTool } from "@/cli/service/tool-process";
+import { OSASCRIPT } from "@/cli/service/update-notify";
 
 /** `createServiceHost` に渡すもの。 */
 type HostOptions = {
@@ -23,6 +24,8 @@ type HostOptions = {
   readonly transport: Transport;
   /** `launchctl` の絶対パス。テストが偽の実行ファイルに替える。 */
   readonly launchctlPath?: string;
+  /** 通知を出す `osascript` の絶対パス。既定は `/usr/bin/osascript`。テストが偽の実行ファイルに替える。 */
+  readonly osascriptPath?: string;
 };
 
 /**
@@ -32,6 +35,7 @@ type HostOptions = {
  */
 export function createServiceHost(options: HostOptions): ServiceHost {
   const { uid } = options;
+  const osascript = options.osascriptPath ?? OSASCRIPT;
   return {
     env: options.env,
     root: options.root,
@@ -59,7 +63,11 @@ export function createServiceHost(options: HostOptions): ServiceHost {
     holdServer: (port, seconds) => holdServer(port, seconds, options.transport),
     releaseServer: (port) => releaseServer(port, options.transport),
     databaseLock: async (databasePath) => probeDataLock(databasePath),
-    runTool,
+    // 通知の道具だけは、渡されたパスで動かす。呼ぶ側は、いつも既定のパスを渡す。
+    runTool: (command, toolOptions) =>
+      command[0] === OSASCRIPT
+        ? runTool([osascript, ...command.slice(1)], toolOptions)
+        : runTool(command, toolOptions),
     sleep: pause,
     now: () => Date.now(),
   };

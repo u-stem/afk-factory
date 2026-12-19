@@ -6,9 +6,10 @@ import { join } from "node:path";
 
 import type { Transport } from "@/cli/client";
 import { createServiceHost } from "@/cli/service/real-host";
+import { OSASCRIPT } from "@/cli/service/update-notify";
 
-// 本物の `launchctl` と、ホームフォルダには触れない。
-// ホームは一時フォルダで、`launchctl` は、その中に置いた偽の実行ファイルである。
+// 本物の `launchctl` と `osascript`、ホームフォルダには触れない。
+// ホームは一時フォルダで、`launchctl` と `osascript` は、その中に置いた偽の実行ファイルである。
 const folders: string[] = [];
 
 afterEach(async () => {
@@ -53,6 +54,13 @@ async function setup(
     `#!/bin/sh\nprintf '%s\\n' "$*" >> '${record}'\nprintf '\\tstate = running\\n\\tpid = 321\\n'\n`,
   );
   await chmod(launchctl, 0o755);
+  const osascript = join(home, "osascript");
+  const notified = join(home, "notified.txt");
+  await writeFile(
+    osascript,
+    `#!/bin/sh\nprintf '%s\\n' "$*" >> '${notified}'\n`,
+  );
+  await chmod(osascript, 0o755);
   const host = createServiceHost({
     platform: overrides.platform ?? "darwin",
     env: { PATH: join(home, "nowhere") },
@@ -61,8 +69,9 @@ async function setup(
     uid: "uid" in overrides ? overrides.uid : 501,
     transport,
     launchctlPath: launchctl,
+    osascriptPath: osascript,
   });
-  return { host, home, record };
+  return { host, home, record, notified };
 }
 
 describe("createServiceHost", () => {
@@ -232,5 +241,16 @@ describe("createServiceHost", () => {
     });
 
     expect(result).toEqual({ code: 0, stdout: "yes" });
+  });
+
+  test("runs the given osascript instead of the one of the system", async () => {
+    const { host, notified } = await setup();
+
+    await host.runTool([OSASCRIPT, "-e", "return 0", "title"], {
+      env: {},
+      timeoutMs: 5000,
+    });
+
+    expect(await readFile(notified, "utf8")).toBe("-e return 0 title\n");
   });
 });

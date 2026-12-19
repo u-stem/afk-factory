@@ -98,6 +98,11 @@ export type WorldOptions = {
   readonly signalOnFetch?: boolean;
   /** `mise install` が、`CliError` でない例外を投げるか。 */
   readonly miseThrows?: boolean;
+  /**
+   * 偽の `osascript` の答え。既定は `shown`(終了コード 0)。
+   * `denied` は終了コード 1、`missing` は起動できないか時間切れ(undefined)、`throws` は例外。
+   */
+  readonly notifier?: "shown" | "denied" | "missing" | "throws";
 };
 
 /** 偽の環境の、決め方。 */
@@ -318,6 +323,12 @@ function createWorld(options: WorldOptions) {
     });
     if (name === "git") return git(args.slice(2));
     if (name === "gh") return gh(args);
+    if (name === "osascript") {
+      // 本物の `osascript` は、動かさない。呼ばれた引数は、`calls` と `toolCalls` に残る。
+      if (options.notifier === "throws") throw new Error("notifier exploded");
+      if (options.notifier === "missing") return undefined;
+      return options.notifier === "denied" ? fail(1) : ok();
+    }
     if (name === "mise") {
       state.miseCalls += 1;
       if (options.miseThrows === true) throw new Error("mise exploded");
