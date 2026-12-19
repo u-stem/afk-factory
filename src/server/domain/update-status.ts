@@ -49,3 +49,27 @@ export function nextUpdateStatus(
   if (outcome !== "failed") return outcome;
   return previous.kind === "available" ? previous : { kind: "unknown" };
 }
+
+/** 新しいリリースを確かめる間隔(ミリ秒)。 */
+export const UPDATE_CHECK_INTERVAL_MS = 15 * 60 * 1000;
+
+/** 確かめられなかった後に、取り直すまでの間(ミリ秒)。 */
+export const UPDATE_RETRY_DELAY_MS = 60 * 1000;
+
+/** 確かめられなかった後に、続けて取り直す回数の上限。 */
+export const UPDATE_RETRY_LIMIT = 3;
+
+/**
+ * 次の確かめまでの間を決める。
+ *
+ * ログインの直後は、ネットワークがまだ使えず、最初の確かめが失敗しうる。
+ * 失敗の後は、短い間で、上限の回数まで取り直す。それでも失敗するなら、ふつうの間隔に戻す。
+ *
+ * @param failuresInARow 続けて確かめられなかった回数。確かめられたら 0。
+ * @returns 次の確かめまでの間(ミリ秒)。
+ */
+export function nextUpdateCheckDelayMs(failuresInARow: number): number {
+  return failuresInARow >= 1 && failuresInARow <= UPDATE_RETRY_LIMIT
+    ? UPDATE_RETRY_DELAY_MS
+    : UPDATE_CHECK_INTERVAL_MS;
+}

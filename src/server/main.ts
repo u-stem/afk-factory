@@ -367,9 +367,9 @@ const RUN_FLOWS_SLOT = Symbol.for("afk-factory.run-flows");
 // 終わりの合図を受ける関数を、もう置いたかの印。評価し直すたびに足すと、同じ合図を何度も受けるため。
 const SIGNALS_SLOT = Symbol.for("afk-factory.signals");
 
-// 新しいリリースがあるかを確かめる間隔。起動のときにも、1回流す。
-// 1回は、GitHub から git で取得して、gh でリリースの CI を調べる。リリースは、1日に数回までなので、間隔は長くてよい。
-const RELEASE_WATCH_INTERVAL_MS = 15 * 60 * 1000;
+// 新しいリリースの見張りを呼ぶ間隔。起動のときにも、1回流す。
+// 確かめる間隔(15分)と、失敗の後に取り直す間隔は、ユースケースが決める(`nextUpdateCheckDelayMs`)。時刻が来るまで、呼んでも何もしない。
+const RELEASE_WATCH_TICK_MS = 60 * 1000;
 
 // 新しいリリースの確かめを諦めるまでの時間。子の `afkctl` が、取得(90秒)と gh の問い合わせを待つ長さに、余裕を足す。
 // 更新の準備が、動いている処理の終わりを待つ間(最長30秒)に、長く掛からないよう、これより長くしない。
@@ -871,6 +871,7 @@ const releaseWatch = createReleaseWatch({
           registry,
           log: console.error,
         }),
+  clock: systemClock,
   isStopped: () => stopped,
 });
 // 見張り(`watchStart`)は、着手のユースケースより後に作るので、ここでは遅れて呼ぶ。
@@ -2483,7 +2484,7 @@ const runnerWatchers = [
   { run: watchMergedPullRequests, everyMs: POST_MERGE_INTERVAL_MS },
   { run: watchImprovementProposals, everyMs: IMPROVEMENT_PROPOSAL_INTERVAL_MS },
   { run: watchMergedAudit, everyMs: MERGED_AUDIT_INTERVAL_MS },
-  { run: watchRelease, everyMs: RELEASE_WATCH_INTERVAL_MS },
+  { run: watchRelease, everyMs: RELEASE_WATCH_TICK_MS },
 ];
 // 起動時の完全な削除と片付けは、一時停止の後に、ほかの見張りより先に流す。失敗にした実行の片付けの予定も、この回で片付けるため。
 runWatchersOnce([...purgeWatchers, ...runnerWatchers]);

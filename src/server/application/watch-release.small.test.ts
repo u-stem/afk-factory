@@ -2,13 +2,26 @@ import { describe, expect, test } from "bun:test";
 
 import type { Updater } from "@/server/application/ports/updater";
 import { createReleaseWatch } from "@/server/application/watch-release";
-import type { UpdateObservation } from "@/server/domain/update-status";
+import {
+  UPDATE_CHECK_INTERVAL_MS,
+  UPDATE_RETRY_DELAY_MS,
+  UPDATE_RETRY_LIMIT,
+  type UpdateObservation,
+} from "@/server/domain/update-status";
 
 function watchOf(
   answers: readonly (UpdateObservation | undefined | Error)[],
   options: { stopped?: () => boolean } = {},
 ) {
   let index = 0;
+  // 呼ぶたびに1日進む時計。確かめる時刻は、いつも来ている。
+  let nowMs = 0;
+  const everyDay = {
+    now: () => {
+      nowMs += 24 * 60 * 60 * 1000;
+      return new Date(nowMs);
+    },
+  };
   const updater: Updater = {
     check: async () => {
       const answer = answers[index];
@@ -19,6 +32,7 @@ function watchOf(
   };
   return createReleaseWatch({
     updater,
+    clock: everyDay,
     isStopped: options.stopped ?? (() => false),
   });
 }
@@ -100,10 +114,108 @@ describe("createReleaseWatch", () => {
   test("is not the service, and checks nothing, without an updater", async () => {
     const watch = createReleaseWatch({
       updater: undefined,
+      clock: { now: () => new Date(0) },
       isStopped: () => false,
     });
     await watch.run();
 
     expect(watch.status()).toEqual({ kind: "not-service" });
+  });
+});
+
+// 時計を進められる見張りと、確かめた回数。
+function timedWatch(answers: readonly (UpdateObservation | undefined)[]) {
+  let nowMs = 0;
+  let checks = 0;
+  const updater: Updater = {
+    check: async () => {
+      const answer = answers[Math.min(checks, answers.length - 1)];
+      checks += 1;
+      return answer;
+    },
+  };
+  const watch = createReleaseWatch({
+    updater,
+    clock: { now: () => new Date(nowMs) },
+    isStopped: () => false,
+  });
+  return {
+    watch,
+    checks: () => checks,
+    advance: (ms: number) => {
+      nowMs += ms;
+    },
+  };
+}
+
+describe("when the release watch checks again", () => {
+  test("does not check again before the usual interval", async () => {
+    const timed = timedWatch([{ kind: "current" }]);
+    await timed.watch.run();
+    timed.advance(UPDATE_CHECK_INTERVAL_MS - 1);
+    await timed.watch.run();
+
+    expect(timed.checks()).toBe(1);
+  });
+
+  test("checks again at the usual interval", async () => {
+    const timed = timedWatch([{ kind: "current" }]);
+    await timed.watch.run();
+    timed.advance(UPDATE_CHECK_INTERVAL_MS);
+    await timed.watch.run();
+
+    expect(timed.checks()).toBe(2);
+  });
+
+  test("checks again soon after a failure", async () => {
+    const timed = timedWatch([undefined, { kind: "current" }]);
+    await timed.watch.run();
+    timed.advance(UPDATE_RETRY_DELAY_MS);
+    await timed.watch.run();
+
+    expect(timed.checks()).toBe(2);
+  });
+
+  test("does not check again before the retry delay", async () => {
+    const timed = timedWatch([undefined, { kind: "current" }]);
+    await timed.watch.run();
+    timed.advance(UPDATE_RETRY_DELAY_MS - 1);
+    await timed.watch.run();
+
+    expect(timed.checks()).toBe(1);
+  });
+
+  test("shows the result of the retry", async () => {
+    const timed = timedWatch([undefined, { kind: "current" }]);
+    await timed.watch.run();
+    timed.advance(UPDATE_RETRY_DELAY_MS);
+    await timed.watch.run();
+
+    expect(timed.watch.status()).toEqual({ kind: "current" });
+  });
+
+  test("falls back to the usual interval after the retries all failed", async () => {
+    const timed = timedWatch([undefined]);
+    // 最初の失敗と、続けて取り直す回数。
+    for (let attempt = 0; attempt <= UPDATE_RETRY_LIMIT; attempt += 1) {
+      await timed.watch.run();
+      timed.advance(UPDATE_RETRY_DELAY_MS);
+    }
+    await timed.watch.run();
+
+    expect(timed.checks()).toBe(UPDATE_RETRY_LIMIT + 1);
+  });
+
+  test("starts the retries again after a check that worked", async () => {
+    const timed = timedWatch([undefined, { kind: "current" }, undefined]);
+    await timed.watch.run();
+    timed.advance(UPDATE_RETRY_DELAY_MS);
+    await timed.watch.run();
+    timed.advance(UPDATE_CHECK_INTERVAL_MS);
+    await timed.watch.run();
+    timed.advance(UPDATE_RETRY_DELAY_MS);
+    await timed.watch.run();
+
+    expect(timed.checks()).toBe(4);
   });
 });
