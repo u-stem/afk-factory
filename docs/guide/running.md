@@ -207,7 +207,7 @@ afkctl service install
 | `afkctl service logs`      | ログの終わりを出す                                   |
 | `afkctl service uninstall` | 定義を外す。ログとデータは、残す                     |
 
-- 新しい版に上げるときは、`afkctl update` を使います
+- 新しい版に上げるときは、`afkctl update` か、設定の「全般」の「更新する」を使います
   - 手順は、[upgrading.md](./upgrading.md) の「サービスとして動かしているとき」にあります
 - サービスを変える操作は、同時に1つしか進みません
   - 対象は、`install`、`uninstall`、`start`、`stop`、`restart` と、`afkctl update` です

@@ -1,23 +1,51 @@
 import { describe, expect, test } from "bun:test";
 
 import type { Factory } from "@/client/features/factory/api/factory-api";
-import { updateParts } from "@/client/features/factory/lib/update-text";
+import type { UpdateOutage } from "@/client/features/factory/lib/update-outage";
+import {
+  describeUpdate,
+  OUTAGE_LOST_TEXT,
+  updateTagOf,
+  updatingText,
+} from "@/client/features/factory/lib/update-text";
 
-function textOf(update: Factory["update"]): string {
-  return updateParts(update)
-    .map((part) => (part.code ? `\`${part.text}\`` : part.text))
+const FROM = { tag: "v0.21.1", commit: "ab".repeat(20) };
+const TO = { tag: "v0.22.0", commit: "cd".repeat(20) };
+
+function display(
+  update: Factory["update"],
+  options: { running?: boolean; outage?: UpdateOutage } = {},
+) {
+  return describeUpdate(update, {
+    running: options.running ?? false,
+    outage: options.outage ?? "none",
+  });
+}
+
+function textOf(update: Factory["update"], running = false): string {
+  return display(update, { running })
+    .parts.map((part) => (part.code ? `\`${part.text}\`` : part.text))
     .join("");
 }
 
-describe("updateParts", () => {
+function failed(
+  overrides: Partial<Extract<Factory["update"], { kind: "failed" }>>,
+): Factory["update"] {
+  return {
+    kind: "failed",
+    outcome: "rolled-back",
+    from: FROM,
+    to: TO,
+    message: "更新に失敗しました: 新しいサーバーが答えませんでした。",
+    retry: { tag: "v0.22.0" },
+    ...overrides,
+  };
+}
+
+describe("the sentence of the state", () => {
   test.each<[string, Factory["update"], string]>([
     ["checking", { kind: "checking" }, "新しい版を確認しています"],
     ["current", { kind: "current" }, "最新です"],
-    [
-      "a release that can be installed",
-      { kind: "available", tag: "v0.22.0", blocker: null },
-      "v0.22.0 があります。`afkctl update` で更新できます。",
-    ],
     [
       "a release blocked by changes",
       { kind: "available", tag: "v0.22.0", blocker: "dirty" },
@@ -48,15 +76,240 @@ describe("updateParts", () => {
       { kind: "not-service" },
       "サービスとして動かしていないため、ここからは更新を確かめられません。",
     ],
+    [
+      "a release that can be installed",
+      { kind: "available", tag: "v0.22.0", blocker: null },
+      "v0.22.0 があります。",
+    ],
+    [
+      "a reserved update",
+      { kind: "waiting", tag: "v0.22.0" },
+      "進行中の作業が終わるのを待っています。新しい作業は始めません。",
+    ],
+    [
+      "an update in progress",
+      { kind: "updating", tag: "v0.22.0" },
+      "v0.22.0 に更新しています。その間、サーバーは止まります。",
+    ],
+    [
+      "an update in progress to a version that is not known",
+      { kind: "updating", tag: null },
+      "更新しています。その間、サーバーは止まります。",
+    ],
+    [
+      "an update that was rolled back",
+      failed({}),
+      "v0.22.0 に更新できませんでした。v0.21.1 に戻しました。",
+    ],
+    [
+      "an update that was rolled back without a tag",
+      failed({
+        from: { tag: null, commit: "ab".repeat(20) },
+        to: { tag: null, commit: "cd".repeat(20) },
+      }),
+      "cdcdcdc に更新できませんでした。abababa に戻しました。",
+    ],
+    [
+      "an update that was rolled back without versions",
+      failed({ from: null, to: null }),
+      "更新できませんでした。元の版に戻しました。",
+    ],
+    [
+      "an update that was refused",
+      failed({ outcome: "refused", from: null, to: null }),
+      "更新できませんでした。",
+    ],
+    [
+      "an update that stopped in the middle",
+      failed({ outcome: "unconfirmed" }),
+      "更新が途中で止まりました。`afkctl service status` で確かめてください。",
+    ],
   ])("says %s", (_name, update, sentence) => {
     expect(textOf(update)).toBe(sentence);
   });
 
-  test("puts only the command in the code face", () => {
+  test("adds that the update waits for the work when a run is in progress", () => {
     expect(
-      updateParts({ kind: "available", tag: "v0.22.0", blocker: null })
-        .filter((part) => part.code)
+      textOf({ kind: "available", tag: "v0.22.0", blocker: null }, true),
+    ).toBe("v0.22.0 があります。進行中の作業が終わってから更新します。");
+  });
+
+  test("says nothing about the work for a release that is blocked, even when a run is in progress", () => {
+    expect(
+      textOf({ kind: "available", tag: "v0.22.0", blocker: "dirty" }, true),
+    ).not.toContain("進行中");
+  });
+});
+
+describe("the reason under the sentence", () => {
+  test("is the reason of an update that was rolled back", () => {
+    expect(display(failed({})).reason).toBe(
+      "更新に失敗しました: 新しいサーバーが答えませんでした。",
+    );
+  });
+
+  test("is the reason of an update that was refused", () => {
+    expect(
+      display(failed({ outcome: "refused", message: "実行が進行中です。" }))
+        .reason,
+    ).toBe("実行が進行中です。");
+  });
+
+  test("says that no record appeared when the reason is not known", () => {
+    expect(display(failed({ outcome: "refused", message: null })).reason).toBe(
+      "更新の記録が現れませんでした。",
+    );
+  });
+
+  test("is not given for an update that was rolled back without a reason", () => {
+    expect(display(failed({ message: null })).reason).toBeNull();
+  });
+
+  test("is not given for an update that stopped in the middle", () => {
+    expect(display(failed({ outcome: "unconfirmed" })).reason).toBeNull();
+  });
+
+  test("is not given for a state that is not a failure", () => {
+    expect(display({ kind: "current" }).reason).toBeNull();
+  });
+});
+
+describe("the action under the sentence", () => {
+  test.each<[string, Factory["update"], "start" | "cancel" | null]>([
+    [
+      "a release that can be installed",
+      { kind: "available", tag: "v0.22.0", blocker: null },
+      "start",
+    ],
+    [
+      "a release that is blocked",
+      { kind: "available", tag: "v0.22.0", blocker: "dirty" },
+      null,
+    ],
+    ["a reserved update", { kind: "waiting", tag: "v0.22.0" }, "cancel"],
+    ["an update in progress", { kind: "updating", tag: "v0.22.0" }, null],
+    ["a rolled back update", failed({}), "start"],
+    [
+      "a rolled back update that cannot be tried again",
+      failed({ retry: null }),
+      null,
+    ],
+    [
+      "an update that stopped in the middle",
+      failed({ outcome: "unconfirmed" }),
+      "start",
+    ],
+    ["a current checkout", { kind: "current" }, null],
+    ["a state that is not known", { kind: "unknown" }, null],
+  ])("for %s is %p", (_name, update, action) => {
+    expect(display(update).action).toBe(action);
+  });
+});
+
+describe("the room for the action", () => {
+  test.each<[string, Factory["update"], boolean]>([
+    [
+      "a release that can be installed",
+      { kind: "available", tag: "v0.22.0", blocker: null },
+      true,
+    ],
+    ["a reserved update", { kind: "waiting", tag: "v0.22.0" }, true],
+    ["an update in progress", { kind: "updating", tag: "v0.22.0" }, true],
+    ["a failure", failed({ outcome: "unconfirmed", retry: null }), true],
+    ["a current checkout", { kind: "current" }, false],
+    [
+      "a release that is blocked",
+      { kind: "available", tag: "v0.22.0", blocker: "dirty" },
+      false,
+    ],
+    ["checking", { kind: "checking" }, false],
+  ])("is kept or not for %s", (_name, update, slot) => {
+    expect(display(update).slot).toBe(slot);
+  });
+});
+
+describe("while the server does not answer", () => {
+  test("says that the update is in progress, with the version", () => {
+    expect(
+      display({ kind: "updating", tag: "v0.22.0" }, { outage: "restarting" })
+        .parts[0]?.text,
+    ).toBe("v0.22.0 に更新しています。その間、サーバーは止まります。");
+  });
+
+  test("says that the update is in progress for a reserved update too", () => {
+    expect(
+      display({ kind: "waiting", tag: "v0.22.0" }, { outage: "restarting" })
+        .parts[0]?.text,
+    ).toBe("v0.22.0 に更新しています。その間、サーバーは止まります。");
+  });
+
+  test("has no action, and keeps the room, while the update is in progress", () => {
+    const shown = display(
+      { kind: "waiting", tag: "v0.22.0" },
+      { outage: "restarting" },
+    );
+
+    expect([shown.action, shown.slot]).toEqual([null, true]);
+  });
+
+  test("says that the server does not answer, after the limit", () => {
+    expect(
+      display({ kind: "updating", tag: "v0.22.0" }, { outage: "lost" })
+        .parts.map((part) => part.text)
+        .join(""),
+    ).toBe(OUTAGE_LOST_TEXT);
+  });
+
+  test("puts the command in the code face, after the limit", () => {
+    expect(
+      display({ kind: "updating", tag: "v0.22.0" }, { outage: "lost" })
+        .parts.filter((part) => part.code)
         .map((part) => part.text),
-    ).toEqual(["afkctl update"]);
+    ).toEqual(["afkctl service status"]);
+  });
+
+  test("has no action, and keeps the room, after the limit", () => {
+    const shown = display(
+      { kind: "updating", tag: "v0.22.0" },
+      { outage: "lost" },
+    );
+
+    expect([shown.action, shown.slot]).toEqual([null, true]);
+  });
+});
+
+describe("the code face", () => {
+  test("puts only the command in the code face for a checkout that waits for a restart", () => {
+    expect(
+      display({ kind: "restart-needed", tag: null, commit: "ab".repeat(20) })
+        .parts.filter((part) => part.code)
+        .map((part) => part.text),
+    ).toEqual(["afkctl service restart"]);
+  });
+
+  test("puts only the command in the code face for an update that stopped", () => {
+    expect(
+      display(failed({ outcome: "unconfirmed" }))
+        .parts.filter((part) => part.code)
+        .map((part) => part.text),
+    ).toEqual(["afkctl service status"]);
+  });
+});
+
+describe("updatingText", () => {
+  test("names the version", () => {
+    expect(updatingText("v0.22.0")).toBe(
+      "v0.22.0 に更新しています。その間、サーバーは止まります。",
+    );
+  });
+});
+
+describe("updateTagOf", () => {
+  test.each<[string, Factory["update"], string | null]>([
+    ["a reserved update", { kind: "waiting", tag: "v0.22.0" }, "v0.22.0"],
+    ["an update in progress", { kind: "updating", tag: null }, null],
+    ["a current checkout", { kind: "current" }, null],
+  ])("for %s is %p", (_name, update, tag) => {
+    expect(updateTagOf(update)).toBe(tag);
   });
 });

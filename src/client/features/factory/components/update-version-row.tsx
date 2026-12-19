@@ -1,0 +1,63 @@
+import { useEffect, useRef } from "react";
+
+import { Button } from "@/client/components/ui/button";
+import type { Factory } from "@/client/features/factory/api/factory-api";
+import { VersionRow } from "@/client/features/factory/components/version-row";
+import { useUpdateControl } from "@/client/features/factory/hooks/use-update-control";
+import { useUpdateOutage } from "@/client/features/factory/hooks/use-update-outage";
+import { describeUpdate } from "@/client/features/factory/lib/update-text";
+import { focusMainHeadingIfLost } from "@/client/lib/main-content";
+
+/**
+ * 設定の「全般」のページの「版」の行に、「更新する」と「取り消す」を持たせる。
+ *
+ * 文と操作の決め方は `describeUpdate`、押したときの動きは `useUpdateControl`、サーバーが答えない間の見せ方は `useUpdateOutage` にある。
+ * 「更新する」と「取り消す」は、同じボタンの名前だけを替える。待ちに入っても、フォーカスは、そのボタンに残る。
+ * 更新が始まると、ボタンはなくなる。フォーカスを持っていたときは、見出しへ移す。フォーカスが、文書の外へ落ちないため。
+ * 確認のダイアログは置かない。ボタンの名前が動詞で、押すことが同意である。待っている間は、取り消せる。
+ *
+ * @param version 動いているサーバーの版。
+ * @param update ルートの loader が読んだ、更新の状態。
+ * @param running 実行が進行中か。「更新する」の文に、終わってから更新することを添えるかを決める。
+ */
+export function UpdateVersionRow({
+  version,
+  update,
+  running,
+}: {
+  version: Factory["version"];
+  update: Factory["update"];
+  running: boolean;
+}) {
+  const { shown, act } = useUpdateControl(update);
+  const outage = useUpdateOutage(shown.kind);
+  const display = describeUpdate(shown, { running, outage });
+  const { action } = display;
+
+  const hadAction = useRef(false);
+  useEffect(() => {
+    if (hadAction.current && action === null) focusMainHeadingIfLost();
+    hadAction.current = action !== null;
+  }, [action]);
+
+  return (
+    <VersionRow
+      version={version}
+      display={display}
+      action={
+        action === null ? null : (
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            onClick={() => {
+              void act(action);
+            }}
+          >
+            {action === "start" ? "更新する" : "取り消す"}
+          </Button>
+        )
+      }
+    />
+  );
+}

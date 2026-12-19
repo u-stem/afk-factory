@@ -1,4 +1,10 @@
 import type { Factory } from "@/client/features/factory/api/factory-api";
+import type { UpdateOutage } from "@/client/features/factory/lib/update-outage";
+import {
+  OUTAGE_LOST_TEXT,
+  updateTagOf,
+  updatingText,
+} from "@/client/features/factory/lib/update-text";
 import { attentionText } from "@/shared/attention-text";
 import { formatDate } from "@/shared/date-format";
 import { HOLD_TEXT, idleStatus, type StatusTone } from "@/shared/idle-status";
@@ -9,11 +15,13 @@ import { START_BLOCKED_TEXTS } from "@/shared/start-blocked-text";
  * ファクトリーの知らせが指す先。
  *
  * - `agent_settings`: 設定の「エージェント」のページ。ログインの問題が指す
+ * - `general_settings`: 設定の「全般」のページ。更新を待っていることが指す。取り消しが、そこにある
  * - `item_runs`: 作業項目の詳細の「状況」のタブ。失敗の繰り返しが、新しい失敗の項目を指す。
  *   `label` は、リンクの名前。2回とも止まりなら「止まりを開く」、そうでなければ「失敗を開く」
  */
 export type StatusLink =
   | { readonly kind: "agent_settings" }
+  | { readonly kind: "general_settings" }
   | {
       readonly kind: "item_runs";
       readonly workItemId: string;
@@ -29,6 +37,7 @@ export type StatusLine = {
 };
 
 const TO_AGENT_SETTINGS = { kind: "agent_settings" } as const;
+const TO_GENERAL_SETTINGS = { kind: "general_settings" } as const;
 
 /** 読み直しに失敗して、前に読めた内容を出しているときの文。 */
 const STALE_DATA_TEXT =
@@ -37,7 +46,7 @@ const STALE_DATA_TEXT =
 /**
  * ファクトリーの知らせに出す1行を決める。1つだけ出し、ログインの問題を一番先に出す。
  *
- * 優先の順: ログインなし、ログインの期限切れ、新しい作業の開始を止めていること、着手しない理由(自動進行が入っているときだけ)、失敗の繰り返し、ログインの期限が近い。
+ * 優先の順: 更新でサーバーが止まっていること、ログインなし、ログインの期限切れ、更新しているとき、新しい作業の開始を止めていること、着手しない理由(自動進行が入っているときだけ)、失敗の繰り返し、ログインの期限が近い。
  * 新しい作業の開始を止めていること(`hold`)は、人の手が要るログインの問題の次に置く。
  * 止めているのは、更新する人が、短い間だけ決めたことで、期限が来れば解ける。ログインの問題は、止めている間も人を待っているので、先に出す。
  * 止めている間は、ほかの着手しない理由を確かめない(`startNext`)ので、理由より先に置く。自動進行が切れていても、人が頼んだ作業まで止めるので、出す。
@@ -48,17 +57,35 @@ const STALE_DATA_TEXT =
  *
  * 読み直しに失敗して、前に読めた内容を出しているとき(`stale`)は、ほかの行より先に、その文だけを出す。
  * 出している状態が古く、ほかの行も、今の状態とは限らないため。指す先はない。
+ * ただし、最後に見た状態が更新の待ちか更新中で、サーバーが答えないとき(`outage`)は、更新で止まっているので、
+ * 前の内容の文に代えて、更新中の文を出す。長く戻らなければ、戻らないことを出す。
+ *
+ * 更新の予約を待っている間(`update` が `waiting`)は、新しい作業の開始を止めている文に、取り消しがある設定の「全般」へのリンクを足す。
+ * どの画面からも、取り消しに行けるようにするため。端末の `afkctl update` が止めているときは、取り消せるものがないので、リンクは足さない。
+ * 更新が始まっているとき(`update` が `updating`)は、更新中の文を出す。
  *
  * @param factory ルートの loader が読んだファクトリーの状態。一度も読めていなければ null。
  * @param now 今の時刻。ログインの期限の判断と、解除の時刻の書き方(今日か)に使う。
  * @param stale 出している画面が、読み直しに失敗して、前に読めた内容のままか。
+ * @param outage サーバーが答えない間の、更新の見せ方。
  * @returns 出す行。伝えることがなければ null。
  */
 export function factoryStatusLine(
   factory: Factory | null,
   now: Date,
   stale = false,
+  outage: UpdateOutage = "none",
 ): StatusLine | null {
+  if (factory !== null && outage === "lost") {
+    return { text: OUTAGE_LOST_TEXT, link: null, tone: "action" };
+  }
+  if (factory !== null && outage === "restarting") {
+    return {
+      text: updatingText(updateTagOf(factory.update)),
+      link: null,
+      tone: "waiting",
+    };
+  }
   if (stale) return { text: STALE_DATA_TEXT, link: null, tone: "notice" };
   if (factory === null) return null;
   const login = loginState(factory.login, now.getTime());
@@ -76,8 +103,19 @@ export function factoryStatusLine(
       tone: "action",
     };
   }
+  if (factory.update.kind === "updating") {
+    return {
+      text: updatingText(factory.update.tag),
+      link: null,
+      tone: "waiting",
+    };
+  }
   if (factory.hold !== null) {
-    return { text: HOLD_TEXT, link: null, tone: "waiting" };
+    return {
+      text: HOLD_TEXT,
+      link: factory.update.kind === "waiting" ? TO_GENERAL_SETTINGS : null,
+      tone: "waiting",
+    };
   }
   const idle = idleStatus(factory, now);
   if (idle !== null) return { ...idle, link: null };

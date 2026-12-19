@@ -207,6 +207,10 @@
   - 記録が書かれない上限は10分である（`UPDATE_STALL_MS`）
     - 過ぎたら、途中で消えた失敗にする
 - 更新を始める登録は、30秒で諦める（`UPDATE_START_TIMEOUT_MS`）
+- 画面は、サーバーが答えない間、最後に見た状態が、待ちか更新中なら、更新中として示す
+  - 10分を過ぎたら、サーバーが戻らないものとして示す
+  - 定数は `UPDATE_OUTAGE_LIMIT_MS` である
+  - 場所は `src/client/features/factory/lib/update-outage.ts` である
 
 ## 着手の前の確かめの時
 

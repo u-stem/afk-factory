@@ -19,7 +19,7 @@ import { useShellSwitches } from "@/client/app/shell-switches";
 import { fetchFactory } from "@/client/features/factory/api/factory-api";
 import { AgentSettings } from "@/client/features/factory/components/agent-settings";
 import { GitHubSettings } from "@/client/features/factory/components/github-settings";
-import { VersionRow } from "@/client/features/factory/components/version-row";
+import { UpdateVersionRow } from "@/client/features/factory/components/update-version-row";
 import {
   fetchProduct,
   fetchProducts,
@@ -745,7 +745,11 @@ function SettingsGeneralRoute() {
   return (
     <GeneralSettings>
       {factory !== null && (
-        <VersionRow version={factory.version} update={factory.update} />
+        <UpdateVersionRow
+          version={factory.version}
+          update={factory.update}
+          running={factory.running}
+        />
       )}
     </GeneralSettings>
   );

@@ -87,6 +87,14 @@ describe("livePollingInterval", () => {
       "the server is still checking for a new release",
       { update: { kind: "checking" } },
     ],
+    [
+      "an update is reserved and waits for the work",
+      { update: { kind: "waiting", tag: "v0.22.0" } },
+    ],
+    [
+      "an update is in progress",
+      { update: { kind: "updating", tag: "v0.22.0" } },
+    ],
   ])("polls fast when %s", (_case, overrides) => {
     expect(livePollingInterval(idleFactory(overrides))).toBe(
       LIVE_POLLING_INTERVAL_MS,
@@ -98,6 +106,17 @@ describe("livePollingInterval", () => {
     ["unknown", { kind: "unknown" }],
     ["not-service", { kind: "not-service" }],
     ["available", { kind: "available", tag: "v0.22.0", blocker: null }],
+    [
+      "failed",
+      {
+        kind: "failed",
+        outcome: "refused",
+        from: null,
+        to: null,
+        message: null,
+        retry: null,
+      },
+    ],
   ])(
     "does not poll when the new release check ended as %s",
     (_name, update) => {
