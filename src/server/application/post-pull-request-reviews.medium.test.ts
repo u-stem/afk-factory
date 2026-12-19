@@ -1840,7 +1840,7 @@ describe("a pull request that moved after the review", () => {
     ]).toEqual([[], [], true]);
   });
 
-  test("writes the findings as text, and does not wait, when GitHub cannot compare the reviewed commit", async () => {
+  test("writes the findings as text, and does not wait, when GitHub refuses to compare the reviewed commit", async () => {
     addReview("1", { report: report({ findings: [FINDING] }) });
     const { world, run, logs } = setUp();
     world.snapshot = () => ({ ok: true, value: snapshot({ headSha: MOVED }) });
@@ -1858,27 +1858,91 @@ describe("a pull request that moved after the review", () => {
       true,
       "posted",
       [
-        "Writing every finding of the review of acme/blog#1 in the body: the reviewed commit cannot be compared with the base",
+        "Writing every finding of the review of acme/blog#1 in the body: GitHub refused to compare the reviewed commit",
         "Posted the review of acme/blog#1 (sent)",
       ],
     ]);
   });
 
-  test("tries later when the diff of the reviewed commit cannot be read", async () => {
+  test.each(["gh_timeout", "gh_network", "gh_unexpected"] as const)(
+    "writes the findings as text, in the first round, when the diff of the reviewed commit cannot be read (%s)",
+    async (failure) => {
+      addReview("1", { report: report({ findings: [FINDING] }) });
+      const { world, run, logs } = setUp();
+      world.snapshot = () => ({
+        ok: true,
+        value: snapshot({ headSha: MOVED }),
+      });
+      world.diffAt = () => ({ ok: false, failure });
+
+      await run();
+
+      expect([
+        world.created[0]?.commitId,
+        world.created[0]?.comments,
+        world.created[0]?.body.includes("src/cache.ts:12"),
+        state(),
+        logs[0],
+      ]).toEqual([
+        HEAD,
+        [],
+        true,
+        "posted",
+        `Writing every finding of the review of acme/blog#1 in the body: could not read the diff of the reviewed commit (${failure})`,
+      ]);
+    },
+  );
+
+  test("writes the findings as text in the first round even when every read of the diff keeps failing", async () => {
     addReview("1", { report: report({ findings: [FINDING] }) });
-    const { world, run, logs } = setUp();
+    const { world, run } = setUp();
     world.snapshot = () => ({ ok: true, value: snapshot({ headSha: MOVED }) });
-    world.diffAt = () => ({ ok: false, failure: "gh_timeout" });
+    world.diffAt = () => ({ ok: false, failure: "gh_unexpected" });
+
+    await run();
+    await run();
+
+    expect([world.diffAtGiven.length, world.created.length]).toEqual([1, 1]);
+  });
+
+  test.each(["gh_missing", "gh_unauthenticated", "gh_token_rejected"] as const)(
+    "tries later when gh cannot be used to read the diff of the reviewed commit (%s)",
+    async (failure) => {
+      addReview("1", { report: report({ findings: [FINDING] }) });
+      const { world, run, logs } = setUp();
+      world.snapshot = () => ({
+        ok: true,
+        value: snapshot({ headSha: MOVED }),
+      });
+      world.diffAt = () => ({ ok: false, failure });
+
+      await run();
+
+      expect([world.created, post(), logs]).toEqual([
+        [],
+        null,
+        [
+          `Skipped the review of acme/blog#1 for now: could not read the diff of the reviewed commit (${failure})`,
+        ],
+      ]);
+    },
+  );
+
+  test("writes nothing when the network is down and the diff of the reviewed commit was not read", async () => {
+    addReview("1", { report: report({ findings: [FINDING] }) });
+    const { world, run } = setUp();
+    let reads = 0;
+    world.snapshot = () => {
+      reads += 1;
+      return reads === 1
+        ? { ok: true, value: snapshot({ headSha: MOVED }) }
+        : { ok: false, failure: "gh_network" };
+    };
+    world.diffAt = () => ({ ok: false, failure: "gh_network" });
 
     await run();
 
-    expect([world.created, post(), logs]).toEqual([
-      [],
-      null,
-      [
-        "Skipped the review of acme/blog#1 for now: could not read the diff of the reviewed commit (gh_timeout)",
-      ],
-    ]);
+    expect([world.created, post()]).toEqual([[], null]);
   });
 
   test("stops the round when the limit of requests is hit while it reads the diff of the reviewed commit", async () => {

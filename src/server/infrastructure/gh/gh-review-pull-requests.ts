@@ -245,7 +245,7 @@ const snapshotNodeSchema = z.object({
   state: stateSchema,
   isCrossRepository: z.boolean(),
   headRefOid: z.string().regex(/^[0-9a-f]{40,64}$/),
-  // 変更の要約のためだけに読む。欠けていても、形が違っても、空でも、PR を読めないものにせず、null として読む。
+  // 変更の要約と、先頭が動いた後のレビューの投稿(レビューした版との比較)のために読む。欠けていても、形が違っても、空でも、PR を読めないものにせず、null として読む。
   baseRefName: z
     .string()
     .nullish()

@@ -110,7 +110,7 @@ const READS_HELD_REASONS = {
  * 4. あなたの未送信のレビューが PR にあれば、呼ばずに待つ(`waiting_pending_review`)。待たせているのが、ファクトリーが前に書いた下書きなら、そう記録する(`factory_draft`)。待つ間は、PR だけを読み直し、ワークフローも差分も秘密の値の走査も読まない。毎回の回で、読み直す
  * 5. 関所: エージェントの文を、書く文にする(`PostTextPreparer.prepare`)。書き換えが落ち着かなければ止める(`mention_found`)。この Mac のフォルダのパスは、短い名前に書き換える。書き換えても、この Mac のパスかユーザー名が残れば止める(`local_path`)。秘密の値の走査にかけ、見つかったら止める。走査を終えられなかったときは、止めずに、間を空けて、走査し直す。通った文は、覚えて、走査し直さない
  * 6. PR を読み直す。閉じられたか、マージされたか、読めなければ、投稿しない。リポジトリの ID か名前が違うか、ラベルが外されたか、あなたが付けたと確かめられなければ、投稿しない
- * 7. 本文に載る指摘は、GitHub の差分に照らして、行のコメントにするか、本文に書くかを決める(`placeFindings`)。PR の先頭が動いていれば、レビューした版の差分に照らす。その版を比べられないとき(取り込み先の名前がない、コミットが消えたなど)は、待たずに、すべて本文に書く。読めなかっただけのときは、次の回に読み直す
+ * 7. 本文に載る指摘は、GitHub の差分に照らして、行のコメントにするか、本文に書くかを決める(`placeFindings`)。PR の先頭が動いていれば、レビューした版の差分に照らす。その版を比べられないとき(取り込み先の名前がない、GitHub が断った、読めなかった)は、待たずに、すべて本文に書く。動いた後の行のコメントは、なくても投稿できるためである。gh 全体が使えないとき(回数の上限、gh の不在、ログインとトークンの不足)だけは、次の回に読み直す
  * 8. 書く直前に、設定と PR をもう一度読む。書く数の上限と、間を確かめて、投稿の権利を取る(`begin`)。GitHub を呼ぶ前に書くので、結果が分からない呼び出しは、試し直さない。書き方(下書きか)は、準備のときの設定と、今の設定の、厳しい方で決める
  * 9. 書く。行のコメントが解決できないと断られたら、本文だけのレビューで、1回だけ書き直す。レビューするコミットを断られたら、PR の先頭が動いたと読んで確かめたときだけ、コミットを指さずに、本文だけで書き直す。動いていなければ、失敗にする
  * 10. 書けたら、行のコメントの ID を読み戻して記録する。読み戻せなければ、次の回に読み直す。レビューが消えていれば、行のコメントはなかったと記録して、読み戻しを終える
@@ -492,8 +492,10 @@ export function createPostPullRequestReviews(deps: {
   }
 
   // レビューした版の差分を、取り込み先のブランチと比べて読む。PR の先頭が動いた後に使う。
-  // 比べられないとき(取り込み先の名前がない、コミットが消えたなど)は、待たず、空の差分で答える。指摘は、すべて本文に書く。
-  // 読めなかっただけのときは、間を空けて、次の回に読み直す。
+  // 動いた後の行のコメントは、返信できるスレッドを足すだけで、なくても投稿はできる。投稿を、行のコメントのために止めない。
+  // そのため、比べられないとき(取り込み先の名前がない、GitHub が断った、読めなかった)は、空の差分で答える。指摘は、すべて本文に書く。
+  // 例外は、gh 全体が今は使えないとき(回数の上限、gh の不在、ログインとトークンの不足)で、間を空けて、次の回に読み直す。
+  // ネットワークが落ちているときは、書く直前の PR の読み直し(`check`)が止めるので、盲目に書くことはない。
   async function readReviewedDiff(
     review: PostableReview,
     baseRefName: string | null,
@@ -507,14 +509,27 @@ export function createPostPullRequestReviews(deps: {
       review.headSha,
     );
     if (!read.ok) {
-      deps.log(
-        `Skipped the review of ${where} for now: could not read the diff of the reviewed commit (${read.failure})`,
-      );
-      return { kind: "next", next: nextAfterReadFailure(read.failure) };
+      switch (read.failure) {
+        case "gh_rate_limited":
+        case "gh_missing":
+        case "gh_unauthenticated":
+        case "gh_token_rejected":
+          deps.log(
+            `Skipped the review of ${where} for now: could not read the diff of the reviewed commit (${read.failure})`,
+          );
+          return { kind: "next", next: nextAfterReadFailure(read.failure) };
+        case "gh_timeout":
+        case "gh_network":
+        case "gh_unexpected":
+          deps.log(
+            `Writing every finding of the review of ${where} in the body: could not read the diff of the reviewed commit (${read.failure})`,
+          );
+          return none;
+      }
     }
     if (read.value === null) {
       deps.log(
-        `Writing every finding of the review of ${where} in the body: the reviewed commit cannot be compared with the base`,
+        `Writing every finding of the review of ${where} in the body: GitHub refused to compare the reviewed commit`,
       );
       return none;
     }
