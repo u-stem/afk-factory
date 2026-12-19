@@ -8,6 +8,7 @@ import {
   reserveUpdate,
   type UpdateRequestResult,
 } from "@/client/features/factory/api/factory-api";
+import { factoryAnswers } from "@/client/features/factory/lib/factory-answers";
 
 type Update = Factory["update"];
 
@@ -17,7 +18,10 @@ type Pending = {
   readonly view: Update;
   /** 押したときの、ルートの loader の `update`。これと違うものが届いたら、サーバーの状態に戻す。 */
   readonly base: Update;
-  /** 要求と、その後の読み直しが済んだか。済む前に届いた読み直しは、押す前に始まったものかもしれない。 */
+  /**
+   * 要求と、その後の読み直しが済んだか。済む前に届いた読み直しは、押す前に始まったものかもしれない。
+   * 読み直しがサーバーに届かなかったときだけ、済んだ後も、この状態を残す(読み直した状態が届くまで)。
+   */
   readonly settled: boolean;
 };
 
@@ -59,6 +63,7 @@ const FAILURE_TEXTS = {
  * 読み直しが届くまでの間に、押す前に始まった読み直しが先に届いても、押す前の状態へは戻さない(`Pending.settled`)。
  *
  * 要求の途中で、もう一度押しても、何も送らない。予約してすぐ取り消すような、続けて押した2回を、別の操作にしないため。
+ * 要求が済めば、読み直しを待たずに、次の押下を受ける。
  *
  * @param update ルートの loader が読んだ、更新の状態。
  * @returns `shown` は今出す状態。`act` は押したときに呼ぶ関数。
@@ -70,6 +75,7 @@ export function useUpdateControl(update: Update): {
   const router = useRouter();
   const [pending, setPending] = useState<Pending | null>(null);
   const working = useRef(false);
+  const generation = useRef(0);
 
   // 読み直した状態が届いたら、サーバーの状態に戻す。描画の中で合わせる(エフェクトだと、古い状態で一度描かれる)。
   if (pending !== null && pending.settled && update !== pending.base) {
@@ -83,26 +89,35 @@ export function useUpdateControl(update: Update): {
     call: () => Promise<UpdateRequestResult<T>>,
     answered: (value: T) => Update,
   ) {
+    generation.current += 1;
+    const mine = generation.current;
     working.current = true;
     setPending({ view: optimistic, base: update, settled: false });
-    try {
-      const result = await call();
-      if (result.ok) {
-        const view = answered(result.value);
-        setPending((current) =>
-          current === null ? null : { ...current, view },
-        );
-      } else {
-        setPending(null);
-        notifyError(FAILURE_TEXTS[action][result.reason]);
-      }
-      await router.invalidate().catch(() => undefined);
-      setPending((current) =>
-        current === null ? null : { ...current, settled: true },
-      );
-    } finally {
+    const result = await call().finally(() => {
+      // 読み直しを待たずに、次の押下を受ける。読み直しが遅くても、押した直後の操作を、捨てないため。
       working.current = false;
+    });
+    if (result.ok) {
+      const view = answered(result.value);
+      setPending((current) => (current === null ? null : { ...current, view }));
+    } else {
+      setPending(null);
+      notifyError(FAILURE_TEXTS[action][result.reason]);
     }
+    const answeredAfter = Date.now();
+    await router.invalidate().catch(() => undefined);
+    // 読み直しの間に、次の操作を始めていたら、その操作の状態を、ここでは替えない。
+    if (generation.current !== mine) return;
+    // 要求の後に、サーバーが読み直しに答えたなら、今のサーバーの状態に戻す。
+    // サーバーの状態が押す前と同じでも(予約がすぐ捨てられたときなど)、押した後の状態を出し続けないため。
+    const answers = factoryAnswers.snapshot();
+    const fresh =
+      !answers.failing &&
+      answers.answeredAt !== null &&
+      answers.answeredAt >= answeredAfter;
+    setPending((current) =>
+      current === null || fresh ? null : { ...current, settled: true },
+    );
   }
 
   const act = async (action: "start" | "cancel") => {
