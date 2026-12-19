@@ -3584,7 +3584,7 @@ describe("renderDetail on a terminal", () => {
 
     expect(
       lines
-        .filter((line) => !line.includes("http"))
+        .filter((line) => !line.includes("://"))
         .every((line) => displayWidth(line, { ambiguousWide: true }) <= 40),
     ).toBe(true);
   });
