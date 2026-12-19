@@ -2,6 +2,7 @@ import { describe, expect, test } from "bun:test";
 
 const ARCHITECTURE_RULES = [
   "no-restricted-globals",
+  "no-restricted-imports",
   "no-relative-parent-imports",
 ];
 

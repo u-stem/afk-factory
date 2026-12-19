@@ -1,6 +1,6 @@
 # フロントエンドの作り方
 
-この文書が、画面のデータの読み方と、動きの道具の使い方の SSOT である。
+この文書が、画面のデータの読み方と、1つだけを選ぶ組の部品と、動きの道具の使い方の SSOT である。
 
 - 層の構成と依存の規則は [dependency-rules.md](./dependency-rules.md) にある
 - 画面の決まり（いつ読み直すか、何を動かすか）は [docs/ui/principles.md](../ui/principles.md) にある
@@ -46,6 +46,18 @@
     - `src/client/lib/outdated-notice.ts`
     - `src/client/lib/served-assets.ts`
 - 決まりは [docs/ui/principles.md](../ui/principles.md) の「画面が古くなったとき」にある
+
+## 1つだけを選ぶ組
+
+- 組は、`src/client/components/ui/radio-group.tsx` の `RadioGroup` と `RadioGroupItem` で書く
+  - Radix の `RadioGroup` は、直に import しない
+  - `.oxlintrc.json` の `no-restricted-imports` が断る
+- 理由は、Radix が組の枠にも `tabIndex=0` を付けるため
+  - 枠が、ダイアログの最初のタブの止まり先に見える
+  - 項目で Shift+Tab を押しても、フォーカスが組の外へ動かない
+- 部品は、フォーカスが組の中にある間だけ、枠を `tabIndex=-1` にする
+  - 判定は `src/client/lib/focus-inside.ts` にある
+- 決まりは [docs/ui/principles.md](../ui/principles.md) の「1つだけを選ぶ組」にある
 
 ## 動きの道具
 

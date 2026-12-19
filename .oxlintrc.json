@@ -123,6 +123,33 @@
       }
     },
     {
+      "files": ["src/client/**"],
+      "rules": {
+        "no-restricted-imports": [
+          "error",
+          {
+            "paths": [
+              {
+                "name": "radix-ui",
+                "importNames": ["RadioGroup"],
+                "message": "Use RadioGroup and RadioGroupItem from @/client/components/ui/radio-group. Radix's group breaks Shift+Tab in a dialog."
+              },
+              {
+                "name": "@radix-ui/react-radio-group",
+                "message": "Use RadioGroup and RadioGroupItem from @/client/components/ui/radio-group. Radix's group breaks Shift+Tab in a dialog."
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "files": ["src/client/components/ui/radio-group.tsx"],
+      "rules": {
+        "no-restricted-imports": "off"
+      }
+    },
+    {
       "files": [
         "**/*.test.ts",
         "**/*.test.tsx",
