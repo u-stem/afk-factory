@@ -110,7 +110,8 @@ export function createAfkctlUpdater(options: {
         return undefined;
       }
       if (outcome.exitCode !== 0) {
-        const reason = outcome.stderr.trim().split("\n")[0] ?? "";
+        // 標準エラーの1行目だけを、理由として記録する。
+        const reason = outcome.stderr.trim().split("\n", 1).join("");
         options.log(
           `The release check exited with ${outcome.exitCode}: ${reason.slice(0, 200)}`,
         );

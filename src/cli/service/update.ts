@@ -927,7 +927,8 @@ export async function updateService(
 }
 
 // 何も書かない出力の先。JSON の報告の間は、標準出力に、報告のほかを出さない。
-const SILENT: Say = { line: () => {}, raw: () => {}, note: () => {} };
+const nothing = () => {};
+const SILENT: Say = { line: nothing, raw: nothing, note: nothing };
 
 // `serverPid` のプロセスが、サービスのサーバーか。サービスならその定義を返す。
 // 読むのは launchd の状態と定義のファイルだけで、git も gh も呼ばない。
