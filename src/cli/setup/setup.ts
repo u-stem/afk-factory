@@ -103,6 +103,7 @@ export async function runSetup(
   say.blank();
 
   let needs = 0;
+  let unconfirmed = false;
   // 1項目を確かめて、1行を書く。確かめている間は、その行で回す。質問の前には、先に消す。
   const item = async (
     label: string,
@@ -123,6 +124,7 @@ export async function runSetup(
       const outcome = await check(prompter);
       step.clear();
       if (outcome.state === "needs") needs += 1;
+      if (outcome.state === "unconfirmed") unconfirmed = true;
       for (const line of outcomeLines(outcome, env)) emit(line);
       return outcome;
     } finally {
@@ -158,7 +160,11 @@ export async function runSetup(
 
   const command = `${shellWord(launcherPath(host))} setup`;
   if (needs === 0) {
-    const done = options.check ? "すべて整っています。" : "準備ができました。";
+    const done = options.check
+      ? "すべて整っています。"
+      : unconfirmed
+        ? "あとは、サーバーの起動を確かめるだけです。"
+        : "準備ができました。";
     say.conclude(done, done, undefined);
     return { needs };
   }

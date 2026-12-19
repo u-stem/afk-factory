@@ -36,8 +36,8 @@ tolerateOutputErrors(
 const style = createStyle(false, true);
 const screen = createScreen({
   mode: stepMode({ outIsTty: true, errIsTty: true, env: process.env }),
-  out: quietWriter(process.stdout),
-  err: quietWriter(process.stderr),
+  out: quietWriter(process.stdout, isGuarded),
+  err: quietWriter(process.stderr, isGuarded),
   width: () => 80,
   clock: realClock,
   guard: guardCursor,

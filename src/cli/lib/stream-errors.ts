@@ -14,13 +14,23 @@ type Process = {
   readonly exit: (code: number) => void;
 };
 
+// 見る相手がいなくなった書き込みの失敗か。`EIO` は閉じた端末、`EPIPE` は先に閉じた読み手である。
+function isReaderGone(error: unknown): boolean {
+  return (
+    error instanceof Error &&
+    "code" in error &&
+    (error.code === "EIO" || error.code === "EPIPE")
+  );
+}
+
 /**
- * 標準出力と標準エラーの書き込みの失敗で、プロセスを終えない。
+ * 見る相手がいなくなった書き込みの失敗で、プロセスを失敗にしない。
  *
  * 端末を閉じると、書き込みは `EIO` で失敗する。流れの `error` に聞き手がなければ、投げ直されて、終了コードが 1 になる。
- * 見せるものが失敗しても、操作の結果は変わらないので、失敗は捨てる。
- * 例外は、`afkctl list | head` のように、読み手が先に閉じたとき(標準出力の `EPIPE`)である。
- * これは、静かに終了コード 0 で終える。ただし、終わらせてはならない操作が動いている間は、終えない。
+ * 見る相手がいないだけで、操作の結果は変わらないので、捨てる。
+ * `afkctl list | head` のように、読み手が先に閉じたとき(標準出力の `EPIPE`)は、静かに終了コード 0 で終える。
+ * 終わらせてはならない操作が動いている間は、どの失敗でも終えない。
+ * ほかの標準出力の失敗(ディスクがいっぱいなど)は、結果を書けていないので、投げ直す。
  *
  * @param streams 標準出力と標準エラー。
  * @param process プロセスの状態。
@@ -30,25 +40,31 @@ export function tolerateOutputErrors(
   process: Process,
 ): void {
   streams.stdout.on("error", (error) => {
-    if (error.code === "EPIPE" && !process.guarded()) process.exit(0);
+    if (process.guarded() || error.code === "EIO") return;
+    if (error.code !== "EPIPE") throw error;
+    process.exit(0);
   });
   // 標準エラーが閉じたときは、読み手のいない結果を出し続けても、害はない。聞き手を置くだけでよい。
   streams.stderr.on("error", () => {});
 }
 
 /**
- * 書き込みが投げても、呼び出し側に伝えない書き込み口にする。
+ * 見る相手がいなくなった書き込みが投げても、呼び出し側に伝えない書き込み口にする。
+ *
+ * 終わらせてはならない操作が動いている間は、どの失敗も伝えない。
  *
  * @param stream 書き込み先の流れ。
+ * @param guarded 終わらせてはならない操作が動いているか。
  */
-export function quietWriter(stream: {
-  readonly write: (text: string) => unknown;
-}): (text: string) => void {
+export function quietWriter(
+  stream: { readonly write: (text: string) => unknown },
+  guarded: () => boolean,
+): (text: string) => void {
   return (text) => {
     try {
       stream.write(text);
-    } catch {
-      // 端末が閉じた後の書き込みは、見せる相手がいないので、捨てる。
+    } catch (error) {
+      if (!guarded() && !isReaderGone(error)) throw error;
     }
   };
 }

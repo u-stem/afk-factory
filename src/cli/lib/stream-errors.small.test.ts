@@ -42,12 +42,24 @@ describe("tolerateOutputErrors", () => {
     expect(exits).toEqual([]);
   });
 
-  test.each(["EIO", "EBADF"])("does not end for %s on the output", (code) => {
+  test("does not end when the terminal of the output closed", () => {
     const { stdout, exits } = setup(false);
 
-    stdout.fail(code);
+    stdout.fail("EIO");
 
     expect(exits).toEqual([]);
+  });
+
+  test("throws when the output could not be written for another reason", () => {
+    const { stdout } = setup(false);
+
+    expect(() => stdout.fail("ENOSPC")).toThrow("ENOSPC");
+  });
+
+  test("keeps an operation that must not stop through any failure", () => {
+    const { stdout } = setup(true);
+
+    expect(() => stdout.fail("ENOSPC")).not.toThrow();
   });
 
   test.each(["EIO", "EPIPE"])(
@@ -72,18 +84,47 @@ describe("quietWriter", () => {
   test("writes the text", () => {
     const written: string[] = [];
 
-    quietWriter({ write: (text) => written.push(text) })("a");
+    quietWriter({ write: (text) => written.push(text) }, () => false)("a");
 
     expect(written).toEqual(["a"]);
   });
 
-  test("does not pass on a failure of the write", () => {
-    const write = quietWriter({
-      write: () => {
-        throw new Error("EIO");
+  function failing(code: string, guarded: boolean) {
+    return quietWriter(
+      {
+        write: () => {
+          throw Object.assign(new Error(code), { code });
+        },
       },
-    });
+      () => guarded,
+    );
+  }
 
-    expect(() => write("a")).not.toThrow();
+  test.each(["EIO", "EPIPE"])("does not pass on %s", (code) => {
+    expect(() => failing(code, false)("a")).not.toThrow();
+  });
+
+  test("passes on a failure that loses the result", () => {
+    expect(() => failing("ENOSPC", false)("a")).toThrow("ENOSPC");
+  });
+
+  test.each([
+    ["an error without a code", new Error("x")],
+    ["a string", "x"],
+  ])("passes on %s", (_name, thrown) => {
+    const write = quietWriter(
+      {
+        write: () => {
+          throw thrown;
+        },
+      },
+      () => false,
+    );
+
+    expect(() => write("a")).toThrow("x");
+  });
+
+  test("passes on nothing while an operation must not stop", () => {
+    expect(() => failing("ENOSPC", true)("a")).not.toThrow();
   });
 });

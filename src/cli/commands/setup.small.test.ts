@@ -70,6 +70,14 @@ describe("afkctl setup", () => {
     ]);
   });
 
+  test("does not call it ready while the server does not answer", async () => {
+    const result = await run([], { afterStart: { kind: "none" } });
+
+    expect(result.stdout.trimEnd().split("\n").at(-1)).toBe(
+      "あとは、サーバーの起動を確かめるだけです。",
+    );
+  });
+
   test("exits with 0 when everything is ready", async () => {
     const result = await run([]);
 

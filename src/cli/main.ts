@@ -42,8 +42,8 @@ const lines = createLineReader(() => Bun.stdin.stream());
 
 const io: Io = {
   env: process.env,
-  out: quietWriter(process.stdout),
-  err: quietWriter(process.stderr),
+  out: quietWriter(process.stdout, isGuarded),
+  err: quietWriter(process.stderr, isGuarded),
   outIsTty: process.stdout.isTTY === true,
   errIsTty: process.stderr.isTTY === true,
   inIsTty: process.stdin.isTTY === true,
