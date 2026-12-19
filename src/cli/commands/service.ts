@@ -8,6 +8,7 @@ import {
 } from "@/cli/command";
 import { advise, type Context, printJson, println } from "@/cli/context";
 import { ReportedFailure, usageError } from "@/cli/errors";
+import { commandText } from "@/cli/lib/message";
 import { homeRelative } from "@/cli/lib/place";
 import { withMark } from "@/cli/lib/style";
 import { excerpt } from "@/cli/lib/text";
@@ -99,26 +100,32 @@ const SCENE_INDENT = "  ";
 /**
  * コマンドの出力先を、サービスの操作が書く先(`Say`)にする。
  *
- * 標準出力が端末なら、行に場面の字下げと印を付け、パスを `~/…` に短くする。
+ * 標準出力が端末なら、行に場面の字下げと印を付け、文の中の `afkctl …` のコマンドを水色にして、パスを `~/…` に短くする。
  * 端末でなければ、今までの文をそのまま書く。
  *
  * @param context 呼び出しの文脈。
+ * @param scene 場面の字下げを付けるか。JSON と、裏で始める更新の出力は、変えないので付けない。
  */
-export function sayOn(context: Context): Say {
+export function sayOn(context: Context, scene = true): Say {
   const { style } = context;
-  const indent = style.marked ? SCENE_INDENT : "";
+  const indent = scene && style.marked ? SCENE_INDENT : "";
   const { home } = context.io.service;
+  const painted = (text: string) => commandText(style, text);
   return {
-    line: (text) => println(context, `${indent}${text}`),
+    line: (text) => println(context, `${indent}${painted(text)}`),
     raw: (text) => context.io.out(text),
     note: (text) => advise(context, text),
     mark: (kind, text) =>
-      println(context, `${indent}${withMark(style, kind, text)}`),
+      println(context, `${indent}${withMark(style, kind, painted(text))}`),
     detail: (text) =>
-      println(context, style.marked ? `${indent}  ${text}` : text),
+      println(context, style.marked ? `${indent}  ${painted(text)}` : text),
     plain: (text) => {
       if (!style.marked) println(context, text);
     },
+    blank: () => {
+      if (style.marked) println(context, "");
+    },
+    dim: style.dim,
     title: (text) => {
       if (!style.marked) return;
       println(context, `${indent}${style.bold(text)}`);

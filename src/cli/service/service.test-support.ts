@@ -527,6 +527,8 @@ export function fakeSay() {
     mark: (_kind, text) => out.push(text),
     detail: (text) => out.push(text),
     plain: (text) => out.push(text),
+    blank: () => {},
+    dim: (text) => text,
     title: () => {},
     conclude: (_text, plain) => out.push(plain),
     step: (doing, options) => {

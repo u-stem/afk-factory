@@ -2,6 +2,7 @@ import { dirname, join } from "node:path";
 
 import { CliError, failure } from "@/cli/errors";
 import { shellWord } from "@/cli/lib/shell";
+import { doneElapsed } from "@/cli/lib/step";
 import { toOneLine } from "@/cli/lib/text";
 import type { ServiceBackend, ServiceState } from "@/cli/service/backend";
 import type { ServerAnswer, ServiceHost } from "@/cli/service/host";
@@ -19,6 +20,7 @@ import {
   releasingOnFailure,
   requireDefinition,
   rotateLog,
+  type ServerHold,
   type ServiceDeps,
   SILENT_SAY,
   waitForFactory,
@@ -301,9 +303,13 @@ function reportVersions(
     ["最新のリリース", latest],
   ];
   const lines = formatPairs(
-    rows.map(([label, value]) => [{ text: label }, { text: value }] as const),
+    rows.map(
+      ([label, value]) =>
+        [{ text: label, paint: deps.say.dim }, { text: value }] as const,
+    ),
   );
   for (const line of lines) deps.say.line(line);
+  deps.say.blank();
 }
 
 // サーバーが、チェックアウトと違う版で動いているときは、起こし直しを勧める。
@@ -317,10 +323,11 @@ function reportStaleServer(
     server.commit !== undefined &&
     !sameCommit(server.commit, head.commit)
   ) {
-    deps.say.line(
+    deps.say.mark(
+      "attention",
       `サーバーは、まだ古い版（${versionText(server.tag, server.commit)}）で動いています。`,
     );
-    deps.say.line("afkctl service restart で、起こし直してください。");
+    deps.say.detail("afkctl service restart で、起こし直してください。");
   }
 }
 
@@ -337,7 +344,7 @@ function reportNoUpdate(
   const headline = choice.same
     ? `最新です: ${versionText(head.tag, head.commit)}`
     : `チェックアウトは、最新のリリース ${choice.release.tag} より先に進んでいます。`;
-  deps.say.line(headline);
+  deps.say.mark(choice.same ? "done" : "idle", headline);
   reportStaleServer(deps, head, server);
   return headline;
 }
@@ -456,24 +463,83 @@ function refuseIfInterrupted(guard: SignalGuard | undefined): void {
   }
 }
 
+// 道具と依存を入れる段階を、1行で見せる。失敗したら、失敗の行を残して、投げ直す。
+async function installingTools(
+  run: UpdateRun,
+  progress: Progress,
+): Promise<string> {
+  const { deps, root, git, mise, env, head, release } = run;
+  const { host, say } = deps;
+  const step = say.step("道具と依存を入れています", {
+    plain: `チェックアウトを進めます: ${versionText(release.tag, release.commit)}`,
+  });
+  try {
+    stopIfInterrupted(run);
+    progress.swapped = true;
+    await run.record.enter("swap");
+    await advanceTo(git, head, release.commit);
+    stopIfInterrupted(run);
+    say.plain("道具と依存を入れます（mise install、bun install）…");
+    await run.record.enter("tools");
+    const bun = await installDependencies(host, mise, root, env);
+    step.done("道具と依存を入れました");
+    return bun;
+  } catch (error) {
+    step.fail("道具と依存を入れられませんでした");
+    throw error;
+  } finally {
+    step.clear();
+  }
+}
+
+// サービスを起こして、新しいサーバーが更新先の版を名乗るのを待つ。待つ間を、1行で見せる。
+async function startingServer(
+  run: UpdateRun,
+  progress: Progress,
+): Promise<void> {
+  const { deps, backend, definition, release } = run;
+  const { host, say } = deps;
+  const step = say.step("サーバーの答えを待っています");
+  try {
+    progress.started = true;
+    await run.record.enter("start");
+    await backend.start();
+    say.plain(
+      `サーバーが答えるのを待っています（最長${UPDATE_ANSWER_WAIT_MS / 1000}秒）…`,
+    );
+    await run.record.enter("verify");
+    const answer = await waitForFactory(
+      host,
+      definition.port,
+      UPDATE_ANSWER_WAIT_MS,
+    );
+    if (answer === undefined) {
+      progress.answerTimedOut = true;
+      step.fail("新しいサーバーが、答えませんでした");
+      throw failure("新しいサーバーが、時間内に答えませんでした。");
+    }
+    if (!reportsRelease(answer, release)) {
+      step.fail("新しいサーバーの版が、更新先と違います");
+      throw failure(
+        `新しいサーバーの版が、更新先と違います。更新先: ${versionText(release.tag, release.commit)}、サーバー: ${serverText(answer)}`,
+      );
+    }
+    step.done("新しい版で動き始めました");
+  } catch (error) {
+    step.fail("新しい版で動き始められませんでした");
+    throw error;
+  } finally {
+    step.clear();
+  }
+}
+
 // 更新の本体のうち、止めた後にする部分。
 async function swapAndStart(run: UpdateRun, progress: Progress): Promise<void> {
-  const { deps, backend, definition, root, git, mise, env, head, release } =
-    run;
+  const { deps, backend, definition } = run;
   const { host, say } = deps;
   await makeLogDir(host, backend);
   await rotateLog(host, backend, say);
-  say.line(
-    `チェックアウトを進めます: ${versionText(release.tag, release.commit)}`,
-  );
-  stopIfInterrupted(run);
-  progress.swapped = true;
-  await run.record.enter("swap");
-  await advanceTo(git, head, release.commit);
-  stopIfInterrupted(run);
-  say.line("道具と依存を入れます（mise install、bun install）…");
-  await run.record.enter("tools");
-  const bun = await installDependencies(host, mise, root, env);
+  const bun = await installingTools(run, progress);
   stopIfInterrupted(run);
   const [current, ...rest] = definition.installed.programArguments;
   if (bun !== current) {
@@ -485,32 +551,12 @@ async function swapAndStart(run: UpdateRun, progress: Progress): Promise<void> {
     });
     progress.rewritten = true;
     await host.files.writeText(backend.unitPath, text, 0o600);
-    say.line(`定義の Bun を書き換えました: ${toOneLine(bun)}`);
+    say.line(`定義の Bun を書き換えました: ${toOneLine(say.place(bun))}`);
   }
   // 読み込まれていなかったサービスは、起こさない。`afkctl service stop` で止めたのは、利用者の判断のため。
   if (!run.wasLoaded) return;
   stopIfInterrupted(run);
-  progress.started = true;
-  await run.record.enter("start");
-  await backend.start();
-  say.line(
-    `サーバーが答えるのを待っています（最長${UPDATE_ANSWER_WAIT_MS / 1000}秒）…`,
-  );
-  await run.record.enter("verify");
-  const answer = await waitForFactory(
-    host,
-    definition.port,
-    UPDATE_ANSWER_WAIT_MS,
-  );
-  if (answer === undefined) {
-    progress.answerTimedOut = true;
-    throw failure("新しいサーバーが、時間内に答えませんでした。");
-  }
-  if (!reportsRelease(answer, release)) {
-    throw failure(
-      `新しいサーバーの版が、更新先と違います。更新先: ${versionText(release.tag, release.commit)}、サーバー: ${serverText(answer)}`,
-    );
-  }
+  await startingServer(run, progress);
 }
 
 // 元に戻す途中で、マイグレーションの跡が見つかった。戻さずに、止めたままにする。
@@ -525,42 +571,75 @@ async function rollBack(run: UpdateRun, progress: Progress): Promise<void> {
   const { deps, backend, definition, root, git, mise, env, head } = run;
   const { host, say } = deps;
   await run.record.enter("rollback");
-  say.line(`元の版に戻します: ${versionText(head.tag, head.commit)}`);
-  // 動いているサーバーの下で、チェックアウトを動かさない。外れたと確かめられなければ、何も動かさない。
-  if (run.wasLoaded && !(await stopForGood(host, backend))) {
-    throw failure(
-      "サービスを止められなかったので、チェックアウトを動かしていません。",
+  const step = say.step("元の版に戻しています", {
+    plain: `元の版に戻します: ${versionText(head.tag, head.commit)}`,
+  });
+  try {
+    // 動いているサーバーの下で、チェックアウトを動かさない。外れたと確かめられなければ、何も動かさない。
+    if (run.wasLoaded && !(await stopForGood(host, backend))) {
+      throw failure(
+        "サービスを止められなかったので、チェックアウトを動かしていません。",
+      );
+    }
+    // 外れたと確かめた今、もう一度、マイグレーションの跡を見る。
+    // 最初に見てから、外れるまでの間に、動いていたサーバーが、始めたかもしれない。
+    if (progress.started) {
+      const evidence = await migrationEvidence(run, progress);
+      if (evidence !== undefined) throw new MigrationSuspected(evidence);
+    }
+    if (progress.swapped) {
+      await rewindTo(git, head);
+      await installDependencies(host, mise, root, env);
+    }
+    if (progress.rewritten) {
+      await host.files.writeText(backend.unitPath, definition.text, 0o600);
+    }
+    if (!run.wasLoaded) {
+      step.done("元の版に戻しました");
+      return;
+    }
+    await backend.start();
+    step.done("元の版に戻しました");
+  } catch (error) {
+    step.fail(
+      error instanceof MigrationSuspected
+        ? "元の版には、戻していません"
+        : "元の版に戻せませんでした",
     );
+    throw error;
+  } finally {
+    step.clear();
   }
-  // 外れたと確かめた今、もう一度、マイグレーションの跡を見る。
-  // 最初に見てから、外れるまでの間に、動いていたサーバーが、始めたかもしれない。
-  if (progress.started) {
-    const evidence = await migrationEvidence(run, progress);
-    if (evidence !== undefined) throw new MigrationSuspected(evidence);
-  }
-  if (progress.swapped) {
-    await rewindTo(git, head);
-    await installDependencies(host, mise, root, env);
-  }
-  if (progress.rewritten) {
-    await host.files.writeText(backend.unitPath, definition.text, 0o600);
-  }
-  if (!run.wasLoaded) return;
-  await backend.start();
-  // 起こす前と同じ長さだけ待つ。起動の途中の元のサーバーを、止めてしまわないため。
-  const answer = await waitForFactory(
-    host,
-    definition.port,
-    UPDATE_ANSWER_WAIT_MS,
-  );
-  if (answer === undefined) {
-    throw failure("元の版のサーバーが、時間内に答えませんでした。");
-  }
-  // 版を知らせない古いサーバーは、確かめられないので、答えたことだけで足りるとする。
-  if (answer.commit !== undefined && !sameCommit(answer.commit, head.commit)) {
-    throw failure(
-      `元の版のサーバーが、違う版を名乗っています。元の版: ${versionText(head.tag, head.commit)}、サーバー: ${serverText(answer)}`,
+  await waitForOriginal(run);
+}
+
+// 元の版のサーバーが答えるのを待つ。起こす前と同じ長さだけ待つ。起動の途中の元のサーバーを、止めてしまわないため。
+async function waitForOriginal(run: UpdateRun): Promise<void> {
+  const { deps, definition, head } = run;
+  const step = deps.say.step("元の版のサーバーの答えを待っています");
+  try {
+    const answer = await waitForFactory(
+      deps.host,
+      definition.port,
+      UPDATE_ANSWER_WAIT_MS,
     );
+    if (answer === undefined) {
+      step.fail("元の版のサーバーが、答えませんでした");
+      throw failure("元の版のサーバーが、時間内に答えませんでした。");
+    }
+    // 版を知らせない古いサーバーは、確かめられないので、答えたことだけで足りるとする。
+    if (
+      answer.commit !== undefined &&
+      !sameCommit(answer.commit, head.commit)
+    ) {
+      step.fail("元の版のサーバーが、違う版を名乗っています");
+      throw failure(
+        `元の版のサーバーが、違う版を名乗っています。元の版: ${versionText(head.tag, head.commit)}、サーバー: ${serverText(answer)}`,
+      );
+    }
+    step.done("元の版で動き始めました");
+  } finally {
+    step.clear();
   }
 }
 
@@ -829,6 +908,7 @@ async function runUpdate(
   >,
   now: boolean,
   early: SignalGuard | undefined,
+  startedAt: number,
 ): Promise<void> {
   const { deps, backend, definition, git, head, release } = run;
   const { host, say } = deps;
@@ -870,19 +950,27 @@ async function runUpdate(
   const databaseExisted = await host.files.isFile(definition.database);
   refuseIfInterrupted(early);
   await run.record.enter("hold");
+  const stopping = say.step("作業の区切りを待っています");
   // 止めるまで、新しい作業を始めないよう、サーバーに頼む。何も動いていなくても頼む。
-  const hold =
-    own === undefined
-      ? undefined
-      : await refuseWhileRunInProgress(
-          host,
-          say,
-          definition.port,
-          "更新する",
-          now,
-          true,
-        );
-  say.line(
+  let hold: ServerHold | undefined;
+  try {
+    hold =
+      own === undefined
+        ? undefined
+        : await refuseWhileRunInProgress(
+            host,
+            say,
+            definition.port,
+            "更新する",
+            now,
+            true,
+          );
+  } catch (error) {
+    // 何も変えずに断った。失敗の文が、理由を伝える。
+    stopping.clear();
+    throw error;
+  }
+  say.plain(
     `更新します: ${versionText(head.tag, head.commit)} → ${versionText(release.tag, release.commit)}`,
   );
   // 外してから、起こし直しか、元に戻すまでの間に、`afkctl` が終わると、半端な状態が残る。その間は、シグナルで終わらない。
@@ -899,10 +987,16 @@ async function runUpdate(
       refuseIfInterrupted(early);
       await run.record.enter("stop");
       if (state.loaded) {
-        await backend.unload();
-        await waitUntilUnloaded(host, backend);
+        try {
+          await backend.unload();
+          await waitUntilUnloaded(host, backend);
+        } catch (error) {
+          stopping.fail("サービスを止められませんでした");
+          throw error;
+        }
       }
     });
+    stopping.done("作業の区切りで止めました");
     const full: UpdateRun = {
       ...run,
       wasLoaded: state.loaded,
@@ -923,13 +1017,18 @@ async function runUpdate(
       await recover(full, progress, error);
     }
     const done = `更新しました: ${versionText(head.tag, head.commit)} → ${versionText(release.tag, release.commit)}`;
-    say.line(done);
+    say.conclude(
+      `${release.tag} に更新しました。`,
+      done,
+      doneElapsed(host.now() - startedAt),
+    );
     await run.record.finish("updated", done);
     if (!full.wasLoaded) {
-      say.line(
+      say.mark(
+        "attention",
         "サービスは読み込まれていなかった（afkctl service stop で止めたものなど）ので、起こしていません。afkctl service start で起こすと、新しい版で動きます。",
       );
-      say.line("起こしていないので、サーバーの版の確認は、していません。");
+      say.detail("起こしていないので、サーバーの版の確認は、していません。");
       return;
     }
     const after = (await readBackups(host, backupsFolder)) ?? [];
@@ -937,10 +1036,11 @@ async function runUpdate(
       (entry) => !backupsBefore.includes(entry),
     )) {
       say.line(
-        `DB のマイグレーションを当てました。当てる前の DB: ${toOneLine(join(backupsFolder, name))}`,
+        `DB のマイグレーションを当てました。当てる前の DB: ${toOneLine(say.place(join(backupsFolder, name)))}`,
       );
     }
   } finally {
+    stopping.clear();
     if (early === undefined) guard.release();
   }
 }
@@ -1139,24 +1239,33 @@ async function findRelease(
       `origin: ${toOneLine(url)}`,
     );
   }
-  say.line("origin から、最新のリリースを取得します…");
-  await fetchRelease(git, root, {
-    url: `https://github.com/${repository.owner}/${repository.name}.git`,
-    gh: ghPath,
-    sleep: host.sleep,
+  // 終えたら、何も残さない。結果(題か、版の表)が、その行に代わる。
+  const step = say.step("最新のリリースを確かめています", {
+    plain: "origin から、最新のリリースを取得します…",
   });
-  const head = await readHead(git);
   const skipped: Skipped[] = [];
-  const choice = await chooseRelease(
-    deps,
-    git,
-    { path: ghPath, env: toolEnv(host, path, GH_ENV) },
-    repository,
-    head,
-    skipped,
-  );
+  let found: { head: Head; choice: Choice };
+  try {
+    await fetchRelease(git, root, {
+      url: `https://github.com/${repository.owner}/${repository.name}.git`,
+      gh: ghPath,
+      sleep: host.sleep,
+    });
+    const head = await readHead(git);
+    const choice = await chooseRelease(
+      deps,
+      git,
+      { path: ghPath, env: toolEnv(host, path, GH_ENV) },
+      repository,
+      head,
+      skipped,
+    );
+    found = { head, choice };
+  } finally {
+    step.clear();
+  }
   reportSkipped(deps, skipped);
-  return { git, head, choice, root, path };
+  return { git, ...found, root, path };
 }
 
 // リリースのタグが1つもないときの失敗。
@@ -1176,6 +1285,7 @@ async function checkOrUpdate(
 ): Promise<void> {
   const { host, say } = deps;
   const { record, early } = tracking;
+  const startedAt = host.now();
   const definition = requireDefinition(await readDefinition(host, backend));
   const { git, head, choice, root, path } = await findRelease(deps, definition);
   if (choice.kind !== "none") {
@@ -1189,7 +1299,7 @@ async function checkOrUpdate(
   if (options.check) {
     reportVersions(deps, head, server, choice);
     if (choice.kind === "update") {
-      say.line("更新があります。afkctl update で、更新できます。");
+      say.mark("attention", "更新があります。afkctl update で、更新できます。");
     } else {
       reportNoUpdate(deps, head, server, choice);
     }
@@ -1200,6 +1310,7 @@ async function checkOrUpdate(
     return;
   }
   const mise = await requireTool(host, path, "mise");
+  say.title(`${head.tag ?? head.commit.slice(0, 7)} → ${choice.release.tag}`);
   await runUpdate(
     {
       deps,
@@ -1215,5 +1326,6 @@ async function checkOrUpdate(
     },
     options.now,
     early,
+    startedAt,
   );
 }

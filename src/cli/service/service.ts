@@ -57,6 +57,10 @@ export type Say = {
   readonly detail: (text: string) => void;
   /** パイプのときだけ書く1行。端末では、段階の行や題が、同じことを伝える。 */
   readonly plain: (text: string) => void;
+  /** 空行を書く。端末のときだけで、パイプには何も書かない。 */
+  readonly blank: () => void;
+  /** 薄い字にする。色を使わないときは、文字のまま。 */
+  readonly dim: (text: string) => string;
   /** 題を書く。端末のときだけで、パイプには何も書かない。 */
   readonly title: (text: string) => void;
   /**
@@ -87,6 +91,8 @@ export const SILENT_SAY: Say = {
   mark: nothing,
   detail: nothing,
   plain: nothing,
+  blank: nothing,
+  dim: (text) => text,
   title: nothing,
   conclude: nothing,
   step: () => ({ done: nothing, fail: nothing, clear: nothing }),
