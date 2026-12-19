@@ -240,16 +240,16 @@ describe("an update that this server did not start", () => {
     ).toMatchObject({ kind: "failed", outcome: "rolled-back" });
   });
 
-  test("fails as unconfirmed when an update in progress has not been written for the stall limit", () => {
+  test("shows nothing of an update in progress that has not been written for the stall limit, because it may be mended", () => {
     expect(
-      resolve({ record: record({ updatedAtMs: NOW - UPDATE_STALL_MS }) }).view,
-    ).toMatchObject({ kind: "failed", outcome: "unconfirmed" });
+      resolve({ record: record({ updatedAtMs: NOW - UPDATE_STALL_MS }) }),
+    ).toEqual({ view: AVAILABLE, holds: false, settled: false });
   });
 
-  test("fails as unconfirmed when the time of the record cannot be read", () => {
-    expect(
-      resolve({ record: record({ updatedAtMs: null }) }).view,
-    ).toMatchObject({ kind: "failed", outcome: "unconfirmed" });
+  test("shows nothing when the time of the record cannot be read", () => {
+    expect(resolve({ record: record({ updatedAtMs: null }) }).view).toEqual(
+      AVAILABLE,
+    );
   });
 
   test("hides an update that left the service stopped, because the server answers", () => {

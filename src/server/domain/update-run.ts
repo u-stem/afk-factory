@@ -159,7 +159,8 @@ export type ResolvedUpdate = {
  *    記録が現れなければ、`UPDATE_RECORD_WAIT_MS` の間は更新中で、過ぎたら、始まらなかった失敗にする
  * 3. 始めていなければ、記録が、動いているサーバーの更新に関わるときだけ読む(`concernsServer`)。
  *    更新するプロセスが起こし直したサーバーが、同じ記録を読む場合と、端末から始めた更新を見る場合である
- * 4. 記録の途中(`outcome` が null)は更新中で、`UPDATE_STALL_MS` の間、書かれなければ、途中で消えた失敗にする
+ * 4. 記録の途中(`outcome` が null)は更新中で、`UPDATE_STALL_MS` の間、書かれなければ、途中で消えたものとする。
+ *    サーバーが始めた更新なら失敗として示し、始めていない更新は示さない
  * 5. 終わった記録は、更新した、すでに最新だった、サービスを止めたままにした、は見張りの状態にする。
  *    サーバーが答えているので、止まったままではない。失敗は、失敗として示す
  *
@@ -207,7 +208,12 @@ export function resolveUpdateView(input: {
       case null: {
         const { updatedAtMs } = found;
         if (updatedAtMs === null || nowMs - updatedAtMs >= UPDATE_STALL_MS) {
-          return failed("unconfirmed", found, found.message);
+          // 更新するプロセスが消えた。サーバーが始めた更新なら、止めを延ばしたので、失敗として示す。
+          // サーバーが始めていない更新は、すでに直した後かもしれない(新しいサーバーが答えている、手で起こし直した)。
+          // 古い記録が、直した後も、失敗を言い続けないよう、示さない(`afkctl service status` と同じ)。
+          return own
+            ? failed("unconfirmed", found, found.message)
+            : { view: status, holds: false, settled: false };
         }
         return {
           view: { kind: "updating", tag: found.to?.tag ?? tag },
