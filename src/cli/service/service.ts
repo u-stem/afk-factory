@@ -47,7 +47,7 @@ import { formatPairs } from "@/cli/table";
 export type Say = {
   /** 標準出力に1行書く。端末では、場面の字下げを付ける。 */
   readonly line: (text: string) => void;
-  /** 標準出力に、そのまま書く。改行は含めて渡す。質問に使う。 */
+  /** 標準出力に、そのまま書く。改行は含めて渡す。字下げも印も付けないので、質問と、自分で整えた行に使う。 */
   readonly raw: (text: string) => void;
   /** 標準エラーに、助言を1行書く。 */
   readonly note: (text: string) => void;
@@ -274,16 +274,14 @@ const UNKNOWN_ANSWER = {
  * @param doing 待つ間に見せる文。
  * @param done 終わったときに残す文。undefined なら、何も残さない。
  * @param action 待つ処理。
- * @param plain パイプに出す、今までの1行。
  */
 async function stepped<T>(
   say: Say,
   doing: string,
   done: string | undefined,
   action: () => Promise<T>,
-  plain?: string,
 ): Promise<T> {
-  const step = say.step(doing, { plain });
+  const step = say.step(doing);
   try {
     const result = await action();
     if (done !== undefined) step.done(done);
@@ -667,7 +665,11 @@ export type InstallOptions = {
 
 /** `installService` の結果。 */
 export type InstallResult =
-  | { readonly kind: "done" }
+  | {
+      readonly kind: "done";
+      /** 起こした後、サーバーが答えたか。答えを待たなかったとき(変更がなかったとき)は true。 */
+      readonly answered: boolean;
+    }
   | {
       /** `onlyIfMissing` で、すでに入っていたので、何も書かなかった。 */
       readonly kind: "kept";
@@ -934,7 +936,7 @@ async function installLocked(
   const envFiles = await findEnvFiles(host, say);
   if (previous.kind === "ok" && previous.text === text && state.loaded) {
     say.mark("done", "変更はありません。サービスは、すでに入っています。");
-    return { kind: "done" };
+    return { kind: "done", answered: true };
   }
   const hold = await refuseInstallBlockers(
     host,
@@ -944,6 +946,7 @@ async function installLocked(
     locations,
     options.now,
   );
+  const started = { answered: true };
   await releasingOnFailure(hold, async () => {
     if (
       previous.kind === "ok" &&
@@ -971,6 +974,7 @@ async function installLocked(
     await backend.start();
     // 書く文は、答えを待った後に並べる。端末で、待つ間の行が、文の間に挟まらないようにする。
     const answered = await awaitAnswer(deps, locations.port);
+    started.answered = answered;
     say.mark(
       "done",
       state.loaded ? "サービスを入れ直しました" : "サービスを入れました",
@@ -988,7 +992,7 @@ async function installLocked(
   say.note(
     `${REINSTALL_NOTE.before}${REINSTALL_NOTE.command}${REINSTALL_NOTE.after}`,
   );
-  return { kind: "done" };
+  return { kind: "done", answered: started.answered };
 }
 
 /** 止める操作が受けるオプション。 */

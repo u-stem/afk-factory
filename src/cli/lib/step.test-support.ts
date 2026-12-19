@@ -69,6 +69,7 @@ export function testScreen(
   width: number | null = 80,
   color = false,
 ) {
+  const widths = { current: width };
   const clocked = fakeClock();
   const guarded = fakeGuard();
   const written: Written[] = [];
@@ -77,7 +78,7 @@ export function testScreen(
     mode,
     out: (text) => written.push({ stream: "out", text }),
     err: (text) => written.push({ stream: "err", text }),
-    width: width ?? undefined,
+    width: () => widths.current ?? undefined,
     clock: clocked.clock,
     guard: guarded.guard,
     style,
@@ -88,5 +89,5 @@ export function testScreen(
       .filter((entry) => entry.stream === stream)
       .map((entry) => entry.text)
       .join("");
-  return { screen, written, text, ...clocked, ...guarded };
+  return { screen, written, text, widths, ...clocked, ...guarded };
 }

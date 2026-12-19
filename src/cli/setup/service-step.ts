@@ -113,7 +113,7 @@ function noteLines(text: string): NextLine[] {
 function quiet(say: Say, notes: NextLine[]): Say {
   return {
     ...SILENT_SAY,
-    note: (text) => notes.push(...noteLines(text)),
+    note: (text) => notes.push(...noteLines(stripControl(text))),
     step: (doing) => {
       const step = say.step(doing);
       return {
@@ -467,25 +467,45 @@ async function outcomeOfService(
           : unusable(installed.previous, host, backend.unitPath);
       }
       const after = await backend.inspect();
-      return after.loaded && after.running === true
+      const running = after.loaded && after.running === true;
+      // 入れる操作の文は、書かない。ほかの場所は、`service status` が見せる。
+      const where: NextLine[] = [
+        "定義、ログ、Bun の場所は、次で見られます。",
+        { command: "afkctl service status" },
+      ];
+      if (!running) {
+        return {
+          state: "needs",
+          label: LABEL,
+          text: "入れましたが、動いていることを確かめられません",
+          next: [
+            "起動のようすを、次で確かめてください。",
+            { command: "afkctl service logs" },
+            ...where,
+            ...notes,
+          ],
+        };
+      }
+      const places = placeLines(
+        locationsOf(prepared.plan.environment, host.root, host.home),
+      );
+      // 動いてはいるが、サーバーが答えていない。手が要る項目には数えない(入れる操作と同じ)。
+      return installed.answered
         ? {
             state: "done",
             label: LABEL,
             text: "入れて、起こしました",
-            next: [
-              ...placeLines(
-                locationsOf(prepared.plan.environment, host.root, host.home),
-              ),
-              ...notes,
-            ],
+            next: [...places, ...where, ...notes],
           }
         : {
-            state: "needs",
+            state: "unconfirmed",
             label: LABEL,
-            text: "入れましたが、動いていることを確かめられません",
+            text: "入れましたが、サーバーがまだ答えていません",
             next: [
-              "起動のようすを、次で確かめてください。",
+              "起動が終わったかを、次で確かめてください。",
               { command: "afkctl service logs" },
+              ...places,
+              ...where,
               ...notes,
             ],
           };

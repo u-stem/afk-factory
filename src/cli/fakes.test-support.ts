@@ -163,7 +163,7 @@ export function fakeContext(
       mode: "plain",
       out: io.out,
       err: io.err,
-      width: undefined,
+      width: () => undefined,
       clock: io.clock,
       guard: io.guard,
       style: createStyle(false),

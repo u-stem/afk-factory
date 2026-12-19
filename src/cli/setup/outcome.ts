@@ -8,9 +8,16 @@ import { padEnd, wrapText } from "@/cli/lib/text";
  * - `done`: 今回、変えて、整えた
  * - `ok`: すでに整っていた
  * - `needs`: 利用者の手が要る(`--check` では、変えれば整うものも含む)
+ * - `unconfirmed`: 変えたが、整ったと確かめきれていない。手が要る項目には数えない
  * - `skipped`: この環境では対象でない
  */
-const OUTCOME_STATES = ["done", "ok", "needs", "skipped"] as const;
+const OUTCOME_STATES = [
+  "done",
+  "ok",
+  "needs",
+  "unconfirmed",
+  "skipped",
+] as const;
 
 type OutcomeState = (typeof OUTCOME_STATES)[number];
 
@@ -51,6 +58,7 @@ const LABELS: Readonly<Record<OutcomeState, string>> = {
   done: "完了",
   ok: "済み",
   needs: "要対応",
+  unconfirmed: "要確認",
   skipped: "省略",
 };
 
@@ -59,6 +67,7 @@ const MARKS: Readonly<Record<OutcomeState, MarkKind>> = {
   done: "done",
   ok: "done",
   needs: "attention",
+  unconfirmed: "attention",
   skipped: "idle",
 };
 

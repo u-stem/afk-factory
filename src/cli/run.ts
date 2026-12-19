@@ -163,7 +163,7 @@ export async function runCli(argv: readonly string[], io: Io): Promise<number> {
       mode: stepMode(io),
       out: io.out,
       err: io.err,
-      width: outputWidth(io),
+      width: () => outputWidth(io),
       clock: io.clock,
       guard: io.guard,
       style,

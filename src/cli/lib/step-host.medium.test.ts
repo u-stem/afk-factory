@@ -36,7 +36,7 @@ const screen = createScreen({
   }),
   out: (text) => process.stdout.write(text),
   err: (text) => process.stderr.write(text),
-  width: 80,
+  width: () => 80,
   clock: realClock,
   guard: guardCursor,
   style,

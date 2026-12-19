@@ -28,6 +28,7 @@ describe("outcomeLines in a pipe", () => {
     ["done", "  [完了]   GitHub      x"],
     ["ok", "  [済み]   GitHub      x"],
     ["needs", "  [要対応] GitHub      x"],
+    ["unconfirmed", "  [要確認] GitHub      x"],
     ["skipped", "  [省略]   GitHub      x"],
   ] as const)("labels the state %s", (state, line) => {
     expect(outcomeLines({ ...BASE, state, text: "x" }, PIPE)).toEqual([line]);
@@ -62,6 +63,7 @@ describe("outcomeLines in a terminal", () => {
     ["done", "  ✓ GitHub      x"],
     ["ok", "  ✓ GitHub      x"],
     ["needs", "  ! GitHub      x"],
+    ["unconfirmed", "  ! GitHub      x"],
     ["skipped", "  - GitHub      x"],
   ] as const)("marks the state %s", (state, line) => {
     expect(outcomeLines({ ...BASE, state, text: "x" }, MARKED)).toEqual([line]);

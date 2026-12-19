@@ -45,6 +45,8 @@ describe("afkctl setup", () => {
         "  [完了]   サービス    入れて、起こしました  http://127.0.0.1:23500",
         "      データベース: /Users/example/.local/share/afk-factory/afk-factory.db",
         "      データのフォルダ: /Users/example/.local/share/afk-factory",
+        "      定義、ログ、Bun の場所は、次で見られます。",
+        "      /Users/example/afk-factory/bin/afkctl service status",
         "      PATH や Bun の場所が変わったら、次を、もう一度実行してください。",
         "      /Users/example/afk-factory/bin/afkctl service install",
         "  [省略]   通知        スクリプトエディタのアイコンで出ます",
@@ -54,6 +56,18 @@ describe("afkctl setup", () => {
         "",
       ].join("\n"),
     );
+  });
+
+  test("shows a server that does not answer as something to check, without counting it", async () => {
+    const result = await run([], { afterStart: { kind: "none" } });
+
+    expect([
+      result.code,
+      result.stdout.split("\n").filter((line) => line.includes("サービス")),
+    ]).toEqual([
+      0,
+      ["  [要確認] サービス    入れましたが、サーバーがまだ答えていません"],
+    ]);
   });
 
   test("exits with 0 when everything is ready", async () => {
@@ -449,6 +463,8 @@ describe("afkctl setup in a terminal", () => {
         "  ✓ サービス    入れて、起こしました  http://127.0.0.1:23500",
         "                データベース: ~/.local/share/afk-factory/afk-factory.db",
         "                データのフォルダ: ~/.local/share/afk-factory",
+        "                定義、ログ、Bun の場所は、次で見られます。",
+        "                /Users/example/afk-factory/bin/afkctl service status",
         "                PATH や Bun の場所が変わったら、次を、もう一度実行してください。",
         "                /Users/example/afk-factory/bin/afkctl service install",
         "  - 通知        スクリプトエディタのアイコンで出ます",
@@ -460,6 +476,14 @@ describe("afkctl setup in a terminal", () => {
         "  済ませたら、もう一度実行してください: /Users/example/afk-factory/bin/afkctl setup",
         "",
       ].join("\n"),
+    );
+  });
+
+  test("shows a server that does not answer with a mark and the way to look", async () => {
+    const result = await runInTerminal([], { afterStart: { kind: "none" } });
+
+    expect(result.stdout).toContain(
+      "  ! サービス    入れましたが、サーバーがまだ答えていません\n                起動が終わったかを、次で確かめてください。\n                /Users/example/afk-factory/bin/afkctl service logs\n",
     );
   });
 

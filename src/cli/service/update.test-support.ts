@@ -98,6 +98,8 @@ export type WorldOptions = {
   readonly diffFails?: boolean;
   /** `mise install` の途中で、Ctrl-C(SIGINT)を受けたことにするか。 */
   readonly signalOnMise?: boolean;
+  /** チェックアウトを進める途中で、Ctrl-C(SIGINT)を受けたことにするか。 */
+  readonly signalOnMerge?: boolean;
   /** 取得の途中で、終了の合図(SIGTERM)を受けたことにするか。 */
   readonly signalOnFetch?: boolean;
   /** `mise install` が、`CliError` でない例外を投げるか。 */
@@ -281,6 +283,7 @@ function createWorld(options: WorldOptions) {
             : "",
         );
       case "merge":
+        if (options.signalOnMerge === true) process.emit("SIGINT");
         if (options.mergeFails === true) return fail();
         state.head = rest.at(-1) ?? state.head;
         return ok();

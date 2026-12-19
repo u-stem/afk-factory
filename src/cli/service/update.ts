@@ -448,11 +448,12 @@ type UpdateRun = {
   readonly backupsBefore: readonly string[];
 };
 
+// 中断の合図を受けて、続きをやめたときの失敗の文。段階の行が、失敗と見分けるために比べる。
+const INTERRUPTED_MESSAGE = "中断の合図を受けたので、更新を止めました。";
+
 // シグナルを受けていたら、続きをやめる。投げた失敗は、元の版に戻す道に入る。
 function stopIfInterrupted(run: UpdateRun): void {
-  if (run.guard.interrupted()) {
-    throw failure("中断の合図を受けたので、更新を止めました。");
-  }
+  if (run.guard.interrupted()) throw failure(INTERRUPTED_MESSAGE);
 }
 
 // サービスを外す前に、シグナルを受けていたら、何も変えずに断る。
@@ -485,7 +486,11 @@ async function installingTools(
     step.done("道具と依存を入れました");
     return bun;
   } catch (error) {
-    step.fail("道具と依存を入れられませんでした");
+    step.fail(
+      error instanceof CliError && error.message === INTERRUPTED_MESSAGE
+        ? "中断の合図を受けたので、止めました"
+        : "道具と依存を入れられませんでした",
+    );
     throw error;
   } finally {
     step.clear();

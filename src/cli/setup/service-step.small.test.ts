@@ -82,6 +82,32 @@ describe("checkService when the service is not installed", () => {
     ]);
   });
 
+  test("says once where the definition, the log and the Bun can be read", async () => {
+    const run = await step();
+
+    expect(run.outcomes[0]?.next?.slice(2, 4)).toEqual([
+      "定義、ログ、Bun の場所は、次で見られます。",
+      { command: `${LAUNCHER} service status` },
+    ]);
+  });
+
+  test("tells that the server has not answered yet, with the way to look", async () => {
+    const run = await step({ afterStart: { kind: "none" } });
+
+    expect({
+      ...run.outcomes[0],
+      next: run.outcomes[0]?.next?.slice(0, 2),
+    }).toEqual({
+      state: "unconfirmed",
+      label: "サービス",
+      text: "入れましたが、サーバーがまだ答えていません",
+      next: [
+        "起動が終わったかを、次で確かめてください。",
+        { command: `${LAUNCHER} service logs` },
+      ],
+    });
+  });
+
   test("does not write the output of the install", async () => {
     const run = await step();
 
@@ -91,7 +117,7 @@ describe("checkService when the service is not installed", () => {
   test("leaves the notes of the install under the line, with the full path", async () => {
     const run = await step();
 
-    expect(run.outcomes[0]?.next?.slice(2)).toEqual([
+    expect(run.outcomes[0]?.next?.slice(4)).toEqual([
       "PATH や Bun の場所が変わったら、次を、もう一度実行してください。",
       { command: `${LAUNCHER} service install` },
     ]);
@@ -203,6 +229,8 @@ describe("checkService when the service is not installed", () => {
       next: [
         "起動のようすを、次で確かめてください。",
         { command: `${LAUNCHER} service logs` },
+        "定義、ログ、Bun の場所は、次で見られます。",
+        { command: `${LAUNCHER} service status` },
         "PATH や Bun の場所が変わったら、次を、もう一度実行してください。",
         { command: `${LAUNCHER} service install` },
       ],

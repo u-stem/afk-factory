@@ -421,6 +421,16 @@ describe("afkctl check while it waits for the answer", () => {
     );
   });
 
+  test("makes no line for the wait with --json, so that the output is only JSON", async () => {
+    const result = await cli(["check", "t", "--json"], routes(), {
+      outIsTty: true,
+      errIsTty: true,
+      env: { NO_COLOR: "1", AFK_FACTORY_NO_MOTION: "1" },
+    });
+
+    expect(JSON.parse(result.stdout)).toEqual(READY);
+  });
+
   test("writes nothing about the wait in a pipe", async () => {
     const result = await cli(["check", "t"], routes());
 

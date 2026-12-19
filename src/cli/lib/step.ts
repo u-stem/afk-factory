@@ -66,8 +66,8 @@ export type ScreenOptions = {
   readonly mode: StepMode;
   readonly out: (text: string) => void;
   readonly err: (text: string) => void;
-  /** 描く行を収める桁数。分からなければ undefined(切らない)。 */
-  readonly width: number | undefined;
+  /** 描く行を収める桁数を返す。描くたびに読む。端末の幅が変わっても、追えるようにする。分からなければ undefined(切らない)。 */
+  readonly width: () => number | undefined;
   readonly clock: Clock;
   readonly guard: CursorGuard;
   /** 標準出力の装飾。残る行に使う。 */
@@ -191,13 +191,11 @@ export function createScreen(options: ScreenOptions): Screen {
     const seconds = elapsed >= SHOW_ELAPSED_MS ? liveElapsed(elapsed) : "";
     const head = `${active.indent}${frame} `;
     const tail = seconds === "" ? "" : `  ${seconds}`;
+    const width = options.width();
     const room =
-      options.width === undefined
+      width === undefined
         ? Number.POSITIVE_INFINITY
-        : Math.max(
-            1,
-            options.width - 1 - displayWidth(head) - displayWidth(tail),
-          );
+        : Math.max(1, width - 1 - displayWidth(head) - displayWidth(tail));
     const text = truncate(active.doing, room);
     if (!cursorHidden && !disarmed) {
       options.err(HIDE_CURSOR);

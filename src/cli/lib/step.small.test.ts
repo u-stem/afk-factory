@@ -219,6 +219,17 @@ describe("a spinner step", () => {
     expect(text("err")).toContain("  ⠹ とても長い文が…");
   });
 
+  test("follows a terminal that was resized", () => {
+    const { screen, advance, text, widths } = testScreen("spinner", 80);
+    screen.step("あいうえおかきくけこさしすせそ");
+    advance(160);
+    widths.current = 14;
+
+    advance(80);
+
+    expect(text("err")).toContain("⠸ あいうえお…");
+  });
+
   test("does not cut the drawn line when the width is unknown", () => {
     const { screen, advance, text } = testScreen("spinner", null);
     screen.step("あいうえおかきくけこさしすせそ");
