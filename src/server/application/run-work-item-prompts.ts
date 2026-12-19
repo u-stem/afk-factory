@@ -674,6 +674,11 @@ function changedTestsPart(
 const HASH_NUMBER_RULE =
   "- `#` に続けて数字を書かないでください。そのリポジトリの Issue か PR を指すときだけは書いてよいです。GitHub が、そのリポジトリの Issue か PR へのリンクにするためです。";
 
+// 確かめていないことを、動かしたと書かせず、見てほしい点に書かせる決まり。
+// 本文に書いたコマンドを、ファクトリーが記録と照らす(`checkBodyClaims`)ので、動かしていないコマンドを動かしたと書くと、記録に出る。
+const UNVERIFIED_RULE =
+  "- 動かしていないコマンドと、確かめていないことは、動かしたと書かないでください。確かめていないと書き、テンプレートに「見てほしい点」の欄があれば、そこに書いてください。";
+
 const CLOSING_WORD_RULE =
   "- 本文に、Issue を閉じる語（`close`、`fix`、`resolve` の活用形）の後ろへ、参照（`#12` など）を続けて書かないでください。Issue を閉じる行は、必要なときだけ、ファクトリーが足します。";
 
@@ -724,6 +729,7 @@ function prBodyLines(ask: PrBodyAsk, withReplies: boolean): string[] {
     "- 今の本文を元にして、今も正しい文は残し、正しくない文は直すか消してください。",
     "- 本文が今も正しいときは、今の本文をそのまま入れてください。",
     "- テストや確かめたことは、あなたがこの実行で実際に動かしたものだけを書いてください。動かしていないものは、今の本文にあっても消してください。件数や範囲は、今の値に直してください。",
+    UNVERIFIED_RULE,
     ...(withReplies
       ? [
           "- PR の本文が今のコードと合っていないという依頼や指摘は、`prBody` を入れて、`fix` と答えてください。",
@@ -950,6 +956,7 @@ export function prTextPrompt(
     ...(answer === "text"
       ? [PR_TEXT_ANSWER_FORMAT_LINES, NO_TOOL_CALLS_LINE]
       : []),
+    UNVERIFIED_RULE,
     ...changedTestLines(changedTests, fenced.nonce, false),
     "- 検証の結果と拡張の記録は、ファクトリーが本文の末尾に足すので、書かなくてよいです。",
     "- ファイルを編集したり、コミットしたりしないでください。作業は検証を通ったまま、ファクトリーが push します。",

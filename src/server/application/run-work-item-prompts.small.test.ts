@@ -1598,6 +1598,12 @@ describe("entryRepliesPrompt for the pull request body", () => {
     );
   });
 
+  test("tells to write what the agent did not check, and where", () => {
+    expect(entryRepliesPrompt(1, false, REVISE)).toContain(
+      "- 動かしていないコマンドと、確かめていないことは、動かしたと書かないでください。確かめていないと書き、テンプレートに「見てほしい点」の欄があれば、そこに書いてください。",
+    );
+  });
+
   test("tells to return the current body when it is already true", () => {
     expect(entryRepliesPrompt(1, false, REVISE)).toContain(
       "- 本文が今も正しいときは、今の本文をそのまま入れてください。",
@@ -1673,6 +1679,12 @@ describe("prBodyPrompt", () => {
 
   test("does not ask to answer a request, because no reply is asked", () => {
     expect(prBodyPrompt(REVISE)).not.toContain("`fix` と答えてください");
+  });
+
+  test("tells to write what the agent did not check, and where", () => {
+    expect(prBodyPrompt(REVISE)).toContain(
+      "- 動かしていないコマンドと、確かめていないことは、動かしたと書かないでください。確かめていないと書き、テンプレートに「見てほしい点」の欄があれば、そこに書いてください。",
+    );
   });
 });
 
@@ -1953,6 +1965,12 @@ describe("prTextPrompt", () => {
   test("tells the agent not to write a number after a hash", () => {
     expect(prTextPrompt("t", nonce)).toContain(
       "- `#` に続けて数字を書かないでください。",
+    );
+  });
+
+  test("tells the agent to write what it did not check, and where", () => {
+    expect(prTextPrompt("t", nonce)).toContain(
+      "- 動かしていないコマンドと、確かめていないことは、動かしたと書かないでください。確かめていないと書き、テンプレートに「見てほしい点」の欄があれば、そこに書いてください。",
     );
   });
 
