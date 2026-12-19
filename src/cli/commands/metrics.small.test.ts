@@ -8,10 +8,12 @@ describe("afkctl metrics", () => {
       "GET /api/metrics": json(metrics()),
     });
 
-    expect(result.stdout.split("\n").slice(0, 3)).toEqual([
-      "期間                               すべて",
-      "PR の件数                          4",
-      "  マージした                       3",
+    expect(result.stdout.split("\n").slice(0, 5)).toEqual([
+      "期間  すべて",
+      "",
+      "PR",
+      "  PR の件数                         4",
+      "    マージした                      3",
     ]);
   });
 

@@ -1,5 +1,5 @@
 import type { RenderEnv } from "@/cli/context";
-import { displayWidth, excerpt } from "@/cli/lib/text";
+import { displayWidth, excerpt, padEnd } from "@/cli/lib/text";
 import { formatTable } from "@/cli/table";
 import type { Metrics, MetricsSeries } from "@/shared/api-types";
 import { CLOSE_REASON_LABELS, CLOSE_REASONS } from "@/shared/close-reason-text";
@@ -48,8 +48,9 @@ const NONE = METRIC_NONE_TEXT;
 // 見出しと値の間の、最も短い空白の数。
 const GAP = 2;
 
-// 内訳の見出しの字下げ。
+// 見出しの下の、行の字下げと、内訳の行の字下げ。
 const INDENT = "  ";
+const PART_INDENT = "    ";
 
 // PR 前と PR 後のレビューの、2×2の表の見出し。括弧の中は、数えるものを言う(`CHANGE_TABLE_TITLES`)。
 const PRE_PR_AGREEMENT_TITLE = "PR 前と PR 後のレビュー（PR）";
@@ -57,33 +58,57 @@ const PRE_PR_AGREEMENT_TITLE = "PR 前と PR 後のレビュー（PR）";
 // 区分の表で、印の種類の行の頭に付ける印。表のセルは、前後の空白を除くので、空白で字下げできない。
 const KIND_MARK = "・";
 
+// 値を、桁をそろえて並べるための部品。数(`main`)は右に寄せ、単位(`unit`)は数の後ろにそろえ、補足(`detail`)は薄く後ろに続ける。
+type Value = {
+  readonly main: string;
+  readonly unit: string;
+  readonly detail: string;
+};
+
 type Row = {
   readonly label: string;
-  readonly value: string;
-  /** 内訳の行か。見出しを薄くせず、字下げする。 */
+  readonly value: Value;
+  /** 内訳の行か。字下げを深くする。 */
   readonly part: boolean;
 };
 
-function row(label: string, value: string): Row {
+function row(label: string, value: Value): Row {
   return { label, value, part: false };
 }
 
-function part(label: string, value: string): Row {
-  return { label: `${INDENT}${label}`, value, part: true };
+function part(label: string, value: Value): Row {
+  return { label, value, part: true };
 }
 
-function ratioText({ numerator, denominator }: Metrics["stoppedRuns"]): string {
+const NONE_VALUE: Value = { main: NONE, unit: "", detail: "" };
+
+function countValue(count: number): Value {
+  return { main: String(count), unit: "", detail: "" };
+}
+
+// 割合は、百分率を数にし、「（分子 / 分母）」を補足にする。分母が 0 なら、出せない数字の印にする。
+function ratioValue({ numerator, denominator }: Metrics["stoppedRuns"]): Value {
   return denominator === 0
-    ? NONE
-    : `${Math.round((numerator / denominator) * 100)}%（${numerator} / ${denominator}）`;
+    ? NONE_VALUE
+    : {
+        main: String(Math.round((numerator / denominator) * 100)),
+        unit: "%",
+        detail: `（${numerator} / ${denominator}）`,
+      };
 }
 
 function usdText(usd: number | null): string {
   return usd === null ? NONE : `$${usd.toFixed(2)}`;
 }
 
-function minutesText(ms: number | null): string {
-  return ms === null ? NONE : `${Math.round(ms / 60_000)}分`;
+function usdValue(usd: number | null): Value {
+  return { main: usdText(usd), unit: "", detail: "" };
+}
+
+function minutesValue(ms: number | null): Value {
+  return ms === null
+    ? NONE_VALUE
+    : { main: String(Math.round(ms / 60_000)), unit: "分", detail: "" };
 }
 
 function periodText(period: {
@@ -97,34 +122,34 @@ function periodText(period: {
 // レビューの数字の行。指摘の印の見出しは、画面と `afkctl show` と同じ表示名を使う(`REVIEW_FINDING_LABEL_TEXT`)。
 function reviewRows(reviews: Metrics["reviews"]): Row[] {
   return [
-    row(REVIEW_METRIC_LABELS.count, String(reviews.count)),
-    part("コードを動かした", String(reviews.executedCount)),
-    part("読むだけ", String(reviews.readOnlyCount)),
+    row(REVIEW_METRIC_LABELS.count, countValue(reviews.count)),
+    part("コードを動かした", countValue(reviews.executedCount)),
+    part("読むだけ", countValue(reviews.readOnlyCount)),
     row(
       REVIEW_METRIC_LABELS.costUsdPerReview,
-      usdText(reviews.costUsdPerReview),
+      usdValue(reviews.costUsdPerReview),
     ),
-    part("コードを動かした", usdText(reviews.costUsdPerExecutedReview)),
-    part("読むだけ", usdText(reviews.costUsdPerReadOnlyReview)),
+    part("コードを動かした", usdValue(reviews.costUsdPerExecutedReview)),
+    part("読むだけ", usdValue(reviews.costUsdPerReadOnlyReview)),
     row(
       REVIEW_METRIC_LABELS.activeMsPerReview,
-      minutesText(reviews.activeMsPerReview),
+      minutesValue(reviews.activeMsPerReview),
     ),
-    row(REVIEW_METRIC_LABELS.findingTotal, String(reviews.findingTotal)),
+    row(REVIEW_METRIC_LABELS.findingTotal, countValue(reviews.findingTotal)),
     ...REVIEW_FINDING_LABELS.map((label) =>
       part(
         REVIEW_FINDING_LABEL_TEXT[label],
-        String(reviews.findingCounts[label]),
+        countValue(reviews.findingCounts[label]),
       ),
     ),
     row(
       REVIEW_METRIC_LABELS.withoutFindings,
-      ratioText(reviews.withoutFindings),
+      ratioValue(reviews.withoutFindings),
     ),
-    row(reviewWithMustLabel(), ratioText(reviews.withMust)),
+    row(reviewWithMustLabel(), ratioValue(reviews.withMust)),
     row(
       REVIEW_METRIC_LABELS.findingHandedOffCount,
-      String(reviews.findingOutcomes.handedOffCount),
+      countValue(reviews.findingOutcomes.handedOffCount),
     ),
   ];
 }
@@ -155,20 +180,10 @@ function findingOutcomeTable(
     ...FINDING_OUTCOMES.map((outcome) => outcomes.counts[outcome]),
     outcomes.handedOffCount,
   ];
-  return formatTable(
-    [
-      { cells: header.map((text) => ({ text, paint: env.style.dim })) },
-      ...[...byLabel, totals].map((cells) => ({
-        cells: cells.map((cell) => ({ text: String(cell) })),
-      })),
-    ],
-    {
-      align: header.map((_, column) => (column === 0 ? "left" : "right")),
-      flex: 0,
-      indent: "",
-      // 幅は、日本語の見出しを含めても、80桁に収まる。端末に合わせて切らない。
-      width: undefined,
-    },
+  return groupTable(
+    header,
+    [...byLabel, totals].map((cells) => cells.map(String)),
+    env,
   );
 }
 
@@ -178,7 +193,15 @@ type PullRequestGroup =
   Metrics["byChange"]["pullRequests"]["bySize"]["under_50"];
 type ReviewGroup = Metrics["byChange"]["reviews"]["bySize"]["under_50"];
 
-// 区分の表を作る。見出しの行は薄くし、数字の列は右に寄せる。幅は、日本語の見出しを含めても、80桁に収まる。端末に合わせて切らない。
+// 数が全部 0 か、出せない行か。区分が見えるよう、消さずに薄くする。
+function isEmptyRow(cells: readonly string[]): boolean {
+  return cells
+    .slice(1)
+    .every((text) => text === "0" || text === "0 / 0" || text === NONE);
+}
+
+// 区分の表を作る。見出しの行は薄くし、数字の列は右に寄せる。数が全部 0 の行は、薄くする。
+// 幅は、日本語の見出しを含めても、80桁に収まる。端末に合わせて切らない。
 function groupTable(
   header: readonly string[],
   rows: readonly (readonly string[])[],
@@ -187,12 +210,17 @@ function groupTable(
   return formatTable(
     [
       { cells: header.map((text) => ({ text, paint: env.style.dim })) },
-      ...rows.map((cells) => ({ cells: cells.map((text) => ({ text })) })),
+      ...rows.map((cells) => ({
+        cells: cells.map((text) => ({
+          text,
+          paint: isEmptyRow(cells) ? env.style.dim : undefined,
+        })),
+      })),
     ],
     {
       align: header.map((_, column) => (column === 0 ? "left" : "right")),
       flex: 0,
-      indent: "",
+      indent: INDENT,
       width: undefined,
     },
   );
@@ -307,14 +335,41 @@ function reviewSizeTable(
   );
 }
 
-// 見出しと値の行を、値の始まりをそろえて並べる。見出しの幅は、全角の字を2として数える。
-// 内訳の行(`part`)は、字下げしてあるので、見出しを薄くしない。
-function alignedRows(rows: readonly Row[], env: RenderEnv): string[] {
-  const width = Math.max(...rows.map((line) => displayWidth(line.label)));
+// 値の桁をそろえるための幅。見出しの列、数の列、単位の列の幅である。
+type ColumnWidths = {
+  readonly label: number;
+  readonly main: number;
+  readonly unit: number;
+};
+
+function labelOf(line: Row): string {
+  return `${line.part ? PART_INDENT : INDENT}${line.label}`;
+}
+
+function columnsOf(rows: readonly Row[]): ColumnWidths {
+  const widest = (pick: (line: Row) => string) =>
+    Math.max(0, ...rows.map((line) => displayWidth(pick(line))));
+  return {
+    label: widest(labelOf),
+    main: widest((line) => line.value.main),
+    unit: widest((line) => line.value.unit),
+  };
+}
+
+// 見出しと値の行を、値の桁をそろえて並べる。見出しは薄くする。
+// 数は右に寄せ、単位(%、分)は数の後ろにそろえるので、桁が縦に並ぶ。割合の補足は、薄くして続ける。
+function valueRows(
+  rows: readonly Row[],
+  widths: ColumnWidths,
+  env: RenderEnv,
+): string[] {
+  const { style } = env;
   return rows.map((line) => {
-    const pad = " ".repeat(width - displayWidth(line.label) + GAP);
-    const label = line.part ? line.label : env.style.dim(line.label);
-    return `${label}${pad}${line.value}`;
+    const { main, unit, detail } = line.value;
+    const indent = line.part ? PART_INDENT : INDENT;
+    const gap = " ".repeat(widths.label - displayWidth(labelOf(line)) + GAP);
+    const lead = " ".repeat(widths.main - displayWidth(main));
+    return `${indent}${style.dim(line.label)}${gap}${lead}${main === NONE ? style.dim(main) : main}${padEnd(unit, widths.unit)}${detail === "" ? "" : style.dim(detail)}`.trimEnd();
   });
 }
 
@@ -323,42 +378,51 @@ function alignedRows(rows: readonly Row[], env: RenderEnv): string[] {
 function prePrReviewRows(prePr: Metrics["prePrReviews"]): Row[] {
   const { outcomeCounts, failureReasonCounts, skipReasonCounts } = prePr;
   return [
-    row(PRE_PR_REVIEW_METRIC_LABELS.reviewed, String(outcomeCounts.reviewed)),
-    row(PRE_PR_REVIEW_METRIC_LABELS.failed, String(outcomeCounts.failed)),
+    row(
+      PRE_PR_REVIEW_METRIC_LABELS.reviewed,
+      countValue(outcomeCounts.reviewed),
+    ),
+    row(PRE_PR_REVIEW_METRIC_LABELS.failed, countValue(outcomeCounts.failed)),
     ...PRE_PR_FAILURE_REASONS.flatMap((reason) =>
       failureReasonCounts[reason] === 0
         ? []
         : [
             part(
               prePrReasonRowLabel("failed", reason),
-              String(failureReasonCounts[reason]),
+              countValue(failureReasonCounts[reason]),
             ),
           ],
     ),
-    row(PRE_PR_REVIEW_METRIC_LABELS.skipped, String(outcomeCounts.skipped)),
+    row(PRE_PR_REVIEW_METRIC_LABELS.skipped, countValue(outcomeCounts.skipped)),
     ...PRE_PR_SKIP_REASONS.flatMap((reason) =>
       skipReasonCounts[reason] === 0
         ? []
         : [
             part(
               prePrReasonRowLabel("skipped", reason),
-              String(skipReasonCounts[reason]),
+              countValue(skipReasonCounts[reason]),
             ),
           ],
     ),
     row(
       PRE_PR_REVIEW_METRIC_LABELS.costUsdPerReview,
-      usdText(prePr.costUsdPerReview),
+      usdValue(prePr.costUsdPerReview),
     ),
-    row(PRE_PR_REVIEW_METRIC_LABELS.findingTotal, String(prePr.findingTotal)),
+    row(
+      PRE_PR_REVIEW_METRIC_LABELS.findingTotal,
+      countValue(prePr.findingTotal),
+    ),
     ...REVIEW_FINDING_LABELS.map((label) =>
-      part(prePrReviewFindingLabel(label), String(prePr.findingCounts[label])),
+      part(
+        prePrReviewFindingLabel(label),
+        countValue(prePr.findingCounts[label]),
+      ),
     ),
     row(
       PRE_PR_REVIEW_METRIC_LABELS.withoutFindings,
-      ratioText(prePr.withoutFindings),
+      ratioValue(prePr.withoutFindings),
     ),
-    row(prePrReviewWithMustLabel(), ratioText(prePr.withMust)),
+    row(prePrReviewWithMustLabel(), ratioValue(prePr.withMust)),
   ];
 }
 
@@ -416,11 +480,10 @@ function modelCallLines(
   calls: Metrics["modelCalls"],
   env: RenderEnv,
 ): string[] {
-  const title = env.style.dim(MODEL_CALL_TEXT.title);
-  if (calls.models.length === 0)
-    return [title, modelCallEmptyText(calls.launches)];
+  if (calls.models.length === 0) {
+    return [`${INDENT}${modelCallEmptyText(calls.launches)}`];
+  }
   return [
-    title,
     ...groupTable(
       [
         MODEL_CALL_TEXT.model,
@@ -451,22 +514,26 @@ function modelCallLines(
       ],
       env,
     ),
-    modelCallCoverageText(calls.launches, calls.launchesWithRecords),
+    `${INDENT}${modelCallCoverageText(calls.launches, calls.launchesWithRecords)}`,
   ];
 }
 
 /**
- * 期間の数字を、見出しと値の2列の表にする。
+ * 期間の数字を、意味のまとまりの節に分けて出す。
  *
- * 見出しの幅は、全角の字を2として数え、値の始まりをそろえる。
- * 出せない数字は「—」にする。
- * 表の下に、次の表を続ける。表の前は空行である。
- * - 元の項目に渡した指摘の結果を、印ごとにした表
- * - PR を、変更の大きさで分けた表と、人の確認が要る変更の印で分けた表と、危険度で分けた表
- * - レビューを、レビューした PR の変更の大きさで分けた表
- * - PR 前のレビューの数字と、PR を結果で分けた表と、PR 前と PR 後のレビューの突き合わせ
- * - モデルごとの呼び出しの表と、記録が届いた起動の数。表に出す行がなければ、表の代わりに1文を出す
- * 区分の表は、割合を「分子 / 分母」と書く。印の種類の行は、PR のない種類を省く。大きさと危険度の行は、PR がなくても残す。
+ * 1行目は期間である。その下に、節を、太字の見出しと、空行で区切って並べる。
+ * 節の名前と分け方は、画面の統計と同じである(`docs/ui/stats.md`)。
+ * - PR: 件数、人の手を入れずにマージした割合、止まった割合、確認待ちの時間、費用
+ * - マージの後: CI の失敗と、後から見つかった不具合
+ * - 流れ: 登録から PR までの時間、直しの回数、やり直した回数、動いていた時間
+ * - レビュー: 回数、費用、指摘、元の項目に渡した指摘と、その結果の表
+ * - 変更: PR を、変更の大きさ、人の確認が要る変更の印、危険度、PR 前のレビューの結果で分けた表と、レビューを、変更の大きさで分けた表
+ * - PR 前のレビュー: 数字と、PR 前と PR 後のレビューの突き合わせ
+ * - モデルごとの呼び出し: モデルごとの表と、記録が届いた起動の数。表に出す行がなければ、表の代わりに1文を出す
+ *
+ * 数は右に寄せ、単位(`%`、`分`)を数の後ろにそろえるので、桁が縦に並ぶ。割合の「（分子 / 分母）」は薄くする。
+ * 出せない数字は「—」にして、薄くする。閉じた理由と、PR 前のレビューの理由は、1件以上ある理由だけを出す。0件の理由は、`--json` が返す。
+ * 区分の表は、割合を「分子 / 分母」と書く。印の種類の行は、PR のない種類を省く。大きさと危険度の行は、PR がなくても残す。数が全部 0 の行は、薄くする。
  * 区分の人の修正依頼の合計(`humanChangeRequestTotal`)は、幅が足りないので表に出さない。`--json` が返す。
  * 確かめのための数(`humanCommitTotal`、`humanChangeRequestTotal`、`findingRevisionTotal`、`humanInputTotal`、`uncountedMergeCount`)は出さない。`--json` が返す。
  *
@@ -483,55 +550,79 @@ export function renderMetrics(
   },
   env: RenderEnv,
 ): string[] {
-  const rows: Row[] = [
-    row("期間", periodText(period)),
-    row(METRIC_LABELS.pullRequestCount, String(metrics.pullRequestCount)),
-    part(METRIC_LABELS.mergedCount, String(metrics.mergedCount)),
-    part(METRIC_LABELS.closedCount, String(metrics.closedCount)),
-    // `unset` は人が選んだ理由ではなく、`CLOSE_REASONS` にないので、並びの後に別の行として足す。
-    ...CLOSE_REASONS.map((reason) =>
-      part(
-        closeReasonRowLabel(CLOSE_REASON_LABELS[reason]),
-        String(metrics.closeReasonCounts[reason]),
+  const { style } = env;
+  const pullRequestRows: Row[] = [
+    row(METRIC_LABELS.pullRequestCount, countValue(metrics.pullRequestCount)),
+    part(METRIC_LABELS.mergedCount, countValue(metrics.mergedCount)),
+    part(METRIC_LABELS.closedCount, countValue(metrics.closedCount)),
+    // 閉じた理由は、1件以上ある理由だけを、閉じた数の下に並べる。`unset` は人が選んだ理由ではなく、`CLOSE_REASONS` にないので、並びの後に足す。
+    ...[
+      ...CLOSE_REASONS.map(
+        (reason) =>
+          [
+            closeReasonRowLabel(CLOSE_REASON_LABELS[reason]),
+            metrics.closeReasonCounts[reason],
+          ] as const,
       ),
-    ),
-    part(
-      closeReasonRowLabel(CLOSE_REASON_UNSET_LABEL),
-      String(metrics.closeReasonCounts.unset),
+      [
+        closeReasonRowLabel(CLOSE_REASON_UNSET_LABEL),
+        metrics.closeReasonCounts.unset,
+      ] as const,
+    ].flatMap(([label, count]) =>
+      count === 0 ? [] : [part(label, countValue(count))],
     ),
     // 主な指標。人がコミットも修正依頼も足さずにマージした割合を、人のコミットだけで数える割合の上に置く。
-    row(METRIC_LABELS.mergedUntouched, ratioText(metrics.mergedUntouched)),
+    row(METRIC_LABELS.mergedUntouched, ratioValue(metrics.mergedUntouched)),
     row(
       METRIC_LABELS.mergedWithoutHumanCommits,
-      ratioText(metrics.mergedWithoutHumanCommits),
+      ratioValue(metrics.mergedWithoutHumanCommits),
     ),
+    row(METRIC_LABELS.stoppedRuns, ratioValue(metrics.stoppedRuns)),
+    row(METRIC_LABELS.medianMsInReview, minutesValue(metrics.medianMsInReview)),
+    row(METRIC_LABELS.costUsdPerMerge, usdValue(metrics.costUsdPerMerge)),
+  ];
+  const afterMergeRows: Row[] = [
     row(
       METRIC_LABELS.postMergeCiFailures,
-      ratioText(metrics.postMergeCiFailures),
+      ratioValue(metrics.postMergeCiFailures),
     ),
-    row(METRIC_LABELS.laterDefects, ratioText(metrics.laterDefects)),
+    row(METRIC_LABELS.laterDefects, ratioValue(metrics.laterDefects)),
+  ];
+  const flowRows: Row[] = [
+    row(
+      METRIC_LABELS.medianMsToPullRequest,
+      minutesValue(metrics.medianMsToPullRequest),
+    ),
     row(
       METRIC_LABELS.averageFixCount,
       metrics.averageFixCount === null
-        ? NONE
-        : metrics.averageFixCount.toFixed(1),
+        ? NONE_VALUE
+        : { main: metrics.averageFixCount.toFixed(1), unit: "", detail: "" },
     ),
-    row(METRIC_LABELS.stoppedRuns, ratioText(metrics.stoppedRuns)),
-    row(METRIC_LABELS.retryCount, String(metrics.retryCount)),
-    row(
-      METRIC_LABELS.medianMsToPullRequest,
-      minutesText(metrics.medianMsToPullRequest),
-    ),
-    row(METRIC_LABELS.medianMsInReview, minutesText(metrics.medianMsInReview)),
-    row(METRIC_LABELS.costUsdPerMerge, usdText(metrics.costUsdPerMerge)),
-    row(METRIC_LABELS.activeMsPerMerge, minutesText(metrics.activeMsPerMerge)),
-    ...reviewRows(metrics.reviews),
+    row(METRIC_LABELS.retryCount, countValue(metrics.retryCount)),
+    row(METRIC_LABELS.activeMsPerMerge, minutesValue(metrics.activeMsPerMerge)),
+  ];
+  const reviewBlock = reviewRows(metrics.reviews);
+  const prePrBlock = prePrReviewRows(metrics.prePrReviews);
+  // 値の桁は、節の中でそろえる。
+  const section = (heading: string, rows: readonly Row[]) => [
+    style.bold(heading),
+    ...valueRows(rows, columnsOf(rows), env),
   ];
   return [
-    ...alignedRows(rows, env),
+    `${style.dim("期間")}  ${periodText(period)}`,
+    "",
+    ...section("PR", pullRequestRows),
+    "",
+    ...section("マージの後", afterMergeRows),
+    "",
+    ...section("流れ", flowRows),
+    "",
+    ...section("レビュー", reviewBlock),
     "",
     ...findingOutcomeTable(metrics.reviews.findingOutcomes, env),
     "",
+    style.bold("変更"),
     ...pullRequestSizeTable(metrics.byChange.pullRequests.bySize, env),
     "",
     ...pullRequestFlagTable(metrics.byChange.pullRequests, env),
@@ -540,13 +631,13 @@ export function renderMetrics(
     "",
     ...reviewSizeTable(metrics.byChange.reviews.bySize, env),
     "",
-    env.style.dim(PRE_PR_REVIEW_LABEL),
-    ...alignedRows(prePrReviewRows(metrics.prePrReviews), env),
-    "",
     ...prePrResultTable(metrics.prePrReviews.byResult, env),
+    "",
+    ...section(PRE_PR_REVIEW_LABEL, prePrBlock),
     "",
     ...prePrAgreementTable(metrics.prePrReviews.agreement, env),
     "",
+    style.bold(MODEL_CALL_TEXT.title),
     ...modelCallLines(metrics.modelCalls, env),
   ];
 }
