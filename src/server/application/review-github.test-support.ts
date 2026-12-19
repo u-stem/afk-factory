@@ -58,7 +58,7 @@ export type FakeReviewGithubOptions = {
   readonly labeledAt: Date;
   /** 書いた時刻。レビューの行のコメントの時刻になる。 */
   readonly now: () => Date;
-  /** レビューの行のコメントを付けられる行。 */
+  /** レビューの行のコメントを付けられる行。PR の今の差分と、レビューした版の差分の、どちらも同じである。 */
   readonly diff: ReadonlyMap<string, ReadonlySet<number>>;
 };
 
@@ -91,6 +91,8 @@ export function createFakeReviewGithub(options: FakeReviewGithubOptions) {
       value: { reviews: [], complete: true },
     }),
     readDiff: async () => ({ ok: true, value: options.diff }),
+    // レビューした版の差分も、同じ行を持つ。
+    readDiffAt: async () => ({ ok: true, value: options.diff }),
     createReview: async (input) => {
       created.push({ body: input.body, comments: input.comments });
       const reviewId = 70 + created.length;

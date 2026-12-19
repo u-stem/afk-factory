@@ -97,6 +97,12 @@ const filesSchema = z.array(
   z.object({ filename: z.string(), patch: z.string().optional() }),
 );
 
+// 2つのコミットの比較(`compare`)の答え。ファイルは、同じ形で、`files` に入る。
+const compareSchema = z.object({ files: filesSchema });
+
+// ブランチの名前に入れてはいけない並び。`..` は、git が名前に許さない。末尾の `.` も許さず、`...` と区別できなくなる。
+const BRANCH_DOTS = /\.\.|\.$/;
+
 const createdSchema = z.object({
   id: z.number().int(),
   node_id: z.string().regex(NODE_ID),
@@ -134,6 +140,22 @@ const PENDING_REVIEW_TEXT = /one pending review/i;
 const UNRESOLVABLE_TEXT = /could not be resolved|part of the diff/i;
 // コミットを断られた。行の文より先に見る。コミットの文に、行の文が含まれることがあるため。
 const COMMIT_TEXT = /commit_id|commit sha|not part of the pull request/i;
+
+// ブランチの名前を、REST のパスに入れる形にする。`/` は、そのまま残す。
+// `#` や `%` や `?` や `{` は、パスの意味や、gh の置き換え(`{owner}` など)を変えるので、符号にする。
+function branchPath(name: string): string {
+  return name.split("/").map(encodeURIComponent).join("/");
+}
+
+// 差分のファイルの一覧を、ファイルのパスから、新しい側の行の番号への写しに足す。
+function addFiles(
+  files: z.infer<typeof filesSchema>,
+  into: Map<string, ReadonlySet<number>>,
+): void {
+  for (const file of files) {
+    into.set(file.filename, patchLines(file.patch ?? ""));
+  }
+}
 
 function writeFailure(outcome: WriteFailure): WriteResult<never> {
   return { ok: false, outcome };
@@ -202,7 +224,7 @@ type GhReviewsOptions = {
  *
  * 認証は `gh` に任せる。環境変数は、読む側と同じ作り方で渡す(`ghQueryEnv`)。
  * 書くリクエストの全体は、標準入力に JSON で渡す(`--input -`)。本文は引数に載らないので、`@` や `-` で始まる本文も、ファイルや引数として読まれない。
- * 読む問い合わせの変数は、`-f` で渡す。問い合わせの文に、ID を埋め込まない。REST のパスに入れるのは、形を確かめた `owner/name` と整数と、16進数のコミットだけである。
+ * 読む問い合わせの変数は、`-f` で渡す。問い合わせの文に、ID を埋め込まない。REST のパスに入れるのは、形を確かめた `owner/name` と整数と、16進数のコミットと、符号にしたブランチの名前(`branchPath`)だけである。
  * 作業フォルダは、git の文脈のない一時フォルダにする。サーバーを起動したフォルダのリポジトリを、gh に読ませないため。
  * 標準出力の大きさに上限があり、超えたら読めない答え、書いた結果なら結果が分からないものとして扱う。
  * ログには、固定の文だけを書く。本文は書かない。
@@ -374,11 +396,35 @@ export function createGhReviews(options: GhReviewsOptions): GithubReviews {
         );
         if (!answer.ok) return answer;
         if (answer.value === null) return { ok: true, value: null };
-        for (const file of answer.value) {
-          diff.set(file.filename, patchLines(file.patch ?? ""));
-        }
+        addFiles(answer.value, diff);
         if (answer.value.length < PAGE_SIZE) break;
       }
+      return { ok: true, value: diff satisfies ReviewDiff };
+    },
+
+    async readDiffAt(repository, baseRefName, sha) {
+      if (
+        !isFullName(repository) ||
+        baseRefName === "" ||
+        BRANCH_DOTS.test(baseRefName) ||
+        !SHA.test(sha)
+      ) {
+        return { ok: false, failure: "gh_unexpected" };
+      }
+      // 比較の答えは、ファイルを1ページ目にだけ返す(最大300件)。2ページ目からは、コミットの一覧だけが続く。
+      // コミットの一覧は読まないので、1件だけ頼んで、答えを小さくする。測ると、ファイルの数は、頼んだ件数に左右されない。
+      const answer = await readRest(
+        `repos/${repository}/compare/${branchPath(baseRefName)}...${sha}`,
+        ["per_page=1", "page=1"],
+        (body) => {
+          const compared = compareSchema.safeParse(body);
+          return compared.success ? compared.data : undefined;
+        },
+      );
+      if (!answer.ok) return answer;
+      if (answer.value === null) return { ok: true, value: null };
+      const diff = new Map<string, ReadonlySet<number>>();
+      addFiles(answer.value.files, diff);
       return { ok: true, value: diff satisfies ReviewDiff };
     },
 

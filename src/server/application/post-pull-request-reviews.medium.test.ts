@@ -261,6 +261,10 @@ type World = {
   snapshot: () => GithubAnswer<PullRequestSnapshot | null>;
   snapshotReads: number;
   diff: () => GithubAnswer<ReviewDiff | null>;
+  /** レビューした版の差分。先頭が動いたときに読む。 */
+  diffAt: () => GithubAnswer<ReviewDiff | null>;
+  /** `readDiffAt` に渡された、取り込み先の名前と、コミット。 */
+  diffAtGiven: { readonly base: string; readonly sha: string }[];
   viewerReviews: () => GithubAnswer<ViewerReviews | null>;
   viewerLogin: () => GithubAnswer<string>;
   /** `readViewerLogin` を呼んだ数。 */
@@ -325,6 +329,11 @@ function setUp(local: LocalNames = LOCAL) {
       ok: true,
       value: new Map([["src/cache.ts", new Set([11, 12, 13])]]),
     }),
+    diffAt: () => ({
+      ok: true,
+      value: new Map([["src/cache.ts", new Set([11, 12, 13])]]),
+    }),
+    diffAtGiven: [],
     viewerReviews: () => ({
       ok: true,
       value: { reviews: [], complete: true },
@@ -358,6 +367,10 @@ function setUp(local: LocalNames = LOCAL) {
       return world.viewerReviews();
     },
     readDiff: async () => world.diff(),
+    readDiffAt: async (_repository, base, sha) => {
+      world.diffAtGiven.push({ base, sha });
+      return world.diffAt();
+    },
     createReview: async (input) => {
       world.created.push(input);
       if (world.throwOnCreate) throw new Error("boom with a body");
@@ -1720,7 +1733,7 @@ describe("a pull request that moved after the review", () => {
     expect(headMoved()).toBe(false);
   });
 
-  test("says so in the body, still points at the reviewed commit, and writes the findings as text", async () => {
+  test("writes a finding on a line of the reviewed version as a line comment on the reviewed commit", async () => {
     addReview("1", { report: report({ findings: [FINDING] }) });
     const { world, run } = setUp();
     world.snapshot = () => ({ ok: true, value: snapshot({ headSha: MOVED }) });
@@ -1729,12 +1742,36 @@ describe("a pull request that moved after the review", () => {
 
     expect(world.created[0]).toMatchObject({
       commitId: HEAD,
-      comments: [],
-      body: expect.stringContaining("レビューした後に PR の先頭が動きました。"),
+      comments: [{ path: "src/cache.ts", line: 12 }],
     });
   });
 
-  test("does not read the diff of a pull request that moved", async () => {
+  test("says in the body that the head moved, and that the finding is on a line", async () => {
+    addReview("1", { report: report({ findings: [FINDING] }) });
+    const { world, run } = setUp();
+    world.snapshot = () => ({ ok: true, value: snapshot({ headSha: MOVED }) });
+
+    await run();
+
+    expect(world.created[0]?.body).toContain(
+      "レビューした後に PR の先頭が動きました。",
+    );
+  });
+
+  test("reads the diff of the reviewed commit against the base of the pull request", async () => {
+    addReview("1", { report: report({ findings: [FINDING] }) });
+    const { world, run } = setUp();
+    world.snapshot = () => ({
+      ok: true,
+      value: snapshot({ headSha: MOVED, baseRefName: "release/1" }),
+    });
+
+    await run();
+
+    expect(world.diffAtGiven).toEqual([{ base: "release/1", sha: HEAD }]);
+  });
+
+  test("does not read the current diff of a pull request that moved", async () => {
     addReview("1", { report: report({ findings: [FINDING] }) });
     const { world, run } = setUp();
     let diffReads = 0;
@@ -1747,6 +1784,229 @@ describe("a pull request that moved after the review", () => {
     await run();
 
     expect(diffReads).toBe(0);
+  });
+
+  test("does not read the diff of the reviewed commit when the pull request did not move", async () => {
+    addReview("1", { report: report({ findings: [FINDING] }) });
+    const { world, run } = setUp();
+
+    await run();
+
+    expect(world.diffAtGiven).toEqual([]);
+  });
+
+  test("does not read the diff of the reviewed commit when there is no finding", async () => {
+    addReview();
+    const { world, run } = setUp();
+    world.snapshot = () => ({ ok: true, value: snapshot({ headSha: MOVED }) });
+
+    await run();
+
+    expect(world.diffAtGiven).toEqual([]);
+  });
+
+  test("writes a finding on a line that the reviewed version does not have as text", async () => {
+    addReview("1", { report: report({ findings: [FINDING] }) });
+    const { world, run } = setUp();
+    world.snapshot = () => ({ ok: true, value: snapshot({ headSha: MOVED }) });
+    world.diffAt = () => ({
+      ok: true,
+      value: new Map([["src/cache.ts", new Set([1, 2])]]),
+    });
+
+    await run();
+
+    expect(world.created[0]).toMatchObject({
+      commitId: HEAD,
+      comments: [],
+      body: expect.stringContaining("src/cache.ts:12"),
+    });
+  });
+
+  test("writes the findings as text when the pull request has no base branch name", async () => {
+    addReview("1", { report: report({ findings: [FINDING] }) });
+    const { world, run } = setUp();
+    world.snapshot = () => ({
+      ok: true,
+      value: snapshot({ headSha: MOVED, baseRefName: null }),
+    });
+
+    await run();
+
+    expect([
+      world.diffAtGiven,
+      world.created[0]?.comments,
+      world.created[0]?.body.includes("src/cache.ts:12"),
+    ]).toEqual([[], [], true]);
+  });
+
+  test("writes the findings as text, and does not wait, when GitHub refuses to compare the reviewed commit", async () => {
+    addReview("1", { report: report({ findings: [FINDING] }) });
+    const { world, run, logs } = setUp();
+    world.snapshot = () => ({ ok: true, value: snapshot({ headSha: MOVED }) });
+    world.diffAt = () => ({ ok: true, value: null });
+
+    await run();
+
+    expect([
+      world.created[0]?.comments,
+      world.created[0]?.body.includes("src/cache.ts:12"),
+      state(),
+      logs,
+    ]).toEqual([
+      [],
+      true,
+      "posted",
+      [
+        "Writing every finding of the review of acme/blog#1 in the body: GitHub refused to compare the reviewed commit",
+        "Posted the review of acme/blog#1 (sent)",
+      ],
+    ]);
+  });
+
+  test.each(["gh_timeout", "gh_network", "gh_unexpected"] as const)(
+    "writes the findings as text, in the first round, when the diff of the reviewed commit cannot be read (%s)",
+    async (failure) => {
+      addReview("1", { report: report({ findings: [FINDING] }) });
+      const { world, run, logs } = setUp();
+      world.snapshot = () => ({
+        ok: true,
+        value: snapshot({ headSha: MOVED }),
+      });
+      world.diffAt = () => ({ ok: false, failure });
+
+      await run();
+
+      expect([
+        world.created[0]?.commitId,
+        world.created[0]?.comments,
+        world.created[0]?.body.includes("src/cache.ts:12"),
+        state(),
+        logs[0],
+      ]).toEqual([
+        HEAD,
+        [],
+        true,
+        "posted",
+        `Writing every finding of the review of acme/blog#1 in the body: could not read the diff of the reviewed commit (${failure})`,
+      ]);
+    },
+  );
+
+  test("writes the findings as text in the first round even when every read of the diff keeps failing", async () => {
+    addReview("1", { report: report({ findings: [FINDING] }) });
+    const { world, run } = setUp();
+    world.snapshot = () => ({ ok: true, value: snapshot({ headSha: MOVED }) });
+    world.diffAt = () => ({ ok: false, failure: "gh_unexpected" });
+
+    await run();
+    await run();
+
+    expect([world.diffAtGiven.length, world.created.length]).toEqual([1, 1]);
+  });
+
+  test.each(["gh_missing", "gh_unauthenticated", "gh_token_rejected"] as const)(
+    "tries later when gh cannot be used to read the diff of the reviewed commit (%s)",
+    async (failure) => {
+      addReview("1", { report: report({ findings: [FINDING] }) });
+      const { world, run, logs } = setUp();
+      world.snapshot = () => ({
+        ok: true,
+        value: snapshot({ headSha: MOVED }),
+      });
+      world.diffAt = () => ({ ok: false, failure });
+
+      await run();
+
+      expect([world.created, post(), logs]).toEqual([
+        [],
+        null,
+        [
+          `Skipped the review of acme/blog#1 for now: could not read the diff of the reviewed commit (${failure})`,
+        ],
+      ]);
+    },
+  );
+
+  test("writes nothing when the network is down and the diff of the reviewed commit was not read", async () => {
+    addReview("1", { report: report({ findings: [FINDING] }) });
+    const { world, run } = setUp();
+    let reads = 0;
+    world.snapshot = () => {
+      reads += 1;
+      return reads === 1
+        ? { ok: true, value: snapshot({ headSha: MOVED }) }
+        : { ok: false, failure: "gh_network" };
+    };
+    world.diffAt = () => ({ ok: false, failure: "gh_network" });
+
+    await run();
+
+    expect([world.created, post()]).toEqual([[], null]);
+  });
+
+  test("stops the round when the limit of requests is hit while it reads the diff of the reviewed commit", async () => {
+    addReview("1", { report: report({ findings: [FINDING] }) });
+    addReview("2", { report: report({ findings: [FINDING] }) });
+    const { world, run } = setUp();
+    world.snapshot = () => ({ ok: true, value: snapshot({ headSha: MOVED }) });
+    world.diffAt = () => ({ ok: false, failure: "gh_rate_limited" });
+
+    await run();
+
+    expect(world.diffAtGiven).toHaveLength(1);
+  });
+
+  test("writes the findings again as text, without the commit, when GitHub refuses the old commit with line comments", async () => {
+    addReview("1", { report: report({ findings: [FINDING] }) });
+    const { world, run } = setUp();
+    world.snapshot = () => ({ ok: true, value: snapshot({ headSha: MOVED }) });
+    world.creates.push(() => ({ ok: false, outcome: "commit_rejected" }));
+
+    await run();
+
+    expect(
+      world.created.map((input) => [
+        input.commitId,
+        input.comments.length,
+        input.body.includes("src/cache.ts:12"),
+      ]),
+    ).toEqual([
+      [HEAD, 1, false],
+      [null, 0, true],
+    ]);
+  });
+
+  test("writes the findings again as text on the reviewed commit when GitHub cannot resolve a line", async () => {
+    addReview("1", { report: report({ findings: [FINDING] }) });
+    const { world, run } = setUp();
+    world.snapshot = () => ({ ok: true, value: snapshot({ headSha: MOVED }) });
+    world.creates.push(() => ({ ok: false, outcome: "unresolvable" }));
+
+    await run();
+
+    expect([
+      world.created.map((input) => [input.commitId, input.comments.length]),
+      post()?.reason,
+    ]).toEqual([
+      [
+        [HEAD, 1],
+        [HEAD, 0],
+      ],
+      "body_only",
+    ]);
+  });
+
+  test("records the line comments that it wrote after the head had moved", async () => {
+    addReview("1", { report: report({ findings: [FINDING] }) });
+    const { world, run } = setUp();
+    world.snapshot = () => ({ ok: true, value: snapshot({ headSha: MOVED }) });
+
+    await run();
+
+    expect(inlineFindingsOf()).toBe(
+      '[{"index":0,"path":"src/cache.ts","line":12}]',
+    );
   });
 
   test("writes again without the commit when GitHub refuses the old commit", async () => {
@@ -4204,6 +4464,22 @@ describe("a post that a human asked for", () => {
     await run();
 
     expect(diffs).toBe(0);
+  });
+
+  test("does not read the diff of the reviewed commit of a review whose pull request moved", async () => {
+    addReview("1", {
+      requestedAt: ASKED,
+      report: report({ findings: [FINDING] }),
+    });
+    const { world, run } = postingOff(setUp());
+    world.snapshot = () => ({
+      ok: true,
+      value: snapshot({ headSha: MOVED }),
+    });
+
+    await run();
+
+    expect(world.diffAtGiven).toEqual([]);
   });
 
   test("skips a review whose pull request was closed", async () => {

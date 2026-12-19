@@ -507,6 +507,132 @@ describe("readDiff", () => {
   });
 });
 
+describe("readDiffAt", () => {
+  const file = (filename: string, patch?: string) => ({ filename, patch });
+  const compare = (...files: readonly unknown[]) =>
+    JSON.stringify({ status: "ahead", files });
+
+  test("reads the lines of the new side of each file of the compared version", async () => {
+    const command = fakeGh({
+      stdout: compare(
+        file("src/a.ts", "@@ -1,2 +1,3 @@\n a\n+b\n c"),
+        file("logo.png"),
+      ),
+    });
+
+    const answer = await reviews(command).readDiffAt("acme/blog", "main", SHA);
+
+    expect(answer).toEqual({
+      ok: true,
+      value: new Map([
+        ["src/a.ts", new Set([1, 2, 3])],
+        ["logo.png", new Set()],
+      ]),
+    });
+  });
+
+  test("compares the base branch with the commit, and asks for the first page only", async () => {
+    const command = fakeGh({ stdout: compare() });
+
+    await reviews(command).readDiffAt("acme/blog", "main", SHA);
+
+    expect(args()).toEqual([
+      "api",
+      "--method",
+      "GET",
+      `repos/acme/blog/compare/main...${SHA}`,
+      "-f",
+      "per_page=1",
+      "-f",
+      "page=1",
+    ]);
+  });
+
+  test("keeps the slashes of a branch name and encodes the characters that change the meaning of a path", async () => {
+    const command = fakeGh({ stdout: compare() });
+
+    await reviews(command).readDiffAt("acme/blog", "release/a#b%c?d{e}", SHA);
+
+    expect(args()[3]).toBe(
+      `repos/acme/blog/compare/release/a%23b%25c%3Fd%7Be%7D...${SHA}`,
+    );
+  });
+
+  test("reads one page even when it is full", async () => {
+    const command = fakeGh({
+      stdout: compare(
+        ...Array.from({ length: 100 }, (_, i) => file(`f${i}.ts`)),
+      ),
+    });
+
+    await reviews(command).readDiffAt("acme/blog", "main", SHA);
+
+    expect(calls()).toBe(1);
+  });
+
+  test("answers null when GitHub cannot compare the commit", async () => {
+    const command = fakeGh({
+      stderr: "gh: No commit found for SHA: aaaa (HTTP 404)",
+      exitCode: 1,
+    });
+
+    expect(await reviews(command).readDiffAt("acme/blog", "main", SHA)).toEqual(
+      { ok: true, value: null },
+    );
+  });
+
+  test("fails with the kind of failure when the limit is hit", async () => {
+    const command = fakeGh({
+      stderr: "gh: API rate limit exceeded (HTTP 403)",
+      exitCode: 1,
+    });
+
+    expect(await reviews(command).readDiffAt("acme/blog", "main", SHA)).toEqual(
+      { ok: false, failure: "gh_rate_limited" },
+    );
+  });
+
+  test.each([
+    ["a body without the files", '{"status":"ahead"}'],
+    ["a list instead of a comparison", "[]"],
+  ])("fails with gh_unexpected for %s", async (_case, stdout) => {
+    const command = fakeGh({ stdout });
+
+    expect(await reviews(command).readDiffAt("acme/blog", "main", SHA)).toEqual(
+      { ok: false, failure: "gh_unexpected" },
+    );
+  });
+
+  test("fails with gh_unexpected when the output is too large", async () => {
+    const command = fakeGh({ stdout: "x".repeat(2000) });
+
+    const answer = await reviews(command, { maxStdoutBytes: 100 }).readDiffAt(
+      "acme/blog",
+      "main",
+      SHA,
+    );
+
+    expect(answer).toEqual({ ok: false, failure: "gh_unexpected" });
+  });
+
+  test.each([
+    ["a name of a wrong shape", "acme", "main", SHA],
+    ["an empty branch name", "acme/blog", "", SHA],
+    ["a branch name with two dots", "acme/blog", "a..b", SHA],
+    ["a branch name that ends with a dot", "acme/blog", "a.", SHA],
+    ["a commit that is not a hash", "acme/blog", "main", "main"],
+  ])("does not run gh for %s", async (_case, repository, base, sha) => {
+    const command = fakeGh();
+
+    const answer = await reviews(command).readDiffAt(repository, base, sha);
+
+    expect([answer, calls()]).toEqual([
+      { ok: false, failure: "gh_unexpected" },
+      0,
+    ]);
+  });
+});
+
 const CREATED = JSON.stringify({
   id: 77,
   node_id: "PRR_77",
