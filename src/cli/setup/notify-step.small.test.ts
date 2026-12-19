@@ -265,6 +265,39 @@ describe("an app that is there and marked", () => {
   });
 });
 
+describe("a marker whose app is gone", () => {
+  // 印だけが残っていて、アプリのフォルダがない。
+  const STALE = { host: { texts: { [PATHS.marker]: markerOf("old") } } };
+
+  test("is removed when the sample was not seen", async () => {
+    const fake = await run({ ...STALE, answers: ["", "", "n"] });
+
+    expect(await fake.host.files.readText(PATHS.marker)).toBeUndefined();
+  });
+
+  test("is removed before the app is built", async () => {
+    const fake = await run({ ...STALE, answers: ["", "", "n"] });
+
+    expect(fake.fake.memory.log.indexOf(`remove ${PATHS.marker}`)).toBeLessThan(
+      fake.fake.memory.log.findIndex((entry) => entry.startsWith("mkdir")),
+    );
+  });
+
+  test("is left alone when the question is answered with no", async () => {
+    const fake = await run({ ...STALE, answers: ["n"] });
+
+    expect(await fake.host.files.readText(PATHS.marker)).toBe(markerOf("old"));
+  });
+
+  test("is replaced when the sample was seen", async () => {
+    const fake = await run({ ...STALE, answers: ["", "", "y"] });
+
+    expect(await fake.host.files.readText(PATHS.marker)).not.toBe(
+      markerOf("old"),
+    );
+  });
+});
+
 describe("an app that is not marked", () => {
   test("asks again from the start", async () => {
     const { trace } = await run({

@@ -245,6 +245,42 @@ describe.skipIf(!IS_DARWIN)("buildNotifier with the tools of macOS", () => {
     }, 60_000);
   });
 
+  test("puts the old app back when the new one cannot be put at its place", async () => {
+    const { host, home } = await setup();
+    await buildNotifier(host);
+    const { app, folder } = notifierPaths(home);
+    await writeFile(join(app, "Contents", "stale"), "x");
+    const refusing: ServiceHost = {
+      ...host,
+      files: {
+        ...host.files,
+        rename: async (from, to) => {
+          if (to === app && from.endsWith("/AFK Factory.app")) {
+            throw new Error("denied");
+          }
+          await host.files.rename(from, to);
+        },
+      },
+    };
+    await buildNotifier(refusing).catch(() => undefined);
+
+    expect([
+      await readFile(join(app, "Contents", "stale"), "utf8"),
+      await readdir(folder),
+    ]).toEqual(["x", ["AFK Factory.app"]]);
+  }, 60_000);
+
+  test("clears the folder that a stopped build left behind", async () => {
+    const { host, home } = await setup();
+    const { folder } = notifierPaths(home);
+    await mkdir(join(folder, ".build-1", "AFK Factory.app"), {
+      recursive: true,
+    });
+    await buildNotifier(host);
+
+    expect(await readdir(folder)).toEqual(["AFK Factory.app"]);
+  }, 60_000);
+
   test("opens the app with the arguments through the given open", async () => {
     const { host, home, opened } = await setup();
     await buildNotifier(host);
@@ -291,5 +327,17 @@ describe("the marker and the removal on real files", () => {
     expect(await readdir(join(home, "Library", "Application Support"))).toEqual(
       [],
     );
+  });
+
+  test("removes the folders of stopped builds and keeps the other files", async () => {
+    const { host, home } = await setup();
+    const { folder } = notifierPaths(home);
+    await mkdir(join(folder, ".build-1", "AFK Factory.app"), {
+      recursive: true,
+    });
+    await writeFile(join(folder, "other"), "x");
+    await removeNotifier(host);
+
+    expect(await readdir(folder)).toEqual(["other"]);
   });
 });

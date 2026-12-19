@@ -20,6 +20,9 @@ const TOOL_PATH = "/usr/bin:/bin";
 // 道具を待つ上限(ミリ秒)。組み立ての1つの道具の長さである。
 const BUILD_TOOL_TIMEOUT_MS = 60_000;
 
+// 組み立ての途中のものを置く、フォルダの名前の頭。終わりには消すが、途中で止まると残る。
+const WORK_PREFIX = ".build-";
+
 const BUNDLE_ID = "afk-factory.notifier";
 const APP_FILE = "AFK Factory.app";
 
@@ -136,6 +139,13 @@ async function run(
   return result.stdout;
 }
 
+// 途中で止まった組み立てが残した、作業のフォルダ。ほかのものは、数えない。
+async function leftovers(host: ServiceHost, folder: string): Promise<string[]> {
+  return ((await host.files.listDirectory(folder)) ?? [])
+    .filter((name) => name.startsWith(WORK_PREFIX))
+    .map((name) => join(folder, name));
+}
+
 // アイコンの元の画像。チェックアウトにある。
 async function readIcon(host: ServiceHost): Promise<Uint8Array> {
   const path = join(host.root, "src", "client", "pwa", "icon-512.png");
@@ -181,7 +191,9 @@ function keysOf(json: string): string[] {
  * 通知のアプリを、組み立てて、置き換える。印は書かない。
  *
  * 同じフォルダの一時のフォルダで、全部組み立ててから、置き換える。
+ * 置き換えは、前のアプリを一時のフォルダへ移し、新しいアプリを置く。置けなければ、前のアプリを戻す。
  * 失敗したら、一時のフォルダを消して、前のアプリを残す。
+ * 始める前に、前の組み立てが途中で止まって残した、作業のフォルダ(`.build-` で始まるもの)を、すべて消す。
  * 組み立ては、`osacompile` でアプリを作り、Info.plist を直し、アイコンを置き、署名する。
  * 署名は、アドホックである。同じ bundle id なら、組み立て直して署名し直しても、通知の許可は残る。
  *
@@ -193,15 +205,17 @@ export async function buildNotifier(host: ServiceHost): Promise<string> {
   const { files } = host;
   const icon = await readIcon(host);
   const { folder, app } = notifierPaths(host.home);
-  const work = join(folder, `.build-${host.pid}`);
+  const work = join(folder, `${WORK_PREFIX}${host.pid}`);
+  const previous = join(work, "previous.app");
   const built = join(work, APP_FILE);
   const iconset = join(work, "icon.iconset");
   const source = join(work, "notifier.applescript");
   const plist = join(built, "Contents", "Info.plist");
   const resources = join(built, "Contents", "Resources");
   await files.makeDir(folder, 0o700);
-  // 前の組み立てが、途中で止まって残したものがあれば、消す。
-  await files.removeTree(work);
+  for (const left of await leftovers(host, folder)) {
+    await files.removeTree(left);
+  }
   try {
     await files.makeDir(iconset, 0o700);
     await files.writeText(source, SCRIPT, 0o600);
@@ -240,8 +254,15 @@ export async function buildNotifier(host: ServiceHost): Promise<string> {
       [CODESIGN, "--verify", "--strict", built],
       BUILD_TOOL_TIMEOUT_MS,
     );
-    await files.removeTree(app);
-    await files.rename(built, app);
+    // 前のアプリは、新しいアプリを置けるまで、消さない。
+    const replaced = await files.isDirectory(app);
+    if (replaced) await files.rename(app, previous);
+    try {
+      await files.rename(built, app);
+    } catch (error) {
+      if (replaced) await files.rename(previous, app);
+      throw error;
+    }
   } finally {
     await files.removeTree(work);
   }
@@ -263,6 +284,17 @@ export async function writeMarker(
     `${JSON.stringify({ format: MARKER_FORMAT, build })}\n`,
     0o600,
   );
+}
+
+/**
+ * 印を消す。印がなければ、何もしない。
+ *
+ * アプリを作り直す前に消す。見えたと答えるまで、前の印が、新しいアプリを使ってよいと言わないため。
+ *
+ * @param host 環境。
+ */
+export async function removeMarker(host: ServiceHost): Promise<void> {
+  await host.files.remove(notifierPaths(host.home).marker);
 }
 
 /**
@@ -315,7 +347,8 @@ export async function launchNotifier(
 /**
  * アプリと印を消す。印を先に消すので、アプリが残っても、使われない。
  *
- * 後に残ったフォルダが空なら、それも消す。
+ * 途中で止まった組み立てが残した、作業のフォルダ(`.build-` で始まるもの)も消す。
+ * 後に残ったフォルダが空なら、それも消す。ほかのものは、触らない。
  *
  * @param host 環境。
  * @returns 何かを消したか。何もなければ false。
@@ -326,9 +359,11 @@ export async function removeNotifier(host: ServiceHost): Promise<boolean> {
   const { folder, app, marker } = notifierPaths(host.home);
   const hasMarker = (await files.entryKind(marker)) !== undefined;
   const hasApp = (await files.entryKind(app)) !== undefined;
-  if (!hasMarker && !hasApp) return false;
+  const left = await leftovers(host, folder);
+  if (!hasMarker && !hasApp && left.length === 0) return false;
   await files.remove(marker);
   await files.removeTree(app);
+  for (const path of left) await files.removeTree(path);
   if ((await files.listDirectory(folder))?.length === 0) {
     await files.removeTree(folder);
   }

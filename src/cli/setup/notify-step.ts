@@ -5,6 +5,7 @@ import {
   launchNotifier,
   NOTICE_TITLE,
   readNotifier,
+  removeMarker,
   writeMarker,
 } from "@/cli/service/notifier-app";
 import type { ServiceDeps } from "@/cli/service/service";
@@ -87,6 +88,8 @@ async function setUp(
   }
   let build: string;
   try {
+    // 前の印が、見えたと答えるまで、新しいアプリを使ってよいと言わないように、先に消す。
+    await removeMarker(host);
     report.line("  通知のアプリを作っています…");
     build = await buildNotifier(host);
     await launchNotifier(host, ["--request-permission"], LAUNCH_TIMEOUT_MS);

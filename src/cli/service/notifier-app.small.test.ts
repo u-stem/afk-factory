@@ -7,6 +7,7 @@ import {
   launchNotifier,
   notifierPaths,
   readNotifier,
+  removeMarker,
   removeNotifier,
   toolEnv,
   writeMarker,
@@ -292,6 +293,33 @@ describe("buildNotifier", () => {
     expect(await fake.host.files.readText(PATHS.marker)).toBeUndefined();
   });
 
+  test("clears the folder of a build of another process that was stopped", async () => {
+    const fake = fakeHost({
+      directories: [`${PATHS.folder}/.build-777`],
+      texts: { [`${PATHS.folder}/.build-777/left-over`]: "x" },
+    });
+
+    await buildNotifier(fake.host);
+
+    expect(
+      await fake.host.files.readText(`${PATHS.folder}/.build-777/left-over`),
+    ).toBeUndefined();
+  });
+
+  test("touches nothing else in the folder", async () => {
+    const fake = fakeHost({
+      directories: [PATHS.folder],
+      texts: { [`${PATHS.folder}/other`]: "x", [PATHS.marker]: "m" },
+    });
+
+    await buildNotifier(fake.host);
+
+    expect([
+      await fake.host.files.readText(`${PATHS.folder}/other`),
+      await fake.host.files.readText(PATHS.marker),
+    ]).toEqual(["x", "m"]);
+  });
+
   test("clears the folder that an earlier build left behind", async () => {
     const fake = fakeHost({
       directories: [WORK],
@@ -389,6 +417,69 @@ describe("buildNotifier", () => {
     const host = throwing(fake.host, "rename");
 
     expect((await rejection(buildNotifier(host))).message).toBe("denied");
+  });
+
+  describe("when the new app cannot be put at its place", () => {
+    // 新しいアプリを置く移動だけが、失敗する環境。前のアプリがある。
+    async function refusing() {
+      const fake = fakeHost({
+        directories: [PATHS.app],
+        texts: { [`${PATHS.app}/Contents/old`]: "old" },
+      });
+      const host: ServiceHost = {
+        ...fake.host,
+        files: {
+          ...fake.host.files,
+          rename: async (from, to) => {
+            if (from === BUILT) throw new Error("denied");
+            await fake.host.files.rename(from, to);
+          },
+        },
+      };
+      const error = await rejection(buildNotifier(host));
+      return { fake, error };
+    }
+
+    test("fails with the reason", async () => {
+      const { error } = await refusing();
+
+      expect(error.message).toBe("denied");
+    });
+
+    test("puts the old app back", async () => {
+      const { fake } = await refusing();
+
+      expect(await fake.host.files.readText(`${PATHS.app}/Contents/old`)).toBe(
+        "old",
+      );
+    });
+
+    test("leaves no folder of the work", async () => {
+      const { fake } = await refusing();
+
+      expect(await fake.host.files.isDirectory(WORK)).toBe(false);
+    });
+  });
+
+  test("keeps the old app until the new one is built", async () => {
+    const fake = fakeHost({
+      directories: [PATHS.app],
+      texts: { [`${PATHS.app}/Contents/old`]: "old" },
+    });
+    let during: string | undefined;
+    const host: ServiceHost = {
+      ...fake.host,
+      runTool: async (command, options) => {
+        if (command[0] === "/usr/bin/codesign") {
+          during = await fake.host.files.readText(`${PATHS.app}/Contents/old`);
+        }
+        return await fake.host.runTool(command, options);
+      },
+    };
+
+    await buildNotifier(host);
+
+    expect(during).toBe("old");
   });
 });
 
@@ -502,7 +593,74 @@ describe("launchNotifier", () => {
   });
 });
 
+describe("removeMarker", () => {
+  test("removes the marker", async () => {
+    const { host } = installed();
+    await removeMarker(host);
+
+    expect(await host.files.readText(PATHS.marker)).toBeUndefined();
+  });
+
+  test("keeps the app", async () => {
+    const { host } = installed();
+    await removeMarker(host);
+
+    expect(await host.files.isDirectory(PATHS.app)).toBe(true);
+  });
+
+  test("does not mind a marker that is not there", async () => {
+    const { host } = fakeHost();
+
+    expect(await removeMarker(host)).toBeUndefined();
+  });
+});
+
 describe("removeNotifier", () => {
+  test("removes the folders that stopped builds left behind", async () => {
+    const fake = installed({
+      directories: [PATHS.folder, PATHS.app, `${PATHS.folder}/.build-9`],
+      texts: { [`${PATHS.folder}/.build-9/x`]: "x" },
+    });
+    await removeNotifier(fake.host);
+
+    expect(await fake.host.files.isDirectory(PATHS.folder)).toBe(false);
+  });
+
+  test("counts the folders that stopped builds left behind as something to remove", async () => {
+    const { host } = fakeHost({
+      directories: [PATHS.folder, `${PATHS.folder}/.build-9`],
+    });
+
+    expect(await removeNotifier(host)).toBe(true);
+  });
+
+  test("removes the folder that only a stopped build left behind", async () => {
+    const { host } = fakeHost({
+      directories: [PATHS.folder, `${PATHS.folder}/.build-9`],
+    });
+    await removeNotifier(host);
+
+    expect(await host.files.isDirectory(PATHS.folder)).toBe(false);
+  });
+
+  test("touches nothing else in the folder", async () => {
+    const fake = installed({
+      directories: [PATHS.folder, PATHS.app, `${PATHS.folder}/.build-9`],
+      texts: { [`${PATHS.folder}/other`]: "x" },
+    });
+    await removeNotifier(fake.host);
+
+    expect(await fake.host.files.readText(`${PATHS.folder}/other`)).toBe("x");
+  });
+
+  test("does not take a name that only looks like a build for one", async () => {
+    const fake = fakeHost({
+      directories: [PATHS.folder, `${PATHS.folder}/build-9`],
+    });
+
+    expect(await removeNotifier(fake.host)).toBe(false);
+  });
+
   test("says that it removed something", async () => {
     const { host } = installed();
 
