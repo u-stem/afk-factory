@@ -19,6 +19,7 @@ import {
   githubPullRequests,
   improvementProposals,
   inputRequests,
+  prClaimChecks,
   prePrReviews,
   products,
   pullRequestReviewComments,
@@ -162,6 +163,14 @@ describe("schema", () => {
 
   test("refers to the runs from the pre-PR reviews", () => {
     const { foreignKeys } = getTableConfig(prePrReviews);
+
+    expect(
+      foreignKeys.map((key) => getTableName(key.reference().foreignTable)),
+    ).toEqual(["runs"]);
+  });
+
+  test("refers to the runs from the claim checks", () => {
+    const { foreignKeys } = getTableConfig(prClaimChecks);
 
     expect(
       foreignKeys.map((key) => getTableName(key.reference().foreignTable)),

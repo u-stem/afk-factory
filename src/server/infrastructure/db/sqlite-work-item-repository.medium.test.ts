@@ -30,6 +30,7 @@ import {
 } from "@/server/infrastructure/db/schema";
 import { createSqliteAgentApiCallRepository } from "@/server/infrastructure/db/sqlite-agent-api-call-repository";
 import { createSqliteInputRequestRepository } from "@/server/infrastructure/db/sqlite-input-request-repository";
+import { createSqlitePrClaimCheckRepository } from "@/server/infrastructure/db/sqlite-pr-claim-check-repository";
 import { createSqlitePrePrReviewRepository } from "@/server/infrastructure/db/sqlite-pre-pr-review-repository";
 import { createSqliteProductRepository } from "@/server/infrastructure/db/sqlite-product-repository";
 import { createSqliteRunCleanupRepository } from "@/server/infrastructure/db/sqlite-run-cleanup-repository";
@@ -1291,6 +1292,33 @@ describe("number", () => {
     repository.purgeDeletedBefore(THRESHOLD.getTime(), NOW_MS);
 
     expect(db.values(sql`SELECT run_id FROM pre_pr_reviews`)).toEqual([
+      ["run-of-alive"],
+    ]);
+  });
+
+  test("purges the claim checks of the purged runs and keeps the others", () => {
+    const repository = deletedAroundThreshold();
+    for (const id of ["before", "alive"]) {
+      createSqliteRunRepository(db).add({
+        extensionRepository: null,
+        extensionSha: null,
+        id: `run-of-${id}`,
+        workItemId: id,
+        attempt: 1,
+        repository: "acme/web",
+        branch: "feature/afk-1",
+        startedAt: CREATED_AT,
+      });
+      createSqlitePrClaimCheckRepository(db).save(
+        `run-of-${id}`,
+        { outcome: "checked", examined: 0, claims: [] },
+        CREATED_AT,
+      );
+    }
+
+    repository.purgeDeletedBefore(THRESHOLD.getTime(), NOW_MS);
+
+    expect(db.values(sql`SELECT run_id FROM pr_claim_checks`)).toEqual([
       ["run-of-alive"],
     ]);
   });
