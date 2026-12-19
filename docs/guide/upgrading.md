@@ -161,7 +161,10 @@ afk-factory を、新しい版に上げる手順です。
 `--background` の job は、いつも付けます。
 
 - 既定の場所は、サービスのデータのフォルダの `update.json` です
-  - `--report` で、別の絶対パスにできます
+  - `--background` は、いつも、この場所に書かせます
+    - `afkctl service status` が、この場所だけを読むためです
+    - `--report` は、`--background` とは使えません
+  - 手で `--report <パス>` を付けて動かした更新は、`afkctl service status` に出ません
   - `--background` は、始める前に、前の記録を消します
     - 前の更新の終わりが、今の更新のものに見えないためです
   - 同じ記録に書く更新は、同時に1つです

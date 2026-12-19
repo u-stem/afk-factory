@@ -63,9 +63,15 @@ async function run(args: ParsedArgs, context: Context): Promise<void> {
   if (report !== undefined && check) {
     throw usageError("--report は、--check とは使えません。");
   }
+  if (report !== undefined && background) {
+    throw usageError(
+      "--report は、--background とは使えません。",
+      "--background は、いつも既定の場所に記録します。afkctl service status が、そこを読みます。",
+    );
+  }
   const deps = { host: context.io.service, say: sayOn(context) };
   if (background) {
-    await startBackgroundUpdate(deps, { serverPid, report });
+    await startBackgroundUpdate(deps, { serverPid });
     return;
   }
   await updateService(deps, { check, now, json, serverPid, report });
@@ -102,7 +108,7 @@ export const updateCommand: CommandSpec = {
     report: {
       type: "string",
       value: "パス",
-      description: "更新の経過を書くファイル（絶対パス）",
+      description: "更新の経過を書くファイル（絶対パス）。job が使う",
       candidates: "file",
     },
   },

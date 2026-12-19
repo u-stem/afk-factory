@@ -94,7 +94,7 @@ async function launch(host: Awaited<ReturnType<typeof setup>>["host"]) {
   const said = fakeSay();
   await startBackgroundUpdate(
     { host, say: said.say },
-    { serverPid: undefined, report: undefined },
+    { serverPid: undefined },
   );
   return said;
 }

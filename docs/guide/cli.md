@@ -1510,7 +1510,7 @@ afkctl update [--check] [--now] [--background]
 | `--json`       | `--check` と一緒に使う。結果を、JSON の1行で出す                                   |
 | `--background` | 更新を、裏の job で始めて、すぐ返る。`--check`、`--now` とは使えない               |
 | `--server-pid` | `--json` か `--background` と一緒に使う。その pid が、サービスのサーバーのときだけ |
-| `--report`     | 更新の経過を書くファイル。絶対パス。`--check` とは使えない                         |
+| `--report`     | 更新の経過を書くファイル。絶対パス。`--check`、`--background` とは使えない         |
 
 - `--check` の出力は、次の3行と、1行の結論です
   - チェックアウトの版、サーバーの版、最新のリリース

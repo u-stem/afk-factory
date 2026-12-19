@@ -169,10 +169,21 @@ describe("afkctl update --background", () => {
     expect([result.code, result.fake.launchd.job.bootstraps]).toEqual([1, 0]);
   });
 
-  test("uses the report that it was given", async () => {
+  test("always records in the default place", async () => {
+    const result = await run(["--background"]);
+
+    expect(result.stdout).toContain(
+      "  記録: /Users/example/.local/share/afk-factory/update.json",
+    );
+  });
+
+  test("refuses --report, which status would not read", async () => {
     const result = await run(["--background", "--report", "/tmp/x/u.json"]);
 
-    expect(result.stdout).toContain("  記録: /tmp/x/u.json");
+    expect([result.code, result.stderr]).toEqual([
+      2,
+      expect.stringContaining("--report は、--background とは使えません。"),
+    ]);
   });
 
   test.each(["--check", "--now"])("cannot go with %s", async (flag) => {
@@ -203,12 +214,6 @@ describe("afkctl update --report", () => {
     const result = await run(["--report", "u.json"]);
 
     expect(result.stderr).toContain("--report は絶対パスで指定してください");
-  });
-
-  test("exits with 2 for a path that is not absolute", async () => {
-    const result = await run(["--background", "--report", "u.json"]);
-
-    expect(result.code).toBe(2);
   });
 
   test("cannot go with --check", async () => {

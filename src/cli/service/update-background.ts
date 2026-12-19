@@ -33,8 +33,6 @@ export type BackgroundOptions = {
    * 違うか、サービスの pid を読めなければ、何も書かずに断る。
    */
   readonly serverPid: number | undefined;
-  /** 経過を書く記録のファイルの絶対パス。省くと、サービスのデータのフォルダの `update.json`。 */
-  readonly report: string | undefined;
 };
 
 // 絶対パスで動かす道具が、実行できるか。できなければ、何も書かずに断る。
@@ -111,7 +109,7 @@ async function register(
  * 定義のファイルは、LaunchAgents ではなく、ログのフォルダに、0600 で書く。次のログインで、勝手に更新が走らないためである。
  *
  * @param deps 環境と、出力の先。
- * @param options サーバーの pid の確かめと、記録のファイル。
+ * @param options サーバーの pid の確かめ。
  * @throws {CliError} 確かめに通らないとき、更新が動いているとき、登録に失敗したとき。
  */
 export async function startBackgroundUpdate(
@@ -136,11 +134,10 @@ export async function startBackgroundUpdate(
     afkctl,
     "サービスのチェックアウトが、壊れているか、動かされています。afkctl service install で、書き直してください。",
   );
-  const report =
-    options.report ??
-    defaultReportPath(
-      locationsOf(definition.installed.environment, root, host.home).dataDir,
-    );
+  // 記録は、いつも既定の場所に書く。`afkctl service status` が、そこだけを読むためである。
+  const report = defaultReportPath(
+    locationsOf(definition.installed.environment, root, host.home).dataDir,
+  );
   const { updateJob: job } = backend;
   let text: string;
   try {

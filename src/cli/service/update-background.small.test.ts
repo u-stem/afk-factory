@@ -31,7 +31,7 @@ type HostOptions = Parameters<typeof fakeHost>[0];
 // サービスは入っていて、動いている。`plist` は、入っている定義の本文。
 function launch(
   options: HostOptions = {},
-  flags: { serverPid?: number; report?: string } = {},
+  flags: { serverPid?: number } = {},
   extra: {
     /** 入っている定義の本文。null なら、サービスは入っていない。 */
     plist?: string | null;
@@ -52,7 +52,7 @@ function launch(
   const host = extra.wrap === undefined ? fake.host : extra.wrap(fake.host);
   const result = startBackgroundUpdate(
     { host, say: said.say },
-    { serverPid: flags.serverPid, report: flags.report },
+    { serverPid: flags.serverPid },
   );
   return { ...fake, ...said, result };
 }
@@ -115,16 +115,6 @@ describe("registering the job", () => {
       workingDirectory: ROOT,
       logPath: JOB_LOG,
     });
-  });
-
-  test("passes the report that it was given", async () => {
-    const run = launch({}, { report: "/Users/example/report.json" });
-    await run.result;
-
-    expect(readInstalled(jobText(run))?.programArguments.slice(-2)).toEqual([
-      "--report",
-      "/Users/example/report.json",
-    ]);
   });
 
   test("puts the default report in the data folder of the service", async () => {
@@ -277,8 +267,13 @@ describe("a checkout with a strange path", () => {
   test("writes a plist that reads back as the same arguments", async () => {
     const run = launch(
       { extraExecutables: [`${ODD_ROOT}/bin/afkctl`] },
-      { report: "/Users/example/a & b/<report>.json" },
-      { plist: installedPlist({}, ODD_ROOT) },
+      {},
+      {
+        plist: installedPlist(
+          { XDG_DATA_HOME: "/Users/example/a & b/<data>" },
+          ODD_ROOT,
+        ),
+      },
     );
     await run.result;
 
@@ -289,14 +284,19 @@ describe("a checkout with a strange path", () => {
         `${ODD_ROOT}/bin/afkctl`,
         "update",
         "--report",
-        "/Users/example/a & b/<report>.json",
+        "/Users/example/a & b/<data>/afk-factory/update.json",
       ],
       workingDirectory: ODD_ROOT,
     });
   });
 
   test("refuses a report path that XML cannot carry, and writes nothing", async () => {
-    const run = launch({}, { report: "/Users/example/bad\u0001.json" });
+    // 記録のパスは、ホームから求める。ホームに、書けない文字があるとする。
+    const run = launch(
+      {},
+      {},
+      { wrap: (host) => ({ ...host, home: "/Users/bad\u0001" }) },
+    );
 
     expect([
       (await refusalOf(run.result)).message,
@@ -523,7 +523,7 @@ describe("two launches", () => {
     await first.result;
     const second = startBackgroundUpdate(
       { host: first.host, say: fakeSay().say },
-      { serverPid: undefined, report: undefined },
+      { serverPid: undefined },
     );
     await refusalOf(second);
 
