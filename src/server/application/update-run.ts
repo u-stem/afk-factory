@@ -5,6 +5,7 @@ import type { UpdateStarter } from "@/server/application/ports/update-starter";
 import type { UpdateStarts } from "@/server/application/ports/update-starts";
 import type { ReleaseWatch } from "@/server/application/watch-release";
 import {
+  AUTO_GIVE_UP_PAUSE_MS,
   AUTO_REFUSED_RETRY_LIMIT,
   AUTO_REFUSED_RETRY_MS,
   AUTO_WAIT_MS,
@@ -65,6 +66,7 @@ export type UpdateRun = {
    *
    * 予約している間は、止めを延ばし続け、動いている作業がなくなったら、更新を始める。
    * 自動の予約は、自動の更新が切られたときと、待つ上限(`AUTO_WAIT_MS`)を過ぎたときに、捨てる。
+   * 上限を過ぎて捨てたときは、間(`AUTO_GIVE_UP_PAUSE_MS`)を置くまで、自動では予約しない。
    * 始めた後は、記録を読んで、更新が終わったか、途中で消えたら、止めを解く。
    * 動いている作業として数えない。数えると、自分が自分を待つ。
    */
@@ -128,8 +130,10 @@ export function createUpdateRun(deps: {
   let origin: "human" | "auto" = "human";
   // 予約した時刻(ミリ秒)。自動の予約の、待つ上限を数える。
   let reservedAtMs = 0;
-  // この起動の間、自動では始めない版。人が取り消した版と、待ちきれずに諦めた版。
+  // この起動の間、自動では始めない版。人が取り消した版と、タグを残せなかった版。
   const declined = new Set<string>();
+  // 待ちきれずに諦めた後、自動で予約しない時刻(ミリ秒)。終わらない処理が続く間、予約と諦めを繰り返さないため。
+  let pausedUntilMs = 0;
   // 自動で始めた更新が断られたとき、同じ版をもう一度試してよい時刻。数えた回数は、起こし直すまで減らさない。
   let retry: { readonly tag: string; readonly atMs: number } | null = null;
   let retriesScheduled = 0;
@@ -211,7 +215,7 @@ export function createUpdateRun(deps: {
         return;
       }
       if (waitedMs < 0 || waitedMs >= AUTO_WAIT_MS) {
-        declined.add(status.tag);
+        pausedUntilMs = deps.clock.now().getTime() + AUTO_GIVE_UP_PAUSE_MS;
         drop();
         return;
       }
@@ -331,6 +335,7 @@ export function createUpdateRun(deps: {
         !over ||
         status.kind !== "available" ||
         status.blocker !== null ||
+        deps.clock.now().getTime() < pausedUntilMs ||
         declined.has(status.tag) ||
         !mayRepeat(status.tag)
       ) {

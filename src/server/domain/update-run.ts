@@ -114,6 +114,9 @@ export const UPDATE_RECORD_WAIT_MS = 60 * 1000;
  */
 export const AUTO_WAIT_MS = 5 * 60 * 1000;
 
+/** 自動の予約が、待つ上限を過ぎて諦めた後、もう一度予約するまでの間(ミリ秒)。 */
+export const AUTO_GIVE_UP_PAUSE_MS = 30 * 60 * 1000;
+
 /** 自動で始めた更新が、何も変えずに断られた後、同じ版をもう一度試すまでの間(ミリ秒)。 */
 export const AUTO_REFUSED_RETRY_MS = 10 * 60 * 1000;
 

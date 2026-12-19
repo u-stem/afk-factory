@@ -4,6 +4,7 @@ import { createFactoryHold } from "@/server/application/factory-hold";
 import type { UpdateStart } from "@/server/application/ports/update-starter";
 import { createUpdateRun } from "@/server/application/update-run";
 import {
+  AUTO_GIVE_UP_PAUSE_MS,
   AUTO_REFUSED_RETRY_LIMIT,
   AUTO_REFUSED_RETRY_MS,
   AUTO_WAIT_MS,
@@ -857,23 +858,36 @@ describe("giving up an automatic reservation", () => {
     expect(w.hold.active()).toBe(true);
   });
 
-  test("does not try the same release again while the server runs", async () => {
+  test("does not reserve again before the pause is over", async () => {
     const w = world({ autoUpdate: true, busy: true });
     w.run.reserveAutomatic();
     w.advance(AUTO_WAIT_MS);
     await w.run.tick();
 
+    w.advance(AUTO_GIVE_UP_PAUSE_MS - 1);
+
     expect(w.run.reserveAutomatic()).toBe(false);
   });
 
-  test("tries a newer release", async () => {
+  test("reserves again when the pause is over", async () => {
+    const w = world({ autoUpdate: true, busy: true });
+    w.run.reserveAutomatic();
+    w.advance(AUTO_WAIT_MS);
+    await w.run.tick();
+
+    w.advance(AUTO_GIVE_UP_PAUSE_MS);
+
+    expect(w.run.reserveAutomatic()).toBe(true);
+  });
+
+  test("does not reserve a newer release before the pause is over", async () => {
     const w = world({ autoUpdate: true, busy: true });
     w.run.reserveAutomatic();
     w.advance(AUTO_WAIT_MS);
     await w.run.tick();
     w.setStatus(NEWER);
 
-    expect(w.run.reserveAutomatic()).toBe(true);
+    expect(w.run.reserveAutomatic()).toBe(false);
   });
 
   test("lets the hold go when the clock went back during the wait", async () => {
