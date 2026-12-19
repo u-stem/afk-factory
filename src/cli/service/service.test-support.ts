@@ -26,14 +26,14 @@ import {
   stopService,
   uninstallService,
 } from "@/cli/service/service";
+import { CAFFEINATE } from "@/cli/service/update-background";
 
 export const ROOT = "/Users/example/afk-factory";
 export const HOME = "/Users/example";
 /** 偽のシェルの利用者の名前。 */
 export const USER = "example";
 export const BUN = "/Users/example/.mise/bin/bun";
-/** 更新の job を、スリープさせずに動かす道具。絶対パスで動かす。 */
-export const CAFFEINATE = "/usr/bin/caffeinate";
+
 export const TOOLS_DIR = "/Users/example/bin";
 const UID = 501;
 

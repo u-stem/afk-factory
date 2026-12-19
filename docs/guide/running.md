@@ -325,6 +325,22 @@ afkctl service install
 - 起動に失敗し続ける job は、`spawn scheduled` の状態で、`runs` が増えます
   - 最後の終了は、数の終了コードです
 
+更新を裏で動かす job（`afk-factory.update`）も、使い捨てのラベルで確かめました。
+
+- 別のラベルの job は、起こした側のサービスを `bootout` した後も、動き続けます
+  - 親は launchd で、プロセスグループは job 自身です
+- job の中から、止めたサービスを `bootstrap` で起こし直せます
+- サービスの定義の `PATH` だけで、次が動きます
+  - `gh auth status`
+  - `mise which bun`
+  - `gh` のログインを使う HTTPS の取得
+  - `bun install --frozen-lockfile`
+- 読み込み済みのラベルへの `bootstrap` は、job が動いていても、終わっていても、終了コード 5 で失敗します
+- 終わった job も、登録は残ります
+  - `print` の `state` は `not running` です
+  - `bootout` は 0 で終わり、その後の `print` は 113 です
+- job の登録に、`enable` は要りません
+
 ### 確かめていないこと
 
 - スリープや画面のロックの後に、サービスが、ログインのキーチェーンを読めるかは、確かめていません

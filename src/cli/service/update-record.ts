@@ -1,4 +1,4 @@
-import { dirname } from "node:path";
+import { dirname, join } from "node:path";
 
 import { z } from "zod";
 
@@ -98,7 +98,18 @@ const UpdateRecordSchema = z.object({
  */
 export type UpdateRecord = z.infer<typeof UpdateRecordSchema>;
 
-// 記録に書く文の長さの上限(文字)。
+/**
+ * 記録の、既定のファイル。サービスのデータのフォルダに置く。
+ * 書くのは `afkctl update --report`、読むのは `afkctl service status` である。
+ *
+ * @param dataDir サービスのデータのフォルダ。
+ * @returns 記録のファイルの絶対パス。
+ */
+export function defaultReportPath(dataDir: string): string {
+  return join(dataDir, "update.json");
+}
+
+// 記録に書く文の長さの上限(桁)。
 const MESSAGE_LIMIT = 300;
 
 /**
