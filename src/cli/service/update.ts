@@ -42,6 +42,7 @@ import {
   readOriginUrl,
   rewindTo,
 } from "@/cli/service/update-git";
+import { notifyOnStop } from "@/cli/service/update-notify";
 import {
   createRecorder,
   NO_RECORDER,
@@ -974,6 +975,7 @@ async function runUpdate(
  *
  * `report` があれば、段階が変わるたびに、記録に書き、どう終わっても、終わりの形を書く(`update-record.ts`)。
  * 記録を書けなくても、更新は止めない。
+ * 終わりの形が、止めたまま(`left-stopped`)か、確かめられない(`unconfirmed`)なら、記録を書いた後に、macOS の通知を出す(`update-notify.ts`)。
  * 記録する更新は、取得の前からシグナルを見張り、サービスを外す前の区切りで、何も変えずに断る。
  *
  * @param deps 環境と、出力の先。
@@ -1027,7 +1029,11 @@ async function updateWithRecord(
   backend: ServiceBackend,
 ): Promise<void> {
   const { host, say } = deps;
-  const record = createRecorder(host, report, say.note);
+  const record = notifyOnStop(
+    createRecorder(host, report, say.note),
+    host,
+    say.note,
+  );
   const early = guardSignals(() =>
     say.note(
       "中断の合図を受けました。サービスを外す前なら、何も変えずに止めます。",
