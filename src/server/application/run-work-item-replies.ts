@@ -1,3 +1,4 @@
+import { askInForm } from "@/server/application/run-work-item-answer";
 import {
   type RunContext,
   RunFailure,
@@ -77,26 +78,27 @@ async function askPrBodyAlone(
   ask: Extract<PrBodyAsk, { kind: "revise" }>,
 ): Promise<string | undefined> {
   const { entryReplies } = context.deps;
-  const outcome = await context.session.answer(
-    prBodyPrompt(ask),
-    entryReplies.prBodyJsonSchema,
-    "text",
-    REPLYING_LAUNCH,
-  );
-  return entryReplies.parsePrBody(outcome.structuredOutput);
+  const answered = await askInForm(context.session, {
+    prompt: async (form) => prBodyPrompt(ask, form),
+    jsonSchema: entryReplies.prBodyJsonSchema,
+    purpose: "text",
+    label: REPLYING_LAUNCH,
+  });
+  return entryReplies.parsePrBody(answered.value);
 }
 
 /**
  * 修正の実行の作業の後に、依頼の中身ごとの答えを、エージェントに書かせて保存する。
  *
- * 道具を渡さずに、作業と同じセッションで頼む(`AgentSession.answer`)。
- * 答えは、中身の番号が過不足なく揃った決まった形だけを受ける(`EntryRepliesFormat`)。形に沿わなければ、1回だけ頼み直す。
+ * 作業と同じセッションで頼む。続けるセッションのキャッシュを読めるときは、作業と同じ道具で、呼び出しを断り、`json` の囲み1つの文で答えさせる。読めないときは、道具を渡さず、形に沿った結果で答えさせる(`askInForm`)。
+ * 答えは、中身の番号が過不足なく揃った決まった形だけを受ける(`EntryRepliesFormat`)。どちらの渡し方でも、同じ検査で読む。形に沿わなければ、同じ渡し方で、1回だけ頼み直す。
+ * 読めなかった答えの文は、どこにも載せない。保存する答えは、検査に通ったものか、決まった文だけである。
  * 2回とも形に沿わなければ、コミットがあるときは、すべての中身を「直した」(`fix`)にし、決まった文を答えにする。
  * コミットがないときは、答えが決まらないので、`no_commits` の失敗にする。何も保存しない。
  * 衝突がもうなかった衝突の解消の依頼の中身には、エージェントの答えによらず、決まった文の `answer` を書く(`CONFLICT_GONE_REPLY_BODY`)。
  * 保存は、すべての中身を1つのトランザクションで書く。その後に実行が失敗しても、答えは残る。
  * すべての中身が答えを持っているとき(一時停止から再開した実行)は、答えを頼まずに、保存した答えを返す。
- * このとき、本文を頼む場合(コミットを足した実行で、控えがある)は、本文だけを1回頼む(`prBodyPrompt`)。
+ * このとき、本文を頼む場合(コミットを足した実行で、控えがある)は、本文だけを1回頼む(`prBodyPrompt`)。頼み直さない。
  *
  * @param context 準備を終えた修正の実行。
  * @param request 実行を始めた修正依頼。中身の並びが、答えの番号(1 から)になる。
@@ -127,17 +129,15 @@ export async function recordEntryReplies(
     };
   }
   for (let ask = 0; ask < MAX_ASKS; ask += 1) {
-    const outcome = await context.session.answer(
-      entryRepliesPrompt(entries.length, ask > 0, bodyAsk),
-      deps.entryReplies.jsonSchema,
-      "text",
+    const answered = await askInForm(context.session, {
+      prompt: async (form) =>
+        entryRepliesPrompt(entries.length, ask > 0, bodyAsk, form),
+      jsonSchema: deps.entryReplies.jsonSchema,
+      purpose: "text",
       // 答えを書く起動は、段階ではなく、答えを書く起動として区切る。起動した時点の段階は、何のための起動かを言わないため。
-      REPLYING_LAUNCH,
-    );
-    const drafts = deps.entryReplies.parse(
-      outcome.structuredOutput,
-      entries.length,
-    );
+      label: REPLYING_LAUNCH,
+    });
+    const drafts = deps.entryReplies.parse(answered.value, entries.length);
     // 形に沿った答えは、中身の数と同じ数になる。食い違えば、形に沿わない答えとして、頼み直す。
     const replies = entries.flatMap((entry, index) => {
       const draft = drafts?.[index];
@@ -152,7 +152,7 @@ export async function recordEntryReplies(
         // 控えがないか、コミットを足していなければ、本文は頼んでいないので、書いてあっても受けない。
         prBody:
           bodyAsk?.kind === "revise"
-            ? deps.entryReplies.parsePrBody(outcome.structuredOutput)
+            ? deps.entryReplies.parsePrBody(answered.value)
             : undefined,
       };
     }

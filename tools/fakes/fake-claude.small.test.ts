@@ -1,13 +1,16 @@
 import { describe, expect, test } from "bun:test";
 import { userInfo } from "node:os";
 
+import { reportPrompt } from "@/server/application/run-work-item-investigation-prompts";
 import {
   entryRepliesPrompt,
   implementPrompt,
+  prBodyPrompt,
   revisionPrompt,
 } from "@/server/application/run-work-item-prompts";
 import { readinessPrompt } from "@/server/application/work-item-readiness-prompts";
 import { SETTINGS_DENY_TOOLS_FILE } from "@/server/domain/extension";
+import { parseJsonAnswer } from "@/server/domain/pr-text-answer";
 import { claudeArgs } from "@/server/infrastructure/agent/claude-runner";
 import { ENTRY_REPLIES_FORMAT } from "@/server/infrastructure/agent/entry-replies";
 import {
@@ -43,6 +46,7 @@ import {
   replyKindOf,
   resultEvent,
   revisionEntries,
+  textAnswer,
   workFlavorOf,
   workItemDescription,
   workItemTitle,
@@ -199,6 +203,63 @@ describe("prTextAnswer", () => {
   test("is read by the reader of the pull request text", () => {
     expect(PR_TEXT_FORMAT.parseText(prTextAnswer("Add a cart"))).toEqual(
       prText("Add a cart"),
+    );
+  });
+});
+
+describe("textAnswer", () => {
+  const SESSION = {
+    title: "Add a cart",
+    replyKinds: ["answer", "fix"],
+  } as const;
+  const REVISE = {
+    kind: "revise",
+    current: "Old body",
+    template: "## Template",
+    nextNonce: () => "nonce",
+  } as const;
+
+  test("answers the replies in a json block that the reader of the replies accepts", () => {
+    const text = textAnswer(
+      entryRepliesPrompt(2, false, undefined, "text"),
+      SESSION,
+    );
+
+    expect(
+      ENTRY_REPLIES_FORMAT.parse(parseJsonAnswer(text), 2)?.map(
+        (reply) => reply.kind,
+      ),
+    ).toEqual(["answer", "fix"]);
+  });
+
+  test("answers the replies with the same body as the structured answer", () => {
+    const text = textAnswer(entryRepliesPrompt(1, false, undefined, "text"), {
+      title: "Add a cart",
+      replyKinds: ["fix"],
+    });
+
+    expect(parseJsonAnswer(text)).toEqual(
+      entryReplies(entryRepliesPrompt(1, false), ["fix"]),
+    );
+  });
+
+  test("answers the body alone in a json block that the reader of the body accepts", () => {
+    const text = textAnswer(prBodyPrompt(REVISE, "text"), SESSION);
+
+    expect(ENTRY_REPLIES_FORMAT.parsePrBody(parseJsonAnswer(text))).toBe(
+      prText("Add a cart").body,
+    );
+  });
+
+  test("answers the pull request text in the marked lines for any other prompt", () => {
+    expect(textAnswer("Write the pull request text.", SESSION)).toBe(
+      prTextAnswer("Add a cart"),
+    );
+  });
+
+  test("does not answer the report of an investigation, as with a schema", () => {
+    expect(() => textAnswer(reportPrompt(false, "text"), SESSION)).toThrow(
+      "fake claude: unsupported answer in text",
     );
   });
 });

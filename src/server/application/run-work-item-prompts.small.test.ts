@@ -1676,6 +1676,104 @@ describe("prBodyPrompt", () => {
   });
 });
 
+describe("entryRepliesPrompt for an answer in text", () => {
+  const prompt = entryRepliesPrompt(2, false, undefined, "text");
+
+  test("asks for the answer in one json block only", () => {
+    expect(prompt).toContain(
+      "- 答えは、`json` の囲み1つだけにしてください。前置きも後書きも付けないでください。",
+    );
+  });
+
+  test("tells what the json value holds", () => {
+    expect(prompt).toContain(
+      "  - 囲みの中は、`replies` と、あれば `prBody` を持つ、JSON の値1つです。",
+    );
+  });
+
+  test("tells what each reply holds", () => {
+    expect(prompt).toContain(
+      "  - `replies` は、`entry`(番号)、`kind`(`fix`、`answer`、`decline` のどれか)、`body`(答えの文)を持つ値の並びです。",
+    );
+  });
+
+  test("tells how to write a line break in a string", () => {
+    expect(prompt).toContain(
+      "  - 文字列の中の改行は、`\\n` と書いてください。",
+    );
+  });
+
+  test("tells the agent not to call a tool", () => {
+    expect(prompt).toContain(
+      "- この起動では、道具を呼び出さないでください。呼び出しは、すべて断られます。",
+    );
+  });
+
+  test("is the prompt of the structured answer plus the lines of the format", () => {
+    const structured = entryRepliesPrompt(2, false).split("\n");
+
+    expect(
+      prompt.split("\n").filter((line) => structured.includes(line)),
+    ).toEqual(structured);
+  });
+
+  test("does not ask for the format in the structured answer", () => {
+    expect(entryRepliesPrompt(2, false, undefined, "structured")).not.toContain(
+      "```json",
+    );
+  });
+
+  test("keeps the reason to ask again", () => {
+    expect(entryRepliesPrompt(2, true, undefined, "text")).toStartWith(
+      "前の答えは、決まった形ではないか、番号が過不足ありませんでした。",
+    );
+  });
+});
+
+describe("prBodyPrompt for an answer in text", () => {
+  const REVISE = {
+    kind: "revise",
+    current: "古い文",
+    template: "## テンプレートの見出し",
+    nextNonce: nonce,
+  } as const;
+  const prompt = prBodyPrompt(REVISE, "text");
+
+  test("asks for the answer in one json block only", () => {
+    expect(prompt).toContain(
+      "- 答えは、`json` の囲み1つだけにしてください。前置きも後書きも付けないでください。",
+    );
+  });
+
+  test("tells that the json value holds the body alone", () => {
+    expect(prompt).toContain(
+      "  - 囲みの中は、`prBody` だけを持つ、JSON の値1つです。",
+    );
+  });
+
+  test("tells how to write a line break in a string", () => {
+    expect(prompt).toContain(
+      "  - 文字列の中の改行は、`\\n` と書いてください。",
+    );
+  });
+
+  test("tells the agent not to call a tool", () => {
+    expect(prompt).toContain(
+      "- この起動では、道具を呼び出さないでください。呼び出しは、すべて断られます。",
+    );
+  });
+
+  test("still fences the body and the template at the end", () => {
+    expect(prompt).toEndWith(
+      `<current-pr-body-${NONCE}>\n古い文\n</current-pr-body-${NONCE}>\n\n<pr-template-${NONCE}>\n## テンプレートの見出し\n</pr-template-${NONCE}>`,
+    );
+  });
+
+  test("does not ask for the format in the structured answer", () => {
+    expect(prBodyPrompt(REVISE, "structured")).not.toContain("```json");
+  });
+});
+
 describe("fixPrompt", () => {
   const FAILED = { check: { name: "lint", output: "boom" } };
 

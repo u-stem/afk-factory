@@ -394,6 +394,11 @@ type Options = {
   prStatus?: PullRequestStatus | undefined;
   /** 設定。省くと、「指摘の自動修正」と「PR のレビュー」が入っている。 */
   settings?: Partial<FactorySettings>;
+  /**
+   * 答えと本文を、続けるセッションのキャッシュを読む起動(`json` の囲みの文で答える)で頼むか。
+   * 省くと、頼まない。答えのモデルが作業のモデルと違い、`--json-schema` で答えさせる起動になる。
+   */
+  cache?: boolean;
   /** 並んでいる依頼のラベルの確かめの結果。省くと、付いている。`"unchecked"` は、確かめていない。 */
   findingLabel?: "present" | "gone" | "unchecked";
   /**
@@ -453,6 +458,22 @@ const REPLIES_VALUE = "replies-value";
 // 本文だけを頼む呼び出しの、結果の形と、返す結果の印。
 const BODY_SCHEMA = "body-schema";
 const BODY_VALUE = "body-value";
+
+// 本文だけを頼む文の書き出し(`prBodyPrompt`)。答えと並べて頼む文と見分ける。
+const BODY_ALONE_PROMPT_START =
+  "作業は終わり、修正依頼への答えは、もう保存してあります。";
+
+// 答えを頼む呼び出しの結果。`keeping` なら、結果の印を `json` の囲みに入れた文で、そうでなければ、形に沿った結果で返す。
+function answered(keeping: boolean, value: string | undefined): AgentOutcome {
+  return completed({
+    durationMs: REPLY_DURATION_MS,
+    ...(keeping
+      ? {
+          resultText: ["```json", JSON.stringify(value), "```"].join("\n"),
+        }
+      : { structuredOutput: value }),
+  });
+}
 
 function setUp(options: Options = {}) {
   const run = options.run ?? REVISION;
@@ -708,6 +729,10 @@ function setUp(options: Options = {}) {
         ...DEFAULT_FACTORY_SETTINGS,
         reviewFindingFix: true,
         pullRequestReview: true,
+        // モデルが違うと、キャッシュを読めないので、答えは `--json-schema` の起動で頼む。
+        ...(options.cache === true
+          ? {}
+          : ({ agentModel: "opus", textModel: "sonnet" } as const)),
         ...options.settings,
       }),
     },
@@ -782,23 +807,25 @@ function setUp(options: Options = {}) {
         requests.push(request);
         if (options.stopDuring === "agent") control.stop(run.id);
         if (options.agentError !== undefined) throw options.agentError;
+        // キャッシュを読む起動は、形を渡さず、`json` の囲みの文で答える。本文だけの頼みは、頼む文の書き出しで見分ける。
+        const keeping = request.denyToolCalls === true;
+        const asksBody =
+          request.jsonSchema === BODY_SCHEMA ||
+          (keeping && request.prompt.startsWith(BODY_ALONE_PROMPT_START));
+        const asksReplies = request.jsonSchema === REPLIES_SCHEMA || keeping;
         // 本文だけの頼みも、作業の結果の並びを使わない。
-        if (request.jsonSchema === BODY_SCHEMA) {
+        if (asksBody) {
           order.push("ask body");
-          return completed({
-            durationMs: REPLY_DURATION_MS,
-            structuredOutput: BODY_VALUE,
-          });
+          return answered(keeping, BODY_VALUE);
         }
         // 答えの頼みは、作業の結果の並びを使わない。
-        if (request.jsonSchema === REPLIES_SCHEMA) {
+        if (asksReplies) {
           currentReplies = nextReplies().drafts;
           order.push("ask");
-          return completed({
-            durationMs: REPLY_DURATION_MS,
-            structuredOutput:
-              currentReplies === undefined ? undefined : REPLIES_VALUE,
-          });
+          return answered(
+            keeping,
+            currentReplies === undefined ? undefined : REPLIES_VALUE,
+          );
         }
         const outcome = nextOutcome();
         if (outcome.sessionId !== null)
@@ -6527,5 +6554,89 @@ describe("the added dependencies in the record", () => {
     expect(world.rewritten[0]?.body).toContain(
       "- `package.json`: 読めなかったので、足した依存を確かめられなかった",
     );
+  });
+});
+
+describe("a revision run that asks for the replies in the cache of the session", () => {
+  test("asks for the replies with the launch that denies the tool calls and passes no schema", async () => {
+    const world = setUp({ cache: true });
+
+    await world.start();
+
+    expect(
+      world.requests.map((request) => [
+        request.jsonSchema,
+        request.denyToolCalls,
+      ]),
+    ).toEqual([
+      [null, undefined],
+      [null, true],
+    ]);
+  });
+
+  test("keeps the tools of the work launch in the launch of the replies", async () => {
+    const world = setUp({ cache: true });
+
+    await world.start();
+
+    expect(world.requests[1]?.expected).toEqual(world.requests[0]?.expected);
+  });
+
+  test("stores the reply that it read out of the json block", async () => {
+    const world = setUp({ cache: true });
+
+    await world.start();
+
+    expect(world.recordedReplies[0]?.replies).toEqual([
+      { entryId: "entry-1", kind: "fix", body: "Renamed the helper." },
+    ]);
+  });
+
+  test("asks again in the cache when the first answer is unusable", async () => {
+    const world = setUp({ cache: true, replies: [undefined, FIXED] });
+
+    await world.start();
+
+    expect(world.requests.map((request) => request.denyToolCalls)).toEqual([
+      undefined,
+      true,
+      true,
+    ]);
+  });
+
+  test("marks every entry as fixed when no answer is usable", async () => {
+    const world = setUp({ cache: true, replies: [undefined, undefined] });
+
+    await world.start();
+
+    expect(world.recordedReplies[0]?.replies).toEqual([
+      { entryId: "entry-1", kind: "fix", body: FALLBACK_FIX_REPLY_BODY },
+    ]);
+  });
+
+  test("asks for the body alone with the launch that denies the tool calls", async () => {
+    const world = setUp({ cache: true, run: PUBLISHING, request: REPLIED });
+
+    await world.start();
+
+    expect(
+      world.requests.map((request) => [
+        request.jsonSchema,
+        request.denyToolCalls,
+      ]),
+    ).toEqual([[null, true]]);
+  });
+
+  test("rewrites the body with the body that it read out of the json block", async () => {
+    const world = setUp({
+      cache: true,
+      run: PUBLISHING,
+      request: REPLIED,
+      newBody: "Fresh prose",
+    });
+
+    await world.start();
+
+    expect(world.rewritten[0]?.body).toContain("Fresh prose");
   });
 });

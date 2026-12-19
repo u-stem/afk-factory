@@ -205,11 +205,14 @@ export function createRunWorld(db: AppDatabase, options: RunWorldOptions) {
     agent: {
       run: async (request: AgentRequest) => {
         // 答えを頼む呼び出しだけが、本物の形の答えを持つ。作業の呼び出しは、何も返さない。
+        const answer = { replies: options.replies?.(entryCount) ?? [] };
         if (request.jsonSchema === ENTRY_REPLIES_FORMAT.jsonSchema) {
+          return completed({ structuredOutput: answer });
+        }
+        // 続けるセッションのキャッシュを読む起動は、形を渡さず、`json` の囲みの文で答える。
+        if (request.denyToolCalls === true) {
           return completed({
-            structuredOutput: {
-              replies: options.replies?.(entryCount) ?? [],
-            },
+            resultText: ["```json", JSON.stringify(answer), "```"].join("\n"),
           });
         }
         return completed(options.agent?.(request));
