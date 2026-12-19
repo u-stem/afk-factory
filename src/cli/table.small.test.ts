@@ -297,11 +297,11 @@ describe("formatTable that wraps instead of cutting", () => {
 
   test("does not break a word of the flexible column", () => {
     const lines = formatTable(
-      [row("16", "u-stem/afk-factory-extension", "機能")],
+      [row("16", "acme/afk-factory-extension", "機能")],
       { ...WRAP, width: 20 },
     );
 
-    expect(lines).toEqual(["  16  u-stem/afk-factory-extension  機能"]);
+    expect(lines).toEqual(["  16  acme/afk-factory-extension  機能"]);
   });
 
   test("keeps the other columns on the first line", () => {
@@ -385,25 +385,25 @@ describe("formatTable that folds the columns after one", () => {
 
   test("moves the columns after the fold to the line below, under the second column", () => {
     const lines = formatTable(
-      [row("aaaa", "bbbb", "u-stem/afk-factory-extension")],
+      [row("aaaa", "bbbb", "acme/afk-factory-extension")],
       { ...FOLD, width: 20 },
     );
 
     expect(lines).toEqual([
       "  aaaa  bbbb",
-      "        u-stem/afk-factory-extension",
+      "        acme/afk-factory-extension",
     ]);
   });
 
   test("folds every row in the same way", () => {
     const lines = formatTable(
-      [row("aaaa", "bbbb", "u-stem/afk-factory-extension"), row("a", "b", "c")],
+      [row("aaaa", "bbbb", "acme/afk-factory-extension"), row("a", "b", "c")],
       { ...FOLD, width: 20 },
     );
 
     expect(lines).toEqual([
       "  aaaa  bbbb",
-      "        u-stem/afk-factory-extension",
+      "        acme/afk-factory-extension",
       "  a     b",
       "        c",
     ]);
@@ -425,11 +425,11 @@ describe("formatTable that folds the columns after one", () => {
 
   test("does not fold when the width is not given", () => {
     const lines = formatTable(
-      [row("aaaa", "bbbb", "u-stem/afk-factory-extension")],
+      [row("aaaa", "bbbb", "acme/afk-factory-extension")],
       FOLD,
     );
 
-    expect(lines).toEqual(["  aaaa  bbbb  u-stem/afk-factory-extension"]);
+    expect(lines).toEqual(["  aaaa  bbbb  acme/afk-factory-extension"]);
   });
 });
 

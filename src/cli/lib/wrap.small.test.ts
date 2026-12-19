@@ -199,9 +199,9 @@ describe("wrapKeepingWords", () => {
   });
 
   test("does not break a word that is wider than the width", () => {
-    expect(wrapKeepingWords("a u-stem/afk-factory b", 6)).toEqual([
+    expect(wrapKeepingWords("a acme/afk-factory b", 6)).toEqual([
       "a",
-      "u-stem/afk-factory",
+      "acme/afk-factory",
       "b",
     ]);
   });
