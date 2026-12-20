@@ -86,6 +86,15 @@ test("the veil of an away stays through Esc and a reload, and returning turns au
   const dialog = page.getByRole("dialog", { name: "作業項目を追加" });
   const title = dialog.getByRole("textbox", { name: "タイトル" });
   await title.fill("Keep this draft");
+  // ダイアログの中身を描き直し続ける。フォーカスが行き場を失った一瞬に描き直しが重なると、ダイアログの部品が外枠へフォーカスを移すため。
+  await dialog.evaluate((element) => {
+    setInterval(() => {
+      const node = document.createElement("span");
+      node.hidden = true;
+      element.append(node);
+      node.remove();
+    }, 0);
+  });
   // 描画を遅くして、パレットが閉じきる前に幕が出る順を、起こしやすくする。この順でも、入力の中へ戻れることを確かめるため。
   const devtools = await page.context().newCDPSession(page);
   await devtools.send("Emulation.setCPUThrottlingRate", { rate: 4 });

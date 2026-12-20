@@ -117,8 +117,15 @@ export function AwayOverlay({
                 // 要約へ移ったときは、移った先の見出しがフォーカスを受けている。奪わない。
                 // 移らずに幕が消えたときだけ、フォーカスが行き場を失う(body に落ちる)ので、元の要素へ戻す。
                 // 元の要素がなければ見出しへ、下にダイアログがあれば、その中の要素へ戻る。
-                if (isFocusLost(document.activeElement)) {
-                  focusOrMainHeading(returnTarget.current);
+                // 下のダイアログは、フォーカスが行き場を失った間に中身が描き直されると、入力の欄ではなく、自分の外枠へフォーカスを移す。
+                // 元の要素を含む要素に移っているのも、戻せていないとみなす。
+                const active = document.activeElement;
+                const target = returnTarget.current;
+                if (
+                  isFocusLost(active) ||
+                  (active !== target && active?.contains(target) === true)
+                ) {
+                  focusOrMainHeading(target);
                 }
                 returnTarget.current = null;
               }}
