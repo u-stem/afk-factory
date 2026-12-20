@@ -9,12 +9,14 @@ import {
   isNotNull,
   isNull,
   notInArray,
+  or,
   type SQL,
   sql,
 } from "drizzle-orm";
 
 import type { MergedAuditStore } from "@/server/application/ports/merged-audit-store";
 import type { FindingAnswer } from "@/server/application/ports/pull-request-review-store";
+import { auditPrePrReviews } from "@/server/domain/audit-pre-pr-review";
 import type { AuditReviewFinding } from "@/server/domain/audit-review-findings";
 import { entryKindsAnswering } from "@/server/domain/change-request";
 import {
@@ -40,6 +42,7 @@ import {
   workItems,
   workItemStatusChanges,
 } from "@/server/infrastructure/db/schema";
+import { createSqlitePrePrReviewRepository } from "@/server/infrastructure/db/sqlite-pre-pr-review-repository";
 import { fixAnswersOf } from "@/server/infrastructure/db/sqlite-pull-request-review-store";
 import { insertWorkItem } from "@/server/infrastructure/db/sqlite-work-item-repository";
 import { parseStoredReviewReport } from "@/server/infrastructure/review-report";
@@ -109,6 +112,7 @@ function hasHumanEntry(): SQL {
 export function createSqliteMergedAuditStore(
   db: AppDatabase,
 ): MergedAuditStore {
+  const prePrReviews = createSqlitePrePrReviewRepository(db);
   // PR を作った実行ごとに、その PR への修正の実行の危険度を読む。
   function revisionRisks(
     runIds: readonly string[],
@@ -190,6 +194,7 @@ export function createSqliteMergedAuditStore(
         outcome === HANDED_OFF ? fixAnswersOf(db, row.runId) : new Map();
       stored.report.findings.forEach((finding, index) => {
         findings.push({
+          review: "pull_request",
           round,
           index,
           label: finding.label,
@@ -207,6 +212,27 @@ export function createSqliteMergedAuditStore(
       });
     });
     return { findings, unreadableReportCount };
+  }
+
+  // この PR に属する、PR 前のレビューと、その指摘の直しの記録を読む。
+  // PR 前のレビューは、PR を作る前の、公開の段階で行うので、PR を作った実行のものだけが、この PR に属する。修正の実行は、公開の段階を通らず、記録を持たない。
+  // ただし、入力待ちから続けた実行は、止まった実行と作業のフォルダとブランチを共有する。連なりの最初の実行から数えて、同じ連なりの実行の記録も、この PR の記録として読む。
+  // 1つの実行は、検証済みのコミットごとに1件の記録を持つので、複数あるときは、記録した時刻の古い順に並ぶ(`auditPrePrReviews`)。
+  function readPrePrAudit(candidate: {
+    readonly runId: string;
+    readonly continuesRunId: string | null;
+  }): ReturnType<typeof auditPrePrReviews> {
+    const owner = candidate.continuesRunId ?? candidate.runId;
+    const chain = db
+      .select({ id: runs.id })
+      .from(runs)
+      .where(or(eq(runs.id, owner), eq(runs.continuesRunId, owner)))
+      .orderBy(asc(runs.startedAt), asc(runs.id))
+      .all();
+    return auditPrePrReviews({
+      reviews: chain.flatMap(({ id }) => prePrReviews.listByRun(id)),
+      fixes: chain.flatMap(({ id }) => prePrReviews.listFixesByRun(id)),
+    });
   }
 
   // 見直す対象の条件(`MergedAuditStore.listCandidates` の条件のうち、期間と監査済みかを除く)に、`filters` を足して読む。
@@ -290,6 +316,7 @@ export function createSqliteMergedAuditStore(
         .select({
           humanCommitCount: runs.humanCommitCount,
           postMergeCi: runs.postMergeCi,
+          continuesRunId: runs.continuesRunId,
         })
         .from(runs)
         .where(eq(runs.id, candidate.runId))
@@ -337,12 +364,17 @@ export function createSqliteMergedAuditStore(
         )
         .all();
       const reviewed = readReviewFindings(candidate);
+      const prePr = readPrePrAudit({
+        runId: candidate.runId,
+        continuesRunId: run.continuesRunId,
+      });
       return {
         originalTitle: item.title,
         originalDescription: item.description,
         reviewFindingCount: reviews.reduce((sum, row) => sum + row.findings, 0),
         reviewHandoffCount: reviews.reduce((sum, row) => sum + row.handoffs, 0),
-        reviewFindings: reviewed.findings,
+        prePrReviews: prePr.reviews,
+        reviewFindings: [...reviewed.findings, ...prePr.findings],
         unreadableReviewReportCount: reviewed.unreadableReportCount,
         humanCommitCount: run.humanCommitCount,
         changeRequestCount: requests.reduce((sum, row) => sum + row.total, 0),

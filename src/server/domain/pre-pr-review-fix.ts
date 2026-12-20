@@ -265,8 +265,15 @@ export function fixCountsOf(
 
 const SECTION_HEADING = "#### PR 前のレビューの指摘";
 
-// 件数の句。0件のものは書かない。全部0件(指摘ごとの扱いが空)なら undefined。
-function fixCountText(counts: FixCounts): string | undefined {
+/**
+ * 扱いごとの件数の句にする。0件のものは書かない。
+ *
+ * PR の本文の節の1行目と、監査の頼みの背景が使う。
+ *
+ * @param counts 扱いごとの件数(`fixCountsOf`)。
+ * @returns 「直した1件、直していない2件」の形の句。全部0件(指摘ごとの扱いが空)なら undefined。
+ */
+export function fixCountText(counts: FixCounts): string | undefined {
   const said = [
     ["直した", counts.fixed],
     ["直していない", counts.unfixed],

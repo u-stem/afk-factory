@@ -1,7 +1,12 @@
+import type {
+  PrePrAuditFinding,
+  PrePrFindingHandling,
+} from "@/server/domain/audit-pre-pr-review";
 import type { ChangeRequestReplyKind } from "@/server/domain/change-request";
+import { stopReasonText } from "@/server/domain/pre-pr-review-fix";
 import {
   FINDING_LABELS,
-  type FindingLabel,
+  type ReviewFinding,
 } from "@/server/domain/pull-request-review";
 import type { HandoffRefusal } from "@/server/domain/review-handoff";
 import {
@@ -58,21 +63,23 @@ type AuditFindingHandling =
   | { readonly kind: "handed_off"; readonly reply: AuditFindingReply | null }
   | { readonly kind: "not_handed_off"; readonly reason: HandoffRefusal };
 
-/** 監査の頼みに載せる、レビューの指摘1件。レビューの報告の指摘と、記録から分かる扱いである。 */
-export type AuditReviewFinding = {
+/** 監査の頼みに載せる、PR を作った後のレビューの指摘1件。レビューの報告の指摘と、記録から分かる扱いである。 */
+type PullRequestAuditFinding = ReviewFinding & {
+  readonly review: "pull_request";
   /** 報告を持つレビューの何回目か。1 から数え、古いほうが小さい。報告のないレビューと、読み戻せない報告は数えない。 */
   readonly round: number;
   /** レビューの報告の中での位置。0 から数える。 */
   readonly index: number;
-  readonly label: FindingLabel;
-  /** 指摘するファイルのパス。PR 全体への指摘は null。 */
-  readonly path: string | null;
-  /** 指摘する行。ファイル全体と PR 全体への指摘は null。 */
-  readonly line: number | null;
-  readonly title: string;
-  readonly body: string;
   readonly handling: AuditFindingHandling;
 };
+
+/**
+ * 監査の頼みに載せる、レビューの指摘1件。
+ *
+ * どのレビューの指摘かを `review` で持つ。PR を作った後のレビュー(`pull_request`)の指摘は、元の項目の修正に渡したかの扱いを持つ。
+ * PR 前のレビュー(`pre_pr`)の指摘は、PR を作る前の直しの扱いを持つ。渡す扱いは、PR 前のレビューにはない。
+ */
+export type AuditReviewFinding = PullRequestAuditFinding | PrePrAuditFinding;
 
 // 渡さなかった理由ごとの、扱いの文。
 // `src/shared/review-handoff-text.ts` と同じ理由を、別の形で持つ。層の決まりで、server は shared を import できず、共有できない。
@@ -163,8 +170,68 @@ function handlingText(handling: AuditFindingHandling): string {
   }
 }
 
+// PR 前のレビューの指摘の扱いの文。直しの記録にないことは、記録にないと書く。
+function prePrHandlingText(handling: PrePrFindingHandling): string {
+  switch (handling.kind) {
+    case "fixed":
+      return "PR を作る前に直した";
+    case "declined":
+      return "PR を作る前に、直さないと決めた";
+    case "answered":
+      return "PR を作る前に、質問に答えた";
+    case "unfixed":
+      return handling.reason === null
+        ? "直していない（理由は、記録にない）"
+        : `直していない（理由: ${stopReasonText(handling.reason)}）`;
+    case "no_fix_record":
+      return "直しの記録がない";
+    case "fix_unfinished":
+      return "直しを始めた記録だけがあり、終えた記録がない";
+    case "fix_unreadable":
+      return "直しの記録を読み戻せなかった（この指摘の扱いは分からない）";
+  }
+}
+
+// 指摘の扱いの文。
+function findingHandlingText(finding: AuditReviewFinding): string {
+  return finding.review === "pre_pr"
+    ? prePrHandlingText(finding.handling)
+    : handlingText(finding.handling);
+}
+
+// 扱いに添える、エージェントの文。PR を作った後は修正の実行の返信、PR 前は直しの理由である。ないときは null。
+function agentTextOf(
+  finding: AuditReviewFinding,
+): { readonly label: string; readonly body: string } | null {
+  if (finding.review === "pre_pr") {
+    const { handling } = finding;
+    return handling.kind === "fixed" ||
+      handling.kind === "declined" ||
+      handling.kind === "answered"
+      ? { label: "理由:", body: handling.reply }
+      : null;
+  }
+  return finding.handling.kind === "handed_off" &&
+    finding.handling.reply !== null
+    ? { label: "返信:", body: finding.handling.reply.body }
+    : null;
+}
+
+// どのレビューの指摘かを言う句。PR 前のレビューが複数回あるときだけ、何回目かを添える。
+function reviewText(finding: AuditReviewFinding): string {
+  if (finding.review === "pull_request") {
+    return `PR のレビュー（${finding.round}回目）`;
+  }
+  return finding.rounds === 1
+    ? "PR 前のレビュー"
+    : `PR 前のレビュー（${finding.round}回目）`;
+}
+
 function locationText(finding: AuditReviewFinding): string {
-  if (finding.path === null) return "PR 全体";
+  // PR 前のレビューの時点では、PR がまだない。
+  if (finding.path === null) {
+    return finding.review === "pre_pr" ? "変更全体" : "PR 全体";
+  }
   const path = toSingleLine(visible(finding.path).text, PATH_MAX);
   return finding.line === null ? path : `${path}:${finding.line}`;
 }
@@ -176,19 +243,20 @@ function entryText(
 ): { text: string; shortened: boolean } {
   const title = visible(finding.title);
   const body = indentedBlock(finding.body, BODY_MAX);
-  const reply =
-    finding.handling.kind === "handed_off" ? finding.handling.reply : null;
+  const agentText = agentTextOf(finding);
   const replyBlock =
-    reply === null ? null : indentedBlock(reply.body, REPLY_MAX);
+    agentText === null ? null : indentedBlock(agentText.body, REPLY_MAX);
   const cut =
     title.cutToEnd || body.cutToEnd || (replyBlock?.cutToEnd ?? false);
   const text = [
-    `[${position}] ${finding.label} ${locationText(finding)}（レビュー${finding.round}回目）`,
-    `扱い: ${handlingText(finding.handling)}`,
+    `[${position}] ${finding.label} ${locationText(finding)} — ${reviewText(finding)}`,
+    `扱い: ${findingHandlingText(finding)}`,
     `見出し: ${toSingleLine(title.text, TITLE_MAX)}`,
     "本文:",
     ...body.lines,
-    ...(replyBlock === null ? [] : ["返信:", ...replyBlock.lines]),
+    ...(agentText === null || replyBlock === null
+      ? []
+      : [agentText.label, ...replyBlock.lines]),
     ...(cut ? ["注: 閉じていない HTML の構文があったので、後ろを除いた"] : []),
   ].join("\n");
   const limited = truncateText(text, AUDIT_REVIEW_FINDING_MAX_LENGTH, "start");
@@ -199,9 +267,11 @@ function entryText(
 }
 
 // 重い順(must が先)、同じなら新しいレビュー、同じなら報告の中の順。
+// PR 前のレビューは、PR を作った後のどのレビューより古い。
 function byWeight(a: AuditReviewFinding, b: AuditReviewFinding): number {
   return (
     FINDING_LABELS.indexOf(a.label) - FINDING_LABELS.indexOf(b.label) ||
+    Number(a.review === "pre_pr") - Number(b.review === "pre_pr") ||
     b.round - a.round ||
     a.index - b.index
   );
@@ -210,7 +280,7 @@ function byWeight(a: AuditReviewFinding, b: AuditReviewFinding): number {
 /**
  * レビューの指摘を、監査の頼みに載せる文にする。
  *
- * 重い順(`must` が先)、同じ重さなら新しいレビューの順に並べ、上限に収まるところまでを載せる。
+ * 重い順(`must` が先)、同じ重さなら新しいレビューの順に並べ、上限に収まるところまでを載せる。PR 前のレビューは、PR を作った後のレビューより古い。
  * 上限は、件数(`AUDIT_REVIEW_FINDINGS_MAX`)と、文の長さの合計(`totalMax`)である。
  * 合計は、指摘の間の空の行を含め、UTF-16 の単位で数える。返信と本文は、指摘ごとの上限で先に切れやすい。
  * 入らない指摘に出会ったら、そこで止める。後ろの軽い指摘を先に載せて、順を崩さないため。

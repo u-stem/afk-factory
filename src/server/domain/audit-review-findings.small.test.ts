@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test";
 
+import type { PrePrAuditFinding } from "@/server/domain/audit-pre-pr-review";
 import {
   AUDIT_REVIEW_FINDING_MAX_LENGTH,
   AUDIT_REVIEW_FINDINGS_MAX,
@@ -7,12 +8,20 @@ import {
   type AuditReviewFinding,
   excerptReviewFindings,
 } from "@/server/domain/audit-review-findings";
+import { stopReasonText } from "@/server/domain/pre-pr-review-fix";
 import { HANDOFF_REFUSALS } from "@/server/domain/review-handoff";
 
+// 報告を読んだ、PR を作った後のレビューの指摘。
+type PullRequestFinding = Extract<
+  AuditReviewFinding,
+  { review: "pull_request" }
+>;
+
 function finding(
-  overrides: Partial<AuditReviewFinding> = {},
+  overrides: Partial<PullRequestFinding> = {},
 ): AuditReviewFinding {
   return {
+    review: "pull_request",
     round: 1,
     index: 0,
     label: "must",
@@ -54,19 +63,19 @@ describe("the limits of the review findings", () => {
 describe("excerptReviewFindings", () => {
   test("writes the label, the place and the round on the first line", () => {
     expect(textOf([finding({ round: 2 })]).split("\n")[0]).toBe(
-      "[1] must src/a.ts:12（レビュー2回目）",
+      "[1] must src/a.ts:12 — PR のレビュー（2回目）",
     );
   });
 
   test("writes the path alone for a finding on a whole file", () => {
     expect(textOf([finding({ line: null })]).split("\n")[0]).toBe(
-      "[1] must src/a.ts（レビュー1回目）",
+      "[1] must src/a.ts — PR のレビュー（1回目）",
     );
   });
 
   test("writes the whole pull request for a finding without a path", () => {
     expect(textOf([finding({ path: null, line: null })]).split("\n")[0]).toBe(
-      "[1] must PR 全体（レビュー1回目）",
+      "[1] must PR 全体 — PR のレビュー（1回目）",
     );
   });
 
@@ -222,7 +231,7 @@ describe("excerptReviewFindings", () => {
         finding({ label: "nits", title: "small" }),
         finding({ label: "must", title: "big", index: 1 }),
       ]).split("\n")[0],
-    ).toBe("[1] must src/a.ts:12（レビュー1回目）");
+    ).toBe("[1] must src/a.ts:12 — PR のレビュー（1回目）");
   });
 
   test("puts the findings in the order must, imo, nits and q", () => {
@@ -242,7 +251,7 @@ describe("excerptReviewFindings", () => {
     expect(
       textOf([finding({ round: 1 }), finding({ round: 3 })])
         .split("\n")[0]
-        ?.includes("レビュー3回目"),
+        ?.includes("PR のレビュー（3回目）"),
     ).toBe(true);
   });
 
@@ -261,8 +270,8 @@ describe("excerptReviewFindings", () => {
         .split("\n")
         .filter((line) => line.startsWith("[")),
     ).toEqual([
-      "[1] must src/a.ts:12（レビュー1回目）",
-      "[2] must src/a.ts:12（レビュー1回目）",
+      "[1] must src/a.ts:12 — PR のレビュー（1回目）",
+      "[2] must src/a.ts:12 — PR のレビュー（1回目）",
     ]);
   });
 
@@ -358,5 +367,176 @@ describe("excerptReviewFindings", () => {
     expect(textOf([finding({ path: "p".repeat(150), line: 3 })])).toContain(
       `${"p".repeat(100)}…:3`,
     );
+  });
+});
+
+describe("excerptReviewFindings: the findings of the review before the pull request", () => {
+  function prePr(
+    overrides: Partial<PrePrAuditFinding> = {},
+  ): AuditReviewFinding {
+    return {
+      review: "pre_pr",
+      round: 1,
+      rounds: 1,
+      index: 0,
+      label: "must",
+      path: "src/a.ts",
+      line: 12,
+      title: "Missing null check",
+      body: "The value can be null here.",
+      handling: { kind: "fixed", reply: "added the check" },
+      ...overrides,
+    };
+  }
+
+  test("names the review before the pull request on the first line", () => {
+    expect(textOf([prePr()]).split("\n")[0]).toBe(
+      "[1] must src/a.ts:12 — PR 前のレビュー",
+    );
+  });
+
+  test("numbers the review when there are several", () => {
+    expect(textOf([prePr({ round: 2, rounds: 3 })]).split("\n")[0]).toBe(
+      "[1] must src/a.ts:12 — PR 前のレビュー（2回目）",
+    );
+  });
+
+  test("numbers the first of several reviews too", () => {
+    expect(textOf([prePr({ round: 1, rounds: 2 })]).split("\n")[0]).toBe(
+      "[1] must src/a.ts:12 — PR 前のレビュー（1回目）",
+    );
+  });
+
+  test("calls a finding without a path the whole change, as there is no pull request yet", () => {
+    expect(
+      textOf([prePr({ path: null, line: null })]).split("\n")[0],
+    ).toStartWith("[1] must 変更全体 — ");
+  });
+
+  test("says that a finding was fixed before the pull request", () => {
+    expect(textOf([prePr()])).toContain("扱い: PR を作る前に直した\n見出し");
+  });
+
+  test("says that a finding was declined before the pull request", () => {
+    expect(
+      textOf([prePr({ handling: { kind: "declined", reply: "r" } })]),
+    ).toContain("扱い: PR を作る前に、直さないと決めた\n");
+  });
+
+  test("says that a finding was answered before the pull request", () => {
+    expect(
+      textOf([prePr({ handling: { kind: "answered", reply: "r" } })]),
+    ).toContain("扱い: PR を作る前に、質問に答えた\n");
+  });
+
+  test("writes the reason of the agent, indented, after the body", () => {
+    expect(
+      textOf([
+        prePr({ handling: { kind: "declined", reply: "not a bug\nsecond" } }),
+      ]),
+    ).toContain(
+      "本文:\n  The value can be null here.\n理由:\n  not a bug\n  second",
+    );
+  });
+
+  test("keeps the head of a long reason and marks the cut", () => {
+    expect(
+      textOf([prePr({ handling: { kind: "fixed", reply: "y".repeat(400) } })]),
+    ).toContain(`  ${"y".repeat(150)}…`);
+  });
+
+  test.each(["budget_cap", "verification_failed", "no_answer"] as const)(
+    "says why a finding was not fixed, from the stop reason %s",
+    (reason) => {
+      expect(
+        textOf([prePr({ handling: { kind: "unfixed", reason } })]),
+      ).toContain(`扱い: 直していない（理由: ${stopReasonText(reason)}）\n`);
+    },
+  );
+
+  test("says that no reason is recorded for a finding that was not fixed", () => {
+    expect(
+      textOf([prePr({ handling: { kind: "unfixed", reason: null } })]),
+    ).toContain("扱い: 直していない（理由は、記録にない）\n");
+  });
+
+  test("writes no reason block for a finding that was not fixed", () => {
+    expect(
+      textOf([prePr({ handling: { kind: "unfixed", reason: "budget_cap" } })]),
+    ).not.toContain("理由:\n");
+  });
+
+  test("says that there is no fix record", () => {
+    expect(textOf([prePr({ handling: { kind: "no_fix_record" } })])).toContain(
+      "扱い: 直しの記録がない\n",
+    );
+  });
+
+  test("says that the fix did not finish", () => {
+    expect(textOf([prePr({ handling: { kind: "fix_unfinished" } })])).toContain(
+      "扱い: 直しを始めた記録だけがあり、終えた記録がない\n",
+    );
+  });
+
+  test("says that the fix record could not be read, and not that a decision was made", () => {
+    expect(textOf([prePr({ handling: { kind: "fix_unreadable" } })])).toContain(
+      "扱い: 直しの記録を読み戻せなかった（この指摘の扱いは分からない）\n",
+    );
+  });
+
+  test("removes the hidden HTML of the reason", () => {
+    expect(
+      textOf([
+        prePr({ handling: { kind: "fixed", reply: "ok <!-- hide --> done" } }),
+      ]),
+    ).not.toContain("hide");
+  });
+
+  test("says in the entry that an unclosed HTML construct of the reason cut the text", () => {
+    expect(
+      textOf([
+        prePr({ handling: { kind: "fixed", reply: "ok <!-- never closed" } }),
+      ]),
+    ).toContain("注: 閉じていない HTML の構文があったので、後ろを除いた");
+  });
+
+  test("puts a finding of the review before the pull request after one of the pull request with the same label", () => {
+    expect(
+      textOf([prePr({ title: "early" }), finding({ title: "late" })]).split(
+        "\n",
+      )[0],
+    ).toContain("PR のレビュー");
+  });
+
+  test("puts a heavier finding of the review before the pull request first", () => {
+    expect(
+      textOf([finding({ label: "imo" }), prePr({ label: "must" })]).split(
+        "\n",
+      )[0],
+    ).toContain("PR 前のレビュー");
+  });
+
+  test("puts the newer of two reviews before the pull request first", () => {
+    expect(
+      textOf([
+        prePr({ round: 1, rounds: 2 }),
+        prePr({ round: 2, rounds: 2 }),
+      ]).split("\n")[0],
+    ).toContain("（2回目）");
+  });
+
+  test("keeps one finding within its limit", () => {
+    expect(
+      Array.from(
+        textOf([
+          prePr({
+            path: "p".repeat(500),
+            title: "t".repeat(500),
+            body: "b".repeat(5000),
+            handling: { kind: "fixed", reply: "r".repeat(5000) },
+          }),
+        ]),
+      ).length,
+    ).toBeLessThanOrEqual(AUDIT_REVIEW_FINDING_MAX_LENGTH + 1);
   });
 });

@@ -4,6 +4,7 @@ import {
   AUDIT_FIX_TARGETS,
   AUDIT_PREVENTABLE_STAGES,
 } from "@/server/domain/audit-attribution";
+import type { AuditPrePrReview } from "@/server/domain/audit-pre-pr-review";
 import type { KnownAuditProposal } from "@/server/domain/audit-proposal";
 import { AUDIT_REVIEW_FINDINGS_FLOOR } from "@/server/domain/audit-review-findings";
 import type { AuditReviewFinding } from "@/server/domain/audit-review-findings";
@@ -30,6 +31,12 @@ import {
   TITLE_MAX_LENGTH,
 } from "@/server/domain/work-item";
 
+// 報告を読んだ、PR を作った後のレビューの指摘。
+type PullRequestFinding = Extract<
+  AuditReviewFinding,
+  { review: "pull_request" }
+>;
+
 const NOW = new Date("2026-12-15T09:00:00.000Z");
 const MERGED = new Date("2026-12-14T09:00:00.000Z");
 
@@ -55,6 +62,7 @@ function evidence(overrides: Partial<AuditEvidence> = {}): AuditEvidence {
     reviewHandoffCount: 1,
     reviewFindings: [],
     unreadableReviewReportCount: 0,
+    prePrReviews: [],
     humanCommitCount: 2,
     changeRequestCount: 1,
     postMergeCi: "passed",
@@ -448,7 +456,8 @@ describe("mergedAuditText", () => {
         "- PR: https://github.com/acme/blog/pull/7",
         `- マージのコミット: ${"a".repeat(40)}`,
         "- 危険度: 記録なし",
-        "- レビューの指摘: 3件（元の項目の修正に渡した回数: 1回）",
+        "- PR 前のレビュー: 記録なし",
+        "- PR を作った後のレビューの指摘: 3件（元の項目の修正に渡した回数: 1回）",
         "- 人が足したコミット: 2個",
         "- 修正依頼: 1件",
         "- マージの後の CI: 成功（マージのコミットに付いたチェックの総合の結果です。チェックの名前は記録していないので、どのジョブを含むかは分かりません）",
@@ -680,9 +689,10 @@ describe("mergedAuditText", () => {
 
 describe("mergedAuditText: the review findings", () => {
   function reviewFinding(
-    overrides: Partial<AuditReviewFinding> = {},
+    overrides: Partial<PullRequestFinding> = {},
   ): AuditReviewFinding {
     return {
+      review: "pull_request",
       round: 1,
       index: 0,
       label: "must",
@@ -709,7 +719,7 @@ describe("mergedAuditText: the review findings", () => {
 
   test("tells in the third point that the content of the findings is in the background", () => {
     expect(text().description).toContain(
-      "3. レビューの指摘のうち、見送ったものが妥当だったか。レビューが見逃したものがないか。レビューの指摘の中身は、背景の区切りの中にある。GitHub を読む道具は、ファクトリーが書いたレビューを返さないことがある\n",
+      "3. レビューの指摘のうち、見送ったものが妥当だったか。PR 前のレビューと、PR を作った後のレビューの、両方を見る。直さなかった指摘と、直せなかった指摘が、見送ってよいものだったか、PR の本文に書かれていたかを確かめる。レビューが見逃したものがないか。レビューの指摘の中身は、背景の区切りの中にある。GitHub を読む道具は、ファクトリーが書いたレビューを返さないことがある\n",
     );
   });
 
@@ -725,7 +735,7 @@ describe("mergedAuditText: the review findings", () => {
 
   test("fences the findings", () => {
     expect(text({ reviewFindings: [reviewFinding()] }).description).toContain(
-      "```\n<audit-review-findings-nonce3>\n[1] must src/a.ts:12（レビュー1回目）\n",
+      "```\n<audit-review-findings-nonce3>\n[1] must src/a.ts:12 — PR のレビュー（1回目）\n",
     );
   });
 
@@ -767,7 +777,7 @@ describe("mergedAuditText: the review findings", () => {
 
   test("writes no fence and one line when no finding is recorded", () => {
     expect(text().description).toContain(
-      "### レビューの指摘の中身\n\nレビューの指摘の中身は、ファクトリーの記録にありません。",
+      "### レビューの指摘の中身\n\nPR を作った後のレビューの指摘の中身は、ファクトリーの記録にありません。\nPR 前のレビューの記録は、ありません。",
     );
   });
 
@@ -851,6 +861,248 @@ describe("mergedAuditText: the review findings", () => {
                 },
               }),
             ),
+            unreadableReviewReportCount: 9,
+          }).description,
+        ),
+      ).toBeLessThanOrEqual(DESCRIPTION_MAX_LENGTH - 200);
+    },
+  );
+});
+
+describe("mergedAuditText: the review before the pull request", () => {
+  function prePrFinding(
+    overrides: Partial<Extract<AuditReviewFinding, { review: "pre_pr" }>> = {},
+  ): AuditReviewFinding {
+    return {
+      review: "pre_pr",
+      round: 1,
+      rounds: 1,
+      index: 0,
+      label: "must",
+      path: "src/b.ts",
+      line: 3,
+      title: "Unfixed finding",
+      body: "The value can be null here.",
+      handling: { kind: "declined", reply: "It cannot be null." },
+      ...overrides,
+    };
+  }
+
+  function text(overrides: Partial<AuditEvidence> = {}) {
+    return mergedAuditText(
+      {
+        candidate: candidate(),
+        evidence: evidence(overrides),
+        repository: "acme/blog",
+        proposals: [],
+      },
+      counter(),
+    );
+  }
+
+  function reviewFindingOf(
+    overrides: Partial<PullRequestFinding> = {},
+  ): AuditReviewFinding {
+    return {
+      review: "pull_request",
+      round: 1,
+      index: 0,
+      label: "must",
+      path: "src/a.ts",
+      line: 12,
+      title: "Missing null check",
+      body: "The value can be null here.",
+      handling: { kind: "handed_off", reply: null },
+      ...overrides,
+    };
+  }
+
+  const NO_FINDING: AuditPrePrReview = {
+    outcome: "reviewed",
+    countable: true,
+    handlings: [],
+  };
+
+  test("asks to look at both reviews and at what was left, in the third point", () => {
+    expect(text().description).toContain(
+      "PR 前のレビューと、PR を作った後のレビューの、両方を見る。直さなかった指摘と、直せなかった指摘が、見送ってよいものだったか、PR の本文に書かれていたかを確かめる。",
+    );
+  });
+
+  test("writes the line of the review before the pull request before the line of the reviews after it", () => {
+    const lines = text({ prePrReviews: [NO_FINDING] }).description.split("\n");
+
+    expect(
+      lines.findIndex((line) => line.startsWith("- PR 前のレビュー: ")) <
+        lines.findIndex((line) =>
+          line.startsWith("- PR を作った後のレビューの指摘: "),
+        ),
+    ).toBe(true);
+  });
+
+  test("says that the review found nothing", () => {
+    expect(text({ prePrReviews: [NO_FINDING] }).description).toContain(
+      "- PR 前のレビュー: 行った。指摘なし\n",
+    );
+  });
+
+  test("says that the review was not done, with the reason", () => {
+    expect(
+      text({ prePrReviews: [{ outcome: "skipped", reason: "budget_short" }] })
+        .description,
+    ).toContain(
+      "- PR 前のレビュー: 行っていない（実行の金額の残りが足りなかったため）\n",
+    );
+  });
+
+  test("says that the review failed, with the reason", () => {
+    expect(
+      text({ prePrReviews: [{ outcome: "failed", reason: "no_report" }] })
+        .description,
+    ).toContain(
+      "- PR 前のレビュー: 終えられなかった（決まった形の報告が得られなかったため）\n",
+    );
+  });
+
+  test("says that the record could not be read", () => {
+    expect(
+      text({
+        prePrReviews: [{ outcome: "failed", reason: "unreadable_record" }],
+      }).description,
+    ).toContain("- PR 前のレビュー: 記録を読み戻せなかった\n");
+  });
+
+  test("says the number of findings and the counts by handling", () => {
+    expect(
+      text({
+        prePrReviews: [
+          {
+            outcome: "reviewed",
+            countable: true,
+            handlings: [
+              { kind: "fixed", reply: "a" },
+              { kind: "declined", reply: "b" },
+            ],
+          },
+        ],
+      }).description,
+    ).toContain(
+      "- PR 前のレビュー: 行った。指摘2件（直した1件、直していない1件）\n",
+    );
+  });
+
+  test("tells that the line of the reviews after the pull request counts those", () => {
+    expect(text().description).toContain(
+      "- PR を作った後のレビューの指摘: 3件（元の項目の修正に渡した回数: 1回）\n",
+    );
+  });
+
+  test("puts a finding of the review before the pull request in the same fence as the others", () => {
+    expect(
+      text({
+        reviewFindings: [reviewFindingOf(), prePrFinding()],
+      }).description.split("<audit-review-findings-").length,
+    ).toBe(3);
+  });
+
+  test("lists the finding of the review before the pull request with its handling and reason", () => {
+    expect(text({ reviewFindings: [prePrFinding()] }).description).toContain(
+      "[1] must src/b.ts:3 — PR 前のレビュー\n扱い: PR を作る前に、直さないと決めた\n見出し: Unfixed finding\n本文:\n  The value can be null here.\n理由:\n  It cannot be null.\n",
+    );
+  });
+
+  test("tells which review each finding came from", () => {
+    expect(text({ reviewFindings: [prePrFinding()] }).description).toContain(
+      "指摘ごとに、PR 前のレビューと、PR を作った後のレビューの、どちらの指摘かを書いています。",
+    );
+  });
+
+  test("tells that the review before the pull request is older than the others", () => {
+    expect(text({ reviewFindings: [prePrFinding()] }).description).toContain(
+      "重い順に、同じ重さなら新しいレビューの順に載せています。PR 前のレビューは、PR を作った後のレビューより古い扱いです。",
+    );
+  });
+
+  test("tells which texts the agents wrote and which the factory recorded", () => {
+    expect(text({ reviewFindings: [prePrFinding()] }).description).toContain(
+      "「扱い」は、ファクトリーの記録から読んだものです。「理由」と「返信」は、エージェントが書いた文です。記録にないことは、記録にないと書いています。",
+    );
+  });
+
+  test("shares the count limit with the findings after the pull request", () => {
+    expect(
+      text({
+        reviewFindings: [
+          ...Array.from({ length: 30 }, (_, index) =>
+            reviewFindingOf({ index, title: "t", body: "b", path: null }),
+          ),
+          ...Array.from({ length: 30 }, (_, index) =>
+            prePrFinding({ index, title: "t", body: "b", path: null }),
+          ),
+        ],
+      }).description,
+    ).toContain("ほか20件は、大きさの上限のために省いています。");
+  });
+
+  test("says in the section that the review before the pull request found nothing", () => {
+    expect(text({ prePrReviews: [NO_FINDING] }).description).toContain(
+      "ファクトリーの記録にありません。\nPR 前のレビューの指摘は、ありませんでした。",
+    );
+  });
+
+  test("does not say in the section that nothing was found when the review was not done", () => {
+    expect(
+      text({ prePrReviews: [{ outcome: "skipped", reason: "empty_diff" }] })
+        .description,
+    ).toContain(
+      "PR 前のレビューの指摘の中身は、ありません。結果は、背景の「PR 前のレビュー」の行のとおりです。",
+    );
+  });
+
+  test("says where the unreadable reports are, before the note about the review before the pull request", () => {
+    expect(text({ unreadableReviewReportCount: 1 }).description).toContain(
+      "読み戻せなかったレビューの報告が1件あります。その指摘は載せていません。\nPR 前のレビューの記録は、ありません。",
+    );
+  });
+
+  test("lists at most five reviews on the line and counts the others", () => {
+    expect(
+      text({
+        prePrReviews: Array.from({ length: 9 }, (): AuditPrePrReview => ({
+          outcome: "skipped",
+          reason: "empty_diff",
+        })),
+      }).description,
+    ).toContain("、ほか4回）\n");
+  });
+
+  // 最悪の入力: 指摘を PR 前のレビューの指摘で埋め、背景の行も、いちばん長い並びにする。
+  test.each(["t", "`", "\n", "😀", "``` ", "é"])(
+    "keeps the description within the limit when every text of the review before the pull request is full of %j",
+    (filler) => {
+      expect(
+        countGraphemes(
+          text({
+            originalTitle: filler.repeat(TITLE_MAX_LENGTH * 2),
+            originalDescription: filler.repeat(DESCRIPTION_MAX_LENGTH),
+            reviewFindings: Array.from({ length: 60 }, (_, index) =>
+              prePrFinding({
+                index,
+                round: 5,
+                rounds: 5,
+                path: filler.repeat(300),
+                title: filler.repeat(300),
+                body: filler.repeat(3000),
+                handling: { kind: "fixed", reply: filler.repeat(3000) },
+              }),
+            ),
+            prePrReviews: Array.from({ length: 9 }, (): AuditPrePrReview => ({
+              outcome: "reviewed",
+              countable: false,
+              handlings: Array.from({ length: 20 }, () => ({
+                kind: "fix_unreadable" as const,
+              })),
+            })),
             unreadableReviewReportCount: 9,
           }).description,
         ),
@@ -995,6 +1247,7 @@ describe("mergedAuditText: the proposals that exist", () => {
     const description = text([proposal()], {
       reviewFindings: [
         {
+          review: "pull_request",
           round: 1,
           index: 0,
           label: "must",
@@ -1024,6 +1277,7 @@ describe("mergedAuditText: the proposals that exist", () => {
       text([proposal()], {
         reviewFindings: [
           {
+            review: "pull_request",
             round: 1,
             index: 0,
             label: "must",
@@ -1161,6 +1415,7 @@ describe("mergedAuditText: the proposals that exist", () => {
           originalTitle: filler.repeat(TITLE_MAX_LENGTH * 2),
           originalDescription: filler.repeat(DESCRIPTION_MAX_LENGTH),
           reviewFindings: Array.from({ length: 60 }, (_, index) => ({
+            review: "pull_request" as const,
             round: 1,
             index,
             label: "must",
@@ -1186,6 +1441,7 @@ describe("mergedAuditText: the proposals that exist", () => {
   // 指摘の枠の最低の長さ。案が満杯で、元の説明が最長でも、レビューの指摘に、この長さを残す。
   describe("the room of the review findings", () => {
     const FINDINGS = Array.from({ length: 40 }, (_, index) => ({
+      review: "pull_request" as const,
       round: 1,
       index,
       label: "must" as const,
@@ -1368,6 +1624,7 @@ describe("mergedAuditText: the proposals that exist", () => {
     const description = text([proposal()], {
       reviewFindings: [
         {
+          review: "pull_request",
           round: 1,
           index: 0,
           label: "must",
