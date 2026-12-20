@@ -25,6 +25,7 @@ import {
   WORK_ITEM_STATUSES,
   type WorkItem,
   type WorkItemStatus,
+  writesPullRequest,
 } from "@/server/domain/work-item";
 
 const ITEM_ID = "0192ce07-8c4f-7d66-afec-2482b5c9b03c";
@@ -1298,6 +1299,20 @@ describe("the kind of a work item across the flow boundary", () => {
     "tells whether a kind follows a pull request (%s)",
     (kind, expected) => {
       expect(followsPullRequest(kind)).toBe(expected);
+    },
+  );
+
+  test.each([
+    ["feature", true],
+    ["bug", true],
+    ["chore", true],
+    ["setup", true],
+    ["investigation", false],
+    ["review", false],
+  ] as const)(
+    "tells whether a kind writes a pull request (%s)",
+    (kind, expected) => {
+      expect(writesPullRequest(kind)).toBe(expected);
     },
   );
 

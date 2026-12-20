@@ -212,6 +212,25 @@ export function followsPullRequest(kind: WorkItemKind): boolean {
 }
 
 /**
+ * 種別が、PR を書く流れ(実装と初期設定)に乗っているかを答える。
+ *
+ * 書く流れの実行は、リポジトリの複製に、ブランチと worktree を作って push する。同じリポジトリでは、同時に1つしか進めない。
+ * 調査とレビューは、何も push しないので、書く流れではない。
+ *
+ * @param kind 作業項目の種別。
+ */
+export function writesPullRequest(kind: WorkItemKind): boolean {
+  switch (flowOf(kind)) {
+    case "implementation":
+    case "setup":
+      return true;
+    case "investigation":
+    case "review":
+      return false;
+  }
+}
+
+/**
  * 項目が、PR を作らずに結果の文を残す流れ(調査かレビュー)に乗っているかを答える。
  *
  * この流れの項目は、PR の確認待ちの上限の外にある。着手の確かめと、確認待ちの数え方が、実装の流れと違う。

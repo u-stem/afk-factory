@@ -4,6 +4,7 @@ import {
   nextResume,
   nextWorkItem,
   type ResumeCandidate,
+  resumeOrder,
   type StartCandidate,
 } from "@/server/domain/next-work-item";
 
@@ -91,5 +92,59 @@ describe("nextResume", () => {
 
   test("picks nothing without a request or an automatic resume", () => {
     expect(nextResume([candidate("a", null)], true, 100)).toBeUndefined();
+  });
+});
+
+describe("resumeOrder", () => {
+  function candidate(
+    runId: string,
+    requestedAtMs: number | null,
+    autoResumeAtMs: number | null = null,
+  ): ResumeCandidate {
+    return { runId, requestedAtMs, autoResumeAtMs };
+  }
+
+  test("lists the requests in the order they were made", () => {
+    expect(
+      resumeOrder([candidate("b", 20), candidate("a", 10)], false, 100),
+    ).toEqual(["a", "b"]);
+  });
+
+  test("lists the requests before the automatic resumes", () => {
+    expect(
+      resumeOrder(
+        [candidate("auto", null, 0), candidate("asked", 50)],
+        true,
+        100,
+      ),
+    ).toEqual(["asked", "auto"]);
+  });
+
+  test("lists the due automatic resumes in the order of their time", () => {
+    expect(
+      resumeOrder(
+        [candidate("later", null, 90), candidate("sooner", null, 80)],
+        true,
+        100,
+      ),
+    ).toEqual(["sooner", "later"]);
+  });
+
+  test("lists a run once when it was asked for and is due", () => {
+    expect(resumeOrder([candidate("a", 10, 0)], true, 100)).toEqual(["a"]);
+  });
+
+  test("keeps the order of the list for the same time", () => {
+    expect(
+      resumeOrder([candidate("x", 10), candidate("y", 10)], false, 100),
+    ).toEqual(["x", "y"]);
+  });
+
+  test("lists no automatic resume when auto run is off", () => {
+    expect(resumeOrder([candidate("auto", null, 0)], false, 100)).toEqual([]);
+  });
+
+  test("lists no automatic resume before its time", () => {
+    expect(resumeOrder([candidate("auto", null, 150)], true, 100)).toEqual([]);
   });
 });

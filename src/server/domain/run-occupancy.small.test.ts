@@ -302,6 +302,15 @@ describe("placementBlock", () => {
     ).toBe("worktree_in_use");
   });
 
+  test("never finds the worktree of a new run in use", () => {
+    expect(
+      placementBlock({
+        candidate: candidate({ writes: false, workTreeOwnerId: null }),
+        occupied: [occupying()],
+      }),
+    ).toBeUndefined();
+  });
+
   test("reports the worktree before the repository", () => {
     expect(
       placementBlock({

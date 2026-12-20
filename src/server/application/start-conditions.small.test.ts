@@ -167,8 +167,8 @@ describe("idleWhileRunning", () => {
   ] as const)(
     "matches factoryGateIdle with a taken slot (autoRun %p, humanWork %p)",
     (autoRun, humanWork) => {
-      expect(idleWhileRunning({ autoRun, humanWork })).toBe(
-        factoryGateIdle({ autoRun, humanWork, slotTaken: true }),
+      expect(factoryGateIdle({ autoRun, humanWork, slotTaken: true })).toBe(
+        idleWhileRunning({ autoRun, humanWork }),
       );
     },
   );

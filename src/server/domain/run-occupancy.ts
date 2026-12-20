@@ -26,8 +26,15 @@ export type OccupyingRun = {
   readonly pullRequest: PullRequestRef | null;
 };
 
-/** 始めようとする実行の、重なりを決める材料。`OccupyingRun` から実行の ID を除いたもの。 */
-export type PlacementCandidate = Omit<OccupyingRun, "runId">;
+/**
+ * 始めようとする実行の、重なりを決める材料。`OccupyingRun` から実行の ID を除いたもの。
+ *
+ * `workTreeOwnerId` は、新しい worktree を作る実行(待機中の項目の着手)では null で、ほかの実行と重ならない。
+ */
+export type PlacementCandidate = Omit<
+  OccupyingRun,
+  "runId" | "workTreeOwnerId"
+> & { readonly workTreeOwnerId: string | null };
 
 /**
  * 始められない理由。
@@ -74,6 +81,7 @@ export function placementBlock(input: {
 }): PlacementBlock | undefined {
   const { candidate, occupied } = input;
   if (
+    candidate.workTreeOwnerId !== null &&
     occupied.some((run) => run.workTreeOwnerId === candidate.workTreeOwnerId)
   ) {
     return "worktree_in_use";

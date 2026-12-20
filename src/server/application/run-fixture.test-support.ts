@@ -1,0 +1,62 @@
+import type { Run } from "@/server/application/ports/run-repository";
+
+/**
+ * テストが渡す、進行中の実行を作る関数を作る。
+ *
+ * @param startedAt 実行を始めた時刻。
+ * @returns 変える項目を受けて、進行中の実行1つを返す関数。
+ */
+export function createRunFixture(
+  startedAt: Date,
+): (overrides?: Partial<Run>) => Run {
+  return (overrides = {}) => ({
+    extensionRepository: null,
+    extensionSha: null,
+    id: "run-0",
+    workItemId: "item-0",
+    attempt: 1,
+    repository: "acme/web",
+    repositoryId: "R_web",
+    branch: "feature/afk-1",
+    startedAt,
+    startSha: null,
+    phase: "implementing",
+    fixCount: 0,
+    result: "running",
+    failureKind: null,
+    failureDetail: null,
+    failedCheck: null,
+    finishedAt: null,
+    activeMs: 0,
+    costUsd: 0,
+    sessionId: null,
+    prNumber: null,
+    prUrl: null,
+    extensions: null,
+    pauseReason: null,
+    pausedAt: null,
+    resumeAt: null,
+    resumeRequestedAt: null,
+    pausedMs: 0,
+    defaultBranch: null,
+    heldSha: null,
+    heldAt: null,
+    pushAllowedSha: null,
+    pushAllowedAt: null,
+    closeReason: null,
+    humanCommitCount: null,
+    originRunId: null,
+    continuesRunId: null,
+    baseSha: null,
+    pushedSha: null,
+    report: null,
+    reportUnreadable: false,
+    reviewReport: null,
+    reviewReportUnreadable: false,
+    changeSummary: null,
+    risk: null,
+    targetSha: null,
+    conflictHeadSha: null,
+    ...overrides,
+  });
+}
