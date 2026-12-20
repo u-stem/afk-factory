@@ -77,6 +77,21 @@ describe("githubSyncSummary", () => {
     });
   });
 
+  test("has nothing to tell while both kinds are off", () => {
+    const summary = githubSyncSummary(
+      {
+        issues: read({ reading: true, failed: true }),
+        pullRequests: read({ reading: true, failed: true }),
+      },
+      { issues: false, pullRequests: false },
+    );
+    expect(summary).toEqual({
+      reading: false,
+      lastSyncedAt: null,
+      failed: false,
+    });
+  });
+
   test("tells a read in progress and a failed round of a kind that is on", () => {
     const summary = githubSyncSummary(
       { issues: read({ reading: true }), pullRequests: read({ failed: true }) },
