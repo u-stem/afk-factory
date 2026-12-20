@@ -21,6 +21,7 @@ import {
   improvementProposals,
   inputRequests,
   prClaimChecks,
+  prePrReviewFixes,
   prePrReviews,
   products,
   pullRequestReviewComments,
@@ -181,6 +182,22 @@ describe("schema", () => {
     expect(
       foreignKeys.map((key) => getTableName(key.reference().foreignTable)),
     ).toEqual(["runs"]);
+  });
+
+  test("refers to the runs from the fixes of the pre-PR review findings", () => {
+    const { foreignKeys } = getTableConfig(prePrReviewFixes);
+
+    expect(
+      foreignKeys.map((key) => getTableName(key.reference().foreignTable)),
+    ).toEqual(["runs"]);
+  });
+
+  test("keys the fixes of the pre-PR review findings by the run and the head commit, the run first", () => {
+    const { primaryKeys } = getTableConfig(prePrReviewFixes);
+
+    expect(
+      primaryKeys.map((key) => key.columns.map((column) => column.name)),
+    ).toEqual([["run_id", "head_sha"]]);
   });
 
   test("refers to the runs from the claim checks", () => {

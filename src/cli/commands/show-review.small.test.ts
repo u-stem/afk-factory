@@ -692,6 +692,7 @@ describe("afkctl show --json of a run with a review before its pull request", ()
     activeMs: 1000,
     forcedReason: null,
     createdAt: "2026-12-04T09:10:00.000Z",
+    fix: null,
   };
   const routes = () => routesOf({}, { prePrReviews: [PRE] });
 

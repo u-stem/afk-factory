@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, spyOn, test } from "bun:test";
 import { sql } from "drizzle-orm";
 
 import type { PrePrReview } from "@/server/domain/pre-pr-review";
+import type { FinishedPrePrReviewFix } from "@/server/domain/pre-pr-review-fix";
 import type { ReviewReport } from "@/server/domain/pull-request-review";
 import {
   type AppDatabase,
@@ -345,5 +346,222 @@ describe("createSqlitePrePrReviewRepository", () => {
     repository.record({ ...REVIEWED, outsideReadCount: 3 });
 
     expect(repository.listByRun("run-1")[0]?.outsideReadCount).toBe(3);
+  });
+
+  describe("the records of the fixes", () => {
+    const STARTED_AT = new Date("2026-12-01T02:00:00.000Z");
+    const FIXED_HEAD = "f".repeat(40);
+    const FIXED: FinishedPrePrReviewFix = {
+      runId: "run-1",
+      headSha: HEAD_A,
+      createdAt: STARTED_AT,
+      state: "finished",
+      outcome: "fixed",
+      reason: null,
+      fixedHeadSha: FIXED_HEAD,
+      findings: [
+        { status: "fixed", reply: "Added the check" },
+        { status: "declined", reply: "Out of scope" },
+        { status: "answered", reply: "On purpose" },
+        { status: "unfixed" },
+      ],
+      costUsd: 0.4,
+      activeMs: 9000,
+    };
+    const NOT_FIXED: FinishedPrePrReviewFix = {
+      ...FIXED,
+      outcome: "not_fixed",
+      reason: "verification_failed",
+      fixedHeadSha: null,
+    };
+
+    test("reads back a record that was only started", () => {
+      const repository = createSqlitePrePrReviewRepository(db);
+      repository.startFix({
+        runId: "run-1",
+        headSha: HEAD_A,
+        createdAt: STARTED_AT,
+      });
+
+      expect(repository.listFixesByRun("run-1")).toEqual([
+        {
+          runId: "run-1",
+          headSha: HEAD_A,
+          createdAt: STARTED_AT,
+          state: "started",
+        },
+      ]);
+    });
+
+    test("refuses to start a second fix of the same run and head", () => {
+      const repository = createSqlitePrePrReviewRepository(db);
+      const input = {
+        runId: "run-1",
+        headSha: HEAD_A,
+        createdAt: STARTED_AT,
+      };
+      repository.startFix(input);
+
+      expect(() => repository.startFix(input)).toThrow();
+    });
+
+    test("writes the result over the started record and keeps the time it started", () => {
+      const repository = createSqlitePrePrReviewRepository(db);
+      repository.startFix({
+        runId: "run-1",
+        headSha: HEAD_A,
+        createdAt: STARTED_AT,
+      });
+      repository.finishFix({
+        ...FIXED,
+        createdAt: new Date("2026-12-01T05:00:00.000Z"),
+      });
+
+      expect(repository.listFixesByRun("run-1")).toEqual([FIXED]);
+    });
+
+    test("writes a result without a started record", () => {
+      const repository = createSqlitePrePrReviewRepository(db);
+      repository.finishFix(NOT_FIXED);
+
+      expect(repository.listFixesByRun("run-1")).toEqual([NOT_FIXED]);
+    });
+
+    test("reads back a result that kept nothing and has no reason", () => {
+      const repository = createSqlitePrePrReviewRepository(db);
+      const declined: FinishedPrePrReviewFix = {
+        ...NOT_FIXED,
+        reason: null,
+        findings: [{ status: "declined", reply: "Not needed" }],
+      };
+      repository.finishFix(declined);
+
+      expect(repository.listFixesByRun("run-1")).toEqual([declined]);
+    });
+
+    test("drops a started record", () => {
+      const repository = createSqlitePrePrReviewRepository(db);
+      repository.startFix({
+        runId: "run-1",
+        headSha: HEAD_A,
+        createdAt: STARTED_AT,
+      });
+      repository.dropStartedFix("run-1", HEAD_A);
+
+      expect(repository.listFixesByRun("run-1")).toEqual([]);
+    });
+
+    test("does not drop a finished record", () => {
+      const repository = createSqlitePrePrReviewRepository(db);
+      repository.finishFix(FIXED);
+      repository.dropStartedFix("run-1", HEAD_A);
+
+      expect(repository.listFixesByRun("run-1")).toEqual([FIXED]);
+    });
+
+    test("keeps the records of different heads of a run", () => {
+      const repository = createSqlitePrePrReviewRepository(db);
+      repository.finishFix(FIXED);
+      repository.finishFix({ ...NOT_FIXED, headSha: HEAD_B });
+
+      expect(
+        repository.listFixesByRun("run-1").map((fix) => fix.headSha),
+      ).toEqual([HEAD_A, HEAD_B]);
+    });
+
+    test("groups the records of an item by run", () => {
+      const repository = createSqlitePrePrReviewRepository(db);
+      repository.finishFix(FIXED);
+      repository.finishFix({ ...NOT_FIXED, runId: "run-2" });
+      repository.finishFix({ ...NOT_FIXED, runId: "run-3" });
+
+      expect([...repository.listFixesByWorkItem("item-1").keys()]).toEqual([
+        "run-1",
+        "run-2",
+      ]);
+    });
+
+    test("reads a row whose findings cannot be read as a record that kept nothing", () => {
+      const repository = createSqlitePrePrReviewRepository(db);
+      const error = spyOn(console, "error").mockImplementation(() => {});
+      repository.finishFix(FIXED);
+      db.run(sql`UPDATE pre_pr_review_fixes SET findings = '[{"status":"x"}]'`);
+
+      expect(repository.listFixesByRun("run-1")).toEqual([
+        {
+          ...FIXED,
+          outcome: "not_fixed",
+          reason: "unreadable_record",
+          fixedHeadSha: null,
+          findings: [],
+        },
+      ]);
+      error.mockRestore();
+    });
+
+    test("reads a row with a reason that it does not know as a record that kept nothing", () => {
+      const repository = createSqlitePrePrReviewRepository(db);
+      const error = spyOn(console, "error").mockImplementation(() => {});
+      repository.finishFix(NOT_FIXED);
+      db.run(sql`UPDATE pre_pr_review_fixes SET reason = 'weird'`);
+
+      expect(repository.listFixesByRun("run-1")[0]).toMatchObject({
+        reason: "unreadable_record",
+      });
+      error.mockRestore();
+    });
+
+    test("reads a fixed row without the new head as a record that kept nothing", () => {
+      const repository = createSqlitePrePrReviewRepository(db);
+      const error = spyOn(console, "error").mockImplementation(() => {});
+      repository.finishFix(FIXED);
+      db.run(sql`UPDATE pre_pr_review_fixes SET fixed_head_sha = NULL`);
+
+      expect(repository.listFixesByRun("run-1")[0]).toMatchObject({
+        outcome: "not_fixed",
+        reason: "unreadable_record",
+      });
+      error.mockRestore();
+    });
+
+    test("reads a row with a state that it does not know as a record that kept nothing", () => {
+      const repository = createSqlitePrePrReviewRepository(db);
+      const error = spyOn(console, "error").mockImplementation(() => {});
+      repository.finishFix(FIXED);
+      db.run(sql`UPDATE pre_pr_review_fixes SET state = 'paused'`);
+
+      expect(repository.listFixesByRun("run-1")[0]).toMatchObject({
+        outcome: "not_fixed",
+        reason: "unreadable_record",
+      });
+      error.mockRestore();
+    });
+
+    test("reads a finished row without findings as a record that kept nothing", () => {
+      const repository = createSqlitePrePrReviewRepository(db);
+      const error = spyOn(console, "error").mockImplementation(() => {});
+      repository.finishFix(FIXED);
+      db.run(sql`UPDATE pre_pr_review_fixes SET findings = NULL`);
+
+      expect(repository.listFixesByRun("run-1")[0]).toMatchObject({
+        outcome: "not_fixed",
+        reason: "unreadable_record",
+      });
+      error.mockRestore();
+    });
+
+    test("logs an unreadable row once, without its text", () => {
+      const repository = createSqlitePrePrReviewRepository(db);
+      const error = spyOn(console, "error").mockImplementation(() => {});
+      repository.finishFix(FIXED);
+      db.run(sql`UPDATE pre_pr_review_fixes SET findings = 'not json'`);
+      repository.listFixesByRun("run-1");
+      repository.listFixesByRun("run-1");
+
+      expect(error.mock.calls).toEqual([
+        ["Unreadable pre-PR review fix record in run run-1"],
+      ]);
+      error.mockRestore();
+    });
   });
 });

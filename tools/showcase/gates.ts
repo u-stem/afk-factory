@@ -16,14 +16,22 @@ import {
   requirementsOutput,
 } from "@tools/showcase/gate-document-fixtures";
 import {
+  PRE_PR_NOT_FIXED_TITLE,
   PRE_PR_REVIEWED_TITLE,
+  preReviewFixAnswers,
+  preReviewNotFixedAnswers,
+  preReviewNotFixedOutput,
   preReviewOutput,
 } from "@tools/showcase/pre-review-fixtures";
 import { STORE_WORK_ITEMS } from "@tools/showcase/seed";
 
 import type { Design } from "@/server/domain/design";
 import type { FlowPattern } from "@/server/domain/flow-pattern";
-import { toReviewReport } from "@/server/domain/pull-request-review";
+import { decisionsOf } from "@/server/domain/pre-pr-review-fix";
+import {
+  type ReviewReportDraft,
+  toReviewReport,
+} from "@/server/domain/pull-request-review";
 import type { Requirements } from "@/server/domain/requirements";
 import { designRedos } from "@/server/infrastructure/db/schema";
 import { createSqlitePrePrReviewRepository } from "@/server/infrastructure/db/sqlite-pre-pr-review-repository";
@@ -402,24 +410,101 @@ export function seedGates(context: ShowcaseContext): void {
     agoMinutes: 60 * 7 - 28,
     runKey: "pre-pr-reviewed-1",
   });
-  const output = preReviewOutput();
+  recordPreReview(context, {
+    runKey: "pre-pr-reviewed-1",
+    head: SHA("f"),
+    output: preReviewOutput(),
+    answers: preReviewFixAnswers(),
+    // 直したコミットを検証して残した。直した後の先頭が、PR の先頭になる。
+    fixedHead: SHA("e"),
+    reviewedAgoMinutes: 60 * 7 - 20,
+  });
+
+  // 直そうとして、検証が通らなかったために、直しを残さなかった項目。
+  addGateItem(context, {
+    key: "pre-pr-not-fixed",
+    title: PRE_PR_NOT_FIXED_TITLE,
+    description: STORE_WORK_ITEMS.prePrNotFixed.description,
+    pattern: "implementation",
+    agoMinutes: 60 * 5,
+  });
+  addRun("pre-pr-not-fixed", "pre-pr-not-fixed-1", {
+    repository: STORE_WEB,
+    startedAgoMinutes: 60 * 4,
+    durationMinutes: 31,
+    result: "succeeded",
+    phase: "publishing",
+    costUsd: 3.6,
+    pattern: "implementation",
+    changes: {
+      startSha: SHA("a"),
+      defaultBranch: "main",
+      pushedSha: SHA("d"),
+      prNumber: 122,
+      prUrl: `https://github.com/${STORE_WEB}/pull/122`,
+      humanCommitCount: 0,
+    },
+  });
+  move("pre-pr-not-fixed", "todo", "running", {
+    reason: "start",
+    agoMinutes: 60 * 4,
+    runKey: "pre-pr-not-fixed-1",
+  });
+  move("pre-pr-not-fixed", "running", "in_review", {
+    reason: "pr_created",
+    agoMinutes: 60 * 4 - 31,
+    runKey: "pre-pr-not-fixed-1",
+  });
+  recordPreReview(context, {
+    runKey: "pre-pr-not-fixed-1",
+    head: SHA("d"),
+    output: preReviewNotFixedOutput(),
+    answers: preReviewNotFixedAnswers(),
+    fixedHead: null,
+    reviewedAgoMinutes: 60 * 4 - 22,
+  });
+}
+
+/**
+ * PR 前のレビューの記録と、その指摘を直した記録を、サーバーが書くのと同じ保存先に足す。
+ *
+ * 直したコミットを残した(`fixedHead` がある)ときは、答えのとおりに記録する。
+ * 残さなかった(null)ときは、直したと答えた指摘を、検証が通らず、直せなかったことにする。
+ */
+function recordPreReview(
+  context: ShowcaseContext,
+  input: {
+    readonly runKey: string;
+    readonly head: string;
+    readonly output: ReviewReportDraft;
+    readonly answers: readonly {
+      readonly status: "fixed" | "declined" | "answered";
+      readonly reply: string;
+    }[];
+    readonly fixedHead: string | null;
+    readonly reviewedAgoMinutes: number;
+  },
+): void {
+  const { db, ago } = context;
   const report = toReviewReport(
     {
-      summary: output.summary,
-      findings: output.findings.map((finding) => ({ ...finding })),
-      unverified: [...output.unverified],
+      summary: input.output.summary,
+      findings: input.output.findings.map((finding) => ({ ...finding })),
+      unverified: [...input.output.unverified],
     },
     {
-      headSha: SHA("f"),
+      headSha: input.head,
       mode: "read_only",
       executed: false,
       stopReason: null,
     },
   );
   if (report === undefined) throw new Error("No pre-PR review report");
-  createSqlitePrePrReviewRepository(db).record({
-    runId: context.runId("pre-pr-reviewed-1"),
-    headSha: SHA("f"),
+  const runId = context.runId(input.runKey);
+  const reviews = createSqlitePrePrReviewRepository(db);
+  reviews.record({
+    runId,
+    headSha: input.head,
     outcome: "reviewed",
     reason: null,
     report,
@@ -427,6 +512,45 @@ export function seedGates(context: ShowcaseContext): void {
     activeMs: 5 * 60 * 1000,
     outsideReadCount: 0,
     forcedReason: null,
-    createdAt: ago(60 * 7 - 20),
+    createdAt: ago(input.reviewedAgoMinutes),
   });
+  const base = {
+    runId,
+    headSha: input.head,
+    createdAt: ago(input.reviewedAgoMinutes - 1),
+    state: "finished" as const,
+    costUsd: 0.5,
+    activeMs: 6 * 60 * 1000,
+  };
+  reviews.finishFix(
+    input.fixedHead === null
+      ? {
+          ...base,
+          outcome: "not_fixed",
+          reason: "verification_failed",
+          fixedHeadSha: null,
+          findings: decisionsOf(
+            report.findings.length,
+            input.answers.map((answer, index) => ({
+              finding: index + 1,
+              ...answer,
+            })),
+            "verification_failed",
+          ),
+        }
+      : {
+          ...base,
+          outcome: "fixed",
+          reason: null,
+          fixedHeadSha: input.fixedHead,
+          findings: decisionsOf(
+            report.findings.length,
+            input.answers.map((answer, index) => ({
+              finding: index + 1,
+              ...answer,
+            })),
+            null,
+          ),
+        },
+  );
 }

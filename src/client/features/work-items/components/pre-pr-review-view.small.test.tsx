@@ -44,6 +44,7 @@ const REVIEWED: PrePrReviewView = {
   activeMs: 1000,
   forcedReason: null,
   createdAt: "2026-12-04T09:10:00.000Z",
+  fix: null,
 };
 
 const CLEAN: PrePrReviewView = {
@@ -285,5 +286,111 @@ describe("PrePrReviewRow", () => {
     if (typeof onToggle === "function") onToggle();
 
     expect(pressed).toEqual([1]);
+  });
+});
+
+describe("PrePrReviewRow of a review that was fixed", () => {
+  const FIXED: PrePrReviewView = {
+    ...REVIEWED,
+    fix: {
+      outcome: "fixed",
+      reason: null,
+      fixedHeadSha: "f".repeat(40),
+      findings: [
+        { status: "fixed", reply: "Read the cache once" },
+        { status: "declined", reply: "A matter of taste" },
+      ],
+      costUsd: 0.4,
+      activeMs: 1000,
+    },
+  };
+  const NOT_FIXED: PrePrReviewView = {
+    ...REVIEWED,
+    fix: {
+      outcome: "not_fixed",
+      reason: "verification_failed",
+      fixedHeadSha: null,
+      findings: [
+        { status: "unfixed", reply: null },
+        { status: "answered", reply: "It is on purpose" },
+      ],
+      costUsd: 0.4,
+      activeMs: 1000,
+    },
+  };
+
+  test("says the count of the fixed and of the findings that were not fixed on the line", () => {
+    expect(textOf(html(FIXED))).toContain(
+      "PR 前のレビュー: 指摘2件（MUST 1） · 直した1件、直していない1件",
+    );
+  });
+
+  test("says the state of each finding when it is open", () => {
+    expect(textOf(html(FIXED, { open: true }))).toMatch(
+      /修正済み[\s\S]*見送り/,
+    );
+  });
+
+  test("shows what was fixed when the finding is open", () => {
+    expect(
+      textOf(html(FIXED, { open: true, openFindings: new Set([0]) })),
+    ).toContain("直した内容");
+  });
+
+  test("shows the reply that the agent wrote for a fixed finding when it is open", () => {
+    expect(
+      textOf(html(FIXED, { open: true, openFindings: new Set([0]) })),
+    ).toContain("Read the cache once");
+  });
+
+  test("shows the reason to decline when the finding is open", () => {
+    expect(
+      textOf(html(FIXED, { open: true, openFindings: new Set([1]) })),
+    ).toContain("A matter of taste");
+  });
+
+  test("names the reason to decline", () => {
+    expect(
+      textOf(html(FIXED, { open: true, openFindings: new Set([1]) })),
+    ).toContain("見送りの理由");
+  });
+
+  test("says that a finding was not fixed, with the reason of the whole fix", () => {
+    expect(
+      textOf(html(NOT_FIXED, { open: true, openFindings: new Set([0]) })),
+    ).toContain("直そうとしたが、検証が通らなかったため");
+  });
+
+  test("calls the state of a finding that could not be fixed 未修正", () => {
+    expect(textOf(html(NOT_FIXED, { open: true }))).toContain("未修正");
+  });
+
+  test("names the reason that a finding could not be fixed", () => {
+    expect(
+      textOf(html(NOT_FIXED, { open: true, openFindings: new Set([0]) })),
+    ).toContain("直せなかった理由");
+  });
+
+  test("shows the answer to a question when the finding is open", () => {
+    expect(
+      textOf(html(NOT_FIXED, { open: true, openFindings: new Set([1]) })),
+    ).toContain("It is on purpose");
+  });
+
+  test("says answered for a question that the agent answered", () => {
+    expect(textOf(html(NOT_FIXED, { open: true }))).toContain("回答済み");
+  });
+
+  test("shows no state for a review without a fix", () => {
+    expect(textOf(html(REVIEWED, { open: true }))).not.toContain("修正済み");
+  });
+
+  test("shows no state for the finding that the record does not know", () => {
+    const short: PrePrReviewView = {
+      ...FIXED,
+      fix: FIXED.fix && { ...FIXED.fix, findings: [] },
+    };
+
+    expect(textOf(html(short, { open: true }))).not.toContain("見送り");
   });
 });

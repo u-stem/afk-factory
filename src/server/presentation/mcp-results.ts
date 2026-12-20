@@ -173,7 +173,7 @@ export const runRecord = z.object({
   originRunId: z.string().nullable(),
   // レビューの実行の、GitHub への投稿の状態を表す語だけ。投稿の理由、URL、読んだ場所の確かめは返さない。記録がなければ null。
   reviewPostState: z.enum(REVIEW_POST_STATES).nullable(),
-  // PR 前のレビューの記録。結果の語と、理由の語と、印ごとの指摘の数と、費用だけを返す。指摘と概要の文は、エージェントが書いた文なので、返さない。記録した順で、新しいものが最後。
+  // PR 前のレビューの記録。結果の語と、理由の語と、印ごとの指摘の数と、指摘を直した結果の件数と、費用だけを返す。指摘と概要と、直した理由の文は、エージェントが書いた文なので、返さない。記録した順で、新しいものが最後。
   prePrReviews: z.array(
     z.object({
       outcome: z.enum(PRE_PR_REVIEW_OUTCOMES),
@@ -184,6 +184,10 @@ export const runRecord = z.object({
       // レビューした記録だけが持つ。それ以外は null。
       findingCounts: z
         .object({ must: count, imo: count, nits: count, q: count })
+        .nullable(),
+      // 指摘を直した結果の、件数だけ。直していない件数は、見送った指摘と、直せなかった指摘の合計。理由の文は返さない。直しの記録がなければ null。
+      fixCounts: z
+        .object({ fixed: count, unfixed: count, answered: count })
         .nullable(),
     }),
   ),

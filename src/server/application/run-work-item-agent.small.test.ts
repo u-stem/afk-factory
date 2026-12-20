@@ -1440,3 +1440,92 @@ describe("a telemetry connection that cannot be opened or closed", () => {
     });
   });
 });
+
+describe("work with a launch label of createAgentSessions", () => {
+  test("names the launch with the label that the caller gave", async () => {
+    const world = scenario([MAIN]);
+
+    await world
+      .open()
+      .session.work("fix the findings", "build", "fixing_findings");
+
+    expect(world.requests[0]?.launchLabel).toBe("fixing_findings");
+  });
+
+  test("names the launch with the phase of the run when no label is given", async () => {
+    const world = scenario([MAIN]);
+
+    await world.open().session.work("implement", "build");
+
+    expect(world.requests[0]?.launchLabel).toBe("implementing");
+  });
+});
+
+describe("cappedSession of createAgentSessions", () => {
+  const CAP = { budgetUsd: 1.5, timeMs: 15 * MS_PER_MINUTE };
+
+  test("continues the session of the main session", async () => {
+    const world = scenario([MAIN, ANSWER]);
+    const { session, cappedSession } = world.open();
+    await session.work("implement", "build");
+
+    await cappedSession(CAP).work("fix", "build", "fixing_findings");
+
+    expect(world.requests[1]?.resumeSessionId).toBe("main-session");
+  });
+
+  test("hands the cap to the agent when the cap is smaller than what the run has left", async () => {
+    const world = scenario([MAIN, ANSWER]);
+    const { session, cappedSession } = world.open();
+    await session.work("implement", "build");
+
+    await cappedSession(CAP).work("fix", "build", "fixing_findings");
+
+    expect(world.requests[1]?.budgetUsd).toBe(1.5);
+  });
+
+  test("counts what the stage used against the cap of the stage", async () => {
+    const world = scenario([MAIN, ANSWER, ANSWER]);
+    const { session, cappedSession } = world.open();
+    await session.work("implement", "build");
+    const capped = cappedSession(CAP);
+    await capped.work("fix", "build", "fixing_findings");
+
+    await capped.work("fix again", "build", "fixing_findings");
+
+    expect(world.requests[2]?.budgetUsd).toBe(1);
+  });
+
+  test("throws the cap error when the stage used up its cap", async () => {
+    const world = scenario([MAIN, { ...ANSWER, totalCostUsd: 3 }]);
+    const { session, cappedSession } = world.open();
+    await session.work("implement", "build");
+    const capped = cappedSession(CAP);
+    await capped.work("fix", "build", "fixing_findings");
+
+    expect(await caught(capped.work("again", "build"))).toBeInstanceOf(
+      SessionCapReached,
+    );
+  });
+
+  test("throws the cap error when the agent stopped at the cap of the stage", async () => {
+    const world = scenario([
+      MAIN,
+      { ...MAIN, stop: "budget_exceeded", durationMs: 10 },
+    ]);
+    const { session, cappedSession } = world.open();
+    await session.work("implement", "build");
+
+    expect(
+      await caught(cappedSession(CAP).work("fix", "build", "fixing_findings")),
+    ).toMatchObject({ role: "fix_findings", limit: "budget" });
+  });
+
+  test("keeps the last sentence of the capped session for the main session", async () => {
+    const world = scenario([MAIN, ANSWER]);
+    const { cappedSession } = world.open();
+    await cappedSession(CAP).work("fix", "build", "fixing_findings");
+
+    expect(world.completed).toEqual(["answer of main-session"]);
+  });
+});

@@ -34,6 +34,7 @@ import {
   RunPaused,
   setPhase,
 } from "@/server/application/run-work-item-context";
+import { fixPrePrFindings } from "@/server/application/run-work-item-fix-findings";
 import { reviewBeforePullRequest } from "@/server/application/run-work-item-pre-review";
 import {
   type AnswerForm,
@@ -94,6 +95,13 @@ import {
 import { withoutPrTextMarkers } from "@/server/domain/pr-text-answer";
 import type { PrePrReviewSkipReason } from "@/server/domain/pre-pr-review";
 import {
+  type FinishedPrePrReviewFix,
+  fixSection,
+  fixSectionWithheld,
+  hasUnfixedMust,
+} from "@/server/domain/pre-pr-review-fix";
+import type { ReviewReport } from "@/server/domain/pull-request-review";
+import {
   changedTestFiles,
   type ReviewFlag,
   reviewFlags,
@@ -139,7 +147,7 @@ const REPOSITORY_TEMPLATES = [
  * 走査と、push の向き先と CI のファイルの確かめの後、PR の題と本文を書かせる前に、検証した変更の印と要約と危険度を決める。
  * 設定が入っているか、危険度が高いか、人が承認した要件があるなら、検証した変更を新しいセッションでレビューして、記録する(`reviewBeforePullRequest`)。
  * 危険度は、レビューの判断と PR の記録が、同じ値を読む。決め直さない。
- * 記録するだけで、PR の文も、この後の流れも、変えない。使う PR があるときは、しない。
+ * レビューの結果は、PR の文も、この後の流れも、変えない。見つけた指摘は、実装のセッションに直させる(`fixPrePrFindings`)。使う PR があるときは、レビューも直しもしない。
  * 題と本文を書かせた後に、ブランチが検証の時から変わっていれば、push せずに失敗にする。
  * HEAD がブランチを離れていれば、`publish_failed` にする。ブランチの先頭が、検証したコミットとは言えないため。
  * push するのは、検証した HEAD のコミット。人の確認が要る変更の印も、そのコミットまでの変更から決める。
@@ -166,10 +174,12 @@ const REPOSITORY_TEMPLATES = [
  */
 export async function publish(
   context: RunContext,
-  verified: Verified,
+  checked: Verified,
   writeText: (changes: readonly TreeChange[]) => Promise<WrittenPrText>,
 ): Promise<void> {
   const { deps, run } = context;
+  // 検証した先頭。PR 前のレビューの指摘を直したときは、直したコミットを検証した結果に替わる。
+  let verified = checked;
   // `context.run` は流れを始めた時の行。PR の作成の途中で止まった実行は、前の流れが PR を作り終えていることがある。
   // あれば、本文を書かせず、作り直さずに、その PR を使う。push はする。検証で直したコミットを送るため。
   // 記録は書き換える。人の確認が要る変更の印を、送ったコミットに合わせるため。
@@ -184,53 +194,35 @@ export async function publish(
       : undefined;
   context.stop.check();
   setPhase(context, "publishing");
-  await scanForLeaks(context, verified.head);
-  // PR ぜんたいの変更。PR の文と、人の確認が要る変更の印は、これから決める。
-  const changes = await deps.git.changesSince(
-    run.repository,
-    context.configSha,
-    verified.head,
-  );
-  // 変更の要約の元になる、行の数を添えた差分。印と同じ範囲を、push の直前ではなく、ここで読む。push するのは `verified.head` で、ブランチが動けば `ensureVerifiedBranch` が失敗にするので、読んだ先頭と push する先頭は同じである。
-  const counted = await readChangeDiff(context, verified.head);
-  // 既存のテストを変えた印が、行を足しただけの変更を除けるよう、消した行の数を添える。文を書かせるときも、同じ一覧を渡す。
-  const flagChanges = withDeletedLines(changes, counted);
-  const { added, links } = await readPushScope(context, verified.head, changes);
-  const ciPaths = ciFilePaths(changes, links);
-  const closingReferences = await readCommitClosingReferences(
-    deps,
-    run,
-    context.item.effectiveProductId,
-    context.configSha,
-    verified.head,
-  );
-  const { skippedTests, dependencies } = await readSkippedTestsAndDependencies(
+  let plan = await planPush(
     context,
-    verified.head,
-    { counted, changes, conflictResolution: false },
+    verified,
+    approvedHeadsOf(context, verified.head),
   );
-  context.stop.check();
-  await checkBeforePush(context, verified.head, ciFilePaths(added, links));
-  // 印と変更の要約と危険度は、PR 前のレビューを行うかの判断(高なら行う)にも、PR の記録にも使う。1回だけ決め、両方が同じ値を読む。
-  const { flags, summary, risk } = decideFlagsAndRisk(context, verified, {
-    flagChanges,
-    counted,
-    ciPaths,
-    closingReferences,
-    skippedTests,
-    dropTestChangedFlag: false,
-  });
-  // PR を作る前に、検証した変更を、新しいセッションでレビューして記録する。記録するだけで、この後の流れは変えない。
+  // PR を作る前に、検証した変更を、新しいセッションでレビューして記録し、見つけた指摘を直す。
   // 使う PR(前の流れが作った PR)があるときは、もう PR があるので、レビューしない。
   if (existing === undefined) {
     await reviewBeforePullRequest(
       context,
       verified.head,
-      counted,
-      risk,
+      plan.counted,
+      plan.risk,
       verified.config.checks,
     );
+    // レビューが指摘を見つけたときは、実装のセッションに渡して、直させる。直したコミットを検証できたときだけ、先頭を替える。
+    // 替えたコミットは、検証済みのコミットとして、手順の最初(走査)からやり直す。直した後は、もう一度レビューしない。
+    // CI のファイルの変更の承認は、直す前の先頭のものを引き継ぐ。直しが CI のファイルを変えたときは、直しを残さない。
+    const fixed = await fixPrePrFindings(context, verified);
+    if (fixed !== undefined) {
+      verified = fixed;
+      plan = await planPush(
+        context,
+        verified,
+        approvedHeadsOf(context, verified.head),
+      );
+    }
   }
+  const { flagChanges, counted, dependencies, flags, summary, risk } = plan;
   const target: Target =
     existing === undefined
       ? await newTarget(context, () => writeText(flagChanges))
@@ -251,6 +243,8 @@ export async function publish(
   if (target.kind === "new" && claims !== undefined) {
     saveClaimCheck(context, claims);
   }
+  // 記録の指摘の節は、エージェントが書いた文を含む。push の前に、節の文を走査する。`enterCritical` より前なので、一時停止と中止を受ける。
+  const fix = await prePrFixRecord(context, verified.head);
   // 道具を使わせずに書かせるが、念のため、検証したものと同じブランチだけを push する。
   await ensureVerifiedBranch(context, verified);
   // ここから PR を作り終えるまでは、一時停止と中止を受けない。PR を作った後に、作業項目を止めないため。
@@ -264,6 +258,7 @@ export async function publish(
   const record = factoryRecord(context, verified, flags, risk, dependencies, {
     claims:
       claims === undefined ? undefined : { check: claims, carried: false },
+    fix,
   });
   const created =
     target.kind === "existing"
@@ -298,6 +293,7 @@ export async function publish(
               check: notChecked(claims, "reused_pull_request"),
               carried: false,
             },
+            fix,
           })
         : record;
     if (target.kind === "new") forgetClaimCheck(context);
@@ -329,6 +325,103 @@ export async function publish(
   };
   // PR はできているので、作業項目が先に動かされていても、実行は成功にし、そのことだけを残す。
   finishInReview(context, "pr_created", finishedAt, succeeded, notes);
+}
+
+/**
+ * CI のファイルの変更の承認を数える先頭を決める。
+ *
+ * 先頭と、その先頭が直しで残したコミット(`fixedHeadSha`)なら、直す前の先頭を含める。
+ * 直しは、CI のファイルを変えたときに、コミットを残さない(`ci_files`)。コミットを残した記録だけが、CI のファイルに触れていないと言える。
+ * 直しの後、push の前に止まって再開しても、直す前の先頭の承認が、そのまま効く。
+ *
+ * @param context 実行。
+ * @param head 検証した先頭。
+ * @returns 承認を数える先頭。先頭を含む。
+ */
+function approvedHeadsOf(context: RunContext, head: string): string[] {
+  const reviewed = context.deps.prePrReviews
+    .listFixesByRun(context.run.id)
+    .flatMap((fix) =>
+      fix.state === "finished" &&
+      fix.outcome === "fixed" &&
+      fix.fixedHeadSha === head
+        ? [fix.headSha]
+        : [],
+    );
+  return [head, ...reviewed];
+}
+
+// PR を作る手順のうち、走査から、印と変更の要約と危険度を決めるまで。検証した先頭ごとに行う。
+// PR 前のレビューの指摘を直したときは、直したコミットで、もう一度行う。
+type PushPlan = {
+  /** 消した行の数を添えた、PR ぜんたいの変更。PR の文を書かせるときも、同じ一覧を渡す。 */
+  readonly flagChanges: readonly TreeChange[];
+  /** 行の数を添えた差分。読めなかったときは undefined。 */
+  readonly counted: readonly TreeDiffEntry[] | undefined;
+  readonly dependencies: DependencyCheck;
+  readonly flags: readonly ReviewFlag[];
+  readonly summary: ChangeSummary | undefined;
+  readonly risk: RiskAssessment | undefined;
+};
+
+/**
+ * 検証した先頭を、秘密の値の走査にかけ、変更を読み、push の前の確かめを通し、印と変更の要約と危険度を決める。
+ *
+ * 印と変更の要約と危険度は、PR 前のレビューを行うかの判断(高なら行う)にも、PR の記録にも使う。1回だけ決め、両方が同じ値を読む。
+ * CI のファイルの変更を承認した先頭(`approvedHeads`)が、この先頭を含めば、人の承認を求めずに通す。
+ * PR 前のレビューの指摘の直しは、CI のファイルを変えたときに残さないので、直す前の先頭の承認を、直した先頭に引き継げる。
+ *
+ * @param context 検証を通った実行。
+ * @param verified 検証の結果。
+ * @param approvedHeads CI のファイルの変更の承認を数える先頭。
+ */
+async function planPush(
+  context: RunContext,
+  verified: Verified,
+  approvedHeads: readonly string[],
+): Promise<PushPlan> {
+  const { deps, run } = context;
+  await scanForLeaks(context, verified.head);
+  // PR ぜんたいの変更。PR の文と、人の確認が要る変更の印は、これから決める。
+  const changes = await deps.git.changesSince(
+    run.repository,
+    context.configSha,
+    verified.head,
+  );
+  // 変更の要約の元になる、行の数を添えた差分。印と同じ範囲を、push の直前ではなく、ここで読む。push するのは `verified.head` で、ブランチが動けば `ensureVerifiedBranch` が失敗にするので、読んだ先頭と push する先頭は同じである。
+  const counted = await readChangeDiff(context, verified.head);
+  // 既存のテストを変えた印が、行を足しただけの変更を除けるよう、消した行の数を添える。文を書かせるときも、同じ一覧を渡す。
+  const flagChanges = withDeletedLines(changes, counted);
+  const { added, links } = await readPushScope(context, verified.head, changes);
+  const ciPaths = ciFilePaths(changes, links);
+  const closingReferences = await readCommitClosingReferences(
+    deps,
+    run,
+    context.item.effectiveProductId,
+    context.configSha,
+    verified.head,
+  );
+  const { skippedTests, dependencies } = await readSkippedTestsAndDependencies(
+    context,
+    verified.head,
+    { counted, changes, conflictResolution: false },
+  );
+  context.stop.check();
+  await checkBeforePush(
+    context,
+    verified.head,
+    ciFilePaths(added, links),
+    approvedHeads,
+  );
+  const { flags, summary, risk } = decideFlagsAndRisk(context, verified, {
+    flagChanges,
+    counted,
+    ciPaths,
+    closingReferences,
+    skippedTests,
+    dropTestChangedFlag: false,
+  });
+  return { flagChanges, counted, dependencies, flags, summary, risk };
 }
 
 /**
@@ -537,6 +630,7 @@ export async function checkBeforePush(
   context: RunContext,
   head: string,
   ciPaths: readonly string[],
+  approvedHeads: readonly string[] = [head],
 ): Promise<void> {
   const { deps, run } = context;
   const target = await deps.checkPushTarget({
@@ -550,7 +644,7 @@ export async function checkBeforePush(
   if (
     !holdsWorkflowChanges(context.config) ||
     ciPaths.length === 0 ||
-    pushApproved(run, head)
+    approvedHeads.some((approved) => pushApproved(run, approved))
   ) {
     return;
   }
@@ -1110,9 +1204,11 @@ export function factoryRecord(
     /** 本文の主張の確かめの結果。`carried` は、前の push のときの結果を引き継いだものか。 */
     readonly claims?:
       { readonly check: ClaimCheck; readonly carried: boolean } | undefined;
+    /** PR 前のレビューの指摘の節。走査を済ませた文である(`prePrFixRecord`)。 */
+    readonly fix?: PrePrFixRecord | undefined;
   } = {},
 ): string {
-  const { notice, claims } = extras;
+  const { notice, claims, fix } = extras;
   // 衝突の解消の実行は、テストの印を決めない(`publishRevision`)。前の実行の印は、記録から消えるので、そのことを書く。
   const testFlagsUnchecked = context.resolution !== null;
   const now = context.deps.clock.now();
@@ -1122,6 +1218,7 @@ export function factoryRecord(
   });
   const headings = [
     ...(flags.length === 0 ? [] : ["人の確認が要る変更あり"]),
+    ...(fix?.unfixedMust === true ? ["直していない指摘（must）あり"] : []),
     ...(testFlagsUnchecked ? ["テストの印は未確認"] : []),
     ...(needsDependencyLook(dependencies, now) ? ["足した依存に要確認"] : []),
     ...(claims !== undefined && hasContradiction(claims.check)
@@ -1156,6 +1253,7 @@ export function factoryRecord(
     ...(dependencyLines.length === 0
       ? []
       : ["#### 足した依存", bullets(dependencyLines)]),
+    ...(fix === undefined ? [] : fix.lines),
     ...(claims === undefined
       ? []
       : claimCheckSection(claims.check, claims.carried)),
@@ -1309,6 +1407,93 @@ const PRE_PR_REVIEW_SHORT_LABELS: Readonly<
   budget_short: "実行の金額の残りが足りなかったため",
   time_short: "実行の時間の残りが足りなかったため",
 };
+
+// 記録の節に書く、PR 前のレビューの指摘の直し。PR を作った実行の、終えた直しの記録と、そのレビューの報告。
+// 新しく PR を作る実行と、前の流れが作った PR を書き換える実行は、自分の実行の記録を読み、検証した先頭が、直した後の先頭か、レビューした先頭のものを選ぶ。
+// 修正の実行は、先頭が直したコミットの後に進んでいるので、PR を作った実行の、いちばん新しい記録を読む。PR の記録から、節を消さないため。
+// 直しの記録がないとき(指摘がなかった、レビューしなかった、この変更の前の実行)と、報告を持たないときは、書かない。
+function prePrFixOf(
+  context: RunContext,
+  head: string,
+):
+  | { readonly report: ReviewReport; readonly fix: FinishedPrePrReviewFix }
+  | undefined {
+  const { deps, run, runKind } = context;
+  const runId = runKind.kind === "revision" ? runKind.originRunId : run.id;
+  const finished = deps.prePrReviews
+    .listFixesByRun(runId)
+    .filter((fix) => fix.state === "finished");
+  const fix =
+    runKind.kind === "revision"
+      ? finished.at(-1)
+      : finished.find(
+          (one) => one.headSha === head || one.fixedHeadSha === head,
+        );
+  if (fix === undefined) return undefined;
+  const review = deps.prePrReviews
+    .listByRun(runId)
+    .find((one) => one.headSha === fix.headSha);
+  return review?.report === null || review === undefined
+    ? undefined
+    : { report: review.report, fix };
+}
+
+/** 記録に書く、PR 前のレビューの指摘の節。走査を済ませた文である。 */
+export type PrePrFixRecord = {
+  /** 節の行。見つかったか走査できなかったときは、エージェントの文を含まない(`fixSectionWithheld`)。 */
+  readonly lines: readonly string[];
+  /** 見出しに印を出すか。直していない `must` があるか。 */
+  readonly unfixedMust: boolean;
+};
+
+/**
+ * 記録に足す、PR 前のレビューの指摘の節を作り、節の文だけを秘密の値の走査にかける。
+ *
+ * 節の題と場所と理由は、エージェントが書いた文を含む。PR の本文として push の前に走査した文には入らないので、ここで走査する。
+ * 見つかったか、走査できなければ、エージェントの文を全部落とし、件数と、省いたことだけを書く。PR は出す。見つかった中身は、どこにも書かない。
+ * 新しく PR を作る道、前の流れが作った PR の記録を書き換える道、修正の実行が記録を作り直す道は、みな、この関数の結果を使う。
+ * `enterCritical` より前に呼ぶ。走査の間も、一時停止と中止を受ける。
+ *
+ * @param context 実行。
+ * @param head 検証した先頭。
+ * @returns 節。直しの記録がないとき、節に書くものがないときは undefined。
+ */
+export async function prePrFixRecord(
+  context: RunContext,
+  head: string,
+): Promise<PrePrFixRecord | undefined> {
+  const found = prePrFixOf(context, head);
+  if (found === undefined) return undefined;
+  const lines = fixSection(found.report, found.fix);
+  if (lines.length === 0) return undefined;
+  const unfixedMust = hasUnfixedMust(found.report, found.fix);
+  let clean: boolean;
+  try {
+    const verdict = await scanPullRequestText(
+      context.deps.leaks,
+      context.stop,
+      { title: "", body: lines.join("\n\n") },
+    );
+    clean = verdict.kind === "clean";
+  } catch (error) {
+    // 止める合図は、そのまま通す。ほかの失敗は、走査できなかったものとして、文を省く。
+    context.stop.check();
+    context.deps.logError(
+      `Failed to scan the fix section of the record of run ${context.run.id}:`,
+      error,
+    );
+    clean = false;
+  }
+  if (!clean) {
+    context.deps.log(
+      `Left out the text of the fix section of the record of run ${context.run.id}: the scan did not pass`,
+    );
+  }
+  return {
+    lines: clean ? lines : fixSectionWithheld(found.fix),
+    unfixedMust,
+  };
+}
 
 // 記録の行。PR 前のレビューを行うはずだったのに、残りが足りず、行わなかったこと。
 // 行うはずだったかは、そのコミットに残した見送りの記録で決める(`reviewBeforePullRequest`)。レビューした実行と、レビューの対象でない実行には、記録がないか、見送りでないので、書かない。

@@ -51,6 +51,7 @@ import {
   ensureVerifiedBranch,
   factoryClosingLines,
   factoryRecord,
+  prePrFixRecord,
   proseBeforeRecord,
   type ProseNotice,
   readPushScope,
@@ -987,6 +988,8 @@ async function publishRevision(
   });
   // 危険度を決めなかった実行は、実行には書かず、PR の本文の記録の1行に、同じ PR の前の値を残す(`carriedRisk`)。
   const shownRisk = risk ?? carriedRisk(context, body.originRunId);
+  // 記録の指摘の節は、エージェントが書いた文を含む。push の前に、節の文を走査する(`prePrFixRecord`)。
+  const fix = await prePrFixRecord(context, verified.head);
   // ここから作業項目を確認待ちへ戻すまでは、一時停止と中止を受けない。push した後に、実行を止めないため。
   context.stop.enterCritical();
   const pushed = await deps.pullRequests.push({
@@ -1007,8 +1010,10 @@ async function publishRevision(
     replaced: factoryRecord(context, verified, flags, shownRisk, check, {
       claims:
         claims === undefined ? undefined : { check: claims, carried: false },
+      fix,
     }),
     kept: factoryRecord(context, verified, flags, shownRisk, check, {
+      fix,
       notice: refresh.kind === "keep" ? refresh.notice : "edited",
       claims:
         carriedClaims === undefined

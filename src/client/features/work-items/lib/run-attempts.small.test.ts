@@ -201,6 +201,7 @@ describe("isAttemptExpandable", () => {
               activeMs: 0,
               forcedReason: null,
               createdAt: "2026-12-04T09:10:00.000Z",
+              fix: null,
             },
           ],
         },

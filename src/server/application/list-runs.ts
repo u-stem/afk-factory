@@ -54,6 +54,10 @@ import {
 import { inputOutcome } from "@/server/domain/input-request";
 import { POST_WINDOW_MS } from "@/server/domain/post-attempt";
 import type { PrePrReview } from "@/server/domain/pre-pr-review";
+import type {
+  FinishedPrePrReviewFix,
+  PrePrReviewFix,
+} from "@/server/domain/pre-pr-review-fix";
 import type { RunRequirements } from "@/server/domain/requirements";
 import {
   REVIEW_DRAFT_WATCH_MS,
@@ -65,6 +69,25 @@ import {
   hasModelMismatch,
   modelsOfLaunches,
 } from "@/server/domain/run-launch";
+
+/** PR 前のレビューの記録に、その指摘を直した結果を添えたもの。 */
+type ListedPrePrReview = PrePrReview & {
+  /** 指摘を直した結果。直しの途中の記録と、直しの記録がないコミットは null。 */
+  readonly fix: FinishedPrePrReviewFix | null;
+};
+
+// 実行の直しの記録のうち、レビューしたコミットの、終えた記録。
+function finishedFixOf(
+  fixes: readonly PrePrReviewFix[],
+  headSha: string,
+): FinishedPrePrReviewFix | null {
+  return (
+    fixes.find(
+      (fix): fix is FinishedPrePrReviewFix =>
+        fix.state === "finished" && fix.headSha === headSha,
+    ) ?? null
+  );
+}
 
 /**
  * 状況のタブに並べる実行。
@@ -83,6 +106,7 @@ import {
  * `handoff` は、レビューの実行の、指摘を元の項目の修正に渡す判断。判断していない実行と、レビューの実行でない実行は null。
  * `findingFixes` は、渡した指摘それぞれの、直し方の状態(`judgeFindingFix`)。渡していない実行と、レビューの実行でない実行は空。状態を言えない指摘は含めない。
  * `prePrReviews` は、PR 前のレビューの記録(報告を含む)。画面と `afkctl` が、実行の回に出す。
+ * 記録ごとに、その指摘を直した結果(`fix`)を添える。直しの途中の記録と、直しの記録がないコミットは null。
  * `claudeCodeVersions` は、実行の起動が使った claude の版を、使った順に、重ねずに並べたもの。版を知らない起動は含めず、`system/init` まで届いた起動がなければ空。ファクトリーが `system/init` から読み、版の形を確かめた値である。
  * `models` は、実行の起動で動いたモデルの完全な名前を、使った順に、重ねずに並べたもの。起動が呼んだモデル(`result` の `modelUsage` から読む)があればそれを、なければ `system/init` のモデルを使う。どちらも知らない起動は含めず、`system/init` まで届いた起動がなければ空。
  * `modelMismatch` は、モデルを頼んだのに、呼んだモデルのどれも頼んだ別名の系統でなかった起動が、1つでもあるか。呼んだモデルが分からない起動は数えない。
@@ -139,7 +163,7 @@ export type ListedRun = Run & {
   readonly findingFixes?: readonly FindingFixView[] | undefined;
   readonly fixRereview?: ListedFixRereview | null | undefined;
   /** PR 前のレビューの記録。記録した順で、新しいものが最後。PR 前にレビューしていない実行は空。 */
-  readonly prePrReviews: readonly PrePrReview[];
+  readonly prePrReviews: readonly ListedPrePrReview[];
   /** 実行の起動が使った claude の版。使った順で、重ねない。知らせた起動がなければ空。 */
   readonly claudeCodeVersions: readonly string[];
   /** 実行の起動で動いたモデルの完全な名前。使った順で、重ねない。知らない起動は含めず、知らせた起動がなければ空。 */
@@ -238,7 +262,10 @@ export function createListRuns(deps: {
     "listByWorkItem" | "findRequestable"
   >;
   readonly handoffs: Pick<ReviewHandoffStore, "listByWorkItem">;
-  readonly prePrReviews: Pick<PrePrReviewRepository, "listByWorkItem">;
+  readonly prePrReviews: Pick<
+    PrePrReviewRepository,
+    "listByWorkItem" | "listFixesByWorkItem"
+  >;
   readonly runLaunches: Pick<RunLaunchRepository, "listByWorkItem">;
   readonly runRequirements: Pick<
     RunRequirementsRepository,
@@ -283,6 +310,7 @@ export function createListRuns(deps: {
     const reviewPosts = deps.reviewPosts.listByWorkItem(workItemId);
     const handoffs = deps.handoffs.listByWorkItem(workItemId);
     const prePrReviews = deps.prePrReviews.listByWorkItem(workItemId);
+    const prePrFixes = deps.prePrReviews.listFixesByWorkItem(workItemId);
     const launches = deps.runLaunches.listByWorkItem(workItemId);
     const requirements = deps.runRequirements.listByWorkItem(workItemId);
     const requirementsRedos = deps.requirementsRedos.listByWorkItem(workItemId);
@@ -363,7 +391,10 @@ export function createListRuns(deps: {
                   (reviewed.post !== null || item.status === "reported"),
               },
         handoff: handoffs.get(run.id) ?? null,
-        prePrReviews: prePrReviews.get(run.id) ?? [],
+        prePrReviews: (prePrReviews.get(run.id) ?? []).map((review) => ({
+          ...review,
+          fix: finishedFixOf(prePrFixes.get(run.id) ?? [], review.headSha),
+        })),
         claudeCodeVersions: claudeCodeVersionsOf(launches.get(run.id) ?? []),
         models: modelsOfLaunches(launches.get(run.id) ?? []),
         modelMismatch: hasModelMismatch(launches.get(run.id) ?? []),

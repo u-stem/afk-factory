@@ -36,6 +36,7 @@ import {
 } from "@/server/application/run-work-item-context";
 import {
   createFakeClaimChecks,
+  createFakePrePrReviews,
   createFakeRunDesigns,
   createFakeRunRequirements,
   fakeContext,
@@ -64,6 +65,8 @@ import type {
   PrTextLeakFinding,
 } from "@/server/domain/leak-findings";
 import type { ClaimCheck, JudgedClaim } from "@/server/domain/pr-claim-check";
+import type { PrePrReview } from "@/server/domain/pre-pr-review";
+import type { PrePrReviewFix } from "@/server/domain/pre-pr-review-fix";
 import type { FindingLabel } from "@/server/domain/pull-request-review";
 import type { RunRequirements } from "@/server/domain/requirements";
 import type { RiskAssessment } from "@/server/domain/risk-tier";
@@ -433,6 +436,13 @@ type Options = {
   prCopies?: readonly string[];
   /** 答えと並べて、エージェントが返す、書き直した本文。省くと、`PR_PROSE`(今と同じ文)。null なら、返さない。 */
   newBody?: string | null;
+  /** PR を作った実行 `run-1` の、PR 前のレビューの記録と、直しの記録。省くと、なし。 */
+  priorFix?: {
+    readonly review: PrePrReview;
+    readonly fix: PrePrReviewFix;
+    /** 記録の指摘の節の走査の結果。省くと、見つからない。 */
+    readonly sectionScan?: "found" | "failed";
+  };
   /** 書き直した本文を走査した結果。省くと、見つからない。 */
   bodyScan?: LeakScanResult<PrTextLeakFinding>;
   /** 作業項目の元の Issue。省くと、Issue から足した項目ではない。 */
@@ -501,6 +511,7 @@ function setUp(options: Options = {}) {
   const requests: AgentRequest[] = [];
   // 本文の主張の判定の起動。ほかの起動と数えない。
   const claimRequests: AgentRequest[] = [];
+  const sectionScans: string[] = [];
   const commands: string[] = [];
   const restores: [string, string, string][] = [];
   const patches: [string, string, string][] = [];
@@ -737,6 +748,13 @@ function setUp(options: Options = {}) {
   const deps = {
     ...base,
     claimChecks,
+    prePrReviews:
+      options.priorFix === undefined
+        ? base.prePrReviews
+        : createFakePrePrReviews(
+            [options.priorFix.review],
+            [options.priorFix.fix],
+          ),
     workLog: {
       read: async (runId: string): Promise<WorkLogSource> => {
         const found = options.workLogs?.[runId] ?? {
@@ -973,6 +991,29 @@ function setUp(options: Options = {}) {
         return options.leakScan ?? { kind: "clean" as const };
       },
       scanText: async (input: LeakTextInput) => {
+        // 記録の指摘の節の走査は、題が空で、見出しで始まる。
+        if (
+          input.title === "" &&
+          input.body.startsWith("#### PR 前のレビューの指摘")
+        ) {
+          sectionScans.push(input.body);
+          if (options.priorFix?.sectionScan === "found") {
+            return {
+              kind: "found" as const,
+              findings: [
+                {
+                  kind: "pr_text" as const,
+                  rule: "x",
+                  field: "body" as const,
+                  line: 1,
+                },
+              ],
+            };
+          }
+          return options.priorFix?.sectionScan === "failed"
+            ? { kind: "failed" as const, detail: "gitleaks is gone" }
+            : { kind: "clean" as const };
+        }
         // 書き直した本文の走査は、マージのコミットのオブジェクトの走査と見分ける。
         if (
           options.newBody !== null &&
@@ -1024,6 +1065,9 @@ function setUp(options: Options = {}) {
       set: (originRunId: string, conflicting: boolean) => {
         conflictMarks.push([originRunId, conflicting]);
       },
+    },
+    log: (message: string) => {
+      logged.push(message);
     },
     logError: (message: string, error: unknown) => {
       logged.push(`${message} ${String(error)}`);
@@ -1094,6 +1138,7 @@ function setUp(options: Options = {}) {
     objectReads,
     objectScans,
     rewritten,
+    sectionScans,
     publishOrder,
     bodyScans,
     copyReads,
@@ -7308,6 +7353,102 @@ describe("the claims of the body, in the record of a revision run", () => {
       await world.start();
 
       expect(world.claimChecks.rows().has("run-2")).toBe(true);
+    });
+  });
+
+  describe("the section of the pre-PR review findings in the record", () => {
+    const REVIEW: PrePrReview = {
+      runId: "run-1",
+      headSha: START,
+      outcome: "reviewed",
+      reason: null,
+      report: {
+        outcome: "reviewed",
+        stopReason: null,
+        summary: "s",
+        findings: [
+          {
+            path: "src/a.ts",
+            line: 3,
+            label: "must",
+            title: "Missing check",
+            body: "",
+          },
+        ],
+        unverified: [],
+        headSha: START,
+        mode: "read_only",
+        executed: false,
+        previous: null,
+        unstructured: false,
+        truncated: false,
+      },
+      costUsd: 1,
+      activeMs: 1000,
+      outsideReadCount: 0,
+      forcedReason: null,
+      createdAt: NOW,
+    };
+    const FIX: PrePrReviewFix = {
+      runId: "run-1",
+      headSha: START,
+      createdAt: NOW,
+      state: "finished",
+      outcome: "fixed",
+      reason: null,
+      fixedHeadSha: "f".repeat(40),
+      findings: [{ status: "declined", reply: "Token is sk-leaky-value" }],
+      costUsd: 0.3,
+      activeMs: 1000,
+    };
+
+    test("keeps the section that the run of the pull request wrote", async () => {
+      const world = setUp({ priorFix: { review: REVIEW, fix: FIX } });
+
+      await world.start();
+
+      expect(world.rewritten[0]?.body).toContain("sk-leaky-value");
+    });
+
+    test("scans the section before the push", async () => {
+      const world = setUp({ priorFix: { review: REVIEW, fix: FIX } });
+
+      await world.start();
+
+      expect(world.sectionScans).toHaveLength(1);
+    });
+
+    test.each(["found", "failed"] as const)(
+      "leaves the text of the agent out when the scan is %s",
+      async (sectionScan) => {
+        const world = setUp({
+          priorFix: { review: REVIEW, fix: FIX, sectionScan },
+        });
+
+        await world.start();
+
+        expect(world.rewritten[0]?.body).not.toContain("sk-leaky-value");
+      },
+    );
+
+    test("still rewrites the record with the counts and the note when the scan found something", async () => {
+      const world = setUp({
+        priorFix: { review: REVIEW, fix: FIX, sectionScan: "found" },
+      });
+
+      await world.start();
+
+      expect(world.rewritten[0]?.body).toContain(
+        "#### PR 前のレビューの指摘\n\n直していない1件\n\n秘密の値の走査を通らなかったため、中身を省いた",
+      );
+    });
+
+    test("does not scan when the run of the pull request has no fix", async () => {
+      const world = setUp();
+
+      await world.start();
+
+      expect(world.sectionScans).toEqual([]);
     });
   });
 });

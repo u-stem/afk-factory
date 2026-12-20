@@ -73,6 +73,17 @@ const PRE: Run["prePrReviews"][number] = {
   activeMs: 1000,
   forcedReason: null,
   createdAt: "2026-12-04T09:10:00.000Z",
+  fix: {
+    outcome: "not_fixed",
+    reason: null,
+    fixedHeadSha: null,
+    findings: [
+      { status: "declined", reply: "MARK-pre-fix-reply" },
+      { status: "unfixed", reply: null },
+    ],
+    costUsd: 0.2,
+    activeMs: 500,
+  },
 };
 
 const REQUIREMENTS: NonNullable<Run["requirements"]> = {
@@ -146,7 +157,28 @@ describe("withoutReviewText", () => {
   });
 
   test("takes the report out of a review before the pull request and keeps the rest", () => {
-    expect(runOf(withheld()).prePrReviews).toEqual([{ ...PRE, report: null }]);
+    expect(
+      runOf(withheld()).prePrReviews.map((review) => ({
+        ...review,
+        fix: null,
+      })),
+    ).toEqual([{ ...PRE, report: null, fix: null }]);
+  });
+
+  test("empties the reply of the fix of the findings and keeps the state of each finding", () => {
+    expect(runOf(withheld()).prePrReviews[0]?.fix?.findings).toEqual([
+      { status: "declined", reply: "" },
+      { status: "unfixed", reply: null },
+    ]);
+  });
+
+  test("leaves a review before the pull request without a fix without one", () => {
+    const result = withoutReviewText({
+      item: FULL_DETAIL,
+      runs: [run({ prePrReviews: [{ ...PRE, fix: null }] })],
+    });
+
+    expect(runOf(result).prePrReviews[0]?.fix).toBeNull();
   });
 
   test("empties the text of the design and keeps its digest, cost and time", () => {

@@ -1296,6 +1296,33 @@ describe("number", () => {
     ]);
   });
 
+  test("purges the fixes of the pre-PR review findings of the purged runs and keeps the others", () => {
+    const repository = deletedAroundThreshold();
+    for (const id of ["before", "alive"]) {
+      createSqliteRunRepository(db).add({
+        extensionRepository: null,
+        extensionSha: null,
+        id: `run-of-${id}`,
+        workItemId: id,
+        attempt: 1,
+        repository: "acme/web",
+        branch: "feature/afk-1",
+        startedAt: CREATED_AT,
+      });
+      createSqlitePrePrReviewRepository(db).startFix({
+        runId: `run-of-${id}`,
+        headSha: "a".repeat(40),
+        createdAt: CREATED_AT,
+      });
+    }
+
+    repository.purgeDeletedBefore(THRESHOLD.getTime(), NOW_MS);
+
+    expect(db.values(sql`SELECT run_id FROM pre_pr_review_fixes`)).toEqual([
+      ["run-of-alive"],
+    ]);
+  });
+
   test("purges the claim checks of the purged runs and keeps the others", () => {
     const repository = deletedAroundThreshold();
     for (const id of ["before", "alive"]) {

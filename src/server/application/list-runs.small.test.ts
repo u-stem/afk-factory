@@ -22,6 +22,10 @@ import type { ReplyPost, ThreadResolve } from "@/server/domain/github-reply";
 import type { InputRequest } from "@/server/domain/input-request";
 import { POST_WINDOW_MS } from "@/server/domain/post-attempt";
 import type { PrePrReview } from "@/server/domain/pre-pr-review";
+import type {
+  FinishedPrePrReviewFix,
+  PrePrReviewFix,
+} from "@/server/domain/pre-pr-review-fix";
 import type { ReviewReport } from "@/server/domain/pull-request-review";
 import type { RunRequirements } from "@/server/domain/requirements";
 import { REVIEW_DRAFT_WATCH_MS } from "@/server/domain/review-post";
@@ -186,7 +190,10 @@ function listRuns(
       findRequestable: () => candidate,
     },
     handoffs: { listByWorkItem: () => new Map() },
-    prePrReviews: { listByWorkItem: () => new Map() },
+    prePrReviews: {
+      listByWorkItem: () => new Map(),
+      listFixesByWorkItem: () => new Map(),
+    },
     runLaunches: { listByWorkItem: () => new Map() },
     runRequirements: NO_REQUIREMENTS,
     requirementsRedos: NO_REDOS,
@@ -224,7 +231,10 @@ describe("createListRuns and the findings that were handed off", () => {
             ? new Map()
             : new Map([[RUN.id, { outcome, findingCount: 1, decidedAt: NOW }]]),
       },
-      prePrReviews: { listByWorkItem: () => new Map() },
+      prePrReviews: {
+        listByWorkItem: () => new Map(),
+        listFixesByWorkItem: () => new Map(),
+      },
       runLaunches: { listByWorkItem: () => new Map() },
       runRequirements: NO_REQUIREMENTS,
       requirementsRedos: NO_REDOS,
@@ -398,7 +408,10 @@ describe("createListRuns and the requirements", () => {
         findRequestable: () => undefined,
       },
       handoffs: { listByWorkItem: () => new Map() },
-      prePrReviews: { listByWorkItem: () => new Map() },
+      prePrReviews: {
+        listByWorkItem: () => new Map(),
+        listFixesByWorkItem: () => new Map(),
+      },
       runLaunches: { listByWorkItem: () => new Map() },
       runRequirements: {
         ...NO_REQUIREMENTS,
@@ -532,7 +545,10 @@ describe("createListRuns", () => {
         findRequestable: () => undefined,
       },
       handoffs: { listByWorkItem: () => new Map() },
-      prePrReviews: { listByWorkItem: () => new Map() },
+      prePrReviews: {
+        listByWorkItem: () => new Map(),
+        listFixesByWorkItem: () => new Map(),
+      },
       runLaunches: { listByWorkItem: () => new Map() },
       runRequirements: NO_REQUIREMENTS,
       requirementsRedos: NO_REDOS,
@@ -1238,7 +1254,10 @@ describe("createListRuns and the pre-PR reviews", () => {
     createdAt: NOW,
   };
 
-  function reviewsOf(reviews: ReadonlyMap<string, readonly PrePrReview[]>) {
+  function reviewsOf(
+    reviews: ReadonlyMap<string, readonly PrePrReview[]>,
+    fixes: ReadonlyMap<string, readonly PrePrReviewFix[]> = new Map(),
+  ) {
     return createListRuns({
       runs: {
         listByWorkItem: () => [RUN, { ...RUN, id: "run-2" }],
@@ -1252,7 +1271,10 @@ describe("createListRuns and the pre-PR reviews", () => {
         findRequestable: () => undefined,
       },
       handoffs: { listByWorkItem: () => new Map() },
-      prePrReviews: { listByWorkItem: () => reviews },
+      prePrReviews: {
+        listByWorkItem: () => reviews,
+        listFixesByWorkItem: () => fixes,
+      },
       runLaunches: { listByWorkItem: () => new Map() },
       runRequirements: NO_REQUIREMENTS,
       requirementsRedos: NO_REDOS,
@@ -1275,7 +1297,7 @@ describe("createListRuns and the pre-PR reviews", () => {
       reviewsOf(new Map([["run-1", [SKIPPED]]]))?.map(
         (run) => run.prePrReviews,
       ),
-    ).toEqual([[SKIPPED], []]);
+    ).toEqual([[{ ...SKIPPED, fix: null }], []]);
   });
 
   test("keeps the order of the records, the newest last", () => {
@@ -1283,7 +1305,73 @@ describe("createListRuns and the pre-PR reviews", () => {
 
     expect(
       reviewsOf(new Map([["run-1", [SKIPPED, later]]]))?.[0]?.prePrReviews,
-    ).toEqual([SKIPPED, later]);
+    ).toEqual([
+      { ...SKIPPED, fix: null },
+      { ...later, fix: null },
+    ]);
+  });
+
+  describe("the fix of the findings", () => {
+    const FINISHED: FinishedPrePrReviewFix = {
+      runId: "run-1",
+      headSha: SKIPPED.headSha,
+      createdAt: NOW,
+      state: "finished",
+      outcome: "not_fixed",
+      reason: null,
+      fixedHeadSha: null,
+      findings: [{ status: "declined", reply: "Not needed" }],
+      costUsd: 0.3,
+      activeMs: 1000,
+    };
+
+    test("adds the finished fix of the reviewed commit to its record", () => {
+      expect(
+        reviewsOf(
+          new Map([["run-1", [SKIPPED]]]),
+          new Map([["run-1", [FINISHED]]]),
+        )?.[0]?.prePrReviews[0]?.fix,
+      ).toEqual(FINISHED);
+    });
+
+    test("adds nothing for a fix that has not finished", () => {
+      expect(
+        reviewsOf(
+          new Map([["run-1", [SKIPPED]]]),
+          new Map([
+            [
+              "run-1",
+              [
+                {
+                  runId: "run-1",
+                  headSha: SKIPPED.headSha,
+                  createdAt: NOW,
+                  state: "started",
+                },
+              ],
+            ],
+          ]),
+        )?.[0]?.prePrReviews[0]?.fix,
+      ).toBeNull();
+    });
+
+    test("adds nothing for the fix of another commit", () => {
+      expect(
+        reviewsOf(
+          new Map([["run-1", [SKIPPED]]]),
+          new Map([["run-1", [{ ...FINISHED, headSha: "c".repeat(40) }]]]),
+        )?.[0]?.prePrReviews[0]?.fix,
+      ).toBeNull();
+    });
+
+    test("adds the fix of a run to that run only", () => {
+      expect(
+        reviewsOf(
+          new Map([["run-2", [SKIPPED]]]),
+          new Map([["run-1", [FINISHED]]]),
+        )?.[1]?.prePrReviews[0]?.fix,
+      ).toBeNull();
+    });
   });
 });
 
@@ -1314,7 +1402,10 @@ describe("createListRuns and the launches of the agent", () => {
         findRequestable: () => undefined,
       },
       handoffs: { listByWorkItem: () => new Map() },
-      prePrReviews: { listByWorkItem: () => new Map() },
+      prePrReviews: {
+        listByWorkItem: () => new Map(),
+        listFixesByWorkItem: () => new Map(),
+      },
       runLaunches: { listByWorkItem: () => launches },
       runRequirements: NO_REQUIREMENTS,
       requirementsRedos: NO_REDOS,
@@ -1427,7 +1518,10 @@ describe("createListRuns and the design", () => {
         findRequestable: () => undefined,
       },
       handoffs: { listByWorkItem: () => new Map() },
-      prePrReviews: { listByWorkItem: () => new Map() },
+      prePrReviews: {
+        listByWorkItem: () => new Map(),
+        listFixesByWorkItem: () => new Map(),
+      },
       runLaunches: { listByWorkItem: () => new Map() },
       runRequirements: NO_REQUIREMENTS,
       requirementsRedos: NO_REDOS,
@@ -1524,7 +1618,10 @@ describe("createListRuns and the redo of the design", () => {
         findRequestable: () => undefined,
       },
       handoffs: { listByWorkItem: () => new Map() },
-      prePrReviews: { listByWorkItem: () => new Map() },
+      prePrReviews: {
+        listByWorkItem: () => new Map(),
+        listFixesByWorkItem: () => new Map(),
+      },
       runLaunches: { listByWorkItem: () => new Map() },
       runRequirements: NO_REQUIREMENTS,
       requirementsRedos: NO_REDOS,
@@ -1672,7 +1769,10 @@ describe("createListRuns and the redo of the requirements at the gate of the des
         findRequestable: () => undefined,
       },
       handoffs: { listByWorkItem: () => new Map() },
-      prePrReviews: { listByWorkItem: () => new Map() },
+      prePrReviews: {
+        listByWorkItem: () => new Map(),
+        listFixesByWorkItem: () => new Map(),
+      },
       runLaunches: { listByWorkItem: () => new Map() },
       runRequirements: {
         ...NO_REQUIREMENTS,

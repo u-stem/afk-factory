@@ -196,7 +196,7 @@ export function toRunResponse(run: ListedRun) {
     findingFixes: run.findingFixes ?? [],
     // 渡した指摘を直す修正の実行が push した後の、再レビューの状態。`outcome` は、待っているとき(`pending`)、始めたとき(`started`)、始めなかった理由。画面と CLI が、指摘を渡した1行の次に出す。`reviewOff` は、待っている間に「PR のレビュー」が切れているか。渡していない実行と、修正の実行がまだ push していない実行は null。MCP の入口には出さない。
     fixRereview: toFixRereviewResponse(run.fixRereview),
-    // PR 前のレビューの記録。記録した順で、新しいものが最後。`forcedReason` は、設定が切れていたのに対象にした理由(`risk` か `requirements`)。設定が理由なら null。`report` は、レビューした記録だけが持つ、エージェントが書いた報告(`reviewReport` と同じ形)。画面と CLI は、安全に出す。MCP の入口には、件数だけを出す。
+    // PR 前のレビューの記録。記録した順で、新しいものが最後。`forcedReason` は、設定が切れていたのに対象にした理由(`risk` か `requirements`)。設定が理由なら null。`report` は、レビューした記録だけが持つ、エージェントが書いた報告(`reviewReport` と同じ形)。画面と CLI は、安全に出す。MCP の入口には、件数だけを出す。`fix` は、その指摘を直した結果(コミットを残したか、残さなかった理由、指摘ごとの扱いと、エージェントが書いた理由)。直しの途中と、直しの記録のないコミットは null。`reply` は、エージェントが書いた文なので、画面と CLI は、安全に出す。MCP の入口には、件数だけを出す。
     prePrReviews: run.prePrReviews.map((review) => ({
       headSha: review.headSha,
       outcome: review.outcome,
@@ -206,6 +206,21 @@ export function toRunResponse(run: ListedRun) {
       activeMs: review.activeMs,
       forcedReason: review.forcedReason,
       createdAt: review.createdAt.toISOString(),
+      fix:
+        review.fix === null
+          ? null
+          : {
+              outcome: review.fix.outcome,
+              reason: review.fix.reason,
+              fixedHeadSha: review.fix.fixedHeadSha,
+              // 指摘ごとの扱い。報告の指摘と同じ並び。`reply` は、エージェントが書いた理由。直せなかった指摘(`unfixed`)は、理由を持たない。
+              findings: review.fix.findings.map((finding) => ({
+                status: finding.status,
+                reply: finding.status === "unfixed" ? null : finding.reply,
+              })),
+              costUsd: review.fix.costUsd,
+              activeMs: review.fix.activeMs,
+            },
     })),
     // 要件の段階の要件。`summary` と `acceptanceCriteria` と `outOfScope` と `openQuestions` は、エージェントが書いた文。`digest` は、内容の指紋で、人の承認を内容に結ぶ値。要件の段階を通らない実行と、要件を記録していない実行は null。画面と CLI は、安全に出す。MCP の入口には、あることと費用と時間だけを出す。
     requirements:

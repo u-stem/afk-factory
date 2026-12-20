@@ -17,6 +17,7 @@ import {
   SERIES_STEPS,
 } from "@/server/domain/metrics-series";
 import { findingCountsOf } from "@/server/domain/pre-pr-review";
+import { fixCountsOf } from "@/server/domain/pre-pr-review-fix";
 import { FULL_NAME_PATTERN } from "@/server/domain/repository-name";
 import {
   ADDABLE_KINDS,
@@ -314,7 +315,7 @@ function toRunResult(run: ListedRun) {
             activeMs: run.design.activeMs,
             approved: documentApproved(run.design),
           },
-    // PR 前のレビューの、結果と理由の語、危険度が理由で対象にしたか、印ごとの指摘の数、費用だけ。指摘と概要の文は、エージェントが書いた文なので返さない。
+    // PR 前のレビューの、結果と理由の語、危険度が理由で対象にしたか、印ごとの指摘の数、直した件数と直していない件数と答えた件数、費用だけ。指摘と概要と、直した理由の文は、エージェントが書いた文なので返さない。
     prePrReviews: run.prePrReviews.map((review) => ({
       outcome: review.outcome,
       reason: review.reason,
@@ -322,6 +323,7 @@ function toRunResult(run: ListedRun) {
       costUsd: review.costUsd,
       findingCounts:
         review.report === null ? null : findingCountsOf(review.report),
+      fixCounts: review.fix === null ? null : fixCountsOf(review.fix.findings),
     })),
   };
 }

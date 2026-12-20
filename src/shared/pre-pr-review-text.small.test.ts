@@ -2,6 +2,8 @@ import { describe, expect, test } from "bun:test";
 
 import { PRE_PR_REVIEW_REASONS } from "@/server/domain/pre-pr-review";
 import {
+  prePrFindingFixes,
+  prePrFixCountText,
   prePrReviewLine,
   prePrReviewResultText,
   prePrReviewResultWithNote,
@@ -39,6 +41,7 @@ function reviewed(
     activeMs: 1000,
     forcedReason: null,
     createdAt: "2026-12-04T09:10:00.000Z",
+    fix: null,
   };
 }
 
@@ -159,4 +162,135 @@ describe("the sentence of a reason", () => {
       ).toMatch(/ため）$/);
     },
   );
+});
+
+type Fix = NonNullable<PrePrReviewView["fix"]>;
+
+function fixOf(findings: Fix["findings"], reason: Fix["reason"] = null): Fix {
+  return {
+    outcome:
+      reason === null && findings.some((one) => one.status === "fixed")
+        ? "fixed"
+        : "not_fixed",
+    reason,
+    fixedHeadSha: null,
+    findings,
+    costUsd: 0.4,
+    activeMs: 1000,
+  };
+}
+
+describe("prePrFixCountText", () => {
+  test("says nothing for a record without a fix", () => {
+    expect(prePrFixCountText(null)).toBeNull();
+  });
+
+  test("says the count of the fixed and of the findings that were not fixed", () => {
+    expect(
+      prePrFixCountText(
+        fixOf([
+          { status: "fixed", reply: "a" },
+          { status: "fixed", reply: "b" },
+          { status: "declined", reply: "c" },
+        ]),
+      ),
+    ).toBe("直した2件、直していない1件");
+  });
+
+  test("counts a finding that could not be fixed as not fixed", () => {
+    expect(
+      prePrFixCountText(
+        fixOf([{ status: "unfixed", reply: null }], "verification_failed"),
+      ),
+    ).toBe("直していない1件");
+  });
+
+  test("adds the count of the answered questions", () => {
+    expect(
+      prePrFixCountText(
+        fixOf([
+          { status: "fixed", reply: "a" },
+          { status: "answered", reply: "b" },
+        ]),
+      ),
+    ).toBe("直した1件、答えた1件");
+  });
+});
+
+describe("prePrFixCountText with no count", () => {
+  test("is null for a fix without findings", () => {
+    expect(prePrFixCountText(fixOf([]))).toBeNull();
+  });
+
+  test.each([
+    ["fixed", { status: "fixed", reply: "a" }],
+    ["declined", { status: "declined", reply: "a" }],
+    ["answered", { status: "answered", reply: "a" }],
+    ["unfixed", { status: "unfixed", reply: null }],
+  ] as const)("is not null for a single %s finding", (_status, finding) => {
+    expect(prePrFixCountText(fixOf([finding]))).not.toBeNull();
+  });
+
+  test.each([
+    { status: "fixed", reply: "a" },
+    { status: "declined", reply: "a" },
+    { status: "answered", reply: "a" },
+    { status: "unfixed", reply: null },
+  ] as const)("never says a count of 0 for a $status finding", (finding) => {
+    expect(prePrFixCountText(fixOf([finding]))).not.toContain("0件");
+  });
+});
+
+describe("prePrFindingFixes", () => {
+  test("is empty for a record without a fix", () => {
+    expect(prePrFindingFixes(null)).toEqual([]);
+  });
+
+  test("keeps the status and the reply that the agent wrote", () => {
+    expect(
+      prePrFindingFixes(fixOf([{ status: "declined", reply: "Out of scope" }])),
+    ).toEqual([{ status: "declined", reply: "Out of scope" }]);
+  });
+
+  test("says the reason of the whole fix for a finding that could not be fixed", () => {
+    expect(
+      prePrFindingFixes(
+        fixOf([{ status: "unfixed", reply: null }], "verification_failed"),
+      ),
+    ).toEqual([
+      { status: "unfixed", reply: "直そうとしたが、検証が通らなかったため" },
+    ]);
+  });
+
+  test("says that no reason is recorded for a finding that could not be fixed without one", () => {
+    expect(
+      prePrFindingFixes(fixOf([{ status: "unfixed", reply: null }])),
+    ).toEqual([{ status: "unfixed", reply: "理由が記録されていないため" }]);
+  });
+});
+
+describe("the line of a review that was fixed", () => {
+  test("adds the count after the result", () => {
+    expect(
+      prePrReviewLine({
+        ...reviewed([finding("must"), finding("imo")]),
+        fix: fixOf([
+          { status: "fixed", reply: "a" },
+          { status: "declined", reply: "b" },
+        ]),
+      }),
+    ).toBe("PR 前のレビュー: 指摘2件（MUST 1） · 直した1件、直していない1件");
+  });
+
+  test("adds the count after the note of the target", () => {
+    expect(
+      prePrReviewLine({
+        ...reviewed([finding("must")]),
+        forcedReason: "risk",
+        fix: fixOf([{ status: "fixed", reply: "a" }]),
+      }),
+    ).toBe(
+      "PR 前のレビュー: 指摘1件（MUST 1） · 危険度が高いため対象（設定は切） · 直した1件",
+    );
+  });
 });

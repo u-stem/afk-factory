@@ -12,14 +12,12 @@ import {
 import { HEIGHT_REVEAL, SIDEBAR_LABEL_TRANSITION } from "@/client/lib/motion";
 import {
   PRE_PR_REVIEW_WHOLE_TEXT,
+  prePrFindingFixes,
   prePrReviewLine,
   type PrePrReviewView,
 } from "@/shared/pre-pr-review-text";
 import { shortSha } from "@/shared/review-report-text";
 import { REPORT_TRUNCATED_TEXT } from "@/shared/run-labels";
-
-// 指摘を渡さないので、直し方の状態はない。
-const NO_FIX = undefined;
 
 // 開いた中身の節の名前。文字を小さく、薄くして、本文と見分ける(修正の実行の文の名前と同じ字組み)。
 function Caption({ children }: { children: ReactNode }) {
@@ -32,6 +30,8 @@ function Caption({ children }: { children: ReactNode }) {
  * 結果の文は、ファクトリーが決めた数と理由だけである(`prePrReviewLine`)。概要と指摘の題と本文は、エージェントが書いた文である。
  * 開くと、概要、指摘の一覧、確かめていないことの順に出す。指摘は、レビューの結果と同じ縮めた一覧(`CompactFinding`)で出す。場所、印、題を1行に出し、本文は、行を押すと開く。
  * 文は、レビューの結果と同じ安全な Markdown の経路で出す。リンクは押せる形にしない。
+ * 指摘は、直した結果(`fix`)があれば、場所の行に、1件ずつの扱い(修正済み、見送り、回答済み、未修正)を添える。開くと、直した内容、見送りの理由、回答、直せなかった理由を読める。
+ * 結果の1行は、直した件数と、直していない件数を言う(`prePrReviewLine`)。
  * 指摘がない報告でも、概要と確かめていないことがあるので、開ける。
  * 見送りと失敗は、報告がないので、文だけを出し、押せない。開く先がないため。
  * 指摘の場所がないときは、「変更全体」と言う(まだ PR がない)。
@@ -61,6 +61,7 @@ export function PrePrReviewRow({
   onToggleFinding: (index: number) => void;
 }) {
   const { report } = review;
+  const fixes = prePrFindingFixes(review.fix);
   const line = (
     <span className="min-w-0 flex-1 text-sm/5 text-pretty">
       <Phrases text={prePrReviewLine(review)} />
@@ -139,7 +140,7 @@ export function PrePrReviewRow({
                         <li key={`${index}-${finding.path}-${finding.title}`}>
                           <CompactFinding
                             finding={finding}
-                            fix={NO_FIX}
+                            fix={fixes[index]}
                             whole={PRE_PR_REVIEW_WHOLE_TEXT}
                             open={openFindings.has(index)}
                             onToggle={() => onToggleFinding(index)}

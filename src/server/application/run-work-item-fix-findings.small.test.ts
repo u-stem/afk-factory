@@ -1,0 +1,1694 @@
+import { describe, expect, test } from "bun:test";
+
+import type { LeakScanInput } from "@/server/application/ports/leak-scanner";
+import { RunStopped } from "@/server/application/run-control";
+import {
+  type AgentSession,
+  MS_PER_MINUTE,
+  RunFailure,
+  SessionCapReached,
+  type StageCap,
+  UsageLimitReached,
+} from "@/server/application/run-work-item-context";
+import {
+  BRANCH,
+  createFakePrePrReviews,
+  fakeContext,
+  HEAD,
+  NO_GIT,
+  START,
+  TRAILER,
+} from "@/server/application/run-work-item-context.test-support";
+import {
+  fixPrePrFindings,
+  settleInterruptedFix,
+} from "@/server/application/run-work-item-fix-findings";
+import { FIX_FINDINGS_OPENING } from "@/server/application/run-work-item-fix-findings-prompts";
+import type { Verified } from "@/server/application/run-work-item-verify";
+import { DEFAULT_FACTORY_SETTINGS } from "@/server/domain/factory-settings";
+import type { PrePrReview } from "@/server/domain/pre-pr-review";
+import {
+  type FinishedPrePrReviewFix,
+  PRE_PR_FIX_LIMITS,
+  type PrePrFindingDraft,
+  type PrePrReviewFix,
+} from "@/server/domain/pre-pr-review-fix";
+import type {
+  FindingLabel,
+  ReviewReport,
+} from "@/server/domain/pull-request-review";
+
+const NOW = new Date("2026-12-20T09:00:00.000Z");
+// 直したコミット。
+const FIXED = "e".repeat(40);
+// 2回目の直しのコミット。
+const FIXED_AGAIN = "f".repeat(40);
+const SIGNED = `feat: fix it\n\n${TRAILER}`;
+
+const VERIFIED: Verified = {
+  fixCount: 1,
+  commits: HEAD,
+  head: HEAD,
+  config: { checks: [{ name: "test", run: "bun test" }], protectedPaths: [] },
+};
+
+function reportOf(labels: readonly FindingLabel[]): ReviewReport {
+  return {
+    outcome: "reviewed",
+    stopReason: null,
+    summary: "s",
+    findings: labels.map((label, index) => ({
+      path: "src/a.ts",
+      line: index + 1,
+      label,
+      title: `Finding ${index + 1}`,
+      body: `Body ${index + 1}`,
+    })),
+    unverified: [],
+    headSha: HEAD,
+    mode: "read_only",
+    executed: false,
+    previous: null,
+    unstructured: false,
+    truncated: false,
+  };
+}
+
+function reviewedOf(report: ReviewReport, headSha = HEAD): PrePrReview {
+  return {
+    runId: "run-1",
+    headSha,
+    outcome: "reviewed",
+    reason: null,
+    report,
+    costUsd: 1,
+    activeMs: 1000,
+    outsideReadCount: 0,
+    forcedReason: null,
+    createdAt: NOW,
+  };
+}
+
+const fixed = (finding: number): PrePrFindingDraft => ({
+  finding,
+  status: "fixed",
+  reply: `Fixed ${finding}`,
+});
+const declined = (finding: number): PrePrFindingDraft => ({
+  finding,
+  status: "declined",
+  reply: `Declined ${finding}`,
+});
+const answered = (finding: number): PrePrFindingDraft => ({
+  finding,
+  status: "answered",
+  reply: `Answered ${finding}`,
+});
+
+// エージェントの起動1回で、作業のフォルダに起きること。
+type Effect = {
+  /** 作業のフォルダの先頭になる。省くと、変えない。 */
+  readonly tip?: string;
+  /** 変更がコミットされずに残る。 */
+  readonly dirty?: true;
+  /** HEAD が、ブランチを離れる。 */
+  readonly away?: true;
+  /** 先頭が、検証したコミットの子孫でなくなる。 */
+  readonly rewritten?: true;
+  /** ブランチの先頭が、読めなくなる。 */
+  readonly lost?: true;
+  /** 起動が足す金額と時間。 */
+  readonly spend?: { readonly costUsd: number; readonly activeMs: number };
+  /** 起動の代わりに投げる例外。 */
+  readonly throws?: unknown;
+};
+
+type Options = {
+  /** 報告の指摘の印。省くと、`must` が1件。 */
+  readonly labels?: readonly FindingLabel[];
+  /** 直す起動(頼みが `FIX_FINDINGS_OPENING` で始まるもの)と、検証の直しの起動の、順番ごとの効果。 */
+  readonly works?: readonly Effect[];
+  /** 答えを書かせる起動ごとの答え。`"bad"` は、決まった形でない答え。省くと、最初の指摘を直したと答える。 */
+  readonly answers?: readonly (readonly PrePrFindingDraft[] | "bad")[];
+  /** 答えを書かせる起動が、足す金額と時間。 */
+  readonly answerSpend?: {
+    readonly costUsd: number;
+    readonly activeMs: number;
+  };
+  /** 答えを書かせる起動が、投げる例外。 */
+  readonly answerThrows?: unknown;
+  /** 検証のコマンドの結果。流した順に、通ったか。尽きたら通る。 */
+  readonly checks?: readonly boolean[];
+  /** はじめから持つ、実行の直しの記録。 */
+  readonly fixes?: readonly PrePrReviewFix[];
+  /** はじめから持つ、レビューの記録。省くと、検証済みのコミットの、指摘のある報告。 */
+  readonly reviews?: readonly PrePrReview[];
+  /** 直しのコミットで変わるファイル。省くと、`src/a.ts` だけ。 */
+  readonly changed?: readonly string[];
+  /** 秘密の値の走査の結果。省くと、見つからない。 */
+  readonly scan?: "clean" | "found" | "failed";
+  /** 実行の金額の残り(米ドル)。省くと、十分。Error なら、残りを数えるものが、その失敗を投げる。 */
+  readonly budgetLeft?: number | Error;
+  /** 署名(末尾の行)を持たない先頭のコミット。 */
+  readonly unsigned?: readonly string[];
+  /** 実行の時間の残り(ミリ秒)。省くと、十分。 */
+  readonly timeLeft?: number;
+  /** 作業のフォルダを戻すと、投げる例外。 */
+  readonly restoreThrows?: Error;
+  /** 実行の行を読むと、行がない。 */
+  readonly runRowMissing?: true;
+  /** 履歴の祖先を読むと、投げる例外。 */
+  readonly ancestorThrows?: Error;
+  /** 直しのコミットで変わるファイルを読むと、投げる例外。 */
+  readonly changesThrows?: Error;
+  /** 作業のフォルダは、始めから、この先頭にいる。省くと、検証したコミット。 */
+  readonly startsAt?: string;
+  /** 作業のフォルダは、始めから、変更を持つ。 */
+  readonly startsDirty?: true;
+};
+
+function setUp(options: Options = {}) {
+  const git = {
+    tip: options.startsAt ?? HEAD,
+    dirty: options.startsDirty === true,
+    away: false,
+    rewritten: false,
+    lost: false,
+  };
+  const spent = { costUsd: 2, activeMs: 10_000 };
+  const reviews = createFakePrePrReviews(
+    options.reviews ?? [reviewedOf(reportOf(options.labels ?? ["must"]))],
+    options.fixes ?? [],
+  );
+  const events: string[] = [];
+  const prompts: { prompt: string; label: string | undefined }[] = [];
+  const purposes: string[] = [];
+  const caps: StageCap[] = [];
+  const restores: { branch: string; sha: string }[] = [];
+  const scans: LeakScanInput[] = [];
+  const changesFrom: { from: string; to: string }[] = [];
+  const logged: string[] = [];
+  const checkRuns: string[] = [];
+  const updates: unknown[] = [];
+  let work = 0;
+  let ask = 0;
+  let check = 0;
+  const apply = (effect: Effect | undefined) => {
+    if (effect === undefined) return;
+    if (effect.spend !== undefined) {
+      spent.costUsd += effect.spend.costUsd;
+      spent.activeMs += effect.spend.activeMs;
+    }
+    if (effect.tip !== undefined) git.tip = effect.tip;
+    if (effect.dirty === true) git.dirty = true;
+    if (effect.away === true) git.away = true;
+    if (effect.rewritten === true) git.rewritten = true;
+    if (effect.lost === true) git.lost = true;
+    if (effect.throws !== undefined) throw effect.throws;
+  };
+  const session: AgentSession = {
+    work: async (prompt, purpose, label) => {
+      purposes.push(`work:${purpose}`);
+      prompts.push({ prompt, label });
+      events.push(prompt.startsWith(FIX_FINDINGS_OPENING) ? "fix" : "reverify");
+      const effect = options.works?.[work];
+      work += 1;
+      apply(effect);
+      return {
+        kind: "completed",
+        sessionId: "s",
+        totalCostUsd: 0,
+        resultText: "done",
+        structuredOutput: null,
+        durationMs: 0,
+        rateLimit: null,
+      };
+    },
+    read: () => {
+      throw new Error("the fix must not call read");
+    },
+    answerKeepingCache: () => {
+      throw new Error("the fix must not call answerKeepingCache");
+    },
+    keepsCache: () => false,
+    answer: async (prompt, _schema, purpose, label) => {
+      purposes.push(`answer:${purpose}`);
+      prompts.push({ prompt, label });
+      events.push("answer");
+      spent.costUsd += options.answerSpend?.costUsd ?? 0;
+      spent.activeMs += options.answerSpend?.activeMs ?? 0;
+      if (options.answerThrows !== undefined) throw options.answerThrows;
+      const planned = options.answers?.[ask] ?? [fixed(1)];
+      ask += 1;
+      return {
+        kind: "completed",
+        sessionId: "s",
+        totalCostUsd: 0,
+        resultText: "done",
+        structuredOutput:
+          planned === "bad" ? { drafts: "bad" } : { drafts: planned },
+        durationMs: 0,
+        rateLimit: null,
+      };
+    },
+  };
+  const context = fakeContext(NOW, {
+    usage: {
+      ...fakeContext(NOW).usage,
+      budgetLeft: () => {
+        if (options.budgetLeft instanceof Error) throw options.budgetLeft;
+        return options.budgetLeft ?? 100;
+      },
+      timeLeft: () => options.timeLeft ?? 100 * MS_PER_MINUTE,
+      runCommand: async (command) => {
+        checkRuns.push(command);
+        const ok = options.checks?.[check] ?? true;
+        check += 1;
+        return { ok, output: ok ? "" : "FAIL" };
+      },
+    },
+    cappedSession: (cap) => {
+      caps.push(cap);
+      return session;
+    },
+    config: {
+      setup: [],
+      checks: [{ name: "test", run: "bun test" }],
+      prTemplate: null,
+      protectedPaths: [],
+      workflowChanges: "hold",
+    },
+    deps: {
+      prePrReviews: reviews,
+      runs: {
+        ...fakeContext(NOW).deps.runs,
+        update: (_id, changes) => {
+          updates.push(changes);
+          return true;
+        },
+        findById: () =>
+          options.runRowMissing === true
+            ? undefined
+            : {
+                ...fakeContext(NOW).run,
+                costUsd: spent.costUsd,
+                activeMs: spent.activeMs,
+              },
+      },
+      findingAnswers: {
+        jsonSchema: "{}",
+        parse: (value) =>
+          typeof value === "object" &&
+          value !== null &&
+          "drafts" in value &&
+          Array.isArray(value.drafts)
+            ? value.drafts
+            : undefined,
+      },
+      git: {
+        ...NO_GIT,
+        currentBranch: async () => (git.away ? "other" : BRANCH),
+        branchHead: async () => (git.lost ? undefined : git.tip),
+        isClean: async () => !git.dirty,
+        isAncestor: async () => {
+          if (options.ancestorThrows !== undefined)
+            throw options.ancestorThrows;
+          return !git.rewritten;
+        },
+        commitsBetween: async (_repo, _from, to) => [
+          {
+            sha: to,
+            message: options.unsigned?.includes(to) ? "feat: fix it" : SIGNED,
+          },
+        ],
+        changesSince: async (_repo, from, to) => {
+          changesFrom.push({ from, to });
+          if (options.changesThrows !== undefined) throw options.changesThrows;
+          return (options.changed ?? ["src/a.ts"]).map((path) => ({
+            status: "M",
+            path,
+            oldMode: "100644",
+            newMode: "100644",
+          }));
+        },
+        listSymlinks: async () => [],
+        restoreWorktree: async (_repo, _path, branch, sha) => {
+          events.push("restore");
+          restores.push({ branch, sha });
+          if (options.restoreThrows !== undefined) throw options.restoreThrows;
+          git.tip = sha;
+          git.dirty = false;
+          git.away = false;
+          git.rewritten = false;
+          git.lost = false;
+        },
+      },
+      leaks: {
+        scan: async (input) => {
+          scans.push(input);
+          if (options.scan === "found") {
+            return {
+              kind: "found",
+              findings: [{ kind: "header", rule: "x", commit: FIXED }],
+            };
+          }
+          return options.scan === "failed"
+            ? { kind: "failed", detail: "gitleaks is gone" }
+            : { kind: "clean" };
+        },
+        scanText: async () => ({ kind: "clean" }),
+      },
+      settings: { get: () => DEFAULT_FACTORY_SETTINGS },
+      log: (message) => {
+        logged.push(message);
+      },
+      logError: (message, error) => {
+        logged.push(`${message} ${String(error)}`);
+      },
+    },
+  });
+  return {
+    run: (verified: Verified = VERIFIED) => fixPrePrFindings(context, verified),
+    settle: () => settleInterruptedFix(context),
+    git,
+    reviews,
+    events,
+    prompts,
+    purposes,
+    caps,
+    restores,
+    scans,
+    changesFrom,
+    logged,
+    checkRuns,
+    updates,
+  };
+}
+
+async function thrown(promise: Promise<unknown>): Promise<unknown> {
+  return promise.then(
+    () => undefined,
+    (error: unknown) => error,
+  );
+}
+
+function recordOf(world: ReturnType<typeof setUp>): FinishedPrePrReviewFix {
+  const [fix] = world.reviews.fixRows();
+  if (fix?.state !== "finished") throw new Error("no finished record");
+  return fix;
+}
+
+describe("fixPrePrFindings", () => {
+  describe("when there is nothing to fix", () => {
+    test("does nothing for a review without findings", async () => {
+      const world = setUp({ labels: [] });
+
+      await world.run();
+
+      expect(world.events).toEqual([]);
+    });
+
+    test("writes no record for a review without findings", async () => {
+      const world = setUp({ labels: [] });
+
+      await world.run();
+
+      expect(world.reviews.fixRows()).toEqual([]);
+    });
+
+    test("does nothing when the review was skipped", async () => {
+      const world = setUp({
+        reviews: [
+          {
+            ...reviewedOf(reportOf(["must"])),
+            outcome: "skipped",
+            reason: "empty_diff",
+            report: null,
+          },
+        ],
+      });
+
+      await world.run();
+
+      expect(world.events).toEqual([]);
+    });
+
+    test("does nothing when the review failed", async () => {
+      const world = setUp({
+        reviews: [
+          {
+            ...reviewedOf(reportOf(["must"])),
+            outcome: "failed",
+            reason: "no_report",
+            report: null,
+          },
+        ],
+      });
+
+      await world.run();
+
+      expect(world.reviews.fixRows()).toEqual([]);
+    });
+
+    test("does nothing when there is no record of the review of the head", async () => {
+      const world = setUp({ reviews: [] });
+
+      await world.run();
+
+      expect(world.events).toEqual([]);
+    });
+
+    test("does not fix a head that it has fixed already", async () => {
+      const world = setUp({
+        fixes: [
+          {
+            runId: "run-1",
+            headSha: HEAD,
+            createdAt: NOW,
+            state: "finished",
+            outcome: "not_fixed",
+            reason: null,
+            fixedHeadSha: null,
+            findings: [{ status: "declined", reply: "r" }],
+            costUsd: 0,
+            activeMs: 0,
+          },
+        ],
+      });
+
+      await world.run();
+
+      expect(world.events).toEqual([]);
+    });
+
+    test("does not return a result for a head that it has fixed already", async () => {
+      const world = setUp({
+        fixes: [
+          {
+            runId: "run-1",
+            headSha: HEAD,
+            createdAt: NOW,
+            state: "finished",
+            outcome: "not_fixed",
+            reason: null,
+            fixedHeadSha: null,
+            findings: [{ status: "declined", reply: "r" }],
+            costUsd: 0,
+            activeMs: 0,
+          },
+        ],
+      });
+
+      expect(await world.run()).toBeUndefined();
+    });
+  });
+
+  describe("when every finding is fixed", () => {
+    const FIX = { tip: FIXED, spend: { costUsd: 0.4, activeMs: 5000 } };
+
+    test("asks the agent to fix, then to answer, in this order", async () => {
+      const world = setUp({ works: [FIX] });
+
+      await world.run();
+
+      expect(world.events).toEqual(["fix", "answer"]);
+    });
+
+    test("returns the verified commit that the fix added", async () => {
+      const world = setUp({ works: [FIX] });
+
+      expect((await world.run())?.head).toBe(FIXED);
+    });
+
+    test("keeps the number of fixes of the verification before", async () => {
+      const world = setUp({ works: [FIX] });
+
+      expect((await world.run())?.fixCount).toBe(1);
+    });
+
+    test("keeps the commits that the verification found", async () => {
+      const world = setUp({ works: [FIX] });
+
+      expect((await world.run())?.commits).toBe(FIXED);
+    });
+
+    test("records the fix as fixed with the new head", async () => {
+      const world = setUp({ works: [FIX] });
+
+      await world.run();
+
+      expect(recordOf(world)).toMatchObject({
+        headSha: HEAD,
+        outcome: "fixed",
+        reason: null,
+        fixedHeadSha: FIXED,
+      });
+    });
+
+    test("records the answer of each finding", async () => {
+      const world = setUp({ works: [FIX] });
+
+      await world.run();
+
+      expect(recordOf(world).findings).toEqual([
+        { status: "fixed", reply: "Fixed 1" },
+      ]);
+    });
+
+    test("records the cost and the time that the fix used", async () => {
+      const world = setUp({
+        works: [FIX],
+        answerSpend: { costUsd: 0.1, activeMs: 1000 },
+      });
+
+      await world.run();
+
+      expect(recordOf(world)).toMatchObject({ costUsd: 0.5, activeMs: 6000 });
+    });
+
+    test("counts the cost of the fix from the row that the context holds when the run row is gone", async () => {
+      const world = setUp({ works: [{ tip: FIXED }], runRowMissing: true });
+
+      await world.run();
+
+      expect(recordOf(world).costUsd).toBe(0);
+    });
+
+    test("records the time that the fix started", async () => {
+      const world = setUp({ works: [FIX] });
+
+      await world.run();
+
+      expect(recordOf(world).createdAt).toEqual(NOW);
+    });
+
+    test("does not put the branch back", async () => {
+      const world = setUp({ works: [FIX] });
+
+      await world.run();
+
+      expect(world.restores).toEqual([]);
+    });
+
+    test("caps the stage with the limits of the fix", async () => {
+      const world = setUp({ works: [FIX] });
+
+      await world.run();
+
+      expect(world.caps).toEqual([
+        {
+          budgetUsd: PRE_PR_FIX_LIMITS.capUsd,
+          timeMs: PRE_PR_FIX_LIMITS.capMs,
+        },
+      ]);
+    });
+
+    test("names the launches with the label of the fix", async () => {
+      const world = setUp({ works: [FIX] });
+
+      await world.run();
+
+      expect(world.prompts.map((one) => one.label)).toEqual([
+        "fixing_findings",
+        "fixing_findings",
+      ]);
+    });
+
+    test("fixes with the build purpose and answers with the text purpose", async () => {
+      const world = setUp({ works: [FIX] });
+
+      await world.run();
+
+      expect(world.purposes).toEqual(["work:build", "answer:text"]);
+    });
+
+    test("gives every finding to the fix, with its number and its label", async () => {
+      const world = setUp({ labels: ["must", "q"], works: [FIX] });
+
+      await world.run();
+
+      expect(world.prompts[0]?.prompt).toContain("指摘 2(印: q)");
+    });
+
+    test("asks to answer for every finding", async () => {
+      const world = setUp({ labels: ["must", "q"], works: [FIX] });
+
+      await world.run();
+
+      expect(world.prompts[1]?.prompt).toContain("指摘は2件あります");
+    });
+
+    test("runs the checks again", async () => {
+      const world = setUp({ works: [FIX] });
+
+      await world.run();
+
+      expect(world.checkRuns).toEqual(["bun test"]);
+    });
+
+    test("scans only the commits of the fix", async () => {
+      const world = setUp({ works: [FIX] });
+
+      await world.run();
+
+      expect(world.scans).toMatchObject([{ from: HEAD, to: FIXED }]);
+    });
+
+    test("reads the files that the fix changed from the verified commit", async () => {
+      const world = setUp({ works: [FIX] });
+
+      await world.run();
+
+      expect(world.changesFrom).toEqual([{ from: HEAD, to: FIXED }]);
+    });
+
+    test("ignores the file that the scan excludes from the start commit", async () => {
+      const world = setUp({ works: [FIX] });
+
+      await world.run();
+
+      expect(world.scans[0]?.ignoreFrom).toBe(START);
+    });
+  });
+
+  describe("when the agent leaves a finding", () => {
+    test("keeps a declined finding as declined", async () => {
+      const world = setUp({
+        labels: ["must", "imo"],
+        works: [{ tip: FIXED }],
+        answers: [[fixed(1), declined(2)]],
+      });
+
+      await world.run();
+
+      expect(recordOf(world).findings[1]).toEqual({
+        status: "declined",
+        reply: "Declined 2",
+      });
+    });
+
+    test("keeps the commit when only some findings are fixed", async () => {
+      const world = setUp({
+        labels: ["must", "imo"],
+        works: [{ tip: FIXED }],
+        answers: [[fixed(1), declined(2)]],
+      });
+
+      expect((await world.run())?.head).toBe(FIXED);
+    });
+
+    test("records an answer to a question", async () => {
+      const world = setUp({
+        labels: ["must", "q"],
+        works: [{ tip: FIXED }],
+        answers: [[fixed(1), answered(2)]],
+      });
+
+      await world.run();
+
+      expect(recordOf(world).findings[1]).toEqual({
+        status: "answered",
+        reply: "Answered 2",
+      });
+    });
+  });
+
+  describe("when no finding needs a fix", () => {
+    test("returns nothing when the agent only answers a question", async () => {
+      const world = setUp({ labels: ["q"], answers: [[answered(1)]] });
+
+      expect(await world.run()).toBeUndefined();
+    });
+
+    test("records the fix as not fixed without a reason", async () => {
+      const world = setUp({ labels: ["q"], answers: [[answered(1)]] });
+
+      await world.run();
+
+      expect(recordOf(world)).toMatchObject({
+        outcome: "not_fixed",
+        reason: null,
+        fixedHeadSha: null,
+        findings: [{ status: "answered", reply: "Answered 1" }],
+      });
+    });
+
+    test("does not run the checks when nothing was committed", async () => {
+      const world = setUp({ labels: ["q"], answers: [[answered(1)]] });
+
+      await world.run();
+
+      expect(world.checkRuns).toEqual([]);
+    });
+
+    test("does not put the branch back when nothing changed", async () => {
+      const world = setUp({ labels: ["q"], answers: [[answered(1)]] });
+
+      await world.run();
+
+      expect(world.restores).toEqual([]);
+    });
+
+    test("records a finding that the agent declined", async () => {
+      const world = setUp({ answers: [[declined(1)]] });
+
+      await world.run();
+
+      expect(recordOf(world).findings).toEqual([
+        { status: "declined", reply: "Declined 1" },
+      ]);
+    });
+  });
+
+  describe("when the agent says that it fixed a finding but did not commit", () => {
+    test("returns nothing", async () => {
+      const world = setUp();
+
+      expect(await world.run()).toBeUndefined();
+    });
+
+    test("records the reason as not committed", async () => {
+      const world = setUp();
+
+      await world.run();
+
+      expect(recordOf(world)).toMatchObject({
+        outcome: "not_fixed",
+        reason: "not_committed",
+      });
+    });
+
+    test("records the claimed fix as unfixed", async () => {
+      const world = setUp();
+
+      await world.run();
+
+      expect(recordOf(world).findings).toEqual([{ status: "unfixed" }]);
+    });
+
+    test("keeps a declined finding as declined", async () => {
+      const world = setUp({
+        labels: ["must", "imo"],
+        answers: [[fixed(1), declined(2)]],
+      });
+
+      await world.run();
+
+      expect(recordOf(world).findings[1]).toEqual({
+        status: "declined",
+        reply: "Declined 2",
+      });
+    });
+
+    test("puts back the changes that were left uncommitted", async () => {
+      const world = setUp({ works: [{ dirty: true }] });
+
+      await world.run();
+
+      expect(world.restores).toEqual([{ branch: BRANCH, sha: HEAD }]);
+    });
+  });
+
+  describe("when the verification of the fix does not pass", () => {
+    const FIX = { tip: FIXED };
+
+    test("lets the agent fix once, then keeps the commit that passes", async () => {
+      const world = setUp({
+        works: [FIX, { tip: FIXED_AGAIN }],
+        checks: [false, true],
+      });
+
+      expect((await world.run())?.head).toBe(FIXED_AGAIN);
+    });
+
+    test("names the fix of the verification with the label of the fix", async () => {
+      const world = setUp({
+        works: [FIX, { tip: FIXED_AGAIN }],
+        checks: [false, true],
+      });
+
+      await world.run();
+
+      expect(world.prompts.map((one) => one.label)).toEqual([
+        "fixing_findings",
+        "fixing_findings",
+        "fixing_findings",
+      ]);
+    });
+
+    test("asks the same session for the fix of the verification", async () => {
+      const world = setUp({
+        works: [FIX, { tip: FIXED_AGAIN }],
+        checks: [false, true],
+      });
+
+      await world.run();
+
+      expect(world.events).toEqual(["fix", "answer", "reverify"]);
+    });
+
+    test("scans the commits of both fixes", async () => {
+      const world = setUp({
+        works: [FIX, { tip: FIXED_AGAIN }],
+        checks: [false, true],
+      });
+
+      await world.run();
+
+      expect(world.scans).toMatchObject([{ from: HEAD, to: FIXED_AGAIN }]);
+    });
+
+    test("puts the branch back to the verified commit when it does not pass the second time", async () => {
+      const world = setUp({
+        works: [FIX, { tip: FIXED_AGAIN }],
+        checks: [false, false],
+      });
+
+      await world.run();
+
+      expect(world.restores).toEqual([{ branch: BRANCH, sha: HEAD }]);
+    });
+
+    test("returns nothing when it does not pass the second time", async () => {
+      const world = setUp({
+        works: [FIX, { tip: FIXED_AGAIN }],
+        checks: [false, false],
+      });
+
+      expect(await world.run()).toBeUndefined();
+    });
+
+    test("records that it tried to fix but the checks did not pass", async () => {
+      const world = setUp({
+        works: [FIX, { tip: FIXED_AGAIN }],
+        checks: [false, false],
+      });
+
+      await world.run();
+
+      expect(recordOf(world)).toMatchObject({
+        outcome: "not_fixed",
+        reason: "verification_failed",
+        fixedHeadSha: null,
+      });
+    });
+
+    test("records the claimed fix as unfixed", async () => {
+      const world = setUp({
+        works: [FIX, { tip: FIXED_AGAIN }],
+        checks: [false, false],
+      });
+
+      await world.run();
+
+      expect(recordOf(world).findings).toEqual([{ status: "unfixed" }]);
+    });
+
+    test("keeps the declined finding and the answered question", async () => {
+      const world = setUp({
+        labels: ["must", "imo", "q"],
+        works: [FIX, { tip: FIXED_AGAIN }],
+        answers: [[fixed(1), declined(2), answered(3)]],
+        checks: [false, false],
+      });
+
+      await world.run();
+
+      expect(recordOf(world).findings.map((one) => one.status)).toEqual([
+        "unfixed",
+        "declined",
+        "answered",
+      ]);
+    });
+
+    test("lets the agent fix only once", async () => {
+      const world = setUp({
+        works: [FIX, { tip: FIXED_AGAIN }, { tip: "9".repeat(40) }],
+        checks: [false, false, true],
+      });
+
+      await world.run();
+
+      expect(world.events.filter((event) => event === "reverify")).toHaveLength(
+        1,
+      );
+    });
+
+    test("does not write the phase or the failed check of the run", async () => {
+      const world = setUp({
+        works: [FIX, { tip: FIXED_AGAIN }],
+        checks: [false, true],
+      });
+
+      await world.run();
+
+      expect(world.updates).toEqual([]);
+    });
+
+    test("lets the agent fix a commit without the trailer, and keeps the commit that has it", async () => {
+      const world = setUp({
+        works: [FIX, { tip: FIXED_AGAIN }],
+        unsigned: [FIXED],
+      });
+
+      expect((await world.run())?.head).toBe(FIXED_AGAIN);
+    });
+
+    test("puts the branch back when the commit still has no trailer after the fix", async () => {
+      const world = setUp({
+        works: [FIX, { tip: FIXED_AGAIN }],
+        unsigned: [FIXED, FIXED_AGAIN],
+      });
+
+      await world.run();
+
+      expect(recordOf(world).reason).toBe("verification_failed");
+    });
+  });
+
+  describe("when the fix changes what it must not", () => {
+    const FIX = { tip: FIXED };
+
+    test("puts the branch back when the fix changed a CI file", async () => {
+      const world = setUp({
+        works: [FIX],
+        changed: ["src/a.ts", ".github/workflows/ci.yml"],
+      });
+
+      await world.run();
+
+      expect(world.restores).toEqual([{ branch: BRANCH, sha: HEAD }]);
+    });
+
+    test("records the reason as the CI files", async () => {
+      const world = setUp({
+        works: [FIX],
+        changed: [".github/workflows/ci.yml"],
+      });
+
+      await world.run();
+
+      expect(recordOf(world)).toMatchObject({
+        outcome: "not_fixed",
+        reason: "ci_files",
+      });
+    });
+
+    test("returns nothing when the fix changed a CI file", async () => {
+      const world = setUp({
+        works: [FIX],
+        changed: [".github/workflows/ci.yml"],
+      });
+
+      expect(await world.run()).toBeUndefined();
+    });
+
+    test("puts the branch back when a secret was found in the commits of the fix", async () => {
+      const world = setUp({ works: [FIX], scan: "found" });
+
+      await world.run();
+
+      expect(world.restores).toEqual([{ branch: BRANCH, sha: HEAD }]);
+    });
+
+    test("records the reason as a leak when a secret was found", async () => {
+      const world = setUp({ works: [FIX], scan: "found" });
+
+      await world.run();
+
+      expect(recordOf(world)).toMatchObject({
+        outcome: "not_fixed",
+        reason: "leak",
+      });
+    });
+
+    test("does not write what was found in the record", async () => {
+      const world = setUp({ works: [FIX], scan: "found" });
+
+      await world.run();
+
+      expect(JSON.stringify(world.reviews.fixRows())).not.toContain(FIXED);
+    });
+
+    test("puts the branch back when the commits could not be scanned", async () => {
+      const world = setUp({ works: [FIX], scan: "failed" });
+
+      await world.run();
+
+      expect(recordOf(world)).toMatchObject({
+        outcome: "not_fixed",
+        reason: "leak",
+      });
+    });
+
+    test("puts the branch back when the branch left the run branch", async () => {
+      const world = setUp({ works: [{ tip: FIXED, away: true }] });
+
+      await world.run();
+
+      expect(recordOf(world)).toMatchObject({ reason: "branch_moved" });
+    });
+
+    test("restores the branch of the run when the branch moved", async () => {
+      const world = setUp({ works: [{ tip: FIXED, away: true }] });
+
+      await world.run();
+
+      expect(world.restores).toEqual([{ branch: BRANCH, sha: HEAD }]);
+    });
+
+    test("puts the branch back when the history was rewritten", async () => {
+      const world = setUp({ works: [{ tip: FIXED, rewritten: true }] });
+
+      await world.run();
+
+      expect(recordOf(world)).toMatchObject({ reason: "branch_moved" });
+    });
+
+    test("puts the branch back when the history could not be read", async () => {
+      const world = setUp({
+        works: [{ tip: FIXED }],
+        ancestorThrows: new Error("git is gone"),
+      });
+
+      await world.run();
+
+      expect(recordOf(world)).toMatchObject({ reason: "branch_moved" });
+    });
+
+    test("logs the failure to read the history", async () => {
+      const world = setUp({
+        works: [{ tip: FIXED }],
+        ancestorThrows: new Error("git is gone"),
+      });
+
+      await world.run();
+
+      expect(world.logged.join("\n")).toContain(
+        "Failed to read the history of the branch of run",
+      );
+    });
+
+    test("puts the branch back when the files of the fix could not be read", async () => {
+      const world = setUp({
+        works: [{ tip: FIXED }],
+        changesThrows: new Error("git is gone"),
+      });
+
+      await world.run();
+
+      expect(recordOf(world)).toMatchObject({
+        reason: "verification_failed",
+      });
+    });
+
+    test("logs the failure to check the commits of the fix", async () => {
+      const world = setUp({
+        works: [{ tip: FIXED }],
+        changesThrows: new Error("git is gone"),
+      });
+
+      await world.run();
+
+      expect(world.logged.join("\n")).toContain(
+        "Failed to check the commits of the fix of the review findings",
+      );
+    });
+
+    test("puts the branch back when the branch has no head any more", async () => {
+      const world = setUp({ works: [{ tip: FIXED, lost: true }] });
+
+      await world.run();
+
+      expect(recordOf(world)).toMatchObject({ reason: "branch_moved" });
+    });
+
+    test("does not run the checks of a branch that moved", async () => {
+      const world = setUp({ works: [{ tip: FIXED, rewritten: true }] });
+
+      await world.run();
+
+      expect(world.checkRuns).toEqual([]);
+    });
+  });
+
+  describe("when the answer is not in the form", () => {
+    test("asks once more and uses the second answer", async () => {
+      const world = setUp({
+        works: [{ tip: FIXED }],
+        answers: ["bad", [fixed(1)]],
+      });
+
+      expect((await world.run())?.head).toBe(FIXED);
+    });
+
+    test("says that the first answer was not in the form when it asks again", async () => {
+      const world = setUp({
+        works: [{ tip: FIXED }],
+        answers: ["bad", [fixed(1)]],
+      });
+
+      await world.run();
+
+      expect(world.prompts[2]?.prompt).toContain("前の答えは、決まった形");
+    });
+
+    test("puts the branch back when neither answer is in the form", async () => {
+      const world = setUp({
+        works: [{ tip: FIXED }],
+        answers: ["bad", "bad"],
+      });
+
+      await world.run();
+
+      expect(world.restores).toEqual([{ branch: BRANCH, sha: HEAD }]);
+    });
+
+    test("records the reason as no answer", async () => {
+      const world = setUp({
+        works: [{ tip: FIXED }],
+        answers: ["bad", "bad"],
+      });
+
+      await world.run();
+
+      expect(recordOf(world)).toMatchObject({
+        outcome: "not_fixed",
+        reason: "no_answer",
+      });
+    });
+
+    test("records every finding as unfixed", async () => {
+      const world = setUp({
+        labels: ["must", "q"],
+        works: [{ tip: FIXED }],
+        answers: ["bad", "bad"],
+      });
+
+      await world.run();
+
+      expect(recordOf(world).findings).toEqual([
+        { status: "unfixed" },
+        { status: "unfixed" },
+      ]);
+    });
+
+    test("asks only twice", async () => {
+      const world = setUp({
+        works: [{ tip: FIXED }],
+        answers: ["bad", "bad", [fixed(1)]],
+      });
+
+      await world.run();
+
+      expect(world.events.filter((event) => event === "answer")).toHaveLength(
+        2,
+      );
+    });
+
+    test("does not run the checks of a commit it cannot describe", async () => {
+      const world = setUp({
+        works: [{ tip: FIXED }],
+        answers: ["bad", "bad"],
+      });
+
+      await world.run();
+
+      expect(world.checkRuns).toEqual([]);
+    });
+  });
+
+  describe("when the agent or a limit stops the fix", () => {
+    test("records a failure of the agent and goes on", async () => {
+      const world = setUp({
+        works: [{ throws: new RunFailure("agent_error", "boom") }],
+      });
+
+      await world.run();
+
+      expect(recordOf(world)).toMatchObject({
+        outcome: "not_fixed",
+        reason: "agent_error",
+      });
+    });
+
+    test("returns nothing after a failure of the agent", async () => {
+      const world = setUp({
+        works: [{ throws: new RunFailure("agent_error", "boom") }],
+      });
+
+      expect(await world.run()).toBeUndefined();
+    });
+
+    test("puts the branch back after a failure of the agent that left a commit", async () => {
+      const world = setUp({
+        works: [{ tip: FIXED, throws: new RunFailure("agent_error", "boom") }],
+      });
+
+      await world.run();
+
+      expect(world.restores).toEqual([{ branch: BRANCH, sha: HEAD }]);
+    });
+
+    test("puts the branch back after a failure of the agent that left changes", async () => {
+      const world = setUp({
+        works: [{ dirty: true }],
+        answerThrows: new RunFailure("agent_error", "boom"),
+      });
+
+      await world.run();
+
+      expect(world.restores).toEqual([{ branch: BRANCH, sha: HEAD }]);
+    });
+
+    test("records the budget of the stage as used up", async () => {
+      const world = setUp({
+        works: [
+          { throws: new SessionCapReached("fix_findings", "budget", "cap") },
+        ],
+      });
+
+      await world.run();
+
+      expect(recordOf(world).reason).toBe("budget_cap");
+    });
+
+    test("records the time of the stage as used up", async () => {
+      const world = setUp({
+        works: [
+          { throws: new SessionCapReached("fix_findings", "time", "cap") },
+        ],
+      });
+
+      await world.run();
+
+      expect(recordOf(world).reason).toBe("time_cap");
+    });
+
+    test("records the limit of the run as used up", async () => {
+      const world = setUp({
+        works: [{ throws: new RunFailure("budget_exceeded", "limit") }],
+      });
+
+      await world.run();
+
+      expect(recordOf(world).reason).toBe("run_limit");
+    });
+
+    test("records the time limit of the run as used up", async () => {
+      const world = setUp({
+        works: [{ throws: new RunFailure("time_exceeded", "limit") }],
+      });
+
+      await world.run();
+
+      expect(recordOf(world).reason).toBe("run_limit");
+    });
+
+    test("records the cap that stopped the answer", async () => {
+      const world = setUp({
+        works: [{ tip: FIXED }],
+        answerThrows: new SessionCapReached("fix_findings", "budget", "cap"),
+      });
+
+      await world.run();
+
+      expect(recordOf(world).reason).toBe("budget_cap");
+    });
+
+    test("records every finding as unfixed when no answer was given", async () => {
+      const world = setUp({
+        works: [
+          { throws: new SessionCapReached("fix_findings", "budget", "cap") },
+        ],
+      });
+
+      await world.run();
+
+      expect(recordOf(world).findings).toEqual([{ status: "unfixed" }]);
+    });
+
+    test("keeps the answers when the cap stopped the verification after them", async () => {
+      const world = setUp({
+        labels: ["must", "imo"],
+        works: [
+          { tip: FIXED },
+          { throws: new SessionCapReached("fix_findings", "budget", "cap") },
+        ],
+        answers: [[fixed(1), declined(2)]],
+        checks: [false],
+      });
+
+      await world.run();
+
+      expect(recordOf(world).findings.map((one) => one.status)).toEqual([
+        "unfixed",
+        "declined",
+      ]);
+    });
+
+    test("puts the branch back when the cap stopped the verification", async () => {
+      const world = setUp({
+        works: [
+          { tip: FIXED },
+          { throws: new SessionCapReached("fix_findings", "time", "cap") },
+        ],
+        checks: [false],
+      });
+
+      await world.run();
+
+      expect(world.restores).toEqual([{ branch: BRANCH, sha: HEAD }]);
+    });
+  });
+
+  describe("when the run is short of the budget or the time", () => {
+    test("does not ask the agent when the budget is short", async () => {
+      const world = setUp({
+        budgetLeft:
+          PRE_PR_FIX_LIMITS.capUsd + PRE_PR_FIX_LIMITS.reserveUsd - 0.01,
+      });
+
+      await world.run();
+
+      expect(world.events).toEqual([]);
+    });
+
+    test("records the budget as short with every finding unfixed", async () => {
+      const world = setUp({
+        labels: ["must", "q"],
+        budgetLeft: 0.5,
+      });
+
+      await world.run();
+
+      expect(recordOf(world)).toMatchObject({
+        outcome: "not_fixed",
+        reason: "budget_short",
+        findings: [{ status: "unfixed" }, { status: "unfixed" }],
+        costUsd: 0,
+        activeMs: 0,
+      });
+    });
+
+    test("records the time as short", async () => {
+      const world = setUp({
+        timeLeft: PRE_PR_FIX_LIMITS.capMs + PRE_PR_FIX_LIMITS.reserveMs - 1,
+      });
+
+      await world.run();
+
+      expect(recordOf(world).reason).toBe("time_short");
+    });
+
+    test("starts when the budget covers the cap and the reserve exactly", async () => {
+      const world = setUp({
+        budgetLeft: PRE_PR_FIX_LIMITS.capUsd + PRE_PR_FIX_LIMITS.reserveUsd,
+        works: [{ tip: FIXED }],
+      });
+
+      expect((await world.run())?.head).toBe(FIXED);
+    });
+
+    test("reads a used up budget as short", async () => {
+      const world = setUp({
+        budgetLeft: new RunFailure("budget_exceeded", "used up"),
+      });
+
+      await world.run();
+
+      expect(recordOf(world).reason).toBe("budget_short");
+    });
+
+    test("lets a failure that is not a limit of the run through when it reads the budget", async () => {
+      const failure = new Error("the database is gone");
+      const world = setUp({ budgetLeft: failure });
+
+      expect(await thrown(world.run())).toBe(failure);
+    });
+
+    test("does not touch the branch when the budget is short", async () => {
+      const world = setUp({ budgetLeft: 0, startsDirty: true });
+
+      await world.run();
+
+      expect(world.restores).toEqual([]);
+    });
+  });
+
+  describe("when the run is stopped or paused", () => {
+    test("lets a stop of the user through", async () => {
+      const world = setUp({ works: [{ throws: new RunStopped() }] });
+
+      expect(await thrown(world.run())).toBeInstanceOf(RunStopped);
+    });
+
+    test("lets a stop during the verification of the fix through", async () => {
+      const world = setUp({
+        works: [{ tip: FIXED }, { throws: new RunStopped() }],
+        checks: [false],
+      });
+
+      expect(await thrown(world.run())).toBeInstanceOf(RunStopped);
+    });
+
+    test("lets the limit of the usage through", async () => {
+      const world = setUp({ works: [{ throws: new UsageLimitReached(null) }] });
+
+      expect(await thrown(world.run())).toBeInstanceOf(UsageLimitReached);
+    });
+
+    test("leaves the record started when the run stopped during the fix", async () => {
+      const world = setUp({ works: [{ throws: new RunStopped() }] });
+
+      await thrown(world.run());
+
+      expect(world.reviews.fixRows()).toEqual([
+        { runId: "run-1", headSha: HEAD, createdAt: NOW, state: "started" },
+      ]);
+    });
+
+    test("does not put the branch back when the run stopped", async () => {
+      const world = setUp({
+        works: [{ tip: FIXED, throws: new RunStopped() }],
+      });
+
+      await thrown(world.run());
+
+      expect(world.restores).toEqual([]);
+    });
+
+    test("lets a stop during the answer through", async () => {
+      const world = setUp({
+        works: [{ tip: FIXED }],
+        answerThrows: new RunStopped(),
+      });
+
+      expect(await thrown(world.run())).toBeInstanceOf(RunStopped);
+    });
+
+    test("leaves the record started when the usage limit stopped the answer", async () => {
+      const world = setUp({
+        works: [{ tip: FIXED }],
+        answerThrows: new UsageLimitReached(null),
+      });
+
+      await thrown(world.run());
+
+      expect(world.reviews.fixRows()[0]?.state).toBe("started");
+    });
+  });
+
+  describe("when the branch cannot be put back", () => {
+    test("fails the run, because the state of the branch is not known", async () => {
+      const world = setUp({
+        works: [{ tip: FIXED }],
+        answers: ["bad", "bad"],
+        restoreThrows: new Error("git refused"),
+      });
+
+      expect(await thrown(world.run())).toMatchObject({
+        kind: "publish_failed",
+      });
+    });
+
+    test("does not say that it was fixed", async () => {
+      const world = setUp({
+        works: [{ tip: FIXED }],
+        answers: ["bad", "bad"],
+        restoreThrows: new Error("git refused"),
+      });
+
+      await thrown(world.run());
+
+      expect(world.reviews.fixRows()[0]?.state).toBe("started");
+    });
+  });
+
+  describe("when the work tree is not at the verified commit", () => {
+    test("does not fix", async () => {
+      const world = setUp({ startsAt: FIXED });
+
+      await world.run();
+
+      expect(world.events).toEqual([]);
+    });
+
+    test("writes no record", async () => {
+      const world = setUp({ startsDirty: true });
+
+      await world.run();
+
+      expect(world.reviews.fixRows()).toEqual([]);
+    });
+  });
+
+  describe("after the fix", () => {
+    test("does not fix the same head a second time", async () => {
+      const world = setUp({ works: [{ tip: FIXED }] });
+      await world.run();
+      const asked = world.events.length;
+
+      await world.run();
+
+      expect(world.events).toHaveLength(asked);
+    });
+  });
+});
+
+describe("settleInterruptedFix", () => {
+  const STARTED: PrePrReviewFix = {
+    runId: "run-1",
+    headSha: HEAD,
+    createdAt: NOW,
+    state: "started",
+  };
+
+  test("does nothing when there is no started record", async () => {
+    const world = setUp({ startsAt: FIXED });
+
+    await world.settle();
+
+    expect(world.restores).toEqual([]);
+  });
+
+  test("drops the started record when nothing was left in the work tree", async () => {
+    const world = setUp({ fixes: [STARTED] });
+
+    await world.settle();
+
+    expect(world.reviews.fixRows()).toEqual([]);
+  });
+
+  test("does not put the branch back when nothing was left", async () => {
+    const world = setUp({ fixes: [STARTED] });
+
+    await world.settle();
+
+    expect(world.restores).toEqual([]);
+  });
+
+  test("puts the branch back to the reviewed commit when a commit was left", async () => {
+    const world = setUp({ fixes: [STARTED], startsAt: FIXED });
+
+    await world.settle();
+
+    expect(world.restores).toEqual([{ branch: BRANCH, sha: HEAD }]);
+  });
+
+  test("puts the branch back when changes were left uncommitted", async () => {
+    const world = setUp({ fixes: [STARTED], startsDirty: true });
+
+    await world.settle();
+
+    expect(world.restores).toEqual([{ branch: BRANCH, sha: HEAD }]);
+  });
+
+  test("records the fix as interrupted, with every finding unfixed", async () => {
+    const world = setUp({
+      labels: ["must", "q"],
+      fixes: [STARTED],
+      startsAt: FIXED,
+    });
+
+    await world.settle();
+
+    expect(recordOf(world)).toMatchObject({
+      outcome: "not_fixed",
+      reason: "interrupted",
+      fixedHeadSha: null,
+      findings: [{ status: "unfixed" }, { status: "unfixed" }],
+    });
+  });
+
+  test("records no finding when the review of the record is gone", async () => {
+    const world = setUp({ fixes: [STARTED], startsAt: FIXED, reviews: [] });
+
+    await world.settle();
+
+    expect(recordOf(world).findings).toEqual([]);
+  });
+
+  test("keeps the time that the fix started", async () => {
+    const world = setUp({ fixes: [STARTED], startsAt: FIXED });
+
+    await world.settle();
+
+    expect(recordOf(world).createdAt).toEqual(NOW);
+  });
+
+  test("does not touch a finished record", async () => {
+    const finished: PrePrReviewFix = {
+      runId: "run-1",
+      headSha: HEAD,
+      createdAt: NOW,
+      state: "finished",
+      outcome: "fixed",
+      reason: null,
+      fixedHeadSha: FIXED,
+      findings: [{ status: "fixed", reply: "r" }],
+      costUsd: 0,
+      activeMs: 0,
+    };
+    const world = setUp({ fixes: [finished], startsAt: FIXED });
+
+    await world.settle();
+
+    expect(world.reviews.fixRows()).toEqual([finished]);
+  });
+
+  test("lets the fix go on again when nothing was left", async () => {
+    const world = setUp({
+      fixes: [STARTED],
+      works: [{ tip: FIXED }],
+    });
+
+    expect((await world.run())?.head).toBe(FIXED);
+  });
+
+  test("does not fix a second time when a commit was left", async () => {
+    const world = setUp({ fixes: [STARTED], startsAt: FIXED });
+
+    expect(await world.run({ ...VERIFIED, head: FIXED })).toBeUndefined();
+  });
+
+  test("does not ask the agent again when a commit was left", async () => {
+    const world = setUp({ fixes: [STARTED], startsAt: FIXED });
+
+    await world.run();
+
+    expect(world.events).toEqual(["restore"]);
+  });
+
+  test("fails the run when the branch cannot be put back", async () => {
+    const world = setUp({
+      fixes: [STARTED],
+      startsAt: FIXED,
+      restoreThrows: new Error("git refused"),
+    });
+
+    expect(await thrown(world.settle())).toMatchObject({
+      kind: "publish_failed",
+    });
+  });
+});

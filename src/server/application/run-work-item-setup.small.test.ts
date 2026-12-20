@@ -553,6 +553,7 @@ function setUp(options: Options = {}) {
       parse: () => undefined,
       parsePrBody: () => undefined,
     },
+    findingAnswers: { jsonSchema: "{}", parse: () => undefined },
     // PR の本文の主張の判定は、主張を1つも挙げない。
     claimJudge: { jsonSchema: "{}", parse: () => [] },
     setupPrText: {

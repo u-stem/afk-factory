@@ -19,6 +19,7 @@ import {
   type PrePrReviewSkipReason,
   prePrReviewSkipReason,
 } from "@/server/domain/pre-pr-review";
+import { hasFixedHead } from "@/server/domain/pre-pr-review-fix";
 import type { ReviewReport } from "@/server/domain/pull-request-review";
 import type { RiskAssessment } from "@/server/domain/risk-tier";
 import { type FailureKind, workTreeOwnerId } from "@/server/domain/run";
@@ -113,14 +114,16 @@ const PATCH_FILE = "pre-pr-review.patch";
 /**
  * PR を作る前に、実装の実行が、検証した変更を、新しいセッションでレビューし、結果を記録する。
  *
- * 記録するだけである。PR の文も、実行の結果も、ブランチも、変えない。レビューが失敗しても、見送っても、PR を作る流れは、そのまま進む。
+ * この関数は、読んで記録するだけである。PR の文も、実行の結果も、ブランチも、変えない。レビューが失敗しても、見送っても、PR を作る流れは、そのまま進む。
+ * 見つかった指摘を直すのは、この後の段である(`fixPrePrFindings`)。
  * 働くのは、PR を作る実装の流れで、設定の「PR 前のレビュー」(`prePrReview`)が入っているか、変更の危険度が高(`high`)か、人が承認した要件の受け入れ条件があるときである。
  * 危険度が高のときと、受け入れ条件があるときは、設定が切れていても働く。そのときの記録は、対象にした理由(`forcedReason`)を持つ。
  * 両方に当たるときの理由は、危険度(`risk`)である。
  * 中と低は、設定にしたがう。危険度を決めなかった実行(`risk` が undefined)も、設定にしたがう。
  * 要件のパターンの実行で、要件を読み戻せなければ、受け入れ条件なしでレビューせずに、実行を失敗(`no_requirements`)にする。実装の頼みと同じ失敗である(`plannedOf`)。
  * 検証した先頭のコミットごとに1回である。同じ実行の同じコミットの記録があれば、何もしない。一時停止の後に再開した実行が、同じコミットを、もう一度レビューしないため。
- * 実行がコミットを直した後は、新しいコミットを、新しい記録としてレビューする。前の記録は残す。
+ * 実行が検証の直しでコミットを直した後は、新しいコミットを、新しい記録としてレビューする。前の記録は残す。
+ * 指摘を直したコミット(直しの記録が、直した後の先頭として持つもの)は、レビューしない。直した後は、もう一度レビューしない(`fixPrePrFindings`)。
  *
  * 次の場合は、レビューせず、理由を付けて見送りを記録する(`prePrReviewSkipReason`)。
  * - 差分が空
@@ -151,6 +154,8 @@ export async function reviewBeforePullRequest(
   verifiedChecks: readonly { readonly name: string }[],
 ): Promise<void> {
   const { deps, run, item } = context;
+  // 指摘を直した先頭は、レビューも直しも済んでいる。一時停止の後に、同じ実行が、直したコミットで入り直しても、レビューをやり直さない。
+  if (hasFixedHead(deps.prePrReviews.listFixesByRun(run.id), head)) return;
   const enabled = deps.settings.get().prePrReview;
   const highRisk = risk?.tier === "high";
   const pattern = patternOfRun(run, item.kind);

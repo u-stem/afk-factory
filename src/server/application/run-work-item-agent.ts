@@ -304,7 +304,7 @@ function createAgentSession(
     );
   };
   return {
-    work: async (prompt, purpose) => {
+    work: async (prompt, purpose, label) => {
       const outcome = await start(
         {
           prompt,
@@ -313,6 +313,7 @@ function createAgentSession(
           readOnly: false,
         },
         purpose,
+        label,
       );
       input.onWorkCompleted(outcome.resultText);
       return outcome;
@@ -405,10 +406,17 @@ export function createAgentSessions(
   > & {
     readonly usage: RunUsage;
   },
-): Pick<RunContext, "session" | "secondarySession"> {
+): Pick<RunContext, "session" | "secondarySession" | "cappedSession"> {
   return {
     // 主のセッションの `work` の起動は、`build` の目的である。
     session: createAgentSession(deps, { ...input, cacheBasePurpose: "build" }),
+    // 主のセッションを続けたまま、段だけの上限を重ねる。最後の文は、主のセッションの最後の文として残す。
+    cappedSession: (cap) =>
+      createAgentSession(deps, {
+        ...input,
+        usage: input.usage.capMain(cap),
+        cacheBasePurpose: "build",
+      }),
     secondarySession: (
       role: SecondarySessionRole,
       options?: SecondarySessionOptions,

@@ -29,6 +29,11 @@ import {
   type FindingFixStatus,
 } from "@/shared/finding-fix-text";
 import {
+  PRE_PR_FINDING_REPLY_LABELS,
+  PRE_PR_UNFIXED_LABEL,
+  type PrePrFindingFix,
+} from "@/shared/pre-pr-review-text";
+import {
   reviewPostLine,
   type ReviewPostView,
   reviewReadsNote,
@@ -41,6 +46,10 @@ import {
 } from "@/shared/review-report-text";
 import { REPORT_TRUNCATED_TEXT } from "@/shared/run-labels";
 
+// 指摘の直し方の状態。PR を出した後に、修正の実行が直した指摘の状態(`FindingFixStatus`)と、
+// PR を出す前に、実装のセッションが直した指摘の状態(`PrePrFindingFix`)を、同じ行に出す。後者だけが、直せなかった(`unfixed`)を持つ。
+type ShownFixStatus = FindingFixStatus | PrePrFindingFix["status"];
+
 // 指摘の直し方の状態のアイコン。色では分けないので、アイコンと文字で示す。飾りなので、読み上げは隣の文字が担う。
 const FINDING_FIX_ICONS = {
   fixing: WrenchIcon,
@@ -48,11 +57,24 @@ const FINDING_FIX_ICONS = {
   declined: CircleSlashIcon,
   answered: MessageSquareReplyIcon,
   failed: CircleAlertIcon,
-} as const satisfies Record<FindingFixStatus, LucideIcon>;
+  unfixed: CircleAlertIcon,
+} as const satisfies Record<ShownFixStatus, LucideIcon>;
+
+// 指摘の直し方の状態の表示名。
+const SHOWN_FIX_LABELS = {
+  ...FINDING_FIX_LABELS,
+  unfixed: PRE_PR_UNFIXED_LABEL,
+} as const satisfies Record<ShownFixStatus, string>;
+
+// 指摘の下に出す、修正の実行か実装のセッションが書いた文の見出し。文を持つ状態の見出しを、すべて持つ。
+const SHOWN_REPLY_LABELS = {
+  ...FINDING_REPLY_LABELS,
+  ...PRE_PR_FINDING_REPLY_LABELS,
+} as const;
 
 // 指摘の直し方の状態。印の文字と同じ行に、同じ濃さの文字で置く。
 // アイコンは、文字の行に載せる(flex にしない)。flex の箱は、アイコンの下端を基準にして、文字が上にずれるため。
-function FindingFixLabel({ status }: { status: FindingFixStatus }) {
+function FindingFixLabel({ status }: { status: ShownFixStatus }) {
   const Icon = FINDING_FIX_ICONS[status];
   return (
     <span className="font-sans font-medium text-foreground">
@@ -60,7 +82,7 @@ function FindingFixLabel({ status }: { status: FindingFixStatus }) {
         aria-hidden="true"
         className="mr-1 inline size-3.5 align-[-0.2em]"
       />
-      {FINDING_FIX_LABELS[status]}
+      {SHOWN_FIX_LABELS[status]}
     </span>
   );
 }
@@ -130,7 +152,7 @@ function FixReply({ caption, reply }: { caption: string; reply: string }) {
 
 type ReviewFinding = ReviewReport["findings"][number];
 
-type FindingFix = Run["findingFixes"][number];
+type FindingFix = Run["findingFixes"][number] | PrePrFindingFix;
 
 // 指摘の場所の行の中身。場所、印、直し方の状態(渡した指摘だけ)を、点で区切って並べる。包む要素は、呼ぶ側が決める。
 function FindingMeta({
@@ -182,10 +204,7 @@ function FindingBody({
         </div>
       )}
       {fix !== undefined && "reply" in fix && (
-        <FixReply
-          caption={FINDING_REPLY_LABELS[fix.status]}
-          reply={fix.reply}
-        />
+        <FixReply caption={SHOWN_REPLY_LABELS[fix.status]} reply={fix.reply} />
       )}
     </>
   );

@@ -83,6 +83,7 @@ const PRE: Run["prePrReviews"][number] = {
   activeMs: 1000,
   forcedReason: null,
   createdAt: "2026-12-04T09:10:00.000Z",
+  fix: null,
 };
 
 const DETAIL = detail({

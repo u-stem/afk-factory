@@ -338,7 +338,7 @@ export const ISSUE_FLOW_ITEMS = {
  * - `postMergeWaiting`、`postMergeFailed`: store-web の項目。マージのコミットのチェックが、終わらないものと失敗したもの
  * - `setup`: store-site の初期設定
  * - `revised`、`failedRevision`: store-web の項目。修正の依頼の答えを持つ(`REVISION_REQUESTS`)
- * - `prePrReviewed`、`requirementsGate`、`designFirst`、`designGate`、`designRedone`: 実装の前に書かせる流れの項目(`gate-document-fixtures.ts`、`pre-review-fixtures.ts`)
+ * - `prePrReviewed`、`prePrNotFixed`、`requirementsGate`、`designFirst`、`designGate`、`designRedone`: 実装の前に書かせる流れの項目と、PR の前のレビューの項目(`gate-document-fixtures.ts`、`pre-review-fixtures.ts`)
  */
 export const STORE_WORK_ITEMS = {
   review: {
@@ -400,6 +400,13 @@ export const STORE_WORK_ITEMS = {
     repository: "acme/store-web",
     description:
       "安い順と高い順を選べるようにする。選んだ順は、アドレスに残す。",
+  },
+  prePrNotFixed: {
+    title: "注文の確認の画面に、配送先の電話番号を出す",
+    kind: "feature",
+    product: STORE_PRODUCT,
+    repository: "acme/store-web",
+    description: "任意の欄なので、入力がないときは、「未入力」と書く。",
   },
   requirementsGate: {
     title: REQUIREMENTS_GATE_TITLE,

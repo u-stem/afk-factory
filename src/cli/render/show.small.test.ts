@@ -678,6 +678,7 @@ describe("renderDetail", () => {
       activeMs: 4000,
       forcedReason: null,
       createdAt: "2026-12-04T00:20:00.000Z",
+      fix: null,
     };
     const SKIPPED: Run["prePrReviews"][number] = {
       ...REVIEWED,
@@ -736,6 +737,65 @@ describe("renderDetail", () => {
       expect(lines).toContain(
         "  1回目 · aaaaaaa · 指摘2件（MUST 1） · 受け入れ条件があるため対象（設定は切） · $0.75",
       );
+    });
+
+    test("adds the count of the findings that were fixed, after the result", () => {
+      const lines = show(
+        detail({ kind: "feature" }),
+        [
+          run({
+            prePrReviews: [
+              {
+                ...REVIEWED,
+                fix: {
+                  outcome: "fixed",
+                  reason: null,
+                  fixedHeadSha: "f".repeat(40),
+                  findings: [
+                    { status: "fixed", reply: "SECRET reply" },
+                    { status: "unfixed", reply: null },
+                  ],
+                  costUsd: 0.4,
+                  activeMs: 1000,
+                },
+              },
+            ],
+          }),
+        ],
+        [],
+        PLAIN,
+      );
+
+      expect(lines).toContain(
+        "  1回目 · aaaaaaa · 指摘2件（MUST 1） · 直した1件、直していない1件 · $0.75",
+      );
+    });
+
+    test("does not print the reply that the agent wrote for a fix", () => {
+      const lines = show(
+        detail({ kind: "feature" }),
+        [
+          run({
+            prePrReviews: [
+              {
+                ...REVIEWED,
+                fix: {
+                  outcome: "not_fixed",
+                  reason: null,
+                  fixedHeadSha: null,
+                  findings: [{ status: "declined", reply: "SECRET reply" }],
+                  costUsd: 0.4,
+                  activeMs: 1000,
+                },
+              },
+            ],
+          }),
+        ],
+        [],
+        PLAIN,
+      );
+
+      expect(lines.join("\n")).not.toContain("SECRET");
     });
 
     test("gives no section for runs without a review", () => {

@@ -24,6 +24,7 @@ import { DEFAULT_FACTORY_SETTINGS } from "@/server/domain/factory-settings";
 import type { GateRedo, InFlow } from "@/server/domain/gate-document";
 import type { ClaimCheck } from "@/server/domain/pr-claim-check";
 import type { PrePrReview } from "@/server/domain/pre-pr-review";
+import type { PrePrReviewFix } from "@/server/domain/pre-pr-review-fix";
 import type {
   NewRunRequirements,
   RunRequirements,
@@ -214,16 +215,52 @@ export function createFakeAgentTelemetry(): Pick<
  */
 export function createFakePrePrReviews(
   initial: readonly PrePrReview[] = [],
-): Pick<PrePrReviewRepository, "listByRun" | "record"> & {
+  initialFixes: readonly PrePrReviewFix[] = [],
+): Pick<
+  PrePrReviewRepository,
+  | "listByRun"
+  | "record"
+  | "startFix"
+  | "finishFix"
+  | "dropStartedFix"
+  | "listFixesByRun"
+> & {
   rows(): readonly PrePrReview[];
+  fixRows(): readonly PrePrReviewFix[];
 } {
   const stored = [...initial];
+  const fixes = [...initialFixes];
+  const indexOfFix = (runId: string, headSha: string) =>
+    fixes.findIndex((fix) => fix.runId === runId && fix.headSha === headSha);
   return {
     listByRun: (runId) => stored.filter((review) => review.runId === runId),
     record: (review) => {
       stored.push(review);
     },
+    startFix: (fix) => {
+      if (indexOfFix(fix.runId, fix.headSha) !== -1) {
+        throw new Error("the fix is already recorded");
+      }
+      fixes.push({ ...fix, state: "started" });
+    },
+    finishFix: (fix) => {
+      const index = indexOfFix(fix.runId, fix.headSha);
+      if (index === -1) fixes.push(fix);
+      else
+        fixes[index] = {
+          ...fix,
+          createdAt: fixes[index]?.createdAt ?? fix.createdAt,
+        };
+    },
+    dropStartedFix: (runId, headSha) => {
+      const index = indexOfFix(runId, headSha);
+      if (index !== -1 && fixes[index]?.state === "started") {
+        fixes.splice(index, 1);
+      }
+    },
+    listFixesByRun: (runId) => fixes.filter((fix) => fix.runId === runId),
     rows: () => stored,
+    fixRows: () => fixes,
   };
 }
 
@@ -543,6 +580,7 @@ export function fakeContext(
         parse: unused,
         parsePrBody: unused,
       },
+      findingAnswers: { jsonSchema: "{}", parse: unused },
       setupPrText: { jsonSchema: "{}", parse: unused, parseText: unused },
       requirementsFormat: { jsonSchema: "{}", parse: unused },
       designFormat: { jsonSchema: "{}", parse: unused },
@@ -591,6 +629,7 @@ export function fakeContext(
       capReached: unused,
       addAgent: unused,
       openSession: unused,
+      capMain: unused,
       runCommand: unused,
     },
     session: {
@@ -601,6 +640,7 @@ export function fakeContext(
       keepsCache: unused,
     },
     secondarySession: unused,
+    cappedSession: unused,
     stop: createRunControl().begin("run-1"),
     lastMessage: { current: null },
     ...rest,
