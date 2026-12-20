@@ -51,6 +51,7 @@ function recordOf(
     readonly flags?: readonly ReviewFlag[];
     readonly checkName?: string;
     readonly extensionName?: string;
+    readonly missingTemplate?: string;
   } = {},
 ): string {
   const context = fakeContext(NOW, {
@@ -82,6 +83,7 @@ function recordOf(
     options.flags ?? [],
     undefined,
     NO_DEPENDENCY_CHECK,
+    { missingTemplate: options.missingTemplate },
   );
 }
 
@@ -91,6 +93,30 @@ function closingTags(text: string): number {
 }
 
 describe("factoryRecord", () => {
+  test("says that the template of the config is missing", () => {
+    expect(recordOf({ missingTemplate: "docs/pr.md" })).toContain(
+      "設定の `prTemplate` のファイルが見つからないので、その欄を本文に足せません: `docs/pr.md`",
+    );
+  });
+
+  test("does not talk about the template when it is not missing", () => {
+    expect(recordOf()).not.toContain("prTemplate");
+  });
+
+  test.each(HOSTILE_PATHS)(
+    "does not write a missing template path that holds %s",
+    (_case, path) => {
+      expect(recordOf({ missingTemplate: path })).not.toContain(path);
+    },
+  );
+
+  test.each(HOSTILE_PATHS)(
+    "keeps one closing tag when a missing template path holds %s",
+    (_case, path) => {
+      expect(closingTags(recordOf({ missingTemplate: path }))).toBe(1);
+    },
+  );
+
   test.each(HOSTILE_PATHS)(
     "does not write a changed path that holds %s",
     (_case, path) => {

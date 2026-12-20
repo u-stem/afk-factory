@@ -100,7 +100,7 @@ const BLOG_ORIGINS: readonly Origin[] = [
         "コミットのメッセージは、変えた理由から書いてください。\n",
       "skills/changelog/SKILL.md":
         "---\nname: changelog\ndescription: Write a changelog entry for the change.\n---\n\nAdd one line to CHANGELOG.md.\n",
-      "pr-template.md": "## 何を変えたか\n\n## 確かめたこと\n",
+      "pr-template.md": "## 配備への影響\n",
       // 実行ビットは付かないので、`sh` 越しに呼ぶ。偽の claude はフックを動かさないが、書き出しと記録の道は通る。
       "hooks/hooks.json": `${JSON.stringify(
         {

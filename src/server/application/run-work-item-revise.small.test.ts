@@ -449,7 +449,7 @@ type Options = {
   issue?: IssueLocation;
   worktreeExists?: boolean;
   /** この手順の途中で、利用者が止めたことにする。 */
-  stopDuring?: "agent";
+  stopDuring?: "agent" | "readTemplate";
   /** エージェントの起動で投げる例外。 */
   agentError?: Error;
   /**
@@ -626,8 +626,11 @@ function setUp(options: Options = {}) {
           ? (options.isAncestor ?? true)
           : (options.baseIsAncestor ?? true),
     readFile: async (_fullName, sha, path) => {
-      // PR のテンプレートは、答えの頼みが読む。設定を読んだ回数には数えない。
-      if (path.endsWith("pull_request_template.md")) return "template";
+      // PR の本文に足す欄は、いつもないものとする。設定を読んだ回数には数えない。
+      if (path !== ".afk-factory/config.json") {
+        if (options.stopDuring === "readTemplate") control.stop(run.id);
+        return undefined;
+      }
       configReads.push(sha);
       return "config";
     },
@@ -2221,6 +2224,41 @@ describe("a revision run", () => {
           `<summary>ファクトリーの記録</summary>\n\n危険度: 低\n\n${LINE}`,
         );
       });
+    });
+
+    test("says in the record that the template of the config is missing", async () => {
+      const world = setUp({ config: { ...CONFIG, prTemplate: "docs/pr.md" } });
+
+      await world.start();
+
+      expect(world.rewritten[0]?.body).toContain(
+        "設定の `prTemplate` のファイルが見つからないので、その欄を本文に足せません: `docs/pr.md`",
+      );
+    });
+
+    test("says it too when the body is not updated", async () => {
+      const world = setUp({
+        newBody: null,
+        config: { ...CONFIG, prTemplate: "docs/pr.md" },
+      });
+
+      await world.start();
+
+      expect(world.rewritten[0]?.body).toContain(
+        "設定の `prTemplate` のファイルが見つからないので、その欄を本文に足せません: `docs/pr.md`",
+      );
+    });
+
+    test("does not push after a stop while looking for the template of the config", async () => {
+      const world = setUp({
+        prCopies: [],
+        config: { ...CONFIG, prTemplate: "docs/pr.md" },
+        stopDuring: "readTemplate",
+      });
+
+      await world.start();
+
+      expect(world.pushes).toEqual([]);
     });
 
     test("still succeeds when the body is not updated", async () => {

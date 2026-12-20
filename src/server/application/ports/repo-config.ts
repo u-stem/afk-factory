@@ -10,7 +10,7 @@ export type RepoConfig = {
     readonly run: string;
     readonly kind?: CheckKind | undefined;
   }[];
-  /** PR のテンプレートの、リポジトリ直下からのパス。決めていなければ null。 */
+  /** PR の本文に足す欄を書いたファイルの、リポジトリ直下からのパス。決めていなければ null。 */
   readonly prTemplate: string | null;
   /** 変えたら人の確認が要る印を付けるパス(glob)。 */
   readonly protectedPaths: readonly string[];
