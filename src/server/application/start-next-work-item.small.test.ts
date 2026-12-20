@@ -19,6 +19,7 @@ import type {
 } from "@/server/application/ports/github-repositories";
 import type { ProductListItem } from "@/server/application/ports/product-repository";
 import type { ProductStageRead } from "@/server/application/ports/product-stage";
+import type { PullRequestIntakeStore } from "@/server/application/ports/pull-request-intake-store";
 import type {
   RepoConfig,
   RepoConfigIssues,
@@ -182,6 +183,9 @@ const RECHECK_WAIT_MS = 3 * 60 * 1000;
 // 着手の確かめの間隔。
 const TICK_MS = 15 * 1000;
 
+type PullRequestTarget = NonNullable<
+  ReturnType<PullRequestIntakeStore["findByWorkItem"]>
+>;
 type Candidate = ReturnType<WorkItemRepository["listStartCandidates"]>[number];
 type SyncResult = Awaited<ReturnType<GitWorkspace["sync"]>>;
 type IdleReason = Extract<
@@ -245,6 +249,12 @@ type Options = {
   /** gitleaks を起動できるか。既定は起動できる。 */
   leakScannerAvailable?: boolean;
   running?: Run;
+  /** `running` のほかに、進行中の実行。同時に進める実行が2つ以上のときに使う。 */
+  alsoRunning?: readonly Run[];
+  /** 止めた後も流れが残っている実行。行は、止まった状態で残っている。 */
+  draining?: readonly Run[];
+  /** レビューの項目が読む PR。項目の ID ごと。 */
+  pullRequests?: Readonly<Record<string, PullRequestTarget>>;
   /** claude のログインの答え。null は、読めなかったとき。 */
   login?: { loggedIn: boolean; expiresAt: Date | null } | null;
   inReview?: number;
@@ -269,8 +279,10 @@ type Options = {
   hold?: { active: boolean };
   /** 自動の更新を、予約できるか。呼ばれた回数は、結果の `automaticUpdates` にある。 */
   automaticUpdate?: boolean;
+  /** 実行が動いている間に、自動の更新を予約できるか。省くと、`automaticUpdate` と同じ。 */
+  updatePossible?: boolean;
   /** 自動の更新の本物。渡すと、`automaticUpdate` より先に使う。 */
-  updateRun?: Pick<UpdateRun, "reserveAutomatic">;
+  updateRun?: Pick<UpdateRun, "reserveAutomatic" | "canReserveAutomatic">;
   /** ブランチの空きを確かめたときに呼ぶ。確かめの途中で、止める頼みが来るなどを起こす。 */
   onBranchCheck?: () => void;
   /** 項目の読み直しに返す、候補の元の値からの変更。 */
@@ -555,7 +567,16 @@ function setUp(options: Options = {}) {
       }),
     },
     runs: {
-      findRunning: () => options.running,
+      listRunning: () => [
+        ...(options.running === undefined ? [] : [options.running]),
+        ...(options.alsoRunning ?? []),
+      ],
+      findById: (id) =>
+        [
+          ...(options.running === undefined ? [] : [options.running]),
+          ...(options.alsoRunning ?? []),
+          ...(options.draining ?? []),
+        ].find((run) => run.id === id),
       listInReview: () => options.origins ?? [],
       listPaused: () => {
         if (checked.length > 0 && options.pausedAfterCheck !== undefined) {
@@ -646,6 +667,7 @@ function setUp(options: Options = {}) {
         return options.answered ?? [];
       },
     },
+    pullRequests: { findByWorkItem: (id) => options.pullRequests?.[id] },
     products: {
       list: () => [...listedProducts.list],
       findById: (id) => {
@@ -798,6 +820,8 @@ function setUp(options: Options = {}) {
         automaticUpdates.asked += 1;
         return options.automaticUpdate === true;
       },
+      canReserveAutomatic: () =>
+        options.updatePossible ?? options.automaticUpdate === true,
     },
     patternJudging: {
       isJudging: (id) =>
@@ -818,7 +842,15 @@ function setUp(options: Options = {}) {
     },
     clock: { now: () => clock.now },
     ids: { generate: () => "run-1" },
-    control: { hasActive: () => options.active === true },
+    control: {
+      activeRunIds: () => [
+        ...(options.running === undefined ? [] : [options.running.id]),
+        ...(options.alsoRunning ?? []).map((run) => run.id),
+        ...(options.draining ?? []).map((run) => run.id),
+        // 行のない流れ。どのリポジトリを使うかも分からないので、どこで書いているか分からない実行として数える。
+        ...(options.active === true ? ["run-flow"] : []),
+      ],
+    },
     runWorkItem:
       options.runWorkItem ??
       (async (runId) => {
@@ -7118,5 +7150,954 @@ describe("the automatic update with the real update run", () => {
       true,
       1,
     ]);
+  });
+});
+
+describe("running several runs at once", () => {
+  const IDS = { "acme/web": "R_web", "acme/api": "R_api" };
+  const TWO: Partial<FactorySettings> = { parallelRuns: 2 };
+
+  // 進行中の実装の実行。リポジトリは acme/web か、指定したもの。
+  function running(id: string, overrides: Partial<Run> = {}): Run {
+    return {
+      ...RUNNING,
+      id,
+      workItemId: `item-${id}`,
+      repository: "acme/web",
+      repositoryId: "R_web",
+      ...overrides,
+    };
+  }
+
+  const WEB_WRITER = running("w");
+  const API_WRITER = running("x", {
+    repository: "acme/api",
+    repositoryId: "R_api",
+  });
+  const REVIEW = candidate("item-r", 0, { kind: "review" });
+  const WEB_TODO = candidate("item-a", 0);
+  const API_TODO = candidate("item-b", 1, { productId: "api" });
+
+  // 同じリポジトリの、PR #7 を作った実行(確認待ちの項目 item-q の)。
+  const ORIGIN: InReviewRun = {
+    ...RUNNING,
+    id: "run-o",
+    workItemId: "item-q",
+    repository: "acme/web",
+    repositoryId: "R_web",
+    branch: "feature/afk-9",
+    result: "succeeded",
+    phase: "publishing",
+    startSha: SHA,
+    prNumber: 7,
+    prUrl: "https://github.com/acme/web/pull/7",
+    defaultBranch: "main",
+    workItemKind: "feature",
+  };
+  const REQUEST: ChangeRequest = {
+    id: "request-1",
+    workItemId: "item-q",
+    originRunId: "run-o",
+    entries: [
+      {
+        id: "entry-1",
+        kind: "screen",
+        github: null,
+        body: "Rename the helper.",
+        reply: null,
+      },
+    ],
+    requestedAt: NOW,
+    runId: null,
+    withdrawnAt: null,
+  };
+  const WITH_REQUEST: Options = {
+    requests: [REQUEST],
+    origins: [ORIGIN],
+    items: { "item-q": { status: "in_review" } },
+  };
+  // PR #7 を読むレビューの項目 item-r。
+  const TARGET_SEVEN: PullRequestTarget = {
+    id: "PR_7",
+    repository: "acme/web",
+    repositoryId: "R_web",
+    number: 7,
+    url: "https://github.com/acme/web/pull/7",
+    headShaAtLabel: null,
+    superseded: false,
+    rereviewPending: null,
+    relabelKept: false,
+  };
+  const SEVEN: Options["pullRequests"] = { "item-r": TARGET_SEVEN };
+  // 人が「再開」を押した、PR #7 の修正の実行(item-q)。
+  const PAUSED_FIX: Run = {
+    ...ORIGIN,
+    id: "run-f",
+    result: "paused",
+    pauseReason: "user",
+    pausedAt: new Date(NOW.getTime() - 5 * 60_000),
+    resumeRequestedAt: new Date(NOW.getTime() - 60_000),
+    originRunId: "run-o",
+    continuesRunId: "run-o",
+  };
+  // 人が補足を渡した、入力待ちの項目 item-s の止まり。acme/web を使う。
+  const STOPPED: Run = {
+    ...RUNNING,
+    id: "run-s",
+    workItemId: "item-s",
+    attempt: 2,
+    repository: "acme/web",
+    repositoryId: "R_web",
+    branch: "feature/afk-9",
+    startSha: SHA,
+    defaultBranch: "main",
+    phase: "verifying",
+    result: "failed",
+    failureKind: "checks_failed",
+    finishedAt: NOW,
+  };
+  const ANSWERED: InputRequest = {
+    id: "input-1",
+    workItemId: "item-s",
+    runId: "run-s",
+    failureKind: "checks_failed",
+    facts: null,
+    factsUnreadable: true,
+    agentMessage: null,
+    agentMessageTruncated: false,
+    askedAt: NOW,
+    note: "Use the second option.",
+    answeredAt: NOW,
+    continuationRunId: null,
+    closedAt: null,
+  };
+  const WITH_ANSWER: Options = {
+    answered: [ANSWERED],
+    itemRuns: { "item-s": [STOPPED] },
+    items: { "item-s": { status: "awaiting_input" } },
+    runCount: 2,
+  };
+  const REQUESTED_PAUSE: Run = {
+    ...PAUSED,
+    repository: "acme/web",
+    repositoryId: "R_web",
+  };
+
+  describe("with one run at a time", () => {
+    test("does not start a second run", async () => {
+      const world = setUp({
+        running: WEB_WRITER,
+        candidates: [API_TODO],
+        githubIds: IDS,
+      });
+
+      expect(await world.startNext()).toEqual({ idle: "busy" });
+    });
+
+    test("does not start a run while a stopped flow is still going", async () => {
+      const stopped = running("d", { result: "canceled" });
+      const world = setUp({
+        draining: [stopped],
+        candidates: [API_TODO],
+        githubIds: IDS,
+      });
+
+      expect(await world.startNext()).toEqual({ idle: "busy" });
+    });
+
+    test("does not resume while a stopped flow is still going", async () => {
+      const world = setUp({
+        ...WITH_PAUSED,
+        draining: [running("d", { result: "canceled" })],
+      });
+
+      expect(await world.startNext()).toEqual({ idle: "busy" });
+    });
+  });
+
+  describe("with two runs at once", () => {
+    test("starts a review while an implementation runs in the same repository", async () => {
+      const world = setUp({
+        settings: TWO,
+        running: WEB_WRITER,
+        candidates: [REVIEW],
+        githubIds: IDS,
+      });
+
+      expect(await world.startNext()).toEqual({ started: "item-r" });
+    });
+
+    test("starts an implementation in another repository", async () => {
+      const world = setUp({
+        settings: TWO,
+        running: WEB_WRITER,
+        candidates: [API_TODO],
+        githubIds: IDS,
+      });
+
+      expect(await world.startNext()).toEqual({ started: "item-b" });
+    });
+
+    test("starts an investigation while an implementation runs in the same repository", async () => {
+      const world = setUp({
+        settings: TWO,
+        running: WEB_WRITER,
+        candidates: [candidate("item-i", 0, { kind: "investigation" })],
+        githubIds: IDS,
+      });
+
+      expect(await world.startNext()).toEqual({ started: "item-i" });
+    });
+
+    test("does not start a third run", async () => {
+      const world = setUp({
+        settings: TWO,
+        running: WEB_WRITER,
+        alsoRunning: [API_WRITER],
+        candidates: [REVIEW],
+        githubIds: IDS,
+      });
+
+      expect(await world.startNext()).toEqual({ idle: "busy" });
+    });
+
+    test("starts a third run with three runs at once", async () => {
+      const world = setUp({
+        settings: { parallelRuns: 3 },
+        running: WEB_WRITER,
+        alsoRunning: [API_WRITER],
+        candidates: [REVIEW],
+        githubIds: IDS,
+      });
+
+      expect(await world.startNext()).toEqual({ started: "item-r" });
+    });
+  });
+
+  describe("a second writer in the same repository", () => {
+    test("waits when it is a work item that has not started", async () => {
+      const world = setUp({
+        settings: TWO,
+        running: WEB_WRITER,
+        candidates: [WEB_TODO],
+        githubIds: IDS,
+      });
+
+      await world.startNext();
+
+      expect(world.blocks.reasonOf("item-a")).toBe("repository_busy");
+    });
+
+    test("does not start the work item that waits", async () => {
+      const world = setUp({
+        settings: TWO,
+        running: WEB_WRITER,
+        candidates: [WEB_TODO],
+        githubIds: IDS,
+      });
+
+      await world.startNext();
+
+      expect(world.added).toEqual([]);
+    });
+
+    test("does not stop the work items below it", async () => {
+      const world = setUp({
+        settings: TWO,
+        running: WEB_WRITER,
+        candidates: [WEB_TODO, API_TODO],
+        githubIds: IDS,
+      });
+
+      expect(await world.startNext()).toEqual({ started: "item-b" });
+    });
+
+    test("decides before it asks GitHub about anything", async () => {
+      const world = setUp({
+        settings: TWO,
+        running: WEB_WRITER,
+        candidates: [WEB_TODO],
+        githubIds: IDS,
+      });
+
+      await world.startNext();
+
+      expect(world.checked).toEqual([]);
+    });
+
+    test("waits when it is a resume", async () => {
+      const world = setUp({
+        ...WITH_PAUSED,
+        settings: TWO,
+        paused: [REQUESTED_PAUSE],
+        running: WEB_WRITER,
+        githubIds: IDS,
+      });
+
+      await world.startNext();
+
+      expect(world.blocks.reasonOf("item-p")).toBe("repository_busy");
+    });
+
+    test("does not resume while it waits", async () => {
+      const world = setUp({
+        settings: TWO,
+        paused: [REQUESTED_PAUSE],
+        running: WEB_WRITER,
+        candidates: [PAUSED_ITEM],
+        githubIds: IDS,
+      });
+
+      await world.startNext();
+
+      expect(world.statuses).toEqual([]);
+    });
+
+    test("lets a work item that has not started go on while a resume waits", async () => {
+      const world = setUp({
+        ...WITH_PAUSED,
+        settings: TWO,
+        paused: [REQUESTED_PAUSE],
+        running: WEB_WRITER,
+        candidates: [PAUSED_ITEM, API_TODO],
+        githubIds: IDS,
+      });
+
+      expect(await world.startNext()).toEqual({ started: "item-b" });
+    });
+
+    test("waits when it is a continuation", async () => {
+      const world = setUp({
+        ...WITH_ANSWER,
+        settings: TWO,
+        running: WEB_WRITER,
+        githubIds: IDS,
+      });
+
+      await world.startNext();
+
+      expect(world.blocks.reasonOf("item-s")).toBe("repository_busy");
+    });
+
+    test("does not continue while it waits", async () => {
+      const world = setUp({
+        ...WITH_ANSWER,
+        settings: TWO,
+        running: WEB_WRITER,
+        githubIds: IDS,
+      });
+
+      await world.startNext();
+
+      expect(world.continuations).toEqual([]);
+    });
+
+    test("lets a work item that has not started go on while a continuation waits", async () => {
+      const world = setUp({
+        ...WITH_ANSWER,
+        settings: TWO,
+        running: WEB_WRITER,
+        candidates: [API_TODO],
+        githubIds: IDS,
+      });
+
+      expect(await world.startNext()).toEqual({ started: "item-b" });
+    });
+
+    test("waits when it is a revision", async () => {
+      const world = setUp({
+        ...WITH_REQUEST,
+        settings: TWO,
+        running: WEB_WRITER,
+        githubIds: IDS,
+      });
+
+      await world.startNext();
+
+      expect(world.blocks.reasonOf("item-q")).toBe("repository_busy");
+    });
+
+    test("does not revise while it waits", async () => {
+      const world = setUp({
+        ...WITH_REQUEST,
+        settings: TWO,
+        running: WEB_WRITER,
+        githubIds: IDS,
+      });
+
+      await world.startNext();
+
+      expect(world.revisions).toEqual([]);
+    });
+
+    test("lets a work item that has not started go on while a revision waits", async () => {
+      const world = setUp({
+        ...WITH_REQUEST,
+        settings: TWO,
+        running: WEB_WRITER,
+        candidates: [API_TODO],
+        githubIds: IDS,
+      });
+
+      expect(await world.startNext()).toEqual({ started: "item-b" });
+    });
+
+    test("loses the wait once the other writer ended", async () => {
+      const options: Options = {
+        ...WITH_REQUEST,
+        settings: TWO,
+        running: WEB_WRITER,
+        githubIds: IDS,
+      };
+      const world = setUp(options);
+      await world.startNext();
+      delete options.running;
+
+      await world.startNext();
+
+      expect(world.blocks.reasonOf("item-q")).toBeUndefined();
+    });
+
+    test("starts the revision once the other writer ended", async () => {
+      const options: Options = {
+        ...WITH_REQUEST,
+        settings: TWO,
+        running: WEB_WRITER,
+        githubIds: IDS,
+      };
+      const world = setUp(options);
+      await world.startNext();
+      delete options.running;
+
+      expect(await world.startNext()).toEqual({ started: "item-q" });
+    });
+
+    test("starts the work asked by a person before a work item that has not started", async () => {
+      const world = setUp({
+        ...WITH_REQUEST,
+        settings: TWO,
+        candidates: [API_TODO],
+        githubIds: IDS,
+      });
+
+      expect(await world.startNext()).toEqual({ started: "item-q" });
+    });
+
+    test("does not count the work that waits as work asked by a person", async () => {
+      const world = setUp({
+        ...WITH_REQUEST,
+        settings: { ...TWO, autoRun: false },
+        running: WEB_WRITER,
+        githubIds: IDS,
+      });
+
+      expect(await world.startNext()).toEqual({ idle: "busy" });
+    });
+  });
+
+  describe("a review and the writer of its pull request", () => {
+    test("waits while a fix of the pull request runs", async () => {
+      const fix = running("f", {
+        workItemId: "item-q",
+        prNumber: 7,
+        originRunId: "run-o",
+        continuesRunId: "run-o",
+      });
+      const world = setUp({
+        settings: TWO,
+        running: fix,
+        candidates: [REVIEW],
+        pullRequests: SEVEN,
+        items: { "item-r": { kind: "review" } },
+        githubIds: IDS,
+      });
+
+      await world.startNext();
+
+      expect(world.blocks.reasonOf("item-r")).toBe("pull_request_busy");
+    });
+
+    test("starts the work item below the review that waits", async () => {
+      const fix = running("f", { workItemId: "item-q", prNumber: 7 });
+      const world = setUp({
+        settings: TWO,
+        running: fix,
+        candidates: [REVIEW, API_TODO],
+        pullRequests: SEVEN,
+        githubIds: IDS,
+      });
+
+      expect(await world.startNext()).toEqual({ started: "item-b" });
+    });
+
+    test("does not ask about the CI of the review that waits", async () => {
+      const fix = running("f", { workItemId: "item-q", prNumber: 7 });
+      const world = setUp({
+        settings: TWO,
+        running: fix,
+        candidates: [REVIEW],
+        pullRequests: SEVEN,
+        githubIds: IDS,
+      });
+
+      await world.startNext();
+
+      expect(world.ciWaits).toEqual([]);
+    });
+
+    test("waits while its queued fix is held back only by the repository", async () => {
+      const world = setUp({
+        ...WITH_REQUEST,
+        settings: TWO,
+        running: WEB_WRITER,
+        candidates: [REVIEW],
+        pullRequests: SEVEN,
+        githubIds: IDS,
+      });
+
+      await world.startNext();
+
+      expect(world.blocks.reasonOf("item-r")).toBe("pull_request_busy");
+    });
+
+    test("waits while its paused fix may resume but is held back", async () => {
+      const world = setUp({
+        settings: TWO,
+        paused: [PAUSED_FIX],
+        items: { "item-q": { status: "paused" } },
+        running: WEB_WRITER,
+        candidates: [REVIEW],
+        pullRequests: SEVEN,
+        githubIds: IDS,
+      });
+
+      await world.startNext();
+
+      expect(world.blocks.reasonOf("item-r")).toBe("pull_request_busy");
+    });
+
+    test("starts when the fix of another pull request is held back", async () => {
+      const world = setUp({
+        ...WITH_REQUEST,
+        settings: TWO,
+        running: WEB_WRITER,
+        candidates: [REVIEW],
+        pullRequests: {
+          "item-r": { ...TARGET_SEVEN, number: 8 },
+        },
+        githubIds: IDS,
+      });
+
+      expect(await world.startNext()).toEqual({ started: "item-r" });
+    });
+
+    test("starts when its paused fix cannot resume yet", async () => {
+      const world = setUp({
+        settings: TWO,
+        paused: [{ ...PAUSED_FIX, resumeRequestedAt: null }],
+        items: { "item-q": { status: "paused" } },
+        running: WEB_WRITER,
+        candidates: [REVIEW],
+        pullRequests: SEVEN,
+        githubIds: IDS,
+      });
+
+      expect(await world.startNext()).toEqual({ started: "item-r" });
+    });
+
+    test("holds a fix back while a review of its pull request runs", async () => {
+      const reading = running("v", {
+        workItemId: "item-r",
+        repository: "acme/api",
+        repositoryId: "R_api",
+      });
+      const world = setUp({
+        ...WITH_REQUEST,
+        settings: TWO,
+        running: reading,
+        items: {
+          "item-q": { status: "in_review" },
+          "item-r": { kind: "review" },
+        },
+        pullRequests: SEVEN,
+        githubIds: IDS,
+      });
+
+      await world.startNext();
+
+      expect(world.blocks.reasonOf("item-q")).toBe("pull_request_busy");
+    });
+
+    test("does not start the fix while a review of its pull request runs", async () => {
+      const reading = running("v", {
+        workItemId: "item-r",
+        repository: "acme/api",
+        repositoryId: "R_api",
+      });
+      const world = setUp({
+        ...WITH_REQUEST,
+        settings: TWO,
+        running: reading,
+        items: {
+          "item-q": { status: "in_review" },
+          "item-r": { kind: "review" },
+        },
+        pullRequests: SEVEN,
+        githubIds: IDS,
+      });
+
+      await world.startNext();
+
+      expect(world.revisions).toEqual([]);
+    });
+  });
+
+  describe("the identity of the repository", () => {
+    test("is the GitHub id when the names differ in case", async () => {
+      const world = setUp({
+        settings: TWO,
+        running: running("w", { repository: "Acme/Web" }),
+        candidates: [WEB_TODO],
+        githubIds: IDS,
+      });
+
+      await world.startNext();
+
+      expect(world.blocks.reasonOf("item-a")).toBe("repository_busy");
+    });
+
+    test("is the GitHub id after a rename", async () => {
+      const world = setUp({
+        settings: TWO,
+        running: running("w", { repository: "acme/old-web" }),
+        candidates: [WEB_TODO],
+        githubIds: IDS,
+      });
+
+      await world.startNext();
+
+      expect(world.blocks.reasonOf("item-a")).toBe("repository_busy");
+    });
+
+    test("tells two repositories with one name apart by the GitHub id", async () => {
+      const world = setUp({
+        settings: TWO,
+        running: running("w", { repositoryId: "R_other" }),
+        candidates: [WEB_TODO],
+        githubIds: IDS,
+      });
+
+      expect(await world.startNext()).toEqual({ started: "item-a" });
+    });
+
+    test("is the name without case when no id is known", async () => {
+      const world = setUp({
+        settings: TWO,
+        running: running("w", { repository: "Acme/Web", repositoryId: null }),
+        candidates: [WEB_TODO],
+      });
+
+      await world.startNext();
+
+      expect(world.blocks.reasonOf("item-a")).toBe("repository_busy");
+    });
+
+    test("blocks the writers while a writer of an unknown repository goes", async () => {
+      const world = setUp({
+        settings: TWO,
+        active: true,
+        candidates: [API_TODO],
+        githubIds: IDS,
+      });
+
+      await world.startNext();
+
+      expect(world.blocks.reasonOf("item-b")).toBe("repository_busy");
+    });
+
+    test("lets a review start while a writer of an unknown repository goes", async () => {
+      const world = setUp({
+        settings: TWO,
+        active: true,
+        candidates: [REVIEW],
+        githubIds: IDS,
+      });
+
+      expect(await world.startNext()).toEqual({ started: "item-r" });
+    });
+  });
+
+  describe("the worktree of a run that is going", () => {
+    test("is not touched by a resume of the same run", async () => {
+      const world = setUp({
+        settings: TWO,
+        paused: [REQUESTED_PAUSE],
+        draining: [{ ...REQUESTED_PAUSE, result: "canceled" }],
+        candidates: [PAUSED_ITEM, API_TODO],
+        githubIds: IDS,
+      });
+
+      expect(await world.startNext()).toEqual({ started: "item-b" });
+    });
+
+    test("is not touched by a revision on the worktree of a run that is going", async () => {
+      const world = setUp({
+        ...WITH_REQUEST,
+        settings: TWO,
+        draining: [
+          {
+            ...ORIGIN,
+            id: "run-d",
+            continuesRunId: "run-o",
+            result: "canceled",
+          },
+        ],
+        candidates: [API_TODO],
+        githubIds: IDS,
+      });
+
+      expect(await world.startNext()).toEqual({ started: "item-b" });
+    });
+  });
+
+  describe("when the setting is lowered below the runs that are going", () => {
+    const THREE_RUNS = {
+      settings: { parallelRuns: 1 },
+      running: WEB_WRITER,
+      alsoRunning: [API_WRITER, running("y", { workItemId: "item-y" })],
+      candidates: [REVIEW],
+      githubIds: IDS,
+    } as const satisfies Options;
+
+    test("starts nothing new", async () => {
+      const world = setUp(THREE_RUNS);
+
+      expect(await world.startNext()).toEqual({ idle: "busy" });
+    });
+
+    test("stops no run", async () => {
+      const world = setUp(THREE_RUNS);
+
+      await world.startNext();
+
+      expect(world.updates).toEqual([]);
+    });
+  });
+
+  describe("when the usage limit stops one of two runs", () => {
+    test("starts nothing new", async () => {
+      const world = setUp({
+        settings: TWO,
+        running: WEB_WRITER,
+        paused: [LIMITED],
+        rateLimit: REJECTED,
+        candidates: [REVIEW],
+        githubIds: IDS,
+      });
+
+      await world.startNext();
+
+      expect(world.added).toEqual([]);
+    });
+
+    test("tells that the factory is busy", async () => {
+      const world = setUp({
+        settings: TWO,
+        running: WEB_WRITER,
+        paused: [LIMITED],
+        rateLimit: REJECTED,
+        candidates: [REVIEW],
+        githubIds: IDS,
+      });
+
+      expect(await world.startNext()).toEqual({ idle: "busy" });
+    });
+  });
+
+  describe("while an automatic update could be reserved", () => {
+    test("does not fill the second slot", async () => {
+      const world = setUp({
+        settings: TWO,
+        running: WEB_WRITER,
+        candidates: [API_TODO],
+        updatePossible: true,
+        githubIds: IDS,
+      });
+
+      expect(await world.startNext()).toEqual({ idle: "busy" });
+    });
+
+    test("does not resume", async () => {
+      const world = setUp({
+        ...WITH_PAUSED,
+        settings: TWO,
+        paused: [PAUSED],
+        running: API_WRITER,
+        updatePossible: true,
+        githubIds: IDS,
+      });
+
+      await world.startNext();
+
+      expect(world.statuses).toEqual([]);
+    });
+
+    test("does not continue", async () => {
+      const world = setUp({
+        ...WITH_ANSWER,
+        settings: TWO,
+        running: API_WRITER,
+        updatePossible: true,
+        githubIds: IDS,
+      });
+
+      await world.startNext();
+
+      expect(world.continuations).toEqual([]);
+    });
+
+    test("does not revise", async () => {
+      const world = setUp({
+        ...WITH_REQUEST,
+        settings: TWO,
+        running: API_WRITER,
+        updatePossible: true,
+        githubIds: IDS,
+      });
+
+      await world.startNext();
+
+      expect(world.revisions).toEqual([]);
+    });
+
+    test("does not reserve while a run goes", async () => {
+      const world = setUp({
+        settings: TWO,
+        running: WEB_WRITER,
+        automaticUpdate: true,
+        githubIds: IDS,
+      });
+
+      await world.startNext();
+
+      expect(world.automaticUpdates.asked).toBe(0);
+    });
+
+    test("reserves the update once the last run ended", async () => {
+      const world = setUp({
+        settings: TWO,
+        candidates: [API_TODO],
+        automaticUpdate: true,
+        githubIds: IDS,
+      });
+
+      expect(await world.startNext()).toEqual({ idle: "held" });
+    });
+
+    test("fills the second slot when no update could be reserved", async () => {
+      const world = setUp({
+        settings: TWO,
+        running: WEB_WRITER,
+        candidates: [API_TODO],
+        updatePossible: false,
+        githubIds: IDS,
+      });
+
+      expect(await world.startNext()).toEqual({ started: "item-b" });
+    });
+  });
+
+  describe("the reason that the factory gives while a run goes", () => {
+    test("is busy instead of the reason of the round", async () => {
+      const world = setUp({
+        settings: TWO,
+        running: WEB_WRITER,
+        ghLoggedIn: false,
+        githubIds: IDS,
+      });
+
+      expect(await world.startNext()).toEqual({ idle: "busy" });
+    });
+
+    test("is busy instead of the usage threshold", async () => {
+      const world = setUp({
+        settings: TWO,
+        running: WEB_WRITER,
+        rateLimit: HIGH_USAGE,
+        candidates: [API_TODO],
+        githubIds: IDS,
+      });
+
+      expect(await world.startNext()).toEqual({ idle: "busy" });
+    });
+
+    test("is busy instead of nothing to start", async () => {
+      const world = setUp({
+        settings: TWO,
+        running: WEB_WRITER,
+        candidates: [],
+        githubIds: IDS,
+      });
+
+      expect(await world.startNext()).toEqual({ idle: "busy" });
+    });
+
+    test("is auto run off when it is off and nobody asked for work", async () => {
+      const world = setUp({
+        settings: { ...TWO, autoRun: false },
+        running: WEB_WRITER,
+        githubIds: IDS,
+      });
+
+      expect(await world.startNext()).toEqual({ idle: "auto_run_off" });
+    });
+
+    test("is auto run off instead of the reason of the round when it is off", async () => {
+      const world = setUp({
+        settings: { ...TWO, autoRun: false },
+        running: WEB_WRITER,
+        ghLoggedIn: false,
+        githubIds: IDS,
+      });
+
+      expect(await world.startNext()).toEqual({ idle: "auto_run_off" });
+    });
+
+    test("is busy when it is off and a person asked for work that waits", async () => {
+      const world = setUp({
+        ...WITH_REQUEST,
+        settings: { ...TWO, autoRun: false },
+        running: WEB_WRITER,
+        githubIds: IDS,
+      });
+
+      expect(await world.startNext()).toEqual({ idle: "busy" });
+    });
+
+    test("keeps the reason of the round when nothing goes", async () => {
+      const world = setUp({
+        settings: TWO,
+        ghLoggedIn: false,
+        githubIds: IDS,
+      });
+
+      expect(await world.startNext()).toEqual({ idle: "gh_not_logged_in" });
+    });
+
+    test("keeps held when the hold begins during the round", async () => {
+      const hold = { active: false };
+      const world = setUp({
+        settings: TWO,
+        running: WEB_WRITER,
+        candidates: [API_TODO],
+        githubIds: IDS,
+        hold,
+        onBranchCheck: () => {
+          hold.active = true;
+        },
+      });
+
+      expect(await world.startNext()).toEqual({ idle: "held" });
+    });
   });
 });

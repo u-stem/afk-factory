@@ -153,6 +153,7 @@ function build(settings: { autoRun: boolean }) {
     changeRequests,
     inputRequests: { listAnswered: () => [], countUnanswered: () => 0 },
     products: { list: () => [], findById: () => undefined },
+    pullRequests: { findByWorkItem: () => undefined },
     status: {
       login: async () => ({ loggedIn: true, expiresAt: null }),
       lastRateLimit: () => null,
@@ -193,7 +194,10 @@ function build(settings: { autoRun: boolean }) {
       keepOnly: () => undefined,
     },
     hold: { active: () => false },
-    update: { reserveAutomatic: () => false },
+    update: {
+      reserveAutomatic: () => false,
+      canReserveAutomatic: () => false,
+    },
     patternJudging: { isJudging: () => false },
     findingHolds: { labelOf: () => "present" },
     state: { record: () => undefined },
@@ -204,7 +208,7 @@ function build(settings: { autoRun: boolean }) {
         return `run-new-${nextId}`;
       },
     },
-    control: { hasActive: () => false },
+    control: { activeRunIds: () => [] },
     runWorkItem: async (runId) => {
       startedRuns.push(runId);
     },

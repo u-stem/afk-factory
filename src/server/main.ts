@@ -1233,6 +1233,7 @@ const startNextWorkItem = createStartNextWorkItem({
   workItems: repository,
   inputRequests: inputRequestRepository,
   products: productRepository,
+  pullRequests: pullRequestIntakeStore,
   status: factoryStatus,
   git,
   ghLogin,
@@ -2442,6 +2443,9 @@ const watchStart = createRequestableWatcher(
           const result = await startNextWorkItem();
           if ("started" in result) {
             console.log(`Started work item ${result.started}`);
+            // 1回の確かめで始めるのは1件だけである。同時に進める実行が2つ以上のときに、空いた枠をすぐ埋めるため、続けてもう1回確かめる。
+            // 始められるものがなければ、次の回は何も始めずに終わり、頼みは続かない。
+            startSoon();
           }
         } finally {
           // 実行の着手と再開は、すべてこの回を通り、実行が終わると `runSettled` がこの回を流す。

@@ -298,6 +298,7 @@ export function createRunWorld(db: AppDatabase, options: RunWorldOptions) {
     changeRequests,
     inputRequests: { listAnswered: () => [], countUnanswered: () => 0 },
     products: options.products ?? { list: () => [], findById: () => undefined },
+    pullRequests: { findByWorkItem: () => undefined },
     status: {
       login: async () => ({ loggedIn: true, expiresAt: null }),
       lastRateLimit: () => null,
@@ -341,7 +342,10 @@ export function createRunWorld(db: AppDatabase, options: RunWorldOptions) {
       keepOnly: () => undefined,
     },
     hold: { active: () => false },
-    update: { reserveAutomatic: () => false },
+    update: {
+      reserveAutomatic: () => false,
+      canReserveAutomatic: () => false,
+    },
     patternJudging: { isJudging: () => false },
     findingHolds: options.findingHolds ?? { labelOf: () => "present" },
     state: { record: () => undefined },
