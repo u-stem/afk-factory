@@ -16,7 +16,10 @@ import {
   QUERY as ISSUES_QUERY,
   STATE_QUERY as ISSUE_STATES_QUERY,
 } from "@/server/infrastructure/gh/gh-issues";
-import { queryOf as mergeChecksQueryOf } from "@/server/infrastructure/gh/gh-merge-checks";
+import {
+  DEFAULT_BRANCH_HEAD_QUERY,
+  queryOf as mergeChecksQueryOf,
+} from "@/server/infrastructure/gh/gh-merge-checks";
 import { queryOf as pullRequestStateBatchQueryOf } from "@/server/infrastructure/gh/gh-pull-request-states";
 import {
   ADD_COMMENT_MUTATION,
@@ -41,6 +44,7 @@ import {
   commentsPath,
   commentUpdatedAt,
   createdRepositoryName,
+  defaultBranchHeadAnswer,
   fakeBlobId,
   type FakeCommentsFile,
   fakeNodeId,
@@ -51,6 +55,7 @@ import {
   hasLabel,
   isCommentContentQuery,
   isCommentMetaQuery,
+  isDefaultBranchHeadQuery,
   isIssueChangesQuery,
   isIssueCommentBodiesQuery,
   isIssuesQuery,
@@ -66,6 +71,7 @@ import {
   labelRecord,
   labelsPath,
   MERGE_COMMIT_SHA,
+  MERGE_COMMIT_SHA_CANCELLED,
   MERGE_COMMIT_SHA_FAILED,
   MERGE_COMMIT_SHA_PENDING,
   mergeChecksAnswer,
@@ -295,6 +301,11 @@ describe("stateJson", () => {
       "MERGED_PENDING\n",
       `{"state":"MERGED","mergeCommit":{"oid":"${MERGE_COMMIT_SHA_PENDING}"}}`,
     ],
+    [
+      "merged and the checks cancelled",
+      "MERGED_CANCELLED",
+      `{"state":"MERGED","mergeCommit":{"oid":"${MERGE_COMMIT_SHA_CANCELLED}"}}`,
+    ],
     ["closed", "CLOSED", '{"state":"CLOSED"}'],
     [
       "nothing written",
@@ -347,24 +358,23 @@ describe("mergeChecksAnswer", () => {
   });
 
   test.each([
-    ["passed", MERGE_COMMIT_SHA, "SUCCESS"],
-    ["failed", MERGE_COMMIT_SHA_FAILED, "FAILURE"],
-    ["pending", MERGE_COMMIT_SHA_PENDING, "PENDING"],
+    ["passed", MERGE_COMMIT_SHA, "SUCCESS", ["SUCCESS"]],
+    ["failed", MERGE_COMMIT_SHA_FAILED, "FAILURE", ["FAILURE"]],
+    ["pending", MERGE_COMMIT_SHA_PENDING, "PENDING", []],
+    ["cancelled", MERGE_COMMIT_SHA_CANCELLED, "FAILURE", ["CANCELLED"]],
   ])(
     "answers the state of the checks of a %s merge commit",
-    (_case, sha, state) => {
-      expect(
-        JSON.parse(
-          mergeChecksAnswer(call({ owner: "acme", name: "web", o0: sha }))
-            .stdout,
+    (_case, sha, state, conclusions) => {
+      const answer = JSON.parse(
+        mergeChecksAnswer(call({ owner: "acme", name: "web", o0: sha })).stdout,
+      );
+
+      expect([
+        answer.data.repository.c0.statusCheckRollup.state,
+        answer.data.repository.c0.statusCheckRollup.contexts.nodes.map(
+          (node: { conclusion: string }) => node.conclusion,
         ),
-      ).toEqual({
-        data: {
-          repository: {
-            c0: { __typename: "Commit", statusCheckRollup: { state } },
-          },
-        },
-      });
+      ]).toEqual([state, conclusions]);
     },
   );
 
@@ -386,11 +396,47 @@ describe("mergeChecksAnswer", () => {
   });
 });
 
+describe("isDefaultBranchHeadQuery", () => {
+  test("recognizes the query of the head of the default branch", () => {
+    expect(isDefaultBranchHeadQuery(DEFAULT_BRANCH_HEAD_QUERY)).toBe(true);
+  });
+
+  test("does not take the query of the checks of a commit for it", () => {
+    expect(isDefaultBranchHeadQuery(mergeChecksQueryOf(2))).toBe(false);
+  });
+});
+
+describe("defaultBranchHeadAnswer", () => {
+  const call = (sha: string) => ({
+    kind: "graphql" as const,
+    query: DEFAULT_BRANCH_HEAD_QUERY,
+    variables: { owner: "acme", name: "web", sha },
+  });
+  const read = (sha: string) =>
+    JSON.parse(defaultBranchHeadAnswer(call(sha)).stdout).data.repository
+      .defaultBranchRef;
+
+  test("answers a successful head", () => {
+    expect(
+      read(MERGE_COMMIT_SHA_CANCELLED).target.statusCheckRollup.state,
+    ).toBe("SUCCESS");
+  });
+
+  test("answers that the head contains a merge commit that it knows", () => {
+    expect(read(MERGE_COMMIT_SHA_CANCELLED).compare).toEqual({ aheadBy: 0 });
+  });
+
+  test("answers that it cannot compare a commit that it does not know", () => {
+    expect(read("f".repeat(40)).compare).toBeNull();
+  });
+});
+
 describe("pullRequestStateOf", () => {
   test.each([
     ["merged", "MERGED\n", "MERGED"],
     ["merged and the checks failed", "MERGED_FAILED", "MERGED"],
     ["merged and the checks pending", "MERGED_PENDING", "MERGED"],
+    ["merged and the checks cancelled", "MERGED_CANCELLED", "MERGED"],
     ["closed", "CLOSED", "CLOSED"],
     ["nothing written", undefined, "OPEN"],
     ["unknown word", "DRAFT", "OPEN"],

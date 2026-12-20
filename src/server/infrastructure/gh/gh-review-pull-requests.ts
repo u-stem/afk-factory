@@ -8,12 +8,7 @@ import type {
   LabeledPullRequests,
   PullRequestSnapshot,
 } from "@/server/application/ports/github-review-pull-requests";
-import {
-  type CheckOutcome,
-  type CommitCheck,
-  type HeadChecks,
-  isCheckOutcome,
-} from "@/server/domain/commit-checks";
+import type { HeadChecks } from "@/server/domain/commit-checks";
 import { isViewer } from "@/server/domain/issue-intake";
 import type {
   GithubPullRequest,
@@ -21,6 +16,11 @@ import type {
   UnreadablePullRequest,
 } from "@/server/domain/pull-request-intake";
 import { isFullName } from "@/server/domain/repository-name";
+import {
+  CHECK_CONTEXTS_FIELDS,
+  checksOf,
+  contextsSchema,
+} from "@/server/infrastructure/gh/gh-check-contexts";
 import { NODE_ID } from "@/server/infrastructure/gh/gh-comments";
 import { ghQueryEnv } from "@/server/infrastructure/gh/gh-env";
 import {
@@ -79,8 +79,7 @@ export const SNAPSHOT_QUERY = `query($id: ID!) { viewer { id login } node(id: $i
  *
  * @public
  */
-export const HEAD_CHECKS_QUERY =
-  "query($id: ID!) { node(id: $id) { __typename ... on PullRequest { id state commits(last: 1) { nodes { commit { oid statusCheckRollup { state contexts(first: 100) { totalCount nodes { __typename ... on CheckRun { name status conclusion } ... on StatusContext { context state } } } } } } } } } }";
+export const HEAD_CHECKS_QUERY = `query($id: ID!) { node(id: $id) { __typename ... on PullRequest { id state commits(last: 1) { nodes { commit { oid statusCheckRollup { state ${CHECK_CONTEXTS_FIELDS} } } } } } } }`;
 
 // 1回の問い合わせで引く ID の数。GitHub の `nodes` の上限(100)より小さく、余裕を持たせる。
 const STATE_CHUNK = 50;
@@ -112,55 +111,6 @@ const stateNodeSchema = z.object({
   state: stateSchema,
 });
 
-// チェック1つ。実行(`CheckRun`)かコミットステータス(`StatusContext`)で、知っている形のものだけを読む。
-// 終わっていない実行は結論を持たない。終わった実行の結論の語は、`CheckOutcome` の語に合わせる。知らない語は `unknown` にする。
-const checkNodeSchema = z.discriminatedUnion("__typename", [
-  z
-    .object({
-      __typename: z.literal("CheckRun"),
-      name: z.string(),
-      status: z.string(),
-      conclusion: z.string().nullable(),
-    })
-    .transform((node): CommitCheck => ({
-      name: node.name,
-      outcome: outcomeOfRun(node.status, node.conclusion),
-    })),
-  z
-    .object({
-      __typename: z.literal("StatusContext"),
-      context: z.string(),
-      state: z.string(),
-    })
-    .transform((node): CommitCheck => ({
-      name: node.context,
-      outcome: knownOutcome(node.state),
-    })),
-]);
-
-// 小文字にした語が `CheckOutcome` にあれば、その語。なければ `unknown`。
-function knownOutcome(word: string): CheckOutcome {
-  const lowered = word.toLowerCase();
-  return isCheckOutcome(lowered) ? lowered : "unknown";
-}
-
-// 実行の状態と結論から、結果を決める。終わった実行(`COMPLETED`)は結論、終わっていない実行は待ちか動いている印にする。
-function outcomeOfRun(status: string, conclusion: string | null): CheckOutcome {
-  switch (status) {
-    case "COMPLETED":
-      return conclusion === null ? "unknown" : knownOutcome(conclusion);
-    case "IN_PROGRESS":
-      return "in_progress";
-    case "QUEUED":
-    case "WAITING":
-    case "PENDING":
-    case "REQUESTED":
-      return "queued";
-    default:
-      return "unknown";
-  }
-}
-
 const headChecksAnswerSchema = z.object({
   data: z.object({ node: z.unknown() }),
 });
@@ -178,10 +128,7 @@ const headChecksNodeSchema = z.object({
           statusCheckRollup: z
             .object({
               state: z.string(),
-              contexts: z.object({
-                totalCount: z.number().int().nonnegative(),
-                nodes: z.array(z.unknown()),
-              }),
+              contexts: contextsSchema,
             })
             .nullable(),
         }),
@@ -537,10 +484,7 @@ export function createGhReviewPullRequests(options: {
       const { commit } = last;
       // チェックが1つもないコミットは、集まりが null で返る。
       const rollup = commit.statusCheckRollup;
-      const checks = (rollup?.contexts.nodes ?? []).flatMap((context) => {
-        const check = checkNodeSchema.safeParse(context);
-        return check.success ? [check.data] : [];
-      });
+      const checks = rollup === null ? [] : checksOf(rollup.contexts);
       return {
         ok: true,
         value: {

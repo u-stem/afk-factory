@@ -3,8 +3,17 @@ import { tmpdir } from "node:os";
 import { z } from "zod";
 
 import type { GithubMergeChecks } from "@/server/application/ports/github-merge-checks";
-import type { MergeCheckState } from "@/server/domain/post-merge";
+import { isFailedOutcome } from "@/server/domain/commit-checks";
+import type {
+  DefaultBranchHead,
+  MergeCheckState,
+} from "@/server/domain/post-merge";
 import { isFullName } from "@/server/domain/repository-name";
+import {
+  CHECK_CONTEXTS_FIELDS,
+  checksOf,
+  contextsSchema,
+} from "@/server/infrastructure/gh/gh-check-contexts";
 import { ghQueryEnv } from "@/server/infrastructure/gh/gh-env";
 import {
   judgeGraphql,
@@ -27,6 +36,7 @@ function aliasOf(index: number): string {
 /**
  * リポジトリのコミットのチェックの状態を、別名を付けて、1回の問い合わせでまとめて読む問い合わせ。
  *
+ * 集まりの状態(`statusCheckRollup`)の他に、チェックを先頭の100件まで読む。失敗が取り消しだけかを確かめるため。
  * コミットの SHA は、問い合わせの文に埋め込まず、変数に渡す。
  * `object` は、ないコミットを null で返す。コミットでないものを引いたときは `__typename` が `Commit` でない。
  *
@@ -42,7 +52,7 @@ export function queryOf(count: number): string {
   const fields = indexes
     .map(
       (index) =>
-        `${aliasOf(index)}: object(oid: $o${index}) { __typename ... on Commit { statusCheckRollup { state } } }`,
+        `${aliasOf(index)}: object(oid: $o${index}) { __typename ... on Commit { statusCheckRollup { state ${CHECK_CONTEXTS_FIELDS} } } }`,
     )
     .join(" ");
   return `query($owner: String!, $name: String!, ${variables}) { repository(owner: $owner, name: $name) { ${fields} } }`;
@@ -55,32 +65,80 @@ const answerSchema = z.object({
   }),
 });
 
+// チェックの集まり。状態が知っている語のものだけを読む。ほかは、`safeParse` が落として、答えに入れない。
+const rollupSchema = z.object({
+  state: z.enum(["SUCCESS", "FAILURE", "ERROR", "PENDING", "EXPECTED"]),
+  contexts: contextsSchema,
+});
+
+type Rollup = z.infer<typeof rollupSchema>;
+
 // コミット1つ。コミットで、チェックの集まりの状態が知っている語のものだけを読む。ほかは、`safeParse` が落として、答えに入れない。
 const commitSchema = z.object({
   __typename: z.literal("Commit"),
-  statusCheckRollup: z
-    .object({
-      state: z.enum(["SUCCESS", "FAILURE", "ERROR", "PENDING", "EXPECTED"]),
-    })
-    .nullable(),
+  statusCheckRollup: rollupSchema.nullable(),
 });
 
+// 集まりの状態が失敗のとき、取り消されただけかを確かめる。
+// チェックを読み切れていないときと、知らない結果があるときは、確かめられないので失敗のままにする。
+function failureStateOf(rollup: Rollup): MergeCheckState {
+  const checks = checksOf(rollup.contexts);
+  if (checks.length !== rollup.contexts.totalCount) return "failure";
+  if (
+    checks.some(
+      (check) => isFailedOutcome(check.outcome) || check.outcome === "unknown",
+    )
+  ) {
+    return "failure";
+  }
+  return checks.some((check) => check.outcome === "cancelled")
+    ? "cancelled"
+    : "failure";
+}
+
 // チェックの集まりの状態を、マージの後の監視が使う状態にする。集まりがなければ、チェックが1つも付いていない。
-function stateOf(
-  rollup: z.infer<typeof commitSchema>["statusCheckRollup"],
-): MergeCheckState {
+function stateOf(rollup: Rollup | null): MergeCheckState {
   if (rollup === null) return "none";
   switch (rollup.state) {
     case "SUCCESS":
       return "success";
     case "FAILURE":
     case "ERROR":
-      return "failure";
+      return failureStateOf(rollup);
     case "PENDING":
     case "EXPECTED":
       return "pending";
   }
 }
+
+/**
+ * リポジトリの既定のブランチの先頭を読む問い合わせ。
+ *
+ * 先頭のチェックの状態は、コミットの問い合わせ(`queryOf`)と同じ形で読む。
+ * `compare` は、先頭を取り込み先にして、コミットとの差を数える。`aheadBy` が0なら、先頭はコミットを含む。
+ * コミットの SHA は、問い合わせの文に埋め込まず、変数に渡す。
+ *
+ * @public
+ */
+export const DEFAULT_BRANCH_HEAD_QUERY = `query($owner: String!, $name: String!, $sha: String!) { repository(owner: $owner, name: $name) { defaultBranchRef { target { __typename ... on Commit { statusCheckRollup { state ${CHECK_CONTEXTS_FIELDS} } } } compare(headRef: $sha) { aheadBy } } } }`;
+
+const headAnswerSchema = z.object({
+  data: z.object({
+    // 読めないリポジトリは null で返る。
+    repository: z
+      .object({
+        // 既定のブランチがないリポジトリ(空のリポジトリ)は null で返る。
+        defaultBranchRef: z
+          .object({
+            target: z.unknown(),
+            // GitHub が比べられないときは null で返る。
+            compare: z.object({ aheadBy: z.number().int() }).nullable(),
+          })
+          .nullable(),
+      })
+      .nullable(),
+  }),
+});
 
 /**
  * `gh` で、マージのコミットのチェックの状態を読む `GithubMergeChecks` を作る。
@@ -90,6 +148,8 @@ function stateOf(
  * 問い合わせの文に、リポジトリの名前とコミットの SHA を埋め込まない。
  * 作業フォルダは、git の文脈のない一時フォルダにする。サーバーを起動したフォルダのリポジトリを、gh に読ませないため。
  * 失敗の種類は `judgeGraphql` が決める。答えの形が読めなければ `gh_unexpected` にする。
+ * 集まりの状態が失敗でも、読み切ったチェックに失敗がなく、取り消しがあれば、`cancelled` にする。
+ * 取り消されたコミットの結果は、既定のブランチの先頭で決めるので、先頭も読む(`readDefaultBranchHead`)。
  *
  * @param options `command` は実行する gh のパスか名前。
  *   `timeoutMs` は、gh を1回動かすのを諦めるミリ秒。
@@ -104,6 +164,32 @@ export function createGhMergeChecks(options: {
   readonly timeoutMs: number;
   readonly maxStdoutBytes: number;
 }): GithubMergeChecks {
+  // 問い合わせを1回動かす。変数は、すべて `-f` で渡す。
+  async function ask(
+    query: string,
+    variables: readonly (readonly [string, string])[],
+  ) {
+    const env = ghQueryEnv(process.env);
+    const result = await runCommandResult(
+      [
+        options.command,
+        "api",
+        "graphql",
+        "-f",
+        `query=${query}`,
+        ...variables.flatMap(([key, value]) => ["-f", `${key}=${value}`]),
+      ],
+      {
+        cwd: tmpdir(),
+        env,
+        timeoutMs: options.timeoutMs,
+        registry: options.registry,
+        maxStdoutBytes: options.maxStdoutBytes,
+      },
+    );
+    return judgeGraphql(result, usesEnvToken(env));
+  }
+
   return {
     async readMergeCheckStates(fullName, shas) {
       const states = new Map<string, MergeCheckState>();
@@ -114,29 +200,11 @@ export function createGhMergeChecks(options: {
       const slash = fullName.indexOf("/");
       for (let start = 0; start < shas.length; start += SHA_CHUNK) {
         const chunk = shas.slice(start, start + SHA_CHUNK);
-        const env = ghQueryEnv(process.env);
-        const result = await runCommandResult(
-          [
-            options.command,
-            "api",
-            "graphql",
-            "-f",
-            `query=${queryOf(chunk.length)}`,
-            "-f",
-            `owner=${fullName.slice(0, slash)}`,
-            "-f",
-            `name=${fullName.slice(slash + 1)}`,
-            ...chunk.flatMap((sha, index) => ["-f", `o${index}=${sha}`]),
-          ],
-          {
-            cwd: tmpdir(),
-            env,
-            timeoutMs: options.timeoutMs,
-            registry: options.registry,
-            maxStdoutBytes: options.maxStdoutBytes,
-          },
-        );
-        const answer = judgeGraphql(result, usesEnvToken(env));
+        const answer = await ask(queryOf(chunk.length), [
+          ["owner", fullName.slice(0, slash)],
+          ["name", fullName.slice(slash + 1)],
+          ...chunk.map((sha, index): [string, string] => [`o${index}`, sha]),
+        ]);
         if (!answer.ok) return answer;
         const parsed = answerSchema.safeParse(answer.body);
         if (!parsed.success) return { ok: false, failure: "gh_unexpected" };
@@ -151,6 +219,34 @@ export function createGhMergeChecks(options: {
         });
       }
       return { ok: true, value: states };
+    },
+
+    async readDefaultBranchHead(fullName, sha) {
+      if (!isFullName(fullName) || !COMMIT_SHA.test(sha)) {
+        return { ok: false, failure: "gh_unexpected" };
+      }
+      const slash = fullName.indexOf("/");
+      const answer = await ask(DEFAULT_BRANCH_HEAD_QUERY, [
+        ["owner", fullName.slice(0, slash)],
+        ["name", fullName.slice(slash + 1)],
+        ["sha", sha],
+      ]);
+      if (!answer.ok) return answer;
+      const parsed = headAnswerSchema.safeParse(answer.body);
+      if (!parsed.success) return { ok: false, failure: "gh_unexpected" };
+      const branch = parsed.data.data.repository?.defaultBranchRef;
+      if (branch === null || branch === undefined) {
+        return { ok: true, value: null };
+      }
+      const head = commitSchema.safeParse(branch.target);
+      if (!head.success) return { ok: true, value: null };
+      return {
+        ok: true,
+        value: {
+          state: stateOf(head.data.statusCheckRollup),
+          containsCommit: branch.compare?.aheadBy === 0,
+        } satisfies DefaultBranchHead,
+      };
     },
   };
 }

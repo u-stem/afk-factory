@@ -4,6 +4,7 @@ import type { GithubAnswer } from "@/server/application/ports/github-repositorie
 import type { PostMergeCheck } from "@/server/application/ports/post-merge-watch-store";
 import { createWatchMergedPullRequests } from "@/server/application/watch-merged-pull-requests";
 import {
+  type DefaultBranchHead,
   type MergeCheckState,
   POST_MERGE_CI_NONE_AFTER_MS,
   type PostMergeCi,
@@ -35,15 +36,22 @@ type Options = {
   answers?: Readonly<
     Record<string, GithubAnswer<Map<string, MergeCheckState>>>
   >;
+  /** 既定のブランチの先頭を読む問い合わせの答え。リポジトリの名前から引く。ないリポジトリは、読めない(null)。 */
+  heads?: Readonly<Record<string, GithubAnswer<DefaultBranchHead | null>>>;
   /** 登録しているリポジトリの正式な表記。省くと `acme/web` と `acme/api`。 */
   registered?: readonly string[];
   stopped?:
-    boolean | "after_listing" | "after_first_read" | "after_first_write";
+    | boolean
+    | "after_listing"
+    | "after_first_read"
+    | "after_first_write"
+    | "after_head_read";
 };
 
 // 偽の ports で1回分を組み立て、呼び出しと書き込みを記録する。
 function setUp(options: Options = {}) {
   const reads: [string, readonly string[]][] = [];
+  const headReads: [string, string][] = [];
   const recorded: [string, PostMergeCi, Date][] = [];
   const released: [string, Date][] = [];
   let listed = 0;
@@ -84,6 +92,11 @@ function setUp(options: Options = {}) {
         if (options.stopped === "after_first_read") stopped = true;
         return options.answers?.[fullName] ?? { ok: true, value: new Map() };
       },
+      readDefaultBranchHead: async (fullName, sha) => {
+        headReads.push([fullName, sha]);
+        if (options.stopped === "after_head_read") stopped = true;
+        return options.heads?.[fullName] ?? { ok: true, value: null };
+      },
     },
     clock: { now: () => NOW },
     isStopped: () => stopped,
@@ -97,6 +110,7 @@ function setUp(options: Options = {}) {
   return {
     watch,
     reads,
+    headReads,
     recorded,
     released,
     listed: () => listed,
@@ -338,7 +352,10 @@ describe("createWatchMergedPullRequests", () => {
         releaseUnwatched: () => false,
       },
       products: { listRegisteredRepositories: () => [] },
-      github: { readMergeCheckStates: async () => states() },
+      github: {
+        readMergeCheckStates: async () => states(),
+        readDefaultBranchHead: async () => ({ ok: true, value: null }),
+      },
       clock: { now: () => NOW },
       isStopped: () => false,
       log: () => undefined,
@@ -520,5 +537,199 @@ describe("createWatchMergedPullRequests when the server stops in the middle", ()
     await watch();
 
     expect(reads).toHaveLength(1);
+  });
+});
+
+describe("createWatchMergedPullRequests for a commit whose checks were cancelled", () => {
+  const cancelled = merge("a");
+  const answers = {
+    "acme/web": states([cancelled.mergeCommitSha, "cancelled"]),
+  };
+
+  function head(
+    state: MergeCheckState,
+    containsCommit = true,
+  ): Record<string, GithubAnswer<DefaultBranchHead | null>> {
+    return { "acme/web": { ok: true, value: { state, containsCommit } } };
+  }
+
+  test("reads the head of the default branch with the commit", async () => {
+    const { watch, headReads } = setUp({ merges: [cancelled], answers });
+
+    await watch();
+
+    expect(headReads).toEqual([["acme/web", cancelled.mergeCommitSha]]);
+  });
+
+  test("does not read the head when no commit was cancelled", async () => {
+    const { watch, headReads } = setUp({
+      merges: [cancelled],
+      answers: { "acme/web": states([cancelled.mergeCommitSha, "failure"]) },
+    });
+
+    await watch();
+
+    expect(headReads).toEqual([]);
+  });
+
+  test("passes the commit when the head contains it and passed", async () => {
+    const { watch, recorded } = setUp({
+      merges: [cancelled],
+      answers,
+      heads: head("success"),
+    });
+
+    await watch();
+
+    expect(recorded).toEqual([["a", "passed", NOW]]);
+  });
+
+  test("fails the commit when the head contains it and failed", async () => {
+    const { watch, recorded } = setUp({
+      merges: [cancelled],
+      answers,
+      heads: head("failure"),
+    });
+
+    await watch();
+
+    expect(recorded).toEqual([["a", "failed", NOW]]);
+  });
+
+  test.each<[string, MergeCheckState]>([
+    ["pending", "pending"],
+    ["without checks", "none"],
+    ["cancelled too", "cancelled"],
+  ])("decides nothing when the head is %s", async (_case, state) => {
+    const { watch, recorded } = setUp({
+      merges: [cancelled],
+      answers,
+      heads: head(state),
+    });
+
+    await watch();
+
+    expect(recorded).toEqual([]);
+  });
+
+  test("decides nothing when the head does not contain the commit", async () => {
+    const { watch, recorded } = setUp({
+      merges: [cancelled],
+      answers,
+      heads: head("success", false),
+    });
+
+    await watch();
+
+    expect(recorded).toEqual([]);
+  });
+
+  test("decides nothing when the head could not be read, and logs it", async () => {
+    const { watch, recorded, logs } = setUp({ merges: [cancelled], answers });
+
+    await watch();
+
+    expect([recorded, logs]).toEqual([
+      [],
+      ["Could not read the head of the default branch of acme/web"],
+    ]);
+  });
+
+  test("keeps the answers of the other commits when the head query fails", async () => {
+    const other = merge("b");
+    const { watch, recorded } = setUp({
+      merges: [cancelled, other],
+      answers: {
+        "acme/web": states(
+          [cancelled.mergeCommitSha, "cancelled"],
+          [other.mergeCommitSha, "success"],
+        ),
+      },
+      heads: { "acme/web": { ok: false, failure: "gh_timeout" } },
+    });
+
+    await watch();
+
+    expect(recorded).toEqual([["b", "passed", NOW]]);
+  });
+
+  test("logs the failure of the head query with its kind", async () => {
+    const { watch, logs } = setUp({
+      merges: [cancelled],
+      answers,
+      heads: { "acme/web": { ok: false, failure: "gh_timeout" } },
+    });
+
+    await watch();
+
+    expect(logs).toEqual([
+      "Could not read the head of the default branch of acme/web (gh_timeout)",
+    ]);
+  });
+
+  test("goes on to the next repository after a failure that is not for all", async () => {
+    const other = merge("b", { repository: "acme/api" });
+    const { watch, reads } = setUp({
+      merges: [cancelled, other],
+      answers: {
+        "acme/web": states([cancelled.mergeCommitSha, "cancelled"]),
+        "acme/api": states([other.mergeCommitSha, "success"]),
+      },
+      heads: { "acme/web": { ok: false, failure: "gh_timeout" } },
+    });
+
+    await watch();
+
+    expect(reads.map(([repository]) => repository)).toEqual([
+      "acme/web",
+      "acme/api",
+    ]);
+  });
+
+  test("stops the round after a failure that is for all repositories", async () => {
+    const other = merge("b", { repository: "acme/api" });
+    const { watch, reads } = setUp({
+      merges: [cancelled, other],
+      answers: {
+        "acme/web": states([cancelled.mergeCommitSha, "cancelled"]),
+        "acme/api": states([other.mergeCommitSha, "success"]),
+      },
+      heads: { "acme/web": { ok: false, failure: "gh_rate_limited" } },
+    });
+
+    await watch();
+
+    expect(reads.map(([repository]) => repository)).toEqual(["acme/web"]);
+  });
+
+  test("does not read the head again for the next cancelled commit after a failure", async () => {
+    const second = merge("b");
+    const { watch, headReads } = setUp({
+      merges: [cancelled, second],
+      answers: {
+        "acme/web": states(
+          [cancelled.mergeCommitSha, "cancelled"],
+          [second.mergeCommitSha, "cancelled"],
+        ),
+      },
+      heads: { "acme/web": { ok: false, failure: "gh_timeout" } },
+    });
+
+    await watch();
+
+    expect(headReads).toHaveLength(1);
+  });
+
+  test("does not write a result after the server is stopped", async () => {
+    const { watch, recorded } = setUp({
+      merges: [cancelled],
+      answers,
+      heads: head("success"),
+      stopped: "after_head_read",
+    });
+
+    await watch();
+
+    expect(recorded).toEqual([]);
   });
 });
