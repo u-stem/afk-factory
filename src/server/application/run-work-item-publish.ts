@@ -941,6 +941,7 @@ async function readDefaultBranch(context: RunContext): Promise<string> {
  * 足す欄は、プロダクトの拡張リポジトリの `pr-template.md`、設定のファイルの `prTemplate` の順に並べる。広い段から狭い段への順である。
  * リポジトリの標準の置き場のテンプレートは、人が手で作る PR のものなので、読まない。
  * `prTemplate` のファイルがなければ、足さない。そのことは、記録に書く(`missingTemplatePath`)。
+ * 空白だけのファイルも、足さない。
  *
  * @param context 準備を終えた実行。
  * @returns PR の本文の型。
@@ -958,9 +959,9 @@ export async function findTemplate(context: RunContext): Promise<PrTemplate> {
   const configured = await readConfiguredTemplate(context);
   return {
     base: context.deps.factoryPrTemplate,
-    additions: [productTemplate, configured?.text].filter(
-      (text) => text !== undefined,
-    ),
+    additions: [productTemplate, configured?.text]
+      .filter((text) => text !== undefined)
+      .filter((text) => text.trim() !== ""),
   };
 }
 
@@ -1232,7 +1233,7 @@ export function factoryRecord(
     readonly fix?: PrePrFixRecord | undefined;
     /** 設定の `prTemplate` が指すのに、ないファイルのパス(`missingTemplatePath`)。 */
     readonly missingTemplate?: string | undefined;
-  } = {},
+  },
 ): string {
   const { notice, claims, fix, missingTemplate } = extras;
   // 衝突の解消の実行は、テストの印を決めない(`publishRevision`)。前の実行の印は、記録から消えるので、そのことを書く。
@@ -1271,7 +1272,7 @@ export function factoryRecord(
     ...(missingTemplate === undefined
       ? []
       : [
-          `設定の \`prTemplate\` のファイルがないので、本文に欄を足していません: ${safeSpan(missingTemplate, HIDDEN_NAME)}`,
+          `設定の \`prTemplate\` のファイルが見つからないので、その欄を本文に足せません: ${safeSpan(missingTemplate, HIDDEN_NAME)}`,
         ]),
     "#### 人の確認が要る変更",
     bullets([

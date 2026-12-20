@@ -95,7 +95,7 @@ function closingTags(text: string): number {
 describe("factoryRecord", () => {
   test("says that the template of the config is missing", () => {
     expect(recordOf({ missingTemplate: "docs/pr.md" })).toContain(
-      "設定の `prTemplate` のファイルがないので、本文に欄を足していません: `docs/pr.md`",
+      "設定の `prTemplate` のファイルが見つからないので、その欄を本文に足せません: `docs/pr.md`",
     );
   });
 
@@ -107,6 +107,13 @@ describe("factoryRecord", () => {
     "does not write a missing template path that holds %s",
     (_case, path) => {
       expect(recordOf({ missingTemplate: path })).not.toContain(path);
+    },
+  );
+
+  test.each(HOSTILE_PATHS)(
+    "keeps one closing tag when a missing template path holds %s",
+    (_case, path) => {
+      expect(closingTags(recordOf({ missingTemplate: path }))).toBe(1);
     },
   );
 

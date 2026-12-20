@@ -449,7 +449,7 @@ type Options = {
   issue?: IssueLocation;
   worktreeExists?: boolean;
   /** この手順の途中で、利用者が止めたことにする。 */
-  stopDuring?: "agent";
+  stopDuring?: "agent" | "readTemplate";
   /** エージェントの起動で投げる例外。 */
   agentError?: Error;
   /**
@@ -627,7 +627,10 @@ function setUp(options: Options = {}) {
           : (options.baseIsAncestor ?? true),
     readFile: async (_fullName, sha, path) => {
       // PR の本文に足す欄は、いつもないものとする。設定を読んだ回数には数えない。
-      if (path !== ".afk-factory/config.json") return undefined;
+      if (path !== ".afk-factory/config.json") {
+        if (options.stopDuring === "readTemplate") control.stop(run.id);
+        return undefined;
+      }
       configReads.push(sha);
       return "config";
     },
@@ -2229,8 +2232,33 @@ describe("a revision run", () => {
       await world.start();
 
       expect(world.rewritten[0]?.body).toContain(
-        "設定の `prTemplate` のファイルがないので、本文に欄を足していません: `docs/pr.md`",
+        "設定の `prTemplate` のファイルが見つからないので、その欄を本文に足せません: `docs/pr.md`",
       );
+    });
+
+    test("says it too when the body is not updated", async () => {
+      const world = setUp({
+        newBody: null,
+        config: { ...CONFIG, prTemplate: "docs/pr.md" },
+      });
+
+      await world.start();
+
+      expect(world.rewritten[0]?.body).toContain(
+        "設定の `prTemplate` のファイルが見つからないので、その欄を本文に足せません: `docs/pr.md`",
+      );
+    });
+
+    test("does not push after a stop while looking for the template of the config", async () => {
+      const world = setUp({
+        prCopies: [],
+        config: { ...CONFIG, prTemplate: "docs/pr.md" },
+        stopDuring: "readTemplate",
+      });
+
+      await world.start();
+
+      expect(world.pushes).toEqual([]);
     });
 
     test("still succeeds when the body is not updated", async () => {

@@ -525,7 +525,9 @@ type Options = {
     /** PR の文を書かせる起動(2回目の起動)の途中。 */
     | "textLaunch"
     | "listSymlinks"
-    | "checkPushTarget";
+    | "checkPushTarget"
+    /** 設定の `prTemplate` のファイル(`docs/pr.md`)の読み取り。 */
+    | "readTemplate";
 };
 
 // 偽の ports で流れを組み立て、呼び出しと書き込みを記録する。
@@ -762,6 +764,7 @@ function setUp(options: Options = {}) {
         readPaths.push(path);
         readRefs.push(`${sha}:${path}`);
         stopAt("readFile");
+        if (path === "docs/pr.md") stopAt("readTemplate");
         if (fullName === EXTENSION) {
           return path === "pr-template.md"
             ? options.productTemplate
@@ -3258,8 +3261,60 @@ describe("createRunWorkItem", () => {
       await world.start();
 
       expect(world.created[0]?.body).toContain(
-        "設定の `prTemplate` のファイルがないので、本文に欄を足していません: `docs/pr.md`",
+        "設定の `prTemplate` のファイルが見つからないので、その欄を本文に足せません: `docs/pr.md`",
       );
+    });
+
+    test("treats a template in another letter case as missing", async () => {
+      const world = setUp({
+        config: CONFIGURED,
+        files: {
+          ".afk-factory/config.json": "config",
+          "docs/PR.md": "config template",
+        },
+      });
+
+      await world.start();
+
+      expect(world.requests[1]?.prompt).toEndWith(BASE_FENCE);
+    });
+
+    test("adds no sections when the template named in the config is blank", async () => {
+      const world = setUp({
+        config: CONFIGURED,
+        files: { ".afk-factory/config.json": "config", "docs/pr.md": " \n" },
+      });
+
+      await world.start();
+
+      expect(world.requests[1]?.prompt).toEndWith(BASE_FENCE);
+    });
+
+    test("writes the missing template in the record of a pull request found open on resume", async () => {
+      const world = setUp({
+        run: PUBLISHING,
+        openPullRequest: OPEN_PR,
+        config: CONFIGURED,
+      });
+
+      await world.start();
+
+      expect(world.rewritten[0]?.body).toContain(
+        "設定の `prTemplate` のファイルが見つからないので、その欄を本文に足せません: `docs/pr.md`",
+      );
+    });
+
+    test("does not push after a stop while looking for the template named in the config", async () => {
+      const world = setUp({
+        run: PUBLISHING,
+        openPullRequest: OPEN_PR,
+        config: CONFIGURED,
+        stopDuring: "readTemplate",
+      });
+
+      await world.start();
+
+      expect(world.pushes).toEqual([]);
     });
 
     test("does not write it in the record when the template is there", async () => {
@@ -4857,6 +4912,17 @@ describe("createRunWorkItem", () => {
       await world.start();
 
       expect(world.gateTargets).toEqual([]);
+    });
+
+    test("reads the template named in the config when nothing stops the check", async () => {
+      const world = setUp({
+        run: RESUMED,
+        config: { ...CONFIG, prTemplate: "docs/pr.md" },
+      });
+
+      await world.start();
+
+      expect(world.readPaths).toContain("docs/pr.md");
     });
 
     test("reads no pull request template after a stop during the check", async () => {
@@ -8196,6 +8262,19 @@ describe("createRunWorkItem", () => {
       url: "https://github.com/acme/blog/pull/7",
       reused: true,
     } as const;
+
+    test("writes the missing template in the record of the pull request it found", async () => {
+      const world = setUp({
+        create: REUSED,
+        config: { ...CONFIG, prTemplate: "docs/pr.md" },
+      });
+
+      await world.start();
+
+      expect(world.rewritten[0]?.body).toContain(
+        "設定の `prTemplate` のファイルが見つからないので、その欄を本文に足せません: `docs/pr.md`",
+      );
+    });
 
     test("rewrites the record of the pull request it found", async () => {
       const record = await composedRecord();
