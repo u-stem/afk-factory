@@ -3,6 +3,8 @@ import { describe, expect, test } from "bun:test";
 import { formatMinutes, formatUsd, runTimeText } from "@/shared/duration";
 
 const MINUTE = 60_000;
+const HOUR = 60 * MINUTE;
+const DAY = 24 * HOUR;
 
 describe("formatMinutes", () => {
   test.each([
@@ -15,7 +17,14 @@ describe("formatMinutes", () => {
     ["exactly an hour", 60 * MINUTE, "1時間"],
     ["hours and minutes", 65 * MINUTE, "1時間5分"],
     ["several hours", 150 * MINUTE, "2時間30分"],
-  ])("writes the duration in whole minutes (%s)", (_case, ms, expected) => {
+    ["just under a day", DAY - 1, "23時間59分"],
+    ["exactly a day", DAY, "1日"],
+    ["a day with only minutes left over", DAY + 59 * MINUTE, "1日"],
+    ["a day and an hour", DAY + HOUR, "1日1時間"],
+    ["days and hours without the minutes", 52 * HOUR + 41 * MINUTE, "2日4時間"],
+    ["just under two days", 2 * DAY - 1, "1日23時間"],
+    ["exactly two days", 2 * DAY, "2日"],
+  ])("writes the duration (%s)", (_case, ms, expected) => {
     expect(formatMinutes(ms)).toBe(expected);
   });
 });
