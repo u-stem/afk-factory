@@ -15,6 +15,8 @@ import { SKIP_ENV } from "@tools/run-queue/policy";
 
 import { waitForPid } from "@/server/infrastructure/process/pid-file";
 
+import { LOWER_LIMIT_ENV } from "./file-times";
+
 // run.ts を、一時フォルダに作った小さな試しのプロジェクトに向けて、本物の `bun` で流す。
 // 試しのプロジェクトは、このリポジトリの preload を、自分の `src/` に使う。
 
@@ -29,6 +31,7 @@ const INHERITED_BLOCKLIST = new Set([
   "COVERAGE_FRAGMENT_DIR",
   "BUN_TEST_WORKER_ID",
   "JEST_WORKER_ID",
+  LOWER_LIMIT_ENV,
 ]);
 
 const GREET = `export function greet(loud: boolean) {
@@ -225,6 +228,64 @@ describe("run.ts", () => {
     },
     TIMEOUT_MS,
   );
+
+  describe("with a file over the time limit", () => {
+    const SLOW_PATH = "src/slow.small.test.ts";
+
+    // 1ミリ秒を上限にして、必ず超えるテストを流す。
+    function runSlow(env: Record<string, string>) {
+      addFiles({
+        [SLOW_PATH]: `import { test } from "bun:test";
+test("waits", () => Bun.sleep(50));
+`,
+      });
+      return run({ COVERAGE: "off", ...env });
+    }
+
+    test(
+      "names the file and passes outside CI",
+      async () => {
+        const { exitCode, stderr } = await runSlow({
+          CI: "",
+          [LOWER_LIMIT_ENV]: "1",
+        });
+
+        expect([exitCode, stderr]).toEqual([
+          0,
+          expect.stringMatching(
+            /over the target of .*\n {2}\d+\.\ds {2}src\/slow/,
+          ),
+        ]);
+      },
+      TIMEOUT_MS,
+    );
+
+    test(
+      "fails on CI",
+      async () => {
+        const { exitCode, stderr } = await runSlow({
+          CI: "true",
+          [LOWER_LIMIT_ENV]: "1",
+        });
+
+        expect([exitCode, stderr]).toEqual([
+          1,
+          expect.stringContaining("over the CI limit"),
+        ]);
+      },
+      TIMEOUT_MS,
+    );
+
+    test(
+      "says nothing for a file within the target",
+      async () => {
+        expect((await runSlow({ CI: "true" })).stderr).not.toContain(
+          "Test files over",
+        );
+      },
+      TIMEOUT_MS,
+    );
+  });
 
   describe("when it is stopped by a signal", () => {
     async function stopWhileWaiting() {

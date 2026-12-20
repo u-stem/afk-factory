@@ -11,6 +11,7 @@ describe("decideExitCode", () => {
         testExitCode: 0,
         coverageOff: false,
         coverageErrors: [],
+        slowFileErrors: [],
       }),
     ).toEqual({ exitCode: 0, messages: [] });
   });
@@ -21,6 +22,7 @@ describe("decideExitCode", () => {
         testExitCode: 0,
         coverageOff: false,
         coverageErrors: [MISSING],
+        slowFileErrors: [],
       }),
     ).toEqual({ exitCode: 1, messages: [MISSING] });
   });
@@ -31,6 +33,7 @@ describe("decideExitCode", () => {
         testExitCode: 3,
         coverageOff: false,
         coverageErrors: [],
+        slowFileErrors: [],
       }).exitCode,
     ).toBe(3);
   });
@@ -41,6 +44,7 @@ describe("decideExitCode", () => {
         testExitCode: 3,
         coverageOff: false,
         coverageErrors: [MISSING],
+        slowFileErrors: [],
       }),
     ).toEqual({ exitCode: 3, messages: [MISSING] });
   });
@@ -51,6 +55,7 @@ describe("decideExitCode", () => {
         testExitCode: null,
         coverageOff: false,
         coverageErrors: [],
+        slowFileErrors: [],
       }),
     ).toEqual({
       exitCode: 1,
@@ -64,6 +69,7 @@ describe("decideExitCode", () => {
         testExitCode: 0,
         coverageOff: true,
         coverageErrors: [MISSING],
+        slowFileErrors: [],
       }),
     ).toEqual({ exitCode: 0, messages: [] });
   });
@@ -74,6 +80,7 @@ describe("decideExitCode", () => {
         testExitCode: 2,
         coverageOff: true,
         coverageErrors: [],
+        slowFileErrors: [],
       }).exitCode,
     ).toBe(2);
   });
@@ -84,7 +91,25 @@ describe("decideExitCode", () => {
         testExitCode: null,
         coverageOff: true,
         coverageErrors: [],
+        slowFileErrors: [],
       }).exitCode,
     ).toBe(1);
   });
+
+  test.each([
+    ["on", false],
+    ["off", true],
+  ])(
+    "fails with 1 when only a slow file fails (coverage %s)",
+    (_case, coverageOff) => {
+      expect(
+        decideExitCode({
+          testExitCode: 0,
+          coverageOff,
+          coverageErrors: [],
+          slowFileErrors: ["too slow"],
+        }),
+      ).toEqual({ exitCode: 1, messages: ["too slow"] });
+    },
+  );
 });
