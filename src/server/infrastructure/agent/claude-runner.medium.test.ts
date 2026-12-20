@@ -1225,6 +1225,7 @@ describe("createClaudeRunner", () => {
       GIT_CONFIG_VALUE_1: "/dev/null",
       MISE_TRUSTED_CONFIG_PATHS: "/data/runs",
       CLAUDE_CODE_SHELL: "/bin/bash",
+      SHELL: "/bin/bash",
       CLAUDE_ENV_FILE: "/run/ext/shell-env.sh",
     });
   });
@@ -1299,6 +1300,7 @@ describe("the telemetry of createClaudeRunner", () => {
         "GIT_CONFIG_VALUE_1",
         "MISE_TRUSTED_CONFIG_PATHS",
         "CLAUDE_CODE_SHELL",
+        "SHELL",
         "CLAUDE_ENV_FILE",
         "CLAUDE_CODE_ENABLE_TELEMETRY",
         "OTEL_LOGS_EXPORTER",
