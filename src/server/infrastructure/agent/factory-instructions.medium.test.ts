@@ -132,6 +132,12 @@ describe("the instructions of the factory stage", () => {
     );
   });
 
+  test("tell the agent to quote a glob in an argument, because zsh does not run a command whose glob matches nothing", () => {
+    expect(instructions).toContain(
+      "- Bash のコマンドの引数に `*` や `?` を書くときは、`--include='*.ts'` のように引用符で囲んでください。シェルが zsh のときは、囲まない `*` に合うファイルがないと、コマンドが動かずに終わります。ファイルの一覧に広げたいときだけ、囲まずに書いてください。",
+    );
+  });
+
   test("do not tell the agent about the checks that the factory runs, because only some runs are followed by them", () => {
     expect(instructions).not.toContain("検証のコマンドを、すべて流します");
   });
