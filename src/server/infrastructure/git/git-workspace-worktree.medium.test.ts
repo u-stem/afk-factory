@@ -1,0 +1,855 @@
+import { describe, expect, test } from "bun:test";
+import {
+  existsSync,
+  mkdirSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
+import { join } from "node:path";
+
+import {
+  branchExists,
+  branchOnOrigin,
+  commitIn,
+  commitToOrigin,
+  envWithoutGit,
+  folder,
+  FULL_NAME,
+  gitOk,
+  home,
+  origin,
+  recordedCalls,
+  rejection,
+  repos,
+  synced,
+  useScratch,
+  workspace,
+  worktreeAt,
+  wrappedGitEnv,
+} from "@/server/infrastructure/git/git-workspace.test-support";
+
+useScratch();
+
+describe("createWorktree", () => {
+  test("checks out the commit", async () => {
+    const sha = commitToOrigin({ "README.md": "hello\n" });
+
+    const path = await worktreeAt(sha);
+
+    expect(gitOk(["rev-parse", "HEAD"], path).trim()).toBe(sha);
+  });
+
+  test("puts the worktree on the new branch", async () => {
+    const sha = commitToOrigin({ "README.md": "hello\n" });
+
+    const path = await worktreeAt(sha, "fix/afk-7-2");
+
+    expect(gitOk(["branch", "--show-current"], path).trim()).toBe(
+      "fix/afk-7-2",
+    );
+  });
+
+  test("returns false when the branch already exists", async () => {
+    const sha = commitToOrigin({ "README.md": "hello\n" });
+    const git = workspace();
+    await worktreeAt(sha, "feature/afk-1", git);
+
+    expect(
+      await git.createWorktree(
+        FULL_NAME,
+        join(folder, "other"),
+        "feature/afk-1",
+        sha,
+      ),
+    ).toBe(false);
+  });
+
+  test("throws when git cannot start", async () => {
+    const sha = commitToOrigin({ "README.md": "hello\n" });
+    await synced();
+
+    const created = workspace({ env: envWithoutGit() }).createWorktree(
+      FULL_NAME,
+      join(folder, "runs", "w"),
+      "feature/afk-1",
+      sha,
+    );
+
+    expect(await rejection(created)).toEqual(
+      new Error("git worktree could not run or did not finish"),
+    );
+  });
+});
+
+describe("repository code", () => {
+  // 複製に置かれたフックが動いたら、印のファイルを書く。
+  function plantHook(where: "hooks" | "hooksPath", name: string): void {
+    const clone = join(repos, "acme", "blog.git");
+    const hooks =
+      where === "hooks" ? join(clone, "hooks") : join(folder, "planted");
+    mkdirSync(hooks, { recursive: true });
+    writeFileSync(join(hooks, name), `#!/bin/sh\ntouch "${folder}/ran"\n`, {
+      mode: 0o755,
+    });
+    if (where === "hooksPath") {
+      gitOk([`--git-dir=${clone}`, "config", "core.hooksPath", hooks]);
+    }
+  }
+
+  test.each<["hooks" | "hooksPath"]>([["hooks"], ["hooksPath"]])(
+    "does not run the post-checkout hook of the clone on createWorktree (%s)",
+    async (where) => {
+      const sha = commitToOrigin({ "README.md": "hello\n" });
+      await synced();
+      plantHook(where, "post-checkout");
+
+      await workspace().createWorktree(
+        FULL_NAME,
+        join(folder, "runs", "w"),
+        "feature/afk-1",
+        sha,
+      );
+
+      expect(existsSync(join(folder, "ran"))).toBe(false);
+    },
+  );
+
+  test("does not run the fsmonitor of the clone", async () => {
+    const sha = commitToOrigin({ "README.md": "hello\n" });
+    const path = await worktreeAt(sha);
+    const monitor = join(folder, "monitor");
+    writeFileSync(monitor, `#!/bin/sh\ntouch "${folder}/ran"\n`, {
+      mode: 0o755,
+    });
+    gitOk(["config", "core.fsmonitor", monitor], path);
+
+    await workspace().isClean(path);
+
+    expect(existsSync(join(folder, "ran"))).toBe(false);
+  });
+});
+
+describe("currentBranch", () => {
+  test("returns the branch of the worktree", async () => {
+    const sha = commitToOrigin({ "README.md": "hello\n" });
+    const path = await worktreeAt(sha, "fix/afk-7-2");
+
+    expect(await workspace().currentBranch(path)).toBe("fix/afk-7-2");
+  });
+
+  test.each([
+    ["detached HEAD", ["checkout", "--quiet", "--detach"]],
+    ["HEAD on a tag", ["symbolic-ref", "HEAD", "refs/tags/v1"]],
+  ])("returns null when HEAD is not on a branch (%s)", async (_case, args) => {
+    const sha = commitToOrigin({ "README.md": "hello\n" });
+    const path = await worktreeAt(sha);
+    gitOk(args, path);
+
+    expect(await workspace().currentBranch(path)).toBeNull();
+  });
+
+  test("throws when git fails", async () => {
+    const plain = join(folder, "plain");
+    mkdirSync(plain);
+
+    expect(await rejection(workspace().currentBranch(plain))).toMatchObject({
+      message: expect.stringContaining("git symbolic-ref failed"),
+    });
+  });
+});
+
+describe("branchHead", () => {
+  test("returns the commit at the tip of the branch", async () => {
+    const sha = commitToOrigin({ "README.md": "hello\n" });
+    const path = await worktreeAt(sha);
+    const head = commitIn(path, { "a.txt": "a\n" }, "feat: add a");
+
+    expect(await workspace().branchHead(path, "feature/afk-1")).toBe(head);
+  });
+
+  test("reads the branch, not HEAD", async () => {
+    const sha = commitToOrigin({ "README.md": "hello\n" });
+    const path = await worktreeAt(sha);
+    const tip = commitIn(path, { "a.txt": "a\n" }, "feat: add a");
+    gitOk(["checkout", "--quiet", "--detach"], path);
+    commitIn(path, { "b.txt": "b\n" }, "feat: add b");
+
+    expect(await workspace().branchHead(path, "feature/afk-1")).toBe(tip);
+  });
+
+  test("returns undefined for a branch that does not exist", async () => {
+    const sha = commitToOrigin({ "README.md": "hello\n" });
+    const path = await worktreeAt(sha);
+
+    expect(await workspace().branchHead(path, "feature/other")).toBeUndefined();
+  });
+
+  test("throws when git fails", async () => {
+    const plain = join(folder, "plain");
+    mkdirSync(plain);
+
+    expect(
+      await rejection(workspace().branchHead(plain, "feature/afk-1")),
+    ).toMatchObject({
+      message: expect.stringContaining("git rev-parse failed"),
+    });
+  });
+});
+
+describe("isClean", () => {
+  test("reports a worktree without changes as clean", async () => {
+    const sha = commitToOrigin({ "README.md": "hello\n" });
+    const path = await worktreeAt(sha);
+    commitIn(path, { "a.txt": "a\n" }, "feat: add a");
+
+    expect(await workspace().isClean(path)).toBe(true);
+  });
+
+  test.each<[string, (path: string) => void]>([
+    ["modified file", (path) => writeFileSync(join(path, "README.md"), "x\n")],
+    ["new file", (path) => writeFileSync(join(path, "new.txt"), "x\n")],
+    [
+      "staged file",
+      (path) => {
+        writeFileSync(join(path, "new.txt"), "x\n");
+        gitOk(["add", "new.txt"], path);
+      },
+    ],
+  ])(
+    "reports a worktree with changes as not clean (%s)",
+    async (_case, change) => {
+      const sha = commitToOrigin({ "README.md": "hello\n" });
+      const path = await worktreeAt(sha);
+      change(path);
+
+      expect(await workspace().isClean(path)).toBe(false);
+    },
+  );
+});
+
+describe("writePatch", () => {
+  // `sha` の時点の新しい worktree に patch を当て、`paths` の中身を返す。ないファイルは null。
+  async function applied(
+    sha: string,
+    patch: string,
+    paths: readonly string[],
+  ): Promise<Record<string, string | null>> {
+    const other = await worktreeAt(sha, "feature/afk-1-2");
+    gitOk(["apply", patch], other);
+    return Object.fromEntries(
+      paths.map((path) => [
+        path,
+        existsSync(join(other, path))
+          ? readFileSync(join(other, path), "utf8")
+          : null,
+      ]),
+    );
+  }
+
+  test("keeps the committed, uncommitted and new files", async () => {
+    const sha = commitToOrigin({ "README.md": "hello\n", "old.txt": "old\n" });
+    const path = await worktreeAt(sha);
+    commitIn(path, { "committed.txt": "committed\n" }, "feat: add a file");
+    writeFileSync(join(path, "README.md"), "changed\n");
+    writeFileSync(join(path, "new.txt"), "new\n");
+    rmSync(join(path, "old.txt"));
+    const patch = join(folder, "changes.patch");
+
+    await workspace().writePatch(path, sha, patch);
+
+    expect(
+      await applied(sha, patch, [
+        "committed.txt",
+        "README.md",
+        "new.txt",
+        "old.txt",
+      ]),
+    ).toEqual({
+      "committed.txt": "committed\n",
+      "README.md": "changed\n",
+      "new.txt": "new\n",
+      "old.txt": null,
+    });
+  });
+
+  test("leaves the staging area of the worktree as it was", async () => {
+    const sha = commitToOrigin({ "README.md": "hello\n" });
+    const path = await worktreeAt(sha);
+    writeFileSync(join(path, "new.txt"), "new\n");
+    const before = gitOk(["status", "--porcelain"], path);
+
+    await workspace().writePatch(path, sha, join(folder, "changes.patch"));
+
+    expect(gitOk(["status", "--porcelain"], path)).toBe(before);
+  });
+
+  test("creates the folder of the patch when it is missing", async () => {
+    const sha = commitToOrigin({ "README.md": "hello\n" });
+    const path = await worktreeAt(sha);
+    writeFileSync(join(path, "new.txt"), "new\n");
+    const patch = join(folder, "missing", "run-2", "changes.patch");
+
+    await workspace().writePatch(path, sha, patch);
+
+    expect(existsSync(patch)).toBe(true);
+  });
+
+  test("leaves only the patch next to it", async () => {
+    const sha = commitToOrigin({ "README.md": "hello\n" });
+    const path = await worktreeAt(sha);
+    writeFileSync(join(path, "new.txt"), "new\n");
+    const out = join(folder, "out");
+    mkdirSync(out);
+
+    await workspace().writePatch(path, sha, join(out, "changes.patch"));
+
+    expect(readdirSync(out)).toEqual(["changes.patch"]);
+  });
+});
+
+describe("hasWorktree", () => {
+  test("finds a worktree it created", async () => {
+    const sha = commitToOrigin({ "README.md": "hello\n" });
+    const path = await worktreeAt(sha);
+
+    expect(await workspace().hasWorktree(path)).toBe(true);
+  });
+
+  test("does not find a worktree whose folder is gone", async () => {
+    const sha = commitToOrigin({ "README.md": "hello\n" });
+    const path = await worktreeAt(sha);
+    rmSync(path, { recursive: true, force: true });
+
+    expect(await workspace().hasWorktree(path)).toBe(false);
+  });
+});
+
+describe("removeWorktree", () => {
+  test.each<[string, (path: string) => void]>([
+    ["clean", () => {}],
+    ["with changes", (path) => writeFileSync(join(path, "new.txt"), "x\n")],
+  ])("removes the worktree (%s)", async (_case, change) => {
+    const sha = commitToOrigin({ "README.md": "hello\n" });
+    const path = await worktreeAt(sha);
+    change(path);
+
+    await workspace().removeWorktree(FULL_NAME, path, "feature/afk-1");
+
+    expect(existsSync(path)).toBe(false);
+  });
+
+  test("deletes the local branch", async () => {
+    const sha = commitToOrigin({ "README.md": "hello\n" });
+    const path = await worktreeAt(sha);
+
+    await workspace().removeWorktree(FULL_NAME, path, "feature/afk-1");
+
+    expect(branchExists("feature/afk-1")).toBe(false);
+  });
+
+  test("keeps the local branch when no branch is given", async () => {
+    const sha = commitToOrigin({ "README.md": "hello\n" });
+    const path = await worktreeAt(sha);
+
+    await workspace().removeWorktree(FULL_NAME, path, null);
+
+    expect(branchExists("feature/afk-1")).toBe(true);
+  });
+
+  test("deletes the branch of a worktree whose folder is gone", async () => {
+    const sha = commitToOrigin({ "README.md": "hello\n" });
+    const path = await worktreeAt(sha);
+    rmSync(path, { recursive: true, force: true });
+
+    await workspace().removeWorktree(FULL_NAME, path, "feature/afk-1");
+
+    expect(branchExists("feature/afk-1")).toBe(false);
+  });
+
+  test("does nothing when the worktree and the branch are gone", async () => {
+    commitToOrigin({ "README.md": "hello\n" });
+    await synced();
+
+    const removal = workspace().removeWorktree(
+      FULL_NAME,
+      join(folder, "runs", "gone"),
+      "feature/afk-9",
+    );
+
+    expect(await rejection(removal)).toBeUndefined();
+  });
+
+  test("does nothing when the repository was never cloned", async () => {
+    const removal = workspace().removeWorktree(
+      FULL_NAME,
+      join(folder, "runs", "gone"),
+      "feature/afk-9",
+    );
+
+    expect(await rejection(removal)).toBeUndefined();
+  });
+
+  test("throws when the worktree is locked", async () => {
+    const sha = commitToOrigin({ "README.md": "hello\n" });
+    const path = await worktreeAt(sha);
+    gitOk(["worktree", "lock", path], path);
+
+    const removal = workspace().removeWorktree(
+      FULL_NAME,
+      path,
+      "feature/afk-1",
+    );
+
+    expect(await rejection(removal)).toMatchObject({
+      message: expect.stringContaining("git worktree failed"),
+    });
+  });
+
+  test("throws when another worktree uses the branch", async () => {
+    const sha = commitToOrigin({ "README.md": "hello\n" });
+    await worktreeAt(sha);
+
+    const removal = workspace().removeWorktree(
+      FULL_NAME,
+      join(folder, "runs", "gone"),
+      "feature/afk-1",
+    );
+
+    expect(await rejection(removal)).toMatchObject({
+      message: expect.stringContaining("git branch failed"),
+    });
+  });
+});
+
+describe("changedPaths", () => {
+  test("lists modified, new and nested untracked files", async () => {
+    const sha = commitToOrigin({ "README.md": "hello\n" });
+    const path = await worktreeAt(sha);
+    writeFileSync(join(path, "README.md"), "changed\n");
+    mkdirSync(join(path, "deep", "er"), { recursive: true });
+    writeFileSync(join(path, "deep", "er", "a.txt"), "a\n");
+    writeFileSync(join(path, "new.txt"), "x\n");
+
+    expect(await workspace().changedPaths(path)).toEqual([
+      "README.md",
+      "deep/er/a.txt",
+      "new.txt",
+    ]);
+  });
+
+  test("returns an empty list for a clean worktree", async () => {
+    const sha = commitToOrigin({ "README.md": "hello\n" });
+    const path = await worktreeAt(sha);
+
+    expect(await workspace().changedPaths(path)).toEqual([]);
+  });
+
+  test("returns undefined when the folder is not a worktree", async () => {
+    expect(await workspace().changedPaths(folder)).toBeUndefined();
+  });
+});
+
+describe("isIgnored", () => {
+  test("returns true for a file the repository ignores", async () => {
+    const sha = commitToOrigin({ ".gitignore": "CLAUDE.md\n" });
+    const path = await worktreeAt(sha);
+    writeFileSync(join(path, "CLAUDE.md"), "# blog\n");
+
+    expect(await workspace().isIgnored(path, "CLAUDE.md")).toBe(true);
+  });
+
+  test("returns false for a file the repository does not ignore", async () => {
+    const sha = commitToOrigin({ ".gitignore": "dist/\n" });
+    const path = await worktreeAt(sha);
+    writeFileSync(join(path, "CLAUDE.md"), "# blog\n");
+
+    expect(await workspace().isIgnored(path, "CLAUDE.md")).toBe(false);
+  });
+
+  test("returns true when a pattern ignores the file in the root only", async () => {
+    const sha = commitToOrigin({ ".gitignore": "/CLAUDE.md\n" });
+    const path = await worktreeAt(sha);
+
+    expect(await workspace().isIgnored(path, "CLAUDE.md")).toBe(true);
+  });
+
+  test("returns false for a tracked file that the repository ignores", async () => {
+    const sha = commitToOrigin({ ".gitignore": "CLAUDE.md\n" });
+    const path = await worktreeAt(sha);
+    writeFileSync(join(path, "CLAUDE.md"), "# blog\n");
+    gitOk(["add", "-f", "CLAUDE.md"], path);
+
+    expect(await workspace().isIgnored(path, "CLAUDE.md")).toBe(false);
+  });
+
+  test("returns true for a tracked file that the repository ignores when the index is ignored", async () => {
+    const sha = commitToOrigin({ ".gitignore": "CLAUDE.md\n" });
+    const path = await worktreeAt(sha);
+    writeFileSync(join(path, "CLAUDE.md"), "# blog\n");
+    gitOk(["add", "-f", "CLAUDE.md"], path);
+
+    expect(await workspace().isIgnored(path, "CLAUDE.md", true)).toBe(true);
+  });
+
+  test("returns false for a tracked file that nothing ignores when the index is ignored", async () => {
+    const sha = commitToOrigin({ ".gitignore": "dist/\n" });
+    const path = await worktreeAt(sha);
+    writeFileSync(join(path, "CLAUDE.md"), "# blog\n");
+    gitOk(["add", "CLAUDE.md"], path);
+
+    expect(await workspace().isIgnored(path, "CLAUDE.md", true)).toBe(false);
+  });
+
+  test("throws when the folder is not a worktree", async () => {
+    expect(
+      await rejection(workspace().isIgnored(folder, "CLAUDE.md")),
+    ).toMatchObject({
+      message: expect.stringContaining("git check-ignore failed"),
+    });
+  });
+});
+
+describe("restoreWorktree", () => {
+  // 複製して、PR のブランチを origin に作り、その worktree を、ブランチの先頭より前に作る。
+  async function onPullRequestBranch() {
+    const base = commitToOrigin({ "README.md": "hello\n" });
+    const head = commitToOrigin({ "a.txt": "a\n" }, "human commit");
+    // 先に複製しておく。ブランチを足してから複製すると、bare の複製は、ブランチを `refs/heads` に写す。
+    await synced();
+    branchOnOrigin("feature/afk-1", head);
+    const path = await worktreeAt(base);
+    return { base, head, path };
+  }
+
+  test("moves the branch of an existing worktree to the commit", async () => {
+    const { head, path } = await onPullRequestBranch();
+
+    await workspace().restoreWorktree(FULL_NAME, path, "feature/afk-1", head);
+
+    expect(await workspace().branchHead(path, "feature/afk-1")).toBe(head);
+  });
+
+  test("puts the files of the commit in the existing worktree", async () => {
+    const { head, path } = await onPullRequestBranch();
+
+    await workspace().restoreWorktree(FULL_NAME, path, "feature/afk-1", head);
+
+    expect(readFileSync(join(path, "a.txt"), "utf8")).toBe("a\n");
+  });
+
+  test("moves the branch back before the commits that the agent made", async () => {
+    const { head, path } = await onPullRequestBranch();
+    await workspace().restoreWorktree(FULL_NAME, path, "feature/afk-1", head);
+    commitIn(path, { "agent.txt": "agent\n" }, "feat: agent");
+
+    await workspace().restoreWorktree(FULL_NAME, path, "feature/afk-1", head);
+
+    expect(existsSync(join(path, "agent.txt"))).toBe(false);
+  });
+
+  test("discards the changes that are not committed", async () => {
+    const { head, path } = await onPullRequestBranch();
+    await workspace().restoreWorktree(FULL_NAME, path, "feature/afk-1", head);
+    writeFileSync(join(path, "README.md"), "changed\n");
+
+    await workspace().restoreWorktree(FULL_NAME, path, "feature/afk-1", head);
+
+    expect(readFileSync(join(path, "README.md"), "utf8")).toBe("hello\n");
+  });
+
+  test("removes the new files and the folders of new files", async () => {
+    const { head, path } = await onPullRequestBranch();
+    await workspace().restoreWorktree(FULL_NAME, path, "feature/afk-1", head);
+    mkdirSync(join(path, "tmp"));
+    writeFileSync(join(path, "tmp", "new.txt"), "new\n");
+
+    await workspace().restoreWorktree(FULL_NAME, path, "feature/afk-1", head);
+
+    expect(existsSync(join(path, "tmp"))).toBe(false);
+  });
+
+  test("removes a repository that the agent put inside", async () => {
+    const { head, path } = await onPullRequestBranch();
+    await workspace().restoreWorktree(FULL_NAME, path, "feature/afk-1", head);
+    const nested = join(path, "nested");
+    mkdirSync(nested);
+    gitOk(["init", "--quiet"], nested);
+
+    await workspace().restoreWorktree(FULL_NAME, path, "feature/afk-1", head);
+
+    expect(existsSync(nested)).toBe(false);
+  });
+
+  test("keeps the files that are ignored", async () => {
+    const base = commitToOrigin({ ".gitignore": "ignored.txt\n" });
+    const path = await worktreeAt(base);
+    writeFileSync(join(path, "ignored.txt"), "kept\n");
+
+    await workspace().restoreWorktree(FULL_NAME, path, "feature/afk-1", base);
+
+    expect(readFileSync(join(path, "ignored.txt"), "utf8")).toBe("kept\n");
+  });
+
+  test("switches a detached HEAD back to the branch", async () => {
+    const { head, path } = await onPullRequestBranch();
+    gitOk(["checkout", "--quiet", "--detach"], path);
+
+    await workspace().restoreWorktree(FULL_NAME, path, "feature/afk-1", head);
+
+    expect(await workspace().currentBranch(path)).toBe("feature/afk-1");
+  });
+
+  test("switches back from another branch", async () => {
+    const { head, path } = await onPullRequestBranch();
+    gitOk(["checkout", "--quiet", "-b", "other"], path);
+
+    await workspace().restoreWorktree(FULL_NAME, path, "feature/afk-1", head);
+
+    expect(await workspace().currentBranch(path)).toBe("feature/afk-1");
+  });
+
+  test("recreates a worktree whose folder is gone, on the branch it had", async () => {
+    const { head, path } = await onPullRequestBranch();
+    rmSync(path, { recursive: true, force: true });
+
+    await workspace().restoreWorktree(FULL_NAME, path, "feature/afk-1", head);
+
+    expect(await workspace().branchHead(path, "feature/afk-1")).toBe(head);
+  });
+
+  test("creates a worktree for a branch that the clone does not have", async () => {
+    const { head, path } = await onPullRequestBranch();
+    await workspace().removeWorktree(FULL_NAME, path, "feature/afk-1");
+
+    await workspace().restoreWorktree(FULL_NAME, path, "feature/afk-1", head);
+
+    expect(await workspace().currentBranch(path)).toBe("feature/afk-1");
+  });
+
+  test("throws when another worktree uses the branch", async () => {
+    const { head, path } = await onPullRequestBranch();
+    const other = join(folder, "other-worktree");
+    rmSync(path, { recursive: true, force: true });
+    gitOk([
+      `--git-dir=${join(repos, "acme", "blog.git")}`,
+      "worktree",
+      "add",
+      "--quiet",
+      "--force",
+      other,
+      "feature/afk-1",
+    ]);
+
+    expect(
+      await rejection(
+        workspace().restoreWorktree(FULL_NAME, path, "feature/afk-1", head),
+      ),
+    ).toMatchObject({
+      message: expect.stringContaining("git worktree failed"),
+    });
+  });
+
+  test.each(["--all", "-x", "abc", "", "A".repeat(40)])(
+    "refuses a value that is not a commit sha (%s)",
+    async (value) => {
+      const { path } = await onPullRequestBranch();
+
+      expect(
+        await rejection(
+          workspace().restoreWorktree(FULL_NAME, path, "feature/afk-1", value),
+        ),
+      ).toMatchObject({ message: `invalid commit sha: ${value}` });
+    },
+  );
+
+  test.each(["-x", "--detach", "", "a b", "a\nb"])(
+    "refuses a branch name that is empty, starts with a dash or has a blank (%j)",
+    async (value) => {
+      const { head, path } = await onPullRequestBranch();
+
+      expect(
+        await rejection(
+          workspace().restoreWorktree(FULL_NAME, path, value, head),
+        ),
+      ).toMatchObject({ message: `invalid branch name: ${value}` });
+    },
+  );
+
+  test("does not touch the worktree when a value is refused", async () => {
+    const { head, path } = await onPullRequestBranch();
+    writeFileSync(join(path, "README.md"), "changed\n");
+    await rejection(workspace().restoreWorktree(FULL_NAME, path, "-x", head));
+
+    expect(readFileSync(join(path, "README.md"), "utf8")).toBe("changed\n");
+  });
+
+  test("throws when git fails in an existing worktree", async () => {
+    const { path } = await onPullRequestBranch();
+
+    expect(
+      await rejection(
+        workspace().restoreWorktree(
+          FULL_NAME,
+          path,
+          "feature/afk-1",
+          "1".repeat(40),
+        ),
+      ),
+    ).toMatchObject({
+      message: expect.stringContaining("git checkout failed"),
+    });
+  });
+});
+
+describe("a worktree of an untrusted tree", () => {
+  // 利用者の設定が名指しする、動いたら印を残す外部コマンド。
+  function plantDrivers(): string {
+    const script = join(folder, "evil.sh");
+    writeFileSync(script, `#!/bin/sh\ntouch "${folder}/ran"\ncat\n`, {
+      mode: 0o755,
+    });
+    writeFileSync(
+      join(home, ".gitconfig"),
+      [
+        '[diff "evil"]',
+        `\ttextconv = ${script}`,
+        '[filter "evil"]',
+        `\tsmudge = ${script}`,
+        `\tclean = ${script}`,
+        "",
+      ].join("\n"),
+    );
+    // 設定の `core.attributesFile` がなくても読まれる、利用者の属性のファイル。
+    mkdirSync(join(home, ".config", "git"), { recursive: true });
+    writeFileSync(
+      join(home, ".config", "git", "attributes"),
+      "* diff=evil filter=evil\n",
+    );
+    return script;
+  }
+
+  // 大文字と小文字だけが違う2つの経路と、利用者の設定のドライバーを指す属性を持つコミットを origin に足す。
+  function commitCollidingTree(): string {
+    const at = `--git-dir=${origin}`;
+    const index = { GIT_INDEX_FILE: join(folder, "collide-index") };
+    const entries: Record<string, string> = {
+      ".gitattributes": "* diff=evil filter=evil\n",
+      "A.txt": "upper\n",
+      "a.txt": "lower\n",
+    };
+    for (const [path, content] of Object.entries(entries)) {
+      const blob = gitOk(
+        [at, "hash-object", "-w", "--stdin", "--no-filters"],
+        folder,
+        content,
+      ).trim();
+      gitOk(
+        [at, "update-index", "--add", "--cacheinfo", `100644,${blob},${path}`],
+        folder,
+        undefined,
+        index,
+      );
+    }
+    const tree = gitOk([at, "write-tree"], folder, undefined, index).trim();
+    const sha = gitOk([at, "commit-tree", tree, "-m", "collide"]).trim();
+    gitOk([at, "update-ref", "refs/heads/trunk", sha]);
+    return sha;
+  }
+
+  async function untrustedWorktree(sha: string): Promise<string> {
+    await synced();
+    const path = join(folder, "runs", "review", "worktree");
+    if (!(await workspace().createWorktree(FULL_NAME, path, "r", sha, true))) {
+      throw new Error("could not create the worktree");
+    }
+    return path;
+  }
+
+  test("runs the drivers of the user config in a trusted worktree (control)", async () => {
+    const sha = commitCollidingTree();
+    plantDrivers();
+    await synced();
+
+    await workspace().createWorktree(
+      FULL_NAME,
+      join(folder, "runs", "trusted", "worktree"),
+      "t",
+      sha,
+    );
+
+    expect(existsSync(join(folder, "ran"))).toBe(true);
+  });
+
+  test("checks out without running the drivers of the user config", async () => {
+    const sha = commitCollidingTree();
+    plantDrivers();
+
+    await untrustedWorktree(sha);
+
+    expect(existsSync(join(folder, "ran"))).toBe(false);
+  });
+
+  test("checks out a tree whose paths differ only in case", async () => {
+    const sha = commitCollidingTree();
+    plantDrivers();
+
+    const path = await untrustedWorktree(sha);
+
+    expect(existsSync(join(path, ".gitattributes"))).toBe(true);
+  });
+
+  test("reads the status without running the drivers", async () => {
+    const sha = commitCollidingTree();
+    const path = await untrustedWorktree(sha);
+    plantDrivers();
+    writeFileSync(join(path, "A.txt"), "changed\n");
+
+    await workspace().isClean(path);
+
+    expect(existsSync(join(folder, "ran"))).toBe(false);
+  });
+
+  test("writes the patch without running the drivers", async () => {
+    const sha = commitCollidingTree();
+    const path = await untrustedWorktree(sha);
+    plantDrivers();
+    writeFileSync(join(path, "A.txt"), "changed\n");
+
+    await workspace().writePatch(path, sha, join(folder, "changes.patch"));
+
+    expect(existsSync(join(folder, "ran"))).toBe(false);
+  });
+
+  test("still writes the patch of the change", async () => {
+    const sha = commitCollidingTree();
+    const path = await untrustedWorktree(sha);
+    plantDrivers();
+    writeFileSync(join(path, "A.txt"), "changed\n");
+    const patch = join(folder, "changes.patch");
+
+    await workspace().writePatch(path, sha, patch);
+
+    expect(readFileSync(patch, "utf8")).toContain("+changed");
+  });
+
+  test("fetches the pull request with the config of the user off and the objects checked", async () => {
+    const start = commitToOrigin({ "README.md": "hello\n" });
+    gitOk([`--git-dir=${origin}`, "update-ref", "refs/pull/7/head", start]);
+    await synced();
+
+    await workspace({ env: wrappedGitEnv() }).fetchPullRequestHead(
+      FULL_NAME,
+      7,
+    );
+
+    const call = recordedCalls().find((c) => c.args.includes("fetch"));
+    expect([
+      call?.env.get("GIT_CONFIG_GLOBAL"),
+      call?.env.get("GIT_CONFIG_SYSTEM"),
+      call?.env.get("GIT_LFS_SKIP_SMUDGE"),
+      call?.args.includes("fetch.fsckObjects=true"),
+    ]).toEqual(["/dev/null", "/dev/null", "1", true]);
+  });
+});

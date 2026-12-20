@@ -1,119 +1,31 @@
-import { afterEach, beforeEach, describe, expect, mock, test } from "bun:test";
-import {
-  mkdirSync,
-  mkdtempSync,
-  rmSync,
-  symlinkSync,
-  writeFileSync,
-} from "node:fs";
-import { tmpdir } from "node:os";
-import { dirname, join } from "node:path";
-import { pathToFileURL } from "node:url";
+import { afterEach, describe, expect, mock, test } from "bun:test";
 
 import type { GitWorkspace } from "@/server/application/ports/git-workspace";
+import {
+  commitToClone,
+  git,
+  useScratch,
+} from "@/server/infrastructure/agent/extension-clone.test-support";
 import { readProductStage } from "@/server/infrastructure/agent/product-stage";
-import { createGitWorkspace } from "@/server/infrastructure/git/git-workspace";
-
-// テストの上限。git はすぐ終わるが、負荷の高い CI でも間に合う長さにする。
-const TIMEOUT_MS = 10_000;
 
 const FULL_NAME = "acme/blog-kit";
 
 // このサーバーが待ち受けているポート。`mcp.json` が、このポートの自分自身を指していたら、渡さない。
 const FACTORY_PORTS = [23501, 23500];
 
-let folder: string;
-let home: string;
-let origin: string;
-let seed: string;
-let git: GitWorkspace;
+type Extra = Omit<NonNullable<Parameters<typeof commitToClone>[1]>, "fullName">;
 
-beforeEach(() => {
-  folder = mkdtempSync(join(tmpdir(), "product-stage-"));
-  home = join(folder, "home");
-  origin = join(folder, "origin.git");
-  seed = join(folder, "seed");
-  mkdirSync(home);
-  mkdirSync(seed);
-  gitOk(["init", "--quiet", "--bare", "--initial-branch=trunk", origin]);
-  git = createGitWorkspace({
-    reposDir: join(folder, "repos"),
-    env: { PATH: process.env.PATH ?? "", HOME: home },
-    timeoutMs: TIMEOUT_MS,
-    cloneUrl: () => pathToFileURL(origin).href,
-  });
-});
+useScratch();
 
 afterEach(() => {
   mock.restore();
-  rmSync(folder, { recursive: true, force: true });
 });
-
-// テストの側で動かす git の環境。利用者の git の設定を読まず、書かない。
-function testGitEnv(): Record<string, string> {
-  return {
-    PATH: process.env.PATH ?? "",
-    HOME: home,
-    GIT_CONFIG_NOSYSTEM: "1",
-    GIT_AUTHOR_NAME: "Test",
-    GIT_AUTHOR_EMAIL: "test@example.com",
-    GIT_COMMITTER_NAME: "Test",
-    GIT_COMMITTER_EMAIL: "test@example.com",
-  };
-}
-
-function gitOk(args: readonly string[]): string {
-  const result = Bun.spawnSync(["git", ...args], {
-    cwd: folder,
-    env: testGitEnv(),
-  });
-  if (result.exitCode !== 0) {
-    throw new Error(`git ${args.join(" ")}: ${result.stderr.toString()}`);
-  }
-  return result.stdout.toString();
-}
-
-// origin に、`files` を1つのコミットにして足し、複製を最新にしてから、その SHA を返す。
-// `links` はパスから指す先への対応で、シンボリックリンクとして、`gitlinks` はサブモジュールとして、同じコミットに入れる。
-async function commitToOrigin(
-  files: Readonly<Record<string, string>>,
-  extra: {
-    readonly links?: Readonly<Record<string, string>>;
-    readonly gitlinks?: Readonly<Record<string, string>>;
-  } = {},
-): Promise<string> {
-  for (const [path, content] of Object.entries(files)) {
-    const target = join(seed, path);
-    mkdirSync(dirname(target), { recursive: true });
-    writeFileSync(target, content);
-  }
-  for (const [path, target] of Object.entries(extra.links ?? {})) {
-    mkdirSync(dirname(join(seed, path)), { recursive: true });
-    symlinkSync(target, join(seed, path));
-  }
-  const at = [`--git-dir=${origin}`, `--work-tree=${seed}`];
-  gitOk([...at, "add", "--all"]);
-  for (const [path, commit] of Object.entries(extra.gitlinks ?? {})) {
-    gitOk([
-      ...at,
-      "update-index",
-      "--add",
-      "--cacheinfo",
-      `160000,${commit},${path}`,
-    ]);
-  }
-  gitOk([...at, "commit", "--quiet", "--allow-empty", "--message", "change"]);
-  const sha = gitOk([...at, "rev-parse", "HEAD"]).trim();
-  const synced = await git.sync(FULL_NAME);
-  expect(synced.ok).toBe(true);
-  return sha;
-}
 
 async function read(
   files: Readonly<Record<string, string>>,
-  extra: Parameters<typeof commitToOrigin>[1] = {},
+  extra: Extra = {},
 ) {
-  const sha = await commitToOrigin(files, extra);
+  const sha = await commitToClone(files, { ...extra, fullName: FULL_NAME });
   return {
     sha,
     result: await readProductStage(git, FULL_NAME, sha, FACTORY_PORTS),
@@ -123,7 +35,7 @@ async function read(
 // 読めたときの段を返す。読めなかったら、テストを止める。
 async function readStage(
   files: Readonly<Record<string, string>>,
-  extra: Parameters<typeof commitToOrigin>[1] = {},
+  extra: Extra = {},
 ) {
   const { sha, result } = await read(files, extra);
   if (!result.ok) {
@@ -135,7 +47,7 @@ async function readStage(
 // 壊れていると分かった誤りの場所を返す。読めたら、テストを止める。
 async function readIssues(
   files: Readonly<Record<string, string>>,
-  extra: Parameters<typeof commitToOrigin>[1] = {},
+  extra: Extra = {},
 ) {
   const { result } = await read(files, extra);
   if (result.ok) throw new Error("expected the stage to be invalid");
@@ -886,7 +798,10 @@ describe("readProductStage", () => {
       });
 
       test("rejects a hooks.json whose content cannot be read", async () => {
-        const sha = await commitToOrigin({ "hooks/hooks.json": good });
+        const sha = await commitToClone(
+          { "hooks/hooks.json": good },
+          { fullName: FULL_NAME },
+        );
         const failing: GitWorkspace = {
           ...git,
           readFile: async () => undefined,
@@ -931,7 +846,10 @@ describe("readProductStage", () => {
 
   describe("a file that is in the tree but cannot be read", () => {
     test("rejects it as unreadable", async () => {
-      const sha = await commitToOrigin({ "instructions.md": "rules" });
+      const sha = await commitToClone(
+        { "instructions.md": "rules" },
+        { fullName: FULL_NAME },
+      );
       const failing: GitWorkspace = {
         ...git,
         readFile: async () => undefined,
@@ -951,7 +869,10 @@ describe("readProductStage", () => {
     });
 
     test("rejects an agent whose content cannot be read", async () => {
-      const sha = await commitToOrigin({ "agents/reviewer.md": "review" });
+      const sha = await commitToClone(
+        { "agents/reviewer.md": "review" },
+        { fullName: FULL_NAME },
+      );
       const failing: GitWorkspace = {
         ...git,
         readFile: async () => undefined,
@@ -971,7 +892,10 @@ describe("readProductStage", () => {
     });
 
     test("rejects a SKILL.md whose content cannot be read", async () => {
-      const sha = await commitToOrigin({ "skills/lint/SKILL.md": "lint" });
+      const sha = await commitToClone(
+        { "skills/lint/SKILL.md": "lint" },
+        { fullName: FULL_NAME },
+      );
       const failing: GitWorkspace = {
         ...git,
         readFile: async () => undefined,
