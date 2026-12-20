@@ -35,7 +35,7 @@ function createLogOnce(log: (message: string) => void) {
 /**
  * マージのコミットの CI を待つ項目を見張るユースケースを作る。
  *
- * 見張るのは、状態が `merge_checking` の項目である(`PostMergeWatchStore.listChecking`)。CI の失敗が決まった項目も、人が完了にするまで読み続ける。
+ * 見張るのは、状態が `merge_checking` の項目である(`PostMergeWatchStore.listChecking`)。CI の失敗が決まった項目も、項目が完了になるまで読み続ける。
  * 項目は、CI が決まるまで完了にならないので、短い間隔で回す(`src/server/main.ts` の `POST_MERGE_INTERVAL_MS`)。待つ項目がなければ、保存先を読むだけで、GitHub には問い合わせない。
  * 1回で、結果を次のとおりに書く。決まった結果のうち、後から変えるのは、失敗から成功への1通りだけである(`canReplacePostMergeCi`)。
  * - CI: マージのコミットのチェックの状態を、リポジトリごとに1回の問い合わせでまとめて読む。
