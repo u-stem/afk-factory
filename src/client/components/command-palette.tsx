@@ -11,6 +11,7 @@ import {
   CoffeeIcon,
   GitPullRequestClosedIcon,
   GitPullRequestIcon,
+  HistoryIcon,
   LightbulbIcon,
   ListTodoIcon,
   type LucideIcon,
@@ -388,7 +389,7 @@ export function CommandPalette({
                     )
                   }
                 >
-                  <CoffeeIcon />
+                  <HistoryIcon />
                   前回の離席
                 </CommandItem>
               )}

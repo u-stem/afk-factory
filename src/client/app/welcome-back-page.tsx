@@ -14,6 +14,7 @@ import { ExternalLink } from "@/client/components/external-link";
 import { Page } from "@/client/components/page";
 import { Phrases } from "@/client/components/phrases";
 import { Button } from "@/client/components/ui/button";
+import { emptySummaryTextOf } from "@/client/features/away/lib/away-return";
 import {
   type AwayItemTab,
   type AwayNoticeData,
@@ -29,6 +30,7 @@ import {
   timeColumnOf,
 } from "@/client/features/away/lib/away-time";
 import { StatusLabel } from "@/client/features/work-items/components/kind-status-label";
+import { EmptyState } from "@/client/features/work-items/components/work-item-list-empty";
 import { formatWorkItemNumber } from "@/client/features/work-items/lib/work-item-number";
 import { useMinuteClock } from "@/client/hooks/use-minute-clock";
 import { usePrefersReducedMotion } from "@/client/hooks/use-reduced-motion";
@@ -472,6 +474,14 @@ export function WelcomeBackPage({ summary }: { summary: AwaySummary }) {
   const turns = summary.turns.map((row) => awayRowOf(row, nowMs));
   const progress = summary.progress.map((row) => awayRowOf(row, nowMs));
   const notices = summary.notices.map(awayNoticeOf);
+  // 3つの節がどれも空なら、見出しだけの画面にしない。トーストと同じ文を、一覧の空の表示と同じ形で出す。
+  // 後から人がすべて対応して、あなたの番が空になった要約も、同じである。
+  const emptyText = emptySummaryTextOf({
+    ...summary,
+    turns,
+    progress,
+    notices,
+  });
 
   return (
     <Page title="おかえりなさい">
@@ -487,6 +497,7 @@ export function WelcomeBackPage({ summary }: { summary: AwaySummary }) {
           )}
         />
       </p>
+      {emptyText !== null && <EmptyState text={emptyText} />}
       {/* 動きを減らす設定では、動かさずに出す。 */}
       <m.div
         variants={SECTIONS}

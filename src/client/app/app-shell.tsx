@@ -45,6 +45,7 @@ import {
   type ServerProbe,
   useOutdatedScreen,
 } from "@/client/hooks/use-outdated-screen";
+import { useScreenActivity } from "@/client/hooks/use-screen-activity";
 import { useSeededAddDialog } from "@/client/hooks/use-seeded-add-dialog";
 import { liveDestination } from "@/client/lib/audit-item-destination";
 import { awayPresence } from "@/client/lib/away-presence";
@@ -110,7 +111,9 @@ export function AppShell() {
   // 名前を変えたプロダクトの画面を、「戻る」が古い名前で指さないようにする。
   useRetitleProductScreens(loadedItems(products));
   // 離席の状態と、離席を始める操作。サイドバーの行、⌘K、離席中の幕で共有する。
-  const away = useAway(factory);
+  // 人が画面を使っている様子。古い画面の読み込み直しと、離席から戻った後の行き先が、同じ見張りを使う。
+  const readActivity = useScreenActivity();
+  const away = useAway(factory, readActivity);
   // 離席中の幕が出ている間は、タブの名前も「離席中」にする。幕の後ろで画面が移っても、変わらない。
   const awayOpen = away.view !== null;
   useEffect(() => {
@@ -130,7 +133,12 @@ export function AppShell() {
   );
   // 開いたままの画面が、動いているサーバーより古くなったら、知らせるか、自分で読み込み直す。
   // 離席中の幕が出ている間は、画面が古くなったことの知らせを隠す。自動の読み込み直しは、幕の間も働く。
-  useOutdatedScreen(factory?.version.commit ?? null, probeServer, awayOpen);
+  useOutdatedScreen(
+    factory?.version.commit ?? null,
+    probeServer,
+    awayOpen,
+    readActivity,
+  );
   // 「自動進行」の入切。サイドバーの行と ⌘K で共有し、どちらから押しても見た目が同じになるようにする。
   const autoRun = useFactorySwitch(
     "autoRun",

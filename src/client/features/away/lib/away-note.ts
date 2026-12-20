@@ -15,8 +15,20 @@ export const AUTO_RUN_TURNED_ON_TEXT =
 export const AUTO_RUN_OFF_TEXT =
   "自動進行は切れています。新しい項目には着手しません。";
 
-/** 戻る操作が失敗したことを言う文。幕は残り、もう一度押せる。 */
+/** 戻る操作が失敗したことを言う文。つながらないときと、サーバーの失敗。幕は残り、もう一度押せる。 */
 export const RETURN_FAILED_TEXT = "戻れませんでした。もう一度お試しください。";
+
+/** 戻る操作を、サーバーが断ったことを言う文。同じ操作を繰り返しても通らないので、読み込み直しを頼む。 */
+export const RETURN_FAILED_RELOAD_TEXT =
+  "戻れませんでした。画面を読み込み直してください。";
+
+/**
+ * 戻る操作の失敗の種類。
+ *
+ * - `retry`: つながらないか、サーバーの失敗。もう一度押せば通りうる
+ * - `reload`: サーバーが断った(4xx)。古い画面の離席の ID などで、押し直しても通らない
+ */
+export type ReturnFailure = "retry" | "reload";
 
 /**
  * 離席中の幕に添える注記を1つ決める。
@@ -26,20 +38,39 @@ export const RETURN_FAILED_TEXT = "戻れませんでした。もう一度お試
  * ファクトリーが止まっていること(読み直しの失敗と更新中も含む)は、離れている間に、いちばん知りたいことである。
  * 自動進行が切れているのは、離席が入れた後に、人がほかの入口で切ったときである。戻るときに触らない。
  *
- * @param input `returnFailed` は戻る操作が失敗したか。`stopped` はファクトリーの知らせ(`factoryStatusLine`)。
+ * @param input `returnFailed` は戻る操作の失敗の種類。失敗していなければ null。`stopped` はファクトリーの知らせ(`factoryStatusLine`)。
  *   `autoRun` は今、自動進行が入っているか。`turnsOffAutoRun` は、戻るときに、離席が入れた自動進行を切に戻すか。
  * @returns 注記。出すものがなければ null。
  */
 export function awayNoteOf(input: {
-  readonly returnFailed: boolean;
+  readonly returnFailed: ReturnFailure | null;
   readonly stopped: AwayNote | null;
   readonly autoRun: boolean;
   readonly turnsOffAutoRun: boolean;
 }): AwayNote | null {
-  if (input.returnFailed) return { text: RETURN_FAILED_TEXT, tone: "action" };
+  if (input.returnFailed === "retry") {
+    return { text: RETURN_FAILED_TEXT, tone: "action" };
+  }
+  if (input.returnFailed === "reload") {
+    return { text: RETURN_FAILED_RELOAD_TEXT, tone: "action" };
+  }
   if (input.stopped !== null) return input.stopped;
   if (!input.autoRun) return { text: AUTO_RUN_OFF_TEXT, tone: "action" };
   return input.turnsOffAutoRun
     ? { text: AUTO_RUN_TURNED_ON_TEXT, tone: "notice" }
     : null;
+}
+
+/**
+ * 戻る操作の失敗の理由から、注記の種類を決める。
+ *
+ * サーバーが断ったとき(4xx)は、押し直しても通らないので、読み込み直しを頼む。
+ * つながらないときと、サーバーの失敗は、もう一度押せば通りうる。
+ *
+ * @param reason 戻る操作の失敗の理由。
+ */
+export function returnFailureOf(
+  reason: "rejected" | "network" | "server",
+): ReturnFailure {
+  return reason === "rejected" ? "reload" : "retry";
 }

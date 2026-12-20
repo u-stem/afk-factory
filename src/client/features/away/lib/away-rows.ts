@@ -7,6 +7,7 @@ import type {
 import { INPUT_NEEDED_TITLE } from "@/shared/attention-text";
 import type { ChangeSummaryView } from "@/shared/change-summary-text";
 import { formatMinutes } from "@/shared/duration";
+import { postMergeTitle } from "@/shared/post-merge-text";
 import type { RiskView } from "@/shared/risk-tier-text";
 import {
   FAILURE_LABELS,
@@ -112,10 +113,13 @@ function noteOf(row: AwayItemRow, now: number): string | undefined {
       return row.kind === "review"
         ? REVIEW_REPORTED_TEXT
         : INVESTIGATION_REPORTED_TEXT;
+    case "merge_checking":
+      return row.postMergeProblem === null
+        ? undefined
+        : postMergeTitle(row.postMergeProblem);
     case "todo":
     case "running":
     case "in_review":
-    case "merge_checking":
     case "on_hold":
     case "done":
     case "canceled":

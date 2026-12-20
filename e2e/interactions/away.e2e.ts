@@ -1,5 +1,6 @@
 /**
  * 離席の幕が、Esc と読み込み直しでは消えず、戻ると、離席が入れた自動進行を切に戻すことを確かめる。
+ * 幕は、開いている重ねものに数えず、下にダイアログがあれば数える。幕が消えたとき、フォーカスは元の場所へ戻る。
  *
  * 状態をサーバーに書くので、共有のサーバーは使わず、このファイルだけ自分のサーバーを起こす(docs/development/e2e.md)。
  * 見本も着手も要らないので、空の DB で、着手しないまま起こす。
@@ -7,7 +8,10 @@
  */
 
 import { expect, pipelineTest } from "@e2e/pipeline/fixtures";
+import type { Page } from "@playwright/test";
 import { apiOf, expectStatus } from "@tools/e2e-support/api";
+
+import { OVERLAY_SELECTOR } from "@/client/lib/screen-busy";
 
 const test = pipelineTest({ showcase: false });
 
@@ -19,6 +23,14 @@ async function autoRunOf(url: string): Promise<boolean> {
     "GET factory",
   );
   return (await response.json()).settings.autoRun;
+}
+
+// 画面の自動の読み込み直しを止める、開いている重ねものがあるか。画面が使う、本物のセレクターで、本物の DOM を調べる。
+function busyOverlayOpen(page: Page): Promise<boolean> {
+  return page.evaluate(
+    (selector) => document.querySelector(selector) !== null,
+    OVERLAY_SELECTOR,
+  );
 }
 
 test("the veil of an away stays through Esc and a reload, and returning turns auto-run off again", async ({
@@ -43,6 +55,9 @@ test("the veil of an away stays through Esc and a reload, and returning turns au
   ).toBeVisible();
   expect(await autoRunOf(factory.url)).toBe(true);
 
+  // 幕だけなら、読み込み直しを止める重ねものに数えない。
+  expect(await busyOverlayOpen(page)).toBe(false);
+
   // Esc では閉じない。
   await page.keyboard.press("Escape");
   await expect(veil).toBeVisible();
@@ -52,8 +67,38 @@ test("the veil of an away stays through Esc and a reload, and returning turns au
   await expect(veil).toBeVisible();
 
   // 戻ると、幕が消え、離席が入れた自動進行が切に戻る。
+  // 読み込み直した後は、幕を出す前の要素がないので、フォーカスは本文の見出しへ移る。
   await veil.getByRole("button", { name: "離席から戻る" }).click();
   await expect(veil).toHaveCount(0);
+  expect(await autoRunOf(factory.url)).toBe(false);
+  await expect(page.getByRole("heading", { level: 1 })).toBeFocused();
+
+  // 何も起きなかった離席は、前回の離席にならない。「前回の離席」は、⌘K に並ばない。
+  await page.keyboard.press("Control+k");
+  const palette = page.getByRole("dialog", { name: "検索と操作" });
+  await palette.getByRole("combobox").fill("前回");
+  await expect(palette.getByRole("option")).toHaveCount(0);
+  await page.keyboard.press("Escape");
+  await expect(palette).toBeHidden();
+
+  // 追加のダイアログに入力した途中で、⌘K から離席を始める。ダイアログは閉じず、幕がその上に重なる。
+  await page.getByRole("button", { name: "項目を追加" }).click();
+  const dialog = page.getByRole("dialog", { name: "作業項目を追加" });
+  const title = dialog.getByRole("textbox", { name: "タイトル" });
+  await title.fill("Keep this draft");
+  await page.keyboard.press("Control+k");
+  await palette.getByRole("combobox").fill("離席する");
+  await page.keyboard.press("Enter");
+  await expect(veil).toBeVisible();
+
+  // 下にダイアログがあれば、読み込み直しを止める重ねものに数える。
+  expect(await busyOverlayOpen(page)).toBe(true);
+
+  // 戻ると、幕が消え、下のダイアログの入力の中へフォーカスが戻る。入力は残る。
+  await veil.getByRole("button", { name: "離席から戻る" }).click();
+  await expect(veil).toHaveCount(0);
+  await expect(title).toHaveValue("Keep this draft");
+  await expect(title).toBeFocused();
   expect(await autoRunOf(factory.url)).toBe(false);
 
   expect(problems).toEqual([]);

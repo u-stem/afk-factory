@@ -14,10 +14,15 @@ export type StartAwayResult =
   | { readonly ok: true; readonly away: AwayView }
   | { readonly ok: false; readonly reason: "network" | "server" };
 
-/** 離席を終えた結果。`not_found` は、続いている離席にも終えた離席にも合わない ID のとき。 */
+/**
+ * 離席を終えた結果。
+ *
+ * `rejected` は、サーバーが断ったとき(4xx)である。続いている離席にも終えた離席にも合わない ID(404)と、本文の形が合わなかったとき(400)を含む。
+ * 押し直しても通らないので、画面は、読み込み直しを頼む。
+ */
 export type ReturnFromAwayResult =
   | { readonly ok: true; readonly summary: AwaySummary }
-  | { readonly ok: false; readonly reason: "not_found" | "network" | "server" };
+  | { readonly ok: false; readonly reason: "rejected" | "network" | "server" };
 
 /**
  * 離席を始める。切れている自動進行も、サーバーが同じ書き込みの中で入れる。
@@ -47,8 +52,8 @@ export async function returnFromAway(
 ): Promise<ReturnFromAwayResult> {
   return settle(away.return.$post({ json: { id } }), {
     200: (summary) => ({ ok: true, summary }) as const,
-    400: noBody({ ok: false, reason: "server" } as const),
-    404: noBody({ ok: false, reason: "not_found" } as const),
+    400: noBody({ ok: false, reason: "rejected" } as const),
+    404: noBody({ ok: false, reason: "rejected" } as const),
   });
 }
 

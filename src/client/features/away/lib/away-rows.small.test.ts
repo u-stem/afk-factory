@@ -29,6 +29,7 @@ function rowOf(overrides: Partial<AwayItemRow> = {}): AwayItemRow {
     contradicted: false,
     failureKind: null,
     pauseReason: null,
+    postMergeProblem: null,
     at: "2026-12-20T10:00:00.000Z",
     ...overrides,
   };
@@ -184,6 +185,27 @@ describe("the sentence under a row", () => {
     ).toBe("ファクトリーが止まりました");
   });
 
+  test.each([
+    ["ci_failed", "マージの後の CI が失敗しました"],
+    ["ci_pending", "マージの後の CI が終わっていません"],
+  ] as const)(
+    "says the problem %s of the merge check with the sentence of the list",
+    (problem, expected) => {
+      expect(
+        awayRowOf(
+          rowOf({ status: "merge_checking", postMergeProblem: problem }),
+          NOW,
+        ).note,
+      ).toBe(expected);
+    },
+  );
+
+  test("says nothing for a merge check that has no problem", () => {
+    expect(
+      awayRowOf(rowOf({ status: "merge_checking" }), NOW).note,
+    ).toBeUndefined();
+  });
+
   test("says that an investigation has a result", () => {
     expect(
       awayRowOf(rowOf({ kind: "investigation", status: "reported" }), NOW).note,
@@ -200,7 +222,6 @@ describe("the sentence under a row", () => {
     "todo",
     "running",
     "in_review",
-    "merge_checking",
     "on_hold",
     "done",
     "canceled",

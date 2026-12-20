@@ -4,7 +4,9 @@ import {
   AUTO_RUN_OFF_TEXT,
   AUTO_RUN_TURNED_ON_TEXT,
   awayNoteOf,
+  RETURN_FAILED_RELOAD_TEXT,
   RETURN_FAILED_TEXT,
+  returnFailureOf,
 } from "@/client/features/away/lib/away-note";
 
 const STOPPED = {
@@ -13,7 +15,7 @@ const STOPPED = {
 } as const;
 
 const CALM = {
-  returnFailed: false,
+  returnFailed: null,
   stopped: null,
   autoRun: true,
   turnsOffAutoRun: false,
@@ -58,7 +60,24 @@ describe("awayNoteOf", () => {
 
   test("puts the failure to return before everything", () => {
     expect(
-      awayNoteOf({ ...CALM, returnFailed: true, stopped: STOPPED }),
+      awayNoteOf({ ...CALM, returnFailed: "retry", stopped: STOPPED }),
     ).toEqual({ text: RETURN_FAILED_TEXT, tone: "action" });
+  });
+
+  test("asks to reload the screen when the server refused the request", () => {
+    expect(awayNoteOf({ ...CALM, returnFailed: "reload" })).toEqual({
+      text: RETURN_FAILED_RELOAD_TEXT,
+      tone: "action",
+    });
+  });
+});
+
+describe("returnFailureOf", () => {
+  test.each([
+    ["the server refused the request", "rejected", "reload"],
+    ["the server did not answer", "network", "retry"],
+    ["the server failed", "server", "retry"],
+  ] as const)("asks for %s", (_case, reason, expected) => {
+    expect(returnFailureOf(reason)).toBe(expected);
   });
 });

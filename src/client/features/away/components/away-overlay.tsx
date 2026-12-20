@@ -14,6 +14,7 @@ import {
 import { useCommandPalette } from "@/client/hooks/use-command-palette";
 import { useMinuteClock } from "@/client/hooks/use-minute-clock";
 import { usePrefersReducedMotion } from "@/client/hooks/use-reduced-motion";
+import { focusOrMainHeading, isFocusLost } from "@/client/lib/main-content";
 import {
   EASE_OUT,
   MOTION_BUTTON_TRANSITION,
@@ -49,6 +50,7 @@ const PART: Variants = {
  * 開いた瞬間のフォーカスは、ボタンではなく幕へ置く。「離席する」を Enter で押した手が、続けて押してしまうのを防ぐため。
  * 出すときに、スマホの引き出しと ⌘K を閉じる。幕の後ろに残ると、戻ったときに、前の操作の続きに見えるため。
  * 開いているダイアログは閉じず、その上に重ねる。入力の途中を、失わないため。
+ * 移らずに幕が消えたときは、フォーカスを、幕を出す前の要素へ戻す。なければ本文の見出しへ移す。
  * 後ろの画面が自動で読み込み直されるのを、幕は止めない。そのため、印(`data-away-overlay`)で、ダイアログと区別する。
  *
  * @param control 離席の状態と操作。
@@ -63,6 +65,7 @@ export function AwayOverlay({
 }) {
   const reduceMotion = usePrefersReducedMotion();
   const content = useRef<HTMLDivElement>(null);
+  const returnTarget = useRef<Element | null>(null);
   const { view } = control;
   const open = view !== null;
   const { setOpenMobile } = useSidebar();
@@ -100,7 +103,19 @@ export function AwayOverlay({
               onEscapeKeyDown={(event) => event.preventDefault()}
               onOpenAutoFocus={(event) => {
                 event.preventDefault();
+                // 幕を出す前にフォーカスのあった要素。幕が消えたとき、そこへ戻す。
+                returnTarget.current = document.activeElement;
                 content.current?.focus();
+              }}
+              onCloseAutoFocus={(event) => {
+                event.preventDefault();
+                // 要約へ移ったときは、移った先の見出しがフォーカスを受けている。奪わない。
+                // 移らずに幕が消えたときだけ、フォーカスが行き場を失う(body に落ちる)ので、元の要素へ戻す。
+                // 元の要素がなければ見出しへ、下にダイアログがあれば、その中の要素へ戻る。
+                if (isFocusLost(document.activeElement)) {
+                  focusOrMainHeading(returnTarget.current);
+                }
+                returnTarget.current = null;
               }}
             >
               <m.div

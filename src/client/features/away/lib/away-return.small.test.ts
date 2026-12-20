@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 
 import {
+  emptySummaryTextOf,
   NOTHING_CHANGED_TEXT,
   NOTHING_FINISHED_TEXT,
   returnOutcomeOf,
@@ -32,6 +33,7 @@ describe("returnOutcomeOf when nothing happened", () => {
         awayId: "a",
         remembered: null,
         currentPath: LIST,
+        busy: false,
       }),
     ).toEqual({ kind: "nothing", message: NOTHING_CHANGED_TEXT });
   });
@@ -43,6 +45,7 @@ describe("returnOutcomeOf when nothing happened", () => {
         awayId: "a",
         remembered: null,
         currentPath: LIST,
+        busy: false,
       }),
     ).toEqual({ kind: "nothing", message: NOTHING_FINISHED_TEXT });
   });
@@ -54,6 +57,7 @@ describe("returnOutcomeOf when nothing happened", () => {
         awayId: "a",
         remembered: { id: "a", path: LIST },
         currentPath: LIST,
+        busy: false,
       }).kind,
     ).toBe("nothing");
   });
@@ -69,6 +73,7 @@ describe("returnOutcomeOf when something happened", () => {
         awayId: "a",
         remembered: { id: "a", path: DETAIL },
         currentPath: DETAIL,
+        busy: false,
       }),
     ).toEqual({ kind: "go" });
   });
@@ -80,6 +85,7 @@ describe("returnOutcomeOf when something happened", () => {
         awayId: "a",
         remembered: { id: "a", path: LIST },
         currentPath: DETAIL,
+        busy: false,
       }),
     ).toEqual({ kind: "stay" });
   });
@@ -91,6 +97,7 @@ describe("returnOutcomeOf when something happened", () => {
         awayId: "a",
         remembered: null,
         currentPath: LIST,
+        busy: false,
       }),
     ).toEqual({ kind: "go" });
   });
@@ -102,6 +109,7 @@ describe("returnOutcomeOf when something happened", () => {
         awayId: "a",
         remembered: null,
         currentPath: DETAIL,
+        busy: false,
       }),
     ).toEqual({ kind: "stay" });
   });
@@ -113,6 +121,7 @@ describe("returnOutcomeOf when something happened", () => {
         awayId: "b",
         remembered: { id: "a", path: DETAIL },
         currentPath: DETAIL,
+        busy: false,
       }),
     ).toEqual({ kind: "stay" });
   });
@@ -124,6 +133,7 @@ describe("returnOutcomeOf when something happened", () => {
         awayId: "a",
         remembered: null,
         currentPath: LIST,
+        busy: false,
       }),
     ).toEqual({ kind: "go" });
   });
@@ -135,7 +145,64 @@ describe("returnOutcomeOf when something happened", () => {
         awayId: "a",
         remembered: null,
         currentPath: LIST,
+        busy: false,
       }),
     ).toEqual({ kind: "go" });
+  });
+});
+
+describe("returnOutcomeOf while the screen is busy", () => {
+  const happened = summaryOf({ progress: 2, transitions: 2 });
+
+  test("stays when a dialog or an unsaved input is under the veil, even where the tab began", () => {
+    expect(
+      returnOutcomeOf({
+        summary: happened,
+        awayId: "a",
+        remembered: { id: "a", path: LIST },
+        currentPath: LIST,
+        busy: true,
+      }),
+    ).toEqual({ kind: "stay" });
+  });
+
+  test("stays in a tab without a memory that is on a list", () => {
+    expect(
+      returnOutcomeOf({
+        summary: happened,
+        awayId: "a",
+        remembered: null,
+        currentPath: LIST,
+        busy: true,
+      }),
+    ).toEqual({ kind: "stay" });
+  });
+
+  test("still only says that nothing happened when the summary is empty", () => {
+    expect(
+      returnOutcomeOf({
+        summary: summaryOf({}),
+        awayId: "a",
+        remembered: null,
+        currentPath: LIST,
+        busy: true,
+      }),
+    ).toEqual({ kind: "nothing", message: NOTHING_CHANGED_TEXT });
+  });
+});
+
+describe("emptySummaryTextOf", () => {
+  test("is null when a section has a row", () => {
+    expect(emptySummaryTextOf(summaryOf({ notices: 1 }))).toBeNull();
+  });
+
+  test("says that nothing changed when no status moved", () => {
+    expect(emptySummaryTextOf(summaryOf({}))).toBe(NOTHING_CHANGED_TEXT);
+  });
+
+  test("says that no work finished when statuses moved", () => {
+    expect(emptySummaryTextOf(summaryOf({ transitions: 4 }))).toBe(
+      NOTHING_FINISHED_TEXT,
+    );
   });
 });

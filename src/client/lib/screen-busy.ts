@@ -7,11 +7,16 @@
 /** 離席中の幕に付ける印。幕は、人の手を止める重ねものではないので、開いている重ねものに数えない。 */
 export const AWAY_OVERLAY_ATTRIBUTE = "data-away-overlay";
 
-// 開いている間だけ DOM にある、重ねて出るもの。ダイアログ、シート、ポップオーバー(どれも `dialog`)、確認、メニュー、選択欄の一覧。
-// コマンドパレットはダイアログである。ツールチップとトーストは、人の手を止めないので含めない。
-// 離席中の幕(確認と同じ `alertdialog`)は除く。幕が出ている間も、画面の自動の読み込み直しを止めないため。
-// 幕の下に、入力中のダイアログがあれば、そのダイアログが数えられるので、これまでどおり止まる。
-const OVERLAY_SELECTOR = `[role="dialog"], [role="alertdialog"]:not([${AWAY_OVERLAY_ATTRIBUTE}]), [role="menu"], [role="listbox"]`;
+/**
+ * 開いている間だけ DOM にある、重ねて出るものを探すセレクター。
+ *
+ * ダイアログ、シート、ポップオーバー(どれも `dialog`)、確認、メニュー、選択欄の一覧である。
+ * コマンドパレットはダイアログである。ツールチップとトーストは、人の手を止めないので含めない。
+ * 離席中の幕(確認と同じ `alertdialog`)は除く。幕が出ている間も、画面の自動の読み込み直しを止めないため。
+ * 幕の下に、入力中のダイアログがあれば、そのダイアログが数えられるので、これまでどおり止まる。
+ * 振る舞いは、`e2e/interactions/away.e2e.ts` が、本物の DOM で確かめる。
+ */
+export const OVERLAY_SELECTOR = `[role="dialog"], [role="alertdialog"]:not([${AWAY_OVERLAY_ATTRIBUTE}]), [role="menu"], [role="listbox"]`;
 
 // 文字を入れない種類の input。フォーカスがあっても、人は文字を打っていない。
 const NON_TEXT_INPUT_TYPES: ReadonlySet<string> = new Set([
