@@ -359,7 +359,7 @@ function entryParts(
   const finding = entry.finding ?? null;
   const label = `修正依頼 ${index + 1}/${total}`;
   // 画面で打った文は、書いた人が長さを決めたので、切らない。GitHub のコメントと、レビューの指摘を切る。
-  // レビューの指摘は、題と本文を1つの区切りに入れる。本文は、レビュー報告の上限で、すでに切ってある。依頼の中身の上限(`ENTRY_BODY_PROMPT_MAX_LENGTH`)も、さらに掛ける。
+  // レビューの指摘は、題と本文を1つの区切りに入れる。依頼の中身の上限(`ENTRY_BODY_PROMPT_MAX_LENGTH`)を超えたら、後ろから切る。後ろにあるのは、確かめたこと(`findingBodyWithChecked`)である。
   const body =
     github === null && finding === null
       ? { text: entry.body, truncated: false }

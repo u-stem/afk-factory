@@ -636,7 +636,7 @@ describe("reviewReportPrompt", () => {
 
   test("asks to write each unverified matter once across the report", () => {
     expect(report()).toContain(
-      "1つのことは、報告の中で、1回だけ書いてください。1つの指摘だけに関わることは、ここに書かず、その指摘の `checked` に書いてください。",
+      "1つのことは、報告の中で、1回だけ書いてください。1つの指摘だけに関わる細かいことは、ここに書かず、その指摘の `checked` に書いてください。",
     );
   });
 

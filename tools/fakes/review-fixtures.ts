@@ -249,7 +249,7 @@ const FINDINGS_OUTPUT: ReviewOutput = {
       line: 24,
       label: "must",
       title: "空の語で、全件を返してしまう",
-      body: 'q が空白だけのとき、絞り込みの条件が空になり、全件が一覧に並ぶ。空白だけの語は、検索なしとして扱い、URL から q を外すのがよい。\n\n```suggestion\n  const keyword = query.q?.trim() ?? "";\n```',
+      body: 'q が空白だけのとき、絞り込みの条件が空になり、全件が一覧に並ぶ。\n\n**直し方の案**\n\n空白だけの語は、検索なしとして扱い、URL から q を外す。\n\n```suggestion\n  const keyword = query.q?.trim() ?? "";\n```',
       checked: [
         "**再現**: `q` を空白だけにすると、全件が返った",
         "**未確認**: 全角の空白だけの語は、試していない",

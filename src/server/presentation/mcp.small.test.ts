@@ -2087,7 +2087,7 @@ describe("tools/call: results", () => {
             label: "must",
             title: "SECRET title",
             body: "SECRET body",
-            checked: [],
+            checked: ["SECRET checked"],
           },
           {
             path: null,

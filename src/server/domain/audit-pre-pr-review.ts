@@ -107,7 +107,7 @@ export function auditPrePrReviews(input: {
       (one) => one.runId === review.runId && one.headSha === review.headSha,
     );
     const own = review.report.findings.map(
-      // 本文だけで長さの上限に届くので、確かめたことは、監査に渡さない。
+      // 監査は本文も先頭の300字(`BODY_MAX`)までしか使わないので、確かめたことは、監査に渡さない。
       ({ checked: _checked, ...one }, index): PrePrAuditFinding => ({
         ...one,
         review: "pre_pr",

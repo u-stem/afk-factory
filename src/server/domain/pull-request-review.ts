@@ -308,7 +308,7 @@ export function isFindingLabel(value: string): value is FindingLabel {
  * レビュー報告の、欄ごとの長さの上限(コードポイントの数)と、件数の上限。
  *
  * 長さと件数が上限を超えても、受け付けずに断らず、上限まで切る。読んだ作業を、長さのために無駄にしないため。
- * `total` は、全部の欄を合わせた上限である。概要と止めた理由と確かめていないことを先に取り、残りに収まらない指摘を、後ろからまるごと落とす。確かめたことは、最後の残りに収まる分だけを残す。
+ * `total` は、全部の欄を合わせた上限である。概要と止めた理由と確かめていないことを先に取り、残りに収まらない指摘を、後ろからまるごと落とす。確かめたことは、最後の残りに収まる分だけを残す。`findingChecked` は、指摘1件ごとの、確かめたことの件数である。1件の長さは、報告全体のものと同じ `checkedItem` である。
  * `unstructured` は、決まった形の報告が得られず、平文を概要に入れたときの、概要の上限である。
  */
 export const REVIEW_REPORT_LIMITS = {
@@ -382,7 +382,7 @@ export type ReviewFinding = {
 /**
  * 指摘の本文に、確かめたことを添えた文を返す。
  *
- * 折りたたみを使えない所(直す実行、再レビューへ渡す文)が、裏付けを落とさずに渡すために使う。
+ * 直す実行へ、裏付けを落とさずに渡すために使う。
  *
  * @param finding 指摘の、本文と、確かめたこと。
  * @returns Markdown の文。確かめたことがなければ、本文だけ。
@@ -677,16 +677,17 @@ export function toReviewReport(
     tally,
   );
   // 指摘をすべて収めた後の残りに、確かめたことを入れる。指摘を、その裏付けのために落とさないため。
-  const findings = kept.map((finding) => ({
-    ...finding,
-    checked: fit(finding.checked, room, sizeOfText, checkedTally),
-  }));
+  // PR 全体について確かめたことを先に取り、その残りを、強い指摘から順に使う。
   const checked = fit(
     checkedLines(draft.checked, limits.checked),
     room,
     sizeOfText,
     checkedTally,
   );
+  const findings = kept.map((finding) => ({
+    ...finding,
+    checked: fit(finding.checked, room, sizeOfText, checkedTally),
+  }));
   return {
     outcome: stopReason === null ? "reviewed" : "stopped",
     stopReason,
