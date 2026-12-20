@@ -32,6 +32,22 @@ export function isPostMergeCi(value: string): value is PostMergeCi {
 }
 
 /**
+ * 記録した結果を、新しい結果に書き換えてよいか。
+ *
+ * 決まっていなければ、どの結果も書ける。失敗だけは、後から成功に変えられる。CI を流し直して通ることがあるためである。
+ * 失敗が `none` に変わることは認めない。付いていたチェックが消えても、通ったことにはならないためである。
+ *
+ * @param current 記録した結果。まだ決まっていなければ null。
+ * @param next 新しい結果。
+ */
+export function canReplacePostMergeCi(
+  current: PostMergeCi | null,
+  next: PostMergeCi,
+): boolean {
+  return current === null || (current === "failed" && next === "passed");
+}
+
+/**
  * マージの後の CI を待つ項目の、様子。画面と `afkctl show` の「マージ後」の行が使う。
  *
  * - `waiting`: 結果が出ていない。知らせるまでの長さ(`POST_MERGE_CI_PENDING_ATTENTION_AFTER_MS`)は、まだ過ぎていない

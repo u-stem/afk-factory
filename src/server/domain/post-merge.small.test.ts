@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 
 import {
+  canReplacePostMergeCi,
   isPostMergeCi,
   judgeCancelledPostMergeCi,
   judgePostMergeCi,
@@ -129,6 +130,28 @@ describe("judgeCancelledPostMergeCi", () => {
 
   test("waits when the head could not be read", () => {
     expect(judgeCancelledPostMergeCi(null)).toBeNull();
+  });
+});
+
+describe("canReplacePostMergeCi", () => {
+  test.each<PostMergeCi>(["passed", "failed", "none"])(
+    "lets %s be written while nothing is decided",
+    (next) => {
+      expect(canReplacePostMergeCi(null, next)).toBe(true);
+    },
+  );
+
+  test("lets a failure become a pass", () => {
+    expect(canReplacePostMergeCi("failed", "passed")).toBe(true);
+  });
+
+  test.each<[PostMergeCi, PostMergeCi]>([
+    ["failed", "failed"],
+    ["failed", "none"],
+    ["passed", "failed"],
+    ["none", "passed"],
+  ])("does not let %s become %s", (current, next) => {
+    expect(canReplacePostMergeCi(current, next)).toBe(false);
   });
 });
 

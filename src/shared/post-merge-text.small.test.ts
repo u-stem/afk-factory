@@ -23,7 +23,7 @@ describe("postMergeBandText", () => {
   test.each([
     [
       "ci_failed",
-      "マージの後の CI が失敗しました。GitHub で確かめて完了にしてください。CI を流し直しても自動では完了になりません。",
+      "マージの後の CI が失敗しました。GitHub で確かめてください。CI を流し直して通れば自動で完了になります。待たずに完了にもできます。",
     ],
     [
       "ci_pending",

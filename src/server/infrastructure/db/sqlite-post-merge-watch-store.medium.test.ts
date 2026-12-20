@@ -328,10 +328,26 @@ describe("recordCi", () => {
     ).toBe(true);
   });
 
-  test("keeps a result that is already decided", () => {
+  test("turns a failure into a pass, finishes the item and records the history", () => {
     addMerge("run-1", { ci: "failed" });
 
     createSqlitePostMergeWatchStore(db).recordCi("run-1", "passed", DECIDED_AT);
+
+    expect([
+      ciOf("run-1"),
+      itemOf("item-run-1"),
+      historyOf("item-run-1")[1]?.reason,
+    ]).toEqual([
+      "passed",
+      { status: "done", finishedAt: DECIDED_AT },
+      "post_merge_ci_passed",
+    ]);
+  });
+
+  test("keeps a failure when the checks disappeared", () => {
+    addMerge("run-1", { ci: "failed" });
+
+    createSqlitePostMergeWatchStore(db).recordCi("run-1", "none", DECIDED_AT);
 
     expect([ciOf("run-1"), itemOf("item-run-1")?.status]).toEqual([
       "failed",
@@ -339,13 +355,24 @@ describe("recordCi", () => {
     ]);
   });
 
-  test("answers false when the result is already decided", () => {
+  test("keeps the failure of an item that a person already finished", () => {
+    addMerge("run-1", { status: "done", ci: "failed" });
+
+    createSqlitePostMergeWatchStore(db).recordCi("run-1", "passed", DECIDED_AT);
+
+    expect([ciOf("run-1"), historyOf("item-run-1").length]).toEqual([
+      "failed",
+      1,
+    ]);
+  });
+
+  test("answers false when the failure is already recorded", () => {
     addMerge("run-1", { ci: "failed" });
 
     expect(
       createSqlitePostMergeWatchStore(db).recordCi(
         "run-1",
-        "passed",
+        "failed",
         DECIDED_AT,
       ),
     ).toBe(false);

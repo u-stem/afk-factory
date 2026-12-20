@@ -17,7 +17,7 @@ export type PostMergeCheck = {
   readonly mergeCommitSha: string;
   /** マージを取り込んだ時刻。 */
   readonly mergedAt: Date;
-  /** マージの後の CI の結果。まだ決まっていなければ null。決まった結果は、後から変えない。 */
+  /** マージの後の CI の結果。まだ決まっていなければ null。失敗だけは、後から成功に変わることがある。 */
   readonly ci: PostMergeCi | null;
 };
 
@@ -56,15 +56,17 @@ export interface PostMergeWatchStore {
   /**
    * マージの後の CI の結果を書く。
    *
-   * 項目が CI を待っていて、結果がまだ決まっていないときだけ書く。決まった結果は、後から変えない。
+   * 項目が CI を待っていて、結果を書き換えてよいときだけ書く(`canReplacePostMergeCi`)。
+   * 書き換えてよいのは、結果がまだ決まっていないときと、失敗が成功に変わるときである。
+   * 人が先に完了にした項目には、何も書かない。
    * 成功(`passed`)と CI がない(`none`)ときは、同じトランザクションで、項目を完了にして、履歴に1行足す。
    * 履歴の理由は、`post_merge_ci_passed` か `post_merge_ci_none`、担い手はファクトリーである。
-   * 失敗(`failed`)のときは、結果だけを書く。項目は、人が完了にするまで、CI を待つ状態に残る。
+   * 失敗(`failed`)のときは、結果だけを書く。項目は、後で成功を書くか、人が完了にするまで、CI を待つ状態に残る。
    *
    * @param runId PR を作った実行の ID。
    * @param result 書く結果。
    * @param at 書いた時刻。完了にするときは、終わった時刻になる。
-   * @returns 書いたか。実行がないか、項目が CI を待っていないか、もう決まっていれば false。
+   * @returns 書いたか。実行がないか、項目が CI を待っていないか、書き換えてよい結果でなければ false。
    */
   recordCi(runId: string, result: PostMergeCi, at: Date): boolean;
 
