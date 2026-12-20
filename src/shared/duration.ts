@@ -1,22 +1,30 @@
 import type { RunResult } from "@/shared/api-types";
 
 const MINUTE_MS = 60_000;
+const MINUTES_PER_HOUR = 60;
+const HOURS_PER_DAY = 24;
 
 /**
- * 経った時間を、分の単位で書く(`12分`、`1時間5分`)。秒は切り捨てる。
+ * 経った時間を書く(`12分`、`1時間5分`、`2日4時間`)。秒は切り捨てる。
  *
  * 表示は1分ごとに変えるので、秒は出さない。
+ * 24時間以上は日と時間で書き、分は切り捨てる。何日かを、読む人に計算させないため。
  *
  * @param ms 経った時間(ミリ秒)。時計のずれで負になっても、1分未満として書く。
- * @returns 書いた文字列。1分未満は `1分未満`、ちょうどの時間は `1時間`。
+ * @returns 書いた文字列。1分未満は `1分未満`、ちょうどの時間は `1時間`、ちょうどの日は `2日`。
  */
 export function formatMinutes(ms: number): string {
   const minutes = Math.floor(ms / MINUTE_MS);
   if (minutes < 1) return "1分未満";
-  if (minutes < 60) return `${minutes}分`;
-  const hours = Math.floor(minutes / 60);
-  const rest = minutes % 60;
-  return rest === 0 ? `${hours}時間` : `${hours}時間${rest}分`;
+  if (minutes < MINUTES_PER_HOUR) return `${minutes}分`;
+  const hours = Math.floor(minutes / MINUTES_PER_HOUR);
+  if (hours < HOURS_PER_DAY) {
+    const restMinutes = minutes % MINUTES_PER_HOUR;
+    return restMinutes === 0 ? `${hours}時間` : `${hours}時間${restMinutes}分`;
+  }
+  const days = Math.floor(hours / HOURS_PER_DAY);
+  const restHours = hours % HOURS_PER_DAY;
+  return restHours === 0 ? `${days}日` : `${days}日${restHours}時間`;
 }
 
 /**
