@@ -429,7 +429,7 @@ describe("waiting for the work of the server before stopping", () => {
     const run = runUpdate({ server: FACTORY_BUSY });
 
     expect((await refusalOf(run.result)).message).toBe(
-      "実行が進行中です。今更新すると、その実行は一時停止になります。",
+      "実行が進行中です。今更新すると、進行中の実行は一時停止になります。",
     );
   });
 

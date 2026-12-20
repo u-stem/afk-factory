@@ -350,7 +350,7 @@ describe("afkctl wrapper", () => {
       await background({ XDG_DATA_HOME: xdg });
 
       expect(recordOf(data).message).toBe(
-        "実行が進行中です。今更新すると、その実行は一時停止になります。",
+        "実行が進行中です。今更新すると、進行中の実行は一時停止になります。",
       );
     });
 

@@ -180,6 +180,19 @@ Claude に、消す操作として伝わります。
   - 理由は、[docs/factory/limits.md](../factory/limits.md) の「確認待ちの調査の上限」にあります
 - PR の先頭のコミットの CI が終わっていないと、待機中のレビューの `startBlocker` が `ci_running` になります
   - 理由は、[docs/factory/limits.md](../factory/limits.md) の「レビューの CI の待ち」にあります
+- ほかの実行と重なって始められない項目は、`startBlocker` に待ちの名前が入ります
+  - 名前は、`repository_busy` と `pull_request_busy` です
+  - `repository_busy` は、同じリポジトリで、別の実行が PR を書いているときです
+    - PR を書く作業（実装、初期設定、再開、続き、修正依頼）が持ちます
+  - `pull_request_busy` は、同じ PR で、レビューと PR を書く作業が重なるときです
+  - 持つのは、次の項目です
+    - 待機中の項目
+    - 一時停止の項目
+    - 入力待ちの項目
+    - 修正依頼が並んだ確認待ちの項目
+  - 相手の実行が終わると、ひとりでに外れます
+    - どちらも、人が直すものではありません
+  - 理由は、[docs/factory/limits.md](../factory/limits.md) の「同時に進める実行」にあります
 - 入力待ちの項目の状態は、`awaiting_input` で返ります
   - 答えを待つ止まりの数は、`get_factory_status` の `awaitingInputCount` で読めます
   - 止まりの中身は、MCP の入口に返しません（下の「返さないもの」）

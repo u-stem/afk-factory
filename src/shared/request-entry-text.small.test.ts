@@ -258,6 +258,42 @@ describe("changeRequestWaitOf", () => {
     ).toBe("auto_run");
   });
 
+  test.each([
+    ["repository_busy", "repository_busy"],
+    ["pull_request_busy", "pull_request_busy"],
+  ] as const)(
+    "waits for the other run when the item is marked %s",
+    (startBlocker, expected) => {
+      expect(
+        changeRequestWaitOf(
+          { entries: [{ kind: "screen" }], willStart: true },
+          true,
+          startBlocker,
+        ),
+      ).toBe(expected);
+    },
+  );
+
+  test("names the wait for auto run before the wait for the other run", () => {
+    expect(
+      changeRequestWaitOf(
+        { entries: [{ kind: "issue_comment" }], willStart: false },
+        false,
+        "repository_busy",
+      ),
+    ).toBe("auto_run");
+  });
+
+  test("waits for nothing for a mark that is not a wait for another run", () => {
+    expect(
+      changeRequestWaitOf(
+        { entries: [{ kind: "screen" }], willStart: true },
+        true,
+        "ci_running",
+      ),
+    ).toBeUndefined();
+  });
+
   test("waits for nothing when a request of comments does not start for another reason", () => {
     expect(
       changeRequestWaitOf(

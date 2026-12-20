@@ -18,6 +18,7 @@ import { SwitchSettingRow } from "@/client/components/switch-setting-row";
 import { Input } from "@/client/components/ui/input";
 import type { Factory } from "@/client/features/factory/api/factory-api";
 import { LaunchChoiceRows } from "@/client/features/factory/components/launch-choice-rows";
+import { ParallelRunsRow } from "@/client/features/factory/components/parallel-runs-row";
 import { SettingsLoadFailed } from "@/client/features/factory/components/settings-load-failed";
 import { useLaunchChoices } from "@/client/features/factory/hooks/use-launch-choices";
 import {
@@ -339,6 +340,7 @@ function AgentSettingRows({
         fields={REVIEW_BACKLOG_FIELDS}
         initial={settings}
       />
+      <ParallelRunsRow current={settings.parallelRuns} />
       {/* スイッチは、押したらすぐ保存する(「保存」は置かない)。ログインの行は、ページの最後に置く。 */}
       <SwitchSettingRow
         title="スリープの防止"
@@ -352,9 +354,9 @@ function AgentSettingRows({
 }
 
 /**
- * 設定の画面の「エージェント」のページの本文。1回の実行の上限、モデル、effort、着手を控える使用率、PR の確認待ちの上限、スリープの防止、claude のログインの行を置く。
+ * 設定の画面の「エージェント」のページの本文。1回の実行の上限、モデル、effort、着手を控える使用率、PR の確認待ちの上限、同時に進める数、スリープの防止、claude のログインの行を置く。
  *
- * 数の欄は、行ごとに「保存」で保存する(`useSettingForm`)。モデルと effort の選択は、選んだらすぐ保存する(`useLaunchChoices`)。スイッチ(スリープの防止)は、押したらすぐ保存する(`useFactorySwitch`)。
+ * 数の欄は、行ごとに「保存」で保存する(`useSettingForm`)。モデルと effort の選択と、同時に進める数の選択は、選んだらすぐ保存する(`useLaunchChoices`、`useFactoryChoice`)。スイッチ(スリープの防止)は、押したらすぐ保存する(`useFactorySwitch`)。
  * `factory` は、ルートの loader が読んだファクトリーの状態。
  * 一度も読めていなければ(null)、行の代わりに、読めなかったことと再読み込みのボタンを出す。
  * `keepAwake` は、「スリープの防止」の入切。アプリの枠が持ち、コマンドパレットと共有する。
