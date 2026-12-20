@@ -64,6 +64,7 @@ for i in $(seq 60); do
 done
 URL=$(grep -Eo 'http://127\.0\.0\.1:[0-9]+' "$SHOTS/preview.log" | head -1)
 [ -n "$URL" ] || { cat "$SHOTS/preview.log"; exit 1; }
+echo "preview pids:" $PREVIEW $(pgrep -P $PREVIEW)
 
 shot() { bunx --bun playwright screenshot --full-page --timeout 30000 --wait-for-timeout 1000 "$@"; }
 shot --viewport-size 1280,800 --color-scheme light "$URL/settings" "$SHOTS/wide-light.png"
@@ -76,7 +77,9 @@ shot --viewport-size 390,844 --color-scheme light "$URL/settings" "$SHOTS/narrow
   - 理由: 空だと、`/settings` を外のホスト名として開こうとするため
 - 撮った後に、画像を Read で開いて見る
 - 流した後に、次の2つを確かめる
-  - `pgrep -fl tools/preview` に、自分の起こしたサーバーが残っていない
+  - `ps -p <番号>` に、`preview pids:` の行に出た番号が、どれも残っていない
+    - 残っていたら、その番号だけを `kill -TERM` で止める
+    - ほかの番号の見本は、ほかの人や実行のものなので、止めない
   - `git status --short` に、画像が出ない
 
 ### 押して開く状態を撮る
@@ -100,6 +103,13 @@ pw click "getByRole('button', { name: 'サイドバーを開く' })"
 pw screenshot --filename="$SHOTS/sidebar.png"
 ```
 
+- 1枚で終えず、`resize` と `set-color-scheme` を変えて、`pw screenshot` を繰り返す
+  - 広い幅の明るい配色と暗い配色、狭い幅の3つを撮る
+  - 画像のファイル名は、1枚ごとに変える
+  - 幅で押す相手が変わるときは、開き直してから撮る
+- 流した後に、`bunx --bun playwright cli list` に `preview` が出ないことを確かめる
+  - 理由: `cli` のブラウザは別のプロセスグループで動き、ファクトリーも止められないため
+  - 残っていたら、`bunx --bun playwright cli -s=preview close` をもう一度流す
 - `--browser=chromium` を省かない
   - 理由: 省くと、利用者の Chrome のアプリを起こすため
 - `PLAYWRIGHT_MCP_OUTPUT_DIR` を省かない
