@@ -1,6 +1,6 @@
 // テーブル定義。drizzle-kit が読んで、マイグレーションの SQL を作る。
 // drizzle-kit が解決できない恐れがあるので、`@/` を import しない。
-// NULL を許す列(`deleted_at`、`products` の拡張リポジトリの列と `issue_label_prefix`、`repositories` の GitHub の列、`work_items.product_id`、`work_items.repository`、`work_items.caused_by_work_item_id`、`work_items` のパターンの選び手と理由と判断の印(`pattern_chosen_by` と `pattern_reason` と `pattern_judged_at`)、`runs` の終わるまで決まらない列、`runs` の止めたことと承認したことの列、`run_designs` の承認の列(`approved_at` と `approved_digest`)、`run_launches` の `claude_code_version` と `telemetry_key` と `requested_model` と `requested_effort` と `model` と `used_models`、`factory_settings` のモデルと effort の6列(`agent_model` から `readiness_model` まで)、`factory_settings` の行き先の2列(`audit_item_product_id` と `audit_item_repository`)、`run_api_calls` の数と名前の列(`model` から `error_type` まで)、`runs` の測るための列、`runs.merge_commit_sha`、`runs.post_merge_ci`、`runs` の修正の実行だけが持つ列、`runs.continues_run_id`、`runs.pushed_sha`、`runs.report`、`runs.review_report`、`runs.change_summary`、`runs.pr_body`、`pr_claim_checks.reason`、`work_item_status_changes.run_id`、`change_requests` の `run_id` と `withdrawn_at`、`change_request_entries` の GitHub の列と返信の列、`github_posts` の `entry_id` と理由と投稿したコメントの列、`github_issues` の理由と `labeled_at` と `work_item_id` と `added_notice_at` と `changes_seen_at` と `body_edited_at` と `latest_comment_at`、`github_pull_requests` の理由と `triggered_at` と `work_item_id` と `head_sha_at_label` と `rereview_trigger` と `relabel_pending_at` と `relabel_head_sha`、`pull_request_review_replies` の理由と `review_id` と `author_login` と `body` と `path` と `line`、`pull_request_reviews.stop_reason`、`pull_request_reviews` の `previous_review_id` と `previous_shown`、`pull_request_review_thread_resolves.reason`、`review_handoffs` の `fix_rereview_outcome` と `fix_rereview_run_id` と `fix_rereview_decided_at`、`pull_request_review_posts` の理由と GitHub の列と `status_state` と `head_moved`、`input_requests` の `agent_message` と `note` と `answered_at` と `continuation_run_id` と `closed_at`、`improvement_proposals.failed_check`、`setting_changes` の `target_id` と `target_label` と `before` と `after`)を除き、全列を NOT NULL にする。
+// NULL を許す列(`deleted_at`、`products` の拡張リポジトリの列と `issue_label_prefix`、`repositories` の GitHub の列、`work_items.product_id`、`work_items.repository`、`work_items.caused_by_work_item_id`、`work_items` のパターンの選び手と理由と判断の印(`pattern_chosen_by` と `pattern_reason` と `pattern_judged_at`)、`runs` の終わるまで決まらない列、`runs` の止めたことと承認したことの列、`run_designs` の承認の列(`approved_at` と `approved_digest`)、`run_launches` の `claude_code_version` と `telemetry_key` と `requested_model` と `requested_effort` と `model` と `used_models`、`factory_settings` のモデルと effort の6列(`agent_model` から `readiness_model` まで)、`factory_settings` の行き先の2列(`audit_item_product_id` と `audit_item_repository`)、`run_api_calls` の数と名前の列(`model` から `error_type` まで)、`runs` の測るための列、`runs.merge_commit_sha`、`runs.post_merge_ci`、`runs` の修正の実行だけが持つ列、`runs.continues_run_id`、`runs.pushed_sha`、`runs.report`、`runs.review_report`、`runs.change_summary`、`runs.pr_body`、`pr_claim_checks.reason`、`work_item_status_changes.run_id`、`change_requests` の `run_id` と `withdrawn_at`、`change_request_entries` の GitHub の列と返信の列、`github_posts` の `entry_id` と理由と投稿したコメントの列、`github_issues` の理由と `labeled_at` と `work_item_id` と `added_notice_at` と `changes_seen_at` と `body_edited_at` と `latest_comment_at`、`github_pull_requests` の理由と `triggered_at` と `work_item_id` と `head_sha_at_label` と `rereview_trigger` と `relabel_pending_at` と `relabel_head_sha`、`pull_request_review_replies` の理由と `review_id` と `author_login` と `body` と `path` と `line`、`pull_request_reviews.stop_reason`、`pull_request_reviews` の `previous_review_id` と `previous_shown`、`pull_request_review_thread_resolves.reason`、`review_handoffs` の `fix_rereview_outcome` と `fix_rereview_run_id` と `fix_rereview_decided_at`、`pull_request_review_posts` の理由と GitHub の列と `status_state` と `head_moved`、`input_requests` の `agent_message` と `note` と `answered_at` と `continuation_run_id` と `closed_at`、`improvement_proposals.failed_check`、`setting_changes` の `target_id` と `target_label` と `before` と `after`、`away_periods` の版の4列(`start_tag` と `start_commit` と `end_tag` と `end_commit`)と `auto_run_change_id` と終わりの列(`ended_at` から `limited_ms` まで))を除き、全列を NOT NULL にする。
 // 種別と状態に CHECK を、並び順に UNIQUE を付けない理由と、STRICT テーブルにしない理由は、
 // docs/development/database.md の「列と制約の決まり」にある。
 
@@ -1491,5 +1491,54 @@ export const settingChanges = sqliteTable(
   (table) => [
     // 期間で絞り、新しい順に件数を区切って読む。表を総なめにしないため。
     index("setting_changes_changed_at_idx").on(table.changedAt),
+  ],
+);
+
+// 離席の記録。1離席につき1行で、始めるときに足し、終えるときに終わりの列を書く。
+// 開いた行(`ended_at` が NULL)は、たかだか1つである。DB の部分一意索引が守る。
+// 項目と実行の ID は、JSON の文字列で持ち、外部キーにしない。作業項目を完全に消した後も、離席の記録は残し、要約から落とす。
+export const awayPeriods = sqliteTable(
+  "away_periods",
+  {
+    // 離席の ID。UUID v7。
+    id: text("id").primaryKey(),
+    // 離席を始めた時刻。UTC のミリ秒。DB の既定値は付けない。時刻の SSOT は Clock の ports である。
+    startedAt: integer("started_at", { mode: "timestamp_ms" }).notNull(),
+    // 始めたときのサーバーの版。版の差を、お知らせに出すために持つ。版が分からないサーバーは NULL。
+    startTag: text("start_tag"),
+    startCommit: text("start_commit"),
+    // 始めたときの `work_item_status_changes` の最大の ID。履歴がなければ 0。これより後の ID の行が、離席の間の移り変わりである。
+    firstChangeId: integer("first_change_id").notNull(),
+    // 離席が自動進行を入れたときの、`setting_changes` の行の ID。入れていなければ NULL(もともと入っていた)。
+    // 終えるとき、`key` が `autoRun` の最新の行がこの ID なら、切に戻す。違えば、人が操作したので触らない。
+    autoRunChangeId: integer("auto_run_change_id"),
+    // 始めたときに、人の番だった項目の ID の JSON 配列。離席の間に番になった項目を決めるために持つ。
+    turnsAtStart: text("turns_at_start").notNull(),
+    // 始めたときに終わっていなかった実行の、ID と費用(米ドル)の JSON オブジェクト。離席の間の費用を、差で出すために持つ。
+    costsAtStart: text("costs_at_start").notNull(),
+    // 終えた時刻。UTC のミリ秒。NULL なら、離席が続いている。
+    endedAt: integer("ended_at", { mode: "timestamp_ms" }),
+    // 終えたときの `work_item_status_changes` の最大の ID。終えるまでは NULL。
+    lastChangeId: integer("last_change_id"),
+    // 終えたときのサーバーの版。
+    endTag: text("end_tag"),
+    endCommit: text("end_commit"),
+    // 終えたときに、人の番だった項目と、その時刻の JSON 配列。並びは、要約の並びである。終えるまでは NULL。
+    turns: text("turns"),
+    // 離席の期間にファクトリーが作業した時間(ミリ秒)。終えるまでは NULL。
+    workMs: integer("work_ms"),
+    // 離席の期間の費用(米ドル)。終えるまでは NULL。
+    costUsd: real("cost_usd"),
+    // 離席の期間に、利用の上限で実行が止まっていた時間(ミリ秒)。終えるまでは NULL。
+    limitedMs: integer("limited_ms"),
+  },
+  (table) => [
+    // 開いた行を、たかだか1つにする。式の索引なので、すべての開いた行が同じ値(1)を持ち、2つ目は断られる。
+    // where に値を埋め込まない。drizzle-kit は SQL の文だけを取り、埋め込んだ値を捨てるため。
+    uniqueIndex("away_periods_open_unique")
+      .on(sql`(1)`)
+      .where(isNull(table.endedAt)),
+    // 最後に終えた離席を、終えた時刻の新しい順で引く。
+    index("away_periods_ended_at_idx").on(table.endedAt),
   ],
 );
