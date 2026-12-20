@@ -6,7 +6,7 @@
  * 取り出した表の小さなテストでは、取り違えを見つけられないので、本物のサーバーの、偽の gh への問い合わせで確かめる。
  * - 起動の直後: PR の取り込み、マージ後の見張り、改善案の回が、間隔(60秒、24時間)を待たずに動く
  * - 設定の切り替えの直後: Issue の取り込み、PR のレビュー、マージした PR の監査が、それぞれの回を、間隔(5分、1時間)を待たずに流す
- * - 設定の「GitHub」のページの「今すぐ読む」の直後: Issue の取り込みと PR のレビューが、どちらの回も、間隔(5分)を待たずに流す
+ * - 作業項目の一覧の上の帯の「同期」の直後: Issue の取り込みと PR のレビューが、どちらの回も、間隔(5分)を待たずに流す
  * どの行も、その行だけが出す問い合わせか、記録で確かめる。別の行の問い合わせが、まぎれ込んでも通らない。
  */
 
@@ -238,11 +238,12 @@ test("the rounds of the watchers run right after boot and right after their sett
     expect((await calls(factory)).slice(before)).not.toContain("isIssuesQuery");
   });
 
-  await test.step("pressing read now on the GitHub settings runs both rounds at once", async () => {
+  await test.step("pressing sync on the band of the work items runs both rounds at once", async () => {
     await waitForQuiet(factory);
     const before = (await calls(factory)).length;
-    await page.goto(`${factory.url}settings/github`);
-    await page.getByRole("button", { name: "今すぐ読む" }).click();
+    await page.goto(factory.url);
+    const sync = page.getByRole("button", { name: "同期", exact: true });
+    await sync.click();
     await expect
       .poll(async () => (await calls(factory)).slice(before), {
         timeout: SOON_MS,
@@ -250,10 +251,10 @@ test("the rounds of the watchers run right after boot and right after their sett
       .toEqual(
         expect.arrayContaining(["isIssuesQuery", "isPullRequestsQuery"]),
       );
-    // 読み終えると、行が最後に読んだ時刻を出す。
-    await expect(page.getByText(/^Issue: .*に読みました/)).toBeVisible({
-      timeout: SOON_MS,
-    });
+    // 読み終えると、また押せるようになり、ツールチップが最後の同期を出す。
+    await expect(sync).toBeEnabled({ timeout: SOON_MS });
+    await sync.hover();
+    await expect(page.getByRole("tooltip")).toContainText("最後の同期:");
   });
 
   await test.step("switching on the audit of merged pull requests adds an audit item at once", async () => {

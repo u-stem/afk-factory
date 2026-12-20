@@ -23,6 +23,7 @@ import { LiveDataLocationRow } from "@/client/features/data-location/components/
 import { fetchFactory } from "@/client/features/factory/api/factory-api";
 import { AgentSettings } from "@/client/features/factory/components/agent-settings";
 import { GitHubSettings } from "@/client/features/factory/components/github-settings";
+import { GithubSyncButton } from "@/client/features/factory/components/github-sync-button";
 import { UpdateVersionRow } from "@/client/features/factory/components/update-version-row";
 import {
   fetchProduct,
@@ -262,8 +263,12 @@ const workItemsRoute = createRoute({
   component: WorkItemsRoute,
 });
 
+// 上の帯の右には、追加のボタンの左に、ラベルを付けた Issue と PR の「同期」を置く。
+// 読むのはファクトリー全体の Issue と PR なので、プロダクトのページには置かない。
+// 機能どうしは import しないので、枠が持つ同期を、ここで渡す。
 function WorkItemsRoute() {
   const { items } = workItemsRoute.useLoaderData<typeof router>();
+  const { githubSync } = useShellSwitches();
   const tab = useListTab({
     attention: attentionItemsRoute.id,
     auto: autoItemsRoute.id,
@@ -273,6 +278,11 @@ function WorkItemsRoute() {
   return (
     <WorkItemsPage
       title="作業項目"
+      toolbar={
+        githubSync.available ? (
+          <GithubSyncButton sync={githubSync} />
+        ) : undefined
+      }
       tab={tab}
       counts={tabCounts(items, undefined)}
       links={{
@@ -900,7 +910,7 @@ function ProductRoute() {
 }
 
 // 上の階層の画面がないので、「戻る」は置かない(スマホの幅では、帯の左に「サイドバーを開く」が出る)。
-// 上の帯の右には、追加のボタンの後ろに、設定の画面へ移る「プロダクトの設定」だけを足す。名前の変更と削除は、設定の画面と ⌘K に置く。
+// 上の帯の右には、追加のボタンの左に、設定の画面へ移る「プロダクトの設定」だけを足す。名前の変更と削除は、設定の画面と ⌘K に置く。
 // ⌘K の「このプロダクト」は、この画面にも置く。「名前を変更」は、設定の画面へ移って、名前の欄へフォーカスを移す。
 function ProductPage({
   product,

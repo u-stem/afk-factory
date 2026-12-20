@@ -116,7 +116,7 @@ export function toFactoryResponse(factory: Awaited<ReturnType<GetFactory>>) {
     version: { commit: factory.version.commit, tag: factory.version.tag },
     // 新しいリリースがあるかの状態。見張りが確かめた最後の結果で、設定の画面の「版」の行だけが読む。MCP の入口には出さない。
     update: factory.update,
-    // ラベルを付けた Issue と PR の読み込みの様子。設定の画面の「GitHub」のページが読む。MCP の入口の状態には出さない(今すぐ読むツールが返す)。
+    // ラベルを付けた Issue と PR の読み込みの様子。画面の作業項目の一覧の「同期」が読む。MCP の入口の状態には出さない(今すぐ読むツールが返す)。
     githubIntake: toGithubIntakeResponse(factory.githubIntake),
     // 続いている離席の様子と、終えた離席があるか。画面の離席の幕と「おかえり」だけが読む。MCP の入口には出さない。
     away: factory.away === null ? null : toAwayViewResponse(factory.away),
