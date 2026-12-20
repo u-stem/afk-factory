@@ -13,7 +13,10 @@ const FULL_NAME = "acme/blog-kit";
 // このサーバーが待ち受けているポート。`mcp.json` が、このポートの自分自身を指していたら、渡さない。
 const FACTORY_PORTS = [23501, 23500];
 
-type Extra = Omit<NonNullable<Parameters<typeof commitToClone>[1]>, "fullName">;
+type Extra = Omit<
+  NonNullable<Parameters<typeof commitToClone>[1]>,
+  "fullName" | "allowEmpty"
+>;
 
 useScratch();
 
@@ -25,7 +28,12 @@ async function read(
   files: Readonly<Record<string, string>>,
   extra: Extra = {},
 ) {
-  const sha = await commitToClone(files, { ...extra, fullName: FULL_NAME });
+  const sha = await commitToClone(files, {
+    ...extra,
+    fullName: FULL_NAME,
+    // 何も置かないリポジトリも読ませるため。
+    allowEmpty: true,
+  });
   return {
     sha,
     result: await readProductStage(git, FULL_NAME, sha, FACTORY_PORTS),

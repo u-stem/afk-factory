@@ -103,6 +103,7 @@ async function ensureClone(fullName: string): Promise<string> {
  *   `links` はパスから指す先への対応で、シンボリックリンクとして入れる。
  *   `gitlinks` はパスからサブモジュールのコミットへの対応。中身は、複製から `cat-file` で読めない。
  *   `blobs` は、作業のフォルダを通さずに索引へ直に足すファイル。大文字と小文字を区別しないファイルシステムでも、綴りだけが違う名前を並べて置ける。
+ *   `allowEmpty` は、前のコミットから変更がなくてもコミットする。省くと、変更がなければ例外を投げる。
  * @returns 足したコミットの SHA。
  */
 export async function commitToClone(
@@ -112,6 +113,7 @@ export async function commitToClone(
     readonly links?: Readonly<Record<string, string>>;
     readonly gitlinks?: Readonly<Record<string, string>>;
     readonly blobs?: Readonly<Record<string, string>>;
+    readonly allowEmpty?: boolean;
   } = {},
 ): Promise<string> {
   const {
@@ -119,6 +121,7 @@ export async function commitToClone(
     links = {},
     gitlinks = {},
     blobs = {},
+    allowEmpty = false,
   } = extra;
   const clone = await ensureClone(fullName);
   for (const [path, target] of Object.entries(links)) {
@@ -145,5 +148,9 @@ export async function commitToClone(
   for (const [path, commit] of Object.entries(gitlinks)) {
     stage("160000", commit, path);
   }
-  return commitIndex(at, ["--allow-empty", "--message", "change"]);
+  return commitIndex(at, [
+    ...(allowEmpty ? ["--allow-empty"] : []),
+    "--message",
+    "change",
+  ]);
 }
