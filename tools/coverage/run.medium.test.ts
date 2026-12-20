@@ -279,9 +279,12 @@ test("waits", () => Bun.sleep(50));
     test(
       "says nothing for a file within the target",
       async () => {
-        expect((await runSlow({ CI: "true" })).stderr).not.toContain(
-          "Test files over",
-        );
+        const { exitCode, stderr } = await runSlow({ CI: "true" });
+
+        expect([exitCode, stderr]).toEqual([
+          0,
+          expect.not.stringContaining("Test files over"),
+        ]);
       },
       TIMEOUT_MS,
     );
