@@ -106,23 +106,19 @@ export function auditPrePrReviews(input: {
     const fix = input.fixes.find(
       (one) => one.runId === review.runId && one.headSha === review.headSha,
     );
-    const handlings = review.report.findings.map((_, index) =>
-      handlingOf(fix, index),
-    );
-    review.report.findings.forEach((one, index) => {
-      findings.push({
-        ...one,
-        review: "pre_pr",
-        round: position + 1,
-        rounds: ordered.length,
-        index,
-        handling: handlings[index] ?? { kind: "fix_unreadable" },
-      });
-    });
+    const own = review.report.findings.map((one, index): PrePrAuditFinding => ({
+      ...one,
+      review: "pre_pr",
+      round: position + 1,
+      rounds: ordered.length,
+      index,
+      handling: handlingOf(fix, index),
+    }));
+    findings.push(...own);
     reviews.push({
       outcome: "reviewed",
       countable: completedFindingCount(review.report) !== null,
-      handlings,
+      handlings: own.map((one) => one.handling),
     });
   });
   return { reviews, findings };

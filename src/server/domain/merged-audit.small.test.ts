@@ -1007,7 +1007,7 @@ describe("mergedAuditText: the review before the pull request", () => {
 
   test("lists the finding of the review before the pull request with its handling and reason", () => {
     expect(text({ reviewFindings: [prePrFinding()] }).description).toContain(
-      "[1] must src/b.ts:3 — PR 前のレビュー\n扱い: PR を作る前に、直さないと決めた\n見出し: Unfixed finding\n本文:\n  The value can be null here.\n理由:\n  It cannot be null.\n",
+      "[1] must src/b.ts:3 — PR 前のレビュー\n扱い: PR を作る前に、直さないと決めた\nエージェントの理由:\n  It cannot be null.\n見出し: Unfixed finding\n本文:\n  The value can be null here.\n",
     );
   });
 
@@ -1019,13 +1019,13 @@ describe("mergedAuditText: the review before the pull request", () => {
 
   test("tells that the review before the pull request is older than the others", () => {
     expect(text({ reviewFindings: [prePrFinding()] }).description).toContain(
-      "重い順に、同じ重さなら新しいレビューの順に載せています。PR 前のレビューは、PR を作った後のレビューより古い扱いです。",
+      "直した記録がある指摘は、最後に載せています。その前後のそれぞれで、重い順に、同じ重さなら新しいレビューの順です。PR 前のレビューは、PR を作った後のレビューより古い扱いです。",
     );
   });
 
   test("tells which texts the agents wrote and which the factory recorded", () => {
     expect(text({ reviewFindings: [prePrFinding()] }).description).toContain(
-      "「扱い」は、ファクトリーの記録から読んだものです。「理由」と「返信」は、エージェントが書いた文です。記録にないことは、記録にないと書いています。",
+      "「扱い」は、ファクトリーの記録から読んだものです。「エージェントの理由」と「返信」は、エージェントが書いた文です。記録にないことは、記録にないと書いています。",
     );
   });
 

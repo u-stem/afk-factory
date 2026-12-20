@@ -107,11 +107,11 @@ describe("excerptReviewFindings", () => {
         }),
       ]),
     ).toContain(
-      `扱い: 元の項目の修正に渡した（修正の実行の返信: ${word}）\n見出し`,
+      `扱い: 元の項目の修正に渡した（修正の実行の返信: ${word}）\n返信:`,
     );
   });
 
-  test("writes the body of the reply, indented, after the body of the finding", () => {
+  test("writes the body of the reply, indented, before the title, so that a long finding does not cut it", () => {
     expect(
       textOf([
         finding({
@@ -121,7 +121,7 @@ describe("excerptReviewFindings", () => {
           },
         }),
       ]),
-    ).toContain("返信:\n  not needed\n  second");
+    ).toContain("返信:\n  not needed\n  second\n見出し: ");
   });
 
   test("says that a finding was held for a person when only minor findings came again", () => {
@@ -414,7 +414,9 @@ describe("excerptReviewFindings: the findings of the review before the pull requ
   });
 
   test("says that a finding was fixed before the pull request", () => {
-    expect(textOf([prePr()])).toContain("扱い: PR を作る前に直した\n見出し");
+    expect(textOf([prePr()])).toContain(
+      "扱い: PR を作る前に直した\nエージェントの理由:\n",
+    );
   });
 
   test("says that a finding was declined before the pull request", () => {
@@ -429,13 +431,13 @@ describe("excerptReviewFindings: the findings of the review before the pull requ
     ).toContain("扱い: PR を作る前に、質問に答えた\n");
   });
 
-  test("writes the reason of the agent, indented, after the body", () => {
+  test("writes the reason of the agent, indented, before the title, so that a long finding does not cut it", () => {
     expect(
       textOf([
         prePr({ handling: { kind: "declined", reply: "not a bug\nsecond" } }),
       ]),
     ).toContain(
-      "本文:\n  The value can be null here.\n理由:\n  not a bug\n  second",
+      "エージェントの理由:\n  not a bug\n  second\n見出し: Missing null check\n",
     );
   });
 
@@ -463,7 +465,7 @@ describe("excerptReviewFindings: the findings of the review before the pull requ
   test("writes no reason block for a finding that was not fixed", () => {
     expect(
       textOf([prePr({ handling: { kind: "unfixed", reason: "budget_cap" } })]),
-    ).not.toContain("理由:\n");
+    ).not.toContain("エージェントの理由:");
   });
 
   test("says that there is no fix record", () => {
@@ -510,10 +512,61 @@ describe("excerptReviewFindings: the findings of the review before the pull requ
 
   test("puts a heavier finding of the review before the pull request first", () => {
     expect(
-      textOf([finding({ label: "imo" }), prePr({ label: "must" })]).split(
-        "\n",
-      )[0],
+      textOf([
+        finding({ label: "imo" }),
+        prePr({ label: "must", handling: { kind: "no_fix_record" } }),
+      ]).split("\n")[0],
     ).toContain("PR 前のレビュー");
+  });
+
+  test("puts a finding that was fixed after a lighter one that was not", () => {
+    expect(
+      textOf([
+        prePr({ label: "must" }),
+        prePr({ label: "nits", handling: { kind: "declined", reply: "r" } }),
+      ]).split("\n")[0],
+    ).toStartWith("[1] nits ");
+  });
+
+  test("puts a finding that the fix run fixed after one without a record", () => {
+    expect(
+      textOf([
+        finding({
+          handling: { kind: "handed_off", reply: { kind: "fix", body: "r" } },
+        }),
+        prePr({ label: "imo", handling: { kind: "no_fix_record" } }),
+      ]).split("\n")[0],
+    ).toStartWith("[1] imo ");
+  });
+
+  test("puts a finding that the fix run declined before one that was fixed", () => {
+    expect(
+      textOf([
+        prePr({ label: "must" }),
+        finding({
+          label: "imo",
+          handling: {
+            kind: "handed_off",
+            reply: { kind: "decline", body: "r" },
+          },
+        }),
+      ]).split("\n")[0],
+    ).toStartWith("[1] imo ");
+  });
+
+  test("keeps a finding that was not fixed when the fixed ones alone fill the total", () => {
+    expect(
+      textOf([
+        ...Array.from({ length: 20 }, (_, index) =>
+          prePr({ index, body: "b".repeat(300) }),
+        ),
+        prePr({
+          label: "nits",
+          title: "left alone",
+          handling: { kind: "declined", reply: "r" },
+        }),
+      ]),
+    ).toContain("left alone");
   });
 
   test("puts the newer of two reviews before the pull request first", () => {

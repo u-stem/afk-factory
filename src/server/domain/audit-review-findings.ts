@@ -208,7 +208,7 @@ function agentTextOf(
     return handling.kind === "fixed" ||
       handling.kind === "declined" ||
       handling.kind === "answered"
-      ? { label: "理由:", body: handling.reply }
+      ? { label: "エージェントの理由:", body: handling.reply }
       : null;
   }
   return finding.handling.kind === "handed_off" &&
@@ -251,12 +251,13 @@ function entryText(
   const text = [
     `[${position}] ${finding.label} ${locationText(finding)} — ${reviewText(finding)}`,
     `扱い: ${findingHandlingText(finding)}`,
-    `見出し: ${toSingleLine(title.text, TITLE_MAX)}`,
-    "本文:",
-    ...body.lines,
+    // 見送りが妥当かを見る材料なので、長い本文に押し出されて切れないよう、本文より前に置く。
     ...(agentText === null || replyBlock === null
       ? []
       : [agentText.label, ...replyBlock.lines]),
+    `見出し: ${toSingleLine(title.text, TITLE_MAX)}`,
+    "本文:",
+    ...body.lines,
     ...(cut ? ["注: 閉じていない HTML の構文があったので、後ろを除いた"] : []),
   ].join("\n");
   const limited = truncateText(text, AUDIT_REVIEW_FINDING_MAX_LENGTH, "start");
@@ -266,10 +267,21 @@ function entryText(
   };
 }
 
-// 重い順(must が先)、同じなら新しいレビュー、同じなら報告の中の順。
-// PR 前のレビューは、PR を作った後のどのレビューより古い。
-function byWeight(a: AuditReviewFinding, b: AuditReviewFinding): number {
+// 直した記録がある指摘か。修正の実行が「直した」と答えたものと、PR を作る前に直したものである。
+function isFixed(finding: AuditReviewFinding): boolean {
+  if (finding.review === "pre_pr") return finding.handling.kind === "fixed";
   return (
+    finding.handling.kind === "handed_off" &&
+    finding.handling.reply?.kind === "fix"
+  );
+}
+
+// 直した記録がある指摘は最後。それぞれの中は、重い順(must が先)、同じなら新しいレビュー、同じなら報告の中の順。
+// 監査は、見送りが妥当だったかを見る。直した指摘が枠を埋めて、直していない指摘を押し出さないようにするため。
+// PR 前のレビューは、PR を作った後のどのレビューより古い。
+function byPriority(a: AuditReviewFinding, b: AuditReviewFinding): number {
+  return (
+    Number(isFixed(a)) - Number(isFixed(b)) ||
     FINDING_LABELS.indexOf(a.label) - FINDING_LABELS.indexOf(b.label) ||
     Number(a.review === "pre_pr") - Number(b.review === "pre_pr") ||
     b.round - a.round ||
@@ -280,9 +292,9 @@ function byWeight(a: AuditReviewFinding, b: AuditReviewFinding): number {
 /**
  * レビューの指摘を、監査の頼みに載せる文にする。
  *
- * 重い順(`must` が先)、同じ重さなら新しいレビューの順に並べ、上限に収まるところまでを載せる。PR 前のレビューは、PR を作った後のレビューより古い。
+ * 直した記録がある指摘を最後にし、それぞれの中を、重い順(`must` が先)、同じ重さなら新しいレビューの順に並べ、上限に収まるところまでを載せる。PR 前のレビューは、PR を作った後のレビューより古い。
  * 上限は、件数(`AUDIT_REVIEW_FINDINGS_MAX`)と、文の長さの合計(`totalMax`)である。
- * 合計は、指摘の間の空の行を含め、UTF-16 の単位で数える。返信と本文は、指摘ごとの上限で先に切れやすい。
+ * 合計は、指摘の間の空の行を含め、UTF-16 の単位で数える。本文は、指摘ごとの上限で先に切れやすい。
  * 入らない指摘に出会ったら、そこで止める。後ろの軽い指摘を先に載せて、順を崩さないため。
  * 指摘の見出し、本文、パス、修正の実行の返信は、人かエージェントが書いた文なので、見えない文字と描画されない HTML を除く。
  * 各行の字下げで、本文の行が、指摘の先頭の行に見えないようにする。
@@ -301,7 +313,7 @@ export function excerptReviewFindings(
   readonly omitted: number;
   readonly shortened: boolean;
 } {
-  const sorted = [...findings].sort(byWeight);
+  const sorted = [...findings].sort(byPriority);
   const entries: string[] = [];
   let length = 0;
   let shortened = false;
