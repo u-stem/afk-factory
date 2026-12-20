@@ -18,6 +18,8 @@ import { createAgentGithubSessions } from "@/server/application/agent-github-ses
 import { createAgentTelemetrySessions } from "@/server/application/agent-telemetry-sessions";
 import { createApproveGateDocument } from "@/server/application/approve-gate-document";
 import { createApprovePush } from "@/server/application/approve-push";
+import { createAwayState } from "@/server/application/away-state";
+import { createAwayReader } from "@/server/application/away-summary";
 import { createCachedLoginStatus } from "@/server/application/cached-login-status";
 import { createCancelClosedIssueItems } from "@/server/application/cancel-closed-issue-items";
 import { createCancelClosedPullRequestItems } from "@/server/application/cancel-closed-pull-request-items";
@@ -118,6 +120,7 @@ import { createRestoreRepository } from "@/server/application/restore-repository
 import { createRestoreWorkItem } from "@/server/application/restore-work-item";
 import { createResumeWorkItem } from "@/server/application/resume-work-item";
 import { createRetryWorkItem } from "@/server/application/retry-work-item";
+import { createReturnFromAway } from "@/server/application/return-from-away";
 import {
   createReadHeadChecks,
   createReviewCiWait,
@@ -130,6 +133,7 @@ import { createSetAuditProposalTreatment } from "@/server/application/set-audit-
 import { createSetFactoryHold } from "@/server/application/set-factory-hold";
 import { createSetProductExtension } from "@/server/application/set-product-extension";
 import { createSetProductIssueLabel } from "@/server/application/set-product-issue-label";
+import { createStartAway } from "@/server/application/start-away";
 import { createStartBlocks } from "@/server/application/start-blocks";
 import { automatedWorkIdle } from "@/server/application/start-conditions";
 import { createStartFixRereviews } from "@/server/application/start-fix-rereviews";
@@ -205,6 +209,8 @@ import { resetRefusalOnDisk } from "@/server/infrastructure/db/reset-target";
 import { createSqliteAgentApiCallRepository } from "@/server/infrastructure/db/sqlite-agent-api-call-repository";
 import { createSqliteAuditProposalLinkStore } from "@/server/infrastructure/db/sqlite-audit-proposal-link-store";
 import { createSqliteAuditProposalStore } from "@/server/infrastructure/db/sqlite-audit-proposal-store";
+import { createSqliteAwayHistory } from "@/server/infrastructure/db/sqlite-away-history";
+import { createSqliteAwayPeriodRepository } from "@/server/infrastructure/db/sqlite-away-period-repository";
 import { createSqliteChangeRequestRepository } from "@/server/infrastructure/db/sqlite-change-request-repository";
 import { createSqliteCommentIntakeStore } from "@/server/infrastructure/db/sqlite-comment-intake-store";
 import { createSqliteDesignRedoRepository } from "@/server/infrastructure/db/sqlite-design-redo-repository";
@@ -1652,23 +1658,45 @@ const stopResumes = createStopResumes({
   blocks,
   clock: systemClock,
 });
+const listWorkItems = createListWorkItems({
+  postMerge: postMergeWatchStore,
+  clock: systemClock,
+  repository,
+  runs: runRepository,
+  products: productRepository,
+  changeRequests: changeRequestRepository,
+  inputRequests: inputRequestRepository,
+  blocks,
+  conflicts: pullRequestConflicts,
+  findingFixes: findingFixProgress,
+  issues: issueIntakeStore,
+  stopResumes,
+});
+// 読めない離席の行を飛ばしたときの記録。文は、行の ID と列の名前だけで、行の値を含まない。
+function unreadableAwayLogger(message: string): void {
+  logError("Unreadable away record:", message);
+}
+// 離席。画面の API だけが使う。自動進行の入切は、設定の履歴に、画面の入口(`api`)として書く。
+// 離席の幕の件数と、終えたときの要約は、同じ読み(`awayReader`)で決める。
+const awayPeriods = createSqliteAwayPeriodRepository(db, {
+  entry: "api",
+  onUnreadable: unreadableAwayLogger,
+});
+const awayReader = createAwayReader({
+  listWorkItems,
+  cleanReviews,
+  products: productRepository,
+  runs: runRepository,
+  claimChecks: createSqlitePrClaimCheckRepository(db),
+  history: createSqliteAwayHistory(db, { onUnreadable: unreadableAwayLogger }),
+  version: serverVersion,
+  onError: errorNameLogger("Error in the away:"),
+});
+const awayState = createAwayState({ periods: awayPeriods, reader: awayReader });
 const apiUseCases: ApiUseCases = {
   addWorkItem,
   checkWorkItemReadiness,
-  listWorkItems: createListWorkItems({
-    postMerge: postMergeWatchStore,
-    clock: systemClock,
-    repository,
-    runs: runRepository,
-    products: productRepository,
-    changeRequests: changeRequestRepository,
-    inputRequests: inputRequestRepository,
-    blocks,
-    conflicts: pullRequestConflicts,
-    findingFixes: findingFixProgress,
-    issues: issueIntakeStore,
-    stopResumes,
-  }),
+  listWorkItems,
   listFinishedWorkItems: createListFinishedWorkItems({
     repository,
     runs: runRepository,
@@ -1805,6 +1833,7 @@ const apiUseCases: ApiUseCases = {
   getFactory: createGetFactory({
     version: serverVersion,
     updates: updateRun,
+    away: awayState,
     settings: settingsRepository,
     status: factoryStatus,
     runs: runRepository,
@@ -1860,6 +1889,24 @@ const apiUseCases: ApiUseCases = {
     repository: createSqliteSettingChangeRepository(db),
   }),
   updateFactorySettings,
+  // 離席を始める。切れている自動進行を入れ、設定を保存したときと同じように、着手を確かめるよう知らせる。
+  startAway: createStartAway({
+    periods: awayPeriods,
+    reader: awayReader,
+    ids: uuidV7IdGenerator,
+    clock: systemClock,
+    version: serverVersion,
+    onSaved: reconcileKeepAwake,
+    onMayStart: startSoon,
+  }),
+  // 離席を終える。離席が入れた自動進行を切に戻す。
+  returnFromAway: createReturnFromAway({
+    periods: awayPeriods,
+    reader: awayReader,
+    clock: systemClock,
+    onSaved: reconcileKeepAwake,
+  }),
+  getLastAway: awayState.last,
   // 更新の準備のために、新しい作業の開始を止める。止めたときもやめたときも、着手の確かめを急がせる。MCP の入口には渡さない。
   setFactoryHold: createSetFactoryHold({
     hold: factoryHold,

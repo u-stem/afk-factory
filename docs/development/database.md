@@ -2374,6 +2374,51 @@
 - `factory_settings` には持たない
   - 利用者が画面から変える設定ではないため
 
+### away_periods
+
+| 列                   | 型      | 意味                                                                                  |
+| -------------------- | ------- | ------------------------------------------------------------------------------------- |
+| `id`                 | text    | 主キー。離席の ID（UUID v7）                                                          |
+| `started_at`         | integer | NOT NULL。離席を始めた時刻。UTC のミリ秒（`timestamp_ms`）                            |
+| `start_tag`          | text    | 始めたときのサーバーの版のタグ。版が分からなければ NULL                               |
+| `start_commit`       | text    | 始めたときのサーバーの版のコミット。版が分からなければ NULL                           |
+| `first_change_id`    | integer | NOT NULL。始めたときの、`work_item_status_changes` の最大の ID。履歴がなければ 0      |
+| `auto_run_change_id` | integer | 離席が自動進行を入れたときの、`setting_changes` の行の ID。入れていなければ NULL      |
+| `turns_at_start`     | text    | NOT NULL。始めたときに人の番だった項目の ID の JSON 配列                              |
+| `costs_at_start`     | text    | NOT NULL。始めたときに終わっていなかった実行の、ID と `cost_usd` の JSON オブジェクト |
+| `ended_at`           | integer | 終えた時刻。UTC のミリ秒。NULL なら、離席が続いている                                 |
+| `last_change_id`     | integer | 終えたときの、`work_item_status_changes` の最大の ID。終えるまでは NULL               |
+| `end_tag`            | text    | 終えたときのサーバーの版のタグ。終えるまでと、版が分からなければ NULL                 |
+| `end_commit`         | text    | 終えたときのサーバーの版のコミット。終えるまでと、版が分からなければ NULL             |
+| `turns`              | text    | 終えたときに人の番だった項目と時刻の JSON 配列。要約の並び。終えるまでは NULL         |
+| `work_ms`            | integer | 離席の期間の、ファクトリーの作業の時間（ミリ秒）。終えるまでは NULL                   |
+| `cost_usd`           | real    | 離席の期間の費用（米ドル）。終えるまでは NULL                                         |
+| `limited_ms`         | integer | 離席の期間に、利用の上限で実行が止まっていた時間（ミリ秒）。終えるまでは NULL         |
+
+- 離席1回につき1行である
+  - 始めるときに足し、終えるときに終わりの列（`ended_at` から `limited_ms` まで）を書く
+  - 離席の決まりと、要約の中身は、[away.md](../factory/away.md) にある
+- 開いた行（`ended_at` が NULL）は、たかだか1つである
+  - 部分一意索引 `away_periods_open_unique` が守る
+  - 索引は、式 `(1)` に、`ended_at` が NULL の行だけを掛ける
+  - 列に掛けないのは、NULL どうしが一意の検査で別の値になるためである
+- 開始と終了は、自動進行の入切と同じ IMMEDIATE のトランザクションで書く
+  - 書くのは、`sqlite-away-period-repository.ts` である
+  - 設定の書き換えは、`updateFactorySettingsIn` を、同じトランザクションで呼ぶ
+  - `auto_run_change_id` は、その関数が返した、自動進行の履歴の行の ID である
+- 項目と実行の ID は、JSON で持つ
+  - 外部キーにしない
+  - 作業項目を完全に消すときも、この表には触れない
+- 履歴は、`work_item_status_changes` の ID の範囲で読む
+  - 範囲は、`first_change_id` より後で、`last_change_id` まで
+  - `changed_at` に索引がないためである
+- JSON の列は、読み戻すときに zod で形を確かめる
+  - 始めの列（`turns_at_start` と `costs_at_start`）が読めない行は、空の値で読み、行の ID と列の名前をログに残す
+    - 続いている離席を、始めの列のために、終えられなくしないため
+  - 終わりの列（`turns` など）が読めない終えた行は、見つけなかったことにして、ログに残す
+- `ended_at` に索引を置く
+  - 最後に終えた離席を、終えた時刻の新しい順で引くため
+
 ### counters
 
 | 列           | 型      | 意味                                 |

@@ -308,6 +308,7 @@ describe("openDatabase", () => {
       ["audit_proposal_work_items"],
       ["audit_proposals"],
       ["audits"],
+      ["away_periods"],
       ["change_request_entries"],
       ["change_requests"],
       ["comment_intake"],

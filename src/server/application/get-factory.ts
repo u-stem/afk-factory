@@ -1,4 +1,6 @@
 import { type Attention, listAttention } from "@/server/application/attention";
+import type { AwayState } from "@/server/application/away-state";
+import type { AwayView } from "@/server/application/away-summary";
 import { LOGIN_CACHE_MS } from "@/server/application/cached-login-status";
 import { commentIntakeOf } from "@/server/application/comment-intake-state";
 import type { CleanReviewCompletion } from "@/server/application/complete-clean-review";
@@ -139,6 +141,10 @@ type Factory = {
    * 更新を予約しているときは `waiting`、更新が始まっているときは `updating`、最後の更新が失敗したときは `failed` である。
    */
   readonly update: UpdateView;
+  /** 続いている離席の様子。離席中でなければ null。画面だけが読む。MCP の入口には出さない。 */
+  readonly away: AwayView | null;
+  /** 終えた離席があるか。最後の要約を開き直せるかを、画面が決めるのに使う。MCP の入口には出さない。 */
+  readonly hasLastAway: boolean;
 };
 
 export type GetFactory = () => Promise<Factory>;
@@ -186,6 +192,8 @@ export function createGetFactory(deps: {
   readonly version: ServerVersion;
   /** 新しいリリースと、画面から始めた更新の状態。今の状態を読むだけで、確かめには行かない。更新の記録を読む。 */
   readonly updates: { readonly view: () => Promise<UpdateView> };
+  /** 離席の今の状態。続いている離席の様子と、終えた離席の有無を読む。 */
+  readonly away: Pick<AwayState, "current" | "hasLast">;
   readonly settings: Pick<FactorySettingsRepository, "get">;
   readonly status: Pick<
     FactoryStatus,
@@ -498,6 +506,8 @@ export function createGetFactory(deps: {
       }),
       version: deps.version,
       update,
+      away: deps.away.current(),
+      hasLastAway: deps.away.hasLast(),
     };
   };
 }

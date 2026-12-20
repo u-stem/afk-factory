@@ -43,6 +43,7 @@
 - ファクトリーの振る舞い（状態、段階、上限、エージェントの起こし方）: [docs/factory/](./factory/)
   - 作業項目の状態と、実行の段階、失敗、入力待ち、やり直し: [docs/factory/pipeline.md](./factory/pipeline.md)
   - いつ着手し、どの上限で止まるか、スリープの防止、人の出番: [docs/factory/limits.md](./factory/limits.md)
+  - 離席の状態、始め方と終え方、戻ったときの要約の中身: [docs/factory/away.md](./factory/away.md)
   - エージェントの起こし方、渡すものと渡さないもの、拡張、モデルの呼び出しの記録、安全の境界: [docs/factory/agent.md](./factory/agent.md)
 - afk-factory の開発の決まり: [docs/development/](./development/)
   - 層の構成と依存の規則（層が置くもの、依存の向き、境界、強制する道具、規則の変え方）: [docs/development/dependency-rules.md](./development/dependency-rules.md)

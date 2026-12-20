@@ -570,6 +570,7 @@ beforeEach(() => {
     getFactory: createGetFactory({
       version: { commit: null, tag: null },
       updates: { view: async () => ({ kind: "not-service" }) },
+      away: { current: () => null, hasLast: () => false },
       findingFixes,
       cleanReviews: { awaitsPost: () => false },
       extensionChecks: { last: () => undefined, requestedAt: () => undefined },
@@ -649,6 +650,11 @@ beforeEach(() => {
     }),
     reserveUpdate: updateRun.reserve,
     cancelUpdate: updateRun.cancel,
+    startAway: () => {
+      throw new Error("The away is not under test here.");
+    },
+    returnFromAway: () => ({ ok: false, reason: "not_found" }),
+    getLastAway: () => null,
     listRuns: createListRuns({
       findingFixes,
       runs: runRepository,

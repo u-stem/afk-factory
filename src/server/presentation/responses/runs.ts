@@ -95,7 +95,7 @@ function toReviewPostResponse(view: ListedRun["reviewPost"]) {
 }
 
 // 変更の要約は、種類に、人に見せる理由を添えて返す。理由は domain が種類から決める(`reviewFlagReason`)。
-function toChangeSummaryResponse(summary: ChangeSummary | null) {
+export function toChangeSummaryResponse(summary: ChangeSummary | null) {
   return summary === null
     ? null
     : {
@@ -108,7 +108,7 @@ function toChangeSummaryResponse(summary: ChangeSummary | null) {
 }
 
 // 危険度は、段階と、理由の鍵に、人に見せる短い名前を添えて返す。名前は domain が鍵から決める(`riskReasonLabel`)。
-function toRiskResponse(risk: RiskAssessment | null) {
+export function toRiskResponse(risk: RiskAssessment | null) {
   return risk === null
     ? null
     : {
