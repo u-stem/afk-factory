@@ -386,7 +386,7 @@ const RUN_FLOWS_SLOT = Symbol.for("afk-factory.run-flows");
 const SIGNALS_SLOT = Symbol.for("afk-factory.signals");
 
 // 新しいリリースの見張りを呼ぶ間隔。起動のときにも、1回流す。
-// 確かめる間隔(15分)と、失敗の後に取り直す間隔は、ユースケースが決める(`nextUpdateCheckDelayMs`)。時刻が来るまで、呼んでも何もしない。
+// 確かめる間隔(5分)と、失敗の後に取り直す間隔は、ユースケースが決める(`nextUpdateCheckDelayMs`)。時刻が来るまで、呼んでも何もしない。
 const RELEASE_WATCH_TICK_MS = 60 * 1000;
 
 // 画面から始めた更新の見張りを呼ぶ間隔。予約の間、止めを延ばし(30秒)、動いている作業が終わったら更新を始める。
