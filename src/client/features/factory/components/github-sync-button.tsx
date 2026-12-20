@@ -14,7 +14,8 @@ import { cn } from "@/client/lib/utils";
 /**
  * 作業項目の全体の一覧の上の帯に置く「同期」。ラベルを付けた Issue と PR を、次の間隔を待たずに読む。
  *
- * 押してから読み終えるまで、アイコンを回し、押せなくする。動きを減らす設定では回さない。
+ * 押してから読み終えるまで、アイコンを回し、押せない見た目(`aria-disabled`)にする。動きを減らす設定では回さない。
+ * フォーカスは受けたままにし、ツールチップと読み上げの説明で「同期しています」を伝える。押しても、`sync.sync` が何もしない。
  * ツールチップに、最後の同期の相対時刻を出す。読めなかったリポジトリがあれば、アイコンの右上に注意の点を付け、ツールチップに添える。
  * 出すかは、呼ぶ側が `sync.available` で決める。
  */
@@ -44,16 +45,18 @@ export function GithubSyncButton({ sync }: { sync: GithubSync }) {
         size="sm"
         className={cn(
           "px-2.5 text-[13px] max-sm:size-8 max-sm:px-0",
+          // 押せない見た目のときは、ホバーで地の色を変えない。押せるように見えてしまうため。
+          "aria-disabled:cursor-not-allowed aria-disabled:opacity-50 aria-disabled:hover:bg-transparent",
           MOTION_BUTTON_TRANSITION,
         )}
       >
         <m.button
           type="button"
-          disabled={sync.syncing}
+          aria-disabled={sync.syncing || undefined}
           // ツールチップの文を、読み上げの説明にも結ぶ。ツールチップはマウスとフォーカスでしか出ないため。
           aria-describedby={statusId}
           onClick={sync.sync}
-          {...tapMotion(reduceMotion)}
+          {...(sync.syncing ? {} : tapMotion(reduceMotion))}
         >
           <span className="relative inline-flex">
             <RefreshCwIcon
