@@ -16,13 +16,18 @@ afterEach(() => {
   rmSync(folder, { recursive: true, force: true });
 });
 
-// 一時フォルダに設定を置いて、入口を本物のプロセスとして動かす。
+// 入口を、一時フォルダで、本物のプロセスとして動かす。
+function spawnMain() {
+  return Bun.spawnSync([process.execPath, MAIN], { cwd: folder });
+}
+
+// 一時フォルダに設定を置いてから、入口を動かす。
 function runMain(checks: readonly object[]) {
   writeFileSync(
     join(folder, ".afk-factory", "config.json"),
     JSON.stringify({ checks }),
   );
-  return Bun.spawnSync([process.execPath, MAIN], { cwd: folder });
+  return spawnMain();
 }
 
 // 外す検査。流れると落ちるので、外れていることも分かる。
@@ -44,6 +49,15 @@ describe("bun run check", () => {
   test("fails with the place of the mistake in the config", () => {
     expect(runMain([{ name: "lint" }]).stderr.toString()).toContain(
       "- checks.0.run: missing",
+    );
+  });
+
+  test("fails with a message when there is no config", () => {
+    const { exitCode, stderr } = spawnMain();
+    expect(exitCode).toBe(1);
+    // Bun は、投げた行のコードも stderr に出す。文だけを見るため、`error: ` から比べる。
+    expect(stderr.toString()).toContain(
+      "error: .afk-factory/config.json is missing.",
     );
   });
 });

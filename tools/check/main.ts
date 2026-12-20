@@ -16,8 +16,9 @@ import { selectChecks } from "./select";
 // `bun run` は、package.json のあるフォルダで動かす。テストは、一時フォルダで動かす。
 const root = process.cwd();
 
+const file = Bun.file(join(root, ".afk-factory", "config.json"));
 const read = parseRepoConfig(
-  await Bun.file(join(root, ".afk-factory", "config.json")).text(),
+  (await file.exists()) ? await file.text() : undefined,
 );
 if (read.kind !== "present") {
   throw new Error(
