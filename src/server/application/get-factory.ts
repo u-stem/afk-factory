@@ -201,7 +201,7 @@ export function createGetFactory(deps: {
   >;
   readonly runs: Pick<
     RunRepository,
-    | "findRunning"
+    | "listRunning"
     | "listPaused"
     | "listFailedRevisionsInReview"
     | "listAnsweredRevisionsInReview"

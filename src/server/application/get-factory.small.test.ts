@@ -285,7 +285,8 @@ function setUp(options: Options = {}) {
         usage === null ? null : { info: usage, recordedAt: NOW },
     },
     runs: {
-      findRunning: () => options.running,
+      listRunning: () =>
+        options.running === undefined ? [] : [options.running],
       listPaused: () => toPausedRuns(options.pausedRuns ?? []),
       listFailedRevisionsInReview: () => options.failedRevisions ?? [],
       listAnsweredRevisionsInReview: () => options.answeredRevisions ?? [],
