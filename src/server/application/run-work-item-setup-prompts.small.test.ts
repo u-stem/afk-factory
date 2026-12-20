@@ -163,7 +163,9 @@ describe("setupPrTextPrompt", () => {
   );
 
   test("tells not to write the two fields in the body", () => {
-    expect(prompt).toContain("`body` には書かないでください。");
+    expect(prompt).toContain(
+      "`body` には書かないでください。テンプレートに「見てほしい点」の欄があれば、節ごと消してください。",
+    );
   });
 
   test("tells the agent not to write a number after a hash", () => {

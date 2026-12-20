@@ -1558,6 +1558,12 @@ describe("entryRepliesPrompt for the pull request body", () => {
     nextNonce: nonce,
   } as const;
 
+  test("keeps the commands of the configured checks out of the rewritten body", () => {
+    expect(entryRepliesPrompt(1, false, REVISE)).toContain(
+      "リポジトリの設定にある検証と同じコマンドは、テンプレートが検証の結果も求めているときだけ書いてください。",
+    );
+  });
+
   test("asks for the body when the run added commits and the factory has a copy", () => {
     expect(entryRepliesPrompt(1, false, REVISE)).toContain(
       "PR の本文のうち、エージェントが書いた部分を、今の PR に合わせて書き直し、答えの `prBody` に入れてください。",
@@ -1976,7 +1982,7 @@ describe("fixPrompt", () => {
 describe("prTextPrompt", () => {
   test("keeps the commands of the configured checks out of the table of what was confirmed", () => {
     expect(prTextPrompt("t", nonce)).toContain(
-      "リポジトリの設定にある検証が流すコマンドは、テンプレートが名指しで求めるときのほかは、「確認したこと」に並べないでください。",
+      "リポジトリの設定にある検証と同じコマンドは、テンプレートが検証の結果も求めているときだけ書いてください。",
     );
   });
 
@@ -2074,7 +2080,7 @@ describe("prTextPrompt for the changed existing tests", () => {
 
   test("tells to write the tests changed only to pass as they are", () => {
     expect(prTextPrompt("t", nonce, TESTS)).toContain(
-      "- 理由は、この作業でしたことだけを書いてください。検証を通すためだけに変えたテストがあるときは、そのとおりに書いてください。",
+      "- 理由は、この作業でしたことだけを書いてください。検証を通すためだけに変えたテストがあるときは、そのとおりに書き、テンプレートに「見てほしい点」の欄があれば、そこにも書いてください。",
     );
   });
 
@@ -2137,7 +2143,7 @@ describe("the pull request body prompts for the changed existing tests", () => {
 
   test("tells to write the reasons of this run only for the tests that it changed", () => {
     expect(prBodyPrompt(REVISE)).toContain(
-      "- この実行で変えたテストの理由は、この作業でしたことだけを書いてください。検証を通すためだけに変えたテストがあるときは、そのとおりに書いてください。",
+      "- この実行で変えたテストの理由は、この作業でしたことだけを書いてください。検証を通すためだけに変えたテストがあるときは、そのとおりに書き、テンプレートに「見てほしい点」の欄があれば、そこにも書いてください。",
     );
   });
 
