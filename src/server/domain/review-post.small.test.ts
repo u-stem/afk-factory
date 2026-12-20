@@ -735,6 +735,35 @@ function headlineOf(input: Partial<ReviewBodyInput>): string | undefined {
 }
 
 describe("the headline of composeReviewBody", () => {
+  test.each<[string, NonNullable<ReviewBodyInput["previous"]>]>([
+    ["remains", { total: 1, verdicts: ["not_fixed"] }],
+    ["has no result", { total: 1, verdicts: [] }],
+  ])(
+    "asks to look at a previous finding that %s when there is no finding",
+    (_case, previous) => {
+      expect(headlineOf({ previous })).toBe(
+        "## 👀 マージ前に見てほしい点が1つあります",
+      );
+    },
+  );
+
+  test("does not count a previous finding that remains when there are findings", () => {
+    expect(
+      headlineOf({
+        previous: { total: 1, verdicts: ["not_fixed"] },
+        labels: ["imo"],
+      }),
+    ).toBe("## ✅ マージを止める指摘はありません");
+  });
+
+  test("tells that there is no finding when the previous ones are settled", () => {
+    expect(
+      headlineOf({
+        previous: { total: 2, verdicts: ["answered", "decline_accepted"] },
+      }),
+    ).toBe("## ✅ 指摘はありません");
+  });
+
   test("counts the findings that must be fixed", () => {
     expect(headlineOf({ labels: ["must", "must", "imo"] })).toBe(
       "## 🛑 マージ前に直す点が2件あります",

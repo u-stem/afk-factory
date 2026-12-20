@@ -52,6 +52,7 @@ import {
   isReviewPostDue,
   judgePostMode,
   judgeRequestedPost,
+  openPreviousCount,
   pendingStatusDescription,
   placeFindings,
   REVIEW_DRAFT_WATCH_MS,
@@ -734,9 +735,10 @@ export function createPostPullRequestReviews(deps: {
       // 準備のときの設定と、今の設定の、厳しい方に合わせる。
       draft: strictestDraft(review.draftPolicy, settings.reviewDraft),
     });
-    // 成功のステータスは、自分の同じリポジトリの PR だけに付ける。確かめていないことが残るレビューには、付けない。
+    // 成功のステータスは、自分の同じリポジトリの PR だけに付ける。確かめていないことか、片づいたと言えない前の指摘が残るレビューには、付けない。
     const statusEligible =
       hasNoFindingsAndNoUnverified(report) &&
+      openPreviousCount(previousOf(review)) === 0 &&
       authorIsViewer &&
       !snapshot.isCrossRepository;
     const placement = placeFindings(report.findings, diff);

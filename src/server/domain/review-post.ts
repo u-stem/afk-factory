@@ -16,6 +16,7 @@ import {
   type FindingVerdict,
   type ReviewCompletion,
   type ReviewFinding,
+  SETTLING_VERDICTS,
 } from "@/server/domain/pull-request-review";
 import { isFullName } from "@/server/domain/repository-name";
 import { SHORT_SHA_LENGTH } from "@/server/domain/short-sha";
@@ -848,6 +849,22 @@ function countOfPoints(count: number): string {
   return count < 10 ? `${count}つ` : `${count}件`;
 }
 
+/**
+ * 前の指摘のうち、片づいたと言えないものの数を答える。残っているものと、結果のないものである。
+ *
+ * @param previous 前の指摘の結果。なければ null。
+ * @returns 片づいたと言えない指摘の数。前の指摘の結果がなければ 0。
+ */
+export function openPreviousCount(
+  previous: ReviewBodyInput["previous"],
+): number {
+  if (previous === null) return 0;
+  const settled = previous.verdicts.filter((verdict) =>
+    SETTLING_VERDICTS.includes(verdict),
+  );
+  return previous.total - settled.length;
+}
+
 // 見出し。読む人が次にすることを、上から順に当てはめて、1つだけ言う。
 // 承認はしないので(`COMMENT` のレビューだけを書く)、マージしてよいとは言わない。
 function headline(input: ReviewBodyInput): string {
@@ -860,7 +877,10 @@ function headline(input: ReviewBodyInput): string {
   if (input.completion === "partial") {
     return "⚠️ レビューの報告が一部欠けています";
   }
-  const points = countLabel(input, "q") + input.unverified.length;
+  // 残っている前の指摘は、ふつうは今回の指摘にも書いてある。今回の指摘が1件もないときだけ、見てほしい点に数える。「指摘はありません」と、残っている指摘を、並べて書かないため。
+  const open =
+    input.labels.length === 0 ? openPreviousCount(input.previous) : 0;
+  const points = countLabel(input, "q") + input.unverified.length + open;
   if (points > 0) {
     return `👀 マージ前に見てほしい点が${countOfPoints(points)}あります`;
   }

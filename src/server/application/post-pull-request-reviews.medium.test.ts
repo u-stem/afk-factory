@@ -686,6 +686,26 @@ describe("a review without findings", () => {
     ]);
   });
 
+  test.each([
+    ["fixed", 1],
+    ["not_fixed", 0],
+  ] as const)(
+    "sets the success status of a re-review whose previous finding is %s on %d commits",
+    async (verdict, count) => {
+      addReview("1", { report: report({ findings: [FINDING] }) });
+      addReview("2", {
+        report: report({
+          previous: { reviewId: "review-1", verdicts: [{ index: 0, verdict }] },
+        }),
+      });
+      const { world, run } = setUp();
+
+      await run();
+
+      expect(world.statuses).toHaveLength(count);
+    },
+  );
+
   test("records the success of the status", async () => {
     addReview();
     const { run } = setUp();
