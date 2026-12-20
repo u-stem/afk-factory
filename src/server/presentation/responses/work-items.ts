@@ -202,7 +202,7 @@ export function toDetailResponse(item: WorkItemDetail) {
     cause: item.cause === null ? null : toLinkResponse(item.cause),
     // この項目を原因として結んだ不具合の項目へのリンク。古い順。画面と CLI が、「見つかった不具合」の行を出す。MCP の入口には、タイトルを除いて出す。
     defects: item.defects.map(toLinkResponse),
-    // マージした PR の、マージのコミットの CI の様子(`waiting`、`pending`、`passed`、`failed`、`none`)。見せるものがなければ null。画面と CLI が、「マージ後」の行を出す。MCP の入口には出さない(人の出番の `post_merge_problem` で知らせる)。
+    // マージした PR の、マージのコミットの CI の様子(`waiting`、`pending`、`passed`、`failed`、`none`、`failed_unwatched`)。見せるものがなければ null。画面と CLI が、「マージ後」の行を出す。MCP の入口には出さない(人の出番の `post_merge_problem` で知らせる)。
     postMerge: item.postMerge,
     // 並んでいる修正依頼。画面が、依頼を出した後の帯の状態を決める。
     changeRequest:

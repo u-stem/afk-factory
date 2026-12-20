@@ -7,6 +7,7 @@ import type {
 import type { ProductRepository } from "@/server/application/ports/product-repository";
 import { failsForAllRepositories } from "@/server/domain/gh-failure";
 import {
+  canReplacePostMergeCi,
   judgeCancelledPostMergeCi,
   judgePostMergeCi,
 } from "@/server/domain/post-merge";
@@ -34,15 +35,17 @@ function createLogOnce(log: (message: string) => void) {
 /**
  * マージのコミットの CI を待つ項目を見張るユースケースを作る。
  *
- * 見張るのは、状態が `merge_checking` の項目のうち、CI の結果がまだ決まっていないものである(`PostMergeWatchStore.listChecking`)。
+ * 見張るのは、状態が `merge_checking` の項目である(`PostMergeWatchStore.listChecking`)。CI の失敗が決まった項目も、項目が完了になるまで読み続ける。
  * 項目は、CI が決まるまで完了にならないので、短い間隔で回す(`src/server/main.ts` の `POST_MERGE_INTERVAL_MS`)。待つ項目がなければ、保存先を読むだけで、GitHub には問い合わせない。
- * 1回で、まだ決まっていない結果を、次のとおりに書く。決まった結果は、後から変えない。
+ * 1回で、結果を次のとおりに書く。決まった結果のうち、後から変えるのは、失敗から成功への1通りだけである(`canReplacePostMergeCi`)。
  * - CI: マージのコミットのチェックの状態を、リポジトリごとに1回の問い合わせでまとめて読む。
  *   決め方は `judgePostMergeCi` にある。まだ終わっていないチェックと、まだ付いていないチェックは、決めずに次の回に任せる。
  *   取り消されただけのコミット(`cancelled`)は、そのリポジトリの既定のブランチの先頭を読んで決める(`judgeCancelledPostMergeCi`)。
  *   取り消されたコミットがなければ、先頭は読まない。先頭を読めなかったときも、決めずに次の回に任せる。
  *   ほかのコミットの結果は、先頭を読めなくても書く。
- *   成功と CI がないことが決まれば、保存先が項目を完了にする。失敗が決まれば、項目は完了にならず、人が決める。
+ *   成功と CI がないことが決まれば、保存先が項目を完了にする。失敗が決まれば、項目は待つ状態に残る。
+ *   失敗の後に、流し直しが取り消されて `cancelled` になったコミットも、同じく先頭で決める。
+ *   CI を流し直して通れば、後の回が成功に書き換えて、完了にする。流し直しが終わらない間は、失敗のままにする。
  *   状態を読めなかったときは、次の回にまた読む。どのリポジトリでも起きる失敗(回数の上限など。`failsForAllRepositories`)は、CI の読み出しを止める。ほかの失敗は、次のリポジトリに進む。
  * - 外したリポジトリ: プロダクトから外したリポジトリの項目は、GitHub に問い合わせず、結果を決めずに完了にする。見張れなくなったものを、待たせ続けないため。
  *   外す前に失敗が決まっていた項目は、そのままにする。人が完了にする。
@@ -113,7 +116,9 @@ export function createWatchMergedPullRequests(deps: {
             continue;
           }
           const result = judgePostMergeCi(state, merge.mergedAt, now);
-          if (result === null) continue;
+          if (result === null || !canReplacePostMergeCi(merge.ci, result)) {
+            continue;
+          }
           if (deps.isStopped()) return;
           deps.store.recordCi(merge.runId, result, now);
         }
@@ -137,7 +142,9 @@ export function createWatchMergedPullRequests(deps: {
             );
           }
           const result = judgeCancelledPostMergeCi(head.value);
-          if (result === null) continue;
+          if (result === null || !canReplacePostMergeCi(merge.ci, result)) {
+            continue;
+          }
           deps.store.recordCi(merge.runId, result, now);
         }
       }
@@ -150,11 +157,8 @@ export function createWatchMergedPullRequests(deps: {
     if (deps.isStopped()) return;
     try {
       const now = deps.clock.now();
-      // 結果が決まっていない項目だけを見張る。失敗が決まった項目は、人が完了にするまで、そのままにする。
-      const undecided = deps.store
-        .listChecking()
-        .filter((merge) => merge.ci === null);
-      if (undecided.length === 0) return;
+      const checking = deps.store.listChecking();
+      if (checking.length === 0) return;
       // 名前は、GitHub が大文字と小文字を区別しないので、区別せずに合わせる。
       const registered = new Set(
         deps.products
@@ -162,11 +166,11 @@ export function createWatchMergedPullRequests(deps: {
           .map((repository) => repository.fullName.toLowerCase()),
       );
       const watched: PostMergeCheck[] = [];
-      for (const merge of undecided) {
+      for (const merge of checking) {
         if (registered.has(merge.repository.toLowerCase())) {
           watched.push(merge);
-        } else {
-          // 外したリポジトリは、GitHub にも問い合わせない。見張れないので、結果を決めずに完了にする。
+        } else if (merge.ci === null) {
+          // 外したリポジトリは、GitHub にも問い合わせない。見張れないので、結果を決めずに完了にする。失敗が決まった項目は、人に任せる。
           if (deps.isStopped()) return;
           deps.store.releaseUnwatched(merge.runId, now);
         }

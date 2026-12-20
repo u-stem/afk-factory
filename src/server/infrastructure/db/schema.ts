@@ -229,7 +229,7 @@ export const runs = sqliteTable(
     // PR のマージのコミットの SHA。マージを見つけたときに、gh が答えれば書く。読めなかったマージと、この列を足す前のマージは NULL で、マージの後の監視の対象にならない。
     mergeCommitSha: text("merge_commit_sha"),
     // マージのコミットの、マージの後の CI の結果。値は domain が決め(`PostMergeCi`)、CHECK を付けない。
-    // まだ決まっていないか、マージの後の監視の対象でなければ NULL。決まったら、後から変えない。
+    // まだ決まっていないか、マージの後の監視の対象でなければ NULL。決まった後に変わるのは、失敗から成功だけである。
     postMergeCi: text("post_merge_ci"),
     // 修正の実行が指す、PR を作った実行。NULL なら、PR を作る実行である。
     // 修正の実行は、この実行の作業のフォルダと PR を使う。ON DELETE の動作は付けない。

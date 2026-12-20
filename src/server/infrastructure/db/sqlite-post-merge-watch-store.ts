@@ -4,7 +4,11 @@ import type {
   PostMergeCheck,
   PostMergeWatchStore,
 } from "@/server/application/ports/post-merge-watch-store";
-import { isPostMergeCi, type PostMergeCi } from "@/server/domain/post-merge";
+import {
+  canReplacePostMergeCi,
+  isPostMergeCi,
+  type PostMergeCi,
+} from "@/server/domain/post-merge";
 import type { AppDatabase } from "@/server/infrastructure/db/open-database";
 import {
   runs,
@@ -24,11 +28,12 @@ function readCi(runId: string, value: string | null): PostMergeCi | null {
 // drizzle の bun:sqlite のトランザクションの引数の型。
 type Transaction = Parameters<Parameters<AppDatabase["transaction"]>[0]>[0];
 
-// 項目が CI を待っていて、PR を作った実行の結果がまだ決まっていないときの、実行の項目。そうでなければ undefined。
+// 項目が CI を待っているときの、PR を作った実行の項目と、記録した結果。待っていなければ undefined。
 function waitingRun(
   tx: Transaction,
   runId: string,
-): { readonly workItemId: string } | undefined {
+):
+  { readonly workItemId: string; readonly ci: PostMergeCi | null } | undefined {
   const row = tx
     .select({
       workItemId: runs.workItemId,
@@ -39,8 +44,8 @@ function waitingRun(
     .innerJoin(workItems, eq(workItems.id, runs.workItemId))
     .where(eq(runs.id, runId))
     .get();
-  return row?.status === "merge_checking" && row.ci === null
-    ? { workItemId: row.workItemId }
+  return row?.status === "merge_checking"
+    ? { workItemId: row.workItemId, ci: readCi(runId, row.ci) }
     : undefined;
 }
 
@@ -138,12 +143,17 @@ export function createSqlitePostMergeWatchStore(
       return db.transaction(
         (tx) => {
           const waiting = waitingRun(tx, runId);
-          if (waiting === undefined) return false;
+          if (
+            waiting === undefined ||
+            !canReplacePostMergeCi(waiting.ci, result)
+          ) {
+            return false;
+          }
           tx.update(runs)
             .set({ postMergeCi: result })
             .where(eq(runs.id, runId))
             .run();
-          // 失敗は、人が決めるまで、項目を CI の待ちに残す。
+          // 失敗は、後で成功を書くか、人が完了にするまで、項目を CI の待ちに残す。
           if (result !== "failed") {
             finishWaiting(
               tx,
@@ -165,7 +175,7 @@ export function createSqlitePostMergeWatchStore(
       return db.transaction(
         (tx) => {
           const waiting = waitingRun(tx, runId);
-          if (waiting === undefined) return false;
+          if (waiting === undefined || waiting.ci !== null) return false;
           finishWaiting(
             tx,
             waiting.workItemId,

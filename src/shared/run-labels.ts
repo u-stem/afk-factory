@@ -602,6 +602,8 @@ function fixStopText(
  */
 export type PostMergeProblemField = {
   readonly postMergeProblem?: PostMergeProblemText | null | undefined;
+  /** リポジトリを外したので、CI を見張っていないか。詳細だけが持ち、帯の文を変える。省くと、見張っているとする。 */
+  readonly postMergeUnwatched?: boolean | undefined;
 };
 
 /**
@@ -923,7 +925,7 @@ export function stallReasonText(
     case "merge_checking":
       return item.postMergeProblem == null
         ? undefined
-        : postMergeBandText(item.postMergeProblem);
+        : postMergeBandText(item.postMergeProblem, item.postMergeUnwatched);
     case "running":
     case "in_review":
     case "reported":

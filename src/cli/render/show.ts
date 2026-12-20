@@ -268,7 +268,13 @@ function attributes(
     if (problem !== null) {
       pairs.push([
         { text: "" },
-        { text: postMergeBandText(problem), paint: style.dim },
+        {
+          text: postMergeBandText(
+            problem,
+            detail.postMerge === "failed_unwatched",
+          ),
+          paint: style.dim,
+        },
       ]);
     }
     // 完了にする実行は、PR を作った実行である。修正の実行の後は、今の実行とは別になる。

@@ -392,7 +392,7 @@ export async function seedImplementation(
       runKey: `${key}-1`,
     });
   }
-  // 失敗の記録は、項目を完了にしない。人が「完了にする」を押すまで、マージ後の CI の失敗として残る。
+  // 失敗の記録は、項目を完了にしない。後で CI が通るか、人が「完了にする」を押すまで、マージ後の CI の失敗として残る。
   context.recordPostMergeCi("post-merge-failed-1", "failed", 90);
 
   // 初期設定の項目。普通の項目と同じ段階の並びで出る。

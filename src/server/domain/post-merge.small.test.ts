@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 
 import {
+  canReplacePostMergeCi,
   isPostMergeCi,
   judgeCancelledPostMergeCi,
   judgePostMergeCi,
@@ -8,6 +9,7 @@ import {
   POST_MERGE_CI_NONE_AFTER_MS,
   POST_MERGE_CI_PENDING_ATTENTION_AFTER_MS,
   type PostMergeCi,
+  postMergeDetailStateOf,
   postMergeProblemOf,
   postMergeStateOf,
   waitsForPostMergeCi,
@@ -132,6 +134,28 @@ describe("judgeCancelledPostMergeCi", () => {
   });
 });
 
+describe("canReplacePostMergeCi", () => {
+  test.each<PostMergeCi>(["passed", "failed", "none"])(
+    "lets %s be written while nothing is decided",
+    (next) => {
+      expect(canReplacePostMergeCi(null, next)).toBe(true);
+    },
+  );
+
+  test("lets a failure become a pass", () => {
+    expect(canReplacePostMergeCi("failed", "passed")).toBe(true);
+  });
+
+  test.each<[PostMergeCi, PostMergeCi]>([
+    ["failed", "failed"],
+    ["failed", "none"],
+    ["passed", "failed"],
+    ["none", "passed"],
+  ])("does not let %s become %s", (current, next) => {
+    expect(canReplacePostMergeCi(current, next)).toBe(false);
+  });
+});
+
 describe("postMergeStateOf", () => {
   const waiting: {
     status: WorkItemStatus;
@@ -178,6 +202,27 @@ describe("postMergeStateOf", () => {
     expect(
       postMergeStateOf({ ...waiting, status: "done" }, after(1000)),
     ).toBeNull();
+  });
+});
+
+describe("postMergeDetailStateOf", () => {
+  const failed = {
+    status: "merge_checking",
+    ci: "failed",
+    mergedAt: MERGED_AT,
+    watched: false,
+  } as const;
+
+  test("tells a failure that nobody watches apart", () => {
+    expect(postMergeDetailStateOf(failed, after(1))).toBe("failed_unwatched");
+  });
+
+  test.each([
+    ["that is watched", { ...failed, watched: true }, "failed"],
+    ["of a done item", { ...failed, status: "done" }, "failed"],
+    ["that is not decided", { ...failed, ci: null }, "waiting"],
+  ] as const)("keeps the state of a CI %s", (_case, input, expected) => {
+    expect(postMergeDetailStateOf(input, after(1))).toBe(expected);
   });
 });
 

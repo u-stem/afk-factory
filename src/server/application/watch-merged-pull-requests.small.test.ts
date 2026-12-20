@@ -142,15 +142,40 @@ describe("createWatchMergedPullRequests", () => {
     expect(reads).toEqual([]);
   });
 
-  test("does not read a repository for an item whose result is decided", async () => {
+  test("keeps reading the commit of an item whose CI failed", async () => {
     const { watch, reads } = setUp({
       merges: [merge("a", { ci: "failed" })],
     });
 
     await watch();
 
-    expect(reads).toEqual([]);
+    expect(reads).toEqual([["acme/web", ["a".padEnd(40, "0")]]]);
   });
+
+  test("records the pass of a CI that failed before", async () => {
+    const { watch, recorded } = setUp({
+      merges: [merge("a", { ci: "failed" })],
+      answers: { "acme/web": states(["a".padEnd(40, "0"), "success"]) },
+    });
+
+    await watch();
+
+    expect(recorded).toEqual([["a", "passed", NOW]]);
+  });
+
+  test.each<MergeCheckState>(["failure", "pending", "none"])(
+    "keeps the failure when the checks are %s afterwards",
+    async (state) => {
+      const { watch, recorded } = setUp({
+        merges: [merge("a", { ci: "failed", mergedAt: OLD })],
+        answers: { "acme/web": states(["a".padEnd(40, "0"), state]) },
+      });
+
+      await watch();
+
+      expect(recorded).toEqual([]);
+    },
+  );
 
   test("reads the commits of one repository in one call", async () => {
     const { watch, reads } = setUp({
@@ -594,6 +619,30 @@ describe("createWatchMergedPullRequests for a commit whose checks were cancelled
     await watch();
 
     expect(recorded).toEqual([["a", "failed", NOW]]);
+  });
+
+  test("passes a commit that failed before when the head contains it and passed", async () => {
+    const { watch, recorded } = setUp({
+      merges: [merge("a", { ci: "failed" })],
+      answers,
+      heads: head("success"),
+    });
+
+    await watch();
+
+    expect(recorded).toEqual([["a", "passed", NOW]]);
+  });
+
+  test("does not record the failure again when the head still fails", async () => {
+    const { watch, recorded } = setUp({
+      merges: [merge("a", { ci: "failed" })],
+      answers,
+      heads: head("failure"),
+    });
+
+    await watch();
+
+    expect(recorded).toEqual([]);
   });
 
   test.each<[string, MergeCheckState]>([

@@ -27,6 +27,7 @@ import { systemClock } from "@/server/infrastructure/system-clock";
 //
 // ここで確かめるのは、次のとおりである。
 // - マージ後の CI で、完了になる項目と、待ち続ける項目と、失敗が指標に数えられること
+// - 失敗の後に CI が通ると、項目が完了になり、指標では成功に数えられること
 // 別のテストが持つもの:
 // - 複数の PR の失敗の割合は、domain/metrics.small.test.ts の "rates the merges whose CI failed among the merges whose CI passed or failed" が持つ
 // 各段の単独の振る舞いは、sync-pull-requests と watch-merged-pull-requests の small / medium が持つ。
@@ -229,6 +230,51 @@ describe("a merged pull request, from the sync to the check after the merge", ()
       numerator: 1,
       denominator: 1,
     });
+  });
+
+  test("finishes the item when the checks of that commit pass after they failed", async () => {
+    const world = inReview();
+    await buildSync(world)();
+    await buildWatch(world, { state: "failure" }).watch();
+
+    await buildWatch(world, { state: "success" }).watch();
+
+    expect(world.items.findById("item-a")?.status).toBe("done");
+  });
+
+  test("counts the merge as passed in the metrics when its checks pass after they failed", async () => {
+    const world = inReview();
+    await buildSync(world)();
+    await buildWatch(world, { state: "failure" }).watch();
+    await buildWatch(world, { state: "success" }).watch();
+
+    const metrics = createGetMetrics({
+      source: createSqliteMetricsSource(db),
+    })({ since: AT, until: null });
+
+    expect(metrics.postMergeCiFailures).toEqual({
+      numerator: 0,
+      denominator: 1,
+    });
+  });
+
+  test("counts the merge as passed when its failed checks were cancelled in a rerun and the head that contains it passed", async () => {
+    const world = inReview();
+    await buildSync(world)();
+    await buildWatch(world, { state: "failure" }).watch();
+    await buildWatch(world, {
+      state: "cancelled",
+      head: { state: "success", containsCommit: true },
+    }).watch();
+
+    const metrics = createGetMetrics({
+      source: createSqliteMetricsSource(db),
+    })({ since: AT, until: null });
+
+    expect([
+      world.items.findById("item-a")?.status,
+      metrics.postMergeCiFailures,
+    ]).toEqual(["done", { numerator: 0, denominator: 1 }]);
   });
 
   test("leaves the item waiting when the checks of that commit were cancelled and the head is not known", async () => {

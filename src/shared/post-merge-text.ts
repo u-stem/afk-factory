@@ -12,7 +12,8 @@ export type PostMergeProblemText = Extract<
 
 /**
  * マージのコミットの CI の様子。詳細の `postMerge` の値である。
- * 待っている(`waiting`)、終わらないまま長さが過ぎた(`pending`)、決まった結果(`passed`、`failed`、`none`)。
+ * 待っている(`waiting`)、終わらないまま長さが過ぎた(`pending`)、決まった結果(`passed`、`failed`、`none`)、
+ * 失敗したが、リポジトリを外したので見張っていない(`failed_unwatched`)。
  */
 export type PostMergeStateText = NonNullable<WorkItemDetail["postMerge"]>;
 
@@ -25,10 +26,14 @@ const TITLES = {
 // 詳細の知らせの帯の文。起きたことに、人がすることを添える。
 const BAND_TEXTS = {
   ci_failed:
-    "マージの後の CI が失敗しました。GitHub で確かめて完了にしてください。CI を流し直しても自動では完了になりません。",
+    "マージの後の CI が失敗しました。GitHub で確かめてください。CI を流し直して通れば自動で完了になります。待たずに完了にもできます。",
   ci_pending:
     "マージの後の CI が終わっていません。終われば自動で完了になります。待たずに完了にもできます。",
 } as const satisfies Record<PostMergeProblemText, string>;
+
+// 外したリポジトリの項目の、失敗の帯の文。見張らないので、自動で完了になるとは言わない。
+const UNWATCHED_FAILURE_BAND_TEXT =
+  "マージの後の CI が失敗しました。リポジトリをプロダクトから外したので、通っても自動では完了になりません。GitHub で確かめて完了にしてください。";
 
 // 詳細の「マージ後」の行と、`afkctl show` の行の値。主語を持たない短い文である。
 const STATE_VALUES = {
@@ -36,6 +41,7 @@ const STATE_VALUES = {
   pending: "CI が終わっていません",
   passed: "CI が通りました",
   failed: "CI が失敗しました",
+  failed_unwatched: "CI が失敗しました",
   none: "CI なし",
 } as const satisfies Record<PostMergeStateText, string>;
 
@@ -54,9 +60,15 @@ export function postMergeTitle(problem: PostMergeProblemText): string {
  * 詳細の知らせの帯の文。起きたことと、人がすることを言う。
  *
  * @param problem 起きた問題。
+ * @param unwatched リポジトリを外したので、CI を見張っていないか。失敗の文だけが変わる。省くと、見張っているとする。
  */
-export function postMergeBandText(problem: PostMergeProblemText): string {
-  return BAND_TEXTS[problem];
+export function postMergeBandText(
+  problem: PostMergeProblemText,
+  unwatched = false,
+): string {
+  return unwatched && problem === "ci_failed"
+    ? UNWATCHED_FAILURE_BAND_TEXT
+    : BAND_TEXTS[problem];
 }
 
 /**
@@ -86,6 +98,7 @@ export function postMergeProblemOfState(
   if (status !== "merge_checking") return null;
   switch (state) {
     case "failed":
+    case "failed_unwatched":
       return "ci_failed";
     case "pending":
       return "ci_pending";

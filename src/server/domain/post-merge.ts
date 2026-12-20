@@ -32,6 +32,22 @@ export function isPostMergeCi(value: string): value is PostMergeCi {
 }
 
 /**
+ * 記録した結果を、新しい結果に書き換えてよいか。
+ *
+ * 決まっていなければ、どの結果も書ける。失敗だけは、後から成功に変えられる。CI を流し直して通ることがあるためである。
+ * 失敗が `none` に変わることは認めない。付いていたチェックが消えても、通ったことにはならないためである。
+ *
+ * @param current 記録した結果。まだ決まっていなければ null。
+ * @param next 新しい結果。
+ */
+export function canReplacePostMergeCi(
+  current: PostMergeCi | null,
+  next: PostMergeCi,
+): boolean {
+  return current === null || (current === "failed" && next === "passed");
+}
+
+/**
  * マージの後の CI を待つ項目の、様子。画面と `afkctl show` の「マージ後」の行が使う。
  *
  * - `waiting`: 結果が出ていない。知らせるまでの長さ(`POST_MERGE_CI_PENDING_ATTENTION_AFTER_MS`)は、まだ過ぎていない
@@ -75,6 +91,35 @@ export function postMergeStateOf(
     POST_MERGE_CI_PENDING_ATTENTION_AFTER_MS
     ? "pending"
     : "waiting";
+}
+
+/**
+ * 詳細が見せる、マージの後の CI の様子。
+ *
+ * `failed_unwatched` は、失敗が決まったまま待つ項目のリポジトリを、プロダクトから外したことである。
+ * 見張らないので、後で CI が通っても、自動では完了にならない。画面と `afkctl show` が、人のすることを言い分けるのに使う。
+ */
+export type PostMergeDetailState = PostMergeState | "failed_unwatched";
+
+/**
+ * 詳細が見せる、マージの後の CI の様子を決める。
+ *
+ * `postMergeStateOf` の様子のうち、失敗のまま待つ項目だけを、見張っているかで分ける。完了にした項目は分けない。
+ *
+ * @param input 項目の状態と、結果と、マージを取り込んだ時刻(`postMergeStateOf` と同じ)。`watched` は、実行のリポジトリを、今も登録しているか。
+ * @param now 今の時刻。
+ * @returns 様子。見せるものがなければ null。
+ */
+export function postMergeDetailStateOf(
+  input: Parameters<typeof postMergeStateOf>[0] & { readonly watched: boolean },
+  now: Date,
+): PostMergeDetailState | null {
+  const state = postMergeStateOf(input, now);
+  return state === "failed" &&
+    input.status === "merge_checking" &&
+    !input.watched
+    ? "failed_unwatched"
+    : state;
 }
 
 /**
