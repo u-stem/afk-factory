@@ -12,6 +12,7 @@
 | 画面の通し確認         | `bun run e2e`（CI で落ちたものを再現するとき。下の「テスト」） |
 | マイグレーションの作成 | `bun run db:generate --name <名前>`                            |
 | 開発用の DB の作り直し | `bun run db:reset`                                             |
+| テスト以外の検査       | `bun run check`（下の6つの検査をまとめて流す）                 |
 | 整形                   | `bun fmt`                                                      |
 | 整形の確認             | `bun fmt --check`                                              |
 | lint                   | `bunx oxlint --deny-warnings`                                  |
@@ -21,17 +22,29 @@
 | テスト                 | `bun run test:parallel`                                        |
 | 依存の脆弱性の検査     | `bun audit`                                                    |
 
-変更を終える前に、表の次の7つを、すべて実行して通すこと。
+変更を終える前に、次の順に実行して、すべて通すこと。
+
+1. `bun fmt` で整形する
+2. `bun run check` で、テスト以外の検査をまとめて流す
+3. `bun run test:parallel` で、テストを流す
+
+`bun run check` は、次の6つの検査を流す。
 
 - 整形の確認
 - lint
 - 型検査
 - 依存の向きの検査
 - 未使用コードの検出
-- テスト
 - 依存の脆弱性の検査
 
-整形は、先に `bun fmt` で直す。
+`bun run check` の決まりは、次のとおりである。
+
+- どれかが落ちても、残りを最後まで流す
+- 落ちた検査の名前と出力は、最後にまとめて出る
+- 検査を1つだけ流すときは、表のコマンドを使う
+- 検査の一覧は、`.afk-factory/config.json` の `checks` から読む
+  - テストと gitleaks は除く
+  - `checks` に足した検査は、`bun run check` でも流れる
 
 ## ツール
 
