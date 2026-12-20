@@ -1069,6 +1069,24 @@ describe("createClaudeRunner", () => {
       ).toEqual(before);
     });
 
+    test("changes only the settings file of a read-only session when its calls are denied", async () => {
+      const command = fakeClaude(lines(INIT, SUCCESS));
+      await runner(command).run(request({ readOnly: true }));
+      const before = writtenArgs();
+
+      await runner(command).run(
+        request({ readOnly: true, denyToolCalls: true }),
+      );
+
+      expect(writtenArgs()).toEqual(
+        before.map((arg) =>
+          arg === "/run/ext/settings.no-hooks.json"
+            ? "/run/ext/settings.deny-tools.json"
+            : arg,
+        ),
+      );
+    });
+
     test("gives a session without tools the settings file without hooks even when its calls are denied", async () => {
       const command = fakeClaude(lines({ ...INIT, tools: [] }, SUCCESS));
 
@@ -1369,6 +1387,24 @@ describe("createClaudeRunner reading audit", () => {
       unconfirmed: 0,
       unknown: 0,
     });
+  });
+
+  test("does not count the denied calls of a read-only session as reads", async () => {
+    const { work } = worktree();
+    const command = fakeClaude(
+      lines(
+        INIT,
+        toolUse("Read", { file_path: join(work, "a.ts") }, "t1"),
+        toolResult("t1"),
+        SUCCESS,
+      ),
+    );
+
+    const outcome = await runner(command).run(
+      request({ cwd: work, readOnly: true, denyToolCalls: true }),
+    );
+
+    expect(outcome.readAudit).toBeUndefined();
   });
 
   test("does not count a read of a file that the request allows outside the worktree", async () => {

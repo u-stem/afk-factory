@@ -69,12 +69,12 @@ function expectedFor(request: AgentRequest): ExpectedInit {
   };
 }
 
-// 渡す設定のファイル。フックを切る起動が先で、次に道具の呼び出しを断る起動、それ以外は作業の起動と同じ設定である。
-function settingsFileOf(request: AgentRequest, noHooks: boolean): string {
-  if (noHooks) return SETTINGS_NO_HOOKS_FILE;
-  return request.denyToolCalls === true
-    ? SETTINGS_DENY_TOOLS_FILE
-    : SETTINGS_FILE;
+// 渡す設定のファイル。道具を渡さない起動が先で、次に道具の呼び出しを断る起動、読むだけの起動、作業の起動の順に決める。
+// 読むだけの起動も、呼び出しを断るときは、フックを切らない。切ると、断るフックも動かないため。
+function settingsFileOf(request: AgentRequest, noTools: boolean): string {
+  if (noTools) return SETTINGS_NO_HOOKS_FILE;
+  if (request.denyToolCalls === true) return SETTINGS_DENY_TOOLS_FILE;
+  return request.readOnly ? SETTINGS_NO_HOOKS_FILE : SETTINGS_FILE;
 }
 
 /**
@@ -85,9 +85,10 @@ function settingsFileOf(request: AgentRequest, noHooks: boolean): string {
  * - 本体の deny の規則は、`--disallowedTools` でも渡す。設定のファイルの deny と同じ規則を、起動の引数でも固定するため
  * - `--disallowedTools` は、続く値をいくつでも飲み込む。直後に別の引数が続く位置に置き、規則がないときは引数ごと省く
  * - 道具を1つも渡さない起動(PR の本文、修正依頼の答え)は、フックをすべて切る設定のファイルを渡す。止められる道具の呼び出しがなく、構造化した出力の内部の道具を止められたり、起動と終わりのフックが動いたりするため
- * - 道具の呼び出しを断る起動(`denyToolCalls`)は、道具も MCP の設定も作業の起動と同じに渡し、設定のファイルだけを、フックで呼び出しを断るものにする。道具の一覧を変えないので、続けるセッションのキャッシュを読める
+ * - 道具の呼び出しを断る起動(`denyToolCalls`)は、道具も MCP の設定も、続ける起動(作業か、読むだけ)と同じに渡し、設定のファイルだけを、フックで呼び出しを断るものにする。道具の一覧を変えないので、続けるセッションのキャッシュを読める
  * - 道具を1つも渡さない起動には、MCP の設定も渡さない。`--tools` が絞るのは組み込みの道具だけで、MCP の道具は残るため。`--strict-mcp-config` は残すので、渡さなければ、MCP サーバーは1つもつながらない
  * - 読むだけの起動(`readOnly`)は、MCP の設定を、GitHub を読むサーバーだけの設定のファイルから渡し、フックもすべて切る。本体のほかの段が持つ MCP サーバーとフックを、読むだけの起動に渡さないため
+ * - 読むだけの起動の続きで、道具の呼び出しを断る起動(`readOnly` と `denyToolCalls`)は、フックを切らず、呼び出しを断る設定のファイルを渡す。プロダクトの拡張がフックを持たないときだけ使うので、動くのは断るフックだけである
  * - 読むだけの起動でも、期待する MCP サーバーがなければ(`expected.mcpServers` が空)、MCP の設定は渡さない。PR 前のレビューのように、GitHub も読ませない起動のためである
  * - モデルと effort(`model`、`effort`)は、選んだときだけ、`--max-budget-usd` の直後に渡す。選ばなければ、引数ごと省く
  * - 続けない起動(`persistSession` が false)には、`--no-session-persistence` を渡す。セッションの記録をディスクに残させないため
@@ -101,7 +102,6 @@ function settingsFileOf(request: AgentRequest, noHooks: boolean): string {
 export function claudeArgs(command: string, request: AgentRequest): string[] {
   const ext = request.extensionDir;
   const noTools = request.expected.tools.length === 0;
-  const noHooks = noTools || request.readOnly;
   // 読むだけの起動で、サーバーを1つも期待しないときも、MCP の設定を渡さない。
   const noMcp =
     noTools || (request.readOnly && request.expected.mcpServers.length === 0);
@@ -124,7 +124,7 @@ export function claudeArgs(command: string, request: AgentRequest): string[] {
     "--append-system-prompt-file",
     join(ext, "instructions.md"),
     "--settings",
-    join(ext, settingsFileOf(request, noHooks)),
+    join(ext, settingsFileOf(request, noTools)),
     ...(noMcp
       ? []
       : [
@@ -233,7 +233,7 @@ type Ending =
  *
  * `result` を受けた後は、claude が自分で終わるのを少しだけ待ち、終わらなければ止めて結果を返す。
  *
- * 読むだけの起動(`readOnly`)は、読む道具の呼び出しも見る。読む場所が、作業のフォルダの外か、確かめられなければ、数えて結果の `readAudit` に持たせる(`createReadAuditor`)。
+ * 読むだけの起動(`readOnly`)は、道具の呼び出しを断るもの(`denyToolCalls`)を除き、読む道具の呼び出しも見る。読む場所が、作業のフォルダの外か、確かめられなければ、数えて結果の `readAudit` に持たせる(`createReadAuditor`)。
  *
  * 時間切れと、`registry` からの停止では、子をプロセスグループごと止める。
  * `signal` の合図でも、子をプロセスグループごと止め、`error` にする。
@@ -287,17 +287,19 @@ async function runClaude(
   };
   // 読むだけの起動は、読む道具の呼び出しが、作業のフォルダの外を読んでいないかを、行ごとに数える。
   // 知らない種類の行は、種類の名前だけを、起動ごとに1回記録する。CLI の更新で、出力の形が変わったことを、後から調べるため。内容は記録しない。
-  const audit = request.readOnly
-    ? createReadAuditor(
-        request.cwd,
-        (name) => {
-          options.log(
-            `The output of the agent had a line or an item of an unknown type: ${name}`,
-          );
-        },
-        request.readableFiles,
-      )
-    : undefined;
+  // 呼び出しをすべて断る起動は、断られた呼び出しを、読んだものとして数えないよう、確かめない。
+  const audit =
+    request.readOnly && request.denyToolCalls !== true
+      ? createReadAuditor(
+          request.cwd,
+          (name) => {
+            options.log(
+              `The output of the agent had a line or an item of an unknown type: ${name}`,
+            );
+          },
+          request.readableFiles,
+        )
+      : undefined;
   // 止めると決めた後と、返した後に届いた行は、ログにも書かずに読み捨てる。
   let closed = false;
   const { promise: interrupted, resolve } = Promise.withResolvers<Ending>();

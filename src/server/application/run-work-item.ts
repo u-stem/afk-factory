@@ -735,6 +735,8 @@ async function openSession(
         flow.lastMessage.current = resultText;
       },
       projectNames,
+      // 起動の記録がセッションを持つ前から続く実行のための値。レビューの実行の直前は、読むだけの起動のことがあるので、決めつけない。
+      assumedWorkPurpose: prepared.review === null ? "build" : null,
       // 確かめるのは、読むだけの起動(レビューの実行)だけ。記録の行がない実行では、何も書かない。
       reads: {
         begin: () => deps.reviews.beginReads(run.id),

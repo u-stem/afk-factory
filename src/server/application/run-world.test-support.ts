@@ -206,18 +206,25 @@ export function createRunWorld(db: AppDatabase, options: RunWorldOptions) {
       run: async (request: AgentRequest) => {
         // PR の本文の主張の判定は、ほかの起動と数えない。答えは、主張を1つも挙げない(`fakeContext` の `claimJudge`)。
         if (request.launchLabel === "claim_checking") return completed();
+        // 実物のエージェントと同じく、`system/init` を受けた時点で、セッションを知らせる。起動の記録と、続けるセッションが決まる。
+        request.onInit({
+          sessionId: "session-1",
+          claudeCodeVersion: null,
+          model: null,
+        });
         // 答えを頼む呼び出しだけが、本物の形の答えを持つ。作業の呼び出しは、何も返さない。
         const answer = { replies: options.replies?.(entryCount) ?? [] };
         if (request.jsonSchema === ENTRY_REPLIES_FORMAT.jsonSchema) {
           return completed({ structuredOutput: answer });
         }
-        // 続けるセッションのキャッシュを読む起動は、形を渡さず、`json` の囲みの文で答える。
-        if (request.denyToolCalls === true) {
+        // 続けるセッションのキャッシュを読む起動は、形を渡さず、`json` の囲みの文で答える。`options.agent` が答えを持つ起動(レビューの報告)は、それを先に使う。
+        const own = options.agent?.(request);
+        if (request.denyToolCalls === true && own === undefined) {
           return completed({
             resultText: ["```json", JSON.stringify(answer), "```"].join("\n"),
           });
         }
-        return completed(options.agent?.(request));
+        return completed(own);
       },
     },
     entryReplies: ENTRY_REPLIES_FORMAT,

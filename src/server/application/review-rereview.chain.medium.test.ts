@@ -189,11 +189,14 @@ function setUp() {
       reviewTriage: REVIEW_TRIAGE_FORMAT,
     },
     agent: (request) => {
-      if (request.jsonSchema === REVIEW_REPORT_FORMAT.jsonSchema) {
+      // 報告の起動は、読む起動と同じ道具で、呼び出しを断り、文で答えさせる。動かしてよいかの判断も同じ形なので、頼む文で見分ける。
+      if (
+        request.denyToolCalls === true &&
+        request.prompt.includes("次に、レビューの報告を")
+      ) {
         cycles += 1;
         return {
-          structuredOutput: reportOf(cycles),
-          readAudit: READ_AUDIT,
+          resultText: `\`\`\`json\n${JSON.stringify(reportOf(cycles))}\n\`\`\``,
         };
       }
       return request.readOnly ? { readAudit: READ_AUDIT } : undefined;

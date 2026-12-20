@@ -1,5 +1,7 @@
 import { describe, expect, test } from "bun:test";
 
+import { z } from "zod";
+
 import type {
   PreviousReview,
   ReviewReply,
@@ -11,10 +13,12 @@ import {
   REVIEW_EXECUTE_CONTINUE_PROMPT,
   reviewExecutePrompt,
   reviewPrompt,
+  reviewReportFormatLines,
   reviewReportPrompt,
   shownPreviousFindings,
   triagePrompt,
 } from "@/server/application/run-work-item-review-prompts";
+import { REVIEW_REPORT_FORMAT } from "@/server/infrastructure/review-report";
 
 const HEAD = "a".repeat(40);
 
@@ -130,6 +134,82 @@ describe("the prompts that continue", () => {
   test("the run of the code forbids sending secrets out", () => {
     expect(executePrompt()).toContain(
       "外のサービスに、秘密の値や認証情報を送らないでください",
+    );
+  });
+});
+
+// 報告の形の SSOT(`REVIEW_REPORT_FORMAT`)から、欄の名前を読む。並びの欄は、1件の欄の名前も読む。
+function askedReportFields() {
+  const fields = z.record(z.string(), z.unknown());
+  const list = z.object({ items: z.object({ properties: fields }) });
+  const { properties } = z
+    .object({ properties: fields })
+    .parse(JSON.parse(REVIEW_REPORT_FORMAT.jsonSchema));
+  return {
+    report: Object.keys(properties),
+    finding: Object.keys(list.parse(properties.findings).items.properties),
+    verdict: Object.keys(list.parse(properties.previous).items.properties),
+  };
+}
+
+// 頼む文の中の、`start` の直後から文の終わりまでにある、バッククォートの中の名前。
+function namesAfter(text: string, start: string): string[] {
+  const [, rest = ""] = text.split(start);
+  const [sentence = ""] = rest.split("。");
+  return [...sentence.matchAll(/`(\w+)`/g)].map(([, name = ""]) => name);
+}
+
+describe("the prompts that ask for the answer in the text", () => {
+  // 形は文で頼むので、欄を足しても、頼む文への書き漏れは、エラーにならない。
+  test("the report names every field of its shape, also inside the lists", () => {
+    const text = reviewReportFormatLines("text", true).join("\n");
+
+    expect({
+      report: namesAfter(text, "囲みの中は、"),
+      finding: namesAfter(text, "`findings` は、"),
+      verdict: namesAfter(text, "`previous` は、"),
+    }).toEqual(askedReportFields());
+  });
+
+  test("the decision names its fields and asks for one json block without a tool call", () => {
+    const text = triagePrompt(false, "text");
+
+    expect([
+      text.includes("`json` の囲み1つだけ"),
+      text.includes("`safeToExecute`(真偽値)と `reason`(文字列)を持つ"),
+      text.includes("道具を呼び出さないでください"),
+    ]).toEqual([true, true, true]);
+  });
+
+  test("the report names its fields and asks for one json block without a tool call", () => {
+    const text = report({ answer: "text" });
+
+    expect([
+      text.includes("`json` の囲み1つだけ"),
+      text.includes("`summary`、`findings`、`unverified`、`checked` を持つ"),
+      text.includes("道具を呼び出さないでください"),
+    ]).toEqual([true, true, true]);
+  });
+
+  test("the report names the results of the previous findings only when it has them", () => {
+    const shape =
+      "`summary`、`findings`、`unverified`、`checked`、`previous` を持つ";
+
+    expect([
+      report({ answer: "text", previousFindings: 2 }).includes(shape),
+      report({ answer: "text", previousFindings: 0 }).includes(shape),
+    ]).toEqual([true, false]);
+  });
+
+  test("the report does not forbid the spelling of a line break that JSON needs", () => {
+    expect(report({ answer: "text" })).not.toContain(
+      "改行の綴りは書かないでください",
+    );
+  });
+
+  test("the prompts with a schema say nothing about a json block", () => {
+    expect([triagePrompt(false), report()].join("\n")).not.toContain(
+      "`json` の囲み",
     );
   });
 });

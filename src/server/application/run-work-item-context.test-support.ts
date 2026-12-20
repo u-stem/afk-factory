@@ -29,7 +29,7 @@ import type {
   NewRunRequirements,
   RunRequirements,
 } from "@/server/domain/requirements";
-import type { RunLaunch } from "@/server/domain/run-launch";
+import type { LaunchSession, RunLaunch } from "@/server/domain/run-launch";
 import type { WorkItem } from "@/server/domain/work-item";
 
 /** 着手のコミット。 */
@@ -128,20 +128,33 @@ export function createFakeRunSessions(
  */
 export function createFakeRunLaunches(): Pick<
   RunLaunchRepository,
-  "add" | "recordUsedModels"
+  "add" | "recordUsedModels" | "findLastOfSession"
 > & {
   rows(): readonly RunLaunch[];
 } {
   const stored: RunLaunch[] = [];
+  const sessions: LaunchSession[] = [];
   return {
     // 行を指す印は、足した順の位置である。
-    add: (launch) => {
+    add: (launch, session) => {
       stored.push(launch);
+      sessions.push(session);
       return stored.length - 1;
     },
     recordUsedModels: (id, usedModels) => {
       const launch = stored[id];
       if (launch !== undefined) stored[id] = { ...launch, usedModels };
+    },
+    findLastOfSession: (runId, sessionId) => {
+      const last = sessions.findLastIndex(
+        (session, index) =>
+          session.sessionId === sessionId && stored[index]?.runId === runId,
+      );
+      const launch = stored[last];
+      const session = sessions[last];
+      return launch === undefined || session === undefined
+        ? undefined
+        : { toolSet: session.toolSet, requestedModel: launch.requestedModel };
     },
     rows: () => stored,
   };

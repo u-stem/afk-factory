@@ -95,6 +95,8 @@ type Options = {
   )[];
   readonly readThrows?: Error;
   readonly patchThrows?: Error;
+  /** 読む起動のキャッシュを読めるか。真なら、報告を文で答える。省くと、読めない。 */
+  readonly keeps?: boolean;
   /** 報告を頼む起動が、役割の行に足す金額と時間。 */
   readonly spend?: { readonly costUsd: number; readonly activeMs: number };
   /** 報告を頼む起動が、足した後に、一時停止や中止で中断するか。 */
@@ -169,10 +171,20 @@ function setUp(options: Options = {}) {
       checkCap();
       return COMPLETED;
     },
-    answerKeepingCache: () => {
-      throw new Error("the pre-PR review must not call answerKeepingCache");
+    answerKeepingCache: async (prompt, purpose) => {
+      purposes.push(purpose);
+      calls.push("answerKeepingCache");
+      prompts.push(prompt);
+      const planned = options.answers?.[ask] ?? { structured: { ok: true } };
+      ask += 1;
+      if ("throws" in planned) throw planned.throws;
+      return {
+        ...COMPLETED,
+        structuredOutput: undefined,
+        resultText: `\`\`\`json\n${JSON.stringify(planned.structured)}\n\`\`\``,
+      };
     },
-    keepsCache: () => false,
+    keepsCache: () => options.keeps === true,
     answer: async (prompt, _schema, purpose) => {
       purposes.push(purpose);
       calls.push("answer");
@@ -764,6 +776,44 @@ describe("reviewBeforePullRequest", () => {
       ).toEqual([
         [OTHER_HEAD, 1, 1000],
         [HEAD, 0.75, 4000],
+      ]);
+    });
+
+    test("asks for the report in the text when the cache of the read can be kept", async () => {
+      const world = setUp({ keeps: true });
+
+      await world.run();
+
+      expect([world.calls, world.reviews.rows()[0]?.outcome]).toEqual([
+        ["writePatch", "read", "answerKeepingCache"],
+        "reviewed",
+      ]);
+    });
+
+    test("tells the shape of the report in the prompt when it asks in the text", async () => {
+      const world = setUp({ keeps: true });
+
+      await world.run();
+
+      expect(world.prompts[1]).toContain("`json` の囲み1つだけ");
+    });
+
+    test("asks once more in the text, then records no_report without the text", async () => {
+      const world = setUp({
+        keeps: true,
+        answers: [{ structured: {} }, { structured: {} }],
+      });
+
+      await world.run();
+
+      expect([
+        world.calls,
+        world.reviews
+          .rows()
+          .map((one) => [one.outcome, one.reason, one.report]),
+      ]).toEqual([
+        ["writePatch", "read", "answerKeepingCache", "answerKeepingCache"],
+        [["failed", "no_report", null]],
       ]);
     });
 

@@ -889,7 +889,7 @@ export function fixPrompt(
 }
 
 /**
- * 形の決まった答えの渡し方。PR の文、修正依頼の答え、調査の報告が使う(`askInForm`)。
+ * 形の決まった答えの渡し方。PR の文、修正依頼の答え、調査の報告、レビューの判断と報告が使う(`askInForm`)。
  *
  * - `structured`: `--json-schema` で形を渡す。道具は渡さない
  * - `text`: 形を頼む文に書き、結果の文を読む。道具は渡したままで、呼び出しはフックが断る(`AgentSession.answerKeepingCache`)

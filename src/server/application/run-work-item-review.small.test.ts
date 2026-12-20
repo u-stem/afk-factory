@@ -62,6 +62,7 @@ import type {
   ReviewFinding,
   ReviewReportDraft,
 } from "@/server/domain/pull-request-review";
+import type { PreviousLaunch } from "@/server/domain/run-launch";
 import type { WorkItem } from "@/server/domain/work-item";
 import {
   REVIEW_REPORT_FORMAT,
@@ -328,6 +329,18 @@ function completed(
   };
 }
 
+// 形に沿った結果を、同じ内容の `json` の囲みの文にする。結果を持たない答えは、文のまま返す。
+function inText(outcome: AgentOutcome): AgentOutcome {
+  if (outcome.kind !== "completed" || outcome.structuredOutput === null) {
+    return outcome;
+  }
+  return {
+    ...outcome,
+    structuredOutput: undefined,
+    resultText: `\`\`\`json\n${JSON.stringify(outcome.structuredOutput)}\n\`\`\``,
+  };
+}
+
 const ANSWER: ReviewReportDraft = {
   summary: "The change reads the cache twice.",
   findings: [
@@ -362,6 +375,8 @@ const MERGE_BASE = "e".repeat(40);
 
 type Options = {
   run?: Run;
+  /** 止まる前の実行が `session-1` で残した、最後の起動の記録。省くと、ない。 */
+  previousLaunch?: PreviousLaunch;
   /** エージェントの結果。順に返す。例外は、投げる。 */
   outcomes?: readonly (AgentOutcome | Error)[];
   /** PR の今の姿の読み出しの答え。順に返し、尽きたら最後の答えを返す。省くと、自分の PR。 */
@@ -487,6 +502,24 @@ function setUp(options: Options = {}) {
     },
   };
 
+  const runLaunches = createFakeRunLaunches();
+  if (options.previousLaunch !== undefined) {
+    const { toolSet, requestedModel } = options.previousLaunch;
+    runLaunches.add(
+      {
+        runId: run.id,
+        label: "implementing",
+        claudeCodeVersion: null,
+        initializedAt: NOW,
+        telemetryKey: null,
+        requestedModel,
+        requestedEffort: null,
+        model: null,
+        usedModels: null,
+      },
+      { sessionId: "session-1", toolSet },
+    );
+  }
   const runWorkItem = createRunWorkItem({
     runs: {
       findById: (id) =>
@@ -515,7 +548,7 @@ function setUp(options: Options = {}) {
       targetShas: () => [],
     },
     runSessions: createFakeRunSessions(),
-    runLaunches: createFakeRunLaunches(),
+    runLaunches,
     prePrReviews: createFakePrePrReviews(),
     claimChecks: createFakeClaimChecks(),
     workLog: { read: async () => ({ lines: [], headCut: false }) },
@@ -681,7 +714,8 @@ function setUp(options: Options = {}) {
             claudeCodeVersion: null,
             model: null,
           });
-        return outcome;
+        // 道具の呼び出しを断る起動は、形を渡されないので、同じ答えを文で返す。
+        return request.denyToolCalls === true ? inText(outcome) : outcome;
       },
     },
     pullRequests: {
@@ -924,6 +958,9 @@ function setUp(options: Options = {}) {
 // 読む、判断、報告まで、実行の順に返す答え。
 const READ = completed(null, "Read the diff.");
 const REPORT_ANSWER = completed(ANSWER);
+
+// 読むだけの起動に渡す道具。
+const READ_TOOLS = ["Read", "Grep", "Glob"] as const;
 
 const OTHER: PullRequestSnapshot = { ...OWN, authorId: "U_other" };
 
@@ -1681,14 +1718,30 @@ describe("a review that only reads", () => {
     ).toEqual([...declaredPhases("review", ["verifying"])]);
   });
 
-  test("reads with the tools that read, then writes the report with no tool", async () => {
+  test("reads with the tools that read, then writes the report with the same tools", async () => {
     const world = setUp({ ...readOnly });
 
     await world.start();
 
     expect(world.requests.map((request) => request.expected.tools)).toEqual([
       ["Read", "Grep", "Glob"],
-      [],
+      ["Read", "Grep", "Glob"],
+    ]);
+  });
+
+  test("hands the report the same servers as the read, and denies every call", async () => {
+    const world = setUp({ ...readOnly });
+
+    await world.start();
+
+    expect(
+      world.requests.map((request) => [
+        request.expected.mcpServers,
+        request.denyToolCalls === true,
+      ]),
+    ).toEqual([
+      [["afk-github"], false],
+      [["afk-github"], true],
     ]);
   });
 
@@ -1722,14 +1775,14 @@ describe("a review that only reads", () => {
     ]);
   });
 
-  test("starts the read as a read-only run and the report as an ordinary answer", async () => {
+  test("starts both the read and the report as read-only runs", async () => {
     const world = setUp({ ...readOnly });
 
     await world.start();
 
     expect(world.requests.map((request) => request.readOnly)).toEqual([
       true,
-      false,
+      true,
     ]);
   });
 
@@ -1770,14 +1823,14 @@ describe("a review that only reads", () => {
     expect(world.requests[0]?.expected.mcpServers).toEqual(["afk-github"]);
   });
 
-  test("asks for the report in a form with the schema of the report", async () => {
+  test("asks for the report in the text, without a schema", async () => {
     const world = setUp({ ...readOnly });
 
     await world.start();
 
     expect(
       world.requests.map((request) => request.jsonSchema === null),
-    ).toEqual([true, false]);
+    ).toEqual([true, true]);
   });
 
   test("writes the start of the read and the audit that the read returned", async () => {
@@ -1966,7 +2019,11 @@ describe("a review that only reads", () => {
   test("makes a report of the plain text when no answer is in the shape", async () => {
     const world = setUp({
       ...readOnly,
-      outcomes: [READ, completed(null, "first"), completed(null, "second")],
+      outcomes: [
+        completed(null),
+        completed(null, "first"),
+        completed(null, "second"),
+      ],
     });
 
     await world.start();
@@ -1978,10 +2035,46 @@ describe("a review that only reads", () => {
     });
   });
 
+  test("uses the text of the read before the text of the answers", async () => {
+    const world = setUp({
+      ...readOnly,
+      outcomes: [READ, completed(null, "first"), completed(null, "second")],
+    });
+
+    await world.start();
+
+    expect(world.latest().reviewReport).toMatchObject({
+      unstructured: true,
+      summary: "Read the diff.",
+    });
+  });
+
+  test("never shows the JSON of an answer that could not be read", async () => {
+    const world = setUp({
+      ...readOnly,
+      outcomes: [
+        completed(null),
+        completed({ findings: [] }),
+        completed({ findings: [] }),
+      ],
+    });
+
+    await world.start();
+
+    expect([world.latest().failureKind, world.latest().reviewReport]).toEqual([
+      "no_result",
+      undefined,
+    ]);
+  });
+
   test("uses the text of the first answer when the second has none", async () => {
     const world = setUp({
       ...readOnly,
-      outcomes: [READ, completed(null, "first"), completed(null, "  ")],
+      outcomes: [
+        completed(null),
+        completed(null, "first"),
+        completed(null, "  "),
+      ],
     });
 
     await world.start();
@@ -2093,6 +2186,45 @@ describe("a review that only reads", () => {
 });
 
 describe("a review that may run the code", () => {
+  test("uses the text of the run of the code before the text of the read", async () => {
+    const world = setUp({
+      outcomes: [
+        READ,
+        completed(SAFE),
+        completed(null, "ran"),
+        completed(null, "first"),
+        completed(null, "second"),
+      ],
+    });
+
+    await world.start();
+
+    expect(world.latest().reviewReport).toMatchObject({
+      executed: true,
+      unstructured: true,
+      summary: "ran",
+    });
+  });
+
+  test("uses the text of the read when the run of the code wrote none", async () => {
+    const world = setUp({
+      outcomes: [
+        READ,
+        completed(SAFE),
+        completed(null),
+        completed(null),
+        completed(null),
+      ],
+    });
+
+    await world.start();
+
+    expect(world.latest().reviewReport).toMatchObject({
+      executed: true,
+      summary: "Read the diff.",
+    });
+  });
+
   test("reads, asks, runs the setup, runs the code and writes the report", async () => {
     const world = setUp({
       outcomes: [READ, completed(SAFE), completed(null, "ran"), REPORT_ANSWER],
@@ -2102,13 +2234,13 @@ describe("a review that may run the code", () => {
 
     expect(world.requests.map((request) => request.expected.tools)).toEqual([
       ["Read", "Grep", "Glob"],
-      [],
+      ["Read", "Grep", "Glob"],
       ["Bash", "Edit", "Read"],
-      [],
+      ["Bash", "Edit", "Read"],
     ]);
   });
 
-  test("asks whether the code may run with no tool and in the shape of the decision", async () => {
+  test("asks whether the code may run with the servers of the read, in the text, and denies every call", async () => {
     const world = setUp({
       outcomes: [READ, completed(SAFE), completed(null), REPORT_ANSWER],
     });
@@ -2118,7 +2250,54 @@ describe("a review that may run the code", () => {
     expect([
       world.requests[1]?.jsonSchema,
       world.requests[1]?.expected.mcpServers,
-    ]).toEqual([REVIEW_TRIAGE_FORMAT.jsonSchema, []]);
+      world.requests[1]?.denyToolCalls,
+    ]).toEqual([null, ["afk-github"], true]);
+  });
+
+  describe("when the product extension has hooks", () => {
+    const HOOKED = {
+      run: WITH_EXTENSION,
+      productStage: { ...PRODUCT_STAGE, hooks: true },
+    } as const;
+
+    test("asks for the decision and the report with no tool, in the shape", async () => {
+      const world = setUp({
+        ...HOOKED,
+        outcomes: [READ, completed(SAFE), completed(null), REPORT_ANSWER],
+      });
+
+      await world.start();
+
+      expect(
+        [world.requests[1], world.requests[3]].map((request) => [
+          request?.expected.tools,
+          request?.expected.mcpServers,
+          request?.jsonSchema,
+        ]),
+      ).toEqual([
+        [[], [], REVIEW_TRIAGE_FORMAT.jsonSchema],
+        [[], [], REVIEW_REPORT_FORMAT.jsonSchema],
+      ]);
+    });
+
+    test("uses the text of the new answer before the text of the read", async () => {
+      const world = setUp({
+        ...HOOKED,
+        outcomes: [
+          READ,
+          completed(UNSAFE),
+          completed(null, "first"),
+          completed(null, "second"),
+        ],
+      });
+
+      await world.start();
+
+      expect(world.latest().reviewReport).toMatchObject({
+        unstructured: true,
+        summary: "second",
+      });
+    });
   });
 
   test("runs the commands of the setup in order, after the decision", async () => {
@@ -2238,10 +2417,16 @@ describe("a review that may run the code", () => {
       [
         expect.objectContaining({ readOnly: true }),
         expect.objectContaining({
-          expected: expect.objectContaining({ tools: [] }),
+          denyToolCalls: true,
+          expected: expect.objectContaining({
+            tools: ["Read", "Grep", "Glob"],
+          }),
         }),
         expect.objectContaining({
-          expected: expect.objectContaining({ tools: [] }),
+          denyToolCalls: true,
+          expected: expect.objectContaining({
+            tools: ["Read", "Grep", "Glob"],
+          }),
         }),
       ],
     ]);
@@ -2756,6 +2941,25 @@ describe("a review that is about to run the code", () => {
 });
 
 describe("a review that resumes", () => {
+  test("keeps the text of the run of the code when its report cannot be read", async () => {
+    const world = setUp({
+      run: pausedAt("verifying", "session-1"),
+      record: record({ executed: true }),
+      outcomes: [
+        completed(null, "ran again"),
+        completed({ findings: [] }),
+        completed({ findings: [] }),
+      ],
+    });
+
+    await world.start();
+
+    expect(world.latest().reviewReport).toMatchObject({
+      unstructured: true,
+      summary: "ran again",
+    });
+  });
+
   const record = (
     overrides: Partial<PullRequestReviewRecord> = {},
   ): PullRequestReviewRecord => ({
@@ -2968,6 +3172,51 @@ describe("a review that resumes", () => {
         executed: false,
       }),
     ]);
+  });
+
+  test.each([
+    ["read", READ_TOOLS, true],
+    ["work", ["Bash", "Edit", "Read"], false],
+  ] as const)(
+    "writes the report with the tools of the last launch before the stop: %s",
+    async (toolSet, tools, reads) => {
+      const world = setUp({
+        run: pausedAt("reporting", "session-1"),
+        record: record({ executed: toolSet === "work" }),
+        previousLaunch: { toolSet, requestedModel: null },
+        outcomes: [REPORT_ANSWER],
+      });
+
+      await world.start();
+
+      expect(
+        world.requests.map((request) => [
+          request.expected.tools,
+          request.readOnly,
+          request.denyToolCalls,
+          request.jsonSchema,
+        ]),
+      ).toEqual([[tools, reads, true, null]]);
+    },
+  );
+
+  test("writes the report with no tool when the model was changed while it was stopped", async () => {
+    const world = setUp({
+      run: pausedAt("reporting", "session-1"),
+      record: record({ executed: false }),
+      previousLaunch: { toolSet: "read", requestedModel: "opus" },
+      settings: { reviewModel: "haiku" },
+      outcomes: [REPORT_ANSWER],
+    });
+
+    await world.start();
+
+    expect(
+      world.requests.map((request) => [
+        request.expected.tools,
+        request.jsonSchema,
+      ]),
+    ).toEqual([[[], REVIEW_REPORT_FORMAT.jsonSchema]]);
   });
 
   test("reports the code that was run when it stopped at the report", async () => {

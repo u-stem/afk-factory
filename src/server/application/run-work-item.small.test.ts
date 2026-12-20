@@ -355,9 +355,16 @@ function completed(
   };
 }
 
-// 形に沿った結果(`PR_OUTPUT`)を、同じ内容の文にする。ほかの結果は、そのまま返す。
+// 形に沿った結果(`PR_OUTPUT` と `REVIEW_OUTPUT`)を、同じ内容の文にする。ほかの結果は、そのまま返す。
 function inText(outcome: AgentOutcome): AgentOutcome {
-  return outcome.kind === "completed" && outcome.structuredOutput === PR_OUTPUT
+  if (outcome.kind !== "completed") return outcome;
+  if (outcome.structuredOutput === REVIEW_OUTPUT) {
+    return {
+      ...outcome,
+      resultText: `\`\`\`json\n${JSON.stringify(REVIEW_OUTPUT)}\n\`\`\``,
+    };
+  }
+  return outcome.structuredOutput === PR_OUTPUT
     ? { ...outcome, resultText: PR_OUTPUT_TEXT }
     : outcome;
 }
@@ -1086,11 +1093,11 @@ function setUp(options: Options = {}) {
     },
     // 実装の項目は、調査の報告を使わない。
     investigationReport: { jsonSchema: SCHEMA, parse: () => undefined },
-    // PR 前のレビューが使う。形に沿った報告は、`REVIEW_OUTPUT` だけである。
+    // PR 前のレビューが使う。形に沿った報告は、`REVIEW_OUTPUT` と同じ値だけである。
     reviewReport: {
       jsonSchema: SCHEMA,
       parse: (value, facts): ReviewReport | undefined =>
-        value === REVIEW_OUTPUT
+        Bun.deepEquals(value, REVIEW_OUTPUT)
           ? {
               outcome: "reviewed",
               stopReason: null,
@@ -5357,7 +5364,7 @@ describe("createRunWorkItem", () => {
       ).toEqual([
         ["implementing", false, "text"],
         ["pre_reviewing", true, "text"],
-        ["pre_reviewing", false, "json"],
+        ["pre_reviewing", true, "text"],
         ["publishing", false, "text"],
       ]);
     });
@@ -5386,14 +5393,23 @@ describe("createRunWorkItem", () => {
       expect(world.requests[3]?.resumeSessionId).toBe("session-1");
     });
 
-    test("gives the review only the tools to read, and the report no tools", async () => {
+    test("gives the report the same tools to read and no server as the review, and denies its calls", async () => {
       const world = setUp(ON);
 
       await world.start();
 
       expect(
-        world.requests.slice(1, 3).map((request) => request.expected.tools),
-      ).toEqual([["Read", "Grep", "Glob"], []]);
+        world.requests
+          .slice(1, 3)
+          .map((request) => [
+            request.expected.tools,
+            request.expected.mcpServers,
+            request.denyToolCalls === true,
+          ]),
+      ).toEqual([
+        [["Read", "Grep", "Glob"], [], false],
+        [["Read", "Grep", "Glob"], [], true],
+      ]);
     });
 
     test("keeps the session id of the run as the main session's", async () => {

@@ -12,6 +12,9 @@ import { createSqliteWorkItemRepository } from "@/server/infrastructure/db/sqlit
 
 const CREATED_AT = new Date("2026-12-01T00:00:00.000Z");
 
+// 起動のセッションと道具の組。読み戻す起動の記録には、含まれない。
+const SESSION = { sessionId: "session-1", toolSet: "work" } as const;
+
 function launch(overrides: Partial<RunLaunch> = {}): RunLaunch {
   return {
     runId: "run-1",
@@ -80,14 +83,14 @@ afterEach(() => {
 describe("createSqliteRunLaunchRepository", () => {
   test("reads back an added launch", () => {
     const repository = createSqliteRunLaunchRepository(db);
-    repository.add(launch());
+    repository.add(launch(), SESSION);
 
     expect(launchesOf(repository, "run-1")).toEqual([launch()]);
   });
 
   test("reads back a launch that reported no version", () => {
     const repository = createSqliteRunLaunchRepository(db);
-    repository.add(launch({ claudeCodeVersion: null }));
+    repository.add(launch({ claudeCodeVersion: null }), SESSION);
 
     expect(launchesOf(repository, "run-1")).toEqual([
       launch({ claudeCodeVersion: null }),
@@ -96,7 +99,7 @@ describe("createSqliteRunLaunchRepository", () => {
 
   test("reads back a launch that had no key for the model calls", () => {
     const repository = createSqliteRunLaunchRepository(db);
-    repository.add(launch({ telemetryKey: null }));
+    repository.add(launch({ telemetryKey: null }), SESSION);
 
     expect(launchesOf(repository, "run-1")).toEqual([
       launch({ telemetryKey: null }),
@@ -110,15 +113,15 @@ describe("createSqliteRunLaunchRepository", () => {
       label: "fixing",
       initializedAt: new Date("2026-12-01T00:30:00.000Z"),
     });
-    repository.add(launch());
-    repository.add(later);
+    repository.add(launch(), SESSION);
+    repository.add(later, SESSION);
 
     expect(launchesOf(repository, "run-1")).toEqual([launch(), later]);
   });
 
   test("keeps the launches of other runs apart", () => {
     const repository = createSqliteRunLaunchRepository(db);
-    repository.add(launch({ runId: "run-2" }));
+    repository.add(launch({ runId: "run-2" }), SESSION);
 
     expect(launchesOf(repository, "run-1")).toEqual([]);
   });
@@ -131,8 +134,43 @@ describe("createSqliteRunLaunchRepository", () => {
 
   test("refuses a launch of a run that does not exist", () => {
     expect(() =>
-      createSqliteRunLaunchRepository(db).add(launch({ runId: "run-missing" })),
+      createSqliteRunLaunchRepository(db).add(
+        launch({ runId: "run-missing" }),
+        SESSION,
+      ),
     ).toThrow();
+  });
+});
+
+describe("findLastOfSession", () => {
+  test("returns the tools and the model of the last launch of the session", () => {
+    const repository = createSqliteRunLaunchRepository(db);
+    repository.add(launch(), SESSION);
+    repository.add(launch({ requestedModel: "opus" }), {
+      ...SESSION,
+      toolSet: "read",
+    });
+
+    expect(repository.findLastOfSession("run-1", "session-1")).toEqual({
+      toolSet: "read",
+      requestedModel: "opus",
+    });
+  });
+
+  test("does not look at the launches of other sessions and other runs", () => {
+    const repository = createSqliteRunLaunchRepository(db);
+    repository.add(launch(), { ...SESSION, sessionId: "session-2" });
+    repository.add(launch({ runId: "run-2" }), SESSION);
+
+    expect(repository.findLastOfSession("run-1", "session-1")).toBeUndefined();
+  });
+
+  test("returns nothing for a row whose tools are unknown", () => {
+    const repository = createSqliteRunLaunchRepository(db);
+    repository.add(launch(), SESSION);
+    db.update(runLaunches).set({ toolSet: null }).run();
+
+    expect(repository.findLastOfSession("run-1", "session-1")).toBeUndefined();
   });
 });
 
@@ -140,9 +178,9 @@ describe("listByWorkItem", () => {
   test("groups the launches by run, in the order they were added", () => {
     const repository = createSqliteRunLaunchRepository(db);
     const second = launch({ runId: "run-2", claudeCodeVersion: "2.1.349" });
-    repository.add(launch());
-    repository.add(second);
-    repository.add(launch({ label: "fixing" }));
+    repository.add(launch(), SESSION);
+    repository.add(second, SESSION);
+    repository.add(launch({ label: "fixing" }), SESSION);
 
     expect(repository.listByWorkItem("item-1")).toEqual(
       new Map([
@@ -155,7 +193,10 @@ describe("listByWorkItem", () => {
   test("returns the ids that tell the rows apart when a launch is added", () => {
     const repository = createSqliteRunLaunchRepository(db);
 
-    const ids = [repository.add(launch()), repository.add(launch())];
+    const ids = [
+      repository.add(launch(), SESSION),
+      repository.add(launch(), SESSION),
+    ];
 
     expect(new Set(ids).size).toBe(2);
   });
@@ -167,7 +208,7 @@ describe("listByWorkItem", () => {
       requestedEffort: "low",
       model: "claude-haiku-5-5",
     });
-    repository.add(added);
+    repository.add(added, SESSION);
 
     expect(launchesOf(repository, "run-1")).toEqual([added]);
   });
@@ -175,14 +216,14 @@ describe("listByWorkItem", () => {
   test("reads back the models of a row that was added with them", () => {
     const repository = createSqliteRunLaunchRepository(db);
     const added = launch({ usedModels: ["claude-haiku-5-5"] });
-    repository.add(added);
+    repository.add(added, SESSION);
 
     expect(launchesOf(repository, "run-1")).toEqual([added]);
   });
 
   test("writes the models that were called into the row that was added", () => {
     const repository = createSqliteRunLaunchRepository(db);
-    const id = repository.add(launch());
+    const id = repository.add(launch(), SESSION);
     repository.recordUsedModels(id, ["claude-sonnet-5-5", "claude-haiku-5-5"]);
 
     expect(launchesOf(repository, "run-1")[0]?.usedModels).toEqual([
@@ -193,8 +234,8 @@ describe("listByWorkItem", () => {
 
   test("writes the models into that row only", () => {
     const repository = createSqliteRunLaunchRepository(db);
-    const id = repository.add(launch());
-    repository.add(launch());
+    const id = repository.add(launch(), SESSION);
+    repository.add(launch(), SESSION);
     repository.recordUsedModels(id, ["claude-haiku-5-5"]);
 
     expect(
@@ -238,7 +279,7 @@ describe("listByWorkItem", () => {
 
   test("leaves out the runs of other work items", () => {
     const repository = createSqliteRunLaunchRepository(db);
-    repository.add(launch({ runId: "run-3" }));
+    repository.add(launch({ runId: "run-3" }), SESSION);
 
     expect(repository.listByWorkItem("item-1")).toEqual(new Map());
   });

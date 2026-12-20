@@ -6,13 +6,13 @@ import type {
   ReadAudit,
 } from "@/server/application/ports/agent-runner";
 import type { WrittenExtensions } from "@/server/application/ports/extension-store";
-import type { RunLaunchRepository } from "@/server/application/ports/run-launch-repository";
 import type { Run } from "@/server/application/ports/run-repository";
 import { createRunControl } from "@/server/application/run-control";
 import { createAgentSessions } from "@/server/application/run-work-item-agent";
 import {
   MS_PER_MINUTE,
   RunFailure,
+  type RunWorkItemDeps,
   SessionCapReached,
 } from "@/server/application/run-work-item-context";
 import {
@@ -69,6 +69,8 @@ function scenario(
     readonly changedExtension?: string;
     /** 渡した拡張の記録。省くと、何も渡していない。 */
     readonly record?: WrittenExtensions["record"];
+    /** レビューの実行か。真なら、記録のない直前の起動を、作業の起動とみなさない。 */
+    readonly reviews?: boolean;
     /** 記録の送り先の、どの手が失敗するか。 */
     readonly telemetryFails?: "keys" | "open" | "close";
   } = {},
@@ -150,7 +152,7 @@ function scenario(
   };
   const open = (
     settings = DEFAULT_FACTORY_SETTINGS,
-    launches?: Pick<RunLaunchRepository, "add" | "recordUsedModels">,
+    launches?: RunWorkItemDeps["runLaunches"],
   ) => {
     const stop = createRunControl().begin("run-1");
     const { deps } = fakeContext(NOW);
@@ -202,6 +204,7 @@ function scenario(
         phase: () => "implementing",
         stop,
         onWorkCompleted: (resultText) => completed.push(resultText),
+        assumedWorkPurpose: options.reviews === true ? null : "build",
         reads: {
           begin: () => {
             reads.begin += 1;
@@ -799,6 +802,70 @@ describe("answerKeepingCache of createAgentSessions", () => {
   });
 });
 
+describe("answerKeepingCache after a launch that only read", () => {
+  test("gives the launch the tools and the MCP servers of the read", async () => {
+    const world = scenario([MAIN, ANSWER], { reviews: true });
+    const { session } = world.open();
+    await session.read("read", "review");
+
+    await session.answerKeepingCache("report", "review");
+
+    expect(world.requests[1]?.expected).toEqual(world.requests[0]?.expected);
+  });
+
+  test("denies the tool calls of a read-only launch", async () => {
+    const world = scenario([MAIN, ANSWER], { reviews: true });
+    const { session } = world.open();
+    await session.read("read", "review");
+
+    await session.answerKeepingCache("report", "review");
+
+    expect([
+      world.requests[1]?.readOnly,
+      world.requests[1]?.denyToolCalls,
+    ]).toEqual([true, true]);
+  });
+
+  test("does not count as a launch that reads files", async () => {
+    const world = scenario([MAIN, ANSWER], { reviews: true });
+    const { session } = world.open();
+    await session.read("read", "review");
+
+    await session.answerKeepingCache("report", "review");
+
+    expect(world.reads).toEqual({ begin: 1, end: 1 });
+  });
+
+  test("keeps the tools of the read when it asks again", async () => {
+    const world = scenario([MAIN, ANSWER, ANSWER], { reviews: true });
+    const { session } = world.open();
+    await session.read("read", "review");
+    await session.answerKeepingCache("report", "review");
+
+    await session.answerKeepingCache("report again", "review");
+
+    expect(world.requests[2]?.expected).toEqual(world.requests[0]?.expected);
+  });
+
+  test("gives a secondary session the tools of its read, without a server", async () => {
+    const world = scenario([REVIEW, REVIEW]);
+    const session = world.open().secondarySession("pre_review");
+    await session.read("read", "review");
+
+    await session.answerKeepingCache("report", "review");
+
+    expect(world.requests[1]?.expected).toEqual(world.requests[0]?.expected);
+  });
+
+  test("gives only the tools to read when the previous launch is unknown", async () => {
+    const world = scenario([MAIN], { reviews: true });
+
+    await world.open().session.answerKeepingCache("report", "review");
+
+    expect(world.requests[0]?.expected.tools).toEqual(["Read", "Grep", "Glob"]);
+  });
+});
+
 describe("keepsCache of createAgentSessions", () => {
   const SAME = { ...DEFAULT_FACTORY_SETTINGS, agentModel: "sonnet" } as const;
 
@@ -854,7 +921,51 @@ describe("keepsCache of createAgentSessions", () => {
     );
   });
 
-  test("is false for a secondary session, whose previous launch read with other tools", () => {
+  test("is true after a read with the same model", async () => {
+    const { session } = scenario([MAIN], { reviews: true }).open(SAME);
+    await session.read("read", "review");
+
+    expect(session.keepsCache("review")).toBe(true);
+  });
+
+  test("is true for a secondary session after its read", async () => {
+    const session = scenario([REVIEW]).open().secondarySession("pre_review");
+    await session.read("read", "review");
+
+    expect(session.keepsCache("review")).toBe(true);
+  });
+
+  test("is still true when the run was opened again after a stop", async () => {
+    const world = scenario([MAIN], { reviews: true });
+    await world.open(SAME).session.read("read", "review");
+
+    expect(world.open(SAME).session.keepsCache("review")).toBe(true);
+  });
+
+  test("is false when the model was changed while the run was stopped", async () => {
+    const world = scenario([MAIN], { reviews: true });
+    await world.open(SAME).session.read("read", "review");
+
+    const { session } = world.open({ ...SAME, reviewModel: "haiku" });
+
+    expect(session.keepsCache("review")).toBe(false);
+  });
+
+  test("is false after an answer that was asked with no tool", async () => {
+    const { session } = scenario([MAIN, ANSWER], { reviews: true }).open(SAME);
+    await session.read("read", "review");
+    await session.answer("report", "{}", "review");
+
+    expect(session.keepsCache("review")).toBe(false);
+  });
+
+  test("is false for a review whose previous launch is unknown", () => {
+    const { session } = scenario([], { reviews: true }).open(SAME);
+
+    expect(session.keepsCache("review")).toBe(false);
+  });
+
+  test("is false for a secondary session without a previous launch", () => {
     const { secondarySession } = scenario([]).open();
 
     expect(secondarySession("pre_review").keepsCache("review")).toBe(false);
@@ -971,6 +1082,7 @@ describe("the launch record of createAgentSessions", () => {
         throw new Error("database is locked");
       },
       recordUsedModels: () => {},
+      findLastOfSession: () => undefined,
     };
 
     const error = await caught(
@@ -1087,6 +1199,7 @@ describe("the telemetry connection of createAgentSessions", () => {
         throw new Error("database is locked");
       },
       recordUsedModels: () => {},
+      findLastOfSession: () => undefined,
     };
 
     await caught(

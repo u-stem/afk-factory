@@ -1197,17 +1197,20 @@ describe("number", () => {
         branch: "feature/afk-1",
         startedAt: CREATED_AT,
       });
-      createSqliteRunLaunchRepository(db).add({
-        runId: `run-of-${id}`,
-        label: "implementing",
-        claudeCodeVersion: "2.1.348",
-        initializedAt: CREATED_AT,
-        telemetryKey: null,
-        requestedModel: null,
-        requestedEffort: null,
-        model: null,
-        usedModels: null,
-      });
+      createSqliteRunLaunchRepository(db).add(
+        {
+          runId: `run-of-${id}`,
+          label: "implementing",
+          claudeCodeVersion: "2.1.348",
+          initializedAt: CREATED_AT,
+          telemetryKey: null,
+          requestedModel: null,
+          requestedEffort: null,
+          model: null,
+          usedModels: null,
+        },
+        { sessionId: "session-1", toolSet: "work" },
+      );
     }
 
     repository.purgeDeletedBefore(THRESHOLD.getTime(), NOW_MS);

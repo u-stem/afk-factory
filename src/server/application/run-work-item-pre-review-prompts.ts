@@ -1,8 +1,10 @@
+import type { AnswerForm } from "@/server/application/run-work-item-prompts";
 import {
   REVIEW_ASPECTS_LINE,
   REVIEW_REMEMBER_LINE,
   REVIEW_TAMPERING_LINE,
   reviewReportFieldLines,
+  reviewReportFormatLines,
   reviewReportTotalLine,
 } from "@/server/application/run-work-item-review-prompts";
 import { CONFIG_LIMITS } from "@/server/domain/config-rules";
@@ -105,7 +107,7 @@ const CRITERIA_SUMMARY_LINE =
 /**
  * PR 前のレビューの報告を書くよう頼む文を作る。
  *
- * 道具を渡さずに、レビューの続きのセッションで頼む。読んだ中身は、もうセッションの中にある。
+ * レビューの続きのセッションで頼む。読んだ中身は、もうセッションの中にある。
  * 指摘の印と欄の決まりは、PR のレビューの報告(`reviewReportPrompt`)と共有する(`reviewReportFieldLines`)。
  * 報告は、GitHub に書かない。画面と `afkctl` が、ファクトリーの記録として出す。GitHub に書く文の決まりは、伝えない。
  * 方式、先頭のコミット、動かしたかは、ファクトリーが決めて、報告に足す。エージェントは書かない。コードは、動かしていない。
@@ -117,16 +119,19 @@ const CRITERIA_SUMMARY_LINE =
  *
  * @param withCriteria レビューの頼みに、受け入れ条件を渡したか。
  * @param withVerified レビューの頼みに、通った検証の名前を渡したか。
+ * @param answer 答えの渡し方(`AnswerForm`)。`text` のときは、答えの形も頼む。省くと `structured`。
  * @returns エージェントに渡す文。
  */
 export function preReviewReportPrompt(
   retry: boolean,
   withCriteria = false,
   withVerified = false,
+  answer: AnswerForm = "structured",
 ): string {
   return [
     ...(retry ? ["前の答えは、決まった形ではありませんでした。"] : []),
     "レビューは終わりました。次に、レビューの報告を、決まった形の JSON で書いてください。ファイルを編集したり、コミットしたりしないでください。",
+    ...reviewReportFormatLines(answer, false),
     "- コードは、動かしていません。動かさないと確かめられない点は、確かめていないこととして書いてください。",
     ...(withVerified
       ? [
@@ -148,6 +153,7 @@ export function preReviewReportPrompt(
       withCriteria ? [CRITERIA_SUMMARY_LINE] : [],
       // PR 前のレビューには、前のレビューがない。
       [],
+      answer,
     ),
     "- `summary`、`body`、`unverified`、`checked` は、画面で Markdown として読まれます。段落は短くし、コードは言語名を付けたコードの囲みに入れ、識別子とファイル名はバッククォートで囲んでください。HTML のタグと、`@名前` は書かないでください。",
     reviewReportTotalLine(),

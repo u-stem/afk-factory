@@ -113,17 +113,20 @@ describe("createSqliteRepeatedFailureSource", () => {
 
   describe("claudeCodeVersions", () => {
     function addLaunch(runId: string, claudeCodeVersion: string | null) {
-      createSqliteRunLaunchRepository(db).add({
-        runId,
-        label: "implementing",
-        claudeCodeVersion,
-        initializedAt: INSIDE,
-        telemetryKey: null,
-        requestedModel: null,
-        requestedEffort: null,
-        model: null,
-        usedModels: null,
-      });
+      createSqliteRunLaunchRepository(db).add(
+        {
+          runId,
+          label: "implementing",
+          claudeCodeVersion,
+          initializedAt: INSIDE,
+          telemetryKey: null,
+          requestedModel: null,
+          requestedEffort: null,
+          model: null,
+          usedModels: null,
+        },
+        { sessionId: "session-1", toolSet: "work" },
+      );
     }
 
     test("reads the versions of the launches of a run in the order they ran", () => {

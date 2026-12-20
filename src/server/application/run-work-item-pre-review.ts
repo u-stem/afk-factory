@@ -1,4 +1,5 @@
 import type { TreeDiffEntry } from "@/server/application/ports/git-workspace";
+import { askInForm } from "@/server/application/run-work-item-answer";
 import {
   roleUsageOf,
   type RunContext,
@@ -133,6 +134,7 @@ const PATCH_FILE = "pre-pr-review.patch";
  * 実装の実行が、このコミットで通した検証の名前も渡す。通ったものとして伝える。この起動はコマンドを動かせないので、動かし直させない。
  * 主のセッションの文脈も、実装したエージェントの文も、渡さない。主のセッションの ID と最後の文は、変えない。
  * 新しいセッションは、同じ役割の前のセッションを続けない(`fresh`)。前の先頭のコミットの文脈を、持ち越さないため。
+ * 報告は、読む起動のキャッシュを読めるときは、同じ読む道具のまま、呼び出しを断り、文の中の JSON で書かせる。読めないときは、道具を渡さずに書かせる(`askInForm`)。
  * 決まった形の報告は、形に沿わなければ1回だけ頼み直す。それでも得られなければ、失敗(`no_report`)を記録する。平文は、残さない。
  * エージェントの起動が、実行の上限か、レビューの上限で終わらなかったときは、失敗を記録して進める。
  * 一時停止と中止、利用の上限は、止めずに通す。記録が書かれる前に通れば、次の入口が、レビューをやり直す。
@@ -356,16 +358,18 @@ async function review(
     ciFailed: false,
   } as const;
   for (const retry of [false, true]) {
-    const answered = await session.answer(
-      preReviewReportPrompt(
-        retry,
-        criteria.length > 0,
-        verifiedChecks.length > 0,
-      ),
-      deps.reviewReport.jsonSchema,
+    const answered = await askInForm(session, {
+      prompt: async (form) =>
+        preReviewReportPrompt(
+          retry,
+          criteria.length > 0,
+          verifiedChecks.length > 0,
+          form,
+        ),
+      jsonSchema: deps.reviewReport.jsonSchema,
       purpose,
-    );
-    const report = deps.reviewReport.parse(answered.structuredOutput, facts);
+    });
+    const report = deps.reviewReport.parse(answered.value, facts);
     if (report !== undefined) return { outcome: "reviewed", report };
   }
   return { outcome: "failed", reason: "no_report" };

@@ -1,7 +1,7 @@
-import { asc, eq } from "drizzle-orm";
+import { and, asc, desc, eq } from "drizzle-orm";
 
 import type { RunLaunchRepository } from "@/server/application/ports/run-launch-repository";
-import type { RunLaunch } from "@/server/domain/run-launch";
+import { isLaunchToolSet, type RunLaunch } from "@/server/domain/run-launch";
 import { isLaunchLabel } from "@/server/domain/work-log";
 import type { AppDatabase } from "@/server/infrastructure/db/open-database";
 import { runLaunches, runs } from "@/server/infrastructure/db/schema";
@@ -51,7 +51,7 @@ export function createSqliteRunLaunchRepository(
   db: AppDatabase,
 ): RunLaunchRepository {
   return {
-    add(launch) {
+    add(launch, session) {
       const row = db
         .insert(runLaunches)
         .values({
@@ -67,6 +67,8 @@ export function createSqliteRunLaunchRepository(
             launch.usedModels === null
               ? null
               : JSON.stringify(launch.usedModels),
+          sessionId: session.sessionId,
+          toolSet: session.toolSet,
         })
         .returning({ id: runLaunches.id })
         .get();
@@ -78,6 +80,26 @@ export function createSqliteRunLaunchRepository(
         .set({ usedModels: JSON.stringify(usedModels) })
         .where(eq(runLaunches.id, id))
         .run();
+    },
+
+    findLastOfSession(runId, sessionId) {
+      const row = db
+        .select({
+          toolSet: runLaunches.toolSet,
+          requestedModel: runLaunches.requestedModel,
+        })
+        .from(runLaunches)
+        .where(
+          and(
+            eq(runLaunches.runId, runId),
+            eq(runLaunches.sessionId, sessionId),
+          ),
+        )
+        .orderBy(desc(runLaunches.id))
+        .limit(1)
+        .get();
+      if (row === undefined || !isLaunchToolSet(row.toolSet)) return undefined;
+      return { toolSet: row.toolSet, requestedModel: row.requestedModel };
     },
 
     listByWorkItem(workItemId) {

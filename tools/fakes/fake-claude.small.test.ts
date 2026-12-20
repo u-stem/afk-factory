@@ -3,12 +3,17 @@ import { userInfo } from "node:os";
 
 import { claimJudgePrompt } from "@/server/application/run-work-item-claim-prompts";
 import { reportPrompt } from "@/server/application/run-work-item-investigation-prompts";
+import { preReviewReportPrompt } from "@/server/application/run-work-item-pre-review-prompts";
 import {
   entryRepliesPrompt,
   implementPrompt,
   prBodyPrompt,
   revisionPrompt,
 } from "@/server/application/run-work-item-prompts";
+import {
+  reviewReportPrompt,
+  triagePrompt,
+} from "@/server/application/run-work-item-review-prompts";
 import { readinessPrompt } from "@/server/application/work-item-readiness-prompts";
 import { SETTINGS_DENY_TOOLS_FILE } from "@/server/domain/extension";
 import { parseJsonAnswer } from "@/server/domain/pr-text-answer";
@@ -20,6 +25,7 @@ import {
   SETUP_PR_TEXT_FORMAT,
 } from "@/server/infrastructure/agent/pr-text";
 import { READINESS_FORMAT } from "@/server/infrastructure/agent/readiness";
+import { REVIEW_TRIAGE_FORMAT } from "@/server/infrastructure/review-report";
 
 import { agentRequest } from "./agent-request-fixtures";
 import { CLAIM_CONTRADICTED } from "./claim-fixtures";
@@ -56,6 +62,7 @@ import {
   workItemDescription,
   workItemTitle,
 } from "./fake-claude";
+import { reviewOutputFor } from "./review-fixtures";
 import { CHECKS_REPEAT } from "./stop-fixtures";
 
 // `claude-runner.ts` が渡す引数。本物の `claudeArgs` が作る。手で書いた写しは持たない。
@@ -253,6 +260,35 @@ describe("textAnswer", () => {
 
     expect(ENTRY_REPLIES_FORMAT.parsePrBody(parseJsonAnswer(text))).toBe(
       prText("Add a cart").body,
+    );
+  });
+
+  test("answers the decision of a review in a json block that its reader accepts", () => {
+    const text = textAnswer(triagePrompt(false, "text"), SESSION);
+
+    expect(REVIEW_TRIAGE_FORMAT.parse(parseJsonAnswer(text))).toBeDefined();
+  });
+
+  test.each([
+    ["a pre-PR review", preReviewReportPrompt(false, false, false, "text")],
+    [
+      "a pull request review",
+      reviewReportPrompt(
+        {
+          retry: false,
+          mode: "read_only",
+          executed: false,
+          stopReason: null,
+          previousFindings: null,
+          ciFailed: false,
+          answer: "text",
+        },
+        () => "nonce",
+      ),
+    ],
+  ])("answers the report of %s in a json block", (_name, prompt) => {
+    expect(parseJsonAnswer(textAnswer(prompt, SESSION))).toEqual(
+      reviewOutputFor("Add a cart", false),
     );
   });
 
