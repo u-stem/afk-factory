@@ -7,6 +7,7 @@ import {
   AUDIT_MIN_INTERVAL_MS,
   type AuditBasis,
 } from "@/server/domain/merged-audit";
+import type { PrePrFindingDecision } from "@/server/domain/pre-pr-review-fix";
 import type {
   ReviewFinding,
   ReviewReport,
@@ -20,6 +21,8 @@ import {
   changeRequestEntries,
   changeRequests,
   githubPullRequests,
+  prePrReviewFixes,
+  prePrReviews,
   pullRequestReviews,
   reviewFindingHandoffs,
   reviewHandoffs,
@@ -27,6 +30,7 @@ import {
   workItemStatusChanges,
 } from "@/server/infrastructure/db/schema";
 import { createSqliteMergedAuditStore } from "@/server/infrastructure/db/sqlite-merged-audit-store";
+import { createSqlitePrePrReviewRepository } from "@/server/infrastructure/db/sqlite-pre-pr-review-repository";
 import { createSqliteRunRepository } from "@/server/infrastructure/db/sqlite-run-repository";
 import { createSqliteWorkItemRepository } from "@/server/infrastructure/db/sqlite-work-item-repository";
 import { stringifyReviewReport } from "@/server/infrastructure/review-report";
@@ -662,6 +666,7 @@ describe("readEvidence", () => {
 
       expect(findingsOf()).toMatchObject([
         {
+          review: "pull_request",
           round: 1,
           index: 0,
           label: "must",
@@ -863,6 +868,304 @@ describe("readEvidence", () => {
       );
 
       expect(evidenceOf()).toMatchObject({ reviewFindingCount: 3 });
+    });
+  });
+
+  describe("the review before the pull request", () => {
+    const HEAD_A = "a".repeat(40);
+    const HEAD_B = "b".repeat(40);
+    const T0 = new Date("2026-12-02T00:00:00.000Z");
+    const T1 = new Date("2026-12-02T01:00:00.000Z");
+
+    function finding(overrides: Partial<ReviewFinding> = {}): ReviewFinding {
+      return {
+        path: "src/a.ts",
+        line: 12,
+        label: "must",
+        title: "Missing null check",
+        body: "The value can be null.",
+        ...overrides,
+      };
+    }
+
+    function reportOf(findings: readonly ReviewFinding[]): ReviewReport {
+      return {
+        outcome: "reviewed",
+        stopReason: null,
+        summary: "Summary",
+        findings,
+        unverified: [],
+        headSha: HEAD_A,
+        mode: "read_only",
+        executed: false,
+        previous: null,
+        unstructured: false,
+        truncated: false,
+      };
+    }
+
+    // PR 前のレビューの記録を足す。報告を渡すとレビューした行に、渡さなければ見送りの行にする。
+    function addPrePrReview(
+      runId: string,
+      options: {
+        headSha?: string;
+        findings?: readonly ReviewFinding[];
+        createdAt?: Date;
+      } = {},
+    ) {
+      const base = {
+        runId,
+        headSha: options.headSha ?? HEAD_A,
+        costUsd: 0,
+        activeMs: 0,
+        outsideReadCount: 0,
+        forcedReason: null,
+        createdAt: options.createdAt ?? T0,
+      };
+      createSqlitePrePrReviewRepository(db).record(
+        options.findings === undefined
+          ? { ...base, outcome: "skipped", reason: "empty_diff", report: null }
+          : {
+              ...base,
+              outcome: "reviewed",
+              reason: null,
+              report: reportOf(options.findings),
+            },
+      );
+    }
+
+    function addFix(
+      runId: string,
+      findings: readonly PrePrFindingDecision[],
+      headSha = HEAD_A,
+    ) {
+      createSqlitePrePrReviewRepository(db).finishFix({
+        runId,
+        headSha,
+        createdAt: T0,
+        state: "finished",
+        findings,
+        costUsd: 0.1,
+        activeMs: 10,
+        outcome: "not_fixed",
+        reason: "budget_cap",
+        fixedHeadSha: null,
+      });
+    }
+
+    function prePrOf(runId = "run-1") {
+      const evidence = evidenceOf(runId);
+      return {
+        reviews: evidence?.prePrReviews,
+        findings: evidence?.reviewFindings.filter(
+          (one) => one.review === "pre_pr",
+        ),
+      };
+    }
+
+    test("reads no review before the pull request when none was recorded", () => {
+      addMerge("run-1", { merged: MERGED_AT });
+
+      expect(prePrOf()).toEqual({ reviews: [], findings: [] });
+    });
+
+    test("reads the finding of the review with the handling of its fix", () => {
+      addMerge("run-1", { merged: MERGED_AT });
+      addPrePrReview("run-1", { findings: [finding()] });
+      addFix("run-1", [{ status: "declined", reply: "It cannot be null." }]);
+
+      expect(prePrOf().findings).toEqual([
+        {
+          review: "pre_pr",
+          round: 1,
+          rounds: 1,
+          index: 0,
+          label: "must",
+          path: "src/a.ts",
+          line: 12,
+          title: "Missing null check",
+          body: "The value can be null.",
+          handling: { kind: "declined", reply: "It cannot be null." },
+        },
+      ]);
+    });
+
+    test("reads the result of the review", () => {
+      addMerge("run-1", { merged: MERGED_AT });
+      addPrePrReview("run-1", { findings: [finding()] });
+      addFix("run-1", [{ status: "unfixed" }]);
+
+      expect(prePrOf().reviews).toEqual([
+        {
+          outcome: "reviewed",
+          countable: true,
+          handlings: [{ kind: "unfixed", reason: "budget_cap" }],
+        },
+      ]);
+    });
+
+    test("says there is no fix record for a review without one", () => {
+      addMerge("run-1", { merged: MERGED_AT });
+      addPrePrReview("run-1", { findings: [finding()] });
+
+      expect(prePrOf().findings?.map((one) => one.handling)).toEqual([
+        { kind: "no_fix_record" },
+      ]);
+    });
+
+    test("reads a review that was not done, with its reason", () => {
+      addMerge("run-1", { merged: MERGED_AT });
+      addPrePrReview("run-1");
+
+      expect(prePrOf().reviews).toEqual([
+        { outcome: "skipped", reason: "empty_diff" },
+      ]);
+    });
+
+    test("does not let a fix record that cannot be read look like a decision", () => {
+      addMerge("run-1", { merged: MERGED_AT });
+      addPrePrReview("run-1", { findings: [finding()] });
+      db.insert(prePrReviewFixes)
+        .values({
+          runId: "run-1",
+          headSha: HEAD_A,
+          state: "finished",
+          outcome: "not_fixed",
+          reason: null,
+          fixedHeadSha: null,
+          findings: "not json",
+          costUsd: 0,
+          activeMs: 0,
+          createdAt: T0,
+        })
+        .run();
+
+      expect(prePrOf().findings?.map((one) => one.handling)).toEqual([
+        { kind: "fix_unreadable" },
+      ]);
+    });
+
+    test("says that the record of a review cannot be read", () => {
+      addMerge("run-1", { merged: MERGED_AT });
+      db.insert(prePrReviews)
+        .values({
+          runId: "run-1",
+          headSha: HEAD_A,
+          outcome: "reviewed",
+          reason: null,
+          report: "not json",
+          costUsd: 0,
+          activeMs: 0,
+          outsideReadCount: 0,
+          forcedReason: null,
+          createdAt: T0,
+        })
+        .run();
+
+      expect(prePrOf().reviews).toEqual([
+        { outcome: "failed", reason: "unreadable_record" },
+      ]);
+    });
+
+    test("numbers the reviews of several commits of the run from the oldest", () => {
+      addMerge("run-1", { merged: MERGED_AT });
+      addPrePrReview("run-1", {
+        headSha: HEAD_B,
+        findings: [finding({ title: "second" })],
+        createdAt: T1,
+      });
+      addPrePrReview("run-1", {
+        headSha: HEAD_A,
+        findings: [finding({ title: "first" })],
+        createdAt: T0,
+      });
+
+      expect(
+        prePrOf().findings?.map((one) => [one.title, one.round, one.rounds]),
+      ).toEqual([
+        ["first", 1, 2],
+        ["second", 2, 2],
+      ]);
+    });
+
+    test("takes the fix of the commit that was reviewed", () => {
+      addMerge("run-1", { merged: MERGED_AT });
+      addPrePrReview("run-1", { headSha: HEAD_A, findings: [finding()] });
+      addPrePrReview("run-1", {
+        headSha: HEAD_B,
+        findings: [finding()],
+        createdAt: T1,
+      });
+      addFix("run-1", [{ status: "fixed", reply: "ok" }], HEAD_B);
+
+      expect(prePrOf().findings?.map((one) => one.handling.kind)).toEqual([
+        "no_fix_record",
+        "fixed",
+      ]);
+    });
+
+    describe("a run that continued a stopped run", () => {
+      // 作業のフォルダを持つ連なりの最初の実行。PR を作った実行(run-1)が続ける。
+      function addStoppedRun(id: string) {
+        createSqliteRunRepository(db).add({
+          extensionRepository: null,
+          extensionSha: null,
+          id,
+          workItemId: "item-run-1",
+          attempt: 0,
+          repository: "acme/web",
+          branch: "feature/afk-run-1",
+          startedAt: CREATED_AT,
+        });
+      }
+
+      function continueFrom(owner: string, runId: string) {
+        db.update(runs)
+          .set({ continuesRunId: owner })
+          .where(eq(runs.id, runId))
+          .run();
+      }
+
+      test("includes the review of the run that it continued", () => {
+        addMerge("run-1", { merged: MERGED_AT });
+        addStoppedRun("run-0");
+        continueFrom("run-0", "run-1");
+        addPrePrReview("run-0", {
+          findings: [finding({ title: "earlier" })],
+          createdAt: T0,
+        });
+        addPrePrReview("run-1", {
+          headSha: HEAD_B,
+          findings: [finding({ title: "later" })],
+          createdAt: T1,
+        });
+
+        expect(
+          prePrOf().findings?.map((one) => [one.title, one.round, one.rounds]),
+        ).toEqual([
+          ["earlier", 1, 2],
+          ["later", 2, 2],
+        ]);
+      });
+
+      test("includes the review of another run that continued the same run", () => {
+        addMerge("run-1", { merged: MERGED_AT });
+        addStoppedRun("run-0");
+        addStoppedRun("run-0b");
+        continueFrom("run-0", "run-1");
+        continueFrom("run-0", "run-0b");
+        addPrePrReview("run-0b", { findings: [finding()] });
+
+        expect(prePrOf().findings).toHaveLength(1);
+      });
+
+      test("leaves out the reviews of a run of another chain", () => {
+        addMerge("run-1", { merged: MERGED_AT });
+        addMerge("run-2", { merged: MERGED_AT });
+        addPrePrReview("run-2", { findings: [finding()] });
+
+        expect(prePrOf("run-1").findings).toEqual([]);
+      });
     });
   });
 

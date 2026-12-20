@@ -41,6 +41,7 @@ const EVIDENCE: AuditEvidence = {
   originalDescription: "Add a search box to the header.",
   reviewFindingCount: 0,
   reviewHandoffCount: 0,
+  prePrReviews: [],
   reviewFindings: [],
   unreadableReviewReportCount: 0,
   humanCommitCount: null,
