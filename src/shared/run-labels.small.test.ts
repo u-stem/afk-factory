@@ -1019,6 +1019,27 @@ describe("stallReasonText", () => {
     );
   });
 
+  test.each([
+    ["repository_busy", "同じリポジトリの作業が終わるのを待っています"],
+    ["pull_request_busy", "この PR の別の作業が終わるのを待っています"],
+  ] as const)("tells the wait for another run: %s", (startBlocker, text) => {
+    expect(stallReasonText(item("todo", { startBlocker }), NOW_MS)).toBe(text);
+  });
+
+  test.each(["paused", "awaiting_input"] as const)(
+    "tells the wait for another run before the stop of an item that is %s",
+    (status) => {
+      const waiting = item(status, {
+        run: RUN,
+        startBlocker: "repository_busy",
+      });
+
+      expect(stallReasonText(waiting, NOW_MS)).toBe(
+        "同じリポジトリの作業が終わるのを待っています",
+      );
+    },
+  );
+
   test("tells nothing for an item that waits for the result to be confirmed", () => {
     expect(
       stallReasonText(item("reported", { run: RUN }), NOW_MS),
@@ -1298,8 +1319,10 @@ describe("revisionStateOf", () => {
     ["finding_off", "waiting_finding_off"],
     ["finding_review_off", "waiting_finding_review_off"],
     ["finding_label", "waiting_finding_label"],
+    ["repository_busy", "waiting_repository"],
+    ["pull_request_busy", "waiting_pull_request"],
   ] as const)(
-    "is waiting for the findings of a review while it is held: %s",
+    "is waiting for a wait of the item: %s",
     (changeRequestWait, expected) => {
       expect(
         revisionStateOf(
@@ -1370,6 +1393,14 @@ describe("revisionNoticeText", () => {
     ],
     ["waiting_resolution", "ファクトリーが並べた衝突の解消は今は始まりません"],
     [
+      "waiting_repository",
+      "同じリポジトリの作業が終わるのを待っています。終わると修正を始めます",
+    ],
+    [
+      "waiting_pull_request",
+      "この PR の別の作業が終わるのを待っています。終わると修正を始めます",
+    ],
+    [
       "waiting_finding_off",
       "設定の「指摘の自動修正」が切れているためまだ始めません。入れると始めます",
     ],
@@ -1394,6 +1425,8 @@ describe("changeRequestWaitText", () => {
     ["finding_off", "waiting_finding_off"],
     ["finding_review_off", "waiting_finding_review_off"],
     ["finding_label", "waiting_finding_label"],
+    ["repository_busy", "waiting_repository"],
+    ["pull_request_busy", "waiting_pull_request"],
   ] as const)(
     "says the same as the notice of the state (%s)",
     (wait, state) => {
@@ -1986,6 +2019,18 @@ describe("stallBandTextOf", () => {
         NOW_MS,
       ),
     ).toBe(revisionNoticeText("waiting_resolution"));
+  });
+
+  test("is the notice of the waiting repository for a request that waits for another run", () => {
+    expect(
+      stallBandTextOf(
+        {
+          ...item("in_review", { changeRequestQueued: true }),
+          changeRequestWait: "repository_busy",
+        },
+        NOW_MS,
+      ),
+    ).toBe(revisionNoticeText("waiting_repository"));
   });
 
   test("is the notice of a failed revision for an item in review", () => {

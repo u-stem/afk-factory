@@ -48,7 +48,11 @@ export function bandFactsOf(
     // 入力待ちは、人が答えた後は、続きの枠を待っていることを、帯が言う。
     inputState: item.inputRequest?.state ?? null,
     // 人が頼んでいない依頼は、自動進行が切れているか、使用率などで止められていると始まらない。帯が、その理由を言う。
-    changeRequestWait: changeRequestWaitOf(item.changeRequest, autoRun),
+    changeRequestWait: changeRequestWaitOf(
+      item.changeRequest,
+      autoRun,
+      item.startBlocker,
+    ),
     // マージのコミットの CI が失敗したか終わらないときは、人が決める。帯が、起きたことと、することを言う。
     postMergeProblem: postMergeProblemOfState(item.status, item.postMerge),
     // 外したリポジトリの項目は、CI が通っても自動では完了にならないので、帯の文が変わる。

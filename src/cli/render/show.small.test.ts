@@ -2034,6 +2034,19 @@ describe("renderDetail", () => {
       ]);
     });
 
+    test("tells that the request waits for the other run of the repository", () => {
+      const lines = show(
+        { ...WAITING, startBlocker: "repository_busy" },
+        [run()],
+        [],
+        PLAIN,
+      );
+
+      expect(lines[lines.indexOf("修正依頼") + 2]).toBe(
+        "  同じリポジトリの作業が終わるのを待っています。終わると修正を始めます",
+      );
+    });
+
     test("separates the entries of a request with an empty line", () => {
       const lines = show(
         detail({
