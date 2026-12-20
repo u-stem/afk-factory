@@ -3,15 +3,12 @@ import {
   chmodSync,
   existsSync,
   mkdirSync,
-  mkdtempSync,
   rmSync,
   statSync,
   symlinkSync,
   writeFileSync,
 } from "node:fs";
-import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
-import { pathToFileURL } from "node:url";
 
 import { ExtensionWriteError } from "@/server/application/ports/extension-store";
 import type { GitWorkspace } from "@/server/application/ports/git-workspace";
@@ -23,6 +20,13 @@ import {
   type StageExtensions,
 } from "@/server/domain/extension";
 import {
+  commitToClone,
+  folder,
+  git,
+  seed,
+  useScratch,
+} from "@/server/infrastructure/agent/extension-clone.test-support";
+import {
   createExtensionStore,
   FACTORY_PR_TEMPLATE,
   FACTORY_SETUP_STAGE,
@@ -30,10 +34,6 @@ import {
   readRepositoryStage,
 } from "@/server/infrastructure/agent/extension-files";
 import { readProductStage } from "@/server/infrastructure/agent/product-stage";
-import { createGitWorkspace } from "@/server/infrastructure/git/git-workspace";
-
-// テストの上限。git はすぐ終わるが、負荷の高い CI でも間に合う長さにする。
-const TIMEOUT_MS = 10_000;
 
 const FULL_NAME = "acme/blog";
 
@@ -48,116 +48,18 @@ const BUNDLED_SKILL_DIR = join(
 // このサーバーが待ち受けているポート。`.mcp.json` が、このポートの自分自身を指していたら、渡さない。
 const FACTORY_PORTS = [23501, 23500];
 
-let folder: string;
-let home: string;
-let origin: string;
-let seed: string;
 let runDir: string;
-let git: GitWorkspace;
+
+useScratch();
 
 beforeEach(() => {
-  folder = mkdtempSync(join(tmpdir(), "extension-files-"));
-  home = join(folder, "home");
-  origin = join(folder, "origin.git");
-  seed = join(folder, "seed");
   runDir = join(folder, "run");
-  mkdirSync(home);
-  mkdirSync(seed);
   mkdirSync(runDir);
-  gitOk(["init", "--quiet", "--bare", "--initial-branch=trunk", origin]);
-  git = createGitWorkspace({
-    reposDir: join(folder, "repos"),
-    env: { PATH: process.env.PATH ?? "", HOME: home },
-    timeoutMs: TIMEOUT_MS,
-    cloneUrl: () => pathToFileURL(origin).href,
-  });
 });
 
 afterEach(() => {
   mock.restore();
-  rmSync(folder, { recursive: true, force: true });
 });
-
-// テストの側で動かす git の環境。利用者の git の設定を読まず、書かない。
-function testGitEnv(): Record<string, string> {
-  return {
-    PATH: process.env.PATH ?? "",
-    HOME: home,
-    GIT_CONFIG_NOSYSTEM: "1",
-    GIT_AUTHOR_NAME: "Test",
-    GIT_AUTHOR_EMAIL: "test@example.com",
-    GIT_COMMITTER_NAME: "Test",
-    GIT_COMMITTER_EMAIL: "test@example.com",
-  };
-}
-
-// テストの準備のために git を動かし、標準出力を返す。失敗したら、テストを止める。
-function gitOk(args: readonly string[]): string {
-  const result = Bun.spawnSync(["git", ...args], {
-    cwd: folder,
-    env: testGitEnv(),
-  });
-  if (result.exitCode !== 0) {
-    throw new Error(`git ${args.join(" ")}: ${result.stderr.toString()}`);
-  }
-  return result.stdout.toString();
-}
-
-// origin に、`files` を1つのコミットにして足し、複製を最新にしてから、その SHA を返す。
-// `gitlinks` は、パスからサブモジュールのコミットへの対応で、同じコミットに入れる。
-// サブモジュールの中身は、複製から `cat-file` で読めない。
-// `blobs` は、作業のフォルダを通さずに索引へ直に足すファイル。大文字と小文字を区別しないファイルシステムでも、綴りだけが違う名前を並べて置ける。
-async function commitToOrigin(
-  files: Readonly<Record<string, string>>,
-  gitlinks: Readonly<Record<string, string>> = {},
-  blobs: Readonly<Record<string, string>> = {},
-): Promise<string> {
-  for (const [path, content] of Object.entries(files)) {
-    const target = join(seed, path);
-    mkdirSync(dirname(target), { recursive: true });
-    writeFileSync(target, content);
-  }
-  const at = [`--git-dir=${origin}`, `--work-tree=${seed}`];
-  gitOk([...at, "add", "--all"]);
-  for (const [path, content] of Object.entries(blobs)) {
-    const source = join(folder, "blob.tmp");
-    writeFileSync(source, content);
-    const oid = gitOk([...at, "hash-object", "-w", source]).trim();
-    gitOk([
-      ...at,
-      "update-index",
-      "--add",
-      "--cacheinfo",
-      `100644,${oid},${path}`,
-    ]);
-  }
-  for (const [path, commit] of Object.entries(gitlinks)) {
-    gitOk([
-      ...at,
-      "update-index",
-      "--add",
-      "--cacheinfo",
-      `160000,${commit},${path}`,
-    ]);
-  }
-  gitOk([...at, "commit", "--quiet", "--message", "change"]);
-  const sha = gitOk([...at, "rev-parse", "HEAD"]).trim();
-  const synced = await git.sync(FULL_NAME);
-  expect(synced.ok).toBe(true);
-  return sha;
-}
-
-// `links` のシンボリックリンク(パスから指す先への対応)を作業のフォルダに置いてから、`commitToOrigin` で足す。
-async function commitWithLinks(
-  files: Readonly<Record<string, string>>,
-  links: Readonly<Record<string, string>>,
-): Promise<string> {
-  for (const [path, target] of Object.entries(links)) {
-    mkdirSync(dirname(join(seed, path)), { recursive: true });
-    symlinkSync(target, join(seed, path));
-  }
-  return commitToOrigin(files);
-}
 
 function jsonText(value: unknown): string {
   return JSON.stringify(value);
@@ -226,7 +128,7 @@ describe("FACTORY_SETUP_STAGE", () => {
   });
 
   test("does not let a repository skill of the same name take its place", async () => {
-    const sha = await commitToOrigin({
+    const sha = await commitToClone({
       ".claude/skills/initial-setup/SKILL.md": "the repository's own",
     });
     const repository = await readRepositoryStage(
@@ -247,7 +149,7 @@ describe("FACTORY_SETUP_STAGE", () => {
   test.each([["Initial-Setup"], ["INITIAL-SETUP"]])(
     "does not let a repository skill named %s take its place on a case-insensitive file system",
     async (name) => {
-      const sha = await commitToOrigin({
+      const sha = await commitToClone({
         [`.claude/skills/${name}/SKILL.md`]: "the repository's own",
       });
       const repository = await readRepositoryStage(
@@ -267,7 +169,7 @@ describe("FACTORY_SETUP_STAGE", () => {
   );
 
   test("lets a repository skill of the same name through on the ordinary stage", async () => {
-    const sha = await commitToOrigin({
+    const sha = await commitToClone({
       ".claude/skills/initial-setup/SKILL.md": "the repository's own",
     });
     const repository = await readRepositoryStage(
@@ -289,7 +191,7 @@ describe("FACTORY_PR_TEMPLATE", () => {
 
 describe("readRepositoryStage", () => {
   test("reads nothing from an empty repository", async () => {
-    const sha = await commitToOrigin({ "README.md": "hello" });
+    const sha = await commitToClone({ "README.md": "hello" });
 
     expect(
       await readRepositoryStage(git, FULL_NAME, sha, FACTORY_PORTS),
@@ -308,7 +210,7 @@ describe("readRepositoryStage", () => {
   });
 
   test("reads the root CLAUDE.md as instructions", async () => {
-    const sha = await commitToOrigin({ "CLAUDE.md": "be careful" });
+    const sha = await commitToClone({ "CLAUDE.md": "be careful" });
 
     expect(
       (await readRepositoryStage(git, FULL_NAME, sha, FACTORY_PORTS))
@@ -317,7 +219,7 @@ describe("readRepositoryStage", () => {
   });
 
   test("reads .claude/CLAUDE.md as instructions", async () => {
-    const sha = await commitToOrigin({ ".claude/CLAUDE.md": "dot rules" });
+    const sha = await commitToClone({ ".claude/CLAUDE.md": "dot rules" });
 
     expect(
       (await readRepositoryStage(git, FULL_NAME, sha, FACTORY_PORTS))
@@ -326,7 +228,7 @@ describe("readRepositoryStage", () => {
   });
 
   test("reads the root CLAUDE.md and then .claude/CLAUDE.md when both exist", async () => {
-    const sha = await commitToOrigin({
+    const sha = await commitToClone({
       ".claude/CLAUDE.md": "dot rules",
       "CLAUDE.md": "root rules",
     });
@@ -341,7 +243,7 @@ describe("readRepositoryStage", () => {
   });
 
   test("reads AGENTS.md when neither CLAUDE.md exists", async () => {
-    const sha = await commitToOrigin({ "AGENTS.md": "agent rules" });
+    const sha = await commitToClone({ "AGENTS.md": "agent rules" });
 
     expect(
       (await readRepositoryStage(git, FULL_NAME, sha, FACTORY_PORTS))
@@ -350,7 +252,7 @@ describe("readRepositoryStage", () => {
   });
 
   test("does not read AGENTS.md when the root CLAUDE.md exists", async () => {
-    const sha = await commitToOrigin({
+    const sha = await commitToClone({
       "AGENTS.md": "agent rules",
       "CLAUDE.md": "root rules",
     });
@@ -362,7 +264,7 @@ describe("readRepositoryStage", () => {
   });
 
   test("does not read AGENTS.md when .claude/CLAUDE.md exists", async () => {
-    const sha = await commitToOrigin({
+    const sha = await commitToClone({
       ".claude/CLAUDE.md": "dot rules",
       "AGENTS.md": "agent rules",
     });
@@ -377,7 +279,7 @@ describe("readRepositoryStage", () => {
     ["a nested CLAUDE.md", "sub/CLAUDE.md"],
     ["a nested AGENTS.md", "sub/AGENTS.md"],
   ])("does not read %s", async (_name, path) => {
-    const sha = await commitToOrigin({ [path]: "ignored" });
+    const sha = await commitToClone({ [path]: "ignored" });
 
     expect(
       (await readRepositoryStage(git, FULL_NAME, sha, FACTORY_PORTS))
@@ -394,7 +296,7 @@ describe("readRepositoryStage", () => {
     ".claude/claude.md",
     ".Claude/Claude.md",
   ])("reads %s as instructions under its own spelling", async (path) => {
-    const sha = await commitToOrigin({ [path]: "rules" });
+    const sha = await commitToClone({ [path]: "rules" });
 
     expect(
       (await readRepositoryStage(git, FULL_NAME, sha, FACTORY_PORTS))
@@ -403,7 +305,7 @@ describe("readRepositoryStage", () => {
   });
 
   test("does not read a differently cased AGENTS.md when a differently cased CLAUDE.md exists", async () => {
-    const sha = await commitToOrigin({
+    const sha = await commitToClone({
       "agents.md": "agent rules",
       "Claude.md": "root rules",
     });
@@ -415,10 +317,15 @@ describe("readRepositoryStage", () => {
   });
 
   test("prefers the exact spelling when paths differ only by case", async () => {
-    const sha = await commitToOrigin(
+    const sha = await commitToClone(
       {},
-      {},
-      { "claude.md": "lower", "CLAUDE.md": "exact", "Claude.md": "mixed" },
+      {
+        blobs: {
+          "claude.md": "lower",
+          "CLAUDE.md": "exact",
+          "Claude.md": "mixed",
+        },
+      },
     );
 
     expect(
@@ -428,10 +335,15 @@ describe("readRepositoryStage", () => {
   });
 
   test("picks the first in name order when no spelling is exact", async () => {
-    const sha = await commitToOrigin(
+    const sha = await commitToClone(
       {},
-      {},
-      { "claude.md": "lower", "Claude.md": "mixed", "cLAUDE.md": "odd" },
+      {
+        blobs: {
+          "claude.md": "lower",
+          "Claude.md": "mixed",
+          "cLAUDE.md": "odd",
+        },
+      },
     );
 
     expect(
@@ -441,13 +353,14 @@ describe("readRepositoryStage", () => {
   });
 
   test("resolves the root and .claude names separately", async () => {
-    const sha = await commitToOrigin(
-      {},
+    const sha = await commitToClone(
       {},
       {
-        "claude.md": "root lower",
-        "CLAUDE.md": "root exact",
-        ".claude/claude.md": "dot lower",
+        blobs: {
+          "claude.md": "root lower",
+          "CLAUDE.md": "root exact",
+          ".claude/claude.md": "dot lower",
+        },
       },
     );
 
@@ -477,10 +390,9 @@ describe("readRepositoryStage", () => {
   }
 
   test("reads only the tracked spellings of the instruction files", async () => {
-    const sha = await commitToOrigin(
+    const sha = await commitToClone(
       { "README.md": "hello", "sub/CLAUDE.md": "nested", "agents.md": "agent" },
-      {},
-      { "Claude.md": "root", ".claude/claude.md": "dot" },
+      { blobs: { "Claude.md": "root", ".claude/claude.md": "dot" } },
     );
 
     expect((await readPaths(sha)).sort()).toEqual([
@@ -490,10 +402,15 @@ describe("readRepositoryStage", () => {
   });
 
   test("reads only paths that existingInstructionPath treats as instruction files", async () => {
-    const sha = await commitToOrigin(
+    const sha = await commitToClone(
       { "sub/CLAUDE.md": "nested", "README.md": "hello" },
-      {},
-      { "Claude.md": "root", ".claude/claude.md": "dot", "AGENTS.MD": "agent" },
+      {
+        blobs: {
+          "Claude.md": "root",
+          ".claude/claude.md": "dot",
+          "AGENTS.MD": "agent",
+        },
+      },
     );
     const paths = await readPaths(sha);
 
@@ -501,9 +418,9 @@ describe("readRepositoryStage", () => {
   });
 
   test("reads the file a CLAUDE.md symbolic link points at under the link's name", async () => {
-    const sha = await commitWithLinks(
+    const sha = await commitToClone(
       { "AGENTS.md": "agent rules" },
-      { "CLAUDE.md": "AGENTS.md" },
+      { links: { "CLAUDE.md": "AGENTS.md" } },
     );
 
     expect(
@@ -513,9 +430,9 @@ describe("readRepositoryStage", () => {
   });
 
   test("records nothing when it follows a symbolic link", async () => {
-    const sha = await commitWithLinks(
+    const sha = await commitToClone(
       { "AGENTS.md": "agent rules" },
-      { "CLAUDE.md": "AGENTS.md" },
+      { links: { "CLAUDE.md": "AGENTS.md" } },
     );
 
     expect(
@@ -524,9 +441,9 @@ describe("readRepositoryStage", () => {
   });
 
   test("reads the content of CLAUDE.md -> AGENTS.md only once", async () => {
-    const sha = await commitWithLinks(
+    const sha = await commitToClone(
       { "AGENTS.md": "agent rules" },
-      { "CLAUDE.md": "AGENTS.md" },
+      { links: { "CLAUDE.md": "AGENTS.md" } },
     );
 
     expect(
@@ -535,9 +452,9 @@ describe("readRepositoryStage", () => {
   });
 
   test("follows a link relative to the folder of the link", async () => {
-    const sha = await commitWithLinks(
+    const sha = await commitToClone(
       { "docs/rules.md": "shared rules" },
-      { ".claude/CLAUDE.md": "../docs/rules.md" },
+      { links: { ".claude/CLAUDE.md": "../docs/rules.md" } },
     );
 
     expect(
@@ -547,9 +464,9 @@ describe("readRepositoryStage", () => {
   });
 
   test("follows a link whose name is spelled in another case", async () => {
-    const sha = await commitWithLinks(
+    const sha = await commitToClone(
       { "AGENTS.md": "agent rules" },
-      { "claude.md": "AGENTS.md" },
+      { links: { "claude.md": "AGENTS.md" } },
     );
 
     expect(
@@ -559,9 +476,9 @@ describe("readRepositoryStage", () => {
   });
 
   test("reads an AGENTS.md link to a file in the repository", async () => {
-    const sha = await commitWithLinks(
+    const sha = await commitToClone(
       { "docs/agents.txt": "shared" },
-      { "AGENTS.md": "docs/agents.txt" },
+      { links: { "AGENTS.md": "docs/agents.txt" } },
     );
 
     expect(
@@ -583,9 +500,9 @@ describe("readRepositoryStage", () => {
   test.each(UNREADABLE_LINKS)(
     "reads nothing from a CLAUDE.md link with %s",
     async (_name, target) => {
-      const sha = await commitWithLinks(
+      const sha = await commitToClone(
         { "docs/real.md": "real" },
-        { "CLAUDE.md": target, "chain.md": "docs/real.md" },
+        { links: { "CLAUDE.md": target, "chain.md": "docs/real.md" } },
       );
 
       expect(
@@ -598,9 +515,9 @@ describe("readRepositoryStage", () => {
   test.each(UNREADABLE_LINKS)(
     "records a note for a CLAUDE.md link with %s",
     async (_name, target) => {
-      const sha = await commitWithLinks(
+      const sha = await commitToClone(
         { "docs/real.md": "real" },
-        { "CLAUDE.md": target, "chain.md": "docs/real.md" },
+        { links: { "CLAUDE.md": target, "chain.md": "docs/real.md" } },
       );
 
       expect(
@@ -612,9 +529,9 @@ describe("readRepositoryStage", () => {
   );
 
   test("falls back to AGENTS.md when the CLAUDE.md link is unreadable", async () => {
-    const sha = await commitWithLinks(
+    const sha = await commitToClone(
       { "AGENTS.md": "agent rules" },
-      { "CLAUDE.md": "/etc/hosts" },
+      { links: { "CLAUDE.md": "/etc/hosts" } },
     );
 
     expect(
@@ -624,9 +541,9 @@ describe("readRepositoryStage", () => {
   });
 
   test("keeps the readable .claude/CLAUDE.md when the root link is unreadable", async () => {
-    const sha = await commitWithLinks(
+    const sha = await commitToClone(
       { ".claude/CLAUDE.md": "dot rules", "AGENTS.md": "agent rules" },
-      { "CLAUDE.md": "missing.md" },
+      { links: { "CLAUDE.md": "missing.md" } },
     );
 
     expect(
@@ -647,7 +564,7 @@ describe("readRepositoryStage", () => {
   }
 
   test("records a note when a tracked CLAUDE.md cannot be read", async () => {
-    const sha = await commitToOrigin({ "CLAUDE.md": "rules" });
+    const sha = await commitToClone({ "CLAUDE.md": "rules" });
 
     expect(
       (
@@ -662,9 +579,9 @@ describe("readRepositoryStage", () => {
   });
 
   test("records a note when the target of a CLAUDE.md link cannot be read", async () => {
-    const sha = await commitWithLinks(
+    const sha = await commitToClone(
       { "AGENTS.md": "agent rules" },
-      { "CLAUDE.md": "AGENTS.md" },
+      { links: { "CLAUDE.md": "AGENTS.md" } },
     );
 
     expect(
@@ -682,9 +599,9 @@ describe("readRepositoryStage", () => {
   });
 
   test("records a note when the file a CLAUDE.md link points at cannot be read", async () => {
-    const sha = await commitWithLinks(
+    const sha = await commitToClone(
       { "AGENTS.md": "agent rules" },
-      { "CLAUDE.md": "AGENTS.md" },
+      { links: { "CLAUDE.md": "AGENTS.md" } },
     );
 
     expect(
@@ -703,9 +620,9 @@ describe("readRepositoryStage", () => {
   });
 
   test("reads nothing from a CLAUDE.md that is a submodule", async () => {
-    const sha = await commitToOrigin(
+    const sha = await commitToClone(
       { "README.md": "hello" },
-      { "CLAUDE.md": "1".repeat(40) },
+      { gitlinks: { "CLAUDE.md": "1".repeat(40) } },
     );
 
     const stage = await readRepositoryStage(git, FULL_NAME, sha, FACTORY_PORTS);
@@ -753,7 +670,7 @@ describe("readRepositoryStage", () => {
   test.each(ACCEPTED_SHAPES)(
     "passes instructions whenever existingInstructionPath accepts %s",
     async (_name, files, links) => {
-      const sha = await commitWithLinks(files, links);
+      const sha = await commitToClone(files, { links });
       const paths = await git.listPaths(FULL_NAME, sha);
       const stage = await readRepositoryStage(
         git,
@@ -776,9 +693,9 @@ describe("readRepositoryStage", () => {
   ])(
     "passes no instructions but records a note when existingInstructionPath accepts %s",
     async (_name, target) => {
-      const sha = await commitWithLinks(
+      const sha = await commitToClone(
         { "README.md": "hello" },
-        { "CLAUDE.md": target },
+        { links: { "CLAUDE.md": target } },
       );
       const paths = await git.listPaths(FULL_NAME, sha);
       const stage = await readRepositoryStage(
@@ -797,7 +714,7 @@ describe("readRepositoryStage", () => {
   );
 
   test("reads skills by folder name", async () => {
-    const sha = await commitToOrigin({
+    const sha = await commitToClone({
       ".claude/skills/lint/SKILL.md": "lint",
       ".claude/skills/lint/scripts/run.sh": "echo",
       ".claude/skills/review/SKILL.md": "review",
@@ -817,7 +734,7 @@ describe("readRepositoryStage", () => {
     const plain = "---\nname: x\n---\nbody\n";
 
     test("reads a skill that has keys it will not pass on", async () => {
-      const sha = await commitToOrigin({
+      const sha = await commitToClone({
         ".claude/skills/guard/SKILL.md": withHooks,
       });
 
@@ -827,7 +744,7 @@ describe("readRepositoryStage", () => {
     });
 
     test("reads an agent that has keys it will not pass on", async () => {
-      const sha = await commitToOrigin({
+      const sha = await commitToClone({
         ".claude/agents/guard.md": withHooks,
       });
 
@@ -837,7 +754,7 @@ describe("readRepositoryStage", () => {
     });
 
     test("names the keys it drops from the skill and from the agent", async () => {
-      const sha = await commitToOrigin({
+      const sha = await commitToClone({
         ".claude/skills/guard/SKILL.md": withHooks,
         ".claude/agents/guard.md": withHooks,
       });
@@ -851,7 +768,7 @@ describe("readRepositoryStage", () => {
     });
 
     test("notes nothing when every key is passed on", async () => {
-      const sha = await commitToOrigin({
+      const sha = await commitToClone({
         ".claude/skills/lint/SKILL.md": plain,
         ".claude/agents/reviewer.md": plain,
       });
@@ -890,7 +807,7 @@ describe("readRepositoryStage", () => {
     ])(
       "does not read a skill whose frontmatter %s",
       async (_case, text, reason) => {
-        const sha = await commitToOrigin({
+        const sha = await commitToClone({
           ".claude/skills/guard/SKILL.md": text,
         });
 
@@ -904,7 +821,7 @@ describe("readRepositoryStage", () => {
     );
 
     test("does not read an agent whose frontmatter cannot be rewritten", async () => {
-      const sha = await commitToOrigin({
+      const sha = await commitToClone({
         ".claude/agents/guard.md": "---\ntools: [a, 5]\n---\n",
       });
 
@@ -919,7 +836,7 @@ describe("readRepositoryStage", () => {
     });
 
     test("reads a skill that mentions hooks only in its body", async () => {
-      const sha = await commitToOrigin({
+      const sha = await commitToClone({
         ".claude/skills/docs/SKILL.md": "---\nname: docs\n---\nhooks:\n",
       });
 
@@ -929,7 +846,7 @@ describe("readRepositoryStage", () => {
     });
 
     test("leaves out a skill whose SKILL.md cannot be read", async () => {
-      const sha = await commitToOrigin({
+      const sha = await commitToClone({
         ".claude/skills/lint/SKILL.md": plain,
       });
       const failing: GitWorkspace = {
@@ -949,7 +866,7 @@ describe("readRepositoryStage", () => {
   });
 
   test("ignores a skill folder without SKILL.md", async () => {
-    const sha = await commitToOrigin({
+    const sha = await commitToClone({
       ".claude/skills/draft/notes.md": "notes",
       ".claude/skills/loose.md": "loose",
     });
@@ -960,7 +877,7 @@ describe("readRepositoryStage", () => {
   });
 
   test("reads agents by file name without the extension", async () => {
-    const sha = await commitToOrigin({
+    const sha = await commitToClone({
       ".claude/agents/reviewer.md": "review",
       ".claude/agents/notes.txt": "not an agent",
       ".claude/agents/team/lead.md": "nested",
@@ -1013,7 +930,7 @@ describe("readRepositoryStage", () => {
     "records an entry that is not a file as skipped instead of reading it (%s)",
     async (_case, plant, note) => {
       const gitlinks = plant();
-      const sha = await commitToOrigin({ "README.md": "hello" }, gitlinks);
+      const sha = await commitToClone({ "README.md": "hello" }, { gitlinks });
 
       const stage = await readRepositoryStage(
         git,
@@ -1031,7 +948,7 @@ describe("readRepositoryStage", () => {
   );
 
   test("reads the servers of .mcp.json", async () => {
-    const sha = await commitToOrigin({
+    const sha = await commitToClone({
       ".mcp.json": jsonText({
         mcpServers: { docs: { command: "docs-server" } },
       }),
@@ -1044,7 +961,7 @@ describe("readRepositoryStage", () => {
   });
 
   test("reads the permissions of .claude/settings.json", async () => {
-    const sha = await commitToOrigin({
+    const sha = await commitToClone({
       ".claude/settings.json": jsonText({
         permissions: { allow: ["Bash(bun test:*)"], deny: ["Read(.env)"] },
       }),
@@ -1059,7 +976,7 @@ describe("readRepositoryStage", () => {
   });
 
   test("does not read keys other than permissions from .claude/settings.json", async () => {
-    const sha = await commitToOrigin({
+    const sha = await commitToClone({
       ".claude/settings.json": jsonText({
         hooks: { PreToolUse: [] },
         env: { ANTHROPIC_BASE_URL: "http://example.invalid" },
@@ -1076,7 +993,7 @@ describe("readRepositoryStage", () => {
     `${path}: ignored because it is not valid JSON of the expected shape`;
 
   test("treats an unreadable .mcp.json as having no MCP servers", async () => {
-    const sha = await commitToOrigin({ ".mcp.json": "{ broken" });
+    const sha = await commitToClone({ ".mcp.json": "{ broken" });
 
     expect(
       (await readRepositoryStage(git, FULL_NAME, sha, FACTORY_PORTS))
@@ -1085,7 +1002,7 @@ describe("readRepositoryStage", () => {
   });
 
   test("records an unreadable .mcp.json as skipped", async () => {
-    const sha = await commitToOrigin({ ".mcp.json": "{ broken" });
+    const sha = await commitToClone({ ".mcp.json": "{ broken" });
 
     expect(
       (await readRepositoryStage(git, FULL_NAME, sha, FACTORY_PORTS)).skipped,
@@ -1093,7 +1010,7 @@ describe("readRepositoryStage", () => {
   });
 
   test("treats a .mcp.json with an unexpected shape as skipped", async () => {
-    const sha = await commitToOrigin({
+    const sha = await commitToClone({
       ".mcp.json": jsonText({ mcpServers: ["docs"] }),
     });
 
@@ -1106,7 +1023,7 @@ describe("readRepositoryStage", () => {
     "drops the dangerous MCP server name %s",
     async (name) => {
       // `__proto__` は、JSON.stringify に任せると自分のキーにならないので、文字列で書く。
-      const sha = await commitToOrigin({
+      const sha = await commitToClone({
         ".mcp.json": `{"mcpServers":{"${name}":{},"docs":{}}}`,
       });
 
@@ -1120,7 +1037,7 @@ describe("readRepositoryStage", () => {
   );
 
   test("records a dropped MCP server name as skipped", async () => {
-    const sha = await commitToOrigin({
+    const sha = await commitToClone({
       ".mcp.json": '{"mcpServers":{"__proto__":{}}}',
     });
 
@@ -1147,7 +1064,7 @@ describe("readRepositoryStage", () => {
   ])(
     "drops an MCP server that points at this factory (%s)",
     async (_case, url) => {
-      const sha = await commitToOrigin({ ".mcp.json": mcpJson(url) });
+      const sha = await commitToClone({ ".mcp.json": mcpJson(url) });
 
       expect(
         (await readRepositoryStage(git, FULL_NAME, sha, FACTORY_PORTS))
@@ -1157,7 +1074,7 @@ describe("readRepositoryStage", () => {
   );
 
   test("records the dropped factory server as skipped", async () => {
-    const sha = await commitToOrigin({
+    const sha = await commitToClone({
       ".mcp.json": mcpJson("http://127.0.0.1:23501/mcp"),
     });
 
@@ -1180,7 +1097,7 @@ describe("readRepositoryStage", () => {
   ])(
     "keeps an MCP server that does not point at this factory (%s)",
     async (_case, url) => {
-      const sha = await commitToOrigin({ ".mcp.json": mcpJson(url) });
+      const sha = await commitToClone({ ".mcp.json": mcpJson(url) });
 
       expect(
         Object.keys(
@@ -1195,7 +1112,7 @@ describe("readRepositoryStage", () => {
     ["http without a port", "http://127.0.0.1/mcp", 80],
     ["https without a port", "https://127.0.0.1/mcp", 443],
   ])("reads the default port of the scheme (%s)", async (_case, url, port) => {
-    const sha = await commitToOrigin({ ".mcp.json": mcpJson(url) });
+    const sha = await commitToClone({ ".mcp.json": mcpJson(url) });
 
     expect(
       (await readRepositoryStage(git, FULL_NAME, sha, [port])).mcpServers,
@@ -1203,7 +1120,7 @@ describe("readRepositoryStage", () => {
   });
 
   test("keeps a server without a URL", async () => {
-    const sha = await commitToOrigin({
+    const sha = await commitToClone({
       ".mcp.json": jsonText({
         mcpServers: { docs: { command: "docs-server" } },
       }),
@@ -1218,7 +1135,7 @@ describe("readRepositoryStage", () => {
   });
 
   test("keeps a server whose URL is not a string", async () => {
-    const sha = await commitToOrigin({
+    const sha = await commitToClone({
       ".mcp.json": jsonText({ mcpServers: { docs: { url: 23501 } } }),
     });
 
@@ -1231,7 +1148,7 @@ describe("readRepositoryStage", () => {
   });
 
   test("keeps a server that is not an object", async () => {
-    const sha = await commitToOrigin({
+    const sha = await commitToClone({
       ".mcp.json": jsonText({ mcpServers: { docs: "docs-server" } }),
     });
 
@@ -1244,7 +1161,7 @@ describe("readRepositoryStage", () => {
   });
 
   test("keeps the other servers when it drops the factory server", async () => {
-    const sha = await commitToOrigin({
+    const sha = await commitToClone({
       ".mcp.json": jsonText({
         mcpServers: {
           mine: { url: "http://127.0.0.1:23501/mcp" },
@@ -1262,7 +1179,7 @@ describe("readRepositoryStage", () => {
   });
 
   test("treats an unreadable .claude/settings.json as having no permissions", async () => {
-    const sha = await commitToOrigin({ ".claude/settings.json": "not json" });
+    const sha = await commitToClone({ ".claude/settings.json": "not json" });
 
     const stage = await readRepositoryStage(git, FULL_NAME, sha, FACTORY_PORTS);
 
@@ -1270,7 +1187,7 @@ describe("readRepositoryStage", () => {
   });
 
   test("records an unreadable .claude/settings.json as skipped", async () => {
-    const sha = await commitToOrigin({ ".claude/settings.json": "not json" });
+    const sha = await commitToClone({ ".claude/settings.json": "not json" });
 
     expect(
       (await readRepositoryStage(git, FULL_NAME, sha, FACTORY_PORTS)).skipped,
@@ -1278,7 +1195,7 @@ describe("readRepositoryStage", () => {
   });
 
   test("records permissions of an unexpected shape as skipped", async () => {
-    const sha = await commitToOrigin({
+    const sha = await commitToClone({
       ".claude/settings.json": jsonText({ permissions: { allow: "Read" } }),
     });
 
@@ -1296,7 +1213,7 @@ describe("readRepositoryStage", () => {
     });
 
     test("keeps the valid allow rules", async () => {
-      const sha = await commitToOrigin({ ".claude/settings.json": settings });
+      const sha = await commitToClone({ ".claude/settings.json": settings });
 
       expect(
         (await readRepositoryStage(git, FULL_NAME, sha, FACTORY_PORTS)).allow,
@@ -1304,7 +1221,7 @@ describe("readRepositoryStage", () => {
     });
 
     test("keeps the valid deny rules", async () => {
-      const sha = await commitToOrigin({ ".claude/settings.json": settings });
+      const sha = await commitToClone({ ".claude/settings.json": settings });
 
       expect(
         (await readRepositoryStage(git, FULL_NAME, sha, FACTORY_PORTS)).deny,
@@ -1312,7 +1229,7 @@ describe("readRepositoryStage", () => {
     });
 
     test("records each dropped rule as skipped", async () => {
-      const sha = await commitToOrigin({ ".claude/settings.json": settings });
+      const sha = await commitToClone({ ".claude/settings.json": settings });
 
       expect(
         (await readRepositoryStage(git, FULL_NAME, sha, FACTORY_PORTS)).skipped,
@@ -1326,7 +1243,7 @@ describe("readRepositoryStage", () => {
 
   test("shortens a long dropped rule in the note", async () => {
     const rule = `Bash(${"x".repeat(200)}`;
-    const sha = await commitToOrigin({
+    const sha = await commitToClone({
       ".claude/settings.json": jsonText({ permissions: { allow: [rule] } }),
     });
 
@@ -1338,7 +1255,7 @@ describe("readRepositoryStage", () => {
   });
 
   test("keeps reading the other parts when one part is unreadable", async () => {
-    const sha = await commitToOrigin({
+    const sha = await commitToClone({
       ".mcp.json": "{ broken",
       "CLAUDE.md": "still read",
     });
@@ -1350,7 +1267,7 @@ describe("readRepositoryStage", () => {
   });
 
   test("records nothing when every part is missing or fine", async () => {
-    const sha = await commitToOrigin({
+    const sha = await commitToClone({
       "README.md": "hello",
       ".mcp.json": jsonText({ mcpServers: { docs: {} } }),
     });
@@ -1367,7 +1284,7 @@ async function mergedWith(
   gitlinks: Readonly<Record<string, string>> = {},
   blobs: Readonly<Record<string, string>> = {},
 ): Promise<{ merged: MergedExtensions; sha: string }> {
-  const sha = await commitToOrigin(files, gitlinks, blobs);
+  const sha = await commitToClone(files, { gitlinks, blobs });
   const repository = await readRepositoryStage(
     git,
     FULL_NAME,
@@ -1386,7 +1303,7 @@ async function mergedWithExtra(
   gitlinks: Readonly<Record<string, string>>,
   extra: Pick<StageExtensions, "skills" | "agents">,
 ): Promise<{ merged: MergedExtensions; sha: string }> {
-  const sha = await commitToOrigin(files, gitlinks);
+  const sha = await commitToClone(files, { gitlinks });
   const repository = await readRepositoryStage(
     git,
     FULL_NAME,
@@ -2076,13 +1993,14 @@ describe("createExtensionStore", () => {
     const PRODUCT_NAME = "acme/blog-kit";
 
     // 拡張リポジトリの SHA で、プロダクトの拡張を読み、作業するリポジトリの拡張と重ねる。
-    // どちらも同じ origin に置くので、別々のコミットを、別々の名前で複製して、段ごとの元を見分けられるようにする。
+    // 別々の名前の複製に足して、段ごとの元を見分けられるようにする。
     async function layered(
       productFiles: Readonly<Record<string, string>>,
       repositoryFiles: Readonly<Record<string, string>>,
     ) {
-      const productSha = await commitToOrigin(productFiles);
-      expect((await git.sync(PRODUCT_NAME)).ok).toBe(true);
+      const productSha = await commitToClone(productFiles, {
+        fullName: PRODUCT_NAME,
+      });
       const product = await readProductStage(
         git,
         PRODUCT_NAME,
@@ -2090,7 +2008,7 @@ describe("createExtensionStore", () => {
         FACTORY_PORTS,
       );
       if (!product.ok) throw new Error("the product stage should read");
-      const sha = await commitToOrigin(repositoryFiles);
+      const sha = await commitToClone(repositoryFiles);
       const repository = await readRepositoryStage(
         git,
         FULL_NAME,
@@ -2205,8 +2123,10 @@ describe("createExtensionStore", () => {
 
     test("stops instead of dropping a skill of the product that cannot be written", async () => {
       // 拡張のフォルダはあるが、`SKILL.md` を取り出せない。読み手は断るので、重ねた結果を自分で作る。
-      const productSha = await commitToOrigin({ "skills/ghost/notes.md": "x" });
-      expect((await git.sync(PRODUCT_NAME)).ok).toBe(true);
+      const productSha = await commitToClone(
+        { "skills/ghost/notes.md": "x" },
+        { fullName: PRODUCT_NAME },
+      );
       const { merged, sha } = await mergedWith({ "README.md": "y" });
       const withGhost: MergedExtensions = {
         ...merged,
@@ -2221,11 +2141,13 @@ describe("createExtensionStore", () => {
     });
 
     test("stops when an attribute changes a skill of the product in the export", async () => {
-      const productSha = await commitToOrigin({
-        "skills/lint/SKILL.md": "lint\n",
-        "skills/lint/.gitattributes": "SKILL.md text eol=crlf\n",
-      });
-      expect((await git.sync(PRODUCT_NAME)).ok).toBe(true);
+      const productSha = await commitToClone(
+        {
+          "skills/lint/SKILL.md": "lint\n",
+          "skills/lint/.gitattributes": "SKILL.md text eol=crlf\n",
+        },
+        { fullName: PRODUCT_NAME },
+      );
       const { merged, sha } = await mergedWith({ "README.md": "y" });
       const withSkill: MergedExtensions = {
         ...merged,
@@ -2240,12 +2162,14 @@ describe("createExtensionStore", () => {
     });
 
     test("stops when an attribute drops a file of a skill of the product from the export", async () => {
-      const productSha = await commitToOrigin({
-        "skills/lint/SKILL.md": "lint",
-        "skills/lint/run.sh": "echo",
-        "skills/lint/.gitattributes": "*.sh export-ignore\n",
-      });
-      expect((await git.sync(PRODUCT_NAME)).ok).toBe(true);
+      const productSha = await commitToClone(
+        {
+          "skills/lint/SKILL.md": "lint",
+          "skills/lint/run.sh": "echo",
+          "skills/lint/.gitattributes": "*.sh export-ignore\n",
+        },
+        { fullName: PRODUCT_NAME },
+      );
       const { merged, sha } = await mergedWith({ "README.md": "y" });
       const withSkill: MergedExtensions = {
         ...merged,
@@ -2462,8 +2386,10 @@ describe("createExtensionStore", () => {
 
       test("stops when the hooks.json of the product cannot be extracted", async () => {
         // `hooks/` はあるが、`hooks.json` がない。読み手は断るので、重ねた結果を自分で作る。
-        const productSha = await commitToOrigin({ "hooks/guard.sh": "x" });
-        expect((await git.sync(PRODUCT_NAME)).ok).toBe(true);
+        const productSha = await commitToClone(
+          { "hooks/guard.sh": "x" },
+          { fullName: PRODUCT_NAME },
+        );
         const { merged, sha } = await mergedWith({ "README.md": "y" });
 
         const error = await writeLayered(
@@ -2480,13 +2406,15 @@ describe("createExtensionStore", () => {
 
       // 書き出しを変える `.gitattributes` を持つ拡張。読み手は断るので、重ねた結果を自分で作る。
       async function writeWithAttributes(attributes: string, files: object) {
-        const productSha = await commitToOrigin({
-          "hooks/hooks.json": HOOKS_JSON,
-          "hooks/guard.sh": "echo guard\n",
-          "hooks/.gitattributes": attributes,
-          ...files,
-        });
-        expect((await git.sync(PRODUCT_NAME)).ok).toBe(true);
+        const productSha = await commitToClone(
+          {
+            "hooks/hooks.json": HOOKS_JSON,
+            "hooks/guard.sh": "echo guard\n",
+            "hooks/.gitattributes": attributes,
+            ...files,
+          },
+          { fullName: PRODUCT_NAME },
+        );
         const { merged, sha } = await mergedWith({ "README.md": "y" });
         return writeLayered({ ...merged, hooks: true }, productSha, sha).catch(
           (thrown: unknown) => thrown,
@@ -2709,7 +2637,7 @@ describe("createExtensionStore", () => {
 
   describe("with the bundled setup skill", () => {
     async function setupMerged() {
-      const sha = await commitToOrigin({ "README.md": "hello" });
+      const sha = await commitToClone({ "README.md": "hello" });
       const repository = await readRepositoryStage(
         git,
         FULL_NAME,

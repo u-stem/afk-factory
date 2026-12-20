@@ -15,7 +15,8 @@ export const DIR_ENV = "AFK_FACTORY_RUN_QUEUE_DIR";
 
 const FALSY_VALUES = new Set(["", "0", "false"]);
 
-function isTruthy(value: string | undefined): boolean {
+/** 環境変数が、真の値(空、`0`、`false` のほか)で設定されているかを返す。 */
+export function isTruthy(value: string | undefined): boolean {
   return value !== undefined && !FALSY_VALUES.has(value.toLowerCase());
 }
 

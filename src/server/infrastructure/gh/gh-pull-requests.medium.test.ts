@@ -21,6 +21,11 @@ import type {
 } from "@/server/application/ports/pull-request-host";
 import { createGhPullRequests } from "@/server/infrastructure/gh/gh-pull-requests";
 import { createGitWorkspace } from "@/server/infrastructure/git/git-workspace";
+import {
+  runTestGit,
+  testGitEnv,
+  useSnapshots,
+} from "@/server/infrastructure/git/test-git.test-support";
 
 // テストの上限。gh と git はすぐ終わるが、負荷の高い CI でも間に合う長さにする。
 const TIMEOUT_MS = 10_000;
@@ -35,6 +40,8 @@ let origin: string;
 let work: string;
 let repos: string;
 
+const snapshots = useSnapshots<true>();
+
 beforeEach(() => {
   folder = mkdtempSync(join(tmpdir(), "gh-pull-requests-"));
   home = join(folder, "home");
@@ -42,7 +49,12 @@ beforeEach(() => {
   work = join(folder, "work");
   repos = join(folder, "repos");
   mkdirSync(home);
+  // ファクトリーが決める複製の場所(`<repos>/acme/blog.git`)から、`work` の git のフォルダを指す。
+  mkdirSync(join(repos, "acme"), { recursive: true });
+  symlinkSync(join(work, ".git"), join(repos, "acme", "blog.git"));
+  if (snapshots.restore("sha1", folder, ["work/.git/config"])) return;
   createRepositories("sha1");
+  snapshots.take("sha1", folder, ["origin.git", "work"], true);
 });
 
 // 送り先の origin と、`BRANCH` に1つのコミットのある複製を、`objectFormat` のオブジェクトの形式で作る。
@@ -61,10 +73,6 @@ function createRepositories(objectFormat: "sha1" | "sha256"): void {
   ]);
   gitOk(["init", "--quiet", "--initial-branch=trunk", format], work);
   gitOk(["remote", "add", "origin", origin], work);
-  // ファクトリーが決める複製の場所(`<repos>/acme/blog.git`)から、`work` の git のフォルダを指す。
-  rmSync(repos, { recursive: true, force: true });
-  mkdirSync(join(repos, "acme"), { recursive: true });
-  symlinkSync(join(work, ".git"), join(repos, "acme", "blog.git"));
   writeFileSync(join(work, "README.md"), "hello\n");
   gitOk(["add", "--all"], work);
   gitOk(["commit", "--quiet", "--message", "first"], work);
@@ -75,26 +83,9 @@ afterEach(() => {
   rmSync(folder, { recursive: true, force: true });
 });
 
-// テストの側で動かす git の環境。利用者の git の設定を読まず、書かない。
-function testGitEnv(): Record<string, string> {
-  return {
-    PATH: process.env.PATH ?? "",
-    HOME: home,
-    GIT_CONFIG_NOSYSTEM: "1",
-    GIT_AUTHOR_NAME: "Test",
-    GIT_AUTHOR_EMAIL: "test@example.com",
-    GIT_COMMITTER_NAME: "Test",
-    GIT_COMMITTER_EMAIL: "test@example.com",
-  };
-}
-
 // テストのリポジトリの準備と確かめのために git を動かし、標準出力を返す。失敗したら、テストを止める。
 function gitOk(args: readonly string[], cwd = folder): string {
-  const result = Bun.spawnSync(["git", ...args], { cwd, env: testGitEnv() });
-  if (result.exitCode !== 0) {
-    throw new Error(`git ${args.join(" ")}: ${result.stderr.toString()}`);
-  }
-  return result.stdout.toString();
+  return runTestGit(args, { cwd, env: testGitEnv(home) });
 }
 
 // ファクトリーに渡す、サーバーの環境。HOME を一時フォルダにして、利用者の git と gh の設定を読ませない。
@@ -319,7 +310,7 @@ describe("push", () => {
         ],
         {
           stdin: new TextEncoder().encode("1\nL and R\n3\n"),
-          env: testGitEnv(),
+          env: testGitEnv(home),
         },
       )
         .stdout.toString()
@@ -328,7 +319,7 @@ describe("push", () => {
         ["git", `--git-dir=${join(work, ".git")}`, "mktree"],
         {
           stdin: new TextEncoder().encode(`100644 blob ${blob}\ta.txt\n`),
-          env: testGitEnv(),
+          env: testGitEnv(home),
         },
       )
         .stdout.toString()
@@ -353,7 +344,7 @@ describe("push", () => {
     function originHas(sha: string): boolean {
       return (
         Bun.spawnSync(["git", `--git-dir=${origin}`, "cat-file", "-e", sha], {
-          env: testGitEnv(),
+          env: testGitEnv(home),
         }).exitCode === 0
       );
     }
@@ -388,7 +379,7 @@ describe("push", () => {
             head,
             sealed,
           ],
-          { env: testGitEnv() },
+          { env: testGitEnv(home) },
         ).exitCode,
       ]).toEqual([true, 0]);
     });

@@ -6,8 +6,10 @@ import { rmSync } from "node:fs";
 import { join } from "node:path";
 
 import { enterHeavyRun } from "@tools/run-queue/heavy-run";
+import { isTruthy } from "@tools/run-queue/policy";
 
 import { decideExitCode } from "./exit-code";
+import { checkFileTimes, fileTimeLimits, LOWER_LIMIT_ENV } from "./file-times";
 import { FRAGMENT_DIR_ENV } from "./fragment";
 import { mergeFragments, readFragments } from "./merge";
 import { evaluateCoverage, writeReports } from "./report";
@@ -30,6 +32,12 @@ const SIGNAL_EXIT_CODES: Record<HandledSignal, number> = {
   SIGTERM: 143,
 };
 
+// 時間の記録の中身。まだなければ undefined。
+async function readTimings(): Promise<string | undefined> {
+  const file = Bun.file(TIMINGS_FILE);
+  return (await file.exists()) ? file.text() : undefined;
+}
+
 async function main(): Promise<number> {
   const state: {
     interrupted?: HandledSignal;
@@ -47,6 +55,7 @@ async function main(): Promise<number> {
 
   const fragmentDir = createRunDir(FRAGMENTS_PARENT, Date.now());
   try {
+    const timingsBefore = await readTimings();
     state.child = Bun.spawn(
       [
         process.execPath,
@@ -83,6 +92,14 @@ async function main(): Promise<number> {
       await writeReports(evaluation.coverageMap, REPORT_DIR);
     }
 
+    const fileTimes = checkFileTimes({
+      before: timingsBefore,
+      after: await readTimings(),
+      limits: fileTimeLimits(process.env[LOWER_LIMIT_ENV]),
+      ci: isTruthy(process.env.CI),
+    });
+    for (const notice of fileTimes.notices) console.error(notice);
+
     const { exitCode, messages } = decideExitCode({
       testExitCode:
         state.child.signalCode === null ? state.child.exitCode : null,
@@ -91,6 +108,7 @@ async function main(): Promise<number> {
         ...(merged?.errors ?? []),
         ...(evaluation?.error === undefined ? [] : [evaluation.error]),
       ],
+      slowFileErrors: fileTimes.errors,
     });
     for (const message of messages) console.error(message);
     return exitCode;
