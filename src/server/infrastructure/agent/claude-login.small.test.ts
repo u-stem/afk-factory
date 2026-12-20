@@ -79,13 +79,13 @@ describe("createClaudeLogin", () => {
     expect(factory.lastRateLimit()?.info.status).toBe("allowed_warning");
   });
 
-  test("keeps the windows of the newer record when an older record arrives", () => {
+  test("keeps the window of the newer record when an older record has the same window", () => {
     const factory = status();
     factory.recordRateLimit(RATE_LIMIT);
     const older = {
-      key: "seven_day",
+      key: "five_hour",
       utilization: 0.9,
-      resetsAt: new Date(1_800_500_000_000),
+      resetsAt: new Date(1_800_000_000_000),
     };
 
     factory.recordRateLimit({
@@ -95,6 +95,89 @@ describe("createClaudeLogin", () => {
     });
 
     expect(factory.lastRateLimit()?.info.windows).toEqual(RATE_LIMIT.windows);
+  });
+
+  test("keeps a window that only the older record reports", () => {
+    const factory = status();
+    factory.recordRateLimit(RATE_LIMIT);
+    const weekly = {
+      key: "seven_day",
+      utilization: 0.9,
+      resetsAt: new Date(1_800_500_000_000),
+    };
+
+    factory.recordRateLimit({
+      ...RATE_LIMIT,
+      observedAt: new Date(RATE_LIMIT.observedAt.getTime() - 1),
+      windows: [weekly],
+    });
+
+    expect(factory.lastRateLimit()?.info.windows).toEqual([
+      weekly,
+      ...RATE_LIMIT.windows,
+    ]);
+  });
+
+  test("drops a window of the older record whose reset time has passed", () => {
+    const factory = status();
+    factory.recordRateLimit(RATE_LIMIT);
+    const past = {
+      key: "seven_day",
+      utilization: 0.9,
+      resetsAt: new Date(RECORDED_AT.getTime() - 1),
+    };
+
+    factory.recordRateLimit({
+      ...RATE_LIMIT,
+      observedAt: new Date(RATE_LIMIT.observedAt.getTime() - 1),
+      windows: [past],
+    });
+
+    expect(factory.lastRateLimit()?.info.windows).toEqual(RATE_LIMIT.windows);
+  });
+
+  test("keeps the time the recorded one was recorded when an older record arrives", () => {
+    const factory = status();
+    factory.recordRateLimit(RATE_LIMIT);
+
+    factory.recordRateLimit({
+      ...RATE_LIMIT,
+      observedAt: new Date(RATE_LIMIT.observedAt.getTime() - 1),
+    });
+
+    expect(factory.lastRateLimit()?.recordedAt).toEqual(RECORDED_AT);
+  });
+
+  describe("when the clock moved back", () => {
+    // 時計を、記録した時刻より前に戻してから、受け取った時刻が古い知らせを記録する。
+    function recordedAfterClockMovedBack() {
+      let now = RECORDED_AT;
+      const factory = createClaudeLogin({
+        command: "claude",
+        loginDir: "/data/claude",
+        env: {},
+        clock: { now: () => now },
+      });
+      factory.recordRateLimit({ ...RATE_LIMIT, status: "rejected" });
+      now = new Date(RECORDED_AT.getTime() - 60_000);
+      factory.recordRateLimit({
+        ...RATE_LIMIT,
+        observedAt: new Date(RATE_LIMIT.observedAt.getTime() - 60_000),
+      });
+      return factory;
+    }
+
+    test("takes an observation that looks older than the recorded one", () => {
+      expect(recordedAfterClockMovedBack().lastRateLimit()?.info.status).toBe(
+        "allowed",
+      );
+    });
+
+    test("records the time of the moved clock", () => {
+      expect(recordedAfterClockMovedBack().lastRateLimit()?.recordedAt).toEqual(
+        new Date(RECORDED_AT.getTime() - 60_000),
+      );
+    });
   });
 
   test("keeps a window that the next record does not carry", () => {

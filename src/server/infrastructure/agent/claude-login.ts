@@ -63,6 +63,7 @@ export function loginCommandLine(loginDir: string): string {
  * 未ログインのときは JSON を出して 1 で終わるので、終わりのコードは見ない。
  * 利用の上限の状態は、メモリにだけ持つ。サーバーを起動し直すと消える。
  * 記録するたびに、状態と解除の時刻は新しいものに替え、枠は名前ごとに重ねる(`mergeUsageWindows`)。
+ * 受け取った時刻が古い知らせは、状態と解除の時刻を替えず、枠だけを重ねる。
  *
  * @param options `command` は実行する claude のパスか名前。
  *   `loginDir` は、ファクトリー専用のログインのフォルダ(`CLAUDE_CONFIG_DIR`)。
@@ -102,18 +103,34 @@ export function createClaudeLogin(options: {
       return rateLimit;
     },
     recordRateLimit(info) {
+      const now = options.clock.now();
+      const recorded = rateLimit;
+      // 受け取った時刻が、記録より古い知らせは、状態と解除の時刻を替えない。
+      // その知らせだけが載せた枠は、記録の枠に重ねる。同じ名前の枠は、記録のものを残す。
+      // 時計が、記録した時刻より前に戻っていれば、受け取った時刻を比べられないので、比べずに新しい知らせとして記録する。
       if (
-        rateLimit !== null &&
-        info.observedAt.getTime() < rateLimit.info.observedAt.getTime()
+        recorded !== null &&
+        now.getTime() >= recorded.recordedAt.getTime() &&
+        info.observedAt.getTime() < recorded.info.observedAt.getTime()
       ) {
+        rateLimit = {
+          ...recorded,
+          info: {
+            ...recorded.info,
+            windows: mergeUsageWindows(
+              info.windows,
+              recorded.info.windows,
+              now,
+            ),
+          },
+        };
         return;
       }
-      const now = options.clock.now();
       rateLimit = {
         info: {
           ...info,
           windows: mergeUsageWindows(
-            rateLimit?.info.windows ?? [],
+            recorded?.info.windows ?? [],
             info.windows,
             now,
           ),
