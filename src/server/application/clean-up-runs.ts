@@ -49,9 +49,10 @@ export function createCleanUpRuns(deps: {
 }): CleanUpRuns {
   return async () => {
     let cleaned = 0;
+    // 回の始めに1回だけ読む。片付けは、着手の確かめと同じ錠(`gitTurn`)の中で流れ、着手の確かめだけが実行を始める。
+    // そのため、片付けの間に、枠を使う実行が増えることはない。流れが終わって減る分は、次の回が片付ける。
+    const owners = new Set(listOccupiedRuns(deps).map(workTreeOwnerOf));
     for (const due of deps.cleanups.listDue(deps.clock.now().getTime())) {
-      // 取り出す直前に読む。予定ごとの片付けの間に、流れが終わったか、始まったかもしれない。
-      const owners = new Set(listOccupiedRuns(deps).map(workTreeOwnerOf));
       if (owners.has(due.runId)) continue;
       const cleanup = deps.cleanups.take(due.runId);
       if (cleanup === undefined) continue;

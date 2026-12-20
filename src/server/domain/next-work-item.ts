@@ -87,22 +87,3 @@ export function resumeOrder(
   ).filter((runId) => !requested.includes(runId));
   return [...requested, ...automatic];
 }
-
-/**
- * 次に再開する実行を選ぶ。
- *
- * 「再開」を押された実行を、押した順に、ほかより先に選ぶ。
- * なければ、自動進行が入っているときだけ、自分で再開してよい時刻を過ぎた実行を、その時刻の順に選ぶ。
- *
- * @param candidates 一時停止の実行。並びは問わない。
- * @param autoRun 自動進行が入っているか。
- * @param nowMs 今の時刻(UTC のミリ秒)。
- * @returns 選んだ実行の ID。再開する実行がなければ undefined。
- */
-export function nextResume(
-  candidates: readonly ResumeCandidate[],
-  autoRun: boolean,
-  nowMs: number,
-): string | undefined {
-  return resumeOrder(candidates, autoRun, nowMs)[0];
-}

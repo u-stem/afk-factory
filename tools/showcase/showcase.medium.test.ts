@@ -6,7 +6,7 @@ import { join } from "node:path";
 
 import { autoResumeReadyAtMs } from "@/server/application/paused-runs";
 import { progressOf } from "@/server/domain/away";
-import { nextResume } from "@/server/domain/next-work-item";
+import { resumeOrder } from "@/server/domain/next-work-item";
 import {
   WORK_ITEM_KINDS,
   WORK_ITEM_STATUSES,
@@ -246,7 +246,7 @@ describe("the work the server could start from the showcase", () => {
     const paused = createSqliteRunRepository(db).listPaused();
 
     expect(
-      nextResume(
+      resumeOrder(
         paused.map((run) => ({
           runId: run.id,
           requestedAtMs: run.resumeRequestedAt?.getTime() ?? null,
@@ -255,7 +255,7 @@ describe("the work the server could start from the showcase", () => {
         settings.autoRun,
         NOW.getTime(),
       ),
-    ).toBeUndefined();
+    ).toEqual([]);
   });
 });
 

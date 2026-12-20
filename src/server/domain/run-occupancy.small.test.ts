@@ -2,7 +2,6 @@ import { describe, expect, test } from "bun:test";
 
 import {
   heldByBlockedWork,
-  occupancyBlock,
   type OccupyingRun,
   placementBlock,
   type PlacementCandidate,
@@ -33,68 +32,6 @@ function candidate(
     ...overrides,
   };
 }
-
-describe("occupancyBlock", () => {
-  test("lets a candidate start when nothing is running", () => {
-    expect(
-      occupancyBlock({ candidate: candidate(), occupied: [], parallelRuns: 1 }),
-    ).toBeUndefined();
-  });
-
-  test("says there is no free slot when the runs fill the slots", () => {
-    expect(
-      occupancyBlock({
-        candidate: candidate({ repository: API }),
-        occupied: [occupying()],
-        parallelRuns: 1,
-      }),
-    ).toBe("slots_full");
-  });
-
-  test("keeps a run over the slots from freeing one when the setting was lowered", () => {
-    expect(
-      occupancyBlock({
-        candidate: candidate({ repository: API }),
-        occupied: [
-          occupying({ runId: "a", workTreeOwnerId: "a" }),
-          occupying({ runId: "b", workTreeOwnerId: "b", repository: API }),
-          occupying({ runId: "c", workTreeOwnerId: "c" }),
-        ],
-        parallelRuns: 1,
-      }),
-    ).toBe("slots_full");
-  });
-
-  test("lets a candidate start in a free slot", () => {
-    expect(
-      occupancyBlock({
-        candidate: candidate({ repository: API }),
-        occupied: [occupying()],
-        parallelRuns: 2,
-      }),
-    ).toBeUndefined();
-  });
-
-  test("reports the slots before the other reasons", () => {
-    expect(
-      occupancyBlock({
-        candidate: candidate(),
-        occupied: [occupying()],
-        parallelRuns: 1,
-      }),
-    ).toBe("slots_full");
-  });
-
-  test("reports the repository when a slot is free", () => {
-    expect(
-      occupancyBlock({
-        candidate: candidate(),
-        occupied: [occupying()],
-        parallelRuns: 2,
-      }),
-    ).toBe("repository_busy");
-  });
-});
 
 describe("placementBlock", () => {
   test("blocks a writer while another writer works in the same repository", () => {

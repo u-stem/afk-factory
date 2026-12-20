@@ -37,18 +37,16 @@ export type PlacementCandidate = Omit<
 > & { readonly workTreeOwnerId: string | null };
 
 /**
- * 始められない理由。
+ * 枠が空いていても、実行を始められない理由。
  *
- * - `slots_full`: 枠が空いていない
  * - `worktree_in_use`: 同じ worktree の持ち主の実行が、枠を使っている
  * - `repository_busy`: 同じリポジトリで、別の実行が PR を書いている
  * - `pull_request_busy`: 同じ PR を、レビューと書く実行が取り合っている
+ *
+ * 枠の数は、ここでは見ない。枠が全部使われているかは、着手の確かめが数で決める(`parallelRuns`)。
  */
-export type OccupancyBlock =
-  "slots_full" | "worktree_in_use" | "repository_busy" | "pull_request_busy";
-
-/** 枠を除いた、重なりの理由。枠が空いていても、始められない理由である。 */
-export type PlacementBlock = Exclude<OccupancyBlock, "slots_full">;
+export type PlacementBlock =
+  "worktree_in_use" | "repository_busy" | "pull_request_busy";
 
 // 2つの PR が同じか。リポジトリは GitHub の ID、なければ名前で見分ける。
 function samePullRequest(a: PullRequestRef, b: PullRequestRef): boolean {
@@ -107,24 +105,6 @@ export function placementBlock(input: {
     return "pull_request_busy";
   }
   return undefined;
-}
-
-/**
- * 実行を始められるかを答える。始められなければ、その理由を返す。
- *
- * 枠の数を最初に見て、枠が空いていれば `placementBlock` の理由を返す。
- * 設定を下げても、動いている実行は止めない。枠を使っている数が上限以上なら、空くまで始めない。
- *
- * @param input `candidate` は始めようとする実行。`occupied` は枠を使っている実行。`parallelRuns` は同時に進める実行の数。
- * @returns 始められない理由。始められれば undefined。
- */
-export function occupancyBlock(input: {
-  readonly candidate: PlacementCandidate;
-  readonly occupied: readonly OccupyingRun[];
-  readonly parallelRuns: number;
-}): OccupancyBlock | undefined {
-  if (input.occupied.length >= input.parallelRuns) return "slots_full";
-  return placementBlock(input);
 }
 
 /**
