@@ -30,6 +30,15 @@ jobs:
 
       # 依存の既知の脆弱性を調べる。除外は使わない。
       - run: bun audit
+      # ワークフローの危ない書き方を調べる(式の埋め込みによる注入、過剰な権限、固定していないアクションなど)。
+      # トークンは、mise の取得と、zizmor がアクションの既知の脆弱性などを GitHub に問い合わせるために渡す。権限は contents: read だけである。
+      # 名前は GITHUB_TOKEN にする。mise は GH_TOKEN を読まず、匿名の取得になって、回数の上限に当たりうるため。
+      # 版は mise.toml ではなく、ここで固定する。`afkctl update` が `mise install` を動かすので、開発にだけ要る道具を、利用者の更新に混ぜないため。
+      # Homebrew の mise 2026.12.1 までは、zizmor の署名を確かめられずに失敗する(jdx/mise#16409)。mise.toml に書くと、その更新が止まる。
+      # 版を上げるのは、新しい検査が要るときである。自動で上げる仕組みはない。
+      - run: mise x zizmor@1.33.1 -- zizmor --strict-collection .github/workflows
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
       - run: bun fmt --check
       - run: bunx oxlint --deny-warnings
       - run: bunx tsc --noEmit
