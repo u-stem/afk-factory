@@ -257,6 +257,14 @@ describe("createClaudeRunner", () => {
     });
   });
 
+  test("stamps the rate limit with the time that the line was received", async () => {
+    const command = fakeClaude(lines(INIT, RATE_LIMIT, SUCCESS));
+
+    const outcome = await runner(command).run(request());
+
+    expect(outcome).toMatchObject({ rateLimit: { observedAt: NOW } });
+  });
+
   test("returns the last rate limit", async () => {
     const command = fakeClaude(lines(INIT, RATE_LIMIT, SUCCESS));
 

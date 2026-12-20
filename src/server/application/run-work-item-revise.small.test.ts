@@ -283,6 +283,7 @@ const REJECTED: RateLimitInfo = {
   status: "rejected",
   resetsAt: RESETS_AT,
   limitType: "five_hour",
+  observedAt: new Date("2026-12-03T09:00:00.000Z"),
   windows: [{ key: "five_hour", utilization: 1, resetsAt: RESETS_AT }],
 };
 

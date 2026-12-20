@@ -414,7 +414,7 @@ function observe(
       };
     }
     case "rate_limit_event": {
-      const arrived = toRateLimit(event);
+      const arrived = toRateLimit(event, clock.now());
       // 状態と解除の時刻は、いつも最新のイベントのもの。枠だけを、名前ごとに重ねる。
       const rateLimit = {
         ...arrived,

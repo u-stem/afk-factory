@@ -114,7 +114,7 @@ describe("the rate_limit_event line of the fake claude, read by the real reader"
     const event = parseStreamLine(line);
 
     expect(
-      event?.type === "rate_limit_event" && toRateLimit(event),
+      event?.type === "rate_limit_event" && toRateLimit(event, NOW),
     ).toMatchObject({ status: "allowed", limitType: "five_hour" });
   });
 
@@ -123,7 +123,7 @@ describe("the rate_limit_event line of the fake claude, read by the real reader"
 
     expect(
       event?.type === "rate_limit_event" &&
-        toRateLimit(event).windows.map((window) => window.key),
+        toRateLimit(event, NOW).windows.map((window) => window.key),
     ).toEqual(["five_hour", "seven_day"]);
   });
 });

@@ -10,6 +10,7 @@ const RATE_LIMIT: RateLimitInfo = {
   status: "allowed",
   resetsAt: new Date(1_800_000_000_000),
   limitType: "five_hour",
+  observedAt: new Date("2026-12-03T08:59:00.000Z"),
   windows: [
     {
       key: "five_hour",
@@ -43,6 +44,57 @@ describe("createClaudeLogin", () => {
     factory.recordRateLimit(RATE_LIMIT);
 
     expect(factory.lastRateLimit()?.info).toEqual(RATE_LIMIT);
+  });
+
+  test("ignores a record that was observed before the one it would replace", () => {
+    const factory = status();
+    factory.recordRateLimit({ ...RATE_LIMIT, status: "rejected" });
+
+    factory.recordRateLimit({
+      ...RATE_LIMIT,
+      observedAt: new Date(RATE_LIMIT.observedAt.getTime() - 1),
+    });
+
+    expect(factory.lastRateLimit()?.info.status).toBe("rejected");
+  });
+
+  test("replaces the record with one that was observed later", () => {
+    const factory = status();
+    factory.recordRateLimit({ ...RATE_LIMIT, status: "rejected" });
+
+    factory.recordRateLimit({
+      ...RATE_LIMIT,
+      observedAt: new Date(RATE_LIMIT.observedAt.getTime() + 1),
+    });
+
+    expect(factory.lastRateLimit()?.info.status).toBe("allowed");
+  });
+
+  test("takes the record that is written later when both were observed at the same time", () => {
+    const factory = status();
+    factory.recordRateLimit(RATE_LIMIT);
+
+    factory.recordRateLimit({ ...RATE_LIMIT, status: "allowed_warning" });
+
+    expect(factory.lastRateLimit()?.info.status).toBe("allowed_warning");
+  });
+
+  test("keeps the windows of the newer record when an older record arrives", () => {
+    const factory = status();
+    factory.recordRateLimit(RATE_LIMIT);
+    const older = {
+      key: "seven_day",
+      utilization: 0.9,
+      resetsAt: new Date(1_800_500_000_000),
+    };
+
+    factory.recordRateLimit({
+      ...RATE_LIMIT,
+      observedAt: new Date(RATE_LIMIT.observedAt.getTime() - 1),
+      windows: [older],
+    });
+
+    expect(factory.lastRateLimit()?.info.windows).toEqual(RATE_LIMIT.windows);
   });
 
   test("keeps a window that the next record does not carry", () => {

@@ -102,6 +102,12 @@ export function createClaudeLogin(options: {
       return rateLimit;
     },
     recordRateLimit(info) {
+      if (
+        rateLimit !== null &&
+        info.observedAt.getTime() < rateLimit.info.observedAt.getTime()
+      ) {
+        return;
+      }
       const now = options.clock.now();
       rateLimit = {
         info: {

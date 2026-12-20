@@ -358,6 +358,7 @@ const FACTORY: Factory = {
     status: "allowed",
     resetsAt: null,
     limitType: "five_hour",
+    observedAt: new Date("2026-12-03T09:00:00.000Z"),
     windows: [{ key: "five_hour", utilization: 0.34, resetsAt: new Date(0) }],
   },
   usageBlockingWindow: null,

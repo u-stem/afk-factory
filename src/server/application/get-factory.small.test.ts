@@ -35,6 +35,7 @@ const USAGE: RateLimitInfo = {
   status: "allowed",
   resetsAt: null,
   limitType: "five_hour",
+  observedAt: new Date("2026-12-03T09:00:00.000Z"),
   windows: [{ key: "five_hour", utilization: 0.4, resetsAt: NOW }],
 };
 
@@ -43,6 +44,7 @@ const REJECTED_USAGE: RateLimitInfo = {
   status: "rejected",
   resetsAt: LATER,
   limitType: "five_hour",
+  observedAt: new Date("2026-12-03T09:00:00.000Z"),
   windows: [{ key: "five_hour", utilization: 1, resetsAt: LATER }],
 };
 
@@ -1411,6 +1413,7 @@ describe("createGetFactory", () => {
           status: "allowed_warning",
           resetsAt: null,
           limitType: "seven_day",
+          observedAt: new Date("2026-12-03T09:00:00.000Z"),
           windows: [{ key: "seven_day", utilization: 0.99, resetsAt: LATER }],
         };
 
