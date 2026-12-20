@@ -4,12 +4,13 @@ import {
   lstatSync,
   mkdirSync,
   mkdtempSync,
+  readdirSync,
   renameSync,
   rmSync,
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
-import { dirname, join, posix } from "node:path";
+import { basename, dirname, join, posix } from "node:path";
 
 import type {
   BlobRead,
@@ -58,6 +59,7 @@ import {
   gitEnv,
   REMOTE_AUTH,
 } from "@/server/infrastructure/git/remote-auth";
+import { createKeyedLock } from "@/server/infrastructure/lock";
 import type { ProcessRegistry } from "@/server/infrastructure/process/process-registry";
 import {
   type CommandOutcome,
@@ -76,6 +78,12 @@ const TRACKING_PREFIX = "refs/remotes/origin/";
 const REMOTE_HEAD = /^ref: refs\/heads\/(.+)\tHEAD\n([0-9a-f]+)\tHEAD$/m;
 
 const BRANCH_REF_PREFIX = "refs/heads/";
+
+// 複製の途中のフォルダの名前の、固定の後ろ。ここに `-<UUID>` を足して、複製ごとに別の名前にする。
+// 後ろを足さない名前は、以前の版が使っていたもので、残っていれば消す。
+const PARTIAL_SUFFIX = ".partial";
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 
 // 設定で差分を隠させたり、並べ替えさせたりしないための引数。
 // `--ignore-submodules=none` は、`.gitmodules` の `ignore` と `diff.ignoreSubmodules` を効かせず、サブモジュールの変更を必ず出す。
@@ -264,6 +272,16 @@ function refChanges(
  * ファクトリーが書き換える git の設定は、ない。
  * `owner/name` の形でない `fullName` は、`sync` では失敗として返し、ほかでは例外を投げる。
  *
+ * 同じ複製を書き換える短い手順は、複製ごとの錠で1つずつ流す。
+ * - 最初の複製の最後の名前の変更
+ * - `sync` が、取り込んだ参照を複製に写す `update-ref`
+ * - worktree の追加、作り直し(`prune` と追加)、削除(`prune` と削除とブランチの削除)
+ * 錠の鍵は、複製のパスを小文字にしたもの。大文字小文字を区別しないファイルシステムで、同じフォルダを指す名前を、同じ鍵にするため。
+ * 違う複製は待ち合わせない。手順が失敗しても、錠は放す。
+ * clone、`ls-remote`、fetch のように、時間のかかる通信は、錠の外で動かす。
+ * 錠は再入できない。錠を持つ手順の中で、同じ複製の錠をもう一度取らない。
+ * 着手の確かめなどの錠(`main.ts` の `gitTurn`)と併せて取るときは、`gitTurn` が先、この錠が後。
+ *
  * @param options `reposDir` は複製を置くフォルダ。複製は `<reposDir>/<owner>/<name>.git` に置く。
  *   `env` はサーバーの環境(`process.env`)。許した変数だけを git に写す。
  *   `timeoutMs` は、git のコマンドを1つ諦めるまでのミリ秒。
@@ -382,26 +400,75 @@ export function createGitWorkspace(options: {
     }
   }
 
-  // 途中で止まった複製を、できあがった複製と取り違えないよう、隣の一時フォルダに複製してから名前を変える。
-  async function cloneInto(fullName: string, repo: string): Promise<Attempt> {
-    const partial = `${repo}.partial`;
-    rmSync(partial, { recursive: true, force: true });
-    const cloned = await attempt(
-      "clone",
-      ["--bare", "--quiet", "--", cloneUrl(fullName), partial],
-      { remote: true },
-    );
-    if (!cloned.ok) return cloned;
-    try {
-      renameSync(partial, repo);
-    } catch (error) {
-      rmSync(partial, { recursive: true, force: true });
-      return {
-        ok: false,
-        detail: `could not move the clone into place: ${String(error)}`,
-      };
+  // 複製ごとの錠。鍵は複製のパスの小文字(大文字小文字を区別しないファイルシステムで、同じフォルダを指す名前を、同じ鍵にする)。
+  // 再入できない。錠の中で、同じ複製の錠をもう一度取らない。
+  const cloneLock = createKeyedLock();
+  const underCloneLock = <T>(
+    repo: string,
+    task: () => Promise<T>,
+  ): Promise<T> => cloneLock(repo.toLowerCase(), task);
+
+  // 複製の途中のフォルダ。ほかの複製が使っているものを、残り物と取り違えて消さないために覚える。
+  // 錠の鍵と同じく、パスを小文字にして比べる。大文字小文字を区別しないファイルシステムで、`Owner/name` と `owner/name` が同じフォルダを指すため。
+  // 動いているフォルダを覚えるのは、このプロセスだけでよい。同じデータのフォルダを、2つのサーバーのプロセスが使うことはない(`database-lock.ts` が防ぐ)。
+  const partialsInUse = new Set<string>();
+
+  // 前に止まった複製の、途中のフォルダを消す。以前の版の固定の名前と、UUID を足した名前を消す。
+  // 動いている複製のものは残す。
+  function removeLeftoverPartials(repo: string): void {
+    rmSync(`${repo}${PARTIAL_SUFFIX}`, { recursive: true, force: true });
+    const parent = dirname(repo);
+    if (!existsSync(parent)) return;
+    const prefix = `${basename(repo)}${PARTIAL_SUFFIX}-`.toLowerCase();
+    for (const name of readdirSync(parent)) {
+      const path = join(parent, name);
+      if (
+        name.toLowerCase().startsWith(prefix) &&
+        UUID.test(name.slice(prefix.length).toLowerCase()) &&
+        !partialsInUse.has(path.toLowerCase())
+      ) {
+        rmSync(path, { recursive: true, force: true });
+      }
     }
-    return cloned;
+  }
+
+  // 途中で止まった複製を、できあがった複製と取り違えないよう、隣の一時フォルダに複製してから名前を変える。
+  // 一時フォルダは、複製ごとに別の名前にする。同じ複製を同時に頼まれても、互いの途中のフォルダを壊さないため。
+  // 名前の変更だけを錠の中で行う。そのとき複製がもうあれば、自分のものは捨てて、成功にする。
+  // 錠が守るのは、ほかの錠の中の手順(worktree の操作と `sync` の参照の書き込み)との重なりだけである。
+  // 複製があるかの確かめと名前の変更の間には、`await` がない。同じプロセスの2つの呼び出しは、錠がなくても、その間に割り込めない。
+  async function cloneInto(fullName: string, repo: string): Promise<Attempt> {
+    removeLeftoverPartials(repo);
+    const partial = `${repo}${PARTIAL_SUFFIX}-${crypto.randomUUID()}`;
+    partialsInUse.add(partial.toLowerCase());
+    try {
+      const cloned = await attempt(
+        "clone",
+        ["--bare", "--quiet", "--", cloneUrl(fullName), partial],
+        { remote: true },
+      );
+      if (!cloned.ok) return cloned;
+      return await underCloneLock(repo, async (): Promise<Attempt> => {
+        if (existsSync(repo)) return cloned;
+        try {
+          renameSync(partial, repo);
+        } catch (error) {
+          return {
+            ok: false,
+            detail: `could not move the clone into place: ${String(error)}`,
+          };
+        }
+        return cloned;
+      });
+    } finally {
+      partialsInUse.delete(partial.toLowerCase());
+      // 消せなくても、複製の答えは変えない。残ったものは、次の複製が残り物として消す。
+      try {
+        rmSync(partial, { recursive: true, force: true });
+      } catch {
+        // 置き場が書けないときなど。
+      }
+    }
   }
 
   // 取り込むオブジェクトを、複製に直接入れる。参照は一時のリポジトリに置く。
@@ -447,13 +514,11 @@ export function createGitWorkspace(options: {
     }
   }
 
-  // 一時のリポジトリを、複製と同じオブジェクトの形式で作り、複製の参照を写す。写した参照を返す。
+  // 一時のリポジトリを、複製と同じオブジェクトの形式で作り、複製の参照を写す。
   async function prepareScratch(
     scratch: string,
     repo: string,
-  ): Promise<
-    { readonly ok: true; readonly before: Map<string, string> } | Failure
-  > {
+  ): Promise<{ readonly ok: true } | Failure> {
     // 一時のリポジトリは、複製と同じオブジェクトの形式(SHA-1 か SHA-256)で作る。
     // 利用者の設定の `init.defaultObjectFormat` に従うと、複製のオブジェクトと参照を扱えないことがあるため。
     const objectFormat = await attempt("rev-parse", ["--show-object-format"], {
@@ -490,7 +555,7 @@ export function createGitWorkspace(options: {
       });
       if (!seeded.ok) return seeded;
     }
-    return { ok: true, before };
+    return { ok: true };
   }
 
   // 一時のリポジトリから、明示した URL で、`refspec` の参照を取り込む。オブジェクトは複製に直接入れる。
@@ -525,6 +590,45 @@ export function createGitWorkspace(options: {
     );
   }
 
+  // `sync` の fetch ごとに、1つずつ増やす番号。fetch の直前に振る。
+  let fetchStarts = 0;
+
+  // 複製ごとに、追跡の参照を書き終えた `sync` のうち、最も後に fetch を始めたものの番号。鍵は、錠と同じ。
+  const newestWrittenFetch = new Map<string, number>();
+
+  // 複製の追跡の参照を、`fetched` に揃える。複製の錠の中で呼ぶ。
+  // 複製の参照は、この中で読み直す。fetch の前に読んだ参照は、その間にほかの `sync` が書き換えうるため。
+  // 後に fetch を始めた `sync` が、すでに書き終えていれば、書かずに成功にする。
+  // 先に始めた fetch は、origin の古い状態を持つので、書くと、後の `sync` が足した参照を消して、古い状態に戻すため。
+  // 成功なら undefined、失敗なら失敗を返す。
+  async function writeTrackingRefs(
+    repo: string,
+    fetched: ReadonlyMap<string, string>,
+    start: number,
+  ): Promise<Failure | undefined> {
+    const key = repo.toLowerCase();
+    if ((newestWrittenFetch.get(key) ?? 0) > start) return undefined;
+    const current = await attempt(
+      "for-each-ref",
+      ["--format=%(objectname) %(refname)", TRACKING_PREFIX],
+      { gitDir: repo },
+    );
+    if (!current.ok) return current;
+    const changes = refChanges(parseRefs(current.stdout), fetched);
+    // 消す参照は、書く参照より先に、別の呼び出しで消す。`fetch --prune` と同じ順。
+    // 1つの呼び出しでは、origin が `a` を消して `a/b` を作ったとき、`a` があるために `a/b` を作れない。
+    for (const stdin of [changes.deletes, changes.updates]) {
+      if (stdin === "") continue;
+      const moved = await attempt("update-ref", ["--stdin"], {
+        gitDir: repo,
+        stdin,
+      });
+      if (!moved.ok) return moved;
+    }
+    newestWrittenFetch.set(key, start);
+    return undefined;
+  }
+
   // 一時のリポジトリで origin と話し、既定のブランチの SHA と、origin のブランチを複製に写す。
   // `branch` があれば、その先頭も返す。複製の参照ではなく、fetch の結果(一時のリポジトリの参照)から読む。
   // 複製の参照は、残ったプロセスが書き換えられるため、判断の根拠にしない。
@@ -537,7 +641,6 @@ export function createGitWorkspace(options: {
     const url = cloneUrl(fullName);
     const prepared = await prepareScratch(scratch, repo);
     if (!prepared.ok) return prepared;
-    const { before } = prepared;
     // fetch の前に、既定のブランチとその SHA を読む。
     // 間に origin が進んでも、fetch はその SHA を含む新しい状態を取り込むので、SHA のコミットは複製に入る。
     // 先に fetch すると、その後に進んだ origin の SHA を返し、複製にないコミットを指してしまう。
@@ -550,6 +653,9 @@ export function createGitWorkspace(options: {
     if (match?.[1] === undefined || match[2] === undefined) {
       return { ok: false, detail: "origin has no default branch", empty: true };
     }
+    // 番号は、取り込む中身が決まる fetch の直前に取る。最初の複製などの長い手順より前に取ると、新しい中身に古い番号が付く。
+    fetchStarts += 1;
+    const start = fetchStarts;
     // 写す参照は `refs/remotes/origin/` だけにする。
     const fetched = await fetchThrough(scratch, repo, url, FETCH_REFSPEC, true);
     if (!fetched.ok) return fetched;
@@ -559,21 +665,11 @@ export function createGitWorkspace(options: {
       { gitDir: scratch },
     );
     if (!now.ok) return now;
-    const tracked = new Map(
-      [...before].filter(([ref]) => ref.startsWith(TRACKING_PREFIX)),
-    );
     const fetchedRefs = parseRefs(now.stdout);
-    const changes = refChanges(tracked, fetchedRefs);
-    // 消す参照は、書く参照より先に、別の呼び出しで消す。`fetch --prune` と同じ順。
-    // 1つの呼び出しでは、origin が `a` を消して `a/b` を作ったとき、`a` があるために `a/b` を作れない。
-    for (const stdin of [changes.deletes, changes.updates]) {
-      if (stdin === "") continue;
-      const moved = await attempt("update-ref", ["--stdin"], {
-        gitDir: repo,
-        stdin,
-      });
-      if (!moved.ok) return moved;
-    }
+    const written = await underCloneLock(repo, () =>
+      writeTrackingRefs(repo, fetchedRefs, start),
+    );
+    if (written !== undefined) return written;
     const branchHead =
       branch === undefined
         ? undefined
@@ -908,10 +1004,13 @@ export function createGitWorkspace(options: {
         mkdirSync(dirname(path), { recursive: true });
         writeFileSync(untrustedMarker(path), "");
       }
-      const outcome = await finished(
-        "worktree",
-        ["add", "--quiet", "-b", branch, "--", path, sha],
-        { gitDir: clonePath(fullName), untrusted },
+      const repo = clonePath(fullName);
+      const outcome = await underCloneLock(repo, () =>
+        finished(
+          "worktree",
+          ["add", "--quiet", "-b", branch, "--", path, sha],
+          { gitDir: repo, untrusted },
+        ),
       );
       return outcome.exitCode === 0;
     },
@@ -971,12 +1070,14 @@ export function createGitWorkspace(options: {
       const repo = clonePath(fullName);
       if (!existsSync(join(path, ".git"))) {
         // フォルダだけが先に消えた worktree の、git の記録を先に片付けてから、ブランチを `sha` に動かして作る。
-        await must("worktree", ["prune"], { gitDir: repo });
-        await must(
-          "worktree",
-          ["add", "--quiet", "-B", branch, "--", path, sha],
-          { gitDir: repo },
-        );
+        await underCloneLock(repo, async () => {
+          await must("worktree", ["prune"], { gitDir: repo });
+          await must(
+            "worktree",
+            ["add", "--quiet", "-B", branch, "--", path, sha],
+            { gitDir: repo },
+          );
+        });
         return;
       }
       // `-f` は、コミットしていない変更を捨てる。`-B` は、ブランチを `sha` に動かして、ブランチに切り替える。
@@ -999,22 +1100,24 @@ export function createGitWorkspace(options: {
       const repo = clonePath(fullName);
       // 複製がなければ、worktree もブランチもない。最初の複製に失敗した実行の片付けを、失敗にしないため。
       if (!existsSync(repo)) return;
-      // フォルダだけが先に消えた worktree の、git の記録を先に片付ける。
-      await must("worktree", ["prune"], { gitDir: repo });
-      // 既にないときだけは、消えていればよいので許す。ロックされた worktree などは、呼ぶ側に知らせる。
-      await unlessGone(
-        "worktree",
-        ["remove", "--force", "--", path],
-        { gitDir: repo },
-        "is not a working tree",
-      );
-      if (branch === null) return;
-      await unlessGone(
-        "branch",
-        ["--delete", "--force", "--", branch],
-        { gitDir: repo },
-        `branch '${branch}' not found`,
-      );
+      await underCloneLock(repo, async () => {
+        // フォルダだけが先に消えた worktree の、git の記録を先に片付ける。
+        await must("worktree", ["prune"], { gitDir: repo });
+        // 既にないときだけは、消えていればよいので許す。ロックされた worktree などは、呼ぶ側に知らせる。
+        await unlessGone(
+          "worktree",
+          ["remove", "--force", "--", path],
+          { gitDir: repo },
+          "is not a working tree",
+        );
+        if (branch === null) return;
+        await unlessGone(
+          "branch",
+          ["--delete", "--force", "--", branch],
+          { gitDir: repo },
+          `branch '${branch}' not found`,
+        );
+      });
     },
 
     async currentBranch(path) {

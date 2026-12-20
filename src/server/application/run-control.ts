@@ -56,6 +56,14 @@ export type RunControl = {
    * 流れの集まりを評価し直しの間で共有すると(`runFlowsIn`)、前の評価の止めた流れも含める。
    */
   hasActive(): boolean;
+  /**
+   * `end` を呼んでいない流れを持つ実行の ID を、重ねずに返す。
+   *
+   * 止めた流れも含める。`hasActive` と同じく、流れの集まりを評価し直しの間で共有すると、前の評価の流れも含める。
+   *
+   * @returns 実行の ID。流れが最初に始まった順に並ぶ。
+   */
+  activeRunIds(): readonly string[];
   /** 実行の流れに止める合図を出す。流れがないか、止められない区間の途中なら、何もしない。 */
   stop(runId: string): void;
   /**
@@ -143,6 +151,7 @@ export function createRunControl(flows: RunFlows = new Set()): RunControl {
     },
     isActive: (runId) => flowsOf(runId).length > 0,
     hasActive: () => flows.size > 0,
+    activeRunIds: () => [...new Set([...flows].map((flow) => flow.runId))],
     canStop: (runId) => flowsOf(runId).every((flow) => !flow.critical),
     stop(runId) {
       for (const flow of flowsOf(runId)) {

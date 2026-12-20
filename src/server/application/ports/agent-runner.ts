@@ -11,6 +11,11 @@ export type RateLimitInfo = {
   readonly resetsAt: Date | null;
   /** この知らせの元になった枠の名前。知らされていなければ null。 */
   readonly limitType: string | null;
+  /**
+   * ファクトリーがこの知らせを受け取った時刻。エージェントの出力の行を読んだときの、サーバーの時計の時刻。
+   * 複数の実行が同時に知らせても、古い知らせが新しい知らせを置き換えないために、記録が比べる(`FactoryStatus.recordRateLimit`)。
+   */
+  readonly observedAt: Date;
   /** 知らされた利用の枠。形が違う枠は含めない。アカウントのプランによって、枠の組み合わせが違い、1つの知らせがすべての枠を載せるとは限らない。 */
   readonly windows: readonly UsageWindow[];
 };

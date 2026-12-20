@@ -743,15 +743,26 @@ describe("sync", () => {
   });
 
   test("reports a clone that cannot be moved into place", async () => {
-    // 複製の間に、置き場に別のフォルダができる。
+    // 複製が終わった後に、置き場のフォルダを書けなくする。名前の変更は、そのフォルダへの書き込みが要る。
     commitToOrigin({ "README.md": "hello\n" });
-    const body = `mkdir -p "${join(repos, "acme", "blog.git", "taken")}"`;
+    const owner = join(repos, "acme");
+    const body = [
+      'case " $* " in *" clone "*)',
+      `  "${Bun.which("git")}" "$@" || exit $?`,
+      `  chmod 555 "${owner}"`,
+      "  exit 0;;",
+      "esac",
+    ].join("\n");
     const git = workspace({ env: wrappedGitEnv(body) });
 
-    expect(await git.sync(FULL_NAME)).toEqual({
-      ok: false,
-      detail: expect.stringContaining("could not move the clone into place"),
-    });
+    try {
+      expect(await git.sync(FULL_NAME)).toEqual({
+        ok: false,
+        detail: expect.stringContaining("could not move the clone into place"),
+      });
+    } finally {
+      chmodSync(owner, 0o755);
+    }
   });
 
   test.each([

@@ -120,6 +120,42 @@ describe("createRunControl", () => {
     expect(control.hasActive()).toBe(expected);
   });
 
+  test("lists no run when no flow has begun", () => {
+    expect(createRunControl().activeRunIds()).toEqual([]);
+  });
+
+  test("lists the runs of the flows that have not ended", () => {
+    const control = createRunControl();
+    control.begin("run-1");
+    control.begin("run-2");
+
+    expect(control.activeRunIds()).toEqual(["run-1", "run-2"]);
+  });
+
+  test("lists a run once when it has two flows", () => {
+    const control = createRunControl();
+    control.begin("run-1");
+    control.begin("run-1");
+
+    expect(control.activeRunIds()).toEqual(["run-1"]);
+  });
+
+  test("does not list a run whose flow has ended", () => {
+    const control = createRunControl();
+    control.begin("run-1").end();
+
+    expect(control.activeRunIds()).toEqual([]);
+  });
+
+  test("lists a run whose flow was stopped but has not ended", () => {
+    const control = createRunControl();
+    control.begin("run-1");
+
+    control.stop("run-1");
+
+    expect(control.activeRunIds()).toEqual(["run-1"]);
+  });
+
   test("stops every flow, even inside the critical section", () => {
     const control = createRunControl();
     const first = control.begin("run-1");
@@ -149,6 +185,17 @@ describe("flows kept across evaluations", () => {
     previous.stopAll();
 
     expect(createRunControl(runFlowsIn(holder, SLOT)).hasActive()).toBe(true);
+  });
+
+  test("lists the runs of the flows of the previous evaluation", () => {
+    const holder = {};
+    const previous = createRunControl(runFlowsIn(holder, SLOT));
+    previous.begin("run-1");
+    previous.stopAll();
+
+    expect(createRunControl(runFlowsIn(holder, SLOT)).activeRunIds()).toEqual([
+      "run-1",
+    ]);
   });
 
   test("frees the slot once the flow of the previous evaluation ends", () => {

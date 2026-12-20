@@ -56,6 +56,7 @@ const RATE_LIMIT: RateLimitInfo = {
   status: "allowed",
   resetsAt: null,
   limitType: "five_hour",
+  observedAt: new Date("2026-12-03T09:00:00.000Z"),
   windows: [],
 };
 
@@ -63,6 +64,7 @@ const REJECTED: RateLimitInfo = {
   status: "rejected",
   resetsAt: LATER,
   limitType: "five_hour",
+  observedAt: new Date("2026-12-03T09:00:00.000Z"),
   windows: [],
 };
 
