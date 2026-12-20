@@ -42,8 +42,8 @@ function launch(
   };
 }
 
-function end(): WorkLogLine {
-  return { kind: "end", entryId: nextId(), at: AT, ok: true };
+function end(ok = true): WorkLogLine {
+  return { kind: "end", entryId: nextId(), at: AT, ok };
 }
 
 function text(value: string, nested = false): WorkLogLine {
@@ -562,34 +562,6 @@ describe("buildWorkLog", () => {
       ]);
     });
   });
-});
-
-describe("isLaunchLabel", () => {
-  test.each(["preparing", "implementing", "verifying", "fixing", "publishing"])(
-    "accepts the phase %s",
-    (value) => {
-      expect(isLaunchLabel(value)).toBe(true);
-    },
-  );
-
-  test("accepts the launch that writes the replies", () => {
-    expect(isLaunchLabel(REPLYING_LAUNCH)).toBe(true);
-  });
-
-  test("accepts the launch of the review before the pull request", () => {
-    expect(isLaunchLabel(PRE_REVIEWING_LAUNCH)).toBe(true);
-  });
-
-  test("accepts the launch of the check of the claims", () => {
-    expect(isLaunchLabel(CLAIM_CHECKING_LAUNCH)).toBe(true);
-  });
-
-  test.each(["", "reply", "Replying", "<b>x</b>"])(
-    "rejects the unknown name %s",
-    (value) => {
-      expect(isLaunchLabel(value)).toBe(false);
-    },
-  );
 
   describe("an error the agent recovered from", () => {
     // エラーの結果を持つ呼び出しごとの、立て直したか。
@@ -640,6 +612,34 @@ describe("isLaunchLabel", () => {
           ...passed("b", null, "StructuredOutput"),
         ],
         [true],
+      ],
+      [
+        "an answer is submitted again without a result, and the launch ends well",
+        () => [
+          ...failed("a", null, "StructuredOutput"),
+          use("b", "StructuredOutput", {}),
+          end(),
+        ],
+        [true],
+      ],
+      [
+        "an answer is submitted again without a result, and the launch ends in error",
+        () => [
+          ...failed("a", null, "StructuredOutput"),
+          use("b", "StructuredOutput", {}),
+          end(false),
+        ],
+        [false],
+      ],
+      [
+        "only an answer without a result follows the error of another tool",
+        () => [...failed("a"), use("b", "StructuredOutput", {}), end()],
+        [false],
+      ],
+      [
+        "another tool has no result, and the launch ends well",
+        () => [...failed("a"), use("b", "Bash", {}), end()],
+        [false],
       ],
       ["nothing follows", () => failed("a"), [false]],
       [
@@ -703,4 +703,32 @@ describe("isLaunchLabel", () => {
       ]);
     });
   });
+});
+
+describe("isLaunchLabel", () => {
+  test.each(["preparing", "implementing", "verifying", "fixing", "publishing"])(
+    "accepts the phase %s",
+    (value) => {
+      expect(isLaunchLabel(value)).toBe(true);
+    },
+  );
+
+  test("accepts the launch that writes the replies", () => {
+    expect(isLaunchLabel(REPLYING_LAUNCH)).toBe(true);
+  });
+
+  test("accepts the launch of the review before the pull request", () => {
+    expect(isLaunchLabel(PRE_REVIEWING_LAUNCH)).toBe(true);
+  });
+
+  test("accepts the launch of the check of the claims", () => {
+    expect(isLaunchLabel(CLAIM_CHECKING_LAUNCH)).toBe(true);
+  });
+
+  test.each(["", "reply", "Replying", "<b>x</b>"])(
+    "rejects the unknown name %s",
+    (value) => {
+      expect(isLaunchLabel(value)).toBe(false);
+    },
+  );
 });

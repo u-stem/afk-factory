@@ -303,6 +303,12 @@ export function buildWorkLog(
         break;
       }
       case "end":
+        // 答えを出す道具の最後の呼び出しには、結果が続かないことがある(`read-audit.ts` の `NO_RESULT_TOOLS`)。正常に終わったら、成功とみなす。
+        if (line.ok) {
+          for (const call of waiting.values()) {
+            if (call.submits) failures = markRecovered(failures, call);
+          }
+        }
         entries.push({
           kind: "end",
           id: line.entryId,
@@ -320,6 +326,7 @@ export function buildWorkLog(
  *
  * エラーの結果を受け取った後に呼んだ道具が成功したら、そのエラーは立て直したとみなす。
  * 同じ道具や同じ入力での打ち直しは、求めない。別の道具で進むことも多く、入力の近さは、記録から確かには決められないため。
+ * そのため、直らないまま、関係のない道具が成功したエラーも、立て直したとみなす。この見落としは、受け入れる(`docs/ui/detail.md` の「作業ログのタブ」)。
  * - 並べて呼んだ道具の成功は、数えない。エラーを見る前の呼び出しで、エラーの後に進んだ証拠にならない
  * - 別のサブエージェントの成功は、数えない。同じエージェントか、主のエージェントの成功だけを数える
  * - 答えを出す道具の成功は、ほかの道具のエラーの立て直しに数えない。立て直せなくても、答えは出すため
