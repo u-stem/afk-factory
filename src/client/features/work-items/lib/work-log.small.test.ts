@@ -213,7 +213,13 @@ describe("previewLine", () => {
 
 describe("pendingToolIndexes", () => {
   const waiting = tool(null);
-  const done = tool({ head: "ok", tail: null, error: false, nonText: false });
+  const done = tool({
+    head: "ok",
+    tail: null,
+    error: false,
+    recovered: false,
+    nonText: false,
+  });
 
   test("marks a call without a result while the run is running", () => {
     expect([...pendingToolIndexes([LAUNCH, done, waiting], true)]).toEqual([2]);
@@ -258,8 +264,9 @@ function result(
   tail: string | null = null,
   error = false,
   nonText = false,
+  recovered = false,
 ) {
-  return { head, tail, error, nonText };
+  return { head, tail, error, recovered, nonText };
 }
 
 describe("toolResultView", () => {
@@ -490,6 +497,15 @@ describe("sameLogEntry", () => {
     ["nonText", result("ok", null, false, true)],
   ])("is false when the %s of the result differs", (_field, other) => {
     expect(sameLogEntry(tool(result("ok")), tool(other))).toBe(false);
+  });
+
+  test("is true when only the recovery from the error differs, because no row shows it", () => {
+    expect(
+      sameLogEntry(
+        tool(result("no", null, true)),
+        tool(result("no", null, true, false, true)),
+      ),
+    ).toBe(true);
   });
 
   test("is false when a result went away", () => {
@@ -813,6 +829,7 @@ describe("launchLabelOf", () => {
 
 describe("sectionMarksOf", () => {
   const failedTool = tool(result("x", null, true), "2:0");
+  const recoveredTool = tool(result("x", null, true, false, true), "2:5");
   const okTool = tool(result("x"), "3:0");
 
   function marks(
@@ -839,8 +856,20 @@ describe("sectionMarksOf", () => {
     ]);
   });
 
-  test("marks a section that holds a failed tool call, without a count", () => {
+  test("marks a section that holds tool calls it did not recover from, without a count", () => {
     expect(marks([failedTool, failedTool, okTool])).toEqual(["has_error"]);
+  });
+
+  test("does not mark a section whose only failed tool calls were recovered from", () => {
+    expect(marks([recoveredTool, okTool, endEntry("4:0", true)])).toEqual([]);
+  });
+
+  test("marks a section that recovered from one failed tool call but not from another", () => {
+    expect(marks([recoveredTool, okTool, failedTool])).toEqual(["has_error"]);
+  });
+
+  test("marks a section whose launch stopped without an end after a failed tool call", () => {
+    expect(marks([failedTool], false, true)).toEqual(["has_error"]);
   });
 
   test("does not mark a section that ended well", () => {
@@ -859,8 +888,14 @@ describe("sectionMarksOf", () => {
     expect(marks([okTool], false, true)).toEqual([]);
   });
 
-  test("marks a running section that also holds a failed tool call with both", () => {
-    expect(marks([failedTool], true, true)).toEqual(["running", "has_error"]);
+  test("marks a running section that holds a failed tool call as running alone, because it may still recover", () => {
+    expect(marks([failedTool], true, true)).toEqual(["running"]);
+  });
+
+  test("marks the failed tool call once the running launch has ended", () => {
+    expect(marks([failedTool, endEntry("4:0", true)], true, true)).toEqual([
+      "has_error",
+    ]);
   });
 
   test("marks a section whose launch has failed model calls with the same mark", () => {

@@ -18,7 +18,7 @@ function toolUse(
     id: options.id ?? "toolu_1",
     name,
     input,
-    nested: options.nested ?? false,
+    parentId: options.nested === true ? "toolu_0" : null,
   };
 }
 

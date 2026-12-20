@@ -61,7 +61,7 @@ function ran(command: string, error?: boolean): readonly WorkLogLine[] {
       id,
       name: "Bash",
       input: { command },
-      nested: false,
+      parentId: null,
     },
     ...(error === undefined
       ? []

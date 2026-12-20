@@ -250,7 +250,7 @@ describe("parseWorkLogLine", () => {
           id: "t1",
           name: "Bash",
           input: { c: 1 },
-          nested: false,
+          parentId: null,
         },
       ]);
     });
@@ -263,6 +263,16 @@ describe("parseWorkLogLine", () => {
           }),
         ),
       ).toMatchObject([{ nested: true }]);
+    });
+
+    test("gives a tool use of a sub-agent the call that started it", () => {
+      expect(
+        parse(
+          assistant([{ type: "tool_use", id: "t1", name: "Bash", input: {} }], {
+            parent_tool_use_id: "toolu_1",
+          }),
+        ),
+      ).toMatchObject([{ parentId: "toolu_1" }]);
     });
 
     test.each<[string, unknown]>([

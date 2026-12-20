@@ -1,3 +1,4 @@
+import { STRUCTURED_OUTPUT_TOOL } from "@/server/domain/agent-tools";
 import { isRunPhase, type RunPhase } from "@/server/domain/run";
 import {
   stripInvisibleCharacters,
@@ -86,7 +87,8 @@ export type WorkLogLine =
       readonly id: string;
       readonly name: string;
       readonly input: unknown;
-      readonly nested: boolean;
+      /** この呼び出しをしたサブエージェントを起こした、道具の呼び出しの ID。主のエージェントの呼び出しなら null。 */
+      readonly parentId: string | null;
     }
   | {
       readonly kind: "tool_result";
@@ -109,11 +111,13 @@ export type WorkLogLine =
  * `tail` が null でなければ、長い結果の真ん中を省いている。`head` が先頭で、`tail` が末尾である。
  * `nonText` は、文でない項目(画像など)を省いたか。
  * 省いたことを示す文は、信頼しない文に混ぜないため、ここには書かず、画面が区切りの外に書く。
+ * `recovered` は、エラーの結果の後に、エージェントが立て直して先へ進んだか。エラーでない結果では false。決まりは `markRecovered` にある。
  */
 type WorkLogToolResult = {
   readonly head: string;
   readonly tail: string | null;
   readonly error: boolean;
+  readonly recovered: boolean;
   readonly nonText: boolean;
 };
 
@@ -182,12 +186,28 @@ type ToolEntry = Extract<WorkLogEntry, { kind: "tool" }>;
 type PendingLaunch = { -readonly [Key in keyof LaunchEntry]: LaunchEntry[Key] };
 // 結果が届いたときに、同じ項目へ書き込むための、書ける形。
 type PendingTool = { -readonly [Key in keyof ToolEntry]: ToolEntry[Key] };
+// 結果を待つ呼び出し。`order` は、呼び出しの素材の位置。
+type WaitingCall = {
+  readonly entry: PendingTool;
+  readonly order: number;
+  readonly parentId: string | null;
+  readonly submits: boolean;
+};
+// まだ立て直していないエラー。`order` は、エラーの結果の素材の位置。
+type OpenFailure = {
+  readonly entry: PendingTool;
+  readonly result: WorkLogToolResult;
+  readonly order: number;
+  readonly parentId: string | null;
+  readonly submits: boolean;
+};
 
 /**
  * 作業ログの素材を、画面に見せる件の並びにする。
  *
  * 道具の呼び出し(`tool_use`)は、同じ起動の中で、その ID を指す結果(`tool_result`)と結ぶ。
  * 結果がまだない呼び出しは、結果を null にする。呼び出しのない結果は捨てる。
+ * エラーの結果には、同じ起動の中で、後から立て直したかを持たせる(`markRecovered`)。
  * 文は、見えない文字を除き、長いものは決まった長さに切る。切ったことは、件のフラグで知らせる。
  * 空の文(`text`、`thinking`)は捨てる。
  * 起動は、ファクトリーが書いた起動の印(`marked`)か、印のない `system/init` から始まる。印の直後の `system/init` は、別の起動にしない。
@@ -202,10 +222,12 @@ export function buildWorkLog(
 ): readonly WorkLogEntry[] {
   const entries: WorkLogEntry[] = [];
   // 結果を待つ呼び出し。起動が変わると、待っていた呼び出しは、結果を持たないまま終わる。
-  let waiting = new Map<string, PendingTool>();
+  let waiting = new Map<string, WaitingCall>();
+  // 同じ起動の中の、まだ立て直していないエラー。
+  let failures: readonly OpenFailure[] = [];
   // 直前の行が、ファクトリーが書いた起動の印なら、その件。印の直後の `system/init` は、同じ起動の始まりなので、別の起動にしない。版だけをその件へ足す。
   let afterMarker: PendingLaunch | null = null;
-  for (const line of lines) {
+  for (const [order, line] of lines.entries()) {
     const marker = afterMarker;
     afterMarker = null;
     switch (line.kind) {
@@ -215,6 +237,7 @@ export function buildWorkLog(
           break;
         }
         waiting = new Map();
+        failures = [];
         const entry: PendingLaunch = {
           kind: "launch",
           id: line.entryId,
@@ -257,20 +280,35 @@ export function buildWorkLog(
           input: input.text,
           inputCut: input.truncated,
           result: null,
-          nested: line.nested,
+          nested: line.parentId !== null,
         };
         entries.push(entry);
-        waiting.set(line.id, entry);
+        waiting.set(line.id, {
+          entry,
+          order,
+          parentId: line.parentId,
+          submits: line.name === STRUCTURED_OUTPUT_TOOL,
+        });
         break;
       }
       case "tool_result": {
-        const entry = waiting.get(line.id);
-        if (entry === undefined) break;
-        entry.result = shapeResult(line.content, line.error);
+        const call = waiting.get(line.id);
+        if (call === undefined) break;
         waiting.delete(line.id);
+        const result = shapeResult(line.content, line.error);
+        call.entry.result = result;
+        failures = line.error
+          ? [...failures, { ...call, result, order }]
+          : markRecovered(failures, call);
         break;
       }
       case "end":
+        // 答えを出す道具の最後の呼び出しには、結果が続かないことがある(`read-audit.ts` の `NO_RESULT_TOOLS`)。正常に終わったら、成功とみなす。
+        if (line.ok) {
+          for (const call of waiting.values()) {
+            if (call.submits) failures = markRecovered(failures, call);
+          }
+        }
         entries.push({
           kind: "end",
           id: line.entryId,
@@ -281,6 +319,34 @@ export function buildWorkLog(
     }
   }
   return entries;
+}
+
+/**
+ * 成功した呼び出しで立て直したエラーに、印を付ける。
+ *
+ * エラーの結果を受け取った後に呼んだ道具が成功したら、そのエラーは立て直したとみなす。
+ * 同じ道具や同じ入力での打ち直しは、求めない。別の道具で進むことも多く、入力の近さは、記録から確かには決められないため。
+ * そのため、直らないまま、関係のない道具が成功したエラーも、立て直したとみなす。この見落としは、受け入れる(`docs/ui/detail.md` の「作業ログのタブ」)。
+ * - 並べて呼んだ道具の成功は、数えない。エラーを見る前の呼び出しで、エラーの後に進んだ証拠にならない
+ * - 別のサブエージェントの成功は、数えない。同じエージェントか、主のエージェントの成功だけを数える
+ * - 答えを出す道具の成功は、ほかの道具のエラーの立て直しに数えない。立て直せなくても、答えは出すため
+ *
+ * @param failures まだ立て直していないエラー。
+ * @param call 成功した呼び出し。
+ * @returns 立て直していないまま残るエラー。
+ */
+function markRecovered(
+  failures: readonly OpenFailure[],
+  call: WaitingCall,
+): readonly OpenFailure[] {
+  return failures.filter((failure) => {
+    const recovered =
+      call.order > failure.order &&
+      (call.parentId === null || call.parentId === failure.parentId) &&
+      (!call.submits || failure.submits);
+    if (recovered) failure.entry.result = { ...failure.result, recovered };
+    return !recovered;
+  });
 }
 
 // 入力が JSON の物なら、キーごとに `key: value` の行にする。値は、文字列ならそのまま、ほかは1行の JSON にする。
@@ -320,12 +386,13 @@ function shapeResult(
   const text = stripInvisibleCharacters(joined.text);
   const { nonText } = joined;
   if (!truncateText(text, RESULT_MAX, "start").truncated) {
-    return { head: text, tail: null, error, nonText };
+    return { head: text, tail: null, error, recovered: false, nonText };
   }
   return {
     head: truncateText(text, RESULT_HEAD, "start").text,
     tail: truncateText(text, RESULT_TAIL, "end").text,
     error,
+    recovered: false,
     nonText,
   };
 }

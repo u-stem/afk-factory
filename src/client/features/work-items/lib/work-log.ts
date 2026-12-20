@@ -191,7 +191,8 @@ export type SectionMark = "running" | "ended_error" | "has_error";
  * 閉じた区切りの見出しに添える印を決める。閉じていても、失敗と進行中を見落とさないため。
  *
  * - `ended_error`: エラーで終わった起動(終了の件が、失敗)。ほかの印は、重ねない
- * - `has_error`: エラーになった道具の呼び出しがあるか、起動のモデルの呼び出しが失敗している。数は添えない。2つが重なっても、印は1つ
+ * - `has_error`: 立て直せずに終わった道具のエラー(`recovered` が偽)があるか、起動のモデルの呼び出しが失敗している。数は添えない。2つが重なっても、印は1つ
+ *   - 動いている起動では、道具のエラーを数えない。後の呼び出しで立て直すと印が消え、ちらつくため
  * - `running`: 進行中の実行の、最後の起動で、終了の件がまだない
  *
  * @param input `members` は区切りの件。`running` は見せている実行が進行中か。`last` は、いちばん後ろの区切りか。`failedCalls` は、この起動のモデルの呼び出しに、失敗があるか。
@@ -208,13 +209,17 @@ export function sectionMarksOf(input: {
     return ["ended_error"];
   }
   const marks: SectionMark[] = [];
-  if (isRunningSection(input)) marks.push("running");
+  const live = isRunningSection(input);
+  if (live) marks.push("running");
   if (
     input.failedCalls ||
-    input.members.some(
-      (member) =>
-        member.entry.kind === "tool" && member.entry.result?.error === true,
-    )
+    (!live &&
+      input.members.some(
+        ({ entry }) =>
+          entry.kind === "tool" &&
+          entry.result?.error === true &&
+          !entry.result.recovered,
+      ))
   ) {
     marks.push("has_error");
   }
@@ -741,7 +746,8 @@ export function withRecordedStates(
 /**
  * 同じ鍵の2つの件が、描き直さなくてよいほど同じかを決める。
  *
- * 件の中身は、足された後に変わらない。変わりうるのは、道具の結果が届くことだけなので、道具の結果だけを比べる。
+ * 件の行に見せる中身は、足された後に変わらない。変わりうるのは、道具の結果が届くことだけなので、道具の結果だけを比べる。
+ * エラーを立て直したか(`recovered`)は、後から変わるが、行には見せず、区切りの見出しの印だけが使うので、比べない。
  *
  * @param before 前に読んだ件。
  * @param after 読み直した件。

@@ -2157,7 +2157,7 @@ describe("the claims of the body, in the record of a new pull request", () => {
           id: "toolu_1",
           name: "Bash",
           input: { command },
-          nested: false,
+          parentId: null,
         },
       ],
       headCut: false,

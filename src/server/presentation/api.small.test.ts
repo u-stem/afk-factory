@@ -153,7 +153,13 @@ const WORK_LOG_TOOL: WorkLogEntry = {
   summary: { text: "ls", mono: true },
   input: "command: ls",
   inputCut: false,
-  result: { head: "a.ts", tail: null, error: false, nonText: false },
+  result: {
+    head: "a.ts",
+    tail: null,
+    error: false,
+    recovered: false,
+    nonText: false,
+  },
   nested: false,
 };
 
