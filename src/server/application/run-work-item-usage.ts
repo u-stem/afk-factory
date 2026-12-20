@@ -194,6 +194,74 @@ export function createRunUsage(
         },
       };
     },
+    capMain(cap) {
+      for (const [name, value] of [
+        ["budgetUsd", cap.budgetUsd],
+        ["timeMs", cap.timeMs],
+      ] as const) {
+        if (!Number.isFinite(value)) {
+          throw new Error(
+            `the ${name} of a stage cap must be a finite number: ${value}`,
+          );
+        }
+      }
+      // 上限は、開いた時点からの、実行の合計の増え分に掛ける。主のセッションの起動も、検証のコマンドも含む。
+      const startCostUsd = mainCostUsd + othersCost();
+      const startMs = activeMs;
+      const bound = { budget: false, time: false };
+      return {
+        budgetLeft() {
+          const left = budgetLeft();
+          const capLeft =
+            cap.budgetUsd - (mainCostUsd + othersCost() - startCostUsd);
+          if (capLeft <= 0) {
+            throw new SessionCapReached(
+              "fix_findings",
+              "budget",
+              `${BUDGET_USED_UP_DETAIL_PREFIX}${cap.budgetUsd} for the stage`,
+            );
+          }
+          bound.budget = capLeft <= left;
+          return Math.min(left, capLeft);
+        },
+        timeLeft() {
+          const left = timeLeft();
+          const capLeft = cap.timeMs - (activeMs - startMs);
+          if (capLeft <= 0) {
+            throw new SessionCapReached(
+              "fix_findings",
+              "time",
+              `used up the time limit of ${cap.timeMs} ms for the stage`,
+            );
+          }
+          bound.time = capLeft <= left;
+          return Math.min(left, capLeft);
+        },
+        sessionId: () => sessionId,
+        recordSession(id) {
+          sessionId = id;
+          deps.runs.update(run.id, { sessionId });
+        },
+        capReached(limit) {
+          if (!bound[limit]) return undefined;
+          return new SessionCapReached(
+            "fix_findings",
+            limit,
+            limit === "budget"
+              ? `the stage stopped at the budget of $${cap.budgetUsd} it was given`
+              : `the stage stopped at the time limit of ${cap.timeMs} ms it was given`,
+          );
+        },
+        addAgent(outcome) {
+          activeMs += outcome.durationMs;
+          mainCostUsd = outcome.totalCostUsd ?? mainCostUsd;
+          deps.runs.update(run.id, {
+            costUsd: mainCostUsd + othersCost(),
+            activeMs,
+          });
+        },
+      };
+    },
     async runCommand(command) {
       input.stop.check();
       const timeoutMs = timeLeft();

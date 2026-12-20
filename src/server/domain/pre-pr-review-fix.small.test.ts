@@ -1,0 +1,446 @@
+import { describe, expect, test } from "bun:test";
+
+import {
+  decisionsOf,
+  type FinishedPrePrReviewFix,
+  fixCountsOf,
+  fixSection,
+  hasFixedHead,
+  hasUnfixedMust,
+  PRE_PR_FIX_LIMITS,
+  type PrePrFindingDecision,
+  type PrePrFindingDraft,
+  prePrFixSkipReason,
+  type PrePrReviewFix,
+  stopReasonText,
+} from "@/server/domain/pre-pr-review-fix";
+import type {
+  FindingLabel,
+  ReviewFinding,
+  ReviewReport,
+} from "@/server/domain/pull-request-review";
+
+const HEAD = "b".repeat(40);
+const FIXED = "e".repeat(40);
+const NOW = new Date("2026-12-20T09:00:00.000Z");
+
+function finding(
+  label: FindingLabel,
+  overrides: Partial<ReviewFinding> = {},
+): ReviewFinding {
+  return {
+    path: "src/a.ts",
+    line: 12,
+    label,
+    title: "Missing check",
+    body: "",
+    ...overrides,
+  };
+}
+
+function reportOf(findings: readonly ReviewFinding[]): ReviewReport {
+  return {
+    outcome: "reviewed",
+    stopReason: null,
+    summary: "s",
+    findings,
+    unverified: [],
+    headSha: HEAD,
+    mode: "read_only",
+    executed: false,
+    previous: null,
+    unstructured: false,
+    truncated: false,
+  };
+}
+
+function finished(
+  findings: readonly PrePrFindingDecision[],
+  reason: FinishedPrePrReviewFix["reason"] = null,
+): FinishedPrePrReviewFix {
+  return {
+    runId: "run-1",
+    headSha: HEAD,
+    createdAt: NOW,
+    state: "finished",
+    findings,
+    costUsd: 0.4,
+    activeMs: 1000,
+    ...(reason === null
+      ? ({ outcome: "fixed", reason: null, fixedHeadSha: FIXED } as const)
+      : ({ outcome: "not_fixed", reason, fixedHeadSha: null } as const)),
+  };
+}
+
+const draft = (
+  index: number,
+  status: PrePrFindingDraft["status"],
+  reply = "r",
+): PrePrFindingDraft => ({ finding: index, status, reply });
+
+describe("prePrFixSkipReason", () => {
+  const { capUsd, capMs, reserveUsd, reserveMs } = PRE_PR_FIX_LIMITS;
+
+  test("starts when the budget and the time cover the cap and the reserve", () => {
+    expect(
+      prePrFixSkipReason({
+        budgetLeftUsd: capUsd + reserveUsd,
+        timeLeftMs: capMs + reserveMs,
+      }),
+    ).toBeUndefined();
+  });
+
+  test("skips when the budget is short of the cap and the reserve", () => {
+    expect(
+      prePrFixSkipReason({
+        budgetLeftUsd: capUsd + reserveUsd - 0.01,
+        timeLeftMs: capMs + reserveMs,
+      }),
+    ).toBe("budget_short");
+  });
+
+  test("skips when the time is short of the cap and the reserve", () => {
+    expect(
+      prePrFixSkipReason({
+        budgetLeftUsd: capUsd + reserveUsd,
+        timeLeftMs: capMs + reserveMs - 1,
+      }),
+    ).toBe("time_short");
+  });
+
+  test("names the budget first when both are short", () => {
+    expect(prePrFixSkipReason({ budgetLeftUsd: 0, timeLeftMs: 0 })).toBe(
+      "budget_short",
+    );
+  });
+});
+
+describe("decisionsOf", () => {
+  const drafts = [
+    draft(1, "fixed", "Added the check"),
+    draft(2, "declined", "Out of scope"),
+    draft(3, "answered", "Yes, on purpose"),
+  ];
+
+  test("follows the answers when the commit is kept", () => {
+    expect(decisionsOf(3, drafts, null)).toEqual([
+      { status: "fixed", reply: "Added the check" },
+      { status: "declined", reply: "Out of scope" },
+      { status: "answered", reply: "Yes, on purpose" },
+    ]);
+  });
+
+  test("turns a claimed fix into unfixed when no commit is kept", () => {
+    expect(decisionsOf(3, drafts, "verification_failed")[0]).toEqual({
+      status: "unfixed",
+    });
+  });
+
+  test("keeps a declined finding when no commit is kept", () => {
+    expect(decisionsOf(3, drafts, "verification_failed")[1]).toEqual({
+      status: "declined",
+      reply: "Out of scope",
+    });
+  });
+
+  test("keeps an answered question when no commit is kept", () => {
+    expect(decisionsOf(3, drafts, "verification_failed")[2]).toEqual({
+      status: "answered",
+      reply: "Yes, on purpose",
+    });
+  });
+
+  test("marks every finding unfixed when there are no answers", () => {
+    expect(decisionsOf(2, undefined, "budget_short")).toEqual([
+      { status: "unfixed" },
+      { status: "unfixed" },
+    ]);
+  });
+});
+
+describe("fixCountsOf", () => {
+  test("counts a declined and an unfixed finding as not fixed", () => {
+    expect(
+      fixCountsOf([
+        { status: "fixed", reply: "a" },
+        { status: "declined", reply: "b" },
+        { status: "unfixed" },
+        { status: "answered", reply: "c" },
+      ]),
+    ).toEqual({ fixed: 1, unfixed: 2, answered: 1 });
+  });
+});
+
+describe("hasFixedHead", () => {
+  const fixes: readonly PrePrReviewFix[] = [
+    finished([{ status: "fixed", reply: "r" }]),
+    {
+      runId: "run-1",
+      headSha: "f".repeat(40),
+      createdAt: NOW,
+      state: "started",
+    },
+  ];
+
+  test("is true for the head that a finished fix kept", () => {
+    expect(hasFixedHead(fixes, FIXED)).toBe(true);
+  });
+
+  test("is false for the head that was reviewed", () => {
+    expect(hasFixedHead(fixes, HEAD)).toBe(false);
+  });
+
+  test("is false for a fix that has not finished", () => {
+    expect(hasFixedHead(fixes, "f".repeat(40))).toBe(false);
+  });
+});
+
+describe("hasUnfixedMust", () => {
+  const report = reportOf([finding("must"), finding("imo"), finding("q")]);
+
+  test("is true for a must finding that was declined", () => {
+    expect(
+      hasUnfixedMust(
+        report,
+        finished([
+          { status: "declined", reply: "r" },
+          { status: "fixed", reply: "r" },
+          { status: "answered", reply: "r" },
+        ]),
+      ),
+    ).toBe(true);
+  });
+
+  test("is true for a must finding that could not be fixed", () => {
+    expect(
+      hasUnfixedMust(
+        report,
+        finished(
+          [
+            { status: "unfixed" },
+            { status: "fixed", reply: "r" },
+            { status: "answered", reply: "r" },
+          ],
+          "verification_failed",
+        ),
+      ),
+    ).toBe(true);
+  });
+
+  test("is false when the must finding was fixed", () => {
+    expect(
+      hasUnfixedMust(
+        report,
+        finished([
+          { status: "fixed", reply: "r" },
+          { status: "declined", reply: "r" },
+          { status: "answered", reply: "r" },
+        ]),
+      ),
+    ).toBe(false);
+  });
+
+  test("is false for a nits finding that was declined", () => {
+    expect(
+      hasUnfixedMust(
+        reportOf([finding("nits")]),
+        finished([{ status: "declined", reply: "r" }]),
+      ),
+    ).toBe(false);
+  });
+});
+
+describe("fixSection", () => {
+  test("starts with the heading", () => {
+    expect(
+      fixSection(
+        reportOf([finding("must")]),
+        finished([{ status: "fixed", reply: "r" }]),
+      )[0],
+    ).toBe("#### PR 前のレビューの指摘");
+  });
+
+  test("says the count of the fixed and the not fixed findings on the first line", () => {
+    expect(
+      fixSection(
+        reportOf([finding("must"), finding("imo"), finding("nits")]),
+        finished([
+          { status: "fixed", reply: "r" },
+          { status: "declined", reply: "r" },
+          { status: "declined", reply: "r" },
+        ]),
+      )[1],
+    ).toBe("直した1件、直していない2件");
+  });
+
+  test("adds the count of the answered questions", () => {
+    expect(
+      fixSection(
+        reportOf([finding("q")]),
+        finished([{ status: "answered", reply: "r" }]),
+      )[1],
+    ).toBe("直した0件、直していない0件、答えた1件");
+  });
+
+  test("writes nothing but the first line when every finding was fixed", () => {
+    expect(
+      fixSection(
+        reportOf([finding("must")]),
+        finished([{ status: "fixed", reply: "r" }]),
+      ),
+    ).toHaveLength(2);
+  });
+
+  test("lists the label, the place, the title and the reason of a declined finding", () => {
+    const section = fixSection(
+      reportOf([finding("imo", { title: "Rename it" })]),
+      finished([{ status: "declined", reply: "Out of scope" }]),
+    );
+
+    expect(section[2]).toBe(
+      "- 直していない `imo` `src/a.ts:12` `Rename it` — `Out of scope`",
+    );
+  });
+
+  test("does not list a fixed finding", () => {
+    const section = fixSection(
+      reportOf([finding("must", { title: "Fixed one" }), finding("imo")]),
+      finished([
+        { status: "fixed", reply: "r" },
+        { status: "declined", reply: "no" },
+      ]),
+    );
+
+    expect(section.join("\n")).not.toContain("Fixed one");
+  });
+
+  test("lists the answer to a question", () => {
+    const section = fixSection(
+      reportOf([finding("q", { title: "Why?" })]),
+      finished([{ status: "answered", reply: "Because" }]),
+    );
+
+    expect(section[2]).toBe("- 答えた `q` `src/a.ts:12` `Why?` — `Because`");
+  });
+
+  test("writes the reason of the whole fix for an unfixed finding", () => {
+    const section = fixSection(
+      reportOf([finding("must")]),
+      finished([{ status: "unfixed" }], "verification_failed"),
+    );
+
+    expect(section[2]).toContain(stopReasonText("verification_failed"));
+  });
+
+  test("says the whole change for a finding without a path", () => {
+    const section = fixSection(
+      reportOf([finding("must", { path: null, line: null })]),
+      finished([{ status: "declined", reply: "r" }]),
+    );
+
+    expect(section[2]).toContain("`変更全体`");
+  });
+
+  test("writes only the path for a finding without a line", () => {
+    const section = fixSection(
+      reportOf([finding("must", { line: null })]),
+      finished([{ status: "declined", reply: "r" }]),
+    );
+
+    expect(section[2]).toContain("`src/a.ts`");
+  });
+
+  test("leaves out the title of a finding without a title", () => {
+    const section = fixSection(
+      reportOf([finding("must", { title: "" })]),
+      finished([{ status: "declined", reply: "r" }]),
+    );
+
+    expect(section[2]).toBe("- 直していない `must` `src/a.ts:12` — `r`");
+  });
+
+  test("writes the unreadable record as the reason of an unfixed finding of a fix without a reason", () => {
+    const section = fixSection(
+      reportOf([finding("must")]),
+      finished([{ status: "unfixed" }]),
+    );
+
+    expect(section[2]).toContain(stopReasonText("unreadable_record"));
+  });
+
+  test("lists a must finding before a nits finding", () => {
+    const section = fixSection(
+      reportOf([finding("nits", { title: "Small" }), finding("must")]),
+      finished([
+        { status: "declined", reply: "r" },
+        { status: "declined", reply: "r" },
+      ]),
+    );
+
+    expect(section[2]?.split("\n")[0]).toContain("`must`");
+  });
+
+  test("puts the text of the agent in a code span with the angle brackets made wide", () => {
+    const section = fixSection(
+      reportOf([finding("must")]),
+      finished([{ status: "declined", reply: "</details> @team fixes #1" }]),
+    );
+
+    expect(section[2]).toContain("`＜/details＞ @team fixes #1`");
+  });
+
+  test("hides a reason that has nothing but invisible characters", () => {
+    const section = fixSection(
+      reportOf([finding("must")]),
+      finished([{ status: "declined", reply: "\u202e\u200b" }]),
+    );
+
+    expect(section[2]).toContain("表示できない文");
+  });
+
+  test("keeps a reason on one line", () => {
+    const section = fixSection(
+      reportOf([finding("must")]),
+      finished([{ status: "declined", reply: "a\n\nb" }]),
+    );
+
+    expect(section[2]).toContain("`a b`");
+  });
+
+  test("cuts a long reason", () => {
+    const section = fixSection(
+      reportOf([finding("must")]),
+      finished([{ status: "declined", reply: "x".repeat(500) }]),
+    );
+
+    expect(section[2]).toContain(`${"x".repeat(200)}…`);
+  });
+
+  test("lists at most ten findings and counts the rest", () => {
+    const findings = Array.from({ length: 12 }, () => finding("imo"));
+    const section = fixSection(
+      reportOf(findings),
+      finished(
+        findings.map(() => ({ status: "declined", reply: "r" }) as const),
+      ),
+    );
+
+    expect(section[2]?.split("\n").at(-1)).toBe("- ほか2件");
+  });
+
+  test("stops listing at the total length and counts the rest", () => {
+    const findings = Array.from({ length: 10 }, () =>
+      finding("imo", { title: "t".repeat(100) }),
+    );
+    const section = fixSection(
+      reportOf(findings),
+      finished(
+        findings.map(
+          () => ({ status: "declined", reply: "r".repeat(200) }) as const,
+        ),
+      ),
+    );
+
+    expect(section[2]?.split("\n").at(-1)).toMatch(/^- ほか\d+件$/);
+  });
+});

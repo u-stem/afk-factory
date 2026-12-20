@@ -19,6 +19,7 @@ import type { EntryRepliesFormat } from "@/server/application/ports/entry-replie
 import type { ExtensionStore } from "@/server/application/ports/extension-store";
 import type { FactorySettingsRepository } from "@/server/application/ports/factory-settings-repository";
 import type { FactoryStatus } from "@/server/application/ports/factory-status";
+import type { FindingAnswersFormat } from "@/server/application/ports/finding-answers";
 import type { GateRedoRepository } from "@/server/application/ports/gate-redo-repository";
 import type { GitWorkspace } from "@/server/application/ports/git-workspace";
 import type { GithubReviewPullRequests } from "@/server/application/ports/github-review-pull-requests";
@@ -101,8 +102,19 @@ export type RunWorkItemDeps = {
   >;
   /** エージェントを起動して `system/init` を受けるたびに、起動の記録(claude の版を含む)を足す。 */
   readonly runLaunches: Pick<RunLaunchRepository, "add" | "recordUsedModels">;
-  /** PR 前のレビューの記録を、実行の先頭のコミットごとに、1回だけ頼むために読み、書く。 */
-  readonly prePrReviews: Pick<PrePrReviewRepository, "listByRun" | "record">;
+  /**
+   * PR 前のレビューの記録を、実行の先頭のコミットごとに、1回だけ頼むために読み、書く。
+   * 指摘を直した記録も、同じコミットごとに、1回だけ直すために読み、書く。
+   */
+  readonly prePrReviews: Pick<
+    PrePrReviewRepository,
+    | "listByRun"
+    | "record"
+    | "startFix"
+    | "finishFix"
+    | "dropStartedFix"
+    | "listFixesByRun"
+  >;
   /** PR の本文に書いたコマンドを、記録と照らした結果を、実行ごとに書き、再開した実行と修正の実行が読む。 */
   readonly claimChecks: Pick<
     PrClaimCheckRepository,
@@ -246,6 +258,8 @@ export type RunWorkItemDeps = {
   readonly claimJudge: ClaimJudgeFormat;
   /** 修正の実行が、依頼の中身ごとの答えを、エージェントに書かせる形。 */
   readonly entryReplies: EntryRepliesFormat;
+  /** PR 前のレビューの指摘ごとの答えを、エージェントに書かせる形。 */
+  readonly findingAnswers: FindingAnswersFormat;
   /** 初期設定の項目の PR の文を、エージェントに書かせる形。 */
   readonly setupPrText: SetupPrTextFormat;
   /** 要件の段階の要件を、エージェントに書かせる形。 */
@@ -292,6 +306,11 @@ export class RunFailure extends Error {
 }
 
 /**
+ * 上限を掛けたセッションの名前。主のセッションのほかに持つセッションの役割と、主のセッションに掛けた、PR 前のレビューの指摘を直す段だけの上限(`fix_findings`)である。
+ */
+export type CappedSession = SecondarySessionRole | "fix_findings";
+
+/**
  * 主のセッションのほかに持つセッションが、そのセッションだけの上限(`SessionCap`)を使い切ったことを知らせる例外。
  *
  * 実行の上限を使い切ったときの `RunFailure` とは、別の例外である。呼ぶ側が、この例外だけを受けて、実行を進められるようにするため。
@@ -299,16 +318,12 @@ export class RunFailure extends Error {
  * 受けなければ、`settle` が、同じ種類の上限の失敗(`budget_exceeded`、`time_exceeded`)にする。
  */
 export class SessionCapReached extends Error {
-  /** 上限を使い切ったセッションの役割。 */
-  readonly role: SecondarySessionRole;
+  /** 上限を使い切ったセッションの役割。主のセッションに掛けた、直す段だけの上限は、`fix_findings` である。 */
+  readonly role: CappedSession;
   /** 使い切った上限。金額(`budget`)か、時間(`time`)か。 */
   readonly limit: "budget" | "time";
 
-  constructor(
-    role: SecondarySessionRole,
-    limit: "budget" | "time",
-    detail: string,
-  ) {
+  constructor(role: CappedSession, limit: "budget" | "time", detail: string) {
     super(detail);
     this.name = "SessionCapReached";
     this.role = role;
@@ -392,8 +407,15 @@ export type AgentSession = {
    * 許した道具で作業させる。2回目からは、前のセッションを続ける。
    *
    * 完了しなければ、その種類の `RunFailure` を投げる。
+   *
+   * `label` は、この起動の名前で、作業ログの区切りの見出しになる。
+   * 省くと、起動する時点の実行の段階が名前になる。段階の名前では、何のための起動かが伝わらないときだけ渡す。
    */
-  work(prompt: string, purpose: RunLaunchPurpose): Promise<CompletedOutcome>;
+  work(
+    prompt: string,
+    purpose: RunLaunchPurpose,
+    label?: LaunchLabel,
+  ): Promise<CompletedOutcome>;
   /**
    * 読む道具だけで作業させる。前のセッションを続ける。
    *
@@ -559,11 +581,31 @@ export type RunUsage = SessionUsage & {
     options?: SecondarySessionOptions,
   ): SessionUsage;
   /**
+   * 主のセッションに、直す段だけの上限(`StageCap`)を重ねた、数えるものを返す。
+   *
+   * 上限は、開いた時点からの、実行の合計(金額と時間)の増え分に掛ける。主のセッションの起動も、検証のコマンドも含む。
+   * セッションの ID と、費用の置き換えは、主のセッションと同じに扱う。
+   * 実行の上限を先に確かめる(実行の上限の `RunFailure` は、そのまま投げる)。段の上限を使い切ると、`SessionCapReached`(役割は `fix_findings`)を投げる。
+   *
+   * @param cap 上限。値は有限の数であること。
+   * @returns 上限を重ねた、主のセッションの数えるもの。
+   * @throws 上限の値が有限の数でないとき。
+   */
+  capMain(cap: StageCap): SessionUsage;
+  /**
    * worktree の中でコマンドを1つ流し、かかった時間を数える。
    *
    * コマンドには、時間の上限の残りだけを渡す。流した後に残りがなければ、`time_exceeded` の `RunFailure` を投げる。
    */
   runCommand(command: string): Promise<{ ok: boolean; output: string }>;
+};
+
+/** 主のセッションの、ある段だけに掛ける、金額と時間の上限。 */
+export type StageCap = {
+  /** 段の金額の上限(米ドル)。 */
+  readonly budgetUsd: number;
+  /** 段の時間の上限(ミリ秒)。 */
+  readonly timeMs: number;
 };
 
 /** 実行が読む、プロダクトの拡張リポジトリと、準備のときに決めたコミット。 */
@@ -689,6 +731,16 @@ export type RunContext = {
     role: SecondarySessionRole,
     options?: SecondarySessionOptions,
   ): AgentSession;
+  /**
+   * 主のセッションを続けたまま、段だけの上限(`StageCap`)を掛けたセッションを返す。
+   *
+   * 呼んだ時点からの増え分に上限を掛ける(`RunUsage.capMain`)。起動の道具、拡張、セッションの ID、最後の文(`onWorkCompleted`)は、主のセッションと同じである。
+   * 実行の上限を使い切ったときは `RunFailure`、段の上限を使い切ったときは `SessionCapReached` を投げる。
+   *
+   * @param cap 段の上限。
+   * @returns 主のセッションを続けるもの。
+   */
+  cappedSession(cap: StageCap): AgentSession;
   readonly stop: RunStop;
   /**
    * 主のセッションの `work` が最後に完了したときの、エージェントの最後の文。

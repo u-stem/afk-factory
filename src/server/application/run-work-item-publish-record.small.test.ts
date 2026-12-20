@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 
 import {
+  createFakePrePrReviews,
   fakeContext,
   HEAD,
 } from "@/server/application/run-work-item-context.test-support";
@@ -13,6 +14,9 @@ import {
 } from "@/server/application/run-work-item-publish";
 import type { Verified } from "@/server/application/run-work-item-verify";
 import { NO_DEPENDENCY_CHECK } from "@/server/domain/added-dependencies";
+import type { PrePrReview } from "@/server/domain/pre-pr-review";
+import type { FinishedPrePrReviewFix } from "@/server/domain/pre-pr-review-fix";
+import type { ReviewReport } from "@/server/domain/pull-request-review";
 import type { ReviewFlag } from "@/server/domain/review-flags";
 
 const NOW = new Date("2026-12-09T09:00:00.000Z");
@@ -238,5 +242,247 @@ describe("proseBeforeRecord", () => {
     expect(
       proseBeforeRecord(`本文\r\n\r\n${RECORD.replaceAll("\n", "\r\n")}`),
     ).toBe("本文\r\n\r\n");
+  });
+});
+
+describe("factoryRecord with the fix of the review findings", () => {
+  const FIXED_HEAD = "e".repeat(40);
+
+  function reviewed(findings: ReviewReport["findings"]): PrePrReview {
+    return {
+      runId: "run-1",
+      headSha: HEAD,
+      outcome: "reviewed",
+      reason: null,
+      report: {
+        outcome: "reviewed",
+        stopReason: null,
+        summary: "s",
+        findings,
+        unverified: [],
+        headSha: HEAD,
+        mode: "read_only",
+        executed: false,
+        previous: null,
+        unstructured: false,
+        truncated: false,
+      },
+      costUsd: 1,
+      activeMs: 1000,
+      outsideReadCount: 0,
+      forcedReason: null,
+      createdAt: NOW,
+    };
+  }
+
+  function fixed(
+    decisions: FinishedPrePrReviewFix["findings"],
+    kept: boolean,
+    runId = "run-1",
+  ): FinishedPrePrReviewFix {
+    return {
+      runId,
+      headSha: HEAD,
+      createdAt: NOW,
+      state: "finished",
+      findings: decisions,
+      costUsd: 0.4,
+      activeMs: 1000,
+      ...(kept
+        ? ({
+            outcome: "fixed",
+            reason: null,
+            fixedHeadSha: FIXED_HEAD,
+          } as const)
+        : ({
+            outcome: "not_fixed",
+            reason: "verification_failed",
+            fixedHeadSha: null,
+          } as const)),
+    };
+  }
+
+  const FINDING: ReviewReport["findings"][number] = {
+    path: "src/a.ts",
+    line: 3,
+    label: "must",
+    title: "Missing check",
+    body: "",
+  };
+
+  function recordWith(input: {
+    readonly findings: ReviewReport["findings"];
+    readonly fix?: FinishedPrePrReviewFix;
+    readonly head?: string;
+    readonly revisionOf?: string;
+  }): string {
+    const base = fakeContext(NOW);
+    const context = fakeContext(NOW, {
+      ...(input.revisionOf === undefined
+        ? {}
+        : {
+            runKind: {
+              kind: "revision" as const,
+              originRunId: input.revisionOf,
+            },
+          }),
+      deps: {
+        prePrReviews: createFakePrePrReviews(
+          [reviewed(input.findings)].map((one) => ({
+            ...one,
+            runId: input.revisionOf ?? base.run.id,
+          })),
+          input.fix === undefined ? [] : [input.fix],
+        ),
+      },
+    });
+    return factoryRecord(
+      context,
+      { ...VERIFIED, head: input.head ?? FIXED_HEAD },
+      [],
+      undefined,
+      NO_DEPENDENCY_CHECK,
+    );
+  }
+
+  test("writes the section for the head that the fix kept", () => {
+    expect(
+      recordWith({
+        findings: [FINDING],
+        fix: fixed([{ status: "fixed", reply: "Added it" }], true),
+      }),
+    ).toContain("#### PR 前のレビューの指摘\n\n直した1件、直していない0件");
+  });
+
+  test("writes the section for the reviewed head when the fix kept nothing", () => {
+    expect(
+      recordWith({
+        findings: [FINDING],
+        head: HEAD,
+        fix: fixed([{ status: "unfixed" }], false),
+      }),
+    ).toContain("直した0件、直していない1件");
+  });
+
+  test("writes no section for a head that the fix does not know", () => {
+    expect(
+      recordWith({
+        findings: [FINDING],
+        head: "f".repeat(40),
+        fix: fixed([{ status: "fixed", reply: "r" }], true),
+      }),
+    ).not.toContain("PR 前のレビューの指摘");
+  });
+
+  test("writes no section when there is no record of the fix", () => {
+    expect(recordWith({ findings: [FINDING] })).not.toContain(
+      "PR 前のレビューの指摘",
+    );
+  });
+
+  test("puts the section before the checks", () => {
+    const record = recordWith({
+      findings: [FINDING],
+      fix: fixed([{ status: "fixed", reply: "r" }], true),
+    });
+
+    expect(record.indexOf("PR 前のレビューの指摘")).toBeLessThan(
+      record.indexOf("#### 検証"),
+    );
+  });
+
+  test("marks the heading for a must finding that was not fixed", () => {
+    expect(
+      recordWith({
+        findings: [FINDING],
+        head: HEAD,
+        fix: fixed([{ status: "unfixed" }], false),
+      }),
+    ).toContain(
+      "<summary>ファクトリーの記録（直していない指摘（must）あり）</summary>",
+    );
+  });
+
+  test("does not mark the heading for a must finding that was fixed", () => {
+    expect(
+      recordWith({
+        findings: [FINDING],
+        fix: fixed([{ status: "fixed", reply: "r" }], true),
+      }),
+    ).toContain("<summary>ファクトリーの記録</summary>");
+  });
+
+  test("does not mark the heading for a question that was answered", () => {
+    expect(
+      recordWith({
+        findings: [{ ...FINDING, label: "q" }],
+        fix: fixed([{ status: "answered", reply: "Because" }], true),
+      }),
+    ).toContain("<summary>ファクトリーの記録</summary>");
+  });
+
+  test("keeps one closing tag when a reason holds a closing tag", () => {
+    expect(
+      closingTags(
+        recordWith({
+          findings: [FINDING],
+          fix: fixed(
+            [{ status: "declined", reply: "</details>\n\n<details>" }],
+            true,
+          ),
+        }),
+      ),
+    ).toBe(1);
+  });
+
+  test("does not write a title that holds an opening tag as it is", () => {
+    expect(
+      recordWith({
+        findings: [{ ...FINDING, title: "<details><summary>x" }],
+        fix: fixed([{ status: "declined", reply: "r" }], true),
+      }),
+    ).not.toContain("<details><summary>x");
+  });
+
+  test("does not write a path that holds a closing tag as it is", () => {
+    expect(
+      closingTags(
+        recordWith({
+          findings: [{ ...FINDING, path: "a/</details>/b.ts" }],
+          fix: fixed([{ status: "declined", reply: "r" }], true),
+        }),
+      ),
+    ).toBe(1);
+  });
+
+  test("keeps the section when a revision run rewrites the record, from the run that created the pull request", () => {
+    expect(
+      recordWith({
+        findings: [FINDING],
+        head: "9".repeat(40),
+        revisionOf: "run-0",
+        fix: fixed([{ status: "declined", reply: "r" }], true, "run-0"),
+      }),
+    ).toContain("直した0件、直していない1件");
+  });
+
+  test("keeps the section of the whole pull request, within 3,100 characters, however many findings there are", () => {
+    const findings = Array.from({ length: 20 }, (_, index) => ({
+      ...FINDING,
+      title: `${"t".repeat(120)}${index}`,
+    }));
+    const record = recordWith({
+      findings,
+      fix: fixed(
+        findings.map(() => ({ status: "declined", reply: "r".repeat(400) })),
+        true,
+      ),
+    });
+    const section = record.slice(
+      record.indexOf("#### PR 前のレビューの指摘"),
+      record.indexOf("#### 検証"),
+    );
+
+    expect(section.length).toBeLessThan(3_300);
   });
 });

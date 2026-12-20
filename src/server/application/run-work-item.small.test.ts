@@ -88,7 +88,14 @@ import {
 } from "@/server/domain/leak-findings";
 import type { ClaimCheck } from "@/server/domain/pr-claim-check";
 import type { PrePrReview } from "@/server/domain/pre-pr-review";
-import type { ReviewReport } from "@/server/domain/pull-request-review";
+import type {
+  PrePrFindingDraft,
+  PrePrReviewFix,
+} from "@/server/domain/pre-pr-review-fix";
+import type {
+  FindingLabel,
+  ReviewReport,
+} from "@/server/domain/pull-request-review";
 import type { RunRequirements } from "@/server/domain/requirements";
 import type { FailureKind } from "@/server/domain/run";
 import type {
@@ -297,6 +304,9 @@ const RECORDED_DESIGN: RunDesign = {
 
 // エージェントが形に沿って返した、PR 前のレビューの報告。偽の読み方は、この値だけを読める。
 const REVIEW_OUTPUT = { summary: "Reviewed the change." };
+// PR 前のレビューの指摘ごとの答えの、形に沿った結果と、同じ内容の文。
+const FINDING_ANSWERS_OUTPUT = { answers: "of the findings" };
+const FINDING_ANSWERS_TEXT = `\`\`\`json\n${JSON.stringify(FINDING_ANSWERS_OUTPUT)}\n\`\`\``;
 
 const SIGNED_COMMIT = {
   sha: "b".repeat(40),
@@ -446,6 +456,14 @@ type Options = {
   parkThrows?: boolean;
   /** はじめから持つ、PR 前のレビューの記録。省くと、ない。 */
   prePrReviews?: readonly PrePrReview[];
+  /** はじめから持つ、PR 前のレビューの指摘を直した記録。省くと、ない。 */
+  prePrFixes?: readonly PrePrReviewFix[];
+  /** PR 前のレビューの報告が持つ指摘の印。省くと、指摘なし。 */
+  reviewFindings?: readonly FindingLabel[];
+  /** 指摘ごとの答え。省くと、最初の指摘を直したと答え、ほかは直さないと答える。 */
+  findingAnswers?: readonly PrePrFindingDraft[];
+  /** 先頭が、検証したコミットの子孫か。省くと、子孫。 */
+  descendant?: boolean;
   /** はじめから持つ、実行ごとの、本文の主張の確かめの結果。省くと、ない。 */
   claimRows?: Readonly<Record<string, ClaimCheck>>;
   /** 項目が選んだパターン。省くと、選んでいない。実行のパターンも、`runPattern` を省くと、これと同じになる。 */
@@ -596,7 +614,11 @@ function setUp(options: Options = {}) {
     updates.push(totals);
   });
   const runLaunches = createFakeRunLaunches();
-  const prePrReviews = createFakePrePrReviews(options.prePrReviews);
+  const prePrReviews = createFakePrePrReviews(
+    options.prePrReviews,
+    options.prePrFixes,
+  );
+  const restores: string[] = [];
   const claimChecks = createFakeClaimChecks();
   for (const [runId, row] of Object.entries(options.claimRows ?? {})) {
     claimChecks.save(runId, row, NOW);
@@ -813,10 +835,12 @@ function setUp(options: Options = {}) {
       supportsMergeResolution: async () => true,
       changedPaths: async () => options.uncommitted ?? [],
       isIgnored: async () => false,
-      isAncestor: async () => false,
+      isAncestor: async () => options.descendant ?? false,
       mergeBase: async () => undefined,
       fetchPullRequestHead: async () => ({ ok: false, detail: "unused" }),
-      restoreWorktree: async () => {},
+      restoreWorktree: async (_fullName, _path, _branch, sha) => {
+        restores.push(sha);
+      },
     },
     commands: {
       run: async (_cwd, command, timeoutMs, _signal) => {
@@ -1021,6 +1045,21 @@ function setUp(options: Options = {}) {
       parse: () => undefined,
       parsePrBody: () => undefined,
     },
+    findingAnswers: {
+      jsonSchema: SCHEMA,
+      parse: (value, labels) =>
+        typeof value === "object" &&
+        value !== null &&
+        "answers" in value &&
+        value.answers === FINDING_ANSWERS_OUTPUT.answers
+          ? (options.findingAnswers ??
+            labels.map((_label, index) => ({
+              finding: index + 1,
+              status: index === 0 ? "fixed" : "declined",
+              reply: index === 0 ? "Fixed it" : "Not needed",
+            })))
+          : undefined,
+    },
     // PR の本文の主張の判定は、主張を1つも挙げない。
     claimJudge: { jsonSchema: SCHEMA, parse: () => [] },
     // 実装の項目は、初期設定の PR の文を使わない。
@@ -1056,7 +1095,13 @@ function setUp(options: Options = {}) {
               outcome: "reviewed",
               stopReason: null,
               summary: "Reviewed the change.",
-              findings: [],
+              findings: (options.reviewFindings ?? []).map((label, index) => ({
+                path: "src/search.ts",
+                line: index + 1,
+                label,
+                title: `Finding ${index + 1}`,
+                body: "",
+              })),
               unverified: [],
               headSha: facts.headSha,
               mode: facts.mode,
@@ -1097,6 +1142,7 @@ function setUp(options: Options = {}) {
     runSessions,
     runLaunches,
     prePrReviews,
+    restores,
     claimChecks,
     runRequirements,
     runDesigns,
@@ -5663,6 +5709,206 @@ describe("createRunWorkItem", () => {
       await world.start();
 
       expect(world.prePrReviews.rows()).toEqual([]);
+    });
+
+    describe("the fix of the findings", () => {
+      const FIXED_COMMIT = {
+        sha: "e".repeat(40),
+        message: `fix: handle the finding\n\n${TRAILER}`,
+      };
+      // 実装、レビューの読む起動と報告の起動、指摘を直す起動、答えを書かせる起動、PR の文の順に、エージェントが答える。
+      // 直す起動と答えを書かせる起動は、主のセッションを続ける。
+      const FIX_OUTCOMES = [
+        ...REVIEWED_OUTCOMES.slice(0, 3),
+        completed({ sessionId: "session-1", totalCostUsd: 1.4 }),
+        completed({
+          sessionId: "session-1",
+          totalCostUsd: 1.5,
+          structuredOutput: FINDING_ANSWERS_OUTPUT,
+          resultText: FINDING_ANSWERS_TEXT,
+        }),
+        completed({ sessionId: "session-1", totalCostUsd: 1.6 }),
+      ];
+      const FIXING = {
+        ...ON,
+        outcomes: FIX_OUTCOMES,
+        reviewFindings: ["must"],
+        descendant: true,
+        // 直す前は、検証したコミットだけ。直す起動の後は、直したコミットを足す。
+        commits: [[SIGNED_COMMIT], [SIGNED_COMMIT, FIXED_COMMIT]],
+        // 検証、直す前の確かめ、直した後の確かめの順に、先頭を読む。
+        branchHeads: [SIGNED_COMMIT.sha, SIGNED_COMMIT.sha, FIXED_COMMIT.sha],
+      } satisfies Options;
+
+      test("continues the main session to fix the findings, and to write the answers", async () => {
+        const world = setUp(FIXING);
+
+        await world.start();
+
+        expect(
+          world.requests.map((request) => [
+            request.launchLabel,
+            request.resumeSessionId,
+          ]),
+        ).toEqual([
+          ["implementing", null],
+          ["pre_reviewing", null],
+          ["pre_reviewing", "session-pre"],
+          ["fixing_findings", "session-1"],
+          ["fixing_findings", "session-1"],
+          ["publishing", "session-1"],
+        ]);
+      });
+
+      test("hands the cap of the stage to the agent that fixes", async () => {
+        const world = setUp(FIXING);
+
+        await world.start();
+
+        expect([
+          world.requests[3]?.budgetUsd,
+          world.requests[3]?.timeoutMs,
+        ]).toEqual([1.5, 15 * 60_000]);
+      });
+
+      test("records the fix with the head that it kept", async () => {
+        const world = setUp(FIXING);
+
+        await world.start();
+
+        expect(
+          world.prePrReviews
+            .fixRows()
+            .map((fix) => [fix.headSha, fix.state, "fixedHeadSha" in fix]),
+        ).toEqual([[SIGNED_COMMIT.sha, "finished", true]]);
+      });
+
+      test("writes the fix in the record of the pull request", async () => {
+        const world = setUp(FIXING);
+
+        await world.start();
+
+        expect(world.created[0]?.body).toContain(
+          "#### PR 前のレビューの指摘\n\n直した1件、直していない0件",
+        );
+      });
+
+      test("does not fail the run when the findings cannot be fixed", async () => {
+        const world = setUp({
+          ...FIXING,
+          findingAnswers: [
+            { finding: 1, status: "declined", reply: "No change needed" },
+          ],
+          commits: [[SIGNED_COMMIT]],
+          branchHeads: [SIGNED_COMMIT.sha],
+        });
+
+        await world.start();
+
+        expect(world.statuses).toEqual([["running", "in_review"]]);
+      });
+
+      test("puts the branch back to the reviewed commit before it verifies a run that was interrupted during the fix", async () => {
+        const world = setUp({
+          ...ON,
+          run: PUBLISHING,
+          reviewFindings: ["must"],
+          outcomes: [completed({ sessionId: "session-0", totalCostUsd: 2.5 })],
+          prePrReviews: [
+            {
+              runId: "run-1",
+              headSha: SIGNED_COMMIT.sha,
+              outcome: "reviewed",
+              reason: null,
+              report: {
+                outcome: "reviewed",
+                stopReason: null,
+                summary: "s",
+                findings: [
+                  {
+                    path: "src/search.ts",
+                    line: 1,
+                    label: "must",
+                    title: "Finding 1",
+                    body: "",
+                  },
+                ],
+                unverified: [],
+                headSha: SIGNED_COMMIT.sha,
+                mode: "read_only",
+                executed: false,
+                previous: null,
+                unstructured: false,
+                truncated: false,
+              },
+              costUsd: 1,
+              activeMs: 1000,
+              outsideReadCount: 0,
+              forcedReason: null,
+              createdAt: NOW,
+            },
+          ],
+          prePrFixes: [
+            {
+              runId: "run-1",
+              headSha: SIGNED_COMMIT.sha,
+              createdAt: NOW,
+              state: "started",
+            },
+          ],
+          // 作業のフォルダは、直しのコミットを持つ。
+          branchHeads: [FIXED_COMMIT.sha, SIGNED_COMMIT.sha],
+          commits: [[SIGNED_COMMIT]],
+        });
+
+        await world.start();
+
+        expect(world.restores).toEqual([SIGNED_COMMIT.sha]);
+      });
+
+      test("does not ask the agent again for the findings of a fix that was interrupted", async () => {
+        const world = setUp({
+          ...FIXING,
+          run: PUBLISHING,
+          prePrFixes: [
+            {
+              runId: "run-1",
+              headSha: SIGNED_COMMIT.sha,
+              createdAt: NOW,
+              state: "finished",
+              outcome: "not_fixed",
+              reason: "interrupted",
+              fixedHeadSha: null,
+              findings: [{ status: "unfixed" }],
+              costUsd: 0,
+              activeMs: 0,
+            },
+          ],
+          prePrReviews: [
+            {
+              runId: "run-1",
+              headSha: SIGNED_COMMIT.sha,
+              outcome: "skipped",
+              reason: "empty_diff",
+              report: null,
+              costUsd: 0,
+              activeMs: 0,
+              outsideReadCount: 0,
+              forcedReason: null,
+              createdAt: NOW,
+            },
+          ],
+          outcomes: [completed({ sessionId: "session-1", totalCostUsd: 2.5 })],
+          commits: [[SIGNED_COMMIT]],
+          branchHeads: [SIGNED_COMMIT.sha],
+        });
+
+        await world.start();
+
+        expect(world.requests.map((request) => request.launchLabel)).toEqual([
+          "publishing",
+        ]);
+      });
     });
   });
 

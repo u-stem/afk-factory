@@ -1,4 +1,5 @@
-import { asc, eq, sql } from "drizzle-orm";
+import { and, asc, eq, sql } from "drizzle-orm";
+import { z } from "zod";
 
 import type { PrePrReviewRepository } from "@/server/application/ports/pre-pr-review-repository";
 import {
@@ -7,14 +8,116 @@ import {
   isPrePrReviewSkipReason,
   type PrePrReview,
 } from "@/server/domain/pre-pr-review";
+import {
+  isPrePrFixStopReason,
+  PRE_PR_FINDING_ANSWERS,
+  type PrePrFindingDecision,
+  type PrePrReviewFix,
+} from "@/server/domain/pre-pr-review-fix";
 import type { AppDatabase } from "@/server/infrastructure/db/open-database";
-import { prePrReviews, runs } from "@/server/infrastructure/db/schema";
+import {
+  prePrReviewFixes,
+  prePrReviews,
+  runs,
+} from "@/server/infrastructure/db/schema";
 import {
   parseStoredReviewReport,
   stringifyReviewReport,
 } from "@/server/infrastructure/review-report";
 
 type Row = typeof prePrReviews.$inferSelect;
+type FixRow = typeof prePrReviewFixes.$inferSelect;
+
+// 保存した、指摘ごとの扱い。形は domain の `PrePrFindingDecision` である。
+// `unfixed` は理由を持たない。ほかは、エージェントが書いた理由を持つ。
+const decisionsSchema = z.array(
+  z.union([
+    z.object({ status: z.literal("unfixed") }).strict(),
+    z
+      .object({
+        status: z.enum(PRE_PR_FINDING_ANSWERS),
+        reply: z.string(),
+      })
+      .strict(),
+  ]),
+);
+
+/**
+ * 保存した行から、直しの記録を読み戻す。
+ *
+ * 読み戻せない行(状態、結果、理由の値を知らない、結果と理由と新しい先頭の組が合わない、指摘ごとの扱いの形が合わない)は、
+ * 何も残さなかった記録(`not_fixed`)で、理由が `unreadable_record`、指摘ごとの扱いが空のものにする。
+ * 画面は、指摘ごとの扱いが足りない指摘に、扱いを出さない。ほかの記録と、実行の一覧と、PR を作る流れを、読めなくしないため。
+ *
+ * @param row 保存した行。
+ * @param onUnreadable 読み戻せない行を見つけたときに呼ぶ。
+ * @returns 直しの記録。
+ */
+function readPrePrReviewFix(
+  row: FixRow,
+  onUnreadable: (row: FixRow) => void,
+): PrePrReviewFix {
+  const base = {
+    runId: row.runId,
+    headSha: row.headSha,
+    createdAt: row.createdAt,
+  };
+  if (row.state === "started") return { ...base, state: "started" };
+  const unreadable = (): PrePrReviewFix => {
+    onUnreadable(row);
+    return {
+      ...base,
+      state: "finished",
+      outcome: "not_fixed",
+      reason: "unreadable_record",
+      fixedHeadSha: null,
+      findings: [],
+      costUsd: row.costUsd,
+      activeMs: row.activeMs,
+    };
+  };
+  if (row.state !== "finished" || row.findings === null) return unreadable();
+  let findings: readonly PrePrFindingDecision[];
+  try {
+    const parsed = decisionsSchema.safeParse(JSON.parse(row.findings));
+    if (!parsed.success) return unreadable();
+    findings = parsed.data;
+  } catch {
+    return unreadable();
+  }
+  const finished = {
+    ...base,
+    state: "finished" as const,
+    findings,
+    costUsd: row.costUsd,
+    activeMs: row.activeMs,
+  };
+  if (
+    row.outcome === "fixed" &&
+    row.reason === null &&
+    row.fixedHeadSha !== null
+  ) {
+    return {
+      ...finished,
+      outcome: "fixed",
+      reason: null,
+      fixedHeadSha: row.fixedHeadSha,
+    };
+  }
+  if (
+    row.outcome === "not_fixed" &&
+    row.fixedHeadSha === null &&
+    (row.reason === null || isPrePrFixStopReason(row.reason))
+  ) {
+    return {
+      ...finished,
+      outcome: "not_fixed",
+      reason: row.reason,
+      fixedHeadSha: null,
+    };
+  }
+  return unreadable();
+}
 
 // 記録した順に並べる。同じ時刻の記録は、足した順(rowid)に並べる。
 const ORDER = [asc(prePrReviews.createdAt), sql`${prePrReviews}.rowid`];
@@ -83,6 +186,17 @@ export function createSqlitePrePrReviewRepository(
 ): PrePrReviewRepository {
   // 読み戻せない行は、実行と先頭のコミットの組を覚え、1回だけ `console.error` に書く。読み直しのたびには書かない。
   const logged = new Set<string>();
+  const loggedFixes = new Set<string>();
+
+  function toFix(row: FixRow): PrePrReviewFix {
+    return readPrePrReviewFix(row, () => {
+      const key = `${row.runId}:${row.headSha}`;
+      if (loggedFixes.has(key)) return;
+      loggedFixes.add(key);
+      // 行の中身は、エージェントが書いた文を含みうるので、記録しない。実行の ID だけを書く。
+      console.error(`Unreadable pre-PR review fix record in run ${row.runId}`);
+    });
+  }
 
   function toReview(row: Row): PrePrReview {
     return readPrePrReview(row, () => {
@@ -115,6 +229,93 @@ export function createSqlitePrePrReviewRepository(
         .orderBy(...ORDER)
         .all()
         .map(toReview);
+    },
+
+    startFix(fix) {
+      db.insert(prePrReviewFixes)
+        .values({
+          runId: fix.runId,
+          headSha: fix.headSha,
+          state: "started",
+          outcome: null,
+          reason: null,
+          fixedHeadSha: null,
+          findings: null,
+          costUsd: 0,
+          activeMs: 0,
+          createdAt: fix.createdAt,
+        })
+        .run();
+    },
+
+    finishFix(fix) {
+      const values = {
+        state: "finished",
+        outcome: fix.outcome,
+        reason: fix.reason,
+        fixedHeadSha: fix.fixedHeadSha,
+        findings: JSON.stringify(fix.findings),
+        costUsd: fix.costUsd,
+        activeMs: fix.activeMs,
+      };
+      // 途中の行の始めた時刻は、書き換えても残す。
+      db.insert(prePrReviewFixes)
+        .values({
+          runId: fix.runId,
+          headSha: fix.headSha,
+          createdAt: fix.createdAt,
+          ...values,
+        })
+        .onConflictDoUpdate({
+          target: [prePrReviewFixes.runId, prePrReviewFixes.headSha],
+          set: values,
+        })
+        .run();
+    },
+
+    dropStartedFix(runId, headSha) {
+      db.delete(prePrReviewFixes)
+        .where(
+          and(
+            eq(prePrReviewFixes.runId, runId),
+            eq(prePrReviewFixes.headSha, headSha),
+            eq(prePrReviewFixes.state, "started"),
+          ),
+        )
+        .run();
+    },
+
+    listFixesByRun(runId) {
+      return db
+        .select()
+        .from(prePrReviewFixes)
+        .where(eq(prePrReviewFixes.runId, runId))
+        .orderBy(
+          asc(prePrReviewFixes.createdAt),
+          sql`${prePrReviewFixes}.rowid`,
+        )
+        .all()
+        .map(toFix);
+    },
+
+    listFixesByWorkItem(workItemId) {
+      const grouped = new Map<string, PrePrReviewFix[]>();
+      const rows = db
+        .select({ fix: prePrReviewFixes })
+        .from(prePrReviewFixes)
+        .innerJoin(runs, eq(runs.id, prePrReviewFixes.runId))
+        .where(eq(runs.workItemId, workItemId))
+        .orderBy(
+          asc(prePrReviewFixes.createdAt),
+          sql`${prePrReviewFixes}.rowid`,
+        )
+        .all();
+      for (const { fix } of rows) {
+        const listed = grouped.get(fix.runId) ?? [];
+        listed.push(toFix(fix));
+        grouped.set(fix.runId, listed);
+      }
+      return grouped;
     },
 
     listByWorkItem(workItemId) {

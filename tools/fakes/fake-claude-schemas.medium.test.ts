@@ -15,6 +15,7 @@ import { preReviewPrompt } from "@/server/application/run-work-item-pre-review-p
 import { entryRepliesPrompt } from "@/server/application/run-work-item-prompts";
 import { CLAIM_JUDGE_FORMAT } from "@/server/infrastructure/agent/claim-judge";
 import { ENTRY_REPLIES_FORMAT } from "@/server/infrastructure/agent/entry-replies";
+import { FINDING_ANSWERS_FORMAT } from "@/server/infrastructure/agent/finding-answers";
 import { PATTERN_ROUTING_FORMAT } from "@/server/infrastructure/agent/pattern-routing";
 import {
   PR_TEXT_FORMAT,
@@ -136,6 +137,10 @@ const UNANSWERED = [
   {
     label: "着手の前の、パターンの判断",
     jsonSchema: PATTERN_ROUTING_FORMAT.jsonSchema,
+  },
+  {
+    label: "PR 前のレビューの指摘への答え",
+    jsonSchema: FINDING_ANSWERS_FORMAT.jsonSchema,
   },
 ];
 

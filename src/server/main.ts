@@ -178,6 +178,7 @@ import {
   readRepositoryStage,
 } from "@/server/infrastructure/agent/extension-files";
 import { factoryMcpServers } from "@/server/infrastructure/agent/factory-mcp";
+import { FINDING_ANSWERS_FORMAT } from "@/server/infrastructure/agent/finding-answers";
 import { PATTERN_ROUTING_FORMAT } from "@/server/infrastructure/agent/pattern-routing";
 import {
   PR_TEXT_FORMAT,
@@ -1157,6 +1158,7 @@ const runWorkItem = createRunWorkItem({
   prText: PR_TEXT_FORMAT,
   claimJudge: CLAIM_JUDGE_FORMAT,
   entryReplies: ENTRY_REPLIES_FORMAT,
+  findingAnswers: FINDING_ANSWERS_FORMAT,
   setupPrText: SETUP_PR_TEXT_FORMAT,
   requirementsFormat: REQUIREMENTS_FORMAT,
   designFormat: DESIGN_FORMAT,

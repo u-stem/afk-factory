@@ -2517,6 +2517,56 @@
   - 画面と API には、出さない
 - 画面と `afkctl` が、実行ごとに、記録した順（`created_at`、同じ時刻なら足した順）に読む
 
+### pre_pr_review_fixes
+
+| 列               | 型      | 意味                                                                            |
+| ---------------- | ------- | ------------------------------------------------------------------------------- |
+| `run_id`         | text    | NOT NULL。直した実行。`runs.id` への外部キー。主キーの1つ目                     |
+| `head_sha`       | text    | NOT NULL。レビューした、検証済みのコミット。主キーの2つ目                       |
+| `state`          | text    | NOT NULL。状態。`started`（直しの途中）、`finished`（終えた）                   |
+| `outcome`        | text    | 結果。`fixed`（コミットを残した）、`not_fixed`（残さなかった）。途中の行は NULL |
+| `reason`         | text    | コミットを残さなかった理由。`fixed` の行と、直さないと決めただけの行は NULL     |
+| `fixed_head_sha` | text    | コミットを残した行だけが持つ、検証を通った新しい先頭のコミット                  |
+| `findings`       | text    | 指摘ごとの扱いの JSON 文字列。報告の指摘と同じ並び。途中の行は NULL             |
+| `cost_usd`       | real    | NOT NULL。直しが使った金額（米ドル）。途中の行と、直しを始めなかった行は 0      |
+| `active_ms`      | integer | NOT NULL。直しが使った時間（ミリ秒）。途中の行と、直しを始めなかった行は 0      |
+| `created_at`     | integer | NOT NULL。直しを始めた時刻。UTC のミリ秒                                        |
+
+- PR 前のレビューの指摘の直し（[pipeline.md](../factory/pipeline.md) の「PR 前のレビューの指摘の直し」）の記録を持つ
+- 主キーは `(run_id, head_sha)` である
+  - 実行ごとに、レビューしたコミットごとに1行を持つ
+  - 同じコミットの記録は、足さない
+    - 一時停止の後に再開した実行が、同じ指摘を、もう一度直さないため
+  - 先頭の `run_id` が外部キーの子の列を兼ねる
+    - 実行ごとの読み出しと、完全に消すときの確かめが、表を総なめにしないため
+  - `pre_pr_reviews` の同じコミットの行が、指摘の報告を持つ
+    - 2つの表の間に、外部キーは付けない
+    - 直しの行は、レビューの行があるときだけ足す
+- 行は、2回書く
+  - エージェントを起こす前に、`state` が `started` の行を足す
+    - 直しを始めなかったとき（実行の残りが足りない）は、足さず、終えた行を書く
+  - 終えたら、同じ行を、`finished` に書き換える
+    - 始めた時刻（`created_at`）は、書き換えても変えない
+  - 何も直さずに止まった途中の行は、次の入口が消す（`dropStartedFix`）
+    - 終えた行は、消さない
+- `state`、`outcome`、`reason` の値は、domain が決める
+  - 値の定数は、`src/server/domain/pre-pr-review-fix.ts` である
+  - CHECK を付けず、読み戻すときに infrastructure で弾く（「列と制約の決まり」）
+- `findings` の形は、domain の `PrePrFindingDecision` の並びである
+  - 1件は、`status` と、あれば `reply` を持つ
+  - `status` は、`fixed`、`declined`、`answered`、`unfixed` である
+  - `reply` は、エージェントが書いた理由で、`unfixed` は持たない
+  - 読み戻せない行は、`not_fixed` で、`reason` が `unreadable_record`、`findings` が空の記録として読む
+    - ほかの記録と一覧を、読めなくしないため
+    - 読み戻しは、例外を投げない
+    - 行ごとに、ログに1回だけ書く
+- `cost_usd` と `active_ms` は、直す段だけの分である
+  - 実行の合計（`runs.cost_usd` と `runs.active_ms`）の、直す前後の差である
+  - 実行の合計には、すでに含まれる
+- 画面と `afkctl` が、実行ごとに読む
+  - 終えた行だけを、レビューの記録に添える
+  - 途中の行は、出さない
+
 ### pr_claim_checks
 
 | 列              | 型      | 意味                                                                |
@@ -2597,6 +2647,7 @@
     - 主のセッションのほかに持つセッション（`run_sessions`）
     - エージェントの起動の記録（`run_launches`）
     - モデルを呼んだ記録（`run_api_calls`）
+    - PR 前のレビューの指摘を直した記録（`pre_pr_review_fixes`）
     - PR 前のレビューの記録（`pre_pr_reviews`）
     - PR の本文の確かめの結果（`pr_claim_checks`）
     - 要件のやり直しの記録（`requirements_redos`）
@@ -2637,6 +2688,7 @@
     - 主のセッションのほかに持つセッションが、実行を指す
     - エージェントの起動の記録が、実行を指す
     - モデルを呼んだ記録が、実行を指す
+    - PR 前のレビューの指摘を直した記録が、実行を指す
     - PR 前のレビューの記録が、実行を指す
     - 要件のやり直しの記録が、実行を指す
     - 要件の記録が、実行を指す

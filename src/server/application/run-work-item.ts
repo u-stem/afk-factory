@@ -29,6 +29,7 @@ import {
   UsageLimitReached,
 } from "@/server/application/run-work-item-context";
 import { designPlan } from "@/server/application/run-work-item-design-prompts";
+import { settleInterruptedFix } from "@/server/application/run-work-item-fix-findings";
 import {
   failureChanges,
   pinnedExtension,
@@ -886,6 +887,9 @@ async function workToPullRequest(
     await reviseWork(context, runKind.originRunId);
     return;
   }
+  // PR 前のレビューの指摘を直す途中で止まった実行は、検証の前に、作業のフォルダを片づける。
+  // 直しのコミットや変更が残ったまま検証すると、実装の検証の直しとして、直させてしまうため。
+  await settleInterruptedFix(context);
   const verified = await verifyWithFixes(context);
   await publish(context, verified, (changes) => {
     switch (pattern) {

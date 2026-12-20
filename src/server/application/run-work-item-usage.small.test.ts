@@ -704,3 +704,139 @@ describe("createRunUsage reading back a run with a secondary session", () => {
     ).toBeLessThanOrEqual(Number.EPSILON);
   });
 });
+
+describe("createRunUsage with the cap of a stage of the main session", () => {
+  const CAP = { budgetUsd: 1.5, timeMs: 15 * MS_PER_MINUTE };
+
+  test("leaves the budget of the cap when the cap is smaller than what the run has left", () => {
+    const { usage } = setup({ run: { costUsd: 2 } });
+
+    expect(usage.capMain(CAP).budgetLeft()).toBe(1.5);
+  });
+
+  test("leaves the budget of the run when it is smaller than the cap", () => {
+    const { usage } = setup({ budgetUsd: 3, run: { costUsd: 2 } });
+
+    expect(usage.capMain(CAP).budgetLeft()).toBe(1);
+  });
+
+  test("counts only what was used after the cap was opened", () => {
+    const { usage } = setup({ run: { costUsd: 4 } });
+    const capped = usage.capMain(CAP);
+
+    capped.addAgent(outcome(4.5, 0));
+
+    expect(capped.budgetLeft()).toBe(1);
+  });
+
+  test("throws the cap error when the stage used up its budget", () => {
+    const { usage } = setup({ run: { costUsd: 4 } });
+    const capped = usage.capMain(CAP);
+    capped.addAgent(outcome(5.5, 0));
+
+    expect(thrown(() => capped.budgetLeft())).toBeInstanceOf(SessionCapReached);
+  });
+
+  test("names the stage in the cap error", () => {
+    const { usage } = setup();
+    const capped = usage.capMain({ ...CAP, budgetUsd: 0.5 });
+    capped.addAgent(outcome(0.5, 0));
+
+    expect(thrown(() => capped.budgetLeft())).toMatchObject({
+      role: "fix_findings",
+      limit: "budget",
+    });
+  });
+
+  test("fails with the budget of the run before the cap when the run used it up", () => {
+    const { usage } = setup({ budgetUsd: 1, run: { costUsd: 1 } });
+
+    expect(thrown(() => usage.capMain(CAP).budgetLeft())).toBeInstanceOf(
+      RunFailure,
+    );
+  });
+
+  test("leaves the time of the cap when the cap is smaller than what the run has left", () => {
+    const { usage } = setup();
+
+    expect(usage.capMain(CAP).timeLeft()).toBe(15 * MS_PER_MINUTE);
+  });
+
+  test("counts the time that the agent used after the cap was opened", () => {
+    const { usage } = setup();
+    const capped = usage.capMain({ ...CAP, timeMs: 10_000 });
+    capped.addAgent(outcome(null, 4000));
+
+    expect(capped.timeLeft()).toBe(6000);
+  });
+
+  test("throws the cap error when the stage used up its time", () => {
+    const { usage } = setup();
+    const capped = usage.capMain({ ...CAP, timeMs: 1000 });
+    capped.addAgent(outcome(null, 1000));
+
+    expect(thrown(() => capped.timeLeft())).toMatchObject({
+      role: "fix_findings",
+      limit: "time",
+    });
+  });
+
+  test("fails with the time of the run before the cap when the run used it up", () => {
+    const { usage } = setup({
+      timeLimitMinutes: 5,
+      run: { activeMs: 5 * MS_PER_MINUTE },
+    });
+
+    expect(thrown(() => usage.capMain(CAP).timeLeft())).toBeInstanceOf(
+      RunFailure,
+    );
+  });
+
+  test("blames the cap when the budget handed over was the cap", () => {
+    const { usage } = setup();
+    const capped = usage.capMain(CAP);
+    capped.budgetLeft();
+
+    expect(capped.capReached("budget")).toBeInstanceOf(SessionCapReached);
+  });
+
+  test("blames the run when the budget handed over was what the run had left", () => {
+    const { usage } = setup({ budgetUsd: 1 });
+    const capped = usage.capMain(CAP);
+    capped.budgetLeft();
+
+    expect(capped.capReached("budget")).toBeUndefined();
+  });
+
+  test("blames the cap when the time handed over was the cap", () => {
+    const { usage } = setup();
+    const capped = usage.capMain(CAP);
+    capped.timeLeft();
+
+    expect(capped.capReached("time")).toBeInstanceOf(SessionCapReached);
+  });
+
+  test("shares the session id with the main session", () => {
+    const { usage } = setup({ run: { sessionId: "main-session" } });
+    const capped = usage.capMain(CAP);
+    capped.recordSession("next-session");
+
+    expect(usage.sessionId()).toBe("next-session");
+  });
+
+  test("writes the cost that the stage used to the run", () => {
+    const { usage, updates } = setup({ run: { costUsd: 1, activeMs: 100 } });
+
+    usage.capMain(CAP).addAgent(outcome(1.5, 200));
+
+    expect(updates).toEqual([{ costUsd: 1.5, activeMs: 300 }]);
+  });
+
+  test("throws when a cap is not a number", () => {
+    const { usage } = setup();
+
+    expect(() => usage.capMain({ ...CAP, budgetUsd: Number.NaN })).toThrow(
+      "the budgetUsd of a stage cap must be a finite number",
+    );
+  });
+});

@@ -61,6 +61,7 @@ describe("parseLaunchMarker", () => {
     "reporting",
     "replying",
     "pre_reviewing",
+    "fixing_findings",
   ])("reads the name %s", (phase) => {
     expect(
       parseLaunchMarker({ type: LAUNCH_MARKER_TYPE, phase, at: AT }),

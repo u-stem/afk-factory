@@ -460,6 +460,41 @@ export const prePrReviews = sqliteTable(
   ],
 );
 
+// PR 前のレビューの指摘を直した記録。PR 前のレビューが指摘を見つけた実行が、PR を作る前に、実装のセッションで直すか、直さない理由を答えさせたときに足す。
+// 実行ごと、レビューした検証済みのコミットごとに1行である。エージェントを起こす前に、途中(`started`)の行を足し、終えたら結果(`finished`)に書き換える。
+// 作業項目を完全に消すときは、先にこの表の行を消す(docs/development/database.md の「削除」)。
+export const prePrReviewFixes = sqliteTable(
+  "pre_pr_review_fixes",
+  {
+    // ON DELETE の動作は付けない(docs/development/database.md の「列と制約の決まり」)。
+    runId: text("run_id")
+      .notNull()
+      .references(() => runs.id),
+    // レビューした、検証済みのコミット。`pre_pr_reviews` の同じコミットの行が、指摘の報告を持つ。
+    headSha: text("head_sha").notNull(),
+    // 状態。`started`(直しの途中)か `finished`(終えた)。値は domain が決め、CHECK を付けない(同上)。
+    state: text("state").notNull(),
+    // 結果。`fixed`(コミットを残した)か `not_fixed`(残さなかった)。途中の行は NULL。値は domain が決める(`pre-pr-review-fix.ts`)。
+    outcome: text("outcome"),
+    // コミットを残さなかった理由。`fixed` の行と、エージェントが直さないと決めただけの行は NULL。値は domain が決める。
+    reason: text("reason"),
+    // コミットを残した行だけが持つ、検証を通った新しい先頭のコミット。
+    fixedHeadSha: text("fixed_head_sha"),
+    // 指摘ごとの扱いの JSON 文字列。報告の指摘と同じ並びである。途中の行は NULL。形は domain の `PrePrFindingDecision` で、読み戻すときに infrastructure で確かめる。
+    findings: text("findings"),
+    // 直しが使った金額(米ドル)。実行の合計の、直す前後の差。途中の行と、直しを始めなかった行は 0。
+    costUsd: real("cost_usd").notNull(),
+    // 直しが使った時間(ミリ秒)。同じく前後の差。
+    activeMs: integer("active_ms").notNull(),
+    // 直しを始めた時刻。UTC のミリ秒。
+    createdAt: integer("created_at", { mode: "timestamp_ms" }).notNull(),
+  },
+  (table) => [
+    // 実行ごとに、レビューしたコミットごとに1つ。外部キーの子の列(run_id)が先頭なので、実行ごとの読み出しと完全に消すときの確かめが、表を総なめにしない。
+    primaryKey({ columns: [table.runId, table.headSha] }),
+  ],
+);
+
 // PR の本文の確かめの結果。PR を作るか書き換える実行が、本文に書いたコマンドと主張を、記録と照らしたときに足す。
 // 記録するだけで、ファクトリーの動きは変えない。実行ごとに1行で、再開した実行は、同じ行を置き換える。
 // 作業項目を完全に消すときは、先にこの表の行を消す(docs/development/database.md の「削除」)。

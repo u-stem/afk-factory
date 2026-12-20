@@ -1,4 +1,5 @@
 import {
+  type AgentSession,
   outputTail,
   type RunContext,
   RunFailure,
@@ -23,6 +24,7 @@ import {
 } from "@/server/domain/run";
 import { SHORT_SHA_LENGTH } from "@/server/domain/short-sha";
 import { toSingleLine } from "@/server/domain/untrusted-text";
+import type { LaunchLabel } from "@/server/domain/work-log";
 
 type Commit = Awaited<
   ReturnType<RunContext["deps"]["git"]["commitsBetween"]>
@@ -65,10 +67,33 @@ function toFixProblem(problem: Problem): FixProblem {
     : { check: problem.check };
 }
 
+/** 検証と直しの周回の、呼び方の指定。省くと、実装の作業の検証である。 */
+export type VerifyOptions = {
+  /**
+   * 直させてよい、数える直しの回数。省くと `MAX_FIXES`。
+   * 数えるのは、この周回の中で直させた回数である(`own`)。
+   */
+  readonly maxFixes?: number;
+  /**
+   * 直させるセッション。省くと、主のセッション。
+   * PR 前のレビューの指摘を直した後の検証は、直す段の上限を重ねた主のセッションを渡す。
+   */
+  readonly session?: AgentSession;
+  /**
+   * `own` なら、実行の段階と、直した回数と、通らなかった検証の名前を、実行に書かない。
+   * 実行が記録している回数(`run.fixCount`)から数え始めず、0 から数える。
+   * 省くと、実装の作業の検証で、すべて書く。
+   */
+  readonly own?: boolean;
+  /** 直させる起動の名前。省くと、起動する時点の実行の段階。 */
+  readonly label?: LaunchLabel;
+};
+
 /**
  * エージェントの作業を検証し、通らなければ同じセッションで直させる。
  *
  * 直させるのは、合わせて2回まで。それでも通らなければ、最初に見つけた問題の種類で失敗にする。
+ * PR 前のレビューの指摘を直した後の検証は、同じ周回を、1回の直しと、直す段の上限を重ねたセッションで流し、実行の記録を書かない(`VerifyOptions`)。
  * 整形の検証(`kind: "format"`)の失敗だけを直させる回は、数えない。数えない回にも、`FIX_LIMITS.formatRounds` までの限りがある。
  * 実行の金額の残りが、直しの下限(`FIX_LIMITS.minBudgetUsd`。数えない整形だけの直しは `minFormatBudgetUsd`)に足りなければ、直しを始めずに、同じ種類の失敗にする。
  * 整形の検証は、通らなくても、後ろの検証を流し続ける。直させる問題には、整形の失敗と、整形でない最初の失敗を、まとめて載せる。
@@ -83,10 +108,15 @@ function toFixProblem(problem: Problem): FixProblem {
  * @param context 準備を終えた実行。
  * @returns 直させた回数と、検証を通ったコミットと、検証に使った設定。
  */
-export async function verifyWithFixes(context: RunContext): Promise<Verified> {
+export async function verifyWithFixes(
+  context: RunContext,
+  options: VerifyOptions = {},
+): Promise<Verified> {
   const { deps, run } = context;
+  const { maxFixes = MAX_FIXES, session = context.session, label } = options;
+  const writes = options.own !== true;
   // 一時停止から再開した実行は、直した回数と、通らなかった検証の名前を、実行の記録から引き継ぐ。
-  let fixCount = run.fixCount;
+  let fixCount = writes ? run.fixCount : 0;
   let recordedCheck = run.failedCheck;
   // 上限に数えなかった、整形だけの直しの回数。一時停止から再開した流れは、数え直す。
   let formatRounds = 0;
@@ -94,12 +124,12 @@ export async function verifyWithFixes(context: RunContext): Promise<Verified> {
     // 検証に進むのは、確かめるコミットがあるとき(か、ブランチを離れていて、戻らせるとき)だけである。
     // コミットがなければ、段階を進める前に失敗にして、実装(か直し)で止まった実行として残す。
     const state = await inspectBranch(context);
-    setPhase(context, "verifying");
+    if (writes) setPhase(context, "verifying");
     const { problems, commits, head, config } = await verify(context, state);
     // git の確かめは止める合図を受けないので、止めた後に、直しを数えることも、PR の段階へ進むこともしないよう、ここで確かめる。
     context.stop.check();
     const failedCheck = recordedCheckOf(problems);
-    if (failedCheck !== recordedCheck) {
+    if (writes && failedCheck !== recordedCheck) {
       deps.runs.update(run.id, { failedCheck });
       recordedCheck = failedCheck;
     }
@@ -110,7 +140,7 @@ export async function verifyWithFixes(context: RunContext): Promise<Verified> {
       problems.every((problem) => problem.format === true) &&
       formatRounds < FIX_LIMITS.formatRounds;
     // 実行の記録から引き継いだ回数は、上限を超えていることもあるので、超えたときも止める。
-    if (!free && fixCount >= MAX_FIXES) {
+    if (!free && fixCount >= maxFixes) {
       throw new RunFailure(first.kind, problems.map(problemText).join("\n\n"));
     }
     // 直しの後に PR の本文を書かせる分まで残らないなら、直しを始めない。残りがなければ、`budgetLeft` が投げる。
@@ -131,10 +161,11 @@ export async function verifyWithFixes(context: RunContext): Promise<Verified> {
     }
     if (free) formatRounds += 1;
     else fixCount += 1;
-    deps.runs.update(run.id, { phase: "fixing", fixCount });
-    await context.session.work(
+    if (writes) deps.runs.update(run.id, { phase: "fixing", fixCount });
+    await session.work(
       fixPrompt(problems.map(toFixProblem), () => deps.ids.generate()),
       "build",
+      label,
     );
   }
 }
