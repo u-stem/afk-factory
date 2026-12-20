@@ -7453,6 +7453,48 @@ describe("running several runs at once", () => {
       expect(world.statuses).toEqual([]);
     });
 
+    test("resumes the run that was asked for first", async () => {
+      const earlier: Run = {
+        ...REQUESTED_PAUSE,
+        id: "run-p2",
+        workItemId: "item-p2",
+        resumeRequestedAt: new Date(NOW.getTime() - 120_000),
+      };
+      const world = setUp({
+        paused: [REQUESTED_PAUSE, earlier],
+        candidates: [
+          PAUSED_ITEM,
+          candidate("item-p2", 8, { status: "paused" }),
+        ],
+        githubIds: IDS,
+      });
+
+      expect(await world.startNext()).toEqual({ started: "item-p2" });
+    });
+
+    test("resumes the next run when the first one waits", async () => {
+      const elsewhere: Run = {
+        ...REQUESTED_PAUSE,
+        id: "run-p2",
+        workItemId: "item-p2",
+        repository: "acme/api",
+        repositoryId: "R_api",
+        resumeRequestedAt: new Date(NOW.getTime() - 30_000),
+      };
+      const world = setUp({
+        settings: TWO,
+        running: WEB_WRITER,
+        paused: [REQUESTED_PAUSE, elsewhere],
+        candidates: [
+          PAUSED_ITEM,
+          candidate("item-p2", 8, { status: "paused", productId: "api" }),
+        ],
+        githubIds: IDS,
+      });
+
+      expect(await world.startNext()).toEqual({ started: "item-p2" });
+    });
+
     test("lets a work item that has not started go on while a resume waits", async () => {
       const world = setUp({
         ...WITH_PAUSED,
