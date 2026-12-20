@@ -347,7 +347,7 @@ export const FINDING_VERDICTS = [
 ] as const;
 
 /** 前の指摘1件の、再レビューの結果。 */
-type FindingVerdict = (typeof FINDING_VERDICTS)[number];
+export type FindingVerdict = (typeof FINDING_VERDICTS)[number];
 
 /**
  * 再レビューが、前の指摘ごとに記録した結果。

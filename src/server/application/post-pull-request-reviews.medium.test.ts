@@ -594,7 +594,9 @@ describe("a review without findings", () => {
 
     await run();
 
-    expect(world.created[0]?.body).toContain("コードを動かさない決まりの PR");
+    expect(world.created[0]?.body).toContain(
+      "コードを動かす条件を満たしていません",
+    );
   });
 
   test("does not say that a pull request is read only when the review ran the code", async () => {
@@ -607,8 +609,49 @@ describe("a review without findings", () => {
     await run();
 
     expect(world.created[0]?.body).not.toContain(
-      "コードを動かさない決まりの PR",
+      "コードを動かす条件を満たしていません",
     );
+  });
+
+  describe("after a previous review", () => {
+    const FIXED = {
+      reviewId: "review-1",
+      verdicts: [{ index: 0, verdict: "fixed" as const }],
+    };
+    const bodyAfter = async (
+      previousFindings: ReviewReport["findings"],
+      overrides: Partial<ReviewReport>,
+    ) => {
+      addReview("1", { report: report({ findings: previousFindings }) });
+      addReview("2", { report: report({ previous: FIXED, ...overrides }) });
+      const { world, run } = setUp();
+      await run();
+      return world.created.find(({ number }) => number === 2)?.body;
+    };
+
+    test("tells the results of the previous findings", async () => {
+      expect(await bodyAfter([FINDING], {})).toContain(
+        "前の指摘1件は、直りました。",
+      );
+    });
+
+    test("does not tell them when the review stopped", async () => {
+      expect(
+        await bodyAfter([FINDING], { outcome: "stopped", stopReason: "R" }),
+      ).not.toContain("前の指摘");
+    });
+
+    test("does not tell them when the previous review had no finding", async () => {
+      expect(await bodyAfter([], {})).not.toContain("前の指摘");
+    });
+
+    test("does not tell them when the previous review is gone", async () => {
+      expect(
+        await bodyAfter([FINDING], {
+          previous: { ...FIXED, reviewId: "none" },
+        }),
+      ).not.toContain("前の指摘");
+    });
   });
 
   test("records that the review was posted, with the url", async () => {
@@ -1098,7 +1141,7 @@ describe("the review of a run that executed the code", () => {
     await run();
 
     expect(world.created[0]?.body).toContain(
-      "<details>\n<summary>確かめたこと</summary>\n\n- Read &lt;/details> in ~/a\n\n</details>",
+      "<details>\n<summary>レビュー全体で確かめたこと</summary>\n\n- Read &lt;/details> in ~/a\n\n</details>",
     );
   });
 

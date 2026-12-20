@@ -65,6 +65,22 @@ import {
 
 export type PostPullRequestReviews = () => Promise<void>;
 
+// 本文に書く、前の指摘の結果。途中で止めたレビューの結果は、確かめ終えたものと読まれるので、書かない。
+function previousOf(
+  review: PostableReview,
+): Parameters<typeof composeReviewBody>[0]["previous"] {
+  const { report, previousFindings } = review;
+  return report.previous === null ||
+    report.outcome === "stopped" ||
+    previousFindings === null ||
+    previousFindings === 0
+    ? null
+    : {
+        total: previousFindings,
+        verdicts: report.previous.verdicts.map(({ verdict }) => verdict),
+      };
+}
+
 // 書いた下書きを、あなたが送ったか捨てたかを読み戻す間隔(ミリ秒)。1つの下書きにつき、これより短い間隔では読まない。
 const DRAFT_CHECK_INTERVAL_MS = 15 * 60 * 1000;
 
@@ -373,6 +389,7 @@ export function createPostPullRequestReviews(deps: {
       stopReason: rendered.stopReason,
       summary: rendered.summary,
       unverified: rendered.unverified,
+      previous: previousOf(review),
       checked: rendered.checked,
       ciFailed: review.report.ciFailed,
       completion: reviewCompletion(review.report),

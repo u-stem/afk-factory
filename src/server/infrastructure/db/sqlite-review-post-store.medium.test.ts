@@ -211,6 +211,7 @@ describe("listPostable", () => {
           unknown: 0,
         },
         report: REPORT,
+        previousFindings: null,
         startedAt: new Date(FINISHED.getTime() - 60_000),
         finishedAt: FINISHED,
         requestedAt: null,
@@ -218,6 +219,47 @@ describe("listPostable", () => {
         postId: null,
       },
     ]);
+  });
+
+  describe("the number of the previous findings", () => {
+    // 前のレビュー `review-1` の結果を渡された再レビューの報告。
+    const REREVIEW: ReviewReport = {
+      ...REPORT,
+      previous: { reviewId: "review-1", verdicts: [] },
+    };
+    const FINDING: ReviewReport["findings"][number] = {
+      path: null,
+      line: null,
+      label: "imo",
+      title: "t",
+      body: "b",
+      checked: [],
+    };
+    const countOfRereview = () =>
+      store
+        .listPostable(() => {})
+        .find(({ reviewId }) => reviewId === "review-2")?.previousFindings;
+
+    test("is the number of the findings of the review that was shown", () => {
+      addReview("1", { report: { ...REPORT, findings: [FINDING, FINDING] } });
+      addReview("2", { report: REREVIEW });
+
+      expect(countOfRereview()).toBe(2);
+    });
+
+    test("is null when the report of that review cannot be read", () => {
+      addReview("1");
+      addReview("2", { report: REREVIEW });
+      db.run(sql`UPDATE runs SET review_report = '{' WHERE id = 'run-1'`);
+
+      expect(countOfRereview()).toBeNull();
+    });
+
+    test("is null when there is no such review", () => {
+      addReview("2", { report: REREVIEW });
+
+      expect(countOfRereview()).toBeNull();
+    });
   });
 
   test("returns the reviews in the order that they finished", () => {

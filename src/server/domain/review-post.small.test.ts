@@ -715,6 +715,7 @@ function bodyInput(overrides: Partial<ReviewBodyInput> = {}): ReviewBodyInput {
     moved: false,
     ciFailed: false,
     summary: "The change is small.",
+    previous: null,
     checked: [],
     unverified: [],
     completion: "complete",
@@ -850,8 +851,9 @@ describe("composeReviewBody", () => {
         "レビューした後に PR の先頭が動きました。このレビューは、最後の行に書いた対象のコミットについてのものです。\nコードを動かして確かめている途中で、止めました。",
         "途中で止めた理由（エージェントが書いた文）:\n\nR",
         "> [!IMPORTANT]\n> AI では確かめられなかった点です。\n> - U\n> - V",
+        "### 行コメントのほかの指摘",
         "**[NITS]** T\n`a.ts`\n\nB",
-        "<details>\n<summary>確かめたこと</summary>\n\n- C\n- D\n\n</details>",
+        "<details>\n<summary>レビュー全体で確かめたこと</summary>\n\n- C\n- D\n\n</details>",
         `<sub>AFK Factory による自動レビュー ・ 対象 ${SHA}</sub>`,
       ].join("\n\n"),
     );
@@ -883,6 +885,91 @@ describe("composeReviewBody", () => {
     ).toContain("\n\n指摘は、IMO が1件です。\n\n");
   });
 
+  test("names the findings in the body without the line comments when there are none", () => {
+    expect(
+      composeReviewBody(
+        bodyInput({
+          labels: ["imo"],
+          findings: [
+            {
+              label: "imo",
+              title: "T",
+              path: null,
+              line: null,
+              body: "B",
+              checked: [],
+            },
+          ],
+        }),
+      ),
+    ).toContain("\n\n### 指摘\n\n**[IMO]** T");
+  });
+
+  test.each<[string, NonNullable<ReviewBodyInput["previous"]>, string]>([
+    [
+      "all of them are fixed",
+      { total: 2, verdicts: ["fixed", "fixed"] },
+      "前の指摘2件は、すべて直りました。",
+    ],
+    [
+      "the only one is fixed",
+      { total: 1, verdicts: ["fixed"] },
+      "前の指摘1件は、直りました。",
+    ],
+    [
+      "they end in different ways",
+      {
+        total: 7,
+        verdicts: [
+          "not_fixed",
+          "withdrawn",
+          "decline_accepted",
+          "answered",
+          "fixed",
+          "decline_rejected",
+        ],
+      },
+      "前の指摘7件の結果は、直った1件、質問が解けた1件、見送りに同意した1件、取り下げた1件、残っている2件、確かめていない1件です。",
+    ],
+    [
+      "one has no result",
+      { total: 2, verdicts: ["fixed"] },
+      "前の指摘2件の結果は、直った1件、確かめていない1件です。",
+    ],
+  ])(
+    "tells the results of the previous findings in one sentence when %s",
+    (_case, previous, sentence) => {
+      expect(composeReviewBody(bodyInput({ previous }))).toContain(
+        `\n\n${sentence}\n\n`,
+      );
+    },
+  );
+
+  test("tells that there is no new finding after the results of the previous ones", () => {
+    expect(
+      composeReviewBody(
+        bodyInput({
+          previous: { total: 1, verdicts: ["fixed"] },
+          unverified: ["U"],
+        }),
+      ),
+    ).toContain("\n\n前の指摘1件は、直りました。新しい指摘はありません。\n\n");
+  });
+
+  test("tells the findings of this time apart from the previous ones", () => {
+    expect(
+      composeReviewBody(
+        bodyInput({
+          previous: { total: 1, verdicts: ["not_fixed"] },
+          labels: ["imo"],
+          inlineCount: 1,
+        }),
+      ),
+    ).toContain(
+      "前の指摘1件の結果は、残っている1件です。今回の指摘は、IMO が1件です（行コメント）。",
+    );
+  });
+
   test("tells that there is no finding when the headline tells another thing", () => {
     expect(composeReviewBody(bodyInput({ unverified: ["U"] }))).toContain(
       "\n\n指摘はありません。\n\n",
@@ -898,11 +985,11 @@ describe("composeReviewBody", () => {
     },
   );
 
-  test("says that a read-only review did not run the code, and which pull requests are read only", () => {
+  test("says that a read-only review did not run the code, and that the pull request does not allow it", () => {
     expect(
       composeReviewBody(bodyInput({ executed: false, readOnly: true })),
     ).toContain(
-      "\n\nコードは動かさず読んだだけです。この PR は、コードを動かさない決まりの PR です（ほかの人の PR、フォークの PR、同意した版から動いた PR など）。\n\n",
+      "\n\nコードは動かさず読んだだけです。この PR は、コードを動かす条件を満たしていません。\n\n",
     );
   });
 
