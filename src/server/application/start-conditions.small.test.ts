@@ -6,6 +6,7 @@ import {
   automaticStartRoute,
   factoryGateIdle,
   humanWorkRoute,
+  idleWhileRunning,
   loginIdle,
   queuedRequestWillStart,
   usageIdle,
@@ -141,6 +142,34 @@ describe("factoryGateIdle", () => {
     "autoRun %p, humanWork %p, slotTaken %p gives %p",
     (autoRun, humanWork, slotTaken, expected) => {
       expect(factoryGateIdle({ autoRun, humanWork, slotTaken })).toBe(expected);
+    },
+  );
+});
+
+describe("idleWhileRunning", () => {
+  test.each([
+    ["auto run off and no human work", false, false, "auto_run_off"],
+    ["auto run off and human work", false, true, "busy"],
+    ["auto run on and no human work", true, false, "busy"],
+    ["auto run on and human work", true, true, "busy"],
+  ] as const)(
+    "gives the reason of a full slot (%s)",
+    (_case, autoRun, humanWork, expected) => {
+      expect(idleWhileRunning({ autoRun, humanWork })).toBe(expected);
+    },
+  );
+
+  test.each([
+    [false, false],
+    [false, true],
+    [true, false],
+    [true, true],
+  ] as const)(
+    "matches factoryGateIdle with a taken slot (autoRun %p, humanWork %p)",
+    (autoRun, humanWork) => {
+      expect(idleWhileRunning({ autoRun, humanWork })).toBe(
+        factoryGateIdle({ autoRun, humanWork, slotTaken: true }),
+      );
     },
   );
 });

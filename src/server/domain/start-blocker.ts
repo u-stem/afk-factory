@@ -11,6 +11,8 @@ import type { WorkItemStatus } from "@/server/domain/work-item";
  * `extension_invalid` は、拡張リポジトリの中身が、読めないか形に合わないこと。
  * `investigation_backlog` は調査の項目だけが持つ。確認待ちの調査が上限に達していて、人が結果を確認するまで着手しないこと。
  * `ci_running` はレビューの項目だけが持つ。PR の先頭のコミットの CI が終わっていなくて、終わるのを待っていること。
+ * `repository_busy` は PR を書く作業だけが持つ。同じリポジトリで、別の作業が PR を書いていて、終わるのを待っていること。
+ * `pull_request_busy` は、レビューと、PR を書く作業が持つ。同じ PR の、レビューと書く作業が重ならないよう、相手が終わるのを待っていること。
  */
 export type StartBlockReason =
   | "missing_config"
@@ -21,6 +23,8 @@ export type StartBlockReason =
   | "extension_invalid"
   | "investigation_backlog"
   | "ci_running"
+  | "repository_busy"
+  | "pull_request_busy"
   | RepositoryDenial;
 
 /** 待機中の項目に着手できない理由と、一時停止の項目を再開できない理由と、入力待ちの項目を続けられない理由。 */
@@ -31,7 +35,8 @@ export type StartBlocker =
  * 作業項目に、着手できない理由を答える。
  *
  * 待機中の項目は、状態、プロダクト、プロダクトのリポジトリの数、使うリポジトリ、着手の確かめの印の順に確かめる。
- * 一時停止と入力待ちの項目には、再開か続きの前の確かめが付けた、リポジトリを使ってはいけない印だけを答える。
+ * 一時停止と入力待ちの項目には、再開か続きの前の確かめが付けた、リポジトリを使ってはいけない印と、ほかの実行を待つ印(`repository_busy`、`pull_request_busy`)だけを答える。
+ * 確認待ちの項目には、ほかの実行を待つ印だけを答える。並んでいる修正依頼が始まるのを、待っているためである。
  * 拡張リポジトリの印は、一時停止と入力待ちの項目には答えない。どちらの実行も、準備のときに決めたコミットで続くため。
  *
  * @param input 項目の状態と、着手の判定に使う値。
@@ -57,6 +62,12 @@ export function startBlocker(input: {
       input.block === "ci_running"
       ? null
       : input.block;
+  }
+  if (input.status === "in_review") {
+    return input.block === "repository_busy" ||
+      input.block === "pull_request_busy"
+      ? input.block
+      : null;
   }
   if (input.status !== "todo") return null;
   if (input.productRepositories === undefined) return "no_product";

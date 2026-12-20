@@ -88,6 +88,23 @@ export function factoryGateIdle(input: {
 }
 
 /**
+ * 何かが動いている間に、ファクトリーが出す、着手しない理由を決める。
+ *
+ * 枠が全部使われているときの答え(`factoryGateIdle`)と同じである。自動進行の理由が先で、なければ `busy` である。
+ * 枠が空いていて、同時に進める実行が2つ以上でも、動いている間は、この理由だけを出す。
+ * 前の回の別の理由(使用率、確認待ちの上限など)が、実行の途中に画面へ出ないようにするため。
+ *
+ * @param input `autoRun` は自動進行が入っているか。`humanWork` は人が頼んだ作業があるか。
+ * @returns 着手しない理由。
+ */
+export function idleWhileRunning(input: {
+  readonly autoRun: boolean;
+  readonly humanWork: boolean;
+}): "auto_run_off" | "busy" {
+  return !input.autoRun && !input.humanWork ? "auto_run_off" : "busy";
+}
+
+/**
  * エージェントのログインの状態から、作業項目を始めない理由を決める。
  *
  * @param input `login` は読んだログインの状態。読めなかったときは undefined。`now` は今の時刻。

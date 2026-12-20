@@ -23,7 +23,7 @@ export type AccessBlock = {
  * 拡張リポジトリの印は、拡張リポジトリの名前(`repository`)を持つ。作業するリポジトリではない。
  * 拡張リポジトリを結び直したときと、確かめ直して通ったときに、その拡張リポジトリの印をまとめて外すため。
  * 壊れている印(`extension_invalid`)は、悪いファイルと、上限を超えて持たなかった件数(`issues`)を持つ。
- * 待ちの印(`investigation_backlog`、`ci_running`)は、この型には入れない。確かめの印とは別に持つ(`StartBlocks`)。
+ * 待ちの印(`investigation_backlog`、`ci_running`、`repository_busy`、`pull_request_busy`)は、この型には入れない。確かめの印とは別に持つ(`StartBlocks`)。
  */
 type StartBlock =
   | { readonly reason: "missing_config"; readonly repository: string }
@@ -47,10 +47,15 @@ type StartBlock =
  *
  * - `investigation_backlog`: 確認待ちの調査が上限に達していて、調査に着手しない。人が結果を確認すると外れる
  * - `ci_running`: PR の先頭のコミットの CI が終わっていなくて、レビューに着手しない。CI が終わるか、待つ上限が過ぎると外れる
+ * - `repository_busy`: 同じリポジトリで別の作業が PR を書いていて、PR を書く作業を始めない。その作業が終わると外れる
+ * - `pull_request_busy`: 同じ PR で、レビューと書く作業が重なるので、始めない。相手が終わると外れる
  */
 type StartWait = Extract<
   StartBlockReason,
-  "investigation_backlog" | "ci_running"
+  | "investigation_backlog"
+  | "ci_running"
+  | "repository_busy"
+  | "pull_request_busy"
 >;
 
 /**
@@ -58,7 +63,7 @@ type StartWait = Extract<
  *
  * 印は2種類ある。
  * - 確かめの印: 設定のファイル、拡張リポジトリ、リポジトリを使ってはいけない理由の印。間隔を置いた確かめ直しの目印も兼ねる
- * - 待ちの印(`StartWait`): 調査の上限(`investigation_backlog`)と、レビューの CI の待ち(`ci_running`)。リポジトリを持たない
+ * - 待ちの印(`StartWait`): 調査の上限(`investigation_backlog`)、レビューの CI の待ち(`ci_running`)、ほかの実行との重なりの待ち(`repository_busy`、`pull_request_busy`)。リポジトリを持たない
  *
  * 2つは、別に持つ。待ちの印が確かめの印を置き換えると、待ちが解けたときに、間隔を置いていた確かめが、待たずにやり直されるため。
  * 画面と状態に出す理由(`reasonOf`)は、待ちの印を先にする。着手の確かめは、待ちの印の項目の確かめを、飛ばすため。
