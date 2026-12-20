@@ -408,6 +408,11 @@
     - setup が git のフックを入れるコマンドを動かすとき、`core.hooksPath` があると失敗しうるため
       - 例: `lefthook install` など
     - コミットするのはエージェントだけなので、止めるのはエージェントだけでよい
+- エージェントの git には、自動の gc と保守も止めて渡す
+  - 設定 `gc.auto` を `0` に、`maintenance.auto` を `false` にする
+  - worktree は、複製のオブジェクトと参照の置き場を共有するため
+  - エージェントのコミットが gc を起こして、複製を書き換えるファクトリーの git と重ならないようにする
+  - ファクトリー自身の git も、同じ2つを止めている
 - git に、入力を待たせない
 - 本体の道具のバックグラウンド実行（`run_in_background`）を止める
   - 環境変数 `CLAUDE_CODE_DISABLE_BACKGROUND_TASKS` を渡す

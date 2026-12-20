@@ -43,8 +43,8 @@ describe("agentEnv", () => {
     );
   });
 
-  test("passes two git config entries to the agent", () => {
-    expect(envFrom({})["GIT_CONFIG_COUNT"]).toBe("2");
+  test("passes four git config entries to the agent", () => {
+    expect(envFrom({})["GIT_CONFIG_COUNT"]).toBe("4");
   });
 
   test("passes one git config entry to the command runner", () => {
@@ -53,6 +53,10 @@ describe("agentEnv", () => {
 
   test("leaves the git hooks path out of the command runner", () => {
     expect(envFrom({}, false)["GIT_CONFIG_KEY_1"]).toBeUndefined();
+  });
+
+  test("leaves the automatic git maintenance out of the command runner", () => {
+    expect(envFrom({}, false)["GIT_CONFIG_KEY_2"]).toBeUndefined();
   });
 
   test("disables the background tasks of the agent", () => {
@@ -97,6 +101,24 @@ describe("agentEnv", () => {
     expect([env["GIT_CONFIG_KEY_1"], env["GIT_CONFIG_VALUE_1"]]).toEqual([
       "core.hooksPath",
       "/dev/null",
+    ]);
+  });
+
+  test("turns off the automatic git gc of the agent", () => {
+    const env = envFrom({});
+
+    expect([env["GIT_CONFIG_KEY_2"], env["GIT_CONFIG_VALUE_2"]]).toEqual([
+      "gc.auto",
+      "0",
+    ]);
+  });
+
+  test("turns off the automatic git maintenance of the agent", () => {
+    const env = envFrom({});
+
+    expect([env["GIT_CONFIG_KEY_3"], env["GIT_CONFIG_VALUE_3"]]).toEqual([
+      "maintenance.auto",
+      "false",
     ]);
   });
 });
