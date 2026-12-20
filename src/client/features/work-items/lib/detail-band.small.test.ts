@@ -129,6 +129,20 @@ describe("bandFactsOf", () => {
     ).toBeUndefined();
   });
 
+  test("marks a queued request that waits for the repository", () => {
+    expect(
+      bandFactsOf(
+        bandItem({
+          status: "in_review",
+          startBlocker: "repository_busy",
+          changeRequest: GITHUB_ONLY_REQUEST,
+        }),
+        undefined,
+        true,
+      ).changeRequestWait,
+    ).toBe("repository_busy");
+  });
+
   test("takes from the stop whether no fix was started for want of budget", () => {
     expect(
       bandFactsOf(

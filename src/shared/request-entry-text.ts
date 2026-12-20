@@ -5,6 +5,7 @@
  * 人が今頼んだ中身には、出どころの印を出さない。印は、GitHub のコメントにだけ付ける。
  */
 
+import type { StartBlocker } from "@/shared/api-types";
 import { formatReleaseTime } from "@/shared/date-format";
 import {
   holdsHumanEntry,
@@ -132,7 +133,9 @@ export type ChangeRequestWait =
   | "auto_run"
   | "finding_off"
   | "finding_review_off"
-  | "finding_label";
+  | "finding_label"
+  | "repository_busy"
+  | "pull_request_busy";
 
 /**
  * 並んでいる依頼が、始まらずに待っているとき、何を待っているかを決める。知らせの帯の文を選ぶのに使う。
@@ -142,9 +145,11 @@ export type ChangeRequestWait =
  * - `finding_off`: レビューの指摘だけの依頼が、設定の「指摘の自動修正」が切れているので始まらない
  * - `finding_review_off`: レビューの指摘だけの依頼が、設定の「PR のレビュー」が切れているので始まらない
  * - `finding_label`: レビューの指摘だけの依頼が、レビューを頼んだラベルが付いていると確かめられないので始まらない(外された、PR が閉じられた、付けたのが利用者でない)
+ * - `repository_busy`、`pull_request_busy`: ほかの実行と重なるので、その実行が終わるまで始まらない。人の手は要らず、ひとりでに始まる
  *
  * @param request 並んでいる依頼の、中身と、始まるか(詳細の応答の `changeRequest`)。なければ null。`findingHold` は、指摘だけの依頼を始めない理由。
  * @param autoRun 自動進行が入っているか。ファクトリーの状態が読めていなければ undefined。
+ * @param startBlocker 項目の着手できない理由。重なりの待ちの印(`repository_busy`、`pull_request_busy`)だけを読む。省くと、重なりは待っていないとする。
  * @returns 待っているもの。待っていなければ undefined。
  */
 export function changeRequestWaitOf(
@@ -154,13 +159,18 @@ export function changeRequestWaitOf(
     readonly findingHold?: "setting_off" | "review_off" | "label_gone" | null;
   } | null,
   autoRun: boolean | undefined,
+  startBlocker?: StartBlocker | null,
 ): ChangeRequestWait | undefined {
   if (request === null) return undefined;
   if (isAutomaticResolutionNotStarting(request)) return "resolution";
   if (request.findingHold === "setting_off") return "finding_off";
   if (request.findingHold === "review_off") return "finding_review_off";
   if (request.findingHold === "label_gone") return "finding_label";
-  return waitsForAutoRun(request.entries, autoRun) ? "auto_run" : undefined;
+  if (waitsForAutoRun(request.entries, autoRun)) return "auto_run";
+  return startBlocker === "repository_busy" ||
+    startBlocker === "pull_request_busy"
+    ? startBlocker
+    : undefined;
 }
 
 /**

@@ -10,6 +10,20 @@ import { findingSwitchOf } from "@/server/application/finding-fix-hold";
 import type { FindingFixHolds } from "@/server/application/finding-fix-holds";
 import { firstFreeBranch } from "@/server/application/free-branch";
 import {
+  applyOccupancyMarks,
+  blockedPullRequests,
+  dropStaleOccupancyMarks,
+  occupancyWaitOf,
+  type PlacedWork,
+  startableWork,
+} from "@/server/application/occupancy-waits";
+import {
+  describeRun,
+  listOccupiedRuns,
+  listOccupyingRuns,
+  pullRequestOf,
+} from "@/server/application/occupied-runs";
+import {
   autoResumeReadyAtMs,
   countGateReviews,
   livePausedRuns,
@@ -25,6 +39,7 @@ import type { IdGenerator } from "@/server/application/ports/id-generator";
 import type { InputRequestRepository } from "@/server/application/ports/input-request-repository";
 import type { LeakScanner } from "@/server/application/ports/leak-scanner";
 import type { ProductRepository } from "@/server/application/ports/product-repository";
+import type { PullRequestIntakeStore } from "@/server/application/ports/pull-request-intake-store";
 import type {
   PausedRun,
   Run,
@@ -59,6 +74,7 @@ import {
   automaticStartRoute,
   factoryGateIdle,
   humanWorkRoute,
+  idleWhileRunning,
   loginIdle,
   usageIdle,
 } from "@/server/application/start-conditions";
@@ -81,8 +97,8 @@ import type { GhFailure } from "@/server/domain/gh-failure";
 import type { InputRequest } from "@/server/domain/input-request";
 import { INVESTIGATION_REPORTED_LIMIT } from "@/server/domain/investigation";
 import {
-  nextResume,
   nextWorkItem,
+  resumeOrder,
   type StartCandidate,
 } from "@/server/domain/next-work-item";
 import { needsPatternJudgement } from "@/server/domain/pattern-routing";
@@ -98,6 +114,11 @@ import {
   workTreeOwnerId,
 } from "@/server/domain/run";
 import {
+  heldByBlockedWork,
+  placementBlock,
+  type PlacementCandidate,
+} from "@/server/domain/run-occupancy";
+import {
   flowOf,
   followsPullRequest,
   isSetupKind,
@@ -105,6 +126,7 @@ import {
   leavesResultText,
   type WorkItem,
   type WorkItemStatus,
+  writesPullRequest,
 } from "@/server/domain/work-item";
 import { effectiveRepository } from "@/server/domain/work-item-repository-choice";
 
@@ -114,7 +136,8 @@ type StartNextDeps = {
   readonly settings: Pick<FactorySettingsRepository, "get">;
   readonly runs: Pick<
     RunRepository,
-    | "findRunning"
+    | "listRunning"
+    | "findById"
     | "listPaused"
     | "listInReview"
     | "listByWorkItem"
@@ -140,6 +163,8 @@ type StartNextDeps = {
     "listAnswered" | "countUnanswered"
   >;
   readonly products: Pick<ProductRepository, "list" | "findById">;
+  /** レビューの項目が読む PR。重なりを決めるときに使う。 */
+  readonly pullRequests: Pick<PullRequestIntakeStore, "findByWorkItem">;
   readonly status: Pick<FactoryStatus, "login" | "lastRateLimit">;
   readonly git: Pick<GitWorkspace, "branchTaken">;
   /** PR の作成と push に使う、利用者の gh のログイン。 */
@@ -173,15 +198,16 @@ type StartNextDeps = {
   /**
    * 自動の更新。実行が動いていない合間に、新しい作業より先に予約する。
    * 予約したら、新しい作業の開始を止めた(`hold`)ので、この回は何も始めない。
+   * 実行が動いている間は、予約できる間(`canReserveAutomatic`)、新しい作業を始めない。合間をつくって、予約するため。
    */
-  readonly update: Pick<UpdateRun, "reserveAutomatic">;
+  readonly update: Pick<UpdateRun, "reserveAutomatic" | "canReserveAutomatic">;
   /** 確かめの結果の記録先。画面が、着手しない理由を出すために読む。 */
   readonly state: Pick<StartState, "record">;
   readonly clock: Clock;
   readonly ids: IdGenerator;
   readonly runWorkItem: RunWorkItem;
-  /** 止めた流れが、まだ動いていないかを見る。止めた流れが git の手順を終えるまで、次の流れを始めないため。 */
-  readonly control: Pick<RunControl, "hasActive">;
+  /** 止めた流れが、まだ動いていないかを見る。止めた流れも枠を使っているとみなし、その worktree を、次の流れが使わないようにするため。 */
+  readonly control: Pick<RunControl, "activeRunIds">;
   /** 着手した実行が終わった後に呼ぶ。失敗で終わったときも呼ぶ。続けて次の着手を確かめるため。 */
   readonly onRunSettled: () => void;
   /** 着手を止めない失敗を記録する。待たずに始めた実行が投げた例外と、複製を最新にできなかったリポジトリ。 */
@@ -255,6 +281,11 @@ type Memory = {
   readonly checkedAt: Map<string, number>;
   /** 最後に、リポジトリを確かめられなかったことを知らせた時刻。確かめられると消す。 */
   readonly checkReportedAt: Map<string, number>;
+  /**
+   * この回に、枠を使っている実行との重なりだけで始められないと確かめた項目。回の始めに空にする。
+   * 回の終わりに、ここにない項目の重なりの印を外す(`dropStaleOccupancyMarks`)。
+   */
+  readonly occupancyMarked: Set<string>;
 };
 
 // gh にログインしている答えを使い回す長さ。15秒ごとの確かめのたびに、gh を動かさないため。
@@ -274,7 +305,7 @@ const LEAK_SCANNER_CACHE_MS = 5 * 60 * 1000;
  * 入力待ちの続きは、人が補足を渡して「続ける」を押した止まり(`listAnswered`)を、答えた順に、止まった実行の作業のフォルダで始める。
  * 止まった実行が、項目の PR を作る側の最新の実行でなければ、始めない。項目が入力待ちでなくなったか、答えが消えたときも、始めない。
  * 始める前に、再開と同じく、作業項目が使うリポジトリと、実行の名前を、GitHub で確かめる。使ってはいけなければ、印を付けて始めない。印は、続きを待つ間も残す。
- * 実行が進行中のとき、ログインがないとき、利用の上限に達しているときは、再開と同じく控える。
+ * 枠が全部使われているとき、ログインがないとき、利用の上限に達しているときは、再開と同じく控える。
  * 修正依頼で始めるときも、再開と同じく、作業項目が使うリポジトリを GitHub で確かめる。
  * 依頼を出した後に PR が替わった(閉じて、やり直した)依頼と、確認待ちでなくなった項目の依頼は、始めない。
  * 修正の実行の行を足すことと、依頼が実行を指すことと、作業項目を確認待ちから進行中にすることは、1つのトランザクションで行う。
@@ -315,7 +346,13 @@ const LEAK_SCANNER_CACHE_MS = 5 * 60 * 1000;
  * 利用の上限で一時停止した実行は、自動進行が入っていれば、解除の時刻を過ぎた後に再開する。
  * CI のファイルの変更で止めた実行は、ファクトリーが再開を試さない。人が承認して進めるか、中止するまで待つ。
  * 確かめの途中で「再開」を押されたら、待機中の項目に着手せず、その回で再開する。着手できる項目がなかったときも、その回で再開する。
- * 止めた流れが動いている間は、何も始めない。
+ * 枠を使うのは、進行中の実行と、止めた後も流れが終わっていない実行である。数は設定(`parallelRuns`)で決める。
+ * 枠が空いていても、同じリポジトリで別の実行が PR を書いているときは、PR を書く実行を始めない。同じ PR を、レビューと書く実行が取り合うときと、同じ worktree の持ち主の実行が動いているときも、始めない(`placementBlock`)。
+ * 重なりで始められない作業は、飛ばして残りから選び、項目に待ちの印(`repository_busy`、`pull_request_busy`)を付ける。重なりは、GitHub に問い合わせる前に決める。
+ * 人が頼んだ作業が、重なりで始められないときは、人が頼んだ作業に数えない。待機中の項目を止めないため。
+ * レビューは、同じ PR を直す作業が、重なりのせいで待っている間も、始めない。
+ * 動いている実行がなければ、自動の更新を先に予約する。動いている間は、予約できる間(`canReserveAutomatic`)、何も始めず、合間をつくる。
+ * 何かが動いている間は、着手しない理由に、自動進行の理由か `busy` だけを出す(`idleWhileRunning`)。
  * 同時に呼ばれたら、1回の確かめの結果を分け合う。2件を始めず、同じ複製を重ねて fetch しないため。
  * 確かめの結果は、分け合った呼び出しの数によらず、1回だけ記録する。
  *
@@ -345,6 +382,7 @@ export function createStartNextWorkItem(
     ),
     checkedAt: new Map(),
     checkReportedAt: new Map(),
+    occupancyMarked: new Set(),
   };
   return () => {
     inFlight ??= startNext(deps, memory)
@@ -389,34 +427,83 @@ function cachedFailure(
   };
 }
 
+// 1回の着手の確かめ。回が終わるたびに、重なりの待ちの印を、この回に確かめた項目だけにする。
+// 門で終わった回(枠が全部使われている、自動進行が切れている、更新で止めている)も、投げた回も、同じである。
+// 印は、今、重なりだけで始められない項目にだけ残す。ほかの理由で待つ項目に、古い理由を出さないため。
 async function startNext(
+  deps: StartNextDeps,
+  memory: Memory,
+): Promise<StartNextResult> {
+  memory.occupancyMarked.clear();
+  try {
+    return await decideNext(deps, memory);
+  } finally {
+    dropStaleOccupancyMarks(deps.blocks, memory.occupancyMarked);
+  }
+}
+
+async function decideNext(
   deps: StartNextDeps,
   memory: Memory,
 ): Promise<StartNextResult> {
   // 止めている間は、何も読まず、何も始めない。複製の取り込みと GitHub への問い合わせも、控える。
   if (deps.hold.active()) return { idle: "held" };
-  // 実行が動いていない合間なら、着手より先に、自動の更新を予約する。
+  // 枠を使っている実行がなければ、合間なので、着手より先に、自動の更新を予約する。
   // 待機中の項目が続くと、合間は、実行が終わってから次を始めるまでの間にしかない。見張りは、その間を捉えられない。
   // 動いている実行があるときは、予約しない。予約すると、人の操作で着手を頼んでも、更新が終わるまで断られる。
+  // 同時に進める実行が2つ以上でも、枠を埋め続けると合間が来ない。予約できる間は、新しい作業を始めない(`startRound`)。
   // 自動進行が切れていても、予約する。自動の更新は、自動進行とは別の設定である。
-  if (!slotTaken(deps) && deps.update.reserveAutomatic()) {
+  if (listOccupiedRuns(deps).length === 0 && deps.update.reserveAutomatic()) {
     return { idle: "held" };
   }
-  const paused = livePausedRuns(deps);
   const settings = deps.settings.get();
-  const resume = resumeCandidate(deps, memory, paused, settings);
-  const resumable = resume !== undefined;
+  const paused = livePausedRuns(deps);
+  const works = readyHumanWork(deps, memory, paused, settings);
+  const result = await startRound(deps, memory, { settings, paused, works });
+  // 何かが動いている間は、枠が全部使われているときと同じ理由だけを出す。
+  // 同時に進める実行が2つ以上だと、枠が空いていて、この回が先まで進む。その回の別の理由(使用率、確認待ちの上限など)が、実行の途中に画面へ出ないようにするため。
+  // 止めている理由(`held`)は、動いている実行とは関わらずに出す。
+  if (
+    "idle" in result &&
+    result.idle !== "held" &&
+    listOccupiedRuns(deps).length > 0
+  ) {
+    return {
+      idle: idleWhileRunning({
+        autoRun: settings.autoRun,
+        humanWork: works.some((work) => work.humanAsked),
+      }),
+    };
+  }
+  return result;
+}
+
+// 枠が空いているときだけ、新しい作業を始める。人が頼んだ作業を先に、続けて待機中の項目を選ぶ。
+async function startRound(
+  deps: StartNextDeps,
+  memory: Memory,
+  start: {
+    readonly settings: FactorySettings;
+    readonly paused: readonly PausedRun[];
+    readonly works: readonly HumanWork[];
+  },
+): Promise<StartNextResult> {
+  const { settings, paused, works } = start;
   // 人が頼んだ作業。「再開」を押された実行と、補足を渡して続けると決めた入力待ちの止まりと、画面か CLI で打った中身を持つ、並んでいる修正依頼。
   // 打った中身を持たない依頼(GitHub のコメントだけ)は、人が今頼んだ作業ではないので、含めない。
-  const human =
-    resumable ||
-    continuationCandidate(deps, memory) !== undefined ||
-    revisionCandidate(deps, memory, "human_asked") !== undefined;
+  // 枠を使っている実行のせいで始められない作業は、人が頼んだ作業として数えない。待機中の項目を止めないため。
+  const asked = works.filter((work) => work.humanAsked);
+  const human = startableWork(asked, "human_asked").length > 0;
+  // 枠が全部使われているときと、動いている実行がある間に、自動の更新を予約できるときは、新しい作業を始めない。
+  const occupied = listOccupiedRuns(deps).length;
+  const slotTaken =
+    occupied >= settings.parallelRuns ||
+    (occupied > 0 && deps.update.canReserveAutomatic());
   const gate =
     factoryGateIdle({
       autoRun: settings.autoRun,
       humanWork: human,
-      slotTaken: slotTaken(deps),
+      slotTaken,
     }) ?? (await loginAndToolsIdle(deps, memory));
   if (gate !== undefined) {
     // 自動進行が切れていても、設定のファイルは読む。行が「設定のファイルがありません」と言えるのは、読んだ後だけであるため。
@@ -445,7 +532,8 @@ async function startNext(
     automatedRevisionWaiting:
       !human &&
       revisions === "all" &&
-      revisionCandidate(deps, memory, "all") !== undefined,
+      startableWork(readyHumanWork(deps, memory, paused, settings), "all")
+        .length > 0,
     usage,
   });
   const round: StartRound = {
@@ -511,6 +599,16 @@ async function startFromCandidates(
 ): Promise<StartNextResult> {
   const { settings, paused, revisions, configRound, extensionRound } = round;
   const candidates = readyCandidates(deps);
+  // 枠を使っている実行は、回の間に減ることしかない(始めるのは、この回だけである)。そのため、候補ごとに読み直さず、1回だけ読む。
+  // 減った分は、次の回が拾う。待ちの印が、1回余計に残るだけである。
+  const occupied = listOccupyingRuns(deps);
+  // 枠を使っている実行のせいで始められない、直す作業の PR。その PR のレビューは、作業が始まるまで始めない。
+  // 人が頼んだ作業の待ちの印も、ここで付け外しされる。
+  const heldPullRequests = blockedPullRequests(
+    readyHumanWork(deps, memory, paused, settings, occupied),
+  );
+  // 候補のリポジトリの GitHub の ID は、プロダクトごとに1回だけ引く。
+  const repositoryIds = repositoryIdsOf(deps);
   deps.reviewCiWait.keepOnly(new Set(candidates.map((ready) => ready.id)));
   forgetStaleBlocks(
     deps.blocks,
@@ -571,6 +669,19 @@ async function startFromCandidates(
     }
     if (deps.blocks.get(candidate.id)?.reason === "setup_in_progress") {
       deps.blocks.delete(candidate.id);
+    }
+    // 枠を使っている実行と重なる項目は、その実行が終わるまで着手しない。待つ間は、次の候補へ進む。
+    // 同じリポジトリを書く実行と、同じ PR を取り合う実行が、重なるものである。GitHub に問い合わせる前に決められるので、先に確かめる。
+    // 待ちの印は、確かめの印とは別に付ける。待ちが解けたときに、間隔を置いていた確かめを、待たずにやり直さないため。
+    const occupancyWait = occupancyWaitOf({
+      candidate: candidatePlacement(deps, candidate, repositoryIds),
+      occupied,
+      blockedPullRequests: heldPullRequests,
+    });
+    if (occupancyWait !== undefined) {
+      deps.blocks.setWait(candidate.id, occupancyWait);
+      memory.occupancyMarked.add(candidate.id);
+      continue;
     }
     // 確認待ちの調査が上限に達していれば、調査には着手しない。人が結果を確認すると、次の回で外れる。
     // 上限の印は、確かめの印とは別に付ける。上限が空いたときに、間隔を置いていた確かめを、待たずにやり直さないため。
@@ -706,14 +817,11 @@ async function readConfigsOnly(
   deps: StartNextDeps,
   memory: Pick<Memory, "sweepGhLoggedIn">,
 ): Promise<void> {
-  if (slotTaken(deps) || !(await memory.sweepGhLoggedIn())) return;
+  if (listOccupiedRuns(deps).length > 0 || !(await memory.sweepGhLoggedIn())) {
+    return;
+  }
   await deps.checkConfigs(deps.configs.beginRound());
   await deps.checkExtensions(deps.extensionChecks.beginRound());
-}
-
-// 一時停止で止めた流れは、git の clone や worktree の手順を終えるまで動き続ける。その間は、枠を使っているとみなす。
-function slotTaken(deps: StartNextDeps): boolean {
-  return deps.runs.findRunning() !== undefined || deps.control.hasActive();
 }
 
 // push と PR に使う道具の理由。
@@ -738,21 +846,22 @@ async function loginAndToolsIdle(
   return pushToolsIdle(memory);
 }
 
-// 再開する実行を選ぶ。止めた流れが動いている間は、`factoryGateIdle` と `loginAndToolsIdle` が着手を控えるので、同じ worktree を2つの流れで使うことはない。
+// 再開する実行を、再開する順に選ぶ。
 // 再開の前の確かめで使ってはいけないと分かった実行は、確かめ直しの間隔の間、選ばない。待機中の項目への着手を止めないため。
-function resumeCandidate(
+// 枠を使っている実行との重なりは、ここでは見ない(`readyHumanWork`)。
+function resumeCandidates(
   deps: StartNextDeps,
   memory: Memory,
   paused: readonly PausedRun[],
   settings: AutoRunSetting,
-): Run | undefined {
+): readonly Run[] {
   const eligible = paused.filter((run) => {
     const target = resumeTarget(deps, run);
     return !recentlyBlocked(deps, memory, target, NO_REPOSITORIES);
   });
   // 1回の決めは、1つの時刻で行う。
   const now = deps.clock.now();
-  const id = nextResume(
+  const order = resumeOrder(
     eligible.map((run) => ({
       runId: run.id,
       requestedAtMs: run.resumeRequestedAt?.getTime() ?? null,
@@ -761,7 +870,9 @@ function resumeCandidate(
     settings.autoRun,
     now.getTime(),
   );
-  return eligible.find((run) => run.id === id);
+  return eligible
+    .filter((run) => order.includes(run.id))
+    .sort((a, b) => order.indexOf(a.id) - order.indexOf(b.id));
 }
 
 /**
@@ -775,38 +886,33 @@ type RevisionScope = "human_asked" | "all";
 /** 自動進行の設定だけを読む関数が、受け取る設定。 */
 type AutoRunSetting = Pick<FactorySettings, "autoRun">;
 
-/** 始められる修正依頼と、その依頼が指す、PR を作った実行。 */
+/** 始められる修正依頼と、その依頼が指す、PR を作った実行。`humanAsked` は、人が今頼んだ中身を持つか。 */
 type RevisionCandidate = {
   readonly request: ChangeRequest;
   readonly origin: Run;
+  readonly humanAsked: boolean;
 };
 
 // 今始められる修正依頼を、依頼の古い順に選ぶ。
-// `scope` が `human_asked` なら、自動進行によらず始まる中身(`startsWithoutAutoRun`)を持たない依頼(GitHub のコメントだけの依頼と、ファクトリーが並べた依頼と、レビューの指摘の依頼)は選ばない。人が今頼んだ作業ではないため。
+// 人が今頼んだ中身(`startsWithoutAutoRun`)を持たない依頼(GitHub のコメントだけの依頼と、ファクトリーが並べた依頼と、レビューの指摘の依頼)も選び、`humanAsked` で見分ける。人が今頼んだ作業ではないため。
 // 指摘だけの依頼は、「指摘の自動修正」と「PR のレビュー」の設定が入っていて、ラベルを確かめて付いているときだけ選ぶ(`FindingFixHolds`)。
 // 項目が確認待ちで、依頼が、その項目の今の PR を作った実行を指すときだけ選ぶ。
 // 確認待ちでなくなった項目(PR がマージされたか閉じられた)と、閉じてやり直す前の PR への依頼は、始めない。
 // 再開の前の確かめで使ってはいけないと分かった項目は、確かめ直しの間隔の間、選ばない。ほかの作業を止めないため。
-function revisionCandidate(
+function revisionCandidates(
   deps: StartNextDeps,
   memory: Memory,
-  scope: RevisionScope,
-): RevisionCandidate | undefined {
+): readonly RevisionCandidate[] {
   const queued = deps.changeRequests.listQueued();
-  if (queued.length === 0) return undefined;
+  if (queued.length === 0) return [];
   const switches = {
     settings: deps.settings.get(),
     findingHolds: deps.findingHolds,
   };
   // 新しい順に並ぶので、項目ごとに最初の実行が、今の PR を作った実行である。
   const inReview = deps.runs.listInReview();
+  const found: RevisionCandidate[] = [];
   for (const request of queued) {
-    if (
-      scope === "human_asked" &&
-      !someEntryAnswers("startsWithoutAutoRun", request.entries)
-    ) {
-      continue;
-    }
     // レビューの指摘だけの依頼は、「指摘の自動修正」と「PR のレビュー」の設定が入っていて、ラベルを確かめて付いている間だけ始める。
     // 人が今頼んだ中身や、GitHub のコメントと並んだ依頼は、指摘だけではないので、人の規則に従う。指摘は、始めた後の指示で、直さず見送らせる。
     if (
@@ -828,14 +934,170 @@ function revisionCandidate(
         NO_REPOSITORIES,
       )
     ) {
-      return { request, origin };
+      found.push({
+        request,
+        origin,
+        humanAsked: someEntryAnswers("startsWithoutAutoRun", request.entries),
+      });
     }
   }
-  return undefined;
+  return found;
+}
+
+/** 始められる再開、入力待ちの続き、修正依頼。枠を使っている実行との重なりを添える。 */
+type HumanWork =
+  | (PlacedWork & { readonly kind: "resume"; readonly run: Run })
+  | (PlacedWork & {
+      readonly kind: "continuation";
+      readonly candidate: ContinuationCandidate;
+    })
+  | (PlacedWork & {
+      readonly kind: "revision";
+      readonly candidate: RevisionCandidate;
+    });
+
+type ResumeWork = Extract<HumanWork, { readonly kind: "resume" }>;
+type ContinuationWork = Extract<HumanWork, { readonly kind: "continuation" }>;
+type RevisionWork = Extract<HumanWork, { readonly kind: "revision" }>;
+
+// 実行が使う worktree とリポジトリと PR を、重なりの材料にして、今の枠との重なりを添える。
+// 続きと修正の実行は、元の実行の worktree と PR を使うので、元の実行から決める。
+function placeWork(
+  deps: StartNextDeps,
+  occupied: ReturnType<typeof listOccupyingRuns>,
+  run: Run,
+): Pick<PlacedWork, "placement" | "block"> {
+  const placement = describeRun(deps, run);
+  return {
+    placement,
+    block: placementBlock({ candidate: placement, occupied }),
+  };
+}
+
+/**
+ * 人が頼んだ作業を、再開、入力待ちの続き、修正依頼の順に、すべて読む。
+ *
+ * 人が頼んでいない修正依頼(`humanAsked` が偽)も含める。始められるかは、`startableWork` で絞る。
+ * 枠を使っている実行のせいで始められない作業には、理由を添え、項目に待ちの印を付ける。始められる作業からは、その印を外す。
+ * 待つかどうかは、GitHub に問い合わせる前に決まる。
+ *
+ * @param paused 生きている一時停止の実行。
+ * @param occupied 枠を使っている実行。省くと、今読む。
+ */
+function readyHumanWork(
+  deps: StartNextDeps,
+  memory: Memory,
+  paused: readonly PausedRun[],
+  settings: AutoRunSetting,
+  occupied: ReturnType<typeof listOccupyingRuns> = listOccupyingRuns(deps),
+): readonly HumanWork[] {
+  const works: HumanWork[] = [
+    ...resumeCandidates(deps, memory, paused, settings).map(
+      (run): HumanWork => ({
+        kind: "resume",
+        run,
+        workItemId: run.workItemId,
+        humanAsked: true,
+        ...placeWork(deps, occupied, run),
+      }),
+    ),
+    ...continuationCandidates(deps, memory).map((candidate): HumanWork => ({
+      kind: "continuation",
+      candidate,
+      workItemId: candidate.stopped.workItemId,
+      humanAsked: true,
+      ...placeWork(deps, occupied, candidate.stopped),
+    })),
+    ...revisionCandidates(deps, memory).map((candidate): HumanWork => ({
+      kind: "revision",
+      candidate,
+      workItemId: candidate.origin.workItemId,
+      humanAsked: candidate.humanAsked,
+      ...placeWork(deps, occupied, candidate.origin),
+    })),
+  ];
+  applyOccupancyMarks(deps.blocks, works, memory.occupancyMarked);
+  return works;
+}
+
+// 今始められる再開、入力待ちの続き、修正依頼を、書く直前に読み直す。
+function startableHumanWork(
+  deps: StartNextDeps,
+  memory: Memory,
+  settings: AutoRunSetting,
+  scope: RevisionScope,
+): readonly HumanWork[] {
+  return startableWork(
+    readyHumanWork(deps, memory, livePausedRuns(deps), settings),
+    scope,
+  );
+}
+
+function isResume(work: HumanWork): work is ResumeWork {
+  return work.kind === "resume";
+}
+
+function isContinuation(work: HumanWork): work is ContinuationWork {
+  return work.kind === "continuation";
+}
+
+function isRevision(work: HumanWork): work is RevisionWork {
+  return work.kind === "revision";
+}
+
+// 今始められる再開の実行。
+function startableResume(
+  deps: StartNextDeps,
+  memory: Memory,
+  settings: AutoRunSetting,
+): Run | undefined {
+  return startableHumanWork(deps, memory, settings, "all").find(isResume)?.run;
+}
+
+// 今始められる入力待ちの続き。
+function startableContinuation(
+  deps: StartNextDeps,
+  memory: Memory,
+  settings: AutoRunSetting,
+): ContinuationCandidate | undefined {
+  return startableHumanWork(deps, memory, settings, "all").find(isContinuation)
+    ?.candidate;
+}
+
+// 今始められる修正依頼。`scope` が `human_asked` なら、人が今頼んだ中身を持つ依頼だけ。
+function startableRevision(
+  deps: StartNextDeps,
+  memory: Memory,
+  settings: AutoRunSetting,
+  scope: RevisionScope,
+): RevisionCandidate | undefined {
+  return startableHumanWork(deps, memory, settings, scope).find(isRevision)
+    ?.candidate;
+}
+
+// 待機中の項目の、重なりを決める材料。新しい worktree を作るので、持ち主の実行は持たない。
+function candidatePlacement(
+  deps: StartNextDeps,
+  candidate: ReadyCandidate,
+  repositoryIds: RepositoryIds,
+): PlacementCandidate {
+  return {
+    writes: writesPullRequest(candidate.kind),
+    repository: {
+      githubId: repositoryIds(candidate.productId, candidate.repository),
+      fullName: candidate.repository,
+    },
+    workTreeOwnerId: null,
+    pullRequest:
+      flowOf(candidate.kind) === "review"
+        ? pullRequestOf(deps, candidate.id)
+        : null,
+  };
 }
 
 // 人が頼んだ作業を始める。再開を先にし、再開するものがなければ、入力待ちの続きを、続けて、並んでいる修正依頼を始める。
 // 先の作業が、ほかの理由(gh で確かめられないなど)で始めなかったときは、その理由を返す。
+// 枠を使っている実行のせいで始められない作業は、選ばない。ほかの作業を、そのまま始める。
 // `revisions` が `human_asked` なら、打った中身を持たない依頼(GitHub のコメントだけ)は始めない。
 async function humanWorkOrIdle(
   deps: StartNextDeps,
@@ -847,11 +1109,11 @@ async function humanWorkOrIdle(
   if ("started" in resumed || resumed.idle !== "nothing_to_start") {
     return resumed;
   }
-  const continued = await continueOrIdle(deps, memory);
+  const continued = await continueOrIdle(deps, memory, settings);
   if ("started" in continued || continued.idle !== "nothing_to_start") {
     return continued;
   }
-  return reviseOrIdle(deps, memory, revisions);
+  return reviseOrIdle(deps, memory, settings, revisions);
 }
 
 /** 続きを始められる、答えた止まりと、止まった実行と、その実行の着手のコミット。 */
@@ -861,14 +1123,15 @@ type ContinuationCandidate = {
   readonly startSha: string;
 };
 
-// 今始められる入力待ちの続きを、答えた順に選ぶ。
+// 今始められる入力待ちの続きを、答えた順にすべて選ぶ。
 // 項目が入力待ちで、止まりが、その項目の PR を作る側の最新の実行の止まりであるときだけ選ぶ。
 // 止まった実行が、着手のコミットを持たなければ(準備を終えていない)、続けられないので選ばない。
 // 再開の前の確かめで使ってはいけないと分かった項目は、確かめ直しの間隔の間、選ばない。ほかの作業を止めないため。
-function continuationCandidate(
+function continuationCandidates(
   deps: StartNextDeps,
   memory: Memory,
-): ContinuationCandidate | undefined {
+): readonly ContinuationCandidate[] {
+  const found: ContinuationCandidate[] = [];
   for (const request of deps.inputRequests.listAnswered()) {
     const item = deps.workItems.findById(request.workItemId);
     if (item?.status !== "awaiting_input") continue;
@@ -884,10 +1147,10 @@ function continuationCandidate(
         NO_REPOSITORIES,
       )
     ) {
-      return { request, stopped, startSha };
+      found.push({ request, stopped, startSha });
     }
   }
-  return undefined;
+  return found;
 }
 
 // 答えた止まりで、続きの実行を始める。
@@ -896,8 +1159,9 @@ function continuationCandidate(
 async function continueOrIdle(
   deps: StartNextDeps,
   memory: Memory,
+  settings: AutoRunSetting,
 ): Promise<StartNextResult> {
-  const candidate = continuationCandidate(deps, memory);
+  const candidate = startableContinuation(deps, memory, settings);
   if (candidate === undefined) return { idle: "nothing_to_start" };
   const { stopped } = candidate;
   const access = await checkAccess(
@@ -921,7 +1185,7 @@ async function continueOrIdle(
   // 印を外す前に確かめて、止めて戻るときに印を落とさない。確かめから書くまで、await を挟まない。
   if (deps.hold.active()) return { idle: "held" };
   clearAccessBlock(deps, stopped.workItemId);
-  const again = continuationCandidate(deps, memory);
+  const again = startableContinuation(deps, memory, settings);
   return again?.request.id === candidate.request.id && continueRun(deps, again)
     ? { started: stopped.workItemId }
     : { idle: "nothing_to_start" };
@@ -972,9 +1236,10 @@ function continueRun(
 async function reviseOrIdle(
   deps: StartNextDeps,
   memory: Memory,
+  settings: AutoRunSetting,
   revisions: RevisionScope,
 ): Promise<StartNextResult> {
-  const candidate = revisionCandidate(deps, memory, revisions);
+  const candidate = startableRevision(deps, memory, settings, revisions);
   if (candidate === undefined) return { idle: "nothing_to_start" };
   const { origin } = candidate;
   const access = await checkAccess(
@@ -998,7 +1263,7 @@ async function reviseOrIdle(
   // 印を外す前に確かめて、止めて戻るときに印を落とさない。確かめから書くまで、await を挟まない。
   if (deps.hold.active()) return { idle: "held" };
   clearAccessBlock(deps, origin.workItemId);
-  const again = revisionCandidate(deps, memory, revisions);
+  const again = startableRevision(deps, memory, settings, revisions);
   return again?.request.id === candidate.request.id && reviseRun(deps, again)
     ? { started: origin.workItemId }
     : { idle: "nothing_to_start" };
@@ -1059,7 +1324,7 @@ async function resumeOrIdle(
   memory: Memory,
   settings: AutoRunSetting,
 ): Promise<StartNextResult> {
-  const run = resumeCandidate(deps, memory, livePausedRuns(deps), settings);
+  const run = startableResume(deps, memory, settings);
   if (run === undefined) return { idle: "nothing_to_start" };
   const access = await checkAccess(
     deps,
@@ -1083,7 +1348,7 @@ async function resumeOrIdle(
   if (deps.hold.active()) return { idle: "held" };
   // 印は、実行の名前まで確かめてから外す。途中で外すと、同じ印を付け直すまでの間、画面から印が消えるため。
   clearAccessBlock(deps, run.workItemId);
-  const again = resumeCandidate(deps, memory, livePausedRuns(deps), settings);
+  const again = startableResume(deps, memory, settings);
   return again?.id === run.id && resumeRun(deps, again)
     ? { started: run.workItemId }
     : { idle: "nothing_to_start" };
@@ -1572,6 +1837,23 @@ function snapshot(
   };
 }
 
+/** プロダクトに登録したリポジトリの、GitHub の ID を引く関数。 */
+type RepositoryIds = (productId: string, repository: string) => string | null;
+
+// 回の間、プロダクトを1回ずつだけ読む `RepositoryIds`。登録の名前の書き戻しは、回の途中で起きても、この回の重なりの判断には使わない。
+function repositoryIdsOf(deps: StartNextDeps): RepositoryIds {
+  const products = new Map<
+    string,
+    ReturnType<StartNextDeps["products"]["findById"]>
+  >();
+  return (productId, repository) => {
+    if (!products.has(productId)) {
+      products.set(productId, deps.products.findById(productId));
+    }
+    return idOfRepository(products.get(productId), repository);
+  };
+}
+
 // プロダクトに登録した、リポジトリの GitHub の ID。実行に写す。登録に ID がないか、プロダクトがなければ null。
 // 名前は、大文字と小文字を区別しない(GitHub の表記と同じ)。
 function repositoryIdOf(
@@ -1579,12 +1861,18 @@ function repositoryIdOf(
   productId: string,
   repository: string,
 ): string | null {
-  const registered = deps.products
-    .findById(productId)
-    ?.repositories.find(
-      (candidate) =>
-        candidate.fullName.toLowerCase() === repository.toLowerCase(),
-    );
+  return idOfRepository(deps.products.findById(productId), repository);
+}
+
+// 読んだプロダクトに登録した、リポジトリの GitHub の ID。登録に ID がないか、プロダクトがなければ null。
+function idOfRepository(
+  product: ReturnType<StartNextDeps["products"]["findById"]>,
+  repository: string,
+): string | null {
+  const registered = product?.repositories.find(
+    (candidate) =>
+      candidate.fullName.toLowerCase() === repository.toLowerCase(),
+  );
   return registered?.githubId ?? null;
 }
 
@@ -1633,13 +1921,18 @@ async function start(
   // 確かめの途中で「再開」を押されたら、待機中の項目より先に、この回で再開する。
   // 押したときの確かめの催促は、この回の直後に流れるので、それを待つと、待機中の項目に枠を取られるため。
   // 修正依頼と入力待ちの続きも同じ。人が頼んだ作業は、待機中の項目より先に始める。
+  // 枠を使っている実行のせいで始められない作業は、待機中の項目を止めない。
+  const works = readyHumanWork(deps, memory, livePausedRuns(deps), settings);
+  if (startableWork(works, "all").length > 0) return "resume";
+  // レビューは、同じ PR を直す作業が、重なりのせいで待っている間は、始めない。
+  // GitHub の確かめの間に、その作業が並んだかもしれないので、実行を足す直前に、もう一度確かめる。
   if (
-    resumeCandidate(deps, memory, livePausedRuns(deps), settings) !==
-      undefined ||
-    continuationCandidate(deps, memory) !== undefined ||
-    revisionCandidate(deps, memory, "all") !== undefined
+    heldByBlockedWork(
+      candidatePlacement(deps, candidate, repositoryIdsOf(deps)),
+      blockedPullRequests(works),
+    )
   ) {
-    return "resume";
+    return "skipped";
   }
   const { item, attempt } = now;
   // 確かめる間に、文が直されて判断を待つ状態に戻ったか、判断が始まった項目は、着手しない。

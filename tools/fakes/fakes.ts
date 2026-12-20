@@ -164,7 +164,7 @@ function afkctlScript(fakes: Fakes): string {
     'case "$scenario" in',
     "  updating) phase=tools; outcome=null; message=null ;;",
     `  rolled-back) phase=rollback; outcome='"rolled-back"'; message='"更新に失敗しました: 新しいサーバーが答えませんでした。"' ;;`,
-    `  refused) phase=hold; outcome='"refused"'; message='"実行が進行中です。今更新すると、その実行は一時停止になります。"' ;;`,
+    `  refused) phase=hold; outcome='"refused"'; message='"実行が進行中です。今更新すると、進行中の実行は一時停止になります。"' ;;`,
     `  unconfirmed) phase=stop; outcome='"unconfirmed"'; message='"サービスを外す途中で、状態を確かめられなくなりました。"' ;;`,
     '  not-started) echo "afkctl: 更新は、すでに動いています。" >&2; exit 1 ;;',
     "  lost) exit 0 ;;",

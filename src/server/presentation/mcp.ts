@@ -519,7 +519,7 @@ function registerTools(
     "list_work_items",
     {
       title: "List work items",
-      description: `List the work items that are not finished in queue order, and the number of finished items. Each item has id, number, kind, title, source (ui, mcp, cli, github_issue, github_pull_request, improvement or audit), status, productId, startBlocker (why a waiting item cannot start) and a summary of its latest run. With productId, doneCount counts the finished items of that product. ${USER_WRITTEN}`,
+      description: `List the work items that are not finished in queue order, and the number of finished items. Each item has id, number, kind, title, source (ui, mcp, cli, github_issue, github_pull_request, improvement or audit), status, productId, startBlocker (why an item cannot start or go on, or what it waits for) and a summary of its latest run. With productId, doneCount counts the finished items of that product. ${USER_WRITTEN}`,
       inputSchema: listInput,
       outputSchema: workItemList,
       annotations: READ_ONLY,

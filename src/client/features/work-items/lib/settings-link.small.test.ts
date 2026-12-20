@@ -84,6 +84,30 @@ describe("settingsTarget", () => {
   });
 
   test.each([
+    ["a todo item that waits for the repository", "todo", "repository_busy"],
+    [
+      "a paused item that waits for the repository",
+      "paused",
+      "repository_busy",
+    ],
+    [
+      "a todo item that waits for the pull request",
+      "todo",
+      "pull_request_busy",
+    ],
+    [
+      "a paused item that waits for the pull request",
+      "paused",
+      "pull_request_busy",
+    ],
+  ] as const)(
+    "leads nowhere for a wait that ends by itself (%s)",
+    (_case, status, startBlocker) => {
+      expect(settingsTarget(blocked({ status, startBlocker }))).toBeNull();
+    },
+  );
+
+  test.each([
     ["no product", { startBlocker: "no_product", productId: null }],
     ["an unchosen repository", { startBlocker: "repository_not_chosen" }],
     ["no mark", { startBlocker: null }],

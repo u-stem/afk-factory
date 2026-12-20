@@ -22,10 +22,13 @@ import {
 } from "@/client/lib/form-errors";
 import { isFocusLost } from "@/client/lib/main-content";
 
-/** 数で持つ、ファクトリーの設定の項目。 */
-export type NumberSettingField = {
-  [K in keyof FactorySettings]: FactorySettings[K] extends number ? K : never;
-}[keyof FactorySettings];
+/** 数の欄で持つ、ファクトリーの設定の項目。選ぶ数の項目(`parallelRuns`)は、欄を持たないので含めない。 */
+export type NumberSettingField = Exclude<
+  {
+    [K in keyof FactorySettings]: FactorySettings[K] extends number ? K : never;
+  }[keyof FactorySettings],
+  "parallelRuns"
+>;
 
 type Texts<Field extends NumberSettingField> = Readonly<
   Partial<Record<Field, string>>

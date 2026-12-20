@@ -423,7 +423,11 @@ function changeRequestLines(detail: Detail, env: RenderEnv): string[] {
     env.timeZone,
   );
   const { entries } = changeRequest;
-  const wait = changeRequestWaitOf(changeRequest, undefined);
+  const wait = changeRequestWaitOf(
+    changeRequest,
+    undefined,
+    detail.startBlocker,
+  );
   const body =
     hasGithubEntry(entries) || hasFindingEntry(entries)
       ? entries.flatMap((entry, index) => [

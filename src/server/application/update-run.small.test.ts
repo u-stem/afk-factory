@@ -846,6 +846,103 @@ describe("reserving an automatic update", () => {
   });
 });
 
+describe("asking whether an automatic update could be reserved", () => {
+  test("says yes when the setting is on and a release can be installed", () => {
+    const w = world({ autoUpdate: true });
+
+    expect(w.run.canReserveAutomatic()).toBe(true);
+  });
+
+  test("holds nothing when it says yes", () => {
+    const w = world({ autoUpdate: true });
+    w.run.canReserveAutomatic();
+
+    expect(w.hold.active()).toBe(false);
+  });
+
+  test("leaves the reservation to the next call", () => {
+    const w = world({ autoUpdate: true });
+    w.run.canReserveAutomatic();
+
+    expect(w.run.reserveAutomatic()).toBe(true);
+  });
+
+  test("says no when the setting is off", () => {
+    const w = world({ autoUpdate: false });
+
+    expect(w.run.canReserveAutomatic()).toBe(false);
+  });
+
+  test("says no when nothing can start the update", () => {
+    const w = world({ autoUpdate: true, starter: "none" });
+
+    expect(w.run.canReserveAutomatic()).toBe(false);
+  });
+
+  test("says no while the server is stopping", () => {
+    const w = world({ autoUpdate: true, stopped: true });
+
+    expect(w.run.canReserveAutomatic()).toBe(false);
+  });
+
+  test("says no when no release is waiting", () => {
+    const w = world({ autoUpdate: true, status: { kind: "current" } });
+
+    expect(w.run.canReserveAutomatic()).toBe(false);
+  });
+
+  test("says no while an update is reserved", () => {
+    const w = world({ autoUpdate: true, busy: true });
+    w.run.reserveAutomatic();
+
+    expect(w.run.canReserveAutomatic()).toBe(false);
+  });
+
+  test("says no for the release that was already started", async () => {
+    const w = world({ autoUpdate: true });
+    w.run.reserveAutomatic();
+    await w.run.tick();
+
+    expect(w.run.canReserveAutomatic()).toBe(false);
+  });
+
+  test("says no while the wait after a refusal is not over", async () => {
+    const w = world({ autoUpdate: true });
+    w.run.reserveAutomatic();
+    await w.run.tick();
+    w.setRecord(recordOf(w.now() + 1, { outcome: "refused", phase: "fetch" }));
+    await w.run.tick();
+
+    w.advance(AUTO_REFUSED_RETRY_MS - 1);
+
+    expect(w.run.canReserveAutomatic()).toBe(false);
+  });
+
+  test("says yes after the wait after a refusal", async () => {
+    const w = world({ autoUpdate: true });
+    w.run.reserveAutomatic();
+    await w.run.tick();
+    w.setRecord(recordOf(w.now() + 1, { outcome: "refused", phase: "fetch" }));
+    await w.run.tick();
+
+    w.advance(AUTO_REFUSED_RETRY_MS);
+
+    expect(w.run.canReserveAutomatic()).toBe(true);
+  });
+
+  test("does not use up the one retry after a refusal", async () => {
+    const w = world({ autoUpdate: true });
+    w.run.reserveAutomatic();
+    await w.run.tick();
+    w.setRecord(recordOf(w.now() + 1, { outcome: "refused", phase: "fetch" }));
+    await w.run.tick();
+    w.advance(AUTO_REFUSED_RETRY_MS);
+    w.run.canReserveAutomatic();
+
+    expect(w.run.reserveAutomatic()).toBe(true);
+  });
+});
+
 describe("giving up an automatic reservation", () => {
   test("lets new work start again once the wait passed the limit", async () => {
     const w = world({ autoUpdate: true, busy: true });

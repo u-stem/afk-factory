@@ -24,6 +24,7 @@ export const FACTORY_SETTING_LABELS: Readonly<Record<string, string>> = {
   usageThresholdPercent: "新しく着手しない使用率（5時間の枠、%）",
   weeklyUsageThresholdPercent: "新しく着手しない使用率（週の枠、%）",
   reviewBacklogLimit: "PR の確認待ちの上限",
+  parallelRuns: "同時に進める実行の数",
   issueLabelPrefix: "Issue と PR のラベルの接頭辞",
   auditItemDestination: "改善案の作業項目の行き先",
   agentModel: "モデル（基本）",

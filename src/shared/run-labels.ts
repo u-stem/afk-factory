@@ -135,6 +135,8 @@ export const START_BLOCKER_LABELS = {
   investigation_backlog:
     "確認待ちの調査が上限に達しています。結果を確認すると着手します",
   ci_running: "CI を待っています（最長30分）",
+  repository_busy: "同じリポジトリの作業が終わるのを待っています",
+  pull_request_busy: "この PR の別の作業が終わるのを待っています",
   not_found: "リポジトリが見つかりません",
   owner_outside: "リポジトリがあなたか所属する組織の下にありません",
   no_push: "リポジトリに push できません",
@@ -250,6 +252,8 @@ export const REVISION_QUEUED_RESULT = "修正待ち";
  * - `waiting_finding_off`: レビューの指摘だけの依頼が、設定の「指摘の自動修正」が切れているので、始まらない
  * - `waiting_finding_review_off`: レビューの指摘だけの依頼が、設定の「PR のレビュー」が切れているので、始まらない
  * - `waiting_finding_label`: レビューの指摘だけの依頼が、レビューを頼んだラベルが付いていると確かめられないので、始まらない
+ * - `waiting_repository`: 同じリポジトリで別の実行が PR を書いているので、その実行が終わるまで始まらない。人の手は要らない
+ * - `waiting_pull_request`: 同じ PR で別の実行が動いているか待っているので、その実行が終わるまで始まらない。人の手は要らない
  * - `failed`: 一番新しい実行が失敗した修正の実行
  */
 export type RevisionState =
@@ -259,6 +263,8 @@ export type RevisionState =
   | "waiting_finding_off"
   | "waiting_finding_review_off"
   | "waiting_finding_label"
+  | "waiting_repository"
+  | "waiting_pull_request"
   | "failed";
 
 // 確認待ちの行の2行目に、PR の番号の後ろへ添える文。
@@ -269,6 +275,8 @@ const REVISION_ROW_TEXTS = {
   waiting_finding_off: REVISION_QUEUED_RESULT,
   waiting_finding_review_off: REVISION_QUEUED_RESULT,
   waiting_finding_label: REVISION_QUEUED_RESULT,
+  waiting_repository: REVISION_QUEUED_RESULT,
+  waiting_pull_request: REVISION_QUEUED_RESULT,
   failed: "修正できませんでした",
 } as const satisfies Record<RevisionState, string>;
 
@@ -284,6 +292,8 @@ const REVISION_NOTICE_TEXTS = {
     "設定の「PR のレビュー」が切れているためまだ始めません。入れると始めます",
   waiting_finding_label:
     "レビューのラベルが今も付いているか確かめられないためまだ始めません。ラベルを付け直すと確かめ直して始めます",
+  waiting_repository: `${START_BLOCKER_LABELS.repository_busy}。終わると修正を始めます`,
+  waiting_pull_request: `${START_BLOCKER_LABELS.pull_request_busy}。終わると修正を始めます`,
   failed: "修正できませんでした。PR は依頼の前のままです",
 } as const satisfies Record<RevisionState, string>;
 
@@ -344,6 +354,10 @@ function queuedStateOf(wait: ChangeRequestWait | undefined): RevisionState {
       return "waiting_finding_review_off";
     case "finding_label":
       return "waiting_finding_label";
+    case "repository_busy":
+      return "waiting_repository";
+    case "pull_request_busy":
+      return "waiting_pull_request";
     case undefined:
       return "queued";
   }
@@ -1195,7 +1209,9 @@ function rowAfterTextOf(
     state === "waiting_resolution" ||
     state === "waiting_finding_off" ||
     state === "waiting_finding_review_off" ||
-    state === "waiting_finding_label"
+    state === "waiting_finding_label" ||
+    state === "waiting_repository" ||
+    state === "waiting_pull_request"
   ) {
     return REVISION_ROW_TEXTS[state];
   }

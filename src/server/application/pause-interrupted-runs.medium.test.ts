@@ -163,6 +163,59 @@ describe("resuming by itself after the factory stopped", () => {
   });
 });
 
+describe("two runs that were going when the server stopped", () => {
+  // 進行中の項目 item-a と item-b の実行 run-1 と run-2。別のリポジトリを使っている。
+  function twoInterrupted() {
+    const { items, runs } = interrupted();
+    items.add({
+      id: "item-b",
+      source: "ui",
+      title: "Title",
+      kind: "feature",
+      description: "",
+      productId: null,
+      repository: null,
+      status: "running",
+      createdAt: AT,
+      updatedAt: AT,
+    });
+    runs.add({
+      extensionRepository: null,
+      extensionSha: null,
+      id: "run-2",
+      workItemId: "item-b",
+      attempt: 1,
+      repository: "acme/api",
+      branch: "feature/afk-2",
+      startedAt: AT,
+    });
+    createPauseInterruptedRuns({
+      survivors: { reap: () => 0 },
+      runs,
+      workItems: items,
+      cleanups: createSqliteRunCleanupRepository(db),
+      clock: { now: () => AT },
+    })();
+    return { items, runs };
+  }
+
+  test("pauses both runs", () => {
+    const { items, runs } = twoInterrupted();
+
+    expect(
+      livePausedRuns({ runs, workItems: items })
+        .map((run) => run.id)
+        .sort(),
+    ).toEqual(["run-1", "run-2"]);
+  });
+
+  test("leaves no run going", () => {
+    const { runs } = twoInterrupted();
+
+    expect(runs.listRunning()).toEqual([]);
+  });
+});
+
 describe("a child that the previous process left behind", () => {
   test("is stopped before the run is picked for a resume", async () => {
     const folder = mkdtempSync(join(tmpdir(), "pause-interrupted-"));

@@ -178,6 +178,26 @@ describe("createStartBlocks", () => {
     ]);
   });
 
+  describe("the marks of a wait for the runs in the way", () => {
+    test.each(["repository_busy", "pull_request_busy"] as const)(
+      "is listed with its own reason (%s)",
+      (wait) => {
+        const blocks = createStartBlocks();
+        blocks.setWait("item-1", wait);
+
+        expect(blocks.list()).toEqual([{ workItemId: "item-1", reason: wait }]);
+      },
+    );
+
+    test("is replaced by the next wait", () => {
+      const blocks = createStartBlocks();
+      blocks.setWait("item-1", "repository_busy");
+      blocks.setWait("item-1", "pull_request_busy");
+
+      expect(blocks.reasonOf("item-1")).toBe("pull_request_busy");
+    });
+  });
+
   describe("the mark of the limit of reported investigations", () => {
     test("is listed with its own reason", () => {
       const blocks = createStartBlocks();

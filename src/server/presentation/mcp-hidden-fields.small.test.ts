@@ -436,6 +436,7 @@ const CASES: readonly Case[] = [
       usageThresholdPercent: SETTING_HIDDEN,
       weeklyUsageThresholdPercent: SETTING_HIDDEN,
       reviewBacklogLimit: SETTING_HIDDEN,
+      parallelRuns: SETTING_HIDDEN,
       issueLabelPrefix:
         "The prefix of the Issue label. It decides which Issues the factory adds, so the user changes it on the screen only (docs/guide/mcp.md).",
       auditItemDestination:

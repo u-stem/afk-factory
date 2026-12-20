@@ -31,6 +31,7 @@ export function toFactoryResponse(factory: Awaited<ReturnType<GetFactory>>) {
       usageThresholdPercent: settings.usageThresholdPercent,
       weeklyUsageThresholdPercent: settings.weeklyUsageThresholdPercent,
       reviewBacklogLimit: settings.reviewBacklogLimit,
+      parallelRuns: settings.parallelRuns,
       issueLabelPrefix: settings.issueLabelPrefix,
       auditItemDestination: settings.auditItemDestination,
       agentModel: settings.agentModel,

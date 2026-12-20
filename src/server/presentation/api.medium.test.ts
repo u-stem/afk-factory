@@ -2337,13 +2337,19 @@ describe("assembled factory API", () => {
         autoRun: true,
         keepAwake: false,
         reviewBacklogLimit: 5,
+        parallelRuns: 2,
       }),
     });
 
     const factory = await get("/api/factory");
 
     expect(factory).toMatchObject({
-      settings: { autoRun: true, keepAwake: false, reviewBacklogLimit: 5 },
+      settings: {
+        autoRun: true,
+        keepAwake: false,
+        reviewBacklogLimit: 5,
+        parallelRuns: 2,
+      },
     });
   });
 

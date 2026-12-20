@@ -49,44 +49,41 @@ export type ResumeCandidate = {
   readonly autoResumeAtMs: number | null;
 };
 
-// 時刻のある候補のうち、時刻の一番早いものの ID。同じ時刻なら、先に並んだもの。
-function earliest(
+// 時刻のある候補を、時刻の早い順に並べた実行の ID。同じ時刻なら、先に並んだもの。
+function ordered(
   candidates: readonly ResumeCandidate[],
   timeOf: (candidate: ResumeCandidate) => number | null,
-): string | undefined {
-  let chosen: { readonly runId: string; readonly at: number } | undefined;
-  for (const candidate of candidates) {
-    const at = timeOf(candidate);
-    if (at !== null && (chosen === undefined || at < chosen.at)) {
-      chosen = { runId: candidate.runId, at };
-    }
-  }
-  return chosen?.runId;
+): readonly string[] {
+  return candidates
+    .flatMap((candidate) => {
+      const at = timeOf(candidate);
+      return at === null ? [] : [{ runId: candidate.runId, at }];
+    })
+    .sort((a, b) => a.at - b.at)
+    .map(({ runId }) => runId);
 }
 
 /**
- * 次に再開する実行を選ぶ。
+ * 再開する実行を、再開する順に並べる。
  *
- * 「再開」を押された実行を、押した順に、ほかより先に選ぶ。
- * なければ、自動進行が入っているときだけ、自分で再開してよい時刻を過ぎた実行を、その時刻の順に選ぶ。
+ * 「再開」を押された実行を、押した順に、ほかより先に並べる。
+ * その後ろに、自動進行が入っているときだけ、自分で再開してよい時刻を過ぎた実行を、その時刻の順に並べる。
+ * 先頭の実行を再開できないときに、次の実行を選ぶために、全部を並べる。
  *
  * @param candidates 一時停止の実行。並びは問わない。
  * @param autoRun 自動進行が入っているか。
  * @param nowMs 今の時刻(UTC のミリ秒)。
- * @returns 選んだ実行の ID。再開する実行がなければ undefined。
+ * @returns 再開する実行の ID。再開する実行がなければ空。
  */
-export function nextResume(
+export function resumeOrder(
   candidates: readonly ResumeCandidate[],
   autoRun: boolean,
   nowMs: number,
-): string | undefined {
-  const requested = earliest(
-    candidates,
-    (candidate) => candidate.requestedAtMs,
-  );
-  if (requested !== undefined) return requested;
-  if (!autoRun) return undefined;
-  return earliest(candidates, ({ autoResumeAtMs }) =>
+): readonly string[] {
+  const requested = ordered(candidates, (candidate) => candidate.requestedAtMs);
+  if (!autoRun) return requested;
+  const automatic = ordered(candidates, ({ autoResumeAtMs }) =>
     autoResumeAtMs !== null && autoResumeAtMs <= nowMs ? autoResumeAtMs : null,
-  );
+  ).filter((runId) => !requested.includes(runId));
+  return [...requested, ...automatic];
 }

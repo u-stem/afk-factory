@@ -33,6 +33,7 @@ function idleFactory(overrides: Partial<Factory> = {}): Factory {
       usageThresholdPercent: 80,
       weeklyUsageThresholdPercent: 90,
       reviewBacklogLimit: 3,
+      parallelRuns: 1,
       issueLabelPrefix: "afk",
       auditItemDestination: null,
       agentModel: null,

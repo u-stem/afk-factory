@@ -71,7 +71,7 @@ export function seedProducts(context: ShowcaseContext): void {
  * 見本のファクトリー全体の設定を書く。
  *
  * 自動実行は切のままにする。設定の画面が、切の状態で出る。
- * PR 前のレビューを入れ、確認待ちの上限を広げる。ほかの設定は、既定のままにする。
+ * PR 前のレビューを入れ、確認待ちの上限を広げ、同時に進める実行を2つにする。ほかの設定は、既定のままにする。
  * 監査(`mergedAudit`)も切のままである。入れると、サーバーが監査の項目を足してしまう。
  *
  * @param context 見本を書く道具。
@@ -81,7 +81,12 @@ export function seedSettings(context: ShowcaseContext): void {
     clock: { now: () => context.now },
   });
   settings.update(
-    { autoRun: false, prePrReview: true, reviewBacklogLimit: 5 },
+    {
+      autoRun: false,
+      prePrReview: true,
+      reviewBacklogLimit: 5,
+      parallelRuns: 2,
+    },
     "factory",
   );
 }
