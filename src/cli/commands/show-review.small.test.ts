@@ -161,6 +161,21 @@ describe("afkctl show of a review", () => {
     );
   });
 
+  test("prints what was checked for a finding in a quotation", async () => {
+    const findings = REPORT.findings.map((finding) => ({
+      ...finding,
+      checked: ["空の語で再現した"],
+    }));
+    const result = await cli(
+      ["show", "16", "--result"],
+      routesOf({}, { reviewReport: { ...REPORT, findings } }),
+    );
+
+    expect(result.stdout).toContain(
+      "     確かめたこと(引用)\n  │ - 空の語で再現した\n",
+    );
+  });
+
   test("prints the state of a finding after its place", async () => {
     const result = await cli(
       ["show", "16", "--result"],

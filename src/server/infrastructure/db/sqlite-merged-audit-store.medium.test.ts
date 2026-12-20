@@ -677,7 +677,6 @@ describe("readEvidence", () => {
           line: 12,
           title: "Missing null check",
           body: "The value can be null.",
-          checked: [],
         },
       ]);
     });
