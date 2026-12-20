@@ -834,6 +834,8 @@ function headline(input: ReviewBodyInput): string {
   if (points > 0) {
     return `👀 マージ前に見てほしい点が${countOfPoints(points)}あります`;
   }
+  // 古い版についての結論を、今の PR への良い知らせとして読ませない。
+  if (input.moved) return "⚠️ レビューの後に PR が更新されました";
   return input.labels.length > 0
     ? "✅ マージを止める指摘はありません"
     : "✅ 指摘はありません";
@@ -844,7 +846,7 @@ function countLine(input: ReviewBodyInput): string[] {
   const total = input.labels.length;
   if (total === 0) {
     return hasNoFinding(input) &&
-      (input.ciFailed || input.unverified.length > 0)
+      (input.ciFailed || input.moved || input.unverified.length > 0)
       ? ["指摘はありません。"]
       : [];
   }

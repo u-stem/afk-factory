@@ -768,6 +768,18 @@ describe("the headline of composeReviewBody", () => {
     },
   );
 
+  test("does not give good news about a commit that is no longer the head", () => {
+    expect(headlineOf({ moved: true })).toBe(
+      "## ⚠️ レビューの後に PR が更新されました",
+    );
+  });
+
+  test("keeps the points to look at when the pull request moved", () => {
+    expect(headlineOf({ moved: true, unverified: ["U"] })).toBe(
+      "## 👀 マージ前に見てほしい点が1つあります",
+    );
+  });
+
   test("tells that there is no finding", () => {
     expect(headlineOf({})).toBe("## ✅ 指摘はありません");
   });

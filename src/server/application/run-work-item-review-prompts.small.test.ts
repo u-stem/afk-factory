@@ -485,7 +485,7 @@ describe("reviewExecutePrompt", () => {
 describe("reviewReportPrompt", () => {
   test("tells a report of a run of the code to write what it found", () => {
     expect(report({ mode: "executing", executed: true })).toContain(
-      "動かして分かったことを、書いてください",
+      "動かして分かったことを、`checked` に書いてください",
     );
   });
 
@@ -604,7 +604,7 @@ describe("reviewReportPrompt", () => {
 
   test("asks a re-review for one line per previous finding in the summary, as an exception", () => {
     expect(report()).toContain(
-      "前のレビューの結果を渡された再レビューでは、前の指摘ごとに1行、結果と場所を書いてください。結果は、直った、直っていない、見送りに同意した、見送りに同意しない、質問が解けた、指摘を取り下げた、のどれかです。この行は、上の「書き写さない」の例外です。",
+      "前のレビューの結果を渡された再レビューでは、前の指摘ごとに1行、結果と場所を書いてください。結果は、直った、直っていない、見送りに同意した、見送りに同意しない、質問が解けた、指摘を取り下げた、のどれかです。この行は、上の「1、2文」と「書き写さない」の例外です。",
     );
   });
 
