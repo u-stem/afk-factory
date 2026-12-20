@@ -6,6 +6,7 @@ import {
   PR_TEXT_BODY_MARKER,
   PR_TEXT_TITLE_MARKER,
   proseOrNothing,
+  proseWithoutJson,
   withoutPrTextMarkers,
 } from "@/server/domain/pr-text-answer";
 
@@ -257,5 +258,46 @@ describe("proseOrNothing", () => {
     ["a json value in the middle of a line", '結論です。{"a":1}'],
   ])("returns the text as it is for %s", (_case, text) => {
     expect(proseOrNothing(text)).toBe(text);
+  });
+});
+
+describe("proseWithoutJson", () => {
+  test("trims the text", () => {
+    expect(proseWithoutJson("\n  Sentence.  \n\n")).toBe("Sentence.");
+  });
+
+  test("reads a line break of CRLF as a line break", () => {
+    expect(proseWithoutJson("One.\r\nTwo.\r\n")).toBe("One.\nTwo.");
+  });
+
+  test.each([
+    ["a json block", 'Here it is.\n```json\n{"a":1}\n```'],
+    ["a json block in capitals", "Text.\n```JSON\nx\n```"],
+    ["a tilde json block", "Text.\n~~~json\nx\n~~~"],
+    ["a json block that is not closed", "Text.\n```json\nx"],
+    ["a long json fence", "Text.\n````json\nx\n````"],
+    ["an indented json fence", "Text.\n  ``` json\nx\n  ```"],
+    ["a quoted json fence", "Text.\n> ```json\n> x\n> ```"],
+    ["a json block with attributes", "Text.\n```json title\nx\n```"],
+    ["an object in a block without a language", 'Text.\n```\n{"a":1}\n```'],
+    ["an object alone", '{"conclusion":"x"}'],
+    ["an array after a preface", 'intro\n[{"a":1}]'],
+  ])("returns nothing for %s", (_case, text) => {
+    expect(proseWithoutJson(text)).toBe("");
+  });
+
+  test.each([
+    ["a plain sentence", "It is a plain sentence."],
+    [
+      "the output of a command in a block without a language",
+      "Ran the tests.\n```\n3 pass\n0 fail\n```\nAll passed.",
+    ],
+    ["a block of another language", "Text.\n```ts\nconst a = 1;\n```"],
+    ["a block of a language that starts with json", "Text.\n```jsonc\nx\n```"],
+    ["a tilde block", "Text.\n~~~\nplain\n~~~"],
+    ["a numbered line", "[1] foo\nbar"],
+    ["a json value in the middle of a line", '結論です。{"a":1}'],
+  ])("returns the text as it is for %s", (_case, text) => {
+    expect(proseWithoutJson(text)).toBe(text);
   });
 });

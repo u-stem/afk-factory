@@ -36,6 +36,7 @@ import { fixConsentedHead } from "@/server/domain/finding-fix-rereview";
 import {
   parseJsonAnswer,
   proseOrNothing,
+  proseWithoutJson,
 } from "@/server/domain/pr-text-answer";
 import {
   judgeReviewMode,
@@ -383,6 +384,7 @@ export function reviewTargetOf(
  * 形に沿わない答えは、1回だけ頼み直す。それでも形に沿わなければ、平文を概要に入れた報告にする。
  * 平文は、形に沿った結果で答えさせたときは、報告の起動の最後の文、読んだ起動の最後の文の順に使う。
  * 文で答えさせたときは、読んだ起動の最後の文を先に使い、報告の起動の最後の文は、はっきり文だと言えるときだけ使う(`proseOrNothing`)。JSON を、報告に載せないため。
+ * どちらのときも、動かした起動の最後の文を、読んだ起動の最後の文より先に使う。ただし、JSON を含まないときだけである(`proseWithoutJson`)。
  * どれも空なら、失敗(`no_result`)にする。失敗の詳細に、エージェントの出力は入れない。
  *
  * @param context 準備を終えた実行。
@@ -405,8 +407,9 @@ export async function review(
   const executeCode = async (resumed: boolean) => {
     const result = await execute(context, resumed);
     executedText = result.text;
-    // 最後の文は報告の `json` の囲みのはずなので、囲みも JSON もない文だけを、平文の候補にする。
-    workTexts = [proseOrNothing(result.text ?? ""), ...workTexts];
+    // 最後の文は報告の `json` の囲みのはずなので、JSON を含まない文だけを、平文の候補にする。
+    // 言語のない囲みは残す。報告の決まりを持たないセッションは、コマンドの出力を囲みに入れた平文を書くため。
+    workTexts = [proseWithoutJson(result.text ?? ""), ...workTexts];
     return result.execution;
   };
   if (phase === "preparing" || phase === "implementing") {

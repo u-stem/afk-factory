@@ -3089,6 +3089,45 @@ describe("a review that resumes", () => {
     });
   });
 
+  test("keeps the text of the run of the code that puts the output of a command in a block", async () => {
+    const ran = "Ran the tests.\n```\n3 pass\n0 fail\n```\nAll passed.";
+    const world = setUp({
+      run: pausedAt("verifying", "session-1"),
+      record: record({ executed: true }),
+      outcomes: [
+        completed(null, ran),
+        completed({ findings: [] }),
+        completed({ findings: [] }),
+      ],
+    });
+
+    await world.start();
+
+    expect(world.latest().reviewReport).toMatchObject({
+      unstructured: true,
+      summary: ran,
+    });
+  });
+
+  test("does not use the text of the run of the code that has a report it cannot read as the report", async () => {
+    const world = setUp({
+      run: pausedAt("verifying", "session-1"),
+      record: record({ executed: true }),
+      outcomes: [
+        completed(null, 'Done.\n```json\n{"summary":1}\n```'),
+        completed({ findings: [] }),
+        completed({ findings: [] }),
+      ],
+    });
+
+    await world.start();
+
+    expect(world.latest()).toMatchObject({
+      result: "failed",
+      failureKind: "no_result",
+    });
+  });
+
   const record = (
     overrides: Partial<PullRequestReviewRecord> = {},
   ): PullRequestReviewRecord => ({
