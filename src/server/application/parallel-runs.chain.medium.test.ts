@@ -319,7 +319,7 @@ describe("a small queue through two slots", () => {
   });
 
   test("makes the review wait for the writer of its pull request", async () => {
-    const world = build({ parallelRuns: 2 });
+    const world = build({ parallelRuns: 3 });
 
     await world.fillSlots();
 
@@ -327,7 +327,7 @@ describe("a small queue through two slots", () => {
   });
 
   test("makes the second implementation wait for the first in the same repository", async () => {
-    const world = build({ parallelRuns: 2 });
+    const world = build({ parallelRuns: 3 });
 
     await world.fillSlots();
 
