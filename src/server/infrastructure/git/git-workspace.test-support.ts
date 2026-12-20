@@ -104,6 +104,7 @@ export function commitToOrigin(
   const key = untouchedOrigin()
     ? JSON.stringify([
         readFileSync(join(origin, "config"), "utf8"),
+        readFileSync(join(origin, "HEAD"), "utf8"),
         files,
         message,
       ])
