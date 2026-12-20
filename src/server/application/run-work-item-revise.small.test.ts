@@ -6810,7 +6810,7 @@ describe("the claims of the body, in the record of a revision run", () => {
           id: "toolu_1",
           name: "Bash",
           input: { command },
-          nested: false,
+          parentId: null,
         },
       ],
       headCut: false,

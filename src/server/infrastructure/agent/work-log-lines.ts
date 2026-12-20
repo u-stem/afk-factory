@@ -80,8 +80,8 @@ function toIsoTime(value: unknown): string | null {
 }
 
 // サブエージェントの中で出た行は、親の道具の呼び出しの ID を持つ。
-function isNested(parent: unknown): boolean {
-  return typeof parent === "string" && parent !== "";
+function parentIdOf(parent: unknown): string | null {
+  return typeof parent === "string" && parent !== "" ? parent : null;
 }
 
 // 結果の項目は、文の項目なら文を、ほかの種類の項目なら null にする。
@@ -158,7 +158,8 @@ export function parseWorkLogLine(
       ];
     case "assistant": {
       const at = toIsoTime(event.timestamp);
-      const nested = isNested(event.parent_tool_use_id);
+      const parentId = parentIdOf(event.parent_tool_use_id);
+      const nested = parentId !== null;
       return event.message.content.flatMap(
         (raw, index): readonly WorkLogLine[] => {
           const item = assistantItemSchema.safeParse(raw);
@@ -188,7 +189,7 @@ export function parseWorkLogLine(
                   id: item.data.id,
                   name: item.data.name,
                   input: item.data.input,
-                  nested,
+                  parentId,
                 },
               ];
           }

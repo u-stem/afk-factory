@@ -64,7 +64,7 @@ function use(
   id: string,
   name: string,
   input: unknown,
-  nested = false,
+  parentId: string | null = null,
 ): WorkLogLine {
   return {
     kind: "tool_use",
@@ -73,7 +73,7 @@ function use(
     id,
     name,
     input,
-    nested,
+    parentId,
   };
 }
 
@@ -360,7 +360,13 @@ describe("buildWorkLog", () => {
           summary: { text: "ls", mono: true },
           input: "command: ls",
           inputCut: false,
-          result: { head: "ok", tail: null, error: false, nonText: false },
+          result: {
+            head: "ok",
+            tail: null,
+            error: false,
+            recovered: false,
+            nonText: false,
+          },
           nested: false,
         },
       ]);
@@ -427,7 +433,7 @@ describe("buildWorkLog", () => {
     });
 
     test("marks a tool of a sub-agent as nested", () => {
-      expect(buildWorkLog([use("t1", "Read", {}, true)])).toMatchObject([
+      expect(buildWorkLog([use("t1", "Read", {}, "toolu_0")])).toMatchObject([
         { nested: true },
       ]);
     });
@@ -584,4 +590,117 @@ describe("isLaunchLabel", () => {
       expect(isLaunchLabel(value)).toBe(false);
     },
   );
+
+  describe("an error the agent recovered from", () => {
+    // エラーの結果を持つ呼び出しごとの、立て直したか。
+    function recoveries(lines: readonly WorkLogLine[]) {
+      return buildWorkLog(lines).flatMap((entry) =>
+        entry.kind === "tool" && entry.result?.error === true
+          ? [entry.result.recovered]
+          : [],
+      );
+    }
+    const failed = (
+      id: string,
+      parentId: string | null = null,
+      name = "Bash",
+    ) => [use(id, name, {}, parentId), result(id, "no", true)];
+    const passed = (
+      id: string,
+      parentId: string | null = null,
+      name = "Bash",
+    ) => [use(id, name, {}, parentId), result(id, "ok")];
+
+    test.each<[string, () => readonly WorkLogLine[], readonly boolean[]]>([
+      ["a later call succeeds", () => [...failed("a"), ...passed("b")], [true]],
+      [
+        "a later call of another tool succeeds",
+        () => [...failed("a"), ...passed("b", null, "Read")],
+        [true],
+      ],
+      [
+        "several errors come before a success",
+        () => [...failed("a"), ...failed("b"), ...passed("c")],
+        [true, true],
+      ],
+      [
+        "a sub-agent goes on by itself",
+        () => [...failed("a", "s1"), ...passed("b", "s1")],
+        [true],
+      ],
+      [
+        "the main agent goes on after a sub-agent failed",
+        () => [...failed("a", "s1"), ...passed("b")],
+        [true],
+      ],
+      [
+        "an answer is submitted again",
+        () => [
+          ...failed("a", null, "StructuredOutput"),
+          ...passed("b", null, "StructuredOutput"),
+        ],
+        [true],
+      ],
+      ["nothing follows", () => failed("a"), [false]],
+      [
+        "only a statement follows",
+        () => [...failed("a"), text("I could not do it."), end()],
+        [false],
+      ],
+      [
+        "only an earlier call succeeded",
+        () => [...passed("a"), ...failed("b")],
+        [false],
+      ],
+      [
+        "only a call made beside it succeeds",
+        () => [
+          use("a", "Bash", {}),
+          use("b", "Read", {}),
+          result("a", "no", true),
+          result("b", "ok"),
+        ],
+        [false],
+      ],
+      [
+        "the later call has no result",
+        () => [...failed("a"), use("b", "Bash", {})],
+        [false],
+      ],
+      [
+        "an error comes after the success",
+        () => [...failed("a"), ...passed("b"), ...failed("c")],
+        [true, false],
+      ],
+      [
+        "only another sub-agent goes on",
+        () => [...failed("a", "s1"), ...passed("b", "s2")],
+        [false],
+      ],
+      [
+        "only a sub-agent goes on after the main agent failed",
+        () => [...failed("a"), ...passed("b", "s1")],
+        [false],
+      ],
+      [
+        "only the answer is submitted",
+        () => [...failed("a"), ...passed("b", null, "StructuredOutput")],
+        [false],
+      ],
+      [
+        "only the next launch succeeds",
+        () => [...failed("a"), launch(), ...passed("b")],
+        [false],
+      ],
+    ])("when %s", (_case, lines, expected) => {
+      expect(recoveries(lines())).toEqual([...expected]);
+    });
+
+    test("keeps the error and its output", () => {
+      expect(buildWorkLog([...failed("a"), ...passed("b")])).toMatchObject([
+        { result: { head: "no", error: true, recovered: true } },
+        { result: { error: false, recovered: false } },
+      ]);
+    });
+  });
 });
