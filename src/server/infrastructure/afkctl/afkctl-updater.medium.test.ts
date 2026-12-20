@@ -29,7 +29,7 @@ const AVAILABLE = JSON.stringify({
   blocker: "dirty",
 });
 
-// 偽の afkctl を、使い捨てのフォルダに置く。`body` は、`#!/bin/sh` の後ろに続けるスクリプト。
+// 偽の afkctl を、使い捨てのフォルダに置く。`body` は、`/bin/sh` で実行するスクリプトの本文。
 async function fake(body: string) {
   const folder = await mkdtemp(join(tmpdir(), "afkctl-updater-"));
   folders.push(folder);
