@@ -64,9 +64,10 @@ for i in $(seq 60); do
 done
 URL=$(grep -Eo 'http://127\.0\.0\.1:[0-9]+' "$SHOTS/preview.log" | head -1)
 [ -n "$URL" ] || { cat "$SHOTS/preview.log"; exit 1; }
-echo "preview pids:" $PREVIEW $(pgrep -P $PREVIEW)
+CHILD=$(pgrep -P $PREVIEW)
+echo "preview pids:" $PREVIEW $CHILD $(pgrep -P $CHILD)
 
-shot() { bunx --bun playwright screenshot --full-page --timeout 30000 --wait-for-timeout 1000 "$@"; }
+shot() { bunx --bun playwright screenshot --full-page --timeout 30000 --wait-for-timeout 1000 "$@" || exit 1; }
 shot --viewport-size 1280,800 --color-scheme light "$URL/settings" "$SHOTS/wide-light.png"
 shot --viewport-size 1280,800 --color-scheme dark "$URL/settings" "$SHOTS/wide-dark.png"
 shot --viewport-size 390,844 --color-scheme light "$URL/settings" "$SHOTS/narrow-light.png"
@@ -96,13 +97,20 @@ shot --viewport-size 390,844 --color-scheme light "$URL/settings" "$SHOTS/narrow
 export PLAYWRIGHT_MCP_OUTPUT_DIR="$SHOTS"
 pw() { bunx --bun playwright cli -s=preview "$@"; }
 trap 'pw close; stop' EXIT
-pw open --browser=chromium "$URL/settings"
-pw resize 390 844
-pw set-color-scheme dark
-pw click "getByRole('button', { name: 'サイドバーを開く' })"
-pw screenshot --filename="$SHOTS/sidebar.png"
+pw open --browser=chromium "$URL/settings" || exit 1
+pw resize 390 844 || exit 1
+pw set-color-scheme dark || exit 1
+pw click "getByRole('button', { name: 'サイドバーを開く' })" || exit 1
+sleep 1
+pw screenshot --filename="$SHOTS/sidebar.png" || exit 1
 ```
 
+- 押した後の `sleep 1` を省かない
+  - 理由: 開く動きの途中が写り、崩れと見分けられないため
+- 折りたたみを開いたときは、`pw screenshot` に `--full-page` を付ける
+  - 理由: 付けないと、見えている範囲の下にある中身が写らないため
+- サイドバーやダイアログを開いたときは、`--full-page` を付けない
+  - 理由: 覆いが見えている範囲の高さで切れ、崩れのように写るため
 - 1枚で終えず、`resize` と `set-color-scheme` を変えて、`pw screenshot` を繰り返す
   - 広い幅の明るい配色と暗い配色、狭い幅の3つを撮る
   - 画像のファイル名は、1枚ごとに変える
