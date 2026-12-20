@@ -1,4 +1,15 @@
-import { and, asc, eq, gt, gte, isNotNull, isNull, or, sql } from "drizzle-orm";
+import {
+  and,
+  asc,
+  eq,
+  gt,
+  gte,
+  isNotNull,
+  isNull,
+  notInArray,
+  or,
+  sql,
+} from "drizzle-orm";
 import { alias } from "drizzle-orm/sqlite-core";
 
 import type {
@@ -22,19 +33,14 @@ import { registeredRepository } from "@/server/infrastructure/db/sqlite-pull-req
 // 値は domain が決める(`ReviewPostState`)。
 const POSTED = "posted";
 
-// 隠した結果の3つの列を、記録にする。状態は DB では検査しないので、読み戻すときに確かめる。
+// 隠した結果の3つの列を、記録にする。状態は DB では検査しないので、読み戻すときに確かめる。正しくなければ undefined。
 function toHide(row: {
-  readonly postId: string;
   readonly state: string | null;
   readonly attempts: number;
   readonly updatedAt: Date | null;
-}): ReviewHide | null {
+}): ReviewHide | null | undefined {
   if (row.state === null) return null;
-  if (!isReviewHideState(row.state) || row.updatedAt === null) {
-    throw new Error(
-      `Invalid pull request review post row ${row.postId}: invalid_hide`,
-    );
-  }
+  if (!isReviewHideState(row.state) || row.updatedAt === null) return undefined;
   return {
     state: row.state,
     attempts: row.attempts,
@@ -57,8 +63,13 @@ export function createSqliteSupersededReviewStore(
     isNull(pullRequestReviewPosts.hideState),
     eq(pullRequestReviewPosts.hideState, "failed"),
   );
+  // 隠し終えていない記録か。知らない値は、終えたとみなさずに読み、正しくない行として伝える。
+  const notDone = or(
+    isNull(pullRequestReviewPosts.hideState),
+    notInArray(pullRequestReviewPosts.hideState, ["hidden", "gone"]),
+  );
   return {
-    listSuperseded(sinceMs) {
+    listSuperseded(sinceMs, onInvalid) {
       return db
         .select({
           postId: pullRequestReviewPosts.id,
@@ -93,7 +104,7 @@ export function createSqliteSupersededReviewStore(
           and(
             eq(pullRequestReviewPosts.state, POSTED),
             isNotNull(pullRequestReviewPosts.githubNodeId),
-            open,
+            notDone,
             eq(newerPosts.state, POSTED),
             gte(newerPosts.updatedAt, new Date(sinceMs)),
             isNull(workItems.deletedAt),
@@ -106,18 +117,22 @@ export function createSqliteSupersededReviewStore(
           asc(pullRequestReviewPosts.id),
         )
         .all()
-        .map(
+        .flatMap(
           ({
             state,
             attempts,
             updatedAt,
             requested,
             ...row
-          }): SupersededReview => ({
-            ...row,
-            requested: requested === 1,
-            hide: toHide({ postId: row.postId, state, attempts, updatedAt }),
-          }),
+          }): SupersededReview[] => {
+            const hide = toHide({ state, attempts, updatedAt });
+            // 正しくない行は、その投稿だけを外す。ほかの PR を、止めないため。
+            if (hide === undefined) {
+              onInvalid(row.postId);
+              return [];
+            }
+            return [{ ...row, requested: requested === 1, hide }];
+          },
         );
     },
 

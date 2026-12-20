@@ -33,8 +33,12 @@ export interface SupersededReviewStore {
    * 並びは、前のレビューを足した古い順にする。
    *
    * @param sinceMs この時刻(UTC のミリ秒)以降に送ったレビューだけを、後のレビューとして数える。
+   * @param onInvalid 隠した結果の値が正しくないために外した、投稿の記録の ID を受け取る関数。
    */
-  listSuperseded(sinceMs: number): readonly SupersededReview[];
+  listSuperseded(
+    sinceMs: number,
+    onInvalid: (postId: string) => void,
+  ): readonly SupersededReview[];
 
   /**
    * 隠した結果を書く。回数は、隠せなかった(`failed`)ときだけ、1 足す。

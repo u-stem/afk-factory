@@ -24,6 +24,7 @@ function review(overrides: Partial<SupersededReview> = {}): SupersededReview {
 function setUp(
   options: {
     reviews?: readonly SupersededReview[];
+    invalid?: readonly string[];
     answer?: ResolveAnswer;
     on?: boolean;
   } = {},
@@ -40,8 +41,9 @@ function setUp(
       }),
     },
     store: {
-      listSuperseded: (sinceMs) => {
+      listSuperseded: (sinceMs, onInvalid) => {
         windows.push(sinceMs);
+        for (const postId of options.invalid ?? []) onInvalid(postId);
         return options.reviews ?? [review()];
       },
       recordHide: (postId, state, at) => records.push([postId, state, at]),
@@ -77,6 +79,17 @@ describe("createHideSupersededReviews", () => {
       "go",
       ["PRR_1"],
       [["post-1", "hidden", NOW]],
+    ]);
+  });
+
+  test("logs a stored row that is not valid and goes on", async () => {
+    const world = setUp({ invalid: ["post-9"] });
+
+    await world.hide(round());
+
+    expect([world.logs[0], world.hidden]).toEqual([
+      "Left out the review post post-9 from hiding: a stored row is not valid",
+      ["PRR_1"],
     ]);
   });
 

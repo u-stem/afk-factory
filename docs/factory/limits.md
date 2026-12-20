@@ -1706,12 +1706,16 @@ PR の本文の主張の判定（[pipeline.md](./pipeline.md) の「本文の主
   - 超えるときは、本文に書く指摘を、後ろから省く
 - 1回の回に書くレビューは、10件までにする
   - コミットステータスも、この数に入れる
+  - 前の指摘のスレッドの解決と、前のレビューの本文を隠すことも、この数に入れる
   - 続けて書く2つの間に、1秒を空ける
   - 値は、GitHub への返信の投稿と同じである
     - `src/server/application/github-write-round.ts` の `MAX_WRITES_PER_ROUND`
     - 同じファイルの `WRITE_PAUSE_MS`
   - 数は、返信の投稿とは、別に数える
     - 同じ回に、返信の投稿と、レビューの投稿が、それぞれ10件まで書ける
+- 前のレビューの本文を隠せなかったときは、3回まで、5分以上空けて試し直す
+  - 値の SSOT は、`post-attempt.ts` の `MAX_POST_ATTEMPTS` と `POST_RETRY_DELAY_MS` である
+  - GitHub の回数の上限に当たった回は、数えない
 - 書いた下書きは、30日まで、読み戻す
   - 値の SSOT は、`src/server/domain/review-post.ts` の `REVIEW_DRAFT_WATCH_MS` である
   - 1つの下書きは、15分以上空けて読む

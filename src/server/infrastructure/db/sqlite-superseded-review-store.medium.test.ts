@@ -12,16 +12,20 @@ import {
   type SeededRereview,
   seedRereview,
 } from "@/server/infrastructure/db/review-thread-resolve.test-support";
+import { createSqlitePullRequestReviewStore } from "@/server/infrastructure/db/sqlite-pull-request-review-store";
+import { createSqliteRunRepository } from "@/server/infrastructure/db/sqlite-run-repository";
 import { createSqliteSupersededReviewStore } from "@/server/infrastructure/db/sqlite-superseded-review-store";
 
 const AT = new Date("2026-12-11T10:00:00.000Z");
 
 let db: AppDatabase;
 let store: SupersededReviewStore;
+let invalid: string[];
 
 beforeEach(() => {
   db = openDatabase(":memory:");
   store = createSqliteSupersededReviewStore(db);
+  invalid = [];
 });
 
 afterEach(() => {
@@ -36,14 +40,54 @@ function seed(options: SeededRereview = {}) {
   );
 }
 
+const superseded = (sinceMs = 0) =>
+  store.listSuperseded(sinceMs, (postId) => invalid.push(postId));
+
 const postIds = (sinceMs = 0) =>
-  store.listSuperseded(sinceMs).map(({ postId }) => postId);
+  superseded(sinceMs).map(({ postId }) => postId);
+
+// 前からある2件の後に、送ったレビューをもう1件(`post-3`)足す。
+function seedThird(
+  options: { pullRequestId?: string; sameTimeAs?: string } = {},
+) {
+  const { pullRequestId = "PR_1", sameTimeAs } = options;
+  createSqliteRunRepository(db).add({
+    id: "run-3",
+    workItemId: "item-1",
+    attempt: 3,
+    repository: "acme/blog",
+    branch: "chore/afk-3",
+    startedAt: AT,
+    extensionRepository: null,
+    extensionSha: null,
+  });
+  createSqlitePullRequestReviewStore(db).record({
+    id: "review-3",
+    pullRequestId,
+    runId: "run-3",
+    headSha: "a".repeat(40),
+    viewerLogin: "me",
+    configSha: "b".repeat(40),
+    mode: "read_only",
+    trigger: "reply",
+    draftPolicy: "others",
+    createdAt: AT,
+  });
+  if (sameTimeAs !== undefined) {
+    db.run(
+      sql`UPDATE pull_request_reviews SET created_at = (SELECT created_at FROM pull_request_reviews WHERE id = ${sameTimeAs}) WHERE id = 'review-3'`,
+    );
+  }
+  db.run(
+    sql`INSERT INTO pull_request_review_posts (id, review_id, state, reason, attempts, draft, github_node_id, comments_read, updated_at) VALUES ('post-3', 'review-3', 'posted', NULL, 1, 0, 'PRR_3', 1, ${AT.getTime()})`,
+  );
+}
 
 describe("listSuperseded", () => {
   test("returns the previous review, not the newest one", () => {
     seed();
 
-    expect(store.listSuperseded(0)).toEqual([
+    expect(superseded()).toEqual([
       {
         postId: "post-1",
         reviewNodeId: "PRR_1",
@@ -100,16 +144,56 @@ describe("listSuperseded", () => {
   test("tells that a human asked for the new review", () => {
     seed({ requestedAt: AT });
 
-    expect(store.listSuperseded(0)[0]?.requested).toBe(true);
+    expect(superseded()[0]?.requested).toBe(true);
   });
 
-  test("refuses a state that the domain does not know", () => {
+  test("tells that a human asked when only one of the newer reviews was asked for", () => {
+    seed({ requestedAt: AT });
+    seedThird();
+
+    expect(superseded()[0]?.requested).toBe(true);
+  });
+
+  test("returns every review but the newest, the oldest first", () => {
     seed();
+    seedThird();
+
+    expect(postIds()).toEqual(["post-1", "post-2"]);
+  });
+
+  test("does not take a review that was added at the same time as newer", () => {
+    seed();
+    seedThird({ sameTimeAs: "review-2" });
+
+    expect(postIds()).toEqual(["post-1"]);
+  });
+
+  test("does not take a review of another pull request as newer", () => {
+    seed({ postState: null });
+    db.run(sql`PRAGMA foreign_keys = OFF`);
+    seedThird({ pullRequestId: "PR_2" });
+
+    expect(postIds()).toEqual([]);
+  });
+
+  test("returns nothing when the repository is not registered any more", () => {
+    seed();
+    db.run(sql`UPDATE products SET deleted_at = ${AT.getTime()}`);
+
+    expect(postIds()).toEqual([]);
+  });
+
+  test.each([
+    ["a state that the domain does not know", "bogus", AT.getTime()],
+    ["no time", "failed", null],
+  ])("leaves out only the row with %s", (_name, state, updatedAt) => {
+    seed();
+    seedThird();
     db.run(
-      sql`UPDATE pull_request_review_posts SET hide_state = 'failed' WHERE id = 'post-1'`,
+      sql`UPDATE pull_request_review_posts SET hide_state = ${state}, hide_updated_at = ${updatedAt} WHERE id = 'post-1'`,
     );
 
-    expect(() => store.listSuperseded(0)).toThrow("invalid_hide");
+    expect([postIds(), invalid]).toEqual([["post-2"], ["post-1"]]);
   });
 });
 
@@ -131,7 +215,7 @@ describe("recordHide", () => {
     store.recordHide("post-1", "failed", BASE);
     store.recordHide("post-1", "failed", AT);
 
-    expect(store.listSuperseded(0)[0]?.hide).toEqual({
+    expect(superseded()[0]?.hide).toEqual({
       state: "failed",
       attempts: 2,
       updatedAt: AT,

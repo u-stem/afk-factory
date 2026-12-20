@@ -50,7 +50,11 @@ export function createHideSupersededReviews(deps: {
   return async (round) => {
     const now = deps.clock.now();
     const due = deps.store
-      .listSuperseded(now.getTime() - POST_WINDOW_MS)
+      .listSuperseded(now.getTime() - POST_WINDOW_MS, (postId) => {
+        deps.log(
+          `Left out the review post ${postId} from hiding: a stored row is not valid`,
+        );
+      })
       .filter(
         (review) =>
           (!round.onlyRequested || review.requested) &&
@@ -74,6 +78,7 @@ export function createHideSupersededReviews(deps: {
       }
       if (answer.outcome === "gone") {
         deps.store.recordHide(review.postId, "gone", at);
+        deps.log(`Could not find a previous review to hide on ${where}`);
         continue;
       }
       if (answer.outcome === "rate_limited") {
