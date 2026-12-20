@@ -84,8 +84,12 @@ export function nextUpdateStatus(
   };
 }
 
-/** 新しいリリースを確かめる間隔(ミリ秒)。 */
-export const UPDATE_CHECK_INTERVAL_MS = 15 * 60 * 1000;
+/**
+ * 新しいリリースを確かめる間隔(ミリ秒)。
+ *
+ * リリースから更新までの待ちは、ほとんどがこの間隔である。確かめるのは軽いので、待ちを短くするほうを選ぶ。
+ */
+export const UPDATE_CHECK_INTERVAL_MS = 5 * 60 * 1000;
 
 /** 確かめられなかった後に、取り直すまでの間(ミリ秒)。 */
 export const UPDATE_RETRY_DELAY_MS = 60 * 1000;

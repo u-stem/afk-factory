@@ -92,6 +92,10 @@ describe("nextUpdateStatus", () => {
 });
 
 describe("nextUpdateCheckDelayMs", () => {
+  test("looks for a new release every 5 minutes", () => {
+    expect(UPDATE_CHECK_INTERVAL_MS).toBe(5 * 60 * 1000);
+  });
+
   test("waits for the usual interval after a check that worked", () => {
     expect(nextUpdateCheckDelayMs(0)).toBe(UPDATE_CHECK_INTERVAL_MS);
   });
