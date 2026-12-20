@@ -686,14 +686,16 @@ export function findingHeadline(
  * 印の見出しと投稿の印は、ファクトリーが決める。題と本文は、呼ぶ側が、`preparePostText` に通したものを渡す。
  * 2行目は、投稿と指摘の位置の印(`findingMarker`)である。エージェントが書いた文より前に置く。エージェントの文が、印を巻き込んだり、`suggestion` の囲みの中に入れたりしないため。
  * 3行目は、印の見出しと題である。空行を挟んで、本文を、エージェントが書いた Markdown のまま置く。引用にしない。
+ * 最後に、確かめたことを、折りたたんで置く。直すかを決めるのに要るのは、起きることと直し方だからである。
  * 本文に、`suggestion` の囲みを書いてよい。コメントを付けた行を、囲みの中身に置き換える提案になる。囲みの中に、印は入らない。
  *
- * @param input `label` は指摘の印。`title` は題で、1行。`body` は本文。`postId` は、投稿の記録の ID。`index` は、指摘の、報告の中での位置。
+ * @param input `label` は指摘の印。`title` は題で、1行。`body` は本文。`checked` は、確かめたこと。`postId` は、投稿の記録の ID。`index` は、指摘の、報告の中での位置。
  */
 export function composeFindingComment(input: {
   readonly label: ReviewFinding["label"];
   readonly title: string;
   readonly body: string;
+  readonly checked: readonly string[];
   readonly postId: string;
   readonly index: number;
 }): string {
@@ -702,7 +704,20 @@ export function composeFindingComment(input: {
     findingMarker(input.postId, input.index),
     findingHeadline(input.label, input.title),
     ...(input.body === "" ? [] : ["", input.body]),
+    ...foldedChecked(input.checked).flatMap((part) => ["", part]),
   ].join("\n");
+}
+
+// 確かめたことの折りたたみ。段落の並びで返す。項目がなければ空である。
+// 項目は1行の文で、タグは文字にしてあるので、折りたたみを途中で閉じられない。
+function foldedChecked(items: readonly string[]): string[] {
+  return items.length === 0
+    ? []
+    : [
+        "<details>\n<summary>確かめたこと</summary>",
+        items.map((item) => `- ${item}`).join("\n"),
+        "</details>",
+      ];
 }
 
 /**
@@ -717,6 +732,8 @@ type TextFinding = {
   readonly path: string | null;
   readonly line: number | null;
   readonly body: string;
+  /** 確かめたこと。1件が1行。 */
+  readonly checked: readonly string[];
 };
 
 /** レビューの本文に書く内容。エージェントの文は、すべて、`preparePostText` に通したものを渡す。 */
@@ -934,6 +951,7 @@ function buildBody(input: ReviewBodyInput, kept: number): string {
         findingHeadline(finding.label, finding.title),
         ...findingPlace(finding),
         ...(finding.body === "" ? [] : ["", finding.body]),
+        ...foldedChecked(finding.checked).flatMap((part) => ["", part]),
       ].join("\n"),
     );
   }
@@ -943,14 +961,11 @@ function buildBody(input: ReviewBodyInput, kept: number): string {
       `長いため${omitted}件の指摘を省きました。続きはファクトリーの画面で読めます。`,
     );
   }
-  if (input.checked.length > 0) {
-    sections.push(
-      "<details>\n<summary>確かめたこと</summary>",
-      input.checked.map((item) => `- ${item}`).join("\n"),
-      "</details>",
-    );
-  }
-  return [...sections, reviewFooter(input)].join("\n\n");
+  return [
+    ...sections,
+    ...foldedChecked(input.checked),
+    reviewFooter(input),
+  ].join("\n\n");
 }
 
 /**

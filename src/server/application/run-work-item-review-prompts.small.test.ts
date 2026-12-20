@@ -630,9 +630,13 @@ describe("reviewReportPrompt", () => {
     );
   });
 
+  test("asks to put the way to fix after what happens", () => {
+    expect(report()).toContain("「**直し方の案**」だけの行の後に");
+  });
+
   test("asks to write each unverified matter once across the report", () => {
     expect(report()).toContain(
-      "1つのことは、報告の中で、1回だけ書いてください。指摘の本文が、確かめていないと書いていることは、ここに書かないでください。",
+      "1つのことは、報告の中で、1回だけ書いてください。1つの指摘だけに関わることは、ここに書かず、その指摘の `checked` に書いてください。",
     );
   });
 
@@ -758,6 +762,7 @@ describe("rereviewPrompt", () => {
           label: "imo",
           title: "Reads the cache twice",
           body: "Read it once.",
+          checked: [],
         },
         {
           path: "README.md",
@@ -765,6 +770,7 @@ describe("rereviewPrompt", () => {
           label: "nits",
           title: "",
           body: "",
+          checked: [],
         },
       ],
       unverified: [],
@@ -860,6 +866,7 @@ describe("rereviewPrompt", () => {
                 label: "imo",
                 title: "Split it",
                 body: "",
+                checked: [],
               },
             ],
           },
@@ -1278,6 +1285,7 @@ describe("rereviewPrompt after a fix, with the answers of the fix run", () => {
       label: "must",
       title: "Reads the cache twice",
       body: "Read it once.",
+      checked: [],
     },
     {
       path: "src/ttl.ts",
@@ -1285,14 +1293,23 @@ describe("rereviewPrompt after a fix, with the answers of the fix run", () => {
       label: "q",
       title: "Is the TTL 5 s?",
       body: "Why 5 s?",
+      checked: [],
     },
-    { path: "README.md", line: null, label: "nits", title: "Typo", body: "" },
+    {
+      path: "README.md",
+      line: null,
+      label: "nits",
+      title: "Typo",
+      body: "",
+      checked: [],
+    },
     {
       path: "src/api.ts",
       line: 40,
       label: "imo",
       title: "Name it",
       body: "Rename it.",
+      checked: [],
     },
   ];
   const ANSWERS: PreviousReview["answers"] = new Map([
@@ -1557,6 +1574,7 @@ describe("rereviewPrompt after a fix, with the answers of the fix run", () => {
       label: "imo" as const,
       title: `Finding ${index}`,
       body: "b".repeat(2400),
+      checked: [],
     }));
     const report = { ...PREVIOUS.report, findings };
     const wholeBodies = (text: string) =>
@@ -1616,6 +1634,7 @@ describe("the previous result that a re-review carries", () => {
       label: "imo" as const,
       title: `Finding ${index}`,
       body: "b".repeat(2400),
+      checked: [],
     })),
     unverified: [],
     checked: [],

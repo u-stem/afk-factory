@@ -182,7 +182,7 @@ describe("replyToThread", () => {
   test("sends the mutation with the thread and the body, and returns the comment", async () => {
     const answer = await replies(fakeGh({ stdout: THREAD_OK })).replyToThread({
       threadId: "PRRT_1",
-      body: "<!-- afk-factory -->\n質問に回答します。",
+      body: "<!-- afk-factory -->\n**💬 質問に回答します**",
     });
 
     expect(answer).toEqual({
@@ -197,14 +197,14 @@ describe("replyToThread", () => {
   test("puts the whole request on the standard input", async () => {
     await replies(fakeGh({ stdout: THREAD_OK })).replyToThread({
       threadId: "PRRT_1",
-      body: "<!-- afk-factory -->\n質問に回答します。",
+      body: "<!-- afk-factory -->\n**💬 質問に回答します**",
     });
 
     expect(request()).toEqual({
       query: REPLY_TO_THREAD_MUTATION,
       variables: {
         thread: "PRRT_1",
-        body: "<!-- afk-factory -->\n質問に回答します。",
+        body: "<!-- afk-factory -->\n**💬 質問に回答します**",
       },
     });
   });

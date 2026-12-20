@@ -64,6 +64,7 @@ function reportOf(count: number): ReviewReport {
       label: "imo" as const,
       title: "t",
       body: "",
+      checked: [],
     })),
     unverified: [],
     checked: [],

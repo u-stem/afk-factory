@@ -253,7 +253,7 @@ describe("a reply to a review comment", () => {
     expect(posted).toEqual([
       {
         threadId: "THREAD_e1",
-        body: "<!-- afk-factory -->\n`0123456` で対応しました。\n\nボタンの色を青にしました。\n\n<sub>AFK Factory による自動の返信です</sub>",
+        body: `<!-- afk-factory -->\n**✅ 対応しました** ― ${PUSHED_SHA}\n\nボタンの色を青にしました。\n\n<sub>AFK Factory による自動の返信です</sub>`,
       },
     ]);
   });
@@ -320,7 +320,7 @@ describe("a reply to a comment in the conversation or to a review", () => {
     expect(posted).toEqual([
       {
         pullRequestId: "PR_node",
-        body: "<!-- afk-factory -->\n質問に回答します。\n返信先: https://github.com/acme/web/pull/7#issuecomment-100\n\n理由は次のとおりです。\n\n<sub>AFK Factory による自動の返信です</sub>",
+        body: "<!-- afk-factory -->\n**💬 質問に回答します**\n返信先: https://github.com/acme/web/pull/7#issuecomment-100\n\n理由は次のとおりです。\n\n<sub>AFK Factory による自動の返信です</sub>",
       },
     ]);
   });
@@ -342,7 +342,7 @@ describe("a reply to a comment in the conversation or to a review", () => {
     expect(posted).toEqual([
       {
         pullRequestId: "PR_node",
-        body: "<!-- afk-factory -->\n対応を見送りました。\n返信先: https://github.com/acme/web/pull/7#pullrequestreview-100\n\n方針に合いません。\n\n<sub>AFK Factory による自動の返信です</sub>",
+        body: "<!-- afk-factory -->\n**↩️ 対応を見送りました**\n返信先: https://github.com/acme/web/pull/7#pullrequestreview-100\n\n方針に合いません。\n\n<sub>AFK Factory による自動の返信です</sub>",
       },
     ]);
   });
@@ -447,7 +447,7 @@ describe("the text of the reply", () => {
     await post();
 
     expect(posted[0]?.body).toBe(
-      `<!-- afk-factory -->\n質問に回答します。\n返信先: https://github.com/acme/web/pull/7#issuecomment-100\n\n${MARKDOWN}\n\n<sub>AFK Factory による自動の返信です</sub>`,
+      `<!-- afk-factory -->\n**💬 質問に回答します**\n返信先: https://github.com/acme/web/pull/7#issuecomment-100\n\n${MARKDOWN}\n\n<sub>AFK Factory による自動の返信です</sub>`,
     );
   });
 
@@ -658,7 +658,7 @@ describe("the gate of the scan for secrets", () => {
     expect(scans).toEqual([
       {
         title: "ghp_abc を使います",
-        body: "<!-- afk-factory -->\n質問に回答します。\n返信先: https://github.com/acme/web/pull/7#issuecomment-100\n\nghp_abc を使います\n\n<sub>AFK Factory による自動の返信です</sub>",
+        body: "<!-- afk-factory -->\n**💬 質問に回答します**\n返信先: https://github.com/acme/web/pull/7#issuecomment-100\n\nghp_abc を使います\n\n<sub>AFK Factory による自動の返信です</sub>",
       },
     ]);
   });

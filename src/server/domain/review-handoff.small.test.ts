@@ -26,6 +26,7 @@ function finding(label: FindingLabel = "imo"): ReviewFinding {
     label,
     title: "Reads the cache twice",
     body: "The second read can see a stale value.",
+    checked: [],
   };
 }
 

@@ -738,6 +738,7 @@ export function createPostPullRequestReviews(deps: {
               label: finding.label,
               title: finding.title,
               body: finding.body,
+              checked: finding.checked,
               postId,
               index,
             }),

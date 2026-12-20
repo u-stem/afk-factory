@@ -1083,6 +1083,16 @@ function reviewLines(
         ? []
         : sentence(toOneLine(finding.title), env, "     ")),
       ...(finding.body.trim() === "" ? [] : bordered(finding.body, "", env)),
+      ...(finding.checked.length === 0
+        ? []
+        : [
+            `     ${style.dim(`${REVIEW_REPORT_HEADINGS.checked}(引用)`)}`,
+            ...bordered(
+              finding.checked.map((item) => `- ${item}`).join("\n"),
+              "",
+              env,
+            ),
+          ]),
       // 見送った理由と答えは、修正の実行が書いた文なので、線を付けて出す。
       ...(fix === undefined || !("reply" in fix)
         ? []

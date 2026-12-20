@@ -242,6 +242,7 @@ function reportOf(review: SeededReview): ReviewReport {
       label,
       title: "見本の指摘",
       body: "見本の指摘の本文",
+      checked: [],
     })),
     unverified: [],
     checked: [],

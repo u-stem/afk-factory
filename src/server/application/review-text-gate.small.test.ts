@@ -24,6 +24,7 @@ const REPORT: ReviewReport = {
       path: "src/a.ts",
       line: 3,
       body: "Body.",
+      checked: [],
     },
   ],
 };
@@ -66,6 +67,18 @@ describe("createReviewTextGate", () => {
     });
 
     expect(await gate.gate(rendered, "memo")).toBe("local_path");
+  });
+
+  test("scans what was checked of a finding for leaks", async () => {
+    const { gate, scans } = setUp();
+    const findings = REPORT.findings.map((finding) => ({
+      ...finding,
+      checked: ["Broke the parser."],
+    }));
+
+    await gate.gate(gate.render({ ...REPORT, findings }), "memo");
+
+    expect(scans[0]?.body).toContain("Broke the parser.");
   });
 
   test("scans what was checked for leaks", async () => {

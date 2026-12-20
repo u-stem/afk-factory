@@ -1479,6 +1479,12 @@ describe("entryRepliesPrompt", () => {
     );
   });
 
+  test("tells not to repeat the line that the factory writes above the reply", () => {
+    expect(entryRepliesPrompt(1, false)).toContain(
+      "答えの文の上に、ファクトリーが、直した、答えた、見送った、のどれかと、コミットを書きます。",
+    );
+  });
+
   test.each(["fix", "answer", "decline"])("explains the kind %s", (kind) => {
     const prompt = entryRepliesPrompt(1, false);
 

@@ -6,6 +6,7 @@ import {
   FINDING_FIX_LIMIT,
   FINDING_LABELS,
   FINDING_VERDICTS,
+  findingBodyWithChecked,
   findingFixRounds,
   findingFixRoundsBefore,
   hasNoFindings,
@@ -59,6 +60,7 @@ function finding(overrides: Partial<ReviewFinding> = {}): ReviewFinding {
     label: "imo",
     title: "Reads the cache twice",
     body: "The second read can see a stale value.",
+    checked: [],
     ...overrides,
   };
 }
@@ -181,6 +183,16 @@ describe("judgeReviewMode", () => {
   });
 });
 
+describe("findingBodyWithChecked", () => {
+  test.each([
+    ["b", [], "b"],
+    ["b", ["c", "d"], "b\n\n確かめたこと:\n\n- c\n- d"],
+    ["", ["c"], "確かめたこと:\n\n- c"],
+  ])("joins the body %p and the items %p", (body, checked, expected) => {
+    expect(findingBodyWithChecked({ body, checked })).toBe(expected);
+  });
+});
+
 describe("reviewCompletion", () => {
   test.each([
     ["reviewed", false, false, "complete"],
@@ -228,6 +240,42 @@ describe("toReviewReport", () => {
     expect(
       toReviewReport(draft({ checked: [" a\nb ", " "] }), FACTS)?.checked,
     ).toEqual(["a b"]);
+  });
+
+  test("cuts what was checked of a finding without calling the report truncated", () => {
+    const report = toReviewReport(
+      draft({
+        findings: [
+          finding({
+            checked: Array.from(
+              { length: LIMITS.findingChecked + 1 },
+              () => "c",
+            ),
+          }),
+        ],
+      }),
+      FACTS,
+    );
+
+    expect([report?.findings[0]?.checked.length, report?.truncated]).toEqual([
+      LIMITS.findingChecked,
+      false,
+    ]);
+  });
+
+  test("does not drop a finding to make room for what was checked of another", () => {
+    const body = "b".repeat(LIMITS.findingBody);
+    const item = "c".repeat(LIMITS.checkedItem);
+    const report = toReviewReport(
+      draft({
+        findings: Array.from({ length: 9 }, () =>
+          finding({ body, checked: [item, item, item, item, item] }),
+        ),
+      }),
+      FACTS,
+    );
+
+    expect([report?.findings.length, report?.truncated]).toEqual([9, false]);
   });
 
   test("cuts what was checked without calling the report truncated", () => {
@@ -439,9 +487,14 @@ describe("toReviewReport", () => {
     const big = "y".repeat(LIMITS.findingBody);
     const findings = [
       ...Array.from({ length: LIMITS.findings - 1 }, (_, index) =>
-        finding({ label: "nits", title: `Nit ${index}`, body: big }),
+        finding({
+          label: "nits",
+          title: `Nit ${index}`,
+          body: big,
+          checked: [],
+        }),
       ),
-      finding({ label: "must", title: "Must", body: big }),
+      finding({ label: "must", title: "Must", body: big, checked: [] }),
     ];
 
     const report = toReviewReport(draft({ findings }), FACTS);
@@ -484,6 +537,7 @@ describe("toReviewReport", () => {
             label: "imo",
             title: "Reads twice",
             body: String.raw`First.\n\nSecond.`,
+            checked: [],
           },
         ],
       }),
@@ -849,6 +903,7 @@ describe("completedFindingCount", () => {
     label: "imo",
     title: "One",
     body: "Body.",
+    checked: [],
   };
   const COMPLETED: ReviewReport = {
     outcome: "reviewed",
@@ -925,7 +980,14 @@ describe("hasNoFindings", () => {
       hasNoFindings({
         ...CLEAN,
         findings: [
-          { path: null, line: null, label: "q", title: "One", body: "Body." },
+          {
+            path: null,
+            line: null,
+            label: "q",
+            title: "One",
+            body: "Body.",
+            checked: [],
+          },
         ],
       }),
     ).toBe(false);
@@ -972,7 +1034,14 @@ describe("hasNoFindingsAndNoUnverified", () => {
       hasNoFindingsAndNoUnverified({
         ...CLEAN,
         findings: [
-          { path: null, line: null, label: "q", title: "One", body: "Body." },
+          {
+            path: null,
+            line: null,
+            label: "q",
+            title: "One",
+            body: "Body.",
+            checked: [],
+          },
         ],
       }),
     ).toBe(false);

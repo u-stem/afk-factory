@@ -25,6 +25,7 @@ const REPORT: NonNullable<Run["reviewReport"]> = {
       label: "imo",
       title: "MARK-title",
       body: "MARK-body",
+      checked: [],
     },
   ],
   unverified: [],

@@ -85,7 +85,16 @@ const REPORT: ReviewReport = {
   outcome: "reviewed",
   stopReason: null,
   summary: "Done.",
-  findings: [{ path: null, line: null, label: "nits", title: "T", body: "B" }],
+  findings: [
+    {
+      path: null,
+      line: null,
+      label: "nits",
+      title: "T",
+      body: "B",
+      checked: [],
+    },
+  ],
   unverified: [],
   checked: [],
   ciFailed: false,

@@ -64,7 +64,7 @@ type AuditFindingHandling =
   | { readonly kind: "not_handed_off"; readonly reason: HandoffRefusal };
 
 /** 監査の頼みに載せる、PR を作った後のレビューの指摘1件。レビューの報告の指摘と、記録から分かる扱いである。 */
-type PullRequestAuditFinding = ReviewFinding & {
+type PullRequestAuditFinding = Omit<ReviewFinding, "checked"> & {
   readonly review: "pull_request";
   /** 報告を持つレビューの何回目か。1 から数え、古いほうが小さい。報告のないレビューと、読み戻せない報告は数えない。 */
   readonly round: number;

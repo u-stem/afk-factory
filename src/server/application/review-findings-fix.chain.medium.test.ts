@@ -94,6 +94,7 @@ const REPORT: ReviewReport = {
       label: "imo",
       title: "Reads twice",
       body: "The second read can be stale.",
+      checked: [],
     },
     {
       path: null,
@@ -101,6 +102,7 @@ const REPORT: ReviewReport = {
       label: "nits",
       title: "No test",
       body: "Nothing covers the change.",
+      checked: [],
     },
   ],
   unverified: [],

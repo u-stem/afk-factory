@@ -22,6 +22,7 @@ const REPORT: NonNullable<Run["reviewReport"]> = {
       label: "imo",
       title: "空の語で全件を返す",
       body: "空の語を断っていません。\n\n直してください。",
+      checked: [],
     },
     {
       path: "docs/search.md",
@@ -29,6 +30,7 @@ const REPORT: NonNullable<Run["reviewReport"]> = {
       label: "nits",
       title: "",
       body: "",
+      checked: [],
     },
   ],
   unverified: ["テストは流していません"],
@@ -253,6 +255,7 @@ describe("afkctl show of a review", () => {
                 label: "imo",
                 title: "PR を分ける",
                 body: "",
+                checked: [],
               },
             ],
           },

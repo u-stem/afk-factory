@@ -40,7 +40,7 @@ describe("composeReply", () => {
         body: "色を変えました。",
       }),
     ).toBe(
-      `${FACTORY_POST_MARKER}\n\`0123456\` で対応しました。\n\n色を変えました。\n\n${REPLY_FOOTER}`,
+      `${FACTORY_POST_MARKER}\n**✅ 対応しました** ― ${SHA}\n\n色を変えました。\n\n${REPLY_FOOTER}`,
     );
   });
 
@@ -53,7 +53,7 @@ describe("composeReply", () => {
         body: "理由は次のとおりです。",
       }),
     ).toBe(
-      `${FACTORY_POST_MARKER}\n質問に回答します。\n\n理由は次のとおりです。\n\n${REPLY_FOOTER}`,
+      `${FACTORY_POST_MARKER}\n**💬 質問に回答します**\n\n理由は次のとおりです。\n\n${REPLY_FOOTER}`,
     );
   });
 
@@ -66,7 +66,7 @@ describe("composeReply", () => {
         body: "方針に合わないためです。",
       }),
     ).toBe(
-      `${FACTORY_POST_MARKER}\n対応を見送りました。\n\n方針に合わないためです。\n\n${REPLY_FOOTER}`,
+      `${FACTORY_POST_MARKER}\n**↩️ 対応を見送りました**\n\n方針に合わないためです。\n\n${REPLY_FOOTER}`,
     );
   });
 
@@ -79,7 +79,7 @@ describe("composeReply", () => {
         body: "はい。",
       }),
     ).toBe(
-      `${FACTORY_POST_MARKER}\n質問に回答します。\n返信先: https://github.com/o/r/pull/3#issuecomment-9\n\nはい。\n\n${REPLY_FOOTER}`,
+      `${FACTORY_POST_MARKER}\n**💬 質問に回答します**\n返信先: https://github.com/o/r/pull/3#issuecomment-9\n\nはい。\n\n${REPLY_FOOTER}`,
     );
   });
 
@@ -92,7 +92,7 @@ describe("composeReply", () => {
         body: "- a\n- b\n\n```ts\nconst a = 1;\n```",
       }),
     ).toBe(
-      `${FACTORY_POST_MARKER}\n質問に回答します。\n\n- a\n- b\n\n\`\`\`ts\nconst a = 1;\n\`\`\`\n\n${REPLY_FOOTER}`,
+      `${FACTORY_POST_MARKER}\n**💬 質問に回答します**\n\n- a\n- b\n\n\`\`\`ts\nconst a = 1;\n\`\`\`\n\n${REPLY_FOOTER}`,
     );
   });
 
@@ -104,7 +104,9 @@ describe("composeReply", () => {
         replyLink: null,
         body: "",
       }),
-    ).toBe(`${FACTORY_POST_MARKER}\n質問に回答します。\n\n${REPLY_FOOTER}`);
+    ).toBe(
+      `${FACTORY_POST_MARKER}\n**💬 質問に回答します**\n\n${REPLY_FOOTER}`,
+    );
   });
 
   test("refuses a fix without a commit", () => {
@@ -131,7 +133,7 @@ describe("composeReply", () => {
 
   test("starts the failure notice with the hidden marker and ends it with the footer", () => {
     expect(FAILURE_NOTICE).toBe(
-      `${FACTORY_POST_MARKER}\n対応できませんでした。PR は変わっていません。\n\n${REPLY_FOOTER}`,
+      `${FACTORY_POST_MARKER}\n**❌ 対応できませんでした**\n\nPR は変わっていません。\n\n${REPLY_FOOTER}`,
     );
   });
 
@@ -155,8 +157,8 @@ describe("composeReply", () => {
 });
 
 describe("replyHead", () => {
-  test("writes the short commit for a fix", () => {
-    expect(replyHead("fix", SHA)).toBe("`0123456` で対応しました。");
+  test("writes the whole commit outside of a code span for a fix, so that GitHub links it", () => {
+    expect(replyHead("fix", SHA)).toBe(`**✅ 対応しました** ― ${SHA}`);
   });
 
   test("refuses a fix without a commit", () => {
@@ -164,11 +166,11 @@ describe("replyHead", () => {
   });
 
   test("writes the answer line for an answer, with no commit", () => {
-    expect(replyHead("answer", null)).toBe("質問に回答します。");
+    expect(replyHead("answer", null)).toBe("**💬 質問に回答します**");
   });
 
   test("writes the decline line for a decline", () => {
-    expect(replyHead("decline", null)).toBe("対応を見送りました。");
+    expect(replyHead("decline", null)).toBe("**↩️ 対応を見送りました**");
   });
 });
 
@@ -176,7 +178,7 @@ const FIX_ANSWER: FindingAnswer = {
   id: "f1",
   label: "must",
   title: "Null check",
-  head: "`0123456` で対応しました。",
+  head: `**✅ 対応しました** ― ${SHA}`,
   body: "null を弾きました。",
 };
 
@@ -184,7 +186,7 @@ const QUESTION_ANSWER: FindingAnswer = {
   id: "f2",
   label: "q",
   title: "Why a map?",
-  head: "質問に回答します。",
+  head: "**💬 質問に回答します**",
   body: "順序が要らないためです。",
 };
 
@@ -204,12 +206,12 @@ describe("composeFindingAnswers", () => {
         `返信先: ${REVIEW_LINK}`,
         "",
         "**[MUST]** Null check",
-        "`0123456` で対応しました。",
+        `**✅ 対応しました** ― ${SHA}`,
         "",
         "null を弾きました。",
         "",
         "**[Q]** Why a map?",
-        "質問に回答します。",
+        "**💬 質問に回答します**",
         "",
         "順序が要らないためです。",
         "",
@@ -245,7 +247,7 @@ describe("composeFindingAnswers", () => {
         "レビューの本文に書いた指摘に答えます。",
         "",
         "**[Q]** Why a map?",
-        "質問に回答します。",
+        "**💬 質問に回答します**",
         "",
         REPLY_FOOTER,
       ].join("\n"),

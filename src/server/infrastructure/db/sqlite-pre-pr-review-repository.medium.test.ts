@@ -28,6 +28,7 @@ const REPORT: ReviewReport = {
       label: "must",
       title: "A title",
       body: "A body",
+      checked: [],
     },
   ],
   unverified: ["Did not run it"],

@@ -322,6 +322,7 @@ export const REVIEW_REPORT_LIMITS = {
   unverifiedItem: 300,
   checked: 8,
   checkedItem: 400,
+  findingChecked: 5,
   total: 30_000,
   unstructured: 8000,
 } as const;
@@ -372,9 +373,27 @@ export type ReviewFinding = {
   readonly label: FindingLabel;
   /** 短い見出し。 */
   readonly title: string;
-  /** 本文。平文として出す。 */
+  /** 本文。何が起きるかと、直し方。 */
   readonly body: string;
+  /** この指摘について確かめたこと。確かめられなかったことも含む。1件が1行。この欄を持たない古い報告は、空である。 */
+  readonly checked: readonly string[];
 };
+
+/**
+ * 指摘の本文に、確かめたことを添えた文を返す。
+ *
+ * 折りたたみを使えない所(直す実行、再レビューへ渡す文)が、裏付けを落とさずに渡すために使う。
+ *
+ * @param finding 指摘の、本文と、確かめたこと。
+ * @returns Markdown の文。確かめたことがなければ、本文だけ。
+ */
+export function findingBodyWithChecked(
+  finding: Pick<ReviewFinding, "body" | "checked">,
+): string {
+  if (finding.checked.length === 0) return finding.body;
+  const checked = `確かめたこと:\n\n${finding.checked.map((item) => `- ${item}`).join("\n")}`;
+  return finding.body === "" ? checked : `${finding.body}\n\n${checked}`;
+}
 
 /** レビュー報告の結果の一覧。 */
 export const REVIEW_OUTCOMES = ["reviewed", "stopped"] as const;
@@ -529,6 +548,7 @@ export type ReviewReportDraft = {
     readonly label: FindingLabel;
     readonly title: string;
     readonly body: string;
+    readonly checked: readonly string[];
   }[];
   readonly unverified: readonly string[];
   readonly checked: readonly string[];
@@ -617,7 +637,11 @@ export function toReviewReport(
     sizeOfText,
     tally,
   );
-  const findings = fit(
+  const checkedTally: Tally = { truncated: false };
+  // 確かめたことの並び。補足の欄なので、省いても、報告を省いたとは言わない。
+  const checkedLines = (items: readonly string[], count: number): string[] =>
+    lines(items, count, limits.checkedItem, checkedTally);
+  const kept = fit(
     capCount(
       draft.findings
         .map((finding): ReviewFinding => {
@@ -633,6 +657,7 @@ export function toReviewReport(
               limits.findingBody,
               tally,
             ),
+            checked: checkedLines(finding.checked, limits.findingChecked),
           };
         })
         .filter((finding) => finding.title !== "" || finding.body !== "")
@@ -651,9 +676,13 @@ export function toReviewReport(
       sizeOfText(finding.body),
     tally,
   );
-  const checkedTally: Tally = { truncated: false };
+  // 指摘をすべて収めた後の残りに、確かめたことを入れる。指摘を、その裏付けのために落とさないため。
+  const findings = kept.map((finding) => ({
+    ...finding,
+    checked: fit(finding.checked, room, sizeOfText, checkedTally),
+  }));
   const checked = fit(
-    lines(draft.checked, limits.checked, limits.checkedItem, checkedTally),
+    checkedLines(draft.checked, limits.checked),
     room,
     sizeOfText,
     checkedTally,
