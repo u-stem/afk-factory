@@ -8,6 +8,7 @@ import {
   auditProposalSightings,
   auditProposalWorkItems,
   audits,
+  awayPeriods,
   changeRequestEntries,
   changeRequests,
   designRedos,
@@ -45,6 +46,19 @@ import {
 // 表の定義のうち、生成したマイグレーションの差分に現れない決まりを確かめる。
 // 決まりの理由は docs/development/database.md の「列と制約の決まり」にある。
 describe("schema", () => {
+  test("allows one open away through a unique index on the open rows", () => {
+    const { indexes } = getTableConfig(awayPeriods);
+
+    expect(
+      indexes
+        .filter((index) => index.config.name === "away_periods_open_unique")
+        .map((index) => [
+          index.config.unique,
+          index.config.where !== undefined,
+        ]),
+    ).toEqual([[true, true]]);
+  });
+
   test("refers to the products from the repositories", () => {
     const { foreignKeys } = getTableConfig(repositories);
 

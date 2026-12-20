@@ -349,6 +349,18 @@ describe("end", () => {
     });
   });
 
+  test("reads back the turns with and without a time", () => {
+    repository().start(startInput());
+    const turns = [
+      { workItemId: "item-a", at: T1 },
+      { workItemId: "item-b", at: null },
+    ];
+
+    repository().end(endInput({ turns }));
+
+    expect(repository().findEndedById("away-1")?.end.turns).toEqual(turns);
+  });
+
   test("closes the open away", () => {
     repository().start(startInput());
 

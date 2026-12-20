@@ -126,7 +126,13 @@ describe("statusChanges", () => {
   test("throws for a row with a status outside the list", () => {
     addChange("todo", "nowhere", 1);
 
-    expect(() => history().statusChanges(0, 1)).toThrow("row 1");
+    expect(() => history().statusChanges(0, 1)).toThrow("toStatus");
+  });
+
+  test("throws for a row with a first status outside the list", () => {
+    addChange("nowhere", "running", 1);
+
+    expect(() => history().statusChanges(0, 1)).toThrow("fromStatus");
   });
 });
 
