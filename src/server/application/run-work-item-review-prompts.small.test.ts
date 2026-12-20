@@ -246,7 +246,7 @@ function executePrompt(
       previousHeadSha: null,
       checks: [],
       ci: { kind: "none" },
-      report: { previousFindings: null, ciFailed: false },
+      report: { previousFindings: null },
       ...overrides,
     },
     () => nonce,
@@ -326,14 +326,37 @@ describe("reviewExecutePrompt", () => {
     expect(
       executePrompt({
         checks: [KNIP_CHECK],
-        report: { previousFindings: 2, ciFailed: true },
+        report: { previousFindings: 2 },
       }),
     ).toEndWith(
-      reviewExecuteReportLines({ previousFindings: 2, ciFailed: true }).join(
+      reviewExecuteReportLines({ previousFindings: 2, ciFailed: false }).join(
         "\n",
       ),
     );
   });
+
+  test.each([
+    ["failure", true],
+    ["success", false],
+  ] as const)(
+    "tells the report whether the CI failed from the result of the CI (%p)",
+    (outcome, ciFailed) => {
+      expect(
+        executePrompt({
+          ci: {
+            kind: "reported",
+            running: false,
+            checks: [{ name: "check", outcome }],
+            omitted: 0,
+          },
+        }),
+      ).toEndWith(
+        reviewExecuteReportLines({ previousFindings: null, ciFailed }).join(
+          "\n",
+        ),
+      );
+    },
+  );
 
   test("forbids pushing", () => {
     expect(executePrompt()).toContain("push もしないでください。");
@@ -586,7 +609,7 @@ describe("reviewExecutePrompt", () => {
           previousHeadSha: null,
           checks: [{ name: "knip", run: "echo n1" }],
           ci: { kind: "none" },
-          report: { previousFindings: null, ciFailed: false },
+          report: { previousFindings: null },
         },
         () => nonces.shift() ?? "n3",
       ),
@@ -603,6 +626,12 @@ describe("reviewExecuteReportLines", () => {
   test("asks for the report in one `json` fence", () => {
     expect(lines({ previousFindings: null, ciFailed: false })).toContain(
       JSON_BLOCK_ONLY_LINE,
+    );
+  });
+
+  test("says that the report is the summary of the last message", () => {
+    expect(lines({ previousFindings: null, ciFailed: false })).toContain(
+      "この起動では、このレビューの報告が、最後のメッセージに書く、したことの要約です。要約を別に書かず、報告だけを書いてください。",
     );
   });
 

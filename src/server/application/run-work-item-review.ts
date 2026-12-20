@@ -554,10 +554,7 @@ async function execute(
             previousHeadSha: previousHeadOfFix(context),
             checks: context.config?.checks ?? [],
             ci: reviewTargetOf(context).ci,
-            report: {
-              previousFindings: previousOf(context)?.shown ?? null,
-              ciFailed: hasFailedCheck(reviewTargetOf(context).ci),
-            },
+            report: { previousFindings: previousOf(context)?.shown ?? null },
           },
           () => context.deps.ids.generate(),
         ),

@@ -321,7 +321,7 @@ const EXECUTE_REPORT_SENTENCE =
  * 渡さなかった検証があれば、その件数と理由を伝え、報告に書かせる。すべて渡さなかったときも、同じである。
  * 設定に検証がなければ、何も足さない。
  *
- * @param input `hasSetup` は、リポジトリの設定に setup のコマンドがあるか。`previousHeadSha` は、修正の後の再レビューのとき、前のレビューがレビューした先頭のコミット。それ以外は null。`checks` は、リポジトリの設定の検証(名前とコマンド)で、設定がなければ空。`ci` は、先頭のコミットの CI の結果。`report` は、最後に書かせる報告の頼みに渡す値(`reviewExecuteReportLines`)。
+ * @param input `hasSetup` は、リポジトリの設定に setup のコマンドがあるか。`previousHeadSha` は、修正の後の再レビューのとき、前のレビューがレビューした先頭のコミット。それ以外は null。`checks` は、リポジトリの設定の検証(名前とコマンド)で、設定がなければ空。`ci` は、先頭のコミットの CI の結果。`report` は、最後に書かせる報告の頼みに渡す値(`reviewExecuteReportLines`)。CI の失敗の有無は、`ci` から導く。
  * @param nextNonce 区切りの名前に付ける値を作る関数。
  * @returns エージェントに渡す文。
  */
@@ -331,7 +331,7 @@ export function reviewExecutePrompt(
     readonly previousHeadSha: string | null;
     readonly checks: readonly ExecuteCheck[];
     readonly ci: ReviewCi;
-    readonly report: ExecuteReportInput;
+    readonly report: Pick<ExecuteReportInput, "previousFindings">;
   },
   nextNonce: () => string,
 ): string {
@@ -346,7 +346,10 @@ export function reviewExecutePrompt(
     head,
     ...(ciRan ? ciLines(ci, nextNonce) : []),
     ...repositoryChecksLines(checks, ciRan, nextNonce),
-    reviewExecuteReportLines(input.report).join("\n"),
+    reviewExecuteReportLines({
+      previousFindings: input.report.previousFindings,
+      ciFailed: hasFailedCheck(ci),
+    }).join("\n"),
   ].join("\n\n");
 }
 

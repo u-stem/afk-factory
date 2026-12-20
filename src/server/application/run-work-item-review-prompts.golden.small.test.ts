@@ -484,7 +484,7 @@ describe("reviewExecutePrompt", () => {
             ],
             omitted: 0,
           },
-          report: { previousFindings: null, ciFailed: true },
+          report: { previousFindings: null },
         },
         () => nonces.shift() ?? "n3",
       ),
