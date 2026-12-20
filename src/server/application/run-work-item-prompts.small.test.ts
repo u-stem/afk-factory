@@ -1974,6 +1974,12 @@ describe("fixPrompt", () => {
 });
 
 describe("prTextPrompt", () => {
+  test("keeps the commands of the configured checks out of the table of what was confirmed", () => {
+    expect(prTextPrompt("t", nonce)).toContain(
+      "リポジトリの設定にある検証が流すコマンドは、テンプレートが名指しで求めるときのほかは、「確認したこと」に並べないでください。",
+    );
+  });
+
   test("fences the template", () => {
     expect(prTextPrompt("## 何を変えたか", nonce)).toEndWith(
       `<pr-template-${NONCE}>\n## 何を変えたか\n</pr-template-${NONCE}>`,
@@ -2062,7 +2068,7 @@ describe("prTextPrompt for the changed existing tests", () => {
 
   test("asks for a section of the changed tests and the reasons", () => {
     expect(prTextPrompt("t", nonce, TESTS)).toContain(
-      "- 既存のテストの行を書き換えたか消しています。本文に、そのテストごとに、何を、なぜ変えたかを書く節を足してください。",
+      "- 既存のテストの行を書き換えたか消しています。本文に、そのテストごとに、何を、なぜ変えたかを書いてください。テンプレートに、そのための欄があれば、そこに書き、なければ、節を足してください。",
     );
   });
 
@@ -2113,13 +2119,13 @@ describe("the pull request body prompts for the changed existing tests", () => {
 
   test("asks the body to be rewritten with the section when it gives the replies", () => {
     expect(entryRepliesPrompt(1, false, REVISE)).toContain(
-      "- 既存のテストの行を書き換えたか消しています。本文に、そのテストごとに、何を、なぜ変えたかを書く節を足してください。",
+      "- 既存のテストの行を書き換えたか消しています。本文に、そのテストごとに、何を、なぜ変えたかを書いてください。テンプレートに、そのための欄があれば、そこに書き、なければ、節を足してください。",
     );
   });
 
   test("asks the body alone to be rewritten with the section", () => {
     expect(prBodyPrompt(REVISE)).toContain(
-      "- 既存のテストの行を書き換えたか消しています。本文に、そのテストごとに、何を、なぜ変えたかを書く節を足してください。",
+      "- 既存のテストの行を書き換えたか消しています。本文に、そのテストごとに、何を、なぜ変えたかを書いてください。テンプレートに、そのための欄があれば、そこに書き、なければ、節を足してください。",
     );
   });
 
