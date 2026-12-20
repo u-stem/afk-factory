@@ -62,6 +62,13 @@ export type UpdateRun = {
    */
   readonly reserveAutomatic: () => boolean;
   /**
+   * 自動の更新を、今、予約できるか。`reserveAutomatic` と同じ条件で答え、何も変えない。
+   *
+   * 実行が動いている間に、新しい作業を始めると、実行の合間が来ず、更新を予約できない。
+   * 着手の確かめが、これが真の間は新しい作業を始めず、動いている実行が終わるのを待つために使う。
+   */
+  readonly canReserveAutomatic: () => boolean;
+  /**
    * 見張りの1回。予約と、始めた更新の進み具合を、見る。
    *
    * 予約している間は、止めを延ばし続け、動いている作業がなくなったら、更新を始める。
@@ -217,6 +224,34 @@ export function createUpdateRun(deps: {
       : null;
   };
 
+  // 自動の更新を、今、予約してよいか。予約してよいときは、その版を返す。何も変えない。
+  // 予約(`reserveAutomatic`)と、予約できるかの問い(`canReserveAutomatic`)が、同じ条件を使うため。
+  const reservableAutomatic = (): ReturnType<typeof automaticCandidate> => {
+    const over =
+      attempt.kind === "none" ||
+      attempt.kind === "not-started" ||
+      (attempt.kind === "started" && !attempt.holding);
+    const nowMs = deps.clock.now().getTime();
+    if (
+      deps.isStopped() ||
+      !deps.autoUpdate() ||
+      !over ||
+      nowMs < pausedUntilMs
+    ) {
+      return null;
+    }
+    const candidate = automaticCandidate();
+    if (candidate === null) return null;
+    // 断られた版は、間が過ぎたときだけ試す。
+    if (
+      candidate.marker === "retry" &&
+      (retry === null || nowMs < retry.atMs)
+    ) {
+      return null;
+    }
+    return candidate;
+  };
+
   // 画面が示す状態にする。新しい版があるときは、自動で始めるかを添える。
   const present = (view: UpdateView): UpdateView =>
     view.kind === "available"
@@ -355,26 +390,10 @@ export function createUpdateRun(deps: {
       return { ok: true };
     },
     reserveAutomatic: () => {
-      const over =
-        attempt.kind === "none" ||
-        attempt.kind === "not-started" ||
-        (attempt.kind === "started" && !attempt.holding);
-      const nowMs = deps.clock.now().getTime();
-      if (
-        deps.isStopped() ||
-        !deps.autoUpdate() ||
-        !over ||
-        nowMs < pausedUntilMs
-      ) {
-        return false;
-      }
-      const candidate = automaticCandidate();
+      const candidate = reservableAutomatic();
       if (candidate === null) return false;
       // 断られた版は、間が過ぎたときだけ、1回試す。
-      if (candidate.marker === "retry") {
-        if (retry === null || nowMs < retry.atMs) return false;
-        retry = null;
-      }
+      if (candidate.marker === "retry") retry = null;
       attempt = { kind: "waiting", tag: candidate.tag };
       origin = "auto";
       reservedAtMs = deps.clock.now().getTime();
@@ -382,6 +401,7 @@ export function createUpdateRun(deps: {
       extendHold();
       return true;
     },
+    canReserveAutomatic: () => reservableAutomatic() !== null,
     tick: async () => {
       if (deps.isStopped()) return;
       if (attempt.kind === "waiting") await advanceWaiting();
