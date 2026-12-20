@@ -41,7 +41,7 @@ afterEach(() => {
 
 function fakeGh(): string {
   const path = join(folder, "gh");
-  placeFakeCommand(path, ["echo '{}'"].join("\n"));
+  placeFakeCommand(path, "echo '{}'");
   return path;
 }
 

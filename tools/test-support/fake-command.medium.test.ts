@@ -50,6 +50,25 @@ describe("placeFakeCommand", () => {
     expect(run(command).stdout).toBe(command);
   });
 
+  test("runs the body in the process that was started", async () => {
+    const command = placeFakeCommand(join(folder, "gh"), 'printf %s "$$"');
+
+    const child = Bun.spawn([command], { stdout: "pipe" });
+
+    expect(await new Response(child.stdout).text()).toBe(String(child.pid));
+  });
+
+  test("shows the body the same environment as a script run directly", () => {
+    const command = placeFakeCommand(join(folder, "gh"), "/usr/bin/env");
+    const env = { PATH: folder, ONLY: "a b" };
+
+    const placed = Bun.spawnSync([command], { env });
+    // シェル自身が足す変数(`PWD` など)も揃うよう、同じ本文を、入口を通さずに動かした結果と比べる。
+    const direct = Bun.spawnSync(["/bin/sh", `${command}.body`], { env });
+
+    expect(placed.stdout.toString()).toBe(direct.stdout.toString());
+  });
+
   test("keeps two commands in one folder apart", () => {
     const gh = placeFakeCommand(join(folder, "gh"), "echo gh");
     const git = placeFakeCommand(join(folder, "git"), "echo git");

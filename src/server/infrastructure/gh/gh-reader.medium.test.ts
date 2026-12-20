@@ -68,7 +68,7 @@ function fakeGh(answer: Answer, graphql: Answer = DEFAULT_GRAPHQL): string {
 // 終わらない偽の gh。時間切れで止められることを確かめる。
 function hangingGh(): string {
   const path = join(folder, "gh");
-  placeFakeCommand(path, ["sleep 30"].join("\n"));
+  placeFakeCommand(path, "sleep 30");
   return path;
 }
 
