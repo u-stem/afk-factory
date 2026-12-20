@@ -395,7 +395,13 @@ export async function review(
     executed: target.executed,
     stopReason: target.stopReason,
   };
-  let readText: string | undefined;
+  // 報告が読めないときに使う、作業の起動の最後の文。使いたい順(動かした起動、読んだ起動)に並べる。
+  let workTexts: readonly string[] = [];
+  const executeCode = async (resumed: boolean) => {
+    const result = await execute(context, resumed);
+    workTexts = [result.text, ...workTexts];
+    return result.execution;
+  };
   if (phase === "preparing" || phase === "implementing") {
     setPhase(context, "implementing");
     const read = await context.session.read(
@@ -404,18 +410,18 @@ export async function review(
         : REVIEW_CONTINUE_PROMPT,
       "review",
     );
-    readText = read.resultText;
+    workTexts = [read.resultText];
     if (target.mode === "executing") {
       const decision = await triage(context);
       execution = decision.safeToExecute
-        ? await execute(context, false)
+        ? await executeCode(false)
         : declineToExecute(context, decision.reason);
     }
   } else if (phase === "verifying") {
-    execution = await execute(context, target.executed);
+    execution = await executeCode(target.executed);
   }
   setPhase(context, "reporting");
-  const written = await writeReport(context, target, execution, readText);
+  const written = await writeReport(context, target, execution, workTexts);
   await concludeReported(
     context,
     { reviewReport: written.report },
@@ -502,25 +508,30 @@ function previousHeadOfFix(context: RunContext): string | null {
 // `setup` が通らなければ、動かさない。動かし始める前に、動かし始めたことを実行の記録に書く。再開した実行が、同じ事実を報告に書くため。
 // 頼みには、`setup` のコマンドがあるかを伝える。ないときは何も流していないと伝える(`reviewExecutePrompt`)。再開で頼みを作り直すときも、同じ設定から決める。
 // 設定の検証のコマンドも渡す。設定は、既定のブランチの先頭から読んだもので、PR を書いた人は変えられない。
+// 動かした起動の最後の文(`text`)も返す。動かさなかったときは、空にする。
 async function execute(
   context: RunContext,
   resumed: boolean,
-): Promise<ReviewExecution> {
+): Promise<{ readonly execution: ReviewExecution; readonly text: string }> {
+  const decline = (reason: string, executed?: boolean) => ({
+    execution: declineToExecute(context, reason, executed),
+    text: "",
+  });
   const blocked = await reasonNotToExecute(context);
-  if (blocked !== undefined) return declineToExecute(context, blocked, resumed);
+  if (blocked !== undefined) return decline(blocked, resumed);
   setPhase(context, "verifying");
   const setup = context.config?.setup ?? [];
   if (!resumed) {
     for (const command of setup) {
       const result = await context.usage.runCommand(command);
-      if (!result.ok) return declineToExecute(context, SETUP_FAILED_REASON);
+      if (!result.ok) return decline(SETUP_FAILED_REASON);
     }
     context.deps.reviews.settle(context.run.id, {
       executed: true,
       stopReason: null,
     });
   }
-  await context.session.work(
+  const ran = await context.session.work(
     resumed && context.usage.sessionId() !== null
       ? REVIEW_EXECUTE_CONTINUE_PROMPT
       : reviewExecutePrompt(
@@ -534,7 +545,10 @@ async function execute(
         ),
     "review",
   );
-  return { executed: true, stopReason: null };
+  return {
+    execution: { executed: true, stopReason: null },
+    text: ran.resultText,
+  };
 }
 
 // 報告の起動の失敗のうち、読んだ結果を捨てずに、平文で終えてよいもの。
@@ -553,7 +567,7 @@ async function writeReport(
   context: RunContext,
   target: ReviewContext,
   execution: ReviewExecution,
-  readText: string | undefined,
+  workTexts: readonly string[],
 ): Promise<{ report: ReviewReport; note?: string }> {
   const { reviewReport: format } = context.deps;
   // 前の指摘ごとの結果は、前のレビューの結果を、最初の頼みでエージェントに見せた再レビューだけが書く。
@@ -575,7 +589,8 @@ async function writeReport(
   // 文で答えさせた(`text`)かどうか。平文の使い方が変わる。
   let inText = false;
   // 平文の候補を、使いたい順に並べる。
-  const sources = () => (inText ? [readText, plain] : [plain, readText]);
+  const sources = () =>
+    inText ? [...workTexts, plain] : [plain, ...workTexts];
   const ask = async (retry: boolean) => {
     const answered = await askInForm(context.session, {
       prompt: async (form) =>

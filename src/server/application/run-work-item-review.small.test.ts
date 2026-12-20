@@ -2186,6 +2186,45 @@ describe("a review that only reads", () => {
 });
 
 describe("a review that may run the code", () => {
+  test("uses the text of the run of the code before the text of the read", async () => {
+    const world = setUp({
+      outcomes: [
+        READ,
+        completed(SAFE),
+        completed(null, "ran"),
+        completed(null, "first"),
+        completed(null, "second"),
+      ],
+    });
+
+    await world.start();
+
+    expect(world.latest().reviewReport).toMatchObject({
+      executed: true,
+      unstructured: true,
+      summary: "ran",
+    });
+  });
+
+  test("uses the text of the read when the run of the code wrote none", async () => {
+    const world = setUp({
+      outcomes: [
+        READ,
+        completed(SAFE),
+        completed(null),
+        completed(null),
+        completed(null),
+      ],
+    });
+
+    await world.start();
+
+    expect(world.latest().reviewReport).toMatchObject({
+      executed: true,
+      summary: "Read the diff.",
+    });
+  });
+
   test("reads, asks, runs the setup, runs the code and writes the report", async () => {
     const world = setUp({
       outcomes: [READ, completed(SAFE), completed(null, "ran"), REPORT_ANSWER],
@@ -2902,6 +2941,25 @@ describe("a review that is about to run the code", () => {
 });
 
 describe("a review that resumes", () => {
+  test("keeps the text of the run of the code when its report cannot be read", async () => {
+    const world = setUp({
+      run: pausedAt("verifying", "session-1"),
+      record: record({ executed: true }),
+      outcomes: [
+        completed(null, "ran again"),
+        completed({ findings: [] }),
+        completed({ findings: [] }),
+      ],
+    });
+
+    await world.start();
+
+    expect(world.latest().reviewReport).toMatchObject({
+      unstructured: true,
+      summary: "ran again",
+    });
+  });
+
   const record = (
     overrides: Partial<PullRequestReviewRecord> = {},
   ): PullRequestReviewRecord => ({
