@@ -12,6 +12,7 @@ import {
 } from "@/server/presentation/responses/errors";
 import { auditProposalRoutes } from "@/server/presentation/routes/audit-proposals";
 import { awayRoutes } from "@/server/presentation/routes/away";
+import { dataLocationRoutes } from "@/server/presentation/routes/data-location";
 import { factoryRoutes } from "@/server/presentation/routes/factory";
 import { metricsRoutes } from "@/server/presentation/routes/metrics";
 import { productRoutes } from "@/server/presentation/routes/products";
@@ -98,6 +99,7 @@ export function createApi(useCases: ApiUseCases, options: ApiOptions = {}) {
     .route("/", productRoutes(useCases))
     .route("/", factoryRoutes(useCases))
     .route("/", awayRoutes(useCases))
+    .route("/", dataLocationRoutes(useCases))
     .route("/", metricsRoutes(useCases))
     .route("/", auditProposalRoutes(useCases))
     .route("/", workItemActionRoutes(useCases))

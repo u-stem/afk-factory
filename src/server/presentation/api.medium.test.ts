@@ -655,6 +655,12 @@ beforeEach(() => {
     },
     returnFromAway: () => ({ ok: false, reason: "not_found" }),
     getLastAway: () => null,
+    getDataLocation: () => {
+      throw new Error("The data location is not under test here.");
+    },
+    getWorkspaceUsage: () => {
+      throw new Error("The workspace usage is not under test here.");
+    },
     listRuns: createListRuns({
       findingFixes,
       runs: runRepository,

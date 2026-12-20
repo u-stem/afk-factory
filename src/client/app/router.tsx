@@ -18,6 +18,8 @@ import { NotFoundPage } from "@/client/app/not-found-page";
 import { useShellSwitches } from "@/client/app/shell-switches";
 import { WelcomeBackPage } from "@/client/app/welcome-back-page";
 import { fetchLastAway } from "@/client/features/away/api/away-api";
+import { fetchDataLocation } from "@/client/features/data-location/api/data-location-api";
+import { LiveDataLocationRow } from "@/client/features/data-location/components/live-data-location-row";
 import { fetchFactory } from "@/client/features/factory/api/factory-api";
 import { AgentSettings } from "@/client/features/factory/components/agent-settings";
 import { GitHubSettings } from "@/client/features/factory/components/github-settings";
@@ -738,14 +740,18 @@ function SettingsRoute() {
 const settingsGeneralRoute = createRoute({
   getParentRoute: () => settingsRoute,
   path: "/",
+  // データの場所は、このページだけが使うので、このページの loader が読む。読めなければ null にして、行を置かない。
+  loader: async () => ({ dataLocation: await fetchDataLocation() }),
   component: SettingsGeneralRoute,
 });
 
 function SettingsGeneralRoute() {
-  // 機能どうしは import しないので、ファクトリーの状態から作る「版の行」は、app が渡す。読めていないときは、行を置かない。
+  // 機能どうしは import しないので、「データの場所の行」と、ファクトリーの状態から作る「版の行」は、app が渡す。読めていないときは、行を置かない。
   const { factory } = settingsRoute.useLoaderData<typeof router>();
+  const { dataLocation } = settingsGeneralRoute.useLoaderData<typeof router>();
   return (
     <GeneralSettings>
+      {dataLocation !== null && <LiveDataLocationRow location={dataLocation} />}
       {factory !== null && (
         <UpdateVersionRow
           version={factory.version}
