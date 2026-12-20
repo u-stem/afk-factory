@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdtempSync, openSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -81,5 +81,12 @@ describe("placeFakeCommand", () => {
     const command = placeFakeCommand(join(folder, "gh"), "echo new");
 
     expect(run(command).stdout).toBe("new\n");
+  });
+
+  test("refuses a direct write to the placed path", () => {
+    const command = placeFakeCommand(join(folder, "gh"), "echo gh");
+
+    // 守りが外れていても、共有の入口を壊さないよう、中身を消さない開き方(`r+`)で確かめる。
+    expect(() => openSync(command, "r+")).toThrow("EACCES");
   });
 });
