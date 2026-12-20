@@ -9,6 +9,7 @@ import {
   POST_MERGE_CI_NONE_AFTER_MS,
   POST_MERGE_CI_PENDING_ATTENTION_AFTER_MS,
   type PostMergeCi,
+  postMergeDetailStateOf,
   postMergeProblemOf,
   postMergeStateOf,
   waitsForPostMergeCi,
@@ -201,6 +202,27 @@ describe("postMergeStateOf", () => {
     expect(
       postMergeStateOf({ ...waiting, status: "done" }, after(1000)),
     ).toBeNull();
+  });
+});
+
+describe("postMergeDetailStateOf", () => {
+  const failed = {
+    status: "merge_checking",
+    ci: "failed",
+    mergedAt: MERGED_AT,
+    watched: false,
+  } as const;
+
+  test("tells a failure that nobody watches apart", () => {
+    expect(postMergeDetailStateOf(failed, after(1))).toBe("failed_unwatched");
+  });
+
+  test.each([
+    ["that is watched", { ...failed, watched: true }, "failed"],
+    ["of a done item", { ...failed, status: "done" }, "failed"],
+    ["that is not decided", { ...failed, ci: null }, "waiting"],
+  ] as const)("keeps the state of a CI %s", (_case, input, expected) => {
+    expect(postMergeDetailStateOf(input, after(1))).toBe(expected);
   });
 });
 

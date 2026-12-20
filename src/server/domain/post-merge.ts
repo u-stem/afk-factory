@@ -94,6 +94,35 @@ export function postMergeStateOf(
 }
 
 /**
+ * 詳細が見せる、マージの後の CI の様子。
+ *
+ * `failed_unwatched` は、失敗が決まったまま待つ項目のリポジトリを、プロダクトから外したことである。
+ * 見張らないので、後で CI が通っても、自動では完了にならない。画面と `afkctl show` が、人のすることを言い分けるのに使う。
+ */
+export type PostMergeDetailState = PostMergeState | "failed_unwatched";
+
+/**
+ * 詳細が見せる、マージの後の CI の様子を決める。
+ *
+ * `postMergeStateOf` の様子のうち、失敗のまま待つ項目だけを、見張っているかで分ける。完了にした項目は分けない。
+ *
+ * @param input 項目の状態と、結果と、マージを取り込んだ時刻(`postMergeStateOf` と同じ)。`watched` は、実行のリポジトリを、今も登録しているか。
+ * @param now 今の時刻。
+ * @returns 様子。見せるものがなければ null。
+ */
+export function postMergeDetailStateOf(
+  input: Parameters<typeof postMergeStateOf>[0] & { readonly watched: boolean },
+  now: Date,
+): PostMergeDetailState | null {
+  const state = postMergeStateOf(input, now);
+  return state === "failed" &&
+    input.status === "merge_checking" &&
+    !input.watched
+    ? "failed_unwatched"
+    : state;
+}
+
+/**
  * マージの後の CI を待つ項目の、人に知らせる問題を決める。
  *
  * 知らせるのは、CI の失敗と、CI が終わらないまま長さが過ぎたことだけである。待っている間と、完了にした後は、問題にしない。

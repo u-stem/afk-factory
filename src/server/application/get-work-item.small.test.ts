@@ -2023,6 +2023,25 @@ describe("the CI after the merge", () => {
     expect(getWorkItem("id-1")?.postMerge).toBe("failed");
   });
 
+  test.each([
+    ["is not registered any more", ["acme/api"], "failed_unwatched"],
+    ["is registered in another letter case", ["Acme/Web"], "failed"],
+  ] as const)(
+    "tells whether a failed CI is still watched when the repository %s",
+    (_case, registered, expected) => {
+      const getWorkItem = setUp(
+        MERGE_CHECKING,
+        undefined,
+        "succeeded",
+        undefined,
+        [],
+        { postMergeRecord: { ...RECORD, ci: "failed" }, registered },
+      );
+
+      expect(getWorkItem("id-1")?.postMerge).toBe(expected);
+    },
+  );
+
   test("gives none for an item without a record of the merge", () => {
     expect(setUp(ITEM)("id-1")?.postMerge).toBeNull();
   });

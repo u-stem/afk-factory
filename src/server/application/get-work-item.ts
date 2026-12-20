@@ -66,9 +66,9 @@ import {
 } from "@/server/domain/issue-closure";
 import { patternJudgementPending } from "@/server/domain/pattern-routing";
 import {
+  type PostMergeDetailState,
+  postMergeDetailStateOf,
   postMergeProblemOf,
-  type PostMergeState,
-  postMergeStateOf,
 } from "@/server/domain/post-merge";
 import { isCanceledMidRun, latestImplementationRun } from "@/server/domain/run";
 import type { StartBlocker } from "@/server/domain/start-blocker";
@@ -252,17 +252,28 @@ export type WorkItemDetail = WorkItem & {
    */
   readonly defects: readonly WorkItemLink[];
   /**
-   * マージした PR の、マージのコミットの CI の様子(`PostMergeState`)。
-   * 待っている(`waiting`)、終わらないまま長さが過ぎた(`pending`)、決まった結果(`passed`、`failed`、`none`)のどれか。
+   * マージした PR の、マージのコミットの CI の様子(`PostMergeDetailState`)。
+   * 待っている(`waiting`)、終わらないまま長さが過ぎた(`pending`)、決まった結果(`passed`、`failed`、`none`)、失敗したが見張っていない(`failed_unwatched`)のどれか。
    * 結果が決まっていなくて、CI を待つ状態でもない項目(マージを取り込んでいないものと、結果を決めずに完了にしたもの)は null。
    * 画面と `afkctl show` が、「マージ後」の行を出すのに使う。MCP の入口には出さない(人の出番の `post_merge_problem` で知らせる)。
    */
-  readonly postMerge: PostMergeState | null;
+  readonly postMerge: PostMergeDetailState | null;
 };
 
 // リポジトリを使ってはいけない印が付いているか。
 function isAccessBlocked(block: ReturnType<StartBlocks["get"]>): boolean {
   return block !== undefined && startBlockKind(block) === "access";
+}
+
+// リポジトリを、今も登録しているか。マージの後の見張り(`createWatchMergedPullRequests`)と同じく、名前の大文字と小文字を区別しない。
+function isRegistered(
+  repository: string | undefined,
+  products: Pick<ProductRepository, "listRegisteredRepositories">,
+): boolean {
+  const name = repository?.toLowerCase();
+  return products
+    .listRegisteredRepositories()
+    .some((registered) => registered.fullName.toLowerCase() === name);
 }
 
 // 元の Issue。Issue から足した項目だけが持つ。
@@ -598,11 +609,15 @@ export function createGetWorkItem(deps: {
       postMerge:
         postMerge === null
           ? null
-          : postMergeStateOf(
+          : postMergeDetailStateOf(
               {
                 status: item.status,
                 ci: postMerge.ci,
                 mergedAt: postMerge.mergedAt,
+                watched: isRegistered(
+                  allRuns.find((run) => run.id === postMerge.runId)?.repository,
+                  deps.products,
+                ),
               },
               now,
             ),

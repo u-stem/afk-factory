@@ -1288,6 +1288,7 @@ describe("renderDetail", () => {
 
     test.each([
       ["failed", postMergeBandText("ci_failed")],
+      ["failed_unwatched", postMergeBandText("ci_failed", true)],
       ["pending", postMergeBandText("ci_pending")],
     ] as const)(
       "tells what happened and what to do after the CI %s, as the band of the screen does",

@@ -8,9 +8,11 @@ import {
   bandSaysFixLimit,
 } from "@/client/features/work-items/lib/detail-band";
 import type { WorkItemRunSummary } from "@/shared/api-types";
+import { postMergeBandText } from "@/shared/post-merge-text";
 import {
   PR_MERGED_DONE_TEXT,
   REREVIEW_KEPT_TEXT,
+  stallBandTextOf,
   START_BLOCKER_LABELS,
 } from "@/shared/run-labels";
 
@@ -171,6 +173,18 @@ describe("bandFactsOf", () => {
         undefined,
       ).postMergeProblem,
     ).toBe("ci_failed");
+  });
+
+  test("makes the band tell that a failed CI of a removed repository is not watched", () => {
+    const facts = bandFactsOf(
+      bandItem({ status: "merge_checking", postMerge: "failed_unwatched" }),
+      undefined,
+      undefined,
+    );
+
+    expect(stallBandTextOf(facts, 0)).toBe(
+      postMergeBandText("ci_failed", true),
+    );
   });
 });
 
