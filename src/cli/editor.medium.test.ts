@@ -1,16 +1,10 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { existsSync } from "node:fs";
-import {
-  chmod,
-  mkdir,
-  mkdtemp,
-  readFile,
-  rm,
-  stat,
-  writeFile,
-} from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, rm, stat } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
+
+import { placeFakeCommand } from "@tools/test-support/fake-command.test-support";
 
 import { editInEditor, QUICK_RETURN_MS } from "@/cli/editor";
 
@@ -22,8 +16,7 @@ let record = "";
 // 偽のエディタを作り、そのコマンドを返す。置き場の名前には空白を入れて、引用符で書く道を通す。
 async function editor(name: string, body: string): Promise<string> {
   const path = join(scripts, name);
-  await writeFile(path, `#!/bin/sh\n${body}\n`);
-  await chmod(path, 0o755);
+  placeFakeCommand(path, body);
   return `'${path}'`;
 }
 

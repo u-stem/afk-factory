@@ -1,7 +1,9 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
-import { mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, realpathSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+
+import { placeFakeCommand } from "@tools/test-support/fake-command.test-support";
 
 import { readPid, waitForPid } from "@/server/infrastructure/process/pid-file";
 import { createProcessRegistry } from "@/server/infrastructure/process/process-registry";
@@ -67,7 +69,7 @@ async function disappearsWithin(pid: number, waitMs: number): Promise<boolean> {
 // 一時フォルダに、本文を実行するスクリプトを置き、そのパスを返す。
 function script(body: string): string {
   const path = join(folder, "command");
-  writeFileSync(path, `#!/bin/sh\n${body}\n`, { mode: 0o755 });
+  placeFakeCommand(path, body);
   return path;
 }
 

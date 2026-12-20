@@ -7,7 +7,6 @@ import {
   test,
 } from "bun:test";
 import {
-  chmodSync,
   existsSync,
   mkdtempSync,
   readdirSync,
@@ -17,6 +16,8 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+
+import { placeFakeCommand } from "@tools/test-support/fake-command.test-support";
 
 import { waitForPid } from "@/server/infrastructure/process/pid-file";
 import {
@@ -97,9 +98,7 @@ async function exitsWithin(
 
 // 偽の `ps`。`PATH` の先頭に置いて、呼び出しが失敗したときの姿を作る。
 function fakePs(script: string): void {
-  const path = join(folder, "ps");
-  writeFileSync(path, `#!/bin/sh\n${script}\n`);
-  chmodSync(path, 0o755);
+  placeFakeCommand(join(folder, "ps"), script);
 }
 
 // 偽の `ps` だけを `PATH` に置く間、`body` を動かす。

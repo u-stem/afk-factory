@@ -13,6 +13,8 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
+import { placeFakeCommand } from "@tools/test-support/fake-command.test-support";
+
 import type {
   PullRequestHost,
   PullRequestStatus,
@@ -104,15 +106,13 @@ function serverEnv(): Record<string, string> {
 function wrappedGitEnv(body = ""): Record<string, string> {
   const bin = join(folder, "bin");
   mkdirSync(bin, { recursive: true });
-  writeFileSync(
+  placeFakeCommand(
     join(bin, "git"),
     [
-      "#!/bin/sh",
       `{ printf 'ARGS %s\\n' "$*"; env; } >> "${folder}/git-env"`,
       body,
       `exec "${Bun.which("git")}" "$@"`,
     ].join("\n"),
-    { mode: 0o755 },
   );
   return { ...serverEnv(), PATH: `${bin}:${process.env.PATH ?? ""}` };
 }
@@ -132,11 +132,9 @@ function failing(subcommand: string): string {
 // 呼ばれた引数を `args` に、環境を `gh-env` に、`--body-file` の中身を `body` に、そのパスを `body-path` に書く。
 // `--body-file -` なら、標準入力を `body` に書く。
 function fakeGh(body: string): string {
-  const path = join(folder, "gh");
-  writeFileSync(
-    path,
+  return placeFakeCommand(
+    join(folder, "gh"),
     [
-      "#!/bin/sh",
       `printf '%s\\n' "$@" > "${folder}/args"`,
       `env > "${folder}/gh-env"`,
       `pwd -P > "${folder}/cwd"`,
@@ -153,10 +151,8 @@ function fakeGh(body: string): string {
       "  shift",
       "done",
       body,
-    ].join("\n") + "\n",
-    { mode: 0o755 },
+    ].join("\n"),
   );
-  return path;
 }
 
 function host(

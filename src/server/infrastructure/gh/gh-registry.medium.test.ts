@@ -1,7 +1,9 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+
+import { placeFakeCommand } from "@tools/test-support/fake-command.test-support";
 
 import { createGhCiExposure } from "@/server/infrastructure/gh/gh-ci-exposure";
 import { createGhComments } from "@/server/infrastructure/gh/gh-comments";
@@ -39,7 +41,7 @@ afterEach(() => {
 
 function fakeGh(): string {
   const path = join(folder, "gh");
-  writeFileSync(path, ["#!/bin/sh", "echo '{}'"].join("\n"), { mode: 0o755 });
+  placeFakeCommand(path, "echo '{}'");
   return path;
 }
 

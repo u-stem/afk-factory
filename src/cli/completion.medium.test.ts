@@ -1,7 +1,9 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
-import { chmod, mkdir, mkdtemp, rm, stat, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, rm, stat, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+
+import { placeFakeCommand } from "@tools/test-support/fake-command.test-support";
 
 import { COMMANDS } from "@/cli/commands";
 import { renderCompletion, type Shell } from "@/cli/completion";
@@ -58,16 +60,10 @@ beforeAll(async () => {
   bin = join(root, "bin");
   marker = join(root, "marker");
   await mkdir(bin);
-  await writeFile(
+  placeFakeCommand(
     join(bin, "afkctl"),
-    [
-      "#!/bin/sh",
-      'here=$(dirname "$0")',
-      'cat "$here/$2.tsv" 2>/dev/null',
-      "",
-    ].join("\n"),
+    ['here=$(dirname "$0")', 'cat "$here/$2.tsv" 2>/dev/null'].join("\n"),
   );
-  await chmod(join(bin, "afkctl"), 0o755);
   await writeCandidates("item", ITEMS);
   await writeCandidates("product", PRODUCTS);
   for (const shell of ["zsh", "bash"] as const) {

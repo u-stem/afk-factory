@@ -1,7 +1,9 @@
 import { afterEach, describe, expect, test } from "bun:test";
-import { chmod, mkdtemp, realpath, rm, writeFile } from "node:fs/promises";
+import { mkdtemp, realpath, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+
+import { placeFakeCommand } from "@tools/test-support/fake-command.test-support";
 
 import { runTool } from "@/cli/service/tool-process";
 
@@ -20,8 +22,7 @@ async function stub(body: string): Promise<string> {
   const folder = await mkdtemp(join(tmpdir(), "afkctl-tool-"));
   folders.push(folder);
   const path = join(folder, "tool");
-  await writeFile(path, `#!/bin/sh\n${body}\n`);
-  await chmod(path, 0o755);
+  placeFakeCommand(path, body);
   return path;
 }
 

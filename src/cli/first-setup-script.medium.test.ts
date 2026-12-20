@@ -13,6 +13,8 @@ import {
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 
+import { placeFakeCommand } from "@tools/test-support/fake-command.test-support";
+
 // リポジトリ直下の `setup` を、偽の `mise` と `bun` で動かす。
 // 本物の `mise install` は動かさず、ネットワークにも触れない。リポジトリの代わりの置き場に、`setup` と `bin/afkctl` だけを写す。
 // 本物のリポジトリの `node_modules` は、触らない。
@@ -61,10 +63,9 @@ async function layout(name: string, behavior: Behavior = {}) {
   await writeFile(record, "");
 
   const bun = join(fakes, "bun");
-  await writeFile(
+  placeFakeCommand(
     bun,
     [
-      "#!/bin/sh",
       `{ printf 'bun'; printf ' [%s]' "$@"; printf '\\n'; } >> '${record}'`,
       `[ "$1" = --no-install ] && printf 'path [%s]\\n' "$PATH" >> '${record}'`,
       'if [ "$1" = install ]; then',
@@ -77,7 +78,6 @@ async function layout(name: string, behavior: Behavior = {}) {
       "",
     ].join("\n"),
   );
-  await chmod(bun, 0o755);
 
   const installBody = {
     ok: "exit 0",
@@ -91,10 +91,9 @@ async function layout(name: string, behavior: Behavior = {}) {
       ? "exit 1"
       : `printf '%s\\n' ${binPaths.map((dir) => `'${dir}'`).join(" ")}; exit 0`;
   const mise = join(fakes, "mise");
-  await writeFile(
+  placeFakeCommand(
     mise,
     [
-      "#!/bin/sh",
       `{ printf 'mise'; printf ' [%s]' "$@"; printf '\\n'; } >> '${record}'`,
       `case $3 in install | bin-paths) printf 'env [%s] [%s]\\n' "$MISE_CONFIG_DIR" "$MISE_CEILING_PATHS" >> '${record}' ;; esac`,
       "case $3 in",
@@ -107,7 +106,6 @@ async function layout(name: string, behavior: Behavior = {}) {
       "",
     ].join("\n"),
   );
-  await chmod(mise, 0o755);
 
   // 起動の道具だけを PATH に置く。mise と bun は、偽物だけを足す。
   const bare = join(base, "bare");

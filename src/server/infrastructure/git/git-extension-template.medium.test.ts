@@ -12,6 +12,8 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
+import { placeFakeCommand } from "@tools/test-support/fake-command.test-support";
+
 import { EXTENSION_TEMPLATE_FILES } from "@/server/domain/extension-repository";
 import { FACTORY_IDENTITY } from "@/server/domain/factory-identity";
 import {
@@ -104,15 +106,13 @@ function serverEnv(): Record<string, string> {
 function wrappedGitEnv(body = ""): Record<string, string> {
   const bin = join(folder, "bin");
   mkdirSync(bin, { recursive: true });
-  writeFileSync(
+  placeFakeCommand(
     join(bin, "git"),
     [
-      "#!/bin/sh",
       `{ printf 'ARGS %s\\n' "$*"; env; } >> "${folder}/git-env"`,
       body,
       `exec "${Bun.which("git")}" "$@"`,
     ].join("\n"),
-    { mode: 0o755 },
   );
   return { ...serverEnv(), PATH: `${bin}:${process.env.PATH ?? ""}` };
 }

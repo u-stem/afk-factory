@@ -10,6 +10,8 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
+import { placeFakeCommand } from "@tools/test-support/fake-command.test-support";
+
 import type { AgentRequest } from "@/server/application/ports/agent-runner";
 import type { ExpectedInit } from "@/server/domain/extension";
 import { createClaudeRunner } from "@/server/infrastructure/agent/claude-runner";
@@ -131,17 +133,15 @@ function lines(...events: readonly unknown[]): string {
 function fakeClaude(stream: string, after = ""): string {
   writeFileSync(join(folder, "stream"), stream);
   const path = join(folder, "claude");
-  writeFileSync(
+  placeFakeCommand(
     path,
     [
-      "#!/bin/sh",
       `echo $$ > "${folder}/pid"`,
       `printf '%s\\0' "$@" > "${folder}/args"`,
       `/usr/bin/env > "${folder}/env"`,
       `/bin/cat "${folder}/stream"`,
       after,
     ].join("\n"),
-    { mode: 0o755 },
   );
   return path;
 }

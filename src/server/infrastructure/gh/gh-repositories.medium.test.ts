@@ -10,6 +10,8 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
+import { placeFakeCommand } from "@tools/test-support/fake-command.test-support";
+
 import type { GhFailure } from "@/server/domain/gh-failure";
 import { createGhRepositories } from "@/server/infrastructure/gh/gh-repositories";
 
@@ -33,7 +35,7 @@ afterEach(() => {
 // 一時フォルダに、本文を実行する偽の gh を置き、そのパスを返す。実物の gh とネットワークには出ない。
 function fakeGh(body: string): string {
   const path = join(folder, "gh");
-  writeFileSync(path, `#!/bin/sh\n${body}\n`, { mode: 0o755 });
+  placeFakeCommand(path, body);
   return path;
 }
 

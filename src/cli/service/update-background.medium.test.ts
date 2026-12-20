@@ -12,6 +12,8 @@ import {
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 
+import { placeFakeCommand } from "@tools/test-support/fake-command.test-support";
+
 import type { Transport } from "@/cli/client";
 import { readInstalled } from "@/cli/service/plist";
 import { createServiceHost } from "@/cli/service/real-host";
@@ -46,10 +48,9 @@ async function setup() {
   const record = join(home, "calls.txt");
   const registered = join(home, "registered");
   const launchctl = join(home, "launchctl");
-  await writeFile(
+  placeFakeCommand(
     launchctl,
     [
-      "#!/bin/sh",
       `printf '%s\\n' "$*" >> '${record}'`,
       'case "$1" in',
       "  print)",
@@ -66,7 +67,6 @@ async function setup() {
       "",
     ].join("\n"),
   );
-  await chmod(launchctl, 0o755);
   const host = createServiceHost({
     platform: "darwin",
     env: { PATH: "/usr/bin" },
