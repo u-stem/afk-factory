@@ -4,6 +4,7 @@ import {
   classifyIdleReason,
   createStartState,
   ghFailureIdleReason,
+  startedSomething,
 } from "@/server/application/start-state";
 
 describe("createStartState", () => {
@@ -79,6 +80,19 @@ describe("classifyIdleReason", () => {
     "has nothing to resolve (%s)",
     (reason) => {
       expect(classifyIdleReason(reason)).toEqual({ resolution: "none" });
+    },
+  );
+});
+
+describe("startedSomething", () => {
+  test("is true when the check started a work item", () => {
+    expect(startedSomething({ started: "item-a" })).toBe(true);
+  });
+
+  test.each(["busy", "nothing_to_start", "held"] as const)(
+    "is false when the check did not start (%s)",
+    (idle) => {
+      expect(startedSomething({ idle })).toBe(false);
     },
   );
 });

@@ -25,6 +25,18 @@ export type StartIdleReason =
 export type StartNextResult =
   { readonly started: string } | { readonly idle: StartIdleReason };
 
+/**
+ * 着手の確かめが、作業項目を始めたかを答える。
+ *
+ * 1回の確かめで始めるのは1件だけである。始めたら、空いた枠をすぐ埋めるため、続けてもう1回確かめる。
+ * 始めなかった確かめの後は続けない。続けても、同じ理由で終わるだけである。
+ *
+ * @param result 着手の確かめの結果。
+ */
+export function startedSomething(result: StartNextResult): boolean {
+  return "started" in result;
+}
+
 /** 最後の着手の確かめの結果を、メモリに持つ。サーバーを起こし直すと消える。 */
 export type StartState = {
   record(result: StartNextResult): void;

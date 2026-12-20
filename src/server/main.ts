@@ -142,7 +142,10 @@ import { automatedWorkIdle } from "@/server/application/start-conditions";
 import { createStartFixRereviews } from "@/server/application/start-fix-rereviews";
 import { createStartNextWorkItem } from "@/server/application/start-next-work-item";
 import { createStartPullRequestRereviews } from "@/server/application/start-pull-request-rereviews";
-import { createStartState } from "@/server/application/start-state";
+import {
+  createStartState,
+  startedSomething,
+} from "@/server/application/start-state";
 import { createKeepAwake } from "@/server/application/stay-awake";
 import { createSyncPullRequests } from "@/server/application/sync-pull-requests";
 import { createUncancelWorkItem } from "@/server/application/uncancel-work-item";
@@ -985,7 +988,7 @@ function repositoryRegistered() {
   startSoon();
   labelsChanged();
 }
-// 実行が終わるたびに、片付けの回も流す。片付けは流れが動いている間は進まないので、
+// 実行が終わるたびに、片付けの回も流す。止めた流れが使っていた worktree の片付けは、その流れが終わるまで飛ばされるので、
 // 着手が続いて1日ごとの回がいつも流れと重なっても、予定を残し続けないため。
 function runSettled() {
   // 終わった実行は、ログインが切れて終わったかもしれない。次の確かめで、ログインを聞き直す。
@@ -2443,10 +2446,9 @@ const watchStart = createRequestableWatcher(
           const result = await startNextWorkItem();
           if ("started" in result) {
             console.log(`Started work item ${result.started}`);
-            // 1回の確かめで始めるのは1件だけである。同時に進める実行が2つ以上のときに、空いた枠をすぐ埋めるため、続けてもう1回確かめる。
-            // 始められるものがなければ、次の回は何も始めずに終わり、頼みは続かない。
-            startSoon();
           }
+          // 始めたら、空いた枠をすぐ埋めるため、続けてもう1回確かめる(`startedSomething`)。
+          if (startedSomething(result)) startSoon();
         } finally {
           // 実行の着手と再開は、すべてこの回を通り、実行が終わると `runSettled` がこの回を流す。
           // そのため、回の終わりに状態を読み直して合わせれば足りる。実行の側から、スリープの防止を直に操作しない。
