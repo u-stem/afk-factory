@@ -1,3 +1,7 @@
+import {
+  listOccupiedRuns,
+  workTreeOwnerOf,
+} from "@/server/application/occupied-runs";
 import type { Clock } from "@/server/application/ports/clock";
 import type { GitWorkspace } from "@/server/application/ports/git-workspace";
 import type { RunCleanupRepository } from "@/server/application/ports/run-cleanup-repository";
@@ -18,7 +22,9 @@ export type CleanUpRuns = () => Promise<number>;
  * ほかの実行の行が同じリポジトリの同じブランチを使っていれば、ブランチは消さない。やり直しが、消した名前を選び直していることがあるため。
  * 同じ worktree とブランチを使う、修正の実行は、ほかの実行に数えない。
  * 予定の実行の ID は、worktree を持つ実行(PR を作る実行)のもの。完全に消す作業項目の修正の実行は、worktree のない予定を持ち、実行のフォルダだけを消す。
- * 実行の流れが動いている間は、次の予定を取り出さず、残りを次の回に回す。流れと同じ複製で git を動かし、ロックを取り合わないため。
+ * worktree の持ち主の実行が枠を使っている予定は、取り出さずに飛ばし、残りを片付ける。
+ * 枠を使っているのは、進行中の実行と、止めた後も流れが終わっていない実行である。持ち主は、修正の実行と続きの実行が使う worktree の元の実行も含む。
+ * 飛ばした予定は残り、流れが終わった後の回で片付く。ほかの実行が動いている間も、複製の git は短い手順ごとに錠で順に流れる(`GitWorkspace`)ので、片付けを止めない。
  *
  * @param deps 予定の保存先、git の ports、実行の場所、時刻の ports、実行の保存先、実行の流れ、実行の場所の置き場、片付けを止めない失敗の記録先。
  * @returns 片付けた予定の数を返す関数。
@@ -31,8 +37,11 @@ export function createCleanUpRuns(deps: {
   readonly git: Pick<GitWorkspace, "removeWorktree">;
   readonly folders: Pick<RunFolders, "remove">;
   readonly clock: Clock;
-  readonly runs: Pick<RunRepository, "hasOtherOnBranch">;
-  readonly control: Pick<RunControl, "hasActive">;
+  readonly runs: Pick<
+    RunRepository,
+    "hasOtherOnBranch" | "listRunning" | "findById"
+  >;
+  readonly control: Pick<RunControl, "activeRunIds">;
   /** `runs` は、実行の場所を置くフォルダの絶対パス。 */
   readonly dirs: { readonly runs: string };
   /** `message` は、どの実行の片付けかを書いた英語の文。 */
@@ -41,7 +50,9 @@ export function createCleanUpRuns(deps: {
   return async () => {
     let cleaned = 0;
     for (const due of deps.cleanups.listDue(deps.clock.now().getTime())) {
-      if (deps.control.hasActive()) break;
+      // 取り出す直前に読む。予定ごとの片付けの間に、流れが終わったか、始まったかもしれない。
+      const owners = new Set(listOccupiedRuns(deps).map(workTreeOwnerOf));
+      if (owners.has(due.runId)) continue;
       const cleanup = deps.cleanups.take(due.runId);
       if (cleanup === undefined) continue;
       try {

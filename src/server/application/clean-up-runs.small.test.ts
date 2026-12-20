@@ -2,6 +2,10 @@ import { describe, expect, test } from "bun:test";
 
 import { createCleanUpRuns } from "@/server/application/clean-up-runs";
 import type { RunCleanup } from "@/server/application/ports/run-cleanup-repository";
+import type { Run } from "@/server/application/ports/run-repository";
+import { createRunFixture } from "@/server/application/run-fixture.test-support";
+
+const runFixture = createRunFixture(new Date("2026-12-03T09:00:00.000Z"));
 
 const NOW = new Date("2026-12-04T09:00:00.000Z");
 
@@ -21,8 +25,12 @@ type Options = {
   gone?: readonly string[];
   failRemoval?: boolean;
   failFolder?: boolean;
-  /** 実行の流れが動き出すまでに取り出す予定の数。省くと、流れは動かない。 */
-  activeAfter?: number;
+  /** 進行中の実行。 */
+  running?: readonly Run[];
+  /** 止めた後も流れが残っている実行。行は、止まった状態で残っている。 */
+  draining?: readonly Run[];
+  /** 流れだけが残っていて、行のない実行の ID。 */
+  orphans?: readonly string[];
   /** 同じリポジトリとブランチを、ほかの実行も使う予定の実行の ID。 */
   sharedBranch?: readonly string[];
 };
@@ -67,11 +75,18 @@ function setUp(options: Options = {}) {
     runs: {
       hasOtherOnBranch: (runId) =>
         options.sharedBranch?.includes(runId) === true,
+      listRunning: () => options.running ?? [],
+      findById: (id) =>
+        [...(options.running ?? []), ...(options.draining ?? [])].find(
+          (run) => run.id === id,
+        ),
     },
     control: {
-      hasActive: () =>
-        options.activeAfter !== undefined &&
-        taken.length >= options.activeAfter,
+      activeRunIds: () => [
+        ...(options.running ?? []).map((run) => run.id),
+        ...(options.draining ?? []).map((run) => run.id),
+        ...(options.orphans ?? []),
+      ],
     },
     dirs: { runs: "/data/runs" },
     onError: (message, error) => {
@@ -181,22 +196,71 @@ describe("createCleanUpRuns", () => {
     expect(await cleanUp()).toBe(2);
   });
 
-  test.each([
-    ["before the first", 0, []],
-    ["after the first", 1, ["run-1"]],
-  ])(
-    "leaves the cleanups due while a flow is active (%s)",
-    async (_case, activeAfter, expected) => {
-      const { cleanUp, taken } = setUp({
-        due: [cleanup("run-1"), cleanup("run-2")],
-        activeAfter,
-      });
+  test("skips the cleanup of a worktree whose run is going", async () => {
+    const { cleanUp, taken } = setUp({
+      due: [cleanup("run-1")],
+      running: [runFixture({ id: "run-1" })],
+    });
 
-      await cleanUp();
+    await cleanUp();
 
-      expect(taken).toEqual(expected);
-    },
-  );
+    expect(taken).toEqual([]);
+  });
+
+  test("cleans the others while one run is going", async () => {
+    const { cleanUp, removed } = setUp({
+      due: [cleanup("run-1"), cleanup("run-2")],
+      running: [runFixture({ id: "run-1" })],
+    });
+
+    await cleanUp();
+
+    expect(removed).toEqual([
+      "acme/web /data/runs/run-2/worktree feature/afk-run-2",
+    ]);
+  });
+
+  test("skips the cleanup of a worktree that a stopped flow still uses", async () => {
+    const { cleanUp, taken } = setUp({
+      due: [cleanup("run-1")],
+      draining: [runFixture({ id: "run-1", result: "canceled" })],
+    });
+
+    await cleanUp();
+
+    expect(taken).toEqual([]);
+  });
+
+  test("skips the cleanup of a worktree that a revision run works in", async () => {
+    const { cleanUp, taken } = setUp({
+      due: [cleanup("run-1")],
+      running: [runFixture({ id: "run-2", continuesRunId: "run-1" })],
+    });
+
+    await cleanUp();
+
+    expect(taken).toEqual([]);
+  });
+
+  test("skips the cleanup of a run whose flow has no row", async () => {
+    const { cleanUp, taken } = setUp({
+      due: [cleanup("run-1")],
+      orphans: ["run-1"],
+    });
+
+    await cleanUp();
+
+    expect(taken).toEqual([]);
+  });
+
+  test("counts only the cleanups it did", async () => {
+    const { cleanUp } = setUp({
+      due: [cleanup("run-1"), cleanup("run-2")],
+      running: [runFixture({ id: "run-1" })],
+    });
+
+    expect(await cleanUp()).toBe(1);
+  });
 
   test("does not count a failed cleanup", async () => {
     const { cleanUp } = setUp({ failRemoval: true });
