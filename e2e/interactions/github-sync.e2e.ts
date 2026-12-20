@@ -1,5 +1,7 @@
 /**
  * 作業項目の一覧の上の帯の「同期」が、「項目を追加」の左に出て、押すと同期を頼み、ツールチップに最後の同期を出すことを確かめる。
+ * 頼んでいる間は、押せない見た目にし、フォーカスを受けたまま「同期しています」を出す。読み終えると、押せる状態へ戻る。
+ * ⌘K の「GitHub と同期」を選んでも、同期を頼む。
  * 2つの設定が両方とも切れていれば、「同期」も ⌘K の「GitHub と同期」も出ない。
  *
  * 設定をサーバーに書くので、共有のサーバーは使わず、このファイルだけ自分のサーバーを起こす(docs/development/e2e.md)。
@@ -8,7 +10,7 @@
  */
 
 import { expect, pipelineTest } from "@e2e/pipeline/fixtures";
-import { patchSettings } from "@e2e/pipeline/support";
+import { patchSettings, readGithubIntake } from "@e2e/pipeline/support";
 
 const test = pipelineTest({ showcase: false });
 
@@ -52,26 +54,72 @@ test("the sync button sits left of the add button, syncs on a press, and tells t
   }
   expect(syncBox.x + syncBox.width).toBeLessThanOrEqual(addBox.x);
 
-  // 押すと、同期を頼み、読み終えると、また押せるようになる。
+  // 設定を入れた合図でも読むので、その回を読み終えた時刻を覚え、押した後に進むことを確かめる。
+  await expect
+    .poll(async () => {
+      const intake = await readGithubIntake(factory.url);
+      return !intake.issues.reading && intake.issues.lastReadAt !== null;
+    })
+    .toBe(true);
+  const before = (await readGithubIntake(factory.url)).issues.lastReadAt;
+  const isRequest = (url: URL) => url.pathname === "/api/github-intake";
+  const readSince = async (since: string | null) => {
+    await expect
+      .poll(async () => {
+        const intake = await readGithubIntake(factory.url);
+        return (
+          !intake.issues.reading &&
+          intake.issues.lastReadAt !== null &&
+          intake.issues.lastReadAt !== since
+        );
+      })
+      .toBe(true);
+    return (await readGithubIntake(factory.url)).issues.lastReadAt;
+  };
+
+  // 答えを止めて、頼んでいる間の様子を見る。キーボードで押しても、フォーカスは外れない。
+  let release = () => {};
+  const answered = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  await page.route(isRequest, async (route) => {
+    await answered;
+    await route.continue();
+  });
   const requested = page.waitForResponse(
     (response) =>
       response.request().method() === "POST" &&
-      new URL(response.url()).pathname === "/api/github-intake",
+      isRequest(new URL(response.url())),
   );
-  await sync.click();
+  await sync.focus();
+  await page.keyboard.press("Enter");
+  await expect(sync).toHaveAttribute("aria-disabled", "true");
+  await expect(sync).toBeFocused();
+  await expect(sync).toHaveAccessibleDescription("同期しています");
+  // 押すとツールチップは閉じるので、マウスを止めて出し直す。
+  await sync.hover();
+  await expect(page.getByRole("tooltip")).toContainText("同期しています");
+  release();
   expect((await requested).status()).toBe(200);
-  await expect(sync).toBeEnabled();
+  await page.unroute(isRequest);
 
-  // マウスを止めると、ツールチップに最後の同期が出る。
+  // 読み終えると、また押せる状態へ戻り、最後の同期の時刻が進む。
+  await expect(sync).not.toHaveAttribute("aria-disabled");
+  const pressed = await readSince(before);
   await sync.hover();
   await expect(page.getByRole("tooltip")).toContainText("最後の同期:");
 
-  // ⌘K からも同期できる。
+  // ⌘K の「GitHub と同期」を選んでも、同期を頼み、読み終える。
   await page.keyboard.press("Control+k");
   await expect(palette).toBeVisible();
-  await expect(
-    palette.getByRole("option", { name: "GitHub と同期" }),
-  ).toBeVisible();
+  const fromPalette = page.waitForResponse(
+    (response) =>
+      response.request().method() === "POST" &&
+      isRequest(new URL(response.url())),
+  );
+  await palette.getByRole("option", { name: "GitHub と同期" }).click();
+  expect((await fromPalette).status()).toBe(200);
+  await readSince(pressed);
 
   expect(problems).toEqual([]);
 });

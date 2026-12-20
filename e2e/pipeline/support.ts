@@ -99,6 +99,20 @@ export async function patchSettings(
 }
 
 /**
+ * ラベルを付けた Issue と PR の読み込みの様子を、ファクトリーの状態から読む。
+ *
+ * @param url サーバーの URL。
+ */
+export async function readGithubIntake(url: string) {
+  const response = await expectStatus(
+    apiOf(url).factory.$get(),
+    200,
+    "GET factory",
+  );
+  return (await response.json()).githubIntake;
+}
+
+/**
  * 作業項目の詳細を読む。
  *
  * @param url サーバーの URL。
