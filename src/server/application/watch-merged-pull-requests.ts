@@ -6,7 +6,10 @@ import type {
 } from "@/server/application/ports/post-merge-watch-store";
 import type { ProductRepository } from "@/server/application/ports/product-repository";
 import { failsForAllRepositories } from "@/server/domain/gh-failure";
-import { judgePostMergeCi } from "@/server/domain/post-merge";
+import {
+  judgeCancelledPostMergeCi,
+  judgePostMergeCi,
+} from "@/server/domain/post-merge";
 
 export type WatchMergedPullRequests = () => Promise<void>;
 
@@ -36,6 +39,9 @@ function createLogOnce(log: (message: string) => void) {
  * 1回で、まだ決まっていない結果を、次のとおりに書く。決まった結果は、後から変えない。
  * - CI: マージのコミットのチェックの状態を、リポジトリごとに1回の問い合わせでまとめて読む。
  *   決め方は `judgePostMergeCi` にある。まだ終わっていないチェックと、まだ付いていないチェックは、決めずに次の回に任せる。
+ *   取り消されただけのコミット(`cancelled`)は、そのリポジトリの既定のブランチの先頭を読んで決める(`judgeCancelledPostMergeCi`)。
+ *   取り消されたコミットがなければ、先頭は読まない。先頭を読めなかったときも、決めずに次の回に任せる。
+ *   ほかのコミットの結果は、先頭を読めなくても書く。
  *   成功と CI がないことが決まれば、保存先が項目を完了にする。失敗が決まれば、項目は完了にならず、人が決める。
  *   状態を読めなかったときは、次の回にまた読む。どのリポジトリでも起きる失敗(回数の上限など。`failsForAllRepositories`)は、CI の読み出しを止める。ほかの失敗は、次のリポジトリに進む。
  * - 外したリポジトリ: プロダクトから外したリポジトリの項目は、GitHub に問い合わせず、結果を決めずに完了にする。見張れなくなったものを、待たせ続けないため。
@@ -54,7 +60,10 @@ export function createWatchMergedPullRequests(deps: {
   >;
   /** 今も登録しているリポジトリ。外したリポジトリの項目を、待たせ続けないために読む。 */
   readonly products: Pick<ProductRepository, "listRegisteredRepositories">;
-  readonly github: Pick<GithubMergeChecks, "readMergeCheckStates">;
+  readonly github: Pick<
+    GithubMergeChecks,
+    "readMergeCheckStates" | "readDefaultBranchHead"
+  >;
   readonly clock: Clock;
   readonly isStopped: () => boolean;
   readonly log: (message: string) => void;
@@ -88,6 +97,7 @@ export function createWatchMergedPullRequests(deps: {
           if (failsForAllRepositories(answer.failure)) return;
           continue;
         }
+        const cancelled: PostMergeCheck[] = [];
         for (const merge of group) {
           const state = answer.value.get(merge.mergeCommitSha);
           // 引けなかったコミットは、状態が分からないものとして、何も変えない。黙って待たせないよう、ログには残す。
@@ -97,9 +107,37 @@ export function createWatchMergedPullRequests(deps: {
             );
             continue;
           }
+          // 取り消されたコミットは、ほかのコミットの結果を書いた後に、先頭を読んで決める。
+          if (state === "cancelled") {
+            cancelled.push(merge);
+            continue;
+          }
           const result = judgePostMergeCi(state, merge.mergedAt, now);
           if (result === null) continue;
           if (deps.isStopped()) return;
+          deps.store.recordCi(merge.runId, result, now);
+        }
+        for (const merge of cancelled) {
+          const head = await deps.github.readDefaultBranchHead(
+            repository,
+            merge.mergeCommitSha,
+          );
+          if (deps.isStopped()) return;
+          if (!head.ok) {
+            checkLogs.log(
+              `Could not read the head of the default branch of ${repository} (${head.failure})`,
+            );
+            if (failsForAllRepositories(head.failure)) return;
+            // 同じリポジトリの、ほかの取り消されたコミットも、同じ理由で読めないので、次のリポジトリに進む。
+            break;
+          }
+          if (head.value === null) {
+            checkLogs.log(
+              `Could not read the head of the default branch of ${repository}`,
+            );
+          }
+          const result = judgeCancelledPostMergeCi(head.value);
+          if (result === null) continue;
           deps.store.recordCi(merge.runId, result, now);
         }
       }

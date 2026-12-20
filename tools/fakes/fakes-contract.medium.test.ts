@@ -18,6 +18,7 @@ import { createGhReviews } from "@/server/infrastructure/gh/gh-reviews";
 import {
   commentsPath,
   MERGE_COMMIT_SHA,
+  MERGE_COMMIT_SHA_CANCELLED,
   MERGE_COMMIT_SHA_FAILED,
   MERGE_COMMIT_SHA_PENDING,
   pullRequestsPath,
@@ -130,6 +131,7 @@ describe("the real reader of the checks of the merge commits read from the fake 
     ["passed", MERGE_COMMIT_SHA, "success"],
     ["failed", MERGE_COMMIT_SHA_FAILED, "failure"],
     ["not finished", MERGE_COMMIT_SHA_PENDING, "pending"],
+    ["was cancelled", MERGE_COMMIT_SHA_CANCELLED, "cancelled"],
   ] as const)(
     "reads the checks of a commit that %s",
     async (_case, sha, state) => {
@@ -145,6 +147,27 @@ describe("the real reader of the checks of the merge commits read from the fake 
     ]);
 
     expect(answer.ok && [...answer.value]).toEqual([]);
+  });
+
+  test("reads the head of the default branch as one that contains a merge commit", async () => {
+    const answer = await checks().readDefaultBranchHead(
+      REPOSITORY,
+      MERGE_COMMIT_SHA_CANCELLED,
+    );
+
+    expect(answer).toEqual({
+      ok: true,
+      value: { state: "success", containsCommit: true },
+    });
+  });
+
+  test("reads the head of the default branch as one that does not contain a commit that the fake gh does not know", async () => {
+    const answer = await checks().readDefaultBranchHead(
+      REPOSITORY,
+      "f".repeat(40),
+    );
+
+    expect(answer.ok && answer.value?.containsCommit).toBe(false);
   });
 });
 

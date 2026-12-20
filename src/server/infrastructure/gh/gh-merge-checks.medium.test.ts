@@ -100,10 +100,26 @@ function commits(...nodes: unknown[]) {
   };
 }
 
-function commit(state: string | null) {
+// チェックの実行1つ。結論がなければ、終わっていない実行。
+function run(conclusion: string | null, status = "COMPLETED") {
+  return { __typename: "CheckRun", name: "check", status, conclusion };
+}
+
+// コミットステータス1つ。
+function status(state: string) {
+  return { __typename: "StatusContext", context: "ci/legacy", state };
+}
+
+// チェックの集まりの状態を持つコミット。`totalCount` を省くと、並べた数。
+function commit(
+  state: string | null,
+  nodes: readonly unknown[] = [],
+  totalCount = nodes.length,
+) {
   return {
     __typename: "Commit",
-    statusCheckRollup: state === null ? null : { state },
+    statusCheckRollup:
+      state === null ? null : { state, contexts: { totalCount, nodes } },
   };
 }
 
@@ -123,6 +139,148 @@ describe("readMergeCheckStates", () => {
 
     expect(answer).toEqual({ ok: true, value: new Map([[SHA_A, expected]]) });
   });
+
+  test.each<[string, readonly unknown[], MergeCheckState]>([
+    [
+      "only cancelled checks",
+      [run("CANCELLED"), run("CANCELLED")],
+      "cancelled",
+    ],
+    [
+      "cancelled checks with successful and skipped ones",
+      [run("CANCELLED"), run("SUCCESS"), run("SKIPPED"), status("SUCCESS")],
+      "cancelled",
+    ],
+    [
+      "a cancelled check and a neutral one",
+      [run("CANCELLED"), run("NEUTRAL")],
+      "cancelled",
+    ],
+    [
+      "a cancelled check and a failed one",
+      [run("CANCELLED"), run("FAILURE")],
+      "failure",
+    ],
+    [
+      "a cancelled check and a timed out one",
+      [run("CANCELLED"), run("TIMED_OUT")],
+      "failure",
+    ],
+    [
+      "a cancelled check and a failed status",
+      [run("CANCELLED"), status("FAILURE")],
+      "failure",
+    ],
+    [
+      "a cancelled check and a status in error",
+      [run("CANCELLED"), status("ERROR")],
+      "failure",
+    ],
+    [
+      "a cancelled check and a conclusion that it does not know",
+      [run("CANCELLED"), run("SOMETHING_NEW")],
+      "failure",
+    ],
+    [
+      "a cancelled check and a check that has no conclusion although finished",
+      [run("CANCELLED"), run(null)],
+      "failure",
+    ],
+    [
+      "a cancelled check and a node that it cannot read",
+      [run("CANCELLED"), { __typename: "Other" }],
+      "failure",
+    ],
+    [
+      "a cancelled check and one that is still running",
+      [run("CANCELLED"), run(null, "IN_PROGRESS")],
+      "pending",
+    ],
+    [
+      "a cancelled check and a queued one",
+      [run("CANCELLED"), run(null, "QUEUED")],
+      "pending",
+    ],
+    [
+      "a failed check and one that is still running",
+      [run("FAILURE"), run(null, "IN_PROGRESS")],
+      "failure",
+    ],
+    ["no check at all", [], "failure"],
+    ["only successful checks", [run("SUCCESS")], "failure"],
+  ])("reads a failed rollup with %s as %s", async (_case, nodes, expected) => {
+    const command = fakeGh([commits(commit("FAILURE", nodes))]);
+
+    const answer = await reader(command).readMergeCheckStates("acme/web", [
+      SHA_A,
+    ]);
+
+    expect(answer).toEqual({ ok: true, value: new Map([[SHA_A, expected]]) });
+  });
+
+  test("reads an error rollup with only cancelled checks as cancelled", async () => {
+    const command = fakeGh([commits(commit("ERROR", [run("CANCELLED")]))]);
+
+    const answer = await reader(command).readMergeCheckStates("acme/web", [
+      SHA_A,
+    ]);
+
+    expect(answer).toEqual({
+      ok: true,
+      value: new Map([[SHA_A, "cancelled"]]),
+    });
+  });
+
+  test("keeps a failure when it did not read all the checks", async () => {
+    const command = fakeGh([
+      commits(commit("FAILURE", [run("CANCELLED")], 101)),
+    ]);
+
+    const answer = await reader(command).readMergeCheckStates("acme/web", [
+      SHA_A,
+    ]);
+
+    expect(answer).toEqual({ ok: true, value: new Map([[SHA_A, "failure"]]) });
+  });
+
+  test.each(["SUCCESS", "PENDING"])(
+    "does not look at the checks of a %s rollup",
+    async (printed) => {
+      const command = fakeGh([commits(commit(printed, [run("CANCELLED")]))]);
+
+      const answer = await reader(command).readMergeCheckStates("acme/web", [
+        SHA_A,
+      ]);
+
+      expect(answer).toEqual({
+        ok: true,
+        value: new Map([
+          [SHA_A, printed === "SUCCESS" ? "success" : "pending"],
+        ]),
+      });
+    },
+  );
+
+  test.each<[string, MergeCheckState]>([
+    ["SUCCESS", "success"],
+    ["FAILURE", "failure"],
+  ])(
+    "keeps the rollup state %s when the checks have a form that it cannot read",
+    async (printed, expected) => {
+      const command = fakeGh([
+        commits({
+          __typename: "Commit",
+          statusCheckRollup: { state: printed, contexts: { nodes: null } },
+        }),
+      ]);
+
+      const answer = await reader(command).readMergeCheckStates("acme/web", [
+        SHA_A,
+      ]);
+
+      expect(answer).toEqual({ ok: true, value: new Map([[SHA_A, expected]]) });
+    },
+  );
 
   test("reads a commit without a rollup as one without checks", async () => {
     const command = fakeGh([commits(commit(null))]);
@@ -184,13 +342,15 @@ describe("readMergeCheckStates", () => {
     ).toBe(false);
   });
 
-  test("asks for the rollup state of each commit by an alias", async () => {
+  test("asks for the rollup state and the checks of each commit by an alias", async () => {
     const command = fakeGh([commits(commit("SUCCESS"), commit("SUCCESS"))]);
 
     await reader(command).readMergeCheckStates("acme/web", [SHA_A, SHA_B]);
 
+    const contexts =
+      "contexts(first: 100) { totalCount nodes { __typename ... on CheckRun { name status conclusion } ... on StatusContext { context state } } }";
     expect(argsOf(1)).toContain(
-      "query=query($owner: String!, $name: String!, $o0: GitObjectID!, $o1: GitObjectID!) { repository(owner: $owner, name: $name) { c0: object(oid: $o0) { __typename ... on Commit { statusCheckRollup { state } } } c1: object(oid: $o1) { __typename ... on Commit { statusCheckRollup { state } } } } }",
+      `query=query($owner: String!, $name: String!, $o0: GitObjectID!, $o1: GitObjectID!) { repository(owner: $owner, name: $name) { c0: object(oid: $o0) { __typename ... on Commit { statusCheckRollup { state ${contexts} } } } c1: object(oid: $o1) { __typename ... on Commit { statusCheckRollup { state ${contexts} } } } } }`,
     );
   });
 
@@ -314,6 +474,172 @@ describe("readMergeCheckStates", () => {
 
     expect(
       await reader(command).readMergeCheckStates("acme/web", [SHA_A]),
+    ).toEqual({ ok: false, failure: "gh_rate_limited" });
+  });
+});
+
+// 既定のブランチの先頭の答え。`aheadBy` は、含むなら 0。
+function head(options: {
+  readonly rollup?: ReturnType<typeof commit> | null;
+  readonly aheadBy?: number | null;
+}) {
+  const target = options.rollup ?? commit("SUCCESS");
+  return {
+    json: {
+      data: {
+        repository: {
+          defaultBranchRef: {
+            target,
+            compare:
+              options.aheadBy === null
+                ? null
+                : { aheadBy: options.aheadBy ?? 0 },
+          },
+        },
+      },
+    },
+  };
+}
+
+describe("readDefaultBranchHead", () => {
+  test.each<[string, ReturnType<typeof commit>, MergeCheckState]>([
+    ["a successful rollup", commit("SUCCESS"), "success"],
+    ["a failed rollup", commit("FAILURE", [run("FAILURE")]), "failure"],
+    [
+      "a rollup of cancelled checks",
+      commit("FAILURE", [run("CANCELLED")]),
+      "cancelled",
+    ],
+    ["a rollup that has not finished", commit("PENDING"), "pending"],
+    ["no rollup", commit(null), "none"],
+  ])("reads the state of the head from %s", async (_case, rollup, expected) => {
+    const command = fakeGh([head({ rollup })]);
+
+    const answer = await reader(command).readDefaultBranchHead(
+      "acme/web",
+      SHA_A,
+    );
+
+    expect(answer).toEqual({
+      ok: true,
+      value: { state: expected, containsCommit: true },
+    });
+  });
+
+  test("says that the head contains the commit when it is not ahead", async () => {
+    const command = fakeGh([head({ aheadBy: 0 })]);
+
+    const answer = await reader(command).readDefaultBranchHead(
+      "acme/web",
+      SHA_A,
+    );
+
+    expect(answer.ok && answer.value?.containsCommit).toBe(true);
+  });
+
+  test("says that the head does not contain the commit when the commit is ahead", async () => {
+    const command = fakeGh([head({ aheadBy: 2 })]);
+
+    const answer = await reader(command).readDefaultBranchHead(
+      "acme/web",
+      SHA_A,
+    );
+
+    expect(answer.ok && answer.value?.containsCommit).toBe(false);
+  });
+
+  test("says that the head does not contain the commit when GitHub could not compare", async () => {
+    const command = fakeGh([head({ aheadBy: null })]);
+
+    const answer = await reader(command).readDefaultBranchHead(
+      "acme/web",
+      SHA_A,
+    );
+
+    expect(answer.ok && answer.value?.containsCommit).toBe(false);
+  });
+
+  test.each([
+    [
+      "a repository without a default branch",
+      { repository: { defaultBranchRef: null } },
+    ],
+    ["a repository that GitHub could not read", { repository: null }],
+    [
+      "a head that is not a commit",
+      {
+        repository: {
+          defaultBranchRef: {
+            target: { __typename: "Tag" },
+            compare: { aheadBy: 0 },
+          },
+        },
+      },
+    ],
+  ])("answers null for %s", async (_case, data) => {
+    const command = fakeGh([{ json: { data } }]);
+
+    expect(
+      await reader(command).readDefaultBranchHead("acme/web", SHA_A),
+    ).toEqual({ ok: true, value: null });
+  });
+
+  test("passes the repository and the commit as variables with -f", async () => {
+    const command = fakeGh([head({})]);
+
+    await reader(command).readDefaultBranchHead("acme/web", SHA_A);
+
+    expect(argsOf(1).filter((arg) => /^(owner|name|sha)=/.test(arg))).toEqual([
+      "owner=acme",
+      "name=web",
+      `sha=${SHA_A}`,
+    ]);
+  });
+
+  test("does not put the repository or the commit in the query", async () => {
+    const command = fakeGh([head({})]);
+
+    await reader(command).readDefaultBranchHead("acme/web", SHA_A);
+
+    expect(
+      /acme|web|aaaa/.test(
+        argsOf(1).find((arg) => arg.startsWith("query=")) ?? "",
+      ),
+    ).toBe(false);
+  });
+
+  test("fails for an answer in a shape that it does not know", async () => {
+    const command = fakeGh([{ json: { data: {} } }]);
+
+    expect(
+      await reader(command).readDefaultBranchHead("acme/web", SHA_A),
+    ).toEqual({ ok: false, failure: "gh_unexpected" });
+  });
+
+  test.each([
+    ["a name that is not owner/name", "web", SHA_A],
+    ["a commit that is not a SHA", "acme/web", "main"],
+  ])("fails for %s without calling gh", async (_case, fullName, sha) => {
+    const command = fakeGh([head({})]);
+
+    const answer = await reader(command).readDefaultBranchHead(fullName, sha);
+
+    expect([answer, calls()]).toEqual([
+      { ok: false, failure: "gh_unexpected" },
+      0,
+    ]);
+  });
+
+  test("fails when GitHub limits the rate", async () => {
+    const command = fakeGh([
+      {
+        exitCode: 1,
+        json: { errors: [{ type: "RATE_LIMITED", message: "slow down" }] },
+      },
+    ]);
+
+    expect(
+      await reader(command).readDefaultBranchHead("acme/web", SHA_A),
     ).toEqual({ ok: false, failure: "gh_rate_limited" });
   });
 });

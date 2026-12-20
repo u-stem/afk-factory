@@ -124,13 +124,28 @@ export function waitsForPostMergeCi(
  *
  * `success` と `failure` は終わった結果、`pending` はまだ終わっていないこと、
  * `none` は、コミットにチェックが1つも付いていないこと。
+ * `cancelled` は、集まりの状態は失敗だが、失敗したチェックはなく、取り消されたチェックだけがあること。
+ * 後のマージが、先のコミットの CI を取り消したときに起きる。
  */
-export type MergeCheckState = "success" | "failure" | "pending" | "none";
+export type MergeCheckState =
+  "success" | "failure" | "pending" | "none" | "cancelled";
+
+/**
+ * 既定のブランチの先頭の、チェックの状態と、あるコミットを含むか。
+ * 取り消されたマージのコミットの結果を、先頭の CI で決めるために読む。
+ */
+export type DefaultBranchHead = {
+  /** 先頭のコミットのチェックの状態。マージのコミットと同じ決め方である。 */
+  readonly state: MergeCheckState;
+  /** 先頭が、そのマージのコミットを含むか。 */
+  readonly containsCommit: boolean;
+};
 
 /**
  * チェックの状態から、マージの後の CI の結果を決める。
  *
  * 成功は `passed`、失敗は `failed` である。まだ終わっていなければ、決めずに次の回に任せる。
+ * 取り消されたもの(`cancelled`)も、ここでは決めない。既定のブランチの先頭で決める(`judgeCancelledPostMergeCi`)。
  * チェックがないときは、マージを取り込んでから `POST_MERGE_CI_NONE_AFTER_MS` が過ぎていれば `none` にする。
  * 過ぎていなければ、CI がまだ始まっていないだけかもしれないので、決めずに次の回に任せる。
  *
@@ -150,10 +165,38 @@ export function judgePostMergeCi(
     case "failure":
       return "failed";
     case "pending":
+    case "cancelled":
       return null;
     case "none":
       return now.getTime() - mergedAt.getTime() > POST_MERGE_CI_NONE_AFTER_MS
         ? "none"
         : null;
+  }
+}
+
+/**
+ * CI が取り消されたマージのコミットの結果を、既定のブランチの先頭で決める。
+ *
+ * 先頭がそのコミットを含み、先頭の CI が通っていれば `passed`、失敗していれば `failed` である。
+ * 先頭が含んでいないとき、先頭の CI が終わっていないとき、チェックがないとき、先頭も取り消されたとき、
+ * 先頭を読めなかったときは、決めずに次の回に任せる。
+ * 含むコミットの変更は、先頭の CI が通れば、通ったことになるためである。
+ *
+ * @param head 既定のブランチの先頭。読めなかったときは null。
+ * @returns 結果。決めずに待つときは null。
+ */
+export function judgeCancelledPostMergeCi(
+  head: DefaultBranchHead | null,
+): PostMergeCi | null {
+  if (head === null || !head.containsCommit) return null;
+  switch (head.state) {
+    case "success":
+      return "passed";
+    case "failure":
+      return "failed";
+    case "pending":
+    case "none":
+    case "cancelled":
+      return null;
   }
 }

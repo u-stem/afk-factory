@@ -2,7 +2,9 @@ import { describe, expect, test } from "bun:test";
 
 import {
   isPostMergeCi,
+  judgeCancelledPostMergeCi,
   judgePostMergeCi,
+  type MergeCheckState,
   POST_MERGE_CI_NONE_AFTER_MS,
   POST_MERGE_CI_PENDING_ATTENTION_AFTER_MS,
   type PostMergeCi,
@@ -79,6 +81,54 @@ describe("judgePostMergeCi", () => {
         after(POST_MERGE_CI_NONE_AFTER_MS * 3),
       ),
     ).toBe("failed");
+  });
+});
+
+describe("judgePostMergeCi for a commit whose checks were cancelled", () => {
+  test("waits for the head of the default branch however old the merge is", () => {
+    expect(
+      judgePostMergeCi(
+        "cancelled",
+        MERGED_AT,
+        after(POST_MERGE_CI_PENDING_ATTENTION_AFTER_MS * 2),
+      ),
+    ).toBeNull();
+  });
+});
+
+describe("judgeCancelledPostMergeCi", () => {
+  test("passes the commit when the head contains it and passed", () => {
+    expect(
+      judgeCancelledPostMergeCi({ state: "success", containsCommit: true }),
+    ).toBe("passed");
+  });
+
+  test("fails the commit when the head contains it and failed", () => {
+    expect(
+      judgeCancelledPostMergeCi({ state: "failure", containsCommit: true }),
+    ).toBe("failed");
+  });
+
+  test.each<MergeCheckState>(["pending", "none", "cancelled"])(
+    "waits when the head contains the commit and its state is %s",
+    (state) => {
+      expect(
+        judgeCancelledPostMergeCi({ state, containsCommit: true }),
+      ).toBeNull();
+    },
+  );
+
+  test.each<MergeCheckState>(["success", "failure"])(
+    "waits when the head does not contain the commit, even if it is %s",
+    (state) => {
+      expect(
+        judgeCancelledPostMergeCi({ state, containsCommit: false }),
+      ).toBeNull();
+    },
+  );
+
+  test("waits when the head could not be read", () => {
+    expect(judgeCancelledPostMergeCi(null)).toBeNull();
   });
 });
 

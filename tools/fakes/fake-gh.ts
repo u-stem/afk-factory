@@ -70,7 +70,10 @@ import {
   QUERY as ISSUES_QUERY,
   STATE_QUERY as ISSUE_STATES_QUERY,
 } from "@/server/infrastructure/gh/gh-issues";
-import { queryOf as mergeChecksQueryOf } from "@/server/infrastructure/gh/gh-merge-checks";
+import {
+  DEFAULT_BRANCH_HEAD_QUERY,
+  queryOf as mergeChecksQueryOf,
+} from "@/server/infrastructure/gh/gh-merge-checks";
 import { queryOf as pullRequestStateBatchQueryOf } from "@/server/infrastructure/gh/gh-pull-request-states";
 import {
   ADD_COMMENT_MUTATION,
@@ -463,8 +466,14 @@ export function pullRequestUrl(repository: string, number: number): string {
  * - `MERGED`: チェックが通った(`MERGE_COMMIT_SHA`)
  * - `MERGED_FAILED`: チェックが失敗した(`MERGE_COMMIT_SHA_FAILED`)
  * - `MERGED_PENDING`: チェックがまだ終わらない(`MERGE_COMMIT_SHA_PENDING`)
+ * - `MERGED_CANCELLED`: チェックが取り消された(`MERGE_COMMIT_SHA_CANCELLED`)
  */
-const MERGED_WORDS = ["MERGED", "MERGED_FAILED", "MERGED_PENDING"];
+const MERGED_WORDS = [
+  "MERGED",
+  "MERGED_FAILED",
+  "MERGED_PENDING",
+  "MERGED_CANCELLED",
+];
 
 /**
  * 置き場の `pr-<番号>` の中身から、PR の状態を読む。
@@ -490,6 +499,9 @@ export const MERGE_COMMIT_SHA_FAILED = "d".repeat(40);
 /** 偽の gh が、チェックがまだ終わらない PR のマージのコミットとして答える SHA。 */
 export const MERGE_COMMIT_SHA_PENDING = "e".repeat(40);
 
+/** 偽の gh が、チェックが取り消された PR のマージのコミットとして答える SHA。 */
+export const MERGE_COMMIT_SHA_CANCELLED = "9".repeat(40);
+
 // マージの語ごとの、マージのコミット。
 function mergeCommitOf(word: string | undefined): string {
   switch (word?.trim()) {
@@ -497,6 +509,8 @@ function mergeCommitOf(word: string | undefined): string {
       return MERGE_COMMIT_SHA_FAILED;
     case "MERGED_PENDING":
       return MERGE_COMMIT_SHA_PENDING;
+    case "MERGED_CANCELLED":
+      return MERGE_COMMIT_SHA_CANCELLED;
     default:
       return MERGE_COMMIT_SHA;
   }
@@ -1304,6 +1318,7 @@ export function isMergeChecksQuery(query: string): boolean {
  *
  * マージのコミットは、SHA ごとに答えを変える。通ったもの(`MERGE_COMMIT_SHA`)は成功(`SUCCESS`)、
  * 失敗したもの(`MERGE_COMMIT_SHA_FAILED`)は失敗(`FAILURE`)、終わらないもの(`MERGE_COMMIT_SHA_PENDING`)は待ち(`PENDING`)で答える。
+ * 取り消されたもの(`MERGE_COMMIT_SHA_CANCELLED`)は、本物の GitHub と同じく、集まりは失敗(`FAILURE`)で、チェックは取り消し(`CANCELLED`)だけで答える。
  * マージの後の CI の待ちと失敗を、作るためである。ほかのコミットは、ないものとして答える(null)。
  * 引いたコミットの別名は `c<添字>`、変数は `o<添字>` である。
  *
@@ -1319,17 +1334,75 @@ export function mergeChecksAnswer(
   return json({ data: { repository: Object.fromEntries(commits) } });
 }
 
+// 知っているマージのコミットの、チェックの集まりの状態と、チェックの結論。
+const MERGE_CHECKS = new Map([
+  [MERGE_COMMIT_SHA, { state: "SUCCESS", conclusions: ["SUCCESS"] }],
+  [MERGE_COMMIT_SHA_FAILED, { state: "FAILURE", conclusions: ["FAILURE"] }],
+  [MERGE_COMMIT_SHA_PENDING, { state: "PENDING", conclusions: [] }],
+  [
+    MERGE_COMMIT_SHA_CANCELLED,
+    { state: "FAILURE", conclusions: ["CANCELLED"] },
+  ],
+]);
+
+// チェックの集まり。結論ごとに、終わったチェックの実行を1つ並べる。
+function rollupOf(state: string, conclusions: readonly string[]) {
+  return {
+    state,
+    contexts: {
+      totalCount: conclusions.length,
+      nodes: conclusions.map((conclusion, index) => ({
+        __typename: "CheckRun",
+        name: `check-${index}`,
+        status: "COMPLETED",
+        conclusion,
+      })),
+    },
+  };
+}
+
 // SHA ごとのコミットの答え。知らない SHA は null。
 function mergeCheckOf(oid: unknown) {
-  const states = new Map([
-    [MERGE_COMMIT_SHA, "SUCCESS"],
-    [MERGE_COMMIT_SHA_FAILED, "FAILURE"],
-    [MERGE_COMMIT_SHA_PENDING, "PENDING"],
-  ]);
-  const state = typeof oid === "string" ? states.get(oid) : undefined;
-  return state === undefined
+  const checks = typeof oid === "string" ? MERGE_CHECKS.get(oid) : undefined;
+  return checks === undefined
     ? null
-    : { __typename: "Commit", statusCheckRollup: { state } };
+    : {
+        __typename: "Commit",
+        statusCheckRollup: rollupOf(checks.state, checks.conclusions),
+      };
+}
+
+/** 既定のブランチの先頭を読む問い合わせか。`gh-merge-checks.ts` の `DEFAULT_BRANCH_HEAD_QUERY` と、完全に同じものを指す。 */
+export function isDefaultBranchHeadQuery(query: string): boolean {
+  return query === DEFAULT_BRANCH_HEAD_QUERY;
+}
+
+/**
+ * 既定のブランチの先頭を読む問い合わせに答える。
+ *
+ * 先頭のチェックは、いつも成功(`SUCCESS`)である。
+ * 先頭は、知っているマージのコミットをすべて含む。ほかのコミットは、比べられない(`compare` が null)ものとして答える。
+ *
+ * @param call 読んだ `api graphql` の呼び出し。変数 `sha` が、含むかを確かめるコミット。
+ * @returns 既定のブランチの先頭と、コミットとの比べ。
+ */
+export function defaultBranchHeadAnswer(
+  call: Extract<GhCall, { readonly kind: "graphql" }>,
+): Answer {
+  const known = MERGE_CHECKS.has(call.variables.sha ?? "");
+  return json({
+    data: {
+      repository: {
+        defaultBranchRef: {
+          target: {
+            __typename: "Commit",
+            statusCheckRollup: rollupOf("SUCCESS", ["SUCCESS"]),
+          },
+          compare: known ? { aheadBy: 0 } : null,
+        },
+      },
+    },
+  });
 }
 
 /** Issue の足した後の変化を読む問い合わせか。`gh-issues.ts` の `CHANGE_QUERY` と、完全に同じものを指す。 */
@@ -3096,6 +3169,11 @@ export const GRAPHQL_ROUTES: readonly {
     name: "isMergeChecksQuery",
     matches: isMergeChecksQuery,
     answer: (call) => mergeChecksAnswer(call),
+  },
+  {
+    name: "isDefaultBranchHeadQuery",
+    matches: isDefaultBranchHeadQuery,
+    answer: (call) => defaultBranchHeadAnswer(call),
   },
   {
     name: "isViewerLoginQuery",

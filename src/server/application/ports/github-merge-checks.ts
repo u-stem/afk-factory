@@ -1,5 +1,8 @@
 import type { GithubAnswer } from "@/server/application/ports/github-repositories";
-import type { MergeCheckState } from "@/server/domain/post-merge";
+import type {
+  DefaultBranchHead,
+  MergeCheckState,
+} from "@/server/domain/post-merge";
 
 /**
  * GitHub の、マージのコミットのチェックの状態を読む。
@@ -12,6 +15,9 @@ export interface GithubMergeChecks {
    * リポジトリの、コミットのチェックの状態を、まとめて読む。
    *
    * 状態は、GitHub がコミットに付けた、状態とチェックの集まり(`statusCheckRollup`)の状態である。
+   * 集まりが失敗でも、失敗したチェックがなく、取り消されたチェックだけなら、`cancelled` にする。
+   * 取り消されたチェックのほかに、終わっていないチェックがあれば、`pending` にする。
+   * チェックを読み切れなかったときと、知らない結果があるときは、`failure` のままにする。
    * 引けなかったコミット(リポジトリが読めない、コミットがない、コミットでない)と、知らない状態は、答えに入れない。
    * 入れないコミットは、状態が分からないものとして、呼ぶ側が何も変えない。
    * 多くのコミットは、一定の数ずつ分けて問い合わせる。1つでも問い合わせられなければ、全体を失敗にする。
@@ -24,4 +30,20 @@ export interface GithubMergeChecks {
     fullName: string,
     shas: readonly string[],
   ): Promise<GithubAnswer<ReadonlyMap<string, MergeCheckState>>>;
+
+  /**
+   * リポジトリの既定のブランチの先頭を読む。取り消されたマージのコミットの結果を決めるために、呼ぶ。
+   *
+   * 先頭のチェックの状態は、マージのコミットと同じ決め方である(`readMergeCheckStates`)。
+   * 含むかは、先頭を取り込み先にして、コミットとの差が0かで決める。
+   * リポジトリが読めないとき、既定のブランチがないとき、先頭がコミットでないときは、null で答える。
+   *
+   * @param fullName リポジトリの正式な表記(`owner/name`)。
+   * @param sha 含むかを確かめるコミットの SHA。
+   * @returns 既定のブランチの先頭。読めなければ null。
+   */
+  readDefaultBranchHead(
+    fullName: string,
+    sha: string,
+  ): Promise<GithubAnswer<DefaultBranchHead | null>>;
 }

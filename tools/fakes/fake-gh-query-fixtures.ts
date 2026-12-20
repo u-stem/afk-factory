@@ -26,6 +26,11 @@ export const SERVED_BY_ROUTE: readonly (readonly [string, string, string])[] = [
   ],
   ["gh-merge-checks", mergeChecks.queryOf(2), "isMergeChecksQuery"],
   [
+    "gh-merge-checks DEFAULT_BRANCH_HEAD_QUERY",
+    mergeChecks.DEFAULT_BRANCH_HEAD_QUERY,
+    "isDefaultBranchHeadQuery",
+  ],
+  [
     "gh-reviews VIEWER_LOGIN_QUERY",
     reviews.VIEWER_LOGIN_QUERY,
     "isViewerLoginQuery",

@@ -7,7 +7,10 @@ import { answerAllWith } from "@/server/application/pull-request-states.test-sup
 import { createRunControl } from "@/server/application/run-control";
 import { createSyncPullRequests } from "@/server/application/sync-pull-requests";
 import { createWatchMergedPullRequests } from "@/server/application/watch-merged-pull-requests";
-import type { MergeCheckState } from "@/server/domain/post-merge";
+import type {
+  DefaultBranchHead,
+  MergeCheckState,
+} from "@/server/domain/post-merge";
 import {
   type AppDatabase,
   openDatabase,
@@ -129,10 +132,17 @@ function buildSync(world: ReturnType<typeof inReview>) {
 // 問い合わせた SHA を控え、決めた SHA だけに状態を答える GitHub で、マージ後の見張りを組み立てる。
 function buildWatch(
   world: ReturnType<typeof inReview>,
-  checks: { state: MergeCheckState },
+  checks: { state: MergeCheckState; head?: DefaultBranchHead },
 ) {
   const asked: string[] = [];
-  const github: Pick<GithubMergeChecks, "readMergeCheckStates"> = {
+  const github: Pick<
+    GithubMergeChecks,
+    "readMergeCheckStates" | "readDefaultBranchHead"
+  > = {
+    readDefaultBranchHead: async () => ({
+      ok: true,
+      value: checks.head ?? null,
+    }),
     readMergeCheckStates: async (_fullName, shas) => {
       asked.push(...shas);
       return {
@@ -219,5 +229,30 @@ describe("a merged pull request, from the sync to the check after the merge", ()
       numerator: 1,
       denominator: 1,
     });
+  });
+
+  test("leaves the item waiting when the checks of that commit were cancelled and the head is not known", async () => {
+    const world = inReview();
+    await buildSync(world)();
+    const { watch } = buildWatch(world, { state: "cancelled" });
+
+    await watch();
+
+    expect(createSqlitePostMergeWatchStore(db).findRecord("item-a")?.ci).toBe(
+      null,
+    );
+  });
+
+  test("finishes the item when the checks of that commit were cancelled and the head that contains it passed", async () => {
+    const world = inReview();
+    await buildSync(world)();
+    const { watch } = buildWatch(world, {
+      state: "cancelled",
+      head: { state: "success", containsCommit: true },
+    });
+
+    await watch();
+
+    expect(world.items.findById("item-a")?.status).toBe("done");
   });
 });
