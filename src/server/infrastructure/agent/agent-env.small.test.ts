@@ -2,6 +2,7 @@ import { describe, expect, test } from "bun:test";
 
 import {
   agentEnv,
+  agentShellEnv,
   agentTelemetryEnv,
 } from "@/server/infrastructure/agent/agent-env";
 
@@ -145,6 +146,31 @@ describe("agentTelemetryEnv", () => {
     expect(
       Object.keys(envFrom({})).filter((name) =>
         /^(OTEL_|CLAUDE_CODE_ENABLE_TELEMETRY)/.test(name),
+      ),
+    ).toEqual([]);
+  });
+});
+
+describe("agentShellEnv", () => {
+  test("passes the shell of the Bash tool and the file it reads before each command", () => {
+    expect(agentShellEnv("/run/ext")).toEqual({
+      CLAUDE_CODE_SHELL: "/bin/bash",
+      CLAUDE_ENV_FILE: "/run/ext/shell-env.sh",
+    });
+  });
+
+  test("leaves the variables out of the environment of the command runner", () => {
+    expect(
+      Object.keys(envFrom({}, false)).filter((name) =>
+        /^(CLAUDE_CODE_SHELL|CLAUDE_ENV_FILE)$/.test(name),
+      ),
+    ).toEqual([]);
+  });
+
+  test("leaves the variables out of the environment of the agent itself", () => {
+    expect(
+      Object.keys(envFrom({})).filter((name) =>
+        /^(CLAUDE_CODE_SHELL|CLAUDE_ENV_FILE)$/.test(name),
       ),
     ).toEqual([]);
   });

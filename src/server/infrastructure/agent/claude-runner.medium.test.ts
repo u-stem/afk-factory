@@ -1224,7 +1224,17 @@ describe("createClaudeRunner", () => {
       GIT_CONFIG_KEY_1: "core.hooksPath",
       GIT_CONFIG_VALUE_1: "/dev/null",
       MISE_TRUSTED_CONFIG_PATHS: "/data/runs",
+      CLAUDE_CODE_SHELL: "/bin/bash",
+      CLAUDE_ENV_FILE: "/run/ext/shell-env.sh",
     });
+  });
+
+  test("points the shell file at the folder of the extension of the request", async () => {
+    const command = fakeClaude(lines(INIT, SUCCESS));
+
+    await runner(command).run(request({ extensionDir: "/other/ext" }));
+
+    expect(writtenEnv()["CLAUDE_ENV_FILE"]).toBe("/other/ext/shell-env.sh");
   });
 });
 
@@ -1288,6 +1298,8 @@ describe("the telemetry of createClaudeRunner", () => {
         "GIT_CONFIG_KEY_1",
         "GIT_CONFIG_VALUE_1",
         "MISE_TRUSTED_CONFIG_PATHS",
+        "CLAUDE_CODE_SHELL",
+        "CLAUDE_ENV_FILE",
         "CLAUDE_CODE_ENABLE_TELEMETRY",
         "OTEL_LOGS_EXPORTER",
         "OTEL_EXPORTER_OTLP_PROTOCOL",

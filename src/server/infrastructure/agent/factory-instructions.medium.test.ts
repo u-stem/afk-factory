@@ -132,9 +132,9 @@ describe("the instructions of the factory stage", () => {
     );
   });
 
-  test("tell the agent to quote a glob in an argument, because zsh does not run a command whose glob matches nothing", () => {
+  test("tell the agent that the shell of the Bash tool is the bash of macOS, so newer syntax is not available", () => {
     expect(instructions).toContain(
-      "- `*`、`?`、`[` を、シェルに広げさせずにコマンドへ渡すときは、`--include='*.ts'` や `find . -name '*.ts'` のように、引用符で囲んでください。シェルが zsh のとき、囲まない `*` などに合うファイルがないと、そのコマンドは動きません。パイプでつなぐと、動かなかったことが「該当なし」に見えます。シェルに広げさせるのは、合うファイルがあると分かっているときだけにしてください。",
+      "- Bash の道具のシェルは `/bin/bash` です。macOS では 3.2 なので、連想配列などの新しい構文は使えません。",
     );
   });
 
