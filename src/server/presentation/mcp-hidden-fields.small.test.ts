@@ -180,10 +180,17 @@ const LINK = {
 } as const;
 
 const GITHUB_INTAKE = {
-  issues: { enabled: true, reading: false, lastReadAt: AT, failed: false },
+  issues: {
+    enabled: true,
+    reading: false,
+    held: false,
+    lastReadAt: AT,
+    failed: false,
+  },
   pullRequests: {
     enabled: true,
     reading: false,
+    held: false,
     lastReadAt: AT,
     failed: false,
   },
@@ -211,10 +218,17 @@ const FACTORY = toFactoryResponse({
   version: { commit: null, tag: null },
   update: { kind: "not-service" },
   githubIntake: {
-    issues: { enabled: false, reading: false, lastReadAt: null, failed: false },
+    issues: {
+      enabled: false,
+      reading: false,
+      held: false,
+      lastReadAt: null,
+      failed: false,
+    },
     pullRequests: {
       enabled: false,
       reading: false,
+      held: false,
       lastReadAt: null,
       failed: false,
     },

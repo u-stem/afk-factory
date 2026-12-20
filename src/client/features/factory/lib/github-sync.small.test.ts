@@ -13,6 +13,7 @@ function read(overrides: Partial<GithubIntake["issues"]> = {}) {
   return {
     enabled: true,
     reading: false,
+    held: false,
     lastReadAt: "2026-12-18T11:05:00.000Z",
     failed: false,
     ...overrides,
@@ -49,6 +50,7 @@ describe("githubSyncSummary", () => {
     );
     expect(summary).toEqual({
       reading: false,
+      held: false,
       lastSyncedAt: "2026-12-18T11:05:00.000Z",
       failed: false,
     });
@@ -66,12 +68,18 @@ describe("githubSyncSummary", () => {
     const summary = githubSyncSummary(
       {
         issues: read(),
-        pullRequests: read({ reading: true, lastReadAt: null, failed: true }),
+        pullRequests: read({
+          reading: true,
+          held: true,
+          lastReadAt: null,
+          failed: true,
+        }),
       },
       { issues: true, pullRequests: false },
     );
     expect(summary).toEqual({
       reading: false,
+      held: false,
       lastSyncedAt: "2026-12-18T11:05:00.000Z",
       failed: false,
     });
@@ -80,13 +88,14 @@ describe("githubSyncSummary", () => {
   test("has nothing to tell while both kinds are off", () => {
     const summary = githubSyncSummary(
       {
-        issues: read({ reading: true, failed: true }),
-        pullRequests: read({ reading: true, failed: true }),
+        issues: read({ reading: true, held: true, failed: true }),
+        pullRequests: read({ reading: true, held: true, failed: true }),
       },
       { issues: false, pullRequests: false },
     );
     expect(summary).toEqual({
       reading: false,
+      held: false,
       lastSyncedAt: null,
       failed: false,
     });
@@ -100,11 +109,21 @@ describe("githubSyncSummary", () => {
     expect(summary.reading).toBe(true);
     expect(summary.failed).toBe(true);
   });
+
+  test("tells a kind that waits for the hold to end", () => {
+    const summary = githubSyncSummary(
+      { issues: read({ held: true }), pullRequests: read() },
+      BOTH,
+    );
+    expect(summary.held).toBe(true);
+    expect(summary.reading).toBe(false);
+  });
 });
 
 describe("githubSyncTooltip", () => {
   const summary = {
     reading: false,
+    held: false,
     lastSyncedAt: "2026-12-18T11:07:00.000Z",
     failed: false,
   };
@@ -142,5 +161,15 @@ describe("githubSyncTooltip", () => {
         "同期できなかったリポジトリがあります。理由はサーバーのログにあります。",
       ],
     );
+  });
+
+  test("adds a line while the hold keeps the sync waiting", () => {
+    expect(
+      githubSyncTooltip({ ...summary, held: true, failed: true }, false, NOW),
+    ).toEqual([
+      "最後の同期: 3分前",
+      "新しい作業を止めているので、止めが解けてから同期します",
+      "同期できなかったリポジトリがあります。理由はサーバーのログにあります。",
+    ]);
   });
 });

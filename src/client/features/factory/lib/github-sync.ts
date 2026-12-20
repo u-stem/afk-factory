@@ -13,6 +13,8 @@ export type GithubSyncKinds = {
 export type GithubSyncSummary = {
   /** 入っている種類のどれかを読んでいるか。 */
   readonly reading: boolean;
+  /** 入っている種類のどれかが、新しい作業の開始を止めているので、止めが解けるまで読まないか。 */
+  readonly held: boolean;
   /**
    * 入っている種類が、すべて読み終えた時刻(ISO 8601)のうち、いちばん古いもの。
    * どれかが起動してから読み終えていなければ null。
@@ -56,6 +58,7 @@ export function githubSyncSummary(
     known.length === times.length ? (known.toSorted()[0] ?? null) : null;
   return {
     reading: reads.some((read) => read.reading),
+    held: reads.some((read) => read.held),
     lastSyncedAt,
     failed: reads.some((read) => read.failed),
   };
@@ -64,7 +67,8 @@ export function githubSyncSummary(
 /**
  * 「同期」のツールチップの行を決める。
  *
- * 1行目は、同期しているか、最後の同期の相対時刻。読めなかったリポジトリがあれば、2行目に添える。
+ * 1行目は、同期しているか、最後の同期の相対時刻。
+ * 止めが解けるまで読まない種類があれば、続く行に添える。読めなかったリポジトリがあれば、その後に添える。
  *
  * @param summary 入っている種類の同期の様子(`githubSyncSummary`)。
  * @param syncing 押した同期を読み終えるまでの間か。
@@ -81,12 +85,17 @@ export function githubSyncTooltip(
     : summary.lastSyncedAt === null
       ? "まだ同期していません"
       : `最後の同期: ${elapsedText(nowMs - Date.parse(summary.lastSyncedAt))}`;
-  return summary.failed
-    ? [
-        first,
-        "同期できなかったリポジトリがあります。理由はサーバーのログにあります。",
-      ]
-    : [first];
+  return [
+    first,
+    ...(summary.held
+      ? ["新しい作業を止めているので、止めが解けてから同期します"]
+      : []),
+    ...(summary.failed
+      ? [
+          "同期できなかったリポジトリがあります。理由はサーバーのログにあります。",
+        ]
+      : []),
+  ];
 }
 
 function elapsedText(elapsedMs: number): string {

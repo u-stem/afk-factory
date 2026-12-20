@@ -19,10 +19,15 @@ function settingsOf(issueIntake: boolean, pullRequestReview: boolean) {
   };
 }
 
-function statusOf(issueIntake = true, pullRequestReview = true) {
+function statusOf(
+  issueIntake = true,
+  pullRequestReview = true,
+  held: () => boolean = () => false,
+) {
   return createGithubIntakeStatus({
     settings: settingsOf(issueIntake, pullRequestReview),
     clock: { now: () => NOW },
+    held,
   });
 }
 
@@ -41,12 +46,14 @@ describe("createGithubIntakeStatus", () => {
       issues: {
         enabled: true,
         reading: false,
+        held: false,
         lastReadAt: null,
         failed: false,
       },
       pullRequests: {
         enabled: false,
         reading: false,
+        held: false,
         lastReadAt: null,
         failed: false,
       },
@@ -68,6 +75,7 @@ describe("createGithubIntakeStatus", () => {
     expect(status.view().issues).toEqual({
       enabled: true,
       reading: false,
+      held: false,
       lastReadAt: NOW,
       failed: false,
     });
@@ -113,6 +121,7 @@ describe("createGithubIntakeStatus", () => {
     expect(status.view().issues).toEqual({
       enabled: true,
       reading: false,
+      held: false,
       lastReadAt: NOW,
       failed: true,
     });
@@ -131,9 +140,63 @@ describe("createGithubIntakeStatus", () => {
 
     expect(status.view().issues).toMatchObject({
       reading: false,
+      held: false,
       lastReadAt: NOW,
       failed: true,
     });
+  });
+});
+
+describe("while the factory holds new work", () => {
+  test("does not read a request as reading until the hold ends", async () => {
+    let held = true;
+    const status = statusOf(true, true, () => held);
+    status.requested("issues");
+
+    expect(status.view().issues).toMatchObject({
+      reading: false,
+      held: true,
+    });
+
+    held = false;
+    expect(status.view().issues).toMatchObject({
+      reading: true,
+      held: false,
+    });
+
+    const round = deferred();
+    const run = status.track("issues", round.read)();
+    round.finish("read");
+    await run;
+    expect(status.view().issues).toMatchObject({
+      reading: false,
+      held: false,
+      lastReadAt: NOW,
+    });
+  });
+
+  test("reads a running round as reading, then waits for the hold", async () => {
+    const status = statusOf(true, true, () => true);
+    const round = deferred();
+    const run = status.track("issues", round.read)();
+    // 回の間に来た頼みは、見張りが回の直後に流そうとし、止めている間は覚えるだけになる。
+    status.requested("issues");
+
+    expect(status.view().issues).toMatchObject({
+      reading: true,
+      held: false,
+    });
+
+    round.finish("read");
+    await run;
+    expect(status.view().issues).toMatchObject({
+      reading: false,
+      held: true,
+    });
+  });
+
+  test("does not mark a kind without a request as held", () => {
+    expect(statusOf(true, true, () => true).view().issues.held).toBe(false);
   });
 });
 
@@ -143,6 +206,7 @@ describe("createReadGithubNow", () => {
     const status = createGithubIntakeStatus({
       settings,
       clock: { now: () => NOW },
+      held: () => false,
     });
     const asked: string[] = [];
     const readNow = createReadGithubNow({
@@ -173,6 +237,7 @@ describe("createReadGithubNow", () => {
     expect(view.issues).toEqual({
       enabled: false,
       reading: false,
+      held: false,
       lastReadAt: null,
       failed: false,
     });

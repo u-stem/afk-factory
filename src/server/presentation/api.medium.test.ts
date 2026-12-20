@@ -579,12 +579,14 @@ beforeEach(() => {
           issues: {
             enabled: false,
             reading: false,
+            held: false,
             lastReadAt: null,
             failed: false,
           },
           pullRequests: {
             enabled: false,
             reading: false,
+            held: false,
             lastReadAt: null,
             failed: false,
           },
@@ -673,6 +675,7 @@ beforeEach(() => {
       status: createGithubIntakeStatus({
         settings: settingsRepository,
         clock: { now: () => new Date("2026-12-18T09:00:00.000Z") },
+        held: () => factoryHold.active(),
       }),
       requestIssues: () => {},
       requestPullRequests: () => {},

@@ -263,12 +263,14 @@ function setUp(options: Options = {}) {
         issues: {
           enabled: false,
           reading: false,
+          held: false,
           lastReadAt: null,
           failed: false,
         },
         pullRequests: {
           enabled: false,
           reading: false,
+          held: false,
           lastReadAt: null,
           failed: false,
         },
@@ -446,12 +448,14 @@ describe("createGetFactory", () => {
         issues: {
           enabled: false,
           reading: false,
+          held: false,
           lastReadAt: null,
           failed: false,
         },
         pullRequests: {
           enabled: false,
           reading: false,
+          held: false,
           lastReadAt: null,
           failed: false,
         },

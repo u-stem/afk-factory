@@ -17,8 +17,14 @@ type GithubIntakeKind = "issues" | "pullRequests";
 export type GithubIntakeReadView = {
   /** 設定で入っているか。Issue は「Issue からの追加」、PR は「PR のレビュー」である。 */
   readonly enabled: boolean;
-  /** 読んでいるか、読むよう頼まれて、まだ読み始めていないか。 */
+  /**
+   * 読んでいるか、読むよう頼まれて、まだ読み始めていないか。
+   *
+   * 新しい作業の開始を止めていて、頼みを流せない間は、偽にする(`held`)。
+   */
   readonly reading: boolean;
+  /** 読むよう頼まれたが、新しい作業の開始を止めているので、止めが解けるまで読まないか。 */
+  readonly held: boolean;
   /** 最後に読み終えた時刻。サーバーを起動してから、まだ読み終えていなければ null。 */
   readonly lastReadAt: Date | null;
   /** 最後に読み終えた回で、読めなかったリポジトリがあったか。 */
@@ -59,13 +65,17 @@ type Slot = {
  * サーバーを起こし直すと忘れる。起動の直後にも読むので、すぐ埋まる。
  * 設定が切れていて読まなかった回(`off`)は、最後に読んだ時刻を動かさない。
  * 頼みを覚えるのは、回が始まるまでである。回が流れている間の頼みは、見張りが直後にもう1回流すので、また覚える。
+ * 止めている間(`held`)は、見張りが回を始めず、頼みを覚えるだけである。そこで、覚えた頼みを、読んでいるとはみなさない。
+ * 止めが解けると、見張りが覚えた頼みを流すので、そのときに頼みを消す。
  *
  * @param deps `settings` は、入切を読む設定。`clock` は、読み終えた時刻を決める時計。
+ *   `held` は、見張りが新しい回を始めない間か。見張りの口(`WatcherGate.skip`)と同じものを渡す。
  * @returns 頼みを覚える口、回を包む口、今の様子を返す口。
  */
 export function createGithubIntakeStatus(deps: {
   readonly settings: Pick<FactorySettingsRepository, "get">;
   readonly clock: Clock;
+  readonly held: () => boolean;
 }): GithubIntakeStatus {
   const slots: Record<GithubIntakeKind, Slot> = {
     issues: { pending: false, running: false, lastReadAt: null, failed: false },
@@ -80,12 +90,20 @@ export function createGithubIntakeStatus(deps: {
     slot.lastReadAt = deps.clock.now();
     slot.failed = failed;
   };
-  const viewOf = (slot: Slot, enabled: boolean): GithubIntakeReadView => ({
-    enabled,
-    reading: slot.pending || slot.running,
-    lastReadAt: slot.lastReadAt,
-    failed: slot.failed,
-  });
+  const viewOf = (
+    slot: Slot,
+    enabled: boolean,
+    held: boolean,
+  ): GithubIntakeReadView => {
+    const waiting = slot.pending && !slot.running;
+    return {
+      enabled,
+      reading: slot.running || (waiting && !held),
+      held: waiting && held,
+      lastReadAt: slot.lastReadAt,
+      failed: slot.failed,
+    };
+  };
   return {
     requested: (kind) => {
       slots[kind].pending = true;
@@ -106,9 +124,14 @@ export function createGithubIntakeStatus(deps: {
     },
     view: () => {
       const settings = deps.settings.get();
+      const held = deps.held();
       return {
-        issues: viewOf(slots.issues, settings.issueIntake),
-        pullRequests: viewOf(slots.pullRequests, settings.pullRequestReview),
+        issues: viewOf(slots.issues, settings.issueIntake, held),
+        pullRequests: viewOf(
+          slots.pullRequests,
+          settings.pullRequestReview,
+          held,
+        ),
       };
     },
   };
@@ -120,6 +143,7 @@ export type ReadGithubNow = () => GithubIntakeView;
  * ラベルを付けた Issue と PR を、次の間隔を待たずに読むよう頼むユースケースを作る。
  *
  * 設定が切れている種類は、頼まない。読むのは見張りで、終わりは待たない。
+ * 新しい作業の開始を止めている間も、頼む。見張りが覚え、止めが解けた後に流す。答えの `held` が、そのことを伝える。
  * 見張りが流れている間に頼んだときは、その回の直後に1回だけ流す。読み込みは重ならない。
  *
  * @param deps `settings` は、入切を読む設定。`status` は、読み込みの様子の置き場。

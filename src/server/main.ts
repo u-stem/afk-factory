@@ -1345,6 +1345,8 @@ const receiveGithubComments = createReceiveGithubComments({
 const githubIntakeStatus = createGithubIntakeStatus({
   settings: settingsRepository,
   clock: systemClock,
+  // 見張りの口(`WATCH_UNLESS_HELD`)と同じ。止めている間の頼みは、見張りが覚えるだけで、回を始めないため。
+  held: () => factoryHold.active(),
 });
 // ラベルを付けた Issue を、作業項目として足す。足した後の着手は、着手の確かめが始める。
 const addGithubIssues = createAddGithubIssues({

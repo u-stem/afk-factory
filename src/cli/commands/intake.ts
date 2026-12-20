@@ -6,10 +6,14 @@ import { formatDateTime } from "@/shared/date-format";
 
 type Read = GithubIntake["issues"];
 
-// 種類ごとの1行。読んでいるか、切れているか、最後に読んだ時刻と、読めなかったか。
+// 種類ごとの1行。読んでいるか、止めが解けるのを待つか、切れているか、最後に読んだ時刻と、読めなかったか。
 function lineOf(name: string, read: Read, context: Context): string {
   if (!read.enabled) return `${name}  設定で切れているので、読みません`;
-  const state = read.reading ? "読んでいます" : "読み終えました";
+  const state = read.reading
+    ? "読んでいます"
+    : read.held
+      ? "新しい作業を止めているので、止めが解けてから読みます"
+      : "読み終えました";
   if (read.lastReadAt === null) return `${name}  ${state}`;
   const at = formatDateTime(
     new Date(read.lastReadAt),

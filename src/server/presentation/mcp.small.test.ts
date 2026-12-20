@@ -432,10 +432,17 @@ const FACTORY: Factory = {
   ],
   update: { kind: "not-service" },
   githubIntake: {
-    issues: { enabled: false, reading: false, lastReadAt: null, failed: false },
+    issues: {
+      enabled: false,
+      reading: false,
+      held: false,
+      lastReadAt: null,
+      failed: false,
+    },
     pullRequests: {
       enabled: false,
       reading: false,
+      held: false,
       lastReadAt: null,
       failed: false,
     },
@@ -551,12 +558,14 @@ function fakeUseCases(overrides: Partial<McpUseCases> = {}) {
         issues: {
           enabled: true,
           reading: true,
+          held: false,
           lastReadAt: new Date("2026-12-18T09:00:00.000Z"),
           failed: true,
         },
         pullRequests: {
           enabled: false,
           reading: false,
+          held: false,
           lastReadAt: null,
           failed: false,
         },
@@ -3250,10 +3259,16 @@ describe("tools/call: results", () => {
     expect(result.structuredContent).toEqual({
       issues: {
         reading: true,
+        held: false,
         lastReadAt: "2026-12-18T09:00:00.000Z",
         failed: true,
       },
-      pullRequests: { reading: false, lastReadAt: null, failed: false },
+      pullRequests: {
+        reading: false,
+        held: false,
+        lastReadAt: null,
+        failed: false,
+      },
     });
   });
 

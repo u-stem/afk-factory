@@ -59,12 +59,14 @@ function idleFactory(overrides: Partial<Factory> = {}): Factory {
       issues: {
         enabled: false,
         reading: false,
+        held: false,
         lastReadAt: null,
         failed: false,
       },
       pullRequests: {
         enabled: false,
         reading: false,
+        held: false,
         lastReadAt: null,
         failed: false,
       },

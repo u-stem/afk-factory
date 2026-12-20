@@ -612,6 +612,7 @@ export const autoRunState = z.object({ autoRun: z.boolean() });
 // 入切(`enabled`)は出さない。ファクトリーの状態と同じに、自動進行のほかの設定を返さないため。
 const githubIntakeRead = z.object({
   reading: z.boolean(),
+  held: z.boolean(),
   lastReadAt: z.string().nullable(),
   failed: z.boolean(),
 });

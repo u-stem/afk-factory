@@ -521,12 +521,14 @@ function fakeUseCases(overrides: Partial<ApiUseCases> = {}): ApiUseCases {
         issues: {
           enabled: false,
           reading: false,
+          held: false,
           lastReadAt: null,
           failed: false,
         },
         pullRequests: {
           enabled: false,
           reading: false,
+          held: false,
           lastReadAt: null,
           failed: false,
         },
@@ -546,10 +548,17 @@ function fakeUseCases(overrides: Partial<ApiUseCases> = {}): ApiUseCases {
     }),
     cancelUpdate: () => ({ ok: true }),
     readGithubNow: () => ({
-      issues: { enabled: true, reading: true, lastReadAt: null, failed: false },
+      issues: {
+        enabled: true,
+        reading: true,
+        held: false,
+        lastReadAt: null,
+        failed: false,
+      },
       pullRequests: {
         enabled: false,
         reading: false,
+        held: false,
         lastReadAt: new Date("2026-12-18T09:00:00.000Z"),
         failed: true,
       },
@@ -5061,12 +5070,14 @@ describe("GET /api/factory", () => {
           issues: {
             enabled: false,
             reading: false,
+            held: false,
             lastReadAt: null,
             failed: false,
           },
           pullRequests: {
             enabled: false,
             reading: false,
+            held: false,
             lastReadAt: null,
             failed: false,
           },
@@ -5161,12 +5172,14 @@ describe("GET /api/factory", () => {
           issues: {
             enabled: false,
             reading: false,
+            held: false,
             lastReadAt: null,
             failed: false,
           },
           pullRequests: {
             enabled: false,
             reading: false,
+            held: false,
             lastReadAt: null,
             failed: false,
           },
@@ -5210,12 +5223,14 @@ describe("GET /api/factory", () => {
           issues: {
             enabled: false,
             reading: false,
+            held: false,
             lastReadAt: null,
             failed: false,
           },
           pullRequests: {
             enabled: false,
             reading: false,
+            held: false,
             lastReadAt: null,
             failed: false,
           },
@@ -9670,12 +9685,14 @@ describe("POST /api/github-intake", () => {
           issues: {
             enabled: true,
             reading: true,
+            held: false,
             lastReadAt: null,
             failed: false,
           },
           pullRequests: {
             enabled: false,
             reading: false,
+            held: false,
             lastReadAt: new Date("2026-12-18T09:00:00.000Z"),
             failed: true,
           },
@@ -9692,12 +9709,14 @@ describe("POST /api/github-intake", () => {
         issues: {
           enabled: true,
           reading: true,
+          held: false,
           lastReadAt: null,
           failed: false,
         },
         pullRequests: {
           enabled: false,
           reading: false,
+          held: false,
           lastReadAt: "2026-12-18T09:00:00.000Z",
           failed: true,
         },
