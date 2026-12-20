@@ -6,6 +6,7 @@ import {
   extensionBoundMessage,
   repositoryAddedMessage,
 } from "@/client/features/products/lib/product-messages";
+import { formatMinutes } from "@/shared/duration";
 
 /**
  * 候補の一覧を読む状態。
@@ -97,11 +98,13 @@ export function fullNameParts(fullName: string): {
  *
  * @param fetchedAt サーバーが gh で読んだ時刻(ISO 8601)。
  * @param nowMs 今の時刻(エポックからのミリ秒)。
- * @returns 1分に満たなければ「今読みました」、ほかは「<n> 分前に読みました」。
+ * @returns 1分に満たなければ「今読みました」、ほかは「2時間5分前に読みました」のように、経った時間を `formatMinutes` で書いた文。
  */
 export function readAtText(fetchedAt: string, nowMs: number): string {
-  const minutes = Math.floor((nowMs - Date.parse(fetchedAt)) / 60_000);
-  return minutes < 1 ? "今読みました" : `${minutes}分前に読みました`;
+  const elapsedMs = nowMs - Date.parse(fetchedAt);
+  return elapsedMs < 60_000
+    ? "今読みました"
+    : `${formatMinutes(elapsedMs)}前に読みました`;
 }
 
 /**
