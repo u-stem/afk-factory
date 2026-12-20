@@ -1224,8 +1224,8 @@ describe("createClaudeRunner", () => {
       GIT_CONFIG_KEY_1: "core.hooksPath",
       GIT_CONFIG_VALUE_1: "/dev/null",
       MISE_TRUSTED_CONFIG_PATHS: "/data/runs",
-      CLAUDE_CODE_SHELL: "/bin/bash",
-      SHELL: "/bin/bash",
+      CLAUDE_CODE_SHELL: "/bin/zsh",
+      SHELL: "/bin/zsh",
       CLAUDE_ENV_FILE: "/run/ext/shell-env.sh",
     });
   });

@@ -132,9 +132,9 @@ describe("the instructions of the factory stage", () => {
     );
   });
 
-  test("tell the agent that the shell of the Bash tool is the bash of macOS, so newer syntax is not available", () => {
+  test("tell the agent that the shell of the Bash tool is zsh, and where it acts like bash", () => {
     expect(instructions).toContain(
-      "- Bash の道具のシェルは `/bin/bash` です。macOS では 3.2 なので、連想配列などの新しい構文は使えません。",
+      '- Bash の道具のシェルは `/bin/zsh` です。bash と同じにしてあるのは、変数の中の空白で語を分ける動きと、合うファイルがない `*` をそのまま渡す動きの2つだけです。パイプの途中の終了コードは `${pipestatus[1]}` のように、小文字の名前と1から始まる番号で読んでください。配列は `"${files[@]}"` の形で渡してください。',
     );
   });
 
