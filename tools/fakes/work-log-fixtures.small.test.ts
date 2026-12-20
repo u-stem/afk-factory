@@ -4,6 +4,7 @@ import { buildWorkLog, type WorkLogEntry } from "@/server/domain/work-log";
 import { parseWorkLogLine } from "@/server/infrastructure/agent/work-log-lines";
 
 import {
+  LONG_COMMAND_DESCRIPTION,
   longSourceText,
   structuredOutputLines,
   workLines,
@@ -110,6 +111,18 @@ describe("workLines of an implementation", () => {
           entry.description !== null && entry.summary?.text.endsWith("…"),
       ),
     ).toBe(true);
+  });
+
+  test("has a command so long that its input loses the description", () => {
+    const cut = tools(entriesOf("implement", false)).filter(
+      (entry) => entry.inputCut,
+    );
+    expect(
+      cut.map((entry) => ({
+        description: entry.description,
+        kept: entry.input.includes("description: "),
+      })),
+    ).toEqual([{ description: LONG_COMMAND_DESCRIPTION, kept: false }]);
   });
 
   test("shows every command as the command, in the code font", () => {

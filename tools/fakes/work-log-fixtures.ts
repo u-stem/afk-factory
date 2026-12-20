@@ -2,7 +2,7 @@
  * 偽の claude が、作業の呼び出し(実装、直し、修正依頼)で書く、作業ログの素材。
  *
  * 作業ログのタブの画面で読めるよう、本物の stream-json の形(`assistant` と `user` の行)で、文、考え、道具の呼び出しと結果を出す。
- * 内容は、エラーで終わる結果、長くて真ん中を省かれる結果、サブエージェントの中の行、画像だけの結果、説明のあるコマンドとないコマンドの並び、最初の行だけでは何をしたか分からない複数行のコマンド、長い Markdown の報告、結果をまだ返していない呼び出し、答えを出す道具の呼び出しを含む。
+ * 内容は、エラーで終わる結果、長くて真ん中を省かれる結果、サブエージェントの中の行、画像だけの結果、説明のあるコマンドとないコマンドの並び、最初の行だけでは何をしたか分からない複数行のコマンド、説明が入力の箱に残らないほど長いコマンド、長い Markdown の報告、結果をまだ返していない呼び出し、答えを出す道具の呼び出しを含む。
  * 時刻は、`assistant` の行が `timestamp` に持つ。起動の印(`system/init`)と終わりの印(`result`)の `written_at` は、`fake-claude.ts` が足す。
  */
 
@@ -13,6 +13,13 @@ export type WorkFlavor = "implement" | "fix" | "revision";
 
 // 長い結果にするファイルの行数。ファクトリーは、4000字を超える結果の真ん中を省くので、その長さを超える行数にする。
 const LONG_SOURCE_LINES = 120;
+
+// 長いコマンドが書き出す、段階の行数。ファクトリーは、2000字を超える入力の後ろを省くので、その長さを超える行数にする。
+const LONG_COMMAND_LEVELS = 40;
+
+/** 入力の後ろを省かれる、長いコマンドに付けた説明。コマンドの後ろにあるので、省いた入力には残らない。 */
+export const LONG_COMMAND_DESCRIPTION =
+  "在庫のしきい値と、段階ごとの名前を、1つのファイルの定数にまとめて、一覧と詳細の両方の部品から読めるようにする";
 
 // 最初の道具の呼び出しの ID。サブエージェントの中の行が、親として指す。
 const SUBAGENT_TOOL_ID = "toolu_fake_subagent";
@@ -27,6 +34,20 @@ export function longSourceText(): string {
     const number = String(index + 1).padStart(5, " ");
     return `${number}\texport const STOCK_LEVEL_${index + 1} = { name: "level-${index + 1}", threshold: ${(index + 1) * 5} };`;
   }).join("\n");
+}
+
+// 長いコマンド。ヒアドキュメントで、定数のファイルを丸ごと書く。
+function longCommand(): string {
+  return [
+    "cat > src/lib/stock.ts <<'EOF'",
+    "export const LOW_STOCK = 5;",
+    ...Array.from(
+      { length: LONG_COMMAND_LEVELS },
+      (_, index) =>
+        `export const STOCK_LEVEL_${index + 1} = { name: "level-${index + 1}", threshold: ${(index + 1) * 5} };`,
+    ),
+    "EOF",
+  ].join("\n");
 }
 
 type Content = Record<string, unknown>;
@@ -347,12 +368,7 @@ function baseWorkLines(input: {
       null,
       "product-list.tsx\nproduct-row.test.tsx\nproduct-row.tsx",
     ),
-    ...bash(
-      "toolu_fake_bash_9",
-      "cat > src/lib/stock.ts <<'EOF'\nexport const LOW_STOCK = 5;\nEOF",
-      null,
-      "",
-    ),
+    ...bash("toolu_fake_bash_9", longCommand(), LONG_COMMAND_DESCRIPTION, ""),
     ...bash(
       "toolu_fake_bash_10",
       "sed -i '' -E 's/product.stock <= 5/product.stock <= LOW_STOCK/' src/components/product-row.tsx",
@@ -376,7 +392,7 @@ function baseWorkLines(input: {
       "toolu_fake_bash_14",
       "git diff --stat -- src/components/product-row.tsx src/components/product-row.test.tsx src/lib/stock.ts",
       null,
-      " 3 files changed, 18 insertions(+), 1 deletion(-)",
+      " 3 files changed, 58 insertions(+), 1 deletion(-)",
     ),
   ];
   const finished: unknown[] = [
