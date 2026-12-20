@@ -1,3 +1,5 @@
+import type { RepoConfigIssues } from "@/server/application/ports/repo-config";
+
 import type { Check } from "./select";
 
 /** 1つの検査を流した結果。 */
@@ -39,5 +41,23 @@ export function finalReport(results: readonly CheckResult[]): string {
     "",
     ...sections,
     `${failed.length} of ${results.length} checks failed: ${names}`,
+  ].join("\n");
+}
+
+/**
+ * 設定の形が合わないときの、エラーの文を作る。直す場所が分かるように、誤りを1行に1つずつ並べる。
+ *
+ * @param issues `parseRepoConfig` が見つけた誤り。
+ */
+export function invalidConfigMessage(issues: RepoConfigIssues): string {
+  const lines = issues.items.map((issue) =>
+    issue.kind === "json"
+      ? "not valid JSON"
+      : `${issue.path || "(the whole file)"}: ${issue.problem}`,
+  );
+  if (issues.omitted > 0) lines.push(`and ${issues.omitted} more`);
+  return [
+    ".afk-factory/config.json is invalid:",
+    ...lines.map((line) => `- ${line}`),
   ].join("\n");
 }

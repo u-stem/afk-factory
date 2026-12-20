@@ -9,22 +9,27 @@ import { join } from "node:path";
 
 import { parseRepoConfig } from "@/server/infrastructure/repo-config";
 
-import { finalReport, statusLine } from "./report";
+import { finalReport, invalidConfigMessage, statusLine } from "./report";
 import { runChecks } from "./run";
 import { selectChecks } from "./select";
 
-const REPO_ROOT = join(import.meta.dir, "..", "..");
+// `bun run` は、package.json のあるフォルダで動かす。テストは、一時フォルダで動かす。
+const root = process.cwd();
 
 const read = parseRepoConfig(
-  await Bun.file(join(REPO_ROOT, ".afk-factory", "config.json")).text(),
+  await Bun.file(join(root, ".afk-factory", "config.json")).text(),
 );
 if (read.kind !== "present") {
-  throw new Error(`.afk-factory/config.json is ${read.kind}.`);
+  throw new Error(
+    read.kind === "invalid"
+      ? invalidConfigMessage(read.issues)
+      : ".afk-factory/config.json is missing.",
+  );
 }
 
 const results = await runChecks(
   selectChecks(read.config.checks),
-  REPO_ROOT,
+  root,
   (result) => console.log(statusLine(result)),
 );
 console.log(finalReport(results));

@@ -1,6 +1,11 @@
 import { describe, expect, test } from "bun:test";
 
-import { type CheckResult, finalReport, statusLine } from "./report";
+import {
+  type CheckResult,
+  finalReport,
+  invalidConfigMessage,
+  statusLine,
+} from "./report";
 
 function resultOf(name: string, exitCode: number, output = ""): CheckResult {
   return {
@@ -46,5 +51,32 @@ describe("finalReport", () => {
         "2 of 3 checks failed: lint, knip",
       ].join("\n"),
     );
+  });
+});
+
+describe("invalidConfigMessage", () => {
+  test("names the place and the problem of each issue", () => {
+    expect(
+      invalidConfigMessage({
+        items: [
+          { kind: "shape", path: "checks.0.run", problem: "missing" },
+          { kind: "shape", path: "", problem: "invalid" },
+        ],
+        omitted: 3,
+      }),
+    ).toBe(
+      [
+        ".afk-factory/config.json is invalid:",
+        "- checks.0.run: missing",
+        "- (the whole file): invalid",
+        "- and 3 more",
+      ].join("\n"),
+    );
+  });
+
+  test("says that the file is not JSON", () => {
+    expect(
+      invalidConfigMessage({ items: [{ kind: "json" }], omitted: 0 }),
+    ).toBe(".afk-factory/config.json is invalid:\n- not valid JSON");
   });
 });
