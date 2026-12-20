@@ -1,6 +1,11 @@
 import { describe, expect, test } from "bun:test";
 import { join } from "node:path";
 
+import {
+  CI_FILE_TIME_LIMIT_MS,
+  FILE_TIME_TARGET_MS,
+} from "@tools/coverage/file-times";
+
 import { DEFAULT_URL } from "@/cli/client";
 import type { PreviousReview } from "@/server/application/ports/pull-request-review-store";
 import { rereviewPrompt } from "@/server/application/run-work-item-review-prompts";
@@ -324,6 +329,16 @@ const COPIES: ReadonlyArray<readonly [string, string]> = [
     `${previousLimit}字と、指摘${REVIEW_REPORT_LIMITS.findings}件の答えの行の合計${answersLength}字を足した値である`,
   ],
   ["docs/factory/limits.md", `改行1字で、${answerLineLength}字である`],
+
+  // テストのファイルごとの時間の目安と、CI の上限(`tools/coverage/file-times.ts`)
+  [
+    "docs/development/testing.md",
+    `1つのファイルは、並行して流したときに${FILE_TIME_TARGET_MS / MS_PER_SECOND}秒以内を目安にする`,
+  ],
+  [
+    "docs/development/testing.md",
+    `CI では、${CI_FILE_TIME_LIMIT_MS / MS_PER_SECOND}秒を超えたファイルがあれば、失敗にする`,
+  ],
 ];
 
 const documents = new Map(

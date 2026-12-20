@@ -16,6 +16,12 @@ import type {
   MergeForResolution,
 } from "@/server/application/ports/git-workspace";
 import { createGitWorkspace } from "@/server/infrastructure/git/git-workspace";
+import {
+  commitIndex,
+  runTestGit,
+  testGitEnv as gitEnvOf,
+  useSnapshots,
+} from "@/server/infrastructure/git/test-git.test-support";
 
 // 衝突の解消の git の試験が共有する、作業の場所と履歴を作る道具。
 // 試験のファイルは、先頭で `useScratch` を呼び、使い捨ての場所を作って消す。
@@ -46,6 +52,8 @@ export let repos: string;
  * このファイルの先頭で付けると、最初に読み込んだ試験のファイルにしか付かない(モジュールは1回しか評価されない)。
  */
 export function useScratch(): void {
+  const snapshots = useSnapshots<true>();
+
   beforeEach(() => {
     folder = mkdtempSync(join(tmpdir(), "git-workspace-merge-"));
     home = join(folder, "home");
@@ -53,9 +61,13 @@ export function useScratch(): void {
     work = join(folder, "work");
     repos = join(folder, "repos");
     mkdirSync(home);
+    if (snapshots.restore("empty", folder)) return;
     mkdirSync(work);
     gitOk(["init", "--quiet", "--bare", "--initial-branch=trunk", origin]);
+    // push を受ける側は、環境変数の設定を引き継がない。自動の保守は、origin の設定で止める。
+    gitOk([`--git-dir=${origin}`, "config", "receive.autogc", "false"]);
     gitOk(["init", "--quiet", "--initial-branch=trunk"], work);
+    snapshots.take("empty", folder, ["origin.git", "work"], true);
   });
 
   afterEach(() => {
@@ -63,25 +75,12 @@ export function useScratch(): void {
   });
 }
 
-// テストの側で動かす git の環境。利用者の git の設定を読まず、書かない。
 export function testGitEnv(): Record<string, string> {
-  return {
-    PATH: process.env.PATH ?? "",
-    HOME: home,
-    GIT_CONFIG_NOSYSTEM: "1",
-    GIT_AUTHOR_NAME: "Test",
-    GIT_AUTHOR_EMAIL: "test@example.com",
-    GIT_COMMITTER_NAME: "Test",
-    GIT_COMMITTER_EMAIL: "test@example.com",
-  };
+  return gitEnvOf(home);
 }
 
 export function gitOk(args: readonly string[], cwd = folder): string {
-  const result = Bun.spawnSync(["git", ...args], { cwd, env: testGitEnv() });
-  if (result.exitCode !== 0) {
-    throw new Error(`git ${args.join(" ")}: ${result.stderr.toString()}`);
-  }
-  return result.stdout.toString();
+  return runTestGit(args, { cwd, env: testGitEnv() });
 }
 
 export function cloneDir(): string {
@@ -143,8 +142,10 @@ export function gitlink(path: string, sha: string): Step {
 
 export function commit(message: string, ...steps: Step[]): string {
   for (const step of steps) step();
-  gitOk(["commit", "--quiet", "--allow-empty", "--message", message], work);
-  return gitOk(["rev-parse", "HEAD"], work).trim();
+  return commitIndex(
+    (args) => gitOk(args, work),
+    ["--allow-empty", "--message", message],
+  );
 }
 
 /**
