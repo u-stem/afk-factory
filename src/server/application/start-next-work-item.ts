@@ -12,6 +12,7 @@ import { firstFreeBranch } from "@/server/application/free-branch";
 import {
   applyOccupancyMarks,
   blockedPullRequests,
+  dropStaleOccupancyMarks,
   occupancyWaitOf,
   type PlacedWork,
   startableWork,
@@ -113,6 +114,7 @@ import {
   workTreeOwnerId,
 } from "@/server/domain/run";
 import {
+  heldByBlockedWork,
   placementBlock,
   type PlacementCandidate,
 } from "@/server/domain/run-occupancy";
@@ -279,6 +281,11 @@ type Memory = {
   readonly checkedAt: Map<string, number>;
   /** 最後に、リポジトリを確かめられなかったことを知らせた時刻。確かめられると消す。 */
   readonly checkReportedAt: Map<string, number>;
+  /**
+   * この回に、枠を使っている実行との重なりだけで始められないと確かめた項目。回の始めに空にする。
+   * 回の終わりに、ここにない項目の重なりの印を外す(`dropStaleOccupancyMarks`)。
+   */
+  readonly occupancyMarked: Set<string>;
 };
 
 // gh にログインしている答えを使い回す長さ。15秒ごとの確かめのたびに、gh を動かさないため。
@@ -375,6 +382,7 @@ export function createStartNextWorkItem(
     ),
     checkedAt: new Map(),
     checkReportedAt: new Map(),
+    occupancyMarked: new Set(),
   };
   return () => {
     inFlight ??= startNext(deps, memory)
@@ -419,7 +427,22 @@ function cachedFailure(
   };
 }
 
+// 1回の着手の確かめ。回が終わるたびに、重なりの待ちの印を、この回に確かめた項目だけにする。
+// 門で終わった回(枠が全部使われている、自動進行が切れている、更新で止めている)も、投げた回も、同じである。
+// 印は、今、重なりだけで始められない項目にだけ残す。ほかの理由で待つ項目に、古い理由を出さないため。
 async function startNext(
+  deps: StartNextDeps,
+  memory: Memory,
+): Promise<StartNextResult> {
+  memory.occupancyMarked.clear();
+  try {
+    return await decideNext(deps, memory);
+  } finally {
+    dropStaleOccupancyMarks(deps.blocks, memory.occupancyMarked);
+  }
+}
+
+async function decideNext(
   deps: StartNextDeps,
   memory: Memory,
 ): Promise<StartNextResult> {
@@ -472,7 +495,6 @@ async function startRound(
   const asked = works.filter((work) => work.humanAsked);
   const human = startableWork(asked, "human_asked").length > 0;
   // 枠が全部使われているときと、動いている実行がある間に、自動の更新を予約できるときは、新しい作業を始めない。
-  // 枠が使われている間に出す理由は、人が頼んだ作業が、枠のせいで始められないものも数えて決める。
   const occupied = listOccupiedRuns(deps).length;
   const slotTaken =
     occupied >= settings.parallelRuns ||
@@ -480,7 +502,7 @@ async function startRound(
   const gate =
     factoryGateIdle({
       autoRun: settings.autoRun,
-      humanWork: slotTaken ? asked.length > 0 : human,
+      humanWork: human,
       slotTaken,
     }) ?? (await loginAndToolsIdle(deps, memory));
   if (gate !== undefined) {
@@ -577,11 +599,16 @@ async function startFromCandidates(
 ): Promise<StartNextResult> {
   const { settings, paused, revisions, configRound, extensionRound } = round;
   const candidates = readyCandidates(deps);
+  // 枠を使っている実行は、回の間に減ることしかない(始めるのは、この回だけである)。そのため、候補ごとに読み直さず、1回だけ読む。
+  // 減った分は、次の回が拾う。待ちの印が、1回余計に残るだけである。
+  const occupied = listOccupyingRuns(deps);
   // 枠を使っている実行のせいで始められない、直す作業の PR。その PR のレビューは、作業が始まるまで始めない。
   // 人が頼んだ作業の待ちの印も、ここで付け外しされる。
   const heldPullRequests = blockedPullRequests(
-    readyHumanWork(deps, memory, paused, settings),
+    readyHumanWork(deps, memory, paused, settings, occupied),
   );
+  // 候補のリポジトリの GitHub の ID は、プロダクトごとに1回だけ引く。
+  const repositoryIds = repositoryIdsOf(deps);
   deps.reviewCiWait.keepOnly(new Set(candidates.map((ready) => ready.id)));
   forgetStaleBlocks(
     deps.blocks,
@@ -647,12 +674,13 @@ async function startFromCandidates(
     // 同じリポジトリを書く実行と、同じ PR を取り合う実行が、重なるものである。GitHub に問い合わせる前に決められるので、先に確かめる。
     // 待ちの印は、確かめの印とは別に付ける。待ちが解けたときに、間隔を置いていた確かめを、待たずにやり直さないため。
     const occupancyWait = occupancyWaitOf({
-      candidate: candidatePlacement(deps, candidate),
-      occupied: listOccupyingRuns(deps),
+      candidate: candidatePlacement(deps, candidate, repositoryIds),
+      occupied,
       blockedPullRequests: heldPullRequests,
     });
     if (occupancyWait !== undefined) {
       deps.blocks.setWait(candidate.id, occupancyWait);
+      memory.occupancyMarked.add(candidate.id);
       continue;
     }
     // 確認待ちの調査が上限に達していれば、調査には着手しない。人が結果を確認すると、次の回で外れる。
@@ -954,14 +982,15 @@ function placeWork(
  * 待つかどうかは、GitHub に問い合わせる前に決まる。
  *
  * @param paused 生きている一時停止の実行。
+ * @param occupied 枠を使っている実行。省くと、今読む。
  */
 function readyHumanWork(
   deps: StartNextDeps,
   memory: Memory,
   paused: readonly PausedRun[],
   settings: AutoRunSetting,
+  occupied: ReturnType<typeof listOccupyingRuns> = listOccupyingRuns(deps),
 ): readonly HumanWork[] {
-  const occupied = listOccupyingRuns(deps);
   const works: HumanWork[] = [
     ...resumeCandidates(deps, memory, paused, settings).map(
       (run): HumanWork => ({
@@ -987,7 +1016,7 @@ function readyHumanWork(
       ...placeWork(deps, occupied, candidate.origin),
     })),
   ];
-  applyOccupancyMarks(deps.blocks, works);
+  applyOccupancyMarks(deps.blocks, works, memory.occupancyMarked);
   return works;
 }
 
@@ -1050,11 +1079,12 @@ function startableRevision(
 function candidatePlacement(
   deps: StartNextDeps,
   candidate: ReadyCandidate,
+  repositoryIds: RepositoryIds,
 ): PlacementCandidate {
   return {
     writes: writesPullRequest(candidate.kind),
     repository: {
-      githubId: repositoryIdOf(deps, candidate.productId, candidate.repository),
+      githubId: repositoryIds(candidate.productId, candidate.repository),
       fullName: candidate.repository,
     },
     workTreeOwnerId: null,
@@ -1807,6 +1837,23 @@ function snapshot(
   };
 }
 
+/** プロダクトに登録したリポジトリの、GitHub の ID を引く関数。 */
+type RepositoryIds = (productId: string, repository: string) => string | null;
+
+// 回の間、プロダクトを1回ずつだけ読む `RepositoryIds`。登録の名前の書き戻しは、回の途中で起きても、この回の重なりの判断には使わない。
+function repositoryIdsOf(deps: StartNextDeps): RepositoryIds {
+  const products = new Map<
+    string,
+    ReturnType<StartNextDeps["products"]["findById"]>
+  >();
+  return (productId, repository) => {
+    if (!products.has(productId)) {
+      products.set(productId, deps.products.findById(productId));
+    }
+    return idOfRepository(products.get(productId), repository);
+  };
+}
+
 // プロダクトに登録した、リポジトリの GitHub の ID。実行に写す。登録に ID がないか、プロダクトがなければ null。
 // 名前は、大文字と小文字を区別しない(GitHub の表記と同じ)。
 function repositoryIdOf(
@@ -1814,12 +1861,18 @@ function repositoryIdOf(
   productId: string,
   repository: string,
 ): string | null {
-  const registered = deps.products
-    .findById(productId)
-    ?.repositories.find(
-      (candidate) =>
-        candidate.fullName.toLowerCase() === repository.toLowerCase(),
-    );
+  return idOfRepository(deps.products.findById(productId), repository);
+}
+
+// 読んだプロダクトに登録した、リポジトリの GitHub の ID。登録に ID がないか、プロダクトがなければ null。
+function idOfRepository(
+  product: ReturnType<StartNextDeps["products"]["findById"]>,
+  repository: string,
+): string | null {
+  const registered = product?.repositories.find(
+    (candidate) =>
+      candidate.fullName.toLowerCase() === repository.toLowerCase(),
+  );
   return registered?.githubId ?? null;
 }
 
@@ -1869,8 +1922,17 @@ async function start(
   // 押したときの確かめの催促は、この回の直後に流れるので、それを待つと、待機中の項目に枠を取られるため。
   // 修正依頼と入力待ちの続きも同じ。人が頼んだ作業は、待機中の項目より先に始める。
   // 枠を使っている実行のせいで始められない作業は、待機中の項目を止めない。
-  if (startableHumanWork(deps, memory, settings, "all").length > 0) {
-    return "resume";
+  const works = readyHumanWork(deps, memory, livePausedRuns(deps), settings);
+  if (startableWork(works, "all").length > 0) return "resume";
+  // レビューは、同じ PR を直す作業が、重なりのせいで待っている間は、始めない。
+  // GitHub の確かめの間に、その作業が並んだかもしれないので、実行を足す直前に、もう一度確かめる。
+  if (
+    heldByBlockedWork(
+      candidatePlacement(deps, candidate, repositoryIdsOf(deps)),
+      blockedPullRequests(works),
+    )
+  ) {
+    return "skipped";
   }
   const { item, attempt } = now;
   // 確かめる間に、文が直されて判断を待つ状態に戻ったか、判断が始まった項目は、着手しない。

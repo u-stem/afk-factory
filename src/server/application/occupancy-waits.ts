@@ -79,23 +79,51 @@ export function blockedPullRequests(
 /**
  * 人が頼んだ作業の項目に、重なりの待ちの印を付け外しする。
  *
- * 始められない作業には、理由の印を付ける。始められる作業からは、重なりの印だけを外す。
+ * 始められない作業には、理由の印を付け、`kept` に入れる。始められる作業からは、重なりの印だけを外し、`kept` から除く。
  * 確かめの印と、ほかの待ちの印は、変えない。
  *
  * @param blocks 着手できない印の置き場。
  * @param works 人が頼んだ作業。
+ * @param kept この回に、重なりで始められないと確かめた項目の ID。印を付けたものを足し、外したものを除く。
  */
 export function applyOccupancyMarks(
   blocks: StartBlocks,
   works: readonly PlacedWork[],
+  kept: Set<string>,
 ): void {
   for (const { workItemId, block } of works) {
     if (block !== undefined) {
       blocks.setWait(workItemId, waitOf(block));
+      kept.add(workItemId);
       continue;
     }
+    kept.delete(workItemId);
     const reason = blocks.reasonOf(workItemId);
     if (reason === "repository_busy" || reason === "pull_request_busy") {
+      blocks.clearWait(workItemId);
+    }
+  }
+}
+
+/**
+ * 重なりの待ちの印のうち、この回に確かめていない項目のものを外す。
+ *
+ * 回の終わりに呼ぶ。印は、今、重なりだけで始められない項目にだけ残す。
+ * 回が門で終わったとき(枠が全部使われている、自動進行が切れている、更新で止めている)、項目が一覧から消えたとき、
+ * 上限で飛ばした項目は、重なりのせいだけでは待っていないので、前の回の印を残さない。
+ *
+ * @param blocks 着手できない印の置き場。
+ * @param kept この回に、重なりで始められないと確かめた項目の ID。
+ */
+export function dropStaleOccupancyMarks(
+  blocks: StartBlocks,
+  kept: ReadonlySet<string>,
+): void {
+  for (const { workItemId, reason } of blocks.list()) {
+    if (
+      (reason === "repository_busy" || reason === "pull_request_busy") &&
+      !kept.has(workItemId)
+    ) {
       blocks.clearWait(workItemId);
     }
   }

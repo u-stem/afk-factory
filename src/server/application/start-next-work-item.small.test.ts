@@ -428,6 +428,8 @@ function setUp(options: Options = {}) {
   const started: string[] = [];
   const errors: unknown[] = [];
   const settled = { count: 0 };
+  // 保存先を読んだ回数。
+  const reads = { listRunning: 0 };
   const recorded: Awaited<ReturnType<StartNextWorkItem>>[] = [];
   const automaticUpdates = { asked: 0 };
   // テストが書き換える。gh の答えと、時計と、gh に確かめた回数。
@@ -567,10 +569,13 @@ function setUp(options: Options = {}) {
       }),
     },
     runs: {
-      listRunning: () => [
-        ...(options.running === undefined ? [] : [options.running]),
-        ...(options.alsoRunning ?? []),
-      ],
+      listRunning: () => {
+        reads.listRunning += 1;
+        return [
+          ...(options.running === undefined ? [] : [options.running]),
+          ...(options.alsoRunning ?? []),
+        ];
+      },
       findById: (id) =>
         [
           ...(options.running === undefined ? [] : [options.running]),
@@ -866,6 +871,7 @@ function setUp(options: Options = {}) {
 
   return {
     startNext,
+    reads,
     ciWaits,
     ciSettled,
     ciKept,
@@ -8140,6 +8146,205 @@ describe("running several runs at once", () => {
       });
 
       expect(await world.startNext()).toEqual({ idle: "held" });
+    });
+  });
+
+  describe("the marks of a wait for the runs in the way", () => {
+    test("is taken off a paused item whose request to resume went away", async () => {
+      const options: Options = {
+        settings: TWO,
+        paused: [REQUESTED_PAUSE],
+        running: WEB_WRITER,
+        candidates: [PAUSED_ITEM],
+        githubIds: IDS,
+      };
+      const world = setUp(options);
+      await world.startNext();
+      delete options.running;
+      options.paused = [{ ...REQUESTED_PAUSE, resumeRequestedAt: null }];
+
+      await world.startNext();
+
+      expect(world.blocks.reasonOf("item-p")).toBeUndefined();
+    });
+
+    test("is taken off a work item when the round ends at a gate", async () => {
+      const options: Options = {
+        settings: TWO,
+        running: WEB_WRITER,
+        candidates: [WEB_TODO],
+        githubIds: IDS,
+      };
+      const world = setUp(options);
+      await world.startNext();
+      delete options.running;
+      options.settings = { ...TWO, autoRun: false };
+
+      await world.startNext();
+
+      expect(world.blocks.reasonOf("item-a")).toBeUndefined();
+    });
+
+    test("is taken off a queued request that the finding switch turned off", async () => {
+      const automated: ChangeRequest = {
+        ...REQUEST,
+        entries: [
+          {
+            id: "entry-f",
+            kind: "review_finding",
+            github: null,
+            finding: {
+              reviewRunId: "run-review",
+              index: 0,
+              reviewedHeadSha: SHA,
+              label: "imo",
+              path: "src/a.ts",
+              line: 3,
+              title: "Reads twice",
+            },
+            body: "The second read can be stale.",
+            reply: null,
+          },
+        ],
+      };
+      const options: Options = {
+        ...WITH_REQUEST,
+        requests: [automated],
+        settings: TWO,
+        running: WEB_WRITER,
+        githubIds: IDS,
+      };
+      const world = setUp(options);
+      await world.startNext();
+      options.settings = { ...TWO, reviewFindingFix: false };
+
+      await world.startNext();
+
+      expect(world.blocks.reasonOf("item-q")).toBeUndefined();
+    });
+
+    test("is taken off a work item that the full backlog skips", async () => {
+      const options: Options = {
+        settings: TWO,
+        running: WEB_WRITER,
+        candidates: [WEB_TODO, candidate("item-v", 1, { kind: "review" })],
+        waitsForCi: ["item-v"],
+        githubIds: IDS,
+      };
+      const world = setUp(options);
+      await world.startNext();
+      options.inReview = 3;
+
+      await world.startNext();
+
+      expect(world.blocks.reasonOf("item-a")).toBeUndefined();
+    });
+
+    test("is taken off a work item when the slots are full", async () => {
+      const options: Options = {
+        settings: TWO,
+        running: WEB_WRITER,
+        candidates: [WEB_TODO],
+        githubIds: IDS,
+      };
+      const world = setUp(options);
+      await world.startNext();
+      options.running = API_WRITER;
+      options.alsoRunning = [running("y", { repository: "acme/api" })];
+
+      await world.startNext();
+
+      expect(world.blocks.reasonOf("item-a")).toBeUndefined();
+    });
+
+    test("is taken off a work item when an update holds the round", async () => {
+      const options: Options = {
+        settings: TWO,
+        running: WEB_WRITER,
+        candidates: [WEB_TODO],
+        githubIds: IDS,
+      };
+      const world = setUp(options);
+      await world.startNext();
+      world.hold.active = true;
+
+      await world.startNext();
+
+      expect(world.blocks.reasonOf("item-a")).toBeUndefined();
+    });
+
+    test("stays on a work item that the occupancy still holds back", async () => {
+      const world = setUp({
+        settings: TWO,
+        running: WEB_WRITER,
+        candidates: [WEB_TODO],
+        githubIds: IDS,
+      });
+      await world.startNext();
+
+      await world.startNext();
+
+      expect(world.blocks.reasonOf("item-a")).toBe("repository_busy");
+    });
+  });
+
+  describe("the check right before the run is added", () => {
+    test("holds a review back when a fix of its pull request arrives during the GitHub check", async () => {
+      const world = setUp({
+        settings: TWO,
+        running: WEB_WRITER,
+        candidates: [REVIEW],
+        pullRequests: SEVEN,
+        origins: [ORIGIN],
+        requestsAfterBranchCheck: [REQUEST],
+        items: { "item-q": { status: "in_review" } },
+        githubIds: IDS,
+      });
+
+      await world.startNext();
+
+      expect(world.added).toEqual([]);
+    });
+
+    test("starts the review when the fix that arrived is of another pull request", async () => {
+      const world = setUp({
+        settings: TWO,
+        running: WEB_WRITER,
+        candidates: [REVIEW],
+        pullRequests: { "item-r": { ...TARGET_SEVEN, number: 8 } },
+        origins: [ORIGIN],
+        requestsAfterBranchCheck: [REQUEST],
+        items: { "item-q": { status: "in_review" } },
+        githubIds: IDS,
+      });
+
+      expect(await world.startNext()).toEqual({ started: "item-r" });
+    });
+  });
+
+  describe("the reads of the runs that take a slot", () => {
+    test("do not grow with the number of work items that wait", async () => {
+      const few = setUp({
+        settings: TWO,
+        running: WEB_WRITER,
+        candidates: [WEB_TODO],
+        githubIds: IDS,
+      });
+      const many = setUp({
+        settings: TWO,
+        running: WEB_WRITER,
+        candidates: [
+          WEB_TODO,
+          candidate("item-a2", 1),
+          candidate("item-a3", 2),
+          candidate("item-a4", 3),
+        ],
+        githubIds: IDS,
+      });
+      await few.startNext();
+      await many.startNext();
+
+      expect(many.reads.listRunning).toBe(few.reads.listRunning);
     });
   });
 });

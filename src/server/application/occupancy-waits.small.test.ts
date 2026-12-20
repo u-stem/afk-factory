@@ -3,6 +3,7 @@ import { describe, expect, test } from "bun:test";
 import {
   applyOccupancyMarks,
   blockedPullRequests,
+  dropStaleOccupancyMarks,
   occupancyWaitOf,
   startableWork,
   waitOf,
@@ -117,7 +118,11 @@ describe("applyOccupancyMarks", () => {
   test("marks the work that the occupancy holds back", () => {
     const blocks = createStartBlocks();
 
-    applyOccupancyMarks(blocks, [work("a", { block: "repository_busy" })]);
+    applyOccupancyMarks(
+      blocks,
+      [work("a", { block: "repository_busy" })],
+      new Set(),
+    );
 
     expect(blocks.reasonOf("a")).toBe("repository_busy");
   });
@@ -125,7 +130,11 @@ describe("applyOccupancyMarks", () => {
   test("marks the work that waits for a pull request", () => {
     const blocks = createStartBlocks();
 
-    applyOccupancyMarks(blocks, [work("a", { block: "pull_request_busy" })]);
+    applyOccupancyMarks(
+      blocks,
+      [work("a", { block: "pull_request_busy" })],
+      new Set(),
+    );
 
     expect(blocks.reasonOf("a")).toBe("pull_request_busy");
   });
@@ -134,7 +143,7 @@ describe("applyOccupancyMarks", () => {
     const blocks = createStartBlocks();
     blocks.setWait("a", "repository_busy");
 
-    applyOccupancyMarks(blocks, [work("a")]);
+    applyOccupancyMarks(blocks, [work("a")], new Set());
 
     expect(blocks.reasonOf("a")).toBeUndefined();
   });
@@ -143,7 +152,7 @@ describe("applyOccupancyMarks", () => {
     const blocks = createStartBlocks();
     blocks.set("a", { reason: "no_push", repository: "acme/web" });
 
-    applyOccupancyMarks(blocks, [work("a")]);
+    applyOccupancyMarks(blocks, [work("a")], new Set());
 
     expect(blocks.reasonOf("a")).toBe("no_push");
   });
@@ -152,9 +161,78 @@ describe("applyOccupancyMarks", () => {
     const blocks = createStartBlocks();
     blocks.setWait("a", "ci_running");
 
-    applyOccupancyMarks(blocks, [work("a")]);
+    applyOccupancyMarks(blocks, [work("a")], new Set());
 
     expect(blocks.reasonOf("a")).toBe("ci_running");
+  });
+});
+
+describe("applyOccupancyMarks and the items that it kept", () => {
+  test("keeps the item that the occupancy holds back", () => {
+    const kept = new Set<string>();
+
+    applyOccupancyMarks(
+      createStartBlocks(),
+      [work("a", { block: "repository_busy" })],
+      kept,
+    );
+
+    expect([...kept]).toEqual(["a"]);
+  });
+
+  test("drops the item that can start now", () => {
+    const kept = new Set(["a"]);
+
+    applyOccupancyMarks(createStartBlocks(), [work("a")], kept);
+
+    expect([...kept]).toEqual([]);
+  });
+});
+
+describe("dropStaleOccupancyMarks", () => {
+  test("takes the mark off an item that was not checked", () => {
+    const blocks = createStartBlocks();
+    blocks.setWait("a", "repository_busy");
+
+    dropStaleOccupancyMarks(blocks, new Set());
+
+    expect(blocks.reasonOf("a")).toBeUndefined();
+  });
+
+  test("takes the mark of a pull request off an item that was not checked", () => {
+    const blocks = createStartBlocks();
+    blocks.setWait("a", "pull_request_busy");
+
+    dropStaleOccupancyMarks(blocks, new Set());
+
+    expect(blocks.reasonOf("a")).toBeUndefined();
+  });
+
+  test("keeps the mark of an item that was checked", () => {
+    const blocks = createStartBlocks();
+    blocks.setWait("a", "repository_busy");
+
+    dropStaleOccupancyMarks(blocks, new Set(["a"]));
+
+    expect(blocks.reasonOf("a")).toBe("repository_busy");
+  });
+
+  test("leaves a wait of another kind alone", () => {
+    const blocks = createStartBlocks();
+    blocks.setWait("a", "ci_running");
+
+    dropStaleOccupancyMarks(blocks, new Set());
+
+    expect(blocks.reasonOf("a")).toBe("ci_running");
+  });
+
+  test("leaves a check mark alone", () => {
+    const blocks = createStartBlocks();
+    blocks.set("a", { reason: "no_push", repository: "acme/web" });
+
+    dropStaleOccupancyMarks(blocks, new Set());
+
+    expect(blocks.reasonOf("a")).toBe("no_push");
   });
 });
 
