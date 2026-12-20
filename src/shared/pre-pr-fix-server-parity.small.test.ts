@@ -66,6 +66,8 @@ function reportOf(count: number): ReviewReport {
       body: "",
     })),
     unverified: [],
+    checked: [],
+    ciFailed: false,
     headSha: HEAD,
     mode: "read_only",
     executed: false,

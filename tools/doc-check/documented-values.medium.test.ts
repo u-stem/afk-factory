@@ -90,6 +90,8 @@ function longestPrevious(): PreviousReview {
       summary: "s",
       findings,
       unverified: [],
+      checked: [],
+      ciFailed: false,
       headSha,
       mode: "read_only",
       executed: false,

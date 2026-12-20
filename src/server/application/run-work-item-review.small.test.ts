@@ -340,6 +340,7 @@ const ANSWER: ReviewReportDraft = {
     },
   ],
   unverified: ["The tests were not run"],
+  checked: ["The cache tests"],
 };
 
 const EXPECTED_FINDING: ReviewFinding = {
@@ -1289,6 +1290,8 @@ describe("the preparation of a review", () => {
         summary: "Done.",
         findings: [],
         unverified: [],
+        checked: [],
+        ciFailed: false,
         headSha: SHA,
         mode: "read_only",
         executed: false,
@@ -1532,6 +1535,17 @@ describe("the result of the CI that the preparation hands to the prompts", () =>
     expect(world.requests.at(-1)?.prompt).toContain(
       "先頭のコミットの CI に、失敗したチェックがありました。",
     );
+  });
+
+  test.each([
+    [FAILED, true],
+    [CI_DONE, false],
+  ])("records in the report whether a check failed", async (value, failed) => {
+    const world = setUp({ ...readOnly, headChecks: { ok: true, value } });
+
+    await world.start();
+
+    expect(world.latest().reviewReport?.ciFailed).toBe(failed);
   });
 
   test("does not ask the report about a failed check when none failed", async () => {
@@ -1895,6 +1909,8 @@ describe("a review that only reads", () => {
       summary: ANSWER.summary,
       findings: [EXPECTED_FINDING],
       unverified: ANSWER.unverified,
+      checked: ["The cache tests"],
+      ciFailed: false,
       headSha: HEAD,
       mode: "read_only",
       executed: false,
@@ -3050,6 +3066,8 @@ describe("the preparation of a re-review", () => {
         },
       ],
       unverified: [],
+      checked: [],
+      ciFailed: false,
       headSha: "c".repeat(40),
       mode: "read_only",
       executed: false,

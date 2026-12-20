@@ -352,6 +352,8 @@ async function review(
     mode: "read_only",
     executed: false,
     stopReason: null,
+    // CI は、PR ができてから動く。
+    ciFailed: false,
   } as const;
   for (const retry of [false, true]) {
     const answered = await session.answer(

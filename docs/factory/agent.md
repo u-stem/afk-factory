@@ -112,7 +112,7 @@
     - 頼む文の SSOT は `src/server/application/run-work-item-review-prompts.ts` である
       - 読ませる頼みは `reviewPrompt`、判断は `triagePrompt`、報告は `reviewReportPrompt` である
       - コードを動かさせる頼みは `reviewExecutePrompt` である
-    - 報告の概要と、確かめていないことの決まりは、[pipeline.md](./pipeline.md) の「レビューの実行」にある
+    - 報告の概要、確かめていないこと、確かめたことの決まりは、[pipeline.md](./pipeline.md) の「レビューの実行」にある
       - 頼む文は、PR 前のレビューと共有する
     - コードを動かす頼みは、`setup` を流したかを、事実のとおり伝える
       - `setup` のコマンドがあるときは、流してあると伝える

@@ -31,6 +31,8 @@ const REPORT: ReviewReport = {
     },
   ],
   unverified: ["Did not run it"],
+  checked: [],
+  ciFailed: false,
   headSha: HEAD_A,
   mode: "read_only",
   executed: false,

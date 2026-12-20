@@ -15,6 +15,7 @@ const FACTS = {
   mode: "read_only",
   executed: false,
   stopReason: null,
+  ciFailed: false,
 } as const;
 
 describe("preReviewOutput", () => {

@@ -1047,6 +1047,8 @@ describe("createListRuns", () => {
         summary: "Fine.",
         findings: [],
         unverified: [],
+        checked: [],
+        ciFailed: false,
         headSha: "a".repeat(40),
         mode: "read_only",
         executed: false,

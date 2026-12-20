@@ -15,6 +15,8 @@ export type RenderedReviewText = {
   readonly stopReason: string | null;
   /** 確かめていないこと。1件が1行。 */
   readonly unverified: readonly string[];
+  /** 確かめたこと。1件が1行。 */
+  readonly checked: readonly string[];
   /** 指摘ごとの、書く文。報告の指摘と同じ並び。`path` は、この Mac のフォルダを書き換えただけで、`@` は包まない(コードの範囲に入れて書くため)。 */
   readonly findings: readonly {
     readonly label: ReviewFinding["label"];
@@ -83,9 +85,12 @@ export function createReviewTextGate(deps: {
     const summary = prose(report.summary);
     const stopReason =
       report.stopReason === null ? null : prose(report.stopReason);
-    const unverified = report.unverified
-      .map((item) => prose(item, "inline"))
-      .filter((item) => item !== "");
+    const items = (written: readonly string[]): string[] =>
+      written
+        .map((item) => prose(item, "inline"))
+        .filter((item) => item !== "");
+    const unverified = items(report.unverified);
+    const checked = items(report.checked);
     const findings = report.findings.map((finding) => {
       // パスは、コードの範囲に入れて書く。`@types/node/…` のような `@` を、包まない。
       const path =
@@ -98,7 +103,7 @@ export function createReviewTextGate(deps: {
         body: prose(finding.body),
       };
     });
-    return { summary, settled, stopReason, unverified, findings };
+    return { summary, settled, stopReason, unverified, checked, findings };
   }
 
   async function gate(
@@ -110,6 +115,7 @@ export function createReviewTextGate(deps: {
       rendered.summary,
       ...(rendered.stopReason === null ? [] : [rendered.stopReason]),
       ...rendered.unverified,
+      ...rendered.checked,
       ...rendered.findings.flatMap((finding) => [
         finding.title,
         finding.body,

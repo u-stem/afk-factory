@@ -37,6 +37,8 @@ const REVIEW: ReviewReport = {
   summary: "The change reads the cache twice.",
   findings: [],
   unverified: [],
+  checked: [],
+  ciFailed: false,
   headSha: "a".repeat(40),
   mode: "read_only",
   executed: false,

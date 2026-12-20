@@ -33,6 +33,8 @@ const REPORT: ReviewReport = {
     { path: "b.ts", line: 2, label: "nits", title: "Two", body: "Body." },
   ],
   unverified: [],
+  checked: [],
+  ciFailed: false,
   headSha: HEAD,
   mode: "read_only",
   executed: false,

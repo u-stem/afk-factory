@@ -52,6 +52,8 @@ function rereviewReport(overrides: Partial<ReviewReport> = {}): ReviewReport {
     summary: "The finding was fixed.",
     findings: [],
     unverified: [],
+    checked: [],
+    ciFailed: false,
     headSha: HEAD,
     mode: "read_only",
     executed: false,

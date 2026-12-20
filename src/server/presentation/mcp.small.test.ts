@@ -2092,6 +2092,8 @@ describe("tools/call: results", () => {
           { path: null, line: null, label: "must", title: "t", body: "b" },
         ],
         unverified: ["SECRET unverified"],
+        checked: [],
+        ciFailed: false,
         headSha: "a".repeat(40),
         mode: "read_only",
         executed: false,

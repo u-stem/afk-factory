@@ -11,7 +11,7 @@ import {
  * レビュー報告を、Markdown として読まない、そのままの文字にする。
  *
  * 報告の描画が落ちたときの、代わりの文である。エージェントが書いた文は、書かれたまま出す。
- * 節は、止めた理由、概要、指摘、確かめていないことの順で、空の節は出さない。
+ * 節は、止めた理由、概要、指摘、確かめていないこと、確かめたことの順で、空の節は出さない。
  *
  * @param report レビュー報告。
  */
@@ -36,6 +36,9 @@ export function reviewPlainText(report: ReviewReport): string {
     report.unverified.length === 0
       ? ""
       : `${REVIEW_REPORT_HEADINGS.unverified}\n${report.unverified.map((item) => `- ${item}`).join("\n")}`,
+    report.checked.length === 0
+      ? ""
+      : `${REVIEW_REPORT_HEADINGS.checked}\n${report.checked.map((item) => `- ${item}`).join("\n")}`,
   ]
     .filter((part) => part !== "")
     .join("\n\n");

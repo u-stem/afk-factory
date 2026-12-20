@@ -85,6 +85,8 @@ function report(overrides: Partial<ReviewReport> = {}): ReviewReport {
       },
     ],
     unverified: [],
+    checked: [],
+    ciFailed: false,
     headSha: HEAD,
     mode: "executing",
     executed: true,
@@ -262,6 +264,7 @@ const RENDERED: RenderedReviewText = {
   settled: true,
   stopReason: null,
   unverified: [],
+  checked: [],
   findings: [],
 };
 

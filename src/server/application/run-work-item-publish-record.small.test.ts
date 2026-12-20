@@ -261,6 +261,8 @@ describe("factoryRecord with the fix of the review findings", () => {
         summary: "s",
         findings,
         unverified: [],
+        checked: [],
+        ciFailed: false,
         headSha: HEAD,
         mode: "read_only",
         executed: false,

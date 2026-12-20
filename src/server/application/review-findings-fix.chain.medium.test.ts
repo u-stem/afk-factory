@@ -104,6 +104,8 @@ const REPORT: ReviewReport = {
     },
   ],
   unverified: [],
+  checked: [],
+  ciFailed: false,
   headSha: HEAD,
   mode: "executing",
   executed: true,

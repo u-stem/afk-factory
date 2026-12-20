@@ -231,6 +231,7 @@ export function seedReviews(context: ShowcaseContext): void {
         mode: seed.mode,
         executed: executing,
         stopReason,
+        ciFailed: false,
       });
       if (report === undefined) throw new Error(`No review report for ${key}`);
       addRun(key, runKey, {

@@ -13,6 +13,8 @@ function report(overrides: Partial<ReviewReport> = {}): ReviewReport {
     summary: "The summary.",
     findings: [],
     unverified: [],
+    checked: [],
+    ciFailed: false,
     previous: null,
     unstructured: false,
     truncated: false,
@@ -21,6 +23,14 @@ function report(overrides: Partial<ReviewReport> = {}): ReviewReport {
 }
 
 describe("reviewPlainText", () => {
+  test("puts what was checked at the end", () => {
+    expect(
+      reviewPlainText(report({ unverified: ["U"], checked: ["C", "D"] })),
+    ).toBe(
+      "概要\nThe summary.\n\n指摘\n指摘はありません。\n\n確かめていないこと\n- U\n\n確かめたこと\n- C\n- D",
+    );
+  });
+
   test("writes the summary and the line for no finding", () => {
     expect(reviewPlainText(report())).toBe(
       "概要\nThe summary.\n\n指摘\n指摘はありません。",

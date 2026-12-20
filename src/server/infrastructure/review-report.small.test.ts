@@ -19,6 +19,7 @@ const FACTS = {
   mode: "read_only",
   executed: false,
   stopReason: null,
+  ciFailed: false,
 } as const;
 
 const REPORT: ReviewReport = {
@@ -34,6 +35,7 @@ const REPORT: ReviewReport = {
     },
   ],
   unverified: ["The tests were not run"],
+  checked: ["The cache tests"],
   ...FACTS,
   previous: null,
   unstructured: false,
@@ -44,13 +46,14 @@ const ANSWER = {
   summary: REPORT.summary,
   findings: REPORT.findings,
   unverified: REPORT.unverified,
+  checked: REPORT.checked,
 };
 
 describe("REVIEW_REPORT_FORMAT", () => {
   test("describes the fields that the agent writes", () => {
     expect(
       Object.keys(JSON.parse(REVIEW_REPORT_FORMAT.jsonSchema).properties),
-    ).toEqual(["summary", "findings", "unverified", "previous"]);
+    ).toEqual(["summary", "findings", "unverified", "checked", "previous"]);
   });
 
   test("does not require the verdicts on the previous findings", () => {
@@ -58,7 +61,23 @@ describe("REVIEW_REPORT_FORMAT", () => {
       "summary",
       "findings",
       "unverified",
+      "checked",
     ]);
+  });
+
+  test("reads an answer that left out what was checked", () => {
+    const { checked: _checked, ...rest } = ANSWER;
+
+    expect(REVIEW_REPORT_FORMAT.parse(rest, FACTS)?.checked).toEqual([]);
+  });
+
+  test("reads a stored report from before the fields of what was checked and the CI", () => {
+    const { checked: _checked, ciFailed: _ciFailed, ...old } = REPORT;
+
+    expect(parseStoredReviewReport(JSON.stringify(old))).toEqual({
+      kind: "report",
+      report: { ...REPORT, checked: [], ciFailed: false },
+    });
   });
 
   test("lets the agent pick one of the verdicts of the domain", () => {

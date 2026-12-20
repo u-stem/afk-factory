@@ -1049,7 +1049,7 @@ function reportBodyLines(report: Report, env: RenderEnv): string[] {
 type ReviewReport = NonNullable<Safe<Run>["reviewReport"]>;
 
 /**
- * レビュー報告の行。方式、レビューした版、概要、指摘、確かめていないことの順に出す。
+ * レビュー報告の行。方式、レビューした版、概要、指摘、確かめていないこと、確かめたことの順に出す。
  * 画面の結果のタブは、ふつうの場合の事実を出さない(方式、レビューした版、投稿、読んだ場所)。端末には、ほかに読む場所がないので、すべて出す。
  *
  * 文は、エージェントが書いたものなので、本文は、1行ごとに線を付けて出す(`bordered`)。後ろの節を偽れない。
@@ -1117,6 +1117,11 @@ function reviewLines(
     ...listLines(
       style.bold(REVIEW_REPORT_HEADINGS.unverified),
       report.unverified,
+      env,
+    ),
+    ...listLines(
+      style.bold(REVIEW_REPORT_HEADINGS.checked),
+      report.checked,
       env,
     ),
     ...(report.truncated

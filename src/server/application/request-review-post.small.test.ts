@@ -37,6 +37,8 @@ const REPORT: ReviewReport = {
   summary: "Fine.",
   findings: [],
   unverified: [],
+  checked: [],
+  ciFailed: false,
   headSha: HEAD,
   mode: "read_only",
   executed: false,

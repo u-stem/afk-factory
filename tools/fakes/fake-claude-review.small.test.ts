@@ -140,6 +140,7 @@ describe("reviewOutputFor", () => {
         mode: "read_only",
         executed: false,
         stopReason: null,
+        ciFailed: false,
         previous: { reviewId: "review-1", shown: 3 },
       },
     );

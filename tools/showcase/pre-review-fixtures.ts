@@ -23,7 +23,7 @@ export const PRE_PR_NOT_FIXED_TITLE =
 // 形は src/server/infrastructure/review-report.ts の入力と同じ。方式と先頭のコミットは、ファクトリーが足す。
 const PRE_REVIEW_OUTPUT = {
   summary:
-    "マージを止める欠陥が1件ある。指摘は、全部で4件である。質問は、変更を読んで分からなかった点である。",
+    "価格のない商品が安い順の先頭に並ぶので、このままではマージできない。",
   findings: [
     {
       path: "src/search/sort-products.ts",
@@ -55,8 +55,9 @@ const PRE_REVIEW_OUTPUT = {
     },
   ],
   unverified: [
-    "価格の単位が、商品ごとに違う場合(円とドル)の並びは、確かめていない。",
+    "価格の単位が商品ごとに違う場合(円とドル)に、正しく並ぶか(その商品の見本がなく未確認)",
   ],
+  checked: ["**テストの改変**: 既存のテストの期待値は、変わっていない"],
 } as const;
 
 // 報告の指摘と同じ並びで答える。報告の指摘は、印の順(`must`、`imo`、`nits`、`q`)に並ぶ。
@@ -83,8 +84,7 @@ const PRE_REVIEW_FIXED_ANSWERS = [
 ] as const;
 
 const PRE_REVIEW_NOT_FIXED_OUTPUT = {
-  summary:
-    "電話番号が空のとき、画面が崩れる欠陥が1件ある。指摘は、全部で3件である。",
+  summary: "電話番号が空のとき、画面が崩れるので、このままではマージできない。",
   findings: [
     {
       path: "src/checkout/summary.tsx",
@@ -109,6 +109,7 @@ const PRE_REVIEW_NOT_FIXED_OUTPUT = {
     },
   ],
   unverified: [],
+  checked: [],
 } as const;
 
 const PRE_REVIEW_NOT_FIXED_ANSWERS = [

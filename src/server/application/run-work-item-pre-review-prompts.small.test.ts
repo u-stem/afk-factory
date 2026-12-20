@@ -140,7 +140,7 @@ describe("preReviewReportPrompt", () => {
 
   test("shares the rule that the summary opens with the verdict", () => {
     expect(preReviewReportPrompt(false)).toContain(
-      "最初の1、2文に、結論を書いてください。",
+      "1、2文で、結論を書いてください。",
     );
   });
 
@@ -245,7 +245,7 @@ describe("preReviewReportPrompt with criteria", () => {
 
   test("says that the result of every criterion is an exception to the rule of the summary", () => {
     expect(preReviewReportPrompt(false, true)).toContain(
-      "この行は、上の「書き写さない」と「確かめていないことは、書かないでください」の例外です。",
+      "この行は、上の「1、2文」と「書き写さない」の例外で、確かめたことと、確かめていないことを書かない決まりの例外でもあります。",
     );
   });
 

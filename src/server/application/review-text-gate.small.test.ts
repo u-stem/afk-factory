@@ -15,6 +15,8 @@ const REPORT: ReviewReport = {
   summary: "Summary.",
   stopReason: null,
   unverified: [],
+  checked: [],
+  ciFailed: false,
   findings: [
     {
       label: "imo",
@@ -56,6 +58,27 @@ function setUp(
 }
 
 describe("createReviewTextGate", () => {
+  test("holds a review that tells this Mac in what was checked", async () => {
+    const { gate } = setUp();
+    const rendered = gate.render({
+      ...REPORT,
+      checked: ["Ran the tests in /Users/someone/work"],
+    });
+
+    expect(await gate.gate(rendered, "memo")).toBe("local_path");
+  });
+
+  test("scans what was checked for leaks", async () => {
+    const { gate, scans } = setUp();
+
+    await gate.gate(
+      gate.render({ ...REPORT, checked: ["Ran the parser."] }),
+      "memo",
+    );
+
+    expect(scans[0]?.body).toContain("Ran the parser.");
+  });
+
   test("passes a clean report", async () => {
     const { gate } = setUp();
 

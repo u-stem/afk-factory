@@ -33,6 +33,8 @@ const REVIEWED: PrePrReviewView = {
       },
     ],
     unverified: ["The tests were not run"],
+    checked: [],
+    ciFailed: false,
     headSha: HEAD,
     mode: "read_only",
     executed: false,
@@ -217,6 +219,15 @@ describe("PrePrReviewRow", () => {
     expect(textOf(html(none, { open: true }))).not.toContain(
       "確かめていないこと",
     );
+  });
+
+  test("shows what was checked when it is open", () => {
+    const checked = {
+      ...CLEAN,
+      report: CLEAN.report && { ...CLEAN.report, checked: ["C"] },
+    };
+
+    expect(textOf(html(checked, { open: true }))).toContain("確かめたことC");
   });
 
   test("shows that the report was cut when it is open", () => {

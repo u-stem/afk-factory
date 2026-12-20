@@ -29,6 +29,8 @@ const REPORT: ReviewReport = {
     },
   ],
   unverified: ["The tests were not run"],
+  checked: [],
+  ciFailed: false,
   headSha: "a".repeat(40),
   mode: "read_only",
   executed: false,

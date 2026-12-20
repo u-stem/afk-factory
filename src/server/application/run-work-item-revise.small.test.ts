@@ -7376,6 +7376,8 @@ describe("the claims of the body, in the record of a revision run", () => {
           },
         ],
         unverified: [],
+        checked: [],
+        ciFailed: false,
         headSha: START,
         mode: "read_only",
         executed: false,

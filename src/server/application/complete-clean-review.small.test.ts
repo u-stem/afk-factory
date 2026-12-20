@@ -56,6 +56,8 @@ function report(overrides: Partial<ReviewReport> = {}): ReviewReport {
     summary: "Nothing to fix.",
     findings: [],
     unverified: [],
+    checked: [],
+    ciFailed: false,
     headSha: HEAD,
     mode: "read_only",
     executed: false,

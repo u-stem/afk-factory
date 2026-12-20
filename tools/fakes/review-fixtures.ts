@@ -226,6 +226,7 @@ type ReviewOutput = {
     readonly body: string;
   }[];
   readonly unverified: readonly string[];
+  readonly checked: readonly string[];
   /** 前の指摘ごとの結果。前のレビューの結果を渡された再レビューだけが書く。番号は、前の指摘の先頭に付いた番号である(1 から数える)。 */
   readonly previous?: readonly {
     readonly index: number;
@@ -240,8 +241,7 @@ type ReviewOutput = {
 };
 
 const FINDINGS_OUTPUT: ReviewOutput = {
-  summary:
-    "マージを止める欠陥が1件ある。指摘は、全部で3件である。テストは流して、通ることを確かめた。",
+  summary: "空白だけの語で全件が並ぶので、このままではマージできない。",
   findings: [
     {
       path: "src/search/filter-products.ts",
@@ -265,21 +265,29 @@ const FINDINGS_OUTPUT: ReviewOutput = {
       body: "空白だけの語を、検索なしとして扱うのか、エラーにするのかが、PR の説明からは読み取れなかった。どちらに決まっているか？",
     },
   ],
-  unverified: ["実際のブラウザで、日本語の変換中の入力を確かめていない"],
+  unverified: [
+    "日本語の変換の途中で、一覧が絞り込まれないか（ブラウザで未確認）",
+  ],
+  checked: [
+    "**手元での実行**: `src/search` のテストを流し、すべて通った",
+    "**テストの改変**: 既存のテストの期待値は、変わっていない",
+  ],
 };
 
 // 投稿が止まっている見本(`held`)の、レビューの結果。止まりの理由は、見本が書く(`tools/showcase/reviews.ts`)。
 // 結果の文に、この Mac のユーザー名や、パスは入れない。画面に、利用者の名前が出ないため。
 const HELD_OUTPUT: ReviewOutput = {
-  summary: "マージを止める欠陥はなく、指摘もない。リンクの先の文書も確かめた。",
+  summary: "文書の追記だけで、マージを止める欠陥はない。",
   findings: [],
   unverified: [],
+  checked: ["**リンク**: 足したリンクの先の文書が、すべてある"],
 };
 
 const SHORT_OUTPUT: ReviewOutput = {
-  summary: "マージを止める欠陥はなく、指摘もない。",
+  summary: "マージを止める欠陥はない。",
   findings: [],
-  unverified: ["実際のデプロイでは、確かめていない"],
+  unverified: ["実際のデプロイで動くか（デプロイする権限がなく未確認）"],
+  checked: [],
 };
 
 // 指摘への返信を受けた、再レビューの結果。返信は、前のレビューの最初の指摘(必須)に、当たらないと答えている。
@@ -288,9 +296,10 @@ const SHORT_OUTPUT: ReviewOutput = {
 // 前のレビューが1件だけの指摘を持つときは、最初の結果だけが読まれる。
 const REPLIED_OUTPUT: ReviewOutput = {
   summary:
-    "返信を読んで、前の指摘を確かめた。残る指摘は、小さな点が1件である。\n\n- `src/search/filter-products.ts:24`: 呼び出し側で空白だけの語が除かれているので、取り下げる\n- `src/search/search-box.tsx:41`: 直っていない\n- PR 全体への質問: 返信で答えが出たので、質問が解けた",
+    "マージを止める欠陥は、残っていない。\n\n- `src/search/filter-products.ts:24`: 呼び出し側で空白だけの語が除かれているので、取り下げる\n- `src/search/search-box.tsx:41`: 直っていない\n- PR 全体への質問: 返信で答えが出たので、質問が解けた",
   findings: FINDINGS_OUTPUT.findings.slice(1, 2),
   unverified: [],
+  checked: [],
   previous: [
     { index: 1, verdict: "withdrawn" },
     { index: 2, verdict: "not_fixed" },
@@ -300,22 +309,25 @@ const REPLIED_OUTPUT: ReviewOutput = {
 
 // コードを動かさずに終わるレビューの結果。指摘はない。
 const STOPPED_OUTPUT: ReviewOutput = {
-  summary: "マージを止める欠陥は、見つからなかった。コードは動かしていない。",
+  summary: "マージを止める欠陥は、見つからなかった。",
   findings: [],
-  unverified: ["外の決済の接続先を呼ぶテストは、流していない"],
+  unverified: ["外の決済の接続先を呼ぶテストが通るか（未実行）"],
+  checked: [],
 };
 
 // 指摘がない結果。送った後に、ファクトリーが項目を完了にする。
 const CLEAN_OUTPUT: ReviewOutput = {
-  summary: "マージを止める欠陥はなく、指摘もない。",
+  summary: "マージを止める欠陥はない。",
   findings: [],
   unverified: [],
+  checked: ["**手元での実行**: 変えた部品のテストを流し、すべて通った"],
 };
 
 const READ_ONLY_OUTPUT: ReviewOutput = {
-  summary: "マージを止める欠陥はなく、指摘もない。",
+  summary: "マージを止める欠陥はない。",
   findings: [],
-  unverified: ["手順どおりに、実際に導入できるかは、確かめていない"],
+  unverified: ["手順どおりに導入できるか（コードを動かしていないので未確認）"],
+  checked: [],
 };
 
 /**
@@ -358,6 +370,7 @@ export function reviewOutputFor(
         summary: "偽の claude が書いた、レビューの概要です。",
         findings: [],
         unverified: [],
+        checked: [],
       };
   }
 }

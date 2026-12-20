@@ -26,10 +26,10 @@ import {
   placeFindings,
   REVIEW_BODY_MAX_LENGTH,
   REVIEW_DRAFT_WATCH_MS,
-  REVIEW_FOOTER,
   REVIEW_POST_DUE_STATES,
   REVIEW_POST_STATES,
   type ReviewBodyInput,
+  reviewFooter,
   reviewMarker,
   type ReviewPost,
   reviewPostRequestStanding,
@@ -688,13 +688,16 @@ describe("composeFindingComment", () => {
 function bodyInput(overrides: Partial<ReviewBodyInput> = {}): ReviewBodyInput {
   return {
     headSha: SHA,
-    executed: false,
+    executed: true,
     readOnly: false,
     stopReason: null,
     moved: false,
+    ciFailed: false,
     summary: "The change is small.",
+    checked: [],
     unverified: [],
-    clean: false,
+    completion: "complete",
+    labels: [],
     findings: [],
     inlineCount: 0,
     postId: "post-1",
@@ -702,106 +705,184 @@ function bodyInput(overrides: Partial<ReviewBodyInput> = {}): ReviewBodyInput {
   };
 }
 
+// 本文の見出しの行。
+function headlineOf(input: Partial<ReviewBodyInput>): string | undefined {
+  return composeReviewBody(bodyInput(input))
+    .split("\n")
+    .find((line) => line.startsWith("## "));
+}
+
+describe("the headline of composeReviewBody", () => {
+  test("counts the findings that must be fixed", () => {
+    expect(headlineOf({ labels: ["must", "must", "imo"] })).toBe(
+      "## 🛑 マージ前に直す点が2件あります",
+    );
+  });
+
+  test("puts the findings that must be fixed before a failed CI", () => {
+    expect(headlineOf({ labels: ["must"], ciFailed: true })).toBe(
+      "## 🛑 マージ前に直す点が1件あります",
+    );
+  });
+
+  test("tells a failed CI even when there is no finding", () => {
+    expect(headlineOf({ ciFailed: true })).toBe("## ❌ CI が失敗しています");
+  });
+
+  test("puts a failed CI before a review that stopped", () => {
+    expect(headlineOf({ ciFailed: true, completion: "stopped" })).toBe(
+      "## ❌ CI が失敗しています",
+    );
+  });
+
+  test("tells a review that stopped", () => {
+    expect(headlineOf({ completion: "stopped", unverified: ["U"] })).toBe(
+      "## ⚠️ レビューを最後まで終えていません",
+    );
+  });
+
+  test("tells a report with a missing part", () => {
+    expect(headlineOf({ completion: "partial" })).toBe(
+      "## ⚠️ レビューの報告が一部欠けています",
+    );
+  });
+
+  test("counts the questions and what was not checked together", () => {
+    expect(headlineOf({ labels: ["imo", "q"], unverified: ["U", "V"] })).toBe(
+      "## 👀 マージ前に見てほしい点が3つあります",
+    );
+  });
+
+  test("counts ten points or more with the counter that has no limit", () => {
+    expect(
+      headlineOf({ labels: Array.from({ length: 10 }, () => "q" as const) }),
+    ).toBe("## 👀 マージ前に見てほしい点が10件あります");
+  });
+
+  test.each(["imo", "nits"] as const)(
+    "tells that %s does not stop the merge",
+    (label) => {
+      expect(headlineOf({ labels: [label] })).toBe(
+        "## ✅ マージを止める指摘はありません",
+      );
+    },
+  );
+
+  test("does not give good news about a commit that is no longer the head", () => {
+    expect(headlineOf({ moved: true })).toBe(
+      "## ⚠️ レビューの後に PR が更新されました",
+    );
+  });
+
+  test("keeps the points to look at when the pull request moved", () => {
+    expect(headlineOf({ moved: true, unverified: ["U"] })).toBe(
+      "## 👀 マージ前に見てほしい点が1つあります",
+    );
+  });
+
+  test("tells that there is no finding", () => {
+    expect(headlineOf({})).toBe("## ✅ 指摘はありません");
+  });
+});
+
 describe("composeReviewBody", () => {
-  test("says the method of a review that ran the code", () => {
-    expect(
-      composeReviewBody(bodyInput({ executed: true })).split("\n")[2],
-    ).toBe("コードを動かして確かめました。");
-  });
-
-  test("says that a read-only review did not run the code, and which pull requests are read only", () => {
-    expect(
-      composeReviewBody(bodyInput({ readOnly: true })).split("\n")[2],
-    ).toBe(
-      "コードは動かさず読んだだけです。この PR は、コードを動かさない決まりの PR です(ほかの人の PR、フォークの PR、同意した版から動いた PR など)。",
-    );
-  });
-
-  test("says the reviewed commit", () => {
-    expect(composeReviewBody(bodyInput()).split("\n")[1]).toBe(
-      `レビューしたコミット: \`${SHA}\``,
-    );
-  });
-
-  test("starts with the hidden marker, puts the marker of the post before the text of the agent and ends with the footer", () => {
-    const body = composeReviewBody(bodyInput());
-
-    expect(body).toBe(
+  test("puts the markers first, then the headline, the summary and the footer", () => {
+    expect(composeReviewBody(bodyInput())).toBe(
       [
-        `${FACTORY_POST_MARKER}\nレビューしたコミット: \`${SHA}\`\nコードは動かさず読んだだけです。`,
-        "<!-- afk-factory-review:post-1 -->",
+        `${FACTORY_POST_MARKER}\n<!-- afk-factory-review:post-1 -->`,
+        "## ✅ 指摘はありません",
         "The change is small.",
-        REVIEW_FOOTER,
+        `<sub>AFK Factory による自動レビュー ・ コードを動かして確認 ・ 対象 ${SHA}</sub>`,
       ].join("\n\n"),
     );
   });
 
-  test("does not write the line that says who wrote the review at the top, since the footer says it", () => {
-    expect(composeReviewBody(bodyInput())).not.toContain(
-      "が書いたレビューです",
-    );
-  });
-
-  test("ends with the footer even when the review has findings and a list", () => {
-    const body = composeReviewBody(
-      bodyInput({ unverified: ["U"], clean: true }),
-    );
-
-    expect(body.endsWith(`\n\n${REVIEW_FOOTER}`)).toBe(true);
-  });
-
-  test("says that the code was run", () => {
-    expect(composeReviewBody(bodyInput({ executed: true }))).toContain(
-      "コードを動かして確かめました。",
-    );
-  });
-
-  test("says that the pull request moved", () => {
-    expect(composeReviewBody(bodyInput({ moved: true }))).toContain(
-      "レビューした後に PR の先頭が動きました。",
-    );
-  });
-
-  test("says that there is no finding for a clean review", () => {
-    expect(composeReviewBody(bodyInput({ clean: true }))).toContain(
-      "指摘はありません。",
-    );
-  });
-
-  test("does not say that there is no finding for a review that is not clean", () => {
-    expect(composeReviewBody(bodyInput())).not.toContain("指摘はありません。");
-  });
-
-  test("says once that the code was not run, the conclusion first and the reason of the agent as it is at the end", () => {
+  test("puts every part in order", () => {
     const body = composeReviewBody(
       bodyInput({
-        stopReason: "Not safe.\n\nSecond",
-        summary: "Sum.",
-        unverified: ["U"],
+        moved: true,
+        stopReason: "R",
+        completion: "stopped",
+        labels: ["imo", "nits"],
+        inlineCount: 1,
+        findings: [
+          { label: "nits", title: "T", path: "a.ts", line: null, body: "B" },
+        ],
+        unverified: ["U", "V"],
+        checked: ["C", "D"],
       }),
     );
 
     expect(body).toBe(
       [
-        `${FACTORY_POST_MARKER}\nレビューしたコミット: \`${SHA}\`\nコードは動かさず読んだだけです。`,
-        "<!-- afk-factory-review:post-1 -->",
-        "Sum.",
-        "確かめていないこと:\n\n- U",
-        "コードを動かさなかった理由(エージェントが書いた文):\n\nNot safe.\n\nSecond",
-        REVIEW_FOOTER,
+        `${FACTORY_POST_MARKER}\n<!-- afk-factory-review:post-1 -->`,
+        "## ⚠️ レビューを最後まで終えていません",
+        "The change is small.",
+        "指摘は、IMO が1件、NITS が1件です（行コメント1件、本文1件）。",
+        "レビューした後に PR の先頭が動きました。このレビューは、最後の行に書いた対象のコミットについてのものです。\nコードを動かして確かめている途中で、止めました。",
+        "途中で止めた理由（エージェントが書いた文）:\n\nR",
+        "> [!IMPORTANT]\n> AI では確かめられなかった点です。\n> - U\n> - V",
+        "**[NITS]** T\n`a.ts`\n\nB",
+        "<details>\n<summary>確かめたこと</summary>\n\n- C\n- D\n\n</details>",
+        `<sub>AFK Factory による自動レビュー ・ 対象 ${SHA}</sub>`,
       ].join("\n\n"),
     );
   });
 
-  test("does not say that a review that stopped midway checked the code by running it", () => {
-    const body = composeReviewBody(
-      bodyInput({ executed: true, stopReason: "The pull request closed." }),
-    );
+  test("tells that all the findings are inline", () => {
+    expect(
+      composeReviewBody(bodyInput({ labels: ["imo"], inlineCount: 1 })),
+    ).toContain("指摘は、IMO が1件です（行コメント）。");
+  });
 
-    expect([body.split("\n")[2], body.includes("途中で止めた理由")]).toEqual([
-      "コードを動かして確かめている途中で、止めました。",
-      true,
-    ]);
+  test("does not tell the place of the findings when all of them are in the body", () => {
+    expect(
+      composeReviewBody(
+        bodyInput({
+          labels: ["imo"],
+          findings: [
+            { label: "imo", title: "T", path: null, line: null, body: "B" },
+          ],
+        }),
+      ),
+    ).toContain("\n\n指摘は、IMO が1件です。\n\n");
+  });
+
+  test("tells that there is no finding when the headline tells another thing", () => {
+    expect(composeReviewBody(bodyInput({ unverified: ["U"] }))).toContain(
+      "\n\n指摘はありません。\n\n",
+    );
+  });
+
+  test.each(["stopped", "partial"] as const)(
+    "does not tell that there is no finding for a review that is %s",
+    (completion) => {
+      expect(composeReviewBody(bodyInput({ completion }))).not.toContain(
+        "指摘はありません",
+      );
+    },
+  );
+
+  test("says that a read-only review did not run the code, and which pull requests are read only", () => {
+    expect(
+      composeReviewBody(bodyInput({ executed: false, readOnly: true })),
+    ).toContain(
+      "\n\nコードは動かさず読んだだけです。この PR は、コードを動かさない決まりの PR です（ほかの人の PR、フォークの PR、同意した版から動いた PR など）。\n\n",
+    );
+  });
+
+  test("says that the code was not run, with the reason of the agent as it is", () => {
+    expect(
+      composeReviewBody(
+        bodyInput({
+          executed: false,
+          completion: "stopped",
+          stopReason: "Not safe.\n\nSecond",
+        }),
+      ),
+    ).toContain(
+      "\n\nコードは動かさず読んだだけです。\n\nコードを動かさなかった理由（エージェントが書いた文）:\n\nNot safe.\n\nSecond\n\n",
+    );
   });
 
   test("does not let a summary that ends in a list make code of the reason into a paragraph", () => {
@@ -815,18 +896,27 @@ describe("composeReviewBody", () => {
     expect(visibleMentions(renderLikeGithub(body))).toEqual([]);
   });
 
-  test("does not say that there is no finding for a review that stopped", () => {
-    const body = composeReviewBody(
-      bodyInput({ stopReason: "Not safe.", clean: false }),
-    );
+  test("does not let the text of the agent close the folded part", () => {
+    const item = preparePostText(
+      "a</details>b",
+      { folders: [], userName: "" },
+      "inline",
+    ).text;
+    const body = composeReviewBody(bodyInput({ checked: [item] }));
 
-    expect(body).not.toContain("指摘はありません。");
+    expect(body.split("</details>")).toHaveLength(2);
   });
 
-  test("tells the number of the findings that are inline", () => {
-    expect(composeReviewBody(bodyInput({ inlineCount: 3 }))).toContain(
-      "行への指摘が3件あります。",
+  test("leaves out the alert and the folded part when there is nothing to put in them", () => {
+    const body = composeReviewBody(bodyInput());
+
+    expect([body.includes("[!IMPORTANT]"), body.includes("<details>")]).toEqual(
+      [false, false],
     );
+  });
+
+  test("writes the commit without a code span, so that GitHub makes a link of it", () => {
+    expect(composeReviewBody(bodyInput())).not.toContain(`\`${SHA}`);
   });
 
   test("writes a finding with its weight and title, its place, and its body", () => {
@@ -914,66 +1004,9 @@ describe("composeReviewBody", () => {
       }),
     );
 
-    expect(body.endsWith(`\n\n**[NITS]** t\n\n${REVIEW_FOOTER}`)).toBe(true);
-  });
-
-  test("writes what was not checked as a list", () => {
     expect(
-      composeReviewBody(
-        bodyInput({ unverified: ["The tests were not run", "No browser"] }),
-      ),
-    ).toContain(
-      "確かめていないこと:\n\n- The tests were not run\n- No browser",
-    );
-  });
-
-  test("leaves out the list when nothing was left unchecked", () => {
-    expect(composeReviewBody(bodyInput())).not.toContain("確かめていないこと");
-  });
-
-  test("orders the parts: frame, marker, summary, findings, list", () => {
-    const body = composeReviewBody(
-      bodyInput({
-        inlineCount: 1,
-        findings: [
-          {
-            label: "nits",
-            title: "T",
-            path: "a.ts",
-            line: null,
-            body: "B",
-          },
-        ],
-        unverified: ["U"],
-      }),
-    );
-
-    const order = [
-      `レビューしたコミット: \`${SHA}\``,
-      "<!-- afk-factory-review:post-1 -->",
-      "The change is small.",
-      "行への指摘",
-      "**[NITS]** T",
-      "確かめていないこと",
-    ].map((part) => body.indexOf(part));
-
-    expect(order).toEqual([...order].sort((a, b) => a - b));
-  });
-
-  test("does not put a quote mark at the start of any line that the factory wrote", () => {
-    const lines = composeReviewBody(
-      bodyInput({
-        stopReason: "r",
-        clean: true,
-        inlineCount: 1,
-        findings: [
-          { label: "nits", title: "T", path: null, line: null, body: "B" },
-        ],
-        unverified: ["U"],
-      }),
-    ).split("\n");
-
-    expect(lines.filter((line) => line.startsWith(">"))).toEqual([]);
+      body.endsWith(`\n\n**[NITS]** t\n\n${reviewFooter(bodyInput())}`),
+    ).toBe(true);
   });
 
   test("drops the last findings and counts them when the body would be too long", () => {
@@ -1129,7 +1162,6 @@ describe("the text of the agent in the body and in the comment", () => {
     const body = composeReviewBody(
       bodyInput({
         summary: prose("Done.\n\n```\nopen @victim"),
-        clean: true,
         unverified: ["Not run"],
       }),
     );
@@ -1174,14 +1206,14 @@ describe("the text of the agent in the body and in the comment", () => {
       }),
     );
 
-    expect(body).toContain("- &lt;details> open\n- Second item");
+    expect(body).toContain("> - &lt;details> open\n> - Second item");
   });
 
   test("a body that ends in an open fence is closed before the next part", () => {
     const body = composeReviewBody(
       bodyInput({
         summary: prose("Look:\n\n```\nhidden"),
-        clean: true,
+        unverified: ["Not run"],
       }),
     );
 
