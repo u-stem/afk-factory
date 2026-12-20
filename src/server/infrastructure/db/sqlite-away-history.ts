@@ -1,4 +1,4 @@
-import { and, asc, eq, gt, gte, inArray, lte, or, sql } from "drizzle-orm";
+import { and, asc, desc, eq, gt, gte, inArray, lte, or } from "drizzle-orm";
 
 import type { AwayHistory } from "@/server/application/ports/away-history";
 import type { AwayStatusChange } from "@/server/domain/away";
@@ -21,12 +21,13 @@ import {
 export function maxStatusChangeIdIn(
   source: Pick<AppDatabase, "select">,
 ): number {
-  return (
-    source
-      .select({ id: sql<number | null>`max(${workItemStatusChanges.id})` })
-      .from(workItemStatusChanges)
-      .get()?.id ?? 0
-  );
+  const last = source
+    .select({ id: workItemStatusChanges.id })
+    .from(workItemStatusChanges)
+    .orderBy(desc(workItemStatusChanges.id))
+    .limit(1)
+    .get();
+  return last === undefined ? 0 : last.id;
 }
 
 /**
@@ -39,18 +40,19 @@ export function maxStatusChangeIdIn(
 export function latestAutoRunChangeIdIn(
   source: Pick<AppDatabase, "select">,
 ): number | null {
-  return (
-    source
-      .select({ id: sql<number | null>`max(${settingChanges.id})` })
-      .from(settingChanges)
-      .where(
-        and(
-          eq(settingChanges.scope, "factory"),
-          eq(settingChanges.key, "autoRun"),
-        ),
-      )
-      .get()?.id ?? null
-  );
+  const latest = source
+    .select({ id: settingChanges.id })
+    .from(settingChanges)
+    .where(
+      and(
+        eq(settingChanges.scope, "factory"),
+        eq(settingChanges.key, "autoRun"),
+      ),
+    )
+    .orderBy(desc(settingChanges.id))
+    .limit(1)
+    .get();
+  return latest === undefined ? null : latest.id;
 }
 
 /**
@@ -134,19 +136,17 @@ export function createSqliteAwayHistory(db: AppDatabase): AwayHistory {
     latestAutoRunChangeId: () => latestAutoRunChangeIdIn(db),
 
     openProposalCount(since, until) {
-      return (
-        db
-          .select({ count: sql<number>`count(*)` })
-          .from(auditProposals)
-          .where(
-            and(
-              eq(auditProposals.treatment, "open"),
-              gte(auditProposals.createdAt, since),
-              lte(auditProposals.createdAt, until),
-            ),
-          )
-          .get()?.count ?? 0
-      );
+      return db
+        .select({ number: auditProposals.number })
+        .from(auditProposals)
+        .where(
+          and(
+            eq(auditProposals.treatment, "open"),
+            gte(auditProposals.createdAt, since),
+            lte(auditProposals.createdAt, until),
+          ),
+        )
+        .all().length;
     },
   };
 }

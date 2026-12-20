@@ -29,18 +29,19 @@ export type ReturnFromAway = (id: string) => ReturnFromAwayResult;
  * @returns 離席を終える関数。
  */
 export function createReturnFromAway(deps: {
-  readonly periods: Pick<AwayPeriodRepository, "findOpen" | "findById" | "end">;
+  readonly periods: Pick<
+    AwayPeriodRepository,
+    "findOpen" | "findEndedById" | "end"
+  >;
   readonly reader: Pick<AwayReader, "closing" | "summary">;
   readonly clock: Clock;
   readonly onSaved: () => void;
 }): ReturnFromAway {
   // 終えた離席の要約。続いている離席と終えていない行は、返さない。
   function summaryOfEnded(id: string): ReturnFromAwayResult {
-    const period = deps.periods.findById(id);
-    if (period === undefined || period.end === null) {
-      return { ok: false, reason: "not_found" };
-    }
-    return { ok: true, summary: deps.reader.summary(period, period.end) };
+    const period = deps.periods.findEndedById(id);
+    if (period === undefined) return { ok: false, reason: "not_found" };
+    return { ok: true, summary: deps.reader.summary(period) };
   }
 
   return (id) => {
@@ -50,13 +51,8 @@ export function createReturnFromAway(deps: {
       id,
       ...deps.reader.closing(open, deps.clock.now()),
     });
-    if (ended === undefined || ended.period.end === null) {
-      return summaryOfEnded(id);
-    }
+    if (ended === undefined) return summaryOfEnded(id);
     if (ended.turnedOffAutoRun) deps.onSaved();
-    return {
-      ok: true,
-      summary: deps.reader.summary(ended.period, ended.period.end),
-    };
+    return { ok: true, summary: deps.reader.summary(ended.period) };
   };
 }

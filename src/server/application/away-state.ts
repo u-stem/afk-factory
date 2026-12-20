@@ -36,9 +36,7 @@ export function createAwayState(deps: {
     hasLast: () => deps.periods.findLastEnded() !== undefined,
     last() {
       const period = deps.periods.findLastEnded();
-      return period === undefined || period.end === null
-        ? null
-        : deps.reader.summary(period, period.end);
+      return period === undefined ? null : deps.reader.summary(period);
     },
   };
 }

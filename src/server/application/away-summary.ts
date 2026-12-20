@@ -1,8 +1,12 @@
-import type { ListWorkItems } from "@/server/application/list-work-items";
+import type {
+  ListedWorkItem,
+  ListWorkItems,
+} from "@/server/application/list-work-items";
 import type { AwayHistory } from "@/server/application/ports/away-history";
 import type {
   AwayEnd,
   AwayPeriod,
+  EndedAwayPeriod,
 } from "@/server/application/ports/away-period-repository";
 import type { PrClaimCheckRepository } from "@/server/application/ports/pr-claim-check-repository";
 import type { ProductRepository } from "@/server/application/ports/product-repository";
@@ -13,6 +17,7 @@ import type {
 import type { ServerVersion } from "@/server/application/ports/server-version";
 import type { WorkItemRepository } from "@/server/application/ports/work-item-repository";
 import {
+  type AwayStatusChange,
   type AwayTurn,
   limitedMsOf,
   progressOf,
@@ -122,14 +127,32 @@ export type AwayReader = {
   /** 終えようとしている離席の、終わりの記録を作る。書くのは呼び出し側である。 */
   closing(period: AwayPeriod, at: Date): AwayEnd;
   /** 終えた離席の要約を返す。 */
-  summary(period: AwayPeriod, end: AwayEnd): AwaySummary;
+  summary(period: EndedAwayPeriod): AwaySummary;
 };
 
-// 危険度の高い順の位置。記録のない PR は、最後に置く。
+// 人の番の項目と、番の種類。
+type TurnEntry = {
+  readonly workItemId: string;
+  readonly status: WorkItemStatus;
+  readonly item: ListedWorkItem;
+  readonly kind: HumanTurnKind;
+};
+
+// 並びに使う、危険度の高い順の位置。危険度で並べるのは、PR だけである。
+function riskRankOf(kind: HumanTurnKind, risk: RiskAssessment | null): number {
+  return kind === "pull_request" ? riskRank(risk) : 0;
+}
+
+// 危険度の高い順の位置。記録のない項目は、最後に置く。PR 以外の項目は、記録がないので、同じ位置に並ぶ。
 function riskRank(risk: RiskAssessment | null): number {
   return risk === null
     ? RISK_TIERS.length
     : RISK_TIERS.length - 1 - RISK_TIERS.indexOf(risk.tier);
+}
+
+// 値の並びの、最初の null でない値。なければ null。
+function firstOf<Value>(values: readonly (Value | null)[]): Value | null {
+  return values.find((value): value is Value => value !== null) ?? null;
 }
 
 // 実行の一覧(新しい順)から、PR の行に添える材料を選ぶ。
@@ -137,22 +160,18 @@ function pullRequestFacts(
   runs: readonly Run[],
   claimChecks: Pick<PrClaimCheckRepository, "find">,
 ) {
-  const withPullRequest = runs.find(
-    (run) => run.prNumber !== null && run.prUrl !== null,
-  );
-  const withSummary = runs.find((run) => run.changeSummary !== null);
-  const withRisk = runs.find((run) => run.risk !== null);
-  const checked = runs
-    .map((run) => claimChecks.find(run.id))
-    .find((check) => check !== undefined);
+  const checked = firstOf(runs.map((run) => claimChecks.find(run.id) ?? null));
   return {
-    pullRequest:
-      withPullRequest?.prNumber != null && withPullRequest.prUrl !== null
-        ? { number: withPullRequest.prNumber, url: withPullRequest.prUrl }
-        : null,
-    changeSummary: withSummary?.changeSummary ?? null,
-    risk: withRisk?.risk ?? null,
-    contradicted: checked !== undefined && hasContradiction(checked),
+    pullRequest: firstOf(
+      runs.map((run) =>
+        run.prNumber !== null && run.prUrl !== null
+          ? { number: run.prNumber, url: run.prUrl }
+          : null,
+      ),
+    ),
+    changeSummary: firstOf(runs.map((run) => run.changeSummary)),
+    risk: firstOf(runs.map((run) => run.risk)),
+    contradicted: checked !== null && hasContradiction(checked),
   };
 }
 
@@ -175,37 +194,38 @@ export function createAwayReader(deps: {
   readonly version: ServerVersion;
 }): AwayReader {
   // 今の項目のうち、人の番のもの。
-  function currentTurns() {
-    return deps.listWorkItems().items.flatMap((item) => {
+  function currentTurns(items: readonly ListedWorkItem[]): TurnEntry[] {
+    return items.flatMap((item) => {
       const kind = humanTurnOf(item);
-      return kind === null ? [] : [{ item, kind }];
+      return kind === null
+        ? []
+        : [{ workItemId: item.id, status: item.status, item, kind }];
     });
   }
 
-  // 離席の間に番になった項目。
-  function duringAway(period: AwayPeriod, lastChangeId: number) {
+  // 離席の間の移り変わりと、その間に番になった項目。
+  function duringAway(
+    period: AwayPeriod,
+    lastChangeId: number,
+    items: readonly ListedWorkItem[],
+  ) {
     const changes = deps.history.statusChanges(
       period.firstChangeId,
       lastChangeId,
     );
-    const turns = currentTurns();
     return {
       changes,
       turns: turnsDuringAway({
-        current: turns.map(({ item }) => ({
-          workItemId: item.id,
-          status: item.status,
-        })),
+        current: currentTurns(items),
         turnsAtStart: new Set(period.turnsAtStart),
         changes,
       }),
-      kinds: new Map(turns.map(({ item, kind }) => [item.id, kind] as const)),
     };
   }
 
   // 要約の「進んだこと」の元。中止、削除済み、番の項目は除く。
   function progressRows(
-    changes: Parameters<typeof progressOf>[0],
+    changes: readonly AwayStatusChange[],
     turnIds: ReadonlySet<string>,
   ) {
     return progressOf(changes).flatMap((progress) => {
@@ -258,39 +278,40 @@ export function createAwayReader(deps: {
     );
   }
 
-  // 人の番の項目を、要約の並びにする。種類の順、PR は危険度の高い順、同じなら新しい順。
+  // 人の番の項目を、要約の並びにする。種類の順、PR は危険度の高い順、同じなら新しい順、それも同じなら番号の順。
   function sortedTurns(
-    turns: readonly AwayTurn[],
-    kinds: ReadonlyMap<string, HumanTurnKind>,
-  ): readonly AwayTurn[] {
+    turns: readonly (TurnEntry & { readonly at: Date | null })[],
+  ) {
     const names = productNames();
-    const keyed = turns.flatMap((turn) => {
-      const item = deps.workItems.findById(turn.workItemId);
-      const kind = kinds.get(turn.workItemId);
-      if (item === undefined || kind === undefined) return [];
-      const row = rowOf(item, turn.at, names);
-      return [{ turn, kind, row }];
-    });
-    return keyed
+    return turns
+      .map((turn) => ({ turn, row: rowOf(turn.item, turn.at, names) }))
       .sort(
         (a, b) =>
-          HUMAN_TURN_KINDS.indexOf(a.kind) - HUMAN_TURN_KINDS.indexOf(b.kind) ||
-          (a.kind === "pull_request"
-            ? riskRank(a.row.risk) - riskRank(b.row.risk)
-            : 0) ||
-          (b.turn.at?.getTime() ?? Number.NEGATIVE_INFINITY) -
-            (a.turn.at?.getTime() ?? Number.NEGATIVE_INFINITY) ||
+          HUMAN_TURN_KINDS.indexOf(a.turn.kind) -
+            HUMAN_TURN_KINDS.indexOf(b.turn.kind) ||
+          riskRankOf(a.turn.kind, a.row.risk) -
+            riskRankOf(b.turn.kind, b.row.risk) ||
+          // 時刻が分からない行は、いちばん古い行として並べる。
+          (b.turn.at?.getTime() ?? 0) - (a.turn.at?.getTime() ?? 0) ||
           a.row.number - b.row.number,
       )
-      .map(({ turn }) => turn);
+      .map(({ turn }): AwayTurn => ({
+        workItemId: turn.workItemId,
+        at: turn.at,
+      }));
   }
 
   return {
-    humanTurnIds: () => currentTurns().map(({ item }) => item.id),
+    humanTurnIds: () =>
+      currentTurns(deps.listWorkItems().items).map((turn) => turn.workItemId),
 
     view(period) {
       const lastChangeId = deps.history.maxStatusChangeId();
-      const { changes, turns } = duringAway(period, lastChangeId);
+      const { changes, turns } = duringAway(
+        period,
+        lastChangeId,
+        deps.listWorkItems().items,
+      );
       const turnIds = new Set(turns.map((turn) => turn.workItemId));
       return {
         id: period.id,
@@ -307,12 +328,12 @@ export function createAwayReader(deps: {
 
     closing(period, at) {
       const lastChangeId = deps.history.maxStatusChangeId();
-      const { changes, turns, kinds } = duringAway(period, lastChangeId);
+      const items = deps.listWorkItems().items;
+      const { changes, turns } = duringAway(period, lastChangeId, items);
       const startMs = period.startedAt.getTime();
       const endMs = at.getTime();
-      const running = deps
-        .listWorkItems()
-        .items.filter((item) => item.status === "running")
+      const running = items
+        .filter((item) => item.status === "running")
         .map((item) => item.id);
       const costs = deps.history.runCosts(period.startedAt, [
         ...period.costsAtStart.keys(),
@@ -326,7 +347,7 @@ export function createAwayReader(deps: {
         lastChangeId,
         endTag: deps.version.tag,
         endCommit: deps.version.commit,
-        turns: sortedTurns(turns, kinds),
+        turns: sortedTurns(turns),
         workMs: workMsOf(changes, new Set(running), startMs, endMs),
         costUsd,
         limitedMs: limitedMsOf(
@@ -338,7 +359,8 @@ export function createAwayReader(deps: {
       };
     },
 
-    summary(period, end) {
+    summary(period) {
+      const { end } = period;
       const changes = deps.history.statusChanges(
         period.firstChangeId,
         end.lastChangeId,
@@ -356,10 +378,8 @@ export function createAwayReader(deps: {
         period.startedAt,
         end.endedAt,
       );
-      const updated =
-        period.startTag !== null &&
-        end.endTag !== null &&
-        period.startTag !== end.endTag;
+      const from = period.startTag;
+      const to = end.endTag;
       return {
         id: period.id,
         startedAt: period.startedAt,
@@ -370,14 +390,8 @@ export function createAwayReader(deps: {
           ...(end.limitedMs > 0
             ? [{ kind: "limit" as const, limitedMs: end.limitedMs }]
             : []),
-          ...(updated && period.startTag !== null && end.endTag !== null
-            ? [
-                {
-                  kind: "update" as const,
-                  from: period.startTag,
-                  to: end.endTag,
-                },
-              ]
+          ...(from !== null && to !== null && from !== to
+            ? [{ kind: "update" as const, from, to }]
             : []),
           ...(proposals > 0
             ? [{ kind: "proposal" as const, count: proposals }]

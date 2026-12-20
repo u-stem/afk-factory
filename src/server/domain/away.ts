@@ -55,9 +55,10 @@ export function workMsOf(
   const grouped = groupByItem(changes);
   let total = 0;
   for (const rows of grouped.values()) {
-    // 最初の行が進行中から出るなら、離席の前から進行中である。
-    let since: number | null = rows[0]?.from === "running" ? startMs : null;
-    for (const row of rows) {
+    let since: number | null = null;
+    for (const [index, row] of rows.entries()) {
+      // 最初の行が進行中から出るなら、離席の前から進行中である。
+      if (index === 0 && row.from === "running") since = startMs;
       const at = clamp(row.changedAt.getTime(), startMs, endMs);
       if (row.to === "running" && since === null) {
         since = at;
@@ -160,6 +161,7 @@ export type AwayTurn = {
 
 /**
  * 離席の間に人の番になり、今もそうである項目を選ぶ。
+ * 項目は、受け取った値のまま、時刻を足して返す。
  *
  * 今が人の番で、離席の始めに人の番でなかった項目か、離席の後に状態が移った項目である。
  * 状態を変えない行(一時停止のまま承認した行など)は、移ったとは数えない。
@@ -167,21 +169,23 @@ export type AwayTurn = {
  *
  * @param input `current` は今が人の番の項目と、その状態。`turnsAtStart` は離席の始めに人の番だった項目の ID。`changes` は離席の間の移り変わり(通し番号の昇順)。
  */
-export function turnsDuringAway(input: {
-  readonly current: readonly {
+export function turnsDuringAway<
+  Turn extends {
     readonly workItemId: string;
     readonly status: WorkItemStatus;
-  }[];
+  },
+>(input: {
+  readonly current: readonly Turn[];
   readonly turnsAtStart: ReadonlySet<string>;
   readonly changes: readonly AwayStatusChange[];
-}): readonly AwayTurn[] {
+}): readonly (Turn & { readonly at: Date | null })[] {
   const grouped = groupByItem(input.changes);
-  return input.current.flatMap(({ workItemId, status }): AwayTurn[] => {
-    const rows = grouped.get(workItemId) ?? [];
+  return input.current.flatMap((turn) => {
+    const rows = grouped.get(turn.workItemId) ?? [];
     const moved = rows.some((row) => row.from !== row.to);
-    if (input.turnsAtStart.has(workItemId) && !moved) return [];
-    const into = rows.findLast((row) => row.to === status);
+    if (input.turnsAtStart.has(turn.workItemId) && !moved) return [];
+    const into = rows.findLast((row) => row.to === turn.status);
     const at = (into ?? rows.at(-1))?.changedAt ?? null;
-    return [{ workItemId, at }];
+    return [{ ...turn, at }];
   });
 }

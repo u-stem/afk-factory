@@ -13,6 +13,8 @@ import {
   openDatabase,
 } from "@/server/infrastructure/db/open-database";
 import {
+  auditProposals,
+  products,
   runs,
   settingChanges,
   workItems,
@@ -43,6 +45,7 @@ beforeEach(() => {
   saved = 0;
   mayStart = 0;
   nextAway = 1;
+  overrides.clear();
 });
 
 afterEach(() => {
@@ -86,7 +89,11 @@ function listed(): ListedWorkItem[] {
     }));
 }
 
-function build(onVersion = () => version) {
+function build(
+  onVersion = () => version,
+  productList: ReturnType<typeof createSqliteProductRepository>["list"] = () =>
+    createSqliteProductRepository(db, { clock, entry: "api" }).list(),
+) {
   const periods = createSqliteAwayPeriodRepository(db, { entry: "api" });
   const reader = createAwayReader({
     listWorkItems: () => ({
@@ -95,7 +102,7 @@ function build(onVersion = () => version) {
       doneCountByProduct: new Map(),
     }),
     workItems: items(),
-    products: createSqliteProductRepository(db, { clock, entry: "api" }),
+    products: { list: productList },
     runs: createSqliteRunRepository(db),
     claimChecks: createSqlitePrClaimCheckRepository(db),
     history: createSqliteAwayHistory(db),
@@ -177,6 +184,7 @@ function addRun(
   minutes: number,
   costUsd: number,
   finished = false,
+  more: Partial<typeof runs.$inferInsert> = {},
 ) {
   db.insert(runs)
     .values({
@@ -192,6 +200,7 @@ function addRun(
       finishedAt: finished ? new Date(T0.getTime() + minutes * MINUTE) : null,
       activeMs: 0,
       costUsd,
+      ...more,
     })
     .run();
 }
@@ -562,5 +571,331 @@ describe("the last away", () => {
     away.end(away.start().id);
 
     expect(away.state.current()).toBeNull();
+  });
+});
+
+// 人の番の行に添える材料。
+const SUMMARY_JSON = JSON.stringify({
+  fileCount: 3,
+  addedLines: 30,
+  deletedLines: 4,
+  binaryFileCount: 0,
+  flags: [],
+});
+
+function pullRequestRun(
+  id: string,
+  workItemId: string,
+  prNumber: number,
+  riskTier: "low" | "medium" | "high" | null,
+) {
+  addRun(id, workItemId, -30, 0, true, {
+    prNumber,
+    prUrl: `https://github.com/acme/web/pull/${prNumber}`,
+    changeSummary: riskTier === null ? null : SUMMARY_JSON,
+    riskTier,
+    riskReasons: riskTier === null ? null : JSON.stringify(["dependencies"]),
+  });
+}
+
+function turnsOf(away: ReturnType<typeof build>, id: string) {
+  const result = away.end(id);
+  return result.ok ? result.summary.turns : [];
+}
+
+describe("the order of the turns", () => {
+  test("puts the kinds in the order of the summary", () => {
+    addItem("pr", 1, "running");
+    addItem("report", 2, "running");
+    addItem("question", 3, "running");
+    addItem("failed", 4, "running");
+    addItem("merge", 5, "running");
+    overrides.set("question", { inputState: "unanswered" });
+    overrides.set("merge", { postMergeProblem: "ci_failed" });
+    const away = build();
+    const view = away.start();
+    move("merge", "running", "merge_checking", 10);
+    move("failed", "running", "failed", 20, "checks_failed");
+    move("question", "running", "awaiting_input", 30);
+    move("report", "running", "reported", 40);
+    move("pr", "running", "in_review", 50);
+
+    expect(turnsOf(away, view.id).map((row) => row.workItemId)).toEqual([
+      "pr",
+      "report",
+      "question",
+      "failed",
+      "merge",
+    ]);
+  });
+
+  test("puts a pull request of a higher risk first", () => {
+    for (const [id, number, tier] of [
+      ["low", 1, "low"],
+      ["none", 2, null],
+      ["high", 3, "high"],
+      ["medium", 4, "medium"],
+    ] as const) {
+      addItem(id, number, "running");
+      pullRequestRun(`run-${id}`, id, number, tier);
+    }
+    const away = build();
+    const view = away.start();
+    for (const [index, id] of ["low", "none", "high", "medium"].entries()) {
+      move(id, "running", "in_review", 10 + index);
+    }
+
+    expect(turnsOf(away, view.id).map((row) => row.workItemId)).toEqual([
+      "high",
+      "medium",
+      "low",
+      "none",
+    ]);
+  });
+
+  test("puts the newer one first among the same risk", () => {
+    addItem("old", 1, "running");
+    addItem("new", 2, "running");
+    const away = build();
+    const view = away.start();
+    move("old", "running", "failed", 10, "checks_failed");
+    move("new", "running", "failed", 20, "checks_failed");
+
+    expect(turnsOf(away, view.id).map((row) => row.workItemId)).toEqual([
+      "new",
+      "old",
+    ]);
+  });
+
+  test("puts an item with no known time last, by number", () => {
+    addItem("dated", 1, "running");
+    const away = build();
+    const view = away.start();
+    move("dated", "running", "failed", 10, "checks_failed");
+    // 離席の間に足されて、状態の履歴を持たない項目。
+    addItem("later-b", 9, "failed");
+    addItem("later-a", 8, "failed");
+
+    expect(turnsOf(away, view.id).map((row) => row.workItemId)).toEqual([
+      "dated",
+      "later-a",
+      "later-b",
+    ]);
+  });
+
+  test("gives no time to an item with no history", () => {
+    const away = build();
+    const view = away.start();
+    addItem("later", 1, "failed");
+
+    expect(turnsOf(away, view.id)[0]?.at).toBeNull();
+  });
+});
+
+describe("the rows of the summary", () => {
+  test("gives the name of the product", () => {
+    db.insert(products)
+      .values({ id: "product-1", name: "Store", createdAt: T0, updatedAt: T0 })
+      .run();
+    addItem("item-a", 1, "running");
+    db.update(workItems)
+      .set({ productId: "product-1" })
+      .where(eq(workItems.id, "item-a"))
+      .run();
+    const away = build();
+    const view = away.start();
+    move("item-a", "running", "failed", 10, "checks_failed");
+
+    expect(turnsOf(away, view.id)[0]?.productName).toBe("Store");
+  });
+
+  test("gives no name for a product that the list does not have", () => {
+    db.insert(products)
+      .values({ id: "product-1", name: "Store", createdAt: T0, updatedAt: T0 })
+      .run();
+    addItem("item-a", 1, "running");
+    db.update(workItems)
+      .set({ productId: "product-1" })
+      .where(eq(workItems.id, "item-a"))
+      .run();
+    const away = build(
+      () => version,
+      () => [],
+    );
+    const view = away.start();
+    move("item-a", "running", "failed", 10, "checks_failed");
+
+    expect(turnsOf(away, view.id)[0]?.productName).toBeNull();
+  });
+
+  test("gives no name for an item without a product", () => {
+    addItem("item-a", 1, "running");
+    const away = build();
+    const view = away.start();
+    move("item-a", "running", "failed", 10, "checks_failed");
+
+    expect(turnsOf(away, view.id)[0]?.productName).toBeNull();
+  });
+
+  test("gives the pull request, the size and the risk", () => {
+    addItem("item-a", 1, "running");
+    pullRequestRun("run-a", "item-a", 214, "high");
+    const away = build();
+    const view = away.start();
+    move("item-a", "running", "in_review", 10);
+
+    const row = turnsOf(away, view.id)[0];
+
+    expect([
+      row?.pullRequest,
+      row?.changeSummary?.fileCount,
+      row?.risk?.tier,
+    ]).toEqual([
+      { number: 214, url: "https://github.com/acme/web/pull/214" },
+      3,
+      "high",
+    ]);
+  });
+
+  test("gives no pull request for a run that has a number and no address", () => {
+    addItem("item-a", 1, "running");
+    addRun("run-a", "item-a", -30, 0, true, { prNumber: 7, prUrl: null });
+    const away = build();
+    const view = away.start();
+    move("item-a", "running", "in_review", 10);
+
+    expect(turnsOf(away, view.id)[0]?.pullRequest).toBeNull();
+  });
+
+  test("gives no pull request for an item without a run", () => {
+    addItem("item-a", 1, "running");
+    const away = build();
+    const view = away.start();
+    move("item-a", "running", "in_review", 10);
+
+    expect(turnsOf(away, view.id)[0]?.pullRequest).toBeNull();
+  });
+
+  test.each([
+    ["a claim that the record contradicts", "contradicted", true],
+    ["a claim that the record does not support", "unsupported", false],
+  ] as const)("marks %s as %p", (_name, verdict, expected) => {
+    addItem("item-a", 1, "running");
+    pullRequestRun("run-a", "item-a", 1, "low");
+    createSqlitePrClaimCheckRepository(db).save(
+      "run-a",
+      {
+        outcome: "complete",
+        examined: 1,
+        claims: [
+          {
+            quote: "All the tests pass",
+            verdict,
+            source: "judge",
+            reason: "The log has a failure.",
+          },
+        ],
+      },
+      T0,
+    );
+    const away = build();
+    const view = away.start();
+    move("item-a", "running", "in_review", 10);
+
+    expect(turnsOf(away, view.id)[0]?.contradicted).toBe(expected);
+  });
+
+  test("marks nothing for a pull request that was not checked", () => {
+    addItem("item-a", 1, "running");
+    pullRequestRun("run-a", "item-a", 1, "low");
+    const away = build();
+    const view = away.start();
+    move("item-a", "running", "in_review", 10);
+
+    expect(turnsOf(away, view.id)[0]?.contradicted).toBe(false);
+  });
+
+  test("gives the kind of failure of a failed item", () => {
+    addItem("item-a", 1, "running");
+    addRun("run-a", "item-a", -30, 0, true, {
+      result: "failed",
+      failureKind: "checks_failed",
+    });
+    const away = build();
+    const view = away.start();
+    move("item-a", "running", "failed", 10, "checks_failed");
+
+    expect(turnsOf(away, view.id)[0]?.failureKind).toBe("checks_failed");
+  });
+
+  test("gives no kind of failure for a failed item without a run", () => {
+    addItem("item-a", 1, "running");
+    const away = build();
+    const view = away.start();
+    move("item-a", "running", "failed", 10, "checks_failed");
+
+    expect(turnsOf(away, view.id)[0]?.failureKind).toBeNull();
+  });
+
+  test("gives the reason of a paused item", () => {
+    addItem("item-a", 1, "running");
+    addRun("run-a", "item-a", -30, 0, false, {
+      result: "paused",
+      pauseReason: "ci_files_changed",
+    });
+    const away = build();
+    const view = away.start();
+    move("item-a", "running", "paused", 10, "ci_files_changed");
+
+    expect(turnsOf(away, view.id)[0]?.pauseReason).toBe("ci_files_changed");
+  });
+
+  test("gives no reason for a paused item without a run", () => {
+    addItem("item-a", 1, "running");
+    const away = build();
+    const view = away.start();
+    move("item-a", "running", "paused", 10, "ci_files_changed");
+
+    expect(turnsOf(away, view.id)[0]?.pauseReason).toBeNull();
+  });
+});
+
+describe("the notice about the update", () => {
+  test.each([
+    ["the version is the same", "v0.31.0", "v0.31.0"],
+    ["the start has no tag", null, "v0.32.0"],
+    ["the end has no tag", "v0.31.0", null],
+  ] as const)("adds none when %s", (_name, startTag, endTag) => {
+    version = { commit: null, tag: startTag };
+    const away = build(() => version);
+    const view = away.start();
+    version = { commit: null, tag: endTag };
+
+    const result = away.end(view.id);
+
+    expect(result.ok && result.summary.notices).toEqual([]);
+  });
+});
+
+describe("the notice about the proposals", () => {
+  test("counts the open proposals made during the away", () => {
+    const away = build();
+    const view = away.start();
+    setMinutes(30);
+    db.insert(auditProposals)
+      .values({
+        title: "Proposal",
+        stage: "design",
+        treatment: "open",
+        createdAt: now,
+      })
+      .run();
+    setMinutes(60);
+
+    const result = away.end(view.id);
+
+    expect(result.ok && result.summary.notices).toEqual([
+      { kind: "proposal", count: 1 },
+    ]);
   });
 });

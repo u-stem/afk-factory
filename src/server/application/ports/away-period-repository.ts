@@ -17,7 +17,7 @@ export type AwayEnd = {
   readonly limitedMs: number;
 };
 
-/** 離席1回の記録。 */
+/** 離席1回の、始めの記録。 */
 export type AwayPeriod = {
   readonly id: string;
   readonly startedAt: Date;
@@ -31,9 +31,10 @@ export type AwayPeriod = {
   readonly turnsAtStart: readonly string[];
   /** 始めたときに終わっていなかった実行の、ID ごとの費用(米ドル)。 */
   readonly costsAtStart: ReadonlyMap<string, number>;
-  /** 終えていれば、終わりの記録。続いていれば null。 */
-  readonly end: AwayEnd | null;
 };
+
+/** 終えた離席の記録。始めの記録に、終わりの記録を足したもの。 */
+export type EndedAwayPeriod = AwayPeriod & { readonly end: AwayEnd };
 
 /** 離席を始める入力。 */
 export type StartAway = {
@@ -62,7 +63,7 @@ export type EndAway = AwayEnd & {
 
 /** 離席を終えた結果。 */
 type EndedAway = {
-  readonly period: AwayPeriod;
+  readonly period: EndedAwayPeriod;
   /** 今回の呼び出しが、離席の入れた自動進行を、切に戻したか。 */
   readonly turnedOffAutoRun: boolean;
 };
@@ -77,11 +78,11 @@ export interface AwayPeriodRepository {
   /** 続いている離席を返す。なければ `undefined`。開いた離席は、たかだか1つである。 */
   findOpen(): AwayPeriod | undefined;
 
-  /** ID の離席を返す。なければ `undefined`。 */
-  findById(id: string): AwayPeriod | undefined;
+  /** ID の、終えた離席を返す。続いている離席と、ない ID は `undefined`。 */
+  findEndedById(id: string): EndedAwayPeriod | undefined;
 
   /** 最後に終えた離席を返す。終えた時刻が新しいものである。なければ `undefined`。 */
-  findLastEnded(): AwayPeriod | undefined;
+  findLastEnded(): EndedAwayPeriod | undefined;
 
   /**
    * 離席を始める。

@@ -137,6 +137,14 @@ describe("humanTurnOf for a pause", () => {
     );
   });
 
+  test("is a turn when the last run has no reason for the pause", () => {
+    expect(humanTurnOf(paused(null))).toBe("failure");
+  });
+
+  test("is a turn when the last run has no reason for the pause", () => {
+    expect(humanTurnOf(paused(null))).toBe("failure");
+  });
+
   test("is a turn when a paused item has no run to read", () => {
     expect(humanTurnOf(source({ status: "paused" }))).toBe("failure");
   });

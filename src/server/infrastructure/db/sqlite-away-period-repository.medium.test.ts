@@ -224,8 +224,10 @@ describe("start", () => {
     expect([...period.costsAtStart]).toEqual([["run-1", 1.5]]);
   });
 
-  test("starts with no end", () => {
-    expect(repository().start(startInput()).period.end).toBeNull();
+  test("does not find the open away as one that ended", () => {
+    repository().start(startInput());
+
+    expect(repository().findEndedById("away-1")).toBeUndefined();
   });
 
   test("reports that it started", () => {
@@ -418,7 +420,7 @@ describe("end", () => {
     repository().end(endInput());
     repository().end(endInput({ endedAt: new Date(T1.getTime() + 1) }));
 
-    expect(repository().findById("away-1")?.end?.endedAt).toEqual(T1);
+    expect(repository().findEndedById("away-1")?.end.endedAt).toEqual(T1);
   });
 
   test("lets a new away start after the end", () => {
@@ -478,7 +480,7 @@ describe("find", () => {
   test("finds nothing before any away", () => {
     expect([
       repository().findOpen(),
-      repository().findById("away-1"),
+      repository().findEndedById("away-1"),
       repository().findLastEnded(),
     ]).toEqual([undefined, undefined, undefined]);
   });
@@ -498,6 +500,49 @@ describe("find", () => {
     );
 
     expect(repository().findLastEnded()?.id).toBe("away-2");
+  });
+
+  test("throws for a row that ended without the rest of the end", () => {
+    db.insert(awayPeriods)
+      .values({
+        id: "away-half",
+        startedAt: T0,
+        firstChangeId: 0,
+        turnsAtStart: "[]",
+        costsAtStart: "{}",
+        endedAt: T1,
+      })
+      .run();
+
+    expect(() => repository().findLastEnded()).toThrow("away-half");
+  });
+
+  test("throws for a row whose JSON has another shape", () => {
+    db.insert(awayPeriods)
+      .values({
+        id: "away-shape",
+        startedAt: T0,
+        firstChangeId: 0,
+        turnsAtStart: '"item-a"',
+        costsAtStart: "{}",
+      })
+      .run();
+
+    expect(() => repository().findOpen()).toThrow("away-shape");
+  });
+
+  test("throws for a row whose JSON has another shape", () => {
+    db.insert(awayPeriods)
+      .values({
+        id: "away-shape",
+        startedAt: T0,
+        firstChangeId: 0,
+        turnsAtStart: '"item-a"',
+        costsAtStart: "{}",
+      })
+      .run();
+
+    expect(() => repository().findOpen()).toThrow("away-shape");
   });
 
   test("throws for a row that cannot be read", () => {

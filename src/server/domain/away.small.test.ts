@@ -80,6 +80,18 @@ describe("workMsOf", () => {
     expect(workMsOf(changes, new Set(), START, END)).toBe(110 * MINUTE);
   });
 
+  test("keeps counting through a row that stays running", () => {
+    const changes = [change("a", "running", "running", 10)];
+
+    expect(workMsOf(changes, new Set(), START, END)).toBe(120 * MINUTE);
+  });
+
+  test("counts nothing for an item that never ran", () => {
+    const changes = [change("a", "todo", "canceled", 10, "cancel")];
+
+    expect(workMsOf(changes, new Set(), START, END)).toBe(0);
+  });
+
   test("counts a run that restarts after leaving running", () => {
     const changes = [
       change("a", "todo", "running", 0),
@@ -134,6 +146,17 @@ describe("limitedMsOf", () => {
     ];
 
     expect(limitedMsOf(changes, [], START, END)).toBe(10 * MINUTE);
+  });
+
+  test("counts a pause inside another pause once", () => {
+    const changes = [
+      change("a", "running", "paused", 10, "usage_limit"),
+      change("b", "running", "paused", 20, "usage_limit"),
+      change("b", "paused", "running", 50, "usage_limit_reset"),
+      change("a", "paused", "running", 100, "usage_limit_reset"),
+    ];
+
+    expect(limitedMsOf(changes, [], START, END)).toBe(90 * MINUTE);
   });
 
   test("ignores a pause that the usage limit did not cause", () => {
@@ -202,7 +225,9 @@ describe("turnsDuringAway", () => {
         turnsAtStart: new Set(),
         changes,
       }),
-    ).toEqual([{ workItemId: "a", at: new Date(START + 30 * MINUTE) }]);
+    ).toEqual([
+      { workItemId: "a", status: "failed", at: new Date(START + 30 * MINUTE) },
+    ]);
   });
 
   test("leaves out an item that was a turn at the start and did not move", () => {
@@ -227,7 +252,9 @@ describe("turnsDuringAway", () => {
         turnsAtStart: new Set(["a"]),
         changes,
       }),
-    ).toEqual([{ workItemId: "a", at: new Date(START + 50 * MINUTE) }]);
+    ).toEqual([
+      { workItemId: "a", status: "failed", at: new Date(START + 50 * MINUTE) },
+    ]);
   });
 
   test("gives no time to a turn without a change", () => {
@@ -237,7 +264,29 @@ describe("turnsDuringAway", () => {
         turnsAtStart: new Set(),
         changes: [],
       }),
-    ).toEqual([{ workItemId: "a", at: null }]);
+    ).toEqual([{ workItemId: "a", status: "merge_checking", at: null }]);
+  });
+
+  test("falls back to the last change when none moves into the current status", () => {
+    const changes = [change("a", "todo", "running", 5)];
+
+    expect(
+      turnsDuringAway({
+        current: [{ workItemId: "a", status: "merge_checking" }],
+        turnsAtStart: new Set(),
+        changes,
+      })[0]?.at,
+    ).toEqual(new Date(START + 5 * MINUTE));
+  });
+
+  test("keeps what it was given beside the time", () => {
+    const result = turnsDuringAway({
+      current: [{ workItemId: "a", status: "failed", extra: 1 }],
+      turnsAtStart: new Set(),
+      changes: [],
+    });
+
+    expect(result[0]?.extra).toBe(1);
   });
 
   test("does not count a change that kept the status as a move", () => {

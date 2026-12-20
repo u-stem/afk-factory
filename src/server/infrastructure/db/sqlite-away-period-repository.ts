@@ -4,6 +4,7 @@ import { z } from "zod";
 import type {
   AwayPeriod,
   AwayPeriodRepository,
+  EndedAwayPeriod,
 } from "@/server/application/ports/away-period-repository";
 import type { SettingChangeEntry } from "@/server/domain/setting-change";
 import type { AppDatabase } from "@/server/infrastructure/db/open-database";
@@ -40,9 +41,9 @@ function parseColumn<Output>(
   throw new Error(`Invalid away period row ${row.id}: ${column} invalid_value`);
 }
 
-// 1行を読み戻す。終わりの列は、終えた行だけが、すべて持つ。
-function decode(row: Row): AwayPeriod {
-  const base = {
+// 始めの列を読み戻す。
+function decodeStart(row: Row): AwayPeriod {
+  return {
     id: row.id,
     startedAt: row.startedAt,
     startTag: row.startTag,
@@ -61,9 +62,13 @@ function decode(row: Row): AwayPeriod {
       ),
     ),
   };
+}
+
+// 終えた行を読み戻す。終わりの列は、終えた行だけが、すべて持つ。
+function decodeEnded(row: Row): EndedAwayPeriod {
   const { endedAt, lastChangeId, turns, workMs, costUsd, limitedMs } = row;
-  if (endedAt === null) return { ...base, end: null };
   if (
+    endedAt === null ||
     lastChangeId === null ||
     turns === null ||
     workMs === null ||
@@ -73,7 +78,7 @@ function decode(row: Row): AwayPeriod {
     throw new Error(`Invalid away period row ${row.id}: end invalid_value`);
   }
   return {
-    ...base,
+    ...decodeStart(row),
     end: {
       endedAt,
       lastChangeId,
@@ -114,19 +119,19 @@ export function createSqliteAwayPeriodRepository(
       .from(awayPeriods)
       .where(isNull(awayPeriods.endedAt))
       .get();
-    return row === undefined ? undefined : decode(row);
+    return row === undefined ? undefined : decodeStart(row);
   }
 
   return {
     findOpen: () => findOpenIn(db),
 
-    findById(id) {
+    findEndedById(id) {
       const row = db
         .select()
         .from(awayPeriods)
-        .where(eq(awayPeriods.id, id))
+        .where(and(eq(awayPeriods.id, id), isNotNull(awayPeriods.endedAt)))
         .get();
-      return row === undefined ? undefined : decode(row);
+      return row === undefined ? undefined : decodeEnded(row);
     },
 
     findLastEnded() {
@@ -137,7 +142,7 @@ export function createSqliteAwayPeriodRepository(
         .orderBy(desc(awayPeriods.endedAt), desc(awayPeriods.id))
         .limit(1)
         .get();
-      return row === undefined ? undefined : decode(row);
+      return row === undefined ? undefined : decodeEnded(row);
     },
 
     start(input) {
@@ -189,7 +194,6 @@ export function createSqliteAwayPeriodRepository(
               costsAtStart: new Map(
                 unfinished.map((run) => [run.id, run.costUsd] as const),
               ),
-              end: null,
             },
             started: true,
             turnedOnAutoRun: autoRunChangeId !== null,
