@@ -1796,6 +1796,41 @@ describe("the outcome of a round", () => {
     expect(await round(fakeGithub({}))()).toBe("off");
   });
 
+  test("is off when the switch was turned off while GitHub was read", async () => {
+    turnOn();
+    addProduct("p1", [BLOG]);
+    const settings = createSqliteFactorySettingsRepository(db, {
+      clock: systemClock,
+    });
+    const github: ReadingGithub = {
+      readLabeledIssues: async () => {
+        settings.update({ issueIntake: false }, "api");
+        return ok(labeledIssues([issue("I_1")]));
+      },
+      createLabel: async () => ({ ok: true, outcome: "exists" }),
+    };
+
+    expect(await round(github)()).toBe("off");
+  });
+
+  test("is off when the switch was turned off while a label was created", async () => {
+    turnOn();
+    addProduct("p1", [BLOG]);
+    const settings = createSqliteFactorySettingsRepository(db, {
+      clock: systemClock,
+    });
+    const github: ReadingGithub = {
+      readLabeledIssues: async () =>
+        ok(labeledIssues([], { labelExists: false })),
+      createLabel: async () => {
+        settings.update({ issueIntake: false }, "api");
+        return { ok: true, outcome: "created" };
+      },
+    };
+
+    expect(await round(github)()).toBe("off");
+  });
+
   test("is read when every repository was read", async () => {
     turnOn();
     addProduct("p1", [BLOG]);

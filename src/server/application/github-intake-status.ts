@@ -4,7 +4,7 @@ import type { FactorySettingsRepository } from "@/server/application/ports/facto
 /**
  * ラベルを付けた Issue か PR を読む1回の結果。
  *
- * - `off`: 設定が切れていて、GitHub を読まなかった
+ * - `off`: 設定が切れていて、GitHub を読まなかったか、読む途中で切れて、残りを読まなかった
  * - `read`: 読むべきリポジトリを、すべて読めた。読むリポジトリがなかったときも含む
  * - `failed`: 読めなかったリポジトリがある(gh の失敗、読めないリポジトリ、別のリポジトリが答えた、扱う途中の例外)
  */

@@ -78,7 +78,7 @@ const REVIEW_KINDS = [REVIEW_KIND];
  * @param deps 設定、プロダクト、作業項目の保存先、GitHub の PR を読む ports、ラベルを作る ports、PR の扱いの保存先、時刻と ID の ports、着手の確かめを促す関数、記録の出し先。
  *   `onError` は、1つのリポジトリを扱う途中の例外を渡す。そのリポジトリだけを飛ばし、残りを続ける。
  * @returns 1回分を流す関数。GitHub に問い合わせるので、数秒かかることがある。
- *   読んだ結果(`IntakeReadOutcome`)を返す。設定が切れていれば `off`、読めなかったリポジトリがあれば `failed` である。
+ *   読んだ結果(`IntakeReadOutcome`)を返す。設定が切れていれば、読む途中で切れたときも含めて `off`、読めなかったリポジトリがあれば `failed` である。
  */
 export function createAddGithubPullRequests(deps: {
   readonly settings: Pick<FactorySettingsRepository, "get">;
@@ -217,6 +217,8 @@ export function createAddGithubPullRequests(deps: {
     readonly added: number;
     readonly stop: boolean;
     readonly failed: boolean;
+    // 途中で設定が切れて、残りを読まずに止めたか。
+    readonly off?: boolean;
   }> {
     // ラベルごとに1回ずつ読み、PR を ID でまとめる。同じ PR が、複数のラベルの答えに入るため。
     // 確かめる読み手とリポジトリは、その PR を最初に返した答えのものにする。確かめと、足す行き先と、同意した先頭を、同じ答えにそろえる。
@@ -277,10 +279,10 @@ export function createAddGithubPullRequests(deps: {
     // すべてのラベルが読めたときだけ、読めなかった記録を忘れる。1つでも読めなければ、ここまで来ない。
     forget(readKey(route.repository));
     // 待つ間に、設定が切れたかもしれない。切れていれば、GitHub に書かず、足さない。
-    if (!enabled()) return { added: 0, stop: true, failed: false };
+    if (!enabled()) return { added: 0, stop: true, failed: false, off: true };
     for (const label of missing) {
       await createLabel(route.repository, label);
-      if (!enabled()) return { added: 0, stop: true, failed: false };
+      if (!enabled()) return { added: 0, stop: true, failed: false, off: true };
     }
     // この先の流れは、待たずに同期で進む。
     const records = deps.store.findRecords([...candidates.keys()]);
@@ -459,11 +461,13 @@ export function createAddGithubPullRequests(deps: {
     const routes = issueRoutes(products, deps.settings.get().issueLabelPrefix);
     let added = 0;
     let failed = false;
+    let off = false;
     for (const route of routes) {
       try {
         const result = await addFor(route);
         added += result.added;
         failed ||= result.failed;
+        off = result.off === true;
         if (result.stop) break;
       } catch (error) {
         failed = true;
@@ -471,6 +475,8 @@ export function createAddGithubPullRequests(deps: {
       }
     }
     if (added > 0) deps.onMayStart();
+    // 途中で設定が切れたら、残りを読んでいないので、読み終えたとはしない。
+    if (off) return "off";
     return failed ? "failed" : "read";
   };
 }
