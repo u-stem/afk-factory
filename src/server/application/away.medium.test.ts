@@ -604,15 +604,47 @@ describe("the last away", () => {
     ]);
   });
 
-  test("opens again after the return", () => {
+  test("opens again after a return in which a status moved", () => {
+    addItem("item-a", 1, "running");
     const away = build();
     const view = away.start();
+    move("item-a", "running", "in_review", 10);
     away.end(view.id);
 
     expect([away.state.last()?.id, away.state.hasLast()]).toEqual([
       view.id,
       true,
     ]);
+  });
+
+  test("opens again after a return on another version", () => {
+    const away = build();
+    const view = away.start();
+    version = { tag: "v0.32.0", commit: "b".repeat(40) };
+    away.end(view.id);
+
+    expect([away.state.last()?.id, away.state.hasLast()]).toEqual([
+      view.id,
+      true,
+    ]);
+  });
+
+  test("does not open again a return in which nothing happened", () => {
+    const away = build();
+    away.end(away.start().id);
+
+    expect([away.state.last(), away.state.hasLast()]).toEqual([null, false]);
+  });
+
+  test("keeps the earlier away that had something, after a short one", () => {
+    addItem("item-a", 1, "running");
+    const away = build();
+    const first = away.start();
+    move("item-a", "running", "in_review", 10);
+    away.end(first.id);
+    away.end(away.start().id);
+
+    expect(away.state.last()?.id).toBe(first.id);
   });
 
   test("has no current away after the return", () => {
@@ -896,6 +928,39 @@ describe("the rows of the summary", () => {
     expect(turnsOf(away, view.id)[0]?.pauseReason).toBe("ci_files_changed");
   });
 
+  test.each(["ci_failed", "ci_pending"] as const)(
+    "gives the problem %s of the merge check of an item that waits for a person",
+    (problem) => {
+      addItem("item-a", 1, "running");
+      overrides.set("item-a", { postMergeProblem: problem });
+      const away = build();
+      const view = away.start();
+      move("item-a", "running", "merge_checking", 10);
+
+      expect(turnsOf(away, view.id)[0]?.postMergeProblem).toBe(problem);
+    },
+  );
+
+  test("gives no problem for an item that is not in a merge check", () => {
+    addItem("item-a", 1, "running");
+    const away = build();
+    const view = away.start();
+    move("item-a", "running", "failed", 10, "checks_failed");
+
+    expect(turnsOf(away, view.id)[0]?.postMergeProblem).toBeNull();
+  });
+
+  test("gives the problem again when the summary is opened again", () => {
+    addItem("item-a", 1, "running");
+    overrides.set("item-a", { postMergeProblem: "ci_failed" });
+    const away = build();
+    const view = away.start();
+    move("item-a", "running", "merge_checking", 10);
+    away.end(view.id);
+
+    expect(away.state.last()?.turns[0]?.postMergeProblem).toBe("ci_failed");
+  });
+
   test("gives no reason for a paused item without a run", () => {
     addItem("item-a", 1, "running");
     const away = build();
@@ -1040,8 +1105,10 @@ describe("a read that fails", () => {
   });
 
   test("gives the summary when the notices and the changes cannot be read", () => {
+    addItem("item-a", 1, "running");
     const away = build();
     const view = away.start();
+    move("item-a", "running", "done", 10);
     away.end(view.id);
     const again = build({
       history: (real) => ({
