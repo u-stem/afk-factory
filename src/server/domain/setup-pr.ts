@@ -28,7 +28,7 @@ export const SETUP_PR_LIMITS = {
 export const PR_NOTE_GUIDANCE = [
   "`reviewPoints` は、人が実際に決めることだけを書きます。",
   "`excluded` は、読み手が入っていると思うはずなのに、入れなかったコマンドだけを、短い理由を1つ付けて書きます。",
-  "本文は、足したものと、流した検証の結果を、短く書きます。",
+  "本文は、足したものを、短く書きます。",
   "`reviewPoints` と `excluded` に書いたことは、本文で繰り返しません。",
 ] as const;
 
