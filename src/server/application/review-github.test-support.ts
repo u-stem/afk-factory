@@ -78,6 +78,7 @@ export function createFakeReviewGithub(options: FakeReviewGithubOptions) {
   const threadReplies: { readonly threadId: string; readonly body: string }[] =
     [];
   const conversation: string[] = [];
+  const hiddenReviews: string[] = [];
   const resolved: string[] = [];
   const eyes: string[] = [];
   const url = `https://github.com/${options.repository}/pull/${options.number}`;
@@ -301,6 +302,10 @@ export function createFakeReviewGithub(options: FakeReviewGithubOptions) {
         },
       };
     },
+    hideReview: async ({ reviewId }) => {
+      hiddenReviews.push(reviewId);
+      return { ok: true };
+    },
     resolveThread: async ({ threadId }) => {
       resolved.push(threadId);
       return { ok: true };
@@ -327,6 +332,8 @@ export function createFakeReviewGithub(options: FakeReviewGithubOptions) {
     posted,
     threadReplies,
     conversation,
+    /** 隠したレビューの ID。隠した順。 */
+    hiddenReviews,
     resolved,
     eyes,
     /** 書き込める人が、行のコメントのスレッドに返信する。 */

@@ -61,6 +61,15 @@ export interface GithubReplies {
   resolveThread(input: { readonly threadId: string }): Promise<ResolveAnswer>;
 
   /**
+   * 送ったレビューの本文を、古いもの(`OUTDATED`)として隠す。隠したレビューを隠しても、何も変わらない。
+   *
+   * 行のコメントとスレッドは、隠れない。
+   *
+   * @param input `reviewId` は、レビューの ID(GraphQL のノードの ID)。
+   */
+  hideReview(input: { readonly reviewId: string }): Promise<ResolveAnswer>;
+
+  /**
    * PR の会話に、コメントを1つ書く。
    *
    * @param input `pullRequestId` は、PR の ID(GraphQL のノードの ID)。`body` は、コメントの全文。

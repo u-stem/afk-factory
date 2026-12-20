@@ -47,6 +47,10 @@ export const REPLY_TO_THREAD_MUTATION =
 export const RESOLVE_THREAD_MUTATION =
   "mutation($thread: ID!) { resolveReviewThread(input: {threadId: $thread}) { thread { id isResolved } } }";
 
+/** 送ったレビューの本文を、古いものとして隠す GraphQL の変更。隠れたかだけを返させる。 */
+export const HIDE_REVIEW_MUTATION =
+  "mutation($review: ID!) { minimizeComment(input: {subjectId: $review, classifier: OUTDATED}) { minimizedComment { isMinimized } } }";
+
 /** PR の会話にコメントを書く GraphQL の変更。コメントの ID と URL だけを返させる。 */
 export const ADD_COMMENT_MUTATION =
   "mutation($subject: ID!, $body: String!) { addComment(input: {subjectId: $subject, body: $body}) { commentEdge { node { id databaseId url } } } }";
@@ -111,6 +115,14 @@ const resolveThreadSchema = z.object({
         id: z.string().regex(NODE_ID),
         isResolved: z.literal(true),
       }),
+    }),
+  }),
+});
+
+const hideReviewSchema = z.object({
+  data: z.object({
+    minimizeComment: z.object({
+      minimizedComment: z.object({ isMinimized: z.literal(true) }),
     }),
   }),
 });
@@ -284,10 +296,13 @@ function isGone(result: CappedCommandResult): boolean {
   );
 }
 
-// スレッドを解決した結果を、`ResolveAnswer` にする。宛先がないことは、断られたこととは分けて返す。
-function judgeResolve(result: CappedCommandResult): ResolveAnswer {
+// スレッドを解決した結果と、レビューを隠した結果を、`ResolveAnswer` にする。宛先がないことは、断られたこととは分けて返す。
+function judgeResolve(
+  result: CappedCommandResult,
+  schema: typeof resolveThreadSchema | typeof hideReviewSchema,
+): ResolveAnswer {
   const judged = judgeMutation(result, (body) =>
-    resolveThreadSchema.safeParse(body).success ? true : undefined,
+    schema.safeParse(body).success ? true : undefined,
   );
   if (judged.ok) return { ok: true };
   return judged.outcome === "rejected" && isGone(result)
@@ -460,6 +475,15 @@ export function createGhReplies(options: GhWriteOptions): GithubReplies {
         await runMutation(options, RESOLVE_THREAD_MUTATION, {
           thread: threadId,
         }),
+        resolveThreadSchema,
+      );
+    },
+
+    async hideReview({ reviewId }) {
+      if (!NODE_ID.test(reviewId)) return { ok: false, outcome: "rejected" };
+      return judgeResolve(
+        await runMutation(options, HIDE_REVIEW_MUTATION, { review: reviewId }),
+        hideReviewSchema,
       );
     },
   };

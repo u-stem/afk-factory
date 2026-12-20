@@ -171,6 +171,7 @@ function setUp(
     settings: { get: () => SETTINGS_ON },
     replies: {
       resolveThread: async () => ({ ok: true }),
+      hideReview: async () => ({ ok: true }),
       replyToThread: async (input) => {
         posted.push(input);
         return config.write(input);

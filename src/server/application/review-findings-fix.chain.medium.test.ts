@@ -294,6 +294,7 @@ function setUp() {
     // レビューは、指摘のあるものだけを流す。指摘のないレビューを完了にする段は、この連鎖の外である。
     cleanReviews: { complete: () => undefined },
     resolveThreads: async () => "go",
+    hideSuperseded: async () => "go",
     idGenerator: { generate: () => crypto.randomUUID() },
     log: () => undefined,
   });

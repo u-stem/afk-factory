@@ -242,6 +242,7 @@ function setUp() {
     comments: fake.reading,
     replies: {
       resolveThread: async () => ({ ok: true }),
+      hideReview: async () => ({ ok: true }),
       replyToThread: async () => {
         throw new Error("the comments of this chain are in the conversation");
       },

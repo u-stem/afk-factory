@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 
 import { sql } from "drizzle-orm";
 
+import { createHideSupersededReviews } from "@/server/application/hide-superseded-reviews";
 import { createPostPullRequestReviews } from "@/server/application/post-pull-request-reviews";
 import { createFakeReviewGithub } from "@/server/application/review-github.test-support";
 import { createRunWorld } from "@/server/application/run-world.test-support";
@@ -20,6 +21,7 @@ import { createSqlitePullRequestReviewStore } from "@/server/infrastructure/db/s
 import { createSqliteReviewPostStore } from "@/server/infrastructure/db/sqlite-review-post-store";
 import { createSqliteReviewReplyStore } from "@/server/infrastructure/db/sqlite-review-reply-store";
 import { createSqliteRunRepository } from "@/server/infrastructure/db/sqlite-run-repository";
+import { createSqliteSupersededReviewStore } from "@/server/infrastructure/db/sqlite-superseded-review-store";
 import { createSqliteWorkItemRepository } from "@/server/infrastructure/db/sqlite-work-item-repository";
 import { createPostTextPreparer } from "@/server/infrastructure/markdown/post-text-preparer";
 import {
@@ -215,6 +217,14 @@ function setUp() {
     pause: async () => undefined,
     cleanReviews: { complete: () => undefined },
     resolveThreads: async () => "go",
+    hideSuperseded: createHideSupersededReviews({
+      settings: { get: () => SETTINGS },
+      store: createSqliteSupersededReviewStore(db),
+      replies: github.writer,
+      clock: { now: () => now },
+      pause: async () => undefined,
+      log: () => undefined,
+    }),
     idGenerator: { generate: () => crypto.randomUUID() },
     log: () => undefined,
   });
@@ -329,6 +339,22 @@ describe("a review of a pull request, from the first report to the re-review", (
         review.body.includes("Review number 2"),
       ),
     ).toEqual([false, true]);
+  });
+
+  test("hides the first review in the round after the second was written, once", async () => {
+    const world = setUp();
+    await world.run();
+    now = minutesLater(10);
+    await world.postReviews();
+    await world.reply();
+    await world.run();
+    now = minutesLater(10);
+    await world.postReviews();
+
+    await world.postReviews();
+    await world.postReviews();
+
+    expect(world.github.hiddenReviews).toEqual(["PRR_1"]);
   });
 
   test("starts no more re-reviews after the limit of automatic re-reviews in a row", async () => {

@@ -289,6 +289,14 @@ type World = {
   completions: string[];
   /** 渡された項目の ID を、記録のほかに受ける関数。本物の完了を、つなぐときに使う。 */
   alsoComplete: ((workItemId: string) => void) | undefined;
+  /** 前のレビューを隠す段が、呼ばれたときに受けた値と、そのときの項目 1 の投稿の状態と、スレッドを解決する段が呼ばれた数。 */
+  hideCalls: {
+    readonly writes: number;
+    readonly state: string | undefined;
+    readonly resolved: number;
+  }[];
+  hideNext: "go" | "backoff" | "full";
+  hideThrows: boolean;
   /** 前の指摘のスレッドを解決する段が、呼ばれたときに受けた、回の値と、そのときの項目 1 の投稿の状態。 */
   resolveCalls: {
     readonly writes: number;
@@ -357,6 +365,9 @@ function setUp(local: LocalNames = LOCAL) {
     completions: [],
     alsoComplete: undefined,
     resolveCalls: [],
+    hideCalls: [],
+    hideNext: "go",
+    hideThrows: false,
     resolveNext: "go",
     resolveWrites: 0,
     resolveThrows: false,
@@ -428,6 +439,15 @@ function setUp(local: LocalNames = LOCAL) {
         world.completions.push(workItemId);
         world.alsoComplete?.(workItemId);
       },
+    },
+    hideSuperseded: async (round) => {
+      world.hideCalls.push({
+        writes: round.writes,
+        state: post()?.state,
+        resolved: world.resolveCalls.length,
+      });
+      if (world.hideThrows) throw new Error("boom with a body");
+      return world.hideNext;
     },
     resolveThreads: async (round) => {
       world.resolveCalls.push({
@@ -2184,6 +2204,7 @@ describe("a review that GitHub refuses", () => {
             },
           };
         },
+        hideReview: async () => ({ ok: true }),
         resolveThread: async () => {
           events.push("resolve");
           return { ok: true };
@@ -3942,6 +3963,50 @@ describe("the work at the start of a round", () => {
     await setup.run();
 
     expect(state("item-2")).toBeUndefined();
+  });
+});
+
+describe("the hiding of the previous reviews", () => {
+  test("is run after the threads are resolved and before the reviews of the round are posted", async () => {
+    addReview();
+    const { world, run } = setUp();
+
+    await run();
+
+    expect(world.hideCalls).toEqual([
+      { writes: 0, state: undefined, resolved: 1 },
+    ]);
+  });
+
+  test("does not stop the posting when it throws", async () => {
+    addReview();
+    const { world, run } = setUp();
+    world.hideThrows = true;
+
+    await run();
+
+    expect(state()).toBe("posted");
+  });
+
+  test("ends the round at a rate limit", async () => {
+    addReview();
+    const { world, run } = setUp();
+    world.hideNext = "backoff";
+
+    await run();
+
+    expect(state()).toBeUndefined();
+  });
+
+  test("does not ask again while it backs off", async () => {
+    addReview();
+    const { world, run } = setUp();
+    world.hideNext = "backoff";
+    await run();
+
+    await run();
+
+    expect(world.hideCalls).toHaveLength(1);
   });
 });
 
