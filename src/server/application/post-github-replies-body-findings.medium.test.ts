@@ -130,6 +130,7 @@ function setUp(
         comments.push(input.body);
         return config.write(comments.length);
       },
+      hideReview: async () => ({ ok: true }),
       resolveThread: async () => {
         events.push("resolve");
         return { ok: true };

@@ -185,6 +185,7 @@ function setUp(overrides: Partial<Config> = {}) {
           },
         };
       },
+      hideReview: async () => ({ ok: true }),
       resolveThread: async (input) => {
         events.push(`resolve ${input.threadId}`);
         return config.resolve(input.threadId);
