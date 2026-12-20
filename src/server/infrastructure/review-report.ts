@@ -31,6 +31,7 @@ const findingAsked = z.object({
   label: labelSchema,
   title: z.string(),
   body: z.string(),
+  checked: z.array(z.string()),
 });
 
 // エージェントに頼む答えの形。`--json-schema` は、この形から作る。
@@ -70,6 +71,7 @@ const draftSchema = reportAsked.extend({
       findingAsked.extend({
         path: z.string().nullish(),
         line: z.number().nullish(),
+        checked: findingAsked.shape.checked.default([]),
       }),
     )
     .default([]),
@@ -124,6 +126,8 @@ const storedSchema = z.object({
       label: labelSchema,
       title: z.string(),
       body: z.string(),
+      // この欄を持たない古い報告は、空として読む。
+      checked: z.array(z.string()).default([]),
     }),
   ),
   unverified: z.array(z.string()),

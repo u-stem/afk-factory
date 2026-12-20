@@ -14,6 +14,7 @@ function finding(overrides: Partial<ReviewFinding> = {}): ReviewFinding {
     label: "must",
     title: "Missing check",
     body: "The value can be null.",
+    checked: [],
     ...overrides,
   };
 }

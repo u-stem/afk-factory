@@ -34,6 +34,7 @@ const REPORT: NonNullable<Run["reviewReport"]> = {
       label: "imo",
       title: "MARK-review-finding-title",
       body: "MARK-review-finding-body",
+      checked: [],
     },
   ],
   unverified: [],

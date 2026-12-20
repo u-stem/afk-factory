@@ -31,6 +31,7 @@ const PRE_REVIEW_OUTPUT = {
       label: "must",
       title: "価格のない商品が、先頭に並んでしまう",
       body: "価格が `null` の商品は、数の比べ方で `0` として扱われ、安い順の先頭に並ぶ。\n\n- 価格のない商品は、並びの最後に置く\n- 同じ価格の商品は、名前の順に並べて、並びが毎回同じになるようにする",
+      checked: [],
     },
     {
       path: "src/search/sort-products.ts",
@@ -38,6 +39,7 @@ const PRE_REVIEW_OUTPUT = {
       label: "imo",
       title: "並べ替えの結果を、描くたびに作り直している",
       body: "商品の一覧が変わらなくても、描くたびに並べ直している。結果を覚えておくと、無駄な計算を省ける。",
+      checked: [],
     },
     {
       path: null,
@@ -45,6 +47,7 @@ const PRE_REVIEW_OUTPUT = {
       label: "nits",
       title: "並べ替えの選択肢の名前が、一覧の見出しとそろっていない",
       body: "選択肢は「安い順」と「高い順」だが、見出しは「価格」と書かれている。見出しを「価格（安い順）」のように、選んだ順が分かる名前にすると、読み違えない。",
+      checked: [],
     },
     {
       path: "src/search/url-state.ts",
@@ -52,6 +55,7 @@ const PRE_REVIEW_OUTPUT = {
       label: "q",
       title: "選んだ順を、アドレスに残すとき、ほかの条件と混ざらないか",
       body: "アドレスの `sort` に、選んだ順を書いている。絞り込みの条件も、同じ書き方で書かれていると、読み違えることはないか。",
+      checked: [],
     },
   ],
   unverified: [
@@ -92,6 +96,7 @@ const PRE_REVIEW_NOT_FIXED_OUTPUT = {
       label: "must",
       title: "電話番号が空のとき、「未入力」と書かれずに、空の行が出る",
       body: "配送先の電話番号は任意の欄である。空のときに、見出しだけが残り、読む人が入力漏れと取り違える。\n\n- 空のときは、「未入力」と書く",
+      checked: [],
     },
     {
       path: "src/checkout/summary.tsx",
@@ -99,6 +104,7 @@ const PRE_REVIEW_NOT_FIXED_OUTPUT = {
       label: "imo",
       title: "電話番号の書式を整える関数を、ほかの画面と共通にしたい",
       body: "同じ書式の整え方が、請求先の画面にもある。共通の関数にすると、直す場所が1つになる。",
+      checked: [],
     },
     {
       path: "src/checkout/phone.ts",
@@ -106,6 +112,7 @@ const PRE_REVIEW_NOT_FIXED_OUTPUT = {
       label: "q",
       title: "国番号がない番号は、国内の番号として扱うのか",
       body: "番号の先頭に `+` がない場合の扱いが、どこにも書かれていない。",
+      checked: [],
     },
   ],
   unverified: [],

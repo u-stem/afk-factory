@@ -30,7 +30,7 @@ export type PrePrFindingHandling =
   | { readonly kind: "fix_unreadable" };
 
 /** 監査の頼みに載せる、PR 前のレビューの指摘1件。報告の指摘と、直しの記録から分かる扱いである。 */
-export type PrePrAuditFinding = ReviewFinding & {
+export type PrePrAuditFinding = Omit<ReviewFinding, "checked"> & {
   readonly review: "pre_pr";
   /** PR 前のレビューの記録の何件目か。1 から数え、古いほうが小さい。見送りと失敗の記録も数える。 */
   readonly round: number;
@@ -106,14 +106,17 @@ export function auditPrePrReviews(input: {
     const fix = input.fixes.find(
       (one) => one.runId === review.runId && one.headSha === review.headSha,
     );
-    const own = review.report.findings.map((one, index): PrePrAuditFinding => ({
-      ...one,
-      review: "pre_pr",
-      round: position + 1,
-      rounds: ordered.length,
-      index,
-      handling: handlingOf(fix, index),
-    }));
+    const own = review.report.findings.map(
+      // 監査は本文も先頭の300字(`BODY_MAX`)までしか使わないので、確かめたことは、監査に渡さない。
+      ({ checked: _checked, ...one }, index): PrePrAuditFinding => ({
+        ...one,
+        review: "pre_pr",
+        round: position + 1,
+        rounds: ordered.length,
+        index,
+        handling: handlingOf(fix, index),
+      }),
+    );
     findings.push(...own);
     reviews.push({
       outcome: "reviewed",

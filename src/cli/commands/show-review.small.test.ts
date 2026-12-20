@@ -22,6 +22,7 @@ const REPORT: NonNullable<Run["reviewReport"]> = {
       label: "imo",
       title: "空の語で全件を返す",
       body: "空の語を断っていません。\n\n直してください。",
+      checked: [],
     },
     {
       path: "docs/search.md",
@@ -29,6 +30,7 @@ const REPORT: NonNullable<Run["reviewReport"]> = {
       label: "nits",
       title: "",
       body: "",
+      checked: [],
     },
   ],
   unverified: ["テストは流していません"],
@@ -159,6 +161,21 @@ describe("afkctl show of a review", () => {
     );
   });
 
+  test("prints what was checked for a finding in a quotation", async () => {
+    const findings = REPORT.findings.map((finding) => ({
+      ...finding,
+      checked: ["空の語で再現した"],
+    }));
+    const result = await cli(
+      ["show", "16", "--result"],
+      routesOf({}, { reviewReport: { ...REPORT, findings } }),
+    );
+
+    expect(result.stdout).toContain(
+      "     確かめたこと(引用)\n  │ - 空の語で再現した\n",
+    );
+  });
+
   test("prints the state of a finding after its place", async () => {
     const result = await cli(
       ["show", "16", "--result"],
@@ -253,6 +270,7 @@ describe("afkctl show of a review", () => {
                 label: "imo",
                 title: "PR を分ける",
                 body: "",
+                checked: [],
               },
             ],
           },

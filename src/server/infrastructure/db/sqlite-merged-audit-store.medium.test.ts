@@ -584,6 +584,7 @@ describe("readEvidence", () => {
         label: "must",
         title: "Missing null check",
         body: "The value can be null.",
+        checked: [],
         ...overrides,
       };
     }
@@ -886,6 +887,7 @@ describe("readEvidence", () => {
         label: "must",
         title: "Missing null check",
         body: "The value can be null.",
+        checked: [],
         ...overrides,
       };
     }

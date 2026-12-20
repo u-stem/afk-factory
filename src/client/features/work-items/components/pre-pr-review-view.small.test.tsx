@@ -23,6 +23,7 @@ const REVIEWED: PrePrReviewView = {
         label: "must",
         title: "Reads the cache twice",
         body: "The second read can see a stale value.",
+        checked: [],
       },
       {
         path: null,
@@ -30,6 +31,7 @@ const REVIEWED: PrePrReviewView = {
         label: "nits",
         title: "A small thing",
         body: "",
+        checked: [],
       },
     ],
     unverified: ["The tests were not run"],

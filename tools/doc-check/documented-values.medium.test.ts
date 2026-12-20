@@ -71,6 +71,7 @@ function longestPrevious(): PreviousReview {
       label: "imo" as const,
       title: `Finding ${index}`,
       body: "b".repeat(REVIEW_REPORT_LIMITS.findingBody),
+      checked: [],
     }),
   );
   return {

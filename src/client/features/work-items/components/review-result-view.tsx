@@ -203,6 +203,16 @@ function FindingBody({
           <AgentMarkdown source={finding.body} headingBase={headingBase} />
         </div>
       )}
+      {finding.checked.length > 0 && (
+        <div className="mt-3">
+          <p className="text-xs text-muted-foreground">
+            {REVIEW_REPORT_HEADINGS.checked}
+          </p>
+          <div className="mt-1">
+            <UnverifiedList items={finding.checked} />
+          </div>
+        </div>
+      )}
       {fix !== undefined && "reply" in fix && (
         <FixReply caption={SHOWN_REPLY_LABELS[fix.status]} reply={fix.reply} />
       )}
@@ -210,14 +220,18 @@ function FindingBody({
   );
 }
 
-// 縮めた一覧の行を、押して開けるか。本文か、修正の実行の文(見送りの理由と回答)があるときだけ、開ける。
+// 縮めた一覧の行を、押して開けるか。本文か、確かめたことか、修正の実行の文(見送りの理由と回答)があるときだけ、開ける。
 function opensFinding(finding: ReviewFinding, fix: FindingFix | undefined) {
-  return finding.body !== "" || (fix !== undefined && "reply" in fix);
+  return (
+    finding.body !== "" ||
+    finding.checked.length > 0 ||
+    (fix !== undefined && "reply" in fix)
+  );
 }
 
 // 縮めた一覧の、指摘1件の行。場所、印、直し方の状態と、題を、1つの見出しの行に出す。
 // 行のどこを押しても開閉する。開くと、本文と、修正の実行の文が、高さごと出る。
-// 開く先がない行(本文も修正の実行の文もない指摘)は、押せない行として、文字だけを出す。
+// 開く先がない行(本文も、確かめたことも、修正の実行の文もない指摘)は、押せない行として、文字だけを出す。
 // 見送りと回答の状態は、閉じた行にも出る。開くと読める文があると、閉じたままで分かるため。
 // 開く矢印は右端に置き、いつも見せる(状況のタブの回と同じ)。行の字の位置を動かさない。開く先のない行には、矢印を出さない。
 // フォーカスの輪は、行の内側に描く(`ring-inset`)。外の箱に切られないため。
@@ -333,7 +347,7 @@ export function UnverifiedList({ items }: { items: readonly string[] }) {
  * 色では分けない。指摘の印は、文字で伝える。
  *
  * - 概要: エージェントが書いた総評。決まった形で書けなかった報告(`unstructured`)は、書いた平文がここに入る
- * - 指摘: 1件ごとに、場所(`path:line`)、印、直し方の状態(渡した指摘だけ)、題、本文。見送った指摘には、修正の実行が書いた理由を添える。なければ「指摘はありません。」の1行
+ * - 指摘: 1件ごとに、場所(`path:line`)、印、直し方の状態(渡した指摘だけ)、題、本文、確かめたこと(あるときだけ)。見送った指摘には、修正の実行が書いた理由を添える。なければ「指摘はありません。」の1行
  * - 確かめていないこと、確かめたこと: 項目がなければ、節ごと出さない
  * - 投稿: GitHub に書いていないとき(まだ、頼んだ、止めた、失敗、下書き)だけ、その文を出す。書いたときは何も出さない。あとから投稿できるレビューには、「GitHub に投稿する」のボタン(`postAction`)を、文の下に添える
  *   - 結果のタブには「投稿」のラベルがないので、文は、GitHub か投稿を名指しして、文だけで読める

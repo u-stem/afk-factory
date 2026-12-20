@@ -76,6 +76,7 @@ function report(): ReviewReport {
         label: "imo",
         title: "Reads twice",
         body: "The second read can be stale.",
+        checked: [],
       },
     ],
     unverified: [],

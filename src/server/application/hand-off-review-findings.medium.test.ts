@@ -75,6 +75,7 @@ function report(overrides: Partial<ReviewReport> = {}): ReviewReport {
         label: "imo",
         title: "Reads twice",
         body: "The second read can be stale.",
+        checked: [],
       },
       {
         path: null,
@@ -82,6 +83,7 @@ function report(overrides: Partial<ReviewReport> = {}): ReviewReport {
         label: "nits",
         title: "No test",
         body: "Nothing covers the change.",
+        checked: [],
       },
     ],
     unverified: [],
@@ -1230,6 +1232,7 @@ describe("the reasons that nothing is handed off", () => {
           label: "must",
           title: "Reads twice",
           body: "The second read can be stale.",
+          checked: [],
         },
       ],
     });

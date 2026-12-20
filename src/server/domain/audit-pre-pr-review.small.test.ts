@@ -33,6 +33,7 @@ function finding(
     label,
     title: "Missing check",
     body: "The value can be null.",
+    checked: [],
     ...overrides,
   };
 }

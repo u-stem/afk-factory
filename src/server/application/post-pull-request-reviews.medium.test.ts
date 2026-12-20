@@ -97,6 +97,7 @@ const FINDING: ReviewFinding = {
   label: "imo",
   title: "Reads twice",
   body: "The second read can be stale.",
+  checked: [],
 };
 
 // 行のコメントを読み戻した結果。パスと印は、`FINDING` を、位置 `index` の行のコメントにしたものと同じ。
@@ -108,6 +109,7 @@ function commentAt(nodeId: string, index = 0): ReadBackComment {
       label: FINDING.label,
       title: FINDING.title,
       body: FINDING.body,
+      checked: [],
       postId: "id-1",
       index,
     }),

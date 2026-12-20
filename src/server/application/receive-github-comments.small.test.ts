@@ -986,7 +986,7 @@ describe("the answers to the findings in the review body that the factory wrote 
                 id: "f1",
                 label: "must",
                 title: "Guard",
-                head: "質問に回答します。",
+                head: "**💬 質問に回答します**",
                 body: "Rename it to `load`.",
               },
             ],

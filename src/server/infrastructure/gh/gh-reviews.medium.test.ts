@@ -942,6 +942,7 @@ describe("readReviewComments", () => {
         label: "must",
         title: `Finding ${index}`,
         body: "",
+        checked: [],
         postId: "01a26dce-1d1d-770e-a8f5-c0e298346f77",
         index,
       });

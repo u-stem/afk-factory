@@ -244,7 +244,7 @@ describe("the reply to a finding", () => {
     await post();
 
     expect(bodies).toEqual([
-      "<!-- afk-factory -->\n`0123456` で対応しました。\n\nキャッシュの読み込みを1回にしました。\n\n<sub>AFK Factory による自動の返信です</sub>",
+      `<!-- afk-factory -->\n**✅ 対応しました** ― ${PUSHED_SHA}\n\nキャッシュの読み込みを1回にしました。\n\n<sub>AFK Factory による自動の返信です</sub>`,
     ]);
   });
 
@@ -379,7 +379,7 @@ describe("the reply to a finding", () => {
     await post();
 
     expect(bodies[0]).toBe(
-      "<!-- afk-factory -->\n対応を見送りました。\n\nこの変更は範囲外です。\n\n<sub>AFK Factory による自動の返信です</sub>",
+      "<!-- afk-factory -->\n**↩️ 対応を見送りました**\n\nこの変更は範囲外です。\n\n<sub>AFK Factory による自動の返信です</sub>",
     );
   });
 

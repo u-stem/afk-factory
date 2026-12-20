@@ -37,6 +37,21 @@ describe("reviewPlainText", () => {
     );
   });
 
+  test("writes what was checked for a finding under its body", () => {
+    const findings: ReviewReport["findings"] = [
+      {
+        path: null,
+        line: null,
+        label: "imo",
+        title: "T",
+        body: "B",
+        checked: ["C"],
+      },
+    ];
+
+    expect(reviewPlainText(report({ findings }))).toContain("T\nB\n- C");
+  });
+
   test("writes a finding with its place, weight, title and body", () => {
     expect(
       reviewPlainText(
@@ -48,6 +63,7 @@ describe("reviewPlainText", () => {
               label: "imo",
               title: "Title",
               body: "  Body with `code`.  ",
+              checked: [],
             },
           ],
         }),
@@ -66,6 +82,7 @@ describe("reviewPlainText", () => {
               label: "nits",
               title: "",
               body: "",
+              checked: [],
             },
           ],
         }),

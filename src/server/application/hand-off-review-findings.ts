@@ -26,6 +26,7 @@ import type { FactorySettings } from "@/server/domain/factory-settings";
 import { REQUEST_ENTRIES_MAX } from "@/server/domain/github-comment";
 import {
   FINDING_FIX_LIMIT,
+  findingBodyWithChecked,
   type ReviewReport,
 } from "@/server/domain/pull-request-review";
 import {
@@ -166,7 +167,10 @@ export function createHandOffReviewFindings(deps: {
       const held = await deps.textGate.gate(
         deps.textGate.render(report),
         candidate.runId,
-        report.findings.flatMap((finding) => [finding.title, finding.body]),
+        report.findings.flatMap((finding) => [
+          finding.title,
+          findingBodyWithChecked(finding),
+        ]),
       );
       if (held === "leak_scan_failed") return { stop: false };
       if (held !== undefined) {
@@ -312,7 +316,7 @@ function findingEntries(
   return report.findings.map((finding, index) => ({
     id: nextId(),
     kind: "review_finding",
-    body: finding.body,
+    body: findingBodyWithChecked(finding),
     github: null,
     finding: {
       reviewRunId: runId,
