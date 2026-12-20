@@ -134,6 +134,49 @@ describe("the prompts that continue", () => {
   });
 });
 
+describe("the prompts that ask for the answer in the text", () => {
+  test("the decision names its fields and asks for one json block without a tool call", () => {
+    const text = triagePrompt(false, "text");
+
+    expect([
+      text.includes("`json` の囲み1つだけ"),
+      text.includes("`safeToExecute`(真偽値)と `reason`(文字列)を持つ"),
+      text.includes("道具を呼び出さないでください"),
+    ]).toEqual([true, true, true]);
+  });
+
+  test("the report names its fields and asks for one json block without a tool call", () => {
+    const text = report({ answer: "text" });
+
+    expect([
+      text.includes("`json` の囲み1つだけ"),
+      text.includes("`summary`、`findings`、`unverified` を持つ"),
+      text.includes("道具を呼び出さないでください"),
+    ]).toEqual([true, true, true]);
+  });
+
+  test("the report names the results of the previous findings only when it has them", () => {
+    const shape = "`summary`、`findings`、`unverified`、`previous` を持つ";
+
+    expect([
+      report({ answer: "text", previousFindings: 2 }).includes(shape),
+      report({ answer: "text", previousFindings: 0 }).includes(shape),
+    ]).toEqual([true, false]);
+  });
+
+  test("the report does not forbid the spelling of a line break that JSON needs", () => {
+    expect(report({ answer: "text" })).not.toContain(
+      "改行の綴りは書かないでください",
+    );
+  });
+
+  test("the prompts with a schema say nothing about a json block", () => {
+    expect([triagePrompt(false), report()].join("\n")).not.toContain(
+      "`json` の囲み",
+    );
+  });
+});
+
 describe("triagePrompt", () => {
   test("asks to answer false when in doubt", () => {
     expect(triagePrompt(false)).toContain("迷うときは false");

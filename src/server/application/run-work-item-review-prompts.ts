@@ -8,6 +8,12 @@ import {
   SUGGESTION_GUIDE,
 } from "@/server/application/post-markdown-guide";
 import { hasFailedCheck, type ReviewCi } from "@/server/application/review-ci";
+import {
+  type AnswerForm,
+  JSON_BLOCK_ONLY_LINE,
+  JSON_LINE_BREAK_LINE,
+  NO_TOOL_CALLS_LINE,
+} from "@/server/application/run-work-item-prompts";
 import type { ChangeRequestReplyKind } from "@/server/domain/change-request";
 import {
   type CheckOutcome,
@@ -173,19 +179,31 @@ export function reviewPrompt(
 export const REVIEW_CONTINUE_PROMPT =
   "レビューは一時停止していました。止まったところから、続けてください。ファイルを書き換えないでください。コミットも push もしないでください。";
 
+// 動かしてよいかの判断を、`json` の囲み1つで答えさせる頼み。形の SSOT は `src/server/infrastructure/review-report.ts` の `REVIEW_TRIAGE_FORMAT` である。
+const TRIAGE_ANSWER_FORMAT_LINES: readonly string[] = [
+  JSON_BLOCK_ONLY_LINE,
+  "  - 囲みの中は、`safeToExecute`(真偽値)と `reason`(文字列)を持つ、JSON の値1つです。",
+  NO_TOOL_CALLS_LINE,
+];
+
 /**
  * 読み終えた後に、コードを動かしてよいかを尋ねる文を作る。
  *
- * 道具を渡さずに、レビューの続きのセッションで頼む。読んだ中身は、もうセッションの中にある。
+ * レビューの続きのセッションで頼む。読んだ中身は、もうセッションの中にある。
  * 答えは、エージェントの判断であり、境界ではない。ファクトリーは、判断が「動かさない」なら動かさない。
  *
  * @param retry 前の答えが、決まった形でなかったために、頼み直すか。
+ * @param answer 答えの渡し方(`AnswerForm`)。`text` のときは、答えの形も頼む。省くと `structured`。
  * @returns エージェントに渡す文。
  */
-export function triagePrompt(retry: boolean): string {
+export function triagePrompt(
+  retry: boolean,
+  answer: AnswerForm = "structured",
+): string {
   return [
     ...(retry ? ["前の答えは、決まった形ではありませんでした。"] : []),
     "読み終えました。次に、この PR のコードを、この Mac で動かして確かめてよいかを、決まった形の JSON で答えてください。ファイルを編集したり、コミットしたりしないでください。",
+    ...(answer === "text" ? TRIAGE_ANSWER_FORMAT_LINES : []),
     "- `safeToExecute`: 動かしてよければ true、動かさないほうがよければ false です。迷うときは false にしてください。",
     "- 動かさないほうがよい例は、次のとおりです。依存のインストールやビルドで、任意のコマンドが動く変更。テストやスクリプトが、ファイルを消す、外に送る、認証情報や環境変数を読む。取り込み先に不審なものがある。読んだ範囲では、動かして安全だと言えない。",
     "- `reason`: その判断の理由を、1行の1文で書いてください。",
@@ -366,6 +384,35 @@ const PREVIOUS_VERDICT_LINES = [
 ];
 
 /**
+ * レビュー報告を、`json` の囲み1つで答えさせる頼みの行を作る。PR のレビューの報告と、PR 前のレビューの報告が共有する。
+ *
+ * 形の SSOT は `src/server/infrastructure/review-report.ts` の `REVIEW_REPORT_FORMAT` である。
+ * 作業か読むだけの起動と同じ道具を渡したまま、呼び出しを断る起動は、`--json-schema` を使えないので、形を文で頼む(`parseJsonAnswer`)。
+ *
+ * @param answer 答えの渡し方。
+ * @param withPrevious 前の指摘ごとの結果(`previous`)も書かせるか。
+ * @returns `structured` なら、形は別に渡すので、空。
+ */
+export function reviewReportFormatLines(
+  answer: AnswerForm,
+  withPrevious: boolean,
+): readonly string[] {
+  if (answer === "structured") return [];
+  return [
+    JSON_BLOCK_ONLY_LINE,
+    `  - 囲みの中は、\`summary\`、\`findings\`、\`unverified\`${withPrevious ? "、`previous`" : ""} を持つ、JSON の値1つです。`,
+    "  - `summary` は文字列、`unverified` は文字列の並びです。`findings` は、`path`(文字列か null)、`line`(整数か null)、`label`、`title`、`body`(どれも文字列)を持つ値の並びです。",
+    ...(withPrevious
+      ? [
+          "  - `previous` は、`index`(整数)と `verdict`(文字列)を持つ値の並びです。",
+        ]
+      : []),
+    JSON_LINE_BREAK_LINE,
+    NO_TOOL_CALLS_LINE,
+  ];
+}
+
+/**
  * レビュー報告の欄の決まりを書いた行を作る。概要、指摘(場所、印、題、本文)、確かめていないことの順である。
  *
  * 指摘の印(`must`、`imo`、`nits`、`q`)の定義と、欄の長さと件数は、ここに1つだけ持つ。
@@ -378,12 +425,14 @@ const PREVIOUS_VERDICT_LINES = [
  * @param scope 指摘の場所の欄の説明に入れる、範囲の呼び方。
  * @param summaryExtra 概要の決まりの下に足す行。概要に、決まりの例外を求める頼みが、ここに入る。なければ空にする。
  * @param previousLines 確かめていないことの決まりの下に足す行。前の指摘ごとの結果の欄(`previous`)を求める頼みが、ここに入る。なければ空にする。
+ * @param answer 答えの渡し方。`text` では、改行は JSON の書き方で書かせるので、改行の綴りを断る行を、その書き方に合わせる。
  * @returns 行の並び。
  */
 export function reviewReportFieldLines(
   scope: ReportScope,
   summaryExtra: readonly string[],
   previousLines: readonly string[],
+  answer: AnswerForm,
 ): readonly string[] {
   const limits = REVIEW_REPORT_LIMITS;
   return [
@@ -392,7 +441,9 @@ export function reviewReportFieldLines(
     "  - その後には、どの指摘にも書かない事実だけを書いてください。コードを動かしたときは、動かしたものと結果です。",
     "  - 読んだファイルや節を、並べないでください。指摘の題や要点を、書き写さないでください。指摘は、1件ずつ別に出ます。",
     "  - 確かめていないことは、書かないでください。`unverified` に書きます。",
-    "  - 段落は、本物の改行で区切ってください。`\\n` のような、改行の綴りは書かないでください。",
+    answer === "text"
+      ? "  - 段落は、改行で区切ってください。改行は、JSON の文字列の `\\n` で書き、`\\\\n` のように重ねて書かないでください。"
+      : "  - 段落は、本物の改行で区切ってください。`\\n` のような、改行の綴りは書かないでください。",
     ...summaryExtra,
     `- \`findings\`(指摘): 直す点、意見、質問を、${limits.findings}件までの \`path\`、\`line\`、\`label\`、\`title\`、\`body\` で書いてください。なければ空にしてください。`,
     `  - \`path\`: 指摘するファイルのパスです。リポジトリ直下から書いてください。特定のファイルに結べない、${scope.whole}への指摘(${scope.examples})は、\`null\` にしてください。パスを作らないでください。`,
@@ -431,7 +482,7 @@ const REASON_WRITTEN_SENTENCE =
 /**
  * レビュー報告を書くよう頼む文を作る。
  *
- * 道具を渡さずに、レビューの続きのセッションで頼む。読んだ中身は、もうセッションの中にある。
+ * レビューの続きのセッションで頼む。読んだ中身は、もうセッションの中にある。
  * 報告の枠は、ファクトリーが決める(`REVIEW_REPORT_LIMITS`)。エージェントは、欄を埋める。
  * 方式、先頭のコミット、動かしたか、動かさなかった理由は、ファクトリーが決めて、報告に足す。エージェントは書かない。
  * コードを動かさなかったときは、そのことを先に伝え、動かさないと確かめられない点を、確かめていないこととして書かせる。
@@ -440,7 +491,7 @@ const REASON_WRITTEN_SENTENCE =
  *
  * 先頭のコミットの CI に失敗したチェックがあったとき(`ciFailed`)は、概要の最初(結論の直後)に、そのことを書かせる。名前は、読む段階で区切りに入れて渡したので、ここでは繰り返さない。
  *
- * @param input `retry` は、前の答えが決まった形でなかったために頼み直すか。`mode` は方式。`executed` はコードを動かしたか。`stopReason` はコードを動かさなかった理由で、動かさなかったことがなければ null。`ciFailed` は、先頭のコミットの CI に失敗したチェックがあったか。
+ * @param input `retry` は、前の答えが決まった形でなかったために頼み直すか。`mode` は方式。`executed` はコードを動かしたか。`stopReason` はコードを動かさなかった理由で、動かさなかったことがなければ null。`ciFailed` は、先頭のコミットの CI に失敗したチェックがあったか。`answer` は答えの渡し方(`AnswerForm`)で、`text` のときは、答えの形も頼む。省くと `structured`。
  * @param nextNonce 区切りの名前に付ける値を作る関数。
  * @returns エージェントに渡す文。
  */
@@ -452,6 +503,7 @@ export function reviewReportPrompt(
     readonly stopReason: string | null;
     readonly previousFindings: number | null;
     readonly ciFailed: boolean;
+    readonly answer?: AnswerForm;
   },
   nextNonce: () => string,
 ): string {
@@ -464,9 +516,13 @@ export function reviewReportPrompt(
         );
   const reason =
     fenced === undefined ? "" : `<review-stop-reason-${fenced.nonce}>`;
+  const answer = input.answer ?? "structured";
+  const withPrevious =
+    input.previousFindings !== null && input.previousFindings !== 0;
   return [
     ...(input.retry ? ["前の答えは、決まった形ではありませんでした。"] : []),
     "レビューは終わりました。次に、レビューの報告を、決まった形の JSON で書いてください。ファイルを編集したり、コミットしたりしないでください。",
+    ...reviewReportFormatLines(answer, withPrevious),
     ...(input.executed
       ? input.stopReason === null
         ? [
@@ -492,9 +548,8 @@ export function reviewReportPrompt(
     ...reviewReportFieldLines(
       PULL_REQUEST_SCOPE,
       [REREVIEW_SUMMARY_LINE],
-      input.previousFindings === null || input.previousFindings === 0
-        ? []
-        : PREVIOUS_VERDICT_LINES,
+      withPrevious ? PREVIOUS_VERDICT_LINES : [],
+      answer,
     ),
     ...postMarkdownGuide("`summary`、`body`、`unverified`"),
     ...SUGGESTION_GUIDE,

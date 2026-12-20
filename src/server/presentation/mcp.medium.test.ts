@@ -680,17 +680,20 @@ describe("the MCP entry with a real database", () => {
           failureKind: "setup_failed",
           finishedAt: new Date("2026-12-03T01:00:00.000Z"),
         });
-        launches.add({
-          runId,
-          label: "implementing",
-          claudeCodeVersion: version,
-          initializedAt: new Date("2026-12-03T00:00:01.000Z"),
-          telemetryKey: null,
-          requestedModel: null,
-          requestedEffort: null,
-          model: null,
-          usedModels: null,
-        });
+        launches.add(
+          {
+            runId,
+            label: "implementing",
+            claudeCodeVersion: version,
+            initializedAt: new Date("2026-12-03T00:00:01.000Z"),
+            telemetryKey: null,
+            requestedModel: null,
+            requestedEffort: null,
+            model: null,
+            usedModels: null,
+          },
+          { sessionId: "session-1", toolSet: "work" },
+        );
       }
     }
 

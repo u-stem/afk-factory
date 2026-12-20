@@ -1,4 +1,5 @@
 import { isAgentModelAlias, isModelOfAlias } from "@/server/domain/agent-model";
+import { isOneOf } from "@/server/domain/is-one-of";
 import type { LaunchLabel } from "@/server/domain/work-log";
 
 /**
@@ -31,6 +32,41 @@ export type RunLaunch = {
    */
   readonly usedModels: readonly string[] | null;
 };
+
+/**
+ * 起動に渡した、道具と MCP サーバーの組。
+ *
+ * - `work`: 作業の起動の組
+ * - `read`: 読むだけの起動の組
+ * - `none`: 道具も MCP サーバーも渡さず、`--json-schema` で答えさせた起動
+ */
+const LAUNCH_TOOL_SETS = ["work", "read", "none"] as const;
+
+/** 起動に渡した道具の組(`LAUNCH_TOOL_SETS`)の1つ。 */
+export type LaunchToolSet = (typeof LAUNCH_TOOL_SETS)[number];
+
+/**
+ * 保存先から読んだ値が、道具の組かを答える。
+ *
+ * @param value 確かめる値。
+ */
+export function isLaunchToolSet(value: unknown): value is LaunchToolSet {
+  return isOneOf(LAUNCH_TOOL_SETS, value);
+}
+
+/** 起動が続けた(または始めた)セッションと、渡した道具の組。 */
+export type LaunchSession = {
+  readonly sessionId: string;
+  readonly toolSet: LaunchToolSet;
+};
+
+/**
+ * 続けるセッションの、直前の起動。次の起動が、そのキャッシュを読めるかを決める。
+ *
+ * キャッシュは、道具の一覧とモデルが同じときだけ読める。
+ */
+export type PreviousLaunch = Pick<RunLaunch, "requestedModel"> &
+  Pick<LaunchSession, "toolSet">;
 
 /**
  * 1つの起動の `used_models` と、1つの実行の `models` が持つ、モデルの名前の数の上限。

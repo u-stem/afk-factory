@@ -662,6 +662,8 @@
 | `requested_effort`    | text    | ファクトリーが頼んだ effort。NULL なら、頼まなかった                  |
 | `model`               | text    | `system/init` が知らせたモデルの名前。NULL なら、知らされなかった     |
 | `used_models`         | text    | 起動が呼んだモデルの完全な名前の JSON 配列。NULL の意味は下にある     |
+| `session_id`          | text    | 起動のセッションの ID。NULL なら、列を足す前の行                      |
+| `tool_set`            | text    | 起動に渡した道具の組。NULL なら、列を足す前の行                       |
 
 - 実行がエージェントを起動し、`system/init` を受けたときに、1行を足す
   - 起動ごとに1行である
@@ -732,6 +734,12 @@
     - 置き場は、`src/server/domain/run-launch.ts` である
     - 頼んだ別名の系統のモデルが、1つも呼ばれていなければ、食い違いである
     - 頼んでいないとき、分からないときは、食い違いかも分からない
+- `session_id` と `tool_set` は、次の起動が、直前の起動のキャッシュを読めるかを決めるのに使う
+  - 使い方は、[agent.md](../factory/agent.md) の「PR の文を書かせる起動」にある
+  - 読むのは、同じ実行の、同じセッションの、最後の行である（`findLastOfSession`）
+    - `requested_model` も、この行から読む
+  - `tool_set` の値は、domain が決める（`LaunchToolSet`）
+    - CHECK は付けず、知らない値は、分からないものとして扱う
 - 実行の一覧は、実行ごとに、版を使った順に、重ねずに並べて返す
   - NULL の行は含めない
   - 実行ごとの読み出しは、作業項目ごとに、1回の問い合わせでまとめて行う

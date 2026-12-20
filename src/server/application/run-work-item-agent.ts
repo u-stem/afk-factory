@@ -23,6 +23,7 @@ import {
   type RunLaunchPurpose,
 } from "@/server/domain/launch-purpose";
 import type { FailureKind, RunPhase } from "@/server/domain/run";
+import type { LaunchToolSet, PreviousLaunch } from "@/server/domain/run-launch";
 import {
   launchLabelOfRole,
   type SecondarySessionRole,
@@ -144,7 +145,9 @@ function recordUsedModels(
  * `work` が完了したときは、エージェントの最後の文を `onWorkCompleted` に渡す。入力待ちの止まりに残すためと、PR の文を書く段が上限に達したときに、本文の代わりに使うため(`RunContext.lastMessage`)。
  * `read` は、読む道具(`READ_ONLY_TOOLS`)と、GitHub を読む MCP サーバーだけで起動する。`withoutMcp` なら、MCP サーバーも渡さない。フックは切る(`AgentRequest.readOnly`)。
  * 読む起動は、始める前に `reads.begin` を、終わった後に `reads.end` を呼ぶ。終わり方によらず、起動が返した、読んだ場所の確かめを渡す。
- * `answerKeepingCache` は、`work` と同じ道具と MCP サーバーで起動し、道具の呼び出しだけを断る。続けるセッションのキャッシュを読むため。`keepsCache` が、その起動のモデルが `work` のモデルと同じかを答える。
+ * `answerKeepingCache` は、直前の起動(`work` か `read`)と同じ道具と MCP サーバーで起動し、道具の呼び出しだけを断る。続けるセッションのキャッシュを読むため。`keepsCache` が、キャッシュを読めるかを答える。
+ * 直前の起動の道具とモデルは、起動の記録(`runLaunches`)に残し、そこから読む。再開した実行と、上限を重ねたセッション(`cappedSession`)も、同じ記録を読むため。
+ * 呼び出しを断る起動は、ファイルを読まないので、読んだ場所の確かめ(`reads`)を行わない。
  *
  * @param deps エージェントと、利用の上限の記録先と、起動の記録の保存先と、時計と、起動の鍵を作る `ids` と、記録の送り先の開閉。
  * @param input `runId` は、起動の記録を結ぶ実行。`usage` は、このセッションの金額と時間を数えるもの。`cwd` は worktree。
@@ -185,10 +188,11 @@ function createAgentSession(
     /** 起動の名前の既定。省くと、起動する時点の実行の段階を使う。役割を持つセッションが、主のセッションの起動と見分けるために渡す。 */
     readonly launchLabel?: LaunchLabel;
     /**
-     * このセッションの `work` の起動の目的。`answerKeepingCache` が続ける、前の起動のモデルを決める(`keepsCache`)。
-     * `work` を使わず、読む道具だけで動いたセッション(役割を持つセッション)は null。前の起動の道具が、`answerKeepingCache` の道具と違うので、キャッシュは読めない。
+     * 続けるセッションの起動の記録がないときに、直前の起動とみなす、作業の起動の目的。
+     * null なら、直前の起動は分からないものとして、キャッシュを読む起動を使わない(`keepsCache`)。
+     * 読む道具だけで動くことのあるセッション(レビューの実行と、役割を持つセッション)は、null にする。読むだけの起動の続きに、作業の道具を渡さないため。
      */
-    readonly cacheBasePurpose: RunLaunchPurpose | null;
+    readonly assumedWorkPurpose: RunLaunchPurpose | null;
     /** 読む起動が、読んだ場所の確かめを残す先。レビューの実行だけが残し、ほかの実行は何もしない関数を渡す。 */
     readonly reads: {
       readonly begin: () => void;
@@ -208,6 +212,7 @@ function createAgentSession(
       | "readableFiles"
       | "denyToolCalls"
     >,
+    toolSet: LaunchToolSet,
     purpose: RunLaunchPurpose,
     label?: LaunchLabel,
   ) => {
@@ -220,7 +225,9 @@ function createAgentSession(
         `the extension file ext/${changed} changed after the factory wrote it`,
       );
     }
-    if (request.readOnly) input.reads.begin();
+    // 呼び出しをすべて断る起動は、何も読まないので、確かめる場所がない。
+    const auditsReads = request.readOnly && request.denyToolCalls !== true;
+    if (auditsReads) input.reads.begin();
     // 起動の印に書く名前と、起動の記録の名前は、同じ値にする。
     const launchLabel = label ?? input.launchLabel ?? input.phase();
     // 渡すモデルと effort。起動の記録にも、頼んだものとして書く。
@@ -251,17 +258,20 @@ function createAgentSession(
         onInit: ({ sessionId, claudeCodeVersion, model }) => {
           usage.recordSession(sessionId);
           if (launchId !== undefined) return;
-          launchId = deps.runLaunches.add({
-            runId: input.runId,
-            label: launchLabel,
-            claudeCodeVersion,
-            initializedAt: deps.clock.now(),
-            telemetryKey: connection?.launchKey ?? null,
-            requestedModel: choice.model,
-            requestedEffort: choice.effort,
-            model,
-            usedModels: null,
-          });
+          launchId = deps.runLaunches.add(
+            {
+              runId: input.runId,
+              label: launchLabel,
+              claudeCodeVersion,
+              initializedAt: deps.clock.now(),
+              telemetryKey: connection?.launchKey ?? null,
+              requestedModel: choice.model,
+              requestedEffort: choice.effort,
+              model,
+              usedModels: null,
+            },
+            { sessionId, toolSet },
+          );
         },
         telemetry: connection?.target ?? null,
         signal: input.stop.signal,
@@ -275,7 +285,7 @@ function createAgentSession(
       recordUsedModels(deps, input.runId, launchId, outcome.usedModels);
     }
     // 起動が途中で終わっても、読んだ場所の確かめは、先に残す。
-    if (request.readOnly) input.reads.end(outcome.readAudit);
+    if (auditsReads) input.reads.end(outcome.readAudit);
     if (outcome.kind === "extension_mismatch") {
       usage.addAgent({ ...outcome, totalCostUsd: null });
       throw new RunFailure("extension_mismatch", outcome.mismatches.join("\n"));
@@ -303,6 +313,28 @@ function createAgentSession(
       new RunFailure(FAILURE_KINDS[outcome.kind], outcome.detail)
     );
   };
+  // 続けるセッションの、直前の起動。記録から読む。分からなければ undefined。
+  const previousLaunch = (): PreviousLaunch | undefined => {
+    const sessionId = usage.sessionId();
+    const recorded =
+      sessionId === null
+        ? undefined
+        : deps.runLaunches.findLastOfSession(input.runId, sessionId);
+    if (recorded !== undefined) return recorded;
+    if (input.assumedWorkPurpose === null) return undefined;
+    return {
+      toolSet: "work",
+      requestedModel: launchChoiceOf(input.settings, input.assumedWorkPurpose)
+        .model,
+    };
+  };
+  // 読むだけの起動に渡す、道具と MCP サーバーの組。
+  const readExpected = () => {
+    const expected = readOnlyExpected(extensions.expected, input.projectNames);
+    return input.withoutMcp === true
+      ? { ...expected, mcpServers: [] }
+      : expected;
+  };
   return {
     work: async (prompt, purpose, label) => {
       const outcome = await start(
@@ -312,6 +344,7 @@ function createAgentSession(
           jsonSchema: null,
           readOnly: false,
         },
+        "work",
         purpose,
         label,
       );
@@ -319,25 +352,18 @@ function createAgentSession(
       return outcome;
     },
     // 読むだけの起動の文は、`onWorkCompleted` に渡さない。入力待ちの止まりに残す文と、上限に達した PR の本文に使う文は、作業の起動のものだけである。
-    read: (prompt, purpose, readableFiles) => {
-      const expected = readOnlyExpected(
-        extensions.expected,
-        input.projectNames,
-      );
-      return start(
+    read: (prompt, purpose, readableFiles) =>
+      start(
         {
           prompt,
-          expected:
-            input.withoutMcp === true
-              ? { ...expected, mcpServers: [] }
-              : expected,
+          expected: readExpected(),
           jsonSchema: null,
           readOnly: true,
           readableFiles,
         },
+        "read",
         purpose,
-      );
-    },
+      ),
     answer: (prompt, jsonSchema, purpose, label) =>
       start(
         {
@@ -347,30 +373,40 @@ function createAgentSession(
           jsonSchema,
           readOnly: false,
         },
+        "none",
         purpose,
         label,
       ),
-    // 道具と MCP サーバーは、`work` と同じ。道具の一覧が変わると、続けるセッションのキャッシュを書き直す。
+    // 道具と MCP サーバーは、直前の起動と同じ。道具の一覧が変わると、続けるセッションのキャッシュを書き直す。
     // `--json-schema` も渡さない(内蔵の道具が増え、同じく書き直す)。呼び出しは、フックが断る。
-    answerKeepingCache: (prompt, purpose, label) =>
-      start(
+    // 作業の起動の続きだと分かるときだけ、作業の道具を渡す。分からなければ、読む道具だけにする。
+    answerKeepingCache: async (prompt, purpose, label) => {
+      const works = previousLaunch()?.toolSet === "work";
+      return start(
         {
           prompt,
-          expected: extensions.expected,
+          expected: works ? extensions.expected : readExpected(),
           jsonSchema: null,
-          readOnly: false,
+          readOnly: !works,
           denyToolCalls: true,
         },
+        works ? "work" : "read",
         purpose,
         label,
-      ),
+      );
+    },
     // プロダクトの拡張のフックは、この起動でも動く。起動の前後で、作業のフォルダのファイルを書き換えうる。
     // 検証を通ったコミットの後に変更が残ると、実行が失敗する。フックがあるときは、フックを切る起動に倒す。
-    keepsCache: (purpose) =>
-      !extensions.record.some((part) => part.kind === "hooks") &&
-      input.cacheBasePurpose !== null &&
-      launchChoiceOf(input.settings, purpose).model ===
-        launchChoiceOf(input.settings, input.cacheBasePurpose).model,
+    keepsCache: (purpose) => {
+      if (extensions.record.some((part) => part.kind === "hooks")) return false;
+      const previous = previousLaunch();
+      return (
+        previous !== undefined &&
+        previous.toolSet !== "none" &&
+        previous.requestedModel ===
+          launchChoiceOf(input.settings, purpose).model
+      );
+    },
   };
 }
 
@@ -386,7 +422,7 @@ function createAgentSession(
  * 起動の名前は、役割ごとの名前(`launchLabelOfRole`)にする。作業ログで、主のセッションの起動と見分けるため。
  *
  * @param deps `createAgentSession` の `deps` と同じ。
- * @param input `createAgentSession` の `input` と同じ。`usage` は実行の金額と時間を数えるもの。
+ * @param input `createAgentSession` の `input` と同じ。`usage` は実行の金額と時間を数えるもの。`assumedWorkPurpose` は主のセッションのもので、役割を持つセッションは、いつも null にする。
  * @returns 主のセッション(`session`)と、役割を持つセッションを開く関数(`secondarySession`)。
  */
 export function createAgentSessions(
@@ -400,22 +436,17 @@ export function createAgentSessions(
     | "agentTelemetry"
     | "logError"
   >,
-  input: Omit<
-    Parameters<typeof createAgentSession>[1],
-    "usage" | "cacheBasePurpose"
-  > & {
+  input: Omit<Parameters<typeof createAgentSession>[1], "usage"> & {
     readonly usage: RunUsage;
   },
 ): Pick<RunContext, "session" | "secondarySession" | "cappedSession"> {
   return {
-    // 主のセッションの `work` の起動は、`build` の目的である。
-    session: createAgentSession(deps, { ...input, cacheBasePurpose: "build" }),
+    session: createAgentSession(deps, input),
     // 主のセッションを続けたまま、段だけの上限を重ねる。最後の文は、主のセッションの最後の文として残す。
     cappedSession: (cap) =>
       createAgentSession(deps, {
         ...input,
         usage: input.usage.capMain(cap),
-        cacheBasePurpose: "build",
       }),
     secondarySession: (
       role: SecondarySessionRole,
@@ -425,7 +456,7 @@ export function createAgentSessions(
         ...input,
         usage: input.usage.openSession(role, options),
         launchLabel: launchLabelOfRole(role),
-        cacheBasePurpose: null,
+        assumedWorkPurpose: null,
         onWorkCompleted: () => {},
         withoutMcp: true,
         // 確かめは、実行の記録には書かない。呼ぶ側が決めた受け口に渡す。

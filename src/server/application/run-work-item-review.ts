@@ -3,6 +3,7 @@ import type { ReviewExecution } from "@/server/application/ports/pull-request-re
 import { hasFailedCheck, reviewCiOf } from "@/server/application/review-ci";
 import { judgeReviewLabel } from "@/server/application/review-label";
 import { workTreePath } from "@/server/application/run-paths";
+import { askInForm } from "@/server/application/run-work-item-answer";
 import { concludeReported } from "@/server/application/run-work-item-conclude";
 import {
   PullRequestClosed,
@@ -32,6 +33,7 @@ import {
 } from "@/server/application/run-work-item-review-summary";
 import { createRunUsage } from "@/server/application/run-work-item-usage";
 import { fixConsentedHead } from "@/server/domain/finding-fix-rereview";
+import { proseOrNothing } from "@/server/domain/pr-text-answer";
 import {
   judgeReviewMode,
   rereviewMode,
@@ -366,15 +368,18 @@ export function reviewTargetOf(
  * 段階は、実行の段階(`RunPhase`)と対応させる。再開した実行は、止まった段階から続ける。
  * - 読む(`implementing`): 読む道具だけで、PR を読ませる(`AgentSession.read`)。ファイルを書き換えられず、コマンドも動かせない
  * - 動かして確かめる(`verifying`): 方式が `executing` で、読んだ後の判断が「動かしてよい」のときだけ。`setup` を流し、実装と同じ道具で動かさせる
- * - 報告(`reporting`): 道具を渡さずに、レビュー報告を決まった形(`ReviewReportFormat`)で書かせる
+ * - 報告(`reporting`): 道具を使わせずに、レビュー報告を決まった形(`ReviewReportFormat`)で書かせる
  *
- * 動かしてよいかの判断(`triagePrompt`)は、道具を渡さずに答えさせる。判断は、エージェントの判断であり、境界ではない。
+ * 判断と報告は、直前の起動のキャッシュを読めるときは、直前の起動と同じ道具で、呼び出しを断り、文の中の JSON で答えさせる。読めないときは、道具を渡さずに答えさせる(`askInForm`)。
+ * 動かしてよいかの判断(`triagePrompt`)は、道具を使わせずに答えさせる。判断は、エージェントの判断であり、境界ではない。
  * 判断が「動かさない」か、読めないか、`setup` が通らなければ、動かさずに報告まで進む。動かさなかった理由は、報告に残す。
  * 方式が `read_only` なら、動かさず、`setup` も流さない。
  * 動かし始めたことと、動かさなかった理由は、実行の記録に書く。一時停止から再開しても、報告に同じ事実を書くため。
  *
  * 報告は、終えるまで保存しない。報告で止まった実行は、再開したときに、読み直さず、報告だけを頼み直す。
  * 形に沿わない答えは、1回だけ頼み直す。それでも形に沿わなければ、平文を概要に入れた報告にする。
+ * 平文は、形に沿った結果で答えさせたときは、報告の起動の最後の文、読んだ起動の最後の文の順に使う。
+ * 文で答えさせたときは、読んだ起動の最後の文を先に使い、報告の起動の最後の文は、はっきり文だと言えるときだけ使う(`proseOrNothing`)。JSON を、報告に載せないため。
  * どれも空なら、失敗(`no_result`)にする。失敗の詳細に、エージェントの出力は入れない。
  *
  * @param context 準備を終えた実行。
@@ -463,17 +468,17 @@ async function reasonNotToExecute(
     : LABEL_NOT_YOURS_REASON;
 }
 
-// 読んだ後に、コードを動かしてよいかを、道具を渡さずに答えさせる。
+// 読んだ後に、コードを動かしてよいかを、道具を使わせずに答えさせる。
 // 形に沿わない答えは、1回だけ頼み直す。それでも読めなければ、動かさない。
 async function triage(context: RunContext): Promise<ReviewTriage> {
   const { reviewTriage: format } = context.deps;
   for (const retry of [false, true]) {
-    const answered = await context.session.answer(
-      triagePrompt(retry),
-      format.jsonSchema,
-      "review",
-    );
-    const decision = format.parse(answered.structuredOutput);
+    const answered = await askInForm(context.session, {
+      prompt: async (form) => triagePrompt(retry, form),
+      jsonSchema: format.jsonSchema,
+      purpose: "review",
+    });
+    const decision = format.parse(answered.value);
     if (decision !== undefined) return decision;
   }
   return { safeToExecute: false, reason: TRIAGE_UNREADABLE_REASON };
@@ -542,7 +547,7 @@ const REPORT_FALLBACK_NOTES: Readonly<Partial<Record<FailureKind, string>>> = {
 
 // 報告を書かせる。決まった形の報告を得るか、平文の報告にするか、失敗にする。
 // 報告の起動が、予算か時間の上限に達するか、エージェントの誤りで終わったときは、平文があれば、それを概要に入れて終える。
-// 読んだ作業を、報告の起動の失敗で捨てないため。平文は、報告の起動の最後の文、読んだ起動の最後の文の順に使う。
+// 読んだ作業を、報告の起動の失敗で捨てないため。平文を使う順は、調査の報告(`run-work-item-investigation.ts`)と同じ決まりである。
 // 終えたことの印(`note`)は、エージェントの文を含まない決まった文にする。
 async function writeReport(
   context: RunContext,
@@ -565,35 +570,50 @@ async function writeReport(
     previous,
   };
   const nextNonce = () => context.deps.ids.generate();
-  const ask = (retry: boolean) =>
-    context.session.answer(
-      reviewReportPrompt(
-        {
-          retry,
-          mode: target.mode,
-          executed: execution.executed,
-          stopReason: execution.stopReason,
-          previousFindings: previous?.shown ?? null,
-          ciFailed: hasFailedCheck(target.ci),
-        },
-        nextNonce,
-      ),
-      format.jsonSchema,
-      "review",
-    );
   let plain: string | undefined;
+  // 文で答えさせた(`text`)かどうか。平文の使い方が変わる。
+  let inText = false;
+  // 平文の候補を、使いたい順に並べる。
+  const sources = () => (inText ? [readText, plain] : [plain, readText]);
+  const ask = async (retry: boolean) => {
+    const answered = await askInForm(context.session, {
+      prompt: async (form) =>
+        reviewReportPrompt(
+          {
+            retry,
+            mode: target.mode,
+            executed: execution.executed,
+            stopReason: execution.stopReason,
+            previousFindings: previous?.shown ?? null,
+            ciFailed: hasFailedCheck(target.ci),
+            answer: form,
+          },
+          nextNonce,
+        ),
+      jsonSchema: format.jsonSchema,
+      purpose: "review",
+    });
+    inText = answered.form === "text";
+    return {
+      report: format.parse(answered.value, facts),
+      // 文で答えさせた答えの文は、`json` の囲みを含む。囲みも JSON もない文だけを、平文にする。
+      resultText: inText
+        ? proseOrNothing(answered.resultText)
+        : answered.resultText,
+    };
+  };
   try {
     const first = await ask(false);
-    let report = format.parse(first.structuredOutput, facts);
+    let report = first.report;
     plain = first.resultText;
     if (report === undefined) {
       const second = await ask(true);
-      report = format.parse(second.structuredOutput, facts);
+      report = second.report;
       // 平文は、新しい答えを先に使う。
       plain =
         second.resultText.trim() === "" ? first.resultText : second.resultText;
     }
-    const result = report ?? unstructuredReviewReport([plain, readText], facts);
+    const result = report ?? unstructuredReviewReport(sources(), facts);
     if (result === undefined) {
       throw new RunFailure("no_result", "the agent wrote no result");
     }
@@ -606,7 +626,7 @@ async function writeReport(
     const fallback =
       note === undefined
         ? undefined
-        : unstructuredReviewReport([plain, readText], facts);
+        : unstructuredReviewReport(sources(), facts);
     if (note === undefined || fallback === undefined) throw error;
     return {
       report: fallback,

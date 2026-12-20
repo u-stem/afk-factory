@@ -72,6 +72,7 @@ export type AgentRequest = {
    * 読むだけの起動か。
    *
    * 真なら、MCP の設定は、GitHub を読むサーバーだけの設定のファイル(`MCP_READ_ONLY_FILE`)から渡し、フックはすべて切る。
+   * 道具の呼び出しを断る起動(`denyToolCalls`)では、断るフックを動かすために、フックを切らない。
    * `expected.mcpServers` が空なら、MCP の設定を渡さない(`--strict-mcp-config` だけが残り、どのサーバーもつながらない)。
    * 渡す道具は、呼ぶ側が `expected.tools` で絞る。
    */
@@ -79,10 +80,10 @@ export type AgentRequest = {
   /**
    * 道具の呼び出しを、すべて断る起動か。省くと false。
    *
-   * 真なら、`expected` の道具と MCP の設定は、作業の起動と同じまま渡し、設定のファイルだけを、道具の呼び出しをフックで断るもの(`SETTINGS_DENY_TOOLS_FILE`)にする。
+   * 真なら、`expected` の道具と MCP の設定は、続ける起動(作業か、読むだけ)と同じまま渡し、設定のファイルだけを、道具の呼び出しをフックで断るもの(`SETTINGS_DENY_TOOLS_FILE`)にする。
    * 道具の一覧は、会話の前置きの先頭に入る。道具を減らしたり、`jsonSchema` で道具を足したりすると、続けるセッションのキャッシュが書き直される。
    * 道具を同じに保つ代わりに、呼び出しをフックで断り、答えを文で書かせる。
-   * 道具を1つも渡さない起動(`expected.tools` が空)と、読むだけの起動(`readOnly`)は、フックを切る設定のファイルを使うので、この値は効かない。
+   * 道具を1つも渡さない起動(`expected.tools` が空)は、フックを切る設定のファイルを使うので、この値は効かない。
    */
   readonly denyToolCalls?: boolean;
   /**
@@ -148,7 +149,7 @@ export type ReadAudit = {
 /**
  * エージェントを1回起動した結果。`durationMs` は、起動から終わりまでのミリ秒。
  *
- * `readAudit` は、読むだけの起動(`AgentRequest.readOnly`)の結果だけが持つ。終わり方によらず、持つ。
+ * `readAudit` は、道具を使える、読むだけの起動(`AgentRequest.readOnly` で、`denyToolCalls` でない)の結果だけが持つ。終わり方によらず、持つ。
  * `usedModels` は、`result` を受けた起動だけが持つ。この起動が実際に呼んだモデルの完全な名前で、読めなければ null。
  * `result` を受ける前に終わった起動は、持たない。
  */
