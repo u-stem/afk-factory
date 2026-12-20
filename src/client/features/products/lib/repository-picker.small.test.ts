@@ -68,6 +68,10 @@ describe("readAtText", () => {
     ["just now", 59_999, "今読みました"],
     ["one minute", 60_000, "1分前に読みました"],
     ["three minutes", 3 * 60_000 + 59_999, "3分前に読みました"],
+    ["one hour", 60 * 60_000, "1時間前に読みました"],
+    ["hours and minutes", 125 * 60_000, "2時間5分前に読みました"],
+    ["one day", 1440 * 60_000, "1日前に読みました"],
+    ["days and hours", 52 * 60 * 60_000, "2日4時間前に読みました"],
     ["clock behind", -5_000, "今読みました"],
   ])("tells how long ago the list was read (%s)", (_case, ageMs, text) => {
     expect(readAtText(LIST.fetchedAt, FETCHED_MS + ageMs)).toBe(text);
