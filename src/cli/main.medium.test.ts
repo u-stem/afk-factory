@@ -1,7 +1,9 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
-import { chmod, mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+
+import { placeFakeCommand } from "@tools/test-support/fake-command.test-support";
 
 // 本物のサーバーを、使い捨ての置き場で起動し、`src/cli/main.ts` を子のプロセスで動かして、終了コードと出力を確かめる。
 // サーバーは本番モードで、空いているポート(PORT=0)で待ち受ける。普段使う DB とデータの置き場には触れない。
@@ -45,11 +47,10 @@ beforeAll(async () => {
   // 新しい版の見張りは、本物の `bin/afkctl` ではなく、サービスではないと答えるだけの偽物で動かす。
   // 本物は、本物の HOME の launchd と、動かしているチェックアウトに触れるため。
   const fakeAfkctl = join(root, "afkctl");
-  await writeFile(
+  placeFakeCommand(
     fakeAfkctl,
-    `#!/bin/sh\necho '{"format":1,"service":null,"head":null,"latest":null,"update":false,"blocker":null}'\n`,
+    `echo '{"format":1,"service":null,"head":null,"latest":null,"update":false,"blocker":null}'`,
   );
-  await chmod(fakeAfkctl, 0o755);
   server = Bun.spawn(["bun", join(ROOT, "src/server/main.ts")], {
     cwd: ROOT,
     env: {

@@ -1,7 +1,9 @@
 import { afterEach, describe, expect, test } from "bun:test";
-import { chmod, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { mkdtemp, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+
+import { placeFakeCommand } from "@tools/test-support/fake-command.test-support";
 
 import { resolveBun } from "@/cli/service/bun-path";
 
@@ -20,11 +22,10 @@ async function stubMise(body: string) {
   const folder = await mkdtemp(join(tmpdir(), "afkctl-mise-"));
   folders.push(folder);
   const record = join(folder, "args.txt");
-  await writeFile(
+  placeFakeCommand(
     join(folder, "mise"),
-    `#!/bin/sh\nprintf '%s\\n' "$@" > '${record}'\n${body}\n`,
+    `printf '%s\\n' "$@" > '${record}'\n${body}`,
   );
-  await chmod(join(folder, "mise"), 0o755);
   return { env: { PATH: `${folder}:/usr/bin:/bin` }, record, folder };
 }
 

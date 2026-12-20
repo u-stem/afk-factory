@@ -153,7 +153,7 @@ async function templateFiles(): Promise<Record<string, string>> {
 
 describe("the template", () => {
   // 置かないものは、docs/guide/repositories.md の「ひな形から作る」に理由がある。
-  // 手を入れずに残った置き場所が、そのまま全実行に渡ることと、本体のテンプレートが黙って置き換わること、
+  // 手を入れずに残った置き場所が、そのまま全実行に渡ることと、見本の欄がすべての PR に足されること、
   // この Mac でコマンドが動き始めることを、防ぐため。
   test("holds only the README and empty permission rules", async () => {
     expect(Object.keys(await templateFiles())).toEqual([

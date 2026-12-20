@@ -10,6 +10,8 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
+import { placeFakeCommand } from "@tools/test-support/fake-command.test-support";
+
 import { forgeMergeAsSingleParent } from "@/server/infrastructure/git/commit-graph-forgery.test-support";
 import { createGitleaksScanner } from "@/server/infrastructure/gitleaks/gitleaks-scanner";
 import { joinTexts } from "@/server/infrastructure/gitleaks/text-batch";
@@ -243,13 +245,7 @@ describe("createGitleaksScanner", () => {
 
     test("tells git to skip the system attributes", async () => {
       const spy = join(root, "spy-gitleaks");
-      writeFileSync(
-        spy,
-        `#!/bin/sh\nprintf %s "$GIT_ATTR_NOSYSTEM" > "${root}/attr"\n`,
-        {
-          mode: 0o755,
-        },
-      );
+      placeFakeCommand(spy, `printf %s "$GIT_ATTR_NOSYSTEM" > "${root}/attr"`);
       const head = commit({ "a.txt": "hello\n" });
 
       await scanner(spy).scan({
@@ -514,14 +510,12 @@ describe("createGitleaksScanner", () => {
     test("fails the scan when git cannot read the commits", async () => {
       // 差分の走査の後に、複製のオブジェクトを消す偽の gitleaks。メッセージの読み出しが失敗する。
       const spy = join(root, "spy-gitleaks");
-      writeFileSync(
+      placeFakeCommand(
         spy,
         [
-          "#!/bin/sh",
           'while [ $# -gt 0 ]; do if [ "$1" = "--report-path" ]; then printf "[]" > "$2"; fi; shift; done',
           `rm -rf "${clone()}/objects"`,
         ].join("\n"),
-        { mode: 0o755 },
       );
       const head = commit({ "a.txt": "hello\n" });
 
@@ -561,23 +555,19 @@ describe("createGitleaksScanner", () => {
       // 指定した引数の呼び出しだけを偽る git。ほかの呼び出しは本物の git に渡す。
       const bin = join(root, "bin");
       mkdirSync(bin);
-      writeFileSync(
+      placeFakeCommand(
         join(bin, "git"),
         [
-          "#!/bin/sh",
           `for arg in "$@"; do ${onArg}; done`,
           `exec "${Bun.which("git")}" "$@"`,
         ].join("\n"),
-        { mode: 0o755 },
       );
       const spy = join(root, "spy-gitleaks");
-      writeFileSync(
+      placeFakeCommand(
         spy,
         [
-          "#!/bin/sh",
           'while [ $# -gt 0 ]; do if [ "$1" = "--report-path" ]; then printf "[]" > "$2"; fi; shift; done',
         ].join("\n"),
-        { mode: 0o755 },
       );
       const head = commit({ "a.txt": "hello\n" });
 
@@ -601,14 +591,12 @@ describe("createGitleaksScanner", () => {
     test("fails the scan when gitleaks cannot scan the commits", async () => {
       // 差分の走査は空の報告で終え、文の走査は報告なしで失敗する偽の gitleaks。
       const spy = join(root, "spy-gitleaks");
-      writeFileSync(
+      placeFakeCommand(
         spy,
         [
-          "#!/bin/sh",
           '[ "$1" = "dir" ] && exit 1',
           'while [ $# -gt 0 ]; do if [ "$1" = "--report-path" ]; then printf "[]" > "$2"; fi; shift; done',
         ].join("\n"),
-        { mode: 0o755 },
       );
       const head = commit({ "a.txt": "hello\n" });
 
@@ -677,7 +665,7 @@ describe("createGitleaksScanner", () => {
 
     test("fails the scan when gitleaks does not finish in time", async () => {
       const slow = join(root, "slow-gitleaks");
-      writeFileSync(slow, "#!/bin/sh\nexec sleep 30\n", { mode: 0o755 });
+      placeFakeCommand(slow, "exec sleep 30");
       const head = commit({ "a.txt": "hello\n" });
 
       const result = await scanner(slow, 2000).scan({
@@ -705,17 +693,13 @@ describe("createGitleaksScanner", () => {
     });
 
     test.each([
-      ["finishes", '#!/bin/sh\npwd -P > "$ROOT/cwd"\n', TIMEOUT_MS],
-      [
-        "does not finish in time",
-        '#!/bin/sh\npwd -P > "$ROOT/cwd"\nexec sleep 30\n',
-        2000,
-      ],
+      ["finishes", 'pwd -P > "$ROOT/cwd"', TIMEOUT_MS],
+      ["does not finish in time", 'pwd -P > "$ROOT/cwd"\nexec sleep 30', 2000],
     ])(
       "removes its temporary folder when gitleaks %s",
       async (_case, script, timeoutMs) => {
         const spy = join(root, "spy-gitleaks");
-        writeFileSync(spy, script.replace("$ROOT", root), { mode: 0o755 });
+        placeFakeCommand(spy, script.replace("$ROOT", root));
         const head = commit({ "a.txt": "hello\n" });
 
         await scanner(spy, timeoutMs).scan({
@@ -828,9 +812,7 @@ describe("createGitleaksScanner", () => {
 
     test("removes its temporary folder", async () => {
       const spy = join(root, "spy-gitleaks");
-      writeFileSync(spy, `#!/bin/sh\npwd -P > "${root}/cwd"\n`, {
-        mode: 0o755,
-      });
+      placeFakeCommand(spy, `pwd -P > "${root}/cwd"`);
 
       await scanText("t", "b", spy);
 

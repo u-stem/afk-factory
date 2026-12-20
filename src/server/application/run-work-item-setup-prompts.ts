@@ -2,6 +2,9 @@ import {
   type AnswerForm,
   JSON_BLOCK_ONLY_LINE,
   NO_TOOL_CALLS_LINE,
+  type PrTemplate,
+  prTemplateLines,
+  prTemplateParts,
 } from "@/server/application/run-work-item-prompts";
 import { CLAUDE_MD_PATH } from "@/server/domain/claude-md";
 import { CONFIG_PATH } from "@/server/domain/config-rules";
@@ -60,29 +63,26 @@ const SETUP_ANSWER_FORMAT_LINES = [
  *
  * 普通の PR の頼み(`prTextPrompt`)に、判断が要る点と、設定に入れなかったコマンドを、別の欄で答えさせる頼みを足す。
  * この2つは、ファクトリーが、決まった形で本文に足す。エージェントの本文には書かせない。
- * テンプレートは、リポジトリのファイルから読んだ信頼しないデータなので、閉じられない区切りに入れて渡す。
+ * 型は、リポジトリのファイルから読んだ信頼しないデータを含むので、閉じられない区切りに入れて渡す(`prTemplateParts`)。
  *
  * `answer` が `text` のときは、答えの形も頼む。道具を渡したまま答えさせる起動は、`--json-schema` を使えない。
  * 欄に並びと入れ子があるので、題と本文だけの PR の文のように行で分けず、`json` の囲み1つで答えさせる(`parseJsonAnswer`)。
  * 読む形は、`--json-schema` を渡す起動と同じ形(`SETUP_PR_TEXT_FORMAT`)で、上限も同じである。上限は、形を渡せないので、頼む文に書く。
  *
- * @param template PR のテンプレートの中身。
+ * @param template PR の本文の型。
  * @param nextNonce 区切りの名前に付ける値を作る関数。
  * @param answer 答えの渡し方(`AnswerForm`)。省くと `structured`。
  * @returns エージェントに渡す文。
  */
 export function setupPrTextPrompt(
-  template: string,
+  template: PrTemplate,
   nextNonce: () => string,
   answer: AnswerForm = "structured",
 ): string {
-  const fenced = fenceUntrusted(
-    [{ label: "pr-template", text: template }],
-    nextNonce,
-  );
+  const fenced = fenceUntrusted(prTemplateParts(template), nextNonce);
   return [
     "この作業の PR のタイトルと本文を書き、決まった形で答えてください。",
-    "- 本文は、下のテンプレートの見出しと、各欄のコメントに従って書いてください。",
+    ...prTemplateLines(template, fenced.nonce),
     ...(answer === "text"
       ? [SETUP_ANSWER_FORMAT_LINES, NO_TOOL_CALLS_LINE]
       : []),

@@ -10,6 +10,8 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
+import { placeFakeCommand } from "@tools/test-support/fake-command.test-support";
+
 import type { CreateRepositoryAnswer } from "@/server/application/ports/extension-repository-creator";
 import type { ExtensionRepositoryRefusal } from "@/server/domain/extension-repository";
 import type { GhFailure } from "@/server/domain/gh-failure";
@@ -44,10 +46,9 @@ function fakeGh(answer: Answer = {}): string {
   writeFileSync(join(folder, "err"), answer.stderr ?? "");
   writeFileSync(join(folder, "exit"), String(answer.exitCode ?? 0));
   const path = join(folder, "gh");
-  writeFileSync(
+  placeFakeCommand(
     path,
     [
-      "#!/bin/sh",
       `dir='${folder}'`,
       'n=$(cat "$dir/count" 2>/dev/null || echo 0)',
       'echo $((n + 1)) > "$dir/count"',
@@ -58,7 +59,6 @@ function fakeGh(answer: Answer = {}): string {
       'cat "$dir/err" >&2',
       'exit "$(cat "$dir/exit")"',
     ].join("\n"),
-    { mode: 0o755 },
   );
   return path;
 }
@@ -353,7 +353,7 @@ describe("createGhRepositoryCreator", () => {
 
   test("cannot say whether it was created after a timeout", async () => {
     const path = join(folder, "gh");
-    writeFileSync(path, "#!/bin/sh\nsleep 5\n", { mode: 0o755 });
+    placeFakeCommand(path, "sleep 5");
 
     expect(
       await creator(path, { timeoutMs: DEADLINE_MS }).createPrivate("blog"),

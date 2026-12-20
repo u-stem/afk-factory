@@ -1,8 +1,10 @@
 import { afterEach, describe, expect, test } from "bun:test";
-import { chmod, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { mkdtemp, readFile, rm } from "node:fs/promises";
 import { createServer } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+
+import { placeFakeCommand } from "@tools/test-support/fake-command.test-support";
 
 import type { Transport } from "@/cli/client";
 import { OPEN } from "@/cli/service/notifier-app";
@@ -50,22 +52,16 @@ async function setup(
   folders.push(home);
   const record = join(home, "calls.txt");
   const launchctl = join(home, "launchctl");
-  await writeFile(
+  placeFakeCommand(
     launchctl,
-    `#!/bin/sh\nprintf '%s\\n' "$*" >> '${record}'\nprintf '\\tstate = running\\n\\tpid = 321\\n'\n`,
+    `printf '%s\\n' "$*" >> '${record}'\nprintf '\\tstate = running\\n\\tpid = 321\\n'`,
   );
-  await chmod(launchctl, 0o755);
   const osascript = join(home, "osascript");
   const notified = join(home, "notified.txt");
-  await writeFile(
-    osascript,
-    `#!/bin/sh\nprintf '%s\\n' "$*" >> '${notified}'\n`,
-  );
-  await chmod(osascript, 0o755);
+  placeFakeCommand(osascript, `printf '%s\\n' "$*" >> '${notified}'`);
   const open = join(home, "open");
   const opened = join(home, "opened.txt");
-  await writeFile(open, `#!/bin/sh\nprintf '%s\\n' "$*" >> '${opened}'\n`);
-  await chmod(open, 0o755);
+  placeFakeCommand(open, `printf '%s\\n' "$*" >> '${opened}'`);
   const host = createServiceHost({
     platform: overrides.platform ?? "darwin",
     env: { PATH: join(home, "nowhere") },
@@ -238,8 +234,7 @@ describe("createServiceHost", () => {
   test("runs a tool with only the environment it was given", async () => {
     const { host, home } = await setup();
     const tool = join(home, "tool");
-    await writeFile(tool, "#!/bin/sh\nprintf '%s' \"$ONLY\"\n");
-    await chmod(tool, 0o755);
+    placeFakeCommand(tool, "printf '%s' \"$ONLY\"");
 
     const result = await host.runTool([tool], {
       env: { ONLY: "yes" },
@@ -274,8 +269,7 @@ describe("createServiceHost", () => {
   test("does not replace a tool that is named after an argument", async () => {
     const { host, home, notified } = await setup();
     const tool = join(home, "tool");
-    await writeFile(tool, "#!/bin/sh\nexit 0\n");
-    await chmod(tool, 0o755);
+    placeFakeCommand(tool, "exit 0");
 
     await host.runTool([tool, OSASCRIPT], { env: {}, timeoutMs: 5000 });
 

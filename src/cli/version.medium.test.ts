@@ -1,7 +1,9 @@
 import { describe, expect, test } from "bun:test";
-import { chmod, mkdir, mkdtemp, rm } from "node:fs/promises";
+import { mkdir, mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+
+import { placeFakeCommand } from "@tools/test-support/fake-command.test-support";
 
 import { readVersion } from "@/cli/version";
 
@@ -142,11 +144,7 @@ describe("readVersion in a repository with tags", () => {
     const root = await mkdtemp(join(tmpdir(), "afkctl-version-"));
     const bin = join(root, "stubborn");
     await mkdir(bin);
-    await Bun.write(
-      join(bin, "git"),
-      "#!/bin/sh\ntrap '' TERM\nwhile :; do :; done\n",
-    );
-    await chmod(join(bin, "git"), 0o755);
+    placeFakeCommand(join(bin, "git"), "trap '' TERM\nwhile :; do :; done");
 
     const started = performance.now();
     await readVersion(root, { PATH: bin }, { timeoutMs: 200 });

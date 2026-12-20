@@ -1,7 +1,9 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+
+import { placeFakeCommand } from "@tools/test-support/fake-command.test-support";
 
 import { createClaudeLogin } from "@/server/infrastructure/agent/claude-login";
 import type { ProcessRegistry } from "@/server/infrastructure/process/process-registry";
@@ -21,7 +23,7 @@ afterEach(() => {
 // 一時フォルダに、本文を実行する偽の claude を置き、そのパスを返す。本物の claude には触れない。
 function fakeClaude(body: string): string {
   const path = join(folder, "claude");
-  writeFileSync(path, `#!/bin/sh\n${body}\n`, { mode: 0o755 });
+  placeFakeCommand(path, body);
   return path;
 }
 

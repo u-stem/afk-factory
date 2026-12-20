@@ -9,6 +9,8 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
+import { placeFakeCommand } from "@tools/test-support/fake-command.test-support";
+
 import type { GithubActor } from "@/server/domain/github-comment";
 import { createGhReviewPullRequests } from "@/server/infrastructure/gh/gh-review-pull-requests";
 
@@ -50,10 +52,9 @@ function fakeGh(answers: readonly Answer[]): string {
     );
   });
   const path = join(folder, "gh");
-  writeFileSync(
+  placeFakeCommand(
     path,
     [
-      "#!/bin/sh",
       `dir='${folder}'`,
       'n=$(cat "$dir/count" 2>/dev/null || echo 0)',
       "n=$((n + 1))",
@@ -63,7 +64,6 @@ function fakeGh(answers: readonly Answer[]): string {
       'cat "$dir/err-$n" >&2',
       'exit "$(cat "$dir/exit-$n")"',
     ].join("\n"),
-    { mode: 0o755 },
   );
   return path;
 }

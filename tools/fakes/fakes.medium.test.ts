@@ -1,6 +1,5 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import {
-  chmodSync,
   existsSync,
   mkdirSync,
   mkdtempSync,
@@ -12,6 +11,7 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
+import { placeFakeCommand } from "@tools/test-support/fake-command.test-support";
 import { z } from "zod";
 
 import { readinessPrompt } from "@/server/application/work-item-readiness-prompts";
@@ -73,13 +73,12 @@ async function pollFor<T>(read: () => T | undefined): Promise<T> {
 }
 
 // 本物の git の代わりに、受け取った引数と設定のファイルを1行ずつ出すもの。包みの書き換えだけを確かめるため。
-const ECHO_GIT = '#!/bin/sh\nprintf "%s\\n" "$@" "config=$GIT_CONFIG_GLOBAL"\n';
+const ECHO_GIT = 'printf "%s\\n" "$@" "config=$GIT_CONFIG_GLOBAL"';
 
 beforeEach(async () => {
   root = mkdtempSync(join(tmpdir(), "fakes-"));
   const echo = join(root, "echo-git");
-  writeFileSync(echo, ECHO_GIT);
-  chmodSync(echo, 0o755);
+  placeFakeCommand(echo, ECHO_GIT);
   fakes = await writeFakes(join(root, "fakes"), echo);
 });
 

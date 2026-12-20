@@ -1,13 +1,9 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
-import {
-  chmodSync,
-  mkdirSync,
-  mkdtempSync,
-  rmSync,
-  writeFileSync,
-} from "node:fs";
+import { mkdirSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+
+import { placeFakeCommand } from "@tools/test-support/fake-command.test-support";
 
 import { readServerVersion } from "@/server/infrastructure/git/server-version";
 
@@ -190,11 +186,7 @@ describe("readServerVersion", () => {
     commit("first");
     const bin = join(folder, "stubborn");
     mkdirSync(bin);
-    writeFileSync(
-      join(bin, "git"),
-      "#!/bin/sh\ntrap '' TERM\nwhile :; do :; done\n",
-    );
-    chmodSync(join(bin, "git"), 0o755);
+    placeFakeCommand(join(bin, "git"), "trap '' TERM\nwhile :; do :; done");
 
     const started = performance.now();
     await readServerVersion(repository, { PATH: bin }, { timeoutMs: 200 });
@@ -206,8 +198,7 @@ describe("readServerVersion", () => {
     commit("first");
     const bin = join(folder, "bin");
     mkdirSync(bin);
-    writeFileSync(join(bin, "git"), "#!/bin/sh\nexec sleep 30\n");
-    chmodSync(join(bin, "git"), 0o755);
+    placeFakeCommand(join(bin, "git"), "exec sleep 30");
 
     const started = performance.now();
     const version = await readServerVersion(

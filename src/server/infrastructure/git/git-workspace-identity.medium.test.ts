@@ -2,6 +2,8 @@ import { describe, expect, test } from "bun:test";
 import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
+import { placeFakeCommand } from "@tools/test-support/fake-command.test-support";
+
 import {
   cloneDir,
   diverge,
@@ -115,14 +117,12 @@ describe("supportsMergeResolution", () => {
   function fakeVersion(text: string): Record<string, string> {
     const bin = join(folder, "bin");
     mkdirSync(bin, { recursive: true });
-    writeFileSync(
+    placeFakeCommand(
       join(bin, "git"),
       [
-        "#!/bin/sh",
         `for arg; do if [ "$arg" = version ]; then printf '%s\\n' '${text}'; exit 0; fi; done`,
         `exec "${Bun.which("git")}" "$@"`,
       ].join("\n"),
-      { mode: 0o755 },
     );
     return { PATH: `${bin}:${process.env.PATH ?? ""}`, HOME: home };
   }

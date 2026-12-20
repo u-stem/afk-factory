@@ -26,6 +26,7 @@
 
 - 画面の見た目か操作を変えたときに、変えた画面を Chrome で開いて見る
   - Chrome で開くときの決まりは、[CLAUDE.md](../../CLAUDE.md) の「フロントエンド」にある
+  - ファクトリーの実行で動くエージェントは、Chrome で開かずに、下の「Playwright で撮る」で見る
   - 押す動きとキーボードの動きは、[e2e.md](./e2e.md) の「操作のテスト」が確かめる
     - テストがある操作は、Chrome で押して確かめない
 - 見本が見せられない状態（下の「見せられないもの」）は、画面では確かめない
@@ -35,6 +36,102 @@
 - `--port <番号>` で、待ち受けるポートを決められる
   - 決めなければ、OS が選んだ空きポートを使う
   - 本物のファクトリーのポート（23500 から 23509）は、断る
+
+## Playwright で撮る
+
+ファクトリーの実行で動くエージェントが、変えた画面を撮って見る手順である。
+
+- いつ、何を見て、何を報告するかは、[CLAUDE.md](../../CLAUDE.md) の「フロントエンド」にある
+- 起こす、撮る、止めるを、Bash の1回の呼び出しの中で行う
+  - 理由: `bun preview` は自分では終わらず、前面で動かすと、時間切れまで待つため
+  - 止める処理は、先に `trap` に置き、途中で失敗しても走らせる
+- 画像とログは、`mktemp -d` の一時フォルダに置く
+  - 理由: 作業ツリーの外なら、コミットに混ざらないため
+
+リポジトリの最上位のフォルダで、次を流す。
+`/settings` は、変えた画面のパスに置き換える。
+
+```sh
+SHOTS=$(mktemp -d); echo "$SHOTS"
+bun preview > "$SHOTS/preview.log" 2>&1 & PREVIEW=$!
+stop() { kill -TERM $PREVIEW; wait $PREVIEW; }
+trap stop EXIT
+trap 'exit 1' INT TERM
+for i in $(seq 60); do
+  grep -q 'Ready in' "$SHOTS/preview.log" && break
+  kill -0 $PREVIEW || break
+  sleep 1
+done
+URL=$(grep -Eo 'http://127\.0\.0\.1:[0-9]+' "$SHOTS/preview.log" | head -1)
+[ -n "$URL" ] || { cat "$SHOTS/preview.log"; exit 1; }
+CHILD=$(pgrep -P $PREVIEW)
+echo "preview pids:" $PREVIEW $CHILD $(pgrep -P $CHILD)
+
+shot() { bunx --bun playwright screenshot --full-page --timeout 30000 --wait-for-timeout 1000 "$@" || exit 1; }
+shot --viewport-size 1280,800 --color-scheme light "$URL/settings" "$SHOTS/wide-light.png"
+shot --viewport-size 1280,800 --color-scheme dark "$URL/settings" "$SHOTS/wide-dark.png"
+shot --viewport-size 390,844 --color-scheme light "$URL/settings" "$SHOTS/narrow-light.png"
+```
+
+- 開けるパスの一覧は、`$SHOTS/preview.log` にある
+- URL が空のまま、撮る行へ進まない
+  - 理由: 空だと、`/settings` を外のホスト名として開こうとするため
+- 撮った後に、画像を Read で開いて見る
+- 流した後に、次の2つを確かめる
+  - `ps -p <番号>` に、`preview pids:` の行に出た番号が、どれも残っていない
+    - 残っていたら、その番号だけを `kill -TERM` で止める
+    - ほかの番号の見本は、ほかの人や実行のものなので、止めない
+  - `git status --short` に、画像が出ない
+
+### 押して開く状態を撮る
+
+既定は `playwright screenshot` で、折りたたみやダイアログのときだけ `playwright cli` を使う。
+
+- 理由: `screenshot` は1回で終わり、ブラウザを残さない
+- `cli` のブラウザは、`close` を呼ぶまで残る
+  - そのため、`close` も `trap` に置く
+
+上の `shot` の行からを、次に置き換える。
+
+```sh
+export PLAYWRIGHT_MCP_OUTPUT_DIR="$SHOTS"
+pw() { bunx --bun playwright cli -s=preview "$@"; }
+trap 'pw close; stop' EXIT
+pw open --browser=chromium "$URL/settings" || exit 1
+pw resize 390 844 || exit 1
+pw set-color-scheme dark || exit 1
+pw click "getByRole('button', { name: 'サイドバーを開く' })" || exit 1
+sleep 1
+pw screenshot --filename="$SHOTS/sidebar.png" || exit 1
+```
+
+- 押した後の `sleep 1` を省かない
+  - 理由: 開く動きの途中が写り、崩れと見分けられないため
+- 折りたたみを開いたときは、`pw screenshot` に `--full-page` を付ける
+  - 理由: 付けないと、見えている範囲の下にある中身が写らないため
+- サイドバーやダイアログを開いたときは、`--full-page` を付けない
+  - 理由: 覆いが見えている範囲の高さで切れ、崩れのように写るため
+- 1枚で終えず、`resize` と `set-color-scheme` を変えて、`pw screenshot` を繰り返す
+  - 広い幅の明るい配色と暗い配色、狭い幅の3つを撮る
+  - 画像のファイル名は、1枚ごとに変える
+  - 幅で押す相手が変わるときは、開き直してから撮る
+- 流した後に、`bunx --bun playwright cli list` に `preview` が出ないことを確かめる
+  - 理由: `cli` のブラウザは別のプロセスグループで動き、ファクトリーも止められないため
+  - 残っていたら、`bunx --bun playwright cli -s=preview close` をもう一度流す
+- `--browser=chromium` を省かない
+  - 理由: 省くと、利用者の Chrome のアプリを起こすため
+- `PLAYWRIGHT_MCP_OUTPUT_DIR` を省かない
+  - 理由: 省くと、作業ツリーの `.playwright-cli/` に、記録のファイルができるため
+- 押す相手の名前が分からないときは、`pw snapshot` か `pw find <文字>` で調べる
+- `kill-all` は使わない
+  - 理由: ほかの実行が `cli` で開いたブラウザも止めるため
+- `attach` は使わない
+  - 理由: 利用者のブラウザにつながるため
+
+### ブラウザが入っていないとき
+
+- どちらのコマンドも、`Executable doesn't exist` か `is not installed` を出して失敗する
+- 出力が勧める `playwright install` や `install-browser` は、流さない
 
 ## 隔離
 

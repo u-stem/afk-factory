@@ -9,6 +9,8 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
+import { placeFakeCommand } from "@tools/test-support/fake-command.test-support";
+
 import type {
   PullRequestHost,
   PullRequestMergeable,
@@ -50,10 +52,9 @@ function fakeGh(answers: readonly Answer[]): string {
     );
   });
   const path = join(folder, "gh");
-  writeFileSync(
+  placeFakeCommand(
     path,
     [
-      "#!/bin/sh",
       `dir='${folder}'`,
       'n=$(cat "$dir/count" 2>/dev/null || echo 0)',
       "n=$((n + 1))",
@@ -63,7 +64,6 @@ function fakeGh(answers: readonly Answer[]): string {
       'cat "$dir/err-$n" >&2',
       'exit "$(cat "$dir/exit-$n")"',
     ].join("\n"),
-    { mode: 0o755 },
   );
   return path;
 }
@@ -355,7 +355,7 @@ describe("states", () => {
 
   test("reads nothing when gh does not finish in time", async () => {
     const command = join(folder, "slow-gh");
-    writeFileSync(command, "#!/bin/sh\nsleep 5\n", { mode: 0o755 });
+    placeFakeCommand(command, "sleep 5");
 
     expect((await rawReader(command, 200)("acme/web", [7])).states.size).toBe(
       0,

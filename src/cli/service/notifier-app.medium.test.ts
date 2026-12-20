@@ -1,6 +1,5 @@
 import { afterEach, describe, expect, test } from "bun:test";
 import {
-  chmod,
   mkdir,
   mkdtemp,
   readdir,
@@ -11,6 +10,8 @@ import {
 } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+
+import { placeFakeCommand } from "@tools/test-support/fake-command.test-support";
 
 import type { ServiceHost } from "@/cli/service/host";
 import {
@@ -49,8 +50,7 @@ async function setup(): Promise<{
   folders.push(home);
   const stub = async (name: string, body: string): Promise<string> => {
     const path = join(home, name);
-    await writeFile(path, `#!/bin/sh\n${body}\n`);
-    await chmod(path, 0o755);
+    placeFakeCommand(path, body);
     return path;
   };
   const opened = join(home, "opened.txt");

@@ -60,8 +60,10 @@ describe("setupPrompt", () => {
   });
 });
 
+const BASE = { base: "## 何を変えたか", additions: [] };
+
 describe("setupPrTextPrompt for an answer in text", () => {
-  const prompt = setupPrTextPrompt("## 何を変えたか", nonce, "text");
+  const prompt = setupPrTextPrompt(BASE, nonce, "text");
 
   test("asks for one json block and nothing else", () => {
     expect(prompt).toContain(
@@ -118,18 +120,26 @@ describe("setupPrTextPrompt for an answer in text", () => {
   });
 
   test("does not ask for the block in the structured answer", () => {
-    expect(setupPrTextPrompt("t", nonce, "structured")).not.toContain(
+    expect(setupPrTextPrompt(BASE, nonce, "structured")).not.toContain(
       "`json` の囲み",
     );
   });
 });
 
 describe("setupPrTextPrompt", () => {
-  const prompt = setupPrTextPrompt("## 何を変えたか", nonce);
+  const prompt = setupPrTextPrompt(BASE, nonce);
 
   test("fences the template", () => {
     expect(prompt).toEndWith(
       `<pr-template-${NONCE}>\n## 何を変えたか\n</pr-template-${NONCE}>`,
+    );
+  });
+
+  test("fences the additional sections after the factory template", () => {
+    expect(
+      setupPrTextPrompt({ ...BASE, additions: ["## 配備への影響"] }, nonce),
+    ).toEndWith(
+      `</pr-template-${NONCE}>\n\n<additional-sections-${NONCE}>\n## 配備への影響\n</additional-sections-${NONCE}>`,
     );
   });
 

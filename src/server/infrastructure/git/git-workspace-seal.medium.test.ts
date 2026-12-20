@@ -2,6 +2,8 @@ import { beforeEach, describe, expect, test } from "bun:test";
 import { mkdirSync, readdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
+import { placeFakeCommand } from "@tools/test-support/fake-command.test-support";
+
 import {
   cloneDir,
   commit,
@@ -285,16 +287,14 @@ describe("sealMerge", () => {
     // 偽の git が、commit-tree の答えを、木の違うコミット(target)にすり替える。
     const bin = join(folder, "bin");
     mkdirSync(bin);
-    writeFileSync(
+    placeFakeCommand(
       join(bin, "git"),
       [
-        "#!/bin/sh",
         'for arg; do if [ "$arg" = commit-tree ]; then',
         `echo ${input.target}; exit 0`,
         "fi; done",
         `exec "${Bun.which("git")}" "$@"`,
       ].join("\n"),
-      { mode: 0o755 },
     );
     const tricked = workspace({
       PATH: `${bin}:${process.env.PATH ?? ""}`,

@@ -51,6 +51,7 @@ import {
   ensureVerifiedBranch,
   factoryClosingLines,
   factoryRecord,
+  missingTemplatePath,
   prePrFixRecord,
   proseBeforeRecord,
   type ProseNotice,
@@ -990,6 +991,7 @@ async function publishRevision(
   const shownRisk = risk ?? carriedRisk(context, body.originRunId);
   // 記録の指摘の節は、エージェントが書いた文を含む。push の前に、節の文を走査する(`prePrFixRecord`)。
   const fix = await prePrFixRecord(context, verified.head);
+  const missingTemplate = await missingTemplatePath(context);
   // ここから作業項目を確認待ちへ戻すまでは、一時停止と中止を受けない。push した後に、実行を止めないため。
   context.stop.enterCritical();
   const pushed = await deps.pullRequests.push({
@@ -1011,9 +1013,11 @@ async function publishRevision(
       claims:
         claims === undefined ? undefined : { check: claims, carried: false },
       fix,
+      missingTemplate,
     }),
     kept: factoryRecord(context, verified, flags, shownRisk, check, {
       fix,
+      missingTemplate,
       notice: refresh.kind === "keep" ? refresh.notice : "edited",
       claims:
         carriedClaims === undefined
