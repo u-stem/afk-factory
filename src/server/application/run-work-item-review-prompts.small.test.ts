@@ -327,12 +327,12 @@ describe("reviewExecutePrompt", () => {
       executePrompt({
         checks: [KNIP_CHECK],
         report: { previousFindings: 2, ciFailed: true },
-      }).endsWith(
-        reviewExecuteReportLines({ previousFindings: 2, ciFailed: true }).join(
-          "\n",
-        ),
+      }),
+    ).toEndWith(
+      reviewExecuteReportLines({ previousFindings: 2, ciFailed: true }).join(
+        "\n",
       ),
-    ).toBe(true);
+    );
   });
 
   test("forbids pushing", () => {

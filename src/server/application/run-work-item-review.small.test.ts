@@ -47,6 +47,7 @@ import {
   REVIEW_CONTINUE_PROMPT,
   REVIEW_EXECUTE_CONTINUE_PROMPT,
   reviewExecutePrompt,
+  reviewExecuteReportLines,
 } from "@/server/application/run-work-item-review-prompts";
 import type { ChangeSummary } from "@/server/domain/change-summary";
 import type { HeadChecks } from "@/server/domain/commit-checks";
@@ -2229,6 +2230,28 @@ describe("a review that may run the code", () => {
       });
     });
 
+    test("asks for the failed check of the CI in the report of the run of the code", async () => {
+      const world = setUp({
+        headChecks: {
+          ok: true,
+          value: {
+            ...CI_DONE,
+            checks: [{ name: "e2e", outcome: "failure" }],
+          },
+        },
+        outcomes: [READ, completed(SAFE), inText(completed(ANSWER))],
+      });
+
+      await world.start();
+
+      expect(world.requests[2]?.prompt).toEndWith(
+        reviewExecuteReportLines({
+          previousFindings: null,
+          ciFailed: true,
+        }).join("\n"),
+      );
+    });
+
     test("does not log that it asked again", async () => {
       const world = ran();
 
@@ -3150,6 +3173,40 @@ describe("a review that resumes", () => {
       ["bun install", "bun run build"],
       RESUMED_EXECUTE_PROMPT,
     ]);
+  });
+
+  test("writes the report from the answer of the continued run of the code, with no report call", async () => {
+    const world = setUp({
+      run: pausedAt("verifying", "session-1"),
+      record: record({ executed: true }),
+      outcomes: [inText(completed(ANSWER))],
+    });
+
+    await world.start();
+
+    expect([
+      world.requests.map((request) => request.launchLabel),
+      world.latest().reviewReport,
+    ]).toMatchObject([
+      ["verifying"],
+      { executed: true, summary: ANSWER.summary },
+    ]);
+  });
+
+  test("asks the run of the code for the verdicts of the previous findings that the record kept", async () => {
+    const world = setUp({
+      run: pausedAt("verifying", "session-1"),
+      record: record({ previous: { reviewId: "review-0", shown: 2 } }),
+      outcomes: [inText(completed(ANSWER))],
+    });
+
+    await world.start();
+
+    expect(world.requests[0]?.prompt).toEndWith(
+      reviewExecuteReportLines({ previousFindings: 2, ciFailed: false }).join(
+        "\n",
+      ),
+    );
   });
 
   test("continues the run of the code without the setup when it had begun", async () => {
