@@ -244,6 +244,8 @@ function reportOf(review: SeededReview): ReviewReport {
       body: "見本の指摘の本文",
     })),
     unverified: [],
+    checked: [],
+    ciFailed: false,
     headSha: "c".repeat(40),
     mode: review.executed ? "executing" : "read_only",
     executed: review.executed,

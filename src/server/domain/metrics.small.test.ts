@@ -787,6 +787,8 @@ describe("reviewOutcomeOf", () => {
       { path: "a.ts", line: 3, label: "must", title: "t", body: "b" },
     ],
     unverified: [],
+    checked: [],
+    ciFailed: false,
     headSha: "abc",
     mode: "executing",
     executed: true,

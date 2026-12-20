@@ -110,6 +110,8 @@ const REPORT = {
   summary: "Looks fine.",
   findings: [],
   unverified: [],
+  checked: [],
+  ciFailed: false,
   headSha: HEAD,
   mode: "read_only",
   executed: false,

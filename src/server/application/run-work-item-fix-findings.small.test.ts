@@ -65,6 +65,8 @@ function reportOf(labels: readonly FindingLabel[]): ReviewReport {
       body: `Body ${index + 1}`,
     })),
     unverified: [],
+    checked: [],
+    ciFailed: false,
     headSha: HEAD,
     mode: "read_only",
     executed: false,

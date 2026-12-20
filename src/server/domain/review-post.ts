@@ -10,7 +10,12 @@ import {
   MAX_POST_ATTEMPTS,
   NOT_WRITTEN_REASONS,
 } from "@/server/domain/post-attempt";
-import type { ReviewFinding } from "@/server/domain/pull-request-review";
+import {
+  FINDING_LABELS,
+  type FindingLabel,
+  type ReviewCompletion,
+  type ReviewFinding,
+} from "@/server/domain/pull-request-review";
 import { isFullName } from "@/server/domain/repository-name";
 import { SHORT_SHA_LENGTH } from "@/server/domain/short-sha";
 
@@ -403,20 +408,13 @@ export const MAX_REVIEW_INLINE_COMMENTS = 20;
 /** 本文の長さの上限(UTF-16 の単位の数)。GitHub の上限(65536)より小さくする。 */
 export const REVIEW_BODY_MAX_LENGTH = 60_000;
 
-/**
- * レビューの本文の最後に置く、自動のレビューであることを伝える1行。小さな文字で出る。
- *
- * エージェントの文は、HTML のタグを文字にして書くので、この行を偽造できない。
- */
-export const REVIEW_FOOTER = "<sub>AFK Factory による自動のレビューです</sub>";
-
 // ファクトリーの印の、postId の前までの部分。
 const REVIEW_MARKER_PREFIX = "<!-- afk-factory-review:";
 
 /**
  * レビューの本文に書く、ファクトリーの印。行のコメントの印は、別である(`findingMarker`)。
  *
- * 本文の、枠の行の後ろに書く。エージェントが書いた文より前である。この文を含む自分のレビューを探して、結果が分からなかった投稿が、書かれたかを確かめる。
+ * 本文の2行目に書く。エージェントが書いた文より前である。この文を含む自分のレビューを探して、結果が分からなかった投稿が、書かれたかを確かめる。
  *
  * @param postId 投稿の記録の ID。
  */
@@ -684,7 +682,7 @@ export function findingHeadline(
 /**
  * 行のコメントの全文を作る。1行目は、いつも `FACTORY_POST_MARKER` である。
  *
- * 行のコメントには、「自動のレビューです」の末尾の行(`REVIEW_FOOTER`)を付けない。指摘のたびに出ると、うるさいため。レビューの本文が、その1行を持つ。
+ * 行のコメントには、自動のレビューであることを伝える末尾の行(`reviewFooter`)を付けない。指摘のたびに出ると、うるさいため。レビューの本文が、その1行を持つ。
  * 印の見出しと投稿の印は、ファクトリーが決める。題と本文は、呼ぶ側が、`preparePostText` に通したものを渡す。
  * 2行目は、投稿と指摘の位置の印(`findingMarker`)である。エージェントが書いた文より前に置く。エージェントの文が、印を巻き込んだり、`suggestion` の囲みの中に入れたりしないため。
  * 3行目は、印の見出しと題である。空行を挟んで、本文を、エージェントが書いた Markdown のまま置く。引用にしない。
@@ -733,12 +731,18 @@ export type ReviewBodyInput = {
   readonly stopReason: string | null;
   /** レビューの後に、PR の先頭が動いたか。 */
   readonly moved: boolean;
+  /** レビューを始めたときの CI に、失敗したチェックがあったか。 */
+  readonly ciFailed: boolean;
   /** 概要。 */
   readonly summary: string;
+  /** 確かめたこと。1件が1行で、折りたたんで出す。 */
+  readonly checked: readonly string[];
   /** 確かめていないこと。1件が1行で、箇条書きにする。 */
   readonly unverified: readonly string[];
-  /** 指摘がないと言えるか。最後まで終えた(`reviewed`)、決まった形の報告で、指摘が空で、省いたものがないときだけ真。 */
-  readonly clean: boolean;
+  /** 報告が揃っているか。見出しと、指摘がないと言えるかを決める。 */
+  readonly completion: ReviewCompletion;
+  /** 報告のすべての指摘の印。行のコメントにしたものも、本文に書くものも含む。 */
+  readonly labels: readonly FindingLabel[];
   /** 本文に書く、行のコメントにしなかった指摘。 */
   readonly findings: readonly TextFinding[];
   /** 行のコメントにした指摘の数。本文に、件数だけを書く。 */
@@ -747,21 +751,23 @@ export type ReviewBodyInput = {
 };
 
 /**
- * レビューの本文の全文を作る。1行目は、いつも `FACTORY_POST_MARKER`、最後の行は、いつも `REVIEW_FOOTER` である。
+ * レビューの本文の全文を作る。1行目は、いつも `FACTORY_POST_MARKER`、最後の行は、いつも `reviewFooter` である。
  *
  * 枠は、ファクトリーが決める。次の順に並べる。段落の間は、空行を1つ挟む。
- * 1. 枠の行: レビューしたコミット、コードを動かしたか、PR が動いたこと
- * 2. 投稿の印(`reviewMarker`)。エージェントが書いた文より前に置く。エージェントの文が、印を巻き込まないため
- * 3. 概要。結論から読めるように、エージェントが書いた文の最初に置く
- * 4. 「指摘はありません。」か、行への指摘の件数
- * 5. 行のコメントにしなかった指摘。1件ごとに、1行目は印と題(`**[IMO]** 題`)、2行目は場所(`` `path:line` ``。PR 全体への指摘は、場所の行を書かない)、空行を挟んで本文
- * 6. 省いた指摘の件数
- * 7. 確かめていないこと。箇条書き
- * 8. コードを動かさなかったか、途中で止めた理由(あるときだけ)
- * 9. 自動のレビューであることを伝える、小さな1行(`REVIEW_FOOTER`)
- * エージェントの文は、`preparePostText` が、閉じていない囲みを閉じてあるので、後ろの段落を巻き込まない。
+ * 1. 見えない印と、投稿の印(`reviewMarker`)。エージェントが書いた文より前に置く。エージェントの文が、印を巻き込まないため
+ * 2. 見出し(`headline`)。読む人が次にすることを、1行で言う
+ * 3. 概要
+ * 4. 指摘の件数。行のコメントは、GitHub が本文のすぐ下に並べるので、件数だけを書く
+ * 5. 断り: PR が動いたこと、コードを動かさなかったか途中で止めたこと。結論の重みが変わるので、折りたたまない
+ * 6. コードを動かさなかったか、途中で止めた理由(あるときだけ)
+ * 7. 確かめていないこと。GitHub の `IMPORTANT` の囲みに入れる
+ * 8. 行のコメントにしなかった指摘。1件ごとに、1行目は印と題(`**[IMO]** 題`)、2行目は場所(`` `path:line` ``。PR 全体への指摘は、場所の行を書かない)、空行を挟んで本文
+ * 9. 省いた指摘の件数
+ * 10. 確かめたこと。折りたたむ
+ * 11. 自動のレビューであることと、対象のコミットを伝える、小さな1行(`reviewFooter`)
+ * エージェントの文は、`preparePostText` が、閉じていない囲みを閉じ、HTML のタグを文字にしてあるので、後ろの段落と折りたたみを巻き込まない。
  * エージェントの文と文の間には、ファクトリーが書く、字下げのない行が入る。前の文が、箇条書きや引用で終わっても、後ろの文を、その続きに読ませないため。
- * 段落は、エージェントが書いた Markdown を、そのまま置く。引用にしない。
+ * 段落は、エージェントが書いた Markdown を、そのまま置く。囲みと折りたたみに入れるのは、1件が1行の欄だけである。
  * 長さが上限(`REVIEW_BODY_MAX_LENGTH`)を超えるときは、行のコメントにしなかった指摘を、後ろから落とし、落とした件数を書く。
  *
  * @param input 本文に書く内容。
@@ -776,6 +782,90 @@ export function composeReviewBody(input: ReviewBodyInput): string {
   return body;
 }
 
+/**
+ * レビューの本文の最後に置く、自動のレビューであることと、対象のコミットを伝える1行。小さな文字で出る。
+ *
+ * エージェントの文は、HTML のタグを文字にして書くので、この行を偽造できない。
+ * コミットは、コードの範囲に入れず、40桁のまま書く。GitHub が、短いリンクにするためである。
+ * 動かして確かめたことは、ここに書く。動かさなかったことと途中で止めたことは、結論の近くに書く(`notes`)ので、ここには書かない。
+ *
+ * @param input レビューしたコミットと、コードを動かしたか、動かさなかったか途中で止めた理由。
+ */
+export function reviewFooter(
+  input: Pick<ReviewBodyInput, "headSha" | "executed" | "stopReason">,
+): string {
+  const parts = [
+    "AFK Factory による自動レビュー",
+    ...(input.executed && input.stopReason === null
+      ? ["コードを動かして確認"]
+      : []),
+    `対象 ${input.headSha}`,
+  ];
+  return `<sub>${parts.join(" ・ ")}</sub>`;
+}
+
+function countLabel(input: ReviewBodyInput, label: FindingLabel): number {
+  return input.labels.filter((each) => each === label).length;
+}
+
+// 指摘がないと言えるか。揃っていない報告は、指摘が空でも、言えない。
+function hasNoFinding(input: ReviewBodyInput): boolean {
+  return input.completion === "complete" && input.labels.length === 0;
+}
+
+// 「つ」で数えられるのは、9 までである。
+function countOfPoints(count: number): string {
+  return count < 10 ? `${count}つ` : `${count}件`;
+}
+
+// 見出し。読む人が次にすることを、上から順に当てはめて、1つだけ言う。
+// 承認はしないので(`COMMENT` のレビューだけを書く)、マージしてよいとは言わない。
+function headline(input: ReviewBodyInput): string {
+  const must = countLabel(input, "must");
+  if (must > 0) return `🛑 マージ前に直す点が${must}件あります`;
+  if (input.ciFailed) return "❌ CI が失敗しています";
+  if (input.completion === "stopped") {
+    return "⚠️ レビューを最後まで終えていません";
+  }
+  if (input.completion === "partial") {
+    return "⚠️ レビューの報告が一部欠けています";
+  }
+  const points = countLabel(input, "q") + input.unverified.length;
+  if (points > 0) {
+    return `👀 マージ前に見てほしい点が${countOfPoints(points)}あります`;
+  }
+  return input.labels.length > 0
+    ? "✅ マージを止める指摘はありません"
+    : "✅ 指摘はありません";
+}
+
+// 指摘の件数の行。見出しが同じことを言うときと、指摘がないと言えないときは、書かない。
+function countLine(input: ReviewBodyInput): string[] {
+  const total = input.labels.length;
+  if (total === 0) {
+    return hasNoFinding(input) &&
+      (input.ciFailed || input.unverified.length > 0)
+      ? ["指摘はありません。"]
+      : [];
+  }
+  const counts = FINDING_LABELS.map((label) => ({
+    label,
+    count: countLabel(input, label),
+  }))
+    .filter(({ count }) => count > 0)
+    .map(({ label, count }) => `${label.toUpperCase()} が${count}件`)
+    .join("、");
+  return [`指摘は、${counts}です${placeNote(input.inlineCount, total)}。`];
+}
+
+// 指摘をどこに書いたか。すべて本文にあるときは、すぐ下に見えるので、書かない。
+function placeNote(inlineCount: number, total: number): string {
+  if (inlineCount === 0) return "";
+  return inlineCount === total
+    ? "（行コメント）"
+    : `（行コメント${inlineCount}件、本文${total - inlineCount}件）`;
+}
+
 // 指摘の場所の行。パスは、コードの範囲に入れる。PR 全体への指摘(パスがない)は、場所の行を持たない。
 function findingPlace(finding: TextFinding): string[] {
   if (finding.path === null) return [];
@@ -786,38 +876,54 @@ function findingPlace(finding: TextFinding): string[] {
   ];
 }
 
-// 方式の行。動かして確かめたか、途中で止めたか、読んだだけか。読むだけの方式は、コードを動かさない決まりの PR だったことを添える。
-// 理由(`stopReason`)は、エージェントが書いた文を含むので、この行に混ぜず、終わりの節に書く(`reasonSection`)。
-function methodLine(input: ReviewBodyInput): string {
-  if (input.executed) {
-    return input.stopReason === null
-      ? "コードを動かして確かめました。"
-      : "コードを動かして確かめている途中で、止めました。";
+// 結論の重みを変える断り。読むだけの方式は、コードを動かさない決まりの PR だったことを添える。
+// 理由(`stopReason`)は、エージェントが書いた文を含むので、この行に混ぜず、次の節に書く(`reasonSection`)。
+function notes(input: ReviewBodyInput): string[] {
+  const written: string[] = [];
+  if (input.moved) {
+    written.push(
+      "レビューした後に PR の先頭が動きました。このレビューは、最後の行に書いた対象のコミットについてのものです。",
+    );
   }
-  return input.readOnly
-    ? "コードは動かさず読んだだけです。この PR は、コードを動かさない決まりの PR です(ほかの人の PR、フォークの PR、同意した版から動いた PR など)。"
-    : "コードは動かさず読んだだけです。";
+  if (!input.executed) {
+    written.push(
+      input.readOnly
+        ? "コードは動かさず読んだだけです。この PR は、コードを動かさない決まりの PR です（ほかの人の PR、フォークの PR、同意した版から動いた PR など）。"
+        : "コードは動かさず読んだだけです。",
+    );
+  } else if (input.stopReason !== null) {
+    written.push("コードを動かして確かめている途中で、止めました。");
+  }
+  return written.length === 0 ? [] : [written.join("\n")];
 }
 
 // コードを動かさなかったか、途中で止めた理由の節。
 function reasonSection(stopReason: string, executed: boolean): string {
   const heading = executed ? "途中で止めた理由" : "コードを動かさなかった理由";
-  return `${heading}(エージェントが書いた文):\n\n${stopReason}`;
+  return `${heading}（エージェントが書いた文）:\n\n${stopReason}`;
 }
 
 function buildBody(input: ReviewBodyInput, kept: number): string {
-  const lines: string[] = [FACTORY_POST_MARKER];
-  lines.push(`レビューしたコミット: \`${input.headSha}\``, methodLine(input));
-  if (input.moved) {
-    lines.push(
-      "レビューした後に PR の先頭が動きました。この文は上のコミットについてのものです。",
-    );
+  const sections: string[] = [
+    `${FACTORY_POST_MARKER}\n${reviewMarker(input.postId)}`,
+    `## ${headline(input)}`,
+    input.summary,
+    ...countLine(input),
+    ...notes(input),
+  ];
+  if (input.stopReason !== null) {
+    // エージェントが書いた文を、2つ続けて置かない。前の文が、箇条書きや引用で終わると、後ろの文の字下げが、その続きに読まれて、後ろの文のコードが、地の文になる。
+    // 理由の前には、ファクトリーが書く、字下げのない見出しの行を挟む。
+    sections.push(reasonSection(input.stopReason, input.executed));
   }
-  // 印は、枠の行の後ろ、エージェントが書いた文の前に置く。
-  const sections: string[] = [reviewMarker(input.postId), input.summary];
-  if (input.clean) sections.push("指摘はありません。");
-  if (input.inlineCount > 0) {
-    sections.push(`行への指摘が${input.inlineCount}件あります。`);
+  if (input.unverified.length > 0) {
+    sections.push(
+      [
+        "> [!IMPORTANT]",
+        "> AI では確かめられなかった点です。",
+        ...input.unverified.map((item) => `> - ${item}`),
+      ].join("\n"),
+    );
   }
   const shown = input.findings.slice(0, kept);
   for (const finding of shown) {
@@ -835,17 +941,14 @@ function buildBody(input: ReviewBodyInput, kept: number): string {
       `長いため${omitted}件の指摘を省きました。続きはファクトリーの画面で読めます。`,
     );
   }
-  if (input.unverified.length > 0) {
+  if (input.checked.length > 0) {
     sections.push(
-      `確かめていないこと:\n\n${input.unverified.map((item) => `- ${item}`).join("\n")}`,
+      "<details>\n<summary>確かめたこと</summary>",
+      input.checked.map((item) => `- ${item}`).join("\n"),
+      "</details>",
     );
   }
-  if (input.stopReason !== null) {
-    // エージェントが書いた文を、2つ続けて置かない。前の文が、箇条書きや引用で終わると、後ろの文の字下げが、その続きに読まれて、後ろの文のコードが、地の文になる。
-    // 理由の前には、ファクトリーが書く、字下げのない見出しの行を挟む。
-    sections.push(reasonSection(input.stopReason, input.executed));
-  }
-  return [lines.join("\n"), ...sections, REVIEW_FOOTER].join("\n\n");
+  return [...sections, reviewFooter(input)].join("\n\n");
 }
 
 /**

@@ -28,7 +28,7 @@ function Caption({ children }: { children: ReactNode }) {
  * 実行の回に出す、PR 前のレビュー1件。結果を1行で出し、報告があれば、行を押して読める。
  *
  * 結果の文は、ファクトリーが決めた数と理由だけである(`prePrReviewLine`)。概要と指摘の題と本文は、エージェントが書いた文である。
- * 開くと、概要、指摘の一覧、確かめていないことの順に出す。指摘は、レビューの結果と同じ縮めた一覧(`CompactFinding`)で出す。場所、印、題を1行に出し、本文は、行を押すと開く。
+ * 開くと、概要、指摘の一覧、確かめていないこと、確かめたことの順に出す。指摘は、レビューの結果と同じ縮めた一覧(`CompactFinding`)で出す。場所、印、題を1行に出し、本文は、行を押すと開く。
  * 文は、レビューの結果と同じ安全な Markdown の経路で出す。リンクは押せる形にしない。
  * 指摘は、直した結果(`fix`)があれば、場所の行に、1件ずつの扱い(修正済み、見送り、回答済み、未修正)を添える。開くと、直した内容、見送りの理由、回答、直せなかった理由を読める。
  * 結果の1行は、直した件数と、直していない件数を言う(`prePrReviewLine`)。
@@ -155,6 +155,14 @@ export function PrePrReviewRow({
                     <Caption>確かめていないこと</Caption>
                     <div className="mt-1">
                       <UnverifiedList items={report.unverified} />
+                    </div>
+                  </div>
+                )}
+                {report.checked.length > 0 && (
+                  <div>
+                    <Caption>確かめたこと</Caption>
+                    <div className="mt-1">
+                      <UnverifiedList items={report.checked} />
                     </div>
                   </div>
                 )}

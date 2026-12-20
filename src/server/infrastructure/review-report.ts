@@ -42,6 +42,7 @@ const reportAsked = z.object({
   summary: z.string(),
   findings: z.array(findingAsked),
   unverified: z.array(z.string()),
+  checked: z.array(z.string()),
   previous: z.array(verdictAsked).optional(),
 });
 
@@ -73,6 +74,7 @@ const draftSchema = reportAsked.extend({
     )
     .default([]),
   unverified: reportAsked.shape.unverified.default([]),
+  checked: reportAsked.shape.checked.default([]),
   previous: previousSchema,
 });
 
@@ -125,6 +127,9 @@ const storedSchema = z.object({
     }),
   ),
   unverified: z.array(z.string()),
+  // 次の2つの欄を持たない古い報告は、確かめたことが空で、CI の失敗を知らない報告として読む。
+  checked: z.array(z.string()).default([]),
+  ciFailed: z.boolean().default(false),
   headSha: z.string(),
   mode: z.enum(REVIEW_MODES),
   executed: z.boolean(),

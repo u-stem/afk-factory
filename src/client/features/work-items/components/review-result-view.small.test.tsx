@@ -29,6 +29,8 @@ const REPORT: ReviewReport = {
     },
   ],
   unverified: ["The tests were not run"],
+  checked: [],
+  ciFailed: false,
   headSha: "0123456789abcdef0123456789abcdef01234567",
   mode: "read_only",
   executed: false,
@@ -229,6 +231,19 @@ describe("ReviewResultView", () => {
     expect(
       headings({ ...REPORT, unstructured: true, findings: [], unverified: [] }),
     ).toEqual(["h2:概要"]);
+  });
+
+  test("puts what was checked after what was not", () => {
+    expect(headings({ ...REPORT, checked: ["C"] }).slice(-2)).toEqual([
+      "h2:確かめていないこと",
+      "h2:確かめたこと",
+    ]);
+  });
+
+  test("leaves out what was checked once the review is on GitHub", () => {
+    expect(textOf(render({ ...REPORT, checked: ["C"] }, POSTED))).not.toContain(
+      "確かめたこと",
+    );
   });
 
   test("leaves out the unverified items when there is none", () => {

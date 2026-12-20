@@ -5631,6 +5631,8 @@ describe("GET /api/work-items/:id/runs", () => {
         },
       ],
       unverified: ["Did not run it"],
+      checked: [],
+      ciFailed: false,
       headSha: SHA,
       mode: "read_only",
       executed: false,

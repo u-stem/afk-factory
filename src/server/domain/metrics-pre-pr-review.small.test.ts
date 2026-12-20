@@ -397,6 +397,8 @@ function report(overrides: Partial<ReviewReport>): ReviewReport {
     summary: "",
     findings: [],
     unverified: [],
+    checked: [],
+    ciFailed: false,
     headSha: "head",
     mode: "read_only",
     executed: false,

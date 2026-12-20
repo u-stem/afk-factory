@@ -76,6 +76,7 @@ const REVIEW_FACTS = {
   mode: "read_only",
   executed: false,
   stopReason: null,
+  ciFailed: false,
 } as const;
 
 // 答える形。`accepts` は、サーバーの読み方が、答えを受けるか。

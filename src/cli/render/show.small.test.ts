@@ -667,6 +667,8 @@ describe("renderDetail", () => {
           { path: null, line: null, label: "nits", title: "t", body: "b" },
         ],
         unverified: [],
+        checked: [],
+        ciFailed: false,
         headSha: HEAD,
         mode: "read_only",
         executed: false,

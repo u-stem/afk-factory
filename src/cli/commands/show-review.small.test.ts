@@ -32,6 +32,8 @@ const REPORT: NonNullable<Run["reviewReport"]> = {
     },
   ],
   unverified: ["テストは流していません"],
+  checked: ["**リンク**: 足したリンクの先がある"],
+  ciFailed: false,
   headSha: "0123456789abcdef0123456789abcdef01234567",
   mode: "read_only",
   executed: false,
@@ -115,7 +117,13 @@ function routesOf(
   };
 }
 
-const LABELS = ["レビュー結果", "  概要", "  指摘", "  確かめていないこと"];
+const LABELS = [
+  "レビュー結果",
+  "  概要",
+  "  指摘",
+  "  確かめていないこと",
+  "  確かめたこと",
+];
 
 describe("afkctl show of a review", () => {
   test("prints the sections of the review in order, each with its label", async () => {

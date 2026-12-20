@@ -149,7 +149,7 @@ export function preReviewReportPrompt(
       // PR 前のレビューには、前のレビューがない。
       [],
     ),
-    "- `summary`、`body`、`unverified` は、画面で Markdown として読まれます。段落は短くし、コードは言語名を付けたコードの囲みに入れ、識別子とファイル名はバッククォートで囲んでください。HTML のタグと、`@名前` は書かないでください。",
+    "- `summary`、`body`、`unverified`、`checked` は、画面で Markdown として読まれます。段落は短くし、コードは言語名を付けたコードの囲みに入れ、識別子とファイル名はバッククォートで囲んでください。HTML のタグと、`@名前` は書かないでください。",
     reviewReportTotalLine(),
   ].join("\n");
 }

@@ -19,6 +19,7 @@ const FACTS = {
   mode: "read_only",
   executed: false,
   stopReason: null,
+  ciFailed: false,
 } as const;
 
 const REPORT: ReviewReport = {
@@ -34,6 +35,7 @@ const REPORT: ReviewReport = {
     },
   ],
   unverified: ["The tests were not run"],
+  checked: ["The cache tests"],
   ...FACTS,
   previous: null,
   unstructured: false,

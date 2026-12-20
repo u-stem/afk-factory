@@ -21,6 +21,7 @@ import {
   rereviewsLeft,
   REVIEW_CONSENT_WINDOW_MS,
   REVIEW_REPORT_LIMITS,
+  reviewCompletion,
   type ReviewFinding,
   type ReviewReport,
   type ReviewReportDraft,
@@ -38,6 +39,7 @@ const FACTS: ReviewReportFacts = {
   mode: "read_only",
   executed: false,
   stopReason: null,
+  ciFailed: false,
 };
 
 function draft(overrides: Partial<ReviewReportDraft> = {}): ReviewReportDraft {
@@ -45,6 +47,7 @@ function draft(overrides: Partial<ReviewReportDraft> = {}): ReviewReportDraft {
     summary: "The change reads the cache twice.",
     findings: [],
     unverified: [],
+    checked: [],
     ...overrides,
   };
 }
@@ -178,6 +181,22 @@ describe("judgeReviewMode", () => {
   });
 });
 
+describe("reviewCompletion", () => {
+  test.each([
+    ["reviewed", false, false, "complete"],
+    ["reviewed", true, false, "partial"],
+    ["reviewed", false, true, "partial"],
+    ["stopped", false, true, "stopped"],
+  ] as const)(
+    "tells that %s, unstructured %s, truncated %s is %s",
+    (outcome, unstructured, truncated, expected) => {
+      expect(reviewCompletion({ outcome, unstructured, truncated })).toBe(
+        expected,
+      );
+    },
+  );
+});
+
 describe("toReviewReport", () => {
   test("keeps the fields of a report that fits", () => {
     expect(
@@ -194,6 +213,8 @@ describe("toReviewReport", () => {
       summary: "The change reads the cache twice.",
       findings: [finding()],
       unverified: ["The tests were not run"],
+      checked: [],
+      ciFailed: false,
       headSha: FACTS.headSha,
       mode: "read_only",
       executed: false,
@@ -201,6 +222,28 @@ describe("toReviewReport", () => {
       unstructured: false,
       truncated: false,
     });
+  });
+
+  test("keeps what was checked as one-line items", () => {
+    expect(
+      toReviewReport(draft({ checked: [" a\nb ", " "] }), FACTS)?.checked,
+    ).toEqual(["a b"]);
+  });
+
+  test("cuts what was checked without calling the report truncated", () => {
+    const report = toReviewReport(
+      draft({
+        checked: Array.from({ length: LIMITS.checked + 1 }, () =>
+          "c".repeat(LIMITS.checkedItem + 1),
+        ),
+      }),
+      FACTS,
+    );
+
+    expect([report?.checked.length, report?.truncated]).toEqual([
+      LIMITS.checked,
+      false,
+    ]);
   });
 
   test("returns nothing when the summary is empty", () => {
@@ -213,9 +256,11 @@ describe("toReviewReport", () => {
       mode: "executing",
       executed: true,
       stopReason: null,
+      ciFailed: true,
     });
 
     expect(report).toMatchObject({
+      ciFailed: true,
       headSha: "b".repeat(40),
       mode: "executing",
       executed: true,
@@ -581,6 +626,8 @@ describe("unstructuredReviewReport", () => {
       summary: "It reads well.",
       findings: [],
       unverified: [],
+      checked: [],
+      ciFailed: false,
       headSha: FACTS.headSha,
       mode: "read_only",
       executed: false,
@@ -809,6 +856,8 @@ describe("completedFindingCount", () => {
     summary: "Done.",
     findings: [FINDING, FINDING],
     unverified: [],
+    checked: [],
+    ciFailed: false,
     headSha: "a".repeat(40),
     mode: "read_only",
     executed: false,
@@ -853,6 +902,8 @@ describe("hasNoFindings", () => {
     summary: "Done.",
     findings: [],
     unverified: [],
+    checked: [],
+    ciFailed: false,
     headSha: "a".repeat(40),
     mode: "read_only",
     executed: false,
@@ -902,6 +953,8 @@ describe("hasNoFindingsAndNoUnverified", () => {
     summary: "Done.",
     findings: [],
     unverified: [],
+    checked: [],
+    ciFailed: false,
     headSha: "a".repeat(40),
     mode: "read_only",
     executed: false,
@@ -1075,6 +1128,8 @@ describe("settledPreviousFindings", () => {
     summary: "Done.",
     findings: [],
     unverified: [],
+    checked: [],
+    ciFailed: false,
     headSha: "a".repeat(40),
     mode: "read_only",
     executed: false,
