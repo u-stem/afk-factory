@@ -512,7 +512,7 @@ describe("installService when it is already installed", () => {
     const error = await failureOf(run.result);
 
     expect(error.message).toBe(
-      "実行が進行中です。今入れ直すと、その実行は一時停止になります。",
+      "実行が進行中です。今入れ直すと、進行中の実行は一時停止になります。",
     );
   });
 
@@ -768,7 +768,7 @@ describe("uninstallService", () => {
     const error = await failureOf(run.result);
 
     expect(error.message).toBe(
-      "実行が進行中です。今外すと、その実行は一時停止になります。",
+      "実行が進行中です。今外すと、進行中の実行は一時停止になります。",
     );
   });
 
@@ -986,7 +986,7 @@ describe("stopService", () => {
     const error = await failureOf(run.result);
 
     expect(error.message).toBe(
-      "実行が進行中です。今止めると、その実行は一時停止になります。",
+      "実行が進行中です。今止めると、進行中の実行は一時停止になります。",
     );
   });
 
@@ -1110,7 +1110,7 @@ describe("restartService", () => {
     const error = await failureOf(run.result);
 
     expect(error.message).toBe(
-      "実行が進行中です。今再起動すると、その実行は一時停止になります。",
+      "実行が進行中です。今再起動すると、進行中の実行は一時停止になります。",
     );
   });
 
