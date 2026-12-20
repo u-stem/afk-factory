@@ -9,6 +9,8 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
+import { placeFakeCommand } from "@tools/test-support/fake-command.test-support";
+
 import { createGhReviewReplies } from "@/server/infrastructure/gh/gh-review-replies";
 
 // テストの上限。負荷の下でも、すぐ終わる偽の gh が、何回も呼ばれて間に合う長さにする。
@@ -48,10 +50,9 @@ function fakeGh(answers: readonly Answer[]): string {
     );
   });
   const path = join(folder, "gh");
-  writeFileSync(
+  placeFakeCommand(
     path,
     [
-      "#!/bin/sh",
       `dir='${folder}'`,
       'n=$(cat "$dir/count" 2>/dev/null || echo 0)',
       "n=$((n + 1))",
@@ -61,7 +62,6 @@ function fakeGh(answers: readonly Answer[]): string {
       'cat "$dir/err-$n" >&2',
       'exit "$(cat "$dir/exit-$n")"',
     ].join("\n"),
-    { mode: 0o755 },
   );
   return path;
 }

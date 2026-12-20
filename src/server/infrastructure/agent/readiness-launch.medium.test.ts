@@ -10,6 +10,8 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
+import { placeFakeCommand } from "@tools/test-support/fake-command.test-support";
+
 import { createCheckWorkItemReadiness } from "@/server/application/check-work-item-readiness";
 import { createWorkItemAssembler } from "@/server/application/work-item-assembler";
 import { DEFAULT_FACTORY_SETTINGS } from "@/server/domain/factory-settings";
@@ -66,16 +68,14 @@ function fakeClaude(events: readonly unknown[]): string {
   const stream = events.map((event) => JSON.stringify(event)).join("\n");
   writeFileSync(join(folder, "stream"), `${stream}\n`);
   const path = join(folder, "claude");
-  writeFileSync(
+  placeFakeCommand(
     path,
     [
-      "#!/bin/sh",
       `printf '%s\\0' "$@" > "${folder}/args"`,
       `pwd > "${folder}/cwd"`,
       `/bin/ls "$PWD" > "${folder}/cwd-files"`,
       `/bin/cat "${folder}/stream"`,
     ].join("\n"),
-    { mode: 0o755 },
   );
   return path;
 }

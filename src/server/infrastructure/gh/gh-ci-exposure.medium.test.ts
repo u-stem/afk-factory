@@ -1,7 +1,9 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+
+import { placeFakeCommand } from "@tools/test-support/fake-command.test-support";
 
 import { createGhCiExposure } from "@/server/infrastructure/gh/gh-ci-exposure";
 
@@ -24,10 +26,9 @@ afterEach(() => {
 // 受けた引数を1行ずつ `calls` に足し、パス(2つ目の引数)ごとに `cases` の答えを出す。知らないパスは 2 で終わる。
 function fakeGh(cases: string): string {
   const path = join(folder, "gh");
-  writeFileSync(
+  placeFakeCommand(
     path,
     [
-      "#!/bin/sh",
       `printf '%s\\n' "$*" >> '${join(folder, "calls")}'`,
       'case "$2" in',
       cases,
@@ -35,7 +36,6 @@ function fakeGh(cases: string): string {
       "esac",
       "",
     ].join("\n"),
-    { mode: 0o755 },
   );
   return path;
 }

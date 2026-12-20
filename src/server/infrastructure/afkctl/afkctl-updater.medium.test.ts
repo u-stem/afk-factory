@@ -1,14 +1,9 @@
 import { afterEach, describe, expect, test } from "bun:test";
-import {
-  chmod,
-  mkdtemp,
-  readFile,
-  realpath,
-  rm,
-  writeFile,
-} from "node:fs/promises";
+import { mkdtemp, readFile, realpath, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+
+import { placeFakeCommand } from "@tools/test-support/fake-command.test-support";
 
 import { createAfkctlUpdater } from "@/server/infrastructure/afkctl/afkctl-updater";
 import { createProcessRegistry } from "@/server/infrastructure/process/process-registry";
@@ -39,8 +34,7 @@ async function fake(body: string) {
   const folder = await mkdtemp(join(tmpdir(), "afkctl-updater-"));
   folders.push(folder);
   const afkctl = join(folder, "afkctl");
-  await writeFile(afkctl, `#!/bin/sh\n${body}\n`);
-  await chmod(afkctl, 0o755);
+  placeFakeCommand(afkctl, body);
   return { folder, afkctl };
 }
 

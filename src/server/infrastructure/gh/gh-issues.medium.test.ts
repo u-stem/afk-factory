@@ -9,6 +9,8 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
+import { placeFakeCommand } from "@tools/test-support/fake-command.test-support";
+
 import type { GhFailure } from "@/server/domain/gh-failure";
 import type { GithubActor } from "@/server/domain/github-comment";
 import { createGhIssues } from "@/server/infrastructure/gh/gh-issues";
@@ -50,10 +52,9 @@ function fakeGh(answers: readonly Answer[]): string {
     );
   });
   const path = join(folder, "gh");
-  writeFileSync(
+  placeFakeCommand(
     path,
     [
-      "#!/bin/sh",
       `dir='${folder}'`,
       'n=$(cat "$dir/count" 2>/dev/null || echo 0)',
       "n=$((n + 1))",
@@ -63,7 +64,6 @@ function fakeGh(answers: readonly Answer[]): string {
       'cat "$dir/err-$n" >&2',
       'exit "$(cat "$dir/exit-$n")"',
     ].join("\n"),
-    { mode: 0o755 },
   );
   return path;
 }
@@ -874,7 +874,7 @@ describe("createLabel", () => {
 
   test("returns gh_timeout when gh does not answer in time", async () => {
     const path = join(folder, "slow-gh");
-    writeFileSync(path, "#!/bin/sh\nsleep 5\n", { mode: 0o755 });
+    placeFakeCommand(path, "sleep 5");
 
     const answer = await issues(path, { timeoutMs: 200 }).createLabel(
       "acme/blog",
@@ -915,10 +915,9 @@ describe("commentOnIssue", () => {
   function fakeWriter(stdout: string, exitCode = 0): string {
     writeFileSync(join(folder, "out"), stdout);
     const path = join(folder, "gh");
-    writeFileSync(
+    placeFakeCommand(
       path,
       [
-        "#!/bin/sh",
         `dir='${folder}'`,
         'echo x >> "$dir/count"',
         'printf \'%s\\0\' "$@" > "$dir/args"',
@@ -926,7 +925,6 @@ describe("commentOnIssue", () => {
         'cat "$dir/out"',
         `exit ${exitCode}`,
       ].join("\n"),
-      { mode: 0o755 },
     );
     return path;
   }
@@ -1005,10 +1003,9 @@ describe("closeIssue", () => {
     writeFileSync(join(folder, "out"), stdout);
     writeFileSync(join(folder, "err"), stderr);
     const path = join(folder, "gh");
-    writeFileSync(
+    placeFakeCommand(
       path,
       [
-        "#!/bin/sh",
         `dir='${folder}'`,
         'echo x >> "$dir/count"',
         'printf \'%s\\0\' "$@" > "$dir/args"',
@@ -1017,7 +1014,6 @@ describe("closeIssue", () => {
         'cat "$dir/err" >&2',
         `exit ${exitCode}`,
       ].join("\n"),
-      { mode: 0o755 },
     );
     return path;
   }

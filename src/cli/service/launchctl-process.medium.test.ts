@@ -1,7 +1,9 @@
 import { afterEach, describe, expect, test } from "bun:test";
-import { chmod, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { mkdtemp, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+
+import { placeFakeCommand } from "@tools/test-support/fake-command.test-support";
 
 import { CliError } from "@/cli/errors";
 import { createLaunchctlRunner } from "@/cli/service/launchctl-process";
@@ -24,11 +26,7 @@ async function stub(body: string): Promise<{ path: string; record: string }> {
   const path = join(folder, "launchctl");
   const record = join(folder, "args.txt");
   // シェルの組み込みだけを使う。PATH のない環境でも動かすため。
-  await writeFile(
-    path,
-    `#!/bin/sh\nprintf '%s\\n' "$@" > '${record}'\n${body}\n`,
-  );
-  await chmod(path, 0o755);
+  placeFakeCommand(path, `printf '%s\\n' "$@" > '${record}'\n${body}`);
   return { path, record };
 }
 

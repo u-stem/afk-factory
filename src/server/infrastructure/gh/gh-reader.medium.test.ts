@@ -9,6 +9,8 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
+import { placeFakeCommand } from "@tools/test-support/fake-command.test-support";
+
 import type { GhFailure } from "@/server/domain/gh-failure";
 import { createGhReader } from "@/server/infrastructure/gh/gh-reader";
 
@@ -42,10 +44,9 @@ function fakeGh(answer: Answer, graphql: Answer = DEFAULT_GRAPHQL): string {
   writeFileSync(join(folder, "graphql-out"), graphql.stdout ?? "");
   writeFileSync(join(folder, "graphql-err"), graphql.stderr ?? "");
   const path = join(folder, "gh");
-  writeFileSync(
+  placeFakeCommand(
     path,
     [
-      "#!/bin/sh",
       `dir='${folder}'`,
       // 並べて動かす2つの呼び出しが、数を食い違わせないよう、1行ずつ足して数える。
       'echo x >> "$dir/count"',
@@ -60,7 +61,6 @@ function fakeGh(answer: Answer, graphql: Answer = DEFAULT_GRAPHQL): string {
       'cat "$dir/err" >&2',
       `exit ${answer.exitCode ?? 0}`,
     ].join("\n"),
-    { mode: 0o755 },
   );
   return path;
 }
@@ -68,7 +68,7 @@ function fakeGh(answer: Answer, graphql: Answer = DEFAULT_GRAPHQL): string {
 // 終わらない偽の gh。時間切れで止められることを確かめる。
 function hangingGh(): string {
   const path = join(folder, "gh");
-  writeFileSync(path, ["#!/bin/sh", "sleep 30"].join("\n"), { mode: 0o755 });
+  placeFakeCommand(path, ["sleep 30"].join("\n"));
   return path;
 }
 

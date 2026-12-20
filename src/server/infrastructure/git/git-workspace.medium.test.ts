@@ -16,6 +16,8 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { pathToFileURL } from "node:url";
 
+import { placeFakeCommand } from "@tools/test-support/fake-command.test-support";
+
 import type { GitWorkspace } from "@/server/application/ports/git-workspace";
 import { gitBlobId } from "@/server/infrastructure/git/blob-id";
 import { forgeMergeAsSingleParent } from "@/server/infrastructure/git/commit-graph-forgery.test-support";
@@ -140,16 +142,14 @@ function wrappedGitEnv(body = ""): Record<string, string> {
   const bin = join(folder, "bin");
   mkdirSync(bin, { recursive: true });
   const realGit = Bun.which("git");
-  writeFileSync(
+  placeFakeCommand(
     join(bin, "git"),
     [
-      "#!/bin/sh",
       `printf '%s\\n' "$*" >> "${folder}/calls"`,
       `{ printf 'ARGS %s\\n' "$*"; env; echo --end--; } >> "${folder}/env"`,
       body,
       `exec "${realGit}" "$@"`,
     ].join("\n"),
-    { mode: 0o755 },
   );
   return { ...serverEnv(), PATH: `${bin}:${process.env.PATH ?? ""}` };
 }

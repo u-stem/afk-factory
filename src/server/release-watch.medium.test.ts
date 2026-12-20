@@ -1,6 +1,5 @@
 import { afterEach, describe, expect, test } from "bun:test";
 import {
-  chmod,
   mkdir,
   mkdtemp,
   readFile,
@@ -10,6 +9,8 @@ import {
 } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+
+import { placeFakeCommand } from "@tools/test-support/fake-command.test-support";
 
 // 本物の `main.ts` を本番モードで起動し、新しい版の見張りが、どの `afkctl` を、どんな引数で動かすかを確かめる。
 // 本物の `bin/afkctl`、git、gh、launchd には触れない。PATH は空のフォルダだけにし、HOME は使い捨てにする。
@@ -55,9 +56,7 @@ async function start(
   await symlink("/bin/sleep", join(folder, "bin", "sleep"));
   await symlink("/bin/date", join(folder, "bin", "date"));
   for (const [name, text] of Object.entries(files(folder))) {
-    const path = join(folder, name);
-    await writeFile(path, text);
-    await chmod(path, 0o755);
+    placeFakeCommand(join(folder, name), text);
   }
   const server = Bun.spawn(
     [process.execPath, join(ROOT, "src/server/main.ts")],
@@ -179,7 +178,7 @@ describe("the release watch of a real server", () => {
       const { url, pid, folder } = await start(
         (dir) => ({ AFK_FACTORY_AFKCTL_PATH: join(dir, "afkctl") }),
         (dir) => ({
-          afkctl: `#!/bin/sh\nprintf '%s' "$*" > '${dir}/args'\nprintf '%s\\n' '${REPORT}'\n`,
+          afkctl: `printf '%s' "$*" > '${dir}/args'\nprintf '%s\\n' '${REPORT}'`,
         }),
       );
       const update = await untilKind(url, ["available"]);
@@ -205,7 +204,7 @@ describe("the release watch of a real server", () => {
       });
       const { url } = await start(
         (dir) => ({ AFK_FACTORY_AFKCTL_PATH: join(dir, "afkctl") }),
-        () => ({ afkctl: `#!/bin/sh\nprintf '%s\\n' '${current}'\n` }),
+        () => ({ afkctl: `printf '%s\\n' '${current}'` }),
       );
 
       expect(await untilKind(url, ["restart-needed"])).toEqual({
@@ -235,7 +234,7 @@ describe("the release watch of a real server", () => {
       });
       const { url } = await start(
         (dir) => ({ AFK_FACTORY_AFKCTL_PATH: join(dir, "afkctl") }),
-        () => ({ afkctl: `#!/bin/sh\nprintf '%s\\n' '${current}'\n` }),
+        () => ({ afkctl: `printf '%s\\n' '${current}'` }),
       );
 
       expect(await untilKind(url, ["current"])).toEqual({ kind: "current" });
@@ -248,7 +247,7 @@ describe("the release watch of a real server", () => {
     async () => {
       const { url } = await start(
         (dir) => ({ AFK_FACTORY_AFKCTL_PATH: join(dir, "afkctl") }),
-        () => ({ afkctl: "#!/bin/sh\nexit 1\n" }),
+        () => ({ afkctl: "exit 1" }),
       );
 
       expect(await untilKind(url, ["unknown"])).toEqual({ kind: "unknown" });
@@ -261,7 +260,7 @@ describe("the release watch of a real server", () => {
     async () => {
       const { url } = await start(
         (dir) => ({ AFK_FACTORY_AFKCTL_PATH: join(dir, "afkctl") }),
-        () => ({ afkctl: "#!/bin/sh\nsleep 30 &\nwait\n" }),
+        () => ({ afkctl: "sleep 30 &\nwait" }),
       );
 
       expect(await updateOf(url)).toEqual({ kind: "checking" });
@@ -274,7 +273,7 @@ describe("the release watch of a real server", () => {
     async () => {
       const { url } = await start(
         (dir) => ({ AFK_FACTORY_AFKCTL_PATH: join(dir, "afkctl") }),
-        () => ({ afkctl: "#!/bin/sh\nsleep 30 &\nwait\n" }),
+        () => ({ afkctl: "sleep 30 &\nwait" }),
       );
       await Bun.sleep(500);
 
@@ -292,7 +291,7 @@ describe("the release watch of a real server", () => {
       const { server, folder } = await start(
         (dir) => ({ AFK_FACTORY_AFKCTL_PATH: join(dir, "afkctl") }),
         (dir) => ({
-          afkctl: `#!/bin/sh\nsleep 60 &\necho $! > '${dir}/child'\nwait\n`,
+          afkctl: `sleep 60 &\necho $! > '${dir}/child'\nwait`,
         }),
       );
       let child = 0;
@@ -372,7 +371,6 @@ function updatingAfkctl(dir: string): string {
     '"startedAt":"\'"$now"\'","updatedAt":"\'"$now"\'"}',
   ].join("");
   return [
-    "#!/bin/sh",
     'case "$2" in',
     `  --check) printf '%s\\n' '${REPORT}' ;;`,
     "  --background)",

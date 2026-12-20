@@ -1,6 +1,5 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import {
-  chmod,
   copyFile,
   mkdir,
   mkdtemp,
@@ -11,6 +10,8 @@ import {
 } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+
+import { placeFakeCommand } from "@tools/test-support/fake-command.test-support";
 
 import { detail, product } from "@/cli/fakes.test-support";
 
@@ -211,11 +212,9 @@ async function layout(name: string, options: { readonly modules: boolean }) {
   await copyFile(LAUNCHER, join(repo, "bin", "afkctl"));
   if (options.modules) await mkdir(join(repo, "node_modules"));
   const bun = join(fakes, "bun");
-  await writeFile(bun, `#!/bin/sh\nprintf '%s\\n' "$@"\n`);
-  await chmod(bun, 0o755);
+  placeFakeCommand(bun, `printf '%s\\n' "$@"`);
   const mise = join(fakes, "mise");
-  await writeFile(mise, `#!/bin/sh\necho '${bun}'\n`);
-  await chmod(mise, 0o755);
+  placeFakeCommand(mise, `echo '${bun}'`);
   const path = `${fakes}:${await bareBin()}`;
   return {
     launcher: join(repo, "bin", "afkctl"),

@@ -1,15 +1,9 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
-import {
-  chmodSync,
-  mkdirSync,
-  mkdtempSync,
-  readFileSync,
-  rmSync,
-  writeFileSync,
-} from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
+import { placeFakeCommand } from "@tools/test-support/fake-command.test-support";
 import { z } from "zod";
 
 const WORKFLOW = join(
@@ -58,10 +52,9 @@ let folder: string;
 beforeEach(() => {
   folder = mkdtempSync(join(tmpdir(), "release-workflow-"));
   mkdirSync(join(folder, "bin"));
-  writeFileSync(
+  placeFakeCommand(
     join(folder, "bin", "gh"),
-    `#!/bin/sh
-echo "$*" >> "${folder}/calls"
+    `echo "$*" >> "${folder}/calls"
 case "$1" in
   api) echo "$STUB_API_OUT"; [ -z "$STUB_API_ERR" ] || echo "$STUB_API_ERR" >&2; exit "\${STUB_API_CODE:-0}" ;;
   release)
@@ -70,10 +63,8 @@ case "$1" in
       create) exit 0 ;;
     esac ;;
 esac
-exit 99
-`,
+exit 99`,
   );
-  chmodSync(join(folder, "bin", "gh"), 0o755);
 });
 
 afterEach(() => {

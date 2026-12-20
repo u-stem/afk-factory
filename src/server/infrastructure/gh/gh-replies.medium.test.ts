@@ -9,6 +9,7 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
+import { placeFakeCommand } from "@tools/test-support/fake-command.test-support";
 import { z } from "zod";
 
 import type { WriteAnswer } from "@/server/application/ports/github-replies";
@@ -51,10 +52,9 @@ function fakeGh(answer: Answer = {}): string {
   writeFileSync(join(folder, "err"), answer.stderr ?? "");
   writeFileSync(join(folder, "exit"), String(answer.exitCode ?? 0));
   const path = join(folder, "gh");
-  writeFileSync(
+  placeFakeCommand(
     path,
     [
-      "#!/bin/sh",
       `dir='${folder}'`,
       'n=$(cat "$dir/count" 2>/dev/null || echo 0)',
       'echo $((n + 1)) > "$dir/count"',
@@ -66,7 +66,6 @@ function fakeGh(answer: Answer = {}): string {
       'cat "$dir/err" >&2',
       'exit "$(cat "$dir/exit")"',
     ].join("\n"),
-    { mode: 0o755 },
   );
   return path;
 }
@@ -579,7 +578,7 @@ describe("the answer of gh", () => {
 describe("a gh that does not answer in time", () => {
   test("reads a timeout as an outcome that is unknown", async () => {
     const path = join(folder, "slow");
-    writeFileSync(path, "#!/bin/sh\nsleep 5\n", { mode: 0o755 });
+    placeFakeCommand(path, "sleep 5");
 
     expect(
       await replies(path, { timeoutMs: DEADLINE_MS }).commentOnPullRequest({

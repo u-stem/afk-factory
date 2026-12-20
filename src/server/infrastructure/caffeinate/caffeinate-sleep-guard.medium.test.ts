@@ -1,13 +1,9 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
-import {
-  existsSync,
-  mkdtempSync,
-  readFileSync,
-  rmSync,
-  writeFileSync,
-} from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+
+import { placeFakeCommand } from "@tools/test-support/fake-command.test-support";
 
 import { createCaffeinateSleepGuard } from "@/server/infrastructure/caffeinate/caffeinate-sleep-guard";
 import { readPid, waitForPid } from "@/server/infrastructure/process/pid-file";
@@ -46,7 +42,7 @@ function fakeCaffeinate(body: string): string {
     `echo "$*" > "${folder}/args$n"`,
     `echo $$ > "${folder}/pid$n"`,
   ].join("\n");
-  writeFileSync(path, `#!/bin/sh\n${record}\n${body}\n`, { mode: 0o755 });
+  placeFakeCommand(path, `${record}\n${body}`);
   return path;
 }
 
