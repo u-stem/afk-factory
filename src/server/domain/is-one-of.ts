@@ -7,7 +7,7 @@
  * @param values 許す値の一覧。
  * @param value 確かめる値。型は問わない。
  */
-export function isOneOf<T extends string>(
+export function isOneOf<T extends string | number>(
   values: readonly T[],
   value: unknown,
 ): value is T {

@@ -23,6 +23,12 @@ export const REVIEW_DRAFTS = ["all", "others", "none"] as const;
  */
 export type ReviewDraft = (typeof REVIEW_DRAFTS)[number];
 
+/** `ParallelRuns` の値の一覧。画面の選択肢の並びでもある。 */
+export const PARALLEL_RUNS = [1, 2, 3] as const;
+
+/** 同時に進められる実行の数。1 なら、1つずつ進める。 */
+export type ParallelRuns = (typeof PARALLEL_RUNS)[number];
+
 /**
  * 改善案から作る作業項目の行き先。プロダクトと、そのプロダクトの作業するリポジトリの組。
  *
@@ -92,6 +98,12 @@ export type FactorySettings = {
   readonly weeklyUsageThresholdPercent: number;
   /** PR の確認待ちの項目と、人の答えを待っている入力待ちの項目が、合わせてこの数に達したら、新しい実行を始めない。人の確認が追いつかなくなるのを防ぐため。 */
   readonly reviewBacklogLimit: number;
+  /**
+   * 同時に進められる実行の数。1 なら、今までどおり、1つずつ進める。
+   * 下げても、動いている実行は止めない。空くまで、新しい実行を始めない。
+   * 上限を数えるものは、動いている実行を数えないので、この数より1つ少ない分だけ、上限を超えて着手しうる(`docs/factory/limits.md`)。
+   */
+  readonly parallelRuns: ParallelRuns;
   /** Issue のラベル(`<接頭辞>-agent`)の接頭辞。プロダクトが自分の接頭辞を決めていなければ、この値を使う。決まりは `issue-label.ts` にある。 */
   readonly issueLabelPrefix: string;
   /**
@@ -138,6 +150,7 @@ export const DEFAULT_FACTORY_SETTINGS: FactorySettings = {
   usageThresholdPercent: 80,
   weeklyUsageThresholdPercent: 90,
   reviewBacklogLimit: 3,
+  parallelRuns: 1,
   issueLabelPrefix: DEFAULT_ISSUE_LABEL_PREFIX,
   auditItemDestination: null,
   agentModel: null,
@@ -185,6 +198,11 @@ const CHOICE_FIELDS = [
   "reviewDraft",
 ] as const satisfies readonly (keyof FactorySettings)[];
 
+// 同時に進める実行の数の項目。一覧(`PARALLEL_RUNS`)の値だけを受ける。
+const PARALLEL_FIELDS = [
+  "parallelRuns",
+] as const satisfies readonly (keyof FactorySettings)[];
+
 // モデルの項目。null(渡さない)か、別名の一覧(`AGENT_MODEL_ALIASES`)の値である。
 const MODEL_FIELDS = [
   "agentModel",
@@ -222,6 +240,7 @@ type NumberSettingKey = Exclude<
   | (typeof BOOLEAN_FIELDS)[number]
   | (typeof TEXT_FIELDS)[number]
   | (typeof CHOICE_FIELDS)[number]
+  | (typeof PARALLEL_FIELDS)[number]
   | (typeof MODEL_FIELDS)[number]
   | (typeof EFFORT_FIELDS)[number]
   | (typeof DESTINATION_FIELDS)[number]
@@ -258,6 +277,15 @@ export function sameAuditItemDestination(
 ): boolean {
   if (a === null || b === null) return a === b;
   return a.productId === b.productId && a.repository === b.repository;
+}
+
+/**
+ * 値が `ParallelRuns` かを答える。
+ *
+ * @param value 確かめる値。
+ */
+function isParallelRuns(value: unknown): value is ParallelRuns {
+  return isOneOf(PARALLEL_RUNS, value);
 }
 
 /**
@@ -326,6 +354,13 @@ export function validateFactorySettingsChanges(
     const sent = input[field];
     if (sent === undefined) continue;
     if (isReviewDraft(sent)) value[field] = sent;
+    else errors.push({ field, code: "invalid_value" });
+  }
+
+  for (const field of PARALLEL_FIELDS) {
+    const sent = input[field];
+    if (sent === undefined) continue;
+    if (isParallelRuns(sent)) value[field] = sent;
     else errors.push({ field, code: "invalid_value" });
   }
 

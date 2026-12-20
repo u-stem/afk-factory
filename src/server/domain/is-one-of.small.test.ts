@@ -17,6 +17,10 @@ describe("isOneOf", () => {
     expect(isOneOf(COLORS, 1)).toBe(false);
   });
 
+  test("一覧にある数は真", () => {
+    expect(isOneOf([1, 2, 3], 2)).toBe(true);
+  });
+
   test("一覧が空なら偽", () => {
     expect(isOneOf([], "red")).toBe(false);
   });

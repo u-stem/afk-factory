@@ -36,6 +36,7 @@ const COLUMNS = {
   usageThresholdPercent: factorySettings.usageThresholdPercent,
   weeklyUsageThresholdPercent: factorySettings.weeklyUsageThresholdPercent,
   reviewBacklogLimit: factorySettings.reviewBacklogLimit,
+  parallelRuns: factorySettings.parallelRuns,
   issueLabelPrefix: factorySettings.issueLabelPrefix,
   auditItemProductId: factorySettings.auditItemProductId,
   auditItemRepository: factorySettings.auditItemRepository,
@@ -50,15 +51,20 @@ const COLUMNS = {
 // DB の1行。行き先は、2つの列に分けて持つ。
 type SettingsRow = Omit<
   FactorySettings,
-  "reviewDraft" | ModelColumn | EffortColumn | "auditItemDestination"
+  | "reviewDraft"
+  | "parallelRuns"
+  | ModelColumn
+  | EffortColumn
+  | "auditItemDestination"
 > & {
   readonly reviewDraft: string;
+  readonly parallelRuns: number;
   readonly auditItemProductId: string | null;
   readonly auditItemRepository: string | null;
 } & Record<ModelColumn | EffortColumn, string | null>;
 
 // 範囲を外れた値の行を黙って通さず止める。保存の前に domain で確かめるので、通常は起きない。
-// 選択肢の列は、DB では文字列である。確かめた値で、設定の型にする。
+// 選択肢の列(レビューの書き方、同時に進める実行の数)は、DB では文字列か整数である。確かめた値で、設定の型にする。
 // 項目をまたぐ決まり(上書きは、基本の選び方が決まっているときだけ)も、行ぜんたいで確かめる。
 // 行き先の2つの列は、2つともそろって値を持つときだけ、行き先として読む。
 // 片方だけが NULL の行は、行き先がないものとして読み、投げない。

@@ -15,6 +15,7 @@ export type UpdateFactorySettings = (
 // 着手しない理由になる上限。変わったら、着手できるようになったかもしれない。
 const START_LIMITS = [
   "reviewBacklogLimit",
+  "parallelRuns",
   "usageThresholdPercent",
   "weeklyUsageThresholdPercent",
 ] as const;
@@ -26,7 +27,7 @@ const START_LIMITS = [
  * 保存したら、設定を使う仕組み(スリープの防止など)が、次の見張りを待たずに合わせ直せるよう知らせる。
  * 保存の後に自動進行が入っていて、次のどちらかのときは、着手を確かめるよう知らせる。
  * - 切れていた自動進行が入った
- * - PR の確認待ちの上限か、着手しない使用率(5時間の枠か週の枠)が、前と違う値になった
+ * - PR の確認待ちの上限、同時に進める実行の数、着手しない使用率(5時間の枠か週の枠)が、前と違う値になった
  *
  * 保存の後に、Issue からの追加が入っていて、次のどちらかのときは、Issue を読み直すよう知らせる。
  * - 切れていた Issue からの追加が入った
