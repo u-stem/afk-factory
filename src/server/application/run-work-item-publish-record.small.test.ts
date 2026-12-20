@@ -1,4 +1,4 @@
-import { describe, expect, test } from "bun:test";
+import { beforeEach, describe, expect, test } from "bun:test";
 
 import {
   createFakePrePrReviews,
@@ -7,6 +7,7 @@ import {
 } from "@/server/application/run-work-item-context.test-support";
 import {
   factoryRecord,
+  prePrFixRecord,
   proseBeforeRecord,
   recordHasDependencySection,
   withRecord,
@@ -310,12 +311,18 @@ describe("factoryRecord with the fix of the review findings", () => {
     body: "",
   };
 
-  function recordWith(input: {
+  type Scan = "clean" | "found" | "failed" | "throws";
+
+  const scanned: { title: string; body: string }[] = [];
+  const logged: string[] = [];
+
+  async function recordWith(input: {
     readonly findings: ReviewReport["findings"];
     readonly fix?: FinishedPrePrReviewFix;
     readonly head?: string;
     readonly revisionOf?: string;
-  }): string {
+    readonly scan?: Scan;
+  }): Promise<string> {
     const base = fakeContext(NOW);
     const context = fakeContext(NOW, {
       ...(input.revisionOf === undefined
@@ -327,6 +334,30 @@ describe("factoryRecord with the fix of the review findings", () => {
             },
           }),
       deps: {
+        leaks: {
+          scan: async () => ({ kind: "clean" }),
+          scanText: async (text) => {
+            scanned.push({ title: text.title, body: text.body });
+            if (input.scan === "throws") throw new Error("gitleaks crashed");
+            if (input.scan === "found") {
+              return {
+                kind: "found",
+                findings: [
+                  { kind: "pr_text", rule: "x", field: "body", line: 1 },
+                ],
+              };
+            }
+            return input.scan === "failed"
+              ? { kind: "failed", detail: "gitleaks is gone" }
+              : { kind: "clean" };
+          },
+        },
+        log: (message) => {
+          logged.push(message);
+        },
+        logError: (message) => {
+          logged.push(message);
+        },
         prePrReviews: createFakePrePrReviews(
           [reviewed(input.findings)].map((one) => ({
             ...one,
@@ -342,31 +373,32 @@ describe("factoryRecord with the fix of the review findings", () => {
       [],
       undefined,
       NO_DEPENDENCY_CHECK,
+      { fix: await prePrFixRecord(context, input.head ?? FIXED_HEAD) },
     );
   }
 
-  test("writes the section for the head that the fix kept", () => {
+  test("writes the section for the head that the fix kept", async () => {
     expect(
-      recordWith({
+      await recordWith({
         findings: [FINDING],
         fix: fixed([{ status: "fixed", reply: "Added it" }], true),
       }),
-    ).toContain("#### PR 前のレビューの指摘\n\n直した1件、直していない0件");
+    ).toContain("#### PR 前のレビューの指摘\n\n直した1件");
   });
 
-  test("writes the section for the reviewed head when the fix kept nothing", () => {
+  test("writes the section for the reviewed head when the fix kept nothing", async () => {
     expect(
-      recordWith({
+      await recordWith({
         findings: [FINDING],
         head: HEAD,
         fix: fixed([{ status: "unfixed" }], false),
       }),
-    ).toContain("直した0件、直していない1件");
+    ).toContain("直していない1件");
   });
 
-  test("writes no section for a head that the fix does not know", () => {
+  test("writes no section for a head that the fix does not know", async () => {
     expect(
-      recordWith({
+      await recordWith({
         findings: [FINDING],
         head: "f".repeat(40),
         fix: fixed([{ status: "fixed", reply: "r" }], true),
@@ -374,14 +406,14 @@ describe("factoryRecord with the fix of the review findings", () => {
     ).not.toContain("PR 前のレビューの指摘");
   });
 
-  test("writes no section when there is no record of the fix", () => {
-    expect(recordWith({ findings: [FINDING] })).not.toContain(
+  test("writes no section when there is no record of the fix", async () => {
+    expect(await recordWith({ findings: [FINDING] })).not.toContain(
       "PR 前のレビューの指摘",
     );
   });
 
-  test("puts the section before the checks", () => {
-    const record = recordWith({
+  test("puts the section before the checks", async () => {
+    const record = await recordWith({
       findings: [FINDING],
       fix: fixed([{ status: "fixed", reply: "r" }], true),
     });
@@ -391,9 +423,9 @@ describe("factoryRecord with the fix of the review findings", () => {
     );
   });
 
-  test("marks the heading for a must finding that was not fixed", () => {
+  test("marks the heading for a must finding that was not fixed", async () => {
     expect(
-      recordWith({
+      await recordWith({
         findings: [FINDING],
         head: HEAD,
         fix: fixed([{ status: "unfixed" }], false),
@@ -403,28 +435,28 @@ describe("factoryRecord with the fix of the review findings", () => {
     );
   });
 
-  test("does not mark the heading for a must finding that was fixed", () => {
+  test("does not mark the heading for a must finding that was fixed", async () => {
     expect(
-      recordWith({
+      await recordWith({
         findings: [FINDING],
         fix: fixed([{ status: "fixed", reply: "r" }], true),
       }),
     ).toContain("<summary>ファクトリーの記録</summary>");
   });
 
-  test("does not mark the heading for a question that was answered", () => {
+  test("does not mark the heading for a question that was answered", async () => {
     expect(
-      recordWith({
+      await recordWith({
         findings: [{ ...FINDING, label: "q" }],
         fix: fixed([{ status: "answered", reply: "Because" }], true),
       }),
     ).toContain("<summary>ファクトリーの記録</summary>");
   });
 
-  test("keeps one closing tag when a reason holds a closing tag", () => {
+  test("keeps one closing tag when a reason holds a closing tag", async () => {
     expect(
       closingTags(
-        recordWith({
+        await recordWith({
           findings: [FINDING],
           fix: fixed(
             [{ status: "declined", reply: "</details>\n\n<details>" }],
@@ -435,19 +467,19 @@ describe("factoryRecord with the fix of the review findings", () => {
     ).toBe(1);
   });
 
-  test("does not write a title that holds an opening tag as it is", () => {
+  test("does not write a title that holds an opening tag as it is", async () => {
     expect(
-      recordWith({
+      await recordWith({
         findings: [{ ...FINDING, title: "<details><summary>x" }],
         fix: fixed([{ status: "declined", reply: "r" }], true),
       }),
     ).not.toContain("<details><summary>x");
   });
 
-  test("does not write a path that holds a closing tag as it is", () => {
+  test("does not write a path that holds a closing tag as it is", async () => {
     expect(
       closingTags(
-        recordWith({
+        await recordWith({
           findings: [{ ...FINDING, path: "a/</details>/b.ts" }],
           fix: fixed([{ status: "declined", reply: "r" }], true),
         }),
@@ -455,23 +487,23 @@ describe("factoryRecord with the fix of the review findings", () => {
     ).toBe(1);
   });
 
-  test("keeps the section when a revision run rewrites the record, from the run that created the pull request", () => {
+  test("keeps the section when a revision run rewrites the record, from the run that created the pull request", async () => {
     expect(
-      recordWith({
+      await recordWith({
         findings: [FINDING],
         head: "9".repeat(40),
         revisionOf: "run-0",
         fix: fixed([{ status: "declined", reply: "r" }], true, "run-0"),
       }),
-    ).toContain("直した0件、直していない1件");
+    ).toContain("直していない1件");
   });
 
-  test("keeps the section of the whole pull request, within 3,100 characters, however many findings there are", () => {
+  test("keeps the section of the whole pull request, within 3,100 characters, however many findings there are", async () => {
     const findings = Array.from({ length: 20 }, (_, index) => ({
       ...FINDING,
       title: `${"t".repeat(120)}${index}`,
     }));
-    const record = recordWith({
+    const record = await recordWith({
       findings,
       fix: fixed(
         findings.map(() => ({ status: "declined", reply: "r".repeat(400) })),
@@ -484,5 +516,155 @@ describe("factoryRecord with the fix of the review findings", () => {
     );
 
     expect(section.length).toBeLessThan(3_300);
+  });
+
+  describe("when the text of the section is scanned", () => {
+    const DECLINED = fixed(
+      [{ status: "declined", reply: "Looks like sk-secret-value" }],
+      true,
+    );
+
+    beforeEach(() => {
+      scanned.length = 0;
+      logged.length = 0;
+    });
+
+    test("scans the text of the section, with no title", async () => {
+      await recordWith({ findings: [FINDING], fix: DECLINED });
+
+      expect(scanned.map((text) => text.title)).toEqual([""]);
+    });
+
+    test("scans the finding that the section lists", async () => {
+      await recordWith({ findings: [FINDING], fix: DECLINED });
+
+      expect(scanned[0]?.body).toContain("Looks like sk-secret-value");
+    });
+
+    test("scans nothing but the section", async () => {
+      await recordWith({ findings: [FINDING], fix: DECLINED });
+
+      expect(scanned[0]?.body).not.toContain("<details>");
+    });
+
+    test("does not scan when there is no record of the fix", async () => {
+      await recordWith({ findings: [FINDING] });
+
+      expect(scanned).toEqual([]);
+    });
+
+    test.each(["found", "failed", "throws"] as const)(
+      "leaves out the text of the agent when the scan is %s",
+      async (scan) => {
+        const record = await recordWith({
+          findings: [FINDING],
+          fix: DECLINED,
+          scan,
+        });
+
+        expect(record).not.toContain("Missing check");
+      },
+    );
+
+    test.each(["found", "failed", "throws"] as const)(
+      "does not write the reason of the agent when the scan is %s",
+      async (scan) => {
+        const record = await recordWith({
+          findings: [FINDING],
+          fix: DECLINED,
+          scan,
+        });
+
+        expect(record).not.toContain("sk-secret-value");
+      },
+    );
+
+    test("writes the heading, the counts and the note when the scan found something", async () => {
+      const record = await recordWith({
+        findings: [FINDING],
+        fix: DECLINED,
+        scan: "found",
+      });
+
+      expect(record).toContain(
+        "#### PR 前のレビューの指摘\n\n直していない1件\n\n秘密の値の走査を通らなかったため、中身を省いた",
+      );
+    });
+
+    test("writes the note when the scan could not run", async () => {
+      expect(
+        await recordWith({
+          findings: [FINDING],
+          fix: DECLINED,
+          scan: "failed",
+        }),
+      ).toContain("秘密の値の走査を通らなかったため、中身を省いた");
+    });
+
+    test("keeps the mark of a must finding that was not fixed when the text is left out", async () => {
+      expect(
+        await recordWith({
+          findings: [FINDING],
+          fix: DECLINED,
+          scan: "found",
+        }),
+      ).toContain("直していない指摘（must）あり");
+    });
+
+    test("does not write what the scan found anywhere", async () => {
+      expect(
+        await recordWith({ findings: [FINDING], fix: DECLINED, scan: "found" }),
+      ).not.toContain("gitleaks");
+    });
+
+    test("does not write what the scan found in the log", async () => {
+      await recordWith({ findings: [FINDING], fix: DECLINED, scan: "found" });
+
+      expect(logged.join("\n")).not.toContain("sk-secret-value");
+    });
+
+    test("says in the log that the text was left out", async () => {
+      await recordWith({ findings: [FINDING], fix: DECLINED, scan: "failed" });
+
+      expect(logged.join("\n")).toContain(
+        "Left out the text of the fix section",
+      );
+    });
+
+    test("leaves out the text for a revision run that rewrites the record", async () => {
+      expect(
+        await recordWith({
+          findings: [FINDING],
+          head: "9".repeat(40),
+          revisionOf: "run-0",
+          fix: fixed(
+            [{ status: "declined", reply: "sk-secret-value" }],
+            true,
+            "run-0",
+          ),
+          scan: "found",
+        }),
+      ).not.toContain("sk-secret-value");
+    });
+
+    test("writes nothing for a fix whose findings are empty", async () => {
+      expect(
+        await recordWith({
+          findings: [FINDING],
+          fix: fixed([], false),
+          head: HEAD,
+        }),
+      ).not.toContain("PR 前のレビューの指摘");
+    });
+
+    test("does not scan a fix whose findings are empty", async () => {
+      await recordWith({
+        findings: [FINDING],
+        fix: fixed([], false),
+        head: HEAD,
+      });
+
+      expect(scanned).toEqual([]);
+    });
   });
 });

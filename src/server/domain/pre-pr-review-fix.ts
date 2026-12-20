@@ -263,6 +263,20 @@ export function fixCountsOf(
   };
 }
 
+const SECTION_HEADING = "#### PR 前のレビューの指摘";
+
+// 件数の句。0件のものは書かない。全部0件(指摘ごとの扱いが空)なら undefined。
+function fixCountText(counts: FixCounts): string | undefined {
+  const said = [
+    ["直した", counts.fixed],
+    ["直していない", counts.unfixed],
+    ["答えた", counts.answered],
+  ]
+    .filter(([, number]) => number !== 0)
+    .map(([label, number]) => `${label}${number}件`);
+  return said.length === 0 ? undefined : said.join("、");
+}
+
 // 直していない指摘に、直し全体の理由を書く文。コミットを残さなかった理由ごとに持つ。
 const STOP_REASON_TEXTS = {
   budget_short: "実行の金額の残りが足りず、直しを始められなかったため",
@@ -379,10 +393,31 @@ export function hasUnfixedMust(
   });
 }
 
+/** 秘密の値の走査を通らなかった節に、エージェントの文の代わりに書く行。 */
+const WITHHELD_LINE = "秘密の値の走査を通らなかったため、中身を省いた";
+
+/**
+ * 節の文が、秘密の値の走査を通らなかったときの節にする。
+ *
+ * エージェントが書いた文(題、場所、理由)は、1つも書かない。件数と、省いたことだけを書く。
+ * 見つかった中身は、どこにも書かない。
+ *
+ * @param fix 終えた直しの記録。
+ * @returns 記録に足す文。件数がないとき(指摘ごとの扱いが空)は、空である。
+ */
+export function fixSectionWithheld(
+  fix: FinishedPrePrReviewFix,
+): readonly string[] {
+  const summary = fixCountText(fixCountsOf(fix.findings));
+  if (summary === undefined) return [];
+  return [SECTION_HEADING, summary, WITHHELD_LINE];
+}
+
 /**
  * PR の本文の、ファクトリーの記録に足す節にする。
  *
- * 1行目に、直した件数と、直していない件数を書く。答えた質問があれば、その件数も書く。
+ * 1行目に、直した件数と、直していない件数と、答えた件数を、0件でないものだけ書く。
+ * 指摘ごとの扱いが空のとき(読み込めなかった記録)は、件数がないので、節を書かない。
  * その後に、直していない指摘と、答えた質問だけを、印と場所と題と理由で並べる。直した指摘は、件数だけである。
  * 場所、題、エージェントが書いた理由は、コードの範囲にして書く。メンションと HTML と、Issue を閉じる語が、効かないようにするため。
  * 長い題と理由は、切る。行は10行までで、文字数の合計も3,000までである。超えた分は、「ほかN件」と数だけを書く。
@@ -396,12 +431,8 @@ export function fixSection(
   report: ReviewReport,
   fix: FinishedPrePrReviewFix,
 ): readonly string[] {
-  const counts = fixCountsOf(fix.findings);
-  const summary = [
-    `直した${counts.fixed}件`,
-    `直していない${counts.unfixed}件`,
-    ...(counts.answered === 0 ? [] : [`答えた${counts.answered}件`]),
-  ].join("、");
+  const summary = fixCountText(fixCountsOf(fix.findings));
+  if (summary === undefined) return [];
   const lines: string[] = [];
   let chars = 0;
   const listed = listedFindings(report, fix);
@@ -418,7 +449,7 @@ export function fixSection(
   }
   const omitted = listed.length - lines.length;
   return [
-    "#### PR 前のレビューの指摘",
+    SECTION_HEADING,
     summary,
     ...(lines.length === 0
       ? []

@@ -5789,7 +5789,7 @@ describe("createRunWorkItem", () => {
         await world.start();
 
         expect(world.created[0]?.body).toContain(
-          "#### PR 前のレビューの指摘\n\n直した1件、直していない0件",
+          "#### PR 前のレビューの指摘\n\n直した1件",
         );
       });
 

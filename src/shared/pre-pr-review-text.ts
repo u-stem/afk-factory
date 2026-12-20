@@ -119,22 +119,26 @@ export function prePrFindingFixes(
 /**
  * 直した結果を、画面と `afkctl show` が書く、件数の句にする。
  *
- * 直した件数と、直していない件数を言う。見送った指摘と、直せなかった指摘は、直していない件数に数える。
- * 質問に答えたときだけ、答えた件数を足す。
+ * 直した件数、直していない件数、答えた件数を、0件でないものだけ言う。
+ * 見送った指摘と、直せなかった指摘は、直していない件数に数える。
+ * 直しは、指摘が1件以上あるときだけ行うので、指摘ごとの扱いがあれば、どれかは0件でない。
  *
  * @param fix 指摘を直した結果。
- * @returns 件数の句。直しの記録がなければ null。
+ * @returns 件数の句。直しの記録がないときと、指摘ごとの扱いが空のとき(読み込めなかった記録)は null。
  */
 export function prePrFixCountText(fix: PrePrFixInput): string | null {
   if (fix === null) return null;
   const count = (statuses: readonly PrePrFindingFix["status"][]) =>
     fix.findings.filter((finding) => statuses.includes(finding.status)).length;
-  const answered = count(["answered"]);
-  return [
-    `直した${count(["fixed"])}件`,
-    `直していない${count(["declined", "unfixed"])}件`,
-    ...(answered === 0 ? [] : [`答えた${answered}件`]),
-  ].join("、");
+  const parts = [
+    ["直した", count(["fixed"])],
+    ["直していない", count(["declined", "unfixed"])],
+    ["答えた", count(["answered"])],
+  ] as const;
+  const said = parts
+    .filter(([, number]) => number > 0)
+    .map(([label, number]) => `${label}${number}件`);
+  return said.length === 0 ? null : said.join("、");
 }
 
 function prePrReviewReasonText(

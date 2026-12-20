@@ -205,7 +205,8 @@ export function createRunUsage(
           );
         }
       }
-      // 上限は、開いた時点からの、実行の合計の増え分に掛ける。主のセッションの起動も、検証のコマンドも含む。
+      // 上限は、開いた時点からの、実行の合計の増え分に掛ける。主のセッションの起動の金額と時間に、検証のコマンドが使った時間も、数える。
+      // 検証のコマンドは、段の上限では止めない(コマンドの制限時間は、実行の残りである)。段の上限は、次の起動を渡すときに確かめる。
       const startCostUsd = mainCostUsd + othersCost();
       const startMs = activeMs;
       const bound = { budget: false, time: false };

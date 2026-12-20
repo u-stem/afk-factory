@@ -5,9 +5,11 @@ import {
   type FinishedPrePrReviewFix,
   fixCountsOf,
   fixSection,
+  fixSectionWithheld,
   hasFixedHead,
   hasUnfixedMust,
   PRE_PR_FIX_LIMITS,
+  PRE_PR_FIX_STOP_REASONS,
   type PrePrFindingDecision,
   type PrePrFindingDraft,
   prePrFixSkipReason,
@@ -279,7 +281,7 @@ describe("fixSection", () => {
         reportOf([finding("q")]),
         finished([{ status: "answered", reply: "r" }]),
       )[1],
-    ).toBe("直した0件、直していない0件、答えた1件");
+    ).toBe("答えた1件");
   });
 
   test("writes nothing but the first line when every finding was fixed", () => {
@@ -442,5 +444,71 @@ describe("fixSection", () => {
     );
 
     expect(section[2]?.split("\n").at(-1)).toMatch(/^- ほか\d+件$/);
+  });
+});
+
+describe("fixSectionWithheld", () => {
+  test("keeps the heading and the counts", () => {
+    expect(
+      fixSectionWithheld(
+        finished([
+          { status: "fixed", reply: "r" },
+          { status: "declined", reply: "r" },
+        ]),
+      ).slice(0, 2),
+    ).toEqual(["#### PR 前のレビューの指摘", "直した1件、直していない1件"]);
+  });
+
+  test("says that the text was left out", () => {
+    expect(
+      fixSectionWithheld(finished([{ status: "declined", reply: "r" }]))[2],
+    ).toBe("秘密の値の走査を通らなかったため、中身を省いた");
+  });
+
+  test("writes nothing else", () => {
+    expect(
+      fixSectionWithheld(finished([{ status: "declined", reply: "SECRET" }])),
+    ).toHaveLength(3);
+  });
+
+  test("writes nothing of the text of the agent", () => {
+    expect(
+      fixSectionWithheld(
+        finished([{ status: "declined", reply: "SECRET" }]),
+      ).join("\n"),
+    ).not.toContain("SECRET");
+  });
+
+  test("writes nothing for a fix without findings", () => {
+    expect(fixSectionWithheld(finished([]))).toEqual([]);
+  });
+});
+
+describe("the counts of a fix of one finding or more", () => {
+  const COUNT = 3;
+
+  test.each([null, ...PRE_PR_FIX_STOP_REASONS])(
+    "never leave every count at 0 when the stop is %s",
+    (stopped) => {
+      const counts = fixCountsOf(decisionsOf(COUNT, undefined, stopped));
+
+      expect(counts.fixed + counts.unfixed + counts.answered).toBe(COUNT);
+    },
+  );
+
+  test("never say a count of 0 on the first line of the section", () => {
+    const section = fixSection(
+      reportOf([finding("must"), finding("q")]),
+      finished([
+        { status: "fixed", reply: "r" },
+        { status: "answered", reply: "r" },
+      ]),
+    );
+
+    expect(section[1]).not.toContain("0件");
+  });
+
+  test("writes no section for a fix without findings", () => {
+    expect(fixSection(reportOf([finding("must")]), finished([]))).toEqual([]);
   });
 });

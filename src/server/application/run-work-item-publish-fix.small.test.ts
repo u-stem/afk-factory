@@ -98,6 +98,8 @@ type Options = {
   readonly text?: PrText;
   /** 前の流れが作った PR の本文。あれば、その PR を使う。 */
   readonly reusedBody?: string;
+  /** 記録の指摘の節(題が空の文)の走査の結果。省くと、見つからない。PR の題と本文の走査は、いつも通る。 */
+  readonly sectionScan?: "found" | "failed";
 };
 
 function reportOf(labels: readonly FindingLabel[], head: string): ReviewReport {
@@ -131,6 +133,9 @@ function setUp(options: Options = {}) {
   const scans: { from: string; to: string }[] = [];
   const diffs: { from: string; to: string }[] = [];
   const written: (readonly TreeChange[])[] = [];
+  const sectionScans: string[] = [];
+  const sectionScanPoints: number[] = [];
+  const rewritten: string[] = [];
   const events: string[] = [];
   const finished: (RunChanges | undefined)[] = [];
   const reviews = createFakePrePrReviews(options.reviews ?? [], options.fixes);
@@ -255,7 +260,22 @@ function setUp(options: Options = {}) {
           scans.push({ from: input.from, to: input.to });
           return { kind: "clean" };
         },
-        scanText: async () => ({ kind: "clean" }),
+        scanText: async (text) => {
+          if (text.title !== "") return { kind: "clean" };
+          sectionScans.push(text.body);
+          sectionScanPoints.push(events.length);
+          if (options.sectionScan === "found") {
+            return {
+              kind: "found",
+              findings: [
+                { kind: "pr_text", rule: "x", field: "body", line: 1 },
+              ],
+            };
+          }
+          return options.sectionScan === "failed"
+            ? { kind: "failed", detail: "gitleaks is gone" }
+            : { kind: "clean" };
+        },
       },
       packageRegistry: { lookup: async () => ({ kind: "missing" }) },
       parseToml: (text: string): unknown => Bun.TOML.parse(text),
@@ -289,7 +309,10 @@ function setUp(options: Options = {}) {
                 number: 9,
                 url: "https://github.com/acme/blog/pull/9",
               },
-        rewriteBody: async () => ({ ok: true, detail: "" }),
+        rewriteBody: async (input) => {
+          rewritten.push(input.rewrite(options.reusedBody ?? ""));
+          return { ok: true, detail: "" };
+        },
         state: async () => ({
           state: "open",
           mergeable: "mergeable",
@@ -351,6 +374,9 @@ function setUp(options: Options = {}) {
     created,
     restores,
     scans,
+    sectionScans,
+    sectionScanPoints,
+    rewritten,
     diffs,
     written,
     events,
@@ -366,6 +392,39 @@ async function thrown(promise: Promise<unknown>): Promise<unknown> {
 }
 
 const MUST: readonly FindingLabel[] = ["must"];
+
+// 直す前の先頭のレビューの記録と、直しを残した記録。
+function reviewedRecord(): PrePrReview {
+  return {
+    runId: "run-1",
+    headSha: HEAD,
+    outcome: "reviewed",
+    reason: null,
+    report: reportOf(MUST, HEAD),
+    costUsd: 1,
+    activeMs: 1000,
+    outsideReadCount: 0,
+    forcedReason: null,
+    createdAt: NOW,
+  };
+}
+
+function fixedRecord(): Extract<PrePrReviewFix, { state: "finished" }> & {
+  readonly outcome: "fixed";
+} {
+  return {
+    runId: "run-1",
+    headSha: HEAD,
+    createdAt: NOW,
+    state: "finished",
+    outcome: "fixed",
+    reason: null,
+    fixedHeadSha: FIXED,
+    findings: [{ status: "fixed", reply: "Fixed it" }],
+    costUsd: 0.3,
+    activeMs: 1000,
+  };
+}
 
 describe("publish with the fix of the review findings", () => {
   describe("when the review finds nothing", () => {
@@ -475,7 +534,7 @@ describe("publish with the fix of the review findings", () => {
       await world.run();
 
       expect(world.created[0]?.body).toContain(
-        "#### PR 前のレビューの指摘\n\n直した1件、直していない0件",
+        "#### PR 前のレビューの指摘\n\n直した1件",
       );
     });
 
@@ -555,6 +614,152 @@ describe("publish with the fix of the review findings", () => {
       await world.run();
 
       expect(world.pushed).toEqual([FIXED]);
+    });
+  });
+
+  describe("when the text of the section is scanned", () => {
+    const LEAKY = [
+      { finding: 1, status: "declined", reply: "Token is sk-leaky-value" },
+    ] as const;
+
+    test("scans the section once", async () => {
+      const world = setUp({ findings: MUST, answers: LEAKY });
+
+      await world.run();
+
+      expect(world.sectionScans).toHaveLength(1);
+    });
+
+    test("scans the title and the reason that the section lists", async () => {
+      const world = setUp({ findings: MUST, answers: LEAKY });
+
+      await world.run();
+
+      expect(world.sectionScans[0]).toContain("Finding 1");
+    });
+
+    test("writes the reason that the scan let through", async () => {
+      const world = setUp({ findings: MUST, answers: LEAKY });
+
+      await world.run();
+
+      expect(world.created[0]?.body).toContain("sk-leaky-value");
+    });
+
+    test("still creates the pull request when the scan found something", async () => {
+      const world = setUp({
+        findings: MUST,
+        answers: LEAKY,
+        sectionScan: "found",
+      });
+
+      await world.run();
+
+      expect(world.events.at(-1)).toBe("create");
+    });
+
+    test.each(["found", "failed"] as const)(
+      "leaves the text of the agent out of the pull request when the scan is %s",
+      async (sectionScan) => {
+        const world = setUp({ findings: MUST, answers: LEAKY, sectionScan });
+
+        await world.run();
+
+        expect(world.created[0]?.body).not.toContain("sk-leaky-value");
+      },
+    );
+
+    test("leaves the title of the finding out when the scan found something", async () => {
+      const world = setUp({
+        findings: MUST,
+        answers: LEAKY,
+        sectionScan: "found",
+      });
+
+      await world.run();
+
+      expect(world.created[0]?.body).not.toContain("Finding 1");
+    });
+
+    test("writes the counts and the note when the scan found something", async () => {
+      const world = setUp({
+        findings: MUST,
+        answers: LEAKY,
+        sectionScan: "found",
+      });
+
+      await world.run();
+
+      expect(world.created[0]?.body).toContain(
+        "#### PR 前のレビューの指摘\n\n直していない1件\n\n秘密の値の走査を通らなかったため、中身を省いた",
+      );
+    });
+
+    test("scans the section before the push", async () => {
+      const world = setUp({ findings: MUST, answers: LEAKY });
+
+      await world.run();
+
+      expect(world.events.slice(0, world.sectionScanPoints[0])).not.toContain(
+        "push",
+      );
+    });
+
+    test("scans the section after the text of the pull request", async () => {
+      const world = setUp({ findings: MUST, answers: LEAKY });
+
+      await world.run();
+
+      expect(world.events.slice(0, world.sectionScanPoints[0])).toContain(
+        "text",
+      );
+    });
+
+    test("does not scan when there are no findings", async () => {
+      const world = setUp({});
+
+      await world.run();
+
+      expect(world.sectionScans).toEqual([]);
+    });
+
+    test("leaves the text out of the record that it rewrites for a pull request of a previous flow", async () => {
+      const world = setUp({
+        findings: MUST,
+        head: FIXED,
+        reusedBody: "Body written by the agent",
+        reviews: [reviewedRecord()],
+        fixes: [
+          {
+            ...fixedRecord(),
+            findings: [{ status: "declined", reply: "sk-leaky-value" }],
+          },
+        ],
+        sectionScan: "found",
+      });
+
+      await world.run();
+
+      expect(world.rewritten[0]).not.toContain("sk-leaky-value");
+    });
+
+    test("writes the section into the record that it rewrites when the scan is clean", async () => {
+      const world = setUp({
+        findings: MUST,
+        head: FIXED,
+        reusedBody: "Body written by the agent",
+        reviews: [reviewedRecord()],
+        fixes: [
+          {
+            ...fixedRecord(),
+            findings: [{ status: "declined", reply: "Not needed" }],
+          },
+        ],
+      });
+
+      await world.run();
+
+      expect(world.rewritten[0]).toContain("Not needed");
     });
   });
 
@@ -710,7 +915,7 @@ describe("publish with the fix of the review findings", () => {
 
       await world.run();
 
-      expect(world.created[0]?.body).toContain("直した0件、直していない2件");
+      expect(world.created[0]?.body).toContain("直していない2件");
     });
   });
 
@@ -793,7 +998,7 @@ describe("publish with the fix of the review findings", () => {
       await world.run();
 
       expect(world.created[0]?.body).toContain(
-        "#### PR 前のレビューの指摘\n\n直した1件、直していない0件",
+        "#### PR 前のレビューの指摘\n\n直した1件",
       );
     });
 
@@ -848,6 +1053,85 @@ describe("publish with the fix of the review findings", () => {
       await world.run();
 
       expect(world.events).toEqual(["push"]);
+    });
+  });
+
+  describe("the pause for the CI files after the run comes back", () => {
+    const CI_CHANGES = { [START]: [WORKFLOW], [BASE]: [WORKFLOW] };
+
+    test("does not pause again for the head that the fix kept, when a person approved the reviewed head", async () => {
+      const world = setUp({
+        findings: MUST,
+        head: FIXED,
+        pushApproved: true,
+        changes: CI_CHANGES,
+        reviews: [reviewedRecord()],
+        fixes: [fixedRecord()],
+      });
+
+      await world.run();
+
+      expect(world.pushed).toEqual([FIXED]);
+    });
+
+    test("pauses for the head that the fix kept when nobody approved the reviewed head", async () => {
+      const world = setUp({
+        findings: MUST,
+        head: FIXED,
+        changes: CI_CHANGES,
+        reviews: [reviewedRecord()],
+        fixes: [fixedRecord()],
+      });
+
+      expect(await thrown(world.run())).toBeInstanceOf(RunPaused);
+    });
+
+    test("pauses for a head that no record of a kept fix leads to", async () => {
+      const world = setUp({
+        findings: MUST,
+        head: FIXED,
+        pushApproved: true,
+        changes: CI_CHANGES,
+        reviews: [reviewedRecord()],
+        fixes: [
+          {
+            ...fixedRecord(),
+            outcome: "not_fixed",
+            reason: "ci_files",
+            fixedHeadSha: null,
+          },
+        ],
+      });
+
+      expect(await thrown(world.run())).toBeInstanceOf(RunPaused);
+    });
+
+    test("pauses for a head that another fix kept", async () => {
+      const world = setUp({
+        findings: MUST,
+        head: "9".repeat(40),
+        pushApproved: true,
+        changes: CI_CHANGES,
+        reviews: [reviewedRecord()],
+        fixes: [fixedRecord()],
+      });
+
+      expect(await thrown(world.run())).toBeInstanceOf(RunPaused);
+    });
+
+    test("pauses for the head that the fix kept when the fix has not finished", async () => {
+      const world = setUp({
+        findings: MUST,
+        head: FIXED,
+        pushApproved: true,
+        changes: CI_CHANGES,
+        reviews: [reviewedRecord()],
+        fixes: [
+          { runId: "run-1", headSha: HEAD, createdAt: NOW, state: "started" },
+        ],
+      });
+
+      expect(await thrown(world.run())).toBeInstanceOf(RunPaused);
     });
   });
 
