@@ -16,3 +16,16 @@ export function CommandDescription({ text }: { text: string }) {
     </span>
   );
 }
+
+/**
+ * 開いた行の中に、折り返して出す、エージェントが付けた説明。
+ *
+ * 長い入力は後ろを省くので、コマンドの後ろにある説明は、入力の箱に残らないことがある。そのときも、閉じた行で省いた続きを読めるようにする。
+ */
+export function WrappedCommandDescription({ text }: { text: string }) {
+  return (
+    <p className="text-xs leading-relaxed wrap-anywhere text-muted-foreground">
+      {WORK_LOG_TEXTS.descriptionBy} {text}
+    </p>
+  );
+}

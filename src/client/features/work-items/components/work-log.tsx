@@ -28,7 +28,10 @@ import type {
   WorkLogEntry,
 } from "@/client/features/work-items/api/work-items-api";
 import { AgentMarkdown } from "@/client/features/work-items/components/agent-markdown";
-import { CommandDescription } from "@/client/features/work-items/components/command-description";
+import {
+  CommandDescription,
+  WrappedCommandDescription,
+} from "@/client/features/work-items/components/command-description";
 import { LaunchCost } from "@/client/features/work-items/components/launch-cost";
 import { LaunchNoteView } from "@/client/features/work-items/components/launch-note";
 import { LaunchVersion } from "@/client/features/work-items/components/launch-version";
@@ -358,6 +361,10 @@ function ToolRow({
       }
     >
       <div className="flex flex-col gap-2">
+        {/* 省いた入力には、コマンドの後ろにある説明が残らないことがある。 */}
+        {entry.inputCut && entry.description !== null && (
+          <WrappedCommandDescription text={entry.description} />
+        )}
         <div>
           <p className="mb-1 text-xs text-muted-foreground">
             {WORK_LOG_TEXTS.input}
@@ -763,7 +770,7 @@ function SectionView({
  * 作業ログのタブ。エージェントの出力を、起動ごとの区切りに分けて、古い順に並べる。
  *
  * 区切りは、起動の名前と起動した時刻の見出しを持ち、押すと畳める。初めは、閉じている(例外は `sectionOpenOf`)。
- * エージェントの文は、Markdown として出す(リンクは押せない文字)。考えと道具の行は、1行にたたんであり、押すと中身が開く。
+ * エージェントの文は、Markdown として出す(リンクは押せない文字)。考えと道具の行は、1行(説明のあるコマンドだけは2行)にたたんであり、押すと中身が開く。
  * 実行が2つ以上あれば、上に回を選ぶ欄を置く。
  * 進行中の実行では、画面が終わりにいて、いちばん後ろの区切りが開いているとき、増えた行に付いていく(`useFollowBottom`)。
  * 行は、件の鍵(`id`)で見分ける。読み直しで変わらない行は、描き直さない。
