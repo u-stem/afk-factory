@@ -5,6 +5,7 @@ import {
   truncateText,
 } from "@/server/domain/untrusted-text";
 import {
+  commandDescriptionOf,
   summarizeToolInput,
   TOOL_NAME,
   type ToolSummary,
@@ -159,6 +160,8 @@ export type WorkLogEntry =
       readonly name: string | null;
       /** 行に出す1行の要約。入力から要約にできる文がなければ null。 */
       readonly summary: ToolSummary | null;
+      /** コマンドに、エージェントが付けた1行の説明。動かしたものと違うことも書ける。コマンドでないときと、説明がないときは null。 */
+      readonly description: string | null;
       readonly input: string;
       readonly inputCut: boolean;
       /** 結果がまだないか、結果を待つ前に起動が止まったときは null。 */
@@ -277,6 +280,7 @@ export function buildWorkLog(
           at: line.at,
           name: TOOL_NAME.test(line.name) ? line.name : null,
           summary: summarizeToolInput(line.name, line.input),
+          description: commandDescriptionOf(line.name, line.input),
           input: input.text,
           inputCut: input.truncated,
           result: null,
