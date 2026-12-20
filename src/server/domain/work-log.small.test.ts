@@ -358,6 +358,7 @@ describe("buildWorkLog", () => {
           at: AT,
           name: "Bash",
           summary: { text: "ls", mono: true },
+          description: null,
           input: "command: ls",
           inputCut: false,
           result: {
@@ -370,6 +371,30 @@ describe("buildWorkLog", () => {
           nested: false,
         },
       ]);
+    });
+
+    test("keeps the description of a command next to its summary", () => {
+      expect(
+        buildWorkLog([
+          use("t1", "Bash", { command: "ls", description: "List the files" }),
+        ]),
+      ).toMatchObject([
+        { summary: { text: "ls", mono: true }, description: "List the files" },
+      ]);
+    });
+
+    test("keeps the description of a command so long that its input loses it", () => {
+      const [entry] = buildWorkLog([
+        use("t1", "Bash", {
+          command: "a".repeat(2001),
+          description: "List the files",
+        }),
+      ]);
+      expect(entry).toMatchObject({
+        description: "List the files",
+        input: expect.not.stringContaining("List the files"),
+        inputCut: true,
+      });
     });
 
     test("summarises a tool whose name could not be shown by its first string entry", () => {

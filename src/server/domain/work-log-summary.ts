@@ -24,7 +24,7 @@ const word = (key: string): SummaryField => ({ key, mono: false });
 const code = (key: string): SummaryField => ({ key, mono: true });
 
 // 道具ごとに、要約に使う入力の項目。前にある項目が空なら、次の項目を使う。
-// `Bash` は、いつもコマンドを出す。エージェントが付ける説明(`description`)は、コマンドの代わりに出さず、開いた入力で読む。
+// `Bash` は、いつもコマンドを出す。エージェントが付ける説明(`description`)は、コマンドの代わりに出さず、別の値で渡す(`commandDescriptionOf`)。
 // 画面の仕事は、何を動かしたかを見せることで、説明は、動かしたものと違うことを書けるため。
 // ここにない道具は、入力の最初の文字列の項目を、`名前: 値` の形で使う(`summarizeToolInput`)。
 // 画面の部品が、道具の名前から選ぶ印(`TOOL_KINDS`)は、`src/client/features/work-items/lib/work-log.ts` にある。
@@ -103,4 +103,27 @@ export function summarizeToolInput(
       : null;
   }
   return null;
+}
+
+/**
+ * コマンドに、エージェントが付けた説明を選ぶ。要約(コマンド)の代わりではなく、添えて出すための値である。
+ *
+ * 説明は、動かしたものと違うことを書けるので、画面は、エージェントが書いた文だと分かる形で出す。
+ * コマンドが空の呼び出しは、要約が説明を `名前: 値` の形で出すので、同じ文を重ねないよう null にする。
+ * 整え方は、要約と同じである(見えない文字を除いた、最初の空でない1行)。
+ *
+ * @param name 道具の名前(整える前の値)。
+ * @param input 呼び出しの入力(整える前の値)。
+ * @returns 1行の説明。`Bash` でないとき、説明かコマンドに文がないときは null。
+ */
+export function commandDescriptionOf(
+  name: string,
+  input: unknown,
+): string | null {
+  if (name !== "Bash" || typeof input !== "object" || input === null) {
+    return null;
+  }
+  const record = new Map<string, unknown>(Object.entries(input));
+  if (lineOf(record.get("command")) === null) return null;
+  return lineOf(record.get("description"));
 }

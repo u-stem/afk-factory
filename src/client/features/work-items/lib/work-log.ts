@@ -33,6 +33,7 @@ export const WORK_LOG_TEXTS = {
   endError: "エラーで終了",
   cost: "費用",
   submitted: "回答を提出",
+  descriptionBy: "エージェント:",
   thinking: "考え",
   input: "入力",
   result: "結果",
