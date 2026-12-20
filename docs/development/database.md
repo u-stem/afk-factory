@@ -1541,6 +1541,9 @@
 | `comments_read`    | integer | 行のコメントの ID を、読み戻して書き終えたか。NOT NULL。0 か 1                                                                                |
 | `inline_findings`  | text    | GitHub に渡した行のコメントが、どの指摘のものかの控え。JSON 文字列。NULL なら、控えがない                                                     |
 | `head_moved`       | integer | 書く直前に、PR の先頭がレビューした版から動いていたか。0 か 1。NULL なら、分からない                                                          |
+| `hide_state`       | text    | 新しいレビューを送った後に、隠した結果。値は `hidden`、`gone`、`failed`。NULL なら、隠していない                                              |
+| `hide_attempts`    | integer | 隠せなかった回数。NOT NULL。既定値は 0                                                                                                        |
+| `hide_updated_at`  | integer | 隠した結果を最後に書いた時刻。UTC のミリ秒（`timestamp_ms`）。NULL なら、試していない                                                         |
 | `updated_at`       | integer | 状態を最後に書いた時刻。NOT NULL。UTC のミリ秒（`timestamp_ms`）                                                                              |
 
 - ファクトリーが GitHub に書くレビューの記録を、レビューごとに1行で持つ
@@ -1585,6 +1588,10 @@
   - `failed`: 付けられなかった
   - 予定（`due`、`pending_due`）は、付ける前にサーバーが止まっても、次の回に拾うために持つ
   - 画面と API では、`due` を「付けていない」、`pending_due` を「成功」として読む
+- `hide_state` の値は、domain が決める（`ReviewHideState`）
+  - 隠した結果は、`updated_at` を書き換えない
+    - `updated_at` は、レビューを送った時刻として読まれるため
+  - 決まりは、[pipeline.md](../factory/pipeline.md) の「前のレビューの本文を隠す」にある
 
 ### pull_request_review_comments
 

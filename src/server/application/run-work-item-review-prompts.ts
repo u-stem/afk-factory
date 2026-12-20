@@ -401,7 +401,7 @@ export function reviewReportFormatLines(
   return [
     JSON_BLOCK_ONLY_LINE,
     `  - 囲みの中は、\`summary\`、\`findings\`、\`unverified\`、\`checked\`${withPrevious ? "、`previous`" : ""} を持つ、JSON の値1つです。`,
-    "  - `summary` は文字列、`unverified` と `checked` は文字列の並びです。`findings` は、`path`(文字列か null)、`line`(整数か null)、`label`、`title`、`body`(どれも文字列)を持つ値の並びです。",
+    "  - `summary` は文字列、`unverified` と `checked` は文字列の並びです。`findings` は、`path`(文字列か null)、`line`(整数か null)、`label`、`title`、`body`(どれも文字列)、`checked`(文字列の並び)を持つ値の並びです。",
     ...(withPrevious
       ? [
           "  - `previous` は、`index`(整数)と `verdict`(文字列)を持つ値の並びです。",
@@ -444,7 +444,7 @@ export function reviewReportFieldLines(
       ? "  - 段落は、改行で区切ってください。改行は、JSON の文字列の `\\n` で書き、`\\\\n` のように重ねて書かないでください。"
       : "  - 段落は、本物の改行で区切ってください。`\\n` のような、改行の綴りは書かないでください。",
     ...summaryExtra,
-    `- \`findings\`(指摘): 直す点、意見、質問を、${limits.findings}件までの \`path\`、\`line\`、\`label\`、\`title\`、\`body\` で書いてください。なければ空にしてください。`,
+    `- \`findings\`(指摘): 直す点、意見、質問を、${limits.findings}件までの \`path\`、\`line\`、\`label\`、\`title\`、\`body\`、\`checked\` で書いてください。なければ空にしてください。`,
     `  - \`path\`: 指摘するファイルのパスです。リポジトリ直下から書いてください。特定のファイルに結べない、${scope.whole}への指摘(${scope.examples})は、\`null\` にしてください。パスを作らないでください。`,
     `  - \`line\`: 指摘する行です。${scope.lines}で、1 以上の整数にしてください。ファイル全体への指摘と、\`path\` が \`null\` の指摘は、\`null\` にしてください。`,
     "  - `label`: 指摘の印です。次の4つのどれか1つにしてください。",
@@ -454,11 +454,13 @@ export function reviewReportFieldLines(
     "    - `q`: 質問です。答えが出るまで、直しは求めません。コードを読んでも、動かしても、あなたが決められなかったことだけを、質問にしてください。直してほしい点を、質問の形で書かないでください。",
     "  - 指摘は、`must`、`imo`、`nits`、`q` の順に並べてください。",
     `  - \`title\`(${limits.findingTitle}文字まで)は短い見出し、\`body\`(${limits.findingBody}文字まで)は、何が起きるかと、直し方です。\`title\` は、1行の文にしてください。`,
+    "  - `body` は、何が起きるかを先に書いてください。直し方は、空行を挟んで、「**直し方の案**」だけの行の後に書いてください。案がいくつかあるときは、番号を付けて並べてください。`suggestion` の囲みも、この行の後に置いてください。質問には、直し方は要りません。",
+    `  - 指摘の \`checked\` は、その指摘について確かめたことです。${limits.findingChecked}件までの、1件1行で書いてください(${limits.checkedItem}文字まで)。なければ空にしてください。先頭に短い名前を太字で書き、コロンで続けてください。例は「**壊して確かめた**: 条件を外しても、関係するテストがすべて通った」です。その指摘だけに関わる細かい点で、確かめていないことも、「**未確認**: 」で始めて、ここに書いてください。マージの判断に関わることは、\`unverified\` に書いてください。`,
     `- \`unverified\`(確かめていないこと): ${limits.unverified}件までの、1件1行です(${limits.unverifiedItem}文字まで)。なければ空にしてください。`,
     // 目安の5件は、上限(`limits.unverified`)とは別の、判断に効くものだけに絞る値である。
     "  - 確かめられていたら、結論や指摘が変わりうることで、人が、マージの前に確かめるか、承知しておくべきことだけを書いてください。大事なものから並べ、5件までを目安にしてください。",
     "  - 人が、何を見ればよいか分かるように、「〜か(確かめられなかった理由)」の形で書いてください。例は「狭い幅で、行が折り返さないか(ブラウザで未確認)」です。",
-    "  - 1つのことは、報告の中で、1回だけ書いてください。指摘の本文が、確かめていないと書いていることは、ここに書かないでください。本文には、その指摘について確かめていないことだけを、1回書いてください。",
+    "  - 1つのことは、報告の中で、1回だけ書いてください。1つの指摘だけに関わる細かいことは、ここに書かず、その指摘の `checked` に書いてください。",
     "  - 自分の進め方の細かい点(終了コードを見ていない、出力の末尾だけを見た、など)は、書かないでください。確かめるか、書かないかにしてください。",
     `- \`checked\`(確かめたこと): ${limits.checked}件までの、1件1行です(${limits.checkedItem}文字まで)。なければ空にしてください。`,
     "  - 確かめて、問題がなかったことを書いてください。コードを動かしたときは、動かしたものと結果も書いてください。確かめるために書き換えたファイルがあれば、元に戻したことも書いてください。",
@@ -620,6 +622,7 @@ function previousReviewCut(
     const heading = `${index + 1}. ${findingPlace(finding)} [${finding.label}] ${finding.title}`;
     return {
       heading,
+      // 確かめたことは渡さない。長さの枠を食って、後ろの指摘が見えなくなるためである。再レビューは、今のコードで確かめ直す。
       block: [heading, finding.body]
         .filter((line) => line.trim() !== "")
         .concat(answerLines[index] ?? [])

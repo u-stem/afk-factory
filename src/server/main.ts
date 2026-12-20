@@ -70,6 +70,7 @@ import { createGetWorkItem } from "@/server/application/get-work-item";
 import { createGetWorkspaceUsage } from "@/server/application/get-workspace-usage";
 import { createHandOffReviewFindings } from "@/server/application/hand-off-review-findings";
 import { createHeldCiChanges } from "@/server/application/held-ci-files";
+import { createHideSupersededReviews } from "@/server/application/hide-superseded-reviews";
 import { createHoldWorkItem } from "@/server/application/hold-work-item";
 import { createInFlightWork } from "@/server/application/in-flight-work";
 import { createIntakeRound } from "@/server/application/intake-round";
@@ -248,6 +249,7 @@ import { createSqliteRunRepository } from "@/server/infrastructure/db/sqlite-run
 import { createSqliteRunRequirementsRepository } from "@/server/infrastructure/db/sqlite-run-requirements-repository";
 import { createSqliteRunSessionRepository } from "@/server/infrastructure/db/sqlite-run-session-repository";
 import { createSqliteSettingChangeRepository } from "@/server/infrastructure/db/sqlite-setting-change-repository";
+import { createSqliteSupersededReviewStore } from "@/server/infrastructure/db/sqlite-superseded-review-store";
 import { createSqliteUpdateStarts } from "@/server/infrastructure/db/sqlite-update-starts";
 import { createSqliteWorkItemRepository } from "@/server/infrastructure/db/sqlite-work-item-repository";
 import { DESIGN_FORMAT } from "@/server/infrastructure/design-format";
@@ -1582,6 +1584,15 @@ const resolveSettledReviewThreads = createResolveSettledReviewThreads({
   pause: (ms) => Bun.sleep(ms),
   log: logLine,
 });
+// 新しいレビューに置き換わった、前のレビューの本文を隠す。レビューの投稿の回の中で流す。
+const hideSupersededReviews = createHideSupersededReviews({
+  settings: settingsRepository,
+  store: createSqliteSupersededReviewStore(db),
+  replies: githubReplies,
+  clock: systemClock,
+  pause: (ms) => Bun.sleep(ms),
+  log: logLine,
+});
 // レビューの結果を、GitHub に1つのレビューとして書く。PR のレビューの見張りの最後の段で流す。
 // 書く先は、保存した記録だけで決める。本文に出してはいけない、この Mac のパスとユーザー名は、返信の投稿と同じ値を渡す。
 const postPullRequestReviews = createPostPullRequestReviews({
@@ -1596,6 +1607,7 @@ const postPullRequestReviews = createPostPullRequestReviews({
   markdown: postTextPreparer,
   cleanReviews,
   resolveThreads: resolveSettledReviewThreads,
+  hideSuperseded: hideSupersededReviews,
   clock: systemClock,
   pause: (ms) => Bun.sleep(ms),
   idGenerator: uuidV7IdGenerator,

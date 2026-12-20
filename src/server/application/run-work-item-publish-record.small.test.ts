@@ -311,6 +311,7 @@ describe("factoryRecord with the fix of the review findings", () => {
     label: "must",
     title: "Missing check",
     body: "",
+    checked: [],
   };
 
   type Scan = "clean" | "found" | "failed" | "throws";

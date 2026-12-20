@@ -5,6 +5,7 @@ import {
   createRetryLater,
   type Next,
 } from "@/server/application/github-write-round";
+import type { HideSupersededReviews } from "@/server/application/hide-superseded-reviews";
 import type { Clock } from "@/server/application/ports/clock";
 import type { FactorySettingsRepository } from "@/server/application/ports/factory-settings-repository";
 import type { GithubAnswer } from "@/server/application/ports/github-repositories";
@@ -118,6 +119,7 @@ const READS_HELD_REASONS = {
  *
  * 回の初めに、付ける予定のステータスと、書いた下書きを、先に片づける。下書きは、あなたが送ったか(`posted`)、捨てたか(`discarded`)を、間を空けて読み戻す。
  * その後に、再レビューが片づいたと判断した、前の指摘のスレッドを解決する(`ResolveSettledReviewThreads`)。送った再レビューのものだけである。書く数は、レビューの書き込みと合わせて数える。失敗は、投稿を止めない。
+ * 続けて、新しいレビューに置き換わった、前のレビューの本文を隠す(`HideSupersededReviews`)。この回に書いたレビューの前のものは、次の回に隠す。
  * 確かに断られたら、数回まで間を空けて試し直す。結果が分からなければ、試し直さない。
  * 回数の上限に当たったら、`RATE_LIMIT_BACKOFF_MS` の間、問い合わせない。書き込みで当たったときは、試す回数に数えない。
  * 書き込みは、1回の回に `MAX_WRITES_PER_ROUND` 件までにし、続けて書く2つの間に `WRITE_PAUSE_MS` を置く。値は、返信の投稿と同じだが、数は、別に数える。
@@ -141,8 +143,10 @@ export function createPostPullRequestReviews(deps: {
   readonly markdown: PostTextPreparer;
   /** レビューが GitHub に届いた(下書きでなく、送った)ときに、指摘のないレビューの項目を完了にする。投げない。 */
   readonly cleanReviews: Pick<CleanReviewCompletion, "complete">;
-  /** 再レビューが片づいたと判断した、前の指摘のスレッドを解決する。回の初めの後始末の最後に流す。投げない。 */
+  /** 再レビューが片づいたと判断した、前の指摘のスレッドを解決する。回の初めの後始末で流す。投げない。 */
   readonly resolveThreads: ResolveSettledReviewThreads;
+  /** 新しいレビューに置き換わった、前のレビューの本文を隠す。回の初めの後始末の最後に流す。 */
+  readonly hideSuperseded: HideSupersededReviews;
   readonly clock: Clock;
   /** 続けて書く2つの間の待ち。ミリ秒を渡す。テストは、眠らずに長さだけを控える。 */
   readonly pause: (ms: number) => Promise<void>;
@@ -738,6 +742,7 @@ export function createPostPullRequestReviews(deps: {
               label: finding.label,
               title: finding.title,
               body: finding.body,
+              checked: finding.checked,
               postId,
               index,
             }),
@@ -935,6 +940,12 @@ export function createPostPullRequestReviews(deps: {
       .resolveThreads(round)
       .catch((): Next => "later");
     if (resolved === "backoff") {
+      backoff.start();
+      return;
+    }
+    // 新しいレビューに置き換わった、前のレビューの本文を隠す。失敗しても、レビューの投稿は、止めない。
+    const hidden = await deps.hideSuperseded(round).catch((): Next => "later");
+    if (hidden === "backoff") {
       backoff.start();
       return;
     }

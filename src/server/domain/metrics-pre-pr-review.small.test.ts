@@ -427,7 +427,14 @@ describe("prePrReviewRecordOf", () => {
       reason: null,
       report: report({
         findings: [
-          { label: "must", title: "t", body: "b", path: null, line: null },
+          {
+            label: "must",
+            title: "t",
+            body: "b",
+            checked: [],
+            path: null,
+            line: null,
+          },
         ],
       }),
     };

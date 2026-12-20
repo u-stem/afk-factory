@@ -1125,6 +1125,12 @@ export const pullRequestReviewPosts = sqliteTable(
     // 書く直前の PR の先頭が、レビューした版から動いていたか。GitHub を呼ぶ前に、`begin` が書く。
     // 呼ばずに決めた記録と、この列を足す前の記録は NULL(分からない)。
     headMoved: integer("head_moved", { mode: "boolean" }),
+    // 同じ PR に新しいレビューを送った後に、このレビューを GitHub で隠した結果。値は domain が決め(`ReviewHideState`)、CHECK を付けない。隠していなければ NULL。
+    hideState: text("hide_state"),
+    // 隠せなかった回数。既定値 0 を DB に持たせるのは、列を足す前の行のため。
+    hideAttempts: integer("hide_attempts").notNull().default(0),
+    // 隠した結果を最後に書いた時刻。UTC のミリ秒。`updated_at` は、レビューを送った時刻として読まれるので、隠しても書き換えない。
+    hideUpdatedAt: integer("hide_updated_at", { mode: "timestamp_ms" }),
     // 状態を最後に書いた時刻。UTC のミリ秒。DB の既定値は付けない。
     updatedAt: integer("updated_at", { mode: "timestamp_ms" }).notNull(),
   },

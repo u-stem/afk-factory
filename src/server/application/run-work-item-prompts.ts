@@ -359,7 +359,7 @@ function entryParts(
   const finding = entry.finding ?? null;
   const label = `修正依頼 ${index + 1}/${total}`;
   // 画面で打った文は、書いた人が長さを決めたので、切らない。GitHub のコメントと、レビューの指摘を切る。
-  // レビューの指摘は、題と本文を1つの区切りに入れる。本文は、レビュー報告の上限で、すでに切ってある。依頼の中身の上限(`ENTRY_BODY_PROMPT_MAX_LENGTH`)も、さらに掛ける。
+  // レビューの指摘は、題と本文を1つの区切りに入れる。依頼の中身の上限(`ENTRY_BODY_PROMPT_MAX_LENGTH`)を超えたら、後ろから切る。後ろにあるのは、確かめたこと(`findingBodyWithChecked`)である。
   const body =
     github === null && finding === null
       ? { text: entry.body, truncated: false }
@@ -776,6 +776,9 @@ export function entryRepliesPrompt(
     "- `decline` は、直さないと決めたときです。直さない理由を書いてください。",
     "- コミットを足していないときは、`fix` と答えないでください。",
     `- 答えの文は、修正依頼を出した人に向けて、日本語で書いてください。1件につき${REPLY_BODY_MAX_LENGTH}文字まで、全部で${REPLIES_TOTAL_MAX_LENGTH}文字までです。`,
+    "- 答えの文の上に、ファクトリーが、直した、答えた、見送った、のどれかと、コミットを書きます。答えの文には、同じことを書かないでください。",
+    "- 最初の1文に、どう直したか、何が答えか、なぜ見送るかを書いてください。直した所が2つ以上あるときは、その後に箇条書きで並べ、先頭に短い名前を太字で書いてください。例は「**見本**: 長いコマンドに置き換えた」です。",
+    "- 確かめたことは、最後に「**確かめたこと**: 」で始まる1つの段落で書いてください。実際に動かしたものだけです。なければ書かないでください。",
     ...postMarkdownGuide("答えの文"),
     ...(answer === "text"
       ? [REPLIES_ANSWER_FORMAT_LINES, NO_TOOL_CALLS_LINE]

@@ -7373,6 +7373,7 @@ describe("the claims of the body, in the record of a revision run", () => {
             label: "must",
             title: "Missing check",
             body: "",
+            checked: [],
           },
         ],
         unverified: [],

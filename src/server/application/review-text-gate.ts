@@ -24,6 +24,8 @@ export type RenderedReviewText = {
     readonly path: string | null;
     readonly line: number | null;
     readonly body: string;
+    /** 確かめたこと。1件が1行。 */
+    readonly checked: readonly string[];
   }[];
 };
 
@@ -101,6 +103,7 @@ export function createReviewTextGate(deps: {
         path: path === "" ? null : path,
         line: path === "" ? null : finding.line,
         body: prose(finding.body),
+        checked: items(finding.checked),
       };
     });
     return { summary, settled, stopReason, unverified, checked, findings };
@@ -119,6 +122,7 @@ export function createReviewTextGate(deps: {
       ...rendered.findings.flatMap((finding) => [
         finding.title,
         finding.body,
+        ...finding.checked,
         ...(finding.path === null ? [] : [finding.path]),
       ]),
       ...raw,

@@ -19,6 +19,7 @@ const REPORT: ReviewReport = {
       label: "imo",
       title: "Reads the cache twice",
       body: "The second read can see a stale value.\nUse one read.",
+      checked: [],
     },
     {
       path: "docs/cache.md",
@@ -26,6 +27,7 @@ const REPORT: ReviewReport = {
       label: "nits",
       title: "",
       body: "The page does not mention the cache.",
+      checked: [],
     },
   ],
   unverified: ["The tests were not run"],
@@ -150,6 +152,7 @@ describe("ReviewResultView", () => {
             label: "imo",
             title: "Split it",
             body: "Too much.",
+            checked: [],
           },
         ],
       }),
@@ -166,6 +169,7 @@ describe("ReviewResultView", () => {
           label: "nits",
           title: "t",
           body: "A **bold** word and `code`.\n\n- one\n- two",
+          checked: [],
         },
       ],
     });
@@ -183,6 +187,7 @@ describe("ReviewResultView", () => {
           label: "nits",
           title: "t",
           body: "- one\n- two",
+          checked: [],
         },
       ],
     });
@@ -212,6 +217,7 @@ describe("ReviewResultView", () => {
           label: "nits",
           title: "t",
           body: "[link](https://evil.example/x)",
+          checked: [],
         },
       ],
     });
@@ -243,6 +249,17 @@ describe("ReviewResultView", () => {
   test("leaves out what was checked once the review is on GitHub", () => {
     expect(textOf(render({ ...REPORT, checked: ["C"] }, POSTED))).not.toContain(
       "確かめたこと",
+    );
+  });
+
+  test("shows what was checked for a finding", () => {
+    const findings = REPORT.findings.map((finding) => ({
+      ...finding,
+      checked: ["Broke it"],
+    }));
+
+    expect(textOf(render({ ...REPORT, findings }))).toContain(
+      "確かめたことBroke it",
     );
   });
 
@@ -616,6 +633,7 @@ const BODYLESS: ReviewReport["findings"][number] = {
   label: "imo",
   title: "Reads the cache twice",
   body: "",
+  checked: [],
 };
 
 describe("the review that is on GitHub", () => {

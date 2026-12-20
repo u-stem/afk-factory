@@ -47,6 +47,7 @@ const FINDING: ReviewFinding = {
   label: "imo",
   title: "Reads twice",
   body: "The second read can be stale.",
+  checked: [],
 };
 
 function report(overrides: Partial<ReviewReport> = {}): ReviewReport {

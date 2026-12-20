@@ -63,6 +63,7 @@ function reportOf(labels: readonly FindingLabel[]): ReviewReport {
       label,
       title: `Finding ${index + 1}`,
       body: `Body ${index + 1}`,
+      checked: [],
     })),
     unverified: [],
     checked: [],

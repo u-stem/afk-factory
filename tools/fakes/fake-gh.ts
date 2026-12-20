@@ -79,6 +79,7 @@ import {
   ADD_COMMENT_MUTATION,
   ADD_EYES_MUTATION,
   CLOSE_ISSUE_MUTATION,
+  HIDE_REVIEW_MUTATION,
   REPLY_TO_THREAD_MUTATION,
   RESOLVE_THREAD_MUTATION,
 } from "@/server/infrastructure/gh/gh-replies";
@@ -283,13 +284,14 @@ export type FakeMutation =
     }
   | { readonly kind: "close_issue"; readonly issue: string }
   | { readonly kind: "resolve_thread"; readonly thread: string }
+  | { readonly kind: "hide_review"; readonly review: string }
   | { readonly kind: "add_eyes"; readonly subject: string };
 
 /**
  * 標準入力の JSON を、書き込みとして読む。
  *
  * @param stdin 標準入力の中身。
- * @returns 書き込み。サーバーが書く5つの変更の文と同じものでなければ、undefined。コメントの本文か宛先がなくても undefined。
+ * @returns 書き込み。サーバーが書く6つの変更の文と同じものでなければ、undefined。コメントの本文か宛先がなくても undefined。
  */
 export function parseMutation(stdin: string): FakeMutation | undefined {
   let value: unknown;
@@ -301,12 +303,15 @@ export function parseMutation(stdin: string): FakeMutation | undefined {
   const parsed = mutationRequestSchema.safeParse(value);
   if (!parsed.success) return undefined;
   const { query, variables } = parsed.data;
-  const { body, thread, subject, issue } = variables;
+  const { body, thread, subject, issue, review } = variables;
   if (query === CLOSE_ISSUE_MUTATION && issue !== undefined) {
     return { kind: "close_issue", issue };
   }
   if (query === RESOLVE_THREAD_MUTATION && thread !== undefined) {
     return { kind: "resolve_thread", thread };
+  }
+  if (query === HIDE_REVIEW_MUTATION && review !== undefined) {
+    return { kind: "hide_review", review };
   }
   if (query === ADD_EYES_MUTATION && subject !== undefined) {
     return { kind: "add_eyes", subject };
@@ -334,8 +339,12 @@ export function mutationTarget(
   mutation: FakeMutation,
   owners: ReadonlyMap<number, readonly string[]>,
 ): number | undefined {
-  // Issue を閉じる書き込みと、リアクションは、PR を宛先にしない。
-  if (mutation.kind === "close_issue" || mutation.kind === "add_eyes") {
+  // Issue を閉じる書き込みと、リアクションと、レビューを隠す書き込みは、PR を宛先にしない。
+  if (
+    mutation.kind === "close_issue" ||
+    mutation.kind === "add_eyes" ||
+    mutation.kind === "hide_review"
+  ) {
     return undefined;
   }
   if (mutation.kind === "add_comment") {
@@ -375,6 +384,13 @@ export function mutationAnswer(
           reaction: { content: "EYES" },
           subject: { id: mutation.subject },
         },
+      },
+    });
+  }
+  if (mutation.kind === "hide_review") {
+    return json({
+      data: {
+        minimizeComment: { minimizedComment: { isMinimized: true } },
       },
     });
   }
@@ -2883,6 +2899,10 @@ async function mutation(stateDir: string): Promise<Answer> {
     number === undefined
       ? undefined
       : (await readText(join(stateDir, `pr-repo-${number}`)))?.trim();
+  // レビューを隠す書き込みは、レビューの ID だけを持つ。PR は引けないので、使わない。
+  if (parsed?.kind === "hide_review") {
+    return mutationAnswer(parsed, { repository: "", number: 0 }, 0);
+  }
   // スレッドを解決する書き込みは、コメントを書かない。解決した印を、置き場に足す。
   // 宛先のリポジトリは使わない。足した PR(偽の gh が作っていない PR)にも、答える。
   if (parsed?.kind === "resolve_thread" && number !== undefined) {

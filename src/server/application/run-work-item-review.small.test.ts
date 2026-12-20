@@ -350,6 +350,7 @@ const ANSWER: ReviewReportDraft = {
       label: "imo",
       title: "Reads twice",
       body: "The second read can be stale.",
+      checked: [],
     },
   ],
   unverified: ["The tests were not run"],
@@ -362,6 +363,7 @@ const EXPECTED_FINDING: ReviewFinding = {
   label: "imo",
   title: "Reads twice",
   body: "The second read can be stale.",
+  checked: [],
 };
 
 const SAFE = { safeToExecute: true, reason: "Only the tests run." };
@@ -3254,6 +3256,7 @@ describe("the preparation of a re-review", () => {
           label: "imo",
           title: "Reads the cache twice",
           body: "Read it once.",
+          checked: [],
         },
       ],
       unverified: [],

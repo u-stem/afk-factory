@@ -21,6 +21,7 @@ export function reviewPlainText(report: ReviewReport): string {
       `${findingLocationText(finding)} ${REVIEW_FINDING_LABEL_TEXT[finding.label]}`,
       finding.title,
       finding.body.trim(),
+      ...finding.checked.map((item) => `- ${item}`),
     ]
       .filter((line) => line !== "")
       .join("\n"),

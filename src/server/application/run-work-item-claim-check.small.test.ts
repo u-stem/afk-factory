@@ -871,6 +871,7 @@ describe("checkBodyClaims", () => {
                   label: "must",
                   title: "題の文",
                   body: "x",
+                  checked: [],
                 },
                 {
                   path: null,
@@ -878,6 +879,7 @@ describe("checkBodyClaims", () => {
                   label: "nits",
                   title: "細かい題",
                   body: "x",
+                  checked: [],
                 },
               ],
             },

@@ -5629,6 +5629,7 @@ describe("GET /api/work-items/:id/runs", () => {
           label: "must",
           title: "A title",
           body: "A body",
+          checked: [],
         },
       ],
       unverified: ["Did not run it"],

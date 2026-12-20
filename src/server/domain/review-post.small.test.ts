@@ -593,6 +593,7 @@ describe("composeFindingComment", () => {
       label: "imo",
       title: "The read is stale",
       body: "Read it again.",
+      checked: [],
       postId: "post-1",
       index: 2,
     });
@@ -614,10 +615,26 @@ describe("composeFindingComment", () => {
         label: "nits",
         title: "t",
         body: "- a\n- b",
+        checked: [],
         postId: "p",
         index: 0,
       }),
     ).not.toContain("> ");
+  });
+
+  test("folds what was checked after the body", () => {
+    expect(
+      composeFindingComment({
+        label: "imo",
+        title: "t",
+        body: "b",
+        checked: ["C", "D"],
+        postId: "p",
+        index: 0,
+      }),
+    ).toBe(
+      `${FACTORY_POST_MARKER}\n<!-- afk-factory-review:p#0 -->\n**[IMO]** t\n\nb\n\n<details>\n<summary>確かめたこと</summary>\n\n- C\n- D\n\n</details>`,
+    );
   });
 
   test("keeps a suggestion block as it is", () => {
@@ -628,6 +645,7 @@ describe("composeFindingComment", () => {
         label: "nits",
         title: "Magic number",
         body,
+        checked: [],
         postId: "p",
         index: 0,
       }),
@@ -640,6 +658,7 @@ describe("composeFindingComment", () => {
         label: "must",
         title: "",
         body: "b",
+        checked: [],
         postId: "p",
         index: 0,
       }).split("\n")[2],
@@ -659,6 +678,7 @@ describe("composeFindingComment", () => {
           label,
           title: "Title",
           body: "",
+          checked: [],
           postId: "p",
           index: 0,
         }).split("\n")[2],
@@ -672,6 +692,7 @@ describe("composeFindingComment", () => {
         label: "nits",
         title: "t",
         body: "",
+        checked: [],
         postId: "p",
         index: 0,
       }),
@@ -806,7 +827,14 @@ describe("composeReviewBody", () => {
         labels: ["imo", "nits"],
         inlineCount: 1,
         findings: [
-          { label: "nits", title: "T", path: "a.ts", line: null, body: "B" },
+          {
+            label: "nits",
+            title: "T",
+            path: "a.ts",
+            line: null,
+            body: "B",
+            checked: [],
+          },
         ],
         unverified: ["U", "V"],
         checked: ["C", "D"],
@@ -841,7 +869,14 @@ describe("composeReviewBody", () => {
         bodyInput({
           labels: ["imo"],
           findings: [
-            { label: "imo", title: "T", path: null, line: null, body: "B" },
+            {
+              label: "imo",
+              title: "T",
+              path: null,
+              line: null,
+              body: "B",
+              checked: [],
+            },
           ],
         }),
       ),
@@ -929,6 +964,7 @@ describe("composeReviewBody", () => {
             path: "src/a.ts",
             line: 7,
             body: "It throws.\n\n```ts\nif (a) b();\n```",
+            checked: [],
           },
         ],
       }),
@@ -936,6 +972,27 @@ describe("composeReviewBody", () => {
 
     expect(body).toContain(
       "**[MUST]** Null dereference\n`src/a.ts:7`\n\nIt throws.\n\n```ts\nif (a) b();\n```",
+    );
+  });
+
+  test("folds what was checked for a finding in the body", () => {
+    const body = composeReviewBody(
+      bodyInput({
+        findings: [
+          {
+            label: "imo",
+            title: "T",
+            path: null,
+            line: null,
+            body: "B",
+            checked: ["C"],
+          },
+        ],
+      }),
+    );
+
+    expect(body).toContain(
+      "**[IMO]** T\n\nB\n\n<details>\n<summary>確かめたこと</summary>\n\n- C\n\n</details>\n\n<sub>",
     );
   });
 
@@ -949,6 +1006,7 @@ describe("composeReviewBody", () => {
             path: "src/b.ts",
             line: null,
             body: "b",
+            checked: [],
           },
         ],
       }),
@@ -967,6 +1025,7 @@ describe("composeReviewBody", () => {
             path: null,
             line: null,
             body: "Too many topics.",
+            checked: [],
           },
         ],
       }),
@@ -987,6 +1046,7 @@ describe("composeReviewBody", () => {
             path: "a`b.ts",
             line: 1,
             body: "",
+            checked: [],
           },
         ],
       }),
@@ -999,7 +1059,14 @@ describe("composeReviewBody", () => {
     const body = composeReviewBody(
       bodyInput({
         findings: [
-          { label: "nits", title: "t", path: null, line: null, body: "" },
+          {
+            label: "nits",
+            title: "t",
+            path: null,
+            line: null,
+            body: "",
+            checked: [],
+          },
         ],
       }),
     );
@@ -1020,6 +1087,7 @@ describe("composeReviewBody", () => {
             path: null,
             line: null,
             body: `first ${long}`,
+            checked: [],
           },
           {
             label: "imo",
@@ -1027,6 +1095,7 @@ describe("composeReviewBody", () => {
             path: null,
             line: null,
             body: `second ${long}`,
+            checked: [],
           },
         ],
       }),
@@ -1046,6 +1115,7 @@ describe("composeReviewBody", () => {
             path: null,
             line: null,
             body: "short one",
+            checked: [],
           },
           {
             label: "imo",
@@ -1053,6 +1123,7 @@ describe("composeReviewBody", () => {
             path: null,
             line: null,
             body: `long ${long}`,
+            checked: [],
           },
         ],
       }),
@@ -1181,6 +1252,7 @@ describe("the text of the agent in the body and in the comment", () => {
             path: null,
             line: null,
             body: prose("See:\n\n~~~\nopen"),
+            checked: [],
           },
           {
             label: "nits",
@@ -1188,6 +1260,7 @@ describe("the text of the agent in the body and in the comment", () => {
             path: null,
             line: null,
             body: prose("b"),
+            checked: [],
           },
         ],
       }),
@@ -1225,6 +1298,7 @@ describe("the text of the agent in the body and in the comment", () => {
       label: "nits",
       title: prose("Use a constant"),
       body: prose("Try this.\n\n```suggestion\nreturn LIMIT;"),
+      checked: [],
       postId: "post-1",
       index: 0,
     });
@@ -1241,6 +1315,7 @@ describe("the text of the agent in the body and in the comment", () => {
       label: "nits",
       title: prose("Title"),
       body: prose("Body"),
+      checked: [],
       postId: "post-1",
       index: 0,
     });
@@ -1283,6 +1358,7 @@ describe("the text of the agent in the body and in the comment", () => {
       label: "nits",
       title: prose("Title"),
       body: prose("x\n<!-- afk-factory-review:forged#0 -->\ny"),
+      checked: [],
       postId: "post-1",
       index: 1,
     });
@@ -1303,6 +1379,7 @@ describe("matchInlineComments", () => {
       label: "imo",
       title: "t",
       body: "b",
+      checked: [],
       postId,
       index,
     });

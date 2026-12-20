@@ -13,7 +13,6 @@ import {
 import type { ReviewFinding } from "@/server/domain/pull-request-review";
 import { isFullName } from "@/server/domain/repository-name";
 import { findingHeadline } from "@/server/domain/review-post";
-import { SHORT_SHA_LENGTH } from "@/server/domain/short-sha";
 
 /** `ReplyPostState` の値の一覧。 */
 export const REPLY_POST_STATES = [
@@ -293,8 +292,8 @@ export function countThreadResolves(
 }
 
 // 返信の枠の2行目。答えの種類ごとに決まる(`fix` は、コミットを添えるので `composeReply` が作る)。
-const ANSWER_LINE = "質問に回答します。";
-const DECLINE_LINE = "対応を見送りました。";
+const ANSWER_LINE = "**💬 質問に回答します**";
+const DECLINE_LINE = "**↩️ 対応を見送りました**";
 
 /**
  * 返信の最後に置く、自動の返信であることを伝える1行。小さな文字で出る。
@@ -304,14 +303,7 @@ const DECLINE_LINE = "対応を見送りました。";
 export const REPLY_FOOTER = "<sub>AFK Factory による自動の返信です</sub>";
 
 /** 実行が失敗か中止で終わったときに、PR に1回だけ書く、決まった文。 */
-export const FAILURE_NOTICE = `${FACTORY_POST_MARKER}\n対応できませんでした。PR は変わっていません。\n\n${REPLY_FOOTER}`;
-
-// 返信の枠の1行目に出す、コミットの SHA。16進数の40桁か64桁だけを通す。
-function shortCommit(sha: string): string | undefined {
-  return /^[0-9a-f]{40,64}$/.test(sha)
-    ? sha.slice(0, SHORT_SHA_LENGTH)
-    : undefined;
-}
+export const FAILURE_NOTICE = `${FACTORY_POST_MARKER}\n**❌ 対応できませんでした**\n\nPR は変わっていません。\n\n${REPLY_FOOTER}`;
 
 /**
  * 答えの種類ごとに決まる、返信の枠の1行を作る。
@@ -330,8 +322,10 @@ export function replyHead(
     case "decline":
       return DECLINE_LINE;
     case "fix": {
-      const sha = commitSha === null ? undefined : shortCommit(commitSha);
-      return sha === undefined ? undefined : `\`${sha}\` で対応しました。`;
+      // コードの範囲に入れず、全部の桁を書く。GitHub が、短いリンクにするためである。
+      return commitSha !== null && /^[0-9a-f]{40,64}$/.test(commitSha)
+        ? `**✅ 対応しました** ― ${commitSha}`
+        : undefined;
     }
   }
 }
@@ -340,7 +334,7 @@ export function replyHead(
  * 返信のコメントの全文を作る。1行目は、いつも `FACTORY_POST_MARKER`、最後の行は、いつも `REPLY_FOOTER` である。
  *
  * 枠は、ファクトリーが決める。名前や宛先は入れない。
- * 答えの種類が `fix` のときは、枠の2行目に、この実行が push したコミットの SHA(`SHORT_SHA_LENGTH` 桁)を書く。
+ * 答えの種類が `fix` のときは、枠の2行目に、この実行が push したコミットの SHA を、全部の桁で書く。
  * `replyLink` があれば、「返信先」の行を足す。PR の会話に書く返信が、どのコメントへの返信かを示すため。
  * 枠と本文の間は、空行を1つ挟む。本文は、エージェントが書いた Markdown を、そのまま書く。引用にしない。
  *

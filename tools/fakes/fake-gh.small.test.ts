@@ -25,6 +25,7 @@ import {
   ADD_COMMENT_MUTATION,
   ADD_EYES_MUTATION,
   CLOSE_ISSUE_MUTATION,
+  HIDE_REVIEW_MUTATION,
   REPLY_TO_THREAD_MUTATION,
   RESOLVE_THREAD_MUTATION,
 } from "@/server/infrastructure/gh/gh-replies";
@@ -1294,6 +1295,30 @@ describe("writes", () => {
         resolveReviewThread: { thread: { id: "PRRT_1", isResolved: true } },
       },
     });
+  });
+
+  test("reads and answers the hiding of a review", () => {
+    const mutation = parseMutation(
+      JSON.stringify({
+        query: HIDE_REVIEW_MUTATION,
+        variables: { review: "PRR_1" },
+      }),
+    );
+
+    expect([
+      mutation,
+      mutation && mutationTarget(mutation, new Map()),
+      mutation &&
+        JSON.parse(
+          mutationAnswer(mutation, { repository: "", number: 0 }, 0).stdout,
+        ),
+    ]).toEqual([
+      { kind: "hide_review", review: "PRR_1" },
+      undefined,
+      {
+        data: { minimizeComment: { minimizedComment: { isMinimized: true } } },
+      },
+    ]);
   });
 
   test("reads the reaction of eyes", () => {

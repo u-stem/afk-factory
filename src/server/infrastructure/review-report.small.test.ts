@@ -32,6 +32,7 @@ const REPORT: ReviewReport = {
       label: "imo",
       title: "Reads twice",
       body: "The second read can be stale.",
+      checked: [],
     },
   ],
   unverified: ["The tests were not run"],
@@ -72,7 +73,11 @@ describe("REVIEW_REPORT_FORMAT", () => {
   });
 
   test("reads a stored report from before the fields of what was checked and the CI", () => {
-    const { checked: _checked, ciFailed: _ciFailed, ...old } = REPORT;
+    const { checked: _checked, ciFailed: _ciFailed, ...rest } = REPORT;
+    const old = {
+      ...rest,
+      findings: rest.findings.map(({ checked: _own, ...one }) => one),
+    };
 
     expect(parseStoredReviewReport(JSON.stringify(old))).toEqual({
       kind: "report",
@@ -105,7 +110,7 @@ describe("REVIEW_REPORT_FORMAT", () => {
     expect(
       JSON.parse(REVIEW_REPORT_FORMAT.jsonSchema).properties.findings.items
         .required,
-    ).toEqual(["path", "line", "label", "title", "body"]);
+    ).toEqual(["path", "line", "label", "title", "body", "checked"]);
   });
 
   test("does not put a limit of the length or of the count in the schema", () => {

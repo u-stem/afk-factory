@@ -1,7 +1,7 @@
 {
   "version": "6",
   "dialect": "sqlite",
-  "id": "24543dd5-5574-4e42-8f3b-3e2265fb4733",
+  "id": "7ce8d704-56d8-4c7e-af56-506da6b38757",
   "prevId": "10df4e7f-cedf-463a-9177-33d4c6347b0c",
   "tables": {
     "audit_proposal_sightings": {
@@ -2396,6 +2396,28 @@
           "notNull": false,
           "autoincrement": false
         },
+        "hide_state": {
+          "name": "hide_state",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "hide_attempts": {
+          "name": "hide_attempts",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": 0
+        },
+        "hide_updated_at": {
+          "name": "hide_updated_at",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
         "updated_at": {
           "name": "updated_at",
           "type": "integer",
@@ -3661,20 +3683,6 @@
         },
         "used_models": {
           "name": "used_models",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false,
-          "autoincrement": false
-        },
-        "session_id": {
-          "name": "session_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false,
-          "autoincrement": false
-        },
-        "tool_set": {
-          "name": "tool_set",
           "type": "text",
           "primaryKey": false,
           "notNull": false,

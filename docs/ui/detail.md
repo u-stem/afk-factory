@@ -3123,6 +3123,7 @@
        - 読み上げは、文字が担う
        - 決め方の SSOT は [pipeline.md](../factory/pipeline.md) の「指摘ごとの状態と、人の出番」である
        - 文の SSOT は `src/shared/finding-fix-text.ts` の `FINDING_FIX_LABELS` である
+     - 確かめたことがある指摘には、本文の下に、「確かめたこと」の箇条書きを出す
      - 見送った指摘には、本文の下に、「見送りの理由」を出す
      - 答えた指摘には、本文の下に、「回答」を出す
        - 文の SSOT は `src/shared/finding-fix-text.ts` の `FINDING_REPLY_LABELS` である

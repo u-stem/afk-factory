@@ -8,7 +8,10 @@ import {
   PRE_PR_FIX_REPLIES_TOTAL_MAX_LENGTH,
   PRE_PR_FIX_REPLY_MAX_LENGTH,
 } from "@/server/domain/pre-pr-review-fix";
-import type { ReviewFinding } from "@/server/domain/pull-request-review";
+import {
+  findingBodyWithChecked,
+  type ReviewFinding,
+} from "@/server/domain/pull-request-review";
 import { fenceUntrusted, toSingleLine } from "@/server/domain/untrusted-text";
 
 // 区切りの外に書く、指摘の場所を持たない。場所はレビューのエージェントが書いた文なので、区切りの中に入れる。
@@ -25,12 +28,13 @@ function findingText(finding: ReviewFinding): string {
       : finding.line === null
         ? finding.path
         : `${finding.path}:${finding.line}`;
+  const body = findingBodyWithChecked(finding);
   return [
     `場所: ${toSingleLine(location, 400)}`,
     ...(finding.title === ""
       ? []
       : [`題: ${toSingleLine(finding.title, 300)}`]),
-    ...(finding.body === "" ? [] : ["", finding.body]),
+    ...(body === "" ? [] : ["", body]),
   ].join("\n");
 }
 

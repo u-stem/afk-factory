@@ -18,6 +18,7 @@ import {
   CLOSE_ISSUE_MUTATION,
   createGhReactions,
   createGhReplies,
+  HIDE_REVIEW_MUTATION,
   REPLY_TO_THREAD_MUTATION,
   RESOLVE_THREAD_MUTATION,
 } from "@/server/infrastructure/gh/gh-replies";
@@ -182,7 +183,7 @@ describe("replyToThread", () => {
   test("sends the mutation with the thread and the body, and returns the comment", async () => {
     const answer = await replies(fakeGh({ stdout: THREAD_OK })).replyToThread({
       threadId: "PRRT_1",
-      body: "<!-- afk-factory -->\n質問に回答します。",
+      body: "<!-- afk-factory -->\n**💬 質問に回答します**",
     });
 
     expect(answer).toEqual({
@@ -197,14 +198,14 @@ describe("replyToThread", () => {
   test("puts the whole request on the standard input", async () => {
     await replies(fakeGh({ stdout: THREAD_OK })).replyToThread({
       threadId: "PRRT_1",
-      body: "<!-- afk-factory -->\n質問に回答します。",
+      body: "<!-- afk-factory -->\n**💬 質問に回答します**",
     });
 
     expect(request()).toEqual({
       query: REPLY_TO_THREAD_MUTATION,
       variables: {
         thread: "PRRT_1",
-        body: "<!-- afk-factory -->\n質問に回答します。",
+        body: "<!-- afk-factory -->\n**💬 質問に回答します**",
       },
     });
   });
@@ -824,6 +825,54 @@ describe("addEyes", () => {
     const answer = await reactions(fakeGh({ stdout: EYES_OK })).addEyes({
       subjectId: 'IC_1"; x',
     });
+
+    expect([answer, calls()]).toEqual([{ ok: false, outcome: "rejected" }, 0]);
+  });
+});
+
+describe("hideReview", () => {
+  const hideAnswer = (isMinimized: boolean) =>
+    JSON.stringify({
+      data: { minimizeComment: { minimizedComment: { isMinimized } } },
+    });
+
+  test("sends the mutation with the review and answers that it was hidden", async () => {
+    const answer = await replies(
+      fakeGh({ stdout: hideAnswer(true) }),
+    ).hideReview({ reviewId: "PRR_1" });
+
+    expect([answer, request()]).toEqual([
+      { ok: true },
+      { query: HIDE_REVIEW_MUTATION, variables: { review: "PRR_1" } },
+    ]);
+  });
+
+  test("does not say hidden when the review is still shown in the answer", async () => {
+    const answer = await replies(
+      fakeGh({ stdout: hideAnswer(false) }),
+    ).hideReview({ reviewId: "PRR_1" });
+
+    expect(answer).toEqual({ ok: false, outcome: "unknown" });
+  });
+
+  test("answers gone when the review is not found", async () => {
+    const answer = await replies(
+      fakeGh({
+        exitCode: 1,
+        stdout: JSON.stringify({
+          data: { minimizeComment: null },
+          errors: [{ type: "NOT_FOUND", message: "x" }],
+        }),
+      }),
+    ).hideReview({ reviewId: "PRR_1" });
+
+    expect(answer).toEqual({ ok: false, outcome: "gone" });
+  });
+
+  test("rejects a review of a wrong shape without calling gh", async () => {
+    const answer = await replies(
+      fakeGh({ stdout: hideAnswer(true) }),
+    ).hideReview({ reviewId: 'PRR_1"; x' });
 
     expect([answer, calls()]).toEqual([{ ok: false, outcome: "rejected" }, 0]);
   });
