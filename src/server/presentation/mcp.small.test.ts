@@ -2104,6 +2104,7 @@ describe("tools/call: results", () => {
       outsideReadCount: 0,
       forcedReason: null,
       createdAt: STARTED_AT,
+      fix: null,
     } as const;
     const SKIPPED = {
       runId: "run-1",
@@ -2116,6 +2117,7 @@ describe("tools/call: results", () => {
       outsideReadCount: 0,
       forcedReason: null,
       createdAt: STARTED_AT,
+      fix: null,
     } as const;
 
     const reviewed = () =>
@@ -2167,6 +2169,56 @@ describe("tools/call: results", () => {
 
     test("returns none of the text that the agent wrote", async () => {
       const result = await callTool(reviewed(), "get_work_item", { id: ID });
+
+      expect(JSON.stringify(result)).not.toContain("SECRET");
+    });
+
+    const FIXED = {
+      ...REVIEWED,
+      fix: {
+        runId: "run-1",
+        headSha: REVIEWED.headSha,
+        createdAt: STARTED_AT,
+        state: "finished",
+        outcome: "fixed",
+        reason: null,
+        fixedHeadSha: "f".repeat(40),
+        findings: [
+          { status: "fixed", reply: "SECRET reason of the fix" },
+          { status: "declined", reply: "SECRET reason to decline" },
+          { status: "unfixed" },
+          { status: "answered", reply: "SECRET answer" },
+        ],
+        costUsd: 0.4,
+        activeMs: 1000,
+      },
+    } as const;
+
+    const fixed = () =>
+      fakeUseCases({
+        listRuns: () => [{ ...FAILED_RUN, prePrReviews: [FIXED] }],
+      }).useCases;
+
+    test("returns the count of the findings that it fixed, did not fix and answered", async () => {
+      const result = await callTool(fixed(), "get_work_item", { id: ID });
+
+      expect(result.structuredContent?.runs).toMatchObject([
+        {
+          prePrReviews: [{ fixCounts: { fixed: 1, unfixed: 2, answered: 1 } }],
+        },
+      ]);
+    });
+
+    test("returns no count of the fix for a record without a fix", async () => {
+      const result = await callTool(reviewed(), "get_work_item", { id: ID });
+
+      expect(result.structuredContent?.runs).toMatchObject([
+        { prePrReviews: [{ fixCounts: null }, { fixCounts: null }] },
+      ]);
+    });
+
+    test("returns none of the reasons that the agent wrote for the fix", async () => {
+      const result = await callTool(fixed(), "get_work_item", { id: ID });
 
       expect(JSON.stringify(result)).not.toContain("SECRET");
     });

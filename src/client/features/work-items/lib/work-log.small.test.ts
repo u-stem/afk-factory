@@ -783,6 +783,13 @@ describe("launchLabelOf", () => {
   );
 
   test.each<WorkItemKind>(["feature", "investigation", "review"])(
+    "names the launch that fixes the findings of the review before the pull request 指摘の直し for a %s",
+    (kind) => {
+      expect(launchLabelOf("fixing_findings", kind)).toBe("指摘の直し");
+    },
+  );
+
+  test.each<WorkItemKind>(["feature", "investigation", "review"])(
     "names the launch that writes the replies 回答 for a %s",
     (kind) => {
       expect(launchLabelOf("replying", kind)).toBe("回答");

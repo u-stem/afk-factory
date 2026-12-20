@@ -98,6 +98,10 @@ export const PRE_PR_REVIEW_TEXT: Readonly<
   },
   activeMs: { kind: "shown", why: FACTORY },
   createdAt: { kind: "shown", why: FACTORY },
+  fix: {
+    kind: "withheld",
+    why: "The reason that the agent wrote for each finding that it fixed, declined or answered. The counts of the findings stay.",
+  },
 };
 
 /** 実行の要件の項目のうち、MCP の入口が返さないもの。 */
@@ -229,6 +233,16 @@ function withoutReviewTextOfRun(run: Run): Run {
     prePrReviews: run.prePrReviews.map((review) => ({
       ...review,
       report: null,
+      fix:
+        review.fix === null
+          ? null
+          : {
+              ...review.fix,
+              findings: review.fix.findings.map((finding) => ({
+                ...finding,
+                reply: finding.reply === null ? null : "",
+              })),
+            },
     })),
     changeRequest:
       run.changeRequest === null

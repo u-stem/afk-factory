@@ -5653,6 +5653,7 @@ describe("GET /api/work-items/:id/runs", () => {
           outsideReadCount: 0,
           forcedReason: null,
           createdAt: CREATED,
+          fix: null,
         },
       ]);
 
@@ -5691,6 +5692,7 @@ describe("GET /api/work-items/:id/runs", () => {
           outsideReadCount: 0,
           forcedReason: "risk",
           createdAt: CREATED,
+          fix: null,
         },
       ]);
 
@@ -5713,6 +5715,7 @@ describe("GET /api/work-items/:id/runs", () => {
           outsideReadCount: 0,
           forcedReason: null,
           createdAt: CREATED,
+          fix: null,
         },
       ]);
 
@@ -5731,6 +5734,112 @@ describe("GET /api/work-items/:id/runs", () => {
                   activeMs: 0,
                   createdAt: "2026-12-04T09:10:00.000Z",
                 },
+              ],
+            },
+          ],
+        },
+      });
+    });
+
+    const FIX = {
+      runId: RUN_ID,
+      headSha: SHA,
+      createdAt: CREATED,
+      state: "finished",
+      outcome: "fixed",
+      reason: null,
+      fixedHeadSha: "f".repeat(40),
+      findings: [
+        { status: "fixed", reply: "Added the check" },
+        { status: "declined", reply: "Out of scope" },
+        { status: "unfixed" },
+      ],
+      costUsd: 0.4,
+      activeMs: 9000,
+    } as const;
+
+    const reviewedWith = (fix: ListedRun["prePrReviews"][number]["fix"]) =>
+      reviewsOf([
+        {
+          runId: RUN_ID,
+          headSha: SHA,
+          outcome: "reviewed",
+          reason: null,
+          report: REPORT,
+          costUsd: 0.75,
+          activeMs: 4000,
+          outsideReadCount: 0,
+          forcedReason: null,
+          createdAt: CREATED,
+          fix,
+        },
+      ]);
+
+    test("returns the result of the fix of the findings", async () => {
+      expect(await reviewedWith(FIX)).toMatchObject({
+        status: 200,
+        body: {
+          items: [
+            {
+              prePrReviews: [
+                {
+                  fix: {
+                    outcome: "fixed",
+                    reason: null,
+                    fixedHeadSha: "f".repeat(40),
+                    costUsd: 0.4,
+                    activeMs: 9000,
+                  },
+                },
+              ],
+            },
+          ],
+        },
+      });
+    });
+
+    test("returns the answer of each finding, with no reply for a finding that could not be fixed", async () => {
+      expect(await reviewedWith(FIX)).toMatchObject({
+        body: {
+          items: [
+            {
+              prePrReviews: [
+                {
+                  fix: {
+                    findings: [
+                      { status: "fixed", reply: "Added the check" },
+                      { status: "declined", reply: "Out of scope" },
+                      { status: "unfixed", reply: null },
+                    ],
+                  },
+                },
+              ],
+            },
+          ],
+        },
+      });
+    });
+
+    test("returns no fix for a record that has none", async () => {
+      expect(await reviewedWith(null)).toMatchObject({
+        body: { items: [{ prePrReviews: [{ fix: null }] }] },
+      });
+    });
+
+    test("returns the reason that the fix kept no commit", async () => {
+      expect(
+        await reviewedWith({
+          ...FIX,
+          outcome: "not_fixed",
+          reason: "ci_files",
+          fixedHeadSha: null,
+        }),
+      ).toMatchObject({
+        body: {
+          items: [
+            {
+              prePrReviews: [
+                { fix: { outcome: "not_fixed", reason: "ci_files" } },
               ],
             },
           ],
