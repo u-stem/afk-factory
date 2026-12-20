@@ -20,6 +20,7 @@ import {
 import { mergeUsageWindows } from "@/server/domain/usage-window";
 import {
   agentEnv,
+  agentShellEnv,
   agentTelemetryEnv,
 } from "@/server/infrastructure/agent/agent-env";
 import { launchMarkerLine } from "@/server/infrastructure/agent/launch-marker";
@@ -159,9 +160,11 @@ function spawnClaude(options: RunnerOptions, request: AgentRequest) {
       stdin: "ignore",
       stdout: "pipe",
       stderr: "pipe",
-      // 記録を送らせる変数は、claude の起動にだけ足す。起動が記録の送り先を持たなければ(`telemetry` が null)、1つも足さない。
+      // シェルを切り離す変数は、claude の起動にだけ足す。道具を渡さない起動にも足す。使われないだけで、害はないため。
+      // 記録を送らせる変数も、claude の起動にだけ足す。起動が記録の送り先を持たなければ(`telemetry` が null)、1つも足さない。
       env: {
         ...agentEnv({ ...options, disableGitHooks: true }),
+        ...agentShellEnv(request.extensionDir),
         ...(request.telemetry === null
           ? {}
           : agentTelemetryEnv(request.telemetry)),

@@ -46,6 +46,7 @@ import {
   SETTINGS_FILE,
   SETTINGS_NO_HOOKS_FILE,
   SETUP_SKILL_NAME,
+  SHELL_ENV_FILE,
   type StageExtensions,
 } from "@/server/domain/extension";
 import { COMMIT_TRAILER } from "@/server/domain/run";
@@ -219,6 +220,11 @@ export const FACTORY_SETUP_STAGE: StageExtensions = FACTORY_STAGES.setup;
  */
 export const FACTORY_PR_TEMPLATE: string = await Bun.file(
   join(FACTORY_STAGE_DIR, "pr-template.md"),
+).text();
+
+// 本体のシェルのファイル。実行ごとに `ext/` へ写す。
+const FACTORY_SHELL_ENV: string = await Bun.file(
+  join(FACTORY_STAGE_DIR, SHELL_ENV_FILE),
 ).text();
 
 // 読めずに捨てた部品の理由。`path` は、リポジトリ直下からのパス。
@@ -1060,7 +1066,7 @@ async function writeBaseWithPlugin(
   return { dir, pluginDir };
 }
 
-// 空にした `ext/` に、指示、設定、MCP の設定を書き、そのフォルダを返す。
+// 空にした `ext/` に、指示、シェルのファイル、設定、MCP の設定を書き、そのフォルダを返す。
 // 前の書き込みの skill とサブエージェントが残ると、`system/init` に現れて食い違いになるため、先に空にする。
 async function writeBase(
   runDir: string,
@@ -1069,6 +1075,7 @@ async function writeBase(
   const dir = join(runDir, "ext");
   rmSync(dir, { recursive: true, force: true });
   await Bun.write(join(dir, "instructions.md"), merged.instructions);
+  await Bun.write(join(dir, SHELL_ENV_FILE), FACTORY_SHELL_ENV);
   await writeSettings(dir, merged);
   await Bun.write(
     join(dir, "mcp.json"),

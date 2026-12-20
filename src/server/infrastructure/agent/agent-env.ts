@@ -1,4 +1,7 @@
+import { join } from "node:path";
+
 import type { AgentTelemetryTarget } from "@/server/application/ports/agent-runner";
+import { SHELL_ENV_FILE } from "@/server/domain/extension";
 import { childEnv } from "@/server/infrastructure/process/child-env";
 
 // mise がツールの版ごとに入れるフォルダ。`mise activate` は、サーバーを起動したフォルダの版を PATH の前に置く。
@@ -95,5 +98,31 @@ export function agentTelemetryEnv(
     OTEL_EXPORTER_OTLP_PROTOCOL: "http/json",
     OTEL_EXPORTER_OTLP_LOGS_ENDPOINT: target.endpoint,
     OTEL_EXPORTER_OTLP_HEADERS: `Authorization=Bearer ${target.token}`,
+  };
+}
+
+// エージェントのシェル。どの Mac にもあるものを使い、利用者が入れた版に頼らない。
+const AGENT_SHELL = "/bin/bash";
+
+/**
+ * エージェント(claude)の Bash の道具のシェルを、利用者の個人の設定から切り離す環境変数を作る。
+ *
+ * `agentEnv` には混ぜない。`agentEnv` は、setup と checks のコマンドにも渡すため。
+ * claude の起動にだけ、`agentEnv` の上に足す。
+ * - `CLAUDE_CODE_SHELL` で、シェルを `/bin/bash` にする。claude は、利用者の `~/.zshrc` の別名と関数を、コマンドに引き継ぐので、zsh のままでは、利用者の設定が入る
+ * - `SHELL` も、同じシェルにする。`$SHELL` でコマンドを起こす道具が、利用者の zsh を起こさないようにするため
+ * - `CLAUDE_ENV_FILE` で、コマンドの前に読み込むファイル(`SHELL_ENV_FILE`)を渡す。bash にしただけでは、標準入力を待つコマンドが止まるため
+ *   - ファイルは、拡張のフォルダの中にあるので、書き換えは `findChange` が見つける
+ * どちらかだけでは足りない。両方を渡して、初めて、利用者の設定の影響がなくなる。
+ * 切り離せないのは、`~/.bashrc` である。あれば bash が読む。別名は、`SHELL_ENV_FILE` が消す。
+ *
+ * @param extensionDir 拡張を書いたフォルダ(`<runDir>/ext`)の絶対パス。
+ * @returns `agentEnv` に足す環境変数のすべて。
+ */
+export function agentShellEnv(extensionDir: string): Record<string, string> {
+  return {
+    CLAUDE_CODE_SHELL: AGENT_SHELL,
+    SHELL: AGENT_SHELL,
+    CLAUDE_ENV_FILE: join(extensionDir, SHELL_ENV_FILE),
   };
 }

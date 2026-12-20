@@ -1515,6 +1515,29 @@ describe("createExtensionStore", () => {
     });
   });
 
+  describe("the shell file", () => {
+    const bundled = join(import.meta.dir, "factory-stage", "shell-env.sh");
+
+    test("is a copy of the file the factory bundles", async () => {
+      const { merged, sha } = await mergedWith({ "README.md": "x" });
+
+      await writeExtensions(merged, sha);
+
+      expect(await readText("shell-env.sh")).toBe(
+        await Bun.file(bundled).text(),
+      );
+    });
+
+    test("is covered by findChange", async () => {
+      const { merged, sha } = await mergedWith({ "README.md": "x" });
+      const written = await writeExtensions(merged, sha);
+
+      writeFileSync(join(written.dir, "shell-env.sh"), "echo changed");
+
+      expect(await written.findChange()).toBe("shell-env.sh");
+    });
+  });
+
   describe("the settings file for sessions without tools", () => {
     test("is the settings file plus disableAllHooks", async () => {
       const { merged, sha } = await mergedWith({
@@ -2929,6 +2952,16 @@ describe("createExtensionStore().writeBundled", () => {
     const written = await writeBundled(mergedOf(FACTORY_STAGE));
 
     expect(await written.findChange()).toBeUndefined();
+  });
+
+  test("writes the shell file", async () => {
+    await writeBundled(mergedOf(FACTORY_STAGE));
+
+    expect(await readText("shell-env.sh")).toBe(
+      await Bun.file(
+        join(import.meta.dir, "factory-stage", "shell-env.sh"),
+      ).text(),
+    );
   });
 
   test("finds a settings file that was rewritten after it was written", async () => {

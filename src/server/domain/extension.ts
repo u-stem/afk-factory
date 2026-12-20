@@ -21,6 +21,14 @@ export const EXTENSION_RECORD_KINDS = [
 export const SETTINGS_FILE = "settings.json";
 
 /**
+ * `ext/` の、エージェントの Bash の道具が、コマンドの前に読み込むシェルのファイル。
+ *
+ * 本体が同梱したファイルの写しで、標準入力を閉じ、別名を消す。
+ * 起動のたびに、起動の環境変数 `CLAUDE_ENV_FILE` が、このファイルを指す。
+ */
+export const SHELL_ENV_FILE = "shell-env.sh";
+
+/**
  * `ext/` の、フックをすべて切る設定のファイル。
  *
  * `SETTINGS_FILE` と同じ中身に、`disableAllHooks: true` を足したもの。道具を1つも渡さない起動に使う。
