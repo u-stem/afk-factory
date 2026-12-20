@@ -77,6 +77,12 @@ function closeWithoutRestoringFocus() {
   closePalette({ restoreFocus: false });
 }
 
+// パレットの中身が描かれている間に、その上に重なるもの(離席の幕)が、後でフォーカスを戻す先として受け取る。
+// この間にフォーカスのある要素は、パレットと一緒に消えるので、戻す先にならない。
+function getReturnTarget(): HTMLElement | null {
+  return content === null ? null : returnTarget;
+}
+
 function closeAndRun(command: () => Promise<void> | void) {
   closePalette({ restoreFocus: true });
   const result = command();
@@ -135,6 +141,7 @@ function settleFocus(
  * @returns 開いているかと、開閉を変える `setOpen`、反転する `toggle`、
  *   閉じてからコマンドを動かす `closeAndRun`、
  *   フォーカスを戻さずに閉じる `closeWithoutRestoringFocus`、
+ *   閉じた後に戻す先の要素を読む `getReturnTarget`(中身が描かれていなければ null)、
  *   パレットの中身の `onCloseAutoFocus` に渡す `returnFocusAfterClose`、
  *   パレットの中身の `ref` に渡す `trackContent`。
  */
@@ -145,6 +152,7 @@ export function useCommandPalette() {
     toggle,
     closeAndRun,
     closeWithoutRestoringFocus,
+    getReturnTarget,
     returnFocusAfterClose,
     trackContent,
   };

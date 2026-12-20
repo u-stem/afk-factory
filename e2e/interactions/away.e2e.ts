@@ -86,10 +86,14 @@ test("the veil of an away stays through Esc and a reload, and returning turns au
   const dialog = page.getByRole("dialog", { name: "作業項目を追加" });
   const title = dialog.getByRole("textbox", { name: "タイトル" });
   await title.fill("Keep this draft");
+  // 描画を遅くして、パレットが閉じきる前に幕が出る順を、起こしやすくする。この順でも、入力の中へ戻れることを確かめるため。
+  const devtools = await page.context().newCDPSession(page);
+  await devtools.send("Emulation.setCPUThrottlingRate", { rate: 4 });
   await page.keyboard.press("Control+k");
   await palette.getByRole("combobox").fill("離席する");
   await page.keyboard.press("Enter");
   await expect(veil).toBeVisible();
+  await devtools.send("Emulation.setCPUThrottlingRate", { rate: 1 });
 
   // 下にダイアログがあれば、読み込み直しを止める重ねものに数える。
   expect(await busyOverlayOpen(page)).toBe(true);

@@ -1,7 +1,7 @@
 import { CoffeeIcon } from "lucide-react";
 import { AnimatePresence, m, type Variants } from "motion/react";
 import { AlertDialog as AlertDialogPrimitive } from "radix-ui";
-import { Fragment, useEffect, useRef } from "react";
+import { Fragment, useEffect, useLayoutEffect, useRef } from "react";
 
 import { Phrases } from "@/client/components/phrases";
 import { Button } from "@/client/components/ui/button";
@@ -69,7 +69,14 @@ export function AwayOverlay({
   const { view } = control;
   const open = view !== null;
   const { setOpenMobile } = useSidebar();
-  const { closeWithoutRestoringFocus } = useCommandPalette();
+  const { closeWithoutRestoringFocus, getReturnTarget } = useCommandPalette();
+
+  // 幕が消えたときにフォーカスを戻す先を覚える。幕がフォーカスを受ける前に読むため、描画の直後に動かす。
+  // ⌘K から始めたときは、パレットが閉じきる前に幕が出ることがある。そのときは、パレットが戻す先を引き継ぐ。
+  useLayoutEffect(() => {
+    if (!open) return;
+    returnTarget.current = getReturnTarget() ?? document.activeElement;
+  }, [open, getReturnTarget]);
 
   // 幕が出るとき、スマホの引き出しと ⌘K を閉じる。フォーカスは幕が受けるので、戻さない。
   useEffect(() => {
@@ -103,8 +110,6 @@ export function AwayOverlay({
               onEscapeKeyDown={(event) => event.preventDefault()}
               onOpenAutoFocus={(event) => {
                 event.preventDefault();
-                // 幕を出す前にフォーカスのあった要素。幕が消えたとき、そこへ戻す。
-                returnTarget.current = document.activeElement;
                 content.current?.focus();
               }}
               onCloseAutoFocus={(event) => {
