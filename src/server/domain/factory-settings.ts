@@ -24,10 +24,10 @@ export const REVIEW_DRAFTS = ["all", "others", "none"] as const;
 export type ReviewDraft = (typeof REVIEW_DRAFTS)[number];
 
 /** `ParallelRuns` の値の一覧。画面の選択肢の並びでもある。 */
-export const PARALLEL_RUNS = [1, 2, 3] as const;
+const PARALLEL_RUNS = [1, 2, 3] as const;
 
 /** 同時に進められる実行の数。1 なら、1つずつ進める。 */
-export type ParallelRuns = (typeof PARALLEL_RUNS)[number];
+type ParallelRuns = (typeof PARALLEL_RUNS)[number];
 
 /**
  * 改善案から作る作業項目の行き先。プロダクトと、そのプロダクトの作業するリポジトリの組。
