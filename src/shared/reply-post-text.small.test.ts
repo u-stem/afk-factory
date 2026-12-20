@@ -47,10 +47,7 @@ describe("replyPostLine of a reply", () => {
 
   test.each([
     ["pull_request_closed", "PR が閉じられたため"],
-    [
-      "head_changed",
-      "PR の先頭が、ファクトリーが最後に push したコミットと違うため",
-    ],
+    ["head_changed", "PR にファクトリーの知らないコミットがあるため"],
     ["pull_request_merged", "PR がマージされたため"],
     ["pull_request_unreadable", "GitHub から PR を読めなかったため"],
     ["no_thread", "返信先のスレッドが分からないため"],

@@ -36,6 +36,8 @@ export type PostableReview = {
   /** 読むだけの起動が、読んだ場所の確かめ。 */
   readonly reads: ReviewReads;
   readonly report: ReviewReport;
+  /** 結果をエージェントに渡した前のレビュー(`report.previous`)の、指摘の数。前のレビューがないか、その報告を読めなければ null。 */
+  readonly previousFindings: number | null;
   /** 実行を始めた時刻。投稿が入った時刻との比べには、この時刻を使う。実行が、自分の結果の投稿を、入れられないようにするため。 */
   readonly startedAt: Date;
   /** 実行が終わった時刻。 */
