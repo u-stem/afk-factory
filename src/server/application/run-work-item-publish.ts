@@ -38,6 +38,7 @@ import { fixPrePrFindings } from "@/server/application/run-work-item-fix-finding
 import { reviewBeforePullRequest } from "@/server/application/run-work-item-pre-review";
 import {
   type AnswerForm,
+  type PrTemplate,
   prTextPrompt,
 } from "@/server/application/run-work-item-prompts";
 import {
@@ -116,16 +117,8 @@ import {
 import { workTreeOwnerId } from "@/server/domain/run";
 import { SHORT_SHA_LENGTH } from "@/server/domain/short-sha";
 
-// プロダクトの拡張リポジトリの、PR のテンプレートのパス。
+// プロダクトの拡張リポジトリの、PR の本文に足す欄のパス。
 const PRODUCT_TEMPLATE = "pr-template.md";
-
-// リポジトリの標準の、PR のテンプレートの置き場。探す順に並べる。
-// テンプレートが複数ある形(`PULL_REQUEST_TEMPLATE/`)は、`prTemplate` で指したときだけ使う。
-const REPOSITORY_TEMPLATES = [
-  ".github/pull_request_template.md",
-  "pull_request_template.md",
-  "docs/pull_request_template.md",
-];
 
 /**
  * エージェントに PR の題と本文を書かせ、ブランチを push して PR を作る。
@@ -245,6 +238,7 @@ export async function publish(
   }
   // 記録の指摘の節は、エージェントが書いた文を含む。push の前に、節の文を走査する。`enterCritical` より前なので、一時停止と中止を受ける。
   const fix = await prePrFixRecord(context, verified.head);
+  const missingTemplate = await missingTemplatePath(context);
   // 道具を使わせずに書かせるが、念のため、検証したものと同じブランチだけを push する。
   await ensureVerifiedBranch(context, verified);
   // ここから PR を作り終えるまでは、一時停止と中止を受けない。PR を作った後に、作業項目を止めないため。
@@ -259,6 +253,7 @@ export async function publish(
     claims:
       claims === undefined ? undefined : { check: claims, carried: false },
     fix,
+    missingTemplate,
   });
   const created =
     target.kind === "existing"
@@ -294,6 +289,7 @@ export async function publish(
               carried: false,
             },
             fix,
+            missingTemplate,
           })
         : record;
     if (target.kind === "new") forgetClaimCheck(context);
@@ -940,28 +936,16 @@ async function readDefaultBranch(context: RunContext): Promise<string> {
 }
 
 /**
- * PR のテンプレートを探す。狭い段から探す。
+ * PR の本文の型を集める。骨組みは、いつも本体のテンプレートである。
  *
- * 順は、設定のファイルの `prTemplate`、リポジトリの標準の場所、プロダクトの拡張リポジトリの `pr-template.md`、本体のものである。
- * リポジトリのものは、エージェントが変えられないよう `configSha` のコミットから、プロダクトのものは、準備のときに決めたコミットから読む。
+ * 足す欄は、プロダクトの拡張リポジトリの `pr-template.md`、設定のファイルの `prTemplate` の順に並べる。広い段から狭い段への順である。
+ * リポジトリの標準の置き場のテンプレートは、人が手で作る PR のものなので、読まない。
+ * `prTemplate` のファイルがなければ、足さない。そのことは、記録に書く(`missingTemplatePath`)。
  *
  * @param context 準備を終えた実行。
- * @returns テンプレートの中身。リポジトリにもプロダクトの拡張にもなければ、本体のもの。
+ * @returns PR の本文の型。
  */
-export async function findTemplate(context: RunContext): Promise<string> {
-  const prTemplate = context.config?.prTemplate ?? null;
-  const paths =
-    prTemplate === null
-      ? REPOSITORY_TEMPLATES
-      : [prTemplate, ...REPOSITORY_TEMPLATES];
-  for (const path of paths) {
-    const text = await context.deps.git.readFile(
-      context.run.repository,
-      context.configSha,
-      path,
-    );
-    if (text !== undefined) return text;
-  }
+export async function findTemplate(context: RunContext): Promise<PrTemplate> {
   const { extension } = context;
   const productTemplate =
     extension === null
@@ -971,7 +955,46 @@ export async function findTemplate(context: RunContext): Promise<string> {
           extension.sha,
           PRODUCT_TEMPLATE,
         );
-  return productTemplate ?? context.deps.factoryPrTemplate;
+  const configured = await readConfiguredTemplate(context);
+  return {
+    base: context.deps.factoryPrTemplate,
+    additions: [productTemplate, configured?.text].filter(
+      (text) => text !== undefined,
+    ),
+  };
+}
+
+// 設定のファイルの `prTemplate` のファイルを読む。エージェントが変えられないよう、`configSha` のコミットから読む。
+// パスは、書いたとおりに照らす。git のパスは大文字と小文字を分けるので、違う綴りは、ないものとして扱う。
+// 設定になければ undefined。ファイルがなければ、`text` が undefined。
+async function readConfiguredTemplate(
+  context: RunContext,
+): Promise<
+  { readonly path: string; readonly text: string | undefined } | undefined
+> {
+  const path = context.config?.prTemplate ?? null;
+  if (path === null) return undefined;
+  const text = await context.deps.git.readFile(
+    context.run.repository,
+    context.configSha,
+    path,
+  );
+  return { path, text };
+}
+
+/**
+ * 設定のファイルの `prTemplate` が指すのに、ないファイルのパスを返す。記録に書くため。
+ *
+ * `enterCritical` より前に呼ぶ。
+ *
+ * @param context 準備を終えた実行。
+ * @returns ないファイルのパス。設定になければ、またはファイルがあれば undefined。
+ */
+export async function missingTemplatePath(
+  context: RunContext,
+): Promise<string | undefined> {
+  const configured = await readConfiguredTemplate(context);
+  return configured?.text === undefined ? configured?.path : undefined;
 }
 
 // ファクトリーの記録の折りたたみの見出し。記録を書き換えるときは、この始まりから閉じるタグまでを置き換える。
@@ -1188,6 +1211,7 @@ function proseNoticeLine(notice: ProseNotice): string {
 // 衝突の解消の実行は、テストの印を決めないので、そのことを、見出しと、人の確認が要る変更の欄に書く。
 // 危険度を決めた実行は、見出しの次に、危険度の1行を足す(`riskLine`)。決めなかった実行は、足さない。
 // 修正の実行が、エージェントが書いた文を置き換えなかったときは、その次に、そのわけの1行を足す(`proseNoticeLine`)。
+// 設定の `prTemplate` のファイルがないときは、その次に、そのことの1行を足す。
 // 本文の主張の確かめがあれば、足した依存の次(検証の前)に、その節を足す(`claimCheckSection`)。本文が空で、確かめるものがなかったときは、足さない。
 // 記録と合わない主張(`contradicted`)があれば、見出しに印を出す。裏づけられない主張(`unsupported`)だけのときは、印を出さない。
 // リポジトリとエージェントから来た名前とパスは、コードとして書く。
@@ -1206,9 +1230,11 @@ export function factoryRecord(
       { readonly check: ClaimCheck; readonly carried: boolean } | undefined;
     /** PR 前のレビューの指摘の節。走査を済ませた文である(`prePrFixRecord`)。 */
     readonly fix?: PrePrFixRecord | undefined;
+    /** 設定の `prTemplate` が指すのに、ないファイルのパス(`missingTemplatePath`)。 */
+    readonly missingTemplate?: string | undefined;
   } = {},
 ): string {
-  const { notice, claims, fix } = extras;
+  const { notice, claims, fix, missingTemplate } = extras;
   // 衝突の解消の実行は、テストの印を決めない(`publishRevision`)。前の実行の印は、記録から消えるので、そのことを書く。
   const testFlagsUnchecked = context.resolution !== null;
   const now = context.deps.clock.now();
@@ -1242,6 +1268,11 @@ export function factoryRecord(
     ...gateLines,
     ...missingReviewLines,
     ...(notice === undefined ? [] : [proseNoticeLine(notice)]),
+    ...(missingTemplate === undefined
+      ? []
+      : [
+          `設定の \`prTemplate\` のファイルがないので、本文に欄を足していません: ${safeSpan(missingTemplate, HIDDEN_NAME)}`,
+        ]),
     "#### 人の確認が要る変更",
     bullets([
       ...(flags.length === 0

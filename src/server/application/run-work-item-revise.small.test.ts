@@ -626,8 +626,8 @@ function setUp(options: Options = {}) {
           ? (options.isAncestor ?? true)
           : (options.baseIsAncestor ?? true),
     readFile: async (_fullName, sha, path) => {
-      // PR のテンプレートは、答えの頼みが読む。設定を読んだ回数には数えない。
-      if (path.endsWith("pull_request_template.md")) return "template";
+      // PR の本文に足す欄は、いつもないものとする。設定を読んだ回数には数えない。
+      if (path !== ".afk-factory/config.json") return undefined;
       configReads.push(sha);
       return "config";
     },
@@ -2221,6 +2221,16 @@ describe("a revision run", () => {
           `<summary>ファクトリーの記録</summary>\n\n危険度: 低\n\n${LINE}`,
         );
       });
+    });
+
+    test("says in the record that the template of the config is missing", async () => {
+      const world = setUp({ config: { ...CONFIG, prTemplate: "docs/pr.md" } });
+
+      await world.start();
+
+      expect(world.rewritten[0]?.body).toContain(
+        "設定の `prTemplate` のファイルがないので、本文に欄を足していません: `docs/pr.md`",
+      );
     });
 
     test("still succeeds when the body is not updated", async () => {

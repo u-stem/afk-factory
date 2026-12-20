@@ -326,7 +326,7 @@ function isRule(rule: unknown): rule is string {
  * - `mcp.json`: `mcpServers`
  * - `settings.json`: `permissions.allow` と `permissions.deny`だけ
  * - `hooks/hooks.json`: フックの定義。形を確かめる(`hooksConfigIssues`)。`hooks/` は、中のファイルごと渡す
- * - `pr-template.md`: PR のテンプレート。ここでは読めることだけを確かめる(`findTemplate` が読む)
+ * - `pr-template.md`: PR の本文に足す欄。ここでは読めることだけを確かめる(`findTemplate` が読む)
  * ほかのファイルは読まない。`CLAUDE.md` と `.claude/` は、拡張リポジトリ自身で作業するときの設定なので、渡さない。
  *
  * リポジトリの拡張と違い、読めない部品や、形の合わない部品を捨てて進めない。壊れているものとして、誤りの場所を返す。
@@ -385,7 +385,7 @@ export async function readProductStage(
     reading.fail(SETTINGS_PATH, "invalid_rule");
   }
   const hooks = await readHooks(reading);
-  // テンプレートは、PR の本文を作るときに読む。ここでは、読めることだけを確かめる。
+  // PR の本文に足す欄は、本文を作るときに読む。ここでは、読めることだけを確かめる。
   await reading.text(PR_TEMPLATE_PATH);
   checkRootSpelling(reading);
   if (reading.issues.length > 0) return { ok: false, issues: reading.issues };

@@ -679,6 +679,63 @@ const CHECKS_RECORD_RULE =
 const HASH_NUMBER_RULE =
   "- `#` に続けて数字を書かないでください。そのリポジトリの Issue か PR を指すときだけは書いてよいです。GitHub が、そのリポジトリの Issue か PR へのリンクにするためです。";
 
+/**
+ * PR の本文の型。
+ *
+ * 骨組みは、いつも本体のテンプレートである。ファクトリーが載せるべきことを、リポジトリのテンプレートが落とさないため。
+ * リポジトリとプロダクトの欄は、置き換えずに、骨組みの後に足す。
+ */
+export type PrTemplate = {
+  /** 本体のテンプレートの中身。 */
+  readonly base: string;
+  /** 骨組みの後に足す欄。足す順に並べる。なければ空。 */
+  readonly additions: readonly string[];
+};
+
+/**
+ * PR の本文の型を、区切りに入れて渡す部品にする。
+ *
+ * 足す欄は、リポジトリのファイルから読んだ信頼しないデータである。
+ *
+ * @param template PR の本文の型。
+ * @returns `fenceUntrusted` に渡す部品。足す欄がなければ、骨組みだけ。
+ */
+export function prTemplateParts(
+  template: PrTemplate,
+): { readonly label: string; readonly text: string }[] {
+  return [
+    { label: "pr-template", text: template.base },
+    ...(template.additions.length === 0
+      ? []
+      : [
+          {
+            label: "additional-sections",
+            text: template.additions.join("\n\n"),
+          },
+        ]),
+  ];
+}
+
+/**
+ * 型に沿って本文を書かせる決まりを作る。
+ *
+ * リポジトリの `CLAUDE.md` などは、人が手で作る PR のテンプレートを指すことがある。本文の型が割れないよう、使う型をここで決める。
+ *
+ * @param template PR の本文の型。
+ * @param nonce 区切りの名前に付けた値。
+ * @returns 頼む文の行。
+ */
+export function prTemplateLines(template: PrTemplate, nonce: string): string[] {
+  return [
+    "- 本文は、下のテンプレートの見出しと、各欄のコメントに従って書いてください。リポジトリの文書が別のテンプレートを指していても、下のテンプレートを使ってください。",
+    ...(template.additions.length === 0
+      ? []
+      : [
+          `- テンプレートの節の後に、<additional-sections-${nonce}> の区切りの中の節も書いてください。テンプレートの節と同じことを書く節は、足さないでください。`,
+        ]),
+  ];
+}
+
 // 確かめていないことを、動かしたと書かせず、見てほしい点に書かせる決まり。
 // 本文に書いたコマンドを、ファクトリーが記録と照らす(`checkBodyClaims`)ので、動かしていないコマンドを動かしたと書くと、記録に出る。
 const UNVERIFIED_RULE =
@@ -690,7 +747,7 @@ const CLOSING_WORD_RULE =
 /**
  * 修正の実行で、PR の本文のうち、エージェントが書いた部分を、どう頼むか。
  *
- * - `revise`: 書き直させる。`current` は、ファクトリーが最後に書いた文(控え)。`template` は PR のテンプレート。`changedTests` は、あれば、テストの節を頼む
+ * - `revise`: 書き直させる。`current` は、ファクトリーが最後に書いた文(控え)。`template` は PR の本文の型。`changedTests` は、あれば、テストの節を頼む
  * - `keep`: 書き直させない。ファクトリーが書いた文の控えがない PR である
  *
  * 本文を頼む呼び出しには、道具がない。エージェントに差分を読ませず、今の本文と、エージェントが作業でしたことから書かせる。
@@ -700,7 +757,7 @@ export type PrBodyAsk =
   | {
       readonly kind: "revise";
       readonly current: string;
-      readonly template: string;
+      readonly template: PrTemplate;
       readonly nextNonce: () => string;
       /** PR ぜんたいで、既存の行を書き換えたか消したテストのファイル(`changedTestFiles`)。省くか空なら、テストの節は頼まない。 */
       readonly changedTests?: readonly string[];
@@ -719,7 +776,7 @@ function prBodyLines(ask: PrBodyAsk, withReplies: boolean): string[] {
   const fenced = fenceUntrusted(
     [
       { label: "current-pr-body", text: ask.current },
-      { label: "pr-template", text: ask.template },
+      ...prTemplateParts(ask.template),
       ...changedTestsPart(ask.changedTests ?? []),
     ],
     ask.nextNonce,
@@ -740,7 +797,7 @@ function prBodyLines(ask: PrBodyAsk, withReplies: boolean): string[] {
           "- PR の本文が今のコードと合っていないという依頼や指摘は、`prBody` を入れて、`fix` と答えてください。",
         ]
       : []),
-    "- 本文は、下のテンプレートの見出しと、各欄のコメントに従って書いてください。",
+    ...prTemplateLines(ask.template, fenced.nonce),
     ...changedTestLines(ask.changedTests ?? [], fenced.nonce, true),
     CHECKS_RECORD_RULE,
     "- 今の本文が、検証と同じコマンドを「確認したこと」に並べているときは、消してください。",
@@ -935,34 +992,31 @@ const PR_TEXT_ANSWER_FORMAT_LINES = [
 /**
  * PR のタイトルと本文を書くよう頼む文を作る。
  *
- * テンプレートは、リポジトリのファイルから読んだ信頼しないデータなので、閉じられない区切りに入れて渡す。
+ * 型は、リポジトリのファイルから読んだ信頼しないデータを含むので、閉じられない区切りに入れて渡す(`prTemplateParts`)。
  *
  * 既存のテストの行を書き換えたか消しているときだけ、本文に、そのテストと理由の節を足すよう頼む。パスは、ファクトリーが差分から決めて渡す。
  *
  * `answer` が `text` のときは、答えの形も頼む。道具を渡したまま答えさせる起動は、`--json-schema` を使えないので、題と本文を決まった行で分けた文字列で答えさせる(`parsePrTextAnswer`)。道具は呼び出さないよう添える。
  *
- * @param template PR のテンプレートの中身。
+ * @param template PR の本文の型。
  * @param nextNonce 区切りの名前に付ける値を作る関数。
  * @param changedTests 既存の行を書き換えたか消したテストのファイル(`changedTestFiles`)。省くか空なら、テストの節は頼まない。
  * @param answer 答えの渡し方。`structured` は、`--json-schema` で形を渡す起動で、形は頼まない。省くと `structured`。
  * @returns エージェントに渡す文。
  */
 export function prTextPrompt(
-  template: string,
+  template: PrTemplate,
   nextNonce: () => string,
   changedTests: readonly string[] = [],
   answer: AnswerForm = "structured",
 ): string {
   const fenced = fenceUntrusted(
-    [
-      { label: "pr-template", text: template },
-      ...changedTestsPart(changedTests),
-    ],
+    [...prTemplateParts(template), ...changedTestsPart(changedTests)],
     nextNonce,
   );
   return [
     "この作業の PR のタイトルと本文を書いてください。",
-    "- 本文は、下のテンプレートの見出しと、各欄のコメントに従って書いてください。",
+    ...prTemplateLines(template, fenced.nonce),
     ...(answer === "text"
       ? [PR_TEXT_ANSWER_FORMAT_LINES, NO_TOOL_CALLS_LINE]
       : []),

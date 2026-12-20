@@ -68,12 +68,11 @@ description: 初期設定の作業項目で、リポジトリの検証の設定�
 - 値が既定と同じキーは、書きません。
   - `setup` の既定は空の並び、`prTemplate` は null、`protectedPaths` は空の並び、`workflowChanges` は `hold` です。
   - 書く必要が出るのは、既定と違う値にするときだけです。
-- `prTemplate` と `protectedPaths` を使うときの例です。
+- `protectedPaths` を使うときの例です。
 
 ```json
 {
   "checks": [{ "name": "test", "run": "bun test" }],
-  "prTemplate": "docs/pr-template.md",
   "protectedPaths": ["db/seeds/production/**"]
 }
 ```
@@ -122,9 +121,10 @@ description: 初期設定の作業項目で、リポジトリの検証の設定�
     - 判定を決めるファイルでも、この一覧に当たるものは入れません。
   - 入れなかった候補で迷ったものは、`reviewPoints` に、足すかという問いとして書きます。
   - なければ、キーごと書きません。
-- `prTemplate` は、PR のテンプレートのパスです。
-  - 標準の置き場（例: `.github/pull_request_template.md`）にあれば、ファクトリーが見つけるので、書きません。
-  - 標準の置き場にないテンプレートを使うときだけ、書きます。
+- `prTemplate` は、書きません。
+  - ファクトリーのテンプレートの後に、このリポジトリだけの欄を足すための、ファイルのパスです。
+  - 足す欄は、人が決めます。
+  - リポジトリの PR のテンプレート（例: `.github/pull_request_template.md`）は、人が手で作る PR のものです。指さないでください。
 - `workflowChanges` は、書きません。
   - ワークフローなど CI のファイルの変更を、push の前に人の承認で止める設定です。
   - 省くと止める側（`hold`）になります。

@@ -106,7 +106,7 @@ git -C my-product-extension push -u origin HEAD
 ほかのファイルを置いていない理由は、次のとおりです。
 
 - `instructions.md` は、手を入れずに残ると、見本の文がすべての実行に渡るためです
-- `pr-template.md` は、置くと、ファクトリーの本体のテンプレートの代わりになるためです
+- `pr-template.md` は、手を入れずに残ると、見本の欄がすべての PR に足されるためです
 - `hooks/` は、置くと、この Mac でコマンドが動き始めるためです
 - skill、サブエージェント、`mcp.json` も、必要になったときに足します
 
@@ -147,7 +147,7 @@ git -C my-product-extension push -u origin HEAD
 | `mcp.json`               | `{ "mcpServers": { ... } }` の形の MCP サーバー  |
 | `settings.json`          | `permissions.allow` と `permissions.deny` の規則 |
 | `hooks/hooks.json`       | フックの定義。`hooks/` をフォルダごと渡します    |
-| `pr-template.md`         | PR の本文のテンプレート                          |
+| `pr-template.md`         | PR の本文に足す欄                                |
 
 - 置き方は、作業するリポジトリの `.claude/` の形ではなく、平らな形です
   - 拡張リポジトリの `CLAUDE.md` と `.claude/` は、拡張リポジトリ自身で作業するときのものなので、渡しません
@@ -162,7 +162,8 @@ git -C my-product-extension push -u origin HEAD
   - `deny` が勝ちます
   - 必ず効くのは、`deny` だけです
     - 指示と、同じ名前の部品の置き換えは、作業するリポジトリが上書きできます
-- PR のテンプレートは、作業するリポジトリにテンプレートがないときに使います
+- PR の本文に足す欄は、ファクトリーのテンプレートの後に足します
+  - 作業するリポジトリの `prTemplate` の欄があれば、その前に並べます
 - 初期設定の項目にも渡します
   - 初期設定の skill（`initial-setup`）と同じ名前は、使えません
 - 実行が読むのは、準備のときの既定のブランチの先頭です
@@ -298,7 +299,7 @@ skill の本文に `` !`コマンド` `` と書いても、動きません。
   - 外した部品の理由の文も、同じ所に書きます
     - 安全のために外した MCP サーバーの名前や、ファイルのパスが入ります
   - 指示の中身と、拡張リポジトリの名前は、書きません
-  - `pr-template.md` は、PR の本文を書かせるときの型として、エージェントに渡します
+  - `pr-template.md` は、PR の本文に足す欄として、エージェントに渡します
     - 見出しなどの構造が、作業するリポジトリの PR の本文に出ます
   - 公開のリポジトリの PR では、部品の名前が誰にでも見えます
 - `mcp.json` の MCP サーバーのコマンドと、フックのコマンドは、この Mac で、あなたの権限で動きます
@@ -350,7 +351,7 @@ skill の本文に `` !`コマンド` `` と書いても、動きません。
     { "name": "lint", "run": "bunx oxlint --deny-warnings" },
     { "name": "test", "run": "bun test" }
   ],
-  "prTemplate": ".github/pull_request_template.md",
+  "prTemplate": "docs/pr-sections.md",
   "protectedPaths": ["infra/**"],
   "workflowChanges": "hold"
 }
@@ -360,7 +361,7 @@ skill の本文に `` !`コマンド` `` と書いても、動きません。
 | ----------------- | ----------------------------------------------------------- | ---- |
 | `setup`           | 着手の前に、作業のフォルダの中で順に流すコマンドの列        | 任意 |
 | `checks`          | 検証のコマンド。名前とコマンドの組を、流す順に1つ以上並べる | 必須 |
-| `prTemplate`      | PR の本文に使うテンプレートの、リポジトリ直下からのパス     | 任意 |
+| `prTemplate`      | PR の本文に足す欄を書いたファイルの、直下からのパス         | 任意 |
 | `protectedPaths`  | 変えたら、PR に人の確認が要る印を付けるパス（glob）の列     | 任意 |
 | `workflowChanges` | CI のファイルの変更を止めるか。`hold`（既定）か `allow`     | 任意 |
 
@@ -374,6 +375,13 @@ skill の本文に `` !`コマンド` `` と書いても、動きません。
   - 整形の失敗だけを直させる回は、直しの上限（2回）に数えません
     - 数えない回は、1つの流れで2回までです
     - 超えた分は、ほかの直しと同じに数えます
+- `prTemplate` は、このリポジトリの PR だけに要る欄を、本文に足します
+  - 本文の骨組みは、いつもファクトリーのテンプレートです
+    - `prTemplate` の欄は、その後に足します
+  - `.github/pull_request_template.md` などは、自動では使いません
+    - 人が手で作る PR のためのものとして扱います
+  - パスは、大文字と小文字も含めて、書いたとおりに照らします
+    - 見つからなければ、PR の末尾の「ファクトリーの記録」に書きます
 - `workflowChanges` は、ワークフローなどの CI のファイルを変える差分を、push の前に止めるかを決めます
   - `hold` か、省いたときは、人が承認したコミットでない限り止めます
   - `allow` は、止めずに push します
@@ -430,7 +438,7 @@ skill の本文に `` !`コマンド` `` と書いても、動きません。
 
 - いつ読み、読めないときに着手をどう控えるか: [docs/factory/limits.md](../factory/limits.md) の「設定のファイルの確かめ方」
 - `setup` と `checks` の流し方: [docs/factory/pipeline.md](../factory/pipeline.md) の「準備」と「検証」
-- PR のテンプレートの探し方: [docs/factory/pipeline.md](../factory/pipeline.md) の「PR」
+- PR の本文のテンプレートの決まり: [docs/factory/pipeline.md](../factory/pipeline.md) の「PR」
 - `protectedPaths` の印: [docs/factory/pipeline.md](../factory/pipeline.md) の「人の確認が要る変更」
 - `workflowChanges` の効き方: [docs/factory/pipeline.md](../factory/pipeline.md) の「push の前の確かめ」
 - 初期設定の項目の流れ: [docs/factory/pipeline.md](../factory/pipeline.md) の「初期設定の実行」

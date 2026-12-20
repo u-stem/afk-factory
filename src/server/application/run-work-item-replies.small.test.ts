@@ -3,10 +3,7 @@ import { describe, expect, test } from "bun:test";
 import type { AgentOutcome } from "@/server/application/ports/agent-runner";
 import type { EntryReply } from "@/server/application/ports/change-request-repository";
 import type { EntryReplyDraft } from "@/server/application/ports/entry-replies";
-import {
-  fakeContext,
-  NO_GIT,
-} from "@/server/application/run-work-item-context.test-support";
+import { fakeContext } from "@/server/application/run-work-item-context.test-support";
 import { recordEntryReplies } from "@/server/application/run-work-item-replies";
 import {
   type ChangeRequest,
@@ -112,7 +109,6 @@ function setUp(options: { answers: readonly unknown[]; keeps?: boolean }) {
         parsePrBody: (value) =>
           value === "valid-with-body" ? "New body" : undefined,
       },
-      git: { ...NO_GIT, readFile: async () => "Template" },
       changeRequests: {
         findByRunId: () => undefined,
         recordReplies: (replies, at) => {
@@ -360,13 +356,13 @@ describe("recordEntryReplies for the pull request body", () => {
     );
   });
 
-  test("gives the template of the repository", async () => {
+  test("gives the factory template", async () => {
     const world = setUp({ answers: ["valid"] });
 
     await recordEntryReplies(world.context, TWO, true, COPY);
 
     expect(world.asked[0]?.prompt).toContain(
-      "<pr-template-nonce>\nTemplate\n</pr-template-nonce>",
+      "<pr-template-nonce>\nfactory template\n</pr-template-nonce>",
     );
   });
 

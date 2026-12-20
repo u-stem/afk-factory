@@ -216,7 +216,7 @@ export const FACTORY_STAGE: StageExtensions = FACTORY_STAGES.ordinary;
 export const FACTORY_SETUP_STAGE: StageExtensions = FACTORY_STAGES.setup;
 
 /**
- * 本体の PR のテンプレート。リポジトリにテンプレートがないときに使う。
+ * 本体の PR のテンプレート。PR の本文の骨組みに、いつも使う。
  */
 export const FACTORY_PR_TEMPLATE: string = await Bun.file(
   join(FACTORY_STAGE_DIR, "pr-template.md"),

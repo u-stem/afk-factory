@@ -271,7 +271,9 @@ describe("the notes for the pull request", () => {
   test.each(PR_NOTE_GUIDANCE.map((line) => [line]))(
     "is copied into the prompt that asks for the notes: %s",
     (line) => {
-      expect(setupPrTextPrompt("template", () => "nonce")).toContain(line);
+      expect(
+        setupPrTextPrompt({ base: "template", additions: [] }, () => "nonce"),
+      ).toContain(line);
     },
   );
 });

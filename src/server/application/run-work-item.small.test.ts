@@ -3205,59 +3205,76 @@ describe("createRunWorkItem", () => {
       });
     });
 
-    test.each<[string, RepoConfig, Readonly<Record<string, string>>, string]>([
-      [
-        "prTemplate",
-        { ...CONFIG, prTemplate: "docs/pr.md" },
-        { "docs/pr.md": "config template", "pull_request_template.md": "root" },
-        "config template",
-      ],
-      [
-        "missing prTemplate",
-        { ...CONFIG, prTemplate: "docs/pr.md" },
-        { ".github/pull_request_template.md": "github template" },
-        "github template",
-      ],
-      [
-        ".github",
-        CONFIG,
-        {
-          ".github/pull_request_template.md": "github template",
-          "pull_request_template.md": "root template",
+    const CONFIGURED: RepoConfig = { ...CONFIG, prTemplate: "docs/pr.md" };
+    const BASE_FENCE = `<pr-template-${NONCE}>\nfactory template\n</pr-template-${NONCE}>`;
+
+    test("adds the sections of the template named in the config after the factory template", async () => {
+      const world = setUp({
+        config: CONFIGURED,
+        files: {
+          ".afk-factory/config.json": "config",
+          "docs/pr.md": "config template",
         },
-        "github template",
-      ],
-      [
-        "root",
-        CONFIG,
-        {
-          "pull_request_template.md": "root template",
-          "docs/pull_request_template.md": "docs template",
-        },
-        "root template",
-      ],
-      [
-        "docs",
-        CONFIG,
-        { "docs/pull_request_template.md": "docs template" },
-        "docs template",
-      ],
-      ["factory", CONFIG, {}, "factory template"],
+      });
+
+      await world.start();
+
+      expect(world.requests[1]?.prompt).toEndWith(
+        `${BASE_FENCE}\n\n<additional-sections-${NONCE}>\nconfig template\n</additional-sections-${NONCE}>`,
+      );
+    });
+
+    test.each([
+      ".github/pull_request_template.md",
+      "pull_request_template.md",
+      "docs/pull_request_template.md",
     ])(
-      "uses the narrowest template (%s)",
-      async (_case, config, templates, expected) => {
+      "uses only the factory template when the repository has %s",
+      async (path) => {
         const world = setUp({
-          config,
-          files: { ".afk-factory/config.json": "config", ...templates },
+          files: {
+            ".afk-factory/config.json": "config",
+            [path]: "repository template",
+          },
         });
 
         await world.start();
 
-        expect(world.requests[1]?.prompt).toContain(
-          `<pr-template-${NONCE}>\n${expected}\n</pr-template-${NONCE}>`,
-        );
+        expect(world.requests[1]?.prompt).toEndWith(BASE_FENCE);
       },
     );
+
+    test("uses only the factory template when the template named in the config is missing", async () => {
+      const world = setUp({ config: CONFIGURED });
+
+      await world.start();
+
+      expect(world.requests[1]?.prompt).toEndWith(BASE_FENCE);
+    });
+
+    test("writes in the record that the template named in the config is missing", async () => {
+      const world = setUp({ config: CONFIGURED });
+
+      await world.start();
+
+      expect(world.created[0]?.body).toContain(
+        "設定の `prTemplate` のファイルがないので、本文に欄を足していません: `docs/pr.md`",
+      );
+    });
+
+    test("does not write it in the record when the template is there", async () => {
+      const world = setUp({
+        config: CONFIGURED,
+        files: {
+          ".afk-factory/config.json": "config",
+          "docs/pr.md": "config template",
+        },
+      });
+
+      await world.start();
+
+      expect(world.created[0]?.body).not.toContain("prTemplate");
+    });
 
     test("tells the agent not to write a number after a hash", async () => {
       const world = setUp();
@@ -4843,14 +4860,16 @@ describe("createRunWorkItem", () => {
     });
 
     test("reads no pull request template after a stop during the check", async () => {
-      const world = setUp({ run: RESUMED, stopDuring: "checkPushTarget" });
+      const world = setUp({
+        run: RESUMED,
+        stopDuring: "checkPushTarget",
+        config: { ...CONFIG, prTemplate: "docs/pr.md" },
+      });
 
       await world.start();
 
       expect(
-        world.readPaths.filter((path) =>
-          path.endsWith("pull_request_template.md"),
-        ),
+        world.readPaths.filter((path) => path.endsWith("docs/pr.md")),
       ).toEqual([]);
     });
   });
@@ -8277,14 +8296,13 @@ describe("createRunWorkItem", () => {
       const world = setUp({
         run: { ...RESUMED, defaultBranch: null },
         stopDuring: "sync",
+        config: { ...CONFIG, prTemplate: "docs/pr.md" },
       });
 
       await world.start();
 
       expect(
-        world.readPaths.filter((path) =>
-          path.endsWith("pull_request_template.md"),
-        ),
+        world.readPaths.filter((path) => path.endsWith("docs/pr.md")),
       ).toEqual([]);
     });
   });
@@ -9105,8 +9123,9 @@ describe("createRunWorkItem with a product extension", () => {
       await world.start();
       return world.requests[1]?.prompt ?? "";
     };
-    const promptWith = (template: string) =>
-      `<pr-template-${NONCE}>\n${template}\n</pr-template-${NONCE}>`;
+    const FACTORY_FENCE = `<pr-template-${NONCE}>\nfactory template\n</pr-template-${NONCE}>`;
+    const promptWith = (additions: string) =>
+      `${FACTORY_FENCE}\n\n<additional-sections-${NONCE}>\n${additions}\n</additional-sections-${NONCE}>`;
 
     test("asks for the section of the changed tests when an existing test changed", async () => {
       expect(
@@ -9140,7 +9159,7 @@ describe("createRunWorkItem with a product extension", () => {
       ).not.toContain("既存のテスト");
     });
 
-    test("uses the template of the product extension when the repository has none", async () => {
+    test("adds the sections of the product extension after the factory template", async () => {
       expect(
         await templateOf({
           run: WITH_EXTENSION,
@@ -9149,20 +9168,7 @@ describe("createRunWorkItem with a product extension", () => {
       ).toContain(promptWith("product template"));
     });
 
-    test("prefers the template of the repository over the one of the product extension", async () => {
-      expect(
-        await templateOf({
-          run: WITH_EXTENSION,
-          productTemplate: "product template",
-          files: {
-            ".afk-factory/config.json": "config",
-            ".github/pull_request_template.md": "github template",
-          },
-        }),
-      ).toContain(promptWith("github template"));
-    });
-
-    test("prefers the template named in the config over the one of the product extension", async () => {
+    test("adds the sections named in the config after the ones of the product extension", async () => {
       expect(
         await templateOf({
           run: WITH_EXTENSION,
@@ -9173,12 +9179,12 @@ describe("createRunWorkItem with a product extension", () => {
             "docs/pr.md": "configured template",
           },
         }),
-      ).toContain(promptWith("configured template"));
+      ).toContain(promptWith("product template\n\nconfigured template"));
     });
 
-    test("falls back to the factory template when the product extension has none", async () => {
-      expect(await templateOf({ run: WITH_EXTENSION })).toContain(
-        promptWith("factory template"),
+    test("uses only the factory template when the product extension has none", async () => {
+      expect(await templateOf({ run: WITH_EXTENSION })).toEndWith(
+        FACTORY_FENCE,
       );
     });
 

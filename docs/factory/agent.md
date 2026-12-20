@@ -1455,7 +1455,7 @@
 | `mcp.json`               | `mcpServers`                              |
 | `settings.json`          | `permissions.allow` と `permissions.deny` |
 | `hooks/hooks.json`       | フックの定義。`hooks/` をフォルダごと渡す |
-| `pr-template.md`         | PR のテンプレート                         |
+| `pr-template.md`         | PR の本文に足す欄                         |
 
 - 置き方は、本体の `factory-stage/` と同じ平らな形である
   - リポジトリの拡張の `.claude/` の形ではない
