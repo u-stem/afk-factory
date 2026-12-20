@@ -8,6 +8,7 @@ import {
   sameAuditItemDestination,
   validateFactorySettingsChanges,
 } from "@/server/domain/factory-settings";
+import type { SettingChangeEntry } from "@/server/domain/setting-change";
 import type { AppDatabase } from "@/server/infrastructure/db/open-database";
 import { factorySettings, products } from "@/server/infrastructure/db/schema";
 import { recordSettingChange } from "@/server/infrastructure/db/sqlite-setting-change-repository";
@@ -132,6 +133,75 @@ function sameValue(
     : current[key] === next[key];
 }
 
+// 行がなければ既定値。`db` にも、トランザクションの `tx` にも使う。
+function readSettings(source: Pick<AppDatabase, "select">): FactorySettings {
+  const row = source
+    .select(COLUMNS)
+    .from(factorySettings)
+    .where(eq(factorySettings.id, SETTINGS_ID))
+    .get();
+  return row === undefined ? DEFAULT_FACTORY_SETTINGS : restore(row);
+}
+
+/** `updateFactorySettingsIn` の結果。 */
+export type SettingsUpdateResult = {
+  /** 書き換えた後の設定。 */
+  readonly settings: FactorySettings;
+  /** 値が変わった項目ごとの、設定の履歴に足した行の ID。変わらなかった項目は持たない。 */
+  readonly changeIds: ReadonlyMap<keyof FactorySettings, number>;
+};
+
+/**
+ * 設定を、呼び出し側のトランザクションの中で書き換える。
+ *
+ * 送った項目だけを書き換え、値が変わった項目ごとに、設定の履歴に1行足す。送った項目がなければ、何も書かない。
+ * 設定の保存先(`FactorySettingsRepository.update`)と、設定と同じトランザクションで別のものを書く操作(離席)が、同じ書き方を使うために切り出している。
+ * 読んでから書くまでの間に、別の書き込みが入らないよう、呼び出し側が IMMEDIATE のトランザクションにする。
+ *
+ * @param tx 書き込みを持つトランザクション。
+ * @param changes 書き換える項目。検査は済んでいること。
+ * @param entry 変えた入口。履歴に書く。
+ * @param changedAt 履歴に書く時刻。
+ * @returns 書き換えた後の設定と、足した履歴の行の ID。
+ */
+export function updateFactorySettingsIn(
+  tx: Pick<AppDatabase, "select" | "insert">,
+  changes: Partial<FactorySettings>,
+  entry: SettingChangeEntry,
+  changedAt: Date,
+): SettingsUpdateResult {
+  const current = readSettings(tx);
+  const changeIds = new Map<keyof FactorySettings, number>();
+  // 変える項目がなければ、行を足さない。行は、最初に設定を変えたときに足す。
+  if (Object.keys(changes).length === 0) {
+    return { settings: current, changeIds };
+  }
+  const next: FactorySettings = { ...current, ...changes };
+  tx.insert(factorySettings)
+    .values({ id: SETTINGS_ID, ...toRow(next) })
+    .onConflictDoUpdate({
+      target: factorySettings.id,
+      set: toRow(next),
+    })
+    .run();
+  // 値が変わらなかった項目は、送られていても、履歴に書かない。
+  for (const key of SETTING_KEYS) {
+    if (sameValue(current, next, key)) continue;
+    const id = recordSettingChange(tx, {
+      scope: "factory",
+      targetId: null,
+      targetLabel: null,
+      key,
+      before: historyValue(tx, current, key),
+      after: historyValue(tx, next, key),
+      changedAt,
+      entry,
+    });
+    changeIds.set(key, id);
+  }
+  return { settings: next, changeIds };
+}
+
 /**
  * SQLite に保存する `FactorySettingsRepository` を作る。
  *
@@ -146,52 +216,16 @@ export function createSqliteFactorySettingsRepository(
   options: { readonly clock: Clock },
 ): FactorySettingsRepository {
   const { clock } = options;
-  // 行がなければ既定値。`db` にも、トランザクションの `tx` にも使う。
-  function read(source: Pick<AppDatabase, "select">): FactorySettings {
-    const row = source
-      .select(COLUMNS)
-      .from(factorySettings)
-      .where(eq(factorySettings.id, SETTINGS_ID))
-      .get();
-    return row === undefined ? DEFAULT_FACTORY_SETTINGS : restore(row);
-  }
 
   return {
-    get: () => read(db),
+    get: () => readSettings(db),
 
     update(changes, entry) {
       // 読んでから書くまでの間に、別の書き込みが入らないよう、1つのトランザクションにする。
       // IMMEDIATE で始める理由は、sqlite-work-item-repository.ts の `move` と同じ。
       return db.transaction(
-        (tx) => {
-          const current = read(tx);
-          // 変える項目がなければ、行を足さない。行は、最初に設定を変えたときに足す。
-          if (Object.keys(changes).length === 0) return current;
-          const next: FactorySettings = { ...current, ...changes };
-          tx.insert(factorySettings)
-            .values({ id: SETTINGS_ID, ...toRow(next) })
-            .onConflictDoUpdate({
-              target: factorySettings.id,
-              set: toRow(next),
-            })
-            .run();
-          // 値が変わらなかった項目は、送られていても、履歴に書かない。
-          const changedAt = clock.now();
-          for (const key of SETTING_KEYS) {
-            if (sameValue(current, next, key)) continue;
-            recordSettingChange(tx, {
-              scope: "factory",
-              targetId: null,
-              targetLabel: null,
-              key,
-              before: historyValue(tx, current, key),
-              after: historyValue(tx, next, key),
-              changedAt,
-              entry,
-            });
-          }
-          return next;
-        },
+        (tx) =>
+          updateFactorySettingsIn(tx, changes, entry, clock.now()).settings,
         { behavior: "immediate" },
       );
     },

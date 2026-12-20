@@ -11,7 +11,10 @@ import {
   type AppDatabase,
   openDatabase,
 } from "@/server/infrastructure/db/open-database";
-import { createSqliteFactorySettingsRepository } from "@/server/infrastructure/db/sqlite-factory-settings-repository";
+import {
+  createSqliteFactorySettingsRepository,
+  updateFactorySettingsIn,
+} from "@/server/infrastructure/db/sqlite-factory-settings-repository";
 import { createSqliteSettingChangeRepository } from "@/server/infrastructure/db/sqlite-setting-change-repository";
 import { systemClock } from "@/server/infrastructure/system-clock";
 
@@ -583,5 +586,55 @@ describe("the history of the settings", () => {
     }
 
     expect(repository.get().autoRun).toBe(false);
+  });
+});
+
+describe("updateFactorySettingsIn", () => {
+  test("returns the ids of the history rows of the settings that changed", () => {
+    const result = db.transaction((tx) =>
+      updateFactorySettingsIn(
+        tx,
+        { autoRun: true, keepAwake: false },
+        "api",
+        NOW,
+      ),
+    );
+
+    expect([...result.changeIds.entries()]).toEqual([
+      ["autoRun", 1],
+      ["keepAwake", 2],
+    ]);
+  });
+
+  test("returns no id for a setting that kept its value", () => {
+    const result = db.transaction((tx) =>
+      updateFactorySettingsIn(tx, { autoRun: false }, "api", NOW),
+    );
+
+    expect(result.changeIds.size).toBe(0);
+  });
+
+  test("returns the settings after the change", () => {
+    const result = db.transaction((tx) =>
+      updateFactorySettingsIn(tx, { autoRun: true }, "api", NOW),
+    );
+
+    expect(result.settings).toEqual({
+      ...DEFAULT_FACTORY_SETTINGS,
+      autoRun: true,
+    });
+  });
+
+  test("writes the setting in the transaction of the caller", () => {
+    expect(() =>
+      db.transaction((tx) => {
+        updateFactorySettingsIn(tx, { autoRun: true }, "api", NOW);
+        throw new Error("roll back");
+      }),
+    ).toThrow("roll back");
+
+    expect(
+      createSqliteFactorySettingsRepository(db, { clock: CLOCK }).get().autoRun,
+    ).toBe(false);
   });
 });

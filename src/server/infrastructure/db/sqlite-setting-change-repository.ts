@@ -31,12 +31,13 @@ export type NewSettingChange = Omit<SettingChange, "id" | "actor">;
  *
  * @param executor 接続か、トランザクション。
  * @param change 足す行。値は JSON の文字列にして書く。なかった値は、NULL にする。
+ * @returns 足した行の ID。離席が、自動進行を入れた行を、後で見つけるために使う。
  */
 export function recordSettingChange(
   executor: Pick<AppDatabase, "insert">,
   change: NewSettingChange,
-): void {
-  executor
+): number {
+  return executor
     .insert(settingChanges)
     .values({
       scope: change.scope,
@@ -49,7 +50,8 @@ export function recordSettingChange(
       actor: settingChangeActor(change.entry),
       entry: change.entry,
     })
-    .run();
+    .returning({ id: settingChanges.id })
+    .get().id;
 }
 
 type ReadValue =

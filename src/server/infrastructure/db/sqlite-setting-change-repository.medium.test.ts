@@ -65,6 +65,12 @@ function insertRaw(values: Partial<typeof settingChanges.$inferInsert>): void {
 }
 
 describe("recordSettingChange and list", () => {
+  test("returns the id of the row it added", () => {
+    recordSettingChange(db, change());
+
+    expect(recordSettingChange(db, change({ key: "keepAwake" }))).toBe(2);
+  });
+
   test("reads a change back as it was written", () => {
     recordSettingChange(db, change());
 
