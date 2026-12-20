@@ -59,6 +59,15 @@ describe("awayTabOf", () => {
     ["a reported review", { kind: "review", status: "reported" }, "result"],
     ["a finished review", { kind: "review", status: "done" }, "result"],
     ["a failed review", { kind: "review", status: "failed" }, "runs"],
+    ["a waiting item", { kind: "feature", status: "todo" }, "description"],
+    ["a running item", { kind: "feature", status: "running" }, "description"],
+    ["a held item", { kind: "feature", status: "on_hold" }, "description"],
+    ["a canceled item", { kind: "feature", status: "canceled" }, "description"],
+    [
+      "a reported feature",
+      { kind: "feature", status: "reported" },
+      "description",
+    ],
   ] as const)("opens the tab for %s", (_name, row, expected) => {
     expect(awayTabOf(row)).toBe(expected);
   });
@@ -187,12 +196,17 @@ describe("the sentence under a row", () => {
     ).toBe(REVIEW_REPORTED_TEXT);
   });
 
-  test.each(["done", "in_review", "merge_checking"] as const)(
-    "says nothing for a %s item",
-    (status) => {
-      expect(awayRowOf(rowOf({ status }), NOW).note).toBeUndefined();
-    },
-  );
+  test.each([
+    "todo",
+    "running",
+    "in_review",
+    "merge_checking",
+    "on_hold",
+    "done",
+    "canceled",
+  ] as const)("says nothing for a %s item", (status) => {
+    expect(awayRowOf(rowOf({ status }), NOW).note).toBeUndefined();
+  });
 });
 
 describe("awayNoticeOf", () => {
