@@ -30,13 +30,14 @@ export function parseDiskUsage(stdout: string): number | null {
  * フォルダの合計の大きさを `du -sk` で測る `WorkspaceMeter` を作る。
  *
  * ファイルが多い(30万ファイルで、コールドで約5秒)ので、サーバーの event loop を止めないよう、子のプロセスに任せる。
+ * フォルダが、ほかの場所へのシンボリックリンクでも、中身を測る(`-H`。macOS と GNU の `du` の両方にある)。
  * 数えるのは、使っている量(ブロック単位)である。Finder の「情報を見る」の「ディスク上のサイズ」と同じ見方になる。
  * 時間の上限を超えたら、`du` をプロセスグループごと止めて null を返す。
  * 子は、作業として数えない(`background`)。更新を待たせず、サーバーを止めるときには止まる。
  *
  * @param options `dirs` は測るフォルダの絶対パス。`env` は、`PATH` などを子に写す元のサーバーの環境。
  *   `timeoutMs` は上限(ミリ秒)。`registry` があれば、止め方を登録する。
- *   `command` は、フォルダの前に置く引数。省くと `/usr/bin/du -sk` で、テストだけが替える。
+ *   `command` は、フォルダの前に置く引数。省くと `/usr/bin/du -H -sk` で、テストだけが替える。
  * @returns 大きさを測る ports の実装。
  */
 export function createWorkspaceMeter(options: {
@@ -46,7 +47,7 @@ export function createWorkspaceMeter(options: {
   readonly registry?: ProcessRegistry | undefined;
   readonly command?: readonly string[];
 }): WorkspaceMeter {
-  const command = options.command ?? ["/usr/bin/du", "-sk"];
+  const command = options.command ?? ["/usr/bin/du", "-H", "-sk"];
   return {
     async measure(): Promise<number | null> {
       const outcome = await runCommand([...command, ...options.dirs], {

@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 
 import { fetchWorkspaceBytes } from "@/client/features/data-location/api/data-location-api";
 import type { WorkspaceUsage } from "@/client/features/data-location/lib/data-location-text";
+import { settleWorkspaceUsage } from "@/client/features/data-location/lib/workspace-usage-state";
 
 /**
  * データのフォルダの大きさを、サーバーに測らせて受け取る。
@@ -18,7 +19,9 @@ export function useWorkspaceUsage(): WorkspaceUsage {
   useEffect(() => {
     const controller = new AbortController();
     void fetchWorkspaceBytes(controller.signal).then((bytes) => {
-      if (!controller.signal.aborted) setUsage({ kind: "measured", bytes });
+      setUsage((current) =>
+        settleWorkspaceUsage(current, bytes, controller.signal.aborted),
+      );
     });
     return () => controller.abort();
   }, []);

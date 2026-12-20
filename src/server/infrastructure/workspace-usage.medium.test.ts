@@ -1,5 +1,11 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import {
+  mkdirSync,
+  mkdtempSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -40,6 +46,20 @@ describe("createWorkspaceMeter", () => {
 
     // 使っている量(ブロック単位)を数えるので、中身の大きさ以上になる。
     expect(bytes).toBeGreaterThanOrEqual(300_000);
+  });
+
+  test("measures what a symbolic link to a folder points to", async () => {
+    const real = folderWith("real", 100_000);
+    const link = join(base, "link");
+    symlinkSync(real, link);
+
+    const bytes = await createWorkspaceMeter({
+      dirs: [link],
+      env: ENV,
+      timeoutMs: 10_000,
+    }).measure();
+
+    expect(bytes).toBeGreaterThanOrEqual(100_000);
   });
 
   test("still answers when one of the folders is missing", async () => {

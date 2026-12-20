@@ -1922,7 +1922,7 @@ const apiUseCases: ApiUseCases = {
   }),
   getWorkspaceUsage: createGetWorkspaceUsage({
     meter: createWorkspaceMeter({
-      // 既定の置き場には、DB、ログイン、チェックアウトも入っている。大きくなる3つだけを測る。
+      // データのフォルダには、DB やログイン、人が置いたものが入りうる。大きくなる3つだけを測る。
       dirs: [dirs.repos, dirs.runs, dirs.scratch],
       env: process.env,
       timeoutMs: WORKSPACE_USAGE_TIMEOUT_MS,

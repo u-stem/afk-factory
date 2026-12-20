@@ -14,6 +14,7 @@ import {
  * 量は、右に寄せて並べる。「計測中」から値に替わっても、行の高さと名前の位置は動かない。
  * パスを持たない置き場(メモリの DB)は、パスの箱を置かない。
  * 量は読み上げの領域(`role="status"`)にする。測り終えて替わる値を、読み上げるため。
+ * 読み上げは「データのフォルダ 4.4 GB」のように、名前を添える。見た目は、量だけである。
  */
 function Place({
   name,
@@ -29,6 +30,8 @@ function Place({
       <div className="flex items-baseline justify-between gap-3">
         <p className="text-sm font-medium">{name}</p>
         <p role="status" className="text-sm text-muted-foreground tabular-nums">
+          {/* 値だけが読まれないよう、何の量かを、見えない文で添える。 */}
+          <span className="sr-only">{name} </span>
           {amount}
         </p>
       </div>
