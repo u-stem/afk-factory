@@ -366,6 +366,7 @@ type ExecuteReportInput = {
  *
  * 報告の起動の頼み(`reviewReportPrompt`)と、同じ形と決まりで書かせる。形は `json` の囲み1つで頼む。
  * 動かす起動は道具を使うので、道具を呼ばないよう頼む行は入れない。
+ * どの起動にも渡る決まりの文は、最後のメッセージに要約を書かせる。報告だけを書かせるため、この起動では報告が要約だと伝える。
  * 動かし終えたことを前提に書く。止めたときと、動かさなかったときは、この頼みを使わない。
  *
  * @param input 前のレビューの結果を見せた件数と、CI の失敗の有無。
@@ -378,6 +379,7 @@ export function reviewExecuteReportLines(
     input.previousFindings !== null && input.previousFindings !== 0;
   return [
     "確かめ終えた後の、最後のメッセージに書くレビューの報告の決まりは、次のとおりです。",
+    "この起動では、このレビューの報告が、最後のメッセージに書く、したことの要約です。要約を別に書かず、報告だけを書いてください。",
     ...reviewReportFormatLines("text", withPrevious, false),
     ...reportRuleLines(
       {
