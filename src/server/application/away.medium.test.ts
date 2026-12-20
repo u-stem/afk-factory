@@ -5,6 +5,8 @@ import { eq } from "drizzle-orm";
 import { createAwayState } from "@/server/application/away-state";
 import { createAwayReader } from "@/server/application/away-summary";
 import type { ListedWorkItem } from "@/server/application/list-work-items";
+import type { AwayHistory } from "@/server/application/ports/away-history";
+import type { RunRepository } from "@/server/application/ports/run-repository";
 import { createReturnFromAway } from "@/server/application/return-from-away";
 import { createStartAway } from "@/server/application/start-away";
 import type { WorkItemStatus } from "@/server/domain/work-item";
@@ -14,6 +16,7 @@ import {
 } from "@/server/infrastructure/db/open-database";
 import {
   auditProposals,
+  awayPeriods,
   products,
   runs,
   settingChanges,
@@ -46,6 +49,9 @@ beforeEach(() => {
   mayStart = 0;
   nextAway = 1;
   overrides.clear();
+  awaitingPost.clear();
+  errors = [];
+  unreadable = [];
 });
 
 afterEach(() => {
@@ -89,26 +95,53 @@ function listed(): ListedWorkItem[] {
     }));
 }
 
-function build(
-  onVersion = () => version,
-  productList: ReturnType<typeof createSqliteProductRepository>["list"] = () =>
-    createSqliteProductRepository(db, { clock, entry: "api" }).list(),
-) {
-  const periods = createSqliteAwayPeriodRepository(db, { entry: "api" });
+// 読みの失敗と、読めない行の記録。
+let errors: unknown[] = [];
+let unreadable: string[] = [];
+// 投稿が片づくのを待つレビューの項目。
+const awaitingPost = new Set<string>();
+
+type BuildOptions = {
+  readonly productList?: ReturnType<
+    typeof createSqliteProductRepository
+  >["list"];
+  /** 実際の読みの一部を、差し替える。 */
+  readonly history?: (real: AwayHistory) => AwayHistory;
+  readonly listWorkItems?: () => ReturnType<typeof listedAll>;
+  readonly runs?: (
+    real: RunRepository,
+  ) => Pick<RunRepository, "listByWorkItem">;
+};
+
+function listedAll() {
+  return { items: listed(), doneCount: 0, doneCountByProduct: new Map() };
+}
+
+function build(options: BuildOptions = {}) {
+  const onVersion = () => version;
+  const productList =
+    options.productList ??
+    (() => createSqliteProductRepository(db, { clock, entry: "api" }).list());
+  const periods = createSqliteAwayPeriodRepository(db, {
+    entry: "api",
+    onUnreadable: (message) => unreadable.push(message),
+  });
+  const realHistory = createSqliteAwayHistory(db, {
+    onUnreadable: (message) => unreadable.push(message),
+  });
   const reader = createAwayReader({
-    listWorkItems: () => ({
-      items: listed(),
-      doneCount: 0,
-      doneCountByProduct: new Map(),
-    }),
-    workItems: items(),
+    listWorkItems: options.listWorkItems ?? listedAll,
+    cleanReviews: { awaitsPost: (id) => awaitingPost.has(id) },
     products: { list: productList },
-    runs: createSqliteRunRepository(db),
+    runs:
+      options.runs?.(createSqliteRunRepository(db)) ??
+      createSqliteRunRepository(db),
     claimChecks: createSqlitePrClaimCheckRepository(db),
-    history: createSqliteAwayHistory(db),
+    history: options.history?.(realHistory) ?? realHistory,
     get version() {
       return onVersion();
     },
+    onError: (error) => errors.push(error),
   });
   return {
     periods,
@@ -487,7 +520,7 @@ describe("the summary", () => {
   });
 
   test("adds a notice about the update when the version changed", () => {
-    const away = build(() => version);
+    const away = build();
     const view = away.start();
     version = { commit: "b".repeat(40), tag: "v0.32.0" };
 
@@ -718,10 +751,7 @@ describe("the rows of the summary", () => {
       .set({ productId: "product-1" })
       .where(eq(workItems.id, "item-a"))
       .run();
-    const away = build(
-      () => version,
-      () => [],
-    );
+    const away = build({ productList: () => [] });
     const view = away.start();
     move("item-a", "running", "failed", 10, "checks_failed");
 
@@ -867,7 +897,7 @@ describe("the notice about the update", () => {
     ["the end has no tag", "v0.31.0", null],
   ] as const)("adds none when %s", (_name, startTag, endTag) => {
     version = { commit: null, tag: startTag };
-    const away = build(() => version);
+    const away = build();
     const view = away.start();
     version = { commit: null, tag: endTag };
 
@@ -897,5 +927,332 @@ describe("the notice about the proposals", () => {
     expect(result.ok && result.summary.notices).toEqual([
       { kind: "proposal", count: 1 },
     ]);
+  });
+});
+
+function boom(): never {
+  throw new Error("boom");
+}
+
+describe("a read that fails", () => {
+  test("keeps the away going with the counts at 0 when the counts cannot be read", () => {
+    const away = build({
+      history: (real) => ({ ...real, statusChanges: boom }),
+    });
+    const started = away.start();
+
+    expect(away.state.current()).toEqual({
+      id: started.id,
+      startedAt: T0,
+      turnsOffAutoRun: true,
+      counts: { turns: 0, progress: 0 },
+    });
+  });
+
+  test("records the failure of the counts", () => {
+    const away = build({
+      history: (real) => ({ ...real, statusChanges: boom }),
+    });
+    away.start();
+
+    expect(errors).toHaveLength(1);
+  });
+
+  test("says that the return does not turn the auto-run off when that cannot be read", () => {
+    const away = build({
+      history: (real) => ({ ...real, latestAutoRunChangeId: boom }),
+    });
+    away.start();
+
+    expect(away.state.current()?.turnsOffAutoRun).toBe(false);
+  });
+
+  test("starts an away when the turns of the person cannot be read", () => {
+    const away = build({ listWorkItems: boom });
+
+    expect(away.start().id).toBe("away-1");
+    expect(away.periods.findOpen()?.turnsAtStart).toEqual([]);
+  });
+
+  test("ends the away and turns the auto-run off when nothing can be read", () => {
+    const away = build({
+      listWorkItems: boom,
+      history: (real) => ({
+        ...real,
+        maxStatusChangeId: boom,
+        statusChanges: boom,
+        runCosts: boom,
+        autoRunOffAt: boom,
+        openProposalCount: boom,
+        liveItems: boom,
+      }),
+      productList: boom,
+    });
+    const view = away.start();
+    addItem("item-a", 1, "running");
+    // 始めの後に足した項目の状態が移っても、読めない。
+    move("item-a", "running", "failed", 10, "checks_failed");
+
+    const result = away.end(view.id);
+
+    expect([settings().get().autoRun, result]).toEqual([
+      false,
+      {
+        ok: true,
+        summary: {
+          id: view.id,
+          startedAt: T0,
+          endedAt: T0,
+          turns: [],
+          progress: [],
+          notices: [],
+          work: null,
+          transitions: 0,
+        },
+      },
+    ]);
+  });
+
+  test("records the next change id of the start when the last one cannot be read", () => {
+    const away = build({
+      history: (real) => ({ ...real, maxStatusChangeId: boom }),
+    });
+    const view = away.start();
+    away.end(view.id);
+
+    expect(away.periods.findEndedById(view.id)?.end.lastChangeId).toBe(0);
+  });
+
+  test("gives the summary when the notices and the changes cannot be read", () => {
+    const away = build();
+    const view = away.start();
+    away.end(view.id);
+    const again = build({
+      history: (real) => ({
+        ...real,
+        statusChanges: boom,
+        liveItems: boom,
+        openProposalCount: boom,
+      }),
+    });
+
+    expect(again.state.last()).toMatchObject({
+      turns: [],
+      progress: [],
+      notices: [],
+      transitions: 0,
+    });
+  });
+
+  test("leaves out only the row of the item whose runs cannot be read", () => {
+    addItem("item-a", 1, "running");
+    addItem("item-b", 2, "running");
+    const away = build({
+      runs: (real) => ({
+        listByWorkItem: (id) =>
+          id === "item-a" ? boom() : real.listByWorkItem(id),
+      }),
+    });
+    const view = away.start();
+    move("item-a", "running", "failed", 10, "checks_failed");
+    move("item-b", "running", "failed", 20, "checks_failed");
+
+    expect(turnsOf(away, view.id).map((row) => row.workItemId)).toEqual([
+      "item-b",
+    ]);
+  });
+
+  test("reads the summary with no product names when the products cannot be read", () => {
+    addItem("item-a", 1, "running");
+    const away = build({ productList: boom });
+    const view = away.start();
+    move("item-a", "running", "failed", 10, "checks_failed");
+
+    expect(turnsOf(away, view.id)[0]?.productName).toBeNull();
+  });
+
+  test("goes on when the start of an open away has broken JSON", () => {
+    db.insert(awayPeriods)
+      .values({
+        id: "0194a1b2-0000-7000-8000-000000000001",
+        startedAt: T0,
+        firstChangeId: 0,
+        autoRunChangeId: null,
+        turnsAtStart: "not json",
+        costsAtStart: "not json",
+      })
+      .run();
+    const away = build();
+
+    expect(away.state.current()?.counts).toEqual({ turns: 0, progress: 0 });
+    expect(away.end("0194a1b2-0000-7000-8000-000000000001").ok).toBe(true);
+  });
+
+  test("turns the auto-run off after a start with broken JSON that it had turned on", () => {
+    const away = build();
+    const view = away.start();
+    db.update(awayPeriods).set({ turnsAtStart: "not json" }).run();
+
+    away.end(view.id);
+
+    expect(settings().get().autoRun).toBe(false);
+  });
+
+  test("answers null and false when the last away cannot be read", () => {
+    const away = build();
+    const view = away.start();
+    away.end(view.id);
+    db.update(awayPeriods).set({ turns: "not json" }).run();
+
+    expect([away.state.last(), away.state.hasLast()]).toEqual([null, false]);
+  });
+});
+
+describe("a clock that goes back", () => {
+  test("ends the away at the time it started", () => {
+    const away = build();
+    const view = away.start();
+    now = new Date(T0.getTime() - 60 * MINUTE);
+
+    const result = away.end(view.id);
+
+    expect(result.ok && result.summary.endedAt).toEqual(T0);
+  });
+
+  test("gives a time of work and a limit that are not negative", () => {
+    addItem("item-a", 1, "running");
+    const away = build();
+    const view = away.start();
+    move("item-a", "running", "paused", 10, "usage_limit");
+    now = new Date(T0.getTime() - 60 * MINUTE);
+
+    away.end(view.id);
+
+    const end = away.periods.findEndedById(view.id)?.end;
+    expect([end?.workMs, end?.limitedMs]).toEqual([0, 0]);
+  });
+});
+
+describe("a clean review that waits for the post", () => {
+  test("is not a turn", () => {
+    addItem("item-a", 1, "running");
+    awaitingPost.add("item-a");
+    const away = build();
+    const view = away.start();
+    move("item-a", "running", "reported", 10);
+
+    expect(turnsOf(away, view.id)).toEqual([]);
+  });
+
+  test("is left out of the counts", () => {
+    addItem("item-a", 1, "running");
+    awaitingPost.add("item-a");
+    const away = build();
+    away.start();
+    move("item-a", "running", "reported", 10);
+
+    expect(away.state.current()?.counts.turns).toBe(0);
+  });
+
+  test("is a turn once the post no longer waits", () => {
+    addItem("item-a", 1, "running");
+    const away = build();
+    const view = away.start();
+    move("item-a", "running", "reported", 10);
+
+    expect(turnsOf(away, view.id)).toHaveLength(1);
+  });
+});
+
+describe("the counts of the progress", () => {
+  test("leave out a canceled item and a deleted item", () => {
+    addItem("item-a", 1, "running");
+    addItem("item-b", 2, "running");
+    addItem("item-c", 3, "running");
+    const away = build();
+    away.start();
+    move("item-a", "running", "done", 10);
+    move("item-b", "running", "done", 20);
+    move("item-b", "done", "canceled", 25);
+    move("item-c", "running", "done", 30);
+    db.update(workItems)
+      .set({ deletedAt: T0 })
+      .where(eq(workItems.id, "item-c"))
+      .run();
+
+    expect(away.state.current()?.counts.progress).toBe(1);
+  });
+});
+
+describe("the history that the counts read", () => {
+  // 履歴を読んだ範囲(始めの ID の後、終わりの ID まで)を記録する。
+  function spied() {
+    const ranges: [number, number][] = [];
+    const away = build({
+      history: (real) => ({
+        ...real,
+        statusChanges: (afterId, uptoId) => {
+          ranges.push([afterId, uptoId]);
+          return real.statusChanges(afterId, uptoId);
+        },
+      }),
+    });
+    return { away, ranges };
+  }
+
+  test("reads only the rows that were added since the last read", () => {
+    addItem("item-a", 1, "running");
+    addItem("item-b", 2, "running");
+    const { away, ranges } = spied();
+    away.start();
+    move("item-a", "running", "done", 10);
+    away.state.current();
+    move("item-b", "running", "done", 20);
+
+    away.state.current();
+
+    expect(ranges).toEqual([
+      [0, 0],
+      [0, 1],
+      [1, 2],
+    ]);
+  });
+
+  test("counts the same as it did when it read every row", () => {
+    addItem("item-a", 1, "running");
+    addItem("item-b", 2, "running");
+    const { away } = spied();
+    away.start();
+    move("item-a", "running", "done", 10);
+    away.state.current();
+    move("item-b", "running", "failed", 20, "checks_failed");
+
+    expect(away.state.current()?.counts).toEqual({ turns: 1, progress: 1 });
+  });
+
+  test("reads again from the start when the rows were removed", () => {
+    addItem("item-a", 1, "running");
+    const { away, ranges } = spied();
+    away.start();
+    move("item-a", "running", "done", 10);
+    away.state.current();
+    db.delete(workItemStatusChanges).run();
+
+    away.state.current();
+
+    expect(ranges.at(-1)).toEqual([0, 0]);
+  });
+
+  test("reads from the start for another away", () => {
+    const { away, ranges } = spied();
+    const first = away.start();
+    away.state.current();
+    away.end(first.id);
+    away.start();
+    ranges.length = 0;
+
+    away.state.current();
+
+    expect(ranges).toEqual([[0, 0]]);
   });
 });

@@ -1,8 +1,12 @@
+import type { CleanReviewCompletion } from "@/server/application/complete-clean-review";
 import type {
   ListedWorkItem,
   ListWorkItems,
 } from "@/server/application/list-work-items";
-import type { AwayHistory } from "@/server/application/ports/away-history";
+import type {
+  AwayHistory,
+  AwayItem,
+} from "@/server/application/ports/away-history";
 import type {
   AwayEnd,
   AwayPeriod,
@@ -15,7 +19,6 @@ import type {
   RunRepository,
 } from "@/server/application/ports/run-repository";
 import type { ServerVersion } from "@/server/application/ports/server-version";
-import type { WorkItemRepository } from "@/server/application/ports/work-item-repository";
 import {
   type AwayStatusChange,
   type AwayTurn,
@@ -33,11 +36,7 @@ import {
 import { hasContradiction } from "@/server/domain/pr-claim-check";
 import { RISK_TIERS, type RiskAssessment } from "@/server/domain/risk-tier";
 import type { FailureKind, PauseReason } from "@/server/domain/run";
-import type {
-  WorkItem,
-  WorkItemKind,
-  WorkItemStatus,
-} from "@/server/domain/work-item";
+import type { WorkItemKind, WorkItemStatus } from "@/server/domain/work-item";
 
 /** 要約の1行になる作業項目。 */
 export type AwayItemRow = {
@@ -175,31 +174,65 @@ function pullRequestFacts(
   };
 }
 
+// 件数にも要約にも載せる「進んだこと」か。中止した項目と、削除した項目(状態がない)は載せない。
+function isProgressVisible(status: WorkItemStatus | undefined): boolean {
+  return status !== undefined && status !== "canceled";
+}
+
+// 終わりを決めるときに、読めなかった値の代わりに使う値。
+const NOT_MEASURED: {
+  readonly turns: readonly AwayTurn[];
+  readonly workMs: number;
+  readonly limitedMs: number;
+} = { turns: [], workMs: 0, limitedMs: 0 };
+
 /**
  * 離席の要約を読む操作を作る。
  *
  * 幕の件数と、終えたときの要約は、同じ計算で決める。
- * 項目は、離席の記録に ID だけを持つので、読むたびに項目を引く。完全に消えた項目は、要約から落とす。
+ * 項目は、離席の記録に ID だけを持つので、読むたびにまとめて引く。完全に消えた項目は、要約から落とす。
+ * 読みが失敗しても、離席を続けることと終えることは止めない。
+ * 計算できない値は、空か 0 にして、例外を `onError` に渡す。幕の件数が読めなくても、離席は続いているものとして返す。
+ * 開き直した要約は、項目の今の状態と、今も残っている改善案の数で出し直す。番の並びと時刻、作業の時間、費用は、終えたときに記録した値である。
  *
- * @param deps `listWorkItems` は、今の項目と、人の番の材料。`workItems` は、終わった項目を引く。
- *   `history` は、状態の履歴と費用と設定の履歴と改善案の読み出し。`version` は、動いているサーバーの版。
+ * @param deps `listWorkItems` は、今の項目と、人の番の材料。
+ *   `cleanReviews` は、指摘がなく、GitHub への投稿が片づくのを待つレビューの項目を、番から外すのに使う(人の出番と同じ決め)。
+ *   `history` は、状態の履歴と項目と費用と設定の履歴と改善案の読み出し。`version` は、動いているサーバーの版。
+ *   `onError` は、読みの失敗の記録の出し先。
+ * @returns 人の番の項目の ID、幕の様子、終わりの記録、要約を返す操作。
  */
 export function createAwayReader(deps: {
   readonly listWorkItems: ListWorkItems;
-  readonly workItems: Pick<WorkItemRepository, "findById">;
+  readonly cleanReviews: Pick<CleanReviewCompletion, "awaitsPost">;
   readonly products: Pick<ProductRepository, "list">;
   readonly runs: Pick<RunRepository, "listByWorkItem">;
   readonly claimChecks: Pick<PrClaimCheckRepository, "find">;
   readonly history: AwayHistory;
   readonly version: ServerVersion;
+  readonly onError: (error: unknown) => void;
 }): AwayReader {
+  // 計算が投げたら、記録して、代わりの値を返す。
+  function attempt<Value>(compute: () => Value, fallback: Value): Value {
+    try {
+      return compute();
+    } catch (error) {
+      deps.onError(error);
+      return fallback;
+    }
+  }
+
   // 今の項目のうち、人の番のもの。
   function currentTurns(items: readonly ListedWorkItem[]): TurnEntry[] {
     return items.flatMap((item) => {
       const kind = humanTurnOf(item);
-      return kind === null
-        ? []
-        : [{ workItemId: item.id, status: item.status, item, kind }];
+      // 指摘がなく、投稿が片づくのを待つレビューは、片づけばファクトリーが完了にするので、人の番ではない。
+      if (
+        kind === null ||
+        (kind === "report" && deps.cleanReviews.awaitsPost(item.id))
+      ) {
+        return [];
+      }
+      return [{ workItemId: item.id, status: item.status, item, kind }];
     });
   }
 
@@ -223,29 +256,18 @@ export function createAwayReader(deps: {
     };
   }
 
-  // 要約の「進んだこと」の元。中止、削除済み、番の項目は除く。
-  function progressRows(
+  // 「進んだこと」の元。番の項目を除く。中止と削除済みの項目を除くのは、呼び出し側が、項目を引いてからである。
+  function progressCandidates(
     changes: readonly AwayStatusChange[],
     turnIds: ReadonlySet<string>,
   ) {
-    return progressOf(changes).flatMap((progress) => {
-      const item = deps.workItems.findById(progress.workItemId);
-      if (
-        item === undefined ||
-        item.status === "canceled" ||
-        turnIds.has(item.id)
-      ) {
-        return [];
-      }
-      return [{ item, at: progress.at }];
-    });
+    return progressOf(changes).filter(
+      (progress) => !turnIds.has(progress.workItemId),
+    );
   }
 
   function rowOf(
-    item: Pick<
-      WorkItem,
-      "id" | "number" | "title" | "kind" | "status" | "effectiveProductId"
-    >,
+    item: AwayItem,
     at: Date | null,
     productNames: ReadonlyMap<string, string>,
   ): AwayItemRow {
@@ -257,10 +279,11 @@ export function createAwayReader(deps: {
       title: item.title,
       kind: item.kind,
       status: item.status,
+      // 消したプロダクトは、一覧にないので、名前を持たない。
       productName:
-        item.effectiveProductId === null
+        item.productId === null
           ? null
-          : (productNames.get(item.effectiveProductId) ?? null),
+          : (productNames.get(item.productId) ?? null),
       ...pullRequestFacts(runs, deps.claimChecks),
       failureKind:
         item.status === "failed" ? (latest?.failureKind ?? null) : null,
@@ -268,6 +291,15 @@ export function createAwayReader(deps: {
         item.status === "paused" ? (latest?.pauseReason ?? null) : null,
       at,
     };
+  }
+
+  // 1行の読みが失敗したら、その行だけを落とす。
+  function rowsOf(
+    item: AwayItem,
+    at: Date | null,
+    productNames: ReadonlyMap<string, string>,
+  ): AwayItemRow[] {
+    return attempt(() => [rowOf(item, at, productNames)], []);
   }
 
   function productNames(): ReadonlyMap<string, string> {
@@ -278,13 +310,30 @@ export function createAwayReader(deps: {
     );
   }
 
+  // 一覧の項目を、行の材料にする。
+  function awayItemOf(item: ListedWorkItem): AwayItem {
+    return {
+      id: item.id,
+      number: item.number,
+      title: item.title,
+      kind: item.kind,
+      status: item.status,
+      productId: item.effectiveProductId,
+    };
+  }
+
   // 人の番の項目を、要約の並びにする。種類の順、PR は危険度の高い順、同じなら新しい順、それも同じなら番号の順。
   function sortedTurns(
     turns: readonly (TurnEntry & { readonly at: Date | null })[],
   ) {
-    const names = productNames();
+    const names = attempt(productNames, new Map<string, string>());
     return turns
-      .map((turn) => ({ turn, row: rowOf(turn.item, turn.at, names) }))
+      .flatMap((turn) =>
+        rowsOf(awayItemOf(turn.item), turn.at, names).map((row) => ({
+          turn,
+          row,
+        })),
+      )
       .sort(
         (a, b) =>
           HUMAN_TURN_KINDS.indexOf(a.turn.kind) -
@@ -301,82 +350,163 @@ export function createAwayReader(deps: {
       }));
   }
 
+  // 幕の件数が読んだ、状態の履歴。履歴は足すだけなので、前に読んだ行は、読み直さずに使い、足された行だけを読む。
+  // 履歴の行は、読み直しのたびに数千行になりうるので、読み直しの費用の大半を占めるため。
+  // 離席ごとに1つだけ持つ。作業項目を完全に消して、履歴の行が消えても、件数は消えた項目を数えないので、前に読んだ行が残っていても、件数は変わらない。
+  let seen: {
+    readonly periodId: string;
+    readonly lastChangeId: number;
+    readonly changes: readonly AwayStatusChange[];
+  } | null = null;
+
+  // 幕の件数のために、履歴を読む。
+  function changesForCounts(period: AwayPeriod, lastChangeId: number) {
+    const before =
+      seen !== null &&
+      seen.periodId === period.id &&
+      seen.lastChangeId <= lastChangeId
+        ? seen
+        : null;
+    const changes = [
+      ...(before?.changes ?? []),
+      ...deps.history.statusChanges(
+        before?.lastChangeId ?? period.firstChangeId,
+        lastChangeId,
+      ),
+    ];
+    seen = { periodId: period.id, lastChangeId, changes };
+    return changes;
+  }
+
+  // 幕の件数。要約と同じ、番と進んだことの選び方で数える。
+  function countsOf(period: AwayPeriod) {
+    const lastChangeId = deps.history.maxStatusChangeId();
+    const changes = changesForCounts(period, lastChangeId);
+    const turns = turnsDuringAway({
+      current: currentTurns(deps.listWorkItems().items),
+      turnsAtStart: new Set(period.turnsAtStart),
+      changes,
+    });
+    const turnIds = new Set(turns.map((turn) => turn.workItemId));
+    const candidates = progressCandidates(changes, turnIds);
+    // 題や PR は要らないので、状態だけを、1回の問い合わせで引く。
+    const statuses = deps.history.liveStatuses(
+      candidates.map((progress) => progress.workItemId),
+    );
+    return {
+      turns: turns.length,
+      progress: candidates.filter((progress) =>
+        isProgressVisible(statuses.get(progress.workItemId)),
+      ).length,
+    };
+  }
+
+  // 離席の期間の費用(米ドル)。始めに終わっていなかった実行は、始めの費用を引く。
+  function costOf(period: AwayPeriod): number {
+    const costs = deps.history.runCosts(period.startedAt, [
+      ...period.costsAtStart.keys(),
+    ]);
+    let costUsd = 0;
+    for (const [id, cost] of costs) {
+      costUsd += Math.max(0, cost - (period.costsAtStart.get(id) ?? 0));
+    }
+    return costUsd;
+  }
+
   return {
     humanTurnIds: () =>
-      currentTurns(deps.listWorkItems().items).map((turn) => turn.workItemId),
+      attempt(
+        () =>
+          currentTurns(deps.listWorkItems().items).map(
+            (turn) => turn.workItemId,
+          ),
+        [],
+      ),
 
     view(period) {
-      const lastChangeId = deps.history.maxStatusChangeId();
-      const { changes, turns } = duringAway(
-        period,
-        lastChangeId,
-        deps.listWorkItems().items,
-      );
-      const turnIds = new Set(turns.map((turn) => turn.workItemId));
       return {
         id: period.id,
         startedAt: period.startedAt,
-        turnsOffAutoRun:
-          period.autoRunChangeId !== null &&
-          deps.history.latestAutoRunChangeId() === period.autoRunChangeId,
-        counts: {
-          turns: turns.length,
-          progress: progressRows(changes, turnIds).length,
-        },
+        turnsOffAutoRun: attempt(
+          () =>
+            period.autoRunChangeId !== null &&
+            deps.history.latestAutoRunChangeId() === period.autoRunChangeId,
+          false,
+        ),
+        counts: attempt(() => countsOf(period), { turns: 0, progress: 0 }),
       };
     },
 
     closing(period, at) {
-      const lastChangeId = deps.history.maxStatusChangeId();
-      const items = deps.listWorkItems().items;
-      const { changes, turns } = duringAway(period, lastChangeId, items);
+      // 時計が戻っても、終わりを始めより前にしない。時間と期間が負にならないようにする。
+      const endedAt =
+        at.getTime() < period.startedAt.getTime() ? period.startedAt : at;
       const startMs = period.startedAt.getTime();
-      const endMs = at.getTime();
-      const running = items
-        .filter((item) => item.status === "running")
-        .map((item) => item.id);
-      const costs = deps.history.runCosts(period.startedAt, [
-        ...period.costsAtStart.keys(),
-      ]);
-      let costUsd = 0;
-      for (const [id, cost] of costs) {
-        costUsd += Math.max(0, cost - (period.costsAtStart.get(id) ?? 0));
-      }
+      const endMs = endedAt.getTime();
+      const lastChangeId = attempt(
+        () => deps.history.maxStatusChangeId(),
+        period.firstChangeId,
+      );
+      const measured = attempt(() => {
+        const items = deps.listWorkItems().items;
+        const { changes, turns } = duringAway(period, lastChangeId, items);
+        const running = items
+          .filter((item) => item.status === "running")
+          .map((item) => item.id);
+        return {
+          turns: sortedTurns(turns),
+          workMs: workMsOf(changes, new Set(running), startMs, endMs),
+          limitedMs: limitedMsOf(
+            changes,
+            deps.history.autoRunOffAt(period.startedAt, endedAt),
+            startMs,
+            endMs,
+          ),
+        };
+      }, NOT_MEASURED);
       return {
-        endedAt: at,
+        endedAt,
         lastChangeId,
         endTag: deps.version.tag,
         endCommit: deps.version.commit,
-        turns: sortedTurns(turns),
-        workMs: workMsOf(changes, new Set(running), startMs, endMs),
-        costUsd,
-        limitedMs: limitedMsOf(
-          changes,
-          deps.history.autoRunOffAt(period.startedAt, at),
-          startMs,
-          endMs,
-        ),
+        turns: measured.turns,
+        workMs: measured.workMs,
+        costUsd: attempt(() => costOf(period), 0),
+        limitedMs: measured.limitedMs,
       };
     },
 
     summary(period) {
       const { end } = period;
-      const changes = deps.history.statusChanges(
-        period.firstChangeId,
-        end.lastChangeId,
+      const changes = attempt(
+        () =>
+          deps.history.statusChanges(period.firstChangeId, end.lastChangeId),
+        [],
       );
-      const names = productNames();
-      const turnRows = end.turns.flatMap((turn) => {
-        const item = deps.workItems.findById(turn.workItemId);
-        return item === undefined ? [] : [rowOf(item, turn.at, names)];
-      });
+      const names = attempt(productNames, new Map<string, string>());
       const turnIds = new Set(end.turns.map((turn) => turn.workItemId));
-      const progress = progressRows(changes, turnIds).map(({ item, at }) =>
-        rowOf(item, at, names),
+      const candidates = progressCandidates(changes, turnIds);
+      const items = attempt(
+        () =>
+          deps.history.liveItems([
+            ...turnIds,
+            ...candidates.map((progress) => progress.workItemId),
+          ]),
+        new Map<string, AwayItem>(),
       );
-      const proposals = deps.history.openProposalCount(
-        period.startedAt,
-        end.endedAt,
+      const turnRows = end.turns.flatMap((turn) => {
+        const item = items.get(turn.workItemId);
+        return item === undefined ? [] : rowsOf(item, turn.at, names);
+      });
+      const progress = candidates.flatMap((candidate) => {
+        const item = items.get(candidate.workItemId);
+        return item === undefined || !isProgressVisible(item.status)
+          ? []
+          : rowsOf(item, candidate.at, names);
+      });
+      const proposals = attempt(
+        () => deps.history.openProposalCount(period.startedAt, end.endedAt),
+        0,
       );
       const from = period.startTag;
       const to = end.endTag;

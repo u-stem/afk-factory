@@ -1,13 +1,32 @@
-import { and, asc, desc, eq, gt, gte, inArray, lte, or } from "drizzle-orm";
+import {
+  and,
+  asc,
+  desc,
+  eq,
+  gt,
+  gte,
+  inArray,
+  isNull,
+  lte,
+  or,
+} from "drizzle-orm";
 
-import type { AwayHistory } from "@/server/application/ports/away-history";
+import type {
+  AwayHistory,
+  AwayItem,
+} from "@/server/application/ports/away-history";
 import type { AwayStatusChange } from "@/server/domain/away";
-import { isWorkItemStatus } from "@/server/domain/work-item";
+import {
+  isWorkItemKind,
+  isWorkItemStatus,
+  type WorkItemStatus,
+} from "@/server/domain/work-item";
 import type { AppDatabase } from "@/server/infrastructure/db/open-database";
 import {
   auditProposals,
   runs,
   settingChanges,
+  workItems,
   workItemStatusChanges,
 } from "@/server/infrastructure/db/schema";
 
@@ -55,13 +74,40 @@ export function latestAutoRunChangeIdIn(
   return latest === undefined ? null : latest.id;
 }
 
+// 1回の問い合わせに渡す ID の数。SQLite の変数の上限を超えないようにする。
+const ID_CHUNK = 500;
+
 /**
  * 離席の要約が読む、記録の読み出しを作る。
  *
  * @param db `openDatabase` で開いた接続。
- * @returns 状態の履歴と、実行の費用と、設定の履歴と、改善案の読み出し。
+ * @param options `onUnreadable` は、読めない行を飛ばしたときに呼ぶ。行の ID と列の名前だけの文を渡す(値は入れない)。
+ * @returns 状態の履歴と、項目と、実行の費用と、設定の履歴と、改善案の読み出し。
  */
-export function createSqliteAwayHistory(db: AppDatabase): AwayHistory {
+export function createSqliteAwayHistory(
+  db: AppDatabase,
+  options: { readonly onUnreadable: (message: string) => void },
+): AwayHistory {
+  // ID を区切って読む。
+  function readItems(ids: readonly string[]) {
+    const rows: (typeof workItems.$inferSelect)[] = [];
+    for (let index = 0; index < ids.length; index += ID_CHUNK) {
+      rows.push(
+        ...db
+          .select()
+          .from(workItems)
+          .where(
+            and(
+              inArray(workItems.id, ids.slice(index, index + ID_CHUNK)),
+              isNull(workItems.deletedAt),
+            ),
+          )
+          .all(),
+      );
+    }
+    return rows;
+  }
+
   return {
     maxStatusChangeId: () => maxStatusChangeIdIn(db),
 
@@ -78,25 +124,75 @@ export function createSqliteAwayHistory(db: AppDatabase): AwayHistory {
         )
         .orderBy(asc(workItemStatusChanges.id))
         .all()
-        .map((row): AwayStatusChange => {
+        .flatMap((row): AwayStatusChange[] => {
           // 状態は、DB では検査しない文字列なので、読み戻すときに確かめる。
           if (
             !isWorkItemStatus(row.fromStatus) ||
             !isWorkItemStatus(row.toStatus)
           ) {
-            throw new Error(
-              `Invalid status change row ${row.id}: ${isWorkItemStatus(row.fromStatus) ? "toStatus" : "fromStatus"} invalid_value`,
+            options.onUnreadable(
+              `Skipped status change row ${row.id}: ${isWorkItemStatus(row.fromStatus) ? "toStatus" : "fromStatus"} invalid_value`,
+            );
+            return [];
+          }
+          return [
+            {
+              id: row.id,
+              workItemId: row.workItemId,
+              from: row.fromStatus,
+              to: row.toStatus,
+              changedAt: row.changedAt,
+              reason: row.reason,
+            },
+          ];
+        });
+    },
+
+    liveStatuses(ids) {
+      const found = new Map<string, WorkItemStatus>();
+      for (let index = 0; index < ids.length; index += ID_CHUNK) {
+        const rows = db
+          .select({ id: workItems.id, status: workItems.status })
+          .from(workItems)
+          .where(
+            and(
+              inArray(workItems.id, ids.slice(index, index + ID_CHUNK)),
+              isNull(workItems.deletedAt),
+            ),
+          )
+          .all();
+        for (const row of rows) {
+          if (isWorkItemStatus(row.status)) {
+            found.set(row.id, row.status);
+          } else {
+            options.onUnreadable(
+              `Skipped work item row ${row.id}: status invalid_value`,
             );
           }
-          return {
-            id: row.id,
-            workItemId: row.workItemId,
-            from: row.fromStatus,
-            to: row.toStatus,
-            changedAt: row.changedAt,
-            reason: row.reason,
-          };
+        }
+      }
+      return found;
+    },
+
+    liveItems(ids) {
+      const found = new Map<string, AwayItem>();
+      for (const row of readItems(ids)) {
+        if (!isWorkItemStatus(row.status) || !isWorkItemKind(row.kind)) {
+          options.onUnreadable(
+            `Skipped work item row ${row.id}: ${isWorkItemStatus(row.status) ? "kind" : "status"} invalid_value`,
+          );
+          continue;
+        }
+        found.set(row.id, {
+          id: row.id,
+          number: row.number,
+          title: row.title,
+          kind: row.kind,
+          status: row.status,
+          productId: row.productId,
         });
+      }
+      return found;
     },
 
     runCosts(since, runIds) {

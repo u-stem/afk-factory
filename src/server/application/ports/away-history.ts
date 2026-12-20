@@ -1,4 +1,16 @@
 import type { AwayStatusChange } from "@/server/domain/away";
+import type { WorkItemKind, WorkItemStatus } from "@/server/domain/work-item";
+
+/** 離席の要約の行に要る、作業項目の値。 */
+export type AwayItem = {
+  readonly id: string;
+  readonly number: number;
+  readonly title: string;
+  readonly kind: WorkItemKind;
+  readonly status: WorkItemStatus;
+  /** 項目の生のプロダクトの ID。消したプロダクトの ID も含む。 */
+  readonly productId: string | null;
+};
 
 /**
  * 離席の要約が読む、記録の読み出し。
@@ -12,8 +24,18 @@ export interface AwayHistory {
   /**
    * 状態の履歴のうち、`afterId` より後で `uptoId` までの行を、通し番号の昇順に返す。
    * 作業項目を完全に消すと、その項目の行も消えるので、返さない。
+   * 読めない行は、飛ばして記録する。1行のために、全体を返せなくしないため。
    */
   statusChanges(afterId: number, uptoId: number): readonly AwayStatusChange[];
+
+  /**
+   * 削除の印のない項目の状態を、ID ごとに返す。完全に消えた項目と、削除の印のある項目は、キーに入らない。
+   * 件数を数えるだけの読みが、項目を1件ずつ引かずに済むための、1回の問い合わせである。
+   */
+  liveStatuses(ids: readonly string[]): ReadonlyMap<string, WorkItemStatus>;
+
+  /** 削除の印のない項目を、ID ごとにまとめて返す。キーの入り方は `liveStatuses` と同じ。状態の読めない行は、飛ばして記録する。 */
+  liveItems(ids: readonly string[]): ReadonlyMap<string, AwayItem>;
 
   /**
    * 実行の費用(米ドル)を、実行の ID ごとに返す。

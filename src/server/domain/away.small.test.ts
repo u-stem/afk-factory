@@ -59,7 +59,7 @@ describe("workMsOf", () => {
     expect(workMsOf([], new Set(["a"]), START, END)).toBe(120 * MINUTE);
   });
 
-  test("adds the time of items that ran at the same time", () => {
+  test("counts the time of items that ran at the same time once", () => {
     const changes = [
       change("a", "todo", "running", 10),
       change("b", "todo", "running", 20),
@@ -67,7 +67,38 @@ describe("workMsOf", () => {
       change("b", "running", "done", 40),
     ];
 
-    expect(workMsOf(changes, new Set(), START, END)).toBe(40 * MINUTE);
+    expect(workMsOf(changes, new Set(), START, END)).toBe(30 * MINUTE);
+  });
+
+  test("adds the time of items that ran one after the other", () => {
+    const changes = [
+      change("a", "todo", "running", 10),
+      change("a", "running", "done", 20),
+      change("b", "todo", "running", 30),
+      change("b", "running", "done", 50),
+    ];
+
+    expect(workMsOf(changes, new Set(), START, END)).toBe(30 * MINUTE);
+  });
+
+  test("counts an item that ran inside the time of another once", () => {
+    const changes = [
+      change("a", "todo", "running", 10),
+      change("b", "todo", "running", 20),
+      change("b", "running", "done", 30),
+      change("a", "running", "done", 100),
+    ];
+
+    expect(workMsOf(changes, new Set(), START, END)).toBe(90 * MINUTE);
+  });
+
+  test("counts an item that ran the whole away once with the others", () => {
+    const changes = [
+      change("a", "todo", "running", 10),
+      change("a", "running", "done", 20),
+    ];
+
+    expect(workMsOf(changes, new Set(["b"]), START, END)).toBe(120 * MINUTE);
   });
 
   test("cuts a time outside the away", () => {

@@ -33,11 +33,26 @@ function groupByItem(
   return grouped;
 }
 
+type Span = { readonly from: number; readonly to: number };
+
+// 区間の和集合の長さ。重なる区間は、1回だけ数える。
+function unionMs(spans: readonly Span[]): number {
+  const sorted = spans.toSorted((a, b) => a.from - b.from);
+  let total = 0;
+  let reach = Number.NEGATIVE_INFINITY;
+  for (const span of sorted) {
+    const from = Math.max(span.from, reach);
+    if (span.to > from) total += span.to - from;
+    reach = Math.max(reach, span.to);
+  }
+  return total;
+}
+
 /**
  * 離席の間に、ファクトリーが作業した時間(ミリ秒)を数える。
  *
- * 項目が進行中に入ってから出るまでを、離席の期間で切って足す。実行が動いた時間の列(`runs.active_ms`)は、起動の終わりにまとめて足すので使わない。
- * 同時に動いた項目は、それぞれの時間を足す。
+ * 項目が進行中に入ってから出るまでを、離席の期間で切る。実行が動いた時間の列(`runs.active_ms`)は、起動の終わりにまとめて足すので使わない。
+ * 同時に動いた項目の時間は、重なりを1回だけ数える。時計で測った、ファクトリーが動いていた時間である。
  * 離席の前から進行中の項目は、始めから数える。離席の後まで進行中の項目は、終わりまで数える。
  * 離席の間に移り変わりがなく、進行中のままだった項目は、`runningNow` で見つけ、期間ぜんたいを数える。
  *
@@ -45,6 +60,7 @@ function groupByItem(
  * @param runningNow 終わりの時点で進行中の項目の ID。
  * @param startMs 離席の始めの時刻(UTC のミリ秒)。
  * @param endMs 離席の終わりの時刻(UTC のミリ秒)。
+ * @returns 作業した時間(ミリ秒)。0 以上で、離席の長さを超えない。
  */
 export function workMsOf(
   changes: readonly AwayStatusChange[],
@@ -53,7 +69,7 @@ export function workMsOf(
   endMs: number,
 ): number {
   const grouped = groupByItem(changes);
-  let total = 0;
+  const spans: Span[] = [];
   for (const rows of grouped.values()) {
     let since: number | null = null;
     for (const [index, row] of rows.entries()) {
@@ -63,16 +79,16 @@ export function workMsOf(
       if (row.to === "running" && since === null) {
         since = at;
       } else if (row.to !== "running" && since !== null) {
-        total += at - since;
+        spans.push({ from: since, to: at });
         since = null;
       }
     }
-    if (since !== null) total += endMs - since;
+    if (since !== null) spans.push({ from: since, to: endMs });
   }
   for (const id of runningNow) {
-    if (!grouped.has(id)) total += endMs - startMs;
+    if (!grouped.has(id)) spans.push({ from: startMs, to: endMs });
   }
-  return total;
+  return unionMs(spans);
 }
 
 /**
@@ -86,6 +102,7 @@ export function workMsOf(
  * @param autoRunOffAtMs 離席の間に、自動進行が切れた時刻(UTC のミリ秒)。
  * @param startMs 離席の始めの時刻(UTC のミリ秒)。
  * @param endMs 離席の終わりの時刻(UTC のミリ秒)。
+ * @returns 実行が止まっていた時間(ミリ秒)。0 以上で、離席の長さを超えない。
  */
 export function limitedMsOf(
   changes: readonly AwayStatusChange[],
@@ -93,7 +110,7 @@ export function limitedMsOf(
   startMs: number,
   endMs: number,
 ): number {
-  const spans: { readonly from: number; readonly to: number }[] = [];
+  const spans: Span[] = [];
   for (const rows of groupByItem(changes).values()) {
     rows.forEach((row, index) => {
       if (row.to !== "paused" || row.reason !== "usage_limit") return;
@@ -107,16 +124,7 @@ export function limitedMsOf(
       spans.push({ from, to: Math.min(leftAt, offAt ?? endMs) });
     });
   }
-  // 始めの早い順に並べ、重なる区間をつないで足す。
-  spans.sort((a, b) => a.from - b.from);
-  let total = 0;
-  let reach = startMs;
-  for (const span of spans) {
-    const from = Math.max(span.from, reach);
-    if (span.to > from) total += span.to - from;
-    reach = Math.max(reach, span.to);
-  }
-  return total;
+  return unionMs(spans);
 }
 
 /** 「進んだこと」の1行の元。 */
@@ -133,6 +141,7 @@ export type AwayProgress = {
  * 中止、削除、今あなたの番の項目を外すのは、項目を読める呼び出し側である。
  *
  * @param changes 離席の間の移り変わり。通し番号の昇順。
+ * @returns 項目ごとの最後の1行。新しい順。
  */
 export function progressOf(
   changes: readonly AwayStatusChange[],
@@ -168,6 +177,7 @@ export type AwayTurn = {
  * 時刻は、今の状態へ移った最後の行である。その行がなければ、最後の行である。行がなければ null。
  *
  * @param input `current` は今が人の番の項目と、その状態。`turnsAtStart` は離席の始めに人の番だった項目の ID。`changes` は離席の間の移り変わり(通し番号の昇順)。
+ * @returns 離席の間に番になった項目。受け取った値に、番になった時刻(`at`)を足したもの。
  */
 export function turnsDuringAway<
   Turn extends {

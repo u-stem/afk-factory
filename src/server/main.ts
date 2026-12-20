@@ -1672,17 +1672,25 @@ const listWorkItems = createListWorkItems({
   issues: issueIntakeStore,
   stopResumes,
 });
+// 読めない離席の行を飛ばしたときの記録。文は、行の ID と列の名前だけで、行の値を含まない。
+function unreadableAwayLogger(message: string): void {
+  logError("Unreadable away record:", message);
+}
 // 離席。画面の API だけが使う。自動進行の入切は、設定の履歴に、画面の入口(`api`)として書く。
 // 離席の幕の件数と、終えたときの要約は、同じ読み(`awayReader`)で決める。
-const awayPeriods = createSqliteAwayPeriodRepository(db, { entry: "api" });
+const awayPeriods = createSqliteAwayPeriodRepository(db, {
+  entry: "api",
+  onUnreadable: unreadableAwayLogger,
+});
 const awayReader = createAwayReader({
   listWorkItems,
-  workItems: repository,
+  cleanReviews,
   products: productRepository,
   runs: runRepository,
   claimChecks: createSqlitePrClaimCheckRepository(db),
-  history: createSqliteAwayHistory(db),
+  history: createSqliteAwayHistory(db, { onUnreadable: unreadableAwayLogger }),
   version: serverVersion,
+  onError: errorNameLogger("Error in the away:"),
 });
 const awayState = createAwayState({ periods: awayPeriods, reader: awayReader });
 const apiUseCases: ApiUseCases = {

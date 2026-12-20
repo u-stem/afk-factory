@@ -76,6 +76,7 @@ function pausedTurn(item: HumanTurnSource): HumanTurnKind | null {
  * 除くのは、答えた後の入力待ち、「再開」を求めた一時停止、ファクトリーが自分で再開する一時停止、人が止めた一時停止、
  * やり直しを待つ一時停止である。
  * 一覧の項目は、すべて決める材料を持つので、読み足さない。
+ * 指摘がなく、投稿が片づくのを待つレビューの項目は、ここでは番になる。人の出番(`attention`)と同じく番から外すのは、要約を読む側である(`createAwayReader`)。
  *
  * @param item 項目の状態と、材料。
  * @returns 人の番の種類。人の番でなければ null。

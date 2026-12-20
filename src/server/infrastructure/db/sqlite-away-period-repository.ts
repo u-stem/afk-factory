@@ -25,24 +25,44 @@ const turnsSchema = z.array(
 
 type Row = typeof awayPeriods.$inferSelect;
 
-// JSON の列を読み戻す。読めなければ、行の ID と列の名前を付けて投げる。
+// JSON の列を読み戻す。JSON でないか、決めた形でなければ undefined。
 function parseColumn<Output>(
   schema: z.ZodType<Output>,
   text: string,
-  row: Row,
-  column: string,
-): Output {
+): Output | undefined {
   try {
     const parsed = schema.safeParse(JSON.parse(text));
-    if (parsed.success) return parsed.data;
+    return parsed.success ? parsed.data : undefined;
   } catch {
     // JSON でない値は、決めた形でない値と同じに扱う。
+    return undefined;
   }
-  throw new Error(`Invalid away period row ${row.id}: ${column} invalid_value`);
+}
+
+type Report = (message: string) => void;
+
+// 始めの JSON の列を読み戻す。読めなければ、既定の値を使い、行の ID と列の名前だけを記録する。
+// 始めの列が壊れても、離席を続けて、終えられるようにするため。壊れた列は、番だった項目と費用の差を失うだけである。
+function readStartColumn<Output>(
+  schema: z.ZodType<Output>,
+  text: string,
+  fallback: Output,
+  where: {
+    readonly row: Row;
+    readonly column: string;
+    readonly report: Report;
+  },
+): Output {
+  const value = parseColumn(schema, text);
+  if (value !== undefined) return value;
+  where.report(
+    `Invalid away period row ${where.row.id}: ${where.column} invalid_value`,
+  );
+  return fallback;
 }
 
 // 始めの列を読み戻す。
-function decodeStart(row: Row): AwayPeriod {
+function decodeStart(row: Row, report: Report): AwayPeriod {
   return {
     id: row.id,
     startedAt: row.startedAt,
@@ -50,22 +70,32 @@ function decodeStart(row: Row): AwayPeriod {
     startCommit: row.startCommit,
     firstChangeId: row.firstChangeId,
     autoRunChangeId: row.autoRunChangeId,
-    turnsAtStart: parseColumn(
-      turnsAtStartSchema,
-      row.turnsAtStart,
+    turnsAtStart: readStartColumn(turnsAtStartSchema, row.turnsAtStart, [], {
       row,
-      "turnsAtStart",
-    ),
+      column: "turnsAtStart",
+      report,
+    }),
     costsAtStart: new Map(
       Object.entries(
-        parseColumn(costsAtStartSchema, row.costsAtStart, row, "costsAtStart"),
+        readStartColumn(
+          costsAtStartSchema,
+          row.costsAtStart,
+          {},
+          {
+            row,
+            column: "costsAtStart",
+            report,
+          },
+        ),
       ),
     ),
   };
 }
 
 // 終えた行を読み戻す。終わりの列は、終えた行だけが、すべて持つ。
-function decodeEnded(row: Row): EndedAwayPeriod {
+// 読めなければ、行の ID と列の名前だけを記録して、見つけなかったことにする。
+// 終えた離席の要約が読めないために、続いている離席を始めることも終えることも、止めないため。
+function decodeEnded(row: Row, report: Report): EndedAwayPeriod | undefined {
   const { endedAt, lastChangeId, turns, workMs, costUsd, limitedMs } = row;
   if (
     endedAt === null ||
@@ -75,16 +105,22 @@ function decodeEnded(row: Row): EndedAwayPeriod {
     costUsd === null ||
     limitedMs === null
   ) {
-    throw new Error(`Invalid away period row ${row.id}: end invalid_value`);
+    report(`Invalid away period row ${row.id}: end invalid_value`);
+    return undefined;
+  }
+  const turnList = parseColumn(turnsSchema, turns);
+  if (turnList === undefined) {
+    report(`Invalid away period row ${row.id}: turns invalid_value`);
+    return undefined;
   }
   return {
-    ...decodeStart(row),
+    ...decodeStart(row, report),
     end: {
       endedAt,
       lastChangeId,
       endTag: row.endTag,
       endCommit: row.endCommit,
-      turns: parseColumn(turnsSchema, turns, row, "turns").map((turn) => ({
+      turns: turnList.map((turn) => ({
         workItemId: turn.workItemId,
         at: turn.at === null ? null : new Date(turn.at),
       })),
@@ -107,9 +143,13 @@ function decodeEnded(row: Row): EndedAwayPeriod {
  */
 export function createSqliteAwayPeriodRepository(
   db: AppDatabase,
-  options: { readonly entry: SettingChangeEntry },
+  options: {
+    readonly entry: SettingChangeEntry;
+    /** 読めない列を飛ばしたときと、読めない行を見つけなかったことにしたときに呼ぶ。行の ID と列の名前だけの文を渡す。 */
+    readonly onUnreadable: (message: string) => void;
+  },
 ): AwayPeriodRepository {
-  const { entry } = options;
+  const { entry, onUnreadable } = options;
 
   function findOpenIn(
     source: Pick<AppDatabase, "select">,
@@ -119,7 +159,7 @@ export function createSqliteAwayPeriodRepository(
       .from(awayPeriods)
       .where(isNull(awayPeriods.endedAt))
       .get();
-    return row === undefined ? undefined : decodeStart(row);
+    return row === undefined ? undefined : decodeStart(row, onUnreadable);
   }
 
   return {
@@ -131,7 +171,7 @@ export function createSqliteAwayPeriodRepository(
         .from(awayPeriods)
         .where(and(eq(awayPeriods.id, id), isNotNull(awayPeriods.endedAt)))
         .get();
-      return row === undefined ? undefined : decodeEnded(row);
+      return row === undefined ? undefined : decodeEnded(row, onUnreadable);
     },
 
     findLastEnded() {
@@ -142,7 +182,7 @@ export function createSqliteAwayPeriodRepository(
         .orderBy(desc(awayPeriods.endedAt), desc(awayPeriods.id))
         .limit(1)
         .get();
-      return row === undefined ? undefined : decodeEnded(row);
+      return row === undefined ? undefined : decodeEnded(row, onUnreadable);
     },
 
     start(input) {

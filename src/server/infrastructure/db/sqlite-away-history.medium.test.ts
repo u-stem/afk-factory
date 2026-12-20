@@ -1,5 +1,7 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 
+import { eq } from "drizzle-orm";
+
 import {
   type AppDatabase,
   openDatabase,
@@ -7,6 +9,7 @@ import {
 import {
   auditProposals,
   runs,
+  workItems,
   workItemStatusChanges,
 } from "@/server/infrastructure/db/schema";
 import { createSqliteAwayHistory } from "@/server/infrastructure/db/sqlite-away-history";
@@ -21,10 +24,12 @@ function at(minutes: number): Date {
 
 let db: AppDatabase;
 let clockMinutes = 0;
+let unreadable: string[] = [];
 
 beforeEach(() => {
   db = openDatabase(":memory:");
   clockMinutes = 0;
+  unreadable = [];
   createSqliteWorkItemRepository(db).add({
     id: "item-a",
     source: "ui",
@@ -44,7 +49,9 @@ afterEach(() => {
 });
 
 function history() {
-  return createSqliteAwayHistory(db);
+  return createSqliteAwayHistory(db, {
+    onUnreadable: (message) => unreadable.push(message),
+  });
 }
 
 function settings() {
@@ -123,16 +130,120 @@ describe("statusChanges", () => {
     ]);
   });
 
-  test("throws for a row with a status outside the list", () => {
+  test("skips a row with a status outside the list and says so", () => {
     addChange("todo", "nowhere", 1);
+    addChange("running", "done", 2);
 
-    expect(() => history().statusChanges(0, 1)).toThrow("toStatus");
+    expect([
+      history()
+        .statusChanges(0, 2)
+        .map((row) => row.id),
+      unreadable,
+    ]).toEqual([[2], ["Skipped status change row 1: toStatus invalid_value"]]);
   });
 
-  test("throws for a row with a first status outside the list", () => {
+  test("skips a row with a first status outside the list and says so", () => {
     addChange("nowhere", "running", 1);
 
-    expect(() => history().statusChanges(0, 1)).toThrow("fromStatus");
+    expect([history().statusChanges(0, 1), unreadable]).toEqual([
+      [],
+      ["Skipped status change row 1: fromStatus invalid_value"],
+    ]);
+  });
+});
+
+describe("liveStatuses and liveItems", () => {
+  function addItem(id: string, number: number) {
+    createSqliteWorkItemRepository(db).add({
+      id,
+      source: "ui",
+      title: `Title ${id}`,
+      kind: "investigation",
+      description: "",
+      productId: null,
+      repository: null,
+      status: "running",
+      createdAt: T0,
+      updatedAt: T0,
+    });
+    db.update(workItems).set({ number }).where(eq(workItems.id, id)).run();
+  }
+
+  test("returns the statuses of the items that are alive", () => {
+    addItem("item-b", 2);
+
+    expect([...history().liveStatuses(["item-a", "item-b", "item-x"])]).toEqual(
+      [
+        ["item-a", "todo"],
+        ["item-b", "running"],
+      ],
+    );
+  });
+
+  test("leaves out an item that was deleted", () => {
+    db.update(workItems)
+      .set({ deletedAt: T0 })
+      .where(eq(workItems.id, "item-a"))
+      .run();
+
+    expect([...history().liveStatuses(["item-a"])]).toEqual([]);
+  });
+
+  test("reads more ids than one query takes", () => {
+    const ids = Array.from({ length: 1200 }, (_, index) => `missing-${index}`);
+
+    expect([...history().liveStatuses([...ids, "item-a"])]).toEqual([
+      ["item-a", "todo"],
+    ]);
+  });
+
+  test("returns the values of a row for the summary", () => {
+    addItem("item-b", 7);
+
+    expect(history().liveItems(["item-b"]).get("item-b")).toEqual({
+      id: "item-b",
+      number: 7,
+      title: "Title item-b",
+      kind: "investigation",
+      status: "running",
+      productId: null,
+    });
+  });
+
+  test("returns nothing for no ids", () => {
+    expect([...history().liveItems([])]).toEqual([]);
+  });
+
+  test("skips a row with a status outside the list in both reads", () => {
+    db.update(workItems)
+      .set({ status: "nowhere" })
+      .where(eq(workItems.id, "item-a"))
+      .run();
+
+    expect([
+      [...history().liveStatuses(["item-a"])],
+      [...history().liveItems(["item-a"])],
+      unreadable,
+    ]).toEqual([
+      [],
+      [],
+      [
+        "Skipped work item row item-a: status invalid_value",
+        "Skipped work item row item-a: status invalid_value",
+      ],
+    ]);
+  });
+
+  test("skips a row with a kind outside the list", () => {
+    db.update(workItems)
+      .set({ kind: "nowhere" })
+      .where(eq(workItems.id, "item-a"))
+      .run();
+
+    expect([[...history().liveItems(["item-a"])], unreadable]).toEqual([
+      [],
+      ["Skipped work item row item-a: kind invalid_value"],
+    ]);
   });
 });
 

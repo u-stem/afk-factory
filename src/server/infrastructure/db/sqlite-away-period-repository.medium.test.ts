@@ -29,8 +29,10 @@ const CLOCK = { now: () => T0 };
 
 let dir: string;
 let db: AppDatabase;
+let unreadable: string[] = [];
 
 beforeEach(() => {
+  unreadable = [];
   dir = mkdtempSync(join(tmpdir(), "afk-factory-away-"));
   db = openDatabase(join(dir, "afk.db"));
 });
@@ -41,7 +43,10 @@ afterEach(() => {
 });
 
 function repository(database: AppDatabase = db) {
-  return createSqliteAwayPeriodRepository(database, { entry: "api" });
+  return createSqliteAwayPeriodRepository(database, {
+    entry: "api",
+    onUnreadable: (message) => unreadable.push(message),
+  });
 }
 
 function settings(database: AppDatabase = db) {
@@ -514,7 +519,7 @@ describe("find", () => {
     expect(repository().findLastEnded()?.id).toBe("away-2");
   });
 
-  test("throws for a row that ended without the rest of the end", () => {
+  test("finds nothing for a row that ended without the rest of the end, and says so", () => {
     db.insert(awayPeriods)
       .values({
         id: "away-half",
@@ -526,38 +531,55 @@ describe("find", () => {
       })
       .run();
 
-    expect(() => repository().findLastEnded()).toThrow("away-half");
+    expect([repository().findLastEnded(), unreadable]).toEqual([
+      undefined,
+      ["Invalid away period row away-half: end invalid_value"],
+    ]);
   });
 
-  test("throws for a row whose JSON has another shape", () => {
+  test("finds nothing for a row whose turns cannot be read, and says so", () => {
+    repository().start(startInput());
+    repository().end(endInput());
+    db.update(awayPeriods).set({ turns: "not json" }).run();
+
+    expect([repository().findEndedById("away-1"), unreadable]).toEqual([
+      undefined,
+      ["Invalid away period row away-1: turns invalid_value"],
+    ]);
+  });
+
+  test("goes on with an open away whose JSON of the start has another shape", () => {
     db.insert(awayPeriods)
       .values({
         id: "away-shape",
         startedAt: T0,
-        firstChangeId: 0,
+        firstChangeId: 3,
         turnsAtStart: '"item-a"',
-        costsAtStart: "{}",
+        costsAtStart: "[]",
       })
       .run();
 
-    expect(() => repository().findOpen()).toThrow("away-shape");
+    const open = repository().findOpen();
+
+    expect([
+      open?.id,
+      open?.firstChangeId,
+      open?.turnsAtStart,
+      [...(open?.costsAtStart ?? [])],
+      unreadable,
+    ]).toEqual([
+      "away-shape",
+      3,
+      [],
+      [],
+      [
+        "Invalid away period row away-shape: turnsAtStart invalid_value",
+        "Invalid away period row away-shape: costsAtStart invalid_value",
+      ],
+    ]);
   });
 
-  test("throws for a row whose JSON has another shape", () => {
-    db.insert(awayPeriods)
-      .values({
-        id: "away-shape",
-        startedAt: T0,
-        firstChangeId: 0,
-        turnsAtStart: '"item-a"',
-        costsAtStart: "{}",
-      })
-      .run();
-
-    expect(() => repository().findOpen()).toThrow("away-shape");
-  });
-
-  test("throws for a row that cannot be read", () => {
+  test("goes on with an open away whose JSON of the start is not JSON", () => {
     db.insert(awayPeriods)
       .values({
         id: "away-bad",
@@ -568,6 +590,20 @@ describe("find", () => {
       })
       .run();
 
-    expect(() => repository().findOpen()).toThrow("away-bad");
+    expect(repository().findOpen()?.turnsAtStart).toEqual([]);
+  });
+
+  test("ends an open away whose JSON of the start is broken", () => {
+    db.insert(awayPeriods)
+      .values({
+        id: "away-1",
+        startedAt: T0,
+        firstChangeId: 0,
+        turnsAtStart: "not json",
+        costsAtStart: "not json",
+      })
+      .run();
+
+    expect(repository().end(endInput())?.period.end.endedAt).toEqual(T1);
   });
 });
