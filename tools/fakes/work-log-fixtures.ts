@@ -2,7 +2,7 @@
  * 偽の claude が、作業の呼び出し(実装、直し、修正依頼)で書く、作業ログの素材。
  *
  * 作業ログのタブの画面で読めるよう、本物の stream-json の形(`assistant` と `user` の行)で、文、考え、道具の呼び出しと結果を出す。
- * 内容は、エラーで終わる結果、長くて真ん中を省かれる結果、サブエージェントの中の行、画像だけの結果、説明のあるコマンドとないコマンドの並び、長い Markdown の報告、結果をまだ返していない呼び出し、答えを出す道具の呼び出しを含む。
+ * 内容は、エラーで終わる結果、長くて真ん中を省かれる結果、サブエージェントの中の行、画像だけの結果、説明のあるコマンドとないコマンドの並び、最初の行だけでは何をしたか分からない複数行のコマンド、長い Markdown の報告、結果をまだ返していない呼び出し、答えを出す道具の呼び出しを含む。
  * 時刻は、`assistant` の行が `timestamp` に持つ。起動の印(`system/init`)と終わりの印(`result`)の `written_at` は、`fake-claude.ts` が足す。
  */
 
@@ -361,8 +361,8 @@ function baseWorkLines(input: {
     ),
     ...bash(
       "toolu_fake_bash_11",
-      "cat > src/components/product-row.test.tsx <<'EOF'\nimport { expect, test } from \"bun:test\";\nEOF",
-      null,
+      "python3 - <<'EOF'\nfrom pathlib import Path\npath = Path('src/components/product-row.test.tsx')\npath.write_text(path.read_text().replace('stock: 5', 'stock: 3'))\nEOF",
+      "テストの見本の在庫を、しきい値より小さい数に書き換えて、強調の印が付く場合も確かめられるようにする",
       "",
     ),
     ...bash("toolu_fake_bash_12", "bunx tsc --noEmit", "型検査を流す", ""),

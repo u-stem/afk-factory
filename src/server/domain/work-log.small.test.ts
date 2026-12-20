@@ -358,6 +358,7 @@ describe("buildWorkLog", () => {
           at: AT,
           name: "Bash",
           summary: { text: "ls", mono: true },
+          description: null,
           input: "command: ls",
           inputCut: false,
           result: {
@@ -369,6 +370,16 @@ describe("buildWorkLog", () => {
           },
           nested: false,
         },
+      ]);
+    });
+
+    test("keeps the description of a command next to its summary", () => {
+      expect(
+        buildWorkLog([
+          use("t1", "Bash", { command: "ls", description: "List the files" }),
+        ]),
+      ).toMatchObject([
+        { summary: { text: "ls", mono: true }, description: "List the files" },
       ]);
     });
 

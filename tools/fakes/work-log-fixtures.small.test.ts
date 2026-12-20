@@ -103,6 +103,15 @@ describe("workLines of an implementation", () => {
     expect(new Set(hasDescription)).toEqual(new Set([true, false]));
   });
 
+  test("has a command of many lines that its description explains", () => {
+    expect(
+      tools(entriesOf("implement", false)).some(
+        (entry) =>
+          entry.description !== null && entry.summary?.text.endsWith("…"),
+      ),
+    ).toBe(true);
+  });
+
   test("shows every command as the command, in the code font", () => {
     const monos = tools(entriesOf("implement", false))
       .filter((entry) => entry.name === "Bash")

@@ -28,6 +28,7 @@ import type {
   WorkLogEntry,
 } from "@/client/features/work-items/api/work-items-api";
 import { AgentMarkdown } from "@/client/features/work-items/components/agent-markdown";
+import { CommandDescription } from "@/client/features/work-items/components/command-description";
 import { LaunchCost } from "@/client/features/work-items/components/launch-cost";
 import { LaunchNoteView } from "@/client/features/work-items/components/launch-note";
 import { LaunchVersion } from "@/client/features/work-items/components/launch-version";
@@ -160,12 +161,14 @@ function CutNote({ children }: { children: string }) {
 // フォーカスの輪は、行の内側に描く(`ring-inset`)。外へ広げずに済むため。
 // 開く矢印は右端に置き、行の字の位置を、文と動かさない。押せることは、ホバーとフォーカスのときと、ホバーのない端末で見せる。
 // 開いたときと読み直したときは、元からある中身を動かさない(外の `AnimatePresence` の `initial={false}`)。
+// `note` は、見出しの2行目。印と矢印の下まで幅を使い、左は1行目の字にそろえる(アイコンの 14px と間の 8px)。
 function Disclosure({
   open,
   onToggle,
   icon: Icon,
   summary,
   mark,
+  note,
   children,
 }: {
   open: boolean;
@@ -173,6 +176,7 @@ function Disclosure({
   icon: LucideIcon;
   summary: ReactNode;
   mark?: ReactNode;
+  note?: ReactNode;
   children: ReactNode;
 }) {
   const bodyId = useId();
@@ -184,24 +188,29 @@ function Disclosure({
           aria-expanded={open}
           aria-controls={bodyId}
           onClick={() => onToggle(!open)}
-          className="group/row flex min-h-[26px] w-full items-center gap-2 rounded-md px-2 py-[3px] text-left text-[13px] leading-5 text-muted-foreground transition-[background-color] outline-none hover:bg-accent/60 focus-visible:ring-[3px] focus-visible:ring-ring/50 focus-visible:ring-inset active:bg-accent aria-expanded:text-foreground"
+          className="group/row block min-h-[26px] w-full rounded-md px-2 py-[3px] text-left text-[13px] leading-5 text-muted-foreground transition-[background-color] outline-none hover:bg-accent/60 focus-visible:ring-[3px] focus-visible:ring-ring/50 focus-visible:ring-inset active:bg-accent aria-expanded:text-foreground"
         >
-          <Icon aria-hidden="true" className="size-3.5 shrink-0" />
-          {summary}
-          {mark}
-          {/* 開くと下を向く。動きを減らす設定では、回る動きは MotionConfig がすぐ終わらせる。 */}
-          <m.span
-            aria-hidden="true"
-            className={cn(
-              "inline-flex shrink-0 text-muted-foreground transition-[opacity] group-hover/row:opacity-100 group-focus-visible/row:opacity-100 [@media(hover:none)]:opacity-100",
-              open ? "opacity-100" : "opacity-0",
-            )}
-            initial={false}
-            animate={{ rotate: open ? 90 : 0 }}
-            transition={SIDEBAR_LABEL_TRANSITION}
-          >
-            <ChevronRightIcon className="size-4" />
-          </m.span>
+          <span className="flex items-center gap-2">
+            <Icon aria-hidden="true" className="size-3.5 shrink-0" />
+            {summary}
+            {mark}
+            {/* 開くと下を向く。動きを減らす設定では、回る動きは MotionConfig がすぐ終わらせる。 */}
+            <m.span
+              aria-hidden="true"
+              className={cn(
+                "inline-flex shrink-0 text-muted-foreground transition-[opacity] group-hover/row:opacity-100 group-focus-visible/row:opacity-100 [@media(hover:none)]:opacity-100",
+                open ? "opacity-100" : "opacity-0",
+              )}
+              initial={false}
+              animate={{ rotate: open ? 90 : 0 }}
+              transition={SIDEBAR_LABEL_TRANSITION}
+            >
+              <ChevronRightIcon className="size-4" />
+            </m.span>
+          </span>
+          {note !== undefined && (
+            <span className="block pl-[22px]">{note}</span>
+          )}
         </button>
       </div>
       {/* `aria-controls` の先は、閉じている間も残す。 */}
@@ -342,6 +351,11 @@ function ToolRow({
       icon={TOOL_ICONS[kind]}
       summary={<ToolSummary entry={entry} kind={kind} />}
       mark={mark === null ? undefined : <ToolMark mark={mark} />}
+      note={
+        entry.description === null ? undefined : (
+          <CommandDescription text={entry.description} />
+        )
+      }
     >
       <div className="flex flex-col gap-2">
         <div>
