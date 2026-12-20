@@ -24,7 +24,7 @@ export const REVIEW_DRAFTS = ["all", "others", "none"] as const;
 export type ReviewDraft = (typeof REVIEW_DRAFTS)[number];
 
 /** `ParallelRuns` の値の一覧。画面の選択肢の並びでもある。 */
-const PARALLEL_RUNS = [1, 2, 3] as const;
+export const PARALLEL_RUNS = [1, 2, 3] as const;
 
 /** 同時に進められる実行の数。1 なら、1つずつ進める。 */
 type ParallelRuns = (typeof PARALLEL_RUNS)[number];
