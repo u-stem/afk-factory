@@ -135,11 +135,12 @@ function subscribePreference(listener: () => void): () => void {
   };
 }
 
-function looking(): boolean {
+function looking(away: boolean): boolean {
   return isLookingAtPage({
     visible: document.visibilityState === "visible",
     focused: document.hasFocus(),
     active: activity.isActive(),
+    away,
   });
 }
 
@@ -152,6 +153,7 @@ function looking(): boolean {
  * サービスワーカーは、通知の API があるブラウザでは、読み込みの後に登録する。通知を押すと、そこから画面を移す知らせが届き、ルーターで移る。
  * 人の出番が増えたら、1つにつき1回だけ出し(`planNotifications`)、解けたものは閉じる。出せなかったものは、次の読み直しでもう一度出す(`syncNotifications`)。
  * 人がページを見ているとき(見えていて、フォーカスがあり、60秒以内に入力があったとき)は、通知を出さずに知らせ済みにする。
+ * 離席中は、ページが見えていても、見ていないとみなす。離席を始めたときに、入力の記録も捨てる。始めた直後の出番も、通知するため。
  * 読み直しは重ねず、同じオリジンのタブどうしも、Web Locks で同時に動かさない。
  * 切ったとき(許可が外れたときも)は、出ている通知をすべて閉じる。
  * 入にしたときに、今ある人の出番は、知らせ済みにする。一度に通知が並ばないため。
@@ -160,10 +162,12 @@ function looking(): boolean {
  * 許可の確認は、押した操作の中で、同期で呼ぶ。設定の画面のスイッチも、⌘K の選択も、確認を出す前に待たない(ユーザー操作として数えられるため)。
  *
  * @param attention ルートの loader が読んだ、人の出番。ファクトリーを読めていなければ undefined で、通知は出し入れしない。
+ * @param away 離席中か。ファクトリーの状態の `away` が持つかで決める。
  * @returns 入切。通知の API がないブラウザでは undefined(コマンドは出さず、設定の画面のスイッチは、使えないことを伝える)。
  */
 export function useNotifications(
   attention: readonly AttentionEntry[] | undefined,
+  away: boolean,
 ): NotificationsSwitch | undefined {
   const router = useRouter();
   const supported = notificationsSupported();
@@ -198,6 +202,11 @@ export function useNotifications(
     };
   }, [supported, router]);
 
+  // 離席を始めたら、入力の記録を捨てる。幕を出した押下が、見ている証拠に残らないようにする。
+  useEffect(() => {
+    if (away) activity.forget();
+  }, [away]);
+
   // 通知が出る状態なら、人の出番に合わせて出し入れする。切れたとき(切った、許可が外れた)は、出ている通知をすべて閉じる。
   useEffect(() => {
     if (!supported) return;
@@ -216,13 +225,13 @@ export function useNotifications(
           lock: withLock,
           readHandled: readHandledKeys,
           saveHandled: saveHandledKeys,
-          looking,
+          looking: () => looking(away),
           iconUrl: ICON_URL,
         },
         attention,
       ),
     );
-  }, [supported, effective, attention]);
+  }, [supported, effective, attention, away]);
 
   if (!supported) return undefined;
 

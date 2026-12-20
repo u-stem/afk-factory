@@ -657,7 +657,8 @@ function ProductsSection({
  * @param drawerTrigger 引き出しを開くボタン(本文の上端の帯の「サイドバーを開く」)。
  *   同じ画面のまま引き出しを閉じ終えたら、ここへフォーカスを戻す。
  * @param products ルートの loader が読んだ、生きているプロダクトの一覧。
- * @param autoRunSwitch フッターの先頭に置く、「自動進行」の入切の行。
+ * @param awayRow フッターの先頭に置く、「離席する」の行。
+ * @param autoRunSwitch フッターに置く、「自動進行」の入切の行。
  * @param serverVersion 上端の行に出す、動いているサーバーの版の文字(`serverVersionText`)。出すものがなければ null。
  * @param onAddProduct プロダクトを追加するダイアログを開く関数。
  * @param onRetryProducts 一覧を一度も読めなかったときに、読み直す関数。
@@ -665,6 +666,7 @@ function ProductsSection({
 export function AppSidebar({
   drawerTrigger,
   products,
+  awayRow,
   autoRunSwitch,
   serverVersion,
   onAddProduct,
@@ -672,6 +674,7 @@ export function AppSidebar({
 }: {
   drawerTrigger: RefObject<HTMLButtonElement | null>;
   products: SidebarProducts;
+  awayRow: ReactNode;
   autoRunSwitch: ReactNode;
   serverVersion: string | null;
   onAddProduct: () => void;
@@ -753,6 +756,7 @@ export function AppSidebar({
           </Reveal>
         </SidebarContent>
         <SidebarFooter>
+          <Reveal>{awayRow}</Reveal>
           {/* ファクトリーを読めていないときは中身が空になる。空の間は、フッターの間隔も取らない。 */}
           <Reveal className="empty:hidden">{autoRunSwitch}</Reveal>
           <Reveal>

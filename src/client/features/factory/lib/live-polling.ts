@@ -31,6 +31,7 @@ export const REVIEW_POLLING_INTERVAL_MS = 15 * 1000;
  * 画面の外で状態がすぐ変わりうるので、短い間隔で読み直す。
  * 新しい作業の開始を止めている間(`hold`)も、短い間隔で読み直す。期限が来て解けたことを、すぐ知らせから消すため。
  * 新しいリリースを確かめている間(`update` が `checking`)も、短い間隔で読み直す。設定の「版」の行を、結果が出たときに出すため。
+ * 離席中(`away`)も、短い間隔で読み直す。幕の件数を、離れている間の動きに合わせるためと、ほかのタブが始めた離席と終えた離席を、すぐ映すためである。
  * 見張りが諦めれば、読み直しは終わる(docs/development/release.md の「新しい版の見張り」)。
  * 更新を予約している間(`waiting`)と、更新している間(`updating`)も、短い間隔で読み直す。
  * 進み具合を出すためと、更新でサーバーが止まった間に、戻ったことをすぐ知るためである。
@@ -49,6 +50,7 @@ export function livePollingInterval(factory: Factory | null): number | null {
     factory.inputQueuedCount > 0 ||
     factory.configsUnread ||
     factory.hold !== null ||
+    factory.away !== null ||
     factory.update.kind === "checking" ||
     factory.update.kind === "waiting" ||
     factory.update.kind === "updating"

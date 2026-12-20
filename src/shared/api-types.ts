@@ -183,3 +183,17 @@ export type ApiFieldError = InferResponseType<
 
 /** ファクトリー全体の今の状態。 */
 export type Factory = InferResponseType<Client["api"]["factory"]["$get"], 200>;
+
+/** 終えた離席の要約。あなたの番、進んだこと、お知らせ、作業の時間と費用を持つ。 */
+export type AwaySummary = NonNullable<
+  InferResponseType<Client["api"]["away"]["last"]["$get"], 200>
+>;
+
+/** 離席の要約の1行(作業項目)。 */
+export type AwayItemRow = AwaySummary["turns"][number];
+
+/** 離席の要約の「お知らせ」の1件。 */
+export type AwayNotice = AwaySummary["notices"][number];
+
+/** 続いている離席の様子。離席中でなければ、ファクトリーの状態の `away` は null。 */
+export type AwayView = NonNullable<Factory["away"]>;

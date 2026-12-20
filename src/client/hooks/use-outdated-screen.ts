@@ -9,6 +9,7 @@ import { reloadWithinGuard } from "@/client/lib/auto-reload-guard";
 import {
   NOTICE_INITIAL,
   type NoticeEvent,
+  noticeEventOf,
   type NoticeState,
   stepNotice,
 } from "@/client/lib/outdated-notice";
@@ -55,10 +56,12 @@ function tabStorage(): Storage | null {
  *
  * @param loaded ルートの loader が読んだ、サーバーのコミット。読めていないか、サーバーが知らなければ null。
  * @param probe サーバーの版を確かめる関数。失敗は投げてよい(黙って捨てる)。
+ * @param away 離席中の幕が出ているか。出ている間は、知らせを隠す(`noticeEventOf`)。自動の読み込み直しは止めない。
  */
 export function useOutdatedScreen(
   loaded: string | null,
   probe: () => Promise<ServerProbe>,
+  away: boolean,
 ): void {
   // 最後に分かったコミット。loader が新しく読んだときと、自分で確かめたときに替わる。
   const [commit, setCommit] = useState(loaded);
@@ -157,7 +160,7 @@ export function useOutdatedScreen(
         reloading = true;
         return;
       }
-      handle(activity.overlayOpen ? "overlay" : "free");
+      handle(noticeEventOf({ overlayOpen: activity.overlayOpen, away }));
     };
     review();
     const timer = setInterval(review, REVIEW_INTERVAL_MS);
@@ -171,5 +174,5 @@ export function useOutdatedScreen(
         dismissToast(current.id);
       }
     };
-  }, [outdated, versionKey, readActivity]);
+  }, [outdated, versionKey, readActivity, away]);
 }

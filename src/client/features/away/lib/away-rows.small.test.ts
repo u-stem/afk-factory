@@ -1,0 +1,235 @@
+import { describe, expect, test } from "bun:test";
+
+import {
+  awayNoticeOf,
+  awayRowOf,
+  awayTabOf,
+} from "@/client/features/away/lib/away-rows";
+import type { AwayItemRow, AwayNotice } from "@/shared/api-types";
+import { INPUT_NEEDED_TITLE } from "@/shared/attention-text";
+import { DECISION_PAUSE_TEXTS, FAILURE_TEXTS } from "@/shared/run-failure-text";
+import {
+  INVESTIGATION_REPORTED_TEXT,
+  REVIEW_REPORTED_TEXT,
+} from "@/shared/run-labels";
+
+const NOW = Date.parse("2026-12-20T12:00:00Z");
+
+function rowOf(overrides: Partial<AwayItemRow> = {}): AwayItemRow {
+  return {
+    workItemId: "11111111-1111-4111-8111-111111111111",
+    number: 7,
+    title: "Add the stock count",
+    kind: "feature",
+    status: "done",
+    productName: "Store",
+    pullRequest: null,
+    changeSummary: null,
+    risk: null,
+    contradicted: false,
+    failureKind: null,
+    pauseReason: null,
+    at: "2026-12-20T10:00:00.000Z",
+    ...overrides,
+  };
+}
+
+describe("awayTabOf", () => {
+  test.each([
+    ["a finished feature", { kind: "feature", status: "done" }, "description"],
+    [
+      "a pull request waiting for a person",
+      { kind: "feature", status: "in_review" },
+      "runs",
+    ],
+    ["a failure", { kind: "bug", status: "failed" }, "runs"],
+    ["a question", { kind: "feature", status: "awaiting_input" }, "runs"],
+    ["a decision pause", { kind: "feature", status: "paused" }, "runs"],
+    ["a merge check", { kind: "feature", status: "merge_checking" }, "runs"],
+    [
+      "a finished investigation",
+      { kind: "investigation", status: "done" },
+      "result",
+    ],
+    [
+      "a reported investigation",
+      { kind: "investigation", status: "reported" },
+      "result",
+    ],
+    ["a reported review", { kind: "review", status: "reported" }, "result"],
+    ["a finished review", { kind: "review", status: "done" }, "result"],
+    ["a failed review", { kind: "review", status: "failed" }, "runs"],
+  ] as const)("opens the tab for %s", (_name, row, expected) => {
+    expect(awayTabOf(row)).toBe(expected);
+  });
+});
+
+describe("awayRowOf", () => {
+  test("keeps the facts that the columns show", () => {
+    expect(awayRowOf(rowOf(), NOW)).toMatchObject({
+      key: "11111111-1111-4111-8111-111111111111",
+      number: 7,
+      title: "Add the stock count",
+      status: "done",
+      product: "Store",
+      at: "2026-12-20T10:00:00.000Z",
+    });
+  });
+
+  test("leaves the product empty when the item has none", () => {
+    expect(awayRowOf(rowOf({ productName: null }), NOW).product).toBeNull();
+  });
+
+  test("leaves the time empty when the history does not tell it", () => {
+    expect(awayRowOf(rowOf({ at: null }), NOW).at).toBeNull();
+  });
+
+  test("points at the tab of the item", () => {
+    expect(
+      awayRowOf(rowOf({ kind: "review", status: "reported" }), NOW).link,
+    ).toEqual({
+      id: "11111111-1111-4111-8111-111111111111",
+      tab: "result",
+    });
+  });
+
+  test("carries the pull request, the size and the risk", () => {
+    const row = awayRowOf(
+      rowOf({
+        status: "in_review",
+        pullRequest: {
+          number: 214,
+          url: "https://github.com/acme/web/pull/214",
+        },
+        changeSummary: {
+          fileCount: 1,
+          addedLines: 2,
+          deletedLines: 3,
+          binaryFileCount: 0,
+          flags: [],
+        },
+        risk: {
+          tier: "high",
+          reasons: [{ code: "migrations", reason: "マイグレーション" }],
+        },
+        contradicted: true,
+      }),
+      NOW,
+    );
+    expect([
+      row.pullRequest?.number,
+      row.size?.fileCount,
+      row.risk?.tier,
+      row.contradicted,
+    ]).toEqual([214, 1, "high", true]);
+  });
+});
+
+describe("the sentence under a row", () => {
+  test("says the failure of a failed item with the sentence of the list", () => {
+    expect(
+      awayRowOf(rowOf({ status: "failed", failureKind: "checks_failed" }), NOW)
+        .note,
+    ).toBe(FAILURE_TEXTS.checks_failed);
+  });
+
+  test("says nothing for a failed item whose failure is unknown", () => {
+    expect(
+      awayRowOf(rowOf({ status: "failed", failureKind: null }), NOW).note,
+    ).toBeUndefined();
+  });
+
+  test("says that a question waits for an answer with the sentence of the notification", () => {
+    expect(awayRowOf(rowOf({ status: "awaiting_input" }), NOW).note).toBe(
+      INPUT_NEEDED_TITLE,
+    );
+  });
+
+  test("says what a decision pause waits for", () => {
+    expect(
+      awayRowOf(
+        rowOf({ status: "paused", pauseReason: "ci_files_changed" }),
+        NOW,
+      ).note,
+    ).toBe(DECISION_PAUSE_TEXTS.ci_files_changed);
+  });
+
+  test("says nothing for a pause without a reason", () => {
+    expect(
+      awayRowOf(rowOf({ status: "paused", pauseReason: null }), NOW).note,
+    ).toBeUndefined();
+  });
+
+  test("says nothing for a pause that the person made", () => {
+    expect(
+      awayRowOf(rowOf({ status: "paused", pauseReason: "user" }), NOW).note,
+    ).toBeUndefined();
+  });
+
+  test("says the factory stopped for a pause that it does not resume", () => {
+    expect(
+      awayRowOf(
+        rowOf({ status: "paused", pauseReason: "factory_stopped" }),
+        NOW,
+      ).note,
+    ).toBe("ファクトリーが止まりました");
+  });
+
+  test("says that an investigation has a result", () => {
+    expect(
+      awayRowOf(rowOf({ kind: "investigation", status: "reported" }), NOW).note,
+    ).toBe(INVESTIGATION_REPORTED_TEXT);
+  });
+
+  test("says that a review has a result", () => {
+    expect(
+      awayRowOf(rowOf({ kind: "review", status: "reported" }), NOW).note,
+    ).toBe(REVIEW_REPORTED_TEXT);
+  });
+
+  test.each(["done", "in_review", "merge_checking"] as const)(
+    "says nothing for a %s item",
+    (status) => {
+      expect(awayRowOf(rowOf({ status }), NOW).note).toBeUndefined();
+    },
+  );
+});
+
+describe("awayNoticeOf", () => {
+  test("says how long the usage limit stopped the runs", () => {
+    const notice: AwayNotice = { kind: "limit", limitedMs: 46 * 60_000 };
+    expect(awayNoticeOf(notice)).toEqual({
+      key: "limit",
+      kind: "limit",
+      title: "利用の上限で、46分止まっていました",
+      note: undefined,
+      target: "none",
+    });
+  });
+
+  test("says that the factory was updated with the two versions", () => {
+    const notice: AwayNotice = {
+      kind: "update",
+      from: "v0.31.0",
+      to: "v0.32.0",
+    };
+    expect(awayNoticeOf(notice)).toEqual({
+      key: "update",
+      kind: "update",
+      title: "ファクトリーを更新しました",
+      note: "v0.31.0 → v0.32.0",
+      target: "settings",
+    });
+  });
+
+  test("says how many proposals are new", () => {
+    const notice: AwayNotice = { kind: "proposal", count: 3 };
+    expect(awayNoticeOf(notice)).toEqual({
+      key: "proposal",
+      kind: "proposal",
+      title: "新しい改善案が3件あります",
+      note: undefined,
+      target: "proposals",
+    });
+  });
+});

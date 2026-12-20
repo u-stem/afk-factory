@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 
 import {
+  AWAY_OVERLAY_ATTRIBUTE,
   createChangedControlTracker,
   isSelecting,
   isTextEntry,
@@ -58,6 +59,19 @@ describe("overlayOpen", () => {
     });
     expect(seen.join()).toMatch(
       /\[role="dialog"\].*\[role="alertdialog"\].*\[role="menu"\].*\[role="listbox"\]/,
+    );
+  });
+
+  test("leaves out the veil of an away, which is not a busy screen", () => {
+    const seen: string[] = [];
+    overlayOpen({
+      querySelector: (selectors) => {
+        seen.push(selectors);
+        return null;
+      },
+    });
+    expect(seen.join()).toContain(
+      `[role="alertdialog"]:not([${AWAY_OVERLAY_ATTRIBUTE}])`,
     );
   });
 });

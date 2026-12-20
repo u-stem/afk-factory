@@ -47,6 +47,23 @@ describe("createActivityTracker", () => {
     expect(tracker.isActive()).toBe(true);
   });
 
+  test("is not active after the record was forgotten", () => {
+    const { tracker } = setUp();
+
+    tracker.forget();
+
+    expect(tracker.isActive()).toBe(false);
+  });
+
+  test("is active again after input that follows forgetting", () => {
+    const { tracker } = setUp();
+    tracker.forget();
+
+    tracker.record();
+
+    expect(tracker.isActive()).toBe(true);
+  });
+
   test("starts the window again from the last input", () => {
     const { clock, tracker } = setUp();
     clock.now += ACTIVITY_WINDOW_MS - 1;
@@ -61,14 +78,29 @@ describe("createActivityTracker", () => {
 describe("isLookingAtPage", () => {
   test("is true when the page is visible, focused and was used a moment ago", () => {
     expect(
-      isLookingAtPage({ visible: true, focused: true, active: true }),
+      isLookingAtPage({
+        visible: true,
+        focused: true,
+        active: true,
+        away: false,
+      }),
     ).toBe(true);
   });
 
   test.each([
-    ["hidden", { visible: false, focused: true, active: true }],
-    ["without focus", { visible: true, focused: false, active: true }],
-    ["left alone in front", { visible: true, focused: true, active: false }],
+    ["hidden", { visible: false, focused: true, active: true, away: false }],
+    [
+      "without focus",
+      { visible: true, focused: false, active: true, away: false },
+    ],
+    [
+      "left alone in front",
+      { visible: true, focused: true, active: false, away: false },
+    ],
+    [
+      "covered by the veil of an away",
+      { visible: true, focused: true, active: true, away: true },
+    ],
   ])("is false when the page is %s", (_case, state) => {
     expect(isLookingAtPage(state)).toBe(false);
   });
