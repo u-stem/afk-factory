@@ -5,10 +5,10 @@ import { AccentPicker } from "@/client/features/settings/components/accent-picke
 import { ThemePicker } from "@/client/features/settings/components/theme-picker";
 
 /**
- * 設定の画面の「全般」のページの本文。テーマとアクセント色を置き、いちばん下に `children`(「版」の行)を置く。
+ * 設定の画面の「全般」のページの本文。テーマとアクセント色を置き、その下に `children`(「データの場所」と「版」の行)を置く。
  *
  * 選んだ値は、その場で画面に当て、このブラウザに保存する。
- * 機能どうしは import しないので、「版」の行は、app が `children` として渡す。
+ * 機能どうしは import しないので、「データの場所」と「版」の行は、app が `children` として渡す。
  * `children` は、行(`SettingRow`)の並びにする。行は、同じ要素の直下に並べる(最初の行の線のため)。
  */
 export function GeneralSettings({ children }: { children?: ReactNode }) {

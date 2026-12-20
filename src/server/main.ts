@@ -57,6 +57,7 @@ import { createFinishReviewItemsOfPullRequest } from "@/server/application/finis
 import { createFixRereviewWaits } from "@/server/application/fix-rereview-waits";
 import { createGetAuditProposalDraft } from "@/server/application/get-audit-proposal-draft";
 import { createGetAuditProposals } from "@/server/application/get-audit-proposals";
+import { createGetDataLocation } from "@/server/application/get-data-location";
 import { createGetFactory } from "@/server/application/get-factory";
 import {
   createGetMetrics,
@@ -66,6 +67,7 @@ import { createGetMetricsSeries } from "@/server/application/get-metrics-series"
 import { createGetProduct } from "@/server/application/get-product";
 import { createGetRepeatedFailures } from "@/server/application/get-repeated-failures";
 import { createGetWorkItem } from "@/server/application/get-work-item";
+import { createGetWorkspaceUsage } from "@/server/application/get-workspace-usage";
 import { createHandOffReviewFindings } from "@/server/application/hand-off-review-findings";
 import { createHeldCiChanges } from "@/server/application/held-ci-files";
 import { createHoldWorkItem } from "@/server/application/hold-work-item";
@@ -189,6 +191,7 @@ import {
   ensureFactoryDirs,
   resolveFactoryDirs,
 } from "@/server/infrastructure/data-dir";
+import { createDataLocationSource } from "@/server/infrastructure/data-location";
 import {
   acquireDatabaseLock,
   DATA_LOCKED_EXIT_CODE,
@@ -301,6 +304,7 @@ import {
   runWatchersOnce,
   scheduleWatchers,
 } from "@/server/infrastructure/watcher-schedule";
+import { createWorkspaceMeter } from "@/server/infrastructure/workspace-usage";
 import { createAgentMcp } from "@/server/presentation/agent-mcp";
 import { createAgentTelemetry } from "@/server/presentation/agent-telemetry";
 import { createApi } from "@/server/presentation/api";
@@ -533,6 +537,8 @@ const REPLY_POST_INTERVAL_MS = 60 * 1000;
 // 画面の応答で、claude のログインを読むのを諦めるまでの時間。
 // Bun.serve の既定の idleTimeout(10秒)より短く保つ。同じ長さだと、claude が遅いときに、応答ではなく接続の切断が返るため。
 const API_LOGIN_TIMEOUT_MS = 5_000;
+// データのフォルダの大きさを測る時間の上限。30万ファイルで、コールドでも約5秒かかる。超えたら諦めて、画面には「不明」と出す。
+const WORKSPACE_USAGE_TIMEOUT_MS = 30_000;
 
 const previous: unknown = Reflect.get(globalThis, DATABASE_SLOT);
 
@@ -1907,6 +1913,23 @@ const apiUseCases: ApiUseCases = {
     onSaved: reconcileKeepAwake,
   }),
   getLastAway: awayState.last,
+  // 設定の「データの場所」の行が読む。場所と DB の量と空きは、すぐに答える。データのフォルダの量は、測り終えてから答える。MCP の入口には渡さない。
+  getDataLocation: createGetDataLocation({
+    source: createDataLocationSource({
+      databasePath,
+      workspaceDir: dirname(dirs.repos),
+    }),
+  }),
+  getWorkspaceUsage: createGetWorkspaceUsage({
+    meter: createWorkspaceMeter({
+      // データのフォルダには、DB やログイン、人が置いたものが入りうる。大きくなる3つだけを測る。
+      dirs: [dirs.repos, dirs.runs, dirs.scratch],
+      env: process.env,
+      timeoutMs: WORKSPACE_USAGE_TIMEOUT_MS,
+      registry,
+    }),
+    clock: systemClock,
+  }),
   // 更新の準備のために、新しい作業の開始を止める。止めたときもやめたときも、着手の確かめを急がせる。MCP の入口には渡さない。
   setFactoryHold: createSetFactoryHold({
     hold: factoryHold,
@@ -2222,8 +2245,8 @@ const handleApi = (
   request: Request,
   server: Pick<Bun.Server<unknown>, "timeout">,
 ) => {
-  // gh を何度も待つ要求だけ、idleTimeout を外す(登録の候補の一覧、リポジトリの確かめ直し)。
-  // 待つ長さは、gh を止める `GH_LIMITS` の `list.timeoutMs` と `timeoutMs` が決める。
+  // 長く待つ要求だけ、idleTimeout を外す(登録の候補の一覧、リポジトリの確かめ直し、データのフォルダの大きさ)。
+  // 待つ長さは、gh を止める `GH_LIMITS` の `list.timeoutMs` と `timeoutMs`、`du` を止める `WORKSPACE_USAGE_TIMEOUT_MS` が決める。
   if (needsNoIdleTimeout(request.method, new URL(request.url).pathname)) {
     server.timeout(request, 0);
   }

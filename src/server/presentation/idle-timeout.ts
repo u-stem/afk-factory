@@ -5,6 +5,7 @@ import { entityId } from "@/server/presentation/entity-id";
 // リポジトリの「再確認」は、GitHub に確かめ直した後に、設定のファイルを取り込み直す。
 // 「PR を閉じてやり直す」は、gh で PR の状態を読んで閉じた後に、git で作業のフォルダを消す。
 // 拡張リポジトリを新しく作る操作は、gh で作り、git でひな形を push し、gh で引いてから結ぶ。
+// データのフォルダの大きさは、測り終えてから答える。ファイルが多いと、10秒に近づく(上限は `WORKSPACE_USAGE_TIMEOUT_MS`)。
 // 登録の前の確かめも、エージェントを1回起こして長引く(`READINESS_LIMITS`)。ただし、ここには載せない。
 // 検査を通っていない要求と、本文を読み終えていない要求まで外さないよう、API が、検査と本文の検証の後に外す(`createApi`)。
 const LONG_REQUESTS: readonly {
@@ -15,6 +16,7 @@ const LONG_REQUESTS: readonly {
 }[] = [
   // Hono は HEAD を GET のハンドラーに渡すので、HEAD も同じに扱う。
   { methods: ["GET", "HEAD"], pathname: /^\/api\/github\/repositories$/ },
+  { methods: ["GET", "HEAD"], pathname: /^\/api\/data-location\/usage$/ },
   {
     methods: ["POST"],
     pathname: /^\/api\/products\/[^/]+\/repositories\/[^/]+\/repository-check$/,

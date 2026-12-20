@@ -441,6 +441,12 @@ const AWAY_SUMMARY: AwaySummary = {
   transitions: 4,
 };
 
+const DATA_LOCATION = {
+  database: { path: "/data/afk-factory.db", bytes: 2_200_000 },
+  workspace: { path: "/data" },
+  freeBytes: 418_000_000_000,
+};
+
 function fakeUseCases(overrides: Partial<ApiUseCases> = {}): ApiUseCases {
   return {
     addWorkItem: () => ({ ok: true, value: { id: ID } }),
@@ -521,6 +527,8 @@ function fakeUseCases(overrides: Partial<ApiUseCases> = {}): ApiUseCases {
     startAway: () => AWAY_VIEW,
     returnFromAway: () => ({ ok: false, reason: "not_found" }),
     getLastAway: () => null,
+    getDataLocation: async () => DATA_LOCATION,
+    getWorkspaceUsage: async () => ({ workspaceBytes: 4_400_000_000 }),
     listRuns: () => [],
     retryWorkItem: async () => ({ ok: true }),
     confirmWorkItem: () => ({ ok: true }),
@@ -9846,6 +9854,73 @@ describe("GET /api/away/last", () => {
     const result = await send(useCases, "/api/away/last");
 
     expect(result.body).toMatchObject({ id: AWAY_VIEW.id, transitions: 4 });
+  });
+});
+
+describe("GET /api/data-location", () => {
+  test("returns the places, the size of the database and the free bytes", async () => {
+    const result = await send(fakeUseCases(), "/api/data-location");
+
+    expect(result).toEqual({ status: 200, body: DATA_LOCATION });
+  });
+
+  test("returns null for the path of a database in memory", async () => {
+    const useCases = fakeUseCases({
+      getDataLocation: async () => ({
+        ...DATA_LOCATION,
+        database: { path: null, bytes: null },
+      }),
+    });
+
+    const result = await send(useCases, "/api/data-location");
+
+    expect(result.body).toMatchObject({
+      database: { path: null, bytes: null },
+    });
+  });
+
+  test("returns null for the free bytes that could not be read", async () => {
+    const useCases = fakeUseCases({
+      getDataLocation: async () => ({ ...DATA_LOCATION, freeBytes: null }),
+    });
+
+    const result = await send(useCases, "/api/data-location");
+
+    expect(result.body).toMatchObject({ freeBytes: null });
+  });
+
+  test("leaves out a field that the response does not name", async () => {
+    const useCases = fakeUseCases({
+      getDataLocation: async () => ({
+        ...DATA_LOCATION,
+        database: { ...DATA_LOCATION.database, extra: "x" },
+      }),
+    });
+
+    const result = await send(useCases, "/api/data-location");
+
+    expect(result.body).toEqual(DATA_LOCATION);
+  });
+});
+
+describe("GET /api/data-location/usage", () => {
+  test("returns the bytes of the workspace", async () => {
+    const result = await send(fakeUseCases(), "/api/data-location/usage");
+
+    expect(result).toEqual({
+      status: 200,
+      body: { workspaceBytes: 4_400_000_000 },
+    });
+  });
+
+  test("returns null when the size could not be measured", async () => {
+    const useCases = fakeUseCases({
+      getWorkspaceUsage: async () => ({ workspaceBytes: null }),
+    });
+
+    const result = await send(useCases, "/api/data-location/usage");
+
+    expect(result.body).toEqual({ workspaceBytes: null });
   });
 });
 

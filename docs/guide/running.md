@@ -118,7 +118,9 @@ afkctl service install
     - 除いた数を、標準エラーに伝えます
     - 道具の確かめも、この書く `PATH` で行います
 - `DATABASE_PATH` と `AFK_FACTORY_DATA_DIR` は、シェルの値を写しません
-  - 試験用に別の場所を使うときだけ、`--database` と `--data-dir` を、一緒に、絶対パスで渡します
+  - 別の場所を使うときだけ、`--database` と `--data-dir` を、一緒に、絶対パスで渡します
+    - 使うのは、試験用の場所と、置き場所を移すときです
+    - 移す手順は、[data.md](./data.md) の「置き場所を移す」にあります
   - 片方だけと、相対パスは、何も書かずに断ります
   - 付けなければ、ふだんの置き場所を使います（[data.md](./data.md) の「置き場所」）
   - 入れたシェルに、`DATABASE_PATH`、`AFK_FACTORY_DATA_DIR`、`PORT` があっても、写しません

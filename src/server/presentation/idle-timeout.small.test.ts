@@ -9,6 +9,7 @@ describe("needsNoIdleTimeout", () => {
   test.each([
     ["candidate list", "GET", "/api/github/repositories"],
     ["candidate list by HEAD", "HEAD", "/api/github/repositories"],
+    ["size of the workspace", "GET", "/api/data-location/usage"],
     [
       "recheck of the repository",
       "POST",
