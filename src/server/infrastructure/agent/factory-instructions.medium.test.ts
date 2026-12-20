@@ -134,7 +134,7 @@ describe("the instructions of the factory stage", () => {
 
   test("tell the agent that the shell of the Bash tool is zsh, and where it acts like bash", () => {
     expect(instructions).toContain(
-      "- Bash の道具のシェルは `/bin/zsh` です。変数の中の空白で語を分ける動きと、合うファイルがない `*` をそのまま渡す動きは、bash と同じにしてあります。",
+      '- Bash の道具のシェルは `/bin/zsh` です。bash と同じにしてあるのは、変数の中の空白で語を分ける動きと、合うファイルがない `*` をそのまま渡す動きの2つだけです。パイプの途中の終了コードは `${pipestatus[1]}` のように、小文字の名前と1から始まる番号で読んでください。配列は `"${files[@]}"` の形で渡してください。',
     );
   });
 
