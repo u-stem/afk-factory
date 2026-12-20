@@ -5001,6 +5001,7 @@ describe("GET /api/factory", () => {
           status: "allowed_warning",
           resetsAt: STARTED_AT,
           limitType: "five_hour",
+          observedAt: STARTED_AT,
           windows: [
             { key: "five_hour", utilization: 0.85, resetsAt: FINISHED_AT },
             { key: "seven_day", utilization: 0.2, resetsAt: STARTED_AT },
@@ -5133,6 +5134,7 @@ describe("GET /api/factory", () => {
           status: "rejected",
           resetsAt: null,
           limitType: null,
+          observedAt: STARTED_AT,
           windows: [],
         },
         usageBlockingWindow: null,

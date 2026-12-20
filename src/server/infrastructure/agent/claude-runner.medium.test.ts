@@ -257,6 +257,14 @@ describe("createClaudeRunner", () => {
     });
   });
 
+  test("stamps the rate limit with the time that the line was received", async () => {
+    const command = fakeClaude(lines(INIT, RATE_LIMIT, SUCCESS));
+
+    const outcome = await runner(command).run(request());
+
+    expect(outcome).toMatchObject({ rateLimit: { observedAt: NOW } });
+  });
+
   test("returns the last rate limit", async () => {
     const command = fakeClaude(lines(INIT, RATE_LIMIT, SUCCESS));
 
@@ -1236,11 +1244,15 @@ describe("createClaudeRunner", () => {
       BASH_MAX_TIMEOUT_MS: "1800000",
       GIT_TERMINAL_PROMPT: "0",
       GH_CONFIG_DIR: "/data/gh-empty",
-      GIT_CONFIG_COUNT: "2",
+      GIT_CONFIG_COUNT: "4",
       GIT_CONFIG_KEY_0: "credential.helper",
       GIT_CONFIG_VALUE_0: "",
       GIT_CONFIG_KEY_1: "core.hooksPath",
       GIT_CONFIG_VALUE_1: "/dev/null",
+      GIT_CONFIG_KEY_2: "gc.auto",
+      GIT_CONFIG_VALUE_2: "0",
+      GIT_CONFIG_KEY_3: "maintenance.auto",
+      GIT_CONFIG_VALUE_3: "false",
       MISE_TRUSTED_CONFIG_PATHS: "/data/runs",
       CLAUDE_CODE_SHELL: "/bin/zsh",
       SHELL: "/bin/zsh",
@@ -1316,6 +1328,10 @@ describe("the telemetry of createClaudeRunner", () => {
         "GIT_CONFIG_VALUE_0",
         "GIT_CONFIG_KEY_1",
         "GIT_CONFIG_VALUE_1",
+        "GIT_CONFIG_KEY_2",
+        "GIT_CONFIG_VALUE_2",
+        "GIT_CONFIG_KEY_3",
+        "GIT_CONFIG_VALUE_3",
         "MISE_TRUSTED_CONFIG_PATHS",
         "CLAUDE_CODE_SHELL",
         "SHELL",

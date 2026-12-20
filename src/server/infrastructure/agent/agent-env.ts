@@ -38,12 +38,16 @@ function withoutMiseInstalls(path: string): string {
  * - `credential.helper` を空にして、push できないようにする
  * - `disableGitHooks` が真なら、`core.hooksPath` を `/dev/null` にして、リポジトリの git フック(lefthook など)をエージェントのコミットで動かさない
  *   - setup と checks には渡さない。setup が git のフックを入れるコマンド(`lefthook install` など)を動かすとき、`core.hooksPath` があると失敗しうるため
+ * - `disableGitHooks` が真なら、`gc.auto` を `0`、`maintenance.auto` を `false` にして、エージェントのコミットが、複製の gc や保守を起こさないようにする
+ *   - worktree は複製のオブジェクトと参照の置き場を共有する。エージェントのコミットが gc を起こすと、同じ複製を書き換えるファクトリーの git と重なって動きうるため
+ *   - ファクトリー自身の git には、同じ設定を渡している(`FACTORY_GIT_CONFIG`)
  *
  * @param options `env` はサーバーの環境(`process.env`)。許した変数だけを写す。
  *   `loginDir` は、ファクトリー専用のログインのフォルダ(`CLAUDE_CONFIG_DIR`)。
  *   `emptyGhConfig` は、`GH_CONFIG_DIR` に渡す空のフォルダ。
  *   `runsDir` は、実行の場所を置くフォルダ。worktree はこの下にできる。
- *   `disableGitHooks` は、git のフックを止めるか。エージェントは真、setup と checks は偽。
+ *   `disableGitHooks` は、git のフックに加えて、自動の gc と保守も止めるか。エージェントは真、setup と checks は偽。
+ *   2つを1つの値で切り替えるのは、複製と worktree にコミットするのが、エージェントだけだから。setup と checks は、コミットしないので、止める必要がない。
  * @returns 子に渡す環境変数のすべて。
  */
 export function agentEnv(options: {
@@ -64,11 +68,18 @@ export function agentEnv(options: {
     BASH_MAX_TIMEOUT_MS: String(BASH_MAX_TIMEOUT_MS),
     GIT_TERMINAL_PROMPT: "0",
     GH_CONFIG_DIR: options.emptyGhConfig,
-    GIT_CONFIG_COUNT: options.disableGitHooks ? "2" : "1",
+    GIT_CONFIG_COUNT: options.disableGitHooks ? "4" : "1",
     GIT_CONFIG_KEY_0: "credential.helper",
     GIT_CONFIG_VALUE_0: "",
     ...(options.disableGitHooks
-      ? { GIT_CONFIG_KEY_1: "core.hooksPath", GIT_CONFIG_VALUE_1: "/dev/null" }
+      ? {
+          GIT_CONFIG_KEY_1: "core.hooksPath",
+          GIT_CONFIG_VALUE_1: "/dev/null",
+          GIT_CONFIG_KEY_2: "gc.auto",
+          GIT_CONFIG_VALUE_2: "0",
+          GIT_CONFIG_KEY_3: "maintenance.auto",
+          GIT_CONFIG_VALUE_3: "false",
+        }
       : {}),
     MISE_TRUSTED_CONFIG_PATHS: options.runsDir,
   });

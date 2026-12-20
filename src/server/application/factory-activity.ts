@@ -4,7 +4,7 @@ import type { RunControl } from "@/server/application/run-control";
 
 /** ファクトリーが、今、動いているか。 */
 export type FactoryActivity = {
-  /** 実行が進行中か。持ち主の項目がない実行は、数えない。 */
+  /** 実行が進行中か。持ち主の項目がある進行中の実行が、1つでもあれば真。持ち主の項目がない実行は、数えない。 */
   readonly running: () => boolean;
   /**
    * サーバーが始めたものが、何か動いているか。
@@ -27,7 +27,7 @@ export type FactoryActivity = {
 export function createFactoryActivity(deps: {
   /** 進行中の実行。`RunRepository` が満たす。 */
   readonly runs: {
-    readonly findRunning: () => { readonly workItemId: string } | undefined;
+    readonly listRunning: () => readonly { readonly workItemId: string }[];
   };
   /** 実行の持ち主の項目があるかを知るための読み。`WorkItemRepository` が満たす。 */
   readonly workItems: {
@@ -38,10 +38,9 @@ export function createFactoryActivity(deps: {
   readonly work: Pick<InFlightWork, "count">;
 }): FactoryActivity {
   const running = () => {
-    const run = deps.runs.findRunning();
-    const owned =
-      run !== undefined &&
-      deps.workItems.findById(run.workItemId) !== undefined;
+    const owned = deps.runs
+      .listRunning()
+      .some((run) => deps.workItems.findById(run.workItemId) !== undefined);
     return owned || deps.control.hasActive();
   };
   return {

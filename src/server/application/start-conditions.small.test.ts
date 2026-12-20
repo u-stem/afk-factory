@@ -22,6 +22,7 @@ const OVER_THRESHOLD: RateLimitInfo = {
   status: "allowed_warning",
   resetsAt: null,
   limitType: "seven_day",
+  observedAt: new Date("2026-12-03T09:00:00.000Z"),
   windows: [{ key: "seven_day", utilization: 0.99, resetsAt: LATER }],
 };
 
@@ -30,6 +31,7 @@ const LIMITED: RateLimitInfo = {
   status: "rejected",
   resetsAt: LATER,
   limitType: "seven_day",
+  observedAt: new Date("2026-12-03T09:00:00.000Z"),
   windows: [{ key: "seven_day", utilization: 1, resetsAt: LATER }],
 };
 

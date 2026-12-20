@@ -183,7 +183,7 @@ export const COMMENT_INTAKE_NOTICES = {
     kind: "paused",
     title: "GitHub のコメントの受け取りを止めています",
     detail:
-      "PR の先頭が、ファクトリーが最後に push したコミットと違うか、ファクトリーに push の記録がないためです。ほかの人が push したか、記録を持たない古い PR のときです。ファクトリーが次に push すると再開します。修正依頼と質問は画面と端末から出せます。",
+      "PR に、ファクトリーの知らないコミットがあるためです。ほかの人が push したか、古い PR のときです。直すときは、画面か端末から修正依頼を出してください。ファクトリーが次に push すると再開します。",
   },
   paused_overflow: {
     kind: "paused",

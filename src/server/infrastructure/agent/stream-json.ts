@@ -148,10 +148,14 @@ export function toInitEvent(event: InitStreamEvent): InitEvent {
  * `rate_limit_event` を、利用の上限の状態にする。
  *
  * @param event 読んだ `rate_limit_event`。
+ * @param observedAt その行を受け取った時刻。サーバーの時計の時刻を渡す。
  * @returns 時刻を `Date` にしたもの。解除の時刻と元の枠の名前は、知らされていないか形が違えば null。
  *   枠は、形が違うものと、時刻が範囲を外れたものを除き、知らされた順に並べる。解除の時刻が範囲を外れたときも null。
  */
-export function toRateLimit(event: RateLimitStreamEvent): RateLimitInfo {
+export function toRateLimit(
+  event: RateLimitStreamEvent,
+  observedAt: Date,
+): RateLimitInfo {
   const info = event.rate_limit_info;
   const windows: UsageWindow[] = [];
   for (const [key, window] of Object.entries(info.unifiedWindows)) {
@@ -166,6 +170,7 @@ export function toRateLimit(event: RateLimitStreamEvent): RateLimitInfo {
     status: info.status,
     resetsAt: resetsAt !== null && isValidDate(resetsAt) ? resetsAt : null,
     limitType: info.rateLimitType,
+    observedAt,
     windows,
   };
 }

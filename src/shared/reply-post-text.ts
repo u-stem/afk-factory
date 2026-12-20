@@ -36,7 +36,7 @@ const CAUSE_TEXTS: Record<Exclude<Reason, FailedReason>, string> = {
   // 書かなかった理由
   pull_request_closed: "PR が閉じられたため",
   pull_request_merged: "PR がマージされたため",
-  head_changed: "PR の先頭が、ファクトリーが最後に push したコミットと違うため",
+  head_changed: "PR にファクトリーの知らないコミットがあるため",
   pull_request_unreadable: "GitHub から PR を読めなかったため",
   no_thread: "返信先のスレッドが分からないため",
   no_pushed_commit: "この実行が push したコミットがないため",

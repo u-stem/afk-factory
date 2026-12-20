@@ -1092,6 +1092,7 @@ describe("createListRuns", () => {
           draftPolicy: "others",
           reads: VIEW.reads,
           report: REPORT,
+          previousFindings: null,
           startedAt: NOW,
           finishedAt: NOW,
           requestedAt: view.requested ? NOW : null,

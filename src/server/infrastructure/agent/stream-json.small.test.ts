@@ -328,10 +328,12 @@ describe("toInitEvent", () => {
 });
 
 describe("toRateLimit", () => {
+  const OBSERVED_AT = new Date("2026-12-03T09:00:00.000Z");
+
   function readEvent(value: unknown) {
     const event = parseStreamLine(line(value));
     if (event?.type !== "rate_limit_event") throw new Error("not a rate limit");
-    return toRateLimit(event);
+    return toRateLimit(event, OBSERVED_AT);
   }
 
   function read(info: unknown) {
@@ -342,10 +344,11 @@ describe("toRateLimit", () => {
     const event = parseStreamLine(line(RATE_LIMIT));
     if (event?.type !== "rate_limit_event") throw new Error("not a rate limit");
 
-    expect(toRateLimit(event)).toEqual({
+    expect(toRateLimit(event, OBSERVED_AT)).toEqual({
       status: "allowed",
       resetsAt: new Date(1_800_000_000_000),
       limitType: "five_hour",
+      observedAt: OBSERVED_AT,
       windows: [
         {
           key: "five_hour",
@@ -366,6 +369,7 @@ describe("toRateLimit", () => {
       status: "allowed",
       resetsAt: new Date(1_796_889_600_000),
       limitType: "seven_day",
+      observedAt: OBSERVED_AT,
       windows: [
         {
           key: "seven_day",
@@ -403,6 +407,7 @@ describe("toRateLimit", () => {
       status: "rejected",
       resetsAt: new Date(1_800_000_000_000),
       limitType: null,
+      observedAt: OBSERVED_AT,
       windows: [],
     });
   });
@@ -474,6 +479,7 @@ describe("isUsageLimited", () => {
         status,
         resetsAt: new Date(0),
         limitType: null,
+        observedAt: new Date(0),
         windows: [],
       }),
     ).toBe(limited);

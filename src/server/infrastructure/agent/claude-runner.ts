@@ -42,7 +42,7 @@ type RunnerOptions = {
   readonly emptyGhConfig: string;
   readonly runsDir: string;
   readonly env: Readonly<Record<string, string | undefined>>;
-  /** 利用の枠を重ねるときに、解けた枠を見分ける今の時刻を決める。 */
+  /** 利用の枠を重ねるときに、解けた枠を見分ける今の時刻を決める。利用の上限の知らせを受け取った時刻(`RateLimitInfo.observedAt`)も、この時計で決める。 */
   readonly clock: Clock;
   readonly registry?: ProcessRegistry;
   readonly resultGraceMs?: number;
@@ -244,7 +244,7 @@ type Ending =
  *   `emptyGhConfig` は、`GH_CONFIG_DIR` に渡す空のフォルダ。
  *   `runsDir` は、実行の場所を置くフォルダ。
  *   `env` はサーバーの環境(`process.env`)。子の環境は、これから `agentEnv` で組み立てる。
- *   `clock` は、利用の枠を重ねるときの今の時刻。
+ *   `clock` は、利用の枠を重ねるときの今の時刻と、利用の上限の知らせを受け取った時刻(`observedAt`)。
  *   `registry` があれば、動いている間の止め方を登録する。`stopAll` で止まると、`error` にする。
  *   `resultGraceMs` は、`result` を受けてから終わりを待つミリ秒。省くと10秒。テストが短い時間を渡す。
  * @returns エージェントの ports。
@@ -414,7 +414,7 @@ function observe(
       };
     }
     case "rate_limit_event": {
-      const arrived = toRateLimit(event);
+      const arrived = toRateLimit(event, clock.now());
       // 状態と解除の時刻は、いつも最新のイベントのもの。枠だけを、名前ごとに重ねる。
       const rateLimit = {
         ...arrived,
