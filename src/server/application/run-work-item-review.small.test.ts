@@ -106,7 +106,7 @@ const EXECUTE_PROMPT = reviewExecutePrompt(
     previousHeadSha: null,
     checks: [],
     ci: CI,
-    report: { previousFindings: null, ciFailed: false },
+    report: { previousFindings: null },
   },
   () => NONCE,
 );
@@ -117,7 +117,7 @@ const EXECUTE_PROMPT_WITHOUT_SETUP = reviewExecutePrompt(
     previousHeadSha: null,
     checks: [],
     ci: CI,
-    report: { previousFindings: null, ciFailed: false },
+    report: { previousFindings: null },
   },
   () => NONCE,
 );
@@ -129,7 +129,7 @@ const EXECUTE_PROMPT_WITH_CHECKS = reviewExecutePrompt(
     previousHeadSha: null,
     checks: CHECKS,
     ci: CI,
-    report: { previousFindings: null, ciFailed: false },
+    report: { previousFindings: null },
   },
   () => NONCE,
 );
@@ -141,7 +141,7 @@ const RESUMED_EXECUTE_PROMPT = reviewExecutePrompt(
     previousHeadSha: null,
     checks: [],
     ci: { kind: "unavailable" },
-    report: { previousFindings: null, ciFailed: false },
+    report: { previousFindings: null },
   },
   () => NONCE,
 );
@@ -151,7 +151,7 @@ const RESUMED_EXECUTE_PROMPT_WITHOUT_SETUP = reviewExecutePrompt(
     previousHeadSha: null,
     checks: [],
     ci: { kind: "unavailable" },
-    report: { previousFindings: null, ciFailed: false },
+    report: { previousFindings: null },
   },
   () => NONCE,
 );
@@ -161,7 +161,7 @@ const RESUMED_EXECUTE_PROMPT_WITH_CHECKS = reviewExecutePrompt(
     previousHeadSha: null,
     checks: CHECKS,
     ci: { kind: "unavailable" },
-    report: { previousFindings: null, ciFailed: false },
+    report: { previousFindings: null },
   },
   () => NONCE,
 );

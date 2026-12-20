@@ -46,7 +46,7 @@ describe("isReviewPrompt", () => {
               previousHeadSha: null,
               checks,
               ci: { kind: "none" },
-              report: { previousFindings: null, ciFailed: false },
+              report: { previousFindings: null },
             },
             () => "n1",
           ),
