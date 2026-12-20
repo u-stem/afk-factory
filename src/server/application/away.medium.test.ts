@@ -588,6 +588,22 @@ describe("the last away", () => {
     expect([away.state.last(), away.state.hasLast()]).toEqual([null, false]);
   });
 
+  test("leaves out a turn that a person dealt with after the return", () => {
+    addItem("a", 1, "running");
+    addItem("b", 2, "running");
+    const away = build();
+    const { id } = away.start();
+    move("a", "running", "failed", 10, "run_failed");
+    move("b", "running", "failed", 20, "run_failed");
+    setMinutes(60);
+    away.end(id);
+    move("a", "failed", "todo", 70, "retry");
+
+    expect(away.state.last()?.turns.map((row) => row.workItemId)).toEqual([
+      "b",
+    ]);
+  });
+
   test("opens again after the return", () => {
     const away = build();
     const view = away.start();
@@ -1042,6 +1058,19 @@ describe("a read that fails", () => {
       notices: [],
       transitions: 0,
     });
+  });
+
+  test("keeps the turns of the return when the list cannot be read later", () => {
+    addItem("item-a", 1, "running");
+    const away = build();
+    const view = away.start();
+    move("item-a", "running", "failed", 30, "checks_failed");
+    away.end(view.id);
+    const again = build({ listWorkItems: boom });
+
+    expect(again.state.last()?.turns.map((row) => row.workItemId)).toEqual([
+      "item-a",
+    ]);
   });
 
   test("leaves out only the row of the item whose runs cannot be read", () => {

@@ -494,9 +494,21 @@ export function createAwayReader(deps: {
           ]),
         new Map<string, AwayItem>(),
       );
+      // 終えた後に人が対応した項目は、番から落とす。今の番を読めないときは、落とさずに、終えたときの番をすべて出す。
+      const stillTurns = attempt(
+        () =>
+          new Set(
+            currentTurns(deps.listWorkItems().items).map(
+              (turn) => turn.workItemId,
+            ),
+          ),
+        turnIds,
+      );
       const turnRows = end.turns.flatMap((turn) => {
         const item = items.get(turn.workItemId);
-        return item === undefined ? [] : rowsOf(item, turn.at, names);
+        return item === undefined || !stillTurns.has(turn.workItemId)
+          ? []
+          : rowsOf(item, turn.at, names);
       });
       const progress = candidates.flatMap((candidate) => {
         const item = items.get(candidate.workItemId);
