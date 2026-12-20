@@ -1,6 +1,7 @@
 import type { GetFactory } from "@/server/application/get-factory";
 import { ISSUE_LABEL_SUFFIX } from "@/server/domain/issue-label";
 import type { UsageWindow } from "@/server/domain/usage-window";
+import { toAwayViewResponse } from "@/server/presentation/responses/away";
 import { toIsoOrNull } from "@/server/presentation/responses/time";
 
 function toUsageWindowResponse(window: UsageWindow) {
@@ -86,5 +87,8 @@ export function toFactoryResponse(factory: Awaited<ReturnType<GetFactory>>) {
     version: { commit: factory.version.commit, tag: factory.version.tag },
     // 新しいリリースがあるかの状態。見張りが確かめた最後の結果で、設定の画面の「版」の行だけが読む。MCP の入口には出さない。
     update: factory.update,
+    // 続いている離席の様子と、終えた離席があるか。画面の離席の幕と「おかえり」だけが読む。MCP の入口には出さない。
+    away: factory.away === null ? null : toAwayViewResponse(factory.away),
+    hasLastAway: factory.hasLastAway,
   };
 }

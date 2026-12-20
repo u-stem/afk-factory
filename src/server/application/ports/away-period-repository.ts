@@ -46,7 +46,7 @@ export type StartAway = {
 };
 
 /** 離席を始めた結果。 */
-export type StartedAway = {
+type StartedAway = {
   readonly period: AwayPeriod;
   /** 今回の呼び出しが、離席を始めたか。開いた離席があったために、何も変えなかったときは偽。 */
   readonly started: boolean;
@@ -61,7 +61,7 @@ export type EndAway = AwayEnd & {
 };
 
 /** 離席を終えた結果。 */
-export type EndedAway = {
+type EndedAway = {
   readonly period: AwayPeriod;
   /** 今回の呼び出しが、離席の入れた自動進行を、切に戻したか。 */
   readonly turnedOffAutoRun: boolean;

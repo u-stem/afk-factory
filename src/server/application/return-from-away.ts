@@ -10,7 +10,7 @@ import type { Clock } from "@/server/application/ports/clock";
  *
  * `not_found` は、その ID の離席がないか、終えていない離席が別にあること。
  */
-export type ReturnFromAwayResult =
+type ReturnFromAwayResult =
   | { readonly ok: true; readonly summary: AwaySummary }
   | { readonly ok: false; readonly reason: "not_found" };
 

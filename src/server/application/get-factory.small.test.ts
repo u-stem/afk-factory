@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test";
 
+import type { AwayView } from "@/server/application/away-summary";
 import { marksOf } from "@/server/application/change-request-marks.test-support";
 import { createGetFactory } from "@/server/application/get-factory";
 import { toPausedRuns } from "@/server/application/paused-run.test-support";
@@ -218,6 +219,8 @@ type Options = {
   itemStatuses?: Readonly<Record<string, WorkItemStatus>>;
   /** 新しいリリースの見張りが答える状態。省くと、確認中。 */
   update?: UpdateView;
+  away?: AwayView;
+  hasLastAway?: boolean;
 };
 
 function setUp(options: Options = {}) {
@@ -252,6 +255,10 @@ function setUp(options: Options = {}) {
     version: VERSION,
     updates: {
       view: async () => options.update ?? { kind: "checking" },
+    },
+    away: {
+      current: () => options.away ?? null,
+      hasLast: () => options.hasLastAway ?? false,
     },
     settings: {
       get: () => ({
@@ -416,6 +423,8 @@ describe("createGetFactory", () => {
       attention: [],
       version: VERSION,
       update: { kind: "checking" },
+      away: null,
+      hasLastAway: false,
     });
   });
 
@@ -1683,6 +1692,30 @@ describe("createGetFactory", () => {
     const { getFactory } = setUp({ inputQueued: 1 });
 
     expect((await getFactory()).inputQueuedCount).toBe(1);
+  });
+
+  test("returns no away while nobody is away", async () => {
+    const { getFactory } = setUp({});
+
+    expect((await getFactory()).away).toBeNull();
+  });
+
+  test("returns the away that continues", async () => {
+    const away: AwayView = {
+      id: "away-1",
+      startedAt: LATER,
+      turnsOffAutoRun: true,
+      counts: { turns: 2, progress: 3 },
+    };
+    const { getFactory } = setUp({ away });
+
+    expect((await getFactory()).away).toEqual(away);
+  });
+
+  test("tells whether an away has ended before", async () => {
+    const { getFactory } = setUp({ hasLastAway: true });
+
+    expect((await getFactory()).hasLastAway).toBe(true);
   });
 
   test("counts the paused items", async () => {

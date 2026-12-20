@@ -10,6 +10,7 @@ import {
 
 import { HTTPException } from "hono/http-exception";
 
+import type { AwaySummary, AwayView } from "@/server/application/away-summary";
 import type { MetricsSeriesInput } from "@/server/application/get-metrics-series";
 import type { RepeatedFailuresFilter } from "@/server/application/get-repeated-failures";
 import type { WorkItemDetail } from "@/server/application/get-work-item";
@@ -392,6 +393,53 @@ const AUDIT_PROPOSALS: AuditProposalReport = {
   ],
 };
 
+const AWAY_VIEW: AwayView = {
+  id: "0194a1b2-0000-7000-8000-000000000001",
+  startedAt: new Date("2026-12-20T00:00:00.000Z"),
+  turnsOffAutoRun: true,
+  counts: { turns: 1, progress: 2 },
+};
+
+const AWAY_SUMMARY: AwaySummary = {
+  id: AWAY_VIEW.id,
+  startedAt: AWAY_VIEW.startedAt,
+  endedAt: new Date("2026-12-20T02:00:00.000Z"),
+  turns: [
+    {
+      workItemId: "0194a1b2-0000-7000-8000-000000000010",
+      number: 5,
+      title: "Show the stock",
+      kind: "feature",
+      status: "in_review",
+      productName: "Store",
+      pullRequest: {
+        number: 214,
+        url: "https://github.com/acme/store/pull/214",
+      },
+      changeSummary: {
+        fileCount: 8,
+        addedLines: 412,
+        deletedLines: 96,
+        binaryFileCount: 0,
+        flags: [],
+      },
+      risk: { tier: "high", reasons: ["migrations"] },
+      contradicted: true,
+      failureKind: null,
+      pauseReason: null,
+      at: new Date("2026-12-20T01:00:00.000Z"),
+    },
+  ],
+  progress: [],
+  notices: [
+    { kind: "limit", limitedMs: 60_000 },
+    { kind: "update", from: "v0.31.0", to: "v0.32.0" },
+    { kind: "proposal", count: 2 },
+  ],
+  work: { workMs: 120_000, costUsd: 1.5 },
+  transitions: 4,
+};
+
 function fakeUseCases(overrides: Partial<ApiUseCases> = {}): ApiUseCases {
   return {
     addWorkItem: () => ({ ok: true, value: { id: ID } }),
@@ -455,6 +503,8 @@ function fakeUseCases(overrides: Partial<ApiUseCases> = {}): ApiUseCases {
       attention: [],
       version: { commit: null, tag: null },
       update: { kind: "not-service" },
+      away: null,
+      hasLastAway: false,
     }),
     updateFactorySettings: () => ({
       ok: true,
@@ -467,6 +517,9 @@ function fakeUseCases(overrides: Partial<ApiUseCases> = {}): ApiUseCases {
       view: { kind: "waiting", tag: "v0.22.0" },
     }),
     cancelUpdate: () => ({ ok: true }),
+    startAway: () => AWAY_VIEW,
+    returnFromAway: () => ({ ok: false, reason: "not_found" }),
+    getLastAway: () => null,
     listRuns: () => [],
     retryWorkItem: async () => ({ ok: true }),
     confirmWorkItem: () => ({ ok: true }),
@@ -4964,6 +5017,8 @@ describe("GET /api/factory", () => {
         ],
         version: { commit: SERVER_COMMIT, tag: "v0.2.0" },
         update: { kind: "available", tag: "v0.22.0", blocker: "dirty" },
+        away: null,
+        hasLastAway: false,
       }),
     });
 
@@ -5047,6 +5102,8 @@ describe("GET /api/factory", () => {
         ],
         version: { commit: SERVER_COMMIT, tag: "v0.2.0" },
         update: { kind: "available", tag: "v0.22.0", blocker: "dirty" },
+        away: null,
+        hasLastAway: false,
       },
     });
   });
@@ -5079,6 +5136,8 @@ describe("GET /api/factory", () => {
         attention: [],
         version: { commit: null, tag: null },
         update: { kind: "unknown" },
+        away: null,
+        hasLastAway: false,
       }),
     });
 
@@ -9641,5 +9700,170 @@ describe("the count of the requests that change the state", () => {
     });
 
     expect(seen).toEqual([]);
+  });
+});
+
+describe("POST /api/away", () => {
+  test("returns the away with ISO times", async () => {
+    const useCases = fakeUseCases({ startAway: () => AWAY_VIEW });
+
+    const result = await send(useCases, "/api/away", post("{}"));
+
+    expect(result).toEqual({
+      status: 200,
+      body: {
+        id: AWAY_VIEW.id,
+        startedAt: "2026-12-20T00:00:00.000Z",
+        turnsOffAutoRun: true,
+        counts: { turns: 1, progress: 2 },
+      },
+    });
+  });
+
+  test("refuses a body that is not JSON", async () => {
+    const result = await send(fakeUseCases(), "/api/away", post("not json"));
+
+    expect(result.status).toBe(400);
+  });
+});
+
+describe("POST /api/away/return", () => {
+  test("passes the id of the away to the use case", async () => {
+    let received = "";
+    const useCases = fakeUseCases({
+      returnFromAway: (id) => {
+        received = id;
+        return { ok: true, summary: AWAY_SUMMARY };
+      },
+    });
+
+    await send(
+      useCases,
+      "/api/away/return",
+      post(JSON.stringify({ id: AWAY_VIEW.id })),
+    );
+
+    expect(received).toBe(AWAY_VIEW.id);
+  });
+
+  test("returns the summary with the rows of the items", async () => {
+    const useCases = fakeUseCases({
+      returnFromAway: () => ({ ok: true, summary: AWAY_SUMMARY }),
+    });
+
+    const result = await send(
+      useCases,
+      "/api/away/return",
+      post(JSON.stringify({ id: AWAY_VIEW.id })),
+    );
+
+    expect(result).toEqual({
+      status: 200,
+      body: {
+        id: AWAY_VIEW.id,
+        startedAt: "2026-12-20T00:00:00.000Z",
+        endedAt: "2026-12-20T02:00:00.000Z",
+        turns: [
+          {
+            workItemId: "0194a1b2-0000-7000-8000-000000000010",
+            number: 5,
+            title: "Show the stock",
+            kind: "feature",
+            status: "in_review",
+            productName: "Store",
+            pullRequest: {
+              number: 214,
+              url: "https://github.com/acme/store/pull/214",
+            },
+            changeSummary: {
+              fileCount: 8,
+              addedLines: 412,
+              deletedLines: 96,
+              binaryFileCount: 0,
+              flags: [],
+            },
+            risk: {
+              tier: "high",
+              reasons: [{ code: "migrations", reason: "マイグレーション" }],
+            },
+            contradicted: true,
+            failureKind: null,
+            pauseReason: null,
+            at: "2026-12-20T01:00:00.000Z",
+          },
+        ],
+        progress: [],
+        notices: [
+          { kind: "limit", limitedMs: 60_000 },
+          { kind: "update", from: "v0.31.0", to: "v0.32.0" },
+          { kind: "proposal", count: 2 },
+        ],
+        work: { workMs: 120_000, costUsd: 1.5 },
+        transitions: 4,
+      },
+    });
+  });
+
+  test("answers 404 for an id of no away", async () => {
+    const result = await send(
+      fakeUseCases(),
+      "/api/away/return",
+      post(JSON.stringify({ id: AWAY_VIEW.id })),
+    );
+
+    expect(result).toEqual({ status: 404, body: { error: "Not Found" } });
+  });
+
+  test("refuses an id that is not a UUID", async () => {
+    const result = await send(
+      fakeUseCases(),
+      "/api/away/return",
+      post(JSON.stringify({ id: "away-1" })),
+    );
+
+    expect(result.status).toBe(400);
+  });
+
+  test("refuses a body without an id", async () => {
+    const result = await send(fakeUseCases(), "/api/away/return", post("{}"));
+
+    expect(result.status).toBe(400);
+  });
+});
+
+describe("GET /api/away/last", () => {
+  test("returns null when no away has ended", async () => {
+    const result = await send(fakeUseCases(), "/api/away/last");
+
+    expect(result).toEqual({ status: 200, body: null });
+  });
+
+  test("returns the last summary", async () => {
+    const useCases = fakeUseCases({ getLastAway: () => AWAY_SUMMARY });
+
+    const result = await send(useCases, "/api/away/last");
+
+    expect(result.body).toMatchObject({ id: AWAY_VIEW.id, transitions: 4 });
+  });
+});
+
+describe("GET /api/factory about the away", () => {
+  test("returns the away that continues", async () => {
+    const base = await fakeUseCases().getFactory();
+    const useCases = fakeUseCases({
+      getFactory: async () => ({ ...base, away: AWAY_VIEW, hasLastAway: true }),
+    });
+
+    const result = await send(useCases, "/api/factory");
+
+    expect(result.body).toMatchObject({
+      away: {
+        id: AWAY_VIEW.id,
+        startedAt: "2026-12-20T00:00:00.000Z",
+        turnsOffAutoRun: true,
+        counts: { turns: 1, progress: 2 },
+      },
+      hasLastAway: true,
+    });
   });
 });

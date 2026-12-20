@@ -11,6 +11,7 @@ import {
   NOT_FOUND,
 } from "@/server/presentation/responses/errors";
 import { auditProposalRoutes } from "@/server/presentation/routes/audit-proposals";
+import { awayRoutes } from "@/server/presentation/routes/away";
 import { factoryRoutes } from "@/server/presentation/routes/factory";
 import { metricsRoutes } from "@/server/presentation/routes/metrics";
 import { productRoutes } from "@/server/presentation/routes/products";
@@ -96,6 +97,7 @@ export function createApi(useCases: ApiUseCases, options: ApiOptions = {}) {
     .route("/", workItemRoutes(useCases, options.liftIdleTimeout))
     .route("/", productRoutes(useCases))
     .route("/", factoryRoutes(useCases))
+    .route("/", awayRoutes(useCases))
     .route("/", metricsRoutes(useCases))
     .route("/", auditProposalRoutes(useCases))
     .route("/", workItemActionRoutes(useCases))

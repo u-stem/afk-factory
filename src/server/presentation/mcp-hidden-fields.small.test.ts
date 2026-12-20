@@ -196,6 +196,8 @@ const FACTORY = toFactoryResponse({
   attention: [],
   version: { commit: null, tag: null },
   update: { kind: "not-service" },
+  away: null,
+  hasLastAway: false,
 });
 
 const PRODUCT = toProductSummaryResponse({
@@ -402,6 +404,9 @@ const CASES: readonly Case[] = [
         "Start blocks carry repository details; the caller reads startBlocker of an item instead.",
       update:
         "Whether a newer release exists, for the version row of the settings screen; updating the server is done on the Mac with afkctl update, and the MCP entry has no operation for it (docs/development/entries.md).",
+      away: "The away curtain is a screen state; going away turns the auto-run on, which no MCP entry does (docs/development/entries.md).",
+      hasLastAway:
+        "Tells the screen whether a summary of the last away can be opened again; no use for the caller.",
     },
   },
   {
