@@ -590,16 +590,16 @@ export function createGitWorkspace(options: {
     );
   }
 
-  // `sync` の始まりごとに、1つずつ増やす番号。origin と話す前に振る。
-  let syncStarts = 0;
+  // `sync` の fetch ごとに、1つずつ増やす番号。fetch の直前に振る。
+  let fetchStarts = 0;
 
-  // 複製ごとに、追跡の参照を書き終えた `sync` のうち、最も後に始まったものの番号。鍵は、錠と同じ。
-  const newestWrittenStart = new Map<string, number>();
+  // 複製ごとに、追跡の参照を書き終えた `sync` のうち、最も後に fetch を始めたものの番号。鍵は、錠と同じ。
+  const newestWrittenFetch = new Map<string, number>();
 
   // 複製の追跡の参照を、`fetched` に揃える。複製の錠の中で呼ぶ。
   // 複製の参照は、この中で読み直す。fetch の前に読んだ参照は、その間にほかの `sync` が書き換えうるため。
-  // 後に始まった `sync` が、すでに書き終えていれば、書かずに成功にする。
-  // 先に始まった `sync` の fetch は、origin の古い状態を持つので、書くと、後の `sync` が足した参照を消して、古い状態に戻すため。
+  // 後に fetch を始めた `sync` が、すでに書き終えていれば、書かずに成功にする。
+  // 先に始めた fetch は、origin の古い状態を持つので、書くと、後の `sync` が足した参照を消して、古い状態に戻すため。
   // 成功なら undefined、失敗なら失敗を返す。
   async function writeTrackingRefs(
     repo: string,
@@ -607,7 +607,7 @@ export function createGitWorkspace(options: {
     start: number,
   ): Promise<Failure | undefined> {
     const key = repo.toLowerCase();
-    if ((newestWrittenStart.get(key) ?? 0) > start) return undefined;
+    if ((newestWrittenFetch.get(key) ?? 0) > start) return undefined;
     const current = await attempt(
       "for-each-ref",
       ["--format=%(objectname) %(refname)", TRACKING_PREFIX],
@@ -625,7 +625,7 @@ export function createGitWorkspace(options: {
       });
       if (!moved.ok) return moved;
     }
-    newestWrittenStart.set(key, start);
+    newestWrittenFetch.set(key, start);
     return undefined;
   }
 
@@ -637,7 +637,6 @@ export function createGitWorkspace(options: {
     fullName: string,
     repo: string,
     branch: string | undefined,
-    start: number,
   ): Promise<SyncResult> {
     const url = cloneUrl(fullName);
     const prepared = await prepareScratch(scratch, repo);
@@ -654,6 +653,9 @@ export function createGitWorkspace(options: {
     if (match?.[1] === undefined || match[2] === undefined) {
       return { ok: false, detail: "origin has no default branch", empty: true };
     }
+    // 番号は、取り込む中身が決まる fetch の直前に取る。最初の複製などの長い手順より前に取ると、新しい中身に古い番号が付く。
+    fetchStarts += 1;
+    const start = fetchStarts;
     // 写す参照は `refs/remotes/origin/` だけにする。
     const fetched = await fetchThrough(scratch, repo, url, FETCH_REFSPEC, true);
     if (!fetched.ok) return fetched;
@@ -916,8 +918,6 @@ export function createGitWorkspace(options: {
         return { ok: false, detail: invalidRepositoryName(fullName) };
       }
       const repo = clonePath(fullName);
-      syncStarts += 1;
-      const start = syncStarts;
       if (!existsSync(repo)) {
         const cloned = await cloneInto(fullName, repo);
         if (!cloned.ok) return cloned;
@@ -925,7 +925,7 @@ export function createGitWorkspace(options: {
       // fetch は、alternates が指すリポジトリで、gh のログインを持ったまま、ファクトリーの設定を外した git を動かす。
       if (hasAlternates(repo)) return { ok: false, detail: ALTERNATES_DETAIL };
       return inScratch((scratch) =>
-        mirrorThrough(scratch, fullName, repo, branch, start),
+        mirrorThrough(scratch, fullName, repo, branch),
       );
     },
 
