@@ -46,7 +46,8 @@ function withoutMiseInstalls(path: string): string {
  *   `loginDir` は、ファクトリー専用のログインのフォルダ(`CLAUDE_CONFIG_DIR`)。
  *   `emptyGhConfig` は、`GH_CONFIG_DIR` に渡す空のフォルダ。
  *   `runsDir` は、実行の場所を置くフォルダ。worktree はこの下にできる。
- *   `disableGitHooks` は、git のフックと自動の gc と保守を止めるか。エージェントは真、setup と checks は偽。
+ *   `disableGitHooks` は、git のフックに加えて、自動の gc と保守も止めるか。エージェントは真、setup と checks は偽。
+ *   2つを1つの値で切り替えるのは、複製と worktree にコミットするのが、エージェントだけだから。setup と checks は、コミットしないので、止める必要がない。
  * @returns 子に渡す環境変数のすべて。
  */
 export function agentEnv(options: {
