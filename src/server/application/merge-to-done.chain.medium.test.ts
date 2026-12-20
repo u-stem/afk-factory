@@ -258,6 +258,25 @@ describe("a merged pull request, from the sync to the check after the merge", ()
     });
   });
 
+  test("counts the merge as passed when its failed checks were cancelled in a rerun and the head that contains it passed", async () => {
+    const world = inReview();
+    await buildSync(world)();
+    await buildWatch(world, { state: "failure" }).watch();
+    await buildWatch(world, {
+      state: "cancelled",
+      head: { state: "success", containsCommit: true },
+    }).watch();
+
+    const metrics = createGetMetrics({
+      source: createSqliteMetricsSource(db),
+    })({ since: AT, until: null });
+
+    expect([
+      world.items.findById("item-a")?.status,
+      metrics.postMergeCiFailures,
+    ]).toEqual(["done", { numerator: 0, denominator: 1 }]);
+  });
+
   test("leaves the item waiting when the checks of that commit were cancelled and the head is not known", async () => {
     const world = inReview();
     await buildSync(world)();
