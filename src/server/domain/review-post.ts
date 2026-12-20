@@ -13,8 +13,10 @@ import {
 import {
   FINDING_LABELS,
   type FindingLabel,
+  type FindingVerdict,
   type ReviewCompletion,
   type ReviewFinding,
+  SETTLING_VERDICTS,
 } from "@/server/domain/pull-request-review";
 import { isFullName } from "@/server/domain/repository-name";
 import { SHORT_SHA_LENGTH } from "@/server/domain/short-sha";
@@ -708,13 +710,16 @@ export function composeFindingComment(input: {
   ].join("\n");
 }
 
-// 確かめたことの折りたたみ。段落の並びで返す。項目がなければ空である。
+// 確かめたことの折りたたみ。段落の並びで返す。項目がなければ空である。`title` は、折りたたみの題である。
 // 項目は1行の文で、タグは文字にしてあるので、折りたたみを途中で閉じられない。
-function foldedChecked(items: readonly string[]): string[] {
+function foldedChecked(
+  items: readonly string[],
+  title = "確かめたこと",
+): string[] {
   return items.length === 0
     ? []
     : [
-        "<details>\n<summary>確かめたこと</summary>",
+        `<details>\n<summary>${title}</summary>`,
         items.map((item) => `- ${item}`).join("\n"),
         "</details>",
       ];
@@ -742,7 +747,7 @@ export type ReviewBodyInput = {
   readonly headSha: string;
   /** コードを動かして確かめたか。 */
   readonly executed: boolean;
-  /** 読むだけの方式か。真なら、コードを動かさない決まりの PR だったと、本文に書く。 */
+  /** 読むだけの方式か。真なら、コードを動かす条件を満たさない PR だったと、本文に書く。 */
   readonly readOnly: boolean;
   /** コードを動かさなかった理由。なければ null。 */
   readonly stopReason: string | null;
@@ -752,6 +757,15 @@ export type ReviewBodyInput = {
   readonly ciFailed: boolean;
   /** 概要。 */
   readonly summary: string;
+  /**
+   * 再レビューが、前の指摘ごとに出した結果。`total` は、前のレビューの指摘の数である。
+   *
+   * 前のレビューがないか、指摘がないか、結果を言えない報告なら null。
+   */
+  readonly previous: {
+    readonly total: number;
+    readonly verdicts: readonly FindingVerdict[];
+  } | null;
   /** 確かめたこと。1件が1行で、折りたたんで出す。 */
   readonly checked: readonly string[];
   /** 確かめていないこと。1件が1行で、箇条書きにする。 */
@@ -774,13 +788,13 @@ export type ReviewBodyInput = {
  * 1. 見えない印と、投稿の印(`reviewMarker`)。エージェントが書いた文より前に置く。エージェントの文が、印を巻き込まないため
  * 2. 見出し(`headline`)。読む人が次にすることを、1行で言う
  * 3. 概要
- * 4. 指摘の件数。行のコメントは、GitHub が本文のすぐ下に並べるので、件数だけを書く
+ * 4. 前の指摘の結果(再レビューだけ)と、指摘の件数。前の指摘は、件数だけを書く。残っているものは、今回の指摘として、もう一度書いてあるため。行のコメントは、GitHub が本文のすぐ下に並べるので、件数だけを書く
  * 5. 断り: PR が動いたこと、コードを動かさなかったか途中で止めたこと。結論の重みが変わるので、折りたたまない
  * 6. コードを動かさなかったか、途中で止めた理由(あるときだけ)
  * 7. 確かめていないこと。GitHub の `IMPORTANT` の囲みに入れる
- * 8. 行のコメントにしなかった指摘。1件ごとに、1行目は印と題(`**[IMO]** 題`)、2行目は場所(`` `path:line` ``。PR 全体への指摘は、場所の行を書かない)、空行を挟んで本文
+ * 8. 行のコメントにしなかった指摘。前の囲みと、後ろの折りたたみと見分けられるよう、小さな見出しを付ける。1件ごとに、1行目は印と題(`**[IMO]** 題`)、2行目は場所(`` `path:line` ``。PR 全体への指摘は、場所の行を書かない)、空行を挟んで本文
  * 9. 省いた指摘の件数
- * 10. 確かめたこと。折りたたむ
+ * 10. 確かめたこと。折りたたむ。指摘の「確かめたこと」のすぐ下に並ぶことがあるので、レビュー全体のことだと、題に書く
  * 11. 自動のレビューであることと、対象のコミットを伝える、小さな1行(`reviewFooter`)
  * エージェントの文は、`preparePostText` が、閉じていない囲みを閉じ、HTML のタグを文字にしてあるので、後ろの段落と折りたたみを巻き込まない。
  * エージェントの文と文の間には、ファクトリーが書く、字下げのない行が入る。前の文が、箇条書きや引用で終わっても、後ろの文を、その続きに読ませないため。
@@ -835,6 +849,22 @@ function countOfPoints(count: number): string {
   return count < 10 ? `${count}つ` : `${count}件`;
 }
 
+/**
+ * 前の指摘のうち、片づいたと言えないものの数を答える。残っているものと、結果のないものである。
+ *
+ * @param previous 前の指摘の結果。なければ null。
+ * @returns 片づいたと言えない指摘の数。前の指摘の結果がなければ 0。
+ */
+export function openPreviousCount(
+  previous: ReviewBodyInput["previous"],
+): number {
+  if (previous === null) return 0;
+  const settled = previous.verdicts.filter((verdict) =>
+    SETTLING_VERDICTS.includes(verdict),
+  );
+  return previous.total - settled.length;
+}
+
 // 見出し。読む人が次にすることを、上から順に当てはめて、1つだけ言う。
 // 承認はしないので(`COMMENT` のレビューだけを書く)、マージしてよいとは言わない。
 function headline(input: ReviewBodyInput): string {
@@ -847,7 +877,10 @@ function headline(input: ReviewBodyInput): string {
   if (input.completion === "partial") {
     return "⚠️ レビューの報告が一部欠けています";
   }
-  const points = countLabel(input, "q") + input.unverified.length;
+  // 残っている前の指摘は、ふつうは今回の指摘にも書いてある。今回の指摘が1件もないときだけ、見てほしい点に数える。「指摘はありません」と、残っている指摘を、並べて書かないため。
+  const open =
+    input.labels.length === 0 ? openPreviousCount(input.previous) : 0;
+  const points = countLabel(input, "q") + input.unverified.length + open;
   if (points > 0) {
     return `👀 マージ前に見てほしい点が${countOfPoints(points)}あります`;
   }
@@ -858,13 +891,63 @@ function headline(input: ReviewBodyInput): string {
     : "✅ 指摘はありません";
 }
 
-// 指摘の件数の行。見出しが同じことを言うときと、指摘がないと言えないときは、書かない。
+// 前の指摘の結果を、件数で言うときの呼び方。並べる順である。
+const PREVIOUS_RESULTS: readonly {
+  readonly name: string;
+  readonly verdicts: readonly FindingVerdict[];
+}[] = [
+  { name: "直った", verdicts: ["fixed"] },
+  { name: "質問が解けた", verdicts: ["answered"] },
+  { name: "見送りに同意した", verdicts: ["decline_accepted"] },
+  { name: "取り下げた", verdicts: ["withdrawn"] },
+  { name: "残っている", verdicts: ["not_fixed", "decline_rejected"] },
+];
+
+// 前の指摘の結果の文。結果を書かなかった指摘は、片づいたと読まれないよう、確かめていないものとして数える。
+function previousSentence(
+  previous: NonNullable<ReviewBodyInput["previous"]>,
+): string {
+  const { total, verdicts } = previous;
+  if (
+    verdicts.length === total &&
+    verdicts.every((verdict) => verdict === "fixed")
+  ) {
+    return `前の指摘${total}件は、${total === 1 ? "" : "すべて"}直りました。`;
+  }
+  const counts = [
+    ...PREVIOUS_RESULTS.map(({ name, verdicts: names }) => ({
+      name,
+      count: verdicts.filter((verdict) => names.includes(verdict)).length,
+    })),
+    { name: "確かめていない", count: total - verdicts.length },
+  ]
+    .filter(({ count }) => count > 0)
+    .map(({ name, count }) => `${name}${count}件`)
+    .join("、");
+  return `前の指摘${total}件の結果は、${counts}です。`;
+}
+
+// 前の指摘の結果と、指摘の件数の行。1つの段落にする。
 function countLine(input: ReviewBodyInput): string[] {
+  const written = [
+    ...(input.previous === null ? [] : [previousSentence(input.previous)]),
+    ...countSentence(input),
+  ];
+  return written.length === 0 ? [] : [written.join("")];
+}
+
+// 指摘の件数の文。見出しが同じことを言うときと、指摘がないと言えないときは、書かない。
+// 前の指摘の結果に続けるときは、前の指摘と混ざらないよう、今回のものだと言う。
+function countSentence(input: ReviewBodyInput): string[] {
   const total = input.labels.length;
   if (total === 0) {
     return hasNoFinding(input) &&
       (input.ciFailed || input.moved || input.unverified.length > 0)
-      ? ["指摘はありません。"]
+      ? [
+          input.previous === null
+            ? "指摘はありません。"
+            : "新しい指摘はありません。",
+        ]
       : [];
   }
   const counts = FINDING_LABELS.map((label) => ({
@@ -874,7 +957,9 @@ function countLine(input: ReviewBodyInput): string[] {
     .filter(({ count }) => count > 0)
     .map(({ label, count }) => `${label.toUpperCase()} が${count}件`)
     .join("、");
-  return [`指摘は、${counts}です${placeNote(input.inlineCount, total)}。`];
+  return [
+    `${input.previous === null ? "" : "今回の"}指摘は、${counts}です${placeNote(input.inlineCount, total)}。`,
+  ];
 }
 
 // 指摘をどこに書いたか。すべて本文にあるときは、すぐ下に見えるので、書かない。
@@ -895,7 +980,7 @@ function findingPlace(finding: TextFinding): string[] {
   ];
 }
 
-// 結論の重みを変える断り。読むだけの方式は、コードを動かさない決まりの PR だったことを添える。
+// 結論の重みを変える断り。読むだけの方式は、コードを動かす条件を満たさない PR だったことを添える。条件は、利用者の案内(`docs/guide/pull-request-reviews.md`)にある。
 // 理由(`stopReason`)は、エージェントが書いた文を含むので、この行に混ぜず、次の節に書く(`reasonSection`)。
 function notes(input: ReviewBodyInput): string[] {
   const written: string[] = [];
@@ -907,7 +992,7 @@ function notes(input: ReviewBodyInput): string[] {
   if (!input.executed) {
     written.push(
       input.readOnly
-        ? "コードは動かさず読んだだけです。この PR は、コードを動かさない決まりの PR です（ほかの人の PR、フォークの PR、同意した版から動いた PR など）。"
+        ? "コードは動かさず読んだだけです。この PR は、コードを動かす条件を満たしていません。"
         : "コードは動かさず読んだだけです。",
     );
   } else if (input.stopReason !== null) {
@@ -945,6 +1030,11 @@ function buildBody(input: ReviewBodyInput, kept: number): string {
     );
   }
   const shown = input.findings.slice(0, kept);
+  if (shown.length > 0) {
+    sections.push(
+      input.inlineCount === 0 ? "### 指摘" : "### 行コメントのほかの指摘",
+    );
+  }
   for (const finding of shown) {
     sections.push(
       [
@@ -963,7 +1053,7 @@ function buildBody(input: ReviewBodyInput, kept: number): string {
   }
   return [
     ...sections,
-    ...foldedChecked(input.checked),
+    ...foldedChecked(input.checked, "レビュー全体で確かめたこと"),
     reviewFooter(input),
   ].join("\n\n");
 }

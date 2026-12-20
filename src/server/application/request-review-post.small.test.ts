@@ -81,6 +81,7 @@ function review(overrides: Partial<PostableReview> = {}): PostableReview {
       unknown: 0,
     },
     report: REPORT,
+    previousFindings: null,
     startedAt: NOW,
     finishedAt: NOW,
     requestedAt: null,

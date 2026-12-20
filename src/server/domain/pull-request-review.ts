@@ -347,7 +347,7 @@ export const FINDING_VERDICTS = [
 ] as const;
 
 /** 前の指摘1件の、再レビューの結果。 */
-type FindingVerdict = (typeof FINDING_VERDICTS)[number];
+export type FindingVerdict = (typeof FINDING_VERDICTS)[number];
 
 /**
  * 再レビューが、前の指摘ごとに記録した結果。
@@ -473,7 +473,7 @@ export function completedFindingCount(report: ReviewReport): number | null {
 
 // 前の指摘が片づいたと、再レビューが判断した結果。
 // 直した、質問が解けた、取り下げた、見送りに同意した。直っていないものと、見送りに同意しないものは、片づいていない。
-const SETTLING_VERDICTS: readonly FindingVerdict[] = [
+export const SETTLING_VERDICTS: readonly FindingVerdict[] = [
   "fixed",
   "answered",
   "withdrawn",

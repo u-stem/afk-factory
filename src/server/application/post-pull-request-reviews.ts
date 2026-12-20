@@ -52,6 +52,7 @@ import {
   isReviewPostDue,
   judgePostMode,
   judgeRequestedPost,
+  openPreviousCount,
   pendingStatusDescription,
   placeFindings,
   REVIEW_DRAFT_WATCH_MS,
@@ -64,6 +65,22 @@ import {
 } from "@/server/domain/review-post";
 
 export type PostPullRequestReviews = () => Promise<void>;
+
+// 本文に書く、前の指摘の結果。途中で止めたレビューの結果は、確かめ終えたものと読まれるので、書かない。
+function previousOf(
+  review: PostableReview,
+): Parameters<typeof composeReviewBody>[0]["previous"] {
+  const { report, previousFindings } = review;
+  return report.previous === null ||
+    report.outcome === "stopped" ||
+    previousFindings === null ||
+    previousFindings === 0
+    ? null
+    : {
+        total: previousFindings,
+        verdicts: report.previous.verdicts.map(({ verdict }) => verdict),
+      };
+}
 
 // 書いた下書きを、あなたが送ったか捨てたかを読み戻す間隔(ミリ秒)。1つの下書きにつき、これより短い間隔では読まない。
 const DRAFT_CHECK_INTERVAL_MS = 15 * 60 * 1000;
@@ -373,6 +390,7 @@ export function createPostPullRequestReviews(deps: {
       stopReason: rendered.stopReason,
       summary: rendered.summary,
       unverified: rendered.unverified,
+      previous: previousOf(review),
       checked: rendered.checked,
       ciFailed: review.report.ciFailed,
       completion: reviewCompletion(review.report),
@@ -717,9 +735,10 @@ export function createPostPullRequestReviews(deps: {
       // 準備のときの設定と、今の設定の、厳しい方に合わせる。
       draft: strictestDraft(review.draftPolicy, settings.reviewDraft),
     });
-    // 成功のステータスは、自分の同じリポジトリの PR だけに付ける。確かめていないことが残るレビューには、付けない。
+    // 成功のステータスは、自分の同じリポジトリの PR だけに付ける。確かめていないことか、片づいたと言えない前の指摘が残るレビューには、付けない。
     const statusEligible =
       hasNoFindingsAndNoUnverified(report) &&
+      openPreviousCount(previousOf(review)) === 0 &&
       authorIsViewer &&
       !snapshot.isCrossRepository;
     const placement = placeFindings(report.findings, diff);

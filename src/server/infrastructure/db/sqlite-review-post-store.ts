@@ -29,6 +29,7 @@ import {
   REVIEW_POST_TRANSITIONS,
   type ReviewPostTarget,
 } from "@/server/domain/post-transition";
+import type { ReviewReport } from "@/server/domain/pull-request-review";
 import {
   isReviewMode,
   isReviewTrigger,
@@ -160,6 +161,19 @@ export function createSqliteReviewPostStore(db: AppDatabase): ReviewPostStore {
     }
   }
 
+  // 結果をエージェントに渡した前のレビューの、指摘の数を読む。レビューがないか、報告を読めなければ null。
+  function previousFindingsOf(report: ReviewReport): number | null {
+    if (report.previous === null) return null;
+    const row = db
+      .select({ report: runs.reviewReport })
+      .from(pullRequestReviews)
+      .innerJoin(runs, eq(runs.id, pullRequestReviews.runId))
+      .where(eq(pullRequestReviews.id, report.previous.reviewId))
+      .get();
+    const stored = parseStoredReviewReport(row?.report ?? null);
+    return stored.kind === "report" ? stored.report.findings.length : null;
+  }
+
   // 投稿の候補のレビューを読む。条件に合わない行と、値が正しくない行は、そのレビューだけを外す。
   function readPostable(
     where: {
@@ -267,6 +281,7 @@ export function createSqliteReviewPostStore(db: AppDatabase): ReviewPostStore {
               unknown: row.readsUnknown,
             },
             report: stored.report,
+            previousFindings: previousFindingsOf(stored.report),
             startedAt: row.startedAt,
             finishedAt,
             requestedAt: row.requestedAt,
