@@ -23,7 +23,7 @@ export const FAILURE_TEXTS = {
   branch_diverged:
     "PR のブランチが作業を始めたコミットを含まなくなったか、origin からなくなりました",
   head_changed:
-    "PR の先頭が、ファクトリーが最後に push したコミットと違うか、push の記録がないため、コメントからの修正を始めませんでした",
+    "PR にファクトリーの知らないコミットがあるため、コメントからの修正を始めませんでした",
   no_result: "調査かレビューの結果をエージェントが書きませんでした",
   no_requirements: GATE_DOCUMENT_TEXTS.requirements.noDocumentText,
   no_design: GATE_DOCUMENT_TEXTS.design.noDocumentText,
