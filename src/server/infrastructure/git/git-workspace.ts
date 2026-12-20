@@ -409,6 +409,8 @@ export function createGitWorkspace(options: {
   ): Promise<T> => cloneLock(repo.toLowerCase(), task);
 
   // 複製の途中のフォルダ。ほかの複製が使っているものを、残り物と取り違えて消さないために覚える。
+  // 錠の鍵と同じく、パスを小文字にして比べる。大文字小文字を区別しないファイルシステムで、`Owner/name` と `owner/name` が同じフォルダを指すため。
+  // 動いているフォルダを覚えるのは、このプロセスだけでよい。同じデータのフォルダを、2つのサーバーのプロセスが使うことはない(`database-lock.ts` が防ぐ)。
   const partialsInUse = new Set<string>();
 
   // 前に止まった複製の、途中のフォルダを消す。以前の版の固定の名前と、UUID を足した名前を消す。
@@ -417,13 +419,13 @@ export function createGitWorkspace(options: {
     rmSync(`${repo}${PARTIAL_SUFFIX}`, { recursive: true, force: true });
     const parent = dirname(repo);
     if (!existsSync(parent)) return;
-    const prefix = `${basename(repo)}${PARTIAL_SUFFIX}-`;
+    const prefix = `${basename(repo)}${PARTIAL_SUFFIX}-`.toLowerCase();
     for (const name of readdirSync(parent)) {
       const path = join(parent, name);
       if (
-        name.startsWith(prefix) &&
-        UUID.test(name.slice(prefix.length)) &&
-        !partialsInUse.has(path)
+        name.toLowerCase().startsWith(prefix) &&
+        UUID.test(name.slice(prefix.length).toLowerCase()) &&
+        !partialsInUse.has(path.toLowerCase())
       ) {
         rmSync(path, { recursive: true, force: true });
       }
@@ -433,10 +435,12 @@ export function createGitWorkspace(options: {
   // 途中で止まった複製を、できあがった複製と取り違えないよう、隣の一時フォルダに複製してから名前を変える。
   // 一時フォルダは、複製ごとに別の名前にする。同じ複製を同時に頼まれても、互いの途中のフォルダを壊さないため。
   // 名前の変更だけを錠の中で行う。そのとき複製がもうあれば、自分のものは捨てて、成功にする。
+  // 錠が守るのは、ほかの錠の中の手順(worktree の操作と `sync` の参照の書き込み)との重なりだけである。
+  // 複製があるかの確かめと名前の変更の間には、`await` がない。同じプロセスの2つの呼び出しは、錠がなくても、その間に割り込めない。
   async function cloneInto(fullName: string, repo: string): Promise<Attempt> {
     removeLeftoverPartials(repo);
     const partial = `${repo}${PARTIAL_SUFFIX}-${crypto.randomUUID()}`;
-    partialsInUse.add(partial);
+    partialsInUse.add(partial.toLowerCase());
     try {
       const cloned = await attempt(
         "clone",
@@ -457,7 +461,7 @@ export function createGitWorkspace(options: {
         return cloned;
       });
     } finally {
-      partialsInUse.delete(partial);
+      partialsInUse.delete(partial.toLowerCase());
       // 消せなくても、複製の答えは変えない。残ったものは、次の複製が残り物として消す。
       try {
         rmSync(partial, { recursive: true, force: true });
@@ -586,13 +590,24 @@ export function createGitWorkspace(options: {
     );
   }
 
+  // `sync` の始まりごとに、1つずつ増やす番号。origin と話す前に振る。
+  let syncStarts = 0;
+
+  // 複製ごとに、追跡の参照を書き終えた `sync` のうち、最も後に始まったものの番号。鍵は、錠と同じ。
+  const newestWrittenStart = new Map<string, number>();
+
   // 複製の追跡の参照を、`fetched` に揃える。複製の錠の中で呼ぶ。
-  // 複製の参照は、この中で読み直す。fetch の前に読んだ参照は、その間にほかの `sync` が書き換えたかもしれないため。
+  // 複製の参照は、この中で読み直す。fetch の前に読んだ参照は、その間にほかの `sync` が書き換えうるため。
+  // 後に始まった `sync` が、すでに書き終えていれば、書かずに成功にする。
+  // 先に始まった `sync` の fetch は、origin の古い状態を持つので、書くと、後の `sync` が足した参照を消して、古い状態に戻すため。
   // 成功なら undefined、失敗なら失敗を返す。
   async function writeTrackingRefs(
     repo: string,
     fetched: ReadonlyMap<string, string>,
+    start: number,
   ): Promise<Failure | undefined> {
+    const key = repo.toLowerCase();
+    if ((newestWrittenStart.get(key) ?? 0) > start) return undefined;
     const current = await attempt(
       "for-each-ref",
       ["--format=%(objectname) %(refname)", TRACKING_PREFIX],
@@ -610,6 +625,7 @@ export function createGitWorkspace(options: {
       });
       if (!moved.ok) return moved;
     }
+    newestWrittenStart.set(key, start);
     return undefined;
   }
 
@@ -621,6 +637,7 @@ export function createGitWorkspace(options: {
     fullName: string,
     repo: string,
     branch: string | undefined,
+    start: number,
   ): Promise<SyncResult> {
     const url = cloneUrl(fullName);
     const prepared = await prepareScratch(scratch, repo);
@@ -648,7 +665,7 @@ export function createGitWorkspace(options: {
     if (!now.ok) return now;
     const fetchedRefs = parseRefs(now.stdout);
     const written = await underCloneLock(repo, () =>
-      writeTrackingRefs(repo, fetchedRefs),
+      writeTrackingRefs(repo, fetchedRefs, start),
     );
     if (written !== undefined) return written;
     const branchHead =
@@ -899,6 +916,8 @@ export function createGitWorkspace(options: {
         return { ok: false, detail: invalidRepositoryName(fullName) };
       }
       const repo = clonePath(fullName);
+      syncStarts += 1;
+      const start = syncStarts;
       if (!existsSync(repo)) {
         const cloned = await cloneInto(fullName, repo);
         if (!cloned.ok) return cloned;
@@ -906,7 +925,7 @@ export function createGitWorkspace(options: {
       // fetch は、alternates が指すリポジトリで、gh のログインを持ったまま、ファクトリーの設定を外した git を動かす。
       if (hasAlternates(repo)) return { ok: false, detail: ALTERNATES_DETAIL };
       return inScratch((scratch) =>
-        mirrorThrough(scratch, fullName, repo, branch),
+        mirrorThrough(scratch, fullName, repo, branch, start),
       );
     },
 

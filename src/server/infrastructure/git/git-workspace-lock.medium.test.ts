@@ -6,7 +6,7 @@ import {
   readFileSync,
   writeFileSync,
 } from "node:fs";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 
 import { placeFakeCommand } from "@tools/test-support/fake-command.test-support";
 
@@ -106,6 +106,8 @@ async function racing<A, B>(
 }
 
 const OWNER_DIR = () => join(folder, "repos", "acme");
+const cloneDirOf = (fullName: string) =>
+  join(folder, "repos", `${fullName}.git`);
 
 describe("first clone", () => {
   test("clones the same repository at once without a failure", async () => {
@@ -187,6 +189,46 @@ describe("first clone", () => {
   });
 });
 
+describe("first clone under a name that differs in case", () => {
+  // 先頭の `clone` を、複製が終わった後で止める偽の git の本文。途中のフォルダは、止まっている間、残る。
+  function holdingFirstClone(): string {
+    return [
+      'case " $* " in *" clone "*)',
+      `  if mkdir "${folder}/first-clone" 2>/dev/null; then`,
+      `    "${Bun.which("git")}" "$@" || exit $?`,
+      `    echo held >> "${folder}/held"`,
+      "    n=0",
+      `    while [ ! -f "${folder}/release" ] && [ $n -lt 200 ]; do sleep 0.05; n=$((n+1)); done`,
+      "    exit 0",
+      "  fi;;",
+      "esac",
+    ].join("\n");
+  }
+
+  // 大文字小文字を区別しないファイルシステムでは、2つの名前が同じフォルダを指す。区別するところでは、別のフォルダになり、何も起きない。
+  test.each([
+    ["the owner differs", "Acme/blog"],
+    ["the name differs", "acme/Blog"],
+  ])(
+    "keeps the half-written clone that another call is moving (%s)",
+    async (_case, heldName) => {
+      pushed("hello\n");
+      const git = workspace(withFakeGit(holdingFirstClone()));
+      const holder = git.sync(heldName);
+      await untilHeld(1);
+
+      await git.sync(FULL_NAME);
+
+      const kept = readdirSync(dirname(cloneDirOf(heldName))).some((name) =>
+        name.toLowerCase().includes(".partial-"),
+      );
+      release();
+      await holder;
+      expect(kept).toBe(true);
+    },
+  );
+});
+
 describe("sync", () => {
   // 複製を作ってから origin を進め、複製の参照を書く呼び出しを止めて、2つの `sync` を重ねる。
   async function twoSyncs() {
@@ -229,6 +271,56 @@ describe("sync", () => {
       ok: false,
       detail: "git for-each-ref failed: fake failure",
     });
+  });
+});
+
+describe("sync that started earlier and writes later", () => {
+  // 複製を作り、次の `sync` を、fetch の後で止める。止めた間に、origin にブランチを足し、後から始めた `sync` を終える。
+  async function olderWritesLast() {
+    pushed("hello\n");
+    const first = await workspace().sync(FULL_NAME);
+    if (!first.ok) throw new Error(first.detail);
+    // 一時のリポジトリで、fetch の後に参照を読む呼び出しのうち、最初のものだけを止める。
+    const body = [
+      'case "$*" in *afk-sync-*" for-each-ref "*)',
+      `  if mkdir "${folder}/older" 2>/dev/null; then`,
+      `    echo held >> "${folder}/held"`,
+      "    n=0",
+      `    while [ ! -f "${folder}/release" ] && [ $n -lt 200 ]; do sleep 0.05; n=$((n+1)); done`,
+      "  fi;;",
+      "esac",
+    ].join("\n");
+    const git = workspace(withFakeGit(body));
+    const older = git.sync(FULL_NAME);
+    await untilHeld(1);
+    gitOk(["push", "--quiet", origin, "HEAD:refs/heads/feature/afk-9"], work);
+    const newer = await git.sync(FULL_NAME);
+    release();
+    return { git, older: await older, newer };
+  }
+
+  test("keeps the ref that the newer sync wrote", async () => {
+    const { git } = await olderWritesLast();
+
+    expect(await git.branchTaken(FULL_NAME, "feature/afk-9")).toBe(true);
+  });
+
+  test("succeeds for the older sync", async () => {
+    const { older } = await olderWritesLast();
+
+    expect(older.ok).toBe(true);
+  });
+
+  test("returns the branch head that the newer sync read", async () => {
+    pushed("hello\n");
+    const first = await workspace().sync(FULL_NAME);
+    if (!first.ok) throw new Error(first.detail);
+    const head = pushed("hello again\n");
+    gitOk(["push", "--quiet", origin, "HEAD:refs/heads/feature/afk-9"], work);
+
+    const result = await workspace().sync(FULL_NAME, "feature/afk-9");
+
+    expect(result).toMatchObject({ branchHead: head });
   });
 });
 
