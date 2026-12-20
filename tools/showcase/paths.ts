@@ -32,6 +32,8 @@ const FIXED_PATHS = [
   "/stats/models",
   "/stats/audits",
   "/proposals",
+  // 見本が持つ、終えた離席の要約(`away.ts`)。
+  "/welcome-back",
   "/settings",
   "/settings/agent",
   "/settings/github",

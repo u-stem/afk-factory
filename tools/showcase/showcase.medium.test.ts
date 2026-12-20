@@ -5,6 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 import { autoResumeReadyAtMs } from "@/server/application/paused-runs";
+import { progressOf } from "@/server/domain/away";
 import { nextResume } from "@/server/domain/next-work-item";
 import {
   WORK_ITEM_KINDS,
@@ -15,6 +16,8 @@ import {
   type AppDatabase,
   openDatabase,
 } from "@/server/infrastructure/db/open-database";
+import { createSqliteAwayHistory } from "@/server/infrastructure/db/sqlite-away-history";
+import { createSqliteAwayPeriodRepository } from "@/server/infrastructure/db/sqlite-away-period-repository";
 import { createSqliteChangeRequestRepository } from "@/server/infrastructure/db/sqlite-change-request-repository";
 import { createSqliteFactorySettingsRepository } from "@/server/infrastructure/db/sqlite-factory-settings-repository";
 import { createSqliteInputRequestRepository } from "@/server/infrastructure/db/sqlite-input-request-repository";
@@ -253,5 +256,75 @@ describe("the work the server could start from the showcase", () => {
         NOW.getTime(),
       ),
     ).toBeUndefined();
+  });
+});
+
+describe("the finished away of the showcase", () => {
+  function awayRepository() {
+    return createSqliteAwayPeriodRepository(db, {
+      entry: "api",
+      onUnreadable: (message) => {
+        throw new Error(message);
+      },
+    });
+  }
+
+  function awayHistory() {
+    return createSqliteAwayHistory(db, {
+      onUnreadable: (message) => {
+        throw new Error(message);
+      },
+    });
+  }
+
+  function lastAway() {
+    const away = awayRepository().findLastEnded();
+    if (away === undefined)
+      throw new Error("The showcase has no finished away");
+    return away;
+  }
+
+  test("is the only away, and it is not open", () => {
+    expect(awayRepository().findOpen()).toBeUndefined();
+  });
+
+  test("keeps the turns of a high risk pull request, a lower one, a question and a failure, in that order", () => {
+    const keys = ["review", "revised", "awaiting-input", "failed"];
+
+    expect(lastAway().end.turns.map((turn) => turn.workItemId)).toEqual(
+      keys.map((key) => showcase.ids.items[key] ?? ""),
+    );
+  });
+
+  test("has six items that moved forward inside the range of its history", () => {
+    const away = lastAway();
+    const changes = awayHistory().statusChanges(
+      away.firstChangeId,
+      away.end.lastChangeId,
+    );
+
+    expect(progressOf(changes)).toHaveLength(6);
+  });
+
+  test("has an open audit proposal that was made while it lasted", () => {
+    const away = lastAway();
+
+    expect(
+      awayHistory().openProposalCount(away.startedAt, away.end.endedAt),
+    ).toBe(1);
+  });
+
+  test("starts and ends on different versions, so the summary tells the update", () => {
+    const away = lastAway();
+
+    expect(away.startTag).not.toBe(away.end.endTag);
+  });
+
+  test("lasted 2 hours and 41 minutes", () => {
+    const away = lastAway();
+
+    expect(away.end.endedAt.getTime() - away.startedAt.getTime()).toBe(
+      161 * 60 * 1000,
+    );
   });
 });
