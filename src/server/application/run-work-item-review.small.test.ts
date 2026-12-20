@@ -105,6 +105,7 @@ const EXECUTE_PROMPT = reviewExecutePrompt(
     previousHeadSha: null,
     checks: [],
     ci: CI,
+    report: { previousFindings: null, ciFailed: false },
   },
   () => NONCE,
 );
@@ -115,6 +116,7 @@ const EXECUTE_PROMPT_WITHOUT_SETUP = reviewExecutePrompt(
     previousHeadSha: null,
     checks: [],
     ci: CI,
+    report: { previousFindings: null, ciFailed: false },
   },
   () => NONCE,
 );
@@ -126,6 +128,7 @@ const EXECUTE_PROMPT_WITH_CHECKS = reviewExecutePrompt(
     previousHeadSha: null,
     checks: CHECKS,
     ci: CI,
+    report: { previousFindings: null, ciFailed: false },
   },
   () => NONCE,
 );
@@ -137,6 +140,7 @@ const RESUMED_EXECUTE_PROMPT = reviewExecutePrompt(
     previousHeadSha: null,
     checks: [],
     ci: { kind: "unavailable" },
+    report: { previousFindings: null, ciFailed: false },
   },
   () => NONCE,
 );
@@ -146,6 +150,7 @@ const RESUMED_EXECUTE_PROMPT_WITHOUT_SETUP = reviewExecutePrompt(
     previousHeadSha: null,
     checks: [],
     ci: { kind: "unavailable" },
+    report: { previousFindings: null, ciFailed: false },
   },
   () => NONCE,
 );
@@ -155,6 +160,7 @@ const RESUMED_EXECUTE_PROMPT_WITH_CHECKS = reviewExecutePrompt(
     previousHeadSha: null,
     checks: CHECKS,
     ci: { kind: "unavailable" },
+    report: { previousFindings: null, ciFailed: false },
   },
   () => NONCE,
 );
@@ -462,6 +468,7 @@ function setUp(options: Options = {}) {
   let stored: PullRequestReviewRecord | undefined = options.record;
   const reads: string[] = [];
   const logged: [string, unknown][] = [];
+  const notes: string[] = [];
   const syncs: (string | undefined)[] = [];
   const control = createRunControl();
   const settled: ReviewExecution[] = [];
@@ -814,7 +821,9 @@ function setUp(options: Options = {}) {
     logError: (message, error) => {
       logged.push([message, error]);
     },
-    log: () => {},
+    log: (message) => {
+      notes.push(message);
+    },
     auditProposals: { numbers: () => new Set<number>() },
     readProductStage: async () => ({
       ok: true,
@@ -935,6 +944,7 @@ function setUp(options: Options = {}) {
     handed,
     reads,
     logged,
+    notes,
     syncs,
     settled,
     fetched,
@@ -2186,6 +2196,102 @@ describe("a review that only reads", () => {
 });
 
 describe("a review that may run the code", () => {
+  describe("when the run of the code wrote the report in its last message", () => {
+    const ran = () =>
+      setUp({
+        outcomes: [READ, completed(SAFE), inText(completed(ANSWER))],
+      });
+
+    test("does not launch the report call", async () => {
+      const world = ran();
+
+      await world.start();
+
+      expect(world.requests.map((request) => request.launchLabel)).toEqual([
+        "implementing",
+        "implementing",
+        "verifying",
+      ]);
+    });
+
+    test("writes the report from the last message of the run of the code", async () => {
+      const world = ran();
+
+      await world.start();
+
+      expect(world.latest().reviewReport).toMatchObject({
+        outcome: "reviewed",
+        mode: "executing",
+        executed: true,
+        stopReason: null,
+        summary: ANSWER.summary,
+        findings: [EXPECTED_FINDING],
+      });
+    });
+
+    test("does not log that it asked again", async () => {
+      const world = ran();
+
+      await world.start();
+
+      expect(world.notes).toEqual([]);
+    });
+  });
+
+  describe("when the last message of the run of the code had no report in the form", () => {
+    const fellBack = (last: AgentOutcome) =>
+      setUp({ outcomes: [READ, completed(SAFE), last, REPORT_ANSWER] });
+
+    test.each([
+      ["prose", completed(null, "ran")],
+      ["a report that is not in the form", inText(completed({ findings: [] }))],
+    ])(
+      "asks for the report in a separate call when it is %s",
+      async (_case, last) => {
+        const world = fellBack(last);
+
+        await world.start();
+
+        expect([
+          world.requests.map((request) => request.launchLabel),
+          world.latest().reviewReport,
+        ]).toMatchObject([
+          ["implementing", "implementing", "verifying", "reporting"],
+          { executed: true, summary: ANSWER.summary },
+        ]);
+      },
+    );
+
+    test("logs that it asked for the report in a separate call", async () => {
+      const world = fellBack(completed(null, "ran"));
+
+      await world.start();
+
+      expect(world.notes).toEqual([
+        "Asked for the review report of run run-1 in a separate call: the last message of the run of the code had no report in the form",
+      ]);
+    });
+
+    test("does not use a fenced answer of the run of the code as the plain report", async () => {
+      const world = setUp({
+        outcomes: [
+          READ,
+          completed(SAFE),
+          inText(completed({ findings: [] })),
+          completed(null),
+          completed(null),
+        ],
+      });
+
+      await world.start();
+
+      expect(world.latest().reviewReport).toMatchObject({
+        unstructured: true,
+        summary: "Read the diff.",
+      });
+    });
+  });
+
   test("uses the text of the run of the code before the text of the read", async () => {
     const world = setUp({
       outcomes: [

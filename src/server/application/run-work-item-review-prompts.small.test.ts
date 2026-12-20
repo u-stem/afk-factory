@@ -7,14 +7,20 @@ import type {
   ReviewReply,
 } from "@/server/application/ports/pull-request-review-store";
 import {
+  JSON_BLOCK_ONLY_LINE,
+  NO_TOOL_CALLS_LINE,
+} from "@/server/application/run-work-item-prompts";
+import {
   carriedPrevious,
   rereviewPrompt,
   REVIEW_CONTINUE_PROMPT,
   REVIEW_EXECUTE_CONTINUE_PROMPT,
   reviewExecutePrompt,
+  reviewExecuteReportLines,
   reviewPrompt,
   reviewReportFormatLines,
   reviewReportPrompt,
+  reviewReportTotalLine,
   shownPreviousFindings,
   triagePrompt,
 } from "@/server/application/run-work-item-review-prompts";
@@ -240,10 +246,20 @@ function executePrompt(
       previousHeadSha: null,
       checks: [],
       ci: { kind: "none" },
+      report: { previousFindings: null, ciFailed: false },
       ...overrides,
     },
     () => nonce,
   );
+}
+
+// 動かす頼みの最後に付く、報告の頼み(`executePrompt` の既定の値のとき)。
+const EXECUTE_REPORT_BLOCK = `\n\n${reviewExecuteReportLines({ previousFindings: null, ciFailed: false }).join("\n")}`;
+
+// 動かす頼みから、最後に付く報告の頼みを除いた文。報告の頼みの前の並びを比べるために使う。
+function withoutReport(prompt: string): string {
+  expect(prompt).toEndWith(EXECUTE_REPORT_BLOCK);
+  return prompt.slice(0, -EXECUTE_REPORT_BLOCK.length);
 }
 
 const REPORTED_CI = {
@@ -300,10 +316,23 @@ describe("reviewExecutePrompt", () => {
     );
   });
 
-  test("asks to write what was run, what was put back and the result", () => {
+  test("asks to write the review report in the last message, with what was run, what was put back and the result", () => {
     expect(executePrompt()).toContain(
-      "最後のメッセージに、動かしたものと、元に戻したことと、結果を書いてください。",
+      "確かめ終えたら、最後のメッセージに、この頼みの最後にある決まりで、レビューの報告を書いてください。動かしたものと、元に戻したことと、結果は、報告の `checked` に書いてください。",
     );
+  });
+
+  test("ends with the rules of the review report", () => {
+    expect(
+      executePrompt({
+        checks: [KNIP_CHECK],
+        report: { previousFindings: 2, ciFailed: true },
+      }).endsWith(
+        reviewExecuteReportLines({ previousFindings: 2, ciFailed: true }).join(
+          "\n",
+        ),
+      ),
+    ).toBe(true);
   });
 
   test("forbids pushing", () => {
@@ -368,9 +397,9 @@ describe("reviewExecutePrompt", () => {
     );
   });
 
-  test("asks the prompt that continues the run of the code to write what was run and put back", () => {
+  test("asks the prompt that continues the run of the code to write the review report with what was run and put back", () => {
     expect(REVIEW_EXECUTE_CONTINUE_PROMPT).toContain(
-      "最後のメッセージに、動かしたものと、元に戻したことと、結果を書いてください。",
+      "最後のメッセージに、最初の頼みの最後にあった決まりで、レビューの報告を書いてください。動かしたものと、元に戻したことと、結果は、報告の `checked` に書いてください。",
     );
   });
 
@@ -385,8 +414,8 @@ describe("reviewExecutePrompt", () => {
   });
 
   test("tells a re-review after a fix to see the change of the fix with git", () => {
-    expect(executePrompt({ previousHeadSha: HEAD })).toBe(
-      `${executePrompt()} これは修正の後の再レビューです。修正が変えた所は、前のレビューがレビューした先頭のコミット(${HEAD})と、今の先頭の差です。作業のフォルダで \`git diff ${HEAD}..HEAD\` を動かして見てください。前のコミットが作業のフォルダになければ、差は見られません。`,
+    expect(withoutReport(executePrompt({ previousHeadSha: HEAD }))).toBe(
+      `${withoutReport(executePrompt())} これは修正の後の再レビューです。修正が変えた所は、前のレビューがレビューした先頭のコミット(${HEAD})と、今の先頭の差です。作業のフォルダで \`git diff ${HEAD}..HEAD\` を動かして見てください。前のコミットが作業のフォルダになければ、差は見られません。`,
     );
   });
 
@@ -422,7 +451,7 @@ describe("reviewExecutePrompt", () => {
 
   test("asks to write the commands that were run and their results", () => {
     expect(executePrompt({ checks: [KNIP_CHECK] })).toContain(
-      "動かしたものと結果を、最後のメッセージに書いてください。",
+      "動かしたものと結果を、報告の `checked` に書いてください。",
     );
   });
 
@@ -447,7 +476,7 @@ describe("reviewExecutePrompt", () => {
   test("keeps the sentence about the re-review before the checks", () => {
     expect(
       executePrompt({ checks: [KNIP_CHECK], previousHeadSha: HEAD }),
-    ).toStartWith(executePrompt({ previousHeadSha: HEAD }));
+    ).toStartWith(withoutReport(executePrompt({ previousHeadSha: HEAD })));
   });
 
   test("gives a check whose name has a space or is not ASCII", () => {
@@ -524,12 +553,14 @@ describe("reviewExecutePrompt", () => {
 
   test("says how many checks it did not give when it withheld every one", () => {
     expect(
-      executePrompt({
-        checks: [
-          { name: "a\nb", run: "bun test" },
-          { name: "c", run: "d".repeat(1001) },
-        ],
-      }),
+      withoutReport(
+        executePrompt({
+          checks: [
+            { name: "a\nb", run: "bun test" },
+            { name: "c", run: "d".repeat(1001) },
+          ],
+        }),
+      ),
     ).toEndWith(
       "設定には、検証のコマンドが2件ありますが、改行か制御文字を含むか、長すぎる(名前は100字、コマンドは1000字まで)ので、渡していません。渡さなかった検証があったことは、報告に書いてください。",
     );
@@ -555,10 +586,66 @@ describe("reviewExecutePrompt", () => {
           previousHeadSha: null,
           checks: [{ name: "knip", run: "echo n1" }],
           ci: { kind: "none" },
+          report: { previousFindings: null, ciFailed: false },
         },
         () => nonces.shift() ?? "n3",
       ),
     ).toContain("<repository-checks-n2>");
+  });
+});
+
+describe("reviewExecuteReportLines", () => {
+  const lines = (input: {
+    previousFindings: number | null;
+    ciFailed: boolean;
+  }) => reviewExecuteReportLines(input).join("\n");
+
+  test("asks for the report in one `json` fence", () => {
+    expect(lines({ previousFindings: null, ciFailed: false })).toContain(
+      JSON_BLOCK_ONLY_LINE,
+    );
+  });
+
+  test("does not say that the tools are refused, because the run of the code uses them", () => {
+    expect(lines({ previousFindings: null, ciFailed: false })).not.toContain(
+      NO_TOOL_CALLS_LINE,
+    );
+  });
+
+  test("says that the code was run", () => {
+    expect(lines({ previousFindings: null, ciFailed: false })).toContain(
+      "- コードは、動かして確かめました。動かして分かったことを、`checked` に書いてください。",
+    );
+  });
+
+  test.each([
+    [null, false],
+    [0, false],
+    [3, true],
+  ])(
+    "asks for the results of the previous findings only when some were shown (%p)",
+    (previousFindings, asked) => {
+      expect(
+        lines({ previousFindings, ciFailed: false }).includes("`previous`"),
+      ).toBe(asked);
+    },
+  );
+
+  test.each([true, false])(
+    "asks to write the failed check of the CI only when there was one (%p)",
+    (ciFailed) => {
+      expect(
+        lines({ previousFindings: null, ciFailed }).includes(
+          "先頭のコミットの CI に、失敗したチェックがありました。",
+        ),
+      ).toBe(ciFailed);
+    },
+  );
+
+  test("shares the rules of the fields with the prompt of the report", () => {
+    expect(lines({ previousFindings: null, ciFailed: false })).toContain(
+      reviewReportTotalLine(),
+    );
   });
 });
 
