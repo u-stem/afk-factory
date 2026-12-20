@@ -833,7 +833,7 @@ function resumeCandidates(
   });
   // 1回の決めは、1つの時刻で行う。
   const now = deps.clock.now();
-  return resumeOrder(
+  const order = resumeOrder(
     eligible.map((run) => ({
       runId: run.id,
       requestedAtMs: run.resumeRequestedAt?.getTime() ?? null,
@@ -841,7 +841,10 @@ function resumeCandidates(
     })),
     settings.autoRun,
     now.getTime(),
-  ).flatMap((id) => eligible.find((run) => run.id === id) ?? []);
+  );
+  return eligible
+    .filter((run) => order.includes(run.id))
+    .sort((a, b) => order.indexOf(a.id) - order.indexOf(b.id));
 }
 
 /**
