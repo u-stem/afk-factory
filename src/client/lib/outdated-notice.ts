@@ -58,3 +58,19 @@ export function stepNotice(
   if (state.shown || state.dismissedByPerson) return { state, action: "none" };
   return { state: { ...state, shown: true }, action: "show" };
 }
+
+/**
+ * 画面の様子から、知らせのきっかけ(`free` か `overlay`)を決める。
+ *
+ * ダイアログなどが開いているときと、離席中の幕が出ているときは、知らせを隠す。
+ * 幕は、トーストの上に重なるので、知らせが押せなくなり、見えもしないため。
+ * 幕は、自動の読み込み直しは止めない(`overlayOpen` に数えない)。読み込み直せないときだけ、知らせを隠す。
+ *
+ * @param state `overlayOpen` はダイアログなどが開いているか。`away` は離席中の幕が出ているか。
+ */
+export function noticeEventOf(state: {
+  readonly overlayOpen: boolean;
+  readonly away: boolean;
+}): "free" | "overlay" {
+  return state.overlayOpen || state.away ? "overlay" : "free";
+}

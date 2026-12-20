@@ -519,6 +519,60 @@ describe("find", () => {
     expect(repository().findLastEnded()?.id).toBe("away-2");
   });
 
+  // 2つ目の離席を、1つ目の後に終える。2つ目は、始めと終わりが同じ版である。
+  function endSecondAway(overrides: Partial<EndAway>) {
+    repository().start(startInput({ id: "away-1" }));
+    repository().end(endInput({ id: "away-1", endedAt: T1 }));
+    repository().start(startInput({ id: "away-2", tag: "v0.32.0" }));
+    repository().end(
+      endInput({
+        id: "away-2",
+        endedAt: new Date(T1.getTime() + 60_000),
+        endTag: "v0.32.0",
+        ...overrides,
+      }),
+    );
+  }
+
+  test("skips a later away that had no transition and no new version", () => {
+    endSecondAway({});
+
+    expect(repository().findLastEnded()?.id).toBe("away-1");
+  });
+
+  test("takes a later away that had a transition", () => {
+    endSecondAway({ lastChangeId: 1 });
+
+    expect(repository().findLastEnded()?.id).toBe("away-2");
+  });
+
+  test("takes a later away that ended on another version", () => {
+    endSecondAway({ endTag: "v0.33.0" });
+
+    expect(repository().findLastEnded()?.id).toBe("away-2");
+  });
+
+  test("finds nothing when every away had no transition and no new version", () => {
+    repository().start(startInput({ tag: "v0.32.0" }));
+    repository().end(endInput({ endTag: "v0.32.0" }));
+
+    expect(repository().findLastEnded()).toBeUndefined();
+  });
+
+  test("counts an away that began on an unknown version and ended on a known one", () => {
+    repository().start(startInput({ tag: null }));
+    repository().end(endInput({ endTag: "v0.32.0" }));
+
+    expect(repository().findLastEnded()?.id).toBe("away-1");
+  });
+
+  test("still finds an away that had no transition by its id", () => {
+    repository().start(startInput({ tag: "v0.32.0" }));
+    repository().end(endInput({ endTag: "v0.32.0" }));
+
+    expect(repository().findEndedById("away-1")?.id).toBe("away-1");
+  });
+
   test("finds nothing for a row that ended without the rest of the end, and says so", () => {
     db.insert(awayPeriods)
       .values({
@@ -531,7 +585,7 @@ describe("find", () => {
       })
       .run();
 
-    expect([repository().findLastEnded(), unreadable]).toEqual([
+    expect([repository().findEndedById("away-half"), unreadable]).toEqual([
       undefined,
       ["Invalid away period row away-half: end invalid_value"],
     ]);

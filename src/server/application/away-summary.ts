@@ -33,6 +33,7 @@ import {
   type HumanTurnKind,
   humanTurnOf,
 } from "@/server/domain/human-turn";
+import type { PostMergeProblem } from "@/server/domain/post-merge";
 import { hasContradiction } from "@/server/domain/pr-claim-check";
 import { RISK_TIERS, type RiskAssessment } from "@/server/domain/risk-tier";
 import type { FailureKind, PauseReason } from "@/server/domain/run";
@@ -62,6 +63,8 @@ export type AwayItemRow = {
   readonly failureKind: FailureKind | null;
   /** 一時停止の項目の、最後の実行の理由。 */
   readonly pauseReason: PauseReason | null;
+  /** マージの後の CI を待つ項目の、人に知らせる問題。問題がなければ null。 */
+  readonly postMergeProblem: PostMergeProblem | null;
   /** 人の番になった時刻、または終わった時刻。記録から分からなければ null。 */
   readonly at: Date | null;
 };
@@ -179,6 +182,9 @@ function isProgressVisible(status: WorkItemStatus | undefined): boolean {
   return status !== undefined && status !== "canceled";
 }
 
+// マージ後の CI の問題を、読まないときの値。
+const NO_PROBLEMS: ReadonlyMap<string, PostMergeProblem> = new Map();
+
 // 終わりを決めるときに、読めなかった値の代わりに使う値。
 const NOT_MEASURED: {
   readonly turns: readonly AwayTurn[];
@@ -270,6 +276,7 @@ export function createAwayReader(deps: {
     item: AwayItem,
     at: Date | null,
     productNames: ReadonlyMap<string, string>,
+    problems: ReadonlyMap<string, PostMergeProblem>,
   ): AwayItemRow {
     const runs = deps.runs.listByWorkItem(item.id);
     const latest = runs[0];
@@ -289,6 +296,7 @@ export function createAwayReader(deps: {
         item.status === "failed" ? (latest?.failureKind ?? null) : null,
       pauseReason:
         item.status === "paused" ? (latest?.pauseReason ?? null) : null,
+      postMergeProblem: problems.get(item.id) ?? null,
       at,
     };
   }
@@ -298,8 +306,9 @@ export function createAwayReader(deps: {
     item: AwayItem,
     at: Date | null,
     productNames: ReadonlyMap<string, string>,
+    problems: ReadonlyMap<string, PostMergeProblem>,
   ): AwayItemRow[] {
-    return attempt(() => [rowOf(item, at, productNames)], []);
+    return attempt(() => [rowOf(item, at, productNames, problems)], []);
   }
 
   function productNames(): ReadonlyMap<string, string> {
@@ -329,10 +338,12 @@ export function createAwayReader(deps: {
     const names = attempt(productNames, new Map<string, string>());
     return turns
       .flatMap((turn) =>
-        rowsOf(awayItemOf(turn.item), turn.at, names).map((row) => ({
-          turn,
-          row,
-        })),
+        rowsOf(awayItemOf(turn.item), turn.at, names, NO_PROBLEMS).map(
+          (row) => ({
+            turn,
+            row,
+          }),
+        ),
       )
       .sort(
         (a, b) =>
@@ -495,26 +506,35 @@ export function createAwayReader(deps: {
         new Map<string, AwayItem>(),
       );
       // 終えた後に人が対応した項目は、番から落とす。今の番を読めないときは、落とさずに、終えたときの番をすべて出す。
-      const stillTurns = attempt(
-        () =>
-          new Set(
-            currentTurns(deps.listWorkItems().items).map(
-              (turn) => turn.workItemId,
+      // マージ後の CI の問題も、今の項目から読む。読めないときは、問題を添えない。
+      const current = attempt(
+        () => {
+          const listed = deps.listWorkItems().items;
+          return {
+            turns: new Set(currentTurns(listed).map((turn) => turn.workItemId)),
+            problems: new Map(
+              listed.flatMap((item) =>
+                item.postMergeProblem === null
+                  ? []
+                  : [[item.id, item.postMergeProblem] as const],
+              ),
             ),
-          ),
-        turnIds,
+          };
+        },
+        { turns: turnIds, problems: NO_PROBLEMS },
       );
+      const stillTurns = current.turns;
       const turnRows = end.turns.flatMap((turn) => {
         const item = items.get(turn.workItemId);
         return item === undefined || !stillTurns.has(turn.workItemId)
           ? []
-          : rowsOf(item, turn.at, names);
+          : rowsOf(item, turn.at, names, current.problems);
       });
       const progress = candidates.flatMap((candidate) => {
         const item = items.get(candidate.workItemId);
         return item === undefined || !isProgressVisible(item.status)
           ? []
-          : rowsOf(item, candidate.at, names);
+          : rowsOf(item, candidate.at, names, current.problems);
       });
       const proposals = attempt(
         () => deps.history.openProposalCount(period.startedAt, end.endedAt),

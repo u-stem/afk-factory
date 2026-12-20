@@ -15,6 +15,7 @@ import { seedStatsHistory } from "@tools/showcase/stats-fixtures";
 
 import { openDatabase } from "@/server/infrastructure/db/open-database";
 
+import { seedAway } from "./away";
 import { seedCiFiles } from "./ci-files";
 import { createContext, type ShowcaseIds } from "./context";
 import { seedGates } from "./gates";
@@ -96,6 +97,8 @@ export async function buildShowcase(
     await seedCiFiles(context, join(places.dataDir, "repos"));
     // 過去の PR とレビューと止まった実行。統計の推移を描くために、今から遡る日に足す。
     seedStatsHistory(context.db, now);
+    // 終えた離席。離れていた間に進んだ項目を足すので、ほかの見本が足し終えた後に書く。
+    seedAway(context);
     return { places, ids: context.ids, paths: showcasePaths(context) };
   } finally {
     db.$client.close();

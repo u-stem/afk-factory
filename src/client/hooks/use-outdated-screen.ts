@@ -4,16 +4,18 @@ import {
   dismissToast,
   notifyOutdatedScreen,
 } from "@/client/components/toaster";
-import { useScreenActivity } from "@/client/hooks/use-screen-activity";
+import type { ScreenActivity } from "@/client/hooks/use-screen-activity";
 import { reloadWithinGuard } from "@/client/lib/auto-reload-guard";
 import {
   NOTICE_INITIAL,
   type NoticeEvent,
+  noticeEventOf,
   type NoticeState,
   stepNotice,
 } from "@/client/lib/outdated-notice";
 import { reloadPlan, trackScreenVersion } from "@/client/lib/outdated-screen";
 import { assetsOutdated, assetUrls } from "@/client/lib/served-assets";
+import { tabStorage } from "@/client/lib/tab-storage";
 
 // 古い画面の様子を見直す間隔(ミリ秒)。ダイアログを閉じた、欄からフォーカスが出た、手を止めて時間が経った、を、この遅れで拾う。
 // 見直すのは、画面が古いと分かっている間だけで、読むのは DOM の数か所だけなので、軽い。
@@ -32,15 +34,6 @@ export type ServerProbe = {
   readonly assets: readonly string[] | null;
 };
 
-// 今のタブの sessionStorage。使えないブラウザでは、触っただけで例外になる。
-function tabStorage(): Storage | null {
-  try {
-    return sessionStorage;
-  } catch {
-    return null;
-  }
-}
-
 /**
  * 開いている画面が、動いているサーバーより古くなったら、知らせるか、自分で読み込み直す。
  *
@@ -55,10 +48,14 @@ function tabStorage(): Storage | null {
  *
  * @param loaded ルートの loader が読んだ、サーバーのコミット。読めていないか、サーバーが知らなければ null。
  * @param probe サーバーの版を確かめる関数。失敗は投げてよい(黙って捨てる)。
+ * @param away 離席中の幕が出ているか。出ている間は、知らせを隠す(`noticeEventOf`)。自動の読み込み直しは止めない。
+ * @param readActivity 人が画面を使っている様子を読む関数(`useScreenActivity`)。アプリの枠が1つだけ作り、離席の戻りと共有する。
  */
 export function useOutdatedScreen(
   loaded: string | null,
   probe: () => Promise<ServerProbe>,
+  away: boolean,
+  readActivity: () => ScreenActivity,
 ): void {
   // 最後に分かったコミット。loader が新しく読んだときと、自分で確かめたときに替わる。
   const [commit, setCommit] = useState(loaded);
@@ -112,7 +109,6 @@ export function useOutdatedScreen(
   // 古いと決めた信号の組み合わせは、鍵に入れない。後から信号が加わっても、サーバーは同じ版のままだからである。
   const versionKey = commit ?? "";
   const dismissedFor = useRef<string | null>(null);
-  const readActivity = useScreenActivity();
 
   useEffect(() => {
     if (!outdated) return;
@@ -157,7 +153,7 @@ export function useOutdatedScreen(
         reloading = true;
         return;
       }
-      handle(activity.overlayOpen ? "overlay" : "free");
+      handle(noticeEventOf({ overlayOpen: activity.overlayOpen, away }));
     };
     review();
     const timer = setInterval(review, REVIEW_INTERVAL_MS);
@@ -171,5 +167,5 @@ export function useOutdatedScreen(
         dismissToast(current.id);
       }
     };
-  }, [outdated, versionKey, readActivity]);
+  }, [outdated, versionKey, readActivity, away]);
 }

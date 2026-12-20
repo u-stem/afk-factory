@@ -8,6 +8,7 @@ import {
 } from "@tanstack/react-router";
 import { useEffect, useRef } from "react";
 
+import { AwayLayer } from "@/client/app/away-layer";
 import type { router as appRouter } from "@/client/app/router";
 import { ShellSwitchesProvider } from "@/client/app/shell-switches";
 import { AppSidebar } from "@/client/components/app-sidebar";
@@ -20,6 +21,8 @@ import { PageCommandsProvider } from "@/client/components/page-commands";
 import { SidebarOpenButton } from "@/client/components/sidebar-buttons";
 import { Toaster } from "@/client/components/toaster";
 import { SidebarInset, SidebarProvider } from "@/client/components/ui/sidebar";
+import { AwayRow } from "@/client/features/away/components/away-row";
+import { useAway } from "@/client/features/away/hooks/use-away";
 import { fetchFactory } from "@/client/features/factory/api/factory-api";
 import { AutoRunSwitch } from "@/client/features/factory/components/auto-run-switch";
 import { FactoryNotice } from "@/client/features/factory/components/factory-notice";
@@ -42,8 +45,10 @@ import {
   type ServerProbe,
   useOutdatedScreen,
 } from "@/client/hooks/use-outdated-screen";
+import { useScreenActivity } from "@/client/hooks/use-screen-activity";
 import { useSeededAddDialog } from "@/client/hooks/use-seeded-add-dialog";
 import { liveDestination } from "@/client/lib/audit-item-destination";
+import { awayPresence } from "@/client/lib/away-presence";
 import { isPlainClick } from "@/client/lib/click";
 import { isListViewPath } from "@/client/lib/list-tabs";
 import {
@@ -105,8 +110,19 @@ export function AppShell() {
     rootApi.useLoaderData<typeof appRouter>();
   // 名前を変えたプロダクトの画面を、「戻る」が古い名前で指さないようにする。
   useRetitleProductScreens(loadedItems(products));
+  // 離席の状態と、離席を始める操作。サイドバーの行、⌘K、離席中の幕で共有する。
+  // 人が画面を使っている様子。古い画面の読み込み直しと、離席から戻った後の行き先が、同じ見張りを使う。
+  const readActivity = useScreenActivity();
+  const away = useAway(factory, readActivity);
+  // 離席中の幕が出ている間は、タブの名前も「離席中」にする。幕の後ろで画面が移っても、変わらない。
+  const awayOpen = away.view !== null;
+  useEffect(() => {
+    awayPresence.set(awayOpen);
+  }, [awayOpen]);
+  // 離席中かは、サーバーの状態で決める。戻る操作の間(幕は出たまま)は、戻ると決めたので、離席中に数えない。
+  const awayNow = factory !== null && factory.away !== null;
   // 通知の入切。設定の画面のスイッチと ⌘K で共有する。通知の API がないブラウザでは undefined。
-  const notifications = useNotifications(factory?.attention);
+  const notifications = useNotifications(factory?.attention, awayNow);
   // 作業が進んでいる間は、画面の外で変わる状態を読み直す。間隔は、進んでいる作業の種類で決まる。
   // タブが見える状態に戻ったときは、読み直していなくても一度読み直す(MCP や CLI で足された項目を出すため)。
   // 通知が出る状態なら、タブが隠れている間も読み直す。隠れたタブこそ、通知が要るときのため。
@@ -116,7 +132,13 @@ export function AppShell() {
     notifications?.checked === true,
   );
   // 開いたままの画面が、動いているサーバーより古くなったら、知らせるか、自分で読み込み直す。
-  useOutdatedScreen(factory?.version.commit ?? null, probeServer);
+  // 離席中の幕が出ている間は、画面が古くなったことの知らせを隠す。自動の読み込み直しは、幕の間も働く。
+  useOutdatedScreen(
+    factory?.version.commit ?? null,
+    probeServer,
+    awayOpen,
+    readActivity,
+  );
   // 「自動進行」の入切。サイドバーの行と ⌘K で共有し、どちらから押しても見た目が同じになるようにする。
   const autoRun = useFactorySwitch(
     "autoRun",
@@ -232,6 +254,7 @@ export function AppShell() {
             <AppSidebar
               drawerTrigger={drawerTrigger}
               products={products}
+              awayRow={<AwayRow onStart={away.start} />}
               autoRunSwitch={
                 <AutoRunSwitch factory={factory} autoRun={autoRun} />
               }
@@ -268,6 +291,12 @@ export function AppShell() {
               onAddWorkItem={addWorkItem}
               onAddProduct={addProduct}
               products={loadedItems(products)}
+              onStartAway={away.start}
+              onOpenLastAway={
+                factory !== null && factory.hasLastAway
+                  ? () => navigate({ to: "/welcome-back" })
+                  : undefined
+              }
               autoRun={factory === null ? undefined : autoRun}
               issueIntake={factory === null ? undefined : issueIntake}
               pullRequestReview={
@@ -297,6 +326,8 @@ export function AppShell() {
             <AddProductDialog />
             {/* ダイアログが閉じた後も、画面を移った後も知らせが残るよう、ダイアログの外の枠に置く。 */}
             <Toaster />
+            {/* 離席中は、どの画面でも、画面全体を覆う。 */}
+            <AwayLayer control={away} factory={factory} />
           </SidebarProvider>
         </ShellSwitchesProvider>
       </PageCommandsProvider>

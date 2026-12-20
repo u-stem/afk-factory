@@ -11,15 +11,8 @@ import { HeightReveal } from "@/client/components/height-reveal";
 import { Phrases } from "@/client/components/phrases";
 import { StateSwap } from "@/client/components/state-swap";
 import type { Factory } from "@/client/features/factory/api/factory-api";
-import { useUpdateOutage } from "@/client/features/factory/hooks/use-update-outage";
-import {
-  factoryStatusLine,
-  type StatusLink,
-} from "@/client/features/factory/lib/factory-status-line";
-import { STALE_NOTICE_DELAY_MS } from "@/client/features/factory/lib/live-polling";
-import { useDelayedTrue } from "@/client/hooks/use-delayed-true";
-import { useMinuteClock } from "@/client/hooks/use-minute-clock";
-import { useStaleData } from "@/client/hooks/use-stale-data";
+import { useFactoryNotice } from "@/client/features/factory/hooks/use-factory-notice";
+import type { StatusLink } from "@/client/features/factory/lib/factory-status-line";
 import { TEXT_LINK_CLASS_NAME } from "@/client/lib/text-link";
 import { cn } from "@/client/lib/utils";
 import type { StatusTone } from "@/shared/idle-status";
@@ -118,13 +111,8 @@ function NoticeLink({ link }: { link: StatusLink }) {
  * @param factory ルートの loader が読んだファクトリーの状態。一度も読めていなければ null で、前の内容を出しているときのほかは何も出さない。
  */
 export function FactoryNotice({ factory }: { factory: Factory | null }) {
-  // 解除の時刻が今日かの判断に使う。時刻の表示は1分ごとに替える。
-  const now = useMinuteClock(true);
-  // 一度の失敗では出さない。次の読み直しで解ければ、知らせは出入りしない。
-  const stale = useDelayedTrue(useStaleData(), STALE_NOTICE_DELAY_MS);
-  // サーバーが更新で止まっている間は、前の内容の知らせに代えて、更新中の知らせを出す。
-  const outage = useUpdateOutage(factory?.update.kind ?? null);
-  const line = factoryStatusLine(factory, new Date(now), stale, outage);
+  // 出す行は、離席中の幕の注記と同じ計算で決める。
+  const { line, outage } = useFactoryNotice(factory);
   // 設定の「全般」では、「版」の行が、同じ更新中の文を、読み上げの領域で出す。2回読み上げないよう、ここは読み上げない。
   // 文は見えたままである。ほかの知らせは、変わらず読み上げる。
   const matchRoute = useMatchRoute();

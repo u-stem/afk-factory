@@ -81,7 +81,13 @@ export interface AwayPeriodRepository {
   /** ID の、終えた離席を返す。続いている離席と、ない ID は `undefined`。 */
   findEndedById(id: string): EndedAwayPeriod | undefined;
 
-  /** 最後に終えた離席を返す。終えた時刻が新しいものである。なければ `undefined`。 */
+  /**
+   * 開き直せる、最後に終えた離席を返す。終えた時刻が新しいものである。なければ `undefined`。
+   *
+   * 状態の移りが1つ以上あるか、始めと終わりの版が違う離席だけを選ぶ。
+   * 何も起きなかった短い離席が、本物の要約を開き直せなくしないため。
+   * 選ぶ条件は、記録の列だけで決まる。ID で引く(`findEndedById`)ときは、条件を付けない。
+   */
   findLastEnded(): EndedAwayPeriod | undefined;
 
   /**

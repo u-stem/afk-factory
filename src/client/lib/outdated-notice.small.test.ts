@@ -3,6 +3,7 @@ import { describe, expect, test } from "bun:test";
 import {
   NOTICE_INITIAL,
   type NoticeEvent,
+  noticeEventOf,
   type NoticeState,
   stepNotice,
 } from "@/client/lib/outdated-notice";
@@ -55,5 +56,20 @@ describe("stepNotice", () => {
     const dismissed = stepNotice(SHOWN, "dismissed").state;
     const afterOverlay = stepNotice(dismissed, "overlay").state;
     expect(stepNotice(afterOverlay, "free").action).toBe("none");
+  });
+});
+
+describe("noticeEventOf", () => {
+  test.each([
+    ["nothing is open", { overlayOpen: false, away: false }, "free"],
+    ["a dialog is open", { overlayOpen: true, away: false }, "overlay"],
+    [
+      "the veil of an away is shown",
+      { overlayOpen: false, away: true },
+      "overlay",
+    ],
+    ["both are open", { overlayOpen: true, away: true }, "overlay"],
+  ] as const)("is %s", (_case, state, expected) => {
+    expect(noticeEventOf(state)).toBe(expected);
   });
 });

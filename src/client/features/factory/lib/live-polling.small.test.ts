@@ -79,6 +79,17 @@ describe("livePollingInterval", () => {
       { settings: { ...idleFactory().settings, autoRun: true } },
     ],
     ["a run is in progress", { running: true }],
+    [
+      "the person is away",
+      {
+        away: {
+          id: "11111111-1111-4111-8111-111111111111",
+          startedAt: "2026-12-20T09:00:00.000Z",
+          turnsOffAutoRun: true,
+          counts: { turns: 0, progress: 0 },
+        },
+      },
+    ],
     ["an item is paused", { pausedCount: 1 }],
     ["an answered stop waits for a slot", { inputQueuedCount: 1 }],
     ["a config file has not been read yet", { configsUnread: true }],

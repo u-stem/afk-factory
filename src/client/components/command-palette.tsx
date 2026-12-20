@@ -8,8 +8,10 @@ import {
   CheckIcon,
   CircleDotDashedIcon,
   CircleDotIcon,
+  CoffeeIcon,
   GitPullRequestClosedIcon,
   GitPullRequestIcon,
+  HistoryIcon,
   LightbulbIcon,
   ListTodoIcon,
   type LucideIcon,
@@ -86,6 +88,9 @@ const THEMES: readonly {
  * パレットは機能を import できないので、追加のダイアログを直接は開かない。
  * 「項目を追加」と「プロダクトを追加」を選んだときは、パレットを閉じてから、アプリの枠から受け取った関数を呼ぶ。
  * プロダクトの一覧も、アプリの枠から受け取り、「移動」に並べる。
+ * 「離席する」は、「プロダクトを追加」の次、「自動進行」の前に並べる。サイドバーのフッターの並びと同じにするため。
+ * 「移動」の最後に、終えた離席があるときだけ、「前回の離席」を並べる。最後の離席の要約を、いつでも開き直せるようにするため。
+ * 終えた離席がなければ、アプリの枠が `onOpenLastAway` を渡さないので、並べない。
  * 「自動進行」と「Issue からの追加」と「PR のレビュー」と「スリープの防止」と「通知」の入切も、アプリの枠から受け取り、「操作」の最後に、この順で並べる。
  * 「自動進行」と「スリープの防止」は、ファクトリーを読めていなければ並べない。
  * 「通知」は、このブラウザだけの設定なので、ファクトリーの状態に依らず並べる。通知の API がないブラウザでは並べない。
@@ -96,6 +101,8 @@ export function CommandPalette({
   onAddWorkItem,
   onAddProduct,
   products,
+  onStartAway,
+  onOpenLastAway,
   autoRun,
   issueIntake,
   pullRequestReview,
@@ -105,6 +112,8 @@ export function CommandPalette({
   onAddWorkItem: () => void;
   onAddProduct: () => void;
   products: readonly PaletteProduct[];
+  onStartAway: () => void;
+  onOpenLastAway: (() => Promise<void> | void) | undefined;
   autoRun: SwitchState | undefined;
   issueIntake: SwitchState | undefined;
   pullRequestReview: SwitchState | undefined;
@@ -204,6 +213,13 @@ export function CommandPalette({
               >
                 <PlusIcon />
                 プロダクトを追加
+              </CommandItem>
+              <CommandItem
+                keywords={["離席", "away", "afk"]}
+                onSelect={() => closeAndRun(onStartAway)}
+              >
+                <CoffeeIcon />
+                離席する
               </CommandItem>
               {autoRun !== undefined && (
                 <CommandItem
@@ -362,6 +378,21 @@ export function CommandPalette({
                 <SlidersHorizontalIcon />
                 設定
               </CommandItem>
+              {onOpenLastAway !== undefined && (
+                <CommandItem
+                  keywords={["離席", "おかえり", "away", "summary", "要約"]}
+                  onSelect={() =>
+                    closeAndRun(() =>
+                      isOnScreen(pathname, "/welcome-back")
+                        ? undefined
+                        : onOpenLastAway(),
+                    )
+                  }
+                >
+                  <HistoryIcon />
+                  前回の離席
+                </CommandItem>
+              )}
             </CommandGroup>
             <CommandSeparator />
             <CommandGroup heading="テーマ">

@@ -57,7 +57,8 @@ export type AttentionText = {
   readonly body: string;
 };
 
-const INPUT_NEEDED_TITLE = "作業が止まり入力を待っています";
+/** 入力待ちの人の出番の題。離席の要約の、答え待ちの行が、同じ文を使う。 */
+export const INPUT_NEEDED_TITLE = "作業が止まり入力を待っています";
 
 const REPEATED_FAILURE_TITLE = "直近2回の実行が同じ理由で失敗しました";
 

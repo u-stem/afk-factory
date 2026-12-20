@@ -1,0 +1,185 @@
+import type {
+  AwayItemRow,
+  AwayNotice,
+  WorkItemKind,
+  WorkItemStatus,
+} from "@/shared/api-types";
+import { INPUT_NEEDED_TITLE } from "@/shared/attention-text";
+import type { ChangeSummaryView } from "@/shared/change-summary-text";
+import { formatMinutes } from "@/shared/duration";
+import { postMergeTitle } from "@/shared/post-merge-text";
+import type { RiskView } from "@/shared/risk-tier-text";
+import {
+  FAILURE_LABELS,
+  INVESTIGATION_REPORTED_TEXT,
+  pauseText,
+  REVIEW_REPORTED_TEXT,
+} from "@/shared/run-labels";
+
+/** 項目の詳細のどのタブを開くか。 */
+export type AwayItemTab = "description" | "runs" | "result";
+
+/** 画面の行にする、作業項目1件。サーバーの行から、画面が使う形に直したもの。 */
+export type AwayRowData = {
+  readonly key: string;
+  readonly status: WorkItemStatus;
+  readonly title: string;
+  readonly number: number;
+  /** プロダクトの名前。プロダクトが未定か消えていれば null。 */
+  readonly product: string | null;
+  readonly link: { readonly id: string; readonly tab: AwayItemTab };
+  readonly pullRequest: {
+    readonly number: number;
+    readonly url: string;
+  } | null;
+  readonly size: ChangeSummaryView | null;
+  readonly risk: RiskView | null;
+  /** PR の本文に、記録と合わない主張があるか。 */
+  readonly contradicted: boolean;
+  /** タイトルの下に添える、状態の文。 */
+  readonly note: string | undefined;
+  /** 起きた時刻(ISO 8601)。記録から分からなければ null。 */
+  readonly at: string | null;
+};
+
+/** 画面の「お知らせ」の行。 */
+export type AwayNoticeData = {
+  readonly key: AwayNotice["kind"];
+  readonly kind: AwayNotice["kind"];
+  readonly title: string;
+  readonly note: string | undefined;
+  /** 行を押したときの行き先。 */
+  readonly target: "none" | "settings" | "proposals";
+};
+
+/**
+ * 行が開く、項目の詳細のタブを決める。
+ *
+ * 結果を読める調査とレビュー(確認待ちと完了)は、結果のタブを開く。戻ってきた人の番が、結果を読むことであるため。
+ * 人の番になる状態と、マージの後の CI を待つ状態は、進まない理由や PR の操作がある「状況」のタブを開く。
+ * ほかは、項目の中身がある「説明」のタブを開く。
+ * 一覧の行(`detailEntryOf`)と同じ考え方だが、要約は、一覧の行の材料(失敗した実行、着手できない理由)を持たないので、状態から決める。
+ *
+ * @param row 項目の種別と状態。
+ */
+export function awayTabOf(row: {
+  readonly kind: WorkItemKind;
+  readonly status: WorkItemStatus;
+}): AwayItemTab {
+  const leavesResult = row.kind === "investigation" || row.kind === "review";
+  if (leavesResult && (row.status === "reported" || row.status === "done")) {
+    return "result";
+  }
+  switch (row.status) {
+    case "in_review":
+    case "awaiting_input":
+    case "failed":
+    case "paused":
+    case "merge_checking":
+      return "runs";
+    case "todo":
+    case "running":
+    case "reported":
+    case "on_hold":
+    case "done":
+    case "canceled":
+      return "description";
+  }
+}
+
+// タイトルの下に添える、状態の文。一覧の行と通知が使う文と同じものを使い、同じ文を2か所に書かない。
+// 要約の行は、失敗した実行の段階と、止まった理由の細部を持たないので、種類の文だけを出す。
+function noteOf(row: AwayItemRow, now: number): string | undefined {
+  switch (row.status) {
+    case "failed":
+      return row.failureKind === null
+        ? undefined
+        : FAILURE_LABELS[row.failureKind];
+    case "awaiting_input":
+      return INPUT_NEEDED_TITLE;
+    case "paused":
+      return row.pauseReason === null
+        ? undefined
+        : pauseText(
+            {
+              pauseReason: row.pauseReason,
+              resumesAt: null,
+              resumeRequested: false,
+              stopResume: "none",
+            },
+            now,
+          );
+    case "reported":
+      return row.kind === "review"
+        ? REVIEW_REPORTED_TEXT
+        : INVESTIGATION_REPORTED_TEXT;
+    case "merge_checking":
+      return row.postMergeProblem === null
+        ? undefined
+        : postMergeTitle(row.postMergeProblem);
+    case "todo":
+    case "running":
+    case "in_review":
+    case "on_hold":
+    case "done":
+    case "canceled":
+      return undefined;
+  }
+}
+
+/**
+ * サーバーの要約の1行を、画面の行にする。
+ *
+ * @param row サーバーの要約の1行。
+ * @param now 今の時刻(エポックからのミリ秒)。一時停止の文の書き方に使う。
+ */
+export function awayRowOf(row: AwayItemRow, now: number): AwayRowData {
+  return {
+    key: row.workItemId,
+    status: row.status,
+    title: row.title,
+    number: row.number,
+    product: row.productName,
+    link: { id: row.workItemId, tab: awayTabOf(row) },
+    pullRequest: row.pullRequest,
+    size: row.changeSummary,
+    risk: row.risk,
+    contradicted: row.contradicted,
+    note: noteOf(row, now),
+    at: row.at,
+  };
+}
+
+/**
+ * サーバーの「お知らせ」の1件を、画面の行にする。
+ *
+ * @param notice サーバーのお知らせ。
+ */
+export function awayNoticeOf(notice: AwayNotice): AwayNoticeData {
+  switch (notice.kind) {
+    case "limit":
+      return {
+        key: "limit",
+        kind: "limit",
+        title: `利用の上限で、${formatMinutes(notice.limitedMs)}止まっていました`,
+        note: undefined,
+        target: "none",
+      };
+    case "update":
+      return {
+        key: "update",
+        kind: "update",
+        title: "ファクトリーを更新しました",
+        note: `${notice.from} → ${notice.to}`,
+        target: "settings",
+      };
+    case "proposal":
+      return {
+        key: "proposal",
+        kind: "proposal",
+        title: `新しい改善案が${notice.count}件あります`,
+        note: undefined,
+        target: "proposals",
+      };
+  }
+}

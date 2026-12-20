@@ -39,6 +39,7 @@ function toAwayItemRowResponse(row: AwayItemRow) {
     contradicted: row.contradicted,
     failureKind: row.failureKind,
     pauseReason: row.pauseReason,
+    postMergeProblem: row.postMergeProblem,
     at: toIsoOrNull(row.at),
   };
 }

@@ -43,8 +43,8 @@ const HIGH_RISK: RiskAssessment = {
   reasons: ["dependencies", "migrations", "large_change"],
 };
 
-/** PR を作って確認待ちになるまでの、成功した1回の実行の値。 */
-function prRunChanges(input: {
+/** PR を作って確認待ちになるまでの、成功した1回の実行の値。離席の見本(`away.ts`)も使う。 */
+export function prRunChanges(input: {
   readonly repository: string;
   readonly number: number;
   readonly seed: string;

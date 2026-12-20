@@ -1,4 +1,4 @@
-import { and, desc, eq, isNotNull, isNull } from "drizzle-orm";
+import { and, desc, eq, gt, isNotNull, isNull, or, sql } from "drizzle-orm";
 import { z } from "zod";
 
 import type {
@@ -178,7 +178,17 @@ export function createSqliteAwayPeriodRepository(
       const row = db
         .select()
         .from(awayPeriods)
-        .where(isNotNull(awayPeriods.endedAt))
+        .where(
+          and(
+            isNotNull(awayPeriods.endedAt),
+            // 状態の移りが1つ以上あるか、始めと終わりの版が違う離席だけを数える。押し間違いの短い離席が、開き直せる要約を上書きしないため。
+            // 版が分からない側(NULL)と、分かる側は、違うとみなす。
+            or(
+              gt(awayPeriods.lastChangeId, awayPeriods.firstChangeId),
+              sql`${awayPeriods.startTag} IS NOT ${awayPeriods.endTag}`,
+            ),
+          ),
+        )
         .orderBy(desc(awayPeriods.endedAt), desc(awayPeriods.id))
         .limit(1)
         .get();

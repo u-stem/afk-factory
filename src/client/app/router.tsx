@@ -16,6 +16,8 @@ import { AppShell } from "@/client/app/app-shell";
 import { ErrorPage, ShellErrorPage } from "@/client/app/error-page";
 import { NotFoundPage } from "@/client/app/not-found-page";
 import { useShellSwitches } from "@/client/app/shell-switches";
+import { WelcomeBackPage } from "@/client/app/welcome-back-page";
+import { fetchLastAway } from "@/client/features/away/api/away-api";
 import { fetchFactory } from "@/client/features/factory/api/factory-api";
 import { AgentSettings } from "@/client/features/factory/components/agent-settings";
 import { GitHubSettings } from "@/client/features/factory/components/github-settings";
@@ -811,6 +813,36 @@ const settingsMcpRoute = createRoute({
   component: McpSettings,
 });
 
+// 離席から戻ったときの「おかえり」の画面。最後に終えた離席の要約を、画面を開くたびと、読み直しのたびに読む。
+// 開き直した要約は、項目の今の状態で出し直されるので、使い回さない。
+// 読み直しに失敗したときは、最後に読めた内容を出し続け、知らせはこの画面のルートにだけ付く(`reloadSafe`)。
+// 終えた離席がないとき(答えが null)は、覚えた値を捨てる。
+const loadLastAway = reloadSafe(
+  () => fetchLastAway(),
+  () => "",
+  (summary) => summary === null,
+);
+
+// 終えた離席がなければ、作業項目へ移る。
+const welcomeBackRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: "/welcome-back",
+  loader: async (context) => {
+    const summary = await loadLastAway(undefined, context);
+    if (summary === null) throw redirect({ to: "/", replace: true });
+    return summary;
+  },
+  component: WelcomeBackRoute,
+});
+
+function WelcomeBackRoute() {
+  return (
+    <WelcomeBackPage
+      summary={welcomeBackRoute.useLoaderData<typeof router>()}
+    />
+  );
+}
+
 // プロダクトのページ。`/` と同じ形で、見出しをプロダクトの名前にし、そのプロダクトの項目だけを並べる。
 // 見出し、追加のボタン、4つのタブ、⌘K のコマンド、ダイアログを持ち、タブの本文を `Outlet` に描く。
 // 4つのタブを子のルートにして、タブを移っても枠を作り直さない。
@@ -1043,6 +1075,7 @@ const routeTree = rootRoute.addChildren([
     statsAuditsRoute,
   ]),
   proposalsRoute,
+  welcomeBackRoute,
   settingsRoute.addChildren([
     settingsGeneralRoute,
     settingsAgentRoute,
