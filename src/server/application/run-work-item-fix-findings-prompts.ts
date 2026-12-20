@@ -37,7 +37,7 @@ function findingText(finding: ReviewFinding): string {
 /**
  * PR 前のレビューの指摘を、実装のセッションに渡して、直させる頼みの最初の文。
  *
- * 偽の claude(`tools/fakes/fake-claude.ts`)が、この頼みを見分けるために使う。
+ * テストが、この頼みを、ほかの起動と見分けるために使う。
  */
 export const FIX_FINDINGS_OPENING =
   "別の目で変更を読む、PR 前のレビューが、この作業の変更に、次の指摘を見つけました。";

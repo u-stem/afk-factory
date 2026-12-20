@@ -189,7 +189,7 @@ function GitHubSettingRows({
       {/* 「PR 前のレビュー」は、「PR のレビュー」とは別の設定なので、その入切によらず、いつも出す。 */}
       <SwitchSettingRow
         title="PR 前のレビュー"
-        description="PR を出す前に、ファクトリーが自分の変更をレビューし、結果を記録します。危険度が高い変更と、要件を承認した項目は、切れていてもレビューします。"
+        description="PR を出す前に、ファクトリーが自分の変更をレビューし、指摘を直してから出します。危険度が高い変更と、要件を承認した項目は、切れていてもレビューします。"
         checked={prePrReview.checked}
         onCheckedChange={(next) => void prePrReview.setChecked(next)}
       />

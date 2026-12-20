@@ -65,8 +65,8 @@ export type FactorySettings = {
    */
   readonly reviewFindingFix: boolean;
   /**
-   * true なら、PR を作る実装の実行が、PR を作る前に、自分の変更を新しいセッションでレビューし、結果を記録する。
-   * 記録するだけで、PR にも実行の結果にも影響しない。「PR のレビュー」(`pullRequestReview`)とは独立で、切れていても働く。
+   * true なら、PR を作る実装の実行が、PR を作る前に、自分の変更を新しいセッションでレビューし、結果を記録して、見つけた指摘を直す。
+   * 直さなかった指摘は、PR の本文に書く。「PR のレビュー」(`pullRequestReview`)とは独立で、切れていても働く。
    * 費用がかかるので、既定は false。切る操作と入れる操作は、利用者の側の MCP の入口には出さない。
    */
   readonly prePrReview: boolean;
