@@ -6,7 +6,10 @@ import {
   type ApiFieldError,
   conflict,
 } from "@/server/presentation/responses/errors";
-import { toFactoryResponse } from "@/server/presentation/responses/factory";
+import {
+  toFactoryResponse,
+  toGithubIntakeResponse,
+} from "@/server/presentation/responses/factory";
 import { jsonBody, queryParams } from "@/server/presentation/routes/validators";
 import { emptyBody } from "@/server/presentation/schemas/common";
 import {
@@ -30,6 +33,10 @@ import { toSettingChangesResponse } from "@/server/presentation/setting-changes-
  * 予約していて、まだ更新を始めていなければ、取り消せる(`DELETE`)。始めた後は 409 を返す。
  * 取り消しは、予約がなくても 204 を返す。
  * 進み具合は、ファクトリーの状態(`GET /factory`)の `update` にある。
+ *
+ * 今すぐ読む操作(`POST /github-intake`)は、ラベルを付けた Issue と PR を、次の間隔を待たずに読むよう、見張りに頼む。
+ * 読み終えるのは待たず、頼んだ直後の様子を返す。設定が切れている種類は読まない。読んでいる最中に頼んでも、読み込みは重ならない。
+ * 読み込みの様子は、ファクトリーの状態(`GET /factory`)の `githubIntake` にもある。
  *
  * @param useCases 各ルートが呼ぶユースケース。
  * @returns `/api` を除いた全体のパスでルートを持つ Hono のアプリ。`createApi` が束ねる。
@@ -70,6 +77,9 @@ export function factoryRoutes(useCases: ApiUseCases) {
       if (!result.ok) return c.json(conflict(result.reason), 409);
       return c.body(null, 204);
     })
+    .post("/github-intake", jsonBody(emptyBody), (c) =>
+      c.json(toGithubIntakeResponse(useCases.readGithubNow()), 200),
+    )
     .patch("/factory/settings", jsonBody(factorySettingsBody), (c) => {
       const result = useCases.updateFactorySettings(c.req.valid("json"));
       if (result.ok) return c.body(null, 204);

@@ -9,6 +9,7 @@ import { DEFAULT_FACTORY_SETTINGS } from "@/server/domain/factory-settings";
 import type { RepeatedFailures } from "@/server/domain/repeated-failures";
 import {
   factoryStatus,
+  githubIntakeState,
   productList,
   repeatedFailures,
   runRecord,
@@ -16,7 +17,10 @@ import {
   workItemSummary,
 } from "@/server/presentation/mcp-results";
 import { toRepeatedFailuresResponse } from "@/server/presentation/repeated-failures-response";
-import { toFactoryResponse } from "@/server/presentation/responses/factory";
+import {
+  toFactoryResponse,
+  toGithubIntakeResponse,
+} from "@/server/presentation/responses/factory";
 import { toProductSummaryResponse } from "@/server/presentation/responses/products";
 import { toRunResponse } from "@/server/presentation/responses/runs";
 import {
@@ -175,6 +179,16 @@ const LINK = {
   status: "done",
 } as const;
 
+const GITHUB_INTAKE = {
+  issues: { enabled: true, reading: false, lastReadAt: AT, failed: false },
+  pullRequests: {
+    enabled: true,
+    reading: false,
+    lastReadAt: AT,
+    failed: false,
+  },
+};
+
 const FACTORY = toFactoryResponse({
   settings: DEFAULT_FACTORY_SETTINGS,
   login: { loggedIn: true, expiresAt: null, command: "claude auth login" },
@@ -196,6 +210,15 @@ const FACTORY = toFactoryResponse({
   attention: [],
   version: { commit: null, tag: null },
   update: { kind: "not-service" },
+  githubIntake: {
+    issues: { enabled: false, reading: false, lastReadAt: null, failed: false },
+    pullRequests: {
+      enabled: false,
+      reading: false,
+      lastReadAt: null,
+      failed: false,
+    },
+  },
   away: null,
   hasLastAway: false,
 });
@@ -407,6 +430,17 @@ const CASES: readonly Case[] = [
       away: "The away curtain is a screen state; going away turns the auto-run on, which no MCP entry does (docs/development/entries.md).",
       hasLastAway:
         "Tells the screen whether a summary of the last away can be opened again; no use for the caller.",
+      githubIntake:
+        "The state of the reads of the labeled Issues and pull requests, for the GitHub page of the settings screen; the caller gets it from read_github_now, which asks for the read.",
+    },
+  },
+  {
+    name: "a read of the labeled Issues or pull requests",
+    api: toGithubIntakeResponse(GITHUB_INTAKE).issues,
+    mcp: githubIntakeState.shape.issues,
+    hidden: {
+      enabled:
+        "Whether Issue intake or the pull request review is on. The state of the factory returns no setting but the auto-run (docs/guide/mcp.md).",
     },
   },
   {

@@ -3,10 +3,11 @@ import { hc, type InferResponseType } from "hono/client";
 import { factoryAnswers } from "@/client/features/factory/lib/factory-answers";
 import { readFieldErrors } from "@/client/lib/api-result";
 import type { AppType } from "@/server/presentation/api";
-import type { Factory } from "@/shared/api-types";
+import type { Factory, GithubIntake } from "@/shared/api-types";
 
 // 同じオリジンの API を呼ぶ。`/api/factory` のような、オリジンからのパスになる。
-const factory = hc<AppType>("/").api.factory;
+const api = hc<AppType>("/").api;
+const factory = api.factory;
 
 // ファクトリー全体の今の状態。設定、ログイン、利用の上限、進行中の実行があるか、などを含む。`afkctl` と同じ `shared/api-types` から導く。
 export type { Factory };
@@ -115,4 +116,20 @@ export async function cancelUpdate(): Promise<UpdateRequestResult<null>> {
   if (response === undefined) return { ok: false, reason: "failed" };
   if (response.status === 204) return { ok: true, value: null };
   return { ok: false, reason: response.status === 409 ? "conflict" : "failed" };
+}
+
+/**
+ * ラベルを付けた Issue と PR を、次の間隔を待たずに読むよう頼む。失敗しても例外は投げない。
+ *
+ * 読み終えるのは待たない。読み終えたことは、ファクトリーの状態の読み直しで知る。
+ *
+ * @returns 頼んだ直後の、読み込みの様子。頼めなかったとき(通信の失敗と、200 以外の応答)は undefined。
+ */
+export async function readGithubNow(): Promise<GithubIntake | undefined> {
+  const response = await api["github-intake"]
+    .$post({ json: {} })
+    .catch(() => undefined);
+  // RPC の型にない状態(500 など)も届きうるが、200 で絞り込めば、本文の型が決まる。
+  if (response === undefined || response.status !== 200) return undefined;
+  return response.json().catch(() => undefined);
 }

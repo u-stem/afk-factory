@@ -16,6 +16,7 @@ import {
 import type { Factory } from "@/client/features/factory/api/factory-api";
 import { updateFactorySettings } from "@/client/features/factory/api/factory-api";
 import { AuditItemDestinationRow } from "@/client/features/factory/components/audit-item-destination-row";
+import { GithubIntakeRow } from "@/client/features/factory/components/github-intake-row";
 import { SettingsLoadFailed } from "@/client/features/factory/components/settings-load-failed";
 import { useFactoryChoice } from "@/client/features/factory/hooks/use-factory-choice";
 import { useFactorySwitch } from "@/client/features/factory/hooks/use-factory-switch";
@@ -186,6 +187,12 @@ function GitHubSettingRows({
           </HeightReveal>
         )}
       </AnimatePresence>
+      {/* 「ラベルの読み込み」は、Issue と PR の両方を読むので、2つのスイッチとその下の行の後に置く。どちらの入切によらず、いつも出す。 */}
+      <GithubIntakeRow
+        intake={factory.githubIntake}
+        issueIntake={issueIntake.checked}
+        pullRequestReview={pullRequestReview.checked}
+      />
       {/* 「PR 前のレビュー」は、「PR のレビュー」とは別の設定なので、その入切によらず、いつも出す。 */}
       <SwitchSettingRow
         title="PR 前のレビュー"
@@ -210,7 +217,7 @@ function GitHubSettingRows({
 }
 
 /**
- * 設定の画面の「GitHub」のページの本文。Issue からの追加、Issue と PR のラベル、PR のレビュー、レビューの投稿、レビューの書き方、指摘の自動修正、PR 前のレビュー、マージした PR の監査、改善案の作業項目の行き先の行を置く。
+ * 設定の画面の「GitHub」のページの本文。Issue からの追加、Issue と PR のラベル、PR のレビュー、レビューの投稿、レビューの書き方、指摘の自動修正、ラベルの読み込み、PR 前のレビュー、マージした PR の監査、改善案の作業項目の行き先の行を置く。
  *
  * ラベルの欄は、「保存」で保存する(`useSavedTextField`)。スイッチ(Issue からの追加、PR のレビュー、レビューの投稿、指摘の自動修正、PR 前のレビュー、マージした PR の監査)と、レビューの書き方の選択は、押したか選んだらすぐ保存する(`useFactorySwitch`、`useFactoryChoice`)。
  * レビューの投稿と書き方と指摘の自動修正の行は、「PR のレビュー」が入っている間だけ出す。

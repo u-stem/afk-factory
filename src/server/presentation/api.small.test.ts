@@ -517,6 +517,20 @@ function fakeUseCases(overrides: Partial<ApiUseCases> = {}): ApiUseCases {
       attention: [],
       version: { commit: null, tag: null },
       update: { kind: "not-service" },
+      githubIntake: {
+        issues: {
+          enabled: false,
+          reading: false,
+          lastReadAt: null,
+          failed: false,
+        },
+        pullRequests: {
+          enabled: false,
+          reading: false,
+          lastReadAt: null,
+          failed: false,
+        },
+      },
       away: null,
       hasLastAway: false,
     }),
@@ -531,6 +545,15 @@ function fakeUseCases(overrides: Partial<ApiUseCases> = {}): ApiUseCases {
       view: { kind: "waiting", tag: "v0.22.0" },
     }),
     cancelUpdate: () => ({ ok: true }),
+    readGithubNow: () => ({
+      issues: { enabled: true, reading: true, lastReadAt: null, failed: false },
+      pullRequests: {
+        enabled: false,
+        reading: false,
+        lastReadAt: new Date("2026-12-18T09:00:00.000Z"),
+        failed: true,
+      },
+    }),
     startAway: () => AWAY_VIEW,
     returnFromAway: () => ({ ok: false, reason: "not_found" }),
     getLastAway: () => null,
@@ -5034,6 +5057,20 @@ describe("GET /api/factory", () => {
         ],
         version: { commit: SERVER_COMMIT, tag: "v0.2.0" },
         update: { kind: "available", tag: "v0.22.0", blocker: "dirty" },
+        githubIntake: {
+          issues: {
+            enabled: false,
+            reading: false,
+            lastReadAt: null,
+            failed: false,
+          },
+          pullRequests: {
+            enabled: false,
+            reading: false,
+            lastReadAt: null,
+            failed: false,
+          },
+        },
         away: null,
         hasLastAway: false,
       }),
@@ -5120,6 +5157,20 @@ describe("GET /api/factory", () => {
         ],
         version: { commit: SERVER_COMMIT, tag: "v0.2.0" },
         update: { kind: "available", tag: "v0.22.0", blocker: "dirty" },
+        githubIntake: {
+          issues: {
+            enabled: false,
+            reading: false,
+            lastReadAt: null,
+            failed: false,
+          },
+          pullRequests: {
+            enabled: false,
+            reading: false,
+            lastReadAt: null,
+            failed: false,
+          },
+        },
         away: null,
         hasLastAway: false,
       },
@@ -5155,6 +5206,20 @@ describe("GET /api/factory", () => {
         attention: [],
         version: { commit: null, tag: null },
         update: { kind: "unknown" },
+        githubIntake: {
+          issues: {
+            enabled: false,
+            reading: false,
+            lastReadAt: null,
+            failed: false,
+          },
+          pullRequests: {
+            enabled: false,
+            reading: false,
+            lastReadAt: null,
+            failed: false,
+          },
+        },
         away: null,
         hasLastAway: false,
       }),
@@ -9592,6 +9657,52 @@ describe("DELETE /api/factory/hold", () => {
     await statusOf(useCases, "/api/factory/hold", remove());
 
     expect(await statusOf(useCases, "/api/factory/hold", remove())).toBe(204);
+  });
+});
+
+describe("POST /api/github-intake", () => {
+  test("asks to read now and returns the state of the reads", async () => {
+    let asked = 0;
+    const useCases = fakeUseCases({
+      readGithubNow: () => {
+        asked += 1;
+        return {
+          issues: {
+            enabled: true,
+            reading: true,
+            lastReadAt: null,
+            failed: false,
+          },
+          pullRequests: {
+            enabled: false,
+            reading: false,
+            lastReadAt: new Date("2026-12-18T09:00:00.000Z"),
+            failed: true,
+          },
+        };
+      },
+    });
+
+    const result = await send(useCases, "/api/github-intake", post("{}"));
+
+    expect(asked).toBe(1);
+    expect(result).toEqual({
+      status: 200,
+      body: {
+        issues: {
+          enabled: true,
+          reading: true,
+          lastReadAt: null,
+          failed: false,
+        },
+        pullRequests: {
+          enabled: false,
+          reading: false,
+          lastReadAt: "2026-12-18T09:00:00.000Z",
+          failed: true,
+        },
+      },
+    });
   });
 });
 

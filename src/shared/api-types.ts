@@ -197,3 +197,6 @@ export type AwayNotice = AwaySummary["notices"][number];
 
 /** 続いている離席の様子。離席中でなければ、ファクトリーの状態の `away` は null。 */
 export type AwayView = NonNullable<Factory["away"]>;
+
+/** ラベルを付けた Issue と PR の読み込みの様子。ファクトリーの状態の `githubIntake` と、今すぐ読む操作の答えが、同じ形である。 */
+export type GithubIntake = Factory["githubIntake"];

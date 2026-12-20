@@ -178,6 +178,10 @@ const OPERATIONS: Readonly<Record<string, Row>> = {
     mcp: "human_request",
   },
 
+  // ラベルを付けた Issue と PR を、次の間隔を待たずに読むよう頼む。読むのは、間隔ごとに読むものと同じで、設定が切れた種類は読まない。
+  // ラベルを付けた直後に着手させたい監督のセッションが使うので、CLI と MCP の入口に出す。
+  "POST /github-intake": both("read_github_now"),
+
   // プロダクトとリポジトリ。一覧(`GET /products`)だけが、外に出る。
   "GET /products": both("list_products"),
   "GET /repository-setups": screenOnly("dialog_hint"),
@@ -281,6 +285,7 @@ const API_USE_CASES: ApiUseCases = {
   clearFactoryHold: unused,
   reserveUpdate: unused,
   cancelUpdate: unused,
+  readGithubNow: unused,
   startAway: unused,
   returnFromAway: unused,
   getLastAway: unused,
@@ -461,6 +466,7 @@ const CALLS: Readonly<{
   listSettingChanges: (api) =>
     api.listSettingChanges({ since: undefined, until: undefined, limit: 50 }),
   setAutoRun: (api) => api.setAutoRun(true),
+  readGithubNow: (api) => api.readGithubNow(),
 };
 
 // 偽の応答は 500 で、メソッドは想定外の応答として投げる。送った要求は記録済みなので、投げた失敗は捨てる。

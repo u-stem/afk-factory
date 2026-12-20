@@ -608,6 +608,20 @@ export const acknowledged = z.object({ ok: z.literal(true) });
 /** 自動進行の今の状態。 */
 export const autoRunState = z.object({ autoRun: z.boolean() });
 
+// 読み込み1種類の様子。時刻は ISO の文字列で、まだ読み終えていなければ null。
+// 入切(`enabled`)は出さない。ファクトリーの状態と同じに、自動進行のほかの設定を返さないため。
+const githubIntakeRead = z.object({
+  reading: z.boolean(),
+  lastReadAt: z.string().nullable(),
+  failed: z.boolean(),
+});
+
+/** ラベルを付けた Issue と PR の読み込みの様子。HTTP の API の `POST /github-intake` の答えから、入切を除いた形である。 */
+export const githubIntakeState = z.object({
+  issues: githubIntakeRead,
+  pullRequests: githubIntakeRead,
+});
+
 // 読み取り専用の配列と項目も受ける。ユースケースの結果は、読み取り専用の型で持つ。
 type DeepReadonly<T> = T extends readonly (infer Item)[]
   ? readonly DeepReadonly<Item>[]

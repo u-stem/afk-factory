@@ -258,6 +258,22 @@ function setUp(options: Options = {}) {
     updates: {
       view: async () => options.update ?? { kind: "checking" },
     },
+    githubIntake: {
+      view: () => ({
+        issues: {
+          enabled: false,
+          reading: false,
+          lastReadAt: null,
+          failed: false,
+        },
+        pullRequests: {
+          enabled: false,
+          reading: false,
+          lastReadAt: null,
+          failed: false,
+        },
+      }),
+    },
     away: {
       current: () => options.away ?? null,
       hasLast: () => options.hasLastAway ?? false,
@@ -426,6 +442,20 @@ describe("createGetFactory", () => {
       attention: [],
       version: VERSION,
       update: { kind: "checking" },
+      githubIntake: {
+        issues: {
+          enabled: false,
+          reading: false,
+          lastReadAt: null,
+          failed: false,
+        },
+        pullRequests: {
+          enabled: false,
+          reading: false,
+          lastReadAt: null,
+          failed: false,
+        },
+      },
       away: null,
       hasLastAway: false,
     });

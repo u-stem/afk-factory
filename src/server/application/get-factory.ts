@@ -7,6 +7,10 @@ import type { CleanReviewCompletion } from "@/server/application/complete-clean-
 import { createFactoryActivity } from "@/server/application/factory-activity";
 import type { FactoryHold } from "@/server/application/factory-hold";
 import type { FindingFixProgress } from "@/server/application/finding-fix-progress";
+import type {
+  GithubIntakeStatus,
+  GithubIntakeView,
+} from "@/server/application/github-intake-status";
 import type { InFlightWork } from "@/server/application/in-flight-work";
 import { inReviewPullRequests } from "@/server/application/in-review-pull-requests";
 import {
@@ -141,6 +145,8 @@ type Factory = {
    * 更新を予約しているときは `waiting`、更新が始まっているときは `updating`、最後の更新が失敗したときは `failed` である。
    */
   readonly update: UpdateView;
+  /** ラベルを付けた Issue と PR の読み込みの様子。画面が、読んでいるか、最後に読んだ時刻、読めなかったかを示すために読む。 */
+  readonly githubIntake: GithubIntakeView;
   /** 続いている離席の様子。離席中でなければ null。画面だけが読む。MCP の入口には出さない。 */
   readonly away: AwayView | null;
   /** 終えた離席があるか。最後の要約を開き直せるかを、画面が決めるのに使う。MCP の入口には出さない。 */
@@ -183,15 +189,17 @@ const UNREAD_LOGIN: LoginStatus = { loggedIn: false, expiresAt: null };
  * 読めなかったとき(時間切れや、読み出しが投げたとき)は、前の答えを残す。一度も読めていなければ、ログインしていないと答える。
  * 読み出しの元(`status.login`)は、着手の確かめと分け合う使い回しの層(`createCachedLoginStatus`)を渡す。画面の状態の古さの上限は、docs/factory/limits.md にある。
  *
- * @param deps 動いているサーバーの版、新しいリリースの見張り、設定と実行と作業項目と修正依頼の保存先、元の Issue の変化、PR の衝突の印、動いている流れ、直近に終わった実行、ファクトリーの外の状態、着手と同じ印と結果の置き場、PR の取り込みの次の時刻、時刻、ログインを読む時間の上限。
+ * @param deps 動いているサーバーの版、新しいリリースの見張り、Issue と PR の読み込みの様子、設定と実行と作業項目と修正依頼の保存先、元の Issue の変化、PR の衝突の印、動いている流れ、直近に終わった実行、ファクトリーの外の状態、着手と同じ印と結果の置き場、PR の取り込みの次の時刻、時刻、ログインを読む時間の上限。
  *   プロダクトの保存先と設定のファイルの確かめの記憶は、設定のファイルをまだ読んでいないリポジトリがあるかを決めるのに使う。
- * @returns 設定、ログイン、利用の上限とその解除の時刻、進行中の実行か流れがあるか、着手しない理由、確認待ちと一時停止の数、直す回数の上限、着手できない印、人の出番(`listAttention`)、サーバーの版、新しいリリースの状態を返す関数。
+ * @returns 設定、ログイン、利用の上限とその解除の時刻、進行中の実行か流れがあるか、着手しない理由、確認待ちと一時停止の数、直す回数の上限、着手できない印、人の出番(`listAttention`)、サーバーの版、新しいリリースの状態、Issue と PR の読み込みの様子を返す関数。
  */
 export function createGetFactory(deps: {
   /** 動いているサーバーの版。起動のときに1度だけ読んだものを渡す。 */
   readonly version: ServerVersion;
   /** 新しいリリースと、画面から始めた更新の状態。今の状態を読むだけで、確かめには行かない。更新の記録を読む。 */
   readonly updates: { readonly view: () => Promise<UpdateView> };
+  /** Issue と PR の読み込みの様子。メモリの置き場を読むだけで、GitHub には問い合わせない。 */
+  readonly githubIntake: Pick<GithubIntakeStatus, "view">;
   /** 離席の今の状態。続いている離席の様子と、終えた離席の有無を読む。 */
   readonly away: Pick<AwayState, "current" | "hasLast">;
   readonly settings: Pick<FactorySettingsRepository, "get">;
@@ -506,6 +514,7 @@ export function createGetFactory(deps: {
       }),
       version: deps.version,
       update,
+      githubIntake: deps.githubIntake.view(),
       away: deps.away.current(),
       hasLastAway: deps.away.hasLast(),
     };

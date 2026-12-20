@@ -27,6 +27,7 @@ import type { GetProduct } from "@/server/application/get-product";
 import type { GetRepeatedFailures } from "@/server/application/get-repeated-failures";
 import type { GetWorkItem } from "@/server/application/get-work-item";
 import type { GetWorkspaceUsage } from "@/server/application/get-workspace-usage";
+import type { ReadGithubNow } from "@/server/application/github-intake-status";
 import type { HoldWorkItem } from "@/server/application/hold-work-item";
 import type { ListCiFiles } from "@/server/application/list-ci-files";
 import type { ListFinishedWorkItems } from "@/server/application/list-finished-work-items";
@@ -125,6 +126,7 @@ export type ApiUseCases = {
   readonly closeAndCancelWorkItem: CloseAndCancelWorkItem;
   readonly confirmWorkItem: ConfirmWorkItem;
   readonly requestReviewPost: RequestReviewPost;
+  readonly readGithubNow: ReadGithubNow;
   readonly requestMergedAudit: RequestMergedAudit;
   readonly acknowledgeIssueChanges: AcknowledgeIssueChanges;
   readonly continueWorkItem: ContinueWorkItem;

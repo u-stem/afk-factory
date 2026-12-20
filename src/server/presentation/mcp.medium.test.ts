@@ -325,6 +325,20 @@ beforeEach(async () => {
         getSeriesMetrics(jstPeriod(since, until)),
       clock: systemClock,
     }),
+    readGithubNow: () => ({
+      issues: {
+        enabled: false,
+        reading: false,
+        lastReadAt: null,
+        failed: false,
+      },
+      pullRequests: {
+        enabled: false,
+        reading: false,
+        lastReadAt: null,
+        failed: false,
+      },
+    }),
     getRepeatedFailuresByKind: createGetRepeatedFailures({
       source: createSqliteRepeatedFailureSource(db),
       grouping: { byCheck: false },
@@ -332,6 +346,22 @@ beforeEach(async () => {
     getFactory: createGetFactory({
       version: { commit: null, tag: null },
       updates: { view: async () => ({ kind: "not-service" }) },
+      githubIntake: {
+        view: () => ({
+          issues: {
+            enabled: false,
+            reading: false,
+            lastReadAt: null,
+            failed: false,
+          },
+          pullRequests: {
+            enabled: false,
+            reading: false,
+            lastReadAt: null,
+            failed: false,
+          },
+        }),
+      },
       away: { current: () => null, hasLast: () => false },
       findingFixes,
       cleanReviews: { awaitsPost: () => false },
@@ -428,7 +458,7 @@ describe("the MCP entry with a real database", () => {
   test("connects with the SDK client and lists the tools", async () => {
     const { tools } = await client.listTools();
 
-    expect(tools).toHaveLength(22);
+    expect(tools).toHaveLength(23);
   });
 
   test("checks an item that is not added, listing what the factory and the agent found", async () => {
