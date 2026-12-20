@@ -47,6 +47,8 @@ function reportOf(findings: readonly ReviewFinding[]): ReviewReport {
     summary: "s",
     findings,
     unverified: [],
+    checked: [],
+    ciFailed: false,
     headSha: HEAD,
     mode: "read_only",
     executed: false,

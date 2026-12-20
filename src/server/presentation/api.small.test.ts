@@ -151,6 +151,7 @@ const WORK_LOG_TOOL: WorkLogEntry = {
   at: "2026-12-05T08:25:27.422Z",
   name: "Bash",
   summary: { text: "ls", mono: true },
+  description: null,
   input: "command: ls",
   inputCut: false,
   result: {
@@ -5631,6 +5632,8 @@ describe("GET /api/work-items/:id/runs", () => {
         },
       ],
       unverified: ["Did not run it"],
+      checked: [],
+      ciFailed: false,
       headSha: SHA,
       mode: "read_only",
       executed: false,

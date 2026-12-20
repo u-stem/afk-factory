@@ -55,6 +55,8 @@ const REPORT: ReviewReport = {
   summary: "Looks fine.",
   findings: [],
   unverified: [],
+  checked: [],
+  ciFailed: false,
   headSha: HEAD,
   mode: "read_only",
   executed: false,
@@ -748,7 +750,13 @@ describe("reviewBeforePullRequest", () => {
       await world.run();
 
       expect(world.parsed).toEqual([
-        { headSha: HEAD, mode: "read_only", executed: false, stopReason: null },
+        {
+          headSha: HEAD,
+          mode: "read_only",
+          executed: false,
+          stopReason: null,
+          ciFailed: false,
+        },
       ]);
     });
 

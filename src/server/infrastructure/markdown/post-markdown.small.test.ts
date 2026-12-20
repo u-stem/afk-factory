@@ -540,6 +540,12 @@ describe("preparePostText: the label of the frame", () => {
     );
   });
 
+  test("a definition of the label of the alert becomes text", () => {
+    expect(block("[!IMPORTANT]: https://evil.example")).toBe(
+      "\\[!IMPORTANT]: https://evil.example",
+    );
+  });
+
   test("the heading of a finding is not a link after the definition is text", () => {
     const text = `**[MUST]** x\n\n${block("[must]: https://evil.example")}`;
     expect(renderLikeGithub(text)).toContain("<strong>[MUST]</strong> x");

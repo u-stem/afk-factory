@@ -38,9 +38,9 @@ import {
 import type { LocalNames } from "@/server/domain/local-names";
 import { POST_WINDOW_MS, STALE_POSTING_MS } from "@/server/domain/post-attempt";
 import {
-  hasNoFindings,
   hasNoFindingsAndNoUnverified,
   readsVerdict,
+  reviewCompletion,
 } from "@/server/domain/pull-request-review";
 import {
   composeFindingComment,
@@ -356,7 +356,6 @@ export function createPostPullRequestReviews(deps: {
     spec: {
       readonly textFindings: ReadonlySet<number>;
       readonly inlineCount: number;
-      readonly clean: boolean;
       readonly moved: boolean;
       readonly postId: string;
     },
@@ -370,7 +369,10 @@ export function createPostPullRequestReviews(deps: {
       stopReason: rendered.stopReason,
       summary: rendered.summary,
       unverified: rendered.unverified,
-      clean: spec.clean,
+      checked: rendered.checked,
+      ciFailed: review.report.ciFailed,
+      completion: reviewCompletion(review.report),
+      labels: review.report.findings.map((finding) => finding.label),
       findings: rendered.findings.filter((_, index) =>
         spec.textFindings.has(index),
       ),
@@ -711,8 +713,6 @@ export function createPostPullRequestReviews(deps: {
       // 準備のときの設定と、今の設定の、厳しい方に合わせる。
       draft: strictestDraft(review.draftPolicy, settings.reviewDraft),
     });
-    // 最後まで終えた(コードを動かすつもりが、動かさずに終えたのではない)、決まった形の報告で、指摘がないときだけ、指摘がないと言う。
-    const clean = hasNoFindings(report);
     // 成功のステータスは、自分の同じリポジトリの PR だけに付ける。確かめていないことが残るレビューには、付けない。
     const statusEligible =
       hasNoFindingsAndNoUnverified(report) &&
@@ -748,7 +748,6 @@ export function createPostPullRequestReviews(deps: {
     const spec = {
       textFindings: new Set(placement.text),
       inlineCount: comments.length,
-      clean,
       moved,
       postId,
     };

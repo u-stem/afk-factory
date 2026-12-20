@@ -35,6 +35,8 @@ function report(): ReviewReport {
       { path: null, line: null, label: "nits", title: "Two", body: "Two." },
     ],
     unverified: [],
+    checked: [],
+    ciFailed: false,
     headSha: HEAD,
     mode: "executing",
     executed: true,

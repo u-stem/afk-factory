@@ -36,6 +36,8 @@ function report(overrides: Partial<ReviewReport> = {}): ReviewReport {
     summary: "Found a problem.",
     findings: [finding()],
     unverified: [],
+    checked: [],
+    ciFailed: false,
     headSha: HEAD,
     mode: "executing",
     executed: true,

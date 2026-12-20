@@ -87,6 +87,8 @@ const REPORT: ReviewReport = {
   summary: "Done.",
   findings: [{ path: null, line: null, label: "nits", title: "T", body: "B" }],
   unverified: [],
+  checked: [],
+  ciFailed: false,
   headSha: HEAD,
   mode: "executing",
   executed: true,

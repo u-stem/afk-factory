@@ -491,12 +491,14 @@ function recordPreReview(
       summary: input.output.summary,
       findings: input.output.findings.map((finding) => ({ ...finding })),
       unverified: [...input.output.unverified],
+      checked: [...input.output.checked],
     },
     {
       headSha: input.head,
       mode: "read_only",
       executed: false,
       stopReason: null,
+      ciFailed: false,
     },
   );
   if (report === undefined) throw new Error("No pre-PR review report");

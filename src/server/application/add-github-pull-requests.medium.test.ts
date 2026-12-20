@@ -40,6 +40,8 @@ const REPORT: ReviewReport = {
   summary: "Done.",
   findings: [],
   unverified: [],
+  checked: [],
+  ciFailed: false,
   headSha: "a".repeat(40),
   mode: "read_only",
   executed: false,

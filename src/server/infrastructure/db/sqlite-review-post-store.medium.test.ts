@@ -34,6 +34,8 @@ const REPORT: ReviewReport = {
   summary: "The change reads the cache twice.",
   findings: [],
   unverified: [],
+  checked: [],
+  ciFailed: false,
   headSha: HEAD,
   mode: "read_only",
   executed: false,

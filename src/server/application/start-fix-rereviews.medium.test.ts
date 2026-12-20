@@ -79,6 +79,8 @@ function report(): ReviewReport {
       },
     ],
     unverified: [],
+    checked: [],
+    ciFailed: false,
     headSha: HEAD,
     mode: "executing",
     executed: true,

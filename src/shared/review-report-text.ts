@@ -94,7 +94,7 @@ export function shortSha(sha: string): string {
 }
 
 /**
- * レビュー報告の見出し。画面のレビュー結果のタブと、`afkctl show` が、同じ名前を同じ順(概要、指摘、確かめていないこと)で使う。
+ * レビュー報告の見出し。画面のレビュー結果のタブと、`afkctl show` が、同じ名前を同じ順(概要、指摘、確かめていないこと、確かめたこと)で使う。
  *
  * キーの並びが、報告に出す順である。
  */
@@ -102,4 +102,5 @@ export const REVIEW_REPORT_HEADINGS = {
   summary: "概要",
   findings: "指摘",
   unverified: "確かめていないこと",
+  checked: "確かめたこと",
 } as const;

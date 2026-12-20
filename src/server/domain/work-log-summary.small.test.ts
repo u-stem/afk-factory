@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 
 import {
+  commandDescriptionOf,
   summarizeToolInput,
   SUMMARY_MAX,
 } from "@/server/domain/work-log-summary";
@@ -214,5 +215,63 @@ describe("summarizeToolInput", () => {
       text: "note: a…",
       mono: false,
     });
+  });
+});
+
+describe("commandDescriptionOf", () => {
+  test.each<[string, string, unknown, string | null]>([
+    [
+      "a command with a description",
+      "Bash",
+      { command: "ls", description: "List the files" },
+      "List the files",
+    ],
+    ["a command without a description", "Bash", { command: "ls" }, null],
+    [
+      "a blank description",
+      "Bash",
+      { command: "ls", description: " \n " },
+      null,
+    ],
+    [
+      "a description that is not a string",
+      "Bash",
+      { command: "ls", description: 5 },
+      null,
+    ],
+    [
+      "a description without a command, which the summary already shows",
+      "Bash",
+      { description: "List the files" },
+      null,
+    ],
+    [
+      "a tool that is not a command",
+      "Task",
+      { command: "ls", description: "Find the tests" },
+      null,
+    ],
+    ["an input that is not an object", "Bash", "ls", null],
+    ["a null input", "Bash", null, null],
+    [
+      "a description of many lines",
+      "Bash",
+      { command: "ls", description: "\n First\nSecond" },
+      "First…",
+    ],
+    [
+      "a description with invisible characters",
+      "Bash",
+      { command: "ls", description: "a\u202eb" },
+      "ab",
+    ],
+    [
+      "a description over the limit",
+      "Bash",
+      { command: "ls", description: "a".repeat(SUMMARY_MAX + 1) },
+      `${"a".repeat(SUMMARY_MAX)}…`,
+    ],
+  ])("%s", (_case, name, input, expected) => {
+    expect(commandDescriptionOf(name, input)).toBe(expected);
   });
 });

@@ -305,9 +305,9 @@ export function CompactFinding({
 }
 
 /**
- * 「確かめていないこと」の項目の並び。項目は、エージェントが書いた文なので、Markdown として出す。
+ * 「確かめていないこと」と「確かめたこと」の項目の並び。項目は、エージェントが書いた文なので、Markdown として出す。
  *
- * @param props `items` は、確かめていないことの項目。
+ * @param props `items` は、項目の文。
  */
 export function UnverifiedList({ items }: { items: readonly string[] }) {
   return (
@@ -325,7 +325,7 @@ export function UnverifiedList({ items }: { items: readonly string[] }) {
 }
 
 /**
- * 「レビュー結果」のタブの本文。レビュー報告を、概要、指摘、確かめていないことの節に、1つの文書として組む。
+ * 「レビュー結果」のタブの本文。レビュー報告を、概要、指摘、確かめていないこと、確かめたことの節に、1つの文書として組む。
  *
  * エージェントが書いた文は、GitHub に書かれる文と同じ Markdown なので、Markdown として出す(`AgentMarkdown`)。リンクは、押せる形にしない。
  * 指摘の題だけは、見出しに出す1行なので、平文のまま出す。
@@ -334,7 +334,7 @@ export function UnverifiedList({ items }: { items: readonly string[] }) {
  *
  * - 概要: エージェントが書いた総評。決まった形で書けなかった報告(`unstructured`)は、書いた平文がここに入る
  * - 指摘: 1件ごとに、場所(`path:line`)、印、直し方の状態(渡した指摘だけ)、題、本文。見送った指摘には、修正の実行が書いた理由を添える。なければ「指摘はありません。」の1行
- * - 確かめていないこと: 項目がなければ、節ごと出さない
+ * - 確かめていないこと、確かめたこと: 項目がなければ、節ごと出さない
  * - 投稿: GitHub に書いていないとき(まだ、頼んだ、止めた、失敗、下書き)だけ、その文を出す。書いたときは何も出さない。あとから投稿できるレビューには、「GitHub に投稿する」のボタン(`postAction`)を、文の下に添える
  *   - 結果のタブには「投稿」のラベルがないので、文は、GitHub か投稿を名指しして、文だけで読める
  *   - 「やり直す」でやり直せることは、やり直せるとき(`canRetry`)だけ、文の次の行に添える
@@ -343,7 +343,7 @@ export function UnverifiedList({ items }: { items: readonly string[] }) {
  * 先頭の文は、文節の切れ目でだけ折り返す(`Phrases`)。
  *
  * 縮めて出すか(`compact`)は、呼ぶ側が決める。GitHub に送られているとき(`reviewIsOnGithub`)に、縮める。
- * 概要と確かめていないことは、GitHub のレビューにあり、リンクが投稿の行にあるので、出さない。
+ * 概要、確かめていないこと、確かめたことは、GitHub のレビューにあり、リンクが投稿の行にあるので、出さない。
  * 指摘は、1件1行の一覧にし(場所、印、直し方の状態、題)、本文と、修正の実行の文は、行を押すと、その場で開く。
  * 開いているかは、呼ぶ側が持つ(`openFindings`、`onToggleFinding`)。見せる実行が替わったら、呼ぶ側が持ち直す。
  * 送られていないとき(投稿していない、書けなかった、止めた、下書き)は、すべてを出す。
@@ -472,6 +472,11 @@ export const ReviewResultView = memo(
             title={REVIEW_REPORT_HEADINGS.unverified}
           >
             <UnverifiedList items={report.unverified} />
+          </Section>
+        )}
+        {!compact && report.checked.length > 0 && (
+          <Section id="review-checked" title={REVIEW_REPORT_HEADINGS.checked}>
+            <UnverifiedList items={report.checked} />
           </Section>
         )}
         {report.truncated && (

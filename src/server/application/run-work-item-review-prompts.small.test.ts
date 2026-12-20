@@ -150,13 +150,14 @@ describe("the prompts that ask for the answer in the text", () => {
 
     expect([
       text.includes("`json` の囲み1つだけ"),
-      text.includes("`summary`、`findings`、`unverified` を持つ"),
+      text.includes("`summary`、`findings`、`unverified`、`checked` を持つ"),
       text.includes("道具を呼び出さないでください"),
     ]).toEqual([true, true, true]);
   });
 
   test("the report names the results of the previous findings only when it has them", () => {
-    const shape = "`summary`、`findings`、`unverified`、`previous` を持つ";
+    const shape =
+      "`summary`、`findings`、`unverified`、`checked`、`previous` を持つ";
 
     expect([
       report({ answer: "text", previousFindings: 2 }).includes(shape),
@@ -528,7 +529,7 @@ describe("reviewExecutePrompt", () => {
 describe("reviewReportPrompt", () => {
   test("tells a report of a run of the code to write what it found", () => {
     expect(report({ mode: "executing", executed: true })).toContain(
-      "動かして分かったことを、書いてください",
+      "動かして分かったことを、`checked` に書いてください",
     );
   });
 
@@ -605,15 +606,15 @@ describe("reviewReportPrompt", () => {
     expect(report()).toContain("20件までの");
   });
 
-  test("asks the summary to open with the verdict and the number of findings", () => {
+  test("asks the summary to hold only the verdict and the reason for it", () => {
     expect(report()).toContain(
-      "最初の1、2文に、結論を書いてください。マージを止める欠陥があるかと、指摘が何件あるかです。",
+      "1、2文で、結論を書いてください。マージを止める欠陥があるかと、そう言える理由です。",
     );
   });
 
-  test("asks the summary to hold only the facts that no finding holds", () => {
+  test("forbids the summary to count the findings, which the factory does", () => {
     expect(report()).toContain(
-      "その後には、どの指摘にも書かない事実だけを書いてください。",
+      "指摘の件数は、書かないでください。ファクトリーが数えて書きます。",
     );
   });
 
@@ -621,8 +622,10 @@ describe("reviewReportPrompt", () => {
     expect(report()).not.toContain("動かさなかったときは、そのことです");
   });
 
-  test("forbids the summary to list the files and the sections that were read", () => {
-    expect(report()).toContain("読んだファイルや節を、並べないでください。");
+  test("forbids checked to list the files and the sections that were only read", () => {
+    expect(report()).toContain(
+      "読んだだけのファイルや節を、並べないでください。",
+    );
   });
 
   test("forbids the summary to restate the titles and the gist of the findings", () => {
@@ -645,13 +648,23 @@ describe("reviewReportPrompt", () => {
 
   test("asks a re-review for one line per previous finding in the summary, as an exception", () => {
     expect(report()).toContain(
-      "前のレビューの結果を渡された再レビューでは、前の指摘ごとに1行、結果と場所を書いてください。結果は、直った、直っていない、見送りに同意した、見送りに同意しない、質問が解けた、指摘を取り下げた、のどれかです。この行は、上の「書き写さない」の例外です。",
+      "前のレビューの結果を渡された再レビューでは、前の指摘ごとに1行、結果と場所を書いてください。結果は、直った、直っていない、見送りに同意した、見送りに同意しない、質問が解けた、指摘を取り下げた、のどれかです。この行は、上の「1、2文」と「書き写さない」の例外です。",
     );
   });
 
   test("asks to put in unverified only what could change the verdict, the most important first", () => {
     expect(report()).toContain(
-      "確かめられていたら、結論や指摘が変わりうることだけを書いてください。大事なものから並べ、5件までを目安にしてください。",
+      "確かめられていたら、結論や指摘が変わりうることで、人が、マージの前に確かめるか、承知しておくべきことだけを書いてください。大事なものから並べ、5件までを目安にしてください。",
+    );
+  });
+
+  test("asks to write each unverified item so that a human knows what to look at", () => {
+    expect(report()).toContain("「〜か(確かめられなかった理由)」の形で");
+  });
+
+  test("tells the limits of what was checked", () => {
+    expect(report()).toContain(
+      "`checked`(確かめたこと): 8件までの、1件1行です(400文字まで)。",
     );
   });
 
@@ -730,11 +743,11 @@ describe("reviewReportPrompt", () => {
       );
     });
 
-    test("puts the field right after the lines of the unverified field", () => {
+    test("puts the field right after the lines of the checked field", () => {
       const lines = report({ previousFindings: 3 }).split("\n");
       const first = lines.indexOf(FIELD_LINES[0] ?? "");
 
-      expect(lines[first - 1]).toContain("自分の進め方の細かい点");
+      expect(lines[first - 1]).toContain("読んだだけのファイルや節");
     });
 
     test("does not ask for the field when the previous result was not shown", () => {
@@ -799,6 +812,8 @@ describe("rereviewPrompt", () => {
         },
       ],
       unverified: [],
+      checked: [],
+      ciFailed: false,
       headSha: "c".repeat(40),
       mode: "read_only",
       executed: false,
@@ -1340,6 +1355,8 @@ describe("rereviewPrompt after a fix, with the answers of the fix run", () => {
       summary: "The cache is read twice.",
       findings: FINDINGS,
       unverified: [],
+      checked: [],
+      ciFailed: false,
       headSha: HEAD_C,
       mode: "read_only",
       executed: false,
@@ -1645,6 +1662,8 @@ describe("the previous result that a re-review carries", () => {
       body: "b".repeat(2400),
     })),
     unverified: [],
+    checked: [],
+    ciFailed: false,
     headSha: "c".repeat(40),
     mode: "read_only",
     executed: false,

@@ -121,6 +121,8 @@ function report(overrides: Partial<ReviewReport> = {}): ReviewReport {
     summary: "The change reads the cache twice.",
     findings: [],
     unverified: [],
+    checked: [],
+    ciFailed: false,
     headSha: HEAD,
     mode: "read_only",
     executed: false,
@@ -556,12 +558,11 @@ describe("a review without findings", () => {
     expect(input?.body.startsWith("<!-- afk-factory -->\n")).toBe(true);
     expect(
       input?.body.endsWith(
-        "\n\n<sub>AFK Factory による自動のレビューです</sub>",
+        `\n\n<sub>AFK Factory による自動レビュー ・ 対象 ${HEAD}</sub>`,
       ),
     ).toBe(true);
     expect(input?.body).toContain(reviewMarker("id-1"));
-    expect(input?.body).toContain("指摘はありません。");
-    expect(input?.body).toContain(`\`${HEAD}\``);
+    expect(input?.body).toContain("## ✅ 指摘はありません");
     expect(input?.body).toContain("コードは動かさず読んだだけです。");
   });
 
@@ -704,7 +705,9 @@ describe("a review with findings", () => {
 
     await run();
 
-    expect(world.created[0]?.body).toContain("行への指摘が1件あります。");
+    expect(world.created[0]?.body).toContain(
+      "指摘は、IMO が1件です（行コメント）。",
+    );
   });
 
   test("does not set a status when there is a finding", async () => {
@@ -1000,7 +1003,7 @@ describe("the mode of posting", () => {
 });
 
 describe("the review of a run that executed the code", () => {
-  test("says in the body that the code was run and why it was not", async () => {
+  test("says in the body that the code was run", async () => {
     addReview("1", {
       mode: "executing",
       report: report({ mode: "executing", executed: true }),
@@ -1009,7 +1012,7 @@ describe("the review of a run that executed the code", () => {
 
     await run();
 
-    expect(world.created[0]?.body).toContain("コードを動かして確かめました。");
+    expect(world.created[0]?.body).toContain("コードを動かして確認");
   });
 
   test("writes the reason of not running the code as text of the agent", async () => {
@@ -1026,7 +1029,7 @@ describe("the review of a run that executed the code", () => {
     await run();
 
     expect(world.created[0]?.body).toContain(
-      "コードを動かさなかった理由(エージェントが書いた文):\n\nThe build script is odd.",
+      "コードを動かさなかった理由（エージェントが書いた文）:\n\nThe build script is odd.",
     );
   });
 
@@ -1064,6 +1067,28 @@ describe("the review of a run that executed the code", () => {
     expect(world.statuses).toEqual([]);
   });
 
+  test("folds what was checked, as text that went through the rewriting", async () => {
+    addReview("1", {
+      report: report({ checked: ["Read </details> in ~/a"] }),
+    });
+    const { world, run } = setUp();
+
+    await run();
+
+    expect(world.created[0]?.body).toContain(
+      "<details>\n<summary>確かめたこと</summary>\n\n- Read &lt;/details> in ~/a\n\n</details>",
+    );
+  });
+
+  test("tells a failed CI in the headline", async () => {
+    addReview("1", { report: report({ ciFailed: true }) });
+    const { world, run } = setUp();
+
+    await run();
+
+    expect(world.created[0]?.body).toContain("## ❌ CI が失敗しています");
+  });
+
   test("writes what was not checked", async () => {
     addReview("1", {
       report: report({ unverified: ["The tests were not run"] }),
@@ -1072,9 +1097,7 @@ describe("the review of a run that executed the code", () => {
 
     await run();
 
-    expect(world.created[0]?.body).toContain(
-      "確かめていないこと:\n\n- The tests were not run",
-    );
+    expect(world.created[0]?.body).toContain("> - The tests were not run");
   });
 
   test("does not check the reads of a run that could run the code", async () => {
@@ -4141,7 +4164,7 @@ describe("the text of the agent as Markdown", () => {
     expect([post()?.state, world.created.length]).toEqual(["posted", 1]);
   });
 
-  test("does not quote any line of the body", async () => {
+  test("does not quote any text of the agent except what was not checked", async () => {
     addReview("1", {
       report: report({
         summary: MARKDOWN,
@@ -4159,7 +4182,12 @@ describe("the text of the agent as Markdown", () => {
         comment.body.split("\n"),
       ) ?? []),
     ];
-    expect(lines.filter((line) => line.startsWith(">"))).toEqual([]);
+    expect(lines.filter((line) => line.startsWith(">"))).toEqual([
+      "> [!IMPORTANT]",
+      "> AI では確かめられなかった点です。",
+      "> - a",
+      "> - b",
+    ]);
   });
 
   test("wraps the mentions in the summary in code spans", async () => {
@@ -4260,7 +4288,7 @@ describe("the text of the agent as Markdown", () => {
     await run();
 
     expect(world.created[0]?.body).toContain(
-      "確かめていないこと:\n\n- one\n- two",
+      "> [!IMPORTANT]\n> AI では確かめられなかった点です。\n> - one\n> - two",
     );
   });
 

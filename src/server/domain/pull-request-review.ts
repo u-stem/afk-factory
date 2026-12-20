@@ -308,7 +308,7 @@ export function isFindingLabel(value: string): value is FindingLabel {
  * レビュー報告の、欄ごとの長さの上限(コードポイントの数)と、件数の上限。
  *
  * 長さと件数が上限を超えても、受け付けずに断らず、上限まで切る。読んだ作業を、長さのために無駄にしないため。
- * `total` は、全部の欄を合わせた上限である。概要と止めた理由と確かめていないことを先に取り、残りに収まらない指摘を、後ろからまるごと落とす。
+ * `total` は、全部の欄を合わせた上限である。概要と止めた理由と確かめていないことを先に取り、残りに収まらない指摘を、後ろからまるごと落とす。確かめたことは、最後の残りに収まる分だけを残す。
  * `unstructured` は、決まった形の報告が得られず、平文を概要に入れたときの、概要の上限である。
  */
 export const REVIEW_REPORT_LIMITS = {
@@ -320,6 +320,8 @@ export const REVIEW_REPORT_LIMITS = {
   findingPath: 300,
   unverified: 8,
   unverifiedItem: 300,
+  checked: 8,
+  checkedItem: 400,
   total: 30_000,
   unstructured: 8000,
 } as const;
@@ -395,6 +397,10 @@ export type ReviewReport = {
   readonly findings: readonly ReviewFinding[];
   /** 確かめていないこと。 */
   readonly unverified: readonly string[];
+  /** 確かめたこと。この欄を持たない古い報告は、空である。 */
+  readonly checked: readonly string[];
+  /** レビューを始めたときの、先頭のコミットの CI に、失敗したチェックがあったか。この欄を持たない古い報告と、CI の結果を渡さなかったレビューは、偽である。 */
+  readonly ciFailed: boolean;
   /** レビューした PR の先頭のコミット。 */
   readonly headSha: string;
   readonly mode: ReviewMode;
@@ -411,6 +417,27 @@ export type ReviewReport = {
 };
 
 /**
+ * 報告が揃っているか。
+ *
+ * - `complete`: 最後まで終えた、決まった形の報告で、省いたものがない
+ * - `stopped`: コードを動かすつもりが、動かさずに終えたか、途中で止めた
+ * - `partial`: 最後まで終えたが、決まった形にならなかったか、長さか件数の上限で一部を省いた
+ */
+export type ReviewCompletion = "complete" | "stopped" | "partial";
+
+/**
+ * 報告が揃っているかを答える。
+ *
+ * @param report レビュー報告。
+ */
+export function reviewCompletion(
+  report: Pick<ReviewReport, "outcome" | "unstructured" | "truncated">,
+): ReviewCompletion {
+  if (report.outcome === "stopped") return "stopped";
+  return report.unstructured || report.truncated ? "partial" : "complete";
+}
+
+/**
  * 報告の指摘の件数を、言ってよいときだけ返す。
  *
  * 最後まで終えた(コードを動かすつもりが、動かさずに終えたのではない)、決まった形の報告で、省いたものがないときだけ、件数を言える。
@@ -420,9 +447,7 @@ export type ReviewReport = {
  * @returns 指摘の件数。言えないときは null。
  */
 export function completedFindingCount(report: ReviewReport): number | null {
-  return report.outcome === "reviewed" &&
-    !report.unstructured &&
-    !report.truncated
+  return reviewCompletion(report) === "complete"
     ? report.findings.length
     : null;
 }
@@ -506,6 +531,7 @@ export type ReviewReportDraft = {
     readonly body: string;
   }[];
   readonly unverified: readonly string[];
+  readonly checked: readonly string[];
   /**
    * 前の指摘ごとの結果。`index` は、エージェントが見た番号(1 から数える)である。
    * 形は確かめてあり、番号の範囲と重なりはまだ見ていない。
@@ -529,6 +555,8 @@ export type ReviewReportFacts = {
    * エージェントの判断の理由は、そのまま渡す。長さは、ここで切る。
    */
   readonly stopReason: string | null;
+  /** レビューを始めたときの CI に、失敗したチェックがあったか。CI の結果を渡さなかったときは偽。 */
+  readonly ciFailed: boolean;
   /**
    * 前のレビューの結果を、エージェントに渡したときの、前のレビューの ID と、渡した指摘の数。
    * 渡していなければ null か省く。
@@ -552,7 +580,7 @@ export type ReviewReportFacts = {
  * 指摘のパスが、null か、空か、空白だけなら、PR 全体への指摘にする。PR 全体への指摘は、行も null にする。
  * 指摘の行が、1 以上の整数でなければ、ファイル全体への指摘(null)にする。
  * 全部の欄を合わせた上限(`total`)は、概要、止めた理由、確かめていないことを先に取り、残りを指摘に使う。収まらなくなった指摘から後ろは、まるごと落とす。
- * 切ったか、落としたものがあれば、`truncated` を立てる。
+ * 切ったか、落としたものがあれば、`truncated` を立てる。確かめたことだけは、切っても立てない。補足の欄なので、切れても、指摘がないと言えなくなることはないため。
  * 前のレビューの結果を渡したとき(`facts.previous`)は、前の指摘ごとの結果(`draft.previous`)を、前のレビューの報告の中での位置にして残す(`PreviousVerdicts`)。
  * 渡した範囲の外の番号と、同じ番号を2回書いた結果は、断らずに落とす。件数は、指摘の件数の上限(`findings`)までである。落としても、`truncated` は立てない。
  * 渡していないときは、書かれていても捨てて、null にする。
@@ -623,12 +651,21 @@ export function toReviewReport(
       sizeOfText(finding.body),
     tally,
   );
+  const checkedTally: Tally = { truncated: false };
+  const checked = fit(
+    lines(draft.checked, limits.checked, limits.checkedItem, checkedTally),
+    room,
+    sizeOfText,
+    checkedTally,
+  );
   return {
     outcome: stopReason === null ? "reviewed" : "stopped",
     stopReason,
     summary,
     findings,
     unverified,
+    checked,
+    ciFailed: facts.ciFailed,
     headSha: facts.headSha,
     mode: facts.mode,
     executed: facts.executed,
@@ -710,6 +747,8 @@ export function unstructuredReviewReport(
         summary: text,
         findings: [],
         unverified: [],
+        checked: [],
+        ciFailed: facts.ciFailed,
         headSha: facts.headSha,
         mode: facts.mode,
         executed: facts.executed,

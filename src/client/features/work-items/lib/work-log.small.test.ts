@@ -68,6 +68,7 @@ function tool(result: ToolResult, id = "1:0") {
     at: AT,
     name: "Bash",
     summary: { text: "ls", mono: true },
+    description: null,
     input: "command: ls",
     inputCut: false,
     result,

@@ -567,6 +567,7 @@ async function writeReport(
     mode: target.mode,
     executed: execution.executed,
     stopReason: execution.stopReason,
+    ciFailed: hasFailedCheck(target.ci),
     previous,
   };
   const nextNonce = () => context.deps.ids.generate();
@@ -585,7 +586,7 @@ async function writeReport(
             executed: execution.executed,
             stopReason: execution.stopReason,
             previousFindings: previous?.shown ?? null,
-            ciFailed: hasFailedCheck(target.ci),
+            ciFailed: facts.ciFailed,
             answer: form,
           },
           nextNonce,
