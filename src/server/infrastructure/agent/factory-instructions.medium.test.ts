@@ -134,7 +134,7 @@ describe("the instructions of the factory stage", () => {
 
   test("tell the agent to quote a glob in an argument, because zsh does not run a command whose glob matches nothing", () => {
     expect(instructions).toContain(
-      "- Bash のコマンドの引数に `*` や `?` を書くときは、`--include='*.ts'` のように引用符で囲んでください。シェルが zsh のときは、囲まない `*` に合うファイルがないと、コマンドが動かずに終わります。ファイルの一覧に広げたいときだけ、囲まずに書いてください。",
+      "- `*`、`?`、`[` を、シェルに広げさせずにコマンドへ渡すときは、`--include='*.ts'` や `find . -name '*.ts'` のように、引用符で囲んでください。シェルが zsh のとき、囲まない `*` などに合うファイルがないと、そのコマンドは動きません。パイプでつなぐと、動かなかったことが「該当なし」に見えます。シェルに広げさせるのは、合うファイルがあると分かっているときだけにしてください。",
     );
   });
 
