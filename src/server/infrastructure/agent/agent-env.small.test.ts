@@ -154,8 +154,8 @@ describe("agentTelemetryEnv", () => {
 describe("agentShellEnv", () => {
   test("passes the shell of the Bash tool and the file it reads before each command", () => {
     expect(agentShellEnv("/run/ext")).toEqual({
-      CLAUDE_CODE_SHELL: "/bin/bash",
-      SHELL: "/bin/bash",
+      CLAUDE_CODE_SHELL: "/bin/zsh",
+      SHELL: "/bin/zsh",
       CLAUDE_ENV_FILE: "/run/ext/shell-env.sh",
     });
   });

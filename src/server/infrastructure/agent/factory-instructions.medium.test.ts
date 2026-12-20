@@ -132,9 +132,9 @@ describe("the instructions of the factory stage", () => {
     );
   });
 
-  test("tell the agent that the shell of the Bash tool is the bash of macOS, so newer syntax is not available", () => {
+  test("tell the agent that the shell of the Bash tool is zsh, and where it acts like bash", () => {
     expect(instructions).toContain(
-      "- Bash の道具のシェルは `/bin/bash` です。macOS では 3.2 なので、連想配列などの新しい構文は使えません。",
+      "- Bash の道具のシェルは `/bin/zsh` です。変数の中の空白で語を分ける動きと、合うファイルがない `*` をそのまま渡す動きは、bash と同じにしてあります。",
     );
   });
 
