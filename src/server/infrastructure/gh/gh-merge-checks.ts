@@ -3,7 +3,10 @@ import { tmpdir } from "node:os";
 import { z } from "zod";
 
 import type { GithubMergeChecks } from "@/server/application/ports/github-merge-checks";
-import { isFailedOutcome } from "@/server/domain/commit-checks";
+import {
+  isFailedOutcome,
+  isRunningOutcome,
+} from "@/server/domain/commit-checks";
 import type {
   DefaultBranchHead,
   MergeCheckState,
@@ -68,7 +71,8 @@ const answerSchema = z.object({
 // チェックの集まり。状態が知っている語のものだけを読む。ほかは、`safeParse` が落として、答えに入れない。
 const rollupSchema = z.object({
   state: z.enum(["SUCCESS", "FAILURE", "ERROR", "PENDING", "EXPECTED"]),
-  contexts: contextsSchema,
+  // 使うのは、状態が失敗のときだけである。形が読めなくても、成功のコミットを落とさないよう、ここでは確かめない。
+  contexts: z.unknown(),
 });
 
 type Rollup = z.infer<typeof rollupSchema>;
@@ -81,9 +85,12 @@ const commitSchema = z.object({
 
 // 集まりの状態が失敗のとき、取り消されただけかを確かめる。
 // チェックを読み切れていないときと、知らない結果があるときは、確かめられないので失敗のままにする。
+// 取り消されたチェックのほかに、まだ終わっていないチェックがあれば、失敗するかもしれないので、終わるまで待つ。
 function failureStateOf(rollup: Rollup): MergeCheckState {
-  const checks = checksOf(rollup.contexts);
-  if (checks.length !== rollup.contexts.totalCount) return "failure";
+  const contexts = contextsSchema.safeParse(rollup.contexts);
+  if (!contexts.success) return "failure";
+  const checks = checksOf(contexts.data);
+  if (checks.length !== contexts.data.totalCount) return "failure";
   if (
     checks.some(
       (check) => isFailedOutcome(check.outcome) || check.outcome === "unknown",
@@ -91,9 +98,10 @@ function failureStateOf(rollup: Rollup): MergeCheckState {
   ) {
     return "failure";
   }
-  return checks.some((check) => check.outcome === "cancelled")
-    ? "cancelled"
-    : "failure";
+  if (!checks.some((check) => check.outcome === "cancelled")) return "failure";
+  return checks.some((check) => isRunningOutcome(check.outcome))
+    ? "pending"
+    : "cancelled";
 }
 
 // チェックの集まりの状態を、マージの後の監視が使う状態にする。集まりがなければ、チェックが1つも付いていない。

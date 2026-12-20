@@ -191,6 +191,21 @@ describe("readMergeCheckStates", () => {
       [run("CANCELLED"), { __typename: "Other" }],
       "failure",
     ],
+    [
+      "a cancelled check and one that is still running",
+      [run("CANCELLED"), run(null, "IN_PROGRESS")],
+      "pending",
+    ],
+    [
+      "a cancelled check and a queued one",
+      [run("CANCELLED"), run(null, "QUEUED")],
+      "pending",
+    ],
+    [
+      "a failed check and one that is still running",
+      [run("FAILURE"), run(null, "IN_PROGRESS")],
+      "failure",
+    ],
     ["no check at all", [], "failure"],
     ["only successful checks", [run("SUCCESS")], "failure"],
   ])("reads a failed rollup with %s as %s", async (_case, nodes, expected) => {
@@ -243,6 +258,27 @@ describe("readMergeCheckStates", () => {
           [SHA_A, printed === "SUCCESS" ? "success" : "pending"],
         ]),
       });
+    },
+  );
+
+  test.each<[string, MergeCheckState]>([
+    ["SUCCESS", "success"],
+    ["FAILURE", "failure"],
+  ])(
+    "keeps the rollup state %s when the checks have a form that it cannot read",
+    async (printed, expected) => {
+      const command = fakeGh([
+        commits({
+          __typename: "Commit",
+          statusCheckRollup: { state: printed, contexts: { nodes: null } },
+        }),
+      ]);
+
+      const answer = await reader(command).readMergeCheckStates("acme/web", [
+        SHA_A,
+      ]);
+
+      expect(answer).toEqual({ ok: true, value: new Map([[SHA_A, expected]]) });
     },
   );
 
