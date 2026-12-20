@@ -39,11 +39,33 @@ describe("checkFileTimes", () => {
     });
   });
 
-  test.each([
-    ["every file is within the target", timings({ "a.test.ts": 30_000 })],
-    ["there is no record", undefined],
-  ])("says nothing when %s", (_case, after) => {
-    expect(check(after, { ci: true })).toEqual(NOTHING);
+  test("says nothing when every file is within the target", () => {
+    expect(check(timings({ "a.test.ts": 30_000 }), { ci: true })).toEqual(
+      NOTHING,
+    );
+  });
+
+  const SLOW = timings({ "a.test.ts": 500_000 });
+
+  describe.each([
+    ["there is no record", undefined, undefined],
+    ["the record is gone", SLOW, undefined],
+    ["the record is the same as before", SLOW, SLOW],
+  ])("when %s", (_case, before, after) => {
+    const options = before === undefined ? {} : { before };
+
+    test("tells on CI that nothing was checked", () => {
+      expect(check(after, { ...options, ci: true })).toEqual({
+        notices: [
+          "The test timings were not updated, so slow files were not checked",
+        ],
+        errors: [],
+      });
+    });
+
+    test("says nothing outside CI", () => {
+      expect(check(after, options)).toEqual(NOTHING);
+    });
   });
 
   test("leaves out the old record of a file that did not run", () => {

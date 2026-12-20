@@ -66,7 +66,7 @@ function list(files: readonly (readonly [string, number])[]): string {
  *
  * @param input `before` と `after` は、流す前と後の記録の中身。なければ undefined。
  * @returns `notices` は、知らせるだけの文。`errors` は、失敗にする理由で、CI でだけ出る。
- *     超えたファイルがなければ、どちらも空。
+ *     超えたファイルがなければ、どちらも空。ただし CI では、記録が更新されていないことも知らせる。
  */
 export function checkFileTimes(input: {
   readonly before: string | undefined;
@@ -83,6 +83,16 @@ export function checkFileTimes(input: {
       : { notices: [message], errors: [] };
   }
   const before = parseTimings(input.before);
+  const updated = [...after].some(([path, ms]) => before?.get(path) !== ms);
+  if (!updated) {
+    // 失敗にはしない。テストが1件もない実行も、記録を書かずに正しく終わるため。
+    return {
+      notices: input.ci
+        ? ["The test timings were not updated, so slow files were not checked"]
+        : [],
+      errors: [],
+    };
+  }
   const { targetMs, ciLimitMs } = input.limits;
   const slow = [...after]
     .filter(([path, ms]) => ms > targetMs && before?.get(path) !== ms)
