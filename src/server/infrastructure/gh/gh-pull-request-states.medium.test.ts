@@ -223,6 +223,12 @@ describe("states", () => {
       "finished",
     ],
     ["an expected status not yet reported", rollupOf("EXPECTED", []), "none"],
+    // 必須のステータスが、まだ報告されていないことは、動いているとは数えない。
+    [
+      "an expected status with the other checks finished",
+      rollupOf("EXPECTED", [RUN_SUCCESS]),
+      "finished",
+    ],
     [
       "checks left out by the count limit",
       rollupOf("SUCCESS", [RUN_SUCCESS], 101),
@@ -250,7 +256,7 @@ describe("states", () => {
       ci.set("run-1", read.headSha, read.ci);
     }
 
-    expect(read?.state).toBe("open");
+    expect(read?.state === "open" ? read.headSha : null).toBe(SHA);
     expect(ci.finishedHead("run-1")).toBeUndefined();
   });
 
