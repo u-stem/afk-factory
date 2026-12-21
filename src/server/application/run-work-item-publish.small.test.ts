@@ -3061,7 +3061,10 @@ describe("writePrText", () => {
             typeof value === "object" && value !== null && "title" in value
               ? {
                   title: "feat: add search",
-                  body: "Added search.",
+                  body:
+                    "open" in value
+                      ? "Added search.\n```ts\ncode"
+                      : "Added search.",
                   ...("omitted" in value && Array.isArray(value.omitted)
                     ? { omitted: value.omitted }
                     : {}),
@@ -3091,6 +3094,20 @@ describe("writePrText", () => {
         "  - エージェントの判断で入れなかった",
       ].join("\n"),
     );
+  });
+
+  test("closes a code fence that the body leaves open before the section", async () => {
+    const text = await written({ title: "t", omitted: [], open: true });
+
+    expect(text.body).toStartWith(
+      "Added search.\n```ts\ncode\n```\n\n## 頼まれた範囲で入れなかったこと",
+    );
+  });
+
+  test("gives the body without the section to the check of the claims", async () => {
+    const text = await written({ title: "t", omitted: [BY_AGENT] });
+
+    expect(text.claimText).toBe("Added search.");
   });
 
   test("says none when nothing was left out", async () => {

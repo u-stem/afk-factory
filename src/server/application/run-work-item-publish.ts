@@ -85,7 +85,7 @@ import {
   GATE_DOCUMENT_NAMES,
   type GateDocument,
 } from "@/server/domain/gate-document";
-import { safeSpan } from "@/server/domain/markdown-code";
+import { closeCodeFence, safeSpan } from "@/server/domain/markdown-code";
 import { limitBody } from "@/server/domain/pr-body";
 import {
   type ClaimCheck,
@@ -800,30 +800,32 @@ export async function writePrText(
     };
   }
   const parsed = asked.parsed;
+  // 本文の主張の確かめには、節を足す前の本文を渡す(`claimText`)。入れなかった理由は、確かめる主張ではないため。
   if (parsed === undefined) {
+    const body = unreadBody(context, asked, withoutPrTextMarkers);
     return {
       title: context.item.title,
-      body: withOmissions(
-        unreadBody(context, asked, withoutPrTextMarkers),
-        undefined,
-      ),
+      body: withOmissions(body, undefined),
+      claimText: body,
       keepsIssueOpen: true,
     };
   }
   return {
     title: parsed.title,
     body: withOmissions(parsed.body, parsed.omitted),
+    claimText: parsed.body,
     keepsIssueOpen: !closesIssue(parsed.omitted),
   };
 }
 
 // 本文の後に、頼まれた範囲で入れなかった部分の節を足す(`omissionsSection`)。
 // ファクトリーが足すので、エージェントが節を書き忘れても、本文に残る。読めなかったときは、読めなかったと書く。
+// 本文が開いたままのコードの囲みで終わると、節がコードに入るので、先に囲みを閉じる(`closeCodeFence`)。
 function withOmissions(
   body: string,
   omitted: readonly PrOmission[] | undefined,
 ): string {
-  return joinBody(body, omissionsSection(omitted));
+  return joinBody(closeCodeFence(body), omissionsSection(omitted));
 }
 
 /**

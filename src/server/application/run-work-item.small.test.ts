@@ -4016,7 +4016,7 @@ describe("createRunWorkItem", () => {
       [
         "open comment",
         "text\n<!-- note",
-        `text\n<!-- note\n\n-->\n\n${UNREAD_OMISSIONS}`,
+        `text\n<!-- note\n\n-->\n\n${UNREAD_OMISSIONS}\n\n<details>`,
       ],
       [
         "open details",
@@ -4031,7 +4031,7 @@ describe("createRunWorkItem", () => {
       [
         "open comment after open details",
         "<details>\n\n<!-- note",
-        `<!-- note\n\n-->\n\n</details>\n\n${UNREAD_OMISSIONS}`,
+        `<!-- note\n\n-->\n\n</details>\n\n${UNREAD_OMISSIONS}\n\n<details>`,
       ],
     ])(
       "closes what the agent left open before the record (%s)",
