@@ -158,6 +158,8 @@ export type AuditEvidence = {
   readonly reviewFindings: readonly AuditReviewFinding[];
   /** 読み戻せず、指摘を載せられなかった、PR を作った後のレビューの報告の数。PR 前のレビューの読み戻せない記録は、`prePrReviews` が言う。 */
   readonly unreadableReviewReportCount: number;
+  /** 作業のフォルダの中だけを読んだと言えないので、指摘を載せなかった、PR を作った後のレビューの報告の数(`unconfinedReads`)。 */
+  readonly withheldReviewReportCount: number;
   /** PR に人が足したコミットの数。数えていなければ null。 */
   readonly humanCommitCount: number | null;
   /** 修正依頼の数。取り下げたものは数えない。 */
@@ -414,19 +416,25 @@ function findingsSection(
   budget: number,
 ): string[] {
   const excerpt = excerptReviewFindings(evidence.reviewFindings, budget);
-  const unreadable =
-    evidence.unreadableReviewReportCount === 0
+  const left = [
+    ...(evidence.unreadableReviewReportCount === 0
       ? []
       : [
           `読み戻せなかったレビューの報告が${evidence.unreadableReviewReportCount}件あります。その指摘は載せていません。`,
-        ];
+        ]),
+    ...(evidence.withheldReviewReportCount === 0
+      ? []
+      : [
+          `作業のフォルダの中だけを読んだと言えないレビューの報告が${evidence.withheldReviewReportCount}件あります。その指摘は載せていません。`,
+        ]),
+  ];
   // 1件も載らないのは、記録に指摘がないときだけである。1件は600文字までで、枠の最低の長さ(`AUDIT_REVIEW_FINDINGS_FLOOR`)より短い。
   if (excerpt.shown === 0) {
     return [
       "### レビューの指摘の中身",
       "",
       "PR を作った後のレビューの指摘の中身は、ファクトリーの記録にありません。",
-      ...unreadable,
+      ...left,
       prePrReviewNote(evidence.prePrReviews),
     ];
   }
@@ -447,7 +455,7 @@ function findingsSection(
       ? []
       : [`ほか${excerpt.omitted}件は、大きさの上限のために省いています。`]),
     ...(excerpt.shortened ? ["長い指摘は、先頭だけを載せています。"] : []),
-    ...unreadable,
+    ...left,
     "",
     codeBlock(block.text),
   ];

@@ -64,7 +64,7 @@ const COUNTED = "counted";
 const PREVIOUS_LOOKBACK = 10;
 
 // 読んだ場所の確かめの列。
-const REVIEW_READS_COLUMNS = {
+export const REVIEW_READS_COLUMNS = {
   readsStarted: pullRequestReviews.readsStarted,
   readsAudited: pullRequestReviews.readsAudited,
   readsTotal: pullRequestReviews.readsTotal,
@@ -93,7 +93,9 @@ function readsOf(row: ReadsRow): ReviewReads {
 
 // 保存したレビューの報告の文を、後の実行の頼みに載せてよいかを答える(`unconfinedReads`)。
 // 知らない方式は、読むだけとして扱う。
-function isCarriableReview(row: ReadsRow & { readonly mode: string }): boolean {
+export function isCarriableReview(
+  row: ReadsRow & { readonly mode: string },
+): boolean {
   const mode = row.mode === EXECUTING ? EXECUTING : READ_ONLY;
   return unconfinedReads(mode, readsOf(row)) === null;
 }

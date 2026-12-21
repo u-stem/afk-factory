@@ -44,6 +44,7 @@ const EVIDENCE: AuditEvidence = {
   prePrReviews: [],
   reviewFindings: [],
   unreadableReviewReportCount: 0,
+  withheldReviewReportCount: 0,
   humanCommitCount: null,
   changeRequestCount: 0,
   postMergeCi: null,

@@ -62,6 +62,7 @@ function evidence(overrides: Partial<AuditEvidence> = {}): AuditEvidence {
     reviewHandoffCount: 1,
     reviewFindings: [],
     unreadableReviewReportCount: 0,
+    withheldReviewReportCount: 0,
     prePrReviews: [],
     humanCommitCount: 2,
     changeRequestCount: 1,
@@ -840,6 +841,18 @@ describe("mergedAuditText: the review findings", () => {
     ).toContain("読み戻せなかったレビューの報告が1件あります。");
   });
 
+  test("says how many reports were withheld because of the reads of the review", () => {
+    expect(text({ withheldReviewReportCount: 2 }).description).toContain(
+      "作業のフォルダの中だけを読んだと言えないレビューの報告が2件あります。その指摘は載せていません。",
+    );
+  });
+
+  test("does not mention withheld reports when there are none", () => {
+    expect(
+      text({ reviewFindings: [reviewFinding()] }).description,
+    ).not.toContain("作業のフォルダの中だけを読んだと言えない");
+  });
+
   // 最悪の入力: 元の題と説明、指摘の見出し、パス、本文、返信の全部を、同じ字で埋める。検査と同じ数え方(書記素)で、上限に収まる。
   test.each(["t", "`", "\n", "😀", "``` ", "é"])(
     "keeps the description within the limit when every text is full of %j",
@@ -862,6 +875,7 @@ describe("mergedAuditText: the review findings", () => {
               }),
             ),
             unreadableReviewReportCount: 9,
+            withheldReviewReportCount: 9,
           }).description,
         ),
       ).toBeLessThanOrEqual(DESCRIPTION_MAX_LENGTH - 200);
