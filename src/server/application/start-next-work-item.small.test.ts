@@ -7380,6 +7380,79 @@ describe("running several runs at once", () => {
     });
   });
 
+  describe("a second writer in the same repository with two writers allowed", () => {
+    const TWO_WRITERS: Partial<FactorySettings> = {
+      parallelRuns: 2,
+      parallelWrites: 2,
+    };
+
+    test("starts a work item that has not started", async () => {
+      const world = setUp({
+        settings: TWO_WRITERS,
+        running: WEB_WRITER,
+        candidates: [WEB_TODO],
+        githubIds: IDS,
+      });
+
+      expect(await world.startNext()).toEqual({ started: "item-a" });
+    });
+
+    test("resumes a paused run", async () => {
+      const world = setUp({
+        ...WITH_PAUSED,
+        settings: TWO_WRITERS,
+        paused: [REQUESTED_PAUSE],
+        running: WEB_WRITER,
+        githubIds: IDS,
+      });
+
+      await world.startNext();
+
+      expect(world.blocks.reasonOf("item-p")).toBeUndefined();
+      expect(world.statuses).not.toEqual([]);
+    });
+
+    test("starts a continuation", async () => {
+      const world = setUp({
+        ...WITH_ANSWER,
+        settings: TWO_WRITERS,
+        running: WEB_WRITER,
+        githubIds: IDS,
+      });
+
+      await world.startNext();
+
+      expect(world.continuations).toHaveLength(1);
+    });
+
+    test("starts a revision", async () => {
+      const world = setUp({
+        ...WITH_REQUEST,
+        settings: TWO_WRITERS,
+        running: WEB_WRITER,
+        githubIds: IDS,
+      });
+
+      await world.startNext();
+
+      expect(world.revisions).toHaveLength(1);
+    });
+
+    test("makes a revision wait while another writer works on its pull request", async () => {
+      const world = setUp({
+        ...WITH_REQUEST,
+        settings: TWO_WRITERS,
+        running: { ...WEB_WRITER, prNumber: 7 },
+        githubIds: IDS,
+      });
+
+      await world.startNext();
+
+      expect(world.blocks.reasonOf("item-q")).toBe("repository_busy");
+      expect(world.revisions).toEqual([]);
+    });
+  });
+
   describe("a second writer in the same repository", () => {
     test("waits when it is a work item that has not started", async () => {
       const world = setUp({

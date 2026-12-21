@@ -285,7 +285,12 @@ function build(settings: Partial<FactorySettings>, thirdWriter = false) {
   const change = (changes: Partial<FactorySettings>) => {
     current = { ...current, ...changes };
   };
-  return { fillSlots, finish, change, started, blocks };
+  // 動いている実行の項目の ID を、始めた順に返す。
+  const running = () =>
+    started.filter((itemId) =>
+      runs.listRunning().some((run) => run.workItemId === itemId),
+    );
+  return { fillSlots, finish, change, running, started, blocks };
 }
 
 describe("a small queue through two slots", () => {
@@ -407,10 +412,23 @@ describe("two writers in one repository", () => {
     expect(await world.fillSlots()).toEqual(["item-d"]);
   });
 
-  test("keeps both writers going after the number is lowered, and starts no more there", async () => {
+  test("keeps both writers going after the number is lowered, and makes the third one wait", async () => {
     const world = build({ parallelRuns: 3, parallelWrites: 2 }, true);
     await world.fillSlots();
+    world.finish("item-c");
     world.change({ parallelWrites: 1 });
+
+    expect(await world.fillSlots()).toEqual([]);
+    expect(world.blocks.reasonOf("item-d")).toBe("repository_busy");
+    expect(world.running()).toEqual(["item-a", "item-b"]);
+  });
+
+  test("starts no writer there until the writers are fewer than the lowered number", async () => {
+    const world = build({ parallelRuns: 3, parallelWrites: 2 }, true);
+    await world.fillSlots();
+    world.finish("item-c");
+    world.change({ parallelWrites: 1 });
+    await world.fillSlots();
     world.finish("item-b");
 
     expect(await world.fillSlots()).toEqual([]);
