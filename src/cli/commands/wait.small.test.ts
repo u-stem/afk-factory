@@ -46,12 +46,13 @@ const INPUT_NEEDED = {
 /**
  * 待つ間の状態を、読み直すたびに次へ進める偽のサーバーと、時計を作って、`afkctl wait` を動かす。
  *
+ * `ref` が null なら、項目を指さずに動かす。
  * 最初の状態は、待ち始める前に読む。最後の状態の後は、最後の状態のままにする。
  */
 async function wait(
   states: readonly State[],
   args: readonly string[] = [],
-  ref = "16",
+  ref: string | null = "16",
   io: Partial<Io> = {},
   /** 項目の一覧を読むのに、かかる長さ(ミリ秒)。 */
   listMs = 0,
@@ -90,15 +91,19 @@ async function wait(
       return json({ items: [], hasMore: false });
     },
   };
-  const result = await cli(["wait", ref, ...args], routes, {
-    clock: { now: () => time, every: () => () => {} },
-    sleep: async (ms) => {
-      sleeps.push(ms);
-      time += ms;
-      reads += 1;
+  const result = await cli(
+    ["wait", ...(ref === null ? [] : [ref]), ...args],
+    routes,
+    {
+      clock: { now: () => time, every: () => () => {} },
+      sleep: async (ms) => {
+        sleeps.push(ms);
+        time += ms;
+        reads += 1;
+      },
+      ...io,
     },
-    ...io,
-  });
+  );
   return { ...result, sleeps, endedAt: time };
 }
 
@@ -355,4 +360,111 @@ describe("afkctl wait", () => {
       );
     },
   );
+});
+
+describe("afkctl wait without an item", () => {
+  const PAUSED = {
+    key: "paused:0192ce07-1111-7000-8000-000000000009",
+    kind: "decision_needed",
+    reason: "design_review",
+    workItemId: "0192ce07-0000-7000-8000-000000000020",
+    title: "通知を\x1b[31m足す",
+    workItemNumber: 20,
+  } as const satisfies Factory["attention"][number];
+  const BLOCKED = {
+    key: "idle:gh_not_logged_in",
+    kind: "start_blocked",
+    reason: "gh_not_logged_in",
+  } as const satisfies Factory["attention"][number];
+
+  test("returns with a line for each turn of the person that was added", async () => {
+    const result = await wait(
+      [
+        { attention: [INPUT_NEEDED] },
+        { attention: [INPUT_NEEDED] },
+        { attention: [INPUT_NEEDED, PAUSED, BLOCKED] },
+      ],
+      [],
+      null,
+    );
+
+    expect(result.code).toBe(0);
+    expect(result.stdout.split("\n")).toEqual([
+      "#20 通知を[31m足す · 設計の確認を待っています",
+      "gh にログインしてください · 自動進行が止まっています",
+      "",
+    ]);
+    expect(result.stdout).not.toContain("#16");
+    expect(result.sleeps).toEqual([POLL_MS, POLL_MS]);
+  });
+
+  test("does not tell the number of a repeated failure", async () => {
+    const failure = {
+      key: "failures:0192ce07-1111-7000-8000-000000000003",
+      kind: "repeated_failure",
+      failureKind: "time_exceeded",
+      stopped: false,
+      workItemId: ITEM.id,
+      title: ITEM.title,
+      workItemNumber: 16,
+    } as const satisfies Factory["attention"][number];
+    const result = await wait([{}, { attention: [failure] }], [], null);
+
+    expect(result.stdout).toBe(
+      "直近2回の実行が同じ理由で失敗しました · 時間の上限に達しました\n",
+    );
+  });
+
+  test("counts a turn of the person that went away and came back", async () => {
+    const result = await wait(
+      [{ attention: [INPUT_NEEDED] }, {}, { attention: [INPUT_NEEDED] }],
+      [],
+      null,
+    );
+
+    expect(result.stdout).toBe(
+      "#16 ログインを直す · 作業が止まり入力を待っています\n",
+    );
+  });
+
+  test("keeps waiting while the server cannot be read for a while", async () => {
+    const result = await wait(
+      [{}, { unreadable: true }, { attention: [INPUT_NEEDED] }],
+      [],
+      null,
+    );
+
+    expect(result.code).toBe(0);
+    expect(result.stdout).toBe(
+      "#16 ログインを直す · 作業が止まり入力を待っています\n",
+    );
+  });
+
+  test("exits with 1 when the server cannot be read too many times in a row", async () => {
+    const result = await wait([{}, { unreadable: true }], [], null);
+
+    expect(result.code).toBe(1);
+    expect(result.sleeps).toHaveLength(MAX_FAILING_MS / POLL_MS + 1);
+  });
+
+  test("exits with 3 when no turn of the person is added before the limit", async () => {
+    const result = await wait(
+      [{ attention: [INPUT_NEEDED] }],
+      ["--timeout", "0.25"],
+      null,
+    );
+
+    expect(result.code).toBe(3);
+    expect(result.stdout).toBe("");
+    expect(result.stderr).toContain(
+      "待つ上限に達しました。新しい人の出番は来ていません。",
+    );
+    expect(result.sleeps).toEqual([POLL_MS, POLL_MS, POLL_MS]);
+  });
+
+  test("exits with 2 for a wrong --timeout", async () => {
+    const result = await wait([{}], ["--timeout", "0"], null);
+
+    expect(result.code).toBe(2);
+  });
 });

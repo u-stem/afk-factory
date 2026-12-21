@@ -5,7 +5,7 @@ import { displayWidth, toOneLine } from "@/cli/lib/text";
 import { wrapText } from "@/cli/lib/wrap";
 import { parseServerVersion } from "@/cli/server-version";
 import type { Factory } from "@/shared/api-types";
-import { attentionText } from "@/shared/attention-text";
+import { attentionItem, attentionText } from "@/shared/attention-text";
 import { HOLD_TEXT, idleStatus } from "@/shared/idle-status";
 import { loginSentence, loginState } from "@/shared/login";
 import { serverVersionText } from "@/shared/version-text";
@@ -93,12 +93,10 @@ function reasonOf(factory: Safe<Factory>, env: RenderEnv): string | undefined {
 }
 
 // 本文が項目の名前のときだけ、名前の前に添える項目の番号(`#84 `)。`afkctl show` に渡せるようにするため。
-// 失敗の繰り返しの本文は、失敗の文である。2つの失敗は別の項目のものでもあるので、番号を添えない。
-// 番号を持たない古いサーバーの応答では、名前だけを出す。
+// 添えるかは、`afkctl wait` と同じく `attentionItem` で決める。
 function numberPrefix(attention: Safe<Factory>["attention"][number]): string {
-  if (!("workItemNumber" in attention)) return "";
-  if (attention.kind === "repeated_failure") return "";
-  return `#${attention.workItemNumber} `;
+  const item = attentionItem(attention);
+  return item === undefined ? "" : `#${item.number} `;
 }
 
 // 本文の1行。番号の後ろに続く文は、折っても、番号の後ろに揃える。
