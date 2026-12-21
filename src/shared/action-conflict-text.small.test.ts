@@ -20,6 +20,7 @@ import {
   continueConflictOf,
   gateRedoConflictOf,
   isReviewPostReadFailed,
+  isSplitNotRetryable,
   requestConflictReasonOf,
   requestConflictText,
   resolutionConflictReasonOf,
@@ -462,5 +463,16 @@ describe("isReviewPostReadFailed", () => {
     ["a body that is null", null],
   ])("does not take %s for it", (_case, body) => {
     expect(isReviewPostReadFailed(body)).toBe(false);
+  });
+});
+
+describe("isSplitNotRetryable", () => {
+  test.each([
+    [{ error: "Conflict", reason: "split_not_retryable" }, true],
+    [{ error: "Conflict", reason: "not_retryable" }, false],
+    [null, false],
+    [undefined, false],
+  ])("answers for %j", (body, expected) => {
+    expect(isSplitNotRetryable(body)).toBe(expected);
   });
 });

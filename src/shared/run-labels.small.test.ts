@@ -265,7 +265,7 @@ describe("rowNoteOf", () => {
   test("shows how many children of a split item are done", () => {
     const parent = {
       ...item("awaiting_children"),
-      childrenProgress: { done: 2, total: 4, stalled: false },
+      childrenProgress: { done: 2, total: 4, stalled: false, trashed: false },
     };
 
     expect([
@@ -1000,16 +1000,23 @@ describe("progressNoteOf", () => {
 describe("stallReasonText", () => {
   const PAUSED_RUN = { ...RUN, result: "paused" as const };
 
-  test("tells a parent with a failed or canceled child only", () => {
-    const parent = (stalled: boolean) => ({
+  test("tells a parent with a failed, canceled or trashed child only", () => {
+    const parent = (stalled: boolean, trashed = false) => ({
       ...item("awaiting_children"),
-      childrenProgress: { done: 1, total: 2, stalled },
+      childrenProgress: { done: 1, total: 2, stalled, trashed },
     });
 
     expect([
       stallReasonText(parent(true), NOW_MS),
+      stallReasonText(parent(false, true), NOW_MS),
       stallReasonText(parent(false), NOW_MS),
-    ]).toEqual(["失敗か中止の子があるため、自動では完了にしません", undefined]);
+      stallReasonText(item("awaiting_children"), NOW_MS),
+    ]).toEqual([
+      "失敗か中止の子があるため、自動では完了にしません",
+      "ごみ箱の子があるため、自動では完了にしません",
+      undefined,
+      undefined,
+    ]);
   });
 
   test("tells why a failed item failed", () => {

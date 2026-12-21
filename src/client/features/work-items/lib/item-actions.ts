@@ -121,6 +121,24 @@ export function hidesResume(
 }
 
 /**
+ * 今できる操作から、「やり直す」を外す。設計で子に分けた親(`splitParent`)のときだけ外す。
+ *
+ * 子に分けた親は、中止にした後も、どの入口からもやり直せない(サーバーが `split_not_retryable` で断る)。
+ * 押せない操作は、理由を見せて残さずに、隠す。人の判断を待つ一時停止の「再開」(`hidesResume`)と同じ見せ方である。
+ * 人は、子をやり直すか、新しい項目を足す。
+ *
+ * @param actions 今の状態でできる操作(`itemActionsOf`)。
+ * @param splitParent 項目が、設計で子に分けた親か。
+ * @returns 外した後の操作。並びは変えない。
+ */
+export function withoutSplitRetry(
+  actions: readonly ItemAction[],
+  splitParent: boolean,
+): readonly ItemAction[] {
+  return splitParent ? actions.filter((action) => action !== "retry") : actions;
+}
+
+/**
  * 確認待ちの項目で、修正依頼がどうなっているか。
  *
  * - `available`: 出せる

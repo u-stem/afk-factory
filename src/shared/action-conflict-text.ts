@@ -75,6 +75,31 @@ export function conflictReason(action: ConflictAction): string {
 }
 
 /**
+ * 子に分けた項目をやり直そうとして、断られたときの文と、次の手。`afkctl` が使う。
+ *
+ * 画面は、子に分けた親に「やり直す」を置かない(`withoutSplitRetry`)。中止にした親も同じである。
+ * 文に主語の「この項目は」を付けないのは、項目の名前を添えた行でも、そのまま読めるためである。
+ */
+export const SPLIT_NOT_RETRYABLE_TEXTS = {
+  text: "子に分けた項目はやり直せません。",
+  next: "子をやり直すか、新しい項目を足してください。",
+} as const;
+
+// 子に分けた親のやり直しを断った、409 の `reason`。
+const SPLIT_NOT_RETRYABLE = "split_not_retryable" satisfies ConflictReason;
+
+/**
+ * 状態を変える操作の 409 の本文が、子に分けた親のやり直しを断ったものかを答える。
+ *
+ * 本文は信頼しない値として扱う。オブジェクトでなければ、理由を持たない。
+ *
+ * @param body 409 の本文を JSON として読んだ値。読めなければ undefined。
+ */
+export function isSplitNotRetryable(body: unknown): boolean {
+  return reasonOfBody(body) === SPLIT_NOT_RETRYABLE;
+}
+
+/**
  * 修正依頼を出す操作が、今の状態では断られた理由。名前は、API の 409 の `reason` と同じ(`docs/development/entries.md` の「409 の本文」)。
  *
  * 取り消す操作の `not_withdrawable` は、ほかの状態の操作と同じく、`conflictText("withdraw")` の文で伝える。

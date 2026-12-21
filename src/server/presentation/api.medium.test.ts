@@ -319,6 +319,7 @@ beforeEach(() => {
   });
   const retryWorkItem = createRetryWorkItem({
     workItems: repository,
+    splits: createSqliteWorkItemSplitRepository(db),
     runs: runRepository,
     inputRequests: createSqliteInputRequestRepository(db),
     git: { removeWorktree: async () => {} },
@@ -429,6 +430,7 @@ beforeEach(() => {
       runs: runRepository,
     }),
     getWorkItem: createGetWorkItem({
+      splits: createSqliteWorkItemSplitRepository(db),
       findingFixes,
       repository,
       products: productRepository,
@@ -1047,6 +1049,7 @@ describe("assembled API", () => {
         commentIntake: null,
         commentIntakeResumesAt: null,
         confirmRunId: null,
+        splitParent: false,
         issue: null,
         pullRequest: null,
         cancelReason: null,

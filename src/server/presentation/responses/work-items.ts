@@ -57,7 +57,7 @@ export function toSummaryResponse(item: ListedWorkItem) {
     issueChanged: item.issueChanged,
     // マージした PR の、マージの後の問題を、確認済みにしていないか。問題の中身は、一覧には載せない。一覧の行が、項目を開かなくても気づける印を出す。MCP の入口には出さない(人の出番の `post_merge_problem` で知らせる)。
     postMergeProblem: item.postMergeProblem,
-    // 子の完了待ちの親の、子の進み具合(完了の数、子の数、失敗か中止の子があるか)。一覧の行の2行目と、項目を置くタブを決める。MCP の入口には出さない(状態で見分けられる)。
+    // 子の完了待ちの親の、子の進み具合(完了の数、子の数、失敗か中止の子があるか、ごみ箱の子があるか)。一覧の行の2行目と、項目を置くタブを決める。MCP の入口には出さない(状態で見分けられる)。
     childrenProgress: item.childrenProgress,
     // 入力待ちの項目の、開いた止まりが、人の答えを待っているか、続きの枠を待っているか。一覧の行の2行目が使う。MCP の入口には出さない。
     inputState: item.inputState,
@@ -133,6 +133,8 @@ export function toDetailResponse(item: WorkItemDetail) {
     commentIntakeResumesAt: isoOfMsOrNull(item.commentIntakeResumesAtMs),
     // 確認待ちの調査を完了にできるときの、人が見る結果の実行の ID。できなければ null。画面が、「完了にする」を出すかと、送る実行の ID に使う。MCP の入口には出さない。
     confirmRunId: item.confirmRunId,
+    // 設計で子に分けた親か。画面が、「やり直す」を置かないのに使う。MCP の入口には出さない。
+    splitParent: item.splitParent,
     // 確認待ちの項目の PR が、既定のブランチと衝突しているか。画面と CLI が、直し方を出す。MCP の入口には出さない。
     pullRequestConflicting: item.pullRequestConflicting,
     // 作業項目の元になった GitHub の Issue。Issue から足した項目だけが持つ。画面と CLI が、Issue へのリンクを出す。MCP の入口には出さない。

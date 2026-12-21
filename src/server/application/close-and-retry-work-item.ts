@@ -65,7 +65,11 @@ export function createCloseAndRetryWorkItem(deps: {
   const retryAfterFinish = async (id: string) => {
     try {
       const retried = await deps.retry(id, "human");
-      return retried.ok ? ({ ok: true } as const) : retried;
+      if (retried.ok) return { ok: true } as const;
+      // 確認待ちの項目は、子に分けた親でないので、この断りは来ない。来ても、やり直せなかったことにする。
+      return retried.reason === "split_not_retryable"
+        ? NOT_RETRYABLE
+        : ({ ok: false, reason: retried.reason } as const);
     } catch (error) {
       deps.onError(error);
       return NOT_RETRYABLE;

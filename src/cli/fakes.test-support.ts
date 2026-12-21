@@ -262,6 +262,7 @@ export function detail(
     commentIntake: null,
     commentIntakeResumesAt: null,
     confirmRunId: null,
+    splitParent: false,
     pullRequestConflicting: false,
     issue: null,
     pullRequest: null,

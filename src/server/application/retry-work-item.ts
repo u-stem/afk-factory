@@ -4,14 +4,25 @@ import type { InputRequestRepository } from "@/server/application/ports/input-re
 import type { RunCleanupRepository } from "@/server/application/ports/run-cleanup-repository";
 import type { RunRepository } from "@/server/application/ports/run-repository";
 import type { WorkItemRepository } from "@/server/application/ports/work-item-repository";
+import type { WorkItemSplitRepository } from "@/server/application/ports/work-item-split-repository";
 import type { RunControl } from "@/server/application/run-control";
 import { workTreePath } from "@/server/application/run-paths";
 import { workTreeOwnerId } from "@/server/domain/run";
 import { canTransition } from "@/server/domain/work-item-status";
 
+/**
+ * やり直しの結果。
+ *
+ * - `not_found`: 項目がないか、消してある
+ * - `not_retryable`: 今の状態ではやり直せない
+ * - `split_not_retryable`: 設計で子に分けた親である。中止にした親も含む
+ */
 type RetryWorkItemResult =
   | { readonly ok: true }
-  | { readonly ok: false; readonly reason: "not_found" | "not_retryable" };
+  | {
+      readonly ok: false;
+      readonly reason: "not_found" | "not_retryable" | "split_not_retryable";
+    };
 
 /**
  * やり直しを求めた入口。
@@ -38,16 +49,21 @@ export type RetryWorkItem = (
  * 止めた流れがまだ動いていれば、`not_retryable` を返す。
  * 確認待ちの調査と入力待ちの項目は、人の入口(画面、CLI、API)だけがやり直せる。MCP の入口には `not_retryable` を返す。
  * 改善の提案(追加元が `improvement`)の保留も、人の入口だけがやり直せる。保留からのやり直しは、待機中へ移すので、保留を解くことと同じ承認になるため。
+ * 設計で子に分けた親(分割の行を持つ親)は、どの入口にも、状態を見る前に `split_not_retryable` を返す。中止にした親も同じである。
+ * やり直した親がもう一度分ける案を出すと、前の分割と食い違い、承認がいつも食い違いで断られるため。
+ * 人は、子をやり直すか、新しい項目を足す。
  * 入力待ちの項目と、入力待ちから中止した項目をやり直すときは、開いた止まりを閉じる。作業のフォルダは、連なりの全実行の分を消す。
  * 止まりは、最初の await の前に、同期で閉じる。消している間に、続きの実行が始まらず、遅れた「続ける」も答えられない。消せなければ、開き直す。
  * 片付けの予定は、作業のフォルダを持つ実行の ID で取り出す(続きの実行は、連なりの最初の実行)。
  *
- * @param deps 作業項目と実行と入力待ちの止まりの保存先、git の ports、片付けの予定の保存先、実行の流れ、実行の場所の置き場、時刻の ports。
- * @returns 戻したら成功を、項目がないか消してあれば `not_found` を、失敗でも中止でもないか止めた流れがまだ動いていれば `not_retryable` を返す関数。
+ * @param deps 作業項目と実行と入力待ちの止まりの保存先、設計で分けた子の保存先、git の ports、片付けの予定の保存先、実行の流れ、実行の場所の置き場、時刻の ports。
+ * @returns 戻したら成功を、項目がないか消してあれば `not_found` を、子に分けた親なら `split_not_retryable` を、失敗でも中止でもないか止めた流れがまだ動いていれば `not_retryable` を返す関数。
  */
 export function createRetryWorkItem(deps: {
   readonly workItems: Pick<WorkItemRepository, "findById" | "setStatus">;
   readonly runs: Pick<RunRepository, "listByWorkItem">;
+  /** 項目が、設計で子に分けた親かを見る。 */
+  readonly splits: Pick<WorkItemSplitRepository, "findByParent">;
   readonly git: Pick<GitWorkspace, "removeWorktree">;
   /** 入力待ちの止まりを、作業のフォルダを消す前に閉じ、消せなかったときに開き直す。 */
   readonly inputRequests: Pick<
@@ -66,6 +82,9 @@ export function createRetryWorkItem(deps: {
   return async (id, entry) => {
     const item = deps.workItems.findById(id);
     if (item === undefined) return { ok: false, reason: "not_found" };
+    if (deps.splits.findByParent(id) !== undefined) {
+      return { ok: false, reason: "split_not_retryable" };
+    }
     if (
       !canTransition(item.status, "todo") ||
       (entry === "mcp" &&

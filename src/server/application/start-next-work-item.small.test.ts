@@ -570,8 +570,18 @@ function setUp(options: Options = {}) {
       findParentOf: (id) =>
         options.orphanedChildren?.[id] ??
         splitChildren.find((child) => child.childId === id)?.parentId,
-      listChildren: (parentId) =>
-        splitChildren.filter((child) => child.parentId === parentId),
+      // ごみ箱の子は、削除したとする項目(`deleted`)である。状態は、候補を決めたときの値と `items` から読む。
+      listChildStates: (parentId) =>
+        splitChildren
+          .filter((child) => child.parentId === parentId)
+          .map((child) => ({
+            ...child,
+            status: workItem(child.childId, {
+              ...candidateValues(child.childId),
+              ...options.items?.[child.childId],
+            }).status,
+            deleted: options.deleted?.includes(child.childId) === true,
+          })),
     },
     settings: {
       get: () => ({
@@ -6072,6 +6082,18 @@ describe("investigation items", () => {
       });
 
       expect(await world.startNext()).toEqual({ idle: "nothing_to_start" });
+    });
+
+    test("waits while the earlier child is done but in the trash", async () => {
+      const world = setUp({
+        candidates: [ITEM_A],
+        splitChildren: children,
+        items: { "item-0": { status: "done" } },
+        deleted: ["item-0"],
+      });
+
+      expect(await world.startNext()).toEqual({ idle: "nothing_to_start" });
+      expect(world.blocks.reasonOf("item-a")).toBe("predecessor_unmerged");
     });
 
     test("starts the item when its row is not among the children of its parent", async () => {

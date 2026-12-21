@@ -31,6 +31,7 @@ import type {
   RunRepository,
 } from "@/server/application/ports/run-repository";
 import type { WorkItemRepository } from "@/server/application/ports/work-item-repository";
+import type { WorkItemSplitRepository } from "@/server/application/ports/work-item-split-repository";
 import type { PullRequestConflicts } from "@/server/application/pull-request-conflicts";
 import type {
   OriginItemLink,
@@ -135,6 +136,11 @@ export type WorkItemDetail = WorkItem & {
    * 確認待ちの調査とレビューの結果と、マージのコミットの CI の失敗か、終わらないまま長さが過ぎた実装の項目が持つ。画面は、この ID を完了にする操作に添える。MCP の入口には出さない。
    */
   readonly confirmRunId: string | null;
+  /**
+   * 設計で子に分けた親(分割の行を持つ親)か。中止にした親も真である。
+   * 画面が、「やり直す」を置かないのに使う。子に分けた親は、どの入口からもやり直せない(`createRetryWorkItem`)。MCP の入口には出さない。
+   */
+  readonly splitParent: boolean;
   /**
    * PR の確認待ちの項目の PR が、既定のブランチと衝突しているか。調査の項目は、PR を持たないので、常に偽。
    * 画面と CLI が、マージできないことと、直し方を出すのに使う。MCP の入口には出さない(人の出番の `pull_request_conflicting` で知らせる)。
@@ -406,6 +412,8 @@ export function createGetWorkItem(deps: {
     "findById" | "listRegisteredRepositories"
   >;
   readonly runs: Pick<RunRepository, "listByWorkItem">;
+  /** 項目が、設計で子に分けた親かを見る。 */
+  readonly splits: Pick<WorkItemSplitRepository, "findByParent">;
   /** マージした PR の監査を探す保存先。 */
   readonly audits: Pick<MergedAuditStore, "findCandidate">;
   /** 入力待ちから中止した項目を、開いた止まりで見分ける。 */
@@ -566,6 +574,7 @@ export function createGetWorkItem(deps: {
       commentIntakeResumesAtMs,
       confirmRunId:
         confirmableRunId({ item, latestRun, postMergeProblem }) ?? null,
+      splitParent: deps.splits.findByParent(id) !== undefined,
       // 印は取り込みの回の終わりにしか外れないので、確認待ちを離れた項目の印は読まない。
       // 印は PR を作った実行に付く。PR を閉じてやり直した項目は、閉じた PR の印を読まない。
       pullRequestConflicting:

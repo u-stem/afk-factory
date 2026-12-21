@@ -2,9 +2,11 @@ import { asc, eq } from "drizzle-orm";
 import { z } from "zod";
 
 import type { WorkItemSplitRepository } from "@/server/application/ports/work-item-split-repository";
+import { isWorkItemStatus } from "@/server/domain/work-item";
 import type { SplitChild } from "@/server/domain/work-item-split";
 import type { AppDatabase } from "@/server/infrastructure/db/open-database";
 import {
+  workItems,
   workItemSplitChildren,
   workItemSplits,
 } from "@/server/infrastructure/db/schema";
@@ -74,6 +76,30 @@ export function createSqliteWorkItemSplitRepository(
         .orderBy(asc(workItemSplitChildren.order))
         .all()
         .map(toSplitChild);
+    },
+
+    listChildStates(parentId) {
+      // ごみ箱の子も読むので、削除の印で絞らない。
+      return (
+        db
+          .select({
+            child: workItemSplitChildren,
+            status: workItems.status,
+            deletedAt: workItems.deletedAt,
+          })
+          .from(workItemSplitChildren)
+          .innerJoin(workItems, eq(workItems.id, workItemSplitChildren.childId))
+          .where(eq(workItemSplitChildren.parentId, parentId))
+          .orderBy(asc(workItemSplitChildren.order))
+          .all()
+          // 読めない状態の子は、例外を投げずに、待機中として返す。完了にもマージ済みにも数えないためである。
+          // 1行が壊れているだけで、一覧と着手の回の全体を止めないため。親の完了の判断(`finishParentWhenChildrenDone`)と同じく、完了とみなさない。
+          .map(({ child, status, deletedAt }) => ({
+            ...toSplitChild(child),
+            status: isWorkItemStatus(status) ? status : ("todo" as const),
+            deleted: deletedAt !== null,
+          }))
+      );
     },
   };
 }

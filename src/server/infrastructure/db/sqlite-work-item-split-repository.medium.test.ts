@@ -284,6 +284,39 @@ describe("the parent of the children", () => {
     });
   });
 
+  test("keeps waiting, without closing its Issue, when a child that is done is in the trash", () => {
+    approve();
+    finishChild("child-1", "done");
+    items.markDeleted("child-1", LATER);
+    finishChild("child-2", "done");
+
+    expect({
+      parent: items.findById("parent")?.status,
+      closures: createSqliteIssueClosureStore(db).listPending().length,
+    }).toEqual({ parent: "awaiting_children", closures: 0 });
+  });
+
+  test("is done when the child in the trash is restored and every child is done", () => {
+    approve();
+    finishChild("child-1", "done");
+    items.markDeleted("child-1", LATER);
+    finishChild("child-2", "done");
+    const restoredAt = new Date("2026-12-21T11:00:00.000Z");
+
+    expect(items.restore("child-1", restoredAt)).toBe(true);
+    expect({
+      parent: items.findById("parent")?.status,
+      changedAt: db.values(
+        sql`SELECT changed_at FROM work_item_status_changes WHERE work_item_id = 'parent' AND to_status = 'done'`,
+      ),
+      closures: createSqliteIssueClosureStore(db).listPending().length,
+    }).toEqual({
+      parent: "done",
+      changedAt: [[restoredAt.getTime()]],
+      closures: 1,
+    });
+  });
+
   test("keeps waiting when it is restored before every child is done", () => {
     approve();
     items.markDeleted("parent", NOW);
@@ -301,7 +334,38 @@ describe("the reads", () => {
       splits.findByParent("child-1"),
       splits.findParentOf("parent"),
       splits.listChildren("parent"),
-    ]).toEqual([undefined, undefined, []]);
+      splits.listChildStates("parent"),
+    ]).toEqual([undefined, undefined, [], []]);
+  });
+
+  test("read the states of the children, with the ones in the trash", () => {
+    approve();
+    finishChild("child-1", "done");
+    items.markDeleted("child-1", LATER);
+
+    expect(
+      splits
+        .listChildStates("parent")
+        .map(({ childId, order, status, deleted }) => ({
+          childId,
+          order,
+          status,
+          deleted,
+        })),
+    ).toEqual([
+      { childId: "child-1", order: 1, status: "done", deleted: true },
+      { childId: "child-2", order: 2, status: "todo", deleted: false },
+    ]);
+  });
+
+  test("read a child whose status is not known as one that waits, without throwing", () => {
+    approve();
+    finishChild("child-2", "done");
+    db.run(sql`UPDATE work_items SET status = 'unknown' WHERE id = 'child-1'`);
+
+    expect(
+      splits.listChildStates("parent").map((child) => child.status),
+    ).toEqual(["todo", "done"]);
   });
 
   test.each(["not json", '["one"]'])(

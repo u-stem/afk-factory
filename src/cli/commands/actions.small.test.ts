@@ -423,6 +423,36 @@ describe("resume, given an item that waits for the approval of changes to the wo
   });
 });
 
+describe("retry of an item split into children", () => {
+  const refused = () =>
+    json({ error: "Conflict", reason: "split_not_retryable" }, 409);
+
+  test("says why it is refused and what to do instead", async () => {
+    const result = await cli(["retry", "16"], {
+      ...LISTS,
+      [`POST /api/work-items/${ITEM.id}/retry`]: refused(),
+    });
+
+    expect([result.code, result.stdout, result.stderr]).toEqual([
+      1,
+      "",
+      "afkctl: 子に分けた項目はやり直せません。\n  子をやり直すか、新しい項目を足してください。\n",
+    ]);
+  });
+
+  test("names the item when several items are given", async () => {
+    const result = await cli(["retry", "16", "12"], {
+      ...LISTS,
+      [`POST /api/work-items/${ITEM.id}/retry`]: refused(),
+      [`POST /api/work-items/${OTHER.id}/retry`]: noContent(),
+    });
+
+    expect(result.stderr.split("\n")[0]).toBe(
+      "afkctl: #16 「ログインを直す」: 子に分けた項目はやり直せません。（子をやり直すか、新しい項目を足してください。）",
+    );
+  });
+});
+
 describe("the commands that change the status, given several items", () => {
   const POSTS = {
     ...LISTS,

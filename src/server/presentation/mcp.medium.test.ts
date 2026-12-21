@@ -204,6 +204,7 @@ beforeEach(async () => {
       runs: runRepository,
     }),
     getWorkItem: createGetWorkItem({
+      splits: createSqliteWorkItemSplitRepository(db),
       findingFixes,
       repository,
       products: productRepository,
@@ -264,10 +265,12 @@ beforeEach(async () => {
     deleteWorkItem: createDeleteMcpWorkItem({
       delete: createDeleteWorkItem({ repository, clock: systemClock }),
       workItems: repository,
+      splits: createSqliteWorkItemSplitRepository(db),
     }),
     restoreWorkItem: createRestoreWorkItem({ repository, clock: systemClock }),
     retryWorkItem: createRetryWorkItem({
       workItems: repository,
+      splits: createSqliteWorkItemSplitRepository(db),
       runs: runRepository,
       inputRequests: createSqliteInputRequestRepository(db),
       git: { removeWorktree: async () => {} },

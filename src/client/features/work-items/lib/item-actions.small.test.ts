@@ -19,6 +19,7 @@ import {
   requestAvailabilityOf,
   splitActionsForBar,
   uncancelFailureOf,
+  withoutSplitRetry,
 } from "@/client/features/work-items/lib/item-actions";
 
 describe("itemActionsOf", () => {
@@ -117,6 +118,17 @@ describe("requestAvailabilityOf", () => {
     ["a setup item", { kind: "setup", changeRequest: null }, "unavailable"],
   ] as const)("tells %s", (_case, item, expected) => {
     expect(requestAvailabilityOf(item)).toBe(expected);
+  });
+});
+
+describe("withoutSplitRetry", () => {
+  test("leaves out the retry of an item split into children only", () => {
+    expect([
+      withoutSplitRetry(["retry"], true),
+      withoutSplitRetry(["retry", "cancel"], true),
+      withoutSplitRetry(["cancel"], true),
+      withoutSplitRetry(["retry"], false),
+    ]).toEqual([[], ["cancel"], ["cancel"], ["retry"]]);
   });
 });
 

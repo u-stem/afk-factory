@@ -239,24 +239,41 @@ const MERGED_STATUSES = [
 ] as const satisfies readonly WorkItemStatus[];
 
 /**
+ * 分けた子の1件の、今の状態と、ごみ箱にあるか。
+ *
+ * ごみ箱の子(削除の印が付いた子)は、どこでも、完了していない子として数える。
+ * 黙って数から外すと、残りの子だけで親を完了にし、元の Issue を閉じてしまうため。
+ * 人が、子を戻すか、親を中止するかを選ぶ。
+ */
+export type ChildState = {
+  readonly status: WorkItemStatus;
+  /** 削除の印が付いているか。 */
+  readonly deleted: boolean;
+};
+
+// 子が完了していて、ごみ箱にないか。
+const finished = (child: ChildState): boolean =>
+  child.status === "done" && !child.deleted;
+
+/**
  * 子が頼る前の子の PR が、すべてマージされたかを答える。
  *
  * 前の子のすべてが、マージ後の CI 待ちか完了なら、マージされている。
+ * ごみ箱の前の子と、見つからない前の子は、マージされていないとみなす。
  * 頼る子がなければ、真である。
  *
  * @param child 着手を確かめる子。
- * @param siblings 同じ親の子のすべてと、その状態。
+ * @param siblings 同じ親の子のすべてと、その状態と、ごみ箱にあるか。
  */
 export function predecessorsMerged(
   child: Pick<SplitChild, "dependsOn">,
-  siblings: readonly (Pick<SplitChild, "order"> & {
-    readonly status: WorkItemStatus;
-  })[],
+  siblings: readonly (Pick<SplitChild, "order"> & ChildState)[],
 ): boolean {
   return child.dependsOn.every((order) =>
     siblings.some(
       (sibling) =>
         sibling.order === order &&
+        !sibling.deleted &&
         MERGED_STATUSES.some((status) => status === sibling.status),
     ),
   );
@@ -265,40 +282,45 @@ export function predecessorsMerged(
 /**
  * 子の進み具合。一覧の行と、親の完了の判断に使う。
  *
- * - `done`: 完了の子の数
- * - `total`: 子の数
- * - `stalled`: 失敗か中止の子があるか。あれば、人に知らせ、自動では親を完了にしない
+ * - `done`: 完了の子の数。ごみ箱の子は、完了していても数えない
+ * - `total`: 子の数。ごみ箱の子も数える
+ * - `stalled`: ごみ箱にない、失敗か中止の子があるか。あれば、人に知らせ、自動では親を完了にしない
+ * - `trashed`: ごみ箱の子があるか。あれば、人に知らせ、自動では親を完了にしない
  */
 export type ChildrenProgress = {
   readonly done: number;
   readonly total: number;
   readonly stalled: boolean;
+  readonly trashed: boolean;
 };
 
 /**
  * 子の状態から、子の進み具合を数える。
  *
- * @param statuses 子のすべての状態。
+ * @param children 子のすべての、状態と、ごみ箱にあるか。
  */
 export function childrenProgressOf(
-  statuses: readonly WorkItemStatus[],
+  children: readonly ChildState[],
 ): ChildrenProgress {
   return {
-    done: statuses.filter((status) => status === "done").length,
-    total: statuses.length,
-    stalled: statuses.some(
-      (status) => status === "failed" || status === "canceled",
+    done: children.filter(finished).length,
+    total: children.length,
+    stalled: children.some(
+      (child) =>
+        !child.deleted &&
+        (child.status === "failed" || child.status === "canceled"),
     ),
+    trashed: children.some((child) => child.deleted),
   };
 }
 
 /**
- * 親を完了にしてよいかを答える。子がすべて完了しているときだけ、真である。
+ * 親を完了にしてよいかを答える。子がすべて完了していて、どれもごみ箱にないときだけ、真である。
  *
- * 子が1つもなければ、偽である。中止の子が1つでもあれば、偽である。
+ * 子が1つもなければ、偽である。中止の子か、ごみ箱の子が1つでもあれば、偽である。
  *
- * @param statuses 子のすべての状態。
+ * @param children 子のすべての、状態と、ごみ箱にあるか。
  */
-export function allChildrenDone(statuses: readonly WorkItemStatus[]): boolean {
-  return statuses.length > 0 && statuses.every((status) => status === "done");
+export function allChildrenDone(children: readonly ChildState[]): boolean {
+  return children.length > 0 && children.every(finished);
 }

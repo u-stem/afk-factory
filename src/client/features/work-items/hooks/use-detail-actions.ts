@@ -14,6 +14,7 @@ import {
   itemActionsOf,
   requestAvailabilityOf,
   splitActionsForBar,
+  withoutSplitRetry,
 } from "@/client/features/work-items/lib/item-actions";
 import { useScreenDialog } from "@/client/hooks/use-shared-dialog";
 import { hasGithubEntry } from "@/shared/request-entry-text";
@@ -72,7 +73,13 @@ function useOpensDialog(setOpen: (open: boolean) => void): ActionControl {
 export function useDetailActions(
   item: Pick<
     WorkItemDetail,
-    "id" | "title" | "status" | "kind" | "changeRequest" | "confirmRunId"
+    | "id"
+    | "title"
+    | "status"
+    | "kind"
+    | "changeRequest"
+    | "confirmRunId"
+    | "splitParent"
   >,
   run: Run | undefined,
   dialogs: DetailDialogSet,
@@ -143,15 +150,19 @@ export function useDetailActions(
   );
   const resumeHidden = hidesResume(run);
   const request = requestAvailabilityOf(item);
+  // 子に分けた親は、やり直せないので、「やり直す」を置かない。
   const actions = useMemo(
     () =>
-      itemActionsOf(
-        item.status,
-        resumeHidden,
-        request,
-        item.confirmRunId !== null,
+      withoutSplitRetry(
+        itemActionsOf(
+          item.status,
+          resumeHidden,
+          request,
+          item.confirmRunId !== null,
+        ),
+        item.splitParent,
       ),
-    [item.status, resumeHidden, request, item.confirmRunId],
+    [item.status, resumeHidden, request, item.confirmRunId, item.splitParent],
   );
   // 帯には2つまで置く。収まらない分は、「…」のメニューへ移す。⌘K には、どちらの操作も並べる。
   const { bar, overflow } = useMemo(

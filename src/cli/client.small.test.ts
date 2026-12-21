@@ -746,6 +746,29 @@ describe("the operations on one item", () => {
     expect(await call(api)).toEqual({ kind: "conflict" });
   });
 
+  test("retry returns the reason when an item split into children is refused", async () => {
+    const { api } = clientFor({
+      [`POST /api/work-items/${ID}/retry`]: json(
+        { error: "Conflict", reason: "split_not_retryable" },
+        409,
+      ),
+    });
+
+    expect(await api.act("retry", ID)).toEqual({
+      kind: "conflict",
+      reason: "split_not_retryable",
+    });
+  });
+
+  test("retry returns conflict on a 409 whose body cannot be read", async () => {
+    const { api } = clientFor({
+      [`POST /api/work-items/${ID}/retry`]: () =>
+        new Response("not json", { status: 409 }),
+    });
+
+    expect(await api.act("retry", ID)).toEqual({ kind: "conflict" });
+  });
+
   test.each(
     OPERATIONS.filter(([name]) => name === "delete" || name === "restore"),
   )(

@@ -14,6 +14,7 @@ import { createSqliteRunDesignRepository } from "@/server/infrastructure/db/sqli
 import { createSqliteRunRepository } from "@/server/infrastructure/db/sqlite-run-repository";
 import { createSqliteRunRequirementsRepository } from "@/server/infrastructure/db/sqlite-run-requirements-repository";
 import { createSqliteWorkItemRepository } from "@/server/infrastructure/db/sqlite-work-item-repository";
+import { createSqliteWorkItemSplitRepository } from "@/server/infrastructure/db/sqlite-work-item-split-repository";
 import { openTestDatabase } from "@/server/infrastructure/db/test-database.test-support";
 
 // 保存先は本物(SQLite)、git は偽で、やり直すが worktree を消している間に、
@@ -147,6 +148,7 @@ function retryWith(
 ) {
   return createRetryWorkItem({
     workItems: w.repository,
+    splits: createSqliteWorkItemSplitRepository(db),
     runs: w.runs,
     inputRequests: w.inputs,
     git: {

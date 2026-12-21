@@ -150,7 +150,7 @@ type StartNextDeps = {
   /** 分けた子の親と、兄弟の子を読む。前の子のマージを待つかを決める(`predecessorsMerged`)。 */
   readonly splits: Pick<
     WorkItemSplitRepository,
-    "findParentOf" | "listChildren"
+    "findParentOf" | "listChildStates"
   >;
   readonly workItems: Pick<
     WorkItemRepository,
@@ -319,7 +319,7 @@ const LEAK_SCANNER_CACHE_MS = 5 * 60 * 1000;
  * 作業項目の着手は、確認待ちの件数、利用の上限、利用の枠ごとの使用率の順に確かめ、当たれば着手しない。
  * 調査とレビューの項目は、PR の確認待ちの上限の外にある。PR を作らないので、上限に達していても着手し、上限にも数えない。
  * 調査には、確認待ちの調査の数の上限がある(`INVESTIGATION_REPORTED_LIMIT`)。達していれば、調査には着手せず、印(`investigation_backlog`)を付ける。数えるのは、確認待ちの調査だけである。レビューの項目は数えず、ほかの種別には効かない。
- * 設計で分けた子は、頼る前の子がすべてマージ後の CI 待ちか完了になるまで着手せず、印(`predecessor_unmerged`)を付ける(`predecessorsMerged`)。
+ * 設計で分けた子は、頼る前の子がすべてマージ後の CI 待ちか完了になるまで着手せず、印(`predecessor_unmerged`)を付ける(`predecessorsMerged`)。ごみ箱の前の子も、マージされていないとみなす。
  * 調査とレビューは、設定のファイルを求めない。初期設定より前にも着手できる。
  * レビューには、PR の先頭のコミットの CI が終わっていなければ着手しない、待ちがある(`reviewCiWait`)。待つ間は、印(`ci_running`)を付け、次の候補へ進む。チェックがないか、読めないか、待つ上限が過ぎたときは、待たない。
  * gh のログインと gitleaks の起動は、通った答えだけを5分間使い回す。通らなかった答えは、次の回にすぐ確かめ直す。
@@ -785,16 +785,11 @@ function hasResultFlowToStart(deps: StartNextDeps): boolean {
 function predecessorsMergedOf(deps: StartNextDeps, id: string): boolean {
   const parentId = deps.splits.findParentOf(id);
   if (parentId === undefined) return true;
-  const siblings = deps.splits.listChildren(parentId);
+  // ごみ箱の兄弟も読む。ごみ箱の前の子は、マージされていない子として、後ろの子を待たせる。
+  const siblings = deps.splits.listChildStates(parentId);
   const child = siblings.find((sibling) => sibling.childId === id);
   if (child === undefined) return true;
-  return predecessorsMerged(
-    child,
-    siblings.flatMap((sibling) => {
-      const status = deps.workItems.findById(sibling.childId)?.status;
-      return status === undefined ? [] : [{ order: sibling.order, status }];
-    }),
-  );
+  return predecessorsMerged(child, siblings);
 }
 
 // 調査の候補が、確認待ちの調査の上限に当たっているかを答える。ほかの種別の候補は当たらない。

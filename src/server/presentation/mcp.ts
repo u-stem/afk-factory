@@ -814,7 +814,7 @@ function registerTools(
     {
       title: "Delete a work item",
       description:
-        "Delete a work item. It disappears from the lists and can be brought back with restore_work_item for 30 days, after which it is removed for good. Fails with reason not_deletable for an investigation whose result waits to be read and for an item that waits for input (only the user can delete those).",
+        "Delete a work item. It disappears from the lists and can be brought back with restore_work_item for 30 days, after which it is removed for good. Fails with reason not_deletable for an investigation whose result waits to be read and for an item that waits for input (only the user can delete those). Fails with reason split_not_deletable for a child that the factory split out of an item and for an item that waits for its children (status awaiting_children): ask the user to delete it on the screen or with afkctl, so that the link between the parent and its children is not broken unseen.",
       inputSchema: idInput,
       outputSchema: acknowledged,
       annotations: DESTRUCTIVE,
@@ -848,7 +848,7 @@ function registerTools(
     {
       title: "Retry a work item",
       description:
-        "Put a failed, canceled or held work item back in the queue so that it runs again from the start. Fails with reason not_retryable for items in another status, including an investigation whose result waits to be read and an item that waits for input, and a proposal that the factory added for a repeated failure while it is on hold (only the user can redo those). It can take several seconds, because it removes the old working copies.",
+        "Put a failed, canceled or held work item back in the queue so that it runs again from the start. Fails with reason not_retryable for items in another status, including an investigation whose result waits to be read and an item that waits for input, and a proposal that the factory added for a repeated failure while it is on hold (only the user can redo those). Fails with reason split_not_retryable for an item that was split into children, also once it is canceled, from every entry: retry one of its children instead, or add a new work item. It can take several seconds, because it removes the old working copies.",
       inputSchema: idInput,
       outputSchema: acknowledged,
       annotations: WRITE,

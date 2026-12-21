@@ -95,6 +95,8 @@ type Options = {
   openStop?: boolean;
   /** 止まりを閉じようとしたときに返す値。既定は true。 */
   closes?: boolean;
+  /** 項目が、設計で子に分けた親か。 */
+  split?: boolean;
 };
 
 // run-1 の片付けの予定。中止した実行の、30日後の予定。
@@ -148,6 +150,17 @@ function setUp(options: Options = {}) {
         changes.push(change);
         return options.moved ?? true;
       },
+    },
+    splits: {
+      findByParent: (parentId) =>
+        options.split === true
+          ? {
+              parentId,
+              runId: "run-1",
+              approvedDigest: "digest-1",
+              createdAt: NOW,
+            }
+          : undefined,
     },
     runs: {
       listByWorkItem: () =>
@@ -210,6 +223,30 @@ function setUp(options: Options = {}) {
 }
 
 describe("createRetryWorkItem", () => {
+  test.each([
+    ["canceled", "human"],
+    ["canceled", "mcp"],
+    ["awaiting_children", "human"],
+  ] as const)(
+    "refuses a %s item that was split into children, from the %s entry, and changes nothing",
+    async (status, entry) => {
+      const { retry, statuses, removed, forgotten } = setUp({
+        status,
+        split: true,
+      });
+
+      expect(await retry("item-1", entry)).toEqual({
+        ok: false,
+        reason: "split_not_retryable",
+      });
+      expect({ statuses, removed, forgotten }).toEqual({
+        statuses: [],
+        removed: [],
+        forgotten: [],
+      });
+    },
+  );
+
   test("tells that the item went back to todo", async () => {
     const { retry, retried } = setUp();
 

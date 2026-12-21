@@ -172,6 +172,7 @@ export const DETAIL_TEXT: Readonly<
   commentIntake: { kind: "shown", why: FACTORY },
   commentIntakeResumesAt: { kind: "shown", why: FACTORY },
   confirmRunId: { kind: "shown", why: FACTORY },
+  splitParent: { kind: "shown", why: FACTORY },
   pullRequestConflicting: { kind: "shown", why: FACTORY },
   inputRequest: {
     kind: "shown",

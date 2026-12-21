@@ -117,17 +117,20 @@ describe("sectionsOfTab", () => {
     expect(placed).toBe(true);
   });
 
-  test("puts a parent on the attention tab only while a child failed or was canceled", () => {
+  test("puts a parent on the attention tab only while a child failed, was canceled or is in the trash", () => {
+    const progress = { done: 1, total: 3, stalled: false, trashed: false };
+
     expect([
+      tabOfItem({ status: "awaiting_children", childrenProgress: progress }),
       tabOfItem({
         status: "awaiting_children",
-        childrenProgress: { done: 1, total: 3, stalled: false },
+        childrenProgress: { ...progress, stalled: true },
       }),
       tabOfItem({
         status: "awaiting_children",
-        childrenProgress: { done: 1, total: 3, stalled: true },
+        childrenProgress: { ...progress, trashed: true },
       }),
-    ]).toEqual(["auto", "attention"]);
+    ]).toEqual(["auto", "attention", "attention"]);
   });
 });
 

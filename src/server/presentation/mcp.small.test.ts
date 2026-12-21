@@ -92,6 +92,7 @@ const DETAIL: WorkItemDetail = {
   commentIntake: null,
   commentIntakeResumesAtMs: null,
   confirmRunId: null,
+  splitParent: false,
   pullRequestConflicting: false,
   issue: null,
   pullRequest: null,
@@ -3439,6 +3440,25 @@ describe("tools/call: failures", () => {
       { id: ID },
       { retryWorkItem: async () => ({ ok: false, reason: "not_retryable" }) },
       "not_retryable",
+    ],
+    [
+      "retry_work_item",
+      { id: ID },
+      {
+        retryWorkItem: async () => ({
+          ok: false,
+          reason: "split_not_retryable",
+        }),
+      },
+      "split_not_retryable",
+    ],
+    [
+      "delete_work_item",
+      { id: ID },
+      {
+        deleteWorkItem: () => ({ ok: false, reason: "split_not_deletable" }),
+      },
+      "split_not_deletable",
     ],
     [
       "hold_work_item",
