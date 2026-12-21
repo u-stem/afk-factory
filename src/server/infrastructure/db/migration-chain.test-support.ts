@@ -35,15 +35,20 @@ export const REGENERATE_GUIDE =
 export const SCHEMA_DRIFT_GUIDE =
   'Run `bun run db:generate --name <name>` to add the migration that schema.ts needs (see "マイグレーション" of docs/development/database.md). Do not discard the migrations of this branch unless their numbers collide with main.';
 
+/**
+ * 名前の変更に見えるずれで、drizzle-kit が端末なしに尋ねられず止まったときに添える案内。
+ */
+export const SCHEMA_RENAME_GUIDE =
+  'drizzle-kit asks whether a column or table was renamed, which needs a TTY. Answer it as described in "マイグレーション" of docs/development/database.md, for example with `script -q /dev/null bun run db:generate --name <name>`.';
+
 // drizzle-kit は、tag の先頭に4桁の番号を付ける。
 function numberPrefix(idx: number): string {
   return String(idx).padStart(4, "0");
 }
 
-// idx が位置と一致し、tag が idx の番号で始まれば、番号も名前も昇順に並ぶ。
+// idx が位置と一致し、tag が idx の番号で始まれば、番号も名前も昇順に並び、重ならない。
 function journalProblems(journal: readonly ChainJournalEntry[]): string[] {
   const problems: string[] = [];
-  const seenTags = new Set<string>();
   journal.forEach((entry, position) => {
     if (entry.idx !== position) {
       problems.push(
@@ -55,10 +60,6 @@ function journalProblems(journal: readonly ChainJournalEntry[]): string[] {
         `journal entry "${entry.tag}" does not start with its number ${numberPrefix(entry.idx)}`,
       );
     }
-    if (seenTags.has(entry.tag)) {
-      problems.push(`journal has the tag "${entry.tag}" more than once`);
-    }
-    seenTags.add(entry.tag);
   });
   return problems;
 }
@@ -91,12 +92,17 @@ function chainProblems(
   const problems: string[] = [];
   const seenIds = new Set<string>();
   let previous: ChainSnapshot | undefined;
+  // 1つ前の snapshot が欠けていると、prevId が指すべき id は分からない。
+  let previousMissing = false;
   for (const entry of journal) {
     const snapshot = byFile.get(`${numberPrefix(entry.idx)}_snapshot.json`);
     // 欠けた snapshot は、ファイルの組の検査が知らせる。
-    if (snapshot === undefined) continue;
+    if (snapshot === undefined) {
+      previousMissing = true;
+      continue;
+    }
     const expected = previous === undefined ? ROOT_PREV_ID : previous.id;
-    if (snapshot.prevId !== expected) {
+    if (!previousMissing && snapshot.prevId !== expected) {
       problems.push(
         `snapshot "${snapshot.file}" has prevId ${snapshot.prevId}, expected ${expected}${previous === undefined ? "" : ` (the id of "${previous.file}")`}`,
       );
@@ -108,6 +114,7 @@ function chainProblems(
     }
     seenIds.add(snapshot.id);
     previous = snapshot;
+    previousMissing = false;
   }
   return problems;
 }

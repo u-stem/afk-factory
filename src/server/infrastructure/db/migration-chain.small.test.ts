@@ -8,6 +8,7 @@ import {
   type MigrationFolderContents,
   REGENERATE_GUIDE,
   SCHEMA_DRIFT_GUIDE,
+  SCHEMA_RENAME_GUIDE,
 } from "./migration-chain.test-support";
 
 const ROOT = "00000000-0000-0000-0000-000000000000";
@@ -74,11 +75,11 @@ describe("findMigrationChainProblems", () => {
     ]);
   });
 
-  test("finds the same tag twice", () => {
+  test("finds the same tag twice through its number", () => {
     const contents = healthy();
     contents.journal.push({ idx: 3, tag: "0002_drop" });
     expect(problemsOf(contents)).toContain(
-      'journal has the tag "0002_drop" more than once',
+      'journal entry "0002_drop" does not start with its number 0003',
     );
   });
 
@@ -103,7 +104,22 @@ describe("findMigrationChainProblems", () => {
     contents.snapshots.splice(1, 1);
     expect(problemsOf(contents)).toEqual([
       'snapshot "0001_snapshot.json" is in the journal but missing',
-      'snapshot "0002_snapshot.json" has prevId b, expected a (the id of "0000_snapshot.json")',
+    ]);
+  });
+
+  test("checks the chain again after a missing snapshot", () => {
+    const contents = healthy();
+    contents.journal.push({ idx: 3, tag: "0003_more" });
+    contents.sqlFiles.push("0003_more.sql");
+    contents.snapshots.push({
+      file: "0003_snapshot.json",
+      id: "d",
+      prevId: "z",
+    });
+    contents.snapshots.splice(1, 1);
+    expect(problemsOf(contents)).toEqual([
+      'snapshot "0001_snapshot.json" is in the journal but missing',
+      'snapshot "0003_snapshot.json" has prevId z, expected c (the id of "0002_snapshot.json")',
     ]);
   });
 
@@ -171,5 +187,10 @@ describe("describeMigrationProblems", () => {
   test("tells a schema drift to generate, not to discard", () => {
     expect(SCHEMA_DRIFT_GUIDE).toContain("bun run db:generate --name");
     expect(SCHEMA_DRIFT_GUIDE).toContain("docs/development/database.md");
+  });
+
+  test("tells a rename how to answer drizzle-kit", () => {
+    expect(SCHEMA_RENAME_GUIDE).toContain("script -q /dev/null");
+    expect(SCHEMA_RENAME_GUIDE).toContain("docs/development/database.md");
   });
 });
