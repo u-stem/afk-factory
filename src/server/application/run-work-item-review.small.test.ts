@@ -4306,6 +4306,22 @@ describe("the preparation of a re-review", () => {
         expect(world.ancestry).toEqual([]);
       });
 
+      test("asks to judge from the whole pull request when the previous review is not passed to the rereview", async () => {
+        const world = triageAfterFix({
+          rereview: afterFix(FIX_FACTS, {
+            previous: { ...RAN, trusted: false },
+          }),
+        });
+
+        await world.start();
+
+        expect(world.requests[0]?.prompt).toContain(
+          "PR を最初から確かめてください",
+        );
+        expectWholeTriage(world.requests[1]?.prompt);
+        expect(world.ancestry).toEqual([]);
+      });
+
       test("asks to judge from the whole pull request when the previous head is not in the history of the head", async () => {
         const world = triageAfterFix({ previousIsAncestor: false });
 

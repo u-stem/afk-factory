@@ -374,7 +374,7 @@ describe("fixConsentedHead", () => {
 // すべての条件が成り立つ材料。1つずつ外して、差分だけで判断させないことを確かめる。
 function diffFacts(overrides: Partial<FixDiffFacts> = {}): FixDiffFacts {
   return {
-    previous: { headSha: REVIEWED, ranCode: true },
+    previous: { headSha: REVIEWED, trusted: true, ranCode: true },
     fix: consent(),
     headSha: PUSHED,
     ...overrides,
@@ -393,7 +393,19 @@ describe("fixDiffBase", () => {
   test("does not let it when the previous review did not run the code", () => {
     expect(
       fixDiffBase(
-        diffFacts({ previous: { headSha: REVIEWED, ranCode: false } }),
+        diffFacts({
+          previous: { headSha: REVIEWED, trusted: true, ranCode: false },
+        }),
+      ),
+    ).toBeNull();
+  });
+
+  test("does not let it when the previous review is not passed to the rereview", () => {
+    expect(
+      fixDiffBase(
+        diffFacts({
+          previous: { headSha: REVIEWED, trusted: false, ranCode: true },
+        }),
       ),
     ).toBeNull();
   });

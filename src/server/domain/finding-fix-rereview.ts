@@ -256,6 +256,8 @@ export type FixDiffFacts = {
   readonly previous: {
     /** 前のレビューがレビューした、PR の先頭のコミット。 */
     readonly headSha: string;
+    /** 前のレビューの結果を、再レビューの頼みに渡すか。渡さないときは、PR を最初から確かめさせるので、修正が変えた所を伝えていない。 */
+    readonly trusted: boolean;
     /** 前のレビューが、動かしてよいと判断し、コードを動かし始め、動かさない理由を書かなかったか。 */
     readonly ranCode: boolean;
   } | null;
@@ -269,6 +271,7 @@ export type FixDiffFacts = {
  * 修正の後の再レビューで、動かしてよいかを、差分だけで判断してよいときの、差分の起点を、保存した記録から決める。
  *
  * 次のすべてを満たすときに、前のレビューの先頭を返す。1つでも外れれば null(PR 全体を読んで判断させる)。
+ * - 前のレビューの結果を、再レビューの頼みに渡している(`trusted`)。渡さないときは、修正が変えた所を読ませていないため
  * - 前のレビューが、動かしてよいと判断し、コードを動かし始め、動かさない理由を書かなかった(`ranCode`)
  * - 同意を延ばす先頭(`fixConsentedHead`)が、今の先頭と同じである。つまり、今の先頭は、修正の実行が push したコミットである
  * - 修正の実行が準備のときに知った PR の先頭が、前のレビューの先頭と同じである
@@ -281,7 +284,7 @@ export type FixDiffFacts = {
  */
 export function fixDiffBase(facts: FixDiffFacts): string | null {
   const { previous, fix } = facts;
-  if (previous === null || !previous.ranCode) return null;
+  if (previous === null || !previous.trusted || !previous.ranCode) return null;
   if (fix == null || fix.preparedHeadSha !== previous.headSha) return null;
   return fixConsentedHead(fix) === facts.headSha ? previous.headSha : null;
 }
