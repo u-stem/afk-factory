@@ -138,6 +138,31 @@ export function proseOrNothing(text: string): string {
   return isProse ? linesOf(text).join("\n").trim() : "";
 }
 
+// 行が、言語に `json` を付けたコードの囲みの開きの行か。大文字と小文字は区別しない。
+function isJsonFenceLine(line: string): boolean {
+  return /^(?:`{3,}|~{3,})\s*json(?:\s|$)/i.test(line);
+}
+
+/**
+ * 文字列の答えを、JSON を含まないと言えるときだけ、そのまま返す。
+ *
+ * `proseOrNothing` と違い、言語のない囲みや、ほかの言語の囲みは、文として残す。
+ * コマンドの出力を囲みに入れた報告を、平文の報告に使うためである。
+ * 次の行が1つでもあれば、空文字を返す。行の頭の引用の印(`>`)と空白は、除いて見る。
+ * - 言語が `json` の囲みの開きの行
+ * - JSON の始まりに見える行(`proseOrNothing` と同じ決まり)。囲みの中の行も見る
+ *
+ * @param text エージェントの最後の文。
+ * @returns JSON を含まなければ、前後の空白を除いた文。そうでなければ空文字。
+ */
+export function proseWithoutJson(text: string): string {
+  const lines = linesOf(text).map((line) => withoutQuotePrefix(line));
+  const hasJson = lines.some(
+    (line) => isJsonFenceLine(line) || startsJson(line),
+  );
+  return hasJson ? "" : linesOf(text).join("\n").trim();
+}
+
 const JSON_FENCE_OPEN = "```json";
 const JSON_FENCE_CLOSE = "```";
 

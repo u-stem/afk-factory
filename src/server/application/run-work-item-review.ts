@@ -33,7 +33,11 @@ import {
 } from "@/server/application/run-work-item-review-summary";
 import { createRunUsage } from "@/server/application/run-work-item-usage";
 import { fixConsentedHead } from "@/server/domain/finding-fix-rereview";
-import { proseOrNothing } from "@/server/domain/pr-text-answer";
+import {
+  parseJsonAnswer,
+  proseOrNothing,
+  proseWithoutJson,
+} from "@/server/domain/pr-text-answer";
 import {
   judgeReviewMode,
   rereviewMode,
@@ -380,6 +384,7 @@ export function reviewTargetOf(
  * 形に沿わない答えは、1回だけ頼み直す。それでも形に沿わなければ、平文を概要に入れた報告にする。
  * 平文は、形に沿った結果で答えさせたときは、報告の起動の最後の文、読んだ起動の最後の文の順に使う。
  * 文で答えさせたときは、読んだ起動の最後の文を先に使い、報告の起動の最後の文は、はっきり文だと言えるときだけ使う(`proseOrNothing`)。JSON を、報告に載せないため。
+ * どちらのときも、動かした起動の最後の文を、読んだ起動の最後の文より先に使う。ただし、JSON を含まないときだけである(`proseWithoutJson`)。
  * どれも空なら、失敗(`no_result`)にする。失敗の詳細に、エージェントの出力は入れない。
  *
  * @param context 準備を終えた実行。
@@ -397,9 +402,14 @@ export async function review(
   };
   // 報告が読めないときに使う、作業の起動の最後の文。使いたい順(動かした起動、読んだ起動)に並べる。
   let workTexts: readonly string[] = [];
+  // コードを動かし終えた起動の最後の文。最後に報告を書かせたので、報告として先に読む。動かさなかったときは null。
+  let executedText: string | null = null;
   const executeCode = async (resumed: boolean) => {
     const result = await execute(context, resumed);
-    workTexts = [result.text, ...workTexts];
+    executedText = result.text;
+    // 最後の文は報告の `json` の囲みのはずなので、JSON を含まない文だけを、平文の候補にする。
+    // 言語のない囲みは残す。報告の決まりを持たないセッションは、コマンドの出力を囲みに入れた平文を書くため。
+    workTexts = [proseWithoutJson(result.text ?? ""), ...workTexts];
     return result.execution;
   };
   if (phase === "preparing" || phase === "implementing") {
@@ -421,7 +431,10 @@ export async function review(
     execution = await executeCode(target.executed);
   }
   setPhase(context, "reporting");
-  const written = await writeReport(context, target, execution, workTexts);
+  const written = await writeReport(context, target, execution, {
+    workTexts,
+    executedText,
+  });
   await concludeReported(
     context,
     { reviewReport: written.report },
@@ -508,14 +521,18 @@ function previousHeadOfFix(context: RunContext): string | null {
 // `setup` が通らなければ、動かさない。動かし始める前に、動かし始めたことを実行の記録に書く。再開した実行が、同じ事実を報告に書くため。
 // 頼みには、`setup` のコマンドがあるかを伝える。ないときは何も流していないと伝える(`reviewExecutePrompt`)。再開で頼みを作り直すときも、同じ設定から決める。
 // 設定の検証のコマンドも渡す。設定は、既定のブランチの先頭から読んだもので、PR を書いた人は変えられない。
-// 動かした起動の最後の文(`text`)も返す。動かさなかったときは、空にする。
+// 動かす起動には、最後のメッセージにレビューの報告を書かせる(`reviewExecuteReportLines`)。報告のためだけに、起動を起こさないため。
+// 動かした起動の最後の文(`text`)も返す。動かさなかったときは、null にする。
 async function execute(
   context: RunContext,
   resumed: boolean,
-): Promise<{ readonly execution: ReviewExecution; readonly text: string }> {
+): Promise<{
+  readonly execution: ReviewExecution;
+  readonly text: string | null;
+}> {
   const decline = (reason: string, executed?: boolean) => ({
     execution: declineToExecute(context, reason, executed),
-    text: "",
+    text: null,
   });
   const blocked = await reasonNotToExecute(context);
   if (blocked !== undefined) return decline(blocked, resumed);
@@ -540,6 +557,7 @@ async function execute(
             previousHeadSha: previousHeadOfFix(context),
             checks: context.config?.checks ?? [],
             ci: reviewTargetOf(context).ci,
+            report: { previousFindings: previousOf(context)?.shown ?? null },
           },
           () => context.deps.ids.generate(),
         ),
@@ -559,7 +577,16 @@ const REPORT_FALLBACK_NOTES: Readonly<Partial<Record<FailureKind, string>>> = {
   agent_error: "the report call failed",
 };
 
+// 前のレビューの結果を、最初の頼みでエージェントに見せた再レビューの、見せた前のレビューと件数。ほかのレビューは null。
+// 見せた前のレビューと件数は、頼みを作るときに、実行の記録に残してある(`reviewTask`)。ここで探し直さない。
+// 探し直すと、その間に増えた報告や、修正の実行の答えで、見せたものと違うレビューや件数を指しうる。
+function previousOf(context: RunContext) {
+  return context.deps.reviews.findByRunId(context.run.id)?.previous ?? null;
+}
+
 // 報告を書かせる。決まった形の報告を得るか、平文の報告にするか、失敗にする。
+// コードを動かし終えた起動の最後の文(`executedText`)が、決まった形の報告なら、報告の起動を起こさずに、それを使う。
+// 読めなければ、そのことをログに残し、報告の起動で書かせる。報告の起動の印(`reporting`)も、作業ログに残る。
 // 報告の起動が、予算か時間の上限に達するか、エージェントの誤りで終わったときは、平文があれば、それを概要に入れて終える。
 // 読んだ作業を、報告の起動の失敗で捨てないため。平文を使う順は、調査の報告(`run-work-item-investigation.ts`)と同じ決まりである。
 // 終えたことの印(`note`)は、エージェントの文を含まない決まった文にする。
@@ -567,15 +594,16 @@ async function writeReport(
   context: RunContext,
   target: ReviewContext,
   execution: ReviewExecution,
-  workTexts: readonly string[],
+  texts: {
+    readonly workTexts: readonly string[];
+    readonly executedText: string | null;
+  },
 ): Promise<{ report: ReviewReport; note?: string }> {
   const { reviewReport: format } = context.deps;
+  const { workTexts, executedText } = texts;
   // 前の指摘ごとの結果は、前のレビューの結果を、最初の頼みでエージェントに見せた再レビューだけが書く。
-  // 見せた前のレビューと件数は、頼みを作るときに、実行の記録に残してある(`reviewTask`)。ここで探し直さない。
-  // 探し直すと、その間に増えた報告や、修正の実行の答えで、見せたものと違うレビューや件数を指しうる。
   // 値のない記録(見せていない実行と、値を残す前の実行)は、書かせず、書かれても捨てる。
-  const previous =
-    context.deps.reviews.findByRunId(context.run.id)?.previous ?? null;
+  const previous = previousOf(context);
   const facts = {
     headSha: target.headSha,
     mode: target.mode,
@@ -584,6 +612,13 @@ async function writeReport(
     ciFailed: hasFailedCheck(target.ci),
     previous,
   };
+  if (executedText !== null) {
+    const report = format.parse(parseJsonAnswer(executedText), facts);
+    if (report !== undefined) return { report };
+    context.deps.log(
+      `Asked for the review report of run ${context.run.id} in a separate call: the last message of the run of the code had no report in the form`,
+    );
+  }
   const nextNonce = () => context.deps.ids.generate();
   let plain: string | undefined;
   // 文で答えさせた(`text`)かどうか。平文の使い方が変わる。

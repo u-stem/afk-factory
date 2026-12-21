@@ -47,6 +47,7 @@ import {
   REVIEW_CONTINUE_PROMPT,
   REVIEW_EXECUTE_CONTINUE_PROMPT,
   reviewExecutePrompt,
+  reviewExecuteReportLines,
 } from "@/server/application/run-work-item-review-prompts";
 import type { ChangeSummary } from "@/server/domain/change-summary";
 import type { HeadChecks } from "@/server/domain/commit-checks";
@@ -105,6 +106,7 @@ const EXECUTE_PROMPT = reviewExecutePrompt(
     previousHeadSha: null,
     checks: [],
     ci: CI,
+    report: { previousFindings: null },
   },
   () => NONCE,
 );
@@ -115,6 +117,7 @@ const EXECUTE_PROMPT_WITHOUT_SETUP = reviewExecutePrompt(
     previousHeadSha: null,
     checks: [],
     ci: CI,
+    report: { previousFindings: null },
   },
   () => NONCE,
 );
@@ -126,6 +129,7 @@ const EXECUTE_PROMPT_WITH_CHECKS = reviewExecutePrompt(
     previousHeadSha: null,
     checks: CHECKS,
     ci: CI,
+    report: { previousFindings: null },
   },
   () => NONCE,
 );
@@ -137,6 +141,7 @@ const RESUMED_EXECUTE_PROMPT = reviewExecutePrompt(
     previousHeadSha: null,
     checks: [],
     ci: { kind: "unavailable" },
+    report: { previousFindings: null },
   },
   () => NONCE,
 );
@@ -146,6 +151,7 @@ const RESUMED_EXECUTE_PROMPT_WITHOUT_SETUP = reviewExecutePrompt(
     previousHeadSha: null,
     checks: [],
     ci: { kind: "unavailable" },
+    report: { previousFindings: null },
   },
   () => NONCE,
 );
@@ -155,6 +161,7 @@ const RESUMED_EXECUTE_PROMPT_WITH_CHECKS = reviewExecutePrompt(
     previousHeadSha: null,
     checks: CHECKS,
     ci: { kind: "unavailable" },
+    report: { previousFindings: null },
   },
   () => NONCE,
 );
@@ -462,6 +469,7 @@ function setUp(options: Options = {}) {
   let stored: PullRequestReviewRecord | undefined = options.record;
   const reads: string[] = [];
   const logged: [string, unknown][] = [];
+  const notes: string[] = [];
   const syncs: (string | undefined)[] = [];
   const control = createRunControl();
   const settled: ReviewExecution[] = [];
@@ -814,7 +822,9 @@ function setUp(options: Options = {}) {
     logError: (message, error) => {
       logged.push([message, error]);
     },
-    log: () => {},
+    log: (message) => {
+      notes.push(message);
+    },
     auditProposals: { numbers: () => new Set<number>() },
     readProductStage: async () => ({
       ok: true,
@@ -935,6 +945,7 @@ function setUp(options: Options = {}) {
     handed,
     reads,
     logged,
+    notes,
     syncs,
     settled,
     fetched,
@@ -2186,6 +2197,124 @@ describe("a review that only reads", () => {
 });
 
 describe("a review that may run the code", () => {
+  describe("when the run of the code wrote the report in its last message", () => {
+    const ran = () =>
+      setUp({
+        outcomes: [READ, completed(SAFE), inText(completed(ANSWER))],
+      });
+
+    test("does not launch the report call", async () => {
+      const world = ran();
+
+      await world.start();
+
+      expect(world.requests.map((request) => request.launchLabel)).toEqual([
+        "implementing",
+        "implementing",
+        "verifying",
+      ]);
+    });
+
+    test("writes the report from the last message of the run of the code", async () => {
+      const world = ran();
+
+      await world.start();
+
+      expect(world.latest().reviewReport).toMatchObject({
+        outcome: "reviewed",
+        mode: "executing",
+        executed: true,
+        stopReason: null,
+        summary: ANSWER.summary,
+        findings: [EXPECTED_FINDING],
+      });
+    });
+
+    test("asks for the failed check of the CI in the report of the run of the code", async () => {
+      const world = setUp({
+        headChecks: {
+          ok: true,
+          value: {
+            ...CI_DONE,
+            checks: [{ name: "e2e", outcome: "failure" }],
+          },
+        },
+        outcomes: [READ, completed(SAFE), inText(completed(ANSWER))],
+      });
+
+      await world.start();
+
+      expect(world.requests[2]?.prompt).toEndWith(
+        reviewExecuteReportLines({
+          previousFindings: null,
+          ciFailed: true,
+        }).join("\n"),
+      );
+    });
+
+    test("does not log that it asked again", async () => {
+      const world = ran();
+
+      await world.start();
+
+      expect(world.notes).toEqual([]);
+    });
+  });
+
+  describe("when the last message of the run of the code had no report in the form", () => {
+    const fellBack = (last: AgentOutcome) =>
+      setUp({ outcomes: [READ, completed(SAFE), last, REPORT_ANSWER] });
+
+    test.each([
+      ["prose", completed(null, "ran")],
+      ["a report that is not in the form", inText(completed({ findings: [] }))],
+    ])(
+      "asks for the report in a separate call when it is %s",
+      async (_case, last) => {
+        const world = fellBack(last);
+
+        await world.start();
+
+        expect([
+          world.requests.map((request) => request.launchLabel),
+          world.latest().reviewReport,
+        ]).toMatchObject([
+          ["implementing", "implementing", "verifying", "reporting"],
+          { executed: true, summary: ANSWER.summary },
+        ]);
+      },
+    );
+
+    test("logs that it asked for the report in a separate call", async () => {
+      const world = fellBack(completed(null, "ran"));
+
+      await world.start();
+
+      expect(world.notes).toEqual([
+        "Asked for the review report of run run-1 in a separate call: the last message of the run of the code had no report in the form",
+      ]);
+    });
+
+    test("does not use a fenced answer of the run of the code as the plain report", async () => {
+      const world = setUp({
+        outcomes: [
+          READ,
+          completed(SAFE),
+          inText(completed({ findings: [] })),
+          completed(null),
+          completed(null),
+        ],
+      });
+
+      await world.start();
+
+      expect(world.latest().reviewReport).toMatchObject({
+        unstructured: true,
+        summary: "Read the diff.",
+      });
+    });
+  });
+
   test("uses the text of the run of the code before the text of the read", async () => {
     const world = setUp({
       outcomes: [
@@ -2960,6 +3089,45 @@ describe("a review that resumes", () => {
     });
   });
 
+  test("keeps the text of the run of the code that puts the output of a command in a block", async () => {
+    const ran = "Ran the tests.\n```\n3 pass\n0 fail\n```\nAll passed.";
+    const world = setUp({
+      run: pausedAt("verifying", "session-1"),
+      record: record({ executed: true }),
+      outcomes: [
+        completed(null, ran),
+        completed({ findings: [] }),
+        completed({ findings: [] }),
+      ],
+    });
+
+    await world.start();
+
+    expect(world.latest().reviewReport).toMatchObject({
+      unstructured: true,
+      summary: ran,
+    });
+  });
+
+  test("does not use the text of the run of the code that has a report it cannot read as the report", async () => {
+    const world = setUp({
+      run: pausedAt("verifying", "session-1"),
+      record: record({ executed: true }),
+      outcomes: [
+        completed(null, 'Done.\n```json\n{"summary":1}\n```'),
+        completed({ findings: [] }),
+        completed({ findings: [] }),
+      ],
+    });
+
+    await world.start();
+
+    expect(world.latest()).toMatchObject({
+      result: "failed",
+      failureKind: "no_result",
+    });
+  });
+
   const record = (
     overrides: Partial<PullRequestReviewRecord> = {},
   ): PullRequestReviewRecord => ({
@@ -3044,6 +3212,40 @@ describe("a review that resumes", () => {
       ["bun install", "bun run build"],
       RESUMED_EXECUTE_PROMPT,
     ]);
+  });
+
+  test("writes the report from the answer of the continued run of the code, with no report call", async () => {
+    const world = setUp({
+      run: pausedAt("verifying", "session-1"),
+      record: record({ executed: true }),
+      outcomes: [inText(completed(ANSWER))],
+    });
+
+    await world.start();
+
+    expect([
+      world.requests.map((request) => request.launchLabel),
+      world.latest().reviewReport,
+    ]).toMatchObject([
+      ["verifying"],
+      { executed: true, summary: ANSWER.summary },
+    ]);
+  });
+
+  test("asks the run of the code for the verdicts of the previous findings that the record kept", async () => {
+    const world = setUp({
+      run: pausedAt("verifying", "session-1"),
+      record: record({ previous: { reviewId: "review-0", shown: 2 } }),
+      outcomes: [inText(completed(ANSWER))],
+    });
+
+    await world.start();
+
+    expect(world.requests[0]?.prompt).toEndWith(
+      reviewExecuteReportLines({ previousFindings: 2, ciFailed: false }).join(
+        "\n",
+      ),
+    );
   });
 
   test("continues the run of the code without the setup when it had begun", async () => {
