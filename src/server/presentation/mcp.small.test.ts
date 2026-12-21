@@ -3442,6 +3442,25 @@ describe("tools/call: failures", () => {
       "not_retryable",
     ],
     [
+      "retry_work_item",
+      { id: ID },
+      {
+        retryWorkItem: async () => ({
+          ok: false,
+          reason: "split_not_retryable",
+        }),
+      },
+      "split_not_retryable",
+    ],
+    [
+      "delete_work_item",
+      { id: ID },
+      {
+        deleteWorkItem: () => ({ ok: false, reason: "split_not_deletable" }),
+      },
+      "split_not_deletable",
+    ],
+    [
       "hold_work_item",
       { id: ID },
       { holdWorkItem: () => ({ ok: false, reason: "not_holdable" }) },

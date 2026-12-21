@@ -7157,6 +7157,12 @@ describe("POST /api/work-items/:id/retry", () => {
       409,
       { error: "Conflict", reason: "not_retryable" },
     ],
+    [
+      "split into children",
+      { ok: false, reason: "split_not_retryable" },
+      409,
+      { error: "Conflict", reason: "split_not_retryable" },
+    ],
   ])(
     "returns the status for the reason (%s)",
     async (_case, outcome, status, body) => {
