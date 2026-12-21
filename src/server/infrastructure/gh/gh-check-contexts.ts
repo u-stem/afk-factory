@@ -3,6 +3,7 @@ import { z } from "zod";
 import {
   type CheckOutcome,
   type CommitCheck,
+  type HeadChecks,
   isCheckOutcome,
 } from "@/server/domain/commit-checks";
 
@@ -85,4 +86,28 @@ export function checksOf(
     const check = checkNodeSchema.safeParse(node);
     return check.success ? [check.data] : [];
   });
+}
+
+/**
+ * チェックの集まりから、CI の進み具合を決めるための読み出しを作る。
+ *
+ * `ciProgress` に渡す形にそろえる。
+ * 集まりの状態は、待ち(`PENDING`)かだけを読み、ほかの判定はチェックを1つずつ見る `ciProgress` に任せる。
+ *
+ * @param rollup チェックの集まり。チェックが1つもないコミットは、GitHub が null で返す。
+ * @returns 読めたチェックと、件数の上限か形のために読まなかった数と、集まりが待ちであること。
+ */
+export function checksReadOf(
+  rollup: {
+    readonly state: string;
+    readonly contexts: z.infer<typeof contextsSchema>;
+  } | null,
+): Pick<HeadChecks, "checks" | "omitted" | "rollupPending"> {
+  if (rollup === null) return { checks: [], omitted: 0, rollupPending: false };
+  const checks = checksOf(rollup.contexts);
+  return {
+    checks,
+    omitted: Math.max(0, rollup.contexts.totalCount - checks.length),
+    rollupPending: rollup.state === "PENDING",
+  };
 }

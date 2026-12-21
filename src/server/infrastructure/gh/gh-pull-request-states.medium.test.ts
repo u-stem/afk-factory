@@ -15,6 +15,7 @@ import type {
   PullRequestHost,
   PullRequestMergeable,
 } from "@/server/application/ports/pull-request-host";
+import { createPullRequestCi } from "@/server/application/pull-request-ci";
 import { createGhPullRequestStates } from "@/server/infrastructure/gh/gh-pull-request-states";
 
 // テストの上限。負荷の下でも、すぐ終わる偽の gh が、何回も呼ばれて間に合う長さにする。
@@ -121,6 +122,48 @@ const OPEN = {
   mergeCommit: null,
 };
 
+const RUN_SUCCESS = {
+  __typename: "CheckRun",
+  name: "test",
+  status: "COMPLETED",
+  conclusion: "SUCCESS",
+};
+const RUN_FAILURE = { ...RUN_SUCCESS, name: "lint", conclusion: "FAILURE" };
+const RUN_IN_PROGRESS = {
+  __typename: "CheckRun",
+  name: "e2e",
+  status: "IN_PROGRESS",
+  conclusion: null,
+};
+const RUN_QUEUED = { ...RUN_IN_PROGRESS, status: "QUEUED" };
+const STATUS_ERROR = {
+  __typename: "StatusContext",
+  context: "deploy",
+  state: "ERROR",
+};
+const STATUS_PENDING = {
+  ...STATUS_ERROR,
+  context: "preview",
+  state: "PENDING",
+};
+
+// チェックの集まり。`totalCount` を省けば、並べたチェックの数にする。
+function rollupOf(
+  state: string,
+  nodes: readonly unknown[],
+  totalCount = nodes.length,
+) {
+  return { state, contexts: { totalCount, nodes } };
+}
+
+// 先頭のコミットに、チェックの集まりを付けた、開いている PR。
+function withHeadRollup(rollup: unknown) {
+  return {
+    ...OPEN,
+    commits: { nodes: [{ commit: { oid: SHA, statusCheckRollup: rollup } }] },
+  };
+}
+
 describe("states", () => {
   test("reads an open pull request in the same shape as the single read", async () => {
     const command = fakeGh([pulls(OPEN)]);
@@ -154,39 +197,85 @@ describe("states", () => {
     expect(read?.state === "open" ? read.mergeable : undefined).toBe(expected);
   });
 
-  // 先頭のコミットの、チェックの集まりの状態を、CI の進み具合に読む。
-  test.each<[string | null, string | undefined]>([
-    ["PENDING", "running"],
-    ["SUCCESS", "finished"],
-    ["FAILURE", "finished"],
-    ["ERROR", "finished"],
-    ["EXPECTED", "none"],
-    [null, "none"],
-    ["SOMETHING_NEW", undefined],
-  ])(
-    "reads the check rollup %s of the head as %s",
-    async (rollup, expected) => {
-      const command = fakeGh([
-        pulls({
-          ...OPEN,
-          commits: {
-            nodes: [
-              {
-                commit: {
-                  oid: SHA,
-                  statusCheckRollup: rollup === null ? null : { state: rollup },
-                },
-              },
-            ],
-          },
-        }),
-      ]);
+  // 先頭のコミットの CI の進み具合は、チェックを1つずつ見て決める。
+  test.each<[string, unknown, string]>([
+    ["no rollup", null, "none"],
+    ["a pending rollup", rollupOf("PENDING", [RUN_SUCCESS]), "running"],
+    ["a finished success", rollupOf("SUCCESS", [RUN_SUCCESS]), "finished"],
+    [
+      "a failure with another check running",
+      rollupOf("FAILURE", [RUN_FAILURE, RUN_IN_PROGRESS]),
+      "running",
+    ],
+    [
+      "a failure with another check queued",
+      rollupOf("FAILURE", [RUN_FAILURE, RUN_QUEUED]),
+      "running",
+    ],
+    [
+      "an error with a status still pending",
+      rollupOf("ERROR", [STATUS_ERROR, STATUS_PENDING]),
+      "running",
+    ],
+    [
+      "a failure after all checks finished",
+      rollupOf("FAILURE", [RUN_FAILURE, RUN_SUCCESS]),
+      "finished",
+    ],
+    ["an expected status not yet reported", rollupOf("EXPECTED", []), "none"],
+    [
+      "checks left out by the count limit",
+      rollupOf("SUCCESS", [RUN_SUCCESS], 101),
+      "finished",
+    ],
+  ])("reads %s on the head as %s", async (_, rollup, expected) => {
+    const command = fakeGh([pulls(withHeadRollup(rollup))]);
 
-      const read = (await reader(command)("acme/web", [7])).get(7);
+    const read = (await reader(command)("acme/web", [7])).get(7);
 
-      expect(read?.state === "open" ? read.ci : "closed").toBe(expected);
-    },
-  );
+    expect(read?.state === "open" ? read.ci : "closed").toBe(expected);
+  });
+
+  // `afkctl wait` が読む「確かめられる PR」は、`PullRequestCi` の `finishedHead` で決まる。
+  test("does not make a pull request checkable while another check runs after one failed", async () => {
+    const command = fakeGh([
+      pulls(
+        withHeadRollup(rollupOf("FAILURE", [RUN_FAILURE, RUN_IN_PROGRESS])),
+      ),
+    ]);
+    const ci = createPullRequestCi(() => 0);
+
+    const read = (await reader(command)("acme/web", [7])).get(7);
+    if (read?.state === "open" && read.headSha !== null) {
+      ci.set("run-1", read.headSha, read.ci);
+    }
+
+    expect(read?.state).toBe("open");
+    expect(ci.finishedHead("run-1")).toBeUndefined();
+  });
+
+  test("makes a pull request checkable once all checks finished with one failed", async () => {
+    const command = fakeGh([
+      pulls(withHeadRollup(rollupOf("FAILURE", [RUN_FAILURE, RUN_SUCCESS]))),
+    ]);
+    const ci = createPullRequestCi(() => 0);
+
+    const read = (await reader(command)("acme/web", [7])).get(7);
+    if (read?.state === "open" && read.headSha !== null) {
+      ci.set("run-1", read.headSha, read.ci);
+    }
+
+    expect(ci.finishedHead("run-1")).toBe(SHA);
+  });
+
+  test("does not read the CI of a check rollup in a shape that it does not know", async () => {
+    const command = fakeGh([pulls(withHeadRollup({ state: "SUCCESS" }))]);
+
+    const read = (await reader(command)("acme/web", [7])).get(7);
+
+    expect(read?.state).toBe("open");
+    expect(read?.state === "open" ? read.ci : "closed").toBeUndefined();
+  });
 
   test("does not read the checks of a commit that is not the head", async () => {
     const command = fakeGh([
@@ -197,7 +286,7 @@ describe("states", () => {
             {
               commit: {
                 oid: "b".repeat(40),
-                statusCheckRollup: { state: "SUCCESS" },
+                statusCheckRollup: rollupOf("SUCCESS", [RUN_SUCCESS]),
               },
             },
           ],
@@ -306,7 +395,7 @@ describe("states", () => {
     await reader(command)("acme/web", [7, 8]);
 
     expect(argsOf(1)).toContain(
-      "query=query($owner: String!, $name: String!, $n0: Int!, $n1: Int!) { repository(owner: $owner, name: $name) { p0: pullRequest(number: $n0) { state mergeable baseRefName headRefOid reviewDecision autoMergeRequest { enabledAt } mergeCommit { oid } commits(last: 1) { nodes { commit { oid statusCheckRollup { state } } } } } p1: pullRequest(number: $n1) { state mergeable baseRefName headRefOid reviewDecision autoMergeRequest { enabledAt } mergeCommit { oid } commits(last: 1) { nodes { commit { oid statusCheckRollup { state } } } } } } }",
+      "query=query($owner: String!, $name: String!, $n0: Int!, $n1: Int!) { repository(owner: $owner, name: $name) { p0: pullRequest(number: $n0) { state mergeable baseRefName headRefOid reviewDecision autoMergeRequest { enabledAt } mergeCommit { oid } commits(last: 1) { nodes { commit { oid statusCheckRollup { state contexts(first: 100) { totalCount nodes { __typename ... on CheckRun { name status conclusion } ... on StatusContext { context state } } } } } } } } p1: pullRequest(number: $n1) { state mergeable baseRefName headRefOid reviewDecision autoMergeRequest { enabledAt } mergeCommit { oid } commits(last: 1) { nodes { commit { oid statusCheckRollup { state contexts(first: 100) { totalCount nodes { __typename ... on CheckRun { name status conclusion } ... on StatusContext { context state } } } } } } } } } }",
     );
   });
 

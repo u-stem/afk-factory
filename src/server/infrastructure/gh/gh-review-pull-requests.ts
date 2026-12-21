@@ -18,7 +18,7 @@ import type {
 import { isFullName } from "@/server/domain/repository-name";
 import {
   CHECK_CONTEXTS_FIELDS,
-  checksOf,
+  checksReadOf,
   contextsSchema,
 } from "@/server/infrastructure/gh/gh-check-contexts";
 import { NODE_ID } from "@/server/infrastructure/gh/gh-comments";
@@ -482,21 +482,12 @@ export function createGhReviewPullRequests(options: {
       const last = node.success ? node.data.commits.nodes[0] : undefined;
       if (!node.success || last === undefined) return { ok: true, value: null };
       const { commit } = last;
-      // チェックが1つもないコミットは、集まりが null で返る。
-      const rollup = commit.statusCheckRollup;
-      const checks = rollup === null ? [] : checksOf(rollup.contexts);
       return {
         ok: true,
         value: {
           state: node.data.state,
           headSha: commit.oid,
-          checks,
-          // 件数の上限で読まなかった分と、形が読めなかった分。
-          omitted: Math.max(
-            0,
-            (rollup?.contexts.totalCount ?? 0) - checks.length,
-          ),
-          rollupPending: rollup?.state === "PENDING",
+          ...checksReadOf(commit.statusCheckRollup),
         } satisfies HeadChecks,
       };
     },
