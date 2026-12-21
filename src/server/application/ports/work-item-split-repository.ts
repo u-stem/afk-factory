@@ -11,7 +11,7 @@ export type SplitChildLink = WorkItemLink &
   Pick<ChildState, "deleted">;
 
 /** 作業項目の分割。人が分ける案のある設計を承認して、項目を子に分けたことの記録。 */
-export type WorkItemSplit = {
+type WorkItemSplit = {
   readonly parentId: string;
   /** 分ける案を書いた設計の実行。 */
   readonly runId: string;
