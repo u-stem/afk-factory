@@ -493,6 +493,18 @@ export function createGetFactory(deps: {
         ) {
           return [];
         }
+        // 報告を残したレビューが、指摘を渡す判断か、渡した指摘の修正かその後の再レビューを待つ間も、確かめられるとしない。
+        // 待ちは、人の出番から外す判断と同じ関数(`waitOf`)で決める。渡さないと決まるか、人が解かないと進まないときは、待たない。
+        if (
+          review?.status === "reported" &&
+          deps.findingFixes.waitOf({
+            id: review.id,
+            status: review.status,
+            runId: deps.runs.listByWorkItem(review.id)[0]?.id ?? null,
+          }) !== null
+        ) {
+          return [];
+        }
         return [
           {
             key: `checkable:${run.id}:${headSha}`,

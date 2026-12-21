@@ -2251,6 +2251,52 @@ describe("the pull requests that a person can check", () => {
     },
   );
 
+  // 指摘を持って終えたレビューは、渡すかの判断が書かれるまで、修正が並ぶかもしれない。
+  const REVIEW_RUN: Run = {
+    ...RUNNING,
+    id: "review-run-1",
+    workItemId: "review-of-item-1",
+    result: "succeeded",
+  };
+
+  test.each<FindingFixWait>([
+    "handoff_pending",
+    "fix_running",
+    "rereview_pending",
+  ])(
+    "leaves out a pull request whose reported review waits (%s)",
+    async (wait) => {
+      const { getFactory } = checkable({
+        reviewStatuses: { "item-1": "reported" },
+        itemRuns: { "review-of-item-1": [REVIEW_RUN] },
+        findingFixWaits: { "review-run-1": wait },
+      });
+
+      expect((await getFactory()).checkablePullRequests).toEqual([]);
+    },
+  );
+
+  // 渡さないと決まると、待ちはなくなる。
+  test("lists a pull request whose reported review decided not to hand off its findings", async () => {
+    const { getFactory, waitOfReads } = checkable({
+      reviewStatuses: { "item-1": "reported" },
+      itemRuns: { "review-of-item-1": [REVIEW_RUN] },
+    });
+
+    expect((await getFactory()).checkablePullRequests).toHaveLength(1);
+    expect(waitOfReads).toEqual(["review-of-item-1"]);
+  });
+
+  test("does not read the wait of a review that is not reported", async () => {
+    const { getFactory, waitOfReads } = checkable({
+      reviewStatuses: { "item-1": "done" },
+    });
+
+    await getFactory();
+
+    expect(waitOfReads).toEqual([]);
+  });
+
   // 取り込みを控える間に修正が終わると、CI の記録が、修正の前の先頭のまま残る。
   test("leaves out a pull request whose CI was read before the latest run started", async () => {
     const { getFactory } = checkable({
