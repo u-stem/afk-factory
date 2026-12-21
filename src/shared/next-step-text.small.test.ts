@@ -70,6 +70,54 @@ describe("nextStepText", () => {
       );
     });
 
+    test("says that the findings of the review are not added to a request that mixes findings and human entries", () => {
+      expect(
+        nextStepText(
+          item({
+            changeRequest: queued([FINDING, SCREEN]),
+            review: { number: 30, status: "reported", findingCount: 2 },
+          }),
+          [run()],
+        ),
+      ).toBe(`修正を始めます。${FINDINGS_NOT_ADDED_TEXT}`);
+    });
+
+    test("says that the findings are not added to a mixed request that does not start", () => {
+      expect(
+        nextStepText(
+          item({
+            changeRequest: queued([FINDING, SCREEN], false),
+            review: { number: 30, status: "reported", findingCount: 2 },
+          }),
+          [run()],
+        ),
+      ).toBe(FINDINGS_NOT_ADDED_TEXT);
+    });
+
+    test("says nothing for a mixed request when the review is not waiting", () => {
+      expect(
+        nextStepText(
+          item({
+            changeRequest: queued([FINDING, SCREEN]),
+            review: { number: 30, status: "done", findingCount: 2 },
+          }),
+          [run()],
+        ),
+      ).toBeNull();
+    });
+
+    test("says nothing for a request of only findings while the review waits", () => {
+      expect(
+        nextStepText(
+          item({
+            changeRequest: queued([FINDING]),
+            review: { number: 30, status: "reported", findingCount: 2 },
+          }),
+          [run()],
+        ),
+      ).toBeNull();
+    });
+
     test("does not speak of waiting findings when the review is not waiting", () => {
       expect(
         nextStepText(
