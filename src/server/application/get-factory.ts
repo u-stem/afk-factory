@@ -460,17 +460,21 @@ export function createGetFactory(deps: {
   ): CheckablePullRequest[] {
     return inReviewPullRequests(deps.runs.listInReview()).flatMap(
       ({ run, number }) => {
-        const headSha = deps.ci.finishedHead(run.id);
-        if (headSha === undefined) return [];
+        if (deps.ci.finishedHead(run.id) === undefined) return [];
         if (deps.changeRequests.findQueued(run.workItemId) !== undefined) {
           return [];
         }
         const item = findById(run.workItemId);
         if (item?.status !== "in_review") return [];
-        const review = deps.reviewLinks.reviewOf(
-          item,
-          deps.runs.listByWorkItem(item.id),
+        const runs = deps.runs.listByWorkItem(item.id);
+        // 最新の実行(修正の実行など)が、CI を最後に読んだ後に始まっていれば、その記録は使わない。
+        // 取り込みを控える間か、取り込みの間隔の間に、修正が push して終わると、記録が前の先頭のまま残るため。
+        const headSha = deps.ci.finishedHead(
+          run.id,
+          runs[0]?.startedAt.getTime(),
         );
+        if (headSha === undefined) return [];
+        const review = deps.reviewLinks.reviewOf(item, runs);
         if (review !== null && REVIEW_BUSY_STATUSES.includes(review.status)) {
           return [];
         }

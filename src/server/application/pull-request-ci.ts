@@ -20,18 +20,30 @@ export type PullRequestCi = {
    * @param originRunId PR を作った実行の ID。
    * @param headSha PR の先頭のコミット。
    * @param ci 先頭のコミットの CI の進み具合。読めなかったときは undefined。
+   * @param listedAtMs 読む PR を決めた時刻(UTC のミリ秒)。省けば今の時刻。読む間に修正の実行が始まっても、その前に読んだものとするため。
    */
-  set(originRunId: string, headSha: string, ci: CiProgress | undefined): void;
+  set(
+    originRunId: string,
+    headSha: string,
+    ci: CiProgress | undefined,
+    listedAtMs?: number,
+  ): void;
   /**
    * PR の CI が終わった先頭のコミットを返す。
    *
    * チェックが1つも報告されていない(`none`)ときは、同じ先頭を初めて見てから `CI_REGISTER_GRACE_MS` が過ぎた後だけ、終わったとみなす。
    * push の数秒後に、チェックが付くため。
+   * 最後に書いた時刻(`set` の `listedAtMs`)が `notReadBeforeMs` より前なら、終わっていないものとする。
+   * その後に始まった修正の実行が、先頭を替えたかもしれないため。
    *
    * @param originRunId PR を作った実行の ID。
+   * @param notReadBeforeMs これより前に読んだ記録を使わない時刻(UTC のミリ秒)。省けば、いつ読んだ記録も使う。
    * @returns 先頭のコミットの SHA。終わっていないか、読んでいなければ undefined。
    */
-  finishedHead(originRunId: string): string | undefined;
+  finishedHead(
+    originRunId: string,
+    notReadBeforeMs?: number,
+  ): string | undefined;
   /** `originRunIds` にない実行の記録を、すべて捨てる。確認待ちでなくなった項目と、PR が替わった項目の記録を残さないため。 */
   retain(originRunIds: ReadonlySet<string>): void;
 };
@@ -41,6 +53,8 @@ type Entry = {
   readonly ci: CiProgress;
   /** この先頭を初めて見た時刻(ミリ秒)。 */
   readonly sinceMs: number;
+  /** 最後に書いた時刻(ミリ秒)。読む PR を決めた時刻である。 */
+  readonly readAtMs: number;
 };
 
 /**
@@ -51,18 +65,22 @@ type Entry = {
 export function createPullRequestCi(clock: () => number): PullRequestCi {
   const entries = new Map<string, Entry>();
   return {
-    set(originRunId, headSha, ci) {
+    set(originRunId, headSha, ci, listedAtMs) {
       const entry = entries.get(originRunId);
       const sameHead = entry?.headSha === headSha;
       entries.set(originRunId, {
         headSha,
         ci: ci ?? (sameHead ? entry.ci : "running"),
         sinceMs: sameHead ? entry.sinceMs : clock(),
+        readAtMs: listedAtMs ?? clock(),
       });
     },
-    finishedHead(originRunId) {
+    finishedHead(originRunId, notReadBeforeMs) {
       const entry = entries.get(originRunId);
       if (entry === undefined) return undefined;
+      if (notReadBeforeMs !== undefined && entry.readAtMs < notReadBeforeMs) {
+        return undefined;
+      }
       const finished =
         entry.ci === "finished" ||
         (entry.ci === "none" &&

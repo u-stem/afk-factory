@@ -227,6 +227,10 @@ type Options = {
   hasLastAway?: boolean;
   /** PR を作った実行ごとの、CI が終わった先頭のコミット。省いた実行は、CI が終わっていない。 */
   ciFinished?: Readonly<Record<string, string>>;
+  /** CI の記録を最後に読んだ時刻。省けば `NOW`。 */
+  ciReadAt?: Date;
+  /** 作業項目ごとの実行(新しい順)。省いた項目は、実行を持たない。 */
+  itemRuns?: Readonly<Record<string, readonly Run[]>>;
   /** 元の項目ごとの、PR 後のレビューの項目の状態。省いた項目は、レビューの項目を持たない。 */
   reviewStatuses?: Readonly<Record<string, WorkItemStatus>>;
   /** 修正の後の再レビューの判断を待っている、レビューの項目の ID。 */
@@ -326,7 +330,7 @@ function setUp(options: Options = {}) {
       listAnsweredRevisionsInReview: () => options.answeredRevisions ?? [],
       listInReview: () => options.inReviewRuns ?? [],
       listReported: () => options.reportedRuns ?? [],
-      listByWorkItem: () => [],
+      listByWorkItem: (id) => options.itemRuns?.[id] ?? [],
     },
     changeRequests: {
       listMarksByPullRequest: (_workItemId, originRunId) =>
@@ -338,7 +342,13 @@ function setUp(options: Options = {}) {
     },
     posts: { listHeld: () => options.heldReplies ?? [] },
     conflicts: { has: (id) => options.conflicting?.includes(id) ?? false },
-    ci: { finishedHead: (id) => options.ciFinished?.[id] },
+    ci: {
+      finishedHead: (id, notReadBeforeMs) =>
+        notReadBeforeMs !== undefined &&
+        (options.ciReadAt ?? NOW).getTime() < notReadBeforeMs
+          ? undefined
+          : options.ciFinished?.[id],
+    },
     reviewLinks: {
       reviewOf: (item) => {
         const status = options.reviewStatuses?.[item.id];
@@ -2227,6 +2237,25 @@ describe("the pull requests that a person can check", () => {
       expect((await getFactory()).checkablePullRequests).toEqual([]);
     },
   );
+
+  // 取り込みを控える間に修正が終わると、CI の記録が、修正の前の先頭のまま残る。
+  test("leaves out a pull request whose CI was read before the latest run started", async () => {
+    const { getFactory } = checkable({
+      ciReadAt: new Date(NOW.getTime() - 1),
+      itemRuns: { "item-1": [{ ...IN_REVIEW, id: "run-1", startedAt: NOW }] },
+    });
+
+    expect((await getFactory()).checkablePullRequests).toEqual([]);
+  });
+
+  test("lists a pull request whose CI was read after the latest run started", async () => {
+    const { getFactory } = checkable({
+      ciReadAt: NOW,
+      itemRuns: { "item-1": [{ ...IN_REVIEW, id: "run-1", startedAt: NOW }] },
+    });
+
+    expect((await getFactory()).checkablePullRequests).toHaveLength(1);
+  });
 
   test.each([
     { pullRequestReview: false, reviewFindingFix: true },

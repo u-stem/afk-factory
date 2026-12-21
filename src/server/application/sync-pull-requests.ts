@@ -109,7 +109,7 @@ type SyncPullRequestsDeps = {
  * 修正の実行が動いている間も、同じ PR の印は残す。ふつうの修正は既定のブランチを取り込まないので、衝突が解けないため。この間は、付け外しはしない。
  * 衝突の解消の実行は、push の後に、印を自分で外す(`run-work-item-revise.ts` の公開)。
  * 回の終わりに、PR が終わった項目と、確認待ちでも修正の最中でもなくなった項目と、PR が替わった項目の印を外す。
- * 確認待ちの項目の開いている PR の、先頭のコミットと、その CI の進み具合も書く(`ci`)。CI を読めなかったときは、同じ先頭なら前の値のままにし、先頭が替わっていれば終わっていないものとする。捨てるのは、衝突の印と同じ回の終わりである。修正の実行が動いている項目の記録も捨てる。修正が push した後に、前の先頭の CI で、確かめられるとしないため。
+ * 確認待ちの項目の開いている PR の、先頭のコミットと、その CI の進み具合も書く(`ci`)。CI を読めなかったときは、同じ先頭なら前の値のままにし、先頭が替わっていれば終わっていないものとする。捨てるのは、衝突の印と同じ回の終わりである。修正の実行が動いている項目の記録も捨てる。修正が push した後に、前の先頭の CI で、確かめられるとしないため。記録には、読む PR を決めた時刻を書く。控える間と、取り込みの間隔の間に修正が終わったときは、ファクトリーの状態が、この時刻と修正の実行の開始を比べて、記録を使わない。
  * PR の状態は、リポジトリごとに、1回の問い合わせで読む(`PullRequestHost.states`)。リポジトリを1つ読んだら、その項目を取り込み、次のリポジトリへ進む。
  * 読めなかった PR は、この回は分からないものとして、何も変えない。閉じたものとは扱わない。
  * 回数の上限に当たったら、読めた分の項目を取り込み、残りの項目とリポジトリは、分からないものとして扱う。次の回から、`RATE_LIMIT_BACKOFF_MS` の間は、回ごと飛ばし、記録は1回だけにする。
@@ -123,8 +123,10 @@ export function createSyncPullRequests(
   // 回数の上限に当たった後に、問い合わせを控える時刻(UTC のミリ秒)。サーバーを起こし直すと消える。
   let backoffUntilMs = 0;
   return async () => {
+    // 読む PR を決めた時刻。CI の記録に、読んだ時刻として書く。読む間に始まった修正の実行より前に読んだものとするため。
+    const listedAtMs = deps.clock.now().getTime();
     // 控えている間は、回ごと飛ばす。PR の状態は、すべて「この回は分からない」ものとして、何も変えず、印も外さない。
-    if (deps.clock.now().getTime() < backoffUntilMs) return;
+    if (listedAtMs < backoffUntilMs) return;
     // 衝突の印を残す、PR を作った実行。この回に PR を見て、終わっていないもの(読めなかったものと、修正の最中のものを含む)。
     const retained = new Set<string>();
     // CI の記録を残す、PR を作った実行。修正の最中の実行は含めない。修正が push すると先頭が変わるので、前の先頭の記録で、確かめられる PR に挙げないため。
@@ -150,7 +152,7 @@ export function createSyncPullRequests(
       for (const { run, revision } of group) {
         const status =
           run.prNumber === null ? undefined : states.get(run.prNumber);
-        if (await syncRun(deps, run, revision, status)) {
+        if (await syncRun(deps, run, revision, status, listedAtMs)) {
           retained.add(run.id);
           if (revision === undefined) ciRetained.add(run.id);
         }
@@ -246,6 +248,7 @@ async function syncRun(
   run: InReviewRun,
   revision: RevisingRun | undefined,
   status: PullRequestStatus | undefined,
+  listedAtMs: number,
 ): Promise<boolean> {
   const { prNumber } = run;
   if (prNumber === null) return false;
@@ -253,7 +256,7 @@ async function syncRun(
   if (revision === undefined && status?.state === "open") {
     markConflict(deps.conflicts, run.id, status.mergeable);
     if (status.headSha !== null) {
-      deps.ci.set(run.id, status.headSha, status.ci);
+      deps.ci.set(run.id, status.headSha, status.ci, listedAtMs);
     }
     deps.autoResolution(run, status);
   }

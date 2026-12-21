@@ -83,6 +83,25 @@ describe("createPullRequestCi", () => {
     expect(ci.finishedHead("run-1")).toBeUndefined();
   });
 
+  test("does not tell a head read before the given time", () => {
+    const { ci } = setup();
+    ci.set("run-1", SHA, "finished", 500);
+
+    expect([
+      ci.finishedHead("run-1", 501),
+      ci.finishedHead("run-1", 500),
+    ]).toEqual([undefined, SHA]);
+  });
+
+  test("counts the time of the last write as the time it read the head", () => {
+    const { ci, advance } = setup();
+    ci.set("run-1", SHA, "finished");
+    advance(10);
+    ci.set("run-1", SHA, "finished");
+
+    expect(ci.finishedHead("run-1", 1_000_010)).toBe(SHA);
+  });
+
   test("keeps only the runs that it is told to retain", () => {
     const { ci } = setup();
     ci.set("run-1", SHA, "finished");

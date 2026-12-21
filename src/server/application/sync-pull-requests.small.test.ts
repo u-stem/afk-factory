@@ -140,6 +140,8 @@ type Options = {
   states?: Readonly<Record<number, PullRequestState>>;
   /** 問い合わせると、回数の上限に当たるリポジトリと、その前に読めた番号の数(先頭から)。 */
   rateLimited?: Readonly<Record<string, number>>;
+  /** PR の状態を読むのにかかる時間(ミリ秒)。読むたびに、時刻をこれだけ進める。省くと進めない。 */
+  readTakesMs?: number;
   /** マージされた PR の番号ごとの、マージのコミット。ない番号は読めない。 */
   mergeCommits?: Readonly<Record<number, string>>;
   /** 開いている PR の番号ごとの、衝突の有無。ない番号は衝突していない。 */
@@ -243,6 +245,7 @@ function setUp(options: Options = {}) {
       states: async (fullName, numbers) => {
         queries.push([fullName, numbers]);
         finishedBeforeQuery.push(statuses.length);
+        now = new Date(now.getTime() + (options.readTakesMs ?? 0));
         read.push(...numbers);
         const readBeforeLimit = options.rateLimited?.[fullName];
         const states = new Map<number, PullRequestStatus>();
@@ -914,6 +917,43 @@ describe("createSyncPullRequests", () => {
       await sync();
 
       expect(ci.finishedHead("run-1")).toBeUndefined();
+    });
+
+    // 読む間に修正の実行が始まっても、その前に読んだ記録とするため。
+    test("records the time when it chose the pull requests to read", async () => {
+      const { sync, ci } = setUp({
+        states: { 7: "open" },
+        heads: { 7: HEAD },
+        cis: { 7: "finished" },
+        readTakesMs: 1_000,
+      });
+
+      await sync();
+
+      expect([
+        ci.finishedHead("run-1", SYNCED_AT.getTime()),
+        ci.finishedHead("run-1", SYNCED_AT.getTime() + 1),
+      ]).toEqual([HEAD, undefined]);
+    });
+
+    // 控える間は記録を捨てないので、その間に修正が終わっても、修正の開始より前に読んだ記録と分かる。
+    test("keeps the time of the last read while it waits after the rate limit", async () => {
+      const { sync, ci, setNow } = setUp({
+        states: { 7: "open" },
+        heads: { 7: HEAD },
+        cis: { 7: "finished" },
+        rateLimited: { "acme/web": 1 },
+      });
+      await sync();
+      const fixStartedAt = SYNCED_AT.getTime() + 60_000;
+
+      setNow(new Date(SYNCED_AT.getTime() + RATE_LIMIT_BACKOFF_MS - 1));
+      await sync();
+
+      expect([
+        ci.finishedHead("run-1"),
+        ci.finishedHead("run-1", fixStartedAt),
+      ]).toEqual([HEAD, undefined]);
     });
 
     test("forgets the CI of an item whose pull request ended", async () => {
