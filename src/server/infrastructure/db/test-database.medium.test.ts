@@ -64,8 +64,9 @@ describe("openTestDatabase", () => {
     );
   });
 
-  // journal_mode は、上の比べ方では見分けられない。並びから抜けたことは、ここで見つける。
-  test("reapplies every connection setting, including journal_mode", () => {
+  // journal_mode は、上の比べ方では見分けられない。openTestDatabase は並びをすべて当てるので、
+  // 並びから抜けたことを、ここで見つける。写しに当てたことそのものは、確かめない。
+  test("lists every connection setting, including journal_mode", () => {
     expect(Object.keys(CONNECTION_PRAGMAS)).toEqual([
       "busyTimeout",
       "journalMode",
