@@ -131,6 +131,8 @@ function progress(
     /** 判断していない実行。省くと、候補がない。 */
     readonly undecided?: Undecided;
     readonly throws?: boolean;
+    /** 判断していない実行を読むと、例外を投げる。 */
+    readonly undecidedThrows?: boolean;
     readonly onError?: (error: unknown) => void;
     readonly records?: readonly FindingEntryRecord[];
     readonly handoff?: HandoffRecord["outcome"] | null;
@@ -184,7 +186,10 @@ function progress(
         handoff === null
           ? undefined
           : { outcome: handoff, findingCount: 2, decidedAt: AT },
-      findUndecided: () => candidate,
+      findUndecided: () => {
+        if (options.undecidedThrows === true) throw new Error("invalid row");
+        return candidate;
+      },
     },
     workItems: {
       findById: (id) =>
@@ -634,6 +639,56 @@ describe("waitOf before the hand-off is decided", () => {
     }).waitOf(REVIEW);
 
     expect(wait).toBeNull();
+  });
+});
+
+describe("handoffUndecided", () => {
+  const undecided = (
+    options: Undecided,
+    settings: Partial<FactorySettings> = {},
+  ) =>
+    progress({ handoff: null, undecided: options, settings }).handoffUndecided(
+      REVIEW_RUN,
+    );
+
+  test("waits while the records tell the hand-off to wait", () => {
+    expect(undecided({ post: null })).toBe(true);
+  });
+
+  // `waitOf` は待たないが、GitHub を読んで判断を書くまでは、判断が書かれていない。
+  test("waits while the records let the hand-off go on to GitHub", () => {
+    expect(undecided({ post: "posted" })).toBe(true);
+  });
+
+  test("does not wait when the hand-off would be refused", () => {
+    expect(undecided({ post: "posted", trusted: false })).toBe(false);
+  });
+
+  test.each(["posted_draft", "waiting_pending_review"] as const)(
+    "does not wait for a post that a person has to settle (%s)",
+    (post) => {
+      expect(undecided({ post })).toBe(false);
+    },
+  );
+
+  test("does not wait while the review is off", () => {
+    expect(undecided({ post: null }, { pullRequestReview: false })).toBe(false);
+  });
+
+  test("does not wait when the hand-off is decided", () => {
+    expect(progress().handoffUndecided(REVIEW_RUN)).toBe(false);
+  });
+
+  test("hands an error to onError and does not wait", () => {
+    const errors: unknown[] = [];
+    const read = progress({
+      handoff: null,
+      undecidedThrows: true,
+      onError: (error) => errors.push(error),
+    });
+
+    expect(read.handoffUndecided(REVIEW_RUN)).toBe(false);
+    expect(errors).toHaveLength(1);
   });
 });
 

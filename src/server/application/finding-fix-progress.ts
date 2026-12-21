@@ -87,6 +87,17 @@ export type FindingFixProgress = {
     readonly status: WorkItemStatus;
     readonly runId: string | null;
   }) => FindingFixWaiting | null;
+  /**
+   * レビューの実行の、指摘を渡すかの判断が、まだ書かれておらず、ファクトリーが書くのを待つかを返す。
+   *
+   * `waitOf` の渡す待ちより広い。記録からは GitHub を読みに行ける(`read_pull_request`)ときも、判断が書かれるまでは待つ。
+   * 確かめられる PR の判定が、判断の前に PR を挙げないために使う。人の出番の判断には使わない。
+   * 記録から断ると決まるとき、「PR のレビュー」が切れているとき、人が片づける投稿(下書き、未送信のレビュー)があるときは、待たない。
+   * 記録の値が正しくなくて例外が出たら、待たないとし、例外は `onError` に渡す。
+   *
+   * @param reviewRunId レビューの項目の、いちばん新しい実行の ID。
+   */
+  readonly handoffUndecided: (reviewRunId: string) => boolean;
 };
 
 /**
@@ -175,22 +186,27 @@ export function createFindingFixProgress(deps: {
     }
   };
 
-  // まだ渡していないレビューが、記録からは、待てば渡せるか。待てば渡せるときは、渡す先の元の項目を返す。
+  // まだ渡していないレビューの、記録からの判断。人が何かしないと判断が書かれないとき(「PR のレビュー」が切れている、人が片づける投稿)と、候補がないときは undefined。
   // 「PR のレビュー」が切れている間は、見張りの回が流れないので、待たない。下書きを送るか、未送信のレビューを片付けるのは人なので、待たない。
-  const handoffPending = (
-    runId: string,
-  ): { readonly origin: FindingFixWaiting["origin"] } | null => {
+  const undecidedHandoff = (runId: string) => {
     const settings = deps.settings.get();
-    if (!settings.pullRequestReview) return null;
+    if (!settings.pullRequestReview) return undefined;
     const candidate = deps.handoffs.findUndecided(runId);
-    if (candidate === undefined) return null;
+    if (candidate === undefined) return undefined;
     if (
       candidate.post === "posted_draft" ||
       candidate.post === "waiting_pending_review"
     ) {
-      return null;
+      return undefined;
     }
-    const decision = handoffVerdictFromRecords(deps, candidate, settings);
+    return handoffVerdictFromRecords(deps, candidate, settings);
+  };
+
+  // まだ渡していないレビューが、記録からは、待てば渡せるか。待てば渡せるときは、渡す先の元の項目を返す。
+  const handoffPending = (
+    runId: string,
+  ): { readonly origin: FindingFixWaiting["origin"] } | null => {
+    const decision = undecidedHandoff(runId);
     // 元の項目がなければ、判断は渡さないと断る(`judgeHandoffFromRecords`)ので、元の項目のないまま待つことはない。null の比較は、型を絞るためだけに置く。
     if (decision?.verdict.kind !== "wait" || decision.origin === null) {
       return null;
@@ -274,5 +290,14 @@ export function createFindingFixProgress(deps: {
 
     waitOf: (review) => safely(review)?.wait ?? null,
     waitingOf: safely,
+    handoffUndecided: (reviewRunId) => {
+      try {
+        const decision = undecidedHandoff(reviewRunId);
+        return decision !== undefined && decision.verdict.kind !== "refuse";
+      } catch (error) {
+        deps.onError(error);
+        return false;
+      }
+    },
   };
 }

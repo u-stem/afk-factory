@@ -2,12 +2,17 @@ import { describe, expect, test } from "bun:test";
 
 import type { AwayView } from "@/server/application/away-summary";
 import { marksOf } from "@/server/application/change-request-marks.test-support";
+import {
+  createFindingFixProgress,
+  type FindingFixProgress,
+} from "@/server/application/finding-fix-progress";
 import { createGetFactory } from "@/server/application/get-factory";
 import { toPausedRuns } from "@/server/application/paused-run.test-support";
 import type { RateLimitInfo } from "@/server/application/ports/agent-runner";
 import type { FixRereviewState } from "@/server/application/ports/fix-rereview-store";
 import type { PostMergeCheck } from "@/server/application/ports/post-merge-watch-store";
 import type { HeldRequest } from "@/server/application/ports/reply-post-store";
+import type { HandoffCandidate } from "@/server/application/ports/review-handoff-store";
 import type {
   AnsweredRevision,
   InReviewRun,
@@ -24,7 +29,9 @@ import { DEFAULT_FACTORY_SETTINGS } from "@/server/domain/factory-settings";
 import type { FindingFixWait } from "@/server/domain/finding-fix-status";
 import type { InputRequest } from "@/server/domain/input-request";
 import type { IssueChanges } from "@/server/domain/issue-change";
+import type { ReviewReport } from "@/server/domain/pull-request-review";
 import type { StoredRepository } from "@/server/domain/repository-identity";
+import type { HandoffOutcome } from "@/server/domain/review-handoff";
 import type { UpdateView } from "@/server/domain/update-run";
 import type { WorkItem, WorkItemStatus } from "@/server/domain/work-item";
 
@@ -167,6 +174,10 @@ type Options = {
   reportedRuns?: readonly Run[];
   /** 指摘の修正かその後の再レビューを待っているレビューの実行。鍵は実行の ID。 */
   findingFixWaits?: Readonly<Record<string, FindingFixWait>>;
+  /** 指摘を渡すかの判断が、まだ書かれていない、レビューの実行の ID。 */
+  undecidedHandoffs?: readonly string[];
+  /** 指摘の修正の待ちの読み。渡すと、上の2つの代わりに使う。 */
+  findingFixes?: Pick<FindingFixProgress, "waitOf" | "handoffUndecided">;
   /** 指摘がなく、GitHub への投稿が片づくのを待っている、レビューの項目の ID。 */
   cleanReviewsAwaitingPost?: readonly string[];
   /** 確認待ちの項目の、PR を作った実行。新しい順。 */
@@ -430,13 +441,15 @@ function setUp(options: Options = {}) {
         options.extensionRequestedAt?.[githubId.slice(2)],
     },
     control: { hasActive: () => options.active ?? false },
-    findingFixes: {
+    findingFixes: options.findingFixes ?? {
       waitOf: ({ id, runId }) => {
         waitOfReads.push(id);
         return runId === null
           ? null
           : (options.findingFixWaits?.[runId] ?? null);
       },
+      handoffUndecided: (runId) =>
+        options.undecidedHandoffs?.includes(runId) ?? false,
     },
     cleanReviews: {
       awaitsPost: (workItemId) =>
@@ -2251,6 +2264,71 @@ describe("the pull requests that a person can check", () => {
     },
   );
 
+  // 指摘を持って終えたレビューは、渡すかの判断が書かれるまで、修正が並ぶかもしれない。
+  const REVIEW_RUN: Run = {
+    ...RUNNING,
+    id: "review-run-1",
+    workItemId: "review-of-item-1",
+    result: "succeeded",
+  };
+
+  test.each<FindingFixWait>([
+    "handoff_pending",
+    "fix_running",
+    "rereview_pending",
+  ])(
+    "leaves out a pull request whose reported review waits (%s)",
+    async (wait) => {
+      const { getFactory } = checkable({
+        reviewStatuses: { "item-1": "reported" },
+        itemRuns: { "review-of-item-1": [REVIEW_RUN] },
+        findingFixWaits: { "review-run-1": wait },
+      });
+
+      expect((await getFactory()).checkablePullRequests).toEqual([]);
+    },
+  );
+
+  test("leaves out a pull request whose reported review has not decided the hand-off", async () => {
+    const { getFactory } = checkable({
+      reviewStatuses: { "item-1": "reported" },
+      itemRuns: { "review-of-item-1": [REVIEW_RUN] },
+      undecidedHandoffs: ["review-run-1"],
+    });
+
+    expect((await getFactory()).checkablePullRequests).toEqual([]);
+  });
+
+  test("lists a pull request whose reported review has no run", async () => {
+    const { getFactory, waitOfReads } = checkable({
+      reviewStatuses: { "item-1": "reported" },
+    });
+
+    expect((await getFactory()).checkablePullRequests).toHaveLength(1);
+    expect(waitOfReads).toEqual([]);
+  });
+
+  // 渡さないと決まると、待ちはなくなる。
+  test("lists a pull request whose reported review decided not to hand off its findings", async () => {
+    const { getFactory, waitOfReads } = checkable({
+      reviewStatuses: { "item-1": "reported" },
+      itemRuns: { "review-of-item-1": [REVIEW_RUN] },
+    });
+
+    expect((await getFactory()).checkablePullRequests).toHaveLength(1);
+    expect(waitOfReads).toEqual(["review-of-item-1"]);
+  });
+
+  test("does not read the wait of a review that is not reported", async () => {
+    const { getFactory, waitOfReads } = checkable({
+      reviewStatuses: { "item-1": "done" },
+    });
+
+    await getFactory();
+
+    expect(waitOfReads).toEqual([]);
+  });
+
   // 取り込みを控える間に修正が終わると、CI の記録が、修正の前の先頭のまま残る。
   test("leaves out a pull request whose CI was read before the latest run started", async () => {
     const { getFactory } = checkable({
@@ -2298,5 +2376,141 @@ describe("the pull requests that a person can check", () => {
     });
 
     expect((await getFactory()).checkablePullRequests).toEqual([]);
+  });
+});
+
+// 指摘を渡す判断の記録から、本物の読み(`createFindingFixProgress`)で、確かめられる PR を決める。
+describe("the pull requests that a person can check, read from the hand-off records", () => {
+  const HEAD = "f".repeat(40);
+  const REVIEW_RUN_ID = "review-run-1";
+  const REPORT: ReviewReport = {
+    outcome: "reviewed",
+    stopReason: null,
+    summary: "Done.",
+    findings: [
+      {
+        path: null,
+        line: null,
+        label: "must",
+        title: "T",
+        body: "B",
+        checked: [],
+      },
+    ],
+    unverified: [],
+    checked: [],
+    ciFailed: false,
+    headSha: HEAD,
+    mode: "executing",
+    executed: true,
+    previous: null,
+    unstructured: false,
+    truncated: false,
+  };
+  const CANDIDATE: HandoffCandidate = {
+    runId: REVIEW_RUN_ID,
+    reviewItemId: "review-of-item-1",
+    pullRequest: {
+      id: "PR_1",
+      repository: "acme/web",
+      repositoryId: "R_1",
+      number: 7,
+      url: "https://github.com/acme/web/pull/7",
+    },
+    report: REPORT,
+    findingCount: 1,
+    trusted: true,
+    post: "posted",
+    postRequested: false,
+    finishedAt: NOW,
+    rounds: 0,
+  };
+
+  // 判断の記録。null の間は、まだ判断していない。
+  function setUpWithRecords(records: { outcome: HandoffOutcome | null }) {
+    const settings = {
+      ...DEFAULT_FACTORY_SETTINGS,
+      pullRequestReview: true,
+      reviewFindingFix: true,
+    };
+    const findingFixes = createFindingFixProgress({
+      entries: { listByReviewRun: () => [] },
+      handoffs: {
+        findByRunId: () =>
+          records.outcome === null
+            ? undefined
+            : { outcome: records.outcome, findingCount: 1, decidedAt: NOW },
+        findUndecided: () => (records.outcome === null ? CANDIDATE : undefined),
+      },
+      fixRereviews: { listByWorkItem: () => new Map() },
+      changeRequests: { findQueued: () => undefined },
+      workItems: {
+        findById: (id) => ({
+          ...workItem(id),
+          status: id === "review-of-item-1" ? "reported" : "in_review",
+        }),
+      },
+      pullRequests: { findByWorkItem: () => undefined },
+      origins: {
+        originForHandoff: () => ({
+          item: { ...workItem("item-1"), status: "in_review" },
+          originRunId: "run-0",
+          verified: true,
+          current: true,
+        }),
+      },
+      runs: { lastPushedSha: () => HEAD },
+      clock: { now: () => NOW },
+      settings: { get: () => settings },
+      findingHolds: { labelOf: () => "present" },
+      automatedIdle: () => undefined,
+      onError: (error) => {
+        throw error;
+      },
+    });
+    return setUp({
+      inReviewRuns: [
+        {
+          ...RUNNING,
+          id: "run-0",
+          result: "succeeded",
+          prNumber: 7,
+          workItemKind: "feature",
+        },
+      ],
+      itemStatuses: { "item-1": "in_review" },
+      ciFinished: { "run-0": HEAD },
+      reviewSettings: { pullRequestReview: true, reviewFindingFix: true },
+      reviewStatuses: { "item-1": "reported" },
+      itemRuns: {
+        "review-of-item-1": [
+          {
+            ...RUNNING,
+            id: REVIEW_RUN_ID,
+            workItemId: "review-of-item-1",
+            result: "succeeded",
+          },
+        ],
+      },
+      findingFixes,
+    });
+  }
+
+  // 記録からは GitHub を読みに行ける場合。人の出番の読み(`waitOf`)は待たないが、判断はまだ書かれていない。
+  test("leaves out a pull request whose review with findings has not decided the hand-off", async () => {
+    const { getFactory } = setUpWithRecords({ outcome: null });
+
+    expect((await getFactory()).checkablePullRequests).toEqual([]);
+  });
+
+  test("lists a pull request once the review decided not to hand off its findings", async () => {
+    const records: { outcome: HandoffOutcome | null } = { outcome: null };
+    const { getFactory } = setUpWithRecords(records);
+    await getFactory();
+    records.outcome = "no_findings";
+
+    expect(
+      (await getFactory()).checkablePullRequests.map((entry) => entry.key),
+    ).toEqual([`checkable:run-0:${HEAD}`]);
   });
 });

@@ -296,8 +296,14 @@ export function createGetFactory(deps: {
     ProductExtensionChecks,
     "last" | "requestedAt"
   >;
-  /** 確認待ちのレビューの項目が、指摘の修正を待っているかを決める読み。待っている間は、人の出番にしない。 */
-  readonly findingFixes: Pick<FindingFixProgress, "waitOf">;
+  /**
+   * 確認待ちのレビューの項目が、指摘の修正を待っているかを決める読み。待っている間は、人の出番にしない。
+   * 指摘を渡すかの判断がまだ書かれていないかも読む。書かれるまでは、PR を確かめられるとしない。
+   */
+  readonly findingFixes: Pick<
+    FindingFixProgress,
+    "waitOf" | "handoffUndecided"
+  >;
   /** 確認待ちのレビューの項目が、指摘がなく、GitHub への投稿が片づくのを待っているかを決める読み。待っている間は、人の出番にしない。 */
   readonly cleanReviews: Pick<CleanReviewCompletion, "awaitsPost">;
   /** 元の Issue の変化。知らせる変化を持つ項目を、人の出番にするために、1回でまとめて読む。 */
@@ -492,6 +498,24 @@ export function createGetFactory(deps: {
           awaitsFixRereview(review.id, settings)
         ) {
           return [];
+        }
+        // 報告を残したレビューは、指摘を渡すかの判断が書かれるまで、確かめられるとしない(`handoffUndecided`)。
+        // 渡した後は、修正かその後の再レビューを待つ間も、確かめられるとしない。待ちは、人の出番から外す判断と同じ関数(`waitOf`)で決める。
+        // 再レビューの待ちは、上の `awaitsFixRereview` がすべての実行を見て外す。`waitOf` は、いちばん新しい実行の待ちだけを見るので、重なっても外し方は変わらない。
+        // 渡さないと決まるか、人が解かないと進まないときは、待たない。
+        if (review?.status === "reported") {
+          const reviewRunId = deps.runs.listByWorkItem(review.id)[0]?.id;
+          if (
+            reviewRunId !== undefined &&
+            (deps.findingFixes.handoffUndecided(reviewRunId) ||
+              deps.findingFixes.waitOf({
+                id: review.id,
+                status: review.status,
+                runId: reviewRunId,
+              }) !== null)
+          ) {
+            return [];
+          }
         }
         return [
           {
