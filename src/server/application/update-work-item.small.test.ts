@@ -160,6 +160,7 @@ function setUp(
     parkForInput: () => false,
     startContinuation: () => false,
     redoGate: () => false,
+    approveSplit: () => false,
     lastStatusChange: () => undefined,
     countOpenPullRequests: () => 0,
     listDefects: () => [],

@@ -3,9 +3,13 @@ import { describe, expect, test } from "bun:test";
 import { FLOW_PATTERN_NAMES } from "@/server/domain/flow-pattern";
 import { flowOf, WORK_ITEM_KINDS } from "@/server/domain/work-item";
 import {
+  allChildrenDone,
   checkSplit,
+  childDescription,
+  childrenProgressOf,
   type DesignChild,
   isSplittable,
+  predecessorsMerged,
 } from "@/server/domain/work-item-split";
 
 const SPLITTABLE = { criteriaCount: 3, splittable: true };
@@ -154,4 +158,107 @@ describe("isSplittable", () => {
       );
     },
   );
+});
+
+describe("childDescription", () => {
+  const first: DesignChild = {
+    title: "Add the tables",
+    description: "Add two tables.",
+    criteria: [1],
+    order: 1,
+    dependsOn: [],
+  };
+  const second: DesignChild = {
+    title: "Approve the split",
+    description: "Write the children.",
+    criteria: [3, 2, 9],
+    order: 2,
+    dependsOn: [1, 1, 5],
+  };
+  const input = {
+    children: [first, second],
+    acceptanceCriteria: ["A", "B", "C"],
+    design: { summary: "Split the item", approach: "Do it in steps." },
+    parent: { title: "Split work items" },
+  };
+
+  test("carries the criteria, the design, the order and the parent", () => {
+    expect(childDescription({ ...input, child: second })).toBe(
+      [
+        "Write the children.",
+        "",
+        "## 受け持つ受け入れ条件",
+        "",
+        "- （3）C",
+        "- （2）B",
+        "",
+        "## 親の設計",
+        "",
+        "Split the item",
+        "",
+        "Do it in steps.",
+        "",
+        "## 順番",
+        "",
+        "- 2件のうち2番目である",
+        "- 次の子の PR がマージされてから着手する",
+        "- 1番目: Add the tables",
+        "- 5番目",
+        "",
+        "## 親",
+        "",
+        "- Split work items",
+        "",
+      ].join("\n"),
+    );
+  });
+
+  test("says that a child without a predecessor relies on none", () => {
+    expect(childDescription({ ...input, child: first })).toContain(
+      "- 頼る子はない",
+    );
+  });
+});
+
+describe("predecessorsMerged", () => {
+  test.each([
+    ["no predecessor", [], true],
+    ["a predecessor in the wait for the CI", [1], true],
+    ["a predecessor that is done", [2], true],
+    ["a predecessor in review", [3], false],
+    ["a predecessor that is missing", [9], false],
+  ] as const)("answers for %s", (_case, dependsOn, expected) => {
+    expect(
+      predecessorsMerged({ dependsOn }, [
+        { order: 1, status: "merge_checking" },
+        { order: 2, status: "done" },
+        { order: 3, status: "in_review" },
+      ]),
+    ).toBe(expected);
+  });
+});
+
+describe("childrenProgressOf", () => {
+  test("counts the children that are done and tells a failed or canceled one", () => {
+    expect([
+      childrenProgressOf(["done", "running"]),
+      childrenProgressOf(["done", "failed"]),
+      childrenProgressOf(["canceled"]),
+    ]).toEqual([
+      { done: 1, total: 2, stalled: false },
+      { done: 1, total: 2, stalled: true },
+      { done: 0, total: 1, stalled: true },
+    ]);
+  });
+});
+
+describe("allChildrenDone", () => {
+  test.each([
+    [[], false],
+    [["done", "done"], true],
+    [["done", "canceled"], false],
+    [["done", "merge_checking"], false],
+  ] as const)("answers for %j", (statuses, expected) => {
+    expect(allChildrenDone(statuses)).toBe(expected);
+  });
 });

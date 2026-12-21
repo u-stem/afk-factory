@@ -95,6 +95,9 @@ export function humanTurnOf(item: HumanTurnSource): HumanTurnKind | null {
       return item.postMergeProblem === null ? null : "post_merge";
     case "paused":
       return pausedTurn(item);
+    // 子の完了待ちの親は、人の出番に数えない。失敗の子は、子の側が出番になる。
+    // 中止の子は、子の側でも出番にならない。知らせるのは、一覧の要対応のタブだけである。
+    case "awaiting_children":
     case "todo":
     case "running":
     case "on_hold":

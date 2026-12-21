@@ -21,6 +21,8 @@ import type { WorkItemStatus } from "@/server/domain/work-item";
 // レビューの項目の確認待ちから待機中へは、人のやり直し(`retry`)のほかに、ファクトリーが再レビューを始めるときに移る(`rereview`)。
 // レビューの項目の確認待ちから完了へは、人の操作(`confirmed`)のほかに、元の PR がマージされたか閉じられたときに、ファクトリーが移す(`pr_merged`、`pr_closed`)。
 // 指摘がなく、GitHub に書き終えたレビューも、ファクトリーが完了へ移す(`review_clean`)。
+// 分ける案のある設計を人が承認すると、一時停止から子の完了待ち(`awaiting_children`)へ移る(`design_split`)。
+// 子の完了待ちから完了へは、子がすべて完了したときに、ファクトリーが移す(`children_done`)。子の完了待ちから中止へは、人が中止するときに移る。
 // 「問題なし」の監査は、結果を残した実行が終わるときに、進行中から完了へ直に移す(`audit_clean`)。確認待ちを通らない。
 // ファクトリーの側だけの指摘を、すべて改善案に記録した監査も、同じく直に移す(`audit_recorded`)。
 const TRANSITIONS: ReadonlyMap<
@@ -49,6 +51,7 @@ const TRANSITIONS: ReadonlyMap<
       "running",
       "in_review",
       "merge_checking",
+      "awaiting_children",
       "done",
       "canceled",
     ]),
@@ -63,6 +66,7 @@ const TRANSITIONS: ReadonlyMap<
   ],
   ["reported", new Set<WorkItemStatus>(["done", "todo"])],
   ["merge_checking", new Set<WorkItemStatus>(["done"])],
+  ["awaiting_children", new Set<WorkItemStatus>(["done", "canceled"])],
   ["failed", new Set<WorkItemStatus>(["todo", "canceled"])],
   [
     "canceled",
@@ -98,6 +102,8 @@ const OWN_STATUS_CHANGE_REASONS = [
   "design_written",
   "design_approved",
   "design_redone",
+  "design_split",
+  "children_done",
   "input_given",
   "change_requested",
   "pr_updated",
@@ -132,6 +138,8 @@ const OWN_STATUS_CHANGE_REASONS = [
  * `requirements_redone` は、人が注文を添えて要件のやり直しを頼んだとき（`design_redone` と同じ）。
  * `design_approved` は、人が「この設計で進める」を押したとき（状態は一時停止のまま変わらない）。
  * `design_redone` は、人が注文を添えて設計のやり直しを頼んだとき（状態は一時停止のまま変わらない）。前の実行を終え、やり直しの新しい実行を、再開を求めた一時停止として足す。
+ * `design_split` は、人が分ける案のある設計を承認して、子の作業項目を足し、一時停止から子の完了待ちへ移ったとき。親の実行は、実装に進まず、PR を作らずに終える。
+ * `children_done` は、子がすべて完了したため、ファクトリーが子の完了待ちから完了へ移したとき。
  * `input_given` は、人が補足を渡して、続きの実行を始めたとき(入力待ちから進行中へ)。進行中から入力待ちへ移るときは、失敗の種類を理由にする。
  * `change_requested` は、並んでいる修正依頼で、確認待ちから修正の実行を始めたとき。
  * `pr_updated` は、修正の実行が PR を更新して、確認待ちへ戻ったとき。

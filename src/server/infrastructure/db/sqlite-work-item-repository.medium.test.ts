@@ -677,7 +677,7 @@ describe("createSqliteWorkItemRepository", () => {
     db.run(sql`UPDATE work_items SET position = 3`);
     repository.markDeleted("item-a", DELETED_AT);
 
-    repository.restore("item-a");
+    repository.restore("item-a", CHANGED_AT);
 
     expect(repository.findById("item-a")).toEqual({
       ...newItem("item-a"),
@@ -691,13 +691,13 @@ describe("createSqliteWorkItemRepository", () => {
     const repository = createSqliteWorkItemRepository(db);
     repository.add(newItem("item-a"));
 
-    expect(repository.restore("item-a")).toBe(true);
+    expect(repository.restore("item-a", CHANGED_AT)).toBe(true);
   });
 
   test("does not restore a missing item", () => {
     const repository = createSqliteWorkItemRepository(db);
 
-    expect(repository.restore("item-x")).toBe(false);
+    expect(repository.restore("item-x", CHANGED_AT)).toBe(false);
   });
 
   test("counts a deleted item for the next position", () => {
@@ -794,7 +794,7 @@ describe("createSqliteWorkItemRepository", () => {
     repository.markDeleted("item-b", DELETED_AT);
     repository.move("item-a", "item-c");
 
-    repository.restore("item-b");
+    repository.restore("item-b", CHANGED_AT);
 
     expect(listIds()).toEqual(["item-c", "item-a", "item-b"]);
   });

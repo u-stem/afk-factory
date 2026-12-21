@@ -261,6 +261,7 @@ import { createSqliteSettingChangeRepository } from "@/server/infrastructure/db/
 import { createSqliteSupersededReviewStore } from "@/server/infrastructure/db/sqlite-superseded-review-store";
 import { createSqliteUpdateStarts } from "@/server/infrastructure/db/sqlite-update-starts";
 import { createSqliteWorkItemRepository } from "@/server/infrastructure/db/sqlite-work-item-repository";
+import { createSqliteWorkItemSplitRepository } from "@/server/infrastructure/db/sqlite-work-item-split-repository";
 import { DESIGN_FORMAT } from "@/server/infrastructure/design-format";
 import {
   createGhAdapters,
@@ -1050,6 +1051,7 @@ const prePrReviewRepository = createSqlitePrePrReviewRepository(db);
 // 実行のエージェントの出力を読む。実行が本文の確かめに、画面が作業ログに使う。
 const workLogReader = createWorkLogReader({ dirs });
 const runDesignRepository = createSqliteRunDesignRepository(db);
+const workItemSplitRepository = createSqliteWorkItemSplitRepository(db);
 const designRedoRepository = createSqliteDesignRedoRepository(db);
 const runRequirementsRepository = createSqliteRunRequirementsRepository(db);
 const requirementsRedoRepository = createSqliteRequirementsRedoRepository(db);
@@ -1113,6 +1115,8 @@ const runWorkItem = createRunWorkItem({
   checkPushTarget,
   // Issue から足した項目の PR の本文に、Issue を閉じる行を足すために、元の Issue を読む。
   issues: issueIntakeStore,
+  // 設計で分けた子の PR の本文に、親の Issue を参照する行を足すために、子の親を読む。
+  splits: workItemSplitRepository,
   products: productRepository,
   // 初期設定の PR の本文に、CI の設定を書くために読む。
   ciExposure,
@@ -1236,6 +1240,7 @@ const routeWorkItemPatterns = createRouteWorkItemPatterns({
   onSettled: startSoon,
 });
 const startNextWorkItem = createStartNextWorkItem({
+  splits: workItemSplitRepository,
   update: updateRun,
   patternJudging: routeWorkItemPatterns,
   settings: settingsRepository,
@@ -1699,6 +1704,7 @@ const stopResumes = createStopResumes({
   clock: systemClock,
 });
 const listWorkItems = createListWorkItems({
+  splits: workItemSplitRepository,
   postMerge: postMergeWatchStore,
   clock: systemClock,
   repository,
@@ -1774,7 +1780,7 @@ const apiUseCases: ApiUseCases = {
     onJudgementWaiting: routePatternsSoon,
   }),
   deleteWorkItem: createDeleteWorkItem({ repository, clock: systemClock }),
-  restoreWorkItem: createRestoreWorkItem({ repository }),
+  restoreWorkItem: createRestoreWorkItem({ repository, clock: systemClock }),
   moveWorkItem: createMoveWorkItem({ repository }),
   addProduct: createAddProduct({
     repository: productRepository,
@@ -2157,6 +2163,8 @@ const apiUseCases: ApiUseCases = {
     runs: runRepository,
     runRequirements: runRequirementsRepository,
     runDesigns: runDesignRepository,
+    splits: workItemSplitRepository,
+    idGenerator: uuidV7IdGenerator,
     git,
     dirs,
     clock: systemClock,

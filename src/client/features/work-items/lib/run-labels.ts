@@ -11,6 +11,7 @@ export const SECTION_LABELS = {
   paused: STATUS_LABELS.paused,
   running: STATUS_LABELS.running,
   merge_checking: STATUS_LABELS.merge_checking,
+  awaiting_children: STATUS_LABELS.awaiting_children,
   todo: STATUS_LABELS.todo,
   on_hold: STATUS_LABELS.on_hold,
 } as const satisfies Record<SectionId, string>;

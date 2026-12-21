@@ -35,6 +35,7 @@ function closure(
     requestedAt: new Date(NOW.getTime() - 60_000),
     closedAt: null,
     commentedAt: null,
+    reason: "no_change_needed",
     inTrash: false,
     ...overrides,
   };
@@ -155,6 +156,16 @@ describe("createCloseIssues", () => {
       [{ issueId: "I_1", body: issueClosingNoticeText(3) }],
       ["I_1"],
       ["I_1"],
+    ]);
+  });
+
+  test("writes the comment for a parent whose children are all done", async () => {
+    pending = [closure("I_1", { reason: "children_done" })];
+
+    await round()();
+
+    expect(comments).toEqual([
+      { issueId: "I_1", body: issueClosingNoticeText(3, "children_done") },
     ]);
   });
 

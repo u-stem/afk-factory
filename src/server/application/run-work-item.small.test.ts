@@ -982,6 +982,7 @@ function setUp(options: Options = {}) {
       return options.pushTarget ?? { kind: "clear" };
     },
     issues: { findByWorkItem: () => undefined },
+    splits: { findParentOf: () => undefined },
     products: {
       findRunLimits: (id) =>
         id === "product-1" ? options.productLimits : undefined,

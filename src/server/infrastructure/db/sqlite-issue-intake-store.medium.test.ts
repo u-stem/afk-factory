@@ -391,7 +391,7 @@ describe("listPendingNotices", () => {
     add();
     const workItems = createSqliteWorkItemRepository(db);
     workItems.markDeleted("item-1", NOW);
-    workItems.restore("item-1");
+    workItems.restore("item-1", LATER);
 
     expect(store.listPendingNotices()).toHaveLength(1);
   });

@@ -228,6 +228,7 @@ export function summary(
     pullRequestConflicting: false,
     issueChanged: false,
     postMergeProblem: null,
+    childrenProgress: null,
     inputState: null,
     findingFixWait: null,
     findingFixOrigin: null,

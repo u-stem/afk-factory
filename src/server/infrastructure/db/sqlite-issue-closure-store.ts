@@ -1,6 +1,7 @@
 import { and, asc, eq, isNull, or } from "drizzle-orm";
 
 import type { IssueClosureStore } from "@/server/application/ports/issue-closure-store";
+import { isIssueClosureReason } from "@/server/domain/issue-closure";
 import type { AppDatabase } from "@/server/infrastructure/db/open-database";
 import {
   githubIssueClosures,
@@ -56,6 +57,7 @@ export function createSqliteIssueClosureStore(
           closedAt: githubIssueClosures.closedAt,
           commentedAt: githubIssueClosures.commentedAt,
           deletedAt: workItems.deletedAt,
+          reason: githubIssueClosures.reason,
         })
         .from(githubIssueClosures)
         .innerJoin(
@@ -69,11 +71,20 @@ export function createSqliteIssueClosureStore(
           asc(githubIssueClosures.githubNodeId),
         )
         .all()
-        .map(({ deletedAt, ...closure }) => ({
-          ...closure,
-          // 削除の印がある作業項目は、ごみ箱にある。戻せば、印が外れる。
-          inTrash: deletedAt !== null,
-        }));
+        .map(({ deletedAt, reason, ...closure }) => {
+          // 読めない理由は、変更不要と言い換えずに断る。閉じた後のコメントに、事実と違う理由を書かないため。
+          if (!isIssueClosureReason(reason)) {
+            throw new Error(
+              `Issue closure ${closure.issueId} has an unknown reason ${reason}`,
+            );
+          }
+          return {
+            ...closure,
+            reason,
+            // 削除の印がある作業項目は、ごみ箱にある。戻せば、印が外れる。
+            inTrash: deletedAt !== null,
+          };
+        });
     },
 
     markCommented(issueId, at) {

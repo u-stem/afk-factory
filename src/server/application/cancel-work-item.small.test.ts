@@ -222,6 +222,29 @@ describe("createCancelWorkItem", () => {
     ]);
   });
 
+  test("cancels a parent that waits for its children, without touching its run", () => {
+    const { cancel, finishes } = setUp({
+      status: "awaiting_children",
+      run: { result: "succeeded" },
+    });
+
+    cancel("item-1");
+
+    expect(finishes).toEqual([
+      [
+        "awaiting_children",
+        "canceled",
+        {
+          at: NOW,
+          actor: "human",
+          reason: "cancel",
+          runId: "run-1",
+          withdrawRequests: true,
+        },
+      ],
+    ]);
+  });
+
   describe("an item that waits for input", () => {
     const FAILED_RUN = {
       result: "failed",

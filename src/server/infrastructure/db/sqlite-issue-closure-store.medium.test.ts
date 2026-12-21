@@ -9,6 +9,7 @@ import type { NewWorkItem } from "@/server/domain/work-item";
 import type { AppDatabase } from "@/server/infrastructure/db/open-database";
 import { createSqliteIssueClosureStore } from "@/server/infrastructure/db/sqlite-issue-closure-store";
 import { createSqliteIssueIntakeStore } from "@/server/infrastructure/db/sqlite-issue-intake-store";
+import { createSqliteRunRepository } from "@/server/infrastructure/db/sqlite-run-repository";
 import { createSqliteWorkItemRepository } from "@/server/infrastructure/db/sqlite-work-item-repository";
 import { openTestDatabase } from "@/server/infrastructure/db/test-database.test-support";
 
@@ -122,6 +123,29 @@ describe("finish with closeIssue", () => {
     expect(intake.listUnstartedItems()).toEqual([]);
   });
 
+  test("throws, and writes nothing, for a reason that does not close an Issue", () => {
+    addIssueItem();
+
+    expect(() =>
+      createSqliteWorkItemRepository(db).finish(
+        "item-1",
+        "awaiting_input",
+        "canceled",
+        {
+          at: REQUESTED,
+          actor: "human",
+          reason: "cancel",
+          runId: null,
+          closeIssue: true,
+        },
+      ),
+    ).toThrow("Status change reason cancel cannot close an Issue");
+    expect([
+      createSqliteWorkItemRepository(db).findById("item-1")?.status,
+      closures.findByWorkItem("item-1"),
+    ]).toEqual(["awaiting_input", undefined]);
+  });
+
   test("keeps the record of the Issue, so that the intake does not add it again", () => {
     addIssueItem();
 
@@ -148,9 +172,43 @@ describe("listPending", () => {
         requestedAt: REQUESTED,
         closedAt: null,
         commentedAt: null,
+        reason: "no_change_needed",
         inTrash: false,
       },
     ]);
+  });
+
+  test("gives the reason of the completion, even for an item that was split", () => {
+    addIssueItem();
+    // 分けた後に中止し、やり直して、変更不要で完了にした親である。分割の行は残っている。
+    createSqliteRunRepository(db).add({
+      extensionRepository: null,
+      extensionSha: null,
+      id: "run-1",
+      workItemId: "item-1",
+      attempt: 1,
+      repository: "acme/blog",
+      branch: "feature/afk-1",
+      startedAt: NOW,
+    });
+    db.run(
+      sql`INSERT INTO work_item_splits (parent_id, run_id, approved_digest, created_at) VALUES ('item-1', 'run-1', 'digest-1', ${NOW.getTime()})`,
+    );
+    complete();
+
+    expect(closures.listPending().map((closure) => closure.reason)).toEqual([
+      "no_change_needed",
+    ]);
+  });
+
+  test("throws for a reason that it does not know", () => {
+    addIssueItem();
+    complete();
+    db.run(sql`UPDATE github_issue_closures SET reason = 'unknown'`);
+
+    expect(() => closures.listPending()).toThrow(
+      "Issue closure I_1 has an unknown reason unknown",
+    );
   });
 
   test("gives them in the order that the people chose, then by Issue id", () => {
@@ -233,6 +291,7 @@ describe("listPending", () => {
         requestedAt: REQUESTED,
         closedAt: null,
         commentedAt: null,
+        reason: "no_change_needed",
         inTrash: false,
       },
     ]);

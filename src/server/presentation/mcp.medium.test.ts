@@ -83,6 +83,7 @@ import { createSqliteRunRepository } from "@/server/infrastructure/db/sqlite-run
 import { createSqliteRunRequirementsRepository } from "@/server/infrastructure/db/sqlite-run-requirements-repository";
 import { createSqliteSettingChangeRepository } from "@/server/infrastructure/db/sqlite-setting-change-repository";
 import { createSqliteWorkItemRepository } from "@/server/infrastructure/db/sqlite-work-item-repository";
+import { createSqliteWorkItemSplitRepository } from "@/server/infrastructure/db/sqlite-work-item-split-repository";
 import { openTestDatabase } from "@/server/infrastructure/db/test-database.test-support";
 import { systemClock } from "@/server/infrastructure/system-clock";
 import { uuidV7IdGenerator } from "@/server/infrastructure/uuid-v7-id-generator";
@@ -184,6 +185,7 @@ beforeEach(async () => {
     stopAutoRun: () => updateFactorySettings({ autoRun: false }),
     findWorkItemIdByNumber: (number) => repository.findIdByNumber(number),
     listWorkItems: createListWorkItems({
+      splits: createSqliteWorkItemSplitRepository(db),
       postMerge: createSqlitePostMergeWatchStore(db),
       clock: systemClock,
       findingFixes,
@@ -263,7 +265,7 @@ beforeEach(async () => {
       delete: createDeleteWorkItem({ repository, clock: systemClock }),
       workItems: repository,
     }),
-    restoreWorkItem: createRestoreWorkItem({ repository }),
+    restoreWorkItem: createRestoreWorkItem({ repository, clock: systemClock }),
     retryWorkItem: createRetryWorkItem({
       workItems: repository,
       runs: runRepository,

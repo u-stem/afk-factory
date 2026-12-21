@@ -30,6 +30,7 @@ import type { AppDatabase } from "@/server/infrastructure/db/open-database";
 import { createSqliteChangeRequestRepository } from "@/server/infrastructure/db/sqlite-change-request-repository";
 import { createSqliteRunRepository } from "@/server/infrastructure/db/sqlite-run-repository";
 import { createSqliteWorkItemRepository } from "@/server/infrastructure/db/sqlite-work-item-repository";
+import { createSqliteWorkItemSplitRepository } from "@/server/infrastructure/db/sqlite-work-item-split-repository";
 
 // 本物の SQLite の上で、着手の確かめから実行の終わりまでを流す。
 // 保存先(実行、作業項目、依頼)と、答えの形(`ENTRY_REPLIES_FORMAT`)は本物で、git と GitHub とエージェントはメモリの偽にする。
@@ -293,6 +294,7 @@ export function createRunWorld(db: AppDatabase, options: RunWorldOptions) {
   const pending: Promise<void>[] = [];
   let nextRunId = 0;
   const startNext = createStartNextWorkItem({
+    splits: createSqliteWorkItemSplitRepository(db),
     settings: { get: () => settings },
     runs,
     workItems,

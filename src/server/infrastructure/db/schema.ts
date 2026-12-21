@@ -1288,6 +1288,9 @@ export const githubIssueClosures = sqliteTable("github_issue_closures", {
   closedAt: integer("closed_at", { mode: "timestamp_ms" }),
   // 期限を過ぎて、あきらめた時刻。閉じていなければ閉じるのを、閉じた後のコメントが残るときはコメントを、あきらめた。書いた後は、もう試さない。
   gaveUpAt: integer("gave_up_at", { mode: "timestamp_ms" }),
+  // 閉じた理由。予定を足すときに、完了と同じトランザクションで書く。値は domain が決める(`ISSUE_CLOSURE_REASONS`)。CHECK を付けない。
+  // 既定値 'no_change_needed' を DB に持たせるのは、行のある表に NOT NULL の列を、1つのマイグレーションで足すため。既存の行は、変更不要で完了にしたものである。
+  reason: text("reason").notNull().default("no_change_needed"),
 });
 
 // GitHub のコメントの受け取りを、初めて動かした時刻。`id` が常に 1 の1行だけを持つ。
@@ -1605,5 +1608,52 @@ export const awayPeriods = sqliteTable(
       .where(isNull(table.endedAt)),
     // 最後に終えた離席を、終えた時刻の新しい順で引く。
     index("away_periods_ended_at_idx").on(table.endedAt),
+  ],
+);
+
+// 作業項目の分割。人が、分ける案のある設計を承認して、作業項目を子に分けたことを残す。
+// 親ごとに1行である。親は子がすべて完了するのを待つ(`awaiting_children`)。
+// 作業項目を完全に消すときは、先にこの表と子の表の行を消す(docs/development/database.md の「削除」)。
+export const workItemSplits = sqliteTable(
+  "work_item_splits",
+  {
+    // ON DELETE の動作は付けない(docs/development/database.md の「列と制約の決まり」)。
+    // 主キーなので、外部キーの子の列の索引を兼ねる。
+    parentId: text("parent_id")
+      .primaryKey()
+      .references(() => workItems.id),
+    // 分ける案を書いた設計の実行。承認した設計は、この実行の設計の行(`run_designs`)にある。
+    runId: text("run_id")
+      .notNull()
+      .references(() => runs.id),
+    // 人が承認したときに見ていた設計の指紋。設計の行の `approved_digest` と同じ値である。
+    approvedDigest: text("approved_digest").notNull(),
+    // 分けた時刻。UTC のミリ秒。
+    createdAt: integer("created_at", { mode: "timestamp_ms" }).notNull(),
+  },
+  (table) => [index("work_item_splits_run_id_idx").on(table.runId)],
+);
+
+// 分割の子。分けたときに足した子の作業項目ごとに1行である。
+export const workItemSplitChildren = sqliteTable(
+  "work_item_split_children",
+  {
+    // ON DELETE の動作は付けない(docs/development/database.md の「列と制約の決まり」)。
+    // 主キーなので、外部キーの子の列の索引を兼ねる。子は、1つの親にだけ属する。
+    childId: text("child_id")
+      .primaryKey()
+      .references(() => workItems.id),
+    parentId: text("parent_id")
+      .notNull()
+      .references(() => workItemSplits.parentId),
+    // 子の順番。分ける案の `order` で、親の中で1から n まで1つずつ持つ。
+    order: integer("order").notNull(),
+    // 子が頼る、前の子の順番の JSON の配列。形は domain の `DesignChild` の `dependsOn` で、読み戻すときに確かめる。
+    dependsOn: text("depends_on").notNull(),
+    // 子が受け持つ、要件の受け入れ条件の番号の JSON の配列。1から数える。
+    criteria: text("criteria").notNull(),
+  },
+  (table) => [
+    index("work_item_split_children_parent_id_idx").on(table.parentId),
   ],
 );

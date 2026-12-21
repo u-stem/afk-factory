@@ -36,7 +36,7 @@ type FactsDeps = {
   >;
   readonly logError: RunWorkItemDeps["logError"];
   readonly parseRepoConfig: RunWorkItemDeps["parseRepoConfig"];
-} & Pick<ClosingDeps, "issues" | "products">;
+} & Pick<ClosingDeps, "issues" | "splits" | "products">;
 
 // 読めなかった欄は、止まりを妨げずに null にする。git の失敗は、止まった理由ではないため。
 async function tryRead<T>(read: () => Promise<T>): Promise<T | null> {

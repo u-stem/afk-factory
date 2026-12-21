@@ -85,6 +85,7 @@ type CleanupChange =
  * - `closeIssue`: 真なら、状態と同じトランザクションで、項目の元の Issue を閉じる予定を足す(`at` を、人が閉じると選んだ時刻にする)
  *   - 変更不要で完了にするときに、人が「元の Issue も閉じる」を選んだなら渡す。GitHub への書き込みは、ここではしない。背景の回が行う
  *   - 元が Issue でない項目には、足す予定がないので、何も書かない
+ *   - 予定には、閉じた理由として `reason` を書く。閉じた理由(`IssueClosureReason`)でない `reason` と渡すと、例外を投げる
  */
 export type StatusChange = {
   readonly at: Date;
@@ -231,14 +232,23 @@ export interface WorkItemRepository {
   /** 削除の印のない項目に、印を付ける。付けたら true、項目がないか印が付いていれば false を返す。 */
   markDeleted(id: string, deletedAt: Date): boolean;
 
-  /** 削除の印を外す。項目があれば true を返す。印のない項目も true にする。 */
-  restore(id: string): boolean;
+  /**
+   * 削除の印を外す。項目があれば true を返す。印のない項目も true にする。
+   *
+   * 戻した項目が子の完了待ちの親で、子がすべて完了していれば、同じトランザクションで親を完了にし、元の Issue を閉じる予定を足す。
+   * ごみ箱の親は、子が完了へ移っても完了にしないので、戻すときに確かめ直す。
+   *
+   * @param id 戻す項目の ID。
+   * @param restoredAt 戻した時刻。親を完了にするときの、完了の時刻と履歴の時刻にする。
+   */
+  restore(id: string, restoredAt: Date): boolean;
 
   /**
    * 削除の時刻(UTC のミリ秒)が `thresholdMs` 以前の行を、状態の履歴と実行と一緒に完全に消す。消した作業項目の数を返す。
    *
    * 消す実行ごとに、worktree、ブランチ、実行のフォルダを片付ける予定(時刻は `nowMs`)を、同じトランザクションで足す。
    * 一時停止のままの実行も、ほかの実行と同じく片付ける。
+   * 消した子の親が残り、子の完了待ちで、残りの子がすべて完了なら、同じトランザクションで親を完了にする(時刻は `nowMs`)。
    */
   purgeDeletedBefore(thresholdMs: number, nowMs: number): number;
 
@@ -366,6 +376,37 @@ export interface WorkItemRepository {
     readonly run: NewGateRedoRun;
     readonly note: string;
     readonly change: StatusChange;
+  }): boolean;
+
+  /**
+   * 分ける案のある設計を、人の承認で子に分ける。次を、1つのトランザクションで書く。
+   *
+   * - 設計の承認(`change.approval`)と、状態の履歴の1行(一時停止から子の完了待ちへ。理由は `design_split`)
+   * - 子の作業項目。並び順は、渡した順に末尾へ振る
+   * - 分割の行と、子ごとの行
+   * - 親の実行の変更(`change.run`)と、作業のフォルダの片付けの予定(`change.cleanup`)
+   *
+   * 親が一時停止で、実行が設計の門の理由(`design_review`)の一時停止で、設計の承認がまだなく、分割の行がないときだけ書く。
+   * 指紋が今の設計と合うかは、呼ぶ側が確かめる(`documentApproved`)。
+   *
+   * @param input `parentId` は親の ID。`children` は足す子と、分ける案の受け持ち。`change` は履歴の1行で、`runId` は設計を書いた実行。
+   * @returns 書いたら true。親か実行が止めた状態でないか、承認か分割がすでにあれば、何も書かずに false。
+   */
+  approveSplit(input: {
+    readonly parentId: string;
+    readonly children: readonly {
+      readonly item: NewWorkItem;
+      readonly order: number;
+      readonly dependsOn: readonly number[];
+      readonly criteria: readonly number[];
+    }[];
+    readonly change: StatusChange & {
+      readonly runId: string;
+      readonly approval: {
+        readonly document: "design";
+        readonly digest: string;
+      };
+    };
   }): boolean;
 
   /**

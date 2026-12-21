@@ -159,6 +159,7 @@ function setUpFor(
         changes.push([from, to, change]);
         return options.written ?? true;
       },
+      approveSplit: () => false,
     },
     runs: { findById: () => state.run },
     // 確かめる文書の保存先だけが、記録を持つ。もう一方は、何も持たない。
@@ -173,7 +174,10 @@ function setUpFor(
         document === "requirements" && state.recorded !== null
           ? asRequirements(state.recorded)
           : undefined,
+      findLatestOfFlow: () => undefined,
     },
+    splits: { findByParent: () => undefined },
+    idGenerator: { generate: () => "child-1" },
     git: {
       hasWorktree: async (path) => {
         worktrees.push(path);
@@ -440,3 +444,157 @@ describe.each(GATE_DOCUMENT_NAMES)(
     });
   },
 );
+
+describe("createApproveGateDocument with a split", () => {
+  const CHILD = {
+    title: "Add the tables",
+    description: "Add two tables.",
+    criteria: [1],
+    order: 1,
+    dependsOn: [],
+  };
+
+  function setUpSplit(
+    options: {
+      readonly requirements?: boolean;
+      readonly written?: boolean;
+      readonly split?: { readonly runId: string; readonly digest: string };
+    } = {},
+  ) {
+    const written: Parameters<
+      Parameters<
+        typeof createApproveGateDocument
+      >[0]["workItems"]["approveSplit"]
+    >[0][] = [];
+    const started = { count: 0 };
+    const use = createApproveGateDocument({
+      workItems: {
+        findById: () => ({ ...ITEM, status: "paused" }),
+        setStatus: () => true,
+        approveSplit: (input) => {
+          written.push(input);
+          return options.written ?? true;
+        },
+      },
+      runs: { findById: () => waitingOf("design") },
+      runDesigns: {
+        findByRun: () => ({
+          ...asDesign(RECORDED),
+          split: { children: [CHILD], noSplitReason: "" },
+        }),
+      },
+      runRequirements: {
+        findByRun: () => undefined,
+        findLatestOfFlow: () =>
+          options.requirements === false
+            ? undefined
+            : {
+                runId: "run-1",
+                attempt: 1,
+                summary: "Split",
+                acceptanceCriteria: ["The tables exist."],
+                outOfScope: [],
+                openQuestions: [],
+                digest: "r",
+                costUsd: 0,
+                activeMs: 0,
+                createdAt: AT,
+                approvedAt: AT,
+                approvedDigest: "r",
+              },
+      },
+      splits: {
+        findByParent: () =>
+          options.split === undefined
+            ? undefined
+            : {
+                parentId: ITEM.id,
+                runId: options.split.runId,
+                approvedDigest: options.split.digest,
+                createdAt: AT,
+              },
+      },
+      idGenerator: { generate: () => "child-1" },
+      git: { hasWorktree: async () => false },
+      dirs: { runs: "/data/runs" },
+      clock: { now: () => NOW },
+      onMayStart: () => {
+        started.count += 1;
+      },
+    });
+    const approve = () =>
+      use("design", ITEM.id, "run-1", { digest: RECORDED.digest });
+    return { approve, written, started };
+  }
+
+  test("adds the children and lets the parent wait, without the work tree", async () => {
+    const { approve, written, started } = setUpSplit();
+
+    expect(await approve()).toEqual({ ok: true });
+    expect(started.count).toBe(1);
+    expect(written[0]?.children[0]).toMatchObject({
+      item: {
+        id: "child-1",
+        title: "Add the tables",
+        kind: ITEM.kind,
+        productId: ITEM.productId,
+        repository: ITEM.repository,
+        source: "ui",
+        status: "todo",
+        pattern: "implementation",
+        patternChosenBy: "factory",
+        patternJudgedAt: NOW,
+      },
+      order: 1,
+      dependsOn: [],
+      criteria: [1],
+    });
+    expect(written[0]?.children[0]?.item.description).toContain(
+      "- （1）The tables exist.",
+    );
+    expect(written[0]?.change).toMatchObject({
+      reason: "design_split",
+      actor: "human",
+      runId: "run-1",
+      approval: { document: "design", digest: RECORDED.digest },
+      run: { result: "succeeded", finishedAt: NOW },
+    });
+  });
+
+  test("conflicts without approved requirements in the flow", async () => {
+    const { approve, written } = setUpSplit({ requirements: false });
+
+    expect([await approve(), written]).toEqual([
+      { ok: false, reason: "conflict" },
+      [],
+    ]);
+  });
+
+  test("conflicts when the store writes nothing", async () => {
+    const { approve, started } = setUpSplit({ written: false });
+
+    expect([await approve(), started.count]).toEqual([
+      { ok: false, reason: "conflict" },
+      0,
+    ]);
+  });
+
+  test("succeeds without writing once the same design was split", async () => {
+    const { approve, written } = setUpSplit({
+      split: { runId: "run-1", digest: RECORDED.digest },
+    });
+
+    expect([await approve(), written]).toEqual([{ ok: true }, []]);
+  });
+
+  test.each([
+    ["another run", { runId: "run-0", digest: RECORDED.digest }],
+    ["another digest", { runId: "run-1", digest: "other" }],
+  ])("does not take a split of %s as this one", async (_case, split) => {
+    const { approve, written } = setUpSplit({ split });
+
+    await approve();
+
+    expect(written).toHaveLength(1);
+  });
+});

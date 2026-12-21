@@ -1,5 +1,5 @@
 import type { FlowPattern } from "@/server/domain/flow-pattern";
-import type { WorkItemFlow } from "@/server/domain/work-item";
+import type { WorkItemFlow, WorkItemStatus } from "@/server/domain/work-item";
 
 /**
  * 分ける案の子の1件。設計が、作業項目を子に分けるときの、子の作業項目になるもの。
@@ -148,4 +148,157 @@ export function checkSplit(
     return "forward_dependency";
   }
   return undefined;
+}
+
+/**
+ * 分けた子の1件。保存先が持つ、子の作業項目と、分ける案の受け持ちを結んだもの。
+ */
+export type SplitChild = {
+  readonly childId: string;
+  readonly parentId: string;
+  /** 子の順番(`DesignChild` の `order`)。 */
+  readonly order: number;
+  /** 子が頼る、前の子の順番。 */
+  readonly dependsOn: readonly number[];
+  /** 子が受け持つ、要件の受け入れ条件の番号。1から数える。 */
+  readonly criteria: readonly number[];
+};
+
+/** 子の説明を作る材料。 */
+export type ChildDescriptionInput = {
+  readonly child: DesignChild;
+  /** 分ける案の子のすべて。頼る子の題を書くのに使う。 */
+  readonly children: readonly DesignChild[];
+  /** 人が承認した要件の受け入れ条件の本文。1件目が、番号1である。 */
+  readonly acceptanceCriteria: readonly string[];
+  /** 人が承認した設計の要約と方針。 */
+  readonly design: { readonly summary: string; readonly approach: string };
+  /**
+   * 親の作業項目の題。
+   *
+   * 番号は持たない。説明は実装のエージェントに渡り、`#<番号>` を PR の本文に写すと、GitHub が別の Issue か PR へのリンクにするため。
+   */
+  readonly parent: { readonly title: string };
+};
+
+/**
+ * 子の作業項目の説明を作る。
+ *
+ * 子は、要件と設計の段を通らずに実装から始まるので、親で承認した要件と設計のうち、子が受け持つ分を説明に入れる。
+ * 入れるのは、子の説明、受け持つ受け入れ条件の本文、設計の要約と方針、順番と頼る子、親への参照である。
+ * 範囲の外の条件の番号は、分ける案の確かめ(`checkSplit`)が断るので、ここでは来ない。来ても、書かずに飛ばす。
+ *
+ * @param input 子と、分ける案の子のすべてと、承認した要件と設計と、親。
+ * @returns Markdown の説明。
+ */
+export function childDescription(input: ChildDescriptionInput): string {
+  const { child, children, acceptanceCriteria, design, parent } = input;
+  const criteria = child.criteria.flatMap((number) => {
+    const text = acceptanceCriteria[number - 1];
+    return text === undefined ? [] : [`- （${number}）${text}`];
+  });
+  const depends = [...new Set(child.dependsOn)]
+    .toSorted((a, b) => a - b)
+    .map((order) => {
+      const before = children.find((other) => other.order === order);
+      return before === undefined
+        ? `- ${order}番目`
+        : `- ${order}番目: ${before.title}`;
+    });
+  return [
+    child.description,
+    "",
+    "## 受け持つ受け入れ条件",
+    "",
+    ...criteria,
+    "",
+    "## 親の設計",
+    "",
+    design.summary,
+    "",
+    design.approach,
+    "",
+    "## 順番",
+    "",
+    `- ${children.length}件のうち${child.order}番目である`,
+    ...(depends.length === 0
+      ? ["- 頼る子はない"]
+      : ["- 次の子の PR がマージされてから着手する", ...depends]),
+    "",
+    "## 親",
+    "",
+    `- ${parent.title}`,
+    "",
+  ].join("\n");
+}
+
+/** 前の子が、マージを済ませたとみなす状態。マージ後の CI 待ちか、完了。 */
+const MERGED_STATUSES = [
+  "merge_checking",
+  "done",
+] as const satisfies readonly WorkItemStatus[];
+
+/**
+ * 子が頼る前の子の PR が、すべてマージされたかを答える。
+ *
+ * 前の子のすべてが、マージ後の CI 待ちか完了なら、マージされている。
+ * 頼る子がなければ、真である。
+ *
+ * @param child 着手を確かめる子。
+ * @param siblings 同じ親の子のすべてと、その状態。
+ */
+export function predecessorsMerged(
+  child: Pick<SplitChild, "dependsOn">,
+  siblings: readonly (Pick<SplitChild, "order"> & {
+    readonly status: WorkItemStatus;
+  })[],
+): boolean {
+  return child.dependsOn.every((order) =>
+    siblings.some(
+      (sibling) =>
+        sibling.order === order &&
+        MERGED_STATUSES.some((status) => status === sibling.status),
+    ),
+  );
+}
+
+/**
+ * 子の進み具合。一覧の行と、親の完了の判断に使う。
+ *
+ * - `done`: 完了の子の数
+ * - `total`: 子の数
+ * - `stalled`: 失敗か中止の子があるか。あれば、人に知らせ、自動では親を完了にしない
+ */
+export type ChildrenProgress = {
+  readonly done: number;
+  readonly total: number;
+  readonly stalled: boolean;
+};
+
+/**
+ * 子の状態から、子の進み具合を数える。
+ *
+ * @param statuses 子のすべての状態。
+ */
+export function childrenProgressOf(
+  statuses: readonly WorkItemStatus[],
+): ChildrenProgress {
+  return {
+    done: statuses.filter((status) => status === "done").length,
+    total: statuses.length,
+    stalled: statuses.some(
+      (status) => status === "failed" || status === "canceled",
+    ),
+  };
+}
+
+/**
+ * 親を完了にしてよいかを答える。子がすべて完了しているときだけ、真である。
+ *
+ * 子が1つもなければ、偽である。中止の子が1つでもあれば、偽である。
+ *
+ * @param statuses 子のすべての状態。
+ */
+export function allChildrenDone(statuses: readonly WorkItemStatus[]): boolean {
+  return statuses.length > 0 && statuses.every((status) => status === "done");
 }

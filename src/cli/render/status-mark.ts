@@ -19,6 +19,7 @@ export const SECTION_MARKS: Record<SectionId, MarkKind> = {
   paused: "idle",
   running: "running",
   merge_checking: "running",
+  awaiting_children: "running",
   todo: "idle",
   on_hold: "idle",
 };

@@ -971,6 +971,37 @@
 - 画面と API が、実行ごとに読む
   - MCP の入口には、文を出さない
 
+### work_item_splits
+
+| 列                | 型      | 意味                                                         |
+| ----------------- | ------- | ------------------------------------------------------------ |
+| `parent_id`       | text    | 主キー。分けた親の作業項目。`work_items.id` への外部キー     |
+| `run_id`          | text    | NOT NULL。分ける案を書いた設計の実行。`runs.id` への外部キー |
+| `approved_digest` | text    | NOT NULL。人が承認したときに見ていた設計の指紋               |
+| `created_at`      | integer | NOT NULL。分けた時刻。UTC のミリ秒（`timestamp_ms`）         |
+
+- 分ける案のある設計を人が承認して、作業項目を子に分けた記録を持つ
+  - 承認と同じトランザクションで、作業項目の保存先が1行足す（`approveSplit`）
+- 親ごとに1行で、主キーが外部キーの子の列の索引を兼ねる
+- `run_id` に索引を置く
+- 作業項目を完全に消すときは、先にこの表の行を消す
+
+### work_item_split_children
+
+| 列           | 型      | 意味                                                     |
+| ------------ | ------- | -------------------------------------------------------- |
+| `child_id`   | text    | 主キー。足した子の作業項目。`work_items.id` への外部キー |
+| `parent_id`  | text    | NOT NULL。親。`work_item_splits.parent_id` への外部キー  |
+| `order`      | integer | NOT NULL。子の順番。親の中で1から n まで                 |
+| `depends_on` | text    | NOT NULL。頼る前の子の順番の JSON の配列                 |
+| `criteria`   | text    | NOT NULL。受け持つ受け入れ条件の番号の JSON の配列       |
+
+- 分割の子ごとに1行を持つ
+  - 子は1つの親にだけ属するので、主キーは `child_id` である
+- `parent_id` に索引を置く
+- JSON の列は、読み戻すときに infrastructure で形を確かめる
+- 消す項目が子でも親でも、作業項目を完全に消すときは、先にこの表の行を消す
+
 ### design_redos
 
 | 列                | 型      | 意味                                                                       |
@@ -1362,17 +1393,30 @@
 | 列               | 型      | 意味                                                                |
 | ---------------- | ------- | ------------------------------------------------------------------- |
 | `github_node_id` | text    | 主キー。Issue の ID。`github_issues.github_node_id` への外部キー    |
-| `requested_at`   | integer | 人が閉じると選んだ時刻。NOT NULL。UTC のミリ秒（`timestamp_ms`）    |
+| `requested_at`   | integer | 閉じる予定を足した時刻。NOT NULL。UTC のミリ秒（`timestamp_ms`）    |
 | `commented_at`   | integer | 閉じた後のコメントを書き終えた時刻。NULL なら、書き終えていない     |
 | `closed_at`      | integer | 閉じた時刻。NULL なら、閉じていない。最初から閉じていたときも、書く |
 | `gave_up_at`     | integer | 期限を過ぎて、あきらめた時刻。NULL なら、あきらめていない           |
+| `reason`         | text    | 閉じた理由。NOT NULL。既定値 `no_change_needed`                     |
 
-- 変更不要で完了にした項目の、元の Issue を閉じる予定を、Issue の記録ごとに1行で持つ
+- 元の Issue を閉じる予定を、Issue の記録ごとに1行で持つ
+  - 対象は、変更不要で完了にした項目と、子がすべて完了した親である
   - 流れは、[pipeline.md](../factory/pipeline.md) の「元の Issue を閉じる」にある
   - 行を足すのは、人が閉じると選んで、元が Issue の項目を完了にするトランザクションである
     - 完了にするのと同じトランザクションで書く
     - 同じ Issue の行が、すでにあれば、何も変えない
+  - 子がすべて完了して、ファクトリーが親を完了にするトランザクションでも、行を足す
+    - このときは、人の選びを待たない
   - 閉じないと選んだ項目と、元が Issue でない項目には、行を書かない
+- `reason` は、予定を足すトランザクションで、状態の履歴の理由と同じ値を書く
+  - 値は、`no_change_needed`（変更不要で完了）と `children_done`（子がすべて完了）である
+  - 値は domain が決める（`src/server/domain/issue-closure.ts` の `ISSUE_CLOSURE_REASONS`）
+  - 閉じた後のコメントは、この値で理由を書き分ける
+  - 分割の行の有無からは決めない
+    - 分けた親を中止し、やり直して、変更不要で完了にすることがあるため
+  - CHECK 制約は付けない（「列と制約の決まり」）
+  - 既定値を DB に持たせるのは、行のある表に NOT NULL の列を、1つのマイグレーションで足すため
+    - 既にある行は、変更不要で完了にしたものとして扱う
 - 状態は、行の有無と時刻から決める（`issueCloseStateOf`）
   - 行がない: 閉じないと選んだ
   - `closed_at` がある: 閉じた

@@ -97,6 +97,8 @@ type Options = {
   readonly blobs?: Readonly<Record<string, string>>;
   /** 作業項目の元の Issue。省くと、Issue から足した項目ではない。 */
   readonly issue?: IssueLocation;
+  /** 項目が設計で分けた子なら、親の元の Issue。 */
+  readonly parentIssue?: IssueLocation;
   /** true なら、作業項目はプロダクトを持たない(プロダクトの行を引けない)。 */
   readonly noProduct?: boolean;
   /** PR のリポジトリの、登録した GitHub の ID。省くと、登録した行がない。 */
@@ -393,7 +395,14 @@ function setUp(options: Options = {}) {
       logError: (message, error) => {
         logged.push(`${message} ${String(error)}`);
       },
-      issues: { findByWorkItem: () => options.issue },
+      issues: {
+        findByWorkItem: (id) =>
+          id === "parent" ? options.parentIssue : options.issue,
+      },
+      splits: {
+        findParentOf: () =>
+          options.parentIssue === undefined ? undefined : "parent",
+      },
       products: {
         findRunLimits: () => undefined,
         findRepository: (productId, fullName) =>
@@ -1194,6 +1203,31 @@ describe("the line that closes the Issue", () => {
     expect(world.created[0]?.body).toStartWith(
       "Added search.\n\nCloses #27\n\n<details>",
     );
+  });
+
+  test("refers to the Issue of the parent without closing it, for a child of a split", async () => {
+    const world = setUp({
+      parentIssue: ISSUE,
+      written: { keepsIssueOpen: false },
+      messages: ["Closes #27"],
+    });
+
+    await world.run();
+
+    expect(world.created[0]?.body).toStartWith(
+      "Added search.\n\nRefs #27\n\n<details>",
+    );
+    expect(world.finished[0]?.changeSummary?.flags).toEqual([
+      { kind: "closing_reference", count: 1 },
+    ]);
+  });
+
+  test("adds no line for a child whose parent did not come from an Issue", async () => {
+    const world = setUp({});
+
+    await world.run();
+
+    expect(world.created[0]?.body).toStartWith("Added search.\n\n<details>");
   });
 
   test("refers to the Issue without closing it when the text keeps the Issue open", async () => {

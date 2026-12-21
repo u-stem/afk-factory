@@ -12,6 +12,11 @@ import type {
   WorkItemStatus,
   WorkItemSummary,
 } from "@/shared/api-types";
+import {
+  CHILDREN_STALLED_TEXT,
+  type ChildrenProgressField,
+  childrenProgressText,
+} from "@/shared/children-progress-text";
 import { formatReleaseTime } from "@/shared/date-format";
 import { formatMinutes } from "@/shared/duration";
 import type { FindingFixWait } from "@/shared/finding-fix-text";
@@ -134,6 +139,7 @@ export const START_BLOCKER_LABELS = {
   extension_invalid: "拡張リポジトリの中身が正しくありません",
   investigation_backlog:
     "確認待ちの調査が上限に達しています。結果を確認すると着手します",
+  predecessor_unmerged: "前の子の PR がマージされるのを待っています",
   ci_running: "CI を待っています（最長30分）",
   repository_busy: "同じリポジトリの作業が終わるのを待っています",
   pull_request_busy: "この PR の別の作業が終わるのを待っています",
@@ -920,6 +926,7 @@ export function stallReasonText(
   > &
     CancelReasonField &
     PostMergeProblemField &
+    ChildrenProgressField &
     FixStopField,
   now: number,
   timeZone?: string,
@@ -968,6 +975,11 @@ export function stallReasonText(
       return item.postMergeProblem == null
         ? undefined
         : postMergeBandText(item.postMergeProblem, item.postMergeUnwatched);
+    // 失敗か中止の子があるときは、人が決める。子が進んでいる間は、進まない理由ではない。
+    case "awaiting_children":
+      return item.childrenProgress?.stalled === true
+        ? CHILDREN_STALLED_TEXT
+        : undefined;
     case "running":
     case "in_review":
     case "reported":
@@ -995,6 +1007,7 @@ export function stallBandTextOf(
   > &
     CancelReasonField &
     PostMergeProblemField &
+    ChildrenProgressField &
     FixStopField & {
       readonly changeRequestWait?: ChangeRequestWait | undefined;
     },
@@ -1104,6 +1117,7 @@ export type RowNote = (
  * ほかに付け足す文がなければ、その文だけを付け足す。ほかの文は、1つだけ出す決まりだが、この文は並べて出す。
  * 項目の状態とは別の事実で、ほかの文を隠さず、ほかの文にも隠されないため。
  * マージのコミットの CI を待つ項目は、PR の番号(GitHub で CI を確かめに行ける近道)を出し、その後ろに、人に知らせる問題(`postMergeProblem`)の文を添える。
+ * 子の完了待ちの親は、子の進み具合(`childrenProgress`)を出す。失敗か中止の子があれば、そのことも言う。
  *
  * @param item 行の作業項目。実行を始めていない修正依頼があるかと、PR が衝突しているかは、確認待ちの行の文に使う。
  *   `issueChanged` は、元の Issue に、確認済みにしていない変化があるか。省くと、変化はないとする。
@@ -1125,7 +1139,8 @@ export function rowNoteOf(
     | "inputState"
   > &
     CancelReasonField &
-    PostMergeProblemField & {
+    PostMergeProblemField &
+    ChildrenProgressField & {
       readonly kind?: WorkItemKind;
       readonly findingFixWait?: FindingFixWait | null | undefined;
       readonly findingFixOrigin?:
@@ -1155,7 +1170,8 @@ function stateRowNoteOf(
     | "inputState"
   > &
     CancelReasonField &
-    PostMergeProblemField & {
+    PostMergeProblemField &
+    ChildrenProgressField & {
       readonly kind?: WorkItemKind;
       readonly findingFixWait?: FindingFixWait | null | undefined;
       readonly findingFixOrigin?:
@@ -1165,6 +1181,12 @@ function stateRowNoteOf(
   now: number,
   timeZone?: string,
 ): RowNote | undefined {
+  // 子の完了待ちの親の行には、子の進み具合を出す。失敗か中止の子があれば、そのことも言う。
+  if (item.status === "awaiting_children") {
+    return item.childrenProgress == null
+      ? undefined
+      : { kind: "text", text: childrenProgressText(item.childrenProgress) };
+  }
   if (item.status === "running") {
     const progress = progressNoteOf(item, fixLimit);
     return progress === undefined

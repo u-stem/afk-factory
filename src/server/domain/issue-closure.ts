@@ -1,4 +1,5 @@
 import { FACTORY_POST_MARKER } from "@/server/domain/github-comment";
+import { isOneOf } from "@/server/domain/is-one-of";
 
 /**
  * 変更不要で完了にした項目の、元の Issue を閉じる予定の、状態。
@@ -37,7 +38,29 @@ export function issueCloseStateOf(
 }
 
 /**
- * 変更不要で完了にしたことを、閉じた後の Issue に知らせるコメントの全文。
+ * 元の Issue を閉じた理由。
+ *
+ * - `no_change_needed`: 人が、変更不要で完了にして、「元の Issue も閉じる」を選んだ
+ * - `children_done`: 作業項目を子に分け、子がすべて完了したので、ファクトリーが親を完了にした
+ */
+export type IssueClosureReason = (typeof ISSUE_CLOSURE_REASONS)[number];
+
+// 閉じた理由の一覧。閉じる予定の行が、理由の列に持つ値である。
+const ISSUE_CLOSURE_REASONS = ["no_change_needed", "children_done"] as const;
+
+/**
+ * 値が、閉じた理由の1つか。
+ *
+ * @param value 保存先から読んだ文字列か、状態の履歴の理由。
+ */
+export function isIssueClosureReason(
+  value: string,
+): value is IssueClosureReason {
+  return isOneOf(ISSUE_CLOSURE_REASONS, value);
+}
+
+/**
+ * 項目を完了にしたことを、閉じた後の Issue に知らせるコメントの全文。
  *
  * 閉じる操作が通った後に書く。閉じられていない Issue に、閉じたと書かないため。
  *
@@ -46,13 +69,26 @@ export function issueCloseStateOf(
  * Issue の文も、エージェントの文も、写さない。この Mac の場所も、書かない。
  *
  * @param workItemNumber 画面に出る、作業項目の通し番号。
+ * @param reason 閉じた理由。省くと、変更不要で完了にしたとき。
  */
-export function issueClosingNoticeText(workItemNumber: number): string {
-  return [
-    FACTORY_POST_MARKER,
-    `afk-factory がこの Issue の作業項目 ${workItemNumber} を変更不要として完了にしました。`,
-    "エージェントがすでに解消済みで変更は要らないと結論したためです。この Issue を閉じました。",
-  ].join("\n");
+export function issueClosingNoticeText(
+  workItemNumber: number,
+  reason: IssueClosureReason = "no_change_needed",
+): string {
+  switch (reason) {
+    case "no_change_needed":
+      return [
+        FACTORY_POST_MARKER,
+        `afk-factory がこの Issue の作業項目 ${workItemNumber} を変更不要として完了にしました。`,
+        "エージェントがすでに解消済みで変更は要らないと結論したためです。この Issue を閉じました。",
+      ].join("\n");
+    case "children_done":
+      return [
+        FACTORY_POST_MARKER,
+        `afk-factory がこの Issue の作業項目 ${workItemNumber} を完了にしました。`,
+        "作業項目を分けた子の作業項目が、すべて完了したためです。この Issue を閉じました。",
+      ].join("\n");
+  }
 }
 
 /**

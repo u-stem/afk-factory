@@ -1,0 +1,369 @@
+import { afterEach, beforeEach, describe, expect, test } from "bun:test";
+
+import { sql } from "drizzle-orm";
+
+import type { WorkItemRepository } from "@/server/application/ports/work-item-repository";
+import type { WorkItemSplitRepository } from "@/server/application/ports/work-item-split-repository";
+import type { NewWorkItem } from "@/server/domain/work-item";
+import type { AppDatabase } from "@/server/infrastructure/db/open-database";
+import { createSqliteIssueClosureStore } from "@/server/infrastructure/db/sqlite-issue-closure-store";
+import { createSqliteIssueIntakeStore } from "@/server/infrastructure/db/sqlite-issue-intake-store";
+import { createSqliteRunRepository } from "@/server/infrastructure/db/sqlite-run-repository";
+import { createSqliteWorkItemRepository } from "@/server/infrastructure/db/sqlite-work-item-repository";
+import { createSqliteWorkItemSplitRepository } from "@/server/infrastructure/db/sqlite-work-item-split-repository";
+import { openTestDatabase } from "@/server/infrastructure/db/test-database.test-support";
+
+const NOW = new Date("2026-12-21T09:00:00.000Z");
+const LATER = new Date("2026-12-21T10:00:00.000Z");
+
+let db: AppDatabase;
+let items: WorkItemRepository;
+let splits: WorkItemSplitRepository;
+
+function newItem(id: string, source: NewWorkItem["source"]): NewWorkItem {
+  return {
+    id,
+    title: `Title ${id}`,
+    kind: "feature",
+    description: "",
+    productId: null,
+    repository: null,
+    source,
+    status: "todo",
+    createdAt: NOW,
+    updatedAt: NOW,
+  };
+}
+
+beforeEach(() => {
+  db = openTestDatabase();
+  items = createSqliteWorkItemRepository(db);
+  splits = createSqliteWorkItemSplitRepository(db);
+  createSqliteIssueIntakeStore(db, () => {}).addItem({
+    issue: {
+      id: "I_1",
+      repository: "acme/blog",
+      repositoryId: "R_1",
+      number: 7,
+      url: "https://github.com/acme/blog/issues/7",
+    },
+    item: newItem("parent", "github_issue"),
+    labeledAt: NOW,
+    at: NOW,
+  });
+  createSqliteRunRepository(db).add({
+    extensionRepository: null,
+    extensionSha: null,
+    id: "run-1",
+    workItemId: "parent",
+    attempt: 1,
+    repository: "acme/blog",
+    branch: "feature/afk-1",
+    startedAt: NOW,
+  });
+  db.run(sql`UPDATE work_items SET status = 'paused' WHERE id = 'parent'`);
+  db.run(
+    sql`UPDATE runs SET result = 'paused', pause_reason = 'design_review' WHERE id = 'run-1'`,
+  );
+  db.run(
+    sql`INSERT INTO run_designs (run_id, design, digest, cost_usd, active_ms, created_at) VALUES ('run-1', '{}', 'digest-1', 0, 0, ${NOW.getTime()})`,
+  );
+});
+
+afterEach(() => {
+  db.$client.close();
+});
+
+function approve() {
+  return items.approveSplit({
+    parentId: "parent",
+    children: [
+      {
+        item: newItem("child-1", "ui"),
+        order: 1,
+        dependsOn: [],
+        criteria: [1],
+      },
+      {
+        item: newItem("child-2", "ui"),
+        order: 2,
+        dependsOn: [1],
+        criteria: [2, 3],
+      },
+    ],
+    change: {
+      at: NOW,
+      actor: "human",
+      reason: "design_split",
+      runId: "run-1",
+      approval: { document: "design", digest: "digest-1" },
+      run: { result: "succeeded", finishedAt: NOW, pauseReason: null },
+    },
+  });
+}
+
+// 子を、確認待ちを通さずに、完了か中止にする。
+function finishChild(id: string, to: "done" | "canceled") {
+  db.run(sql`UPDATE work_items SET status = 'in_review' WHERE id = ${id}`);
+  return items.finish(id, "in_review", to, {
+    at: LATER,
+    actor: "factory",
+    reason: to === "done" ? "pr_merged" : "pr_closed",
+    runId: null,
+  });
+}
+
+describe("approveSplit", () => {
+  test("writes the approval, the children, the split and the parent in one go", () => {
+    expect(approve()).toBe(true);
+
+    expect({
+      parent: items.findById("parent")?.status,
+      children: ["child-1", "child-2"].map((id) => items.findById(id)?.status),
+      split: splits.findByParent("parent"),
+      listed: splits.listChildren("parent"),
+      parentOf: splits.findParentOf("child-2"),
+      approved: db.values(
+        sql`SELECT approved_digest FROM run_designs WHERE run_id = 'run-1'`,
+      ),
+      run: createSqliteRunRepository(db).findById("run-1")?.result,
+      last: items.lastStatusChange("parent"),
+    }).toEqual({
+      parent: "awaiting_children",
+      children: ["todo", "todo"],
+      split: {
+        parentId: "parent",
+        runId: "run-1",
+        approvedDigest: "digest-1",
+        createdAt: NOW,
+      },
+      listed: [
+        {
+          childId: "child-1",
+          parentId: "parent",
+          order: 1,
+          dependsOn: [],
+          criteria: [1],
+        },
+        {
+          childId: "child-2",
+          parentId: "parent",
+          order: 2,
+          dependsOn: [1],
+          criteria: [2, 3],
+        },
+      ],
+      parentOf: "parent",
+      approved: [["digest-1"]],
+      run: "succeeded",
+      last: {
+        from: "paused",
+        to: "awaiting_children",
+        reason: "design_split",
+        runId: "run-1",
+      },
+    });
+  });
+
+  test("writes nothing the second time", () => {
+    approve();
+
+    expect(approve()).toBe(false);
+  });
+
+  test("writes nothing when the run does not stop at the gate of the design", () => {
+    db.run(sql`UPDATE runs SET pause_reason = 'user' WHERE id = 'run-1'`);
+
+    expect([approve(), splits.listChildren("parent")]).toEqual([false, []]);
+  });
+
+  test("writes nothing when the split is there but the design is not approved", () => {
+    db.run(
+      sql`INSERT INTO work_item_splits (parent_id, run_id, approved_digest, created_at) VALUES ('parent', 'run-1', 'digest-1', ${NOW.getTime()})`,
+    );
+
+    expect(approve()).toBe(false);
+  });
+
+  test("writes nothing when the parent is not paused", () => {
+    db.run(sql`UPDATE work_items SET status = 'running' WHERE id = 'parent'`);
+
+    expect(approve()).toBe(false);
+  });
+});
+
+describe("the parent of the children", () => {
+  test("is done, and its Issue is to be closed, once every child is done", () => {
+    approve();
+    finishChild("child-1", "done");
+    const halfway = items.findById("parent")?.status;
+    finishChild("child-2", "done");
+
+    expect({
+      halfway,
+      parent: items.findById("parent")?.status,
+      last: items.lastStatusChange("parent"),
+      closures: createSqliteIssueClosureStore(db)
+        .listPending()
+        .map((closure) => closure.reason),
+    }).toEqual({
+      halfway: "awaiting_children",
+      parent: "done",
+      last: {
+        from: "awaiting_children",
+        to: "done",
+        reason: "children_done",
+        runId: null,
+      },
+      closures: ["children_done"],
+    });
+  });
+
+  test("keeps waiting when a child was canceled", () => {
+    approve();
+    finishChild("child-1", "canceled");
+    finishChild("child-2", "done");
+
+    expect(items.findById("parent")?.status).toBe("awaiting_children");
+  });
+
+  test("keeps waiting when a child has a status that is not known", () => {
+    approve();
+    finishChild("child-1", "done");
+    db.run(sql`UPDATE work_items SET status = 'unknown' WHERE id = 'child-1'`);
+    finishChild("child-2", "done");
+
+    expect(items.findById("parent")?.status).toBe("awaiting_children");
+  });
+
+  test("is left as it is when it no longer waits", () => {
+    approve();
+    db.run(sql`UPDATE work_items SET status = 'canceled' WHERE id = 'parent'`);
+    finishChild("child-1", "done");
+    finishChild("child-2", "done");
+
+    expect(items.findById("parent")?.status).toBe("canceled");
+  });
+
+  test("is left waiting, without closing its Issue, while it is in the trash", () => {
+    approve();
+    db.run(
+      sql`UPDATE work_items SET deleted_at = ${NOW.getTime()} WHERE id = 'parent'`,
+    );
+    finishChild("child-1", "done");
+    finishChild("child-2", "done");
+
+    expect({
+      parent: db.$client
+        .query<{ status: string }, []>(
+          "SELECT status FROM work_items WHERE id = 'parent'",
+        )
+        .get()?.status,
+      closures: createSqliteIssueClosureStore(db).listPending().length,
+    }).toEqual({ parent: "awaiting_children", closures: 0 });
+  });
+
+  test("is done, and its Issue is to be closed, when it is restored after every child is done", () => {
+    approve();
+    items.markDeleted("parent", NOW);
+    finishChild("child-1", "done");
+    finishChild("child-2", "done");
+    const restoredAt = new Date("2026-12-21T11:00:00.000Z");
+
+    expect(items.restore("parent", restoredAt)).toBe(true);
+    expect({
+      parent: items.findById("parent")?.status,
+      changedAt: db.values(
+        sql`SELECT changed_at FROM work_item_status_changes WHERE work_item_id = 'parent' AND to_status = 'done'`,
+      ),
+      closures: createSqliteIssueClosureStore(db).listPending().length,
+    }).toEqual({
+      parent: "done",
+      changedAt: [[restoredAt.getTime()]],
+      closures: 1,
+    });
+  });
+
+  test("keeps waiting when it is restored before every child is done", () => {
+    approve();
+    items.markDeleted("parent", NOW);
+    finishChild("child-1", "done");
+
+    items.restore("parent", LATER);
+
+    expect(items.findById("parent")?.status).toBe("awaiting_children");
+  });
+});
+
+describe("the reads", () => {
+  test("find nothing for an item that was not split", () => {
+    expect([
+      splits.findByParent("child-1"),
+      splits.findParentOf("parent"),
+      splits.listChildren("parent"),
+    ]).toEqual([undefined, undefined, []]);
+  });
+
+  test.each(["not json", '["one"]'])(
+    "throw for a child whose list is %s",
+    (text) => {
+      approve();
+      db.run(
+        sql`UPDATE work_item_split_children SET criteria = ${text} WHERE child_id = 'child-1'`,
+      );
+
+      expect(() => splits.listChildren("parent")).toThrow(
+        "Work item split child child-1 has an invalid list",
+      );
+    },
+  );
+});
+
+describe("purgeDeletedBefore", () => {
+  test("drops the split of a purged parent and the rows of a purged child", () => {
+    approve();
+    items.markDeleted("parent", NOW);
+    items.markDeleted("child-1", NOW);
+
+    items.purgeDeletedBefore(LATER.getTime(), LATER.getTime());
+
+    expect([
+      splits.findByParent("parent"),
+      splits.findParentOf("child-2"),
+      items.findById("child-2")?.status,
+    ]).toEqual([undefined, undefined, "todo"]);
+  });
+
+  test("finishes the parent when the children left are all done", () => {
+    approve();
+    finishChild("child-1", "done");
+    items.markDeleted("child-2", NOW);
+    const nowMs = Date.UTC(2026, 11, 22);
+
+    items.purgeDeletedBefore(LATER.getTime(), nowMs);
+
+    expect({
+      children: splits.listChildren("parent").map((child) => child.childId),
+      parent: items.findById("parent")?.status,
+      changedAt: db.values(
+        sql`SELECT changed_at FROM work_item_status_changes WHERE work_item_id = 'parent' AND to_status = 'done'`,
+      ),
+      closures: createSqliteIssueClosureStore(db).listPending().length,
+    }).toEqual({
+      children: ["child-1"],
+      parent: "done",
+      changedAt: [[nowMs]],
+      closures: 1,
+    });
+  });
+
+  test("keeps the parent waiting when no child is left", () => {
+    approve();
+    items.markDeleted("child-1", NOW);
+    items.markDeleted("child-2", NOW);
+
+    items.purgeDeletedBefore(LATER.getTime(), LATER.getTime());
+
+    expect(items.findById("parent")?.status).toBe("awaiting_children");
+  });
+});

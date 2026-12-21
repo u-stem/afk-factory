@@ -26,6 +26,7 @@ import { seedProducts, seedSettings } from "./products";
 import { seedResults } from "./results";
 import { seedReviews } from "./reviews";
 import { seedRevisions } from "./revisions";
+import { seedSplits } from "./splits";
 import { seedStops } from "./stops";
 
 /** 見本を作った場所。 */
@@ -91,6 +92,7 @@ export async function buildShowcase(
     await seedRevisions(context);
     seedResults(context);
     seedGates(context);
+    seedSplits(context);
     seedIntake(context);
     seedReviews(context);
     // 画面を開くたびに複製から差分を読む項目なので、データの置き場の複製も作る。

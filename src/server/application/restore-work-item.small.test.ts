@@ -3,9 +3,12 @@ import { describe, expect, test } from "bun:test";
 import type { WorkItemRepository } from "@/server/application/ports/work-item-repository";
 import { createRestoreWorkItem } from "@/server/application/restore-work-item";
 
-// 項目があるかを決めた保存先で組み立て、渡された ID を記録する。
+const NOW = new Date("2026-12-21T09:00:00.000Z");
+
+// 項目があるかを決めた保存先で組み立て、渡された ID と時刻を記録する。
 function setUp(found: boolean) {
   const ids: string[] = [];
+  const times: Date[] = [];
   const repository: WorkItemRepository = {
     add: () => {},
     listUnfinished: () => [],
@@ -15,8 +18,9 @@ function setUp(found: boolean) {
     findIdByNumber: () => undefined,
     update: () => {},
     markDeleted: () => false,
-    restore: (id) => {
+    restore: (id, restoredAt) => {
       ids.push(id);
+      times.push(restoredAt);
       return found;
     },
     purgeDeletedBefore: () => 0,
@@ -33,11 +37,19 @@ function setUp(found: boolean) {
     parkForInput: () => false,
     startContinuation: () => false,
     redoGate: () => false,
+    approveSplit: () => false,
     lastStatusChange: () => undefined,
     countOpenPullRequests: () => 0,
     listDefects: () => [],
   };
-  return { restoreWorkItem: createRestoreWorkItem({ repository }), ids };
+  return {
+    restoreWorkItem: createRestoreWorkItem({
+      repository,
+      clock: { now: () => NOW },
+    }),
+    ids,
+    times,
+  };
 }
 
 describe("createRestoreWorkItem", () => {
@@ -62,5 +74,13 @@ describe("createRestoreWorkItem", () => {
     restoreWorkItem("item-a");
 
     expect(ids).toEqual(["item-a"]);
+  });
+
+  test("restores the item at the time of the clock", () => {
+    const { restoreWorkItem, times } = setUp(true);
+
+    restoreWorkItem("item-a");
+
+    expect(times).toEqual([NOW]);
   });
 });

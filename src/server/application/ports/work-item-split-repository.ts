@@ -1,0 +1,25 @@
+import type { SplitChild } from "@/server/domain/work-item-split";
+
+/** 作業項目の分割。人が分ける案のある設計を承認して、項目を子に分けたことの記録。 */
+type WorkItemSplit = {
+  readonly parentId: string;
+  /** 分ける案を書いた設計の実行。 */
+  readonly runId: string;
+  /** 人が承認したときに見ていた設計の指紋。 */
+  readonly approvedDigest: string;
+  readonly createdAt: Date;
+};
+
+/**
+ * 作業項目の分割の保存先。読むだけである。
+ *
+ * 分割は、設計の承認と同じトランザクションで、作業項目の保存先が書く(`WorkItemRepository.approveSplit`)。
+ */
+export interface WorkItemSplitRepository {
+  /** 親の項目の分割を読む。分けていなければ undefined。 */
+  findByParent(parentId: string): WorkItemSplit | undefined;
+  /** 子の項目の親の ID を読む。分けた子でなければ undefined。 */
+  findParentOf(childId: string): string | undefined;
+  /** 親の項目の子を、順番(`order`)の順に読む。分けていなければ空。 */
+  listChildren(parentId: string): readonly SplitChild[];
+}

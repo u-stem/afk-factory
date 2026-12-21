@@ -20,6 +20,7 @@ import type { AppDatabase } from "@/server/infrastructure/db/open-database";
 import { createSqliteChangeRequestRepository } from "@/server/infrastructure/db/sqlite-change-request-repository";
 import { createSqliteRunRepository } from "@/server/infrastructure/db/sqlite-run-repository";
 import { createSqliteWorkItemRepository } from "@/server/infrastructure/db/sqlite-work-item-repository";
+import { createSqliteWorkItemSplitRepository } from "@/server/infrastructure/db/sqlite-work-item-split-repository";
 import { openTestDatabase } from "@/server/infrastructure/db/test-database.test-support";
 
 // 本物の保存先(SQLite)で、衝突した PR の自動の解消を、並べるところから、修正の実行を始めるところまで通す。
@@ -147,6 +148,7 @@ function build(settings: { autoRun: boolean }) {
   });
   let nextId = 0;
   const startNext = createStartNextWorkItem({
+    splits: createSqliteWorkItemSplitRepository(db),
     settings: { get: () => current },
     runs,
     workItems: items,

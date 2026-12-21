@@ -125,6 +125,7 @@ const LISTED: ListedWorkItem = {
   pullRequestConflicting: false,
   issueChanged: false,
   postMergeProblem: null,
+  childrenProgress: null,
   inputState: null,
   findingFixWait: null,
   findingFixOrigin: null,
@@ -298,6 +299,8 @@ const CASES: readonly Case[] = [
         "A hint for the row on the screen; the caller reads issue_changed in the attention of the factory instead.",
       postMergeProblem:
         "A hint for the row on the screen; the caller reads post_merge_problem in the attention of the factory instead.",
+      childrenProgress:
+        "A hint for the row on the screen about the children of a split item; the caller tells such a parent by its status and reads each child as an item of its own.",
       inputState:
         "A hint for the row on the screen about the stop that the user answers; the MCP entry has no continue operation (docs/development/entries.md).",
       findingFixWait:

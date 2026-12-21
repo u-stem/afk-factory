@@ -22,6 +22,7 @@ import type {
 import { isFlowPattern, isPatternChooser } from "@/server/domain/flow-pattern";
 import { byDocument, GATE_DOCUMENTS } from "@/server/domain/gate-document";
 import { isOneOf } from "@/server/domain/is-one-of";
+import { isIssueClosureReason } from "@/server/domain/issue-closure";
 import { needsPatternJudgement } from "@/server/domain/pattern-routing";
 import { ownsWorkTree } from "@/server/domain/run";
 import type { Result } from "@/server/domain/validation";
@@ -37,6 +38,7 @@ import {
   type WorkItemStatus,
 } from "@/server/domain/work-item";
 import { planMove } from "@/server/domain/work-item-order";
+import { allChildrenDone } from "@/server/domain/work-item-split";
 import {
   canTransition,
   isStatusChangeReason,
@@ -77,6 +79,8 @@ import {
   runs,
   runSessions,
   workItems,
+  workItemSplitChildren,
+  workItemSplits,
   workItemStatusChanges,
 } from "@/server/infrastructure/db/schema";
 import { recordAuditSightings } from "@/server/infrastructure/db/sqlite-audit-proposal-store";
@@ -310,7 +314,12 @@ export function recordStatusChange(
       .run();
   }
   // 元の Issue を閉じる予定を足す。元が Issue でない項目は、Issue の行を持たないので、何も足さない。同じ Issue の予定は、1つまでである。
+  // 閉じた理由は、状態の履歴の理由と同じ値で、予定の行に書く。閉じた後のコメントが、理由を書き分けるため。
   if (change.closeIssue === true) {
+    const reason = change.reason;
+    if (!isIssueClosureReason(reason)) {
+      throw new Error(`Status change reason ${reason} cannot close an Issue`);
+    }
     const issue = tx
       .select({ id: githubIssues.githubNodeId })
       .from(githubIssues)
@@ -318,7 +327,7 @@ export function recordStatusChange(
       .get();
     if (issue !== undefined) {
       tx.insert(githubIssueClosures)
-        .values({ githubNodeId: issue.id, requestedAt: change.at })
+        .values({ githubNodeId: issue.id, requestedAt: change.at, reason })
         .onConflictDoNothing()
         .run();
     }
@@ -342,6 +351,65 @@ export function recordStatusChange(
       .where(eq(runCleanups.runId, change.cleanup.runId))
       .run();
   }
+  if (to === "done") finishParentIfChildrenDone(tx, id, change.at);
+}
+
+// 分けた子が完了へ移ったときに、親を確かめる。
+// 子の状態は、呼ぶ側が書いた後なので、今の子の状態が完了として読める。親は子でない(孫に分けない)ので、呼び直しは1段で止まる。
+function finishParentIfChildrenDone(
+  tx: Transaction,
+  childId: string,
+  at: Date,
+): void {
+  const link = tx
+    .select({ parentId: workItemSplitChildren.parentId })
+    .from(workItemSplitChildren)
+    .where(eq(workItemSplitChildren.childId, childId))
+    .get();
+  if (link !== undefined) finishParentWhenChildrenDone(tx, link.parentId, at);
+}
+
+// 親が子の完了待ちで、子がすべて完了なら、同じトランザクションで親を完了にする。子の項目でも、分けていない項目でも、何もしない。
+// 親の元の Issue を閉じる予定も足す。閉じるのは、背景の回(`close-issues.ts`)である。
+// 中止か失敗の子が1つでもあれば、親は待ったままにする。人が決めるまで、自動では完了にしない。
+// 子が完了へ移るときのほかに、親をごみ箱から戻すときと、子を完全に消したときにも呼ぶ。
+// どちらも、子はもう完了へ移らないので、ここで確かめないと、親を完了にする機会が来ないため。
+function finishParentWhenChildrenDone(
+  tx: Transaction,
+  parentId: string,
+  at: Date,
+): void {
+  const rows = tx
+    .select({ status: workItems.status })
+    .from(workItemSplitChildren)
+    .innerJoin(workItems, eq(workItems.id, workItemSplitChildren.childId))
+    .where(eq(workItemSplitChildren.parentId, parentId))
+    .all();
+  // 読めない状態の子は、完了とみなさない。黙って数から外すと、残りの子だけで親を完了にしてしまうため。
+  const statuses = rows.map((row) => row.status).filter(isWorkItemStatus);
+  if (statuses.length !== rows.length || !allChildrenDone(statuses)) return;
+  const finished = tx
+    .update(workItems)
+    .set({ status: "done", finishedAt: at })
+    .where(
+      and(
+        eq(workItems.id, parentId),
+        eq(workItems.status, "awaiting_children"),
+        // ごみ箱の親は、完了にせず、元の Issue を閉じる予定も足さない。
+        isNull(workItems.deletedAt),
+      ),
+    )
+    .returning({ id: workItems.id })
+    .all();
+  if (finished.length === 0) return;
+  recordStatusChange(tx, parentId, "awaiting_children", "done", {
+    at,
+    actor: "factory",
+    reason: "children_done",
+    runId: null,
+    withdrawRequests: true,
+    closeIssue: true,
+  });
 }
 
 // 消す予定の片付けが、もうないか。片付けが予定を取り出した後に、状態だけを戻さないため。
@@ -611,14 +679,23 @@ export function createSqliteWorkItemRepository(
       return marked.length > 0;
     },
 
-    restore(id) {
-      const found = db
-        .update(workItems)
-        .set({ deletedAt: null })
-        .where(eq(workItems.id, id))
-        .returning({ id: workItems.id })
-        .all();
-      return found.length > 0;
+    restore(id, restoredAt) {
+      // 印を外すのと、親を完了にするかの確かめを、1つのトランザクションにする。IMMEDIATE で始める理由は `move` と同じ。
+      return db.transaction(
+        (tx) => {
+          const found = tx
+            .update(workItems)
+            .set({ deletedAt: null })
+            .where(eq(workItems.id, id))
+            .returning({ id: workItems.id })
+            .all();
+          if (found.length === 0) return false;
+          // ごみ箱にある間に子がすべて完了した親は、ここで完了にする。
+          finishParentWhenChildrenDone(tx, id, restoredAt);
+          return true;
+        },
+        { behavior: "immediate" },
+      );
     },
 
     purgeDeletedBefore(thresholdMs, nowMs) {
@@ -662,6 +739,34 @@ export function createSqliteWorkItemRepository(
           // 入力待ちの止まりは、実行と作業項目を指すので、先に消す。
           tx.delete(inputRequests)
             .where(inArray(inputRequests.workItemId, expiredIds))
+            .run();
+          // 分割の子の行は、子と親の分割を指すので、分割より先に消す。消す項目が子でも親でも消す。
+          // 親だけを消すと、残った子は親への結びを失う。子は、ふつうの項目として残る。
+          // 分割の行は、親と、設計を書いた実行を指すので、実行より先に消す。
+          // 消える子の親のうち、消えずに残る親は、子の行を消した後に確かめ直す。残りの子がすべて完了なら、親を完了にするため。
+          const waitingParents = tx
+            .selectDistinct({ id: workItemSplitChildren.parentId })
+            .from(workItemSplitChildren)
+            .where(
+              and(
+                inArray(workItemSplitChildren.childId, expiredIds),
+                notInArray(workItemSplitChildren.parentId, expiredIds),
+              ),
+            )
+            .all();
+          tx.delete(workItemSplitChildren)
+            .where(
+              or(
+                inArray(workItemSplitChildren.childId, expiredIds),
+                inArray(workItemSplitChildren.parentId, expiredIds),
+              ),
+            )
+            .run();
+          for (const parent of waitingParents) {
+            finishParentWhenChildrenDone(tx, parent.id, new Date(nowMs));
+          }
+          tx.delete(workItemSplits)
+            .where(inArray(workItemSplits.parentId, expiredIds))
             .run();
           // 履歴と修正依頼は、実行と作業項目を指すので、先に消す。依頼の中身は、依頼を指すので、依頼より先に消す。受け取り記録は、実行を指すので、実行より先に消す。
           // 投稿の記録は、依頼と依頼の中身を指すので、それらより先に消す。
@@ -1069,6 +1174,75 @@ export function createSqliteWorkItemRepository(
             "running",
             change,
           );
+          return true;
+        },
+        { behavior: "immediate" },
+      );
+    },
+
+    approveSplit({ parentId, children, change }) {
+      // 確かめと書き込みを、1つのトランザクションにする。IMMEDIATE で始める理由は `move` と同じ。
+      // 状態を条件に含め、読んでから書くまでの間に、中止かほかの承認が入っても、上書きしない。
+      assertTransition(parentId, "paused", "awaiting_children");
+      return db.transaction(
+        (tx) => {
+          const gated = tx
+            .select({ runId: runs.id })
+            .from(runs)
+            .innerJoin(runDesigns, eq(runDesigns.runId, runs.id))
+            .where(
+              and(
+                eq(runs.id, change.runId),
+                eq(runs.workItemId, parentId),
+                eq(runs.result, "paused"),
+                eq(runs.pauseReason, "design_review"),
+                isNull(runDesigns.approvedDigest),
+              ),
+            )
+            .get();
+          if (gated === undefined) return false;
+          const split = tx
+            .select({ parentId: workItemSplits.parentId })
+            .from(workItemSplits)
+            .where(eq(workItemSplits.parentId, parentId))
+            .get();
+          if (split !== undefined) return false;
+          const changed = tx
+            .update(workItems)
+            .set({ status: "awaiting_children", finishedAt: null })
+            .where(
+              and(eq(workItems.id, parentId), eq(workItems.status, "paused")),
+            )
+            .returning({ id: workItems.id })
+            .all();
+          if (changed.length === 0) return false;
+          recordStatusChange(
+            tx,
+            parentId,
+            "paused",
+            "awaiting_children",
+            change,
+          );
+          tx.insert(workItemSplits)
+            .values({
+              parentId,
+              runId: change.runId,
+              approvedDigest: change.approval.digest,
+              createdAt: change.at,
+            })
+            .run();
+          for (const child of children) {
+            insertWorkItem(tx, child.item);
+            tx.insert(workItemSplitChildren)
+              .values({
+                childId: child.item.id,
+                parentId,
+                order: child.order,
+                dependsOn: JSON.stringify(child.dependsOn),
+                criteria: JSON.stringify(child.criteria),
+              })
+              .run();
+          }
           return true;
         },
         { behavior: "immediate" },

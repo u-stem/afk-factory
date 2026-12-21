@@ -134,6 +134,7 @@ import { createSqliteRunRepository } from "@/server/infrastructure/db/sqlite-run
 import { createSqliteRunRequirementsRepository } from "@/server/infrastructure/db/sqlite-run-requirements-repository";
 import { createSqliteSettingChangeRepository } from "@/server/infrastructure/db/sqlite-setting-change-repository";
 import { createSqliteWorkItemRepository } from "@/server/infrastructure/db/sqlite-work-item-repository";
+import { createSqliteWorkItemSplitRepository } from "@/server/infrastructure/db/sqlite-work-item-split-repository";
 import { openTestDatabase } from "@/server/infrastructure/db/test-database.test-support";
 import { systemClock } from "@/server/infrastructure/system-clock";
 import { uuidV7IdGenerator } from "@/server/infrastructure/uuid-v7-id-generator";
@@ -409,6 +410,7 @@ beforeEach(() => {
       ...ports,
     }),
     listWorkItems: createListWorkItems({
+      splits: createSqliteWorkItemSplitRepository(db),
       postMerge: createSqlitePostMergeWatchStore(db),
       clock: systemClock,
       findingFixes,
@@ -462,7 +464,7 @@ beforeEach(() => {
       clock: systemClock,
     }),
     deleteWorkItem: createDeleteWorkItem({ repository, clock: systemClock }),
-    restoreWorkItem: createRestoreWorkItem({ repository }),
+    restoreWorkItem: createRestoreWorkItem({ repository, clock: systemClock }),
     moveWorkItem: createMoveWorkItem({ repository }),
     addProduct: createAddProduct({ repository: productRepository, ...ports }),
     listProducts: createListProducts({ repository: productRepository }),
@@ -840,6 +842,8 @@ beforeEach(() => {
       runs: runRepository,
       runRequirements: createSqliteRunRequirementsRepository(db),
       runDesigns: createSqliteRunDesignRepository(db),
+      splits: createSqliteWorkItemSplitRepository(db),
+      idGenerator: uuidV7IdGenerator,
       git: HELD_GIT,
       dirs: { runs: "/data/runs" },
       clock: systemClock,
@@ -1012,6 +1016,7 @@ describe("assembled API", () => {
             pullRequestConflicting: false,
             issueChanged: false,
             postMergeProblem: null,
+            childrenProgress: null,
             inputState: null,
             findingFixWait: null,
             findingFixOrigin: null,

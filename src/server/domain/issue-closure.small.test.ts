@@ -59,6 +59,16 @@ describe("issueClosingNoticeText", () => {
     );
   });
 
+  test("says that every child is done, for a parent that was split", () => {
+    const text = issueClosingNoticeText(7, "children_done").split("\n");
+
+    expect(text).toEqual([
+      FACTORY_POST_MARKER,
+      "afk-factory がこの Issue の作業項目 7 を完了にしました。",
+      "作業項目を分けた子の作業項目が、すべて完了したためです。この Issue を閉じました。",
+    ]);
+  });
+
   test("never puts a hash before a number", () => {
     expect(issueClosingNoticeText(7)).not.toContain("#");
   });
