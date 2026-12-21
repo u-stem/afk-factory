@@ -13,17 +13,22 @@ import { excerpt, stripControl, toOneLine } from "@/cli/lib/text";
 import { createItemResolver } from "@/cli/resolve";
 import type { Factory } from "@/shared/api-types";
 import { attentionText } from "@/shared/attention-text";
-import { attemptText, runResultLabelOf } from "@/shared/run-labels";
+import {
+  attemptText,
+  isRevisionRun,
+  runResultLabelOf,
+} from "@/shared/run-labels";
 import { STATUS_LABELS } from "@/shared/work-item-labels";
 
 /** 読み直す間隔(ミリ秒)。画面が状態を読み直す間隔と、同じ桁にする。 */
 export const POLL_MS = 5_000;
 
 /**
- * 読み直しが続けて失敗しても、待ち続ける回数。間隔と掛けて、およそ1分である。
+ * 読み直しが続けて失敗しても、待ち続ける長さ(ミリ秒)。最初に失敗した読み直しを始めたときから測る。
  * ファクトリーの更新で、サーバーが起こし直される間も、待ちを終えないため。
+ * 回数でなく長さで決めるのは、読む要求が時間切れになるとき、1回ごとに長くかかるため。
  */
-export const MAX_READ_FAILURES = 12;
+export const MAX_FAILING_MS = 60_000;
 
 /** `--timeout` に書ける上限(分)。1日である。 */
 const MAX_TIMEOUT_MINUTES = 24 * 60;
@@ -83,7 +88,7 @@ async function read(
 
 // 実行の呼び名。修正の実行は、そう呼ぶ。
 function runName(run: Run): string {
-  const kind = run.originRunId === null ? "実行" : "修正の実行";
+  const kind = isRevisionRun(run) ? "修正の実行" : "実行";
   return `${attemptText(run.attempt)}の${kind}`;
 }
 
@@ -140,13 +145,16 @@ async function run(args: ParsedArgs, context: Context): Promise<void> {
   const start = await read(context, item.id);
   if (start === undefined) throw itemNotFound();
   const startedAt = context.io.clock.now();
+  // 標準出力には、起きたことの1行だけを出す。書き換えられない端末では、待ち始めの行を残さない。
   const step = context.screen.step(
     `#${item.number} を待っています（${STATUS_LABELS[start.status]}）`,
+    { liveOnly: true },
   );
   // 前の回に読んだ材料。状態と最新の実行は、変われば返るので、待ち始めと同じである。
   // 人の出番は、消えて同じ鍵で戻ったものも、新しい出番として数えるため、毎回置き換える。
   let last = start;
-  let failures = 0;
+  // 続けて失敗している読み直しの、最初の1回を始めた時刻。失敗していなければ undefined。
+  let failingSince: number | undefined;
   try {
     for (;;) {
       const left =
@@ -160,14 +168,17 @@ async function run(args: ParsedArgs, context: Context): Promise<void> {
         );
       }
       await context.io.sleep(Math.min(POLL_MS, left));
+      const readAt = context.io.clock.now();
       let now: Snapshot | undefined;
       try {
         now = await read(context, item.id);
-        failures = 0;
+        failingSince = undefined;
       } catch (error) {
         // つながらないか、答えが遅いだけなら、次の回に読み直す。
-        failures += 1;
-        if (failures > MAX_READ_FAILURES) throw error;
+        failingSince ??= readAt;
+        if (context.io.clock.now() - failingSince >= MAX_FAILING_MS) {
+          throw error;
+        }
         continue;
       }
       if (now === undefined) {

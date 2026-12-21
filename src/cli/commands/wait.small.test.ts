@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 
-import { MAX_READ_FAILURES, POLL_MS } from "@/cli/commands/wait";
+import { MAX_FAILING_MS, POLL_MS } from "@/cli/commands/wait";
+import type { Io } from "@/cli/context";
 import {
   cli,
   detail,
@@ -30,6 +31,8 @@ type State = {
   readonly deleted?: boolean;
   /** ファクトリーの状態を読めないか。 */
   readonly unreadable?: boolean;
+  /** ファクトリーの状態を読むのに、かかる長さ(ミリ秒)。省けば、すぐに答える。 */
+  readonly readMs?: number;
 };
 
 const INPUT_NEEDED = {
@@ -49,6 +52,7 @@ async function wait(
   states: readonly State[],
   args: readonly string[] = [],
   ref = "16",
+  io: Partial<Io> = {},
 ) {
   let reads = 0;
   let time = 0;
@@ -74,10 +78,12 @@ async function wait(
       current().deleted === true
         ? json({ error: "Not Found" }, 404)
         : json({ items: current().runs ?? [RUNNING] }),
-    "GET /api/factory": () =>
-      current().unreadable === true
+    "GET /api/factory": () => {
+      time += current().readMs ?? 0;
+      return current().unreadable === true
         ? json({ error: "Internal Server Error" }, 500)
-        : json(factory({ attention: current().attention ?? [] })),
+        : json(factory({ attention: current().attention ?? [] }));
+    },
     "GET /api/work-items/done?limit=1000": json({ items: [], hasMore: false }),
   };
   const result = await cli(["wait", ref, ...args], routes, {
@@ -87,6 +93,7 @@ async function wait(
       time += ms;
       reads += 1;
     },
+    ...io,
   });
   return { ...result, sleeps };
 }
@@ -215,7 +222,16 @@ describe("afkctl wait", () => {
     const result = await wait([{}, { unreadable: true }]);
 
     expect(result.code).toBe(1);
-    expect(result.sleeps).toHaveLength(MAX_READ_FAILURES + 1);
+    // 最初に失敗した読み直しから、上限の長さだけ、間隔ごとに読み直す。
+    expect(result.sleeps).toHaveLength(MAX_FAILING_MS / POLL_MS + 1);
+  });
+
+  test("stops after the same time when every read of the server times out", async () => {
+    const result = await wait([{}, { unreadable: true, readMs: 15_000 }]);
+
+    expect(result.code).toBe(1);
+    // 読み直しは、1回に20秒かかる。4回目の読み直しで、最初の失敗から1分を超える。
+    expect(result.sleeps).toHaveLength(4);
   });
 
   test("exits with 1 for a number that is not in the list", async () => {
@@ -241,6 +257,18 @@ describe("afkctl wait", () => {
     const result = await wait([{}], ["--timeout", "0.1"]);
 
     expect(result.sleeps).toEqual([POLL_MS, 1_000]);
+  });
+
+  test.each([
+    ["the standard error is not a terminal", { errIsTty: false, env: {} }],
+    ["CI is set", { errIsTty: true, env: { CI: "true" } }],
+  ])("writes only the line of the change when %s", async (_, io) => {
+    const result = await wait([{}, { status: "in_review" }], [], "16", {
+      outIsTty: true,
+      ...io,
+    });
+
+    expect(result.stdout).toBe("#16 進行中 → 確認待ち\n");
   });
 
   test("exits with 4 when the item is deleted while it waits", async () => {
