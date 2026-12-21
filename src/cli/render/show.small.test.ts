@@ -1316,6 +1316,26 @@ describe("renderDetail", () => {
       ]);
     });
 
+    test("shows the approval of a split without the progress when it is not read", () => {
+      const lines = show(
+        detail({
+          split: {
+            runId: "run-1",
+            approvedAt: "2026-12-04T00:20:00.000Z",
+            approvedDigest: "d".repeat(64),
+          },
+          childrenProgress: null,
+        }),
+        [],
+        [],
+        PLAIN,
+      );
+
+      expect(
+        lines.find((line) => line.includes("子の作業項目"))?.trim(),
+      ).toMatch(/^子の作業項目 +.+ に承認$/);
+    });
+
     test("does not show the rows of a split for an item that was not split", () => {
       const lines = show(detail(), [], [], PLAIN);
 

@@ -176,13 +176,14 @@ function setUp(
     splits: {
       listChildStatesAmong: (parentIds) => {
         childStateQueries.push(parentIds);
+        // 分けていない親は、写しに含めない(本物の保存先と同じ)。
         return new Map(
-          parentIds.map((parentId) => [
-            parentId,
-            (options.splitChildren ?? []).filter(
+          parentIds.flatMap((parentId) => {
+            const children = (options.splitChildren ?? []).filter(
               (child) => child.parentId === parentId,
-            ),
-          ]),
+            );
+            return children.length === 0 ? [] : [[parentId, children]];
+          }),
         );
       },
       listParentsAmong: (ids) =>
@@ -313,6 +314,12 @@ describe("createListWorkItems", () => {
     listWorkItems();
 
     expect(listWorkItems.childStateQueries).toEqual([["id-1", "id-3"]]);
+    expect(listWorkItems().items[0]?.childrenProgress).toEqual({
+      done: 0,
+      total: 0,
+      stalled: false,
+      trashed: false,
+    });
   });
 
   test("tells the parent that was split into children", () => {
