@@ -2,6 +2,7 @@ import type { WrittenPrText } from "@/server/application/ports/pr-text";
 import type { RunContext } from "@/server/application/run-work-item-context";
 import {
   askPrText,
+  commitMessagesOf,
   findTemplate,
   standInBody,
   unreadBody,
@@ -25,11 +26,13 @@ import { setupPrBody } from "@/server/domain/setup-pr";
  *
  * @param context 検証を通った初期設定の実行。同じセッションに頼む。
  * @param changes 着手のコミットから検証した HEAD までの変更。`CLAUDE.md` を足したかを、決まった文に反映する。
+ * @param head 検証した先頭。題の手本にする、この作業のコミットを読む(`commitMessagesOf`)。
  * @returns PR の題と本文。`publish` の `writeText` に渡す。上限に達したときは、達した上限を `limit` に持つ。
  */
 export async function writeSetupPrText(
   context: RunContext,
   changes: readonly TreeChange[],
+  head: string,
 ): Promise<WrittenPrText> {
   const { deps, item } = context;
   const asked = await askPrText(
@@ -39,6 +42,7 @@ export async function writeSetupPrText(
         await findTemplate(context),
         () => deps.ids.generate(),
         answer,
+        await commitMessagesOf(context, head),
       ),
     deps.setupPrText,
   );

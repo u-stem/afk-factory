@@ -1,5 +1,8 @@
 import {
   type AnswerForm,
+  commitSubjects,
+  commitSubjectsPart,
+  commitTitleLines,
   JSON_BLOCK_ONLY_LINE,
   NO_TOOL_CALLS_LINE,
   type PrTemplate,
@@ -64,6 +67,7 @@ const SETUP_ANSWER_FORMAT_LINES = [
  * 普通の PR の頼み(`prTextPrompt`)に、判断が要る点と、設定に入れなかったコマンドを、別の欄で答えさせる頼みを足す。
  * この2つは、ファクトリーが、決まった形で本文に足す。エージェントの本文には書かせない。
  * 型は、リポジトリのファイルから読んだ信頼しないデータを含むので、閉じられない区切りに入れて渡す(`prTemplateParts`)。
+ * 題は、普通の PR の頼みと同じく、この作業のコミットのメッセージの件名と、同じ形と言語で書かせる。
  *
  * `answer` が `text` のときは、答えの形も頼む。道具を渡したまま答えさせる起動は、`--json-schema` を使えない。
  * 欄に並びと入れ子があるので、題と本文だけの PR の文のように行で分けず、`json` の囲み1つで答えさせる(`parseJsonAnswer`)。
@@ -72,16 +76,23 @@ const SETUP_ANSWER_FORMAT_LINES = [
  * @param template PR の本文の型。
  * @param nextNonce 区切りの名前に付ける値を作る関数。
  * @param answer 答えの渡し方(`AnswerForm`)。省くと `structured`。
+ * @param commitMessages この作業のコミットのメッセージ。古い順。題を、その件名と同じ形と言語で書かせる(`commitTitleLines`)。省くか空なら、題の形は頼まない。
  * @returns エージェントに渡す文。
  */
 export function setupPrTextPrompt(
   template: PrTemplate,
   nextNonce: () => string,
   answer: AnswerForm = "structured",
+  commitMessages: readonly string[] = [],
 ): string {
-  const fenced = fenceUntrusted(prTemplateParts(template), nextNonce);
+  const subjects = commitSubjects(commitMessages);
+  const fenced = fenceUntrusted(
+    [...commitSubjectsPart(subjects), ...prTemplateParts(template)],
+    nextNonce,
+  );
   return [
     "この作業の PR のタイトルと本文を書き、決まった形で答えてください。",
+    ...commitTitleLines(subjects, fenced.nonce),
     ...prTemplateLines(template, fenced.nonce),
     ...(answer === "text"
       ? [SETUP_ANSWER_FORMAT_LINES, NO_TOOL_CALLS_LINE]

@@ -93,6 +93,27 @@ describe("commitsBetween", () => {
     ).toEqual([first]);
   });
 
+  test("lists both parents of a merge unless asked for the first parent only", async () => {
+    const base = commitToOrigin({ "README.md": "hello\n" });
+    await synced();
+    const other = commitTree(base, [base], "feat: other");
+    const work = commitTree(base, [base], "feat: work");
+    const merge = commitTree(base, [work, other], "Merge branch 'main'");
+
+    expect(
+      (await workspace().commitsBetween(FULL_NAME, base, merge)).map(
+        (commit) => commit.sha,
+      ),
+    ).toContain(other);
+    expect(
+      (
+        await workspace().commitsBetween(FULL_NAME, base, merge, {
+          firstParent: true,
+        })
+      ).map((commit) => commit.sha),
+    ).toEqual([work, merge]);
+  });
+
   test("lists the real commits when a graft file of the clone cuts the history", async () => {
     const sha = commitToOrigin({ "README.md": "hello\n" });
     const path = await worktreeAt(sha);

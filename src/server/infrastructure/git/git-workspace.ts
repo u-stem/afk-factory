@@ -1270,7 +1270,7 @@ export function createGitWorkspace(options: {
         : null;
     },
 
-    async commitsBetween(fullName, base, head) {
+    async commitsBetween(fullName, base, head, options) {
       requireCommitSha(base, head);
       return inView(fullName, async (view) => {
         // 利用者の設定の `log.showSignature` が、出力に署名の確かめを混ぜないようにする。
@@ -1279,6 +1279,7 @@ export function createGitWorkspace(options: {
           [
             "-z",
             "--reverse",
+            ...(options?.firstParent === true ? ["--first-parent"] : []),
             "--no-show-signature",
             "--format=%H%n%B",
             `${base}..${head}`,
