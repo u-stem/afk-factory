@@ -25,7 +25,12 @@ import {
   holdForReview,
   writeDocumentBeforeImplementing,
 } from "@/server/application/run-work-item-gate-document";
-import { DESIGN_LIMITS, type RunDesign } from "@/server/domain/design";
+import {
+  type Design,
+  DESIGN_FIELD_LIMITS,
+  DESIGN_LIMITS,
+  type RunDesign,
+} from "@/server/domain/design";
 import { DEFAULT_FACTORY_SETTINGS } from "@/server/domain/factory-settings";
 import type { FlowPattern } from "@/server/domain/flow-pattern";
 import {
@@ -109,6 +114,31 @@ const CASES = {
     readonly prompt: string;
   }
 >;
+
+// 1件目の子の説明が、欄の上限の内側でも、方針を足すと、作業項目の説明の上限を超える設計。
+const DESIGN_WITH_LONG_CHILD: Design = {
+  ...CASES.design.content,
+  approach: "a".repeat(DESIGN_FIELD_LIMITS.approach),
+  split: {
+    children: [
+      {
+        title: "Add the box",
+        description: "d".repeat(DESIGN_FIELD_LIMITS.childDescription),
+        criteria: [1],
+        order: 1,
+        dependsOn: [],
+      },
+      {
+        title: "Filter the list",
+        description: "Narrow the list.",
+        criteria: [2],
+        order: 2,
+        dependsOn: [1],
+      },
+    ],
+    noSplitReason: "",
+  },
+};
 
 // 記録済みの文書。承認の欄は、呼ぶ側が決める。
 type Existing = {
@@ -286,6 +316,16 @@ function setUp(document: GateDocument, options: Options = {}) {
     typeof value === "object" &&
     "over" in value &&
     value.over === true;
+  const noReason = (value: unknown) =>
+    value !== null &&
+    typeof value === "object" &&
+    "noReason" in value &&
+    value.noReason === true;
+  const longChild = (value: unknown) =>
+    value !== null &&
+    typeof value === "object" &&
+    "longChild" in value &&
+    value.longChild === true;
   const redoRow = (of: GateDocument) =>
     createFakeGateRedos(
       [
@@ -385,7 +425,11 @@ function setUp(document: GateDocument, options: Options = {}) {
                     kind: "over_limit",
                     exceeded: [{ field: "files", limit: 30 }],
                   }
-                : { kind: "invalid" };
+                : noReason(value)
+                  ? { kind: "invalid", split: "no_reason" }
+                  : longChild(value)
+                    ? { kind: "read", design: DESIGN_WITH_LONG_CHILD }
+                    : { kind: "invalid" };
         },
       },
       logError: (message, error) => {
@@ -1031,6 +1075,115 @@ describe("the design after the requirements, in the pattern that has both", () =
     expect(world.splitContexts).toEqual([
       { criteriaCount: undefined, splittable: false },
     ]);
+  });
+
+  test("gives the guide to split, with the count of the approved criteria", async () => {
+    const world = design({
+      requirementsRows: [
+        {
+          ...APPROVED_REQUIREMENTS,
+          acceptanceCriteria: ["The list narrows", "The box can be cleared"],
+        },
+      ],
+    });
+
+    await world.run();
+
+    expect(world.prompts[0]).toContain("この作業項目は、2件です");
+  });
+
+  test("asks for a reason and no children in a pattern without requirements", async () => {
+    const world = setUp("design");
+
+    await world.run();
+
+    expect(world.prompts[1]).toContain("この作業項目は、子に分けられません。");
+  });
+
+  test("asks once more, and tells why, when the reason not to split is empty", async () => {
+    const world = design({
+      answers: [
+        { structured: { noReason: true } },
+        { structured: { ok: true } },
+      ],
+    });
+
+    await world.run();
+
+    expect([
+      world.calls,
+      world.prompts[2]?.includes("分けない理由が空でした。"),
+      world.rows().size,
+    ]).toEqual([["read", "answer", "answer"], true, 1]);
+  });
+
+  test("fails, and keeps why, when the reason not to split is empty twice", async () => {
+    const world = design({
+      answers: [
+        { structured: { noReason: true } },
+        { structured: { noReason: true } },
+      ],
+    });
+
+    const failure = await world.run().catch((error: unknown) => error);
+
+    expect(failure).toEqual(
+      new RunFailure(
+        "no_design",
+        "the agent wrote no valid design: the split is not valid: no_reason",
+      ),
+    );
+  });
+
+  test("asks once more, and tells why, when the whole description of a child is over the limit of an item", async () => {
+    const world = design({
+      answers: [
+        { structured: { longChild: true } },
+        { structured: { ok: true } },
+      ],
+    });
+
+    await world.run();
+
+    expect([
+      world.calls,
+      world.prompts[2]?.includes("まとめた説明が9810文字を超えていました。"),
+      world.rows().size,
+    ]).toEqual([["read", "answer", "answer"], true, 1]);
+  });
+
+  test("states the limit of a child less the room for the title of the parent to grow", async () => {
+    const world = design({
+      requirementsRows: [
+        {
+          ...APPROVED_REQUIREMENTS,
+          acceptanceCriteria: ["The list narrows", "The box can be cleared"],
+        },
+      ],
+    });
+
+    await world.run();
+
+    // 見本の題「Add search」は10文字なので、題が200文字まで伸びる分の190文字を引く。
+    expect(world.prompts[1]).toContain("まとめた説明は、9810文字までです。");
+  });
+
+  test("fails, and names the child, when its whole description is over the limit twice", async () => {
+    const world = design({
+      answers: [
+        { structured: { longChild: true } },
+        { structured: { longChild: true } },
+      ],
+    });
+
+    const failure = await world.run().catch((error: unknown) => error);
+
+    expect(failure).toEqual(
+      new RunFailure(
+        "no_design",
+        "the agent wrote no valid design: over the limit: childItemDescription #1 (limit 9810)",
+      ),
+    );
   });
 
   test("hands no requirements to the session of the design in a pattern without them", async () => {

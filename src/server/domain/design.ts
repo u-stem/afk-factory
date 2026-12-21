@@ -5,8 +5,11 @@ import {
   oneLine,
   type Tally,
 } from "@/server/domain/report-text";
+import { countGraphemes } from "@/server/domain/validation";
 import {
   checkSplit,
+  childDescription,
+  type ChildDescriptionInput,
   type DesignChild,
   type DesignSplit,
   type SplitContext,
@@ -61,24 +64,22 @@ export type Design = {
   /** 実装の前に決まっていない点。空でもよい。 */
   readonly openQuestions: readonly string[];
   /**
-   * 分ける案。案がない(子がなく、分けない理由も空の)ときは、欄を持たない。
+   * 分ける案。欄を足す前に保存した設計だけが、欄を持たない。
    *
-   * 案のない設計を、欄を足す前の設計と同じに読み、同じ指紋にするため(`canonicalDesignText`)。
+   * 案のない設計を、欄を足す前と同じに読み、同じ指紋にするため(`canonicalDesignText`)。
    */
   readonly split?: DesignSplit;
 };
 
 /**
  * エージェントが埋めた欄。形(文字列と並び)は確かめてあり、長さと件数はまだ見ていない。
- *
- * 分ける案が省かれたら、子がなく、分けない理由も空の案とみなす。
  */
 export type DesignDraft = {
   readonly summary: string;
   readonly approach: string;
   readonly files: readonly string[];
   readonly openQuestions: readonly string[];
-  readonly split?: DesignSplit | undefined;
+  readonly split: DesignSplit;
 };
 
 /** 上限を超えた欄の名前。 */
@@ -92,6 +93,8 @@ export type DesignField =
   | "children"
   | "childTitle"
   | "childDescription"
+  /** 子の作業項目の説明。エージェントの欄ではなく、ファクトリーが組み立てる文(`childDescription`)である。 */
+  | "childItemDescription"
   | "noSplitReason";
 
 /** 上限を超えた欄。 */
@@ -121,7 +124,7 @@ export type DesignReading =
  * 上限を超えた欄があれば、設計にしない。超えた欄と上限を返す(`over_limit`)。
  * 要約は、1行にする。改行と続く空白は、空白1つにする。ファイルと決まっていない点は、1行ずつにそろえ、空の行は落とす。
  * 要約か方針が空なら、設計にならない(`invalid`)。形が合わない答えと同じに扱い、呼ぶ側が頼み直す。
- * 分ける案は、子の題と分けない理由を1行にそろえ、子どうしの組み立てを確かめる(`checkSplit`)。
+ * 分ける案は、子の題と分けない理由を1行にそろえ、分けない理由があるかと、子どうしの組み立てを確かめる(`checkSplit`)。
  * 組み立てが合わなければ、理由を持たせて、設計にしない(`invalid`)。
  *
  * @param draft 形を確かめた、エージェントの欄。長さと件数はまだ見ていない。
@@ -161,26 +164,19 @@ export function readDesign(
   if (summary === "" || approach === "") return { kind: "invalid" };
   const problem = checkSplit(split, context);
   if (problem !== undefined) return { kind: "invalid", split: problem };
-  const design = { summary, approach, files, openQuestions };
   return {
     kind: "read",
-    design: hasSplit(split) ? { ...design, split } : design,
+    design: { summary, approach, files, openQuestions, split },
   };
 }
 
-const NO_SPLIT: DesignSplit = { children: [], noSplitReason: "" };
-
-// 子がなく、分けない理由も空の案は、案がないものとして扱う。
-const hasSplit = (split: DesignSplit): boolean =>
-  split.children.length > 0 || split.noSplitReason !== "";
-
 // 分ける案の欄を、上限と照らして、そろえる。超えた欄は `exceeded` に足す。切らない。
 function readSplit(
-  draft: DesignSplit | undefined,
+  draft: DesignSplit,
   exceeded: ExceededDesignLimit[],
 ): DesignSplit {
   const limits = DESIGN_FIELD_LIMITS;
-  const { children, noSplitReason } = draft ?? NO_SPLIT;
+  const { children, noSplitReason } = draft;
   if (children.length > limits.children) {
     exceeded.push({ field: "children", limit: limits.children });
   }
@@ -215,6 +211,31 @@ function readSplit(
     exceeded.push({ field: "noSplitReason", limit: limits.noSplitReason });
   }
   return { children: read, noSplitReason: reason };
+}
+
+/**
+ * 分ける案の子のうち、組み立てた説明(`childDescription`)が、作業項目の説明の上限を超えるものを答える。
+ *
+ * 欄ごとの上限の内側でも、子の説明に、受け入れ条件と設計の方針を足すと、超えることがある。
+ * 超えたまま子を足すと、人が子の説明を直して保存するときに断られるので、設計を受け取るときに確かめる。
+ *
+ * @param design 読めた設計。分けない設計なら、答えは空である。
+ * @param item 説明に入れる、承認した要件の受け入れ条件と、親の作業項目。
+ * @param limit 組み立てた説明の上限(書記素の数。`childItemDescriptionLimit`)。`work-item.ts` を読み込むと輪になるので、呼ぶ側が渡す。
+ * @returns 超えた子。`position` は、案の並びの中の何件目か(1から)である。
+ */
+export function overlongChildItems(
+  design: Design,
+  item: Pick<ChildDescriptionInput, "acceptanceCriteria" | "parent">,
+  limit: number,
+): ExceededDesignLimit[] {
+  const children = design.split?.children ?? [];
+  return children.flatMap((child, index) =>
+    countGraphemes(childDescription({ ...item, child, children, design })) >
+    limit
+      ? [{ field: "childItemDescription", limit, position: index + 1 }]
+      : [],
+  );
 }
 
 /**

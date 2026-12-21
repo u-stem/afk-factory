@@ -4,15 +4,25 @@ import {
   canonicalDesignText,
   type Design,
   DESIGN_FIELD_LIMITS,
+  overlongChildItems,
   readDesign,
 } from "@/server/domain/design";
-import type { DesignSplit } from "@/server/domain/work-item-split";
+import {
+  childDescription,
+  type DesignSplit,
+} from "@/server/domain/work-item-split";
 
-const DRAFT = {
+// 分ける案の欄を足す前に保存した設計。
+const WITHOUT_SPLIT = {
   summary: "Add a search box",
   approach: "Filter the posts by title in the list component.",
   files: ["src/list.ts"],
   openQuestions: ["Should the search ignore case?"],
+};
+
+const DRAFT = {
+  ...WITHOUT_SPLIT,
+  split: { children: [], noSplitReason: "One small change" },
 };
 
 // 分ける案を確かめない文脈。要件を書かないパターンの設計と同じである。
@@ -174,18 +184,20 @@ describe("readDesign with a split", () => {
     );
   });
 
-  test("reads a draft without a split as a design without one", () => {
-    expect(readDesign(DRAFT, SPLITTABLE)).toEqual(READ(DRAFT));
-  });
-
-  test("reads an empty split as no split", () => {
-    expect(
-      readDesign(
-        { ...DRAFT, split: { children: [], noSplitReason: " " } },
-        SPLITTABLE,
-      ),
-    ).toEqual(READ(DRAFT));
-  });
+  test.each([
+    ["may split", SPLITTABLE],
+    ["may not split", UNSPLITTABLE],
+  ])(
+    "reads nothing from no children without a reason, for an item that %s",
+    (_case, context) => {
+      expect(
+        readDesign(
+          { ...DRAFT, split: { children: [], noSplitReason: " \n" } },
+          context,
+        ),
+      ).toEqual({ kind: "invalid", split: "no_reason" });
+    },
+  );
 
   test("keeps the reason not to split, in one line", () => {
     expect(
@@ -200,7 +212,7 @@ describe("readDesign with a split", () => {
 
   test("makes the title of a child one line", () => {
     const split = {
-      children: [{ ...CHILD, title: "Add\n  the box", criteria: [1, 2, 3] }],
+      children: [{ ...CHILD, title: "Add\n  the box" }, SECOND_CHILD],
       noSplitReason: "",
     };
 
@@ -208,7 +220,7 @@ describe("readDesign with a split", () => {
       READ({
         ...DRAFT,
         split: {
-          children: [{ ...CHILD, title: "Add the box", criteria: [1, 2, 3] }],
+          children: [{ ...CHILD, title: "Add the box" }, SECOND_CHILD],
           noSplitReason: "",
         },
       }),
@@ -216,7 +228,10 @@ describe("readDesign with a split", () => {
   });
 
   test("reads nothing from a split that leaves a criterion out, and says why", () => {
-    const split = { children: [CHILD], noSplitReason: "" };
+    const split = {
+      children: [{ ...CHILD, criteria: [1] }, SECOND_CHILD],
+      noSplitReason: "",
+    };
 
     expect(readDesign({ ...DRAFT, split }, SPLITTABLE)).toEqual({
       kind: "invalid",
@@ -284,10 +299,10 @@ describe("readDesign with a split", () => {
       children: [
         {
           ...CHILD,
-          criteria: [1, 2, 3],
           title: "t".repeat(DESIGN_FIELD_LIMITS.childTitle),
           description: "d".repeat(DESIGN_FIELD_LIMITS.childDescription),
         },
+        SECOND_CHILD,
       ],
       noSplitReason: "r".repeat(DESIGN_FIELD_LIMITS.noSplitReason),
     };
@@ -298,8 +313,44 @@ describe("readDesign with a split", () => {
   });
 });
 
+describe("overlongChildItems", () => {
+  const item = {
+    acceptanceCriteria: ["A", "B", "C"],
+    parent: { title: "Search the posts" },
+  };
+  const design = { ...DRAFT, split: SPLIT };
+  // 2件目の子の、組み立てた説明の長さ。1件目より長くなるように、説明を足してある。
+  const longSecond = {
+    ...SECOND_CHILD,
+    description: "👨‍👩‍👧".repeat(500),
+  };
+  const children = [CHILD, longSecond];
+  const long = { ...design, split: { children, noSplitReason: "" } };
+  const length =
+    childDescription({ ...item, child: longSecond, children, design: long })
+      .length -
+    500 * ("👨‍👩‍👧".length - 1);
+
+  test("accepts a child whose whole description is exactly at the limit, counted as the user sees it", () => {
+    expect(overlongChildItems(long, item, length)).toEqual([]);
+  });
+
+  test("names only the child whose whole description is over the limit", () => {
+    expect(overlongChildItems(long, item, length - 1)).toEqual([
+      { field: "childItemDescription", limit: length - 1, position: 2 },
+    ]);
+  });
+
+  test.each<[string, Design]>([
+    ["that does not split", DRAFT],
+    ["stored before the split", WITHOUT_SPLIT],
+  ])("names nothing for a design %s", (_case, unsplit) => {
+    expect(overlongChildItems(unsplit, item, 0)).toEqual([]);
+  });
+});
+
 describe("canonicalDesignText", () => {
-  const design: Design = DRAFT;
+  const design: Design = WITHOUT_SPLIT;
 
   test("gives the same text for the same design", () => {
     expect(canonicalDesignText({ ...design })).toBe(

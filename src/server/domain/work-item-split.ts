@@ -29,7 +29,7 @@ export type DesignChild = {
 export type DesignSplit = {
   readonly children: readonly DesignChild[];
   /**
-   * 分けない理由。1行。分けるときは空でもよい。
+   * 分けない理由。1行。分けるときは空でもよく、分けないときは必ずある(`checkSplit`)。
    *
    * 子があるときに理由が書いてあっても、断らない。子の受け持ちと順番は、理由で変わらないため。
    * 理由も指紋に入るので、人は、子と理由の両方を見て承認する。
@@ -48,9 +48,22 @@ export type SplitContext = {
 };
 
 /**
+ * 分けるかを考える目安。設計の頼みで、どれか1つに当たるなら、分けることを考えるよう伝える。
+ *
+ * 守らせる決まりではない。当たるかを、ファクトリーは確かめない。
+ *
+ * - `lines`: 変える見込みの行数。生成したファイルを除く
+ * - `criteria`: 受け入れ条件の件数
+ * - `layers`: 変える層の数
+ */
+export const SPLIT_GUIDE = { lines: 500, criteria: 10, layers: 3 } as const;
+
+/**
  * 分ける案を受け取らない理由の一覧。
  *
+ * - `no_reason`: 子がないのに、分けない理由が空である
  * - `not_splittable`: 分けられない項目か段なのに、子がある
+ * - `single_child`: 子が1件だけである。元と同じ範囲の子が1件できるだけで、分けたことにならない
  * - `blank_child`: 題か説明が空か、受け持つ受け入れ条件のない子がある
  * - `out_of_range`: 受け入れ条件の範囲の外の番号を持つ子がある
  * - `overlap`: 同じ受け入れ条件を、2回以上受け持つ(2つ以上の子か、1つの子の中で)
@@ -59,7 +72,9 @@ export type SplitContext = {
  * - `forward_dependency`: 自分か、自分より後ろの順番に頼る子がある
  */
 const SPLIT_PROBLEMS = [
+  "no_reason",
   "not_splittable",
+  "single_child",
   "blank_child",
   "out_of_range",
   "overlap",
@@ -91,6 +106,23 @@ export function isSplittable(
   return pattern === "requirements_design_first" && flow === "implementation";
 }
 
+/**
+ * 子に割り振る、受け入れ条件の件数を答える。
+ *
+ * 設計の頼みと、分ける案の確かめ(`checkSplit`)が、分けられるかを同じに決めるために、1か所で答える。
+ *
+ * 受け入れ条件が2件に満たない項目は、2件以上の子に割り振れないので、分けられない。
+ *
+ * @param context 分けてよいかと、受け入れ条件の件数。
+ * @returns 件数。2以上である。項目を子に分けられなければ undefined。
+ */
+export function criteriaToShare(context: SplitContext): number | undefined {
+  const { splittable, criteriaCount } = context;
+  return splittable && criteriaCount !== undefined && criteriaCount >= 2
+    ? criteriaCount
+    : undefined;
+}
+
 // 1から `count` までの整数か。
 const inRange = (value: number, count: number): boolean =>
   Number.isInteger(value) && value >= 1 && value <= count;
@@ -98,7 +130,7 @@ const inRange = (value: number, count: number): boolean =>
 /**
  * 分ける案の、子どうしの組み立てを確かめる。長さと件数の上限は見ない(`readDesign` が見る)。
  *
- * 子が空の案は、分けない案なので、確かめることがない。
+ * 子が空の案は、分けない案なので、分けない理由があるかだけを確かめる。分けられない項目でも、同じである。
  * 理由が複数あるときは、上の一覧(`SPLIT_PROBLEMS`)の順で、最初のものを返す。
  * 頼る先が前の子だけなので、頼り方が輪になる案は、`forward_dependency` になる。
  *
@@ -111,9 +143,12 @@ export function checkSplit(
   context: SplitContext,
 ): SplitProblem | undefined {
   const { children } = split;
-  if (children.length === 0) return undefined;
-  const count = context.criteriaCount;
-  if (!context.splittable || count === undefined) return "not_splittable";
+  if (children.length === 0) {
+    return split.noSplitReason === "" ? "no_reason" : undefined;
+  }
+  const count = criteriaToShare(context);
+  if (count === undefined) return "not_splittable";
+  if (children.length === 1) return "single_child";
   if (
     children.some(
       (child) =>
@@ -214,6 +249,10 @@ export function childDescription(input: ChildDescriptionInput): string {
     "",
     "## 親の設計",
     "",
+    "- この設計は、親の全体のものである",
+    "- この子で実装するのは、上の受け持つ受け入れ条件の分だけである",
+    "- ほかの子が受け持つ分は、実装しない",
+    "",
     design.summary,
     "",
     design.approach,
@@ -223,7 +262,7 @@ export function childDescription(input: ChildDescriptionInput): string {
     `- ${children.length}件のうち${child.order}番目である`,
     ...(depends.length === 0
       ? ["- 頼る子はない"]
-      : ["- 次の子の PR がマージされてから着手する", ...depends]),
+      : ["- 下に並べた前の子の PR がマージされてから着手する", ...depends]),
     "",
     "## 親",
     "",

@@ -16,6 +16,7 @@ import {
   requirementsPlan,
 } from "@/server/application/run-work-item-requirements-prompts";
 import type { Design, ExceededDesignLimit } from "@/server/domain/design";
+import type { SplitProblem } from "@/server/domain/work-item-split";
 
 const ITEM = { title: "Add search", description: "Search the posts by title." };
 
@@ -27,6 +28,10 @@ const DESIGN: Design = {
 };
 
 const nonce = () => "n1";
+
+// 子に分けられない項目と、受け入れ条件が12件で、子に分けられる項目。
+const UNSPLITTABLE = { criteriaCount: undefined, splittable: false };
+const SPLITTABLE = { criteriaCount: 12, splittable: true };
 
 // 設計を渡した実装の頼み。設計の文と区切りを変えるときは、実装のセッションが受け取る文が変わると分かって変える。
 const IMPLEMENT_WITH_DESIGN = [
@@ -491,7 +496,7 @@ describe("the notes of the flow in the prompt of the implementation", () => {
 
 describe("designReportPrompt", () => {
   test("asks for one json block, and not to call the tools, when it asks in the text", () => {
-    const prompt = designReportPrompt(false, [], "text");
+    const prompt = designReportPrompt(UNSPLITTABLE, false, [], "text");
 
     expect(
       [
@@ -503,79 +508,87 @@ describe("designReportPrompt", () => {
   });
 
   test("does not tell the shape of the answer when it asks in the shape", () => {
-    expect(designReportPrompt(false, [], "structured")).not.toContain(
-      "`json` の囲み",
-    );
+    expect(
+      designReportPrompt(UNSPLITTABLE, false, [], "structured"),
+    ).not.toContain("`json` の囲み");
   });
 
-  test("names the four fields of the design", () => {
-    const prompt = designReportPrompt(false);
+  test("names the five fields of the design", () => {
+    const prompt = designReportPrompt(UNSPLITTABLE, false);
 
     expect(
-      ["`summary`", "`approach`", "`files`", "`openQuestions`"].every((name) =>
-        prompt.includes(name),
-      ),
+      [
+        "- `summary`:",
+        "- `approach`:",
+        "- `files`:",
+        "- `openQuestions`:",
+        "- `split`:",
+      ].every((name) => prompt.includes(name)),
     ).toBe(true);
   });
 
   test("states the limits of the fields", () => {
-    expect(designReportPrompt(false)).toContain("8000文字までです");
+    expect(designReportPrompt(UNSPLITTABLE, false)).toContain(
+      "8000文字までです",
+    );
   });
 
   test("states the length of one open question", () => {
-    expect(designReportPrompt(false)).toContain("1件は、300文字までです");
+    expect(designReportPrompt(UNSPLITTABLE, false)).toContain(
+      "1件は、300文字までです",
+    );
   });
 
   test("asks to write the recommended choice and its reason in the sentence of the open question", () => {
-    expect(designReportPrompt(false)).toContain(
+    expect(designReportPrompt(UNSPLITTABLE, false)).toContain(
       "勧める選択肢と、勧める理由を、同じ文の中に書いてください",
     );
   });
 
   test("tells to give a recommendation to every point that has a sane choice", () => {
-    expect(designReportPrompt(false)).toContain(
+    expect(designReportPrompt(UNSPLITTABLE, false)).toContain(
       "選択肢を考えられる点には、必ず勧めを付けてください。",
     );
   });
 
   test("tells that the approval of a person accepts the recommendation and the implementation goes on without asking again", () => {
-    expect(designReportPrompt(false)).toContain(
+    expect(designReportPrompt(UNSPLITTABLE, false)).toContain(
       "人が設計を承認すると、勧めを受け入れたことになり、実装は、その選択肢で、もう一度問わずに進みます。",
     );
   });
 
   test("allows a point without a recommendation only when the person alone holds what it needs", () => {
-    expect(designReportPrompt(false)).toContain(
+    expect(designReportPrompt(UNSPLITTABLE, false)).toContain(
       "勧めを付けなくてよいのは、決めるのに、人だけが持つもの(アカウント、認証情報、リポジトリの外での決定)が要るときだけです。",
     );
   });
 
   test("no longer lets the designer leave a question without a recommendation at will", () => {
-    expect(designReportPrompt(false)).not.toContain(
+    expect(designReportPrompt(UNSPLITTABLE, false)).not.toContain(
       "勧めがなければ、問いだけを書いてください",
     );
   });
 
   test("asks to write why the designer cannot recommend", () => {
-    expect(designReportPrompt(false)).toContain(
+    expect(designReportPrompt(UNSPLITTABLE, false)).toContain(
       "なぜ勧められないかを、同じ文の中に書いてください。",
     );
   });
 
   test("does not say that the shape was wrong at the first request", () => {
-    expect(designReportPrompt(false)).not.toContain(
+    expect(designReportPrompt(UNSPLITTABLE, false)).not.toContain(
       "前の答えは、決まった形ではありませんでした",
     );
   });
 
   test("says that the shape was wrong when it asks again", () => {
-    expect(designReportPrompt(true)).toContain(
+    expect(designReportPrompt(UNSPLITTABLE, true)).toContain(
       "前の答えは、決まった形ではありませんでした",
     );
   });
 
   test("tells not to edit files", () => {
-    expect(designReportPrompt(false)).toContain(
+    expect(designReportPrompt(UNSPLITTABLE, false)).toContain(
       "ファイルを編集したり、コミットしたりしないでください",
     );
   });
@@ -627,6 +640,11 @@ describe("designReportPrompt", () => {
       "分ける案の1件目の子の説明が4000文字を超えていました。",
     ],
     [
+      "a whole description of a child that is too long",
+      { field: "childItemDescription", limit: 10_000, position: 2 },
+      "分ける案の2件目の子の、`summary` と `approach` と受け入れ条件も入れてまとめた説明が10000文字を超えていました。",
+    ],
+    [
       "a reason not to split that is too long",
       { field: "noSplitReason", limit: 300 },
       "分けない理由が300文字を超えていました。",
@@ -634,24 +652,30 @@ describe("designReportPrompt", () => {
   ])(
     "tells which limit the first answer exceeded (%s)",
     (_name, exceeded, text) => {
-      expect(designReportPrompt(true, [exceeded])).toContain(text);
+      expect(designReportPrompt(UNSPLITTABLE, true, [exceeded])).toContain(
+        text,
+      );
     },
   );
 
   test("asks to shorten the answer, not to cut it, after an answer over a limit", () => {
     expect(
-      designReportPrompt(true, [{ field: "summary", limit: 300 }]),
+      designReportPrompt(UNSPLITTABLE, true, [
+        { field: "summary", limit: 300 },
+      ]),
     ).toContain("切らずに、短く言い直してください。");
   });
 
   test("says that an answer over a limit is not accepted, in the first request too", () => {
-    expect(designReportPrompt(false)).toContain(
+    expect(designReportPrompt(UNSPLITTABLE, false)).toContain(
       "上限を超えた答えは、受け取りません。",
     );
   });
 
   test("states the length of one path", () => {
-    expect(designReportPrompt(false)).toContain("1件は、200文字までです");
+    expect(designReportPrompt(UNSPLITTABLE, false)).toContain(
+      "1件は、200文字までです",
+    );
   });
 });
 
@@ -760,4 +784,137 @@ describe("implementPrompt with the requirements and the design", () => {
       withNotes.includes("<design-human-notes-n1>\nUse a map."),
     ]).toEqual([true, true]);
   });
+});
+
+describe("designPrompt for an item that may split", () => {
+  const prompt = designPrompt(
+    ITEM,
+    nonce,
+    undefined,
+    requirementsForDesign({ ...REQUIREMENTS, approved: true }),
+    SPLITTABLE,
+  );
+
+  test.each([
+    ["the lines", "生成したファイルを除いて、500行以上になる見込みである"],
+    ["the criteria", "10件以上ある(この作業項目は、12件です)"],
+    ["the layers", "変える層が、3つ以上ある"],
+  ])("gives the guide on %s", (_case, text) => {
+    expect(prompt).toContain(text);
+  });
+
+  test("tells that the guide is not a rule to keep", () => {
+    expect(prompt).toContain(
+      "考えるための目安で、守らせる決まりではありません。",
+    );
+  });
+
+  test.each([
+    ["every criterion goes to one child", "漏れも重なりもなく"],
+    ["a child relies on the children before it only", "前の子だけです。"],
+    ["no split needs a reason", "分けないときは、理由を書いてください。"],
+    ["a person approves first", "人が設計を承認した後に、ファクトリーが足し"],
+  ])("tells that %s", (_case, text) => {
+    expect(prompt).toContain(text);
+  });
+
+  test.each([
+    ["may not split", UNSPLITTABLE],
+    ["has one criterion", { criteriaCount: 1, splittable: true }],
+    [
+      "has no count of criteria",
+      { criteriaCount: undefined, splittable: true },
+    ],
+  ])("does not speak of a split for an item that %s", (_case, split) => {
+    expect(designPrompt(ITEM, nonce, undefined, undefined, split)).toBe(
+      designPrompt(ITEM, nonce),
+    );
+  });
+});
+
+describe("designPrompt for a redo of a design with a split", () => {
+  const split = { children: [], noSplitReason: "One small change" };
+  const redone = (previous: Design) =>
+    designPrompt(ITEM, nonce, { previous, notes: ["Split it."] });
+
+  test("hands the previous split over in a fence, and tells where it is", () => {
+    const prompt = redone({ ...DESIGN, split });
+
+    expect([
+      prompt.includes(
+        `<design-split-n1>\n${JSON.stringify(split, null, 2)}\n</design-split-n1>`,
+      ),
+      prompt.includes("子に分ける案は、<design-split-n1> の区切りに"),
+    ]).toEqual([true, true]);
+  });
+
+  test("does not speak of the split of a design stored before the split", () => {
+    expect(redone(DESIGN)).not.toContain("design-split");
+  });
+
+  test("does not hand the split to the implementation", () => {
+    expect(designParts({ ...DESIGN, split })).toEqual(designParts(DESIGN));
+  });
+});
+
+describe("designReportPrompt for the split", () => {
+  test("asks for no children and a reason when the item may not split", () => {
+    expect(designReportPrompt(UNSPLITTABLE, false)).toContain(
+      "この作業項目は、子に分けられません。`children` は空にして、`noSplitReason` に、分けない理由を1行で書いてください。300文字までです。",
+    );
+  });
+
+  test("does not ask for the fields of a child when the item may not split", () => {
+    expect(designReportPrompt(UNSPLITTABLE, false)).not.toContain(
+      "`dependsOn`",
+    );
+  });
+
+  test.each([
+    ["the count of the children", "子を2件以上、8件まで"],
+    ["the title", "`title`: 子の題。1行で、200文字までです。"],
+    ["the description", "`description`: 子の説明。4000文字までです。"],
+    ["the whole description", "まとめた説明は、10000文字までです。"],
+    [
+      "an open question without a recommendation",
+      "勧めのない、決まっていない点は、関わる子の説明に、まだ決まっていないと分かるように書いてください。",
+    ],
+    ["the reason", "分けない理由を1行で書いてください。300文字までです。"],
+    ["the criteria", "1から12まで数えた番号です。"],
+    ["the order", "`order`: 子の順番。"],
+    ["the dependencies", "自分より小さい番号だけを書けます。"],
+  ])("states the rule of %s when the item may split", (_case, text) => {
+    expect(designReportPrompt(SPLITTABLE, false)).toContain(text);
+  });
+
+  test("states the limit of the whole description that it is given", () => {
+    expect(
+      designReportPrompt(SPLITTABLE, false, [], "structured", undefined, 9806),
+    ).toContain("まとめた説明は、9806文字までです。");
+  });
+
+  test("tells the shape of the split when it asks in the text", () => {
+    expect(designReportPrompt(SPLITTABLE, false, [], "text")).toContain(
+      "`split` は、`children` と `noSplitReason` を持つ値1つです。",
+    );
+  });
+
+  test.each<[SplitProblem, string]>([
+    ["no_reason", "子がないのに、分けない理由が空でした。"],
+    ["not_splittable", "子に分けられない作業項目なのに、子がありました。"],
+    ["single_child", "子が1件だけでした。"],
+    ["blank_child", "受け持つ受け入れ条件のない子がありました。"],
+    ["out_of_range", "受け入れ条件にない番号を受け持つ子がありました。"],
+    ["overlap", "同じ受け入れ条件を、2回以上割り振っていました。"],
+    ["gap", "どの子も受け持たない受け入れ条件がありました。"],
+    ["order", "子の順番が、1から子の件数までの番号になっていませんでした。"],
+    ["forward_dependency", "自分か、自分より後ろの子に頼る子がありました。"],
+  ])(
+    "tells why the split was refused when it asks again (%s)",
+    (problem, text) => {
+      expect(
+        designReportPrompt(SPLITTABLE, true, [], "structured", problem),
+      ).toContain(text);
+    },
+  );
 });

@@ -4,17 +4,7 @@ import type { DesignFormat } from "@/server/application/ports/design-format";
 import { type Design, readDesign } from "@/server/domain/design";
 import { toAgentJsonSchema } from "@/server/infrastructure/agent-json-schema";
 
-// エージェントに頼む答えの形。`--json-schema` は、この形から作る。
-// 長さと件数の上限は、ここに書かない。上限は、頼む文(`designReportPrompt`)で伝える。
-// 上限を超えた答えは、受け取らず、頼み直す。超えた欄と上限は、頼み直す文で伝える(domain の `readDesign`)。
-const designAsked = z.object({
-  summary: z.string(),
-  approach: z.string(),
-  files: z.array(z.string()),
-  openQuestions: z.array(z.string()),
-});
-
-// 保存した分ける案の形。頼む形(`designAsked`)には、まだ足していない。足すと、エージェントが案を書き始めるため。
+// 分ける案の形。頼む形(`designAsked`)と、保存した形(`storedSchema`)が使う。
 // 長さと件数の上限と、子どうしの組み立ては、ここに書かない(domain の `readDesign`)。
 const childSchema = z.object({
   title: z.string(),
@@ -28,14 +18,30 @@ const splitSchema = z.object({
   noSplitReason: z.string(),
 });
 
+// エージェントに頼む答えの形。`--json-schema` は、この形から作る。
+// 長さと件数の上限は、ここに書かない。上限は、頼む文(`designReportPrompt`)で伝える。
+// 上限を超えた答えは、受け取らず、頼み直す。超えた欄と上限は、頼み直す文で伝える(domain の `readDesign`)。
+const designAsked = z.object({
+  summary: z.string(),
+  approach: z.string(),
+  files: z.array(z.string()),
+  openQuestions: z.array(z.string()),
+  split: splitSchema,
+});
+
 // エージェントの出力を読む形。頼む形(`designAsked`)より、意図して緩い。
 // 並びの欄は、省かれたら空とみなす。要約と方針は、なくてはならない。
-// 頼む形に分ける案の欄を足すまでは、付いてきた案を、正しい形のものも含めて、いつも捨てる。
-// 人が門で案を見られないうちに、案を承認して子が足されることのないようにするため。
-// 案の欄は、この形に書かないので、読むときに落ちる。
+// 分ける案か、分けない理由が省かれたら、空とみなす。子もなければ、domain の `readDesign` が、分けない理由がないことを理由に断る。
+// 形が合わないとだけ断ると、頼み直す文で、直す点を伝えられないため。
 const draftSchema = designAsked.extend({
   files: designAsked.shape.files.default([]),
   openQuestions: designAsked.shape.openQuestions.default([]),
+  split: splitSchema
+    .extend({
+      children: splitSchema.shape.children.default([]),
+      noSplitReason: splitSchema.shape.noSplitReason.default(""),
+    })
+    .default({ children: [], noSplitReason: "" }),
 });
 
 /**

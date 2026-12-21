@@ -25,7 +25,11 @@ import {
   requirementsPrompt,
   requirementsReportPrompt,
 } from "@/server/application/run-work-item-requirements-prompts";
-import type { Design, DesignField } from "@/server/domain/design";
+import {
+  type Design,
+  type DesignField,
+  overlongChildItems,
+} from "@/server/domain/design";
 import type { FactorySettings } from "@/server/domain/factory-settings";
 import {
   documentsOf,
@@ -52,10 +56,15 @@ import {
   launchPurposeOfRole,
   type SecondarySessionRole,
 } from "@/server/domain/run-session";
-import { flowOf, type WorkItem } from "@/server/domain/work-item";
+import {
+  childItemDescriptionLimit,
+  flowOf,
+  type WorkItem,
+} from "@/server/domain/work-item";
 import {
   isSplittable,
   type SplitContext,
+  type SplitProblem,
 } from "@/server/domain/work-item-split";
 
 // 文書を書くセッションの役割。文書の名前と同じである。
@@ -152,6 +161,14 @@ export function documentsWrittenBy(
   }
 }
 
+// 受け取らなかった答えについて、頼み直す文と失敗の詳細に使うこと。形が合わないだけなら、`exceeded` は空で、`split` は持たない。
+type Refusal<F extends string> = {
+  /** 上限を超えた欄。 */
+  readonly exceeded: readonly ExceededField<F>[];
+  /** 設計の分ける案を受け取らなかった理由。 */
+  readonly split?: SplitProblem | undefined;
+};
+
 /**
  * 文書を書くセッションの、文書ごとの違い。書く手順(`writeWith`)は、文書によらず同じである。
  *
@@ -184,18 +201,18 @@ type DocumentKit<D, F extends string> = {
     redo: RedoMaterial<D> | undefined,
     context: RunContext,
   ) => string;
-  /** 文書を決まった形で書くよう頼む文。頼み直すときは、前の答えが超えた上限(なければ空)を渡す。`answer` は答えの渡し方。 */
+  /** 文書を決まった形で書くよう頼む文。頼み直すときは、前の答えを受け取らなかった理由を渡す。`answer` は答えの渡し方。 */
   readonly reportPrompt: (
+    context: RunContext,
     retry: boolean,
-    exceeded: readonly ExceededField<F>[],
+    refusal: Refusal<F>,
     answer: AnswerForm,
   ) => string;
-  /** 結果の形。読めなければ `content` が undefined で、上限を超えたためなら、超えた欄を `exceeded` に返す。 */
+  /** 結果の形。読めなければ `content` が undefined で、分かる理由を `Refusal` の欄に返す。 */
   readonly format: (context: RunContext) => {
     readonly jsonSchema: string;
-    readonly parse: (value: unknown) => {
+    readonly parse: (value: unknown) => Refusal<F> & {
       readonly content: D | undefined;
-      readonly exceeded: readonly ExceededField<F>[];
     };
   };
 };
@@ -207,7 +224,8 @@ const REQUIREMENTS_KIT: DocumentKit<Requirements, RequirementsField> = {
   record: (deps, run, content) =>
     deps.runRequirements.record({ ...content, ...run }),
   prompt: requirementsPrompt,
-  reportPrompt: requirementsReportPrompt,
+  reportPrompt: (_context, retry, { exceeded }, answer) =>
+    requirementsReportPrompt(retry, exceeded, answer),
   format: ({ deps }) => ({
     jsonSchema: deps.requirementsFormat.jsonSchema,
     parse: (value) => {
@@ -227,8 +245,22 @@ const DESIGN_KIT: DocumentKit<Design, DesignField> = {
   record: (deps, run, content) =>
     deps.runDesigns.record({ ...content, ...run }),
   prompt: (item, nextNonce, redo, context) =>
-    designPrompt(item, nextNonce, redo, requirementsToDesignFrom(context)),
-  reportPrompt: designReportPrompt,
+    designPrompt(
+      item,
+      nextNonce,
+      redo,
+      requirementsToDesignFrom(context),
+      splitContextOf(context),
+    ),
+  reportPrompt: (context, retry, { exceeded, split }, answer) =>
+    designReportPrompt(
+      splitContextOf(context),
+      retry,
+      exceeded,
+      answer,
+      split,
+      childItemDescriptionLimit(context.item.title),
+    ),
   format: (context) => ({
     jsonSchema: context.deps.designFormat.jsonSchema,
     parse: (value) => {
@@ -236,26 +268,47 @@ const DESIGN_KIT: DocumentKit<Design, DesignField> = {
         value,
         splitContextOf(context),
       );
+      if (reading.kind !== "read") {
+        return {
+          content: undefined,
+          exceeded: reading.kind === "over_limit" ? reading.exceeded : [],
+          split: reading.kind === "invalid" ? reading.split : undefined,
+        };
+      }
+      const exceeded = overlongChildItems(
+        reading.design,
+        {
+          acceptanceCriteria: acceptanceCriteriaOf(context) ?? [],
+          parent: context.item,
+        },
+        childItemDescriptionLimit(context.item.title),
+      );
       return {
-        content: reading.kind === "read" ? reading.design : undefined,
-        exceeded: reading.kind === "over_limit" ? reading.exceeded : [],
+        content: exceeded.length === 0 ? reading.design : undefined,
+        exceeded,
       };
     },
   }),
 };
 
-// 設計の分ける案を確かめる文脈。受け入れ条件の件数は、流れのいちばん新しい要件(設計を書く前提の要件)のものである。
-// 要件を書かないパターンでは、件数を持たない。そのパターンは、分けられない(`isSplittable`)。
-function splitContextOf(context: RunContext): SplitContext {
+// 流れのいちばん新しい要件(設計を書く前提の要件)の受け入れ条件。要件を書かないパターンでは undefined。
+function acceptanceCriteriaOf(
+  context: RunContext,
+): readonly string[] | undefined {
   const { deps, run, item } = context;
-  const pattern = patternOfRun(run, item.kind);
-  const criteriaCount = patternHasStage(pattern, "requirements")
+  return patternHasStage(patternOfRun(run, item.kind), "requirements")
     ? deps.runRequirements.findLatestOfFlow(workTreeOwnerId(run))
-        ?.acceptanceCriteria.length
+        ?.acceptanceCriteria
     : undefined;
+}
+
+// 設計の分ける案を頼み、確かめる文脈。
+// 要件を書かないパターンでは、受け入れ条件の件数を持たない。そのパターンは、分けられない(`isSplittable`)。
+function splitContextOf(context: RunContext): SplitContext {
+  const { run, item } = context;
   return {
-    criteriaCount,
-    splittable: isSplittable(pattern, flowOf(item.kind)),
+    criteriaCount: acceptanceCriteriaOf(context)?.length,
+    splittable: isSplittable(patternOfRun(run, item.kind), flowOf(item.kind)),
   };
 }
 
@@ -336,6 +389,7 @@ function requirementsToDesignFrom(
  * - エージェントの起動が失敗した: その種類の失敗
  * - 形に沿った文書を、2回頼んでも得られなかった: `no_requirements` か `no_design`
  *   上限を超えたための失敗は、詳細に、最後の答えが超えた欄と上限を残す
+ *   分ける案が決まりに合わないための失敗は、詳細に、その理由の語(`SplitProblem`)を残す
  * 文書の段階の失敗は、入力待ちにしない(`isParkableStop`)。一時停止と中止、利用の上限は、通常どおり通す。
  *
  * @param context 準備を終えた実行。
@@ -396,16 +450,16 @@ async function writeWith<D, F extends string>(
     kit.prompt(item, () => deps.ids.generate(), redo, context),
     purpose,
   );
-  let exceeded: readonly ExceededField<F>[] = [];
+  let refusal: Refusal<F> = { exceeded: [] };
   for (const retry of [false, true]) {
     const answered = await askInForm(session, {
-      prompt: async (form) => kit.reportPrompt(retry, exceeded, form),
+      prompt: async (form) => kit.reportPrompt(context, retry, refusal, form),
       jsonSchema: format.jsonSchema,
       purpose,
     });
     const reading = format.parse(answered.value);
     const content = reading.content;
-    exceeded = reading.exceeded;
+    refusal = reading;
     if (content !== undefined) {
       kit.record(
         deps,
@@ -419,13 +473,21 @@ async function writeWith<D, F extends string>(
       return;
     }
   }
-  // 上限を超えたための失敗は、形が合わないための失敗と見分けられるよう、最後の答えが超えた欄と上限を詳細に残す。
+  // 上限を超えたか、分ける案が決まりに合わないための失敗は、形が合わないための失敗と見分けられるよう、最後の答えの理由を詳細に残す。
   throw new RunFailure(
     GATE_DOCUMENTS[document].failureKind,
-    exceeded.length === 0
-      ? `the agent wrote no valid ${NOUNS[document]}`
-      : `the agent wrote no valid ${NOUNS[document]}: over the limit: ${exceeded.map(exceededDetail).join(", ")}`,
+    `the agent wrote no valid ${NOUNS[document]}${refusalDetail(refusal)}`,
   );
+}
+
+// 受け取らなかった理由を、失敗の詳細の後ろに足す句にする。形が合わないだけなら、空である。
+function refusalDetail(refusal: Refusal<string>): string {
+  if (refusal.exceeded.length > 0) {
+    return `: over the limit: ${refusal.exceeded.map(exceededDetail).join(", ")}`;
+  }
+  return refusal.split === undefined
+    ? ""
+    : `: the split is not valid: ${refusal.split}`;
 }
 
 // 超えた欄を、ログと失敗の詳細に残す1つの句にする(`acceptanceCriterion #2 (limit 300)`)。欄の名前と上限と位置は、ファクトリーが決めた値で、エージェントの文は入らない。
