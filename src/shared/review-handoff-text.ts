@@ -27,7 +27,7 @@ const REFUSAL_SENTENCES: Readonly<
   not_current_pull_request: (count, origin) =>
     `指摘${count}件は #${origin} の今の PR のレビューではなかったので渡していません`,
   untrusted_chain: (count) =>
-    `指摘${count}件はコードを動かさないレビューか、ほかの人の返信を受けたレビューのものなので渡していません`,
+    `指摘${count}件は読むだけの方式のレビューか、ほかの人の返信を受けたレビューのものなので渡していません`,
   post_discarded: (count) =>
     `指摘${count}件は下書きのレビューを捨てたので渡していません`,
   post_held: (count) =>
