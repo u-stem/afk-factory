@@ -2,6 +2,7 @@ import type { Run } from "@/client/features/work-items/api/work-items-api";
 import { CI_FILES_WORKTREE_MISSING_MESSAGE } from "@/client/features/work-items/lib/ci-file-text";
 import { formatDateTime } from "@/shared/date-format";
 import {
+  DESIGN_SPLIT_TEXTS,
   type DesignView,
   GATE_DOCUMENT_TEXTS,
   type GateDocument,
@@ -150,7 +151,7 @@ export function approvalEffectOf(gate: GateContent): string | undefined {
     // `!== null` は、後ろで子の数を読むために、型を絞る。
     gate.content.split !== null &&
     proposesSplit(gate.content)
-      ? [splitApprovalEffect(gate.content.split.children.length)]
+      ? [DESIGN_SPLIT_TEXTS.approvalEffect(gate.content.split.children.length)]
       : []),
     ...(gate.content.openQuestions.length === 0
       ? []
@@ -158,7 +159,3 @@ export function approvalEffectOf(gate: GateContent): string | undefined {
   ];
   return parts.length === 0 ? undefined : parts.join("");
 }
-
-// 子に分ける案のある設計の、承認の効き目の文。承認すると、子を足し、項目は子の完了を待つ。
-const splitApprovalEffect = (count: number): string =>
-  `承認すると、子の作業項目を${count}件足し、この項目は子がすべて完了するのを待ちます。`;

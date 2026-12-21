@@ -165,12 +165,15 @@ export const DESIGN_SECTION_LABELS = {
  * - `noSplitReason`: 分けない設計の、理由の節の見出し
  * - `approveLabel`: 子に分ける案のある設計の、承認のボタンの文字。押すと、子を足して、親は子を待つ
  * - `approvalHint`: 子に分ける案のある設計の確認を待つ項目に、`afkctl show` が添える1行
+ * - `approvalEffect`: 子に分ける案のある設計の、承認のボタンに添える1行。引数は、足す子の件数である
  */
 export const DESIGN_SPLIT_TEXTS = {
   heading: "分ける案",
   noSplitReason: "分けない理由",
   approveLabel: "分けて進める",
   approvalHint: "承認は、画面の「分けて進める」で行います",
+  approvalEffect: (count: number): string =>
+    `承認すると、子の作業項目を${count}件足し、この項目は子がすべて完了するのを待ちます。`,
 } as const;
 
 /**
