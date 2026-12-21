@@ -2016,15 +2016,15 @@ describe("tools/call: results", () => {
     });
   });
 
-  test("returns the approval of a split and the numbers of its children, without their titles and the digest", async () => {
-    const child = (number: number, order: number) => ({
+  test("returns the approval of a split and the numbers of its children outside the trash, without their titles and the digest", async () => {
+    const child = (number: number, order: number, deleted = false) => ({
       id: `child-${number}`,
       number,
       title: "SECRET child",
       status: "todo" as const,
       order,
       dependsOn: [],
-      deleted: false,
+      deleted,
     });
     const { useCases } = fakeUseCases({
       getWorkItem: () => ({
@@ -2036,7 +2036,7 @@ describe("tools/call: results", () => {
           approvedAt: new Date(STARTED_AT),
           approvedDigest: "SECRET-digest",
         },
-        children: [child(21, 1), child(22, 2)],
+        children: [child(21, 1), child(22, 2), child(23, 3, true)],
       }),
     });
 

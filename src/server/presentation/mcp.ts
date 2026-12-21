@@ -271,7 +271,10 @@ function toMcpDetail(item: WorkItemDetail) {
         ? null
         : {
             approvedAt: item.split.approvedAt.toISOString(),
-            childNumbers: item.children.map((child) => child.number),
+            // ごみ箱の子は外す。番号から項目を引く入口(`get_work_item`)が、削除した項目を引けないため。
+            childNumbers: item.children
+              .filter((child) => !child.deleted)
+              .map((child) => child.number),
           },
     parentNumber: item.parent?.number ?? null,
   };
