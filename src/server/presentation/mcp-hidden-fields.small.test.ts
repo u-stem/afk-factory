@@ -126,6 +126,7 @@ const LISTED: ListedWorkItem = {
   issueChanged: false,
   postMergeProblem: null,
   childrenProgress: null,
+  splitParent: false,
   inputState: null,
   findingFixWait: null,
   findingFixOrigin: null,
@@ -302,6 +303,8 @@ const CASES: readonly Case[] = [
         "A hint for the row on the screen; the caller reads post_merge_problem in the attention of the factory instead.",
       childrenProgress:
         "A hint for the row on the screen about the children of a split item; the caller tells such a parent by its status and reads each child as an item of its own.",
+      splitParent:
+        "A hint for the completion of the CLI to leave out the retry of an item that was split into children; the MCP entry tells it by refusing retry_work_item with split_not_retryable.",
       inputState:
         "A hint for the row on the screen about the stop that the user answers; the MCP entry has no continue operation (docs/development/entries.md).",
       findingFixWait:

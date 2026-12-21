@@ -202,6 +202,7 @@ beforeEach(async () => {
     listFinishedWorkItems: createListFinishedWorkItems({
       repository,
       runs: runRepository,
+      splits: createSqliteWorkItemSplitRepository(db),
     }),
     getWorkItem: createGetWorkItem({
       splits: createSqliteWorkItemSplitRepository(db),

@@ -18,6 +18,12 @@ type WorkItemSplit = {
 export interface WorkItemSplitRepository {
   /** 親の項目の分割を読む。分けていなければ undefined。 */
   findByParent(parentId: string): WorkItemSplit | undefined;
+  /**
+   * 渡した項目のうち、子に分けた親(分割の行を持つ項目)の ID を読む。
+   *
+   * 一覧の項目ごとに問い合わせを足さないよう、まとめて読む。
+   */
+  listParentsAmong(ids: readonly string[]): ReadonlySet<string>;
   /** 子の項目の親の ID を読む。分けた子でなければ undefined。 */
   findParentOf(childId: string): string | undefined;
   /** 親の項目の子を、順番(`order`)の順に読む。分けていなければ空。 */

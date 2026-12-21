@@ -1986,6 +1986,8 @@ eval "$(afkctl completion bash)"
   - 引いた文字列は、端末の制御に使える文字を除き、1行にして渡します
   - 補完のたびに `afkctl` を1回起動します
   - `afkctl retry` は失敗した項目と中止した項目、`afkctl uncancel` は中止した項目の番号を出します
+    - `afkctl retry` は、子に分けた親を出しません
+      - 中止にした親も、やり直せないためです
   - 次の5つは、PR の確認待ちの項目の番号を出します
     - `afkctl request-changes`
     - `afkctl resolve-conflict`

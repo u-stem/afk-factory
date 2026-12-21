@@ -1,4 +1,4 @@
-import { asc, eq } from "drizzle-orm";
+import { asc, eq, inArray } from "drizzle-orm";
 import { z } from "zod";
 
 import type { WorkItemSplitRepository } from "@/server/application/ports/work-item-split-repository";
@@ -58,6 +58,18 @@ export function createSqliteWorkItemSplitRepository(
         .from(workItemSplits)
         .where(eq(workItemSplits.parentId, parentId))
         .get();
+    },
+
+    listParentsAmong(ids) {
+      if (ids.length === 0) return new Set();
+      return new Set(
+        db
+          .select({ parentId: workItemSplits.parentId })
+          .from(workItemSplits)
+          .where(inArray(workItemSplits.parentId, [...ids]))
+          .all()
+          .map((row) => row.parentId),
+      );
     },
 
     findParentOf(childId) {

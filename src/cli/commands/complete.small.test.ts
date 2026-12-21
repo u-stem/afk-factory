@@ -125,6 +125,38 @@ describe("afkctl __complete", () => {
       );
     });
 
+    test("leaves out the parents that were split into children for retry", async () => {
+      const result = await cli(["__complete", "retryable-item"], {
+        "GET /api/work-items": json({
+          items: [
+            summary({ number: 4, title: "失敗した", status: "failed" }),
+            summary({
+              number: 5,
+              title: "分けた",
+              status: "failed",
+              splitParent: true,
+            }),
+          ],
+          doneCount: 2,
+          doneCountByProduct: {},
+        }),
+        [FINISHED]: json({
+          items: [
+            summary({ number: 8, title: "やめた", status: "canceled" }),
+            summary({
+              number: 9,
+              title: "分けてやめた",
+              status: "canceled",
+              splitParent: true,
+            }),
+          ],
+          hasMore: false,
+        }),
+      });
+
+      expect(result.stdout).toBe("4\t失敗した\n8\tやめた\n");
+    });
+
     test("still offers the canceled items when the list of unfinished items fails", async () => {
       const result = await cli(["__complete", "retryable-item"], {
         [FINISHED]: DONE,

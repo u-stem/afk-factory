@@ -336,7 +336,17 @@ describe("the reads", () => {
       splits.findParentOf("parent"),
       splits.listChildren("parent"),
       splits.listChildStates("parent"),
-    ]).toEqual([undefined, undefined, [], []]);
+      [...splits.listParentsAmong(["child-1"])],
+      [...splits.listParentsAmong([])],
+    ]).toEqual([undefined, undefined, [], [], [], []]);
+  });
+
+  test("read the parents among the items", () => {
+    approve();
+
+    expect([
+      ...splits.listParentsAmong(["parent", "child-1", "missing"]),
+    ]).toEqual(["parent"]);
   });
 
   test("read the states of the children, with the ones in the trash", () => {

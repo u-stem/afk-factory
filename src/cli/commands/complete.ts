@@ -58,13 +58,16 @@ async function productLines(context: Context): Promise<string[]> {
 }
 
 // やり直せる項目。失敗した項目と、入力待ちの項目と、確認待ちの調査(`reported`)と、中止した項目。片方を引けなくても、引けた方は出す。
+// 子に分けた親は、中止にしても、サーバーがやり直しを断る(`split_not_retryable`)ので、出さない。
 async function retryableLines(context: Context): Promise<string[]> {
   const [failed, canceled] = await Promise.allSettled([
     unfinishedItems(context, ["failed", "awaiting_input", "reported"]),
     finishedItems(context, "canceled"),
   ]);
   return [failed, canceled].flatMap((result) =>
-    result.status === "fulfilled" ? result.value.map(itemLine) : [],
+    result.status === "fulfilled"
+      ? result.value.filter((item) => !item.splitParent).map(itemLine)
+      : [],
   );
 }
 

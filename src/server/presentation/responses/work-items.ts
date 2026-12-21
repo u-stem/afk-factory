@@ -59,6 +59,8 @@ export function toSummaryResponse(item: ListedWorkItem) {
     postMergeProblem: item.postMergeProblem,
     // 子の完了待ちの親の、子の進み具合(完了の数、子の数、失敗か中止の子があるか、ごみ箱の子があるか)。一覧の行の2行目と、項目を置くタブを決める。MCP の入口には出さない(状態で見分けられる)。
     childrenProgress: item.childrenProgress,
+    // 設計で子に分けた親か。中止にした親も含む。CLI の補完が、やり直せない親を候補から外すのに使う。MCP の入口には出さない(やり直しが理由付きで断る)。
+    splitParent: item.splitParent,
     // 入力待ちの項目の、開いた止まりが、人の答えを待っているか、続きの枠を待っているか。一覧の行の2行目が使う。MCP の入口には出さない。
     inputState: item.inputState,
     // 確認待ちのレビューの項目が、指摘の修正かその後の再レビューを待っているか。待っている間は、人の出番ではない。一覧が、項目を置くタブと区切りと、2行目の文を決める。MCP の入口には出さない。

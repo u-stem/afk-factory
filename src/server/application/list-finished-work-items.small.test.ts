@@ -77,7 +77,11 @@ function items(count: number): WorkItemSummary[] {
 }
 
 // 保存先は、受けた上限まで `stored` の先頭から返す。受けた問い合わせと、実行を読んだ ID を記録する。
-function setUp(stored: WorkItemSummary[], runs: readonly Run[] = []) {
+function setUp(
+  stored: WorkItemSummary[],
+  runs: readonly Run[] = [],
+  splitParents: readonly string[] = [],
+) {
   const queries: { limit: number; productId: string | undefined }[] = [];
   const runQueries: (readonly string[])[] = [];
   const listFinishedWorkItems = createListFinishedWorkItems({
@@ -96,6 +100,10 @@ function setUp(stored: WorkItemSummary[], runs: readonly Run[] = []) {
             .map((run) => [run.workItemId, run]),
         );
       },
+    },
+    splits: {
+      listParentsAmong: (ids) =>
+        new Set(splitParents.filter((id) => ids.includes(id))),
     },
   });
   return { listFinishedWorkItems, queries, runQueries };
@@ -153,12 +161,21 @@ describe("createListFinishedWorkItems", () => {
         issueChanged: false,
         postMergeProblem: null,
         childrenProgress: null,
+        splitParent: false,
         inputState: null,
         findingFixWait: null,
         findingFixOrigin: null,
         stopResume: "none",
       },
     ]);
+  });
+
+  test("tells the parent that was split into children", () => {
+    const { listFinishedWorkItems } = setUp(items(2), [], ["id-2"]);
+
+    const page = listFinishedWorkItems({ limit: 50, productId: undefined });
+
+    expect(page.items.map((item) => item.splitParent)).toEqual([false, true]);
   });
 
   test("gives no run to an item without one", () => {
