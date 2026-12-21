@@ -125,6 +125,8 @@ type Trimmed<T> = T & { readonly bodyTruncated: boolean };
  *
  * コードを動かすレビューの実行は、さらに絞る。ログインしているユーザーが書いていない会話のコメントとレビューを、立場によらず返さない。
  * 返さなかった件数を `withheldComments` と `withheldReviews` に持ち、`notice` に、エージェントへの文を常に持つ。
+ * ファクトリー自身が前に投稿したもの(`isFactoryPost`)は、ほかの人の文と分け、`withheldFactoryComments` と `withheldFactoryReviews` に数える。
+ * 前のレビューの指摘は、再レビューの頼みが別に渡すので、ほかの人の文や確かめ残しとして伝えさせないため。
  * 本文を最後に編集したのが、ログインしているユーザー以外なら、本文も返さない。`body` を空にし、`bodyWithheld` を true にして、`notice` に伝える。
  * タイトルを最後に変えたのが、ログインしているユーザー以外なら、タイトルも返さない。`title` を空にし、`titleWithheld` を true にして、`notice` に伝える。
  */
@@ -146,6 +148,10 @@ type TrimmedPullRequest = Omit<
   readonly omittedReviews: number;
   readonly withheldComments: number;
   readonly withheldReviews: number;
+  /** コードを動かすレビューの実行で、返さなかった、ファクトリー自身が前に投稿したコメントの数。`withheldComments` には数えない。 */
+  readonly withheldFactoryComments?: number;
+  /** コードを動かすレビューの実行で、返さなかった、ファクトリー自身が前に投稿したレビューの数。`withheldReviews` には数えない。 */
+  readonly withheldFactoryReviews?: number;
   readonly bodyWithheld?: boolean;
   /** タイトルを返さなかったか。 */
   readonly titleWithheld?: boolean;
@@ -683,8 +689,17 @@ function onlyViewers(
   const reviews = pullRequest.reviews.filter((review) =>
     usersWords(review, viewerLogin),
   );
-  const withheldComments = pullRequest.comments.length - comments.length;
-  const withheldReviews = pullRequest.reviews.length - reviews.length;
+  // ファクトリー自身が前に投稿した文は、ほかの人の文と分けて数える。どちらも返さない。
+  const withheldFactoryComments = pullRequest.comments.filter((comment) =>
+    postedByFactory(comment, viewerLogin),
+  ).length;
+  const withheldFactoryReviews = pullRequest.reviews.filter((review) =>
+    postedByFactory(review, viewerLogin),
+  ).length;
+  const withheldComments =
+    pullRequest.comments.length - comments.length - withheldFactoryComments;
+  const withheldReviews =
+    pullRequest.reviews.length - reviews.length - withheldFactoryReviews;
   const trimmed = trimPullRequest({
     ...pullRequest,
     title: edits.title ? "" : pullRequest.title,
@@ -696,7 +711,12 @@ function onlyViewers(
     ...(withheldComments + withheldReviews === 0
       ? []
       : [
-          `${withheldComments} comments and ${withheldReviews} reviews by other people were withheld (text that the factory posted counts as other people), because code may run in this review. Only what the user who runs the factory wrote by hand is shown.`,
+          `${withheldComments} comments and ${withheldReviews} reviews by other people were withheld, because code may run in this review. Only what the user who runs the factory wrote by hand is shown.`,
+        ]),
+    ...(withheldFactoryComments + withheldFactoryReviews === 0
+      ? []
+      : [
+          `${withheldFactoryComments} comments and ${withheldFactoryReviews} reviews that the factory itself posted earlier (its own earlier reviews and replies) were withheld too, because code may run in this review. They are not by other people, so do not describe them as reviews or comments by other people. Do not list them as something you could not check: when the factory can, it gives what its earlier review found in your instructions; otherwise it asks you to review the pull request from the start.`,
         ]),
     ...(edits.body
       ? [
@@ -713,6 +733,8 @@ function onlyViewers(
     ...trimmed,
     withheldComments,
     withheldReviews,
+    withheldFactoryComments,
+    withheldFactoryReviews,
     ...(edits.body ? { bodyWithheld: true } : {}),
     ...(edits.title ? { titleWithheld: true } : {}),
     notice:
