@@ -1,4 +1,5 @@
 import { FACTORY_POST_MARKER } from "@/server/domain/github-comment";
+import { isOneOf } from "@/server/domain/is-one-of";
 
 /**
  * 変更不要で完了にした項目の、元の Issue を閉じる予定の、状態。
@@ -44,8 +45,19 @@ export function issueCloseStateOf(
  */
 export type IssueClosureReason = (typeof ISSUE_CLOSURE_REASONS)[number];
 
-// 閉じた理由の一覧。保存先に列を足すときは、export して、zod の enum と型ガードもここから作る。
+// 閉じた理由の一覧。閉じる予定の行が、理由の列に持つ値である。
 const ISSUE_CLOSURE_REASONS = ["no_change_needed", "children_done"] as const;
+
+/**
+ * 値が、閉じた理由の1つか。
+ *
+ * @param value 保存先から読んだ文字列か、状態の履歴の理由。
+ */
+export function isIssueClosureReason(
+  value: string,
+): value is IssueClosureReason {
+  return isOneOf(ISSUE_CLOSURE_REASONS, value);
+}
 
 /**
  * 項目を完了にしたことを、閉じた後の Issue に知らせるコメントの全文。

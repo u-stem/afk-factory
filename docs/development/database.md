@@ -1397,6 +1397,7 @@
 | `commented_at`   | integer | 閉じた後のコメントを書き終えた時刻。NULL なら、書き終えていない     |
 | `closed_at`      | integer | 閉じた時刻。NULL なら、閉じていない。最初から閉じていたときも、書く |
 | `gave_up_at`     | integer | 期限を過ぎて、あきらめた時刻。NULL なら、あきらめていない           |
+| `reason`         | text    | 閉じた理由。NOT NULL。既定値 `no_change_needed`                     |
 
 - 変更不要で完了にした項目の、元の Issue を閉じる予定を、Issue の記録ごとに1行で持つ
   - 流れは、[pipeline.md](../factory/pipeline.md) の「元の Issue を閉じる」にある
@@ -1404,6 +1405,15 @@
     - 完了にするのと同じトランザクションで書く
     - 同じ Issue の行が、すでにあれば、何も変えない
   - 閉じないと選んだ項目と、元が Issue でない項目には、行を書かない
+- `reason` は、予定を足すトランザクションで、状態の履歴の理由と同じ値を書く
+  - 値は、`no_change_needed`（変更不要で完了）と `children_done`（子がすべて完了）である
+  - 値は domain が決める（`src/server/domain/issue-closure.ts` の `ISSUE_CLOSURE_REASONS`）
+  - 閉じた後のコメントは、この値で理由を書き分ける
+  - 分割の行の有無からは決めない
+    - 分けた親を中止し、やり直して、変更不要で完了にすることがあるため
+  - CHECK 制約は付けない（「列と制約の決まり」）
+  - 既定値を DB に持たせるのは、行のある表に NOT NULL の列を、1つのマイグレーションで足すため
+    - 既にある行は、変更不要で完了にしたものとして扱う
 - 状態は、行の有無と時刻から決める（`issueCloseStateOf`）
   - 行がない: 閉じないと選んだ
   - `closed_at` がある: 閉じた

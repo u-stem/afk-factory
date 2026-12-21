@@ -18,7 +18,7 @@ export type PendingClosure = {
   readonly closedAt: Date | null;
   /** 閉じた後のコメントを書き終えた時刻。書き終えていなければ null。書き終えた予定は、コメントを書き直さない。 */
   readonly commentedAt: Date | null;
-  /** 閉じる理由。閉じた後のコメントの文を決める。子に分けた親の予定は `children_done` で、ほかは `no_change_needed` である。 */
+  /** 閉じる理由。閉じた後のコメントの文を決める。予定を足したときの、状態の履歴の理由である。 */
   readonly reason: IssueClosureReason;
   /** 作業項目がごみ箱にあるか。ごみ箱にある間は、試さない。期限を過ぎていれば、あきらめる。 */
   readonly inTrash: boolean;

@@ -1288,6 +1288,9 @@ export const githubIssueClosures = sqliteTable("github_issue_closures", {
   closedAt: integer("closed_at", { mode: "timestamp_ms" }),
   // 期限を過ぎて、あきらめた時刻。閉じていなければ閉じるのを、閉じた後のコメントが残るときはコメントを、あきらめた。書いた後は、もう試さない。
   gaveUpAt: integer("gave_up_at", { mode: "timestamp_ms" }),
+  // 閉じた理由。予定を足すときに、完了と同じトランザクションで書く。値は domain が決める(`ISSUE_CLOSURE_REASONS`)。CHECK を付けない。
+  // 既定値 'no_change_needed' を DB に持たせるのは、行のある表に NOT NULL の列を、1つのマイグレーションで足すため。既存の行は、変更不要で完了にしたものである。
+  reason: text("reason").notNull().default("no_change_needed"),
 });
 
 // GitHub のコメントの受け取りを、初めて動かした時刻。`id` が常に 1 の1行だけを持つ。

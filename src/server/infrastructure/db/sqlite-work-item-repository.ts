@@ -22,6 +22,7 @@ import type {
 import { isFlowPattern, isPatternChooser } from "@/server/domain/flow-pattern";
 import { byDocument, GATE_DOCUMENTS } from "@/server/domain/gate-document";
 import { isOneOf } from "@/server/domain/is-one-of";
+import { isIssueClosureReason } from "@/server/domain/issue-closure";
 import { needsPatternJudgement } from "@/server/domain/pattern-routing";
 import { ownsWorkTree } from "@/server/domain/run";
 import type { Result } from "@/server/domain/validation";
@@ -313,7 +314,12 @@ export function recordStatusChange(
       .run();
   }
   // 元の Issue を閉じる予定を足す。元が Issue でない項目は、Issue の行を持たないので、何も足さない。同じ Issue の予定は、1つまでである。
+  // 閉じた理由は、状態の履歴の理由と同じ値で、予定の行に書く。閉じた後のコメントが、理由を書き分けるため。
   if (change.closeIssue === true) {
+    const reason = change.reason;
+    if (!isIssueClosureReason(reason)) {
+      throw new Error(`Status change reason ${reason} cannot close an Issue`);
+    }
     const issue = tx
       .select({ id: githubIssues.githubNodeId })
       .from(githubIssues)
@@ -321,7 +327,7 @@ export function recordStatusChange(
       .get();
     if (issue !== undefined) {
       tx.insert(githubIssueClosures)
-        .values({ githubNodeId: issue.id, requestedAt: change.at })
+        .values({ githubNodeId: issue.id, requestedAt: change.at, reason })
         .onConflictDoNothing()
         .run();
     }

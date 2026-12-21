@@ -85,6 +85,7 @@ type CleanupChange =
  * - `closeIssue`: 真なら、状態と同じトランザクションで、項目の元の Issue を閉じる予定を足す(`at` を、人が閉じると選んだ時刻にする)
  *   - 変更不要で完了にするときに、人が「元の Issue も閉じる」を選んだなら渡す。GitHub への書き込みは、ここではしない。背景の回が行う
  *   - 元が Issue でない項目には、足す予定がないので、何も書かない
+ *   - 予定には、閉じた理由として `reason` を書く。閉じた理由(`IssueClosureReason`)でない `reason` と渡すと、例外を投げる
  */
 export type StatusChange = {
   readonly at: Date;

@@ -1,0 +1,1 @@
+ALTER TABLE `github_issue_closures` ADD `reason` text DEFAULT 'no_change_needed' NOT NULL;
