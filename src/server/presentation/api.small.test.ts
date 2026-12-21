@@ -525,6 +525,7 @@ function fakeUseCases(overrides: Partial<ApiUseCases> = {}): ApiUseCases {
           held: false,
           lastReadAt: null,
           failed: false,
+          failures: [],
         },
         pullRequests: {
           enabled: false,
@@ -532,6 +533,7 @@ function fakeUseCases(overrides: Partial<ApiUseCases> = {}): ApiUseCases {
           held: false,
           lastReadAt: null,
           failed: false,
+          failures: [],
         },
       },
       away: null,
@@ -555,6 +557,7 @@ function fakeUseCases(overrides: Partial<ApiUseCases> = {}): ApiUseCases {
         held: false,
         lastReadAt: null,
         failed: false,
+        failures: [],
       },
       pullRequests: {
         enabled: false,
@@ -562,6 +565,9 @@ function fakeUseCases(overrides: Partial<ApiUseCases> = {}): ApiUseCases {
         held: false,
         lastReadAt: new Date("2026-12-18T09:00:00.000Z"),
         failed: true,
+        failures: [
+          { target: "repository", name: "acme/blog", reason: "gh_network" },
+        ],
       },
     }),
     startAway: () => AWAY_VIEW,
@@ -5074,6 +5080,7 @@ describe("GET /api/factory", () => {
             held: false,
             lastReadAt: null,
             failed: false,
+            failures: [],
           },
           pullRequests: {
             enabled: false,
@@ -5081,6 +5088,7 @@ describe("GET /api/factory", () => {
             held: false,
             lastReadAt: null,
             failed: false,
+            failures: [],
           },
         },
         away: null,
@@ -5177,6 +5185,7 @@ describe("GET /api/factory", () => {
             held: false,
             lastReadAt: null,
             failed: false,
+            failures: [],
           },
           pullRequests: {
             enabled: false,
@@ -5184,6 +5193,7 @@ describe("GET /api/factory", () => {
             held: false,
             lastReadAt: null,
             failed: false,
+            failures: [],
           },
         },
         away: null,
@@ -5228,6 +5238,7 @@ describe("GET /api/factory", () => {
             held: false,
             lastReadAt: null,
             failed: false,
+            failures: [],
           },
           pullRequests: {
             enabled: false,
@@ -5235,6 +5246,7 @@ describe("GET /api/factory", () => {
             held: false,
             lastReadAt: null,
             failed: false,
+            failures: [],
           },
         },
         away: null,
@@ -9718,6 +9730,7 @@ describe("POST /api/github-intake", () => {
             held: false,
             lastReadAt: null,
             failed: false,
+            failures: [],
           },
           pullRequests: {
             enabled: false,
@@ -9725,6 +9738,9 @@ describe("POST /api/github-intake", () => {
             held: false,
             lastReadAt: new Date("2026-12-18T09:00:00.000Z"),
             failed: true,
+            failures: [
+              { target: "repository", name: "acme/blog", reason: "gh_network" },
+            ],
           },
         };
       },
@@ -9742,6 +9758,7 @@ describe("POST /api/github-intake", () => {
           held: false,
           lastReadAt: null,
           failed: false,
+          failures: [],
         },
         pullRequests: {
           enabled: false,
@@ -9749,6 +9766,9 @@ describe("POST /api/github-intake", () => {
           held: false,
           lastReadAt: "2026-12-18T09:00:00.000Z",
           failed: true,
+          failures: [
+            { target: "repository", name: "acme/blog", reason: "gh_network" },
+          ],
         },
       },
     });

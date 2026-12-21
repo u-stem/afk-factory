@@ -3,32 +3,50 @@ import { JSON_OPTION } from "@/cli/commands/shared";
 import { advise, type Context, printJson, println } from "@/cli/context";
 import type { GithubIntake } from "@/shared/api-types";
 import { formatDateTime } from "@/shared/date-format";
+import { githubIntakeFailureLines } from "@/shared/github-intake-failure-text";
 
 type Read = GithubIntake["issues"];
 
-// 種類ごとの1行。読んでいるか、止めが解けるのを待つか、切れているか、最後に読んだ時刻と、読めなかったか。
-function lineOf(name: string, read: Read, context: Context): string {
-  if (!read.enabled) return `${name}  設定で切れているので、読みません`;
-  const state = read.reading
-    ? "読んでいます"
-    : read.held
-      ? "新しい作業を止めているので、止めが解けてから読みます"
-      : "読み終えました";
-  if (read.lastReadAt === null) return `${name}  ${state}`;
+/** 読めなかったものを、何件まで1行ずつ出すか。超えた分は、件数だけを出す。 */
+const FAILURE_LIMIT = 5;
+
+// 種類ごとの行。頼んだか、止めが解けるのを待つか、切れているかと、最後に読み終えた時刻。
+// 答えは頼んだ直後のもので、読み終えたことは含まない。最後に読み終えた回で読めなかったものがあれば、続く行に並べる。
+function linesOf(name: string, read: Read, context: Context): string[] {
+  if (!read.enabled) return [`${name}  設定で切れているので、読みません`];
+  const state = read.held
+    ? "新しい作業を止めているので、止めが解けてから読みます"
+    : "読むよう頼みました";
+  if (read.lastReadAt === null) {
+    return [`${name}  ${state}`];
+  }
   const at = formatDateTime(
     new Date(read.lastReadAt),
     context.now,
     context.timeZone,
   );
-  const failed = read.failed ? "（読めなかったリポジトリがあります）" : "";
-  return `${name}  ${state}  最後に読んだのは ${at}${failed}`;
+  return [
+    `${name}  ${state}  最後に読み終えたのは ${at}`,
+    ...(read.failures.length === 0
+      ? []
+      : [
+          `  その回で読めなかったものが${read.failures.length}件あります`,
+          ...githubIntakeFailureLines(read.failures, FAILURE_LIMIT).map(
+            (line) => `  - ${line}`,
+          ),
+        ]),
+  ];
 }
 
 async function run(_args: ParsedArgs, context: Context): Promise<void> {
   const intake = await context.api.readGithubNow();
   if (context.json) return printJson(context, intake);
-  println(context, lineOf("Issue", intake.issues, context));
-  println(context, lineOf("PR", intake.pullRequests, context));
+  for (const line of [
+    ...linesOf("Issue", intake.issues, context),
+    ...linesOf("PR", intake.pullRequests, context),
+  ]) {
+    println(context, line);
+  }
   if (!intake.issues.enabled && !intake.pullRequests.enabled) {
     advise(
       context,

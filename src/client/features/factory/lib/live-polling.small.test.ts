@@ -63,6 +63,7 @@ function idleFactory(overrides: Partial<Factory> = {}): Factory {
         held: false,
         lastReadAt: null,
         failed: false,
+        failures: [],
       },
       pullRequests: {
         enabled: false,
@@ -70,6 +71,7 @@ function idleFactory(overrides: Partial<Factory> = {}): Factory {
         held: false,
         lastReadAt: null,
         failed: false,
+        failures: [],
       },
     },
     away: null,
@@ -119,6 +121,7 @@ describe("livePollingInterval", () => {
             held: false,
             lastReadAt: null,
             failed: false,
+            failures: [],
           },
           pullRequests: {
             enabled: false,
@@ -126,6 +129,7 @@ describe("livePollingInterval", () => {
             held: false,
             lastReadAt: null,
             failed: false,
+            failures: [],
           },
         },
       },
@@ -140,6 +144,7 @@ describe("livePollingInterval", () => {
             held: false,
             lastReadAt: null,
             failed: false,
+            failures: [],
           },
           pullRequests: {
             enabled: true,
@@ -147,6 +152,7 @@ describe("livePollingInterval", () => {
             held: false,
             lastReadAt: null,
             failed: false,
+            failures: [],
           },
         },
       },

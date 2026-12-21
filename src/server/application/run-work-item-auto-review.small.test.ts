@@ -34,7 +34,11 @@ function setUp(
   options: {
     readonly reviewOn?: boolean;
     readonly products?: readonly LabeledProduct[];
-    readonly unreadable?: readonly { id: string; reason: string }[];
+    readonly unreadable?: readonly {
+      id: string;
+      name: string;
+      reason: string;
+    }[];
     readonly added?: { readonly ok: boolean; readonly detail: string };
   } = {},
 ) {
@@ -162,7 +166,9 @@ describe("requestAutoReview", () => {
   test("answers a note without labeling when the label prefix of the product is not readable", async () => {
     const { context, labels } = setUp({
       products: [],
-      unreadable: [{ id: PRODUCT.id, reason: "invalid prefix" }],
+      unreadable: [
+        { id: PRODUCT.id, name: PRODUCT.name, reason: "invalid prefix" },
+      ],
     });
 
     expect(

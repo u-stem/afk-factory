@@ -5,6 +5,7 @@ import { notifyError } from "@/client/components/toaster";
 import { readGithubNow } from "@/client/features/factory/api/factory-api";
 import {
   githubSyncAvailable,
+  githubSyncFailureToast,
   type GithubSyncKinds,
   type GithubSyncProgress,
   githubSyncProgress,
@@ -36,7 +37,7 @@ type Answer = { readonly base: GithubIntake; readonly view: GithubIntake };
  * 押すと、サーバーに読むよう頼み、答えの様子をすぐ使ってから、ルートの loader を読み直す。
  * 読んでいる間は、ファクトリーの状態の読み直しが続く(`livePollingInterval`)ので、読み終えた様子と、足された項目が届く。
  * 押してから、答えが読むと言った種類を読み終えるまでを、同期の間(`syncing`)とする(`githubSyncProgress`)。
- * 頼めなかったときと、押した同期で読めなかったリポジトリがあったときは、エラーのトーストで知らせる。読み終えたときは、知らせない。
+ * 頼めなかったときと、押した同期で読めなかったものがあったときは、エラーのトーストで知らせる。読み終えたときは、知らせない。
  *
  * @param intake ルートの loader が読んだ、読み込みの様子。ファクトリーを読めていなければ undefined。
  * @param kinds 種類ごとの入切。スイッチを押した直後の値を渡す。出すかと、様子のまとめに使う。
@@ -51,7 +52,7 @@ export function useGithubSync(
   const [sending, setSending] = useState(false);
   // 答えが読むと言った種類と、そのときの時刻。読み終えるまで持つ。
   const [wait, setWait] = useState<GithubSyncWait | null>(null);
-  // 押した同期を読み終えた回で、読めなかったリポジトリがあったか。描画の後にトーストで知らせるために持つ。
+  // 押した同期を読み終えた回で、読めなかったもの。描画の後にトーストで知らせるために持つ。
   const [finished, setFinished] = useState<GithubSyncProgress | null>(null);
   // 答えが届いたときの、loader の様子。頼んでいる間に読み直しが届いても、届いた後の様子と比べるため。
   const latestIntake = useRef(intake);
@@ -76,11 +77,9 @@ export function useGithubSync(
   }
 
   useEffect(() => {
-    if (finished?.failed === true) {
-      notifyError(
-        "同期できなかったリポジトリがあります。理由はサーバーのログにあります。",
-      );
-    }
+    const message =
+      finished === null ? null : githubSyncFailureToast(finished.failures);
+    if (message !== null) notifyError(message);
   }, [finished]);
 
   async function send() {

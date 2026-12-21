@@ -9,28 +9,77 @@ function read(overrides: Partial<Record<string, unknown>> = {}) {
     held: false,
     lastReadAt: null,
     failed: false,
+    failures: [],
     ...overrides,
   };
 }
 
 describe("afkctl intake", () => {
-  test("asks to read and shows the state of each kind", async () => {
+  test("tells that it asked to read, with the time of the last read", async () => {
     const result = await cli(["intake"], {
       "POST /api/github-intake": json({
         issues: read({ lastReadAt: "2026-12-07T03:00:00.000Z" }),
-        pullRequests: read({
-          reading: false,
-          lastReadAt: "2026-12-07T03:10:00.000Z",
-          failed: true,
-        }),
+        pullRequests: read({ lastReadAt: "2026-12-07T03:10:00.000Z" }),
       }),
     });
 
     expect([result.code, result.stdout, result.calls[0]?.body]).toEqual([
       0,
-      "Issue  読んでいます  最後に読んだのは 12月7日 12:00\n" +
-        "PR  読み終えました  最後に読んだのは 12月7日 12:10（読めなかったリポジトリがあります）\n",
+      "Issue  読むよう頼みました  最後に読み終えたのは 12月7日 12:00\n" +
+        "PR  読むよう頼みました  最後に読み終えたのは 12月7日 12:10\n",
       {},
+    ]);
+  });
+
+  test("lists what the last read could not read, and why", async () => {
+    const result = await cli(["intake"], {
+      "POST /api/github-intake": json({
+        issues: read({
+          lastReadAt: "2026-12-07T03:00:00.000Z",
+          failed: true,
+          failures: [
+            { target: "product", name: "Blog", reason: "label_prefix_invalid" },
+            { target: "repository", name: "acme/blog", reason: "gh_network" },
+          ],
+        }),
+        pullRequests: read({ enabled: false, reading: false }),
+      }),
+    });
+
+    expect(result.stdout).toBe(
+      "Issue  読むよう頼みました  最後に読み終えたのは 12月7日 12:00\n" +
+        "  その回で読めなかったものが2件あります\n" +
+        "  - プロダクト「Blog」: ラベルの接頭辞が決まりに合わないので、読んでいません\n" +
+        "  - acme/blog: GitHub につながりません\n" +
+        "PR  設定で切れているので、読みません\n",
+    );
+  });
+
+  test("shows the first five failures and counts the rest", async () => {
+    const failures = ["a", "b", "c", "d", "e", "f", "g"].map((name) => ({
+      target: "repository",
+      name: `acme/${name}`,
+      reason: "not_reached",
+    }));
+    const result = await cli(["intake"], {
+      "POST /api/github-intake": json({
+        issues: read({
+          lastReadAt: "2026-12-07T03:00:00.000Z",
+          failed: true,
+          failures,
+        }),
+        pullRequests: read({ enabled: false, reading: false }),
+      }),
+    });
+
+    const lines = result.stdout.split("\n");
+    expect(lines.slice(1, 3)).toEqual([
+      "  その回で読めなかったものが7件あります",
+      "  - acme/a: 問い合わせの回数が上限に達したので、この回は読んでいません",
+    ]);
+    expect(lines.slice(6, 8)).toEqual([
+      "  - acme/e: 問い合わせの回数が上限に達したので、この回は読んでいません",
+      "  - ほか2件",
     ]);
   });
 
@@ -43,7 +92,7 @@ describe("afkctl intake", () => {
     });
 
     expect([result.stdout, result.stderr]).toEqual([
-      "Issue  読んでいます\nPR  設定で切れているので、読みません\n",
+      "Issue  読むよう頼みました\nPR  設定で切れているので、読みません\n",
       "",
     ]);
   });

@@ -1,5 +1,13 @@
 import type { GithubIntake } from "@/shared/api-types";
 import { formatMinutes } from "@/shared/duration";
+import {
+  type GithubIntakeFailure,
+  githubIntakeFailureLines,
+  mergeGithubIntakeFailures,
+} from "@/shared/github-intake-failure-text";
+
+/** ツールチップに、読めなかったものを何件まで1行ずつ出すか。超えた分は、件数だけを出す。 */
+const TOOLTIP_FAILURE_LIMIT = 3;
 
 /** 同期で読む種類ごとの、設定の入切。スイッチを押した直後の値を渡す。 */
 export type GithubSyncKinds = {
@@ -20,8 +28,8 @@ export type GithubSyncSummary = {
    * どれかが起動してから読み終えていなければ null。
    */
   readonly lastSyncedAt: string | null;
-  /** 入っている種類のどれかの最後の回に、読めなかったリポジトリがあったか。 */
-  readonly failed: boolean;
+  /** 入っている種類の最後の回で、読めなかったものと理由。Issue と PR で重なるものは、1つにまとめる。 */
+  readonly failures: readonly GithubIntakeFailure[];
 };
 
 // 種類の並び。様子と入切を、同じ順に引くため。
@@ -60,8 +68,8 @@ export function githubSyncWait(answer: GithubIntake): GithubSyncWait {
 export type GithubSyncProgress = {
   /** 待つ種類が、どれも終わったか。 */
   readonly done: boolean;
-  /** 頼んだ後に読み終えた種類に、読めなかったリポジトリがあったか。 */
-  readonly failed: boolean;
+  /** 頼んだ後に読み終えた種類で、読めなかったものと理由。重なるものは、1つにまとめる。 */
+  readonly failures: readonly GithubIntakeFailure[];
 };
 
 /**
@@ -74,14 +82,14 @@ export type GithubSyncProgress = {
  *
  * @param wait 待つ種類と、頼んだときの時刻(`githubSyncWait`)。
  * @param intake ルートの loader が読んだ、今の読み込みの様子。
- * @returns 終わったかと、読めなかったリポジトリがあったか。
+ * @returns 終わったかと、読めなかったもの。
  */
 export function githubSyncProgress(
   wait: GithubSyncWait,
   intake: GithubIntake,
 ): GithubSyncProgress {
   let done = true;
-  let failed = false;
+  const failures: (readonly GithubIntakeFailure[])[] = [];
   for (const kind of KINDS) {
     if (!(kind in wait)) continue;
     const since = wait[kind] ?? null;
@@ -90,13 +98,13 @@ export function githubSyncProgress(
     const advanced =
       read.lastReadAt !== null && (since === null || read.lastReadAt > since);
     if (advanced && !read.reading) {
-      failed ||= read.failed;
+      failures.push(read.failures);
       continue;
     }
     if (!read.enabled || read.held) continue;
     done = false;
   }
-  return { done, failed };
+  return { done, failures: mergeGithubIntakeFailures(failures) };
 }
 
 /**
@@ -116,7 +124,7 @@ export function githubSyncAvailable(kinds: GithubSyncKinds): boolean {
  *
  * @param intake サーバーが答えた、読み込みの様子。
  * @param kinds 種類ごとの入切。
- * @returns 入っている種類の、読んでいるか、最後の同期、読めなかったか。
+ * @returns 入っている種類の、読んでいるか、最後の同期、読めなかったもの。
  */
 export function githubSyncSummary(
   intake: GithubIntake,
@@ -132,15 +140,41 @@ export function githubSyncSummary(
     reading: reads.some((read) => read.reading),
     held: reads.some((read) => read.held),
     lastSyncedAt,
-    failed: reads.some((read) => read.failed),
+    failures: mergeGithubIntakeFailures(reads.map((read) => read.failures)),
   };
+}
+
+/**
+ * 読めなかったものがあったことを伝える1文。ツールチップの見出しと、押した同期のトーストが使う。
+ *
+ * @param count 読めなかったものの数。
+ * @returns 件数を添えた文。終わりの「。」は付けない。
+ */
+function failureHeadline(count: number): string {
+  return `同期できなかったものが${count}件あります`;
+}
+
+/**
+ * 押した同期で読めなかったものがあったときの、エラーのトーストの文。
+ *
+ * どこが、なぜ読めなかったかは、ツールチップに任せる。トーストに並べると、長くなるため。
+ *
+ * @param failures 押した同期で、読めなかったもの(`githubSyncProgress`)。
+ * @returns 文。読めなかったものがなければ null。
+ */
+export function githubSyncFailureToast(
+  failures: readonly GithubIntakeFailure[],
+): string | null {
+  if (failures.length === 0) return null;
+  return `${failureHeadline(failures.length)}。どこが、なぜ読めなかったかは、「同期」のツールチップに出ます。`;
 }
 
 /**
  * 「同期」のツールチップの行を決める。
  *
  * 1行目は、同期しているか、最後の同期の相対時刻。
- * 止めが解けるまで読まない種類があれば、続く行に添える。読めなかったリポジトリがあれば、その後に添える。
+ * 止めが解けるまで読まない種類があれば、続く行に添える。
+ * 読めなかったものがあれば、その後に、件数の行と、先頭の数件の、どこが、なぜ読めなかったかを添える。
  *
  * @param summary 入っている種類の同期の様子(`githubSyncSummary`)。
  * @param syncing 押した同期を読み終えるまでの間か。
@@ -162,9 +196,10 @@ export function githubSyncTooltip(
     ...(summary.held
       ? ["新しい作業を止めているので、止めが解けてから同期します"]
       : []),
-    ...(summary.failed
+    ...(summary.failures.length > 0
       ? [
-          "同期できなかったリポジトリがあります。理由はサーバーのログにあります。",
+          failureHeadline(summary.failures.length),
+          ...githubIntakeFailureLines(summary.failures, TOOLTIP_FAILURE_LIMIT),
         ]
       : []),
   ];

@@ -582,6 +582,7 @@ beforeEach(() => {
             held: false,
             lastReadAt: null,
             failed: false,
+            failures: [],
           },
           pullRequests: {
             enabled: false,
@@ -589,6 +590,7 @@ beforeEach(() => {
             held: false,
             lastReadAt: null,
             failed: false,
+            failures: [],
           },
         }),
       },

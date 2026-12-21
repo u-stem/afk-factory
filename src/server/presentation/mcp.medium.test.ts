@@ -332,6 +332,7 @@ beforeEach(async () => {
         held: false,
         lastReadAt: null,
         failed: false,
+        failures: [],
       },
       pullRequests: {
         enabled: false,
@@ -339,6 +340,7 @@ beforeEach(async () => {
         held: false,
         lastReadAt: null,
         failed: false,
+        failures: [],
       },
     }),
     getRepeatedFailuresByKind: createGetRepeatedFailures({
@@ -356,6 +358,7 @@ beforeEach(async () => {
             held: false,
             lastReadAt: null,
             failed: false,
+            failures: [],
           },
           pullRequests: {
             enabled: false,
@@ -363,6 +366,7 @@ beforeEach(async () => {
             held: false,
             lastReadAt: null,
             failed: false,
+            failures: [],
           },
         }),
       },

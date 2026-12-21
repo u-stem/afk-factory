@@ -3,11 +3,22 @@ import { describe, expect, test } from "bun:test";
 import {
   createGithubIntakeStatus,
   createReadGithubNow,
+  type IntakeFailure,
   type IntakeReadOutcome,
 } from "@/server/application/github-intake-status";
 import { DEFAULT_FACTORY_SETTINGS } from "@/server/domain/factory-settings";
 
 const NOW = new Date("2026-12-18T09:00:00.000Z");
+
+const READ: IntakeReadOutcome = { kind: "read", failures: [] };
+
+const NETWORK: IntakeFailure = {
+  target: "repository",
+  name: "acme/blog",
+  reason: "gh_network",
+};
+
+const FAILED: IntakeReadOutcome = { kind: "read", failures: [NETWORK] };
 
 function settingsOf(issueIntake: boolean, pullRequestReview: boolean) {
   return {
@@ -49,6 +60,7 @@ describe("createGithubIntakeStatus", () => {
         held: false,
         lastReadAt: null,
         failed: false,
+        failures: [],
       },
       pullRequests: {
         enabled: false,
@@ -56,6 +68,7 @@ describe("createGithubIntakeStatus", () => {
         held: false,
         lastReadAt: null,
         failed: false,
+        failures: [],
       },
     });
   });
@@ -69,7 +82,7 @@ describe("createGithubIntakeStatus", () => {
     expect(status.view().issues.reading).toBe(true);
     const done = run();
     expect(status.view().issues.reading).toBe(true);
-    round.finish("read");
+    round.finish(READ);
     await done;
 
     expect(status.view().issues).toEqual({
@@ -78,6 +91,7 @@ describe("createGithubIntakeStatus", () => {
       held: false,
       lastReadAt: NOW,
       failed: false,
+      failures: [],
     });
     expect(status.view().pullRequests.lastReadAt).toBeNull();
   });
@@ -88,35 +102,36 @@ describe("createGithubIntakeStatus", () => {
     const done = status.track("pullRequests", round.read)();
 
     status.requested("pullRequests");
-    round.finish("read");
+    round.finish(READ);
     await done;
 
     expect(status.view().pullRequests.reading).toBe(true);
   });
 
-  test("marks a round that could not read a repository", async () => {
+  test("marks a round that could not read a repository, with what and why", async () => {
     const status = statusOf();
-    await status.track("pullRequests", async () => "failed")();
+    await status.track("pullRequests", async () => FAILED)();
 
     expect(status.view().pullRequests).toMatchObject({
       lastReadAt: NOW,
       failed: true,
+      failures: [NETWORK],
     });
   });
 
   test("clears the failure after a round that read everything", async () => {
     const status = statusOf();
-    await status.track("issues", async () => "failed")();
-    await status.track("issues", async () => "read")();
+    await status.track("issues", async () => FAILED)();
+    await status.track("issues", async () => READ)();
 
-    expect(status.view().issues.failed).toBe(false);
+    expect(status.view().issues).toMatchObject({ failed: false, failures: [] });
   });
 
   test("keeps the last read when the setting was off", async () => {
     const status = statusOf();
-    await status.track("issues", async () => "failed")();
+    await status.track("issues", async () => FAILED)();
     status.requested("issues");
-    await status.track("issues", async () => "off")();
+    await status.track("issues", async () => ({ kind: "off" }))();
 
     expect(status.view().issues).toEqual({
       enabled: true,
@@ -124,6 +139,7 @@ describe("createGithubIntakeStatus", () => {
       held: false,
       lastReadAt: NOW,
       failed: true,
+      failures: [NETWORK],
     });
   });
 
@@ -143,6 +159,7 @@ describe("createGithubIntakeStatus", () => {
       held: false,
       lastReadAt: NOW,
       failed: true,
+      failures: [{ target: "round", reason: "unexpected_error" }],
     });
   });
 });
@@ -166,7 +183,7 @@ describe("while the factory holds new work", () => {
 
     const round = deferred();
     const run = status.track("issues", round.read)();
-    round.finish("read");
+    round.finish(READ);
     await run;
     expect(status.view().issues).toMatchObject({
       reading: false,
@@ -187,7 +204,7 @@ describe("while the factory holds new work", () => {
       held: false,
     });
 
-    round.finish("read");
+    round.finish(READ);
     await run;
     expect(status.view().issues).toMatchObject({
       reading: false,
@@ -240,6 +257,7 @@ describe("createReadGithubNow", () => {
       held: false,
       lastReadAt: null,
       failed: false,
+      failures: [],
     });
   });
 

@@ -23,6 +23,7 @@ function toGithubIntakeReadResponse(view: GithubIntakeReadView) {
     held: view.held,
     lastReadAt: toIsoOrNull(view.lastReadAt),
     failed: view.failed,
+    failures: view.failures,
   };
 }
 
@@ -32,7 +33,7 @@ function toGithubIntakeReadResponse(view: GithubIntakeReadView) {
  * ファクトリーの状態(`GET /factory`)の `githubIntake` と、今すぐ読む操作(`POST /github-intake`)の答えが、同じ形を使う。
  *
  * @param view 読み込みの様子。
- * @returns 種類ごとの、入切、読んでいるか、止めが解けるまで読まないか、最後に読み終えた時刻(ISO の文字列)、読めなかったか。
+ * @returns 種類ごとの、入切、読んでいるか、止めが解けるまで読まないか、最後に読み終えた時刻(ISO の文字列)、読めなかったかと、読めなかったものと理由。
  */
 export function toGithubIntakeResponse(view: GithubIntakeView) {
   return {
