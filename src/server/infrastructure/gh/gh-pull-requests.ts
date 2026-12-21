@@ -37,6 +37,13 @@ import {
  * 長さが試し直しの回数で、1回目と合わせて、長さに1を足した回数まで試す。
  * 一時的な失敗は、GitHub の 5xx、時間切れ、つながらないことである。
  * GitHub の障害は数十秒で戻ることが多いので、間を広げて2回だけ試し直す。
+ *
+ * 時間切れが続くと、最悪で約12分40秒かかる。
+ * 作成と一覧が3回ずつ、それぞれ `publishTimeoutMs`(2分)で時間切れになり、待ちの40秒が加わるためである。
+ * 変更前は、作成と一覧の1回ずつで約4分だった。
+ * この延びは受け入れる。
+ * 時間切れが続くのはまれで、失敗にすると、実行を最初から流し直す費用がかかるためである。
+ * この段は一時停止と中止を受けない(`enterCritical` の後)ので、待ちの途中で止める操作もない。
  */
 const CREATE_RETRY_DELAYS_MS: readonly number[] = [10_000, 30_000];
 
@@ -246,6 +253,10 @@ export function createGhPullRequests(options: {
     try {
       const bodyFile = join(work, "body.md");
       await Bun.write(bodyFile, input.body);
+      // 登録の `stopAll` で止めたのか、時間切れで止めたのかを見分けるため、登録の止め方を包む。
+      // どちらでも `runCommandResult` は同じ "stopped" を返す。
+      let stoppedByRegistry = false;
+      const registry = options.registry;
       const result = await runCommandResult(
         [
           options.command,
@@ -262,15 +273,32 @@ export function createGhPullRequests(options: {
           "--body-file",
           bodyFile,
         ],
-        ghOptions(),
+        {
+          ...ghOptions(),
+          registry:
+            registry === undefined
+              ? undefined
+              : {
+                  ...registry,
+                  track: (stop, pid, trackOptions) =>
+                    registry.track(
+                      () => {
+                        stoppedByRegistry = true;
+                        stop();
+                      },
+                      pid,
+                      trackOptions,
+                    ),
+                },
+        },
       );
-      // 時間切れ(止められたときも同じ値)は、GitHub が答えなかっただけかもしれないので、一時的とみなす。
-      // 止められた後は、登録が新しい gh をすぐ止めるので、試し直しても動かない。
+      // 時間切れは、GitHub が答えなかっただけかもしれないので、一時的とみなす。
+      // 登録が止めたときは、サーバーを止めるか差し替えるところなので、試し直さず、待ちも入れない。
       if (typeof result === "string") {
         return {
           ok: false,
           detail: failureDetail("gh pr create", undefined),
-          transient: result === "stopped",
+          transient: result === "stopped" && !stoppedByRegistry,
         };
       }
       if (result.exitCode !== 0) {

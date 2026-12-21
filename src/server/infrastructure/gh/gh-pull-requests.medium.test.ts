@@ -26,6 +26,10 @@ import {
   testGitEnv,
   useSnapshots,
 } from "@/server/infrastructure/git/test-git.test-support";
+import {
+  createProcessRegistry,
+  type ProcessRegistry,
+} from "@/server/infrastructure/process/process-registry";
 
 // テストの上限。gh と git はすぐ終わるが、負荷の高い CI でも間に合う長さにする。
 const TIMEOUT_MS = 10_000;
@@ -153,6 +157,7 @@ function host(
     timeoutMs?: number;
     pushUrl?: (fullName: string) => string;
     log?: (message: string) => void;
+    registry?: ProcessRegistry;
   } = {},
 ): PullRequestHost {
   return createGhPullRequests({
@@ -164,6 +169,7 @@ function host(
     // 本物の待ちは、テストを遅くするだけなので、待たずに2回まで試し直す。
     retryDelaysMs: [0, 0],
     ...(options.log === undefined ? {} : { log: options.log }),
+    ...(options.registry === undefined ? {} : { registry: options.registry }),
   });
 }
 
@@ -935,6 +941,24 @@ describe("create", () => {
         await host({ command: gh, timeoutMs: 2000 }).create(INPUT),
       ).toEqual({ ok: true, number: 42, url: PR_URL, reused: false });
       expect(calls()).toEqual(["create", "list", "create"]);
+    }, 15_000);
+
+    test("does not retry when the registry stops gh", async () => {
+      // exec にして、止めた gh の代わりに孫のプロセスが残らないようにする。
+      const registry = createProcessRegistry();
+      const messages: string[] = [];
+      const creating = host({
+        command: flakyCreate(1, "exec sleep 30"),
+        log: (message) => messages.push(message),
+        registry,
+      }).create(INPUT);
+      while (!existsSync(join(folder, "calls"))) await Bun.sleep(10);
+
+      registry.stopAll();
+
+      expect((await creating).ok).toBe(false);
+      expect(calls().filter((call) => call === "create")).toEqual(["create"]);
+      expect(messages).toEqual([]);
     }, 15_000);
 
     test("uses the open pull request found before a retry instead of creating another", async () => {
