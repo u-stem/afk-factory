@@ -285,6 +285,7 @@ function setUp(options: Options = {}) {
       dependencyDeadline: () => new AbortController().signal,
       checkPushTarget: async () => ({ kind: "clear" }),
       pullRequests: {
+        addLabel: async () => ({ ok: true, detail: "" }),
         push: async (input) => {
           events.push("push");
           pushed.push(input.sha);

@@ -323,6 +323,51 @@ describe("a trusted Issue", () => {
     expect(items()).toHaveLength(1);
   });
 
+  test("lines up the Issues of one round in the order that the labels were put on", async () => {
+    turnOn();
+    addProduct("p1", [BLOG]);
+    const labeledAt = (id: string, hour: number) =>
+      issue(id, { events: [labeledEvent("afk-agent", at(hour), ME)] });
+    // GitHub は、更新の新しい順に答える。
+    const github = fakeGithub({
+      "acme/blog|afk-agent": ok(
+        labeledIssues([
+          labeledAt("I_3", 12),
+          labeledAt("I_2", 11),
+          labeledAt("I_1", 10),
+        ]),
+      ),
+    });
+
+    await round(github)();
+
+    expect(
+      db.values(sql`SELECT title FROM work_items ORDER BY position`),
+    ).toEqual([["Title of I_1"], ["Title of I_2"], ["Title of I_3"]]);
+  });
+
+  test("lines up an Issue of a later round after the ones already waiting", async () => {
+    turnOn();
+    addProduct("p1", [BLOG]);
+    const first = fakeGithub({
+      "acme/blog|afk-agent": ok(
+        labeledIssues([
+          issue("I_2", { events: [labeledEvent("afk-agent", at(11), ME)] }),
+        ]),
+      ),
+    });
+    const second = fakeGithub({
+      "acme/blog|afk-agent": ok(labeledIssues([issue("I_1")])),
+    });
+
+    await round(first)();
+    await round(second)();
+
+    expect(
+      db.values(sql`SELECT title FROM work_items ORDER BY position`),
+    ).toEqual([["Title of I_2"], ["Title of I_1"]]);
+  });
+
   test("is not added again when the label is put on again", async () => {
     turnOn();
     addProduct("p1", [BLOG]);

@@ -911,6 +911,7 @@ function setUp(options: Options = {}) {
       },
     },
     pullRequests: {
+      addLabel: async () => ({ ok: true, detail: "" }),
       push: async ({
         fullName,
         branch,

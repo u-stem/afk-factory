@@ -289,6 +289,7 @@
 | `change_summary`       | text    | push した変更か、レビューした PR の差分の要約の JSON 文字列。NULL なら、要約を残していない                                    |
 | `risk_tier`            | text    | push した変更の危険度の段階（`low`、`medium`、`high`）。NULL なら、危険度を残していない                                       |
 | `risk_reasons`         | text    | 危険度の段階にした理由の鍵の JSON 配列。NULL なら、危険度を残していない。`low` は `[]`                                        |
+| `auto_review_reasons`  | text    | PR 後のレビューを自動で頼んだ理由の鍵の JSON 配列。NULL なら、自動で頼んでいない                                              |
 | `pr_body`              | text    | この実行が PR に公開した本文のうち、エージェントが書いた文。NULL なら、書いていない                                           |
 
 - 実行のたびに、1行を足す
@@ -538,6 +539,22 @@
   - 書くだけで、消さない
   - 一覧の行のための読み出し（`listLatest`）は、この2列を読まない
     - 型は `RunSummary` で、`risk` を持たない
+- `auto_review_reasons` は、PR 後のレビューを自動で頼んだ理由を記録する
+  - 書くのは、PR を作る実行が、PR にラベルを付けられたときだけである
+    - 成功と同じ書き込みで書く
+    - 決め方は、[pull-request-reviews.md](../guide/pull-request-reviews.md) の「ファクトリーが作った PR」にある
+  - 理由の鍵の JSON 配列で、空の配列は書かない
+    - 鍵は、domain が決める（`src/server/domain/auto-review.ts` の `AUTO_REVIEW_REASONS`）
+  - CHECK 制約は付けない（「列と制約の決まり」）
+  - 読み戻すときに、infrastructure が確かめる
+    - 関数は、`parseStoredAutoReview` である
+      - 場所は、`src/server/infrastructure/auto-review-record.ts` である
+    - 理由の並びでない値は、読めない値として、その実行の記録なしとして扱う
+    - 今の鍵にない理由だけを落とし、残りがなければ記録なしとして扱う
+  - 理由の鍵に、行の数を入れない
+  - 書くだけで、消さない
+  - 一覧の行のための読み出し（`listLatest`）は、この列を読まない
+    - 型は `RunSummary` で、`autoReviewReasons` を持たない
 - 一時停止から再開しても、行は増やさない
   - 同じ実行を続きから進める
 - `pause_reason` の値は、domain が決める

@@ -97,6 +97,7 @@ const RUN: Run = {
   reviewReportUnreadable: false,
   changeSummary: null,
   risk: null,
+  autoReviewReasons: null,
 };
 
 // 着手の前の確かめが、拡張リポジトリの中身を判定した実行。コミットも、着手のときに書いてある。
@@ -432,6 +433,7 @@ function setUp(options: Options = {}) {
       },
     },
     pullRequests: {
+      addLabel: async () => ({ ok: true, detail: "" }),
       push: async () => {
         throw new Error("an investigation pushes nothing");
       },

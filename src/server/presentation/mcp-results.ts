@@ -3,6 +3,7 @@ import { z } from "zod";
 
 import { REPO_CONFIG_PROBLEMS } from "@/server/application/ports/repo-config";
 import { AGENT_NAME_PATTERN } from "@/server/domain/agent-telemetry";
+import { AUTO_REVIEW_REASONS } from "@/server/domain/auto-review";
 import {
   CHANGE_FLAG_GROUP_KEYS,
   CHANGE_SIZE_KEYS,
@@ -215,6 +216,10 @@ export const runRecord = z.object({
       tier: z.enum(RISK_TIERS),
       reasons: z.array(z.enum(RISK_REASON_CODES)),
     })
+    .nullable(),
+  // PR 後のレビューを自動で頼んだ理由の鍵。ファクトリーが固定の決まりで決めた値である。理由の文は返さない。頼んでいない実行は null。
+  autoReview: z
+    .object({ reasons: z.array(z.enum(AUTO_REVIEW_REASONS)) })
     .nullable(),
 });
 

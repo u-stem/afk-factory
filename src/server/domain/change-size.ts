@@ -45,6 +45,17 @@ export function changeSizeRangeText(key: "200_to_499" | "500_or_more"): string {
 }
 
 /**
+ * `200_to_499` の区分の下限から上を、短い名前にする。境界は `UPPER_LIMITS` から作り、別に持たない。
+ *
+ * PR 後のレビューを自動で頼む理由(`autoReviewReasonLabel`)が使う。
+ *
+ * @returns `200行以上` の形の名前。
+ */
+export function changeSizeFloorText(): string {
+  return `${UPPER_LIMITS["50_to_199"]}行以上`;
+}
+
+/**
  * 変更の大きさの区分を決める。
  *
  * 大きさは、足した行と消した行の合計である。行を数えなかったファイル(バイナリなど)は入らない。

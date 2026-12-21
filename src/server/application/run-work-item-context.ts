@@ -171,7 +171,7 @@ export type RunWorkItemDeps = {
   readonly agent: AgentRunner;
   readonly pullRequests: Pick<
     PullRequestHost,
-    "push" | "create" | "findOpen" | "rewriteBody" | "state"
+    "push" | "create" | "findOpen" | "rewriteBody" | "state" | "addLabel"
   >;
   /** 修正の実行が、始めた依頼の内容を読み、中身ごとの答えを書く。 */
   readonly changeRequests: Pick<

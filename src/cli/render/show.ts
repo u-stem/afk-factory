@@ -84,7 +84,7 @@ import {
   reviewStopReasonLabel,
   shortSha,
 } from "@/shared/review-report-text";
-import { riskLine } from "@/shared/risk-tier-text";
+import { autoReviewLine, riskLine } from "@/shared/risk-tier-text";
 import {
   attemptText,
   changeRequestWaitText,
@@ -853,6 +853,11 @@ function riskNote(run: Safe<Run>): string | undefined {
   return run.risk === null ? undefined : riskLine(run.risk);
 }
 
+// 回の下に添える、PR 後のレビューを自動で頼んだことの1行。頼んでいない実行は持たない。
+function autoReviewNote(run: Safe<Run>): string | undefined {
+  return run.autoReview === null ? undefined : autoReviewLine(run.autoReview);
+}
+
 // 回の下に添える行を、あるものだけ、点でつなぐ。1つもなければ undefined。
 function joinedNotes(
   ...notes: readonly (string | undefined)[]
@@ -914,13 +919,14 @@ function runRow(
   // 失敗か一時停止の理由は、その回の行を1つだけで使う。
   // 指摘を渡したかの行と、変更の要約の行と、危険度の行は、あるものを点でつなぐ。この順である。
   // 要約は、push した実行と、レビューの実行が持つ。指摘を渡す判断は、レビューの実行だけが持つ。
-  // 危険度は、push した実行だけが持つ。
+  // 危険度は、push した実行だけが持つ。PR 後のレビューを自動で頼んだことは、PR を作った実行だけが持ち、危険度の後に並ぶ。
   const reason =
     runReason(run, env) ??
     joinedNotes(
       handoffNote(run, originItem),
       changeSummaryNote(run),
       riskNote(run),
+      autoReviewNote(run),
     );
   return {
     cells: [

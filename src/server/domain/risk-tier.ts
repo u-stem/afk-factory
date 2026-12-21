@@ -180,7 +180,7 @@ export function riskReasonLabel(code: RiskReasonCode): string {
  *
  * 行を数えなかったファイル(バイナリなど)は、変わった行に入らない。バイナリだけの変更は、行が 0 で、低になりうる。
  * 理由は、決めた段階にした理由だけを返す。`high` のときは、`medium` の理由は並べない。
- * 今は記録するだけで、ファクトリーの動きは、危険度で変えない。
+ * 危険度で変わる動きは、PR 前のレビューをするかと、PR 後のレビューを自動で頼むか(`autoReviewReasons`)だけである。
  *
  * @param summary PR ぜんたいの差分の要約。
  */

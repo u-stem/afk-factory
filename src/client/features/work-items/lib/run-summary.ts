@@ -50,3 +50,28 @@ export function currentRiskOf<Risk>(
       ?.risk ?? undefined
   );
 }
+
+/**
+ * 項目の今の PR に、PR 後のレビューを自動で頼んだことを決める。詳細の右の欄の「危険度」の下に出す。
+ *
+ * 頼んだことは、PR を作った実行だけが持つ。同じ PR の実行のうち、持っている実行のものを使う(`currentRiskOf` と同じ決まり)。
+ *
+ * @param status 作業項目の状態。
+ * @param runs 作業項目の実行。新しい順。
+ * @returns 頼んだ理由。今の実行がないか、PR がないか、同じ PR に頼んだ実行がなければ undefined。
+ */
+export function currentAutoReviewOf<AutoReview>(
+  status: WorkItemStatus,
+  runs: readonly {
+    readonly prNumber: number | null;
+    readonly autoReview: AutoReview | null;
+  }[],
+): AutoReview | undefined {
+  const current = currentRunOf(status, runs);
+  if (current === undefined || current.prNumber === null) return undefined;
+  return (
+    runs.find(
+      (run) => run.prNumber === current.prNumber && run.autoReview !== null,
+    )?.autoReview ?? undefined
+  );
+}

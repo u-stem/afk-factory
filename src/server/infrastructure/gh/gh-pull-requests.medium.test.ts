@@ -1571,3 +1571,66 @@ describe("close", () => {
     });
   });
 });
+
+describe("addLabel", () => {
+  test("asks the issues API to add the one label to the numbered pull request", async () => {
+    await host({ command: fakeGh("") }).addLabel({
+      fullName: FULL_NAME,
+      number: 42,
+      label: "afk-agent",
+    });
+
+    expect(recorded("args")).toBe(
+      "api\n--method\nPOST\nrepos/acme/blog/issues/42/labels\n-f\nlabels[]=afk-agent\n",
+    );
+  });
+
+  test("answers ok after the label is added", async () => {
+    expect(
+      await host({ command: fakeGh("") }).addLabel({
+        fullName: FULL_NAME,
+        number: 42,
+        label: "afk-agent",
+      }),
+    ).toEqual({ ok: true, detail: "" });
+  });
+
+  test("puts the reason gh printed in the detail", async () => {
+    const gh = fakeGh("echo 'cannot add the label' >&2\nexit 1");
+
+    expect(
+      await host({ command: gh }).addLabel({
+        fullName: FULL_NAME,
+        number: 42,
+        label: "afk-agent",
+      }),
+    ).toEqual({ ok: false, detail: "gh api failed: cannot add the label" });
+  });
+
+  test.each([
+    [
+      "a repository name out of shape",
+      "acme/blog/extra",
+      "afk-agent",
+      "invalid repository: acme/blog/extra",
+    ],
+    [
+      "a label with a line break",
+      FULL_NAME,
+      "afk\nagent",
+      'invalid label name: "afk\\nagent"',
+    ],
+  ])(
+    "refuses %s without running gh",
+    async (_name, fullName, label, detail) => {
+      expect(
+        await host({ command: fakeGh("") }).addLabel({
+          fullName,
+          number: 42,
+          label,
+        }),
+      ).toEqual({ ok: false, detail });
+      expect(existsSync(join(folder, "args"))).toBe(false);
+    },
+  );
+});

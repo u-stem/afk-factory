@@ -300,6 +300,11 @@ function toRunResult(run: ListedRun) {
     changeSummary: run.changeSummary,
     // 段階と、理由の鍵だけ。理由の文は返さない。決めていない実行は null。
     risk: run.risk,
+    // 理由の鍵だけ。理由の文は返さない。頼んでいない実行は null。
+    autoReview:
+      run.autoReviewReasons === null
+        ? null
+        : { reasons: run.autoReviewReasons },
     // 要件の段階の要件があることと、人が承認したかと、費用と時間だけ。要件の文は、エージェントが書いた文なので返さない。
     requirements:
       run.requirements === null

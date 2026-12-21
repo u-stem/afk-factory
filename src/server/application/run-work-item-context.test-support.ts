@@ -457,6 +457,7 @@ function runAt(now: Date): Run {
     reviewReportUnreadable: false,
     changeSummary: null,
     risk: null,
+    autoReviewReasons: null,
     targetSha: null,
     conflictHeadSha: null,
   };
@@ -546,6 +547,7 @@ export function fakeContext(
       commands: { run: unused },
       agent: { run: unused },
       pullRequests: {
+        addLabel: unused,
         push: unused,
         create: unused,
         findOpen: unused,

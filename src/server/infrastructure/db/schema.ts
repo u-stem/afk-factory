@@ -282,6 +282,10 @@ export const runs = sqliteTable(
     // 危険度の段階にした理由の鍵の JSON 配列。`risk_tier` と同じ実行が書き、`risk_tier` が NULL のときは NULL。`low` は `[]`。
     // 鍵は domain の `RISK_REASON_CODES` で、読み戻すときに infrastructure で確かめる(`parseStoredRisk`)。
     riskReasons: text("risk_reasons"),
+    // PR を作った実行が、PR 後のレビューを自動で頼んだ理由の鍵の JSON 配列(`high_risk`、`many_lines`)。PR にラベルを付けられたときだけ、成功と同じ書き込みで書く。
+    // 鍵は domain の `AUTO_REVIEW_REASONS` で、読み戻すときに infrastructure で確かめる(`parseStoredAutoReview`)。
+    // 頼まなかった実行(条件に合わない、設定が切れている、人が作った PR の流れ、ラベルを付けられなかった)と、この列を足す前の実行は NULL。
+    autoReviewReasons: text("auto_review_reasons"),
     // この実行が PR に公開した、本文のうち、エージェントが書いた文。ファクトリーが足す閉じる行と記録の折りたたみは含まない。
     // PR を作った実行が、自分で PR を作ったときと、修正の実行が、文を置き換えたときに、成功と同じ書き込みで書く。
     // 修正の実行が、人が書き換えていないかを確かめる控えである。PR ごとに、PR を作った実行と修正の実行のうち、書いた最新の実行のものを使う。

@@ -213,6 +213,7 @@ const RUN: Run = {
   reviewReportUnreadable: false,
   changeSummary: null,
   risk: null,
+  autoReviewReasons: null,
 };
 
 // 準備を終えて、読む途中で止まった実行。
@@ -727,6 +728,7 @@ function setUp(options: Options = {}) {
       },
     },
     pullRequests: {
+      addLabel: async () => ({ ok: true, detail: "" }),
       push: async () => {
         throw new Error("a review pushes nothing");
       },

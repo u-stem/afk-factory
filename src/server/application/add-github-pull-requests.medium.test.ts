@@ -377,6 +377,57 @@ describe("a trusted pull request", () => {
     expect(items()).toHaveLength(1);
   });
 
+  test("lines up the pull requests of one round in the order that the labels were put on", async () => {
+    turnOn();
+    addProduct("p1", [BLOG]);
+    const labeledAt = (id: string, hour: number) =>
+      pullRequest(id, { events: [labeledEvent("afk-agent", at(hour), ME)] });
+    // GitHub は、更新の新しい順に答える。
+    const github = fake({
+      "acme/blog|afk-agent": ok(
+        labeledPullRequests([
+          labeledAt("PR_33", 12),
+          labeledAt("PR_32", 11),
+          labeledAt("PR_31", 10),
+        ]),
+      ),
+    });
+
+    await round(github)();
+
+    expect(
+      db.values(sql`SELECT title FROM work_items ORDER BY position`),
+    ).toEqual([
+      ["acme/blog#31 のレビュー"],
+      ["acme/blog#32 のレビュー"],
+      ["acme/blog#33 のレビュー"],
+    ]);
+  });
+
+  test("lines up a pull request of a later round after the ones already waiting", async () => {
+    turnOn();
+    addProduct("p1", [BLOG]);
+    const first = fake({
+      "acme/blog|afk-agent": ok(
+        labeledPullRequests([
+          pullRequest("PR_32", {
+            events: [labeledEvent("afk-agent", at(11), ME)],
+          }),
+        ]),
+      ),
+    });
+    const second = fake({
+      "acme/blog|afk-agent": ok(labeledPullRequests([pullRequest("PR_31")])),
+    });
+
+    await round(first)();
+    await round(second)();
+
+    expect(
+      db.values(sql`SELECT title FROM work_items ORDER BY position`),
+    ).toEqual([["acme/blog#32 のレビュー"], ["acme/blog#31 のレビュー"]]);
+  });
+
   test("does not copy the body of the pull request into the item", async () => {
     turnOn();
     addProduct("p1", [BLOG]);

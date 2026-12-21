@@ -89,6 +89,7 @@ const ORIGIN: InReviewRun = {
   reviewReportUnreadable: false,
   changeSummary: null,
   risk: null,
+  autoReviewReasons: null,
   targetSha: null,
   conflictHeadSha: null,
   workItemKind: "feature",

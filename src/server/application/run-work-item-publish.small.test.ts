@@ -142,6 +142,10 @@ type Options = {
   ) => Promise<PackageLookup>;
   /** 足した依存の確かめ全体の期限の合図。省くと、出ない。 */
   readonly deadline?: AbortSignal;
+  /** 設定の「PR のレビュー」。渡すと、入れても切っても、項目のプロダクトを、ラベルを読めるプロダクトにする。省くと、切って、プロダクトも読めない。 */
+  readonly pullRequestReview?: boolean;
+  /** PR にラベルを足したときの答え。省くと、足せる。 */
+  readonly labelAnswer?: { readonly ok: boolean; readonly detail: string };
 };
 
 // 準備を終えた実行を、検証を通った後の PR の段階から流し、読んだものと書いたものを記録する。
@@ -156,6 +160,7 @@ function setUp(options: Options = {}) {
   const created: { title: string; body: string }[] = [];
   const messageReads: { from: string; to: string }[] = [];
   const rewritten: string[] = [];
+  const labels: { fullName: string; number: number; label: string }[] = [];
   const written: (readonly TreeChange[])[] = [];
   const lookups: string[] = [];
   const claimPrompts: string[] = [];
@@ -207,6 +212,7 @@ function setUp(options: Options = {}) {
         get: () => ({
           ...DEFAULT_FACTORY_SETTINGS,
           prePrReview: options.review === true,
+          pullRequestReview: options.pullRequestReview === true,
         }),
       },
       prePrReviews,
@@ -332,6 +338,10 @@ function setUp(options: Options = {}) {
         options.deadline ?? new AbortController().signal,
       checkPushTarget: async () => ({ kind: "clear" }),
       pullRequests: {
+        addLabel: async (input) => {
+          labels.push({ ...input });
+          return options.labelAnswer ?? { ok: true, detail: "" };
+        },
         push: async () => {
           order.push("push");
           events.push("push");
@@ -392,7 +402,23 @@ function setUp(options: Options = {}) {
                 githubId: options.repositoryId,
                 lastCheck: null,
               },
-        listIntakeProducts: () => ({ products: [], unreadable: [] }),
+        listIntakeProducts: () => ({
+          products:
+            options.pullRequestReview !== undefined
+              ? [
+                  {
+                    id: "product-1",
+                    name: "Blog",
+                    issueLabelPrefix: null,
+                    repositories: [{ fullName: "acme/blog", githubId: null }],
+                  },
+                ]
+              : [],
+          unreadable: [],
+        }),
+      },
+      log: (message) => {
+        logged.push(message);
       },
     },
   });
@@ -449,6 +475,7 @@ function setUp(options: Options = {}) {
     lookups,
     messageReads,
     rewritten,
+    labels,
     prePrReviews,
     claimChecks,
     claimPrompts,
@@ -950,6 +977,102 @@ describe("the summary of the changes", () => {
     await world.run();
 
     expect(world.finished[0]?.changeSummary?.fileCount).toBe(1);
+  });
+});
+
+describe("the post-PR review requested automatically", () => {
+  test("labels the new pull request of a high risk and records why on the run", async () => {
+    const world = setUp({
+      changes: { [START]: [MANIFEST] },
+      pullRequestReview: true,
+    });
+
+    await world.run();
+
+    expect(world.labels).toEqual([
+      { fullName: "acme/blog", number: 7, label: "afk-agent" },
+    ]);
+    expect(world.finished[0]?.autoReviewReasons).toEqual(["high_risk"]);
+  });
+
+  test("labels the pull request of 200 changed lines or more", async () => {
+    const world = setUp({
+      counts: { [START]: [counted("src/a.ts", 250, 0)] },
+      pullRequestReview: true,
+    });
+
+    await world.run();
+
+    expect(world.finished[0]?.autoReviewReasons).toEqual(["many_lines"]);
+  });
+
+  test("labels the pull request of a previous flow that it pushed to again", async () => {
+    // 既にあった PR(`existing`)も、ファクトリーのブランチの PR で、先頭はこの実行が push したコミットである。
+    const world = setUp({
+      changes: { [START]: [MANIFEST] },
+      pullRequestReview: true,
+      reusedBody: "body",
+    });
+
+    await world.run();
+
+    expect(world.labels.map(({ label }) => label)).toEqual(["afk-agent"]);
+    expect(world.finished[0]?.autoReviewReasons).toEqual(["high_risk"]);
+  });
+
+  test("labels the open pull request that it found when it tried to create one", async () => {
+    // 作ろうとして既にあった PR(`reused`)も、ファクトリーのブランチの PR で、先頭はこの実行が push したコミットである。
+    const world = setUp({
+      changes: { [START]: [MANIFEST] },
+      pullRequestReview: true,
+      createReused: true,
+    });
+
+    await world.run();
+
+    expect(world.labels.map(({ label }) => label)).toEqual(["afk-agent"]);
+    expect(world.finished[0]?.autoReviewReasons).toEqual(["high_risk"]);
+  });
+
+  test("does not label a small change of a low risk", async () => {
+    const world = setUp({
+      counts: { [START]: [counted("src/a.ts", 5, 0)] },
+      pullRequestReview: true,
+    });
+
+    await world.run();
+
+    expect(world.labels).toEqual([]);
+    expect(world.finished[0]).not.toHaveProperty("autoReviewReasons");
+  });
+
+  test("does not label while the pull request review is off", async () => {
+    const world = setUp({
+      changes: { [START]: [MANIFEST] },
+      pullRequestReview: false,
+    });
+
+    await world.run();
+
+    expect(world.labels).toEqual([]);
+    expect(world.finished[0]).not.toHaveProperty("autoReviewReasons");
+    expect(world.finished[0]).not.toHaveProperty("failureDetail");
+  });
+
+  test("still succeeds when the label could not be added, and leaves the reason", async () => {
+    const world = setUp({
+      changes: { [START]: [MANIFEST] },
+      pullRequestReview: true,
+      labelAnswer: { ok: false, detail: "gh api failed: forbidden" },
+    });
+
+    await world.run();
+
+    expect(world.finished[0]?.result).toBe("succeeded");
+    expect(world.finished[0]).not.toHaveProperty("autoReviewReasons");
+    expect(world.finished[0]?.failureDetail).toBe(
+      "could not request the post-PR review: gh api failed: forbidden",
+    );
   });
 });
 
