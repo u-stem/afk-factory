@@ -9,10 +9,14 @@ export type Cell = {
   readonly paint?: ((text: string) => string) | undefined;
 };
 
-/** 表の1行。`note` は、行の下に、伸び縮みする列の位置から書く補足。 */
+/**
+ * 表の1行。`note` は、行の下に、伸び縮みする列の位置から書く補足。
+ * `after` は、補足のさらに下に、そのまま足す行である。表は、幅をそろえず、1行にも直さない。呼ぶ側が、洗って、字下げしてから渡す。
+ */
 export type Row = {
   readonly cells: readonly Cell[];
   readonly note?: Cell;
+  readonly after?: readonly string[];
 };
 
 type TableOptions = {
@@ -174,12 +178,14 @@ function foldedTable(
     cells,
     ...(row.note === undefined || !onThisSide ? {} : { note: row.note }),
   });
+  // そのまま足す行は、行の最後(下の行の後ろ)に置く。
   const top = rows.map((row) =>
     withNote(row, row.cells.slice(0, fold), noteOnTop),
   );
-  const bottom = rows.map((row) =>
-    withNote(row, row.cells.slice(fold), !noteOnTop),
-  );
+  const bottom = rows.map((row) => ({
+    ...withNote(row, row.cells.slice(fold), !noteOnTop),
+    ...(row.after === undefined ? {} : { after: row.after }),
+  }));
   const topWidths = columnWidths(top);
   const bottomWidths = columnWidths(bottom);
   // 下の行は、2つ目の列の位置から書く。
@@ -215,7 +221,7 @@ function foldedTable(
  *
  * @param rows 表の行。どの行も同じ数のセルを持つこと。
  * @param options 寄せ、切る列、字下げ、収める桁数。
- * @returns 出力する行。`note` のある行は、本体の行の次に補足の行が続く。
+ * @returns 出力する行。`note` のある行は、本体の行の次に補足の行が続く。`after` は、その後ろに続く。
  */
 export function formatTable(
   source: readonly Row[],
@@ -289,6 +295,7 @@ export function formatTable(
         lines.push(" ".repeat(noteIndent) + paintOf(row.note, text));
       }
     }
+    if (row.after !== undefined) lines.push(...row.after);
     return lines;
   });
 }

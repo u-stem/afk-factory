@@ -1,6 +1,7 @@
 import type { FailureKind } from "@/shared/api-types";
 import {
   BUDGET_USED_UP_DETAIL_PREFIX,
+  failedCheckHeader,
   FIX_NOT_STARTED_DETAIL_PREFIX,
   NO_COMMITS_DETAIL,
 } from "@/shared/run-failure-text";
@@ -36,7 +37,8 @@ export type FailureOutput = { readonly output: string } | "no_output";
  * 文の後に問題が続かないときも、その文を出す。
  * ファクトリーの文を省いた後に、検証が何も出力していなかったときは、箱を出さない。文が理由を言い、空の箱は壊れて見えるため。
  * 通らなかった検証が分かり、詳細がその検証の見出しの行で始まるときは、見出しの後の出力だけを出す。省いた行の数を言う先頭の1行(`outputTail`)は、出力の一部なので、そのまま出す。
- * 見出しの行は、サーバーの `src/server/application/run-work-item-verify.ts`(`findProblems`)が付ける。
+ * 見出しの行は、サーバーの `src/server/application/run-work-item-verify.ts` が付ける。
+ * `runChecks` が改行のない見出しを書き、`problemText` が、改行と出力をつなぐ。
  * 名前は「通らなかった検証」として別に出すので、見出しを箱に重ねないため。
  * ほかの問題が先に並ぶなど、見出しで始まらない詳細は、そのまま出す。
  * 種類が `no_commits` で、詳細がサーバーの固定文(`NO_COMMITS_DETAIL`)と同じときは、出さない。知らせの帯が同じことを日本語で言っているため。
@@ -64,7 +66,7 @@ export function failureOutput(
   const { rest, cut } = bandSaysFactorySentence
     ? withoutFactorySentence(failureDetail)
     : { rest: failureDetail, cut: false };
-  const header = failedCheck === null ? null : `check ${failedCheck} failed:\n`;
+  const header = failedCheck === null ? null : failedCheckHeader(failedCheck);
   if (header === null || !rest.startsWith(header)) {
     return { output: rest };
   }

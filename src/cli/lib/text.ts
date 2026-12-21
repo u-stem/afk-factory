@@ -58,16 +58,21 @@ export function padStart(text: string, width: number): string {
  *
  * @param text 切る文字列。1行であること。
  * @param width 収める桁数。1 未満なら空文字を返す。
+ * @param options 幅の数え方。省くと、全角か半角か決まらない文字を半角と数える。
  * @returns 幅に収まる文字列。
  */
-export function truncate(text: string, width: number): string {
+export function truncate(
+  text: string,
+  width: number,
+  options?: WidthOptions,
+): string {
   if (width < 1) return "";
-  if (displayWidth(text) <= width) return text;
-  const room = width - displayWidth(ELLIPSIS);
+  if (displayWidth(text, options) <= width) return text;
+  const room = width - displayWidth(ELLIPSIS, options);
   let kept = "";
   let used = 0;
   for (const { segment } of graphemes.segment(text)) {
-    const next = displayWidth(segment);
+    const next = displayWidth(segment, options);
     if (used + next > room) break;
     kept += segment;
     used += next;
