@@ -7,14 +7,18 @@
  * `gh_unexpected` は答えの形が読めないかほかの失敗、`gh_unauthenticated` はログインしていないこと、
  * `gh_token_rejected` は環境変数(`GH_TOKEN` か `GITHUB_TOKEN`)のトークンを GitHub が受け付けないことを表す。
  */
-export type GhFailure =
-  | "gh_missing"
-  | "gh_timeout"
-  | "gh_network"
-  | "gh_rate_limited"
-  | "gh_unexpected"
-  | "gh_unauthenticated"
-  | "gh_token_rejected";
+export const GH_FAILURES = [
+  "gh_missing",
+  "gh_timeout",
+  "gh_network",
+  "gh_rate_limited",
+  "gh_unexpected",
+  "gh_unauthenticated",
+  "gh_token_rejected",
+] as const;
+
+/** gh で GitHub に問い合わせられなかった理由の1つ。種類と意味は `GH_FAILURES` にある。 */
+export type GhFailure = (typeof GH_FAILURES)[number];
 
 /**
  * gh の失敗が、どのリポジトリを読んでも起きるものか。

@@ -1,10 +1,11 @@
 import type { Clock } from "@/server/application/ports/clock";
 import type { FactorySettingsRepository } from "@/server/application/ports/factory-settings-repository";
+import { GH_FAILURES } from "@/server/domain/gh-failure";
 
 /**
  * 読み込みで読めなかった理由。
  *
- * - gh の失敗の種類(`GhFailure`)
+ * - gh の失敗の種類(`GH_FAILURES`)
  * - `repository_unreadable`: GitHub が、リポジトリを読めないと答えた(見つからない、権限がない)
  * - `other_repository`: 登録したものと別のリポジトリが答えた(作り直されたか、名前を取られた)
  * - `not_reached`: 前のリポジトリで回数の上限に当たったので、この回は読まなかった
@@ -14,13 +15,7 @@ import type { FactorySettingsRepository } from "@/server/application/ports/facto
  * 画面と端末に出すのは、この種類ごとに決まった文だけである。gh やエージェントの文は出さない。
  */
 export const INTAKE_FAILURE_REASONS = [
-  "gh_missing",
-  "gh_timeout",
-  "gh_network",
-  "gh_rate_limited",
-  "gh_unexpected",
-  "gh_unauthenticated",
-  "gh_token_rejected",
+  ...GH_FAILURES,
   "repository_unreadable",
   "other_repository",
   "not_reached",
