@@ -34,6 +34,7 @@ function setUp(
   options: {
     readonly reviewOn?: boolean;
     readonly products?: readonly LabeledProduct[];
+    readonly unreadable?: readonly { id: string; reason: string }[];
     readonly added?: { readonly ok: boolean; readonly detail: string };
   } = {},
 ) {
@@ -51,7 +52,7 @@ function setUp(
         findRepository: () => undefined,
         listIntakeProducts: () => ({
           products: options.products ?? [PRODUCT],
-          unreadable: [],
+          unreadable: options.unreadable ?? [],
         }),
       },
       pullRequests: {
@@ -142,7 +143,7 @@ describe("requestAutoReview", () => {
     expect(labels).toEqual([]);
   });
 
-  test("answers a note without labeling when the product is not readable", async () => {
+  test("answers a note without labeling when the product was deleted", async () => {
     const { context, labels } = setUp({ products: [] });
 
     expect(
@@ -153,7 +154,26 @@ describe("requestAutoReview", () => {
       }),
     ).toEqual({
       kind: "failed",
-      note: "could not request the post-PR review: the product is not readable",
+      note: "could not request the post-PR review: the product of the item was deleted",
+    });
+    expect(labels).toEqual([]);
+  });
+
+  test("answers a note without labeling when the label prefix of the product is not readable", async () => {
+    const { context, labels } = setUp({
+      products: [],
+      unreadable: [{ id: PRODUCT.id, reason: "invalid prefix" }],
+    });
+
+    expect(
+      await requestAutoReview(context, {
+        number: 42,
+        risk: HIGH,
+        summary: summary(10),
+      }),
+    ).toEqual({
+      kind: "failed",
+      note: "could not request the post-PR review: the label prefix of the product is not readable",
     });
     expect(labels).toEqual([]);
   });

@@ -1006,6 +1006,34 @@ describe("the post-PR review requested automatically", () => {
     expect(world.finished[0]?.autoReviewReasons).toEqual(["many_lines"]);
   });
 
+  test("labels the pull request of a previous flow that it pushed to again", async () => {
+    // 既にあった PR(`existing`)も、ファクトリーのブランチの PR で、先頭はこの実行が push したコミットである。
+    const world = setUp({
+      changes: { [START]: [MANIFEST] },
+      pullRequestReview: true,
+      reusedBody: "body",
+    });
+
+    await world.run();
+
+    expect(world.labels.map(({ label }) => label)).toEqual(["afk-agent"]);
+    expect(world.finished[0]?.autoReviewReasons).toEqual(["high_risk"]);
+  });
+
+  test("labels the open pull request that it found when it tried to create one", async () => {
+    // 作ろうとして既にあった PR(`reused`)も、ファクトリーのブランチの PR で、先頭はこの実行が push したコミットである。
+    const world = setUp({
+      changes: { [START]: [MANIFEST] },
+      pullRequestReview: true,
+      createReused: true,
+    });
+
+    await world.run();
+
+    expect(world.labels.map(({ label }) => label)).toEqual(["afk-agent"]);
+    expect(world.finished[0]?.autoReviewReasons).toEqual(["high_risk"]);
+  });
+
   test("does not label a small change of a low risk", async () => {
     const world = setUp({
       counts: { [START]: [counted("src/a.ts", 5, 0)] },
