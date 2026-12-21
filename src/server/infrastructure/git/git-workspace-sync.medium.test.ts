@@ -651,6 +651,35 @@ describe("sync of the maintenance settings of the clone", () => {
     }
   });
 
+  test("does not write through a config that is a symlink", async () => {
+    commitToOrigin({ "README.md": "hello\n" });
+    const git = workspace();
+    await git.sync(FULL_NAME);
+    const outside = join(repos, "outside.gitconfig");
+    writeFileSync(outside, "[user]\n\tname = someone\n");
+    const file = join(clone(), "config");
+    rmSync(file);
+    symlinkSync(outside, file);
+
+    expect(await git.sync(FULL_NAME)).toEqual({
+      ok: false,
+      detail: expect.stringContaining("is not a regular file"),
+    });
+    expect(readFileSync(outside, "utf8")).toBe("[user]\n\tname = someone\n");
+  });
+
+  test("fails the sync when the config of the clone is gone", async () => {
+    commitToOrigin({ "README.md": "hello\n" });
+    const git = workspace();
+    await git.sync(FULL_NAME);
+    rmSync(join(clone(), "config"));
+
+    expect(await git.sync(FULL_NAME)).toEqual({
+      ok: false,
+      detail: expect.stringContaining("is not a regular file"),
+    });
+  });
+
   test("does not write the settings that are already in place", async () => {
     commitToOrigin({ "README.md": "hello\n" });
     const git = workspace();

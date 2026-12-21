@@ -87,6 +87,8 @@ const PARTIAL_SUFFIX = ".partial";
 // 複製の設定は worktree と共有されるので、エージェント、setup、checks の git は、ふだんこの値を読む。
 // 同じ複製を2本の実行が使っても、片方の gc が、もう片方の書き込みと重ならないようにする。
 // 守りには限りがある。次の sync までの間、複製の設定を書けるプロセスは、値を書き換えられる。
+// 設定ファイルがシンボリックリンクなどに置き換えられていれば、リンク先に書かずに sync を失敗にする。
+// ただし、確かめてから書くまでの間に置き換えられたときは、見抜かない。
 // `include.path` や `includeIf`、worktree ごとの設定(`config.worktree`)で上書きされても、見抜かない。
 const CLONE_MAINTENANCE_CONFIG: readonly (readonly [string, string])[] = [
   ["gc.auto", "0"],
@@ -98,7 +100,10 @@ const CLONE_MAINTENANCE_CONFIG: readonly (readonly [string, string])[] = [
 // 版によっては git も、錠を1秒ほど待ってから失敗するので、回数は少なくする。
 const CONFIG_LOCK_ATTEMPTS = 3;
 const CONFIG_LOCK_RETRY_MS = 100;
-const CONFIG_LOCKED = "could not lock config file";
+// 錠を作れない理由が何でも、git は `could not lock config file <path>: <理由>` と出す。
+// 重なったときだけを見分けるため、末尾の理由(`EEXIST` の文)まで見る。権限の誤りなどは、待っても直らないので、やり直さない。
+const CONFIG_LOCK_PREFIX = "could not lock config file";
+const CONFIG_LOCK_HELD = ": File exists";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 
@@ -235,6 +240,28 @@ export function hasAlternates(gitDir: string): boolean {
   } catch {
     return false;
   }
+}
+
+const CONFIG_NOT_FILE_DETAIL =
+  "the config of the clone is not a regular file (a symlink or something else)";
+
+// リンクをたどらずに、ふつうのファイルかを見る。ないときも偽にする。
+function isPlainFile(path: string): boolean {
+  try {
+    return lstatSync(path).isFile();
+  } catch {
+    return false;
+  }
+}
+
+// 設定の錠を、ほかのプロセスが持っていたために書けなかったかを、git の標準エラーの行から見分ける。
+function lockHeld(detail: string): boolean {
+  return detail
+    .split("\n")
+    .some(
+      (line) =>
+        line.includes(CONFIG_LOCK_PREFIX) && line.includes(CONFIG_LOCK_HELD),
+    );
 }
 
 // `git ls-tree` の項目の mode から、種類を決める。木は `-r` で開くので来ない。
@@ -495,10 +522,17 @@ export function createGitWorkspace(options: {
   // 値が既に同じなら書かない。同じ値を書き直して、設定の錠をむだに取らないため。
   // ほかの錠の中の手順(worktree の追加など)も設定を書きうるので、複製の錠の中で動かす。
   // 設定の錠がほかのプロセスと重なったときは、少し待ってやり直す。
+  // 設定ファイルがふつうのファイルでなければ、失敗にする。`--file` はシンボリックリンクをたどり、複製の外のファイルに書くため。
   // 呼ぶ側は、一時フォルダを作れたことを確かめてから呼ぶ。git の cwd(`tmpdir()`)がないと、git を動かせないため。
   async function stopCloneMaintenance(repo: string): Promise<Attempt> {
     const file = join(repo, "config");
     return underCloneLock(repo, async (): Promise<Attempt> => {
+      if (!isPlainFile(file)) {
+        return {
+          ok: false,
+          detail: `could not turn off automatic maintenance in the clone: ${CONFIG_NOT_FILE_DETAIL}`,
+        };
+      }
       for (const [key, value] of CLONE_MAINTENANCE_CONFIG) {
         const current = await git(
           "config",
@@ -534,7 +568,7 @@ export function createGitWorkspace(options: {
       if (
         written.ok ||
         tries >= CONFIG_LOCK_ATTEMPTS ||
-        !written.detail.includes(CONFIG_LOCKED)
+        !lockHeld(written.detail)
       ) {
         return written;
       }
