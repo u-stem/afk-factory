@@ -693,6 +693,7 @@ function readPrePrPairs(
     if (seen.has(row.reviewId)) return [];
     const records = recordsOfRun.get(row.creationRunId) ?? [];
     // 最後の記録がレビューした記録でない実行は、組にせず、同じ PR を作った、次に新しい実行を見る。
+    // 下がるかは最後の記録の結果だけで決まる。最後がレビューした記録なら、印が null でも、この実行で決める。
     if (records.at(-1)?.outcome !== "reviewed") return [];
     seen.add(row.reviewId);
     const post = parseStoredReviewReport(row.post);
