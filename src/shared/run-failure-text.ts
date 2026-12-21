@@ -46,7 +46,9 @@ export const NO_COMMITS_DETAIL = "the agent made no commits";
 /**
  * 通らなかった検証の見出しの行。失敗の詳細は、この行で始まり、検証の出力が続く。
  *
- * サーバーの `src/server/application/run-work-item-verify.ts`(`runChecks`)が書く見出しと、改行と同じ形でなければならない。
+ * サーバーの `src/server/application/run-work-item-verify.ts` が詳細に残す形と、同じでなければならない。
+ * `runChecks` は、改行のない `check <名前> failed:` だけを書き、`problemText` が、改行と出力をつなぐ。
+ * この行は、そのつなぎ方に頼っている。
  * 画面の箱(`failureOutput`)と `afkctl show` は、名前を別の行に出すので、詳細の先頭のこの行を省く。
  *
  * @param name 通らなかった検証の名前。
