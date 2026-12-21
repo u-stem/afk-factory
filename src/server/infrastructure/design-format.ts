@@ -32,6 +32,7 @@ const splitSchema = z.object({
 // 並びの欄は、省かれたら空とみなす。要約と方針は、なくてはならない。
 // 分ける案は、省かれたら、子がなく、分けない理由も空の案とみなす(`readDesign`)。
 // 頼む形に案の欄を足すまでは、形の合わない案も、省かれたものとみなす。
+// 上限を超えた案と、組み立てが合わない案も、`parse` が省かれたものとみなす。
 // 頼んでいない欄の誤りで、案の欄を足す前は受け取れた答えを、頼み直さないため。
 const draftSchema = designAsked.extend({
   files: designAsked.shape.files.default([]),
@@ -46,9 +47,14 @@ export const DESIGN_FORMAT: DesignFormat = {
   jsonSchema: toAgentJsonSchema(designAsked),
   parse(value, context) {
     const parsed = draftSchema.safeParse(value);
-    return parsed.success
-      ? readDesign(parsed.data, context)
-      : { kind: "invalid" };
+    if (!parsed.success) return { kind: "invalid" };
+    const reading = readDesign(parsed.data, context);
+    if (reading.kind === "read" || parsed.data.split === undefined) {
+      return reading;
+    }
+    // 頼む形に案の欄を足すまでは、案を受け取れなければ、案を除いて読み直す。
+    // 案のほかの欄の誤りは、読み直しても残るので、今までと同じに頼み直す。
+    return readDesign({ ...parsed.data, split: undefined }, context);
   },
 };
 

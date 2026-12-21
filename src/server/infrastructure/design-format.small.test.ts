@@ -115,13 +115,45 @@ describe("DESIGN_FORMAT.parse with a split", () => {
     });
   });
 
-  test("hands the context to the checks of the split", () => {
+  test.each([
+    [
+      "children of an item that cannot split",
+      SPLIT,
+      { criteriaCount: undefined, splittable: false },
+    ],
+    [
+      "a criterion that no child takes",
+      SPLIT,
+      { criteriaCount: 3, splittable: true },
+    ],
+    [
+      "more children than the limit",
+      {
+        children: Array.from(
+          { length: DESIGN_FIELD_LIMITS.children + 1 },
+          (_, index) => ({ ...CHILD, criteria: [index + 1], order: index + 1 }),
+        ),
+        noSplitReason: "",
+      },
+      { criteriaCount: DESIGN_FIELD_LIMITS.children + 1, splittable: true },
+    ],
+  ])(
+    "reads a split with %s as no split, while the split is not asked for",
+    (_case, split, context) => {
+      expect(DESIGN_FORMAT.parse({ ...VALID, split }, context)).toEqual({
+        kind: "read",
+        design: VALID,
+      });
+    },
+  );
+
+  test("still refuses the other fields when it leaves the split out", () => {
     expect(
-      DESIGN_FORMAT.parse({ ...VALID, split: SPLIT }, UNSPLITTABLE),
-    ).toEqual({
-      kind: "invalid",
-      split: "not_splittable",
-    });
+      DESIGN_FORMAT.parse(
+        { ...VALID, summary: "", split: SPLIT },
+        UNSPLITTABLE,
+      ),
+    ).toEqual({ kind: "invalid" });
   });
 
   test("reads an answer without a split, and without a reason, as before", () => {
