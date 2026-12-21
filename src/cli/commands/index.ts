@@ -39,11 +39,13 @@ import { setupCommand } from "@/cli/commands/setup";
 import { showCommand } from "@/cli/commands/show";
 import { updateCommand } from "@/cli/commands/update";
 import { versionCommand } from "@/cli/commands/version";
+import { waitCommand } from "@/cli/commands/wait";
 
 /** コマンドの一覧。ヘルプに出る順である。 */
 export const COMMANDS: readonly CommandSpec[] = [
   listCommand,
   showCommand,
+  waitCommand,
   openCommand,
   productsCommand,
   addCommand,

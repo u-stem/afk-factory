@@ -47,8 +47,10 @@ export type Io = {
   readonly now: () => Date;
   /** 日時を書く時間帯(IANA の名前)。undefined なら、この端末の時間帯。 */
   readonly timeZone: string | undefined;
-  /** 待つ間の1行を描くための、時計とタイマー。 */
+  /** 待つ間の1行を描くための、時計とタイマー。`afkctl wait` は、待った長さを、この時計で測る。 */
   readonly clock: Clock;
+  /** `ms` ミリ秒たつまで待つ。待つ間は、プロセスを終わらせない(`clock` のタイマーとは違う)。 */
+  readonly sleep: (ms: number) => Promise<void>;
   /** 待つ間の1行を描くときの、カーソルの見張り。 */
   readonly guard: CursorGuard;
 };
@@ -71,6 +73,8 @@ type CommandIo = Pick<
   | "openUrl"
   | "version"
   | "service"
+  | "clock"
+  | "sleep"
 >;
 
 /** 端末に出すときの表の幅の既定。端末の桁数が分からないときに使う。 */

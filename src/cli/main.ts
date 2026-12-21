@@ -70,6 +70,7 @@ const io: Io = {
   now: () => new Date(),
   timeZone: undefined,
   clock: realClock,
+  sleep: (ms) => Bun.sleep(ms),
   guard: guardCursor,
 };
 

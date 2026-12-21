@@ -47,6 +47,11 @@ export type StepOptions = {
   readonly plain?: string | undefined;
   /** 行の頭の字下げ。`plain` では使わない。 */
   readonly indent?: string | undefined;
+  /**
+   * その場で書き換えられるときだけ描くか。真なら、`static` でも何も出さない。
+   * 標準出力に、結果の行のほかを残さないコマンドが使う。
+   */
+  readonly liveOnly?: boolean | undefined;
 };
 
 /** 標準出力と標準エラーへの書き込み口と、待つ間の1行。 */
@@ -265,7 +270,10 @@ export function createScreen(options: ScreenOptions): Screen {
     };
 
   const step = (doing: string, stepOptions?: StepOptions): Step => {
-    if (mode === "plain") {
+    if (
+      mode === "plain" ||
+      (mode === "static" && stepOptions?.liveOnly === true)
+    ) {
       if (stepOptions?.plain !== undefined) {
         options.out(`${stepOptions.plain}\n`);
       }

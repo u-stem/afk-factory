@@ -379,6 +379,15 @@ describe("a static step", () => {
     expect(text("err")).toBe("");
   });
 
+  test("writes nothing for a step that is drawn only when it can be rewritten", () => {
+    const { screen, written } = testScreen("static");
+    const step = screen.step("待っています", { liveOnly: true });
+
+    step.done();
+
+    expect(written).toEqual([]);
+  });
+
   test("never starts a timer", () => {
     const { screen, timers } = testScreen("static");
 
