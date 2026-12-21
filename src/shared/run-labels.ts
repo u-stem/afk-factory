@@ -252,7 +252,7 @@ export const REVISION_QUEUED_RESULT = "修正待ち";
  * - `waiting_finding_off`: レビューの指摘だけの依頼が、設定の「指摘の自動修正」が切れているので、始まらない
  * - `waiting_finding_review_off`: レビューの指摘だけの依頼が、設定の「PR のレビュー」が切れているので、始まらない
  * - `waiting_finding_label`: レビューの指摘だけの依頼が、レビューを頼んだラベルが付いていると確かめられないので、始まらない
- * - `waiting_repository`: 同じリポジトリで PR を書く実行が上限(`parallelWrites`)に達しているので、減るまで始まらない。人の手は要らない
+ * - `waiting_repository`: 同じリポジトリで PR を書く実行が上限(`parallelWrites`)に達しているので、減るまで始まらない。同じ worktree の持ち主の実行が動いているときも、終わるまで始まらない。人の手は要らない
  * - `waiting_pull_request`: 同じ PR で別の実行(書く実行か、レビュー)が動いているか待っているので、その実行が終わるまで始まらない。人の手は要らない
  * - `failed`: 一番新しい実行が失敗した修正の実行
  */
