@@ -84,6 +84,7 @@ describe("renderMetrics", () => {
       "レビュー",
       "変更",
       "PR 前のレビュー",
+      "差し戻し",
       "モデルごとの呼び出し",
     ]);
   });
@@ -1080,5 +1081,63 @@ describe("renderMetrics of the model calls", () => {
     expect(lines.some((line) => line.includes("\u001b[2midle\u001b[22m"))).toBe(
       true,
     );
+  });
+});
+
+describe("renderMetrics of the send-backs", () => {
+  // 見出しから、次の節の見出しの前の空行までの行。字下げは除く。
+  function sendBackBlock(): string[] {
+    const lines = renderMetrics(metrics(), PERIOD, PLAIN);
+    return lines
+      .slice(
+        lines.indexOf("差し戻し"),
+        lines.indexOf("モデルごとの呼び出し") - 1,
+      )
+      .map((line) => line.trimStart());
+  }
+
+  test("counts the redos of each gate with the arrivals at the gate", () => {
+    expect(sendBackBlock().slice(0, 5)).toEqual([
+      "差し戻し",
+      "文書のやり直し   件数  門に着いた回数",
+      "要件の門 → 要件     2               5",
+      "設計の門 → 設計     1               3",
+      "設計の門 → 要件     0               3",
+    ]);
+  });
+
+  test("counts the change requests by kind and the retries by close reason", () => {
+    expect(sendBackBlock().slice(6)).toEqual([
+      "PR の確認待ちから                 件数  確認待ちになった PR",
+      "修正依頼                             3                    4",
+      "・画面と端末で打った依頼             2",
+      "・衝突の解消                         0",
+      "・衝突の解消（ファクトリー）         1",
+      "・差分のコメント                     1",
+      "・レビューの本文                     0",
+      "・会話のコメント                     0",
+      "・レビューの指摘（ファクトリー）     0",
+      "PR を閉じてやり直し                  1                    4",
+      "・意図違い                           0",
+      "・方針違い                           1",
+      "・不具合                             0",
+      "・大きすぎる                         0",
+      "・その他                             0",
+      "・まだ選んでいない                   0",
+    ]);
+  });
+
+  test("dims a kind row with no send-backs and keeps a counted one plain", () => {
+    const colored = { ...PLAIN, style: createStyle(true) };
+    const lines = renderMetrics(metrics(), PERIOD, colored);
+
+    expect(
+      lines.some((line) =>
+        line.startsWith("  \u001b[2m・衝突の解消\u001b[22m"),
+      ),
+    ).toBe(true);
+    expect(
+      lines.some((line) => line.startsWith("  ・画面と端末で打った依頼")),
+    ).toBe(true);
   });
 });

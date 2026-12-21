@@ -8,6 +8,7 @@ import {
   prePrReviewRecordOf,
   type PullRequestOutcome,
 } from "@/server/domain/metrics";
+import { EMPTY_SEND_BACK_INPUT } from "@/server/domain/metrics-send-backs";
 import type { PrePrReview } from "@/server/domain/pre-pr-review";
 import type { ReviewReport } from "@/server/domain/pull-request-review";
 
@@ -25,6 +26,7 @@ const EMPTY: MetricsInput = {
     models: [],
     totals: { models: 0, requests: 0, failures: 0, costUsdMicros: null },
   },
+  sendBacks: EMPTY_SEND_BACK_INPUT,
 };
 
 function reviewedRecord(

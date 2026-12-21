@@ -6,6 +6,7 @@ import {
   type Metrics,
   toSeriesMetrics,
 } from "@/server/domain/metrics";
+import { EMPTY_SEND_BACK_INPUT } from "@/server/domain/metrics-send-backs";
 
 const EMPTY: Metrics = computeMetrics({
   pullRequests: [],
@@ -21,6 +22,7 @@ const EMPTY: Metrics = computeMetrics({
     models: [],
     totals: { models: 0, requests: 0, failures: 0, costUsdMicros: null },
   },
+  sendBacks: EMPTY_SEND_BACK_INPUT,
 });
 
 // 2026-12-06 の昼(JST)。

@@ -38,6 +38,10 @@ import {
   type MetricsPeriod,
   toSeriesMetrics,
 } from "@/server/domain/metrics";
+import {
+  computeSendBacks,
+  EMPTY_SEND_BACK_INPUT,
+} from "@/server/domain/metrics-send-backs";
 import type { RepeatedFailures } from "@/server/domain/repeated-failures";
 import type { FieldError } from "@/server/domain/validation";
 import { createApi } from "@/server/presentation/api";
@@ -304,6 +308,7 @@ const METRICS: Metrics = {
       models: [],
       totals: { models: 0, requests: 0, failures: 0, costUsdMicros: null },
     },
+    sendBacks: EMPTY_SEND_BACK_INPUT,
   }).byChange,
   prePrReviews: computeMetrics({
     pullRequests: [],
@@ -319,6 +324,7 @@ const METRICS: Metrics = {
       models: [],
       totals: { models: 0, requests: 0, failures: 0, costUsdMicros: null },
     },
+    sendBacks: EMPTY_SEND_BACK_INPUT,
   }).prePrReviews,
   modelCalls: {
     launches: 5,
@@ -330,6 +336,14 @@ const METRICS: Metrics = {
     ],
     others: { models: 12, requests: 20, failures: 1, costUsd: 0.5 },
   },
+  sendBacks: computeSendBacks({
+    ...EMPTY_SEND_BACK_INPUT,
+    gateRedos: ["design_gate_to_requirements"],
+    gateArrivals: { requirements: 3, design: 2 },
+    changeRequestKinds: [["screen", "review_comment"]],
+    pullRequestRedos: ["approach"],
+    pullRequestsInReview: 4,
+  }),
 };
 
 const SETTING_CHANGES: SettingChangeList = {

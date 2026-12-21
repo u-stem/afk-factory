@@ -5,6 +5,7 @@ import { INTAKE_FAILURE_REASONS } from "@/server/application/github-intake-statu
 import { REPO_CONFIG_PROBLEMS } from "@/server/application/ports/repo-config";
 import { AGENT_NAME_PATTERN } from "@/server/domain/agent-telemetry";
 import { AUTO_REVIEW_REASONS } from "@/server/domain/auto-review";
+import { CHANGE_REQUEST_ENTRY_KINDS } from "@/server/domain/change-request";
 import {
   CHANGE_FLAG_GROUP_KEYS,
   CHANGE_SIZE_KEYS,
@@ -15,6 +16,7 @@ import {
   PATTERN_CHOOSERS,
 } from "@/server/domain/flow-pattern";
 import { FINDING_OUTCOMES, PRE_PR_RESULT_KEYS } from "@/server/domain/metrics";
+import { GATE_REDO_ROUTES } from "@/server/domain/metrics-send-backs";
 import { SERIES_STEPS } from "@/server/domain/metrics-series";
 import { POST_MERGE_PROBLEMS } from "@/server/domain/post-merge";
 import {
@@ -474,6 +476,26 @@ const modelCallMetrics = z.object({
     .nullable(),
 });
 
+// 差し戻しと修正依頼の、戻り方ごとの件数と、比べるための分母。鍵は domain の一覧から作る。
+// 数だけを返す。人が書いたやり直しの注文と修正依頼の文と、修正の実行の答えの文は、持たない。
+const sendBackMetrics = z.object({
+  gateRedos: z.record(
+    z.enum(GATE_REDO_ROUTES),
+    z.object({ count, gateArrivals: count }),
+  ),
+  changeRequests: z.object({
+    count,
+    // 1つの依頼を、持つ種別のそれぞれに数えるので、合計は `count` と一致しない。
+    byKind: z.record(z.enum(CHANGE_REQUEST_ENTRY_KINDS), count),
+    pullRequests: count,
+  }),
+  pullRequestRedos: z.object({
+    count,
+    byCloseReason: z.record(z.enum([...CLOSE_REASONS, "unset"]), count),
+    pullRequests: count,
+  }),
+});
+
 /** 期間の数字。出せない数字は null。 */
 export const metrics = z.object({
   pullRequestCount: count,
@@ -529,17 +551,20 @@ export const metrics = z.object({
   prePrReviews: prePrReviewMetrics,
   // モデルごとの呼び出し。区切りごとの数字には入らない(`seriesMetrics`)。
   modelCalls: modelCallMetrics,
+  // 差し戻しと修正依頼。区切りごとの数字には入らない(`seriesMetrics`)。
+  sendBacks: sendBackMetrics,
 });
 
-/** 区切りごとの数字。期間の数字(`metrics`)から、変更の要約の区分(`byChange`)と、PR 前のレビューの数字(`prePrReviews`)と、モデルごとの呼び出し(`modelCalls`)を除いたもの。区切りが100まであり、応答が大きくなるため。 */
+/** 区切りごとの数字。期間の数字(`metrics`)から、変更の要約の区分(`byChange`)と、PR 前のレビューの数字(`prePrReviews`)と、モデルごとの呼び出し(`modelCalls`)と、差し戻し(`sendBacks`)を除いたもの。区切りが100まであり、応答が大きくなるため。 */
 const seriesMetrics = metrics.omit({
   byChange: true,
   prePrReviews: true,
   modelCalls: true,
+  sendBacks: true,
 });
 
 /**
- * 期間の数字を、連続する区切りに分けたもの。区切りの数字は、期間の数字(`metrics`)から、変更の要約の区分(`byChange`)と、PR 前のレビューの数字(`prePrReviews`)と、モデルごとの呼び出し(`modelCalls`)を除いた形である。
+ * 期間の数字を、連続する区切りに分けたもの。区切りの数字は、期間の数字(`metrics`)から、変更の要約の区分(`byChange`)と、PR 前のレビューの数字(`prePrReviews`)と、モデルごとの呼び出し(`modelCalls`)と、差し戻し(`sendBacks`)を除いた形である。
  * 日付は JST で、両端を含む。古い順。
  */
 export const metricsSeries = z.object({
