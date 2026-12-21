@@ -21,7 +21,12 @@ import {
   judgeFindingFixOfOrigin,
   judgeFindingFixWait,
 } from "@/server/domain/finding-fix-status";
-import type { WorkItemStatus } from "@/server/domain/work-item";
+import type { WorkItem, WorkItemStatus } from "@/server/domain/work-item";
+
+// 一覧の行が、待っている相手として出す、元の項目の ID と番号。
+function linkOf(item: WorkItem): NonNullable<FindingFixWaiting["origin"]> {
+  return { id: item.id, number: item.number };
+}
 
 // 待ちごとの、その待ちを決めた依頼の状態。依頼の状態から決まらない待ちは持たない。
 const FIXING_STATE_OF_WAIT: Partial<Record<FindingFixWait, FixingState>> = {
@@ -186,18 +191,11 @@ export function createFindingFixProgress(deps: {
       return null;
     }
     const decision = handoffVerdictFromRecords(deps, candidate, settings);
-    if (decision?.verdict.kind !== "wait") return null;
-    const origin = decision.origin?.item;
-    return {
-      origin:
-        origin === undefined ? null : { id: origin.id, number: origin.number },
-    };
-  };
-
-  // 修正の依頼を持つ項目。消えていれば、相手を言わない。
-  const originOf = (workItemId: string): FindingFixWaiting["origin"] => {
-    const item = deps.workItems.findById(workItemId);
-    return item === undefined ? null : { id: item.id, number: item.number };
+    // 元の項目がなければ、渡さないと決まるので、待つと答えるのは、元の項目があるときだけである。
+    if (decision?.verdict.kind !== "wait" || decision.origin === null) {
+      return null;
+    }
+    return { origin: linkOf(decision.origin.item) };
   };
 
   const waitingOf: FindingFixProgress["waitingOf"] = ({
@@ -216,7 +214,8 @@ export function createFindingFixProgress(deps: {
         fixing: [],
         rereviewPending: false,
       });
-      return wait === null ? null : { wait, origin: pending?.origin ?? null };
+      if (wait === null || pending === null) return null;
+      return { wait, origin: pending.origin };
     }
     const settings = deps.settings.get();
     // 元の項目が消えていれば、修正も再レビューも進まない。
@@ -227,10 +226,12 @@ export function createFindingFixProgress(deps: {
       );
     if (originGone) return null;
     const fixing = judgementsOf(runId).flatMap(({ workItemId, judgement }) => {
-      if (judgement.status !== "fixing") return [];
+      // 元の項目が消えた指摘は、「修正中」と言わない(`judgementsOf`)ので、直している指摘の項目は、いつもある。
+      const origin = deps.workItems.findById(workItemId);
+      if (judgement.status !== "fixing" || origin === undefined) return [];
       const state: FixingState =
         judgement.phase === "running" ? "running" : queuedState(workItemId);
-      return [{ workItemId, state }];
+      return [{ origin: linkOf(origin), state }];
     });
     const wait = judgeFindingFixWait({
       handedOff,
@@ -248,7 +249,7 @@ export function createFindingFixProgress(deps: {
     );
     return {
       wait,
-      origin: target === undefined ? null : originOf(target.workItemId),
+      origin: target === undefined ? null : target.origin,
     };
   };
 
