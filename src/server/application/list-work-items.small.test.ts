@@ -146,6 +146,10 @@ function setUp(
     >;
     /** 指摘の修正を待っているとする、レビューの項目の ID と、その待ち。 */
     readonly findingFixWaits?: Readonly<Record<string, FindingFixWait>>;
+    /** 指摘の修正を待っているとする、レビューの項目の ID と、待っている相手の元の項目。 */
+    readonly findingFixOrigins?: Readonly<
+      Record<string, { readonly id: string; readonly number: number }>
+    >;
     /** ファクトリーが止まった後に、自分で再開するかを答える実行の ID と、その答え。 */
     readonly stopResumeStates?: ReadonlyMap<string, StopResumeState>;
   } = {},
@@ -203,8 +207,13 @@ function setUp(
       has: (id) => options.conflictingRunIds?.includes(id) ?? false,
     },
     findingFixes: {
-      waitOf: ({ id, status }) =>
-        status === "reported" ? (options.findingFixWaits?.[id] ?? null) : null,
+      waitingOf: ({ id, status }) => {
+        const wait =
+          status === "reported" ? options.findingFixWaits?.[id] : undefined;
+        return wait === undefined
+          ? null
+          : { wait, origin: options.findingFixOrigins?.[id] ?? null };
+      },
     },
     postMerge: {
       listChecking: () =>
@@ -276,6 +285,7 @@ describe("createListWorkItems", () => {
         postMergeProblem: null,
         inputState: null,
         findingFixWait: null,
+        findingFixOrigin: null,
         stopResume: "none",
       },
     ]);
@@ -366,6 +376,29 @@ describe("createListWorkItems", () => {
     expect(listWorkItems().items[0]?.findingFixWait).toBe("fix_queued");
   });
 
+  test("tells the origin item that a review waits for", () => {
+    const listWorkItems = setUp(
+      [{ ...SUMMARY, kind: "review", status: "reported" }],
+      {
+        findingFixWaits: { "id-1": "fix_running" },
+        findingFixOrigins: { "id-1": { id: "origin", number: 125 } },
+      },
+    );
+
+    expect(listWorkItems().items[0]?.findingFixOrigin).toEqual({
+      id: "origin",
+      number: 125,
+    });
+  });
+
+  test("tells no origin for a review that waits for nothing", () => {
+    const listWorkItems = setUp([
+      { ...SUMMARY, kind: "review", status: "reported" },
+    ]);
+
+    expect(listWorkItems().items[0]?.findingFixOrigin).toBeNull();
+  });
+
   test("tells no wait for a review that is not reported", () => {
     const listWorkItems = setUp(
       [{ ...SUMMARY, kind: "review", status: "todo" }],
@@ -400,7 +433,7 @@ describe("createListWorkItems", () => {
       blocks: { get: () => undefined, reasonOf: () => undefined },
       conflicts: { has: () => false },
       findingFixes: {
-        waitOf: ({ runId }) => {
+        waitingOf: ({ runId }) => {
           asked.push(runId);
           return null;
         },

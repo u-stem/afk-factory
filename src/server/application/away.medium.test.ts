@@ -90,6 +90,7 @@ function listed(): ListedWorkItem[] {
       postMergeProblem: null,
       inputState: null,
       findingFixWait: null,
+      findingFixOrigin: null,
       stopResume: "none",
       ...overrides.get(item.id),
     }));

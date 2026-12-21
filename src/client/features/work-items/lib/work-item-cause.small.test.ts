@@ -37,6 +37,7 @@ function item(overrides: Partial<WorkItemSummary>): WorkItemSummary {
     postMergeProblem: null,
     inputState: null,
     findingFixWait: null,
+    findingFixOrigin: null,
     ...overrides,
   };
 }

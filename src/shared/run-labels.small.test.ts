@@ -464,6 +464,43 @@ describe("rowNoteOf", () => {
     },
   );
 
+  test.each([
+    ["handoff_pending", "指摘を #125 の修正に渡すのを待っています"],
+    ["fix_queued", "#125 の修正を待っています"],
+    ["fix_running", "#125 で指摘を直しています"],
+    ["rereview_pending", "再レビューを待っています"],
+    ["fix_usage_limit", "利用の上限に達しました"],
+  ] as const)(
+    "tells the origin item that a reported review waits for (%s)",
+    (findingFixWait, text) => {
+      const waiting = {
+        ...item("reported", { run: { ...RUN, result: "succeeded" } }),
+        kind: "review" as const,
+        findingFixWait,
+        findingFixOrigin: { number: 125 },
+      };
+
+      expect(rowNoteOf(waiting, 2, NOW_MS)).toEqual({ kind: "text", text });
+    },
+  );
+
+  test.each([undefined, null])(
+    "keeps the text without a number when the origin item is unknown (%p)",
+    (findingFixOrigin) => {
+      const waiting = {
+        ...item("reported", { run: { ...RUN, result: "succeeded" } }),
+        kind: "review" as const,
+        findingFixWait: "handoff_pending" as const,
+        findingFixOrigin,
+      };
+
+      expect(rowNoteOf(waiting, 2, NOW_MS)).toEqual({
+        kind: "text",
+        text: "指摘を修正に渡すのを待っています",
+      });
+    },
+  );
+
   test("says that the result is out for a reported review that waits for nothing", () => {
     const settled = {
       ...item("reported", { run: { ...RUN, result: "succeeded" } }),

@@ -23,6 +23,14 @@ import {
 } from "@/server/domain/finding-fix-status";
 import type { WorkItemStatus } from "@/server/domain/work-item";
 
+// 待ちごとの、その待ちを決めた依頼の状態。依頼の状態から決まらない待ちは持たない。
+const FIXING_STATE_OF_WAIT: Partial<Record<FindingFixWait, FixingState>> = {
+  fix_queued: "queued",
+  fix_usage_threshold: "usage_threshold",
+  fix_usage_limit: "usage_limit",
+  fix_running: "running",
+};
+
 /** レビューの結果の指摘1件の、直し方の状態。 */
 export type FindingFixView = {
   /** レビュー報告の中での指摘の位置。0 から数える。 */
@@ -61,6 +69,31 @@ export type FindingFixProgress = {
     readonly status: WorkItemStatus;
     readonly runId: string | null;
   }) => FindingFixWait | null;
+  /**
+   * `waitOf` と同じ待ちに、待っている相手の元の項目を添えて返す。
+   *
+   * 一覧の行が、どの作業項目を待っているかを出すのに使う。
+   *
+   * @param review レビューの項目。`waitOf` と同じ。
+   * @returns 待っているものと、相手の項目。待っていなければ null。
+   */
+  readonly waitingOf: (review: {
+    readonly id: string;
+    readonly status: WorkItemStatus;
+    readonly runId: string | null;
+  }) => FindingFixWaiting | null;
+};
+
+/**
+ * 待っているものと、待っている相手の元の項目。
+ *
+ * `origin` は、指摘を渡す先か、修正を進める項目である。
+ * 渡すのを待つときは、渡す判断が選ぶ元の項目を、修正を待つときは、修正の依頼を持つ項目を言う。
+ * 再レビューを待つときと、相手を決められないときは null。
+ */
+type FindingFixWaiting = {
+  readonly wait: FindingFixWait;
+  readonly origin: { readonly id: string; readonly number: number } | null;
 };
 
 /**
@@ -137,55 +170,97 @@ export function createFindingFixProgress(deps: {
     }
   };
 
-  // まだ渡していないレビューが、記録からは、待てば渡せるか。
+  // まだ渡していないレビューが、記録からは、待てば渡せるか。待てば渡せるときは、渡す先の元の項目を返す。
   // 「PR のレビュー」が切れている間は、見張りの回が流れないので、待たない。下書きを送るか、未送信のレビューを片付けるのは人なので、待たない。
-  const handoffPending = (runId: string): boolean => {
+  const handoffPending = (
+    runId: string,
+  ): { readonly origin: FindingFixWaiting["origin"] } | null => {
     const settings = deps.settings.get();
-    if (!settings.pullRequestReview) return false;
+    if (!settings.pullRequestReview) return null;
     const candidate = deps.handoffs.findUndecided(runId);
-    if (candidate === undefined) return false;
+    if (candidate === undefined) return null;
     if (
       candidate.post === "posted_draft" ||
       candidate.post === "waiting_pending_review"
     ) {
-      return false;
+      return null;
     }
-    return (
-      handoffVerdictFromRecords(deps, candidate, settings)?.verdict.kind ===
-      "wait"
-    );
+    const decision = handoffVerdictFromRecords(deps, candidate, settings);
+    if (decision?.verdict.kind !== "wait") return null;
+    const origin = decision.origin?.item;
+    return {
+      origin:
+        origin === undefined ? null : { id: origin.id, number: origin.number },
+    };
   };
 
-  const waitOf: FindingFixProgress["waitOf"] = ({ id, status, runId }) => {
+  // 修正の依頼を持つ項目。消えていれば、相手を言わない。
+  const originOf = (workItemId: string): FindingFixWaiting["origin"] => {
+    const item = deps.workItems.findById(workItemId);
+    return item === undefined ? null : { id: item.id, number: item.number };
+  };
+
+  const waitingOf: FindingFixProgress["waitingOf"] = ({
+    id,
+    status,
+    runId,
+  }) => {
     if (status !== "reported" || runId === null) return null;
     const handedOff =
       deps.handoffs.findByRunId(runId)?.outcome === "handed_off";
+    if (!handedOff) {
+      const pending = handoffPending(runId);
+      const wait = judgeFindingFixWait({
+        handedOff,
+        handoffPending: pending !== null,
+        fixing: [],
+        rereviewPending: false,
+      });
+      return wait === null ? null : { wait, origin: pending?.origin ?? null };
+    }
     const settings = deps.settings.get();
-    const fixing = handedOff ? judgementsOf(runId) : [];
     // 元の項目が消えていれば、修正も再レビューも進まない。
-    const originGone =
-      handedOff &&
-      deps.entries
-        .listByReviewRun(runId)
-        .some(
-          (record) => deps.workItems.findById(record.workItemId) === undefined,
-        );
+    const originGone = deps.entries
+      .listByReviewRun(runId)
+      .some(
+        (record) => deps.workItems.findById(record.workItemId) === undefined,
+      );
     if (originGone) return null;
-    return judgeFindingFixWait({
+    const fixing = judgementsOf(runId).flatMap(({ workItemId, judgement }) => {
+      if (judgement.status !== "fixing") return [];
+      const state: FixingState =
+        judgement.phase === "running" ? "running" : queuedState(workItemId);
+      return [{ workItemId, state }];
+    });
+    const wait = judgeFindingFixWait({
       handedOff,
-      handoffPending: !handedOff && handoffPending(runId),
-      fixing: fixing.flatMap(({ workItemId, judgement }): FixingState[] => {
-        if (judgement.status !== "fixing") return [];
-        return [
-          judgement.phase === "running" ? "running" : queuedState(workItemId),
-        ];
-      }),
+      handoffPending: false,
+      fixing: fixing.map(({ state }) => state),
       rereviewPending:
-        handedOff &&
         settings.reviewFindingFix &&
         settings.pullRequestReview &&
         deps.fixRereviews.listByWorkItem(id).get(runId)?.kind === "pending",
     });
+    if (wait === null) return null;
+    // 待ちを決めた状態の依頼を持つ項目を、相手にする。再レビューの待ちは、相手を言わない。
+    const target = fixing.find(
+      ({ state }) => FIXING_STATE_OF_WAIT[wait] === state,
+    );
+    return {
+      wait,
+      origin: target === undefined ? null : originOf(target.workItemId),
+    };
+  };
+
+  const safely = (
+    review: Parameters<FindingFixProgress["waitingOf"]>[0],
+  ): FindingFixWaiting | null => {
+    try {
+      return waitingOf(review);
+    } catch (error) {
+      deps.onError(error);
+      return null;
+    }
   };
 
   return {
@@ -196,13 +271,7 @@ export function createFindingFixProgress(deps: {
           : { index, status: judgement.status },
       ),
 
-    waitOf: (review) => {
-      try {
-        return waitOf(review);
-      } catch (error) {
-        deps.onError(error);
-        return null;
-      }
-    },
+    waitOf: (review) => safely(review)?.wait ?? null,
+    waitingOf: safely,
   };
 }

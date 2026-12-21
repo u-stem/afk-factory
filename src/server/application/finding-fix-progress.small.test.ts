@@ -612,3 +612,61 @@ describe("waitOf before the hand-off is decided", () => {
     expect(wait).toBeNull();
   });
 });
+
+describe("waitingOf", () => {
+  const ORIGIN = { id: "item", number: 1 };
+
+  test("tells the origin item while the hand-off waits", () => {
+    const waiting = progress({
+      handoff: null,
+      undecided: { post: null },
+    }).waitingOf(REVIEW);
+
+    expect(waiting).toEqual({ wait: "handoff_pending", origin: ORIGIN });
+  });
+
+  test("tells the origin item while a queued fix waits", () => {
+    const waiting = progress({ records: [record(0)] }).waitingOf(REVIEW);
+
+    expect(waiting).toEqual({ wait: "fix_queued", origin: ORIGIN });
+  });
+
+  test("tells the origin item while the fix runs", () => {
+    const records = [
+      record(0),
+      record(1, {
+        request: "started",
+        fixRun: { result: "running", pushed: false },
+      }),
+    ];
+
+    expect(progress({ records }).waitingOf(REVIEW)).toEqual({
+      wait: "fix_running",
+      origin: ORIGIN,
+    });
+  });
+
+  test("tells no origin item while the re-review waits", () => {
+    const records = [
+      record(0, {
+        request: "started",
+        fixRun: { result: "succeeded", pushed: true },
+        reply: { kind: "fix", body: "Fixed." },
+      }),
+    ];
+    const waiting = progress({
+      records,
+      rereview: { kind: "pending" },
+    }).waitingOf(REVIEW);
+
+    expect(waiting).toEqual({ wait: "rereview_pending", origin: null });
+  });
+
+  test("tells nothing when the review waits for nothing", () => {
+    expect(progress({ handoff: null }).waitingOf(REVIEW)).toBeNull();
+  });
+
+  test("tells nothing when a row cannot be read", () => {
+    expect(progress({ throws: true }).waitingOf(REVIEW)).toBeNull();
+  });
+});

@@ -127,6 +127,7 @@ const LISTED: ListedWorkItem = {
   postMergeProblem: null,
   inputState: null,
   findingFixWait: null,
+  findingFixOrigin: null,
   stopResume: "none",
 };
 
@@ -296,6 +297,8 @@ const CASES: readonly Case[] = [
         "A hint for the row on the screen about the stop that the user answers; the MCP entry has no continue operation (docs/development/entries.md).",
       findingFixWait:
         "Whether a reported review waits for the fix of its findings, which decides where the row stands on the screen; the caller reads review_reported in the attention of the factory, which leaves out such a review.",
+      findingFixOrigin:
+        "A hint for the row on the screen about the item whose fix a reported review waits for; it goes with findingFixWait, which the MCP entry does not carry.",
     },
   },
   {
