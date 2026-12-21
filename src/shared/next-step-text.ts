@@ -91,23 +91,27 @@ function originItemText(
   const fixing =
     (item.status === "running" && run?.result === "running") ||
     (item.status === "paused" && run?.result === "paused");
+  // 確認待ちのレビューに指摘があれば、渡すのを待っていることがある。
+  // サーバーは、指摘でない中身を1件でも含む依頼には、指摘を足さずに待つ(`hasOtherThanFindings`)。指摘と人の中身が混ざった依頼も、これに当たる。
+  // 修正が動いている間も、並んでいる依頼は別にあるので、同じく言う。
+  // 詳細は、渡すかの判断がまだかを持たないので、文は「待っていても」と条件で言う。
+  const findingsWait =
+    request !== null &&
+    item.review.status === "reported" &&
+    (item.review.findingCount ?? 0) > 0 &&
+    request.entries.some((entry) => entry.finding == null);
   if (
     fixing &&
     run !== undefined &&
     run.changeRequest !== null &&
     !hasFindingEntry(run.changeRequest.entries)
   ) {
-    return NO_REREVIEW_AFTER_FIX_TEXT;
+    return findingsWait
+      ? `${NO_REREVIEW_AFTER_FIX_TEXT}。${FINDINGS_NOT_ADDED_TEXT}`
+      : NO_REREVIEW_AFTER_FIX_TEXT;
   }
   if (request === null) return null;
   const noRereview = !hasFindingEntry(request.entries);
-  // 確認待ちのレビューに指摘があれば、渡すのを待っていることがある。
-  // サーバーは、指摘でない中身を1件でも含む依頼には、指摘を足さずに待つ(`hasOtherThanFindings`)。指摘と人の中身が混ざった依頼も、これに当たる。
-  // 詳細は、渡すかの判断がまだかを持たないので、文は「待っていても」と条件で言う。
-  const findingsWait =
-    item.review.status === "reported" &&
-    (item.review.findingCount ?? 0) > 0 &&
-    request.entries.some((entry) => entry.finding == null);
   if (!noRereview && !findingsWait) return null;
   const sentences = [
     ...(request.willStart ? ["修正を始めます"] : []),
