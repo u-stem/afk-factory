@@ -234,7 +234,58 @@ export function prePrReviewRecordOf(review: PrePrReview): PrePrReviewRecord {
     : { outcome: "skipped", reason: review.reason };
 }
 
-/** 同じ先頭のコミットに付いた、PR 前のレビューと、PR 後のレビューの1組。どちらも指摘の印で、言えないときは null。 */
+/**
+ * PR を作った実行の、PR 前のレビューの指摘の印を、実行ごとにまとめる。
+ *
+ * 結ぶのは、実行の最後の記録である。最後の記録がレビューした記録で、指摘について言えるときだけ、印を返す。
+ * 指摘を直してから push した実行は、push したコミットが、レビューしたコミットの後になる。そのため、コミットでは結ばない。
+ * 印は、レビューした記録のうち、指摘について言える記録の印を、すべて合わせたものである。
+ * 直した後の最後のレビューに `must` がなくても、前のレビューが `must` を見ていれば、`must` を含む。
+ * 前のレビューに、指摘について言えないものがあり、どのレビューも `must` を見ていなければ、`must` がないとは言えないので、null を返す。
+ * 読み戻せない前の記録も、指摘について言えないレビューに数える。
+ *
+ * @param records 実行の PR 前のレビューの記録。記録した順に並べる。
+ * @returns 合わせた指摘の印。記録がないか、最後の記録が見送り、失敗、指摘について言えないレビューなら null。
+ */
+export function prePrFindingLabelsOfRun(
+  records: readonly PrePrReviewRecord[],
+): readonly FindingLabel[] | null {
+  const last = records.at(-1);
+  if (last?.outcome !== "reviewed" || last.findingLabels === null) return null;
+  // 読み戻せない記録は、レビューした記録だったかもしれないので、指摘について言えないレビューと同じに扱う。
+  const reviewed = records.flatMap((record) => {
+    if (record.outcome === "reviewed") return [record.findingLabels];
+    return record.reason === "unreadable_record" ? [null] : [];
+  });
+  const labels = reviewed.flatMap((one) => one ?? []);
+  if (!labels.includes("must") && reviewed.includes(null)) return null;
+  return labels;
+}
+
+/**
+ * PR 前のレビューの記録を、実行ごとにまとめる。
+ *
+ * PR を分ける数字と、PR 前と PR 後の突き合わせが、同じまとめ方で結ぶように、どちらもこれを使う。
+ *
+ * @param entries 実行ごとの記録。同じ実行の記録は、記録した順に並べる。
+ * @returns 実行の ID ごとの、記録した順の記録。
+ */
+export function prePrRecordsByRun(
+  entries: PrePrReviewInput["atPullRequests"],
+): ReadonlyMap<string, readonly PrePrReviewRecord[]> {
+  const byRun = new Map<string, PrePrReviewRecord[]>();
+  for (const { runId, record } of entries) {
+    const found = byRun.get(runId);
+    if (found === undefined) byRun.set(runId, [record]);
+    else found.push(record);
+  }
+  return byRun;
+}
+
+/**
+ * PR 後のレビューと、PR を作った実行の PR 前のレビューの1組。どちらも指摘の印で、言えないときは null。
+ * PR 前の印は、実行ごとにまとめたもの(`prePrFindingLabelsOfRun`)である。
+ */
 export type PrePrReviewPair = {
   readonly pre: readonly FindingLabel[] | null;
   readonly post: readonly FindingLabel[] | null;
@@ -245,15 +296,15 @@ type PrePrReviewInput = {
   /** 期間の中に記録した PR 前のレビュー。記録した時刻で期間に入れる。 */
   readonly records: readonly PrePrReviewRecord[];
   /**
-   * 期間の中に終わった PR を作った実行の、PR を作ったときの先頭のコミットの記録。
-   * 記録のない PR は入らない。
+   * 期間の中に終わった PR を作った実行の、PR 前のレビューの記録。
+   * 同じ実行の記録は、記録した順に並ぶ。記録のない PR は入らない。
    */
   readonly atPullRequests: readonly {
     readonly runId: string;
     readonly record: PrePrReviewRecord;
   }[];
   /**
-   * 期間の中に始めた PR 後のレビューのうち、PR を作った実行が、同じ先頭のコミットで、レビューした記録を持つもの。
+   * 期間の中に始めた PR 後のレビューのうち、PR を作った実行が push したコミットを読み、その実行の最後の PR 前の記録がレビューした記録であるもの。
    * PR 後のレビューは、その先頭のコミットで最初に報告を残した実行である。
    */
   readonly pairs: readonly PrePrReviewPair[];
@@ -448,15 +499,18 @@ export const PRE_PR_RESULT_KEYS = [
 /** PR 前のレビューの結果の区分の鍵。 */
 type PrePrResultKey = (typeof PRE_PR_RESULT_KEYS)[number];
 
-/** 同じ先頭のコミットの、PR 前と PR 後のレビューが、`must` を見たかの組み合わせごとの数。 */
+/**
+ * PR 前と PR 後のレビューが、`must` を見たかの組み合わせごとの数。
+ * PR 後のレビューは、PR を作った実行が push したコミットを読む。PR 前のレビューは、その実行のすべてのレビューを合わせる(`prePrFindingLabelsOfRun`)。
+ */
 type PrePrReviewAgreement = {
   /** 数えた組の数。どちらかのレビューが、指摘について何も言えない組は入らない。 */
   readonly pairCount: number;
-  /** どちらも `must` を見た。 */
+  /** どちらも `must` を見た。PR 前が見て直した `must` と、PR 後が見た別の `must` の組を含む。 */
   readonly bothMust: number;
-  /** PR 前だけが `must` を見た。 */
+  /** PR 前だけが `must` を見た。PR 前のレビューが見て、push の前に直したものを含む。 */
   readonly preOnlyMust: number;
-  /** PR 後だけが `must` を見た。PR 前のレビューが見逃したもの。 */
+  /** PR 後だけが `must` を見た。PR 前のレビューが、1件も `must` を見なかった組である。 */
   readonly postOnlyMust: number;
   /** どちらも `must` を見なかった。 */
   readonly neitherMust: number;
@@ -825,8 +879,8 @@ function computeChangeBreakdown(
 }
 
 // PR を作った実行の、PR 前のレビューの結果の区分。`must` の有無を言えないものは、レビューなしに入れる。
-function prePrResultOf(record: PrePrReviewRecord | undefined): PrePrResultKey {
-  const labels = record?.outcome === "reviewed" ? record.findingLabels : null;
+function prePrResultOf(records: readonly PrePrReviewRecord[]): PrePrResultKey {
+  const labels = prePrFindingLabelsOfRun(records);
   if (labels === null) return "not_reviewed";
   return labels.includes("must") ? "with_must" : "without_must";
 }
@@ -881,13 +935,11 @@ function computePrePrReviewMetrics(
     if (record.outcome === "failed") failureReasonCounts[record.reason] += 1;
     if (record.outcome === "skipped") skipReasonCounts[record.reason] += 1;
   }
-  const resultOfRun = new Map(
-    input.atPullRequests.map(({ runId, record }) => [runId, record]),
-  );
+  const recordsOfRun = prePrRecordsByRun(input.atPullRequests);
   const groupOf = (key: PrePrResultKey) =>
     pullRequestGroupMetrics(
       pullRequests.filter(
-        (pr) => prePrResultOf(resultOfRun.get(pr.runId)) === key,
+        (pr) => prePrResultOf(recordsOfRun.get(pr.runId) ?? []) === key,
       ),
     );
   return {
