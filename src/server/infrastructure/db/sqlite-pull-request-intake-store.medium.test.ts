@@ -8,14 +8,12 @@ import type {
 } from "@/server/application/ports/pull-request-intake-store";
 import type { ReviewReport } from "@/server/domain/pull-request-review";
 import type { NewWorkItem } from "@/server/domain/work-item";
-import {
-  type AppDatabase,
-  openDatabase,
-} from "@/server/infrastructure/db/open-database";
+import type { AppDatabase } from "@/server/infrastructure/db/open-database";
 import { createSqliteProductRepository } from "@/server/infrastructure/db/sqlite-product-repository";
 import { createSqlitePullRequestIntakeStore } from "@/server/infrastructure/db/sqlite-pull-request-intake-store";
 import { createSqliteReviewReplyStore } from "@/server/infrastructure/db/sqlite-review-reply-store";
 import { createSqliteWorkItemRepository } from "@/server/infrastructure/db/sqlite-work-item-repository";
+import { openTestDatabase } from "@/server/infrastructure/db/test-database.test-support";
 import { stringifyReviewReport } from "@/server/infrastructure/review-report";
 import { systemClock } from "@/server/infrastructure/system-clock";
 
@@ -45,7 +43,7 @@ let db: AppDatabase;
 let store: PullRequestIntakeStore;
 
 beforeEach(() => {
-  db = openDatabase(":memory:");
+  db = openTestDatabase();
   store = createSqlitePullRequestIntakeStore(db);
   // PR のリポジトリは、生きているプロダクトに、同じ GitHub の ID で登録してある。
   const products = createSqliteProductRepository(db, {

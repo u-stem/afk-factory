@@ -6,21 +6,19 @@ import {
   type SettingChangeEntry,
   type UnreadableSettingChange,
 } from "@/server/domain/setting-change";
-import {
-  type AppDatabase,
-  openDatabase,
-} from "@/server/infrastructure/db/open-database";
+import type { AppDatabase } from "@/server/infrastructure/db/open-database";
 import { settingChanges } from "@/server/infrastructure/db/schema";
 import {
   createSqliteSettingChangeRepository,
   type NewSettingChange,
   recordSettingChange,
 } from "@/server/infrastructure/db/sqlite-setting-change-repository";
+import { openTestDatabase } from "@/server/infrastructure/db/test-database.test-support";
 
 let db: AppDatabase;
 
 beforeEach(() => {
-  db = openDatabase(":memory:");
+  db = openTestDatabase();
 });
 
 afterEach(() => {

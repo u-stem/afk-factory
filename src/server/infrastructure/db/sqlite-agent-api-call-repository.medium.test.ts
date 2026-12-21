@@ -6,14 +6,12 @@ import {
   AGENT_TELEMETRY_ROWS_PER_LAUNCH,
   type AgentApiCall,
 } from "@/server/domain/agent-telemetry";
-import {
-  type AppDatabase,
-  openDatabase,
-} from "@/server/infrastructure/db/open-database";
+import type { AppDatabase } from "@/server/infrastructure/db/open-database";
 import { runApiCalls } from "@/server/infrastructure/db/schema";
 import { createSqliteAgentApiCallRepository } from "@/server/infrastructure/db/sqlite-agent-api-call-repository";
 import { createSqliteRunRepository } from "@/server/infrastructure/db/sqlite-run-repository";
 import { createSqliteWorkItemRepository } from "@/server/infrastructure/db/sqlite-work-item-repository";
+import { openTestDatabase } from "@/server/infrastructure/db/test-database.test-support";
 
 const CREATED_AT = new Date("2026-12-01T00:00:00.000Z");
 const OCCURRED_AT = Date.UTC(2026, 11, 1, 1, 0, 0);
@@ -47,7 +45,7 @@ function rows() {
 }
 
 beforeEach(() => {
-  db = openDatabase(":memory:");
+  db = openTestDatabase();
   createSqliteWorkItemRepository(db).add({
     id: "item-1",
     source: "ui",

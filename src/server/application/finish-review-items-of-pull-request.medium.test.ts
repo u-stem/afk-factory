@@ -21,16 +21,14 @@ import { createSyncPullRequests } from "@/server/application/sync-pull-requests"
 import { DEFAULT_FACTORY_SETTINGS } from "@/server/domain/factory-settings";
 import type { ReviewReport } from "@/server/domain/pull-request-review";
 import type { NewWorkItem } from "@/server/domain/work-item";
-import {
-  type AppDatabase,
-  openDatabase,
-} from "@/server/infrastructure/db/open-database";
+import type { AppDatabase } from "@/server/infrastructure/db/open-database";
 import { createSqliteInputRequestRepository } from "@/server/infrastructure/db/sqlite-input-request-repository";
 import { createSqliteIssueIntakeStore } from "@/server/infrastructure/db/sqlite-issue-intake-store";
 import { createSqliteProductRepository } from "@/server/infrastructure/db/sqlite-product-repository";
 import { createSqlitePullRequestIntakeStore } from "@/server/infrastructure/db/sqlite-pull-request-intake-store";
 import { createSqliteRunRepository } from "@/server/infrastructure/db/sqlite-run-repository";
 import { createSqliteWorkItemRepository } from "@/server/infrastructure/db/sqlite-work-item-repository";
+import { openTestDatabase } from "@/server/infrastructure/db/test-database.test-support";
 import { systemClock } from "@/server/infrastructure/system-clock";
 
 // 保存先は本物(SQLite)、GitHub と git は偽で、元の項目が PR の終わりを取り込んだとき、
@@ -61,7 +59,7 @@ let errors: unknown[];
 let logs: string[];
 
 beforeEach(() => {
-  db = openDatabase(":memory:");
+  db = openTestDatabase();
   errors = [];
   logs = [];
   const products = createSqliteProductRepository(db, {

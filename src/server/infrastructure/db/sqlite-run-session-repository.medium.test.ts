@@ -2,21 +2,19 @@ import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 
 import { sql } from "drizzle-orm";
 
-import {
-  type AppDatabase,
-  openDatabase,
-} from "@/server/infrastructure/db/open-database";
+import type { AppDatabase } from "@/server/infrastructure/db/open-database";
 import { runSessions } from "@/server/infrastructure/db/schema";
 import { createSqliteRunRepository } from "@/server/infrastructure/db/sqlite-run-repository";
 import { createSqliteRunSessionRepository } from "@/server/infrastructure/db/sqlite-run-session-repository";
 import { createSqliteWorkItemRepository } from "@/server/infrastructure/db/sqlite-work-item-repository";
+import { openTestDatabase } from "@/server/infrastructure/db/test-database.test-support";
 
 const CREATED_AT = new Date("2026-12-01T00:00:00.000Z");
 
 let db: AppDatabase;
 
 beforeEach(() => {
-  db = openDatabase(":memory:");
+  db = openTestDatabase();
   createSqliteWorkItemRepository(db).add({
     id: "item-1",
     source: "ui",

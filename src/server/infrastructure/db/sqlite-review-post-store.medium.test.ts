@@ -11,16 +11,14 @@ import {
   composeFindingComment,
   type ReadBackComment,
 } from "@/server/domain/review-post";
-import {
-  type AppDatabase,
-  openDatabase,
-} from "@/server/infrastructure/db/open-database";
+import type { AppDatabase } from "@/server/infrastructure/db/open-database";
 import { createSqliteProductRepository } from "@/server/infrastructure/db/sqlite-product-repository";
 import { createSqlitePullRequestIntakeStore } from "@/server/infrastructure/db/sqlite-pull-request-intake-store";
 import { createSqlitePullRequestReviewStore } from "@/server/infrastructure/db/sqlite-pull-request-review-store";
 import { createSqliteReviewPostStore } from "@/server/infrastructure/db/sqlite-review-post-store";
 import { createSqliteRunRepository } from "@/server/infrastructure/db/sqlite-run-repository";
 import { createSqliteWorkItemRepository } from "@/server/infrastructure/db/sqlite-work-item-repository";
+import { openTestDatabase } from "@/server/infrastructure/db/test-database.test-support";
 import { systemClock } from "@/server/infrastructure/system-clock";
 
 const NOW = new Date("2026-12-11T09:00:00.000Z");
@@ -149,7 +147,7 @@ function postable(): string[] {
 }
 
 beforeEach(() => {
-  db = openDatabase(":memory:");
+  db = openTestDatabase();
   store = createSqliteReviewPostStore(db);
   const products = createSqliteProductRepository(db, {
     clock: systemClock,

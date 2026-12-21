@@ -97,10 +97,7 @@ import { createUpdateRun } from "@/server/application/update-run";
 import { createUpdateWorkItem } from "@/server/application/update-work-item";
 import { createWithdrawChangeRequest } from "@/server/application/withdraw-change-request";
 import type { GithubRepository } from "@/server/domain/repository-access";
-import {
-  type AppDatabase,
-  openDatabase,
-} from "@/server/infrastructure/db/open-database";
+import type { AppDatabase } from "@/server/infrastructure/db/open-database";
 import {
   audits,
   githubIssues,
@@ -137,6 +134,7 @@ import { createSqliteRunRepository } from "@/server/infrastructure/db/sqlite-run
 import { createSqliteRunRequirementsRepository } from "@/server/infrastructure/db/sqlite-run-requirements-repository";
 import { createSqliteSettingChangeRepository } from "@/server/infrastructure/db/sqlite-setting-change-repository";
 import { createSqliteWorkItemRepository } from "@/server/infrastructure/db/sqlite-work-item-repository";
+import { openTestDatabase } from "@/server/infrastructure/db/test-database.test-support";
 import { systemClock } from "@/server/infrastructure/system-clock";
 import { uuidV7IdGenerator } from "@/server/infrastructure/uuid-v7-id-generator";
 import { createApi } from "@/server/presentation/api";
@@ -226,7 +224,7 @@ const workTree: {
 // main.ts と同じ組み立てを、本物の保存先と :memory: の DB で行う。
 // GitHub、claude のログイン、git の portsだけは偽物にする。
 beforeEach(() => {
-  db = openDatabase(":memory:");
+  db = openTestDatabase();
   rounds = 0;
   asked = { byId: 0, lists: 0 };
   pullRequestState = "open";

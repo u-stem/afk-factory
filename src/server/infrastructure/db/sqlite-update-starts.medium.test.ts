@@ -1,15 +1,13 @@
 import { beforeEach, describe, expect, test } from "bun:test";
 
-import {
-  type AppDatabase,
-  openDatabase,
-} from "@/server/infrastructure/db/open-database";
+import type { AppDatabase } from "@/server/infrastructure/db/open-database";
 import { createSqliteUpdateStarts } from "@/server/infrastructure/db/sqlite-update-starts";
+import { openTestDatabase } from "@/server/infrastructure/db/test-database.test-support";
 
 let db: AppDatabase;
 
 beforeEach(() => {
-  db = openDatabase(":memory:");
+  db = openTestDatabase();
 });
 
 describe("createSqliteUpdateStarts", () => {

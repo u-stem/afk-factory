@@ -11,14 +11,12 @@ import {
   type ReviewReport,
 } from "@/server/domain/pull-request-review";
 import type { NewWorkItem } from "@/server/domain/work-item";
-import {
-  type AppDatabase,
-  openDatabase,
-} from "@/server/infrastructure/db/open-database";
+import type { AppDatabase } from "@/server/infrastructure/db/open-database";
 import { createSqliteFixRereviewStore } from "@/server/infrastructure/db/sqlite-fix-rereview-store";
 import { createSqliteReviewHandoffStore } from "@/server/infrastructure/db/sqlite-review-handoff-store";
 import { createSqliteRunRepository } from "@/server/infrastructure/db/sqlite-run-repository";
 import { createSqliteWorkItemRepository } from "@/server/infrastructure/db/sqlite-work-item-repository";
+import { openTestDatabase } from "@/server/infrastructure/db/test-database.test-support";
 
 const NOW = new Date("2026-12-09T13:00:00.000Z");
 const FIX_FINISHED = new Date("2026-12-09T15:00:00.000Z");
@@ -64,7 +62,7 @@ let db: AppDatabase;
 let store: FixRereviewStore;
 
 beforeEach(() => {
-  db = openDatabase(":memory:");
+  db = openTestDatabase();
   store = createSqliteFixRereviewStore(db);
   db.run(
     sql`INSERT INTO github_pull_requests (github_node_id, repository_full_name, repository_github_id, number, url, trigger, disposition, decided_at, work_item_id) VALUES ('PR_1', 'acme/blog', 'R_1', 7, 'https://github.com/acme/blog/pull/7', 'label', 'added', ${NOW.getTime()}, NULL)`,

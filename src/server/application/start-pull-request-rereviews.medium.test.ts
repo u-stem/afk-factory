@@ -23,10 +23,7 @@ import {
   type ReplyMeta,
   REREVIEW_REPLIES_MAX,
 } from "@/server/domain/review-reply";
-import {
-  type AppDatabase,
-  openDatabase,
-} from "@/server/infrastructure/db/open-database";
+import type { AppDatabase } from "@/server/infrastructure/db/open-database";
 import { createSqliteFactorySettingsRepository } from "@/server/infrastructure/db/sqlite-factory-settings-repository";
 import { createSqliteProductRepository } from "@/server/infrastructure/db/sqlite-product-repository";
 import { createSqlitePullRequestIntakeStore } from "@/server/infrastructure/db/sqlite-pull-request-intake-store";
@@ -34,6 +31,7 @@ import { createSqlitePullRequestReviewStore } from "@/server/infrastructure/db/s
 import { createSqliteReviewPostStore } from "@/server/infrastructure/db/sqlite-review-post-store";
 import { createSqliteReviewReplyStore } from "@/server/infrastructure/db/sqlite-review-reply-store";
 import { createSqliteRunRepository } from "@/server/infrastructure/db/sqlite-run-repository";
+import { openTestDatabase } from "@/server/infrastructure/db/test-database.test-support";
 import { systemClock } from "@/server/infrastructure/system-clock";
 
 const REVIEW_AT = new Date("2026-12-11T08:00:00.000Z");
@@ -50,7 +48,7 @@ let mayStart: number;
 let now: Date;
 
 beforeEach(() => {
-  db = openDatabase(":memory:");
+  db = openTestDatabase();
   logs = [];
   errors = [];
   mayStart = 0;

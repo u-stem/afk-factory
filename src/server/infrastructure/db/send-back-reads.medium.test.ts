@@ -5,10 +5,7 @@ import { eq } from "drizzle-orm";
 import type { MetricsPeriod } from "@/server/domain/metrics";
 import { EMPTY_SEND_BACK_INPUT } from "@/server/domain/metrics-send-backs";
 import type { WorkItemKind } from "@/server/domain/work-item";
-import {
-  type AppDatabase,
-  openDatabase,
-} from "@/server/infrastructure/db/open-database";
+import type { AppDatabase } from "@/server/infrastructure/db/open-database";
 import {
   changeRequestEntries,
   changeRequests,
@@ -23,6 +20,7 @@ import { readSendBacks } from "@/server/infrastructure/db/send-back-reads";
 import { createSqliteMetricsSource } from "@/server/infrastructure/db/sqlite-metrics-source";
 import { createSqliteRunRepository } from "@/server/infrastructure/db/sqlite-run-repository";
 import { createSqliteWorkItemRepository } from "@/server/infrastructure/db/sqlite-work-item-repository";
+import { openTestDatabase } from "@/server/infrastructure/db/test-database.test-support";
 
 const CREATED_AT = new Date("2026-12-01T00:00:00.000Z");
 const INSIDE = new Date("2026-12-03T00:00:00.000Z");
@@ -36,7 +34,7 @@ const PERIOD: MetricsPeriod = {
 let db: AppDatabase;
 
 beforeEach(() => {
-  db = openDatabase(":memory:");
+  db = openTestDatabase();
 });
 
 afterEach(() => {

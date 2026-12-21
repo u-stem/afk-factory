@@ -24,6 +24,22 @@ export class MigrationMismatchError extends Error {
 
 const IN_MEMORY = ":memory:";
 
+/**
+ * 接続ごとに当てる PRAGMA。`openDatabase` が返す接続には、すべてが当たっている。
+ *
+ * `busy_timeout`、`synchronous`、`foreign_keys` はファイルに残らない。
+ * そのため、ほかの道で接続を作るとき（テストで DB の写しを開くときなど）は、
+ * 並びの順にすべてを当て直す。
+ * `openDatabase` は、マイグレーションの都合で、それぞれを別の時点で当てる。
+ */
+export const CONNECTION_PRAGMAS = {
+  // 接続だけの設定で、ファイルには書かない。ほかのプロセスが書いている間も、読むのを待てる。
+  busyTimeout: sql`PRAGMA busy_timeout = 5000`,
+  journalMode: sql`PRAGMA journal_mode = WAL`,
+  synchronous: sql`PRAGMA synchronous = NORMAL`,
+  foreignKeys: sql`PRAGMA foreign_keys = ON`,
+} as const;
+
 const DEFAULT_MIGRATIONS_FOLDER = join(import.meta.dir, "migrations");
 
 // count(*) の結果を1行だけ読む。
@@ -110,8 +126,8 @@ function restrictFileModes(path: string): void {
 }
 
 function configure(db: AppDatabase): void {
-  db.run(sql`PRAGMA journal_mode = WAL`);
-  db.run(sql`PRAGMA synchronous = NORMAL`);
+  db.run(CONNECTION_PRAGMAS.journalMode);
+  db.run(CONNECTION_PRAGMAS.synchronous);
 }
 
 function backupsFolder(path: string): string {
@@ -186,7 +202,7 @@ function applyMigrations(
       ? committedViolationError(violations, recovery.backupPath)
       : existingViolationError(violations, recovery.backupsFolder);
   }
-  db.run(sql`PRAGMA foreign_keys = ON`);
+  db.run(CONNECTION_PRAGMAS.foreignKeys);
 }
 
 /**
@@ -238,8 +254,7 @@ export function openDatabase(
   const client = new Database(path);
   try {
     const db = drizzle({ client });
-    // busy_timeout は接続だけの設定で、ファイルには書かない。ほかのプロセスが書いている間も、読むのを待てる。
-    db.run(sql`PRAGMA busy_timeout = 5000`);
+    db.run(CONNECTION_PRAGMAS.busyTimeout);
     // ここまでは読むだけにする。食い違いがあったら、権限も PRAGMA も変えずに終える。
     const applied = readApplied(db);
     checkApplied(applied, journal, migrationsFolder);

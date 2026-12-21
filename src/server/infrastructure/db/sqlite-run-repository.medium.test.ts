@@ -4,13 +4,11 @@ import { sql } from "drizzle-orm";
 
 import type { NewRun } from "@/server/application/ports/run-repository";
 import type { NewWorkItem } from "@/server/domain/work-item";
-import {
-  type AppDatabase,
-  openDatabase,
-} from "@/server/infrastructure/db/open-database";
+import type { AppDatabase } from "@/server/infrastructure/db/open-database";
 import { workItemStatusChanges } from "@/server/infrastructure/db/schema";
 import { createSqliteRunRepository } from "@/server/infrastructure/db/sqlite-run-repository";
 import { createSqliteWorkItemRepository } from "@/server/infrastructure/db/sqlite-work-item-repository";
+import { openTestDatabase } from "@/server/infrastructure/db/test-database.test-support";
 
 const STARTED_AT = new Date("2026-12-01T09:00:00.123Z");
 const FINISHED_AT = new Date("2026-12-01T09:30:00.456Z");
@@ -18,7 +16,7 @@ const FINISHED_AT = new Date("2026-12-01T09:30:00.456Z");
 let db: AppDatabase;
 
 beforeEach(() => {
-  db = openDatabase(":memory:");
+  db = openTestDatabase();
 });
 
 afterEach(() => {

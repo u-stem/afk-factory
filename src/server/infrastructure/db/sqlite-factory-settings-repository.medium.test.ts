@@ -7,21 +7,19 @@ import {
   type FactorySettings,
 } from "@/server/domain/factory-settings";
 import { isReadableSettingChange } from "@/server/domain/setting-change";
-import {
-  type AppDatabase,
-  openDatabase,
-} from "@/server/infrastructure/db/open-database";
+import type { AppDatabase } from "@/server/infrastructure/db/open-database";
 import {
   createSqliteFactorySettingsRepository,
   updateFactorySettingsIn,
 } from "@/server/infrastructure/db/sqlite-factory-settings-repository";
 import { createSqliteSettingChangeRepository } from "@/server/infrastructure/db/sqlite-setting-change-repository";
+import { openTestDatabase } from "@/server/infrastructure/db/test-database.test-support";
 import { systemClock } from "@/server/infrastructure/system-clock";
 
 let db: AppDatabase;
 
 beforeEach(() => {
-  db = openDatabase(":memory:");
+  db = openTestDatabase();
 });
 
 afterEach(() => {

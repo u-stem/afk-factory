@@ -87,6 +87,22 @@ test.each([
     - `bun preview` と `bun run e2e` も使う道具で、テストの補助に頼らせないためである
     - `tools/fakes/` のテストは、書き出した実物を動かして確かめる
 
+### DB を使うテスト
+
+- テストの準備で開く DB は、`openTestDatabase` で開く
+  - 関数は `src/server/infrastructure/db/test-database.test-support.ts` にある
+  - `openDatabase(":memory:")` を、テストの準備だけのために呼ばない
+- 理由は、`openDatabase` が、開くたびにすべてのマイグレーションを当てるためである
+  - 1回に約40ミリ秒かかり、DB を使うテストの数だけ積み重なる
+- `openTestDatabase` は、マイグレーション済みのひな形を、ワーカーのプロセスごとに1回だけ作る
+  - 2回目からは、ひな形の写しを開くので、1回に1ミリ秒もかからない
+  - 写しは呼び出しごとに別なので、テストどうしで状態を共有しない
+  - 写しには、`openDatabase` と同じ接続の設定を当て直す
+    - 設定の一覧は、`open-database.ts` の `CONNECTION_PRAGMAS` である
+- 次のテストは、この道具を使わず、`openDatabase` を呼ぶ
+  - マイグレーションと `openDatabase` そのものを確かめるテスト
+  - ファイルの DB を開くテスト
+
 ### つながりのテスト
 
 - 前の段の出力を、次の段へ渡して確かめる medium のテストは、`*.chain.medium.test.ts` と名付ける

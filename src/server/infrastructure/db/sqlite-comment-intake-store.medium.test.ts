@@ -7,15 +7,13 @@ import type {
   ReceiveComments,
 } from "@/server/application/ports/comment-intake-store";
 import type { NewGithubEntry } from "@/server/domain/change-request";
-import {
-  type AppDatabase,
-  openDatabase,
-} from "@/server/infrastructure/db/open-database";
+import type { AppDatabase } from "@/server/infrastructure/db/open-database";
 import { changeRequests } from "@/server/infrastructure/db/schema";
 import { createSqliteChangeRequestRepository } from "@/server/infrastructure/db/sqlite-change-request-repository";
 import { createSqliteCommentIntakeStore } from "@/server/infrastructure/db/sqlite-comment-intake-store";
 import { createSqliteRunRepository } from "@/server/infrastructure/db/sqlite-run-repository";
 import { createSqliteWorkItemRepository } from "@/server/infrastructure/db/sqlite-work-item-repository";
+import { openTestDatabase } from "@/server/infrastructure/db/test-database.test-support";
 
 const CREATED_AT = new Date("2026-12-01T00:00:00.000Z");
 const NOW = new Date("2026-12-02T00:00:00.000Z");
@@ -25,7 +23,7 @@ let db: AppDatabase;
 let store: CommentIntakeStore;
 
 beforeEach(() => {
-  db = openDatabase(":memory:");
+  db = openTestDatabase();
   store = createSqliteCommentIntakeStore(db);
   const items = createSqliteWorkItemRepository(db);
   const runs = createSqliteRunRepository(db);

@@ -10,14 +10,12 @@ import type { RepeatedFailureFilter } from "@/server/application/ports/repeated-
 import type { RunChanges } from "@/server/application/ports/run-repository";
 import type { MetricsPeriod } from "@/server/domain/metrics";
 import type { WorkItemKind, WorkItemSource } from "@/server/domain/work-item";
-import {
-  type AppDatabase,
-  openDatabase,
-} from "@/server/infrastructure/db/open-database";
+import type { AppDatabase } from "@/server/infrastructure/db/open-database";
 import { createSqliteRepeatedFailureSource } from "@/server/infrastructure/db/sqlite-repeated-failure-source";
 import { createSqliteRunLaunchRepository } from "@/server/infrastructure/db/sqlite-run-launch-repository";
 import { createSqliteRunRepository } from "@/server/infrastructure/db/sqlite-run-repository";
 import { createSqliteWorkItemRepository } from "@/server/infrastructure/db/sqlite-work-item-repository";
+import { openTestDatabase } from "@/server/infrastructure/db/test-database.test-support";
 
 const CREATED_AT = new Date("2026-12-01T00:00:00.000Z");
 const INSIDE = new Date("2026-12-03T00:00:00.000Z");
@@ -31,7 +29,7 @@ const PERIOD: MetricsPeriod = {
 let db: AppDatabase;
 
 beforeEach(() => {
-  db = openDatabase(":memory:");
+  db = openTestDatabase();
 });
 
 afterEach(() => {

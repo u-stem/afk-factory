@@ -1,12 +1,10 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 
 import { createRecentFinishedRuns } from "@/server/application/recent-finished-runs";
-import {
-  type AppDatabase,
-  openDatabase,
-} from "@/server/infrastructure/db/open-database";
+import type { AppDatabase } from "@/server/infrastructure/db/open-database";
 import { createSqliteRunRepository } from "@/server/infrastructure/db/sqlite-run-repository";
 import { createSqliteWorkItemRepository } from "@/server/infrastructure/db/sqlite-work-item-repository";
+import { openTestDatabase } from "@/server/infrastructure/db/test-database.test-support";
 
 const AT = new Date("2026-12-07T09:00:00.000Z");
 const FINISHED_AT = new Date("2026-12-07T09:30:00.000Z");
@@ -14,7 +12,7 @@ const FINISHED_AT = new Date("2026-12-07T09:30:00.000Z");
 let db: AppDatabase;
 
 beforeEach(() => {
-  db = openDatabase(":memory:");
+  db = openTestDatabase();
 });
 
 afterEach(() => {

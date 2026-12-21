@@ -5,12 +5,10 @@ import { sql } from "drizzle-orm";
 import type { ProductValues } from "@/server/domain/product";
 import type { NewRepository } from "@/server/domain/repository";
 import { isReadableSettingChange } from "@/server/domain/setting-change";
-import {
-  type AppDatabase,
-  openDatabase,
-} from "@/server/infrastructure/db/open-database";
+import type { AppDatabase } from "@/server/infrastructure/db/open-database";
 import { createSqliteProductRepository } from "@/server/infrastructure/db/sqlite-product-repository";
 import { createSqliteSettingChangeRepository } from "@/server/infrastructure/db/sqlite-setting-change-repository";
+import { openTestDatabase } from "@/server/infrastructure/db/test-database.test-support";
 
 // 設定の履歴への書き込みを確かめる。保存の振る舞いは、sqlite-product-repository.medium.test.ts が確かめる。
 
@@ -22,7 +20,7 @@ const OK = { result: "ok", checkedAt: CHECKED_AT } as const;
 let db: AppDatabase;
 
 beforeEach(() => {
-  db = openDatabase(":memory:");
+  db = openTestDatabase();
 });
 
 afterEach(() => {

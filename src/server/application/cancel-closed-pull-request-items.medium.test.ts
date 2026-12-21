@@ -4,14 +4,12 @@ import { sql } from "drizzle-orm";
 
 import { createCancelClosedPullRequestItems } from "@/server/application/cancel-closed-pull-request-items";
 import type { PullRequestState } from "@/server/domain/pull-request-intake";
-import {
-  type AppDatabase,
-  openDatabase,
-} from "@/server/infrastructure/db/open-database";
+import type { AppDatabase } from "@/server/infrastructure/db/open-database";
 import { createSqliteFactorySettingsRepository } from "@/server/infrastructure/db/sqlite-factory-settings-repository";
 import { createSqliteProductRepository } from "@/server/infrastructure/db/sqlite-product-repository";
 import { createSqlitePullRequestIntakeStore } from "@/server/infrastructure/db/sqlite-pull-request-intake-store";
 import { createSqliteWorkItemRepository } from "@/server/infrastructure/db/sqlite-work-item-repository";
+import { openTestDatabase } from "@/server/infrastructure/db/test-database.test-support";
 import { systemClock } from "@/server/infrastructure/system-clock";
 
 const NOW = new Date("2026-12-09T13:00:00.000Z");
@@ -27,7 +25,7 @@ let db: AppDatabase;
 let state: PullRequestState;
 
 beforeEach(() => {
-  db = openDatabase(":memory:");
+  db = openTestDatabase();
   createSqliteFactorySettingsRepository(db, { clock: systemClock }).update(
     { pullRequestReview: true },
     "api",

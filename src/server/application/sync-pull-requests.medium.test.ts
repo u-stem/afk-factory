@@ -10,13 +10,11 @@ import { createQueueAutoConflictResolution } from "@/server/application/queue-au
 import { createRunControl } from "@/server/application/run-control";
 import { createSyncPullRequests } from "@/server/application/sync-pull-requests";
 import { DEFAULT_FACTORY_SETTINGS } from "@/server/domain/factory-settings";
-import {
-  type AppDatabase,
-  openDatabase,
-} from "@/server/infrastructure/db/open-database";
+import type { AppDatabase } from "@/server/infrastructure/db/open-database";
 import { createSqliteChangeRequestRepository } from "@/server/infrastructure/db/sqlite-change-request-repository";
 import { createSqliteRunRepository } from "@/server/infrastructure/db/sqlite-run-repository";
 import { createSqliteWorkItemRepository } from "@/server/infrastructure/db/sqlite-work-item-repository";
+import { openTestDatabase } from "@/server/infrastructure/db/test-database.test-support";
 
 // 保存先は本物(SQLite)、GitHub と git は偽で、PR の結果の取り込みを通す。
 // 状態と実行の書き込みが、1つのトランザクションで、期待どおりに残るかを確かめる。
@@ -29,7 +27,7 @@ const PR_URL = "https://github.com/acme/web/pull/7";
 let db: AppDatabase;
 
 beforeEach(() => {
-  db = openDatabase(":memory:");
+  db = openTestDatabase();
 });
 
 afterEach(() => {

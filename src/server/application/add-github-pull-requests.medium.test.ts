@@ -24,14 +24,12 @@ import {
   REVIEW_OPEN_ITEM_LIMIT,
   type ReviewReport,
 } from "@/server/domain/pull-request-review";
-import {
-  type AppDatabase,
-  openDatabase,
-} from "@/server/infrastructure/db/open-database";
+import type { AppDatabase } from "@/server/infrastructure/db/open-database";
 import { createSqliteFactorySettingsRepository } from "@/server/infrastructure/db/sqlite-factory-settings-repository";
 import { createSqliteProductRepository } from "@/server/infrastructure/db/sqlite-product-repository";
 import { createSqlitePullRequestIntakeStore } from "@/server/infrastructure/db/sqlite-pull-request-intake-store";
 import { createSqliteWorkItemRepository } from "@/server/infrastructure/db/sqlite-work-item-repository";
+import { openTestDatabase } from "@/server/infrastructure/db/test-database.test-support";
 import { stringifyReviewReport } from "@/server/infrastructure/review-report";
 import { systemClock } from "@/server/infrastructure/system-clock";
 
@@ -66,7 +64,7 @@ let now: Date;
 
 beforeEach(() => {
   now = new Date(Date.UTC(2026, 11, 9, 10, 5));
-  db = openDatabase(":memory:");
+  db = openTestDatabase();
   logs = [];
   errors = [];
   mayStart = 0;

@@ -3,14 +3,12 @@ import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { createAcknowledgeIssueChanges } from "@/server/application/acknowledge-issue-changes";
 import { createCheckIssueChanges } from "@/server/application/check-issue-changes";
 import type { IssueChangeFacts } from "@/server/application/ports/github-issues";
-import {
-  type AppDatabase,
-  openDatabase,
-} from "@/server/infrastructure/db/open-database";
+import type { AppDatabase } from "@/server/infrastructure/db/open-database";
 import { createSqliteFactorySettingsRepository } from "@/server/infrastructure/db/sqlite-factory-settings-repository";
 import { createSqliteIssueIntakeStore } from "@/server/infrastructure/db/sqlite-issue-intake-store";
 import { createSqliteProductRepository } from "@/server/infrastructure/db/sqlite-product-repository";
 import { createSqliteWorkItemRepository } from "@/server/infrastructure/db/sqlite-work-item-repository";
+import { openTestDatabase } from "@/server/infrastructure/db/test-database.test-support";
 import { systemClock } from "@/server/infrastructure/system-clock";
 
 const ADDED = new Date("2026-12-09T13:00:00.000Z");
@@ -31,7 +29,7 @@ let facts: IssueChangeFacts;
 let asked: number;
 
 beforeEach(() => {
-  db = openDatabase(":memory:");
+  db = openTestDatabase();
   createSqliteFactorySettingsRepository(db, { clock: systemClock }).update(
     { issueIntake: true },
     "api",

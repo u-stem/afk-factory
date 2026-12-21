@@ -11,10 +11,7 @@ import { DEFAULT_FACTORY_SETTINGS } from "@/server/domain/factory-settings";
 import { INTAKE_QUIET_PERIOD_MS } from "@/server/domain/github-comment";
 import { localNamesOf } from "@/server/domain/local-names";
 import { REREVIEW_LIMIT } from "@/server/domain/pull-request-review";
-import {
-  type AppDatabase,
-  openDatabase,
-} from "@/server/infrastructure/db/open-database";
+import type { AppDatabase } from "@/server/infrastructure/db/open-database";
 import { createSqliteProductRepository } from "@/server/infrastructure/db/sqlite-product-repository";
 import { createSqlitePullRequestIntakeStore } from "@/server/infrastructure/db/sqlite-pull-request-intake-store";
 import { createSqlitePullRequestReviewStore } from "@/server/infrastructure/db/sqlite-pull-request-review-store";
@@ -23,6 +20,7 @@ import { createSqliteReviewReplyStore } from "@/server/infrastructure/db/sqlite-
 import { createSqliteRunRepository } from "@/server/infrastructure/db/sqlite-run-repository";
 import { createSqliteSupersededReviewStore } from "@/server/infrastructure/db/sqlite-superseded-review-store";
 import { createSqliteWorkItemRepository } from "@/server/infrastructure/db/sqlite-work-item-repository";
+import { openTestDatabase } from "@/server/infrastructure/db/test-database.test-support";
 import { createPostTextPreparer } from "@/server/infrastructure/markdown/post-text-preparer";
 import {
   REVIEW_REPORT_FORMAT,
@@ -55,7 +53,7 @@ let now: Date;
 let head: string;
 
 beforeEach(() => {
-  db = openDatabase(":memory:");
+  db = openTestDatabase();
   now = T0;
   head = HEAD;
 });

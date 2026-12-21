@@ -1,11 +1,9 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 
-import {
-  type AppDatabase,
-  openDatabase,
-} from "@/server/infrastructure/db/open-database";
+import type { AppDatabase } from "@/server/infrastructure/db/open-database";
 import { repositoryCandidateCache } from "@/server/infrastructure/db/schema";
 import { createSqliteRepositoryCandidateCache } from "@/server/infrastructure/db/sqlite-repository-candidate-cache";
+import { openTestDatabase } from "@/server/infrastructure/db/test-database.test-support";
 
 const FETCHED_AT = new Date("2026-12-05T09:00:00.000Z");
 const LATER = new Date("2026-12-05T09:30:00.000Z");
@@ -15,7 +13,7 @@ const API = { githubId: "R_2", fullName: "acme/api", isPrivate: true };
 let db: AppDatabase;
 
 beforeEach(() => {
-  db = openDatabase(":memory:");
+  db = openTestDatabase();
 });
 
 afterEach(() => {

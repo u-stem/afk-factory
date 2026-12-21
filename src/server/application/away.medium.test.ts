@@ -10,10 +10,7 @@ import type { RunRepository } from "@/server/application/ports/run-repository";
 import { createReturnFromAway } from "@/server/application/return-from-away";
 import { createStartAway } from "@/server/application/start-away";
 import type { WorkItemStatus } from "@/server/domain/work-item";
-import {
-  type AppDatabase,
-  openDatabase,
-} from "@/server/infrastructure/db/open-database";
+import type { AppDatabase } from "@/server/infrastructure/db/open-database";
 import {
   auditProposals,
   awayPeriods,
@@ -30,6 +27,7 @@ import { createSqlitePrClaimCheckRepository } from "@/server/infrastructure/db/s
 import { createSqliteProductRepository } from "@/server/infrastructure/db/sqlite-product-repository";
 import { createSqliteRunRepository } from "@/server/infrastructure/db/sqlite-run-repository";
 import { createSqliteWorkItemRepository } from "@/server/infrastructure/db/sqlite-work-item-repository";
+import { openTestDatabase } from "@/server/infrastructure/db/test-database.test-support";
 
 const T0 = new Date("2026-12-20T00:00:00.000Z");
 const MINUTE = 60 * 1000;
@@ -42,7 +40,7 @@ let mayStart: number;
 let nextAway: number;
 
 beforeEach(() => {
-  db = openDatabase(":memory:");
+  db = openTestDatabase();
   now = T0;
   version = { commit: "a".repeat(40), tag: "v0.31.0" };
   saved = 0;

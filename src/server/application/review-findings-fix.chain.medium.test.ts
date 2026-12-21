@@ -17,10 +17,7 @@ import {
 import { DEFAULT_FACTORY_SETTINGS } from "@/server/domain/factory-settings";
 import { localNamesOf } from "@/server/domain/local-names";
 import type { ReviewReport } from "@/server/domain/pull-request-review";
-import {
-  type AppDatabase,
-  openDatabase,
-} from "@/server/infrastructure/db/open-database";
+import type { AppDatabase } from "@/server/infrastructure/db/open-database";
 import { createSqliteChangeRequestRepository } from "@/server/infrastructure/db/sqlite-change-request-repository";
 import { createSqliteIssueIntakeStore } from "@/server/infrastructure/db/sqlite-issue-intake-store";
 import { createSqliteProductRepository } from "@/server/infrastructure/db/sqlite-product-repository";
@@ -31,6 +28,7 @@ import { createSqliteReviewHandoffStore } from "@/server/infrastructure/db/sqlit
 import { createSqliteReviewPostStore } from "@/server/infrastructure/db/sqlite-review-post-store";
 import { createSqliteRunRepository } from "@/server/infrastructure/db/sqlite-run-repository";
 import { createSqliteWorkItemRepository } from "@/server/infrastructure/db/sqlite-work-item-repository";
+import { openTestDatabase } from "@/server/infrastructure/db/test-database.test-support";
 import { createPostTextPreparer } from "@/server/infrastructure/markdown/post-text-preparer";
 import { systemClock } from "@/server/infrastructure/system-clock";
 
@@ -62,7 +60,7 @@ let db: AppDatabase;
 let now: Date;
 
 beforeEach(() => {
-  db = openDatabase(":memory:");
+  db = openTestDatabase();
   now = START;
   const products = createSqliteProductRepository(db, {
     clock: systemClock,

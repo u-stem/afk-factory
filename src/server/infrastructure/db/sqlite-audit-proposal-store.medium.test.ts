@@ -7,10 +7,7 @@ import { summarizeAuditProposals } from "@/server/domain/audit-proposal";
 import type { InvestigationReport } from "@/server/domain/investigation";
 import type { MetricsPeriod } from "@/server/domain/metrics";
 import type { NewWorkItem } from "@/server/domain/work-item";
-import {
-  type AppDatabase,
-  openDatabase,
-} from "@/server/infrastructure/db/open-database";
+import type { AppDatabase } from "@/server/infrastructure/db/open-database";
 import {
   auditProposals,
   auditProposalSightings,
@@ -21,6 +18,7 @@ import { createSqliteAuditProposalLinkStore } from "@/server/infrastructure/db/s
 import { createSqliteAuditProposalStore } from "@/server/infrastructure/db/sqlite-audit-proposal-store";
 import { createSqliteRunRepository } from "@/server/infrastructure/db/sqlite-run-repository";
 import { createSqliteWorkItemRepository } from "@/server/infrastructure/db/sqlite-work-item-repository";
+import { openTestDatabase } from "@/server/infrastructure/db/test-database.test-support";
 
 const T1 = new Date("2026-12-01T00:00:00.000Z");
 const T2 = new Date("2026-12-02T00:00:00.000Z");
@@ -30,7 +28,7 @@ const ALL: MetricsPeriod = { since: null, until: null };
 let db: AppDatabase;
 
 beforeEach(() => {
-  db = openDatabase(":memory:");
+  db = openTestDatabase();
 });
 
 afterEach(() => {

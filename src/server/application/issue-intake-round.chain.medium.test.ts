@@ -10,14 +10,12 @@ import { createPostIssueNotices } from "@/server/application/post-issue-notices"
 import type { GithubActor } from "@/server/domain/github-comment";
 import { isFactoryComment } from "@/server/domain/issue-change";
 import type { GithubIssue } from "@/server/domain/issue-intake";
-import {
-  type AppDatabase,
-  openDatabase,
-} from "@/server/infrastructure/db/open-database";
+import type { AppDatabase } from "@/server/infrastructure/db/open-database";
 import { createSqliteFactorySettingsRepository } from "@/server/infrastructure/db/sqlite-factory-settings-repository";
 import { createSqliteIssueIntakeStore } from "@/server/infrastructure/db/sqlite-issue-intake-store";
 import { createSqliteProductRepository } from "@/server/infrastructure/db/sqlite-product-repository";
 import { createSqliteWorkItemRepository } from "@/server/infrastructure/db/sqlite-work-item-repository";
+import { openTestDatabase } from "@/server/infrastructure/db/test-database.test-support";
 import { systemClock } from "@/server/infrastructure/system-clock";
 
 // 連鎖: Issue を足す -> 足したことの知らせを Issue に書く -> Issue の変化を確かめる。
@@ -41,7 +39,7 @@ const LABELED_AT = new Date("2026-12-09T10:00:00.000Z");
 let db: AppDatabase;
 
 beforeEach(() => {
-  db = openDatabase(":memory:");
+  db = openTestDatabase();
   createSqliteFactorySettingsRepository(db, { clock: systemClock }).update(
     { issueIntake: true },
     "api",
