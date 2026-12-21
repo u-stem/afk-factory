@@ -83,6 +83,28 @@ const BRANCH_REF_PREFIX = "refs/heads/";
 // 後ろを足さない名前は、以前の版が使っていたもので、残っていれば消す。
 const PARTIAL_SUFFIX = ".partial";
 
+// 複製の設定ファイルに書く、自動の gc と保守を止める設定。
+// 複製の設定は worktree と共有されるので、エージェント、setup、checks の git は、ふだんこの値を読む。
+// 同じ複製を2本の実行が使っても、片方の gc が、もう片方の書き込みと重ならないようにする。
+// 守りには限りがある。次の sync までの間、複製の設定を書けるプロセスは、値を書き換えられる。
+// 設定ファイルがシンボリックリンクなどに置き換えられていれば、リンク先に書かずに sync を失敗にする。
+// ただし、確かめてから書くまでの間に置き換えられたときは、見抜かない。
+// `include.path` や `includeIf`、worktree ごとの設定(`config.worktree`)で上書きされても、見抜かない。
+const CLONE_MAINTENANCE_CONFIG: readonly (readonly [string, string])[] = [
+  ["gc.auto", "0"],
+  ["maintenance.auto", "false"],
+];
+
+// 複製の設定の錠(`config.lock`)が、ほかのプロセスと重なったときに、やり直す回数と、間のミリ秒。
+// 同じ複製を使う、もう1本の実行の git が、設定を書いている最中でありうるため。
+// 版によっては git も、錠を1秒ほど待ってから失敗するので、回数は少なくする。
+const CONFIG_LOCK_ATTEMPTS = 3;
+const CONFIG_LOCK_RETRY_MS = 100;
+// 錠を作れない理由が何でも、git は `could not lock config file <path>: <理由>` と出す。
+// 重なったときだけを見分けるため、末尾の理由(`EEXIST` の文)まで見る。権限の誤りなどは、待っても直らないので、やり直さない。
+const CONFIG_LOCK_PREFIX = "could not lock config file";
+const CONFIG_LOCK_HELD = ": File exists";
+
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 
 // 設定で差分を隠させたり、並べ替えさせたりしないための引数。
@@ -220,6 +242,28 @@ export function hasAlternates(gitDir: string): boolean {
   }
 }
 
+const CONFIG_NOT_FILE_DETAIL =
+  "the config of the clone is not a regular file (a symlink or something else)";
+
+// リンクをたどらずに、ふつうのファイルかを見る。ないときも偽にする。
+function isPlainFile(path: string): boolean {
+  try {
+    return lstatSync(path).isFile();
+  } catch {
+    return false;
+  }
+}
+
+// 設定の錠を、ほかのプロセスが持っていたために書けなかったかを、git の標準エラーの行から見分ける。
+function lockHeld(detail: string): boolean {
+  return detail
+    .split("\n")
+    .some(
+      (line) =>
+        line.includes(CONFIG_LOCK_PREFIX) && line.includes(CONFIG_LOCK_HELD),
+    );
+}
+
 // `git ls-tree` の項目の mode から、種類を決める。木は `-r` で開くので来ない。
 function entryKind(mode: string | undefined): TreeEntry["kind"] {
   if (mode === "120000") return "symlink";
@@ -269,7 +313,10 @@ function refChanges(
  * 複製の `info/grafts`、`shallow`、commit-graph、置き換えのオブジェクトを、エージェントが書いて、履歴を偽れるため。
  * 複製で動かすほかの git にも、commit-graph と graft のファイルは読ませない(`FACTORY_GIT_CONFIG` と `gitEnv`)。
  * 複製に `objects/info/alternates` があれば、sync を失敗にする。
- * ファクトリーが書き換える git の設定は、ない。
+ * ファクトリーが書き換える git の設定は、複製の `gc.auto` と `maintenance.auto` だけである(`CLONE_MAINTENANCE_CONFIG`)。
+ * sync のたびに、値が違えば書き直す。新しい複製にも今ある複製にも書き、複製の設定で書き換えられても次の sync で戻す。
+ * include や worktree ごとの設定での上書きは、見抜かない。
+ * 書けなければ、sync を失敗にする。自動の gc が、ほかの実行の書き込みと重なりうるまま進めないため。
  * `owner/name` の形でない `fullName` は、`sync` では失敗として返し、ほかでは例外を投げる。
  *
  * 同じ複製を書き換える短い手順は、複製ごとの錠で1つずつ流す。
@@ -468,6 +515,64 @@ export function createGitWorkspace(options: {
       } catch {
         // 置き場が書けないときなど。
       }
+    }
+  }
+
+  // 複製の設定ファイルだけを `--file` で読み書きする。複製の設定の `include.path` などを読ませないため。
+  // 値が既に同じなら書かない。同じ値を書き直して、設定の錠をむだに取らないため。
+  // ほかの錠の中の手順(worktree の追加など)も設定を書きうるので、複製の錠の中で動かす。
+  // 設定の錠がほかのプロセスと重なったときは、少し待ってやり直す。
+  // 設定ファイルがふつうのファイルでなければ、失敗にする。`--file` はシンボリックリンクをたどり、複製の外のファイルに書くため。
+  // 呼ぶ側は、一時フォルダを作れたことを確かめてから呼ぶ。git の cwd(`tmpdir()`)がないと、git を動かせないため。
+  async function stopCloneMaintenance(repo: string): Promise<Attempt> {
+    const file = join(repo, "config");
+    return underCloneLock(repo, async (): Promise<Attempt> => {
+      if (!isPlainFile(file)) {
+        return {
+          ok: false,
+          detail: `could not turn off automatic maintenance in the clone: ${CONFIG_NOT_FILE_DETAIL}`,
+        };
+      }
+      for (const [key, value] of CLONE_MAINTENANCE_CONFIG) {
+        const current = await git(
+          "config",
+          ["--file", file, "--get-all", key],
+          {},
+        );
+        if (current?.exitCode === 0 && current.stdout === `${value}\n`) {
+          continue;
+        }
+        const written = await writeConfig(file, key, value);
+        if (!written.ok) {
+          return {
+            ok: false,
+            detail: `could not turn off automatic maintenance in the clone: ${written.detail}`,
+          };
+        }
+      }
+      return { ok: true, stdout: "" };
+    });
+  }
+
+  async function writeConfig(
+    file: string,
+    key: string,
+    value: string,
+  ): Promise<Attempt> {
+    for (let tries = 1; ; tries++) {
+      const written = await attempt(
+        "config",
+        ["--file", file, "--replace-all", key, value],
+        {},
+      );
+      if (
+        written.ok ||
+        tries >= CONFIG_LOCK_ATTEMPTS ||
+        !lockHeld(written.detail)
+      ) {
+        return written;
+      }
+      await Bun.sleep(CONFIG_LOCK_RETRY_MS);
     }
   }
 
@@ -924,9 +1029,11 @@ export function createGitWorkspace(options: {
       }
       // fetch は、alternates が指すリポジトリで、gh のログインを持ったまま、ファクトリーの設定を外した git を動かす。
       if (hasAlternates(repo)) return { ok: false, detail: ALTERNATES_DETAIL };
-      return inScratch((scratch) =>
-        mirrorThrough(scratch, fullName, repo, branch),
-      );
+      return inScratch(async (scratch) => {
+        const stopped = await stopCloneMaintenance(repo);
+        if (!stopped.ok) return stopped;
+        return mirrorThrough(scratch, fullName, repo, branch);
+      });
     },
 
     async branchTaken(fullName, branch) {

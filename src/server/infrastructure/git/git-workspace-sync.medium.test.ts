@@ -569,6 +569,185 @@ describe("sync", () => {
   });
 });
 
+describe("sync of the maintenance settings of the clone", () => {
+  const clone = () => join(repos, "acme", "blog.git");
+  const configOf = (key: string, at = clone()) =>
+    gitOk(["config", "--file", join(at, "config"), "--get-all", key]);
+  const settings = [
+    ["gc.auto", "0"],
+    ["maintenance.auto", "false"],
+  ];
+
+  test.each(settings)(
+    "writes %s into the config of a new clone",
+    async (key, value) => {
+      commitToOrigin({ "README.md": "hello\n" });
+
+      await workspace().sync(FULL_NAME);
+
+      expect(configOf(key)).toBe(`${value}\n`);
+    },
+  );
+
+  test.each(settings)(
+    "writes %s into the config of a clone made before",
+    async (key, value) => {
+      commitToOrigin({ "README.md": "hello\n" });
+      const git = workspace();
+      await git.sync(FULL_NAME);
+      gitOk(["config", "--file", join(clone(), "config"), "--unset-all", key]);
+
+      await git.sync(FULL_NAME);
+
+      expect(configOf(key)).toBe(`${value}\n`);
+    },
+  );
+
+  test.each(settings)(
+    "puts back %s that a process rewrote",
+    async (key, value) => {
+      commitToOrigin({ "README.md": "hello\n" });
+      const git = workspace();
+      await git.sync(FULL_NAME);
+      const file = join(clone(), "config");
+      gitOk(["config", "--file", file, "--replace-all", key, "1"]);
+      gitOk(["config", "--file", file, "--add", key, "1"]);
+
+      await git.sync(FULL_NAME);
+
+      expect(configOf(key)).toBe(`${value}\n`);
+    },
+  );
+
+  test.each(settings)(
+    "lets the git in a worktree read %s from the clone",
+    async (key, value) => {
+      const sha = commitToOrigin({ "README.md": "hello\n" });
+      const path = await worktreeAt(sha);
+
+      expect(gitOk(["config", "--local", "--get", key], path)).toBe(
+        `${value}\n`,
+      );
+    },
+  );
+
+  test("fails the sync when the settings cannot be written", async () => {
+    commitToOrigin({ "README.md": "hello\n" });
+    const git = workspace();
+    await git.sync(FULL_NAME);
+    gitOk(["config", "--file", join(clone(), "config"), "gc.auto", "1"]);
+    // 設定の書き込みは、複製のフォルダに錠のファイルを作るので、フォルダを書けなくする。
+    chmodSync(clone(), 0o555);
+
+    try {
+      expect(await git.sync(FULL_NAME)).toEqual({
+        ok: false,
+        detail: expect.stringContaining(
+          "could not turn off automatic maintenance in the clone",
+        ),
+      });
+    } finally {
+      chmodSync(clone(), 0o755);
+    }
+  });
+
+  test("does not write through a config that is a symlink", async () => {
+    commitToOrigin({ "README.md": "hello\n" });
+    const git = workspace();
+    await git.sync(FULL_NAME);
+    const outside = join(repos, "outside.gitconfig");
+    writeFileSync(outside, "[user]\n\tname = someone\n");
+    const file = join(clone(), "config");
+    rmSync(file);
+    symlinkSync(outside, file);
+
+    expect(await git.sync(FULL_NAME)).toEqual({
+      ok: false,
+      detail: expect.stringContaining("is not a regular file"),
+    });
+    expect(readFileSync(outside, "utf8")).toBe("[user]\n\tname = someone\n");
+  });
+
+  test("fails the sync when the config of the clone is gone", async () => {
+    commitToOrigin({ "README.md": "hello\n" });
+    const git = workspace();
+    await git.sync(FULL_NAME);
+    rmSync(join(clone(), "config"));
+
+    expect(await git.sync(FULL_NAME)).toEqual({
+      ok: false,
+      detail: expect.stringContaining("is not a regular file"),
+    });
+  });
+
+  test("does not write the settings that are already in place", async () => {
+    commitToOrigin({ "README.md": "hello\n" });
+    const git = workspace();
+    await git.sync(FULL_NAME);
+    // 書けば、錠のファイルを作れずに失敗する。成功すれば、書かなかったことになる。
+    chmodSync(clone(), 0o555);
+
+    try {
+      expect(await git.sync(FULL_NAME)).toEqual({
+        ok: true,
+        defaultBranch: "trunk",
+        sha: expect.any(String),
+      });
+    } finally {
+      chmodSync(clone(), 0o755);
+    }
+  });
+
+  test("writes the settings once the lock of the config is released", async () => {
+    commitToOrigin({ "README.md": "hello\n" });
+    const git = workspace();
+    await git.sync(FULL_NAME);
+    gitOk(["config", "--file", join(clone(), "config"), "gc.auto", "1"]);
+    // ほかのプロセスが設定を書いている最中の錠を置き、少し後に放す。
+    const lock = join(clone(), "config.lock");
+    writeFileSync(lock, "");
+    const released = Bun.sleep(150).then(() => rmSync(lock));
+
+    const result = await git.sync(FULL_NAME);
+    await released;
+
+    expect(result.ok).toBe(true);
+    expect(configOf("gc.auto")).toBe("0\n");
+  });
+
+  test("fails the sync when the lock of the config stays", async () => {
+    commitToOrigin({ "README.md": "hello\n" });
+    const git = workspace();
+    await git.sync(FULL_NAME);
+    gitOk(["config", "--file", join(clone(), "config"), "gc.auto", "1"]);
+    writeFileSync(join(clone(), "config.lock"), "");
+
+    expect(await git.sync(FULL_NAME)).toEqual({
+      ok: false,
+      detail: expect.stringContaining("could not lock config file"),
+    });
+    // git も1回ごとに錠を待つので、既定の上限より長くする。
+  }, 20_000);
+
+  test("does not fetch when the settings cannot be written", async () => {
+    commitToOrigin({ "README.md": "hello\n" });
+    const git = workspace();
+    await git.sync(FULL_NAME);
+    gitOk(["config", "--file", join(clone(), "config"), "gc.auto", "1"]);
+    const before = trackedRefs();
+    commitToOrigin({ "README.md": "hello again\n" });
+    chmodSync(clone(), 0o555);
+
+    try {
+      await git.sync(FULL_NAME);
+    } finally {
+      chmodSync(clone(), 0o755);
+    }
+
+    expect(trackedRefs()).toEqual(before);
+  });
+});
+
 describe("branchTaken", () => {
   test("reports a branch that exists on origin", async () => {
     const sha = commitToOrigin({ "README.md": "hello\n" });
