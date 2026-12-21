@@ -778,6 +778,7 @@ function setUp(options: Options = {}) {
     checkPushTarget: async () => ({ kind: "clear" }),
     issues: { findByWorkItem: () => undefined },
     products: {
+      findRunLimits: () => undefined,
       listIntakeProducts: () => ({
         products:
           options.productIsGone === true

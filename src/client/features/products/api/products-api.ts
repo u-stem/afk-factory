@@ -170,6 +170,46 @@ export async function setProductIssueLabel(
   return { ok: false, reason: "server" };
 }
 
+/** 実行の上限の更新が返す、欄のエラーの1件。 */
+type RunLimitsFieldError = InferResponseType<
+  (typeof products)[":id"]["run-limits"]["$put"],
+  400
+>["errors"][number];
+
+/** 実行の上限の更新の失敗。 */
+export type RunLimitsSaveFailure =
+  | {
+      readonly ok: false;
+      readonly reason: "invalid";
+      readonly errors: readonly RunLimitsFieldError[];
+    }
+  | { readonly ok: false; readonly reason: "not_found" | "network" | "server" };
+
+/**
+ * プロダクトの、1回の実行の時間と金額の上限の上書きを保存する。失敗しても例外は投げず、理由を返す。
+ *
+ * @param id プロダクトの ID。
+ * @param limits 項目ごとの値。null は、全体の設定に従う。数でない値も、そのまま送り、サーバーに確かめさせる。
+ * @returns 成功か、失敗の理由。
+ */
+export async function setProductRunLimits(
+  id: string,
+  limits: {
+    readonly timeLimitMinutes: number | string | null;
+    readonly budgetUsd: number | string | null;
+  },
+): Promise<{ readonly ok: true } | RunLimitsSaveFailure> {
+  const response = await products[":id"]["run-limits"]
+    .$put({ param: { id: encodeURIComponent(id) }, json: limits })
+    .catch(() => undefined);
+  if (response === undefined) return { ok: false, reason: "network" };
+  if (response.status === 204) return { ok: true };
+  if (response.status === 404) return { ok: false, reason: "not_found" };
+  if (response.status === 400) return readFieldErrors(response);
+  // RPC の型にない状態(500、403、415 など)も届きうる。
+  return { ok: false, reason: "server" };
+}
+
 /**
  * プロダクトに削除の印を付ける。失敗しても例外は投げず、理由を返す。
  *

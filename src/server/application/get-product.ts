@@ -18,6 +18,11 @@ import {
   sharedLabelProducts,
 } from "@/server/domain/issue-label";
 import type { Product, ProductExtension } from "@/server/domain/product";
+import {
+  FOLLOW_FACTORY_RUN_LIMITS,
+  type ProductRunLimits,
+  type RunLimits,
+} from "@/server/domain/product-run-limits";
 
 /**
  * 1件のプロダクト。登録したリポジトリごとに、設定のファイルがないと分かっているか(`configMissing`)と、終わっていない初期設定の項目があるか(`setupInProgress`)と、使えない理由(`blocker`)を持つ。
@@ -34,6 +39,13 @@ export type ProductDetail = Omit<Product, "repositories" | "extension"> & {
     readonly factoryPrefix: string;
     /** 同じラベルで、同じリポジトリを登録しているほかのプロダクト。 */
     readonly shared: readonly SharedLabelProduct[];
+  };
+  /** 1回の実行の上限。画面は、上書きと、全体に従うときに効く値を並べて出す。 */
+  readonly runLimits: {
+    /** プロダクトの上書き。null の項目は、全体の設定に従う。 */
+    readonly product: ProductRunLimits;
+    /** ファクトリー全体の設定の今の値。 */
+    readonly factory: RunLimits;
   };
   readonly extension:
     | (ProductExtension & {
@@ -64,6 +76,7 @@ export type GetProduct = (id: string) => ProductDetail | undefined;
  * 使えない理由は、新しく GitHub に問い合わせず、保存した最後の確かめの結果と、設定のファイルの確かめの記憶から決める(`repositoryBlocker`)。
  * 拡張リポジトリの理由は、拡張リポジトリの確かめの記憶から決める(`extensionBlocker`)。
  * Issue のラベルは、プロダクトの接頭辞とファクトリー全体の接頭辞から決め、同じラベルを分け合うプロダクトを添える(`sharedLabelProducts`)。
+ * 1回の実行の上限は、プロダクトの上書きと、全体の設定の今の値を並べる。
  *
  * @param deps プロダクトの保存先と、ファクトリー全体の設定と、設定のファイルの確かめの記憶と、拡張リポジトリの確かめの記憶と、登録したリポジトリごとの初期設定の状態。
  * @returns 生きているプロダクトを、リポジトリと一緒に返す関数。なければ undefined を返す。
@@ -71,7 +84,10 @@ export type GetProduct = (id: string) => ProductDetail | undefined;
 export function createGetProduct(deps: {
   readonly repository: Pick<
     ProductRepository,
-    "findById" | "listRepositoryChecks" | "listLabeledProducts"
+    | "findById"
+    | "listRepositoryChecks"
+    | "listLabeledProducts"
+    | "findRunLimits"
   >;
   readonly settings: Pick<FactorySettingsRepository, "get">;
   readonly configs: Pick<RepositoryConfigs, "last">;
@@ -83,7 +99,8 @@ export function createGetProduct(deps: {
     if (product === undefined) return undefined;
     const checks = deps.repository.listRepositoryChecks(id);
     const { extension } = product;
-    const factoryPrefix = deps.settings.get().issueLabelPrefix;
+    const settings = deps.settings.get();
+    const factoryPrefix = settings.issueLabelPrefix;
     // 接頭辞は、プロダクトの一般の読み出しに含めない。ラベルを見るこの読み出しだけが読む。
     const labeled = deps.repository.listLabeledProducts();
     const setups = deps.setups().filter((setup) => setup.productId === id);
@@ -98,6 +115,13 @@ export function createGetProduct(deps: {
         ),
         factoryPrefix,
         shared: sharedLabelProducts(id, labeled, factoryPrefix),
+      },
+      runLimits: {
+        product: deps.repository.findRunLimits(id) ?? FOLLOW_FACTORY_RUN_LIMITS,
+        factory: {
+          timeLimitMinutes: settings.timeLimitMinutes,
+          budgetUsd: settings.budgetUsd,
+        },
       },
       extension:
         extension === null

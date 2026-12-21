@@ -22,6 +22,7 @@ import {
   GATE_REDO_LIMITS,
   type GateDocument,
 } from "@/server/domain/gate-document";
+import type { ProductRunLimits } from "@/server/domain/product-run-limits";
 import type { RunRequirements } from "@/server/domain/requirements";
 import type { WorkItem, WorkItemStatus } from "@/server/domain/work-item";
 
@@ -170,6 +171,10 @@ function setUpFor(
     readonly requirementsAttempt?: number;
     readonly designRedoAttempts?: readonly number[];
     readonly settings?: Partial<FactorySettings>;
+    /** 項目のプロダクトの、実行の上限の上書き。省くと、プロダクトの行がない。 */
+    readonly runLimits?: ProductRunLimits;
+    /** 項目のプロダクトの ID。省くと、プロダクトが決まっていない。 */
+    readonly productId?: string;
     readonly worktree?: boolean;
     readonly written?: boolean;
     // 作業のフォルダを確かめて待つ間に、ほかの要求が書き換えた後の値。
@@ -189,7 +194,13 @@ function setUpFor(
   const use: RedoGateDocument = createRedoGateDocument({
     workItems: {
       findById: () =>
-        state.status === null ? undefined : { ...ITEM, status: state.status },
+        state.status === null
+          ? undefined
+          : {
+              ...ITEM,
+              productId: options.productId ?? ITEM.productId,
+              status: state.status,
+            },
       redoGate: (input) => {
         written.push(input);
         return options.written ?? true;
@@ -235,6 +246,7 @@ function setUpFor(
     settings: {
       get: () => ({ ...DEFAULT_FACTORY_SETTINGS, ...options.settings }),
     },
+    products: { findRunLimits: () => options.runLimits },
     git: {
       hasWorktree: async (path) => {
         worktrees.push(path);
@@ -526,6 +538,31 @@ describe.each(GATE_DOCUMENT_NAMES)(
         });
       },
     );
+
+    test("answers unaffordable when the product lowers the limit below the reserve", async () => {
+      const { redo } = setUp({
+        productId: "product-1",
+        runLimits: {
+          timeLimitMinutes: null,
+          budgetUsd: DOCUMENT_LIMITS[document].reserveUsd,
+        },
+      });
+
+      expect(await redo("item-1", "run-1", INPUT)).toEqual({
+        ok: false,
+        reason: "unaffordable",
+      });
+    });
+
+    test("counts the limit of the product when the factory limit is below the reserve", async () => {
+      const { redo } = setUp({
+        productId: "product-1",
+        settings: { budgetUsd: DOCUMENT_LIMITS[document].reserveUsd },
+        runLimits: { timeLimitMinutes: null, budgetUsd: 100 },
+      });
+
+      expect(await redo("item-1", "run-1", INPUT)).toMatchObject({ ok: true });
+    });
 
     test("leaves the run at the gate untouched when the document is not affordable", async () => {
       const { redo, written } = setUp({

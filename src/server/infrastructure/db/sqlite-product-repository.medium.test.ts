@@ -2160,3 +2160,72 @@ describe("listIntakeProducts", () => {
     });
   });
 });
+
+describe("run limits", () => {
+  function repositoryForLimits() {
+    return createSqliteProductRepository(db, {
+      clock: systemClock,
+      entry: "api",
+    });
+  }
+
+  test("lets a new product follow the factory for both limits", () => {
+    const repository = repositoryForLimits();
+    repository.add(product("p"));
+
+    expect(repository.findRunLimits("p")).toEqual({
+      timeLimitMinutes: null,
+      budgetUsd: null,
+    });
+  });
+
+  test("answers undefined when the product row is missing", () => {
+    expect(repositoryForLimits().findRunLimits("missing")).toBeUndefined();
+  });
+
+  test("keeps the other limit when only one is set", () => {
+    const repository = repositoryForLimits();
+    repository.add(product("p"));
+    repository.setRunLimits("p", { timeLimitMinutes: 30, budgetUsd: 4.5 });
+
+    const written = repository.setRunLimits("p", { budgetUsd: null });
+
+    expect([written, repository.findRunLimits("p")]).toEqual([
+      "set",
+      { timeLimitMinutes: 30, budgetUsd: null },
+    ]);
+  });
+
+  test("still reads the limits of a deleted product, so that a resumed run counts them", () => {
+    const repository = repositoryForLimits();
+    repository.add(product("p"));
+    repository.setRunLimits("p", { budgetUsd: 4.5 });
+    repository.markDeleted("p", DELETED_AT);
+
+    expect(repository.findRunLimits("p")).toEqual({
+      timeLimitMinutes: null,
+      budgetUsd: 4.5,
+    });
+  });
+
+  test("answers not_found and writes nothing for a deleted product", () => {
+    const repository = repositoryForLimits();
+    repository.add(product("p"));
+    repository.markDeleted("p", DELETED_AT);
+
+    const written = repository.setRunLimits("p", { budgetUsd: 4.5 });
+
+    expect([written, repository.findRunLimits("p")?.budgetUsd]).toEqual([
+      "not_found",
+      null,
+    ]);
+  });
+
+  test("throws with the id for a stored value that is not positive", () => {
+    const repository = repositoryForLimits();
+    repository.add(product("p"));
+    db.update(products).set({ budgetUsd: 0 }).where(eq(products.id, "p")).run();
+
+    expect(() => repository.findRunLimits("p")).toThrow("p");
+  });
+});

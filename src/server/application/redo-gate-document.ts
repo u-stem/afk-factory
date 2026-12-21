@@ -4,6 +4,7 @@ import type { FactorySettingsRepository } from "@/server/application/ports/facto
 import type { GateRedoRepository } from "@/server/application/ports/gate-redo-repository";
 import type { GitWorkspace } from "@/server/application/ports/git-workspace";
 import type { IdGenerator } from "@/server/application/ports/id-generator";
+import type { ProductRepository } from "@/server/application/ports/product-repository";
 import type { RunDesignRepository } from "@/server/application/ports/run-design-repository";
 import type {
   Run,
@@ -12,6 +13,7 @@ import type {
 import type { RunRequirementsRepository } from "@/server/application/ports/run-requirements-repository";
 import type { WorkItemRepository } from "@/server/application/ports/work-item-repository";
 import { workTreePath } from "@/server/application/run-paths";
+import { readRunSettings } from "@/server/application/run-settings";
 import { MS_PER_MINUTE } from "@/server/application/run-work-item-context";
 import {
   documentsFrom,
@@ -68,7 +70,7 @@ const UNAFFORDABLE = { ok: false, reason: "unaffordable" } as const;
  * この流れで頼めるやり直しの上限(`GATE_REDO_LIMITS`)に達しているか、作業のフォルダがなければ `conflict` にする。
  * 上限は、前の文書を書き直した後は、その新しい版の後に頼んだ分だけを数える(`currentRedosOf`)。
  * 作業のフォルダがないときは `worktree_missing` にする。やり直しの実行が、同じ名前の失敗になるため。
- * 今の設定の金額か時間の上限が、文書の予備に足りないときは `unaffordable` にする(入口が、文書ごとの理由の名前にする)。新しい実行が、文書を始められずに失敗になるため。
+ * 今の設定の金額か時間の上限(項目のプロダクトが上書きしていれば、その値)が、文書の予備に足りないときは `unaffordable` にする(入口が、文書ごとの理由の名前にする)。新しい実行が、文書を始められずに失敗になるため。
  * 新しい実行は、パターンでその後の文書も書くので、その後の文書の予備も合わせて確かめる(`limitsWhileWriting`)。
  * どちらも、前の実行には触れない。人は、承認するか、設定を直してやり直すか、中止できる。
  * 作業のフォルダを確かめた後に、項目と実行と文書を読み直してから書く(`approve-gate-document.ts` と同じ形)。待つ間に承認、中止、ほかのやり直しがあれば `conflict`。
@@ -93,6 +95,8 @@ export function createRedoGateDocument(deps: {
   readonly designRedos: Pick<GateRedoRepository, "listInFlow">;
   readonly requirementsRedos: Pick<GateRedoRepository, "listInFlow">;
   readonly settings: Pick<FactorySettingsRepository, "get">;
+  /** 項目のプロダクトの、実行の上限の上書きを読む。 */
+  readonly products: Pick<ProductRepository, "findRunLimits">;
   readonly git: Pick<GitWorkspace, "hasWorktree">;
   /** `runs` は、実行の場所を置くフォルダの絶対パス。 */
   readonly dirs: { readonly runs: string };
@@ -113,6 +117,7 @@ export function createRedoGateDocument(deps: {
         readonly startSha: string;
         readonly pattern: FlowPattern;
         readonly pauseReason: GateReviewReason;
+        readonly productId: string | null;
       }
     | { readonly ok: false; readonly reason: "not_found" | "conflict" } {
     const item = deps.workItems.findById(workItemId);
@@ -136,6 +141,7 @@ export function createRedoGateDocument(deps: {
       startSha: run.startSha,
       pattern,
       pauseReason: gate.pauseReason,
+      productId: item.productId,
     };
   }
 
@@ -148,7 +154,8 @@ export function createRedoGateDocument(deps: {
     // 払えないまま書くと、新しい実行が失敗にして、承認できる文書と注文が、項目の失敗の中に消えるため。
     // やり直しの実行は、やり直す文書と、パターンでその後の文書を書く(`documentsWrittenBy`)ので、その後の文書の予備も払えるかを見る。
     const [, ...after] = documentsFrom(first.pattern, document);
-    const settings = deps.settings.get();
+    // 上限は、新しい実行が始めるときに読む値と同じく、項目のプロダクトの上書きを重ねる(`readRunSettings`)。
+    const settings = readRunSettings(deps, first.productId);
     const cap = documentCap(limitsWhileWriting(document, after), {
       spent: { costUsd: 0, activeMs: 0 },
       left: {

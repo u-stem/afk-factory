@@ -11,6 +11,7 @@ import type {
 } from "@/server/application/ports/run-repository";
 import { readRunKind } from "@/server/application/run-kind";
 import { agentLogPath, workTreePath } from "@/server/application/run-paths";
+import { readRunSettings } from "@/server/application/run-settings";
 import { createAgentSessions } from "@/server/application/run-work-item-agent";
 import {
   type ConflictResolutionContext,
@@ -140,7 +141,7 @@ const NOT_RUNNING_DETAIL = "the work item is not running";
  * - 検証が、エージェントの書いた設定を読んで、その `setup` と `checks` を流す
  * 一時停止から再開した実行は、止まった段階から続ける。準備を終えた実行は、worktree と着手のコミットを引き継ぎ、setup を流し直さない。
  * 再開は、エージェントを起こす前にネットワークに出ない。PR の向き先は、準備のときに実行に書いてある。
- * 時間と金額の上限は、流れを始めるたびに設定から読む。再開の前に上限を変えれば、再開した流れに効く。
+ * 時間と金額の上限は、流れを始めるたびに、項目のプロダクトの上書きと全体の設定から読む。再開の前に上限を変えれば、再開した流れに効く。
  * どの手順で失敗しても、差分を patch に残して worktree を消し、実行と作業項目を失敗にする。
  * patch を書けた後に worktree を消せなければ、片付けの予定に残す。
  * 予期しない例外も `agent_error` の失敗にする。流れが止まったまま、進行中で残らないようにするため。
@@ -167,7 +168,11 @@ export function createRunWorkItem(deps: RunWorkItemDeps): RunWorkItem {
     const run = deps.runs.findById(runId);
     if (run?.result !== "running") return;
     // 実行が使う設定。実行を始めたときに1回だけ読む。設定は途中で変わりうるが、実行は始めの値で数える。金額の上限も、この値を止まりに残す。
-    const settings = deps.settings.get();
+    // 時間と金額の上限は、項目のプロダクトが上書きしていれば、その値である(`readRunSettings`)。
+    const settings = readRunSettings(
+      deps,
+      deps.workItems.findById(run.workItemId)?.productId ?? null,
+    );
     const stop = deps.control.begin(run.id);
     const workspace: { current: Workspace } = { current: null };
     const lastMessage: { current: string | null } = { current: null };

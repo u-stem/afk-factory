@@ -53,6 +53,7 @@ function setUp(
         }),
       },
       products: {
+        findRunLimits: () => undefined,
         findRepository: () => undefined,
         listIntakeProducts: () => ({
           products: options.products ?? [PRODUCT],

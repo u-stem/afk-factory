@@ -6,6 +6,7 @@ import type {
   ProductSummary,
   ProductValues,
 } from "@/server/domain/product";
+import type { ProductRunLimits } from "@/server/domain/product-run-limits";
 import type { NewRepository } from "@/server/domain/repository";
 import type {
   RepositoryIdentity,
@@ -205,6 +206,22 @@ export interface ProductRepository {
   setIssueLabelPrefix(
     productId: string,
     prefix: string | null,
+  ): "set" | "not_found";
+
+  /**
+   * プロダクトの、1回の実行の上限の上書きを返す。プロダクトの行がなければ undefined を返す。
+   *
+   * 消したプロダクトの行も読む。消す前に始めた実行を再開しても、上書きで数えるため。
+   */
+  findRunLimits(productId: string): ProductRunLimits | undefined;
+
+  /**
+   * 生きているプロダクトの、1回の実行の上限の上書きを、送られた項目だけ書き換える。null は、全体の設定に従うことを表す。
+   * 値が変わった項目ごとに、設定の履歴に1行足す。名前の変更ではないので、更新日時は変えない。
+   */
+  setRunLimits(
+    productId: string,
+    changes: Partial<ProductRunLimits>,
   ): "set" | "not_found";
 
   /**

@@ -655,3 +655,45 @@ describe("setIssueLabelPrefix", () => {
     expect(history()).toEqual([]);
   });
 });
+
+describe("setRunLimits", () => {
+  function limitChange(
+    key: "timeLimitMinutes" | "budgetUsd",
+    before: number | null,
+    after: number | null,
+  ) {
+    return {
+      scope: "product" as const,
+      targetId: "p",
+      targetLabel: "Blog",
+      key,
+      before,
+      after,
+      ...HUMAN,
+    };
+  }
+
+  test("records each limit that changed, with null for following the factory", () => {
+    const repository = setUp();
+    repository.add(product("p", "Blog"));
+
+    repository.setRunLimits("p", { timeLimitMinutes: 30, budgetUsd: 4.5 });
+    repository.setRunLimits("p", { timeLimitMinutes: null });
+
+    expect(historyAfter(1)).toEqual([
+      limitChange("timeLimitMinutes", null, 30),
+      limitChange("budgetUsd", null, 4.5),
+      limitChange("timeLimitMinutes", 30, null),
+    ]);
+  });
+
+  test("records nothing when the values do not change", () => {
+    const repository = setUp();
+    repository.add(product("p", "Blog"));
+    repository.setRunLimits("p", { budgetUsd: 4.5 });
+
+    repository.setRunLimits("p", { timeLimitMinutes: null, budgetUsd: 4.5 });
+
+    expect(historyAfter(2)).toEqual([]);
+  });
+});

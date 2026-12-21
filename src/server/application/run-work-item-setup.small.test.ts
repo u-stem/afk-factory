@@ -478,6 +478,7 @@ function setUp(options: Options = {}) {
     checkPushTarget: async () => ({ kind: "clear" }),
     issues: { findByWorkItem: () => undefined },
     products: {
+      findRunLimits: () => undefined,
       findRepository: () => undefined,
       listIntakeProducts: () => ({ products: [], unreadable: [] }),
     },

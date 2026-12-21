@@ -7,6 +7,7 @@ import { ExtensionSection } from "@/client/features/products/components/extensio
 import { IssueLabelSection } from "@/client/features/products/components/issue-label-section";
 import { ProductNameSection } from "@/client/features/products/components/product-name-section";
 import { RepositoriesSection } from "@/client/features/products/components/repositories-section";
+import { RunLimitsSection } from "@/client/features/products/components/run-limits-section";
 import { useProductActions } from "@/client/features/products/hooks/use-product-actions";
 import { useSettingsArrival } from "@/client/features/products/hooks/use-settings-arrival";
 import { productSettingsTitle } from "@/client/features/products/lib/product-settings-title";
@@ -56,6 +57,7 @@ export function ProductSettingsPage({
           focusRepository={focusRepository}
         />
         <IssueLabelSection product={product} />
+        <RunLimitsSection product={product} />
         <ExtensionSection product={product} />
         <DeleteProductSection
           onDelete={() => {

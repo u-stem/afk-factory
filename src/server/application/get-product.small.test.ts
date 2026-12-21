@@ -82,6 +82,7 @@ function setUp(
           lastCheck === null ? [] : [["repository-a", lastCheck] as const],
         ),
       listLabeledProducts: () => labeled(null),
+      findRunLimits: (id) => (id === PRODUCT.id ? RUN_LIMITS : undefined),
     },
     settings: settingsOf(),
     configs,
@@ -89,6 +90,9 @@ function setUp(
     setups,
   });
 }
+
+// 時間だけを上書きし、金額は全体に従うプロダクト。
+const RUN_LIMITS = { timeLimitMinutes: 30, budgetUsd: null };
 
 describe("createGetProduct", () => {
   test("returns the product with the state of each repository", () => {
@@ -119,6 +123,33 @@ describe("createGetProduct", () => {
         factoryPrefix: "afk",
         shared: [],
       },
+      runLimits: {
+        product: RUN_LIMITS,
+        factory: {
+          timeLimitMinutes: DEFAULT_FACTORY_SETTINGS.timeLimitMinutes,
+          budgetUsd: DEFAULT_FACTORY_SETTINGS.budgetUsd,
+        },
+      },
+    });
+  });
+
+  test("lets both limits follow the factory when the product row has none", () => {
+    const getProduct = createGetProduct({
+      repository: {
+        findById: () => PRODUCT,
+        listRepositoryChecks: () => new Map(),
+        listLabeledProducts: () => [],
+        findRunLimits: () => undefined,
+      },
+      settings: settingsOf(),
+      configs: configsOf(undefined),
+      extensionChecks: { last: () => undefined },
+      setups: NO_SETUPS,
+    });
+
+    expect(getProduct("product-a")?.runLimits.product).toEqual({
+      timeLimitMinutes: null,
+      budgetUsd: null,
     });
   });
 
@@ -128,6 +159,7 @@ describe("createGetProduct", () => {
     function withExtension(last: ExtensionCheckOutcome | undefined) {
       return createGetProduct({
         repository: {
+          findRunLimits: () => undefined,
           findById: () => ({ ...PRODUCT, extension }),
           listRepositoryChecks: () => new Map(),
           listLabeledProducts: () => labeled(null),
@@ -200,6 +232,7 @@ describe("createGetProduct", () => {
       const asked: string[] = [];
       createGetProduct({
         repository: {
+          findRunLimits: () => undefined,
           findById: () => ({ ...PRODUCT, extension }),
           listRepositoryChecks: () => new Map(),
           listLabeledProducts: () => labeled(null),
@@ -313,6 +346,7 @@ describe("createGetProduct", () => {
     }) {
       return createGetProduct({
         repository: {
+          findRunLimits: () => undefined,
           findById: () => PRODUCT,
           listRepositoryChecks: () => new Map(),
           listLabeledProducts: () => labeled(options.prefix, options.others),
@@ -362,6 +396,7 @@ describe("createGetProduct", () => {
     test("shows no prefix when the product is missing from the labeled list", () => {
       const detail = createGetProduct({
         repository: {
+          findRunLimits: () => undefined,
           findById: () => PRODUCT,
           listRepositoryChecks: () => new Map(),
           listLabeledProducts: () => [],

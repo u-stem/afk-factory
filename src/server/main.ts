@@ -140,6 +140,7 @@ import { createSetAuditProposalTreatment } from "@/server/application/set-audit-
 import { createSetFactoryHold } from "@/server/application/set-factory-hold";
 import { createSetProductExtension } from "@/server/application/set-product-extension";
 import { createSetProductIssueLabel } from "@/server/application/set-product-issue-label";
+import { createSetProductRunLimits } from "@/server/application/set-product-run-limits";
 import { createStartAway } from "@/server/application/start-away";
 import { createStartBlocks } from "@/server/application/start-blocks";
 import { automatedWorkIdle } from "@/server/application/start-conditions";
@@ -1794,6 +1795,9 @@ const apiUseCases: ApiUseCases = {
     // プロダクトのラベルを変えたとき、間隔を待たずに Issue と PR を読み、足りないラベルを作る。
     onSaved: labelsChanged,
   }),
+  setProductRunLimits: createSetProductRunLimits({
+    repository: productRepository,
+  }),
   deleteProduct: createDeleteProduct({
     repository: productRepository,
     clock: systemClock,
@@ -2159,6 +2163,7 @@ const apiUseCases: ApiUseCases = {
     runDesigns: runDesignRepository,
     designRedos: designRedoRepository,
     settings: settingsRepository,
+    products: productRepository,
     git,
     dirs,
     clock: systemClock,

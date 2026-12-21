@@ -178,10 +178,21 @@ export const DEFAULT_FACTORY_SETTINGS: FactorySettings = {
   agentEffort: null,
 };
 
+// 1回の実行の上限の決まり。プロダクトの上書きも、同じ決まりを使う(`checkRunLimit`)。
+const RUN_LIMIT_RULES = {
+  timeLimitMinutes: {
+    field: "timeLimitMinutes",
+    min: 5,
+    max: 480,
+    integer: true,
+  },
+  budgetUsd: { field: "budgetUsd", min: 0.5, max: 100, integer: false },
+} as const;
+
 // 上限などの決まりは、ここの表だけに書く。画面と presentation には書かない。
 const NUMBER_RULES = [
-  { field: "timeLimitMinutes", min: 5, max: 480, integer: true },
-  { field: "budgetUsd", min: 0.5, max: 100, integer: false },
+  RUN_LIMIT_RULES.timeLimitMinutes,
+  RUN_LIMIT_RULES.budgetUsd,
   { field: "usageThresholdPercent", min: 10, max: 100, integer: true },
   { field: "weeklyUsageThresholdPercent", min: 10, max: 100, integer: true },
   { field: "reviewBacklogLimit", min: 1, max: 20, integer: true },
@@ -344,6 +355,22 @@ function checkNumber(
     return { error: { field, code: "out_of_range", min, max, integer } };
   }
   return { value };
+}
+
+/**
+ * 1回の実行の上限の値が、ファクトリー全体の設定の同じ項目と同じ決まりに合うかを確かめる。
+ *
+ * プロダクトの上書き(`product-run-limits.ts`)が、全体の設定と同じ範囲を使うために呼ぶ。
+ *
+ * @param field 上限の項目。
+ * @param value 確かめる値。型は問わない。
+ * @returns 合えば値を、数でなければ `invalid_value` を、範囲か整数の決まりに合わなければ `out_of_range` を返す。
+ */
+export function checkRunLimit(
+  field: "timeLimitMinutes" | "budgetUsd",
+  value: unknown,
+): { readonly value: number } | { readonly error: FieldError } {
+  return checkNumber(RUN_LIMIT_RULES[field], value);
 }
 
 /**

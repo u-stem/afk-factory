@@ -479,6 +479,7 @@ function fakeUseCases(overrides: Partial<ApiUseCases> = {}): ApiUseCases {
     getProduct: () => undefined,
     renameProduct: () => ({ ok: true }),
     setProductIssueLabel: () => ({ ok: true }),
+    setProductRunLimits: () => ({ ok: true }),
     deleteProduct: () => ({ ok: true }),
     restoreProduct: () => ({ ok: true }),
     addRepository: async () => ({ ok: true, value: { id: REPOSITORY_ID } }),
@@ -3446,6 +3447,12 @@ describe("POST /api/products", () => {
   });
 });
 
+// 時間だけを上書きし、金額は全体に従うプロダクトの上限。
+const FOLLOWING_RUN_LIMITS = {
+  product: { timeLimitMinutes: 30, budgetUsd: null },
+  factory: { timeLimitMinutes: 60, budgetUsd: 10 },
+};
+
 describe("GET /api/products/:id", () => {
   test("returns the product with its repositories", async () => {
     const useCases = fakeUseCases({
@@ -3474,6 +3481,10 @@ describe("GET /api/products/:id", () => {
           name: "afk-agent",
           factoryPrefix: "afk",
           shared: [],
+        },
+        runLimits: {
+          product: { timeLimitMinutes: 30, budgetUsd: null },
+          factory: { timeLimitMinutes: 60, budgetUsd: 10 },
         },
         workItemCount: 3,
       }),
@@ -3510,6 +3521,11 @@ describe("GET /api/products/:id", () => {
           suffix: "-agent",
           shared: [],
         },
+        runLimits: {
+          timeLimitMinutes: 30,
+          budgetUsd: null,
+          factory: { timeLimitMinutes: 60, budgetUsd: 10 },
+        },
         workItemCount: 3,
       },
     });
@@ -3532,6 +3548,7 @@ describe("GET /api/products/:id", () => {
             { id: "other", name: "日記", repositories: ["acme/blog-web"] },
           ],
         },
+        runLimits: FOLLOWING_RUN_LIMITS,
         workItemCount: 0,
       }),
     });
@@ -3570,6 +3587,7 @@ describe("GET /api/products/:id", () => {
           factoryPrefix: "afk",
           shared: [],
         },
+        runLimits: FOLLOWING_RUN_LIMITS,
         workItemCount: 0,
       }),
     });
@@ -3607,6 +3625,7 @@ describe("GET /api/products/:id", () => {
           factoryPrefix: "afk",
           shared: [],
         },
+        runLimits: FOLLOWING_RUN_LIMITS,
         workItemCount: 0,
       }),
     });
@@ -3640,6 +3659,7 @@ describe("GET /api/products/:id", () => {
           factoryPrefix: "afk",
           shared: [],
         },
+        runLimits: FOLLOWING_RUN_LIMITS,
         workItemCount: 0,
       }),
     });
@@ -3675,6 +3695,7 @@ describe("GET /api/products/:id", () => {
           factoryPrefix: "afk",
           shared: [],
         },
+        runLimits: FOLLOWING_RUN_LIMITS,
         workItemCount: 0,
       }),
     });
@@ -3883,6 +3904,88 @@ describe("PUT /api/products/:id/issue-label", () => {
       useCases,
       `/api/products/${ID}/issue-label`,
       put(JSON.stringify({ prefix: "blog" })),
+    );
+
+    expect(result).toEqual({ status: 404, body: { error: "Not Found" } });
+  });
+});
+
+describe("PUT /api/products/:id/run-limits", () => {
+  function put(body: string): Init {
+    return {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body,
+    };
+  }
+
+  test.each([
+    ["both values", { timeLimitMinutes: 30, budgetUsd: 4.5 }],
+    ["null to follow the factory", { budgetUsd: null }],
+    ["a value of the wrong type", { timeLimitMinutes: "30" }],
+  ])("passes the id and %s to the use case", async (_case, body) => {
+    const calls: Parameters<ApiUseCases["setProductRunLimits"]>[] = [];
+    const useCases = fakeUseCases({
+      setProductRunLimits: (...call) => {
+        calls.push(call);
+        return { ok: true };
+      },
+    });
+
+    const status = await statusOf(
+      useCases,
+      `/api/products/${ID}/run-limits`,
+      put(JSON.stringify(body)),
+    );
+
+    expect([status, calls]).toEqual([204, [[ID, body]]]);
+  });
+
+  test("returns 400 with the errors from the rules", async () => {
+    const errors = [
+      {
+        field: "timeLimitMinutes",
+        code: "out_of_range",
+        min: 5,
+        max: 480,
+        integer: true,
+      },
+    ] as const;
+    const useCases = fakeUseCases({
+      setProductRunLimits: () => ({ ok: false, reason: "invalid", errors }),
+    });
+
+    const result = await send(
+      useCases,
+      `/api/products/${ID}/run-limits`,
+      put(JSON.stringify({ timeLimitMinutes: 1 })),
+    );
+
+    expect(result).toEqual({ status: 400, body: { errors } });
+  });
+
+  test("returns 400 for a body without any field", async () => {
+    const result = await send(
+      fakeUseCases(),
+      `/api/products/${ID}/run-limits`,
+      put(JSON.stringify({})),
+    );
+
+    expect(result).toEqual({
+      status: 400,
+      body: { errors: [{ field: "", code: "invalid_type" }] },
+    });
+  });
+
+  test("returns 404 when the product is missing", async () => {
+    const useCases = fakeUseCases({
+      setProductRunLimits: () => ({ ok: false, reason: "not_found" }),
+    });
+
+    const result = await send(
+      useCases,
+      `/api/products/${ID}/run-limits`,
+      put(JSON.stringify({ budgetUsd: 5 })),
     );
 
     expect(result).toEqual({ status: 404, body: { error: "Not Found" } });

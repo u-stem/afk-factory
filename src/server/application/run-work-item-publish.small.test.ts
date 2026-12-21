@@ -393,6 +393,7 @@ function setUp(options: Options = {}) {
       },
       issues: { findByWorkItem: () => options.issue },
       products: {
+        findRunLimits: () => undefined,
         findRepository: (productId, fullName) =>
           options.repositoryId === undefined
             ? undefined

@@ -27,6 +27,8 @@ function setUp(result: "restored" | "not_found" | "name_taken") {
     renameExtension: () => {},
     listWorkRepositories: () => [],
     setIssueLabelPrefix: () => "set",
+    findRunLimits: () => undefined,
+    setRunLimits: () => "set",
     listLabeledProducts: () => [],
     listIntakeProducts: () => ({ products: [], unreadable: [] }),
   };

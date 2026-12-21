@@ -45,6 +45,9 @@ export const PRODUCT_CHANGE_LABELS: Readonly<Record<string, string>> = {
   purged: "完全に削除",
   extension: "拡張リポジトリ",
   issueLabelPrefix: "ラベルの接頭辞",
+  // 値なし(null)は、全体の設定に従うことである。
+  timeLimitMinutes: "1回の実行の時間の上限（分）",
+  budgetUsd: "1回の実行の金額の上限（米ドル）",
 };
 
 /** リポジトリの行の範囲の変更の `key` の呼び名。サーバーの `REPOSITORY_CHANGE_KEYS` と突き合わせる。 */

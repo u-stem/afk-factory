@@ -563,6 +563,7 @@ export function fakeContext(
       checkPushTarget: unused,
       issues: { findByWorkItem: () => undefined },
       products: {
+        findRunLimits: () => undefined,
         findRepository: () => undefined,
         listIntakeProducts: unused,
       },

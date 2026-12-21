@@ -339,6 +339,7 @@ function setUp(options: Options = {}) {
       },
       issues: { findByWorkItem: () => undefined },
       products: {
+        findRunLimits: () => undefined,
         findRepository: () => undefined,
         listIntakeProducts: () => ({ products: [], unreadable: [] }),
       },
