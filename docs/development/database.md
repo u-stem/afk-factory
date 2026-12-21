@@ -1393,17 +1393,20 @@
 | 列               | 型      | 意味                                                                |
 | ---------------- | ------- | ------------------------------------------------------------------- |
 | `github_node_id` | text    | 主キー。Issue の ID。`github_issues.github_node_id` への外部キー    |
-| `requested_at`   | integer | 人が閉じると選んだ時刻。NOT NULL。UTC のミリ秒（`timestamp_ms`）    |
+| `requested_at`   | integer | 閉じる予定を足した時刻。NOT NULL。UTC のミリ秒（`timestamp_ms`）    |
 | `commented_at`   | integer | 閉じた後のコメントを書き終えた時刻。NULL なら、書き終えていない     |
 | `closed_at`      | integer | 閉じた時刻。NULL なら、閉じていない。最初から閉じていたときも、書く |
 | `gave_up_at`     | integer | 期限を過ぎて、あきらめた時刻。NULL なら、あきらめていない           |
 | `reason`         | text    | 閉じた理由。NOT NULL。既定値 `no_change_needed`                     |
 
-- 変更不要で完了にした項目の、元の Issue を閉じる予定を、Issue の記録ごとに1行で持つ
+- 元の Issue を閉じる予定を、Issue の記録ごとに1行で持つ
+  - 対象は、変更不要で完了にした項目と、子がすべて完了した親である
   - 流れは、[pipeline.md](../factory/pipeline.md) の「元の Issue を閉じる」にある
   - 行を足すのは、人が閉じると選んで、元が Issue の項目を完了にするトランザクションである
     - 完了にするのと同じトランザクションで書く
     - 同じ Issue の行が、すでにあれば、何も変えない
+  - 子がすべて完了して、ファクトリーが親を完了にするトランザクションでも、行を足す
+    - このときは、人の選びを待たない
   - 閉じないと選んだ項目と、元が Issue でない項目には、行を書かない
 - `reason` は、予定を足すトランザクションで、状態の履歴の理由と同じ値を書く
   - 値は、`no_change_needed`（変更不要で完了）と `children_done`（子がすべて完了）である
