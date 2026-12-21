@@ -1305,6 +1305,16 @@ describe("the reasons that nothing is handed off", () => {
     expect(await outcomeOf()).toBe("handed_off");
   });
 
+  // 渡さずに終わった再レビューは、渡した回数を増やさない。回数が1のままなら、次の再レビューも IMO と NITS を渡す。
+  test("hands off minor findings of a re-review after a re-review that was not handed off because it had only questions", async () => {
+    addHandedOffReviews(["label", "fix"]);
+    db.run(
+      sql`UPDATE review_handoffs SET outcome = 'questions_only' WHERE run_id = 'earlier-1'`,
+    );
+
+    expect(await outcomeOf()).toBe("handed_off");
+  });
+
   test("records a first re-review that has only questions", async () => {
     addHandedOffReviews(["label"]);
     const questions = report({
