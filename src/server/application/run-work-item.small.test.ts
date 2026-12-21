@@ -361,10 +361,15 @@ function completed(
 // 形に沿った結果(`PR_OUTPUT` と `REVIEW_OUTPUT`)を、同じ内容の文にする。ほかの結果は、そのまま返す。
 function inText(outcome: AgentOutcome): AgentOutcome {
   if (outcome.kind !== "completed") return outcome;
-  if (outcome.structuredOutput === REVIEW_OUTPUT) {
+  const value = outcome.structuredOutput;
+  if (
+    value === REVIEW_OUTPUT ||
+    value === REQUIREMENTS_OUTPUT ||
+    value === DESIGN_OUTPUT
+  ) {
     return {
       ...outcome,
-      resultText: `\`\`\`json\n${JSON.stringify(REVIEW_OUTPUT)}\n\`\`\``,
+      resultText: `\`\`\`json\n${JSON.stringify(value)}\n\`\`\``,
     };
   }
   return outcome.structuredOutput === PR_OUTPUT
@@ -1087,7 +1092,7 @@ function setUp(options: Options = {}) {
     requirementsFormat: {
       jsonSchema: SCHEMA,
       parse: (value) =>
-        value === REQUIREMENTS_OUTPUT
+        Bun.deepEquals(value, REQUIREMENTS_OUTPUT)
           ? { kind: "read", requirements: REQUIREMENTS }
           : { kind: "invalid" },
     },
@@ -1095,7 +1100,7 @@ function setUp(options: Options = {}) {
     designFormat: {
       jsonSchema: SCHEMA,
       parse: (value) =>
-        value === DESIGN_OUTPUT
+        Bun.deepEquals(value, DESIGN_OUTPUT)
           ? { kind: "read", design: DESIGN }
           : { kind: "invalid" },
     },
@@ -6121,18 +6126,23 @@ describe("createRunWorkItem", () => {
         ]),
       ).toEqual([
         ["defining_requirements", true, "text"],
-        ["defining_requirements", false, "json"],
+        ["defining_requirements", true, "text"],
       ]);
     });
 
-    test("gives the requirements only the tools to read, and the answer no tools", async () => {
+    test("gives the requirements only the tools to read, and the answer the same tools with the calls denied", async () => {
       const world = setUp(FIRST);
 
       await world.start();
 
       expect(
-        world.requests.slice(0, 2).map((request) => request.expected.tools),
-      ).toEqual([["Read", "Grep", "Glob"], []]);
+        world.requests
+          .slice(0, 2)
+          .map((request) => [request.expected.tools, request.denyToolCalls]),
+      ).toEqual([
+        [["Read", "Grep", "Glob"], undefined],
+        [["Read", "Grep", "Glob"], true],
+      ]);
     });
 
     test("starts the requirements in a new session, not in the main one", async () => {
@@ -6567,7 +6577,7 @@ describe("createRunWorkItem", () => {
         ]),
       ).toEqual([
         ["designing", true, "text"],
-        ["designing", false, "json"],
+        ["designing", true, "text"],
       ]);
     });
 
@@ -6588,14 +6598,19 @@ describe("createRunWorkItem", () => {
       ]);
     });
 
-    test("gives the design only the tools to read, and the answer no tools", async () => {
+    test("gives the design only the tools to read, and the answer the same tools with the calls denied", async () => {
       const world = setUp(FIRST);
 
       await world.start();
 
       expect(
-        world.requests.slice(0, 2).map((request) => request.expected.tools),
-      ).toEqual([["Read", "Grep", "Glob"], []]);
+        world.requests
+          .slice(0, 2)
+          .map((request) => [request.expected.tools, request.denyToolCalls]),
+      ).toEqual([
+        [["Read", "Grep", "Glob"], undefined],
+        [["Read", "Grep", "Glob"], true],
+      ]);
     });
 
     test("starts the design in a new session, not in the main one", async () => {
