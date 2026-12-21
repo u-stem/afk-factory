@@ -80,29 +80,26 @@ export function createSqliteWorkItemSplitRepository(
 
     listChildStates(parentId) {
       // ごみ箱の子も読むので、削除の印で絞らない。
-      return db
-        .select({
-          child: workItemSplitChildren,
-          status: workItems.status,
-          deletedAt: workItems.deletedAt,
-        })
-        .from(workItemSplitChildren)
-        .innerJoin(workItems, eq(workItems.id, workItemSplitChildren.childId))
-        .where(eq(workItemSplitChildren.parentId, parentId))
-        .orderBy(asc(workItemSplitChildren.order))
-        .all()
-        .map(({ child, status, deletedAt }) => {
-          if (!isWorkItemStatus(status)) {
-            throw new Error(
-              `Work item split child ${child.childId} has an unknown status`,
-            );
-          }
-          return {
+      return (
+        db
+          .select({
+            child: workItemSplitChildren,
+            status: workItems.status,
+            deletedAt: workItems.deletedAt,
+          })
+          .from(workItemSplitChildren)
+          .innerJoin(workItems, eq(workItems.id, workItemSplitChildren.childId))
+          .where(eq(workItemSplitChildren.parentId, parentId))
+          .orderBy(asc(workItemSplitChildren.order))
+          .all()
+          // 読めない状態の子は、例外を投げずに、待機中として返す。完了にもマージ済みにも数えないためである。
+          // 1行が壊れているだけで、一覧と着手の回の全体を止めないため。親の完了の判断(`finishParentWhenChildrenDone`)と同じく、完了とみなさない。
+          .map(({ child, status, deletedAt }) => ({
             ...toSplitChild(child),
-            status,
+            status: isWorkItemStatus(status) ? status : ("todo" as const),
             deleted: deletedAt !== null,
-          };
-        });
+          }))
+      );
     },
   };
 }

@@ -358,13 +358,14 @@ describe("the reads", () => {
     ]);
   });
 
-  test("throw for a child whose status is not known", () => {
+  test("read a child whose status is not known as one that waits, without throwing", () => {
     approve();
+    finishChild("child-2", "done");
     db.run(sql`UPDATE work_items SET status = 'unknown' WHERE id = 'child-1'`);
 
-    expect(() => splits.listChildStates("parent")).toThrow(
-      "Work item split child child-1 has an unknown status",
-    );
+    expect(
+      splits.listChildStates("parent").map((child) => child.status),
+    ).toEqual(["todo", "done"]);
   });
 
   test.each(["not json", '["one"]'])(
