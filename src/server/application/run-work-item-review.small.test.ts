@@ -2738,6 +2738,33 @@ describe("a review that may run the code", () => {
       expect(world.latest().changeSummary).toEqual(SUMMARY);
     });
 
+    test("asks to check the screens when the range changes the code of a screen", async () => {
+      const [first] = DIFF;
+      if (first === undefined) throw new Error("no diff");
+      const world = setUp({
+        snapshots: [{ ok: true, value: TRUNK }],
+        range: {
+          ...RANGE,
+          diff: [...DIFF, { ...first, path: "src/client/settings.tsx" }],
+        },
+      });
+
+      await world.start();
+
+      expect(world.requests[0]?.prompt).toContain("この PR は、画面のコード");
+    });
+
+    test("does not ask to check the screens when the range keeps them", async () => {
+      const world = setUp({
+        snapshots: [{ ok: true, value: TRUNK }],
+        range: RANGE,
+      });
+
+      await world.start();
+
+      expect(world.requests[0]?.prompt).not.toContain("画面のコード");
+    });
+
     test("is written for a pull request from a fork in the same way", async () => {
       const world = setUp({
         snapshots: [{ ok: true, value: { ...TRUNK, isCrossRepository: true } }],
@@ -3242,6 +3269,20 @@ describe("a review that resumes", () => {
     expect(world.requests[0]?.prompt).toContain("PR #31 のレビューです");
   });
 
+  test("asks to check the screens again when the recorded range changes them", async () => {
+    const world = setUp({
+      run: pausedAt("implementing", null),
+      record: record({
+        mode: "read_only",
+        changes: { base: "b".repeat(40), files: ["src/App.vue"] },
+      }),
+    });
+
+    await world.start();
+
+    expect(world.requests[0]?.prompt).toContain("この PR は、画面のコード");
+  });
+
   test("keeps the mode that the preparation decided", async () => {
     const world = setUp({
       run: pausedAt("implementing", "session-1"),
@@ -3528,6 +3569,7 @@ describe("reviewTargetOf", () => {
       executed: false,
       stopReason: null,
       changedFiles: null,
+      touchesUi: false,
       ci: { kind: "none" },
     } as const;
 
