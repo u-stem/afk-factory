@@ -99,7 +99,7 @@ async function wait(
     },
     ...io,
   });
-  return { ...result, sleeps };
+  return { ...result, sleeps, endedAt: time };
 }
 
 describe("afkctl wait", () => {
@@ -289,7 +289,30 @@ describe("afkctl wait", () => {
     expect(result.sleeps).toEqual([]);
   });
 
-  test("waits for an item named by its full ID", async () => {
+  test("does not read the item once the time runs out while finding it", async () => {
+    const result = await wait([{}], ["--timeout", "0.25"], "16", {}, 15_000);
+
+    expect(result.code).toBe(3);
+    expect(result.calls.map((call) => call.path)).toEqual(["/api/work-items"]);
+    expect(result.sleeps).toEqual([]);
+  });
+
+  test("returns within one read past the limit when the server is slow", async () => {
+    // 終わった項目の一覧は、上限の1秒前に始まり、15秒かかる。
+    const result = await wait(
+      [{}],
+      ["--timeout", "0.25"],
+      "0192ce07",
+      {},
+      14_000,
+    );
+
+    expect(result.code).toBe(3);
+    expect(result.endedAt).toBeLessThanOrEqual(15_000 + 15_000);
+  });
+
+  // 完全な ID は、一覧を読まずに1件を引くので、その要求も上限の門を通ることを確かめる。
+  test("waits through the limit check for an item named by its full ID", async () => {
     const result = await wait([{}, { status: "in_review" }], [], ITEM.id);
 
     expect(result.stdout).toBe("#16 進行中 → 確認待ち\n");
