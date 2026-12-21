@@ -173,8 +173,12 @@ export type ChildDescriptionInput = {
   readonly acceptanceCriteria: readonly string[];
   /** 人が承認した設計の要約と方針。 */
   readonly design: { readonly summary: string; readonly approach: string };
-  /** 親の作業項目の番号と題。 */
-  readonly parent: { readonly number: number; readonly title: string };
+  /**
+   * 親の作業項目の題。
+   *
+   * 番号は持たない。説明は実装のエージェントに渡り、`#<番号>` を PR の本文に写すと、GitHub が別の Issue か PR へのリンクにするため。
+   */
+  readonly parent: { readonly title: string };
 };
 
 /**
@@ -223,7 +227,7 @@ export function childDescription(input: ChildDescriptionInput): string {
     "",
     "## 親",
     "",
-    `- #${parent.number} ${parent.title}`,
+    `- ${parent.title}`,
     "",
   ].join("\n");
 }

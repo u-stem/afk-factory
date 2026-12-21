@@ -179,7 +179,7 @@ describe("childDescription", () => {
     children: [first, second],
     acceptanceCriteria: ["A", "B", "C"],
     design: { summary: "Split the item", approach: "Do it in steps." },
-    parent: { number: 12, title: "Split work items" },
+    parent: { title: "Split work items" },
   };
 
   test("carries the criteria, the design, the order and the parent", () => {
@@ -207,7 +207,7 @@ describe("childDescription", () => {
         "",
         "## 親",
         "",
-        "- #12 Split work items",
+        "- Split work items",
         "",
       ].join("\n"),
     );
