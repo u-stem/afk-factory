@@ -71,7 +71,9 @@ describe("afkctl show of an item whose pull request has a review", () => {
   test("withholds the headline outside a terminal without --result", async () => {
     const result = await cli(["show", "16"], routes(REVIEW_RUNS));
 
-    expect(result.stdout).toContain("  総評は端末でないため出していません\n");
+    expect(result.stdout).toContain(
+      "  総評は端末でないため出していません。端末で afkctl show 21 を開いて読んでください\n",
+    );
     expect(result.stdout).not.toContain("総評: 読みました");
   });
 
@@ -93,6 +95,21 @@ describe("afkctl show of an item whose pull request has a review", () => {
       0,
       expect.not.stringContaining("PR のレビュー"),
     ]);
+  });
+
+  test("still prints the item when the runs of the review cannot be read", async () => {
+    const result = await cli(
+      ["show", "16"],
+      routes(json({ error: "unavailable" }, 503)),
+    );
+
+    expect([result.code, result.stdout]).toEqual([
+      0,
+      expect.stringContaining(
+        "PR のレビュー\n  PR のレビューを読み込めませんでした。\n",
+      ),
+    ]);
+    expect(result.stdout).toContain("説明");
   });
 
   test("does not read the review for --json", async () => {

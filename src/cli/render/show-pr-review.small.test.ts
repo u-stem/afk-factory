@@ -54,7 +54,7 @@ const REPORT: Report = {
 };
 
 function show(
-  reviewRuns: readonly Run[] | undefined,
+  reviewRuns: readonly Run[] | "unreadable" | undefined,
   options: { showReview?: boolean; review?: WorkItemDetail["review"] } = {},
 ): string[] {
   const item = detail({
@@ -69,7 +69,9 @@ function show(
     PLAIN,
     `http://127.0.0.1:23500/items/${item.id}`,
     options.showReview ?? true,
-    reviewRuns === undefined ? undefined : toSafe(reviewRuns),
+    reviewRuns === undefined || reviewRuns === "unreadable"
+      ? reviewRuns
+      : toSafe(reviewRuns),
   );
 }
 
@@ -102,19 +104,39 @@ describe("the section of the latest review of the pull request", () => {
     ]);
   });
 
-  test("reads the newest run that has a report", () => {
-    const lines = show([
-      run({ attempt: 3, result: "running" }),
-      run({
-        attempt: 2,
-        result: "succeeded",
-        reviewReport: { ...REPORT, summary: "新しい総評" },
-      }),
-      run({ attempt: 1, result: "succeeded", reviewReport: REPORT }),
-    ]);
+  test("reads the current run, as afkctl show --result of the review does", () => {
+    const lines = show(
+      [
+        run({ attempt: 2, result: "running" }),
+        run({ attempt: 1, result: "succeeded", reviewReport: REPORT }),
+      ],
+      { review: { ...REVIEW, status: "running", findingCount: null } },
+    );
 
-    expect(sectionOf(lines)).toContain("  │ 新しい総評");
-    expect(sectionOf(lines)[1]).toContain("2回目");
+    expect(sectionOf(lines)).toEqual([
+      "PR のレビュー",
+      "  #21 レビュー中",
+      "  レビュー結果はまだありません。",
+    ]);
+  });
+
+  test("says that a review that ended without a report has no result", () => {
+    const lines = show([run({ result: "failed" })], {
+      review: { ...REVIEW, status: "failed", findingCount: null },
+    });
+
+    expect(sectionOf(lines)).toEqual([
+      "PR のレビュー",
+      "  #21 失敗",
+      "  レビュー結果はありません。",
+    ]);
+  });
+
+  test("tells that the runs of the review could not be read", () => {
+    expect(sectionOf(show("unreadable"))).toEqual([
+      "PR のレビュー",
+      "  PR のレビューを読み込めませんでした。",
+    ]);
   });
 
   test("tells the reason for not handing off the findings", () => {
@@ -140,7 +162,7 @@ describe("the section of the latest review of the pull request", () => {
       "PR のレビュー",
       "  #21 確認待ち・指摘3件 · 1回目 · 12月4日 9:10",
       "  指摘: MUST 1 · IMO 2",
-      "  総評は端末でないため出していません",
+      "  総評は端末でないため出していません。端末で afkctl show 21 を開いて読んでください",
       "  全文を読むには: afkctl show 21 --result",
     ]);
     expect(lines.join("\n")).not.toContain("総評: 直す点");

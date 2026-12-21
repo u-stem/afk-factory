@@ -66,7 +66,7 @@ describe("the end of the failure detail under a run", () => {
 
     expect(lines.slice(2)).toEqual([
       "    通らなかった検証: test",
-      "    先頭の13行を省きました。全文: afkctl show 108 --json",
+      "    先頭の12行を省きました。全文: afkctl show 108 --json",
       "    │ line 13",
       "    │ line 14",
       "    │ line 15",
@@ -109,6 +109,34 @@ describe("the end of the failure detail under a run", () => {
     expect(lines.at(-1)).toBe("    通らなかった検証: lint");
   });
 
+  test("leaves out the heading of the failed check, which its own line names", () => {
+    const lines = show([
+      run({
+        result: "failed",
+        failureKind: "checks_failed",
+        failedCheck: "test",
+        failureDetail: "check test failed:\n1 fail",
+      }),
+    ]);
+
+    expect(lines.slice(-2)).toEqual([
+      "    通らなかった検証: test",
+      "    │ 1 fail",
+    ]);
+  });
+
+  test("leaves out the fixed sentence of a run that made no commits", () => {
+    const lines = show([
+      run({
+        result: "failed",
+        failureKind: "no_commits",
+        failureDetail: "the agent made no commits",
+      }),
+    ]);
+
+    expect(lines.join("\n")).not.toContain("│ the agent made no commits");
+  });
+
   test("prints nothing more for a run that did not fail", () => {
     const lines = show([
       run({ result: "succeeded", failureDetail: "the report was not written" }),
@@ -123,14 +151,16 @@ describe("the end of the failure detail under a run", () => {
         run({
           result: "failed",
           failureKind: "checks_failed",
-          failureDetail: `a\tb\n${"x".repeat(60)}`,
+          failureDetail: `a\tb\n${"x".repeat(60)}\n${"─".repeat(30)}`,
         }),
       ],
       { ...PLAIN, width: 30 },
     );
 
     expect(lines).toContain("    │ a       b");
-    expect(lines).toContain(`    │ ${"x".repeat(22)}…`);
+    expect(lines).toContain(`    │ ${"x".repeat(21)}…`);
+    // 罫線と省略記号は、全角で出す端末に合わせて、2桁と数える。
+    expect(lines).toContain(`    │ ${"─".repeat(10)}…`);
   });
 
   test("cannot fake a line outside the border with a line break", () => {

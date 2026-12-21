@@ -87,6 +87,7 @@ import {
   shortSha,
 } from "@/shared/review-report-text";
 import { autoReviewLine, riskLine } from "@/shared/risk-tier-text";
+import { NO_COMMITS_DETAIL } from "@/shared/run-failure-text";
 import {
   attemptText,
   changeRequestWaitText,
@@ -953,6 +954,21 @@ const FAILURE_PREFIX_WIDTH = displayWidth(`    ${BORDER} `, {
   ambiguousWide: true,
 });
 
+// 失敗の詳細のうち、線の中に出す出力。画面の箱(`failureOutput`)と同じく、ほかの行が言うことを重ねない。
+// 何もコミットしなかったことを言う固定文だけの詳細は、理由の行と同じことを言うので、出さない。
+// 通らなかった検証の見出しの行(`check <名前> failed:`)は、名前を別の行に出すので、省く。
+function failureOutputOf(run: Safe<Run>): string {
+  const detail = run.failureDetail?.trimEnd() ?? "";
+  if (run.failureKind === "no_commits" && detail === NO_COMMITS_DETAIL) {
+    return "";
+  }
+  const header =
+    run.failedCheck === null ? null : `check ${run.failedCheck} failed:\n`;
+  return header !== null && detail.startsWith(header)
+    ? detail.slice(header.length)
+    : detail;
+}
+
 /**
  * 失敗した実行と、入力待ちで止まった実行の行の下に出す、通らなかった検証の名前と、失敗の詳細の末尾。
  *
@@ -971,7 +987,7 @@ function failureTailLines(
     run.failedCheck === null
       ? []
       : [`    ${style.dim(`通らなかった検証: ${toOneLine(run.failedCheck)}`)}`];
-  const detail = run.failureDetail?.trimEnd() ?? "";
+  const detail = failureOutputOf(run);
   if (detail.trim() === "") return check;
   const all = detail
     .replace(/^\n+/, "")
@@ -989,7 +1005,11 @@ function failureTailLines(
           `    ${style.dim(`先頭の${omitted}行を省きました。全文: afkctl show ${itemNumber} --json`)}`,
         ]),
     ...shown.map((line) => {
-      const text = room === undefined ? line : truncate(line, room);
+      // 前置きと同じく、全角か半角か決まらない文字を全角と数える。全角で出す端末でも、折り返さないようにする。
+      const text =
+        room === undefined
+          ? line
+          : truncate(line, room, { ambiguousWide: true });
       return `    ${style.dim(BORDER)}${text === "" ? "" : ` ${text}`}`;
     }),
   ];
@@ -1343,6 +1363,21 @@ function resultLines(
   ];
 }
 
+/** 「PR のレビュー」の節に渡す、レビューの項目の実行。新しい順。`unreadable` は、サーバーから読めなかったこと。 */
+export type ReviewRuns = Runs | "unreadable";
+
+// レビューの実行を、サーバーから読めなかったときの文。
+const PR_REVIEW_UNREADABLE_TEXT = "PR のレビューを読み込めませんでした。";
+
+// 失敗か中止で終わり、結果を持たないレビューの文。
+const PR_REVIEW_NONE_TEXT = "レビュー結果はありません。";
+
+// 終わって、もう結果が出ないレビューの状態。
+const ENDED_REVIEW_STATUSES: readonly Detail["status"][] = [
+  "failed",
+  "canceled",
+];
+
 // 「PR のレビュー」の節の見出し。属性の「レビュー」の行が指す、レビューの項目の最新の結果を出す。
 const PR_REVIEW_HEADING = "PR のレビュー";
 
@@ -1369,26 +1404,33 @@ function findingCountsText(report: ReviewReport): string {
 /**
  * 「PR のレビュー」の節。PR のレビューの項目を持つ項目(属性の「レビュー」の行がある項目)だけに出す。
  *
- * レビューの項目の実行のうち、報告を持つ最新の回を読む。
+ * レビューの項目の今の回(`currentRunOf`)を読む。今の回が報告を持たなければ、結果がないことを書く。
+ * 実行を読めなかったとき(`unreadable`)は、そのことを1行で書く。
  * 項目の番号と状態、回と時刻、指摘の件数(重さごと)、指摘を修正に渡したか、総評の見出し、全文を読むコマンドの順に出す。
  * 総評の見出しは、エージェントが書いた文なので、線を付けて出し、結果の節と同じく、端末に出すときと `--result` を付けたときだけ出す。
  * 件数と、渡したかの行は、ファクトリーが決めた事実なので、いつも出す。
  */
 function prReviewLines(
   detail: Detail,
-  reviewRuns: Runs | undefined,
+  reviewRuns: ReviewRuns | undefined,
   env: RenderEnv,
   showReview: boolean,
 ): string[] {
   const review = detail.review;
   if (review === null || reviewRuns === undefined) return [];
   const { style } = env;
-  const run = reviewRuns.find(
-    (candidate) =>
-      candidate.reviewReport !== null || candidate.reviewReportUnreadable,
-  );
-  const state = `#${review.number} ${reviewStateText(review)}`;
   const heading = style.bold(PR_REVIEW_HEADING);
+  if (reviewRuns === "unreadable") {
+    return [heading, ...sentence(PR_REVIEW_UNREADABLE_TEXT, env), ""];
+  }
+  // 選ぶ回は、レビューの項目の `afkctl show --result` と同じ、今の回である(`currentRunOf`)。案内するコマンドの中身と食い違わないようにするため。
+  const current = currentRunOf(review.status, reviewRuns);
+  const run =
+    current !== undefined &&
+    (current.reviewReport !== null || current.reviewReportUnreadable)
+      ? current
+      : undefined;
+  const state = `#${review.number} ${reviewStateText(review)}`;
   const command = dimSentence(
     `全文を読むには: afkctl show ${review.number} --result`,
     env,
@@ -1397,7 +1439,13 @@ function prReviewLines(
     return [
       heading,
       ...sentence(state, env),
-      ...dimSentence(REVIEW_EMPTY_TEXT, env),
+      // 失敗か中止で終わったレビューは、待っても結果が出ないので、「まだ」と言わない。
+      ...dimSentence(
+        ENDED_REVIEW_STATUSES.includes(review.status)
+          ? PR_REVIEW_NONE_TEXT
+          : REVIEW_EMPTY_TEXT,
+        env,
+      ),
       "",
     ];
   }
@@ -1421,7 +1469,10 @@ function prReviewLines(
       );
   const headline = summaryHeadline(report.summary);
   const summary = !showReview
-    ? dimSentence("総評は端末でないため出していません", env)
+    ? dimSentence(
+        `総評は端末でないため出していません。端末で afkctl show ${review.number} を開いて読んでください`,
+        env,
+      )
     : [
         `  ${style.dim(`${REVIEW_REPORT_HEADINGS.summary}(引用)`)}`,
         ...bordered(headline, "概要はありません。", env),
@@ -1451,7 +1502,7 @@ function prReviewLines(
  * @param env 端末の状態と時刻。
  * @param screen この項目の画面の URL。属性の最後の行に出す。
  * @param showReview レビューの結果と、その指摘への答えの中身を出すか。出さないときは、読み方を1行で出す。
- * @param reviewRuns 属性の「レビュー」の行が指す、PR のレビューの項目の実行の記録。新しい順。省くと、「PR のレビュー」の節を出さない。
+ * @param reviewRuns 属性の「レビュー」の行が指す、PR のレビューの項目の実行の記録。新しい順。`unreadable` は、読めなかったこと。省くと、「PR のレビュー」の節を出さない。
  * @returns 出力する行。
  */
 export function renderDetail(
@@ -1461,7 +1512,7 @@ export function renderDetail(
   env: RenderEnv,
   screen: string,
   showReview: boolean,
-  reviewRuns?: Runs,
+  reviewRuns?: ReviewRuns,
 ): string[] {
   const { style } = env;
   const lines = [
