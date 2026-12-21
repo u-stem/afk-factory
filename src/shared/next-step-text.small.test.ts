@@ -106,6 +106,25 @@ describe("nextStepText", () => {
       ).toBe(NO_REREVIEW_AFTER_FIX_TEXT);
     });
 
+    test("says that a paused fix of only human requests runs no review after it", () => {
+      expect(
+        nextStepText(item({ status: "paused" }), [
+          run({
+            result: "paused",
+            changeRequest: { entries: [SCREEN] },
+          }),
+        ]),
+      ).toBe(NO_REREVIEW_AFTER_FIX_TEXT);
+    });
+
+    test("says nothing for a paused item whose run is not paused", () => {
+      expect(
+        nextStepText(item({ status: "paused" }), [
+          run({ result: "running", changeRequest: { entries: [SCREEN] } }),
+        ]),
+      ).toBeNull();
+    });
+
     test.each([
       ["a request that carries findings", { changeRequest: queued([FINDING]) }],
       [
@@ -216,6 +235,34 @@ describe("nextStepText", () => {
         nextStepText({ ...REVIEW, status: "reported", relabelKept: true }, [
           run({ handoff: { outcome: "incomplete_report", findingCount: 2 } }),
         ]),
+      ).toBe(relabelCountText(18));
+    });
+
+    test("says nothing of a kept relabel while the findings wait for a fix", () => {
+      expect(
+        nextStepText(
+          {
+            ...REVIEW,
+            status: "reported",
+            relabelKept: true,
+            findingFixWait: "fix_running",
+          },
+          [run({ handoff: { outcome: "handed_off", findingCount: 2 } })],
+        ),
+      ).toBeNull();
+    });
+
+    test("says that a relabel waiting to start counts as a new first review whatever the wait of findings is", () => {
+      expect(
+        nextStepText(
+          {
+            ...REVIEW,
+            status: "todo",
+            rereviewPending: "relabel",
+            findingFixWait: null,
+          },
+          [run()],
+        ),
       ).toBe(relabelCountText(18));
     });
 

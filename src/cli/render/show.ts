@@ -1290,9 +1290,8 @@ function resultLines(
   ];
 }
 
-// 次の見出しの幅(`次に  `)。折った行を、文の頭に揃える。
+// 次の見出し。折った行は、`flowLines` が見出しの幅で字下げして、文の頭に揃える。
 const NEXT_STEP_LABEL = "次に";
-const NEXT_STEP_INDENT = " ".repeat(displayWidth(`${NEXT_STEP_LABEL}  `));
 
 // 題の下に出す、項目で次に起きることの1文(`nextStepText`)。当たる決まりがなければ、行を出さない。
 function nextStepLines(detail: Detail, runs: Runs, env: RenderEnv): string[] {
@@ -1301,7 +1300,6 @@ function nextStepLines(detail: Detail, runs: Runs, env: RenderEnv): string[] {
   return [
     ...flowLines(text, {
       first: `${env.style.bold(NEXT_STEP_LABEL)}  `,
-      rest: NEXT_STEP_INDENT,
       width: env.width,
     }),
     "",

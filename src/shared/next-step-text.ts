@@ -7,6 +7,7 @@
  */
 import type { WorkItemStatus } from "@/shared/api-types";
 import { currentRunOf } from "@/shared/current-run";
+import type { FindingFixWait } from "@/shared/finding-fix-text";
 import { hasFindingEntry } from "@/shared/request-entry-text";
 
 /** 文を決めるのに読む、修正依頼の中身。 */
@@ -32,6 +33,7 @@ export type NextStepItem = {
   readonly doneReason: string | null;
   readonly rereviewPending?: "reply" | "relabel" | "fix" | null | undefined;
   readonly relabelKept?: boolean | undefined;
+  readonly findingFixWait?: FindingFixWait | null | undefined;
 };
 
 /** 文を決めるのに読む、実行。新しい順に渡す。 */
@@ -51,7 +53,7 @@ export const NO_REREVIEW_AFTER_FIX_TEXT =
 
 /** 指摘を含まない依頼が並んでいる間、待っているレビューの指摘が足されないことの文。 */
 export const FINDINGS_NOT_ADDED_TEXT =
-  "このレビューの指摘が渡すのを待っていても、この依頼には足しません。待っている指摘は、PR の先頭が動くか3日を過ぎると、渡されずに終わります";
+  "このレビューの指摘が渡されるのを待っていても、この依頼には足しません。待っている指摘は、PR の先頭が動くか3日を過ぎると、渡されずに終わります";
 
 /** PR をマージした後に、並んだまま残った修正依頼の文。 */
 export const MERGED_QUEUED_TEXT =
@@ -85,10 +87,13 @@ function originItemText(
   // 再レビューの決まりは、ファクトリーがレビューした PR にだけ効く。
   if (item.review === null) return null;
   const run = currentRunOf(item.status, runs);
+  // 一時停止した修正も、再開すれば同じく再レビューは走らないので、動いている修正と同じに言う。
+  const fixing =
+    (item.status === "running" && run?.result === "running") ||
+    (item.status === "paused" && run?.result === "paused");
   if (
-    item.status === "running" &&
+    fixing &&
     run !== undefined &&
-    run.result === "running" &&
     run.changeRequest !== null &&
     !hasFindingEntry(run.changeRequest.entries)
   ) {
@@ -108,11 +113,14 @@ function originItemText(
 }
 
 // レビューの項目の文。ラベルの付け直しを、最後まで終えていない報告より先に言う。付け直しが、次に起きることだからである。
+// 確認待ちで、指摘を渡すか、その修正か再レビューを待っているときは、何も言わない。
+// 状態の下の文(`rereviewPendingText`)が、付け直しより先に、その待ちを言うので、食い違わないようにする。
 function reviewItemText(
   item: NextStepItem,
   origin: { readonly number: number },
   runs: readonly NextStepRun[],
 ): string | null {
+  if (item.status === "reported" && item.findingFixWait != null) return null;
   const relabeled =
     (item.status === "todo" && item.rereviewPending === "relabel") ||
     (item.status === "reported" && item.relabelKept === true);
@@ -132,7 +140,7 @@ function reviewItemText(
  * 項目で次に起きることを、1文で決める。
  *
  * 次の決まりに当たるときに、文を返す。
- * - PR を作った項目に、人の依頼だけ(レビューの指摘を含まない)の修正が並ぶか動いている。終わった後の再レビューは走らない
+ * - PR を作った項目に、人の依頼だけ(レビューの指摘を含まない)の修正が並ぶか、動いているか、一時停止している。終わった後の再レビューは走らない
  * - 指摘を含まない依頼が並んでいる間は、レビューの指摘を足さない。待つ指摘は、PR の先頭が動くと渡されずに終わる
  * - PR をマージした項目に、修正依頼が並んだまま残っている。始めない
  * - レビューの項目のラベルが付け直された。新しい1回目のレビューとして数え直すので、Q だけの指摘でも修正に渡す対象になる
