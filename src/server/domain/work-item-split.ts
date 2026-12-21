@@ -223,7 +223,7 @@ export function childDescription(input: ChildDescriptionInput): string {
     `- ${children.length}件のうち${child.order}番目である`,
     ...(depends.length === 0
       ? ["- 頼る子はない"]
-      : ["- 次の子の PR がマージされてから着手する", ...depends]),
+      : ["- 次の前の子の PR がマージされてから着手する", ...depends]),
     "",
     "## 親",
     "",
