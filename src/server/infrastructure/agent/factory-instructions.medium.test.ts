@@ -138,6 +138,12 @@ describe("the instructions of the factory stage", () => {
     );
   });
 
+  test("tell the agent to rewrite files with Edit and Write, and to stop a script whose original text is not found as many times as expected", () => {
+    expect(instructions).toContain(
+      "- ファイルの中身を書き換えるときは、同じ置き換えを多くのファイルにかけるときを除いて、Edit と Write の道具を使ってください。何か所も直すときは、Edit を1回の応答にまとめて並べて呼んでください。\n- 同じ置き換えを多くのファイルにかけるためにスクリプトで置き換えるときは、元の文字列が、思った回数だけあることを確かめ、なければ書き換えずに止めてください。\n- 権限の規則で Edit や Write を断られたときは、スクリプトなどのほかの手段でそのファイルを書き換えずに止め、断られたファイルと理由を、最後のメッセージに書いてください。\n- 整形の道具、コードの生成、リポジトリのコマンドがファイルを書き換えるのは、これらの決まりの外です。\n",
+    );
+  });
+
   test("tell the agent not to read the data of the factory with any tool, nor to fetch withheld text from it", () => {
     expect(instructions).toContain(
       "- ファクトリーのデータ（DB、実行の記録、ログ、退避）は、どの道具（Bash、`sqlite3`、ファイルを読む道具など）でも読まないでください。作業のフォルダの中のファイルと、ファクトリーが頼みの文や道具で読むよう渡したファイル（パッチ、skill など）は、これに入りません。読まなかったために確かめられなかった点は、推測せず、最後のメッセージに書いてください。",
