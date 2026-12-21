@@ -666,6 +666,13 @@ export type ReviewContext = {
    */
   readonly changedFiles: readonly string[] | null;
   /**
+   * PR の変更の範囲に、画面のコードがあるか(`touchesUiCode`)。頼みに、画面の決まりと先例に照らす観点を足すかを決める。
+   *
+   * 準備のときに、変更の範囲から決める。再開した実行は、記録の範囲から決める。
+   * 範囲を決められなかったときは false にする。決められなかったことは、画面の観点を足す理由にしない。
+   */
+  readonly touchesUi: boolean;
+  /**
    * レビューする先頭のコミットの CI の結果。頼みに写す。
    *
    * 準備のときに、PR の先頭のコミットのチェックを読んで決める。再開した実行は、記録に持たないので、渡せない(`unavailable`)。

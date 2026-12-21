@@ -1,0 +1,17 @@
+// 画面のコードと見なす拡張子。どのリポジトリにも当てはまるように、パスの場所ではなく拡張子で見分ける。
+// コンポーネント(JSX、単一ファイルの部品)、スタイル、マークアップとテンプレートである。
+// `.ts` や `.js` は、画面のフックか、サーバーのコードかを見分けられないので、含めない。
+const UI_CODE_FILE =
+  /\.(?:tsx|jsx|vue|svelte|astro|css|scss|sass|less|styl|html?|ejs|hbs|handlebars|njk|erb|twig|liquid|razor|cshtml|xib|storyboard)$/i;
+
+/**
+ * 変わったファイルに、画面のコードがあるかを返す。
+ *
+ * 画面のコードは、拡張子で見分ける(コンポーネント、スタイル、マークアップとテンプレート)。
+ * 見分けは目安である。`.ts` だけで画面を書くリポジトリの変更は、画面のコードと見なさない。
+ *
+ * @param files 変わったファイルのパス。
+ */
+export function touchesUiCode(files: readonly string[]): boolean {
+  return files.some((file) => UI_CODE_FILE.test(file));
+}

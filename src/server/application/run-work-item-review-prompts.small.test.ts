@@ -88,6 +88,23 @@ describe("reviewPrompt", () => {
     expect(task()).toContain("mcp__afk-github__get_pull_request_diff");
   });
 
+  test("asks to check a change of the screens against the rules and the precedents", () => {
+    const text = task({ touchesUi: true });
+
+    expect(text).toContain("この PR は、画面のコード");
+    expect(text).toContain("画面の決まりの文書です");
+    expect(text).toContain("同じ問題を解いている既存の形(先例)です");
+    expect(text).toContain("少なくとも `imo` にしてください");
+  });
+
+  test("does not ask about the screens when the change keeps them", () => {
+    const text = task({ touchesUi: false });
+
+    expect(text).not.toContain("画面の決まり");
+    expect(text).not.toContain("先例");
+    expect(text).toBe(task());
+  });
+
   test("tells that the closing line in the body is added by the factory", () => {
     expect(task()).toContain(
       "ファクトリーが足した行です。指摘しないでください",

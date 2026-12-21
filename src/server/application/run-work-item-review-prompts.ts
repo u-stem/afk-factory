@@ -123,6 +123,18 @@ function ciLines(ci: ReviewCi, nextNonce: () => string): readonly string[] {
   ];
 }
 
+// 画面のコードを変える PR を、画面の決まりと先例に照らして確かめさせる行。
+// どのプロダクトのリポジトリにも効くように、決まりの文書の名前は書かず、リポジトリの指示から探させる。
+// 子の箇条書きは、親の行と1つの段落に入れる。段落を分けると、子が親から離れて読める。
+const UI_RULES_LINES = [
+  [
+    "- この PR は、画面のコード(コンポーネント、スタイル、マークアップなど)を変えています。画面の変更は、次の2つに照らして確かめてください。",
+    "  - リポジトリの指示(CLAUDE.md など)が指す、画面の決まりの文書です。変更に関わる節を探して読んでください。文書が長いときは、変えた部品や形の名前で検索してください。",
+    "  - 同じ画面と、リポジトリのほかの画面が、同じ問題を解いている既存の形(先例)です。部品の選び方と、値の表し方(既定の値に従うか、上書きするかなど)を、変更と比べてください。",
+  ].join("\n"),
+  "- 食い違いを見つけたら、指摘にしてください。本文には、決まりの文書の場所(ファイルと節)か、先例のファイルを添えてください。決まりの文書に反するものは、印を `nits` にせず、少なくとも `imo` にしてください。",
+] as const;
+
 /**
  * PR を読んで、レビューするよう頼む文を作る。
  *
@@ -134,7 +146,10 @@ function ciLines(ci: ReviewCi, nextNonce: () => string): readonly string[] {
  * 先頭のコミットの CI の結果(`ci`)も渡す。チェックの名前と結果を、信頼しない文として区切りに入れる。
  * CI がすでに動かした検証は、レビューが動かし直さずに、この結果を読む。失敗したチェックがあれば、報告の最初に伝えさせる。
  *
- * @param input `pullRequestNumber` は PR の番号。`headSha` は、作業のフォルダに取り出した PR の先頭のコミット。`mode` はレビューの方式。`ci` は、先頭のコミットの CI の結果。
+ * 変更が画面のコードを変えるとき(`touchesUi`)は、リポジトリの画面の決まりと、同じ問題を解いている既存の画面の形に照らして、確かめさせる。
+ * 変えないときと、変更の範囲を決められなかったときは、この観点を足さない。
+ *
+ * @param input `pullRequestNumber` は PR の番号。`headSha` は、作業のフォルダに取り出した PR の先頭のコミット。`mode` はレビューの方式。`ci` は、先頭のコミットの CI の結果。`touchesUi` は、変更の範囲に画面のコードがあるか。省けば、画面のコードを変えないものとして扱う。
  * @param nextNonce 区切りの名前に付ける値を作る関数。
  * @returns エージェントに渡す文。
  */
@@ -144,6 +159,7 @@ export function reviewPrompt(
     readonly headSha: string;
     readonly mode: ReviewMode;
     readonly ci: ReviewCi;
+    readonly touchesUi?: boolean | undefined;
   },
   nextNonce: () => string,
 ): string {
@@ -156,6 +172,7 @@ export function reviewPrompt(
     ...ciLines(input.ci, nextNonce),
     REVIEW_ASPECTS_LINE,
     REVIEW_TAMPERING_LINE,
+    ...(input.touchesUi === true ? UI_RULES_LINES : []),
     REVIEW_REMEMBER_LINE,
     "- 指示にある、Issue を閉じる語（`close`、`fix`、`resolve` の活用形）の後ろへ参照を続けて書かない決まりは、あなたが文を書くときの決まりです。レビューの基準にしません。",
     "- ファクトリーが作った PR の本文には、`Closes #12` のような、Issue を閉じる行があります。ファクトリーが足した行です。指摘しないでください。",

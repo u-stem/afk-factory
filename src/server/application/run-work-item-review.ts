@@ -51,6 +51,7 @@ import {
 } from "@/server/domain/pull-request-review";
 import { isSameRepository } from "@/server/domain/repository-identity";
 import type { FailureKind } from "@/server/domain/run";
+import { touchesUiCode } from "@/server/domain/ui-code";
 
 // 動かしてよいかの判断を読めなかったときに、動かさなかった理由として報告に書く文。画面に出る。
 const TRIAGE_UNREADABLE_REASON =
@@ -236,10 +237,16 @@ export async function prepareReview(flow: RunFlow): Promise<PreparedRun> {
       executed: false,
       stopReason: null,
       changedFiles,
+      touchesUi: touchesUiOf(changes),
       ci,
     },
     usage,
   };
+}
+
+// 変更の範囲に、画面のコードがあるか。範囲を決められなかったときは false。
+function touchesUiOf(changes: ReviewChanges | null): boolean {
+  return changes !== null && touchesUiCode(changes.files);
 }
 
 // PR を読み直し、先頭のコミットを複製に取り込んで、レビューする先頭と方式を決める。
@@ -356,6 +363,7 @@ export function reopenReview(flow: RunFlow): {
       executed: record.executed,
       stopReason: record.stopReason,
       changedFiles: null,
+      touchesUi: touchesUiOf(record.changes),
       // 再開した実行は、準備のときに読んだ CI の結果を、記録に持たない。
       ci: { kind: "unavailable" },
     },
