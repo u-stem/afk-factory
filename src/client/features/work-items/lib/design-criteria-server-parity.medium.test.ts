@@ -80,15 +80,17 @@ test.each<[string, readonly Seed[]]>([
     ],
   ],
   [
-    "a redo of the design that started after the clock went back",
+    "a redo of the design after a redo of the requirements that started after the clock went back",
     [
       start("run-1", "first"),
       {
         id: "run-2",
-        kind: "design_redo",
+        kind: "requirements_redo",
         owner: "run-1",
+        criterion: "second",
         startedAt: new Date(AT.getTime() - 60_000),
       },
+      { id: "run-3", kind: "design_redo", owner: "run-1" },
     ],
   ],
   [
