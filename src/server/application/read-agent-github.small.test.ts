@@ -1410,7 +1410,9 @@ describe("a run that may run code", () => {
 
     const value = valueOf(await read.getPullRequest(TOKEN, 7));
 
-    expect(value.notice).toContain("Do not fetch the withheld text");
+    expect(value.notice).toContain(
+      "Do not fetch the withheld text by other means, such as gh, curl, git, any network access, or the factory's database or run records.",
+    );
   });
 
   describe("when someone else changed the title last", () => {
