@@ -1254,14 +1254,14 @@ describe("the reasons that nothing is handed off", () => {
     },
   );
 
-  test("records minor findings of a re-review that a reply started, after a round was handed off", async () => {
-    addHandedOffReviews(["label"], "reply");
+  test("records minor findings of a re-review that a reply started, after two rounds were handed off", async () => {
+    addHandedOffReviews(["label", "fix"], "reply");
 
     expect(await outcomeOf()).toBe("minor_only");
   });
 
   test("records minor findings of a re-review after a fix, without reading the pull request", async () => {
-    addHandedOffReviews(["label"]);
+    addHandedOffReviews(["label", "fix"]);
     const { world, store, round } = setUp();
 
     await round();
@@ -1285,6 +1285,45 @@ describe("the reasons that nothing is handed off", () => {
     );
 
     expect(await outcomeOf()).toBe("handed_off");
+  });
+
+  test.each([
+    ["a fix", "fix"],
+    ["a reply", "reply"],
+  ])(
+    "hands off minor findings of the first re-review that %s started",
+    async (_name, current) => {
+      addHandedOffReviews(["label"], current);
+
+      expect(await outcomeOf()).toBe("handed_off");
+    },
+  );
+
+  test("hands off minor findings of the first re-review after a person labeled again", async () => {
+    addHandedOffReviews(["label", "fix", "relabel"]);
+
+    expect(await outcomeOf()).toBe("handed_off");
+  });
+
+  test("records a first re-review that has only questions", async () => {
+    addHandedOffReviews(["label"]);
+    const questions = report({
+      findings: [
+        {
+          path: "src/cache.ts",
+          line: 12,
+          label: "q",
+          title: "Why twice?",
+          body: "Is the second read needed?",
+          checked: [],
+        },
+      ],
+    });
+    db.run(
+      sql`UPDATE runs SET review_report = ${JSON.stringify(questions)} WHERE id = 'run-review'`,
+    );
+
+    expect(await outcomeOf()).toBe("questions_only");
   });
 
   test("hands off a re-review that has a must", async () => {

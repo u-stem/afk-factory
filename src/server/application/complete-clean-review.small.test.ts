@@ -358,7 +358,7 @@ describe("complete", () => {
     expect(finishes).toEqual([]);
   });
 
-  // 修正の後の再レビューの、MUST のない指摘は、修正に渡さない(`minor_only`)。渡さない指摘を持つレビューは、人の確認に残す。
+  // 2回目からの再レビューの、MUST のない指摘は、修正に渡さない(`minor_only`)。最初の再レビューの、質問だけの指摘も渡さない(`questions_only`)。渡さない指摘を持つレビューは、人の確認に残す。
   test.each<FindingLabel>(["imo", "nits", "q"])(
     "keeps a review whose only %s finding was not handed to a fix",
     (label) => {

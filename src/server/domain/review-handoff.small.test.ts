@@ -222,9 +222,14 @@ describe("judgeHandoffFromRecords", () => {
       "limit_reached",
     ],
     [
-      "findings that are all minor, after a round was handed off",
-      { rounds: 1 },
+      "findings that are all minor, after two rounds were handed off",
+      { rounds: 2 },
       "minor_only",
+    ],
+    [
+      "findings that are all questions, in the first re-review",
+      { rounds: 1, report: report({ findings: [finding("q")] }) },
+      "questions_only",
     ],
   ])("refuses for %s", (_case, overrides, reason) => {
     expect(judgeHandoffFromRecords(facts(overrides))).toEqual({
@@ -245,15 +250,50 @@ describe("judgeHandoffFromRecords", () => {
   });
 
   test.each<FindingLabel>(["imo", "nits", "q"])(
-    "refuses a %s finding alone after a round was handed off",
+    "refuses a %s finding alone after two rounds were handed off",
     (label) => {
       expect(
         judgeHandoffFromRecords(
-          facts({ rounds: 1, report: report({ findings: [finding(label)] }) }),
+          facts({ rounds: 2, report: report({ findings: [finding(label)] }) }),
         ),
       ).toEqual({ kind: "refuse", reason: "minor_only" });
     },
   );
+
+  test.each<FindingLabel[]>([["imo"], ["nits"], ["imo", "nits"]])(
+    "hands off %p findings in the first re-review",
+    (...labels) => {
+      const minor = report({ findings: labels.map(finding) });
+
+      expect(
+        judgeHandoffFromRecords(facts({ rounds: 1, report: minor })),
+      ).toEqual({ kind: "read_pull_request", report: minor, textGate: false });
+    },
+  );
+
+  test("hands off the questions together with a minor finding in the first re-review", () => {
+    const mixed = report({ findings: [finding("q"), finding("nits")] });
+
+    expect(
+      judgeHandoffFromRecords(facts({ rounds: 1, report: mixed })),
+    ).toEqual({ kind: "read_pull_request", report: mixed, textGate: false });
+  });
+
+  test("waits for the item to take requests before it hands off minor findings in the first re-review", () => {
+    expect(
+      judgeHandoffFromRecords(
+        facts({
+          rounds: 1,
+          origin: {
+            verified: true,
+            current: true,
+            status: "running",
+            kind: "feature",
+          },
+        }),
+      ),
+    ).toEqual({ kind: "wait" });
+  });
 
   test("hands off every finding when a must is among them after a round was handed off", () => {
     const withMust = report({
@@ -286,7 +326,7 @@ describe("judgeHandoffFromRecords", () => {
     expect(
       judgeHandoffFromRecords(
         facts({
-          rounds: 1,
+          rounds: 2,
           origin: {
             verified: true,
             current: true,
