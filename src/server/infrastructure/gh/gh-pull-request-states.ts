@@ -54,13 +54,21 @@ const commitsSchema = z.object({
 // PR の1件の答えから、先頭のコミットの CI の進み具合を読む。
 // 判定は、レビューの待ちと同じく、チェックを1つずつ見る `ciProgress` に任せる。
 // 集まりの状態だけでは決めない。GitHub は、チェックが1つ落ちると、ほかが動いていても、集まりを `FAILURE` にするため。
+// 必須のステータスが、まだ報告されていないとき(集まりか、チェックの1つが `EXPECTED`)は、動いていなければ `none` にする。
+// 必須のチェックが始まる前に、ほかのチェックが終わっただけで、終わったとみなさないため。
+// 報告されないまま残っても、`none` と同じ猶予の後に、終わったとみなす(`PullRequestCi`)。
 // 最後のコミットが先頭と違うときと、形が読めないときは、読めないもの(undefined)にする。
 function ciOf(value: unknown): CiProgress | undefined {
   const parsed = commitsSchema.safeParse(value);
   if (!parsed.success) return undefined;
   const [{ commit }] = parsed.data.commits.nodes;
   if (commit.oid !== parsed.data.headRefOid) return undefined;
-  return ciProgress(checksReadOf(commit.statusCheckRollup));
+  const read = checksReadOf(commit.statusCheckRollup);
+  const progress = ciProgress(read);
+  const awaitsRequired =
+    commit.statusCheckRollup?.state === "EXPECTED" ||
+    read.checks.some((check) => check.outcome === "expected");
+  return progress === "finished" && awaitsRequired ? "none" : progress;
 }
 
 // 開いている PR の状態に、先頭のコミットの CI の進み具合を添える。読めなければ、添えない。

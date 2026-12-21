@@ -146,6 +146,11 @@ const STATUS_PENDING = {
   context: "preview",
   state: "PENDING",
 };
+const STATUS_EXPECTED = {
+  ...STATUS_ERROR,
+  context: "required",
+  state: "EXPECTED",
+};
 
 // チェックの集まり。`totalCount` を省けば、並べたチェックの数にする。
 function rollupOf(
@@ -223,16 +228,47 @@ describe("states", () => {
       "finished",
     ],
     ["an expected status not yet reported", rollupOf("EXPECTED", []), "none"],
-    // 必須のステータスが、まだ報告されていないことは、動いているとは数えない。
+    // 必須のステータスが、まだ報告されていないときは、ほかが終わっていても、猶予の後まで終わったとみなさない。
     [
       "an expected status with the other checks finished",
       rollupOf("EXPECTED", [RUN_SUCCESS]),
-      "finished",
+      "none",
+    ],
+    [
+      "an expected status context alone",
+      rollupOf("PENDING", [STATUS_EXPECTED]),
+      "running",
+    ],
+    [
+      "an expected status context with the rollup expected",
+      rollupOf("EXPECTED", [STATUS_EXPECTED]),
+      "none",
+    ],
+    [
+      "an expected status context beside a failure",
+      rollupOf("FAILURE", [RUN_FAILURE, STATUS_EXPECTED]),
+      "none",
+    ],
+    [
+      "an expected status with another check running",
+      rollupOf("EXPECTED", [RUN_IN_PROGRESS]),
+      "running",
     ],
     [
       "checks left out by the count limit",
       rollupOf("SUCCESS", [RUN_SUCCESS], 101),
       "finished",
+    ],
+    // 集まりが失敗なら、読まなかったチェックが動いていても、見分けられないので待たない。
+    [
+      "a failure with checks left out by the count limit",
+      rollupOf("FAILURE", [RUN_FAILURE], 101),
+      "finished",
+    ],
+    [
+      "a pending rollup with checks left out by the count limit",
+      rollupOf("PENDING", [RUN_SUCCESS], 101),
+      "running",
     ],
   ])("reads %s on the head as %s", async (_, rollup, expected) => {
     const command = fakeGh([pulls(withHeadRollup(rollup))]);
@@ -272,6 +308,21 @@ describe("states", () => {
     }
 
     expect(ci.finishedHead("run-1")).toBe(SHA);
+  });
+
+  test("does not make a pull request checkable before a required status is reported", async () => {
+    const command = fakeGh([
+      pulls(withHeadRollup(rollupOf("EXPECTED", [RUN_SUCCESS]))),
+    ]);
+    const ci = createPullRequestCi(() => 0);
+
+    const read = (await reader(command)("acme/web", [7])).get(7);
+    if (read?.state === "open" && read.headSha !== null) {
+      ci.set("run-1", read.headSha, read.ci);
+    }
+
+    expect(read?.state === "open" ? read.headSha : null).toBe(SHA);
+    expect(ci.finishedHead("run-1")).toBeUndefined();
   });
 
   test("does not read the CI of a check rollup in a shape that it does not know", async () => {
