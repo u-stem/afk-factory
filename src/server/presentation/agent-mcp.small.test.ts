@@ -324,7 +324,7 @@ describe("the transport", () => {
 
     test("tell the agent not to guess what was withheld and to report it", async () => {
       expect(await instructionsOf()).toContain(
-        "Do not guess it, do not fetch it by other means (gh, curl, git, the web), and say in your final summary what you could not check.",
+        "Do not guess it, do not fetch it by other means (gh, curl, git, the web, or the factory's database or run records), and say in your final summary what you could not check.",
       );
     });
 
@@ -367,7 +367,7 @@ describe("the transport", () => {
 
     test("still tell the agent not to guess what was withheld", async () => {
       expect(await instructionsOf()).toContain(
-        "Do not guess it, do not fetch it by other means (gh, curl, git, the web)",
+        "Do not guess it, do not fetch it by other means (gh, curl, git, the web, or the factory's database or run records)",
       );
     });
   });
