@@ -2140,6 +2140,21 @@ describe("the pre-PR reviews", () => {
       ]);
     });
 
+    test("pairs null when an earlier pre-PR review cannot be read and none saw a must", () => {
+      db.run(
+        sql`UPDATE pre_pr_reviews SET head_sha = ${OTHER_HEAD}, report = '{broken'`,
+      );
+      addPrePr("run-origin", {
+        report: JSON.stringify(report({}, ["nits"])),
+        createdAt: LATER,
+      });
+      addPostReview("run-post");
+
+      expect(read().prePrReviews.pairs).toEqual([
+        { pre: null, post: ["imo", "must"] },
+      ]);
+    });
+
     test("leaves out a pull request whose last pre-PR review did not review", () => {
       db.run(sql`UPDATE pre_pr_reviews SET head_sha = ${OTHER_HEAD}`);
       addPrePr("run-origin", {

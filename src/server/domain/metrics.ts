@@ -242,6 +242,7 @@ export function prePrReviewRecordOf(review: PrePrReview): PrePrReviewRecord {
  * 印は、レビューした記録のうち、指摘について言える記録の印を、すべて合わせたものである。
  * 直した後の最後のレビューに `must` がなくても、前のレビューが `must` を見ていれば、`must` を含む。
  * 前のレビューに、指摘について言えないものがあり、どのレビューも `must` を見ていなければ、`must` がないとは言えないので、null を返す。
+ * 読み戻せない前の記録も、指摘について言えないレビューに数える。
  *
  * @param records 実行の PR 前のレビューの記録。記録した順に並べる。
  * @returns 合わせた指摘の印。記録がないか、最後の記録が見送り、失敗、指摘について言えないレビューなら null。
@@ -251,9 +252,11 @@ export function prePrFindingLabelsOfRun(
 ): readonly FindingLabel[] | null {
   const last = records.at(-1);
   if (last?.outcome !== "reviewed" || last.findingLabels === null) return null;
-  const reviewed = records.flatMap((record) =>
-    record.outcome === "reviewed" ? [record.findingLabels] : [],
-  );
+  // 読み戻せない記録は、レビューした記録だったかもしれないので、指摘について言えないレビューと同じに扱う。
+  const reviewed = records.flatMap((record) => {
+    if (record.outcome === "reviewed") return [record.findingLabels];
+    return record.reason === "unreadable_record" ? [null] : [];
+  });
   const labels = reviewed.flatMap((one) => one ?? []);
   if (!labels.includes("must") && reviewed.includes(null)) return null;
   return labels;

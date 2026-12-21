@@ -291,6 +291,21 @@ describe("computeMetrics of the pull requests by the pre-PR review", () => {
     expect(groups.not_reviewed.pullRequestCount).toBe(1);
   });
 
+  test("puts a pull request in not_reviewed when an earlier record cannot be read and none saw a must", () => {
+    const groups = byResult(
+      [pullRequest("a")],
+      [
+        {
+          runId: "a",
+          record: { outcome: "failed", reason: "unreadable_record" },
+        },
+        reviewedAt("a", ["nits"]),
+      ],
+    );
+
+    expect(groups.not_reviewed.pullRequestCount).toBe(1);
+  });
+
   test("puts a pull request in with_must when an earlier review cannot tell its findings but another saw a must", () => {
     const groups = byResult(
       [pullRequest("a")],
