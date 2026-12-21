@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 
 import { FLOW_PATTERN_NAMES } from "@/server/domain/flow-pattern";
-import { WORK_ITEM_KINDS } from "@/server/domain/work-item";
+import { flowOf, WORK_ITEM_KINDS } from "@/server/domain/work-item";
 import {
   checkSplit,
   type DesignChild,
@@ -146,7 +146,9 @@ describe("isSplittable", () => {
     "lets a %s item split only in the pattern with both documents",
     (kind) => {
       expect(
-        FLOW_PATTERN_NAMES.filter((pattern) => isSplittable(pattern, kind)),
+        FLOW_PATTERN_NAMES.filter((pattern) =>
+          isSplittable(pattern, flowOf(kind)),
+        ),
       ).toEqual(
         SPLITTABLE_KINDS.includes(kind) ? ["requirements_design_first"] : [],
       );

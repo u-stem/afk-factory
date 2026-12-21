@@ -52,7 +52,7 @@ import {
   launchPurposeOfRole,
   type SecondarySessionRole,
 } from "@/server/domain/run-session";
-import type { WorkItem } from "@/server/domain/work-item";
+import { flowOf, type WorkItem } from "@/server/domain/work-item";
 import {
   isSplittable,
   type SplitContext,
@@ -253,7 +253,10 @@ function splitContextOf(context: RunContext): SplitContext {
     ? deps.runRequirements.findLatestOfFlow(workTreeOwnerId(run))
         ?.acceptanceCriteria.length
     : undefined;
-  return { criteriaCount, splittable: isSplittable(pattern, item.kind) };
+  return {
+    criteriaCount,
+    splittable: isSplittable(pattern, flowOf(item.kind)),
+  };
 }
 
 // 文書のやり直しで足した実行が、文書を書き直すための材料。前の文書と、人の注文。やり直しの実行でなければ undefined。

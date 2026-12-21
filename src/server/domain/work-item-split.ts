@@ -1,6 +1,5 @@
 import type { FlowPattern } from "@/server/domain/flow-pattern";
-import { isOneOf } from "@/server/domain/is-one-of";
-import type { WorkItemKind } from "@/server/domain/work-item";
+import type { WorkItemFlow } from "@/server/domain/work-item";
 
 /**
  * 分ける案の子の1件。設計が、作業項目を子に分けるときの、子の作業項目になるもの。
@@ -29,7 +28,12 @@ export type DesignChild = {
  */
 export type DesignSplit = {
   readonly children: readonly DesignChild[];
-  /** 分けない理由。1行。分けるときは空でもよい。 */
+  /**
+   * 分けない理由。1行。分けるときは空でもよい。
+   *
+   * 子があるときに理由が書いてあっても、断らない。子の受け持ちと順番は、理由で変わらないため。
+   * 理由も指紋に入るので、人は、子と理由の両方を見て承認する。
+   */
   readonly noSplitReason: string;
 };
 
@@ -67,30 +71,24 @@ const SPLIT_PROBLEMS = [
 /** 分ける案を受け取らない理由。 */
 export type SplitProblem = (typeof SPLIT_PROBLEMS)[number];
 
-// 子に分けない種別。結果の文を残すか、設定のファイルを書くだけの項目なので、分ける実装がない。
-const UNSPLITTABLE_KINDS = [
-  "investigation",
-  "review",
-  "setup",
-] as const satisfies readonly WorkItemKind[];
-
 /**
  * 項目を、設計の分ける案で子に分けてよいかを答える。
  *
- * 要件を書いた後に設計を書くパターン(`requirements_design_first`)で、調査、レビュー、初期設定でない項目だけが分けられる。
+ * 要件を書いた後に設計を書くパターン(`requirements_design_first`)で、実装の流れの項目だけが分けられる。
  * 子が受け持つ受け入れ条件は、人が承認した要件のものなので、要件のないパターンでは分けない。
+ * 調査、レビュー、初期設定の流れは、結果の文か設定のファイルを書くだけで、分ける実装がない。
+ *
+ * 種別の一覧でなく流れで分けるのは、新しい流れの種別が、分けてよい側へ黙って入らないためである。
+ * 種別でなく流れを受け取るのは、`work-item.ts` を読み込むと、`design.ts` との間で読み込みが輪になるためである。
  *
  * @param pattern 実行の流れのパターン。
- * @param kind 項目の種別。
+ * @param flow 項目の種別の流れ(`flowOf`)。
  */
 export function isSplittable(
   pattern: FlowPattern,
-  kind: WorkItemKind,
+  flow: WorkItemFlow,
 ): boolean {
-  return (
-    pattern === "requirements_design_first" &&
-    !isOneOf(UNSPLITTABLE_KINDS, kind)
-  );
+  return pattern === "requirements_design_first" && flow === "implementation";
 }
 
 // 1から `count` までの整数か。
