@@ -1,0 +1,1 @@
+ALTER TABLE `factory_settings` ADD `parallel_writes` integer DEFAULT 1 NOT NULL;

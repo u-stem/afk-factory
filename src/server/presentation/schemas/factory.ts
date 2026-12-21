@@ -29,6 +29,7 @@ export const factorySettingsBody = z
     weeklyUsageThresholdPercent: z.unknown().optional(),
     reviewBacklogLimit: z.unknown().optional(),
     parallelRuns: z.unknown().optional(),
+    parallelWrites: z.unknown().optional(),
     issueLabelPrefix: z.unknown().optional(),
     // 改善案の作業項目の行き先。組か null である。形とプロダクトの確かめは、domain とユースケースが見る。
     auditItemDestination: z.unknown().optional(),

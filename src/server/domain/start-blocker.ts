@@ -11,8 +11,8 @@ import type { WorkItemStatus } from "@/server/domain/work-item";
  * `extension_invalid` は、拡張リポジトリの中身が、読めないか形に合わないこと。
  * `investigation_backlog` は調査の項目だけが持つ。確認待ちの調査が上限に達していて、人が結果を確認するまで着手しないこと。
  * `ci_running` はレビューの項目だけが持つ。PR の先頭のコミットの CI が終わっていなくて、終わるのを待っていること。
- * `repository_busy` は PR を書く作業だけが持つ。同じリポジトリで、別の作業が PR を書いていて、終わるのを待っていること。
- * `pull_request_busy` は、レビューと、PR を書く作業が持つ。同じ PR の、レビューと書く作業が重ならないよう、相手が終わるのを待っていること。
+ * `repository_busy` は、同じリポジトリで PR を書く作業が上限(`parallelWrites`)に達していて、減るのを待っていること。同じ worktree の持ち主の実行が動いていて、終わるのを待つときも、この印にする。この場合は、PR を書かない作業も持つ。
+ * `pull_request_busy` は、レビューと、PR を書く作業が持つ。同じ PR を、書く作業どうしか、レビューと書く作業が直さないよう、相手が終わるのを待っていること。
  */
 export type StartBlockReason =
   | "missing_config"

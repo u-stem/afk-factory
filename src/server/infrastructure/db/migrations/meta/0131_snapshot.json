@@ -1,7 +1,7 @@
 {
   "version": "6",
   "dialect": "sqlite",
-  "id": "113201f8-64f6-4b48-ac2a-47336264225e",
+  "id": "2d0970cf-d626-4fd1-aef0-e656e6ec4a70",
   "prevId": "8147a38a-69cc-4eb7-b3dc-3093520b76f1",
   "tables": {
     "audit_proposal_sightings": {
@@ -966,6 +966,14 @@
         },
         "parallel_runs": {
           "name": "parallel_runs",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": 1
+        },
+        "parallel_writes": {
+          "name": "parallel_writes",
           "type": "integer",
           "primaryKey": false,
           "notNull": true,
@@ -2829,21 +2837,6 @@
           "notNull": true,
           "autoincrement": false,
           "default": 0
-        },
-        "changes": {
-          "name": "changes",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false,
-          "autoincrement": false
-        },
-        "diff_read_files": {
-          "name": "diff_read_files",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false,
-          "default": "'[]'"
         },
         "draft_policy": {
           "name": "draft_policy",

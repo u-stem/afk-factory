@@ -35,7 +35,7 @@ export function ParallelRunsRow({ current }: { current: ParallelRunsChoice }) {
     <SettingRow
       labelId={titleId}
       title="同時に進める数"
-      description="同じリポジトリの PR を書き換える作業は、いつも1件ずつ進めます。"
+      description="同じ PR を、2つの作業が同時に書き換えることはありません。"
     >
       <div className="min-w-0">
         <Select

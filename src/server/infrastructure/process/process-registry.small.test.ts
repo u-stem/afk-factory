@@ -164,3 +164,54 @@ describe("createProcessRegistry with a ledger", () => {
     expect(events).toEqual([]);
   });
 });
+
+describe("trackWait", () => {
+  test("ends a tracked wait at stopAll", () => {
+    const registry = createProcessRegistry();
+    const ended: string[] = [];
+    registry.trackWait(() => ended.push("wait"));
+
+    registry.stopAll();
+
+    expect(ended).toEqual(["wait"]);
+  });
+
+  test("does not end a wait that is no longer tracked", () => {
+    const registry = createProcessRegistry();
+    const ended: string[] = [];
+    const untrack = registry.trackWait(() => ended.push("wait"));
+
+    untrack();
+    registry.stopAll();
+
+    expect(ended).toEqual([]);
+  });
+
+  test("ends a wait tracked after stopAll at once", () => {
+    const registry = createProcessRegistry();
+    const ended: string[] = [];
+    registry.stopAll();
+
+    const untrack = registry.trackWait(() => ended.push("wait"));
+    untrack();
+
+    expect(ended).toEqual(["wait"]);
+  });
+
+  test("neither counts nor records a wait", () => {
+    const events: string[] = [];
+    const registry = createProcessRegistry({
+      ledger: {
+        record: (pid) => {
+          events.push(`record ${pid}`);
+          return () => {};
+        },
+      },
+    });
+
+    registry.trackWait(() => {});
+
+    expect(registry.activeCount()).toBe(0);
+    expect(events).toEqual([]);
+  });
+});

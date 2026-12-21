@@ -105,6 +105,7 @@ export function createGhAdapters(
       env,
       timeoutMs: limits.publishTimeoutMs,
       registry,
+      log,
     }),
     login: createGhLogin({
       command: GH_COMMAND,
