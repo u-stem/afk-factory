@@ -113,12 +113,15 @@ function nextSectionStart(diff: string, from: number): number {
   return index === -1 ? -1 : index + 1;
 }
 
-// 差分を節に分ける。節の前の文は捨てる。
-function* sectionsOf(diff: string): Generator<string> {
+// 差分を節に分け、節の文と、差分の中での終わりの位置を返す。節の前の文は捨てる。
+function* sectionsOf(
+  diff: string,
+): Generator<{ readonly text: string; readonly end: number }> {
   let start = diff.startsWith(SECTION_START) ? 0 : nextSectionStart(diff, 0);
   while (start !== -1) {
     const next = nextSectionStart(diff, start + 1);
-    yield next === -1 ? diff.slice(start) : diff.slice(start, next);
+    const end = next === -1 ? diff.length : next;
+    yield { text: diff.slice(start, end), end };
     start = next;
   }
 }
@@ -138,9 +141,35 @@ function* sectionsOf(diff: string): Generator<string> {
 export function diffForFile(diff: string, path: string): string | null {
   const matched: string[] = [];
   for (const section of sectionsOf(diff)) {
-    if (pathsOfSection(section).has(path)) matched.push(section);
+    if (pathsOfSection(section.text).has(path)) matched.push(section.text);
   }
   return matched.length === 0 ? null : matched.join("");
+}
+
+/**
+ * 差分のうち、ある範囲が、節の終わりまでを含むファイルのパスを返す。
+ *
+ * エージェントに返した差分のページから、どのファイルの差分を終わりまで返したかを数えるために使う。
+ * 節の終わりが、範囲の始まりより後で、範囲の終わり以前にあれば、含むとみなす。節の始まりが、前のページにあってもよい。
+ * ファイルは、`diffForFile` と同じ行で決める。リネームとコピーは、元と先の両方を返す。
+ *
+ * @param diff unified diff の全文。`diffForFile` で絞った文でもよい。
+ * @param start 範囲の始まりの位置(UTF-16 の単位)。
+ * @param end 範囲の終わりの位置(UTF-16 の単位、含まない)。
+ * @returns パス。同じパスは1つにする。差分の順。
+ */
+export function filesEndingIn(
+  diff: string,
+  start: number,
+  end: number,
+): readonly string[] {
+  const found = new Set<string>();
+  for (const section of sectionsOf(diff)) {
+    if (section.end <= start) continue;
+    if (section.end > end) break;
+    for (const path of pathsOfSection(section.text)) found.add(path);
+  }
+  return [...found];
 }
 
 // 位置が、サロゲートペアの2つ目(下位)の単位か。

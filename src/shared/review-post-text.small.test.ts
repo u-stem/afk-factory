@@ -9,7 +9,9 @@ import {
   type ReviewPostView,
   reviewReadsNote,
   reviewReadsText,
+  reviewUnreadFilesNote,
   threadResolveLines,
+  UNREAD_FILES_LISTED,
 } from "@/shared/review-post-text";
 
 type Post = NonNullable<ReviewPostView["post"]>;
@@ -40,6 +42,7 @@ function view(
     threadResolves: [],
     readsCheck: "confined",
     readCount: 4,
+    unreadFiles: null,
     post:
       post === null
         ? null
@@ -950,5 +953,39 @@ describe("threadResolveLines", () => {
       "前の指摘のスレッドを2件解決しました。",
       "前の指摘のスレッド1件は GitHub が解決を受け付けませんでした。間を空けて試し直します。",
     ]);
+  });
+});
+
+describe("reviewUnreadFilesNote", () => {
+  test("tells how many files were not read and lists them", () => {
+    expect(
+      reviewUnreadFilesNote(view(null, { unreadFiles: ["a.ts", "b.ts"] })),
+    ).toEqual({
+      sentence:
+        "このレビューは、PR で変わったファイルのうち2件の差分を読んでいません。ファクトリーが、差分を返した記録から数えました。",
+      files: ["a.ts", "b.ts"],
+      omitted: 0,
+    });
+  });
+
+  test("lists the files up to the limit", () => {
+    const files = Array.from(
+      { length: UNREAD_FILES_LISTED + 3 },
+      (_, index) => `f${index}.ts`,
+    );
+
+    const note = reviewUnreadFilesNote(view(null, { unreadFiles: files }));
+
+    expect([note?.files.length, note?.omitted]).toEqual([
+      UNREAD_FILES_LISTED,
+      3,
+    ]);
+  });
+
+  test.each([
+    ["every file was read", []],
+    ["the files could not be counted", null],
+  ])("says nothing when %s", (_case, unreadFiles) => {
+    expect(reviewUnreadFilesNote(view(null, { unreadFiles }))).toBeNull();
   });
 });

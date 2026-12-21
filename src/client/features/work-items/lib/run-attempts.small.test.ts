@@ -644,6 +644,7 @@ describe("attemptPostNote", () => {
         threadResolves: [],
         readsCheck: null,
         readCount: 0,
+        unreadFiles: null,
         post:
           post === null
             ? null
@@ -841,6 +842,7 @@ describe("attemptThreadResolveLines", () => {
         threadResolves,
         readsCheck: null,
         readCount: 0,
+        unreadFiles: null,
         post: null,
       },
     };
@@ -893,6 +895,7 @@ describe("attemptRereviewLimitNote", () => {
         threadResolves: [],
         readsCheck: null,
         readCount: 0,
+        unreadFiles: null,
         post: null,
       },
     };

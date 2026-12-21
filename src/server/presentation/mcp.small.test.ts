@@ -2535,6 +2535,7 @@ describe("tools/call: results", () => {
                 unconfirmed: 0,
                 unknown: 0,
               },
+              unreadFiles: null,
               enabled: true,
               draftUnwatched: false,
               trigger: "label",

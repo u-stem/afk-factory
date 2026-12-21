@@ -394,6 +394,7 @@ function setUp(options: Options = {}) {
         if (options.patchFails === true) throw new Error("disk full");
       },
       treeDiff: async () => [],
+      textDiff: async () => "",
       listSymlinks: async () => [],
       readBlob: async () => ({ kind: "text", text: "" }),
       readTreeFile: async () => ({ kind: "absent" }),
@@ -592,6 +593,8 @@ function setUp(options: Options = {}) {
       settle: () => {},
       beginReads: () => {},
       endReads: () => {},
+      recordChanges: () => {},
+      markDiffRead: () => {},
     },
     wait: async () => {},
   });

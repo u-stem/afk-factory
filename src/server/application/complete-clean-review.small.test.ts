@@ -142,6 +142,7 @@ function viewOf(post: ReviewPost | null): ReviewPostView {
   return {
     post,
     mode: "read_only",
+    unreadFiles: null,
     reads: {
       started: 1,
       audited: 1,

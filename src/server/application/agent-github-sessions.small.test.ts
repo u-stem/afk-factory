@@ -224,6 +224,8 @@ describe("peek", () => {
 
     expect(sessions.peek(token)).toEqual({
       ok: true,
+      runId: "run-1",
+      repository: "acme/blog",
       scope: null,
       reviewedPullRequest: null,
     });
@@ -235,6 +237,8 @@ describe("peek", () => {
 
     expect(sessions.peek(token)).toEqual({
       ok: true,
+      runId: "run-1",
+      repository: "acme/blog",
       scope: SCOPE,
       reviewedPullRequest: null,
     });
@@ -246,6 +250,8 @@ describe("peek", () => {
 
     expect(sessions.peek(token)).toEqual({
       ok: true,
+      runId: "run-1",
+      repository: "acme/blog",
       scope: null,
       reviewedPullRequest: 31,
     });
@@ -293,6 +299,8 @@ describe("peek", () => {
 
     expect(sessions.peek(token)).toEqual({
       ok: true,
+      runId: "run-1",
+      repository: "acme/blog",
       scope: SCOPE,
       reviewedPullRequest: null,
     });

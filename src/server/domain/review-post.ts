@@ -770,6 +770,11 @@ export type ReviewBodyInput = {
   readonly checked: readonly string[];
   /** 確かめていないこと。1件が1行で、箇条書きにする。 */
   readonly unverified: readonly string[];
+  /**
+   * PR が変えたファイルのうち、ファクトリーが差分を終わりまで返していないもの。1件が1行で、パスをコードの範囲に入れて書く。
+   * エージェントの自己申告ではなく、実行の記録から数えたもの(`unreadFilesOf`)。数えられなかったときと、すべて返したときは空。
+   */
+  readonly unreadFiles: readonly string[];
   /** 報告が揃っているか。見出しと、指摘がないと言えるかを決める。 */
   readonly completion: ReviewCompletion;
   /** 報告のすべての指摘の印。行のコメントにしたものも、本文に書くものも含む。 */
@@ -791,7 +796,7 @@ export type ReviewBodyInput = {
  * 4. 前の指摘の結果(再レビューだけ)と、指摘の件数。前の指摘は、件数だけを書く。残っているものは、今回の指摘として、もう一度書いてあるため。行のコメントは、GitHub が本文のすぐ下に並べるので、件数だけを書く
  * 5. 断り: PR が動いたこと、コードを動かさなかったか途中で止めたこと。結論の重みが変わるので、折りたたまない
  * 6. コードを動かさなかったか、途中で止めた理由(あるときだけ)
- * 7. 確かめていないこと。GitHub の `IMPORTANT` の囲みに入れる
+ * 7. 確かめていないこと。GitHub の `IMPORTANT` の囲みに入れる。続けて、差分を読まなかったファイル(あるときだけ)。GitHub の `WARNING` の囲みに入れる
  * 8. 行のコメントにしなかった指摘。前の囲みと、後ろの折りたたみと見分けられるよう、小さな見出しを付ける。1件ごとに、1行目は印と題(`**[IMO]** 題`)、2行目は場所(`` `path:line` ``。PR 全体への指摘は、場所の行を書かない)、空行を挟んで本文
  * 9. 省いた指摘の件数
  * 10. 確かめたこと。折りたたむ。指摘の「確かめたこと」のすぐ下に並ぶことがあるので、レビュー全体のことだと、題に書く
@@ -880,7 +885,12 @@ function headline(input: ReviewBodyInput): string {
   // 残っている前の指摘は、ふつうは今回の指摘にも書いてある。今回の指摘が1件もないときだけ、見てほしい点に数える。「指摘はありません」と、残っている指摘を、並べて書かないため。
   const open =
     input.labels.length === 0 ? openPreviousCount(input.previous) : 0;
-  const points = countLabel(input, "q") + input.unverified.length + open;
+  // 差分を読まなかったファイルは、ファイルの数によらず、1つの点に数える。
+  const points =
+    countLabel(input, "q") +
+    input.unverified.length +
+    open +
+    (input.unreadFiles.length > 0 ? 1 : 0);
   if (points > 0) {
     return `👀 マージ前に見てほしい点が${countOfPoints(points)}あります`;
   }
@@ -942,7 +952,10 @@ function countSentence(input: ReviewBodyInput): string[] {
   const total = input.labels.length;
   if (total === 0) {
     return hasNoFinding(input) &&
-      (input.ciFailed || input.moved || input.unverified.length > 0)
+      (input.ciFailed ||
+        input.moved ||
+        input.unverified.length > 0 ||
+        input.unreadFiles.length > 0)
       ? [
           input.previous === null
             ? "指摘はありません。"
@@ -1007,6 +1020,21 @@ function reasonSection(stopReason: string, executed: boolean): string {
   return `${heading}（エージェントが書いた文）:\n\n${stopReason}`;
 }
 
+/** レビューの本文に、パスを並べる、差分を読まなかったファイルの件数の上限。超えた分は、件数だけを書く。 */
+export const UNREAD_FILES_SHOWN = 30;
+
+// 差分を読まなかったファイルの節。パスは、PR を書いた人が決めた文なので、コードの範囲に入れる。
+function unreadSection(files: readonly string[]): string {
+  const shown = files.slice(0, UNREAD_FILES_SHOWN);
+  const omitted = files.length - shown.length;
+  return [
+    "> [!WARNING]",
+    `> このレビューは、PR で変わったファイルのうち${files.length}件の差分を読んでいません。ファクトリーが、差分を返した記録から数えました。`,
+    ...shown.map((file) => `> - ${codeSpan(file)}`),
+    ...(omitted > 0 ? [`> - ほか${omitted}件`] : []),
+  ].join("\n");
+}
+
 function buildBody(input: ReviewBodyInput, kept: number): string {
   const sections: string[] = [
     `${FACTORY_POST_MARKER}\n${reviewMarker(input.postId)}`,
@@ -1028,6 +1056,9 @@ function buildBody(input: ReviewBodyInput, kept: number): string {
         ...input.unverified.map((item) => `> - ${item}`),
       ].join("\n"),
     );
+  }
+  if (input.unreadFiles.length > 0) {
+    sections.push(unreadSection(input.unreadFiles));
   }
   const shown = input.findings.slice(0, kept);
   if (shown.length > 0) {

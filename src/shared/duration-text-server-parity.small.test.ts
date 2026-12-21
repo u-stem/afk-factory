@@ -35,6 +35,7 @@ function viewOf(post: Partial<Post>): ReviewPostView {
     threadResolves: [],
     readsCheck: "confined",
     readCount: 4,
+    unreadFiles: null,
     post: {
       state: "posted",
       reason: null,

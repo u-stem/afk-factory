@@ -15,6 +15,7 @@ import type {
 } from "@/server/application/ports/github-reader";
 import type { GithubAnswer } from "@/server/application/ports/github-repositories";
 import type { PullRequestSnapshot } from "@/server/application/ports/github-review-pull-requests";
+import type { PullRequestReviewRecord } from "@/server/application/ports/pull-request-review-store";
 import {
   AGENT_GITHUB_DIFF_PAGE_SIZE,
   createReadAgentGithub,
@@ -260,6 +261,16 @@ const SNAPSHOT: PullRequestSnapshot = {
   events: [],
 };
 
+// レビューの実行の記録のうち、差分を読む道具が使う分。
+type ReviewOptions = {
+  /** 実行の記録。省くと、記録のない実行(レビューでない実行)にする。 */
+  readonly record?: Pick<PullRequestReviewRecord, "headSha" | "changes">;
+  /** 手元の複製から作る差分。Error なら、作れずに失敗する。 */
+  readonly local?: string | Error;
+  /** 差分を返したファイルを、記録に書けないか。 */
+  readonly markFails?: boolean;
+};
+
 function setUp(
   answers: ReaderAnswers = {},
   session: ReturnType<AgentGithubSessions["use"]> = GRANTED,
@@ -267,12 +278,56 @@ function setUp(
     ok: true,
     value: SNAPSHOT,
   },
+  review: ReviewOptions = {},
 ) {
   const { reader, calls } = fakeReader(answers);
   let checks = 0;
   const tokens: string[] = [];
   const peeked: string[] = [];
+  const marked: [string, readonly string[]][] = [];
+  const localReads: [string, string, string][] = [];
   const read = createReadAgentGithub({
+    reviews: {
+      findByRunId: (runId) =>
+        review.record === undefined
+          ? undefined
+          : {
+              id: "review-1",
+              pullRequestId: "PR_7",
+              runId,
+              viewerLogin: "alice",
+              configSha: "c".repeat(40),
+              mode: "read_only",
+              trigger: "label",
+              draftPolicy: "others",
+              previous: null,
+              reads: {
+                started: 0,
+                audited: 0,
+                reads: 0,
+                matched: 0,
+                outside: 0,
+                unconfirmed: 0,
+                unknown: 0,
+              },
+              diffRead: [],
+              executed: false,
+              stopReason: null,
+              createdAt: new Date(0),
+              ...review.record,
+            },
+      markDiffRead: (runId, files) => {
+        if (review.markFails === true) throw new Error("database is locked");
+        marked.push([runId, files]);
+      },
+    },
+    git: {
+      textDiff: async (repository, from, to) => {
+        localReads.push([repository, from, to]);
+        if (review.local instanceof Error) throw review.local;
+        return review.local ?? "";
+      },
+    },
     sessions: {
       use: (token) => {
         tokens.push(token);
@@ -283,6 +338,8 @@ function setUp(
         return session.ok
           ? {
               ok: true,
+              runId: "run-1",
+              repository: session.repository,
               scope: session.scope,
               reviewedPullRequest: session.reviewedPullRequest,
             }
@@ -297,7 +354,15 @@ function setUp(
       },
     },
   });
-  return { read, calls, tokens, peeked, checks: () => checks };
+  return {
+    read,
+    calls,
+    tokens,
+    peeked,
+    marked,
+    localReads,
+    checks: () => checks,
+  };
 }
 
 // 値が成功なら、その値。失敗なら、テストを失敗にする。
@@ -798,6 +863,218 @@ describe("getIssue", () => {
     const value = valueOf(await read.getIssue(TOKEN, 3));
 
     expect(Array.from(value.comments[0]?.body ?? "").length).toBe(4_000);
+  });
+});
+
+describe("getPullRequestDiff of the pull request under review", () => {
+  const FILE_A =
+    "diff --git a/a.ts b/a.ts\n--- a/a.ts\n+++ b/a.ts\n@@ -1 +1 @@\n-1\n+2\n";
+  const FILE_B =
+    "diff --git a/b.ts b/b.ts\n--- a/b.ts\n+++ b/b.ts\n@@ -1 +1 @@\n-3\n+4\n";
+  const BASE = "f".repeat(40);
+  const HEAD = "a".repeat(40);
+  const RECORD = {
+    headSha: HEAD,
+    changes: { base: BASE, files: ["a.ts", "b.ts"] },
+  };
+  const OFFLINE = {
+    diff: { ok: false, failure: "gh_network" },
+  } as const satisfies ReaderAnswers;
+
+  test("builds the diff in the local clone without asking GitHub", async () => {
+    const world = setUp(OFFLINE, REVIEWING, undefined, {
+      record: RECORD,
+      local: FILE_A + FILE_B,
+    });
+
+    const answer = await world.read.getPullRequestDiff(TOKEN, DIFF_REQUEST);
+
+    expect([pageOf(answer).text, world.calls, world.localReads]).toEqual([
+      FILE_A + FILE_B,
+      [],
+      [[REPOSITORY, BASE, HEAD]],
+    ]);
+  });
+
+  test("does not check the pull request on GitHub in a run that may run code", async () => {
+    const world = setUp(
+      OFFLINE,
+      NARROWED,
+      { ok: false, failure: "gh_network" },
+      { record: RECORD, local: FILE_A },
+    );
+
+    const answer = await world.read.getPullRequestDiff(TOKEN, DIFF_REQUEST);
+
+    expect([pageOf(answer).text, world.checks()]).toEqual([FILE_A, 0]);
+  });
+
+  test("counts one call for the local diff", async () => {
+    const world = setUp({}, REVIEWING, undefined, {
+      record: RECORD,
+      local: FILE_A,
+    });
+
+    await world.read.getPullRequestDiff(TOKEN, DIFF_REQUEST);
+
+    expect(world.tokens).toEqual([TOKEN]);
+  });
+
+  test("records the files whose diff the page returned to the end", async () => {
+    const world = setUp({}, REVIEWING, undefined, {
+      record: RECORD,
+      local: FILE_A + FILE_B,
+    });
+
+    await world.read.getPullRequestDiff(TOKEN, DIFF_REQUEST);
+
+    expect(world.marked).toEqual([["run-1", ["a.ts", "b.ts"]]]);
+  });
+
+  test("records only the file a narrowed read returned", async () => {
+    const world = setUp({}, REVIEWING, undefined, {
+      record: RECORD,
+      local: FILE_A + FILE_B,
+    });
+
+    const answer = await world.read.getPullRequestDiff(TOKEN, {
+      ...DIFF_REQUEST,
+      path: "b.ts",
+    });
+
+    expect([pageOf(answer).text, world.marked]).toEqual([
+      FILE_B,
+      [["run-1", ["b.ts"]]],
+    ]);
+  });
+
+  test("does not record a file whose diff goes on to the next page", async () => {
+    const long = `${FILE_A}${"diff --git a/b.ts b/b.ts\n--- a/b.ts\n+++ b/b.ts\n@@ -1 +1 @@\n"}${"+x\n".repeat(AGENT_GITHUB_DIFF_PAGE_SIZE)}`;
+    const world = setUp({}, REVIEWING, undefined, {
+      record: RECORD,
+      local: long,
+    });
+
+    const first = await world.read.getPullRequestDiff(TOKEN, DIFF_REQUEST);
+    const next = pageOf(first).nextOffset ?? 0;
+    await world.read.getPullRequestDiff(TOKEN, {
+      ...DIFF_REQUEST,
+      offset: next,
+    });
+
+    // 2ページ目も、b.ts の差分の途中で終わる。
+    expect(world.marked).toEqual([
+      ["run-1", ["a.ts"]],
+      ["run-1", []],
+    ]);
+  });
+
+  test("answers not found for a file outside the diff", async () => {
+    const world = setUp({}, REVIEWING, undefined, {
+      record: RECORD,
+      local: FILE_A,
+    });
+
+    expect(
+      await world.read.getPullRequestDiff(TOKEN, {
+        ...DIFF_REQUEST,
+        path: "missing.ts",
+      }),
+    ).toEqual({ ok: false, failure: "not_found" });
+  });
+
+  test("still returns the page when the record cannot be written", async () => {
+    const world = setUp({}, REVIEWING, undefined, {
+      record: RECORD,
+      local: FILE_A,
+      markFails: true,
+    });
+
+    const answer = await world.read.getPullRequestDiff(TOKEN, DIFF_REQUEST);
+
+    expect(pageOf(answer).text).toBe(FILE_A);
+  });
+
+  test("refuses the local diff when the call is refused", async () => {
+    const world = setUp({}, { ok: false, reason: "call_limit" }, undefined, {
+      record: RECORD,
+      local: FILE_A,
+    });
+
+    expect(await world.read.getPullRequestDiff(TOKEN, DIFF_REQUEST)).toEqual({
+      ok: false,
+      failure: "call_limit",
+    });
+  });
+
+  test("reads GitHub, and records what it returned, when the local diff fails", async () => {
+    const world = setUp(
+      { diff: { ok: true, value: FILE_A } },
+      REVIEWING,
+      undefined,
+      { record: RECORD, local: new Error("git failed") },
+    );
+
+    const answer = await world.read.getPullRequestDiff(TOKEN, DIFF_REQUEST);
+
+    expect([
+      pageOf(answer).text,
+      world.calls,
+      world.tokens,
+      world.marked,
+    ]).toEqual([
+      FILE_A,
+      [["readPullRequestDiff", REPOSITORY, 7]],
+      [TOKEN],
+      [["run-1", ["a.ts"]]],
+    ]);
+  });
+
+  test("reads GitHub when the preparation could not decide the range", async () => {
+    const world = setUp(
+      { diff: { ok: true, value: FILE_A } },
+      REVIEWING,
+      undefined,
+      {
+        record: { ...RECORD, changes: null },
+        local: FILE_B,
+      },
+    );
+
+    const answer = await world.read.getPullRequestDiff(TOKEN, DIFF_REQUEST);
+
+    expect([pageOf(answer).text, world.localReads]).toEqual([FILE_A, []]);
+  });
+
+  test("reads GitHub for another pull request", async () => {
+    const world = setUp(
+      { diff: { ok: true, value: FILE_A } },
+      REVIEWING,
+      undefined,
+      {
+        record: RECORD,
+        local: FILE_B,
+      },
+    );
+
+    await world.read.getPullRequestDiff(TOKEN, { ...DIFF_REQUEST, number: 8 });
+
+    expect([world.localReads, world.marked]).toEqual([[], []]);
+  });
+
+  test("reads GitHub for a run without a record of a review", async () => {
+    const world = setUp(
+      { diff: { ok: true, value: FILE_A } },
+      REVIEWING,
+      undefined,
+      {
+        local: FILE_B,
+      },
+    );
+
+    const answer = await world.read.getPullRequestDiff(TOKEN, DIFF_REQUEST);
+
+    expect([pageOf(answer).text, world.marked]).toEqual([FILE_A, []]);
   });
 });
 

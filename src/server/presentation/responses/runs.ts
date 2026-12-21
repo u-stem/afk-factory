@@ -76,6 +76,9 @@ function toReviewPostResponse(view: ListedRun["reviewPost"]) {
     requestable: view.postRequest === "requestable",
     readsCheck: view.mode === "read_only" ? readsVerdict(view.reads) : null,
     readCount: view.reads.reads,
+    // PR が変えたファイルのうち、ファクトリーが差分を終わりまで返していないもの。数えられなければ null。画面が、結果の先頭に一覧を出す。
+    // パスは、PR を書いた人が決めた文である。画面は、文字として出す。
+    unreadFiles: view.unreadFiles,
     post:
       post === null
         ? null

@@ -6,6 +6,7 @@ import {
   type ChangeSummary,
   toChangeSummary,
 } from "@/server/domain/change-summary";
+import type { ReviewChanges } from "@/server/domain/pull-request-review";
 import { reviewFlags } from "@/server/domain/review-flags";
 
 /** レビューする変更の範囲を決める材料。 */
@@ -47,13 +48,18 @@ type ReviewRangeTarget = {
  *
  * 待つのは、複製のオブジェクトだけを読む git(`merge-base`、`diff`、シンボリックリンクの一覧)である。ネットワークには出ない。
  *
+ * 範囲と、その差分のファイルを決めたら、要約を作る前に `onChanges` に渡す。要約の残りが読めなくても、範囲は渡る。
+ * 準備が、PR の差分を、GitHub に問い合わせずにエージェントへ返すため、記録に書く(`ReviewChanges`)。
+ *
  * @param flow 実行の流れ。
  * @param target 範囲を決める材料。
+ * @param onChanges 範囲を決めたときに、範囲を受け取る。省くと、渡さない。
  * @returns 変更の要約。範囲を決められないか、読めなければ undefined。
  */
 export async function readReviewChangeSummary(
   flow: Pick<RunFlow, "deps" | "run" | "stop">,
   target: ReviewRangeTarget,
+  onChanges: (changes: ReviewChanges) => void = () => {},
 ): Promise<ChangeSummary | undefined> {
   const { deps, run, stop } = flow;
   const { baseRefName, headSha } = target;
@@ -67,6 +73,7 @@ export async function readReviewChangeSummary(
     if (mergeBase === undefined) return undefined;
     // 差分の項目は、変わったファイルの mode も持つので、印を決める変更の一覧にも使う。大きさと印が、同じ差分から決まる。
     const diff = await deps.git.treeDiff(run.repository, mergeBase, headSha);
+    onChanges({ base: mergeBase, files: diff.map((entry) => entry.path) });
     const links = await readCiLinks(
       deps.git,
       run.repository,

@@ -1,6 +1,10 @@
 import { describe, expect, test } from "bun:test";
 
-import { diffForFile, pageOfText } from "@/server/domain/diff-text";
+import {
+  diffForFile,
+  filesEndingIn,
+  pageOfText,
+} from "@/server/domain/diff-text";
 
 const EDIT_A = [
   "diff --git a/src/a.ts b/src/a.ts",
@@ -329,6 +333,51 @@ describe("diffForFile", () => {
 
       expect(diffForFile(open, "x")).toBeNull();
     });
+  });
+});
+
+describe("filesEndingIn", () => {
+  const whole = EDIT_A + EDIT_B;
+
+  test("returns every file of a range that covers the whole diff", () => {
+    expect(filesEndingIn(whole, 0, whole.length)).toEqual([
+      "src/a.ts",
+      "src/b.ts",
+    ]);
+  });
+
+  test("leaves out a file whose section ends after the range", () => {
+    expect(filesEndingIn(whole, 0, EDIT_A.length + 5)).toEqual(["src/a.ts"]);
+  });
+
+  test("counts a file whose section began before the range", () => {
+    expect(filesEndingIn(whole, EDIT_A.length + 5, whole.length)).toEqual([
+      "src/b.ts",
+    ]);
+  });
+
+  test("leaves out a file whose section ended before the range", () => {
+    expect(filesEndingIn(whole, EDIT_A.length, whole.length)).toEqual([
+      "src/b.ts",
+    ]);
+  });
+
+  test("returns both paths of a rename once each", () => {
+    const rename = [
+      "diff --git a/old.ts b/new.ts",
+      "similarity index 100%",
+      "rename from old.ts",
+      "rename to new.ts",
+      "",
+    ].join("\n");
+    expect(filesEndingIn(rename + rename, 0, rename.length * 2)).toEqual([
+      "old.ts",
+      "new.ts",
+    ]);
+  });
+
+  test("returns nothing for text without sections", () => {
+    expect(filesEndingIn("no diff here", 0, 12)).toEqual([]);
   });
 });
 

@@ -2,6 +2,7 @@ import type {
   AgentGithubScope,
   AgentGithubSessions,
 } from "@/server/application/agent-github-sessions";
+import type { GitWorkspace } from "@/server/application/ports/git-workspace";
 import type {
   AuthorStanding,
   GithubComment,
@@ -21,6 +22,7 @@ import type {
 } from "@/server/application/ports/github-reader";
 import type { GithubAnswer } from "@/server/application/ports/github-repositories";
 import type { GithubReviewPullRequests } from "@/server/application/ports/github-review-pull-requests";
+import type { PullRequestReviewStore } from "@/server/application/ports/pull-request-review-store";
 import {
   isEditedByNonUser,
   isForeignHead,
@@ -29,9 +31,14 @@ import {
   isTrustedItemAuthor,
   trustedAssociationsText,
 } from "@/server/domain/agent-github";
-import { diffForFile, pageOfText } from "@/server/domain/diff-text";
+import {
+  diffForFile,
+  filesEndingIn,
+  pageOfText,
+} from "@/server/domain/diff-text";
 import type { GhFailure } from "@/server/domain/gh-failure";
 import { isFactoryPost } from "@/server/domain/github-comment";
+import type { ReviewChanges } from "@/server/domain/pull-request-review";
 import { truncateText } from "@/server/domain/untrusted-text";
 
 /** 一覧で頼める件数の上限。 */
@@ -267,6 +274,12 @@ export type ReadAgentGithub = {
    * `nextOffset` が null でなければ、次のページの `offset` である。
    * PR を書いた人が信頼できないか、ブランチがほかの人のフォークにあれば、差分は読まず、返さなかったという答え(`DiffWithheld`)を返す。
    * 範囲を狭めたレビューの実行は、レビューする PR だけを読め、この確かめはしない。
+   *
+   * レビューの実行が、レビューする PR の差分を読むときは、準備で決めた変更の範囲(`ReviewChanges`)があれば、GitHub に問い合わせず、手元の複製から差分を作って返す。
+   * GitHub に届かない間も、レビューが差分を読めるようにするため。差分は、取り出した先頭のコミットのもので、作業のフォルダと同じコードである。
+   * そのため、範囲を狭めた実行の、PR の今の姿の確かめ(先頭が動いたか、本文の編集)も、しない。作業のフォルダにないコードは返さない。
+   * 手元で作れなかったときは、GitHub から読む。
+   * どちらから読んでも、ページが終わりまで含んだファイルを、実行の記録に足す(`PullRequestReviewStore.markDiffRead`)。読まなかったファイルを、ファクトリーが数えるため。
    */
   getPullRequestDiff(
     token: string,
@@ -788,12 +801,19 @@ const WITHHELD_DIFF_OF_HEAD: DiffWithheld = {
  * @param deps.sessions トークンを確かめて、呼び出しを数える。数えずに、範囲を狭めた実行かも見る。
  * @param deps.reader GitHub を読む。
  * @param deps.snapshots 範囲を狭めた実行が PR を読む前に、PR の先頭と、本文の編集を確かめる。
+ * @param deps.reviews レビューの実行の記録。変更の範囲を読み、差分を返したファイルを足す。
+ * @param deps.git 手元の複製から、レビューする PR の差分を作る。
  * @returns 呼び出しのたびに、トークンから読むリポジトリを決めるユースケース。
  */
 export function createReadAgentGithub(deps: {
   readonly sessions: Pick<AgentGithubSessions, "use" | "peek">;
   readonly reader: GithubReader;
   readonly snapshots: Pick<GithubReviewPullRequests, "readPullRequest">;
+  readonly reviews: Pick<
+    PullRequestReviewStore,
+    "findByRunId" | "markDiffRead"
+  >;
+  readonly git: Pick<GitWorkspace, "textDiff">;
 }): ReadAgentGithub {
   // トークンの確かめを通ったら、リポジトリを渡して読み、答えを作り直す。
   // 作り直しが null を返したら、見つからなかったことにする。
@@ -867,6 +887,87 @@ export function createReadAgentGithub(deps: {
       : { ok: true, value };
   }
 
+  // レビューの実行が、レビューする PR の差分を読むときの、実行の ID と、準備で決めた範囲。
+  // レビューの実行でないか、ほかの PR を読むときは null。範囲を決められなかった実行は、範囲を null で持つ。
+  function reviewedDiffOf(
+    token: string,
+    number: number,
+  ): {
+    readonly runId: string;
+    readonly repository: string;
+    readonly headSha: string;
+    readonly changes: ReviewChanges | null;
+  } | null {
+    const session = deps.sessions.peek(token);
+    if (!session.ok) return null;
+    const reviewed =
+      session.scope?.pullRequestNumber ?? session.reviewedPullRequest;
+    if (reviewed !== number) return null;
+    const record = deps.reviews.findByRunId(session.runId);
+    if (record === undefined) return null;
+    return {
+      runId: session.runId,
+      repository: session.repository,
+      headSha: record.headSha,
+      changes: record.changes,
+    };
+  }
+
+  // 差分のページを切り、ページが終わりまで含んだファイルを、実行の記録に足す。
+  // 記録に書けなくても、ページは返す。書けなかった分は、読まなかったファイルとして数えられる(多めに出る側に倒れる)。
+  function pageAndMark(
+    scoped: string,
+    offset: number,
+    runId: string | null,
+  ): DiffPage {
+    const page = pageOfText(scoped, offset, AGENT_GITHUB_DIFF_PAGE_SIZE);
+    if (runId !== null) {
+      const end = page.nextOffset ?? page.total;
+      try {
+        deps.reviews.markDiffRead(
+          runId,
+          filesEndingIn(scoped, end - page.text.length, end),
+        );
+      } catch {
+        // 読ませることを、記録より優先する。
+      }
+    }
+    return page;
+  }
+
+  // 手元の複製から、レビューする PR の差分を作って返す。作れなければ undefined を返し、呼ぶ側が GitHub から読む。
+  // 作れたときだけ、呼び出しを1回に数える。作れずに GitHub から読むときに、2回に数えないため。
+  async function localDiff(
+    token: string,
+    target: {
+      readonly runId: string;
+      readonly repository: string;
+      readonly headSha: string;
+      readonly changes: ReviewChanges;
+    },
+    request: { number: number; path: string | null; offset: number },
+  ): Promise<AgentGithubAnswer<DiffPage> | undefined> {
+    let diff: string;
+    try {
+      diff = await deps.git.textDiff(
+        target.repository,
+        target.changes.base,
+        target.headSha,
+      );
+    } catch {
+      return undefined;
+    }
+    const session = deps.sessions.use(token);
+    if (!session.ok) return { ok: false, failure: session.reason };
+    const scoped =
+      request.path === null ? diff : diffForFile(diff, request.path);
+    if (scoped === null) return { ok: false, failure: "not_found" };
+    return {
+      ok: true,
+      value: pageAndMark(scoped, request.offset, target.runId),
+    };
+  }
+
   // 範囲を狭めた実行が読めるのは、レビューする PR だけである。
   const isThePullRequest = (number: number) => (scope: AgentGithubScope) =>
     scope.pullRequestNumber === number;
@@ -931,8 +1032,18 @@ export function createReadAgentGithub(deps: {
         },
         number,
       ),
-    getPullRequestDiff: (token, { number, path, offset }) =>
-      read(
+    getPullRequestDiff: async (token, request) => {
+      const { number, path, offset } = request;
+      const target = reviewedDiffOf(token, number);
+      if (target !== null && target.changes !== null) {
+        const local = await localDiff(
+          token,
+          { ...target, changes: target.changes },
+          request,
+        );
+        if (local !== undefined) return local;
+      }
+      return read(
         token,
         isThePullRequest(number),
         // 範囲を狭めていない実行は、差分を読む前に、PR を書いた人を確かめる。書き込める立場でなければ、差分を読まない。
@@ -963,10 +1074,11 @@ export function createReadAgentGithub(deps: {
             diff === null || path === null ? diff : diffForFile(diff, path);
           return scoped === null
             ? null
-            : pageOfText(scoped, offset, AGENT_GITHUB_DIFF_PAGE_SIZE);
+            : pageAndMark(scoped, offset, target?.runId ?? null);
         },
         number,
-      ),
+      );
+    },
     listIssues: (token, filter) =>
       read(
         token,

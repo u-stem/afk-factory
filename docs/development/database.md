@@ -1483,6 +1483,8 @@
 | `reads_outside`      | integer | 読む場所が、実際に作業のフォルダの外だった数。NOT NULL。既定値 0                               |
 | `reads_unconfirmed`  | integer | 中とも外とも言えなかった数。NOT NULL。既定値 0                                                 |
 | `reads_unknown`      | integer | 知らない形の行と道具の数。NOT NULL。既定値 0                                                   |
+| `changes`            | text    | 準備で決めた、PR の変更の範囲の JSON 文字列。NULL なら、決められなかったか、書く前             |
+| `diff_read_files`    | text    | 差分を終わりまで返したファイルのパスの JSON 配列。NOT NULL。既定値 `[]`                        |
 | `draft_policy`       | text    | 準備のときの、レビューの書き方の設定。NOT NULL。値は `review_draft` と同じ。既定値 `others`    |
 | `post_requested_at`  | integer | 人が「GitHub に投稿する」を頼んだ時刻。NULL なら、頼んでいない。UTC のミリ秒（`timestamp_ms`） |
 | `created_at`         | integer | 足した時刻。NOT NULL。UTC のミリ秒（`timestamp_ms`）                                           |
@@ -1538,6 +1540,15 @@
     - 外を読んだ数と、確かめきれなかった数と、知らない形の数が、0 である
   - レビューの結果を GitHub に書く前の関所が読む（[safety.md](../guide/safety.md) の「PR のレビューについて」）
   - 既定値 0 を持たせるのは、行の追加を準備に任せ、起動のたびに数を足すため
+- `changes` は、共通の祖先のコミットと、変わったファイルのパスを持つ（`ReviewChanges`）
+  - 準備が、手元の複製で決める
+  - 取り込み先が既定のブランチでない PR は、決めずに NULL にする
+  - エージェントに返す差分を、GitHub に問い合わせずに作るために持つ
+- `diff_read_files` は、道具がエージェントに差分を終わりまで返したファイルを持つ
+  - `changes` のファイルだけを、初めて返した順に持つ
+  - `changes` のファイルのうち、ここにないものが、読まなかったファイルである
+  - 準備からやり直す実行は、2つを NULL と `[]` に戻す
+  - 読めない値は、`changes` なら NULL、`diff_read_files` なら空として読む
 - `run_id` に一意の索引を、`github_node_id` に索引を置く
   - 外部キーの子の列で、PR ごとの読み出しが、表を総なめにしないため
 

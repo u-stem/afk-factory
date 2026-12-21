@@ -1071,6 +1071,7 @@ describe("renderDetail", () => {
               threadResolves: [],
               readsCheck: null,
               readCount: 0,
+              unreadFiles: null,
               post: null,
             },
           }),

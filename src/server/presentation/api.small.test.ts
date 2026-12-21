@@ -6158,6 +6158,7 @@ describe("GET /api/work-items/:id/runs", () => {
         | "postRequest"
         | "reviewOn"
         | "threadResolves"
+        | "unreadFiles"
       > &
         Partial<NonNullable<ListedRun["reviewPost"]>>,
     ): Promise<unknown> {
@@ -6174,6 +6175,7 @@ describe("GET /api/work-items/:id/runs", () => {
               postRequest: "unavailable",
               reviewOn: true,
               threadResolves: [],
+              unreadFiles: null,
               ...reviewPost,
             },
           },

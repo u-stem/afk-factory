@@ -845,6 +845,7 @@ describe("createListRuns", () => {
       lineComments: 0,
       requested: false,
       mode: "read_only",
+      unreadFiles: null,
       reads: {
         started: 1,
         audited: 1,
@@ -1092,6 +1093,7 @@ describe("createListRuns", () => {
           mode: "read_only",
           draftPolicy: "others",
           reads: VIEW.reads,
+          unreadFiles: null,
           report: REPORT,
           previousFindings: null,
           startedAt: NOW,
