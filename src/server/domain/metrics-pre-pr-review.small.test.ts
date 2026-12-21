@@ -254,6 +254,40 @@ describe("computeMetrics of the pull requests by the pre-PR review", () => {
     expect(groups.not_reviewed.pullRequestCount).toBe(1);
   });
 
+  test("puts a pull request in with_must when an earlier review of the run saw a must", () => {
+    // 指摘を直した後に、もう一度レビューした実行。最後のレビューは `must` を見ていない。
+    const groups = byResult(
+      [pullRequest("a")],
+      [reviewedAt("a", ["must"]), reviewedAt("a", ["nits"])],
+    );
+
+    expect(groups.with_must.pullRequestCount).toBe(1);
+  });
+
+  test("puts a pull request in without_must when no review of the run saw a must", () => {
+    const groups = byResult(
+      [pullRequest("a")],
+      [reviewedAt("a", ["imo"]), reviewedAt("a", [])],
+    );
+
+    expect(groups.without_must.pullRequestCount).toBe(1);
+  });
+
+  test.each([
+    ["was skipped", skipped()],
+    ["failed", failed()],
+  ])(
+    "puts a pull request in not_reviewed when the last review of the run %s",
+    (_name, last) => {
+      const groups = byResult(
+        [pullRequest("a")],
+        [reviewedAt("a", ["must"]), { runId: "a", record: last }],
+      );
+
+      expect(groups.not_reviewed.pullRequestCount).toBe(1);
+    },
+  );
+
   test("keeps the three groups adding up to the pull requests", () => {
     const groups = byResult(
       [pullRequest("a"), pullRequest("b"), pullRequest("c")],

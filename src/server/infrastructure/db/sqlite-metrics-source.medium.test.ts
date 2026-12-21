@@ -1995,26 +1995,47 @@ describe("the pre-PR reviews", () => {
       ]);
     });
 
-    test("leaves out a review of a head that was not pushed", () => {
+    test("reads a review of a head before the one that was pushed", () => {
+      // PR 前のレビューの指摘を直してから push した実行は、レビューしたコミットの後のコミットを push する。
       addPullRequest("item-a", "run-a", 7);
       addPrePr("run-a", { headSha: OTHER_HEAD });
 
-      expect(read().prePrReviews.atPullRequests).toEqual([]);
+      expect(read().prePrReviews.atPullRequests).toEqual([
+        {
+          runId: "run-a",
+          record: {
+            outcome: "reviewed",
+            costUsd: 0.5,
+            findingLabels: ["must"],
+          },
+        },
+      ]);
     });
 
-    test("reads the review of the head that was pushed when the run reviewed two heads", () => {
+    test("reads all the reviews of the run in the order they were made", () => {
       addPullRequest("item-a", "run-a", 7);
+      addPrePr("run-a", { headSha: HEAD, createdAt: LATER });
       addPrePr("run-a", {
         headSha: OTHER_HEAD,
         report: JSON.stringify(report({}, ["imo"])),
+        createdAt: INSIDE,
       });
-      addPrePr("run-a", { headSha: HEAD });
 
       expect(
         read().prePrReviews.atPullRequests.map((one) => one.record),
       ).toEqual([
+        { outcome: "reviewed", costUsd: 0.5, findingLabels: ["imo"] },
         { outcome: "reviewed", costUsd: 0.5, findingLabels: ["must"] },
       ]);
+    });
+
+    test("leaves out the reviews of another run", () => {
+      addPullRequest("item-a", "run-a", 7);
+      addItem("item-b");
+      addRun("run-b", "item-b", CREATED_AT, { result: "failed" });
+      addPrePr("run-b");
+
+      expect(read().prePrReviews.atPullRequests).toEqual([]);
     });
 
     test("reads a skip of the head that was pushed", () => {
@@ -2093,6 +2114,61 @@ describe("the pre-PR reviews", () => {
 
       expect(read().prePrReviews.pairs).toEqual([
         { pre: ["must"], post: ["imo", "must"] },
+      ]);
+    });
+
+    test("pairs a review of the pushed head after the pre-PR review was fixed", () => {
+      // PR 前のレビューは、直す前のコミットを読み、PR 後のレビューは、直した後に push したコミットを読む。
+      db.run(sql`UPDATE pre_pr_reviews SET head_sha = ${OTHER_HEAD}`);
+      addPostReview("run-post", { report: report({}, ["nits"]) });
+
+      expect(read().prePrReviews.pairs).toEqual([
+        { pre: ["must"], post: ["nits"] },
+      ]);
+    });
+
+    test("pairs the labels of all the pre-PR reviews of the run", () => {
+      db.run(sql`UPDATE pre_pr_reviews SET head_sha = ${OTHER_HEAD}`);
+      addPrePr("run-origin", {
+        report: JSON.stringify(report({}, ["imo"])),
+        createdAt: LATER,
+      });
+      addPostReview("run-post", { report: report({}, ["nits"]) });
+
+      expect(read().prePrReviews.pairs).toEqual([
+        { pre: ["must", "imo"], post: ["nits"] },
+      ]);
+    });
+
+    test("leaves out a pull request whose last pre-PR review did not review", () => {
+      db.run(sql`UPDATE pre_pr_reviews SET head_sha = ${OTHER_HEAD}`);
+      addPrePr("run-origin", {
+        outcome: "failed",
+        reason: "agent_error",
+        report: null,
+        createdAt: LATER,
+      });
+      addPostReview("run-post");
+
+      expect(read().prePrReviews.pairs).toEqual([]);
+    });
+
+    test("takes an older run that made the pull request when the newer one did not review", () => {
+      addItem("item-again");
+      addRun("run-again", "item-again", INSIDE, {
+        result: "succeeded",
+        prNumber: 7,
+        pushedSha: HEAD,
+      });
+      addPrePr("run-again", {
+        outcome: "skipped",
+        reason: "empty_diff",
+        report: null,
+      });
+      addPostReview("run-post", { report: report({}, ["nits"]) });
+
+      expect(read().prePrReviews.pairs).toEqual([
+        { pre: ["must"], post: ["nits"] },
       ]);
     });
 
