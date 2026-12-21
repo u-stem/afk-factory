@@ -35,6 +35,11 @@ export type PostableReview = {
   readonly draftPolicy: ReviewDraft;
   /** 読むだけの起動が、読んだ場所の確かめ。 */
   readonly reads: ReviewReads;
+  /**
+   * PR が変えたファイルのうち、ファクトリーが差分を終わりまで返していないもの(`unreadFilesOf`)。変えたファイルの順。
+   * 準備で変更の範囲を決められなかったときは、数えられないので null。
+   */
+  readonly unreadFiles: readonly string[] | null;
   readonly report: ReviewReport;
   /** 結果をエージェントに渡した前のレビュー(`report.previous`)の、指摘の数。前のレビューがないか、その報告を読めなければ null。 */
   readonly previousFindings: number | null;
@@ -60,11 +65,13 @@ export type PostableReview = {
  * `lineComments` は、投稿が GitHub に書いた行のコメントの数。返信が再レビューを始めるのは、行のコメントの下だけなので、画面が、自動の再レビューの回数を言うかを決めるのに使う。
  * 行のコメントの ID を読み戻し終えるまで(`commentsRead` が偽の間)と、投稿がない間は、数えられないので null である。
  * `requested` は、人が「GitHub に投稿する」を頼んだ印があるか。
+ * `unreadFiles` は、PR が変えたファイルのうち、ファクトリーが差分を終わりまで返していないもの(`PostableReview.unreadFiles`)。数えられなければ null。
  */
 export type ReviewPostView = {
   readonly post: ReviewPost | null;
   readonly mode: ReviewMode;
   readonly reads: ReviewReads;
+  readonly unreadFiles: readonly string[] | null;
   readonly trigger: ReviewTrigger;
   readonly followsHeadSha: string | null;
   readonly replyStreak: number;

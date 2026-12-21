@@ -832,6 +832,7 @@ function setUp(options: Options = {}) {
         diffReads.push([fullName, from, to]);
         return options.diff ?? [];
       },
+      textDiff: async () => "",
       listSymlinks: async (fullName, sha) => {
         symlinkReads.push([fullName, sha]);
         stopAt("listSymlinks");
@@ -1146,6 +1147,8 @@ function setUp(options: Options = {}) {
       settle: () => {},
       beginReads: () => {},
       endReads: () => {},
+      recordChanges: () => {},
+      markDiffRead: () => {},
     },
     wait: async () => {},
   });

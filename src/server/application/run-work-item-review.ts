@@ -41,6 +41,7 @@ import {
 import {
   judgeReviewMode,
   rereviewMode,
+  type ReviewChanges,
   type ReviewReport,
   type ReviewTriage,
   unstructuredReviewReport,
@@ -97,6 +98,7 @@ const SETUP_FAILED_REASON =
  * 5. レビューする範囲の大きさと印を、変更の要約として実行に書く(`readReviewChangeSummary`)。記録するだけで、読めなければ書かず、準備はそのまま進める
  *    先頭のコミットの CI の結果も、このとき読む(`reviewCiOf`)。頼みに写す。読めなくても、準備は失敗にしない。渡せないものとして頼む
  * 6. 実行の記録(PR の先頭、設定のコミット、方式、きっかけ)を書く。再レビューは、受け取り待ちの印を消し、きっかけになった返信を、この記録に結ぶ(`PullRequestReviewStore.record`)
+ *    続けて、5. で決めた変更の範囲を記録に書く(`recordChanges`)。決められなければ null を書く。エージェントに返す差分と、読まなかったファイルを数える元にする
  * `setup` は、ここでは流さない。コードを動かしてよいと判断した後に、流す。
  *
  * @param flow 実行の流れ。
@@ -165,13 +167,21 @@ export async function prepareReview(flow: RunFlow): Promise<PreparedRun> {
   stop.check();
   // レビューする範囲の大きさを、実行に残す。先頭は決めてあり、動かないので、読んでいる間に、確かめた状態は古くならない。
   // 読めなければ、残さない。準備は、そのまま進める。一時停止から再開した実行は、準備し直さずに開き直すので、ここで書いておく。
-  const summary = await readReviewChangeSummary(flow, {
-    baseRefName: pinned.baseRefName,
-    defaultBranch: synced.defaultBranch,
-    defaultSha: configSha,
-    headSha: pinned.headSha,
-    protectedPaths: config?.protectedPaths ?? [],
-  });
+  // 範囲は、記録に書き、エージェントに返す差分と、読まなかったファイルを数える元にする。決められなければ、GitHub から差分を読ませ、数えない。
+  let changes: ReviewChanges | null = null;
+  const summary = await readReviewChangeSummary(
+    flow,
+    {
+      baseRefName: pinned.baseRefName,
+      defaultBranch: synced.defaultBranch,
+      defaultSha: configSha,
+      headSha: pinned.headSha,
+      protectedPaths: config?.protectedPaths ?? [],
+    },
+    (range) => {
+      changes = range;
+    },
+  );
   stop.check();
   if (summary !== undefined) writeReviewChangeSummary(flow, summary);
   // 先頭のコミットの CI の結果は、頼みに写す。読めなくても、準備は止めない。渡せないものとして頼む。
@@ -199,6 +209,7 @@ export async function prepareReview(flow: RunFlow): Promise<PreparedRun> {
     draftPolicy: flow.settings.reviewDraft,
     createdAt: deps.clock.now(),
   });
+  deps.reviews.recordChanges(run.id, changes);
   const usage = createRunUsage(deps, {
     run,
     settings: flow.settings,

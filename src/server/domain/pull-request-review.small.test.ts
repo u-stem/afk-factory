@@ -30,6 +30,7 @@ import {
   settledPreviousFindings,
   toReviewReport,
   toReviewTriage,
+  unreadFilesOf,
   unstructuredReviewReport,
 } from "@/server/domain/pull-request-review";
 
@@ -746,6 +747,25 @@ describe("toReviewTriage", () => {
 
     expect(triage.reason).toStartWith("a b ");
     expect(Array.from(triage.reason)).toHaveLength(LIMITS.stopReason);
+  });
+});
+
+describe("unreadFilesOf", () => {
+  const changes = { base: "b".repeat(40), files: ["a.ts", "b.ts", "c.ts"] };
+
+  test("returns the changed files whose diff was not read, in their order", () => {
+    expect(unreadFilesOf(changes, ["b.ts", "other.ts"])).toEqual([
+      "a.ts",
+      "c.ts",
+    ]);
+  });
+
+  test("returns nothing when every changed file was read", () => {
+    expect(unreadFilesOf(changes, ["c.ts", "a.ts", "b.ts"])).toEqual([]);
+  });
+
+  test("cannot count without the range of the changes", () => {
+    expect(unreadFilesOf(null, ["a.ts"])).toBeNull();
   });
 });
 

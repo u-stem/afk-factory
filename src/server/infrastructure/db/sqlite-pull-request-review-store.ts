@@ -30,6 +30,10 @@ import {
 import { dropUntiedReviewReplies } from "@/server/infrastructure/db/drop-untied-review-replies";
 import type { AppDatabase } from "@/server/infrastructure/db/open-database";
 import {
+  changesOf,
+  filesOf,
+} from "@/server/infrastructure/db/review-diff-reads";
+import {
   changeRequestEntries,
   changeRequests,
   githubPullRequests,
@@ -284,6 +288,9 @@ export function createSqlitePullRequestReviewStore(
         // 準備からやり直した実行は、頼みも作り直す。前の頼みが見せた値は、残さない。
         previousReviewId: null,
         previousShown: null,
+        // 準備からやり直した実行は、先頭が進んでいることがある。範囲は、準備が続けて書き直す。
+        changes: null,
+        diffReadFiles: "[]",
         createdAt: review.createdAt,
       };
       // 実行ごとに1行まで。準備からやり直した実行は、同じ行を新しい値に書き換える。
@@ -507,6 +514,8 @@ export function createSqlitePullRequestReviewStore(
           unconfirmed: row.readsUnconfirmed,
           unknown: row.readsUnknown,
         },
+        changes: changesOf(row.changes),
+        diffRead: filesOf(row.diffReadFiles),
         executed: row.executed,
         stopReason: row.stopReason,
         // 両方の値が揃ったときだけ、見せたとみなす。
@@ -535,6 +544,45 @@ export function createSqlitePullRequestReviewStore(
         })
         .where(eq(pullRequestReviews.runId, runId))
         .run();
+    },
+
+    recordChanges(runId, changes) {
+      db.update(pullRequestReviews)
+        .set({ changes: changes === null ? null : JSON.stringify(changes) })
+        .where(eq(pullRequestReviews.runId, runId))
+        .run();
+    },
+
+    markDiffRead(runId, files) {
+      // 読み直しと書き込みを、1つのトランザクションにする。同じ実行の道具の呼び出しが重なっても、足した分を失わないため。
+      db.transaction(
+        (tx) => {
+          const row = tx
+            .select({
+              changes: pullRequestReviews.changes,
+              diffReadFiles: pullRequestReviews.diffReadFiles,
+            })
+            .from(pullRequestReviews)
+            .where(eq(pullRequestReviews.runId, runId))
+            .get();
+          const changes = row === undefined ? null : changesOf(row.changes);
+          if (row === undefined || changes === null) return;
+          const changed = new Set(changes.files);
+          const read = filesOf(row.diffReadFiles);
+          const added = files.filter(
+            (file, index) =>
+              changed.has(file) &&
+              !read.includes(file) &&
+              files.indexOf(file) === index,
+          );
+          if (added.length === 0) return;
+          tx.update(pullRequestReviews)
+            .set({ diffReadFiles: JSON.stringify([...read, ...added]) })
+            .where(eq(pullRequestReviews.runId, runId))
+            .run();
+        },
+        { behavior: "immediate" },
+      );
     },
 
     beginReads(runId) {

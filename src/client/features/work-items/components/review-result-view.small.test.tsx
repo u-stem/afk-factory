@@ -54,6 +54,7 @@ const POSTED: ReviewPostView = {
   threadResolves: [],
   readsCheck: "confined",
   readCount: 4,
+  unreadFiles: null,
   post: {
     state: "posted",
     reason: null,
@@ -352,6 +353,32 @@ describe("ReviewResultView", () => {
   test("breaks the sentences of the posting only between phrases", () => {
     expect(render(REPORT, { ...POSTED, enabled: false, post: null })).toContain(
       "[word-break:keep-all]",
+    );
+  });
+
+  test("lists the files whose diff the review did not read", () => {
+    const html = render(REPORT, { ...POSTED, unreadFiles: ["src/a.ts"] });
+
+    expect([
+      textOf(html).includes(
+        "PR で変わったファイルのうち1件の差分を読んでいません。",
+      ),
+      html.includes('aria-label="差分を読まなかったファイル"'),
+      textOf(html).includes("src/a.ts"),
+    ]).toEqual([true, true, true]);
+  });
+
+  test("counts the files beyond the listed ones", () => {
+    const files = Array.from({ length: 32 }, (_, index) => `f${index}.ts`);
+
+    expect(textOf(render(REPORT, { ...POSTED, unreadFiles: files }))).toContain(
+      "ほか2件",
+    );
+  });
+
+  test("lists no file when the review read every diff", () => {
+    expect(render(REPORT, { ...POSTED, unreadFiles: [] })).not.toContain(
+      "差分を読まなかったファイル",
     );
   });
 

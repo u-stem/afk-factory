@@ -37,6 +37,7 @@ import {
   reviewPostLine,
   type ReviewPostView,
   reviewReadsNote,
+  reviewUnreadFilesNote,
 } from "@/shared/review-post-text";
 import {
   findingLocationText,
@@ -353,6 +354,7 @@ export function UnverifiedList({ items }: { items: readonly string[] }) {
  *   - 結果のタブには「投稿」のラベルがないので、文は、GitHub か投稿を名指しして、文だけで読める
  *   - 「やり直す」でやり直せることは、やり直せるとき(`canRetry`)だけ、文の次の行に添える
  * - 読んだ場所: 作業のフォルダの外を読んだ(読んだかどうか分からない)ときだけ、注意の一文を出す。読んだ場所のために投稿を止めたときは、止めた文が言っているので出さない
+ * - 読まなかったファイル: PR で変わったファイルのうち、ファクトリーが差分を返していないものがあるときだけ、一文と、パスの一覧を出す(`reviewUnreadFilesNote`)。縮めて出すときも出す
  *
  * 先頭の文は、文節の切れ目でだけ折り返す(`Phrases`)。
  *
@@ -393,10 +395,13 @@ export const ReviewResultView = memo(
     const post =
       reviewPost === null ? null : reviewPostLine(reviewPost, canRetry);
     const readsNote = reviewPost === null ? null : reviewReadsNote(reviewPost);
+    const unread =
+      reviewPost === null ? null : reviewUnreadFilesNote(reviewPost);
     const hasHead =
       (post !== null && (post.lines.length > 0 || post.url !== null)) ||
       postAction !== null ||
-      readsNote !== null;
+      readsNote !== null ||
+      unread !== null;
     return (
       <div className="text-[15px]/relaxed">
         {hasHead && (
@@ -419,6 +424,28 @@ export const ReviewResultView = memo(
               <p className="text-[13px]/6 text-muted-foreground">
                 <Phrases text={readsNote} />
               </p>
+            )}
+            {unread !== null && (
+              <div className="space-y-1">
+                <p className="text-[15px]/relaxed">
+                  <Phrases text={unread.sentence} />
+                </p>
+                <ul
+                  aria-label="差分を読まなかったファイル"
+                  className="space-y-0.5 text-[13px]/6"
+                >
+                  {unread.files.map((file) => (
+                    <li key={file} className="font-mono">
+                      <PathText text={file} />
+                    </li>
+                  ))}
+                  {unread.omitted > 0 && (
+                    <li className="text-muted-foreground">
+                      ほか{unread.omitted}件
+                    </li>
+                  )}
+                </ul>
+              </div>
             )}
           </div>
         )}

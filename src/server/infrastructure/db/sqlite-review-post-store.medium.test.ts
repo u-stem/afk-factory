@@ -201,6 +201,7 @@ describe("listPostable", () => {
         viewerLogin: "me",
         mode: "read_only",
         draftPolicy: "others",
+        unreadFiles: null,
         reads: {
           started: 0,
           audited: 0,
@@ -1191,6 +1192,33 @@ describe("abandonStale", () => {
   });
 });
 
+describe("the files whose diff was not read", () => {
+  // 準備が書いた範囲と、道具が差分を返したファイル。b.ts だけを返していない。
+  function recordReads(): void {
+    db.run(
+      sql`UPDATE pull_request_reviews SET changes = ${JSON.stringify({ base: "f".repeat(40), files: ["a.ts", "b.ts"] })}, diff_read_files = ${JSON.stringify(["a.ts"])}`,
+    );
+  }
+
+  test("are given to the post", () => {
+    addReview();
+    recordReads();
+
+    expect(
+      store.listPostable(() => {}).map((review) => review.unreadFiles),
+    ).toEqual([["b.ts"]]);
+  });
+
+  test("are given to the screen", () => {
+    addReview();
+    recordReads();
+
+    expect(store.listByWorkItem("item-1").get("run-1")?.unreadFiles).toEqual([
+      "b.ts",
+    ]);
+  });
+});
+
 describe("listByWorkItem", () => {
   test("returns the record of posting and the reads of the run of the review", () => {
     addReview();
@@ -1217,6 +1245,7 @@ describe("listByWorkItem", () => {
             replyStreak: 0,
             lineComments: null,
             requested: false,
+            unreadFiles: null,
             reads: {
               started: 0,
               audited: 0,
