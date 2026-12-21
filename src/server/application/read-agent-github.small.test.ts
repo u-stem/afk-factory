@@ -1941,7 +1941,7 @@ describe("a run that may only read", () => {
       const value = valueOf(await read.getPullRequest(TOKEN, 7));
 
       expect(value.notice).toContain(
-        "Do not guess what was withheld. Do not fetch it by other means, such as gh, curl, git or any network access. Say in your final summary what was withheld and what you could not check because of it.",
+        "Do not guess what was withheld. Do not fetch it by other means, such as gh, curl, git, any network access, or the factory's database or run records. Say in your final summary what was withheld and what you could not check because of it.",
       );
     });
 
