@@ -376,6 +376,9 @@ describe("afkctl wait without an item", () => {
     );
 
     expect(result.code).toBe(0);
+    expect(result.stdout).toBe(
+      "#16 ログインを直す · 作業が止まり入力を待っています\n",
+    );
   });
 
   test("exits with 1 when the server cannot be read too many times in a row", async () => {
@@ -395,7 +398,7 @@ describe("afkctl wait without an item", () => {
     expect(result.code).toBe(3);
     expect(result.stdout).toBe("");
     expect(result.stderr).toContain(
-      "待つ上限に達しました。人の出番は増えていません。",
+      "待つ上限に達しました。新しい人の出番は来ていません。",
     );
     expect(result.sleeps).toEqual([POLL_MS, POLL_MS, POLL_MS]);
   });

@@ -252,7 +252,7 @@ function attentionLine(entry: AttentionEntry): string {
   return stripControl(line);
 }
 
-// 項目を指さずに、ファクトリー全体の人の出番が増えるまで待つ。
+// 項目を指さずに、ファクトリー全体に新しい人の出番が来るまで待つ。
 async function waitFactory(
   context: Context,
   timeoutMs: number | undefined,
@@ -260,7 +260,7 @@ async function waitFactory(
   const readAttention = async () => (await context.api.getFactory()).attention;
   const start = await readAttention();
   const step = context.screen.step(
-    `人の出番が増えるのを待っています（今は${start.length}件）`,
+    `新しい人の出番を待っています（今は${start.length}件）`,
     { liveOnly: true },
   );
   // 前の回に読んだ出番の鍵。消えて同じ鍵で戻ったものも、新しい出番として数えるため、毎回置き換える。
@@ -281,7 +281,7 @@ async function waitFactory(
       },
       timedOut: () =>
         new CliError(
-          "待つ上限に達しました。人の出番は増えていません。",
+          "待つ上限に達しました。新しい人の出番は来ていません。",
           WAIT_EXIT_CODES.timeout,
         ),
     });
@@ -303,12 +303,12 @@ async function run(args: ParsedArgs, context: Context): Promise<void> {
 export const waitCommand: CommandSpec = {
   name: "wait",
   group: "見る",
-  summary: "項目に何か起きるか、全体の人の出番が増えるまで待つ",
+  summary: "項目に何か起きるか、全体に新しい出番が来るまで待つ",
   positionals: [{ name: "項目", optional: true, candidates: "item" }],
   options: { timeout: TIMEOUT_OPTION },
   examples: [
     ["afkctl wait 16", "#16 に何か起きるまで待つ"],
-    ["afkctl wait", "どれかの項目に、新しい人の出番が来るまで待つ"],
+    ["afkctl wait", "ファクトリー全体に、新しい人の出番が来るまで待つ"],
     [
       "afkctl wait 16 --timeout 9",
       "9分で上限にする。上限で返ると、終了コード 3",
