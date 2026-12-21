@@ -191,7 +191,7 @@ export function createFindingFixProgress(deps: {
       return null;
     }
     const decision = handoffVerdictFromRecords(deps, candidate, settings);
-    // 元の項目がなければ、渡さないと決まるので、待つと答えるのは、元の項目があるときだけである。
+    // 元の項目がなければ、判断は渡さないと断る(`judgeHandoffFromRecords`)ので、元の項目のないまま待つことはない。null の比較は、型を絞るためだけに置く。
     if (decision?.verdict.kind !== "wait" || decision.origin === null) {
       return null;
     }
@@ -226,7 +226,7 @@ export function createFindingFixProgress(deps: {
       );
     if (originGone) return null;
     const fixing = judgementsOf(runId).flatMap(({ workItemId, judgement }) => {
-      // 元の項目が消えた指摘は、「修正中」と言わない(`judgementsOf`)ので、直している指摘の項目は、いつもある。
+      // 元の項目が1つでも消えていれば、上で返すので、ここで項目がないことはない。undefined の比較は、型を絞るためだけに置く。
       const origin = deps.workItems.findById(workItemId);
       if (judgement.status !== "fixing" || origin === undefined) return [];
       const state: FixingState =
