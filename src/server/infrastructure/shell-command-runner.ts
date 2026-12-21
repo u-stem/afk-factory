@@ -1,4 +1,5 @@
 import type { CommandRunner } from "@/server/application/ports/command-runner";
+import { lowPriorityArgv } from "@/server/infrastructure/process/low-priority";
 import type { ProcessRegistry } from "@/server/infrastructure/process/process-registry";
 import { runCommand } from "@/server/infrastructure/process/spawn-command";
 
@@ -10,6 +11,7 @@ const OUTPUT_LIMIT = 8000;
  * `sh -c` でコマンドを流す `CommandRunner` を作る。
  *
  * 出力は、標準出力の後に標準エラーをつなげる。2つの順は混ざらない。
+ * コマンドは、サーバーより低い優先度で流す(`lowPriorityArgv`)。
  *
  * @param options `env` は子に渡す環境変数のすべて。エージェントと同じ環境を渡す。
  *   `registry` があれば、流している間のコマンドを登録し、`stopAll` で止められるようにする。
@@ -21,13 +23,16 @@ export function createShellCommandRunner(options: {
 }): CommandRunner {
   return {
     async run(cwd, command, timeoutMs, signal) {
-      const outcome = await runCommand(["/bin/sh", "-c", command], {
-        cwd,
-        env: options.env,
-        timeoutMs,
-        registry: options.registry,
-        signal,
-      });
+      const outcome = await runCommand(
+        lowPriorityArgv(["/bin/sh", "-c", command]),
+        {
+          cwd,
+          env: options.env,
+          timeoutMs,
+          registry: options.registry,
+          signal,
+        },
+      );
       if (outcome === undefined) {
         return {
           ok: false,

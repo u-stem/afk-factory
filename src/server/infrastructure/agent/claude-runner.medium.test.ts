@@ -720,12 +720,89 @@ describe("createClaudeRunner", () => {
     });
   });
 
+  test("starts the agent at a lower priority than the server", async () => {
+    // テストを流すプロセス自身が、既に下げられていることがある。nice の値は 20 で頭打ちになる。
+    const own = Number(
+      Bun.spawnSync([
+        "/bin/ps",
+        "-o",
+        "nice=",
+        "-p",
+        String(process.pid),
+      ]).stdout.toString(),
+    );
+    const command = fakeClaude(
+      lines(INIT, ASSISTANT, SUCCESS),
+      `/bin/ps -o nice= -p $$ > "${folder}/nice"`,
+    );
+
+    await runner(command).run(request());
+
+    expect(Number(readFileSync(join(folder, "nice"), "utf8"))).toBe(
+      Math.min(own + 10, 20),
+    );
+  });
+
+  describe("finds the command", () => {
+    function runnerWith(
+      command: string,
+      env: Readonly<Record<string, string>>,
+    ) {
+      return createClaudeRunner({
+        command,
+        loginDir: "/data/claude",
+        emptyGhConfig: "/data/gh-empty",
+        runsDir: "/data/runs",
+        env,
+        clock: { now: () => NOW },
+        log: () => {},
+      });
+    }
+
+    test("by name in the path of the agent", async () => {
+      fakeClaude(
+        lines(INIT, ASSISTANT, SUCCESS),
+        `printf '%s' "$0" > "${folder}/started"`,
+      );
+
+      const outcome = await runnerWith("claude", {
+        PATH: `${folder}:/usr/bin:/bin`,
+      }).run(request());
+
+      expect(outcome).toMatchObject({ kind: "completed" });
+      expect(readFileSync(join(folder, "started"), "utf8")).toBe(
+        join(folder, "claude"),
+      );
+    });
+
+    test("by its path when the server has no path", async () => {
+      const command = fakeClaude(lines(INIT, ASSISTANT, SUCCESS));
+
+      const outcome = await runnerWith(command, {}).run(request());
+
+      expect(outcome).toMatchObject({ kind: "completed" });
+    });
+  });
+
   test("reports an agent that cannot start", async () => {
     const outcome = await runner(join(folder, "missing")).run(request());
 
     expect(outcome).toMatchObject({
       kind: "error",
       detail: `claude could not start: ${join(folder, "missing")}`,
+    });
+  });
+
+  test("reports an agent whose working folder does not exist", async () => {
+    const command = fakeClaude(lines(INIT, ASSISTANT, SUCCESS));
+
+    const outcome = await runner(command).run(
+      request({ cwd: join(folder, "missing") }),
+    );
+
+    expect(outcome).toMatchObject({
+      kind: "error",
+      detail: `claude could not start: ${command}`,
     });
   });
 

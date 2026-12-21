@@ -33,6 +33,7 @@ import {
   toInitEvent,
   toRateLimit,
 } from "@/server/infrastructure/agent/stream-json";
+import { lowPriorityArgv } from "@/server/infrastructure/process/low-priority";
 import type { ProcessRegistry } from "@/server/infrastructure/process/process-registry";
 import { killProcessGroup } from "@/server/infrastructure/process/spawn-command";
 
@@ -151,24 +152,30 @@ export function claudeArgs(command: string, request: AgentRequest): string[] {
 }
 
 // 止めるときに子孫ごと止められるよう、自分のプロセスグループの長として起動する(`spawn-command.ts` と同じ)。
-// コマンドか作業フォルダが見つからないときは、Bun.spawn が同期で例外を投げる。
+// 作業フォルダが見つからないときは、Bun.spawn が同期で例外を投げる。
+// サーバーより低い優先度で起動する(`lowPriorityArgv`)。
+// `nice` を通すと、claude が見つからなくても起動は成り立つので、先に子の PATH で探し、なければ起動しない。
 function spawnClaude(options: RunnerOptions, request: AgentRequest) {
+  // シェルを切り離す変数は、claude の起動にだけ足す。道具を渡さない起動にも足す。使われないだけで、害はないため。
+  // 記録を送らせる変数も、claude の起動にだけ足す。起動が記録の送り先を持たなければ(`telemetry` が null)、1つも足さない。
+  const env = {
+    ...agentEnv({ ...options, disableGitHooks: true }),
+    ...agentShellEnv(request.extensionDir),
+    ...(request.telemetry === null ? {} : agentTelemetryEnv(request.telemetry)),
+  };
+  const command = Bun.which(options.command, {
+    PATH: env.PATH ?? "",
+    cwd: request.cwd,
+  });
+  if (command === null) return undefined;
   try {
-    return Bun.spawn(claudeArgs(options.command, request), {
+    return Bun.spawn(lowPriorityArgv(claudeArgs(command, request)), {
       cwd: request.cwd,
       detached: true,
       stdin: "ignore",
       stdout: "pipe",
       stderr: "pipe",
-      // シェルを切り離す変数は、claude の起動にだけ足す。道具を渡さない起動にも足す。使われないだけで、害はないため。
-      // 記録を送らせる変数も、claude の起動にだけ足す。起動が記録の送り先を持たなければ(`telemetry` が null)、1つも足さない。
-      env: {
-        ...agentEnv({ ...options, disableGitHooks: true }),
-        ...agentShellEnv(request.extensionDir),
-        ...(request.telemetry === null
-          ? {}
-          : agentTelemetryEnv(request.telemetry)),
-      },
+      env,
     });
   } catch {
     return undefined;

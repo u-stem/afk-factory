@@ -69,6 +69,23 @@ describe("createShellCommandRunner", () => {
     expect((await runShell(command, { EXTRA: "1" })).output).toBe("1|unset");
   });
 
+  test("runs the command at a lower priority than the server", async () => {
+    // テストを流すプロセス自身が、既に下げられていることがある。nice の値は 20 で頭打ちになる。
+    const own = Number(
+      Bun.spawnSync([
+        "/bin/ps",
+        "-o",
+        "nice=",
+        "-p",
+        String(process.pid),
+      ]).stdout.toString(),
+    );
+
+    const { output } = await runShell("/bin/ps -o nice= -p $$");
+
+    expect(Number(output)).toBe(Math.min(own + 10, 20));
+  });
+
   test("reports a command that does not finish in time", async () => {
     expect(await runShell("exec sleep 5", {}, SHORT_TIMEOUT_MS)).toEqual({
       ok: false,
