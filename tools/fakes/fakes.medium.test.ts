@@ -5,7 +5,9 @@ import {
   mkdtempSync,
   readdirSync,
   readFileSync,
+  readlinkSync,
   rmSync,
+  statSync,
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
@@ -84,6 +86,25 @@ beforeEach(async () => {
 
 afterEach(() => {
   rmSync(root, { recursive: true, force: true });
+});
+
+describe("writeFakes", () => {
+  // macOS が新しい実行ファイルの初回の起動を検査する時間を、置き場ごとに払わないため。
+  test("places every command as a link to one shared entry", () => {
+    const commands = ["afkctl", "caffeinate", "claude", "gh", "git"];
+    const targets = commands.map((name) => readlinkSync(join(fakes.bin, name)));
+
+    expect(new Set(targets)).toEqual(
+      new Set([join(import.meta.dir, "fake-entry.sh")]),
+    );
+  });
+
+  // 置いたパスに直に書くと、入口が書き換わり、ほかの置き場の偽物が壊れる。書いた側が、その場で落ちるようにする。
+  test("forbids writing to the shared entry", () => {
+    const mode = statSync(join(import.meta.dir, "fake-entry.sh")).mode;
+
+    expect(mode & 0o222).toBe(0);
+  });
 });
 
 async function run(command: string, args: readonly string[]): Promise<string> {
@@ -407,7 +428,9 @@ describe("afkctl wrapper", () => {
 
     test("never touches launchd: it does not run launchctl", async () => {
       expect(
-        readFileSync(join(fakes.bin, "afkctl"), "utf8").includes("launchctl"),
+        readFileSync(join(fakes.bin, "afkctl.body"), "utf8").includes(
+          "launchctl",
+        ),
       ).toBe(false);
     });
   });

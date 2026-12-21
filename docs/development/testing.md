@@ -79,13 +79,15 @@ test.each([
   - 入口は書き込みを禁じてあるので、直に書くと `EACCES` で落ちる
     - 権限の変更は防げない
   - 中身を替えるときは、`placeFakeCommand` をもう一度呼ぶ
+- `tools/fakes/fakes.ts` の `writeFakes` が書き出す偽物も、同じ形にする
+  - 入口は、`placeFakeCommand` とは別の `tools/fakes/fake-entry.sh` である
+  - この入口も、書き込みを禁じてある
+    - 直すときは、権限を戻してから書く
+  - 別にするのは、`bun preview` と e2e が使う道具を、テストの補助に頼らせないためである
 - 次のものは、この形にしない
   - 実物のスクリプトの中身や、実行の権限を確かめるテスト
   - 動かないことを確かめる、フックなどのスクリプト
     - 起動しないので、検査の時間もかからない
-  - `tools/fakes/fakes.ts` の `writeFakes` が書き出す偽物
-    - `bun preview` と `bun run e2e` も使う道具で、テストの補助に頼らせないためである
-    - `tools/fakes/` のテストは、書き出した実物を動かして確かめる
 
 ### つながりのテスト
 

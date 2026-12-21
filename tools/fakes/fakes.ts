@@ -7,7 +7,8 @@
  * エージェントの PATH からは `/mise/installs/` が除かれるので、bun も絶対パスで呼ぶ。
  */
 
-import { chmod, mkdir } from "node:fs/promises";
+import { chmodSync, statSync } from "node:fs";
+import { mkdir, rm, symlink } from "node:fs/promises";
 import { join } from "node:path";
 
 /** 書き出した偽物と、その置き場。どれも絶対パス。 */
@@ -178,9 +179,25 @@ function afkctlScript(fakes: Fakes): string {
   ].join("\n");
 }
 
+// macOS は、新しい実行ファイルの初回の起動だけを、数百ミリ秒かけて検査する。
+// 実行するファイルをこの1つに固定し、置き場ごとに変わる中身は、実行ファイルでない本文に書く。
+// テストの補助の `placeFakeCommand` と同じ形だが、`bun preview` と e2e も使うので、テストの補助には頼らない。
+const ENTRY = join(import.meta.dir, "fake-entry.sh");
+
+// 置いたパスに直に書くと、リンクの先の入口が変わり、ほかの置き場の偽物が壊れる。書いた側が、その場で落ちるようにする。
+// git は書き込みの権限を記録しないので、チェックアウトの後に外す。外れていれば、並行して動くほかの呼び出しのために、触らない。
+function protectEntry(): void {
+  if ((statSync(ENTRY).mode & 0o222) !== 0) {
+    chmodSync(ENTRY, 0o555);
+  }
+}
+
+// `path` を共有の入口へのリンクにし、`text` の本文を隣の `<path>.body` に書く。
+// 本文の `#!` の行は、入口が `/bin/sh` で読むので、ただのコメントになる。
 async function writeExecutable(path: string, text: string): Promise<void> {
-  await Bun.write(path, text);
-  await chmod(path, 0o755);
+  await Bun.write(`${path}.body`, text);
+  await rm(path, { force: true });
+  await symlink(ENTRY, path);
 }
 
 /**
@@ -204,6 +221,7 @@ export async function writeFakes(
     afkctlReport: join(folder, "afkctl-report.json"),
     afkctlUpdate: join(folder, "afkctl-update"),
   };
+  protectEntry();
   for (const dir of [
     fakes.bin,
     fakes.origins,
