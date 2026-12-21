@@ -1,4 +1,4 @@
-import { readCommitClosingReferences } from "@/server/application/commit-closing-references";
+import { readCommitClosingReadings } from "@/server/application/commit-closing-references";
 import type {
   MergeForResolution,
   TreeDiffEntry,
@@ -85,7 +85,10 @@ import {
   someEntryAnswers,
 } from "@/server/domain/change-request";
 import type { TreeChange } from "@/server/domain/ci-files";
-import { neutraliseClosingKeywords } from "@/server/domain/closing-reference";
+import {
+  type CommitClosingRead,
+  neutraliseClosingKeywords,
+} from "@/server/domain/closing-reference";
 import {
   type FindingDeclineReason,
   findingDeclineReason,
@@ -969,7 +972,8 @@ async function publishRevision(
   // 衝突の解消の実行は、承認と確かめがすべて済んだ今、検証した木で、きれいなマージのコミットを作る。push するのは、そのコミットだけである。
   const toPush = await commitToPush(context, verified.head);
   // コミットのメッセージの閉じる語は、PR ぜんたい(PR の基点から検証した HEAD まで)から読む。マージの後に閉じるのは、このコミットだけではないため。
-  const closingReferences = await readCommitClosingReferences(
+  // 今の本文が Issue を閉じるかは、本文を読んだ後に分かるので、閉じるときと閉じないときの2通りで読み、読んだ後に選ぶ(`closesInBody`)。
+  const closingReadings = await readCommitClosingReadings(
     deps,
     run,
     context.item.effectiveProductId,
@@ -978,17 +982,26 @@ async function publishRevision(
   );
   context.stop.check();
   // 要約は、衝突の解消の実行でなければ、push するコミットと読んだ先頭(`verified.head`)が同じである(`commitToPush`)。
-  const { flags, summary, risk } = decideFlagsAndRisk(context, verified, {
-    flagChanges: withDeletedLines(changes, counted),
-    counted,
-    ciPaths: ciFilePaths(changes, links),
-    closingReferences,
-    skippedTests,
-    // 衝突の解消の実行の一覧には、既定のブランチから取り込んだテストが入る。エージェントが変えたものではないので、既存のテストの変更の印は決めない。
-    dropTestChangedFlag: context.resolution !== null,
-  });
-  // 危険度を決めなかった実行は、実行には書かず、PR の本文の記録の1行に、同じ PR の前の値を残す(`carriedRisk`)。
-  const shownRisk = risk ?? carriedRisk(context, body.originRunId);
+  const decide = (closingReferences: CommitClosingRead) => {
+    const decided = decideFlagsAndRisk(context, verified, {
+      flagChanges: withDeletedLines(changes, counted),
+      counted,
+      ciPaths: ciFilePaths(changes, links),
+      closingReferences,
+      skippedTests,
+      // 衝突の解消の実行の一覧には、既定のブランチから取り込んだテストが入る。エージェントが変えたものではないので、既存のテストの変更の印は決めない。
+      dropTestChangedFlag: context.resolution !== null,
+    });
+    // 危険度を決めなかった実行は、実行には書かず、PR の本文の記録の1行に、同じ PR の前の値を残す(`carriedRisk`)。
+    return {
+      ...decided,
+      shownRisk: decided.risk ?? carriedRisk(context, body.originRunId),
+    };
+  };
+  const decisions = {
+    closing: decide(closingReadings.closing),
+    keepingOpen: decide(closingReadings.keepingOpen),
+  };
   // 記録の指摘の節は、エージェントが書いた文を含む。push の前に、節の文を走査する(`prePrFixRecord`)。
   const fix = await prePrFixRecord(context, verified.head);
   const missingTemplate = await missingTemplatePath(context);
@@ -1008,7 +1021,11 @@ async function publishRevision(
   // 人が書き換えたかは、本文を読んだ後に分かるので、どちらを書くかは、読んだ後に決まる(`withRefreshedProse`)。
   // 本文の主張の確かめは、置き換えるときは、この実行が確かめた結果。置き換えないときは、前の実行の結果のうち、引用が今の本文に残るものである。
   // 今の本文は、読んだ後でないと分からないので、置き換えない記録は、本文を受けて作る。
-  const recordsFor = (check: DependencyCheck, current: string) => ({
+  const recordsFor = (
+    { flags, shownRisk }: (typeof decisions)["closing"],
+    check: DependencyCheck,
+    current: string,
+  ) => ({
     replaced: factoryRecord(context, verified, flags, shownRisk, check, {
       claims:
         claims === undefined ? undefined : { check: claims, carried: false },
@@ -1032,6 +1049,7 @@ async function publishRevision(
   // 本文は人が書き換えられるので、読むのは、記録の中の節の見出しの有無だけで、本文の文は写さない。
   const recordsOf = (current: string) =>
     recordsFor(
+      decisionFor(current),
       context.resolution !== null && recordHasDependencySection(current)
         ? DEPENDENCIES_UNCHECKED
         : dependencies,
@@ -1040,6 +1058,15 @@ async function publishRevision(
   const closing = factoryClosingLines(context);
   // PR を作るときに、閉じずに参照する行を足していれば、その行も、ファクトリーの行として比べる。
   const referring = factoryClosingLines(context, false);
+  // 書く本文が Issue を閉じなければ、コミットのメッセージの、その Issue を閉じる語も、印に出す。
+  // 本文を読めずに書かなかったときは、閉じるときの印と要約と危険度を、実行に残す。
+  let decided = decisions.closing;
+  const decisionFor = (current: string) => {
+    decided = closesInBody(current, closing)
+      ? decisions.closing
+      : decisions.keepingOpen;
+    return decided;
+  };
   // 書き込みの結果が分からなくなっても(時間切れ、実行が途中で止まる)、置き換えるつもりの文を、書く前に実行に残す。
   // 次の修正の実行が、GitHub にある文を、人が書き換えた文と取り違えないため(`prBodies`)。
   if (refresh.kind === "use") {
@@ -1088,6 +1115,7 @@ async function publishRevision(
     saveClaimCheck(context, claims);
   }
   const finishedAt = deps.clock.now();
+  const { summary, risk } = decided;
   const succeeded: RunChanges = {
     result: "succeeded",
     // GitHub のコメントの受け取りが、PR の先頭と照らす、ファクトリーが最後に push したコミット。
@@ -1100,6 +1128,16 @@ async function publishRevision(
   // PR は更新したので、作業項目が先に動かされていても、実行は成功にし、そのことだけを残す。
   finishInReview(context, "pr_updated", finishedAt, succeeded, notes);
   if (toPush !== verified.head) await moveToPushed(context, toPush);
+}
+
+// 本文の、記録の前の文が、ファクトリーの閉じる行を、行のまま持つか。ファクトリーの Issue がなければ、閉じるものとする(2通りの読みが同じになるため)。
+// 書き換えた本文も、同じ答えになる。文を置き換えるときは、今の本文に合った方の行(閉じる行か、参照する行)を残し(`withRefreshedProse`)、
+// 置き換えないときは、閉じる行のほかの閉じる語を包むため(`withRecord`)。行の比べ方は、`neutraliseClosingKeywords` と同じである。
+function closesInBody(current: string, closing: readonly string[]): boolean {
+  if (closing.length === 0) return true;
+  return proseBeforeRecord(current)
+    .split("\n")
+    .some((line) => closing.includes(line.replace(/\r$/, "")));
 }
 
 // push するコミットを決める。衝突の解消の実行は、検証したコミット(H)の木で、きれいなマージのコミット(M)を作る。
