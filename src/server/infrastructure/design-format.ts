@@ -14,8 +14,25 @@ const designAsked = z.object({
   openQuestions: z.array(z.string()),
 });
 
+// 保存した分ける案の形。頼む形(`designAsked`)には、まだ足していない。足すと、エージェントが案を書き始めるため。
+// 長さと件数の上限と、子どうしの組み立ては、ここに書かない(domain の `readDesign`)。
+const childSchema = z.object({
+  title: z.string(),
+  description: z.string(),
+  criteria: z.array(z.number()),
+  order: z.number(),
+  dependsOn: z.array(z.number()),
+});
+const splitSchema = z.object({
+  children: z.array(childSchema),
+  noSplitReason: z.string(),
+});
+
 // エージェントの出力を読む形。頼む形(`designAsked`)より、意図して緩い。
 // 並びの欄は、省かれたら空とみなす。要約と方針は、なくてはならない。
+// 頼む形に分ける案の欄を足すまでは、付いてきた案を、正しい形のものも含めて、いつも捨てる。
+// 人が門で案を見られないうちに、案を承認して子が足されることのないようにするため。
+// 案の欄は、この形に書かないので、読むときに落ちる。
 const draftSchema = designAsked.extend({
   files: designAsked.shape.files.default([]),
   openQuestions: designAsked.shape.openQuestions.default([]),
@@ -26,18 +43,21 @@ const draftSchema = designAsked.extend({
  */
 export const DESIGN_FORMAT: DesignFormat = {
   jsonSchema: toAgentJsonSchema(designAsked),
-  parse(value) {
+  parse(value, context) {
     const parsed = draftSchema.safeParse(value);
-    return parsed.success ? readDesign(parsed.data) : { kind: "invalid" };
+    if (!parsed.success) return { kind: "invalid" };
+    return readDesign(parsed.data, context);
   },
 };
 
 // 保存した設計の形。上限は見ない。後で上限を変えても、古い設計を読めるようにするため。
+// 分ける案は、任意である。案の欄を足す前に保存した行は、案のない設計として読む。
 const storedSchema = z.object({
   summary: z.string(),
   approach: z.string(),
   files: z.array(z.string()),
   openQuestions: z.array(z.string()),
+  split: splitSchema.exactOptional(),
 });
 
 /**
@@ -66,5 +86,19 @@ export function stringifyDesign(design: Design): string {
     approach: design.approach,
     files: design.files,
     openQuestions: design.openQuestions,
+    ...(design.split === undefined
+      ? {}
+      : {
+          split: {
+            children: design.split.children.map((child) => ({
+              title: child.title,
+              description: child.description,
+              criteria: child.criteria,
+              order: child.order,
+              dependsOn: child.dependsOn,
+            })),
+            noSplitReason: design.split.noSplitReason,
+          },
+        }),
   });
 }

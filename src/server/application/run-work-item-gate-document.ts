@@ -52,7 +52,11 @@ import {
   launchPurposeOfRole,
   type SecondarySessionRole,
 } from "@/server/domain/run-session";
-import type { WorkItem } from "@/server/domain/work-item";
+import { flowOf, type WorkItem } from "@/server/domain/work-item";
+import {
+  isSplittable,
+  type SplitContext,
+} from "@/server/domain/work-item-split";
 
 // 文書を書くセッションの役割。文書の名前と同じである。
 const ROLES = {
@@ -187,7 +191,7 @@ type DocumentKit<D, F extends string> = {
     answer: AnswerForm,
   ) => string;
   /** 結果の形。読めなければ `content` が undefined で、上限を超えたためなら、超えた欄を `exceeded` に返す。 */
-  readonly format: (deps: RunContext["deps"]) => {
+  readonly format: (context: RunContext) => {
     readonly jsonSchema: string;
     readonly parse: (value: unknown) => {
       readonly content: D | undefined;
@@ -204,7 +208,7 @@ const REQUIREMENTS_KIT: DocumentKit<Requirements, RequirementsField> = {
     deps.runRequirements.record({ ...content, ...run }),
   prompt: requirementsPrompt,
   reportPrompt: requirementsReportPrompt,
-  format: (deps) => ({
+  format: ({ deps }) => ({
     jsonSchema: deps.requirementsFormat.jsonSchema,
     parse: (value) => {
       const reading = deps.requirementsFormat.parse(value);
@@ -225,10 +229,13 @@ const DESIGN_KIT: DocumentKit<Design, DesignField> = {
   prompt: (item, nextNonce, redo, context) =>
     designPrompt(item, nextNonce, redo, requirementsToDesignFrom(context)),
   reportPrompt: designReportPrompt,
-  format: (deps) => ({
-    jsonSchema: deps.designFormat.jsonSchema,
+  format: (context) => ({
+    jsonSchema: context.deps.designFormat.jsonSchema,
     parse: (value) => {
-      const reading = deps.designFormat.parse(value);
+      const reading = context.deps.designFormat.parse(
+        value,
+        splitContextOf(context),
+      );
       return {
         content: reading.kind === "read" ? reading.design : undefined,
         exceeded: reading.kind === "over_limit" ? reading.exceeded : [],
@@ -236,6 +243,21 @@ const DESIGN_KIT: DocumentKit<Design, DesignField> = {
     },
   }),
 };
+
+// 設計の分ける案を確かめる文脈。受け入れ条件の件数は、流れのいちばん新しい要件(設計を書く前提の要件)のものである。
+// 要件を書かないパターンでは、件数を持たない。そのパターンは、分けられない(`isSplittable`)。
+function splitContextOf(context: RunContext): SplitContext {
+  const { deps, run, item } = context;
+  const pattern = patternOfRun(run, item.kind);
+  const criteriaCount = patternHasStage(pattern, "requirements")
+    ? deps.runRequirements.findLatestOfFlow(workTreeOwnerId(run))
+        ?.acceptanceCriteria.length
+    : undefined;
+  return {
+    criteriaCount,
+    splittable: isSplittable(pattern, flowOf(item.kind)),
+  };
+}
 
 // 文書のやり直しで足した実行が、文書を書き直すための材料。前の文書と、人の注文。やり直しの実行でなければ undefined。
 // 前の文書は、流れのいちばん新しい文書である。設計の門で頼んだ要件のやり直しは、前の実行が要件を持たないことがあるため。
@@ -367,7 +389,7 @@ async function writeWith<D, F extends string>(
       }
     },
   });
-  const format = kit.format(deps);
+  const format = kit.format(context);
   // 読む起動も、文書を書く起動も、役割の目的で動く。
   const purpose = launchPurposeOfRole(role);
   await session.read(

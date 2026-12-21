@@ -6,6 +6,7 @@ import {
   DESIGN_FIELD_LIMITS,
   readDesign,
 } from "@/server/domain/design";
+import type { DesignSplit } from "@/server/domain/work-item-split";
 
 const DRAFT = {
   summary: "Add a search box",
@@ -14,33 +15,39 @@ const DRAFT = {
   openQuestions: ["Should the search ignore case?"],
 };
 
+// 分ける案を確かめない文脈。要件を書かないパターンの設計と同じである。
+const UNSPLITTABLE = { criteriaCount: undefined, splittable: false };
+
 const READ = (design: Design) => ({ kind: "read", design }) as const;
 
 describe("readDesign", () => {
   test("reads a design that fits the limits as it is", () => {
-    expect(readDesign(DRAFT)).toEqual(READ(DRAFT));
+    expect(readDesign(DRAFT, UNSPLITTABLE)).toEqual(READ(DRAFT));
   });
 
   test("makes the summary one line", () => {
-    expect(readDesign({ ...DRAFT, summary: "Add a\n  search   box" })).toEqual(
-      READ({ ...DRAFT, summary: "Add a search box" }),
-    );
+    expect(
+      readDesign({ ...DRAFT, summary: "Add a\n  search   box" }, UNSPLITTABLE),
+    ).toEqual(READ({ ...DRAFT, summary: "Add a search box" }));
   });
 
   test("accepts an approach that is exactly at its limit", () => {
     const approach = "a".repeat(DESIGN_FIELD_LIMITS.approach);
 
-    expect(readDesign({ ...DRAFT, approach })).toEqual(
+    expect(readDesign({ ...DRAFT, approach }, UNSPLITTABLE)).toEqual(
       READ({ ...DRAFT, approach }),
     );
   });
 
   test("does not cut an approach over its limit, and names the limit", () => {
     expect(
-      readDesign({
-        ...DRAFT,
-        approach: "a".repeat(DESIGN_FIELD_LIMITS.approach + 1),
-      }),
+      readDesign(
+        {
+          ...DRAFT,
+          approach: "a".repeat(DESIGN_FIELD_LIMITS.approach + 1),
+        },
+        UNSPLITTABLE,
+      ),
     ).toEqual({
       kind: "over_limit",
       exceeded: [{ field: "approach", limit: DESIGN_FIELD_LIMITS.approach }],
@@ -49,10 +56,13 @@ describe("readDesign", () => {
 
   test("does not cut a summary over its limit, and names the limit", () => {
     expect(
-      readDesign({
-        ...DRAFT,
-        summary: "s".repeat(DESIGN_FIELD_LIMITS.summary + 1),
-      }),
+      readDesign(
+        {
+          ...DRAFT,
+          summary: "s".repeat(DESIGN_FIELD_LIMITS.summary + 1),
+        },
+        UNSPLITTABLE,
+      ),
     ).toEqual({
       kind: "over_limit",
       exceeded: [{ field: "summary", limit: DESIGN_FIELD_LIMITS.summary }],
@@ -65,7 +75,7 @@ describe("readDesign", () => {
       (_, index) => `src/file-${index}.ts`,
     );
 
-    expect(readDesign({ ...DRAFT, files })).toEqual({
+    expect(readDesign({ ...DRAFT, files }, UNSPLITTABLE)).toEqual({
       kind: "over_limit",
       exceeded: [{ field: "files", limit: DESIGN_FIELD_LIMITS.files }],
     });
@@ -73,10 +83,16 @@ describe("readDesign", () => {
 
   test("names the position of a path over its limit", () => {
     expect(
-      readDesign({
-        ...DRAFT,
-        files: ["src/ok.ts", `src/${"a".repeat(DESIGN_FIELD_LIMITS.file)}.ts`],
-      }),
+      readDesign(
+        {
+          ...DRAFT,
+          files: [
+            "src/ok.ts",
+            `src/${"a".repeat(DESIGN_FIELD_LIMITS.file)}.ts`,
+          ],
+        },
+        UNSPLITTABLE,
+      ),
     ).toEqual({
       kind: "over_limit",
       exceeded: [
@@ -87,14 +103,17 @@ describe("readDesign", () => {
 
   test("names every field that is over its limit", () => {
     expect(
-      readDesign({
-        ...DRAFT,
-        summary: "s".repeat(DESIGN_FIELD_LIMITS.summary + 1),
-        openQuestions: Array.from(
-          { length: DESIGN_FIELD_LIMITS.openQuestions + 1 },
-          (_, index) => `Question ${index}?`,
-        ),
-      }),
+      readDesign(
+        {
+          ...DRAFT,
+          summary: "s".repeat(DESIGN_FIELD_LIMITS.summary + 1),
+          openQuestions: Array.from(
+            { length: DESIGN_FIELD_LIMITS.openQuestions + 1 },
+            (_, index) => `Question ${index}?`,
+          ),
+        },
+        UNSPLITTABLE,
+      ),
     ).toEqual({
       kind: "over_limit",
       exceeded: [
@@ -109,18 +128,173 @@ describe("readDesign", () => {
 
   test("drops the empty lines of the files and the open questions", () => {
     expect(
-      readDesign({ ...DRAFT, files: ["", " "], openQuestions: [""] }),
+      readDesign(
+        { ...DRAFT, files: ["", " "], openQuestions: [""] },
+        UNSPLITTABLE,
+      ),
     ).toEqual(READ({ ...DRAFT, files: [], openQuestions: [] }));
   });
 
   test("reads nothing from an empty summary", () => {
-    expect(readDesign({ ...DRAFT, summary: " " })).toEqual({ kind: "invalid" });
+    expect(readDesign({ ...DRAFT, summary: " " }, UNSPLITTABLE)).toEqual({
+      kind: "invalid",
+    });
   });
 
   test("reads nothing from an empty approach", () => {
-    expect(readDesign({ ...DRAFT, approach: "" })).toEqual({
+    expect(readDesign({ ...DRAFT, approach: "" }, UNSPLITTABLE)).toEqual({
       kind: "invalid",
     });
+  });
+});
+
+// 受け入れ条件が3件の要件から、分けてよい項目の設計を読む文脈。
+const SPLITTABLE = { criteriaCount: 3, splittable: true };
+
+const CHILD = {
+  title: "Add the box",
+  description: "Put a search box above the list.",
+  criteria: [1, 2],
+  order: 1,
+  dependsOn: [],
+};
+const SECOND_CHILD = {
+  title: "Filter the list",
+  description: "Narrow the list.",
+  criteria: [3],
+  order: 2,
+  dependsOn: [1],
+};
+const SPLIT = { children: [CHILD, SECOND_CHILD], noSplitReason: "" };
+
+describe("readDesign with a split", () => {
+  test("reads a split that shares out the criteria", () => {
+    expect(readDesign({ ...DRAFT, split: SPLIT }, SPLITTABLE)).toEqual(
+      READ({ ...DRAFT, split: SPLIT }),
+    );
+  });
+
+  test("reads a draft without a split as a design without one", () => {
+    expect(readDesign(DRAFT, SPLITTABLE)).toEqual(READ(DRAFT));
+  });
+
+  test("reads an empty split as no split", () => {
+    expect(
+      readDesign(
+        { ...DRAFT, split: { children: [], noSplitReason: " " } },
+        SPLITTABLE,
+      ),
+    ).toEqual(READ(DRAFT));
+  });
+
+  test("keeps the reason not to split, in one line", () => {
+    expect(
+      readDesign(
+        { ...DRAFT, split: { children: [], noSplitReason: "Too\n small" } },
+        UNSPLITTABLE,
+      ),
+    ).toEqual(
+      READ({ ...DRAFT, split: { children: [], noSplitReason: "Too small" } }),
+    );
+  });
+
+  test("makes the title of a child one line", () => {
+    const split = {
+      children: [{ ...CHILD, title: "Add\n  the box", criteria: [1, 2, 3] }],
+      noSplitReason: "",
+    };
+
+    expect(readDesign({ ...DRAFT, split }, SPLITTABLE)).toEqual(
+      READ({
+        ...DRAFT,
+        split: {
+          children: [{ ...CHILD, title: "Add the box", criteria: [1, 2, 3] }],
+          noSplitReason: "",
+        },
+      }),
+    );
+  });
+
+  test("reads nothing from a split that leaves a criterion out, and says why", () => {
+    const split = { children: [CHILD], noSplitReason: "" };
+
+    expect(readDesign({ ...DRAFT, split }, SPLITTABLE)).toEqual({
+      kind: "invalid",
+      split: "gap",
+    });
+  });
+
+  test("reads nothing from children of an item that may not split", () => {
+    expect(readDesign({ ...DRAFT, split: SPLIT }, UNSPLITTABLE)).toEqual({
+      kind: "invalid",
+      split: "not_splittable",
+    });
+  });
+
+  test("does not drop the children over the count limit, and names the limit", () => {
+    const children = Array.from(
+      { length: DESIGN_FIELD_LIMITS.children + 1 },
+      (_, index) => ({ ...CHILD, order: index + 1, criteria: [index + 1] }),
+    );
+
+    expect(
+      readDesign(
+        { ...DRAFT, split: { children, noSplitReason: "" } },
+        { criteriaCount: children.length, splittable: true },
+      ),
+    ).toEqual({
+      kind: "over_limit",
+      exceeded: [{ field: "children", limit: DESIGN_FIELD_LIMITS.children }],
+    });
+  });
+
+  test("does not cut the fields of the split over their limits, and names them", () => {
+    const split = {
+      children: [
+        CHILD,
+        {
+          ...SECOND_CHILD,
+          title: "t".repeat(DESIGN_FIELD_LIMITS.childTitle + 1),
+          description: "d".repeat(DESIGN_FIELD_LIMITS.childDescription + 1),
+        },
+      ],
+      noSplitReason: "r".repeat(DESIGN_FIELD_LIMITS.noSplitReason + 1),
+    };
+
+    expect(readDesign({ ...DRAFT, split }, SPLITTABLE)).toEqual({
+      kind: "over_limit",
+      exceeded: [
+        {
+          field: "childTitle",
+          limit: DESIGN_FIELD_LIMITS.childTitle,
+          position: 2,
+        },
+        {
+          field: "childDescription",
+          limit: DESIGN_FIELD_LIMITS.childDescription,
+          position: 2,
+        },
+        { field: "noSplitReason", limit: DESIGN_FIELD_LIMITS.noSplitReason },
+      ],
+    });
+  });
+
+  test("accepts the fields of the split exactly at their limits", () => {
+    const split = {
+      children: [
+        {
+          ...CHILD,
+          criteria: [1, 2, 3],
+          title: "t".repeat(DESIGN_FIELD_LIMITS.childTitle),
+          description: "d".repeat(DESIGN_FIELD_LIMITS.childDescription),
+        },
+      ],
+      noSplitReason: "r".repeat(DESIGN_FIELD_LIMITS.noSplitReason),
+    };
+
+    expect(readDesign({ ...DRAFT, split }, SPLITTABLE)).toEqual(
+      READ({ ...DRAFT, split }),
+    );
   });
 });
 
@@ -141,6 +315,48 @@ describe("canonicalDesignText", () => {
   ])("gives another text when the %s differs", (_field, changed) => {
     expect(canonicalDesignText({ ...design, ...changed })).not.toBe(
       canonicalDesignText(design),
+    );
+  });
+
+  test("gives a design without a split the text it had before the split", () => {
+    expect(canonicalDesignText(design)).toBe(
+      JSON.stringify([
+        design.summary,
+        design.approach,
+        design.files,
+        design.openQuestions,
+      ]),
+    );
+  });
+
+  test.each<[string, DesignSplit]>([
+    ["a split is added", SPLIT],
+    ["the reason not to split differs", { children: [], noSplitReason: "x" }],
+    [
+      "the title of a child differs by a letter",
+      { ...SPLIT, children: [{ ...CHILD, title: "Add the boy" }] },
+    ],
+    [
+      "the description of a child differs",
+      { ...SPLIT, children: [{ ...CHILD, description: "Other" }] },
+    ],
+    [
+      "the criteria of a child differ",
+      { ...SPLIT, children: [{ ...CHILD, criteria: [1] }] },
+    ],
+    [
+      "the order of a child differs",
+      { ...SPLIT, children: [{ ...CHILD, order: 2 }] },
+    ],
+    [
+      "the dependencies of a child differ",
+      { ...SPLIT, children: [{ ...CHILD, dependsOn: [2] }] },
+    ],
+  ])("gives another text when %s", (_case, split) => {
+    const base = { ...design, split: { children: [CHILD], noSplitReason: "" } };
+
+    expect(canonicalDesignText({ ...base, split })).not.toBe(
+      canonicalDesignText(base),
     );
   });
 

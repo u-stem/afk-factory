@@ -611,6 +611,26 @@ describe("designReportPrompt", () => {
       { field: "openQuestions", limit: 10 },
       "決まっていない点が10件を超えていました。",
     ],
+    [
+      "too many children",
+      { field: "children", limit: 8 },
+      "分ける案の子が8件を超えていました。",
+    ],
+    [
+      "a title of a child that is too long",
+      { field: "childTitle", limit: 200, position: 2 },
+      "分ける案の2件目の子の題が200文字を超えていました。",
+    ],
+    [
+      "a description of a child that is too long",
+      { field: "childDescription", limit: 4000, position: 1 },
+      "分ける案の1件目の子の説明が4000文字を超えていました。",
+    ],
+    [
+      "a reason not to split that is too long",
+      { field: "noSplitReason", limit: 300 },
+      "分けない理由が300文字を超えていました。",
+    ],
   ])(
     "tells which limit the first answer exceeded (%s)",
     (_name, exceeded, text) => {
