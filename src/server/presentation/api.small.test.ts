@@ -801,6 +801,50 @@ describe("GET /api/work-items", () => {
     });
   });
 
+  // CLI の補完は、この欄を読んで、子に分けた親を候補から外す。
+  test("passes through that the item is a split parent", async () => {
+    const useCases = fakeUseCases({
+      listWorkItems: () => ({
+        items: [
+          {
+            id: ID,
+            source: "mcp",
+            number: 12,
+            title: "Add a work item",
+            kind: "feature",
+            status: "awaiting_children",
+            position: 0,
+            createdAt: CREATED_AT,
+            effectiveProductId: null,
+            finishedAt: null,
+            repository: null,
+            run: null,
+            startBlocker: null,
+            changeRequestQueued: false,
+            pullRequestConflicting: false,
+            issueChanged: false,
+            postMergeProblem: null,
+            childrenProgress: null,
+            splitParent: true,
+            inputState: null,
+            findingFixWait: null,
+            findingFixOrigin: null,
+            stopResume: "none",
+            effectiveRepository: null,
+          },
+        ],
+        doneCount: 0,
+        doneCountByProduct: new Map(),
+      }),
+    });
+
+    const result = await send(useCases, "/api/work-items");
+
+    expect(result.body).toMatchObject({
+      items: [{ id: ID, splitParent: true }],
+    });
+  });
+
   test("returns only the summary of the latest run", async () => {
     const useCases = fakeUseCases({
       listWorkItems: () => ({
