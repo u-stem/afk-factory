@@ -267,6 +267,7 @@ export function detail(
     split: null,
     parent: null,
     children: [],
+    childrenProgress: null,
     pullRequestConflicting: false,
     issue: null,
     pullRequest: null,

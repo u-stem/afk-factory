@@ -97,6 +97,7 @@ const DETAIL: WorkItemDetail = {
   split: null,
   parent: null,
   children: [],
+  childrenProgress: null,
   pullRequestConflicting: false,
   issue: null,
   pullRequest: null,

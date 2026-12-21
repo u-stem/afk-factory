@@ -157,6 +157,7 @@ const DETAIL: WorkItemDetail = {
   split: null,
   parent: null,
   children: [],
+  childrenProgress: null,
   pullRequestConflicting: false,
   issue: null,
   pullRequest: null,
@@ -347,6 +348,8 @@ const CASES: readonly Case[] = [
         "The link to the parent of a child; the MCP entry returns its number only (parentNumber), and the caller reads the parent with get_work_item.",
       children:
         "The links to the children of a parent; the MCP entry returns their numbers only (split.childNumbers), and the caller reads each child with get_work_item.",
+      childrenProgress:
+        "The progress of the children of a parent, for the heading on the screen; the caller counts the children it reads with get_work_item.",
       pullRequestConflicting:
         "A hint for the notice on the screen; the caller reads pull_request_conflicting in the attention of the factory instead.",
       patternJudgementPending:

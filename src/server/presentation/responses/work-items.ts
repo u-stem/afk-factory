@@ -162,6 +162,8 @@ export function toDetailResponse(item: WorkItemDetail) {
       dependsOn: child.dependsOn,
       deleted: child.deleted,
     })),
+    // 設計で子に分けた親の、子の進み具合。ごみ箱の子は、分母に入れ、分子に入れない。画面と CLI が、「2 / 4 完了」を出す。分けていなければ null。MCP の入口には出さない。
+    childrenProgress: item.childrenProgress,
     // 確認待ちの項目の PR が、既定のブランチと衝突しているか。画面と CLI が、直し方を出す。MCP の入口には出さない。
     pullRequestConflicting: item.pullRequestConflicting,
     // 作業項目の元になった GitHub の Issue。Issue から足した項目だけが持つ。画面と CLI が、Issue へのリンクを出す。MCP の入口には出さない。

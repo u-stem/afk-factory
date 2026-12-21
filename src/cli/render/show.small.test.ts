@@ -523,6 +523,76 @@ describe("renderDetail", () => {
       expect(designOf(null)).not.toContain("設計");
     });
 
+    const SPLIT = {
+      children: [
+        {
+          title: "Show the results",
+          description: "List the posts that match.",
+          criteria: [3, 2],
+          order: 2,
+          dependsOn: [1],
+        },
+        {
+          title: "Add the box",
+          description: "Only the box.",
+          criteria: [1],
+          order: 1,
+          dependsOn: [],
+        },
+      ],
+      noSplitReason: "",
+    };
+    const PLAIN_DESIGN = { ...DESIGN, files: [], openQuestions: [] };
+
+    test("prints the children of the split in their order, with their text, in a terminal", () => {
+      const lines = designOf({ ...PLAIN_DESIGN, split: SPLIT });
+
+      expect(lines.slice(lines.indexOf("  分ける案"))).toEqual([
+        "  分ける案",
+        "  1. Add the box",
+        "  要件 1",
+        "  │ Only the box.",
+        "  2. Show the results",
+        "  要件 2、3 · 1番目の後",
+        "  │ List the posts that match.",
+      ]);
+    });
+
+    test("prints only the numbers of the children of the split outside a terminal", () => {
+      const lines = designOf({ ...PLAIN_DESIGN, split: SPLIT }, false);
+
+      expect(lines.slice(lines.indexOf("設計"))).toEqual([
+        "設計",
+        "  1回目 · $0.50",
+        "  設計は端末でないため出していません。端末で afkctl show 12 を開いて読んでください",
+        "",
+        "  分ける案",
+        "  1. 要件 1",
+        "  2. 要件 2、3 · 1番目の後",
+      ]);
+    });
+
+    test("prints the reason for not splitting in a terminal only", () => {
+      const split = { children: [], noSplitReason: "The change is small." };
+
+      expect([
+        designOf({ ...PLAIN_DESIGN, split }).slice(-2),
+        designOf({ ...PLAIN_DESIGN, split }, false).join("\n"),
+      ]).toEqual([
+        ["  分けない理由", "  │ The change is small."],
+        expect.not.stringContaining("分けない理由"),
+      ]);
+    });
+
+    test("prints nothing of a split that keeps the item whole without a reason", () => {
+      const lines = designOf({
+        ...PLAIN_DESIGN,
+        split: { children: [], noSplitReason: "" },
+      });
+
+      expect(lines.join("\n")).not.toContain("分け");
+    });
+
     test("does not print the text of the design outside a terminal", () => {
       const lines = designOf(DESIGN, false);
 
@@ -1181,6 +1251,77 @@ describe("renderDetail", () => {
       const lines = show(detail({ kind: "bug", cause: LINK }), [], [], PLAIN);
 
       expect(lines).toContain("  原因の項目  #16 「ログインを直す」 完了");
+    });
+
+    test("names the parent of a child with its number, title and state", () => {
+      const lines = show(
+        detail({
+          parent: {
+            ...LINK,
+            status: "awaiting_children",
+            order: 2,
+            dependsOn: [1],
+          },
+        }),
+        [],
+        [],
+        PLAIN,
+      );
+
+      expect(lines).toContain(
+        "  親        #16 「ログインを直す」 子の完了待ち",
+      );
+    });
+
+    test("lines up the children of a parent in their order, with the approval and the progress", () => {
+      const child = (number: number, order: number, dependsOn: number[]) => ({
+        ...LINK,
+        id: `child-${number}`,
+        number,
+        title: `子 ${order}`,
+        status: "todo" as const,
+        order,
+        dependsOn,
+        deleted: false,
+      });
+      const lines = show(
+        detail({
+          status: "awaiting_children",
+          split: {
+            runId: "run-1",
+            approvedAt: "2026-12-04T00:20:00.000Z",
+            approvedDigest: "d".repeat(64),
+          },
+          children: [
+            { ...child(21, 1, []), status: "done" },
+            { ...child(22, 2, [1]), deleted: true },
+          ],
+          childrenProgress: {
+            done: 1,
+            total: 2,
+            stalled: false,
+            trashed: true,
+          },
+        }),
+        [],
+        [],
+        PLAIN,
+      );
+      const start = lines.findIndex((line) => line.includes("子の作業項目"));
+
+      expect(lines.slice(start, start + 3).map((line) => line.trim())).toEqual([
+        expect.stringMatching(/^子の作業項目 +1 \/ 2 完了 · .+ に承認$/),
+        "1. #21 「子 1」 完了",
+        "2. #22 「子 2」 待機中 · ごみ箱 · #21 の後",
+      ]);
+    });
+
+    test("does not show the rows of a split for an item that was not split", () => {
+      const lines = show(detail(), [], [], PLAIN);
+
+      expect(lines.some((line) => /子の作業項目|^ {2}親 /.test(line))).toBe(
+        false,
+      );
     });
 
     test("does not show a cause row for a bug that has no cause", () => {
@@ -2017,6 +2158,37 @@ describe("renderDetail", () => {
 
       expect(lines).toContain(
         "            承認は、画面の「この設計で進める」で行います",
+      );
+    });
+
+    test("tells that the approval splits the item when the design proposes children", () => {
+      const lines = show(
+        detail({ status: "paused" }),
+        [
+          waiting({
+            design: {
+              ...DESIGN_SAMPLE,
+              split: {
+                children: [
+                  {
+                    title: "T",
+                    description: "D",
+                    criteria: [1],
+                    order: 1,
+                    dependsOn: [],
+                  },
+                ],
+                noSplitReason: "",
+              },
+            },
+          }),
+        ],
+        [],
+        PLAIN,
+      );
+
+      expect(lines).toContain(
+        "            承認は、画面の「分けて進める」で行います",
       );
     });
 

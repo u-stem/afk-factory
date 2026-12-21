@@ -1055,6 +1055,7 @@ describe("assembled API", () => {
         split: null,
         parent: null,
         children: [],
+        childrenProgress: null,
         issue: null,
         pullRequest: null,
         cancelReason: null,
@@ -1267,6 +1268,7 @@ describe("assembled API", () => {
             deleted: false,
           },
         ],
+        childrenProgress: { done: 0, total: 2, stalled: false, trashed: false },
       },
       {
         splitParent: false,

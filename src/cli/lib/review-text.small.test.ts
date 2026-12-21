@@ -195,6 +195,44 @@ describe("withoutReviewText", () => {
     });
   });
 
+  test("empties the text of the split of the design and keeps its numbers", () => {
+    const result = withoutReviewText({
+      item: FULL_DETAIL,
+      runs: [
+        run({
+          design: {
+            ...DESIGN,
+            split: {
+              children: [
+                {
+                  title: "MARK-child-title",
+                  description: "MARK-child-description",
+                  criteria: [1, 2],
+                  order: 1,
+                  dependsOn: [],
+                },
+              ],
+              noSplitReason: "MARK-reason",
+            },
+          },
+        }),
+      ],
+    });
+
+    expect(runOf(result).design?.split).toEqual({
+      children: [
+        {
+          title: "",
+          description: "",
+          criteria: [1, 2],
+          order: 1,
+          dependsOn: [],
+        },
+      ],
+      noSplitReason: "",
+    });
+  });
+
   test("empties the text of the requirements and keeps their digest, cost and time", () => {
     expect(runOf(withheld()).requirements).toEqual({
       ...REQUIREMENTS,

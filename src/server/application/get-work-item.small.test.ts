@@ -454,6 +454,7 @@ describe("createGetWorkItem", () => {
       split: null,
       parent: null,
       children: [],
+      childrenProgress: null,
       changeRequest: null,
       pullRequestConflicting: false,
       issue: null,
@@ -1737,6 +1738,7 @@ describe("an investigation", () => {
       split: { runId: "run-1", approvedAt: NOW, approvedDigest: "digest-1" },
       parent: null,
       children: [child],
+      childrenProgress: { done: 0, total: 1, stalled: false, trashed: true },
     });
   });
 

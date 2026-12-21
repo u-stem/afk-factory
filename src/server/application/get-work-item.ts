@@ -83,6 +83,10 @@ import {
   type WorkItemLink,
   type WorkItemStatus,
 } from "@/server/domain/work-item";
+import {
+  type ChildrenProgress,
+  childrenProgressOf,
+} from "@/server/domain/work-item-split";
 
 /** 詳細に出す作業項目。実際に使うリポジトリと、着手できない理由と、設定のファイルの形が合わない場所と、拡張リポジトリの悪いファイルを足してある。 */
 export type WorkItemDetail = WorkItem & {
@@ -164,6 +168,11 @@ export type WorkItemDetail = WorkItem & {
    * 画面と `afkctl show` と MCP の入口が、子の状態と順番を出し、子へたどるのに使う。MCP の入口には、子の番号だけを出す。
    */
   readonly children: readonly SplitChildLink[];
+  /**
+   * 設計で子に分けた親の、子の進み具合(`childrenProgressOf`)。ごみ箱の子は、分母に入れ、分子に入れない。分けていなければ null。
+   * 画面と `afkctl show` が、「2 / 4 完了」を出すのに使う。MCP の入口には出さない(子の番号を引けば読める)。
+   */
+  readonly childrenProgress: ChildrenProgress | null;
   /**
    * PR の確認待ちの項目の PR が、既定のブランチと衝突しているか。調査の項目は、PR を持たないので、常に偽。
    * 画面と CLI が、マージできないことと、直し方を出すのに使う。MCP の入口には出さない(人の出番の `pull_request_conflicting` で知らせる)。
@@ -577,6 +586,7 @@ export function createGetWorkItem(deps: {
         : null;
     const cancelReason = cancelReasonOf(item, deps, id);
     const split = deps.splits.findByParent(id);
+    const children = split === undefined ? [] : deps.splits.listChildLinks(id);
     const issue = issueOf(item, deps.issues.findByWorkItem(id), deps.issues);
     const origin = deps.pullRequests.findByWorkItem(id);
     const doneReason = doneReasonOf(item, deps);
@@ -640,7 +650,9 @@ export function createGetWorkItem(deps: {
               approvedDigest: split.approvedDigest,
             },
       parent: parentOf(id, deps),
-      children: split === undefined ? [] : deps.splits.listChildLinks(id),
+      children,
+      childrenProgress:
+        split === undefined ? null : childrenProgressOf(children),
       // 印は取り込みの回の終わりにしか外れないので、確認待ちを離れた項目の印は読まない。
       // 印は PR を作った実行に付く。PR を閉じてやり直した項目は、閉じた PR の印を読まない。
       pullRequestConflicting:

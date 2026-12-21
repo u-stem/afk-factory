@@ -124,6 +124,8 @@ export const ATTRIBUTE_LABELS = {
   review: "レビュー",
   audit: "監査",
   originItem: "元の項目",
+  parent: "親",
+  children: "子の作業項目",
   cause: FIELD_LABELS.causedBy,
   defects: "見つかった不具合",
   product: FIELD_LABELS.productId,
