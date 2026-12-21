@@ -651,6 +651,55 @@ describe("sync of the maintenance settings of the clone", () => {
     }
   });
 
+  test("does not write the settings that are already in place", async () => {
+    commitToOrigin({ "README.md": "hello\n" });
+    const git = workspace();
+    await git.sync(FULL_NAME);
+    // 書けば、錠のファイルを作れずに失敗する。成功すれば、書かなかったことになる。
+    chmodSync(clone(), 0o555);
+
+    try {
+      expect(await git.sync(FULL_NAME)).toEqual({
+        ok: true,
+        defaultBranch: "trunk",
+        sha: expect.any(String),
+      });
+    } finally {
+      chmodSync(clone(), 0o755);
+    }
+  });
+
+  test("writes the settings once the lock of the config is released", async () => {
+    commitToOrigin({ "README.md": "hello\n" });
+    const git = workspace();
+    await git.sync(FULL_NAME);
+    gitOk(["config", "--file", join(clone(), "config"), "gc.auto", "1"]);
+    // ほかのプロセスが設定を書いている最中の錠を置き、少し後に放す。
+    const lock = join(clone(), "config.lock");
+    writeFileSync(lock, "");
+    const released = Bun.sleep(150).then(() => rmSync(lock));
+
+    const result = await git.sync(FULL_NAME);
+    await released;
+
+    expect(result.ok).toBe(true);
+    expect(configOf("gc.auto")).toBe("0\n");
+  });
+
+  test("fails the sync when the lock of the config stays", async () => {
+    commitToOrigin({ "README.md": "hello\n" });
+    const git = workspace();
+    await git.sync(FULL_NAME);
+    gitOk(["config", "--file", join(clone(), "config"), "gc.auto", "1"]);
+    writeFileSync(join(clone(), "config.lock"), "");
+
+    expect(await git.sync(FULL_NAME)).toEqual({
+      ok: false,
+      detail: expect.stringContaining("could not lock config file"),
+    });
+    // git も1回ごとに錠を待つので、既定の上限より長くする。
+  }, 20_000);
+
   test("does not fetch when the settings cannot be written", async () => {
     commitToOrigin({ "README.md": "hello\n" });
     const git = workspace();
