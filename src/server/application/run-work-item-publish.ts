@@ -1,7 +1,7 @@
 import { checkAddedDependencies } from "@/server/application/check-added-dependencies";
 import {
   closingTarget,
-  readCommitClosingReferences,
+  readCommitClosingReadings,
 } from "@/server/application/commit-closing-references";
 import {
   findCurrentDesignOfFlow,
@@ -85,7 +85,7 @@ import {
   GATE_DOCUMENT_NAMES,
   type GateDocument,
 } from "@/server/domain/gate-document";
-import { safeSpan } from "@/server/domain/markdown-code";
+import { closeCodeFence, safeSpan } from "@/server/domain/markdown-code";
 import { limitBody } from "@/server/domain/pr-body";
 import {
   type ClaimCheck,
@@ -94,6 +94,11 @@ import {
   isNothingToCheck,
   notChecked,
 } from "@/server/domain/pr-claim-check";
+import {
+  closesIssue,
+  omissionsSection,
+  type PrOmission,
+} from "@/server/domain/pr-omissions";
 import { withoutPrTextMarkers } from "@/server/domain/pr-text-answer";
 import type { PrePrReviewSkipReason } from "@/server/domain/pre-pr-review";
 import {
@@ -223,11 +228,15 @@ export async function publish(
       );
     }
   }
-  const { flagChanges, counted, dependencies, flags, summary, risk } = plan;
+  const { flagChanges, counted, dependencies } = plan;
   const target: Target =
     existing === undefined
       ? await newTarget(context, () => writeText(flagChanges, verified.head))
       : { kind: "existing", pullRequest: existing };
+  // 閉じるかは、本文を書かせた後に決まる。閉じないときは、コミットの閉じる語がファクトリーの Issue を閉じることも、印に出す。
+  // 前の流れが作った PR は、閉じる行を決め直さないので、閉じるときの印のままにする。
+  const { flags, summary, risk } =
+    target.kind === "new" && !target.closes ? plan.keepingOpen : plan;
   // 本文のコマンドと主張を、記録と照らす。記録するだけで、止める合図のほかは、PR の作り方を変えない。
   // 照らす間に、道具を持たない新しいセッションを、1回だけ起動する。起動は、ここで終わる。この後にエージェントを起動する手順はない。
   // 使う PR(前の流れが作った PR)は、起動せず、この実行が前の流れで保存した結果を、そのまま使う。
@@ -274,7 +283,7 @@ export async function publish(
           title: target.text.title,
           body: joinBody(
             target.text.body,
-            ...factoryClosingLines(context),
+            ...factoryClosingLines(context, target.closes),
             record,
           ),
         });
@@ -376,6 +385,11 @@ type PushPlan = {
   readonly flags: readonly ReviewFlag[];
   readonly summary: ChangeSummary | undefined;
   readonly risk: RiskAssessment | undefined;
+  /**
+   * ファクトリーの行が Issue を閉じないとき(`Target.closes` が false)の、印と変更の要約と危険度。
+   * コミットのメッセージの、ファクトリーの Issue を閉じる語も、印に数える。
+   */
+  readonly keepingOpen: FlagsAndRisk;
 };
 
 /**
@@ -408,7 +422,7 @@ async function planPush(
   const flagChanges = withDeletedLines(changes, counted);
   const { added, links } = await readPushScope(context, verified.head, changes);
   const ciPaths = ciFilePaths(changes, links);
-  const closingReferences = await readCommitClosingReferences(
+  const closingReadings = await readCommitClosingReadings(
     deps,
     run,
     context.item.effectiveProductId,
@@ -427,15 +441,22 @@ async function planPush(
     ciFilePaths(added, links),
     approvedHeads,
   );
-  const { flags, summary, risk } = decideFlagsAndRisk(context, verified, {
+  const decide = (closingReferences: CommitClosingRead) =>
+    decideFlagsAndRisk(context, verified, {
+      flagChanges,
+      counted,
+      ciPaths,
+      closingReferences,
+      skippedTests,
+      dropTestChangedFlag: false,
+    });
+  return {
     flagChanges,
     counted,
-    ciPaths,
-    closingReferences,
-    skippedTests,
-    dropTestChangedFlag: false,
-  });
-  return { flagChanges, counted, dependencies, flags, summary, risk };
+    dependencies,
+    ...decide(closingReadings.closing),
+    keepingOpen: decide(closingReadings.keepingOpen),
+  };
 }
 
 /**
@@ -477,7 +498,11 @@ export async function ensureVerifiedBranch(
 
 // 本文の後に足す、Issue を閉じる行。Issue から足した項目でなければ、足さない。
 // 本文は、足す前に閉じる語を包んである(`newTarget`)ので、この行が、閉じる参照のただ1つになる。
-export function factoryClosingLines(context: RunContext): string[] {
+// `closes` が false なら、閉じずに参照する行にする(`closingSections`)。省くと、閉じる行にする。
+export function factoryClosingLines(
+  context: RunContext,
+  closes = true,
+): string[] {
   const target = closingTarget(
     context.deps,
     context.run,
@@ -485,8 +510,15 @@ export function factoryClosingLines(context: RunContext): string[] {
   );
   return target === undefined
     ? []
-    : closingSections(target.issue, target.pullRequest);
+    : closingSections(target.issue, target.pullRequest, closes);
 }
+
+// 人の確認が要る変更の印と、変更の要約と、危険度(`decideFlagsAndRisk`)。
+type FlagsAndRisk = {
+  readonly flags: readonly ReviewFlag[];
+  readonly summary: ChangeSummary | undefined;
+  readonly risk: RiskAssessment | undefined;
+};
 
 // 作る PR。前の流れが作った PR を使うか、新しく作るか。
 type Target =
@@ -498,6 +530,8 @@ type Target =
       readonly claimText: string;
       readonly base: string;
       readonly limit: PrTextLimit | undefined;
+      /** 元の Issue を閉じる行を足すか。false なら、参照する行を足す(`WrittenPrText.keepsIssueOpen`)。 */
+      readonly closes: boolean;
     };
 
 // push するコミットを走査する。PR の本文を書かせる前に行い、見つかったときに書かせる費用を払わない。
@@ -685,6 +719,7 @@ async function newTarget(
     },
     claimText: neutraliseClosingKeywords(written.claimText ?? text.body),
     limit: written.limit,
+    closes: written.keepsIssueOpen !== true,
   };
 }
 
@@ -778,20 +813,47 @@ export async function writePrText(
       ),
     context.deps.prText,
   );
+  // 本文の主張の確かめには、節を足す前の本文を渡す(`claimText`)。入れなかった理由は、確かめる主張ではないため。
   if (asked.kind === "limited") {
+    const body = standInBody(context, asked.limit, false);
     return {
       title: context.item.title,
-      body: standInBody(context, asked.limit, false),
+      body: withOmissions(body, undefined),
+      claimText: body,
       limit: asked.limit,
-      bodyWithoutMessage: standInBody(context, asked.limit, true),
+      bodyWithoutMessage: withOmissions(
+        standInBody(context, asked.limit, true),
+        undefined,
+      ),
+      keepsIssueOpen: true,
     };
   }
-  return (
-    asked.parsed ?? {
+  const parsed = asked.parsed;
+  if (parsed === undefined) {
+    const body = unreadBody(context, asked, withoutPrTextMarkers);
+    return {
       title: context.item.title,
-      body: unreadBody(context, asked, withoutPrTextMarkers),
-    }
-  );
+      body: withOmissions(body, undefined),
+      claimText: body,
+      keepsIssueOpen: true,
+    };
+  }
+  return {
+    title: parsed.title,
+    body: withOmissions(parsed.body, parsed.omitted),
+    claimText: parsed.body,
+    keepsIssueOpen: !closesIssue(parsed.omitted),
+  };
+}
+
+// 本文の後に、頼まれた範囲で入れなかった部分の節を足す(`omissionsSection`)。
+// ファクトリーが足すので、エージェントが節を書き忘れても、本文に残る。読めなかったときは、読めなかったと書く。
+// 本文が開いたままのコードの囲みで終わると、節がコードに入るので、先に囲みを閉じる(`closeCodeFence`)。
+function withOmissions(
+  body: string,
+  omitted: readonly PrOmission[] | undefined,
+): string {
+  return joinBody(closeCodeFence(body), omissionsSection(omitted));
 }
 
 /**
@@ -1147,11 +1209,13 @@ export function withRecord(
  * 比べるときは、両方の改行を LF にそろえ、記録の前の文の末尾の空白を除く。GitHub の画面で直すと、改行が CRLF になるため。
  * 置き換えたときの本文は、書き直した文、ファクトリーの閉じる行、記録の順に並べる(`joinBody`)。記録の後の文は、人が足したものなので、そのまま残す。
  * 記録を人が消していれば、本文ぜんたいを、記録の前の文として比べる。
+ * PR を作るときに、閉じる行の代わりに参照する行(`referenceLines`)を足したときは、その行を足した文とも比べる。合ったときは、置き換えた本文にも、参照する行を残す。
  *
  * @param body 今の本文。
  * @param text `copies` は、ファクトリーが書いた文(新しい順でなくてよい)。`prose` は、書き直した文。閉じる語を包んである。
  * @param records 新しい記録の折りたたみ。`replaced` は文を置き換えるとき、`kept` は置き換えないときに書く。
  * @param keepLines ファクトリーの閉じる行。
+ * @param referenceLines ファクトリーが、閉じる行の代わりに足す、Issue を参照する行。省くと、閉じる行とだけ比べる。
  * @returns 新しい本文と、文を置き換えたか。
  */
 export function withRefreshedProse(
@@ -1159,22 +1223,28 @@ export function withRefreshedProse(
   text: { readonly copies: readonly string[]; readonly prose: string },
   records: { readonly replaced: string; readonly kept: string },
   keepLines: readonly string[],
+  referenceLines: readonly string[] = [],
 ): { readonly body: string; readonly replaced: boolean } {
   const start = [...body.matchAll(RECORD_START)].at(-1)?.index;
   const end = start === undefined ? -1 : recordEnd(body, start);
   const head = start === undefined ? body : body.slice(0, start);
   const current = head.replaceAll("\r\n", "\n").trimEnd();
-  const written = text.copies.some(
-    (copy) =>
-      joinBody(copy.replaceAll("\r\n", "\n"), ...keepLines).trimEnd() ===
-      current,
-  );
-  if (!written) {
+  const writtenWith = (lines: readonly string[]) =>
+    text.copies.some(
+      (copy) =>
+        joinBody(copy.replaceAll("\r\n", "\n"), ...lines).trimEnd() === current,
+    );
+  const lines = writtenWith(keepLines)
+    ? keepLines
+    : referenceLines.length > 0 && writtenWith(referenceLines)
+      ? referenceLines
+      : undefined;
+  if (lines === undefined) {
     return { body: withRecord(body, records.kept, keepLines), replaced: false };
   }
   const tail = end === -1 ? "" : body.slice(end + RECORD_END.length);
   return {
-    body: `${joinBody(text.prose, ...keepLines, records.replaced)}${tail}`,
+    body: `${joinBody(text.prose, ...lines, records.replaced)}${tail}`,
     replaced: true,
   };
 }
@@ -1406,11 +1476,7 @@ export function decideFlagsAndRisk(
     readonly skippedTests: TestScan;
     readonly dropTestChangedFlag: boolean;
   },
-): {
-  readonly flags: readonly ReviewFlag[];
-  readonly summary: ChangeSummary | undefined;
-  readonly risk: RiskAssessment | undefined;
-} {
+): FlagsAndRisk {
   const {
     flagChanges,
     counted,

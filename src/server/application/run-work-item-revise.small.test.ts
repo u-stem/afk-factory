@@ -1663,6 +1663,72 @@ describe("a revision run", () => {
       );
     });
 
+    describe("when the commit messages close the Issue of the factory", () => {
+      const NEW_PROSE = "新しい本文";
+      const CLOSING_COMMITS: Options["commits"] = [
+        [
+          {
+            sha: NEW_COMMIT,
+            message: `fix: rename the helper\n\nCloses #27\n\n${TRAILER}`,
+          },
+        ],
+      ];
+
+      test("flags them when the body only refers to the Issue", async () => {
+        const world = setUp({
+          newBody: NEW_PROSE,
+          issue: ISSUE,
+          prBody: `${PR_PROSE}\n\nRefs #27\n\n${OLD_RECORD}`,
+          commits: CLOSING_COMMITS,
+        });
+
+        await world.start();
+
+        expect([
+          world.rewritten[0]?.body,
+          world.changes[0]?.[2].run?.changeSummary?.flags,
+        ]).toEqual([
+          expect.stringContaining(
+            "コミットのメッセージに閉じる語があり、マージすると Issue か PR が閉じる: `#27`",
+          ),
+          expect.arrayContaining([{ kind: "closing_reference", count: 1 }]),
+        ]);
+      });
+
+      test("flags them when a person kept the text and the line that refers to the Issue", async () => {
+        const world = setUp({
+          issue: ISSUE,
+          prBody: `人が書いた本文\n\nRefs #27\n\n${OLD_RECORD}`,
+          commits: CLOSING_COMMITS,
+        });
+
+        await world.start();
+
+        expect(world.rewritten[0]?.body).toContain(
+          "マージすると Issue か PR が閉じる: `#27`",
+        );
+      });
+
+      test("does not flag them when the body closes the Issue", async () => {
+        const world = setUp({
+          newBody: NEW_PROSE,
+          issue: ISSUE,
+          prBody: `${PR_PROSE}\n\nCloses #27\n\n${OLD_RECORD}`,
+          commits: CLOSING_COMMITS,
+        });
+
+        await world.start();
+
+        expect([
+          world.rewritten[0]?.body,
+          world.changes[0]?.[2].run?.changeSummary?.flags,
+        ]).toEqual([
+          expect.not.stringContaining("`#27`"),
+          expect.not.arrayContaining([{ kind: "closing_reference", count: 1 }]),
+        ]);
+      });
+    });
+
     test("reads the commit messages of the whole pull request from the base of the pull request", async () => {
       const world = setUp();
 
@@ -1761,6 +1827,20 @@ describe("a revision run", () => {
 
       expect(world.rewritten[0]?.body).toStartWith(
         `${NEW_PROSE}\n\nCloses #27\n\n<details>`,
+      );
+    });
+
+    test("replaces the text and keeps the line that refers to the Issue without closing it", async () => {
+      const world = setUp({
+        newBody: NEW_PROSE,
+        issue: ISSUE,
+        prBody: `${PR_PROSE}\n\nRefs #27\n\n${OLD_RECORD}`,
+      });
+
+      await world.start();
+
+      expect(world.rewritten[0]?.body).toStartWith(
+        `${NEW_PROSE}\n\nRefs #27\n\n<details>`,
       );
     });
 

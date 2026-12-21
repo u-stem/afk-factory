@@ -17,6 +17,16 @@ describe("closingSections", () => {
     expect(closingSections(ISSUE, SAME)).toEqual(["Closes #27"]);
   });
 
+  test("refers to the Issue without closing it when the pull request does not close it", () => {
+    expect(closingSections(ISSUE, SAME, false)).toEqual(["Refs #27"]);
+  });
+
+  test("adds nothing for another repository also when it only refers to the Issue", () => {
+    expect(
+      closingSections(ISSUE, { githubId: "R_2", fullName: "acme/blog" }, false),
+    ).toEqual([]);
+  });
+
   test("tells the repository by its ID, also when the name changed", () => {
     expect(
       closingSections(ISSUE, { githubId: "R_1", fullName: "acme/new" }),

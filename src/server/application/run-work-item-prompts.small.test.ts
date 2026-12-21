@@ -2130,6 +2130,18 @@ describe("the prompts for the additional sections", () => {
 });
 
 describe("prTextPrompt", () => {
+  test("asks for the parts that were asked for but left out", () => {
+    expect(prTextPrompt(BASE, nonce)).toContain(
+      "- `omitted` に、作業項目で頼まれたが、この PR で入れなかった部分を、1件ずつ挙げてください。",
+    );
+  });
+
+  test("tells the agent to take a part as its own decision unless a person left it out", () => {
+    expect(prTextPrompt(BASE, nonce)).toContain(
+      "どちらか迷うときも、`agent` にします。",
+    );
+  });
+
   test("tells the agent to use this template over the one that the repository documents name", () => {
     expect(prTextPrompt(BASE, nonce)).toContain(
       "リポジトリの文書が別のテンプレートを指していても、下のテンプレートを使ってください。",
@@ -2185,11 +2197,21 @@ describe("prTextPrompt for an answer in text", () => {
   });
 
   test("tells what the third line is", () => {
-    expect(prompt).toContain("  - 3行目は `===BODY===` だけにします。");
+    expect(prompt).toContain("  - 3行目は `===OMITTED===` だけにします。");
+  });
+
+  test("tells that the left out parts come before the body marker", () => {
+    expect(prompt).toContain(
+      "  - 4行目から、`===BODY===` の行の前までは、`omitted` の JSON の並びです。なければ `[]` と書きます。",
+    );
+  });
+
+  test("tells what the line after the left out parts is", () => {
+    expect(prompt).toContain("  - 次の行は `===BODY===` だけにします。");
   });
 
   test("tells that everything after is the body", () => {
-    expect(prompt).toContain("  - 4行目から後ろが、すべて本文です。");
+    expect(prompt).toContain("  - その次の行から後ろが、すべて本文です。");
   });
 
   test("tells the agent not to call a tool", () => {

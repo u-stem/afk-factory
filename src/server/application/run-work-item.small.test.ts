@@ -20,7 +20,7 @@ import type {
   LeakScanResult,
   LeakTextInput,
 } from "@/server/application/ports/leak-scanner";
-import type { PrText } from "@/server/application/ports/pr-text";
+import type { ImplementationPrText } from "@/server/application/ports/pr-text";
 import type { ProductStageRead } from "@/server/application/ports/product-stage";
 import type { PullRequestHost } from "@/server/application/ports/pull-request-host";
 import type { RepoConfig } from "@/server/application/ports/repo-config";
@@ -252,10 +252,18 @@ const REPOSITORY_STAGE: StageExtensions = {
 };
 
 // エージェントが形に沿って返した、PR の題と本文。偽の読み方は、この値だけを読める。
-const PR_OUTPUT = {
+const PR_OUTPUT: ImplementationPrText = {
   title: "feat: add search",
   body: "## 何を変えたか\n\n検索",
+  omitted: [],
 };
+
+// 入れなかった部分がないときに、ファクトリーが本文の後に足す節。
+const NO_OMISSIONS = "## 頼まれた範囲で入れなかったこと\n\nなし";
+
+// 入れなかった部分を読めなかったとき(代わりの本文)に、ファクトリーが本文の後に足す節。
+const UNREAD_OMISSIONS =
+  "## 頼まれた範囲で入れなかったこと\n\nエージェントの答えから読めなかったため、確かめられていません。";
 
 // 文で答えさせた起動(`denyToolCalls`)で、エージェントが形に沿って返した、PR の題と本文の文。偽の読み方は、この文だけを読める。
 const PR_OUTPUT_TEXT = `===TITLE===\n${PR_OUTPUT.title}\n===BODY===\n${PR_OUTPUT.body}`;
@@ -1067,9 +1075,9 @@ function setUp(options: Options = {}) {
     },
     prText: {
       jsonSchema: SCHEMA,
-      parse: (value): PrText | undefined =>
+      parse: (value): ImplementationPrText | undefined =>
         value === PR_OUTPUT ? PR_OUTPUT : undefined,
-      parseText: (text): PrText | undefined =>
+      parseText: (text): ImplementationPrText | undefined =>
         text === PR_OUTPUT_TEXT ? PR_OUTPUT : undefined,
     },
     // 実装の項目は、修正の実行ではないので、答えを書かせない。
@@ -1247,7 +1255,9 @@ const OPEN_PR = {
 async function composedRecord(options: Options = {}): Promise<string> {
   const world = setUp(options);
   await world.start();
-  return (world.created[0]?.body ?? "").slice(`${PR_OUTPUT.body}\n\n`.length);
+  return (world.created[0]?.body ?? "").slice(
+    `${PR_OUTPUT.body}\n\n${NO_OMISSIONS}\n\n`.length,
+  );
 }
 
 // 実行が作った PR の記録の後に、再開した実行が使う、本文の主張の確かめの結果。作った実行が保存したものである。
@@ -1302,7 +1312,7 @@ describe("createRunWorkItem", () => {
           flags: [],
         },
         risk: { tier: "low", reasons: [] },
-        prBody: PR_OUTPUT.body,
+        prBody: `${PR_OUTPUT.body}\n\n${NO_OMISSIONS}`,
       });
     });
 
@@ -1515,6 +1525,7 @@ describe("createRunWorkItem", () => {
         [
           "## 何を変えたか",
           "検索",
+          NO_OMISSIONS,
           "<details>",
           "<summary>ファクトリーの記録</summary>",
           "危険度: 低",
@@ -3066,7 +3077,7 @@ describe("createRunWorkItem", () => {
       await world.start();
 
       expect(world.textScans.map(({ title, body }) => [title, body])).toEqual([
-        [PR_OUTPUT.title, PR_OUTPUT.body],
+        [PR_OUTPUT.title, `${PR_OUTPUT.body}\n\n${NO_OMISSIONS}`],
       ]);
     });
 
@@ -3078,7 +3089,7 @@ describe("createRunWorkItem", () => {
       await world.start();
 
       expect(world.textScans.map(({ title, body }) => [title, body])).toEqual([
-        ["Add search", "Implemented the search."],
+        ["Add search", `Implemented the search.\n\n${UNREAD_OMISSIONS}`],
       ]);
     });
 
@@ -3096,7 +3107,7 @@ describe("createRunWorkItem", () => {
       await world.start();
 
       expect(world.textScans.map(({ title, body }) => [title, body])).toEqual([
-        ["Add search", "Work summary."],
+        ["Add search", `Work summary.\n\n${UNREAD_OMISSIONS}`],
       ]);
     });
 
@@ -3114,7 +3125,7 @@ describe("createRunWorkItem", () => {
       await world.start();
 
       expect(world.textScans.map(({ body }) => body)).toEqual([
-        "Sure.\nraw answer",
+        `Sure.\nraw answer\n\n${UNREAD_OMISSIONS}`,
       ]);
     });
 
@@ -3129,7 +3140,9 @@ describe("createRunWorkItem", () => {
 
       await world.start();
 
-      expect(world.textScans.map(({ body }) => body)).toEqual(["The text."]);
+      expect(world.textScans.map(({ body }) => body)).toEqual([
+        `The text.\n\n${UNREAD_OMISSIONS}`,
+      ]);
     });
 
     test("fails with leak_found and the findings", async () => {
@@ -3630,7 +3643,7 @@ describe("createRunWorkItem", () => {
         await world.start();
 
         expect(world.created[0]?.body).toContain(
-          "Implemented the search.\n\n<details>\n\n<summary>ファクトリーの記録",
+          `Implemented the search.\n\n${UNREAD_OMISSIONS}\n\n<details>\n\n<summary>ファクトリーの記録`,
         );
       });
 
@@ -3899,7 +3912,7 @@ describe("createRunWorkItem", () => {
         await world.start();
 
         expect(world.created[0]?.body).toContain(
-          "作業の最後の文は残っていません。\n\n<details>",
+          `作業の最後の文は残っていません。\n\n${UNREAD_OMISSIONS}\n\n<details>`,
         );
       });
 
@@ -3930,7 +3943,7 @@ describe("createRunWorkItem", () => {
       await world.start();
 
       expect(world.created[0]?.body).toContain(
-        "done\n```ts\ncode\n```\n\n<details>",
+        `done\n\`\`\`ts\ncode\n\`\`\`\n\n${UNREAD_OMISSIONS}\n\n<details>`,
       );
     });
 
@@ -4004,22 +4017,22 @@ describe("createRunWorkItem", () => {
       [
         "open comment",
         "text\n<!-- note",
-        "text\n<!-- note\n\n-->\n\n<details>",
+        `text\n<!-- note\n\n-->\n\n${UNREAD_OMISSIONS}\n\n<details>`,
       ],
       [
         "open details",
         "<details><summary>a</summary>\n\n<details>\n\nb\n\n</details>",
-        "</details>\n\n</details>\n\n<details>\n\n<summary>ファクトリーの記録",
+        `</details>\n\n</details>\n\n${UNREAD_OMISSIONS}\n\n<details>\n\n<summary>ファクトリーの記録`,
       ],
       [
         "open details with attributes",
         "<DETAILS open>\n\nb",
-        "b\n\n</details>\n\n<details>\n\n<summary>ファクトリーの記録",
+        `b\n\n</details>\n\n${UNREAD_OMISSIONS}\n\n<details>\n\n<summary>ファクトリーの記録`,
       ],
       [
         "open comment after open details",
         "<details>\n\n<!-- note",
-        "<!-- note\n\n-->\n\n</details>\n\n<details>",
+        `<!-- note\n\n-->\n\n</details>\n\n${UNREAD_OMISSIONS}\n\n<details>`,
       ],
     ])(
       "closes what the agent left open before the record (%s)",
@@ -4041,7 +4054,9 @@ describe("createRunWorkItem", () => {
 
       await world.start();
 
-      expect(world.created[0]?.body).toStartWith(`${body}\n\n<details>`);
+      expect(world.created[0]?.body).toStartWith(
+        `${body}\n\n${UNREAD_OMISSIONS}\n\n<details>`,
+      );
     });
 
     test.each([

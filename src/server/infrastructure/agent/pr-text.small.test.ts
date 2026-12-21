@@ -1,8 +1,10 @@
 import { describe, expect, test } from "bun:test";
 
 import { PR_BODY_LIMIT } from "@/server/domain/pr-body";
+import { PR_OMISSION_LIMITS } from "@/server/domain/pr-omissions";
 import {
   PR_TEXT_BODY_MARKER,
+  PR_TEXT_OMITTED_MARKER,
   PR_TEXT_TITLE_MARKER,
 } from "@/server/domain/pr-text-answer";
 import { SETUP_PR_LIMITS } from "@/server/domain/setup-pr";
@@ -32,6 +34,49 @@ describe("PR_TEXT_FORMAT.parse", () => {
   ])("returns undefined (%s)", (_case, value) => {
     expect(PR_TEXT_FORMAT.parse(value)).toBeUndefined();
   });
+
+  test("reads the parts that were left out", () => {
+    const omitted = [
+      { part: "整理", reason: "設定がない", decidedBy: "human" as const },
+    ];
+
+    expect(
+      PR_TEXT_FORMAT.parse({ title: "feat: add search", body: "", omitted }),
+    ).toEqual({ title: "feat: add search", body: "", omitted });
+  });
+
+  test.each([
+    ["not a list", "none"],
+    [
+      "an unknown decider",
+      [{ part: "整理", reason: "設定がない", decidedBy: "someone" }],
+    ],
+    [
+      "a part over the limit",
+      [
+        {
+          part: "a".repeat(PR_OMISSION_LIMITS.part + 1),
+          reason: "",
+          decidedBy: "agent",
+        },
+      ],
+    ],
+    [
+      "too many parts",
+      Array.from({ length: PR_OMISSION_LIMITS.omitted + 1 }, () => ({
+        part: "a",
+        reason: "b",
+        decidedBy: "agent",
+      })),
+    ],
+  ])(
+    "keeps the title and the body without the left out parts (%s)",
+    (_case, omitted) => {
+      expect(
+        PR_TEXT_FORMAT.parse({ title: "feat: add search", body: "", omitted }),
+      ).toEqual({ title: "feat: add search", body: "" });
+    },
+  );
 });
 
 describe("PR_TEXT_FORMAT.parseText", () => {
@@ -50,6 +95,37 @@ describe("PR_TEXT_FORMAT.parseText", () => {
 
   test("returns undefined for a title that is only spaces", () => {
     expect(PR_TEXT_FORMAT.parseText(answer(" ", "body"))).toBeUndefined();
+  });
+
+  const withOmitted = (omitted: string) =>
+    [
+      PR_TEXT_TITLE_MARKER,
+      "feat: add search",
+      PR_TEXT_OMITTED_MARKER,
+      omitted,
+      PR_TEXT_BODY_MARKER,
+      "## 概要",
+    ].join("\n");
+
+  test("reads the parts that were left out", () => {
+    expect(
+      PR_TEXT_FORMAT.parseText(
+        withOmitted(
+          '[{"part":"整理","reason":"設定がない","decidedBy":"agent"}]',
+        ),
+      ),
+    ).toEqual({
+      title: "feat: add search",
+      body: "## 概要",
+      omitted: [{ part: "整理", reason: "設定がない", decidedBy: "agent" }],
+    });
+  });
+
+  test("keeps the title and the body when the left out parts are not JSON", () => {
+    expect(PR_TEXT_FORMAT.parseText(withOmitted("なし"))).toEqual({
+      title: "feat: add search",
+      body: "## 概要",
+    });
   });
 });
 
@@ -203,12 +279,19 @@ describe("SETUP_PR_TEXT_FORMAT.parse", () => {
 });
 
 describe("PR_TEXT_FORMAT.jsonSchema", () => {
-  test("asks for the title and the body", () => {
-    expect(JSON.parse(PR_TEXT_FORMAT.jsonSchema)).toEqual({
-      type: "object",
-      properties: { title: { type: "string" }, body: { type: "string" } },
-      required: ["title", "body"],
-    });
+  test("asks for the title, the body and the parts that were left out", () => {
+    expect(JSON.parse(PR_TEXT_FORMAT.jsonSchema).required).toEqual([
+      "title",
+      "body",
+      "omitted",
+    ]);
+  });
+
+  test("asks who left each part out", () => {
+    expect(
+      JSON.parse(PR_TEXT_FORMAT.jsonSchema).properties.omitted.items.properties
+        .decidedBy.enum,
+    ).toEqual(["human", "agent"]);
   });
 
   test("is satisfied by the answer that the reader reads", () => {
@@ -216,13 +299,18 @@ describe("PR_TEXT_FORMAT.jsonSchema", () => {
       satisfiesJsonSchema(PR_TEXT_FORMAT.jsonSchema, {
         title: "feat: add search",
         body: "## 何を変えたか",
+        omitted: [{ part: "整理", reason: "設定がない", decidedBy: "human" }],
       }),
     ).toBe(true);
   });
 
   test("leaves the blank title to the reader", () => {
     expect(
-      satisfiesJsonSchema(PR_TEXT_FORMAT.jsonSchema, { title: "", body: "" }),
+      satisfiesJsonSchema(PR_TEXT_FORMAT.jsonSchema, {
+        title: "",
+        body: "",
+        omitted: [],
+      }),
     ).toBe(true);
   });
 });
