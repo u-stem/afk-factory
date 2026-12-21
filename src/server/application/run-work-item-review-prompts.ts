@@ -45,6 +45,15 @@ export const REVIEW_ASPECTS_LINE =
 export const REVIEW_TAMPERING_LINE =
   "- 検証を通すだけで、課題を解いていない変更も探してください。例は、既存のテストの期待値の書き換え、テストを飛ばす書き方の足し込み、テストの入力を見分けて結果を変えるコードです。";
 
+/**
+ * 既存の判定や決まりの写しを、元とほかの写しに照らさせる行。PR のレビューと、PR 前のレビューが共有する。
+ *
+ * 写しの境界(どの入力で結果が分かれるか)が元と食い違う誤りを、実装の段の決まり(`COPIED_RULES`)と同じ観点で、レビューでも探させる。
+ * どのプロダクトのリポジトリにも効くように、照らす相手の名前は書かず、種類だけを挙げる。
+ */
+export const REVIEW_COPIES_LINE =
+  "- 変更が、既存の判定や決まり(関数の条件、検査、頼みの文、文書の決まりなど)の写しを作るか変えるときは、元とほかの写しを検索してください。境界(どの入力で結果が分かれるか)か文言が食い違っていれば、指摘にしてください。";
+
 /** 見つけた点を、後の報告のために覚えさせる行。 */
 export const REVIEW_REMEMBER_LINE =
   "- 見つけた点は、ファイルのパスと行を覚えておいてください。後で、報告を頼みます。確かめていないことは、確かめていないと分かるように覚えておいてください。";
@@ -172,6 +181,7 @@ export function reviewPrompt(
     ...ciLines(input.ci, nextNonce),
     REVIEW_ASPECTS_LINE,
     REVIEW_TAMPERING_LINE,
+    REVIEW_COPIES_LINE,
     ...(input.touchesUi === true ? UI_RULES_LINES : []),
     REVIEW_REMEMBER_LINE,
     "- 指示にある、Issue を閉じる語（`close`、`fix`、`resolve` の活用形）の後ろへ参照を続けて書かない決まりは、あなたが文を書くときの決まりです。レビューの基準にしません。",
