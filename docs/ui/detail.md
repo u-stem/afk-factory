@@ -1473,6 +1473,7 @@
   - 語の SSOT は、`src/shared/risk-tier-text.ts` の `RISK_LABEL` と `RISK_TIER_LABELS` である
     - 理由の名前は、サーバーが決めて、API の `reason` で返す（`riskReasonLabel`）
   - `afkctl show` は、この行を属性には出さず、実行の行の下に、実行ごとに出す
+    - 例は、「危険度: 高（マイグレーション）」である
   - PR 後のレビューを自動で頼んだときは、理由の行の下に、そのことを1行で出す
     - 例: 「PR 後のレビューを自動で依頼（危険度が高、200行以上）」
     - 理由の行と同じく、控えめな色で、高さごと出入りする
@@ -1481,7 +1482,6 @@
       - 同じ PR の実行のうち、持っている実行のものを出す（`currentAutoReviewOf`）
     - 語の SSOT は、`src/shared/risk-tier-text.ts` の `autoReviewLine` である
       - 理由の名前は、サーバーが決めて、API の `reason` で返す（`autoReviewReasonLabel`）
-    - 例は、「危険度: 高（マイグレーション）」である
 - 「マージ後」は、マージした PR の、マージのコミットの CI の様子を出す
   - CI の様子を見せるものがある項目にだけ出す
     - マージのコミットの CI を待っている項目
