@@ -136,6 +136,8 @@ function setUp(options: Options = {}) {
   const scans: { from: string; to: string }[] = [];
   const diffs: { from: string; to: string }[] = [];
   const written: (readonly TreeChange[])[] = [];
+  // 題と本文を書く関数が受け取った、検証した先頭。
+  const textHeads: string[] = [];
   const sectionScans: string[] = [];
   const sectionScanPoints: number[] = [];
   const rewritten: string[] = [];
@@ -368,9 +370,10 @@ function setUp(options: Options = {}) {
   };
   return {
     run: () =>
-      publish(context, verified, async (changes) => {
+      publish(context, verified, async (changes, head) => {
         events.push("text");
         written.push(changes);
+        textHeads.push(head);
         return options.text ?? TEXT;
       }),
     reviews,
@@ -383,6 +386,7 @@ function setUp(options: Options = {}) {
     rewritten,
     diffs,
     written,
+    textHeads,
     events,
     finished,
   };
@@ -479,6 +483,14 @@ describe("publish with the fix of the review findings", () => {
       await world.run();
 
       expect(world.pushed).toEqual([FIXED]);
+    });
+
+    test("gives the text the head of the fix, so the title follows its commits too", async () => {
+      const world = setUp({ findings: MUST, fixTip: FIXED });
+
+      await world.run();
+
+      expect(world.textHeads).toEqual([FIXED]);
     });
 
     test("creates the pull request at the commit of the fix", async () => {
