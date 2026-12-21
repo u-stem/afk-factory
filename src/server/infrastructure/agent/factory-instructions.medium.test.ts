@@ -138,6 +138,12 @@ describe("the instructions of the factory stage", () => {
     );
   });
 
+  test("tell the agent to rewrite files with Edit and Write, and to stop a script whose original text is not found as many times as expected", () => {
+    expect(instructions).toContain(
+      "- ファイルの中身を書き換えるときは、Edit と Write の道具を使ってください。何か所も直すときは、Edit を1回の応答にまとめて並べて呼んでください。\n- スクリプトで置き換えるとき（同じ置き換えを多くのファイルにかけるときなど）は、元の文字列が、思った回数だけあることを確かめ、なければ書き換えずに止めてください。\n- 整形の道具、コードの生成、リポジトリのコマンドがファイルを書き換えるのは、この2つの決まりの外です。\n",
+    );
+  });
+
   test("do not tell the agent about the checks that the factory runs, because only some runs are followed by them", () => {
     expect(instructions).not.toContain("検証のコマンドを、すべて流します");
   });
