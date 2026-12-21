@@ -487,6 +487,7 @@ export function factory(overrides: Partial<Factory> = {}): Factory {
         held: false,
         lastReadAt: null,
         failed: false,
+        failures: [],
       },
       pullRequests: {
         enabled: false,
@@ -494,6 +495,7 @@ export function factory(overrides: Partial<Factory> = {}): Factory {
         held: false,
         lastReadAt: null,
         failed: false,
+        failures: [],
       },
     },
     away: null,

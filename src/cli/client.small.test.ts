@@ -1801,6 +1801,7 @@ describe("readGithubNow", () => {
         reading: false,
         lastReadAt: null,
         failed: false,
+        failures: [],
       },
     };
     const { api, calls } = clientFor({

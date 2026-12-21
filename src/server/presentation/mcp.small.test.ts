@@ -439,6 +439,7 @@ const FACTORY: Factory = {
       held: false,
       lastReadAt: null,
       failed: false,
+      failures: [],
     },
     pullRequests: {
       enabled: false,
@@ -446,6 +447,7 @@ const FACTORY: Factory = {
       held: false,
       lastReadAt: null,
       failed: false,
+      failures: [],
     },
   },
   away: null,
@@ -562,6 +564,9 @@ function fakeUseCases(overrides: Partial<McpUseCases> = {}) {
           held: false,
           lastReadAt: new Date("2026-12-18T09:00:00.000Z"),
           failed: true,
+          failures: [
+            { target: "repository", name: "acme/blog", reason: "gh_network" },
+          ],
         },
         pullRequests: {
           enabled: false,
@@ -569,6 +574,7 @@ function fakeUseCases(overrides: Partial<McpUseCases> = {}) {
           held: false,
           lastReadAt: null,
           failed: false,
+          failures: [],
         },
       };
     },
@@ -3286,12 +3292,16 @@ describe("tools/call: results", () => {
         held: false,
         lastReadAt: "2026-12-18T09:00:00.000Z",
         failed: true,
+        failures: [
+          { target: "repository", name: "acme/blog", reason: "gh_network" },
+        ],
       },
       pullRequests: {
         reading: false,
         held: false,
         lastReadAt: null,
         failed: false,
+        failures: [],
       },
     });
   });

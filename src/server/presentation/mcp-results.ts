@@ -1,6 +1,7 @@
 import type { CallToolResult } from "@modelcontextprotocol/sdk/types.js";
 import { z } from "zod";
 
+import { INTAKE_FAILURE_REASONS } from "@/server/application/github-intake-status";
 import { REPO_CONFIG_PROBLEMS } from "@/server/application/ports/repo-config";
 import { AGENT_NAME_PATTERN } from "@/server/domain/agent-telemetry";
 import { AUTO_REVIEW_REASONS } from "@/server/domain/auto-review";
@@ -620,6 +621,19 @@ const githubIntakeRead = z.object({
   held: z.boolean(),
   lastReadAt: z.string().nullable(),
   failed: z.boolean(),
+  failures: z.array(
+    z.union([
+      z.object({
+        target: z.enum(["repository", "product"]),
+        name: z.string(),
+        reason: z.enum(INTAKE_FAILURE_REASONS),
+      }),
+      z.object({
+        target: z.literal("round"),
+        reason: z.literal("unexpected_error"),
+      }),
+    ]),
+  ),
 });
 
 /** ラベルを付けた Issue と PR の読み込みの様子。HTTP の API の `POST /github-intake` の答えから、入切を除いた形である。 */

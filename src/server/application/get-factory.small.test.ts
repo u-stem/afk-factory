@@ -267,6 +267,7 @@ function setUp(options: Options = {}) {
           held: false,
           lastReadAt: null,
           failed: false,
+          failures: [],
         },
         pullRequests: {
           enabled: false,
@@ -274,6 +275,7 @@ function setUp(options: Options = {}) {
           held: false,
           lastReadAt: null,
           failed: false,
+          failures: [],
         },
       }),
     },
@@ -452,6 +454,7 @@ describe("createGetFactory", () => {
           held: false,
           lastReadAt: null,
           failed: false,
+          failures: [],
         },
         pullRequests: {
           enabled: false,
@@ -459,6 +462,7 @@ describe("createGetFactory", () => {
           held: false,
           lastReadAt: null,
           failed: false,
+          failures: [],
         },
       },
       away: null,
