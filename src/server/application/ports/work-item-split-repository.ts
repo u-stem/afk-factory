@@ -1,4 +1,4 @@
-import type { SplitChild } from "@/server/domain/work-item-split";
+import type { ChildState, SplitChild } from "@/server/domain/work-item-split";
 
 /** 作業項目の分割。人が分ける案のある設計を承認して、項目を子に分けたことの記録。 */
 type WorkItemSplit = {
@@ -22,4 +22,11 @@ export interface WorkItemSplitRepository {
   findParentOf(childId: string): string | undefined;
   /** 親の項目の子を、順番(`order`)の順に読む。分けていなければ空。 */
   listChildren(parentId: string): readonly SplitChild[];
+  /**
+   * 親の項目の子を、今の状態と、ごみ箱にあるかと一緒に、順番(`order`)の順に読む。分けていなければ空。
+   *
+   * ごみ箱の子も読む。ごみ箱の子は、完了していない子として数えるため(`ChildState`)。
+   * 状態が読めない子があれば、子の ID を付けた例外を投げる。黙って行を飛ばさない。
+   */
+  listChildStates(parentId: string): readonly (SplitChild & ChildState)[];
 }

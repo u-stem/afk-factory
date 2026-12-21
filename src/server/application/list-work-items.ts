@@ -53,7 +53,7 @@ export type ListedWorkItem = WorkItemSummary & {
   readonly postMergeProblem: PostMergeProblem | null;
   /**
    * 子の完了待ちの親の、子の進み具合。ほかの項目は null。
-   * 一覧が、行の文と、失敗か中止の子があるときに要対応のタブへ置くのに使う。
+   * 一覧が、行の文と、失敗か中止の子か、ごみ箱の子があるときに要対応のタブへ置くのに使う。
    */
   readonly childrenProgress: ChildrenProgress | null;
   /**
@@ -125,10 +125,10 @@ export type ListWorkItems = () => WorkItemList;
 export function createListWorkItems(deps: {
   readonly repository: Pick<
     WorkItemRepository,
-    "listUnfinished" | "countFinished" | "findById"
+    "listUnfinished" | "countFinished"
   >;
-  /** 設計で分けた子。子の完了待ちの親の、子の進み具合を数える。 */
-  readonly splits: Pick<WorkItemSplitRepository, "listChildren">;
+  /** 設計で分けた子。子の完了待ちの親の、子の進み具合を数える。ごみ箱の子も数える(`childrenProgressOf`)。 */
+  readonly splits: Pick<WorkItemSplitRepository, "listChildStates">;
   readonly runs: Pick<RunRepository, "listLatest">;
   readonly products: Pick<ProductRepository, "list">;
   readonly changeRequests: Pick<ChangeRequestRepository, "listQueued">;
@@ -214,16 +214,7 @@ export function createListWorkItems(deps: {
           postMergeProblem: problems.get(item.id) ?? null,
           childrenProgress:
             item.status === "awaiting_children"
-              ? childrenProgressOf(
-                  deps.splits
-                    .listChildren(item.id)
-                    .flatMap(
-                      (child) =>
-                        statuses.get(child.childId) ??
-                        deps.repository.findById(child.childId)?.status ??
-                        [],
-                    ),
-                )
+              ? childrenProgressOf(deps.splits.listChildStates(item.id))
               : null,
           inputState: inputStateOf(item, queuedInputItemIds, unansweredItemIds),
           stopResume: run === null ? "none" : (resuming.get(run.id) ?? "none"),

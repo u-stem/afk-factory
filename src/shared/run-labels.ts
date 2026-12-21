@@ -13,7 +13,7 @@ import type {
   WorkItemSummary,
 } from "@/shared/api-types";
 import {
-  CHILDREN_STALLED_TEXT,
+  childrenHoldText,
   type ChildrenProgressField,
   childrenProgressText,
 } from "@/shared/children-progress-text";
@@ -975,11 +975,11 @@ export function stallReasonText(
       return item.postMergeProblem == null
         ? undefined
         : postMergeBandText(item.postMergeProblem, item.postMergeUnwatched);
-    // 失敗か中止の子があるときは、人が決める。子が進んでいる間は、進まない理由ではない。
+    // 失敗か中止の子か、ごみ箱の子があるときは、人が決める。子が進んでいる間は、進まない理由ではない。
     case "awaiting_children":
-      return item.childrenProgress?.stalled === true
-        ? CHILDREN_STALLED_TEXT
-        : undefined;
+      return item.childrenProgress == null
+        ? undefined
+        : childrenHoldText(item.childrenProgress);
     case "running":
     case "in_review":
     case "reported":
@@ -1117,7 +1117,7 @@ export type RowNote = (
  * ほかに付け足す文がなければ、その文だけを付け足す。ほかの文は、1つだけ出す決まりだが、この文は並べて出す。
  * 項目の状態とは別の事実で、ほかの文を隠さず、ほかの文にも隠されないため。
  * マージのコミットの CI を待つ項目は、PR の番号(GitHub で CI を確かめに行ける近道)を出し、その後ろに、人に知らせる問題(`postMergeProblem`)の文を添える。
- * 子の完了待ちの親は、子の進み具合(`childrenProgress`)を出す。失敗か中止の子があれば、そのことも言う。
+ * 子の完了待ちの親は、子の進み具合(`childrenProgress`)を出す。失敗か中止の子か、ごみ箱の子があれば、そのことも言う。
  *
  * @param item 行の作業項目。実行を始めていない修正依頼があるかと、PR が衝突しているかは、確認待ちの行の文に使う。
  *   `issueChanged` は、元の Issue に、確認済みにしていない変化があるか。省くと、変化はないとする。
@@ -1181,7 +1181,7 @@ function stateRowNoteOf(
   now: number,
   timeZone?: string,
 ): RowNote | undefined {
-  // 子の完了待ちの親の行には、子の進み具合を出す。失敗か中止の子があれば、そのことも言う。
+  // 子の完了待ちの親の行には、子の進み具合を出す。失敗か中止の子か、ごみ箱の子があれば、そのことも言う。
   if (item.status === "awaiting_children") {
     return item.childrenProgress == null
       ? undefined

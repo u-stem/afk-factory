@@ -371,23 +371,28 @@ function finishParentIfChildrenDone(
 
 // 親が子の完了待ちで、子がすべて完了なら、同じトランザクションで親を完了にする。子の項目でも、分けていない項目でも、何もしない。
 // 親の元の Issue を閉じる予定も足す。閉じるのは、背景の回(`close-issues.ts`)である。
-// 中止か失敗の子が1つでもあれば、親は待ったままにする。人が決めるまで、自動では完了にしない。
-// 子が完了へ移るときのほかに、親をごみ箱から戻すときと、子を完全に消したときにも呼ぶ。
-// どちらも、子はもう完了へ移らないので、ここで確かめないと、親を完了にする機会が来ないため。
+// 中止か失敗の子か、ごみ箱の子が1つでもあれば、親は待ったままにする。人が決めるまで、自動では完了にしない。
+// 子が完了へ移るときのほかに、親か子をごみ箱から戻すときと、子を完全に消したときにも呼ぶ。
+// どれも、子はもう完了へ移らないので、ここで確かめないと、親を完了にする機会が来ないため。
 function finishParentWhenChildrenDone(
   tx: Transaction,
   parentId: string,
   at: Date,
 ): void {
+  // ごみ箱の子も読む。ごみ箱の子は、完了していても、完了とみなさない(`allChildrenDone`)。
   const rows = tx
-    .select({ status: workItems.status })
+    .select({ status: workItems.status, deletedAt: workItems.deletedAt })
     .from(workItemSplitChildren)
     .innerJoin(workItems, eq(workItems.id, workItemSplitChildren.childId))
     .where(eq(workItemSplitChildren.parentId, parentId))
     .all();
   // 読めない状態の子は、完了とみなさない。黙って数から外すと、残りの子だけで親を完了にしてしまうため。
-  const statuses = rows.map((row) => row.status).filter(isWorkItemStatus);
-  if (statuses.length !== rows.length || !allChildrenDone(statuses)) return;
+  const children = rows.flatMap((row) =>
+    isWorkItemStatus(row.status)
+      ? [{ status: row.status, deleted: row.deletedAt !== null }]
+      : [],
+  );
+  if (children.length !== rows.length || !allChildrenDone(children)) return;
   const finished = tx
     .update(workItems)
     .set({ status: "done", finishedAt: at })
@@ -692,6 +697,8 @@ export function createSqliteWorkItemRepository(
           if (found.length === 0) return false;
           // ごみ箱にある間に子がすべて完了した親は、ここで完了にする。
           finishParentWhenChildrenDone(tx, id, restoredAt);
+          // 完了の子を戻して、残りの子もすべて完了なら、その親を完了にする。ごみ箱の子は、完了とみなさないため。
+          finishParentIfChildrenDone(tx, id, restoredAt);
           return true;
         },
         { behavior: "immediate" },

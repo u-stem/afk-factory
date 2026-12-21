@@ -1,12 +1,17 @@
 import { describe, expect, test } from "bun:test";
 
 import { FLOW_PATTERN_NAMES } from "@/server/domain/flow-pattern";
-import { flowOf, WORK_ITEM_KINDS } from "@/server/domain/work-item";
+import {
+  flowOf,
+  WORK_ITEM_KINDS,
+  type WorkItemStatus,
+} from "@/server/domain/work-item";
 import {
   allChildrenDone,
   checkSplit,
   childDescription,
   childrenProgressOf,
+  type ChildState,
   type DesignChild,
   isSplittable,
   predecessorsMerged,
@@ -227,38 +232,57 @@ describe("predecessorsMerged", () => {
     ["a predecessor that is done", [2], true],
     ["a predecessor in review", [3], false],
     ["a predecessor that is missing", [9], false],
+    ["a predecessor in the trash", [4], false],
   ] as const)("answers for %s", (_case, dependsOn, expected) => {
     expect(
       predecessorsMerged({ dependsOn }, [
-        { order: 1, status: "merge_checking" },
-        { order: 2, status: "done" },
-        { order: 3, status: "in_review" },
+        { order: 1, status: "merge_checking", deleted: false },
+        { order: 2, status: "done", deleted: false },
+        { order: 3, status: "in_review", deleted: false },
+        { order: 4, status: "done", deleted: true },
       ]),
     ).toBe(expected);
   });
 });
 
+// 子の状態を、ごみ箱にない子の状態にする。
+const alive = (status: WorkItemStatus): ChildState => ({
+  status,
+  deleted: false,
+});
+
 describe("childrenProgressOf", () => {
   test("counts the children that are done and tells a failed or canceled one", () => {
     expect([
-      childrenProgressOf(["done", "running"]),
-      childrenProgressOf(["done", "failed"]),
-      childrenProgressOf(["canceled"]),
+      childrenProgressOf([alive("done"), alive("running")]),
+      childrenProgressOf([alive("done"), alive("failed")]),
+      childrenProgressOf([alive("canceled")]),
     ]).toEqual([
-      { done: 1, total: 2, stalled: false },
-      { done: 1, total: 2, stalled: true },
-      { done: 0, total: 1, stalled: true },
+      { done: 1, total: 2, stalled: false, trashed: false },
+      { done: 1, total: 2, stalled: true, trashed: false },
+      { done: 0, total: 1, stalled: true, trashed: false },
     ]);
+  });
+
+  test("counts a child in the trash in the total but not in the done", () => {
+    expect(
+      childrenProgressOf([
+        alive("done"),
+        { status: "done", deleted: true },
+        { status: "canceled", deleted: true },
+      ]),
+    ).toEqual({ done: 1, total: 3, stalled: false, trashed: true });
   });
 });
 
 describe("allChildrenDone", () => {
   test.each([
     [[], false],
-    [["done", "done"], true],
-    [["done", "canceled"], false],
-    [["done", "merge_checking"], false],
-  ] as const)("answers for %j", (statuses, expected) => {
-    expect(allChildrenDone(statuses)).toBe(expected);
+    [[alive("done"), alive("done")], true],
+    [[alive("done"), alive("canceled")], false],
+    [[alive("done"), alive("merge_checking")], false],
+    [[alive("done"), { status: "done", deleted: true }], false],
+  ] as const)("answers for %j", (children, expected) => {
+    expect(allChildrenDone(children)).toBe(expected);
   });
 });

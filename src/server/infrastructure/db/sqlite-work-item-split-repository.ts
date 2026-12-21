@@ -2,9 +2,11 @@ import { asc, eq } from "drizzle-orm";
 import { z } from "zod";
 
 import type { WorkItemSplitRepository } from "@/server/application/ports/work-item-split-repository";
+import { isWorkItemStatus } from "@/server/domain/work-item";
 import type { SplitChild } from "@/server/domain/work-item-split";
 import type { AppDatabase } from "@/server/infrastructure/db/open-database";
 import {
+  workItems,
   workItemSplitChildren,
   workItemSplits,
 } from "@/server/infrastructure/db/schema";
@@ -74,6 +76,33 @@ export function createSqliteWorkItemSplitRepository(
         .orderBy(asc(workItemSplitChildren.order))
         .all()
         .map(toSplitChild);
+    },
+
+    listChildStates(parentId) {
+      // ごみ箱の子も読むので、削除の印で絞らない。
+      return db
+        .select({
+          child: workItemSplitChildren,
+          status: workItems.status,
+          deletedAt: workItems.deletedAt,
+        })
+        .from(workItemSplitChildren)
+        .innerJoin(workItems, eq(workItems.id, workItemSplitChildren.childId))
+        .where(eq(workItemSplitChildren.parentId, parentId))
+        .orderBy(asc(workItemSplitChildren.order))
+        .all()
+        .map(({ child, status, deletedAt }) => {
+          if (!isWorkItemStatus(status)) {
+            throw new Error(
+              `Work item split child ${child.childId} has an unknown status`,
+            );
+          }
+          return {
+            ...toSplitChild(child),
+            status,
+            deleted: deletedAt !== null,
+          };
+        });
     },
   };
 }
