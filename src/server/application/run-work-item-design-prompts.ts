@@ -134,6 +134,7 @@ function splitGuideText(criteriaCount: number): string {
  * @param exceeded 前の答えが超えた上限。上限を超えたためでなければ、空か省く。
  * @param answer 答えの渡し方(`AnswerForm`)。`text` のときは、答えの形も頼む。省くと `structured`。
  * @param problem 前の答えの分ける案を受け取らなかった理由。ほかの理由で受け取らなかったときは省く。
+ * @param childItemLimit 子ごとにまとめた説明の上限(`childItemDescriptionLimit`)。省くと、作業項目の説明の上限。
  * @returns エージェントに渡す文。
  */
 export function designReportPrompt(
@@ -142,6 +143,7 @@ export function designReportPrompt(
   exceeded: readonly ExceededDesignLimit[] = [],
   answer: AnswerForm = "structured",
   problem?: SplitProblem,
+  childItemLimit: number = DESCRIPTION_MAX_LENGTH,
 ): string {
   const limits = DESIGN_FIELD_LIMITS;
   return [
@@ -163,14 +165,17 @@ export function designReportPrompt(
     `- \`openQuestions\`: 実装の前に決まっていない点。1件を1文にします。1件は、${limits.openQuestion}文字までです。${limits.openQuestions}件までです。なければ、空にしてください。`,
     "  - 勧める選択肢と、勧める理由を、同じ文の中に書いてください(例: 「書き出す期間の上限は、30日と1年のどちらにするか(30日を勧める。ほとんどの利用が、30日の内に収まるため)。」)。選択肢を考えられる点には、必ず勧めを付けてください。人が設計を承認すると、勧めを受け入れたことになり、実装は、その選択肢で、もう一度問わずに進みます。",
     "  - 勧めを付けなくてよいのは、決めるのに、人だけが持つもの(アカウント、認証情報、リポジトリの外での決定)が要るときだけです。そのときは、なぜ勧められないかを、同じ文の中に書いてください。",
-    ...splitFieldLines(split),
+    ...splitFieldLines(split, childItemLimit),
     "- 上限を超えた答えは、受け取りません。ファクトリーは、切ってから受け取ることをしません。上限の内側に収めてください。",
     "- `approach` は、画面で Markdown として読まれます。段落は短くし、コードは言語名を付けたコードの囲みに入れ、識別子とファイル名はバッククォートで囲んでください。HTML のタグと、`@名前` は書かないでください。",
   ].join("\n");
 }
 
 // 分ける案の欄の書き方と上限。分けられない項目には、子を空にして理由を書くことだけを頼む。
-function splitFieldLines(split: SplitContext): string[] {
+function splitFieldLines(
+  split: SplitContext,
+  childItemLimit: number,
+): string[] {
   const limits = DESIGN_FIELD_LIMITS;
   const reason = `\`noSplitReason\` に、分けない理由を1行で書いてください。${limits.noSplitReason}文字までです。`;
   const criteriaCount = criteriaToShare(split);
@@ -186,7 +191,7 @@ function splitFieldLines(split: SplitContext): string[] {
     `    - \`title\`: 子の題。1行で、${limits.childTitle}文字までです。`,
     `    - \`description\`: 子の説明。${limits.childDescription}文字までです。画面で Markdown として読まれるので、書き方は \`approach\` と同じです。`,
     "      - 子の実装のセッションに渡るのは、子の題と説明、受け持つ受け入れ条件、設計の `summary` と `approach`、子の順番、親の題だけです。`files`、`openQuestions`、要件のほかの欄は渡りません。子に要ることは、決まっていない点で勧めた選択肢も含めて、子の説明に書いてください。勧めのない、決まっていない点は、関わる子の説明に、まだ決まっていないと分かるように書いてください。",
-    `      - ファクトリーは、渡すものを、子ごとに1つの説明にまとめます。まとめた説明は、${DESCRIPTION_MAX_LENGTH}文字までです。\`approach\` は、どの子の説明にも全文が入ります。\`approach\` と子の説明が、それぞれの上限の内側でも、合計で超えることがあるので、短く書いてください。`,
+    `      - ファクトリーは、渡すものを、子ごとに1つの説明にまとめます。まとめた説明は、${childItemLimit}文字までです。\`approach\` は、どの子の説明にも全文が入ります。\`approach\` と子の説明が、それぞれの上限の内側でも、合計で超えることがあるので、短く書いてください。`,
     `    - \`criteria\`: 子が受け持つ受け入れ条件の番号の並び。要件の受け入れ条件を、上から1行ずつ、1から${criteriaCount}まで数えた番号です。1件以上書いてください。どの番号も、ちょうど1つの子が受け持ちます。`,
     "    - `order`: 子の順番。1から子の件数まで、1つずつ付けます。",
     "    - `dependsOn`: 子が頼る、前の子の `order` の並び。自分より小さい番号だけを書けます。頼る子がなければ、空にしてください。",

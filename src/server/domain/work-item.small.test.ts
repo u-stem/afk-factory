@@ -4,6 +4,7 @@ import type { FieldError } from "@/server/domain/validation";
 import {
   ADDABLE_KINDS,
   applyWorkItemChanges,
+  childItemDescriptionLimit,
   createWorkItem,
   crossesFlowBoundary,
   FINISHED_WORK_ITEM_STATUSES,
@@ -35,6 +36,17 @@ const OTHER_PRODUCT = "product-other";
 const WEB = "acme/web";
 const API = "acme/api";
 const NOTES = "acme/notes";
+
+describe("childItemDescriptionLimit", () => {
+  test.each([
+    ["leaves room for a short title to grow", "Search", 9806],
+    ["counts the title as the user sees it", "👨‍👩‍👧", 9801],
+    ["takes nothing off for a title at its limit", "a".repeat(200), 10_000],
+    ["adds nothing for a title over its limit", "a".repeat(201), 10_000],
+  ])("%s", (_case, title, limit) => {
+    expect(childItemDescriptionLimit(title)).toBe(limit);
+  });
+});
 
 // 生きているプロダクトは ALIVE_PRODUCT と OTHER_PRODUCT だけ。ほかの ID は、消したか、ないプロダクトとして扱う。
 const REPOSITORIES = new Map<string, readonly string[]>([

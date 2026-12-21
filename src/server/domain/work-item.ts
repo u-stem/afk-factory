@@ -22,6 +22,22 @@ import {
 export const TITLE_MAX_LENGTH = 200;
 export const DESCRIPTION_MAX_LENGTH = 10_000;
 
+/**
+ * 分ける案を受け取るときの、子の組み立てた説明(`childDescription`)の上限を答える。
+ *
+ * 子の説明には、親の題が入る。親の題は、設計の承認を待つ間も変えられ、子は承認の時点の題で組み立てる。
+ * 後で題が上限まで伸びても、子の説明が `DESCRIPTION_MAX_LENGTH` に収まるように、題が伸びうる分を引いておく。
+ *
+ * @param parentTitle 今の親の題。
+ * @returns 書記素の数。
+ */
+export function childItemDescriptionLimit(parentTitle: string): number {
+  return (
+    DESCRIPTION_MAX_LENGTH -
+    Math.max(0, TITLE_MAX_LENGTH - countGraphemes(parentTitle))
+  );
+}
+
 export const WORK_ITEM_KINDS = [
   "feature",
   "bug",

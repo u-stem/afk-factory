@@ -887,6 +887,12 @@ describe("designReportPrompt for the split", () => {
     expect(designReportPrompt(SPLITTABLE, false)).toContain(text);
   });
 
+  test("states the limit of the whole description that it is given", () => {
+    expect(
+      designReportPrompt(SPLITTABLE, false, [], "structured", undefined, 9806),
+    ).toContain("まとめた説明は、9806文字までです。");
+  });
+
   test("tells the shape of the split when it asks in the text", () => {
     expect(designReportPrompt(SPLITTABLE, false, [], "text")).toContain(
       "`split` は、`children` と `noSplitReason` を持つ値1つです。",

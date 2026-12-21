@@ -221,7 +221,7 @@ function readSplit(
  *
  * @param design 読めた設計。分けない設計なら、答えは空である。
  * @param item 説明に入れる、承認した要件の受け入れ条件と、親の作業項目。
- * @param limit 作業項目の説明の上限(書記素の数)。`work-item.ts` を読み込むと輪になるので、呼ぶ側が渡す。
+ * @param limit 組み立てた説明の上限(書記素の数。`childItemDescriptionLimit`)。`work-item.ts` を読み込むと輪になるので、呼ぶ側が渡す。
  * @returns 超えた子。`position` は、案の並びの中の何件目か(1から)である。
  */
 export function overlongChildItems(

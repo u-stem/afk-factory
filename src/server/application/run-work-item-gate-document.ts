@@ -57,7 +57,7 @@ import {
   type SecondarySessionRole,
 } from "@/server/domain/run-session";
 import {
-  DESCRIPTION_MAX_LENGTH,
+  childItemDescriptionLimit,
   flowOf,
   type WorkItem,
 } from "@/server/domain/work-item";
@@ -253,7 +253,14 @@ const DESIGN_KIT: DocumentKit<Design, DesignField> = {
       splitContextOf(context),
     ),
   reportPrompt: (context, retry, { exceeded, split }, answer) =>
-    designReportPrompt(splitContextOf(context), retry, exceeded, answer, split),
+    designReportPrompt(
+      splitContextOf(context),
+      retry,
+      exceeded,
+      answer,
+      split,
+      childItemDescriptionLimit(context.item.title),
+    ),
   format: (context) => ({
     jsonSchema: context.deps.designFormat.jsonSchema,
     parse: (value) => {
@@ -274,7 +281,7 @@ const DESIGN_KIT: DocumentKit<Design, DesignField> = {
           acceptanceCriteria: acceptanceCriteriaOf(context) ?? [],
           parent: context.item,
         },
-        DESCRIPTION_MAX_LENGTH,
+        childItemDescriptionLimit(context.item.title),
       );
       return {
         content: exceeded.length === 0 ? reading.design : undefined,
