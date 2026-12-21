@@ -20,6 +20,7 @@ import {
   issueRoutes,
   judgeIssue,
   newestLabelTime,
+  orderByLabelTime,
   shouldJudgeIssue,
   type UnreadableIssue,
 } from "@/server/domain/issue-intake";
@@ -51,6 +52,7 @@ type Candidate = {
  * 7. 終わっていない、Issue から足した作業項目が上限(`ISSUE_OPEN_ITEM_LIMIT`)に達していれば、足さず、記録もしない。次の回に、また足せるか確かめる
  * 8. 作業項目と記録を、1つのトランザクションで書く(`IssueIntakeStore.addItem`)
  *
+ * 1つの組で足すものは、ラベルを付けた時刻の古い順に足す(`orderByLabelTime`)。足した順に、待機中の末尾に並ぶ。
  * 足した作業項目は、待機中で、種別は既定の機能にし、入口は `github_issue` にする。
  * 足せるラベルを使うプロダクトが、1つに決まるときは、そのプロダクトとリポジトリにする。
  * 2つ以上のプロダクトに決まるときは、プロダクトとリポジトリを決めない。
@@ -169,8 +171,12 @@ export function createAddGithubIssues(deps: {
     let left = 0;
     // 今回の回で、置けなかった Issue の記録。置けるようになった Issue は、忘れる。
     const placing = new Set<string>();
-    for (const { issue, viewerId, repository } of candidates.values()) {
-      const newest = issue.readable ? newestLabelTime(issue, route) : null;
+    // ラベルを付けた古い順に確かめて足す。足した順が、待機中に並ぶ順になるため。
+    const timeOf = ({ issue }: Candidate) =>
+      issue.readable ? newestLabelTime(issue, route) : null;
+    for (const candidate of orderByLabelTime(candidates.values(), timeOf)) {
+      const { issue, viewerId, repository } = candidate;
+      const newest = timeOf(candidate);
       if (!shouldJudgeIssue(records.get(issue.id), newest)) continue;
       const location: IssueLocation = {
         id: issue.id,
