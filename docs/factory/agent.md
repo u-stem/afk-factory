@@ -747,6 +747,13 @@
     - 書いた人は、ログイン名で見分ける
     - 返さなかった件数は、`withheldComments` と `withheldReviews` で伝える
     - 件数は、`notice` の文でも、エージェントに伝える
+    - ファクトリー自身が前に投稿したものも、返さない（`isFactoryPost`）
+      - 件数は、ほかの人の分と分けて、次の2つで伝える
+        - `withheldFactoryComments`、`withheldFactoryReviews`
+      - `notice` は、ほかの人の文ではないと伝える
+      - `notice` は、確かめられなかった点として書かないよう頼む
+      - 理由: 前のレビューの指摘は、再レビューの頼みが別に渡すため
+      - 理由: 総評が、知らない人のレビューがあると読ませないため
   - PR の説明を最後に編集したのが、ログインしているユーザー以外なら、説明も返さない
     - `body` を空にし、`bodyWithheld` を true にする
     - 編集した人は、PR の ID で GraphQL から読む（`PullRequestSnapshot.bodyEditedByOther`）

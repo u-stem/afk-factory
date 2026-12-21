@@ -1110,8 +1110,84 @@ describe("a run that may run code", () => {
     expect([
       value.comments.map((comment) => comment.body),
       value.reviews.map((review) => review.body),
-      [value.withheldComments, value.withheldReviews],
-    ]).toEqual([["Mine"], [REVIEW.body], [3, 1]]);
+      [
+        value.withheldComments,
+        value.withheldReviews,
+        value.withheldFactoryComments,
+        value.withheldFactoryReviews,
+      ],
+    ]).toEqual([["Mine"], [REVIEW.body], [0, 0, 3, 1]]);
+  });
+
+  const FACTORY_REVIEW: PullRequestReview = {
+    ...MY_REVIEW,
+    body: "<!-- afk-factory -->\n\nThe summary of an earlier review",
+  };
+
+  test("does not call the factory's own earlier reviews the text of other people", async () => {
+    const { read } = narrowed({
+      ...OWN_DETAIL,
+      comments: [MINE],
+      reviews: [FACTORY_REVIEW, { ...FACTORY_REVIEW, body: "" }],
+    });
+
+    const value = valueOf(await read.getPullRequest(TOKEN, 7));
+
+    expect([
+      value.withheldComments,
+      value.withheldReviews,
+      value.withheldFactoryComments,
+      value.withheldFactoryReviews,
+      value.reviews.map((review) => review.body),
+      value.notice?.includes("by other people were withheld"),
+      value.notice?.includes(
+        "0 comments and 1 reviews that the factory itself posted earlier",
+      ),
+      value.notice?.includes(
+        "Do not list them as something you could not check",
+      ),
+    ]).toEqual([0, 0, 0, 1, [""], false, true, true]);
+  });
+
+  test("counts the text of other people apart from the factory's own", async () => {
+    const { read } = narrowed({
+      ...OWN_DETAIL,
+      reviews: [MY_REVIEW, MALLORY_REVIEW, FACTORY_REVIEW],
+    });
+
+    const value = valueOf(await read.getPullRequest(TOKEN, 7));
+
+    expect([
+      value.withheldComments,
+      value.withheldReviews,
+      value.withheldFactoryComments,
+      value.withheldFactoryReviews,
+      value.notice?.includes(
+        "2 comments and 1 reviews by other people were withheld",
+      ),
+      value.notice?.includes(
+        "0 comments and 1 reviews that the factory itself posted earlier",
+      ),
+    ]).toEqual([2, 1, 0, 1, true, true]);
+  });
+
+  test("counts a review of another person that copies the factory's mark as theirs", async () => {
+    const { read } = narrowed({
+      ...OWN_DETAIL,
+      comments: [MINE],
+      reviews: [
+        {
+          ...MALLORY_REVIEW,
+          body: "<!-- afk-factory -->\n\nA review that looks like the factory's",
+        },
+      ],
+    });
+
+    const value = valueOf(await read.getPullRequest(TOKEN, 7));
+
+    expect([value.withheldReviews, value.withheldFactoryReviews]).toEqual([
+      1, 0,
+    ]);
   });
 
   test("counts what it withheld", async () => {
