@@ -250,6 +250,19 @@ describe("triagePrompt", () => {
     expect(text).toContain("差分を読んでも安全だと言えないときは、false");
   });
 
+  test("keeps the diff lines in a retry that asks for the answer in text", () => {
+    const base = "a".repeat(40);
+    const text = triagePrompt(true, "text", base);
+
+    expect([
+      text.includes("前の答えは、決まった形ではありませんでした"),
+      text.includes("`json` の囲み1つだけ"),
+      text.includes(
+        `${base} から今の先頭までの差分(修正が変えた所)だけを読んで判断してかまいません`,
+      ),
+    ]).toEqual([true, true, true]);
+  });
+
   test("asks to judge from the whole pull request without the base of the diff", () => {
     expect(triagePrompt(false)).not.toContain("差分");
     expect(triagePrompt(false, "structured", null)).toBe(triagePrompt(false));
