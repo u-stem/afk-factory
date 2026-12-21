@@ -158,7 +158,7 @@ export type WorkItemDetail = WorkItem & {
     readonly approvedDigest: string;
   } | null;
   /**
-   * 設計で分けた子の、親へのリンクと、この子の順番と、頼る前の子の順番。分けた子でなければ null。
+   * 設計で分けた子の、親へのリンクと、この子の順番と、頼る前の子の順番。分けた子でないときと、親を削除したとき(ごみ箱を含む)は null。
    * 画面と `afkctl show` と MCP の入口が、親へたどるのに使う。MCP の入口には、親の番号だけを出す。
    */
   readonly parent:
@@ -388,8 +388,7 @@ function doneReasonOf(
     : null;
 }
 
-// 不具合の項目の、原因の項目へのリンク。結んだ項目を削除していれば、指さない(`findById` は削除した項目を返さない)。
-// 分けた子の、親へのリンクと、この子の順番と頼る前の子。親を完全に消していれば null。
+// 分けた子の、親へのリンクと、この子の順番と頼る前の子。親を削除していれば(ごみ箱を含む)null(`findById` は削除した項目を返さない)。
 function parentOf(
   id: string,
   deps: {
@@ -418,6 +417,7 @@ function parentOf(
       };
 }
 
+// 不具合の項目の、原因の項目へのリンク。結んだ項目を削除していれば、指さない(`findById` は削除した項目を返さない)。
 function causeOf(
   item: WorkItem,
   repository: Pick<WorkItemRepository, "findById">,

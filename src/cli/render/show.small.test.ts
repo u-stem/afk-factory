@@ -1316,6 +1316,28 @@ describe("renderDetail", () => {
       ]);
     });
 
+    test("puts the parent before the origin item, in the order of the screen", () => {
+      const lines = show(
+        detail({
+          kind: "review",
+          originItem: { id: "origin", number: 3 },
+          parent: {
+            ...LINK,
+            status: "awaiting_children",
+            order: 1,
+            dependsOn: [],
+          },
+        }),
+        [],
+        [],
+        PLAIN,
+      );
+      const index = (label: string) =>
+        lines.findIndex((line) => line.trim().startsWith(label));
+
+      expect(index("親")).toBeLessThan(index("元の項目"));
+    });
+
     test("shows the approval of a split without the progress when it is not read", () => {
       const lines = show(
         detail({

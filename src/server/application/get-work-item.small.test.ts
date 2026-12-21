@@ -1776,7 +1776,8 @@ describe("an investigation", () => {
     });
   });
 
-  test("gives no parent when the parent is gone", () => {
+  test("gives no parent when the parent is deleted, also when it is only in the trash", () => {
+    // 保存先の `findById` は、ごみ箱の項目も返さないので、見つからない親と同じに読む。
     const getWorkItem = setUp(ITEM, undefined, null, undefined, [], {
       splitChild: {
         childId: "id-1",

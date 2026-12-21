@@ -64,17 +64,17 @@ const ROW =
  * 子から戻ったときは、その子の行がフォーカスを受ける(data-arrival-focus、use-focus-on-navigation.ts)。
  * 属性の欄には、子を並べない。8件まで並ぶと、欄が長くなりすぎるためである。
  *
- * @param props `children` は子。`progress` は子の進み具合。
+ * @param props `items` は子。`progress` は子の進み具合。
  */
 export function ChildrenSection({
-  children,
+  items,
   progress,
 }: {
-  children: WorkItemDetail["children"];
+  items: WorkItemDetail["children"];
   progress: WorkItemDetail["childrenProgress"];
 }) {
   const headingId = useId();
-  if (children.length === 0) return null;
+  if (items.length === 0) return null;
   return (
     <section aria-labelledby={headingId} className="mt-9">
       <div className="flex items-baseline gap-2">
@@ -88,8 +88,8 @@ export function ChildrenSection({
         )}
       </div>
       <ol className="-mx-2 mt-2 flex flex-col">
-        {children.map((child) => {
-          const depends = childDependsText(child, children);
+        {items.map((child) => {
+          const depends = childDependsText(child, items);
           return (
             <li key={child.id}>
               {child.deleted ? (

@@ -142,11 +142,12 @@ export function gateConflictMessage(
  * 両方あるときは、分ける案の文を先に、1つの段落にする。
  *
  * @param gate 確認を待っている実行と文書(`gateOf`)。
- * @returns 1行の文。決まっていない点がなければ undefined。
+ * @returns 1行の文。子に分ける案も、決まっていない点もなければ undefined。
  */
 export function approvalEffectOf(gate: GateContent): string | undefined {
   const parts = [
     ...(gate.document === "design" &&
+    // `!== null` は、後ろで子の数を読むために、型を絞る。
     gate.content.split !== null &&
     proposesSplit(gate.content)
       ? [splitApprovalEffect(gate.content.split.children.length)]

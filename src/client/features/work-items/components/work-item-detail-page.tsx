@@ -322,7 +322,7 @@ function WorkItemDetailView({
             <>
               <Description source={item.description} />
               <ChildrenSection
-                children={item.children}
+                items={item.children}
                 progress={item.childrenProgress}
               />
             </>

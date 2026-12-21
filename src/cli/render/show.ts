@@ -360,12 +360,7 @@ function attributes(
       },
     ]);
   }
-  // レビューの項目が、レビューする PR を作った項目。
-  if (detail.originItem !== null) {
-    add(LABELS.originItem, `#${detail.originItem.number}`);
-  }
-  // 不具合の項目が結んだ原因の項目と、この項目を原因として結んだ不具合の項目(古い順)。2つ目からは、見出しを空にして並べる。
-  // 設計で分けた子の親と、子に分けた親の子(順番の順)。2つ目の子からは、見出しを空にして並べる。
+  // 設計で分けた子の親と、子に分けた親の子(順番の順)。画面の「親」の行と同じく、「追加元」の後、「元の項目」の前に置く。2つ目の子からは、見出しを空にして並べる。
   if (detail.parent !== null) add(LABELS.parent, linkText(detail.parent));
   if (detail.split !== null) {
     const progress =
@@ -391,6 +386,11 @@ function attributes(
       );
     }
   }
+  // レビューの項目が、レビューする PR を作った項目。
+  if (detail.originItem !== null) {
+    add(LABELS.originItem, `#${detail.originItem.number}`);
+  }
+  // 不具合の項目が結んだ原因の項目と、この項目を原因として結んだ不具合の項目(古い順)。2つ目からは、見出しを空にして並べる。
   if (detail.cause !== null) add(LABELS.cause, linkText(detail.cause));
   detail.defects.forEach((defect, index) =>
     add(index === 0 ? LABELS.defects : "", linkText(defect)),
