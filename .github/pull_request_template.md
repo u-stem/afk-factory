@@ -1,3 +1,11 @@
+<!--
+タイトルと本文の決まり
+- タイトルは、Conventional Commits の形（`<type>: <説明>`）で、英語で書く
+  - type は、コミットと同じく、`@commitlint/config-conventional` の type を使う
+- 本文は、日本語で書く
+- 決まりの元は、`CLAUDE.md` の「プルリクエスト」である
+-->
+
 ## 何を変えたか
 
 <!-- 1〜2文で。なぜ必要かも添える。対応する Issue がなければ、下の Closes の行を消す -->
