@@ -5,6 +5,7 @@ import { marksOf } from "@/server/application/change-request-marks.test-support"
 import { createGetFactory } from "@/server/application/get-factory";
 import { toPausedRuns } from "@/server/application/paused-run.test-support";
 import type { RateLimitInfo } from "@/server/application/ports/agent-runner";
+import type { FixRereviewState } from "@/server/application/ports/fix-rereview-store";
 import type { PostMergeCheck } from "@/server/application/ports/post-merge-watch-store";
 import type { HeldRequest } from "@/server/application/ports/reply-post-store";
 import type {
@@ -228,6 +229,13 @@ type Options = {
   ciFinished?: Readonly<Record<string, string>>;
   /** 元の項目ごとの、PR 後のレビューの項目の状態。省いた項目は、レビューの項目を持たない。 */
   reviewStatuses?: Readonly<Record<string, WorkItemStatus>>;
+  /** 修正の後の再レビューの判断を待っている、レビューの項目の ID。 */
+  pendingRereviews?: readonly string[];
+  /** 「PR のレビュー」と「指摘の自動修正」の設定。省けば、既定の設定のままにする。 */
+  reviewSettings?: {
+    readonly pullRequestReview: boolean;
+    readonly reviewFindingFix: boolean;
+  };
 };
 
 function setUp(options: Options = {}) {
@@ -291,6 +299,7 @@ function setUp(options: Options = {}) {
       get: () => ({
         ...DEFAULT_FACTORY_SETTINGS,
         autoRun: options.autoRun ?? DEFAULT_FACTORY_SETTINGS.autoRun,
+        ...options.reviewSettings,
       }),
     },
     status: {
@@ -343,6 +352,17 @@ function setUp(options: Options = {}) {
               rereviewPending: false,
             };
       },
+    },
+    fixRereviews: {
+      listByWorkItem: (id) =>
+        new Map<string, FixRereviewState>(
+          options.pendingRereviews?.includes(id)
+            ? [
+                ["review-run-0", { kind: "decided", outcome: "started" }],
+                ["review-run-1", { kind: "pending" }],
+              ]
+            : [["review-run-0", { kind: "decided", outcome: "started" }]],
+        ),
     },
     finishedRuns: { recent: () => options.finished ?? [] },
     workItems: {
@@ -2138,6 +2158,7 @@ describe("the pull requests that a person can check", () => {
       inReviewRuns: [IN_REVIEW],
       itemStatuses: { "item-1": "in_review" },
       ciFinished: { "run-0": HEAD },
+      reviewSettings: { pullRequestReview: true, reviewFindingFix: true },
       ...options,
     });
   }
@@ -2172,7 +2193,7 @@ describe("the pull requests that a person can check", () => {
     expect((await getFactory()).checkablePullRequests).toEqual([]);
   });
 
-  test.each<WorkItemStatus>(["todo", "running", "paused"])(
+  test.each<WorkItemStatus>(["todo", "running", "paused", "awaiting_input"])(
     "leaves out a pull request whose review is %s",
     async (status) => {
       const { getFactory } = checkable({
@@ -2180,6 +2201,46 @@ describe("the pull requests that a person can check", () => {
       });
 
       expect((await getFactory()).checkablePullRequests).toEqual([]);
+    },
+  );
+
+  test.each<WorkItemStatus>(["in_review", "reported", "on_hold", "failed"])(
+    "lists a pull request whose review is %s",
+    async (status) => {
+      const { getFactory } = checkable({
+        reviewStatuses: { "item-1": status },
+      });
+
+      expect((await getFactory()).checkablePullRequests).toHaveLength(1);
+    },
+  );
+
+  // 修正が push した後、再レビューを始めるかを決める前は、レビューの項目が確認待ちのまま残る。
+  test.each<WorkItemStatus>(["in_review", "reported"])(
+    "leaves out a pull request whose %s review awaits a re-review after a fix",
+    async (status) => {
+      const { getFactory } = checkable({
+        reviewStatuses: { "item-1": status },
+        pendingRereviews: ["review-of-item-1"],
+      });
+
+      expect((await getFactory()).checkablePullRequests).toEqual([]);
+    },
+  );
+
+  test.each([
+    { pullRequestReview: false, reviewFindingFix: true },
+    { pullRequestReview: true, reviewFindingFix: false },
+  ])(
+    "lists a pull request awaiting a re-review that cannot start (%o)",
+    async (reviewSettings) => {
+      const { getFactory } = checkable({
+        reviewStatuses: { "item-1": "reported" },
+        pendingRereviews: ["review-of-item-1"],
+        reviewSettings,
+      });
+
+      expect((await getFactory()).checkablePullRequests).toHaveLength(1);
     },
   );
 

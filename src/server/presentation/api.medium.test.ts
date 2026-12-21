@@ -614,6 +614,7 @@ beforeEach(() => {
       conflicts: pullRequestConflicts,
       ci: { finishedHead: () => undefined },
       reviewLinks: { reviewOf: () => null },
+      fixRereviews: { listByWorkItem: () => new Map() },
       control,
       finishedRuns: createRecentFinishedRuns({ runs: runRepository }),
       workItems: repository,

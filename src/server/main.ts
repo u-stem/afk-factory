@@ -1886,6 +1886,7 @@ const apiUseCases: ApiUseCases = {
     conflicts: pullRequestConflicts,
     ci: pullRequestCi,
     reviewLinks,
+    fixRereviews: fixRereviewStore,
     control,
     finishedRuns,
     workItems: repository,
