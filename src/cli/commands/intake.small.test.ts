@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test";
 
+import { FAILURE_LIMIT } from "@/cli/commands/intake";
 import { cli, json } from "@/cli/fakes.test-support";
 
 function read(overrides: Partial<Record<string, unknown>> = {}) {
@@ -81,6 +82,32 @@ describe("afkctl intake", () => {
       "  - acme/e: 問い合わせの回数が上限に達したので、この回は読んでいません",
       "  - ほか2件",
     ]);
+  });
+
+  test("lists every failure without counting the rest when there are as many as the limit", async () => {
+    const failures = Array.from({ length: FAILURE_LIMIT }, (_, index) => ({
+      target: "repository",
+      name: `acme/r${index}`,
+      reason: "not_reached",
+    }));
+    const result = await cli(["intake"], {
+      "POST /api/github-intake": json({
+        issues: read({
+          lastReadAt: "2026-12-07T03:00:00.000Z",
+          failed: true,
+          failures,
+        }),
+        pullRequests: read({ enabled: false, reading: false }),
+      }),
+    });
+
+    const listed = result.stdout
+      .split("\n")
+      .filter((line) => line.startsWith("  - "));
+    expect(listed).toHaveLength(FAILURE_LIMIT);
+    expect(listed.at(-1)).toBe(
+      `  - acme/r${FAILURE_LIMIT - 1}: 問い合わせの回数が上限に達したので、この回は読んでいません`,
+    );
   });
 
   test("shows a kind that has not been read since the server started", async () => {

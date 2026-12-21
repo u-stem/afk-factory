@@ -7,6 +7,7 @@ import {
   githubSyncSummary,
   githubSyncTooltip,
   githubSyncWait,
+  TOOLTIP_FAILURE_LIMIT,
 } from "@/client/features/factory/lib/github-sync";
 import type { GithubIntake } from "@/shared/api-types";
 
@@ -227,6 +228,17 @@ describe("githubSyncTooltip", () => {
       "acme/c: 問い合わせの回数が上限に達したので、この回は読んでいません",
       "ほか2件",
     ]);
+  });
+
+  test("shows every line without counting the rest when there are as many as the limit", () => {
+    const failures = Array.from({ length: TOOLTIP_FAILURE_LIMIT }, (_, index) =>
+      repo(`acme/r${index}`),
+    );
+    const lines = githubSyncTooltip({ ...summary, failures }, false, NOW);
+    expect(lines).toHaveLength(2 + TOOLTIP_FAILURE_LIMIT);
+    expect(lines.at(-1)).toBe(
+      `acme/r${TOOLTIP_FAILURE_LIMIT - 1}: GitHub につながりません`,
+    );
   });
 
   test("adds a line while the hold keeps the sync waiting", () => {

@@ -8,7 +8,7 @@ import { githubIntakeFailureLines } from "@/shared/github-intake-failure-text";
 type Read = GithubIntake["issues"];
 
 /** 読めなかったものを、何件まで1行ずつ出すか。超えた分は、件数だけを出す。 */
-const FAILURE_LIMIT = 5;
+export const FAILURE_LIMIT = 5;
 
 // 種類ごとの行。頼んだか、止めが解けるのを待つか、切れているかと、最後に読み終えた時刻。
 // 答えは頼んだ直後のもので、読み終えたことは含まない。最後に読み終えた回で読めなかったものがあれば、続く行に並べる。

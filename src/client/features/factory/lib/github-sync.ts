@@ -7,7 +7,7 @@ import {
 } from "@/shared/github-intake-failure-text";
 
 /** ツールチップに、読めなかったものを何件まで1行ずつ出すか。超えた分は、件数だけを出す。 */
-const TOOLTIP_FAILURE_LIMIT = 3;
+export const TOOLTIP_FAILURE_LIMIT = 3;
 
 /** 同期で読む種類ごとの、設定の入切。スイッチを押した直後の値を渡す。 */
 export type GithubSyncKinds = {
