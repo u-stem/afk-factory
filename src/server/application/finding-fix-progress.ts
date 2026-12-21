@@ -186,7 +186,6 @@ export function createFindingFixProgress(deps: {
     }
   };
 
-  // まだ渡していないレビューが、記録からは、待てば渡せるか。待てば渡せるときは、渡す先の元の項目を返す。
   // まだ渡していないレビューの、記録からの判断。人が何かしないと判断が書かれないとき(「PR のレビュー」が切れている、人が片づける投稿)と、候補がないときは undefined。
   // 「PR のレビュー」が切れている間は、見張りの回が流れないので、待たない。下書きを送るか、未送信のレビューを片付けるのは人なので、待たない。
   const undecidedHandoff = (runId: string) => {
@@ -203,6 +202,7 @@ export function createFindingFixProgress(deps: {
     return handoffVerdictFromRecords(deps, candidate, settings);
   };
 
+  // まだ渡していないレビューが、記録からは、待てば渡せるか。待てば渡せるときは、渡す先の元の項目を返す。
   const handoffPending = (
     runId: string,
   ): { readonly origin: FindingFixWaiting["origin"] } | null => {
