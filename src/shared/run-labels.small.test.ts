@@ -469,6 +469,7 @@ describe("rowNoteOf", () => {
     ["fix_queued", "#125 の修正を待っています"],
     ["fix_running", "#125 で指摘を直しています"],
     ["rereview_pending", "再レビューを待っています"],
+    ["fix_usage_threshold", "利用の枠の残りを取っておくため、待っています"],
     ["fix_usage_limit", "利用の上限に達しました"],
   ] as const)(
     "tells the origin item that a reported review waits for (%s)",

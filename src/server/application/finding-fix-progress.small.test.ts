@@ -114,6 +114,16 @@ type Undecided = {
   readonly originStatus?: WorkItemStatus;
 };
 
+// 番号の表から、元の項目を作る。表にない ID は、記録の書き損じなので、例外にする。
+function originWithNumber(
+  id: string,
+  numbers: Readonly<Record<string, number>>,
+): WorkItem {
+  const number = numbers[id];
+  if (number === undefined) throw new Error(`no origin number for ${id}`);
+  return { ...workItem("in_review"), id, number };
+}
+
 function progress(
   options: {
     /** 元の項目が消えている。 */
@@ -180,11 +190,7 @@ function progress(
             ? undefined
             : options.originNumbers === undefined
               ? workItem("in_review")
-              : {
-                  ...workItem("in_review"),
-                  id,
-                  number: options.originNumbers[id] ?? 0,
-                },
+              : originWithNumber(id, options.originNumbers),
     },
     pullRequests: { findByWorkItem: () => undefined },
     origins: {
@@ -652,6 +658,26 @@ describe("waitingOf", () => {
       wait: "fix_running",
       origin: ORIGIN,
     });
+  });
+
+  test("tells the origin item while the usage limit holds the fix", () => {
+    const waiting = progress({
+      records: [record(0)],
+      queued: queuedRequest("review_finding"),
+      idle: "usage_limited",
+    }).waitingOf(REVIEW);
+
+    expect(waiting).toEqual({ wait: "fix_usage_limit", origin: ORIGIN });
+  });
+
+  test("tells the origin item while the usage threshold holds the fix", () => {
+    const waiting = progress({
+      records: [record(0)],
+      queued: queuedRequest("review_finding"),
+      idle: "usage_threshold",
+    }).waitingOf(REVIEW);
+
+    expect(waiting).toEqual({ wait: "fix_usage_threshold", origin: ORIGIN });
   });
 
   test("tells the item whose fix runs, not the item whose fix is queued", () => {
