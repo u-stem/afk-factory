@@ -6610,6 +6610,35 @@ describe("createRunWorkItem", () => {
       ]);
     });
 
+    test("asks for the design without tools and in the shape when the product extension has hooks", async () => {
+      const world = setUp({
+        ...FIRST,
+        writtenRecord: [
+          {
+            kind: "hooks",
+            name: "hooks/hooks.json",
+            stage: "product",
+            sha: "abc",
+          },
+        ],
+      });
+
+      await world.start();
+
+      expect(
+        world.requests
+          .slice(0, 2)
+          .map((request) => [
+            request.expected.tools,
+            request.jsonSchema,
+            request.denyToolCalls,
+          ]),
+      ).toEqual([
+        [["Read", "Grep", "Glob"], null, undefined],
+        [[], SCHEMA, undefined],
+      ]);
+    });
+
     test("asks the agent in the order: implement, pull request text after the approval", async () => {
       const world = setUp(AFTER_APPROVAL);
 
