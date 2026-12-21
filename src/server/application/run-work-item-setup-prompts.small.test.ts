@@ -182,3 +182,25 @@ describe("setupPrTextPrompt", () => {
     expect(prompt).toContain("- `#` に続けて数字を書かないでください。");
   });
 });
+
+describe("setupPrTextPrompt with the commits of the run", () => {
+  const prompt = setupPrTextPrompt(BASE, nonce, "structured", [
+    "chore: add the factory config\n\nThe body.",
+  ]);
+
+  test("asks for the title in the form and the language of the commit subjects", () => {
+    expect(prompt).toContain(
+      `- 題は、この作業のコミットのメッセージの件名と、同じ形（\`<type>: <説明>\` など）と、同じ言語で書いてください。件名は、<commit-subjects-${NONCE}> の区切りの中に、古い順に1行ずつあります。`,
+    );
+  });
+
+  test("fences the subjects before the template", () => {
+    expect(prompt).toEndWith(
+      `<commit-subjects-${NONCE}>\nchore: add the factory config\n</commit-subjects-${NONCE}>\n\n<pr-template-${NONCE}>\n## 何を変えたか\n</pr-template-${NONCE}>`,
+    );
+  });
+
+  test("does not ask for the form of the title without commits", () => {
+    expect(setupPrTextPrompt(BASE, nonce)).not.toContain("commit-subjects");
+  });
+});

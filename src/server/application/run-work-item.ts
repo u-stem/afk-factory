@@ -893,15 +893,15 @@ async function workToPullRequest(
   // 直しのコミットや変更が残ったまま検証すると、実装の検証の直しとして、直させてしまうため。
   await settleInterruptedFix(context);
   const verified = await verifyWithFixes(context);
-  await publish(context, verified, (changes) => {
+  await publish(context, verified, (changes, head) => {
     switch (pattern) {
       case "setup":
-        return writeSetupPrText(context, changes);
+        return writeSetupPrText(context, changes, head);
       case "implementation":
       case "design_first":
       case "requirements_first":
       case "requirements_design_first":
-        return writePrText(context, changes);
+        return writePrText(context, changes, head);
     }
   });
 }

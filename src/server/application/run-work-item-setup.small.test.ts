@@ -1562,6 +1562,16 @@ describe("a setup item", () => {
       );
     });
 
+    test("shows the subjects of the verified commits as the model of the title", async () => {
+      const world = setUp();
+
+      await world.start();
+
+      expect(world.requests.at(-1)?.prompt).toContain(
+        `<commit-subjects-${NONCE}>\nchore: add config\n</commit-subjects-${NONCE}>`,
+      );
+    });
+
     test("asks for the pull request text without a JSON schema", async () => {
       const world = setUp();
 

@@ -165,12 +165,15 @@ const PRODUCT_TEMPLATE = "pr-template.md";
  *
  * @param context 検証を通った実行。
  * @param verified 検証の結果。直させた回数と検証の名前を折りたたみに書き、人の確認が要る変更の印を、その設定から決める。コミットは、ブランチの変化の確かめと push に使う。
- * @param writeText 新しく PR を作るときに、題と本文を決める。着手のコミットから検証した HEAD までの変更を受け取る。この後に、ファクトリーの記録を足す前の文を、走査にかける。
+ * @param writeText 新しく PR を作るときに、題と本文を決める。着手のコミットから検証した HEAD までの変更と、検証した HEAD を受け取る。この後に、ファクトリーの記録を足す前の文を、走査にかける。
  */
 export async function publish(
   context: RunContext,
   checked: Verified,
-  writeText: (changes: readonly TreeChange[]) => Promise<WrittenPrText>,
+  writeText: (
+    changes: readonly TreeChange[],
+    head: string,
+  ) => Promise<WrittenPrText>,
 ): Promise<void> {
   const { deps, run } = context;
   // 検証した先頭。PR 前のレビューの指摘を直したときは、直したコミットを検証した結果に替わる。
@@ -220,7 +223,7 @@ export async function publish(
   const { flagChanges, counted, dependencies, flags, summary, risk } = plan;
   const target: Target =
     existing === undefined
-      ? await newTarget(context, () => writeText(flagChanges))
+      ? await newTarget(context, () => writeText(flagChanges, verified.head))
       : { kind: "existing", pullRequest: existing };
   // 本文のコマンドと主張を、記録と照らす。記録するだけで、止める合図のほかは、PR の作り方を変えない。
   // 照らす間に、道具を持たない新しいセッションを、1回だけ起動する。起動は、ここで終わる。この後にエージェントを起動する手順はない。
@@ -752,11 +755,13 @@ function failOnLeak(verdict: LeakVerdict): void {
  *
  * @param context 検証を通った実装の実行。同じセッションに頼む。
  * @param changes PR ぜんたいの変更。印と同じ範囲で、`publish` が渡す。
+ * @param head 検証した先頭。題の手本にする、この作業のコミットを読む(`commitMessagesOf`)。
  * @returns PR の題と本文。`publish` の `writeText` に渡す。上限に達したときは、達した上限を `limit` に持つ。
  */
 export async function writePrText(
   context: RunContext,
   changes: readonly TreeChange[],
+  head: string,
 ): Promise<WrittenPrText> {
   const asked = await askPrText(
     context,
@@ -766,6 +771,7 @@ export async function writePrText(
         () => context.deps.ids.generate(),
         changedTestFiles(changes),
         answer,
+        await commitMessagesOf(context, head),
       ),
     context.deps.prText,
   );
@@ -783,6 +789,28 @@ export async function writePrText(
       body: unreadBody(context, asked, withoutPrTextMarkers),
     }
   );
+}
+
+/**
+ * この作業のコミットのメッセージを、古い順に返す。PR の題を、その件名に揃えさせるため(`commitTitleLines`)。
+ *
+ * 範囲は、検証が数えるコミットと同じく、範囲の起点(`RunContext.base`)の後から `head` までである。
+ * コミットは、SHA から参照のない一時のリポジトリで読む(`commitsBetween`)。
+ *
+ * @param context 検証を通った実行。
+ * @param head 検証した先頭。
+ * @returns コミットのメッセージ。本文と末尾の行を含む。
+ */
+export async function commitMessagesOf(
+  context: RunContext,
+  head: string,
+): Promise<string[]> {
+  const commits = await context.deps.git.commitsBetween(
+    context.run.repository,
+    context.base,
+    head,
+  );
+  return commits.map((commit) => commit.message);
 }
 
 /**

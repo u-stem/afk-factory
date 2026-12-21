@@ -3139,6 +3139,20 @@ describe("createRunWorkItem", () => {
       );
     });
 
+    test("shows the subjects of the verified commits as the model of the title", async () => {
+      const newest = {
+        sha: "e".repeat(40),
+        message: `fix: keep the order\n\nThe body.\n\n${TRAILER}`,
+      };
+      const world = setUp({ commits: [[SIGNED_COMMIT, newest]] });
+
+      await world.start();
+
+      expect(world.requests[1]?.prompt).toContain(
+        `<commit-subjects-${NONCE}>\nfeat: add search\nfix: keep the order\n</commit-subjects-${NONCE}>`,
+      );
+    });
+
     test("reads the title and the body from the last sentence of the agent", async () => {
       const world = setUp();
 
