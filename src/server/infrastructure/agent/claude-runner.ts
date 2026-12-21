@@ -152,7 +152,7 @@ export function claudeArgs(command: string, request: AgentRequest): string[] {
 }
 
 // 止めるときに子孫ごと止められるよう、自分のプロセスグループの長として起動する(`spawn-command.ts` と同じ)。
-// コマンドか作業フォルダが見つからないときは、Bun.spawn が同期で例外を投げる。
+// 作業フォルダが見つからないときは、Bun.spawn が同期で例外を投げる。
 // サーバーより低い優先度で起動する(`lowPriorityArgv`)。
 // `nice` を通すと、claude が見つからなくても起動は成り立つので、先に子の PATH で探し、なければ起動しない。
 function spawnClaude(options: RunnerOptions, request: AgentRequest) {

@@ -760,14 +760,19 @@ describe("createClaudeRunner", () => {
     }
 
     test("by name in the path of the agent", async () => {
-      const command = fakeClaude(lines(INIT, ASSISTANT, SUCCESS));
+      fakeClaude(
+        lines(INIT, ASSISTANT, SUCCESS),
+        `printf '%s' "$0" > "${folder}/started"`,
+      );
 
       const outcome = await runnerWith("claude", {
         PATH: `${folder}:/usr/bin:/bin`,
       }).run(request());
 
       expect(outcome).toMatchObject({ kind: "completed" });
-      expect(command).toBe(join(folder, "claude"));
+      expect(readFileSync(join(folder, "started"), "utf8")).toBe(
+        join(folder, "claude"),
+      );
     });
 
     test("by its path when the server has no path", async () => {
