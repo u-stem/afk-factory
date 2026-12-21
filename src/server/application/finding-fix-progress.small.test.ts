@@ -138,7 +138,11 @@ function progress(
     readonly settings?: Partial<FactorySettings>;
     readonly queued?: ChangeRequest;
     readonly labelPresent?: boolean;
-    /** 元の項目の ID ごとの番号。渡すと、元の項目は、引いた ID とその番号を持つ。 */
+    /**
+     * 元の項目の ID ごとの番号。渡すと、元の項目は、引いた ID とその番号を持つ。
+     *
+     * 渡したときは、`onError` を省くと、受けた例外を投げ直す。本体が例外を捕まえて null にするので、ID の書き損じを、テストの失敗として出すため。
+     */
     readonly originNumbers?: Readonly<Record<string, number>>;
     readonly idle?:
       "auto_run_off" | "usage_limited" | "usage_threshold" | undefined;
@@ -203,7 +207,13 @@ function progress(
     },
     runs: { lastPushedSha: () => HEAD },
     clock: { now: () => AT },
-    onError: options.onError ?? (() => undefined),
+    onError:
+      options.onError ??
+      (options.originNumbers === undefined
+        ? () => undefined
+        : (error) => {
+            throw error;
+          }),
     fixRereviews: {
       listByWorkItem: () =>
         new Map(
@@ -700,6 +710,18 @@ describe("waitingOf", () => {
       wait: "fix_running",
       origin: { id: "running-origin", number: 125 },
     });
+  });
+
+  test("fails the test when a record names an item without a number", () => {
+    const records = [{ ...record(0), workItemId: "misspelled-origin" }];
+    const waiting = progress({
+      records,
+      originNumbers: { "queued-origin": 124 },
+    });
+
+    expect(() => waiting.waitingOf(REVIEW)).toThrow(
+      "no origin number for misspelled-origin",
+    );
   });
 
   test("tells no origin item while the re-review waits", () => {
