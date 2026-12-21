@@ -17,6 +17,7 @@ import {
   REQUIREMENTS_SECTION_LABELS,
   requirementsLine,
   type RequirementsView,
+  splitCriteriaItems,
   splitCriteriaText,
   splitDependsText,
 } from "@/shared/gate-document-text";
@@ -109,13 +110,15 @@ function RequirementsContent({
  * ファイルは、書かれたとおりの文字で、等幅で出す。
  * 実行の回の設計の行を開いたときと、「設計の確認」の節が、同じ中身を使う。
  *
- * @param props `design` は、実行の設計。
+ * @param props `design` は、実行の設計。`acceptanceCriteria` と `disclosure` は、分ける案に渡す(`GateDocumentContent`)。
  */
 function DesignContent({
   design,
+  acceptanceCriteria,
   disclosure,
 }: {
   design: DesignView;
+  acceptanceCriteria: readonly string[];
   disclosure: SplitDisclosure;
 }) {
   return (
@@ -156,24 +159,31 @@ function DesignContent({
           </div>
         </div>
       )}
-      <SplitContent split={design.split} disclosure={disclosure} />
+      <SplitContent
+        split={design.split}
+        acceptanceCriteria={acceptanceCriteria}
+        disclosure={disclosure}
+      />
     </div>
   );
 }
 
 type SplitChildView = NonNullable<DesignView["split"]>["children"][number];
 
-// 分ける案の子の1件。順番と題を太く、受け持つ受け入れ条件と頼る前の子を淡く出し、押すと説明を開く。
+// 分ける案の子の1件。順番と題を太く、受け持つ受け入れ条件と頼る前の子を淡く出し、押すと、説明と、受け持つ受け入れ条件の本文を開く。
 // 題は、書かれたとおりの文字で出す。説明は、要約と同じ安全な経路の Markdown で出す。
+// 条件の本文は、要件の受け入れ条件と同じく、書かれたとおりの文として出す。字の大きさは、上の説明(`Prose`)に揃える。並びの印は、要件の番号にする。本文が見つからなければ、見出しごと出さない。
 // 開閉は、実行の回の文書の行と同じ部品と動きである(`GateDocumentRow`)。門の画面が長くなりすぎないよう、初めは閉じておく。
 // 開閉の状態は、呼ぶ側が持つ(`useSplitDisclosure`)。
 function SplitChildRow({
   child,
+  acceptanceCriteria,
   open,
   onToggle,
   bodyId,
 }: {
   child: SplitChildView;
+  acceptanceCriteria: readonly string[];
   open: boolean;
   onToggle: () => void;
   bodyId: string;
@@ -183,6 +193,7 @@ function SplitChildRow({
     splitCriteriaText(child.criteria),
     ...(depends === undefined ? [] : [depends]),
   ].join(" · ");
+  const criteria = splitCriteriaItems(child.criteria, acceptanceCriteria);
   return (
     <li>
       <div className="-mx-2">
@@ -227,8 +238,24 @@ function SplitChildRow({
               exit={{ height: 0, opacity: 0 }}
               transition={HEIGHT_REVEAL}
             >
-              <div className="pt-1 pb-2 pl-6">
+              <div className="space-y-3 pt-1 pb-2 pl-6">
                 <Prose source={child.description} />
+                {criteria.length > 0 && (
+                  <div>
+                    <Caption>{DESIGN_SPLIT_TEXTS.criteria}</Caption>
+                    <ol className="mt-1 list-decimal space-y-1 pl-6 text-[13px]/relaxed text-pretty marker:text-muted-foreground marker:tabular-nums">
+                      {criteria.map(({ number, text }) => (
+                        <li
+                          key={number}
+                          value={number}
+                          className="wrap-anywhere"
+                        >
+                          {text}
+                        </li>
+                      ))}
+                    </ol>
+                  </div>
+                )}
               </div>
             </m.div>
           )}
@@ -247,9 +274,11 @@ function SplitChildRow({
  */
 function SplitContent({
   split,
+  acceptanceCriteria,
   disclosure,
 }: {
   split: DesignView["split"];
+  acceptanceCriteria: readonly string[];
   disclosure: SplitDisclosure;
 }) {
   if (split === null) return null;
@@ -271,6 +300,7 @@ function SplitContent({
           <SplitChildRow
             key={child.order}
             child={child}
+            acceptanceCriteria={acceptanceCriteria}
             open={disclosure.isOpen(child.order)}
             onToggle={disclosure.toggleOf(child.order)}
             bodyId={disclosure.bodyIdOf(child.order)}
@@ -286,17 +316,27 @@ function SplitContent({
  *
  * 実行の回の行を開いたときと、「要件の確認」「設計の確認」の節が、同じ中身を使う。
  *
- * @param props `document` は文書の名前、`content` はその文書。`disclosure` は、設計の分ける案の、子ごとの説明の開閉(`useSplitDisclosure`)。
+ * @param props `document` は文書の名前、`content` はその文書。`acceptanceCriteria` は、設計が前提にした要件の受け入れ条件(`criteriaOfDesign`)で、分ける案の子を開いたときに出す。`disclosure` は、設計の分ける案の、子ごとの説明の開閉(`useSplitDisclosure`)。
  */
 export function GateDocumentContent({
+  acceptanceCriteria,
   disclosure,
   ...props
-}: GateContent & { disclosure: SplitDisclosure }) {
+}: GateContent & {
+  acceptanceCriteria: readonly string[];
+  disclosure: SplitDisclosure;
+}) {
   switch (props.document) {
     case "requirements":
       return <RequirementsContent requirements={props.content} />;
     case "design":
-      return <DesignContent design={props.content} disclosure={disclosure} />;
+      return (
+        <DesignContent
+          design={props.content}
+          acceptanceCriteria={acceptanceCriteria}
+          disclosure={disclosure}
+        />
+      );
   }
 }
 
@@ -319,13 +359,14 @@ function lineOf(props: GateContent): string {
  * 開閉は、PR 前のレビューの行と同じ動きである(`HEIGHT_REVEAL`、`SIDEBAR_LABEL_TRANSITION`)。
  * 開閉の状態は、呼ぶ側が持つ(`RunGateDocument`)。
  *
- * @param props `document` と `content` は、実行の文書。`approvedText` は、承認した事実の文(`approvedTextOf`)。承認していなければ省く。`bodyId` は、開く中身の `id` で、ボタンの `aria-controls` が指す。`open` は中身が開いているか。`onToggle` は、行を押したときに呼ぶ。`disclosure` は、設計の分ける案の、子ごとの説明の開閉。
+ * @param props `document` と `content` は、実行の文書。`approvedText` は、承認した事実の文(`approvedTextOf`)。承認していなければ省く。`bodyId` は、開く中身の `id` で、ボタンの `aria-controls` が指す。`open` は中身が開いているか。`onToggle` は、行を押したときに呼ぶ。`acceptanceCriteria` と `disclosure` は、設計の分ける案に使う(`GateDocumentContent`)。
  */
 export function GateDocumentRow({
   approvedText,
   bodyId,
   open,
   onToggle,
+  acceptanceCriteria,
   disclosure,
   ...document
 }: GateContent & {
@@ -333,6 +374,7 @@ export function GateDocumentRow({
   bodyId: string;
   open: boolean;
   onToggle: () => void;
+  acceptanceCriteria: readonly string[];
   disclosure: SplitDisclosure;
 }) {
   return (
@@ -381,7 +423,11 @@ export function GateDocumentRow({
               exit={{ height: 0, opacity: 0 }}
               transition={HEIGHT_REVEAL}
             >
-              <GateDocumentContent {...document} disclosure={disclosure} />
+              <GateDocumentContent
+                {...document}
+                acceptanceCriteria={acceptanceCriteria}
+                disclosure={disclosure}
+              />
             </m.div>
           )}
         </AnimatePresence>

@@ -20,6 +20,7 @@ import {
   bandOf,
   bandSaysFixLimit,
 } from "@/client/features/work-items/lib/detail-band";
+import { criteriaOfDesign } from "@/client/features/work-items/lib/gate-review";
 import { shownInputRequest } from "@/client/features/work-items/lib/input-request";
 import { issueChangeTakeInOf } from "@/client/features/work-items/lib/issue-change";
 import type { CurrentPullRequest } from "@/client/features/work-items/lib/run-summary";
@@ -164,6 +165,7 @@ export function DetailRunsTab({
             <GateReviewSection
               itemId={item.id}
               gate={gate}
+              acceptanceCriteria={criteriaOfDesign(runs, gate.run.id)}
               onRedo={onRedo}
               onRedoFromRequirements={onRedoFromRequirements}
             />

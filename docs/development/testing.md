@@ -332,6 +332,7 @@ NODE_ENV=production PORT=23999 \
 - 文が値に触れるだけのときは、テストで結ぶ
   - 例: 文に書いた期間、着手しない理由の重さ、人の出番の鍵
   - テストは、`*-server-parity.small.test.ts` という名前で、写しの隣に置く
+    - DB を使うときは、`*-server-parity.medium.test.ts` という名前にする
   - テストは、サーバーの値や関数を import して、文や答えを突き合わせる
   - 着手しない理由を足すと、理由の一覧（`src/shared/idle-reasons.test-support.ts`）が型検査で落ちる
 - 数と単位は、続けて書く（「3日」「3時間」）

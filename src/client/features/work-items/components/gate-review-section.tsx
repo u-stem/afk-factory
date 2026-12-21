@@ -32,16 +32,18 @@ import type { Gate } from "@/shared/gate-review";
  * 文書を退けるときは、作業項目を中止する。
  * 出ていく間は、触れなくする(`inert`)。押したボタンが消える前に、フォーカスが行き場を失ったと分かるようにするため。
  *
- * @param props `itemId` は作業項目の ID。`gate` は、止めた実行と、その文書(`gateOf`)。`onRedo` は、「要件をやり直す」「設計をやり直す」を押したときに、ダイアログを開く関数。`onRedoFromRequirements` は、「要件からやり直す」を押したときに、ダイアログを開く関数。undefined のときは、その操作を出さない。
+ * @param props `itemId` は作業項目の ID。`gate` は、止めた実行と、その文書(`gateOf`)。`acceptanceCriteria` は、設計が前提にした要件の受け入れ条件(`criteriaOfDesign`)。`onRedo` は、「要件をやり直す」「設計をやり直す」を押したときに、ダイアログを開く関数。`onRedoFromRequirements` は、「要件からやり直す」を押したときに、ダイアログを開く関数。undefined のときは、その操作を出さない。
  */
 export function GateReviewSection({
   itemId,
   gate,
+  acceptanceCriteria,
   onRedo,
   onRedoFromRequirements,
 }: {
   itemId: string;
   gate: Gate<{ readonly id: string }>;
+  acceptanceCriteria: readonly string[];
   onRedo: () => void;
   onRedoFromRequirements: (() => void) | undefined;
 }) {
@@ -70,7 +72,11 @@ export function GateReviewSection({
         {texts.heading}
       </h2>
       <div className="mt-2">
-        <GateDocumentContent {...gate} disclosure={disclosure} />
+        <GateDocumentContent
+          {...gate}
+          acceptanceCriteria={acceptanceCriteria}
+          disclosure={disclosure}
+        />
       </div>
       <div className="mt-4">
         {effect === undefined ? null : (

@@ -24,12 +24,15 @@ test("a child of a split proposal opens with Enter, and the approval says that i
   const description = page.getByText(
     "レビューを保存する表と、商品ごとに読む API を足す。",
   );
+  const criteria = page.getByText("受け持つ受け入れ条件");
   await expect(toggle).toHaveAttribute("aria-expanded", "false");
   await expect(description).toBeHidden();
+  await expect(criteria).toBeHidden();
 
   await toggle.press("Enter");
   await expect(toggle).toHaveAttribute("aria-expanded", "true");
   await expect(description).toBeVisible();
+  await expect(criteria).toBeVisible();
 
   await toggle.press("Space");
   await expect(toggle).toHaveAttribute("aria-expanded", "false");
