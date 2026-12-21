@@ -1105,8 +1105,26 @@ describe("the reasons that nothing is handed off", () => {
     db.run(
       sql`UPDATE runs SET review_report = ${JSON.stringify(report({ outcome: "stopped", stopReason: "x", executed: false }))} WHERE id = 'run-review'`,
     );
+    const { store, round } = setUp();
 
-    expect(await outcomeOf()).toBe("handed_off");
+    await round();
+
+    expect({
+      outcome: store.findByRunId("run-review")?.outcome,
+      findingCount: store.findByRunId("run-review")?.findingCount,
+      entries: request()?.entries.map((entry) => [
+        entry.kind,
+        entry.finding?.title,
+        entry.finding?.reviewedHeadSha,
+      ]),
+    }).toEqual({
+      outcome: "handed_off",
+      findingCount: 2,
+      entries: [
+        ["review_finding", "Reads twice", HEAD],
+        ["review_finding", "No test", HEAD],
+      ],
+    });
   });
 
   test("records the switch that is off, without reading the pull request", async () => {
