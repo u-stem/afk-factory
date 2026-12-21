@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 
-import { POLL_MS } from "@/cli/commands/wait";
+import { MAX_READ_FAILURES, POLL_MS } from "@/cli/commands/wait";
 import {
   cli,
   detail,
@@ -28,6 +28,8 @@ type State = {
   readonly attention?: Factory["attention"];
   /** 項目が消されたか。 */
   readonly deleted?: boolean;
+  /** ファクトリーの状態を読めないか。 */
+  readonly unreadable?: boolean;
 };
 
 const INPUT_NEEDED = {
@@ -43,7 +45,11 @@ const INPUT_NEEDED = {
  *
  * 最初の状態は、待ち始める前に読む。最後の状態の後は、最後の状態のままにする。
  */
-async function wait(states: readonly State[], args: readonly string[] = []) {
+async function wait(
+  states: readonly State[],
+  args: readonly string[] = [],
+  ref = "16",
+) {
   let reads = 0;
   let time = 0;
   const sleeps: number[] = [];
@@ -69,9 +75,12 @@ async function wait(states: readonly State[], args: readonly string[] = []) {
         ? json({ error: "Not Found" }, 404)
         : json({ items: current().runs ?? [RUNNING] }),
     "GET /api/factory": () =>
-      json(factory({ attention: current().attention ?? [] })),
+      current().unreadable === true
+        ? json({ error: "Internal Server Error" }, 500)
+        : json(factory({ attention: current().attention ?? [] })),
+    "GET /api/work-items/done?limit=1000": json({ items: [], hasMore: false }),
   };
-  const result = await cli(["wait", "16", ...args], routes, {
+  const result = await cli(["wait", ref, ...args], routes, {
     clock: { now: () => time, every: () => () => {} },
     sleep: async (ms) => {
       sleeps.push(ms);
@@ -174,6 +183,46 @@ describe("afkctl wait", () => {
     );
 
     expect(result.code).toBe(3);
+  });
+
+  test("counts a turn of the person that went away and came back", async () => {
+    const result = await wait([
+      { attention: [INPUT_NEEDED] },
+      {},
+      { attention: [INPUT_NEEDED] },
+    ]);
+
+    expect(result.stdout).toBe(
+      "#16 進行中 · 人の出番: 作業が止まり入力を待っています\n",
+    );
+  });
+
+  test("keeps waiting while the server cannot be read for a while", async () => {
+    const result = await wait([
+      {},
+      { unreadable: true },
+      { unreadable: true },
+      { status: "in_review" },
+    ]);
+
+    expect([result.code, result.stdout]).toEqual([
+      0,
+      "#16 進行中 → 確認待ち\n",
+    ]);
+  });
+
+  test("exits with 1 when the server cannot be read too many times in a row", async () => {
+    const result = await wait([{}, { unreadable: true }]);
+
+    expect(result.code).toBe(1);
+    expect(result.sleeps).toHaveLength(MAX_READ_FAILURES + 1);
+  });
+
+  test("exits with 1 for a number that is not in the list", async () => {
+    const result = await wait([{}], [], "99");
+
+    expect(result.code).toBe(1);
+    expect(result.sleeps).toEqual([]);
   });
 
   test("exits with 3 when the time runs out", async () => {

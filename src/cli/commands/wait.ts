@@ -19,6 +19,12 @@ import { STATUS_LABELS } from "@/shared/work-item-labels";
 /** 読み直す間隔(ミリ秒)。画面が状態を読み直す間隔と、同じ桁にする。 */
 export const POLL_MS = 5_000;
 
+/**
+ * 読み直しが続けて失敗しても、待ち続ける回数。間隔と掛けて、およそ1分である。
+ * ファクトリーの更新で、サーバーが起こし直される間も、待ちを終えないため。
+ */
+export const MAX_READ_FAILURES = 12;
+
 /** `--timeout` に書ける上限(分)。1日である。 */
 const MAX_TIMEOUT_MINUTES = 24 * 60;
 
@@ -102,7 +108,7 @@ function runChange(before: Run | undefined, after: Run | undefined) {
  * 起きたとみなすのは、次の3つである。
  * - 項目の状態が変わった
  * - 最新の実行が始まったか、終わり方が変わった(修正の依頼の実行と、再レビューの実行を含む)
- * - 項目に、新しい人の出番が来た(待ち始めたときからあった出番は数えない)
+ * - 項目に、新しい人の出番が来た(前の回に読んだときからあった出番は数えない)
  *
  * 行は、項目の番号と、今の状態で始める。状態が変わったときは、前の状態も添える。
  * 端末の制御に使える文字は、除いて返す。
@@ -137,6 +143,10 @@ async function run(args: ParsedArgs, context: Context): Promise<void> {
   const step = context.screen.step(
     `#${item.number} を待っています（${STATUS_LABELS[start.status]}）`,
   );
+  // 前の回に読んだ材料。状態と最新の実行は、変われば返るので、待ち始めと同じである。
+  // 人の出番は、消えて同じ鍵で戻ったものも、新しい出番として数えるため、毎回置き換える。
+  let last = start;
+  let failures = 0;
   try {
     for (;;) {
       const left =
@@ -150,19 +160,29 @@ async function run(args: ParsedArgs, context: Context): Promise<void> {
         );
       }
       await context.io.sleep(Math.min(POLL_MS, left));
-      const now = await read(context, item.id);
+      let now: Snapshot | undefined;
+      try {
+        now = await read(context, item.id);
+        failures = 0;
+      } catch (error) {
+        // つながらないか、答えが遅いだけなら、次の回に読み直す。
+        failures += 1;
+        if (failures > MAX_READ_FAILURES) throw error;
+        continue;
+      }
       if (now === undefined) {
         throw new CliError(
           `待っている間に #${item.number} が削除されました。`,
           WAIT_EXIT_CODES.deleted,
         );
       }
-      const line = describeChange(item.number, start, now);
+      const line = describeChange(item.number, last, now);
       if (line !== undefined) {
         step.clear();
         println(context, line);
         return;
       }
+      last = now;
     }
   } finally {
     step.clear();
