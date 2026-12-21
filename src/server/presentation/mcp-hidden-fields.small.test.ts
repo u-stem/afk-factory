@@ -152,6 +152,7 @@ const DETAIL: WorkItemDetail = {
   commentIntake: null,
   commentIntakeResumesAtMs: null,
   confirmRunId: null,
+  splitParent: false,
   pullRequestConflicting: false,
   issue: null,
   pullRequest: null,
@@ -331,6 +332,8 @@ const CASES: readonly Case[] = [
         "A hint for the screen about the wait of the receipt of GitHub comments; the MCP entry does not carry change requests (docs/development/entries.md).",
       confirmRunId:
         "The run the user saw when confirming an investigation; the MCP entry has no confirm operation (docs/development/entries.md).",
+      splitParent:
+        "A hint for the screen to leave out the retry of an item that was split into children; the MCP entry tells it by refusing retry_work_item with split_not_retryable.",
       pullRequestConflicting:
         "A hint for the notice on the screen; the caller reads pull_request_conflicting in the attention of the factory instead.",
       patternJudgementPending:

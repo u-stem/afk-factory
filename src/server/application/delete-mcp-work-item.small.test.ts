@@ -25,9 +25,11 @@ function item(status: WorkItemStatus): WorkItem {
 }
 
 // 項目の状態を決めて、消す呼び出しを残す。null なら、項目がない。
+// `parentId` を渡すと、項目は、その親から分けた子である。
 function setUp(
   status: WorkItemStatus | null,
   deleted: ReturnType<DeleteWorkItem> = { ok: true },
+  parentId?: string,
 ) {
   const calls: string[] = [];
   const deleteMcpWorkItem = createDeleteMcpWorkItem({
@@ -38,6 +40,7 @@ function setUp(
     workItems: {
       findById: () => (status === null ? undefined : item(status)),
     },
+    splits: { findParentOf: () => parentId },
   });
   return { deleteMcpWorkItem, calls };
 }
@@ -81,6 +84,46 @@ describe("createDeleteMcpWorkItem", () => {
     deleteMcpWorkItem("item-a");
 
     expect(calls).toEqual([]);
+  });
+
+  test("refuses a parent that waits for its children, and deletes nothing", () => {
+    const { deleteMcpWorkItem, calls } = setUp("awaiting_children");
+
+    expect(deleteMcpWorkItem("item-a")).toEqual({
+      ok: false,
+      reason: "split_not_deletable",
+    });
+    expect(calls).toEqual([]);
+  });
+
+  test.each(["todo", "done", "canceled"] as const)(
+    "refuses a child of a split in the status %s, and deletes nothing",
+    (status) => {
+      const { deleteMcpWorkItem, calls } = setUp(
+        status,
+        { ok: true },
+        "parent",
+      );
+
+      expect(deleteMcpWorkItem("item-a")).toEqual({
+        ok: false,
+        reason: "split_not_deletable",
+      });
+      expect(calls).toEqual([]);
+    },
+  );
+
+  test("passes the answer of the use case for a child that is already gone", () => {
+    const { deleteMcpWorkItem } = setUp(
+      null,
+      { ok: false, reason: "not_found" },
+      "parent",
+    );
+
+    expect(deleteMcpWorkItem("item-a")).toEqual({
+      ok: false,
+      reason: "not_found",
+    });
   });
 
   test("passes the answer of the use case when the item is missing", () => {

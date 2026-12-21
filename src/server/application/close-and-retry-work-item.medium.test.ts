@@ -18,6 +18,7 @@ import { createSqliteChangeRequestRepository } from "@/server/infrastructure/db/
 import { createSqliteInputRequestRepository } from "@/server/infrastructure/db/sqlite-input-request-repository";
 import { createSqliteRunRepository } from "@/server/infrastructure/db/sqlite-run-repository";
 import { createSqliteWorkItemRepository } from "@/server/infrastructure/db/sqlite-work-item-repository";
+import { createSqliteWorkItemSplitRepository } from "@/server/infrastructure/db/sqlite-work-item-split-repository";
 import { openTestDatabase } from "@/server/infrastructure/db/test-database.test-support";
 
 // 保存先は本物(SQLite)、GitHub と git は偽で、PR を閉じてやり直す流れを通す。
@@ -136,6 +137,7 @@ function build(setup: Setup = {}) {
   };
   const retry = createRetryWorkItem({
     workItems: items,
+    splits: createSqliteWorkItemSplitRepository(db),
     runs,
     inputRequests: createSqliteInputRequestRepository(db),
     git,
@@ -354,6 +356,7 @@ describe("closing a pull request and starting over", () => {
       await closeAndRetry("item-a", { closeReason: "defect", prNumber: 7 });
       const retry = createRetryWorkItem({
         workItems: items,
+        splits: createSqliteWorkItemSplitRepository(db),
         runs: createSqliteRunRepository(db),
         inputRequests: createSqliteInputRequestRepository(db),
         git: { removeWorktree: async () => undefined },

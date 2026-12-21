@@ -21,7 +21,11 @@ import {
   type ResolvedItem,
   resolveItems,
 } from "@/cli/resolve";
-import { conflictReason, conflictText } from "@/shared/action-conflict-text";
+import {
+  conflictReason,
+  conflictText,
+  SPLIT_NOT_RETRYABLE_TEXTS,
+} from "@/shared/action-conflict-text";
 import { GATE_DOCUMENT_TEXTS } from "@/shared/gate-document-text";
 import { gateOf } from "@/shared/gate-review";
 import {
@@ -142,6 +146,20 @@ function actionCommand(
           const result = await context.api.act(action, item.id);
           if (result.kind === "not_found") {
             return { kind: "rejected", label, error: itemNotFound(named) };
+          }
+          // 子に分けた項目は、やり直せない。子をやり直すか、新しい項目を足すことを伝える。
+          if (
+            result.kind === "conflict" &&
+            result.reason === "split_not_retryable"
+          ) {
+            return {
+              kind: "rejected",
+              label,
+              error: failure(
+                SPLIT_NOT_RETRYABLE_TEXTS.text,
+                SPLIT_NOT_RETRYABLE_TEXTS.next,
+              ),
+            };
           }
           if (result.kind === "conflict") {
             // 承認のない要件か設計の門と、CI のファイルの変更で止めた項目は、「再開」を受け付けない。承認は画面でするので、それを伝える。

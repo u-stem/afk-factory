@@ -222,6 +222,8 @@ function setUp(
     >;
     /** 項目に、開いた入力待ちの止まりがあるか。 */
     openStop?: boolean;
+    /** 項目が、設計で子に分けた親か。省くと、分けていない。 */
+    splitParent?: boolean;
     /** 開いた止まりに、人が答えた時刻。省くと、答えていない。 */
     answeredAt?: Date;
     /** 開いた止まりに、人が渡した補足。省くと、補足なし。 */
@@ -292,6 +294,17 @@ function setUp(
   };
   return createGetWorkItem({
     repository,
+    splits: {
+      findByParent: (parentId) =>
+        intake.splitParent === true
+          ? {
+              parentId,
+              runId: "run-1",
+              approvedDigest: "digest-1",
+              createdAt: NOW,
+            }
+          : undefined,
+    },
     products: {
       findById: (id) =>
         [PRODUCT, EMPTY_PRODUCT, TWO_PRODUCT].find(
@@ -424,6 +437,7 @@ describe("createGetWorkItem", () => {
       commentIntake: null,
       commentIntakeResumesAtMs: null,
       confirmRunId: null,
+      splitParent: false,
       changeRequest: null,
       pullRequestConflicting: false,
       issue: null,
@@ -1675,6 +1689,17 @@ describe("an investigation", () => {
     });
 
     expect(getWorkItem("id-1")?.confirmRunId).toBe(RUN.id);
+  });
+
+  test("tells whether the item was split into children", () => {
+    const split = setUp(ITEM, undefined, null, undefined, [], {
+      splitParent: true,
+    });
+
+    expect([
+      split("id-1")?.splitParent,
+      setUp(ITEM)("id-1")?.splitParent,
+    ]).toEqual([true, false]);
   });
 
   test("gives no run to confirm when the run has no report", () => {

@@ -19,6 +19,7 @@ import {
   type ContinueConflict,
   continueConflictOf,
   isReviewPostReadFailed,
+  isSplitNotRetryable,
   type RequestConflictReason,
   requestConflictReasonOf,
   type ResolutionConflictReason,
@@ -50,6 +51,7 @@ import {
   type ReadableResponse,
   readResponse,
   type StatusRules,
+  tolerant,
   unexpectedStatus,
 } from "@/shared/response-reading";
 import { MAX_REQUEST_BODY_BYTES } from "@/shared/server-limits";
@@ -89,11 +91,15 @@ export type UpdateInput = InferRequestType<WorkItemRoute["$patch"]>["json"];
 export type ItemAction =
   "retry" | "hold" | "release" | "pause" | "resume" | "cancel" | "uncancel";
 
-/** 項目を指す操作の結果。`conflict` は、今の状態ではできないこと。 */
+/**
+ * 項目を指す操作の結果。`conflict` は、今の状態ではできないこと。
+ *
+ * `reason` は、子に分けた項目のやり直しを断ったときだけ持つ(`split_not_retryable`)。
+ */
 type ActionResult =
   | { readonly kind: "ok" }
   | { readonly kind: "not_found" }
-  | { readonly kind: "conflict" };
+  | { readonly kind: "conflict"; readonly reason?: "split_not_retryable" };
 
 /** 入力が決まりに合わなかったときの、欄ごとの誤り。 */
 export type FieldErrors = readonly ApiFieldError[];
@@ -690,7 +696,15 @@ export function createClient(
           items[":id"][action].$post({ param: { id }, json: {} }, options),
         SLOW_ACTIONS.has(action) ? timeouts.slow : timeouts.write,
       );
-      return resultOf(response, ACTION_RULES);
+      return resultOf(response, {
+        ...ACTION_RULES,
+        // 子に分けた項目のやり直しは、理由を添えて断られる。ほかの 409 は、理由を読まない。
+        409: tolerant((body) =>
+          isSplitNotRetryable(body)
+            ? ({ kind: "conflict", reason: "split_not_retryable" } as const)
+            : ({ kind: "conflict" } as const),
+        ),
+      });
     },
     async closeAndRetry(id, reason, prNumber) {
       const response = await send(

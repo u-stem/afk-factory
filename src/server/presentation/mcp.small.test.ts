@@ -92,6 +92,7 @@ const DETAIL: WorkItemDetail = {
   commentIntake: null,
   commentIntakeResumesAtMs: null,
   confirmRunId: null,
+  splitParent: false,
   pullRequestConflicting: false,
   issue: null,
   pullRequest: null,

@@ -1540,6 +1540,7 @@ const stopAutoRun = updateFactorySettingsFrom("mcp");
 // 画面の API、MCP の入口、「PR を閉じてやり直す」が、同じやり直すを使う。
 const retryWorkItem = createRetryWorkItem({
   workItems: repository,
+  splits: workItemSplitRepository,
   runs: runRepository,
   inputRequests: inputRequestRepository,
   git,
@@ -1748,6 +1749,7 @@ const apiUseCases: ApiUseCases = {
     runs: runRepository,
   }),
   getWorkItem: createGetWorkItem({
+    splits: workItemSplitRepository,
     repository,
     products: productRepository,
     runs: runRepository,
@@ -2239,6 +2241,7 @@ const mcp = createMcp(
     deleteWorkItem: createDeleteMcpWorkItem({
       delete: apiUseCases.deleteWorkItem,
       workItems: repository,
+      splits: workItemSplitRepository,
     }),
     restoreWorkItem: apiUseCases.restoreWorkItem,
     retryWorkItem,
