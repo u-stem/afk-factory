@@ -133,9 +133,10 @@ function startsServerWithRealWatch(source: string): boolean {
 // テストの準備で開く DB は、マイグレーション済みのひな形の写し（`openTestDatabase`）にする。
 // `openDatabase(":memory:")` は、開くたびにすべてのマイグレーションを当てて遅いため（docs/development/testing.md）。
 // `openDatabase` そのものと、写しが `openDatabase` と揃うことを確かめるテストだけは、呼んでよい。
-const MIGRATES_IN_MEMORY = /\bopenDatabase\(\s*["']:memory:["']/;
+// 見つけられるのは、`openDatabase(` に `:memory:` の文字列を直に渡した呼び出しだけである。
+// 補助の関数を通す呼び出しと、定数で渡す呼び出しは、見つけられない。
+const MIGRATES_IN_MEMORY = /\bopenDatabase\(\s*["'`]:memory:["'`]/;
 const IN_MEMORY_MIGRATION_ALLOWED = [
-  "src/server/infrastructure/db/open-database.medium.test.ts",
   "src/server/infrastructure/db/test-database.medium.test.ts",
   // 見分ける関数のテストが、呼び出しを文字列として持つ。
   `src/${THIS_FILE}`,
@@ -329,6 +330,7 @@ describe("migratesInMemory", () => {
     ["double quotes", 'db = openDatabase(":memory:");'],
     ["single quotes", "db = openDatabase(':memory:');"],
     ["a line break", 'db = openDatabase(\n  ":memory:",\n);'],
+    ["a template literal", "db = openDatabase(`:memory:`);"],
   ])("finds a migrated in-memory database (%s)", (_case, source) => {
     expect(migratesInMemory(source)).toBe(true);
   });

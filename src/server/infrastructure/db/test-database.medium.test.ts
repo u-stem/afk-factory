@@ -4,6 +4,7 @@ import { sql } from "drizzle-orm";
 
 import {
   type AppDatabase,
+  CONNECTION_PRAGMAS,
   openDatabase,
 } from "@/server/infrastructure/db/open-database";
 import {
@@ -61,6 +62,16 @@ describe("openTestDatabase", () => {
     expect(pragmas(open(openTestDatabase))).toEqual(
       pragmas(open(() => openDatabase(":memory:"))),
     );
+  });
+
+  // journal_mode は、上の比べ方では見分けられない。並びから抜けたことは、ここで見つける。
+  test("reapplies every connection setting, including journal_mode", () => {
+    expect(Object.keys(CONNECTION_PRAGMAS)).toEqual([
+      "busyTimeout",
+      "journalMode",
+      "synchronous",
+      "foreignKeys",
+    ]);
   });
 
   test("migrates the template only once per process", () => {

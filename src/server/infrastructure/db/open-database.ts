@@ -28,6 +28,7 @@ const IN_MEMORY = ":memory:";
  * 接続ごとに当てる PRAGMA。`openDatabase` が返す接続には、すべてが当たっている。
  *
  * `busy_timeout`、`synchronous`、`foreign_keys` はファイルに残らない。
+ * `journal_mode` は、serialize した写しから開いた DB には受け継がれない。
  * そのため、ほかの道で接続を作るとき（テストで DB の写しを開くときなど）は、
  * 並びの順にすべてを当て直す。
  * `openDatabase` は、マイグレーションの都合で、それぞれを別の時点で当てる。

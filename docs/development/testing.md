@@ -93,7 +93,8 @@ test.each([
   - 関数は `src/server/infrastructure/db/test-database.test-support.ts` にある
   - 仕組みは、関数の JSDoc にある
   - `openDatabase(":memory:")` を、テストの準備だけのために呼ばない
-    - 呼ぶと、`src/architecture.medium.test.ts` が断る
+    - テストのファイルに直に書いた呼び出しは、`src/architecture.medium.test.ts` が断る
+    - 補助の関数や定数を通す呼び出しは、検査が見つけない
 - 理由は、`openDatabase` が、開くたびにすべてのマイグレーションを当てるためである
   - かかる時間は、マイグレーションの数に比例して延びる
   - DB を使うテストの数だけ、その時間が積み重なる
