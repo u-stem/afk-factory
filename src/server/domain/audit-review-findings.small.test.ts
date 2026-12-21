@@ -130,7 +130,7 @@ describe("excerptReviewFindings", () => {
         finding({ handling: { kind: "not_handed_off", reason: "minor_only" } }),
       ]),
     ).toContain(
-      "扱い: 元の項目の修正に渡さず、人の確認を待った。理由: 再レビューに must の指摘がなかった",
+      "扱い: 元の項目の修正に渡さず、人の確認を待った。理由: 2回目からの再レビューに must の指摘がなかった",
     );
   });
 

@@ -36,7 +36,8 @@ import {
  * - `label_not_yours`: ラベルを付けたのが、利用者でないと確かめられた
  * - `head_moved`: PR の先頭が、レビューした版と違う
  * - `head_unknown`: ファクトリーが最後に push したコミットの記録がない
- * - `minor_only`: 指摘を渡した回がすでにある PR の再レビューの指摘に、`must` が1件もない(きっかけは問わない)。レビューの項目は確認待ちのまま、人が決める
+ * - `minor_only`: 指摘を渡した回が2回以上ある PR の再レビューの指摘に、`must` が1件もない(きっかけは問わない)。レビューの項目は確認待ちのまま、人が決める
+ * - `questions_only`: 指摘を渡した回が1回だけある PR の再レビュー(最初の再レビュー)の指摘が、`q` だけである。問いへの答えは人が読むので、渡さない。レビューの項目は確認待ちのまま、人が決める
  * - `limit_reached`: PR の自動の修正が、上限(`FINDING_FIX_LIMIT`)に達している
  * - `before_handoff`: 指摘を渡す機能の前に終えたか、前に始めたレビューである
  *
@@ -70,9 +71,13 @@ export const HANDOFF_REFUSALS = [
   "head_moved",
   "head_unknown",
   "minor_only",
+  "questions_only",
   "limit_reached",
   "before_handoff",
 ] as const;
+
+// 最初の再レビューの前に、指摘を渡した回数。ラベルを付け直すと数え直すので(`findingFixRoundsBefore`)、付け直した後の最初の再レビューも、これに当たる。
+const FIRST_REREVIEW_ROUNDS = 1;
 
 /** 指摘を渡さなかった理由(`HANDOFF_REFUSALS`)。 */
 export type HandoffRefusal = (typeof HANDOFF_REFUSALS)[number];
@@ -189,7 +194,9 @@ export type HandoffVerdict =
  * 7. 投稿が、止められても捨てられてもいない。書き込みの途中や下書きは待つ
  * 8. 元の項目が、完了、中止、失敗の終わりでない
  * 9. ファクトリーが最後に push したコミットが、レビューした版である
- * 10. 指摘を渡した回が、すでにあるときは、報告の指摘に `must` が1件以上ある(`minor_only`)。`imo`、`nits`、`q` だけなら、渡さない。`must` が1件でもあれば、全件を渡す。1回目のレビューは、この確かめをしない。待っても変わらないので、元の項目の状態を待つ前に断る。上限に達していても、先に当たるので、この理由になる
+ * 10. 指摘を渡した回が、すでにあるときは、報告の指摘に `must` が1件以上ある。`must` が1件でもあれば、全件を渡す。1回目のレビューは、この確かめをしない。待っても変わらないので、元の項目の状態を待つ前に断る。上限に達していても、先に当たるので、この理由になる
+ *     - 渡した回が1回だけのとき(最初の再レビュー)は、`imo` か `nits` が1件でもあれば、`q` も含めて全件を渡す。`q` だけなら渡さない(`questions_only`)
+ *     - 渡した回が2回以上のときは、`imo`、`nits`、`q` だけなら、渡さない(`minor_only`)
  * 11. 元の項目が、修正依頼を受けられる状態になっている。実行中、一時停止、入力待ちなどの間は、待つ(`judgeChangeRequest`)
  * 12. PR の自動の修正が、上限(`FINDING_FIX_LIMIT`)に達していない
  * 「PR のレビュー」が切れている間は、この判断を流さない(呼ぶ側が止める)。
@@ -256,12 +263,17 @@ export function judgeHandoffFromRecords(
   if (facts.lastPushedSha !== report.headSha) {
     return { kind: "refuse", reason: "head_moved" };
   }
-  // 指摘を渡した回がすでにあれば(再レビュー)、MUST がなければ渡さない。きっかけは見ない。待っても報告と回数は変わらないので、元の項目を待たずに断る。
+  // 指摘を渡した回がすでにあれば(再レビュー)、MUST がなければ、最初の再レビューの IMO と NITS のほかは渡さない。きっかけは見ない。待っても報告と回数は変わらないので、元の項目を待たずに断る。
   if (
     facts.rounds >= 1 &&
     report.findings.every((finding) => finding.label !== "must")
   ) {
-    return { kind: "refuse", reason: "minor_only" };
+    if (facts.rounds > FIRST_REREVIEW_ROUNDS) {
+      return { kind: "refuse", reason: "minor_only" };
+    }
+    if (report.findings.every((finding) => finding.label === "q")) {
+      return { kind: "refuse", reason: "questions_only" };
+    }
   }
   if (!acceptsRequests) return { kind: "wait" };
   if (facts.rounds >= FINDING_FIX_LIMIT) {
