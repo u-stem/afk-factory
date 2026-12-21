@@ -24,6 +24,17 @@ export type ProcessRegistry = {
     options?: { readonly background?: boolean },
   ): () => void;
   /**
+   * 子のプロセスではない待ち(試し直しの前の待ちなど)の終わらせ方を登録する。
+   *
+   * `stopAll` で、子のプロセスと一緒に終わらせる。
+   * 置き場に記録せず、`activeCount` にも数えない。
+   * `stopAll` の後に呼ぶと、登録せずに、すぐ `stop` を呼ぶ。
+   *
+   * @param stop 待ちを終わらせる関数。
+   * @returns 登録を外す関数。待ちが終わったら呼ぶ。
+   */
+  trackWait(stop: () => void): () => void;
+  /**
    * 今動いている、作業の子のプロセスの数。`background` の子は数えない。
    *
    * 実行のエージェント、登録の前の確かめと、パターンの判断のエージェント、ログインを読む claude、
@@ -63,6 +74,16 @@ export function createProcessRegistry(options?: {
         stops.delete(stop);
         working.delete(stop);
         forget?.();
+      };
+    },
+    trackWait(stop) {
+      if (closed) {
+        stop();
+        return () => {};
+      }
+      stops.add(stop);
+      return () => {
+        stops.delete(stop);
       };
     },
     activeCount: () => working.size,

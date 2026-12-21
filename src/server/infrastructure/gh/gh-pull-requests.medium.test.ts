@@ -158,6 +158,7 @@ function host(
     pushUrl?: (fullName: string) => string;
     log?: (message: string) => void;
     registry?: ProcessRegistry;
+    retryDelaysMs?: readonly number[];
   } = {},
 ): PullRequestHost {
   return createGhPullRequests({
@@ -167,7 +168,7 @@ function host(
     reposDir: repos,
     pushUrl: options.pushUrl ?? (() => origin),
     // 本物の待ちは、テストを遅くするだけなので、待たずに2回まで試し直す。
-    retryDelaysMs: [0, 0],
+    retryDelaysMs: options.retryDelaysMs ?? [0, 0],
     ...(options.log === undefined ? {} : { log: options.log }),
     ...(options.registry === undefined ? {} : { registry: options.registry }),
   });
@@ -960,6 +961,68 @@ describe("create", () => {
       expect(calls().filter((call) => call === "create")).toEqual(["create"]);
       expect(messages).toEqual([]);
     }, 15_000);
+
+    test("ends the wait before a retry when the registry stops", async () => {
+      const registry = createProcessRegistry();
+      const messages: string[] = [];
+      const creating = host({
+        command: flakyCreate(1, badGateway),
+        log: (message) => messages.push(message),
+        registry,
+        // 止めなければ、テストの上限を超えて待つ長さにする。
+        retryDelaysMs: [60_000, 60_000],
+      }).create(INPUT);
+      while (messages.length === 0) await Bun.sleep(10);
+
+      registry.stopAll();
+
+      expect(await creating).toEqual({
+        ok: false,
+        detail: `gh pr create failed: gh: ${BAD_GATEWAY}`,
+      });
+      expect(calls()).toEqual(["create", "list"]);
+    });
+
+    test("does not wait or retry when the registry stops the listing", async () => {
+      // exec にして、止めた gh の代わりに孫のプロセスが残らないようにする。
+      const registry = createProcessRegistry();
+      const messages: string[] = [];
+      const creating = host({
+        command: flakyCreate(1, badGateway, "exec sleep 30"),
+        log: (message) => messages.push(message),
+        registry,
+        retryDelaysMs: [60_000, 60_000],
+      }).create(INPUT);
+      while (!(existsSync(join(folder, "calls")) && calls().includes("list")))
+        await Bun.sleep(10);
+
+      registry.stopAll();
+
+      expect(await creating).toEqual({
+        ok: false,
+        detail: `gh pr create failed: gh: ${BAD_GATEWAY}`,
+      });
+      expect(calls()).toEqual(["create", "list"]);
+      expect(messages).toEqual([]);
+    });
+
+    test("writes the reason of a retry on one line", async () => {
+      const messages: string[] = [];
+
+      await host({
+        command: flakyCreate(
+          1,
+          "printf 'line one\\nHTTP 502: Bad Gateway\\nline three\\n' >&2; exit 1",
+        ),
+        log: (message) => messages.push(message),
+      }).create(INPUT);
+
+      expect(messages).toHaveLength(1);
+      expect(messages[0]).not.toContain("\n");
+      expect(messages[0]).toEndWith(
+        "gh pr create failed: line one HTTP 502: Bad Gateway line three",
+      );
+    });
 
     test("uses the open pull request found before a retry instead of creating another", async () => {
       // 1回目の一覧は空で、2回目の一覧には、1回目の作成が作っていた PR が出る。

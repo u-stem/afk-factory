@@ -146,6 +146,7 @@ describe("createClaudeLogin", () => {
         tracked.count += 1;
         return () => {};
       },
+      trackWait: () => () => {},
       activeCount: () => 0,
       stopAll: () => {},
     };
