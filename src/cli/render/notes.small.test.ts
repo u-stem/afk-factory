@@ -115,6 +115,16 @@ describe("rowNote", () => {
       "指摘を直しています",
     ],
     [
+      "the item whose fix a reported review waits for",
+      summary({
+        kind: "review",
+        status: "reported",
+        findingFixWait: "fix_queued",
+        findingFixOrigin: { id: "origin", number: 125 },
+      }),
+      "#125 の修正を待っています",
+    ],
+    [
       "the failure of a failed item",
       summary({
         status: "failed",

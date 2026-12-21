@@ -114,6 +114,16 @@ type Undecided = {
   readonly originStatus?: WorkItemStatus;
 };
 
+// 番号の表から、元の項目を作る。表にない ID は、記録の書き損じなので、例外にする。
+function originWithNumber(
+  id: string,
+  numbers: Readonly<Record<string, number>>,
+): WorkItem {
+  const number = numbers[id];
+  if (number === undefined) throw new Error(`no origin number for ${id}`);
+  return { ...workItem("in_review"), id, number };
+}
+
 function progress(
   options: {
     /** 元の項目が消えている。 */
@@ -128,6 +138,12 @@ function progress(
     readonly settings?: Partial<FactorySettings>;
     readonly queued?: ChangeRequest;
     readonly labelPresent?: boolean;
+    /**
+     * 元の項目の ID ごとの番号。渡すと、元の項目は、引いた ID とその番号を持つ。
+     *
+     * 渡したときは、`onError` を省くと、受けた例外を投げ直す。本体が例外を捕まえて null にするので、ID の書き損じを、テストの失敗として出すため。
+     */
+    readonly originNumbers?: Readonly<Record<string, number>>;
     readonly idle?:
       "auto_run_off" | "usage_limited" | "usage_threshold" | undefined;
   } = {},
@@ -176,7 +192,9 @@ function progress(
           ? workItem("reported")
           : options.originGone === true
             ? undefined
-            : workItem("in_review"),
+            : options.originNumbers === undefined
+              ? workItem("in_review")
+              : originWithNumber(id, options.originNumbers),
     },
     pullRequests: { findByWorkItem: () => undefined },
     origins: {
@@ -189,7 +207,13 @@ function progress(
     },
     runs: { lastPushedSha: () => HEAD },
     clock: { now: () => AT },
-    onError: options.onError ?? (() => undefined),
+    onError:
+      options.onError ??
+      (options.originNumbers === undefined
+        ? () => undefined
+        : (error) => {
+            throw error;
+          }),
     fixRereviews: {
       listByWorkItem: () =>
         new Map(
@@ -610,5 +634,117 @@ describe("waitOf before the hand-off is decided", () => {
     }).waitOf(REVIEW);
 
     expect(wait).toBeNull();
+  });
+});
+
+describe("waitingOf", () => {
+  const ORIGIN = { id: "item", number: 1 };
+
+  test("tells the origin item while the hand-off waits", () => {
+    const waiting = progress({
+      handoff: null,
+      undecided: { post: null },
+    }).waitingOf(REVIEW);
+
+    expect(waiting).toEqual({ wait: "handoff_pending", origin: ORIGIN });
+  });
+
+  test("tells the origin item while a queued fix waits", () => {
+    const waiting = progress({ records: [record(0)] }).waitingOf(REVIEW);
+
+    expect(waiting).toEqual({ wait: "fix_queued", origin: ORIGIN });
+  });
+
+  test("tells the origin item while the fix runs", () => {
+    const records = [
+      record(0),
+      record(1, {
+        request: "started",
+        fixRun: { result: "running", pushed: false },
+      }),
+    ];
+
+    expect(progress({ records }).waitingOf(REVIEW)).toEqual({
+      wait: "fix_running",
+      origin: ORIGIN,
+    });
+  });
+
+  test("tells the origin item while the usage limit holds the fix", () => {
+    const waiting = progress({
+      records: [record(0)],
+      queued: queuedRequest("review_finding"),
+      idle: "usage_limited",
+    }).waitingOf(REVIEW);
+
+    expect(waiting).toEqual({ wait: "fix_usage_limit", origin: ORIGIN });
+  });
+
+  test("tells the origin item while the usage threshold holds the fix", () => {
+    const waiting = progress({
+      records: [record(0)],
+      queued: queuedRequest("review_finding"),
+      idle: "usage_threshold",
+    }).waitingOf(REVIEW);
+
+    expect(waiting).toEqual({ wait: "fix_usage_threshold", origin: ORIGIN });
+  });
+
+  test("tells the item whose fix runs, not the item whose fix is queued", () => {
+    const records = [
+      { ...record(0), workItemId: "queued-origin" },
+      {
+        ...record(1, {
+          request: "started",
+          fixRun: { result: "running", pushed: false },
+        }),
+        workItemId: "running-origin",
+      },
+    ];
+    const waiting = progress({
+      records,
+      originNumbers: { "queued-origin": 124, "running-origin": 125 },
+    }).waitingOf(REVIEW);
+
+    expect(waiting).toEqual({
+      wait: "fix_running",
+      origin: { id: "running-origin", number: 125 },
+    });
+  });
+
+  test("fails the test when a record names an item without a number", () => {
+    const records = [{ ...record(0), workItemId: "misspelled-origin" }];
+    const waiting = progress({
+      records,
+      originNumbers: { "queued-origin": 124 },
+    });
+
+    expect(() => waiting.waitingOf(REVIEW)).toThrow(
+      "no origin number for misspelled-origin",
+    );
+  });
+
+  test("tells no origin item while the re-review waits", () => {
+    const records = [
+      record(0, {
+        request: "started",
+        fixRun: { result: "succeeded", pushed: true },
+        reply: { kind: "fix", body: "Fixed." },
+      }),
+    ];
+    const waiting = progress({
+      records,
+      rereview: { kind: "pending" },
+    }).waitingOf(REVIEW);
+
+    expect(waiting).toEqual({ wait: "rereview_pending", origin: null });
+  });
+
+  test("tells nothing when the review waits for nothing", () => {
+    expect(progress({ handoff: null }).waitingOf(REVIEW)).toBeNull();
+  });
+
+  test("tells nothing when a row cannot be read", () => {
+    expect(progress({ throws: true }).waitingOf(REVIEW)).toBeNull();
   });
 });

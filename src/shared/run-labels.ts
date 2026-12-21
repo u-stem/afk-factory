@@ -790,6 +790,34 @@ const FINDING_FIX_WAIT_ROW_TEXTS = {
   rereview_pending: "再レビューを待っています",
 } as const satisfies Record<FindingFixWait, string>;
 
+// 待っている相手の元の項目が分かるときの、同じ行の文。相手の番号を入れて、どの作業項目を待っているかを言う。
+// 使用率と利用の上限の待ちは、ファクトリー全体の待ちなので、相手を言わない。再レビューの待ちは、レビューの項目自身の待ちなので、相手を言わない。
+const FINDING_FIX_WAIT_ORIGIN_ROW_TEXTS = {
+  handoff_pending: (origin) => `指摘を #${origin} の修正に渡すのを待っています`,
+  fix_queued: (origin) => `#${origin} の修正を待っています`,
+  fix_running: (origin) => `#${origin} で指摘を直しています`,
+} as const satisfies Partial<
+  Record<FindingFixWait, (origin: number) => string>
+>;
+
+// 相手の番号を入れる待ちか。待ちの名前は、表のキーだけに書く。
+function isOriginRowWait(
+  wait: FindingFixWait,
+): wait is keyof typeof FINDING_FIX_WAIT_ORIGIN_ROW_TEXTS {
+  return Object.hasOwn(FINDING_FIX_WAIT_ORIGIN_ROW_TEXTS, wait);
+}
+
+// 指摘の修正かその後の再レビューを待つ行の文。相手が分かり、相手を言う待ちなら、相手の番号を入れる。
+function findingFixWaitRowText(
+  wait: FindingFixWait,
+  origin: { readonly number: number } | null | undefined,
+): string {
+  if (origin != null && isOriginRowWait(wait)) {
+    return FINDING_FIX_WAIT_ORIGIN_ROW_TEXTS[wait](origin.number);
+  }
+  return FINDING_FIX_WAIT_ROW_TEXTS[wait];
+}
+
 // 同じ待ちの、詳細の知らせの帯の文。再レビューを待つ文は、待機中のレビューと同じ文である(`REREVIEW_FIX_PENDING_TEXT`)。
 const FINDING_FIX_WAIT_NOTICE_TEXTS = {
   handoff_pending: "指摘を元の項目の修正に渡すのを待っています。",
@@ -1080,6 +1108,7 @@ export type RowNote = (
  * @param item 行の作業項目。実行を始めていない修正依頼があるかと、PR が衝突しているかは、確認待ちの行の文に使う。
  *   `issueChanged` は、元の Issue に、確認済みにしていない変化があるか。省くと、変化はないとする。
  *   `postMergeProblem` は、マージの後の問題を、確認済みにしていないか。省くと、ないとする。
+ *   `findingFixOrigin` は、指摘を渡すのを待つか、修正を待っているレビューの、待っている相手の元の項目。省くか null なら、相手を言わない。
  * @param fixLimit 直しの上限。ファクトリーの状態が読めていなければ undefined。
  * @param now 今の時刻(エポックからのミリ秒)。一時停止の解除の時刻を書くのに使う。
  * @param timeZone 時刻を書く時間帯(IANA の名前)。省くと、表示する場所の時間帯。
@@ -1099,6 +1128,8 @@ export function rowNoteOf(
     PostMergeProblemField & {
       readonly kind?: WorkItemKind;
       readonly findingFixWait?: FindingFixWait | null | undefined;
+      readonly findingFixOrigin?:
+        { readonly number: number } | null | undefined;
       readonly issueChanged?: boolean | undefined;
     },
   fixLimit: number | undefined,
@@ -1127,6 +1158,8 @@ function stateRowNoteOf(
     PostMergeProblemField & {
       readonly kind?: WorkItemKind;
       readonly findingFixWait?: FindingFixWait | null | undefined;
+      readonly findingFixOrigin?:
+        { readonly number: number } | null | undefined;
     },
   fixLimit: number | undefined,
   now: number,
@@ -1170,11 +1203,11 @@ function stateRowNoteOf(
   }
   // 調査とレビューの確認待ちの行にも、人の出番の理由を付ける。PR の確認待ちの行と同じ形にするため。結果は、詳細の結果のタブで読む。
   if (item.status === "reported") {
-    // 指摘の修正かその後の再レビューを待つ間は、人の出番ではない。待っているものを言う。
+    // 指摘の修正かその後の再レビューを待つ間は、人の出番ではない。待っているものと、分かれば待っている相手の項目を言う。
     if (item.findingFixWait != null) {
       return {
         kind: "text",
-        text: FINDING_FIX_WAIT_ROW_TEXTS[item.findingFixWait],
+        text: findingFixWaitRowText(item.findingFixWait, item.findingFixOrigin),
       };
     }
     return {

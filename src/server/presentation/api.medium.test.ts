@@ -1008,6 +1008,7 @@ describe("assembled API", () => {
             postMergeProblem: null,
             inputState: null,
             findingFixWait: null,
+            findingFixOrigin: null,
           },
         ],
         doneCount: 0,

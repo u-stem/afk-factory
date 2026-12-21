@@ -230,6 +230,7 @@ export function summary(
     postMergeProblem: null,
     inputState: null,
     findingFixWait: null,
+    findingFixOrigin: null,
     ...overrides,
   };
 }

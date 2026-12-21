@@ -61,6 +61,8 @@ export function toSummaryResponse(item: ListedWorkItem) {
     inputState: item.inputState,
     // 確認待ちのレビューの項目が、指摘の修正かその後の再レビューを待っているか。待っている間は、人の出番ではない。一覧が、項目を置くタブと区切りと、2行目の文を決める。MCP の入口には出さない。
     findingFixWait: item.findingFixWait,
+    // 指摘を渡すのを待つか、修正を待っているときの、待っている相手の元の項目。一覧の行の2行目が、相手の番号を出す。MCP の入口には出さない。
+    findingFixOrigin: item.findingFixOrigin,
   };
 }
 

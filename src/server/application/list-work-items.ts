@@ -57,6 +57,15 @@ export type ListedWorkItem = WorkItemSummary & {
    */
   readonly findingFixWait: FindingFixWait | null;
   /**
+   * 指摘を渡すのを待つか、修正を待っているときの、待っている相手の元の項目。一覧の行の2行目が、相手の番号を出すのに使う。
+   * 使用率か利用の上限で修正が始まらない待ちでも、修正の依頼を持つ項目が入る。ただし、行の文は番号を出さない。
+   * 待っていないとき、再レビューを待つとき、相手を決められないとき、相手が消えたときは null。
+   */
+  readonly findingFixOrigin: {
+    readonly id: string;
+    readonly number: number;
+  } | null;
+  /**
    * 一時停止の項目の最後の実行を、ファクトリーが止まった後に、ファクトリーが自分で再開するか(`StopResumeState`)。
    * `will_resume` のとき、一覧の行と詳細は、利用者に再開を求めず、自動で再開すると伝える。`gave_up` のとき、自動では再開しなかったと伝える。
    */
@@ -119,7 +128,7 @@ export function createListWorkItems(deps: {
   readonly blocks: Pick<StartBlocks, "get" | "reasonOf">;
   readonly conflicts: Pick<PullRequestConflicts, "has">;
   /** 確認待ちのレビューの項目が、指摘の修正を待っているかを決める読み。 */
-  readonly findingFixes: Pick<FindingFixProgress, "waitOf">;
+  readonly findingFixes: Pick<FindingFixProgress, "waitingOf">;
   /** 元の Issue の変化。項目ごとには読まず、1回でまとめて読む。 */
   readonly issues: Pick<IssueIntakeStore, "listChanges">;
   /** マージのコミットの CI を待つ項目。人に知らせる問題を持つ項目を、1回の読みで決める。 */
@@ -175,6 +184,14 @@ export function createListWorkItems(deps: {
             : productRepositories.get(item.effectiveProductId);
         const start = resolveWorkItemStart(item, repositories, deps.blocks);
         const run = latestRuns.get(item.id) ?? null;
+        const waiting =
+          item.kind === "review"
+            ? deps.findingFixes.waitingOf({
+                id: item.id,
+                status: item.status,
+                runId: run?.id ?? null,
+              })
+            : null;
         return {
           ...item,
           run,
@@ -185,14 +202,8 @@ export function createListWorkItems(deps: {
           postMergeProblem: problems.get(item.id) ?? null,
           inputState: inputStateOf(item, queuedInputItemIds, unansweredItemIds),
           stopResume: run === null ? "none" : (resuming.get(run.id) ?? "none"),
-          findingFixWait:
-            item.kind === "review"
-              ? deps.findingFixes.waitOf({
-                  id: item.id,
-                  status: item.status,
-                  runId: run?.id ?? null,
-                })
-              : null,
+          findingFixWait: waiting?.wait ?? null,
+          findingFixOrigin: waiting?.origin ?? null,
           // 印は PR を作った実行に付く。最後の実行が修正の実行なら、その元の実行である。
           pullRequestConflicting:
             item.status === "in_review" &&
