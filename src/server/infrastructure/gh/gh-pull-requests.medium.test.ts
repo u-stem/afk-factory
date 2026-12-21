@@ -26,6 +26,10 @@ import {
   testGitEnv,
   useSnapshots,
 } from "@/server/infrastructure/git/test-git.test-support";
+import {
+  createProcessRegistry,
+  type ProcessRegistry,
+} from "@/server/infrastructure/process/process-registry";
 
 // テストの上限。gh と git はすぐ終わるが、負荷の高い CI でも間に合う長さにする。
 const TIMEOUT_MS = 10_000;
@@ -152,6 +156,9 @@ function host(
     env?: Record<string, string>;
     timeoutMs?: number;
     pushUrl?: (fullName: string) => string;
+    log?: (message: string) => void;
+    registry?: ProcessRegistry;
+    retryDelaysMs?: readonly number[];
   } = {},
 ): PullRequestHost {
   return createGhPullRequests({
@@ -160,6 +167,10 @@ function host(
     timeoutMs: options.timeoutMs ?? TIMEOUT_MS,
     reposDir: repos,
     pushUrl: options.pushUrl ?? (() => origin),
+    // 本物の待ちは、テストを遅くするだけなので、待たずに2回まで試し直す。
+    retryDelaysMs: options.retryDelaysMs ?? [0, 0],
+    ...(options.log === undefined ? {} : { log: options.log }),
+    ...(options.registry === undefined ? {} : { registry: options.registry }),
   });
 }
 
@@ -862,6 +873,224 @@ describe("create", () => {
     await host({ command: gh, timeoutMs: 1000 }).create(INPUT);
 
     expect(existsSync(recorded("body-path"))).toBe(false);
+    // 時間切れは試し直すので、作成と一覧が3回ずつ時間切れになるのを待つ。
+  }, 15_000);
+
+  describe("when gh fails transiently", () => {
+    const BAD_GATEWAY =
+      "pull request create failed: HTTP 502: 502 Bad Gateway (https://api.github.com/graphql)";
+
+    // `pr create` を呼ばれた回数を `creates` に1行ずつ書き、`failures` 回目までは `failure` を実行して失敗する。
+    // その後は PR の URL を出す。`pr list` には、`listing` を実行して答える。
+    function flakyCreate(
+      failures: number,
+      failure: string,
+      listing = "echo '[]'",
+    ): string {
+      return placeFakeCommand(
+        join(folder, "gh"),
+        [
+          'if [ "$2" = list ]; then',
+          `  echo list >> "${folder}/calls"`,
+          listing,
+          "  exit 0",
+          "fi",
+          `echo create >> "${folder}/calls"`,
+          `COUNT=$(grep -c create "${folder}/calls")`,
+          `if [ "$COUNT" -le ${failures} ]; then`,
+          failure,
+          "fi",
+          `echo "${PR_URL}"`,
+        ].join("\n"),
+      );
+    }
+
+    function calls(): string[] {
+      return recorded("calls").trim().split("\n");
+    }
+
+    const badGateway = `echo 'gh: ${BAD_GATEWAY}' >&2; exit 1`;
+
+    test.each([
+      ["a 5xx of GitHub", badGateway],
+      [
+        "a failed connection",
+        "echo 'error connecting to api.github.com' >&2; exit 1",
+      ],
+    ])(
+      "creates the pull request on a retry after %s",
+      async (_case, failure) => {
+        const messages: string[] = [];
+
+        expect(
+          await host({
+            command: flakyCreate(1, failure),
+            log: (message) => messages.push(message),
+          }).create(INPUT),
+        ).toEqual({ ok: true, number: 42, url: PR_URL, reused: false });
+        expect(calls()).toEqual(["create", "list", "create"]);
+        expect(messages).toHaveLength(1);
+        expect(messages[0]).toContain("(attempt 1/3)");
+      },
+    );
+
+    test("creates the pull request on a retry after a timeout", async () => {
+      // exec にして、止めた gh の代わりに孫のプロセスが残らないようにする。
+      const gh = flakyCreate(1, "exec sleep 30");
+
+      expect(
+        await host({ command: gh, timeoutMs: 2000 }).create(INPUT),
+      ).toEqual({ ok: true, number: 42, url: PR_URL, reused: false });
+      expect(calls()).toEqual(["create", "list", "create"]);
+    }, 15_000);
+
+    test("does not retry when the registry stops gh", async () => {
+      // exec にして、止めた gh の代わりに孫のプロセスが残らないようにする。
+      const registry = createProcessRegistry();
+      const messages: string[] = [];
+      const creating = host({
+        command: flakyCreate(1, "exec sleep 30"),
+        log: (message) => messages.push(message),
+        registry,
+      }).create(INPUT);
+      while (!existsSync(join(folder, "calls"))) await Bun.sleep(10);
+
+      registry.stopAll();
+
+      expect((await creating).ok).toBe(false);
+      expect(calls().filter((call) => call === "create")).toEqual(["create"]);
+      expect(messages).toEqual([]);
+    }, 15_000);
+
+    test("ends the wait before a retry when the registry stops", async () => {
+      const registry = createProcessRegistry();
+      const messages: string[] = [];
+      const creating = host({
+        command: flakyCreate(1, badGateway),
+        log: (message) => messages.push(message),
+        registry,
+        // 止めなければ、テストの上限を超えて待つ長さにする。
+        retryDelaysMs: [60_000, 60_000],
+      }).create(INPUT);
+      while (messages.length === 0) await Bun.sleep(10);
+
+      registry.stopAll();
+
+      expect(await creating).toEqual({
+        ok: false,
+        detail: `gh pr create failed: gh: ${BAD_GATEWAY}`,
+      });
+      expect(calls()).toEqual(["create", "list"]);
+    });
+
+    test("does not wait or retry when the registry stops the listing", async () => {
+      // exec にして、止めた gh の代わりに孫のプロセスが残らないようにする。
+      const registry = createProcessRegistry();
+      const messages: string[] = [];
+      const creating = host({
+        command: flakyCreate(1, badGateway, "exec sleep 30"),
+        log: (message) => messages.push(message),
+        registry,
+        retryDelaysMs: [60_000, 60_000],
+      }).create(INPUT);
+      while (!(existsSync(join(folder, "calls")) && calls().includes("list")))
+        await Bun.sleep(10);
+
+      registry.stopAll();
+
+      expect(await creating).toEqual({
+        ok: false,
+        detail: `gh pr create failed: gh: ${BAD_GATEWAY}`,
+      });
+      expect(calls()).toEqual(["create", "list"]);
+      expect(messages).toEqual([]);
+    });
+
+    test("writes the reason of a retry on one line", async () => {
+      const messages: string[] = [];
+
+      await host({
+        command: flakyCreate(
+          1,
+          "printf 'line one\\nHTTP 502: Bad Gateway\\nline three\\n' >&2; exit 1",
+        ),
+        log: (message) => messages.push(message),
+      }).create(INPUT);
+
+      expect(messages).toHaveLength(1);
+      expect(messages[0]).not.toContain("\n");
+      expect(messages[0]).toEndWith(
+        "gh pr create failed: line one HTTP 502: Bad Gateway line three",
+      );
+    });
+
+    test("uses the open pull request found before a retry instead of creating another", async () => {
+      // 1回目の一覧は空で、2回目の一覧には、1回目の作成が作っていた PR が出る。
+      const listing = [
+        `if [ "$(grep -c list "${folder}/calls")" -ge 2 ]; then`,
+        echoListed([listed(7, "https://github.com/acme/blog/pull/7")]),
+        "else echo '[]'; fi",
+      ].join("\n");
+
+      expect(
+        await host({ command: flakyCreate(2, badGateway, listing) }).create(
+          INPUT,
+        ),
+      ).toEqual({
+        ok: true,
+        number: 7,
+        url: "https://github.com/acme/blog/pull/7",
+        reused: true,
+      });
+      expect(calls()).toEqual(["create", "list", "create", "list"]);
+    });
+
+    test("fails with the number of attempts when every attempt fails", async () => {
+      const messages: string[] = [];
+
+      expect(
+        await host({
+          command: flakyCreate(3, badGateway),
+          log: (message) => messages.push(message),
+        }).create(INPUT),
+      ).toEqual({
+        ok: false,
+        detail: `gh pr create failed: gh: ${BAD_GATEWAY} (after 3 attempts)`,
+      });
+      expect(calls()).toEqual([
+        "create",
+        "list",
+        "create",
+        "list",
+        "create",
+        "list",
+      ]);
+      expect(
+        messages.map((message) => message.match(/attempt \d\/3/)?.[0]),
+      ).toEqual(["attempt 1/3", "attempt 2/3"]);
+    });
+
+    test.each([
+      [
+        "a missing permission",
+        "echo 'GraphQL: Resource not accessible by integration (createPullRequest)' >&2; exit 1",
+      ],
+      [
+        "a validation error",
+        "echo 'pull request create failed: GraphQL: No commits between trunk and feature/afk-1 (createPullRequest)' >&2; exit 1",
+      ],
+    ])("does not retry %s", async (_case, failure) => {
+      const messages: string[] = [];
+
+      const created = await host({
+        command: flakyCreate(1, failure),
+        log: (message) => messages.push(message),
+      }).create(INPUT);
+
+      expect(created.ok).toBe(false);
+      expect(calls()).toEqual(["create", "list"]);
+      expect(messages).toEqual([]);
+    });
   });
 
   describe("when gh cannot create the pull request", () => {

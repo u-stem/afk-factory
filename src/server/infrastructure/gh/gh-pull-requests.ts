@@ -10,6 +10,7 @@ import type {
 } from "@/server/application/ports/pull-request-host";
 import { isFullName } from "@/server/domain/repository-name";
 import { GH_PINNED_ENV, ghLoginEnv } from "@/server/infrastructure/gh/gh-env";
+import { NETWORK_TEXT } from "@/server/infrastructure/gh/gh-outcome";
 import { createGhPullRequestStates } from "@/server/infrastructure/gh/gh-pull-request-states";
 import { statusOf } from "@/server/infrastructure/gh/gh-pull-request-status";
 import { cloneDir } from "@/server/infrastructure/git/clone-path";
@@ -27,7 +28,24 @@ import type { ProcessRegistry } from "@/server/infrastructure/process/process-re
 import {
   type CommandOutcome,
   runCommand,
+  runCommandResult,
 } from "@/server/infrastructure/process/spawn-command";
+
+/**
+ * PR の作成を、一時的な失敗のあとに試し直すまでの待ちのミリ秒。
+ *
+ * 長さが試し直しの回数で、1回目と合わせて、長さに1を足した回数まで試す。
+ * 一時的な失敗は、GitHub の 5xx、時間切れ、つながらないことである。
+ * GitHub の障害は数十秒で戻ることが多いので、間を広げて2回だけ試し直す。
+ *
+ * 時間切れが続くと、最悪で約12分40秒かかる。
+ * 作成と一覧が3回ずつ、それぞれ `publishTimeoutMs`(2分)で時間切れになり、待ちの40秒が加わるためである。
+ * この長さは受け入れる。
+ * 時間切れが続くのはまれで、失敗にすると、実行を最初から流し直す費用がかかるためである。
+ * この段は一時停止と中止を受けない(`enterCritical` の後)。
+ * 待ちを切るのは、登録の `stopAll`(サーバーを止めるときと差し替えるとき)だけである。
+ */
+const CREATE_RETRY_DELAYS_MS: readonly number[] = [10_000, 30_000];
 
 // `gh pr create` が標準出力に出す、プルリクエストの URL の行。
 // 標準エラーには、別の URL を含む長い案内の文(`gh event listen` など)が出るので、そちらは読まない。
@@ -69,6 +87,9 @@ function failureDetail(
 const LABEL_NAME = /^[A-Za-z0-9][A-Za-z0-9-]{0,49}$/;
 
 type Created = { ok: true; number: number; url: string };
+
+// 作れなかったときの理由。`transient` は、試し直せば通るかもしれない失敗のとき true。
+type CreateFailure = { ok: false; detail: string; transient: boolean };
 
 // `fullName` のプルリクエストの URL なら、その番号を返す。ほかのリポジトリの URL や、URL でなければ undefined。
 // GitHub は大文字と小文字を区別しないので、同じとみなす。
@@ -154,6 +175,8 @@ function parseState(stdout: string): PullRequestStatus | undefined {
  *   `env` はサーバーの環境(`process.env`)。許した変数だけを git と gh に写す。
  *   `timeoutMs` は、git と gh のコマンドを1つ諦めるまでのミリ秒。
  *   `registry` があれば、動いているコマンドを登録し、`stopAll` で止められるようにする。
+ *   `retryDelaysMs` は、PR の作成を試し直すまでの待ち。省くと `CREATE_RETRY_DELAYS_MS`。テストは待たない値を渡す。
+ *   `log` は、試し直したことの1行の記録の出し先。省くと出さない。
  * @returns プルリクエストの ports。
  */
 export function createGhPullRequests(options: {
@@ -163,16 +186,21 @@ export function createGhPullRequests(options: {
   readonly reposDir: string;
   readonly pushUrl?: (fullName: string) => string;
   readonly registry?: ProcessRegistry;
+  readonly retryDelaysMs?: readonly number[];
+  readonly log?: (message: string) => void;
 }): PullRequestHost {
   const pushUrl =
     options.pushUrl ??
     ((fullName: string) => `https://github.com/${fullName}.git`);
 
-  function gh(
-    args: readonly string[],
+  const retryDelaysMs = options.retryDelaysMs ?? CREATE_RETRY_DELAYS_MS;
+  const log = options.log ?? (() => {});
+
+  function ghOptions(
     stdin?: string,
-  ): Promise<CommandOutcome | undefined> {
-    return runCommand([options.command, ...args], {
+    registry: ProcessRegistry | undefined = options.registry,
+  ) {
+    return {
       cwd: tmpdir(),
       ...(stdin === undefined ? {} : { stdin }),
       env: childEnv(options.env, {
@@ -180,8 +208,16 @@ export function createGhPullRequests(options: {
         ...GH_PINNED_ENV,
       }),
       timeoutMs: options.timeoutMs,
-      registry: options.registry,
-    });
+      registry,
+    };
+  }
+
+  function gh(
+    args: readonly string[],
+    stdin?: string,
+    registry?: ProcessRegistry,
+  ): Promise<CommandOutcome | undefined> {
+    return runCommand([options.command, ...args], ghOptions(stdin, registry));
   }
 
   function git(
@@ -212,39 +248,110 @@ export function createGhPullRequests(options: {
       : { ok: false, detail: failureDetail("git rev-parse", outcome) };
   }
 
-  async function createPullRequest(input: {
-    readonly fullName: string;
-    readonly head: string;
-    readonly base: string;
-    readonly title: string;
-    readonly body: string;
-  }): Promise<Created | { ok: false; detail: string }> {
+  // 登録を包み、`stopAll` で止めたかを `stopped` で読めるようにする。
+  // `stopAll` で止めたのか、時間切れで止めたのかを見分けるため。どちらでも `runCommand` は同じ答えを返す。
+  // 待ちは `pause` で、包んだ登録に終わらせ方を預ける。
+  function watchedRegistry() {
+    const registry = options.registry;
+    const watch = {
+      stopped: false,
+      registry:
+        registry === undefined
+          ? undefined
+          : {
+              ...registry,
+              track: (
+                stop: () => void,
+                pid: number,
+                trackOptions?: { readonly background?: boolean },
+              ) =>
+                registry.track(
+                  () => {
+                    watch.stopped = true;
+                    stop();
+                  },
+                  pid,
+                  trackOptions,
+                ),
+              trackWait: (stop: () => void) =>
+                registry.trackWait(() => {
+                  watch.stopped = true;
+                  stop();
+                }),
+            },
+    };
+    return watch;
+  }
+
+  // `delayMs` だけ待つ。登録の `stopAll` が来たら、待ちを切って、すぐ戻る。
+  async function pause(
+    delayMs: number,
+    registry: ProcessRegistry | undefined,
+  ): Promise<void> {
+    const { promise, resolve } = Promise.withResolvers<void>();
+    const timer = setTimeout(resolve, delayMs);
+    const untrack = registry?.trackWait(() => {
+      clearTimeout(timer);
+      resolve();
+    });
+    await promise;
+    untrack?.();
+  }
+
+  async function createPullRequest(
+    input: {
+      readonly fullName: string;
+      readonly head: string;
+      readonly base: string;
+      readonly title: string;
+      readonly body: string;
+    },
+    watch: ReturnType<typeof watchedRegistry>,
+  ): Promise<Created | CreateFailure> {
     // 本文は引数に載せず、本人だけが読める一時フォルダのファイルで渡す。長さや特殊な文字に左右されないため。
     const work = mkdtempSync(join(tmpdir(), "afk-pr-"));
     try {
       const bodyFile = join(work, "body.md");
       await Bun.write(bodyFile, input.body);
-      const outcome = await gh([
-        "pr",
-        "create",
-        "-R",
-        input.fullName,
-        "--head",
-        input.head,
-        "--base",
-        input.base,
-        "--title",
-        input.title,
-        "--body-file",
-        bodyFile,
-      ]);
-      if (outcome?.exitCode !== 0) {
-        return { ok: false, detail: failureDetail("gh pr create", outcome) };
+      const result = await runCommandResult(
+        [
+          options.command,
+          "pr",
+          "create",
+          "-R",
+          input.fullName,
+          "--head",
+          input.head,
+          "--base",
+          input.base,
+          "--title",
+          input.title,
+          "--body-file",
+          bodyFile,
+        ],
+        ghOptions(undefined, watch.registry),
+      );
+      // 時間切れは、GitHub が答えなかっただけかもしれないので、一時的とみなす。
+      // 登録が止めたときは、サーバーを止めるか差し替えるところなので、試し直さず、待ちも入れない。
+      if (typeof result === "string") {
+        return {
+          ok: false,
+          detail: failureDetail("gh pr create", undefined),
+          transient: result === "stopped" && !watch.stopped,
+        };
+      }
+      if (result.exitCode !== 0) {
+        return {
+          ok: false,
+          detail: failureDetail("gh pr create", result),
+          transient: NETWORK_TEXT.test(result.stderr),
+        };
       }
       return (
-        parseCreated(outcome.stdout, input.fullName) ?? {
+        parseCreated(result.stdout, input.fullName) ?? {
           ok: false,
           detail: "gh pr create printed no pull request URL",
+          transient: false,
         }
       );
     } finally {
@@ -256,22 +363,27 @@ export function createGhPullRequests(options: {
     fullName: string,
     head: string,
     sha: string,
+    registry?: ProcessRegistry,
   ): Promise<Created | undefined> {
-    const outcome = await gh([
-      "pr",
-      "list",
-      "-R",
-      fullName,
-      "--head",
-      head,
-      "--state",
-      "open",
-      // 既定の30件では、同じ名前のブランチからのフォークの PR が多いと、ファクトリーの PR が一覧から漏れるため。
-      "--limit",
-      "100",
-      "--json",
-      "number,url,isCrossRepository,headRefOid",
-    ]);
+    const outcome = await gh(
+      [
+        "pr",
+        "list",
+        "-R",
+        fullName,
+        "--head",
+        head,
+        "--state",
+        "open",
+        // 既定の30件では、同じ名前のブランチからのフォークの PR が多いと、ファクトリーの PR が一覧から漏れるため。
+        "--limit",
+        "100",
+        "--json",
+        "number,url,isCrossRepository,headRefOid",
+      ],
+      undefined,
+      registry,
+    );
     return outcome?.exitCode === 0
       ? parseListed(outcome.stdout, fullName, sha)
       : undefined;
@@ -340,12 +452,43 @@ export function createGhPullRequests(options: {
     },
 
     async create(input) {
-      const created = await createPullRequest(input);
-      if (created.ok) return { ...created, reused: false };
-      // 作れなかったときは、同じブランチの開いているプルリクエストが既にないかを確かめる。
-      // 作った後に時間切れになった場合や、前の実行が作っていた場合も、それを答えにして進められる。
-      const open = await findOpen(input.fullName, input.head, input.sha);
-      return open === undefined ? created : { ...open, reused: true };
+      const attempts = retryDelaysMs.length + 1;
+      // 試し直しの全体で、登録が止めたかを1つの印で持つ。
+      // 登録が止めたときは、サーバーを止めるか差し替えるところなので、試し直さず、待ちも入れない。
+      const watch = watchedRegistry();
+      for (let attempt = 1; ; attempt++) {
+        const created = await createPullRequest(input, watch);
+        if (created.ok) return { ...created, reused: false };
+        // 作れなかったときは、同じブランチの開いているプルリクエストが既にないかを確かめる。
+        // 作った後に時間切れになった場合や、前の実行が作っていた場合も、それを答えにして進められる。
+        // 試し直す前にも確かめるので、作れていたものを二重に作らない。
+        const open = await findOpen(
+          input.fullName,
+          input.head,
+          input.sha,
+          watch.registry,
+        );
+        if (open !== undefined) return { ...open, reused: true };
+        const failed: { ok: false; detail: string } = {
+          ok: false,
+          detail:
+            attempt === 1
+              ? created.detail
+              : `${created.detail} (after ${attempt} attempts)`,
+        };
+        const delayMs = retryDelaysMs[attempt - 1];
+        if (!created.transient || delayMs === undefined || watch.stopped) {
+          return failed;
+        }
+        // 標準エラーが何行でも、記録を1行に保つ。
+        const reason = created.detail.replace(/\s*\n\s*/g, " ");
+        log(
+          `gh pr create failed transiently for ${input.fullName} ${input.head} (attempt ${attempt}/${attempts}); retrying in ${delayMs} ms: ${reason}`,
+        );
+        await pause(delayMs, watch.registry);
+        // 待ちの間に止められたら、作り直さず、最後の失敗の理由で返す。
+        if (watch.stopped) return failed;
+      }
     },
 
     findOpen,

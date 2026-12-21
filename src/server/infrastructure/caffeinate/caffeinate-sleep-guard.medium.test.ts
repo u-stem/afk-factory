@@ -97,6 +97,7 @@ function countingRegistry(): ProcessRegistry & { readonly size: () => number } {
       };
     },
     stopAll: () => undefined,
+    trackWait: () => () => {},
     activeCount: () => 0,
     size: () => stops.size,
   };
@@ -161,6 +162,7 @@ describe("createCaffeinateSleepGuard", () => {
         };
       },
       stopAll: () => undefined,
+      trackWait: () => () => {},
       activeCount: () => 0,
     };
     const guard = createGuard(sleepingCaffeinate(), registry);
@@ -179,6 +181,7 @@ describe("createCaffeinateSleepGuard", () => {
         return () => undefined;
       },
       stopAll: () => undefined,
+      trackWait: () => () => {},
       activeCount: () => 0,
     };
     const guard = createGuard(sleepingCaffeinate(), registry);
