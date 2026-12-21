@@ -100,6 +100,7 @@ const RUN: Run = {
   reviewReportUnreadable: false,
   changeSummary: null,
   risk: null,
+  autoReviewReasons: null,
   targetSha: null,
   conflictHeadSha: null,
 };
@@ -437,6 +438,7 @@ function setUp(options: Options = {}) {
       },
     },
     pullRequests: {
+      addLabel: async () => ({ ok: true, detail: "" }),
       push: async (input) => {
         pushes.push(input.sha);
         return { ok: true, detail: "" };

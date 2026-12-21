@@ -76,6 +76,7 @@ const BASE_RUN: Run = {
   reviewReportUnreadable: false,
   changeSummary: null,
   risk: null,
+  autoReviewReasons: null,
   targetSha: null,
   conflictHeadSha: null,
 };

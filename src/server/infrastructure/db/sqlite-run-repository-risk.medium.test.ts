@@ -179,3 +179,37 @@ describe("the risk of a run", () => {
     });
   });
 });
+
+describe("the reasons of the post-PR review requested automatically", () => {
+  test("are empty for a run that has not requested one", () => {
+    addWorkItem("item-a");
+    const repository = createSqliteRunRepository(db);
+    repository.add(newRun("run-1"));
+
+    expect(repository.findById("run-1")?.autoReviewReasons).toBeNull();
+  });
+
+  test("read back the reasons that were written", () => {
+    addWorkItem("item-a");
+    const repository = createSqliteRunRepository(db);
+    repository.add(newRun("run-1"));
+
+    repository.update("run-1", {
+      autoReviewReasons: ["high_risk", "many_lines"],
+    });
+
+    expect(repository.findById("run-1")?.autoReviewReasons).toEqual([
+      "high_risk",
+      "many_lines",
+    ]);
+  });
+
+  test("read a stored value that cannot be read back as no record", () => {
+    addWorkItem("item-a");
+    const repository = createSqliteRunRepository(db);
+    repository.add(newRun("run-1"));
+    db.run(sql`UPDATE runs SET auto_review_reasons = '{' WHERE id = 'run-1'`);
+
+    expect(repository.findById("run-1")?.autoReviewReasons).toBeNull();
+  });
+});

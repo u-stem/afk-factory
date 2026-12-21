@@ -162,6 +162,7 @@ const FAILED_RUN: ListedRun = {
   reviewReportUnreadable: false,
   changeSummary: null,
   risk: null,
+  autoReviewReasons: null,
   targetSha: null,
   conflictHeadSha: null,
   prClosed: false,
@@ -2055,6 +2056,7 @@ describe("tools/call: results", () => {
           stopResume: "none",
           changeSummary: null,
           risk: null,
+          autoReview: null,
           prePrReviews: [],
           claudeCodeVersions: [],
           models: [],
@@ -2599,6 +2601,27 @@ describe("tools/call: results", () => {
 
       expect(JSON.stringify(result.structuredContent)).not.toContain(
         "マイグレーション",
+      );
+    });
+  });
+
+  describe("a run that requested the post-PR review automatically", () => {
+    test("returns the codes of the reasons, and no sentence about them", async () => {
+      const result = await callTool(
+        fakeUseCases({
+          listRuns: () => [
+            { ...FAILED_RUN, autoReviewReasons: ["many_lines"] },
+          ],
+        }).useCases,
+        "get_work_item",
+        { id: ID },
+      );
+
+      expect(result.structuredContent?.runs).toMatchObject([
+        { autoReview: { reasons: ["many_lines"] } },
+      ]);
+      expect(JSON.stringify(result.structuredContent)).not.toContain(
+        "200行以上",
       );
     });
   });

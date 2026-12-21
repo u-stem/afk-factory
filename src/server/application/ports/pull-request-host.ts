@@ -147,6 +147,20 @@ export interface PullRequestHost {
     readonly unconfirmed?: boolean;
   }>;
   /**
+   * プルリクエストにラベルを1つ足す。ほかのラベルは、外さない。
+   *
+   * PR 後のレビューを、ファクトリーが自動で頼むときに使う。付けるのは、ログインしている `gh` のユーザーである。
+   * 付いていれば、何も変えずに成功を返す。リポジトリにないラベルは、GitHub が作る。
+   *
+   * @param input `fullName` はプルリクエストのあるリポジトリ、`number` はその番号、`label` は足すラベルの名前。
+   * @returns 付けたか。失敗なら、その理由を `detail` に持つ。成功のときの `detail` は空。
+   */
+  addLabel(input: {
+    readonly fullName: string;
+    readonly number: number;
+    readonly label: string;
+  }): Promise<{ readonly ok: boolean; readonly detail: string }>;
+  /**
    * プルリクエストを閉じる。
    *
    * 閉じるだけである。ブランチは消さず、コメントも付けない。

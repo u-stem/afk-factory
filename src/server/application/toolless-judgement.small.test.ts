@@ -115,6 +115,7 @@ const PAUSED_FOR_LIMIT: Run = {
   reviewReportUnreadable: false,
   changeSummary: null,
   risk: null,
+  autoReviewReasons: null,
 };
 
 const PAUSED_ITEM: WorkItem = {

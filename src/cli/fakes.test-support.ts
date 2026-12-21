@@ -399,6 +399,7 @@ export function run(overrides: Partial<Run> = {}): Run {
     reviewPostState: null,
     changeSummary: null,
     risk: null,
+    autoReview: null,
     handoff: null,
     findingFixes: [],
     fixRereview: null,

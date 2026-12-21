@@ -103,6 +103,7 @@ const RUNNING_RUN: Run = {
   reviewReportUnreadable: false,
   changeSummary: null,
   risk: null,
+  autoReviewReasons: null,
   targetSha: null,
   conflictHeadSha: null,
 };
@@ -5543,6 +5544,7 @@ describe("GET /api/work-items/:id/runs", () => {
             reviewReportUnreadable: false,
             changeSummary: null,
             risk: null,
+            autoReview: null,
             reviewPost: null,
             reviewPostState: null,
             handoff: null,
@@ -6362,6 +6364,33 @@ describe("GET /api/work-items/:id/runs", () => {
             reasons: [
               { code: "migrations", reason: "マイグレーション" },
               { code: "large_change", reason: "500行以上" },
+            ],
+          },
+        },
+      ],
+    });
+  });
+
+  test("returns the reasons of the post-PR review requested automatically, with their names", async () => {
+    const useCases = fakeUseCases({
+      listRuns: () => [
+        {
+          ...LISTED_RUN,
+          result: "succeeded",
+          autoReviewReasons: ["high_risk", "many_lines"],
+        },
+      ],
+    });
+
+    const result = await send(useCases, `/api/work-items/${ID}/runs`);
+
+    expect(result.body).toMatchObject({
+      items: [
+        {
+          autoReview: {
+            reasons: [
+              { code: "high_risk", reason: "危険度が高" },
+              { code: "many_lines", reason: "200行以上" },
             ],
           },
         },

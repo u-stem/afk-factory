@@ -40,6 +40,7 @@ import {
 import { formatDateTime } from "@/shared/date-format";
 import { postMergeValue } from "@/shared/post-merge-text";
 import {
+  autoReviewLine,
   RISK_LABEL,
   RISK_TIER_LABELS,
   riskReasonsText,
@@ -50,6 +51,9 @@ import { ATTRIBUTE_LABELS, UNDECIDED_TEXT } from "@/shared/work-item-labels";
 
 // 項目の今の PR の危険度。段階と、理由の鍵と文。
 type CurrentRisk = NonNullable<Run["risk"]>;
+
+// 項目の今の PR に、PR 後のレビューを自動で頼んだ理由。
+type CurrentAutoReview = NonNullable<Run["autoReview"]>;
 
 // 属するプロダクト。生きているプロダクトがなければ、行ごと出さない(productAttribute)。
 // 名前は、そのプロダクトのページへのリンクにする。頭文字の印は置かない。すぐ隣の名前の最初の1字と同じことを言うため。
@@ -101,8 +105,15 @@ function PullRequestProperty({
 // 項目の今の PR の「危険度」の行。決めた実行があるときだけ出す。PR の行と同じく、行が高さごと出入りする。
 // 値は段階の語だけで、色は付けない。警告に見えるのは、低と中には、そぐわないため。
 // 理由は、値の下に、短い名前を「、」でつないだ1行で、控えめな色で並べる。ツールチップに隠さず、読めるようにするため。理由がない(低)ときは、下の文を出さない。
-// 決まりは、画面には書かない。決めるのはサーバーで、今は記録するだけである。
-function RiskProperty({ risk }: { risk: CurrentRisk | undefined }) {
+// 決まりは、画面には書かない。決めるのはサーバーである。
+// PR 後のレビューを自動で頼んだときは、理由の下に、そのことと理由を1行で添える。頼むのは危険度が高いか大きい変更なので、危険度と並べる。
+function RiskProperty({
+  risk,
+  autoReview,
+}: {
+  risk: CurrentRisk | undefined;
+  autoReview: CurrentAutoReview | undefined;
+}) {
   return (
     <AnimatePresence initial={false}>
       {risk !== undefined && (
@@ -114,6 +125,13 @@ function RiskProperty({ risk }: { risk: CurrentRisk | undefined }) {
           <BelowFieldReveal show={risk.reasons.length > 0}>
             <p className="pb-1 text-pretty text-muted-foreground">
               <Phrases text={riskReasonsText(risk)} />
+            </p>
+          </BelowFieldReveal>
+          <BelowFieldReveal show={autoReview !== undefined}>
+            <p className="pb-1 text-pretty text-muted-foreground">
+              {autoReview !== undefined && (
+                <Phrases text={autoReviewLine(autoReview)} />
+              )}
             </p>
           </BelowFieldReveal>
         </RevealedProperty>
@@ -177,6 +195,7 @@ export function DetailProperties({
   products,
   pullRequest,
   risk,
+  autoReview,
   progress,
   now,
 }: {
@@ -184,6 +203,7 @@ export function DetailProperties({
   products: readonly ProductOption[];
   pullRequest: CurrentPullRequest | undefined;
   risk: CurrentRisk | undefined;
+  autoReview: CurrentAutoReview | undefined;
   progress: RunProgressNote | undefined;
   now: number;
 }) {
@@ -219,7 +239,7 @@ export function DetailProperties({
         </BelowFieldReveal>
       </Property>
       <PullRequestProperty pullRequest={pullRequest} />
-      <RiskProperty risk={risk} />
+      <RiskProperty risk={risk} autoReview={autoReview} />
       <PostMergeProperty postMerge={item.postMerge} />
       <ReviewProperty review={item.review} />
       <AuditProperty audit={item.audit} />

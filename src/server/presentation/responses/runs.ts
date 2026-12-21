@@ -1,6 +1,7 @@
 import { z } from "zod";
 
 import type { ListedRun } from "@/server/application/list-runs";
+import { autoReviewReasonLabel } from "@/server/domain/auto-review";
 import type { ChangeSummary } from "@/server/domain/change-summary";
 import {
   EXTENSION_RECORD_KINDS,
@@ -184,6 +185,16 @@ export function toRunResponse(run: ListedRun) {
     changeSummary: toChangeSummaryResponse(run.changeSummary),
     // push した変更の危険度(`tier`)と、その理由(`code` は鍵、`reason` は日本語の文)。ファクトリーが固定の決まりで決めた値で、エージェントが書いた文ではない。画面の右の欄の「危険度」と、`afkctl show` が読む。決めていない実行は null。
     risk: toRiskResponse(run.risk),
+    // PR を作った実行が、PR 後のレビューを自動で頼んだ理由(`code` は鍵、`reason` は日本語の短い名前)。ファクトリーが固定の決まりで決めた値である。画面の右の欄の「PR 後のレビュー」と、`afkctl show` が読む。頼んでいない実行は null。
+    autoReview:
+      run.autoReviewReasons === null
+        ? null
+        : {
+            reasons: run.autoReviewReasons.map((code) => ({
+              code,
+              reason: autoReviewReasonLabel(code),
+            })),
+          },
     // レビューの実行の、指摘を元の項目の修正に渡す判断(`handed_off`か、渡さなかった理由)と、報告の指摘の件数。画面と CLI が、結果の下に1行で出す。判断していない実行は null。MCP の入口には出さない。
     handoff:
       run.handoff === null

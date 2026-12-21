@@ -65,6 +65,9 @@ function failureDetail(
     : `${command} failed: ${stderr}`;
 }
 
+// ラベルの名前の形。`-f` で渡す値に、改行や制御文字を通さない。ファクトリーが作る名前は、これに収まる(`issueLabelName`)。
+const LABEL_NAME = /^[A-Za-z0-9][A-Za-z0-9-]{0,49}$/;
+
 type Created = { ok: true; number: number; url: string };
 
 // `fullName` のプルリクエストの URL なら、その番号を返す。ほかのリポジトリの URL や、URL でなければ undefined。
@@ -376,6 +379,24 @@ export function createGhPullRequests(options: {
         detail: failureDetail("gh pr edit", edited),
         ...(edited === undefined ? { unconfirmed: true } : {}),
       };
+    },
+
+    async addLabel({ fullName, number, label }) {
+      if (!isFullName(fullName) || !LABEL_NAME.test(label)) {
+        return { ok: false, detail: `invalid label target: ${fullName}` };
+      }
+      // Issue の API は、PR にも使える。ラベルを足すだけで、付いているほかのラベルは置き換えない。
+      const added = await gh([
+        "api",
+        "--method",
+        "POST",
+        `repos/${fullName}/issues/${number}/labels`,
+        "-f",
+        `labels[]=${label}`,
+      ]);
+      return added?.exitCode === 0
+        ? { ok: true, detail: "" }
+        : { ok: false, detail: failureDetail("gh api", added) };
     },
 
     async close({ fullName, number }) {
