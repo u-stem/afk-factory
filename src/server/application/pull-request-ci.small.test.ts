@@ -65,6 +65,24 @@ describe("createPullRequestCi", () => {
     expect(ci.finishedHead("run-1")).toBeUndefined();
   });
 
+  test("keeps the CI of the same head when it cannot read the CI", () => {
+    const { ci } = setup();
+    ci.set("run-1", SHA, "finished");
+
+    ci.set("run-1", SHA, undefined);
+
+    expect(ci.finishedHead("run-1")).toBe(SHA);
+  });
+
+  test("does not count a new head as finished when it cannot read the CI", () => {
+    const { ci } = setup();
+    ci.set("run-1", SHA, "finished");
+
+    ci.set("run-1", OTHER_SHA, undefined);
+
+    expect(ci.finishedHead("run-1")).toBeUndefined();
+  });
+
   test("keeps only the runs that it is told to retain", () => {
     const { ci } = setup();
     ci.set("run-1", SHA, "finished");

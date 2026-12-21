@@ -14,11 +14,14 @@ export type PullRequestCi = {
   /**
    * PR を作った実行の PR の、今の先頭と、その CI の進み具合を書く。
    *
+   * CI を読めなかったときは、同じ先頭なら、前の進み具合のままにする。
+   * 先頭が替わっていれば、終わっていないものとして書く。前の先頭の CI で、終わったとしないため。
+   *
    * @param originRunId PR を作った実行の ID。
    * @param headSha PR の先頭のコミット。
-   * @param ci 先頭のコミットの CI の進み具合。
+   * @param ci 先頭のコミットの CI の進み具合。読めなかったときは undefined。
    */
-  set(originRunId: string, headSha: string, ci: CiProgress): void;
+  set(originRunId: string, headSha: string, ci: CiProgress | undefined): void;
   /**
    * PR の CI が終わった先頭のコミットを返す。
    *
@@ -50,10 +53,11 @@ export function createPullRequestCi(clock: () => number): PullRequestCi {
   return {
     set(originRunId, headSha, ci) {
       const entry = entries.get(originRunId);
+      const sameHead = entry?.headSha === headSha;
       entries.set(originRunId, {
         headSha,
-        ci,
-        sinceMs: entry?.headSha === headSha ? entry.sinceMs : clock(),
+        ci: ci ?? (sameHead ? entry.ci : "running"),
+        sinceMs: sameHead ? entry.sinceMs : clock(),
       });
     },
     finishedHead(originRunId) {

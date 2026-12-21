@@ -109,7 +109,7 @@ type SyncPullRequestsDeps = {
  * 修正の実行が動いている間も、同じ PR の印は残す。ふつうの修正は既定のブランチを取り込まないので、衝突が解けないため。この間は、付け外しはしない。
  * 衝突の解消の実行は、push の後に、印を自分で外す(`run-work-item-revise.ts` の公開)。
  * 回の終わりに、PR が終わった項目と、確認待ちでも修正の最中でもなくなった項目と、PR が替わった項目の印を外す。
- * 確認待ちの項目の開いている PR の、先頭のコミットと、その CI の進み具合も書く(`ci`)。読めなかったときは、前の値のままにする。捨てるのは、衝突の印と同じ回の終わりである。修正の実行が動いている項目の記録も捨てる。修正が push した後に、前の先頭の CI で、確かめられるとしないため。
+ * 確認待ちの項目の開いている PR の、先頭のコミットと、その CI の進み具合も書く(`ci`)。CI を読めなかったときは、同じ先頭なら前の値のままにし、先頭が替わっていれば終わっていないものとする。捨てるのは、衝突の印と同じ回の終わりである。修正の実行が動いている項目の記録も捨てる。修正が push した後に、前の先頭の CI で、確かめられるとしないため。
  * PR の状態は、リポジトリごとに、1回の問い合わせで読む(`PullRequestHost.states`)。リポジトリを1つ読んだら、その項目を取り込み、次のリポジトリへ進む。
  * 読めなかった PR は、この回は分からないものとして、何も変えない。閉じたものとは扱わない。
  * 回数の上限に当たったら、読めた分の項目を取り込み、残りの項目とリポジトリは、分からないものとして扱う。次の回から、`RATE_LIMIT_BACKOFF_MS` の間は、回ごと飛ばし、記録は1回だけにする。
@@ -252,7 +252,7 @@ async function syncRun(
   // 修正の実行だけが動いている項目は、確認待ちに戻るまで印を持たない。
   if (revision === undefined && status?.state === "open") {
     markConflict(deps.conflicts, run.id, status.mergeable);
-    if (status.headSha !== null && status.ci !== undefined) {
+    if (status.headSha !== null) {
       deps.ci.set(run.id, status.headSha, status.ci);
     }
     deps.autoResolution(run, status);

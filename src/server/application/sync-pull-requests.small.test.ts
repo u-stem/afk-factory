@@ -876,6 +876,18 @@ describe("createSyncPullRequests", () => {
       expect(ci.finishedHead("run-1")).toBe(HEAD);
     });
 
+    test("forgets the CI of the old head when the head moved and it cannot read the CI", async () => {
+      const { sync, ci } = setUp({
+        states: { 7: "open" },
+        heads: { 7: "e".repeat(40) },
+      });
+      ci.set("run-1", HEAD, "finished");
+
+      await sync();
+
+      expect(ci.finishedHead("run-1")).toBeUndefined();
+    });
+
     test("does not record the CI of a head that it cannot read", async () => {
       const { sync, ci } = setUp({
         states: { 7: "open" },
