@@ -588,6 +588,29 @@ describe("a review without findings", () => {
     expect(input?.body).toContain("コードは動かさず読んだだけです。");
   });
 
+  test("lists in the body the changed files whose diff the review did not read", async () => {
+    addReview("1");
+    addReview("2");
+    const reviews = createSqlitePullRequestReviewStore(db);
+    reviews.recordChanges("run-1", {
+      base: "f".repeat(40),
+      files: ["src/a.ts", "src/b.ts"],
+    });
+    reviews.markDiffRead("run-1", ["src/b.ts"]);
+    const { world, run } = setUp();
+
+    await run();
+
+    const bodyOf = (number: number) =>
+      world.created.find((input) => input.number === number)?.body ?? "";
+    expect([
+      bodyOf(1).includes("> [!WARNING]"),
+      bodyOf(1).includes("`src/a.ts`"),
+      bodyOf(1).includes("`src/b.ts`"),
+      bodyOf(2).includes("> [!WARNING]"),
+    ]).toEqual([true, true, false, false]);
+  });
+
   test("says in the body that a read-only pull request is not run by rule", async () => {
     addReview();
     const { world, run } = setUp();
