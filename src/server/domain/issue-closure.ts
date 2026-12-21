@@ -42,7 +42,10 @@ export function issueCloseStateOf(
  * - `no_change_needed`: 人が、変更不要で完了にして、「元の Issue も閉じる」を選んだ
  * - `children_done`: 作業項目を子に分け、子がすべて完了したので、ファクトリーが親を完了にした
  */
-export type IssueClosureReason = "no_change_needed" | "children_done";
+export type IssueClosureReason = (typeof ISSUE_CLOSURE_REASONS)[number];
+
+// 閉じた理由の一覧。保存先に列を足すときは、export して、zod の enum と型ガードもここから作る。
+const ISSUE_CLOSURE_REASONS = ["no_change_needed", "children_done"] as const;
 
 /**
  * 項目を完了にしたことを、閉じた後の Issue に知らせるコメントの全文。
