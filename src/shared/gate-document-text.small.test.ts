@@ -161,9 +161,9 @@ describe("the split of a design", () => {
     ]);
   });
 
-  test("lists the criteria under the name and the numbers that the server writes in the item of the child", () => {
+  test("pairs the numbers with the criteria as the server does in the item of the child, whatever the order", () => {
     const acceptanceCriteria = ["a", "b", "c"];
-    const criteria = [1, 3, 4];
+    const criteria = [3, 1, 4];
     const description = childDescription({
       child: {
         title: "Child",
@@ -178,16 +178,13 @@ describe("the split of a design", () => {
       parent: { title: "Parent" },
     });
 
-    expect(description).toContain(
-      [
-        `## ${DESIGN_SPLIT_TEXTS.criteria}`,
-        "",
-        ...splitCriteriaItems(criteria, acceptanceCriteria).map(
-          ({ number, text }) => `- （${number}）${text}`,
-        ),
-        "",
-        "## ",
-      ].join("\n"),
+    const lines = description.split("\n");
+
+    expect(lines).toContain(`## ${DESIGN_SPLIT_TEXTS.criteria}`);
+    expect(lines.filter((line) => line.startsWith("- （")).toSorted()).toEqual(
+      splitCriteriaItems(criteria, acceptanceCriteria).map(
+        ({ number, text }) => `- （${number}）${text}`,
+      ),
     );
   });
 

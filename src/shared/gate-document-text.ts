@@ -245,7 +245,8 @@ export function splitCriteriaText(criteria: readonly number[]): string {
 /**
  * 子が受け持つ受け入れ条件の、番号と本文。並びは、番号の文(`splitCriteriaText`)と同じである。
  *
- * 本文のない番号は、含めない。サーバーが子の作業項目の説明を作るとき(`childDescription`)と同じ引き方で、テストが確かめる。
+ * 本文のない番号は、含めない。番号と本文の対応は、サーバーが子の作業項目の説明を作るとき(`childDescription`)と同じで、テストが確かめる。
+ * 並びは、同じとは限らない。サーバーは、設計が書いた順のまま並べる。
  *
  * @param criteria 受け入れ条件の番号。1から数える。
  * @param acceptanceCriteria 設計が前提にした要件の、受け入れ条件の本文。1件目が、番号1である。
