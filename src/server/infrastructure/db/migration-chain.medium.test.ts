@@ -16,15 +16,22 @@ import {
   describeMigrationProblems,
   findMigrationChainProblems,
   type MigrationFolderContents,
-  REGENERATE_GUIDE,
+  SCHEMA_DRIFT_GUIDE,
 } from "./migration-chain.test-support";
 
 const MIGRATIONS_FOLDER = join(import.meta.dir, "migrations");
 const SCHEMA_FILE = join(import.meta.dir, "schema.ts");
+// 一時のフォルダの schema からは、パッケージを名前で解決できないので、パスで読む。
+const SQLITE_CORE = join(
+  import.meta.dir,
+  "../../../../node_modules/drizzle-orm/sqlite-core/index.js",
+);
 const DRIZZLE_KIT = join(
   import.meta.dir,
   "../../../../node_modules/.bin/drizzle-kit",
 );
+
+const JOURNAL_FILE = join("meta", "_journal.json");
 
 // 一時のフォルダの中での、マイグレーションのフォルダの名前。
 const COPY_NAME = "migrations";
@@ -32,8 +39,6 @@ const COPY_NAME = "migrations";
 const journalFile = z.object({
   entries: z.array(z.object({ idx: z.number(), tag: z.string() })),
 });
-// 書き戻すときに、検査で使わない欄も残すための形。
-const rawJournalFile = z.looseObject({ entries: z.array(z.unknown()) });
 const snapshotFile = z.object({ id: z.string(), prevId: z.string() });
 
 let dir: string;
@@ -72,8 +77,11 @@ function copyMigrations(): string {
   return copy;
 }
 
-// drizzle-kit generate が写しに足したファイルを返す。
-async function generatedFiles(copy: string): Promise<string[]> {
+// drizzle-kit generate が写しに足したか書き換えたファイルを返す。
+async function generatedFiles(
+  copy: string,
+  schemaFile: string = SCHEMA_FILE,
+): Promise<string[]> {
   const before = new Set(listFiles(copy));
   const journalBefore = readFileSync(join(copy, "meta/_journal.json"), "utf8");
   // drizzle-kit 0.x は、出力先を cwd からの相対パスとして読むので、一時のフォルダで流す。
@@ -86,7 +94,7 @@ async function generatedFiles(copy: string): Promise<string[]> {
       "--dialect",
       "sqlite",
       "--schema",
-      SCHEMA_FILE,
+      schemaFile,
       "--out",
       COPY_NAME,
     ],
@@ -100,7 +108,8 @@ async function generatedFiles(copy: string): Promise<string[]> {
   const added = listFiles(copy).filter((file) => !before.has(file));
   const journalChanged =
     readFileSync(join(copy, "meta/_journal.json"), "utf8") !== journalBefore;
-  if (added.length > 0 || journalChanged) return added;
+  const changed = journalChanged ? [...added, JOURNAL_FILE] : added;
+  if (changed.length > 0) return changed;
   // drizzle-kit は、失敗しても終了コード 0 を返すことがあるので、出力で確かめる。
   if (exitCode !== 0 || !stdout.includes("No schema changes")) {
     throw new Error(
@@ -121,7 +130,7 @@ describe("the repository's migrations", () => {
     const added = await generatedFiles(copyMigrations());
     if (added.length > 0) {
       throw new Error(
-        `drizzle-kit generate added ${added.join(", ")}; schema.ts and the migrations differ.\n${REGENERATE_GUIDE}`,
+        `drizzle-kit generate changed ${added.join(", ")}; schema.ts and the migrations differ.\n${SCHEMA_DRIFT_GUIDE}`,
       );
     }
   }, 30_000);
@@ -129,26 +138,22 @@ describe("the repository's migrations", () => {
 
 describe("generatedFiles", () => {
   test("finds the migration that a drifted schema needs", async () => {
-    const copy = copyMigrations();
-    const contents = readFolder(copy);
-    const last = contents.journal.at(-1);
-    if (last === undefined) throw new Error("no migrations to drop");
-    const prefix = last.tag.slice(0, 4);
-    // 最後のマイグレーションを捨て、schema.ts がマイグレーションより進んだ状態にする。
-    rmSync(join(copy, `${last.tag}.sql`));
-    rmSync(join(copy, "meta", `${prefix}_snapshot.json`));
-    const journalPath = join(copy, "meta/_journal.json");
-    const journal = rawJournalFile.parse(
-      JSON.parse(readFileSync(journalPath, "utf8")),
-    );
+    // リポジトリの最後のマイグレーションの中身に頼らないよう、表を1つ足した schema を書く。
+    const drifted = join(dir, "drifted-schema.ts");
     writeFileSync(
-      journalPath,
-      JSON.stringify({ ...journal, entries: journal.entries.slice(0, -1) }),
+      drifted,
+      [
+        `export * from ${JSON.stringify(SCHEMA_FILE)};`,
+        `import { sqliteTable, text } from ${JSON.stringify(SQLITE_CORE)};`,
+        `export const driftProbe = sqliteTable("drift_probe", { id: text("id").primaryKey() });`,
+        "",
+      ].join("\n"),
     );
 
-    const added = await generatedFiles(copy);
+    const changed = await generatedFiles(copyMigrations(), drifted);
 
-    expect(added).toContain(join("meta", `${prefix}_snapshot.json`));
-    expect(added.some((file) => file.endsWith(".sql"))).toBe(true);
+    expect(changed).toContain(JOURNAL_FILE);
+    expect(changed.some((file) => file.endsWith("_snapshot.json"))).toBe(true);
+    expect(changed.some((file) => file.endsWith(".sql"))).toBe(true);
   }, 30_000);
 });

@@ -23,9 +23,17 @@ export interface MigrationFolderContents {
 // drizzle-kit が、最初の snapshot の prevId に書く値。
 const ROOT_PREV_ID = "00000000-0000-0000-0000-000000000000";
 
-/** 落ちたときに添える、作り直しの手順への案内。 */
+/** つながりの崩れで落ちたときに添える、衝突の後の作り直しの手順への案内。 */
 export const REGENERATE_GUIDE =
   "Regenerate the migrations as described in \"マイグレーション\" of docs/development/database.md: discard this branch's migrations, take main's journal and snapshots, and run `bun run db:generate --name <name>`.";
+
+/**
+ * schema.ts とマイグレーションのずれで落ちたときに添える案内。
+ *
+ * よくある原因は生成の流し忘れなので、ブランチのマイグレーションを捨てさせない。
+ */
+export const SCHEMA_DRIFT_GUIDE =
+  'Run `bun run db:generate --name <name>` to add the migration that schema.ts needs (see "マイグレーション" of docs/development/database.md). Do not discard the migrations of this branch unless their numbers collide with main.';
 
 // drizzle-kit は、tag の先頭に4桁の番号を付ける。
 function numberPrefix(idx: number): string {

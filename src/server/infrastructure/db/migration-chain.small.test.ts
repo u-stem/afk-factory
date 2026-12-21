@@ -7,6 +7,7 @@ import {
   findMigrationChainProblems,
   type MigrationFolderContents,
   REGENERATE_GUIDE,
+  SCHEMA_DRIFT_GUIDE,
 } from "./migration-chain.test-support";
 
 const ROOT = "00000000-0000-0000-0000-000000000000";
@@ -165,5 +166,10 @@ describe("describeMigrationProblems", () => {
       `- one\n- two\n${REGENERATE_GUIDE}`,
     );
     expect(REGENERATE_GUIDE).toContain("docs/development/database.md");
+  });
+
+  test("tells a schema drift to generate, not to discard", () => {
+    expect(SCHEMA_DRIFT_GUIDE).toContain("bun run db:generate --name");
+    expect(SCHEMA_DRIFT_GUIDE).toContain("docs/development/database.md");
   });
 });
