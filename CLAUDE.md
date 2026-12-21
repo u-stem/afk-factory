@@ -12,7 +12,7 @@
 | 画面の通し確認         | `bun run e2e`（CI で落ちたものを再現するとき。下の「テスト」） |
 | マイグレーションの作成 | `bun run db:generate --name <名前>`                            |
 | 開発用の DB の作り直し | `bun run db:reset`                                             |
-| テスト以外の検査       | `bun run check`（下の6つの検査をまとめて流す）                 |
+| テスト以外の検査       | `bun run check`（まとめて流す）                                |
 | 整形                   | `bun fmt`                                                      |
 | 整形の確認             | `bun fmt --check`                                              |
 | lint                   | `bunx oxlint --deny-warnings`                                  |
@@ -27,15 +27,6 @@
 1. `bun fmt` で整形する
 2. `bun run check` で、テスト以外の検査をまとめて流す
 3. `bun run test:parallel` で、テストを流す
-
-`bun run check` は、次の6つの検査を流す。
-
-- 整形の確認
-- lint
-- 型検査
-- 依存の向きの検査
-- 未使用コードの検出
-- 依存の脆弱性の検査
 
 `bun run check` の決まりは、次のとおりである。
 
@@ -54,14 +45,14 @@
 - `dotenv` は使わない
 - Bun、gh、gitleaks のバージョンは `mise.toml` で固定している
   - 勝手に上げない
-- `@tanstack/react-router` は 1.170.18 に固定している
-  - 単独で上げない
-  - 理由: 1.170.19 以降は router-core 1.171.16 以降を引き込む
-  - その開発用のコードは、循環 import の途中でモジュールを読む
-  - Bun の開発サーバーが `Cannot read properties of null (reading 'replaceRouteChunk')` で落ちる
-  - 見直す時期: Bun の開発サーバーが循環 import を扱えるようになったとき
-  - 見直す時期: TanStack がその最上位の参照をなくしたとき
-  - 確認方法: `bun dev` を起動して `/settings` を開き、「エージェント」と「MCP」のタブも開く
+- 次の依存は、版を固定している
+  - `@tanstack/react-router`
+  - `drizzle-orm` と `drizzle-kit`
+  - `@git-diff-view/react` と `@git-diff-view/file`
+  - `package.json` の `overrides` にある依存
+- 固定した版は、勝手に上げない
+  - 上げる前に、`docs/development/dependencies.md` を読む
+  - 理由、見直す時期、確認方法は、その文書にある
 - `bun dev` は `tools/dev/main.ts` を動かす
   - `src/` の下でファイルが増えたか減ったときに、`bun --hot` を起こし直す
   - 理由: Bun の開発用のバンドラーは、起動後に作ったファイルを `@/` の import から解決できない
@@ -70,58 +61,6 @@
     - HMR に任せる
   - 見直す時期: 起こし直さなくても、Bun が新しいファイルを解決できるようになったとき
   - 確認方法: `bun dev` を動かしたまま、新しいファイルを作って `@/` から import する
-- `drizzle-orm` と `drizzle-kit` は 0.x の版に固定している
-  - 上げるときは、2つを揃えて上げる
-  - 理由: 0.x と 1.x では、マイグレーションのフォルダの構成が違う
-  - 確認方法: `bun run db:generate` で新しいファイルができない
-  - 確認方法: `bun test` が通る
-- esbuild は、`package.json` の `overrides` で 0.25.12 に固定している
-  - 理由: drizzle-kit 0.31 が、脆弱性（GHSA-67mh-4wv8-2f99）のある esbuild 0.18 を引き込むため
-  - 脆弱性は `bun audit` で除外せず、古い版を入れないことで防ぐ
-  - 見直す時期: drizzle-kit が esbuild 0.18 を引き込まなくなったとき（1.0.0-rc.6 は esbuild に依存していない）
-  - 0.25.12 は drizzle-kit 自身の範囲（^0.25.4）に入る
-  - 0.25.12 は tsx（~0.28.0）と @esbuild-kit/core-utils（~0.18.20）の範囲からは外れる
-  - 確認方法: `overrides` を外して `bun install` し、`bun audit` が通ること
-- postcss-selector-parser は、`package.json` の `overrides` で 6.1.6 に固定している
-  - 理由: @tailwindcss/typography 0.5.20 が、脆弱な 6.0.10 を厳密に指定しているため
-    - 脆弱性は、GHSA-rj75-hqrm-r3gf である（6.1.5 未満が対象）
-  - 脆弱性は `bun audit` で除外せず、古い版を入れないことで防ぐ
-  - 見直す時期: @tailwindcss/typography が、脆弱性のない postcss-selector-parser（6.1.5 以降）を指定したとき
-  - 6.1.6 は @tailwindcss/typography 自身の指定（6.0.10 のみ）の範囲から外れる
-  - 確認方法: `overrides` を外して `bun install` し、`bun audit` が通ること
-  - 確認方法: `bun preview` を Chrome で開き、項目の詳細の説明に `prose` が効くこと
-- glob は、`package.json` の `overrides` で 14.0.7 に固定している
-  - 理由: textlint 16.1.4 が、脆弱性のある glob 13.0.7 を指定しているため
-    - glob の脆弱性は、GHSA-qxr8-q827-836c と GHSA-c6wh-w8c3-cv3g である（14.0.5 以前が対象）
-    - 引き込む minimatch 10.2.6 にも、GHSA-g3hv-75wg-m249 と GHSA-c859-jr93-m5j4 がある
-  - glob 14.0.7 は minimatch 11 を引き込むので、minimatch の脆弱性も同時に直る
-  - 脆弱性は `bun audit` で除外せず、古い版を入れないことで防ぐ
-  - 見直す時期: textlint が、脆弱性のない glob（14.0.6 以降）を指定したとき
-  - 14.0.7 は textlint 自身の指定（^13.0.7）の範囲から外れる
-  - 確認方法: `overrides` を外して `bun install` し、`bun audit` が通ること
-  - 確認方法: `bun test tools/doc-check/textlint.medium.test.ts` が通ること
-    - textlint の CLI を1回起動するテストがある
-      - CLI は、ファイルの探索で glob を使う
-    - 文書を調べるテストは、`lintText` を使うので glob を通らない
-- `@git-diff-view/react` と `@git-diff-view/file` は 0.1.8 に固定している
-  - 上げるときは、2つを揃えて上げる
-  - 理由: 差分の部品（`src/client/components/file-diff.tsx`）が、ライブラリの中の作りに頼っているため
-  - 広げる操作のボタンを、`button.diff-widget-tooltip` と `data-title` で見つける
-    - 見つけたボタンから英語の `title` を外し、日本語の名前を付けている
-  - 作りが変わると、広げる操作が日本語の名前を失い、待たずに出る英語のツールチップが戻る
-  - `src/client/styles/diff-view.css` が、ライブラリの次の2つに頼っている
-    - 色の変数（`--diff-*--`）の名前
-    - 横に貼り付く行番号の作り
-  - `lowlight` と `highlight.js` は、`@git-diff-view/lowlight` が使う版と揃える
-    - 理由: `tools/build/lowlight-yaml.ts` が直に読むため
-  - 見直す時期: ライブラリが、広げる操作の名前を変えられるようになったとき
-  - 見直す時期: ライブラリが、ハンクの行を描き替えられるようになったとき
-  - 確認方法: `bun preview` を Chrome で開き、`/items/:ci-files/runs` で、差分の色、字体、行番号の縁を見る
-  - 確認方法: `bun dev` で広げる操作を押し、英語のツールチップが出ず、読み上げの名前が日本語であること
-  - 確認方法: `bun test tools/build` が通ること
-    - 差分の部品の色分けが、YAML のほかの言語を持たない
-    - Markdown の色分けが、lowlight の `common` のほかの言語を持たない
-      - 言語は `src/client/lib/syntax-highlight.ts` が決める
 - サーバーのポートの決まりは `docs/guide/running.md` の「起動」にある
 - drizzle-kit は `bun run db:generate` で動かす
   - `bunx drizzle-kit` は使わない
