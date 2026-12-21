@@ -11,9 +11,12 @@ import {
   requirementsOutput,
 } from "./gate-document-fixtures";
 
+// 分ける案を確かめない文脈。要件を書かないパターンの設計と同じである。
+const UNSPLITTABLE = { criteriaCount: undefined, splittable: false };
+
 describe("designOutput", () => {
   test("is a design that the server reads, with files and a point that is not decided", () => {
-    const reading = DESIGN_FORMAT.parse(designOutput());
+    const reading = DESIGN_FORMAT.parse(designOutput(), UNSPLITTABLE);
     const design = reading.kind === "read" ? reading.design : undefined;
 
     expect([design?.files.length, design?.openQuestions.length]).toEqual([
@@ -24,7 +27,7 @@ describe("designOutput", () => {
 
 describe("redoneDesignOutput", () => {
   test("is a design that the server reads, without a point that is not decided", () => {
-    const reading = DESIGN_FORMAT.parse(redoneDesignOutput());
+    const reading = DESIGN_FORMAT.parse(redoneDesignOutput(), UNSPLITTABLE);
     const design = reading.kind === "read" ? reading.design : undefined;
 
     expect([design?.files.length, design?.openQuestions.length]).toEqual([

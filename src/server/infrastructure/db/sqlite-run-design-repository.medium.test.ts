@@ -107,6 +107,31 @@ describe("createSqliteRunDesignRepository", () => {
     });
   });
 
+  test("reads back a design with its split, under the digest of the split", () => {
+    const repository = createSqliteRunDesignRepository(db);
+    const design: NewRunDesign = {
+      ...DESIGN,
+      split: {
+        children: [
+          {
+            title: "Add the box",
+            description: "Put a box above the list.",
+            criteria: [1],
+            order: 1,
+            dependsOn: [],
+          },
+        ],
+        noSplitReason: "",
+      },
+    };
+    repository.record(design);
+
+    expect([
+      repository.findByRun("run-1")?.split,
+      repository.findByRun("run-1")?.digest,
+    ]).toEqual([design.split, digestOfDesign(design)]);
+  });
+
   test("finds nothing for a run without a design", () => {
     expect(
       createSqliteRunDesignRepository(db).findByRun("run-2"),

@@ -40,6 +40,7 @@ import {
 } from "@/server/domain/requirements";
 import type { FailureKind, RunPhase } from "@/server/domain/run";
 import type { SecondarySessionRole } from "@/server/domain/run-session";
+import type { SplitContext } from "@/server/domain/work-item-split";
 
 const NOW = new Date("2026-12-14T09:00:00.000Z");
 
@@ -201,6 +202,7 @@ function setUp(document: GateDocument, options: Options = {}) {
   const schemas: string[] = [];
   const phases: RunPhase[] = [];
   const logged: string[] = [];
+  const splitContexts: SplitContext[] = [];
   let ask = 0;
   // 文書を頼む起動が、役割の行に足す金額と時間を記録する。
   const spend = () => {
@@ -369,8 +371,9 @@ function setUp(document: GateDocument, options: Options = {}) {
       },
       designFormat: {
         jsonSchema: '{"type":"object"}',
-        parse: (value) =>
-          shaped(value)
+        parse: (value, splitContext) => {
+          splitContexts.push(splitContext);
+          return shaped(value)
             ? { kind: "read", design: CASES.design.content }
             : overLimit(value)
               ? {
@@ -382,7 +385,8 @@ function setUp(document: GateDocument, options: Options = {}) {
                     kind: "over_limit",
                     exceeded: [{ field: "files", limit: 30 }],
                   }
-                : { kind: "invalid" },
+                : { kind: "invalid" };
+        },
       },
       logError: (message, error) => {
         logged.push(`${message} ${String(error)}`);
@@ -401,6 +405,7 @@ function setUp(document: GateDocument, options: Options = {}) {
     schemas,
     phases,
     logged,
+    splitContexts,
   };
 }
 
@@ -1001,6 +1006,31 @@ describe("the design after the requirements, in the pattern that has both", () =
     await world.run();
 
     expect(world.prompts[0]).toContain("Keep it short.");
+  });
+
+  test("reads the design with the count of the approved criteria, as one that may split", async () => {
+    const world = design();
+
+    await world.run();
+
+    expect(world.splitContexts).toEqual([
+      {
+        criteriaCount: APPROVED_REQUIREMENTS.acceptanceCriteria.length,
+        splittable: true,
+      },
+    ]);
+  });
+
+  test("reads the design as one that may not split in a pattern without requirements", async () => {
+    const world = setUp("design", {
+      requirementsRows: [APPROVED_REQUIREMENTS],
+    });
+
+    await world.run();
+
+    expect(world.splitContexts).toEqual([
+      { criteriaCount: undefined, splittable: false },
+    ]);
   });
 
   test("hands no requirements to the session of the design in a pattern without them", async () => {

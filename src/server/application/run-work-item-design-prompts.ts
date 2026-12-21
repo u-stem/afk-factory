@@ -142,10 +142,15 @@ const FIELD_NAMES: Record<DesignField, string> = {
   files: "変える見込みのファイル",
   openQuestion: "決まっていない点",
   openQuestions: "決まっていない点",
+  children: "分ける案の子",
+  childTitle: "分ける案の子の題",
+  childDescription: "分ける案の子の説明",
+  noSplitReason: "分けない理由",
 };
 const LIST_FIELDS: ReadonlySet<DesignField> = new Set([
   "files",
   "openQuestions",
+  "children",
 ]);
 
 function exceededText(exceeded: ExceededDesignLimit): string {
