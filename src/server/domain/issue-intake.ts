@@ -626,7 +626,9 @@ export function newestLabelTime(
  *
  * 足す順は、待機中に並ぶ順になる。
  * GitHub は更新の新しい順に答えるので、そのまま足すと、後から付けたものが先に並ぶ。
- * 時刻が同じものと、時刻が読めないものは、読んだ順を保つ。時刻が読めないものは、後ろに回す。
+ * 時刻が同じものと、時刻が読めないものは、読んだ順を保つ。時刻が読めないもの(null か不正な日付)は、後ろに回す。
+ * 並べる時刻は、使うラベルのうち、一番新しく付けた時刻である。信頼しない人が付けたラベルの時刻も数える。
+ * 足すときに記録する時刻(`judgeIssue` の `labeledAt`)と同じ時刻で並べるため。
  *
  * @param entries 読んだ順の並び。
  * @param timeOf ラベルを付けた時刻(`newestLabelTime`)。読めなければ null。
@@ -636,10 +638,19 @@ export function orderByLabelTime<T>(
   entries: Iterable<T>,
   timeOf: (entry: T) => Date | null,
 ): T[] {
-  return [...entries]
-    .map((entry) => ({ entry, time: timeOf(entry)?.getTime() ?? Infinity }))
-    .sort((a, b) => (a.time === b.time ? 0 : a.time < b.time ? -1 : 1))
-    .map(({ entry }) => entry);
+  return (
+    [...entries]
+      .map((entry) => {
+        const time = timeOf(entry)?.getTime();
+        return {
+          entry,
+          time: time === undefined || Number.isNaN(time) ? Infinity : time,
+        };
+      })
+      // 無限大どうしの引き算は NaN になるので、同じ時刻は先に 0 にする。
+      .sort((a, b) => (a.time === b.time ? 0 : a.time - b.time))
+      .map(({ entry }) => entry)
+  );
 }
 
 /**

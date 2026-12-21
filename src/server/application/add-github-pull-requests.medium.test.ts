@@ -404,6 +404,30 @@ describe("a trusted pull request", () => {
     ]);
   });
 
+  test("lines up a pull request of a later round after the ones already waiting", async () => {
+    turnOn();
+    addProduct("p1", [BLOG]);
+    const first = fake({
+      "acme/blog|afk-agent": ok(
+        labeledPullRequests([
+          pullRequest("PR_32", {
+            events: [labeledEvent("afk-agent", at(11), ME)],
+          }),
+        ]),
+      ),
+    });
+    const second = fake({
+      "acme/blog|afk-agent": ok(labeledPullRequests([pullRequest("PR_31")])),
+    });
+
+    await round(first)();
+    await round(second)();
+
+    expect(
+      db.values(sql`SELECT title FROM work_items ORDER BY position`),
+    ).toEqual([["acme/blog#32 のレビュー"], ["acme/blog#31 のレビュー"]]);
+  });
+
   test("does not copy the body of the pull request into the item", async () => {
     turnOn();
     addProduct("p1", [BLOG]);

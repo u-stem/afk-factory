@@ -1212,10 +1212,11 @@ describe("orderByLabelTime", () => {
     ]);
   });
 
-  test("keeps the order that was read for the same time, and puts an unknown time last", () => {
+  test("keeps the order that was read for the same time, and puts an unknown or invalid time last", () => {
     const entries = [
       { name: "x", at: null },
       { name: "b", at: at(10) },
+      { name: "z", at: new Date(Number.NaN) },
       { name: "y", at: null },
       { name: "a", at: at(10) },
     ];
@@ -1224,6 +1225,7 @@ describe("orderByLabelTime", () => {
       "b",
       "a",
       "x",
+      "z",
       "y",
     ]);
   });
