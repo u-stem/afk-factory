@@ -436,7 +436,9 @@ describe("purgeDeletedBefore", () => {
   const laterChildWaits = () => {
     const siblings = splits.listChildStates("parent");
     const later = siblings.find((child) => child.childId === "child-2");
-    return later === undefined || !predecessorsMerged(later, siblings);
+    if (later === undefined)
+      throw new Error("child-2 is not among the children");
+    return !predecessorsMerged(later, siblings);
   };
 
   test("lets the later child start once the earlier child is purged", () => {
