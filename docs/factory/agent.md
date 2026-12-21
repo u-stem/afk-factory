@@ -416,6 +416,7 @@
   - worktree は、複製のオブジェクトと参照の置き場を共有するため
   - エージェントのコミットが gc を起こして、複製を書き換えるファクトリーの git と重ならないようにする
   - ファクトリー自身の git も、同じ2つを止めている
+  - 複製の設定にも、同じ2つを書いている（[pipeline.md](./pipeline.md) の「準備」）
 - git に、入力を待たせない
 - 本体の道具のバックグラウンド実行（`run_in_background`）を止める
   - 環境変数 `CLAUDE_CODE_DISABLE_BACKGROUND_TASKS` を渡す
