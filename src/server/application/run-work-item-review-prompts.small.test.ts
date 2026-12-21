@@ -234,6 +234,26 @@ describe("triagePrompt", () => {
   test("does not say so for the first ask", () => {
     expect(triagePrompt(false)).not.toContain("前の答え");
   });
+
+  test("lets a re-review after a fix judge from the diff since the head the previous review ran", () => {
+    const base = "a".repeat(40);
+    const text = triagePrompt(false, "structured", base);
+    expect(text).toContain(`前のレビューは、先頭のコミット(${base})で`);
+    expect(text).toContain(
+      `${base} から今の先頭までの差分(修正が変えた所)だけを読んで判断してかまいません`,
+    );
+    expect(text).toContain(
+      "PR 全体を読み直していないことは、動かさない理由にしないでください",
+    );
+    // 差分だけで判断してよいときも、動かさない答えは、今までどおり受ける。
+    expect(text).toContain("迷うときは false");
+    expect(text).toContain("差分を読んでも安全だと言えないときは、false");
+  });
+
+  test("asks to judge from the whole pull request without the base of the diff", () => {
+    expect(triagePrompt(false)).not.toContain("差分");
+    expect(triagePrompt(false, "structured", null)).toBe(triagePrompt(false));
+  });
 });
 
 function executePrompt(
@@ -957,6 +977,7 @@ describe("rereviewPrompt", () => {
   const PREVIOUS: PreviousReview = {
     reviewId: "review-0",
     trusted: false,
+    ranCode: false,
     answers: new Map(),
     headSha: "c".repeat(40),
     report: {
@@ -1528,6 +1549,7 @@ describe("rereviewPrompt after a fix, with the answers of the fix run", () => {
   const PREVIOUS: PreviousReview = {
     reviewId: "review-0",
     trusted: false,
+    ranCode: false,
     answers: ANSWERS,
     headSha: HEAD_C,
     report: {
@@ -1857,6 +1879,7 @@ describe("the previous result that a re-review carries", () => {
   const PREVIOUS: PreviousReview = {
     reviewId: "review-1",
     trusted: false,
+    ranCode: false,
     answers: new Map(),
     headSha: "c".repeat(40),
     report: REPORT,

@@ -72,6 +72,13 @@ export type PreviousReview = {
    * 偽の結果は、コードを動かす方式の再レビューに、文として渡さない。
    */
   readonly trusted: boolean;
+  /**
+   * 前のレビューが、コードを動かして確かめ、途中で止めなかったか。
+   *
+   * 実行の記録の `executed` が真で、動かさなかった理由(`stopReason`)がないときに真である。
+   * 修正の後の再レビューが、動かしてよいかを、前の先頭からの差分だけで判断してよいかを決める材料の1つである(`fixDiffBase`)。
+   */
+  readonly ranCode: boolean;
 };
 
 /**

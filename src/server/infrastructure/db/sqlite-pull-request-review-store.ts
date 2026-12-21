@@ -427,6 +427,8 @@ export function createSqlitePullRequestReviewStore(
           mode: pullRequestReviews.mode,
           trigger: pullRequestReviews.trigger,
           headSha: pullRequestReviews.headSha,
+          executed: pullRequestReviews.executed,
+          stopReason: pullRequestReviews.stopReason,
           reviewReport: runs.reviewReport,
         })
         .from(pullRequestReviews)
@@ -468,6 +470,7 @@ export function createSqlitePullRequestReviewStore(
               earlier.slice(earlier.indexOf(candidate)),
               notFromViewer(db, pullRequestId),
             ),
+            ranCode: candidate.executed && candidate.stopReason === null,
           };
           break;
         }

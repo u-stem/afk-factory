@@ -32,7 +32,10 @@ import {
   writeReviewChangeSummary,
 } from "@/server/application/run-work-item-review-summary";
 import { createRunUsage } from "@/server/application/run-work-item-usage";
-import { fixConsentedHead } from "@/server/domain/finding-fix-rereview";
+import {
+  fixConsentedHead,
+  fixDiffBase,
+} from "@/server/domain/finding-fix-rereview";
 import {
   parseJsonAnswer,
   proseOrNothing,
@@ -433,7 +436,7 @@ export async function review(
     );
     workTexts = [read.resultText];
     if (target.mode === "executing") {
-      const decision = await triage(context);
+      const decision = await triage(context, await fixDiffBaseOf(context));
       execution = decision.safeToExecute
         ? await executeCode(false)
         : declineToExecute(context, decision.reason);
@@ -499,12 +502,16 @@ async function reasonNotToExecute(
 }
 
 // 読んだ後に、コードを動かしてよいかを、道具を使わせずに答えさせる。
+// `diffBase` があれば、前のレビューの先頭からの差分だけで判断してよいと伝える(`triagePrompt`)。判断は、エージェントのものである。
 // 形に沿わない答えは、1回だけ頼み直す。それでも読めなければ、動かさない。
-async function triage(context: RunContext): Promise<ReviewTriage> {
+async function triage(
+  context: RunContext,
+  diffBase: string | null,
+): Promise<ReviewTriage> {
   const { reviewTriage: format } = context.deps;
   for (const retry of [false, true]) {
     const answered = await askInForm(context.session, {
-      prompt: async (form) => triagePrompt(retry, form),
+      prompt: async (form) => triagePrompt(retry, form, diffBase),
       jsonSchema: format.jsonSchema,
       purpose: "review",
     });
@@ -512,6 +519,35 @@ async function triage(context: RunContext): Promise<ReviewTriage> {
     if (decision !== undefined) return decision;
   }
   return { safeToExecute: false, reason: TRIAGE_UNREADABLE_REASON };
+}
+
+// 修正の後の再レビューで、動かしてよいかを、前のレビューの先頭からの差分だけで判断してよいときの、差分の起点(前のレビューの先頭)。ほかのときは null。
+// 記録の条件(`fixDiffBase`)を満たし、前のレビューの先頭が、今の先頭の祖先(履歴が書き換えられていない)のときだけ返す。
+// 判断の頼みを作る直前に確かめる。記録は準備のときに書き終えているので、再開した実行も、同じ記録と複製から確かめられる。
+// 祖先かを確かめられない(前のコミットが複製にないなど)ときは、PR 全体で判断させる。
+async function fixDiffBaseOf(context: RunContext): Promise<string | null> {
+  const { deps, run } = context;
+  const target = reviewTargetOf(context);
+  const rereview = deps.reviews.findRereview(run.id, target.pullRequestId);
+  if (rereview.trigger !== "fix") return null;
+  const base = fixDiffBase({
+    previous: rereview.previous,
+    fix: rereview.fix,
+    headSha: target.headSha,
+  });
+  if (base === null) return null;
+  try {
+    return (await deps.git.isAncestor(run.repository, base, target.headSha))
+      ? base
+      : null;
+  } catch (error) {
+    context.stop.check();
+    deps.logError(
+      `Failed to read whether the previous head is in the history of the head of review run ${run.id}:`,
+      error,
+    );
+    return null;
+  }
 }
 
 // 修正の後の再レビューで、前のレビューの結果を渡している(コードを動かす方式では、連なりが信頼できる)ときの、前のレビューがレビューした先頭。

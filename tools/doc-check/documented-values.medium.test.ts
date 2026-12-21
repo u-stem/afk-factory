@@ -85,6 +85,7 @@ function longestPrevious(): PreviousReview {
   return {
     reviewId: "review-1",
     trusted: false,
+    ranCode: false,
     // 見出しがいちばん長い種別(質問への回答)の答えを、すべての指摘に付ける。
     answers: new Map(
       findings.map((_finding, index) => [
