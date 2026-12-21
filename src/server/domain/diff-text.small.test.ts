@@ -376,6 +376,41 @@ describe("filesEndingIn", () => {
     ]);
   });
 
+  describe("a path split into two sections", () => {
+    // 種類の変更(ファイルからシンボリックリンクへ)は、消す節と足す節に分かれる。
+    const removed = [
+      "diff --git a/src/link b/src/link",
+      "deleted file mode 100644",
+      "--- a/src/link",
+      "+++ /dev/null",
+      "@@ -1 +0,0 @@",
+      "-text",
+      "",
+    ].join("\n");
+    const added = [
+      "diff --git a/src/link b/src/link",
+      "new file mode 120000",
+      "--- /dev/null",
+      "+++ b/src/link",
+      "@@ -0,0 +1 @@",
+      "+target",
+      "",
+    ].join("\n");
+    const split = removed + EDIT_B + added;
+
+    test("does not count the path when only its first section is in the range", () => {
+      expect(filesEndingIn(split, 0, removed.length + EDIT_B.length)).toEqual([
+        "src/b.ts",
+      ]);
+    });
+
+    test("counts the path when its last section ends in the range", () => {
+      expect(
+        filesEndingIn(split, removed.length + EDIT_B.length, split.length),
+      ).toEqual(["src/link"]);
+    });
+  });
+
   test("returns nothing for text without sections", () => {
     expect(filesEndingIn("no diff here", 0, 12)).toEqual([]);
   });

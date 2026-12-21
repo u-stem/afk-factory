@@ -150,26 +150,32 @@ export function diffForFile(diff: string, path: string): string | null {
  * 差分のうち、ある範囲が、節の終わりまでを含むファイルのパスを返す。
  *
  * エージェントに返した差分のページから、どのファイルの差分を終わりまで返したかを数えるために使う。
- * 節の終わりが、範囲の始まりより後で、範囲の終わり以前にあれば、含むとみなす。節の始まりが、前のページにあってもよい。
+ * パスの最後の節の終わりが、範囲の始まりより後で、範囲の終わり以前にあれば、含むとみなす。節の始まりが、前のページにあってもよい。
+ * 1つのパスが複数の節に分かれるときは、前の節だけを含む範囲では、そのパスを返さない。
  * ファイルは、`diffForFile` と同じ行で決める。リネームとコピーは、元と先の両方を返す。
  *
  * @param diff unified diff の全文。`diffForFile` で絞った文でもよい。
  * @param start 範囲の始まりの位置(UTF-16 の単位)。
  * @param end 範囲の終わりの位置(UTF-16 の単位、含まない)。
- * @returns パス。同じパスは1つにする。差分の順。
+ * @returns パス。同じパスは1つにする。最後の節の、差分の順。
  */
 export function filesEndingIn(
   diff: string,
   start: number,
   end: number,
 ): readonly string[] {
-  const found = new Set<string>();
+  // 1つのパスが複数の節に分かれる差分(種類の変更やリネームなど)では、最後の節の終わりで数える。
+  // 前の節だけを返したときに、そのパスを読んだことにしないため。
+  const lastEnd = new Map<string, number>();
   for (const section of sectionsOf(diff)) {
-    if (section.end <= start) continue;
-    if (section.end > end) break;
-    for (const path of pathsOfSection(section.text)) found.add(path);
+    for (const path of pathsOfSection(section.text)) {
+      lastEnd.delete(path);
+      lastEnd.set(path, section.end);
+    }
   }
-  return [...found];
+  return [...lastEnd]
+    .filter(([, at]) => at > start && at <= end)
+    .map(([path]) => path);
 }
 
 // 位置が、サロゲートペアの2つ目(下位)の単位か。
