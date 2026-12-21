@@ -3,19 +3,17 @@ import { useId, useState } from "react";
 
 import { FieldError, SaveButton } from "@/client/components/form-feedback";
 import { Input } from "@/client/components/ui/input";
-import { Label } from "@/client/components/ui/label";
-import { RadioGroup, RadioGroupItem } from "@/client/components/ui/radio-group";
 import {
   type ProductDetail,
   setProductRunLimits,
 } from "@/client/features/products/api/products-api";
 import {
-  followLabel,
   followLoadedRunLimits,
   followsLoadedRunLimits,
   RUN_LIMIT_FIELDS,
-  type RunLimitEntry,
   type RunLimitField,
+  runLimitModeText,
+  runLimitPlaceholder,
   type RunLimitsDraft,
   runLimitsDraftOf,
   runLimitSentValue,
@@ -54,18 +52,15 @@ const FIELD_SPECS: Readonly<
   },
 };
 
-// 選んだ丸は、縁を太くして中を埋める。選んだことを、色だけでなく形でも見分けられるようにするため。
-const RADIO_CLASS =
-  "size-4 shrink-0 rounded-full border border-input bg-background outline-none transition-[border-width] focus-visible:ring-[3px] focus-visible:ring-ring/50 data-[state=checked]:border-[5px] data-[state=checked]:border-primary";
-
 /**
- * プロダクトの設定の画面の「実行の上限」の節。1回の実行の時間と金額の上限を、項目ごとに、全体に従うか上書きするかで選ぶ。
+ * プロダクトの設定の画面の「実行の上限」の節。1回の実行の時間と金額の上限を、項目ごとに、数の欄1つで決める。
  *
- * 選び方は、ラジオの組で見せる。選んだ状態は、色でなく、組の選択と、選択肢の名前で伝わる。
- * 「全体に従う」の名前には、今の全体の値を言葉で添える(`followLabel`)。
+ * 欄が空なら全体に従い、数があれば上書きする。「Issue と PR のラベル」の節と同じ形である。
+ * 空の欄には、今の全体の値を薄い文字で見せる(`runLimitPlaceholder`)。
+ * 欄の下に、全体に従うか上書きするかを言葉で出し、欄の説明として結ぶ(`runLimitModeText`)。
  * 2つの項目を、1つの「保存」でまとめて送る。範囲の決まりは、サーバーが確かめ、誤りを欄の下に出す。
- * 読み直しで値が変わったら、人が触っていない組を、新しい値に合わせる(`followLoadedRunLimits`)。
- * 保存して読み直したら、送った組を、サーバーが整えた値にする(`settleSavedRunLimits`)。
+ * 読み直しで値が変わったら、人が触っていない欄を、新しい値に合わせる(`followLoadedRunLimits`)。
+ * 保存して読み直したら、送った欄を、サーバーが整えた値にする(`settleSavedRunLimits`)。
  */
 export function RunLimitsSection({ product }: { product: ProductDetail }) {
   const headingId = useId();
@@ -88,13 +83,10 @@ export function RunLimitsSection({ product }: { product: ProductDetail }) {
   const saveState = useSaveState(true);
   const saved = useBriefConfirmation();
 
-  const update = (field: RunLimitField, change: Partial<RunLimitEntry>) => {
+  const update = (field: RunLimitField, text: string) => {
     setDraft((current) => ({
       ...current,
-      fields: {
-        ...current.fields,
-        [field]: { ...current.fields[field], ...change },
-      },
+      fields: { ...current.fields, [field]: text },
     }));
   };
 
@@ -105,15 +97,12 @@ export function RunLimitsSection({ product }: { product: ProductDetail }) {
     const sent = draft.fields;
     try {
       const result = await setProductRunLimits(product.id, {
-        timeLimitMinutes: runLimitSentValue(
-          sent.timeLimitMinutes.mode,
-          sent.timeLimitMinutes.text,
-        ),
-        budgetUsd: runLimitSentValue(sent.budgetUsd.mode, sent.budgetUsd.text),
+        timeLimitMinutes: runLimitSentValue(sent.timeLimitMinutes),
+        budgetUsd: runLimitSentValue(sent.budgetUsd),
       });
       const key = (announcement?.key ?? 0) + 1;
       if (result.ok) {
-        // 読み直した値で、全体の値の添え書きも新しくなる。読み直せなくても、保存はできている。欄は、送った文字のまま残す。
+        // 読み直した値で、全体の値の薄い文字と添え書きも新しくなる。読み直せなくても、保存はできている。欄は、送った文字のまま残す。
         const reloaded = await router.invalidate().then(
           () => true,
           () => false,
@@ -151,7 +140,7 @@ export function RunLimitsSection({ product }: { product: ProductDetail }) {
           id={descriptionId}
           className="text-sm text-pretty text-muted-foreground"
         >
-          このプロダクトの項目の、1回の実行に使える時間と金額です。全体に従う項目は、設定の画面の値を使います。変えた値は、次に始めるか再開した実行から効きます。
+          このプロダクトの項目の、1回の実行に使える時間と金額です。空のときは設定の値を使います。変えた値は、次に始めるか再開した実行から効きます。
         </p>
         <form
           noValidate
@@ -168,9 +157,9 @@ export function RunLimitsSection({ product }: { product: ProductDetail }) {
               const titleId = `${baseId}-${field}-title`;
               const unitId = `${baseId}-${field}-unit`;
               const errorId = `${baseId}-${field}-error`;
-              const followId = `${baseId}-${field}-follow`;
-              const overrideId = `${baseId}-${field}-override`;
-              const entry = draft.fields[field];
+              const modeId = `${baseId}-${field}-mode`;
+              const text = draft.fields[field];
+              const factoryValue = runLimits.factory[field];
               const invalid = errors.fields[field] !== undefined;
               const unit = (
                 // 単位は欄の名前の一部として読ませる(aria-labelledby)。ここでは読み上げから外し、二度読ませない。
@@ -186,75 +175,55 @@ export function RunLimitsSection({ product }: { product: ProductDetail }) {
                 </span>
               );
               return (
-                <fieldset key={field} className="min-w-0">
-                  <legend id={titleId} className="text-sm font-medium">
-                    {spec.title}
-                  </legend>
-                  <RadioGroup
-                    value={entry.mode}
-                    onValueChange={(value) =>
-                      update(field, {
-                        mode: value === "override" ? "override" : "follow",
-                      })
-                    }
-                    aria-labelledby={titleId}
-                    className="mt-2 grid gap-1"
+                <div key={field} className="min-w-0">
+                  <label
+                    id={titleId}
+                    htmlFor={`${baseId}-${field}`}
+                    className="text-sm font-medium"
                   >
-                    <div className="flex min-h-9 items-center gap-2">
-                      <RadioGroupItem
-                        value="follow"
-                        id={followId}
-                        className={RADIO_CLASS}
-                      />
-                      <Label htmlFor={followId} className="font-normal">
-                        {followLabel(field, runLimits.factory[field])}
-                      </Label>
-                    </div>
-                    <div className="flex min-h-9 flex-wrap items-center gap-2">
-                      <RadioGroupItem
-                        value="override"
-                        id={overrideId}
-                        className={RADIO_CLASS}
-                      />
-                      <Label htmlFor={overrideId} className="font-normal">
-                        上書きする
-                      </Label>
-                      {entry.mode === "override" && (
-                        <div className="relative w-28 shrink-0">
-                          {spec.unitBefore && unit}
-                          <Input
-                            aria-labelledby={`${titleId} ${unitId}`}
-                            value={entry.text}
-                            onChange={(event) =>
-                              update(field, { text: event.target.value })
-                            }
-                            onKeyDown={(event) => {
-                              // 変換を確定する Enter で、フォームを送らない。
-                              if (
-                                event.key === "Enter" &&
-                                isComposing(event.nativeEvent)
-                              ) {
-                                event.preventDefault();
-                              }
-                            }}
-                            aria-invalid={invalid || undefined}
-                            aria-describedby={invalid ? errorId : undefined}
-                            inputMode={spec.inputMode}
-                            autoComplete="off"
-                            spellCheck={false}
-                            enterKeyHint="done"
-                            className={cn(
-                              "tabular-nums",
-                              spec.unitBefore ? "pl-7" : "pr-9",
-                            )}
-                          />
-                          {!spec.unitBefore && unit}
-                        </div>
+                    {spec.title}
+                  </label>
+                  <div className="relative mt-2 w-28">
+                    {spec.unitBefore && unit}
+                    <Input
+                      id={`${baseId}-${field}`}
+                      aria-labelledby={`${titleId} ${unitId}`}
+                      value={text}
+                      placeholder={runLimitPlaceholder(field, factoryValue)}
+                      onChange={(event) => update(field, event.target.value)}
+                      onKeyDown={(event) => {
+                        // 変換を確定する Enter で、フォームを送らない。
+                        if (
+                          event.key === "Enter" &&
+                          isComposing(event.nativeEvent)
+                        ) {
+                          event.preventDefault();
+                        }
+                      }}
+                      aria-invalid={invalid || undefined}
+                      // 全体に従うか上書きするかの文を、いつも結ぶ。誤りがあれば、誤りも結ぶ。
+                      aria-describedby={
+                        invalid ? `${modeId} ${errorId}` : modeId
+                      }
+                      inputMode={spec.inputMode}
+                      autoComplete="off"
+                      spellCheck={false}
+                      enterKeyHint="done"
+                      className={cn(
+                        "tabular-nums",
+                        spec.unitBefore ? "pl-7" : "pr-9",
                       )}
-                    </div>
-                  </RadioGroup>
+                    />
+                    {!spec.unitBefore && unit}
+                  </div>
+                  <p
+                    id={modeId}
+                    className="mt-1.5 text-sm text-muted-foreground"
+                  >
+                    {runLimitModeText(field, text, factoryValue)}
+                  </p>
                   <FieldError id={errorId} message={errors.fields[field]} />
-                </fieldset>
+                </div>
               );
             })}
           </div>

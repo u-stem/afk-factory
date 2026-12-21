@@ -1,9 +1,10 @@
 import { describe, expect, test } from "bun:test";
 
 import {
-  followLabel,
   followLoadedRunLimits,
   followsLoadedRunLimits,
+  runLimitModeText,
+  runLimitPlaceholder,
   type RunLimitsDraft,
   runLimitsDraftOf,
   runLimitSentValue,
@@ -12,24 +13,41 @@ import {
 } from "@/client/features/products/lib/run-limits-form";
 import { connectionFailureMessage } from "@/client/lib/form-errors";
 
-describe("followLabel", () => {
+describe("runLimitPlaceholder", () => {
   test.each([
-    ["timeLimitMinutes", 60, "全体に従う（60分）"],
-    ["budgetUsd", 10, "全体に従う（$10.00）"],
-    ["budgetUsd", 2.5, "全体に従う（$2.50）"],
-  ] as const)("adds the factory value of %s in words", (field, value, text) => {
-    expect(followLabel(field, value)).toBe(text);
-  });
+    ["timeLimitMinutes", 60, "60"],
+    ["budgetUsd", 10, "10.00"],
+    ["budgetUsd", 2.5, "2.50"],
+  ] as const)(
+    "shows the factory value of %s without the unit",
+    (field, value, text) => {
+      expect(runLimitPlaceholder(field, value)).toBe(text);
+    },
+  );
+});
+
+describe("runLimitModeText", () => {
+  test.each([
+    ["timeLimitMinutes", "", "全体に従います（60分）"],
+    ["timeLimitMinutes", "  ", "全体に従います（60分）"],
+    ["timeLimitMinutes", "30", "全体の値（60分）の代わりに使います"],
+    ["budgetUsd", "", "全体に従います（$10.00）"],
+    ["budgetUsd", "abc", "全体の値（$10.00）の代わりに使います"],
+  ] as const)(
+    "says whether %s with %p follows the factory",
+    (field, text, said) => {
+      expect(
+        runLimitModeText(field, text, field === "budgetUsd" ? 10 : 60),
+      ).toBe(said);
+    },
+  );
 });
 
 describe("runLimitsDraftOf", () => {
-  test("follows for null and overrides with the value otherwise", () => {
+  test("leaves the field empty for null and shows the value otherwise", () => {
     expect(
       runLimitsDraftOf({ timeLimitMinutes: null, budgetUsd: 2.5 }).fields,
-    ).toEqual({
-      timeLimitMinutes: { mode: "follow", text: "" },
-      budgetUsd: { mode: "override", text: "2.5" },
-    });
+    ).toEqual({ timeLimitMinutes: "", budgetUsd: "2.5" });
   });
 });
 
@@ -56,10 +74,7 @@ describe("followLoadedRunLimits", () => {
     expect(
       followLoadedRunLimits(draft, { timeLimitMinutes: null, budgetUsd: 5 }),
     ).toEqual({
-      fields: {
-        timeLimitMinutes: { mode: "follow", text: "" },
-        budgetUsd: { mode: "override", text: "5" },
-      },
+      fields: { timeLimitMinutes: "", budgetUsd: "5" },
       basis: { timeLimitMinutes: null, budgetUsd: 5 },
     });
   });
@@ -67,27 +82,21 @@ describe("followLoadedRunLimits", () => {
   test("keeps a touched field and moves the other one", () => {
     const draft: RunLimitsDraft = {
       ...runLimitsDraftOf({ timeLimitMinutes: 30, budgetUsd: null }),
-      fields: {
-        timeLimitMinutes: { mode: "override", text: "4" },
-        budgetUsd: { mode: "follow", text: "" },
-      },
+      fields: { timeLimitMinutes: "4", budgetUsd: "" },
     };
 
     expect(
       followLoadedRunLimits(draft, { timeLimitMinutes: 60, budgetUsd: 5 })
         .fields,
-    ).toEqual({
-      timeLimitMinutes: { mode: "override", text: "4" },
-      budgetUsd: { mode: "override", text: "5" },
-    });
+    ).toEqual({ timeLimitMinutes: "4", budgetUsd: "5" });
   });
 });
 
 describe("settleSavedRunLimits", () => {
   test("shows the saved values in the fields that were sent", () => {
     const sent: RunLimitsDraft["fields"] = {
-      timeLimitMinutes: { mode: "override", text: " 30 " },
-      budgetUsd: { mode: "follow", text: "7" },
+      timeLimitMinutes: " 30 ",
+      budgetUsd: "  ",
     };
 
     expect(
@@ -96,47 +105,38 @@ describe("settleSavedRunLimits", () => {
         sent,
       ),
     ).toEqual({
-      fields: {
-        timeLimitMinutes: { mode: "override", text: "30" },
-        budgetUsd: { mode: "follow", text: "" },
-      },
+      fields: { timeLimitMinutes: "30", budgetUsd: "" },
       basis: { timeLimitMinutes: 30, budgetUsd: null },
     });
   });
 
   test("keeps a field touched while saving", () => {
     const sent: RunLimitsDraft["fields"] = {
-      timeLimitMinutes: { mode: "override", text: "30.0" },
-      budgetUsd: { mode: "override", text: "5" },
+      timeLimitMinutes: "30.0",
+      budgetUsd: "5",
     };
 
     expect(
       settleSavedRunLimits(
         {
-          fields: {
-            ...sent,
-            timeLimitMinutes: { mode: "override", text: "3" },
-          },
+          fields: { ...sent, timeLimitMinutes: "3" },
           basis: { timeLimitMinutes: 30, budgetUsd: 5 },
         },
         sent,
       ).fields,
-    ).toEqual({
-      timeLimitMinutes: { mode: "override", text: "3" },
-      budgetUsd: { mode: "override", text: "5" },
-    });
+    ).toEqual({ timeLimitMinutes: "3", budgetUsd: "5" });
   });
 });
 
 describe("runLimitSentValue", () => {
   test.each([
-    ["follow", "30", null],
-    ["override", " 30 ", 30],
-    ["override", "4.5", 4.5],
-    ["override", "", ""],
-    ["override", "abc", "abc"],
-  ] as const)("sends %p with %p as %p", (mode, text, sent) => {
-    expect(runLimitSentValue(mode, text)).toBe(sent);
+    ["", null],
+    ["  ", null],
+    [" 30 ", 30],
+    ["4.5", 4.5],
+    ["abc", "abc"],
+  ] as const)("sends %p as %p", (text, sent) => {
+    expect(runLimitSentValue(text)).toBe(sent);
   });
 });
 

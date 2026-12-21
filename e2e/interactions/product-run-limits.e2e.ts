@@ -27,17 +27,19 @@ test("overriding only the time limit of a product keeps the budget following the
   await openScreen(page, `${factory.url}/products/${id}/settings`, /ブログ/);
 
   const section = page.getByRole("region", { name: "実行の上限" });
-  const time = section.getByRole("radiogroup", { name: "時間の上限" });
-  const budget = section.getByRole("radiogroup", { name: "金額の上限" });
-  await expect(
-    time.getByRole("radio", { name: "全体に従う（60分）" }),
-  ).toBeChecked();
-  await expect(
-    budget.getByRole("radio", { name: "全体に従う（$10.00）" }),
-  ).toBeChecked();
+  const time = section.getByRole("textbox", { name: "時間の上限 分" });
+  const budget = section.getByRole("textbox", { name: "金額の上限 $" });
+  await expect(time).toHaveValue("");
+  await expect(time).toHaveAttribute("placeholder", "60");
+  await expect(time).toHaveAccessibleDescription("全体に従います（60分）");
+  await expect(budget).toHaveValue("");
+  await expect(budget).toHaveAttribute("placeholder", "10.00");
+  await expect(budget).toHaveAccessibleDescription("全体に従います（$10.00）");
 
-  await time.getByRole("radio", { name: "上書きする" }).click();
-  await section.getByRole("textbox", { name: "時間の上限 分" }).fill("30");
+  await time.fill("30");
+  await expect(time).toHaveAccessibleDescription(
+    "全体の値（60分）の代わりに使います",
+  );
   await section.getByRole("button", { name: "保存" }).click();
 
   await expect
@@ -53,14 +55,11 @@ test("overriding only the time limit of a product keeps the budget following the
     .toEqual([30, null]);
 
   await page.reload();
+  const reloaded = page.getByRole("region", { name: "実行の上限" });
   await expect(
-    page
-      .getByRole("radiogroup", { name: "時間の上限" })
-      .getByRole("radio", { name: "上書きする" }),
-  ).toBeChecked();
+    reloaded.getByRole("textbox", { name: "時間の上限 分" }),
+  ).toHaveValue("30");
   await expect(
-    page
-      .getByRole("radiogroup", { name: "金額の上限" })
-      .getByRole("radio", { name: "全体に従う（$10.00）" }),
-  ).toBeChecked();
+    reloaded.getByRole("textbox", { name: "金額の上限 $" }),
+  ).toHaveValue("");
 });

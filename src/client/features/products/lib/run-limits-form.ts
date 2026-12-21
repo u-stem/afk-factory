@@ -11,45 +11,34 @@ export const RUN_LIMIT_FIELDS = ["timeLimitMinutes", "budgetUsd"] as const;
 
 export type RunLimitField = (typeof RUN_LIMIT_FIELDS)[number];
 
-/** 欄ごとの選び方。全体に従うか、上書きするか。 */
-export type RunLimitMode = "follow" | "override";
-
-/** 欄ごとの、選び方と文字。 */
-export type RunLimitEntry = {
-  readonly mode: RunLimitMode;
-  readonly text: string;
-};
-
 /** プロダクトが持つ上書き。null は、全体に従う。 */
 export type LoadedRunLimits = Readonly<Record<RunLimitField, number | null>>;
 
-/** 欄の組の下書きと、下書きが最後に合わせた loader の値。 */
+/**
+ * 欄の組の下書きと、下書きが最後に合わせた loader の値。
+ *
+ * 欄の文字が空なら、全体に従う。
+ */
 export type RunLimitsDraft = {
-  readonly fields: Readonly<Record<RunLimitField, RunLimitEntry>>;
+  readonly fields: Readonly<Record<RunLimitField, string>>;
   readonly basis: LoadedRunLimits;
 };
 
-function entryOf(value: number | null): RunLimitEntry {
-  return value === null
-    ? { mode: "follow", text: "" }
-    : { mode: "override", text: String(value) };
-}
-
-function sameEntry(a: RunLimitEntry, b: RunLimitEntry): boolean {
-  return a.mode === b.mode && a.text === b.text;
+function textOf(value: number | null): string {
+  return value === null ? "" : String(value);
 }
 
 /**
  * loader の値から、下書きを作る。
  *
  * @param loaded プロダクトが今持つ上書き。
- * @returns 欄を loader の値にした下書き。
+ * @returns 欄を loader の値にした下書き。全体に従う欄は空にする。
  */
 export function runLimitsDraftOf(loaded: LoadedRunLimits): RunLimitsDraft {
   return {
     fields: {
-      timeLimitMinutes: entryOf(loaded.timeLimitMinutes),
-      budgetUsd: entryOf(loaded.budgetUsd),
+      timeLimitMinutes: textOf(loaded.timeLimitMinutes),
+      budgetUsd: textOf(loaded.budgetUsd),
     },
     basis: loaded,
   };
@@ -73,7 +62,7 @@ export function followsLoadedRunLimits(
 /**
  * 読み直しで値が変わったときに、欄を合わせる。
  *
- * 欄ごとに、選び方と文字が前の値のままなら、人が触っていないとみなして、新しい値に合わせる。
+ * 欄ごとに、文字が前の値のままなら、人が触っていないとみなして、新しい値に合わせる。
  * 触った欄は残す。打ちかけの文字を、読み直しで消さないため。
  * 文字の欄の `followLoadedText` と同じ決まりである。
  *
@@ -85,11 +74,9 @@ export function followLoadedRunLimits(
   draft: RunLimitsDraft,
   loaded: LoadedRunLimits,
 ): RunLimitsDraft {
-  const next = runLimitsDraftOf(loaded);
-  const before = runLimitsDraftOf(draft.basis);
   const keep = (field: RunLimitField) =>
-    sameEntry(draft.fields[field], before.fields[field])
-      ? next.fields[field]
+    draft.fields[field] === textOf(draft.basis[field])
+      ? textOf(loaded[field])
       : draft.fields[field];
   return {
     fields: {
@@ -104,6 +91,7 @@ export function followLoadedRunLimits(
  * 値を保存して読み直した後に、欄を、保存した値にする。
  *
  * サーバーは、数を整えて保存する(` 30 ` や `30.0` は `30` になる)。欄にも、整えた後の値を出すため。
+ * 空白だけの欄は、全体に従うとして保存するので、空にする。
  * 保存を待つ間に触った欄は、触った後のまま残す。
  * 文字の欄の `settleSavedText` と同じ決まりである。
  *
@@ -115,10 +103,9 @@ export function settleSavedRunLimits(
   draft: RunLimitsDraft,
   sent: RunLimitsDraft["fields"],
 ): RunLimitsDraft {
-  const saved = runLimitsDraftOf(draft.basis);
   const settle = (field: RunLimitField) =>
-    sameEntry(draft.fields[field], sent[field])
-      ? saved.fields[field]
+    draft.fields[field] === sent[field]
+      ? textOf(draft.basis[field])
       : draft.fields[field];
   return {
     fields: {
@@ -136,47 +123,58 @@ const RUN_LIMIT_NAMES: Readonly<Record<RunLimitField, string>> = {
 };
 
 /**
- * 全体の値を、単位を付けた言葉にする。
- *
- * @param field 欄。
- * @param value 全体の設定の今の値。
- * @returns `60分` か `$10.00` の形の文。
- */
-function runLimitValueText(field: RunLimitField, value: number): string {
-  return field === "timeLimitMinutes" ? `${value}分` : `$${value.toFixed(2)}`;
-}
-
-/**
- * 「全体に従う」の選択肢の名前。今の全体の値を言葉で添え、読み上げでも聞けるようにする。
+ * 全体の値を、空の欄の薄い文字にする。単位は、欄の横に別に出すので付けない。
  *
  * @param field 欄。
  * @param factoryValue 全体の設定の今の値。
- * @returns `全体に従う（60分）` の形の文。
+ * @returns `60` か `10.00` の形の文。
  */
-export function followLabel(
+export function runLimitPlaceholder(
   field: RunLimitField,
   factoryValue: number,
 ): string {
-  return `全体に従う（${runLimitValueText(field, factoryValue)}）`;
+  return field === "timeLimitMinutes"
+    ? String(factoryValue)
+    : factoryValue.toFixed(2);
 }
 
 /**
- * 欄の選び方と文字から、送る値を決める。
+ * 欄の下に出す、全体に従うか上書きするかの文。今の全体の値を言葉で添える。
  *
- * 全体に従うなら null を送る。数に読めない文字は、文字のまま送り、サーバーに断らせる。決まりの SSOT をサーバーに置くため。
+ * 薄い文字の色だけで、空かどうかを見分けさせないため。空白だけの欄も、空として扱う(`runLimitSentValue`)。
  *
- * @param mode 欄の選び方。
+ * @param field 欄。
+ * @param text 欄の今の文字。
+ * @param factoryValue 全体の設定の今の値。
+ * @returns `全体に従います（60分）` か `全体の値（60分）の代わりに使います` の形の文。
+ */
+export function runLimitModeText(
+  field: RunLimitField,
+  text: string,
+  factoryValue: number,
+): string {
+  const value =
+    field === "timeLimitMinutes"
+      ? `${factoryValue}分`
+      : `$${factoryValue.toFixed(2)}`;
+  return text.trim() === ""
+    ? `全体に従います（${value}）`
+    : `全体の値（${value}）の代わりに使います`;
+}
+
+/**
+ * 欄の文字から、送る値を決める。
+ *
+ * 空の欄は、全体に従うとして null を送る。数に読めない文字は、文字のまま送り、サーバーに断らせる。決まりの SSOT をサーバーに置くため。
+ *
  * @param text 欄の文字。
  * @returns 送る値。
  */
-export function runLimitSentValue(
-  mode: RunLimitMode,
-  text: string,
-): number | string | null {
-  if (mode === "follow") return null;
+export function runLimitSentValue(text: string): number | string | null {
   const trimmed = text.trim();
+  if (trimmed === "") return null;
   const value = Number(trimmed);
-  return trimmed === "" || !Number.isFinite(value) ? trimmed : value;
+  return Number.isFinite(value) ? value : trimmed;
 }
 
 type RunLimitsFieldError = Extract<
