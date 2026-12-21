@@ -244,6 +244,7 @@ test("the rounds of the watchers run right after boot and right after their sett
     await page.goto(factory.url);
     const sync = page.getByRole("button", { name: "同期", exact: true });
     await sync.click();
+    await expect(sync).toHaveAttribute("aria-disabled", "true");
     await expect
       .poll(async () => (await calls(factory)).slice(before), {
         timeout: SOON_MS,
@@ -252,7 +253,11 @@ test("the rounds of the watchers run right after boot and right after their sett
         expect.arrayContaining(["isIssuesQuery", "isPullRequestsQuery"]),
       );
     // 読み終えると、また押せるようになり、ツールチップが最後の同期を出す。
-    await expect(sync).toBeEnabled({ timeout: SOON_MS });
+    await expect(sync).not.toHaveAttribute("aria-disabled", {
+      timeout: SOON_MS,
+    });
+    // 押すとツールチップは閉じ、マウスが一度出るまで開き直らないので、外へ動かしてから乗せる。
+    await page.mouse.move(0, 0);
     await sync.hover();
     await expect(page.getByRole("tooltip")).toContainText("最後の同期:");
   });
