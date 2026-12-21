@@ -905,7 +905,10 @@ function gateDocumentLines(
           ...noteBlock,
           ...dimSentence(gateWithheldText(document, number), env),
           // 分ける案の番号は、端末の外でも出す。題と説明は出さない。
-          ...(design === null ? [] : splitLines(design.split, env, false)),
+          // 要件の節には出さない。要件と設計の両方を持つ回で、2回出ないようにするため。
+          ...(document !== "design" || design === null
+            ? []
+            : splitLines(design.split, env, false)),
         ],
       ];
     }

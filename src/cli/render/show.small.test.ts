@@ -572,6 +572,27 @@ describe("renderDetail", () => {
       ]);
     });
 
+    test("prints the split once, under the design, for a run with the requirements outside a terminal", () => {
+      const lines = renderDetail(
+        toSafe(detail({ kind: "feature", number: 12 })),
+        toSafe([
+          run({
+            requirements: REQUIREMENTS_SAMPLE,
+            design: { ...PLAIN_DESIGN, split: SPLIT },
+          }),
+        ]),
+        toSafe([]),
+        PLAIN,
+        "http://127.0.0.1:23500/items/x",
+        false,
+      );
+
+      expect([
+        lines.filter((line) => line === "  分ける案").length,
+        lines.indexOf("  分ける案") > lines.indexOf("設計"),
+      ]).toEqual([1, true]);
+    });
+
     test("prints the reason for not splitting in a terminal only", () => {
       const split = { children: [], noSplitReason: "The change is small." };
 
