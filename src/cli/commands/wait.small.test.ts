@@ -53,17 +53,18 @@ async function wait(
   args: readonly string[] = [],
   ref = "16",
   io: Partial<Io> = {},
+  /** 項目の一覧を読むのに、かかる長さ(ミリ秒)。 */
+  listMs = 0,
 ) {
   let reads = 0;
   let time = 0;
   const sleeps: number[] = [];
   const current = () => states[Math.min(reads, states.length - 1)] ?? {};
   const routes: Record<string, Route> = {
-    "GET /api/work-items": json({
-      items: [ITEM],
-      doneCount: 0,
-      doneCountByProduct: {},
-    }),
+    "GET /api/work-items": () => {
+      time += listMs;
+      return json({ items: [ITEM], doneCount: 0, doneCountByProduct: {} });
+    },
     [`GET /api/work-items/${ITEM.id}`]: () =>
       current().deleted === true
         ? json({ error: "Not Found" }, 404)
@@ -84,7 +85,10 @@ async function wait(
         ? json({ error: "Internal Server Error" }, 500)
         : json(factory({ attention: current().attention ?? [] }));
     },
-    "GET /api/work-items/done?limit=1000": json({ items: [], hasMore: false }),
+    "GET /api/work-items/done?limit=1000": () => {
+      time += listMs;
+      return json({ items: [], hasMore: false });
+    },
   };
   const result = await cli(["wait", ref, ...args], routes, {
     clock: { now: () => time, every: () => () => {} },
@@ -95,7 +99,7 @@ async function wait(
     },
     ...io,
   });
-  return { ...result, sleeps };
+  return { ...result, sleeps, endedAt: time };
 }
 
 describe("afkctl wait", () => {
@@ -257,6 +261,61 @@ describe("afkctl wait", () => {
     const result = await wait([{}], ["--timeout", "0.1"]);
 
     expect(result.sleeps).toEqual([POLL_MS, 1_000]);
+  });
+
+  test("counts the time to find the item in the limit", async () => {
+    const result = await wait([{}], ["--timeout", "0.25"], "16", {}, 10_000);
+
+    expect(result.code).toBe(3);
+    // 一覧を読むのに10秒かかるので、15秒の上限のうち、残りは5秒である。
+    expect(result.sleeps).toEqual([5_000]);
+  });
+
+  test("does not start a read before waiting once the time runs out", async () => {
+    const result = await wait(
+      [{}],
+      ["--timeout", "0.25"],
+      "0192ce07",
+      {},
+      15_000,
+    );
+
+    expect(result.code).toBe(3);
+    expect(result.stderr).toContain(
+      "待つ上限に達しました。待ち始める前に、項目を読み終えられませんでした。",
+    );
+    // ID の先頭は、終わった項目の一覧も読む。上限を過ぎた後の要求は、始めない。
+    expect(result.calls.map((call) => call.path)).toEqual(["/api/work-items"]);
+    expect(result.sleeps).toEqual([]);
+  });
+
+  test("does not read the item once the time runs out while finding it", async () => {
+    const result = await wait([{}], ["--timeout", "0.25"], "16", {}, 15_000);
+
+    expect(result.code).toBe(3);
+    expect(result.calls.map((call) => call.path)).toEqual(["/api/work-items"]);
+    expect(result.sleeps).toEqual([]);
+  });
+
+  test("returns within one read past the limit when the server is slow", async () => {
+    // 終わった項目の一覧は、上限の1秒前に始まり、15秒かかる。
+    const result = await wait(
+      [{}],
+      ["--timeout", "0.25"],
+      "0192ce07",
+      {},
+      14_000,
+    );
+
+    expect(result.code).toBe(3);
+    expect(result.endedAt).toBeLessThanOrEqual(15_000 + 15_000);
+  });
+
+  // 完全な ID は、一覧を読まずに1件を引くので、その要求も上限の門を通ることを確かめる。
+  test("waits through the limit check for an item named by its full ID", async () => {
+    const result = await wait([{}, { status: "in_review" }], [], ITEM.id);
+
+    expect(result.stdout).toBe("#16 進行中 → 確認待ち\n");
   });
 
   test.each([
