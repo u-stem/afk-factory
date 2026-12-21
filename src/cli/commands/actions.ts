@@ -26,7 +26,10 @@ import {
   conflictText,
   SPLIT_NOT_RETRYABLE_TEXTS,
 } from "@/shared/action-conflict-text";
-import { GATE_DOCUMENT_TEXTS } from "@/shared/gate-document-text";
+import {
+  approvalHintOf,
+  GATE_DOCUMENT_TEXTS,
+} from "@/shared/gate-document-text";
 import { gateOf } from "@/shared/gate-review";
 import {
   PUSH_APPROVAL_HINT,
@@ -113,7 +116,7 @@ async function waitingApproval(
     ? undefined
     : {
         text: GATE_DOCUMENT_TEXTS[gate.document].waitingText,
-        hint: GATE_DOCUMENT_TEXTS[gate.document].approvalHint,
+        hint: approvalHintOf(gate),
       };
 }
 

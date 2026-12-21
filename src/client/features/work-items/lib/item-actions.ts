@@ -9,6 +9,7 @@ import type { QuotedMessage } from "@/client/lib/quoted-message";
 import {
   CONFIRM_CONFLICT_TEXTS,
   conflictText,
+  SPLIT_NOT_RETRYABLE_TEXTS,
 } from "@/shared/action-conflict-text";
 import { isDecisionPauseReason } from "@/shared/run-failure-text";
 
@@ -324,6 +325,7 @@ export function acceptsActionClick(
  * 操作に失敗したときの扱いを決める。今の状態ではできなかったときの文は、`afkctl` と同じ文である(`shared/action-conflict-text`)。
  *
  * 項目がないときと、今の状態ではできないときは、もう一度押しても同じ理由で断られる。
+ * 子に分けた親のやり直しを断られたときは、`afkctl` と同じく、子に分けた項目はやり直せないと言う(`SPLIT_NOT_RETRYABLE_TEXTS`)。
  * そのため、読み直して今の状態を出してから知らせる。
  *
  * @param action 操作。
@@ -334,6 +336,9 @@ export function itemActionFailureOf(
   action: CallAction,
   reason: ItemActionFailure,
 ): { readonly reload: boolean; readonly message: string } {
+  if (reason === "split_not_retryable") {
+    return { reload: true, message: SPLIT_NOT_RETRYABLE_TEXTS.text };
+  }
   return reason === "not_found" || reason === "conflict"
     ? { reload: true, message: conflictText(action) }
     : { reload: false, message: TRY_AGAIN_MESSAGES[action] };
@@ -404,7 +409,9 @@ export function uncancelFailureOf(reason: ItemActionFailure): {
         retry: false,
         message: "この項目は見つかりません。",
       };
+    // 中止を戻す操作は、子に分けたことでは断られない。型が漏れなく分けるよう、今の状態ではできないときと同じに扱う。
     case "conflict":
+    case "split_not_retryable":
       return {
         reload: true,
         retry: false,

@@ -14,6 +14,10 @@ import {
   type Row,
 } from "@/cli/table";
 import { changeSummaryLine } from "@/shared/change-summary-text";
+import {
+  childDependsText,
+  childrenCountText,
+} from "@/shared/children-progress-text";
 import { claudeCodeVersionsText } from "@/shared/claude-code-version-text";
 import { currentRunOf } from "@/shared/current-run";
 import { formatDateTime } from "@/shared/date-format";
@@ -24,14 +28,19 @@ import {
 } from "@/shared/finding-fix-text";
 import { defaultPatternOf } from "@/shared/flow-pattern";
 import {
+  approvalHintOf,
   byDocument,
   DESIGN_SECTION_LABELS,
+  DESIGN_SPLIT_TEXTS,
   GATE_DOCUMENT_NAMES,
   GATE_DOCUMENT_TEXTS,
   GATE_REDO_NOTE_LABEL,
   type GateDocument,
   gateWithheldText,
+  orderedSplitChildren,
   REQUIREMENTS_SECTION_LABELS,
+  splitCriteriaText,
+  splitDependsText,
 } from "@/shared/gate-document-text";
 import { gateOf } from "@/shared/gate-review";
 import {
@@ -118,6 +127,13 @@ import {
 
 // 属性の見出し。画面の詳細の右の欄と同じ言葉と順である(`shared/work-item-labels`)。「画面」の行は、`afkctl show` だけにある。
 const LABELS = { ...ATTRIBUTE_LABELS, screen: "画面" } as const;
+
+type DesignSplitChild = NonNullable<
+  NonNullable<Run["design"]>["split"]
+>["children"][number];
+
+// ごみ箱の子に添える文字。子の進み具合では、完了していない子として数える。
+const TRASHED_CHILD_TEXT = "ごみ箱";
 
 // 原因の項目と、見つかった不具合の行に出すタイトルの幅。長いタイトルは、端末で折り返さないよう、省略記号で切る。
 const LINK_TITLE_WIDTH = 40;
@@ -258,7 +274,7 @@ function attributes(
     pairs.push([
       { text: "" },
       {
-        text: GATE_DOCUMENT_TEXTS[gate.document].approvalHint,
+        text: approvalHintOf(gate),
         paint: style.dim,
       },
     ]);
@@ -343,6 +359,32 @@ function attributes(
         paint: style.dim,
       },
     ]);
+  }
+  // 設計で分けた子の親と、子に分けた親の子(順番の順)。画面の「親」の行と同じく、「追加元」の後、「元の項目」の前に置く。2つ目の子からは、見出しを空にして並べる。
+  if (detail.parent !== null) add(LABELS.parent, linkText(detail.parent));
+  if (detail.split !== null) {
+    const progress =
+      detail.childrenProgress === null
+        ? []
+        : [childrenCountText(detail.childrenProgress)];
+    add(
+      LABELS.children,
+      [
+        ...progress,
+        `${formatDateTime(new Date(detail.split.approvedAt), env.now, env.timeZone)} に承認`,
+      ].join(" · "),
+    );
+    for (const child of detail.children) {
+      const depends = childDependsText(child, detail.children);
+      add(
+        "",
+        [
+          `${child.order}. ${linkText(child)}`,
+          ...(child.deleted ? [TRASHED_CHILD_TEXT] : []),
+          ...(depends === undefined ? [] : [depends]),
+        ].join(" · "),
+      );
+    }
   }
   // レビューの項目が、レビューする PR を作った項目。
   if (detail.originItem !== null) {
@@ -753,6 +795,54 @@ function designBody(
       design.openQuestions,
       env,
     ),
+    ...splitLines(design.split, env, true),
+  ];
+}
+
+// 分ける案の子の、番号の1行。受け持つ受け入れ条件の番号と、頼る前の子の順番。ファクトリーが確かめた番号だけで、文は入れない。
+function splitChildNumbers(child: DesignSplitChild): string {
+  const depends = splitDependsText(child.dependsOn);
+  return [
+    splitCriteriaText(child.criteria),
+    ...(depends === undefined ? [] : [depends]),
+  ].join(" · ");
+}
+
+/**
+ * 設計の分ける案の行。子ごとに、順番、題、受け持つ受け入れ条件、頼る前の子、説明を、順番の順に並べる。
+ *
+ * 題と説明と、分けない理由は、エージェントが書いた文なので、端末の外(`showText` が偽)では出さない。
+ * 番号(順番、受け持つ受け入れ条件、頼る前の子)は、ファクトリーが確かめた値なので、端末の外でも出す。
+ * 分けない設計は、分けない理由を出す。理由もなければ、何も出さない。案の欄のない設計も、何も出さない。
+ */
+function splitLines(
+  split: NonNullable<Run["design"]>["split"],
+  env: RenderEnv,
+  showText: boolean,
+): string[] {
+  const { style } = env;
+  if (split === null) return [];
+  if (split.children.length === 0) {
+    return showText && split.noSplitReason !== ""
+      ? [
+          "",
+          `  ${style.bold(DESIGN_SPLIT_TEXTS.noSplitReason)}`,
+          ...bordered(split.noSplitReason, "", env),
+        ]
+      : [];
+  }
+  return [
+    "",
+    `  ${style.bold(DESIGN_SPLIT_TEXTS.heading)}`,
+    ...orderedSplitChildren(split).flatMap((child) =>
+      showText
+        ? [
+            `  ${style.bold(`${child.order}. ${toOneLine(child.title)}`)}`,
+            `  ${style.dim(splitChildNumbers(child))}`,
+            ...bordered(child.description, "", env),
+          ]
+        : [`  ${child.order}. ${style.dim(splitChildNumbers(child))}`],
+    ),
   ];
 }
 
@@ -814,6 +904,11 @@ function gateDocumentLines(
           head,
           ...noteBlock,
           ...dimSentence(gateWithheldText(document, number), env),
+          // 分ける案の番号は、端末の外でも出す。題と説明は出さない。
+          // 要件の節には出さない。要件と設計の両方を持つ回で、2回出ないようにするため。
+          ...(document !== "design" || design === null
+            ? []
+            : splitLines(design.split, env, false)),
         ],
       ];
     }

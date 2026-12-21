@@ -1,0 +1,69 @@
+/**
+ * 子に分ける項目の操作を確かめる。
+ *
+ * 分ける案の子の説明の開閉と、承認のボタンの名前と、子に分けた親にやり直しが出ないことを確かめる。
+ * サーバーの状態は変えないので、承認のボタンは押さない。
+ */
+
+import { expect, test } from "@e2e/fixtures";
+import { showcasePath } from "@e2e/server-handoff";
+
+import { openScreen } from "./screen";
+
+test("a child of a split proposal opens with Enter, and the approval says that it splits", async ({
+  page,
+}) => {
+  await openScreen(
+    page,
+    showcasePath("/items/:split-gate/runs"),
+    "お気に入りの商品を、一覧で見られるようにする",
+  );
+  const toggle = page.getByRole("button", {
+    name: /レビューの表と、読む API を足す/,
+  });
+  const description = page.getByText(
+    "レビューを保存する表と、商品ごとに読む API を足す。",
+  );
+  await expect(toggle).toHaveAttribute("aria-expanded", "false");
+  await expect(description).toBeHidden();
+
+  await toggle.press("Enter");
+  await expect(toggle).toHaveAttribute("aria-expanded", "true");
+  await expect(description).toBeVisible();
+
+  await toggle.press("Space");
+  await expect(toggle).toHaveAttribute("aria-expanded", "false");
+  await expect(description).toBeHidden();
+  await expect(
+    page.getByRole("button", { name: "分けて進める" }),
+  ).toBeVisible();
+  await expect(
+    page.getByRole("button", { name: "この設計で進める" }),
+  ).toHaveCount(0);
+});
+
+test("a canceled parent split into children offers no retry in the bar, the menu or the palette", async ({
+  page,
+}) => {
+  await openScreen(
+    page,
+    showcasePath("/items/:split-canceled"),
+    "注文の履歴を、CSV で書き出せるようにする",
+  );
+  await expect(page.getByRole("button", { name: "やり直す" })).toHaveCount(0);
+
+  await page.getByRole("button", { name: "その他の操作" }).click();
+  const menu = page.getByRole("menu");
+  await expect(menu).toBeVisible();
+  await expect(menu.getByRole("menuitem", { name: "やり直す" })).toHaveCount(0);
+  await page.keyboard.press("Escape");
+  await expect(menu).toBeHidden();
+
+  await page.keyboard.press("Control+k");
+  const palette = page.getByRole("dialog", { name: "検索と操作" });
+  await expect(palette.getByRole("combobox")).toBeFocused();
+  await palette.getByRole("combobox").fill("やり直す");
+  await expect(palette.getByRole("option", { name: /やり直す/ })).toHaveCount(
+    0,
+  );
+});

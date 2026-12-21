@@ -7,6 +7,7 @@ import type { AddMcpWorkItem } from "@/server/application/add-mcp-work-item";
 import type { CheckMcpWorkItemReadiness } from "@/server/application/check-mcp-work-item-readiness";
 import type { DeleteMcpWorkItem } from "@/server/application/delete-mcp-work-item";
 import type { GetRepeatedFailures } from "@/server/application/get-repeated-failures";
+import type { WorkItemDetail } from "@/server/application/get-work-item";
 import type { ListedRun } from "@/server/application/list-runs";
 import type { UpdateFactorySettings } from "@/server/application/update-factory-settings";
 import { AGENT_NAME_PATTERN } from "@/server/domain/agent-telemetry";
@@ -260,6 +261,28 @@ function acknowledge(
   return failure({ error: "Conflict", reason: result.reason });
 }
 
+// 作業項目1件。分割は、承認した時刻と子の番号とごみ箱の子の数だけを、親は番号だけを返す。分割の指紋と、子の題は返さない。
+// ほかの項目は、結果の形(`workItemDetail`)に書いたものだけが残る。
+function toMcpDetail(item: WorkItemDetail) {
+  return {
+    ...toDetailResponse(item),
+    split:
+      item.split === null
+        ? null
+        : {
+            approvedAt: item.split.approvedAt.toISOString(),
+            // ごみ箱の子は外す。番号から項目を引く入口(`get_work_item`)が、削除した項目を引けないため。
+            childNumbers: item.children
+              .filter((child) => !child.deleted)
+              .map((child) => child.number),
+            // 引けないごみ箱の子は、数だけを返す。子の本当の数と、自動では完了にしない理由を読めるようにするため。
+            trashedChildCount: item.children.filter((child) => child.deleted)
+              .length,
+          },
+    parentNumber: item.parent?.number ?? null,
+  };
+}
+
 // 実行の記録。リポジトリとエージェントが書いた文(失敗の詳細、拡張の名前)は返さない。
 // 返す項目を並べて選ぶ。実行に項目が増えても、足すまでは返らないため。
 function toRunResult(run: ListedRun) {
@@ -322,6 +345,14 @@ function toRunResult(run: ListedRun) {
             costUsd: run.design.costUsd,
             activeMs: run.design.activeMs,
             approved: documentApproved(run.design),
+            // 分ける案があることと、子の数だけ。子の題と説明と、分けない理由は、エージェントが書いた文なので返さない。
+            split:
+              run.design.split === undefined
+                ? null
+                : {
+                    proposed: run.design.split.children.length > 0,
+                    childCount: run.design.split.children.length,
+                  },
           },
     // PR 前のレビューの、結果と理由の語、危険度が理由で対象にしたか、印ごとの指摘の数、直した件数と直していない件数と答えた件数、費用だけ。指摘と概要と、直した理由の文は、エージェントが書いた文なので返さない。
     prePrReviews: run.prePrReviews.map((review) => ({
@@ -601,7 +632,7 @@ function registerTools(
             return failure(NOT_FOUND);
           }
           return success(workItemWithRuns, {
-            item: toDetailResponse(item),
+            item: toMcpDetail(item),
             runs: runs.map(toRunResult),
           });
         }),

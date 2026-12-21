@@ -1,4 +1,14 @@
+import type { WorkItemLink } from "@/server/domain/work-item";
 import type { ChildState, SplitChild } from "@/server/domain/work-item-split";
+
+/**
+ * 分けた子の1件の、項目へのリンクと、順番と、頼る前の子と、ごみ箱にあるか。
+ *
+ * 親の詳細が、子の状態と順番を出し、子へたどるのに使う。
+ */
+export type SplitChildLink = WorkItemLink &
+  Pick<SplitChild, "order" | "dependsOn"> &
+  Pick<ChildState, "deleted">;
 
 /** 作業項目の分割。人が分ける案のある設計を承認して、項目を子に分けたことの記録。 */
 type WorkItemSplit = {
@@ -35,4 +45,20 @@ export interface WorkItemSplitRepository {
    * 状態が読めない子は、待機中として返す。完了にもマージ済みにも数えず、数からも外さない。
    */
   listChildStates(parentId: string): readonly (SplitChild & ChildState)[];
+  /**
+   * 渡した親の項目ごとに、子の今の状態と、ごみ箱にあるかを、順番(`order`)の順に読む。
+   *
+   * 一覧の項目ごとに問い合わせを足さないよう、まとめて読む。数え方は `listChildStates` と同じである。
+   * 分けていない親は、写しに含めない。
+   */
+  listChildStatesAmong(
+    parentIds: readonly string[],
+  ): ReadonlyMap<string, readonly ChildState[]>;
+  /**
+   * 親の項目の子を、項目へのリンクと一緒に、順番(`order`)の順に読む。分けていなければ空。
+   *
+   * ごみ箱の子も読む(`deleted`)。子の進み具合の分母に入れるため(`childrenProgressOf`)。
+   * 状態が読めない子は、`listChildStates` と同じく、待機中として返す。
+   */
+  listChildLinks(parentId: string): readonly SplitChildLink[];
 }

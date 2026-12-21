@@ -283,9 +283,15 @@ export function seedGates(context: ShowcaseContext): void {
     runKey: "design-gate-1",
     approval: { document: "requirements", digest: gateRequirements.digest },
   });
+  // 分けない設計は、分けない理由を書く。門の画面に、理由の段落が出る。
   designs.record({
     runId: context.runId("design-gate-1"),
     ...designOf(designOutput()),
+    split: {
+      children: [],
+      noSplitReason:
+        "変えるのは検索の画面と API の1つずつで、500行に届かないので、分けずに1つの PR にする。",
+    },
     costUsd: 0.5,
     activeMs: 5 * 60 * 1000,
     createdAt: ago(60 * 3 - 25),

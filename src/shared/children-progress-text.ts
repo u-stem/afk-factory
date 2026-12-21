@@ -49,7 +49,7 @@ export function childrenHoldText(
  * @returns 「子 2 / 4 完了」の形の文。
  */
 export function childrenProgressText(progress: ChildrenProgressText): string {
-  const counted = `子 ${progress.done} / ${progress.total} 完了`;
+  const counted = `子 ${childrenCountText(progress)}`;
   const hold = childrenHoldText(progress);
   return hold === undefined ? counted : `${counted}。${hold}`;
 }
@@ -69,4 +69,45 @@ export function childrenStalled(
     item.childrenProgress != null &&
     childrenHoldText(item.childrenProgress) !== undefined
   );
+}
+
+/**
+ * 子の完了の数と、子の数の文。親の詳細の「子の作業項目」の見出しの横と、一覧の行の補足が使う。
+ *
+ * @param progress 子の進み具合。
+ * @returns 「2 / 4 完了」の形の文。
+ */
+export function childrenCountText(
+  progress: Pick<ChildrenProgressText, "done" | "total">,
+): string {
+  return `${progress.done} / ${progress.total} 完了`;
+}
+
+/** 子に分けた親の子の1件の、順番と、頼る前の子の順番と、項目の番号。 */
+export type ChildOrderLink = {
+  readonly number: number;
+  readonly order: number;
+  readonly dependsOn: readonly number[];
+};
+
+/**
+ * 子が頼る前の子の文。前の子は、項目の番号で言う。
+ *
+ * 兄弟に見つからない順番は、完全に消した子なので、言わない(着手でも待たない。`predecessorsMerged`)。
+ *
+ * @param child 子の、頼る前の子の順番。
+ * @param siblings 同じ親の子。
+ * @returns 「#21、#22 の後」の形の文。頼る子がないか、どれも見つからなければ undefined。
+ */
+export function childDependsText(
+  child: Pick<ChildOrderLink, "dependsOn">,
+  siblings: readonly ChildOrderLink[],
+): string | undefined {
+  const numbers = [...new Set(child.dependsOn)]
+    .toSorted((a, b) => a - b)
+    .flatMap((order) => {
+      const before = siblings.find((sibling) => sibling.order === order);
+      return before === undefined ? [] : [`#${before.number}`];
+    });
+  return numbers.length === 0 ? undefined : `${numbers.join("、")} の後`;
 }

@@ -20,6 +20,7 @@ import {
   type GateRedoConflict,
   gateRedoConflictOf,
   isReviewPostReadFailed,
+  isSplitNotRetryable,
   type RequestConflictReason,
   requestConflictReasonOf,
   type ResolutionConflictReason,
@@ -562,7 +563,8 @@ export async function restoreWorkItem(id: string): Promise<DeletionResult> {
  * `not_found` は項目がないこと、`conflict` は今の状態ではできないこと(409)を表す。
  * `network` は通信そのものの失敗、`server` はそれ以外の失敗の応答を表す。
  */
-export type ItemActionFailure = "not_found" | "conflict" | "network" | "server";
+export type ItemActionFailure =
+  "not_found" | "conflict" | "split_not_retryable" | "network" | "server";
 
 /** 状態を変える操作の結果。 */
 export type ItemActionResult =
@@ -686,7 +688,7 @@ export async function uncancelWorkItem(id: string): Promise<ItemActionResult> {
 /**
  * 失敗か中止の作業項目を、待機中に戻す。並び順は変えない。
  *
- * 失敗しても例外は投げず、理由を返す。
+ * 失敗しても例外は投げず、理由を返す。子に分けた親を断られたときは `split_not_retryable` を返す。
  *
  * @param id 作業項目の ID。
  * @returns 成功か、失敗の理由。
@@ -697,7 +699,19 @@ export async function retryWorkItem(id: string): Promise<ItemActionResult> {
       param: { id: encodeURIComponent(id) },
       json: {},
     }),
-    ITEM_ACTION_RULES,
+    {
+      ...BODY_SENT_RULES,
+      // 子に分けた親は、どの状態でもやり直せない。古い画面のまま押したときに、理由を伝える。本文が読めなければ、ほかの 409 と同じに扱う。
+      409: tolerant(
+        (payload: unknown) =>
+          ({
+            ok: false,
+            reason: isSplitNotRetryable(payload)
+              ? "split_not_retryable"
+              : "conflict",
+          }) as const,
+      ),
+    },
   );
 }
 

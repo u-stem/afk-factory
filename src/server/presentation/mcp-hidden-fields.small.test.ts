@@ -154,6 +154,10 @@ const DETAIL: WorkItemDetail = {
   commentIntakeResumesAtMs: null,
   confirmRunId: null,
   splitParent: false,
+  split: null,
+  parent: null,
+  children: [],
+  childrenProgress: null,
   pullRequestConflicting: false,
   issue: null,
   pullRequest: null,
@@ -285,6 +289,8 @@ type Case = {
   readonly mcp: z.ZodObject;
   /** MCP の入口に出さない項目と、その理由。 */
   readonly hidden: Readonly<Record<string, string>>;
+  /** MCP の入口が、API の項目から作って、別の名前で出す項目と、元の API の項目。元の項目は、`hidden` に入れる。 */
+  readonly derived?: Readonly<Record<string, string>>;
 };
 
 const CASES: readonly Case[] = [
@@ -326,6 +332,7 @@ const CASES: readonly Case[] = [
     name: "an item",
     api: toDetailResponse(DETAIL),
     mcp: workItemDetail,
+    derived: { parentNumber: "parent" },
     hidden: {
       changeRequest:
         "A request that the user wrote, on the screen or on GitHub, with the replies of the agent to it; the MCP entry does not carry change requests (docs/development/entries.md).",
@@ -337,6 +344,12 @@ const CASES: readonly Case[] = [
         "The run the user saw when confirming an investigation; the MCP entry has no confirm operation (docs/development/entries.md).",
       splitParent:
         "A hint for the screen to leave out the retry of an item that was split into children; the MCP entry tells it by refusing retry_work_item with split_not_retryable.",
+      parent:
+        "The link to the parent of a child; the MCP entry returns its number only (parentNumber), and the caller reads the parent with get_work_item.",
+      children:
+        "The links to the children of a parent; the MCP entry returns their numbers only (split.childNumbers), and the caller reads each child with get_work_item.",
+      childrenProgress:
+        "The progress of the children of a parent, for the heading on the screen; the caller counts the children it reads with get_work_item and the trashed ones in split.trashedChildCount, which also tells why the parent does not complete by itself.",
       pullRequestConflicting:
         "A hint for the notice on the screen; the caller reads pull_request_conflicting in the attention of the factory instead.",
       patternJudgementPending:
@@ -546,12 +559,17 @@ const CASES: readonly Case[] = [
 describe("the fields of the MCP results against the fields of the API", () => {
   test.each(CASES)(
     "exposes every field of $name that is not hidden, and no other",
-    ({ api, mcp, hidden }) => {
+    ({ api, mcp, hidden, derived = {} }) => {
       const shown = Object.keys(api).filter(
         (key) => !Object.hasOwn(hidden, key),
       );
+      const made = Object.entries(derived).flatMap(([key, from]) =>
+        Object.hasOwn(api, from) && Object.hasOwn(hidden, from) ? [key] : [],
+      );
 
-      expect(Object.keys(mcp.shape).toSorted()).toEqual(shown.toSorted());
+      expect(Object.keys(mcp.shape).toSorted()).toEqual(
+        [...shown, ...made].toSorted(),
+      );
     },
   );
 

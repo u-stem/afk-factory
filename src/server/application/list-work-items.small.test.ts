@@ -158,6 +158,7 @@ function setUp(
   } = {},
 ) {
   const runQueries: (readonly string[])[] = [];
+  const childStateQueries: (readonly string[])[] = [];
   let changeReads = 0;
   const repository: Pick<
     WorkItemRepository,
@@ -173,10 +174,18 @@ function setUp(
   const listWorkItems = createListWorkItems({
     repository,
     splits: {
-      listChildStates: (parentId) =>
-        (options.splitChildren ?? []).filter(
-          (child) => child.parentId === parentId,
-        ),
+      listChildStatesAmong: (parentIds) => {
+        childStateQueries.push(parentIds);
+        // 分けていない親は、写しに含めない(本物の保存先と同じ)。
+        return new Map(
+          parentIds.flatMap((parentId) => {
+            const children = (options.splitChildren ?? []).filter(
+              (child) => child.parentId === parentId,
+            );
+            return children.length === 0 ? [] : [[parentId, children]];
+          }),
+        );
+      },
       listParentsAmong: (ids) =>
         new Set(
           (options.splitChildren ?? [])
@@ -256,6 +265,7 @@ function setUp(
   });
   return Object.assign(listWorkItems, {
     runQueries,
+    childStateQueries,
     changeReads: () => changeReads,
   });
 }
@@ -292,6 +302,24 @@ describe("createListWorkItems", () => {
       { done: 1, total: 3, stalled: true, trashed: true },
       null,
     ]);
+  });
+
+  test("reads the children of all the waiting parents at once", () => {
+    const listWorkItems = setUp([
+      { ...SUMMARY, status: "awaiting_children" },
+      { ...SUMMARY, id: "id-2", status: "todo" },
+      { ...SUMMARY, id: "id-3", status: "awaiting_children" },
+    ]);
+
+    listWorkItems();
+
+    expect(listWorkItems.childStateQueries).toEqual([["id-1", "id-3"]]);
+    expect(listWorkItems().items[0]?.childrenProgress).toEqual({
+      done: 0,
+      total: 0,
+      stalled: false,
+      trashed: false,
+    });
   });
 
   test("tells the parent that was split into children", () => {
@@ -503,7 +531,10 @@ describe("createListWorkItems", () => {
         ],
         countFinished: () => new Map(),
       },
-      splits: { listChildStates: () => [], listParentsAmong: () => new Set() },
+      splits: {
+        listChildStatesAmong: () => new Map(),
+        listParentsAmong: () => new Set(),
+      },
       runs: { listLatest: () => new Map([["id-1", RUN]]) },
       products: { list: () => [] },
       changeRequests: { listQueued: () => [] },

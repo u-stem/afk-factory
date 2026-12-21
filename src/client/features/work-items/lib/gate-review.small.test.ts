@@ -24,6 +24,7 @@ const DESIGN: NonNullable<Run["design"]> = {
   createdAt: "2026-12-04T09:10:00.000Z",
   approvedAt: null,
   redoable: false,
+  split: null,
 };
 
 const REQUIREMENTS: NonNullable<Run["requirements"]> = {
@@ -188,6 +189,57 @@ describe("gateConflictMessage", () => {
 });
 
 describe("approvalEffectOf", () => {
+  const child = (order: number) => ({
+    title: "T",
+    description: "D",
+    criteria: [order],
+    order,
+    dependsOn: [],
+  });
+
+  test("tells that the approval adds the children when the design splits the item", () => {
+    expect(
+      approvalEffectOf({
+        document: "design",
+        content: {
+          ...DESIGN,
+          openQuestions: [],
+          split: { children: [child(1), child(2)], noSplitReason: "" },
+        },
+      }),
+    ).toBe(
+      "承認すると、子の作業項目を2件足し、この項目は子がすべて完了するのを待ちます。",
+    );
+  });
+
+  test("tells both effects in one paragraph, the split first", () => {
+    expect(
+      approvalEffectOf({
+        document: "design",
+        content: {
+          ...DESIGN,
+          openQuestions: ["Which limit?"],
+          split: { children: [child(1)], noSplitReason: "" },
+        },
+      }),
+    ).toBe(
+      "承認すると、子の作業項目を1件足し、この項目は子がすべて完了するのを待ちます。承認すると、勧めのある点はその選択肢で進めます。",
+    );
+  });
+
+  test("says nothing for a design that keeps the item whole", () => {
+    expect(
+      approvalEffectOf({
+        document: "design",
+        content: {
+          ...DESIGN,
+          openQuestions: [],
+          split: { children: [], noSplitReason: "Small" },
+        },
+      }),
+    ).toBeUndefined();
+  });
+
   test("tells what the approval of a design means when open questions remain", () => {
     expect(
       approvalEffectOf({

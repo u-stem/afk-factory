@@ -178,3 +178,34 @@ export function DefectsProperty({
     </AnimatePresence>
   );
 }
+
+// 設計で分けた子の「親」の行。分けた子のときだけ出す。番号が、親の項目の説明のタブへのリンクで、右に、親の状態を淡い色で添える。
+// 形は、「監査」の行と同じである。親のタイトルは、出さない(「元の項目」の行と同じく、番号でたどる)。
+// 親から戻ったときは、このリンクがフォーカスを受ける(data-arrival-focus、use-focus-on-navigation.ts)。
+export function ParentProperty({
+  parent,
+}: {
+  parent: WorkItemDetail["parent"];
+}) {
+  return (
+    <AnimatePresence initial={false}>
+      {parent !== null && (
+        <RevealedProperty key="parent" label={ATTRIBUTE_LABELS.parent}>
+          <span className="flex min-w-0 flex-wrap items-baseline gap-x-2">
+            <Link
+              to="/items/$id"
+              params={{ id: parent.id }}
+              data-arrival-focus={`/items/${parent.id}`}
+              className={ITEM_LINK}
+            >
+              {formatWorkItemNumber(parent.number)}
+            </Link>
+            <span className="min-w-0 text-pretty text-muted-foreground">
+              {STATUS_LABELS[parent.status]}
+            </span>
+          </span>
+        </RevealedProperty>
+      )}
+    </AnimatePresence>
+  );
+}

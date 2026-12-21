@@ -4,6 +4,7 @@ import { isValidElement, type ReactElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 
 import { GateDocumentRow } from "@/client/features/work-items/components/gate-document-view";
+import type { SplitDisclosure } from "@/client/features/work-items/hooks/use-split-disclosure";
 import type { DesignView, RequirementsView } from "@/shared/gate-document-text";
 
 const DESIGN: DesignView = {
@@ -17,13 +18,27 @@ const DESIGN: DesignView = {
   createdAt: "2026-12-04T09:10:00.000Z",
   approvedAt: null,
   redoable: false,
+  split: null,
 };
 
 type Options = {
   readonly open?: boolean;
   readonly onToggle?: () => void;
   readonly approvedText?: string;
+  /** 説明を開いている、分ける案の子の順番。省くと、どれも閉じている。 */
+  readonly openChildren?: readonly number[];
+  /** 子の行を押したときに呼ぶ関数。順番を受け取る。 */
+  readonly onToggleChild?: (order: number) => void;
 };
+
+// 分ける案の、子ごとの説明の開閉の見本。
+function disclosureOf(options: Options): SplitDisclosure {
+  return {
+    isOpen: (order) => options.openChildren?.includes(order) ?? false,
+    toggleOf: (order) => () => options.onToggleChild?.(order),
+    bodyIdOf: (order) => `split-${order}`,
+  };
+}
 
 function view(design: DesignView, options: Options = {}) {
   return GateDocumentRow({
@@ -33,6 +48,7 @@ function view(design: DesignView, options: Options = {}) {
     bodyId: "body-1",
     open: options.open ?? false,
     onToggle: options.onToggle ?? (() => {}),
+    disclosure: disclosureOf(options),
   });
 }
 
@@ -228,9 +244,100 @@ function requirementsHtml(
       bodyId: "body-1",
       open: options.open ?? false,
       onToggle: options.onToggle ?? (() => {}),
+      disclosure: disclosureOf(options),
     }),
   );
 }
+
+describe("GateDocumentRow of a design with a split", () => {
+  const SPLIT: NonNullable<DesignView["split"]> = {
+    children: [
+      {
+        title: "Show the results",
+        description: "List the **posts** that match.",
+        criteria: [3, 2],
+        order: 2,
+        dependsOn: [1],
+      },
+      {
+        title: "Add the box",
+        description: "Only the box.",
+        criteria: [1],
+        order: 1,
+        dependsOn: [],
+      },
+    ],
+    noSplitReason: "",
+  };
+  const SPLIT_DESIGN = { ...DESIGN, split: SPLIT };
+
+  test("says the number of the children in the closed row", () => {
+    expect(textOf(html(SPLIT_DESIGN))).toContain("設計: 子2件に分ける案");
+  });
+
+  test("lists the children in their order, with the criteria and the earlier children", () => {
+    const text = textOf(html(SPLIT_DESIGN, { open: true }));
+
+    expect(text).toContain("分ける案");
+    expect(text.indexOf("Add the box")).toBeLessThan(
+      text.indexOf("Show the results"),
+    );
+    expect(text).toContain("要件 1");
+    expect(text).toContain("要件 2、3 · 1番目の後");
+  });
+
+  test("keeps the description of a child closed at first", () => {
+    const markup = html(SPLIT_DESIGN, { open: true });
+
+    expect(textOf(markup)).not.toContain("Only the box.");
+    expect(markup).toContain('aria-controls="split-1"');
+    expect(markup).toContain('id="split-1"');
+  });
+
+  test("shows the description of an open child as Markdown", () => {
+    const markup = html(SPLIT_DESIGN, { open: true, openChildren: [2] });
+
+    expect(markup).toContain("<strong>posts</strong>");
+    expect(textOf(markup)).not.toContain("Only the box.");
+  });
+
+  test("asks to open the child whose row is pressed", () => {
+    const toggled: number[] = [];
+    const markup = html(SPLIT_DESIGN, {
+      open: true,
+      onToggleChild: (order) => toggled.push(order),
+    });
+    disclosureOf({ onToggleChild: (order) => toggled.push(order) }).toggleOf(
+      2,
+    )();
+
+    expect(markup).toContain('aria-expanded="false"');
+    expect(toggled).toEqual([2]);
+  });
+
+  test("shows the reason for not splitting as one paragraph", () => {
+    const text = textOf(
+      html(
+        { ...DESIGN, split: { children: [], noSplitReason: "It is small." } },
+        { open: true },
+      ),
+    );
+
+    expect(text).toContain("分けない理由");
+    expect(text).toContain("It is small.");
+  });
+
+  test("shows nothing of a split that keeps the item whole without a reason", () => {
+    const text = textOf(
+      html(
+        { ...DESIGN, split: { children: [], noSplitReason: "" } },
+        { open: true },
+      ),
+    );
+
+    expect(text).not.toContain("分け");
+  });
+});
 
 describe("GateDocumentRow of requirements", () => {
   test("says the number of the criteria and of the points that are not decided", () => {

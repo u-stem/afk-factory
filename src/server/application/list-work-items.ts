@@ -135,7 +135,7 @@ export function createListWorkItems(deps: {
   /** 設計で分けた子。子の完了待ちの親の、子の進み具合を数える。ごみ箱の子も数える(`childrenProgressOf`)。子に分けた親かも読む。 */
   readonly splits: Pick<
     WorkItemSplitRepository,
-    "listChildStates" | "listParentsAmong"
+    "listChildStatesAmong" | "listParentsAmong"
   >;
   readonly runs: Pick<RunRepository, "listLatest">;
   readonly products: Pick<ProductRepository, "list">;
@@ -199,6 +199,12 @@ export function createListWorkItems(deps: {
     const splitParents = deps.splits.listParentsAmong(
       items.map((item) => item.id),
     );
+    // 子の完了待ちの親の子を、項目ごとに読まず、まとめて1回で読む。
+    const childStates = deps.splits.listChildStatesAmong(
+      items
+        .filter((item) => item.status === "awaiting_children")
+        .map((item) => item.id),
+    );
     return {
       items: items.map((item) => {
         const repositories =
@@ -225,7 +231,7 @@ export function createListWorkItems(deps: {
           postMergeProblem: problems.get(item.id) ?? null,
           childrenProgress:
             item.status === "awaiting_children"
-              ? childrenProgressOf(deps.splits.listChildStates(item.id))
+              ? childrenProgressOf(childStates.get(item.id) ?? [])
               : null,
           splitParent: splitParents.has(item.id),
           inputState: inputStateOf(item, queuedInputItemIds, unansweredItemIds),

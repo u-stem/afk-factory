@@ -113,6 +113,7 @@ const DESIGN: NonNullable<Run["design"]> = {
   createdAt: "2026-12-04T09:10:00.000Z",
   approvedAt: null,
   redoable: false,
+  split: null,
 };
 
 const REQUESTED_AT = "2026-12-04T00:45:00.000Z";
@@ -191,6 +192,44 @@ describe("withoutReviewText", () => {
       approach: "",
       files: [],
       openQuestions: [],
+    });
+  });
+
+  test("empties the text of the split of the design and keeps its numbers", () => {
+    const result = withoutReviewText({
+      item: FULL_DETAIL,
+      runs: [
+        run({
+          design: {
+            ...DESIGN,
+            split: {
+              children: [
+                {
+                  title: "MARK-child-title",
+                  description: "MARK-child-description",
+                  criteria: [1, 2],
+                  order: 1,
+                  dependsOn: [],
+                },
+              ],
+              noSplitReason: "MARK-reason",
+            },
+          },
+        }),
+      ],
+    });
+
+    expect(runOf(result).design?.split).toEqual({
+      children: [
+        {
+          title: "",
+          description: "",
+          criteria: [1, 2],
+          order: 1,
+          dependsOn: [],
+        },
+      ],
+      noSplitReason: "",
     });
   });
 

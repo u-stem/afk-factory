@@ -2,14 +2,20 @@ import { describe, expect, test } from "bun:test";
 
 import { GATE_DOCUMENT_NAMES as SERVER_NAMES } from "@/server/domain/gate-document";
 import {
+  approvalHintOf,
+  approveLabelOf,
   byDocument,
   DESIGN_SECTION_LABELS,
   designLine,
   GATE_DOCUMENT_NAMES,
   GATE_DOCUMENT_TEXTS,
   gateWithheldText,
+  orderedSplitChildren,
+  proposesSplit,
   REQUIREMENTS_SECTION_LABELS,
   requirementsLine,
+  splitCriteriaText,
+  splitDependsText,
 } from "@/shared/gate-document-text";
 
 describe("byDocument", () => {
@@ -33,6 +39,14 @@ describe("byDocument", () => {
     ).toBe("one");
   });
 });
+
+const SPLIT_CHILD = {
+  title: "Child",
+  description: "What the child does",
+  criteria: [1],
+  order: 1,
+  dependsOn: [],
+};
 
 describe("designLine", () => {
   test("names the count of the files and of the open points", () => {
@@ -61,6 +75,92 @@ describe("designLine", () => {
     expect(
       designLine({ files: ["SECRET/path.ts"], openQuestions: ["SECRET?"] }),
     ).not.toContain("SECRET");
+  });
+
+  test("names the count of the children first when the design splits the item", () => {
+    expect(
+      designLine({
+        files: ["a"],
+        openQuestions: [],
+        split: {
+          children: [SPLIT_CHILD, { ...SPLIT_CHILD, order: 2 }],
+          noSplitReason: "",
+        },
+      }),
+    ).toBe("設計: 子2件に分ける案、ファイル1件");
+  });
+
+  test("does not name a split that keeps the item whole", () => {
+    expect(
+      designLine({
+        files: [],
+        openQuestions: [],
+        split: { children: [], noSplitReason: "SECRET" },
+      }),
+    ).toBe("設計: 記録あり");
+  });
+});
+
+describe("the split of a design", () => {
+  const withSplit = (children: readonly (typeof SPLIT_CHILD)[]) => ({
+    document: "design" as const,
+    content: { split: { children, noSplitReason: "" } },
+  });
+
+  test("tells whether the design proposes children", () => {
+    expect([
+      proposesSplit({ split: null }),
+      proposesSplit({ split: { children: [], noSplitReason: "Small" } }),
+      proposesSplit({ split: { children: [SPLIT_CHILD], noSplitReason: "" } }),
+    ]).toEqual([false, false, true]);
+  });
+
+  test("names the approval after splitting only when the design proposes children", () => {
+    expect([
+      approveLabelOf(withSplit([SPLIT_CHILD])),
+      approveLabelOf(withSplit([])),
+      approveLabelOf({ document: "design", content: { split: null } }),
+      approveLabelOf({ document: "requirements" }),
+    ]).toEqual([
+      "分けて進める",
+      "この設計で進める",
+      "この設計で進める",
+      "この要件で進める",
+    ]);
+  });
+
+  test("hints the approval after splitting only when the design proposes children", () => {
+    expect([
+      approvalHintOf(withSplit([SPLIT_CHILD])),
+      approvalHintOf(withSplit([])),
+      approvalHintOf({ document: "requirements" }),
+    ]).toEqual([
+      "承認は、画面の「分けて進める」で行います",
+      "承認は、画面の「この設計で進める」で行います",
+      "承認は、画面の「この要件で進める」で行います",
+    ]);
+  });
+
+  test("names the criteria in order, once each", () => {
+    expect(splitCriteriaText([5, 1, 4, 1])).toBe("要件 1、4、5");
+  });
+
+  test("names the earlier children in order, once each", () => {
+    expect([splitDependsText([2, 1, 2]), splitDependsText([])]).toEqual([
+      "1番目、2番目の後",
+      undefined,
+    ]);
+  });
+
+  test("orders the children by their order", () => {
+    expect(
+      orderedSplitChildren({
+        children: [
+          { ...SPLIT_CHILD, order: 2 },
+          { ...SPLIT_CHILD, order: 1 },
+        ],
+      }).map((child) => child.order),
+    ).toEqual([1, 2]);
   });
 });
 

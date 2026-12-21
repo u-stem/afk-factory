@@ -369,6 +369,56 @@ describe("the reads", () => {
     ]);
   });
 
+  test("read the states of the children of many parents at once", () => {
+    approve();
+    finishChild("child-1", "done");
+    items.markDeleted("child-2", LATER);
+
+    expect([
+      ...splits.listChildStatesAmong(["parent", "child-1", "missing"]),
+    ]).toEqual([
+      [
+        "parent",
+        [
+          { status: "done", deleted: false },
+          { status: "todo", deleted: true },
+        ],
+      ],
+    ]);
+    expect(splits.listChildStatesAmong([]).size).toBe(0);
+  });
+
+  test("read the links of the children in their order, with the ones in the trash", () => {
+    approve();
+    const [first = 0, second = 0] = ["child-1", "child-2"].map(
+      (id) => items.findById(id)?.number ?? 0,
+    );
+    items.markDeleted("child-1", LATER);
+    db.run(sql`UPDATE work_items SET status = 'unknown' WHERE id = 'child-2'`);
+
+    expect(splits.listChildLinks("parent")).toEqual([
+      {
+        id: "child-1",
+        number: first,
+        title: "Title child-1",
+        status: "todo",
+        order: 1,
+        dependsOn: [],
+        deleted: true,
+      },
+      {
+        id: "child-2",
+        number: second,
+        title: "Title child-2",
+        status: "todo",
+        order: 2,
+        dependsOn: [1],
+        deleted: false,
+      },
+    ]);
+    expect(splits.listChildLinks("child-1")).toEqual([]);
+  });
+
   test("read a child whose status is not known as one that waits, without throwing", () => {
     approve();
     finishChild("child-2", "done");

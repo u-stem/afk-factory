@@ -159,6 +159,111 @@ export const DESIGN_SECTION_LABELS = {
 } as const;
 
 /**
+ * 設計の分ける案の言葉。画面の「設計の確認」と実行の回の設計の行と、`afkctl show` が、同じ言葉を使う。
+ *
+ * - `heading`: 分ける案の節の見出し
+ * - `noSplitReason`: 分けない設計の、理由の節の見出し
+ * - `approveLabel`: 子に分ける案のある設計の、承認のボタンの文字。押すと、子を足して、親は子を待つ
+ * - `approvalHint`: 子に分ける案のある設計の確認を待つ項目に、`afkctl show` が添える1行
+ * - `approvalEffect`: 子に分ける案のある設計の、承認のボタンに添える1行。引数は、足す子の件数である
+ */
+export const DESIGN_SPLIT_TEXTS = {
+  heading: "分ける案",
+  noSplitReason: "分けない理由",
+  approveLabel: "分けて進める",
+  approvalHint: "承認は、画面の「分けて進める」で行います",
+  approvalEffect: (count: number): string =>
+    `承認すると、子の作業項目を${count}件足し、この項目は子がすべて完了するのを待ちます。`,
+} as const;
+
+/**
+ * 設計が、子に分ける案を持つかを答える。子が1件以上あるときだけ、真である。
+ *
+ * 分けない案(子が空)と、案の欄のない設計は、偽である。今までどおりに承認して実装へ進む。
+ *
+ * @param design 設計の分ける案。
+ */
+export function proposesSplit(design: Pick<DesignView, "split">): boolean {
+  return design.split !== null && design.split.children.length > 0;
+}
+
+/**
+ * 承認のボタンの文字。子に分ける案のある設計は「分けて進める」で、ほかは文書ごとの文字(`approveLabel`)である。
+ *
+ * @param gate 確認を待つ文書と、その中身。
+ * @returns ボタンの文字。
+ */
+export function approveLabelOf(
+  gate:
+    | { readonly document: "requirements" }
+    | {
+        readonly document: "design";
+        readonly content: Pick<DesignView, "split">;
+      },
+): string {
+  return gate.document === "design" && proposesSplit(gate.content)
+    ? DESIGN_SPLIT_TEXTS.approveLabel
+    : GATE_DOCUMENT_TEXTS[gate.document].approveLabel;
+}
+
+/**
+ * 確認を待つ項目に、`afkctl show` が添える1行。子に分ける案のある設計は、「分けて進める」で承認することを言う。
+ *
+ * @param gate 確認を待つ文書と、その中身。
+ * @returns 1行の文。
+ */
+export function approvalHintOf(
+  gate:
+    | { readonly document: "requirements" }
+    | {
+        readonly document: "design";
+        readonly content: Pick<DesignView, "split">;
+      },
+): string {
+  return gate.document === "design" && proposesSplit(gate.content)
+    ? DESIGN_SPLIT_TEXTS.approvalHint
+    : GATE_DOCUMENT_TEXTS[gate.document].approvalHint;
+}
+
+/**
+ * 子が受け持つ受け入れ条件の番号の文。番号は、小さい順に、重ねずに並べる。
+ *
+ * @param criteria 受け入れ条件の番号。1から数える。
+ * @returns 「要件 1、4、5」の形の文。
+ */
+export function splitCriteriaText(criteria: readonly number[]): string {
+  const numbers = [...new Set(criteria)].toSorted((a, b) => a - b);
+  return `要件 ${numbers.join("、")}`;
+}
+
+/**
+ * 分ける案の子が頼る、前の子の文。分ける案では、子はまだ作業項目でないので、順番で言う。
+ *
+ * @param dependsOn 頼る前の子の順番。
+ * @returns 「1番目、2番目の後」の形の文。頼る子がなければ undefined。
+ */
+export function splitDependsText(
+  dependsOn: readonly number[],
+): string | undefined {
+  const orders = [...new Set(dependsOn)].toSorted((a, b) => a - b);
+  return orders.length === 0
+    ? undefined
+    : `${orders.map((order) => `${order}番目`).join("、")}の後`;
+}
+
+/**
+ * 分ける案の子を、順番の順に並べる。案の並びが順番どおりでなくても、画面と `afkctl show` は順番の順に出す。
+ *
+ * @param split 設計の分ける案。
+ * @returns 順番の順の子。
+ */
+export function orderedSplitChildren<
+  Child extends { readonly order: number },
+>(split: { readonly children: readonly Child[] }): Child[] {
+  return split.children.toSorted((a, b) => a.order - b.order);
+}
+
+/**
  * 文書の文を出せないときの、1行。端末でない出力では、エージェントが書いた文を出さない。
  *
  * @param document 文書の名前。
@@ -194,15 +299,21 @@ export function requirementsLine(
 /**
  * 設計を、名前を付けた1行にする。
  *
- * 言うのは、ファクトリーが数えた件数だけである。要約と方針と、ファイルの名前は、エージェントが書いた文なので、ここに入れない。
- * ファイルも、決まっていない点もなければ、設計を記録したことだけを言う。
+ * 言うのは、ファクトリーが数えた件数だけである。要約と方針と、ファイルの名前と、分ける案の文は、エージェントが書いた文なので、ここに入れない。
+ * 子に分ける案があれば、子の件数を先に言う。
+ * 子に分ける案も、ファイルも、決まっていない点もなければ、設計を記録したことだけを言う。
  *
  * @param design 設計の、ファイルと決まっていない点。
  */
 export function designLine(
-  design: Pick<DesignView, "files" | "openQuestions">,
+  design: Pick<DesignView, "files" | "openQuestions"> & {
+    readonly split?: DesignView["split"] | undefined;
+  },
 ): string {
   const parts = [
+    ...(design.split != null && design.split.children.length > 0
+      ? [`子${design.split.children.length}件に分ける案`]
+      : []),
     ...(design.files.length === 0 ? [] : [`ファイル${design.files.length}件`]),
     ...(design.openQuestions.length === 0
       ? []

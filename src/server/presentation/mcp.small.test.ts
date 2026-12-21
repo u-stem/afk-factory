@@ -94,6 +94,10 @@ const DETAIL: WorkItemDetail = {
   commentIntakeResumesAtMs: null,
   confirmRunId: null,
   splitParent: false,
+  split: null,
+  parent: null,
+  children: [],
+  childrenProgress: null,
   pullRequestConflicting: false,
   issue: null,
   pullRequest: null,
@@ -2012,6 +2016,68 @@ describe("tools/call: results", () => {
     });
   });
 
+  test("returns the approval of a split and the numbers of its children outside the trash, without their titles and the digest", async () => {
+    const child = (number: number, order: number, deleted = false) => ({
+      id: `child-${number}`,
+      number,
+      title: "SECRET child",
+      status: "todo" as const,
+      order,
+      dependsOn: [],
+      deleted,
+    });
+    const { useCases } = fakeUseCases({
+      getWorkItem: () => ({
+        ...DETAIL,
+        status: "awaiting_children",
+        splitParent: true,
+        split: {
+          runId: "run-1",
+          approvedAt: new Date(STARTED_AT),
+          approvedDigest: "SECRET-digest",
+        },
+        children: [child(21, 1), child(22, 2), child(23, 3, true)],
+      }),
+    });
+
+    const result = await callTool(useCases, "get_work_item", { id: ID });
+
+    expect(result.structuredContent).toMatchObject({
+      item: {
+        split: {
+          approvedAt: new Date(STARTED_AT).toISOString(),
+          childNumbers: [21, 22],
+          trashedChildCount: 1,
+        },
+        parentNumber: null,
+      },
+    });
+    expect(JSON.stringify(result)).not.toContain("SECRET");
+  });
+
+  test("returns the number of the parent of a child, without its title", async () => {
+    const { useCases } = fakeUseCases({
+      getWorkItem: () => ({
+        ...DETAIL,
+        parent: {
+          id: OTHER_ID,
+          number: 20,
+          title: "SECRET parent",
+          status: "awaiting_children",
+          order: 2,
+          dependsOn: [1],
+        },
+      }),
+    });
+
+    const result = await callTool(useCases, "get_work_item", { id: ID });
+
+    expect(result.structuredContent).toMatchObject({
+      item: { split: null, parentNumber: 20 },
+    });
+    expect(JSON.stringify(result)).not.toContain("SECRET");
+  });
+
   test("does not return the title of a linked item", async () => {
     const { useCases } = fakeUseCases({
       getWorkItem: () => ({
@@ -2096,6 +2162,8 @@ describe("tools/call: results", () => {
         patternChosenBy: null,
         cause: null,
         defects: [],
+        split: null,
+        parentNumber: null,
         createdAt: "2026-12-01T09:00:00.123Z",
         updatedAt: "2026-12-01T10:30:00.456Z",
       },
@@ -2462,6 +2530,63 @@ describe("tools/call: results", () => {
       const result = await callTool(designed(), "get_work_item", { id: ID });
 
       expect(JSON.stringify(result)).not.toContain("d".repeat(64));
+    });
+
+    test("returns no split for a design without the field of the split", async () => {
+      const result = await callTool(designed(), "get_work_item", { id: ID });
+
+      expect(result.structuredContent?.runs).toMatchObject([
+        { design: { split: null } },
+      ]);
+    });
+
+    const splitDesigned = (split: {
+      children: {
+        title: string;
+        description: string;
+        criteria: number[];
+        order: number;
+        dependsOn: number[];
+      }[];
+      noSplitReason: string;
+    }) =>
+      fakeUseCases({
+        listRuns: () => [{ ...FAILED_RUN, design: { ...DESIGN, split } }],
+      }).useCases;
+
+    test("returns that a split is proposed and the count of its children, without their text", async () => {
+      const result = await callTool(
+        splitDesigned({
+          children: [1, 2].map((order) => ({
+            title: `SECRET title ${order}`,
+            description: `SECRET description ${order}`,
+            criteria: [order],
+            order,
+            dependsOn: order === 1 ? [] : [1],
+          })),
+          noSplitReason: "SECRET reason",
+        }),
+        "get_work_item",
+        { id: ID },
+      );
+
+      expect(result.structuredContent?.runs).toMatchObject([
+        { design: { split: { proposed: true, childCount: 2 } } },
+      ]);
+      expect(JSON.stringify(result)).not.toContain("SECRET");
+    });
+
+    test("returns that no split is proposed, without the reason", async () => {
+      const result = await callTool(
+        splitDesigned({ children: [], noSplitReason: "SECRET reason" }),
+        "get_work_item",
+        { id: ID },
+      );
+
+      expect(result.structuredContent?.runs).toMatchObject([
+        { design: { split: { proposed: false, childCount: 0 } } },
+      ]);
+      expect(JSON.stringify(result)).not.toContain("SECRET");
     });
   });
 

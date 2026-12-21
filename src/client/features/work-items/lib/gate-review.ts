@@ -2,9 +2,11 @@ import type { Run } from "@/client/features/work-items/api/work-items-api";
 import { CI_FILES_WORKTREE_MISSING_MESSAGE } from "@/client/features/work-items/lib/ci-file-text";
 import { formatDateTime } from "@/shared/date-format";
 import {
+  DESIGN_SPLIT_TEXTS,
   type DesignView,
   GATE_DOCUMENT_TEXTS,
   type GateDocument,
+  proposesSplit,
   type RequirementsView,
 } from "@/shared/gate-document-text";
 import {
@@ -136,15 +138,24 @@ export function gateConflictMessage(
 /**
  * 承認のボタンの近くに添える、承認の効き目の1行。
  *
- * 決まっていない点があるときだけ出す。承認が、文書の勧めを受け入れることになるため(実装の頼みにも、そう伝える)。
+ * 子に分ける案のある設計と、決まっていない点があるときだけ出す。
+ * 分ける案は、承認で子を足し、項目が子を待つことを言う。決まっていない点は、承認が、文書の勧めを受け入れることになるため(実装の頼みにも、そう伝える)。
+ * 両方あるときは、分ける案の文を先に、1つの段落にする。
  *
  * @param gate 確認を待っている実行と文書(`gateOf`)。
- * @returns 1行の文。決まっていない点がなければ undefined。
+ * @returns 1行の文。子に分ける案も、決まっていない点もなければ undefined。
  */
-export function approvalEffectOf(
-  gate: Pick<Gate<unknown>, "document" | "content">,
-): string | undefined {
-  return gate.content.openQuestions.length === 0
-    ? undefined
-    : GATE_DOCUMENT_TEXTS[gate.document].approvalEffect;
+export function approvalEffectOf(gate: GateContent): string | undefined {
+  const parts = [
+    ...(gate.document === "design" &&
+    // `!== null` は、後ろで子の数を読むために、型を絞る。
+    gate.content.split !== null &&
+    proposesSplit(gate.content)
+      ? [DESIGN_SPLIT_TEXTS.approvalEffect(gate.content.split.children.length)]
+      : []),
+    ...(gate.content.openQuestions.length === 0
+      ? []
+      : [GATE_DOCUMENT_TEXTS[gate.document].approvalEffect]),
+  ];
+  return parts.length === 0 ? undefined : parts.join("");
 }
