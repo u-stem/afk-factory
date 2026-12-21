@@ -68,6 +68,7 @@ describe("checkSplit", () => {
   test.each([
     ["title", { ...child(1, [1, 2, 3]), title: "" }],
     ["description", { ...child(1, [1, 2, 3]), description: "" }],
+    ["list of criteria", { ...child(1, []), order: 2 }],
   ])("refuses a child with an empty %s", (_field, blank) => {
     expect(checkSplit(split(blank), SPLITTABLE)).toBe("blank_child");
   });
@@ -123,6 +124,12 @@ describe("checkSplit", () => {
         SPLITTABLE,
       ),
     ).toBe("forward_dependency");
+  });
+
+  test("accepts a child that names the same earlier child twice", () => {
+    expect(
+      checkSplit(split(child(1, [1, 2]), child(2, [3], [1, 1])), SPLITTABLE),
+    ).toBeUndefined();
   });
 
   test("refuses children that depend on each other in a loop", () => {

@@ -153,7 +153,17 @@ const LIST_FIELDS: ReadonlySet<DesignField> = new Set([
   "children",
 ]);
 
+// 子の1件の欄。何件目かは、欄ではなく、子に付ける(「分ける案の2件目の子の題」)。
+const CHILD_FIELDS: Partial<Record<DesignField, string>> = {
+  childTitle: "題",
+  childDescription: "説明",
+};
+
 function exceededText(exceeded: ExceededDesignLimit): string {
+  const childField = CHILD_FIELDS[exceeded.field];
+  if (childField !== undefined && exceeded.position !== undefined) {
+    return `分ける案の${exceeded.position}件目の子の${childField}が${exceeded.limit}文字を超えていました。`;
+  }
   const name = FIELD_NAMES[exceeded.field];
   if (LIST_FIELDS.has(exceeded.field)) {
     return `${name}が${exceeded.limit}件を超えていました。`;

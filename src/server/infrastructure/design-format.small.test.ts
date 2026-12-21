@@ -142,11 +142,15 @@ describe("DESIGN_FORMAT.parse with a split", () => {
       },
     ],
     ["a split without a reason", { children: [] }],
-  ])("reads nothing from %s", (_case, split) => {
-    expect(DESIGN_FORMAT.parse({ ...VALID, split }, ONE_CRITERION)).toEqual({
-      kind: "invalid",
-    });
-  });
+  ])(
+    "reads %s as no split, while the split is not asked for",
+    (_case, split) => {
+      expect(DESIGN_FORMAT.parse({ ...VALID, split }, ONE_CRITERION)).toEqual({
+        kind: "read",
+        design: VALID,
+      });
+    },
+  );
 });
 
 describe("parseStoredDesign", () => {

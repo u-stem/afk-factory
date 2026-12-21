@@ -10,11 +10,15 @@ export type DesignChild = {
   readonly title: string;
   /** 子の説明。Markdown を使ってよい。 */
   readonly description: string;
-  /** 子が受け持つ、人が承認した要件の受け入れ条件の番号。1から数える。 */
+  /** 子が受け持つ、人が承認した要件の受け入れ条件の番号。1から数える。1件以上ある。 */
   readonly criteria: readonly number[];
   /** 子の順番。子の並びの中で、1から n まで1つずつ持つ。 */
   readonly order: number;
-  /** 子が頼る、前の子の順番(`order`)。自分より前の子だけを指せる。 */
+  /**
+   * 子が頼る、前の子の順番(`order`)。自分より前の子だけを指せる。
+   *
+   * 同じ子を2回書いても、断らない。頼る先の集まりの意味は変わらないため。
+   */
   readonly dependsOn: readonly number[];
 };
 
@@ -43,7 +47,7 @@ export type SplitContext = {
  * 分ける案を受け取らない理由の一覧。
  *
  * - `not_splittable`: 分けられない項目か段なのに、子がある
- * - `blank_child`: 題か説明が空の子がある
+ * - `blank_child`: 題か説明が空か、受け持つ受け入れ条件のない子がある
  * - `out_of_range`: 受け入れ条件の範囲の外の番号を持つ子がある
  * - `overlap`: 同じ受け入れ条件を、2回以上受け持つ(2つ以上の子か、1つの子の中で)
  * - `gap`: どの子も受け持たない受け入れ条件がある
@@ -113,7 +117,12 @@ export function checkSplit(
   const count = context.criteriaCount;
   if (!context.splittable || count === undefined) return "not_splittable";
   if (
-    children.some((child) => child.title === "" || child.description === "")
+    children.some(
+      (child) =>
+        child.title === "" ||
+        child.description === "" ||
+        child.criteria.length === 0,
+    )
   ) {
     return "blank_child";
   }

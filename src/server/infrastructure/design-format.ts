@@ -31,10 +31,12 @@ const splitSchema = z.object({
 // エージェントの出力を読む形。頼む形(`designAsked`)より、意図して緩い。
 // 並びの欄は、省かれたら空とみなす。要約と方針は、なくてはならない。
 // 分ける案は、省かれたら、子がなく、分けない理由も空の案とみなす(`readDesign`)。
+// 頼む形に案の欄を足すまでは、形の合わない案も、省かれたものとみなす。
+// 頼んでいない欄の誤りで、案の欄を足す前は受け取れた答えを、頼み直さないため。
 const draftSchema = designAsked.extend({
   files: designAsked.shape.files.default([]),
   openQuestions: designAsked.shape.openQuestions.default([]),
-  split: splitSchema.optional(),
+  split: splitSchema.optional().catch(undefined),
 });
 
 /**
