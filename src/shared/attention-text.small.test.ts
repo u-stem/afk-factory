@@ -3,6 +3,7 @@ import { describe, expect, test } from "bun:test";
 import {
   ATTENTION_CONDITIONS,
   type AttentionEntry,
+  attentionItem,
   attentionText,
 } from "@/shared/attention-text";
 
@@ -370,5 +371,41 @@ describe("ATTENTION_CONDITIONS", () => {
       "post_merge_problem",
       "issue_changed",
     ]);
+  });
+});
+
+describe("attentionItem", () => {
+  const item = {
+    workItemId: "0192ce07-0000-7000-8000-000000000016",
+    title: "ログインを直す",
+    workItemNumber: 16,
+  };
+
+  test("tells the item of a turn of the person on an item", () => {
+    expect(
+      attentionItem({ key: "input:1", kind: "input_needed", ...item }),
+    ).toEqual({ number: 16, title: "ログインを直す" });
+  });
+
+  test("does not tell an item for a repeated failure", () => {
+    expect(
+      attentionItem({
+        key: "failures:1",
+        kind: "repeated_failure",
+        failureKind: "time_exceeded",
+        stopped: false,
+        ...item,
+      }),
+    ).toBeUndefined();
+  });
+
+  test("does not tell an item for a turn of the person on the factory", () => {
+    expect(
+      attentionItem({
+        key: "idle:gh_not_logged_in",
+        kind: "start_blocked",
+        reason: "gh_not_logged_in",
+      }),
+    ).toBeUndefined();
   });
 });

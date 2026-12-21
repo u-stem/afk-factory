@@ -145,3 +145,20 @@ export function attentionText(entry: AttentionEntry): AttentionText {
       return { title: postMergeTitle(entry.problem), body: entry.title };
   }
 }
+
+/**
+ * 人の出番が指す項目の、番号とタイトル。`afkctl status` と `afkctl wait` が、出番の行に番号を添えるかを、これで決める。
+ *
+ * 失敗の繰り返しは、比べた2回が別の項目のものでもあるので、項目を指さないとみなす。
+ * 番号を持たない古いサーバーの応答も、項目を指さないとみなす。
+ *
+ * @param entry 人の出番の1件。
+ * @returns 項目の番号とタイトル。項目を指さない出番なら undefined。
+ */
+export function attentionItem(
+  entry: AttentionEntry,
+): { readonly number: number; readonly title: string } | undefined {
+  if (!("workItemNumber" in entry)) return undefined;
+  if (entry.kind === "repeated_failure") return undefined;
+  return { number: entry.workItemNumber, title: entry.title };
+}

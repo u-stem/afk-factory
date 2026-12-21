@@ -12,7 +12,11 @@ import { CliError, usageError, WAIT_EXIT_CODES } from "@/cli/errors";
 import { excerpt, stripControl, toOneLine } from "@/cli/lib/text";
 import { createItemResolver } from "@/cli/resolve";
 import type { Factory } from "@/shared/api-types";
-import { type AttentionEntry, attentionText } from "@/shared/attention-text";
+import {
+  type AttentionEntry,
+  attentionItem,
+  attentionText,
+} from "@/shared/attention-text";
 import {
   attemptText,
   isRevisionRun,
@@ -234,16 +238,17 @@ async function waitItem(
  * 人の出番の1件を、1行にする。
  *
  * 項目の出番は、番号とタイトルと理由を出す。
- * 失敗の繰り返しと、項目を指さない出番は、理由と本文を出す。失敗の繰り返しは、2つの項目にまたがりうるので、番号を出さない(`afkctl status` と同じ)。
+ * 項目を指さない出番は、理由と本文を出す。項目を指すかは、`afkctl status` と同じく `attentionItem` で決める。
  * 端末の制御に使える文字は、除いて返す。
  */
 function attentionLine(entry: AttentionEntry): string {
   const { title, body } = attentionText(entry);
   const reason = toOneLine(title);
+  const item = attentionItem(entry);
   const line =
-    "workItemNumber" in entry && entry.kind !== "repeated_failure"
-      ? `#${entry.workItemNumber} ${toOneLine(entry.title)} · ${reason}`
-      : `${reason} · ${toOneLine(body)}`;
+    item === undefined
+      ? `${reason} · ${toOneLine(body)}`
+      : `#${item.number} ${toOneLine(item.title)} · ${reason}`;
   return stripControl(line);
 }
 
