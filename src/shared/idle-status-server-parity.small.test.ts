@@ -47,6 +47,7 @@ function source(reason: StartIdleReason): IdleStatusSource {
     usageLimitEndsAt: null,
     usage: null,
     usageBlockingWindow: null,
+    update: { kind: "not-service" },
   };
 }
 

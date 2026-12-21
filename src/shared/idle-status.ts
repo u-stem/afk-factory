@@ -22,6 +22,7 @@ export type IdleStatusSource = Pick<
   | "awaitingInputCount"
   | "gateReviewCount"
   | "usageLimitEndsAt"
+  | "update"
 > & {
   readonly settings: Pick<Factory["settings"], "autoRun">;
   readonly usage: {
@@ -41,6 +42,28 @@ export type IdleStatusSource = Pick<
  * 止めていることは、着手しなかった理由(`idleStatus`)ではなく、止めている印(`Factory.hold`)から決める。
  */
 export const HOLD_TEXT = "更新の準備のため、新しい作業の開始を止めています";
+
+/**
+ * 自動の更新のために、新しい着手を控えている間の文を決める。状況の行と、待機中の見出しの横と、`afkctl` が同じ文を使う。
+ *
+ * 控えているかは、着手しなかった理由(`update_pending`)から決める。
+ * 入れる版は、更新の状態が新しい版を示しているときだけ書く。読み違えた版を書かないため。
+ *
+ * @param factory ファクトリーの状態。
+ * @returns 文。控えていなければ undefined。
+ */
+export function updatePendingText(
+  factory: Pick<IdleStatusSource, "idleReason" | "update">,
+): string | undefined {
+  return factory.idleReason === "update_pending"
+    ? pendingText(factory.update)
+    : undefined;
+}
+
+function pendingText(update: IdleStatusSource["update"]): string {
+  const version = update.kind === "available" ? `（${update.tag}）` : "";
+  return `新しい版${version}を入れるため、動いている作業が終わるまで着手を控えています`;
+}
 
 /**
  * 知らせの重さ。アイコンと文字の濃さを決める。色では分けない。
@@ -151,6 +174,11 @@ export function idleStatus(
       };
     case "gh_token_rejected":
       return { text: GH_TOKEN_REJECTED_TEXT, tone: "action" };
+    case "update_pending":
+      return {
+        text: pendingText(factory.update),
+        tone: "waiting",
+      };
     // 止めていることは、理由ではなく、止めている印(`hold`)から決める。自動進行が切れていても伝えるため(`factoryStatusLine`)。
     case "held":
     // ログインの問題は、理由より先に、ログインの状態から決める。

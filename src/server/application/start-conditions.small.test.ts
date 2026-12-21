@@ -155,7 +155,23 @@ describe("idleWhileRunning", () => {
   ] as const)(
     "gives the reason of a full slot (%s)",
     (_case, autoRun, humanWork, expected) => {
-      expect(idleWhileRunning({ autoRun, humanWork })).toBe(expected);
+      expect(
+        idleWhileRunning({ autoRun, humanWork, updatePending: false }),
+      ).toBe(expected);
+    },
+  );
+
+  test.each([
+    ["auto run off and no human work", false, false, "auto_run_off"],
+    ["auto run off and human work", false, true, "update_pending"],
+    ["auto run on and no human work", true, false, "update_pending"],
+    ["auto run on and human work", true, true, "update_pending"],
+  ] as const)(
+    "gives update_pending while an automatic update can be reserved (%s)",
+    (_case, autoRun, humanWork, expected) => {
+      expect(
+        idleWhileRunning({ autoRun, humanWork, updatePending: true }),
+      ).toBe(expected);
     },
   );
 
@@ -167,9 +183,9 @@ describe("idleWhileRunning", () => {
   ] as const)(
     "matches factoryGateIdle with a taken slot (autoRun %p, humanWork %p)",
     (autoRun, humanWork) => {
-      expect(factoryGateIdle({ autoRun, humanWork, slotTaken: true })).toBe(
-        idleWhileRunning({ autoRun, humanWork }),
-      );
+      expect<string | undefined>(
+        factoryGateIdle({ autoRun, humanWork, slotTaken: true }),
+      ).toBe(idleWhileRunning({ autoRun, humanWork, updatePending: false }));
     },
   );
 });

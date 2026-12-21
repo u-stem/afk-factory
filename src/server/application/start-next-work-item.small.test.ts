@@ -7008,9 +7008,15 @@ describe("the automatic update, in the gap between two works", () => {
     const world = setUp({ running: RUNNING, automaticUpdate: true });
 
     expect([await world.startNext(), world.automaticUpdates.asked]).toEqual([
-      { idle: "busy" },
+      { idle: "update_pending" },
       0,
     ]);
+  });
+
+  test("gives busy while a run is running and no update can be reserved", async () => {
+    const world = setUp({ running: RUNNING, automaticUpdate: false });
+
+    expect(await world.startNext()).toEqual({ idle: "busy" });
   });
 
   test("does not ask for an update while the factory holds", async () => {
@@ -8077,7 +8083,7 @@ describe("running several runs at once", () => {
         githubIds: IDS,
       });
 
-      expect(await world.startNext()).toEqual({ idle: "busy" });
+      expect(await world.startNext()).toEqual({ idle: "update_pending" });
     });
 
     test("does not resume", async () => {
