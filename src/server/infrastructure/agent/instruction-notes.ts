@@ -1,0 +1,35 @@
+// `理由:` で始まるコメントの始まり。
+const NOTE_START = String.raw`<!--\s*理由:`;
+
+// 理由のコメントの全体。中に別の `<!--` があれば、閉じ忘れて次のコメントまで続いたとみなし、当てない。
+// 当てると、間にある指示まで、黙って除いてしまうため。
+const NOTE = String.raw`${NOTE_START}(?:(?!-->|<!--)[\s\S])*-->`;
+
+// 前の選択肢は、コメントだけの行を、改行ごと除く。後の選択肢は、同じ行にほかの文があるときに、コメントだけを除く。
+const NOTES = new RegExp(
+  String.raw`^[ \t]*${NOTE}[ \t]*(?:\r?\n|$)|[ \t]*${NOTE}`,
+  "gm",
+);
+
+const UNCLOSED_NOTE = new RegExp(NOTE_START);
+
+/**
+ * 本体の指示の Markdown から、`理由:` で始まる HTML コメントを除く。
+ *
+ * ほかのコメントは残す。本体の PR のテンプレートのコメントは、エージェントへの指示そのものであるため。
+ * コードブロックの中かは見分けない。
+ *
+ * @param text Markdown の全文。
+ * @param file エラーの文に書く、ファイルのパス。
+ * @returns 除いた文。理由のコメントがなければ、`text` と同じ文。
+ * @throws 閉じていない理由のコメントがあるとき。
+ */
+export function removeInstructionNotes(text: string, file: string): string {
+  const passed = text.replaceAll(NOTES, "");
+  if (UNCLOSED_NOTE.test(passed)) {
+    throw new Error(
+      `${file}: a comment that starts with "理由:" is not closed`,
+    );
+  }
+  return passed;
+}
