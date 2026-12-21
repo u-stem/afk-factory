@@ -560,6 +560,7 @@ function setUp(options: Options = {}) {
       prBodyJsonSchema: "{}",
       parse: () => undefined,
       parsePrBody: () => undefined,
+      parseResolvedFindings: () => [],
     },
     findingAnswers: { jsonSchema: "{}", parse: () => undefined },
     // PR の本文の主張の判定は、主張を1つも挙げない。

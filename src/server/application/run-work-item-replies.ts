@@ -17,6 +17,10 @@ import {
   FALLBACK_FIX_REPLY_BODY,
   isConflictEntryKind,
 } from "@/server/domain/change-request";
+import type {
+  LaterResolution,
+  NumberedFinding,
+} from "@/server/domain/pre-pr-review-fix";
 import { REPLYING_LAUNCH } from "@/server/domain/work-log";
 
 // 答えを頼む回数。1回目が決まった形でなければ、もう1回だけ頼む。
@@ -44,6 +48,8 @@ function replyOf(
 export type RepliesResult = {
   readonly kinds: readonly ChangeRequestReplyKind[];
   readonly prBody: string | undefined;
+  /** 後の修正で解けたと答えた PR 前の指摘。確かめる前の答えである。本文を書き直させなかったときは空。 */
+  readonly resolvedFindings: readonly LaterResolution[];
 };
 
 /** コミットを足した実行が、本文の書き直しを頼むときの材料。 */
@@ -52,6 +58,8 @@ type PrBodyRequest = {
   readonly current: string | null;
   /** PR ぜんたいで変えた既存のテストのファイル。あれば、本文にテストの節を頼む。省くと、頼まない。 */
   readonly changedTests?: readonly string[];
+  /** PR 前のレビューの指摘のうち、直していないもの。あれば、本文と並べて、後の修正で解けたかを頼む。省くと、頼まない。 */
+  readonly openFindings?: readonly NumberedFinding[];
 };
 
 // 本文をどう頼むか。控えがあれば、テンプレートを添えて書き直させ、なければ書き換えないと伝える。頼まないとき(コミットを足していない)は undefined。
@@ -67,6 +75,7 @@ async function prBodyAsk(
     template: await findTemplate(context),
     nextNonce: () => context.deps.ids.generate(),
     changedTests: body.changedTests ?? [],
+    openFindings: body.openFindings ?? [],
   };
 }
 
@@ -76,7 +85,7 @@ async function prBodyAsk(
 async function askPrBodyAlone(
   context: RunContext,
   ask: Extract<PrBodyAsk, { kind: "revise" }>,
-): Promise<string | undefined> {
+): Promise<Pick<RepliesResult, "prBody" | "resolvedFindings">> {
   const { entryReplies } = context.deps;
   const answered = await askInForm(context.session, {
     prompt: async (form) => prBodyPrompt(ask, form),
@@ -84,7 +93,10 @@ async function askPrBodyAlone(
     purpose: "text",
     label: REPLYING_LAUNCH,
   });
-  return entryReplies.parsePrBody(answered.value);
+  return {
+    prBody: entryReplies.parsePrBody(answered.value),
+    resolvedFindings: entryReplies.parseResolvedFindings(answered.value),
+  };
 }
 
 /**
@@ -103,8 +115,8 @@ async function askPrBodyAlone(
  * @param context 準備を終えた修正の実行。
  * @param request 実行を始めた修正依頼。中身の並びが、答えの番号(1 から)になる。
  * @param committed この実行がコミットを足したか。形に沿った答えが得られないときの扱いを決める。
- * @param body コミットを足した実行が、PR の本文の書き直しを頼むときの材料。`current` はファクトリーが前に書いた本文で、控えがなければ null で、頼まない。`changedTests` は、変えた既存のテストのファイル。省くと、本文のことを頼まない。
- * @returns `kinds` は中身の並び順の、答えの種別。`prBody` は、エージェントが書き直した本文。頼まなかったとき、書かなかったとき、形に沿った答えが得られなかったときは undefined。
+ * @param body コミットを足した実行が、PR の本文の書き直しを頼むときの材料。`current` はファクトリーが前に書いた本文で、控えがなければ null で、頼まない。`changedTests` は、変えた既存のテストのファイル。`openFindings` は、後の修正で解けたかを頼む PR 前の指摘。省くと、本文のことを頼まない。
+ * @returns `kinds` は中身の並び順の、答えの種別。`prBody` は、エージェントが書き直した本文。頼まなかったとき、書かなかったとき、形に沿った答えが得られなかったときは undefined。`resolvedFindings` は、本文と並べて答えた、後の修正で解けた PR 前の指摘で、確かめる前のもの。
  */
 export async function recordEntryReplies(
   context: RunContext,
@@ -122,10 +134,9 @@ export async function recordEntryReplies(
     // 答えは、もう保存してある。本文だけを頼む。
     return {
       kinds: stored,
-      prBody:
-        bodyAsk?.kind === "revise"
-          ? await askPrBodyAlone(context, bodyAsk)
-          : undefined,
+      ...(bodyAsk?.kind === "revise"
+        ? await askPrBodyAlone(context, bodyAsk)
+        : { prBody: undefined, resolvedFindings: [] }),
     };
   }
   for (let ask = 0; ask < MAX_ASKS; ask += 1) {
@@ -154,6 +165,10 @@ export async function recordEntryReplies(
           bodyAsk?.kind === "revise"
             ? deps.entryReplies.parsePrBody(answered.value)
             : undefined,
+        resolvedFindings:
+          bodyAsk?.kind === "revise"
+            ? deps.entryReplies.parseResolvedFindings(answered.value)
+            : [],
       };
     }
   }
@@ -167,5 +182,9 @@ export async function recordEntryReplies(
     replyOf(context, entry, "fix", FALLBACK_FIX_REPLY_BODY),
   );
   deps.changeRequests.recordReplies(fallback, deps.clock.now());
-  return { kinds: fallback.map((reply) => reply.kind), prBody: undefined };
+  return {
+    kinds: fallback.map((reply) => reply.kind),
+    prBody: undefined,
+    resolvedFindings: [],
+  };
 }

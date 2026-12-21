@@ -101,6 +101,9 @@ import {
   fixSection,
   fixSectionWithheld,
   hasUnfixedMust,
+  type LaterResolution,
+  type NumberedFinding,
+  openFindingsOf,
 } from "@/server/domain/pre-pr-review-fix";
 import type { ReviewReport } from "@/server/domain/pull-request-review";
 import {
@@ -1512,6 +1515,94 @@ function prePrFixOf(
     : { report: review.report, fix };
 }
 
+/** 修正の実行に、後の修正で解けたかを確かめさせる、PR 前の指摘。 */
+export type OpenPrePrFindings = {
+  /** 直していない指摘。番号は、報告の指摘の番号である。 */
+  readonly findings: readonly NumberedFinding[];
+  /** PR を作ったときの先頭。直したなら直した後の先頭、直さなかったならレビューした先頭である。これより後のコミットだけを、解いたコミットとして受ける。 */
+  readonly since: string;
+};
+
+/**
+ * 修正の実行で、PR 前のレビューの指摘のうち、直していないものを返す。
+ *
+ * 記録の節と同じ直しの記録(PR を作った実行の、いちばん新しい記録)から読む。
+ *
+ * @param context 修正の実行。
+ * @returns 直していない指摘と、PR を作ったときの先頭。修正の実行でないとき、直しの記録がないとき、直していない指摘がないときは undefined。
+ */
+export function openPrePrFindings(
+  context: RunContext,
+): OpenPrePrFindings | undefined {
+  if (context.runKind.kind !== "revision") return undefined;
+  // 修正の実行では、`prePrFixOf` は先頭を使わず、PR を作った実行の、いちばん新しい記録を返す。
+  const found = prePrFixOf(context, context.base);
+  if (found === undefined) return undefined;
+  const findings = openFindingsOf(found.report, found.fix);
+  return findings.length === 0
+    ? undefined
+    : { findings, since: found.fix.fixedHeadSha ?? found.fix.headSha };
+}
+
+// 答えのコミットとして受ける SHA の長さの下限。短い SHA と同じ長さである。
+const RESOLVING_SHA_MIN_LENGTH = 7;
+
+/**
+ * エージェントが、後の修正で解けたと答えた PR 前の指摘を、確かめて残す。
+ *
+ * 番号は、確かめさせた指摘(`open.findings`)のものだけを受ける。同じ番号は、最初の答えだけを確かめ、後の答えは捨てる。
+ * コミットは、PR を作ったときの先頭(`open.since`)の後から、検証した先頭までの、最初の親の並びの、マージでない、ただ1つのコミットに当たるものだけを受ける。短い SHA でもよい。
+ * 当たらない答えは、確かめられなかったものとして捨てる。コミットを読めなければ、すべて捨てて、ログに残す。
+ *
+ * @param context 修正の実行。
+ * @param open 確かめさせた指摘(`openPrePrFindings`)。
+ * @param head 検証した先頭。
+ * @param answers エージェントの答え。`commit` は、信頼しない文である。
+ * @returns 確かめた答え。`commit` は、完全な SHA である。
+ */
+export async function confirmLaterResolutions(
+  context: RunContext,
+  open: OpenPrePrFindings,
+  head: string,
+  answers: readonly LaterResolution[],
+): Promise<readonly LaterResolution[]> {
+  const numbers = new Set(open.findings.map(({ number }) => number));
+  const asked = new Map<number, string>();
+  for (const { finding, commit } of answers) {
+    if (numbers.has(finding) && !asked.has(finding)) asked.set(finding, commit);
+  }
+  if (asked.size === 0) return [];
+  let shas: readonly string[];
+  try {
+    const commits = await context.deps.git.commitsBetween(
+      context.run.repository,
+      open.since,
+      head,
+      // 最初の親だけをたどり、マージのコミットを外す。既定のブランチをマージして入ったコミットも、取り込んだマージのコミット自身も、解いたコミットとして受けないため。
+      { firstParent: true, noMerges: true },
+    );
+    shas = commits.map((commit) => commit.sha);
+  } catch (error) {
+    context.deps.logError(
+      `Failed to read the commits of run ${context.run.id} to confirm the later resolutions:`,
+      error,
+    );
+    return [];
+  }
+  const confirmed = new Map<number, string>();
+  for (const [finding, commit] of asked) {
+    const prefix = commit.trim().toLowerCase();
+    if (!/^[0-9a-f]+$/.test(prefix)) continue;
+    if (prefix.length < RESOLVING_SHA_MIN_LENGTH) continue;
+    const matched = shas.filter((sha) => sha.startsWith(prefix));
+    const [only] = matched;
+    if (matched.length === 1 && only !== undefined) {
+      confirmed.set(finding, only);
+    }
+  }
+  return [...confirmed].map(([finding, commit]) => ({ finding, commit }));
+}
+
 /** 記録に書く、PR 前のレビューの指摘の節。走査を済ませた文である。 */
 export type PrePrFixRecord = {
   /** 節の行。見つかったか走査できなかったときは、エージェントの文を含まない(`fixSectionWithheld`)。 */
@@ -1530,17 +1621,19 @@ export type PrePrFixRecord = {
  *
  * @param context 実行。
  * @param head 検証した先頭。
+ * @param resolutions PR を作った後の修正で解けた指摘(`confirmLaterResolutions`)。修正の実行だけが渡す。省くと、ない。
  * @returns 節。直しの記録がないとき、節に書くものがないときは undefined。
  */
 export async function prePrFixRecord(
   context: RunContext,
   head: string,
+  resolutions: readonly LaterResolution[] = [],
 ): Promise<PrePrFixRecord | undefined> {
   const found = prePrFixOf(context, head);
   if (found === undefined) return undefined;
-  const lines = fixSection(found.report, found.fix);
+  const lines = fixSection(found.report, found.fix, resolutions);
   if (lines.length === 0) return undefined;
-  const unfixedMust = hasUnfixedMust(found.report, found.fix);
+  const unfixedMust = hasUnfixedMust(found.report, found.fix, resolutions);
   let clean: boolean;
   try {
     const verdict = await scanPullRequestText(
@@ -1564,7 +1657,7 @@ export async function prePrFixRecord(
     );
   }
   return {
-    lines: clean ? lines : fixSectionWithheld(found.fix),
+    lines: clean ? lines : fixSectionWithheld(found.fix, resolutions),
     unfixedMust,
   };
 }

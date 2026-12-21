@@ -114,6 +114,23 @@ describe("commitsBetween", () => {
     ).toEqual([work, merge]);
   });
 
+  test("leaves out the merge commit itself when asked for no merges", async () => {
+    const base = commitToOrigin({ "README.md": "hello\n" });
+    await synced();
+    const other = commitTree(base, [base], "feat: other");
+    const work = commitTree(base, [base], "feat: work");
+    const merge = commitTree(base, [work, other], "Merge branch 'main'");
+
+    expect(
+      (
+        await workspace().commitsBetween(FULL_NAME, base, merge, {
+          firstParent: true,
+          noMerges: true,
+        })
+      ).map((commit) => commit.sha),
+    ).toEqual([work]);
+  });
+
   test("lists the real commits when a graft file of the clone cuts the history", async () => {
     const sha = commitToOrigin({ "README.md": "hello\n" });
     const path = await worktreeAt(sha);

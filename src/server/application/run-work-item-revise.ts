@@ -47,11 +47,14 @@ import {
   carriedRisk,
   checkBeforePush,
   ciFilePaths,
+  confirmLaterResolutions,
   decideFlagsAndRisk,
   ensureVerifiedBranch,
   factoryClosingLines,
   factoryRecord,
   missingTemplatePath,
+  type OpenPrePrFindings,
+  openPrePrFindings,
   prePrFixRecord,
   proseBeforeRecord,
   type ProseNotice,
@@ -94,6 +97,7 @@ import type { GitIdentity } from "@/server/domain/git-identity";
 import { isSafeBranchName } from "@/server/domain/merge-commit";
 import type { MergeConflict } from "@/server/domain/merge-conflict";
 import { carriedOver } from "@/server/domain/pr-claim-check";
+import type { LaterResolution } from "@/server/domain/pre-pr-review-fix";
 import { changedTestFiles } from "@/server/domain/review-flags";
 import { workTreeOwnerId } from "@/server/domain/run";
 import { toSingleLine } from "@/server/domain/untrusted-text";
@@ -615,11 +619,13 @@ export async function findingDeclinesOf(
  * 修正の実行で、最初に頼む仕事の文を作る。
  *
  * @param context 準備を終えた、修正の実行。
+ * @param originRunId PR を作った実行の ID。本文の控えがあるかを見て、PR 前の指摘を確かめさせるかを決める。
  * @param declines 中身ごとの、直さずに見送る理由(`findingDeclinesOf`)。省くと、見送らせない。
  * @returns 作業項目と、始めた修正依頼を区切って渡す文。
  */
 export function revisionTask(
   context: RunContext,
+  originRunId: string,
   declines?: readonly (FindingDeclineReason | undefined)[],
 ): string {
   const request = requestOf(context);
@@ -630,7 +636,19 @@ export function revisionTask(
     () => context.deps.ids.generate(),
     conflictResolutionOf(context, request),
     declines,
+    findingsToCheck(context, originRunId),
   );
+}
+
+// 作業の中で、後の修正で解けたかを確かめさせる PR 前の指摘。
+// 本文の控えがない PR は、本文を書き直させず、答えを受ける場がないので、頼まない。
+// 控えは、確かめさせる指摘があるときだけ読む。
+function findingsToCheck(context: RunContext, originRunId: string) {
+  const findings = openPrePrFindings(context)?.findings;
+  return findings === undefined ||
+    context.deps.runs.prBodies(originRunId).length === 0
+    ? undefined
+    : findings;
 }
 
 // 衝突の解消の依頼を含むときの、衝突の扱い。含まなければ undefined。
@@ -708,8 +726,11 @@ export async function reviseWork(
   // PR ぜんたいの変更。本文に頼むテストの節と、公開(`publishRevision`)の印が、同じ一覧を使う。
   // 読めなかったときは、節を頼まずに答えを書かせる。答えは、公開の前に保存するので、ここで失敗にして、答えを失わないため。公開が、もう一度読む。
   const read = await tryReadRangeChanges(context, verified.head);
+  // PR 前のレビューの指摘のうち、直していないもの。本文と並べて、後の修正で解けたかを答えさせる。
+  const open = openPrePrFindings(context);
   const replied = await recordEntryReplies(context, requestOf(context), true, {
     current: copies[0] ?? null,
+    openFindings: open?.findings ?? [],
     // 衝突の解消の実行の一覧には、既定のブランチから取り込んだテストが入る。エージェントが変えたものではないので、節は頼まない。
     changedTests:
       read === undefined || context.resolution !== null
@@ -721,6 +742,10 @@ export async function reviseWork(
     copies,
     prBody: replied.prBody,
     read,
+    resolved:
+      open === undefined
+        ? undefined
+        : { open, answers: replied.resolvedFindings },
   });
 }
 
@@ -898,7 +923,7 @@ async function tryReadRangeChanges(
  *
  * @param context 検証を通った、修正の実行。
  * @param verified 検証の結果。
- * @param body 本文の書き直し。`originRunId` は PR を作った実行の ID、`copies` はファクトリーが書いた文(新しい順。なければ空)、`prBody` はエージェントが返した、書き直した本文(返さなければ undefined)、`read` は答えを頼む前に読んだ、PR ぜんたいの変更(着手のコミットから検証した HEAD まで。人の確認が要る変更の印を決める)。読めなかったときは undefined で、公開が読み直す。
+ * @param body 本文の書き直し。`resolved` は、確かめさせた PR 前の指摘(`open`)と、後の修正で解けたというエージェントの答え(`answers`)で、確かめさせなかったときは undefined。`originRunId` は PR を作った実行の ID、`copies` はファクトリーが書いた文(新しい順。なければ空)、`prBody` はエージェントが返した、書き直した本文(返さなければ undefined)、`read` は答えを頼む前に読んだ、PR ぜんたいの変更(着手のコミットから検証した HEAD まで。人の確認が要る変更の印を決める)。読めなかったときは undefined で、公開が読み直す。
  */
 async function publishRevision(
   context: RunContext,
@@ -908,6 +933,12 @@ async function publishRevision(
     readonly copies: readonly string[];
     readonly prBody: string | undefined;
     readonly read: RangeChanges | undefined;
+    readonly resolved:
+      | {
+          readonly open: OpenPrePrFindings;
+          readonly answers: readonly LaterResolution[];
+        }
+      | undefined;
   },
 ): Promise<void> {
   const { deps, run } = context;
@@ -990,7 +1021,17 @@ async function publishRevision(
   // 危険度を決めなかった実行は、実行には書かず、PR の本文の記録の1行に、同じ PR の前の値を残す(`carriedRisk`)。
   const shownRisk = risk ?? carriedRisk(context, body.originRunId);
   // 記録の指摘の節は、エージェントが書いた文を含む。push の前に、節の文を走査する(`prePrFixRecord`)。
-  const fix = await prePrFixRecord(context, verified.head);
+  // 後の修正で解けたと答えた指摘は、コミットが PR を作った後のものと確かめたものだけを、記録に「後の修正で解けた」と書く。
+  const resolutions =
+    body.resolved === undefined
+      ? []
+      : await confirmLaterResolutions(
+          context,
+          body.resolved.open,
+          verified.head,
+          body.resolved.answers,
+        );
+  const fix = await prePrFixRecord(context, verified.head, resolutions);
   const missingTemplate = await missingTemplatePath(context);
   // ここから作業項目を確認待ちへ戻すまでは、一時停止と中止を受けない。push した後に、実行を止めないため。
   context.stop.enterCritical();

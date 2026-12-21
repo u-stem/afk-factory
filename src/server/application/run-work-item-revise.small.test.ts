@@ -437,6 +437,8 @@ type Options = {
   prCopies?: readonly string[];
   /** 答えと並べて、エージェントが返す、書き直した本文。省くと、`PR_PROSE`(今と同じ文)。null なら、返さない。 */
   newBody?: string | null;
+  /** 答えと並べて、エージェントが返す、後の修正で解けた PR 前の指摘。省くと、返さない。 */
+  resolvedFindings?: readonly { finding: number; commit: string }[];
   /** PR を作った実行 `run-1` の、PR 前のレビューの記録と、直しの記録。省くと、なし。 */
   priorFix?: {
     readonly review: PrePrReview;
@@ -984,6 +986,10 @@ function setUp(options: Options = {}) {
         options.newBody !== null
           ? (options.newBody ?? PR_PROSE)
           : undefined,
+      parseResolvedFindings: (value: unknown) =>
+        value === REPLIES_VALUE || value === BODY_VALUE
+          ? (options.resolvedFindings ?? [])
+          : [],
     },
     claimJudge: {
       jsonSchema: "judge-schema",
@@ -7485,6 +7491,71 @@ describe("the claims of the body, in the record of a revision run", () => {
         "#### PR 前のレビューの指摘\n\n直していない1件\n\n秘密の値の走査を通らなかったため、中身を省いた",
       );
     });
+
+    test("asks to check the unfixed findings during the work and in the answers", async () => {
+      const world = setUp({ priorFix: { review: REVIEW, fix: FIX } });
+
+      await world.start();
+
+      expect(world.requests[0]?.prompt).toContain("[1] must src/a.ts:3");
+      expect(world.requests[1]?.prompt).toContain("`resolvedFindings`");
+    });
+
+    test("does not ask to check the findings when the pull request has no copy of the body", async () => {
+      const world = setUp({
+        priorFix: { review: REVIEW, fix: FIX },
+        prCopies: [],
+      });
+
+      await world.start();
+
+      expect(world.requests[0]?.prompt).not.toContain("pre-pr-findings");
+    });
+
+    test("writes a finding resolved by a later commit as resolved, with the commit", async () => {
+      const world = setUp({
+        priorFix: { review: REVIEW, fix: FIX },
+        resolvedFindings: [{ finding: 1, commit: NEW_COMMIT.slice(0, 10) }],
+      });
+
+      await world.start();
+
+      const body = world.rewritten[0]?.body ?? "";
+      expect(body).toContain(
+        "#### PR 前のレビューの指摘\n\n後の修正で解けた1件",
+      );
+      expect(body).toContain(
+        `- 後の修正で解けた \`must\` \`src/a.ts:3\` \`Missing check\` — 解いたコミット: \`${NEW_COMMIT.slice(0, 7)}\``,
+      );
+      expect(body).not.toContain("直していない");
+    });
+
+    test.each([
+      ["the agent does not answer", undefined],
+      [
+        "the commit is not in the pull request",
+        [{ finding: 1, commit: "a".repeat(40) }],
+      ],
+      [
+        "the number is not an unfixed finding",
+        [{ finding: 2, commit: NEW_COMMIT }],
+      ],
+      ["the commit is too short", [{ finding: 1, commit: "ddd" }]],
+    ] as const)(
+      "keeps the finding unfixed when %s",
+      async (_name, resolvedFindings) => {
+        const world = setUp({
+          priorFix: { review: REVIEW, fix: FIX },
+          ...(resolvedFindings === undefined ? {} : { resolvedFindings }),
+        });
+
+        await world.start();
+
+        const body = world.rewritten[0]?.body ?? "";
+        expect(body).toContain("#### PR 前のレビューの指摘\n\n直していない1件");
+        expect(body).not.toContain("後の修正で解けた");
+      },
+    );
 
     test("does not scan when the run of the pull request has no fix", async () => {
       const world = setUp();

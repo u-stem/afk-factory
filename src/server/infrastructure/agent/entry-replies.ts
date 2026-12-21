@@ -21,6 +21,18 @@ const repliesAsked = z.object({ replies: z.array(replyAsked) });
 // 更新した PR の本文の、頼む形。
 const prBodyAsked = z.object({ prBody: z.string() });
 
+// 後の修正で解けた PR 前の指摘の、頼む形。答えと本文のどちらの形にも、省いてよい欄として足す。
+const resolvedFindingAsked = z.object({
+  finding: z.int().min(1),
+  commit: z.string(),
+});
+const resolvedFindingsAsked = z.array(resolvedFindingAsked).optional();
+
+// 解けた指摘は、1件ずつ読む。形に沿わない1件で、ほかの答えまで捨てないため。番号とコミットが正しいかは、公開の側が確かめる。
+const resolvedFindingsSchema = z.object({
+  resolvedFindings: z.array(z.unknown()),
+});
+
 // エージェントの出力を読む形。形は JSON Schema に頼らず、ここで確かめる。
 // 長さの上限を超えた答えは、決まった形でないものとして扱う。
 // 本文は、前後の空白を除き、空でなければならない。頼む形より意図して厳しい。上限は、除いた後の長さで照らす。
@@ -51,9 +63,22 @@ const prBodySchema = prBodyAsked.extend({
  */
 export const ENTRY_REPLIES_FORMAT: EntryRepliesFormat = {
   jsonSchema: toAgentJsonSchema(
-    repliesAsked.extend({ prBody: prBodyAsked.shape.prBody.optional() }),
+    repliesAsked.extend({
+      prBody: prBodyAsked.shape.prBody.optional(),
+      resolvedFindings: resolvedFindingsAsked,
+    }),
   ),
-  prBodyJsonSchema: toAgentJsonSchema(prBodyAsked),
+  prBodyJsonSchema: toAgentJsonSchema(
+    prBodyAsked.extend({ resolvedFindings: resolvedFindingsAsked }),
+  ),
+  parseResolvedFindings(value) {
+    const parsed = resolvedFindingsSchema.safeParse(value);
+    if (!parsed.success) return [];
+    return parsed.data.resolvedFindings.flatMap((item) => {
+      const one = resolvedFindingAsked.safeParse(item);
+      return one.success ? [one.data] : [];
+    });
+  },
   parsePrBody(value) {
     const parsed = prBodySchema.safeParse(value);
     return parsed.success ? parsed.data.prBody : undefined;

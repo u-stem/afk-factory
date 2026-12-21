@@ -1078,6 +1078,7 @@ function setUp(options: Options = {}) {
       prBodyJsonSchema: SCHEMA,
       parse: () => undefined,
       parsePrBody: () => undefined,
+      parseResolvedFindings: () => [],
     },
     findingAnswers: {
       jsonSchema: SCHEMA,

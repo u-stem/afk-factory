@@ -1,4 +1,5 @@
 import type { ChangeRequestReplyKind } from "@/server/domain/change-request";
+import type { LaterResolution } from "@/server/domain/pre-pr-review-fix";
 
 /** エージェントが、依頼の中身1件に返した答え。 */
 export type EntryReplyDraft = {
@@ -41,4 +42,14 @@ export type EntryRepliesFormat = {
    * @returns 本文。省かれたか、文字列でないか、空白だけなら undefined。
    */
   parsePrBody(value: unknown): string | undefined;
+  /**
+   * エージェントの結果から、後の修正で解けたと答えた PR 前の指摘(`resolvedFindings`)を読む。
+   *
+   * 答えの形と本文の形の、どちらの結果からも読む。形に沿わない1件は、捨てる。
+   * 番号が確かめさせた指摘のものか、コミットが PR のものかは、確かめない。
+   *
+   * @param value `AgentOutcome` の `structuredOutput`。中身は検証していない。
+   * @returns 答えの並び。`finding` は指摘の番号(1 から)、`commit` は信頼しない文。省かれたか、配列でなければ空。
+   */
+  parseResolvedFindings(value: unknown): readonly LaterResolution[];
 };
