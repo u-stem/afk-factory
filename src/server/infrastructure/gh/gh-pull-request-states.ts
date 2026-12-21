@@ -6,8 +6,13 @@ import type {
   PullRequestHost,
   PullRequestStatus,
 } from "@/server/application/ports/pull-request-host";
-import type { CiProgress } from "@/server/domain/commit-checks";
+import { type CiProgress, ciProgress } from "@/server/domain/commit-checks";
 import { isFullName } from "@/server/domain/repository-name";
+import {
+  CHECK_CONTEXTS_FIELDS,
+  checksReadOf,
+  contextsSchema,
+} from "@/server/infrastructure/gh/gh-check-contexts";
 import { GH_PINNED_ENV, ghLoginEnv } from "@/server/infrastructure/gh/gh-env";
 import {
   judgeGraphql,
@@ -21,13 +26,13 @@ import { runCommandResult } from "@/server/infrastructure/process/spawn-command"
 // 1回の問い合わせで引く PR の数。別名を1つずつ付けるので、問い合わせの文が大きくなりすぎない数にする。
 const NUMBER_CHUNK = 50;
 
-// gh の標準出力の大きさの上限。50件の状態は、これよりずっと小さい。
-const MAX_STDOUT_BYTES = 1_000_000;
+// gh の標準出力の大きさの上限。50件の状態に、PR ごとに100件のチェックが付いても、これより小さい。
+const MAX_STDOUT_BYTES = 4_000_000;
 
 // `gh pr view --json ...` と同じ欄。`autoMergeRequest` と `mergeCommit` は、gh が JSON に出す形(オブジェクトか null)に合わせて、中身の1欄だけ引く。
-// 後ろの `commits` は、`gh pr view` にない欄で、最後のコミットのチェックの集まりの状態を読む。`ciOf` が読む。
-const FIELDS =
-  "state mergeable baseRefName headRefOid reviewDecision autoMergeRequest { enabledAt } mergeCommit { oid } commits(last: 1) { nodes { commit { oid statusCheckRollup { state } } } }";
+// 後ろの `commits` は、`gh pr view` にない欄で、最後のコミットのチェックの集まりの状態と、チェックを1つずつ読む。`ciOf` が読む。
+// チェックは、PR ごとに先頭の100件まで読む。50件の PR でも、GraphQL の問い合わせのコストは1点のままである。
+const FIELDS = `state mergeable baseRefName headRefOid reviewDecision autoMergeRequest { enabledAt } mergeCommit { oid } commits(last: 1) { nodes { commit { oid statusCheckRollup { state ${CHECK_CONTEXTS_FIELDS} } } } }`;
 
 // 最後のコミットと、そのチェックの集まり。集まりは、チェックが1つも報告されていなければ null で返る。
 const commitsSchema = z.object({
@@ -37,7 +42,9 @@ const commitsSchema = z.object({
       z.object({
         commit: z.object({
           oid: z.string(),
-          statusCheckRollup: z.object({ state: z.string() }).nullable(),
+          statusCheckRollup: z
+            .object({ state: z.string(), contexts: contextsSchema })
+            .nullable(),
         }),
       }),
     ]),
@@ -45,27 +52,23 @@ const commitsSchema = z.object({
 });
 
 // PR の1件の答えから、先頭のコミットの CI の進み具合を読む。
-// 集まりの状態が `PENDING` なら `running`、`SUCCESS`、`FAILURE`、`ERROR` なら `finished`、集まりがなければ `none` にする。
-// `EXPECTED`(必須のステータスが、まだ報告されていない)は、`none` にする。必須のチェックが始まる前に、終わったとみなさないため。報告されないまま残っても、`none` と同じ猶予の後に、終わったとみなす(`PullRequestCi`)。
-// 最後のコミットが先頭と違うとき、知らない状態のとき、形が読めないときは、読めないもの(undefined)にする。
+// 判定は、レビューの待ちと同じく、チェックを1つずつ見る `ciProgress` に任せる。
+// 集まりの状態だけでは決めない。GitHub は、チェックが1つ落ちると、ほかが動いていても、集まりを `FAILURE` にするため。
+// 必須のステータスが、まだ報告されていないとき(集まりか、チェックの1つが `EXPECTED`)は、動いていなければ `none` にする。
+// 必須のチェックが始まる前に、ほかのチェックが終わっただけで、終わったとみなさないため。
+// 報告されないまま残っても、`none` と同じ猶予の後に、終わったとみなす(`PullRequestCi`)。
+// 最後のコミットが先頭と違うときと、形が読めないときは、読めないもの(undefined)にする。
 function ciOf(value: unknown): CiProgress | undefined {
   const parsed = commitsSchema.safeParse(value);
   if (!parsed.success) return undefined;
   const [{ commit }] = parsed.data.commits.nodes;
   if (commit.oid !== parsed.data.headRefOid) return undefined;
-  if (commit.statusCheckRollup === null) return "none";
-  switch (commit.statusCheckRollup.state) {
-    case "PENDING":
-      return "running";
-    case "SUCCESS":
-    case "FAILURE":
-    case "ERROR":
-      return "finished";
-    case "EXPECTED":
-      return "none";
-    default:
-      return undefined;
-  }
+  const read = checksReadOf(commit.statusCheckRollup);
+  const progress = ciProgress(read);
+  const awaitsRequired =
+    commit.statusCheckRollup?.state === "EXPECTED" ||
+    read.checks.some((check) => check.outcome === "expected");
+  return progress === "finished" && awaitsRequired ? "none" : progress;
 }
 
 // 開いている PR の状態に、先頭のコミットの CI の進み具合を添える。読めなければ、添えない。
