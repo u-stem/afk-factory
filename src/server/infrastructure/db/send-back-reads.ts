@@ -54,7 +54,10 @@ function readGateRedos(
     .reduce((sum, row) => sum + row.total, 0);
   return [
     ...requirements,
-    ...Array.from({ length: designs }, () => gateRedoRouteOf("design", true)),
+    ...Array.from(
+      { length: designs },
+      (): GateRedoRoute => "design_gate_to_design",
+    ),
   ];
 }
 
@@ -119,7 +122,9 @@ function readChangeRequestKinds(
 }
 
 // 確認待ちの PR を閉じてやり直した回の、閉じた理由。やり直した時刻で期間に入れる。
-// やり直し(`retry`)の直前の状態の履歴が、確認待ちから PR を閉じて中止にした行(`pr_closed`)であるものを数える。
+// やり直し(`retry`)の直前の状態の履歴が、PR を閉じて中止にした行(`pr_closed`)であるものを数える。
+// 元の状態は問わない。修正の実行が動いている間に GitHub で PR が閉じられると、元の状態が進行中か一時停止になるが、
+// PR の確認待ちの間に閉じられたことに変わりはないため。
 // 閉じた理由は、その行の実行(PR を作った実行)が持つ。
 function readPullRequestRedos(
   db: AppDatabase,
@@ -150,7 +155,6 @@ function readPullRequestRedos(
         eq(retry.reason, "retry"),
         within(retry.changedAt, period),
         EXCEPT_SETUP,
-        eq(previous.fromStatus, "in_review"),
         eq(previous.toStatus, "canceled"),
         eq(previous.reason, "pr_closed"),
         isNotNull(previous.runId),

@@ -352,6 +352,43 @@ describe("readSendBacks", () => {
       expect(read().pullRequestRedos).toEqual([]);
     });
 
+    test("counts a pull request closed on GitHub while a fix run was going", () => {
+      addRun("run-1", "item-a");
+      for (const from of ["running", "paused"]) {
+        addChange("item-a", "run-1", {
+          from,
+          to: "canceled",
+          at: INSIDE,
+          reason: "pr_closed",
+        });
+        addChange("item-a", null, {
+          from: "canceled",
+          to: "todo",
+          at: LATER,
+          reason: "retry",
+        });
+      }
+
+      expect(read().pullRequestRedos).toEqual([null, null]);
+    });
+
+    test("leaves out a closing without the run of the pull request", () => {
+      addChange("item-a", null, {
+        from: "in_review",
+        to: "canceled",
+        at: INSIDE,
+        reason: "pr_closed",
+      });
+      addChange("item-a", null, {
+        from: "canceled",
+        to: "todo",
+        at: LATER,
+        reason: "retry",
+      });
+
+      expect(read().pullRequestRedos).toEqual([]);
+    });
+
     test("counts a retry by the time of the retry", () => {
       addRun("run-1", "item-a");
       closeAndRetry("run-1", OUTSIDE);
