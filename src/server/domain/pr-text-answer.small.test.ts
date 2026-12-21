@@ -4,6 +4,7 @@ import {
   parseJsonAnswer,
   parsePrTextAnswer,
   PR_TEXT_BODY_MARKER,
+  PR_TEXT_OMITTED_MARKER,
   PR_TEXT_TITLE_MARKER,
   proseOrNothing,
   proseWithoutJson,
@@ -105,7 +106,46 @@ describe("parsePrTextAnswer", () => {
     expect(parsePrTextAnswer(text)).toEqual({ title: "T", body: "Body" });
   });
 
+  test("reads the text of the left out parts between the title and the body", () => {
+    const text = [
+      PR_TEXT_TITLE_MARKER,
+      "T",
+      PR_TEXT_OMITTED_MARKER,
+      "[",
+      "  {}",
+      "]",
+      PR_TEXT_BODY_MARKER,
+      "Body",
+    ].join("\n");
+
+    expect(parsePrTextAnswer(text)).toEqual({
+      title: "T",
+      body: "Body",
+      omitted: "[\n  {}\n]",
+    });
+  });
+
+  test("reads an empty text of the left out parts", () => {
+    const text = `${PR_TEXT_TITLE_MARKER}\nT\n\n${PR_TEXT_OMITTED_MARKER}\n${PR_TEXT_BODY_MARKER}\nBody`;
+
+    expect(parsePrTextAnswer(text)).toEqual({
+      title: "T",
+      body: "Body",
+      omitted: "",
+    });
+  });
+
+  test("leaves the left out parts out when the answer has no marker for them", () => {
+    expect(parsePrTextAnswer(answer("T", "Body"))).not.toHaveProperty(
+      "omitted",
+    );
+  });
+
   test.each([
+    [
+      "the left out parts without the body marker",
+      `${PR_TEXT_TITLE_MARKER}\nT\n${PR_TEXT_OMITTED_MARKER}\n[]\nBody`,
+    ],
     ["an empty text", ""],
     ["a fence alone", "```"],
     [
@@ -133,6 +173,10 @@ describe("parsePrTextAnswer", () => {
 describe("withoutPrTextMarkers", () => {
   test("removes both marker lines", () => {
     expect(withoutPrTextMarkers(answer("T", "Body"))).toBe("T\nBody");
+  });
+
+  test("removes the marker line of the left out parts", () => {
+    expect(withoutPrTextMarkers(`${PR_TEXT_OMITTED_MARKER}\n[]`)).toBe("[]");
   });
 
   test("removes a marker line with spaces around it", () => {

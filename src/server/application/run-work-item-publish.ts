@@ -94,6 +94,11 @@ import {
   isNothingToCheck,
   notChecked,
 } from "@/server/domain/pr-claim-check";
+import {
+  closesIssue,
+  omissionsSection,
+  type PrOmission,
+} from "@/server/domain/pr-omissions";
 import { withoutPrTextMarkers } from "@/server/domain/pr-text-answer";
 import type { PrePrReviewSkipReason } from "@/server/domain/pre-pr-review";
 import {
@@ -271,7 +276,7 @@ export async function publish(
           title: target.text.title,
           body: joinBody(
             target.text.body,
-            ...factoryClosingLines(context),
+            ...factoryClosingLines(context, target.closes),
             record,
           ),
         });
@@ -474,7 +479,11 @@ export async function ensureVerifiedBranch(
 
 // 本文の後に足す、Issue を閉じる行。Issue から足した項目でなければ、足さない。
 // 本文は、足す前に閉じる語を包んである(`newTarget`)ので、この行が、閉じる参照のただ1つになる。
-export function factoryClosingLines(context: RunContext): string[] {
+// `closes` が false なら、閉じずに参照する行にする(`closingSections`)。省くと、閉じる行にする。
+export function factoryClosingLines(
+  context: RunContext,
+  closes = true,
+): string[] {
   const target = closingTarget(
     context.deps,
     context.run,
@@ -482,7 +491,7 @@ export function factoryClosingLines(context: RunContext): string[] {
   );
   return target === undefined
     ? []
-    : closingSections(target.issue, target.pullRequest);
+    : closingSections(target.issue, target.pullRequest, closes);
 }
 
 // 作る PR。前の流れが作った PR を使うか、新しく作るか。
@@ -495,6 +504,8 @@ type Target =
       readonly claimText: string;
       readonly base: string;
       readonly limit: PrTextLimit | undefined;
+      /** 元の Issue を閉じる行を足すか。false なら、参照する行を足す(`WrittenPrText.keepsIssueOpen`)。 */
+      readonly closes: boolean;
     };
 
 // push するコミットを走査する。PR の本文を書かせる前に行い、見つかったときに書かせる費用を払わない。
@@ -682,6 +693,7 @@ async function newTarget(
     },
     claimText: neutraliseClosingKeywords(written.claimText ?? text.body),
     limit: written.limit,
+    closes: written.keepsIssueOpen !== true,
   };
 }
 
@@ -778,17 +790,40 @@ export async function writePrText(
   if (asked.kind === "limited") {
     return {
       title: context.item.title,
-      body: standInBody(context, asked.limit, false),
+      body: withOmissions(standInBody(context, asked.limit, false), undefined),
       limit: asked.limit,
-      bodyWithoutMessage: standInBody(context, asked.limit, true),
+      bodyWithoutMessage: withOmissions(
+        standInBody(context, asked.limit, true),
+        undefined,
+      ),
+      keepsIssueOpen: true,
     };
   }
-  return (
-    asked.parsed ?? {
+  const parsed = asked.parsed;
+  if (parsed === undefined) {
+    return {
       title: context.item.title,
-      body: unreadBody(context, asked, withoutPrTextMarkers),
-    }
-  );
+      body: withOmissions(
+        unreadBody(context, asked, withoutPrTextMarkers),
+        undefined,
+      ),
+      keepsIssueOpen: true,
+    };
+  }
+  return {
+    title: parsed.title,
+    body: withOmissions(parsed.body, parsed.omitted),
+    keepsIssueOpen: !closesIssue(parsed.omitted),
+  };
+}
+
+// 本文の後に、頼まれた範囲で入れなかった部分の節を足す(`omissionsSection`)。
+// ファクトリーが足すので、エージェントが節を書き忘れても、本文に残る。読めなかったときは、読めなかったと書く。
+function withOmissions(
+  body: string,
+  omitted: readonly PrOmission[] | undefined,
+): string {
+  return joinBody(body, omissionsSection(omitted));
 }
 
 /**
@@ -1144,11 +1179,13 @@ export function withRecord(
  * 比べるときは、両方の改行を LF にそろえ、記録の前の文の末尾の空白を除く。GitHub の画面で直すと、改行が CRLF になるため。
  * 置き換えたときの本文は、書き直した文、ファクトリーの閉じる行、記録の順に並べる(`joinBody`)。記録の後の文は、人が足したものなので、そのまま残す。
  * 記録を人が消していれば、本文ぜんたいを、記録の前の文として比べる。
+ * PR を作るときに、閉じる行の代わりに参照する行(`referenceLines`)を足したときは、その行を足した文とも比べる。合ったときは、置き換えた本文にも、参照する行を残す。
  *
  * @param body 今の本文。
  * @param text `copies` は、ファクトリーが書いた文(新しい順でなくてよい)。`prose` は、書き直した文。閉じる語を包んである。
  * @param records 新しい記録の折りたたみ。`replaced` は文を置き換えるとき、`kept` は置き換えないときに書く。
  * @param keepLines ファクトリーの閉じる行。
+ * @param referenceLines ファクトリーが、閉じる行の代わりに足す、Issue を参照する行。省くと、閉じる行とだけ比べる。
  * @returns 新しい本文と、文を置き換えたか。
  */
 export function withRefreshedProse(
@@ -1156,22 +1193,28 @@ export function withRefreshedProse(
   text: { readonly copies: readonly string[]; readonly prose: string },
   records: { readonly replaced: string; readonly kept: string },
   keepLines: readonly string[],
+  referenceLines: readonly string[] = [],
 ): { readonly body: string; readonly replaced: boolean } {
   const start = [...body.matchAll(RECORD_START)].at(-1)?.index;
   const end = start === undefined ? -1 : recordEnd(body, start);
   const head = start === undefined ? body : body.slice(0, start);
   const current = head.replaceAll("\r\n", "\n").trimEnd();
-  const written = text.copies.some(
-    (copy) =>
-      joinBody(copy.replaceAll("\r\n", "\n"), ...keepLines).trimEnd() ===
-      current,
-  );
-  if (!written) {
+  const writtenWith = (lines: readonly string[]) =>
+    text.copies.some(
+      (copy) =>
+        joinBody(copy.replaceAll("\r\n", "\n"), ...lines).trimEnd() === current,
+    );
+  const lines = writtenWith(keepLines)
+    ? keepLines
+    : referenceLines.length > 0 && writtenWith(referenceLines)
+      ? referenceLines
+      : undefined;
+  if (lines === undefined) {
     return { body: withRecord(body, records.kept, keepLines), replaced: false };
   }
   const tail = end === -1 ? "" : body.slice(end + RECORD_END.length);
   return {
-    body: `${joinBody(text.prose, ...keepLines, records.replaced)}${tail}`,
+    body: `${joinBody(text.prose, ...lines, records.replaced)}${tail}`,
     replaced: true,
   };
 }

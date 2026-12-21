@@ -9,6 +9,14 @@ export const PR_TEXT_TITLE_MARKER = "===TITLE===";
 /** PR の文を、文字列で答えさせるときの、本文の始まりを示す行。この行から後ろが、すべて本文である。 */
 export const PR_TEXT_BODY_MARKER = "===BODY===";
 
+/**
+ * PR の文を、文字列で答えさせるときの、頼まれた範囲で入れなかった部分の始まりを示す行。
+ *
+ * 題の後、本文の始まりを示す行の前に置く。この行から、本文の始まりを示す行の前までが、入れなかった部分の JSON である。
+ * 初期設定の PR の文は、この行を使わない。
+ */
+export const PR_TEXT_OMITTED_MARKER = "===OMITTED===";
+
 // 改行を LF にそろえて、行に分ける。行の前後の空白は、呼ぶ側が比べるときに除く。
 function linesOf(text: string): string[] {
   return text.replaceAll(/\r\n?/g, "\n").split("\n");
@@ -39,16 +47,21 @@ function unfenced(lines: readonly string[]): readonly string[] {
  * - 題の始まりを示す行(`PR_TEXT_TITLE_MARKER`)の前の文は、前置きとして読み捨てる
  * - 答え全体が1つのコードの囲みに包まれていれば、囲みを除いて読む
  * - その行の後の最初の空でない行が題で、1行である。その次の空でない行が、本文の始まりを示す行(`PR_TEXT_BODY_MARKER`)である。間の空行は読み捨てる
- * - その行から後ろが、すべて本文である。本文の中に同じ行があっても、本文として読む
+ * - 題の次の空でない行が、入れなかった部分の始まりを示す行(`PR_TEXT_OMITTED_MARKER`)のときは、そこから本文の始まりを示す最初の行の前までを、入れなかった部分の文として読む
+ * - 本文の始まりを示す行から後ろが、すべて本文である。本文の中に同じ行があっても、本文として読む
  *
- * 題と本文が文として使えるか(題が空でないか)は、呼ぶ側が形の検査で確かめる。
+ * 題と本文が文として使えるか(題が空でないか)と、入れなかった部分の文が読めるかは、呼ぶ側が形の検査で確かめる。
  *
  * @param text エージェントの最後の文。
- * @returns 読めた題と本文。決まった形でなければ undefined。
+ * @returns 読めた題と本文。入れなかった部分の始まりを示す行があれば、その文(`omitted`、前後の空白を除く)も持つ。決まった形でなければ undefined。
  */
-export function parsePrTextAnswer(
-  text: string,
-): { readonly title: string; readonly body: string } | undefined {
+export function parsePrTextAnswer(text: string):
+  | {
+      readonly title: string;
+      readonly body: string;
+      readonly omitted?: string;
+    }
+  | undefined {
   const lines = unfenced(linesOf(text));
   const start = lines.findIndex((line) => line.trim() === PR_TEXT_TITLE_MARKER);
   if (start === -1) return undefined;
@@ -63,31 +76,45 @@ export function parsePrTextAnswer(
     return undefined;
   }
   const afterTitle = afterMarker.slice(titleAt + 1);
-  const bodyAt = afterTitle.findIndex((line) => !isBlank(line));
+  const nextAt = afterTitle.findIndex((line) => !isBlank(line));
+  const omittedBlock = afterTitle[nextAt]?.trim() === PR_TEXT_OMITTED_MARKER;
+  const bodyAt = omittedBlock
+    ? afterTitle.findIndex(
+        (line, index) => index > nextAt && line.trim() === PR_TEXT_BODY_MARKER,
+      )
+    : nextAt;
   if (afterTitle[bodyAt]?.trim() !== PR_TEXT_BODY_MARKER) return undefined;
+  const body = afterTitle
+    .slice(bodyAt + 1)
+    .join("\n")
+    .trim();
+  if (!omittedBlock) return { title, body };
   return {
     title,
-    body: afterTitle
-      .slice(bodyAt + 1)
+    body,
+    omitted: afterTitle
+      .slice(nextAt + 1, bodyAt)
       .join("\n")
       .trim(),
   };
 }
 
 /**
- * 文字列の答えから、題と本文の始まりを示す2つの行を除く。
+ * 文字列の答えから、題と、入れなかった部分と、本文の始まりを示す行を除く。
  *
  * 決まった形で読めなかった答えを、代わりの本文にするときに使う。マーカーの行を、PR に載せないため。
  *
  * @param text エージェントの最後の文。
- * @returns 2つの行を除き、前後の空白を除いた文。
+ * @returns 印の行を除き、前後の空白を除いた文。
  */
 export function withoutPrTextMarkers(text: string): string {
   return linesOf(text)
     .filter((line) => {
       const trimmed = line.trim();
       return (
-        trimmed !== PR_TEXT_TITLE_MARKER && trimmed !== PR_TEXT_BODY_MARKER
+        trimmed !== PR_TEXT_TITLE_MARKER &&
+        trimmed !== PR_TEXT_OMITTED_MARKER &&
+        trimmed !== PR_TEXT_BODY_MARKER
       );
     })
     .join("\n")

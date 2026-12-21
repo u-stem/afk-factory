@@ -1038,6 +1038,8 @@ async function publishRevision(
       current,
     );
   const closing = factoryClosingLines(context);
+  // PR を作るときに、閉じずに参照する行を足していれば、その行も、ファクトリーの行として比べる。
+  const referring = factoryClosingLines(context, false);
   // 書き込みの結果が分からなくなっても(時間切れ、実行が途中で止まる)、置き換えるつもりの文を、書く前に実行に残す。
   // 次の修正の実行が、GitHub にある文を、人が書き換えた文と取り違えないため(`prBodies`)。
   if (refresh.kind === "use") {
@@ -1058,6 +1060,7 @@ async function publishRevision(
         refresh,
         recordsOf(current),
         closing,
+        referring,
       );
       replaced = result.replaced;
       return result.body;

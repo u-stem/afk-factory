@@ -32,12 +32,14 @@ import {
   recordHasDependencySection,
   withRecord,
   withRefreshedProse,
+  writePrText,
 } from "@/server/application/run-work-item-publish";
 import type { Verified } from "@/server/application/run-work-item-verify";
 import type { PackageLookup } from "@/server/domain/added-dependencies";
 import type { TreeChange } from "@/server/domain/ci-files";
 import { DEFAULT_FACTORY_SETTINGS } from "@/server/domain/factory-settings";
 import type { ClaimCheck, JudgedClaim } from "@/server/domain/pr-claim-check";
+import type { PrOmission } from "@/server/domain/pr-omissions";
 import type { SecondarySessionRole } from "@/server/domain/run-session";
 
 const NOW = new Date("2026-12-09T09:00:00.000Z");
@@ -1194,6 +1196,24 @@ describe("the line that closes the Issue", () => {
     );
   });
 
+  test("refers to the Issue without closing it when the text keeps the Issue open", async () => {
+    const world = setUp({ issue: ISSUE, written: { keepsIssueOpen: true } });
+
+    await world.run();
+
+    expect(world.created[0]?.body).toStartWith(
+      "Added search.\n\nRefs #27\n\n<details>",
+    );
+  });
+
+  test("closes the Issue when the text does not keep it open", async () => {
+    const world = setUp({ issue: ISSUE, written: { keepsIssueOpen: false } });
+
+    await world.run();
+
+    expect(world.created[0]?.body).toContain("\n\nCloses #27\n\n");
+  });
+
   test("is not put for an Issue of another repository", async () => {
     const world = setUp({ issue: { ...ISSUE, repository: "acme/news" } });
 
@@ -1536,6 +1556,24 @@ describe("withRefreshedProse", () => {
     expect(
       refresh(`古い文\n\nCloses #27\n\n${OLD}`, REFRESH, ["Closes #27"]),
     ).toEqual({ body: `新しい文\n\nCloses #27\n\n${RECORD}`, replaced: true });
+  });
+
+  test("keeps the line that refers to the Issue when the factory put it instead of the closing line", () => {
+    expect(
+      withRefreshedProse(
+        `古い文\n\nRefs #27\n\n${OLD}`,
+        REFRESH,
+        RECORDS,
+        ["Closes #27"],
+        ["Refs #27"],
+      ),
+    ).toEqual({ body: `新しい文\n\nRefs #27\n\n${RECORD}`, replaced: true });
+  });
+
+  test("does not take the line that refers to the Issue when none was given", () => {
+    expect(
+      refresh(`古い文\n\nRefs #27\n\n${OLD}`, REFRESH, ["Closes #27"]).replaced,
+    ).toBe(false);
   });
 
   test("keeps the text a person added below the record byte for byte", () => {
@@ -2983,6 +3021,111 @@ describe("the claims of the body, in the record of a new pull request", () => {
       expect(
         world.created[0]?.body.split("ファクトリーの記録")[1],
       ).not.toContain("bun e2e");
+    });
+  });
+});
+
+describe("writePrText", () => {
+  const BY_HUMAN: PrOmission = {
+    part: "整理の時間",
+    reason: "まだ設定がない",
+    decidedBy: "human",
+  };
+  const BY_AGENT: PrOmission = {
+    part: "直しの回数",
+    reason: "定数を移す変更が大きい",
+    decidedBy: "agent",
+  };
+
+  // 形に沿った結果で答えさせる起動に、`answer` を返させて、PR の文を書かせる。
+  async function written(answer: unknown) {
+    const base = fakeContext(NOW);
+    const context = fakeContext(NOW, {
+      session: {
+        ...base.session,
+        keepsCache: () => false,
+        answer: async () => ({
+          ...COMPLETED,
+          resultText: "The text.",
+          structuredOutput: answer,
+        }),
+      },
+      lastMessage: { current: "Work summary." },
+      deps: {
+        factoryPrTemplate: "## 何を変えたか",
+        ids: { generate: () => "nonce" },
+        git: { ...NO_GIT, commitsBetween: async () => [] },
+        prText: {
+          jsonSchema: "{}",
+          parse: (value) =>
+            typeof value === "object" && value !== null && "title" in value
+              ? {
+                  title: "feat: add search",
+                  body: "Added search.",
+                  ...("omitted" in value && Array.isArray(value.omitted)
+                    ? { omitted: value.omitted }
+                    : {}),
+                }
+              : undefined,
+          parseText: () => undefined,
+        },
+      },
+    });
+    return writePrText(context, [], HEAD);
+  }
+
+  test("puts the section of the left out parts after the body", async () => {
+    const text = await written({ title: "t", omitted: [BY_HUMAN, BY_AGENT] });
+
+    expect(text.body).toBe(
+      [
+        "Added search.",
+        "",
+        "## 頼まれた範囲で入れなかったこと",
+        "",
+        "- 整理の時間",
+        "  - 理由: まだ設定がない",
+        "  - 人が承認した要件で外した",
+        "- 直しの回数",
+        "  - 理由: 定数を移す変更が大きい",
+        "  - エージェントの判断で入れなかった",
+      ].join("\n"),
+    );
+  });
+
+  test("says none when nothing was left out", async () => {
+    const text = await written({ title: "t", omitted: [] });
+
+    expect(text.body).toEndWith("## 頼まれた範囲で入れなかったこと\n\nなし");
+  });
+
+  test("closes the Issue when only the requirements left parts out", async () => {
+    const text = await written({ title: "t", omitted: [BY_HUMAN] });
+
+    expect(text.keepsIssueOpen).toBe(false);
+  });
+
+  test("keeps the Issue open when the agent left a part out", async () => {
+    const text = await written({ title: "t", omitted: [BY_HUMAN, BY_AGENT] });
+
+    expect(text.keepsIssueOpen).toBe(true);
+  });
+
+  test("keeps the Issue open when the answer has no left out parts", async () => {
+    const text = await written({ title: "t" });
+
+    expect(text).toMatchObject({
+      body: "Added search.\n\n## 頼まれた範囲で入れなかったこと\n\nエージェントの答えから読めなかったため、確かめられていません。",
+      keepsIssueOpen: true,
+    });
+  });
+
+  test("keeps the Issue open when the answer cannot be read", async () => {
+    const text = await written("unreadable");
+
+    expect(text).toMatchObject({
+      body: "The text.\n\n## 頼まれた範囲で入れなかったこと\n\nエージェントの答えから読めなかったため、確かめられていません。",
+      keepsIssueOpen: true,
     });
   });
 });

@@ -356,15 +356,19 @@ export function factoryClosedIssue(
  * 閉じるのは、`factoryClosedIssue` が決めた Issue だけで、`Closes #<番号>` を足す。
  * 本文は、足す前に `neutraliseClosingKeywords` を通す。エージェントが書いた閉じる語は残らないので、この行が、閉じる参照のただ1つになる。
  * 行を足す場所は、ファクトリーの記録の前である。記録の書き換え(`withRecord`)が、記録の前の文を残すため、行が1つのまま保たれる。
+ * 閉じないとき(`closes` が false)は、閉じる語の代わりに、参照する行(`Refs #<番号>`)を足す。頼まれた部分を入れなかった PR が、Issue を閉じないため(`closesIssue`)。
  *
  * @param issue 閉じる Issue。
  * @param pullRequest PR を作るリポジトリ。名前と、登録した GitHub の ID(なければ null)。
+ * @param closes Issue を閉じるか。省くと閉じる。
  * @returns 足す文の並び。足さないときは空。
  */
 export function closingSections(
   issue: ClosedIssue,
   pullRequest: RepositoryOwner,
+  closes = true,
 ): string[] {
   const closed = factoryClosedIssue(issue, pullRequest);
-  return closed === undefined ? [] : [`Closes #${closed.number}`];
+  if (closed === undefined) return [];
+  return [`${closes ? "Closes" : "Refs"} #${closed.number}`];
 }

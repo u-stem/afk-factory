@@ -16,8 +16,10 @@ import {
 import type { FindingDeclineReason } from "@/server/domain/finding-fix-eligibility";
 import type { InputRequestFacts } from "@/server/domain/input-request";
 import type { MergeConflict } from "@/server/domain/merge-conflict";
+import { PR_OMISSION_LIMITS } from "@/server/domain/pr-omissions";
 import {
   PR_TEXT_BODY_MARKER,
+  PR_TEXT_OMITTED_MARKER,
   PR_TEXT_TITLE_MARKER,
 } from "@/server/domain/pr-text-answer";
 import type { FailureKind } from "@/server/domain/run";
@@ -1057,8 +1059,22 @@ const PR_TEXT_ANSWER_FORMAT_LINES = [
   "- 答えは、次の形の文字列だけにしてください。前置きも後書きも、コードの囲みも付けないでください。",
   `  - 1行目は \`${PR_TEXT_TITLE_MARKER}\` だけにします。`,
   "  - 2行目は題です。1行で書きます。",
-  `  - 3行目は \`${PR_TEXT_BODY_MARKER}\` だけにします。`,
-  "  - 4行目から後ろが、すべて本文です。",
+  `  - 3行目は \`${PR_TEXT_OMITTED_MARKER}\` だけにします。`,
+  `  - 4行目から、\`${PR_TEXT_BODY_MARKER}\` の行の前までは、\`omitted\` の JSON の並びです。なければ \`[]\` と書きます。`,
+  `  - 次の行は \`${PR_TEXT_BODY_MARKER}\` だけにします。`,
+  "  - その次の行から後ろが、すべて本文です。",
+].join("\n");
+
+// 頼まれた範囲で入れなかった部分を、`omitted` に挙げさせる頼み。節と、Issue を閉じるかは、ファクトリーが決める(`omissionsSection`、`closesIssue`)。
+const OMITTED_RULE = [
+  "- `omitted` に、作業項目で頼まれたが、この PR で入れなかった部分を、1件ずつ挙げてください。1つも入れ忘れないでください。なければ、空にしてください。",
+  "  - 一覧は、承認した要件の「今回はしないこと」と、作業の最後のメッセージに書いた、入れなかった部分から作ってください。",
+  "  - `part` に、入れなかった部分を、`reason` に、入れなかった理由を、それぞれ1文で書きます。",
+  "  - `decidedBy` は、人が承認した要件の「今回はしないこと」にあるか、人が要件のやり直しの注文で外した部分だけを `human` にします。",
+  "  - それ以外の、自分の判断で入れなかった部分と、入れられなかった部分は、`agent` にします。どちらか迷うときも、`agent` にします。",
+  `  - \`omitted\` は${PR_OMISSION_LIMITS.omitted}件まで、\`part\` は${PR_OMISSION_LIMITS.part}字、\`reason\` は${PR_OMISSION_LIMITS.reason}字までです。`,
+  "  - `omitted` は、ファクトリーが「頼まれた範囲で入れなかったこと」の節として本文に足すので、本文には書かないでください。",
+  "  - `agent` の部分が1つでもあると、この PR は Issue を閉じず、参照だけをします。頼んだことを終えないまま、Issue が閉じないためです。",
 ].join("\n");
 
 /**
@@ -1070,7 +1086,9 @@ const PR_TEXT_ANSWER_FORMAT_LINES = [
  *
  * 題は、この作業のコミットのメッセージの件名と、同じ形と言語で書かせる。件名は、エージェントが書いた信頼しないデータなので、区切りに入れて渡す。
  *
- * `answer` が `text` のときは、答えの形も頼む。道具を渡したまま答えさせる起動は、`--json-schema` を使えないので、題と本文を決まった行で分けた文字列で答えさせる(`parsePrTextAnswer`)。道具は呼び出さないよう添える。
+ * `answer` が `text` のときは、答えの形も頼む。道具を渡したまま答えさせる起動は、`--json-schema` を使えないので、題と、入れなかった部分と、本文を決まった行で分けた文字列で答えさせる(`parsePrTextAnswer`)。道具は呼び出さないよう添える。
+ *
+ * 頼まれた範囲で入れなかった部分は、本文と分けて、誰が外したかを添えて挙げさせる(`OMITTED_RULE`)。ファクトリーが、節を足し、Issue を閉じるかを決める。
  *
  * @param template PR の本文の型。
  * @param nextNonce 区切りの名前に付ける値を作る関数。
@@ -1103,6 +1121,7 @@ export function prTextPrompt(
       ? [PR_TEXT_ANSWER_FORMAT_LINES, NO_TOOL_CALLS_LINE]
       : []),
     UNVERIFIED_RULE,
+    OMITTED_RULE,
     ...changedTestLines(changedTests, fenced.nonce, false),
     CHECKS_RECORD_RULE,
     "- ファイルを編集したり、コミットしたりしないでください。作業は検証を通ったまま、ファクトリーが push します。",
