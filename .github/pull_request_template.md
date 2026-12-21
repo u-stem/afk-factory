@@ -1,7 +1,7 @@
 <!--
 タイトルと本文の決まり
 - タイトルは、Conventional Commits の形（`<type>: <説明>`）で、英語で書く
-  - type は、コミットと同じものを使う
+  - type は、コミットと同じく、`@commitlint/config-conventional` の type を使う
 - 本文は、日本語で書く
 - 決まりの元は、`CLAUDE.md` の「プルリクエスト」である
 -->
