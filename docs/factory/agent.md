@@ -198,6 +198,7 @@
     - 実装の方法は、書かせない
     - 書き換えも、コミットも、push も、させない
     - 読み終えた後に、決まった形の要件を、別の起動で頼む
+      - 起こし方は、PR の文と同じに、2通りある（「PR の文を書かせる起動」）
     - 頼む文の SSOT は `src/server/application/run-work-item-requirements-prompts.ts` である
       - 読ませる頼みは `requirementsPrompt`、要件は `requirementsReportPrompt` である
     - 起動の流れの SSOT は `src/server/application/run-work-item-gate-document.ts` である
@@ -208,6 +209,7 @@
       - タイトルと説明は、データとして伝える
     - 書き換えも、コミットも、push も、させない
     - 読み終えた後に、決まった形の設計を、別の起動で頼む
+      - 起こし方は、PR の文と同じに、2通りある（「PR の文を書かせる起動」）
     - 頼む文の SSOT は `src/server/application/run-work-item-design-prompts.ts` である
       - 読ませる頼みは `designPrompt`、設計は `designReportPrompt` である
     - 起動の流れの SSOT は `src/server/application/run-work-item-gate-document.ts` である
@@ -344,6 +346,7 @@
     - 新しいセッションで始め、主のセッションの文脈を持たない
     - ファイルもブランチも変えられず、コマンドも動かせない
     - MCP サーバーとフックは、渡さない
+      - 文書を書かせる起動で、呼び出しを断るフックだけは、動かす
     - 作業のフォルダは、準備を終えた、着手のコミットのものである
     - 作業のフォルダの外を読んだ数を、読んだ場所の確かめが数える
   - PR 前のレビューの指摘は、主のセッションを続けて、ふつうの道具で直させる
@@ -376,6 +379,7 @@
     - 調査の報告
     - PR 前のレビューの報告
     - PR のレビューの、コードを動かしてよいかの答えと、報告
+    - 要件と設計の文書
   - 2つの条件は、次のとおりである
     - 答えのモデルが、直前の起動のモデルと同じである
     - プロダクトの拡張が、フックを持たない
@@ -853,6 +857,8 @@
 - PR 前のレビューの報告
 - PR のレビューの、コードを動かしてよいかの答え
 - PR のレビューの報告
+- 要件の文書
+- 設計の文書
 
 起こし方は、どれも、2つの条件で決まる。
 次の2つがどちらも満たされるときだけ、直前の起動と同じ道具を渡したまま、呼び出しを断る。
@@ -938,6 +944,14 @@
       - PR 前のレビューの報告: `run-work-item-pre-review-prompts.ts` の `preReviewReportPrompt`
     - 読んだ値は、`--json-schema` の答えと同じ検査を通す
       - 検査は、`REVIEW_TRIAGE_FORMAT` と `REVIEW_REPORT_FORMAT` である
+  - 要件と設計の文書も、`json` の囲み1つで書かせる
+    - 欄に並びがあるため
+    - 頼む文の SSOT は、次の2つである
+      - 要件: `run-work-item-requirements-prompts.ts` の `requirementsReportPrompt`
+      - 設計: `run-work-item-design-prompts.ts` の `designReportPrompt`
+    - 中身の形と上限は、`--json-schema` で答えさせるときと同じである
+    - 読んだ値は、`--json-schema` の答えと同じ検査を通す
+      - 検査は、`REQUIREMENTS_FORMAT` と `DESIGN_FORMAT` である
   - 修正依頼の答えと、本文だけの書き直しも、`json` の囲み1つで書かせる
     - 答えが並びを持つため
     - 頼む文の SSOT は、`run-work-item-prompts.ts` にある
