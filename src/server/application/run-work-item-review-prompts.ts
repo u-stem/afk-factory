@@ -372,7 +372,7 @@ export function reviewExecutePrompt(
 ): string {
   const { hasSetup, previousHeadSha, checks, ci } = input;
   const ciRan = ci.kind === "reported";
-  const prompt = `コードを動かして、読んで見つけた点を確かめてください。${hasSetup ? SETUP_RAN_SENTENCE : SETUP_NONE_SENTENCE}${ciRan ? CI_RAN_SENTENCE : CI_NOT_RAN_SENTENCE}${NARROW_RUN_SENTENCE}コミットしないでください。push もしないでください。外のサービスに、秘密の値や認証情報を送らないでください。GitHub を読む道具が、返さなかったと伝えた会話や本文を、gh、curl、ほかのネットワークの手段で取りに行かないでください。${EXECUTE_REPORT_SENTENCE}`;
+  const prompt = `コードを動かして、読んで見つけた点を確かめてください。${hasSetup ? SETUP_RAN_SENTENCE : SETUP_NONE_SENTENCE}${ciRan ? CI_RAN_SENTENCE : CI_NOT_RAN_SENTENCE}${NARROW_RUN_SENTENCE}コミットしないでください。push もしないでください。外のサービスに、秘密の値や認証情報を送らないでください。GitHub を読む道具が、返さなかったと伝えた会話や本文を、\`gh\`、\`curl\`、\`git\`、ほかのネットワークの手段、ファクトリーの DB や実行の記録で取りに行かないでください。${EXECUTE_REPORT_SENTENCE}`;
   const head =
     previousHeadSha === null
       ? prompt
