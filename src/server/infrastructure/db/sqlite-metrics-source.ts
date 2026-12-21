@@ -616,7 +616,7 @@ function readPrePrRecordsOfRuns(
 // - PR を作った実行(`origin_run_id` がない実行)で、実行が GitHub の ID を持てば、PR の記録の ID と同じ
 //   ID を持たない実行は、元の Issue の記録とプロダクトの登録の ID を照らさず、表記と番号だけで結ぶ
 // 同じ PR を作った実行が複数あって、同じコミットを push していれば、最後の記録がレビューした記録である実行のうち、いちばん新しい実行を取る。
-// 最後の記録を読み戻せない実行は、レビューした記録を持たないものとして扱う。
+// 最後の記録を読み戻せない実行は、レビューした記録でないとは言えないので、古い実行へ下がらず、組から外す。
 // PR 後のレビューの報告は、読み戻せなければ組から外す(`readReviews` と同じ)。
 // 指摘について何も言えない報告は、組に入れるが、数えるときに外す。
 function readPrePrPairs(
@@ -692,9 +692,15 @@ function readPrePrPairs(
   return rows.flatMap((row) => {
     if (seen.has(row.reviewId)) return [];
     const records = recordsOfRun.get(row.creationRunId) ?? [];
+    const last = records.at(-1);
+    // 最後の記録を読み戻せない実行は、レビューした記録でないとは言えないので、古い実行へ下がらずに外す。
+    if (last?.outcome === "failed" && last.reason === "unreadable_record") {
+      seen.add(row.reviewId);
+      return [];
+    }
     // 最後の記録がレビューした記録でない実行は、組にせず、同じ PR を作った、次に新しい実行を見る。
     // 下がるかは最後の記録の結果だけで決まる。最後がレビューした記録なら、印が null でも、この実行で決める。
-    if (records.at(-1)?.outcome !== "reviewed") return [];
+    if (last?.outcome !== "reviewed") return [];
     seen.add(row.reviewId);
     const post = parseStoredReviewReport(row.post);
     // 報告を読み戻せない PR 後のレビューは、`readReviews` と同じく外す。

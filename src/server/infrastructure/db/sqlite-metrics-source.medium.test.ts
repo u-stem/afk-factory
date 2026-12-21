@@ -2201,6 +2201,19 @@ describe("the pre-PR reviews", () => {
       ]);
     });
 
+    test("leaves out a pull request whose newer run's last pre-PR record cannot be read, not taking an older run", () => {
+      addItem("item-again");
+      addRun("run-again", "item-again", INSIDE, {
+        result: "succeeded",
+        prNumber: 7,
+        pushedSha: HEAD,
+      });
+      addPrePr("run-again", { report: "{broken" });
+      addPostReview("run-post", { report: report({}, ["nits"]) });
+
+      expect(read().prePrReviews.pairs).toEqual([]);
+    });
+
     test("leaves out a review of another head", () => {
       addPostReview("run-post", { headSha: OTHER_HEAD });
 
