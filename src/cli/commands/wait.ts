@@ -303,7 +303,7 @@ async function run(args: ParsedArgs, context: Context): Promise<void> {
 export const waitCommand: CommandSpec = {
   name: "wait",
   group: "見る",
-  summary: "項目の状態が変わるか、人の出番が来るまで待つ",
+  summary: "項目に何か起きるか、全体の人の出番が増えるまで待つ",
   positionals: [{ name: "項目", optional: true, candidates: "item" }],
   options: { timeout: TIMEOUT_OPTION },
   examples: [
