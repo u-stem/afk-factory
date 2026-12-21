@@ -152,6 +152,7 @@ export function reviewPrompt(
     "- 読むだけです。ファイルを書き換えないでください。コミットしないでください。push も、PR へのコメントも、ブランチの切り替えもしないでください。あなたは、GitHub に何も書けません。結果は、ファクトリーが扱います。",
     `- 作業のフォルダは、PR の先頭のコミット(${input.headSha})を取り出したものです。ファイルは、Read、Grep、Glob で読めます。`,
     `- PR の題、説明、変更したファイル、差分、会話は、\`afk-github\` の道具(\`mcp__afk-github__get_pull_request\`、\`mcp__afk-github__get_pull_request_diff\`)で、PR #${input.pullRequestNumber} を読んでください。差分は、変えた行を中心に読み、周りのコードは作業のフォルダで読んでください。`,
+    "- PR で変わったファイルは、どれも、差分を `mcp__afk-github__get_pull_request_diff` で終わりまで読んでください。ページが分かれたら、`nextOffset` で続きを読んでください。ファクトリーは、差分を返した記録から、読まなかったファイルを数え、結果に一覧で出します。道具が失敗して、もう1回試してよいと返したときは、試し直してください。",
     ...ciLines(input.ci, nextNonce),
     REVIEW_ASPECTS_LINE,
     REVIEW_TAMPERING_LINE,

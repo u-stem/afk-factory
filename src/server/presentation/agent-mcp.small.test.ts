@@ -318,7 +318,7 @@ describe("the transport", () => {
 
     test("name the facts that replace what was withheld", async () => {
       expect(await instructionsOf()).toContain(
-        "titleWithheld, bodyWithheld, headWithheld, filesWithheld, checksWithheld, diffWithheld, withheldTitles, withheldHeads, withheldComments, withheldReviews and a notice",
+        "titleWithheld, bodyWithheld, headWithheld, filesWithheld, checksWithheld, diffWithheld, withheldTitles, withheldHeads, withheldComments, withheldReviews, withheldFactoryComments, withheldFactoryReviews and a notice",
       );
     });
 
@@ -959,6 +959,8 @@ describe("tools/list", () => {
     ["get_pull_request", "checkCounts"],
     ["get_pull_request", "withheldComments"],
     ["get_pull_request", "withheldReviews"],
+    ["get_pull_request", "withheldFactoryComments"],
+    ["get_pull_request", "withheldFactoryReviews"],
     ["get_pull_request_diff", "diffWithheld"],
     ["list_pull_requests", "withheldTitles"],
     ["list_pull_requests", "withheldHeads"],

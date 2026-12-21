@@ -1017,6 +1017,33 @@ export function createGitWorkspace(options: {
     });
   }
 
+  async function textDiff(
+    fullName: string,
+    from: string,
+    to: string,
+  ): Promise<string> {
+    requireCommitSha(from, to);
+    return inView(fullName, (view) =>
+      must(
+        "diff",
+        [
+          "--no-color",
+          "--no-renames",
+          "--no-textconv",
+          "--no-ext-diff",
+          // 利用者の設定の `diff.noprefix` などに左右されず、`gh pr diff` と同じ接頭辞にする。
+          "--src-prefix=a/",
+          "--dst-prefix=b/",
+          ...DIFF_GUARDS,
+          from,
+          to,
+          "--",
+        ],
+        { gitDir: view, env: ISOLATED_GIT_ENV },
+      ),
+    );
+  }
+
   return {
     async sync(fullName, branch) {
       if (!isFullName(fullName)) {
@@ -1465,6 +1492,7 @@ export function createGitWorkspace(options: {
     },
 
     treeDiff,
+    textDiff,
 
     mergeForResolution,
 

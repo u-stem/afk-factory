@@ -1,6 +1,10 @@
 import { describe, expect, test } from "bun:test";
 
-import { diffForFile, pageOfText } from "@/server/domain/diff-text";
+import {
+  diffForFile,
+  filesCoveredBy,
+  pageOfText,
+} from "@/server/domain/diff-text";
 
 const EDIT_A = [
   "diff --git a/src/a.ts b/src/a.ts",
@@ -329,6 +333,129 @@ describe("diffForFile", () => {
 
       expect(diffForFile(open, "x")).toBeNull();
     });
+  });
+});
+
+describe("filesCoveredBy", () => {
+  const whole = EDIT_A + EDIT_B;
+  const range = (start: number, end: number) => ({ start, end });
+
+  test("returns every file of a range that covers the whole diff", () => {
+    expect(filesCoveredBy(whole, [range(0, whole.length)])).toEqual([
+      "src/a.ts",
+      "src/b.ts",
+    ]);
+  });
+
+  test("leaves out a file whose section ends after the ranges", () => {
+    expect(filesCoveredBy(whole, [range(0, EDIT_A.length + 5)])).toEqual([
+      "src/a.ts",
+    ]);
+  });
+
+  test("counts a section that pages read one after another cover", () => {
+    const pages = [
+      range(EDIT_A.length + 5, whole.length),
+      range(0, EDIT_A.length + 5),
+    ];
+    expect(filesCoveredBy(whole, pages)).toEqual(["src/a.ts", "src/b.ts"]);
+  });
+
+  test("leaves out a file whose section began before the ranges", () => {
+    expect(
+      filesCoveredBy(whole, [range(EDIT_A.length + 5, whole.length)]),
+    ).toEqual([]);
+  });
+
+  test("does not count the last file for a range of only its last character", () => {
+    expect(
+      filesCoveredBy(whole, [range(whole.length - 1, whole.length)]),
+    ).toEqual([]);
+  });
+
+  test("leaves out a file whose section has a gap between the ranges", () => {
+    const pages = [
+      range(0, EDIT_A.length + 5),
+      range(EDIT_A.length + 10, whole.length),
+    ];
+    expect(filesCoveredBy(whole, pages)).toEqual(["src/a.ts"]);
+  });
+
+  test("counts ranges that overlap", () => {
+    const pages = [
+      range(0, whole.length - 3),
+      range(EDIT_A.length, whole.length),
+    ];
+    expect(filesCoveredBy(whole, pages)).toEqual(["src/a.ts", "src/b.ts"]);
+  });
+
+  test("ignores an empty range", () => {
+    expect(
+      filesCoveredBy(whole, [range(EDIT_A.length, EDIT_A.length)]),
+    ).toEqual([]);
+  });
+
+  test("returns both paths of a rename once each", () => {
+    const rename = [
+      "diff --git a/old.ts b/new.ts",
+      "similarity index 100%",
+      "rename from old.ts",
+      "rename to new.ts",
+      "",
+    ].join("\n");
+    expect(
+      filesCoveredBy(rename + rename, [range(0, rename.length * 2)]),
+    ).toEqual(["old.ts", "new.ts"]);
+  });
+
+  describe("a path split into two sections", () => {
+    // 種類の変更(ファイルからシンボリックリンクへ)は、消す節と足す節に分かれる。
+    const removed = [
+      "diff --git a/src/link b/src/link",
+      "deleted file mode 100644",
+      "--- a/src/link",
+      "+++ /dev/null",
+      "@@ -1 +0,0 @@",
+      "-text",
+      "",
+    ].join("\n");
+    const added = [
+      "diff --git a/src/link b/src/link",
+      "new file mode 120000",
+      "--- /dev/null",
+      "+++ b/src/link",
+      "@@ -0,0 +1 @@",
+      "+target",
+      "",
+    ].join("\n");
+    const split = removed + EDIT_B + added;
+
+    test("does not count the path when only its first section is covered", () => {
+      expect(
+        filesCoveredBy(split, [range(0, removed.length + EDIT_B.length)]),
+      ).toEqual(["src/b.ts"]);
+    });
+
+    test("does not count the path when only its last section is covered", () => {
+      expect(
+        filesCoveredBy(split, [
+          range(removed.length + EDIT_B.length, split.length),
+        ]),
+      ).toEqual([]);
+    });
+
+    test("counts the path when all its sections are covered", () => {
+      expect(
+        filesCoveredBy(split, [
+          range(0, removed.length),
+          range(removed.length + EDIT_B.length, split.length),
+        ]),
+      ).toEqual(["src/link"]);
+    });
+  });
+
+  test("returns nothing for text without sections", () => {
+    expect(filesCoveredBy("no diff here", [range(0, 12)])).toEqual([]);
   });
 });
 

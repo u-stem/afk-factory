@@ -384,6 +384,7 @@ function setUp(options: Options = {}) {
       },
       writePatch: async () => {},
       treeDiff: async () => [],
+      textDiff: async () => "",
       listSymlinks: async () => [],
       readBlob: async () => ({ kind: "text", text: "" }),
       readTreeFile: async () => ({ kind: "absent" }),
@@ -594,6 +595,8 @@ function setUp(options: Options = {}) {
       settle: () => {},
       beginReads: () => {},
       endReads: () => {},
+      recordChanges: () => {},
+      markDiffRead: () => {},
     },
     wait: async () => {},
   });

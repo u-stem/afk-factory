@@ -280,6 +280,39 @@ describe("the cases that leave the change summary out", () => {
     ]);
   });
 
+  test("hands the range and its files before measuring the rest", async () => {
+    const world = setUp({ blobs: {} });
+    const handed: unknown[] = [];
+
+    await readReviewChangeSummary(world.context, TARGET, (changes) => {
+      handed.push(changes);
+    });
+
+    expect(handed).toEqual([
+      {
+        base: MERGE_BASE,
+        files: [
+          "src/cache.ts",
+          "package.json",
+          "docs/guide.md",
+          "logo.png",
+          "src/cache.test.ts",
+        ],
+      },
+    ]);
+  });
+
+  test("hands no range when the diff cannot be read", async () => {
+    const world = setUp({ treeDiffFails: true });
+    const handed: unknown[] = [];
+
+    await readReviewChangeSummary(world.context, TARGET, (changes) => {
+      handed.push(changes);
+    });
+
+    expect(handed).toEqual([]);
+  });
+
   test("does not log a failure that follows a stop of the run", async () => {
     const world = setUp({ stopsWhileReading: true });
 

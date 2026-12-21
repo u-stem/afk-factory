@@ -49,6 +49,7 @@ import {
   toInlineFindings,
 } from "@/server/infrastructure/db/inline-findings";
 import type { AppDatabase } from "@/server/infrastructure/db/open-database";
+import { unreadFilesOfRow } from "@/server/infrastructure/db/review-diff-reads";
 import {
   githubPullRequests,
   pullRequestReviewComments,
@@ -203,6 +204,8 @@ export function createSqliteReviewPostStore(db: AppDatabase): ReviewPostStore {
         readsOutside: pullRequestReviews.readsOutside,
         readsUnconfirmed: pullRequestReviews.readsUnconfirmed,
         readsUnknown: pullRequestReviews.readsUnknown,
+        changes: pullRequestReviews.changes,
+        diffReadFiles: pullRequestReviews.diffReadFiles,
         requestedAt: pullRequestReviews.postRequestedAt,
         reviewReport: runs.reviewReport,
         startedAt: runs.startedAt,
@@ -280,6 +283,7 @@ export function createSqliteReviewPostStore(db: AppDatabase): ReviewPostStore {
               unconfirmed: row.readsUnconfirmed,
               unknown: row.readsUnknown,
             },
+            unreadFiles: unreadFilesOfRow(row.changes, row.diffReadFiles),
             report: stored.report,
             previousFindings: previousFindingsOf(stored.report),
             startedAt: row.startedAt,
@@ -923,6 +927,8 @@ export function createSqliteReviewPostStore(db: AppDatabase): ReviewPostStore {
           readsOutside: pullRequestReviews.readsOutside,
           readsUnconfirmed: pullRequestReviews.readsUnconfirmed,
           readsUnknown: pullRequestReviews.readsUnknown,
+          changes: pullRequestReviews.changes,
+          diffReadFiles: pullRequestReviews.diffReadFiles,
           requestedAt: pullRequestReviews.postRequestedAt,
           post: pullRequestReviewPosts,
         })
@@ -998,6 +1004,7 @@ export function createSqliteReviewPostStore(db: AppDatabase): ReviewPostStore {
             unconfirmed: row.readsUnconfirmed,
             unknown: row.readsUnknown,
           },
+          unreadFiles: unreadFilesOfRow(row.changes, row.diffReadFiles),
         });
       }
       return views;

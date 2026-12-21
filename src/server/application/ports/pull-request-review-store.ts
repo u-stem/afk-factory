@@ -3,6 +3,7 @@ import type { ChangeRequestReplyKind } from "@/server/domain/change-request";
 import type { ReviewDraft } from "@/server/domain/factory-settings";
 import type { FixConsentFacts } from "@/server/domain/finding-fix-rereview";
 import type {
+  ReviewChanges,
   ReviewMode,
   ReviewReads,
   ReviewReport,
@@ -120,6 +121,10 @@ export type PullRequestReviewRecord = ReviewExecution & {
   readonly previous: HandedPrevious | null;
   /** 読むだけの起動が、作業のフォルダの中だけを読んだかの確かめ。レビューの結果を GitHub に書く前の関所が読む。 */
   readonly reads: ReviewReads;
+  /** 準備のときに手元の複製で決めた、PR の変更の範囲。決められなかったときと、準備で書く前は null。 */
+  readonly changes: ReviewChanges | null;
+  /** ファクトリーが、エージェントに差分を終わりまで返したファイル。`changes` のファイルだけを、初めて返した順に持つ。 */
+  readonly diffRead: readonly string[];
   readonly createdAt: Date;
 };
 
@@ -136,15 +141,34 @@ export interface PullRequestReviewStore {
    * 同じトランザクションで、PR の受け取り待ちの再レビューを消す。きっかけが `reply` なら、まだ結んでいない返信を、この記録に結ぶ。
    * 読んだ場所の確かめ(`reads`)は、書き換えない。準備からやり直す実行は、まだ読んでいない。
    * 見せた前のレビューの結果(`previous`)は、消す。頼みは、準備の後に、作り直す。
+   * 変更の範囲(`changes`)と、差分を返したファイル(`diffRead`)も、消す。準備からやり直す実行は、先頭が進んでいることがあるため。範囲は、続けて `recordChanges` で書く。
    *
    * @param review 書く記録。
    */
   record(
     review: Omit<
       PullRequestReviewRecord,
-      keyof ReviewExecution | "reads" | "previous"
+      keyof ReviewExecution | "reads" | "previous" | "changes" | "diffRead"
     >,
   ): void;
+
+  /**
+   * 準備のときに決めた、PR の変更の範囲を、実行の記録に書く。
+   *
+   * @param runId 実行の ID。
+   * @param changes 変更の範囲。決められなかったときは null。
+   */
+  recordChanges(runId: string, changes: ReviewChanges | null): void;
+
+  /**
+   * エージェントに差分を終わりまで返したファイルを、実行の記録に足す。
+   *
+   * 変更の範囲(`changes`)にないファイルと、もう足したファイルは、足さない。範囲がなければ、何も足さない。
+   *
+   * @param runId 実行の ID。
+   * @param files 差分を終わりまで返したファイルのパス。
+   */
+  markDiffRead(runId: string, files: readonly string[]): void;
 
   /**
    * 実行の記録を返す。
