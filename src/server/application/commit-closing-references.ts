@@ -67,12 +67,43 @@ export async function readCommitClosingReferences(
   from: string,
   to: string,
 ): Promise<CommitClosingRead> {
+  return (await readCommitClosingReadings(deps, run, productId, from, to))
+    .closing;
+}
+
+/**
+ * PR に入るコミットのメッセージの閉じる語に続く参照を、ファクトリーの行が閉じるときと、閉じないときの2通りで読む。
+ *
+ * コミットは1回だけ読む。読む範囲と形は、`readCommitClosingReferences` と同じである。
+ * 閉じないとき(ファクトリーの行が `Refs` のとき)は、ファクトリーの Issue への参照も数える。
+ * その Issue を閉じるのは、コミットのメッセージの閉じる語だけになるため。
+ *
+ * @param deps 元の Issue と、リポジトリの行を読む保存先と、git。
+ * @param run 作業項目の ID と、PR を作るリポジトリの名前。
+ * @param productId 作業項目が今使うプロダクトの ID。決まっていなければ null。
+ * @param from 範囲の起点のコミット。含めない。PR ぜんたいの起点を渡す。
+ * @param to 範囲の終わりのコミット。含める。
+ * @returns `closing` は、ファクトリーの行が Issue を閉じるときの参照。`keepingOpen` は、閉じないときの参照。
+ */
+export async function readCommitClosingReadings(
+  deps: ClosingDeps,
+  run: { readonly workItemId: string; readonly repository: string },
+  productId: string | null,
+  from: string,
+  to: string,
+): Promise<{
+  readonly closing: CommitClosingRead;
+  readonly keepingOpen: CommitClosingRead;
+}> {
   const commits = await deps.git.commitsBetween(run.repository, from, to);
   const target = closingTarget(deps, run, productId);
-  return commitClosingReferences(
-    commits,
-    target === undefined
-      ? undefined
-      : factoryClosedIssue(target.issue, target.pullRequest),
-  );
+  return {
+    closing: commitClosingReferences(
+      commits,
+      target === undefined
+        ? undefined
+        : factoryClosedIssue(target.issue, target.pullRequest),
+    ),
+    keepingOpen: commitClosingReferences(commits, undefined),
+  };
 }

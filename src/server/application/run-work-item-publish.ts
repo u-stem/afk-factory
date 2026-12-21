@@ -1,7 +1,7 @@
 import { checkAddedDependencies } from "@/server/application/check-added-dependencies";
 import {
   closingTarget,
-  readCommitClosingReferences,
+  readCommitClosingReadings,
 } from "@/server/application/commit-closing-references";
 import {
   findCurrentDesignOfFlow,
@@ -225,11 +225,15 @@ export async function publish(
       );
     }
   }
-  const { flagChanges, counted, dependencies, flags, summary, risk } = plan;
+  const { flagChanges, counted, dependencies } = plan;
   const target: Target =
     existing === undefined
       ? await newTarget(context, () => writeText(flagChanges, verified.head))
       : { kind: "existing", pullRequest: existing };
+  // 閉じるかは、本文を書かせた後に決まる。閉じないときは、コミットの閉じる語がファクトリーの Issue を閉じることも、印に出す。
+  // 前の流れが作った PR は、閉じる行を決め直さないので、閉じるときの印のままにする。
+  const { flags, summary, risk } =
+    target.kind === "new" && !target.closes ? plan.keepingOpen : plan;
   // 本文のコマンドと主張を、記録と照らす。記録するだけで、止める合図のほかは、PR の作り方を変えない。
   // 照らす間に、道具を持たない新しいセッションを、1回だけ起動する。起動は、ここで終わる。この後にエージェントを起動する手順はない。
   // 使う PR(前の流れが作った PR)は、起動せず、この実行が前の流れで保存した結果を、そのまま使う。
@@ -378,6 +382,11 @@ type PushPlan = {
   readonly flags: readonly ReviewFlag[];
   readonly summary: ChangeSummary | undefined;
   readonly risk: RiskAssessment | undefined;
+  /**
+   * ファクトリーの行が Issue を閉じないとき(`Target.closes` が false)の、印と変更の要約と危険度。
+   * コミットのメッセージの、ファクトリーの Issue を閉じる語も、印に数える。
+   */
+  readonly keepingOpen: FlagsAndRisk;
 };
 
 /**
@@ -410,7 +419,7 @@ async function planPush(
   const flagChanges = withDeletedLines(changes, counted);
   const { added, links } = await readPushScope(context, verified.head, changes);
   const ciPaths = ciFilePaths(changes, links);
-  const closingReferences = await readCommitClosingReferences(
+  const closingReadings = await readCommitClosingReadings(
     deps,
     run,
     context.item.effectiveProductId,
@@ -429,15 +438,22 @@ async function planPush(
     ciFilePaths(added, links),
     approvedHeads,
   );
-  const { flags, summary, risk } = decideFlagsAndRisk(context, verified, {
+  const decide = (closingReferences: CommitClosingRead) =>
+    decideFlagsAndRisk(context, verified, {
+      flagChanges,
+      counted,
+      ciPaths,
+      closingReferences,
+      skippedTests,
+      dropTestChangedFlag: false,
+    });
+  return {
     flagChanges,
     counted,
-    ciPaths,
-    closingReferences,
-    skippedTests,
-    dropTestChangedFlag: false,
-  });
-  return { flagChanges, counted, dependencies, flags, summary, risk };
+    dependencies,
+    ...decide(closingReadings.closing),
+    keepingOpen: decide(closingReadings.keepingOpen),
+  };
 }
 
 /**
@@ -493,6 +509,13 @@ export function factoryClosingLines(
     ? []
     : closingSections(target.issue, target.pullRequest, closes);
 }
+
+// 人の確認が要る変更の印と、変更の要約と、危険度(`decideFlagsAndRisk`)。
+type FlagsAndRisk = {
+  readonly flags: readonly ReviewFlag[];
+  readonly summary: ChangeSummary | undefined;
+  readonly risk: RiskAssessment | undefined;
+};
 
 // 作る PR。前の流れが作った PR を使うか、新しく作るか。
 type Target =
@@ -1448,11 +1471,7 @@ export function decideFlagsAndRisk(
     readonly skippedTests: TestScan;
     readonly dropTestChangedFlag: boolean;
   },
-): {
-  readonly flags: readonly ReviewFlag[];
-  readonly summary: ChangeSummary | undefined;
-  readonly risk: RiskAssessment | undefined;
-} {
+): FlagsAndRisk {
   const {
     flagChanges,
     counted,

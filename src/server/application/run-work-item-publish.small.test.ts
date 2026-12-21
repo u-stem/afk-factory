@@ -1214,6 +1214,32 @@ describe("the line that closes the Issue", () => {
     expect(world.created[0]?.body).toContain("\n\nCloses #27\n\n");
   });
 
+  test("flags a commit message that closes the Issue when the text keeps the Issue open", async () => {
+    const world = setUp({
+      issue: ISSUE,
+      written: { keepsIssueOpen: true },
+      messages: ["Closes #27"],
+    });
+
+    await world.run();
+
+    expect(world.finished[0]?.changeSummary?.flags).toEqual([
+      { kind: "closing_reference", count: 1 },
+    ]);
+  });
+
+  test("does not flag a commit message that closes the Issue the line also closes", async () => {
+    const world = setUp({
+      issue: ISSUE,
+      written: { keepsIssueOpen: false },
+      messages: ["Closes #27"],
+    });
+
+    await world.run();
+
+    expect(world.finished[0]?.changeSummary?.flags).toEqual([]);
+  });
+
   test("is not put for an Issue of another repository", async () => {
     const world = setUp({ issue: { ...ISSUE, repository: "acme/news" } });
 
