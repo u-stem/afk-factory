@@ -3063,18 +3063,21 @@ describe("writePrText", () => {
     decidedBy: "agent",
   };
 
-  // 形に沿った結果で答えさせる起動に、`answer` を返させて、PR の文を書かせる。
+  // 形に沿った結果で答えさせる起動に、`answer` を返させて、PR の文を書かせる。`RunFailure` なら、起動が投げる。
   async function written(answer: unknown) {
     const base = fakeContext(NOW);
     const context = fakeContext(NOW, {
       session: {
         ...base.session,
         keepsCache: () => false,
-        answer: async () => ({
-          ...COMPLETED,
-          resultText: "The text.",
-          structuredOutput: answer,
-        }),
+        answer: async () => {
+          if (answer instanceof RunFailure) throw answer;
+          return {
+            ...COMPLETED,
+            resultText: "The text.",
+            structuredOutput: answer,
+          };
+        },
       },
       lastMessage: { current: "Work summary." },
       deps: {
@@ -3134,6 +3137,16 @@ describe("writePrText", () => {
     const text = await written({ title: "t", omitted: [BY_AGENT] });
 
     expect(text.claimText).toBe("Added search.");
+  });
+
+  test("gives the stand-in body without the section to the check of the claims when the limit is reached", async () => {
+    const text = await written(new RunFailure("budget_exceeded", "x"));
+
+    expect([
+      text.body.includes("## 頼まれた範囲で入れなかったこと"),
+      text.claimText?.includes("## 頼まれた範囲で入れなかったこと"),
+      text.claimText?.endsWith("Work summary."),
+    ]).toEqual([true, false, true]);
   });
 
   test("says none when nothing was left out", async () => {

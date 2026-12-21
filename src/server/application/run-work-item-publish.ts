@@ -810,10 +810,13 @@ export async function writePrText(
       ),
     context.deps.prText,
   );
+  // 本文の主張の確かめには、節を足す前の本文を渡す(`claimText`)。入れなかった理由は、確かめる主張ではないため。
   if (asked.kind === "limited") {
+    const body = standInBody(context, asked.limit, false);
     return {
       title: context.item.title,
-      body: withOmissions(standInBody(context, asked.limit, false), undefined),
+      body: withOmissions(body, undefined),
+      claimText: body,
       limit: asked.limit,
       bodyWithoutMessage: withOmissions(
         standInBody(context, asked.limit, true),
@@ -823,7 +826,6 @@ export async function writePrText(
     };
   }
   const parsed = asked.parsed;
-  // 本文の主張の確かめには、節を足す前の本文を渡す(`claimText`)。入れなかった理由は、確かめる主張ではないため。
   if (parsed === undefined) {
     const body = unreadBody(context, asked, withoutPrTextMarkers);
     return {
