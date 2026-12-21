@@ -887,6 +887,23 @@ describe("createSyncPullRequests", () => {
       expect(ci.finishedHead("run-1")).toBeUndefined();
     });
 
+    // 修正が push した後、次の取り込みまでの間に、前の先頭の CI で、確かめられる PR に挙げないため。
+    test("forgets the CI of an item while a revision run is running", async () => {
+      const { sync, ci } = setUp({
+        runs: [],
+        revising: [revision("run-2", run("run-1", "item-1", 7))],
+        byId: { "run-1": run("run-1", "item-1", 7) },
+        states: { 7: "open" },
+        heads: { 7: HEAD },
+        cis: { 7: "finished" },
+      });
+      ci.set("run-1", HEAD, "finished");
+
+      await sync();
+
+      expect(ci.finishedHead("run-1")).toBeUndefined();
+    });
+
     test("forgets the CI of an item whose pull request ended", async () => {
       const { sync, ci } = setUp({ states: { 7: "merged" } });
       ci.set("run-1", HEAD, "finished");

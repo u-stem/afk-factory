@@ -46,7 +46,7 @@ const commitsSchema = z.object({
 
 // PR の1件の答えから、先頭のコミットの CI の進み具合を読む。
 // 集まりの状態が `PENDING` なら `running`、`SUCCESS`、`FAILURE`、`ERROR` なら `finished`、集まりがなければ `none` にする。
-// `EXPECTED`(必須のステータスが、まだ報告されていない)は、`finished` にする。チェックの1つずつの `expected` を、動いているとは数えない(`ciProgress`)のと同じである。
+// `EXPECTED`(必須のステータスが、まだ報告されていない)は、`none` にする。必須のチェックが始まる前に、終わったとみなさないため。報告されないまま残っても、`none` と同じ猶予の後に、終わったとみなす(`PullRequestCi`)。
 // 最後のコミットが先頭と違うとき、知らない状態のとき、形が読めないときは、読めないもの(undefined)にする。
 function ciOf(value: unknown): CiProgress | undefined {
   const parsed = commitsSchema.safeParse(value);
@@ -60,8 +60,9 @@ function ciOf(value: unknown): CiProgress | undefined {
     case "SUCCESS":
     case "FAILURE":
     case "ERROR":
-    case "EXPECTED":
       return "finished";
+    case "EXPECTED":
+      return "none";
     default:
       return undefined;
   }

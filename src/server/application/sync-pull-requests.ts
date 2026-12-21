@@ -109,7 +109,7 @@ type SyncPullRequestsDeps = {
  * 修正の実行が動いている間も、同じ PR の印は残す。ふつうの修正は既定のブランチを取り込まないので、衝突が解けないため。この間は、付け外しはしない。
  * 衝突の解消の実行は、push の後に、印を自分で外す(`run-work-item-revise.ts` の公開)。
  * 回の終わりに、PR が終わった項目と、確認待ちでも修正の最中でもなくなった項目と、PR が替わった項目の印を外す。
- * 確認待ちの項目の開いている PR の、先頭のコミットと、その CI の進み具合も書く(`ci`)。読めなかったときは、前の値のままにする。捨てるのは、衝突の印と同じ回の終わりである。
+ * 確認待ちの項目の開いている PR の、先頭のコミットと、その CI の進み具合も書く(`ci`)。読めなかったときは、前の値のままにする。捨てるのは、衝突の印と同じ回の終わりである。修正の実行が動いている項目の記録も捨てる。修正が push した後に、前の先頭の CI で、確かめられるとしないため。
  * PR の状態は、リポジトリごとに、1回の問い合わせで読む(`PullRequestHost.states`)。リポジトリを1つ読んだら、その項目を取り込み、次のリポジトリへ進む。
  * 読めなかった PR は、この回は分からないものとして、何も変えない。閉じたものとは扱わない。
  * 回数の上限に当たったら、読めた分の項目を取り込み、残りの項目とリポジトリは、分からないものとして扱う。次の回から、`RATE_LIMIT_BACKOFF_MS` の間は、回ごと飛ばし、記録は1回だけにする。
@@ -127,6 +127,8 @@ export function createSyncPullRequests(
     if (deps.clock.now().getTime() < backoffUntilMs) return;
     // 衝突の印を残す、PR を作った実行。この回に PR を見て、終わっていないもの(読めなかったものと、修正の最中のものを含む)。
     const retained = new Set<string>();
+    // CI の記録を残す、PR を作った実行。修正の最中の実行は含めない。修正が push すると先頭が変わるので、前の先頭の記録で、確かめられる PR に挙げないため。
+    const ciRetained = new Set<string>();
     let limited = false;
     // リポジトリを1つ読んだら、そのリポジトリの項目を取り込み、次のリポジトリを読む。
     // 先にすべてを読むと、前の項目の取り込み(git の順番待ち、worktree の片付け)の間に、後の項目の状態が古くなるため。
@@ -148,12 +150,15 @@ export function createSyncPullRequests(
       for (const { run, revision } of group) {
         const status =
           run.prNumber === null ? undefined : states.get(run.prNumber);
-        if (await syncRun(deps, run, revision, status)) retained.add(run.id);
+        if (await syncRun(deps, run, revision, status)) {
+          retained.add(run.id);
+          if (revision === undefined) ciRetained.add(run.id);
+        }
       }
     }
     // PR が終わったか替わった項目と、確認待ちにも修正の最中にもない項目の印を外す。
     deps.conflicts.retain(retained);
-    deps.ci.retain(retained);
+    deps.ci.retain(ciRetained);
   };
 }
 

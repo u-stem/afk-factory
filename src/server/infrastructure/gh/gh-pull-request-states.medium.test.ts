@@ -160,7 +160,7 @@ describe("states", () => {
     ["SUCCESS", "finished"],
     ["FAILURE", "finished"],
     ["ERROR", "finished"],
-    ["EXPECTED", "finished"],
+    ["EXPECTED", "none"],
     [null, "none"],
     ["SOMETHING_NEW", undefined],
   ])(

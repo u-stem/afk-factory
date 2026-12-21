@@ -445,8 +445,8 @@ describe("afkctl wait without an item", () => {
     expect(result.sleeps).toEqual([POLL_MS, POLL_MS]);
   });
 
-  // PR 後のレビューが動いている間は、サーバーが確かめられる PR に挙げない。
-  test("does not return while the pull request cannot be checked yet", async () => {
+  // PR 後のレビューが動いている間に、サーバーが確かめられる PR に挙げないことは、`get-factory.small.test.ts` が確かめる。
+  test("does not return while no pull request can be checked", async () => {
     const result = await wait([{}], ["--timeout", "0.25"], null);
 
     expect(result.code).toBe(3);
