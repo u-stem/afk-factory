@@ -29,6 +29,8 @@ type Options = {
   readonly openChildren?: readonly number[];
   /** 子の行を押したときに呼ぶ関数。順番を受け取る。 */
   readonly onToggleChild?: (order: number) => void;
+  /** 設計が前提にした要件の受け入れ条件。省くと、見つからないとき。 */
+  readonly acceptanceCriteria?: readonly string[];
 };
 
 // 分ける案の、子ごとの説明の開閉の見本。
@@ -48,6 +50,7 @@ function view(design: DesignView, options: Options = {}) {
     bodyId: "body-1",
     open: options.open ?? false,
     onToggle: options.onToggle ?? (() => {}),
+    acceptanceCriteria: options.acceptanceCriteria ?? [],
     disclosure: disclosureOf(options),
   });
 }
@@ -82,6 +85,35 @@ function collect(
     ...(matches(props) ? [node] : []),
     ...collect(props.children, matches),
   ];
+}
+
+// 分ける案の子の行までの部品。フックを使わないので、関数として呼んで、描いた要素を取り出せる。
+const SPLIT_COMPONENTS = [
+  "GateDocumentContent",
+  "DesignContent",
+  "SplitContent",
+  "SplitChildRow",
+];
+
+// 分ける案の部品を描いた要素に置き換えながら、押せる要素の `onClick` を、`aria-controls` の値ごとに集める。
+function pressesOf(node: unknown): Map<unknown, () => unknown> {
+  if (Array.isArray(node)) {
+    return new Map(node.flatMap((child) => [...pressesOf(child)]));
+  }
+  if (!isValidElement(node)) return new Map();
+  const props = propsOf(node);
+  const { type } = node;
+  if (typeof type === "function" && SPLIT_COMPONENTS.includes(type.name)) {
+    return pressesOf(Reflect.apply(type, undefined, [props]));
+  }
+  const presses = pressesOf(props.children);
+  const { onClick } = props;
+  if (typeof onClick === "function") {
+    presses.set(props["aria-controls"], () =>
+      Reflect.apply(onClick, undefined, []),
+    );
+  }
+  return presses;
 }
 
 describe("GateDocumentRow of a design", () => {
@@ -244,6 +276,7 @@ function requirementsHtml(
       bodyId: "body-1",
       open: options.open ?? false,
       onToggle: options.onToggle ?? (() => {}),
+      acceptanceCriteria: [],
       disclosure: disclosureOf(options),
     }),
   );
@@ -303,16 +336,50 @@ describe("GateDocumentRow of a design with a split", () => {
 
   test("asks to open the child whose row is pressed", () => {
     const toggled: number[] = [];
+    const presses = pressesOf(
+      view(SPLIT_DESIGN, {
+        open: true,
+        onToggleChild: (order) => toggled.push(order),
+      }),
+    );
+    presses.get("split-2")?.();
+
+    expect(toggled).toEqual([2]);
+  });
+
+  test("lists the criteria of an open child after its description, with their numbers", () => {
     const markup = html(SPLIT_DESIGN, {
       open: true,
-      onToggleChild: (order) => toggled.push(order),
+      openChildren: [2],
+      acceptanceCriteria: ["Has a box", "Lists the posts", "Says **none**"],
     });
-    disclosureOf({ onToggleChild: (order) => toggled.push(order) }).toggleOf(
-      2,
-    )();
+    const text = textOf(markup);
 
-    expect(markup).toContain('aria-expanded="false"');
-    expect(toggled).toEqual([2]);
+    expect(text.indexOf("受け持つ受け入れ条件")).toBeGreaterThan(
+      text.indexOf("that match."),
+    );
+    expect(markup.match(/<li value="\d+"[^>]*>[^<]*/g)).toEqual([
+      '<li value="2" class="wrap-anywhere">Lists the posts',
+      '<li value="3" class="wrap-anywhere">Says **none**',
+    ]);
+  });
+
+  test("keeps the text of the criteria out of a closed child", () => {
+    const text = textOf(
+      html(SPLIT_DESIGN, {
+        open: true,
+        acceptanceCriteria: ["Has a box", "Lists the posts", "Says none"],
+      }),
+    );
+
+    expect(text).toContain("要件 2、3");
+    expect(text).not.toContain("Lists the posts");
+  });
+
+  test("leaves out the heading of the criteria when the requirements are not found", () => {
+    expect(
+      textOf(html(SPLIT_DESIGN, { open: true, openChildren: [2] })),
+    ).not.toContain("受け持つ受け入れ条件");
   });
 
   test("shows the reason for not splitting as one paragraph", () => {

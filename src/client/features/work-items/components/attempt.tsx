@@ -32,7 +32,10 @@ import { CloseReasonPicker } from "@/client/features/work-items/components/close
 import { PrePrReviews } from "@/client/features/work-items/components/pre-pr-reviews";
 import { RunGateDocument } from "@/client/features/work-items/components/run-gate-document";
 import { RunProgress } from "@/client/features/work-items/components/run-progress";
-import { recordedDocumentsOf } from "@/client/features/work-items/lib/gate-review";
+import {
+  criteriaOfDesign,
+  recordedDocumentsOf,
+} from "@/client/features/work-items/lib/gate-review";
 import { CONTINUATION_MARK } from "@/client/features/work-items/lib/input-request";
 import { attemptReportNote } from "@/client/features/work-items/lib/investigation-result";
 import {
@@ -225,7 +228,11 @@ export function Attempt({
             {/* 「要件の確認」「設計の確認」の節が同じ文書を開いて出している間は、閉じた行を重ねて出さない。承認して節が消えると、行が現れる。 */}
             {recordedDocumentsOf(run, gate).map((recorded) => (
               <BodyPart key={recorded.document}>
-                <RunGateDocument {...recorded} now={now} />
+                <RunGateDocument
+                  {...recorded}
+                  acceptanceCriteria={criteriaOfDesign(runs, run.id)}
+                  now={now}
+                />
               </BodyPart>
             ))}
             {/* PR 前のレビューは、PR を作る前のことなので、後に起きる失敗や一時停止の文より上に置く。 */}

@@ -1,11 +1,13 @@
 import { describe, expect, test } from "bun:test";
 
 import { GATE_DOCUMENT_NAMES as SERVER_NAMES } from "@/server/domain/gate-document";
+import { childDescription } from "@/server/domain/work-item-split";
 import {
   approvalHintOf,
   approveLabelOf,
   byDocument,
   DESIGN_SECTION_LABELS,
+  DESIGN_SPLIT_TEXTS,
   designLine,
   GATE_DOCUMENT_NAMES,
   GATE_DOCUMENT_TEXTS,
@@ -14,6 +16,7 @@ import {
   proposesSplit,
   REQUIREMENTS_SECTION_LABELS,
   requirementsLine,
+  splitCriteriaItems,
   splitCriteriaText,
   splitDependsText,
 } from "@/shared/gate-document-text";
@@ -143,6 +146,49 @@ describe("the split of a design", () => {
 
   test("names the criteria in order, once each", () => {
     expect(splitCriteriaText([5, 1, 4, 1])).toBe("要件 1、4、5");
+  });
+
+  test("finds the text of the criteria in the order of the numbers, once each", () => {
+    expect(splitCriteriaItems([3, 1, 3], ["a", "b", "c"])).toEqual([
+      { number: 1, text: "a" },
+      { number: 3, text: "c" },
+    ]);
+  });
+
+  test("leaves out a number without a criterion", () => {
+    expect(splitCriteriaItems([0, 2, 3], ["a", "b"])).toEqual([
+      { number: 2, text: "b" },
+    ]);
+  });
+
+  test("lists the criteria under the name and the numbers that the server writes in the item of the child", () => {
+    const acceptanceCriteria = ["a", "b", "c"];
+    const criteria = [1, 3, 4];
+    const description = childDescription({
+      child: {
+        title: "Child",
+        description: "",
+        criteria,
+        order: 1,
+        dependsOn: [],
+      },
+      children: [],
+      acceptanceCriteria,
+      design: { summary: "", approach: "" },
+      parent: { title: "Parent" },
+    });
+
+    expect(description).toContain(
+      [
+        `## ${DESIGN_SPLIT_TEXTS.criteria}`,
+        "",
+        ...splitCriteriaItems(criteria, acceptanceCriteria).map(
+          ({ number, text }) => `- （${number}）${text}`,
+        ),
+        "",
+        "## ",
+      ].join("\n"),
+    );
   });
 
   test("names the earlier children in order, once each", () => {

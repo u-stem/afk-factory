@@ -163,6 +163,7 @@ export const DESIGN_SECTION_LABELS = {
  *
  * - `heading`: 分ける案の節の見出し
  * - `noSplitReason`: 分けない設計の、理由の節の見出し
+ * - `criteria`: 画面で子を開いたときの、受け持つ受け入れ条件の本文の見出し。子の作業項目の説明の見出しと同じ言葉で、テストが確かめる
  * - `approveLabel`: 子に分ける案のある設計の、承認のボタンの文字。押すと、子を足して、親は子を待つ
  * - `approvalHint`: 子に分ける案のある設計の確認を待つ項目に、`afkctl show` が添える1行
  * - `approvalEffect`: 子に分ける案のある設計の、承認のボタンに添える1行。引数は、足す子の件数である
@@ -170,6 +171,7 @@ export const DESIGN_SECTION_LABELS = {
 export const DESIGN_SPLIT_TEXTS = {
   heading: "分ける案",
   noSplitReason: "分けない理由",
+  criteria: "受け持つ受け入れ条件",
   approveLabel: "分けて進める",
   approvalHint: "承認は、画面の「分けて進める」で行います",
   approvalEffect: (count: number): string =>
@@ -225,6 +227,11 @@ export function approvalHintOf(
     : GATE_DOCUMENT_TEXTS[gate.document].approvalHint;
 }
 
+// 番号を、小さい順に、重ねずに並べる。
+function sortedNumbers(numbers: readonly number[]): number[] {
+  return [...new Set(numbers)].toSorted((a, b) => a - b);
+}
+
 /**
  * 子が受け持つ受け入れ条件の番号の文。番号は、小さい順に、重ねずに並べる。
  *
@@ -232,8 +239,26 @@ export function approvalHintOf(
  * @returns 「要件 1、4、5」の形の文。
  */
 export function splitCriteriaText(criteria: readonly number[]): string {
-  const numbers = [...new Set(criteria)].toSorted((a, b) => a - b);
-  return `要件 ${numbers.join("、")}`;
+  return `要件 ${sortedNumbers(criteria).join("、")}`;
+}
+
+/**
+ * 子が受け持つ受け入れ条件の、番号と本文。並びは、番号の文(`splitCriteriaText`)と同じである。
+ *
+ * 本文のない番号は、含めない。サーバーが子の作業項目の説明を作るとき(`childDescription`)と同じ引き方で、テストが確かめる。
+ *
+ * @param criteria 受け入れ条件の番号。1から数える。
+ * @param acceptanceCriteria 設計が前提にした要件の、受け入れ条件の本文。1件目が、番号1である。
+ * @returns 番号と本文。
+ */
+export function splitCriteriaItems(
+  criteria: readonly number[],
+  acceptanceCriteria: readonly string[],
+): { readonly number: number; readonly text: string }[] {
+  return sortedNumbers(criteria).flatMap((number) => {
+    const text = acceptanceCriteria[number - 1];
+    return text === undefined ? [] : [{ number, text }];
+  });
 }
 
 /**
@@ -245,7 +270,7 @@ export function splitCriteriaText(criteria: readonly number[]): string {
 export function splitDependsText(
   dependsOn: readonly number[],
 ): string | undefined {
-  const orders = [...new Set(dependsOn)].toSorted((a, b) => a - b);
+  const orders = sortedNumbers(dependsOn);
   return orders.length === 0
     ? undefined
     : `${orders.map((order) => `${order}番目`).join("、")}の後`;

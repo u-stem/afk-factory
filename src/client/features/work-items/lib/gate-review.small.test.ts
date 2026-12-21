@@ -5,6 +5,7 @@ import { CI_FILES_WORKTREE_MISSING_MESSAGE } from "@/client/features/work-items/
 import {
   approvalEffectOf,
   approvedTextOf,
+  criteriaOfDesign,
   gateConflictMessage,
   recordedDocumentsOf,
   redoTargetOf,
@@ -262,6 +263,70 @@ describe("approvalEffectOf", () => {
     expect(
       approvalEffectOf({ document: "design", content: DESIGN }),
     ).toBeUndefined();
+  });
+});
+
+describe("criteriaOfDesign", () => {
+  type Written = Parameters<typeof criteriaOfDesign>[0][number];
+  const written = (id: string, overrides: Partial<Written> = {}): Written => ({
+    id,
+    requirements: null,
+    designRedo: null,
+    continuesInputRequest: null,
+    ...overrides,
+  });
+  const requirements = (criterion: string) => ({
+    ...REQUIREMENTS,
+    acceptanceCriteria: [criterion],
+  });
+
+  test("reads the requirements of the run itself, not of a newer or an older run", () => {
+    expect(
+      criteriaOfDesign(
+        [
+          written("run-3", { requirements: requirements("newer") }),
+          written("run-2", { requirements: requirements("own") }),
+          written("run-1", { requirements: requirements("older") }),
+        ],
+        "run-2",
+      ),
+    ).toEqual(["own"]);
+  });
+
+  test("goes back over a redo of the design and a continuation after a stop", () => {
+    expect(
+      criteriaOfDesign(
+        [
+          written("run-3", { designRedo: { note: "Smaller" } }),
+          written("run-2", {
+            continuesInputRequest: { id: "stop-1", note: "Go on" },
+          }),
+          written("run-1", { requirements: requirements("inherited") }),
+        ],
+        "run-3",
+      ),
+    ).toEqual(["inherited"]);
+  });
+
+  test("does not go back over a run that had to write its own requirements", () => {
+    expect(
+      criteriaOfDesign(
+        [
+          written("run-2"),
+          written("run-1", { requirements: requirements("of another flow") }),
+        ],
+        "run-2",
+      ),
+    ).toEqual([]);
+  });
+
+  test("finds nothing when no run is left to go back to, or the run is unknown", () => {
+    const runs = [written("run-1", { designRedo: { note: "Smaller" } })];
+
+    expect([
+      criteriaOfDesign(runs, "run-1"),
+      criteriaOfDesign(runs, "run-9"),
+    ]).toEqual([[], []]);
   });
 });
 
