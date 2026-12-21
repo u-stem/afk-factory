@@ -134,6 +134,7 @@ export function fakeIo(overrides: Partial<Io> = {}) {
     now: () => NOW,
     timeZone: TIME_ZONE,
     clock: { now: () => 0, every: () => () => {} },
+    sleep: async () => {},
     guard: () => () => {},
     ...overrides,
   };
@@ -182,6 +183,8 @@ export function fakeContext(
       openUrl: io.openUrl,
       version: io.version,
       service: io.service,
+      clock: io.clock,
+      sleep: io.sleep,
     },
     screen,
     api: createClient(BASE_URL, server.transport),
