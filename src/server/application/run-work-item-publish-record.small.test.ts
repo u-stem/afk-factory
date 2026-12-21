@@ -733,9 +733,9 @@ describe("confirmLaterResolutions", () => {
           ...base.deps.git,
           commitsBetween: async (_fullName, since, _head, options) => {
             if (since !== SINCE) throw new Error(`unexpected base ${since}`);
-            // マージで入ったコミットを並べないよう、最初の親だけをたどる。
-            if (options?.firstParent !== true) {
-              throw new Error("expected the first parents only");
+            // マージで入ったコミットも、マージのコミット自身も並べないよう、最初の親だけをたどり、マージを外す。
+            if (options?.firstParent !== true || options.noMerges !== true) {
+              throw new Error("expected the first parents without merges");
             }
             if (commits instanceof Error) throw commits;
             return commits;
@@ -775,6 +775,20 @@ describe("confirmLaterResolutions", () => {
         ],
       ),
     ).toEqual([{ finding: 2, commit: LATER }]);
+  });
+
+  test("drops a later answer for the same finding when the first answer fails", async () => {
+    expect(
+      await confirmLaterResolutions(
+        contextWith([{ sha: LATER, message: "m" }]),
+        OPEN,
+        LATER,
+        [
+          { finding: 2, commit: "f".repeat(40) },
+          { finding: 2, commit: LATER },
+        ],
+      ),
+    ).toEqual([]);
   });
 
   test.each([
@@ -854,6 +868,19 @@ describe("openPrePrFindings", () => {
     createdAt: NOW,
   };
 
+  const UNFIXED: FinishedPrePrReviewFix = {
+    runId: "run-1",
+    headSha: HEAD,
+    createdAt: NOW,
+    state: "finished",
+    outcome: "not_fixed",
+    reason: "budget_short",
+    fixedHeadSha: null,
+    findings: [{ status: "unfixed" }, { status: "unfixed" }],
+    costUsd: 0,
+    activeMs: 0,
+  };
+
   function openOf(fix: FinishedPrePrReviewFix) {
     return openPrePrFindings(
       fakeContext(NOW, {
@@ -862,6 +889,16 @@ describe("openPrePrFindings", () => {
       }),
     );
   }
+
+  test("returns nothing for a run that is not a revision", () => {
+    expect(
+      openPrePrFindings(
+        fakeContext(NOW, {
+          deps: { prePrReviews: createFakePrePrReviews([REVIEW], [UNFIXED]) },
+        }),
+      ),
+    ).toBeUndefined();
+  });
 
   test("returns the findings left unfixed and the head the fix kept", () => {
     expect(

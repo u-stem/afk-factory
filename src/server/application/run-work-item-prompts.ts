@@ -679,6 +679,7 @@ function openFindingsAnswerLines(
     "  - 1件ごとに、番号(`finding`)と、解いたコミットの SHA(`commit`)を書きます。解いたコミットは、PR を作った後に足したコミットです。",
     "  - 解けていない指摘と、確かめていない指摘は、入れないでください。入れなければ、記録は「直していない」のままです。",
     "  - 解けた指摘がなければ、`resolvedFindings` は省いてください。",
+    openFindingsDataLine(nonce),
   ];
 }
 

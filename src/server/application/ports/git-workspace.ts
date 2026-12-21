@@ -327,14 +327,17 @@ export interface GitWorkspace {
    * @param fullName GitHub の `owner/name`。先に `sync` してあること。
    * @param base 始まりのコミットの SHA。結果に含めない。複製にあること。
    * @param head 終わりのコミットの SHA。結果に含める。複製にあること。
-   * @param options `firstParent` が真なら、最初の親だけをたどる。マージで入った、ほかのブランチのコミットを並べないため。省くと、すべての親をたどる。
+   * @param options `firstParent` が真なら、最初の親だけをたどる。マージで入った、ほかのブランチのコミットを並べないため。省くと、すべての親をたどる。`noMerges` が真なら、親が2つ以上のコミットを並べない。省くと、並べる。
    * @returns 古い順のコミット。`message` は本文と末尾の行を含む。SHA の形でなければ、複製にないコミットなら、例外を投げる。
    */
   commitsBetween(
     fullName: string,
     base: string,
     head: string,
-    options?: { readonly firstParent?: boolean },
+    options?: {
+      readonly firstParent?: boolean;
+      readonly noMerges?: boolean;
+    },
   ): Promise<readonly Commit[]>;
   /**
    * origin の PR の参照(`refs/pull/<番号>/head`)を1本だけ取り込み、コミットより後のコミットを返す。

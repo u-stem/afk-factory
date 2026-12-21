@@ -1280,6 +1280,7 @@ export function createGitWorkspace(options: {
             "-z",
             "--reverse",
             ...(options?.firstParent === true ? ["--first-parent"] : []),
+            ...(options?.noMerges === true ? ["--no-merges"] : []),
             "--no-show-signature",
             "--format=%H%n%B",
             `${base}..${head}`,
