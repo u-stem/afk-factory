@@ -16,7 +16,7 @@ import { cn } from "@/client/lib/utils";
  *
  * 押してから読み終えるまで、アイコンを回し、押せない見た目(`aria-disabled`)にする。動きを減らす設定では回さない。
  * フォーカスは受けたままにし、ツールチップと読み上げの説明で「同期しています」を伝える。押しても、`sync.sync` が何もしない。
- * ツールチップに、最後の同期の相対時刻を出す。読めなかったリポジトリがあれば、アイコンの右上に注意の点を付け、ツールチップに添える。
+ * ツールチップに、最後の同期の相対時刻を出す。読めなかったものがあれば、アイコンの右上に注意の点を付け、ツールチップに、どこが、なぜ読めなかったかを添える。
  * 出すかは、呼ぶ側が `sync.available` で決める。
  */
 export function GithubSyncButton({ sync }: { sync: GithubSync }) {
@@ -24,7 +24,7 @@ export function GithubSyncButton({ sync }: { sync: GithubSync }) {
   // 相対時刻を、1分ごとに書き直す。
   const now = useMinuteClock(true);
   const statusId = useId();
-  const failed = sync.summary?.failed === true;
+  const failed = (sync.summary?.failures.length ?? 0) > 0;
   const lines =
     sync.summary === undefined
       ? []

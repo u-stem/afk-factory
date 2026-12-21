@@ -32,6 +32,16 @@ async function run(args: ParsedArgs, context: Context): Promise<void> {
         : { reviewResultWithheld: true }),
     });
   }
+  // PR のレビューの項目を持つ項目は、そのレビューの最新の結果を、「PR のレビュー」の節に出す。
+  // レビューの項目が消えていれば(404)、節を出さない。ほかの理由で読めなければ、そのことを節に書く。
+  // 付け足した節のために、項目の説明と実行の履歴まで読めなくならないようにするため。
+  const reviewRuns =
+    detail.review === null
+      ? undefined
+      : await context.api.listRuns(detail.review.id).then(
+          (found) => (found === undefined ? undefined : toSafe(found)),
+          () => "unreadable" as const,
+        );
   const lines = renderDetail(
     toSafe(detail),
     toSafe(runs),
@@ -39,6 +49,7 @@ async function run(args: ParsedArgs, context: Context): Promise<void> {
     context,
     screenUrl(context.baseUrl, detail.id),
     showReview,
+    reviewRuns,
   );
   for (const line of lines) {
     println(context, line);

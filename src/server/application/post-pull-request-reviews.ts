@@ -390,6 +390,7 @@ export function createPostPullRequestReviews(deps: {
       stopReason: rendered.stopReason,
       summary: rendered.summary,
       unverified: rendered.unverified,
+      unreadFiles: review.unreadFiles ?? [],
       previous: previousOf(review),
       checked: rendered.checked,
       ciFailed: review.report.ciFailed,

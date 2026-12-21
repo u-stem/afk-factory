@@ -2153,6 +2153,7 @@ describe("listIntakeProducts", () => {
       unreadable: [
         {
           id: "a",
+          name: "A",
           reason: "Invalid product row a: issueLabelPrefix invalid_value",
         },
       ],

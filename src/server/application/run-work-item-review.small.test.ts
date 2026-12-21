@@ -60,6 +60,7 @@ import {
   type FactorySettings,
 } from "@/server/domain/factory-settings";
 import type {
+  ReviewChanges,
   ReviewFinding,
   ReviewReportDraft,
 } from "@/server/domain/pull-request-review";
@@ -463,8 +464,10 @@ function setUp(options: Options = {}) {
   const written: MergedExtensions[] = [];
   const recorded: Omit<
     PullRequestReviewRecord,
-    keyof ReviewExecution | "reads" | "previous"
+    keyof ReviewExecution | "reads" | "previous" | "changes" | "diffRead"
   >[] = [];
+  // 準備が書いた、変更の範囲。書いた順。
+  const changesRecorded: (ReviewChanges | null)[] = [];
   // 頼みが書いた、見せた前のレビューの値。書いた順。
   const handed: (HandedPrevious | null)[] = [];
   let stored: PullRequestReviewRecord | undefined = options.record;
@@ -680,6 +683,7 @@ function setUp(options: Options = {}) {
         if (options.range?.diffFails === true) throw new Error("git failed");
         return options.range?.diff ?? [];
       },
+      textDiff: async () => "",
       listSymlinks: async () => [],
       readBlob: async () => ({ kind: "text", text: "" }),
       readTreeFile: async () => ({ kind: "absent" }),
@@ -901,8 +905,15 @@ function setUp(options: Options = {}) {
           ...NOT_EXECUTED,
           previous: null,
           reads: NO_READS,
+          changes: null,
+          diffRead: [],
         };
       },
+      recordChanges: (_runId, changes) => {
+        events.push("recordChanges");
+        changesRecorded.push(changes);
+      },
+      markDiffRead: () => {},
       findByRunId: () => stored,
       recordPrevious: (_runId, previous) => {
         events.push("recordPrevious");
@@ -944,6 +955,7 @@ function setUp(options: Options = {}) {
     statuses,
     written,
     recorded,
+    changesRecorded,
     handed,
     reads,
     logged,
@@ -2797,6 +2809,36 @@ describe("a review that may run the code", () => {
       expect(world.latest().changeSummary).toBeUndefined();
     });
 
+    test("records the range of the changes after the record of the run", async () => {
+      const world = setUp({
+        snapshots: [{ ok: true, value: TRUNK }],
+        range: RANGE,
+      });
+
+      await world.start();
+
+      expect([
+        world.changesRecorded,
+        world.events.indexOf("recordChanges") > world.events.indexOf("record"),
+      ]).toEqual([
+        [{ base: MERGE_BASE, files: ["package.json", "src/cache.ts"] }],
+        true,
+      ]);
+    });
+
+    test("records no range when the base branch is not the default branch", async () => {
+      const world = setUp({
+        snapshots: [
+          { ok: true, value: { ...TRUNK, baseRefName: "release/1.x" } },
+        ],
+        range: RANGE,
+      });
+
+      await world.start();
+
+      expect(world.changesRecorded).toEqual([null]);
+    });
+
     test("is not logged when the base branch is not the default branch", async () => {
       const world = setUp({
         snapshots: [
@@ -3144,6 +3186,8 @@ describe("a review that resumes", () => {
     draftPolicy: "others",
     previous: null,
     reads: NO_READS,
+    changes: null,
+    diffRead: [],
     createdAt: NOW,
     ...NOT_EXECUTED,
     ...overrides,
@@ -3868,6 +3912,8 @@ describe("the preparation of a re-review", () => {
         draftPolicy: "others",
         previous,
         reads: NO_READS,
+        changes: null,
+        diffRead: [],
         createdAt: NOW,
         ...NOT_EXECUTED,
       });

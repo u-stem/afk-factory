@@ -63,6 +63,7 @@ const POSTED: NonNullable<Run["reviewPost"]> = {
   threadResolves: [],
   readsCheck: "confined",
   readCount: 4,
+  unreadFiles: null,
   post: {
     state: "posted",
     reason: null,

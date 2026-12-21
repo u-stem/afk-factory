@@ -216,12 +216,14 @@ export interface ProductRepository {
   /**
    * 生きているプロダクトを、`listLabeledProducts` と同じ形で返す。ただし、接頭辞が決まりを外れているプロダクトは、`products` に入れずに、`unreadable` に並べる。
    * Issue から作業項目を足す回が、壊れた1つの行で、ほかのプロダクトの Issue を止めないために使う。
-   * `reason` は、読めなかった理由の文で、プロダクトの ID を含む。
+   * `name` は、プロダクトの名前で、読めなかったことを画面と端末に出すために使う。
+   * `reason` は、読めなかった理由の文で、プロダクトの ID を含む。ログにだけ書く。
    */
   listIntakeProducts(): {
     readonly products: readonly LabeledProduct[];
     readonly unreadable: readonly {
       readonly id: string;
+      readonly name: string;
       readonly reason: string;
     }[];
   };

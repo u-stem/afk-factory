@@ -7,6 +7,8 @@ import {
 } from "@tools/coverage/file-times";
 
 import { DEFAULT_URL } from "@/cli/client";
+import { FAILURE_LIMIT } from "@/cli/commands/intake";
+import { TOOLTIP_FAILURE_LIMIT } from "@/client/features/factory/lib/github-sync";
 import type { PreviousReview } from "@/server/application/ports/pull-request-review-store";
 import { rereviewPrompt } from "@/server/application/run-work-item-review-prompts";
 import { REPLY_BODY_MAX_LENGTH } from "@/server/domain/change-request";
@@ -30,6 +32,7 @@ import {
   PRODUCTION_PORT,
   WORKTREE_PORT_COUNT,
 } from "@/server/infrastructure/listen-port";
+import { GITHUB_INTAKE_FAILURE_TEXTS } from "@/shared/github-intake-failure-text";
 import { START_BLOCKER_LABELS } from "@/shared/run-labels";
 
 // 文書が、コードの値を写して書いた数を、コードの値から作った文と突き合わせる。
@@ -195,6 +198,20 @@ const COPIES: ReadonlyArray<readonly [string, string]> = [
     `Issue から足した、終わっていない作業項目は、${issueOpenItems}件までにする`,
   ],
 
+  // 読めなかったものを1行ずつ出す件数(`TOOLTIP_FAILURE_LIMIT`、`FAILURE_LIMIT`)
+  [
+    "docs/guide/issues.md",
+    `先頭の${TOOLTIP_FAILURE_LIMIT}件までを出し、残りは「ほか2件」のように件数だけを出します`,
+  ],
+  [
+    "docs/ui/list.md",
+    `1件ずつの行は、先頭の${TOOLTIP_FAILURE_LIMIT}件までにする`,
+  ],
+  [
+    "docs/guide/cli.md",
+    `先頭の${FAILURE_LIMIT}件までを出し、残りは「ほか2件」のように件数だけを出します`,
+  ],
+
   // サーバーのポート(`listen-port.ts`)
   ["CLAUDE.md", `本物のファクトリーのポート（${production} から ${lastPort}）`],
   [
@@ -357,6 +374,27 @@ describe("the values that documents copy from the code", () => {
       expect(documents.get(path ?? "")).toContain(sentence);
     },
   );
+});
+
+// Issue の案内の「読めなかったとき」の表。理由のコードと、出る文の組を、コードの文と突き合わせる。
+const INTAKE_FAILURE_ROW = /^\| `([a-z_]+)` +\| (.+?) +\|$/;
+
+const intakeFailureRows = (
+  await Bun.file(join(REPO_ROOT, "docs/guide/issues.md")).text()
+)
+  .split("## 読めなかったとき")[1]
+  ?.split("\n## ")[0]
+  ?.split("\n")
+  .map((line) => INTAKE_FAILURE_ROW.exec(line.trim()))
+  .filter((match) => match !== null)
+  .map((match) => [match[1], match[2]] as const);
+
+describe("the table of reasons the GitHub intake could not read", () => {
+  test("pairs every reason code with the text the code shows", () => {
+    expect(intakeFailureRows).toEqual(
+      Object.entries(GITHUB_INTAKE_FAILURE_TEXTS),
+    );
+  });
 });
 
 describe("the label of the wait for the CI", () => {

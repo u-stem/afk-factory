@@ -12,6 +12,7 @@ import {
 } from "node:fs";
 import { dirname, join } from "node:path";
 
+import { filesCoveredBy } from "@/server/domain/diff-text";
 import { gitBlobId } from "@/server/infrastructure/git/blob-id";
 import {
   cloneDir,
@@ -821,6 +822,60 @@ describe("treeDiff", () => {
 
       expect(
         await rejection(workspace().treeDiff(FULL_NAME, from, value)),
+      ).toMatchObject({ message: `invalid commit sha: ${value}` });
+    },
+  );
+});
+
+describe("textDiff", () => {
+  test("writes a section for every file of the tree diff", async () => {
+    const { from, to } = commitTreeChanges();
+    await synced();
+
+    const text = await workspace().textDiff(FULL_NAME, from, to);
+    const entries = await workspace().treeDiff(FULL_NAME, from, to);
+
+    expect(
+      filesCoveredBy(text, [{ start: 0, end: text.length }]).toSorted(),
+    ).toEqual(entries.map((entry) => entry.path).toSorted());
+  });
+
+  test("keeps the a/ and b/ prefixes against the clone config", async () => {
+    const { from, to } = commitTreeChanges();
+    await synced();
+    gitOk([`--git-dir=${cloneDir()}`, "config", "diff.noprefix", "true"]);
+
+    const text = await workspace().textDiff(FULL_NAME, from, to);
+
+    expect(text).toContain("+++ b/.github/workflows/ci.yml");
+  });
+
+  test("shows the real objects through a replace ref", async () => {
+    const { from, to } = commitTreeChanges();
+    await synced();
+    replaceNewBlob(to, ".github/workflows/ci.yml", "on: fake\n");
+
+    const text = await workspace().textDiff(FULL_NAME, from, to);
+
+    expect(text).toContain("+on: pull_request");
+    expect(text).not.toContain("on: fake");
+  });
+
+  test("returns nothing between the same commits", async () => {
+    const { to } = commitTreeChanges();
+    await synced();
+
+    expect(await workspace().textDiff(FULL_NAME, to, to)).toBe("");
+  });
+
+  test.each(["--all", "feature/afk-1", "abc"])(
+    "refuses a commit that is not a sha (%s)",
+    async (value) => {
+      const { to } = commitTreeChanges();
+      await synced();
+
+      expect(
+        await rejection(workspace().textDiff(FULL_NAME, value, to)),
       ).toMatchObject({ message: `invalid commit sha: ${value}` });
     },
   );

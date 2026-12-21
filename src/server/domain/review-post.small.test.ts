@@ -37,6 +37,7 @@ import {
   statusDescription,
   strictestDraft,
   trustedReviewUrl,
+  UNREAD_FILES_SHOWN,
 } from "@/server/domain/review-post";
 import {
   renderLikeGithub,
@@ -718,6 +719,7 @@ function bodyInput(overrides: Partial<ReviewBodyInput> = {}): ReviewBodyInput {
     previous: null,
     checked: [],
     unverified: [],
+    unreadFiles: [],
     completion: "complete",
     labels: [],
     findings: [],
@@ -735,6 +737,18 @@ function headlineOf(input: Partial<ReviewBodyInput>): string | undefined {
 }
 
 describe("the headline of composeReviewBody", () => {
+  test("asks to look at the files whose diff was not read", () => {
+    expect(headlineOf({ unreadFiles: ["a.ts", "b.ts"] })).toBe(
+      "## 👀 マージ前に見てほしい点が1つあります",
+    );
+  });
+
+  test("still says there is no finding when files were not read", () => {
+    expect(composeReviewBody(bodyInput({ unreadFiles: ["a.ts"] }))).toContain(
+      "\n\n指摘はありません。\n\n",
+    );
+  });
+
   test.each<[string, NonNullable<ReviewBodyInput["previous"]>]>([
     ["remains", { total: 1, verdicts: ["not_fixed"] }],
     ["has no result", { total: 1, verdicts: [] }],
@@ -886,6 +900,43 @@ describe("composeReviewBody", () => {
         `<sub>AFK Factory による自動レビュー ・ 対象 ${SHA}</sub>`,
       ].join("\n\n"),
     );
+  });
+
+  test("lists the files whose diff was not read, after what was not checked", () => {
+    const body = composeReviewBody(
+      bodyInput({ unverified: ["U"], unreadFiles: ["src/a.ts", "we`ird.ts"] }),
+    );
+
+    expect(body).toContain(
+      [
+        "> [!IMPORTANT]\n> AI では確かめられなかった点です。\n> - U",
+        [
+          "> [!WARNING]",
+          "> このレビューは、PR で変わったファイルのうち2件の差分を読んでいません。ファクトリーが、差分を返した記録から数えました。",
+          "> - `src/a.ts`",
+          "> - ``we`ird.ts``",
+        ].join("\n"),
+      ].join("\n\n"),
+    );
+  });
+
+  test("lists the files whose diff was not read up to the limit, and counts the rest", () => {
+    const files = Array.from(
+      { length: UNREAD_FILES_SHOWN + 2 },
+      (_, index) => `f${index}.ts`,
+    );
+
+    const body = composeReviewBody(bodyInput({ unreadFiles: files }));
+
+    expect([
+      body.includes(`\`f${UNREAD_FILES_SHOWN - 1}.ts\``),
+      body.includes(`\`f${UNREAD_FILES_SHOWN}.ts\``),
+      body.includes("> - ほか2件"),
+    ]).toEqual([true, false, true]);
+  });
+
+  test("writes no section when every changed file was read", () => {
+    expect(composeReviewBody(bodyInput())).not.toContain("[!WARNING]");
   });
 
   test("tells that all the findings are inline", () => {

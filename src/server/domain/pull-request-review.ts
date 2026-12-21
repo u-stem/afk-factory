@@ -252,6 +252,37 @@ export type ReviewReads = {
 };
 
 /**
+ * レビューする PR の変更の範囲。準備のときに、手元の複製で決める。
+ *
+ * 範囲は、共通の祖先(`base`)から、レビューする先頭のコミットまでである。GitHub が PR の差分として見せる範囲と同じである。
+ * ファクトリーは、この範囲の差分を、GitHub に問い合わせずに、エージェントへ返す。
+ */
+export type ReviewChanges = {
+  /** 取り込み先のブランチの先頭と、レビューする先頭の、共通の祖先のコミット。 */
+  readonly base: string;
+  /** 範囲で変わったファイルのパス。名前の変更は追わない。パスの名前の順。 */
+  readonly files: readonly string[];
+};
+
+/**
+ * PR が変えたファイルのうち、ファクトリーが差分を終わりまで返していないものを返す。
+ *
+ * 数えるのは、実行の記録(ファクトリーが道具で返した差分)からで、エージェントの自己申告からではない。
+ *
+ * @param changes 準備で決めた変更の範囲。決められなかったときは null。
+ * @param read 差分を終わりまで返したファイルのパス。
+ * @returns 読まなかったファイルのパス。`changes.files` の順。範囲を決められなかったときは、数えられないので null。
+ */
+export function unreadFilesOf(
+  changes: ReviewChanges | null,
+  read: readonly string[],
+): readonly string[] | null {
+  if (changes === null) return null;
+  const done = new Set(read);
+  return changes.files.filter((file) => !done.has(file));
+}
+
+/**
  * 読むだけの実行の、読んだ場所の確かめの結果。
  *
  * - `confined`: 作業のフォルダの中だけを読んだと言える

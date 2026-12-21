@@ -1,4 +1,7 @@
-import type { IntakeReadOutcome } from "@/server/application/github-intake-status";
+import type {
+  IntakeFailure,
+  IntakeReadOutcome,
+} from "@/server/application/github-intake-status";
 import type { Clock } from "@/server/application/ports/clock";
 import type { FactorySettingsRepository } from "@/server/application/ports/factory-settings-repository";
 import type { GithubIssues } from "@/server/application/ports/github-issues";
@@ -42,7 +45,7 @@ type Candidate = {
  * 1回分の流れは、次のとおりである。
  * 1. 設定で Issue からの追加が切れていれば、GitHub に問い合わせずに終える
  * 2. 生きているプロダクトの、登録したリポジトリと使うラベルから、読む組を決める(`issueRoutes`)。どのプロダクトにも登録していないリポジトリは、読まない
- *    接頭辞が決まりを外れているプロダクトは、飛ばして記録する。ほかのプロダクトは止めない
+ *    接頭辞が決まりを外れているプロダクトは、飛ばして記録し、読めなかったものに数える。ほかのプロダクトは止めない
  * 3. リポジトリごとに、使うラベルを1つずつ読む。読めなければ、そのリポジトリを飛ばして記録する。回数の上限に当たったときは、残りのリポジトリも、この回は読まない
  *    読んだ Issue は、ID でまとめる。ラベルがリポジトリになければ、作る。作れなくても、この回は止めない。次の回に、また試す
  * 4. 読んだ Issue のうち、まだ決めていない Issue と、断って、その後にラベルを付け直した Issue(`shouldJudgeIssue`)だけを、確かめる
@@ -65,7 +68,7 @@ type Candidate = {
  * @param deps 設定、プロダクト、作業項目の保存先、GitHub の Issue を読む ports、Issue の扱いの保存先、時刻と ID の ports、着手の確かめを促す関数、記録の出し先。
  *   `onError` は、1つのリポジトリを扱う途中の例外を渡す。そのリポジトリだけを飛ばし、残りを続ける。
  * @returns 1回分を流す関数。GitHub に問い合わせるので、数秒かかることがある。
- *   読んだ結果(`IntakeReadOutcome`)を返す。設定が切れていれば、読む途中で切れたときも含めて `off`、読めなかったリポジトリがあれば `failed` である。
+ *   読んだ結果(`IntakeReadOutcome`)を返す。設定が切れていれば、読む途中で切れたときも含めて `off` である。読めなかったリポジトリとプロダクトは、理由と一緒に `failures` に並べる。
  */
 export function createAddGithubIssues(deps: {
   readonly settings: Pick<FactorySettingsRepository, "get">;
@@ -106,7 +109,8 @@ export function createAddGithubIssues(deps: {
   async function addFor(route: IssueRoute): Promise<{
     readonly added: number;
     readonly stop: boolean;
-    readonly failed: boolean;
+    // 読めなかった理由。読めたときは、ない。
+    readonly failure?: IntakeFailure["reason"];
     // 途中で設定が切れて、残りを読まずに止めたか。
     readonly off?: boolean;
   }> {
@@ -126,7 +130,7 @@ export function createAddGithubIssues(deps: {
         return {
           added: 0,
           stop: answer.failure === "gh_rate_limited",
-          failed: true,
+          failure: answer.failure,
         };
       }
       const labeled = answer.value;
@@ -134,14 +138,14 @@ export function createAddGithubIssues(deps: {
         deps.log(
           `Skipped the Issues of ${route.repository}: the repository is not readable`,
         );
-        return { added: 0, stop: false, failed: true };
+        return { added: 0, stop: false, failure: "repository_unreadable" };
       }
       // 登録した ID と、答えた ID が違えば、別のリポジトリを読んでいる。作り直されたか、名前を取られたため、足さず、ラベルも作らない。
       if (route.githubId !== null && labeled.repository.id !== route.githubId) {
         deps.log(
           `Skipped the Issues of ${route.repository}: the repository that answered is not the registered one`,
         );
-        return { added: 0, stop: false, failed: true };
+        return { added: 0, stop: false, failure: "other_repository" };
       }
       if (labeled.labelExists) forget(labelKey(route.repository, entry.label));
       else missing.push(entry.label);
@@ -160,10 +164,10 @@ export function createAddGithubIssues(deps: {
       }
     }
     // 待つ間に、設定が切れたかもしれない。切れていれば、GitHub に書かず、足さない。
-    if (!enabled()) return { added: 0, stop: true, failed: false, off: true };
+    if (!enabled()) return { added: 0, stop: true, off: true };
     for (const label of missing) {
       await createLabel(route.repository, label);
-      if (!enabled()) return { added: 0, stop: true, failed: false, off: true };
+      if (!enabled()) return { added: 0, stop: true, off: true };
     }
     // この先の流れは、待たずに同期で進む。
     const records = deps.store.findRecords([...candidates.keys()]);
@@ -271,7 +275,7 @@ export function createAddGithubIssues(deps: {
     } else {
       forget(`left|${route.repository}`);
     }
-    return { added, stop: false, failed: false };
+    return { added, stop: false };
   }
 
   const labelKey = (repository: string, label: string) =>
@@ -293,7 +297,7 @@ export function createAddGithubIssues(deps: {
   }
 
   return async () => {
-    if (!enabled()) return "off";
+    if (!enabled()) return { kind: "off" };
     const { products, unreadable } = deps.products.listIntakeProducts();
     for (const product of unreadable) {
       note(
@@ -306,25 +310,52 @@ export function createAddGithubIssues(deps: {
       "product|",
       new Set(unreadable.map((product) => `product|${product.id}`)),
     );
+    // 読めなかったもの。接頭辞が読めないプロダクトは、そのリポジトリをまったく読まないので、読めなかったものに数える。
+    const failures: IntakeFailure[] = unreadable.map((product) => ({
+      target: "product",
+      name: product.name,
+      reason: "label_prefix_invalid",
+    }));
     const routes = issueRoutes(products, deps.settings.get().issueLabelPrefix);
     let added = 0;
-    let failed = false;
     let off = false;
-    for (const route of routes) {
+    for (const [index, route] of routes.entries()) {
       try {
         const result = await addFor(route);
         added += result.added;
-        failed ||= result.failed;
+        if (result.failure !== undefined) {
+          failures.push({
+            target: "repository",
+            name: route.repository,
+            reason: result.failure,
+          });
+        }
         off = result.off === true;
-        if (result.stop) break;
+        if (result.stop) {
+          // 回数の上限に当たって止めたときは、残りのリポジトリを、この回は読んでいない。
+          if (!off) {
+            for (const rest of routes.slice(index + 1)) {
+              failures.push({
+                target: "repository",
+                name: rest.repository,
+                reason: "not_reached",
+              });
+            }
+          }
+          break;
+        }
       } catch (error) {
-        failed = true;
+        failures.push({
+          target: "repository",
+          name: route.repository,
+          reason: "unexpected_error",
+        });
         deps.onError(error);
       }
     }
     if (added > 0) deps.onMayStart();
     // 途中で設定が切れたら、残りを読んでいないので、読み終えたとはしない。
-    if (off) return "off";
-    return failed ? "failed" : "read";
+    if (off) return { kind: "off" };
+    return { kind: "read", failures };
   };
 }

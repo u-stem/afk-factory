@@ -1076,7 +1076,7 @@ export function createSqliteProductRepository(
 
     listIntakeProducts() {
       const products: LabeledProduct[] = [];
-      const unreadable: { id: string; reason: string }[] = [];
+      const unreadable: { id: string; name: string; reason: string }[] = [];
       for (const { row, repositories } of readLabeledRows(db)) {
         const prefix = checkStoredPrefix(row);
         if (prefix.ok) {
@@ -1089,6 +1089,7 @@ export function createSqliteProductRepository(
         } else {
           unreadable.push({
             id: row.id,
+            name: row.name,
             reason: invalidRowText(row.id, prefix.errors),
           });
         }

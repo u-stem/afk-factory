@@ -287,6 +287,34 @@ export function reviewPostLine(
   };
 }
 
+/** 画面に並べる、差分を読まなかったファイルの件数の上限。超えた分は、件数だけを伝える。 */
+export const UNREAD_FILES_LISTED = 30;
+
+/**
+ * PR で変わったファイルのうち、レビューが差分を読まなかったものの、画面の文と一覧を決める。
+ *
+ * 数は、ファクトリーが差分を返した記録から数えたもので、エージェントの自己申告ではない。
+ * 数えられなかったとき(準備で範囲を決められなかった)と、すべて読んだときは、null を返す。
+ * パスは、PR を書いた人が決めた文なので、呼ぶ側は、文字として出す。
+ *
+ * @param view 実行の、投稿の状態。
+ * @returns 文と、並べるパスと、並べなかった件数。出すものがなければ null。
+ */
+export function reviewUnreadFilesNote(view: ReviewPostView): {
+  readonly sentence: string;
+  readonly files: readonly string[];
+  readonly omitted: number;
+} | null {
+  const unread = view.unreadFiles;
+  if (unread === null || unread.length === 0) return null;
+  const files = unread.slice(0, UNREAD_FILES_LISTED);
+  return {
+    sentence: `このレビューは、PR で変わったファイルのうち${unread.length}件の差分を読んでいません。ファクトリーが、差分を返した記録から数えました。`,
+    files,
+    omitted: unread.length - files.length,
+  };
+}
+
 /**
  * 読んだ場所の確かめの、ふつうでない場合の文を決める。
  *

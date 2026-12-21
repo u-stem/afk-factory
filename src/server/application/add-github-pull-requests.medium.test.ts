@@ -3,6 +3,10 @@ import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { sql } from "drizzle-orm";
 
 import { createAddGithubPullRequests } from "@/server/application/add-github-pull-requests";
+import type {
+  IntakeFailure,
+  IntakeReadOutcome,
+} from "@/server/application/github-intake-status";
 import type { GithubIssues } from "@/server/application/ports/github-issues";
 import type { GithubAnswer } from "@/server/application/ports/github-repositories";
 import type {
@@ -1826,11 +1830,24 @@ describe("the log of an unreadable repository with two labels", () => {
   });
 });
 
+const READ: IntakeReadOutcome = { kind: "read", failures: [] };
+
+function failedWith(...failures: IntakeFailure[]): IntakeReadOutcome {
+  return { kind: "read", failures };
+}
+
+function repositoryFailure(
+  name: string,
+  reason: IntakeFailure["reason"],
+): IntakeFailure {
+  return { target: "repository", name, reason };
+}
+
 describe("the outcome of a round", () => {
   test("is off when the pull request review is off", async () => {
     addProduct("p1", [BLOG]);
 
-    expect(await round(fake({}))()).toBe("off");
+    expect(await round(fake({}))()).toEqual({ kind: "off" });
   });
 
   test("is off when the switch was turned off while GitHub was read", async () => {
@@ -1849,7 +1866,7 @@ describe("the outcome of a round", () => {
       },
     };
 
-    expect(await round(github)()).toBe("off");
+    expect(await round(github)()).toEqual({ kind: "off" });
   });
 
   test("is off when the switch was turned off while a label was created", async () => {
@@ -1872,7 +1889,7 @@ describe("the outcome of a round", () => {
       },
     };
 
-    expect(await round(github)()).toBe("off");
+    expect(await round(github)()).toEqual({ kind: "off" });
   });
 
   test("is read when every repository was read", async () => {
@@ -1882,7 +1899,7 @@ describe("the outcome of a round", () => {
       "acme/blog|afk-agent": ok(labeledPullRequests([pullRequest("PR_40")])),
     });
 
-    expect(await round(github)()).toBe("read");
+    expect(await round(github)()).toEqual(READ);
   });
 
   test("is failed when a repository could not be read", async () => {
@@ -1891,15 +1908,15 @@ describe("the outcome of a round", () => {
 
     expect(
       await round(fake({ "acme/blog|afk-agent": fail("gh_network") }))(),
-    ).toBe("failed");
+    ).toEqual(failedWith(repositoryFailure("acme/blog", "gh_network")));
   });
 
   test("is failed when GitHub says that the repository is not readable", async () => {
     turnOn();
     addProduct("p1", [BLOG]);
 
-    expect(await round(fake({ "acme/blog|afk-agent": ok(null) }))()).toBe(
-      "failed",
+    expect(await round(fake({ "acme/blog|afk-agent": ok(null) }))()).toEqual(
+      failedWith(repositoryFailure("acme/blog", "repository_unreadable")),
     );
   });
 
@@ -1914,7 +1931,9 @@ describe("the outcome of a round", () => {
       ),
     });
 
-    expect(await round(github)()).toBe("failed");
+    expect(await round(github)()).toEqual(
+      failedWith(repositoryFailure("acme/blog", "other_repository")),
+    );
   });
 
   test("is failed when a repository threw", async () => {
@@ -1929,6 +1948,48 @@ describe("the outcome of a round", () => {
       },
     };
 
-    expect(await round(github)()).toBe("failed");
+    expect(await round(github)()).toEqual(
+      failedWith(repositoryFailure("acme/blog", "unexpected_error")),
+    );
+  });
+
+  test("is failed when the prefix of a product is broken, and names the product", async () => {
+    turnOn();
+    addProduct("p1", [BLOG]);
+    addProduct("p2", [{ fullName: "acme/news", githubId: "R_3" }]);
+    db.run(sql`UPDATE products SET issue_label_prefix = 'Bad' WHERE id = 'p1'`);
+    const github = fake({
+      "acme/news|afk-agent": ok(
+        labeledPullRequests([], {
+          repository: { id: "R_3", fullName: "acme/news" },
+        }),
+      ),
+    });
+
+    expect(await round(github)()).toEqual(
+      failedWith({
+        target: "product",
+        name: "Name of p1",
+        reason: "label_prefix_invalid",
+      }),
+    );
+  });
+
+  test("names the repositories left unread after the rate limit", async () => {
+    turnOn();
+    addProduct("p1", [
+      BLOG,
+      { fullName: "acme/news", githubId: "R_3" },
+      { fullName: "acme/shop", githubId: "R_2" },
+    ]);
+    const github = fake({ "acme/blog|afk-agent": fail("gh_rate_limited") });
+
+    expect(await round(github)()).toEqual(
+      failedWith(
+        repositoryFailure("acme/blog", "gh_rate_limited"),
+        repositoryFailure("acme/news", "not_reached"),
+        repositoryFailure("acme/shop", "not_reached"),
+      ),
+    );
   });
 });

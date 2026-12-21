@@ -71,6 +71,7 @@ function review(overrides: Partial<PostableReview> = {}): PostableReview {
     viewerLogin: "me",
     mode: "read_only",
     draftPolicy: "others",
+    unreadFiles: null,
     reads: {
       started: 1,
       audited: 1,

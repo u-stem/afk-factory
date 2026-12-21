@@ -2262,6 +2262,9 @@ const agentMcp = createAgentMcp(
       sessions: agentGithubSessions,
       snapshots: githubReviewPullRequests,
       reader: githubReader,
+      // レビューする PR の差分は、準備で決めた範囲から、手元の複製で作る。GitHub に届かない間も読めるため。
+      reviews: pullRequestReviewStore,
+      git,
     }),
     nextNonce: () => uuidV7IdGenerator.generate(),
   },

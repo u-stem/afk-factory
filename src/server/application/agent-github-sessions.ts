@@ -63,12 +63,14 @@ export type AgentGithubSessions = {
    * 渡さなかった道具の呼び出しは、`use` に届かないので、上限に数えない。何も読まないので、これでよい。
    *
    * @param token `open` が返したトークン。
-   * @returns 使えるトークンなら、範囲を狭める印(なければ null)と、レビューする PR の番号(なければ null)。
+   * @returns 使えるトークンなら、実行の ID、リポジトリ、範囲を狭める印(なければ null)と、レビューする PR の番号(なければ null)。
    *   使えなければ `ok: false`。
    */
   peek(token: string):
     | {
         readonly ok: true;
+        readonly runId: string;
+        readonly repository: string;
         readonly scope: AgentGithubScope | null;
         readonly reviewedPullRequest: number | null;
       }
@@ -145,6 +147,8 @@ export function createAgentGithubSessions(deps: {
       }
       return {
         ok: true,
+        runId: session.runId,
+        repository: session.repository,
         scope: session.scope,
         reviewedPullRequest: session.reviewedPullRequest,
       };

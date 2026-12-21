@@ -2,6 +2,7 @@ import type {
   AgentGithubScope,
   AgentGithubSessions,
 } from "@/server/application/agent-github-sessions";
+import type { GitWorkspace } from "@/server/application/ports/git-workspace";
 import type {
   AuthorStanding,
   GithubComment,
@@ -21,6 +22,7 @@ import type {
 } from "@/server/application/ports/github-reader";
 import type { GithubAnswer } from "@/server/application/ports/github-repositories";
 import type { GithubReviewPullRequests } from "@/server/application/ports/github-review-pull-requests";
+import type { PullRequestReviewStore } from "@/server/application/ports/pull-request-review-store";
 import {
   isEditedByNonUser,
   isForeignHead,
@@ -29,9 +31,15 @@ import {
   isTrustedItemAuthor,
   trustedAssociationsText,
 } from "@/server/domain/agent-github";
-import { diffForFile, pageOfText } from "@/server/domain/diff-text";
+import {
+  diffForFile,
+  filesCoveredBy,
+  pageOfText,
+  type TextRange,
+} from "@/server/domain/diff-text";
 import type { GhFailure } from "@/server/domain/gh-failure";
 import { isFactoryPost } from "@/server/domain/github-comment";
+import type { ReviewChanges } from "@/server/domain/pull-request-review";
 import { truncateText } from "@/server/domain/untrusted-text";
 
 /** 一覧で頼める件数の上限。 */
@@ -42,6 +50,13 @@ export const AGENT_GITHUB_LIST_LIMIT_DEFAULT = 30;
 
 /** 差分の1ページの長さ(UTF-16 の単位)。 */
 export const AGENT_GITHUB_DIFF_PAGE_SIZE = 40_000;
+
+/**
+ * 差分を返した範囲と、手元で作った差分を覚えておく、レビューの実行の数。超えたら、古く覚えた実行から忘れる。
+ *
+ * 忘れた実行は、返した範囲を数え直すので、読まなかったファイルが多めに出る。同時に動く実行より、十分に大きくする。
+ */
+const REVIEWED_DIFF_RUNS_KEPT = 32;
 
 /** PR と Issue の本文の長さの上限(コードポイント)。 */
 export const AGENT_GITHUB_BODY_MAX_POINTS = 20_000;
@@ -125,6 +140,8 @@ type Trimmed<T> = T & { readonly bodyTruncated: boolean };
  *
  * コードを動かすレビューの実行は、さらに絞る。ログインしているユーザーが書いていない会話のコメントとレビューを、立場によらず返さない。
  * 返さなかった件数を `withheldComments` と `withheldReviews` に持ち、`notice` に、エージェントへの文を常に持つ。
+ * ファクトリー自身が前に投稿したもの(`isFactoryPost`)は、ほかの人の文と分け、`withheldFactoryComments` と `withheldFactoryReviews` に数える。
+ * 前のレビューの指摘は、再レビューの頼みが別に渡すので、ほかの人の文や確かめ残しとして伝えさせないため。
  * 本文を最後に編集したのが、ログインしているユーザー以外なら、本文も返さない。`body` を空にし、`bodyWithheld` を true にして、`notice` に伝える。
  * タイトルを最後に変えたのが、ログインしているユーザー以外なら、タイトルも返さない。`title` を空にし、`titleWithheld` を true にして、`notice` に伝える。
  */
@@ -146,6 +163,10 @@ type TrimmedPullRequest = Omit<
   readonly omittedReviews: number;
   readonly withheldComments: number;
   readonly withheldReviews: number;
+  /** コードを動かすレビューの実行で、返さなかった、ファクトリー自身が前に投稿したコメントの数。`withheldComments` には数えない。ほかの実行では、この欄を持たない。 */
+  readonly withheldFactoryComments?: number;
+  /** コードを動かすレビューの実行で、返さなかった、ファクトリー自身が前に投稿したレビューの数。`withheldReviews` には数えない。ほかの実行では、この欄を持たない。 */
+  readonly withheldFactoryReviews?: number;
   readonly bodyWithheld?: boolean;
   /** タイトルを返さなかったか。 */
   readonly titleWithheld?: boolean;
@@ -267,6 +288,15 @@ export type ReadAgentGithub = {
    * `nextOffset` が null でなければ、次のページの `offset` である。
    * PR を書いた人が信頼できないか、ブランチがほかの人のフォークにあれば、差分は読まず、返さなかったという答え(`DiffWithheld`)を返す。
    * 範囲を狭めたレビューの実行は、レビューする PR だけを読め、この確かめはしない。
+   *
+   * レビューの実行が、レビューする PR の差分を読むときは、準備で決めた変更の範囲(`ReviewChanges`)があれば、GitHub に問い合わせず、手元の複製から差分を作って返す。
+   * GitHub に届かない間も、レビューが差分を読めるようにするため。差分は、取り出した先頭のコミットのもので、作業のフォルダと同じコードである。
+   * そのため、範囲を狭めた実行の、PR の今の姿の確かめ(先頭が動いたか、本文の編集)も、しない。作業のフォルダにないコードは返さない。
+   * 手元で作れなかったときは、GitHub から読む。
+   * 手元で一度作った差分は、実行の間、覚えておき、後のページも、同じ差分から返す。ページの途中で GitHub の差分に替わり、位置がずれないようにするため。
+   * どちらから読んでも、返したページの範囲を、読み方(どちらから読んだかと、`path`)ごとに覚える。
+   * 範囲を合わせて、節を始めから終わりまで返したファイルを、実行の記録に足す(`PullRequestReviewStore.markDiffRead`)。読まなかったファイルを、ファクトリーが数えるため。
+   * `offset` を飛ばして、節の一部だけを返したファイルは、足さない。
    */
   getPullRequestDiff(
     token: string,
@@ -683,8 +713,17 @@ function onlyViewers(
   const reviews = pullRequest.reviews.filter((review) =>
     usersWords(review, viewerLogin),
   );
-  const withheldComments = pullRequest.comments.length - comments.length;
-  const withheldReviews = pullRequest.reviews.length - reviews.length;
+  // ファクトリー自身が前に投稿した文は、ほかの人の文と分けて数える。どちらも返さない。
+  const withheldFactoryComments = pullRequest.comments.filter((comment) =>
+    postedByFactory(comment, viewerLogin),
+  ).length;
+  const withheldFactoryReviews = pullRequest.reviews.filter((review) =>
+    postedByFactory(review, viewerLogin),
+  ).length;
+  const withheldComments =
+    pullRequest.comments.length - comments.length - withheldFactoryComments;
+  const withheldReviews =
+    pullRequest.reviews.length - reviews.length - withheldFactoryReviews;
   const trimmed = trimPullRequest({
     ...pullRequest,
     title: edits.title ? "" : pullRequest.title,
@@ -696,7 +735,12 @@ function onlyViewers(
     ...(withheldComments + withheldReviews === 0
       ? []
       : [
-          `${withheldComments} comments and ${withheldReviews} reviews by other people were withheld (text that the factory posted counts as other people), because code may run in this review. Only what the user who runs the factory wrote by hand is shown.`,
+          `${withheldComments} comments and ${withheldReviews} reviews by other people were withheld, because code may run in this review. Only what the user who runs the factory wrote by hand is shown.`,
+        ]),
+    ...(withheldFactoryComments + withheldFactoryReviews === 0
+      ? []
+      : [
+          `${withheldFactoryComments} comments and ${withheldFactoryReviews} reviews that the factory itself posted earlier (its own earlier reviews and replies) were withheld too, because code may run in this review. They are not by other people, so do not describe them as reviews or comments by other people. Do not list them as something you could not check: when the factory can, it gives what its earlier review found in your instructions; otherwise it asks you to review the pull request from the start.`,
         ]),
     ...(edits.body
       ? [
@@ -713,6 +757,8 @@ function onlyViewers(
     ...trimmed,
     withheldComments,
     withheldReviews,
+    withheldFactoryComments,
+    withheldFactoryReviews,
     ...(edits.body ? { bodyWithheld: true } : {}),
     ...(edits.title ? { titleWithheld: true } : {}),
     notice:
@@ -788,12 +834,19 @@ const WITHHELD_DIFF_OF_HEAD: DiffWithheld = {
  * @param deps.sessions トークンを確かめて、呼び出しを数える。数えずに、範囲を狭めた実行かも見る。
  * @param deps.reader GitHub を読む。
  * @param deps.snapshots 範囲を狭めた実行が PR を読む前に、PR の先頭と、本文の編集を確かめる。
+ * @param deps.reviews レビューの実行の記録。変更の範囲を読み、差分を返したファイルを足す。
+ * @param deps.git 手元の複製から、レビューする PR の差分を作る。
  * @returns 呼び出しのたびに、トークンから読むリポジトリを決めるユースケース。
  */
 export function createReadAgentGithub(deps: {
   readonly sessions: Pick<AgentGithubSessions, "use" | "peek">;
   readonly reader: GithubReader;
   readonly snapshots: Pick<GithubReviewPullRequests, "readPullRequest">;
+  readonly reviews: Pick<
+    PullRequestReviewStore,
+    "findByRunId" | "markDiffRead"
+  >;
+  readonly git: Pick<GitWorkspace, "textDiff">;
 }): ReadAgentGithub {
   // トークンの確かめを通ったら、リポジトリを渡して読み、答えを作り直す。
   // 作り直しが null を返したら、見つからなかったことにする。
@@ -867,6 +920,134 @@ export function createReadAgentGithub(deps: {
       : { ok: true, value };
   }
 
+  // レビューの実行が、レビューする PR の差分を読むときの、実行の ID と、準備で決めた範囲。
+  // レビューの実行でないか、ほかの PR を読むときは null。範囲を決められなかった実行は、範囲を null で持つ。
+  function reviewedDiffOf(
+    token: string,
+    number: number,
+  ): {
+    readonly runId: string;
+    readonly repository: string;
+    readonly headSha: string;
+    readonly changes: ReviewChanges | null;
+  } | null {
+    const session = deps.sessions.peek(token);
+    if (!session.ok) return null;
+    const reviewed =
+      session.scope?.pullRequestNumber ?? session.reviewedPullRequest;
+    if (reviewed !== number) return null;
+    const record = deps.reviews.findByRunId(session.runId);
+    if (record === undefined) return null;
+    return {
+      runId: session.runId,
+      repository: session.repository,
+      headSha: record.headSha,
+      changes: record.changes,
+    };
+  }
+
+  // レビューの実行ごとの、手元で作った差分(まだ作っていなければ null)と、読み方ごとに返した範囲。
+  // 返した範囲は、返した文と組にする。GitHub の差分は、PR の先頭が動くと変わるので、文が変われば、範囲を数え直す。
+  const reviewedDiffs = new Map<
+    string,
+    {
+      local: string | null;
+      readonly pages: Map<
+        string,
+        { readonly text: string; readonly ranges: readonly TextRange[] }
+      >;
+    }
+  >();
+
+  function reviewedDiffStateOf(runId: string) {
+    const known = reviewedDiffs.get(runId);
+    if (known !== undefined) return known;
+    const created = { local: null, pages: new Map() };
+    reviewedDiffs.set(runId, created);
+    for (const oldest of reviewedDiffs.keys()) {
+      if (reviewedDiffs.size <= REVIEWED_DIFF_RUNS_KEPT) break;
+      reviewedDiffs.delete(oldest);
+    }
+    return created;
+  }
+
+  // 差分のページを切り、返した範囲を覚えて、範囲を合わせて初めて節をまるごと返したファイルを、実行の記録に足す。
+  // 記録に書けなくても、ページは返す。書けなかった分は、読まなかったファイルとして数えられる(多めに出る側に倒れる)。
+  function pageAndMark(
+    scoped: string,
+    request: { readonly path: string | null; readonly offset: number },
+    reader: {
+      readonly runId: string;
+      readonly source: "local" | "github";
+    } | null,
+  ): DiffPage {
+    const page = pageOfText(
+      scoped,
+      request.offset,
+      AGENT_GITHUB_DIFF_PAGE_SIZE,
+    );
+    if (reader !== null) {
+      const end = page.nextOffset ?? page.total;
+      const { pages } = reviewedDiffStateOf(reader.runId);
+      const key = JSON.stringify([reader.source, request.path]);
+      const known = pages.get(key);
+      const before =
+        known !== undefined && known.text === scoped ? known.ranges : [];
+      const after = [...before, { start: end - page.text.length, end }];
+      pages.set(key, { text: scoped, ranges: after });
+      const read = new Set(filesCoveredBy(scoped, before));
+      try {
+        deps.reviews.markDiffRead(
+          reader.runId,
+          filesCoveredBy(scoped, after).filter((path) => !read.has(path)),
+        );
+      } catch {
+        // 読ませることを、記録より優先する。
+      }
+    }
+    return page;
+  }
+
+  // 手元の複製から、レビューする PR の差分を作って返す。作れなければ undefined を返し、呼ぶ側が GitHub から読む。
+  // 作れたときだけ、呼び出しを1回に数える。作れずに GitHub から読むときに、2回に数えないため。
+  async function localDiff(
+    token: string,
+    target: {
+      readonly runId: string;
+      readonly repository: string;
+      readonly headSha: string;
+      readonly changes: ReviewChanges;
+    },
+    request: { number: number; path: string | null; offset: number },
+  ): Promise<AgentGithubAnswer<DiffPage> | undefined> {
+    const state = reviewedDiffStateOf(target.runId);
+    let diff = state.local;
+    if (diff === null) {
+      try {
+        diff = await deps.git.textDiff(
+          target.repository,
+          target.changes.base,
+          target.headSha,
+        );
+      } catch {
+        return undefined;
+      }
+      state.local = diff;
+    }
+    const session = deps.sessions.use(token);
+    if (!session.ok) return { ok: false, failure: session.reason };
+    const scoped =
+      request.path === null ? diff : diffForFile(diff, request.path);
+    if (scoped === null) return { ok: false, failure: "not_found" };
+    return {
+      ok: true,
+      value: pageAndMark(scoped, request, {
+        runId: target.runId,
+        source: "local",
+      }),
+    };
+  }
+
   // 範囲を狭めた実行が読めるのは、レビューする PR だけである。
   const isThePullRequest = (number: number) => (scope: AgentGithubScope) =>
     scope.pullRequestNumber === number;
@@ -931,8 +1112,18 @@ export function createReadAgentGithub(deps: {
         },
         number,
       ),
-    getPullRequestDiff: (token, { number, path, offset }) =>
-      read(
+    getPullRequestDiff: async (token, request) => {
+      const { number, path, offset } = request;
+      const target = reviewedDiffOf(token, number);
+      if (target !== null && target.changes !== null) {
+        const local = await localDiff(
+          token,
+          { ...target, changes: target.changes },
+          request,
+        );
+        if (local !== undefined) return local;
+      }
+      return read(
         token,
         isThePullRequest(number),
         // 範囲を狭めていない実行は、差分を読む前に、PR を書いた人を確かめる。書き込める立場でなければ、差分を読まない。
@@ -963,10 +1154,17 @@ export function createReadAgentGithub(deps: {
             diff === null || path === null ? diff : diffForFile(diff, path);
           return scoped === null
             ? null
-            : pageOfText(scoped, offset, AGENT_GITHUB_DIFF_PAGE_SIZE);
+            : pageAndMark(
+                scoped,
+                { path, offset },
+                target === null
+                  ? null
+                  : { runId: target.runId, source: "github" },
+              );
         },
         number,
-      ),
+      );
+    },
     listIssues: (token, filter) =>
       read(
         token,

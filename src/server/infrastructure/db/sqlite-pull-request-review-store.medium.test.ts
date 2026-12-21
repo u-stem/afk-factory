@@ -73,7 +73,7 @@ function review(
   overrides: Partial<
     Omit<
       PullRequestReviewRecord,
-      "executed" | "stopReason" | "reads" | "previous"
+      "executed" | "stopReason" | "reads" | "previous" | "changes" | "diffRead"
     >
   > = {},
 ) {
@@ -91,7 +91,7 @@ function review(
     ...overrides,
   } satisfies Omit<
     PullRequestReviewRecord,
-    "executed" | "stopReason" | "reads" | "previous"
+    "executed" | "stopReason" | "reads" | "previous" | "changes" | "diffRead"
   >;
 }
 
@@ -113,6 +113,8 @@ describe("record", () => {
         unconfirmed: 0,
         unknown: 0,
       },
+      changes: null,
+      diffRead: [],
     });
   });
 
@@ -319,6 +321,90 @@ describe("settle", () => {
     store.settle("run-1", { executed: true, stopReason: null });
 
     expect(store.findByRunId("run-2")?.executed).toBe(false);
+  });
+});
+
+describe("recordChanges and markDiffRead", () => {
+  const CHANGES = { base: "f".repeat(40), files: ["a.ts", "b.ts", "c.ts"] };
+
+  test("keeps the range of the changes", () => {
+    store.record(review());
+
+    store.recordChanges("run-1", CHANGES);
+
+    expect(store.findByRunId("run-1")?.changes).toEqual(CHANGES);
+  });
+
+  test("adds the changed files once each, in the order first read", () => {
+    store.record(review());
+    store.recordChanges("run-1", CHANGES);
+
+    store.markDiffRead("run-1", ["c.ts", "c.ts"]);
+    store.markDiffRead("run-1", ["a.ts", "c.ts"]);
+
+    expect(store.findByRunId("run-1")?.diffRead).toEqual(["c.ts", "a.ts"]);
+  });
+
+  test("leaves out a file that the pull request did not change", () => {
+    store.record(review());
+    store.recordChanges("run-1", CHANGES);
+
+    store.markDiffRead("run-1", ["elsewhere.ts"]);
+
+    expect(store.findByRunId("run-1")?.diffRead).toEqual([]);
+  });
+
+  test("adds nothing without the range of the changes", () => {
+    store.record(review());
+
+    store.markDiffRead("run-1", ["a.ts"]);
+
+    expect(store.findByRunId("run-1")?.diffRead).toEqual([]);
+  });
+
+  test("adds nothing for a run without a record", () => {
+    store.markDiffRead("run-1", ["a.ts"]);
+
+    expect(store.findByRunId("run-1")).toBeUndefined();
+  });
+
+  test("forgets the range and the read files when the preparation starts over", () => {
+    store.record(review());
+    store.recordChanges("run-1", CHANGES);
+    store.markDiffRead("run-1", ["a.ts"]);
+
+    store.record(review());
+
+    expect([
+      store.findByRunId("run-1")?.changes,
+      store.findByRunId("run-1")?.diffRead,
+    ]).toEqual([null, []]);
+  });
+
+  test("writes null when the range could not be decided", () => {
+    store.record(review());
+    store.recordChanges("run-1", CHANGES);
+
+    store.recordChanges("run-1", null);
+
+    expect(store.findByRunId("run-1")?.changes).toBeNull();
+  });
+
+  test.each([
+    ["is not JSON", "{"],
+    ["has another shape", JSON.stringify({ base: 1, files: [] })],
+  ])("reads a range that %s as no range", (_case, text) => {
+    store.record(review());
+    db.run(sql`UPDATE pull_request_reviews SET changes = ${text}`);
+
+    expect(store.findByRunId("run-1")?.changes).toBeNull();
+  });
+
+  test("reads read files of another shape as none", () => {
+    store.record(review());
+    db.run(sql`UPDATE pull_request_reviews SET diff_read_files = '{"a":1}'`);
+
+    expect(store.findByRunId("run-1")?.diffRead).toEqual([]);
   });
 });
 

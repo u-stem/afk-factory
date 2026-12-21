@@ -151,6 +151,8 @@ async function poll<T>(
   context: Context,
   options: {
     readonly timeoutMs: number | undefined;
+    /** 待った長さを測り始めた時刻。待ち始める前の読む要求の時間も、上限に数えるため。 */
+    readonly startedAt: number;
     readonly read: () => Promise<T>;
     /** 読んだ今を受けて、待ち終えるなら真を返す。 */
     readonly settle: (now: T) => boolean;
@@ -158,8 +160,7 @@ async function poll<T>(
     readonly timedOut: () => CliError;
   },
 ): Promise<void> {
-  const { timeoutMs } = options;
-  const startedAt = context.io.clock.now();
+  const { timeoutMs, startedAt } = options;
   // 続けて失敗している読み直しの、最初の1回を始めた時刻。失敗していなければ undefined。
   let failingSince: number | undefined;
   for (;;) {
@@ -192,8 +193,29 @@ async function waitItem(
   ref: string,
   timeoutMs: number | undefined,
 ): Promise<void> {
-  const item = await createItemResolver(context.api).resolve(ref);
-  const start = await read(context, item.id);
+  // 待った長さは、項目を解く前から測る。解くのと最初の読み込みにも、読む要求が続くことがあるため。
+  const startedAt = context.io.clock.now();
+  // 待ち始める前の読む要求は、上限を過ぎていれば始めない。
+  // 上限を超えるのを、上限の直前に始めた要求1つの時間切れまでに収めるため。
+  const beforeDeadline = <T>(request: () => Promise<T>): Promise<T> => {
+    if (
+      timeoutMs !== undefined &&
+      context.io.clock.now() - startedAt >= timeoutMs
+    ) {
+      throw new CliError(
+        "待つ上限に達しました。待ち始める前に、項目を読み終えられませんでした。",
+        WAIT_EXIT_CODES.timeout,
+      );
+    }
+    return request();
+  };
+  const item = await createItemResolver({
+    listWorkItems: () => beforeDeadline(() => context.api.listWorkItems()),
+    listFinishedWorkItems: (query) =>
+      beforeDeadline(() => context.api.listFinishedWorkItems(query)),
+    getWorkItem: (id) => beforeDeadline(() => context.api.getWorkItem(id)),
+  }).resolve(ref);
+  const start = await beforeDeadline(() => read(context, item.id));
   if (start === undefined) throw itemNotFound();
   // 標準出力には、起きたことの1行だけを出す。書き換えられない端末では、待ち始めの行を残さない。
   const step = context.screen.step(
@@ -206,6 +228,7 @@ async function waitItem(
   try {
     await poll(context, {
       timeoutMs,
+      startedAt,
       read: () => read(context, item.id),
       settle: (now) => {
         if (now === undefined) {
@@ -258,6 +281,8 @@ async function waitFactory(
   timeoutMs: number | undefined,
 ): Promise<void> {
   const readAttention = async () => (await context.api.getFactory()).attention;
+  // 項目を指すときと同じく、待った長さは、最初の読み込みの前から測る。
+  const startedAt = context.io.clock.now();
   const start = await readAttention();
   const step = context.screen.step(
     `新しい人の出番を待っています（今は${start.length}件）`,
@@ -268,6 +293,7 @@ async function waitFactory(
   try {
     await poll(context, {
       timeoutMs,
+      startedAt,
       read: readAttention,
       settle: (now) => {
         const added = now.filter((entry) => !known.has(entry.key));

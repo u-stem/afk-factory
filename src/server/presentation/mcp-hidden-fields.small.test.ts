@@ -187,6 +187,7 @@ const GITHUB_INTAKE = {
     held: false,
     lastReadAt: AT,
     failed: false,
+    failures: [],
   },
   pullRequests: {
     enabled: true,
@@ -194,6 +195,7 @@ const GITHUB_INTAKE = {
     held: false,
     lastReadAt: AT,
     failed: false,
+    failures: [],
   },
 };
 
@@ -225,6 +227,7 @@ const FACTORY = toFactoryResponse({
       held: false,
       lastReadAt: null,
       failed: false,
+      failures: [],
     },
     pullRequests: {
       enabled: false,
@@ -232,6 +235,7 @@ const FACTORY = toFactoryResponse({
       held: false,
       lastReadAt: null,
       failed: false,
+      failures: [],
     },
   },
   away: null,

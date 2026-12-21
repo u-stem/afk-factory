@@ -1,14 +1,54 @@
 import type { Clock } from "@/server/application/ports/clock";
 import type { FactorySettingsRepository } from "@/server/application/ports/factory-settings-repository";
+import { GH_FAILURES } from "@/server/domain/gh-failure";
+
+/**
+ * 読み込みで読めなかった理由。
+ *
+ * - gh の失敗の種類(`GH_FAILURES`)
+ * - `repository_unreadable`: GitHub が、リポジトリを読めないと答えた(見つからない、権限がない)
+ * - `other_repository`: 登録したものと別のリポジトリが答えた(作り直されたか、名前を取られた)
+ * - `not_reached`: 前のリポジトリで回数の上限に当たったので、この回は読まなかった
+ * - `label_prefix_invalid`: プロダクトのラベルの接頭辞が、決まりを外れている
+ * - `unexpected_error`: 扱う途中で例外が起きた
+ *
+ * 画面と端末に出すのは、この種類ごとに決まった文だけである。gh やエージェントの文は出さない。
+ */
+export const INTAKE_FAILURE_REASONS = [
+  ...GH_FAILURES,
+  "repository_unreadable",
+  "other_repository",
+  "not_reached",
+  "label_prefix_invalid",
+  "unexpected_error",
+] as const;
+
+type IntakeFailureReason = (typeof INTAKE_FAILURE_REASONS)[number];
+
+/**
+ * 読み込みで読めなかったもの1つと、その理由。
+ *
+ * - `repository`: 登録したリポジトリ。`name` は `owner/name` である
+ * - `product`: プロダクト。`name` はプロダクトの名前である。そのプロダクトのラベルでは、どのリポジトリも読んでいない。同じリポジトリを、ほかのプロダクトの分として読むことはある
+ * - `round`: 回そのものが、途中で投げた。どこまで読んだかは分からない
+ */
+export type IntakeFailure =
+  | {
+      readonly target: "repository" | "product";
+      readonly name: string;
+      readonly reason: IntakeFailureReason;
+    }
+  | { readonly target: "round"; readonly reason: "unexpected_error" };
 
 /**
  * ラベルを付けた Issue か PR を読む1回の結果。
  *
  * - `off`: 設定が切れていて、GitHub を読まなかったか、読む途中で切れて、残りを読まなかった
- * - `read`: 読むべきリポジトリを、すべて読めた。読むリポジトリがなかったときも含む
- * - `failed`: 読めなかったリポジトリがある(gh の失敗、読めないリポジトリ、別のリポジトリが答えた、扱う途中の例外)
+ * - `read`: 読み終えた。`failures` は、読めなかったものを、出会った順に並べる。空なら、すべて読めた。読むリポジトリがなかったときも空である
  */
-export type IntakeReadOutcome = "off" | "read" | "failed";
+export type IntakeReadOutcome =
+  | { readonly kind: "off" }
+  | { readonly kind: "read"; readonly failures: readonly IntakeFailure[] };
 
 /** 読み込みの状態を分ける単位。Issue と、ラベルを付けた PR である。 */
 type GithubIntakeKind = "issues" | "pullRequests";
@@ -27,8 +67,10 @@ export type GithubIntakeReadView = {
   readonly held: boolean;
   /** 最後に読み終えた時刻。サーバーを起動してから、まだ読み終えていなければ null。 */
   readonly lastReadAt: Date | null;
-  /** 最後に読み終えた回で、読めなかったリポジトリがあったか。 */
+  /** 最後に読み終えた回で、読めなかったものがあったか。`failures` が空でないことと同じである。 */
   readonly failed: boolean;
+  /** 最後に読み終えた回で、読めなかったものと、その理由。出会った順に並べる。 */
+  readonly failures: readonly IntakeFailure[];
 };
 
 /** Issue と PR の読み込みの、今の様子。 */
@@ -56,7 +98,7 @@ type Slot = {
   pending: boolean;
   running: boolean;
   lastReadAt: Date | null;
-  failed: boolean;
+  failures: readonly IntakeFailure[];
 };
 
 /**
@@ -77,18 +119,19 @@ export function createGithubIntakeStatus(deps: {
   readonly clock: Clock;
   readonly held: () => boolean;
 }): GithubIntakeStatus {
+  const emptySlot = (): Slot => ({
+    pending: false,
+    running: false,
+    lastReadAt: null,
+    failures: [],
+  });
   const slots: Record<GithubIntakeKind, Slot> = {
-    issues: { pending: false, running: false, lastReadAt: null, failed: false },
-    pullRequests: {
-      pending: false,
-      running: false,
-      lastReadAt: null,
-      failed: false,
-    },
+    issues: emptySlot(),
+    pullRequests: emptySlot(),
   };
-  const finish = (slot: Slot, failed: boolean) => {
+  const finish = (slot: Slot, failures: readonly IntakeFailure[]) => {
     slot.lastReadAt = deps.clock.now();
-    slot.failed = failed;
+    slot.failures = failures;
   };
   const viewOf = (
     slot: Slot,
@@ -101,7 +144,8 @@ export function createGithubIntakeStatus(deps: {
       reading: slot.running || (waiting && !held),
       held: waiting && held,
       lastReadAt: slot.lastReadAt,
-      failed: slot.failed,
+      failed: slot.failures.length > 0,
+      failures: slot.failures,
     };
   };
   return {
@@ -114,9 +158,9 @@ export function createGithubIntakeStatus(deps: {
       slot.running = true;
       try {
         const outcome = await read();
-        if (outcome !== "off") finish(slot, outcome === "failed");
+        if (outcome.kind === "read") finish(slot, outcome.failures);
       } catch (error) {
-        finish(slot, true);
+        finish(slot, [{ target: "round", reason: "unexpected_error" }]);
         throw error;
       } finally {
         slot.running = false;

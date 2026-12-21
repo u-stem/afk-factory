@@ -461,6 +461,20 @@ export interface GitWorkspace {
     to: string,
   ): Promise<readonly TreeDiffEntry[]>;
   /**
+   * 複製で、2つのコミットの差分を、unified diff の文で返す。作業のフォルダは使わない。
+   *
+   * PR のレビューのエージェントに、GitHub に問い合わせずに、PR の差分を返すために使う。
+   * 形は、`gh pr diff` と同じく、`a/` と `b/` の接頭辞を付けた git の差分である。
+   * 名前の変更は追わない(`treeDiff` と同じファイルの並びにするため)。バイナリのファイルは、中身を書かない。
+   * textconv と外部の差分コマンドは使わない。サブモジュールの変更を隠させず、replace ref も効かせない(`treeDiff` と同じ)。
+   *
+   * @param fullName GitHub の `owner/name`。先に `sync` してあること。
+   * @param from 比べる元のコミット。
+   * @param to 比べる先のコミット。
+   * @returns 差分の文。変わったファイルがなければ空。SHA の形でなければ、例外を投げる。
+   */
+  textDiff(fullName: string, from: string, to: string): Promise<string>;
+  /**
    * 複製から、コミットの木のすべてのシンボリックリンクを返す。リンク先は返さない。
    *
    * @param fullName GitHub の `owner/name`。先に `sync` してあること。
