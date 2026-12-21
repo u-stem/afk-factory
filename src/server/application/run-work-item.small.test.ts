@@ -421,6 +421,8 @@ type Options = {
   settings?: Partial<FactorySettings>;
   /** 項目のプロダクトの、実行の上限の上書き。渡すと、項目が `product-1` に属する。 */
   productLimits?: ProductRunLimits;
+  /** 項目のプロダクトを消してあるか。消してあると、項目の効いているプロダクトは未定になる。 */
+  productDeleted?: boolean;
   sync?: SyncResult;
   files?: Readonly<Record<string, string>>;
   config?: RepoConfig;
@@ -736,6 +738,11 @@ function setUp(options: Options = {}) {
               pattern: options.pattern ?? null,
               productId:
                 options.productLimits === undefined ? null : "product-1",
+              effectiveProductId:
+                options.productLimits === undefined ||
+                options.productDeleted === true
+                  ? null
+                  : "product-1",
               status,
             }
           : undefined;
@@ -2744,6 +2751,21 @@ describe("createRunWorkItem", () => {
       expect([world.latest().failureKind, world.requests.length]).toEqual([
         "time_exceeded",
         1,
+      ]);
+    });
+
+    test("counts the factory limits when the product of the item is deleted", async () => {
+      const world = setUp({
+        settings: { budgetUsd: 10 },
+        productLimits: { timeLimitMinutes: null, budgetUsd: 4 },
+        productDeleted: true,
+        outcomes: [completed({ totalCostUsd: 1 })],
+      });
+
+      await world.start();
+
+      expect(world.requests.map((request) => request.budgetUsd)).toEqual([
+        10, 9,
       ]);
     });
 

@@ -175,6 +175,8 @@ function setUpFor(
     readonly runLimits?: ProductRunLimits;
     /** 項目のプロダクトの ID。省くと、プロダクトが決まっていない。 */
     readonly productId?: string;
+    /** 項目のプロダクトを消してあるか。消してあると、項目の効いているプロダクトは未定になる。 */
+    readonly productDeleted?: boolean;
     readonly worktree?: boolean;
     readonly written?: boolean;
     // 作業のフォルダを確かめて待つ間に、ほかの要求が書き換えた後の値。
@@ -199,6 +201,10 @@ function setUpFor(
           : {
               ...ITEM,
               productId: options.productId ?? ITEM.productId,
+              effectiveProductId:
+                options.productDeleted === true
+                  ? null
+                  : (options.productId ?? ITEM.effectiveProductId),
               status: state.status,
             },
       redoGate: (input) => {
@@ -552,6 +558,19 @@ describe.each(GATE_DOCUMENT_NAMES)(
         ok: false,
         reason: "unaffordable",
       });
+    });
+
+    test("counts the factory limit when the product of the item is deleted", async () => {
+      const { redo } = setUp({
+        productId: "product-1",
+        productDeleted: true,
+        runLimits: {
+          timeLimitMinutes: null,
+          budgetUsd: DOCUMENT_LIMITS[document].reserveUsd,
+        },
+      });
+
+      expect(await redo("item-1", "run-1", INPUT)).toMatchObject({ ok: true });
     });
 
     test("counts the limit of the product when the factory limit is below the reserve", async () => {

@@ -168,16 +168,14 @@ export function createRunWorkItem(deps: RunWorkItemDeps): RunWorkItem {
     const run = deps.runs.findById(runId);
     if (run?.result !== "running") return;
     // 実行が使う設定。実行を始めたときに1回だけ読む。設定は途中で変わりうるが、実行は始めの値で数える。金額の上限も、この値を止まりに残す。
-    // 時間と金額の上限は、項目のプロダクトが上書きしていれば、その値である(`readRunSettings`)。
-    const settings = readRunSettings(
-      deps,
-      deps.workItems.findById(run.workItemId)?.productId ?? null,
-    );
+    // 時間と金額の上限は、項目の効いているプロダクトが上書きしていれば、その値である(`readRunSettings`)。
+    // 消したプロダクトの上書きは使わない。画面と API は、その項目のプロダクトを未定と見せるため。
+    const item = deps.workItems.findById(run.workItemId);
+    const settings = readRunSettings(deps, item?.effectiveProductId ?? null);
     const stop = deps.control.begin(run.id);
     const workspace: { current: Workspace } = { current: null };
     const lastMessage: { current: string | null } = { current: null };
     try {
-      const item = deps.workItems.findById(run.workItemId);
       if (item?.status !== "running") {
         throw new RunFailure("agent_error", NOT_RUNNING_DETAIL);
       }

@@ -70,7 +70,7 @@ const UNAFFORDABLE = { ok: false, reason: "unaffordable" } as const;
  * この流れで頼めるやり直しの上限(`GATE_REDO_LIMITS`)に達しているか、作業のフォルダがなければ `conflict` にする。
  * 上限は、前の文書を書き直した後は、その新しい版の後に頼んだ分だけを数える(`currentRedosOf`)。
  * 作業のフォルダがないときは `worktree_missing` にする。やり直しの実行が、同じ名前の失敗になるため。
- * 今の設定の金額か時間の上限(項目のプロダクトが上書きしていれば、その値)が、文書の予備に足りないときは `unaffordable` にする(入口が、文書ごとの理由の名前にする)。新しい実行が、文書を始められずに失敗になるため。
+ * 今の設定の金額か時間の上限(項目の効いているプロダクトが上書きしていれば、その値)が、文書の予備に足りないときは `unaffordable` にする(入口が、文書ごとの理由の名前にする)。新しい実行が、文書を始められずに失敗になるため。
  * 新しい実行は、パターンでその後の文書も書くので、その後の文書の予備も合わせて確かめる(`limitsWhileWriting`)。
  * どちらも、前の実行には触れない。人は、承認するか、設定を直してやり直すか、中止できる。
  * 作業のフォルダを確かめた後に、項目と実行と文書を読み直してから書く(`approve-gate-document.ts` と同じ形)。待つ間に承認、中止、ほかのやり直しがあれば `conflict`。
@@ -141,7 +141,7 @@ export function createRedoGateDocument(deps: {
       startSha: run.startSha,
       pattern,
       pauseReason: gate.pauseReason,
-      productId: item.productId,
+      productId: item.effectiveProductId,
     };
   }
 
