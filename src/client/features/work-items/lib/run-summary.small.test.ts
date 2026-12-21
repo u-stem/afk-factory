@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 
 import {
+  currentAutoReviewOf,
   currentPullRequestOf,
   currentRiskOf,
 } from "@/client/features/work-items/lib/run-summary";
@@ -65,5 +66,37 @@ describe("currentRiskOf", () => {
 
   test("has no risk before the first run", () => {
     expect(currentRiskOf("running", [])).toBeUndefined();
+  });
+});
+
+describe("currentAutoReviewOf", () => {
+  const REQUESTED = {
+    reasons: [{ code: "high_risk", reason: "危険度が高" }],
+  } as const;
+
+  function run(prNumber: number | null, autoReview: typeof REQUESTED | null) {
+    return { prNumber, autoReview };
+  }
+
+  test("takes the request of the run that created the same pull request", () => {
+    expect(
+      currentAutoReviewOf("in_review", [run(34, null), run(34, REQUESTED)]),
+    ).toBe(REQUESTED);
+  });
+
+  test("does not take the request of a run of another pull request", () => {
+    expect(
+      currentAutoReviewOf("in_review", [run(35, null), run(34, REQUESTED)]),
+    ).toBeUndefined();
+  });
+
+  test("has no request while the item waits again", () => {
+    expect(currentAutoReviewOf("todo", [run(34, REQUESTED)])).toBeUndefined();
+  });
+
+  test("has no request when the current run has no pull request", () => {
+    expect(
+      currentAutoReviewOf("in_review", [run(null, REQUESTED)]),
+    ).toBeUndefined();
   });
 });

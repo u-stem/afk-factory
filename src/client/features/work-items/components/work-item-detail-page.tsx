@@ -50,6 +50,7 @@ import {
 } from "@/client/features/work-items/lib/report-outline";
 import { hasClockText } from "@/client/features/work-items/lib/run-labels";
 import {
+  currentAutoReviewOf,
   currentPullRequestOf,
   currentRiskOf,
 } from "@/client/features/work-items/lib/run-summary";
@@ -179,6 +180,7 @@ function WorkItemDetailView({
   const facts = bandFactsOf(item, run, autoRun, fixLimit);
   const pullRequest = currentPullRequestOf(run);
   const risk = currentRiskOf(item.status, runs);
+  const autoReview = currentAutoReviewOf(item.status, runs);
   const progress = progressNoteOf(facts, fixLimit);
   const dialogs = useDetailDialogs();
   // 状態の操作の組。修正依頼のダイアログが、依頼に成功して閉じたときに、入れ替わった操作へフォーカスを移す。
@@ -282,6 +284,7 @@ function WorkItemDetailView({
                 products={products}
                 pullRequest={pullRequest}
                 risk={risk}
+                autoReview={autoReview}
                 progress={progress}
                 now={now}
               />

@@ -87,6 +87,7 @@ function run(id: string, overrides: Partial<Run> = {}): Run {
     reviewReportUnreadable: false,
     changeSummary: null,
     risk: null,
+    autoReviewReasons: null,
     ...overrides,
   };
 }

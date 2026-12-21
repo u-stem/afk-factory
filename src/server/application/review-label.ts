@@ -26,6 +26,57 @@ export type ReviewLabelVerdict =
     };
 
 /**
+ * 項目のプロダクトが、PR 後のレビューを頼むのに使うラベルの名前の答え。
+ *
+ * - `named`: 決まった。`label` はラベルの名前
+ * - `no_product`: 項目に、使うプロダクトがない
+ * - `product_deleted`: 項目のプロダクトが、消されている
+ * - `prefix_unreadable`: 項目のプロダクトの接頭辞が、決まりを外れていて読めない
+ */
+export type ReviewLabelName =
+  | { readonly kind: "named"; readonly label: string }
+  | { readonly kind: "no_product" }
+  | { readonly kind: "product_deleted" }
+  | { readonly kind: "prefix_unreadable" };
+
+/**
+ * 項目のプロダクトが、PR 後のレビューを頼むのに使うラベルの名前を決める。
+ *
+ * プロダクトの接頭辞か、決まっていなければ、ファクトリー全体の接頭辞で決める。
+ *
+ * @param deps プロダクトと、設定の読み出し。
+ * @param productId 項目の、使うプロダクト。
+ * @returns ラベルの名前か、決められなかった理由。
+ */
+export function reviewLabelName(
+  deps: {
+    readonly products: Pick<ProductRepository, "listIntakeProducts">;
+    readonly settings: Pick<FactorySettingsRepository, "get">;
+  },
+  productId: string | null,
+): ReviewLabelName {
+  if (productId === null) return { kind: "no_product" };
+  const intake = deps.products.listIntakeProducts();
+  const product = intake.products.find(
+    (candidate) => candidate.id === productId,
+  );
+  if (product === undefined) {
+    return intake.unreadable.some((candidate) => candidate.id === productId)
+      ? { kind: "prefix_unreadable" }
+      : { kind: "product_deleted" };
+  }
+  return {
+    kind: "named",
+    label: issueLabelName(
+      effectiveIssueLabelPrefix(
+        product.issueLabelPrefix,
+        deps.settings.get().issueLabelPrefix,
+      ),
+    ),
+  };
+}
+
+/**
  * 読み直した PR で、レビューを頼んだ印のラベルが、今も信頼できるかを確かめる。
  *
  * 足したときと同じ決まり(`judgePullRequestTrust`)で、読み直した PR を確かめる。
@@ -47,16 +98,9 @@ export function judgeReviewLabel(
     readonly url: string;
   },
 ): ReviewLabelVerdict {
-  const product = deps.products
-    .listIntakeProducts()
-    .products.find((candidate) => candidate.id === input.productId);
-  if (product === undefined) return { kind: "product_missing" };
-  const label = issueLabelName(
-    effectiveIssueLabelPrefix(
-      product.issueLabelPrefix,
-      deps.settings.get().issueLabelPrefix,
-    ),
-  );
+  const named = reviewLabelName(deps, input.productId);
+  if (named.kind !== "named") return { kind: "product_missing" };
+  const { label } = named;
   const { snapshot } = input;
   const trust = judgePullRequestTrust(
     {

@@ -1,0 +1,1 @@
+ALTER TABLE `runs` ADD `auto_review_reasons` text;

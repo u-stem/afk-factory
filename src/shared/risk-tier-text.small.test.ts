@@ -11,6 +11,7 @@ import {
   CHANGE_SIZE_LABELS,
 } from "@/shared/metrics-text";
 import {
+  autoReviewLine,
   RISK_TIER_KEYS,
   RISK_TIER_LABELS,
   riskLine,
@@ -74,5 +75,15 @@ describe("riskLine", () => {
 
   test("says only the tier when there are no reasons", () => {
     expect(riskLine({ tier: "low", reasons: [] })).toBe("危険度: 低");
+  });
+});
+
+describe("autoReviewLine", () => {
+  test("says that the review was requested and why", () => {
+    expect(
+      autoReviewLine({
+        reasons: [{ reason: "危険度が高" }, { reason: "200行以上" }],
+      }),
+    ).toBe("PR 後のレビューを自動で依頼（危険度が高、200行以上）");
   });
 });

@@ -965,6 +965,28 @@ describe("renderDetail", () => {
       expect(lines).toContain("               危険度: 低");
     });
 
+    test("adds that the post-PR review was requested automatically, after the risk", () => {
+      const lines = show(
+        detail({ kind: "feature" }),
+        [
+          run({
+            result: "succeeded",
+            prNumber: 7,
+            risk: { tier: "medium", reasons: [] },
+            autoReview: {
+              reasons: [{ code: "many_lines", reason: "200行以上" }],
+            },
+          }),
+        ],
+        [],
+        PLAIN,
+      );
+
+      expect(lines).toContain(
+        "               危険度: 中 · PR 後のレビューを自動で依頼（200行以上）",
+      );
+    });
+
     test("cleans the text of a kind before it goes to the terminal", () => {
       const lines = show(
         detail({ kind: "feature" }),

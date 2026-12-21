@@ -17,6 +17,7 @@ import type {
 import type { OpenPullRequest } from "@/server/application/ports/pull-request-host";
 import type { RunChanges } from "@/server/application/ports/run-repository";
 import { askInForm } from "@/server/application/run-work-item-answer";
+import { requestAutoReview } from "@/server/application/run-work-item-auto-review";
 import {
   readChangeDiff,
   withDeletedLines,
@@ -152,6 +153,7 @@ const PRODUCT_TEMPLATE = "pr-template.md";
  * 書き換えられなくても、実行は成功にし、作業項目を確認待ちにする。書き換えられなかったことは `failureDetail` に残す。
  * 記録の前後の文は、そのまま残す(`withRecord`)。人が記録の後に足した文も消さない。
  * 変更の要約を作れたときは、同じ差分から変更の危険度も決め(`riskOf`)、記録の1行に書き、実行に残す。初期設定の実行は決めない。
+ * PR を作った後に、危険度が高いか、変わった行が200行以上なら、PR 後のレビューを頼むラベルを PR に付け、頼んだ理由を実行に残す(`requestAutoReview`)。
  * 自分で PR を作ったときは、書かせた本文(閉じる語を包んだ後で、閉じる行と記録の前)を、成功と同じ書き込みで `runs.pr_body` に残す。
  * 修正の実行が、人が本文を書き換えていないかを確かめる控えである。使う PR には残さない。本文を書いたのが、この実行とは限らないため。
  *
@@ -303,6 +305,13 @@ export async function publish(
       notes.push(`could not rewrite the factory record: ${rewritten.detail}`);
     }
   }
+  // 危険度が高いか、大きい変更の PR には、PR 後のレビューを、人がラベルを付けなくても頼む。付けられなくても、実行は止めない。
+  const autoReview = await requestAutoReview(context, {
+    number: created.number,
+    risk,
+    summary,
+  });
+  if (autoReview.kind === "failed") notes.push(autoReview.note);
   const finishedAt = deps.clock.now();
   const succeeded: RunChanges = {
     result: "succeeded",
@@ -312,6 +321,9 @@ export async function publish(
     pushedSha: verified.head,
     ...(summary === undefined ? {} : { changeSummary: summary }),
     ...(risk === undefined ? {} : { risk }),
+    ...(autoReview.kind === "requested"
+      ? { autoReviewReasons: autoReview.reasons }
+      : {}),
     ...(notes.length === 0 ? {} : { failureDetail: notes.join("\n\n") }),
     // 修正の実行が、人が本文を書き換えていないかを確かめる控え。この実行が書いた本文だけを残す。
     // 作ろうとして、既に開いていた PR を使った場合(`reused`)の本文は、ここで書いた文とは限らないので、残さない。

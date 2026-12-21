@@ -1,3 +1,4 @@
+import type { AutoReviewReason } from "@/server/domain/auto-review";
 import type { NoCommitEnding } from "@/server/domain/change-request";
 import type { ChangeSummary } from "@/server/domain/change-summary";
 import type { FlowPattern } from "@/server/domain/flow-pattern";
@@ -188,6 +189,12 @@ export type Run = NewRun & {
    * 保存した値が読み戻せない実行も null になる。
    */
   readonly risk: RiskAssessment | null;
+  /**
+   * PR を作った実行が、PR 後のレビューを自動で頼んだ理由。PR にラベルを付けられたときだけ、成功と同じ書き込みで書く。
+   *
+   * 頼まなかった実行と、この列を足す前の実行は null。保存した値が読み戻せない実行も null になる。
+   */
+  readonly autoReviewReasons: readonly AutoReviewReason[] | null;
 };
 
 /**
@@ -239,12 +246,14 @@ export type RunChanges = Partial<
     | "reviewReportUnreadable"
     | "changeSummary"
     | "risk"
+    | "autoReviewReasons"
   >
 > & {
   readonly report?: InvestigationReport;
   readonly reviewReport?: ReviewReport;
   readonly changeSummary?: ChangeSummary;
   readonly risk?: RiskAssessment;
+  readonly autoReviewReasons?: readonly AutoReviewReason[];
   readonly mergeCommitSha?: string;
   /**
    * この実行が PR に書いた(書こうとした)、本文のうち、エージェントが書いた文。ファクトリーが足す閉じる行と記録の折りたたみは含まない。
@@ -258,7 +267,7 @@ export type RunChanges = Partial<
  * 調査報告とレビュー報告と変更の要約と危険度を読まない実行。一覧の行が使う。
  *
  * 報告は、エージェントが書いた長い文なので、一覧の読み直しのたびには、読んで解かない。
- * 変更の要約と危険度は、一覧の行が使わないので、読まない。
+ * 変更の要約と危険度と、自動で頼んだ PR 後のレビューの理由は、一覧の行が使わないので、読まない。
  */
 export type RunSummary = Omit<
   Run,
@@ -268,6 +277,7 @@ export type RunSummary = Omit<
   | "reviewReportUnreadable"
   | "changeSummary"
   | "risk"
+  | "autoReviewReasons"
 >;
 
 /**

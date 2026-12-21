@@ -69,6 +69,7 @@ function pausedRun(id: string, workItemId: string): PausedRun {
     reviewReportUnreadable: false,
     changeSummary: null,
     risk: null,
+    autoReviewReasons: null,
     targetSha: null,
     conflictHeadSha: null,
   };
