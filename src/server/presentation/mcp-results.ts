@@ -138,9 +138,14 @@ export const workItemDetail = z.object({
   cause: workItemLink.nullable(),
   // この項目を原因として結んだ不具合の項目。古い順。
   defects: z.array(workItemLink),
-  // 設計で子に分けた親の、人が承認した時刻と、足した子の番号(順番の順で、ごみ箱の子は除く)。指紋と、分ける案の文は返さない。分けていなければ null。
+  // 設計で子に分けた親の、人が承認した時刻と、足した子の番号(順番の順で、ごみ箱の子は除く)と、ごみ箱の子の数。指紋と、分ける案の文は返さない。分けていなければ null。
+  // ごみ箱の子は引けないので、数だけを返す。子の本当の数と、親が自動では完了にならない理由を、呼ぶ側が読めるようにするため。
   split: z
-    .object({ approvedAt: isoTime, childNumbers: z.array(z.int().positive()) })
+    .object({
+      approvedAt: isoTime,
+      childNumbers: z.array(z.int().positive()),
+      trashedChildCount: count,
+    })
     .nullable(),
   // 設計で分けた子の、親の番号。分けた子でなければ null。
   parentNumber: z.int().positive().nullable(),

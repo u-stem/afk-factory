@@ -2047,6 +2047,7 @@ describe("tools/call: results", () => {
         split: {
           approvedAt: new Date(STARTED_AT).toISOString(),
           childNumbers: [21, 22],
+          trashedChildCount: 1,
         },
         parentNumber: null,
       },

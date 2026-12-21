@@ -170,7 +170,7 @@ export type WorkItemDetail = WorkItem & {
   readonly children: readonly SplitChildLink[];
   /**
    * 設計で子に分けた親の、子の進み具合(`childrenProgressOf`)。ごみ箱の子は、分母に入れ、分子に入れない。分けていなければ null。
-   * 画面と `afkctl show` が、「2 / 4 完了」を出すのに使う。MCP の入口には出さない(子の番号を引けば読める)。
+   * 画面と `afkctl show` が、「2 / 4 完了」を出すのに使う。MCP の入口には出さない(ごみ箱にない子は番号を引けば読め、ごみ箱の子は数 `trashedChildCount` で読める)。
    */
   readonly childrenProgress: ChildrenProgress | null;
   /**

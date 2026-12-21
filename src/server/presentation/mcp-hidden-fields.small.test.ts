@@ -349,7 +349,7 @@ const CASES: readonly Case[] = [
       children:
         "The links to the children of a parent; the MCP entry returns their numbers only (split.childNumbers), and the caller reads each child with get_work_item.",
       childrenProgress:
-        "The progress of the children of a parent, for the heading on the screen; the caller counts the children it reads with get_work_item.",
+        "The progress of the children of a parent, for the heading on the screen; the caller counts the children it reads with get_work_item and the trashed ones in split.trashedChildCount, which also tells why the parent does not complete by itself.",
       pullRequestConflicting:
         "A hint for the notice on the screen; the caller reads pull_request_conflicting in the attention of the factory instead.",
       patternJudgementPending:

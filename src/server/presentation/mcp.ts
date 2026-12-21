@@ -261,7 +261,7 @@ function acknowledge(
   return failure({ error: "Conflict", reason: result.reason });
 }
 
-// 作業項目1件。分割は、承認した時刻と子の番号だけを、親は番号だけを返す。分割の指紋と、子の題は返さない。
+// 作業項目1件。分割は、承認した時刻と子の番号とごみ箱の子の数だけを、親は番号だけを返す。分割の指紋と、子の題は返さない。
 // ほかの項目は、結果の形(`workItemDetail`)に書いたものだけが残る。
 function toMcpDetail(item: WorkItemDetail) {
   return {
@@ -275,6 +275,9 @@ function toMcpDetail(item: WorkItemDetail) {
             childNumbers: item.children
               .filter((child) => !child.deleted)
               .map((child) => child.number),
+            // 引けないごみ箱の子は、数だけを返す。子の本当の数と、自動では完了にしない理由を読めるようにするため。
+            trashedChildCount: item.children.filter((child) => child.deleted)
+              .length,
           },
     parentNumber: item.parent?.number ?? null,
   };
