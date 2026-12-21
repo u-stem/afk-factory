@@ -369,6 +369,37 @@ export interface WorkItemRepository {
   }): boolean;
 
   /**
+   * 分ける案のある設計を、人の承認で子に分ける。次を、1つのトランザクションで書く。
+   *
+   * - 設計の承認(`change.approval`)と、状態の履歴の1行(一時停止から子の完了待ちへ。理由は `design_split`)
+   * - 子の作業項目。並び順は、渡した順に末尾へ振る
+   * - 分割の行と、子ごとの行
+   * - 親の実行の変更(`change.run`)と、作業のフォルダの片付けの予定(`change.cleanup`)
+   *
+   * 親が一時停止で、実行が設計の門の理由(`design_review`)の一時停止で、設計の承認がまだなく、分割の行がないときだけ書く。
+   * 指紋が今の設計と合うかは、呼ぶ側が確かめる(`documentApproved`)。
+   *
+   * @param input `parentId` は親の ID。`children` は足す子と、分ける案の受け持ち。`change` は履歴の1行で、`runId` は設計を書いた実行。
+   * @returns 書いたら true。親か実行が止めた状態でないか、承認か分割がすでにあれば、何も書かずに false。
+   */
+  approveSplit(input: {
+    readonly parentId: string;
+    readonly children: readonly {
+      readonly item: NewWorkItem;
+      readonly order: number;
+      readonly dependsOn: readonly number[];
+      readonly criteria: readonly number[];
+    }[];
+    readonly change: StatusChange & {
+      readonly runId: string;
+      readonly approval: {
+        readonly document: "design";
+        readonly digest: string;
+      };
+    };
+  }): boolean;
+
+  /**
    * 作業項目の、状態の履歴の最後の1行を返す。履歴がなければ `undefined` を返す。
    *
    * 削除の印の有無は見ない。履歴の行の値が正しくなければ、行の ID を付けた例外を投げる。

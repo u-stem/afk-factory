@@ -10,6 +10,7 @@ export type SectionId =
   | "paused"
   | "running"
   | "merge_checking"
+  | "awaiting_children"
   | "todo"
   | "on_hold";
 
@@ -21,6 +22,7 @@ export type SectionId =
  *
  * 一時停止は、再開するか中止するかを人が決めるまで進まないので、進行中より上に置く。
  * マージ後の CI 待ち(`merge_checking`)は、進行中の下、待機中の上に置く。ファクトリーが CI の結果を待っている間は自動のタブに、CI が失敗したか終わらないときは、人が決めるので要対応のタブに並ぶ(`postMergeProblem`)。どちらのタブでも、この位置である。
+ * 子の完了待ち(`awaiting_children`)は、マージ後の CI 待ちの下、待機中の上に置く。子が進む間は自動のタブに、失敗か中止の子があるときは、人が決めるので要対応のタブに並ぶ(`childrenProgress`)。どちらのタブでも、この位置である。
  */
 export const SECTION_ORDER = [
   "awaiting_input",
@@ -29,6 +31,7 @@ export const SECTION_ORDER = [
   "paused",
   "running",
   "merge_checking",
+  "awaiting_children",
   "todo",
   "on_hold",
 ] as const satisfies readonly SectionId[];
@@ -123,6 +126,7 @@ const SECTION_OF = {
   paused: "paused",
   running: "running",
   merge_checking: "merge_checking",
+  awaiting_children: "awaiting_children",
   todo: "todo",
   on_hold: "on_hold",
   done: undefined,

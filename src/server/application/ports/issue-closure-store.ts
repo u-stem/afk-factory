@@ -1,4 +1,7 @@
-import type { IssueClosureRecord } from "@/server/domain/issue-closure";
+import type {
+  IssueClosureReason,
+  IssueClosureRecord,
+} from "@/server/domain/issue-closure";
 
 /** 元の Issue を閉じる予定のうち、まだ済んでいないもの。閉じていないものと、閉じた後のコメントが残るもの。 */
 export type PendingClosure = {
@@ -15,12 +18,14 @@ export type PendingClosure = {
   readonly closedAt: Date | null;
   /** 閉じた後のコメントを書き終えた時刻。書き終えていなければ null。書き終えた予定は、コメントを書き直さない。 */
   readonly commentedAt: Date | null;
+  /** 閉じる理由。閉じた後のコメントの文を決める。子に分けた親の予定は `children_done` で、ほかは `no_change_needed` である。 */
+  readonly reason: IssueClosureReason;
   /** 作業項目がごみ箱にあるか。ごみ箱にある間は、試さない。期限を過ぎていれば、あきらめる。 */
   readonly inTrash: boolean;
 };
 
 /**
- * 変更不要で完了にした項目の、元の Issue を閉じる予定の保存先。
+ * 変更不要で完了にした項目と、子がすべて完了した親の、元の Issue を閉じる予定の保存先。
  *
  * 予定を足すのは、完了と同じトランザクションである(`WorkItemRepository.finish` の `closeIssue`)。ここは、読むことと、済んだ記録を書くことを受け持つ。
  * 人が閉じないと選んだ項目は、予定を持たない。

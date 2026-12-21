@@ -57,6 +57,8 @@ export function toSummaryResponse(item: ListedWorkItem) {
     issueChanged: item.issueChanged,
     // マージした PR の、マージの後の問題を、確認済みにしていないか。問題の中身は、一覧には載せない。一覧の行が、項目を開かなくても気づける印を出す。MCP の入口には出さない(人の出番の `post_merge_problem` で知らせる)。
     postMergeProblem: item.postMergeProblem,
+    // 子の完了待ちの親の、子の進み具合(完了の数、子の数、失敗か中止の子があるか)。一覧の行の2行目と、項目を置くタブを決める。MCP の入口には出さない(状態で見分けられる)。
+    childrenProgress: item.childrenProgress,
     // 入力待ちの項目の、開いた止まりが、人の答えを待っているか、続きの枠を待っているか。一覧の行の2行目が使う。MCP の入口には出さない。
     inputState: item.inputState,
     // 確認待ちのレビューの項目が、指摘の修正かその後の再レビューを待っているか。待っている間は、人の出番ではない。一覧が、項目を置くタブと区切りと、2行目の文を決める。MCP の入口には出さない。

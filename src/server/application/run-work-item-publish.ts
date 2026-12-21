@@ -497,6 +497,7 @@ export async function ensureVerifiedBranch(
 }
 
 // 本文の後に足す、Issue を閉じる行。Issue から足した項目でなければ、足さない。
+// 設計で分けた子は、親の Issue を参照する行だけを足す(`closingTarget`)。親が Issue から来ていなければ、足さない。
 // 本文は、足す前に閉じる語を包んである(`newTarget`)ので、この行が、閉じる参照のただ1つになる。
 // `closes` が false なら、閉じずに参照する行にする(`closingSections`)。省くと、閉じる行にする。
 export function factoryClosingLines(
@@ -510,7 +511,11 @@ export function factoryClosingLines(
   );
   return target === undefined
     ? []
-    : closingSections(target.issue, target.pullRequest, closes);
+    : closingSections(
+        target.issue,
+        target.pullRequest,
+        closes && target.closes,
+      );
 }
 
 // 人の確認が要る変更の印と、変更の要約と、危険度(`decideFlagsAndRisk`)。

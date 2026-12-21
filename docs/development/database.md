@@ -971,6 +971,37 @@
 - 画面と API が、実行ごとに読む
   - MCP の入口には、文を出さない
 
+### work_item_splits
+
+| 列                | 型      | 意味                                                         |
+| ----------------- | ------- | ------------------------------------------------------------ |
+| `parent_id`       | text    | 主キー。分けた親の作業項目。`work_items.id` への外部キー     |
+| `run_id`          | text    | NOT NULL。分ける案を書いた設計の実行。`runs.id` への外部キー |
+| `approved_digest` | text    | NOT NULL。人が承認したときに見ていた設計の指紋               |
+| `created_at`      | integer | NOT NULL。分けた時刻。UTC のミリ秒（`timestamp_ms`）         |
+
+- 分ける案のある設計を人が承認して、作業項目を子に分けた記録を持つ
+  - 承認と同じトランザクションで、作業項目の保存先が1行足す（`approveSplit`）
+- 親ごとに1行で、主キーが外部キーの子の列の索引を兼ねる
+- `run_id` に索引を置く
+- 作業項目を完全に消すときは、先にこの表の行を消す
+
+### work_item_split_children
+
+| 列           | 型      | 意味                                                     |
+| ------------ | ------- | -------------------------------------------------------- |
+| `child_id`   | text    | 主キー。足した子の作業項目。`work_items.id` への外部キー |
+| `parent_id`  | text    | NOT NULL。親。`work_item_splits.parent_id` への外部キー  |
+| `order`      | integer | NOT NULL。子の順番。親の中で1から n まで                 |
+| `depends_on` | text    | NOT NULL。頼る前の子の順番の JSON の配列                 |
+| `criteria`   | text    | NOT NULL。受け持つ受け入れ条件の番号の JSON の配列       |
+
+- 分割の子ごとに1行を持つ
+  - 子は1つの親にだけ属するので、主キーは `child_id` である
+- `parent_id` に索引を置く
+- JSON の列は、読み戻すときに infrastructure で形を確かめる
+- 消す項目が子でも親でも、作業項目を完全に消すときは、先にこの表の行を消す
+
 ### design_redos
 
 | 列                | 型      | 意味                                                                       |

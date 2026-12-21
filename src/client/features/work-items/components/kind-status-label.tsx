@@ -10,6 +10,7 @@ import {
   GitMergeIcon,
   GitPullRequestIcon,
   HandIcon,
+  ListTreeIcon,
   LoaderIcon,
   type LucideIcon,
   MessageCircleQuestionIcon,
@@ -51,6 +52,9 @@ const STATUS_ICONS = {
   reported: ClipboardCheckIcon,
   // マージ後の CI 待ちは、マージしたことを言うアイコンにする。確認待ちと違い、人はまだ何もしない。
   merge_checking: GitMergeIcon,
+  // 子の完了待ちは、子の項目に分けたことを言う、木の形の並びのアイコンにする。
+  // 待機中の点線の丸や、進行中の回る印と取り違えないよう、丸でない形を選ぶ。
+  awaiting_children: ListTreeIcon,
   done: CircleCheckIcon,
   canceled: CircleSlashIcon,
   failed: CircleAlertIcon,

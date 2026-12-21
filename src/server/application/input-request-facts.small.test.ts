@@ -168,6 +168,7 @@ function setUp(options: Options = {}) {
       {
         git,
         logError: () => {},
+        splits: { findParentOf: () => undefined },
         issues: {
           findByWorkItem: () =>
             options.issueNumber === undefined

@@ -11,7 +11,8 @@ import type { IssueChanges } from "@/server/domain/issue-change";
 import type { PostMergeCi } from "@/server/domain/post-merge";
 import type { StopResumeState } from "@/server/domain/run";
 import type { StartBlocker } from "@/server/domain/start-blocker";
-import type { WorkItemSummary } from "@/server/domain/work-item";
+import type { WorkItem, WorkItemSummary } from "@/server/domain/work-item";
+import type { SplitChild } from "@/server/domain/work-item-split";
 
 const STARTED_AT = new Date("2026-12-01T09:00:00.000Z");
 const CLOCK_NOW = new Date("2026-12-01T12:00:00.000Z");
@@ -127,6 +128,10 @@ function setUp(
     /** 作業項目の ID ごとの、着手の確かめが付けた印。 */
     readonly marks?: Readonly<Record<string, Mark>>;
     readonly finishedCounts?: ReadonlyMap<string | null, number>;
+    /** 設計で分けた子。 */
+    readonly splitChildren?: readonly SplitChild[];
+    /** 終わっていない項目の一覧にない子。ID から項目。 */
+    readonly finishedChildren?: Readonly<Record<string, WorkItem>>;
     /** 実行を始めていない修正依頼がある作業項目の ID。 */
     readonly queuedItemIds?: readonly string[];
     /** PR が衝突している印を持つ、PR を作った実行の ID。 */
@@ -158,10 +163,11 @@ function setUp(
   let changeReads = 0;
   const repository: Pick<
     WorkItemRepository,
-    "listUnfinished" | "countFinished"
+    "listUnfinished" | "countFinished" | "findById"
   > = {
     listUnfinished: () => items,
     countFinished: () => options.finishedCounts ?? new Map(),
+    findById: (id) => options.finishedChildren?.[id],
   };
   const blocks: Pick<StartBlocks, "get" | "reasonOf"> = {
     get: (id) => options.marks?.[id],
@@ -169,6 +175,12 @@ function setUp(
   };
   const listWorkItems = createListWorkItems({
     repository,
+    splits: {
+      listChildren: (parentId) =>
+        (options.splitChildren ?? []).filter(
+          (child) => child.parentId === parentId,
+        ),
+    },
     runs: {
       listLatest: (ids) => {
         runQueries.push(ids);
@@ -246,6 +258,40 @@ function setUp(
 }
 
 describe("createListWorkItems", () => {
+  test("counts the children of a parent that waits for them", () => {
+    const child = (childId: string, order: number) => ({
+      childId,
+      parentId: "id-1",
+      order,
+      dependsOn: [],
+      criteria: [order],
+    });
+    const listWorkItems = setUp(
+      [
+        { ...SUMMARY, status: "awaiting_children" },
+        { ...SUMMARY, id: "id-2", status: "failed" },
+      ],
+      {
+        splitChildren: [child("id-2", 1), child("id-3", 2), child("id-4", 3)],
+        finishedChildren: {
+          "id-3": {
+            ...SUMMARY,
+            id: "id-3",
+            status: "done",
+            description: "",
+            productId: null,
+            updatedAt: SUMMARY.createdAt,
+          },
+        },
+      },
+    );
+
+    expect(listWorkItems().items.map((item) => item.childrenProgress)).toEqual([
+      { done: 1, total: 2, stalled: true },
+      null,
+    ]);
+  });
+
   test("gives the start blocker that the start check marked", () => {
     const listWorkItems = setUp(
       [{ ...SUMMARY, effectiveProductId: "product-a" }],
@@ -283,6 +329,7 @@ describe("createListWorkItems", () => {
         pullRequestConflicting: false,
         issueChanged: false,
         postMergeProblem: null,
+        childrenProgress: null,
         inputState: null,
         findingFixWait: null,
         findingFixOrigin: null,
@@ -425,7 +472,9 @@ describe("createListWorkItems", () => {
           { ...SUMMARY, kind: "review", status: "reported" },
         ],
         countFinished: () => new Map(),
+        findById: () => undefined,
       },
+      splits: { listChildren: () => [] },
       runs: { listLatest: () => new Map([["id-1", RUN]]) },
       products: { list: () => [] },
       changeRequests: { listQueued: () => [] },

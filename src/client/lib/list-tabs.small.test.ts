@@ -26,6 +26,7 @@ const STATUSES = [
   "paused",
   "running",
   "merge_checking",
+  "awaiting_children",
   "todo",
   "on_hold",
   "done",
@@ -41,6 +42,7 @@ describe("tabOfItem", () => {
     ["paused", "attention"],
     ["running", "auto"],
     ["merge_checking", "auto"],
+    ["awaiting_children", "auto"],
     ["todo", "auto"],
     ["on_hold", "held"],
     ["done", "done"],
@@ -87,24 +89,45 @@ describe("sectionsOfTab", () => {
   test.each([
     [
       "attention",
-      ["awaiting_input", "failed", "in_review", "paused", "merge_checking"],
+      [
+        "awaiting_input",
+        "failed",
+        "in_review",
+        "paused",
+        "merge_checking",
+        "awaiting_children",
+      ],
     ],
-    ["auto", ["running", "merge_checking", "todo"]],
+    ["auto", ["running", "merge_checking", "awaiting_children", "todo"]],
     ["held", ["on_hold"]],
     ["done", []],
   ] as const)("lists the sections of the %s tab in order", (tab, sections) => {
     expect(sectionsOfTab(tab)).toEqual(sections);
   });
 
-  test("puts each section on the tab that its status belongs to, the wait for the CI on both", () => {
+  test("puts each section on the tab that its status belongs to, the waits for the CI and the children on both", () => {
     const placed = LIST_TABS.every((tab) =>
       sectionsOfTab(tab).every(
         (section) =>
           tabOfItem({ status: section }) === tab ||
-          (section === "merge_checking" && tab === "attention"),
+          ((section === "merge_checking" || section === "awaiting_children") &&
+            tab === "attention"),
       ),
     );
     expect(placed).toBe(true);
+  });
+
+  test("puts a parent on the attention tab only while a child failed or was canceled", () => {
+    expect([
+      tabOfItem({
+        status: "awaiting_children",
+        childrenProgress: { done: 1, total: 3, stalled: false },
+      }),
+      tabOfItem({
+        status: "awaiting_children",
+        childrenProgress: { done: 1, total: 3, stalled: true },
+      }),
+    ]).toEqual(["auto", "attention"]);
   });
 });
 

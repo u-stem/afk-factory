@@ -273,6 +273,7 @@ function setUp(
     parkForInput: () => false,
     startContinuation: () => false,
     redoGate: () => false,
+    approveSplit: () => false,
     lastStatusChange: () =>
       intake.lastReason === undefined
         ? undefined

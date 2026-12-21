@@ -180,6 +180,7 @@ export function locksPlacement(
     case "failed":
     case "reported":
     case "merge_checking":
+    case "awaiting_children":
     case "done":
       return false;
   }

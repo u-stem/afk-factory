@@ -35,13 +35,15 @@ export type CancelWorkItem = (
 
 // 進行中、一時停止、入力待ち、失敗の項目で、今の実行が同じ状態にあるときだけ中止できる。
 // 入力待ちの項目の実行は、止まって失敗で終わっている。
+// 子の完了待ちの項目は、設計の実行を成功で終えてある。
 // 確認待ちの項目は、ここでは中止にしない。PR を閉じて中止にする操作(`createCloseAndCancelWorkItem`)が受け持つ。
 function isCancelable(status: WorkItemStatus, result: RunResult): boolean {
   return (
     (status === "running" && result === "running") ||
     (status === "paused" && result === "paused") ||
     (status === "awaiting_input" && result === "failed") ||
-    (status === "failed" && result === "failed")
+    (status === "failed" && result === "failed") ||
+    (status === "awaiting_children" && result === "succeeded")
   );
 }
 
@@ -70,7 +72,8 @@ function cancelChange(
       cleanup: scheduledCleanup(run, now),
     };
   }
-  if (run.result === "failed") return change;
+  // 子の完了待ちの親の実行は、子に分けたときに成功で終え、作業のフォルダも片付けてある。子には触れない。
+  if (run.result === "failed" || status === "awaiting_children") return change;
   return {
     ...change,
     run: {
@@ -128,6 +131,7 @@ function revisionCancelChange(run: Run, now: Date): StatusChange {
  * worktree とブランチは、中止から30日後に片付ける予定にする。やり直せば、その時に片付ける。
  * 入力待ちの項目は、作業項目と履歴と片付けの予定を書く。実行は、止まって失敗で終えたままにする。止まりの答えは消す。
  * 失敗の項目は、作業項目だけを中止にする。終わっていない項目の一覧から外すため。
+ * 子の完了待ちの項目も、作業項目だけを中止にする。子は、そのまま残る。
  * 片付けの予定は、作業のフォルダを持つ実行の ID で書く。続きの実行なら、連なりの最初の実行の ID になる。
  * MCP の入口は、入力待ちの項目を中止できず、`not_cancelable` を返す。
  * 修正の実行(確認待ちの PR を直している実行)を中止すると、実行を中止にし、作業項目は確認待ちへ戻す。開いた PR と worktree は残し、片付けの予定は足さない。

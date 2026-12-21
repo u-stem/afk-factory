@@ -1,5 +1,9 @@
 import { isOnScreen } from "@/client/lib/arrival-focus";
 import type { WorkItemStatus } from "@/shared/api-types";
+import {
+  type ChildrenProgressField,
+  childrenStalled,
+} from "@/shared/children-progress-text";
 import type { FindingFixWait } from "@/shared/finding-fix-text";
 import type { PostMergeProblemText } from "@/shared/post-merge-text";
 import {
@@ -44,6 +48,8 @@ const TAB_OF_STATUS = {
   running: "auto",
   // マージ後の CI 待ちは、ファクトリーが結果を待つので自動に並ぶ。CI が失敗したか終わらないときは、人が決めるので要対応に並ぶ(`tabOfItem`)。
   merge_checking: "auto",
+  // 子の完了待ちは、ファクトリーが子を進めるので自動に並ぶ。失敗か中止の子があるときは、人が決めるので要対応に並ぶ(`tabOfItem`)。
+  awaiting_children: "auto",
   todo: "auto",
   on_hold: "held",
   done: "done",
@@ -57,28 +63,37 @@ type TabItem = {
   readonly postMergeProblem?: PostMergeProblemText | null | undefined;
   /** 確認待ちのレビューの項目が、指摘の修正かその後の再レビューを待っているときの、待っているもの。 */
   readonly findingFixWait?: FindingFixWait | null | undefined;
-};
+} & ChildrenProgressField;
 
 /**
  * 項目が並ぶタブを決める。人の出番かどうかで決まる、一覧のタブの唯一の決め方である。
  *
  * 確認待ちのレビューの項目が、指摘の修正かその後の再レビューを待っている間は、人の出番ではないので、自動に並べる(`listedStatusOf`)。
  * マージ後の CI 待ちの項目は、CI の失敗か、終わらないことを人に知らせるとき(`postMergeProblem`)だけ、要対応に並べる。
+ * 子の完了待ちの親は、失敗か中止の子があるとき(`childrenStalled`)だけ、要対応に並べる。
  *
- * @param item 項目の状態と、指摘の修正を待っているかと、マージの後の問題。
+ * @param item 項目の状態と、指摘の修正を待っているかと、マージの後の問題と、子の進み具合。
  */
 export function tabOfItem(item: TabItem): ListTab {
   const status = listedStatusOf(item);
-  return status === "merge_checking" && item.postMergeProblem != null
-    ? "attention"
-    : TAB_OF_STATUS[status];
+  if (status === "merge_checking" && item.postMergeProblem != null) {
+    return "attention";
+  }
+  if (childrenStalled(item)) return "attention";
+  return TAB_OF_STATUS[status];
 }
+
+// 自動のタブの区切りのうち、人に知らせる問題がある項目だけが、要対応のタブにも並ぶもの。
+const ATTENTION_TOO: readonly SectionId[] = [
+  "merge_checking",
+  "awaiting_children",
+];
 
 /**
  * タブに並べる区切りを、上から並べた順で返す。
  *
  * 順は `SECTION_ORDER` のまま、そのタブの区切りだけを取り出す。終わった項目のタブは区切らないので、空になる。
- * マージ後の CI 待ちの区切りは、自動と要対応の両方に出る。要対応には、人に知らせる問題がある項目だけが入る(`tabOfItem`)。
+ * マージ後の CI 待ちと子の完了待ちの区切りは、自動と要対応の両方に出る。要対応には、人に知らせる問題がある項目だけが入る(`tabOfItem`)。
  *
  * @param tab タブ。
  */
@@ -86,7 +101,7 @@ export function sectionsOfTab(tab: ListTab): readonly SectionId[] {
   return SECTION_ORDER.filter(
     (id) =>
       TAB_OF_STATUS[id] === tab ||
-      (id === "merge_checking" && tab === "attention"),
+      (ATTENTION_TOO.includes(id) && tab === "attention"),
   );
 }
 

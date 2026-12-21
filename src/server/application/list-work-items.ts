@@ -12,6 +12,7 @@ import type {
   RunSummary,
 } from "@/server/application/ports/run-repository";
 import type { WorkItemRepository } from "@/server/application/ports/work-item-repository";
+import type { WorkItemSplitRepository } from "@/server/application/ports/work-item-split-repository";
 import type { PullRequestConflicts } from "@/server/application/pull-request-conflicts";
 import { resolveWorkItemStart } from "@/server/application/resolve-work-item-start";
 import type { StartBlocks } from "@/server/application/start-blocks";
@@ -23,6 +24,10 @@ import {
 import { pullRequestRunId, type StopResumeState } from "@/server/domain/run";
 import type { StartBlocker } from "@/server/domain/start-blocker";
 import type { WorkItemSummary } from "@/server/domain/work-item";
+import {
+  type ChildrenProgress,
+  childrenProgressOf,
+} from "@/server/domain/work-item-split";
 
 /** 一覧に並べる作業項目に、最後の実行と、実際に使うリポジトリと、着手できない理由を足したもの。 */
 export type ListedWorkItem = WorkItemSummary & {
@@ -46,6 +51,11 @@ export type ListedWorkItem = WorkItemSummary & {
    * 人の出番の `post_merge_problem` と同じ決めである(`postMergeProblemOf`)。一覧が、項目を置くタブと、行の文を決めるのに使う。
    */
   readonly postMergeProblem: PostMergeProblem | null;
+  /**
+   * 子の完了待ちの親の、子の進み具合。ほかの項目は null。
+   * 一覧が、行の文と、失敗か中止の子があるときに要対応のタブへ置くのに使う。
+   */
+  readonly childrenProgress: ChildrenProgress | null;
   /**
    * 入力待ちの項目の、開いた止まりの状態。人の答えを待っているか(`unanswered`)、答えて続きの枠を待っているか(`queued`)。
    * 一覧の行の2行目が、文を決めるのに使う。入力待ちでない項目と、開いた止まりがない項目は null。
@@ -115,8 +125,10 @@ export type ListWorkItems = () => WorkItemList;
 export function createListWorkItems(deps: {
   readonly repository: Pick<
     WorkItemRepository,
-    "listUnfinished" | "countFinished"
+    "listUnfinished" | "countFinished" | "findById"
   >;
+  /** 設計で分けた子。子の完了待ちの親の、子の進み具合を数える。 */
+  readonly splits: Pick<WorkItemSplitRepository, "listChildren">;
   readonly runs: Pick<RunRepository, "listLatest">;
   readonly products: Pick<ProductRepository, "list">;
   readonly changeRequests: Pick<ChangeRequestRepository, "listQueued">;
@@ -200,6 +212,19 @@ export function createListWorkItems(deps: {
           changeRequestQueued: queuedItemIds.has(item.id),
           issueChanged: changedItemIds.has(item.id),
           postMergeProblem: problems.get(item.id) ?? null,
+          childrenProgress:
+            item.status === "awaiting_children"
+              ? childrenProgressOf(
+                  deps.splits
+                    .listChildren(item.id)
+                    .flatMap(
+                      (child) =>
+                        statuses.get(child.childId) ??
+                        deps.repository.findById(child.childId)?.status ??
+                        [],
+                    ),
+                )
+              : null,
           inputState: inputStateOf(item, queuedInputItemIds, unansweredItemIds),
           stopResume: run === null ? "none" : (resuming.get(run.id) ?? "none"),
           findingFixWait: waiting?.wait ?? null,

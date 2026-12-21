@@ -57,6 +57,7 @@ export const WORK_ITEM_STATUSES = [
   "in_review",
   "reported",
   "merge_checking",
+  "awaiting_children",
   "done",
   "canceled",
   "failed",
@@ -372,6 +373,7 @@ export const UNFINISHED_WORK_ITEM_STATUSES = [
   "in_review",
   "reported",
   "merge_checking",
+  "awaiting_children",
   "failed",
 ] as const satisfies readonly UnfinishedWorkItemStatus[];
 

@@ -87,7 +87,7 @@ export function createCloseIssues(deps: {
     if (!commentTried.has(closure.issueId)) {
       const written = await deps.github.commentOnIssue({
         issueId: closure.issueId,
-        body: issueClosingNoticeText(workItemNumber),
+        body: issueClosingNoticeText(workItemNumber, closure.reason),
       });
       if (!written.ok) {
         if (written.outcome === "rate_limited") {

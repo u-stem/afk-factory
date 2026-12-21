@@ -262,6 +262,18 @@ describe("runResultLabelOf", () => {
 });
 
 describe("rowNoteOf", () => {
+  test("shows how many children of a split item are done", () => {
+    const parent = {
+      ...item("awaiting_children"),
+      childrenProgress: { done: 2, total: 4, stalled: false },
+    };
+
+    expect([
+      rowNoteOf(parent, 3, NOW_MS),
+      rowNoteOf(item("awaiting_children"), 3, NOW_MS),
+    ]).toEqual([{ kind: "text", text: "子 2 / 4 完了" }, undefined]);
+  });
+
   test("shows the phase and the start of a running item", () => {
     const running = item("running", {
       run: { ...RUN, phase: "fixing", fixCount: 2 },
@@ -987,6 +999,18 @@ describe("progressNoteOf", () => {
 
 describe("stallReasonText", () => {
   const PAUSED_RUN = { ...RUN, result: "paused" as const };
+
+  test("tells a parent with a failed or canceled child only", () => {
+    const parent = (stalled: boolean) => ({
+      ...item("awaiting_children"),
+      childrenProgress: { done: 1, total: 2, stalled },
+    });
+
+    expect([
+      stallReasonText(parent(true), NOW_MS),
+      stallReasonText(parent(false), NOW_MS),
+    ]).toEqual(["失敗か中止の子があるため、自動では完了にしません", undefined]);
+  });
 
   test("tells why a failed item failed", () => {
     const failed = item("failed", {

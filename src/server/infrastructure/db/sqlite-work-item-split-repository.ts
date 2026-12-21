@@ -1,0 +1,79 @@
+import { asc, eq } from "drizzle-orm";
+import { z } from "zod";
+
+import type { WorkItemSplitRepository } from "@/server/application/ports/work-item-split-repository";
+import type { SplitChild } from "@/server/domain/work-item-split";
+import type { AppDatabase } from "@/server/infrastructure/db/open-database";
+import {
+  workItemSplitChildren,
+  workItemSplits,
+} from "@/server/infrastructure/db/schema";
+
+// 子の行の、順番の並びの列(`depends_on` と `criteria`)の形。
+const numbersSchema = z.array(z.number().int());
+
+// JSON の列を読む。形が合わなければ、行の ID を付けた例外を投げる。黙って行を飛ばさない。
+function readNumbers(text: string, childId: string): readonly number[] {
+  let value: unknown;
+  try {
+    value = JSON.parse(text);
+  } catch {
+    value = undefined;
+  }
+  const parsed = numbersSchema.safeParse(value);
+  if (!parsed.success) {
+    throw new Error(`Work item split child ${childId} has an invalid list`);
+  }
+  return parsed.data;
+}
+
+// 分割の子の行を読み戻す。並びの列の形が合わなければ、例外を投げる。
+function toSplitChild(
+  row: typeof workItemSplitChildren.$inferSelect,
+): SplitChild {
+  return {
+    childId: row.childId,
+    parentId: row.parentId,
+    order: row.order,
+    dependsOn: readNumbers(row.dependsOn, row.childId),
+    criteria: readNumbers(row.criteria, row.childId),
+  };
+}
+
+/**
+ * SQLite に保存する `WorkItemSplitRepository` を作る。
+ *
+ * @param db `openDatabase` で開いた接続。
+ * @returns 作業項目の分割の保存先。
+ */
+export function createSqliteWorkItemSplitRepository(
+  db: AppDatabase,
+): WorkItemSplitRepository {
+  return {
+    findByParent(parentId) {
+      return db
+        .select()
+        .from(workItemSplits)
+        .where(eq(workItemSplits.parentId, parentId))
+        .get();
+    },
+
+    findParentOf(childId) {
+      return db
+        .select({ parentId: workItemSplitChildren.parentId })
+        .from(workItemSplitChildren)
+        .where(eq(workItemSplitChildren.childId, childId))
+        .get()?.parentId;
+    },
+
+    listChildren(parentId) {
+      return db
+        .select()
+        .from(workItemSplitChildren)
+        .where(eq(workItemSplitChildren.parentId, parentId))
+        .orderBy(asc(workItemSplitChildren.order))
+        .all()
+        .map(toSplitChild);
+    },
+  };
+}

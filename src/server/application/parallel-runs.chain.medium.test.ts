@@ -16,6 +16,7 @@ import { createSqliteProductRepository } from "@/server/infrastructure/db/sqlite
 import { createSqlitePullRequestIntakeStore } from "@/server/infrastructure/db/sqlite-pull-request-intake-store";
 import { createSqliteRunRepository } from "@/server/infrastructure/db/sqlite-run-repository";
 import { createSqliteWorkItemRepository } from "@/server/infrastructure/db/sqlite-work-item-repository";
+import { createSqliteWorkItemSplitRepository } from "@/server/infrastructure/db/sqlite-work-item-split-repository";
 import { openTestDatabase } from "@/server/infrastructure/db/test-database.test-support";
 import { systemClock } from "@/server/infrastructure/system-clock";
 
@@ -171,6 +172,7 @@ function build(settings: Partial<FactorySettings>, thirdWriter = false) {
   const endings = new Map<string, () => void>();
   let nextId = 0;
   const startNext = createStartNextWorkItem({
+    splits: createSqliteWorkItemSplitRepository(db),
     settings: { get: () => current },
     runs,
     workItems: items,

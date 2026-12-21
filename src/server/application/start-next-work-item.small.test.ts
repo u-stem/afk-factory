@@ -72,6 +72,7 @@ import type {
   WorkItemKind,
   WorkItemStatus,
 } from "@/server/domain/work-item";
+import type { SplitChild } from "@/server/domain/work-item-split";
 
 const NOW = new Date("2026-12-03T09:00:00.000Z");
 const LATER = new Date("2026-12-03T12:00:00.000Z");
@@ -243,6 +244,8 @@ function workItem(id: string, overrides: Partial<WorkItem> = {}): WorkItem {
 
 type Options = {
   settings?: Partial<FactorySettings>;
+  /** 設計で分けた子。既定は、分けた子がない。 */
+  splitChildren?: readonly SplitChild[];
   /** 指摘だけの依頼の、ラベルの確かめの結果。`unchecked` は、まだ確かめていない。既定は、ラベルが付いている。 */
   findingLabel?: "present" | "gone" | "unchecked";
   /** gh にログインしているか。既定はログイン済み。 */
@@ -559,7 +562,14 @@ function setUp(options: Options = {}) {
     },
   });
 
+  const splitChildren = options.splitChildren ?? [];
   const startNext = createStartNextWorkItem({
+    splits: {
+      findParentOf: (id) =>
+        splitChildren.find((child) => child.childId === id)?.parentId,
+      listChildren: (parentId) =>
+        splitChildren.filter((child) => child.parentId === parentId),
+    },
     settings: {
       get: () => ({
         ...DEFAULT_FACTORY_SETTINGS,
@@ -6020,6 +6030,59 @@ describe("investigation items", () => {
 
       expect(await world.startNext()).toEqual({ started: "item-a" });
     });
+  });
+
+  describe("a child that relies on an earlier child", () => {
+    const children = [
+      {
+        childId: "item-0",
+        parentId: "parent",
+        order: 1,
+        dependsOn: [],
+        criteria: [1],
+      },
+      {
+        childId: "item-a",
+        parentId: "parent",
+        order: 2,
+        dependsOn: [1],
+        criteria: [2],
+      },
+    ];
+
+    test("waits until the pull request of the earlier child is merged", async () => {
+      const world = setUp({
+        candidates: [ITEM_A],
+        splitChildren: children,
+        items: { "item-0": { status: "in_review" } },
+      });
+
+      expect(await world.startNext()).toEqual({ idle: "nothing_to_start" });
+      expect(world.blocks.reasonOf("item-a")).toBe("predecessor_unmerged");
+    });
+
+    test("waits while the earlier child is gone", async () => {
+      const world = setUp({
+        candidates: [ITEM_A],
+        splitChildren: children,
+        deleted: ["item-0"],
+      });
+
+      expect(await world.startNext()).toEqual({ idle: "nothing_to_start" });
+    });
+
+    test.each(["merge_checking", "done"] as const)(
+      "starts once the earlier child is %s",
+      async (status) => {
+        const world = setUp({
+          candidates: [ITEM_A],
+          splitChildren: children,
+          items: { "item-0": { status } },
+        });
+
+        expect(await world.startNext()).toEqual({ started: "item-a" });
+      },
+    );
   });
 
   describe("the limit of reported investigations", () => {

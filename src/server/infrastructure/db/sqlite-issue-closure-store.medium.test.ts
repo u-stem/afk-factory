@@ -148,6 +148,7 @@ describe("listPending", () => {
         requestedAt: REQUESTED,
         closedAt: null,
         commentedAt: null,
+        reason: "no_change_needed",
         inTrash: false,
       },
     ]);
@@ -233,6 +234,7 @@ describe("listPending", () => {
         requestedAt: REQUESTED,
         closedAt: null,
         commentedAt: null,
+        reason: "no_change_needed",
         inTrash: false,
       },
     ]);

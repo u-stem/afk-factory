@@ -165,6 +165,7 @@ const IN_REVIEW_ACTIONS = {
  * 初期設定の項目は、やり直すと中止を置く。確認待ちの「中止」と「やり直す」は、どちらも PR を閉じる。「中止」は閉じてから中止にし、「やり直す」は閉じてから、やり直す。
  * 調査とレビューの結果の確認待ちは、完了にするを先に、やり直すを後ろに置く。完了にできる結果がないとき(`confirmable` が偽)は、やり直すだけを置く。
  * 結果の確認待ちは、中止は置かない。結果を読んで、完了にするか、やり直すかを決める状態であるため。
+ * 子の完了待ちは、中止だけを置く。
  * マージ後の CI 待ちは、CI が失敗したか終わらないとき(`confirmable`)だけ、完了にするを置く。中止もやり直すも置かない。変更は、もうマージされているため。待っている間は、人がすることがないので、何も置かない。
  *
  * @param status 作業項目の状態。
@@ -199,6 +200,9 @@ export function itemActionsOf(
       return confirmable ? ["confirm", "retry"] : ["retry"];
     case "merge_checking":
       return confirmable ? ["confirm"] : [];
+    // 子の完了待ちは、中止だけを置く。子が終われば、ファクトリーが完了にする。
+    case "awaiting_children":
+      return ["cancel"];
     case "done":
       return [];
   }

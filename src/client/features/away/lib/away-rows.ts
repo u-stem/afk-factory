@@ -77,6 +77,7 @@ export function awayTabOf(row: {
     case "paused":
     case "merge_checking":
       return "runs";
+    case "awaiting_children":
     case "todo":
     case "running":
     case "reported":
@@ -117,6 +118,7 @@ function noteOf(row: AwayItemRow, now: number): string | undefined {
       return row.postMergeProblem === null
         ? undefined
         : postMergeTitle(row.postMergeProblem);
+    case "awaiting_children":
     case "todo":
     case "running":
     case "in_review":
