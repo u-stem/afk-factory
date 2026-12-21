@@ -325,7 +325,7 @@ const TEST_CHECK = { name: "test", run: "bun run test:parallel" };
 describe("reviewExecutePrompt", () => {
   test("asks the agent not to fetch the withheld conversation by other means", () => {
     expect(executePrompt()).toContain(
-      "gh、curl、ほかのネットワークの手段で取りに行かないでください",
+      "`gh`、`curl`、`git`、ほかのネットワークの手段、ファクトリーの DB や実行の記録で取りに行かないでください",
     );
   });
 
