@@ -28,6 +28,8 @@ export type NextStepItem = {
     readonly findingCount: number | null;
   } | null;
   readonly originItem: { readonly number: number } | null;
+  /** 完了の理由。PR のマージで完了にした項目は null である。 */
+  readonly doneReason: string | null;
   readonly rereviewPending?: "reply" | "relabel" | "fix" | null | undefined;
   readonly relabelKept?: boolean | undefined;
 };
@@ -49,7 +51,7 @@ export const NO_REREVIEW_AFTER_FIX_TEXT =
 
 /** 指摘を含まない依頼が並んでいる間、待っているレビューの指摘が足されないことの文。 */
 export const FINDINGS_NOT_ADDED_TEXT =
-  "レビューの指摘は、この依頼には足しません。待っている指摘は、PR の先頭が動くと渡されずに終わります";
+  "このレビューの指摘が渡すのを待っていても、この依頼には足しません。待っている指摘は、PR の先頭が動くか3日を過ぎると、渡されずに終わります";
 
 /** PR をマージした後に、並んだまま残った修正依頼の文。 */
 export const MERGED_QUEUED_TEXT =
@@ -57,7 +59,7 @@ export const MERGED_QUEUED_TEXT =
 
 /** ラベルの付け直しで、レビューを1回目として数え直すことの文。元の項目の番号を入れる。 */
 export function relabelCountText(origin: number): string {
-  return `ラベルの付け直しは、新しい1回目のレビューとして数えます。Q だけの指摘でも、#${origin} の修正に渡します`;
+  return `ラベルの付け直しは、新しい1回目のレビューとして数えます。Q だけの指摘でも、#${origin} の修正に渡す対象になります`;
 }
 
 /** 最後まで終えていないレビューの指摘を、渡さないことの文。元の項目の番号を入れる。 */
@@ -71,12 +73,13 @@ function originItemText(
   runs: readonly NextStepRun[],
 ): string | null {
   const request = item.changeRequest;
-  // マージの後は、並んだ依頼を始めない。PR を持たない完了(変更不要など)は、マージではない。
-  if (
-    request !== null &&
-    (item.status === "merge_checking" || item.status === "done") &&
-    runs.some((run) => run.prNumber !== null)
-  ) {
+  // マージの後は、並んだ依頼を始めない。理由のある完了(変更不要など)と、今の実行が PR を持たない完了は、マージではない。
+  const merged =
+    item.status === "merge_checking" ||
+    (item.status === "done" &&
+      item.doneReason === null &&
+      (runs[0]?.prNumber ?? null) !== null);
+  if (request !== null && merged) {
     return MERGED_QUEUED_TEXT;
   }
   // 再レビューの決まりは、ファクトリーがレビューした PR にだけ効く。
@@ -93,6 +96,7 @@ function originItemText(
   }
   if (request === null || hasFindingEntry(request.entries)) return null;
   // 確認待ちのレビューに指摘があれば、渡すのを待っていることがある。指摘だけの依頼でなければ、足さずに待つ。
+  // 詳細は、渡すかの判断がまだかを持たないので、文は「待っていても」と条件で言う。
   const findingsWait =
     item.review.status === "reported" && (item.review.findingCount ?? 0) > 0;
   const sentences = [
@@ -131,7 +135,7 @@ function reviewItemText(
  * - PR を作った項目に、人の依頼だけ(レビューの指摘を含まない)の修正が並ぶか動いている。終わった後の再レビューは走らない
  * - 指摘を含まない依頼が並んでいる間は、レビューの指摘を足さない。待つ指摘は、PR の先頭が動くと渡されずに終わる
  * - PR をマージした項目に、修正依頼が並んだまま残っている。始めない
- * - レビューの項目のラベルが付け直された。新しい1回目のレビューとして数え直すので、Q だけの指摘でも修正に渡る
+ * - レビューの項目のラベルが付け直された。新しい1回目のレビューとして数え直すので、Q だけの指摘でも修正に渡す対象になる
  * - レビューの項目の報告が、最後まで終えていない。指摘は渡さないので、直すなら人が修正依頼を出す
  *
  * @param item 作業項目の詳細。

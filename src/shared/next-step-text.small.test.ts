@@ -20,6 +20,7 @@ function item(overrides: Partial<NextStepItem> = {}): NextStepItem {
     changeRequest: null,
     review: { number: 30, status: "reported", findingCount: 0 },
     originItem: null,
+    doneReason: null,
     ...overrides,
   };
 }
@@ -144,6 +145,46 @@ describe("nextStepText", () => {
         ).toBe(MERGED_QUEUED_TEXT);
       },
     );
+
+    test("says that a request left on a merged pull request does not start when the factory did not review it", () => {
+      expect(
+        nextStepText(
+          item({
+            status: "done",
+            review: null,
+            changeRequest: queued([SCREEN], false),
+          }),
+          [run()],
+        ),
+      ).toBe(MERGED_QUEUED_TEXT);
+    });
+
+    test("does not call an item merged when it was done for another reason", () => {
+      expect(
+        nextStepText(
+          item({
+            status: "done",
+            doneReason: "no_change_needed",
+            review: null,
+            changeRequest: queued([SCREEN], false),
+          }),
+          [run()],
+        ),
+      ).toBeNull();
+    });
+
+    test("does not call an item merged when only an older run has a pull request", () => {
+      expect(
+        nextStepText(
+          item({
+            status: "done",
+            review: null,
+            changeRequest: queued([SCREEN], false),
+          }),
+          [run({ prNumber: null }), run()],
+        ),
+      ).toBeNull();
+    });
 
     test("does not call an item done without a pull request merged", () => {
       expect(
