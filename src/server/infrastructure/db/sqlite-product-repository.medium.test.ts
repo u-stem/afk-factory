@@ -2196,7 +2196,7 @@ describe("run limits", () => {
     ]);
   });
 
-  test("still reads the limits of a deleted product, so that a resumed run counts them", () => {
+  test("still reads the limits of a deleted product", () => {
     const repository = repositoryForLimits();
     repository.add(product("p"));
     repository.setRunLimits("p", { budgetUsd: 4.5 });

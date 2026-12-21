@@ -211,7 +211,7 @@ export interface ProductRepository {
   /**
    * プロダクトの、1回の実行の上限の上書きを返す。プロダクトの行がなければ undefined を返す。
    *
-   * 消したプロダクトの行も読む。消す前に始めた実行を再開しても、上書きで数えるため。
+   * 消したプロダクトの行も読む。呼ぶ側は、項目の効いているプロダクト(`effectiveProductId`)の ID を渡す。
    */
   findRunLimits(productId: string): ProductRunLimits | undefined;
 
