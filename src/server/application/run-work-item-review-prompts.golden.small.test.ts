@@ -104,6 +104,16 @@ const REPORT_READ_ONLY_STOPPED = [
   "</review-stop-reason-n1>",
 ].join("\n");
 
+// 画面のコードを変える PR に足す行。子の箇条書きは、親の行と1つの段落にする。
+const UI_RULES_LINES = [
+  [
+    "- この PR は、画面のコード(コンポーネント、スタイル、マークアップなど)を変えています。画面の変更は、次の2つに照らして確かめてください。",
+    "  - リポジトリの指示(CLAUDE.md など)が指す、画面の決まりの文書です。変更に関わる節を探して読んでください。文書が長いときは、変えた部品や形の名前で検索してください。",
+    "  - 同じ画面と、リポジトリのほかの画面が、同じ問題を解いている既存の形(先例)です。部品の選び方と、値の表し方(既定の値に従うか、上書きするかなど)を、変更と比べてください。",
+  ].join("\n"),
+  "- 食い違いを見つけたら、指摘にしてください。本文には、決まりの文書の場所(ファイルと節)か、先例のファイルを添えてください。決まりの文書に反するものは、印を `nits` にせず、少なくとも `imo` にしてください。再レビューで、書く指摘の範囲や印を絞るよう頼んだときは、その決まりに従ってください。",
+];
+
 const TASK_READ_ONLY = [
   "次の作業項目は、PR #31 のレビューです。PR を読んで、直したほうがよい点を見つけてください。",
   "",
@@ -426,6 +436,26 @@ describe("reviewPrompt", () => {
         () => "n1",
       ),
     ).toBe(TASK_READ_ONLY);
+  });
+
+  test("asks to check a change of the screens, word for word", () => {
+    expect(
+      reviewPrompt(
+        {
+          pullRequestNumber: 31,
+          headSha: HEAD,
+          mode: "read_only",
+          ci: { kind: "none" },
+          touchesUi: true,
+        },
+        () => "n1",
+      ),
+    ).toBe(
+      TASK_READ_ONLY.replace(
+        "\n\n- 見つけた点は、ファイルのパスと行を覚えておいてください。",
+        `\n\n${UI_RULES_LINES.join("\n\n")}\n\n- 見つけた点は、ファイルのパスと行を覚えておいてください。`,
+      ),
+    );
   });
 
   test("asks for a executing review, word for word", () => {

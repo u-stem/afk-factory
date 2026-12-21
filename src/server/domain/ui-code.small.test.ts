@@ -17,5 +17,8 @@ describe("touchesUiCode", () => {
       false,
     );
     expect(touchesUiCode([])).toBe(false);
+    expect(
+      touchesUiCode(["src/client/app.test.tsx", "web/Button.spec.jsx"]),
+    ).toBe(false);
   });
 });
