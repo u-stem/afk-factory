@@ -49,18 +49,18 @@ describe("checkSplit", () => {
     ).toBeUndefined();
   });
 
-  test("accepts no children, with or without a reason", () => {
-    expect(checkSplit(split(), SPLITTABLE)).toBeUndefined();
-    expect(
-      checkSplit({ children: [], noSplitReason: "Small" }, SPLITTABLE),
-    ).toBeUndefined();
-  });
-
-  test("accepts no children for an item that may not split", () => {
-    expect(
-      checkSplit(split(), { criteriaCount: undefined, splittable: false }),
-    ).toBeUndefined();
-  });
+  test.each([
+    ["may split", SPLITTABLE],
+    ["may not split", { criteriaCount: undefined, splittable: false }],
+  ])(
+    "accepts no children only with a reason, for an item that %s",
+    (_case, context) => {
+      expect([
+        checkSplit({ children: [], noSplitReason: "Small" }, context),
+        checkSplit(split(), context),
+      ]).toEqual([undefined, "no_reason"]);
+    },
+  );
 
   test.each([
     ["an item that may not split", { criteriaCount: 3, splittable: false }],

@@ -1,6 +1,10 @@
 import { describe, expect, test } from "bun:test";
 
 import { DESIGN_FIELD_LIMITS } from "@/server/domain/design";
+import type {
+  SplitContext,
+  SplitProblem,
+} from "@/server/domain/work-item-split";
 import { satisfiesJsonSchema } from "@/server/infrastructure/agent-json-schema.test-support";
 import {
   DESIGN_FORMAT,
@@ -11,12 +15,16 @@ import {
 // 分ける案を確かめない文脈。要件を書かないパターンの設計と同じである。
 const UNSPLITTABLE = { criteriaCount: undefined, splittable: false };
 
-const VALID = {
+// 分ける案の欄を足す前に保存した設計。
+const WITHOUT_SPLIT = {
   summary: "Add a search box",
   approach: "Filter the posts by title.",
   files: ["src/list.ts"],
   openQuestions: ["Should the search ignore case?"],
 };
+
+const NO_SPLIT = { children: [], noSplitReason: "One small change" };
+const VALID = { ...WITHOUT_SPLIT, split: NO_SPLIT };
 
 const CHILD = {
   title: "Add the box",
@@ -28,12 +36,13 @@ const CHILD = {
 const SPLIT = { children: [CHILD], noSplitReason: "" };
 
 describe("DESIGN_FORMAT.jsonSchema", () => {
-  test("names the four fields as required", () => {
+  test("names every field as required", () => {
     expect(JSON.parse(DESIGN_FORMAT.jsonSchema).required).toEqual([
       "summary",
       "approach",
       "files",
       "openQuestions",
+      "split",
     ]);
   });
 
@@ -43,9 +52,15 @@ describe("DESIGN_FORMAT.jsonSchema", () => {
     );
   });
 
-  test("is satisfied by the answer that the reader reads", () => {
-    expect(satisfiesJsonSchema(DESIGN_FORMAT.jsonSchema, VALID)).toBe(true);
-  });
+  test.each([
+    ["does not split", VALID],
+    ["splits", { ...WITHOUT_SPLIT, split: SPLIT }],
+  ])(
+    "is satisfied by the answer that the reader reads, when it %s",
+    (_case, answer) => {
+      expect(satisfiesJsonSchema(DESIGN_FORMAT.jsonSchema, answer)).toBe(true);
+    },
+  );
 
   test("asks for more than the reader needs", () => {
     expect(
@@ -67,10 +82,19 @@ describe("DESIGN_FORMAT.parse", () => {
 
   test("takes the lists that were left out as empty", () => {
     expect(
-      DESIGN_FORMAT.parse({ summary: "S", approach: "A" }, UNSPLITTABLE),
+      DESIGN_FORMAT.parse(
+        { summary: "S", approach: "A", split: NO_SPLIT },
+        UNSPLITTABLE,
+      ),
     ).toEqual({
       kind: "read",
-      design: { summary: "S", approach: "A", files: [], openQuestions: [] },
+      design: {
+        summary: "S",
+        approach: "A",
+        files: [],
+        openQuestions: [],
+        split: NO_SPLIT,
+      },
     });
   });
 
@@ -106,49 +130,72 @@ describe("DESIGN_FORMAT.parse", () => {
 describe("DESIGN_FORMAT.parse with a split", () => {
   const ONE_CRITERION = { criteriaCount: 1, splittable: true };
 
-  test.each([
-    ["a split of the right shape", SPLIT, ONE_CRITERION],
+  test("reads a split of the right shape", () => {
+    expect(
+      DESIGN_FORMAT.parse({ ...VALID, split: SPLIT }, ONE_CRITERION),
+    ).toEqual({ kind: "read", design: { ...VALID, split: SPLIT } });
+  });
+
+  test("takes the reason that was left out next to children as empty", () => {
+    expect(
+      DESIGN_FORMAT.parse(
+        { ...VALID, split: { children: [CHILD] } },
+        ONE_CRITERION,
+      ),
+    ).toEqual({ kind: "read", design: { ...VALID, split: SPLIT } });
+  });
+
+  test("takes the children that were left out next to a reason as empty", () => {
+    expect(
+      DESIGN_FORMAT.parse(
+        { ...VALID, split: { noSplitReason: "One small change" } },
+        ONE_CRITERION,
+      ),
+    ).toEqual({ kind: "read", design: VALID });
+  });
+
+  test.each<[string, unknown, SplitContext, SplitProblem]>([
+    ["no split", undefined, ONE_CRITERION, "no_reason"],
+    ["an empty split", {}, ONE_CRITERION, "no_reason"],
+    [
+      "no children and an empty reason",
+      { children: [], noSplitReason: "" },
+      UNSPLITTABLE,
+      "no_reason",
+    ],
     [
       "children of an item that cannot split",
       SPLIT,
-      { criteriaCount: undefined, splittable: false },
+      UNSPLITTABLE,
+      "not_splittable",
     ],
     [
       "a criterion that no child takes",
       SPLIT,
       { criteriaCount: 3, splittable: true },
+      "gap",
     ],
-    [
-      "more children than the limit",
-      {
-        children: Array.from(
-          { length: DESIGN_FIELD_LIMITS.children + 1 },
-          (_, index) => ({ ...CHILD, criteria: [index + 1], order: index + 1 }),
-        ),
-        noSplitReason: "",
-      },
-      { criteriaCount: DESIGN_FIELD_LIMITS.children + 1, splittable: true },
-    ],
-  ])("drops %s, while the split is not asked for", (_case, split, context) => {
+  ])("refuses %s, and says why", (_case, split, context, problem) => {
     expect(DESIGN_FORMAT.parse({ ...VALID, split }, context)).toEqual({
-      kind: "read",
-      design: VALID,
+      kind: "invalid",
+      split: problem,
     });
   });
 
-  test("still refuses the other fields when it leaves the split out", () => {
+  test("does not cut the children over the limit, and says so", () => {
+    const children = Array.from(
+      { length: DESIGN_FIELD_LIMITS.children + 1 },
+      (_, index) => ({ ...CHILD, criteria: [index + 1], order: index + 1 }),
+    );
+
     expect(
       DESIGN_FORMAT.parse(
-        { ...VALID, summary: "", split: SPLIT },
-        UNSPLITTABLE,
+        { ...VALID, split: { children, noSplitReason: "" } },
+        { criteriaCount: children.length, splittable: true },
       ),
-    ).toEqual({ kind: "invalid" });
-  });
-
-  test("reads an answer without a split, and without a reason, as before", () => {
-    expect(DESIGN_FORMAT.parse(VALID, ONE_CRITERION)).toEqual({
-      kind: "read",
-      design: VALID,
+    ).toEqual({
+      kind: "over_limit",
+      exceeded: [{ field: "children", limit: DESIGN_FIELD_LIMITS.children }],
     });
   });
 
@@ -157,21 +204,13 @@ describe("DESIGN_FORMAT.parse with a split", () => {
     ["children that are not a list", { children: {}, noSplitReason: "" }],
     [
       "a criterion that is not a number",
-      {
-        children: [{ ...CHILD, criteria: ["1"] }],
-        noSplitReason: "",
-      },
+      { children: [{ ...CHILD, criteria: ["1"] }], noSplitReason: "" },
     ],
-    ["a split without a reason", { children: [] }],
-  ])(
-    "reads %s as no split, while the split is not asked for",
-    (_case, split) => {
-      expect(DESIGN_FORMAT.parse({ ...VALID, split }, ONE_CRITERION)).toEqual({
-        kind: "read",
-        design: VALID,
-      });
-    },
-  );
+  ])("reads nothing from %s", (_case, split) => {
+    expect(DESIGN_FORMAT.parse({ ...VALID, split }, ONE_CRITERION)).toEqual({
+      kind: "invalid",
+    });
+  });
 });
 
 describe("parseStoredDesign", () => {
@@ -186,7 +225,9 @@ describe("parseStoredDesign", () => {
   });
 
   test("reads a row stored before the split as a design without one", () => {
-    expect(parseStoredDesign(JSON.stringify(VALID))).toEqual(VALID);
+    expect(parseStoredDesign(JSON.stringify(WITHOUT_SPLIT))).toEqual(
+      WITHOUT_SPLIT,
+    );
   });
 
   test("does not cut a stored field that is over the limit", () => {
@@ -222,8 +263,8 @@ describe("stringifyDesign", () => {
     ]);
   });
 
-  test("writes the four fields only", () => {
-    const withExtra = { ...VALID, extra: 1 };
+  test("writes the four fields only for a design without a split", () => {
+    const withExtra = { ...WITHOUT_SPLIT, extra: 1 };
 
     expect(Object.keys(JSON.parse(stringifyDesign(withExtra)))).toEqual([
       "summary",

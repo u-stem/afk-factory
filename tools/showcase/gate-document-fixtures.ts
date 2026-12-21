@@ -133,6 +133,11 @@ const DESIGN_OUTPUT = {
   openQuestions: [
     "書き出す期間の上限は、30日と1年のどちらにするか(30日を勧める)。",
   ],
+  split: {
+    children: [],
+    noSplitReason:
+      "入口と画面を合わせても変更が小さく、片方だけでは役に立たないため。",
+  },
 } as const;
 
 /**
@@ -164,6 +169,11 @@ const REDONE_DESIGN_OUTPUT = {
   ].join("\n"),
   files: ["src/pages/order-history.tsx", "src/orders/filter-by-name.ts"],
   openQuestions: [],
+  split: {
+    children: [],
+    noSplitReason:
+      "画面の部品1つと、絞り込みの関数1つだけの小さい変更で、1つの PR で読み切れるため。",
+  },
 } as const;
 
 /**

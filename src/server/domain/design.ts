@@ -61,24 +61,22 @@ export type Design = {
   /** 実装の前に決まっていない点。空でもよい。 */
   readonly openQuestions: readonly string[];
   /**
-   * 分ける案。案がない(子がなく、分けない理由も空の)ときは、欄を持たない。
+   * 分ける案。欄を足す前に保存した設計だけが、欄を持たない。
    *
-   * 案のない設計を、欄を足す前の設計と同じに読み、同じ指紋にするため(`canonicalDesignText`)。
+   * 案のない設計を、欄を足す前と同じに読み、同じ指紋にするため(`canonicalDesignText`)。
    */
   readonly split?: DesignSplit;
 };
 
 /**
  * エージェントが埋めた欄。形(文字列と並び)は確かめてあり、長さと件数はまだ見ていない。
- *
- * 分ける案が省かれたら、子がなく、分けない理由も空の案とみなす。
  */
 export type DesignDraft = {
   readonly summary: string;
   readonly approach: string;
   readonly files: readonly string[];
   readonly openQuestions: readonly string[];
-  readonly split?: DesignSplit | undefined;
+  readonly split: DesignSplit;
 };
 
 /** 上限を超えた欄の名前。 */
@@ -121,7 +119,7 @@ export type DesignReading =
  * 上限を超えた欄があれば、設計にしない。超えた欄と上限を返す(`over_limit`)。
  * 要約は、1行にする。改行と続く空白は、空白1つにする。ファイルと決まっていない点は、1行ずつにそろえ、空の行は落とす。
  * 要約か方針が空なら、設計にならない(`invalid`)。形が合わない答えと同じに扱い、呼ぶ側が頼み直す。
- * 分ける案は、子の題と分けない理由を1行にそろえ、子どうしの組み立てを確かめる(`checkSplit`)。
+ * 分ける案は、子の題と分けない理由を1行にそろえ、分けない理由があるかと、子どうしの組み立てを確かめる(`checkSplit`)。
  * 組み立てが合わなければ、理由を持たせて、設計にしない(`invalid`)。
  *
  * @param draft 形を確かめた、エージェントの欄。長さと件数はまだ見ていない。
@@ -161,26 +159,19 @@ export function readDesign(
   if (summary === "" || approach === "") return { kind: "invalid" };
   const problem = checkSplit(split, context);
   if (problem !== undefined) return { kind: "invalid", split: problem };
-  const design = { summary, approach, files, openQuestions };
   return {
     kind: "read",
-    design: hasSplit(split) ? { ...design, split } : design,
+    design: { summary, approach, files, openQuestions, split },
   };
 }
 
-const NO_SPLIT: DesignSplit = { children: [], noSplitReason: "" };
-
-// 子がなく、分けない理由も空の案は、案がないものとして扱う。
-const hasSplit = (split: DesignSplit): boolean =>
-  split.children.length > 0 || split.noSplitReason !== "";
-
 // 分ける案の欄を、上限と照らして、そろえる。超えた欄は `exceeded` に足す。切らない。
 function readSplit(
-  draft: DesignSplit | undefined,
+  draft: DesignSplit,
   exceeded: ExceededDesignLimit[],
 ): DesignSplit {
   const limits = DESIGN_FIELD_LIMITS;
-  const { children, noSplitReason } = draft ?? NO_SPLIT;
+  const { children, noSplitReason } = draft;
   if (children.length > limits.children) {
     exceeded.push({ field: "children", limit: limits.children });
   }

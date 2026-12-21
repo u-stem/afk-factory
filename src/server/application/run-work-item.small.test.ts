@@ -278,6 +278,12 @@ const REQUIREMENTS = {
   openQuestions: [],
 };
 
+// 要件と設計を続けて書く実行が、設計の頼みに渡す、分ける案の文脈。
+const SPLIT_CONTEXT = {
+  criteriaCount: REQUIREMENTS.acceptanceCriteria.length,
+  splittable: true,
+};
+
 // 実行 `run-1` の、記録済みの要件。
 const RECORDED_REQUIREMENTS: RunRequirements = {
   ...REQUIREMENTS,
@@ -7732,6 +7738,7 @@ describe("createRunWorkItem", () => {
           () => NONCE,
           undefined,
           requirementsForDesign({ ...REQUIREMENTS, approved: true }),
+          SPLIT_CONTEXT,
         ),
       );
     });
@@ -7924,6 +7931,7 @@ describe("createRunWorkItem", () => {
               approved: true,
               notes: ["Include the empty state."],
             }),
+            SPLIT_CONTEXT,
           ),
         );
       });
@@ -8151,6 +8159,7 @@ describe("createRunWorkItem", () => {
             () => NONCE,
             { previous: PREVIOUS, notes: ["Keep the API as it is."] },
             requirementsForDesign({ ...REQUIREMENTS, approved: true }),
+            SPLIT_CONTEXT,
           ),
         );
       });

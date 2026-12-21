@@ -8,11 +8,17 @@ import {
 } from "@/server/domain/design";
 import type { DesignSplit } from "@/server/domain/work-item-split";
 
-const DRAFT = {
+// 分ける案の欄を足す前に保存した設計。
+const WITHOUT_SPLIT = {
   summary: "Add a search box",
   approach: "Filter the posts by title in the list component.",
   files: ["src/list.ts"],
   openQuestions: ["Should the search ignore case?"],
+};
+
+const DRAFT = {
+  ...WITHOUT_SPLIT,
+  split: { children: [], noSplitReason: "One small change" },
 };
 
 // 分ける案を確かめない文脈。要件を書かないパターンの設計と同じである。
@@ -174,18 +180,20 @@ describe("readDesign with a split", () => {
     );
   });
 
-  test("reads a draft without a split as a design without one", () => {
-    expect(readDesign(DRAFT, SPLITTABLE)).toEqual(READ(DRAFT));
-  });
-
-  test("reads an empty split as no split", () => {
-    expect(
-      readDesign(
-        { ...DRAFT, split: { children: [], noSplitReason: " " } },
-        SPLITTABLE,
-      ),
-    ).toEqual(READ(DRAFT));
-  });
+  test.each([
+    ["may split", SPLITTABLE],
+    ["may not split", UNSPLITTABLE],
+  ])(
+    "reads nothing from no children without a reason, for an item that %s",
+    (_case, context) => {
+      expect(
+        readDesign(
+          { ...DRAFT, split: { children: [], noSplitReason: " \n" } },
+          context,
+        ),
+      ).toEqual({ kind: "invalid", split: "no_reason" });
+    },
+  );
 
   test("keeps the reason not to split, in one line", () => {
     expect(
@@ -299,7 +307,7 @@ describe("readDesign with a split", () => {
 });
 
 describe("canonicalDesignText", () => {
-  const design: Design = DRAFT;
+  const design: Design = WITHOUT_SPLIT;
 
   test("gives the same text for the same design", () => {
     expect(canonicalDesignText({ ...design })).toBe(

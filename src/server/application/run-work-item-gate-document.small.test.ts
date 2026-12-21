@@ -286,6 +286,11 @@ function setUp(document: GateDocument, options: Options = {}) {
     typeof value === "object" &&
     "over" in value &&
     value.over === true;
+  const noReason = (value: unknown) =>
+    value !== null &&
+    typeof value === "object" &&
+    "noReason" in value &&
+    value.noReason === true;
   const redoRow = (of: GateDocument) =>
     createFakeGateRedos(
       [
@@ -385,7 +390,9 @@ function setUp(document: GateDocument, options: Options = {}) {
                     kind: "over_limit",
                     exceeded: [{ field: "files", limit: 30 }],
                   }
-                : { kind: "invalid" };
+                : noReason(value)
+                  ? { kind: "invalid", split: "no_reason" }
+                  : { kind: "invalid" };
         },
       },
       logError: (message, error) => {
@@ -1031,6 +1038,59 @@ describe("the design after the requirements, in the pattern that has both", () =
     expect(world.splitContexts).toEqual([
       { criteriaCount: undefined, splittable: false },
     ]);
+  });
+
+  test("gives the guide to split, with the count of the approved criteria", async () => {
+    const world = design();
+
+    await world.run();
+
+    expect(world.prompts[0]).toContain(
+      `この作業項目は、${APPROVED_REQUIREMENTS.acceptanceCriteria.length}件です`,
+    );
+  });
+
+  test("asks for a reason and no children in a pattern without requirements", async () => {
+    const world = setUp("design");
+
+    await world.run();
+
+    expect(world.prompts[1]).toContain("この作業項目は、子に分けられません。");
+  });
+
+  test("asks once more, and tells why, when the reason not to split is empty", async () => {
+    const world = design({
+      answers: [
+        { structured: { noReason: true } },
+        { structured: { ok: true } },
+      ],
+    });
+
+    await world.run();
+
+    expect([
+      world.calls,
+      world.prompts[2]?.includes("分けない理由が空でした。"),
+      world.rows().size,
+    ]).toEqual([["read", "answer", "answer"], true, 1]);
+  });
+
+  test("fails, and keeps why, when the reason not to split is empty twice", async () => {
+    const world = design({
+      answers: [
+        { structured: { noReason: true } },
+        { structured: { noReason: true } },
+      ],
+    });
+
+    const failure = await world.run().catch((error: unknown) => error);
+
+    expect(failure).toEqual(
+      new RunFailure(
+        "no_design",
+        "the agent wrote no valid design: the split is not valid: no_reason",
+      ),
+    );
   });
 
   test("hands no requirements to the session of the design in a pattern without them", async () => {
