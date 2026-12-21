@@ -19,7 +19,9 @@ test("the result of an investigation with a wide table shows its report", async 
     "管理画面の一覧が、重くなる箇所を洗い出す",
   );
 
-  await expect(page.getByRole("heading", { name: "概要" })).toBeVisible();
+  await expect(
+    page.getByRole("heading", { name: "概要", exact: true }),
+  ).toBeVisible();
   await expect(
     page.getByRole("heading", {
       name: "商品一覧が、全件を読んでから絞っている",
