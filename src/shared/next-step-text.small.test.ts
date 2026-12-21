@@ -1,0 +1,217 @@
+import { describe, expect, test } from "bun:test";
+
+import {
+  FINDINGS_NOT_ADDED_TEXT,
+  incompleteReportText,
+  MERGED_QUEUED_TEXT,
+  type NextStepItem,
+  type NextStepRun,
+  nextStepText,
+  NO_REREVIEW_AFTER_FIX_TEXT,
+  relabelCountText,
+} from "@/shared/next-step-text";
+
+const SCREEN = { kind: "screen", finding: null };
+const FINDING = { kind: "review_finding", finding: { title: "名前" } };
+
+function item(overrides: Partial<NextStepItem> = {}): NextStepItem {
+  return {
+    status: "in_review",
+    changeRequest: null,
+    review: { number: 30, status: "reported", findingCount: 0 },
+    originItem: null,
+    ...overrides,
+  };
+}
+
+function run(overrides: Partial<NextStepRun> = {}): NextStepRun {
+  return {
+    result: "succeeded",
+    prNumber: 12,
+    changeRequest: null,
+    handoff: null,
+    ...overrides,
+  };
+}
+
+function queued(
+  entries: NonNullable<NextStepItem["changeRequest"]>["entries"],
+  willStart = true,
+): NextStepItem["changeRequest"] {
+  return { entries, willStart };
+}
+
+describe("nextStepText", () => {
+  describe("an item that made the pull request", () => {
+    test("says that a fix of only human requests runs no review after it", () => {
+      expect(
+        nextStepText(item({ changeRequest: queued([SCREEN]) }), [run()]),
+      ).toBe(`修正を始めます。${NO_REREVIEW_AFTER_FIX_TEXT}`);
+    });
+
+    test("leaves out that the fix starts when the request does not start", () => {
+      expect(
+        nextStepText(item({ changeRequest: queued([SCREEN], false) }), [run()]),
+      ).toBe(NO_REREVIEW_AFTER_FIX_TEXT);
+    });
+
+    test("says that the findings of the review are not added to a request with human entries", () => {
+      expect(
+        nextStepText(
+          item({
+            changeRequest: queued([SCREEN]),
+            review: { number: 30, status: "reported", findingCount: 2 },
+          }),
+          [run()],
+        ),
+      ).toBe(
+        `修正を始めます。${NO_REREVIEW_AFTER_FIX_TEXT}。${FINDINGS_NOT_ADDED_TEXT}`,
+      );
+    });
+
+    test("does not speak of waiting findings when the review is not waiting", () => {
+      expect(
+        nextStepText(
+          item({
+            changeRequest: queued([SCREEN]),
+            review: { number: 30, status: "done", findingCount: 2 },
+          }),
+          [run()],
+        ),
+      ).toBe(`修正を始めます。${NO_REREVIEW_AFTER_FIX_TEXT}`);
+    });
+
+    test("does not speak of waiting findings when the count of findings is not known", () => {
+      expect(
+        nextStepText(
+          item({
+            changeRequest: queued([SCREEN]),
+            review: { number: 30, status: "reported", findingCount: null },
+          }),
+          [run()],
+        ),
+      ).toBe(`修正を始めます。${NO_REREVIEW_AFTER_FIX_TEXT}`);
+    });
+
+    test("says that a running fix of only human requests runs no review after it", () => {
+      expect(
+        nextStepText(item({ status: "running" }), [
+          run({
+            result: "running",
+            changeRequest: { entries: [SCREEN] },
+          }),
+          run(),
+        ]),
+      ).toBe(NO_REREVIEW_AFTER_FIX_TEXT);
+    });
+
+    test.each([
+      ["a request that carries findings", { changeRequest: queued([FINDING]) }],
+      [
+        "a request on a pull request that the factory did not review",
+        { changeRequest: queued([SCREEN]), review: null },
+      ],
+      ["no request", {}],
+    ] as const)("says nothing for %s", (_, overrides) => {
+      expect(nextStepText(item(overrides), [run()])).toBeNull();
+    });
+
+    test("says nothing for a running fix that carries findings", () => {
+      expect(
+        nextStepText(item({ status: "running" }), [
+          run({
+            result: "running",
+            changeRequest: { entries: [SCREEN, FINDING] },
+          }),
+        ]),
+      ).toBeNull();
+    });
+
+    test("says nothing for a running run that is not a fix", () => {
+      expect(
+        nextStepText(item({ status: "running" }), [run({ result: "running" })]),
+      ).toBeNull();
+    });
+
+    test.each(["merge_checking", "done"] as const)(
+      "says that a request left on a merged pull request does not start when the item is %s",
+      (status) => {
+        expect(
+          nextStepText(
+            item({ status, changeRequest: queued([FINDING], false) }),
+            [run()],
+          ),
+        ).toBe(MERGED_QUEUED_TEXT);
+      },
+    );
+
+    test("does not call an item done without a pull request merged", () => {
+      expect(
+        nextStepText(
+          item({
+            status: "done",
+            changeRequest: queued([FINDING], false),
+          }),
+          [run({ prNumber: null })],
+        ),
+      ).toBeNull();
+    });
+  });
+
+  describe("a review of a pull request that the factory made", () => {
+    const REVIEW = item({ review: null, originItem: { number: 18 } });
+
+    test("says that a relabel counts as a new first review while it waits", () => {
+      expect(
+        nextStepText(
+          { ...REVIEW, status: "todo", rereviewPending: "relabel" },
+          [run()],
+        ),
+      ).toBe(relabelCountText(18));
+    });
+
+    test("says that a kept relabel counts as a new first review", () => {
+      expect(
+        nextStepText({ ...REVIEW, status: "reported", relabelKept: true }, [
+          run({ handoff: { outcome: "incomplete_report", findingCount: 2 } }),
+        ]),
+      ).toBe(relabelCountText(18));
+    });
+
+    test("says that findings of a review that did not finish are not handed off", () => {
+      expect(
+        nextStepText({ ...REVIEW, status: "reported" }, [
+          run({ handoff: { outcome: "incomplete_report", findingCount: 2 } }),
+        ]),
+      ).toBe(incompleteReportText(18));
+    });
+
+    test.each([
+      ["a review that handed off", "handed_off", 2],
+      ["an unfinished review with no findings", "incomplete_report", 0],
+    ] as const)("says nothing for %s", (_, outcome, findingCount) => {
+      expect(
+        nextStepText({ ...REVIEW, status: "reported" }, [
+          run({ handoff: { outcome, findingCount } }),
+        ]),
+      ).toBeNull();
+    });
+
+    test("says nothing for a review that waits for a reply", () => {
+      expect(
+        nextStepText({ ...REVIEW, status: "todo", rereviewPending: "reply" }, [
+          run(),
+        ]),
+      ).toBeNull();
+    });
+
+    test("says nothing for a review without runs", () => {
+      expect(nextStepText({ ...REVIEW, status: "reported" }, [])).toBeNull();
+    });
+  });
+
+  test("puts the number of the origin item in the sentences", () => {
+    expect(relabelCountText(18)).toContain("#18");
+    expect(incompleteReportText(18)).toContain("#18");
+  });
+});

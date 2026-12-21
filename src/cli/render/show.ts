@@ -41,6 +41,7 @@ import {
 import { INVESTIGATION_REPORT_HEADINGS } from "@/shared/investigation-report-text";
 import { issueChangeHint } from "@/shared/issue-change-text";
 import { modelsText } from "@/shared/model-text";
+import { nextStepText } from "@/shared/next-step-text";
 import {
   postMergeBandText,
   postMergeProblemOfState,
@@ -1289,6 +1290,24 @@ function resultLines(
   ];
 }
 
+// 次の見出しの幅(`次に  `)。折った行を、文の頭に揃える。
+const NEXT_STEP_LABEL = "次に";
+const NEXT_STEP_INDENT = " ".repeat(displayWidth(`${NEXT_STEP_LABEL}  `));
+
+// 題の下に出す、項目で次に起きることの1文(`nextStepText`)。当たる決まりがなければ、行を出さない。
+function nextStepLines(detail: Detail, runs: Runs, env: RenderEnv): string[] {
+  const text = nextStepText(detail, runs);
+  if (text === null) return [];
+  return [
+    ...flowLines(text, {
+      first: `${env.style.bold(NEXT_STEP_LABEL)}  `,
+      rest: NEXT_STEP_INDENT,
+      width: env.width,
+    }),
+    "",
+  ];
+}
+
 /**
  * 作業項目1件の説明と、実行の履歴を、読む形にする。
  *
@@ -1322,6 +1341,7 @@ export function renderDetail(
       paint: style.bold,
     }),
     "",
+    ...nextStepLines(detail, runs, env),
     ...attributes(detail, runs, products, env, screen),
     "",
     style.bold("説明"),
