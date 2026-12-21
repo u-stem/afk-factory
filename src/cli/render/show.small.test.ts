@@ -452,6 +452,7 @@ describe("renderDetail", () => {
               createdAt: "2026-12-04T00:20:00.000Z",
               approvedAt: null,
               redoable: false,
+              split: null,
             },
           }),
         ]),
@@ -477,6 +478,7 @@ describe("renderDetail", () => {
       createdAt: "2026-12-04T00:20:00.000Z",
       approvedAt: null,
       redoable: false,
+      split: null,
     };
 
     const designOf = (design: Run["design"], showReview = true) =>

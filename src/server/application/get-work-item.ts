@@ -31,7 +31,10 @@ import type {
   RunRepository,
 } from "@/server/application/ports/run-repository";
 import type { WorkItemRepository } from "@/server/application/ports/work-item-repository";
-import type { WorkItemSplitRepository } from "@/server/application/ports/work-item-split-repository";
+import type {
+  SplitChildLink,
+  WorkItemSplitRepository,
+} from "@/server/application/ports/work-item-split-repository";
 import type { PullRequestConflicts } from "@/server/application/pull-request-conflicts";
 import type {
   OriginItemLink,
@@ -141,6 +144,26 @@ export type WorkItemDetail = WorkItem & {
    * 画面が、「やり直す」を置かないのに使う。子に分けた親は、どの入口からもやり直せない(`createRetryWorkItem`)。MCP の入口には出さない。
    */
   readonly splitParent: boolean;
+  /**
+   * 設計で子に分けた親の、分割の記録。分ける案を書いた設計の実行と、人が承認した時刻と、そのときに見ていた設計の指紋。分けていなければ null。
+   * 画面と `afkctl show` と MCP の入口が、承認したことを出すのに使う。MCP の入口には、時刻だけを出す。
+   */
+  readonly split: {
+    readonly runId: string;
+    readonly approvedAt: Date;
+    readonly approvedDigest: string;
+  } | null;
+  /**
+   * 設計で分けた子の、親へのリンクと、この子の順番と、頼る前の子の順番。分けた子でなければ null。
+   * 画面と `afkctl show` と MCP の入口が、親へたどるのに使う。MCP の入口には、親の番号だけを出す。
+   */
+  readonly parent:
+    (WorkItemLink & Pick<SplitChildLink, "order" | "dependsOn">) | null;
+  /**
+   * 設計で子に分けた親の子。順番の順で、ごみ箱の子も含む(`deleted`)。分けていなければ空。
+   * 画面と `afkctl show` と MCP の入口が、子の状態と順番を出し、子へたどるのに使う。MCP の入口には、子の番号だけを出す。
+   */
+  readonly children: readonly SplitChildLink[];
   /**
    * PR の確認待ちの項目の PR が、既定のブランチと衝突しているか。調査の項目は、PR を持たないので、常に偽。
    * 画面と CLI が、マージできないことと、直し方を出すのに使う。MCP の入口には出さない(人の出番の `pull_request_conflicting` で知らせる)。
@@ -357,6 +380,35 @@ function doneReasonOf(
 }
 
 // 不具合の項目の、原因の項目へのリンク。結んだ項目を削除していれば、指さない(`findById` は削除した項目を返さない)。
+// 分けた子の、親へのリンクと、この子の順番と頼る前の子。親を完全に消していれば null。
+function parentOf(
+  id: string,
+  deps: {
+    readonly repository: Pick<WorkItemRepository, "findById">;
+    readonly splits: Pick<
+      WorkItemSplitRepository,
+      "findParentOf" | "listChildren"
+    >;
+  },
+): WorkItemDetail["parent"] {
+  const parentId = deps.splits.findParentOf(id);
+  if (parentId === undefined) return null;
+  const parent = deps.repository.findById(parentId);
+  const own = deps.splits
+    .listChildren(parentId)
+    .find((child) => child.childId === id);
+  return parent === undefined || own === undefined
+    ? null
+    : {
+        id: parent.id,
+        number: parent.number,
+        title: parent.title,
+        status: parent.status,
+        order: own.order,
+        dependsOn: own.dependsOn,
+      };
+}
+
 function causeOf(
   item: WorkItem,
   repository: Pick<WorkItemRepository, "findById">,
@@ -412,8 +464,11 @@ export function createGetWorkItem(deps: {
     "findById" | "listRegisteredRepositories"
   >;
   readonly runs: Pick<RunRepository, "listByWorkItem">;
-  /** 項目が、設計で子に分けた親かを見る。 */
-  readonly splits: Pick<WorkItemSplitRepository, "findByParent">;
+  /** 項目が、設計で子に分けた親か、分けた子かを見て、親と子へのリンクを読む。 */
+  readonly splits: Pick<
+    WorkItemSplitRepository,
+    "findByParent" | "findParentOf" | "listChildren" | "listChildLinks"
+  >;
   /** マージした PR の監査を探す保存先。 */
   readonly audits: Pick<MergedAuditStore, "findCandidate">;
   /** 入力待ちから中止した項目を、開いた止まりで見分ける。 */
@@ -521,6 +576,7 @@ export function createGetWorkItem(deps: {
         ? backoffUntilMs
         : null;
     const cancelReason = cancelReasonOf(item, deps, id);
+    const split = deps.splits.findByParent(id);
     const issue = issueOf(item, deps.issues.findByWorkItem(id), deps.issues);
     const origin = deps.pullRequests.findByWorkItem(id);
     const doneReason = doneReasonOf(item, deps);
@@ -574,7 +630,17 @@ export function createGetWorkItem(deps: {
       commentIntakeResumesAtMs,
       confirmRunId:
         confirmableRunId({ item, latestRun, postMergeProblem }) ?? null,
-      splitParent: deps.splits.findByParent(id) !== undefined,
+      splitParent: split !== undefined,
+      split:
+        split === undefined
+          ? null
+          : {
+              runId: split.runId,
+              approvedAt: split.createdAt,
+              approvedDigest: split.approvedDigest,
+            },
+      parent: parentOf(id, deps),
+      children: split === undefined ? [] : deps.splits.listChildLinks(id),
       // 印は取り込みの回の終わりにしか外れないので、確認待ちを離れた項目の印は読まない。
       // 印は PR を作った実行に付く。PR を閉じてやり直した項目は、閉じた PR の印を読まない。
       pullRequestConflicting:

@@ -1052,6 +1052,9 @@ describe("assembled API", () => {
         commentIntakeResumesAt: null,
         confirmRunId: null,
         splitParent: false,
+        split: null,
+        parent: null,
+        children: [],
         issue: null,
         pullRequest: null,
         cancelReason: null,
@@ -1168,6 +1171,116 @@ describe("assembled API", () => {
         originItem: null,
       },
       { review: null, originItem: { id: origin, number: 1 } },
+    ]);
+  });
+
+  test("shows the split, the children and the parent of an item split into children", async () => {
+    const parent = await addItem();
+    const at = new Date("2026-12-04T09:00:00.000Z");
+    createSqliteRunRepository(db).add({
+      extensionRepository: null,
+      extensionSha: null,
+      id: "run-1",
+      workItemId: parent,
+      attempt: 1,
+      repository: "acme/web",
+      branch: "feature/afk-1",
+      startedAt: at,
+    });
+    db.run(sql`UPDATE work_items SET status = 'paused' WHERE id = ${parent}`);
+    db.run(
+      sql`UPDATE runs SET result = 'paused', pause_reason = 'design_review' WHERE id = 'run-1'`,
+    );
+    db.run(
+      sql`INSERT INTO run_designs (run_id, design, digest, cost_usd, active_ms, created_at) VALUES ('run-1', '{}', 'digest-1', 0, 0, ${at.getTime()})`,
+    );
+    const child = (id: string, title: string) => ({
+      id,
+      title,
+      kind: "chore" as const,
+      description: "",
+      productId: null,
+      repository: null,
+      source: "ui" as const,
+      status: "todo" as const,
+      createdAt: at,
+      updatedAt: at,
+    });
+    const firstId = "0197c5b0-0000-7000-8000-0000000000c1";
+    const secondId = "0197c5b0-0000-7000-8000-0000000000c2";
+    createSqliteWorkItemRepository(db).approveSplit({
+      parentId: parent,
+      children: [
+        {
+          item: child(firstId, "First"),
+          order: 1,
+          dependsOn: [],
+          criteria: [1],
+        },
+        {
+          item: child(secondId, "Second"),
+          order: 2,
+          dependsOn: [1],
+          criteria: [2],
+        },
+      ],
+      change: {
+        at,
+        actor: "human",
+        reason: "design_split",
+        runId: "run-1",
+        approval: { document: "design", digest: "digest-1" },
+        run: { result: "succeeded", finishedAt: at, pauseReason: null },
+      },
+    });
+
+    expect([
+      await get(`/api/work-items/${parent}`),
+      await get(`/api/work-items/${secondId}`),
+    ]).toMatchObject([
+      {
+        status: "awaiting_children",
+        splitParent: true,
+        split: {
+          runId: "run-1",
+          approvedAt: at.toISOString(),
+          approvedDigest: "digest-1",
+        },
+        parent: null,
+        children: [
+          {
+            id: firstId,
+            number: 2,
+            title: "First",
+            status: "todo",
+            order: 1,
+            dependsOn: [],
+            deleted: false,
+          },
+          {
+            id: secondId,
+            number: 3,
+            title: "Second",
+            status: "todo",
+            order: 2,
+            dependsOn: [1],
+            deleted: false,
+          },
+        ],
+      },
+      {
+        splitParent: false,
+        split: null,
+        parent: {
+          id: parent,
+          number: 1,
+          title: "Add a work item",
+          status: "awaiting_children",
+          order: 2,
+          dependsOn: [1],
+        },
+        children: [],
+      },
     ]);
   });
 

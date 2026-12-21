@@ -1294,6 +1294,9 @@ describe("GET /api/work-items/:id", () => {
         commentIntakeResumesAtMs: null,
         confirmRunId: null,
         splitParent: false,
+        split: null,
+        parent: null,
+        children: [],
         pullRequestConflicting: false,
         cancelReason: null,
         rereviewPending: null,
@@ -1345,6 +1348,9 @@ describe("GET /api/work-items/:id", () => {
         commentIntakeResumesAt: null,
         confirmRunId: null,
         splitParent: false,
+        split: null,
+        parent: null,
+        children: [],
         pullRequestConflicting: false,
         cancelReason: null,
         rereviewPending: null,
@@ -1397,6 +1403,9 @@ describe("GET /api/work-items/:id", () => {
       commentIntakeResumesAtMs: null,
       confirmRunId: null,
       splitParent: false,
+      split: null,
+      parent: null,
+      children: [],
       pullRequestConflicting: false,
       cancelReason: null,
       rereviewPending: null,
@@ -1493,6 +1502,9 @@ describe("GET /api/work-items/:id", () => {
         commentIntakeResumesAtMs: null,
         confirmRunId: null,
         splitParent: false,
+        split: null,
+        parent: null,
+        children: [],
         pullRequestConflicting: false,
         cancelReason: null,
         rereviewPending: null,
@@ -1556,6 +1568,9 @@ describe("GET /api/work-items/:id", () => {
         commentIntakeResumesAtMs: null,
         confirmRunId: null,
         splitParent: false,
+        split: null,
+        parent: null,
+        children: [],
         pullRequestConflicting: false,
         issue: null,
         pullRequest: null,
@@ -1648,6 +1663,9 @@ describe("GET /api/work-items/:id", () => {
         commentIntakeResumesAtMs: null,
         confirmRunId: null,
         splitParent: false,
+        split: null,
+        parent: null,
+        children: [],
         pullRequestConflicting: false,
         issue: null,
         pullRequest: null,
@@ -1739,6 +1757,9 @@ describe("GET /api/work-items/:id", () => {
         commentIntakeResumesAtMs: null,
         confirmRunId: null,
         splitParent: false,
+        split: null,
+        parent: null,
+        children: [],
         pullRequestConflicting: false,
         issue: null,
         pullRequest: null,
@@ -1792,6 +1813,9 @@ describe("GET /api/work-items/:id", () => {
         commentIntakeResumesAtMs: null,
         confirmRunId: null,
         splitParent: false,
+        split: null,
+        parent: null,
+        children: [],
         pullRequestConflicting: false,
         issue: null,
         pullRequest: null,
@@ -1845,6 +1869,9 @@ describe("GET /api/work-items/:id", () => {
         commentIntakeResumesAtMs: null,
         confirmRunId: "run-9",
         splitParent: false,
+        split: null,
+        parent: null,
+        children: [],
         pullRequestConflicting: false,
         cancelReason: null,
         rereviewPending: null,
@@ -1901,6 +1928,9 @@ describe("GET /api/work-items/:id", () => {
         commentIntakeResumesAtMs: UPDATED_AT.getTime(),
         confirmRunId: null,
         splitParent: false,
+        split: null,
+        parent: null,
+        children: [],
         pullRequestConflicting: false,
         cancelReason: null,
         rereviewPending: null,
@@ -1955,6 +1985,9 @@ describe("GET /api/work-items/:id", () => {
         commentIntakeResumesAtMs: null,
         confirmRunId: null,
         splitParent: false,
+        split: null,
+        parent: null,
+        children: [],
         pullRequestConflicting: true,
         issue: null,
         pullRequest: null,
@@ -2007,6 +2040,9 @@ describe("GET /api/work-items/:id", () => {
         commentIntakeResumesAtMs: null,
         confirmRunId: null,
         splitParent: false,
+        split: null,
+        parent: null,
+        children: [],
         pullRequestConflicting: false,
         cancelReason: null,
         rereviewPending: null,
@@ -2059,6 +2095,9 @@ describe("GET /api/work-items/:id", () => {
         commentIntakeResumesAtMs: null,
         confirmRunId: null,
         splitParent: false,
+        split: null,
+        parent: null,
+        children: [],
         pullRequestConflicting: false,
         cancelReason: null,
         rereviewPending: null,
@@ -2120,6 +2159,9 @@ describe("GET /api/work-items/:id", () => {
         commentIntakeResumesAtMs: null,
         confirmRunId: null,
         splitParent: false,
+        split: null,
+        parent: null,
+        children: [],
         pullRequestConflicting: false,
         cancelReason: null,
         rereviewPending: null,
@@ -2187,6 +2229,9 @@ describe("GET /api/work-items/:id", () => {
         commentIntakeResumesAtMs: null,
         confirmRunId: null,
         splitParent: false,
+        split: null,
+        parent: null,
+        children: [],
         pullRequestConflicting: false,
         cancelReason: null,
         rereviewPending: null,
@@ -6214,6 +6259,35 @@ describe("GET /api/work-items/:id/runs", () => {
       });
     });
 
+    test("returns no split for a design without the field of the split", async () => {
+      const result = await designOf(DESIGN);
+
+      expect(result).toMatchObject({
+        body: { items: [{ design: { split: null } }] },
+      });
+    });
+
+    test("returns the split of a design with its children and the reason", async () => {
+      const split = {
+        children: [
+          {
+            title: "Add the box",
+            description: "The box only.",
+            criteria: [1, 2],
+            order: 1,
+            dependsOn: [],
+          },
+        ],
+        noSplitReason: "",
+      };
+
+      const result = await designOf({ ...DESIGN, split });
+
+      expect(result).toMatchObject({
+        body: { items: [{ design: { split } }] },
+      });
+    });
+
     test("returns no approval for a design that nobody approved", async () => {
       const result = await designOf(DESIGN);
 
@@ -8776,6 +8850,9 @@ describe("GET /api/work-items/:id with a change request", () => {
         commentIntakeResumesAtMs: null,
         confirmRunId: null,
         splitParent: false,
+        split: null,
+        parent: null,
+        children: [],
         pullRequestConflicting: false,
         cancelReason: null,
         rereviewPending: null,
@@ -8876,6 +8953,9 @@ describe("GET /api/work-items/:id with a GitHub entry", () => {
         commentIntakeResumesAtMs: null,
         confirmRunId: null,
         splitParent: false,
+        split: null,
+        parent: null,
+        children: [],
         pullRequestConflicting: false,
         cancelReason: null,
         rereviewPending: null,
@@ -8981,6 +9061,9 @@ describe("GET /api/work-items/:id with a finding of a review", () => {
         commentIntakeResumesAtMs: null,
         confirmRunId: null,
         splitParent: false,
+        split: null,
+        parent: null,
+        children: [],
         pullRequestConflicting: false,
         cancelReason: null,
         rereviewPending: null,

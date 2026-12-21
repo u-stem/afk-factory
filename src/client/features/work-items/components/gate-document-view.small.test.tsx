@@ -17,6 +17,7 @@ const DESIGN: DesignView = {
   createdAt: "2026-12-04T09:10:00.000Z",
   approvedAt: null,
   redoable: false,
+  split: null,
 };
 
 type Options = {

@@ -2,8 +2,11 @@ import { asc, eq, inArray } from "drizzle-orm";
 import { z } from "zod";
 
 import type { WorkItemSplitRepository } from "@/server/application/ports/work-item-split-repository";
-import { isWorkItemStatus } from "@/server/domain/work-item";
-import type { SplitChild } from "@/server/domain/work-item-split";
+import {
+  isWorkItemStatus,
+  type WorkItemStatus,
+} from "@/server/domain/work-item";
+import type { ChildState, SplitChild } from "@/server/domain/work-item-split";
 import type { AppDatabase } from "@/server/infrastructure/db/open-database";
 import {
   workItems,
@@ -41,6 +44,11 @@ function toSplitChild(
     criteria: readNumbers(row.criteria, row.childId),
   };
 }
+
+// 子の状態を読む。読めない状態の子は、例外を投げずに、待機中として返す。完了にもマージ済みにも数えないためである。
+// 1行が壊れているだけで、一覧と着手の回の全体を止めないため。親の完了の判断(`finishParentWhenChildrenDone`)と同じく、完了とみなさない。
+const statusOf = (status: string): WorkItemStatus =>
+  isWorkItemStatus(status) ? status : "todo";
 
 /**
  * SQLite に保存する `WorkItemSplitRepository` を作る。
@@ -92,26 +100,78 @@ export function createSqliteWorkItemSplitRepository(
 
     listChildStates(parentId) {
       // ごみ箱の子も読むので、削除の印で絞らない。
-      return (
-        db
-          .select({
-            child: workItemSplitChildren,
-            status: workItems.status,
-            deletedAt: workItems.deletedAt,
-          })
-          .from(workItemSplitChildren)
-          .innerJoin(workItems, eq(workItems.id, workItemSplitChildren.childId))
-          .where(eq(workItemSplitChildren.parentId, parentId))
-          .orderBy(asc(workItemSplitChildren.order))
-          .all()
-          // 読めない状態の子は、例外を投げずに、待機中として返す。完了にもマージ済みにも数えないためである。
-          // 1行が壊れているだけで、一覧と着手の回の全体を止めないため。親の完了の判断(`finishParentWhenChildrenDone`)と同じく、完了とみなさない。
-          .map(({ child, status, deletedAt }) => ({
-            ...toSplitChild(child),
-            status: isWorkItemStatus(status) ? status : ("todo" as const),
+      return db
+        .select({
+          child: workItemSplitChildren,
+          status: workItems.status,
+          deletedAt: workItems.deletedAt,
+        })
+        .from(workItemSplitChildren)
+        .innerJoin(workItems, eq(workItems.id, workItemSplitChildren.childId))
+        .where(eq(workItemSplitChildren.parentId, parentId))
+        .orderBy(asc(workItemSplitChildren.order))
+        .all()
+        .map(({ child, status, deletedAt }) => ({
+          ...toSplitChild(child),
+          status: statusOf(status),
+          deleted: deletedAt !== null,
+        }));
+    },
+
+    listChildStatesAmong(parentIds) {
+      const states = new Map<string, ChildState[]>();
+      if (parentIds.length === 0) return states;
+      // 一覧の1回の読みで、すべての親の子を読む。ごみ箱の子も読むので、削除の印で絞らない。
+      const rows = db
+        .select({
+          parentId: workItemSplitChildren.parentId,
+          status: workItems.status,
+          deletedAt: workItems.deletedAt,
+        })
+        .from(workItemSplitChildren)
+        .innerJoin(workItems, eq(workItems.id, workItemSplitChildren.childId))
+        .where(inArray(workItemSplitChildren.parentId, [...parentIds]))
+        .orderBy(
+          asc(workItemSplitChildren.parentId),
+          asc(workItemSplitChildren.order),
+        )
+        .all();
+      for (const { parentId, status, deletedAt } of rows) {
+        const state = { status: statusOf(status), deleted: deletedAt !== null };
+        const list = states.get(parentId);
+        if (list === undefined) states.set(parentId, [state]);
+        else list.push(state);
+      }
+      return states;
+    },
+
+    listChildLinks(parentId) {
+      // ごみ箱の子も読むので、削除の印で絞らない。
+      return db
+        .select({
+          child: workItemSplitChildren,
+          number: workItems.number,
+          title: workItems.title,
+          status: workItems.status,
+          deletedAt: workItems.deletedAt,
+        })
+        .from(workItemSplitChildren)
+        .innerJoin(workItems, eq(workItems.id, workItemSplitChildren.childId))
+        .where(eq(workItemSplitChildren.parentId, parentId))
+        .orderBy(asc(workItemSplitChildren.order))
+        .all()
+        .map(({ child, number, title, status, deletedAt }) => {
+          const { childId, order, dependsOn } = toSplitChild(child);
+          return {
+            id: childId,
+            number,
+            title,
+            status: statusOf(status),
+            order,
+            dependsOn,
             deleted: deletedAt !== null,
-          }))
-      );
+          };
+        });
     },
   };
 }

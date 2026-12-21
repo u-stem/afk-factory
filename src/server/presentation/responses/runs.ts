@@ -284,6 +284,15 @@ export function toRunResponse(run: ListedRun) {
                 : null,
             // 設計の確認で、人がもう1回、設計のやり直しを頼めるか。上限に達していると false。画面が、操作を出すかを決める。
             redoable: run.designRedoable,
+            // 設計の分ける案。子(題、説明、受け持つ受け入れ条件の番号、順番、頼る前の子の順番)と、分けない理由。子の題と説明と、分けない理由は、エージェントが書いた文。案の欄のない設計は null。MCP の入口には、案があることと子の数だけを出す。
+            split:
+              run.design.split === undefined
+                ? null
+                : {
+                    // 子は、domain の `DesignChild` の5つの欄だけを持つので、そのまま渡す。
+                    children: run.design.split.children,
+                    noSplitReason: run.design.split.noSplitReason,
+                  },
           },
     // 設計のやり直しで足された実行の、人の注文。人が書いた文。画面と CLI が、回に出す。やり直しで足された実行でなければ null。MCP の入口には出さない。
     designRedo: run.designRedo,

@@ -173,6 +173,15 @@ export const DETAIL_TEXT: Readonly<
   commentIntakeResumesAt: { kind: "shown", why: FACTORY },
   confirmRunId: { kind: "shown", why: FACTORY },
   splitParent: { kind: "shown", why: FACTORY },
+  // 子の題は、エージェントが分ける案に書いた文だが、足した後は作業項目の題である。作業項目の題は、MCP の入口も一覧で返す。
+  parent: {
+    kind: "shown",
+    why: "A link to the parent work item: its id, number, title, state and the order of this child. MCP returns the titles of work items in the lists.",
+  },
+  children: {
+    kind: "shown",
+    why: "Links to the child work items: ids, numbers, titles, states and orders. MCP returns the titles of work items in the lists.",
+  },
   pullRequestConflicting: { kind: "shown", why: FACTORY },
   inputRequest: {
     kind: "shown",
@@ -230,6 +239,18 @@ function withoutReviewTextOfRun(run: Run): Run {
             approach: "",
             files: [],
             openQuestions: [],
+            // 分ける案は、子の題と説明と、分けない理由を空にする。番号(受け持つ受け入れ条件、順番、頼る前の子)は残す。
+            split:
+              run.design.split === null
+                ? null
+                : {
+                    children: run.design.split.children.map((child) => ({
+                      ...child,
+                      title: "",
+                      description: "",
+                    })),
+                    noSplitReason: "",
+                  },
           },
     prePrReviews: run.prePrReviews.map((review) => ({
       ...review,
@@ -272,7 +293,7 @@ function withoutReviewTextOfDetail(detail: WorkItemDetail): WorkItemDetail {
 /**
  * 項目と実行の記録から、レビューの結果の文を外す。形は変えない。
  *
- * 外すのは、レビュー報告、PR 前のレビューの報告、要件と設計の文、指摘に修正の実行が書いた理由と答え、指摘の依頼の本文と答え、パターンを選んだ理由である。
+ * 外すのは、レビュー報告、PR 前のレビューの報告、要件と設計の文(設計の分ける案の文を含む)、指摘に修正の実行が書いた理由と答え、指摘の依頼の本文と答え、パターンを選んだ理由である。
  * 文は、報告とパターンを選んだ理由は null に、要件と設計は空の文字列と空の並びに、ほかは空の文字列にする。状態の語と、数と、費用と、要件と設計の指紋は残す。
  *
  * @param value 項目と、その実行の記録。

@@ -264,6 +264,9 @@ export function detail(
     commentIntakeResumesAt: null,
     confirmRunId: null,
     splitParent: false,
+    split: null,
+    parent: null,
+    children: [],
     pullRequestConflicting: false,
     issue: null,
     pullRequest: null,
@@ -357,6 +360,7 @@ export const DESIGN_SAMPLE: NonNullable<Run["design"]> = {
   createdAt: "2026-12-04T00:20:00.000Z",
   approvedAt: null,
   redoable: false,
+  split: null,
 };
 
 /** 実行1回の見本。 */

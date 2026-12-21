@@ -9,6 +9,7 @@ import type { PullRequestTarget } from "@/server/application/ports/pull-request-
 import type { RepoConfigIssues } from "@/server/application/ports/repo-config";
 import type { Run } from "@/server/application/ports/run-repository";
 import type { WorkItemRepository } from "@/server/application/ports/work-item-repository";
+import type { SplitChildLink } from "@/server/application/ports/work-item-split-repository";
 import type {
   OriginItemLink,
   ReviewLink,
@@ -29,6 +30,7 @@ import type { Product } from "@/server/domain/product";
 import type { RunResult } from "@/server/domain/run";
 import type { StartBlocker } from "@/server/domain/start-blocker";
 import type { WorkItem, WorkItemLink } from "@/server/domain/work-item";
+import type { SplitChild } from "@/server/domain/work-item-split";
 import type { StatusChangeReason } from "@/server/domain/work-item-status";
 
 const NOW = new Date("2026-12-01T09:00:00.000Z");
@@ -224,6 +226,10 @@ function setUp(
     openStop?: boolean;
     /** 項目が、設計で子に分けた親か。省くと、分けていない。 */
     splitParent?: boolean;
+    /** 分けた親の子のリンク。省くと、子はない。 */
+    childLinks?: readonly SplitChildLink[];
+    /** 項目が分けた子のときの、親の ID と、この子の分割の行。省くと、分けた子でない。 */
+    splitChild?: SplitChild;
     /** 開いた止まりに、人が答えた時刻。省くと、答えていない。 */
     answeredAt?: Date;
     /** 開いた止まりに、人が渡した補足。省くと、補足なし。 */
@@ -304,6 +310,13 @@ function setUp(
               createdAt: NOW,
             }
           : undefined,
+      findParentOf: (childId) =>
+        intake.splitChild?.childId === childId
+          ? intake.splitChild.parentId
+          : undefined,
+      listChildren: (parentId) =>
+        intake.splitChild?.parentId === parentId ? [intake.splitChild] : [],
+      listChildLinks: () => intake.childLinks ?? [],
     },
     products: {
       findById: (id) =>
@@ -438,6 +451,9 @@ describe("createGetWorkItem", () => {
       commentIntakeResumesAtMs: null,
       confirmRunId: null,
       splitParent: false,
+      split: null,
+      parent: null,
+      children: [],
       changeRequest: null,
       pullRequestConflicting: false,
       issue: null,
@@ -1700,6 +1716,76 @@ describe("an investigation", () => {
       split("id-1")?.splitParent,
       setUp(ITEM)("id-1")?.splitParent,
     ]).toEqual([true, false]);
+  });
+
+  test("gives the split, the children and no parent for a parent split into children", () => {
+    const child: SplitChildLink = {
+      id: "id-7",
+      number: 7,
+      title: "Child",
+      status: "todo",
+      order: 1,
+      dependsOn: [],
+      deleted: true,
+    };
+    const getWorkItem = setUp(ITEM, undefined, null, undefined, [], {
+      splitParent: true,
+      childLinks: [child],
+    });
+
+    expect(getWorkItem("id-1")).toMatchObject({
+      split: { runId: "run-1", approvedAt: NOW, approvedDigest: "digest-1" },
+      parent: null,
+      children: [child],
+    });
+  });
+
+  test("gives no split and no children for an item that was not split", () => {
+    const getWorkItem = setUp(ITEM, undefined, null, undefined, [], {
+      childLinks: [],
+    });
+
+    expect(getWorkItem("id-1")).toMatchObject({
+      split: null,
+      children: [],
+    });
+  });
+
+  test("gives the parent, with the order of the child, for a child", () => {
+    const parent = { ...ITEM, id: "id-2", number: 2, title: "Parent" };
+    const getWorkItem = setUp(ITEM, undefined, null, undefined, [], {
+      others: [{ ...parent, status: "awaiting_children" }],
+      splitChild: {
+        childId: "id-1",
+        parentId: "id-2",
+        order: 2,
+        dependsOn: [1],
+        criteria: [3],
+      },
+    });
+
+    expect(getWorkItem("id-1")?.parent).toEqual({
+      id: "id-2",
+      number: 2,
+      title: "Parent",
+      status: "awaiting_children",
+      order: 2,
+      dependsOn: [1],
+    });
+  });
+
+  test("gives no parent when the parent is gone", () => {
+    const getWorkItem = setUp(ITEM, undefined, null, undefined, [], {
+      splitChild: {
+        childId: "id-1",
+        parentId: "id-2",
+        order: 1,
+        dependsOn: [],
+        criteria: [1],
+      },
+    });
+
+    expect(getWorkItem("id-1")?.parent).toBeNull();
   });
 
   test("gives no run to confirm when the run has no report", () => {

@@ -138,6 +138,12 @@ export const workItemDetail = z.object({
   cause: workItemLink.nullable(),
   // この項目を原因として結んだ不具合の項目。古い順。
   defects: z.array(workItemLink),
+  // 設計で子に分けた親の、人が承認した時刻と、足した子の番号(順番の順で、ごみ箱の子も含む)。指紋と、分ける案の文は返さない。分けていなければ null。
+  split: z
+    .object({ approvedAt: isoTime, childNumbers: z.array(z.int().positive()) })
+    .nullable(),
+  // 設計で分けた子の、親の番号。分けた子でなければ null。
+  parentNumber: z.int().positive().nullable(),
   createdAt: isoTime,
   updatedAt: isoTime,
 });
@@ -200,8 +206,14 @@ export const runRecord = z.object({
     .object({ costUsd: z.number(), activeMs: count, approved: z.boolean() })
     .nullable(),
   // 設計の段階の設計があることと、その費用と時間だけを返す。設計の文(要約、方針、ファイル、決まっていない点)は、エージェントがリポジトリを読んで書いた文なので、返さない。内容の指紋も返さない。設計のない実行は null。
+  // 分ける案は、子に分ける案があるか(`proposed`)と、子の数だけを返す。子の題と説明と、分けない理由は、エージェントが書いた文なので、返さない。案の欄のない設計は null。
   design: z
-    .object({ costUsd: z.number(), activeMs: count, approved: z.boolean() })
+    .object({
+      costUsd: z.number(),
+      activeMs: count,
+      approved: z.boolean(),
+      split: z.object({ proposed: z.boolean(), childCount: count }).nullable(),
+    })
     .nullable(),
   // push した変更の大きさと、人の確認が要る変更の種類ごとの数。パスは持たない。残していない実行は null。
   changeSummary: z

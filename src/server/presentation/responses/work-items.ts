@@ -137,6 +137,31 @@ export function toDetailResponse(item: WorkItemDetail) {
     confirmRunId: item.confirmRunId,
     // 設計で子に分けた親か。画面が、「やり直す」を置かないのに使う。MCP の入口には出さない。
     splitParent: item.splitParent,
+    // 設計で子に分けた親の、分割の記録。分ける案を書いた設計の実行と、人が承認した時刻と、そのときの設計の指紋。画面と CLI が、承認したことを出す。分けていなければ null。MCP の入口には、時刻と子の番号だけを出す。
+    split:
+      item.split === null
+        ? null
+        : {
+            runId: item.split.runId,
+            approvedAt: item.split.approvedAt.toISOString(),
+            approvedDigest: item.split.approvedDigest,
+          },
+    // 設計で分けた子の、親へのリンクと、この子の順番と、頼る前の子の順番。画面と CLI が、親へたどるのに使う。分けた子でなければ null。MCP の入口には、親の番号だけを出す。
+    parent:
+      item.parent === null
+        ? null
+        : {
+            ...toLinkResponse(item.parent),
+            order: item.parent.order,
+            dependsOn: item.parent.dependsOn,
+          },
+    // 設計で子に分けた親の子。順番の順で、ごみ箱の子も含む(`deleted`)。画面と CLI が、子の状態と順番を出し、子へたどるのに使う。分けていなければ空。
+    children: item.children.map((child) => ({
+      ...toLinkResponse(child),
+      order: child.order,
+      dependsOn: child.dependsOn,
+      deleted: child.deleted,
+    })),
     // 確認待ちの項目の PR が、既定のブランチと衝突しているか。画面と CLI が、直し方を出す。MCP の入口には出さない。
     pullRequestConflicting: item.pullRequestConflicting,
     // 作業項目の元になった GitHub の Issue。Issue から足した項目だけが持つ。画面と CLI が、Issue へのリンクを出す。MCP の入口には出さない。
