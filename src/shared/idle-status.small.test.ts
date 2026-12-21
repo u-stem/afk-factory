@@ -75,6 +75,7 @@ function idleFactory(overrides: Partial<Factory> = {}): Factory {
       },
     },
     away: null,
+    checkablePullRequests: [],
     hasLastAway: false,
     version: {
       commit: "cb88c214e5d7a3b0f1c2d3e4f5a6b7c8d9e0f1a2",
@@ -288,6 +289,26 @@ describe("idleStatus", () => {
       "GH_TOKEN または GITHUB_TOKEN のトークンを GitHub が受け付けませんでした",
       "action",
     ],
+    [
+      "waiting for an automatic update",
+      {
+        idleReason: "update_pending",
+        update: {
+          kind: "available",
+          tag: "v0.69.0",
+          blocker: null,
+          automatic: true,
+        },
+      },
+      "新しい版（v0.69.0）を入れるため、動いている作業が終わるまで着手を控えています",
+      "waiting",
+    ],
+    [
+      "waiting for an automatic update whose version is not shown",
+      { idleReason: "update_pending" },
+      "新しい版を入れるため、動いている作業が終わるまで着手を控えています",
+      "waiting",
+    ],
   ])("tells the reason (%s)", (_case, overrides, text, tone) => {
     expect(idleStatus(idleFactory(overrides), NOW, TOKYO)).toEqual({
       text,
@@ -305,6 +326,16 @@ describe("idleStatus", () => {
     ["no reason", null],
   ] as const)("tells nothing (%s)", (_case, idleReason) => {
     expect(idleStatus(idleFactory({ idleReason }), NOW, TOKYO)).toBeNull();
+  });
+
+  test("tells the wait for an automatic update even while auto-run is off", () => {
+    const base = idleFactory({ idleReason: "update_pending" });
+    const off = { ...base, settings: { ...base.settings, autoRun: false } };
+
+    expect(idleStatus(off, NOW, TOKYO)).toEqual({
+      text: "新しい版を入れるため、動いている作業が終わるまで着手を控えています",
+      tone: "waiting",
+    });
   });
 
   test("tells nothing while auto-run is off", () => {

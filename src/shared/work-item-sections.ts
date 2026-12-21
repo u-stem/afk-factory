@@ -1,5 +1,6 @@
 import type { Factory, WorkItemStatus } from "@/shared/api-types";
 import type { FindingFixWait } from "@/shared/finding-fix-text";
+import { type IdleStatusSource, updatePendingText } from "@/shared/idle-status";
 
 /** 要対応、自動、保留のタブの、状態ごとの区切り。 */
 export type SectionId =
@@ -47,6 +48,8 @@ const AUTO_RUN_OFF_TODO_NOTE = "自動進行が切れているため着手され
 export type SectionFactory = {
   /** 自動進行が入っているか。 */
   readonly autoRun: boolean;
+  /** 自動の更新のために、新しい着手を控えている間の文(`updatePendingText`)。控えていなければ null。 */
+  readonly updatePending: string | null;
 };
 
 /**
@@ -57,19 +60,28 @@ export type SectionFactory = {
  */
 export function sectionFactory(
   factory:
-    | { readonly settings: Pick<Factory["settings"], "autoRun"> }
+    | (Pick<IdleStatusSource, "idleReason" | "update"> & {
+        readonly settings: Pick<Factory["settings"], "autoRun">;
+      })
     | null
     | undefined,
 ): SectionFactory | undefined {
   return factory === null || factory === undefined
     ? undefined
-    : { autoRun: factory.settings.autoRun };
+    : {
+        autoRun: factory.settings.autoRun,
+        updatePending: updatePendingText(factory) ?? null,
+      };
 }
 
 /**
  * 区切りに、いつもと違うことを伝える文を決める。
  *
- * 伝えるのは、自動進行が切れているため、待機中の項目が着手されないことだけである。
+ * 伝えるのは、待機中の項目が着手されない、次の2つである。
+ * - 自動進行が切れていること
+ * - 自動の更新のために、動いている作業が終わるまで着手を控えていること。
+ *   上から順に着手するという、いつもの文が当たらないので、文ごと替える
+ * 2つが重なるときは、自動進行の文を出す。更新が入った後も、着手されないため。
  * ファクトリーの状態を読めていないとき(`factory` が undefined)は、伝えない。切れていると分からないものを、切れていると言わないため。
  *
  * @param id 区切り。
@@ -80,15 +92,15 @@ export function abnormalSectionNote(
   id: SectionId,
   factory: SectionFactory | undefined,
 ): string | undefined {
-  return id === "todo" && factory?.autoRun === false
-    ? AUTO_RUN_OFF_TODO_NOTE
-    : undefined;
+  if (id !== "todo" || factory === undefined) return undefined;
+  if (!factory.autoRun) return AUTO_RUN_OFF_TODO_NOTE;
+  return factory.updatePending ?? undefined;
 }
 
 /**
  * 区切りの見出しの横に添える文を決める。
  *
- * 待機中の文は、自動進行が切れているときに替える(`abnormalSectionNote`)。切れていると、上から順にも着手されないため。
+ * 待機中の文は、自動進行が切れているときと、自動の更新のために着手を控えているときに替える(`abnormalSectionNote`)。どちらも、上から順には着手されないため。
  *
  * @param id 区切り。
  * @param factory ファクトリーの状態(`sectionFactory`)。読めていなければ undefined。

@@ -7008,9 +7008,51 @@ describe("the automatic update, in the gap between two works", () => {
     const world = setUp({ running: RUNNING, automaticUpdate: true });
 
     expect([await world.startNext(), world.automaticUpdates.asked]).toEqual([
-      { idle: "busy" },
+      { idle: "update_pending" },
       0,
     ]);
+  });
+
+  test("gives busy while an update could be reserved but nothing waits to start", async () => {
+    const world = setUp({
+      running: RUNNING,
+      automaticUpdate: true,
+      candidates: [],
+    });
+
+    expect(await world.startNext()).toEqual({ idle: "busy" });
+  });
+
+  // 自動進行が切れていても、人が頼んだ作業は更新を待つ。待機中の項目がなくても、そのことを出す。
+  test("says the update waits while only human work waits and auto run is off", async () => {
+    const world = setUp({
+      settings: { autoRun: false },
+      running: RUNNING,
+      automaticUpdate: true,
+      paused: [PAUSED],
+      // 待機中の項目には並べず、止まりの項目だけを読めるようにする。
+      items: { "item-p": { status: "paused" } },
+      candidates: [],
+    });
+
+    expect(await world.startNext()).toEqual({ idle: "update_pending" });
+  });
+
+  test("gives auto run off while nothing waits, auto run is off, and an update could be reserved", async () => {
+    const world = setUp({
+      settings: { autoRun: false },
+      running: RUNNING,
+      automaticUpdate: true,
+      candidates: [],
+    });
+
+    expect(await world.startNext()).toEqual({ idle: "auto_run_off" });
+  });
+
+  test("gives busy while a run is running and no update can be reserved", async () => {
+    const world = setUp({ running: RUNNING, automaticUpdate: false });
+
+    expect(await world.startNext()).toEqual({ idle: "busy" });
   });
 
   test("does not ask for an update while the factory holds", async () => {
@@ -8077,7 +8119,7 @@ describe("running several runs at once", () => {
         githubIds: IDS,
       });
 
-      expect(await world.startNext()).toEqual({ idle: "busy" });
+      expect(await world.startNext()).toEqual({ idle: "update_pending" });
     });
 
     test("does not resume", async () => {

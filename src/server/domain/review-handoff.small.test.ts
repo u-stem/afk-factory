@@ -88,6 +88,35 @@ describe("judgeHandoffFromRecords", () => {
     ).toBe("read_pull_request");
   });
 
+  test("goes on with the findings of a review that stopped without running the code", () => {
+    const stopped = report({
+      outcome: "stopped",
+      stopReason: "Did not read the test diff it would run.",
+      executed: false,
+    });
+    expect(judgeHandoffFromRecords(facts({ report: stopped }))).toEqual({
+      kind: "read_pull_request",
+      report: stopped,
+      textGate: false,
+    });
+  });
+
+  test("applies the other checks to a stopped review with findings", () => {
+    expect(
+      judgeHandoffFromRecords(
+        facts({
+          report: report({ outcome: "stopped" }),
+          settings: { reviewFindingFix: false },
+        }),
+      ),
+    ).toEqual({ kind: "refuse", reason: "setting_off" });
+    expect(
+      judgeHandoffFromRecords(
+        facts({ report: report({ outcome: "stopped" }), rounds: 3 }),
+      ),
+    ).toEqual({ kind: "refuse", reason: "minor_only" });
+  });
+
   test("asks for the text gate when the post did not pass it", () => {
     expect(judgeHandoffFromRecords(facts({ post: "unchecked" }))).toEqual({
       kind: "read_pull_request",
@@ -111,8 +140,17 @@ describe("judgeHandoffFromRecords", () => {
   test.each<[string, Partial<HandoffRecordFacts>, HandoffRefusal]>([
     ["no report that can be read", { report: null }, "incomplete_report"],
     [
-      "a review that did not run to the end",
-      { report: report({ outcome: "stopped" }) },
+      "a stopped review without findings",
+      { report: report({ outcome: "stopped", findings: [] }) },
+      "incomplete_report",
+    ],
+    [
+      "a stopped review of a pull request that the factory did not make",
+      {
+        report: report({ outcome: "stopped" }),
+        origin: null,
+        settings: { reviewFindingFix: false },
+      },
       "incomplete_report",
     ],
     [

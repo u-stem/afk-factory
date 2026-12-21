@@ -28,6 +28,7 @@ import type {
   FactoryStatus,
   LoginStatus,
 } from "@/server/application/ports/factory-status";
+import type { FixRereviewStore } from "@/server/application/ports/fix-rereview-store";
 import type { InputRequestRepository } from "@/server/application/ports/input-request-repository";
 import type { IssueIntakeStore } from "@/server/application/ports/issue-intake-store";
 import type { PostMergeWatchStore } from "@/server/application/ports/post-merge-watch-store";
@@ -40,8 +41,10 @@ import type {
 import type { ServerVersion } from "@/server/application/ports/server-version";
 import type { WorkItemRepository } from "@/server/application/ports/work-item-repository";
 import type { ProductExtensionChecks } from "@/server/application/product-extension-checks";
+import type { PullRequestCi } from "@/server/application/pull-request-ci";
 import type { PullRequestConflicts } from "@/server/application/pull-request-conflicts";
 import type { RepositoryConfigs } from "@/server/application/repository-configs";
+import type { ReviewOriginResolver } from "@/server/application/resolve-review-origin";
 import type { RunControl } from "@/server/application/run-control";
 import { MAX_FIXES } from "@/server/application/run-work-item-verify";
 import {
@@ -68,6 +71,7 @@ import {
   blockingUsageWindow,
   type UsageWindow,
 } from "@/server/domain/usage-window";
+import type { WorkItemStatus } from "@/server/domain/work-item";
 
 /** ファクトリー全体の今の状態。 */
 type Factory = {
@@ -137,6 +141,12 @@ type Factory = {
   readonly blocked: ReturnType<StartBlocks["list"]>;
   /** 今、人の出番になっているもの。通知を出す元になる。 */
   readonly attention: readonly Attention[];
+  /**
+   * 確認待ちの項目の PR のうち、人が確かめられるようになったもの。`afkctl wait` が、項目を指さずに待つときに読む。画面と MCP の入口には出さない。
+   * 確かめられるのは、PR の先頭のコミットの CI が終わり(`PullRequestCi`)、PR 後のレビューが動いておらず並んでもおらず、修正依頼が並んでいないときである。
+   * 修正の実行が動いている項目は、確認待ちでないので含まれない。
+   */
+  readonly checkablePullRequests: readonly CheckablePullRequest[];
   /** 動いているサーバーの版。起動のときに決めた値で、動いている間は変わらない。 */
   readonly version: ServerVersion;
   /**
@@ -153,7 +163,38 @@ type Factory = {
   readonly hasLastAway: boolean;
 };
 
+/**
+ * 人が確かめられるようになった、確認待ちの項目の PR。
+ *
+ * `key` は、PR を作った実行と、PR の先頭のコミットで決める。修正で先頭が動けば、別の鍵になる。
+ */
+type CheckablePullRequest = {
+  readonly key: string;
+  readonly workItemId: string;
+  /** 項目の番号。`afkctl` が項目を指す番号である。 */
+  readonly workItemNumber: number;
+  readonly title: string;
+  readonly prNumber: number;
+};
+
 export type GetFactory = () => Promise<Factory>;
+
+// PR 後のレビューの項目が、動いているか、並んでいるか、途中で止まって続きを待つ状態。この間は、PR を確かめられるとしない。
+// 保留と失敗は含めない。どちらも、人が動かすまでレビューが進まないので、待たずに PR を確かめてもらう。
+const REVIEW_BUSY_STATUSES: readonly WorkItemStatus[] = [
+  "todo",
+  "running",
+  "paused",
+  "awaiting_input",
+];
+
+// 修正の後の再レビューの判断を待つ間に、PR を確かめられるとしない、PR 後のレビューの項目の状態。
+// 判断は、レビューが報告を残した状態(`reported`)になるまで待つ(`judgeFixRereviewFromRecords`)。
+// 保留と失敗の間は、人が動かすまで判断が書かれないので、待たない(`REVIEW_BUSY_STATUSES` と同じ)。
+const REVIEW_AWAITING_REREVIEW_STATUSES: readonly WorkItemStatus[] = [
+  "in_review",
+  "reported",
+];
 
 // 設定のファイルを読んでいないリポジトリを、画面が読み直しを続ける理由にする長さ(ミリ秒)。
 // 登録の直後の着手の確かめが、取り込みを終えるのに十分で、読めない理由の間は、いつまでも続けない長さにする。
@@ -215,6 +256,7 @@ export function createGetFactory(deps: {
     | "listAnsweredRevisionsInReview"
     | "listInReview"
     | "listReported"
+    | "listByWorkItem"
   >;
   readonly changeRequests: Pick<
     ChangeRequestRepository,
@@ -224,6 +266,12 @@ export function createGetFactory(deps: {
   readonly posts: Pick<ReplyPostStore, "listHeld">;
   /** PR が既定のブランチと衝突している、PR を作った実行の印。PR の取り込みが付け外しするもの(`createPullRequestConflicts`)を渡す。 */
   readonly conflicts: Pick<PullRequestConflicts, "has">;
+  /** 確認待ちの PR の先頭のコミットの CI の進み具合。PR の取り込みが書くもの(`createPullRequestCi`)を渡す。 */
+  readonly ci: Pick<PullRequestCi, "finishedHead">;
+  /** 元の項目の PR の、PR 後のレビューの項目を引く。 */
+  readonly reviewLinks: Pick<ReviewOriginResolver, "reviewOf">;
+  /** 修正の実行が push した後の、再レビューの判断の記録。判断の前の間は、PR を確かめられるとしない。 */
+  readonly fixRereviews: Pick<FixRereviewStore, "listByWorkItem">;
   readonly control: Pick<RunControl, "hasActive">;
   /** 直近に終わった実行。実行が終わるまで読み直さないもの(`createRecentFinishedRuns`)を渡す。 */
   readonly finishedRuns: { readonly recent: () => readonly Run[] };
@@ -412,6 +460,65 @@ export function createGetFactory(deps: {
     });
   }
 
+  // 確認待ちの項目の PR のうち、人が確かめられるようになったもの(`Factory["checkablePullRequests"]`)。
+  // CI の終わりを先に確かめ、終わっていない PR では、項目とレビューを引かない。
+  function checkablePullRequests(
+    findById: (id: string) => ReturnType<typeof deps.workItems.findById>,
+    settings: FactorySettings,
+  ): CheckablePullRequest[] {
+    return inReviewPullRequests(deps.runs.listInReview()).flatMap(
+      ({ run, number }) => {
+        if (deps.ci.finishedHead(run.id) === undefined) return [];
+        if (deps.changeRequests.findQueued(run.workItemId) !== undefined) {
+          return [];
+        }
+        const item = findById(run.workItemId);
+        if (item?.status !== "in_review") return [];
+        const runs = deps.runs.listByWorkItem(item.id);
+        // 最新の実行(修正の実行など)が、CI を最後に読んだ後に始まっていれば、その記録は使わない。
+        // 取り込みを控える間か、取り込みの間隔の間に、修正が push して終わると、記録が前の先頭のまま残るため。
+        const headSha = deps.ci.finishedHead(
+          run.id,
+          runs[0]?.startedAt.getTime(),
+        );
+        if (headSha === undefined) return [];
+        const review = deps.reviewLinks.reviewOf(item, runs);
+        if (review !== null && REVIEW_BUSY_STATUSES.includes(review.status)) {
+          return [];
+        }
+        if (
+          review !== null &&
+          REVIEW_AWAITING_REREVIEW_STATUSES.includes(review.status) &&
+          awaitsFixRereview(review.id, settings)
+        ) {
+          return [];
+        }
+        return [
+          {
+            key: `checkable:${run.id}:${headSha}`,
+            workItemId: item.id,
+            workItemNumber: item.number,
+            title: item.title,
+            prNumber: number,
+          },
+        ];
+      },
+    );
+  }
+
+  // 修正の実行が push した後、再レビューを始めるかの判断を待っているか。
+  // 判断の前は、レビューの項目が確認待ちのまま残るが、この後にレビューが並ぶかもしれない。
+  // 2つの設定のどちらかが切れている間は、再レビューは始まらないので、待たない(`finding-fix-progress.ts` と同じ)。
+  function awaitsFixRereview(
+    reviewItemId: string,
+    settings: FactorySettings,
+  ): boolean {
+    if (!settings.reviewFindingFix || !settings.pullRequestReview) return false;
+    return [...deps.fixRereviews.listByWorkItem(reviewItemId).values()].some(
+      (state) => state.kind === "pending",
+    );
+  }
+
   const activity = createFactoryActivity(deps);
 
   return async () => {
@@ -512,6 +619,7 @@ export function createGetFactory(deps: {
         stops: deps.inputRequests,
         workItems: { ...deps.workItems, findById },
       }),
+      checkablePullRequests: checkablePullRequests(findById, settings),
       version: deps.version,
       update,
       githubIntake: deps.githubIntake.view(),

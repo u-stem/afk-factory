@@ -99,7 +99,7 @@ const REFUSAL_TEXTS: Readonly<Record<HandoffRefusal, string>> = {
   not_current_pull_request:
     "元の項目の修正に渡さなかった。理由: 元の項目の今の PR のレビューではなかった",
   untrusted_chain:
-    "元の項目の修正に渡さなかった。理由: コードを動かさないレビューか、ほかの人の返信を受けたレビューだった",
+    "元の項目の修正に渡さなかった。理由: 読むだけの方式のレビューか、ほかの人の返信を受けたレビューだった",
   post_discarded:
     "元の項目の修正に渡さなかった。理由: 下書きのレビューを人が捨てた",
   post_held: "元の項目の修正に渡さなかった。理由: レビューの投稿を関所が止めた",

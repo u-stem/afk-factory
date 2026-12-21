@@ -6,6 +6,7 @@ const REASON_SET: Record<StartIdleReason, true> = {
   held: true,
   auto_run_off: true,
   busy: true,
+  update_pending: true,
   not_logged_in: true,
   login_expired: true,
   gh_not_logged_in: true,

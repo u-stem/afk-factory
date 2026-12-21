@@ -27,7 +27,7 @@ const REFUSAL_SENTENCES: Readonly<
   not_current_pull_request: (count, origin) =>
     `指摘${count}件は #${origin} の今の PR のレビューではなかったので渡していません`,
   untrusted_chain: (count) =>
-    `指摘${count}件はコードを動かさないレビューか、ほかの人の返信を受けたレビューのものなので渡していません`,
+    `指摘${count}件は読むだけの方式のレビューか、ほかの人の返信を受けたレビューのものなので渡していません`,
   post_discarded: (count) =>
     `指摘${count}件は下書きのレビューを捨てたので渡していません`,
   post_held: (count) =>
@@ -120,12 +120,17 @@ function fixRereviewSentence(
 }
 
 // 指摘を渡したかの文。渡したときは件数と元の項目、渡さなかったときは記録した理由。書くことがなければ null。
+// コードを動かさずに止まったレビューの指摘を渡したときは、止まったことを先に書く。
 function handoffSentence(
   handoff: ReviewHandoffView,
   origin: { readonly number: number },
+  stopped: boolean,
 ): string | null {
   if (handoff.outcome === "handed_off") {
-    return `指摘${handoff.findingCount}件を #${origin.number} の修正に渡しました`;
+    const handed = `指摘${handoff.findingCount}件を #${origin.number} の修正に渡しました`;
+    return stopped
+      ? `レビューはコードを動かさずに止まりましたが、${handed}`
+      : handed;
   }
   if (handoff.findingCount === 0) return null;
   return (
@@ -140,12 +145,13 @@ function handoffSentence(
  * 渡したときは「指摘3件を #18 の修正に渡しました」、渡さなかったときは、記録した理由を1文で書く。
  * 指摘がなかったレビューと、指摘を渡す機能の前のレビューは、書くことがないので、行を出さない。
  * ただし、渡した指摘を直す修正の後の再レビュー(`afterFix`)に指摘がなかったときは、「修正の後の再レビューで指摘はありませんでした」と書く。指摘を直す流れが、ここで終わるため。
+ * コードを動かさずに止まったレビュー(`stopped`)の指摘を渡したときは、「レビューはコードを動かさずに止まりましたが、指摘3件を #18 の修正に渡しました」と書く。
  * 渡した指摘を直す修正が push した後の、再レビューの状態(`fixRereview`)があれば、「。」を挟んで、同じ行に続ける。
  * ファクトリーが作った PR のレビューだけが、元の項目を持つ。持たないレビューには、呼ぶ側が、この行を出さない。
  *
  * @param handoff 実行の `handoff`。判断していない実行は null。
  * @param origin 元の項目の番号。
- * @param rereview `fixRereview` は、実行の `fixRereview`。`afterFix` は、この実行が、修正の後の再レビューか。省くと、どちらもない。
+ * @param rereview `fixRereview` は、実行の `fixRereview`。`afterFix` は、この実行が、修正の後の再レビューか。`stopped` は、報告の `outcome` が `stopped` か。省くと、どれもない。
  * @returns 1行の文。出さないときは null。
  */
 export function reviewHandoffLine(
@@ -154,13 +160,14 @@ export function reviewHandoffLine(
   rereview: {
     readonly fixRereview?: FixRereviewView | null | undefined;
     readonly afterFix?: boolean | undefined;
+    readonly stopped?: boolean | undefined;
   } = {},
 ): string | null {
   if (handoff === null) return null;
   const main =
     rereview.afterFix === true && handoff.outcome === "no_findings"
       ? "修正の後の再レビューで指摘はありませんでした"
-      : handoffSentence(handoff, origin);
+      : handoffSentence(handoff, origin, rereview.stopped === true);
   const follow =
     rereview.fixRereview == null
       ? null
@@ -169,4 +176,32 @@ export function reviewHandoffLine(
     (sentence): sentence is string => sentence !== null,
   );
   return sentences.length === 0 ? null : sentences.join("。");
+}
+
+/**
+ * レビューの実行から、指摘を元の項目に渡したかの1行を決める(`reviewHandoffLine`)。
+ *
+ * 画面と CLI が、実行の判断、修正の後の再レビューの状態、修正の後の再レビューか、コードを動かさずに止まったかを、同じ決まりで読むためにある。
+ *
+ * @param run 実行。報告(`reviewReport`)を読み戻せなければ null で、止まったとは書かない。
+ * @param origin 元の項目の番号。
+ * @returns 1行の文。出さないときは null。
+ */
+export function runHandoffLine(
+  run: {
+    readonly handoff: ReviewHandoffView | null;
+    readonly fixRereview: FixRereviewView | null;
+    readonly reviewPost: Pick<NonNullable<Run["reviewPost"]>, "trigger"> | null;
+    readonly reviewReport: Pick<
+      NonNullable<Run["reviewReport"]>,
+      "outcome"
+    > | null;
+  },
+  origin: { readonly number: number },
+): string | null {
+  return reviewHandoffLine(run.handoff, origin, {
+    fixRereview: run.fixRereview,
+    afterFix: run.reviewPost?.trigger === "fix",
+    stopped: run.reviewReport?.outcome === "stopped",
+  });
 }
