@@ -175,8 +175,24 @@ describe("withoutPrTextMarkers", () => {
     expect(withoutPrTextMarkers(answer("T", "Body"))).toBe("T\nBody");
   });
 
-  test("removes the marker line of the left out parts", () => {
+  test("removes the marker line of the left out parts when no body marker follows", () => {
     expect(withoutPrTextMarkers(`${PR_TEXT_OMITTED_MARKER}\n[]`)).toBe("[]");
+  });
+
+  test("removes the left out parts up to the body marker", () => {
+    expect(
+      withoutPrTextMarkers(
+        [
+          PR_TEXT_TITLE_MARKER,
+          "T",
+          PR_TEXT_OMITTED_MARKER,
+          '[{"part":"a","reason":"b","decidedBy":"agent"}]',
+          "",
+          PR_TEXT_BODY_MARKER,
+          "Body",
+        ].join("\n"),
+      ),
+    ).toBe("T\nBody");
   });
 
   test("removes a marker line with spaces around it", () => {

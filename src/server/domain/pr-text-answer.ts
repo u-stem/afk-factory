@@ -103,18 +103,29 @@ export function parsePrTextAnswer(text: string):
  * 文字列の答えから、題と、入れなかった部分と、本文の始まりを示す行を除く。
  *
  * 決まった形で読めなかった答えを、代わりの本文にするときに使う。マーカーの行を、PR に載せないため。
+ * 入れなかった部分の印の行から、後に続く本文の印の行の前までも除く。その間は、入れなかった部分の JSON である。
+ * 後に本文の印の行がなければ、入れなかった部分の印の行だけを除く。どこまでが JSON か分からず、本文を消さないため。
  *
  * @param text エージェントの最後の文。
  * @returns 印の行を除き、前後の空白を除いた文。
  */
 export function withoutPrTextMarkers(text: string): string {
-  return linesOf(text)
-    .filter((line) => {
-      const trimmed = line.trim();
+  const lines = linesOf(text);
+  const isMarker = (line: string, marker: string) => line.trim() === marker;
+  // 除く範囲の終わり(含めない)。入れなかった部分の印の行で、本文の印の行の位置にする。
+  let skipUntil = -1;
+  return lines
+    .filter((line, index) => {
+      if (index < skipUntil) return false;
+      if (isMarker(line, PR_TEXT_OMITTED_MARKER)) {
+        skipUntil = lines.findIndex(
+          (later, at) => at > index && isMarker(later, PR_TEXT_BODY_MARKER),
+        );
+        return false;
+      }
       return (
-        trimmed !== PR_TEXT_TITLE_MARKER &&
-        trimmed !== PR_TEXT_OMITTED_MARKER &&
-        trimmed !== PR_TEXT_BODY_MARKER
+        !isMarker(line, PR_TEXT_TITLE_MARKER) &&
+        !isMarker(line, PR_TEXT_BODY_MARKER)
       );
     })
     .join("\n")
