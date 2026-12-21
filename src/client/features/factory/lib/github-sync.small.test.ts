@@ -246,9 +246,9 @@ describe("githubSyncTooltip", () => {
 });
 
 describe("githubSyncFailureToast", () => {
-  test("counts what it could not read and points at the tooltip", () => {
+  test("says that something could not be read without a count and points at the tooltip", () => {
     expect(githubSyncFailureToast([BLOG, repo("acme/shop")])).toBe(
-      "同期できなかったものが2件あります。どこが、なぜ読めなかったかは、「同期」のツールチップに出ます。",
+      "同期できなかったものがあります。どこが、なぜ読めなかったかは、「同期」のツールチップに出ます。",
     );
   });
 

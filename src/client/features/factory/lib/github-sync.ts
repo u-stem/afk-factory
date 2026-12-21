@@ -144,15 +144,11 @@ export function githubSyncSummary(
   };
 }
 
-/** 読めなかったものの件数を伝える1文。ツールチップの見出しと、押した同期のトーストが使い、終わりの「。」は付けない。 */
-function failureHeadline(count: number): string {
-  return `同期できなかったものが${count}件あります`;
-}
-
 /**
  * 押した同期で読めなかったものがあったときの、エラーのトーストの文。
  *
- * どこが、なぜ読めなかったかは、ツールチップに任せる。トーストに並べると、長くなるため。
+ * 件数と、どこが、なぜ読めなかったかは、ツールチップだけが出す。
+ * トーストは押した同期の分だけを数え、ツールチップは種類ごとの最後の回を数えるので、件数を両方に出すと食い違うことがあるため。
  *
  * @param failures 押した同期で、読めなかったもの(`githubSyncProgress`)。
  * @returns 文。読めなかったものがなければ null。
@@ -161,7 +157,7 @@ export function githubSyncFailureToast(
   failures: readonly GithubIntakeFailure[],
 ): string | null {
   if (failures.length === 0) return null;
-  return `${failureHeadline(failures.length)}。どこが、なぜ読めなかったかは、「同期」のツールチップに出ます。`;
+  return "同期できなかったものがあります。どこが、なぜ読めなかったかは、「同期」のツールチップに出ます。";
 }
 
 /**
@@ -193,7 +189,7 @@ export function githubSyncTooltip(
       : []),
     ...(summary.failures.length > 0
       ? [
-          failureHeadline(summary.failures.length),
+          `同期できなかったものが${summary.failures.length}件あります`,
           ...githubIntakeFailureLines(summary.failures, TOOLTIP_FAILURE_LIMIT),
         ]
       : []),
