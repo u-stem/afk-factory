@@ -6130,6 +6130,35 @@ describe("createRunWorkItem", () => {
       ]);
     });
 
+    test("asks for the requirements without tools and in the shape when the product extension has hooks", async () => {
+      const world = setUp({
+        ...FIRST,
+        writtenRecord: [
+          {
+            kind: "hooks",
+            name: "hooks/hooks.json",
+            stage: "product",
+            sha: "abc",
+          },
+        ],
+      });
+
+      await world.start();
+
+      expect(
+        world.requests
+          .slice(0, 2)
+          .map((request) => [
+            request.expected.tools,
+            request.jsonSchema,
+            request.denyToolCalls,
+          ]),
+      ).toEqual([
+        [["Read", "Grep", "Glob"], null, undefined],
+        [[], SCHEMA, undefined],
+      ]);
+    });
+
     test("gives the requirements only the tools to read, and the answer the same tools with the calls denied", async () => {
       const world = setUp(FIRST);
 

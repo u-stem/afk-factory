@@ -124,7 +124,9 @@ type Options = {
   readonly roleRow?: RunSession;
   /** 文書を頼む起動ごとの答え。省くと、形に沿った文書を返す。 */
   readonly answers?: readonly (
-    { readonly structured: unknown } | { readonly throws: Error }
+    | { readonly structured: unknown }
+    | { readonly text: string }
+    | { readonly throws: Error }
   )[];
   readonly readThrows?: Error;
   /** 読む起動のキャッシュを読めるか(`keepsCache`)。省くと、読めない。 */
@@ -246,7 +248,10 @@ function setUp(document: GateDocument, options: Options = {}) {
       return {
         ...COMPLETED,
         structuredOutput: undefined,
-        resultText: `\`\`\`json\n${JSON.stringify(planned.structured)}\n\`\`\``,
+        resultText:
+          "text" in planned
+            ? planned.text
+            : `\`\`\`json\n${JSON.stringify(planned.structured)}\n\`\`\``,
       };
     },
     keepsCache: () => options.keeps === true,
@@ -258,6 +263,7 @@ function setUp(document: GateDocument, options: Options = {}) {
       const planned = options.answers?.[ask] ?? { structured: { ok: true } };
       ask += 1;
       if ("throws" in planned) throw planned.throws;
+      if ("text" in planned) throw new Error("the text is only for the text");
       spend();
       return { ...COMPLETED, structuredOutput: planned.structured };
     },
@@ -497,6 +503,23 @@ describe.each(GATE_DOCUMENT_NAMES)(
         world.calls,
         world.prompts[2]?.includes(found.exceededText),
       ]).toEqual([["read", "answerKeepingCache", "answerKeepingCache"], true]);
+    });
+
+    test("asks once more in the text when the first answer has no json block, and records the second", async () => {
+      const world = run({
+        keeps: true,
+        answers: [
+          { text: JSON.stringify({ ok: true }) },
+          { structured: { ok: true } },
+        ],
+      });
+
+      await world.run();
+
+      expect([world.calls, world.rows().get("run-1")?.summary]).toEqual([
+        ["read", "answerKeepingCache", "answerKeepingCache"],
+        found.summary,
+      ]);
     });
 
     test("fails with the failure of the document when two answers in the text are not in the shape", async () => {
