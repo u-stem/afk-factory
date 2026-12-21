@@ -7,6 +7,7 @@ import {
   readFileSync,
   readlinkSync,
   rmSync,
+  statSync,
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
@@ -96,6 +97,13 @@ describe("writeFakes", () => {
     expect(new Set(targets)).toEqual(
       new Set([join(import.meta.dir, "fake-entry.sh")]),
     );
+  });
+
+  // 置いたパスに直に書くと、入口が書き換わり、ほかの置き場の偽物が壊れる。書いた側が、その場で落ちるようにする。
+  test("forbids writing to the shared entry", () => {
+    const mode = statSync(join(import.meta.dir, "fake-entry.sh")).mode;
+
+    expect(mode & 0o222).toBe(0);
   });
 });
 
