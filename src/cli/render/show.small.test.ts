@@ -19,6 +19,10 @@ import { displayWidth } from "@/cli/lib/text";
 import { renderDetail } from "@/cli/render/show";
 import type { ReplyPost } from "@/shared/api-types";
 import type { FlowPattern } from "@/shared/flow-pattern";
+import {
+  incompleteReportText,
+  NO_REREVIEW_AFTER_FIX_TEXT,
+} from "@/shared/next-step-text";
 import { postMergeBandText } from "@/shared/post-merge-text";
 
 const PLAIN: RenderEnv = {
@@ -3481,6 +3485,84 @@ describe("renderDetail", () => {
         expect(lines.join("\n")).not.toContain("受け取り");
       },
     );
+  });
+});
+
+describe("the next step of an item", () => {
+  const REVIEWED = detail({
+    status: "in_review",
+    review: {
+      id: "0192ce07-0000-7000-8000-000000000030",
+      number: 30,
+      status: "reported",
+      findingCount: 0,
+      rereviewPending: false,
+      findingFixWait: null,
+    },
+    changeRequest: {
+      entries: [
+        {
+          id: "e-1",
+          kind: "screen",
+          github: null,
+          finding: null,
+          body: "名前を直す。",
+          reply: null,
+        },
+      ],
+      requestedAt: "2026-12-07T03:00:00.000Z",
+      willStart: true,
+      findingHold: null,
+    },
+  });
+
+  test("puts what happens next under the title", () => {
+    const lines = show(REVIEWED, [run({ prNumber: 12 })], [], PLAIN);
+
+    expect(lines.slice(0, 5)).toEqual([
+      "#1  作業項目 1",
+      "",
+      `次に  修正を始めます。${NO_REREVIEW_AFTER_FIX_TEXT}`,
+      "",
+      "  種別      機能",
+    ]);
+  });
+
+  test("lines up the folded lines with the head of the sentence", () => {
+    const lines = show(REVIEWED, [run({ prNumber: 12 })], [], {
+      ...PLAIN,
+      style: createStyle(false, true),
+      width: 40,
+    });
+    const next = lines.slice(2, lines.indexOf("", 2));
+
+    expect(next.length).toBeGreaterThan(1);
+    expect(next[0]?.startsWith("次に  ")).toBe(true);
+    expect(next.slice(1).every((line) => line.startsWith("      "))).toBe(true);
+    expect(next.map((line) => line.trim()).join("")).toBe(
+      `次に  修正を始めます。${NO_REREVIEW_AFTER_FIX_TEXT}`,
+    );
+  });
+
+  test("tells the origin item to ask for the fix when the review did not finish", () => {
+    const lines = show(
+      detail({
+        kind: "review",
+        status: "reported",
+        originItem: { id: "0192ce07-0000-7000-8000-000000000018", number: 18 },
+      }),
+      [run({ handoff: { outcome: "incomplete_report", findingCount: 2 } })],
+      [],
+      PLAIN,
+    );
+
+    expect(lines[2]).toBe(`次に  ${incompleteReportText(18)}`);
+  });
+
+  test("puts no line when no rule applies", () => {
+    const lines = show(detail({ status: "in_review" }), [run()], [], PLAIN);
+
+    expect(lines[2]).toBe("  種別      機能");
   });
 });
 
