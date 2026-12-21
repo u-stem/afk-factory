@@ -5,7 +5,10 @@ import {
   preReviewPrompt,
   preReviewReportPrompt,
 } from "@/server/application/run-work-item-pre-review-prompts";
-import { reviewPrompt } from "@/server/application/run-work-item-review-prompts";
+import {
+  REVIEW_COPIES_LINE,
+  reviewPrompt,
+} from "@/server/application/run-work-item-review-prompts";
 
 const HEAD = "a".repeat(40);
 const PATCH = "/data/runs/run-1/pre-pr-review.patch";
@@ -86,11 +89,9 @@ describe("preReviewPrompt", () => {
   });
 
   test("shares the viewpoint about copies of an existing rule with the review of a pull request", () => {
-    const copies = "元とほかの写しを検索してください。";
-
     expect(
       [task(), reviewPrompt(reviewInput(), () => "n1")].map((text) =>
-        text.includes(copies),
+        text.includes(`\n\n${REVIEW_COPIES_LINE}\n\n`),
       ),
     ).toEqual([true, true]);
   });
