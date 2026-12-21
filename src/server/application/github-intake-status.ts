@@ -34,7 +34,7 @@ type IntakeFailureReason = (typeof INTAKE_FAILURE_REASONS)[number];
  * 読み込みで読めなかったもの1つと、その理由。
  *
  * - `repository`: 登録したリポジトリ。`name` は `owner/name` である
- * - `product`: プロダクト。`name` はプロダクトの名前である。そのプロダクトのリポジトリは、どれも読んでいない
+ * - `product`: プロダクト。`name` はプロダクトの名前である。そのプロダクトのラベルでは、どのリポジトリも読んでいない。同じリポジトリを、ほかのプロダクトの分として読むことはある
  * - `round`: 回そのものが、途中で投げた。どこまで読んだかは分からない
  */
 export type IntakeFailure =

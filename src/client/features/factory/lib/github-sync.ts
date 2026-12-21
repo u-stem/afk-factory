@@ -144,12 +144,7 @@ export function githubSyncSummary(
   };
 }
 
-/**
- * 読めなかったものがあったことを伝える1文。ツールチップの見出しと、押した同期のトーストが使う。
- *
- * @param count 読めなかったものの数。
- * @returns 件数を添えた文。終わりの「。」は付けない。
- */
+/** 読めなかったものの件数を伝える1文。ツールチップの見出しと、押した同期のトーストが使い、終わりの「。」は付けない。 */
 function failureHeadline(count: number): string {
   return `同期できなかったものが${count}件あります`;
 }
