@@ -128,6 +128,8 @@ function progress(
     readonly settings?: Partial<FactorySettings>;
     readonly queued?: ChangeRequest;
     readonly labelPresent?: boolean;
+    /** 元の項目の ID ごとの番号。渡すと、元の項目は、引いた ID とその番号を持つ。 */
+    readonly originNumbers?: Readonly<Record<string, number>>;
     readonly idle?:
       "auto_run_off" | "usage_limited" | "usage_threshold" | undefined;
   } = {},
@@ -176,7 +178,13 @@ function progress(
           ? workItem("reported")
           : options.originGone === true
             ? undefined
-            : workItem("in_review"),
+            : options.originNumbers === undefined
+              ? workItem("in_review")
+              : {
+                  ...workItem("in_review"),
+                  id,
+                  number: options.originNumbers[id] ?? 0,
+                },
     },
     pullRequests: { findByWorkItem: () => undefined },
     origins: {
@@ -643,6 +651,28 @@ describe("waitingOf", () => {
     expect(progress({ records }).waitingOf(REVIEW)).toEqual({
       wait: "fix_running",
       origin: ORIGIN,
+    });
+  });
+
+  test("tells the item whose fix runs, not the item whose fix is queued", () => {
+    const records = [
+      { ...record(0), workItemId: "queued-origin" },
+      {
+        ...record(1, {
+          request: "started",
+          fixRun: { result: "running", pushed: false },
+        }),
+        workItemId: "running-origin",
+      },
+    ];
+    const waiting = progress({
+      records,
+      originNumbers: { "queued-origin": 124, "running-origin": 125 },
+    }).waitingOf(REVIEW);
+
+    expect(waiting).toEqual({
+      wait: "fix_running",
+      origin: { id: "running-origin", number: 125 },
     });
   });
 
