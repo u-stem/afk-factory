@@ -16,9 +16,11 @@ import type {
   RunChanges,
 } from "@/server/application/ports/run-repository";
 import type { StatusChange } from "@/server/application/ports/work-item-repository";
+import { createPullRequestCi } from "@/server/application/pull-request-ci";
 import { createPullRequestConflicts } from "@/server/application/pull-request-conflicts";
 import { RATE_LIMIT_BACKOFF_MS } from "@/server/application/rate-limit-backoff";
 import { createSyncPullRequests } from "@/server/application/sync-pull-requests";
+import type { CiProgress } from "@/server/domain/commit-checks";
 import { COMMIT_TRAILER } from "@/server/domain/run";
 import type { WorkItemStatus } from "@/server/domain/work-item";
 
@@ -144,6 +146,8 @@ type Options = {
   mergeables?: Readonly<Record<number, PullRequestMergeable>>;
   /** 開いている PR の番号ごとの、先頭のコミット。ない番号は読めない(null)。 */
   heads?: Readonly<Record<number, string>>;
+  /** 開いている PR の番号ごとの、先頭のコミットの CI の進み具合。ない番号は読めない。 */
+  cis?: Readonly<Record<number, CiProgress>>;
   /** 取り込みの前から、衝突の印が付いている、PR を作った実行の ID。 */
   marked?: readonly string[];
   removeWorktree?: () => Promise<void>;
@@ -181,6 +185,7 @@ function setUp(options: Options = {}) {
   const config: string[] = [];
   const stopped: string[] = [];
   const conflicts = createPullRequestConflicts();
+  const ci = createPullRequestCi(() => now.getTime());
   for (const runId of options.marked ?? []) {
     conflicts.set(runId, true);
   }
@@ -192,6 +197,7 @@ function setUp(options: Options = {}) {
       reviewed.push([origin.workItemId, state]);
     },
     conflicts,
+    ci,
     // 並べる決めは、別のユースケースが持つ。ここでは、いつ、何を渡して呼ぶかだけを記録する。
     autoResolution: (origin, pullRequest) => {
       autoResolutions.push([
@@ -255,6 +261,9 @@ function setUp(options: Options = {}) {
                   headSha: options.heads?.[number] ?? null,
                   approved: false,
                   autoMerge: false,
+                  ...(options.cis?.[number] === undefined
+                    ? {}
+                    : { ci: options.cis[number] }),
                 }
               : {
                   state,
@@ -322,6 +331,7 @@ function setUp(options: Options = {}) {
     config,
     stopped,
     conflicts,
+    ci,
     autoResolutions,
     reviewed,
   };
@@ -840,6 +850,51 @@ describe("createSyncPullRequests", () => {
         expect(autoResolutions).toEqual([]);
       },
     );
+  });
+
+  describe("the CI of the head of an item in review", () => {
+    const HEAD = "f".repeat(40);
+
+    test("records the head and its CI", async () => {
+      const { sync, ci } = setUp({
+        states: { 7: "open" },
+        heads: { 7: HEAD },
+        cis: { 7: "finished" },
+      });
+
+      await sync();
+
+      expect(ci.finishedHead("run-1")).toBe(HEAD);
+    });
+
+    test("keeps what it knew when it cannot read the CI", async () => {
+      const { sync, ci } = setUp({ states: { 7: "open" }, heads: { 7: HEAD } });
+      ci.set("run-1", HEAD, "finished");
+
+      await sync();
+
+      expect(ci.finishedHead("run-1")).toBe(HEAD);
+    });
+
+    test("does not record the CI of a head that it cannot read", async () => {
+      const { sync, ci } = setUp({
+        states: { 7: "open" },
+        cis: { 7: "finished" },
+      });
+
+      await sync();
+
+      expect(ci.finishedHead("run-1")).toBeUndefined();
+    });
+
+    test("forgets the CI of an item whose pull request ended", async () => {
+      const { sync, ci } = setUp({ states: { 7: "merged" } });
+      ci.set("run-1", HEAD, "finished");
+
+      await sync();
+
+      expect(ci.finishedHead("run-1")).toBeUndefined();
+    });
   });
 
   describe("the conflict mark of an item in review", () => {

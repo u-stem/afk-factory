@@ -97,6 +97,7 @@ import { createPostGithubReplies } from "@/server/application/post-github-replie
 import { createPostIssueNotices } from "@/server/application/post-issue-notices";
 import { createPostPullRequestReviews } from "@/server/application/post-pull-request-reviews";
 import { createProductExtensionChecks } from "@/server/application/product-extension-checks";
+import { createPullRequestCi } from "@/server/application/pull-request-ci";
 import { createPullRequestConflicts } from "@/server/application/pull-request-conflicts";
 import { createPurgeDeletedProducts } from "@/server/application/purge-deleted-products";
 import { createPurgeDeletedWorkItems } from "@/server/application/purge-deleted-work-items";
@@ -768,6 +769,8 @@ const fixRereviewWaits = createFixRereviewWaits();
 const commentIntakeHolds = createCommentIntakeHolds();
 // 開いている PR が、取り込み先のブランチと衝突している確認待ちの項目の印。PR の取り込みが付け外しする。
 const pullRequestConflicts = createPullRequestConflicts();
+// 確認待ちの PR の先頭のコミットと、その CI の進み具合。PR の取り込みが書き、ファクトリーの状態が読む。
+const pullRequestCi = createPullRequestCi(() => systemClock.now().getTime());
 // GitHub への問い合わせを控える時刻。見張りが書き、詳細の画面が読む。
 const commentIntakeBackoff = createCommentIntakeBackoff();
 // 子のプロセスは、どれもこの1つに登録する。見張りを止めるときに、まとめて止めるため。
@@ -1302,6 +1305,7 @@ const syncPullRequests = createSyncPullRequests({
   workItems: repository,
   pullRequests,
   conflicts: pullRequestConflicts,
+  ci: pullRequestCi,
   // 衝突の印を付けた確認待ちの項目に、自動進行が入っていれば、衝突の解消の依頼を並べる。
   autoResolution: createQueueAutoConflictResolution({
     workItems: repository,
@@ -1880,6 +1884,8 @@ const apiUseCases: ApiUseCases = {
     changeRequests: changeRequestRepository,
     posts: replyPostStore,
     conflicts: pullRequestConflicts,
+    ci: pullRequestCi,
+    reviewLinks,
     control,
     finishedRuns,
     workItems: repository,

@@ -18,6 +18,7 @@ import type {
   StatusChange,
   WorkItemRepository,
 } from "@/server/application/ports/work-item-repository";
+import type { PullRequestCi } from "@/server/application/pull-request-ci";
 import type { PullRequestConflicts } from "@/server/application/pull-request-conflicts";
 import type { QueueAutoConflictResolution } from "@/server/application/queue-auto-conflict-resolution";
 import { RATE_LIMIT_BACKOFF_MS } from "@/server/application/rate-limit-backoff";
@@ -54,6 +55,8 @@ type SyncPullRequestsDeps = {
   readonly pullRequests: Pick<PullRequestHost, "states">;
   /** 衝突している PR の印の置き場。確認待ちの項目の PR を読むたびに、付け外しする。 */
   readonly conflicts: Pick<PullRequestConflicts, "set" | "retain">;
+  /** 確認待ちの PR の先頭のコミットと、その CI の進み具合の置き場。確認待ちの項目の PR を読むたびに書く。 */
+  readonly ci: Pick<PullRequestCi, "set" | "retain">;
   /** 衝突の印を付けた確認待ちの項目に、衝突の解消の依頼を、ファクトリーが並べる。印を付けた直後に、同じ回の中で呼ぶ。 */
   readonly autoResolution: QueueAutoConflictResolution;
   readonly git: Pick<GitWorkspace, "pullRequestCommits" | "removeWorktree">;
@@ -106,6 +109,7 @@ type SyncPullRequestsDeps = {
  * 修正の実行が動いている間も、同じ PR の印は残す。ふつうの修正は既定のブランチを取り込まないので、衝突が解けないため。この間は、付け外しはしない。
  * 衝突の解消の実行は、push の後に、印を自分で外す(`run-work-item-revise.ts` の公開)。
  * 回の終わりに、PR が終わった項目と、確認待ちでも修正の最中でもなくなった項目と、PR が替わった項目の印を外す。
+ * 確認待ちの項目の開いている PR の、先頭のコミットと、その CI の進み具合も書く(`ci`)。読めなかったときは、前の値のままにする。捨てるのは、衝突の印と同じ回の終わりである。
  * PR の状態は、リポジトリごとに、1回の問い合わせで読む(`PullRequestHost.states`)。リポジトリを1つ読んだら、その項目を取り込み、次のリポジトリへ進む。
  * 読めなかった PR は、この回は分からないものとして、何も変えない。閉じたものとは扱わない。
  * 回数の上限に当たったら、読めた分の項目を取り込み、残りの項目とリポジトリは、分からないものとして扱う。次の回から、`RATE_LIMIT_BACKOFF_MS` の間は、回ごと飛ばし、記録は1回だけにする。
@@ -149,6 +153,7 @@ export function createSyncPullRequests(
     }
     // PR が終わったか替わった項目と、確認待ちにも修正の最中にもない項目の印を外す。
     deps.conflicts.retain(retained);
+    deps.ci.retain(retained);
   };
 }
 
@@ -242,6 +247,9 @@ async function syncRun(
   // 修正の実行だけが動いている項目は、確認待ちに戻るまで印を持たない。
   if (revision === undefined && status?.state === "open") {
     markConflict(deps.conflicts, run.id, status.mergeable);
+    if (status.headSha !== null && status.ci !== undefined) {
+      deps.ci.set(run.id, status.headSha, status.ci);
+    }
     deps.autoResolution(run, status);
   }
   if (status === undefined || status.state === "open") return true;

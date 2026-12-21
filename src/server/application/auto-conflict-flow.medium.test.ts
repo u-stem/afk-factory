@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { sql } from "drizzle-orm";
 
 import type { FoundRepository } from "@/server/application/ports/github-repositories";
+import { createPullRequestCi } from "@/server/application/pull-request-ci";
 import { createPullRequestConflicts } from "@/server/application/pull-request-conflicts";
 import { answerAllWith } from "@/server/application/pull-request-states.test-support";
 import { createQueueAutoConflictResolution } from "@/server/application/queue-auto-conflict-resolution";
@@ -114,6 +115,7 @@ function build(settings: { autoRun: boolean }) {
     blocks: { clearConfig: () => undefined },
     onMayStart: () => undefined,
     conflicts,
+    ci: createPullRequestCi(() => 0),
     autoResolution: createQueueAutoConflictResolution({
       workItems: items,
       runs,

@@ -6,6 +6,7 @@ import type {
   PullRequestHost,
   PullRequestStatus,
 } from "@/server/application/ports/pull-request-host";
+import type { CiProgress } from "@/server/domain/commit-checks";
 import { isFullName } from "@/server/domain/repository-name";
 import { GH_PINNED_ENV, ghLoginEnv } from "@/server/infrastructure/gh/gh-env";
 import {
@@ -24,8 +25,57 @@ const NUMBER_CHUNK = 50;
 const MAX_STDOUT_BYTES = 1_000_000;
 
 // `gh pr view --json ...` と同じ欄。`autoMergeRequest` と `mergeCommit` は、gh が JSON に出す形(オブジェクトか null)に合わせて、中身の1欄だけ引く。
+// 後ろの `commits` は、`gh pr view` にない欄で、最後のコミットのチェックの集まりの状態を読む。`ciOf` が読む。
 const FIELDS =
-  "state mergeable baseRefName headRefOid reviewDecision autoMergeRequest { enabledAt } mergeCommit { oid }";
+  "state mergeable baseRefName headRefOid reviewDecision autoMergeRequest { enabledAt } mergeCommit { oid } commits(last: 1) { nodes { commit { oid statusCheckRollup { state } } } }";
+
+// 最後のコミットと、そのチェックの集まり。集まりは、チェックが1つも報告されていなければ null で返る。
+const commitsSchema = z.object({
+  headRefOid: z.string(),
+  commits: z.object({
+    nodes: z.tuple([
+      z.object({
+        commit: z.object({
+          oid: z.string(),
+          statusCheckRollup: z.object({ state: z.string() }).nullable(),
+        }),
+      }),
+    ]),
+  }),
+});
+
+// PR の1件の答えから、先頭のコミットの CI の進み具合を読む。
+// 集まりの状態が `PENDING` なら `running`、`SUCCESS`、`FAILURE`、`ERROR` なら `finished`、集まりがなければ `none` にする。
+// `EXPECTED`(必須のステータスが、まだ報告されていない)は、`finished` にする。チェックの1つずつの `expected` を、動いているとは数えない(`ciProgress`)のと同じである。
+// 最後のコミットが先頭と違うとき、知らない状態のとき、形が読めないときは、読めないもの(undefined)にする。
+function ciOf(value: unknown): CiProgress | undefined {
+  const parsed = commitsSchema.safeParse(value);
+  if (!parsed.success) return undefined;
+  const [{ commit }] = parsed.data.commits.nodes;
+  if (commit.oid !== parsed.data.headRefOid) return undefined;
+  if (commit.statusCheckRollup === null) return "none";
+  switch (commit.statusCheckRollup.state) {
+    case "PENDING":
+      return "running";
+    case "SUCCESS":
+    case "FAILURE":
+    case "ERROR":
+    case "EXPECTED":
+      return "finished";
+    default:
+      return undefined;
+  }
+}
+
+// 開いている PR の状態に、先頭のコミットの CI の進み具合を添える。読めなければ、添えない。
+function withCi(
+  status: PullRequestStatus | undefined,
+  value: unknown,
+): PullRequestStatus | undefined {
+  if (status?.state !== "open") return status;
+  const ci = ciOf(value);
+  return ci === undefined ? status : { ...status, ci };
+}
 
 // PR の別名。`p<添字>` で、変数は `n<添字>` にする。
 function aliasOf(index: number): string {
@@ -146,7 +196,8 @@ export function createGhPullRequestStates(options: {
       // 読めないリポジトリは、状態が分からないものとして、答えに入れない。
       if (repository === null) continue;
       chunk.forEach((number, index) => {
-        const status = statusOf(likeGhJson(repository[aliasOf(index)]));
+        const node = repository[aliasOf(index)];
+        const status = withCi(statusOf(likeGhJson(node)), node);
         if (status !== undefined) states.set(number, status);
       });
     }

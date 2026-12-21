@@ -240,6 +240,7 @@ const FACTORY = toFactoryResponse({
     },
   },
   away: null,
+  checkablePullRequests: [],
   hasLastAway: false,
 });
 
@@ -452,6 +453,8 @@ const CASES: readonly Case[] = [
       away: "The away curtain is a screen state; going away turns the auto-run on, which no MCP entry does (docs/development/entries.md).",
       hasLastAway:
         "Tells the screen whether a summary of the last away can be opened again; no use for the caller.",
+      checkablePullRequests:
+        "Pull requests that a person can check now, for afkctl wait on the Mac; the caller reads inReviewCount and the items in review instead.",
       githubIntake:
         "The state of the reads of the labeled Issues and pull requests, for the GitHub page of the settings screen; the caller gets it from read_github_now, which asks for the read.",
     },

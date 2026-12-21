@@ -552,6 +552,7 @@ function fakeUseCases(overrides: Partial<ApiUseCases> = {}): ApiUseCases {
         },
       },
       away: null,
+      checkablePullRequests: [],
       hasLastAway: false,
     }),
     updateFactorySettings: () => ({
@@ -5219,6 +5220,7 @@ describe("GET /api/factory", () => {
           },
         },
         away: null,
+        checkablePullRequests: [],
         hasLastAway: false,
       }),
     });
@@ -5324,6 +5326,7 @@ describe("GET /api/factory", () => {
           },
         },
         away: null,
+        checkablePullRequests: [],
         hasLastAway: false,
       },
     });
@@ -5377,6 +5380,7 @@ describe("GET /api/factory", () => {
           },
         },
         away: null,
+        checkablePullRequests: [],
         hasLastAway: false,
       }),
     });

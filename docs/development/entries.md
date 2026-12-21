@@ -46,6 +46,8 @@
   - MCP の入口には、出さない
     - 待つ間、ツールの呼び出しが返らず、MCP のクライアントの時間の上限に掛かるため
     - MCP の入口は、`get_work_item` と `get_factory_status` で、同じものを読めるため
+    - ただし、確かめられる PR（`GET /api/factory` の `checkablePullRequests`）は、MCP の入口に出さない
+      - 待たずに読むクライアントは、確認待ちの数と項目を読めば足りるため
   - 何を「起きた」とみなすかは、[cli.md](../guide/cli.md) の「待つ」にある
 - API に操作（ルート）を足したら、同じ PR で、分類表に1行足す
   - 足し忘れると、`src/entry-parity.medium.test.ts` が失敗する

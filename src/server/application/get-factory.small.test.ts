@@ -224,6 +224,10 @@ type Options = {
   update?: UpdateView;
   away?: AwayView;
   hasLastAway?: boolean;
+  /** PR を作った実行ごとの、CI が終わった先頭のコミット。省いた実行は、CI が終わっていない。 */
+  ciFinished?: Readonly<Record<string, string>>;
+  /** 元の項目ごとの、PR 後のレビューの項目の状態。省いた項目は、レビューの項目を持たない。 */
+  reviewStatuses?: Readonly<Record<string, WorkItemStatus>>;
 };
 
 function setUp(options: Options = {}) {
@@ -313,6 +317,7 @@ function setUp(options: Options = {}) {
       listAnsweredRevisionsInReview: () => options.answeredRevisions ?? [],
       listInReview: () => options.inReviewRuns ?? [],
       listReported: () => options.reportedRuns ?? [],
+      listByWorkItem: () => [],
     },
     changeRequests: {
       listMarksByPullRequest: (_workItemId, originRunId) =>
@@ -324,6 +329,21 @@ function setUp(options: Options = {}) {
     },
     posts: { listHeld: () => options.heldReplies ?? [] },
     conflicts: { has: (id) => options.conflicting?.includes(id) ?? false },
+    ci: { finishedHead: (id) => options.ciFinished?.[id] },
+    reviewLinks: {
+      reviewOf: (item) => {
+        const status = options.reviewStatuses?.[item.id];
+        return status === undefined
+          ? null
+          : {
+              id: `review-of-${item.id}`,
+              number: 99,
+              status,
+              findingCount: null,
+              rereviewPending: false,
+            };
+      },
+    },
     finishedRuns: { recent: () => options.finished ?? [] },
     workItems: {
       findById: (id) => {
@@ -466,6 +486,7 @@ describe("createGetFactory", () => {
         },
       },
       away: null,
+      checkablePullRequests: [],
       hasLastAway: false,
     });
   });
@@ -2081,5 +2102,98 @@ describe("createGetFactory", () => {
     const factory = await getFactory();
 
     expect(factory.login.loggedIn).toBe(true);
+  });
+});
+
+describe("the pull requests that a person can check", () => {
+  const HEAD = "f".repeat(40);
+  const IN_REVIEW: InReviewRun = {
+    ...RUNNING,
+    id: "run-0",
+    result: "succeeded",
+    prNumber: 7,
+    workItemKind: "feature",
+  };
+  const QUEUED: ChangeRequest = {
+    id: "req-1",
+    workItemId: "item-1",
+    originRunId: "run-0",
+    entries: [
+      {
+        id: "entry-1",
+        kind: "screen",
+        github: null,
+        body: "Typed",
+        reply: null,
+      },
+    ],
+    requestedAt: NOW,
+    runId: null,
+    withdrawnAt: null,
+  };
+
+  // 確認待ちの項目で、CI が終わった PR。ほかの決まりは、上書きで変える。
+  function checkable(options: Options = {}) {
+    return setUp({
+      inReviewRuns: [IN_REVIEW],
+      itemStatuses: { "item-1": "in_review" },
+      ciFinished: { "run-0": HEAD },
+      ...options,
+    });
+  }
+
+  test("lists a pull request whose CI finished and whose review is done", async () => {
+    const { getFactory } = checkable({
+      reviewStatuses: { "item-1": "done" },
+    });
+
+    expect((await getFactory()).checkablePullRequests).toEqual([
+      {
+        key: `checkable:run-0:${HEAD}`,
+        workItemId: "item-1",
+        workItemNumber: 12,
+        title: "Title of item-1",
+        prNumber: 7,
+      },
+    ]);
+  });
+
+  test("lists a pull request that has no review", async () => {
+    const { getFactory } = checkable();
+
+    expect(
+      (await getFactory()).checkablePullRequests.map((entry) => entry.key),
+    ).toEqual([`checkable:run-0:${HEAD}`]);
+  });
+
+  test("leaves out a pull request whose CI has not finished", async () => {
+    const { getFactory } = checkable({ ciFinished: {} });
+
+    expect((await getFactory()).checkablePullRequests).toEqual([]);
+  });
+
+  test.each<WorkItemStatus>(["todo", "running", "paused"])(
+    "leaves out a pull request whose review is %s",
+    async (status) => {
+      const { getFactory } = checkable({
+        reviewStatuses: { "item-1": status },
+      });
+
+      expect((await getFactory()).checkablePullRequests).toEqual([]);
+    },
+  );
+
+  test("leaves out a pull request with a queued change request", async () => {
+    const { getFactory } = checkable({ queued: QUEUED });
+
+    expect((await getFactory()).checkablePullRequests).toEqual([]);
+  });
+
+  test("leaves out an item that is no longer in review", async () => {
+    const { getFactory } = checkable({
+      itemStatuses: { "item-1": "running" },
+    });
+
+    expect((await getFactory()).checkablePullRequests).toEqual([]);
   });
 });

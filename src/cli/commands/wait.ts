@@ -275,31 +275,62 @@ function attentionLine(entry: AttentionEntry): string {
   return stripControl(line);
 }
 
-// 項目を指さずに、ファクトリー全体に新しい人の出番が来るまで待つ。
+/**
+ * 確かめられるようになった PR の1件を、1行にする。
+ *
+ * 項目の番号とタイトルと、PR の番号を出す。端末の制御に使える文字は、除いて返す。
+ */
+function checkableLine(
+  entry: Factory["checkablePullRequests"][number],
+): string {
+  return stripControl(
+    `#${entry.workItemNumber} ${toOneLine(entry.title)} · PR #${entry.prNumber} を確かめられます`,
+  );
+}
+
+/** 項目を指さずに待つときに、比べる1件。鍵と、返るときに出す1行である。 */
+type FactoryEvent = { readonly key: string; readonly line: () => string };
+
+// ファクトリーの状態から、比べる材料を読む。人の出番と、確かめられるようになった PR である。
+// 鍵は、それぞれの中で決まり、互いに重ならない(確かめられる PR の鍵は `checkable:` で始まる)。
+async function readFactoryEvents(context: Context): Promise<FactoryEvent[]> {
+  const factory = await context.api.getFactory();
+  return [
+    ...factory.attention.map((entry) => ({
+      key: entry.key,
+      line: () => attentionLine(entry),
+    })),
+    ...factory.checkablePullRequests.map((entry) => ({
+      key: entry.key,
+      line: () => checkableLine(entry),
+    })),
+  ];
+}
+
+// 項目を指さずに、ファクトリー全体に、新しい人の出番が来るか、PR を確かめられるようになるまで待つ。
 async function waitFactory(
   context: Context,
   timeoutMs: number | undefined,
 ): Promise<void> {
-  const readAttention = async () => (await context.api.getFactory()).attention;
   // 項目を指すときと同じく、待った長さは、最初の読み込みの前から測る。
   const startedAt = context.io.clock.now();
-  const start = await readAttention();
+  const start = await readFactoryEvents(context);
   const step = context.screen.step(
-    `新しい人の出番を待っています（今は${start.length}件）`,
+    `新しい人の出番と、確かめられる PR を待っています（今は${start.length}件）`,
     { liveOnly: true },
   );
-  // 前の回に読んだ出番の鍵。消えて同じ鍵で戻ったものも、新しい出番として数えるため、毎回置き換える。
+  // 前の回に読んだ鍵。消えて同じ鍵で戻ったものも、新しいものとして数えるため、毎回置き換える。
   let known = new Set(start.map((entry) => entry.key));
   try {
     await poll(context, {
       timeoutMs,
       startedAt,
-      read: readAttention,
+      read: () => readFactoryEvents(context),
       settle: (now) => {
         const added = now.filter((entry) => !known.has(entry.key));
         if (added.length > 0) {
           step.clear();
-          for (const entry of added) println(context, attentionLine(entry));
+          for (const entry of added) println(context, entry.line());
           return true;
         }
         known = new Set(now.map((entry) => entry.key));
@@ -334,7 +365,7 @@ export const waitCommand: CommandSpec = {
   options: { timeout: TIMEOUT_OPTION },
   examples: [
     ["afkctl wait 16", "#16 に何か起きるまで待つ"],
-    ["afkctl wait", "ファクトリー全体に、新しい人の出番が来るまで待つ"],
+    ["afkctl wait", "新しい人の出番が来るか、PR を確かめられるまで待つ"],
     [
       "afkctl wait 16 --timeout 9",
       "9分で上限にする。上限で返ると、終了コード 3",

@@ -7,6 +7,7 @@ import {
   createCloseAndRetryWorkItem,
 } from "@/server/application/close-and-retry-work-item";
 import type { PullRequestStatus } from "@/server/application/ports/pull-request-host";
+import { createPullRequestCi } from "@/server/application/pull-request-ci";
 import { createPullRequestConflicts } from "@/server/application/pull-request-conflicts";
 import { answerAllWith } from "@/server/application/pull-request-states.test-support";
 import { createRetryWorkItem } from "@/server/application/retry-work-item";
@@ -184,6 +185,7 @@ function build(setup: Setup = {}) {
       blocks: { clearConfig: () => undefined },
       onMayStart: () => undefined,
       conflicts: createPullRequestConflicts(),
+      ci: createPullRequestCi(() => 0),
       autoResolution: () => false,
       pullRequests: {
         states: answerAllWith(async () => {

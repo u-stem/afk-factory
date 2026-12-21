@@ -612,6 +612,8 @@ beforeEach(() => {
       changeRequests: createSqliteChangeRequestRepository(db),
       posts: createSqliteReplyPostStore(db),
       conflicts: pullRequestConflicts,
+      ci: { finishedHead: () => undefined },
+      reviewLinks: { reviewOf: () => null },
       control,
       finishedRuns: createRecentFinishedRuns({ runs: runRepository }),
       workItems: repository,
