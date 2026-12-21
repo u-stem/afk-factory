@@ -208,7 +208,7 @@ describe("readDesign with a split", () => {
 
   test("makes the title of a child one line", () => {
     const split = {
-      children: [{ ...CHILD, title: "Add\n  the box", criteria: [1, 2, 3] }],
+      children: [{ ...CHILD, title: "Add\n  the box" }, SECOND_CHILD],
       noSplitReason: "",
     };
 
@@ -216,7 +216,7 @@ describe("readDesign with a split", () => {
       READ({
         ...DRAFT,
         split: {
-          children: [{ ...CHILD, title: "Add the box", criteria: [1, 2, 3] }],
+          children: [{ ...CHILD, title: "Add the box" }, SECOND_CHILD],
           noSplitReason: "",
         },
       }),
@@ -224,7 +224,10 @@ describe("readDesign with a split", () => {
   });
 
   test("reads nothing from a split that leaves a criterion out, and says why", () => {
-    const split = { children: [CHILD], noSplitReason: "" };
+    const split = {
+      children: [{ ...CHILD, criteria: [1] }, SECOND_CHILD],
+      noSplitReason: "",
+    };
 
     expect(readDesign({ ...DRAFT, split }, SPLITTABLE)).toEqual({
       kind: "invalid",
@@ -292,10 +295,10 @@ describe("readDesign with a split", () => {
       children: [
         {
           ...CHILD,
-          criteria: [1, 2, 3],
           title: "t".repeat(DESIGN_FIELD_LIMITS.childTitle),
           description: "d".repeat(DESIGN_FIELD_LIMITS.childDescription),
         },
+        SECOND_CHILD,
       ],
       noSplitReason: "r".repeat(DESIGN_FIELD_LIMITS.noSplitReason),
     };

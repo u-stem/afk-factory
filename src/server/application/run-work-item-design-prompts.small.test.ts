@@ -815,6 +815,7 @@ describe("designPrompt for an item that may split", () => {
 
   test.each([
     ["may not split", UNSPLITTABLE],
+    ["has one criterion", { criteriaCount: 1, splittable: true }],
     [
       "has no count of criteria",
       { criteriaCount: undefined, splittable: true },
@@ -885,6 +886,7 @@ describe("designReportPrompt for the split", () => {
   test.each<[SplitProblem, string]>([
     ["no_reason", "子がないのに、分けない理由が空でした。"],
     ["not_splittable", "子に分けられない作業項目なのに、子がありました。"],
+    ["single_child", "子が1件だけでした。"],
     ["blank_child", "受け持つ受け入れ条件のない子がありました。"],
     ["out_of_range", "受け入れ条件にない番号を受け持つ子がありました。"],
     ["overlap", "同じ受け入れ条件を、2回以上割り振っていました。"],

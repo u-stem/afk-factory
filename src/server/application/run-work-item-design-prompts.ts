@@ -193,6 +193,8 @@ function splitFieldLines(split: SplitContext): string[] {
 const SPLIT_PROBLEM_TEXTS: Record<SplitProblem, string> = {
   no_reason: "子がないのに、分けない理由が空でした。",
   not_splittable: "子に分けられない作業項目なのに、子がありました。",
+  single_child:
+    "子が1件だけでした。2件以上に分けるか、分けない案にしてください。",
   blank_child: "題か説明が空の子か、受け持つ受け入れ条件のない子がありました。",
   out_of_range: "受け入れ条件にない番号を受け持つ子がありました。",
   overlap: "同じ受け入れ条件を、2回以上割り振っていました。",

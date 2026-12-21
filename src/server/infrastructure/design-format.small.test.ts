@@ -33,7 +33,14 @@ const CHILD = {
   order: 1,
   dependsOn: [],
 };
-const SPLIT = { children: [CHILD], noSplitReason: "" };
+const SECOND_CHILD = {
+  title: "Filter the list",
+  description: "Narrow the list.",
+  criteria: [2],
+  order: 2,
+  dependsOn: [1],
+};
+const SPLIT = { children: [CHILD, SECOND_CHILD], noSplitReason: "" };
 
 describe("DESIGN_FORMAT.jsonSchema", () => {
   test("names every field as required", () => {
@@ -128,19 +135,19 @@ describe("DESIGN_FORMAT.parse", () => {
 });
 
 describe("DESIGN_FORMAT.parse with a split", () => {
-  const ONE_CRITERION = { criteriaCount: 1, splittable: true };
+  const TWO_CRITERIA = { criteriaCount: 2, splittable: true };
 
   test("reads a split of the right shape", () => {
     expect(
-      DESIGN_FORMAT.parse({ ...VALID, split: SPLIT }, ONE_CRITERION),
+      DESIGN_FORMAT.parse({ ...VALID, split: SPLIT }, TWO_CRITERIA),
     ).toEqual({ kind: "read", design: { ...VALID, split: SPLIT } });
   });
 
   test("takes the reason that was left out next to children as empty", () => {
     expect(
       DESIGN_FORMAT.parse(
-        { ...VALID, split: { children: [CHILD] } },
-        ONE_CRITERION,
+        { ...VALID, split: { children: [CHILD, SECOND_CHILD] } },
+        TWO_CRITERIA,
       ),
     ).toEqual({ kind: "read", design: { ...VALID, split: SPLIT } });
   });
@@ -149,14 +156,14 @@ describe("DESIGN_FORMAT.parse with a split", () => {
     expect(
       DESIGN_FORMAT.parse(
         { ...VALID, split: { noSplitReason: "One small change" } },
-        ONE_CRITERION,
+        TWO_CRITERIA,
       ),
     ).toEqual({ kind: "read", design: VALID });
   });
 
   test.each<[string, unknown, SplitContext, SplitProblem]>([
-    ["no split", undefined, ONE_CRITERION, "no_reason"],
-    ["an empty split", {}, ONE_CRITERION, "no_reason"],
+    ["no split", undefined, TWO_CRITERIA, "no_reason"],
+    ["an empty split", {}, TWO_CRITERIA, "no_reason"],
     [
       "no children and an empty reason",
       { children: [], noSplitReason: "" },
@@ -207,7 +214,7 @@ describe("DESIGN_FORMAT.parse with a split", () => {
       { children: [{ ...CHILD, criteria: ["1"] }], noSplitReason: "" },
     ],
   ])("reads nothing from %s", (_case, split) => {
-    expect(DESIGN_FORMAT.parse({ ...VALID, split }, ONE_CRITERION)).toEqual({
+    expect(DESIGN_FORMAT.parse({ ...VALID, split }, TWO_CRITERIA)).toEqual({
       kind: "invalid",
     });
   });
@@ -253,7 +260,7 @@ describe("stringifyDesign", () => {
     const stored = JSON.parse(
       stringifyDesign({
         ...VALID,
-        split: { children: [withExtra], noSplitReason: "" },
+        split: { children: [withExtra, SECOND_CHILD], noSplitReason: "" },
       }),
     );
 

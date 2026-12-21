@@ -1041,13 +1041,18 @@ describe("the design after the requirements, in the pattern that has both", () =
   });
 
   test("gives the guide to split, with the count of the approved criteria", async () => {
-    const world = design();
+    const world = design({
+      requirementsRows: [
+        {
+          ...APPROVED_REQUIREMENTS,
+          acceptanceCriteria: ["The list narrows", "The box can be cleared"],
+        },
+      ],
+    });
 
     await world.run();
 
-    expect(world.prompts[0]).toContain(
-      `この作業項目は、${APPROVED_REQUIREMENTS.acceptanceCriteria.length}件です`,
-    );
+    expect(world.prompts[0]).toContain("この作業項目は、2件です");
   });
 
   test("asks for a reason and no children in a pattern without requirements", async () => {

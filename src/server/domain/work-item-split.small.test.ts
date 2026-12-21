@@ -74,12 +74,26 @@ describe("checkSplit", () => {
     );
   });
 
+  test("refuses children for an item with one criterion", () => {
+    expect(
+      checkSplit(split(child(1, [1])), { criteriaCount: 1, splittable: true }),
+    ).toBe("not_splittable");
+  });
+
+  test("refuses one child that takes every criterion", () => {
+    expect(checkSplit(split(child(1, [1, 2, 3])), SPLITTABLE)).toBe(
+      "single_child",
+    );
+  });
+
   test.each([
-    ["title", { ...child(1, [1, 2, 3]), title: "" }],
-    ["description", { ...child(1, [1, 2, 3]), description: "" }],
-    ["list of criteria", { ...child(1, []), order: 2 }],
+    ["title", { ...child(1, [1, 2]), title: "" }],
+    ["description", { ...child(1, [1, 2]), description: "" }],
+    ["list of criteria", child(1, [])],
   ])("refuses a child with an empty %s", (_field, blank) => {
-    expect(checkSplit(split(blank), SPLITTABLE)).toBe("blank_child");
+    expect(checkSplit(split(blank, child(2, [3])), SPLITTABLE)).toBe(
+      "blank_child",
+    );
   });
 
   test("refuses a criterion that no child takes", () => {
@@ -95,9 +109,9 @@ describe("checkSplit", () => {
   });
 
   test("refuses a criterion that one child takes twice", () => {
-    expect(checkSplit(split(child(1, [1, 2, 2, 3])), SPLITTABLE)).toBe(
-      "overlap",
-    );
+    expect(
+      checkSplit(split(child(1, [1, 2, 2]), child(2, [3])), SPLITTABLE),
+    ).toBe("overlap");
   });
 
   test.each([
@@ -105,9 +119,9 @@ describe("checkSplit", () => {
     ["past the last criterion", 4],
     ["not a whole number", 1.5],
   ])("refuses a criterion number that is %s", (_case, number) => {
-    expect(checkSplit(split(child(1, [1, 2, 3, number])), SPLITTABLE)).toBe(
-      "out_of_range",
-    );
+    expect(
+      checkSplit(split(child(1, [1, 2]), child(2, [3, number])), SPLITTABLE),
+    ).toBe("out_of_range");
   });
 
   test.each([
@@ -198,6 +212,10 @@ describe("childDescription", () => {
         "- （2）B",
         "",
         "## 親の設計",
+        "",
+        "- この設計は、親の全体のものである",
+        "- この子で実装するのは、上の受け持つ受け入れ条件の分だけである",
+        "- ほかの子が受け持つ分は、実装しない",
         "",
         "Split the item",
         "",

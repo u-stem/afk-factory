@@ -63,6 +63,7 @@ export const SPLIT_GUIDE = { lines: 500, criteria: 10, layers: 3 } as const;
  *
  * - `no_reason`: 子がないのに、分けない理由が空である
  * - `not_splittable`: 分けられない項目か段なのに、子がある
+ * - `single_child`: 子が1件だけである。元と同じ範囲の子が1件できるだけで、分けたことにならない
  * - `blank_child`: 題か説明が空か、受け持つ受け入れ条件のない子がある
  * - `out_of_range`: 受け入れ条件の範囲の外の番号を持つ子がある
  * - `overlap`: 同じ受け入れ条件を、2回以上受け持つ(2つ以上の子か、1つの子の中で)
@@ -73,6 +74,7 @@ export const SPLIT_GUIDE = { lines: 500, criteria: 10, layers: 3 } as const;
 const SPLIT_PROBLEMS = [
   "no_reason",
   "not_splittable",
+  "single_child",
   "blank_child",
   "out_of_range",
   "overlap",
@@ -109,11 +111,16 @@ export function isSplittable(
  *
  * 設計の頼みと、分ける案の確かめ(`checkSplit`)が、分けられるかを同じに決めるために、1か所で答える。
  *
+ * 受け入れ条件が2件に満たない項目は、2件以上の子に割り振れないので、分けられない。
+ *
  * @param context 分けてよいかと、受け入れ条件の件数。
- * @returns 件数。項目を子に分けられなければ undefined。
+ * @returns 件数。2以上である。項目を子に分けられなければ undefined。
  */
 export function criteriaToShare(context: SplitContext): number | undefined {
-  return context.splittable ? context.criteriaCount : undefined;
+  const { splittable, criteriaCount } = context;
+  return splittable && criteriaCount !== undefined && criteriaCount >= 2
+    ? criteriaCount
+    : undefined;
 }
 
 // 1から `count` までの整数か。
@@ -141,6 +148,7 @@ export function checkSplit(
   }
   const count = criteriaToShare(context);
   if (count === undefined) return "not_splittable";
+  if (children.length === 1) return "single_child";
   if (
     children.some(
       (child) =>
@@ -240,6 +248,10 @@ export function childDescription(input: ChildDescriptionInput): string {
     ...criteria,
     "",
     "## 親の設計",
+    "",
+    "- この設計は、親の全体のものである",
+    "- この子で実装するのは、上の受け持つ受け入れ条件の分だけである",
+    "- ほかの子が受け持つ分は、実装しない",
     "",
     design.summary,
     "",
