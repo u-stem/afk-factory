@@ -1,9 +1,10 @@
 import { createContext, type ReactNode, useContext } from "react";
 
+import type { GithubSync } from "@/client/features/factory/hooks/use-github-sync";
 import type { NotificationsSwitch } from "@/client/hooks/use-notifications";
 import type { SwitchState } from "@/client/lib/switch-state";
 
-/** 枠が持つ入切のうち、設定の画面のページも使うもの。 */
+/** 枠が持つ入切と同期のうち、画面も使うもの。 */
 export type ShellSwitches = {
   /** 「スリープの防止」の入切。 */
   readonly keepAwake: SwitchState;
@@ -13,6 +14,8 @@ export type ShellSwitches = {
   readonly pullRequestReview: SwitchState;
   /** 通知の入切。通知の API がないブラウザでは undefined。 */
   readonly notifications: NotificationsSwitch | undefined;
+  /** ラベルを付けた Issue と PR の同期。作業項目の全体の一覧の上の帯の「同期」が使う。 */
+  readonly githubSync: GithubSync;
 };
 
 const ShellSwitchesContext = createContext<ShellSwitches | undefined>(

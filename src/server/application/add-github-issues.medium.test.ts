@@ -1788,3 +1788,111 @@ describe("a round that is cut short", () => {
     });
   });
 });
+
+describe("the outcome of a round", () => {
+  test("is off when Issue intake is off", async () => {
+    addProduct("p1", [BLOG]);
+
+    expect(await round(fakeGithub({}))()).toBe("off");
+  });
+
+  test("is off when the switch was turned off while GitHub was read", async () => {
+    turnOn();
+    addProduct("p1", [BLOG]);
+    const settings = createSqliteFactorySettingsRepository(db, {
+      clock: systemClock,
+    });
+    const github: ReadingGithub = {
+      readLabeledIssues: async () => {
+        settings.update({ issueIntake: false }, "api");
+        return ok(labeledIssues([issue("I_1")]));
+      },
+      createLabel: async () => ({ ok: true, outcome: "exists" }),
+    };
+
+    expect(await round(github)()).toBe("off");
+  });
+
+  test("is off when the switch was turned off while a label was created", async () => {
+    turnOn();
+    addProduct("p1", [BLOG]);
+    const settings = createSqliteFactorySettingsRepository(db, {
+      clock: systemClock,
+    });
+    const github: ReadingGithub = {
+      readLabeledIssues: async () =>
+        ok(labeledIssues([], { labelExists: false })),
+      createLabel: async () => {
+        settings.update({ issueIntake: false }, "api");
+        return { ok: true, outcome: "created" };
+      },
+    };
+
+    expect(await round(github)()).toBe("off");
+  });
+
+  test("is read when every repository was read", async () => {
+    turnOn();
+    addProduct("p1", [BLOG]);
+    const github = fakeGithub({
+      "acme/blog|afk-agent": ok(labeledIssues([issue("I_1")])),
+    });
+
+    expect(await round(github)()).toBe("read");
+  });
+
+  test("is read when no repository is registered", async () => {
+    turnOn();
+
+    expect(await round(fakeGithub({}))()).toBe("read");
+  });
+
+  test("is failed when a repository could not be read", async () => {
+    turnOn();
+    addProduct("p1", [BLOG, { fullName: "acme/shop", githubId: "R_2" }]);
+    const github = fakeGithub({
+      "acme/blog|afk-agent": fail("gh_network"),
+      "acme/shop|afk-agent": ok(
+        labeledIssues([], { repository: { id: "R_2", fullName: "acme/shop" } }),
+      ),
+    });
+
+    expect(await round(github)()).toBe("failed");
+  });
+
+  test("is failed when GitHub says that the repository is not readable", async () => {
+    turnOn();
+    addProduct("p1", [BLOG]);
+
+    expect(await round(fakeGithub({ "acme/blog|afk-agent": ok(null) }))()).toBe(
+      "failed",
+    );
+  });
+
+  test("is failed when another repository answered", async () => {
+    turnOn();
+    addProduct("p1", [BLOG]);
+    const github = fakeGithub({
+      "acme/blog|afk-agent": ok(
+        labeledIssues([], {
+          repository: { id: "R_other", fullName: "acme/blog" },
+        }),
+      ),
+    });
+
+    expect(await round(github)()).toBe("failed");
+  });
+
+  test("is failed when a repository threw", async () => {
+    turnOn();
+    addProduct("p1", [BLOG]);
+    const github: ReadingGithub = {
+      readLabeledIssues: async () => {
+        throw new Error("boom");
+      },
+      createLabel: async () => ({ ok: true, outcome: "exists" }),
+    };
+
+    expect(await round(github)()).toBe("failed");
+  });
+});

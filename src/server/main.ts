@@ -68,6 +68,10 @@ import { createGetProduct } from "@/server/application/get-product";
 import { createGetRepeatedFailures } from "@/server/application/get-repeated-failures";
 import { createGetWorkItem } from "@/server/application/get-work-item";
 import { createGetWorkspaceUsage } from "@/server/application/get-workspace-usage";
+import {
+  createGithubIntakeStatus,
+  createReadGithubNow,
+} from "@/server/application/github-intake-status";
 import { createHandOffReviewFindings } from "@/server/application/hand-off-review-findings";
 import { createHeldCiChanges } from "@/server/application/held-ci-files";
 import { createHideSupersededReviews } from "@/server/application/hide-superseded-reviews";
@@ -1337,6 +1341,13 @@ const receiveGithubComments = createReceiveGithubComments({
   pause: (ms) => Bun.sleep(ms),
   log: logLine,
 });
+// Issue と PR の読み込みの様子。見張りの回が書き、ファクトリーの状態と「今すぐ読む」の答えが読む。
+const githubIntakeStatus = createGithubIntakeStatus({
+  settings: settingsRepository,
+  clock: systemClock,
+  // 見張りの口(`WATCH_UNLESS_HELD`)と同じ。止めている間の頼みは、見張りが覚えるだけで、回を始めないため。
+  held: () => factoryHold.active(),
+});
 // ラベルを付けた Issue を、作業項目として足す。足した後の着手は、着手の確かめが始める。
 const addGithubIssues = createAddGithubIssues({
   settings: settingsRepository,
@@ -1857,6 +1868,7 @@ const apiUseCases: ApiUseCases = {
   getFactory: createGetFactory({
     version: serverVersion,
     updates: updateRun,
+    githubIntake: githubIntakeStatus,
     away: awayState,
     settings: settingsRepository,
     status: factoryStatus,
@@ -2017,6 +2029,13 @@ const apiUseCases: ApiUseCases = {
     runs: runRepository,
     postMerge: postMergeWatchStore,
     clock: systemClock,
+  }),
+  // ラベルを付けた Issue と PR を、次の間隔を待たずに読むよう、見張りに頼む。画面、CLI、MCP の入口が呼ぶ。
+  readGithubNow: createReadGithubNow({
+    settings: settingsRepository,
+    status: githubIntakeStatus,
+    requestIssues: issueIntakeSoon,
+    requestPullRequests: pullRequestReviewSoon,
   }),
   // 人が「監査する」を押したときだけ、完了した項目の、マージした PR の監査を足す。MCP の入口には渡さない。設定の「マージした PR の監査」には従わない。人が押したことが、この1件の同意だからである。
   requestMergedAudit: createRequestMergedAudit({
@@ -2217,6 +2236,7 @@ const mcp = createMcp(
     getFactory: apiUseCases.getFactory,
     getMetrics: apiUseCases.getMetrics,
     getMetricsSeries: apiUseCases.getMetricsSeries,
+    readGithubNow: apiUseCases.readGithubNow,
     // MCP の入口には、失敗した検証の名前で分けない読みだけを渡す。名前を、ここから先へ持ち越さない。
     getRepeatedFailuresByKind: createGetRepeatedFailures({
       source: repeatedFailureSource,
@@ -2488,7 +2508,7 @@ const issueIntakeWatcher = createRequestableWatcher(
   "add the GitHub Issues",
   createIntakeRound({
     steps: [
-      addGithubIssues,
+      githubIntakeStatus.track("issues", addGithubIssues),
       cancelClosedIssueItems,
       checkIssueChanges,
       postIssueNotices,
@@ -2528,7 +2548,7 @@ const pullRequestReviewWatcher = createRequestableWatcher(
     steps: [
       cancelClosedPullRequestItems,
       finishClosedPullRequestItems,
-      addGithubPullRequests,
+      githubIntakeStatus.track("pullRequests", addGithubPullRequests),
       postPullRequestReviews,
       handOffReviewFindings,
       startFixRereviews,

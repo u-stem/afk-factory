@@ -1,3 +1,4 @@
+import type { IntakeReadOutcome } from "@/server/application/github-intake-status";
 import type { Clock } from "@/server/application/ports/clock";
 import type { FactorySettingsRepository } from "@/server/application/ports/factory-settings-repository";
 import type { GithubIssues } from "@/server/application/ports/github-issues";
@@ -30,7 +31,7 @@ import {
 } from "@/server/domain/pull-request-review";
 import { REVIEW_KIND } from "@/server/domain/work-item";
 
-export type AddGithubPullRequests = () => Promise<void>;
+export type AddGithubPullRequests = () => Promise<IntakeReadOutcome>;
 
 // 読んだ PR 1つと、それを答えた読み出しの、読み手とリポジトリ。
 type Candidate = {
@@ -77,6 +78,7 @@ const REVIEW_KINDS = [REVIEW_KIND];
  * @param deps 設定、プロダクト、作業項目の保存先、GitHub の PR を読む ports、ラベルを作る ports、PR の扱いの保存先、時刻と ID の ports、着手の確かめを促す関数、記録の出し先。
  *   `onError` は、1つのリポジトリを扱う途中の例外を渡す。そのリポジトリだけを飛ばし、残りを続ける。
  * @returns 1回分を流す関数。GitHub に問い合わせるので、数秒かかることがある。
+ *   読んだ結果(`IntakeReadOutcome`)を返す。設定が切れていれば、読む途中で切れたときも含めて `off`、読めなかったリポジトリがあれば `failed` である。
  */
 export function createAddGithubPullRequests(deps: {
   readonly settings: Pick<FactorySettingsRepository, "get">;
@@ -211,9 +213,13 @@ export function createAddGithubPullRequests(deps: {
   }
 
   // 1つの組(リポジトリ)を扱う。回数の上限に当たったか、設定が切れたら `stop` を返し、残りの組を読まない。足した数を返す。
-  async function addFor(
-    route: IssueRoute,
-  ): Promise<{ readonly added: number; readonly stop: boolean }> {
+  async function addFor(route: IssueRoute): Promise<{
+    readonly added: number;
+    readonly stop: boolean;
+    readonly failed: boolean;
+    // 途中で設定が切れて、残りを読まずに止めたか。
+    readonly off?: boolean;
+  }> {
     // ラベルごとに1回ずつ読み、PR を ID でまとめる。同じ PR が、複数のラベルの答えに入るため。
     // 確かめる読み手とリポジトリは、その PR を最初に返した答えのものにする。確かめと、足す行き先と、同意した先頭を、同じ答えにそろえる。
     const candidates = new Map<string, Candidate>();
@@ -228,7 +234,11 @@ export function createAddGithubPullRequests(deps: {
           readKey(route.repository),
           `Skipped the pull requests of ${route.repository}: could not read them (${answer.failure})`,
         );
-        return { added: 0, stop: answer.failure === "gh_rate_limited" };
+        return {
+          added: 0,
+          stop: answer.failure === "gh_rate_limited",
+          failed: true,
+        };
       }
       const labeled = answer.value;
       if (labeled === null) {
@@ -236,7 +246,7 @@ export function createAddGithubPullRequests(deps: {
           readKey(route.repository),
           `Skipped the pull requests of ${route.repository}: the repository is not readable`,
         );
-        return { added: 0, stop: false };
+        return { added: 0, stop: false, failed: true };
       }
       // 登録した ID と、答えた ID が違えば、別のリポジトリを読んでいる。作り直されたか、名前を取られたため、足さず、ラベルも作らない。
       if (route.githubId !== null && labeled.repository.id !== route.githubId) {
@@ -244,7 +254,7 @@ export function createAddGithubPullRequests(deps: {
           readKey(route.repository),
           `Skipped the pull requests of ${route.repository}: the repository that answered is not the registered one`,
         );
-        return { added: 0, stop: false };
+        return { added: 0, stop: false, failed: true };
       }
       if (labeled.labelExists) forget(labelKey(route.repository, entry.label));
       else missing.push(entry.label);
@@ -269,10 +279,10 @@ export function createAddGithubPullRequests(deps: {
     // すべてのラベルが読めたときだけ、読めなかった記録を忘れる。1つでも読めなければ、ここまで来ない。
     forget(readKey(route.repository));
     // 待つ間に、設定が切れたかもしれない。切れていれば、GitHub に書かず、足さない。
-    if (!enabled()) return { added: 0, stop: true };
+    if (!enabled()) return { added: 0, stop: true, failed: false, off: true };
     for (const label of missing) {
       await createLabel(route.repository, label);
-      if (!enabled()) return { added: 0, stop: true };
+      if (!enabled()) return { added: 0, stop: true, failed: false, off: true };
     }
     // この先の流れは、待たずに同期で進む。
     const records = deps.store.findRecords([...candidates.keys()]);
@@ -400,7 +410,7 @@ export function createAddGithubPullRequests(deps: {
     } else {
       forget(`left|${route.repository}`);
     }
-    return { added, stop: false };
+    return { added, stop: false, failed: false };
   }
 
   const readKey = (repository: string) => `read|${repository}`;
@@ -424,7 +434,7 @@ export function createAddGithubPullRequests(deps: {
   }
 
   return async () => {
-    if (!enabled()) return;
+    if (!enabled()) return "off";
     // 実行が進んでいる間に受けた付け直しは、実行が終わった項目から、再レビューを始める。
     // 終わったレビューの投稿が片付くまでは、待つ。次の実行が、そのレビューを「最新の実行」でなくしてしまうため。
     const resumed = deps.store.startPendingRelabels(deps.clock.now(), {
@@ -450,15 +460,23 @@ export function createAddGithubPullRequests(deps: {
     );
     const routes = issueRoutes(products, deps.settings.get().issueLabelPrefix);
     let added = 0;
+    let failed = false;
+    let off = false;
     for (const route of routes) {
       try {
         const result = await addFor(route);
         added += result.added;
+        failed ||= result.failed;
+        off = result.off === true;
         if (result.stop) break;
       } catch (error) {
+        failed = true;
         deps.onError(error);
       }
     }
     if (added > 0) deps.onMayStart();
+    // 途中で設定が切れたら、残りを読んでいないので、読み終えたとはしない。
+    if (off) return "off";
+    return failed ? "failed" : "read";
   };
 }

@@ -1774,3 +1774,110 @@ describe("the log of an unreadable repository with two labels", () => {
     expect(logs).toHaveLength(1);
   });
 });
+
+describe("the outcome of a round", () => {
+  test("is off when the pull request review is off", async () => {
+    addProduct("p1", [BLOG]);
+
+    expect(await round(fake({}))()).toBe("off");
+  });
+
+  test("is off when the switch was turned off while GitHub was read", async () => {
+    turnOn();
+    addProduct("p1", [BLOG]);
+    const settings = createSqliteFactorySettingsRepository(db, {
+      clock: systemClock,
+    });
+    const github: Fake = {
+      ...fake({}),
+      github: {
+        readLabeledPullRequests: async () => {
+          settings.update({ pullRequestReview: false }, "api");
+          return ok(labeledPullRequests([pullRequest("PR_31")]));
+        },
+      },
+    };
+
+    expect(await round(github)()).toBe("off");
+  });
+
+  test("is off when the switch was turned off while a label was created", async () => {
+    turnOn();
+    addProduct("p1", [BLOG]);
+    const settings = createSqliteFactorySettingsRepository(db, {
+      clock: systemClock,
+    });
+    const github: Fake = {
+      ...fake({}),
+      github: {
+        readLabeledPullRequests: async () =>
+          ok(labeledPullRequests([], { labelExists: false })),
+      },
+      labels: {
+        createLabel: async () => {
+          settings.update({ pullRequestReview: false }, "api");
+          return { ok: true, outcome: "created" };
+        },
+      },
+    };
+
+    expect(await round(github)()).toBe("off");
+  });
+
+  test("is read when every repository was read", async () => {
+    turnOn();
+    addProduct("p1", [BLOG]);
+    const github = fake({
+      "acme/blog|afk-agent": ok(labeledPullRequests([pullRequest("PR_40")])),
+    });
+
+    expect(await round(github)()).toBe("read");
+  });
+
+  test("is failed when a repository could not be read", async () => {
+    turnOn();
+    addProduct("p1", [BLOG]);
+
+    expect(
+      await round(fake({ "acme/blog|afk-agent": fail("gh_network") }))(),
+    ).toBe("failed");
+  });
+
+  test("is failed when GitHub says that the repository is not readable", async () => {
+    turnOn();
+    addProduct("p1", [BLOG]);
+
+    expect(await round(fake({ "acme/blog|afk-agent": ok(null) }))()).toBe(
+      "failed",
+    );
+  });
+
+  test("is failed when another repository answered", async () => {
+    turnOn();
+    addProduct("p1", [BLOG]);
+    const github = fake({
+      "acme/blog|afk-agent": ok(
+        labeledPullRequests([], {
+          repository: { id: "R_other", fullName: "acme/blog" },
+        }),
+      ),
+    });
+
+    expect(await round(github)()).toBe("failed");
+  });
+
+  test("is failed when a repository threw", async () => {
+    turnOn();
+    addProduct("p1", [BLOG]);
+    const github: Fake = {
+      ...fake({}),
+      github: {
+        readLabeledPullRequests: async () => {
+          throw new Error("boom");
+        },
+      },
+    };
+
+    expect(await round(github)()).toBe("failed");
+  });
+});

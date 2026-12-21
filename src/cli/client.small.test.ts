@@ -1791,3 +1791,28 @@ describe("the options of every request", () => {
     );
   });
 });
+
+describe("readGithubNow", () => {
+  test("sends an empty body and returns the state of the reads", async () => {
+    const state = {
+      issues: { enabled: true, reading: true, lastReadAt: null, failed: false },
+      pullRequests: {
+        enabled: false,
+        reading: false,
+        lastReadAt: null,
+        failed: false,
+      },
+    };
+    const { api, calls } = clientFor({
+      "POST /api/github-intake": json(state),
+    });
+
+    expect([await api.readGithubNow(), calls[0]?.body]).toEqual([state, {}]);
+  });
+
+  test("fails when the server does not accept it", async () => {
+    const { api } = clientFor({ "POST /api/github-intake": json({}, 400) });
+
+    expect((await errorOf(api.readGithubNow())).message).toContain("HTTP 400");
+  });
+});

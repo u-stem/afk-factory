@@ -33,6 +33,7 @@ import type {
   CloseReason,
   Factory,
   FinishedList,
+  GithubIntake,
   Metrics,
   MetricsSeries,
   ProductSummary,
@@ -355,6 +356,8 @@ export type AfkApi = {
   }) => Promise<SettingChanges>;
   /** 自動進行を入れるか切る。ほかの設定は送らない。 */
   readonly setAutoRun: (on: boolean) => Promise<void>;
+  /** ラベルを付けた Issue と PR を、次の間隔を待たずに読むよう頼む。読み終えるのは待たず、頼んだ直後の様子を返す。 */
+  readonly readGithubNow: () => Promise<GithubIntake>;
 };
 
 /** 接続先に書ける名前。サーバーが `Host` として受ける名前と同じである(`server/presentation/request-guard.ts`)。 */
@@ -1001,6 +1004,16 @@ export function createClient(
       );
       await resultOf(response, {
         204: noBody(undefined),
+        400: unexpectedStatus,
+      });
+    },
+    async readGithubNow() {
+      const response = await send(
+        (options) => api["github-intake"].$post({ json: {} }, options),
+        timeouts.write,
+      );
+      return resultOf(response, {
+        200: (body) => body,
         400: unexpectedStatus,
       });
     },

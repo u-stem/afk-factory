@@ -1,4 +1,8 @@
 import type { GetFactory } from "@/server/application/get-factory";
+import type {
+  GithubIntakeReadView,
+  GithubIntakeView,
+} from "@/server/application/github-intake-status";
 import { ISSUE_LABEL_SUFFIX } from "@/server/domain/issue-label";
 import type { UsageWindow } from "@/server/domain/usage-window";
 import { toAwayViewResponse } from "@/server/presentation/responses/away";
@@ -9,6 +13,31 @@ function toUsageWindowResponse(window: UsageWindow) {
     key: window.key,
     utilization: window.utilization,
     resetsAt: window.resetsAt.toISOString(),
+  };
+}
+
+function toGithubIntakeReadResponse(view: GithubIntakeReadView) {
+  return {
+    enabled: view.enabled,
+    reading: view.reading,
+    held: view.held,
+    lastReadAt: toIsoOrNull(view.lastReadAt),
+    failed: view.failed,
+  };
+}
+
+/**
+ * Issue と PR の読み込みの様子を、応答の形にする。
+ *
+ * ファクトリーの状態(`GET /factory`)の `githubIntake` と、今すぐ読む操作(`POST /github-intake`)の答えが、同じ形を使う。
+ *
+ * @param view 読み込みの様子。
+ * @returns 種類ごとの、入切、読んでいるか、止めが解けるまで読まないか、最後に読み終えた時刻(ISO の文字列)、読めなかったか。
+ */
+export function toGithubIntakeResponse(view: GithubIntakeView) {
+  return {
+    issues: toGithubIntakeReadResponse(view.issues),
+    pullRequests: toGithubIntakeReadResponse(view.pullRequests),
   };
 }
 
@@ -88,6 +117,8 @@ export function toFactoryResponse(factory: Awaited<ReturnType<GetFactory>>) {
     version: { commit: factory.version.commit, tag: factory.version.tag },
     // 新しいリリースがあるかの状態。見張りが確かめた最後の結果で、設定の画面の「版」の行だけが読む。MCP の入口には出さない。
     update: factory.update,
+    // ラベルを付けた Issue と PR の読み込みの様子。画面の作業項目の一覧の「同期」が読む。MCP の入口の状態には出さない(今すぐ読むツールが返す)。
+    githubIntake: toGithubIntakeResponse(factory.githubIntake),
     // 続いている離席の様子と、終えた離席があるか。画面の離席の幕と「おかえり」だけが読む。MCP の入口には出さない。
     away: factory.away === null ? null : toAwayViewResponse(factory.away),
     hasLastAway: factory.hasLastAway,

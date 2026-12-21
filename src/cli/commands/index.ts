@@ -27,6 +27,7 @@ import {
 } from "@/cli/commands/factory";
 import { failuresCommand } from "@/cli/commands/failures";
 import { historyCommand } from "@/cli/commands/history";
+import { intakeCommand } from "@/cli/commands/intake";
 import { listCommand } from "@/cli/commands/list";
 import { markIssueSeenCommand } from "@/cli/commands/mark-issue-seen";
 import { metricsCommand } from "@/cli/commands/metrics";
@@ -65,6 +66,7 @@ export const COMMANDS: readonly CommandSpec[] = [
   restoreCommand,
   statusCommand,
   autoCommand,
+  intakeCommand,
   setupCommand,
   serviceCommand,
   updateCommand,

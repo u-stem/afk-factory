@@ -431,6 +431,22 @@ const FACTORY: Factory = {
     },
   ],
   update: { kind: "not-service" },
+  githubIntake: {
+    issues: {
+      enabled: false,
+      reading: false,
+      held: false,
+      lastReadAt: null,
+      failed: false,
+    },
+    pullRequests: {
+      enabled: false,
+      reading: false,
+      held: false,
+      lastReadAt: null,
+      failed: false,
+    },
+  },
   away: null,
   hasLastAway: false,
   version: {
@@ -535,6 +551,25 @@ function fakeUseCases(overrides: Partial<McpUseCases> = {}) {
       calls.push(["findWorkItemIdByNumber", number]);
       if (number === 12) return ID;
       return number === 13 ? OTHER_ID : undefined;
+    },
+    readGithubNow: () => {
+      calls.push(["readGithubNow"]);
+      return {
+        issues: {
+          enabled: true,
+          reading: true,
+          held: false,
+          lastReadAt: new Date("2026-12-18T09:00:00.000Z"),
+          failed: true,
+        },
+        pullRequests: {
+          enabled: false,
+          reading: false,
+          held: false,
+          lastReadAt: null,
+          failed: false,
+        },
+      };
     },
     stopAutoRun: () => {
       calls.push(["stopAutoRun"]);
@@ -660,6 +695,7 @@ const IDEMPOTENT_WRITE_TOOLS = [
   "pause_work_item",
   "resume_work_item",
   "uncancel_work_item",
+  "read_github_now",
   "stop_auto_run",
 ];
 const WRITE_TOOLS = ["add_work_item", ...IDEMPOTENT_WRITE_TOOLS];
@@ -962,6 +998,7 @@ describe("tools/list", () => {
       "resume_work_item",
       "cancel_work_item",
       "uncancel_work_item",
+      "read_github_now",
       "stop_auto_run",
     ]);
   });
@@ -1097,6 +1134,7 @@ describe("tools/list", () => {
     ["get_repeated_failures", ["threshold", "groups"]],
     ["add_work_item", ["id"]],
     ["hold_work_item", ["ok"]],
+    ["read_github_now", ["issues", "pullRequests"]],
     ["stop_auto_run", ["autoRun"]],
   ])("names the fields of the result of %s", async (name, fields) => {
     const tool = (await listTools()).find((entry) => entry.name === name);
@@ -1125,6 +1163,7 @@ describe("tools/list", () => {
     ["resume_work_item", ["id"]],
     ["cancel_work_item", ["id"]],
     ["uncancel_work_item", ["id"]],
+    ["read_github_now", []],
     ["stop_auto_run", []],
   ])("requires the right fields for %s", async (name, required) => {
     const tool = (await listTools()).find((entry) => entry.name === name);
@@ -1628,6 +1667,7 @@ describe("tools/call: the use case behind each tool", () => {
     ["resume_work_item", { id: ID }, [["resumeWorkItem", ID]]],
     ["cancel_work_item", { id: ID }, [["cancelWorkItem", ID, "mcp"]]],
     ["uncancel_work_item", { id: ID }, [["uncancelWorkItem", ID]]],
+    ["read_github_now", {}, [["readGithubNow"]]],
     ["stop_auto_run", {}, [["stopAutoRun"]]],
   ])("calls the use case for %s", async (name, args, expected) => {
     const { useCases, calls } = fakeUseCases();
@@ -3209,6 +3249,27 @@ describe("tools/call: results", () => {
     const result = await callTool(useCases, "stop_auto_run");
 
     expect(result.structuredContent).toEqual({ autoRun: false });
+  });
+
+  test("returns the state of the reads that it asked for", async () => {
+    const { useCases } = fakeUseCases();
+
+    const result = await callTool(useCases, "read_github_now");
+
+    expect(result.structuredContent).toEqual({
+      issues: {
+        reading: true,
+        held: false,
+        lastReadAt: "2026-12-18T09:00:00.000Z",
+        failed: true,
+      },
+      pullRequests: {
+        reading: false,
+        held: false,
+        lastReadAt: null,
+        failed: false,
+      },
+    });
   });
 
   test.each([

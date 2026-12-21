@@ -62,6 +62,22 @@ function idleFactory(overrides: Partial<Factory> = {}): Factory {
     blocked: [],
     attention: [],
     update: { kind: "not-service" },
+    githubIntake: {
+      issues: {
+        enabled: false,
+        reading: false,
+        held: false,
+        lastReadAt: null,
+        failed: false,
+      },
+      pullRequests: {
+        enabled: false,
+        reading: false,
+        held: false,
+        lastReadAt: null,
+        failed: false,
+      },
+    },
     away: null,
     hasLastAway: false,
     version: {

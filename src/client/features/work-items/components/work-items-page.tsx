@@ -46,7 +46,7 @@ import type { SectionFactory } from "@/shared/work-item-sections";
  * 全体の一覧(`/attention` など)と、プロダクトのページ(`/products/$id/attention` など)で使う。どちらも同じ形にする。
  * 4つのタブをまたいで残るよう、タブの親のルートが描く。タブの下線が、作り直されずに滑って移るようにするため。
  * `title` は見出しで、全体の一覧は「作業項目」、プロダクトのページはプロダクトの名前である。
- * `toolbar` は上の帯の右端で、追加のボタンの後ろに置くもの(プロダクトのページの「プロダクトの設定」)、`commands` は ⌘K に足す、この画面のコマンドである。
+ * `toolbar` は上の帯の右で、追加のボタンの左に置くもの(全体の一覧の「同期」、プロダクトのページの「プロダクトの設定」)、`commands` は ⌘K に足す、この画面のコマンドである。
  * `tab` は開いているタブ、`links` はタブごとの行き先(`linkOptions` で作る)である。
  * `counts` は、タブの名前に添える数の元になる、区切るタブごとの項目の数である。
  * `children` は、開いているタブの本文(`OpenWorkItems` か `DoneWorkItems`)である。
@@ -72,10 +72,10 @@ export function WorkItemsPage({
     <Page
       title={title}
       toolbar={
-        // 主な操作(塗った追加のボタン)を先に、補う操作を後に並べる。
+        // 主な操作(塗った追加のボタン)を右端に置き、補う操作をその左に並べる。
         <div className="flex items-center gap-1 max-sm:gap-0.5">
-          <AddWorkItemButton />
           {toolbar}
+          <AddWorkItemButton />
         </div>
       }
       commands={commands}

@@ -20,7 +20,8 @@ import { cn } from "@/client/lib/utils";
 
 // 項目全体への操作なので、タイトルの列ではなく、上の帯に小さく置く。
 // 狭い幅(sm 未満)では、「編集」をアイコンだけにする。状態の操作は、今の状態から何ができるかを伝える名前なので、文字を残す。
-// 帯の右端に寄せて並べるので、操作のボタンが入れ替わっても、「編集」と「…」の位置は変わらない。
+// 主な操作(状態の操作)を右寄りに置き、補う操作の「編集」をその左に並べる(docs/ui/principles.md の「戻る」)。
+// 「…」は、帯の右端に置く。帯の右端に寄せて並べるので、操作のボタンが入れ替わっても、「…」の位置は変わらない。
 // 狭い幅では、間も詰める。320px の幅で、2つの状態の操作の文字を残したまま収めるため。
 export function DetailToolbar({
   bar,
@@ -52,8 +53,6 @@ export function DetailToolbar({
   const reduceMotion = usePrefersReducedMotion();
   return (
     <div className="flex items-center gap-1 max-sm:gap-0.5">
-      {/* 状態でできる操作。状態が変わったら、変わる部分を不透明度で入れ替える。「中止」が残る間は、「中止」を動かさない(ActionButtons)。 */}
-      <ActionButtons actions={bar} controls={controls} groupRef={groupRef} />
       {/* 確認待ちと完了の調査は、問いと結果が食い違わないよう、編集できない。置かずに、断られる操作を見せない。 */}
       {editable && (
         <Button
@@ -72,6 +71,8 @@ export function DetailToolbar({
           </m.button>
         </Button>
       )}
+      {/* 状態でできる操作。状態が変わったら、変わる部分を不透明度で入れ替える。「中止」が残る間は、「中止」を動かさない(ActionButtons)。 */}
+      <ActionButtons actions={bar} controls={controls} groupRef={groupRef} />
       {/* 帯に収まらない状態の操作は、削除の前に並べる。確認のダイアログを開く操作なので、メニューが閉じ終えてから開く。 */}
       {/* 「監査する」は、頼めないときは置かない(断られる操作を見せない)。確認は出さない。ファクトリーが足す監査と同じ調査の項目が、1件増えるだけである。 */}
       {/* 削除を選ぶと一覧へ移る。消した項目の行はもう一覧にないので、フォーカスは一覧の見出しへ移る。 */}

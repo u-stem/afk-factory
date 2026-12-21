@@ -31,6 +31,7 @@ export const REVIEW_POLLING_INTERVAL_MS = 15 * 1000;
  * 画面の外で状態がすぐ変わりうるので、短い間隔で読み直す。
  * 新しい作業の開始を止めている間(`hold`)も、短い間隔で読み直す。期限が来て解けたことを、すぐ知らせから消すため。
  * 新しいリリースを確かめている間(`update` が `checking`)も、短い間隔で読み直す。設定の「版」の行を、結果が出たときに出すため。
+ * ラベルを付けた Issue と PR を読んでいる間(`githubIntake` の `reading`)も、短い間隔で読み直す。読み終えた時刻と、足された項目を、すぐ出すため。
  * 離席中(`away`)も、短い間隔で読み直す。幕の件数を、離れている間の動きに合わせるためと、ほかのタブが始めた離席と終えた離席を、すぐ映すためである。
  * 見張りが諦めれば、読み直しは終わる(docs/development/release.md の「新しい版の見張り」)。
  * 更新を予約している間(`waiting`)と、更新している間(`updating`)も、短い間隔で読み直す。
@@ -51,6 +52,8 @@ export function livePollingInterval(factory: Factory | null): number | null {
     factory.configsUnread ||
     factory.hold !== null ||
     factory.away !== null ||
+    factory.githubIntake.issues.reading ||
+    factory.githubIntake.pullRequests.reading ||
     factory.update.kind === "checking" ||
     factory.update.kind === "waiting" ||
     factory.update.kind === "updating"

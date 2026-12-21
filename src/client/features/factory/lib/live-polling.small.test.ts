@@ -55,6 +55,22 @@ function idleFactory(overrides: Partial<Factory> = {}): Factory {
     blocked: [],
     attention: [],
     update: { kind: "not-service" },
+    githubIntake: {
+      issues: {
+        enabled: false,
+        reading: false,
+        held: false,
+        lastReadAt: null,
+        failed: false,
+      },
+      pullRequests: {
+        enabled: false,
+        reading: false,
+        held: false,
+        lastReadAt: null,
+        failed: false,
+      },
+    },
     away: null,
     hasLastAway: false,
     version: {
@@ -92,6 +108,48 @@ describe("livePollingInterval", () => {
       },
     ],
     ["an item is paused", { pausedCount: 1 }],
+    [
+      "the Issues are being read",
+      {
+        githubIntake: {
+          issues: {
+            enabled: true,
+            reading: true,
+            held: false,
+            lastReadAt: null,
+            failed: false,
+          },
+          pullRequests: {
+            enabled: false,
+            reading: false,
+            held: false,
+            lastReadAt: null,
+            failed: false,
+          },
+        },
+      },
+    ],
+    [
+      "the pull requests are being read",
+      {
+        githubIntake: {
+          issues: {
+            enabled: false,
+            reading: false,
+            held: false,
+            lastReadAt: null,
+            failed: false,
+          },
+          pullRequests: {
+            enabled: true,
+            reading: true,
+            held: false,
+            lastReadAt: null,
+            failed: false,
+          },
+        },
+      },
+    ],
     ["an answered stop waits for a slot", { inputQueuedCount: 1 }],
     ["a config file has not been read yet", { configsUnread: true }],
     [

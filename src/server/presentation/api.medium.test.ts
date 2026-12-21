@@ -38,6 +38,10 @@ import { createGetMetricsSeries } from "@/server/application/get-metrics-series"
 import { createGetProduct } from "@/server/application/get-product";
 import { createGetRepeatedFailures } from "@/server/application/get-repeated-failures";
 import { createGetWorkItem } from "@/server/application/get-work-item";
+import {
+  createGithubIntakeStatus,
+  createReadGithubNow,
+} from "@/server/application/github-intake-status";
 import { createHeldCiChanges } from "@/server/application/held-ci-files";
 import { createHoldWorkItem } from "@/server/application/hold-work-item";
 import { createListCiFiles } from "@/server/application/list-ci-files";
@@ -570,6 +574,24 @@ beforeEach(() => {
     getFactory: createGetFactory({
       version: { commit: null, tag: null },
       updates: { view: async () => ({ kind: "not-service" }) },
+      githubIntake: {
+        view: () => ({
+          issues: {
+            enabled: false,
+            reading: false,
+            held: false,
+            lastReadAt: null,
+            failed: false,
+          },
+          pullRequests: {
+            enabled: false,
+            reading: false,
+            held: false,
+            lastReadAt: null,
+            failed: false,
+          },
+        }),
+      },
       away: { current: () => null, hasLast: () => false },
       findingFixes,
       cleanReviews: { awaitsPost: () => false },
@@ -647,6 +669,16 @@ beforeEach(() => {
     clearFactoryHold: createClearFactoryHold({
       hold: factoryHold,
       onMayStart: () => {},
+    }),
+    readGithubNow: createReadGithubNow({
+      settings: settingsRepository,
+      status: createGithubIntakeStatus({
+        settings: settingsRepository,
+        clock: { now: () => new Date("2026-12-18T09:00:00.000Z") },
+        held: () => factoryHold.active(),
+      }),
+      requestIssues: () => {},
+      requestPullRequests: () => {},
     }),
     reserveUpdate: updateRun.reserve,
     cancelUpdate: updateRun.cancel,

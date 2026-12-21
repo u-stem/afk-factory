@@ -27,6 +27,7 @@ import { fetchFactory } from "@/client/features/factory/api/factory-api";
 import { AutoRunSwitch } from "@/client/features/factory/components/auto-run-switch";
 import { FactoryNotice } from "@/client/features/factory/components/factory-notice";
 import { useFactorySwitch } from "@/client/features/factory/hooks/use-factory-switch";
+import { useGithubSync } from "@/client/features/factory/hooks/use-github-sync";
 import { livePollingInterval } from "@/client/features/factory/lib/live-polling";
 import { AddProductDialog } from "@/client/features/products/components/add-product-dialog";
 import { useAddProductDialog } from "@/client/features/products/hooks/use-add-product-dialog";
@@ -164,6 +165,11 @@ export function AppShell() {
     factory?.settings.pullRequestReview ?? false,
     "PR のレビューを切り替えられませんでした。もう一度お試しください。",
   );
+  // ラベルを付けた Issue と PR の同期。一覧の上の帯の「同期」と ⌘K で共有し、どちらから押しても、アイコンが回るようにする。
+  const githubSync = useGithubSync(factory?.githubIntake, {
+    issues: issueIntake.checked,
+    pullRequests: pullRequestReview.checked,
+  });
   const matchRoute = useMatchRoute();
   // 開いているプロダクトのページか、その設定の画面のプロダクト。
   const productPage = matchRoute({ to: "/products/$id", fuzzy: true });
@@ -248,7 +254,13 @@ export function AppShell() {
       <PageCommandsProvider>
         {/* 設定の入切を、設定の画面のページへ渡す。 */}
         <ShellSwitchesProvider
-          value={{ keepAwake, issueIntake, pullRequestReview, notifications }}
+          value={{
+            keepAwake,
+            issueIntake,
+            pullRequestReview,
+            notifications,
+            githubSync,
+          }}
         >
           <SidebarProvider defaultOpen={readSidebarOpen(document.cookie)}>
             <AppSidebar
@@ -292,6 +304,7 @@ export function AppShell() {
               onAddProduct={addProduct}
               products={loadedItems(products)}
               onStartAway={away.start}
+              onSyncGithub={githubSync.available ? githubSync.sync : undefined}
               onOpenLastAway={
                 factory !== null && factory.hasLastAway
                   ? () => navigate({ to: "/welcome-back" })

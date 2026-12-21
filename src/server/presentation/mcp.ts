@@ -41,6 +41,7 @@ import {
   autoRunState,
   factoryStatus,
   finishedList,
+  githubIntakeState,
   metrics,
   metricsSeries,
   productList,
@@ -57,6 +58,7 @@ import {
   seriesFailureErrors,
   toInvalidTypes,
 } from "@/server/presentation/responses/errors";
+import { toGithubIntakeResponse } from "@/server/presentation/responses/factory";
 import { toProductSummaryResponse } from "@/server/presentation/responses/products";
 import { resumesAtOf, toIsoOrNull } from "@/server/presentation/responses/time";
 import {
@@ -104,6 +106,7 @@ export type McpUseCases = Pick<
   | "getFactory"
   | "getMetrics"
   | "getMetricsSeries"
+  | "readGithubNow"
 > & {
   /** 繰り返している失敗。リポジトリと失敗の種類で分け、失敗した検証の名前は持たない。 */
   readonly getRepeatedFailuresByKind: GetRepeatedFailures;
@@ -949,6 +952,24 @@ function registerTools(
       respond(() =>
         withItem(id, async (itemId) =>
           acknowledge(await useCases.uncancelWorkItem(itemId)),
+        ),
+      ),
+  );
+
+  server.registerTool(
+    "read_github_now",
+    {
+      title: "Read the labeled Issues and pull requests now",
+      description:
+        "Ask the factory to read the Issues and the pull requests that carry its label now, instead of waiting for the next read (every 5 minutes). Use it right after you put the label on an Issue or a pull request. It does not wait for the read to end: for the Issues and for the pull requests, it returns whether a read is running or asked for (reading), whether the read waits because the factory holds new work for an update and starts once the hold ends (held, reading is false meanwhile), when the last read ended (lastReadAt, null before the first read since the server started) and whether that read could not read a repository (failed). A kind that the user turned off in the settings is not read, and its reading stays false. Asking again while a read runs does not start a second read at the same time. Items that the read adds appear in list_work_items.",
+      outputSchema: githubIntakeState,
+      annotations: WRITE,
+    },
+    () =>
+      respond(() =>
+        success(
+          githubIntakeState,
+          toGithubIntakeResponse(useCases.readGithubNow()),
         ),
       ),
   );
