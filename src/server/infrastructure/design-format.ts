@@ -14,7 +14,7 @@ const designAsked = z.object({
   openQuestions: z.array(z.string()),
 });
 
-// 分ける案の形。頼む形(`designAsked`)には、まだ足していない。足すと、エージェントが案を書き始めるため。
+// 保存した分ける案の形。頼む形(`designAsked`)には、まだ足していない。足すと、エージェントが案を書き始めるため。
 // 長さと件数の上限と、子どうしの組み立ては、ここに書かない(domain の `readDesign`)。
 const childSchema = z.object({
   title: z.string(),
@@ -30,14 +30,12 @@ const splitSchema = z.object({
 
 // エージェントの出力を読む形。頼む形(`designAsked`)より、意図して緩い。
 // 並びの欄は、省かれたら空とみなす。要約と方針は、なくてはならない。
-// 分ける案は、省かれたら、子がなく、分けない理由も空の案とみなす(`readDesign`)。
-// 頼む形に案の欄を足すまでは、形の合わない案も、省かれたものとみなす。
-// 上限を超えた案と、組み立てが合わない案も、`parse` が省かれたものとみなす。
-// 頼んでいない欄の誤りで、案の欄を足す前は受け取れた答えを、頼み直さないため。
+// 頼む形に分ける案の欄を足すまでは、付いてきた案を、正しい形のものも含めて、いつも捨てる。
+// 人が門で案を見られないうちに、案を承認して子が足されることのないようにするため。
+// 案の欄は、この形に書かないので、読むときに落ちる。
 const draftSchema = designAsked.extend({
   files: designAsked.shape.files.default([]),
   openQuestions: designAsked.shape.openQuestions.default([]),
-  split: splitSchema.optional().catch(undefined),
 });
 
 /**
@@ -48,13 +46,7 @@ export const DESIGN_FORMAT: DesignFormat = {
   parse(value, context) {
     const parsed = draftSchema.safeParse(value);
     if (!parsed.success) return { kind: "invalid" };
-    const reading = readDesign(parsed.data, context);
-    if (reading.kind === "read" || parsed.data.split === undefined) {
-      return reading;
-    }
-    // 頼む形に案の欄を足すまでは、案を受け取れなければ、案を除いて読み直す。
-    // 案のほかの欄の誤りは、読み直しても残るので、今までと同じに頼み直す。
-    return readDesign({ ...parsed.data, split: undefined }, context);
+    return readDesign(parsed.data, context);
   },
 };
 

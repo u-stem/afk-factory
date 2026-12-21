@@ -106,16 +106,8 @@ describe("DESIGN_FORMAT.parse", () => {
 describe("DESIGN_FORMAT.parse with a split", () => {
   const ONE_CRITERION = { criteriaCount: 1, splittable: true };
 
-  test("reads the split of an answer, against the context", () => {
-    expect(
-      DESIGN_FORMAT.parse({ ...VALID, split: SPLIT }, ONE_CRITERION),
-    ).toEqual({
-      kind: "read",
-      design: { ...VALID, split: SPLIT },
-    });
-  });
-
   test.each([
+    ["a split of the right shape", SPLIT, ONE_CRITERION],
     [
       "children of an item that cannot split",
       SPLIT,
@@ -137,15 +129,12 @@ describe("DESIGN_FORMAT.parse with a split", () => {
       },
       { criteriaCount: DESIGN_FIELD_LIMITS.children + 1, splittable: true },
     ],
-  ])(
-    "reads a split with %s as no split, while the split is not asked for",
-    (_case, split, context) => {
-      expect(DESIGN_FORMAT.parse({ ...VALID, split }, context)).toEqual({
-        kind: "read",
-        design: VALID,
-      });
-    },
-  );
+  ])("drops %s, while the split is not asked for", (_case, split, context) => {
+    expect(DESIGN_FORMAT.parse({ ...VALID, split }, context)).toEqual({
+      kind: "read",
+      design: VALID,
+    });
+  });
 
   test("still refuses the other fields when it leaves the split out", () => {
     expect(
