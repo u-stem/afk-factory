@@ -273,17 +273,31 @@ describe("computeMetrics of the pull requests by the pre-PR review", () => {
     expect(groups.without_must.pullRequestCount).toBe(1);
   });
 
-  test("takes no labels from earlier records that did not review or cannot tell their findings", () => {
+  test("takes no labels from an earlier record that did not review", () => {
     const groups = byResult(
       [pullRequest("a")],
-      [
-        { runId: "a", record: skipped() },
-        reviewedAt("a", null),
-        reviewedAt("a", ["nits"]),
-      ],
+      [{ runId: "a", record: skipped() }, reviewedAt("a", ["nits"])],
     );
 
     expect(groups.without_must.pullRequestCount).toBe(1);
+  });
+
+  test("puts a pull request in not_reviewed when an earlier review cannot tell its findings and none saw a must", () => {
+    const groups = byResult(
+      [pullRequest("a")],
+      [reviewedAt("a", null), reviewedAt("a", ["nits"])],
+    );
+
+    expect(groups.not_reviewed.pullRequestCount).toBe(1);
+  });
+
+  test("puts a pull request in with_must when an earlier review cannot tell its findings but another saw a must", () => {
+    const groups = byResult(
+      [pullRequest("a")],
+      [reviewedAt("a", ["must"]), reviewedAt("a", null), reviewedAt("a", [])],
+    );
+
+    expect(groups.with_must.pullRequestCount).toBe(1);
   });
 
   test.each([

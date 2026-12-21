@@ -241,6 +241,7 @@ export function prePrReviewRecordOf(review: PrePrReview): PrePrReviewRecord {
  * 指摘を直してから push した実行は、push したコミットが、レビューしたコミットの後になる。そのため、コミットでは結ばない。
  * 印は、レビューした記録のうち、指摘について言える記録の印を、すべて合わせたものである。
  * 直した後の最後のレビューに `must` がなくても、前のレビューが `must` を見ていれば、`must` を含む。
+ * 前のレビューに、指摘について言えないものがあり、どのレビューも `must` を見ていなければ、`must` がないとは言えないので、null を返す。
  *
  * @param records 実行の PR 前のレビューの記録。記録した順に並べる。
  * @returns 合わせた指摘の印。記録がないか、最後の記録が見送り、失敗、指摘について言えないレビューなら null。
@@ -250,9 +251,32 @@ export function prePrFindingLabelsOfRun(
 ): readonly FindingLabel[] | null {
   const last = records.at(-1);
   if (last?.outcome !== "reviewed" || last.findingLabels === null) return null;
-  return records.flatMap((record) =>
-    record.outcome === "reviewed" ? (record.findingLabels ?? []) : [],
+  const reviewed = records.flatMap((record) =>
+    record.outcome === "reviewed" ? [record.findingLabels] : [],
   );
+  const labels = reviewed.flatMap((one) => one ?? []);
+  if (!labels.includes("must") && reviewed.includes(null)) return null;
+  return labels;
+}
+
+/**
+ * PR 前のレビューの記録を、実行ごとにまとめる。
+ *
+ * PR を分ける数字と、PR 前と PR 後の突き合わせが、同じまとめ方で結ぶように、どちらもこれを使う。
+ *
+ * @param entries 実行ごとの記録。同じ実行の記録は、記録した順に並べる。
+ * @returns 実行の ID ごとの、記録した順の記録。
+ */
+export function prePrRecordsByRun(
+  entries: PrePrReviewInput["atPullRequests"],
+): ReadonlyMap<string, readonly PrePrReviewRecord[]> {
+  const byRun = new Map<string, PrePrReviewRecord[]>();
+  for (const { runId, record } of entries) {
+    const found = byRun.get(runId);
+    if (found === undefined) byRun.set(runId, [record]);
+    else found.push(record);
+  }
+  return byRun;
 }
 
 /**
@@ -479,11 +503,11 @@ type PrePrResultKey = (typeof PRE_PR_RESULT_KEYS)[number];
 type PrePrReviewAgreement = {
   /** 数えた組の数。どちらかのレビューが、指摘について何も言えない組は入らない。 */
   readonly pairCount: number;
-  /** どちらも `must` を見た。 */
+  /** どちらも `must` を見た。PR 前が見て直した `must` と、PR 後が見た別の `must` の組を含む。 */
   readonly bothMust: number;
   /** PR 前だけが `must` を見た。PR 前のレビューが見て、push の前に直したものを含む。 */
   readonly preOnlyMust: number;
-  /** PR 後だけが `must` を見た。PR 前のレビューが見逃したもの。 */
+  /** PR 後だけが `must` を見た。PR 前のレビューが、1件も `must` を見なかった組である。 */
   readonly postOnlyMust: number;
   /** どちらも `must` を見なかった。 */
   readonly neitherMust: number;
@@ -908,12 +932,7 @@ function computePrePrReviewMetrics(
     if (record.outcome === "failed") failureReasonCounts[record.reason] += 1;
     if (record.outcome === "skipped") skipReasonCounts[record.reason] += 1;
   }
-  const recordsOfRun = new Map<string, PrePrReviewRecord[]>();
-  for (const { runId, record } of input.atPullRequests) {
-    const found = recordsOfRun.get(runId);
-    if (found === undefined) recordsOfRun.set(runId, [record]);
-    else found.push(record);
-  }
+  const recordsOfRun = prePrRecordsByRun(input.atPullRequests);
   const groupOf = (key: PrePrResultKey) =>
     pullRequestGroupMetrics(
       pullRequests.filter(

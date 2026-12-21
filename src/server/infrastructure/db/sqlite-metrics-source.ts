@@ -32,8 +32,8 @@ import {
   type MetricsScope,
   MODEL_CALL_GROUPS_READ,
   prePrFindingLabelsOfRun,
+  prePrRecordsByRun,
   type PrePrReviewPair,
-  type PrePrReviewRecord,
   prePrReviewRecordOf,
   type PullRequestOutcome,
   type ReviewOutcome,
@@ -682,15 +682,12 @@ function readPrePrPairs(
       desc(creationRuns.id),
     )
     .all();
-  const recordsOfRun = new Map<string, PrePrReviewRecord[]>();
-  for (const { runId, record } of readPrePrRecordsOfRuns(
-    db,
-    rows.map((row) => row.creationRunId),
-  )) {
-    const found = recordsOfRun.get(runId);
-    if (found === undefined) recordsOfRun.set(runId, [record]);
-    else found.push(record);
-  }
+  const recordsOfRun = prePrRecordsByRun(
+    readPrePrRecordsOfRuns(
+      db,
+      rows.map((row) => row.creationRunId),
+    ),
+  );
   const seen = new Set<string>();
   return rows.flatMap((row) => {
     if (seen.has(row.reviewId)) return [];
