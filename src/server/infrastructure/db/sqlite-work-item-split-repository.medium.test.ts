@@ -262,6 +262,37 @@ describe("the parent of the children", () => {
       closures: createSqliteIssueClosureStore(db).listPending().length,
     }).toEqual({ parent: "awaiting_children", closures: 0 });
   });
+
+  test("is done, and its Issue is to be closed, when it is restored after every child is done", () => {
+    approve();
+    items.markDeleted("parent", NOW);
+    finishChild("child-1", "done");
+    finishChild("child-2", "done");
+    const restoredAt = new Date("2026-12-21T11:00:00.000Z");
+
+    expect(items.restore("parent", restoredAt)).toBe(true);
+    expect({
+      parent: items.findById("parent")?.status,
+      changedAt: db.values(
+        sql`SELECT changed_at FROM work_item_status_changes WHERE work_item_id = 'parent' AND to_status = 'done'`,
+      ),
+      closures: createSqliteIssueClosureStore(db).listPending().length,
+    }).toEqual({
+      parent: "done",
+      changedAt: [[restoredAt.getTime()]],
+      closures: 1,
+    });
+  });
+
+  test("keeps waiting when it is restored before every child is done", () => {
+    approve();
+    items.markDeleted("parent", NOW);
+    finishChild("child-1", "done");
+
+    items.restore("parent", LATER);
+
+    expect(items.findById("parent")?.status).toBe("awaiting_children");
+  });
 });
 
 describe("the reads", () => {
@@ -301,5 +332,38 @@ describe("purgeDeletedBefore", () => {
       splits.findParentOf("child-2"),
       items.findById("child-2")?.status,
     ]).toEqual([undefined, undefined, "todo"]);
+  });
+
+  test("finishes the parent when the children left are all done", () => {
+    approve();
+    finishChild("child-1", "done");
+    items.markDeleted("child-2", NOW);
+    const nowMs = Date.UTC(2026, 11, 22);
+
+    items.purgeDeletedBefore(LATER.getTime(), nowMs);
+
+    expect({
+      children: splits.listChildren("parent").map((child) => child.childId),
+      parent: items.findById("parent")?.status,
+      changedAt: db.values(
+        sql`SELECT changed_at FROM work_item_status_changes WHERE work_item_id = 'parent' AND to_status = 'done'`,
+      ),
+      closures: createSqliteIssueClosureStore(db).listPending().length,
+    }).toEqual({
+      children: ["child-1"],
+      parent: "done",
+      changedAt: [[nowMs]],
+      closures: 1,
+    });
+  });
+
+  test("keeps the parent waiting when no child is left", () => {
+    approve();
+    items.markDeleted("child-1", NOW);
+    items.markDeleted("child-2", NOW);
+
+    items.purgeDeletedBefore(LATER.getTime(), LATER.getTime());
+
+    expect(items.findById("parent")?.status).toBe("awaiting_children");
   });
 });

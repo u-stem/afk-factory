@@ -1780,7 +1780,7 @@ const apiUseCases: ApiUseCases = {
     onJudgementWaiting: routePatternsSoon,
   }),
   deleteWorkItem: createDeleteWorkItem({ repository, clock: systemClock }),
-  restoreWorkItem: createRestoreWorkItem({ repository }),
+  restoreWorkItem: createRestoreWorkItem({ repository, clock: systemClock }),
   moveWorkItem: createMoveWorkItem({ repository }),
   addProduct: createAddProduct({
     repository: productRepository,

@@ -464,7 +464,7 @@ beforeEach(() => {
       clock: systemClock,
     }),
     deleteWorkItem: createDeleteWorkItem({ repository, clock: systemClock }),
-    restoreWorkItem: createRestoreWorkItem({ repository }),
+    restoreWorkItem: createRestoreWorkItem({ repository, clock: systemClock }),
     moveWorkItem: createMoveWorkItem({ repository }),
     addProduct: createAddProduct({ repository: productRepository, ...ports }),
     listProducts: createListProducts({ repository: productRepository }),

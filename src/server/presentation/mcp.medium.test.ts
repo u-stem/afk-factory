@@ -265,7 +265,7 @@ beforeEach(async () => {
       delete: createDeleteWorkItem({ repository, clock: systemClock }),
       workItems: repository,
     }),
-    restoreWorkItem: createRestoreWorkItem({ repository }),
+    restoreWorkItem: createRestoreWorkItem({ repository, clock: systemClock }),
     retryWorkItem: createRetryWorkItem({
       workItems: repository,
       runs: runRepository,

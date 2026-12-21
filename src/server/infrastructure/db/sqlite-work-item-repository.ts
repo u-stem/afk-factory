@@ -348,9 +348,7 @@ export function recordStatusChange(
   if (to === "done") finishParentIfChildrenDone(tx, id, change.at);
 }
 
-// 分けた子が完了へ移ったときに、親を確かめる。親が子の完了待ちで、子がすべて完了なら、同じトランザクションで親を完了にする。
-// 親の元の Issue を閉じる予定も足す。閉じるのは、背景の回(`close-issues.ts`)である。
-// 中止か失敗の子が1つでもあれば、親は待ったままにする。人が決めるまで、自動では完了にしない。
+// 分けた子が完了へ移ったときに、親を確かめる。
 // 子の状態は、呼ぶ側が書いた後なので、今の子の状態が完了として読める。親は子でない(孫に分けない)ので、呼び直しは1段で止まる。
 function finishParentIfChildrenDone(
   tx: Transaction,
@@ -362,12 +360,24 @@ function finishParentIfChildrenDone(
     .from(workItemSplitChildren)
     .where(eq(workItemSplitChildren.childId, childId))
     .get();
-  if (link === undefined) return;
+  if (link !== undefined) finishParentWhenChildrenDone(tx, link.parentId, at);
+}
+
+// 親が子の完了待ちで、子がすべて完了なら、同じトランザクションで親を完了にする。子の項目でも、分けていない項目でも、何もしない。
+// 親の元の Issue を閉じる予定も足す。閉じるのは、背景の回(`close-issues.ts`)である。
+// 中止か失敗の子が1つでもあれば、親は待ったままにする。人が決めるまで、自動では完了にしない。
+// 子が完了へ移るときのほかに、親をごみ箱から戻すときと、子を完全に消したときにも呼ぶ。
+// どちらも、子はもう完了へ移らないので、ここで確かめないと、親を完了にする機会が来ないため。
+function finishParentWhenChildrenDone(
+  tx: Transaction,
+  parentId: string,
+  at: Date,
+): void {
   const rows = tx
     .select({ status: workItems.status })
     .from(workItemSplitChildren)
     .innerJoin(workItems, eq(workItems.id, workItemSplitChildren.childId))
-    .where(eq(workItemSplitChildren.parentId, link.parentId))
+    .where(eq(workItemSplitChildren.parentId, parentId))
     .all();
   // 読めない状態の子は、完了とみなさない。黙って数から外すと、残りの子だけで親を完了にしてしまうため。
   const statuses = rows.map((row) => row.status).filter(isWorkItemStatus);
@@ -377,7 +387,7 @@ function finishParentIfChildrenDone(
     .set({ status: "done", finishedAt: at })
     .where(
       and(
-        eq(workItems.id, link.parentId),
+        eq(workItems.id, parentId),
         eq(workItems.status, "awaiting_children"),
         // ごみ箱の親は、完了にせず、元の Issue を閉じる予定も足さない。
         isNull(workItems.deletedAt),
@@ -386,7 +396,7 @@ function finishParentIfChildrenDone(
     .returning({ id: workItems.id })
     .all();
   if (finished.length === 0) return;
-  recordStatusChange(tx, link.parentId, "awaiting_children", "done", {
+  recordStatusChange(tx, parentId, "awaiting_children", "done", {
     at,
     actor: "factory",
     reason: "children_done",
@@ -663,14 +673,23 @@ export function createSqliteWorkItemRepository(
       return marked.length > 0;
     },
 
-    restore(id) {
-      const found = db
-        .update(workItems)
-        .set({ deletedAt: null })
-        .where(eq(workItems.id, id))
-        .returning({ id: workItems.id })
-        .all();
-      return found.length > 0;
+    restore(id, restoredAt) {
+      // 印を外すのと、親を完了にするかの確かめを、1つのトランザクションにする。IMMEDIATE で始める理由は `move` と同じ。
+      return db.transaction(
+        (tx) => {
+          const found = tx
+            .update(workItems)
+            .set({ deletedAt: null })
+            .where(eq(workItems.id, id))
+            .returning({ id: workItems.id })
+            .all();
+          if (found.length === 0) return false;
+          // ごみ箱にある間に子がすべて完了した親は、ここで完了にする。
+          finishParentWhenChildrenDone(tx, id, restoredAt);
+          return true;
+        },
+        { behavior: "immediate" },
+      );
     },
 
     purgeDeletedBefore(thresholdMs, nowMs) {
@@ -718,6 +737,17 @@ export function createSqliteWorkItemRepository(
           // 分割の子の行は、子と親の分割を指すので、分割より先に消す。消す項目が子でも親でも消す。
           // 親だけを消すと、残った子は親への結びを失う。子は、ふつうの項目として残る。
           // 分割の行は、親と、設計を書いた実行を指すので、実行より先に消す。
+          // 消える子の親のうち、消えずに残る親は、子の行を消した後に確かめ直す。残りの子がすべて完了なら、親を完了にするため。
+          const waitingParents = tx
+            .selectDistinct({ id: workItemSplitChildren.parentId })
+            .from(workItemSplitChildren)
+            .where(
+              and(
+                inArray(workItemSplitChildren.childId, expiredIds),
+                notInArray(workItemSplitChildren.parentId, expiredIds),
+              ),
+            )
+            .all();
           tx.delete(workItemSplitChildren)
             .where(
               or(
@@ -726,6 +756,9 @@ export function createSqliteWorkItemRepository(
               ),
             )
             .run();
+          for (const parent of waitingParents) {
+            finishParentWhenChildrenDone(tx, parent.id, new Date(nowMs));
+          }
           tx.delete(workItemSplits)
             .where(inArray(workItemSplits.parentId, expiredIds))
             .run();

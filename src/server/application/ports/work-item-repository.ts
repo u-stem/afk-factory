@@ -231,14 +231,23 @@ export interface WorkItemRepository {
   /** 削除の印のない項目に、印を付ける。付けたら true、項目がないか印が付いていれば false を返す。 */
   markDeleted(id: string, deletedAt: Date): boolean;
 
-  /** 削除の印を外す。項目があれば true を返す。印のない項目も true にする。 */
-  restore(id: string): boolean;
+  /**
+   * 削除の印を外す。項目があれば true を返す。印のない項目も true にする。
+   *
+   * 戻した項目が子の完了待ちの親で、子がすべて完了していれば、同じトランザクションで親を完了にし、元の Issue を閉じる予定を足す。
+   * ごみ箱の親は、子が完了へ移っても完了にしないので、戻すときに確かめ直す。
+   *
+   * @param id 戻す項目の ID。
+   * @param restoredAt 戻した時刻。親を完了にするときの、完了の時刻と履歴の時刻にする。
+   */
+  restore(id: string, restoredAt: Date): boolean;
 
   /**
    * 削除の時刻(UTC のミリ秒)が `thresholdMs` 以前の行を、状態の履歴と実行と一緒に完全に消す。消した作業項目の数を返す。
    *
    * 消す実行ごとに、worktree、ブランチ、実行のフォルダを片付ける予定(時刻は `nowMs`)を、同じトランザクションで足す。
    * 一時停止のままの実行も、ほかの実行と同じく片付ける。
+   * 消した子の親が残り、子の完了待ちで、残りの子がすべて完了なら、同じトランザクションで親を完了にする(時刻は `nowMs`)。
    */
   purgeDeletedBefore(thresholdMs: number, nowMs: number): number;
 
