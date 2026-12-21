@@ -17,6 +17,16 @@ describe("reviewHandoffLine", () => {
     ).toBe("指摘3件を #18 の修正に渡しました");
   });
 
+  test("says that a review stopped without running the code when its findings went on", () => {
+    expect(
+      reviewHandoffLine({ outcome: "handed_off", findingCount: 3 }, ORIGIN, {
+        stopped: true,
+      }),
+    ).toBe(
+      "レビューはコードを動かさずに止まりましたが、指摘3件を #18 の修正に渡しました",
+    );
+  });
+
   test("gives no line for a review that was not decided", () => {
     expect(reviewHandoffLine(null, ORIGIN)).toBeNull();
   });

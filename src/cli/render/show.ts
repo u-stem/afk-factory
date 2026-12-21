@@ -844,6 +844,7 @@ function handoffNote(
     reviewHandoffLine(run.handoff, originItem, {
       fixRereview: run.fixRereview,
       afterFix: run.reviewPost?.trigger === "fix",
+      stopped: run.reviewReport?.outcome === "stopped",
     }) ?? undefined
   );
 }
@@ -1481,6 +1482,7 @@ function prReviewLines(
   const handoff = reviewHandoffLine(run.handoff, detail, {
     fixRereview: run.fixRereview,
     afterFix: run.reviewPost?.trigger === "fix",
+    stopped: report.outcome === "stopped",
   });
   const counts = report.unstructured
     ? []

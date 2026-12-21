@@ -1093,12 +1093,20 @@ describe("the reasons that nothing is handed off", () => {
     expect(await outcomeOf()).toBe("incomplete_report");
   });
 
-  test("records a review that did not run to the end", async () => {
+  test("records a review that stopped without running the code and left no finding", async () => {
     db.run(
-      sql`UPDATE runs SET review_report = ${JSON.stringify(report({ outcome: "stopped", stopReason: "x" }))} WHERE id = 'run-review'`,
+      sql`UPDATE runs SET review_report = ${JSON.stringify(report({ outcome: "stopped", stopReason: "x", findings: [] }))} WHERE id = 'run-review'`,
     );
 
     expect(await outcomeOf()).toBe("incomplete_report");
+  });
+
+  test("hands off the findings of a review that stopped without running the code", async () => {
+    db.run(
+      sql`UPDATE runs SET review_report = ${JSON.stringify(report({ outcome: "stopped", stopReason: "x", executed: false }))} WHERE id = 'run-review'`,
+    );
+
+    expect(await outcomeOf()).toBe("handed_off");
   });
 
   test("records the switch that is off, without reading the pull request", async () => {

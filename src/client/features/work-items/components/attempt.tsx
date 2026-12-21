@@ -135,6 +135,7 @@ export function Attempt({
           {
             fixRereview: run.fixRereview,
             afterFix: run.reviewPost?.trigger === "fix",
+            stopped: run.reviewReport?.outcome === "stopped",
           },
         );
   return (
