@@ -5,6 +5,7 @@ import {
   mkdtempSync,
   readdirSync,
   readFileSync,
+  readlinkSync,
   rmSync,
   writeFileSync,
 } from "node:fs";
@@ -84,6 +85,18 @@ beforeEach(async () => {
 
 afterEach(() => {
   rmSync(root, { recursive: true, force: true });
+});
+
+describe("writeFakes", () => {
+  // macOS が新しい実行ファイルの初回の起動を検査する時間を、置き場ごとに払わないため。
+  test("places every command as a link to one shared entry", () => {
+    const commands = ["afkctl", "caffeinate", "claude", "gh", "git"];
+    const targets = commands.map((name) => readlinkSync(join(fakes.bin, name)));
+
+    expect(new Set(targets)).toEqual(
+      new Set([join(import.meta.dir, "fake-entry.sh")]),
+    );
+  });
 });
 
 async function run(command: string, args: readonly string[]): Promise<string> {
@@ -407,7 +420,9 @@ describe("afkctl wrapper", () => {
 
     test("never touches launchd: it does not run launchctl", async () => {
       expect(
-        readFileSync(join(fakes.bin, "afkctl"), "utf8").includes("launchctl"),
+        readFileSync(join(fakes.bin, "afkctl.body"), "utf8").includes(
+          "launchctl",
+        ),
       ).toBe(false);
     });
   });
