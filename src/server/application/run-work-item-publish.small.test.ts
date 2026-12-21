@@ -142,8 +142,8 @@ type Options = {
   ) => Promise<PackageLookup>;
   /** 足した依存の確かめ全体の期限の合図。省くと、出ない。 */
   readonly deadline?: AbortSignal;
-  /** true なら、設定の「PR のレビュー」を入れ、項目のプロダクトを、ラベルを読めるプロダクトにする。 */
-  readonly pullRequestReview?: true;
+  /** 設定の「PR のレビュー」。渡すと、入れても切っても、項目のプロダクトを、ラベルを読めるプロダクトにする。省くと、切って、プロダクトも読めない。 */
+  readonly pullRequestReview?: boolean;
   /** PR にラベルを足したときの答え。省くと、足せる。 */
   readonly labelAnswer?: { readonly ok: boolean; readonly detail: string };
 };
@@ -404,7 +404,7 @@ function setUp(options: Options = {}) {
               },
         listIntakeProducts: () => ({
           products:
-            options.pullRequestReview === true
+            options.pullRequestReview !== undefined
               ? [
                   {
                     id: "product-1",
@@ -1019,12 +1019,16 @@ describe("the post-PR review requested automatically", () => {
   });
 
   test("does not label while the pull request review is off", async () => {
-    const world = setUp({ changes: { [START]: [MANIFEST] } });
+    const world = setUp({
+      changes: { [START]: [MANIFEST] },
+      pullRequestReview: false,
+    });
 
     await world.run();
 
     expect(world.labels).toEqual([]);
     expect(world.finished[0]).not.toHaveProperty("autoReviewReasons");
+    expect(world.finished[0]).not.toHaveProperty("failureDetail");
   });
 
   test("still succeeds when the label could not be added, and leaves the reason", async () => {

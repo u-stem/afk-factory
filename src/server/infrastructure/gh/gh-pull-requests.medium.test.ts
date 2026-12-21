@@ -1608,16 +1608,29 @@ describe("addLabel", () => {
   });
 
   test.each([
-    ["a repository name out of shape", "acme/blog/extra", "afk-agent"],
-    ["a label with a line break", FULL_NAME, "afk\nagent"],
-  ])("refuses %s without running gh", async (_name, fullName, label) => {
-    expect(
-      await host({ command: fakeGh("") }).addLabel({
-        fullName,
-        number: 42,
-        label,
-      }),
-    ).toEqual({ ok: false, detail: `invalid label target: ${fullName}` });
-    expect(existsSync(join(folder, "args"))).toBe(false);
-  });
+    [
+      "a repository name out of shape",
+      "acme/blog/extra",
+      "afk-agent",
+      "invalid repository: acme/blog/extra",
+    ],
+    [
+      "a label with a line break",
+      FULL_NAME,
+      "afk\nagent",
+      'invalid label name: "afk\\nagent"',
+    ],
+  ])(
+    "refuses %s without running gh",
+    async (_name, fullName, label, detail) => {
+      expect(
+        await host({ command: fakeGh("") }).addLabel({
+          fullName,
+          number: 42,
+          label,
+        }),
+      ).toEqual({ ok: false, detail });
+      expect(existsSync(join(folder, "args"))).toBe(false);
+    },
+  );
 });

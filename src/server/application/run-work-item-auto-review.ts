@@ -56,6 +56,12 @@ export async function requestAutoReview(
   if (!settings.pullRequestReview) return { kind: "none" };
   const reasons = autoReviewReasons(input.risk, input.summary);
   if (reasons.length === 0) return { kind: "none" };
+  if (item.effectiveProductId === null) {
+    return {
+      kind: "failed",
+      note: "could not request the post-PR review: the item has no product",
+    };
+  }
   const product = deps.products
     .listIntakeProducts()
     .products.find((candidate) => candidate.id === item.effectiveProductId);

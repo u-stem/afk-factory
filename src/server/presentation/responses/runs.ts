@@ -185,7 +185,7 @@ export function toRunResponse(run: ListedRun) {
     changeSummary: toChangeSummaryResponse(run.changeSummary),
     // push した変更の危険度(`tier`)と、その理由(`code` は鍵、`reason` は日本語の文)。ファクトリーが固定の決まりで決めた値で、エージェントが書いた文ではない。画面の右の欄の「危険度」と、`afkctl show` が読む。決めていない実行は null。
     risk: toRiskResponse(run.risk),
-    // PR を作った実行が、PR 後のレビューを自動で頼んだ理由(`code` は鍵、`reason` は日本語の短い名前)。ファクトリーが固定の決まりで決めた値である。画面の右の欄の「PR 後のレビュー」と、`afkctl show` が読む。頼んでいない実行は null。
+    // PR を作った実行が、PR 後のレビューを自動で頼んだ理由(`code` は鍵、`reason` は日本語の短い名前)。ファクトリーが固定の決まりで決めた値である。画面の右の欄の「危険度」の下の1行と、`afkctl show` が読む。頼んでいない実行は null。
     autoReview:
       run.autoReviewReasons === null
         ? null

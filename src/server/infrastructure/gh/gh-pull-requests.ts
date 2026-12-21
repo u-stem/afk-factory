@@ -382,8 +382,14 @@ export function createGhPullRequests(options: {
     },
 
     async addLabel({ fullName, number, label }) {
-      if (!isFullName(fullName) || !LABEL_NAME.test(label)) {
-        return { ok: false, detail: `invalid label target: ${fullName}` };
+      if (!isFullName(fullName)) {
+        return { ok: false, detail: `invalid repository: ${fullName}` };
+      }
+      if (!LABEL_NAME.test(label)) {
+        return {
+          ok: false,
+          detail: `invalid label name: ${JSON.stringify(label)}`,
+        };
       }
       // Issue の API は、PR にも使える。ラベルを足すだけで、付いているほかのラベルは置き換えない。
       const added = await gh([

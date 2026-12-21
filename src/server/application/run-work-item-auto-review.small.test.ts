@@ -158,6 +158,21 @@ describe("requestAutoReview", () => {
     expect(labels).toEqual([]);
   });
 
+  test("answers a note without labeling when the item has no product", async () => {
+    const { context, labels } = setUp();
+
+    expect(
+      await requestAutoReview(
+        { ...context, item: { ...context.item, effectiveProductId: null } },
+        { number: 42, risk: HIGH, summary: summary(10) },
+      ),
+    ).toEqual({
+      kind: "failed",
+      note: "could not request the post-PR review: the item has no product",
+    });
+    expect(labels).toEqual([]);
+  });
+
   test("answers a note when the label could not be added", async () => {
     const { context, logs } = setUp({
       added: { ok: false, detail: "gh api failed: forbidden" },
