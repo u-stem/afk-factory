@@ -13,6 +13,7 @@ import {
   focusCurrentAction,
   OPENS_DIALOG,
 } from "@/client/features/work-items/components/detail-actions";
+import { ChildrenSection } from "@/client/features/work-items/components/detail-children-section";
 import { DetailDialogs } from "@/client/features/work-items/components/detail-dialogs";
 import { DetailProperties } from "@/client/features/work-items/components/detail-properties";
 import { DetailResult } from "@/client/features/work-items/components/detail-result";
@@ -318,7 +319,13 @@ function WorkItemDetailView({
         {/* 見出しのまとまりから本文までの間は、ほかの画面の最初の節までの間とそろえる(docs/ui/principles.md の「見出し」)。 */}
         <div className="mt-9">
           {tab === "description" ? (
-            <Description source={item.description} />
+            <>
+              <Description source={item.description} />
+              <ChildrenSection
+                children={item.children}
+                progress={item.childrenProgress}
+              />
+            </>
           ) : tab === "result" ? (
             <>
               {/* 広い幅では、目次は右の欄にある。狭い幅だけ、タブの直下に、閉じた目次を置く。 */}

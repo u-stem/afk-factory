@@ -5,6 +5,7 @@ import {
   type DesignView,
   GATE_DOCUMENT_TEXTS,
   type GateDocument,
+  proposesSplit,
   type RequirementsView,
 } from "@/shared/gate-document-text";
 import {
@@ -136,15 +137,27 @@ export function gateConflictMessage(
 /**
  * 承認のボタンの近くに添える、承認の効き目の1行。
  *
- * 決まっていない点があるときだけ出す。承認が、文書の勧めを受け入れることになるため(実装の頼みにも、そう伝える)。
+ * 子に分ける案のある設計と、決まっていない点があるときだけ出す。
+ * 分ける案は、承認で子を足し、項目が子を待つことを言う。決まっていない点は、承認が、文書の勧めを受け入れることになるため(実装の頼みにも、そう伝える)。
+ * 両方あるときは、分ける案の文を先に、1つの段落にする。
  *
  * @param gate 確認を待っている実行と文書(`gateOf`)。
  * @returns 1行の文。決まっていない点がなければ undefined。
  */
-export function approvalEffectOf(
-  gate: Pick<Gate<unknown>, "document" | "content">,
-): string | undefined {
-  return gate.content.openQuestions.length === 0
-    ? undefined
-    : GATE_DOCUMENT_TEXTS[gate.document].approvalEffect;
+export function approvalEffectOf(gate: GateContent): string | undefined {
+  const parts = [
+    ...(gate.document === "design" &&
+    gate.content.split !== null &&
+    proposesSplit(gate.content)
+      ? [splitApprovalEffect(gate.content.split.children.length)]
+      : []),
+    ...(gate.content.openQuestions.length === 0
+      ? []
+      : [GATE_DOCUMENT_TEXTS[gate.document].approvalEffect]),
+  ];
+  return parts.length === 0 ? undefined : parts.join("");
 }
+
+// 子に分ける案のある設計の、承認の効き目の文。承認すると、子を足し、項目は子の完了を待つ。
+const splitApprovalEffect = (count: number): string =>
+  `承認すると、子の作業項目を${count}件足し、この項目は子がすべて完了するのを待ちます。`;

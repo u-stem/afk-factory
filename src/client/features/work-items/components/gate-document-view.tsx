@@ -6,14 +6,19 @@ import { Phrases } from "@/client/components/phrases";
 import { RenderGuard } from "@/client/components/render-guard";
 import { AgentMarkdown } from "@/client/features/work-items/components/agent-markdown";
 import { UnverifiedList } from "@/client/features/work-items/components/review-result-view";
+import type { SplitDisclosure } from "@/client/features/work-items/hooks/use-split-disclosure";
 import { HEIGHT_REVEAL, SIDEBAR_LABEL_TRANSITION } from "@/client/lib/motion";
 import {
   DESIGN_SECTION_LABELS,
+  DESIGN_SPLIT_TEXTS,
   designLine,
   type DesignView,
+  orderedSplitChildren,
   REQUIREMENTS_SECTION_LABELS,
   requirementsLine,
   type RequirementsView,
+  splitCriteriaText,
+  splitDependsText,
 } from "@/shared/gate-document-text";
 import type { GateContent } from "@/shared/gate-review";
 
@@ -97,7 +102,7 @@ function RequirementsContent({
 }
 
 /**
- * 設計の中身。要約、方針、変える見込みのファイル、決まっていない点の順に出す。
+ * 設計の中身。要約、方針、変える見込みのファイル、決まっていない点、分ける案の順に出す。
  *
  * ファイルと決まっていない点がなければ、その節は出さない。
  * 要約と方針と決まっていない点は、Markdown として出す。PR 前のレビューの概要と同じ安全な経路で、リンクは押せる形にせず、画像は出さない。
@@ -106,7 +111,13 @@ function RequirementsContent({
  *
  * @param props `design` は、実行の設計。
  */
-function DesignContent({ design }: { design: DesignView }) {
+function DesignContent({
+  design,
+  disclosure,
+}: {
+  design: DesignView;
+  disclosure: SplitDisclosure;
+}) {
   return (
     <div className="space-y-3 pt-1 pb-2">
       <div>
@@ -145,6 +156,127 @@ function DesignContent({ design }: { design: DesignView }) {
           </div>
         </div>
       )}
+      <SplitContent split={design.split} disclosure={disclosure} />
+    </div>
+  );
+}
+
+type SplitChildView = NonNullable<DesignView["split"]>["children"][number];
+
+// 分ける案の子の1件。順番と題を太く、受け持つ受け入れ条件と頼る前の子を淡く出し、押すと説明を開く。
+// 題は、書かれたとおりの文字で出す。説明は、要約と同じ安全な経路の Markdown で出す。
+// 開閉は、実行の回の文書の行と同じ部品と動きである(`GateDocumentRow`)。門の画面が長くなりすぎないよう、初めは閉じておく。
+// 開閉の状態は、呼ぶ側が持つ(`useSplitDisclosure`)。
+function SplitChildRow({
+  child,
+  open,
+  onToggle,
+  bodyId,
+}: {
+  child: SplitChildView;
+  open: boolean;
+  onToggle: () => void;
+  bodyId: string;
+}) {
+  const depends = splitDependsText(child.dependsOn);
+  const numbers = [
+    splitCriteriaText(child.criteria),
+    ...(depends === undefined ? [] : [depends]),
+  ].join(" · ");
+  return (
+    <li>
+      <div className="-mx-2">
+        <button
+          type="button"
+          aria-expanded={open}
+          aria-controls={bodyId}
+          onClick={onToggle}
+          className="group/row flex w-full items-start gap-2 rounded-md px-2 py-1.5 text-left transition-[background-color] outline-none hover:bg-accent/60 focus-visible:ring-[3px] focus-visible:ring-ring/50 focus-visible:ring-inset active:bg-accent"
+        >
+          <span className="w-4 shrink-0 text-sm/5 font-medium text-muted-foreground tabular-nums">
+            {child.order}.
+          </span>
+          <span className="min-w-0 flex-1">
+            <span className="block text-sm/5 font-medium wrap-anywhere">
+              {child.title}
+            </span>
+            <span className="block text-xs/5 text-muted-foreground">
+              <Phrases text={numbers} />
+            </span>
+          </span>
+          <m.span
+            aria-hidden="true"
+            className="inline-flex h-5 shrink-0 items-center text-muted-foreground"
+            initial={false}
+            animate={{ rotate: open ? 90 : 0 }}
+            transition={SIDEBAR_LABEL_TRANSITION}
+          >
+            <ChevronRightIcon className="size-4" />
+          </m.span>
+        </button>
+      </div>
+      {/* `aria-controls` の先は、閉じている間も残す。 */}
+      <div id={bodyId}>
+        <AnimatePresence initial={false}>
+          {open && (
+            <m.div
+              key="split-child"
+              className="overflow-clip [overflow-clip-margin:4px]"
+              initial={{ height: 0, opacity: 0 }}
+              animate={{ height: "auto", opacity: 1 }}
+              exit={{ height: 0, opacity: 0 }}
+              transition={HEIGHT_REVEAL}
+            >
+              <div className="pt-1 pb-2 pl-6">
+                <Prose source={child.description} />
+              </div>
+            </m.div>
+          )}
+        </AnimatePresence>
+      </div>
+    </li>
+  );
+}
+
+/**
+ * 設計の分ける案。設計の文書の後に出す。
+ *
+ * 子に分ける案は、子を順番の順の番号付きの並びにする(`SplitChildRow`)。
+ * 分けない案は、分けない理由を1つの段落で出す。理由がなければ、何も出さない。
+ * 案の欄のない設計(今までに保存した設計)は、何も出さない。
+ */
+function SplitContent({
+  split,
+  disclosure,
+}: {
+  split: DesignView["split"];
+  disclosure: SplitDisclosure;
+}) {
+  if (split === null) return null;
+  if (split.children.length === 0) {
+    return split.noSplitReason === "" ? null : (
+      <div>
+        <Caption>{DESIGN_SPLIT_TEXTS.noSplitReason}</Caption>
+        <p className="mt-0.5 text-sm/relaxed wrap-anywhere whitespace-pre-wrap">
+          {split.noSplitReason}
+        </p>
+      </div>
+    );
+  }
+  return (
+    <div>
+      <Caption>{DESIGN_SPLIT_TEXTS.heading}</Caption>
+      <ol className="mt-1 space-y-0.5">
+        {orderedSplitChildren(split).map((child) => (
+          <SplitChildRow
+            key={child.order}
+            child={child}
+            open={disclosure.isOpen(child.order)}
+            onToggle={disclosure.toggleOf(child.order)}
+            bodyId={disclosure.bodyIdOf(child.order)}
+          />
+        ))}
+      </ol>
     </div>
   );
 }
@@ -154,14 +286,17 @@ function DesignContent({ design }: { design: DesignView }) {
  *
  * 実行の回の行を開いたときと、「要件の確認」「設計の確認」の節が、同じ中身を使う。
  *
- * @param props `document` は文書の名前、`content` はその文書。
+ * @param props `document` は文書の名前、`content` はその文書。`disclosure` は、設計の分ける案の、子ごとの説明の開閉(`useSplitDisclosure`)。
  */
-export function GateDocumentContent(props: GateContent) {
+export function GateDocumentContent({
+  disclosure,
+  ...props
+}: GateContent & { disclosure: SplitDisclosure }) {
   switch (props.document) {
     case "requirements":
       return <RequirementsContent requirements={props.content} />;
     case "design":
-      return <DesignContent design={props.content} />;
+      return <DesignContent design={props.content} disclosure={disclosure} />;
   }
 }
 
@@ -184,19 +319,21 @@ function lineOf(props: GateContent): string {
  * 開閉は、PR 前のレビューの行と同じ動きである(`HEIGHT_REVEAL`、`SIDEBAR_LABEL_TRANSITION`)。
  * 開閉の状態は、呼ぶ側が持つ(`RunGateDocument`)。
  *
- * @param props `document` と `content` は、実行の文書。`approvedText` は、承認した事実の文(`approvedTextOf`)。承認していなければ省く。`bodyId` は、開く中身の `id` で、ボタンの `aria-controls` が指す。`open` は中身が開いているか。`onToggle` は、行を押したときに呼ぶ。
+ * @param props `document` と `content` は、実行の文書。`approvedText` は、承認した事実の文(`approvedTextOf`)。承認していなければ省く。`bodyId` は、開く中身の `id` で、ボタンの `aria-controls` が指す。`open` は中身が開いているか。`onToggle` は、行を押したときに呼ぶ。`disclosure` は、設計の分ける案の、子ごとの説明の開閉。
  */
 export function GateDocumentRow({
   approvedText,
   bodyId,
   open,
   onToggle,
+  disclosure,
   ...document
 }: GateContent & {
   approvedText?: string | undefined;
   bodyId: string;
   open: boolean;
   onToggle: () => void;
+  disclosure: SplitDisclosure;
 }) {
   return (
     <div>
@@ -244,7 +381,7 @@ export function GateDocumentRow({
               exit={{ height: 0, opacity: 0 }}
               transition={HEIGHT_REVEAL}
             >
-              <GateDocumentContent {...document} />
+              <GateDocumentContent {...document} disclosure={disclosure} />
             </m.div>
           )}
         </AnimatePresence>

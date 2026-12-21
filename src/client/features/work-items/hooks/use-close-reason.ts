@@ -56,6 +56,7 @@ export function useCloseReason(
             if (!result.ok) {
               if (
                 result.reason === "conflict" ||
+                result.reason === "split_not_retryable" ||
                 result.reason === "not_found"
               ) {
                 await router.invalidate().catch(() => undefined);

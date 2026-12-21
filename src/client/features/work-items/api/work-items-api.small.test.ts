@@ -441,6 +441,26 @@ describe("operations that read a 409 strictly", () => {
   });
 });
 
+describe("retryWorkItem", () => {
+  test("tells that the item was split into children", async () => {
+    stubFetch(answerOf(409, { reason: "split_not_retryable" }));
+
+    expect(await retryWorkItem(ID)).toEqual({
+      ok: false,
+      reason: "split_not_retryable",
+    });
+  });
+
+  test.each([
+    ["another reason", { reason: "not_retryable" }],
+    ["a body that is not JSON", NOT_JSON],
+  ])("answers a 409 with %s with conflict", async (_, body) => {
+    stubFetch(answerOf(409, body));
+
+    expect(await retryWorkItem(ID)).toEqual({ ok: false, reason: "conflict" });
+  });
+});
+
 // 409 の本文を、`tolerant` で読む操作。本文が JSON として読めなくても、`conflict` にする。
 describe("operations that read a 409 tolerantly", () => {
   const operations = [

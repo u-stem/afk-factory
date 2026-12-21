@@ -5,11 +5,13 @@ import { PendingLabel } from "@/client/components/pending-label";
 import { Button } from "@/client/components/ui/button";
 import { GateDocumentContent } from "@/client/features/work-items/components/gate-document-view";
 import { useGateApproval } from "@/client/features/work-items/hooks/use-gate-approval";
+import { useSplitDisclosure } from "@/client/features/work-items/hooks/use-split-disclosure";
 import { approvalEffectOf } from "@/client/features/work-items/lib/gate-review";
 import { usePrefersReducedMotion } from "@/client/hooks/use-reduced-motion";
 import { MOTION_BUTTON_TRANSITION, tapMotion } from "@/client/lib/motion";
 import { cn } from "@/client/lib/utils";
 import {
+  approveLabelOf,
   GATE_DOCUMENT_TEXTS,
   REDO_FROM_REQUIREMENTS_TEXTS,
 } from "@/shared/gate-document-text";
@@ -17,6 +19,7 @@ import type { Gate } from "@/shared/gate-review";
 
 /**
  * 状況のタブの「要件の確認」「設計の確認」の節。要件か設計の門で止めた実行の文書を、開いて出し、最後に「この要件で進める」「この設計で進める」を置く。
+ * 子に分ける案のある設計は、承認のボタンを「分けて進める」にする(`approveLabelOf`)。押すと、子を足して、項目は子の完了を待つ。
  *
  * 知らせの帯の下、回の並びの上に置く。知らせの帯には操作を置かない(docs/ui/detail.md の「知らせの帯」)。
  * 承認のボタンは、文書を読んでから押す順にするため、節の最後に置く。送るのは、画面が見せている文書の指紋である。
@@ -47,6 +50,7 @@ export function GateReviewSection({
   const reduceMotion = usePrefersReducedMotion();
   const texts = GATE_DOCUMENT_TEXTS[gate.document];
   const effect = approvalEffectOf(gate);
+  const disclosure = useSplitDisclosure();
   const approval = useGateApproval(
     itemId,
     gate.run.id,
@@ -66,7 +70,7 @@ export function GateReviewSection({
         {texts.heading}
       </h2>
       <div className="mt-2">
-        <GateDocumentContent {...gate} />
+        <GateDocumentContent {...gate} disclosure={disclosure} />
       </div>
       <div className="mt-4">
         {effect === undefined ? null : (
@@ -81,7 +85,7 @@ export function GateReviewSection({
               {...tapMotion(reduceMotion)}
             >
               <PendingLabel pending={approval.pending} pendingText="承認中">
-                {texts.approveLabel}
+                {approveLabelOf(gate)}
               </PendingLabel>
             </m.button>
           </Button>

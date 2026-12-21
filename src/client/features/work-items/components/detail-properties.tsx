@@ -14,6 +14,7 @@ import {
   CauseProperty,
   DefectsProperty,
   OriginItemProperty,
+  ParentProperty,
   ReviewProperty,
 } from "@/client/features/work-items/components/detail-linked-properties";
 import {
@@ -277,6 +278,7 @@ export function DetailProperties({
           )}
         </Property>
       )}
+      <ParentProperty parent={item.parent} />
       <OriginItemProperty originItem={item.originItem} />
       <CauseProperty cause={item.cause} />
       <DefectsProperty defects={item.defects} />

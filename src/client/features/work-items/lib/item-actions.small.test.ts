@@ -188,6 +188,13 @@ describe("itemActionFailureOf", () => {
     expect(itemActionFailureOf("pause", "not_found").reload).toBe(true);
   });
 
+  test("tells, as afkctl does, that an item split into children cannot be retried", () => {
+    expect(itemActionFailureOf("retry", "split_not_retryable")).toEqual({
+      reload: true,
+      message: "子に分けた項目はやり直せません。",
+    });
+  });
+
   test.each([
     ["hold", "保留にできませんでした。もう一度お試しください。"],
     ["release", "保留を解けませんでした。もう一度お試しください。"],
@@ -309,6 +316,14 @@ describe("uncancelFailureOf", () => {
     ],
     [
       "conflict",
+      {
+        reload: true,
+        retry: false,
+        message: "この項目はもう元に戻せません。",
+      },
+    ],
+    [
+      "split_not_retryable",
       {
         reload: true,
         retry: false,
