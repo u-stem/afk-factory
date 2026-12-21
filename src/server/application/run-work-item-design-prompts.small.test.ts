@@ -484,6 +484,24 @@ describe("the notes of the flow in the prompt of the implementation", () => {
 });
 
 describe("designReportPrompt", () => {
+  test("asks for one json block, and not to call the tools, when it asks in the text", () => {
+    const prompt = designReportPrompt(false, [], "text");
+
+    expect(
+      [
+        "`json` の囲み1つだけ",
+        "`\\n` と書いてください",
+        "道具を呼び出さないでください",
+      ].every((line) => prompt.includes(line)),
+    ).toBe(true);
+  });
+
+  test("does not tell the shape of the answer when it asks in the shape", () => {
+    expect(designReportPrompt(false, [], "structured")).not.toContain(
+      "`json` の囲み",
+    );
+  });
+
   test("names the four fields of the design", () => {
     const prompt = designReportPrompt(false);
 

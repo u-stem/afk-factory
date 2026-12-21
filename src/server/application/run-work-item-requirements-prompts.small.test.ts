@@ -314,6 +314,24 @@ describe("requirementsPrompt for a redo", () => {
 });
 
 describe("requirementsReportPrompt", () => {
+  test("asks for one json block, and not to call the tools, when it asks in the text", () => {
+    const prompt = requirementsReportPrompt(false, [], "text");
+
+    expect(
+      [
+        "`json` の囲み1つだけ",
+        "`\\n` と書いてください",
+        "道具を呼び出さないでください",
+      ].every((line) => prompt.includes(line)),
+    ).toBe(true);
+  });
+
+  test("does not tell the shape of the answer when it asks in the shape", () => {
+    expect(requirementsReportPrompt(false, [], "structured")).not.toContain(
+      "`json` の囲み",
+    );
+  });
+
   test("names the four fields of the requirements", () => {
     const prompt = requirementsReportPrompt(false);
 

@@ -7,6 +7,12 @@ import {
   redoNoteParts,
 } from "@/server/application/run-work-item-gate-prompts";
 import {
+  type AnswerForm,
+  JSON_BLOCK_ONLY_LINE,
+  JSON_LINE_BREAK_LINE,
+  NO_TOOL_CALLS_LINE,
+} from "@/server/application/run-work-item-prompts";
+import {
   type ExceededLimit,
   type Requirements,
   REQUIREMENTS_FIELD_LIMITS,
@@ -77,17 +83,20 @@ export function requirementsPrompt(
 /**
  * 要件を決まった形で書くよう頼む文を作る。
  *
- * 道具を渡さずに、要件の続きのセッションで頼む。読んだ中身は、もうセッションの中にある。
+ * 要件の続きのセッションで頼む。読んだ中身は、もうセッションの中にある。
+ * 渡し方は、2通りある(`askInForm`)。`text` では、読む道具を渡したまま呼び出しを断るので、答えの形を、この文に書く。
  * 長さと件数の上限は、JSON Schema には書かないので、ここで伝える。上限を超えた答えは、切らずに、受け取らない。
  * 頼み直すときに、前の答えが超えた上限を伝える。超えた欄を、どれだけ短くするかが分かるように、欄と上限を書く。
  *
  * @param retry 前の答えが、決まった形でなかったために頼み直すか。
  * @param exceeded 前の答えが超えた上限。上限を超えたためでなければ、空か省く。
+ * @param answer 答えの渡し方(`AnswerForm`)。`text` のときは、答えの形も頼む。省くと `structured`。
  * @returns エージェントに渡す文。
  */
 export function requirementsReportPrompt(
   retry: boolean,
   exceeded: readonly ExceededLimit[] = [],
+  answer: AnswerForm = "structured",
 ): string {
   const limits = REQUIREMENTS_FIELD_LIMITS;
   return [
@@ -99,6 +108,7 @@ export function requirementsReportPrompt(
         ]
       : []),
     "読み終えたら、要件を、決まった形の JSON で書いてください。ファイルを編集したり、コミットしたりしないでください。",
+    ...(answer === "text" ? TEXT_FORMAT_LINES : []),
     "- 言葉は、作業項目が書かれた言語に合わせてください。迷ったときは、日本語で書いてください。",
     `- \`summary\`: この変更が果たすべきことの要約。1行で、${limits.summary}文字までです。`,
     `- \`acceptanceCriteria\`: 受け入れ条件。1件は、観察できる結果を、確かめられる形で、1文で言い切ります(例: 「期間を1年にして書き出すと、1年分の行が出力される」)。1件は、${limits.acceptanceCriterion}文字までです。${limits.acceptanceCriteria}件までです。1件以上、書いてください。実装のしかたと、変えるファイルは、書かないでください。`,
@@ -110,6 +120,15 @@ export function requirementsReportPrompt(
     "- 要件は、画面で、そのままの文として読まれます。Markdown の記法は使わず、HTML のタグと、`@名前` は書かないでください。",
   ].join("\n");
 }
+
+// 要件を、`json` の囲み1つで答えさせる頼み。形の SSOT は `src/server/infrastructure/requirements-format.ts` である。
+const TEXT_FORMAT_LINES = [
+  JSON_BLOCK_ONLY_LINE,
+  "  - 囲みの中は、`summary`、`acceptanceCriteria`、`outOfScope`、`openQuestions` を持つ、JSON の値1つです。",
+  "  - `summary` は文字列、ほかの3つは文字列の並びです。",
+  JSON_LINE_BREAK_LINE,
+  NO_TOOL_CALLS_LINE,
+];
 
 // 上限を超えた欄を、頼み直す文の1文にする。
 const FIELD_NAMES: Record<RequirementsField, string> = {

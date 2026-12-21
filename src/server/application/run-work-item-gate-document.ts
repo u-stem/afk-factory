@@ -2,6 +2,7 @@ import {
   currentRedosOf,
   findDocument,
 } from "@/server/application/gate-document-records";
+import { askInForm } from "@/server/application/run-work-item-answer";
 import {
   GateReached,
   MS_PER_MINUTE,
@@ -18,6 +19,7 @@ import type {
   PlannedDocument,
   RedoMaterial,
 } from "@/server/application/run-work-item-gate-prompts";
+import type { AnswerForm } from "@/server/application/run-work-item-prompts";
 import {
   requirementsForDesign,
   requirementsPrompt,
@@ -178,10 +180,11 @@ type DocumentKit<D, F extends string> = {
     redo: RedoMaterial<D> | undefined,
     context: RunContext,
   ) => string;
-  /** 文書を決まった形で書くよう頼む文。頼み直すときは、前の答えが超えた上限(なければ空)を渡す。 */
+  /** 文書を決まった形で書くよう頼む文。頼み直すときは、前の答えが超えた上限(なければ空)を渡す。`answer` は答えの渡し方。 */
   readonly reportPrompt: (
     retry: boolean,
     exceeded: readonly ExceededField<F>[],
+    answer: AnswerForm,
   ) => string;
   /** 結果の形。読めなければ `content` が undefined で、上限を超えたためなら、超えた欄を `exceeded` に返す。 */
   readonly format: (deps: RunContext["deps"]) => {
@@ -298,6 +301,7 @@ function requirementsToDesignFrom(
  * 文書のやり直しで足した実行は、前の文書と人の注文を渡して、文書を書き直させる。
  * 実行の段階を文書の段階(`defining_requirements`、`designing`)にして、リポジトリと作業項目のタイトルと説明を読ませる。
  * 続けて、決まった形の文書を書かせる。形に沿わなければ、1回だけ頼み直す。
+ * 文書は、読む起動のキャッシュを読めるときは、同じ読む道具のまま、呼び出しを断り、文の中の JSON で書かせる。読めないときは、道具を渡さずに書かせる(`askInForm`)。
  * 書けた文書は、内容の指紋を付けて、実行ごとに1件記録する。費用と時間は、文書の役割の合計である。
  * 主のセッションの ID と最後の文は、変えない。実装は、別のセッションで始める。
  *
@@ -372,12 +376,12 @@ async function writeWith<D, F extends string>(
   );
   let exceeded: readonly ExceededField<F>[] = [];
   for (const retry of [false, true]) {
-    const answered = await session.answer(
-      kit.reportPrompt(retry, exceeded),
-      format.jsonSchema,
+    const answered = await askInForm(session, {
+      prompt: async (form) => kit.reportPrompt(retry, exceeded, form),
+      jsonSchema: format.jsonSchema,
       purpose,
-    );
-    const reading = format.parse(answered.structuredOutput);
+    });
+    const reading = format.parse(answered.value);
     const content = reading.content;
     exceeded = reading.exceeded;
     if (content !== undefined) {

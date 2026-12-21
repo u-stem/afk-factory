@@ -7,6 +7,12 @@ import {
   redoNoteParts,
 } from "@/server/application/run-work-item-gate-prompts";
 import {
+  type AnswerForm,
+  JSON_BLOCK_ONLY_LINE,
+  JSON_LINE_BREAK_LINE,
+  NO_TOOL_CALLS_LINE,
+} from "@/server/application/run-work-item-prompts";
+import {
   type Design,
   DESIGN_FIELD_LIMITS,
   type DesignField,
@@ -81,17 +87,20 @@ export function designPrompt(
 /**
  * 設計を決まった形で書くよう頼む文を作る。
  *
- * 道具を渡さずに、設計の続きのセッションで頼む。読んだ中身は、もうセッションの中にある。
+ * 設計の続きのセッションで頼む。読んだ中身は、もうセッションの中にある。
+ * 渡し方は、2通りある(`askInForm`)。`text` では、読む道具を渡したまま呼び出しを断るので、答えの形を、この文に書く。
  * 長さと件数の上限は、JSON Schema には書かないので、ここで伝える。上限を超えた答えは、切らずに、受け取らない。
  * 頼み直すときに、前の答えが超えた上限を伝える。超えた欄を、どれだけ短くするかが分かるように、欄と上限を書く。
  *
  * @param retry 前の答えが、決まった形でなかったために頼み直すか。
  * @param exceeded 前の答えが超えた上限。上限を超えたためでなければ、空か省く。
+ * @param answer 答えの渡し方(`AnswerForm`)。`text` のときは、答えの形も頼む。省くと `structured`。
  * @returns エージェントに渡す文。
  */
 export function designReportPrompt(
   retry: boolean,
   exceeded: readonly ExceededDesignLimit[] = [],
+  answer: AnswerForm = "structured",
 ): string {
   const limits = DESIGN_FIELD_LIMITS;
   return [
@@ -103,6 +112,7 @@ export function designReportPrompt(
         ]
       : []),
     "読み終えたら、設計を、決まった形の JSON で書いてください。ファイルを編集したり、コミットしたりしないでください。",
+    ...(answer === "text" ? TEXT_FORMAT_LINES : []),
     "- 言葉は、作業項目が書かれた言語に合わせてください。迷ったときは、日本語で書いてください。",
     `- \`summary\`: 設計の要約。1行で、${limits.summary}文字までです。`,
     `- \`approach\`: 何をどう変えるか。${limits.approach}文字までです。実装のセッションが、この文だけを読んで進められるように、変える場所、変え方、順序、確かめ方を書いてください。`,
@@ -114,6 +124,15 @@ export function designReportPrompt(
     "- `approach` は、画面で Markdown として読まれます。段落は短くし、コードは言語名を付けたコードの囲みに入れ、識別子とファイル名はバッククォートで囲んでください。HTML のタグと、`@名前` は書かないでください。",
   ].join("\n");
 }
+
+// 設計を、`json` の囲み1つで答えさせる頼み。形の SSOT は `src/server/infrastructure/design-format.ts` である。
+const TEXT_FORMAT_LINES = [
+  JSON_BLOCK_ONLY_LINE,
+  "  - 囲みの中は、`summary`、`approach`、`files`、`openQuestions` を持つ、JSON の値1つです。",
+  "  - `summary` と `approach` は文字列、`files` と `openQuestions` は文字列の並びです。",
+  JSON_LINE_BREAK_LINE,
+  NO_TOOL_CALLS_LINE,
+];
 
 // 上限を超えた欄を、頼み直す文の1文にする。
 const FIELD_NAMES: Record<DesignField, string> = {

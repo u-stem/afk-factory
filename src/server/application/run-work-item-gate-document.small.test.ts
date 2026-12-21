@@ -127,6 +127,8 @@ type Options = {
     { readonly structured: unknown } | { readonly throws: Error }
   )[];
   readonly readThrows?: Error;
+  /** 読む起動のキャッシュを読めるか(`keepsCache`)。省くと、読めない。 */
+  readonly keeps?: boolean;
   /** 文書を頼む起動が、役割の行に足す金額と時間。 */
   readonly spend?: { readonly costUsd: number; readonly activeMs: number };
   /** 読む起動が知らせる、作業のフォルダの外を読んだ数。省くと、確かめが得られなかった起動になる。 */
@@ -198,6 +200,19 @@ function setUp(document: GateDocument, options: Options = {}) {
   const phases: RunPhase[] = [];
   const logged: string[] = [];
   let ask = 0;
+  // 文書を頼む起動が、役割の行に足す金額と時間を記録する。
+  const spend = () => {
+    if (options.spend === undefined) return;
+    const row = sessions.rows()[0];
+    sessions.save({
+      runId: "run-1",
+      role: found.role,
+      sessionId: "s",
+      settledCostUsd: row?.settledCostUsd ?? 0,
+      costUsd: (row?.costUsd ?? 0) + options.spend.costUsd,
+      activeMs: (row?.activeMs ?? 0) + options.spend.activeMs,
+    });
+  };
   const session: AgentSession = {
     work: () => {
       throw new Error("the document must not call work");
@@ -220,10 +235,21 @@ function setUp(document: GateDocument, options: Options = {}) {
       if (options.readThrows !== undefined) throw options.readThrows;
       return COMPLETED;
     },
-    answerKeepingCache: () => {
-      throw new Error("the document must not call answerKeepingCache");
+    answerKeepingCache: async (prompt, purpose) => {
+      purposes.push(purpose);
+      calls.push("answerKeepingCache");
+      prompts.push(prompt);
+      const planned = options.answers?.[ask] ?? { structured: { ok: true } };
+      ask += 1;
+      if ("throws" in planned) throw planned.throws;
+      spend();
+      return {
+        ...COMPLETED,
+        structuredOutput: undefined,
+        resultText: `\`\`\`json\n${JSON.stringify(planned.structured)}\n\`\`\``,
+      };
     },
-    keepsCache: () => false,
+    keepsCache: () => options.keeps === true,
     answer: async (prompt, schema, purpose) => {
       purposes.push(purpose);
       calls.push("answer");
@@ -232,17 +258,7 @@ function setUp(document: GateDocument, options: Options = {}) {
       const planned = options.answers?.[ask] ?? { structured: { ok: true } };
       ask += 1;
       if ("throws" in planned) throw planned.throws;
-      if (options.spend !== undefined) {
-        const row = sessions.rows()[0];
-        sessions.save({
-          runId: "run-1",
-          role: found.role,
-          sessionId: "s",
-          settledCostUsd: row?.settledCostUsd ?? 0,
-          costUsd: (row?.costUsd ?? 0) + options.spend.costUsd,
-          activeMs: (row?.activeMs ?? 0) + options.spend.activeMs,
-        });
-      }
+      spend();
       return { ...COMPLETED, structuredOutput: planned.structured };
     },
   };
@@ -421,6 +437,80 @@ describe.each(GATE_DOCUMENT_NAMES)(
       await world.run();
 
       expect(world.calls).toEqual(["read", "answer"]);
+    });
+
+    test("asks for the document with the read tools and the blocked calls when the cache can be read", async () => {
+      const world = run({ keeps: true });
+
+      await world.run();
+
+      expect([world.calls, world.schemas]).toEqual([
+        ["read", "answerKeepingCache"],
+        [],
+      ]);
+    });
+
+    test("asks for the document without tools and in the shape when the cache cannot be read", async () => {
+      const world = run({ keeps: false });
+
+      await world.run();
+
+      expect([world.calls, world.schemas]).toEqual([
+        ["read", "answer"],
+        ['{"type":"object"}'],
+      ]);
+    });
+
+    test("tells the shape of the document in the prompt when it asks in the text", async () => {
+      const world = run({ keeps: true });
+
+      await world.run();
+
+      expect(world.prompts[1]).toContain("`json` の囲み1つだけ");
+    });
+
+    test("does not tell the shape in the prompt when it asks in the shape", async () => {
+      const world = run();
+
+      await world.run();
+
+      expect(world.prompts[1]).not.toContain("`json` の囲み1つだけ");
+    });
+
+    test("records the document read from the text", async () => {
+      const world = run({ keeps: true });
+
+      await world.run();
+
+      expect(world.rows().get("run-1")).toMatchObject(found.content);
+    });
+
+    test("asks once more in the text when the first answer exceeds a limit, and tells the limit", async () => {
+      const world = run({
+        keeps: true,
+        answers: [{ structured: { over: true } }, { structured: { ok: true } }],
+      });
+
+      await world.run();
+
+      expect([
+        world.calls,
+        world.prompts[2]?.includes(found.exceededText),
+      ]).toEqual([["read", "answerKeepingCache", "answerKeepingCache"], true]);
+    });
+
+    test("fails with the failure of the document when two answers in the text are not in the shape", async () => {
+      const world = run({
+        keeps: true,
+        answers: [{ structured: { nope: 1 } }, { structured: { nope: 2 } }],
+      });
+
+      const failure = await world.run().catch((error: unknown) => error);
+
+      expect([
+        failure instanceof RunFailure ? failure.kind : failure,
+        world.rows().size,
+      ]).toEqual([found.failureKind, 0]);
     });
 
     test("launches the read and the document under the plan purpose", async () => {
