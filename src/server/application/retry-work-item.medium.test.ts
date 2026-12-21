@@ -5,10 +5,7 @@ import type { StatusChange } from "@/server/application/ports/work-item-reposito
 import { createRetryWorkItem } from "@/server/application/retry-work-item";
 import { createRunControl } from "@/server/application/run-control";
 import { createUncancelWorkItem } from "@/server/application/uncancel-work-item";
-import {
-  type AppDatabase,
-  openDatabase,
-} from "@/server/infrastructure/db/open-database";
+import type { AppDatabase } from "@/server/infrastructure/db/open-database";
 import { createSqliteDesignRedoRepository } from "@/server/infrastructure/db/sqlite-design-redo-repository";
 import { createSqliteInputRequestRepository } from "@/server/infrastructure/db/sqlite-input-request-repository";
 import { createSqliteRequirementsRedoRepository } from "@/server/infrastructure/db/sqlite-requirements-redo-repository";
@@ -17,6 +14,7 @@ import { createSqliteRunDesignRepository } from "@/server/infrastructure/db/sqli
 import { createSqliteRunRepository } from "@/server/infrastructure/db/sqlite-run-repository";
 import { createSqliteRunRequirementsRepository } from "@/server/infrastructure/db/sqlite-run-requirements-repository";
 import { createSqliteWorkItemRepository } from "@/server/infrastructure/db/sqlite-work-item-repository";
+import { openTestDatabase } from "@/server/infrastructure/db/test-database.test-support";
 
 // 保存先は本物(SQLite)、git は偽で、やり直すが worktree を消している間に、
 // 続きの実行の開始、遅れて届いた「続ける」、中止を元に戻す操作が来ても、消している途中の作業のフォルダの上で動かないかを確かめる。
@@ -43,7 +41,7 @@ const FACTS = {
 let db: AppDatabase;
 
 beforeEach(() => {
-  db = openDatabase(":memory:");
+  db = openTestDatabase();
 });
 
 afterEach(() => {

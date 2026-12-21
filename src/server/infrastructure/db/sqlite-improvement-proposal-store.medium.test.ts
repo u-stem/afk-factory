@@ -3,12 +3,10 @@ import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { sql } from "drizzle-orm";
 
 import type { NewWorkItem, WorkItemKind } from "@/server/domain/work-item";
-import {
-  type AppDatabase,
-  openDatabase,
-} from "@/server/infrastructure/db/open-database";
+import type { AppDatabase } from "@/server/infrastructure/db/open-database";
 import { createSqliteImprovementProposalStore } from "@/server/infrastructure/db/sqlite-improvement-proposal-store";
 import { createSqliteWorkItemRepository } from "@/server/infrastructure/db/sqlite-work-item-repository";
+import { openTestDatabase } from "@/server/infrastructure/db/test-database.test-support";
 
 const CREATED_AT = new Date("2026-12-01T09:00:00.000Z");
 const MERGED_AT = new Date("2026-12-05T09:00:00.000Z");
@@ -17,7 +15,7 @@ const SINCE = new Date("2026-12-04T00:00:00.000Z");
 let db: AppDatabase;
 
 beforeEach(() => {
-  db = openDatabase(":memory:");
+  db = openTestDatabase();
 });
 
 afterEach(() => {

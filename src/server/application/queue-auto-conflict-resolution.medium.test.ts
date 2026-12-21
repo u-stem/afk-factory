@@ -9,13 +9,11 @@ import {
   CONFLICT_ENTRY_BODY,
 } from "@/server/domain/change-request";
 import { DEFAULT_FACTORY_SETTINGS } from "@/server/domain/factory-settings";
-import {
-  type AppDatabase,
-  openDatabase,
-} from "@/server/infrastructure/db/open-database";
+import type { AppDatabase } from "@/server/infrastructure/db/open-database";
 import { createSqliteChangeRequestRepository } from "@/server/infrastructure/db/sqlite-change-request-repository";
 import { createSqliteRunRepository } from "@/server/infrastructure/db/sqlite-run-repository";
 import { createSqliteWorkItemRepository } from "@/server/infrastructure/db/sqlite-work-item-repository";
+import { openTestDatabase } from "@/server/infrastructure/db/test-database.test-support";
 
 // 保存先は本物(SQLite)で、PR の印と設定は偽である。
 // 並べる決めが保存先の事実だけで決まること(再起動しても同じ)と、同じ状態の2回目の回が何も足さないことを確かめる。
@@ -30,7 +28,7 @@ let db: AppDatabase;
 let nudges: number;
 
 beforeEach(() => {
-  db = openDatabase(":memory:");
+  db = openTestDatabase();
   nudges = 0;
 });
 

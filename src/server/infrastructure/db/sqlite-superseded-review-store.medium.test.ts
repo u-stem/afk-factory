@@ -3,10 +3,7 @@ import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { sql } from "drizzle-orm";
 
 import type { SupersededReviewStore } from "@/server/application/ports/superseded-review-store";
-import {
-  type AppDatabase,
-  openDatabase,
-} from "@/server/infrastructure/db/open-database";
+import type { AppDatabase } from "@/server/infrastructure/db/open-database";
 import {
   BASE,
   type SeededRereview,
@@ -15,6 +12,7 @@ import {
 import { createSqlitePullRequestReviewStore } from "@/server/infrastructure/db/sqlite-pull-request-review-store";
 import { createSqliteRunRepository } from "@/server/infrastructure/db/sqlite-run-repository";
 import { createSqliteSupersededReviewStore } from "@/server/infrastructure/db/sqlite-superseded-review-store";
+import { openTestDatabase } from "@/server/infrastructure/db/test-database.test-support";
 
 const AT = new Date("2026-12-11T10:00:00.000Z");
 
@@ -23,7 +21,7 @@ let store: SupersededReviewStore;
 let invalid: string[];
 
 beforeEach(() => {
-  db = openDatabase(":memory:");
+  db = openTestDatabase();
   store = createSqliteSupersededReviewStore(db);
   invalid = [];
 });

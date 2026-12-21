@@ -13,14 +13,12 @@ import { answerAllWith } from "@/server/application/pull-request-states.test-sup
 import { createRetryWorkItem } from "@/server/application/retry-work-item";
 import { createRunControl } from "@/server/application/run-control";
 import { createSyncPullRequests } from "@/server/application/sync-pull-requests";
-import {
-  type AppDatabase,
-  openDatabase,
-} from "@/server/infrastructure/db/open-database";
+import type { AppDatabase } from "@/server/infrastructure/db/open-database";
 import { createSqliteChangeRequestRepository } from "@/server/infrastructure/db/sqlite-change-request-repository";
 import { createSqliteInputRequestRepository } from "@/server/infrastructure/db/sqlite-input-request-repository";
 import { createSqliteRunRepository } from "@/server/infrastructure/db/sqlite-run-repository";
 import { createSqliteWorkItemRepository } from "@/server/infrastructure/db/sqlite-work-item-repository";
+import { openTestDatabase } from "@/server/infrastructure/db/test-database.test-support";
 
 // 保存先は本物(SQLite)、GitHub と git は偽で、PR を閉じてやり直す流れを通す。
 // 閉じた理由、履歴、片付けが、段ごとに失敗したときも、期待どおりに残るかを確かめる。
@@ -34,7 +32,7 @@ const PR_URL = "https://github.com/acme/web/pull/7";
 let db: AppDatabase;
 
 beforeEach(() => {
-  db = openDatabase(":memory:");
+  db = openTestDatabase();
 });
 
 afterEach(() => {

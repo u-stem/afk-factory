@@ -29,13 +29,11 @@ import {
 } from "@/server/domain/pattern-routing";
 import type { WorkItemSource } from "@/server/domain/work-item";
 import { PATTERN_ROUTING_FORMAT } from "@/server/infrastructure/agent/pattern-routing";
-import {
-  type AppDatabase,
-  openDatabase,
-} from "@/server/infrastructure/db/open-database";
+import type { AppDatabase } from "@/server/infrastructure/db/open-database";
 import { createSqliteProductRepository } from "@/server/infrastructure/db/sqlite-product-repository";
 import { createSqliteRunRepository } from "@/server/infrastructure/db/sqlite-run-repository";
 import { createSqliteWorkItemRepository } from "@/server/infrastructure/db/sqlite-work-item-repository";
+import { openTestDatabase } from "@/server/infrastructure/db/test-database.test-support";
 import { systemClock } from "@/server/infrastructure/system-clock";
 
 // 保存先は本物(SQLite)、エージェントとログインは偽である。
@@ -107,7 +105,7 @@ function failed(kind: "budget_exceeded" | "timed_out" | "error"): AgentOutcome {
 let db: AppDatabase;
 
 beforeEach(() => {
-  db = openDatabase(":memory:");
+  db = openTestDatabase();
 });
 
 afterEach(() => {

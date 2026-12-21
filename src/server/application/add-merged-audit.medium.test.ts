@@ -9,10 +9,7 @@ import {
   AUDIT_WINDOW_MS,
 } from "@/server/domain/merged-audit";
 import type { NewWorkItem } from "@/server/domain/work-item";
-import {
-  type AppDatabase,
-  openDatabase,
-} from "@/server/infrastructure/db/open-database";
+import type { AppDatabase } from "@/server/infrastructure/db/open-database";
 import { workItemStatusChanges } from "@/server/infrastructure/db/schema";
 import { createSqliteAuditProposalStore } from "@/server/infrastructure/db/sqlite-audit-proposal-store";
 import { createSqliteFactorySettingsRepository } from "@/server/infrastructure/db/sqlite-factory-settings-repository";
@@ -20,6 +17,7 @@ import { createSqliteMergedAuditStore } from "@/server/infrastructure/db/sqlite-
 import { createSqliteProductRepository } from "@/server/infrastructure/db/sqlite-product-repository";
 import { createSqliteRunRepository } from "@/server/infrastructure/db/sqlite-run-repository";
 import { createSqliteWorkItemRepository } from "@/server/infrastructure/db/sqlite-work-item-repository";
+import { openTestDatabase } from "@/server/infrastructure/db/test-database.test-support";
 import { systemClock } from "@/server/infrastructure/system-clock";
 
 const NOW = new Date("2026-12-15T00:00:00.000Z");
@@ -32,7 +30,7 @@ let ids: number;
 let now: Date;
 
 beforeEach(() => {
-  db = openDatabase(":memory:");
+  db = openTestDatabase();
   ids = 0;
   now = NOW;
   const products = createSqliteProductRepository(db, {

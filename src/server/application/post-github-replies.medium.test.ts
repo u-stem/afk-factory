@@ -25,10 +25,7 @@ import {
   POST_RETRY_DELAY_MS,
   STALE_POSTING_MS,
 } from "@/server/domain/post-attempt";
-import {
-  type AppDatabase,
-  openDatabase,
-} from "@/server/infrastructure/db/open-database";
+import type { AppDatabase } from "@/server/infrastructure/db/open-database";
 import {
   FINISHED_AT,
   PUSHED_SHA,
@@ -39,6 +36,7 @@ import {
 import { changeRequestEntries } from "@/server/infrastructure/db/schema";
 import { createSqliteReplyPostStore } from "@/server/infrastructure/db/sqlite-reply-post-store";
 import { createSqliteRunRepository } from "@/server/infrastructure/db/sqlite-run-repository";
+import { openTestDatabase } from "@/server/infrastructure/db/test-database.test-support";
 import { createPostTextPreparer } from "@/server/infrastructure/markdown/post-text-preparer";
 
 const SETTINGS_ON = {
@@ -56,7 +54,7 @@ let now: Date;
 let enabledAt: Date | null;
 
 beforeEach(() => {
-  db = openDatabase(":memory:");
+  db = openTestDatabase();
   now = START;
   enabledAt = new Date(FINISHED_AT.getTime() - 3_600_000);
 });

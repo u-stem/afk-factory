@@ -24,10 +24,7 @@ import {
   POST_WINDOW_MS,
 } from "@/server/domain/post-attempt";
 import type { ReviewReport } from "@/server/domain/pull-request-review";
-import {
-  type AppDatabase,
-  openDatabase,
-} from "@/server/infrastructure/db/open-database";
+import type { AppDatabase } from "@/server/infrastructure/db/open-database";
 import {
   BASE,
   type SeededRereview,
@@ -35,6 +32,7 @@ import {
 } from "@/server/infrastructure/db/review-thread-resolve.test-support";
 import { createSqliteReviewPostStore } from "@/server/infrastructure/db/sqlite-review-post-store";
 import { createSqliteReviewThreadResolveStore } from "@/server/infrastructure/db/sqlite-review-thread-resolve-store";
+import { openTestDatabase } from "@/server/infrastructure/db/test-database.test-support";
 
 // 再レビューが片づいたと判断した前の指摘のスレッドを、解決するユースケースのテスト。
 // 投稿の見張りの回の中から呼ばれることは、`post-pull-request-reviews.medium.test.ts` が確かめる。
@@ -45,7 +43,7 @@ let db: AppDatabase;
 let now: Date;
 
 beforeEach(() => {
-  db = openDatabase(":memory:");
+  db = openTestDatabase();
   now = START;
 });
 

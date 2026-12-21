@@ -4,14 +4,12 @@ import { sql } from "drizzle-orm";
 
 import { createCancelClosedIssueItems } from "@/server/application/cancel-closed-issue-items";
 import type { IssueState } from "@/server/application/ports/github-issues";
-import {
-  type AppDatabase,
-  openDatabase,
-} from "@/server/infrastructure/db/open-database";
+import type { AppDatabase } from "@/server/infrastructure/db/open-database";
 import { createSqliteFactorySettingsRepository } from "@/server/infrastructure/db/sqlite-factory-settings-repository";
 import { createSqliteIssueIntakeStore } from "@/server/infrastructure/db/sqlite-issue-intake-store";
 import { createSqliteProductRepository } from "@/server/infrastructure/db/sqlite-product-repository";
 import { createSqliteWorkItemRepository } from "@/server/infrastructure/db/sqlite-work-item-repository";
+import { openTestDatabase } from "@/server/infrastructure/db/test-database.test-support";
 import { systemClock } from "@/server/infrastructure/system-clock";
 
 const NOW = new Date("2026-12-09T13:00:00.000Z");
@@ -27,7 +25,7 @@ let db: AppDatabase;
 let state: IssueState;
 
 beforeEach(() => {
-  db = openDatabase(":memory:");
+  db = openTestDatabase();
   createSqliteFactorySettingsRepository(db, { clock: systemClock }).update(
     { issueIntake: true },
     "api",

@@ -10,13 +10,11 @@ import {
 } from "@/server/application/paused-runs";
 import type { ChildProcessSurvivors } from "@/server/application/ports/child-process-survivors";
 import { MAX_AUTO_RESUMES_AFTER_STOP } from "@/server/domain/run";
-import {
-  type AppDatabase,
-  openDatabase,
-} from "@/server/infrastructure/db/open-database";
+import type { AppDatabase } from "@/server/infrastructure/db/open-database";
 import { createSqliteRunCleanupRepository } from "@/server/infrastructure/db/sqlite-run-cleanup-repository";
 import { createSqliteRunRepository } from "@/server/infrastructure/db/sqlite-run-repository";
 import { createSqliteWorkItemRepository } from "@/server/infrastructure/db/sqlite-work-item-repository";
+import { openTestDatabase } from "@/server/infrastructure/db/test-database.test-support";
 import { createProcessLedger } from "@/server/infrastructure/process/process-ledger";
 import { startCommand } from "@/server/infrastructure/process/spawn-command";
 
@@ -29,7 +27,7 @@ const AT = new Date("2026-12-09T09:00:00.000Z");
 let db: AppDatabase;
 
 beforeEach(() => {
-  db = openDatabase(":memory:");
+  db = openTestDatabase();
 });
 
 afterEach(() => {

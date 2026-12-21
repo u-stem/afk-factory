@@ -18,10 +18,7 @@ import {
   MAX_POST_ATTEMPTS,
   POST_RETRY_DELAY_MS,
 } from "@/server/domain/post-attempt";
-import {
-  type AppDatabase,
-  openDatabase,
-} from "@/server/infrastructure/db/open-database";
+import type { AppDatabase } from "@/server/infrastructure/db/open-database";
 import {
   beginOne,
   FINISHED_AT,
@@ -31,6 +28,7 @@ import {
 } from "@/server/infrastructure/db/reply-request.test-support";
 import { createSqliteReplyPostStore } from "@/server/infrastructure/db/sqlite-reply-post-store";
 import { createSqliteRunRepository } from "@/server/infrastructure/db/sqlite-run-repository";
+import { openTestDatabase } from "@/server/infrastructure/db/test-database.test-support";
 import { createPostTextPreparer } from "@/server/infrastructure/markdown/post-text-preparer";
 
 // レビューの本文に書いた指摘への返信のテスト。PR の会話に、依頼ごとに1つにまとめて書く。
@@ -43,7 +41,7 @@ let db: AppDatabase;
 let now: Date;
 
 beforeEach(() => {
-  db = openDatabase(":memory:");
+  db = openTestDatabase();
   now = START;
 });
 

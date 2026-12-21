@@ -8,13 +8,11 @@ import type {
 } from "@/server/application/ports/pull-request-review-store";
 import { fixConsentedHead } from "@/server/domain/finding-fix-rereview";
 import type { ReviewReport } from "@/server/domain/pull-request-review";
-import {
-  type AppDatabase,
-  openDatabase,
-} from "@/server/infrastructure/db/open-database";
+import type { AppDatabase } from "@/server/infrastructure/db/open-database";
 import { createSqlitePullRequestIntakeStore } from "@/server/infrastructure/db/sqlite-pull-request-intake-store";
 import { createSqlitePullRequestReviewStore } from "@/server/infrastructure/db/sqlite-pull-request-review-store";
 import { createSqliteRunRepository } from "@/server/infrastructure/db/sqlite-run-repository";
+import { openTestDatabase } from "@/server/infrastructure/db/test-database.test-support";
 import { stringifyReviewReport } from "@/server/infrastructure/review-report";
 
 const NOW = new Date("2026-12-09T13:00:00.000Z");
@@ -25,7 +23,7 @@ let db: AppDatabase;
 let store: PullRequestReviewStore;
 
 beforeEach(() => {
-  db = openDatabase(":memory:");
+  db = openTestDatabase();
   store = createSqlitePullRequestReviewStore(db);
   createSqlitePullRequestIntakeStore(db).addItem({
     item: {

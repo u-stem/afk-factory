@@ -11,14 +11,12 @@ import type {
   GithubCommentContent,
   GithubCommentMeta,
 } from "@/server/domain/github-comment";
-import {
-  type AppDatabase,
-  openDatabase,
-} from "@/server/infrastructure/db/open-database";
+import type { AppDatabase } from "@/server/infrastructure/db/open-database";
 import { createSqliteChangeRequestRepository } from "@/server/infrastructure/db/sqlite-change-request-repository";
 import { createSqliteCommentIntakeStore } from "@/server/infrastructure/db/sqlite-comment-intake-store";
 import { createSqliteRunRepository } from "@/server/infrastructure/db/sqlite-run-repository";
 import { createSqliteWorkItemRepository } from "@/server/infrastructure/db/sqlite-work-item-repository";
+import { openTestDatabase } from "@/server/infrastructure/db/test-database.test-support";
 
 const T0 = new Date("2026-12-09T00:00:00.000Z");
 // 1回目の確かめの時刻。受け取りを動かした時刻になる。
@@ -30,7 +28,7 @@ let db: AppDatabase;
 let now: Date;
 
 beforeEach(() => {
-  db = openDatabase(":memory:");
+  db = openTestDatabase();
   now = FIRST_TICK;
 });
 

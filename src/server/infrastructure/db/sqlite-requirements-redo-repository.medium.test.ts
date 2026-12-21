@@ -5,10 +5,7 @@ import { eq, sql } from "drizzle-orm";
 import { findCurrentDesignOfFlow } from "@/server/application/gate-document-records";
 import type { NewGateRedoRun } from "@/server/application/ports/run-repository";
 import type { StatusChange } from "@/server/application/ports/work-item-repository";
-import {
-  type AppDatabase,
-  openDatabase,
-} from "@/server/infrastructure/db/open-database";
+import type { AppDatabase } from "@/server/infrastructure/db/open-database";
 import {
   requirementsRedos,
   runRequirements,
@@ -19,6 +16,7 @@ import { createSqliteRunDesignRepository } from "@/server/infrastructure/db/sqli
 import { createSqliteRunRepository } from "@/server/infrastructure/db/sqlite-run-repository";
 import { createSqliteRunRequirementsRepository } from "@/server/infrastructure/db/sqlite-run-requirements-repository";
 import { createSqliteWorkItemRepository } from "@/server/infrastructure/db/sqlite-work-item-repository";
+import { openTestDatabase } from "@/server/infrastructure/db/test-database.test-support";
 
 const CREATED_AT = new Date("2026-12-01T00:00:00.000Z");
 const PAUSED_AT = new Date("2026-12-01T01:00:00.000Z");
@@ -50,7 +48,7 @@ let db: AppDatabase;
 
 // 作業項目 item-1 を、設計の門で止めた実行 run-1 とともに、一時停止で足す。
 beforeEach(() => {
-  db = openDatabase(":memory:");
+  db = openTestDatabase();
   const items = createSqliteWorkItemRepository(db);
   for (const id of ["item-1", "item-2"]) {
     items.add({

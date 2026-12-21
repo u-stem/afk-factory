@@ -8,14 +8,12 @@ import {
   type ReviewReport,
 } from "@/server/domain/pull-request-review";
 import type { NewWorkItem } from "@/server/domain/work-item";
-import {
-  type AppDatabase,
-  openDatabase,
-} from "@/server/infrastructure/db/open-database";
+import type { AppDatabase } from "@/server/infrastructure/db/open-database";
 import { createSqliteFindingFixStore } from "@/server/infrastructure/db/sqlite-finding-fix-store";
 import { createSqliteReviewHandoffStore } from "@/server/infrastructure/db/sqlite-review-handoff-store";
 import { createSqliteRunRepository } from "@/server/infrastructure/db/sqlite-run-repository";
 import { createSqliteWorkItemRepository } from "@/server/infrastructure/db/sqlite-work-item-repository";
+import { openTestDatabase } from "@/server/infrastructure/db/test-database.test-support";
 
 const NOW = new Date("2026-12-09T13:00:00.000Z");
 const HEAD = "a".repeat(40);
@@ -60,7 +58,7 @@ let db: AppDatabase;
 let store: FindingFixStore;
 
 beforeEach(() => {
-  db = openDatabase(":memory:");
+  db = openTestDatabase();
   store = createSqliteFindingFixStore(db);
   const items = createSqliteWorkItemRepository(db);
   const item = (id: string, overrides: Partial<NewWorkItem>): NewWorkItem => ({

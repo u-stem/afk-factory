@@ -3,16 +3,14 @@ import { afterEach, beforeEach, describe, expect, spyOn, test } from "bun:test";
 import { sql } from "drizzle-orm";
 
 import type { NewRunRequirements } from "@/server/domain/requirements";
-import {
-  type AppDatabase,
-  openDatabase,
-} from "@/server/infrastructure/db/open-database";
+import type { AppDatabase } from "@/server/infrastructure/db/open-database";
 import { createSqliteRunRepository } from "@/server/infrastructure/db/sqlite-run-repository";
 import {
   createSqliteRunRequirementsRepository,
   digestOfRequirements,
 } from "@/server/infrastructure/db/sqlite-run-requirements-repository";
 import { createSqliteWorkItemRepository } from "@/server/infrastructure/db/sqlite-work-item-repository";
+import { openTestDatabase } from "@/server/infrastructure/db/test-database.test-support";
 
 const CREATED_AT = new Date("2026-12-01T00:00:00.000Z");
 
@@ -33,7 +31,7 @@ const REQUIREMENTS: NewRunRequirements = {
 let db: AppDatabase;
 
 beforeEach(() => {
-  db = openDatabase(":memory:");
+  db = openTestDatabase();
   const items = createSqliteWorkItemRepository(db);
   for (const id of ["item-1", "item-2"]) {
     items.add({

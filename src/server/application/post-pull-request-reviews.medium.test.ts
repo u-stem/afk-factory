@@ -42,10 +42,7 @@ import {
   reviewMarker,
   type ReviewPostReason,
 } from "@/server/domain/review-post";
-import {
-  type AppDatabase,
-  openDatabase,
-} from "@/server/infrastructure/db/open-database";
+import type { AppDatabase } from "@/server/infrastructure/db/open-database";
 import {
   FINISHED_AT as FIX_FINISHED_AT,
   PUSHED_SHA as FIX_PUSHED_SHA,
@@ -58,6 +55,7 @@ import { createSqliteReplyPostStore } from "@/server/infrastructure/db/sqlite-re
 import { createSqliteReviewPostStore } from "@/server/infrastructure/db/sqlite-review-post-store";
 import { createSqliteRunRepository } from "@/server/infrastructure/db/sqlite-run-repository";
 import { createSqliteWorkItemRepository } from "@/server/infrastructure/db/sqlite-work-item-repository";
+import { openTestDatabase } from "@/server/infrastructure/db/test-database.test-support";
 import { createPostTextPreparer } from "@/server/infrastructure/markdown/post-text-preparer";
 import { systemClock } from "@/server/infrastructure/system-clock";
 
@@ -72,7 +70,7 @@ const REVIEW_URL = "https://github.com/acme/blog/pull/1#pullrequestreview-77";
 let db: AppDatabase;
 
 beforeEach(() => {
-  db = openDatabase(":memory:");
+  db = openTestDatabase();
   const products = createSqliteProductRepository(db, {
     clock: systemClock,
     entry: "api",

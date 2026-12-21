@@ -9,10 +9,7 @@ import {
   type FindingEntryOrigin,
   type GithubEntryOrigin,
 } from "@/server/domain/change-request";
-import {
-  type AppDatabase,
-  openDatabase,
-} from "@/server/infrastructure/db/open-database";
+import type { AppDatabase } from "@/server/infrastructure/db/open-database";
 import {
   changeRequestEntries,
   changeRequests,
@@ -20,6 +17,7 @@ import {
 import { createSqliteChangeRequestRepository } from "@/server/infrastructure/db/sqlite-change-request-repository";
 import { createSqliteRunRepository } from "@/server/infrastructure/db/sqlite-run-repository";
 import { createSqliteWorkItemRepository } from "@/server/infrastructure/db/sqlite-work-item-repository";
+import { openTestDatabase } from "@/server/infrastructure/db/test-database.test-support";
 
 const CREATED_AT = new Date("2026-12-01T00:00:00.000Z");
 const REQUESTED_AT = new Date("2026-12-02T00:00:00.000Z");
@@ -28,7 +26,7 @@ const LATER = new Date("2026-12-03T00:00:00.000Z");
 let db: AppDatabase;
 
 beforeEach(() => {
-  db = openDatabase(":memory:");
+  db = openTestDatabase();
   const items = createSqliteWorkItemRepository(db);
   const runs = createSqliteRunRepository(db);
   for (const id of ["item-a", "item-b"]) {

@@ -3,13 +3,11 @@ import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import type { WriteAnswer } from "@/server/application/ports/github-replies";
 import { createPostIssueNotices } from "@/server/application/post-issue-notices";
 import type { IssueDeclineReason } from "@/server/domain/issue-intake";
-import {
-  type AppDatabase,
-  openDatabase,
-} from "@/server/infrastructure/db/open-database";
+import type { AppDatabase } from "@/server/infrastructure/db/open-database";
 import { createSqliteFactorySettingsRepository } from "@/server/infrastructure/db/sqlite-factory-settings-repository";
 import { createSqliteIssueIntakeStore } from "@/server/infrastructure/db/sqlite-issue-intake-store";
 import { createSqliteProductRepository } from "@/server/infrastructure/db/sqlite-product-repository";
+import { openTestDatabase } from "@/server/infrastructure/db/test-database.test-support";
 import { systemClock } from "@/server/infrastructure/system-clock";
 
 const NOW = new Date("2026-12-09T13:00:00.000Z");
@@ -27,7 +25,7 @@ let bodies: string[];
 let answer: WriteAnswer;
 
 beforeEach(() => {
-  db = openDatabase(":memory:");
+  db = openTestDatabase();
   createSqliteFactorySettingsRepository(db, { clock: systemClock }).update(
     { issueIntake: true },
     "api",

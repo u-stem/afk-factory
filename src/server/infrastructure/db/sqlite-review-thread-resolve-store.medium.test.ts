@@ -6,16 +6,14 @@ import type {
   ReviewThreadResolveStore,
   ThreadResolveKey,
 } from "@/server/application/ports/review-thread-resolve-store";
-import {
-  type AppDatabase,
-  openDatabase,
-} from "@/server/infrastructure/db/open-database";
+import type { AppDatabase } from "@/server/infrastructure/db/open-database";
 import {
   BASE,
   type SeededRereview,
   seedRereview,
 } from "@/server/infrastructure/db/review-thread-resolve.test-support";
 import { createSqliteReviewThreadResolveStore } from "@/server/infrastructure/db/sqlite-review-thread-resolve-store";
+import { openTestDatabase } from "@/server/infrastructure/db/test-database.test-support";
 
 const AT = new Date("2026-12-11T10:00:00.000Z");
 const KEY: ThreadResolveKey = {
@@ -29,7 +27,7 @@ let store: ReviewThreadResolveStore;
 let invalid: string[];
 
 beforeEach(() => {
-  db = openDatabase(":memory:");
+  db = openTestDatabase();
   store = createSqliteReviewThreadResolveStore(db);
   invalid = [];
 });
