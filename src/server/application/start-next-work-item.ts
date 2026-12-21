@@ -353,7 +353,7 @@ const LEAK_SCANNER_CACHE_MS = 5 * 60 * 1000;
  * 人が頼んだ作業が、重なりで始められないときは、人が頼んだ作業に数えない。待機中の項目を止めないため。
  * レビューは、同じ PR を直す作業が、重なりのせいで待っている間も、始めない。
  * 動いている実行がなければ、自動の更新を先に予約する。動いている間は、予約できる間(`canReserveAutomatic`)、何も始めず、合間をつくる。
- * 何かが動いている間は、着手しない理由に、自動進行の理由か `busy` だけを出す(`idleWhileRunning`)。
+ * 何かが動いている間は、着手しない理由に、自動進行の理由か、`busy` か、更新を待つ `update_pending` だけを出す(`idleWhileRunning`)。
  * 同時に呼ばれたら、1回の確かめの結果を分け合う。2件を始めず、同じ複製を重ねて fetch しないため。
  * 確かめの結果は、分け合った呼び出しの数によらず、1回だけ記録する。
  *
@@ -469,10 +469,16 @@ async function decideNext(
     result.idle !== "held" &&
     listOccupiedRuns(deps).length > 0
   ) {
+    const updatePending = deps.update.canReserveAutomatic();
     return {
       idle: idleWhileRunning({
         autoRun: settings.autoRun,
         humanWork: works.some((work) => work.humanAsked),
+        updatePending,
+        // 更新を待たないときは、使わないので読まない。
+        workWaiting:
+          updatePending &&
+          (works.length > 0 || readyCandidates(deps).length > 0),
       }),
     };
   }

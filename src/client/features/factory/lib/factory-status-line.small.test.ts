@@ -257,6 +257,50 @@ describe("factoryStatusLine", () => {
     },
   );
 
+  test("says that new work waits for an automatic update", () => {
+    expect(
+      factoryStatusLine(
+        autoRunning({
+          running: true,
+          idleReason: "update_pending",
+          update: {
+            kind: "available",
+            tag: "v0.69.0",
+            blocker: null,
+            automatic: true,
+          },
+        }),
+        NOW,
+      ),
+    ).toEqual({
+      text: "新しい版（v0.69.0）を入れるため、動いている作業が終わるまで着手を控えています",
+      link: null,
+      tone: "waiting",
+    });
+  });
+
+  test("says that asked work waits for an automatic update while auto-run is off", () => {
+    expect(
+      factoryStatusLine(
+        idleFactory({ running: true, idleReason: "update_pending" }),
+        NOW,
+      ),
+    ).toEqual({
+      text: "新しい版を入れるため、動いている作業が終わるまで着手を控えています",
+      link: null,
+      tone: "waiting",
+    });
+  });
+
+  test("shows nothing while the slots are only full", () => {
+    expect(
+      factoryStatusLine(
+        autoRunning({ running: true, idleReason: "busy" }),
+        NOW,
+      ),
+    ).toBeNull();
+  });
+
   test.each([
     ["today", LATER_TODAY, "利用の上限に達しました。9:05 に再開します。"],
     [

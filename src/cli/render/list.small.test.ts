@@ -14,6 +14,9 @@ import {
 import type { WorkItemStatus } from "@/shared/api-types";
 import type { SectionFactory } from "@/shared/work-item-sections";
 
+const UPDATE_PENDING =
+  "新しい版（v0.69.0）を入れるため、動いている作業が終わるまで着手を控えています";
+
 const PLAIN: RenderEnv = {
   style: createStyle(false),
   width: undefined,
@@ -180,7 +183,7 @@ describe("renderUnfinished", () => {
 
     expect(
       unfinished(list, [], PLAIN, {
-        factory: { autoRun: false },
+        factory: { autoRun: false, updatePending: null },
       }),
     ).toEqual([
       "待機中 1  自動進行が切れているため着手されません",
@@ -197,9 +200,23 @@ describe("renderUnfinished", () => {
 
     expect(
       unfinished(list, [], PLAIN, {
-        factory: { autoRun: true },
+        factory: { autoRun: true, updatePending: null },
       })[0],
     ).toBe("待機中 1  上から順に着手します");
+  });
+
+  test("says the waiting items wait for an automatic update", () => {
+    const list = {
+      items: [summary({ number: 1, title: "a" })],
+      doneCount: 0,
+      doneCountByProduct: {},
+    };
+
+    expect(
+      unfinished(list, [], PLAIN, {
+        factory: { autoRun: true, updatePending: UPDATE_PENDING },
+      })[0],
+    ).toBe(`待機中 1  ${UPDATE_PENDING}`);
   });
 
   test("adds the product column only when an item has a product", () => {

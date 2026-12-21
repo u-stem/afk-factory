@@ -35,6 +35,9 @@ const SCREEN_DIFFERS: Partial<Record<StartIdleReason, StatusTone | null>> = {
   // ログインの問題は、ログインの行と人の出番に出る。着手しない理由の文は出さない。
   not_logged_in: null,
   login_expired: null,
+  // サーバーは、実行が動いている間だけの理由なので `none` にする(スリープの防ぎ方を `busy` と揃える)。
+  // 画面は、待機中の項目が始まらない理由を伝えるため、時間が経てば解ける `waiting` で出す。
+  update_pending: "waiting",
 };
 
 function source(reason: StartIdleReason): IdleStatusSource {
@@ -47,6 +50,7 @@ function source(reason: StartIdleReason): IdleStatusSource {
     usageLimitEndsAt: null,
     usage: null,
     usageBlockingWindow: null,
+    update: { kind: "not-service" },
   };
 }
 

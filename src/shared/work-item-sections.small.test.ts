@@ -10,6 +10,16 @@ import {
   sectionNote,
 } from "@/shared/work-item-sections";
 
+const PENDING =
+  "新しい版（v0.69.0）を入れるため、動いている作業が終わるまで着手を控えています";
+
+const AVAILABLE = {
+  kind: "available",
+  tag: "v0.69.0",
+  blocker: null,
+  automatic: true,
+} as const;
+
 function item(id: string, status: WorkItemStatus) {
   return { id, status };
 }
@@ -166,8 +176,8 @@ describe("isFinished", () => {
 });
 
 describe("sectionNote", () => {
-  const ON = { autoRun: true } as const;
-  const OFF = { autoRun: false } as const;
+  const ON = { autoRun: true, updatePending: null } as const;
+  const OFF = { autoRun: false, updatePending: null } as const;
 
   test("says the waiting items start from the top while auto-run is on", () => {
     expect(sectionNote("todo", ON)).toBe("上から順に着手します");
@@ -176,6 +186,12 @@ describe("sectionNote", () => {
   test("says nothing will start while auto-run is off", () => {
     expect(sectionNote("todo", OFF)).toBe(
       "自動進行が切れているため着手されません",
+    );
+  });
+
+  test("says the waiting items wait for an automatic update", () => {
+    expect(sectionNote("todo", { ...ON, updatePending: PENDING })).toBe(
+      PENDING,
     );
   });
 
@@ -196,14 +212,35 @@ describe("sectionNote", () => {
 });
 
 describe("abnormalSectionNote", () => {
+  const ON = { autoRun: true, updatePending: null } as const;
+  const OFF = { autoRun: false, updatePending: null } as const;
+
   test("says nothing will start while auto-run is off", () => {
-    expect(abnormalSectionNote("todo", { autoRun: false })).toBe(
+    expect(abnormalSectionNote("todo", OFF)).toBe(
       "自動進行が切れているため着手されません",
     );
   });
 
   test("says nothing about the waiting items while auto-run is on", () => {
-    expect(abnormalSectionNote("todo", { autoRun: true })).toBeUndefined();
+    expect(abnormalSectionNote("todo", ON)).toBeUndefined();
+  });
+
+  test("says the waiting items wait for an automatic update", () => {
+    expect(abnormalSectionNote("todo", { ...ON, updatePending: PENDING })).toBe(
+      PENDING,
+    );
+  });
+
+  test("prefers auto-run being off to the automatic update", () => {
+    expect(
+      abnormalSectionNote("todo", { ...OFF, updatePending: PENDING }),
+    ).toBe("自動進行が切れているため着手されません");
+  });
+
+  test("says nothing about the other sections while waiting for an update", () => {
+    expect(
+      abnormalSectionNote("running", { ...ON, updatePending: PENDING }),
+    ).toBeUndefined();
   });
 
   test("says nothing while the factory state is unknown", () => {
@@ -213,16 +250,30 @@ describe("abnormalSectionNote", () => {
   test.each(["failed", "in_review", "paused", "running", "on_hold"] as const)(
     "says nothing about %s even while auto-run is off",
     (id) => {
-      expect(abnormalSectionNote(id, { autoRun: false })).toBeUndefined();
+      expect(abnormalSectionNote(id, OFF)).toBeUndefined();
     },
   );
 });
 
 describe("sectionFactory", () => {
   test("takes the auto-run switch", () => {
-    expect(sectionFactory({ settings: { autoRun: true } })).toEqual({
-      autoRun: true,
-    });
+    expect(
+      sectionFactory({
+        settings: { autoRun: true },
+        idleReason: "busy",
+        update: AVAILABLE,
+      }),
+    ).toEqual({ autoRun: true, updatePending: null });
+  });
+
+  test("takes the text while waiting for an automatic update", () => {
+    expect(
+      sectionFactory({
+        settings: { autoRun: true },
+        idleReason: "update_pending",
+        update: AVAILABLE,
+      }),
+    ).toEqual({ autoRun: true, updatePending: PENDING });
   });
 
   test.each([null, undefined])(
