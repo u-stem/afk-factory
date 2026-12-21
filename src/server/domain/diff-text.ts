@@ -113,15 +113,17 @@ function nextSectionStart(diff: string, from: number): number {
   return index === -1 ? -1 : index + 1;
 }
 
-// 差分を節に分け、節の文と、差分の中での終わりの位置を返す。節の前の文は捨てる。
-function* sectionsOf(
-  diff: string,
-): Generator<{ readonly text: string; readonly end: number }> {
+// 差分を節に分け、節の文と、差分の中での始まりと終わりの位置を返す。節の前の文は捨てる。
+function* sectionsOf(diff: string): Generator<{
+  readonly text: string;
+  readonly start: number;
+  readonly end: number;
+}> {
   let start = diff.startsWith(SECTION_START) ? 0 : nextSectionStart(diff, 0);
   while (start !== -1) {
     const next = nextSectionStart(diff, start + 1);
     const end = next === -1 ? diff.length : next;
-    yield { text: diff.slice(start, end), end };
+    yield { text: diff.slice(start, end), start, end };
     start = next;
   }
 }
@@ -146,36 +148,55 @@ export function diffForFile(diff: string, path: string): string | null {
   return matched.length === 0 ? null : matched.join("");
 }
 
+/** 文の中の範囲。位置は UTF-16 の単位で、始まりを含み、終わりを含まない。 */
+export type TextRange = { readonly start: number; readonly end: number };
+
+// 範囲を、始まりの順に並べ、重なるか接するものをつなぐ。空の範囲は捨てる。
+function mergedRanges(ranges: readonly TextRange[]): readonly TextRange[] {
+  const sorted = ranges
+    .filter((range) => range.end > range.start)
+    .toSorted((left, right) => left.start - right.start);
+  const merged: { start: number; end: number }[] = [];
+  for (const range of sorted) {
+    const last = merged.at(-1);
+    if (last !== undefined && range.start <= last.end) {
+      last.end = Math.max(last.end, range.end);
+    } else {
+      merged.push({ start: range.start, end: range.end });
+    }
+  }
+  return merged;
+}
+
 /**
- * 差分のうち、ある範囲が、節の終わりまでを含むファイルのパスを返す。
+ * 差分のうち、いくつかの範囲を合わせたものが、節をまるごと覆うファイルのパスを返す。
  *
- * エージェントに返した差分のページから、どのファイルの差分を終わりまで返したかを数えるために使う。
- * パスの最後の節の終わりが、範囲の始まりより後で、範囲の終わり以前にあれば、含むとみなす。節の始まりが、前のページにあってもよい。
- * 1つのパスが複数の節に分かれるときは、前の節だけを含む範囲では、そのパスを返さない。
+ * エージェントに返した差分のページから、どのファイルの差分を始めから終わりまで返したかを数えるために使う。
+ * 1つの節が、続けて読んだ複数のページにまたがってもよい。範囲の間に隙間があれば、その隙間を含む節は覆わない。
+ * 1つのパスが複数の節に分かれるときは、すべての節を覆ったときだけ返す。
  * ファイルは、`diffForFile` と同じ行で決める。リネームとコピーは、元と先の両方を返す。
  *
  * @param diff unified diff の全文。`diffForFile` で絞った文でもよい。
- * @param start 範囲の始まりの位置(UTF-16 の単位)。
- * @param end 範囲の終わりの位置(UTF-16 の単位、含まない)。
+ * @param ranges 返した範囲。順と重なりは問わない。
  * @returns パス。同じパスは1つにする。最後の節の、差分の順。
  */
-export function filesEndingIn(
+export function filesCoveredBy(
   diff: string,
-  start: number,
-  end: number,
+  ranges: readonly TextRange[],
 ): readonly string[] {
-  // 1つのパスが複数の節に分かれる差分(種類の変更やリネームなど)では、最後の節の終わりで数える。
-  // 前の節だけを返したときに、そのパスを読んだことにしないため。
-  const lastEnd = new Map<string, number>();
+  const merged = mergedRanges(ranges);
+  const covered = new Map<string, boolean>();
   for (const section of sectionsOf(diff)) {
+    const whole = merged.some(
+      (range) => range.start <= section.start && section.end <= range.end,
+    );
     for (const path of pathsOfSection(section.text)) {
-      lastEnd.delete(path);
-      lastEnd.set(path, section.end);
+      const before = covered.get(path) ?? true;
+      covered.delete(path);
+      covered.set(path, before && whole);
     }
   }
-  return [...lastEnd]
-    .filter(([, at]) => at > start && at <= end)
-    .map(([path]) => path);
+  return [...covered].filter(([, whole]) => whole).map(([path]) => path);
 }
 
 // 位置が、サロゲートペアの2つ目(下位)の単位か。

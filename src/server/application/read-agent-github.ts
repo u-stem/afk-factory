@@ -33,8 +33,9 @@ import {
 } from "@/server/domain/agent-github";
 import {
   diffForFile,
-  filesEndingIn,
+  filesCoveredBy,
   pageOfText,
+  type TextRange,
 } from "@/server/domain/diff-text";
 import type { GhFailure } from "@/server/domain/gh-failure";
 import { isFactoryPost } from "@/server/domain/github-comment";
@@ -49,6 +50,13 @@ export const AGENT_GITHUB_LIST_LIMIT_DEFAULT = 30;
 
 /** 差分の1ページの長さ(UTF-16 の単位)。 */
 export const AGENT_GITHUB_DIFF_PAGE_SIZE = 40_000;
+
+/**
+ * 差分を返した範囲と、手元で作った差分を覚えておく、レビューの実行の数。超えたら、古く覚えた実行から忘れる。
+ *
+ * 忘れた実行は、返した範囲を数え直すので、読まなかったファイルが多めに出る。同時に動く実行より、十分に大きくする。
+ */
+const REVIEWED_DIFF_RUNS_KEPT = 32;
 
 /** PR と Issue の本文の長さの上限(コードポイント)。 */
 export const AGENT_GITHUB_BODY_MAX_POINTS = 20_000;
@@ -279,7 +287,10 @@ export type ReadAgentGithub = {
    * GitHub に届かない間も、レビューが差分を読めるようにするため。差分は、取り出した先頭のコミットのもので、作業のフォルダと同じコードである。
    * そのため、範囲を狭めた実行の、PR の今の姿の確かめ(先頭が動いたか、本文の編集)も、しない。作業のフォルダにないコードは返さない。
    * 手元で作れなかったときは、GitHub から読む。
-   * どちらから読んでも、ページが終わりまで含んだファイルを、実行の記録に足す(`PullRequestReviewStore.markDiffRead`)。読まなかったファイルを、ファクトリーが数えるため。
+   * 手元で一度作った差分は、実行の間、覚えておき、後のページも、同じ差分から返す。ページの途中で GitHub の差分に替わり、位置がずれないようにするため。
+   * どちらから読んでも、返したページの範囲を、読み方(どちらから読んだかと、`path`)ごとに覚える。
+   * 範囲を合わせて、節を始めから終わりまで返したファイルを、実行の記録に足す(`PullRequestReviewStore.markDiffRead`)。読まなかったファイルを、ファクトリーが数えるため。
+   * `offset` を飛ばして、節の一部だけを返したファイルは、足さない。
    */
   getPullRequestDiff(
     token: string,
@@ -913,20 +924,60 @@ export function createReadAgentGithub(deps: {
     };
   }
 
-  // 差分のページを切り、ページが終わりまで含んだファイルを、実行の記録に足す。
+  // レビューの実行ごとの、手元で作った差分(まだ作っていなければ null)と、読み方ごとに返した範囲。
+  // 返した範囲は、返した文と組にする。GitHub の差分は、PR の先頭が動くと変わるので、文が変われば、範囲を数え直す。
+  const reviewedDiffs = new Map<
+    string,
+    {
+      local: string | null;
+      readonly pages: Map<
+        string,
+        { readonly text: string; readonly ranges: readonly TextRange[] }
+      >;
+    }
+  >();
+
+  function reviewedDiffStateOf(runId: string) {
+    const known = reviewedDiffs.get(runId);
+    if (known !== undefined) return known;
+    const created = { local: null, pages: new Map() };
+    reviewedDiffs.set(runId, created);
+    for (const oldest of reviewedDiffs.keys()) {
+      if (reviewedDiffs.size <= REVIEWED_DIFF_RUNS_KEPT) break;
+      reviewedDiffs.delete(oldest);
+    }
+    return created;
+  }
+
+  // 差分のページを切り、返した範囲を覚えて、範囲を合わせて初めて節をまるごと返したファイルを、実行の記録に足す。
   // 記録に書けなくても、ページは返す。書けなかった分は、読まなかったファイルとして数えられる(多めに出る側に倒れる)。
   function pageAndMark(
     scoped: string,
-    offset: number,
-    runId: string | null,
+    request: { readonly path: string | null; readonly offset: number },
+    reader: {
+      readonly runId: string;
+      readonly source: "local" | "github";
+    } | null,
   ): DiffPage {
-    const page = pageOfText(scoped, offset, AGENT_GITHUB_DIFF_PAGE_SIZE);
-    if (runId !== null) {
+    const page = pageOfText(
+      scoped,
+      request.offset,
+      AGENT_GITHUB_DIFF_PAGE_SIZE,
+    );
+    if (reader !== null) {
       const end = page.nextOffset ?? page.total;
+      const { pages } = reviewedDiffStateOf(reader.runId);
+      const key = JSON.stringify([reader.source, request.path]);
+      const known = pages.get(key);
+      const before =
+        known !== undefined && known.text === scoped ? known.ranges : [];
+      const after = [...before, { start: end - page.text.length, end }];
+      pages.set(key, { text: scoped, ranges: after });
+      const read = new Set(filesCoveredBy(scoped, before));
       try {
         deps.reviews.markDiffRead(
-          runId,
-          filesEndingIn(scoped, end - page.text.length, end),
+          reader.runId,
+          filesCoveredBy(scoped, after).filter((path) => !read.has(path)),
         );
       } catch {
         // 読ませることを、記録より優先する。
@@ -947,15 +998,19 @@ export function createReadAgentGithub(deps: {
     },
     request: { number: number; path: string | null; offset: number },
   ): Promise<AgentGithubAnswer<DiffPage> | undefined> {
-    let diff: string;
-    try {
-      diff = await deps.git.textDiff(
-        target.repository,
-        target.changes.base,
-        target.headSha,
-      );
-    } catch {
-      return undefined;
+    const state = reviewedDiffStateOf(target.runId);
+    let diff = state.local;
+    if (diff === null) {
+      try {
+        diff = await deps.git.textDiff(
+          target.repository,
+          target.changes.base,
+          target.headSha,
+        );
+      } catch {
+        return undefined;
+      }
+      state.local = diff;
     }
     const session = deps.sessions.use(token);
     if (!session.ok) return { ok: false, failure: session.reason };
@@ -964,7 +1019,10 @@ export function createReadAgentGithub(deps: {
     if (scoped === null) return { ok: false, failure: "not_found" };
     return {
       ok: true,
-      value: pageAndMark(scoped, request.offset, target.runId),
+      value: pageAndMark(scoped, request, {
+        runId: target.runId,
+        source: "local",
+      }),
     };
   }
 
@@ -1074,7 +1132,13 @@ export function createReadAgentGithub(deps: {
             diff === null || path === null ? diff : diffForFile(diff, path);
           return scoped === null
             ? null
-            : pageAndMark(scoped, offset, target?.runId ?? null);
+            : pageAndMark(
+                scoped,
+                { path, offset },
+                target === null
+                  ? null
+                  : { runId: target.runId, source: "github" },
+              );
         },
         number,
       );

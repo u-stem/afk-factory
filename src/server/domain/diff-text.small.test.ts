@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test";
 
 import {
   diffForFile,
-  filesEndingIn,
+  filesCoveredBy,
   pageOfText,
 } from "@/server/domain/diff-text";
 
@@ -336,30 +336,63 @@ describe("diffForFile", () => {
   });
 });
 
-describe("filesEndingIn", () => {
+describe("filesCoveredBy", () => {
   const whole = EDIT_A + EDIT_B;
+  const range = (start: number, end: number) => ({ start, end });
 
   test("returns every file of a range that covers the whole diff", () => {
-    expect(filesEndingIn(whole, 0, whole.length)).toEqual([
+    expect(filesCoveredBy(whole, [range(0, whole.length)])).toEqual([
       "src/a.ts",
       "src/b.ts",
     ]);
   });
 
-  test("leaves out a file whose section ends after the range", () => {
-    expect(filesEndingIn(whole, 0, EDIT_A.length + 5)).toEqual(["src/a.ts"]);
-  });
-
-  test("counts a file whose section began before the range", () => {
-    expect(filesEndingIn(whole, EDIT_A.length + 5, whole.length)).toEqual([
-      "src/b.ts",
+  test("leaves out a file whose section ends after the ranges", () => {
+    expect(filesCoveredBy(whole, [range(0, EDIT_A.length + 5)])).toEqual([
+      "src/a.ts",
     ]);
   });
 
-  test("leaves out a file whose section ended before the range", () => {
-    expect(filesEndingIn(whole, EDIT_A.length, whole.length)).toEqual([
-      "src/b.ts",
-    ]);
+  test("counts a section that pages read one after another cover", () => {
+    const pages = [
+      range(EDIT_A.length + 5, whole.length),
+      range(0, EDIT_A.length + 5),
+    ];
+    expect(filesCoveredBy(whole, pages)).toEqual(["src/a.ts", "src/b.ts"]);
+  });
+
+  test("leaves out a file whose section began before the ranges", () => {
+    expect(
+      filesCoveredBy(whole, [range(EDIT_A.length + 5, whole.length)]),
+    ).toEqual([]);
+  });
+
+  test("does not count the last file for a range of only its last character", () => {
+    expect(
+      filesCoveredBy(whole, [range(whole.length - 1, whole.length)]),
+    ).toEqual([]);
+  });
+
+  test("leaves out a file whose section has a gap between the ranges", () => {
+    const pages = [
+      range(0, EDIT_A.length + 5),
+      range(EDIT_A.length + 10, whole.length),
+    ];
+    expect(filesCoveredBy(whole, pages)).toEqual(["src/a.ts"]);
+  });
+
+  test("counts ranges that overlap", () => {
+    const pages = [
+      range(0, whole.length - 3),
+      range(EDIT_A.length, whole.length),
+    ];
+    expect(filesCoveredBy(whole, pages)).toEqual(["src/a.ts", "src/b.ts"]);
+  });
+
+  test("ignores an empty range", () => {
+    expect(
+      filesCoveredBy(whole, [range(EDIT_A.length, EDIT_A.length)]),
+    ).toEqual([]);
   });
 
   test("returns both paths of a rename once each", () => {
@@ -370,10 +403,9 @@ describe("filesEndingIn", () => {
       "rename to new.ts",
       "",
     ].join("\n");
-    expect(filesEndingIn(rename + rename, 0, rename.length * 2)).toEqual([
-      "old.ts",
-      "new.ts",
-    ]);
+    expect(
+      filesCoveredBy(rename + rename, [range(0, rename.length * 2)]),
+    ).toEqual(["old.ts", "new.ts"]);
   });
 
   describe("a path split into two sections", () => {
@@ -398,21 +430,32 @@ describe("filesEndingIn", () => {
     ].join("\n");
     const split = removed + EDIT_B + added;
 
-    test("does not count the path when only its first section is in the range", () => {
-      expect(filesEndingIn(split, 0, removed.length + EDIT_B.length)).toEqual([
-        "src/b.ts",
-      ]);
+    test("does not count the path when only its first section is covered", () => {
+      expect(
+        filesCoveredBy(split, [range(0, removed.length + EDIT_B.length)]),
+      ).toEqual(["src/b.ts"]);
     });
 
-    test("counts the path when its last section ends in the range", () => {
+    test("does not count the path when only its last section is covered", () => {
       expect(
-        filesEndingIn(split, removed.length + EDIT_B.length, split.length),
+        filesCoveredBy(split, [
+          range(removed.length + EDIT_B.length, split.length),
+        ]),
+      ).toEqual([]);
+    });
+
+    test("counts the path when all its sections are covered", () => {
+      expect(
+        filesCoveredBy(split, [
+          range(0, removed.length),
+          range(removed.length + EDIT_B.length, split.length),
+        ]),
       ).toEqual(["src/link"]);
     });
   });
 
   test("returns nothing for text without sections", () => {
-    expect(filesEndingIn("no diff here", 0, 12)).toEqual([]);
+    expect(filesCoveredBy("no diff here", [range(0, 12)])).toEqual([]);
   });
 });
 

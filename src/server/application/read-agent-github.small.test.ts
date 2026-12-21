@@ -271,6 +271,8 @@ type ReviewOptions = {
   readonly markFails?: boolean;
   /** 呼び出しの上限に達したか。確かめるだけの `peek` は通り、数える `use` だけが断る。 */
   readonly callLimit?: boolean;
+  /** トークンの実行の ID。省くと、どのトークンも `run-1` にする。 */
+  readonly runIdOf?: (token: string) => string;
 };
 
 function setUp(
@@ -342,7 +344,7 @@ function setUp(
         return session.ok
           ? {
               ok: true,
-              runId: "run-1",
+              runId: review.runIdOf?.(token) ?? "run-1",
               repository: session.repository,
               scope: session.scope,
               reviewedPullRequest: session.reviewedPullRequest,
@@ -989,6 +991,128 @@ describe("getPullRequestDiff of the pull request under review", () => {
     ]);
   });
 
+  test("records a file whose diff the pages read one after another returned", async () => {
+    const long = `${FILE_A}${"diff --git a/b.ts b/b.ts\n--- a/b.ts\n+++ b/b.ts\n@@ -1 +1 @@\n"}${"+x\n".repeat(AGENT_GITHUB_DIFF_PAGE_SIZE / 2)}`;
+    const world = setUp({}, REVIEWING, undefined, {
+      record: RECORD,
+      local: long,
+    });
+
+    let offset: number | null = 0;
+    while (offset !== null) {
+      const answer = await world.read.getPullRequestDiff(TOKEN, {
+        ...DIFF_REQUEST,
+        offset,
+      });
+      offset = pageOf(answer).nextOffset;
+    }
+
+    expect(world.marked).toEqual([
+      ["run-1", ["a.ts"]],
+      ["run-1", ["b.ts"]],
+    ]);
+  });
+
+  test("does not record a file of which a skipped offset returned only the end", async () => {
+    const whole = FILE_A + FILE_B;
+    const world = setUp({}, REVIEWING, undefined, {
+      record: RECORD,
+      local: whole,
+    });
+
+    const answer = await world.read.getPullRequestDiff(TOKEN, {
+      ...DIFF_REQUEST,
+      offset: whole.length - 1,
+    });
+
+    expect([pageOf(answer).text, world.marked]).toEqual([
+      "\n",
+      [["run-1", []]],
+    ]);
+  });
+
+  test("records a file once the pages, read in any order, cover it", async () => {
+    const whole = FILE_A + FILE_B;
+    const world = setUp({}, REVIEWING, undefined, {
+      record: RECORD,
+      local: whole,
+    });
+
+    await world.read.getPullRequestDiff(TOKEN, {
+      ...DIFF_REQUEST,
+      offset: FILE_A.length + 3,
+    });
+    await world.read.getPullRequestDiff(TOKEN, DIFF_REQUEST);
+
+    // 2回目は、a.ts を返し、1回目と合わせて b.ts を覆う。1回目に足した分は、足し直さない。
+    expect(world.marked).toEqual([
+      ["run-1", []],
+      ["run-1", ["a.ts", "b.ts"]],
+    ]);
+  });
+
+  test("keeps the ranges of a whole diff and of one file apart", async () => {
+    const whole = FILE_A + FILE_B;
+    const world = setUp({}, REVIEWING, undefined, {
+      record: RECORD,
+      local: whole,
+    });
+
+    await world.read.getPullRequestDiff(TOKEN, {
+      ...DIFF_REQUEST,
+      offset: FILE_A.length + 3,
+    });
+    await world.read.getPullRequestDiff(TOKEN, {
+      ...DIFF_REQUEST,
+      path: "b.ts",
+      offset: 0,
+    });
+
+    // 1ファイルに絞った差分の位置は、全体の差分の位置と違うので、範囲を合わせない。
+    expect(world.marked).toEqual([
+      ["run-1", []],
+      ["run-1", ["b.ts"]],
+    ]);
+  });
+
+  test("serves every page from the local diff it made first", async () => {
+    const world = setUp({}, REVIEWING, undefined, {
+      record: RECORD,
+      local: FILE_A + FILE_B,
+    });
+
+    await world.read.getPullRequestDiff(TOKEN, DIFF_REQUEST);
+    await world.read.getPullRequestDiff(TOKEN, {
+      ...DIFF_REQUEST,
+      offset: FILE_A.length,
+    });
+
+    expect([world.localReads.length, world.calls]).toEqual([1, []]);
+  });
+
+  test("forgets the oldest runs beyond the ones it keeps", async () => {
+    const world = setUp({}, REVIEWING, undefined, {
+      record: RECORD,
+      local: FILE_A,
+      runIdOf: (token) => token,
+    });
+
+    for (let run = 0; run <= 32; run += 1) {
+      await world.read.getPullRequestDiff(`run-${run}`, DIFF_REQUEST);
+    }
+    await world.read.getPullRequestDiff("run-1", DIFF_REQUEST);
+    await world.read.getPullRequestDiff("run-0", DIFF_REQUEST);
+
+    // run-0 だけを忘れたので、run-1 は差分を作り直さず、a.ts を足し直さない。
+    expect([world.localReads.length, world.marked.slice(-2)]).toEqual([
+      34,
+      [
+        ["run-1", []],
+        ["run-0", ["a.ts"]],
+      ],
+    ]);
+  });
+
   test("answers not found for a file outside the diff", async () => {
     const world = setUp({}, REVIEWING, undefined, {
       record: RECORD,
@@ -1047,6 +1171,27 @@ describe("getPullRequestDiff of the pull request under review", () => {
       [["readPullRequestDiff", REPOSITORY, 7]],
       [TOKEN],
       [["run-1", ["a.ts"]]],
+    ]);
+  });
+
+  test("counts the ranges again when the diff on GitHub changed", async () => {
+    const answers: ReaderAnswers = { diff: { ok: true, value: FILE_A } };
+    const world = setUp(answers, REVIEWING, undefined, {
+      record: RECORD,
+      local: new Error("git failed"),
+    });
+
+    await world.read.getPullRequestDiff(TOKEN, DIFF_REQUEST);
+    answers.diff = { ok: true, value: FILE_A + FILE_B };
+    await world.read.getPullRequestDiff(TOKEN, {
+      ...DIFF_REQUEST,
+      offset: FILE_A.length,
+    });
+
+    // 2回目は、変わった後の差分の b.ts だけを返した。前の差分で返した範囲は、a.ts に数えない。
+    expect(world.marked).toEqual([
+      ["run-1", ["a.ts"]],
+      ["run-1", ["b.ts"]],
     ]);
   });
 

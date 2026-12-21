@@ -12,7 +12,7 @@ import {
 } from "node:fs";
 import { dirname, join } from "node:path";
 
-import { filesEndingIn } from "@/server/domain/diff-text";
+import { filesCoveredBy } from "@/server/domain/diff-text";
 import { gitBlobId } from "@/server/infrastructure/git/blob-id";
 import {
   cloneDir,
@@ -835,9 +835,9 @@ describe("textDiff", () => {
     const text = await workspace().textDiff(FULL_NAME, from, to);
     const entries = await workspace().treeDiff(FULL_NAME, from, to);
 
-    expect(filesEndingIn(text, 0, text.length).toSorted()).toEqual(
-      entries.map((entry) => entry.path).toSorted(),
-    );
+    expect(
+      filesCoveredBy(text, [{ start: 0, end: text.length }]).toSorted(),
+    ).toEqual(entries.map((entry) => entry.path).toSorted());
   });
 
   test("keeps the a/ and b/ prefixes against the clone config", async () => {
