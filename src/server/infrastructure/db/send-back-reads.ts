@@ -14,7 +14,10 @@ import {
 } from "@/server/domain/metrics-send-backs";
 import { type CloseReason, isCloseReason } from "@/server/domain/run";
 import type { AppDatabase } from "@/server/infrastructure/db/open-database";
-import { EXCEPT_SETUP, within } from "@/server/infrastructure/db/run-filters";
+import {
+  IMPLEMENTATION_ONLY,
+  within,
+} from "@/server/infrastructure/db/run-filters";
 import {
   changeRequestEntries,
   changeRequests,
@@ -39,7 +42,9 @@ function readGateRedos(
     .innerJoin(runs, eq(runs.id, requirementsRedos.runId))
     .innerJoin(workItems, eq(workItems.id, runs.workItemId))
     .leftJoin(runDesigns, eq(runDesigns.runId, requirementsRedos.previousRunId))
-    .where(and(within(requirementsRedos.createdAt, period), EXCEPT_SETUP))
+    .where(
+      and(within(requirementsRedos.createdAt, period), IMPLEMENTATION_ONLY),
+    )
     .orderBy(asc(requirementsRedos.createdAt), asc(requirementsRedos.runId))
     .all()
     .map((row) => gateRedoRouteOf("requirements", row.designRunId !== null));
@@ -49,7 +54,7 @@ function readGateRedos(
     .from(designRedos)
     .innerJoin(runs, eq(runs.id, designRedos.runId))
     .innerJoin(workItems, eq(workItems.id, runs.workItemId))
-    .where(and(within(designRedos.createdAt, period), EXCEPT_SETUP))
+    .where(and(within(designRedos.createdAt, period), IMPLEMENTATION_ONLY))
     .all()
     .reduce((sum, row) => sum + row.total, 0);
   return [
@@ -75,7 +80,7 @@ function countStatusChanges(
       and(
         eq(workItemStatusChanges.reason, reason),
         within(workItemStatusChanges.changedAt, period),
-        EXCEPT_SETUP,
+        IMPLEMENTATION_ONLY,
       ),
     )
     .all()
@@ -102,7 +107,7 @@ function readChangeRequestKinds(
       changeRequestEntries,
       eq(changeRequestEntries.changeRequestId, changeRequests.id),
     )
-    .where(and(within(runs.startedAt, period), EXCEPT_SETUP))
+    .where(and(within(runs.startedAt, period), IMPLEMENTATION_ONLY))
     .orderBy(asc(changeRequests.id), asc(changeRequestEntries.position))
     .all();
   const kinds = new Map<string, ChangeRequestEntryKind[]>();
@@ -154,7 +159,7 @@ function readPullRequestRedos(
       and(
         eq(retry.reason, "retry"),
         within(retry.changedAt, period),
-        EXCEPT_SETUP,
+        IMPLEMENTATION_ONLY,
         eq(previous.toStatus, "canceled"),
         eq(previous.reason, "pr_closed"),
         isNotNull(previous.runId),
@@ -177,7 +182,7 @@ function readPullRequestRedos(
 /**
  * 期間の、差し戻しと修正依頼の数字の計算に使うものを読む。
  *
- * 初期設定の項目の分は入れない。削除の印を付けた項目の分は、完全に消すまで入れる。
+ * 実装の流れの項目だけを数える(初期設定、調査、レビューの項目は入れない)。削除の印を付けた項目の分は、完全に消すまで入れる。
  * 人が書いた注文と依頼の文と、修正の実行の答えの文は読まない。
  * 読み戻した値が正しくなければ、行の ID を付けた例外を投げる。
  *

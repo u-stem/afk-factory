@@ -683,8 +683,6 @@ export function emptyChangeBreakdown(): Metrics["byChange"] {
   };
 }
 
-/** PR 前のレビューの数字の見本。`metrics()` の4つの PR を、レビューの結果に分けたもの。 */
-// モデルごとの呼び出しの見本。名前のない行と、費用のない行と、失敗のある行を持つ。
 // 差し戻しの見本。戻り方と理由の区分は、どれも1件以上か、0件のものを混ぜる。
 function sendBacks(): Metrics["sendBacks"] {
   return {
@@ -721,6 +719,7 @@ function sendBacks(): Metrics["sendBacks"] {
   };
 }
 
+// モデルごとの呼び出しの見本。名前のない行と、費用のない行と、失敗のある行を持つ。
 function modelCalls(): Metrics["modelCalls"] {
   return {
     launches: 5,
@@ -734,6 +733,7 @@ function modelCalls(): Metrics["modelCalls"] {
   };
 }
 
+/** PR 前のレビューの数字の見本。`metrics()` の4つの PR を、レビューの結果に分けたもの。 */
 function prePrReviews(): Metrics["prePrReviews"] {
   return {
     outcomeCounts: { reviewed: 5, failed: 2, skipped: 1 },

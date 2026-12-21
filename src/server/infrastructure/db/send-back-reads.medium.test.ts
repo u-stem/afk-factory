@@ -4,6 +4,7 @@ import { eq } from "drizzle-orm";
 
 import type { MetricsPeriod } from "@/server/domain/metrics";
 import { EMPTY_SEND_BACK_INPUT } from "@/server/domain/metrics-send-backs";
+import type { WorkItemKind } from "@/server/domain/work-item";
 import {
   type AppDatabase,
   openDatabase,
@@ -42,7 +43,7 @@ afterEach(() => {
   db.$client.close();
 });
 
-function addItem(id: string, kind: "feature" | "setup" = "feature") {
+function addItem(id: string, kind: WorkItemKind = "feature") {
   createSqliteWorkItemRepository(db).add({
     id,
     source: "ui",
@@ -168,6 +169,14 @@ describe("readSendBacks", () => {
 
     test("leaves out the redos of a setup item", () => {
       addItem("item-a", "setup");
+      redo(requirementsRedos, "item-a", "run-1", "run-2");
+      redo(designRedos, "item-a", "run-3", "run-4");
+
+      expect(read().gateRedos).toEqual([]);
+    });
+
+    test("leaves out the redos of an investigation item", () => {
+      addItem("item-a", "investigation");
       redo(requirementsRedos, "item-a", "run-1", "run-2");
       redo(designRedos, "item-a", "run-3", "run-4");
 
@@ -380,6 +389,25 @@ describe("readSendBacks", () => {
         reason: "pr_closed",
       });
       addChange("item-a", null, {
+        from: "canceled",
+        to: "todo",
+        at: LATER,
+        reason: "retry",
+      });
+
+      expect(read().pullRequestRedos).toEqual([]);
+    });
+
+    test("leaves out a retry of a review item canceled by its closed pull request", () => {
+      addItem("item-b", "review");
+      addRun("run-1", "item-b");
+      addChange("item-b", "run-1", {
+        from: "running",
+        to: "canceled",
+        at: INSIDE,
+        reason: "pr_closed",
+      });
+      addChange("item-b", null, {
         from: "canceled",
         to: "todo",
         at: LATER,
