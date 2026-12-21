@@ -4,7 +4,7 @@ import {
   type OptionSpec,
   type ParsedArgs,
   stringOption,
-  takeOne,
+  takeOptional,
 } from "@/cli/command";
 import { itemNotFound } from "@/cli/commands/shared";
 import { type Context, println } from "@/cli/context";
@@ -12,7 +12,7 @@ import { CliError, usageError, WAIT_EXIT_CODES } from "@/cli/errors";
 import { excerpt, stripControl, toOneLine } from "@/cli/lib/text";
 import { createItemResolver } from "@/cli/resolve";
 import type { Factory } from "@/shared/api-types";
-import { attentionText } from "@/shared/attention-text";
+import { type AttentionEntry, attentionText } from "@/shared/attention-text";
 import {
   attemptText,
   isRevisionRun,
@@ -138,13 +138,59 @@ function describeChange(
   return stripControl([`#${number} ${status}`, ...parts].join(" · "));
 }
 
-async function run(args: ParsedArgs, context: Context): Promise<void> {
-  const ref = takeOne(waitCommand, args.positionals);
-  const timeoutMs = readTimeout(args);
+/**
+ * 間隔を空けて読み直し、`settle` が真を返すまで待つ。待つ上限と、読み直しの失敗の扱いは、項目を指すときと指さないときで同じである。
+ *
+ * 読み直しが続けて失敗しても、`MAX_FAILING_MS` の間は待ち続ける。
+ */
+async function poll<T>(
+  context: Context,
+  options: {
+    readonly timeoutMs: number | undefined;
+    readonly read: () => Promise<T>;
+    /** 読んだ今を受けて、待ち終えるなら真を返す。 */
+    readonly settle: (now: T) => boolean;
+    /** 待つ上限に達したときの失敗。 */
+    readonly timedOut: () => CliError;
+  },
+): Promise<void> {
+  const { timeoutMs } = options;
+  const startedAt = context.io.clock.now();
+  // 続けて失敗している読み直しの、最初の1回を始めた時刻。失敗していなければ undefined。
+  let failingSince: number | undefined;
+  for (;;) {
+    const left =
+      timeoutMs === undefined
+        ? POLL_MS
+        : timeoutMs - (context.io.clock.now() - startedAt);
+    if (left <= 0) throw options.timedOut();
+    await context.io.sleep(Math.min(POLL_MS, left));
+    const readAt = context.io.clock.now();
+    let now: T;
+    try {
+      now = await options.read();
+      failingSince = undefined;
+    } catch (error) {
+      // つながらないか、答えが遅いだけなら、次の回に読み直す。
+      failingSince ??= readAt;
+      if (context.io.clock.now() - failingSince >= MAX_FAILING_MS) {
+        throw error;
+      }
+      continue;
+    }
+    if (options.settle(now)) return;
+  }
+}
+
+// 項目を1つ指して、その項目に何か起きるまで待つ。
+async function waitItem(
+  context: Context,
+  ref: string,
+  timeoutMs: number | undefined,
+): Promise<void> {
   const item = await createItemResolver(context.api).resolve(ref);
   const start = await read(context, item.id);
   if (start === undefined) throw itemNotFound();
-  const startedAt = context.io.clock.now();
   // 標準出力には、起きたことの1行だけを出す。書き換えられない端末では、待ち始めの行を残さない。
   const step = context.screen.step(
     `#${item.number} を待っています（${STATUS_LABELS[start.status]}）`,
@@ -153,61 +199,111 @@ async function run(args: ParsedArgs, context: Context): Promise<void> {
   // 前の回に読んだ材料。状態と最新の実行は、変われば返るので、待ち始めと同じである。
   // 人の出番は、消えて同じ鍵で戻ったものも、新しい出番として数えるため、毎回置き換える。
   let last = start;
-  // 続けて失敗している読み直しの、最初の1回を始めた時刻。失敗していなければ undefined。
-  let failingSince: number | undefined;
   try {
-    for (;;) {
-      const left =
-        timeoutMs === undefined
-          ? POLL_MS
-          : timeoutMs - (context.io.clock.now() - startedAt);
-      if (left <= 0) {
-        throw new CliError(
+    await poll(context, {
+      timeoutMs,
+      read: () => read(context, item.id),
+      settle: (now) => {
+        if (now === undefined) {
+          throw new CliError(
+            `待っている間に #${item.number} が削除されました。`,
+            WAIT_EXIT_CODES.deleted,
+          );
+        }
+        const line = describeChange(item.number, last, now);
+        if (line !== undefined) {
+          step.clear();
+          println(context, line);
+          return true;
+        }
+        last = now;
+        return false;
+      },
+      timedOut: () =>
+        new CliError(
           `待つ上限に達しました。#${item.number} は${STATUS_LABELS[start.status]}のままです。`,
           WAIT_EXIT_CODES.timeout,
-        );
-      }
-      await context.io.sleep(Math.min(POLL_MS, left));
-      const readAt = context.io.clock.now();
-      let now: Snapshot | undefined;
-      try {
-        now = await read(context, item.id);
-        failingSince = undefined;
-      } catch (error) {
-        // つながらないか、答えが遅いだけなら、次の回に読み直す。
-        failingSince ??= readAt;
-        if (context.io.clock.now() - failingSince >= MAX_FAILING_MS) {
-          throw error;
-        }
-        continue;
-      }
-      if (now === undefined) {
-        throw new CliError(
-          `待っている間に #${item.number} が削除されました。`,
-          WAIT_EXIT_CODES.deleted,
-        );
-      }
-      const line = describeChange(item.number, last, now);
-      if (line !== undefined) {
-        step.clear();
-        println(context, line);
-        return;
-      }
-      last = now;
-    }
+        ),
+    });
   } finally {
     step.clear();
   }
+}
+
+/**
+ * 人の出番の1件を、1行にする。
+ *
+ * 項目の出番は、番号とタイトルと理由を出す。
+ * 失敗の繰り返しと、項目を指さない出番は、理由と本文を出す。失敗の繰り返しは、2つの項目にまたがりうるので、番号を出さない(`afkctl status` と同じ)。
+ * 端末の制御に使える文字は、除いて返す。
+ */
+function attentionLine(entry: AttentionEntry): string {
+  const { title, body } = attentionText(entry);
+  const reason = toOneLine(title);
+  const line =
+    "workItemNumber" in entry && entry.kind !== "repeated_failure"
+      ? `#${entry.workItemNumber} ${toOneLine(entry.title)} · ${reason}`
+      : `${reason} · ${toOneLine(body)}`;
+  return stripControl(line);
+}
+
+// 項目を指さずに、ファクトリー全体の人の出番が増えるまで待つ。
+async function waitFactory(
+  context: Context,
+  timeoutMs: number | undefined,
+): Promise<void> {
+  const readAttention = async () => (await context.api.getFactory()).attention;
+  const start = await readAttention();
+  const step = context.screen.step(
+    `人の出番が増えるのを待っています（今は${start.length}件）`,
+    { liveOnly: true },
+  );
+  // 前の回に読んだ出番の鍵。消えて同じ鍵で戻ったものも、新しい出番として数えるため、毎回置き換える。
+  let known = new Set(start.map((entry) => entry.key));
+  try {
+    await poll(context, {
+      timeoutMs,
+      read: readAttention,
+      settle: (now) => {
+        const added = now.filter((entry) => !known.has(entry.key));
+        if (added.length > 0) {
+          step.clear();
+          for (const entry of added) println(context, attentionLine(entry));
+          return true;
+        }
+        known = new Set(now.map((entry) => entry.key));
+        return false;
+      },
+      timedOut: () =>
+        new CliError(
+          "待つ上限に達しました。人の出番は増えていません。",
+          WAIT_EXIT_CODES.timeout,
+        ),
+    });
+  } finally {
+    step.clear();
+  }
+}
+
+async function run(args: ParsedArgs, context: Context): Promise<void> {
+  const ref = takeOptional(waitCommand, args.positionals);
+  const timeoutMs = readTimeout(args);
+  if (ref === undefined) {
+    await waitFactory(context, timeoutMs);
+    return;
+  }
+  await waitItem(context, ref, timeoutMs);
 }
 
 export const waitCommand: CommandSpec = {
   name: "wait",
   group: "見る",
   summary: "項目の状態が変わるか、人の出番が来るまで待つ",
-  positionals: [{ name: "項目", candidates: "item" }],
+  positionals: [{ name: "項目", optional: true, candidates: "item" }],
   options: { timeout: TIMEOUT_OPTION },
   examples: [
     ["afkctl wait 16", "#16 に何か起きるまで待つ"],
+    ["afkctl wait", "どれかの項目に、新しい人の出番が来るまで待つ"],
     [
       "afkctl wait 16 --timeout 9",
       "9分で上限にする。上限で返ると、終了コード 3",
