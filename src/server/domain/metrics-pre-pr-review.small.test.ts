@@ -273,6 +273,19 @@ describe("computeMetrics of the pull requests by the pre-PR review", () => {
     expect(groups.without_must.pullRequestCount).toBe(1);
   });
 
+  test("takes no labels from earlier records that did not review or cannot tell their findings", () => {
+    const groups = byResult(
+      [pullRequest("a")],
+      [
+        { runId: "a", record: skipped() },
+        reviewedAt("a", null),
+        reviewedAt("a", ["nits"]),
+      ],
+    );
+
+    expect(groups.without_must.pullRequestCount).toBe(1);
+  });
+
   test.each([
     ["was skipped", skipped()],
     ["failed", failed()],

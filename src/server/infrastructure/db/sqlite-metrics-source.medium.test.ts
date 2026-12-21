@@ -2172,6 +2172,20 @@ describe("the pre-PR reviews", () => {
       ]);
     });
 
+    test("takes an older run that made the pull request when the newer one has no pre-PR review", () => {
+      addItem("item-again");
+      addRun("run-again", "item-again", INSIDE, {
+        result: "succeeded",
+        prNumber: 7,
+        pushedSha: HEAD,
+      });
+      addPostReview("run-post", { report: report({}, ["nits"]) });
+
+      expect(read().prePrReviews.pairs).toEqual([
+        { pre: ["must"], post: ["nits"] },
+      ]);
+    });
+
     test("leaves out a review of another head", () => {
       addPostReview("run-post", { headSha: OTHER_HEAD });
 
