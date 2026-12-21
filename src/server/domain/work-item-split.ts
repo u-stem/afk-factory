@@ -259,24 +259,27 @@ const finished = (child: ChildState): boolean =>
  * 子が頼る前の子の PR が、すべてマージされたかを答える。
  *
  * 前の子のすべてが、マージ後の CI 待ちか完了なら、マージされている。
- * ごみ箱の前の子と、見つからない前の子は、マージされていないとみなす。
+ * ごみ箱の前の子は、マージされていないとみなす。30日の間は、人が戻せるため。
+ * 兄弟に見つからない前の子は、完全に消した子なので、待たない。
+ * 完全に消すのは、人が意図して行う最後の操作なので、その子の範囲は捨てたものとして扱う。
+ * 子の順番は、分けたときに1から n まで揃うので、兄弟から消えるのは、完全に消したときだけである。
  * 頼る子がなければ、真である。
  *
  * @param child 着手を確かめる子。
- * @param siblings 同じ親の子のすべてと、その状態と、ごみ箱にあるか。
+ * @param siblings 同じ親の子のうち、完全に消していないもののすべてと、その状態と、ごみ箱にあるか。
  */
 export function predecessorsMerged(
   child: Pick<SplitChild, "dependsOn">,
   siblings: readonly (Pick<SplitChild, "order"> & ChildState)[],
 ): boolean {
-  return child.dependsOn.every((order) =>
-    siblings.some(
-      (sibling) =>
-        sibling.order === order &&
-        !sibling.deleted &&
-        MERGED_STATUSES.some((status) => status === sibling.status),
-    ),
-  );
+  return child.dependsOn.every((order) => {
+    const sibling = siblings.find((other) => other.order === order);
+    if (sibling === undefined) return true;
+    return (
+      !sibling.deleted &&
+      MERGED_STATUSES.some((status) => status === sibling.status)
+    );
+  });
 }
 
 /**

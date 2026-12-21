@@ -99,6 +99,8 @@ type Options = {
   readonly issue?: IssueLocation;
   /** 項目が設計で分けた子なら、親の元の Issue。 */
   readonly parentIssue?: IssueLocation;
+  /** true なら、項目は設計で分けた子である。`parentIssue` を渡したときも、子である。 */
+  readonly splitChild?: boolean;
   /** true なら、作業項目はプロダクトを持たない(プロダクトの行を引けない)。 */
   readonly noProduct?: boolean;
   /** PR のリポジトリの、登録した GitHub の ID。省くと、登録した行がない。 */
@@ -168,6 +170,8 @@ function setUp(options: Options = {}) {
   const labels: { fullName: string; number: number; label: string }[] = [];
   const written: (readonly TreeChange[])[] = [];
   const lookups: string[] = [];
+  // 元の Issue を読んだ作業項目の ID。
+  const issueReads: string[] = [];
   const claimPrompts: string[] = [];
   // 判定の起動と、push と、PR の作成の順。
   const events: string[] = [];
@@ -396,12 +400,16 @@ function setUp(options: Options = {}) {
         logged.push(`${message} ${String(error)}`);
       },
       issues: {
-        findByWorkItem: (id) =>
-          id === "parent" ? options.parentIssue : options.issue,
+        findByWorkItem: (id) => {
+          issueReads.push(id);
+          return id === "parent" ? options.parentIssue : options.issue;
+        },
       },
       splits: {
         findParentOf: () =>
-          options.parentIssue === undefined ? undefined : "parent",
+          options.parentIssue === undefined && options.splitChild !== true
+            ? undefined
+            : "parent",
       },
       products: {
         findRunLimits: () => undefined,
@@ -486,6 +494,7 @@ function setUp(options: Options = {}) {
     created,
     written,
     lookups,
+    issueReads,
     messageReads,
     rewritten,
     labels,
@@ -1223,10 +1232,11 @@ describe("the line that closes the Issue", () => {
   });
 
   test("adds no line for a child whose parent did not come from an Issue", async () => {
-    const world = setUp({});
+    const world = setUp({ splitChild: true });
 
     await world.run();
 
+    expect(world.issueReads).toContain("parent");
     expect(world.created[0]?.body).toStartWith("Added search.\n\n<details>");
   });
 

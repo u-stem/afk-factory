@@ -177,6 +177,12 @@ function setUp(
         (options.splitChildren ?? []).filter(
           (child) => child.parentId === parentId,
         ),
+      listParentsAmong: (ids) =>
+        new Set(
+          (options.splitChildren ?? [])
+            .map((child) => child.parentId)
+            .filter((id) => ids.includes(id)),
+        ),
     },
     runs: {
       listLatest: (ids) => {
@@ -288,6 +294,33 @@ describe("createListWorkItems", () => {
     ]);
   });
 
+  test("tells the parent that was split into children", () => {
+    const listWorkItems = setUp(
+      [
+        { ...SUMMARY, status: "awaiting_children" },
+        { ...SUMMARY, id: "id-2", status: "todo" },
+      ],
+      {
+        splitChildren: [
+          {
+            childId: "id-2",
+            parentId: "id-1",
+            order: 1,
+            dependsOn: [],
+            criteria: [1],
+            status: "todo",
+            deleted: false,
+          },
+        ],
+      },
+    );
+
+    expect(listWorkItems().items.map((item) => item.splitParent)).toEqual([
+      true,
+      false,
+    ]);
+  });
+
   test("gives the start blocker that the start check marked", () => {
     const listWorkItems = setUp(
       [{ ...SUMMARY, effectiveProductId: "product-a" }],
@@ -326,6 +359,7 @@ describe("createListWorkItems", () => {
         issueChanged: false,
         postMergeProblem: null,
         childrenProgress: null,
+        splitParent: false,
         inputState: null,
         findingFixWait: null,
         findingFixOrigin: null,
@@ -469,7 +503,7 @@ describe("createListWorkItems", () => {
         ],
         countFinished: () => new Map(),
       },
-      splits: { listChildStates: () => [] },
+      splits: { listChildStates: () => [], listParentsAmong: () => new Set() },
       runs: { listLatest: () => new Map([["id-1", RUN]]) },
       products: { list: () => [] },
       changeRequests: { listQueued: () => [] },

@@ -57,6 +57,11 @@ export type ListedWorkItem = WorkItemSummary & {
    */
   readonly childrenProgress: ChildrenProgress | null;
   /**
+   * 設計で子に分けた親(分割の行を持つ項目)か。中止にした親も含む。
+   * 詳細の `splitParent` と同じ決めである。CLI の補完が、やり直せない親を候補から外すのに使う。
+   */
+  readonly splitParent: boolean;
+  /**
    * 入力待ちの項目の、開いた止まりの状態。人の答えを待っているか(`unanswered`)、答えて続きの枠を待っているか(`queued`)。
    * 一覧の行の2行目が、文を決めるのに使う。入力待ちでない項目と、開いた止まりがない項目は null。
    */
@@ -127,8 +132,11 @@ export function createListWorkItems(deps: {
     WorkItemRepository,
     "listUnfinished" | "countFinished"
   >;
-  /** 設計で分けた子。子の完了待ちの親の、子の進み具合を数える。ごみ箱の子も数える(`childrenProgressOf`)。 */
-  readonly splits: Pick<WorkItemSplitRepository, "listChildStates">;
+  /** 設計で分けた子。子の完了待ちの親の、子の進み具合を数える。ごみ箱の子も数える(`childrenProgressOf`)。子に分けた親かも読む。 */
+  readonly splits: Pick<
+    WorkItemSplitRepository,
+    "listChildStates" | "listParentsAmong"
+  >;
   readonly runs: Pick<RunRepository, "listLatest">;
   readonly products: Pick<ProductRepository, "list">;
   readonly changeRequests: Pick<ChangeRequestRepository, "listQueued">;
@@ -188,6 +196,9 @@ export function createListWorkItems(deps: {
         return problem === null ? [] : [[check.workItemId, problem] as const];
       }),
     );
+    const splitParents = deps.splits.listParentsAmong(
+      items.map((item) => item.id),
+    );
     return {
       items: items.map((item) => {
         const repositories =
@@ -216,6 +227,7 @@ export function createListWorkItems(deps: {
             item.status === "awaiting_children"
               ? childrenProgressOf(deps.splits.listChildStates(item.id))
               : null,
+          splitParent: splitParents.has(item.id),
           inputState: inputStateOf(item, queuedInputItemIds, unansweredItemIds),
           stopResume: run === null ? "none" : (resuming.get(run.id) ?? "none"),
           findingFixWait: waiting?.wait ?? null,

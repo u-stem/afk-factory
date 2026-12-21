@@ -1,6 +1,7 @@
 import type { ListedWorkItem } from "@/server/application/list-work-items";
 import type { RunRepository } from "@/server/application/ports/run-repository";
 import type { WorkItemRepository } from "@/server/application/ports/work-item-repository";
+import type { WorkItemSplitRepository } from "@/server/application/ports/work-item-split-repository";
 
 /** 終わった項目の一覧の1回分。 */
 type FinishedWorkItemPage = {
@@ -24,17 +25,22 @@ export type ListFinishedWorkItems = (query: {
  * 着手できない理由と、並んでいる修正依頼と、PR の衝突と、元の Issue の変化と、マージの後の問題は、終わっていない項目にしか使わないので、いつも null と false にする。
  * 実際に使うリポジトリは、決めるのにプロダクトのリポジトリを読むので、持たせない。null は「決まらない」と読めるため。
  *
- * @param deps 作業項目と実行の保存先。
+ * 子に分けた親かは、中止にした親をやり直しの候補から外すのに使うので、終わった項目にも持たせる。
+ *
+ * @param deps 作業項目と実行と分割の保存先。
  * @returns 最後の実行を足した項目と、続きがあるかを返す関数。
  */
 export function createListFinishedWorkItems(deps: {
   readonly repository: Pick<WorkItemRepository, "listFinished">;
   readonly runs: Pick<RunRepository, "listLatest">;
+  readonly splits: Pick<WorkItemSplitRepository, "listParentsAmong">;
 }): ListFinishedWorkItems {
   return ({ limit, productId }) => {
     const rows = deps.repository.listFinished({ limit: limit + 1, productId });
     const page = rows.slice(0, limit);
-    const latestRuns = deps.runs.listLatest(page.map((item) => item.id));
+    const ids = page.map((item) => item.id);
+    const latestRuns = deps.runs.listLatest(ids);
+    const splitParents = deps.splits.listParentsAmong(ids);
     return {
       items: page.map((item) => ({
         ...item,
@@ -45,6 +51,7 @@ export function createListFinishedWorkItems(deps: {
         issueChanged: false,
         postMergeProblem: null,
         childrenProgress: null,
+        splitParent: splitParents.has(item.id),
         inputState: null,
         findingFixWait: null,
         findingFixOrigin: null,

@@ -231,7 +231,8 @@ describe("predecessorsMerged", () => {
     ["a predecessor in the wait for the CI", [1], true],
     ["a predecessor that is done", [2], true],
     ["a predecessor in review", [3], false],
-    ["a predecessor that is missing", [9], false],
+    ["a predecessor that is purged", [9], true],
+    ["a purged predecessor and one in review", [9, 3], false],
     ["a predecessor in the trash", [4], false],
   ] as const)("answers for %s", (_case, dependsOn, expected) => {
     expect(

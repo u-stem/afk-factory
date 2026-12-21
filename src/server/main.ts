@@ -1747,6 +1747,7 @@ const apiUseCases: ApiUseCases = {
   listFinishedWorkItems: createListFinishedWorkItems({
     repository,
     runs: runRepository,
+    splits: workItemSplitRepository,
   }),
   getWorkItem: createGetWorkItem({
     splits: workItemSplitRepository,

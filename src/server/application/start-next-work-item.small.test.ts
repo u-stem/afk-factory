@@ -6096,6 +6096,42 @@ describe("investigation items", () => {
       expect(world.blocks.reasonOf("item-a")).toBe("predecessor_unmerged");
     });
 
+    test("starts the item once the earlier child is purged", async () => {
+      // 完全に消した子は、分割の子の行も消えるので、兄弟に出てこない。
+      const world = setUp({
+        candidates: [ITEM_A],
+        splitChildren: children.filter((child) => child.childId === "item-a"),
+      });
+
+      expect(await world.startNext()).toEqual({ started: "item-a" });
+    });
+
+    test("waits for another earlier child while one is purged", async () => {
+      const world = setUp({
+        candidates: [ITEM_A],
+        splitChildren: [
+          {
+            childId: "item-b",
+            parentId: "parent",
+            order: 2,
+            dependsOn: [],
+            criteria: [2],
+          },
+          {
+            childId: "item-a",
+            parentId: "parent",
+            order: 3,
+            dependsOn: [1, 2],
+            criteria: [3],
+          },
+        ],
+        items: { "item-b": { status: "in_review" } },
+      });
+
+      expect(await world.startNext()).toEqual({ idle: "nothing_to_start" });
+      expect(world.blocks.reasonOf("item-a")).toBe("predecessor_unmerged");
+    });
+
     test("starts the item when its row is not among the children of its parent", async () => {
       const world = setUp({
         candidates: [ITEM_A],

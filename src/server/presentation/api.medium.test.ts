@@ -428,6 +428,7 @@ beforeEach(() => {
     listFinishedWorkItems: createListFinishedWorkItems({
       repository,
       runs: runRepository,
+      splits: createSqliteWorkItemSplitRepository(db),
     }),
     getWorkItem: createGetWorkItem({
       splits: createSqliteWorkItemSplitRepository(db),
@@ -1019,6 +1020,7 @@ describe("assembled API", () => {
             issueChanged: false,
             postMergeProblem: null,
             childrenProgress: null,
+            splitParent: false,
             inputState: null,
             findingFixWait: null,
             findingFixOrigin: null,
