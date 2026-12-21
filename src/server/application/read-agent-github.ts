@@ -148,9 +148,9 @@ type TrimmedPullRequest = Omit<
   readonly omittedReviews: number;
   readonly withheldComments: number;
   readonly withheldReviews: number;
-  /** コードを動かすレビューの実行で、返さなかった、ファクトリー自身が前に投稿したコメントの数。`withheldComments` には数えない。 */
+  /** コードを動かすレビューの実行で、返さなかった、ファクトリー自身が前に投稿したコメントの数。`withheldComments` には数えない。ほかの実行では、この欄を持たない。 */
   readonly withheldFactoryComments?: number;
-  /** コードを動かすレビューの実行で、返さなかった、ファクトリー自身が前に投稿したレビューの数。`withheldReviews` には数えない。 */
+  /** コードを動かすレビューの実行で、返さなかった、ファクトリー自身が前に投稿したレビューの数。`withheldReviews` には数えない。ほかの実行では、この欄を持たない。 */
   readonly withheldFactoryReviews?: number;
   readonly bodyWithheld?: boolean;
   /** タイトルを返さなかったか。 */
