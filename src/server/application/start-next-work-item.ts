@@ -781,8 +781,7 @@ function hasResultFlowToStart(deps: StartNextDeps): boolean {
     );
 }
 
-// 調査の候補が、確認待ちの調査の上限に当たっているかを答える。ほかの種別の候補は当たらない。
-// 数えるのは、確認待ちの調査だけである。確認待ちのレビューは数えない。人が読む結果は、調査の上限とは別に積まれる。
+// 設計で分けた子の候補が、頼る前の子の PR のマージを済ませたかを答える。分けた子でない候補は、待たない。
 function predecessorsMergedOf(deps: StartNextDeps, id: string): boolean {
   const parentId = deps.splits.findParentOf(id);
   if (parentId === undefined) return true;
@@ -798,6 +797,8 @@ function predecessorsMergedOf(deps: StartNextDeps, id: string): boolean {
   );
 }
 
+// 調査の候補が、確認待ちの調査の上限に当たっているかを答える。ほかの種別の候補は当たらない。
+// 数えるのは、確認待ちの調査だけである。確認待ちのレビューは数えない。人が読む結果は、調査の上限とは別に積まれる。
 function investigationBacklogFull(
   deps: StartNextDeps,
   candidate: ReadyCandidate,

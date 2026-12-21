@@ -48,6 +48,11 @@ describe("awayTabOf", () => {
     ["a decision pause", { kind: "feature", status: "paused" }, "runs"],
     ["a merge check", { kind: "feature", status: "merge_checking" }, "runs"],
     [
+      "a parent waiting for its children",
+      { kind: "feature", status: "awaiting_children" },
+      "description",
+    ],
+    [
       "a finished investigation",
       { kind: "investigation", status: "done" },
       "result",
@@ -223,6 +228,7 @@ describe("the sentence under a row", () => {
     "running",
     "in_review",
     "on_hold",
+    "awaiting_children",
     "done",
     "canceled",
   ] as const)("says nothing for a %s item", (status) => {

@@ -19,7 +19,10 @@ import {
 } from "@/server/domain/gate-document";
 import { workTreeOwnerId } from "@/server/domain/run";
 import type { WorkItem } from "@/server/domain/work-item";
-import { childDescription } from "@/server/domain/work-item-split";
+import {
+  childDescription,
+  type DesignChild,
+} from "@/server/domain/work-item-split";
 
 export type ApproveGateDocument = (
   document: GateDocument,
@@ -115,11 +118,11 @@ export function createApproveGateDocument(deps: {
     item: WorkItem,
     run: Run,
     design: RunDesign,
+    children: readonly DesignChild[],
     digest: string,
   ):
     | { readonly ok: true }
     | { readonly ok: false; readonly reason: "conflict" } {
-    const children = design.split?.children ?? [];
     const requirements = deps.runRequirements.findLatestOfFlow(
       workTreeOwnerId(run),
     );
@@ -211,12 +214,9 @@ export function createApproveGateDocument(deps: {
     if (document === "design" && !first.approved) {
       const design = deps.runDesigns.findByRun(runId);
       const item = deps.workItems.findById(workItemId);
-      if (
-        design !== undefined &&
-        item !== undefined &&
-        (design.split?.children.length ?? 0) > 0
-      ) {
-        return approveSplit(item, first.run, design, input.digest);
+      const children = design?.split?.children ?? [];
+      if (design !== undefined && item !== undefined && children.length > 0) {
+        return approveSplit(item, first.run, design, children, input.digest);
       }
     }
     if (first.approved && first.run.resumeRequestedAt !== null) return OK;

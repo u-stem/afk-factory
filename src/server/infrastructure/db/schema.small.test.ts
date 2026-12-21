@@ -41,6 +41,8 @@ import {
   runSessions,
   settingChanges,
   workItems,
+  workItemSplitChildren,
+  workItemSplits,
   workItemStatusChanges,
 } from "@/server/infrastructure/db/schema";
 
@@ -88,6 +90,46 @@ describe("schema", () => {
           ),
         ),
     ).toEqual([["caused_by_work_item_id"]]);
+  });
+
+  test("refers to the work items and the runs from the splits", () => {
+    const { foreignKeys } = getTableConfig(workItemSplits);
+
+    expect(
+      foreignKeys.map((key) => getTableName(key.reference().foreignTable)),
+    ).toEqual(["work_items", "runs"]);
+  });
+
+  test("indexes the column of the splits that refers to the runs", () => {
+    const { indexes } = getTableConfig(workItemSplits);
+
+    expect(
+      indexes.map((index) =>
+        index.config.columns.map((column) =>
+          "name" in column ? column.name : undefined,
+        ),
+      ),
+    ).toEqual([["run_id"]]);
+  });
+
+  test("refers to the work items and the splits from the children of a split", () => {
+    const { foreignKeys } = getTableConfig(workItemSplitChildren);
+
+    expect(
+      foreignKeys.map((key) => getTableName(key.reference().foreignTable)),
+    ).toEqual(["work_items", "work_item_splits"]);
+  });
+
+  test("indexes the column of the children of a split that refers to the splits", () => {
+    const { indexes } = getTableConfig(workItemSplitChildren);
+
+    expect(
+      indexes.map((index) =>
+        index.config.columns.map((column) =>
+          "name" in column ? column.name : undefined,
+        ),
+      ),
+    ).toEqual([["parent_id"]]);
   });
 
   test("refers to the work items and the runs from the runs", () => {

@@ -246,6 +246,8 @@ type Options = {
   settings?: Partial<FactorySettings>;
   /** 設計で分けた子。既定は、分けた子がない。 */
   splitChildren?: readonly SplitChild[];
+  /** 親を答えるのに、子の行が親の子に見つからない項目の、親の ID。既定は、ない。 */
+  orphanedChildren?: Readonly<Record<string, string>>;
   /** 指摘だけの依頼の、ラベルの確かめの結果。`unchecked` は、まだ確かめていない。既定は、ラベルが付いている。 */
   findingLabel?: "present" | "gone" | "unchecked";
   /** gh にログインしているか。既定はログイン済み。 */
@@ -566,6 +568,7 @@ function setUp(options: Options = {}) {
   const startNext = createStartNextWorkItem({
     splits: {
       findParentOf: (id) =>
+        options.orphanedChildren?.[id] ??
         splitChildren.find((child) => child.childId === id)?.parentId,
       listChildren: (parentId) =>
         splitChildren.filter((child) => child.parentId === parentId),
@@ -6069,6 +6072,15 @@ describe("investigation items", () => {
       });
 
       expect(await world.startNext()).toEqual({ idle: "nothing_to_start" });
+    });
+
+    test("starts the item when its row is not among the children of its parent", async () => {
+      const world = setUp({
+        candidates: [ITEM_A],
+        orphanedChildren: { "item-a": "parent" },
+      });
+
+      expect(await world.startNext()).toEqual({ started: "item-a" });
     });
 
     test.each(["merge_checking", "done"] as const)(
