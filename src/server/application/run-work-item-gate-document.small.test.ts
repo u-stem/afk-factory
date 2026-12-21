@@ -25,7 +25,12 @@ import {
   holdForReview,
   writeDocumentBeforeImplementing,
 } from "@/server/application/run-work-item-gate-document";
-import { DESIGN_LIMITS, type RunDesign } from "@/server/domain/design";
+import {
+  type Design,
+  DESIGN_FIELD_LIMITS,
+  DESIGN_LIMITS,
+  type RunDesign,
+} from "@/server/domain/design";
 import { DEFAULT_FACTORY_SETTINGS } from "@/server/domain/factory-settings";
 import type { FlowPattern } from "@/server/domain/flow-pattern";
 import {
@@ -109,6 +114,31 @@ const CASES = {
     readonly prompt: string;
   }
 >;
+
+// 1件目の子の説明が、欄の上限の内側でも、方針を足すと、作業項目の説明の上限を超える設計。
+const DESIGN_WITH_LONG_CHILD: Design = {
+  ...CASES.design.content,
+  approach: "a".repeat(DESIGN_FIELD_LIMITS.approach),
+  split: {
+    children: [
+      {
+        title: "Add the box",
+        description: "d".repeat(DESIGN_FIELD_LIMITS.childDescription),
+        criteria: [1],
+        order: 1,
+        dependsOn: [],
+      },
+      {
+        title: "Filter the list",
+        description: "Narrow the list.",
+        criteria: [2],
+        order: 2,
+        dependsOn: [1],
+      },
+    ],
+    noSplitReason: "",
+  },
+};
 
 // 記録済みの文書。承認の欄は、呼ぶ側が決める。
 type Existing = {
@@ -291,6 +321,11 @@ function setUp(document: GateDocument, options: Options = {}) {
     typeof value === "object" &&
     "noReason" in value &&
     value.noReason === true;
+  const longChild = (value: unknown) =>
+    value !== null &&
+    typeof value === "object" &&
+    "longChild" in value &&
+    value.longChild === true;
   const redoRow = (of: GateDocument) =>
     createFakeGateRedos(
       [
@@ -392,7 +427,9 @@ function setUp(document: GateDocument, options: Options = {}) {
                   }
                 : noReason(value)
                   ? { kind: "invalid", split: "no_reason" }
-                  : { kind: "invalid" };
+                  : longChild(value)
+                    ? { kind: "read", design: DESIGN_WITH_LONG_CHILD }
+                    : { kind: "invalid" };
         },
       },
       logError: (message, error) => {
@@ -1094,6 +1131,41 @@ describe("the design after the requirements, in the pattern that has both", () =
       new RunFailure(
         "no_design",
         "the agent wrote no valid design: the split is not valid: no_reason",
+      ),
+    );
+  });
+
+  test("asks once more, and tells why, when the whole description of a child is over the limit of an item", async () => {
+    const world = design({
+      answers: [
+        { structured: { longChild: true } },
+        { structured: { ok: true } },
+      ],
+    });
+
+    await world.run();
+
+    expect([
+      world.calls,
+      world.prompts[2]?.includes("まとめた説明が10000文字を超えていました。"),
+      world.rows().size,
+    ]).toEqual([["read", "answer", "answer"], true, 1]);
+  });
+
+  test("fails, and names the child, when its whole description is over the limit twice", async () => {
+    const world = design({
+      answers: [
+        { structured: { longChild: true } },
+        { structured: { longChild: true } },
+      ],
+    });
+
+    const failure = await world.run().catch((error: unknown) => error);
+
+    expect(failure).toEqual(
+      new RunFailure(
+        "no_design",
+        "the agent wrote no valid design: over the limit: childItemDescription #1 (limit 10000)",
       ),
     );
   });

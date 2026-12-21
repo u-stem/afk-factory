@@ -22,7 +22,10 @@ import {
   fenceUntrusted,
   type UntrustedPart,
 } from "@/server/domain/untrusted-text";
-import type { WorkItem } from "@/server/domain/work-item";
+import {
+  DESCRIPTION_MAX_LENGTH,
+  type WorkItem,
+} from "@/server/domain/work-item";
 import {
   criteriaToShare,
   type DesignSplit,
@@ -182,7 +185,8 @@ function splitFieldLines(split: SplitContext): string[] {
     `  - 分けるときは、\`children\` に、子を2件以上、${limits.children}件まで書いてください。\`noSplitReason\` は、空の文字列にします。`,
     `    - \`title\`: 子の題。1行で、${limits.childTitle}文字までです。`,
     `    - \`description\`: 子の説明。${limits.childDescription}文字までです。画面で Markdown として読まれるので、書き方は \`approach\` と同じです。`,
-    "      - 子の実装のセッションに渡るのは、子の題と説明、受け持つ受け入れ条件、設計の `summary` と `approach`、子の順番、親の題だけです。`files`、`openQuestions`、要件のほかの欄は渡りません。子に要ることは、決まっていない点で勧めた選択肢も含めて、子の説明に書いてください。",
+    "      - 子の実装のセッションに渡るのは、子の題と説明、受け持つ受け入れ条件、設計の `summary` と `approach`、子の順番、親の題だけです。`files`、`openQuestions`、要件のほかの欄は渡りません。子に要ることは、決まっていない点で勧めた選択肢も含めて、子の説明に書いてください。勧めのない、決まっていない点は、関わる子の説明に、まだ決まっていないと分かるように書いてください。",
+    `      - ファクトリーは、渡すものを、子ごとに1つの説明にまとめます。まとめた説明は、${DESCRIPTION_MAX_LENGTH}文字までです。\`approach\` は、どの子の説明にも全文が入ります。\`approach\` と子の説明が、それぞれの上限の内側でも、合計で超えることがあるので、短く書いてください。`,
     `    - \`criteria\`: 子が受け持つ受け入れ条件の番号の並び。要件の受け入れ条件を、上から1行ずつ、1から${criteriaCount}まで数えた番号です。1件以上書いてください。どの番号も、ちょうど1つの子が受け持ちます。`,
     "    - `order`: 子の順番。1から子の件数まで、1つずつ付けます。",
     "    - `dependsOn`: 子が頼る、前の子の `order` の並び。自分より小さい番号だけを書けます。頼る子がなければ、空にしてください。",
@@ -224,6 +228,7 @@ const FIELD_NAMES: Record<DesignField, string> = {
   children: "分ける案の子",
   childTitle: "分ける案の子の題",
   childDescription: "分ける案の子の説明",
+  childItemDescription: "分ける案の子の、まとめた説明",
   noSplitReason: "分けない理由",
 };
 const LIST_FIELDS: ReadonlySet<DesignField> = new Set([
@@ -236,6 +241,8 @@ const LIST_FIELDS: ReadonlySet<DesignField> = new Set([
 const CHILD_FIELDS: Partial<Record<DesignField, string>> = {
   childTitle: "題",
   childDescription: "説明",
+  childItemDescription:
+    "、`summary` と `approach` と受け入れ条件も入れてまとめた説明",
 };
 
 function exceededText(exceeded: ExceededDesignLimit): string {

@@ -4,9 +4,13 @@ import {
   canonicalDesignText,
   type Design,
   DESIGN_FIELD_LIMITS,
+  overlongChildItems,
   readDesign,
 } from "@/server/domain/design";
-import type { DesignSplit } from "@/server/domain/work-item-split";
+import {
+  childDescription,
+  type DesignSplit,
+} from "@/server/domain/work-item-split";
 
 // 分ける案の欄を足す前に保存した設計。
 const WITHOUT_SPLIT = {
@@ -306,6 +310,42 @@ describe("readDesign with a split", () => {
     expect(readDesign({ ...DRAFT, split }, SPLITTABLE)).toEqual(
       READ({ ...DRAFT, split }),
     );
+  });
+});
+
+describe("overlongChildItems", () => {
+  const item = {
+    acceptanceCriteria: ["A", "B", "C"],
+    parent: { title: "Search the posts" },
+  };
+  const design = { ...DRAFT, split: SPLIT };
+  // 2件目の子の、組み立てた説明の長さ。1件目より長くなるように、説明を足してある。
+  const longSecond = {
+    ...SECOND_CHILD,
+    description: "👨‍👩‍👧".repeat(500),
+  };
+  const children = [CHILD, longSecond];
+  const long = { ...design, split: { children, noSplitReason: "" } };
+  const length =
+    childDescription({ ...item, child: longSecond, children, design: long })
+      .length -
+    500 * ("👨‍👩‍👧".length - 1);
+
+  test("accepts a child whose whole description is exactly at the limit, counted as the user sees it", () => {
+    expect(overlongChildItems(long, item, length)).toEqual([]);
+  });
+
+  test("names only the child whose whole description is over the limit", () => {
+    expect(overlongChildItems(long, item, length - 1)).toEqual([
+      { field: "childItemDescription", limit: length - 1, position: 2 },
+    ]);
+  });
+
+  test.each<[string, Design]>([
+    ["that does not split", DRAFT],
+    ["stored before the split", WITHOUT_SPLIT],
+  ])("names nothing for a design %s", (_case, unsplit) => {
+    expect(overlongChildItems(unsplit, item, 0)).toEqual([]);
   });
 });
 

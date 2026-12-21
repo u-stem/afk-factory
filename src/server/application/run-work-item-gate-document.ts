@@ -25,7 +25,11 @@ import {
   requirementsPrompt,
   requirementsReportPrompt,
 } from "@/server/application/run-work-item-requirements-prompts";
-import type { Design, DesignField } from "@/server/domain/design";
+import {
+  type Design,
+  type DesignField,
+  overlongChildItems,
+} from "@/server/domain/design";
 import type { FactorySettings } from "@/server/domain/factory-settings";
 import {
   documentsOf,
@@ -52,7 +56,11 @@ import {
   launchPurposeOfRole,
   type SecondarySessionRole,
 } from "@/server/domain/run-session";
-import { flowOf, type WorkItem } from "@/server/domain/work-item";
+import {
+  DESCRIPTION_MAX_LENGTH,
+  flowOf,
+  type WorkItem,
+} from "@/server/domain/work-item";
 import {
   isSplittable,
   type SplitContext,
@@ -253,27 +261,47 @@ const DESIGN_KIT: DocumentKit<Design, DesignField> = {
         value,
         splitContextOf(context),
       );
+      if (reading.kind !== "read") {
+        return {
+          content: undefined,
+          exceeded: reading.kind === "over_limit" ? reading.exceeded : [],
+          split: reading.kind === "invalid" ? reading.split : undefined,
+        };
+      }
+      const exceeded = overlongChildItems(
+        reading.design,
+        {
+          acceptanceCriteria: acceptanceCriteriaOf(context) ?? [],
+          parent: context.item,
+        },
+        DESCRIPTION_MAX_LENGTH,
+      );
       return {
-        content: reading.kind === "read" ? reading.design : undefined,
-        exceeded: reading.kind === "over_limit" ? reading.exceeded : [],
-        split: reading.kind === "invalid" ? reading.split : undefined,
+        content: exceeded.length === 0 ? reading.design : undefined,
+        exceeded,
       };
     },
   }),
 };
 
-// 設計の分ける案を頼み、確かめる文脈。受け入れ条件の件数は、流れのいちばん新しい要件(設計を書く前提の要件)のものである。
-// 要件を書かないパターンでは、件数を持たない。そのパターンは、分けられない(`isSplittable`)。
-function splitContextOf(context: RunContext): SplitContext {
+// 流れのいちばん新しい要件(設計を書く前提の要件)の受け入れ条件。要件を書かないパターンでは undefined。
+function acceptanceCriteriaOf(
+  context: RunContext,
+): readonly string[] | undefined {
   const { deps, run, item } = context;
-  const pattern = patternOfRun(run, item.kind);
-  const criteriaCount = patternHasStage(pattern, "requirements")
+  return patternHasStage(patternOfRun(run, item.kind), "requirements")
     ? deps.runRequirements.findLatestOfFlow(workTreeOwnerId(run))
-        ?.acceptanceCriteria.length
+        ?.acceptanceCriteria
     : undefined;
+}
+
+// 設計の分ける案を頼み、確かめる文脈。
+// 要件を書かないパターンでは、受け入れ条件の件数を持たない。そのパターンは、分けられない(`isSplittable`)。
+function splitContextOf(context: RunContext): SplitContext {
+  const { run, item } = context;
   return {
-    criteriaCount,
-    splittable: isSplittable(pattern, flowOf(item.kind)),
+    criteriaCount: acceptanceCriteriaOf(context)?.length,
+    splittable: isSplittable(patternOfRun(run, item.kind), flowOf(item.kind)),
   };
 }
 

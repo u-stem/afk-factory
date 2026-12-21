@@ -640,6 +640,11 @@ describe("designReportPrompt", () => {
       "分ける案の1件目の子の説明が4000文字を超えていました。",
     ],
     [
+      "a whole description of a child that is too long",
+      { field: "childItemDescription", limit: 10_000, position: 2 },
+      "分ける案の2件目の子の、`summary` と `approach` と受け入れ条件も入れてまとめた説明が10000文字を超えていました。",
+    ],
+    [
       "a reason not to split that is too long",
       { field: "noSplitReason", limit: 300 },
       "分けない理由が300文字を超えていました。",
@@ -869,6 +874,11 @@ describe("designReportPrompt for the split", () => {
     ["the count of the children", "子を2件以上、8件まで"],
     ["the title", "`title`: 子の題。1行で、200文字までです。"],
     ["the description", "`description`: 子の説明。4000文字までです。"],
+    ["the whole description", "まとめた説明は、10000文字までです。"],
+    [
+      "an open question without a recommendation",
+      "勧めのない、決まっていない点は、関わる子の説明に、まだ決まっていないと分かるように書いてください。",
+    ],
     ["the reason", "分けない理由を1行で書いてください。300文字までです。"],
     ["the criteria", "1から12まで数えた番号です。"],
     ["the order", "`order`: 子の順番。"],
