@@ -1,9 +1,13 @@
 /**
  * 設計で子に分けた項目の見本。
  *
- * 分ける案のある設計を人が承認して、子の完了待ち(`awaiting_children`)になった親と、その子を足す。
+ * 次の項目を足す。
+ * - 分ける案のある設計の承認を待つ項目(`split-gate`)
+ * - 分ける案のある設計を人が承認して、子の完了待ち(`awaiting_children`)になった親と、その子(`awaiting-children`)
+ *   - 子は、1つ目が完了し、2つ目が確認待ちで、残りは待機中にする
+ * - 子に分けた後に、人が中止にした親(`split-canceled`)
+ * - ごみ箱の子がある親(`split-trashed`)。一覧の要対応に並び、補足が出る
  * 子に分けるのは、サーバーが承認で通るのと同じ保存先の書き込み(`approveSplit`)で行う。
- * 子は、1つ目が完了し、2つ目が確認待ちで、残りは待機中にする。
  */
 
 import type { DesignChild } from "@/server/domain/work-item-split";
@@ -16,8 +20,6 @@ import { prRunChanges } from "./implementation";
 
 const STORE_WEB = "acme/store-web";
 const SHA = (seed: string) => seed.repeat(40).slice(0, 40);
-const PARENT = "awaiting-children";
-const PARENT_RUN = "awaiting-children-1";
 
 const ACCEPTANCE_CRITERIA = [
   "商品の詳細の画面に、レビューの星の平均と件数が出る",
@@ -73,31 +75,38 @@ const CHILDREN: readonly DesignChild[] = [
   },
 ];
 
-const childKey = (order: number) => `awaiting-children-child-${order}`;
+const childKey = (parentKey: string, order: number) =>
+  `${parentKey}-child-${order}`;
 
-/**
- * 子に分けた親と、その子を足す。
- *
- * @param context 見本を書く道具。
- */
-export function seedSplits(context: ShowcaseContext): void {
+/** 分ける案の門の項目。鍵と、題と、何分前に始めたか。 */
+type SplitSpec = {
+  readonly key: string;
+  readonly title: string;
+  readonly agoMinutes: number;
+};
+
+// 分ける案のある設計の承認を待つ項目を足す。要件は、人が承認してある。
+function seedSplitGate(context: ShowcaseContext, spec: SplitSpec) {
   const { move, addRun, ago, db } = context;
+  const PARENT = spec.key;
+  const PARENT_RUN = `${spec.key}-1`;
+  const at = (minutes: number) => spec.agoMinutes - minutes;
   const requirements = createSqliteRunRequirementsRepository(db);
   const designs = createSqliteRunDesignRepository(db);
 
   context.addItem(PARENT, {
-    title: "商品のページに、お客さんのレビューを出す",
+    title: spec.title,
     kind: "feature",
     description:
       "商品のレビューを、読めて、書けて、管理画面で隠せるようにする。",
     product: "store",
     repository: STORE_WEB,
     pattern: "requirements_design_first",
-    createdAgoMinutes: 60 * 30,
+    createdAgoMinutes: spec.agoMinutes + 60,
   });
   addRun(PARENT, PARENT_RUN, {
     repository: STORE_WEB,
-    startedAgoMinutes: 60 * 29,
+    startedAgoMinutes: spec.agoMinutes,
     result: "paused",
     phase: "designing",
     costUsd: 0.9,
@@ -117,21 +126,21 @@ export function seedSplits(context: ShowcaseContext): void {
     openQuestions: [],
     costUsd: 0.4,
     activeMs: 4 * 60 * 1000,
-    createdAt: ago(60 * 29 - 5),
+    createdAt: ago(at(5)),
   });
   move(PARENT, "todo", "running", {
     reason: "start",
-    agoMinutes: 60 * 29,
+    agoMinutes: spec.agoMinutes,
     runKey: PARENT_RUN,
   });
   move(PARENT, "running", "paused", {
     reason: "requirements_written",
-    agoMinutes: 60 * 29 - 5,
+    agoMinutes: at(5),
     runKey: PARENT_RUN,
     run: {
       result: "paused",
       pauseReason: "requirements_review",
-      pausedAt: ago(60 * 29 - 5),
+      pausedAt: ago(at(5)),
     },
   });
   const approvedRequirements = requirements.findByRun(runId);
@@ -141,7 +150,7 @@ export function seedSplits(context: ShowcaseContext): void {
   move(PARENT, "paused", "paused", {
     reason: "requirements_approved",
     actor: "human",
-    agoMinutes: 60 * 29 - 15,
+    agoMinutes: at(15),
     runKey: PARENT_RUN,
     approval: {
       document: "requirements",
@@ -155,25 +164,34 @@ export function seedSplits(context: ShowcaseContext): void {
     split: { children: CHILDREN, noSplitReason: "" },
     costUsd: 0.5,
     activeMs: 4 * 60 * 1000,
-    createdAt: ago(60 * 29 - 25),
+    createdAt: ago(at(25)),
   });
   move(PARENT, "paused", "paused", {
     reason: "design_written",
-    agoMinutes: 60 * 29 - 25,
+    agoMinutes: at(25),
     runKey: PARENT_RUN,
-    run: { pauseReason: "design_review", pausedAt: ago(60 * 29 - 25) },
+    run: { pauseReason: "design_review", pausedAt: ago(at(25)) },
   });
   const design = designs.findByRun(runId);
   const parent = context.items.findById(context.itemId(PARENT));
   if (design === undefined || parent === undefined) {
     throw new Error("The design or the parent was not saved");
   }
+  return { runId, design, parent };
+}
 
-  const approvedAt = ago(60 * 28);
+// 分ける案のある設計を、人が承認して、子を足す。
+function approveSplitGate(
+  context: ShowcaseContext,
+  spec: SplitSpec,
+  gate: ReturnType<typeof seedSplitGate>,
+): void {
+  const { runId, design, parent } = gate;
+  const approvedAt = context.ago(spec.agoMinutes - 60);
   const written = context.items.approveSplit({
     parentId: parent.id,
     children: CHILDREN.map((child) => {
-      const item = context.newItem(childKey(child.order), {
+      const item = context.newItem(childKey(spec.key, child.order), {
         title: child.title,
         kind: parent.kind,
         description: childDescription({
@@ -188,9 +206,9 @@ export function seedSplits(context: ShowcaseContext): void {
         pattern: "implementation",
         patternChosenBy: "factory",
         patternJudged: true,
-        createdAgoMinutes: 60 * 28,
+        createdAgoMinutes: spec.agoMinutes - 60,
       });
-      context.register(childKey(child.order), item.id);
+      context.register(childKey(spec.key, child.order), item.id);
       return {
         item,
         order: child.order,
@@ -213,19 +231,88 @@ export function seedSplits(context: ShowcaseContext): void {
     },
   });
   if (!written) throw new Error("Could not split the showcase work item");
+}
 
+/**
+ * 分ける案の門と、子に分けた親と、その子を足す。
+ *
+ * @param context 見本を書く道具。
+ */
+export function seedSplits(context: ShowcaseContext): void {
+  seedSplitGate(context, {
+    key: "split-gate",
+    title: "お気に入りの商品を、一覧で見られるようにする",
+    agoMinutes: 60 * 2,
+  });
+
+  const waiting = {
+    key: "awaiting-children",
+    title: "商品のページに、お客さんのレビューを出す",
+    agoMinutes: 60 * 29,
+  };
+  approveSplitGate(context, waiting, seedSplitGate(context, waiting));
   // 1つ目の子は、PR がマージされて完了した。2つ目の子は、PR を作って確認を待つ。
-  addChildPr(context, 1, { number: 171, seed: "c", agoMinutes: 60 * 26 });
-  move(childKey(1), "in_review", "done", {
+  addChildPr(context, waiting.key, 1, {
+    number: 171,
+    seed: "c",
+    agoMinutes: 60 * 26,
+  });
+  context.move(childKey(waiting.key, 1), "in_review", "done", {
     reason: "pr_merged",
     agoMinutes: 60 * 24,
   });
-  addChildPr(context, 2, { number: 172, seed: "d", agoMinutes: 60 * 6 });
+  addChildPr(context, waiting.key, 2, {
+    number: 172,
+    seed: "d",
+    agoMinutes: 60 * 6,
+  });
+
+  // 子に分けた後に、人が中止にした親。子も、人が中止にした。
+  const canceled = {
+    key: "split-canceled",
+    title: "注文の履歴を、CSV で書き出せるようにする",
+    agoMinutes: 60 * 50,
+  };
+  approveSplitGate(context, canceled, seedSplitGate(context, canceled));
+  for (const child of CHILDREN) {
+    context.move(childKey(canceled.key, child.order), "todo", "canceled", {
+      reason: "cancel",
+      actor: "human",
+      agoMinutes: 60 * 40,
+    });
+  }
+  context.move(canceled.key, "awaiting_children", "canceled", {
+    reason: "cancel",
+    actor: "human",
+    agoMinutes: 60 * 40,
+  });
+
+  // ごみ箱の子がある親。1つ目の子は完了し、2つ目の子は人がごみ箱へ移した。
+  const trashed = {
+    key: "split-trashed",
+    title: "商品の写真を、複数枚まで載せられるようにする",
+    agoMinutes: 60 * 40,
+  };
+  approveSplitGate(context, trashed, seedSplitGate(context, trashed));
+  addChildPr(context, trashed.key, 1, {
+    number: 181,
+    seed: "e",
+    agoMinutes: 60 * 30,
+  });
+  context.move(childKey(trashed.key, 1), "in_review", "done", {
+    reason: "pr_merged",
+    agoMinutes: 60 * 28,
+  });
+  const trashedChild = childKey(trashed.key, 2);
+  context.items.markDeleted(context.itemId(trashedChild), context.ago(60 * 3));
+  // ごみ箱の項目は、詳細を開けないので、見本の画面の一覧(`showcasePaths`)から外す。
+  delete context.ids.items[trashedChild];
 }
 
 // 子の実行を足し、PR を作った確認待ちまで移す。
 function addChildPr(
   context: ShowcaseContext,
+  parentKey: string,
   order: number,
   input: {
     readonly number: number;
@@ -233,7 +320,7 @@ function addChildPr(
     readonly agoMinutes: number;
   },
 ): void {
-  const key = childKey(order);
+  const key = childKey(parentKey, order);
   const runKey = `${key}-1`;
   context.addRun(key, runKey, {
     repository: STORE_WEB,
