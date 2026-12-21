@@ -64,6 +64,9 @@ export function seedProducts(context: ShowcaseContext): void {
     if (seed.issueLabelPrefix !== undefined) {
       products.setIssueLabelPrefix(id, seed.issueLabelPrefix);
     }
+    if (seed.timeLimitMinutes !== undefined) {
+      products.setRunLimits(id, { timeLimitMinutes: seed.timeLimitMinutes });
+    }
   });
 }
 

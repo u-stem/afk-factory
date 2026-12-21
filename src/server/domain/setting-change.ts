@@ -38,6 +38,8 @@ export const PRODUCT_CHANGE_KEYS = [
   "purged",
   "extension",
   "issueLabelPrefix",
+  "timeLimitMinutes",
+  "budgetUsd",
 ] as const;
 
 export type ProductChangeKey = (typeof PRODUCT_CHANGE_KEYS)[number];

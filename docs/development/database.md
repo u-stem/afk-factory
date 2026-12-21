@@ -150,6 +150,8 @@
 | `extension_full_name` | text    | 拡張リポジトリの、GitHub が返した正式な `owner/name`。NULL なら結んでいない                                                      |
 | `extension_github_id` | text    | 拡張リポジトリの GitHub の ID（GraphQL のノードの ID）。NULL なら結んでいない                                                    |
 | `issue_label_prefix`  | text    | Issue のラベルの接頭辞。NULL なら、ファクトリー全体の接頭辞（`factory_settings.issue_label_prefix`）を使う                       |
+| `time_limit_minutes`  | integer | 1回の実行の時間の上限（分）の上書き。NULL なら、ファクトリー全体の設定の値を使う                                                 |
+| `budget_usd`          | real    | 1回の実行の金額の上限（米ドル）の上書き。NULL なら、ファクトリー全体の設定の値を使う                                             |
 
 - `name` は、生きている行の中で一意にする（`deleted_at IS NULL` の部分 UNIQUE インデックス）
   - 消したプロダクトと同じ名前を、新しく付けられるようにするため
@@ -165,6 +167,11 @@
   - 複数のプロダクトが、同じ拡張リポジトリを持ってよい
   - 名前は、結んだときの正式な表記のままにする
     - 改名には追従しない
+- 実行の上限の上書きの決まりは、domain の `product-run-limits.ts` にある
+  - 上書きの列は、`time_limit_minutes` と `budget_usd` である
+  - CHECK を付けない
+  - 読み戻すときは、範囲を見ず、正の数か NULL かだけを確かめる
+    - 後で範囲を変えても、古い行を読めるようにするため
 - `issue_label_prefix` の決まりは、domain の `issue-label.ts` にある
   - 空文字は持たない
     - 空は、保存の前に NULL にする
@@ -2367,6 +2374,8 @@
 | `product`    | `purged`           | NULL                 | NULL             | 保持期間を過ぎて、完全に消した。ファクトリー自身が書く   |
 | `product`    | `extension`        | 結んでいたもの       | 結んだもの       | 拡張リポジトリを、結ぶか、結び直すか、外すか、改名に追う |
 | `product`    | `issueLabelPrefix` | 前の接頭辞           | 新しい接頭辞     | プロダクトのラベルの接頭辞を変えた                       |
+| `product`    | `timeLimitMinutes` | 前の上書き           | 新しい上書き     | プロダクトの、1回の実行の時間の上限を変えた              |
+| `product`    | `budgetUsd`        | 前の上書き           | 新しい上書き     | プロダクトの、1回の実行の金額の上限を変えた              |
 | `repository` | `registered`       | NULL                 | 属するプロダクト | リポジトリを登録した。元に戻すも含む                     |
 | `repository` | `removed`          | 属していたプロダクト | NULL             | リポジトリを外した                                       |
 
@@ -2375,6 +2384,7 @@
   - 属するプロダクトは、`{"productId": …, "productName": …}` である
   - 改善案の作業項目の行き先は、`{"productId": …, "productName": …, "repository": …}` である
   - `issueLabelPrefix` の NULL は、ファクトリー全体の接頭辞に合わせることである
+  - `timeLimitMinutes` と `budgetUsd` の NULL は、全体の設定に従うことである
 - この表が、何を書くかの SSOT である
   - 書くのは、上の表の操作と、`factory_settings` の変更である
   - 書かないものは、次のとおりである

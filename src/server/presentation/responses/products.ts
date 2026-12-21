@@ -32,7 +32,7 @@ export function toCandidateListResponse(list: CachedCandidates) {
  * プロダクトの詳細を、応答の形にする。
  *
  * @param product プロダクトの詳細。
- * @returns リポジトリ、拡張リポジトリ、Issue のラベル、作業項目の数を含む応答の形。
+ * @returns リポジトリ、拡張リポジトリ、Issue のラベル、実行の上限、作業項目の数を含む応答の形。
  */
 export function toProductResponse(product: ProductDetail) {
   return {
@@ -73,6 +73,15 @@ export function toProductResponse(product: ProductDetail) {
         name: other.name,
         repositories: other.repositories,
       })),
+    },
+    // null の項目は、全体の設定に従う。画面は、`factory` の値を添えて出す。
+    runLimits: {
+      timeLimitMinutes: product.runLimits.product.timeLimitMinutes,
+      budgetUsd: product.runLimits.product.budgetUsd,
+      factory: {
+        timeLimitMinutes: product.runLimits.factory.timeLimitMinutes,
+        budgetUsd: product.runLimits.factory.budgetUsd,
+      },
     },
     workItemCount: product.workItemCount,
   };

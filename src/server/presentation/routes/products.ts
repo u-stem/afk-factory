@@ -9,6 +9,7 @@ import type {
 } from "@/server/domain/repository";
 import type { ApiUseCases } from "@/server/presentation/api-use-cases";
 import {
+  type ApiFieldError,
   type InvalidType,
   NOT_FOUND,
 } from "@/server/presentation/responses/errors";
@@ -29,6 +30,7 @@ import {
   createExtensionRepositoryBody,
   productIssueLabelBody,
   productNameBody,
+  productRunLimitsBody,
   removeRepositoryBody,
   repositoryCandidatesQuery,
   repositoryPath,
@@ -133,6 +135,21 @@ export function productRoutes(useCases: ApiUseCases) {
         if (result.ok) return c.body(null, 204);
         if (result.reason === "not_found") return c.json(NOT_FOUND, 404);
         const errors: readonly ApiProductIssueLabelFieldError[] = result.errors;
+        return c.json({ errors }, 400);
+      },
+    )
+    .put(
+      "/products/:id/run-limits",
+      pathParams(idPath),
+      jsonBody(productRunLimitsBody),
+      (c) => {
+        const result = useCases.setProductRunLimits(
+          c.req.valid("param").id,
+          c.req.valid("json"),
+        );
+        if (result.ok) return c.body(null, 204);
+        if (result.reason === "not_found") return c.json(NOT_FOUND, 404);
+        const errors: readonly ApiFieldError[] = result.errors;
         return c.json({ errors }, 400);
       },
     )

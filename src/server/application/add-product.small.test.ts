@@ -34,6 +34,8 @@ function setUp(result: "added" | "name_taken" = "added") {
     renameExtension: () => {},
     listWorkRepositories: () => [],
     setIssueLabelPrefix: () => "set",
+    findRunLimits: () => undefined,
+    setRunLimits: () => "set",
     listLabeledProducts: () => [],
     listIntakeProducts: () => ({ products: [], unreadable: [] }),
   };

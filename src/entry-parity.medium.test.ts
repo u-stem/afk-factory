@@ -28,6 +28,8 @@ import { createMcp, type McpUseCases } from "@/server/presentation/mcp";
 const REASONS = {
   catalog:
     "Products, repositories and the GitHub candidate list decide which GitHub permissions and repositories the factory uses.",
+  run_limits:
+    "The limits of time and money of one run decide how much of the money and the time of the user a run may spend. Like the same limits of the factory settings, no command of the CLI and no MCP entry changes them, so an agent cannot raise its own limits.",
   push_gate:
     "Reading the changes to CI files and approving the push is the user's gate before a push.",
   document_gate:
@@ -189,6 +191,7 @@ const OPERATIONS: Readonly<Record<string, Row>> = {
   "GET /products/:id": screenOnly("catalog"),
   "PATCH /products/:id": screenOnly("catalog"),
   "PUT /products/:id/issue-label": screenOnly("catalog"),
+  "PUT /products/:id/run-limits": screenOnly("run_limits"),
   "DELETE /products/:id": screenOnly("catalog"),
   "POST /products/:id/restore": screenOnly("catalog"),
   "POST /products/:id/repositories": screenOnly("catalog"),
@@ -261,6 +264,7 @@ const API_USE_CASES: ApiUseCases = {
   getProduct: unused,
   renameProduct: unused,
   setProductIssueLabel: unused,
+  setProductRunLimits: unused,
   deleteProduct: unused,
   restoreProduct: unused,
   addRepository: unused,

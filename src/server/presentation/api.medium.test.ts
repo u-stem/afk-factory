@@ -88,6 +88,7 @@ import { createSetAuditProposalTreatment } from "@/server/application/set-audit-
 import { createSetFactoryHold } from "@/server/application/set-factory-hold";
 import { createSetProductExtension } from "@/server/application/set-product-extension";
 import { createSetProductIssueLabel } from "@/server/application/set-product-issue-label";
+import { createSetProductRunLimits } from "@/server/application/set-product-run-limits";
 import { createStartBlocks } from "@/server/application/start-blocks";
 import { createStartState } from "@/server/application/start-state";
 import { createUncancelWorkItem } from "@/server/application/uncancel-work-item";
@@ -483,6 +484,9 @@ beforeEach(() => {
       repository: productRepository,
       onSaved: () => {},
     }),
+    setProductRunLimits: createSetProductRunLimits({
+      repository: productRepository,
+    }),
     deleteProduct: createDeleteProduct({
       repository: productRepository,
       clock: systemClock,
@@ -848,6 +852,7 @@ beforeEach(() => {
       runDesigns: createSqliteRunDesignRepository(db),
       designRedos: createSqliteDesignRedoRepository(db),
       settings: settingsRepository,
+      products: productRepository,
       git: HELD_GIT,
       dirs: { runs: "/data/runs" },
       clock: systemClock,

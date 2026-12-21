@@ -26,6 +26,11 @@ import {
   type LabeledProduct,
 } from "@/server/domain/issue-label";
 import { type ProductExtension, restoreProduct } from "@/server/domain/product";
+import {
+  type ProductRunLimits,
+  restoreProductRunLimits,
+  RUN_LIMIT_FIELDS,
+} from "@/server/domain/product-run-limits";
 import { judgeRepositoryAddition } from "@/server/domain/repository-addition";
 import {
   includesRepository,
@@ -320,7 +325,7 @@ function readLabeledRows(db: AppDatabase) {
  * SQLite に保存する `ProductRepository` を作る。
  *
  * 範囲や振る舞いを変える書き込みは、書くのと同じトランザクションで、設定の履歴に足す。
- * 人の操作(`add`、`rename`、`markDeleted`、`restore`、`addRepository`、`removeRepository`、`setExtension`、`clearExtension`、`setIssueLabelPrefix`)は、組み立てが渡した入口(`options.entry`)で足す。
+ * 人の操作(`add`、`rename`、`markDeleted`、`restore`、`addRepository`、`removeRepository`、`setExtension`、`clearExtension`、`setIssueLabelPrefix`、`setRunLimits`)は、組み立てが渡した入口(`options.entry`)で足す。
  * ファクトリー自身の書き込み(`purgeDeletedBefore`、`renameExtension`)は、呼ぶ側が入口を渡す。`recordRepositoryCheck` は、何も足さない。
  * 時刻は、書き込みが時刻の引数を持つもの(`add`、`rename`、`markDeleted`、`addRepository`)ではその時刻で、ほかは `options.clock` で決める。
  *
@@ -1057,6 +1062,57 @@ export function createSqliteProductRepository(
                 current.issueLabelPrefix,
                 prefix,
               ),
+            );
+          }
+          return "set";
+        },
+        { behavior: "immediate" },
+      );
+    },
+
+    findRunLimits(productId) {
+      const row = db
+        .select({
+          id: products.id,
+          timeLimitMinutes: products.timeLimitMinutes,
+          budgetUsd: products.budgetUsd,
+        })
+        .from(products)
+        .where(eq(products.id, productId))
+        .get();
+      if (row === undefined) return undefined;
+      return unwrap(restoreProductRunLimits(row), row.id);
+    },
+
+    setRunLimits(productId, changes) {
+      return db.transaction(
+        (tx): "set" | "not_found" => {
+          const current = tx
+            .select({
+              id: products.id,
+              name: products.name,
+              timeLimitMinutes: products.timeLimitMinutes,
+              budgetUsd: products.budgetUsd,
+            })
+            .from(products)
+            .where(and(eq(products.id, productId), ALIVE))
+            .get();
+          if (current === undefined) return "not_found";
+          const next: ProductRunLimits = { ...current, ...changes };
+          tx.update(products)
+            .set({
+              timeLimitMinutes: next.timeLimitMinutes,
+              budgetUsd: next.budgetUsd,
+            })
+            .where(eq(products.id, productId))
+            .run();
+          // 値が変わった項目だけを、履歴に書く。値がないこと(null)は、全体の設定に従うことである。
+          for (const field of RUN_LIMIT_FIELDS) {
+            if (current[field] === next[field]) continue;
+            record(
+              tx,
+              entry,
+              productChange(current, field, current[field], next[field]),
             );
           }
           return "set";

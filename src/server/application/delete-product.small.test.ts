@@ -33,6 +33,8 @@ function setUp(marks: boolean) {
     renameExtension: () => {},
     listWorkRepositories: () => [],
     setIssueLabelPrefix: () => "set",
+    findRunLimits: () => undefined,
+    setRunLimits: () => "set",
     listLabeledProducts: () => [],
     listIntakeProducts: () => ({ products: [], unreadable: [] }),
   };

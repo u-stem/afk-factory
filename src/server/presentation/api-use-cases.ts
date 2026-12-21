@@ -62,6 +62,7 @@ import type { SetAuditProposalTreatment } from "@/server/application/set-audit-p
 import type { SetFactoryHold } from "@/server/application/set-factory-hold";
 import type { SetProductExtension } from "@/server/application/set-product-extension";
 import type { SetProductIssueLabel } from "@/server/application/set-product-issue-label";
+import type { SetProductRunLimits } from "@/server/application/set-product-run-limits";
 import type { StartAway } from "@/server/application/start-away";
 import type { UncancelWorkItem } from "@/server/application/uncancel-work-item";
 import type { UpdateFactorySettings } from "@/server/application/update-factory-settings";
@@ -91,6 +92,7 @@ export type ApiUseCases = {
   readonly getProduct: GetProduct;
   readonly renameProduct: RenameProduct;
   readonly setProductIssueLabel: SetProductIssueLabel;
+  readonly setProductRunLimits: SetProductRunLimits;
   readonly deleteProduct: DeleteProduct;
   readonly restoreProduct: RestoreProduct;
   readonly addRepository: AddRepository;

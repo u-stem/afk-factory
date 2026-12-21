@@ -23,6 +23,18 @@ export const productIssueLabelBody = z.object({
   prefix: z.string().nullable(),
 });
 
+// プロダクトの、1回の実行の時間と金額の上限の上書きを決める本文。送った項目だけを変え、省いた項目は変えない。
+// null は、全体の設定に従うことに戻す。型と範囲は domain が見る(ファクトリー全体の設定の本文と同じ理由)。
+// 項目が1つもない本文は、どの欄にも結べないので、`field` を空にする。
+export const productRunLimitsBody = z
+  .object({
+    timeLimitMinutes: z.unknown().optional(),
+    budgetUsd: z.unknown().optional(),
+  })
+  .refine((body) => Object.values(body).some((value) => value !== undefined), {
+    path: [],
+  });
+
 // GitHub のノードの ID の形。gh の引数に渡すので、英数字と `_`、`-`、`=`、`+`、`/` だけを受ける。
 const githubNodeId = z.string().regex(/^[A-Za-z0-9_=+/-]{1,200}$/);
 

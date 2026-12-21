@@ -31,6 +31,8 @@ describe("createListProducts", () => {
       renameExtension: () => {},
       listWorkRepositories: () => [],
       setIssueLabelPrefix: () => "set",
+      findRunLimits: () => undefined,
+      setRunLimits: () => "set",
       listLabeledProducts: () => [],
       listIntakeProducts: () => ({ products: [], unreadable: [] }),
     };

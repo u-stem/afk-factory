@@ -92,6 +92,7 @@ import type {
   PrePrFindingDraft,
   PrePrReviewFix,
 } from "@/server/domain/pre-pr-review-fix";
+import type { ProductRunLimits } from "@/server/domain/product-run-limits";
 import type {
   FindingLabel,
   ReviewReport,
@@ -418,6 +419,10 @@ type Options = {
   movedBefore?: "in_review" | "paused";
   writePatch?: () => Promise<void>;
   settings?: Partial<FactorySettings>;
+  /** 項目のプロダクトの、実行の上限の上書き。渡すと、項目が `product-1` に属する。 */
+  productLimits?: ProductRunLimits;
+  /** 項目のプロダクトを消してあるか。消してあると、項目の効いているプロダクトは未定になる。 */
+  productDeleted?: boolean;
   sync?: SyncResult;
   files?: Readonly<Record<string, string>>;
   config?: RepoConfig;
@@ -731,6 +736,13 @@ function setUp(options: Options = {}) {
               ...ITEM,
               kind: options.kind ?? ITEM.kind,
               pattern: options.pattern ?? null,
+              productId:
+                options.productLimits === undefined ? null : "product-1",
+              effectiveProductId:
+                options.productLimits === undefined ||
+                options.productDeleted === true
+                  ? null
+                  : "product-1",
               status,
             }
           : undefined;
@@ -958,6 +970,8 @@ function setUp(options: Options = {}) {
     },
     issues: { findByWorkItem: () => undefined },
     products: {
+      findRunLimits: (id) =>
+        id === "product-1" ? options.productLimits : undefined,
       findRepository: () => undefined,
       listIntakeProducts: () => ({ products: [], unreadable: [] }),
     },
@@ -2711,6 +2725,67 @@ describe("createRunWorkItem", () => {
       ]);
     });
 
+    test("passes the budget of the product of the item instead of the factory one", async () => {
+      const world = setUp({
+        settings: { budgetUsd: 10 },
+        productLimits: { timeLimitMinutes: null, budgetUsd: 4 },
+        outcomes: [completed({ totalCostUsd: 1 })],
+      });
+
+      await world.start();
+
+      expect(world.requests.map((request) => request.budgetUsd)).toEqual([
+        4, 3,
+      ]);
+    });
+
+    test("fails with time_exceeded at the time limit of the product of the item", async () => {
+      const world = setUp({
+        settings: { timeLimitMinutes: 60 },
+        productLimits: { timeLimitMinutes: 30, budgetUsd: null },
+        outcomes: [completed({ durationMs: 30 * 60_000 })],
+      });
+
+      await world.start();
+
+      expect([world.latest().failureKind, world.requests.length]).toEqual([
+        "time_exceeded",
+        1,
+      ]);
+    });
+
+    test("counts the factory limits when the product of the item is deleted", async () => {
+      const world = setUp({
+        settings: { budgetUsd: 10 },
+        productLimits: { timeLimitMinutes: null, budgetUsd: 4 },
+        productDeleted: true,
+        outcomes: [completed({ totalCostUsd: 1 })],
+      });
+
+      await world.start();
+
+      expect(world.requests.map((request) => request.budgetUsd)).toEqual([
+        10, 9,
+      ]);
+    });
+
+    test("counts the factory limits when the product follows them", async () => {
+      const world = setUp({
+        settings: { budgetUsd: 10, timeLimitMinutes: 60 },
+        productLimits: { timeLimitMinutes: null, budgetUsd: null },
+        outcomes: [completed({ totalCostUsd: 4, durationMs: 20 * 60_000 })],
+      });
+
+      await world.start();
+
+      expect(
+        world.requests.map((request) => [request.budgetUsd, request.timeoutMs]),
+      ).toEqual([
+        [10, 60 * 60_000],
+        [6, 40 * 60_000],
+      ]);
+    });
+
     test("passes the time left after the active time so far", async () => {
       const world = setUp({
         settings: { timeLimitMinutes: 60 },
@@ -4324,6 +4399,18 @@ describe("createRunWorkItem", () => {
         await world.start();
 
         expect(world.parks[0]?.request.facts.budgetUsd).toBe(25);
+      });
+
+      test("remembers the budget limit of the product of the item", async () => {
+        const world = setUp({
+          ...KEEPS_FAILING,
+          settings: { budgetUsd: 25 },
+          productLimits: { timeLimitMinutes: null, budgetUsd: 40 },
+        });
+
+        await world.start();
+
+        expect(world.parks[0]?.request.facts.budgetUsd).toBe(40);
       });
 
       test("reads the difference from the start commit to the head", async () => {
