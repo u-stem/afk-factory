@@ -5,6 +5,7 @@ import type { RenderEnv } from "@/cli/context";
 import { detail, NOW, run, TIME_ZONE } from "@/cli/fakes.test-support";
 import { toSafe } from "@/cli/lib/safe";
 import { createStyle } from "@/cli/lib/style";
+import { displayWidth } from "@/cli/lib/text";
 import { renderDetail } from "@/cli/render/show";
 
 const PLAIN: RenderEnv = {
@@ -55,7 +56,11 @@ const REPORT: Report = {
 
 function show(
   reviewRuns: readonly Run[] | "unreadable" | undefined,
-  options: { showReview?: boolean; review?: WorkItemDetail["review"] } = {},
+  options: {
+    showReview?: boolean;
+    review?: WorkItemDetail["review"];
+    env?: RenderEnv;
+  } = {},
 ): string[] {
   const item = detail({
     number: 16,
@@ -66,7 +71,7 @@ function show(
     toSafe(item),
     [],
     [],
-    PLAIN,
+    options.env ?? PLAIN,
     `http://127.0.0.1:23500/items/${item.id}`,
     options.showReview ?? true,
     reviewRuns === undefined || reviewRuns === "unreadable"
@@ -201,6 +206,27 @@ describe("the section of the latest review of the pull request", () => {
       "  │ 平文の報告",
       "  全文を読むには: afkctl show 21 --result",
     ]);
+  });
+
+  test("cuts a long headline to one line", () => {
+    const reviewRuns = [
+      run({
+        result: "succeeded",
+        reviewReport: { ...REPORT, summary: "あ".repeat(300) },
+      }),
+    ];
+
+    for (const width of [80, undefined]) {
+      const quoted = sectionOf(
+        show(reviewRuns, { env: { ...PLAIN, width } }),
+      ).filter((line) => line.includes("│"));
+
+      expect(quoted).toHaveLength(1);
+      expect(quoted[0]).toEndWith("…");
+      expect(
+        displayWidth(quoted[0] ?? "", { ambiguousWide: true }),
+      ).toBeLessThanOrEqual(width ?? 100);
+    }
   });
 
   test("tells that the report could not be read", () => {

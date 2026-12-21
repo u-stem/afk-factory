@@ -1,6 +1,7 @@
 import type { FailureKind } from "@/shared/api-types";
 import {
   BUDGET_USED_UP_DETAIL_PREFIX,
+  failedCheckHeader,
   FIX_NOT_STARTED_DETAIL_PREFIX,
   NO_COMMITS_DETAIL,
 } from "@/shared/run-failure-text";
@@ -64,7 +65,7 @@ export function failureOutput(
   const { rest, cut } = bandSaysFactorySentence
     ? withoutFactorySentence(failureDetail)
     : { rest: failureDetail, cut: false };
-  const header = failedCheck === null ? null : `check ${failedCheck} failed:\n`;
+  const header = failedCheck === null ? null : failedCheckHeader(failedCheck);
   if (header === null || !rest.startsWith(header)) {
     return { output: rest };
   }

@@ -87,7 +87,10 @@ import {
   shortSha,
 } from "@/shared/review-report-text";
 import { autoReviewLine, riskLine } from "@/shared/risk-tier-text";
-import { NO_COMMITS_DETAIL } from "@/shared/run-failure-text";
+import {
+  failedCheckHeader,
+  NO_COMMITS_DETAIL,
+} from "@/shared/run-failure-text";
 import {
   attemptText,
   changeRequestWaitText,
@@ -956,17 +959,24 @@ const FAILURE_PREFIX_WIDTH = displayWidth(`    ${BORDER} `, {
 
 // 失敗の詳細のうち、線の中に出す出力。画面の箱(`failureOutput`)と同じく、ほかの行が言うことを重ねない。
 // 何もコミットしなかったことを言う固定文だけの詳細は、理由の行と同じことを言うので、出さない。
-// 通らなかった検証の見出しの行(`check <名前> failed:`)は、名前を別の行に出すので、省く。
+// 通らなかった検証の見出しの行(`failedCheckHeader`)は、名前を別の行に出すので、省く。
+// 見出しは、末尾の空白を落とす前に調べる。検証が何も出力しなかった詳細は、見出しと改行だけであるため。
+// 画面は、出力が空のとき `no_output` として箱を出さない。ここでは空の文字を返し、名前の行だけを出す。
 function failureOutputOf(run: Safe<Run>): string {
-  const detail = run.failureDetail?.trimEnd() ?? "";
-  if (run.failureKind === "no_commits" && detail === NO_COMMITS_DETAIL) {
+  const detail = run.failureDetail ?? "";
+  if (
+    run.failureKind === "no_commits" &&
+    detail.trimEnd() === NO_COMMITS_DETAIL
+  ) {
     return "";
   }
   const header =
-    run.failedCheck === null ? null : `check ${run.failedCheck} failed:\n`;
-  return header !== null && detail.startsWith(header)
-    ? detail.slice(header.length)
-    : detail;
+    run.failedCheck === null ? null : failedCheckHeader(run.failedCheck);
+  const output =
+    header !== null && detail.startsWith(header)
+      ? detail.slice(header.length)
+      : detail;
+  return output.trimEnd();
 }
 
 /**
@@ -1381,13 +1391,25 @@ const ENDED_REVIEW_STATUSES: readonly Detail["status"][] = [
 // 「PR のレビュー」の節の見出し。属性の「レビュー」の行が指す、レビューの項目の最新の結果を出す。
 const PR_REVIEW_HEADING = "PR のレビュー";
 
+// 総評の見出しを切る幅。端末の幅が決まっていないときも、説明を折る幅(`READING_WIDTH`)で切る。
+function headlineRoom(env: RenderEnv): number {
+  return (
+    Math.min(env.width ?? READING_WIDTH, READING_WIDTH) -
+    DESCRIPTION_PREFIX_WIDTH
+  );
+}
+
 // レビューの報告の概要の、最初の行。総評の見出しとして出す。Markdown の見出しの印は、1行に直す前に除く。
-function summaryHeadline(summary: string): string {
+// 改行のない長い段落でも1行に収まるよう、線の中の幅で切る。全文は、次の行が案内するコマンドで読む。
+// 全角か半角か決まらない文字は、線を折る幅と同じく、全角と数える。
+function summaryHeadline(summary: string, env: RenderEnv): string {
   const first = summary
     .split("\n")
     .map((line) => toOneLine(line.replace(/^\s*#+\s+/, "")))
     .find((line) => line !== "");
-  return first ?? "";
+  return first === undefined
+    ? ""
+    : truncate(first, headlineRoom(env), { ambiguousWide: true });
 }
 
 // 指摘の件数を、重さの順に、ある印だけ並べる。例: 「MUST 1 · IMO 2」。
@@ -1467,7 +1489,7 @@ function prReviewLines(
           : findingCountsText(report),
         env,
       );
-  const headline = summaryHeadline(report.summary);
+  const headline = summaryHeadline(report.summary, env);
   const summary = !showReview
     ? dimSentence(
         `総評は端末でないため出していません。端末で afkctl show ${review.number} を開いて読んでください`,

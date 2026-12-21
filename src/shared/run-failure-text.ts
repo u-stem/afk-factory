@@ -44,6 +44,19 @@ export const FAILURE_TEXTS = {
 export const NO_COMMITS_DETAIL = "the agent made no commits";
 
 /**
+ * 通らなかった検証の見出しの行。失敗の詳細は、この行で始まり、検証の出力が続く。
+ *
+ * サーバーの `src/server/application/run-work-item-verify.ts`(`runChecks`)が書く見出しと、改行と同じ形でなければならない。
+ * 画面の箱(`failureOutput`)と `afkctl show` は、名前を別の行に出すので、詳細の先頭のこの行を省く。
+ *
+ * @param name 通らなかった検証の名前。
+ * @returns 末尾の改行までを含む見出しの行。
+ */
+export function failedCheckHeader(name: string): string {
+  return `check ${name} failed:\n`;
+}
+
+/**
  * 直しを始めずに失敗にしたときの、詳細の最初の文の頭。サーバーの `src/server/domain/run.ts` の `FIX_NOT_STARTED_DETAIL_PREFIX` と、同じ文字でなければならない(テストが確かめる)。
  * 画面は、この文で始まる詳細から、この文を省き、問題だけを箱に出す。知らせの帯が、始められなかったことを日本語で言っているため。
  */

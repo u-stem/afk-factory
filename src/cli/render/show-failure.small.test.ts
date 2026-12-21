@@ -109,6 +109,19 @@ describe("the end of the failure detail under a run", () => {
     expect(lines.at(-1)).toBe("    通らなかった検証: lint");
   });
 
+  test("leaves out the heading of a failed check that printed nothing", () => {
+    const lines = show([
+      run({
+        result: "failed",
+        failureKind: "checks_failed",
+        failedCheck: "lint",
+        failureDetail: "check lint failed:\n",
+      }),
+    ]);
+
+    expect(lines.at(-1)).toBe("    通らなかった検証: lint");
+  });
+
   test("leaves out the heading of the failed check, which its own line names", () => {
     const lines = show([
       run({
@@ -173,6 +186,8 @@ describe("the end of the failure detail under a run", () => {
     ]);
 
     expect(lines).toContain("    │ 実行 9");
-    expect(lines).not.toContain("実行 9");
+    expect(
+      lines.filter((line) => line.includes("実行 9") && !line.includes("│")),
+    ).toEqual([]);
   });
 });
