@@ -141,10 +141,30 @@ function describeChange(
 async function run(args: ParsedArgs, context: Context): Promise<void> {
   const ref = takeOne(waitCommand, args.positionals);
   const timeoutMs = readTimeout(args);
-  const item = await createItemResolver(context.api).resolve(ref);
-  const start = await read(context, item.id);
-  if (start === undefined) throw itemNotFound();
+  // 待った長さは、項目を解く前から測る。解くのと最初の読み込みにも、読む要求が続くことがあるため。
   const startedAt = context.io.clock.now();
+  // 待ち始める前の読む要求は、上限を過ぎていれば始めない。
+  // 上限を超えるのを、上限の直前に始めた要求1つの時間切れまでに収めるため。
+  const beforeDeadline = <T>(request: () => Promise<T>): Promise<T> => {
+    if (
+      timeoutMs !== undefined &&
+      context.io.clock.now() - startedAt >= timeoutMs
+    ) {
+      throw new CliError(
+        "待つ上限に達しました。待ち始める前に、項目を読み終えられませんでした。",
+        WAIT_EXIT_CODES.timeout,
+      );
+    }
+    return request();
+  };
+  const item = await createItemResolver({
+    listWorkItems: () => beforeDeadline(() => context.api.listWorkItems()),
+    listFinishedWorkItems: (query) =>
+      beforeDeadline(() => context.api.listFinishedWorkItems(query)),
+    getWorkItem: (id) => beforeDeadline(() => context.api.getWorkItem(id)),
+  }).resolve(ref);
+  const start = await beforeDeadline(() => read(context, item.id));
+  if (start === undefined) throw itemNotFound();
   // 標準出力には、起きたことの1行だけを出す。書き換えられない端末では、待ち始めの行を残さない。
   const step = context.screen.step(
     `#${item.number} を待っています（${STATUS_LABELS[start.status]}）`,
