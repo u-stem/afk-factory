@@ -36,13 +36,18 @@ function candidate(
 describe("placementBlock", () => {
   test("blocks a writer while another writer works in the same repository", () => {
     expect(
-      placementBlock({ candidate: candidate(), occupied: [occupying()] }),
+      placementBlock({
+        writeLimit: 1,
+        candidate: candidate(),
+        occupied: [occupying()],
+      }),
     ).toBe("repository_busy");
   });
 
   test("lets a writer start in another repository", () => {
     expect(
       placementBlock({
+        writeLimit: 1,
         candidate: candidate({ repository: API }),
         occupied: [occupying()],
       }),
@@ -52,6 +57,7 @@ describe("placementBlock", () => {
   test("lets a reader start in a repository that a writer works in", () => {
     expect(
       placementBlock({
+        writeLimit: 1,
         candidate: candidate({ writes: false }),
         occupied: [occupying()],
       }),
@@ -61,6 +67,7 @@ describe("placementBlock", () => {
   test("lets a writer start beside a reader of the same repository", () => {
     expect(
       placementBlock({
+        writeLimit: 1,
         candidate: candidate(),
         occupied: [occupying({ writes: false })],
       }),
@@ -70,6 +77,7 @@ describe("placementBlock", () => {
   test("matches the repository by the GitHub id when the names differ in case", () => {
     expect(
       placementBlock({
+        writeLimit: 1,
         candidate: candidate({
           repository: { githubId: "R_web", fullName: "Acme/Web" },
         }),
@@ -81,6 +89,7 @@ describe("placementBlock", () => {
   test("matches the repository by the GitHub id after a rename", () => {
     expect(
       placementBlock({
+        writeLimit: 1,
         candidate: candidate({
           repository: { githubId: "R_web", fullName: "acme/storefront" },
         }),
@@ -92,6 +101,7 @@ describe("placementBlock", () => {
   test("tells two repositories with the same name apart by the GitHub id", () => {
     expect(
       placementBlock({
+        writeLimit: 1,
         candidate: candidate({
           repository: { githubId: "R_other", fullName: "acme/web" },
         }),
@@ -103,6 +113,7 @@ describe("placementBlock", () => {
   test("matches the repository by the name without case when an id is missing", () => {
     expect(
       placementBlock({
+        writeLimit: 1,
         candidate: candidate({
           repository: { githubId: null, fullName: "ACME/web" },
         }),
@@ -114,6 +125,7 @@ describe("placementBlock", () => {
   test("blocks a writer while a writer of an unknown repository works", () => {
     expect(
       placementBlock({
+        writeLimit: 1,
         candidate: candidate(),
         occupied: [occupying({ repository: null })],
       }),
@@ -123,6 +135,7 @@ describe("placementBlock", () => {
   test("blocks a writer of an unknown repository while any writer works", () => {
     expect(
       placementBlock({
+        writeLimit: 1,
         candidate: candidate({ repository: null }),
         occupied: [occupying({ repository: API })],
       }),
@@ -132,6 +145,7 @@ describe("placementBlock", () => {
   test("lets a reader of an unknown repository start", () => {
     expect(
       placementBlock({
+        writeLimit: 1,
         candidate: candidate({ writes: false, repository: null }),
         occupied: [occupying({ repository: null })],
       }),
@@ -141,6 +155,7 @@ describe("placementBlock", () => {
   test("blocks a review while a writer works on its pull request", () => {
     expect(
       placementBlock({
+        writeLimit: 1,
         candidate: candidate({
           writes: false,
           pullRequest: { repository: WEB, number: 7 },
@@ -158,6 +173,7 @@ describe("placementBlock", () => {
   test("blocks a writer while a review reads its pull request", () => {
     expect(
       placementBlock({
+        writeLimit: 1,
         candidate: candidate({
           repository: API,
           pullRequest: { repository: WEB, number: 7 },
@@ -175,6 +191,7 @@ describe("placementBlock", () => {
   test("lets a review start beside a writer of another pull request", () => {
     expect(
       placementBlock({
+        writeLimit: 1,
         candidate: candidate({
           writes: false,
           pullRequest: { repository: WEB, number: 7 },
@@ -187,6 +204,7 @@ describe("placementBlock", () => {
   test("lets a review start beside a writer of the same number in another repository", () => {
     expect(
       placementBlock({
+        writeLimit: 1,
         candidate: candidate({
           writes: false,
           pullRequest: { repository: WEB, number: 7 },
@@ -199,6 +217,7 @@ describe("placementBlock", () => {
   test("lets a writer without a pull request start beside a review", () => {
     expect(
       placementBlock({
+        writeLimit: 1,
         candidate: candidate({ repository: API }),
         occupied: [
           occupying({
@@ -213,6 +232,7 @@ describe("placementBlock", () => {
   test("lets two reviews of one pull request start together", () => {
     expect(
       placementBlock({
+        writeLimit: 1,
         candidate: candidate({
           writes: false,
           pullRequest: { repository: WEB, number: 7 },
@@ -230,6 +250,7 @@ describe("placementBlock", () => {
   test("blocks a candidate whose worktree owner is in use", () => {
     expect(
       placementBlock({
+        writeLimit: 1,
         candidate: candidate({
           writes: false,
           workTreeOwnerId: "run-1",
@@ -242,6 +263,7 @@ describe("placementBlock", () => {
   test("never finds the worktree of a new run in use", () => {
     expect(
       placementBlock({
+        writeLimit: 1,
         candidate: candidate({ writes: false, workTreeOwnerId: null }),
         occupied: [occupying()],
       }),
@@ -251,6 +273,106 @@ describe("placementBlock", () => {
   test("reports the worktree before the repository", () => {
     expect(
       placementBlock({
+        writeLimit: 1,
+        candidate: candidate({ workTreeOwnerId: "run-1" }),
+        occupied: [occupying()],
+      }),
+    ).toBe("worktree_in_use");
+  });
+});
+
+describe("placementBlock with two writers per repository", () => {
+  test("lets a second writer start in the same repository", () => {
+    expect(
+      placementBlock({
+        writeLimit: 2,
+        candidate: candidate({ pullRequest: { repository: WEB, number: 8 } }),
+        occupied: [occupying({ pullRequest: { repository: WEB, number: 7 } })],
+      }),
+    ).toBeUndefined();
+  });
+
+  test("blocks a third writer in the same repository", () => {
+    expect(
+      placementBlock({
+        writeLimit: 2,
+        candidate: candidate(),
+        occupied: [
+          occupying(),
+          occupying({ runId: "run-2", workTreeOwnerId: "run-2" }),
+        ],
+      }),
+    ).toBe("repository_busy");
+  });
+
+  test("counts only the writers of the same repository", () => {
+    expect(
+      placementBlock({
+        writeLimit: 2,
+        candidate: candidate(),
+        occupied: [
+          occupying(),
+          occupying({
+            runId: "run-2",
+            workTreeOwnerId: "run-2",
+            repository: API,
+          }),
+          occupying({
+            runId: "run-3",
+            workTreeOwnerId: "run-3",
+            writes: false,
+          }),
+        ],
+      }),
+    ).toBeUndefined();
+  });
+
+  test("counts a writer of an unknown repository against every repository", () => {
+    expect(
+      placementBlock({
+        writeLimit: 2,
+        candidate: candidate(),
+        occupied: [
+          occupying(),
+          occupying({
+            runId: "run-2",
+            workTreeOwnerId: "run-2",
+            repository: null,
+          }),
+        ],
+      }),
+    ).toBe("repository_busy");
+  });
+
+  test("blocks a writer while another writer works on the same pull request", () => {
+    expect(
+      placementBlock({
+        writeLimit: 2,
+        candidate: candidate({ pullRequest: { repository: WEB, number: 7 } }),
+        occupied: [occupying({ pullRequest: { repository: WEB, number: 7 } })],
+      }),
+    ).toBe("repository_busy");
+  });
+
+  test("still blocks a writer while a review reads its pull request", () => {
+    expect(
+      placementBlock({
+        writeLimit: 2,
+        candidate: candidate({ pullRequest: { repository: WEB, number: 7 } }),
+        occupied: [
+          occupying({
+            writes: false,
+            pullRequest: { repository: WEB, number: 7 },
+          }),
+        ],
+      }),
+    ).toBe("pull_request_busy");
+  });
+
+  test("still blocks a run whose worktree owner works", () => {
+    expect(
+      placementBlock({
+        writeLimit: 2,
         candidate: candidate({ workTreeOwnerId: "run-1" }),
         occupied: [occupying()],
       }),

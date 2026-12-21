@@ -240,6 +240,7 @@ describe("occupancyWaitOf", () => {
   test("gives no wait when nothing is in the way", () => {
     expect(
       occupancyWaitOf({
+        writeLimit: 1,
         candidate: placement(),
         occupied: [],
         blockedPullRequests: [],
@@ -250,6 +251,7 @@ describe("occupancyWaitOf", () => {
   test("waits for a writer of the same repository", () => {
     expect(
       occupancyWaitOf({
+        writeLimit: 1,
         candidate: placement(),
         occupied: [occupying()],
         blockedPullRequests: [],
@@ -260,6 +262,7 @@ describe("occupancyWaitOf", () => {
   test("waits for a fix that is held back and reads the same pull request", () => {
     expect(
       occupancyWaitOf({
+        writeLimit: 1,
         candidate: placement({ writes: false, pullRequest: SEVEN }),
         occupied: [],
         blockedPullRequests: [SEVEN],
@@ -270,6 +273,7 @@ describe("occupancyWaitOf", () => {
   test("lets a review start when no fix is held back", () => {
     expect(
       occupancyWaitOf({
+        writeLimit: 1,
         candidate: placement({ writes: false, pullRequest: SEVEN }),
         occupied: [],
         blockedPullRequests: [],

@@ -2207,6 +2207,7 @@
 | `weekly_usage_threshold_percent` | integer | 週の枠の使用率がこの値に達したら、新しい実行を始めない。NOT NULL。既定値 90              |
 | `review_backlog_limit`           | integer | PR の確認待ちの作業項目がこの数に達したら、新しい実行を始めない。NOT NULL                |
 | `parallel_runs`                  | integer | 同時に進める実行の数。NOT NULL。1、2、3。既定値 1                                        |
+| `parallel_writes`                | integer | 同じリポジトリで同時に PR を書く実行の数。NOT NULL。1、2。既定値 1                       |
 | `keep_awake`                     | integer | 実行の間と待つ間に、Mac のスリープを防ぐか。NOT NULL。0 か 1。既定値 1                   |
 | `issue_label_prefix`             | text    | Issue のラベルの接頭辞。NOT NULL。既定値 `afk`                                           |
 | `issue_intake`                   | integer | Issue から作業項目を足すか。NOT NULL。0 か 1。既定値 0                                   |
@@ -2234,6 +2235,7 @@
   - `keep_awake`
   - `weekly_usage_threshold_percent`
   - `parallel_runs`
+  - `parallel_writes`
   - `issue_label_prefix`
   - `issue_intake`
   - `pull_request_review`

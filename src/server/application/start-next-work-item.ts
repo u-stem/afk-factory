@@ -676,6 +676,7 @@ async function startFromCandidates(
     const occupancyWait = occupancyWaitOf({
       candidate: candidatePlacement(deps, candidate, repositoryIds),
       occupied,
+      writeLimit: settings.parallelWrites,
       blockedPullRequests: heldPullRequests,
     });
     if (occupancyWait !== undefined) {
@@ -853,7 +854,7 @@ function resumeCandidates(
   deps: StartNextDeps,
   memory: Memory,
   paused: readonly PausedRun[],
-  settings: AutoRunSetting,
+  settings: StartSettings,
 ): readonly Run[] {
   const eligible = paused.filter((run) => {
     const target = resumeTarget(deps, run);
@@ -883,8 +884,8 @@ function resumeCandidates(
  */
 type RevisionScope = "human_asked" | "all";
 
-/** 自動進行の設定だけを読む関数が、受け取る設定。 */
-type AutoRunSetting = Pick<FactorySettings, "autoRun">;
+/** 人が頼んだ作業を読む関数が、受け取る設定。自動進行と、同じリポジトリで同時に書く実行の数である。 */
+type StartSettings = Pick<FactorySettings, "autoRun" | "parallelWrites">;
 
 /** 始められる修正依頼と、その依頼が指す、PR を作った実行。`humanAsked` は、人が今頼んだ中身を持つか。 */
 type RevisionCandidate = {
@@ -965,12 +966,13 @@ type RevisionWork = Extract<HumanWork, { readonly kind: "revision" }>;
 function placeWork(
   deps: StartNextDeps,
   occupied: ReturnType<typeof listOccupyingRuns>,
+  writeLimit: number,
   run: Run,
 ): Pick<PlacedWork, "placement" | "block"> {
   const placement = describeRun(deps, run);
   return {
     placement,
-    block: placementBlock({ candidate: placement, occupied }),
+    block: placementBlock({ candidate: placement, occupied, writeLimit }),
   };
 }
 
@@ -988,7 +990,7 @@ function readyHumanWork(
   deps: StartNextDeps,
   memory: Memory,
   paused: readonly PausedRun[],
-  settings: AutoRunSetting,
+  settings: StartSettings,
   occupied: ReturnType<typeof listOccupyingRuns> = listOccupyingRuns(deps),
 ): readonly HumanWork[] {
   const works: HumanWork[] = [
@@ -998,7 +1000,7 @@ function readyHumanWork(
         run,
         workItemId: run.workItemId,
         humanAsked: true,
-        ...placeWork(deps, occupied, run),
+        ...placeWork(deps, occupied, settings.parallelWrites, run),
       }),
     ),
     ...continuationCandidates(deps, memory).map((candidate): HumanWork => ({
@@ -1006,14 +1008,14 @@ function readyHumanWork(
       candidate,
       workItemId: candidate.stopped.workItemId,
       humanAsked: true,
-      ...placeWork(deps, occupied, candidate.stopped),
+      ...placeWork(deps, occupied, settings.parallelWrites, candidate.stopped),
     })),
     ...revisionCandidates(deps, memory).map((candidate): HumanWork => ({
       kind: "revision",
       candidate,
       workItemId: candidate.origin.workItemId,
       humanAsked: candidate.humanAsked,
-      ...placeWork(deps, occupied, candidate.origin),
+      ...placeWork(deps, occupied, settings.parallelWrites, candidate.origin),
     })),
   ];
   applyOccupancyMarks(deps.blocks, works, memory.occupancyMarked);
@@ -1024,7 +1026,7 @@ function readyHumanWork(
 function startableHumanWork(
   deps: StartNextDeps,
   memory: Memory,
-  settings: AutoRunSetting,
+  settings: StartSettings,
   scope: RevisionScope,
 ): readonly HumanWork[] {
   return startableWork(
@@ -1049,7 +1051,7 @@ function isRevision(work: HumanWork): work is RevisionWork {
 function startableResume(
   deps: StartNextDeps,
   memory: Memory,
-  settings: AutoRunSetting,
+  settings: StartSettings,
 ): Run | undefined {
   return startableHumanWork(deps, memory, settings, "all").find(isResume)?.run;
 }
@@ -1058,7 +1060,7 @@ function startableResume(
 function startableContinuation(
   deps: StartNextDeps,
   memory: Memory,
-  settings: AutoRunSetting,
+  settings: StartSettings,
 ): ContinuationCandidate | undefined {
   return startableHumanWork(deps, memory, settings, "all").find(isContinuation)
     ?.candidate;
@@ -1068,7 +1070,7 @@ function startableContinuation(
 function startableRevision(
   deps: StartNextDeps,
   memory: Memory,
-  settings: AutoRunSetting,
+  settings: StartSettings,
   scope: RevisionScope,
 ): RevisionCandidate | undefined {
   return startableHumanWork(deps, memory, settings, scope).find(isRevision)
@@ -1102,7 +1104,7 @@ function candidatePlacement(
 async function humanWorkOrIdle(
   deps: StartNextDeps,
   memory: Memory,
-  settings: AutoRunSetting,
+  settings: StartSettings,
   revisions: RevisionScope,
 ): Promise<StartNextResult> {
   const resumed = await resumeOrIdle(deps, memory, settings);
@@ -1159,7 +1161,7 @@ function continuationCandidates(
 async function continueOrIdle(
   deps: StartNextDeps,
   memory: Memory,
-  settings: AutoRunSetting,
+  settings: StartSettings,
 ): Promise<StartNextResult> {
   const candidate = startableContinuation(deps, memory, settings);
   if (candidate === undefined) return { idle: "nothing_to_start" };
@@ -1236,7 +1238,7 @@ function continueRun(
 async function reviseOrIdle(
   deps: StartNextDeps,
   memory: Memory,
-  settings: AutoRunSetting,
+  settings: StartSettings,
   revisions: RevisionScope,
 ): Promise<StartNextResult> {
   const candidate = startableRevision(deps, memory, settings, revisions);
@@ -1322,7 +1324,7 @@ function reviseRun(deps: StartNextDeps, candidate: RevisionCandidate): boolean {
 async function resumeOrIdle(
   deps: StartNextDeps,
   memory: Memory,
-  settings: AutoRunSetting,
+  settings: StartSettings,
 ): Promise<StartNextResult> {
   const run = startableResume(deps, memory, settings);
   if (run === undefined) return { idle: "nothing_to_start" };
@@ -1900,7 +1902,7 @@ async function start(
   memory: Memory,
   candidate: ReadyCandidate,
   checked: CheckedExtension | null,
-  settings: AutoRunSetting,
+  settings: StartSettings,
 ): Promise<"started" | "skipped" | "resume"> {
   // `startNext` が読んだ後に、`hasConfig` の await(複製の同期と設定のファイルの読み出し)が挟まるので、ここで読み直す。
   // その間に、項目が消されたか、使うリポジトリが変わったかに気づくため。種別の変化は、ブランチを選んだ後の読み直しと比べて気づく。

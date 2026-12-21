@@ -5109,6 +5109,7 @@ describe("GET /api/factory", () => {
           weeklyUsageThresholdPercent: 90,
           reviewBacklogLimit: 3,
           parallelRuns: 1,
+          parallelWrites: 1,
           issueLabelPrefix: "afk",
           auditItemDestination: null,
           agentModel: null,

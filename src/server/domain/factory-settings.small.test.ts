@@ -27,6 +27,7 @@ describe("DEFAULT_FACTORY_SETTINGS", () => {
       weeklyUsageThresholdPercent: 90,
       reviewBacklogLimit: 3,
       parallelRuns: 1,
+      parallelWrites: 1,
       issueLabelPrefix: "afk",
       auditItemDestination: null,
       agentModel: null,
@@ -75,6 +76,8 @@ describe("validateFactorySettingsChanges", () => {
     ["one parallel run", { parallelRuns: 1 }],
     ["two parallel runs", { parallelRuns: 2 }],
     ["three parallel runs", { parallelRuns: 3 }],
+    ["one parallel write", { parallelWrites: 1 }],
+    ["two parallel writes", { parallelWrites: 2 }],
     ["issue label prefix", { issueLabelPrefix: "blog-team" }],
     [
       "audit item destination",
@@ -231,6 +234,10 @@ describe("validateFactorySettingsChanges", () => {
     ["parallelRuns", "a fraction", { parallelRuns: 1.5 }],
     ["parallelRuns", "a string", { parallelRuns: "2" }],
     ["parallelRuns", "null", { parallelRuns: null }],
+    ["parallelWrites", "zero", { parallelWrites: 0 }],
+    ["parallelWrites", "three", { parallelWrites: 3 }],
+    ["parallelWrites", "a string", { parallelWrites: "2" }],
+    ["parallelWrites", "null", { parallelWrites: null }],
   ])("rejects %s (%s) as an invalid value", (field, _case, input) => {
     expect(
       validateFactorySettingsChanges(input, DEFAULT_FACTORY_SETTINGS),

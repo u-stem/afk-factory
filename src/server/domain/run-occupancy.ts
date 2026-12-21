@@ -40,7 +40,7 @@ export type PlacementCandidate = Omit<
  * 枠が空いていても、実行を始められない理由。
  *
  * - `worktree_in_use`: 同じ worktree の持ち主の実行が、枠を使っている
- * - `repository_busy`: 同じリポジトリで、別の実行が PR を書いている
+ * - `repository_busy`: 同じリポジトリで、PR を書く実行が上限(`parallelWrites`)に達しているか、同じ PR を別の実行が書いている
  * - `pull_request_busy`: 同じ PR を、レビューと書く実行が取り合っている
  *
  * 枠の数は、ここでは見ない。枠が全部使われているかは、着手の確かめが数で決める(`parallelRuns`)。
@@ -66,33 +66,44 @@ function overlaps(
  *
  * 次の順に確かめる。
  * - 同じ worktree の持ち主の実行が、枠を使っていないか(同じ worktree を2つの流れで触らないため)
- * - 書く実行は、同じリポジトリで別の実行が書いていないか(同じ複製に、PR を2本作らないため)
+ * - 書く実行は、同じ PR を別の実行が書いていないか(同じ PR を、2つの実行で直さないため)
+ * - 書く実行は、同じリポジトリで書く実行が、上限(`writeLimit`)に達していないか
  * - PR を読むレビューと、PR を書く実行は、同じ PR で重ならないか(動く先頭を、レビューしないため)
  * リポジトリの見分けは `isSameRepository` と同じである。分からないリポジトリで書く実行は、ほかの書く実行と重なる。
  *
  * @param input `candidate` は始めようとする実行。`occupied` は枠を使っている実行。
+ *   `writeLimit` は、同じリポジトリで同時に書ける実行の数(`parallelWrites`)。
  * @returns 始められない理由。始められれば undefined。
  */
 export function placementBlock(input: {
   readonly candidate: PlacementCandidate;
   readonly occupied: readonly OccupyingRun[];
+  readonly writeLimit: number;
 }): PlacementBlock | undefined {
-  const { candidate, occupied } = input;
+  const { candidate, occupied, writeLimit } = input;
   if (
     candidate.workTreeOwnerId !== null &&
     occupied.some((run) => run.workTreeOwnerId === candidate.workTreeOwnerId)
   ) {
     return "worktree_in_use";
   }
-  if (
-    candidate.writes &&
-    occupied.some(
-      (run) => run.writes && overlaps(run.repository, candidate.repository),
-    )
-  ) {
-    return "repository_busy";
-  }
   const { pullRequest } = candidate;
+  if (candidate.writes) {
+    const writers = occupied.filter(
+      (run) => run.writes && overlaps(run.repository, candidate.repository),
+    );
+    if (
+      writers.length >= writeLimit ||
+      (pullRequest !== null &&
+        writers.some(
+          (run) =>
+            run.pullRequest !== null &&
+            samePullRequest(run.pullRequest, pullRequest),
+        ))
+    ) {
+      return "repository_busy";
+    }
+  }
   if (
     pullRequest !== null &&
     occupied.some(

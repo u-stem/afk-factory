@@ -29,6 +29,16 @@ export const PARALLEL_RUNS = [1, 2, 3] as const;
 /** 同時に進められる実行の数。1 なら、1つずつ進める。 */
 type ParallelRuns = (typeof PARALLEL_RUNS)[number];
 
+/** `ParallelWrites` の値の一覧。画面の選択肢の並びでもある。 */
+export const PARALLEL_WRITES = [1, 2] as const;
+
+/**
+ * 同じリポジトリで、同時に PR を書ける実行の数。1 なら、1つずつ書く。
+ *
+ * 3以上は許さない。衝突とテストの順番待ちの記録を読んでから決めるため。
+ */
+type ParallelWrites = (typeof PARALLEL_WRITES)[number];
+
 /**
  * 改善案から作る作業項目の行き先。プロダクトと、そのプロダクトの作業するリポジトリの組。
  *
@@ -104,6 +114,12 @@ export type FactorySettings = {
    * 上限を数えるものは、動いている実行を数えないので、この数より1つ少ない分だけ、上限を超えて着手しうる(`docs/factory/limits.md`)。
    */
   readonly parallelRuns: ParallelRuns;
+  /**
+   * 同じリポジトリで、同時に PR を書ける実行の数。1 なら、今までどおり、1つずつ書く。
+   * 同時に進められる実行の数(`parallelRuns`)を超えては進まない。
+   * 下げても、動いている実行は止めない。書く実行が、この数より少なくなるまで、同じリポジトリで新しく書く実行を始めない。
+   */
+  readonly parallelWrites: ParallelWrites;
   /** Issue のラベル(`<接頭辞>-agent`)の接頭辞。プロダクトが自分の接頭辞を決めていなければ、この値を使う。決まりは `issue-label.ts` にある。 */
   readonly issueLabelPrefix: string;
   /**
@@ -151,6 +167,7 @@ export const DEFAULT_FACTORY_SETTINGS: FactorySettings = {
   weeklyUsageThresholdPercent: 90,
   reviewBacklogLimit: 3,
   parallelRuns: 1,
+  parallelWrites: 1,
   issueLabelPrefix: DEFAULT_ISSUE_LABEL_PREFIX,
   auditItemDestination: null,
   agentModel: null,
@@ -203,6 +220,11 @@ const PARALLEL_FIELDS = [
   "parallelRuns",
 ] as const satisfies readonly (keyof FactorySettings)[];
 
+// 同じリポジトリで同時に書く実行の数の項目。一覧(`PARALLEL_WRITES`)の値だけを受ける。
+const PARALLEL_WRITE_FIELDS = [
+  "parallelWrites",
+] as const satisfies readonly (keyof FactorySettings)[];
+
 // モデルの項目。null(渡さない)か、別名の一覧(`AGENT_MODEL_ALIASES`)の値である。
 const MODEL_FIELDS = [
   "agentModel",
@@ -241,6 +263,7 @@ type NumberSettingKey = Exclude<
   | (typeof TEXT_FIELDS)[number]
   | (typeof CHOICE_FIELDS)[number]
   | (typeof PARALLEL_FIELDS)[number]
+  | (typeof PARALLEL_WRITE_FIELDS)[number]
   | (typeof MODEL_FIELDS)[number]
   | (typeof EFFORT_FIELDS)[number]
   | (typeof DESTINATION_FIELDS)[number]
@@ -286,6 +309,15 @@ export function sameAuditItemDestination(
  */
 function isParallelRuns(value: unknown): value is ParallelRuns {
   return isOneOf(PARALLEL_RUNS, value);
+}
+
+/**
+ * 値が `ParallelWrites` かを答える。
+ *
+ * @param value 確かめる値。
+ */
+function isParallelWrites(value: unknown): value is ParallelWrites {
+  return isOneOf(PARALLEL_WRITES, value);
 }
 
 /**
@@ -361,6 +393,13 @@ export function validateFactorySettingsChanges(
     const sent = input[field];
     if (sent === undefined) continue;
     if (isParallelRuns(sent)) value[field] = sent;
+    else errors.push({ field, code: "invalid_value" });
+  }
+
+  for (const field of PARALLEL_WRITE_FIELDS) {
+    const sent = input[field];
+    if (sent === undefined) continue;
+    if (isParallelWrites(sent)) value[field] = sent;
     else errors.push({ field, code: "invalid_value" });
   }
 

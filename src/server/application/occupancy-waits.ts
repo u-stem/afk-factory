@@ -137,11 +137,13 @@ export function dropStaleOccupancyMarks(
  * 先に始めると、すぐ動く先頭を、レビューしてしまうため。
  *
  * @param input `candidate` は項目の材料。`occupied` は枠を使っている実行。`blockedPullRequests` は、始められずに待つ作業が直す PR。
+ *   `writeLimit` は、同じリポジトリで同時に書ける実行の数(`parallelWrites`)。
  * @returns 付ける印。待たなければ undefined。
  */
 export function occupancyWaitOf(input: {
   readonly candidate: PlacementCandidate;
   readonly occupied: readonly OccupyingRun[];
+  readonly writeLimit: number;
   readonly blockedPullRequests: readonly PullRequestRef[];
 }): OccupancyWait | undefined {
   const block =

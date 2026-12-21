@@ -74,7 +74,8 @@ function repositoryAnswer(fullName: string): {
 }
 
 // 製品 p1 に、2つのリポジトリと、A、R、B、C の順の項目を足す。
-function fill() {
+// `thirdWriter` なら、C の後に、acme/web の3つ目の実装 D も足す。
+function fill(thirdWriter: boolean) {
   const products = createSqliteProductRepository(db, {
     clock: systemClock,
     entry: "api",
@@ -144,16 +145,25 @@ function fill() {
     kind: "feature",
     repository: "acme/api",
   });
+  if (thirdWriter) {
+    items.add({
+      ...base,
+      id: "item-d",
+      title: "D",
+      kind: "feature",
+      repository: "acme/web",
+    });
+  }
   return products;
 }
 
-function build(settings: Partial<FactorySettings>) {
-  const products = fill();
+function build(settings: Partial<FactorySettings>, thirdWriter = false) {
+  const products = fill(thirdWriter);
   const blocks = createStartBlocks();
   const runs = createSqliteRunRepository(db);
   const items = createSqliteWorkItemRepository(db);
   const control = createRunControl();
-  const current: FactorySettings = {
+  let current: FactorySettings = {
     ...DEFAULT_FACTORY_SETTINGS,
     autoRun: true,
     ...settings,
@@ -271,7 +281,11 @@ function build(settings: Partial<FactorySettings>) {
       order.push(result.started);
     }
   };
-  return { fillSlots, finish, started, blocks };
+  // 設定を、利用者が画面で変えたものとして、次の着手の確かめから使わせる。
+  const change = (changes: Partial<FactorySettings>) => {
+    current = { ...current, ...changes };
+  };
+  return { fillSlots, finish, change, started, blocks };
 }
 
 describe("a small queue through two slots", () => {
@@ -349,5 +363,57 @@ describe("a small queue through two slots", () => {
     const world = build({ parallelRuns: 1 });
 
     expect(await world.fillSlots()).toEqual(["item-a"]);
+  });
+});
+
+describe("two writers in one repository", () => {
+  test("starts the second implementation of the repository beside the first", async () => {
+    const world = build({ parallelRuns: 3, parallelWrites: 2 });
+
+    expect(await world.fillSlots()).toEqual(["item-a", "item-b", "item-c"]);
+  });
+
+  test("still makes the review wait for the writer of its pull request", async () => {
+    const world = build({ parallelRuns: 3, parallelWrites: 2 });
+    await world.fillSlots();
+    world.finish("item-c");
+
+    expect(await world.fillSlots()).toEqual([]);
+    expect(world.blocks.reasonOf("item-r")).toBe("pull_request_busy");
+  });
+
+  test("does not go over the number of runs at once", async () => {
+    const world = build({ parallelRuns: 2, parallelWrites: 2 });
+
+    expect(await world.fillSlots()).toEqual(["item-a", "item-b"]);
+  });
+
+  test("makes the third implementation of the repository wait", async () => {
+    const world = build({ parallelRuns: 3, parallelWrites: 2 }, true);
+    await world.fillSlots();
+    world.finish("item-c");
+
+    expect(await world.fillSlots()).toEqual([]);
+    expect(world.blocks.reasonOf("item-d")).toBe("repository_busy");
+  });
+
+  test("starts the third implementation once one of the two ended", async () => {
+    const world = build({ parallelRuns: 3, parallelWrites: 2 }, true);
+    await world.fillSlots();
+    world.finish("item-c");
+    await world.fillSlots();
+    world.finish("item-b");
+
+    expect(await world.fillSlots()).toEqual(["item-d"]);
+  });
+
+  test("keeps both writers going after the number is lowered, and starts no more there", async () => {
+    const world = build({ parallelRuns: 3, parallelWrites: 2 }, true);
+    await world.fillSlots();
+    world.change({ parallelWrites: 1 });
+    world.finish("item-b");
+
+    expect(await world.fillSlots()).toEqual([]);
+    expect(world.blocks.reasonOf("item-d")).toBe("repository_busy");
   });
 });
