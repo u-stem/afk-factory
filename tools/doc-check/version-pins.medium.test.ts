@@ -3,7 +3,7 @@ import { join } from "node:path";
 
 import { z } from "zod";
 
-// CLAUDE.md が書く、固定した版が、package.json と mise.toml の実際の版と合っているかを確かめる。
+// docs/development/dependencies.md が書く、固定した版が、package.json と mise.toml の実際の版と合っているかを確かめる。
 // 守るのは、ここに挙げた版だけである。決まりと限界は docs/development/testing.md の「文書の数」にある。
 
 const REPO_ROOT = join(import.meta.dir, "..", "..");
@@ -22,7 +22,9 @@ const pkg = packageSchema.parse(
 const mise = miseSchema.parse(
   Bun.TOML.parse(await Bun.file(join(REPO_ROOT, "mise.toml")).text()),
 );
-const claudeMd = await Bun.file(join(REPO_ROOT, "CLAUDE.md")).text();
+const pinsDoc = await Bun.file(
+  join(REPO_ROOT, "docs", "development", "dependencies.md"),
+).text();
 
 const dependencies = { ...pkg.dependencies, ...pkg.devDependencies };
 
@@ -35,15 +37,15 @@ function overrideVersion(name: string): string {
   return pkg.overrides[name] ?? "(not overridden)";
 }
 
-describe("the versions that CLAUDE.md says are pinned", () => {
+describe("the versions that dependencies.md says are pinned", () => {
   test("pins @tanstack/react-router", () => {
-    expect(claudeMd).toContain(
+    expect(pinsDoc).toContain(
       `- \`@tanstack/react-router\` は ${dependencyVersion("@tanstack/react-router")} に固定している`,
     );
   });
 
   test("pins @git-diff-view/react", () => {
-    expect(claudeMd).toContain(
+    expect(pinsDoc).toContain(
       `- \`@git-diff-view/react\` と \`@git-diff-view/file\` は ${dependencyVersion("@git-diff-view/react")} に固定している`,
     );
   });
@@ -62,7 +64,7 @@ describe("the versions that CLAUDE.md says are pinned", () => {
     ],
     ["glob", "- glob は、`package.json` の `overrides` で"],
   ])("pins the override of %s", (name, lead) => {
-    expect(claudeMd).toContain(
+    expect(pinsDoc).toContain(
       `${lead} ${overrideVersion(name ?? "")} に固定している`,
     );
   });
@@ -77,7 +79,7 @@ describe("the versions that CLAUDE.md says are pinned", () => {
   ])(
     "repeats the override of %s in the line that says %s%s",
     (name, lead, tail) => {
-      expect(claudeMd).toContain(
+      expect(pinsDoc).toContain(
         `  - ${lead}${overrideVersion(name ?? "")}${tail}`,
       );
     },

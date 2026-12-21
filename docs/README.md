@@ -48,6 +48,7 @@
 - afk-factory の開発の決まり: [docs/development/](./development/)
   - 層の構成と依存の規則（層が置くもの、依存の向き、境界、強制する道具、規則の変え方）: [docs/development/dependency-rules.md](./development/dependency-rules.md)
     - ほかの事実は、書かずに、この一覧の行き先へ書く
+  - 版を固定した依存の、固定する理由、見直す時期、確認方法: [docs/development/dependencies.md](./development/dependencies.md)
   - 画面、CLI、MCP の入口の揃え方と作り方: [docs/development/entries.md](./development/entries.md)
     - 内容は、どの操作をどの入口に出すか、分類表、検査、MCP とエージェント向けの入口の作りである
   - フロントエンドの作り方（loader の読み直し、1つだけを選ぶ組の部品、動きの道具の使い方）: [docs/development/frontend.md](./development/frontend.md)

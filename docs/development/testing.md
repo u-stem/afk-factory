@@ -308,8 +308,9 @@ NODE_ENV=production PORT=23999 \
 - 確かめる写しは、表に挙げたものだけである
   - 表にない写しは、確かめない
   - 数を写す文書を足したら、表にも足す
-- `tools/doc-check/version-pins.medium.test.ts` が、CLAUDE.md の固定した版を確かめる
-  - `package.json` の固定した依存と `overrides` の版が、CLAUDE.md の文と同じである
+- `tools/doc-check/version-pins.medium.test.ts` が、固定した版を確かめる
+  - 読む文書は、`docs/development/dependencies.md` である
+  - `package.json` の固定した依存と `overrides` の版が、その文書の文と同じである
   - `@types/bun` の版が、`mise.toml` の Bun と同じである
   - 版を繰り返す、後ろの行（範囲の話の行）も確かめる
   - 固定した版を足したら、このテストにも足す
