@@ -1758,6 +1758,20 @@ describe("a revision run", () => {
       );
     });
 
+    test("replaces the text and keeps the line that refers to the Issue without closing it", async () => {
+      const world = setUp({
+        newBody: NEW_PROSE,
+        issue: ISSUE,
+        prBody: `${PR_PROSE}\n\nRefs #27\n\n${OLD_RECORD}`,
+      });
+
+      await world.start();
+
+      expect(world.rewritten[0]?.body).toStartWith(
+        `${NEW_PROSE}\n\nRefs #27\n\n<details>`,
+      );
+    });
+
     test("remembers the new text as the copy that a later run compares with", async () => {
       const world = setUp({ newBody: NEW_PROSE });
 
