@@ -39,6 +39,7 @@ import {
   type StartedRun,
   type StatusStep,
 } from "@/server/domain/metrics";
+import { EMPTY_SEND_BACK_INPUT } from "@/server/domain/metrics-send-backs";
 import { isPostMergeCi } from "@/server/domain/post-merge";
 import { isFindingLabel } from "@/server/domain/pull-request-review";
 import { isRiskTier, type RiskTier } from "@/server/domain/risk-tier";
@@ -67,6 +68,7 @@ import {
   workItems,
   workItemStatusChanges,
 } from "@/server/infrastructure/db/schema";
+import { readSendBacks } from "@/server/infrastructure/db/send-back-reads";
 import {
   findingEntryFactsOf,
   findingEntryQuery,
@@ -887,6 +889,11 @@ export function createSqliteMetricsSource(db: AppDatabase): MetricsSource {
                 },
               }
             : readModelCalls(db, period),
+        // 区切りごとの数字(`series`)は、差し戻しを使わないので、読まない。
+        sendBacks:
+          scope === "series"
+            ? EMPTY_SEND_BACK_INPUT
+            : readSendBacks(db, period),
       };
     },
   };

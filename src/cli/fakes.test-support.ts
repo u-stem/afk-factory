@@ -685,6 +685,42 @@ export function emptyChangeBreakdown(): Metrics["byChange"] {
 
 /** PR 前のレビューの数字の見本。`metrics()` の4つの PR を、レビューの結果に分けたもの。 */
 // モデルごとの呼び出しの見本。名前のない行と、費用のない行と、失敗のある行を持つ。
+// 差し戻しの見本。戻り方と理由の区分は、どれも1件以上か、0件のものを混ぜる。
+function sendBacks(): Metrics["sendBacks"] {
+  return {
+    gateRedos: {
+      requirements_gate_to_requirements: { count: 2, gateArrivals: 5 },
+      design_gate_to_design: { count: 1, gateArrivals: 3 },
+      design_gate_to_requirements: { count: 0, gateArrivals: 3 },
+    },
+    changeRequests: {
+      count: 3,
+      byKind: {
+        screen: 2,
+        conflict: 0,
+        auto_conflict: 1,
+        review_comment: 1,
+        review: 0,
+        issue_comment: 0,
+        review_finding: 0,
+      },
+      pullRequests: 4,
+    },
+    pullRequestRedos: {
+      count: 1,
+      byCloseReason: {
+        intent: 0,
+        approach: 1,
+        defect: 0,
+        too_big: 0,
+        other: 0,
+        unset: 0,
+      },
+      pullRequests: 4,
+    },
+  };
+}
+
 function modelCalls(): Metrics["modelCalls"] {
   return {
     launches: 5,
@@ -837,11 +873,12 @@ export function metrics(overrides: Partial<Metrics> = {}): Metrics {
     byChange: changeBreakdown(),
     prePrReviews: prePrReviews(),
     modelCalls: modelCalls(),
+    sendBacks: sendBacks(),
     ...overrides,
   };
 }
 
-// 区切りごとの数字は、変更の要約の区分(`byChange`)と、PR 前のレビューの数字(`prePrReviews`)と、モデルごとの呼び出し(`modelCalls`)を持たない。
+// 区切りごとの数字は、変更の要約の区分(`byChange`)と、PR 前のレビューの数字(`prePrReviews`)と、モデルごとの呼び出し(`modelCalls`)と、差し戻し(`sendBacks`)を持たない。
 function seriesMetrics(
   overrides: Partial<Metrics> = {},
 ): MetricsSeries["buckets"][number]["metrics"] {
@@ -849,6 +886,7 @@ function seriesMetrics(
     byChange: _byChange,
     prePrReviews: _prePrReviews,
     modelCalls: _modelCalls,
+    sendBacks: _sendBacks,
     ...series
   } = metrics(overrides);
   return series;

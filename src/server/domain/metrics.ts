@@ -13,6 +13,11 @@ import {
   type FindingFixStatus,
   judgeFindingFixOfOrigin,
 } from "@/server/domain/finding-fix-status";
+import {
+  computeSendBacks,
+  type SendBackInput,
+  type SendBackMetrics,
+} from "@/server/domain/metrics-send-backs";
 import type { PostMergeCi } from "@/server/domain/post-merge";
 import {
   type PrePrReview,
@@ -304,7 +309,7 @@ type ModelCallsInput = {
  * 記録から、どこまで読むか。
  *
  * - `full`: 期間の数字のすべて
- * - `series`: 区切りごとの数字(`SeriesMetrics`)が使う分だけ。変更の要約と、PR 前のレビューと、モデルごとの呼び出しは読まない
+ * - `series`: 区切りごとの数字(`SeriesMetrics`)が使う分だけ。変更の要約と、PR 前のレビューと、モデルごとの呼び出しと、差し戻しは読まない
  */
 export type MetricsScope = "full" | "series";
 
@@ -327,6 +332,8 @@ export type MetricsInput = {
   readonly prePrReviews: PrePrReviewInput;
   /** モデルごとの呼び出し。起動を始めた時刻で期間に入れる。 */
   readonly modelCalls: ModelCallsInput;
+  /** 差し戻しと修正依頼。 */
+  readonly sendBacks: SendBackInput;
 };
 
 /** 渡した指摘の、結果ごとの件数。 */
@@ -511,10 +518,10 @@ type ModelCallMetrics = {
   } | null;
 };
 
-/** 区切りごとの数字に入れる数字。期間の数字(`Metrics`)から、変更の要約の区分(`byChange`)と、PR 前のレビューの数字(`prePrReviews`)と、モデルごとの呼び出し(`modelCalls`)を除いたもの。 */
+/** 区切りごとの数字に入れる数字。期間の数字(`Metrics`)から、変更の要約の区分(`byChange`)と、PR 前のレビューの数字(`prePrReviews`)と、モデルごとの呼び出し(`modelCalls`)と、差し戻し(`sendBacks`)を除いたもの。 */
 export type SeriesMetrics = Omit<
   Metrics,
-  "byChange" | "prePrReviews" | "modelCalls"
+  "byChange" | "prePrReviews" | "modelCalls" | "sendBacks"
 >;
 
 /** 期間の数字。出せない数字は null。 */
@@ -557,6 +564,8 @@ export type Metrics = {
   readonly prePrReviews: PrePrReviewMetrics;
   /** モデルごとの呼び出しの数字。 */
   readonly modelCalls: ModelCallMetrics;
+  /** 差し戻しと修正依頼の、戻り方ごとの件数。 */
+  readonly sendBacks: SendBackMetrics;
 };
 
 function sum(values: readonly number[]): number {
@@ -912,7 +921,7 @@ function computePrePrReviewMetrics(
  * マージ1件あたりの費用と時間は、マージされた作業項目のすべての実行の合計を、マージの数で割る。
  * レビューの数字は、PR の数字とは別に、報告を残したレビューの実行だけで数える。指摘の割合の分母には、指摘について何も言えないレビューを入れない。
  * 渡した指摘のその後(`findingOutcomes`)は、渡した指摘の件数を分母にして使う。状態を言えない指摘も、件数に入れる。
- * 変更の要約の区分(`byChange`)と、PR 前のレビューの数字(`prePrReviews`)と、モデルごとの呼び出し(`modelCalls`)は、ここでは数えない(`computeMetrics`)。
+ * 変更の要約の区分(`byChange`)と、PR 前のレビューの数字(`prePrReviews`)と、モデルごとの呼び出し(`modelCalls`)と、差し戻し(`sendBacks`)は、ここでは数えない(`computeMetrics`)。
  *
  * @param input 記録から読んだもの。`series` の範囲で読んだものでよい。
  * @returns 区切りごとの数字に入る数字。
@@ -1027,11 +1036,12 @@ function computeModelCalls(input: ModelCallsInput): ModelCallMetrics {
 /**
  * 期間の数字を計算する。
  *
- * 区切りごとの数字に入る分(`computeSeriesMetrics`)に、変更の要約の区分(`byChange`)と、PR 前のレビューの数字(`prePrReviews`)と、モデルごとの呼び出し(`modelCalls`)を足す。
+ * 区切りごとの数字に入る分(`computeSeriesMetrics`)に、変更の要約の区分(`byChange`)と、PR 前のレビューの数字(`prePrReviews`)と、モデルごとの呼び出し(`modelCalls`)と、差し戻し(`sendBacks`)を足す。
  * 変更の要約の区分は、区分ごとに、上と同じ決まりで数える。要約のない PR とレビューは `unrecorded` に入れる。
  * PR 前のレビューの件数と費用と指摘は、PR のレビューと同じ数え方で、記録した時刻で期間に入れる。
  * PR を分ける区分は、PR の数字と同じ時刻と決まりで数える。PR 前と PR 後のレビューの突き合わせは、PR 後のレビューを始めた時刻で期間に入れる。
  * モデルごとの呼び出しは、実行の費用の数字とは別の出どころなので、混ぜずに、並べ替えて米ドルにするだけである。
+ * 差し戻しは、戻り方ごとに数え、比べるための分母を添える(`computeSendBacks`)。
  *
  * @param input 記録から読んだもの。`full` の範囲で読んだもの。
  * @returns 期間の数字。
@@ -1045,6 +1055,7 @@ export function computeMetrics(input: MetricsInput): Metrics {
       input.pullRequests,
     ),
     modelCalls: computeModelCalls(input.modelCalls),
+    sendBacks: computeSendBacks(input.sendBacks),
   };
 }
 
@@ -1052,13 +1063,14 @@ export function computeMetrics(input: MetricsInput): Metrics {
  * 期間の数字から、区切りごとの数字に入れる分だけを取り出す。
  *
  * @param metrics 期間の数字。
- * @returns 変更の要約の区分(`byChange`)と、PR 前のレビューの数字(`prePrReviews`)と、モデルごとの呼び出し(`modelCalls`)を除いた数字。
+ * @returns 変更の要約の区分(`byChange`)と、PR 前のレビューの数字(`prePrReviews`)と、モデルごとの呼び出し(`modelCalls`)と、差し戻し(`sendBacks`)を除いた数字。
  */
 export function toSeriesMetrics(metrics: Metrics): SeriesMetrics {
   const {
     byChange: _byChange,
     prePrReviews: _prePrReviews,
     modelCalls: _modelCalls,
+    sendBacks: _sendBacks,
     ...series
   } = metrics;
   return series;

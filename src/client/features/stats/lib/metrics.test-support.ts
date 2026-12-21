@@ -156,6 +156,40 @@ export function modelCallMetrics(
   return { ...NO_MODEL_CALLS, ...overrides };
 }
 
+// 差し戻しを数えていない形。画面は差し戻しを出さないので、形だけをそろえる。
+const NO_SEND_BACKS: Metrics["sendBacks"] = {
+  gateRedos: {
+    requirements_gate_to_requirements: { count: 0, gateArrivals: 0 },
+    design_gate_to_design: { count: 0, gateArrivals: 0 },
+    design_gate_to_requirements: { count: 0, gateArrivals: 0 },
+  },
+  changeRequests: {
+    count: 0,
+    byKind: {
+      screen: 0,
+      conflict: 0,
+      auto_conflict: 0,
+      review_comment: 0,
+      review: 0,
+      issue_comment: 0,
+      review_finding: 0,
+    },
+    pullRequests: 0,
+  },
+  pullRequestRedos: {
+    count: 0,
+    byCloseReason: {
+      intent: 0,
+      approach: 0,
+      defect: 0,
+      too_big: 0,
+      other: 0,
+      unset: 0,
+    },
+    pullRequests: 0,
+  },
+};
+
 /** 期間の数字の見本。 */
 export function metrics(overrides: Partial<Metrics> = {}): Metrics {
   return {
@@ -247,6 +281,7 @@ export function metrics(overrides: Partial<Metrics> = {}): Metrics {
     byChange: NO_BREAKDOWN,
     prePrReviews: NO_PRE_PR_REVIEWS,
     modelCalls: SOME_MODEL_CALLS,
+    sendBacks: NO_SEND_BACKS,
     ...overrides,
   };
 }
@@ -280,7 +315,7 @@ export function emptyMetrics(): Metrics {
   });
 }
 
-// 区切りの数字は、変更の要約の区分(`byChange`)と、PR 前のレビューの数字(`prePrReviews`)と、モデルごとの呼び出し(`modelCalls`)を持たない。
+// 区切りの数字は、変更の要約の区分(`byChange`)と、PR 前のレビューの数字(`prePrReviews`)と、モデルごとの呼び出し(`modelCalls`)と、差し戻し(`sendBacks`)を持たない。
 function withoutBreakdown(
   full: Metrics,
 ): MetricsSeries["buckets"][number]["metrics"] {
@@ -288,6 +323,7 @@ function withoutBreakdown(
     byChange: _byChange,
     prePrReviews: _prePrReviews,
     modelCalls: _modelCalls,
+    sendBacks: _sendBacks,
     ...series
   } = full;
   return series;

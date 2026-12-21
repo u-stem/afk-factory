@@ -15,6 +15,7 @@ import {
   type StatusStep,
   toSeriesMetrics,
 } from "@/server/domain/metrics";
+import { EMPTY_SEND_BACK_INPUT } from "@/server/domain/metrics-send-backs";
 import type { ReviewReport } from "@/server/domain/pull-request-review";
 import type { ReviewFlagKind } from "@/server/domain/review-flags";
 
@@ -34,6 +35,7 @@ const EMPTY: MetricsInput = {
     models: [],
     totals: { models: 0, requests: 0, failures: 0, costUsdMicros: null },
   },
+  sendBacks: EMPTY_SEND_BACK_INPUT,
 };
 
 function merged(
@@ -1365,13 +1367,16 @@ describe("computeMetrics of the reviews by the size of the change", () => {
 });
 
 describe("toSeriesMetrics", () => {
-  test("drops the breakdown by the change, the pre-PR reviews and the model calls and keeps the other numbers", () => {
+  test("drops the breakdown by the change, the pre-PR reviews, the model calls and the send-backs and keeps the other numbers", () => {
     const metrics = computeMetrics(EMPTY);
 
     expect(Object.keys(toSeriesMetrics(metrics))).toEqual(
       Object.keys(metrics).filter(
         (key) =>
-          key !== "byChange" && key !== "prePrReviews" && key !== "modelCalls",
+          key !== "byChange" &&
+          key !== "prePrReviews" &&
+          key !== "modelCalls" &&
+          key !== "sendBacks",
       ),
     );
   });

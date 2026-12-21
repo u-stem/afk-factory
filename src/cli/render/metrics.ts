@@ -193,11 +193,14 @@ type PullRequestGroup =
   Metrics["byChange"]["pullRequests"]["bySize"]["under_50"];
 type ReviewGroup = Metrics["byChange"]["reviews"]["bySize"]["under_50"];
 
-// 数が全部 0 か、出せない行か。区分が見えるよう、消さずに薄くする。
+// 数が全部 0 か、出せない行か。区分が見えるよう、消さずに薄くする。空のセルは、数のない列なので見ない。
 function isEmptyRow(cells: readonly string[]): boolean {
   return cells
     .slice(1)
-    .every((text) => text === "0" || text === "0 / 0" || text === NONE);
+    .every(
+      (text) =>
+        text === "" || text === "0" || text === "0 / 0" || text === NONE,
+    );
 }
 
 // 区分の表を作る。見出しの行は薄くし、数字の列は右に寄せる。数が全部 0 の行は、薄くする。
@@ -518,17 +521,126 @@ function modelCallLines(
   ];
 }
 
+// 差し戻しの節の言葉。`afkctl metrics` だけが出す。画面の「統計」は、差し戻しを出さない。
+const SEND_BACK_TEXT = {
+  title: "差し戻し",
+  gateRoute: "文書のやり直し",
+  count: "件数",
+  gateArrivals: "門に着いた回数",
+  reviewRoute: "PR の確認待ちから",
+  pullRequests: "確認待ちになった PR",
+  changeRequests: "修正依頼",
+  pullRequestRedos: "PR を閉じてやり直し",
+} as const;
+
+// 文書のやり直しの、戻り元の門と戻り先の名前。
+const GATE_REDO_ROUTE_LABELS = {
+  requirements_gate_to_requirements: "要件の門 → 要件",
+  design_gate_to_design: "設計の門 → 設計",
+  design_gate_to_requirements: "設計の門 → 要件",
+} as const satisfies Record<keyof Metrics["sendBacks"]["gateRedos"], string>;
+
+// 修正依頼の中身の種別の名前。ファクトリーが並べた種別には、そう書く。人が出したものと分けて読むため。
+const CHANGE_REQUEST_KIND_LABELS = {
+  screen: "画面と端末で打った依頼",
+  conflict: "衝突の解消",
+  auto_conflict: "衝突の解消（ファクトリー）",
+  review_comment: "差分のコメント",
+  review: "レビューの本文",
+  issue_comment: "会話のコメント",
+  review_finding: "レビューの指摘（ファクトリー）",
+} as const satisfies Record<
+  keyof Metrics["sendBacks"]["changeRequests"]["byKind"],
+  string
+>;
+
+// 差し戻しの節。文書のやり直しの表と、PR の確認待ちからの戻りの表を出す。
+// 内訳の行は、0件でも残して薄くする。どの区分に戻りがないかも、読めるようにするため。
+// 内訳の行の分母の列は空にする。分母は、戻り方の行と同じである。
+function sendBackLines(
+  sendBacks: Metrics["sendBacks"],
+  env: RenderEnv,
+): string[] {
+  const { gateRedos, changeRequests, pullRequestRedos } = sendBacks;
+  const routes = [
+    "requirements_gate_to_requirements",
+    "design_gate_to_design",
+    "design_gate_to_requirements",
+  ] as const;
+  const kinds = [
+    "screen",
+    "conflict",
+    "auto_conflict",
+    "review_comment",
+    "review",
+    "issue_comment",
+    "review_finding",
+  ] as const;
+  return [
+    ...groupTable(
+      [
+        SEND_BACK_TEXT.gateRoute,
+        SEND_BACK_TEXT.count,
+        SEND_BACK_TEXT.gateArrivals,
+      ],
+      routes.map((route) => [
+        GATE_REDO_ROUTE_LABELS[route],
+        String(gateRedos[route].count),
+        String(gateRedos[route].gateArrivals),
+      ]),
+      env,
+    ),
+    "",
+    ...groupTable(
+      [
+        SEND_BACK_TEXT.reviewRoute,
+        SEND_BACK_TEXT.count,
+        SEND_BACK_TEXT.pullRequests,
+      ],
+      [
+        [
+          SEND_BACK_TEXT.changeRequests,
+          String(changeRequests.count),
+          String(changeRequests.pullRequests),
+        ],
+        ...kinds.map((kind) => [
+          `${KIND_MARK}${CHANGE_REQUEST_KIND_LABELS[kind]}`,
+          String(changeRequests.byKind[kind]),
+          "",
+        ]),
+        [
+          SEND_BACK_TEXT.pullRequestRedos,
+          String(pullRequestRedos.count),
+          String(pullRequestRedos.pullRequests),
+        ],
+        ...CLOSE_REASONS.map((reason) => [
+          `${KIND_MARK}${CLOSE_REASON_LABELS[reason]}`,
+          String(pullRequestRedos.byCloseReason[reason]),
+          "",
+        ]),
+        [
+          `${KIND_MARK}${CLOSE_REASON_UNSET_LABEL}`,
+          String(pullRequestRedos.byCloseReason.unset),
+          "",
+        ],
+      ],
+      env,
+    ),
+  ];
+}
+
 /**
  * 期間の数字を、意味のまとまりの節に分けて出す。
  *
  * 1行目は期間である。その下に、節を、太字の見出しと、空行で区切って並べる。
- * 節の名前と分け方は、画面の統計と同じである(`docs/ui/stats.md`)。
+ * 節の名前と分け方は、差し戻しの節のほかは、画面の統計と同じである(`docs/ui/stats.md`)。
  * - PR: 件数、人の手を入れずにマージした割合、止まった割合、確認待ちの時間、費用
  * - マージの後: CI の失敗と、後から見つかった不具合
  * - 流れ: 登録から PR までの時間、直しの回数、やり直した回数、動いていた時間
  * - レビュー: 回数、費用、指摘、元の項目に渡した指摘と、その結果の表
  * - 変更: PR を、変更の大きさ、人の確認が要る変更の印、危険度、PR 前のレビューの結果で分けた表と、レビューを、変更の大きさで分けた表
  * - PR 前のレビュー: 数字と、PR 前と PR 後のレビューの突き合わせ
+ * - 差し戻し: 文書のやり直しの表と、PR の確認待ちからの戻りの表。画面の統計にはない節である
  * - モデルごとの呼び出し: モデルごとの表と、記録が届いた起動の数。表に出す行がなければ、表の代わりに1文を出す
  *
  * 数は右に寄せ、単位(`%`、`分`)を数の後ろにそろえるので、桁が縦に並ぶ。割合の「（分子 / 分母）」は薄くする。
@@ -636,6 +748,9 @@ export function renderMetrics(
     ...section(PRE_PR_REVIEW_LABEL, prePrBlock),
     "",
     ...prePrAgreementTable(metrics.prePrReviews.agreement, env),
+    "",
+    style.bold(SEND_BACK_TEXT.title),
+    ...sendBackLines(metrics.sendBacks, env),
     "",
     style.bold(MODEL_CALL_TEXT.title),
     ...modelCallLines(metrics.modelCalls, env),

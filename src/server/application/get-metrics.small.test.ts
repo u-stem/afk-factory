@@ -9,6 +9,7 @@ import type {
   MetricsPeriod,
   MetricsScope,
 } from "@/server/domain/metrics";
+import { EMPTY_SEND_BACK_INPUT } from "@/server/domain/metrics-send-backs";
 
 const PERIOD: MetricsPeriod = {
   since: new Date("2026-11-30T15:00:00.000Z"),
@@ -29,6 +30,7 @@ const INPUT: MetricsInput = {
     models: [],
     totals: { models: 0, requests: 0, failures: 0, costUsdMicros: null },
   },
+  sendBacks: EMPTY_SEND_BACK_INPUT,
 };
 
 describe("createGetMetrics", () => {
