@@ -269,6 +269,8 @@ type ReviewOptions = {
   readonly local?: string | Error;
   /** 差分を返したファイルを、記録に書けないか。 */
   readonly markFails?: boolean;
+  /** 呼び出しの上限に達したか。確かめるだけの `peek` は通り、数える `use` だけが断る。 */
+  readonly callLimit?: boolean;
 };
 
 function setUp(
@@ -331,7 +333,9 @@ function setUp(
     sessions: {
       use: (token) => {
         tokens.push(token);
-        return session;
+        return review.callLimit === true
+          ? { ok: false, reason: "call_limit" }
+          : session;
       },
       peek: (token) => {
         peeked.push(token);
@@ -907,6 +911,22 @@ describe("getPullRequestDiff of the pull request under review", () => {
     const answer = await world.read.getPullRequestDiff(TOKEN, DIFF_REQUEST);
 
     expect([pageOf(answer).text, world.checks()]).toEqual([FILE_A, 0]);
+  });
+
+  test("refuses the local diff when the run has used up its calls", async () => {
+    const world = setUp(OFFLINE, REVIEWING, undefined, {
+      record: RECORD,
+      local: FILE_A,
+      callLimit: true,
+    });
+
+    const answer = await world.read.getPullRequestDiff(TOKEN, DIFF_REQUEST);
+
+    expect([answer, world.calls, world.marked]).toEqual([
+      { ok: false, failure: "call_limit" },
+      [],
+      [],
+    ]);
   });
 
   test("counts one call for the local diff", async () => {
