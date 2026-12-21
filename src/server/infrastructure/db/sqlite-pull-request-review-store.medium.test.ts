@@ -727,7 +727,28 @@ describe("findRereview", () => {
       report: report("First"),
       answers: new Map(),
       trusted: false,
+      ranCode: false,
     });
+  });
+
+  test("says that the previous review ran the code when it ran without stopping", () => {
+    store.record(review({ createdAt: EARLIER }));
+    store.settle("run-1", { executed: true, stopReason: null });
+    db.run(
+      sql`UPDATE runs SET review_report = ${stringifyReviewReport(report("First"))} WHERE id = 'run-1'`,
+    );
+
+    expect(store.findRereview("run-2", "PR_1").previous?.ranCode).toBe(true);
+  });
+
+  test("does not say that the previous review ran the code when it stopped running it", () => {
+    store.record(review({ createdAt: EARLIER }));
+    store.settle("run-1", { executed: true, stopReason: "The head moved" });
+    db.run(
+      sql`UPDATE runs SET review_report = ${stringifyReviewReport(report("First"))} WHERE id = 'run-1'`,
+    );
+
+    expect(store.findRereview("run-2", "PR_1").previous?.ranCode).toBe(false);
   });
 
   test("looks only before the record of the run", () => {

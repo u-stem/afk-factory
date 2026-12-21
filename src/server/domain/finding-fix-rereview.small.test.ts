@@ -4,6 +4,8 @@ import {
   FIX_REREVIEW_REFUSALS,
   fixConsentedHead,
   type FixConsentFacts,
+  fixDiffBase,
+  type FixDiffFacts,
   type FixRereviewRecordFacts,
   isFixRereviewOutcome,
   judgeFixRereviewFromPullRequest,
@@ -366,6 +368,81 @@ describe("fixConsentedHead", () => {
 
   test("does not extend it when the pushed commit is not recorded", () => {
     expect(fixConsentedHead(consent({ pushedSha: null }))).toBeNull();
+  });
+});
+
+// すべての条件が成り立つ材料。1つずつ外して、差分だけで判断させないことを確かめる。
+function diffFacts(overrides: Partial<FixDiffFacts> = {}): FixDiffFacts {
+  return {
+    previous: { headSha: REVIEWED, trusted: true, ranCode: true },
+    fix: consent(),
+    headSha: PUSHED,
+    ...overrides,
+  };
+}
+
+describe("fixDiffBase", () => {
+  test("lets the triage judge from the diff since the head the previous review ran", () => {
+    expect(fixDiffBase(diffFacts())).toBe(REVIEWED);
+  });
+
+  test("does not let it when there is no previous review", () => {
+    expect(fixDiffBase(diffFacts({ previous: null }))).toBeNull();
+  });
+
+  test("does not let it when the previous review did not run the code", () => {
+    expect(
+      fixDiffBase(
+        diffFacts({
+          previous: { headSha: REVIEWED, trusted: true, ranCode: false },
+        }),
+      ),
+    ).toBeNull();
+  });
+
+  test("does not let it when the previous review is not passed to the rereview", () => {
+    expect(
+      fixDiffBase(
+        diffFacts({
+          previous: { headSha: REVIEWED, trusted: false, ranCode: true },
+        }),
+      ),
+    ).toBeNull();
+  });
+
+  test("does not let it when the fix run is not known", () => {
+    expect(fixDiffBase(diffFacts({ fix: null }))).toBeNull();
+    expect(fixDiffBase(diffFacts({ fix: undefined }))).toBeNull();
+  });
+
+  test("does not let it when the fix run started from another head than the previous review", () => {
+    // ほかのコミットが、前のレビューと修正の実行の間に入った。
+    expect(
+      fixDiffBase(
+        diffFacts({
+          fix: consent({
+            findings: [{ reviewMode: "executing", reviewedHeadSha: OTHER }],
+            preparedHeadSha: OTHER,
+          }),
+        }),
+      ),
+    ).toBeNull();
+  });
+
+  test("does not let it when the head is not the commit the fix run pushed", () => {
+    expect(fixDiffBase(diffFacts({ headSha: OTHER }))).toBeNull();
+  });
+
+  test("does not let it when the consent is not extended to the pushed commit", () => {
+    expect(
+      fixDiffBase(
+        diffFacts({
+          fix: consent({
+            findings: [{ reviewMode: "read_only", reviewedHeadSha: REVIEWED }],
+          }),
+        }),
+      ),
+    ).toBeNull();
   });
 });
 

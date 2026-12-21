@@ -447,6 +447,8 @@ type Options = {
   changedSincePrevious?: readonly string[];
   /** 前のレビューの先頭から PR の先頭までの差分を、読めないか(前のコミットが複製にない)。 */
   changedSincePreviousFails?: boolean;
+  /** 前のレビューの先頭が、PR の先頭の祖先か。省くと、祖先でない。`fails` なら、確かめると例外を投げる。 */
+  previousIsAncestor?: boolean | "fails";
   /** 前のレビューの先頭からの差分を読んでいる間に、実行を止めるか。 */
   stopsWhileReadingChangedFiles?: boolean;
   /** 変更の要約を読んでいる間に、実行を止める(一時停止と中止が使う合図)か。 */
@@ -473,6 +475,8 @@ function setUp(options: Options = {}) {
   let stored: PullRequestReviewRecord | undefined = options.record;
   const reads: string[] = [];
   const logged: [string, unknown][] = [];
+  // 祖先かを確かめた、リポジトリと2つのコミット。確かめた順。
+  const ancestry: [string, string, string][] = [];
   const notes: string[] = [];
   const syncs: (string | undefined)[] = [];
   const control = createRunControl();
@@ -695,7 +699,13 @@ function setUp(options: Options = {}) {
       readCommitObject: async () => "",
       supportsMergeResolution: async () => true,
       changedPaths: async () => [],
-      isAncestor: async () => false,
+      isAncestor: async (repository, ancestor, descendant) => {
+        ancestry.push([repository, ancestor, descendant]);
+        if (options.previousIsAncestor === "fails") {
+          throw new Error("missing commit");
+        }
+        return options.previousIsAncestor ?? false;
+      },
       mergeBase: async () => options.range?.mergeBase,
       fetchPullRequestHead: async (repository, number) => {
         events.push("fetchPullRequestHead");
@@ -959,6 +969,7 @@ function setUp(options: Options = {}) {
     handed,
     reads,
     logged,
+    ancestry,
     notes,
     syncs,
     settled,
@@ -3549,6 +3560,7 @@ describe("the preparation of a re-review", () => {
   const PREVIOUS = {
     reviewId: "review-0",
     trusted: true,
+    ranCode: false,
     answers: new Map(),
     headSha: "c".repeat(40),
     report: {
@@ -4249,6 +4261,145 @@ describe("the preparation of a re-review", () => {
       await world.start();
 
       expect(world.recorded[0]?.mode).toBe("read_only");
+    });
+
+    describe("the triage after a fix", () => {
+      // 前のレビューは、修正の実行が始まった先頭(OLD)で、コードを動かして確かめた。
+      const RAN = { ...PREVIOUS, headSha: OLD, ranCode: true };
+      const DIFF_LINE = `${OLD} から今の先頭までの差分(修正が変えた所)だけを読んで判断してかまいません`;
+
+      // 動かしてよいかを尋ねた頼みが、PR 全体で判断させるものか。
+      function expectWholeTriage(prompt: string | undefined) {
+        expect(prompt).toContain("動かして確かめてよいか");
+        expect(prompt).not.toContain("差分(修正が変えた所)");
+      }
+
+      function triageAfterFix(options: Partial<Options> = {}) {
+        return setUp({
+          location: AFTER_LABEL,
+          rereview: afterFix(FIX_FACTS, { previous: RAN }),
+          previousIsAncestor: true,
+          outcomes: [READ, completed(SAFE), completed(null), REPORT_ANSWER],
+          ...options,
+        });
+      }
+
+      test("lets the agent judge from the diff since the head the previous review ran", async () => {
+        const world = triageAfterFix();
+
+        await world.start();
+
+        expect(world.requests[1]?.prompt).toContain(DIFF_LINE);
+        expect(world.ancestry).toContainEqual([RUN.repository, OLD, HEAD]);
+      });
+
+      test("asks to judge from the whole pull request when the previous review did not run the code", async () => {
+        const world = triageAfterFix({
+          rereview: afterFix(FIX_FACTS, {
+            previous: { ...RAN, ranCode: false },
+          }),
+        });
+
+        await world.start();
+
+        expectWholeTriage(world.requests[1]?.prompt);
+        expect(world.ancestry).toEqual([]);
+      });
+
+      test("asks to judge from the whole pull request when the previous review is not passed to the rereview", async () => {
+        const world = triageAfterFix({
+          rereview: afterFix(FIX_FACTS, {
+            previous: { ...RAN, trusted: false },
+          }),
+        });
+
+        await world.start();
+
+        expect(world.requests[0]?.prompt).toContain(
+          "PR を最初から確かめてください",
+        );
+        expectWholeTriage(world.requests[1]?.prompt);
+        expect(world.ancestry).toEqual([]);
+      });
+
+      test("asks to judge from the whole pull request when the previous head is not in the history of the head", async () => {
+        const world = triageAfterFix({ previousIsAncestor: false });
+
+        await world.start();
+
+        expectWholeTriage(world.requests[1]?.prompt);
+      });
+
+      test("asks to judge from the whole pull request when the history cannot be read", async () => {
+        const world = triageAfterFix({ previousIsAncestor: "fails" });
+
+        await world.start();
+
+        expectWholeTriage(world.requests[1]?.prompt);
+        expect(world.logged.map(([message]) => message)).toContain(
+          `Failed to read whether the previous head is in the history of the head of review run ${RUN.id}:`,
+        );
+      });
+
+      test("asks to judge from the whole pull request when the fix run did not start at the previous head", async () => {
+        // 前のレビューの後に、ほかのコミットが入り、修正の実行は、その先頭から始まった。
+        const world = triageAfterFix({
+          rereview: afterFix(FIX_FACTS, {
+            previous: { ...RAN, headSha: MOVED },
+          }),
+        });
+
+        await world.start();
+
+        expectWholeTriage(world.requests[1]?.prompt);
+        expect(world.ancestry).toEqual([]);
+      });
+
+      test("asks to judge from the whole pull request when the head is not the commit the fix run pushed", async () => {
+        // 人が、今の先頭でラベルを付け直した。修正の実行のコミットでない先頭も、動かす方式になる。
+        const world = triageAfterFix({
+          location: { ...LOCATION, headShaAtLabel: HEAD },
+          rereview: afterFix(
+            { ...FIX_FACTS, pushedSha: MOVED },
+            { previous: RAN },
+          ),
+        });
+
+        await world.start();
+
+        expect(world.recorded[0]?.mode).toBe("executing");
+        expectWholeTriage(world.requests[1]?.prompt);
+      });
+
+      test("asks to judge from the whole pull request for a re-review that a reply started", async () => {
+        const world = triageAfterFix({
+          location: { ...LOCATION, headShaAtLabel: HEAD },
+          rereview: {
+            trigger: "reply",
+            replies: [REPLY_BY_VIEWER],
+            previous: RAN,
+          },
+        });
+
+        await world.start();
+
+        expect(world.recorded[0]?.mode).toBe("executing");
+        expectWholeTriage(world.requests[1]?.prompt);
+      });
+
+      test("does not run the code when the agent judges from the diff that it should not", async () => {
+        const world = triageAfterFix({
+          outcomes: [READ, completed(UNSAFE), REPORT_ANSWER],
+        });
+
+        await world.start();
+
+        expect(world.requests[1]?.prompt).toContain(DIFF_LINE);
+        expect(world.settled).toEqual([
+          { executed: false, stopReason: UNSAFE.reason },
+        ]);
+        expect(world.commands).toEqual([]);
+      });
     });
 
     test("tells the agent that the findings were fixed", async () => {
