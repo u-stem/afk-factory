@@ -1497,6 +1497,9 @@ export const factorySettings = sqliteTable("factory_settings", {
   // 同時に進める実行の数。値は domain が決め(`PARALLEL_RUNS`)、CHECK を付けない。
   // 既定値 1 を DB に持たせるのは、`keepAwake` と同じ理由。domain の `DEFAULT_FACTORY_SETTINGS` と揃える。
   parallelRuns: integer("parallel_runs").notNull().default(1),
+  // 同じリポジトリで同時に PR を書く実行の数。値は domain が決め(`PARALLEL_WRITES`)、CHECK を付けない。
+  // 既定値 1 を DB に持たせるのは、`keepAwake` と同じ理由。domain の `DEFAULT_FACTORY_SETTINGS` と揃える。
+  parallelWrites: integer("parallel_writes").notNull().default(1),
   // 既定値 'afk' を DB に持たせるのは、`keepAwake` と同じ理由。domain の `DEFAULT_FACTORY_SETTINGS` と揃える。
   issueLabelPrefix: text("issue_label_prefix").notNull().default("afk"),
   // 改善案から作る作業項目の行き先。2つとも NULL か、2つとも値を持つ。NULL は、作らないこと。

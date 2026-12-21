@@ -50,6 +50,7 @@ const ALL_CHANGED: FactorySettings = {
   weeklyUsageThresholdPercent: 70,
   reviewBacklogLimit: 5,
   parallelRuns: 3,
+  parallelWrites: 2,
   issueLabelPrefix: "blog",
   auditItemDestination: { productId: "product-a", repository: "acme/api" },
   agentModel: "opus",
@@ -200,6 +201,30 @@ describe("createSqliteFactorySettingsRepository", () => {
 
     expect(() => repository.get()).toThrow(
       "Invalid factory settings row: parallelRuns invalid_value",
+    );
+  });
+
+  test("reads the parallel writes as 1 for a row saved without it", () => {
+    db.run(
+      sql`INSERT INTO factory_settings (id, auto_run, time_limit_minutes, budget_usd, usage_threshold_percent, review_backlog_limit) VALUES (1, 1, 60, 10, 80, 3)`,
+    );
+    const repository = createSqliteFactorySettingsRepository(db, {
+      clock: systemClock,
+    });
+
+    expect(repository.get().parallelWrites).toBe(1);
+  });
+
+  test("throws for a row with parallel writes outside the list", () => {
+    db.run(
+      sql`INSERT INTO factory_settings (id, auto_run, time_limit_minutes, budget_usd, usage_threshold_percent, review_backlog_limit, parallel_writes) VALUES (1, 0, 60, 10, 80, 3, 3)`,
+    );
+    const repository = createSqliteFactorySettingsRepository(db, {
+      clock: systemClock,
+    });
+
+    expect(() => repository.get()).toThrow(
+      "Invalid factory settings row: parallelWrites invalid_value",
     );
   });
 

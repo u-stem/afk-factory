@@ -2033,6 +2033,18 @@ describe("stallBandTextOf", () => {
     ).toBe(revisionNoticeText("waiting_repository"));
   });
 
+  test("is the notice of the waiting pull request for a request whose pull request another run writes", () => {
+    expect(
+      stallBandTextOf(
+        {
+          ...item("in_review", { changeRequestQueued: true }),
+          changeRequestWait: "pull_request_busy",
+        },
+        NOW_MS,
+      ),
+    ).toBe(revisionNoticeText("waiting_pull_request"));
+  });
+
   test("is the notice of a failed revision for an item in review", () => {
     expect(
       stallBandTextOf(item("in_review", { run: FAILED_REVISION }), NOW_MS),

@@ -19,6 +19,7 @@ import { Input } from "@/client/components/ui/input";
 import type { Factory } from "@/client/features/factory/api/factory-api";
 import { LaunchChoiceRows } from "@/client/features/factory/components/launch-choice-rows";
 import { ParallelRunsRow } from "@/client/features/factory/components/parallel-runs-row";
+import { ParallelWritesRow } from "@/client/features/factory/components/parallel-writes-row";
 import { SettingsLoadFailed } from "@/client/features/factory/components/settings-load-failed";
 import { useLaunchChoices } from "@/client/features/factory/hooks/use-launch-choices";
 import {
@@ -341,6 +342,7 @@ function AgentSettingRows({
         initial={settings}
       />
       <ParallelRunsRow current={settings.parallelRuns} />
+      <ParallelWritesRow current={settings.parallelWrites} />
       {/* スイッチは、押したらすぐ保存する(「保存」は置かない)。ログインの行は、ページの最後に置く。 */}
       <SwitchSettingRow
         title="スリープの防止"

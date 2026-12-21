@@ -194,6 +194,7 @@ describe("createUpdateFactorySettings", () => {
       { weeklyUsageThresholdPercent: 80 },
     ],
     ["the parallel runs change while on", true, { parallelRuns: 2 }],
+    ["the parallel writes change while on", true, { parallelWrites: 2 }],
   ])("asks for a start check (%s)", (_case, autoRun, input) => {
     const { update, events } = setUp(autoRun);
 

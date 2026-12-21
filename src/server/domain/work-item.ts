@@ -214,7 +214,7 @@ export function followsPullRequest(kind: WorkItemKind): boolean {
 /**
  * 種別が、PR を書く流れ(実装と初期設定)に乗っているかを答える。
  *
- * 書く流れの実行は、リポジトリの複製に、ブランチと worktree を作って push する。同じリポジトリでは、同時に1つしか進めない。
+ * 書く流れの実行は、リポジトリの複製に、ブランチと worktree を作って push する。同じリポジトリで同時に進める数は、設定(`parallelWrites`)で決まる。
  * 調査とレビューは、何も push しないので、書く流れではない。
  *
  * @param kind 作業項目の種別。

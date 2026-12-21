@@ -47,8 +47,8 @@ type StartBlock =
  *
  * - `investigation_backlog`: 確認待ちの調査が上限に達していて、調査に着手しない。人が結果を確認すると外れる
  * - `ci_running`: PR の先頭のコミットの CI が終わっていなくて、レビューに着手しない。CI が終わるか、待つ上限が過ぎると外れる
- * - `repository_busy`: 同じリポジトリで別の作業が PR を書いていて、PR を書く作業を始めない。その作業が終わると外れる
- * - `pull_request_busy`: 同じ PR で、レビューと書く作業が重なるので、始めない。相手が終わると外れる
+ * - `repository_busy`: 同じリポジトリで PR を書く作業が上限(`parallelWrites`)に達していて、PR を書く作業を始めない。書く作業が上限より減ると外れる。同じ worktree の持ち主の実行が動いているときも、PR を書くかによらず始めず、その実行が終わると外れる
+ * - `pull_request_busy`: 同じ PR で、書く作業が別の作業(書く作業か、レビュー)と重なるので、始めない。相手が終わると外れる
  */
 type StartWait = Extract<
   StartBlockReason,
