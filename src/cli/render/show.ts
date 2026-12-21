@@ -3,7 +3,7 @@ import type { RenderEnv } from "@/cli/context";
 import { flowLines, proseLines, READING_WIDTH } from "@/cli/lib/prose";
 import type { Safe } from "@/cli/lib/safe";
 import type { MarkKind } from "@/cli/lib/style";
-import { displayWidth, toOneLine, truncate } from "@/cli/lib/text";
+import { displayWidth, expandTabs, toOneLine, truncate } from "@/cli/lib/text";
 import { pauseText, phaseText, rowNote } from "@/cli/render/notes";
 import { statusMarkOf } from "@/cli/render/status-mark";
 import {
@@ -76,7 +76,9 @@ import {
 import {
   findingLocationText,
   NO_FINDINGS_TEXT,
+  REVIEW_EMPTY_TEXT,
   REVIEW_FINDING_LABEL_TEXT,
+  REVIEW_FINDING_LABELS,
   REVIEW_REPORT_HEADINGS,
   REVIEW_RESULT_LABEL,
   REVIEW_UNREADABLE_TEXT,
@@ -894,12 +896,13 @@ function runMarkOf(run: Safe<Run>, waiting: boolean): MarkKind {
 
 function runRow(
   run: Safe<Run>,
-  kind: Detail["kind"],
-  originItem: Detail["originItem"],
+  detail: Detail,
   env: RenderEnv,
   mark: MarkKind,
 ): Row {
   const { style } = env;
+  const { kind, originItem } = detail;
+  const tail = failureTailLines(run, detail.number, env);
   const details = [
     ...(run.originRunId === null ? [] : [revisionMarkOf(run)]),
     phaseText(run, kind),
@@ -938,7 +941,58 @@ function runRow(
       { text: details, paint: style.dim },
     ],
     ...(reason === undefined ? {} : { note: { text: reason } }),
+    ...(tail.length === 0 ? {} : { after: tail }),
   };
+}
+
+// 失敗の詳細の末尾に出す行の数。検証の出力は、末尾に、落ちた理由があることが多い。
+const FAILURE_TAIL_LINES = 8;
+
+// 失敗の詳細の字下げと、線と、線の後ろの空白(`    │ `)。線は、全角と数えうるので、広い方で数える。
+const FAILURE_PREFIX_WIDTH = displayWidth(`    ${BORDER} `, {
+  ambiguousWide: true,
+});
+
+/**
+ * 失敗した実行と、入力待ちで止まった実行の行の下に出す、通らなかった検証の名前と、失敗の詳細の末尾。
+ *
+ * 詳細は、検証やコマンドの出力を含み、エージェントやリポジトリが書いた文でありうる。1行ごとに線を付けて、後ろの行を偽れないようにする。
+ * 端末の幅が決まっていれば、1行を幅で切る。出力を折ると、末尾の数行が読めなくなるため。
+ * 長いときは、末尾だけを出し、省いた行の数と、全文の読み方を添える。
+ */
+function failureTailLines(
+  run: Safe<Run>,
+  itemNumber: number,
+  env: RenderEnv,
+): string[] {
+  if (run.result !== "failed") return [];
+  const { style } = env;
+  const check =
+    run.failedCheck === null
+      ? []
+      : [`    ${style.dim(`通らなかった検証: ${toOneLine(run.failedCheck)}`)}`];
+  const detail = run.failureDetail?.trimEnd() ?? "";
+  if (detail.trim() === "") return check;
+  const all = detail
+    .replace(/^\n+/, "")
+    .split(/\r?\n/)
+    .map((line) => expandTabs(line).trimEnd());
+  const shown = all.slice(-FAILURE_TAIL_LINES);
+  const omitted = all.length - shown.length;
+  const room =
+    env.width === undefined ? undefined : env.width - FAILURE_PREFIX_WIDTH;
+  return [
+    ...check,
+    ...(omitted === 0
+      ? []
+      : [
+          `    ${style.dim(`先頭の${omitted}行を省きました。全文: afkctl show ${itemNumber} --json`)}`,
+        ]),
+    ...shown.map((line) => {
+      const text = room === undefined ? line : truncate(line, room);
+      return `    ${style.dim(BORDER)}${text === "" ? "" : ` ${text}`}`;
+    }),
+  ];
 }
 
 type Report = NonNullable<Safe<Run>["report"]>;
@@ -1289,6 +1343,100 @@ function resultLines(
   ];
 }
 
+// 「PR のレビュー」の節の見出し。属性の「レビュー」の行が指す、レビューの項目の最新の結果を出す。
+const PR_REVIEW_HEADING = "PR のレビュー";
+
+// レビューの報告の概要の、最初の行。総評の見出しとして出す。Markdown の見出しの印は、1行に直す前に除く。
+function summaryHeadline(summary: string): string {
+  const first = summary
+    .split("\n")
+    .map((line) => toOneLine(line.replace(/^\s*#+\s+/, "")))
+    .find((line) => line !== "");
+  return first ?? "";
+}
+
+// 指摘の件数を、重さの順に、ある印だけ並べる。例: 「MUST 1 · IMO 2」。
+function findingCountsText(report: ReviewReport): string {
+  const counts = REVIEW_FINDING_LABELS.flatMap((label) => {
+    const count = report.findings.filter(
+      (finding) => finding.label === label,
+    ).length;
+    return count === 0 ? [] : [`${REVIEW_FINDING_LABEL_TEXT[label]} ${count}`];
+  });
+  return `指摘: ${counts.join(" · ")}`;
+}
+
+/**
+ * 「PR のレビュー」の節。PR のレビューの項目を持つ項目(属性の「レビュー」の行がある項目)だけに出す。
+ *
+ * レビューの項目の実行のうち、報告を持つ最新の回を読む。
+ * 項目の番号と状態、回と時刻、指摘の件数(重さごと)、指摘を修正に渡したか、総評の見出し、全文を読むコマンドの順に出す。
+ * 総評の見出しは、エージェントが書いた文なので、線を付けて出し、結果の節と同じく、端末に出すときと `--result` を付けたときだけ出す。
+ * 件数と、渡したかの行は、ファクトリーが決めた事実なので、いつも出す。
+ */
+function prReviewLines(
+  detail: Detail,
+  reviewRuns: Runs | undefined,
+  env: RenderEnv,
+  showReview: boolean,
+): string[] {
+  const review = detail.review;
+  if (review === null || reviewRuns === undefined) return [];
+  const { style } = env;
+  const run = reviewRuns.find(
+    (candidate) =>
+      candidate.reviewReport !== null || candidate.reviewReportUnreadable,
+  );
+  const state = `#${review.number} ${reviewStateText(review)}`;
+  const heading = style.bold(PR_REVIEW_HEADING);
+  const command = dimSentence(
+    `全文を読むには: afkctl show ${review.number} --result`,
+    env,
+  );
+  if (run === undefined) {
+    return [
+      heading,
+      ...sentence(state, env),
+      ...dimSentence(REVIEW_EMPTY_TEXT, env),
+      "",
+    ];
+  }
+  const at = formatDateTime(new Date(run.startedAt), env.now, env.timeZone);
+  const head = sentence(`${state} · ${attemptText(run.attempt)} · ${at}`, env);
+  const report = run.reviewReport;
+  if (report === null) {
+    return [heading, ...head, ...sentence(REVIEW_UNREADABLE_TEXT, env), ""];
+  }
+  const handoff = reviewHandoffLine(run.handoff, detail, {
+    fixRereview: run.fixRereview,
+    afterFix: run.reviewPost?.trigger === "fix",
+  });
+  const counts = report.unstructured
+    ? []
+    : dimSentence(
+        report.findings.length === 0
+          ? NO_FINDINGS_TEXT
+          : findingCountsText(report),
+        env,
+      );
+  const headline = summaryHeadline(report.summary);
+  const summary = !showReview
+    ? dimSentence("総評は端末でないため出していません", env)
+    : [
+        `  ${style.dim(`${REVIEW_REPORT_HEADINGS.summary}(引用)`)}`,
+        ...bordered(headline, "概要はありません。", env),
+      ];
+  return [
+    heading,
+    ...head,
+    ...counts,
+    ...(handoff === null ? [] : sentence(handoff, env)),
+    ...summary,
+    ...command,
+    "",
+  ];
+}
+
 /**
  * 作業項目1件の説明と、実行の履歴を、読む形にする。
  *
@@ -1303,6 +1451,7 @@ function resultLines(
  * @param env 端末の状態と時刻。
  * @param screen この項目の画面の URL。属性の最後の行に出す。
  * @param showReview レビューの結果と、その指摘への答えの中身を出すか。出さないときは、読み方を1行で出す。
+ * @param reviewRuns 属性の「レビュー」の行が指す、PR のレビューの項目の実行の記録。新しい順。省くと、「PR のレビュー」の節を出さない。
  * @returns 出力する行。
  */
 export function renderDetail(
@@ -1312,6 +1461,7 @@ export function renderDetail(
   env: RenderEnv,
   screen: string,
   showReview: boolean,
+  reviewRuns?: Runs,
 ): string[] {
   const { style } = env;
   const lines = [
@@ -1332,6 +1482,7 @@ export function renderDetail(
     ...inputRequestLines(detail, env),
     ...changeRequestLines(detail, env),
     ...resultLines(detail, runs, env, showReview),
+    ...prReviewLines(detail, reviewRuns, env, showReview),
   ];
   if (runs.length === 0) {
     lines.push(style.bold("実行"), `  ${style.dim("実行はまだありません。")}`);
@@ -1353,13 +1504,7 @@ export function renderDetail(
     `${style.bold("実行")} ${style.dim(String(runs.length))}`,
     ...formatTable(
       runs.map((run) =>
-        runRow(
-          run,
-          detail.kind,
-          detail.originItem,
-          env,
-          runMarkOf(run, waiting.has(run)),
-        ),
+        runRow(run, detail, env, runMarkOf(run, waiting.has(run))),
       ),
       {
         align: ["left", "left", "left"],

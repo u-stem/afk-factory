@@ -1,0 +1,210 @@
+import { describe, expect, test } from "bun:test";
+
+import type { Run, WorkItemDetail } from "@/cli/client";
+import type { RenderEnv } from "@/cli/context";
+import { detail, NOW, run, TIME_ZONE } from "@/cli/fakes.test-support";
+import { toSafe } from "@/cli/lib/safe";
+import { createStyle } from "@/cli/lib/style";
+import { renderDetail } from "@/cli/render/show";
+
+const PLAIN: RenderEnv = {
+  style: createStyle(false),
+  width: undefined,
+  now: NOW,
+  timeZone: TIME_ZONE,
+};
+
+const REVIEW: NonNullable<WorkItemDetail["review"]> = {
+  id: "0192ce07-0000-7000-8000-000000000021",
+  number: 21,
+  status: "reported",
+  findingCount: 3,
+  rereviewPending: false,
+  findingFixWait: null,
+};
+
+type Report = NonNullable<Run["reviewReport"]>;
+type Finding = Report["findings"][number];
+
+function finding(label: Finding["label"]): Finding {
+  return {
+    path: "src/a.ts",
+    line: 1,
+    label,
+    title: "題",
+    body: "本文",
+    checked: [],
+  };
+}
+
+const REPORT: Report = {
+  outcome: "reviewed",
+  stopReason: null,
+  summary: "## 総評: 直す点が1つある\n\n細かい話が続く。",
+  findings: [finding("imo"), finding("must"), finding("imo")],
+  unverified: [],
+  checked: [],
+  ciFailed: false,
+  headSha: "0123456789abcdef0123456789abcdef01234567",
+  mode: "executing",
+  executed: true,
+  previous: null,
+  unstructured: false,
+  truncated: false,
+};
+
+function show(
+  reviewRuns: readonly Run[] | undefined,
+  options: { showReview?: boolean; review?: WorkItemDetail["review"] } = {},
+): string[] {
+  const item = detail({
+    number: 16,
+    status: "in_review",
+    review: options.review === undefined ? REVIEW : options.review,
+  });
+  return renderDetail(
+    toSafe(item),
+    [],
+    [],
+    PLAIN,
+    `http://127.0.0.1:23500/items/${item.id}`,
+    options.showReview ?? true,
+    reviewRuns === undefined ? undefined : toSafe(reviewRuns),
+  );
+}
+
+// 「PR のレビュー」の節の行。見出しから、次の空行の手前まで。
+function sectionOf(lines: readonly string[]): string[] {
+  const start = lines.indexOf("PR のレビュー");
+  if (start === -1) return [];
+  return lines.slice(start, lines.indexOf("", start));
+}
+
+describe("the section of the latest review of the pull request", () => {
+  test("prints the headline of the summary, the counts by label, the handoff and the command", () => {
+    const lines = show([
+      run({
+        attempt: 2,
+        result: "succeeded",
+        reviewReport: REPORT,
+        handoff: { outcome: "handed_off", findingCount: 3 },
+      }),
+    ]);
+
+    expect(sectionOf(lines)).toEqual([
+      "PR のレビュー",
+      "  #21 確認待ち・指摘3件 · 2回目 · 12月4日 9:10",
+      "  指摘: MUST 1 · IMO 2",
+      "  指摘3件を #16 の修正に渡しました",
+      "  概要(引用)",
+      "  │ 総評: 直す点が1つある",
+      "  全文を読むには: afkctl show 21 --result",
+    ]);
+  });
+
+  test("reads the newest run that has a report", () => {
+    const lines = show([
+      run({ attempt: 3, result: "running" }),
+      run({
+        attempt: 2,
+        result: "succeeded",
+        reviewReport: { ...REPORT, summary: "新しい総評" },
+      }),
+      run({ attempt: 1, result: "succeeded", reviewReport: REPORT }),
+    ]);
+
+    expect(sectionOf(lines)).toContain("  │ 新しい総評");
+    expect(sectionOf(lines)[1]).toContain("2回目");
+  });
+
+  test("tells the reason for not handing off the findings", () => {
+    const lines = show([
+      run({
+        result: "succeeded",
+        reviewReport: REPORT,
+        handoff: { outcome: "setting_off", findingCount: 3 },
+      }),
+    ]);
+
+    expect(sectionOf(lines)).toContain(
+      "  指摘3件は「指摘の自動修正」が切れていたので渡していません",
+    );
+  });
+
+  test("withholds the headline, written by the agent, when the result is not asked for", () => {
+    const lines = show([run({ result: "succeeded", reviewReport: REPORT })], {
+      showReview: false,
+    });
+
+    expect(sectionOf(lines)).toEqual([
+      "PR のレビュー",
+      "  #21 確認待ち・指摘3件 · 1回目 · 12月4日 9:10",
+      "  指摘: MUST 1 · IMO 2",
+      "  総評は端末でないため出していません",
+      "  全文を読むには: afkctl show 21 --result",
+    ]);
+    expect(lines.join("\n")).not.toContain("総評: 直す点");
+  });
+
+  test("says that there are no findings", () => {
+    const lines = show([
+      run({
+        result: "succeeded",
+        reviewReport: { ...REPORT, findings: [], summary: "" },
+      }),
+    ]);
+
+    expect(sectionOf(lines).slice(2, 5)).toEqual([
+      "  指摘はありません。",
+      "  概要(引用)",
+      "  概要はありません。",
+    ]);
+  });
+
+  test("does not count the findings of a report without the fixed form", () => {
+    const lines = show([
+      run({
+        result: "succeeded",
+        reviewReport: {
+          ...REPORT,
+          findings: [],
+          unstructured: true,
+          summary: "\n\n平文の報告",
+        },
+      }),
+    ]);
+
+    expect(sectionOf(lines).slice(2)).toEqual([
+      "  概要(引用)",
+      "  │ 平文の報告",
+      "  全文を読むには: afkctl show 21 --result",
+    ]);
+  });
+
+  test("tells that the report could not be read", () => {
+    const lines = show([
+      run({ result: "succeeded", reviewReportUnreadable: true }),
+    ]);
+
+    expect(sectionOf(lines).slice(2)).toEqual([
+      "  レビュー結果を読み込めませんでした。",
+    ]);
+  });
+
+  test("tells that the review has no result yet", () => {
+    const lines = show([run({ result: "running" })], {
+      review: { ...REVIEW, status: "running", findingCount: null },
+    });
+
+    expect(sectionOf(lines)).toEqual([
+      "PR のレビュー",
+      "  #21 レビュー中",
+      "  レビュー結果はまだありません。",
+    ]);
+  });
+
+  test("prints no section without a review or its runs", () => {
+    expect(sectionOf(show(undefined))).toEqual([]);
+    expect(sectionOf(show([], { review: null }))).toEqual([]);
+  });
+});

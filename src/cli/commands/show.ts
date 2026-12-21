@@ -32,6 +32,11 @@ async function run(args: ParsedArgs, context: Context): Promise<void> {
         : { reviewResultWithheld: true }),
     });
   }
+  // PR のレビューの項目を持つ項目は、そのレビューの最新の結果を、「PR のレビュー」の節に出す。読めなければ、節を出さない。
+  const reviewRuns =
+    detail.review === null
+      ? undefined
+      : await context.api.listRuns(detail.review.id);
   const lines = renderDetail(
     toSafe(detail),
     toSafe(runs),
@@ -39,6 +44,7 @@ async function run(args: ParsedArgs, context: Context): Promise<void> {
     context,
     screenUrl(context.baseUrl, detail.id),
     showReview,
+    reviewRuns === undefined ? undefined : toSafe(reviewRuns),
   );
   for (const line of lines) {
     println(context, line);

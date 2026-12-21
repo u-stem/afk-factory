@@ -368,6 +368,30 @@ describe("formatTable that wraps instead of cutting", () => {
   });
 });
 
+describe("formatTable with lines after a row", () => {
+  test("puts the lines after the note, as they are", () => {
+    const lines = formatTable(
+      [
+        {
+          cells: [{ text: "1" }, { text: "ab" }],
+          note: { text: "memo" },
+          after: ["    | a  b", ""],
+        },
+        row("16", "c"),
+      ],
+      OPTIONS,
+    );
+
+    expect(lines).toEqual([
+      "   1  ab",
+      "      memo",
+      "    | a  b",
+      "",
+      "  16  c",
+    ]);
+  });
+});
+
 describe("formatTable that folds the columns after one", () => {
   const FOLD = {
     ...OPTIONS,
@@ -421,6 +445,27 @@ describe("formatTable that folds the columns after one", () => {
     );
 
     expect(lines).toEqual(["  aaaa  bbbb", "  memo", "        c"]);
+  });
+
+  test("puts the lines after a row below the folded line", () => {
+    const lines = formatTable(
+      [
+        {
+          cells: [{ text: "aaaa" }, { text: "bbbb" }, { text: "c" }],
+          after: ["  | x\ty"],
+        },
+        row("a", "b", "c"),
+      ],
+      { ...FOLD, align: ["left", "left", "left"], flex: 0, fold: 2, width: 9 },
+    );
+
+    expect(lines).toEqual([
+      "  aaaa  bbbb",
+      "        c",
+      "  | x\ty",
+      "  a     b",
+      "        c",
+    ]);
   });
 
   test("does not fold when the width is not given", () => {
