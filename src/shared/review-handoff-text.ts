@@ -5,6 +5,7 @@ export type ReviewHandoffView = NonNullable<Run["handoff"]>;
 
 // 渡さなかった理由ごとの文。件数と元の項目の番号は、文の中に入れる。
 // 渡す指摘がない理由(`no_findings`、`before_handoff`)は、文を持たない(null)。
+// `minor_only` の文は、回数に触れない。前の決まりは、最初の再レビューでも `minor_only` を記録していたため。
 const REFUSAL_SENTENCES: Readonly<
   Record<
     Exclude<ReviewHandoffView["outcome"], "handed_off">,
@@ -53,7 +54,7 @@ const REFUSAL_SENTENCES: Readonly<
   head_unknown: (count) =>
     `指摘${count}件はファクトリーが最後に push したコミットの記録がなかったので渡していません`,
   minor_only: (count) =>
-    `指摘${count}件は2回目からの再レビューに MUST の指摘がないので、修正には渡さず確認を待っています`,
+    `指摘${count}件は再レビューに MUST の指摘がないので、修正には渡さず確認を待っています`,
   questions_only: (count) =>
     `指摘${count}件は再レビューに質問しかないので、修正には渡さず確認を待っています`,
   limit_reached: (count) =>

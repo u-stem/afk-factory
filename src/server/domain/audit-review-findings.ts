@@ -125,7 +125,7 @@ const REFUSAL_TEXTS: Readonly<Record<HandoffRefusal, string>> = {
   head_unknown:
     "元の項目の修正に渡さなかった。理由: ファクトリーが最後に push したコミットの記録がなかった",
   minor_only:
-    "元の項目の修正に渡さず、人の確認を待った。理由: 2回目からの再レビューに must の指摘がなかった",
+    "元の項目の修正に渡さず、人の確認を待った。理由: 再レビューに must の指摘がなかった",
   questions_only:
     "元の項目の修正に渡さず、人の確認を待った。理由: 再レビューに質問しかなかった",
   limit_reached:
