@@ -49,6 +49,10 @@ describe("proseClassName tables", () => {
     expect(proseClassName()).toContain("[&_:is(th,td)_code]:whitespace-nowrap");
   });
 
+  test("does not balance the lines of a cell, which crashed Chrome on a wide table", () => {
+    expect(proseClassName()).toContain("[&_:is(th,td)]:text-wrap");
+  });
+
   test("stops a table at the width of its content", () => {
     expect(proseClassName()).toContain("prose-table:w-max");
   });
