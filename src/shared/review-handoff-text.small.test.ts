@@ -6,6 +6,7 @@ import {
   type FixRereviewView,
   reviewHandoffLine,
   type ReviewHandoffView,
+  runHandoffLine,
 } from "@/shared/review-handoff-text";
 
 const ORIGIN = { number: 18 };
@@ -321,5 +322,53 @@ describe("reviewHandoffLine after a fix", () => {
         fixRereview: { outcome: "started", reviewOff: false, waiting: null },
       }),
     ).toBeNull();
+  });
+});
+
+describe("runHandoffLine", () => {
+  const HANDED: ReviewHandoffView = { outcome: "handed_off", findingCount: 3 };
+
+  test("says that the review stopped when its report stopped", () => {
+    expect(
+      runHandoffLine(
+        {
+          handoff: HANDED,
+          fixRereview: null,
+          reviewPost: null,
+          reviewReport: { outcome: "stopped" },
+        },
+        ORIGIN,
+      ),
+    ).toBe(
+      "レビューはコードを動かさずに止まりましたが、指摘3件を #18 の修正に渡しました",
+    );
+  });
+
+  test("reads a review after the fix from the trigger of the post", () => {
+    expect(
+      runHandoffLine(
+        {
+          handoff: { outcome: "no_findings", findingCount: 0 },
+          fixRereview: null,
+          reviewPost: { trigger: "fix" },
+          reviewReport: { outcome: "reviewed" },
+        },
+        ORIGIN,
+      ),
+    ).toBe("修正の後の再レビューで指摘はありませんでした");
+  });
+
+  test("does not say that the review stopped when the report cannot be read", () => {
+    expect(
+      runHandoffLine(
+        {
+          handoff: HANDED,
+          fixRereview: null,
+          reviewPost: null,
+          reviewReport: null,
+        },
+        ORIGIN,
+      ),
+    ).toBe("指摘3件を #18 の修正に渡しました");
   });
 });

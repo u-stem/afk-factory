@@ -59,7 +59,7 @@ import {
   type GateDocument,
 } from "@/shared/gate-document-text";
 import { INPUT_REQUEST_TEXTS } from "@/shared/input-request-text";
-import { reviewHandoffLine } from "@/shared/review-handoff-text";
+import { runHandoffLine } from "@/shared/review-handoff-text";
 import {
   isRevisionRun,
   revisionMarkOf,
@@ -129,15 +129,7 @@ export function Attempt({
   const handoffNote =
     originNumber === null
       ? null
-      : reviewHandoffLine(
-          run.handoff,
-          { number: originNumber },
-          {
-            fixRereview: run.fixRereview,
-            afterFix: run.reviewPost?.trigger === "fix",
-            stopped: run.reviewReport?.outcome === "stopped",
-          },
-        );
+      : runHandoffLine(run, { number: originNumber });
   return (
     <AttemptItem newest={newest} last={last}>
       <AttemptHeader

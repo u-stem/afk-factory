@@ -62,7 +62,7 @@ import {
   hasGithubEntry,
   WITHDRAW_GITHUB_NOTE,
 } from "@/shared/request-entry-text";
-import { reviewHandoffLine } from "@/shared/review-handoff-text";
+import { runHandoffLine } from "@/shared/review-handoff-text";
 import { reviewStateText } from "@/shared/review-link-text";
 import {
   rereviewFacts,
@@ -840,13 +840,7 @@ function handoffNote(
   originItem: Detail["originItem"],
 ): string | undefined {
   if (originItem === null) return undefined;
-  return (
-    reviewHandoffLine(run.handoff, originItem, {
-      fixRereview: run.fixRereview,
-      afterFix: run.reviewPost?.trigger === "fix",
-      stopped: run.reviewReport?.outcome === "stopped",
-    }) ?? undefined
-  );
+  return runHandoffLine(run, originItem) ?? undefined;
 }
 
 // 回の下に添える、push した変更の要約の1行。残していない実行は持たない。
@@ -1479,11 +1473,7 @@ function prReviewLines(
   if (report === null) {
     return [heading, ...head, ...sentence(REVIEW_UNREADABLE_TEXT, env), ""];
   }
-  const handoff = reviewHandoffLine(run.handoff, detail, {
-    fixRereview: run.fixRereview,
-    afterFix: run.reviewPost?.trigger === "fix",
-    stopped: report.outcome === "stopped",
-  });
+  const handoff = runHandoffLine(run, detail);
   const counts = report.unstructured
     ? []
     : dimSentence(

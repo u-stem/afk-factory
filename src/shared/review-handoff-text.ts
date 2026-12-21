@@ -177,3 +177,28 @@ export function reviewHandoffLine(
   );
   return sentences.length === 0 ? null : sentences.join("。");
 }
+
+/**
+ * レビューの実行から、指摘を元の項目に渡したかの1行を決める(`reviewHandoffLine`)。
+ *
+ * 画面と CLI が、実行の判断、修正の後の再レビューの状態、修正の後の再レビューか、コードを動かさずに止まったかを、同じ決まりで読むためにある。
+ *
+ * @param run 実行。報告(`reviewReport`)を読み戻せなければ null で、止まったとは書かない。
+ * @param origin 元の項目の番号。
+ * @returns 1行の文。出さないときは null。
+ */
+export function runHandoffLine(
+  run: {
+    readonly handoff: ReviewHandoffView | null;
+    readonly fixRereview: FixRereviewView | null;
+    readonly reviewPost: { readonly trigger: string } | null;
+    readonly reviewReport: { readonly outcome: string } | null;
+  },
+  origin: { readonly number: number },
+): string | null {
+  return reviewHandoffLine(run.handoff, origin, {
+    fixRereview: run.fixRereview,
+    afterFix: run.reviewPost?.trigger === "fix",
+    stopped: run.reviewReport?.outcome === "stopped",
+  });
+}
