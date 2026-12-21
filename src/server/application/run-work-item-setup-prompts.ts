@@ -1,5 +1,6 @@
 import {
   type AnswerForm,
+  commitSubjects,
   commitSubjectsPart,
   commitTitleLines,
   JSON_BLOCK_ONLY_LINE,
@@ -84,13 +85,14 @@ export function setupPrTextPrompt(
   answer: AnswerForm = "structured",
   commitMessages: readonly string[] = [],
 ): string {
+  const subjects = commitSubjects(commitMessages);
   const fenced = fenceUntrusted(
-    [...commitSubjectsPart(commitMessages), ...prTemplateParts(template)],
+    [...commitSubjectsPart(subjects), ...prTemplateParts(template)],
     nextNonce,
   );
   return [
     "この作業の PR のタイトルと本文を書き、決まった形で答えてください。",
-    ...commitTitleLines(commitMessages, fenced.nonce),
+    ...commitTitleLines(subjects, fenced.nonce),
     ...prTemplateLines(template, fenced.nonce),
     ...(answer === "text"
       ? [SETUP_ANSWER_FORMAT_LINES, NO_TOOL_CALLS_LINE]

@@ -2177,7 +2177,7 @@ describe("prTextPrompt with the commits of the run", () => {
 
   test("asks for the title in the form and the language of the commit subjects", () => {
     expect(prompt).toContain(
-      `- 題は、この作業のコミットのメッセージの件名と、同じ形（\`<type>: <説明>\` など）と、同じ言語で書いてください。件名は、<commit-subjects-${NONCE}> の区切りの中に、古い順に1行ずつあります。`,
+      `- 題は、この作業のコミットのメッセージの件名と、同じ形と、同じ言語で書いてください。件名は、<commit-subjects-${NONCE}> の区切りの中に、古い順に1行ずつあります。`,
     );
   });
 
