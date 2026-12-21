@@ -15,6 +15,7 @@ import {
   judgeIssueTrust,
   newestLabeledEvent,
   newestLabelTime,
+  orderByLabelTime,
   placementOfTargets,
   shouldJudgeIssue,
 } from "@/server/domain/issue-intake";
@@ -1191,5 +1192,39 @@ describe("newestLabelTime", () => {
     expect(verdict.labeledAt).toEqual(
       newestLabelTime(twoLabels({ events }), TWO_LABELS),
     );
+  });
+});
+
+describe("orderByLabelTime", () => {
+  const time = (entry: { at: Date | null }) => entry.at;
+
+  test("puts the oldest label time first", () => {
+    const entries = [
+      { name: "c", at: at(12) },
+      { name: "a", at: at(10) },
+      { name: "b", at: at(11) },
+    ];
+
+    expect(orderByLabelTime(entries, time).map(({ name }) => name)).toEqual([
+      "a",
+      "b",
+      "c",
+    ]);
+  });
+
+  test("keeps the order that was read for the same time, and puts an unknown time last", () => {
+    const entries = [
+      { name: "x", at: null },
+      { name: "b", at: at(10) },
+      { name: "y", at: null },
+      { name: "a", at: at(10) },
+    ];
+
+    expect(orderByLabelTime(entries, time).map(({ name }) => name)).toEqual([
+      "b",
+      "a",
+      "x",
+      "y",
+    ]);
   });
 });

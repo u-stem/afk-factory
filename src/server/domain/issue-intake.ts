@@ -622,6 +622,27 @@ export function newestLabelTime(
 }
 
 /**
+ * 1回の読み込みで読んだものを、ラベルを付けた時刻の古い順に並べる。
+ *
+ * 足す順は、待機中に並ぶ順になる。
+ * GitHub は更新の新しい順に答えるので、そのまま足すと、後から付けたものが先に並ぶ。
+ * 時刻が同じものと、時刻が読めないものは、読んだ順を保つ。時刻が読めないものは、後ろに回す。
+ *
+ * @param entries 読んだ順の並び。
+ * @param timeOf ラベルを付けた時刻(`newestLabelTime`)。読めなければ null。
+ * @returns 並べ替えた新しい配列。
+ */
+export function orderByLabelTime<T>(
+  entries: Iterable<T>,
+  timeOf: (entry: T) => Date | null,
+): T[] {
+  return [...entries]
+    .map((entry) => ({ entry, time: timeOf(entry)?.getTime() ?? Infinity }))
+    .sort((a, b) => (a.time === b.time ? 0 : a.time < b.time ? -1 : 1))
+    .map(({ entry }) => entry);
+}
+
+/**
  * Issue を足してよいかと、足すときの行き先の答え。
  *
  * `labeledAt` は、Issue に付いている、組のすべてのラベルの出来事のうち、一番新しい時刻である。

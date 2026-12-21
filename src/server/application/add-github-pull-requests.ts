@@ -15,6 +15,7 @@ import {
   type IssueRoute,
   issueRoutes,
   newestLabelTime,
+  orderByLabelTime,
   shouldJudgeIssue,
 } from "@/server/domain/issue-intake";
 import {
@@ -65,6 +66,7 @@ const REVIEW_KINDS = [REVIEW_KIND];
  * - 確認待ちの項目は、同意を書き換え、待機中に戻して、再レビューを始める
  * - 進行中と一時停止の項目は、同意を書き換えず、付け直しを残す。実行が終わって確認待ちになった項目は、次の回の初めに、再レビューを始める(`startPendingRelabels`)
  * - 完了した項目と、削除した項目は、新しい項目を足す。このときも、足せる数の上限(`REVIEW_OPEN_ITEM_LIMIT`)を数える
+ * 1つの組で足すものは、ラベルを付けた時刻の古い順に足す(`orderByLabelTime`)。足した順に、待機中の末尾に並ぶ。
  * 足した作業項目は、待機中で、種別はレビューにし、入口は `github_pull_request` にする。
  * 足せるラベルを使うプロダクトが、1つに決まるときは、そのプロダクトとリポジトリにする。
  * 2つ以上のプロダクトに決まるときは、プロダクトとリポジトリを決めない。
@@ -280,10 +282,12 @@ export function createAddGithubPullRequests(deps: {
     let left = 0;
     // 今回の回で、置けなかった PR の記録。置けるようになった PR は、忘れる。
     const placing = new Set<string>();
-    for (const { pullRequest, viewerId, repository } of candidates.values()) {
-      const newest = pullRequest.readable
-        ? newestLabelTime(pullRequest, route)
-        : null;
+    // ラベルを付けた古い順に確かめて足す。足した順が、待機中に並ぶ順になるため。
+    const timeOf = ({ pullRequest }: Candidate) =>
+      pullRequest.readable ? newestLabelTime(pullRequest, route) : null;
+    for (const candidate of orderByLabelTime(candidates.values(), timeOf)) {
+      const { pullRequest, viewerId, repository } = candidate;
+      const newest = timeOf(candidate);
       const record = records.get(pullRequest.id);
       // 作業項目にした PR は、足し直さない。ただし、ラベルを付け直したなら、項目の状態に合わせて、新しい同意として扱う(`relabel`)。
       if (record?.disposition === "added") {
