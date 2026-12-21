@@ -7013,6 +7013,16 @@ describe("the automatic update, in the gap between two works", () => {
     ]);
   });
 
+  test("gives busy while an update could be reserved but nothing waits to start", async () => {
+    const world = setUp({
+      running: RUNNING,
+      automaticUpdate: true,
+      candidates: [],
+    });
+
+    expect(await world.startNext()).toEqual({ idle: "busy" });
+  });
+
   test("gives busy while a run is running and no update can be reserved", async () => {
     const world = setUp({ running: RUNNING, automaticUpdate: false });
 

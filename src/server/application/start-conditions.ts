@@ -93,20 +93,23 @@ export function factoryGateIdle(input: {
  * 枠が全部使われているときの答え(`factoryGateIdle`)と同じである。自動進行の理由が先で、なければ `busy` である。
  * ただし、自動の更新を予約できるために控えているときは、`busy` ではなく `update_pending` にする。
  * 枠が埋まっているだけのときと見分けて、待機中の項目が始まらない理由を、人が読み取れるようにするため。
+ * 着手できる作業がないときは、`busy` のままにする。待つものがないのに控えていると出すと、何かが止められていると読めるため。
  * 枠が空いていて、同時に進める実行が2つ以上でも、動いている間は、この理由だけを出す。
  * 前の回の別の理由(使用率、確認待ちの上限など)が、実行の途中に画面へ出ないようにするため。
  *
  * @param input `autoRun` は自動進行が入っているか。`humanWork` は人が頼んだ作業があるか。
  *   `updatePending` は、自動の更新を予約できるので、新しい作業を始めないか(`canReserveAutomatic`)。
+ *   `workWaiting` は、着手できる作業(待機中の項目か、人が頼んだ作業)があるか。
  * @returns 着手しない理由。
  */
 export function idleWhileRunning(input: {
   readonly autoRun: boolean;
   readonly humanWork: boolean;
   readonly updatePending: boolean;
+  readonly workWaiting: boolean;
 }): "auto_run_off" | "busy" | "update_pending" {
   if (!input.autoRun && !input.humanWork) return "auto_run_off";
-  return input.updatePending ? "update_pending" : "busy";
+  return input.updatePending && input.workWaiting ? "update_pending" : "busy";
 }
 
 /**

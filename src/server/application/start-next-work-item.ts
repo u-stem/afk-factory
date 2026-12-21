@@ -469,11 +469,16 @@ async function decideNext(
     result.idle !== "held" &&
     listOccupiedRuns(deps).length > 0
   ) {
+    const updatePending = deps.update.canReserveAutomatic();
     return {
       idle: idleWhileRunning({
         autoRun: settings.autoRun,
         humanWork: works.some((work) => work.humanAsked),
-        updatePending: deps.update.canReserveAutomatic(),
+        updatePending,
+        // 更新を待たないときは、使わないので読まない。
+        workWaiting:
+          updatePending &&
+          (works.length > 0 || readyCandidates(deps).length > 0),
       }),
     };
   }
