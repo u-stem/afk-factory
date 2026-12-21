@@ -58,6 +58,12 @@ const SPACING = [
   // 本文の `overflow-wrap: anywhere` は、セルでは使わない。使うと、列が1文字幅まで縮み、長いパスが文字ごとに割れる。
   // 日本語の文節の切れ目は、本文と同じく、文節の切れ目の改行(`rehypePhraseBreaks`)が残す。
   "[&_:is(th,td)]:[overflow-wrap:normal]",
+  // セルでは、最後の行の整え(`text-pretty`)をしない。本文の `text-pretty` を、ふつうの折り返しに戻す。
+  // 中身の幅で止める表(`w-max`)と、幅の上限と、文節の切れ目(`<wbr>`)と、`keep-all` が重なると、Chrome のタブが落ちるため。
+  // 落ちたのは、6列17行の、短い日本語の文のセルが並ぶ表である(Playwright の Chromium 160 で再現した)。セルの文は短く、整えても見た目は変わらない。
+  // 見直す時期: Chrome で、同じ表を `text-pretty` のまま開いても落ちなくなったとき
+  // 確認方法: この行を外し、`bun preview` を開いて、`/items/:investigation-long/result` を広い幅で見る
+  "[&_:is(th,td)]:text-wrap",
   // 入れ子の一覧は、外側の項目の間隔に任せる。項目の中の段落は、項目どうしと同じ間隔にする。
   "prose-li:my-[.25em] [&_:is(ul,ol)_:is(ul,ol)]:my-0 [&_li>p]:my-[.25em]",
   // 先頭の余白と末尾の余白は、外側の枠の余白に任せる。prose の既定にも同じ決まりがあるが、上の余白に負けるので、ここで詰め直す。
