@@ -12,12 +12,13 @@ import { openTestDatabase } from "@/server/infrastructure/db/test-database.test-
 
 const AT = new Date("2026-12-01T00:00:00.000Z");
 
-/** 実行の1件。`kind` は、実行を始めた訳。`criterion` は、要件を書いた実行の受け入れ条件。 */
+/** 実行の1件。`kind` は、実行を始めた訳。`criterion` は、要件を書いた実行の受け入れ条件。`startedAt` は、始めた時刻で、省くとどれも同じ。 */
 type Seed = {
   readonly id: string;
   readonly kind: "start" | "design_redo" | "requirements_redo" | "continuation";
   readonly owner: string | null;
   readonly criterion?: string;
+  readonly startedAt?: Date;
 };
 
 let db: AppDatabase;
@@ -79,6 +80,18 @@ test.each<[string, readonly Seed[]]>([
     ],
   ],
   [
+    "a redo of the design that started after the clock went back",
+    [
+      start("run-1", "first"),
+      {
+        id: "run-2",
+        kind: "design_redo",
+        owner: "run-1",
+        startedAt: new Date(AT.getTime() - 60_000),
+      },
+    ],
+  ],
+  [
     "a new start that has no requirements",
     [start("run-1", "first"), start("run-2")],
   ],
@@ -94,7 +107,7 @@ test.each<[string, readonly Seed[]]>([
       attempt: index + 1,
       repository: "acme/web",
       branch: "feature/afk-1",
-      startedAt: AT,
+      startedAt: seed.startedAt ?? AT,
       ...(seed.owner === null ? {} : { continuesRunId: seed.owner }),
     });
     if (seed.criterion !== undefined) {
@@ -110,10 +123,13 @@ test.each<[string, readonly Seed[]]>([
       });
     }
   });
-  const listed = seeds.toReversed().map((seed) => {
-    const own = requirements.findByRun(seed.id);
+  const kinds = new Map(seeds.map((seed) => [seed.id, seed.kind]));
+  const listed = runs.listByWorkItem("item-1").map(({ id, attempt }) => {
+    const own = requirements.findByRun(id);
+    const kind = kinds.get(id);
     return {
-      id: seed.id,
+      id,
+      attempt,
       requirements:
         own === undefined
           ? null
@@ -129,9 +145,9 @@ test.each<[string, readonly Seed[]]>([
               approvedAt: null,
               redoable: false,
             },
-      designRedo: seed.kind === "design_redo" ? { note: "Smaller" } : null,
+      designRedo: kind === "design_redo" ? { note: "Smaller" } : null,
       continuesInputRequest:
-        seed.kind === "continuation" ? { id: "stop-1", note: "Go on" } : null,
+        kind === "continuation" ? { id: "stop-1", note: "Go on" } : null,
     };
   });
   const newest = seeds.at(-1)?.id ?? "";

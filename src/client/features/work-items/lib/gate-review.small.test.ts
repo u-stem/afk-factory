@@ -268,8 +268,10 @@ describe("approvalEffectOf", () => {
 
 describe("criteriaOfDesign", () => {
   type Written = Parameters<typeof criteriaOfDesign>[0][number];
+  // 実行の回は、ID の番号と同じにする。
   const written = (id: string, overrides: Partial<Written> = {}): Written => ({
     id,
+    attempt: Number(id.replace("run-", "")),
     requirements: null,
     designRedo: null,
     continuesInputRequest: null,
@@ -306,6 +308,19 @@ describe("criteriaOfDesign", () => {
         "run-3",
       ),
     ).toEqual(["inherited"]);
+  });
+
+  test("goes back by the attempts, not by the order of the list", () => {
+    expect(
+      criteriaOfDesign(
+        [
+          written("run-1", { requirements: requirements("first") }),
+          written("run-3", { designRedo: { note: "Smaller" } }),
+          written("run-2", { requirements: requirements("second") }),
+        ],
+        "run-3",
+      ),
+    ).toEqual(["second"]);
   });
 
   test("does not go back over a run that had to write its own requirements", () => {

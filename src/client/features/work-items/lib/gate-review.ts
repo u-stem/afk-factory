@@ -102,23 +102,25 @@ export function recordedDocumentsOf(
  *
  * 設計のやり直しと、入力待ちの続きの実行は、要件を書かず、同じ流れの前の実行の要件を引き継ぐので、前の実行へさかのぼる。
  * ほかの実行は、要件を自分で書く。要件がなければ、読み戻せなかったか、要件を通らないパターンなので、さかのぼらない。違う要件の本文を見せないため。
+ * さかのぼる順は、実行の回(`attempt`)で決める。渡された並びは始めた時刻の順なので、時計が戻ると、回の順と食い違うため。
  * 選ぶ要件は、サーバーが子の説明に使う要件(`findLatestOfFlow`)と同じで、テストが確かめる。
  *
- * @param runs 作業項目の実行。新しい順。
+ * @param runs 作業項目の実行。並びは問わない。
  * @param runId 設計を書いた実行の ID。
  * @returns 受け入れ条件の本文。1件目が、番号1である。要件が見つからなければ空。
  */
 export function criteriaOfDesign(
   runs: readonly Pick<
     Run,
-    "id" | "requirements" | "designRedo" | "continuesInputRequest"
+    "id" | "attempt" | "requirements" | "designRedo" | "continuesInputRequest"
   >[],
   runId: string,
 ): readonly string[] {
-  const start = runs.findIndex((run) => run.id === runId);
-  if (start === -1) return [];
+  const design = runs.find((run) => run.id === runId);
+  if (design === undefined) return [];
   const source = runs
-    .slice(start)
+    .filter((run) => run.attempt <= design.attempt)
+    .toSorted((a, b) => b.attempt - a.attempt)
     .find(
       (run) =>
         run.requirements !== null ||
