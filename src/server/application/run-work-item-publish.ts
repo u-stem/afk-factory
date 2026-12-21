@@ -795,6 +795,7 @@ export async function writePrText(
  * この作業のコミットのメッセージを、古い順に返す。PR の題を、その件名に揃えさせるため(`commitTitleLines`)。
  *
  * 範囲は、検証が数えるコミットと同じく、範囲の起点(`RunContext.base`)の後から `head` までである。
+ * ただし、最初の親だけをたどる。作業の中で既定のブランチを取り込んだときに、取り込んだ他人のコミットの件名を、手本に混ぜないため。
  * コミットは、SHA から参照のない一時のリポジトリで読む(`commitsBetween`)。
  *
  * @param context 検証を通った実行。
@@ -809,6 +810,7 @@ export async function commitMessagesOf(
     context.run.repository,
     context.base,
     head,
+    { firstParent: true },
   );
   return commits.map((commit) => commit.message);
 }

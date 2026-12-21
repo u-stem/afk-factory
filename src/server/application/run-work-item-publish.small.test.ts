@@ -27,6 +27,7 @@ import {
   TRAILER,
 } from "@/server/application/run-work-item-context.test-support";
 import {
+  commitMessagesOf,
   publish,
   recordHasDependencySection,
   withRecord,
@@ -1477,6 +1478,30 @@ describe("a pull request of a previous flow", () => {
     expect(world.rewritten[0]).toStartWith(
       "`Fixes` #12\n\nCloses #27\n\n<details>",
     );
+  });
+});
+
+describe("commitMessagesOf", () => {
+  test("reads the first-parent commits from the base of the run to the given head", async () => {
+    const reads: unknown[][] = [];
+    const base = fakeContext(NOW);
+    const context = fakeContext(NOW, {
+      deps: {
+        ...base.deps,
+        git: {
+          ...NO_GIT,
+          commitsBetween: async (...args) => {
+            reads.push(args);
+            return [{ sha: HEAD, message: "feat: add search" }];
+          },
+        },
+      },
+    });
+
+    expect(await commitMessagesOf(context, HEAD)).toEqual(["feat: add search"]);
+    expect(reads).toEqual([
+      [base.run.repository, BASE, HEAD, { firstParent: true }],
+    ]);
   });
 });
 
