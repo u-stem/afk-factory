@@ -1291,7 +1291,7 @@ describe("the reasons that nothing is handed off", () => {
     ["a fix", "fix"],
     ["a reply", "reply"],
   ])(
-    "hands off minor findings of the first re-review that %s started",
+    "hands off minor findings of a re-review that %s started after one round was handed off",
     async (_name, current) => {
       addHandedOffReviews(["label"], current);
 
@@ -1299,13 +1299,23 @@ describe("the reasons that nothing is handed off", () => {
     },
   );
 
-  test("hands off minor findings of the first re-review after a person labeled again", async () => {
+  test("hands off minor findings of a re-review after one round was handed off since a person labeled again", async () => {
     addHandedOffReviews(["label", "fix", "relabel"]);
 
     expect(await outcomeOf()).toBe("handed_off");
   });
 
-  test("records a first re-review that has only questions", async () => {
+  // 渡さずに終わった再レビューは、渡した回数を増やさない。回数が1のままなら、次の再レビューも IMO と NITS を渡す。
+  test("hands off minor findings of a re-review after a re-review that was not handed off because it had only questions", async () => {
+    addHandedOffReviews(["label", "fix"]);
+    db.run(
+      sql`UPDATE review_handoffs SET outcome = 'questions_only' WHERE run_id = 'earlier-1'`,
+    );
+
+    expect(await outcomeOf()).toBe("handed_off");
+  });
+
+  test("records a re-review that has only questions after one round was handed off", async () => {
     addHandedOffReviews(["label"]);
     const questions = report({
       findings: [
