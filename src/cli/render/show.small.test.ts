@@ -1017,6 +1017,29 @@ describe("renderDetail", () => {
       number: 18,
     };
 
+    const STOPPED_REPORT: NonNullable<Run["reviewReport"]> = {
+      outcome: "stopped",
+      stopReason: "Did not read the test diff it would run.",
+      summary: "総評",
+      findings: [1, 2, 3].map((n) => ({
+        path: "src/a.ts",
+        line: n,
+        label: "must" as const,
+        title: `title ${n}`,
+        body: `body ${n}`,
+        checked: [],
+      })),
+      unverified: [],
+      checked: [],
+      ciFailed: false,
+      headSha: "0123456789abcdef0123456789abcdef01234567",
+      mode: "executing",
+      executed: false,
+      previous: null,
+      unstructured: false,
+      truncated: false,
+    };
+
     function reviewRun(handoff: Run["handoff"]) {
       return run({ result: "succeeded", handoff });
     }
@@ -1030,6 +1053,25 @@ describe("renderDetail", () => {
       );
 
       expect(lines.join("\n")).toContain("指摘3件を #18 の修正に渡しました");
+    });
+
+    test("says that the review stopped without running the code", () => {
+      const lines = show(
+        detail({ kind: "review", originItem: ORIGIN_ITEM }),
+        [
+          run({
+            result: "succeeded",
+            handoff: { outcome: "handed_off", findingCount: 3 },
+            reviewReport: STOPPED_REPORT,
+          }),
+        ],
+        [],
+        PLAIN,
+      );
+
+      expect(lines.join("\n")).toContain(
+        "レビューはコードを動かさずに止まりましたが、指摘3件を #18 の修正に渡しました",
+      );
     });
 
     test("goes on to say that the review started again after the fix", () => {

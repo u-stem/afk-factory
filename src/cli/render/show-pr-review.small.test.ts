@@ -109,6 +109,20 @@ describe("the section of the latest review of the pull request", () => {
     ]);
   });
 
+  test("says that the review stopped without running the code when it handed off", () => {
+    const lines = show([
+      run({
+        result: "succeeded",
+        reviewReport: { ...REPORT, outcome: "stopped", executed: false },
+        handoff: { outcome: "handed_off", findingCount: 3 },
+      }),
+    ]);
+
+    expect(sectionOf(lines)).toContain(
+      "  レビューはコードを動かさずに止まりましたが、指摘3件を #16 の修正に渡しました",
+    );
+  });
+
   test("reads the current run, as afkctl show --result of the review does", () => {
     const lines = show(
       [

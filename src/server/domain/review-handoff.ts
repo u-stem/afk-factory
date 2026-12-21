@@ -18,7 +18,9 @@ import {
  * 指摘を渡さなかった理由。判断の記録(`review_handoffs.outcome`)に書き、画面が一行の文にする。
  *
  * - `no_findings`: 最後まで終えた決まった形の報告に、指摘がない(`completedFindingCount` が 0)
- * - `incomplete_report`: 最後まで終えた決まった形の報告でない(動かさずに終えた、決まった形にならなかった、読み戻せない)か、長さで省いた報告に、指摘が残っていない
+ * - `incomplete_report`: 決まった形の報告でない(決まった形にならなかった、読み戻せない)か、指摘がないとは言えない報告に、指摘が残っていない
+ *   - 指摘がないとは言えない報告は、長さで省いた報告と、コードを動かさずに止まった(`stopped`)報告である
+ *   - ファクトリーが作っていない PR の、止まった報告も、これである
  * - `setting_off`: 設定の「指摘の自動修正」が切れている
  * - `review_closed`: レビューの項目が、完了か中止になった
  * - `not_factory_pull_request`: ファクトリーが作った PR でない
@@ -185,7 +187,9 @@ export type HandoffVerdict =
  * ファクトリーが作った PR のレビューの指摘を、元の項目に渡すかを、保存した記録から決める。
  *
  * 次の順に確かめ、最初に外れたものを理由にする。理由は、判断の記録に残り、画面が出す。
- * 1. 報告が、最後まで終えた決まった形で、指摘を持つ。長さで省いた報告は、指摘が残っていれば持つと数え、残っていなければ、指摘がないとは言えない
+ * 1. 報告が、決まった形で、指摘を持つ。長さで省いた報告と、コードを動かさずに止まった報告は、指摘が残っていれば持つと数え、残っていなければ、指摘がないとは言えない
+ *     - 止まった報告の指摘は、ファクトリーが作った PR のレビューのときだけ渡す。ほかの PR の止まった報告は、ほかの確かめより先に、指摘がないとは言えないと断る
+ *     - 止まった報告の指摘も、2から後の確かめは、最後まで終えた報告と同じに当てる
  * 2. 設定の「指摘の自動修正」が入っている
  * 3. レビューが終わってから、投稿と同じ期間(`POST_WINDOW_MS`)を過ぎていない
  * 4. レビューの項目が、確認待ちである(完了と中止は渡さない)
@@ -208,7 +212,14 @@ export function judgeHandoffFromRecords(
   facts: HandoffRecordFacts,
 ): HandoffVerdict {
   const { report, origin } = facts;
-  if (report === null || report.outcome !== "reviewed" || report.unstructured) {
+  if (report === null || report.unstructured) {
+    return { kind: "refuse", reason: "incomplete_report" };
+  }
+  // 止まった報告は、件数を言えない(`completedFindingCount`)。指摘があれば、ファクトリーが作った PR のときだけ、最後まで終えた報告と同じに確かめる。ほかの PR の扱いは、止まった報告を渡さなかったときのままにする。
+  if (
+    report.outcome === "stopped" &&
+    (report.findings.length === 0 || origin === null)
+  ) {
     return { kind: "refuse", reason: "incomplete_report" };
   }
   if (report.findings.length === 0) {
