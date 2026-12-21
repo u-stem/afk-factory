@@ -93,8 +93,6 @@ export function classifyIdleReason(reason: StartIdleReason) {
     case "gh_timeout":
     case "gh_network":
     case "gh_rate_limited":
-    // 動いている実行が終わると、更新が入るか、予約できなくなって、人の手を借りずに解ける。
-    case "update_pending":
       return { resolution: "itself" } as const;
     case "not_logged_in":
     case "login_expired":
@@ -107,6 +105,8 @@ export function classifyIdleReason(reason: StartIdleReason) {
     case "held":
     case "auto_run_off":
     case "busy":
+    // 実行が動いている間だけの理由なので、`busy` と同じく解くことがない。スリープの防ぎ方を、`busy` のときと変えないため。
+    case "update_pending":
     case "nothing_to_start":
       return { resolution: "none" } as const;
   }

@@ -279,6 +279,19 @@ describe("factoryStatusLine", () => {
     });
   });
 
+  test("says that asked work waits for an automatic update while auto-run is off", () => {
+    expect(
+      factoryStatusLine(
+        idleFactory({ running: true, idleReason: "update_pending" }),
+        NOW,
+      ),
+    ).toEqual({
+      text: "新しい版を入れるため、動いている作業が終わるまで着手を控えています",
+      link: null,
+      tone: "waiting",
+    });
+  });
+
   test("shows nothing while the slots are only full", () => {
     expect(
       factoryStatusLine(

@@ -129,6 +129,23 @@ describe("renderStatus", () => {
     );
   });
 
+  test("says that asked work waits for an automatic update while auto run is off", () => {
+    const state = factory({
+      running: true,
+      idleReason: "update_pending",
+      update: {
+        kind: "available",
+        tag: "v0.69.0",
+        blocker: null,
+        automatic: true,
+      },
+    });
+
+    expect(render(state)[2]).toBe(
+      "  動いています  新しい版（v0.69.0）を入れるため、動いている作業が終わるまで着手を控えています",
+    );
+  });
+
   test("says nothing about why while the factory runs and its slots are full", () => {
     const state = withAutoRun({ running: true, idleReason: "busy" });
 

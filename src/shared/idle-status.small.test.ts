@@ -327,6 +327,16 @@ describe("idleStatus", () => {
     expect(idleStatus(idleFactory({ idleReason }), NOW, TOKYO)).toBeNull();
   });
 
+  test("tells the wait for an automatic update even while auto-run is off", () => {
+    const base = idleFactory({ idleReason: "update_pending" });
+    const off = { ...base, settings: { ...base.settings, autoRun: false } };
+
+    expect(idleStatus(off, NOW, TOKYO)).toEqual({
+      text: "新しい版を入れるため、動いている作業が終わるまで着手を控えています",
+      tone: "waiting",
+    });
+  });
+
   test("tells nothing while auto-run is off", () => {
     const base = idleFactory({ idleReason: "gh_missing" });
     const off = { ...base, settings: { ...base.settings, autoRun: false } };

@@ -122,6 +122,10 @@ export function idleStatus(
   now: Date,
   timeZone?: string,
 ): IdleStatus | null {
+  // 更新を待つことは、自動進行が切れていても伝える。人が頼んだ作業(再開、修正の依頼)も、更新を待って始まらないため。
+  if (factory.idleReason === "update_pending") {
+    return { text: pendingText(factory.update), tone: "waiting" };
+  }
   if (!factory.settings.autoRun) return null;
   switch (factory.idleReason) {
     case "usage_limited": {
@@ -174,11 +178,6 @@ export function idleStatus(
       };
     case "gh_token_rejected":
       return { text: GH_TOKEN_REJECTED_TEXT, tone: "action" };
-    case "update_pending":
-      return {
-        text: pendingText(factory.update),
-        tone: "waiting",
-      };
     // 止めていることは、理由ではなく、止めている印(`hold`)から決める。自動進行が切れていても伝えるため(`factoryStatusLine`)。
     case "held":
     // ログインの問題は、理由より先に、ログインの状態から決める。
