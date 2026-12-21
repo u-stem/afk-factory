@@ -10,6 +10,7 @@ import type {
 } from "@/server/application/ports/pull-request-host";
 import { isFullName } from "@/server/domain/repository-name";
 import { GH_PINNED_ENV, ghLoginEnv } from "@/server/infrastructure/gh/gh-env";
+import { NETWORK_TEXT } from "@/server/infrastructure/gh/gh-outcome";
 import { createGhPullRequestStates } from "@/server/infrastructure/gh/gh-pull-request-states";
 import { statusOf } from "@/server/infrastructure/gh/gh-pull-request-status";
 import { cloneDir } from "@/server/infrastructure/git/clone-path";
@@ -27,7 +28,17 @@ import type { ProcessRegistry } from "@/server/infrastructure/process/process-re
 import {
   type CommandOutcome,
   runCommand,
+  runCommandResult,
 } from "@/server/infrastructure/process/spawn-command";
+
+/**
+ * PR の作成を、一時的な失敗のあとに試し直すまでの待ちのミリ秒。
+ *
+ * 長さが試し直しの回数で、1回目と合わせて、長さ + 1 回まで試す。
+ * 一時的な失敗は、GitHub の 5xx、時間切れ、つながらないことである。
+ * GitHub の障害は数十秒で戻ることが多いので、間を広げて2回だけ試し直す。
+ */
+const CREATE_RETRY_DELAYS_MS: readonly number[] = [10_000, 30_000];
 
 // `gh pr create` が標準出力に出す、プルリクエストの URL の行。
 // 標準エラーには、別の URL を含む長い案内の文(`gh event listen` など)が出るので、そちらは読まない。
@@ -66,6 +77,9 @@ function failureDetail(
 }
 
 type Created = { ok: true; number: number; url: string };
+
+// 作れなかったときの理由。`transient` は、試し直せば通るかもしれない失敗のとき true。
+type CreateFailure = { ok: false; detail: string; transient: boolean };
 
 // `fullName` のプルリクエストの URL なら、その番号を返す。ほかのリポジトリの URL や、URL でなければ undefined。
 // GitHub は大文字と小文字を区別しないので、同じとみなす。
@@ -151,6 +165,8 @@ function parseState(stdout: string): PullRequestStatus | undefined {
  *   `env` はサーバーの環境(`process.env`)。許した変数だけを git と gh に写す。
  *   `timeoutMs` は、git と gh のコマンドを1つ諦めるまでのミリ秒。
  *   `registry` があれば、動いているコマンドを登録し、`stopAll` で止められるようにする。
+ *   `retryDelaysMs` は、PR の作成を試し直すまでの待ち。省くと `CREATE_RETRY_DELAYS_MS`。テストは待たない値を渡す。
+ *   `log` は、試し直したことの1行の記録の出し先。省くと出さない。
  * @returns プルリクエストの ports。
  */
 export function createGhPullRequests(options: {
@@ -160,16 +176,18 @@ export function createGhPullRequests(options: {
   readonly reposDir: string;
   readonly pushUrl?: (fullName: string) => string;
   readonly registry?: ProcessRegistry;
+  readonly retryDelaysMs?: readonly number[];
+  readonly log?: (message: string) => void;
 }): PullRequestHost {
   const pushUrl =
     options.pushUrl ??
     ((fullName: string) => `https://github.com/${fullName}.git`);
 
-  function gh(
-    args: readonly string[],
-    stdin?: string,
-  ): Promise<CommandOutcome | undefined> {
-    return runCommand([options.command, ...args], {
+  const retryDelaysMs = options.retryDelaysMs ?? CREATE_RETRY_DELAYS_MS;
+  const log = options.log ?? (() => {});
+
+  function ghOptions(stdin?: string) {
+    return {
       cwd: tmpdir(),
       ...(stdin === undefined ? {} : { stdin }),
       env: childEnv(options.env, {
@@ -178,7 +196,14 @@ export function createGhPullRequests(options: {
       }),
       timeoutMs: options.timeoutMs,
       registry: options.registry,
-    });
+    };
+  }
+
+  function gh(
+    args: readonly string[],
+    stdin?: string,
+  ): Promise<CommandOutcome | undefined> {
+    return runCommand([options.command, ...args], ghOptions(stdin));
   }
 
   function git(
@@ -215,33 +240,51 @@ export function createGhPullRequests(options: {
     readonly base: string;
     readonly title: string;
     readonly body: string;
-  }): Promise<Created | { ok: false; detail: string }> {
+  }): Promise<Created | CreateFailure> {
     // 本文は引数に載せず、本人だけが読める一時フォルダのファイルで渡す。長さや特殊な文字に左右されないため。
     const work = mkdtempSync(join(tmpdir(), "afk-pr-"));
     try {
       const bodyFile = join(work, "body.md");
       await Bun.write(bodyFile, input.body);
-      const outcome = await gh([
-        "pr",
-        "create",
-        "-R",
-        input.fullName,
-        "--head",
-        input.head,
-        "--base",
-        input.base,
-        "--title",
-        input.title,
-        "--body-file",
-        bodyFile,
-      ]);
-      if (outcome?.exitCode !== 0) {
-        return { ok: false, detail: failureDetail("gh pr create", outcome) };
+      const result = await runCommandResult(
+        [
+          options.command,
+          "pr",
+          "create",
+          "-R",
+          input.fullName,
+          "--head",
+          input.head,
+          "--base",
+          input.base,
+          "--title",
+          input.title,
+          "--body-file",
+          bodyFile,
+        ],
+        ghOptions(),
+      );
+      // 時間切れ(止められたときも同じ値)は、GitHub が答えなかっただけかもしれないので、一時的とみなす。
+      // 止められた後は、登録が新しい gh をすぐ止めるので、試し直しても動かない。
+      if (typeof result === "string") {
+        return {
+          ok: false,
+          detail: failureDetail("gh pr create", undefined),
+          transient: result === "stopped",
+        };
+      }
+      if (result.exitCode !== 0) {
+        return {
+          ok: false,
+          detail: failureDetail("gh pr create", result),
+          transient: NETWORK_TEXT.test(result.stderr),
+        };
       }
       return (
-        parseCreated(outcome.stdout, input.fullName) ?? {
+        parseCreated(result.stdout, input.fullName) ?? {
           ok: false,
           detail: "gh pr create printed no pull request URL",
+          transient: false,
         }
       );
     } finally {
@@ -337,12 +380,30 @@ export function createGhPullRequests(options: {
     },
 
     async create(input) {
-      const created = await createPullRequest(input);
-      if (created.ok) return { ...created, reused: false };
-      // 作れなかったときは、同じブランチの開いているプルリクエストが既にないかを確かめる。
-      // 作った後に時間切れになった場合や、前の実行が作っていた場合も、それを答えにして進められる。
-      const open = await findOpen(input.fullName, input.head, input.sha);
-      return open === undefined ? created : { ...open, reused: true };
+      const attempts = retryDelaysMs.length + 1;
+      for (let attempt = 1; ; attempt++) {
+        const created = await createPullRequest(input);
+        if (created.ok) return { ...created, reused: false };
+        // 作れなかったときは、同じブランチの開いているプルリクエストが既にないかを確かめる。
+        // 作った後に時間切れになった場合や、前の実行が作っていた場合も、それを答えにして進められる。
+        // 試し直す前にも確かめるので、作れていたものを二重に作らない。
+        const open = await findOpen(input.fullName, input.head, input.sha);
+        if (open !== undefined) return { ...open, reused: true };
+        const delayMs = retryDelaysMs[attempt - 1];
+        if (!created.transient || delayMs === undefined) {
+          return {
+            ok: false,
+            detail:
+              attempt === 1
+                ? created.detail
+                : `${created.detail} (after ${attempt} attempts)`,
+          };
+        }
+        log(
+          `gh pr create failed transiently for ${input.fullName} ${input.head} (attempt ${attempt}/${attempts}); retrying in ${delayMs} ms: ${created.detail}`,
+        );
+        await Bun.sleep(delayMs);
+      }
     },
 
     findOpen,
