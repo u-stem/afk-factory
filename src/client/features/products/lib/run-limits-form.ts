@@ -14,6 +14,121 @@ export type RunLimitField = (typeof RUN_LIMIT_FIELDS)[number];
 /** 欄ごとの選び方。全体に従うか、上書きするか。 */
 export type RunLimitMode = "follow" | "override";
 
+/** 欄ごとの、選び方と文字。 */
+export type RunLimitEntry = {
+  readonly mode: RunLimitMode;
+  readonly text: string;
+};
+
+/** プロダクトが持つ上書き。null は、全体に従う。 */
+export type LoadedRunLimits = Readonly<Record<RunLimitField, number | null>>;
+
+/** 欄の組の下書きと、下書きが最後に合わせた loader の値。 */
+export type RunLimitsDraft = {
+  readonly fields: Readonly<Record<RunLimitField, RunLimitEntry>>;
+  readonly basis: LoadedRunLimits;
+};
+
+function entryOf(value: number | null): RunLimitEntry {
+  return value === null
+    ? { mode: "follow", text: "" }
+    : { mode: "override", text: String(value) };
+}
+
+function sameEntry(a: RunLimitEntry, b: RunLimitEntry): boolean {
+  return a.mode === b.mode && a.text === b.text;
+}
+
+/**
+ * loader の値から、下書きを作る。
+ *
+ * @param loaded プロダクトが今持つ上書き。
+ * @returns 欄を loader の値にした下書き。
+ */
+export function runLimitsDraftOf(loaded: LoadedRunLimits): RunLimitsDraft {
+  return {
+    fields: {
+      timeLimitMinutes: entryOf(loaded.timeLimitMinutes),
+      budgetUsd: entryOf(loaded.budgetUsd),
+    },
+    basis: loaded,
+  };
+}
+
+/**
+ * loader の値が、下書きが合わせた値と同じか。
+ *
+ * @param draft 今の下書き。
+ * @param loaded loader が読んだ値。
+ */
+export function followsLoadedRunLimits(
+  draft: RunLimitsDraft,
+  loaded: LoadedRunLimits,
+): boolean {
+  return RUN_LIMIT_FIELDS.every(
+    (field) => draft.basis[field] === loaded[field],
+  );
+}
+
+/**
+ * 読み直しで値が変わったときに、欄を合わせる。
+ *
+ * 欄ごとに、選び方と文字が前の値のままなら、人が触っていないとみなして、新しい値に合わせる。
+ * 触った欄は残す。打ちかけの文字を、読み直しで消さないため。
+ * 文字の欄の `followLoadedText` と同じ決まりである。
+ *
+ * @param draft 今の下書き。
+ * @param loaded loader が読んだ値。
+ * @returns 合わせた下書き。`basis` は、いつも `loaded` にする。
+ */
+export function followLoadedRunLimits(
+  draft: RunLimitsDraft,
+  loaded: LoadedRunLimits,
+): RunLimitsDraft {
+  const next = runLimitsDraftOf(loaded);
+  const before = runLimitsDraftOf(draft.basis);
+  const keep = (field: RunLimitField) =>
+    sameEntry(draft.fields[field], before.fields[field])
+      ? next.fields[field]
+      : draft.fields[field];
+  return {
+    fields: {
+      timeLimitMinutes: keep("timeLimitMinutes"),
+      budgetUsd: keep("budgetUsd"),
+    },
+    basis: loaded,
+  };
+}
+
+/**
+ * 値を保存して読み直した後に、欄を、保存した値にする。
+ *
+ * サーバーは、数を整えて保存する(` 30 ` や `30.0` は `30` になる)。欄にも、整えた後の値を出すため。
+ * 保存を待つ間に触った欄は、触った後のまま残す。
+ * 文字の欄の `settleSavedText` と同じ決まりである。
+ *
+ * @param draft 読み直した後の下書き。`basis` は、保存した値である。
+ * @param sent 保存に送ったときの欄。
+ * @returns 合わせた下書き。
+ */
+export function settleSavedRunLimits(
+  draft: RunLimitsDraft,
+  sent: RunLimitsDraft["fields"],
+): RunLimitsDraft {
+  const saved = runLimitsDraftOf(draft.basis);
+  const settle = (field: RunLimitField) =>
+    sameEntry(draft.fields[field], sent[field])
+      ? saved.fields[field]
+      : draft.fields[field];
+  return {
+    fields: {
+      timeLimitMinutes: settle("timeLimitMinutes"),
+      budgetUsd: settle("budgetUsd"),
+    },
+    basis: draft.basis,
+  };
+}
+
 /** 欄ごとの名前。エラーの文の頭と、読み上げの名前に使う。 */
 const RUN_LIMIT_NAMES: Readonly<Record<RunLimitField, string>> = {
   timeLimitMinutes: "時間",

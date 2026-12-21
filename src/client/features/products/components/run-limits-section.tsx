@@ -11,21 +11,22 @@ import {
 } from "@/client/features/products/api/products-api";
 import {
   followLabel,
+  followLoadedRunLimits,
+  followsLoadedRunLimits,
   RUN_LIMIT_FIELDS,
+  type RunLimitEntry,
   type RunLimitField,
-  type RunLimitMode,
+  type RunLimitsDraft,
+  runLimitsDraftOf,
   runLimitSentValue,
   runLimitsFailureMessages,
+  settleSavedRunLimits,
 } from "@/client/features/products/lib/run-limits-form";
 import { useBriefConfirmation } from "@/client/hooks/use-brief-confirmation";
 import { useSaveState } from "@/client/hooks/use-save-state";
 import { type FormErrors, NO_ERRORS } from "@/client/lib/form-errors";
 import { isComposing } from "@/client/lib/keyboard";
 import { cn } from "@/client/lib/utils";
-
-type Draft = Readonly<
-  Record<RunLimitField, { readonly mode: RunLimitMode; readonly text: string }>
->;
 
 // 欄ごとの見出しと、上書きの欄の単位。単位は、全体の設定の画面の欄にそろえる。
 const FIELD_SPECS: Readonly<
@@ -57,23 +58,14 @@ const FIELD_SPECS: Readonly<
 const RADIO_CLASS =
   "size-4 shrink-0 rounded-full border border-input bg-background outline-none transition-[border-width] focus-visible:ring-[3px] focus-visible:ring-ring/50 data-[state=checked]:border-[5px] data-[state=checked]:border-primary";
 
-function draftOf(limits: ProductDetail["runLimits"]): Draft {
-  const entry = (value: number | null): Draft[RunLimitField] =>
-    value === null
-      ? { mode: "follow", text: "" }
-      : { mode: "override", text: String(value) };
-  return {
-    timeLimitMinutes: entry(limits.timeLimitMinutes),
-    budgetUsd: entry(limits.budgetUsd),
-  };
-}
-
 /**
  * プロダクトの設定の画面の「実行の上限」の節。1回の実行の時間と金額の上限を、項目ごとに、全体に従うか上書きするかで選ぶ。
  *
  * 選び方は、ラジオの組で見せる。選んだ状態は、色でなく、組の選択と、選択肢の名前で伝わる。
  * 「全体に従う」の名前には、今の全体の値を言葉で添える(`followLabel`)。
  * 2つの項目を、1つの「保存」でまとめて送る。範囲の決まりは、サーバーが確かめ、誤りを欄の下に出す。
+ * 読み直しで値が変わったら、人が触っていない組を、新しい値に合わせる(`followLoadedRunLimits`)。
+ * 保存して読み直したら、送った組を、サーバーが整えた値にする(`settleSavedRunLimits`)。
  */
 export function RunLimitsSection({ product }: { product: ProductDetail }) {
   const headingId = useId();
@@ -81,7 +73,13 @@ export function RunLimitsSection({ product }: { product: ProductDetail }) {
   const baseId = useId();
   const router = useRouter();
   const { runLimits } = product;
-  const [draft, setDraft] = useState<Draft>(() => draftOf(runLimits));
+  const [draft, setDraft] = useState<RunLimitsDraft>(() =>
+    runLimitsDraftOf(runLimits),
+  );
+  // loader の値が変わったら、描画の中で合わせる。エフェクトで合わせると、古い値が一度描かれるため。
+  if (!followsLoadedRunLimits(draft, runLimits)) {
+    setDraft(followLoadedRunLimits(draft, runLimits));
+  }
   const [errors, setErrors] = useState<FormErrors<RunLimitField>>(NO_ERRORS);
   const [announcement, setAnnouncement] = useState<
     { readonly key: number; readonly text: string } | undefined
@@ -90,13 +88,13 @@ export function RunLimitsSection({ product }: { product: ProductDetail }) {
   const saveState = useSaveState(true);
   const saved = useBriefConfirmation();
 
-  const update = (
-    field: RunLimitField,
-    change: Partial<Draft[RunLimitField]>,
-  ) => {
+  const update = (field: RunLimitField, change: Partial<RunLimitEntry>) => {
     setDraft((current) => ({
       ...current,
-      [field]: { ...current[field], ...change },
+      fields: {
+        ...current.fields,
+        [field]: { ...current.fields[field], ...change },
+      },
     }));
   };
 
@@ -104,21 +102,25 @@ export function RunLimitsSection({ product }: { product: ProductDetail }) {
     if (saveState.isSaving()) return;
     saveState.startSaving();
     saved.hide();
+    const sent = draft.fields;
     try {
       const result = await setProductRunLimits(product.id, {
         timeLimitMinutes: runLimitSentValue(
-          draft.timeLimitMinutes.mode,
-          draft.timeLimitMinutes.text,
+          sent.timeLimitMinutes.mode,
+          sent.timeLimitMinutes.text,
         ),
-        budgetUsd: runLimitSentValue(
-          draft.budgetUsd.mode,
-          draft.budgetUsd.text,
-        ),
+        budgetUsd: runLimitSentValue(sent.budgetUsd.mode, sent.budgetUsd.text),
       });
       const key = (announcement?.key ?? 0) + 1;
       if (result.ok) {
-        // 読み直した値で、全体の値の添え書きも新しくなる。読み直せなくても、保存はできている。
-        await router.invalidate().catch(() => {});
+        // 読み直した値で、全体の値の添え書きも新しくなる。読み直せなくても、保存はできている。欄は、送った文字のまま残す。
+        const reloaded = await router.invalidate().then(
+          () => true,
+          () => false,
+        );
+        if (reloaded) {
+          setDraft((current) => settleSavedRunLimits(current, sent));
+        }
         setErrors(NO_ERRORS);
         setAnnouncement({ key, text: "保存しました。" });
         saved.show();
@@ -168,7 +170,7 @@ export function RunLimitsSection({ product }: { product: ProductDetail }) {
               const errorId = `${baseId}-${field}-error`;
               const followId = `${baseId}-${field}-follow`;
               const overrideId = `${baseId}-${field}-override`;
-              const entry = draft[field];
+              const entry = draft.fields[field];
               const invalid = errors.fields[field] !== undefined;
               const unit = (
                 // 単位は欄の名前の一部として読ませる(aria-labelledby)。ここでは読み上げから外し、二度読ませない。
