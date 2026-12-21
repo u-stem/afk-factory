@@ -36,6 +36,9 @@ function requestOf(entries: readonly ChangeRequestEntry[]): ChangeRequest {
 
 const TWO = requestOf([entry("entry-1"), entry("entry-2")]);
 
+// エージェントが、後の修正で解けたと答える、PR 前の指摘。
+const RESOLVED = [{ finding: 2, commit: "abcdef1" }];
+
 function completed(
   structuredOutput: unknown,
 ): Extract<AgentOutcome, { kind: "completed" }> {
@@ -108,6 +111,8 @@ function setUp(options: { answers: readonly unknown[]; keeps?: boolean }) {
         },
         parsePrBody: (value) =>
           value === "valid-with-body" ? "New body" : undefined,
+        parseResolvedFindings: (value) =>
+          value === "valid-with-body" ? RESOLVED : [],
       },
       changeRequests: {
         findByRunId: () => undefined,
@@ -309,6 +314,47 @@ describe("recordEntryReplies", () => {
 describe("recordEntryReplies for the pull request body", () => {
   const COPY = { current: "Old body" };
 
+  test("returns the findings that the agent says a later fix resolved", async () => {
+    const world = setUp({ answers: ["valid-with-body"] });
+
+    const replied = await recordEntryReplies(world.context, TWO, true, COPY);
+
+    expect(replied.resolvedFindings).toEqual(RESOLVED);
+  });
+
+  test("does not read the resolved findings when it does not ask for the body", async () => {
+    const world = setUp({ answers: ["valid-with-body"] });
+
+    const replied = await recordEntryReplies(world.context, TWO, true);
+
+    expect(replied.resolvedFindings).toEqual([]);
+  });
+
+  test("lists the unfixed findings of the review before the pull request", async () => {
+    const world = setUp({ answers: ["valid"] });
+
+    await recordEntryReplies(world.context, TWO, true, {
+      ...COPY,
+      openFindings: [
+        {
+          number: 2,
+          finding: {
+            path: "src/a.ts",
+            line: null,
+            label: "imo",
+            title: "Slow loop",
+            body: "",
+            checked: [],
+          },
+        },
+      ],
+    });
+
+    expect(world.asked[0]?.prompt).toContain(
+      "<pre-pr-findings-nonce>\n[2] imo src/a.ts Slow loop\n</pre-pr-findings-nonce>",
+    );
+  });
+
   test("returns the body that the agent wrote next to the replies", async () => {
     const world = setUp({ answers: ["valid-with-body"] });
 
@@ -454,6 +500,19 @@ describe("recordEntryReplies for the pull request body", () => {
       );
 
       expect(result.prBody).toBe("New body");
+    });
+
+    test("returns the findings that the agent says a later fix resolved", async () => {
+      const world = setUp({ answers: ["valid-with-body"] });
+
+      const result = await recordEntryReplies(
+        world.context,
+        STORED,
+        true,
+        COPY,
+      );
+
+      expect(result.resolvedFindings).toEqual(RESOLVED);
     });
 
     test("returns the stored kinds", async () => {
@@ -636,7 +695,7 @@ describe("recordEntryReplies in the cache of the session", () => {
     await recordEntryReplies(world.context, STORED, true, COPY);
 
     expect(world.kept[0]?.prompt).toContain(
-      "  - 囲みの中は、`prBody` だけを持つ、JSON の値1つです。",
+      "  - 囲みの中は、`prBody` と、あれば `resolvedFindings` を持つ、JSON の値1つです。",
     );
   });
 

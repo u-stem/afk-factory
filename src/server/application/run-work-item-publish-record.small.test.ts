@@ -6,7 +6,10 @@ import {
   HEAD,
 } from "@/server/application/run-work-item-context.test-support";
 import {
+  confirmLaterResolutions,
   factoryRecord,
+  type OpenPrePrFindings,
+  openPrePrFindings,
   prePrFixRecord,
   proseBeforeRecord,
   recordHasDependencySection,
@@ -695,5 +698,224 @@ describe("factoryRecord with the fix of the review findings", () => {
 
       expect(scanned).toEqual([]);
     });
+  });
+});
+
+describe("confirmLaterResolutions", () => {
+  const SINCE = "e".repeat(40);
+  const LATER = "1234567".padEnd(40, "a");
+  const OTHER = "1234567".padEnd(40, "b");
+  const OPEN: OpenPrePrFindings = {
+    findings: [
+      {
+        number: 2,
+        finding: {
+          path: null,
+          line: null,
+          label: "imo",
+          title: "t",
+          body: "",
+          checked: [],
+        },
+      },
+    ],
+    since: SINCE,
+  };
+  const logged: string[] = [];
+
+  function contextWith(
+    commits: readonly { sha: string; message: string }[] | Error,
+  ) {
+    const base = fakeContext(NOW);
+    return fakeContext(NOW, {
+      deps: {
+        git: {
+          ...base.deps.git,
+          commitsBetween: async (_fullName, since) => {
+            if (since !== SINCE) throw new Error(`unexpected base ${since}`);
+            if (commits instanceof Error) throw commits;
+            return commits;
+          },
+        },
+        logError: (message) => {
+          logged.push(message);
+        },
+      },
+    });
+  }
+
+  beforeEach(() => {
+    logged.length = 0;
+  });
+
+  test("keeps an answer whose commit is after the head of the pull request", async () => {
+    expect(
+      await confirmLaterResolutions(
+        contextWith([{ sha: LATER, message: "m" }]),
+        OPEN,
+        LATER,
+        [{ finding: 2, commit: ` ${LATER.slice(0, 9).toUpperCase()} ` }],
+      ),
+    ).toEqual([{ finding: 2, commit: LATER }]);
+  });
+
+  test("keeps only the first answer for the same finding", async () => {
+    expect(
+      await confirmLaterResolutions(
+        contextWith([{ sha: LATER, message: "m" }]),
+        OPEN,
+        LATER,
+        [
+          { finding: 2, commit: LATER },
+          { finding: 2, commit: "a".repeat(40) },
+        ],
+      ),
+    ).toEqual([{ finding: 2, commit: LATER }]);
+  });
+
+  test.each([
+    ["a commit that matches two commits", "1234567"],
+    ["a commit that is not a SHA", "HEAD~1x"],
+  ])("drops %s", async (_name, commit) => {
+    expect(
+      await confirmLaterResolutions(
+        contextWith([
+          { sha: LATER, message: "m" },
+          { sha: OTHER, message: "m" },
+        ]),
+        OPEN,
+        OTHER,
+        [{ finding: 2, commit }],
+      ),
+    ).toEqual([]);
+  });
+
+  test("does not read the commits when no answer is for an asked finding", async () => {
+    expect(
+      await confirmLaterResolutions(
+        contextWith(new Error("must not read")),
+        OPEN,
+        LATER,
+        [{ finding: 1, commit: LATER }],
+      ),
+    ).toEqual([]);
+  });
+
+  test("drops every answer and logs when the commits cannot be read", async () => {
+    expect(
+      await confirmLaterResolutions(
+        contextWith(new Error("git failed")),
+        OPEN,
+        LATER,
+        [{ finding: 2, commit: LATER }],
+      ),
+    ).toEqual([]);
+    expect(logged).toHaveLength(1);
+  });
+});
+
+describe("openPrePrFindings", () => {
+  const FINDING: ReviewReport["findings"][number] = {
+    path: "src/a.ts",
+    line: 3,
+    label: "must",
+    title: "Missing check",
+    body: "",
+    checked: [],
+  };
+  const REVIEW: PrePrReview = {
+    runId: "run-1",
+    headSha: HEAD,
+    outcome: "reviewed",
+    reason: null,
+    report: {
+      outcome: "reviewed",
+      stopReason: null,
+      summary: "s",
+      findings: [FINDING, FINDING],
+      unverified: [],
+      checked: [],
+      ciFailed: false,
+      headSha: HEAD,
+      mode: "read_only",
+      executed: false,
+      previous: null,
+      unstructured: false,
+      truncated: false,
+    },
+    costUsd: 1,
+    activeMs: 1000,
+    outsideReadCount: 0,
+    forcedReason: null,
+    createdAt: NOW,
+  };
+
+  function openOf(fix: FinishedPrePrReviewFix) {
+    return openPrePrFindings(
+      fakeContext(NOW, {
+        runKind: { kind: "revision", originRunId: "run-1" },
+        deps: { prePrReviews: createFakePrePrReviews([REVIEW], [fix]) },
+      }),
+    );
+  }
+
+  test("returns the findings left unfixed and the head the fix kept", () => {
+    expect(
+      openOf({
+        runId: "run-1",
+        headSha: HEAD,
+        createdAt: NOW,
+        state: "finished",
+        outcome: "fixed",
+        reason: null,
+        fixedHeadSha: "e".repeat(40),
+        findings: [
+          { status: "fixed", reply: "r" },
+          { status: "declined", reply: "r" },
+        ],
+        costUsd: 0.4,
+        activeMs: 1000,
+      }),
+    ).toEqual({
+      findings: [{ number: 2, finding: FINDING }],
+      since: "e".repeat(40),
+    });
+  });
+
+  test("uses the reviewed head when the fix kept nothing", () => {
+    expect(
+      openOf({
+        runId: "run-1",
+        headSha: HEAD,
+        createdAt: NOW,
+        state: "finished",
+        outcome: "not_fixed",
+        reason: "budget_short",
+        fixedHeadSha: null,
+        findings: [{ status: "unfixed" }, { status: "unfixed" }],
+        costUsd: 0,
+        activeMs: 0,
+      })?.since,
+    ).toBe(HEAD);
+  });
+
+  test("returns nothing when every finding was fixed", () => {
+    expect(
+      openOf({
+        runId: "run-1",
+        headSha: HEAD,
+        createdAt: NOW,
+        state: "finished",
+        outcome: "fixed",
+        reason: null,
+        fixedHeadSha: "e".repeat(40),
+        findings: [
+          { status: "fixed", reply: "r" },
+          { status: "fixed", reply: "r" },
+        ],
+        costUsd: 0.4,
+        activeMs: 1000,
+      }),
+    ).toBeUndefined();
   });
 });

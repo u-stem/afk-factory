@@ -451,6 +451,43 @@ describe("revisionPrompt", () => {
     );
   });
 
+  test("asks to check the unfixed findings of the review before the pull request", () => {
+    const prompt = revisionPrompt(
+      ITEM,
+      REQUEST,
+      START,
+      nonce,
+      undefined,
+      undefined,
+      [
+        {
+          number: 3,
+          finding: {
+            path: null,
+            line: null,
+            label: "must",
+            title: "",
+            body: "",
+            checked: [],
+          },
+        },
+      ],
+    );
+
+    expect(prompt).toContain(
+      "作業を終える前に、PR を作る前のレビューの指摘のうち、直していなかったものが、今の先頭で解けているかを確かめてください。",
+    );
+    expect(prompt).toEndWith(
+      `<pre-pr-findings-${NONCE}>\n[3] must 変更全体\n</pre-pr-findings-${NONCE}>`,
+    );
+  });
+
+  test("does not ask about the findings when there are none", () => {
+    const prompt = revisionPrompt(ITEM, REQUEST, START, nonce);
+
+    expect(prompt).not.toContain("pre-pr-findings");
+  });
+
   test("fences every entry on its own and numbers it outside the tags", () => {
     const prompt = revisionPrompt(ITEM, TWO, START, nonce);
 
@@ -1725,7 +1762,7 @@ describe("entryRepliesPrompt for an answer in text", () => {
 
   test("tells what the json value holds", () => {
     expect(prompt).toContain(
-      "  - 囲みの中は、`replies` と、あれば `prBody` を持つ、JSON の値1つです。",
+      "  - 囲みの中は、`replies` と、あれば `prBody` と `resolvedFindings` を持つ、JSON の値1つです。",
     );
   });
 
@@ -1785,7 +1822,7 @@ describe("prBodyPrompt for an answer in text", () => {
 
   test("tells that the json value holds the body alone", () => {
     expect(prompt).toContain(
-      "  - 囲みの中は、`prBody` だけを持つ、JSON の値1つです。",
+      "  - 囲みの中は、`prBody` と、あれば `resolvedFindings` を持つ、JSON の値1つです。",
     );
   });
 

@@ -199,3 +199,45 @@ describe("ENTRY_REPLIES_FORMAT.jsonSchema of the body", () => {
     });
   });
 });
+
+describe("ENTRY_REPLIES_FORMAT.parseResolvedFindings", () => {
+  test("reads the resolved findings next to the replies", () => {
+    expect(
+      ENTRY_REPLIES_FORMAT.parseResolvedFindings({
+        replies: [reply(1)],
+        resolvedFindings: [{ finding: 2, commit: "abcdef1" }],
+      }),
+    ).toEqual([{ finding: 2, commit: "abcdef1" }]);
+  });
+
+  test("drops only the items out of the form", () => {
+    expect(
+      ENTRY_REPLIES_FORMAT.parseResolvedFindings({
+        prBody: "b",
+        resolvedFindings: [
+          { finding: 0, commit: "abcdef1" },
+          { finding: 1 },
+          "x",
+          { finding: 3, commit: "abcdef2" },
+        ],
+      }),
+    ).toEqual([{ finding: 3, commit: "abcdef2" }]);
+  });
+
+  test.each([
+    ["missing", { replies: [] }],
+    ["not an array", { replies: [], resolvedFindings: "1" }],
+    ["in a value that is not an object", "done"],
+  ])("returns nothing when they are %s", (_name, value) => {
+    expect(ENTRY_REPLIES_FORMAT.parseResolvedFindings(value)).toEqual([]);
+  });
+
+  test("keeps the replies readable when the resolved findings are out of the form", () => {
+    expect(
+      ENTRY_REPLIES_FORMAT.parse(
+        { replies: [reply(1)], resolvedFindings: 3 },
+        1,
+      ),
+    ).toHaveLength(1);
+  });
+});

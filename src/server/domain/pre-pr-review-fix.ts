@@ -6,6 +6,7 @@ import type {
   ReviewReport,
 } from "@/server/domain/pull-request-review";
 import { FINDING_LABELS } from "@/server/domain/pull-request-review";
+import { SHORT_SHA_LENGTH } from "@/server/domain/short-sha";
 import { stripInvisibleCharacters } from "@/server/domain/untrusted-text";
 
 /**
@@ -263,6 +264,72 @@ export function fixCountsOf(
   };
 }
 
+/**
+ * PR を作った後の修正で解けた、PR 前の指摘1件。
+ *
+ * 修正の実行のエージェントが、今の先頭で解けていると答え、ファクトリーが、コミットが PR を作った後のものと確かめたものである。
+ */
+export type LaterResolution = {
+  /** 報告の指摘の番号。1 から数える。 */
+  readonly finding: number;
+  /** 解いたコミットの SHA。PR を作った後に足したコミットである。 */
+  readonly commit: string;
+};
+
+/** 報告の指摘1件と、その番号(1 から数える)。 */
+export type NumberedFinding = {
+  readonly number: number;
+  readonly finding: ReviewFinding;
+};
+
+/**
+ * 直していない指摘を、番号を添えて返す。
+ *
+ * 見送った(`declined`)指摘と、直せなかった(`unfixed`)指摘が当たる。後の修正で解けたかを、修正の実行に確かめさせる対象である。
+ *
+ * @param report レビューの報告。
+ * @param fix 終えた直しの記録。
+ * @returns 報告の順の指摘。
+ */
+export function openFindingsOf(
+  report: ReviewReport,
+  fix: FinishedPrePrReviewFix,
+): readonly NumberedFinding[] {
+  return report.findings.flatMap((finding, index) => {
+    const status = fix.findings[index]?.status;
+    return status === "declined" || status === "unfixed"
+      ? [{ number: index + 1, finding }]
+      : [];
+  });
+}
+
+// 後の修正で解けた指摘を、報告の位置(0 から)から引く表にする。直していない指摘のものだけを残す。
+function resolvedByIndex(
+  fix: FinishedPrePrReviewFix,
+  resolutions: readonly LaterResolution[],
+): ReadonlyMap<number, string> {
+  const map = new Map<number, string>();
+  for (const { finding, commit } of resolutions) {
+    const status = fix.findings[finding - 1]?.status;
+    if (status === "declined" || status === "unfixed") {
+      map.set(finding - 1, commit);
+    }
+  }
+  return map;
+}
+
+// 節の1行目の件数。後の修正で解けた指摘は、直していない件数から外して、別に数える。
+function sectionCountText(
+  fix: FinishedPrePrReviewFix,
+  resolved: number,
+): string | undefined {
+  const counts = fixCountsOf(fix.findings);
+  return fixCountText(
+    { ...counts, unfixed: counts.unfixed - resolved },
+    resolved,
+  );
+}
+
 const SECTION_HEADING = "#### PR 前のレビューの指摘";
 
 /**
@@ -271,11 +338,16 @@ const SECTION_HEADING = "#### PR 前のレビューの指摘";
  * PR の本文の節の1行目と、監査の頼みの背景が使う。
  *
  * @param counts 扱いごとの件数(`fixCountsOf`)。
+ * @param resolvedLater PR を作った後の修正で解けた指摘の件数。`counts.unfixed` には含めずに渡す。省くと 0。
  * @returns 「直した1件、直していない2件」の形の句。全部0件(指摘ごとの扱いが空)なら undefined。
  */
-export function fixCountText(counts: FixCounts): string | undefined {
+export function fixCountText(
+  counts: FixCounts,
+  resolvedLater = 0,
+): string | undefined {
   const said = [
     ["直した", counts.fixed],
+    ["後の修正で解けた", resolvedLater],
     ["直していない", counts.unfixed],
     ["答えた", counts.answered],
   ]
@@ -343,16 +415,25 @@ const HIDDEN_TEXT = "表示できない文";
 const HIDDEN_PATH = "表示できないパス";
 
 // 指摘の行。印、場所、題、理由の順。エージェントとリポジトリから来た文は、コードの範囲にする。
+// 後の修正で解けた指摘は、見送った理由の代わりに、解いたコミットを書く。
 function findingLine(
   finding: ReviewFinding,
   decision: PrePrFindingDecision,
   fix: FinishedPrePrReviewFix,
+  resolvedBy: string | undefined,
 ): string {
   const reason =
-    decision.status === "unfixed"
-      ? stopReasonText(fix.reason ?? "unreadable_record")
-      : spanOf(decision.reply, HIDDEN_TEXT, SECTION_REASON_MAX);
-  const state = decision.status === "answered" ? "答えた" : "直していない";
+    resolvedBy !== undefined
+      ? `解いたコミット: \`${resolvedBy.slice(0, SHORT_SHA_LENGTH)}\``
+      : decision.status === "unfixed"
+        ? stopReasonText(fix.reason ?? "unreadable_record")
+        : spanOf(decision.reply, HIDDEN_TEXT, SECTION_REASON_MAX);
+  const state =
+    resolvedBy !== undefined
+      ? "後の修正で解けた"
+      : decision.status === "answered"
+        ? "答えた"
+        : "直していない";
   const location = safeSpan(locationOf(finding), HIDDEN_PATH, 300);
   const title =
     finding.title === ""
@@ -361,16 +442,21 @@ function findingLine(
   return `${state} \`${finding.label}\` ${location}${title} — ${reason}`;
 }
 
-// 節に並べる指摘。直していない指摘と、答えた質問だけ。印の強い順に、同じ印の中は報告の順に並べる。
+// 節に並べる指摘。直していない指摘(後の修正で解けたものを含む)と、答えた質問だけ。印の強い順に、同じ印の中は報告の順に並べる。
 function listedFindings(
   report: ReviewReport,
   fix: FinishedPrePrReviewFix,
-): readonly { finding: ReviewFinding; decision: PrePrFindingDecision }[] {
+  resolved: ReadonlyMap<number, string>,
+): readonly {
+  finding: ReviewFinding;
+  decision: PrePrFindingDecision;
+  resolvedBy: string | undefined;
+}[] {
   const listed = report.findings.flatMap((finding, index) => {
     const decision = fix.findings[index];
     return decision === undefined || decision.status === "fixed"
       ? []
-      : [{ finding, decision }];
+      : [{ finding, decision, resolvedBy: resolved.get(index) }];
   });
   const rank = (label: FindingLabel) => FINDING_LABELS.indexOf(label);
   return listed.toSorted(
@@ -381,23 +467,23 @@ function listedFindings(
 /**
  * 直していない `must` の指摘があるかを答える。
  *
- * 見送った(`declined`)指摘と、直せなかった(`unfixed`)指摘が当たる。質問の `q` と、直した指摘は当たらない。
+ * 見送った(`declined`)指摘と、直せなかった(`unfixed`)指摘が当たる。質問の `q` と、直した指摘と、後の修正で解けた指摘は当たらない。
  * 記録の折りたたみの見出しに、印を出すかを決める。
  *
  * @param report レビューの報告。
  * @param fix 終えた直しの記録。
+ * @param resolutions PR を作った後の修正で解けた指摘。省くと、ない。
  */
 export function hasUnfixedMust(
   report: ReviewReport,
   fix: FinishedPrePrReviewFix,
+  resolutions: readonly LaterResolution[] = [],
 ): boolean {
-  return report.findings.some((finding, index) => {
-    const status = fix.findings[index]?.status;
-    return (
-      finding.label === "must" &&
-      (status === "declined" || status === "unfixed")
-    );
-  });
+  const resolved = resolvedByIndex(fix, resolutions);
+  return openFindingsOf(report, fix).some(
+    ({ number, finding }) =>
+      finding.label === "must" && !resolved.has(number - 1),
+  );
 }
 
 /** 秘密の値の走査を通らなかった節に、エージェントの文の代わりに書く行。 */
@@ -410,12 +496,14 @@ const WITHHELD_LINE = "秘密の値の走査を通らなかったため、中身
  * 見つかった中身は、どこにも書かない。
  *
  * @param fix 終えた直しの記録。
+ * @param resolutions PR を作った後の修正で解けた指摘。件数だけを書く。省くと、ない。
  * @returns 記録に足す文。件数がないとき(指摘ごとの扱いが空)は、空である。
  */
 export function fixSectionWithheld(
   fix: FinishedPrePrReviewFix,
+  resolutions: readonly LaterResolution[] = [],
 ): readonly string[] {
-  const summary = fixCountText(fixCountsOf(fix.findings));
+  const summary = sectionCountText(fix, resolvedByIndex(fix, resolutions).size);
   if (summary === undefined) return [];
   return [SECTION_HEADING, summary, WITHHELD_LINE];
 }
@@ -423,28 +511,32 @@ export function fixSectionWithheld(
 /**
  * PR の本文の、ファクトリーの記録に足す節にする。
  *
- * 1行目に、直した件数と、直していない件数と、答えた件数を、0件でないものだけ書く。
+ * 1行目に、直した件数と、後の修正で解けた件数と、直していない件数と、答えた件数を、0件でないものだけ書く。
  * 指摘ごとの扱いが空のとき(読み込めなかった記録)は、件数がないので、節を書かない。
  * その後に、直していない指摘と、答えた質問だけを、印と場所と題と理由で並べる。直した指摘は、件数だけである。
+ * 直していない指摘のうち、PR を作った後の修正で解けたもの(`resolutions`)は、「後の修正で解けた」とし、理由の代わりに、解いたコミットを書く。
  * 場所、題、エージェントが書いた理由は、コードの範囲にして書く。メンションと HTML と、Issue を閉じる語が、効かないようにするため。
  * 長い題と理由は、切る。行は10行までで、文字数の合計も3,000までである。超えた分は、「ほかN件」と数だけを書く。
  * 直した指摘しかなければ、1行目だけを書く。
  *
  * @param report レビューの報告。
  * @param fix 終えた直しの記録。
+ * @param resolutions PR を作った後の修正で解けた指摘。直していない指摘のものだけを使う。省くと、ない。
  * @returns 記録に足す文。空の行でつなぐ並び。
  */
 export function fixSection(
   report: ReviewReport,
   fix: FinishedPrePrReviewFix,
+  resolutions: readonly LaterResolution[] = [],
 ): readonly string[] {
-  const summary = fixCountText(fixCountsOf(fix.findings));
+  const resolved = resolvedByIndex(fix, resolutions);
+  const summary = sectionCountText(fix, resolved.size);
   if (summary === undefined) return [];
   const lines: string[] = [];
   let chars = 0;
-  const listed = listedFindings(report, fix);
-  for (const { finding, decision } of listed) {
-    const line = findingLine(finding, decision, fix);
+  const listed = listedFindings(report, fix, resolved);
+  for (const { finding, decision, resolvedBy } of listed) {
+    const line = findingLine(finding, decision, fix, resolvedBy);
     if (
       lines.length >= SECTION_LINES_MAX ||
       chars + line.length > SECTION_CHARS_MAX

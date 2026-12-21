@@ -8,6 +8,7 @@ import {
   fixSectionWithheld,
   hasFixedHead,
   hasUnfixedMust,
+  openFindingsOf,
   PRE_PR_FIX_LIMITS,
   PRE_PR_FIX_STOP_REASONS,
   type PrePrFindingDecision,
@@ -513,5 +514,69 @@ describe("the counts of a fix of one finding or more", () => {
 
   test("writes no section for a fix without findings", () => {
     expect(fixSection(reportOf([finding("must")]), finished([]))).toEqual([]);
+  });
+});
+
+describe("findings resolved by a later fix", () => {
+  const COMMIT = "c".repeat(40);
+  const report = reportOf([finding("must"), finding("imo"), finding("q")]);
+  const fix = finished([
+    { status: "declined", reply: "Out of scope" },
+    { status: "declined", reply: "Later" },
+    { status: "answered", reply: "Yes" },
+  ]);
+
+  test("lists the declined and the unfixed findings with their numbers", () => {
+    expect(
+      openFindingsOf(
+        reportOf([finding("must"), finding("imo"), finding("nits")]),
+        finished(
+          [
+            { status: "fixed", reply: "r" },
+            { status: "unfixed" },
+            { status: "declined", reply: "r" },
+          ],
+          "verification_failed",
+        ),
+      ).map(({ number }) => number),
+    ).toEqual([2, 3]);
+  });
+
+  test("counts a resolved finding apart from the not fixed findings", () => {
+    expect(fixSection(report, fix, [{ finding: 1, commit: COMMIT }])[1]).toBe(
+      "後の修正で解けた1件、直していない1件、答えた1件",
+    );
+  });
+
+  test("writes the commit that resolved the finding in place of the reason", () => {
+    expect(
+      fixSection(report, fix, [{ finding: 1, commit: COMMIT }])[2],
+    ).toContain(
+      "- 後の修正で解けた `must` `src/a.ts:12` `Missing check` — 解いたコミット: `ccccccc`",
+    );
+  });
+
+  test("keeps a finding without a resolution as not fixed", () => {
+    expect(
+      fixSection(report, fix, [{ finding: 1, commit: COMMIT }])[2],
+    ).toContain("- 直していない `imo` `src/a.ts:12` `Missing check` — `Later`");
+  });
+
+  test("ignores a resolution of a finding that was not left unfixed", () => {
+    expect(fixSection(report, fix, [{ finding: 3, commit: COMMIT }])).toEqual(
+      fixSection(report, fix),
+    );
+  });
+
+  test("does not mark the heading for a resolved must finding", () => {
+    expect(hasUnfixedMust(report, fix, [{ finding: 1, commit: COMMIT }])).toBe(
+      false,
+    );
+  });
+
+  test("counts a resolved finding in the section without the text", () => {
+    expect(fixSectionWithheld(fix, [{ finding: 2, commit: COMMIT }])[1]).toBe(
+      "後の修正で解けた1件、直していない1件、答えた1件",
+    );
   });
 });

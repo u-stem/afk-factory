@@ -596,6 +596,7 @@ export function fakeContext(
         prBodyJsonSchema: "{}",
         parse: unused,
         parsePrBody: unused,
+        parseResolvedFindings: unused,
       },
       findingAnswers: { jsonSchema: "{}", parse: unused },
       setupPrText: { jsonSchema: "{}", parse: unused, parseText: unused },
