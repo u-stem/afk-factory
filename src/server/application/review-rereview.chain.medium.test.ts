@@ -165,6 +165,9 @@ function setUp() {
     diff: new Map([["src/cache.ts", new Set([11, 12, 13])]]),
   });
   let cycles = 0;
+  // 作業のフォルダの外を読む実行の番号(何回目のレビューか)と、エージェントに渡した頼み。
+  const outside = new Set<number>();
+  const prompts: string[] = [];
   const world = createRunWorld(db, {
     now: () => now,
     originHead: HEAD,
@@ -187,6 +190,7 @@ function setUp() {
       reviewTriage: REVIEW_TRIAGE_FORMAT,
     },
     agent: (request) => {
+      prompts.push(request.prompt);
       // 報告の起動は、読む起動と同じ道具で、呼び出しを断り、文で答えさせる。動かしてよいかの判断も同じ形なので、頼む文で見分ける。
       if (
         request.denyToolCalls === true &&
@@ -197,7 +201,12 @@ function setUp() {
           resultText: `\`\`\`json\n${JSON.stringify(reportOf(cycles))}\n\`\`\``,
         };
       }
-      return request.readOnly ? { readAudit: READ_AUDIT } : undefined;
+      if (!request.readOnly) return undefined;
+      return {
+        readAudit: outside.has(cycles + 1)
+          ? { ...READ_AUDIT, outside: 1 }
+          : READ_AUDIT,
+      };
     },
   });
   const items = createSqliteWorkItemRepository(db);
@@ -262,12 +271,33 @@ function setUp() {
     now = new Date(now.getTime() + INTAKE_QUIET_PERIOD_MS + 1000);
     await startRereviews();
   }
+  // 利用者がラベルを付け直し、同じ項目の再レビューを始める。
+  function relabel() {
+    now = minutesLater(1);
+    createSqlitePullRequestIntakeStore(db).relabel("PR_1", {
+      triggeredAt: now,
+      headSha: HEAD,
+      at: now,
+      replacement: null,
+    });
+  }
   // 着手の確かめを1回流し、実行が終わるのを待つ。
   async function run() {
     await world.startNext();
     await world.settled();
   }
-  return { world, github, items, runs, postReviews, reply, run };
+  return {
+    world,
+    github,
+    items,
+    runs,
+    postReviews,
+    reply,
+    relabel,
+    run,
+    outside,
+    prompts,
+  };
 }
 
 function triggers(): unknown[][] {
@@ -378,5 +408,38 @@ describe("a review of a pull request, from the first report to the re-review", (
       triggers().length,
       world.github.created.length,
     ]).toEqual(["reported", REREVIEW_LIMIT + 1, REREVIEW_LIMIT + 1]);
+  });
+});
+
+describe("a re-review after a re-review that read outside the work folder", () => {
+  // 1回目は投稿し、返信で始めた2回目は外を読んで投稿を止め、ラベルの付け直しで3回目を走らせる。3回目の再レビューの頼みを返す。
+  async function thirdPrompt() {
+    const world = setUp();
+    world.outside.add(2);
+    await world.run();
+    now = minutesLater(10);
+    await world.postReviews();
+    await world.reply();
+    await world.run();
+    now = minutesLater(10);
+    await world.postReviews();
+    world.relabel();
+    world.prompts.length = 0;
+    await world.run();
+    return world.prompts.filter((prompt) =>
+      prompt.includes("これは再レビューです"),
+    );
+  }
+
+  test("does not hand the report of the held review to the agent", async () => {
+    const prompts = await thirdPrompt();
+
+    expect(prompts.join("")).not.toContain("Review number 2");
+  });
+
+  test("hands the report of the posted review before it instead", async () => {
+    const prompts = await thirdPrompt();
+
+    expect(prompts.join("")).toContain("Review number 1");
   });
 });

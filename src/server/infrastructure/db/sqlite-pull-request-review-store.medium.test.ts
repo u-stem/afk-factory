@@ -493,6 +493,21 @@ function report(summary: string): ReviewReport {
   };
 }
 
+// 作業のフォルダの中だけを読んだと言える、読んだ場所の確かめ。
+const CONFINED = {
+  reads: 3,
+  matched: 3,
+  outside: 0,
+  unconfirmed: 0,
+  unknown: 0,
+};
+
+// 読む起動1回と、その確かめを書く。
+function audit(runId: string, counts: Partial<typeof CONFINED> = {}) {
+  store.beginReads(runId);
+  store.endReads(runId, { ...CONFINED, ...counts });
+}
+
 // 返信の行を、直に書く。
 function addReply(
   id: string,
@@ -715,6 +730,7 @@ describe("findRereview", () => {
 
   test("returns the newest earlier review that has a report as the previous one", () => {
     store.record(review({ createdAt: EARLIER }));
+    audit("run-1");
     db.run(
       sql`UPDATE runs SET review_report = ${stringifyReviewReport(report("First"))} WHERE id = 'run-1'`,
     );
@@ -731,6 +747,7 @@ describe("findRereview", () => {
 
   test("says that the previous review ran the code when it ran without stopping", () => {
     store.record(review({ createdAt: EARLIER }));
+    audit("run-1");
     store.settle("run-1", { executed: true, stopReason: null });
     db.run(
       sql`UPDATE runs SET review_report = ${stringifyReviewReport(report("First"))} WHERE id = 'run-1'`,
@@ -741,6 +758,7 @@ describe("findRereview", () => {
 
   test("does not say that the previous review ran the code when it stopped running it", () => {
     store.record(review({ createdAt: EARLIER }));
+    audit("run-1");
     store.settle("run-1", { executed: true, stopReason: "The head moved" });
     db.run(
       sql`UPDATE runs SET review_report = ${stringifyReviewReport(report("First"))} WHERE id = 'run-1'`,
@@ -751,7 +769,9 @@ describe("findRereview", () => {
 
   test("looks only before the record of the run", () => {
     store.record(review({ createdAt: EARLIER }));
+    audit("run-1");
     store.record(review({ id: "review-2", runId: "run-2", createdAt: NOW }));
+    audit("run-2");
     db.run(
       sql`UPDATE runs SET review_report = ${stringifyReviewReport(report("First"))} WHERE id = 'run-1'`,
     );
@@ -767,7 +787,9 @@ describe("findRereview", () => {
 
   test("skips a report that cannot be read", () => {
     store.record(review({ createdAt: EARLIER }));
+    audit("run-1");
     store.record(review({ id: "review-2", runId: "run-2", createdAt: NOW }));
+    audit("run-2");
     db.run(sql`UPDATE runs SET review_report = '{' WHERE id = 'run-2'`);
     db.run(
       sql`UPDATE runs SET review_report = ${stringifyReviewReport(report("First"))} WHERE id = 'run-1'`,
@@ -780,6 +802,7 @@ describe("findRereview", () => {
 
   test("returns no previous review when no report can be read", () => {
     store.record(review({ createdAt: EARLIER }));
+    audit("run-1");
     db.run(sql`UPDATE runs SET review_report = '{' WHERE id = 'run-1'`);
 
     expect(store.findRereview("run-2", "PR_1").previous).toBeNull();
@@ -890,6 +913,7 @@ describe("findRereview and whether the previous review can be trusted", () => {
         createdAt: new Date(EARLIER.getTime() + options.at),
       }),
     );
+    audit(runId);
     db.run(
       sql`UPDATE runs SET review_report = ${stringifyReviewReport(report(id))} WHERE id = ${runId}`,
     );
@@ -1323,6 +1347,79 @@ describe("findRereview of a re-review after a fix and the answers of the fix run
 
     expect(() => store.findRereview("run-2", "PR_1")).toThrow(
       "Invalid finding entry row entry-1: replyKind invalid_value",
+    );
+  });
+});
+
+describe("findRereview and a read-only review that may have read outside the work folder", () => {
+  // 読むだけのレビューの実行を、記録と、読んだ場所の確かめと、報告の順に書く。`at` が大きいほど、新しい。
+  function reviewed(
+    number: 1 | 2,
+    options: {
+      readonly audit?: Partial<typeof CONFINED> | null;
+      readonly mode?: "executing" | "read_only";
+      readonly trigger?: "label" | "relabel";
+    } = {},
+  ) {
+    const runId = `run-${number}`;
+    store.record(
+      review({
+        id: `review-${number}`,
+        runId,
+        mode: options.mode ?? "read_only",
+        trigger: options.trigger ?? "label",
+        createdAt: new Date(EARLIER.getTime() + number),
+      }),
+    );
+    if (options.audit !== null) audit(runId, options.audit);
+    db.run(
+      sql`UPDATE runs SET review_report = ${stringifyReviewReport(report(`Review ${number}`))} WHERE id = ${runId}`,
+    );
+  }
+
+  // 投稿できるレビュー、止めるレビューの順の後の、次の再レビューが受け取る前のレビューの概要。
+  function previousAfter(
+    held: Parameters<typeof reviewed>[1],
+  ): string | undefined {
+    reviewed(1);
+    reviewed(2, { trigger: "relabel", ...held });
+    return store.findRereview("run-3", "PR_1").previous?.report.summary;
+  }
+
+  test.each([
+    ["read outside the folder", { outside: 1 }],
+    ["had output of an unknown form", { unknown: 1 }],
+    ["has a call without a result", { unconfirmed: 1 }],
+    ["has no call that reached a result", { matched: 0 }],
+  ])("hands the review before the one that %s", (_name, counts) => {
+    expect(previousAfter({ audit: counts })).toBe("Review 1");
+  });
+
+  test("hands the review before the one whose reads were not checked", () => {
+    expect(previousAfter({ audit: null })).toBe("Review 1");
+  });
+
+  test("hands the newest review that read only the folder", () => {
+    expect(previousAfter({})).toBe("Review 2");
+  });
+
+  test("hands the newest review that ran code without the check of the reads", () => {
+    expect(previousAfter({ mode: "executing", audit: null })).toBe("Review 2");
+  });
+
+  test("hands no previous review when there is no other", () => {
+    reviewed(1, { audit: { outside: 1 } });
+
+    expect(store.findRereview("run-2", "PR_1").previous).toBeNull();
+  });
+
+  test("hands the newest review again when its run retries after the held one", () => {
+    reviewed(1);
+    reviewed(2, { trigger: "relabel", audit: { outside: 1 } });
+    store.record(review({ id: "review-3", runId: "run-3" }));
+
+    expect(store.findRereview("run-3", "PR_1").previous?.reviewId).toBe(
+      "review-1",
     );
   });
 });
