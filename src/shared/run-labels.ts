@@ -800,18 +800,20 @@ const FINDING_FIX_WAIT_ORIGIN_ROW_TEXTS = {
   Record<FindingFixWait, (origin: number) => string>
 >;
 
+// 相手の番号を入れる待ちか。待ちの名前は、表のキーだけに書く。
+function isOriginRowWait(
+  wait: FindingFixWait,
+): wait is keyof typeof FINDING_FIX_WAIT_ORIGIN_ROW_TEXTS {
+  return Object.hasOwn(FINDING_FIX_WAIT_ORIGIN_ROW_TEXTS, wait);
+}
+
 // 指摘の修正かその後の再レビューを待つ行の文。相手が分かり、相手を言う待ちなら、相手の番号を入れる。
 function findingFixWaitRowText(
   wait: FindingFixWait,
   origin: { readonly number: number } | null | undefined,
 ): string {
-  if (origin != null) {
-    switch (wait) {
-      case "handoff_pending":
-      case "fix_queued":
-      case "fix_running":
-        return FINDING_FIX_WAIT_ORIGIN_ROW_TEXTS[wait](origin.number);
-    }
+  if (origin != null && isOriginRowWait(wait)) {
+    return FINDING_FIX_WAIT_ORIGIN_ROW_TEXTS[wait](origin.number);
   }
   return FINDING_FIX_WAIT_ROW_TEXTS[wait];
 }
