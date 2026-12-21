@@ -2230,7 +2230,9 @@ describe("prTextPrompt with the commits of the run", () => {
     );
     const asked = prTextPrompt(BARE, nonce, [], "structured", many);
 
-    expect(asked).toContain("ほか2件は、件名を省いています。");
+    expect(asked).toContain(
+      "古い順に1行ずつあります。新しいほうの2件は、件名を省いています。この決まりは題だけのものです。",
+    );
     expect(asked).toContain(
       `feat: step ${MAX_COMMIT_SUBJECTS_IN_PROMPT - 1}\n</commit-subjects-${NONCE}>`,
     );
