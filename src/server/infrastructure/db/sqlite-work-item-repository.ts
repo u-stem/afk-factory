@@ -379,6 +379,8 @@ function finishParentIfChildrenDone(
       and(
         eq(workItems.id, link.parentId),
         eq(workItems.status, "awaiting_children"),
+        // ごみ箱の親は、完了にせず、元の Issue を閉じる予定も足さない。
+        isNull(workItems.deletedAt),
       ),
     )
     .returning({ id: workItems.id })

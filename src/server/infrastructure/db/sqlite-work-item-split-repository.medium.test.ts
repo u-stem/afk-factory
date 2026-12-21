@@ -244,6 +244,24 @@ describe("the parent of the children", () => {
 
     expect(items.findById("parent")?.status).toBe("canceled");
   });
+
+  test("is left waiting, without closing its Issue, while it is in the trash", () => {
+    approve();
+    db.run(
+      sql`UPDATE work_items SET deleted_at = ${NOW.getTime()} WHERE id = 'parent'`,
+    );
+    finishChild("child-1", "done");
+    finishChild("child-2", "done");
+
+    expect({
+      parent: db.$client
+        .query<{ status: string }, []>(
+          "SELECT status FROM work_items WHERE id = 'parent'",
+        )
+        .get()?.status,
+      closures: createSqliteIssueClosureStore(db).listPending().length,
+    }).toEqual({ parent: "awaiting_children", closures: 0 });
+  });
 });
 
 describe("the reads", () => {
