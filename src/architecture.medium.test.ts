@@ -130,6 +130,21 @@ function startsServerWithRealWatch(source: string): boolean {
   );
 }
 
+// テストの準備で開く DB は、マイグレーション済みのひな形の写し（`openTestDatabase`）にする。
+// `openDatabase(":memory:")` は、開くたびにすべてのマイグレーションを当てて遅いため（docs/development/testing.md）。
+// `openDatabase` そのものと、写しが `openDatabase` と揃うことを確かめるテストだけは、呼んでよい。
+const MIGRATES_IN_MEMORY = /\bopenDatabase\(\s*["']:memory:["']/;
+const IN_MEMORY_MIGRATION_ALLOWED = [
+  "src/server/infrastructure/db/open-database.medium.test.ts",
+  "src/server/infrastructure/db/test-database.medium.test.ts",
+  // 見分ける関数のテストが、呼び出しを文字列として持つ。
+  `src/${THIS_FILE}`,
+];
+
+function migratesInMemory(source: string): boolean {
+  return MIGRATES_IN_MEMORY.test(source);
+}
+
 // domain の最上位にある、文字列の並びの型(`readonly string[]`、`string[]`、`ReadonlyArray<string>`、`Array<string>`)を付けた定数の宣言。名前が入る。
 // 値の集まりが閉じているなら、`as const` の配列から型を導く。型と配列の写しが、食い違うのを防ぐため。
 // 見つけられるのは、開いた文字列の並びだけである。
@@ -309,6 +324,23 @@ describe("testSizeOf", () => {
   });
 });
 
+describe("migratesInMemory", () => {
+  test.each([
+    ["double quotes", 'db = openDatabase(":memory:");'],
+    ["single quotes", "db = openDatabase(':memory:');"],
+    ["a line break", 'db = openDatabase(\n  ":memory:",\n);'],
+  ])("finds a migrated in-memory database (%s)", (_case, source) => {
+    expect(migratesInMemory(source)).toBe(true);
+  });
+
+  test.each([
+    ["the template copy", "db = openTestDatabase();"],
+    ["a file database", 'db = openDatabase(join(dir, "app.db"));'],
+  ])("ignores other ways to open a database (%s)", (_case, source) => {
+    expect(migratesInMemory(source)).toBe(false);
+  });
+});
+
 describe("startsServerWithRealWatch", () => {
   test("finds a test that starts the server without a guard", () => {
     expect(
@@ -449,6 +481,16 @@ describe("repository", () => {
     for (const path of listTestFiles()) {
       const source = await Bun.file(`${REPOSITORY_ROOT}/${path}`).text();
       if (startsServerWithRealWatch(source)) offenders.push(path);
+    }
+    expect(offenders).toEqual([]);
+  });
+
+  test("tests open their setup database from the migrated template", async () => {
+    const offenders: string[] = [];
+    for (const path of listTestFiles()) {
+      if (IN_MEMORY_MIGRATION_ALLOWED.includes(path)) continue;
+      const source = await Bun.file(`${REPOSITORY_ROOT}/${path}`).text();
+      if (migratesInMemory(source)) offenders.push(path);
     }
     expect(offenders).toEqual([]);
   });

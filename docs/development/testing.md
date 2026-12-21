@@ -91,14 +91,12 @@ test.each([
 
 - テストの準備で開く DB は、`openTestDatabase` で開く
   - 関数は `src/server/infrastructure/db/test-database.test-support.ts` にある
+  - 仕組みは、関数の JSDoc にある
   - `openDatabase(":memory:")` を、テストの準備だけのために呼ばない
+    - 呼ぶと、`src/architecture.medium.test.ts` が断る
 - 理由は、`openDatabase` が、開くたびにすべてのマイグレーションを当てるためである
-  - 1回に約40ミリ秒かかり、DB を使うテストの数だけ積み重なる
-- `openTestDatabase` は、マイグレーション済みのひな形を、ワーカーのプロセスごとに1回だけ作る
-  - 2回目からは、ひな形の写しを開くので、1回に1ミリ秒もかからない
-  - 写しは呼び出しごとに別なので、テストどうしで状態を共有しない
-  - 写しには、`openDatabase` と同じ接続の設定を当て直す
-    - 設定の一覧は、`open-database.ts` の `CONNECTION_PRAGMAS` である
+  - かかる時間は、マイグレーションの数に比例して延びる
+  - DB を使うテストの数だけ、その時間が積み重なる
 - 次のテストは、この道具を使わず、`openDatabase` を呼ぶ
   - マイグレーションと `openDatabase` そのものを確かめるテスト
   - ファイルの DB を開くテスト

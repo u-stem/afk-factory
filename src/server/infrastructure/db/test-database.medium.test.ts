@@ -6,7 +6,10 @@ import {
   type AppDatabase,
   openDatabase,
 } from "@/server/infrastructure/db/open-database";
-import { openTestDatabase } from "@/server/infrastructure/db/test-database.test-support";
+import {
+  migratedTemplate,
+  openTestDatabase,
+} from "@/server/infrastructure/db/test-database.test-support";
 
 const opened: AppDatabase[] = [];
 
@@ -32,6 +35,9 @@ function migrations(db: AppDatabase): unknown[] {
   );
 }
 
+// メモリの DB の journal_mode は、WAL を当てても当てなくても memory を返す。
+// そのため、journal_mode が写しに当たらなくなっても、比べただけでは見分けられない。
+// 残りの3つは、当てる値が既定の値と違うので、当たっていないと食い違う。
 function pragmas(db: AppDatabase): unknown[] {
   return ["busy_timeout", "journal_mode", "synchronous", "foreign_keys"].map(
     (name) => db.$client.query(`PRAGMA ${name}`).get(),
@@ -55,6 +61,10 @@ describe("openTestDatabase", () => {
     expect(pragmas(open(openTestDatabase))).toEqual(
       pragmas(open(() => openDatabase(":memory:"))),
     );
+  });
+
+  test("migrates the template only once per process", () => {
+    expect(migratedTemplate()).toBe(migratedTemplate());
   });
 
   test("returns a copy that does not share rows with another copy", () => {

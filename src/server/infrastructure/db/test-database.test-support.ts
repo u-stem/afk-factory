@@ -11,7 +11,12 @@ import {
 // マイグレーション済みの空の DB を serialize したもの。ワーカーのプロセスごとに1回だけ作る。
 let template: Uint8Array | undefined;
 
-function migratedTemplate(): Uint8Array {
+/**
+ * マイグレーション済みの空の DB のひな形を返す。最初の呼び出しだけが、マイグレーションを当てる。
+ *
+ * @returns 同じプロセスでは、いつも同じ配列。書き換えない。
+ */
+export function migratedTemplate(): Uint8Array {
   if (template === undefined) {
     const db = openDatabase(":memory:");
     template = db.$client.serialize();
