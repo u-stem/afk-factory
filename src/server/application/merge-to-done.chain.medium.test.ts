@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 
 import { createGetMetrics } from "@/server/application/get-metrics";
 import type { GithubMergeChecks } from "@/server/application/ports/github-merge-checks";
+import { createPullRequestCi } from "@/server/application/pull-request-ci";
 import { createPullRequestConflicts } from "@/server/application/pull-request-conflicts";
 import { answerAllWith } from "@/server/application/pull-request-states.test-support";
 import { createRunControl } from "@/server/application/run-control";
@@ -108,6 +109,7 @@ function buildSync(world: ReturnType<typeof inReview>) {
     blocks: { clearConfig: () => undefined },
     onMayStart: () => undefined,
     conflicts: createPullRequestConflicts(),
+    ci: createPullRequestCi(() => 0),
     autoResolution: () => false,
     pullRequests: {
       states: answerAllWith({

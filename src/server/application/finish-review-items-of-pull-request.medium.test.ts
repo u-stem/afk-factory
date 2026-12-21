@@ -11,6 +11,7 @@ import {
 } from "@/server/application/finish-review-items-of-pull-request";
 import type { PullRequestStatus } from "@/server/application/ports/pull-request-host";
 import type { PullRequestLocation } from "@/server/application/ports/pull-request-intake-store";
+import { createPullRequestCi } from "@/server/application/pull-request-ci";
 import { createPullRequestConflicts } from "@/server/application/pull-request-conflicts";
 import { answerAllWith } from "@/server/application/pull-request-states.test-support";
 import { createResolveReviewOrigin } from "@/server/application/resolve-review-origin";
@@ -682,6 +683,7 @@ describe("the paths that learn the end of the pull request", () => {
       blocks: { clearConfig: () => undefined },
       onMayStart: () => undefined,
       conflicts: createPullRequestConflicts(),
+      ci: createPullRequestCi(() => 0),
       autoResolution: () => false,
       pullRequests: { states: answerAllWith(statusFor(state)) },
       git: {
@@ -864,6 +866,7 @@ describe("the paths that learn the end of the pull request", () => {
       blocks: { clearConfig: () => undefined },
       onMayStart: () => undefined,
       conflicts: createPullRequestConflicts(),
+      ci: createPullRequestCi(() => 0),
       autoResolution: () => false,
       pullRequests: { states: answerAllWith(statusFor("closed")) },
       git: {

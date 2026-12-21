@@ -154,6 +154,62 @@ describe("states", () => {
     expect(read?.state === "open" ? read.mergeable : undefined).toBe(expected);
   });
 
+  // 先頭のコミットの、チェックの集まりの状態を、CI の進み具合に読む。
+  test.each<[string | null, string | undefined]>([
+    ["PENDING", "running"],
+    ["SUCCESS", "finished"],
+    ["FAILURE", "finished"],
+    ["ERROR", "finished"],
+    ["EXPECTED", "none"],
+    [null, "none"],
+    ["SOMETHING_NEW", undefined],
+  ])(
+    "reads the check rollup %s of the head as %s",
+    async (rollup, expected) => {
+      const command = fakeGh([
+        pulls({
+          ...OPEN,
+          commits: {
+            nodes: [
+              {
+                commit: {
+                  oid: SHA,
+                  statusCheckRollup: rollup === null ? null : { state: rollup },
+                },
+              },
+            ],
+          },
+        }),
+      ]);
+
+      const read = (await reader(command)("acme/web", [7])).get(7);
+
+      expect(read?.state === "open" ? read.ci : "closed").toBe(expected);
+    },
+  );
+
+  test("does not read the checks of a commit that is not the head", async () => {
+    const command = fakeGh([
+      pulls({
+        ...OPEN,
+        commits: {
+          nodes: [
+            {
+              commit: {
+                oid: "b".repeat(40),
+                statusCheckRollup: { state: "SUCCESS" },
+              },
+            },
+          ],
+        },
+      }),
+    ]);
+
+    const read = (await reader(command)("acme/web", [7])).get(7);
+
+    expect(read?.state === "open" ? read.ci : "closed").toBeUndefined();
+  });
+
   // GraphQL は、レビューが要らないか、まだないときの判定を null で返す。gh の JSON の空の文字列と同じく、承認でないものとして読む。
   test("reads a review decision that is null as not approved", async () => {
     const command = fakeGh([
@@ -250,7 +306,7 @@ describe("states", () => {
     await reader(command)("acme/web", [7, 8]);
 
     expect(argsOf(1)).toContain(
-      "query=query($owner: String!, $name: String!, $n0: Int!, $n1: Int!) { repository(owner: $owner, name: $name) { p0: pullRequest(number: $n0) { state mergeable baseRefName headRefOid reviewDecision autoMergeRequest { enabledAt } mergeCommit { oid } } p1: pullRequest(number: $n1) { state mergeable baseRefName headRefOid reviewDecision autoMergeRequest { enabledAt } mergeCommit { oid } } } }",
+      "query=query($owner: String!, $name: String!, $n0: Int!, $n1: Int!) { repository(owner: $owner, name: $name) { p0: pullRequest(number: $n0) { state mergeable baseRefName headRefOid reviewDecision autoMergeRequest { enabledAt } mergeCommit { oid } commits(last: 1) { nodes { commit { oid statusCheckRollup { state } } } } } p1: pullRequest(number: $n1) { state mergeable baseRefName headRefOid reviewDecision autoMergeRequest { enabledAt } mergeCommit { oid } commits(last: 1) { nodes { commit { oid statusCheckRollup { state } } } } } } }",
     );
   });
 

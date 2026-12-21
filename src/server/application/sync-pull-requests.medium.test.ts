@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { sql } from "drizzle-orm";
 
 import type { PullRequestStatus } from "@/server/application/ports/pull-request-host";
+import { createPullRequestCi } from "@/server/application/pull-request-ci";
 import { createPullRequestConflicts } from "@/server/application/pull-request-conflicts";
 import { answerAllWith } from "@/server/application/pull-request-states.test-support";
 import { createQueueAutoConflictResolution } from "@/server/application/queue-auto-conflict-resolution";
@@ -141,6 +142,7 @@ function buildSync(
     blocks: { clearConfig: () => undefined },
     onMayStart: () => undefined,
     conflicts: createPullRequestConflicts(),
+    ci: createPullRequestCi(() => 0),
     autoResolution: () => false,
     pullRequests: {
       states: answerAllWith(
@@ -321,6 +323,7 @@ describe("the automatic resolution in one round of the sync", () => {
       blocks: { clearConfig: () => undefined },
       onMayStart: () => undefined,
       conflicts,
+      ci: createPullRequestCi(() => 0),
       autoResolution: createQueueAutoConflictResolution({
         workItems: createSqliteWorkItemRepository(db),
         runs: createSqliteRunRepository(db),

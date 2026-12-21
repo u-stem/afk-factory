@@ -1,3 +1,5 @@
+import type { CiProgress } from "@/server/domain/commit-checks";
+
 /**
  * 開いているプルリクエストが、取り込み先のブランチと衝突しているか。
  *
@@ -29,6 +31,7 @@ type PullRequestStates = {
  * `autoMerge` は、自動マージが設定されているか。設定されていれば true、なければ false、読み取れないときは null。
  * null は、承認でないとも、自動マージがないとも確かめられないものとして扱う。呼ぶ側は、人の確認なしで PR に push してよいとは言えない。
  * `mergeCommitSha` は、マージされた PR のマージのコミットの SHA。読み取れないとき(なし、文字列でない、SHA の形でない)は、持たない。持たないマージは、マージの後の監視の対象にしない。
+ * `ci` は、`headSha` のコミットの CI の進み具合(`CiProgress`)。まとめて読む `states` だけが読み、読み取れないとき(先頭と違うコミットを読んだときを含む)は、持たない。
  */
 export type PullRequestStatus =
   | {
@@ -38,6 +41,7 @@ export type PullRequestStatus =
       readonly headSha: string | null;
       readonly approved: boolean | null;
       readonly autoMerge: boolean | null;
+      readonly ci?: CiProgress;
     }
   | { readonly state: "merged"; readonly mergeCommitSha?: string }
   | { readonly state: "closed" };

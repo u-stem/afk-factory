@@ -16,9 +16,11 @@ import type {
   RunChanges,
 } from "@/server/application/ports/run-repository";
 import type { StatusChange } from "@/server/application/ports/work-item-repository";
+import { createPullRequestCi } from "@/server/application/pull-request-ci";
 import { createPullRequestConflicts } from "@/server/application/pull-request-conflicts";
 import { RATE_LIMIT_BACKOFF_MS } from "@/server/application/rate-limit-backoff";
 import { createSyncPullRequests } from "@/server/application/sync-pull-requests";
+import type { CiProgress } from "@/server/domain/commit-checks";
 import { COMMIT_TRAILER } from "@/server/domain/run";
 import type { WorkItemStatus } from "@/server/domain/work-item";
 
@@ -138,12 +140,16 @@ type Options = {
   states?: Readonly<Record<number, PullRequestState>>;
   /** 問い合わせると、回数の上限に当たるリポジトリと、その前に読めた番号の数(先頭から)。 */
   rateLimited?: Readonly<Record<string, number>>;
+  /** PR の状態を読むのにかかる時間(ミリ秒)。読むたびに、時刻をこれだけ進める。省くと進めない。 */
+  readTakesMs?: number;
   /** マージされた PR の番号ごとの、マージのコミット。ない番号は読めない。 */
   mergeCommits?: Readonly<Record<number, string>>;
   /** 開いている PR の番号ごとの、衝突の有無。ない番号は衝突していない。 */
   mergeables?: Readonly<Record<number, PullRequestMergeable>>;
   /** 開いている PR の番号ごとの、先頭のコミット。ない番号は読めない(null)。 */
   heads?: Readonly<Record<number, string>>;
+  /** 開いている PR の番号ごとの、先頭のコミットの CI の進み具合。ない番号は読めない。 */
+  cis?: Readonly<Record<number, CiProgress>>;
   /** 取り込みの前から、衝突の印が付いている、PR を作った実行の ID。 */
   marked?: readonly string[];
   removeWorktree?: () => Promise<void>;
@@ -181,6 +187,7 @@ function setUp(options: Options = {}) {
   const config: string[] = [];
   const stopped: string[] = [];
   const conflicts = createPullRequestConflicts();
+  const ci = createPullRequestCi(() => now.getTime());
   for (const runId of options.marked ?? []) {
     conflicts.set(runId, true);
   }
@@ -192,6 +199,7 @@ function setUp(options: Options = {}) {
       reviewed.push([origin.workItemId, state]);
     },
     conflicts,
+    ci,
     // 並べる決めは、別のユースケースが持つ。ここでは、いつ、何を渡して呼ぶかだけを記録する。
     autoResolution: (origin, pullRequest) => {
       autoResolutions.push([
@@ -237,6 +245,7 @@ function setUp(options: Options = {}) {
       states: async (fullName, numbers) => {
         queries.push([fullName, numbers]);
         finishedBeforeQuery.push(statuses.length);
+        now = new Date(now.getTime() + (options.readTakesMs ?? 0));
         read.push(...numbers);
         const readBeforeLimit = options.rateLimited?.[fullName];
         const states = new Map<number, PullRequestStatus>();
@@ -255,6 +264,9 @@ function setUp(options: Options = {}) {
                   headSha: options.heads?.[number] ?? null,
                   approved: false,
                   autoMerge: false,
+                  ...(options.cis?.[number] === undefined
+                    ? {}
+                    : { ci: options.cis[number] }),
                 }
               : {
                   state,
@@ -322,6 +334,7 @@ function setUp(options: Options = {}) {
     config,
     stopped,
     conflicts,
+    ci,
     autoResolutions,
     reviewed,
   };
@@ -840,6 +853,117 @@ describe("createSyncPullRequests", () => {
         expect(autoResolutions).toEqual([]);
       },
     );
+  });
+
+  describe("the CI of the head of an item in review", () => {
+    const HEAD = "f".repeat(40);
+
+    test("records the head and its CI", async () => {
+      const { sync, ci } = setUp({
+        states: { 7: "open" },
+        heads: { 7: HEAD },
+        cis: { 7: "finished" },
+      });
+
+      await sync();
+
+      expect(ci.finishedHead("run-1")).toBe(HEAD);
+    });
+
+    test("keeps what it knew when it cannot read the CI", async () => {
+      const { sync, ci } = setUp({ states: { 7: "open" }, heads: { 7: HEAD } });
+      ci.set("run-1", HEAD, "finished");
+
+      await sync();
+
+      expect(ci.finishedHead("run-1")).toBe(HEAD);
+    });
+
+    test("forgets the CI of the old head when the head moved and it cannot read the CI", async () => {
+      const { sync, ci } = setUp({
+        states: { 7: "open" },
+        heads: { 7: "e".repeat(40) },
+      });
+      ci.set("run-1", HEAD, "finished");
+
+      await sync();
+
+      expect(ci.finishedHead("run-1")).toBeUndefined();
+    });
+
+    test("does not record the CI of a head that it cannot read", async () => {
+      const { sync, ci } = setUp({
+        states: { 7: "open" },
+        cis: { 7: "finished" },
+      });
+
+      await sync();
+
+      expect(ci.finishedHead("run-1")).toBeUndefined();
+    });
+
+    // 修正が push した後、次の取り込みまでの間に、前の先頭の CI で、確かめられる PR に挙げないため。
+    test("forgets the CI of an item while a revision run is running", async () => {
+      const { sync, ci } = setUp({
+        runs: [],
+        revising: [revision("run-2", run("run-1", "item-1", 7))],
+        byId: { "run-1": run("run-1", "item-1", 7) },
+        states: { 7: "open" },
+        heads: { 7: HEAD },
+        cis: { 7: "finished" },
+      });
+      ci.set("run-1", HEAD, "finished");
+
+      await sync();
+
+      expect(ci.finishedHead("run-1")).toBeUndefined();
+    });
+
+    // 読む間に修正の実行が始まっても、その前に読んだ記録とするため。
+    test("records the time when it chose the pull requests to read", async () => {
+      const { sync, ci } = setUp({
+        states: { 7: "open" },
+        heads: { 7: HEAD },
+        cis: { 7: "finished" },
+        readTakesMs: 1_000,
+      });
+
+      await sync();
+
+      expect([
+        ci.finishedHead("run-1", SYNCED_AT.getTime()),
+        ci.finishedHead("run-1", SYNCED_AT.getTime() + 1),
+      ]).toEqual([HEAD, undefined]);
+    });
+
+    // 控える間は記録を捨てないので、その間に修正が終わっても、修正の開始より前に読んだ記録と分かる。
+    test("keeps the time of the last read while it waits after the rate limit", async () => {
+      const { sync, ci, setNow } = setUp({
+        states: { 7: "open" },
+        heads: { 7: HEAD },
+        cis: { 7: "finished" },
+        rateLimited: { "acme/web": 1 },
+      });
+      await sync();
+      const fixStartedAt = SYNCED_AT.getTime() + 60_000;
+
+      setNow(new Date(SYNCED_AT.getTime() + RATE_LIMIT_BACKOFF_MS - 1));
+      await sync();
+
+      expect([
+        ci.finishedHead("run-1"),
+        ci.finishedHead("run-1", fixStartedAt),
+      ]).toEqual([HEAD, undefined]);
+    });
+
+    test("forgets the CI of an item whose pull request ended", async () => {
+      const { sync, ci } = setUp({ states: { 7: "merged" } });
+      ci.set("run-1", HEAD, "finished");
+
+      await sync();
+
+      expect(ci.finishedHead("run-1")).toBeUndefined();
+    });
   });
 
   describe("the conflict mark of an item in review", () => {

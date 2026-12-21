@@ -82,6 +82,7 @@ function idleFactory(overrides: Partial<Factory> = {}): Factory {
       },
     },
     away: null,
+    checkablePullRequests: [],
     hasLastAway: false,
     version: {
       commit: "cb88c214e5d7a3b0f1c2d3e4f5a6b7c8d9e0f1a2",

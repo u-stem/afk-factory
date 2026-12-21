@@ -27,6 +27,7 @@ type State = {
   readonly status?: WorkItemDetail["status"];
   readonly runs?: readonly Run[];
   readonly attention?: Factory["attention"];
+  readonly checkable?: Factory["checkablePullRequests"];
   /** 項目が消されたか。 */
   readonly deleted?: boolean;
   /** ファクトリーの状態を読めないか。 */
@@ -84,7 +85,12 @@ async function wait(
       time += current().readMs ?? 0;
       return current().unreadable === true
         ? json({ error: "Internal Server Error" }, 500)
-        : json(factory({ attention: current().attention ?? [] }));
+        : json(
+            factory({
+              attention: current().attention ?? [],
+              checkablePullRequests: current().checkable ?? [],
+            }),
+          );
     },
     "GET /api/work-items/done?limit=1000": () => {
       time += listMs;
@@ -125,6 +131,29 @@ describe("afkctl wait", () => {
     ]);
 
     expect(result.stdout).toBe("#16 待機中 → 保留\n");
+  });
+
+  test("does not return when the pull request of the item can be checked", async () => {
+    const checkable = {
+      key: `checkable:run-1:${"a".repeat(40)}`,
+      workItemId: ITEM.id,
+      workItemNumber: 16,
+      title: ITEM.title,
+      prNumber: 7,
+    };
+    const result = await wait(
+      [
+        { status: "in_review", runs: [run({ result: "succeeded" })] },
+        {
+          status: "in_review",
+          runs: [run({ result: "succeeded" })],
+          checkable: [checkable],
+        },
+      ],
+      ["--timeout", "0.25"],
+    );
+
+    expect([result.code, result.stdout]).toEqual([3, ""]);
   });
 
   test("tells how the latest run ended", async () => {
@@ -363,6 +392,13 @@ describe("afkctl wait", () => {
 });
 
 describe("afkctl wait without an item", () => {
+  const CHECKABLE = {
+    key: `checkable:0192ce07-1111-7000-8000-000000000168:${"a".repeat(40)}`,
+    workItemId: "0192ce07-0000-7000-8000-000000000168",
+    workItemNumber: 168,
+    title: "要件と設計の\x1b[31m文書",
+    prNumber: 512,
+  } as const satisfies Factory["checkablePullRequests"][number];
   const PAUSED = {
     key: "paused:0192ce07-1111-7000-8000-000000000009",
     kind: "decision_needed",
@@ -396,6 +432,64 @@ describe("afkctl wait without an item", () => {
     ]);
     expect(result.stdout).not.toContain("#16");
     expect(result.sleeps).toEqual([POLL_MS, POLL_MS]);
+  });
+
+  // 確認待ちの項目の PR の CI とレビューが終わると、サーバーが確かめられる PR に挙げる。
+  test("returns with a line when a pull request in review can be checked", async () => {
+    const result = await wait([{}, {}, { checkable: [CHECKABLE] }], [], null);
+
+    expect(result.code).toBe(0);
+    expect(result.stdout).toBe(
+      "#168 要件と設計の[31m文書 · PR #512 を確かめられます\n",
+    );
+    expect(result.sleeps).toEqual([POLL_MS, POLL_MS]);
+  });
+
+  // PR 後のレビューが動いている間に、サーバーが確かめられる PR に挙げないことは、`get-factory.small.test.ts` が確かめる。
+  test("does not return while no pull request can be checked", async () => {
+    const result = await wait([{}], ["--timeout", "0.25"], null);
+
+    expect(result.code).toBe(3);
+    expect(result.stdout).toBe("");
+  });
+
+  test("does not return for a pull request that could be checked when it was called", async () => {
+    const result = await wait(
+      [{ checkable: [CHECKABLE] }],
+      ["--timeout", "0.25"],
+      null,
+    );
+
+    expect(result.code).toBe(3);
+    expect(result.stdout).toBe("");
+  });
+
+  test("returns for a pull request that could be checked again after a fix", async () => {
+    const result = await wait(
+      [{ checkable: [CHECKABLE] }, {}, { checkable: [CHECKABLE] }],
+      [],
+      null,
+    );
+
+    expect(result.stdout).toBe(
+      "#168 要件と設計の[31m文書 · PR #512 を確かめられます\n",
+    );
+  });
+
+  test("returns for a pull request whose head moved", async () => {
+    const moved = {
+      ...CHECKABLE,
+      key: `checkable:0192ce07-1111-7000-8000-000000000168:${"b".repeat(40)}`,
+    };
+    const result = await wait(
+      [{ checkable: [CHECKABLE] }, { checkable: [moved] }],
+      [],
+      null,
+    );
+
+    expect(result.stdout).toBe(
+      "#168 要件と設計の[31m文書 · PR #512 を確かめられます\n",
+    );
   });
 
   test("does not tell the number of a repeated failure", async () => {
