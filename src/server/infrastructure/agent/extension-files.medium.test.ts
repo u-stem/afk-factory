@@ -189,9 +189,17 @@ describe("FACTORY_PR_TEMPLATE", () => {
   });
 
   test("keeps the comments of the bundled file, which are instructions", async () => {
-    expect(FACTORY_PR_TEMPLATE).toBe(
-      await Bun.file(join(FACTORY_STAGE_DIR, "pr-template.md")).text(),
+    const raw = await Bun.file(
+      join(FACTORY_STAGE_DIR, "pr-template.md"),
+    ).text();
+    const commentsOf = (text: string): readonly string[] =>
+      text.match(/<!--[\s\S]*?-->/g) ?? [];
+    const instructions = commentsOf(raw).filter(
+      (comment) => !/^<!--\s*理由:/.test(comment),
     );
+
+    expect(instructions).not.toEqual([]);
+    expect(commentsOf(FACTORY_PR_TEMPLATE)).toEqual(instructions);
   });
 });
 

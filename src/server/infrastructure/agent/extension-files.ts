@@ -170,7 +170,7 @@ async function readBundledMarkdown(file: string): Promise<string> {
  *
  * @param stageDir 本体のフォルダ。skill は、その下の `skills/<名前>/SKILL.md` に置く。
  * @returns 初期設定でない作業項目に渡す本体、初期設定の項目に渡す本体、PR のテンプレート。
- * @throws 読めないファイルか、閉じていない理由のコメントがあるとき。
+ * @throws 読めないファイルか、書き方を誤った理由のコメントがあるとき。
  */
 export async function loadFactoryFiles(stageDir: string): Promise<{
   readonly ordinary: StageExtensions;
@@ -188,7 +188,7 @@ export async function loadFactoryFiles(stageDir: string): Promise<{
     // 書き出すときは、フォルダを写す。ここでは、読めることだけを確かめる。
     Bun.file(join(setupSkill.source, "SKILL.md")).text(),
   ]);
-  // 閉じていない理由のコメントに、書き出すときでなく、起動のときに気づく。
+  // 書き方を誤った理由のコメントに、書き出すときでなく、起動のときに気づく。
   for (const file of markdownFiles(setupSkill.source)) {
     await readBundledMarkdown(file);
   }

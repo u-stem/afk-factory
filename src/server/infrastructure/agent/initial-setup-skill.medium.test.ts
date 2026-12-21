@@ -16,6 +16,7 @@ import {
 } from "@/server/domain/config-rules";
 import { foldName, SETUP_SKILL_NAME } from "@/server/domain/extension";
 import { PR_NOTE_GUIDANCE } from "@/server/domain/setup-pr";
+import { removeInstructionNotes } from "@/server/infrastructure/agent/instruction-notes";
 import { parseRepoConfig } from "@/server/infrastructure/repo-config";
 
 // 本体の初期設定の skill は、エージェントが読む手順の SSOT である。
@@ -27,7 +28,11 @@ const SKILL_DIR = join(
   SETUP_SKILL_NAME,
 );
 
-const skill = await Bun.file(join(SKILL_DIR, "SKILL.md")).text();
+// 理由のコメントを除いた、エージェントに渡る文を読む。
+const skill = removeInstructionNotes(
+  await Bun.file(join(SKILL_DIR, "SKILL.md")).text(),
+  "SKILL.md",
+);
 
 // 手順の中の、```json の囲みの中身。
 const jsonExamples = Array.from(

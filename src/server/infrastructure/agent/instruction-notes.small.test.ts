@@ -55,4 +55,17 @@ describe("removeInstructionNotes", () => {
       'rules.md: a comment that starts with "理由:" is not closed',
     );
   });
+
+  test.each([
+    ["a full-width colon", "- a\n<!-- 理由：x -->\n"],
+    ["a space before the colon", "- a\n<!-- 理由 : x -->\n"],
+    [
+      "the condition in a comment of its own",
+      "<!-- 理由: x -->\n<!-- 消してよい条件: y -->\n- a\n",
+    ],
+  ])("throws on a note written with %s", (_, text) => {
+    expect(() => remove(text)).toThrow(
+      'rules.md: a comment with a reason or a condition for removal must start with "理由:"',
+    );
+  });
 });
