@@ -191,8 +191,11 @@ export function runHandoffLine(
   run: {
     readonly handoff: ReviewHandoffView | null;
     readonly fixRereview: FixRereviewView | null;
-    readonly reviewPost: { readonly trigger: string } | null;
-    readonly reviewReport: { readonly outcome: string } | null;
+    readonly reviewPost: Pick<NonNullable<Run["reviewPost"]>, "trigger"> | null;
+    readonly reviewReport: Pick<
+      NonNullable<Run["reviewReport"]>,
+      "outcome"
+    > | null;
   },
   origin: { readonly number: number },
 ): string | null {
