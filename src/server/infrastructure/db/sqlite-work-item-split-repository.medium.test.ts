@@ -5,6 +5,7 @@ import { sql } from "drizzle-orm";
 import type { WorkItemRepository } from "@/server/application/ports/work-item-repository";
 import type { WorkItemSplitRepository } from "@/server/application/ports/work-item-split-repository";
 import type { NewWorkItem } from "@/server/domain/work-item";
+import { predecessorsMerged } from "@/server/domain/work-item-split";
 import type { AppDatabase } from "@/server/infrastructure/db/open-database";
 import { createSqliteIssueClosureStore } from "@/server/infrastructure/db/sqlite-issue-closure-store";
 import { createSqliteIssueIntakeStore } from "@/server/infrastructure/db/sqlite-issue-intake-store";
@@ -418,6 +419,26 @@ describe("purgeDeletedBefore", () => {
       parent: "done",
       changedAt: [[nowMs]],
       closures: 1,
+    });
+  });
+
+  // 前の子を待つかは、着手の回が、兄弟の状態から決める(`predecessorsMerged`)。
+  const laterChildWaits = () => {
+    const siblings = splits.listChildStates("parent");
+    const later = siblings.find((child) => child.childId === "child-2");
+    return later === undefined || !predecessorsMerged(later, siblings);
+  };
+
+  test("lets the later child start once the earlier child is purged", () => {
+    approve();
+    items.markDeleted("child-1", NOW);
+    const trashed = laterChildWaits();
+
+    items.purgeDeletedBefore(LATER.getTime(), LATER.getTime());
+
+    expect({ trashed, purged: laterChildWaits() }).toEqual({
+      trashed: true,
+      purged: false,
     });
   });
 
