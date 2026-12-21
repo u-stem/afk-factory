@@ -227,7 +227,7 @@ describe("judgeHandoffFromRecords", () => {
       "minor_only",
     ],
     [
-      "findings that are all questions, in the first re-review",
+      "findings that are all questions, in a re-review after one round was handed off",
       { rounds: 1, report: report({ findings: [finding("q")] }) },
       "questions_only",
     ],
@@ -261,7 +261,7 @@ describe("judgeHandoffFromRecords", () => {
   );
 
   test.each<FindingLabel[]>([["imo"], ["nits"], ["imo", "nits"]])(
-    "hands off %p findings in the first re-review",
+    "hands off %p findings in a re-review after one round was handed off",
     (...labels) => {
       const minor = report({ findings: labels.map(finding) });
 
@@ -271,7 +271,7 @@ describe("judgeHandoffFromRecords", () => {
     },
   );
 
-  test("hands off the questions together with a minor finding in the first re-review", () => {
+  test("hands off the questions together with a minor finding in a re-review after one round was handed off", () => {
     const mixed = report({ findings: [finding("q"), finding("nits")] });
 
     expect(
@@ -279,7 +279,7 @@ describe("judgeHandoffFromRecords", () => {
     ).toEqual({ kind: "read_pull_request", report: mixed, textGate: false });
   });
 
-  test("waits for the item to take requests before it hands off minor findings in the first re-review", () => {
+  test("waits for the item to take requests before it hands off minor findings in a re-review after one round was handed off", () => {
     expect(
       judgeHandoffFromRecords(
         facts({

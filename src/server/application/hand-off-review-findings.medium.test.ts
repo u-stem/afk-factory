@@ -1291,7 +1291,7 @@ describe("the reasons that nothing is handed off", () => {
     ["a fix", "fix"],
     ["a reply", "reply"],
   ])(
-    "hands off minor findings of the first re-review that %s started",
+    "hands off minor findings of a re-review that %s started after one round was handed off",
     async (_name, current) => {
       addHandedOffReviews(["label"], current);
 
@@ -1299,7 +1299,7 @@ describe("the reasons that nothing is handed off", () => {
     },
   );
 
-  test("hands off minor findings of the first re-review after a person labeled again", async () => {
+  test("hands off minor findings of a re-review after one round was handed off since a person labeled again", async () => {
     addHandedOffReviews(["label", "fix", "relabel"]);
 
     expect(await outcomeOf()).toBe("handed_off");
@@ -1315,7 +1315,7 @@ describe("the reasons that nothing is handed off", () => {
     expect(await outcomeOf()).toBe("handed_off");
   });
 
-  test("records a first re-review that has only questions", async () => {
+  test("records a re-review that has only questions after one round was handed off", async () => {
     addHandedOffReviews(["label"]);
     const questions = report({
       findings: [

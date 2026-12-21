@@ -76,8 +76,8 @@ export const HANDOFF_REFUSALS = [
   "before_handoff",
 ] as const;
 
-// 細かい指摘も渡す再レビューの前に、指摘を渡した回数。渡さずに終わった再レビューは数えないので、それを挟んでも、回数が1のままなら当たる。ラベルを付け直すと数え直すので(`findingFixRoundsBefore`)、付け直した後に1回渡した再レビューも、これに当たる。
-const FIRST_REREVIEW_ROUNDS = 1;
+// 細かい指摘も渡す再レビューの前に、指摘を渡した回数。渡さずに終わった再レビューは数えないので、それを挟んでも、回数が1のままなら当たる。ラベルを付け直すと数え直すので(`findingFixRoundsBefore`)、ラベルを付け直した後に1回渡せば、その後の再レビューも、これに当たる。
+const MINOR_HANDOFF_ROUNDS = 1;
 
 /** 指摘を渡さなかった理由(`HANDOFF_REFUSALS`)。 */
 export type HandoffRefusal = (typeof HANDOFF_REFUSALS)[number];
@@ -268,7 +268,7 @@ export function judgeHandoffFromRecords(
     facts.rounds >= 1 &&
     report.findings.every((finding) => finding.label !== "must")
   ) {
-    if (facts.rounds > FIRST_REREVIEW_ROUNDS) {
+    if (facts.rounds > MINOR_HANDOFF_ROUNDS) {
       return { kind: "refuse", reason: "minor_only" };
     }
     if (report.findings.every((finding) => finding.label === "q")) {
