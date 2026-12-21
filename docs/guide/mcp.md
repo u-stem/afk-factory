@@ -184,7 +184,9 @@ Claude に、消す操作として伝わります。
   - 理由は、[docs/factory/limits.md](../factory/limits.md) の「レビューの CI の待ち」にあります
 - ほかの実行と重なって始められない項目は、`startBlocker` に待ちの名前が入ります
   - 名前は、`repository_busy` と `pull_request_busy` です
-  - `repository_busy` は、同じリポジトリで、別の実行が PR を書いているときです
+  - `repository_busy` は、次のどちらかのときです
+    - 同じリポジトリで PR を書く実行が、「同じリポジトリで書く数」に達しているとき
+    - 同じ PR を、別の実行が書いているとき
     - PR を書く作業（実装、初期設定、再開、続き、修正依頼）が持ちます
   - `pull_request_busy` は、同じ PR で、レビューと PR を書く作業が重なるときです
   - 持つのは、次の項目です
