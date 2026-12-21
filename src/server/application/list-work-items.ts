@@ -57,7 +57,8 @@ export type ListedWorkItem = WorkItemSummary & {
    */
   readonly findingFixWait: FindingFixWait | null;
   /**
-   * 指摘を渡すのか修正を待っているときの、待っている相手の元の項目。一覧の行の2行目が、相手の番号を出すのに使う。
+   * 指摘を渡すのを待つか、修正を待っているときの、待っている相手の元の項目。一覧の行の2行目が、相手の番号を出すのに使う。
+   * 使用率か利用の上限で修正が始まらない待ちでも、修正の依頼を持つ項目が入る。ただし、行の文は番号を出さない。
    * 待っていないとき、再レビューを待つとき、相手を決められないとき、相手が消えたときは null。
    */
   readonly findingFixOrigin: {
