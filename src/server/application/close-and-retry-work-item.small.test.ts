@@ -636,6 +636,18 @@ describe("createCloseAndRetryWorkItem", () => {
       });
     });
 
+    test("answers not_retryable when the retry refuses an item split into children", async () => {
+      const { closeAndRetry } = setUp({
+        ...syncCanceled,
+        retryResult: { ok: false, reason: "split_not_retryable" },
+      });
+
+      expect(await closeAndRetry("item-1", INPUT)).toEqual({
+        ok: false,
+        reason: "not_retryable",
+      });
+    });
+
     test("answers not_retryable when the retry throws", async () => {
       const { closeAndRetry } = setUp({
         ...syncCanceled,

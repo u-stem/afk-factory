@@ -1010,9 +1010,11 @@ describe("stallReasonText", () => {
       stallReasonText(parent(true), NOW_MS),
       stallReasonText(parent(false, true), NOW_MS),
       stallReasonText(parent(false), NOW_MS),
+      stallReasonText(item("awaiting_children"), NOW_MS),
     ]).toEqual([
       "失敗か中止の子があるため、自動では完了にしません",
       "ごみ箱の子があるため、自動では完了にしません",
+      undefined,
       undefined,
     ]);
   });
