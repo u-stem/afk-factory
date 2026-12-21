@@ -1762,7 +1762,7 @@ describe("entryRepliesPrompt for an answer in text", () => {
 
   test("tells what the json value holds", () => {
     expect(prompt).toContain(
-      "  - 囲みの中は、`replies` と、あれば `prBody` と `resolvedFindings` を持つ、JSON の値1つです。",
+      "  - 囲みの中は、`replies` と、あれば `prBody` を持つ、JSON の値1つです。",
     );
   });
 
@@ -1822,8 +1822,34 @@ describe("prBodyPrompt for an answer in text", () => {
 
   test("tells that the json value holds the body alone", () => {
     expect(prompt).toContain(
+      "  - 囲みの中は、`prBody` だけを持つ、JSON の値1つです。",
+    );
+  });
+
+  test("tells about the resolved findings only when it asks to check them", () => {
+    const openFindings = [
+      {
+        number: 1,
+        finding: {
+          path: null,
+          line: null,
+          label: "imo" as const,
+          title: "t",
+          body: "",
+          checked: [],
+        },
+      },
+    ];
+
+    expect(prBodyPrompt({ ...REVISE, openFindings }, "text")).toContain(
       "  - 囲みの中は、`prBody` と、あれば `resolvedFindings` を持つ、JSON の値1つです。",
     );
+    expect(
+      entryRepliesPrompt(2, false, { ...REVISE, openFindings }, "text"),
+    ).toContain(
+      "  - 囲みの中は、`replies` と、あれば `prBody` と `resolvedFindings` を持つ、JSON の値1つです。",
+    );
+    expect(prompt).not.toContain("resolvedFindings");
   });
 
   test("tells how to write a line break in a string", () => {

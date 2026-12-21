@@ -1549,7 +1549,7 @@ const RESOLVING_SHA_MIN_LENGTH = 7;
  * エージェントが、後の修正で解けたと答えた PR 前の指摘を、確かめて残す。
  *
  * 番号は、確かめさせた指摘(`open.findings`)のものだけを受ける。同じ番号は、最初の答えだけを使う。
- * コミットは、PR を作ったときの先頭(`open.since`)の後から、検証した先頭までの、ただ1つのコミットに当たるものだけを受ける。短い SHA でもよい。
+ * コミットは、PR を作ったときの先頭(`open.since`)の後から、検証した先頭までの、最初の親の並びの、ただ1つのコミットに当たるものだけを受ける。短い SHA でもよい。
  * 当たらない答えは、確かめられなかったものとして捨てる。コミットを読めなければ、すべて捨てて、ログに残す。
  *
  * @param context 修正の実行。
@@ -1573,6 +1573,8 @@ export async function confirmLaterResolutions(
       context.run.repository,
       open.since,
       head,
+      // 最初の親だけをたどる。既定のブランチをマージして入ったコミットを、PR に足したコミットとして受けないため。
+      { firstParent: true },
     );
     shas = commits.map((commit) => commit.sha);
   } catch (error) {

@@ -619,11 +619,13 @@ export async function findingDeclinesOf(
  * 修正の実行で、最初に頼む仕事の文を作る。
  *
  * @param context 準備を終えた、修正の実行。
+ * @param originRunId PR を作った実行の ID。本文の控えがあるかを見て、PR 前の指摘を確かめさせるかを決める。
  * @param declines 中身ごとの、直さずに見送る理由(`findingDeclinesOf`)。省くと、見送らせない。
  * @returns 作業項目と、始めた修正依頼を区切って渡す文。
  */
 export function revisionTask(
   context: RunContext,
+  originRunId: string,
   declines?: readonly (FindingDeclineReason | undefined)[],
 ): string {
   const request = requestOf(context);
@@ -634,8 +636,19 @@ export function revisionTask(
     () => context.deps.ids.generate(),
     conflictResolutionOf(context, request),
     declines,
-    openPrePrFindings(context)?.findings,
+    findingsToCheck(context, originRunId),
   );
+}
+
+// 作業の中で、後の修正で解けたかを確かめさせる PR 前の指摘。
+// 本文の控えがない PR は、本文を書き直させず、答えを受ける場がないので、頼まない。
+// 控えは、確かめさせる指摘があるときだけ読む。
+function findingsToCheck(context: RunContext, originRunId: string) {
+  const findings = openPrePrFindings(context)?.findings;
+  return findings === undefined ||
+    context.deps.runs.prBodies(originRunId).length === 0
+    ? undefined
+    : findings;
 }
 
 // 衝突の解消の依頼を含むときの、衝突の扱い。含まなければ undefined。

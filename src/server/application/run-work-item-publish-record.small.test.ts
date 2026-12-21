@@ -731,8 +731,12 @@ describe("confirmLaterResolutions", () => {
       deps: {
         git: {
           ...base.deps.git,
-          commitsBetween: async (_fullName, since) => {
+          commitsBetween: async (_fullName, since, _head, options) => {
             if (since !== SINCE) throw new Error(`unexpected base ${since}`);
+            // マージで入ったコミットを並べないよう、最初の親だけをたどる。
+            if (options?.firstParent !== true) {
+              throw new Error("expected the first parents only");
+            }
             if (commits instanceof Error) throw commits;
             return commits;
           },

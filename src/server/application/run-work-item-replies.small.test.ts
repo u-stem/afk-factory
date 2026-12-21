@@ -695,7 +695,7 @@ describe("recordEntryReplies in the cache of the session", () => {
     await recordEntryReplies(world.context, STORED, true, COPY);
 
     expect(world.kept[0]?.prompt).toContain(
-      "  - 囲みの中は、`prBody` と、あれば `resolvedFindings` を持つ、JSON の値1つです。",
+      "  - 囲みの中は、`prBody` だけを持つ、JSON の値1つです。",
     );
   });
 

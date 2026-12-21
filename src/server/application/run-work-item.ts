@@ -1008,7 +1008,7 @@ function taskPrompt(
 ): string {
   switch (context.runKind.kind) {
     case "revision":
-      return revisionTask(context, declines);
+      return revisionTask(context, context.runKind.originRunId, declines);
     case "continuation":
       return continuationTask(context);
     case "new":

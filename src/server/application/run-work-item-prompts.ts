@@ -958,7 +958,7 @@ function prBodyLines(ask: PrBodyAsk, withReplies: boolean): string[] {
  * @param entryCount 答えを求める中身の数。
  * @param retry 前の答えが、決まった形でなかったために、頼み直すか。
  * @param prBody 本文をどう頼むか。省くと、本文のことを頼まない。
- * @param answer 答えの渡し方(`AnswerForm`)。`text` のときは、答えの形も頼む(`REPLIES_ANSWER_FORMAT_LINES`)。省くと `structured`。
+ * @param answer 答えの渡し方(`AnswerForm`)。`text` のときは、答えの形も頼む(`repliesAnswerFormatLines`)。省くと `structured`。
  * @returns エージェントに渡す文。
  */
 export function entryRepliesPrompt(
@@ -983,7 +983,7 @@ export function entryRepliesPrompt(
     "- 確かめたことは、最後に「**確かめたこと**: 」で始まる1つの段落で書いてください。実際に動かしたものだけです。なければ書かないでください。",
     ...postMarkdownGuide("答えの文"),
     ...(answer === "text"
-      ? [REPLIES_ANSWER_FORMAT_LINES, NO_TOOL_CALLS_LINE]
+      ? [repliesAnswerFormatLines(asksResolved(prBody)), NO_TOOL_CALLS_LINE]
       : []),
     ...(prBody === undefined ? [] : ["", ...prBodyLines(prBody, true)]),
   ].join("\n");
@@ -996,7 +996,7 @@ export function entryRepliesPrompt(
  * 頼む中身は、答えと並べて頼むとき(`entryRepliesPrompt`)と同じである。
  *
  * @param ask 書き直させるときの頼み。控えがある場合(`revise`)だけを渡す。
- * @param answer 答えの渡し方(`AnswerForm`)。`text` のときは、答えの形も頼む(`PR_BODY_ANSWER_FORMAT_LINES`)。省くと `structured`。
+ * @param answer 答えの渡し方(`AnswerForm`)。`text` のときは、答えの形も頼む(`prBodyAnswerFormatLines`)。省くと `structured`。
  * @returns エージェントに渡す文。
  */
 export function prBodyPrompt(
@@ -1006,7 +1006,7 @@ export function prBodyPrompt(
   return [
     "作業は終わり、修正依頼への答えは、もう保存してあります。次に、PR の本文を書いてください。ファイルを編集したり、コミットしたりしないでください。",
     ...(answer === "text"
-      ? [PR_BODY_ANSWER_FORMAT_LINES, NO_TOOL_CALLS_LINE]
+      ? [prBodyAnswerFormatLines(asksResolved(ask)), NO_TOOL_CALLS_LINE]
       : []),
     ...prBodyLines(ask, false),
   ].join("\n");
@@ -1104,19 +1104,33 @@ export const JSON_LINE_BREAK_LINE =
   "  - 文字列の中の改行は、`\\n` と書いてください。";
 
 // 修正依頼の答えを、`json` の囲み1つで答えさせる頼み。形の SSOT は `src/server/infrastructure/agent/entry-replies.ts` である。
-const REPLIES_ANSWER_FORMAT_LINES = [
-  JSON_BLOCK_ONLY_LINE,
-  "  - 囲みの中は、`replies` と、あれば `prBody` と `resolvedFindings` を持つ、JSON の値1つです。",
-  "  - `replies` は、`entry`(番号)、`kind`(`fix`、`answer`、`decline` のどれか)、`body`(答えの文)を持つ値の並びです。",
-  JSON_LINE_BREAK_LINE,
-].join("\n");
+// `resolvedFindings` は、確かめさせる指摘があるときだけ案内する。欄の意味を伝える行(`openFindingsAnswerLines`)と揃えるため。
+function repliesAnswerFormatLines(withResolved: boolean): string {
+  return [
+    JSON_BLOCK_ONLY_LINE,
+    withResolved
+      ? "  - 囲みの中は、`replies` と、あれば `prBody` と `resolvedFindings` を持つ、JSON の値1つです。"
+      : "  - 囲みの中は、`replies` と、あれば `prBody` を持つ、JSON の値1つです。",
+    "  - `replies` は、`entry`(番号)、`kind`(`fix`、`answer`、`decline` のどれか)、`body`(答えの文)を持つ値の並びです。",
+    JSON_LINE_BREAK_LINE,
+  ].join("\n");
+}
 
 // PR の本文だけを、`json` の囲み1つで答えさせる頼み。
-const PR_BODY_ANSWER_FORMAT_LINES = [
-  JSON_BLOCK_ONLY_LINE,
-  "  - 囲みの中は、`prBody` と、あれば `resolvedFindings` を持つ、JSON の値1つです。",
-  JSON_LINE_BREAK_LINE,
-].join("\n");
+function prBodyAnswerFormatLines(withResolved: boolean): string {
+  return [
+    JSON_BLOCK_ONLY_LINE,
+    withResolved
+      ? "  - 囲みの中は、`prBody` と、あれば `resolvedFindings` を持つ、JSON の値1つです。"
+      : "  - 囲みの中は、`prBody` だけを持つ、JSON の値1つです。",
+    JSON_LINE_BREAK_LINE,
+  ].join("\n");
+}
+
+// 本文の頼みが、後の修正で解けたかも頼むか。
+function asksResolved(ask: PrBodyAsk | undefined): boolean {
+  return ask?.kind === "revise" && (ask.openFindings ?? []).length > 0;
+}
 
 // 題と本文を、決まった行で分けて答えさせる頼み。形の SSOT は `src/server/domain/pr-text-answer.ts` である。
 const PR_TEXT_ANSWER_FORMAT_LINES = [

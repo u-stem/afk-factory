@@ -7501,6 +7501,17 @@ describe("the claims of the body, in the record of a revision run", () => {
       expect(world.requests[1]?.prompt).toContain("`resolvedFindings`");
     });
 
+    test("does not ask to check the findings when the pull request has no copy of the body", async () => {
+      const world = setUp({
+        priorFix: { review: REVIEW, fix: FIX },
+        prCopies: [],
+      });
+
+      await world.start();
+
+      expect(world.requests[0]?.prompt).not.toContain("pre-pr-findings");
+    });
+
     test("writes a finding resolved by a later commit as resolved, with the commit", async () => {
       const world = setUp({
         priorFix: { review: REVIEW, fix: FIX },
