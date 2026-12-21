@@ -7449,7 +7449,24 @@ describe("running several runs at once", () => {
 
       await world.startNext();
 
-      expect(world.blocks.reasonOf("item-q")).toBe("repository_busy");
+      expect(world.blocks.reasonOf("item-q")).toBe("pull_request_busy");
+      expect(world.revisions).toEqual([]);
+    });
+
+    test("makes the review of the pull request wait with its revision", async () => {
+      const world = setUp({
+        ...WITH_REQUEST,
+        settings: TWO_WRITERS,
+        running: { ...WEB_WRITER, prNumber: 7 },
+        candidates: [REVIEW],
+        pullRequests: SEVEN,
+        githubIds: IDS,
+      });
+
+      await world.startNext();
+
+      expect(world.blocks.reasonOf("item-q")).toBe("pull_request_busy");
+      expect(world.blocks.reasonOf("item-r")).toBe("pull_request_busy");
       expect(world.revisions).toEqual([]);
     });
   });
@@ -7466,6 +7483,20 @@ describe("running several runs at once", () => {
       await world.startNext();
 
       expect(world.blocks.reasonOf("item-a")).toBe("repository_busy");
+    });
+
+    test("tells a revision that another writer works on its pull request", async () => {
+      const world = setUp({
+        ...WITH_REQUEST,
+        settings: TWO,
+        running: { ...WEB_WRITER, prNumber: 7 },
+        githubIds: IDS,
+      });
+
+      await world.startNext();
+
+      expect(world.blocks.reasonOf("item-q")).toBe("pull_request_busy");
+      expect(world.revisions).toEqual([]);
     });
 
     test("does not start the work item that waits", async () => {

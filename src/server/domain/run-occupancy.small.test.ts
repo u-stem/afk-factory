@@ -44,6 +44,26 @@ describe("placementBlock", () => {
     ).toBe("repository_busy");
   });
 
+  test("tells a writer that another writer works on the same pull request", () => {
+    expect(
+      placementBlock({
+        writeLimit: 1,
+        candidate: candidate({ pullRequest: { repository: WEB, number: 7 } }),
+        occupied: [occupying({ pullRequest: { repository: WEB, number: 7 } })],
+      }),
+    ).toBe("pull_request_busy");
+  });
+
+  test("tells a writer the limit while another writer works on another pull request", () => {
+    expect(
+      placementBlock({
+        writeLimit: 1,
+        candidate: candidate({ pullRequest: { repository: WEB, number: 7 } }),
+        occupied: [occupying({ pullRequest: { repository: WEB, number: 8 } })],
+      }),
+    ).toBe("repository_busy");
+  });
+
   test("lets a writer start in another repository", () => {
     expect(
       placementBlock({
@@ -351,7 +371,24 @@ describe("placementBlock with two writers per repository", () => {
         candidate: candidate({ pullRequest: { repository: WEB, number: 7 } }),
         occupied: [occupying({ pullRequest: { repository: WEB, number: 7 } })],
       }),
-    ).toBe("repository_busy");
+    ).toBe("pull_request_busy");
+  });
+
+  test("tells the same pull request before the limit of writers", () => {
+    expect(
+      placementBlock({
+        writeLimit: 2,
+        candidate: candidate({ pullRequest: { repository: WEB, number: 7 } }),
+        occupied: [
+          occupying({ pullRequest: { repository: WEB, number: 7 } }),
+          occupying({
+            runId: "run-2",
+            workTreeOwnerId: "run-2",
+            pullRequest: { repository: WEB, number: 8 },
+          }),
+        ],
+      }),
+    ).toBe("pull_request_busy");
   });
 
   test("still blocks a writer while a review reads its pull request", () => {
