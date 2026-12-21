@@ -140,7 +140,7 @@ describe("the instructions of the factory stage", () => {
 
   test("tell the agent not to read the data of the factory with any tool, nor to fetch withheld text from it", () => {
     expect(instructions).toContain(
-      "- ファクトリーのデータ（DB、実行の記録、ログ、退避）は、どの道具（Bash、`sqlite3`、ファイルを読む道具など）でも読まないでください。作業のフォルダの中のファイルは、これに入りません。読まなかったために確かめられなかった点は、推測せず、最後のメッセージに書いてください。",
+      "- ファクトリーのデータ（DB、実行の記録、ログ、退避）は、どの道具（Bash、`sqlite3`、ファイルを読む道具など）でも読まないでください。作業のフォルダの中のファイルと、ファクトリーが頼みの文や道具で読むよう渡したファイル（パッチ、skill など）は、これに入りません。読まなかったために確かめられなかった点は、推測せず、最後のメッセージに書いてください。",
     );
     expect(instructions).toContain(
       "ほかの方法（`gh`、`curl`、`git`、ウェブ、ファクトリーの DB や実行の記録）でも取りに行かないでください。",
