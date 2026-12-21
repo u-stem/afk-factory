@@ -188,6 +188,14 @@ const REVIEW_BUSY_STATUSES: readonly WorkItemStatus[] = [
   "awaiting_input",
 ];
 
+// 修正の後の再レビューの判断を待つ間に、PR を確かめられるとしない、PR 後のレビューの項目の状態。
+// 判断は、レビューが報告を残した状態(`reported`)になるまで待つ(`judgeFixRereviewFromRecords`)。
+// 保留と失敗の間は、人が動かすまで判断が書かれないので、待たない(`REVIEW_BUSY_STATUSES` と同じ)。
+const REVIEW_AWAITING_REREVIEW_STATUSES: readonly WorkItemStatus[] = [
+  "in_review",
+  "reported",
+];
+
 // 設定のファイルを読んでいないリポジトリを、画面が読み直しを続ける理由にする長さ(ミリ秒)。
 // 登録の直後の着手の確かめが、取り込みを終えるのに十分で、読めない理由の間は、いつまでも続けない長さにする。
 const UNREAD_CONFIG_POLLING_MS = 60 * 1000;
@@ -478,7 +486,11 @@ export function createGetFactory(deps: {
         if (review !== null && REVIEW_BUSY_STATUSES.includes(review.status)) {
           return [];
         }
-        if (review !== null && awaitsFixRereview(review.id, settings)) {
+        if (
+          review !== null &&
+          REVIEW_AWAITING_REREVIEW_STATUSES.includes(review.status) &&
+          awaitsFixRereview(review.id, settings)
+        ) {
           return [];
         }
         return [

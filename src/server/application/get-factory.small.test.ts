@@ -2238,6 +2238,19 @@ describe("the pull requests that a person can check", () => {
     },
   );
 
+  // 保留と失敗の間は、再レビューの判断が書かれないので、判断を待たない。
+  test.each<WorkItemStatus>(["on_hold", "failed"])(
+    "lists a pull request whose %s review awaits a re-review after a fix",
+    async (status) => {
+      const { getFactory } = checkable({
+        reviewStatuses: { "item-1": status },
+        pendingRereviews: ["review-of-item-1"],
+      });
+
+      expect((await getFactory()).checkablePullRequests).toHaveLength(1);
+    },
+  );
+
   // 取り込みを控える間に修正が終わると、CI の記録が、修正の前の先頭のまま残る。
   test("leaves out a pull request whose CI was read before the latest run started", async () => {
     const { getFactory } = checkable({
