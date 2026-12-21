@@ -53,6 +53,13 @@ const SHARED_SHAPE_RULES_TEXT = [
   "- 変えた直後に、テストのコードも含めて、型の検査かコンパイルを行うコマンドを流してください。通ったまま進めて、壊れたまま次の変更に移らないでください。コマンドは、`.afk-factory/config.json` の `checks` か、リポジトリの案内にあります。",
 ].join("\n");
 
+// 既存の判定や決まりを写すときの作り方。実装と続きの実行に、同じ文を渡す。
+const COPIED_RULES_TEXT = [
+  "既存の判定や決まり(関数の条件、検査、頼みの文、文書の決まりなど)と同じことを、別の場所に書くか、変えるときは、次のように進めてください。",
+  "- 元と、ほかの写しを、検索してすべて見つけてください。境界(どの入力で結果が分かれるか)と文言が、揃っているかを確かめてください。",
+  "- できれば、写さずに元を呼んでください。写すしかないときは、揃っていることをテストで確かめ、どこを照らしたかを最後のメッセージに書いてください。",
+].join("\n");
+
 describe("implementPrompt", () => {
   test("fences the title and the description", () => {
     const prompt = implementPrompt(
@@ -181,6 +188,20 @@ describe("implementPrompt", () => {
     ).toBeGreaterThan(prompt.indexOf(FACTORY_RUNS_ALL_CHECKS));
   });
 
+  test("gives the whole rules about copying an existing rule", () => {
+    const prompt = implementPrompt({ title: "t", description: "" }, nonce);
+
+    expect(prompt).toContain(COPIED_RULES_TEXT);
+  });
+
+  test("puts the rules about copying before the fences", () => {
+    const prompt = implementPrompt({ title: "t", description: "" }, nonce);
+
+    expect(prompt.indexOf(COPIED_RULES_TEXT)).toBeLessThan(
+      prompt.indexOf(`<work-item-title-${NONCE}>`),
+    );
+  });
+
   test("puts the sentence about asking before the fences", () => {
     const prompt = implementPrompt({ title: "t", description: "" }, nonce);
 
@@ -261,6 +282,10 @@ describe("continuationPrompt", () => {
     expect(prompt().indexOf(SHARED_SHAPE_RULES_TEXT)).toBeGreaterThan(
       prompt().indexOf(FACTORY_RUNS_ALL_CHECKS),
     );
+  });
+
+  test("gives the whole rules about copying an existing rule", () => {
+    expect(prompt()).toContain(COPIED_RULES_TEXT);
   });
 
   test("tells why the run stopped", () => {
@@ -879,6 +904,13 @@ describe("revisionPrompt", () => {
     const prompt = revisionPrompt(ITEM, REQUEST, START, nonce);
 
     expect(prompt).not.toContain("ほかのファイルが使うものを変えるとき");
+  });
+
+  // 写しを照らす進め方も、実装と続きの実行にだけ頼む。
+  test("does not add the rules about copying an existing rule", () => {
+    const prompt = revisionPrompt(ITEM, REQUEST, START, nonce);
+
+    expect(prompt).not.toContain("既存の判定や決まり");
   });
 
   test("forbids reading the conversation of the pull request on GitHub", () => {
@@ -1820,6 +1852,10 @@ describe("fixPrompt", () => {
     expect(fixPrompt([FAILED], nonce)).not.toContain(
       "ほかのファイルが使うものを変えるとき",
     );
+  });
+
+  test("does not add the rules about copying an existing rule", () => {
+    expect(fixPrompt([FAILED], nonce)).not.toContain("既存の判定や決まり");
   });
 
   test("fences the name of a failing check", () => {

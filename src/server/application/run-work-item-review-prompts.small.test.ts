@@ -144,6 +144,12 @@ describe("reviewPrompt", () => {
       "この PR のコードは動かしません",
     );
   });
+
+  test("asks to check a copy of an existing rule against the original and the other copies", () => {
+    expect(task()).toContain(
+      "- 変更が、既存の判定や決まり(関数の条件、検査、頼みの文、文書の決まりなど)の写しを作るか変えるときは、元とほかの写しを検索してください。境界(どの入力で結果が分かれるか)か文言が食い違っていれば、指摘にしてください。",
+    );
+  });
 });
 
 describe("the prompts that continue", () => {

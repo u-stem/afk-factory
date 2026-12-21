@@ -84,6 +84,16 @@ describe("preReviewPrompt", () => {
       ),
     ).toEqual([true, true]);
   });
+
+  test("shares the viewpoint about copies of an existing rule with the review of a pull request", () => {
+    const copies = "元とほかの写しを検索してください。";
+
+    expect(
+      [task(), reviewPrompt(reviewInput(), () => "n1")].map((text) =>
+        text.includes(copies),
+      ),
+    ).toEqual([true, true]);
+  });
 });
 
 function reviewInput() {
