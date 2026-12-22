@@ -483,7 +483,7 @@ const CASES: readonly Case[] = [
       issueLabelSuffix:
         "The fixed end of the Issue label; it only goes with the setting, which is for the screen.",
       defaultCommitSignature:
-        "The default of the commit signature; it only goes with the setting, which is for the screen (docs/development/entries.md).",
+        "The default of the commit signature; it only goes with the setting, which this entry does not return (docs/development/entries.md).",
       blocked:
         "Start blocks carry repository details; the caller reads startBlocker of an item instead.",
       update:
@@ -546,7 +546,7 @@ const CASES: readonly Case[] = [
       textModel: MODEL_SETTING_HIDDEN,
       readinessModel: MODEL_SETTING_HIDDEN,
       commitSignature:
-        "The factory tells its own commits from those of a person by the signature, so an agent must not choose it; the user changes it on the screen only (docs/development/entries.md).",
+        "The factory tells its own commits from those of a person by the signature, so an agent must not choose it (docs/development/entries.md).",
     },
   },
   {
