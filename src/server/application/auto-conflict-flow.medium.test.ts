@@ -157,6 +157,7 @@ function reportReview() {
       headSha: PUSHED,
       mode: "executing",
       executed: true,
+      ranPrCode: true,
       previous: null,
       unstructured: false,
       truncated: false,
