@@ -53,6 +53,7 @@ import {
   parseStoredChangeSummary,
   stringifyChangeSummary,
 } from "@/server/infrastructure/change-summary";
+import { readConflictResolutions } from "@/server/infrastructure/db/conflict-resolution-reads";
 import type { AppDatabase } from "@/server/infrastructure/db/open-database";
 import {
   runs,
@@ -595,6 +596,9 @@ export function createSqliteRunRepository(db: AppDatabase): RunRepository {
         .orderBy(desc(runs.startedAt), desc(runs.id))
         .all();
     },
+
+    listConflictResolutions: (repository, prNumber) =>
+      readConflictResolutions(db, repository, prNumber),
 
     hasOtherOnBranch(runId, repository, branch) {
       return (

@@ -522,7 +522,7 @@ export function reviewPostConflictOf(body: unknown): ReviewPostConflict {
  * - `not_rereviewable`: 今は頼めない(省いて完了にしたままの項目でない、もう頼んだ、PR の今のレビューでない)
  * - `rereview_settings_off`: 「PR のレビュー」か「指摘の自動修正」が切れている
  * - `pull_request_not_open`: PR が閉じられたか、マージされたか、GitHub が返さない
- * - `head_moved`: PR の先頭が、修正の実行が push したコミットから動いた
+ * - `head_moved`: PR の先頭が、修正の実行が push したコミットから、ファクトリーの衝突の解消のほかで動いた
  * - `pull_request_approved`、`auto_merge_enabled`: PR が承認済みか、自動マージが設定されている
  * - `label_missing`、`label_not_yours`、`label_unverified`: レビューを頼んだラベルが、利用者の付けたものとして確かめられない
  */

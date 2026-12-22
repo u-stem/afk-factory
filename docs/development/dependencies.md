@@ -49,6 +49,8 @@
   - 確認方法: `overrides` を外して `bun install` し、`bun audit` が通ること
   - 確認方法: `COVERAGE=off bun test src/client/lib/phrases.small.test.ts` が通ること
     - budoux を読み込むと、linkedom を通して domutils も読み込まれる
+  - 確認方法: budoux の `translateHTMLString` が、例外を投げずに HTML を返すこと
+    - 画面は、linkedom を通らない入口だけを使う
 
 ## postcss-selector-parser
 

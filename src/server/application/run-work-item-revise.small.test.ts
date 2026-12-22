@@ -836,6 +836,7 @@ function setUp(options: Options = {}) {
       listByWorkItem: () => options.earlierRuns ?? [],
       lastPushedSha: () =>
         options.lastPushed === undefined ? REMOTE_HEAD : options.lastPushed,
+      listConflictResolutions: () => [],
       prBodies: (originRunId: string) => {
         copyReads.push(originRunId);
         return options.prCopies ?? [PR_PROSE];

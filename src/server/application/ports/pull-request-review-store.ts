@@ -56,6 +56,12 @@ export type PreviousReview = {
   readonly reviewId: string;
   /** 前のレビューがレビューした、PR の先頭のコミット。 */
   readonly headSha: string;
+  /**
+   * 前のレビューの準備のときに決めた、PR の変更の範囲。決められなかったときと、記録を読めないときは null。
+   *
+   * 修正の後の再レビューに渡す、変わったファイルの一覧を絞る材料の1つである(`readChangedFiles`)。
+   */
+  readonly changes: ReviewChanges | null;
   readonly report: ReviewReport;
   /**
    * 修正の実行が、前のレビューの指摘に返した答え。キーは、報告の中での指摘の位置(0 から数える)。

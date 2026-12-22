@@ -8,6 +8,7 @@ import type { FixRereviewStore } from "@/server/application/ports/fix-rereview-s
 import type { GithubAnswer } from "@/server/application/ports/github-repositories";
 import type { PullRequestSnapshot } from "@/server/application/ports/github-review-pull-requests";
 import type { PullRequestStatus } from "@/server/application/ports/pull-request-host";
+import type { RunRepository } from "@/server/application/ports/run-repository";
 import { createRequestRereview } from "@/server/application/request-rereview";
 import { createResolveReviewOrigin } from "@/server/application/resolve-review-origin";
 import { createStartFixRereviews } from "@/server/application/start-fix-rereviews";
@@ -37,6 +38,7 @@ const FIX_FINISHED = new Date("2026-12-11T10:00:00.000Z");
 const HEAD = "a".repeat(40);
 const PUSHED = "b".repeat(40);
 const MOVED = "c".repeat(40);
+const RESOLVED = "d".repeat(40);
 
 let db: AppDatabase;
 
@@ -233,6 +235,35 @@ function seed(
   return { reviewRunId, fixId };
 }
 
+// 修正の後に、ファクトリーの衝突の解消だけの実行が、`headSha` から `pushedSha` へ PR の先頭を進めたことにする。
+function addResolution(headSha: string, pushedSha: string) {
+  const id = `run-resolution-${pushedSha.slice(0, 1)}`;
+  createSqliteRunRepository(db).add({
+    id,
+    workItemId: "origin",
+    attempt: 3,
+    repository: "acme/blog",
+    branch: "feature/origin",
+    startedAt: FIX_FINISHED,
+    extensionRepository: null,
+    extensionSha: null,
+  });
+  createSqliteRunRepository(db).update(id, {
+    result: "succeeded",
+    prNumber: 1,
+    conflictHeadSha: headSha,
+    pushedSha,
+    finishedAt: FIX_FINISHED,
+  });
+  db.run(sql`UPDATE runs SET origin_run_id = 'run-origin' WHERE id = ${id}`);
+  db.run(
+    sql`INSERT INTO change_requests (id, work_item_id, origin_run_id, requested_at, run_id) VALUES (${`request-${id}`}, 'origin', 'run-origin', 1, ${id})`,
+  );
+  db.run(
+    sql`INSERT INTO change_request_entries (id, change_request_id, position, kind, body) VALUES (${`entry-${id}`}, ${`request-${id}`}, 0, 'auto_conflict', 'Resolve')`,
+  );
+}
+
 function snapshot(
   overrides: Partial<PullRequestSnapshot> = {},
 ): PullRequestSnapshot {
@@ -297,6 +328,8 @@ function setUp(
     readonly store?: Partial<FixRereviewStore>;
     /** 作業項目の読み出しを、偽物にする。 */
     readonly workItems?: { readonly findById: () => undefined };
+    /** 衝突の解消の記録の読み出しを、偽物にする。 */
+    readonly runs?: Pick<RunRepository, "listConflictResolutions">;
   } = {},
 ) {
   const world: World = {
@@ -322,6 +355,7 @@ function setUp(
     store,
     waits,
     workItems: overrides.workItems ?? createSqliteWorkItemRepository(db),
+    runs: overrides.runs ?? createSqliteRunRepository(db),
     products: createSqliteProductRepository(db, {
       clock: systemClock,
       entry: "api",
@@ -411,6 +445,21 @@ describe("starting a re-review after a fix", () => {
     expect([world.mayStart, world.reads]).toEqual([1, 1]);
   });
 
+  test("starts after two conflict resolutions moved the head on from the fix", async () => {
+    const { reviewRunId, fixId } = seed();
+    addResolution(PUSHED, RESOLVED);
+    addResolution(RESOLVED, MOVED);
+    const { world, run } = setUp();
+    world.snapshot = () => ({ ok: true, value: snapshot({ headSha: MOVED }) });
+
+    await run();
+
+    expect([reviewItemStatus(), decision(reviewRunId)]).toEqual([
+      [["todo"]],
+      [["started", fixId]],
+    ]);
+  });
+
   test("does not touch the consent of the label", async () => {
     seed();
     db.run(
@@ -493,6 +542,20 @@ describe("skipping the re-review after a fix of nits", () => {
     });
   });
 
+  test("starts the re-review when a conflict resolution moved the head after the fix", async () => {
+    const { reviewRunId, fixId } = seedNits();
+    addResolution(PUSHED, MOVED);
+    const { world, run } = setUp();
+    world.snapshot = () => ({ ok: true, value: snapshot({ headSha: MOVED }) });
+
+    await run();
+
+    expect({
+      status: reviewItemStatus(),
+      decision: decision(reviewRunId),
+    }).toEqual({ status: [["todo"]], decision: [["started", fixId]] });
+  });
+
   test("still refuses when the head is not the commit the fix run pushed", async () => {
     const { reviewRunId } = seedNits();
     const { world, run } = setUp();
@@ -526,6 +589,7 @@ describe("skipping the re-review after a fix of nits", () => {
       settings: { get: () => world.settings },
       store,
       workItems: createSqliteWorkItemRepository(db),
+      runs: createSqliteRunRepository(db),
       products: createSqliteProductRepository(db, {
         clock: systemClock,
         entry: "api",
@@ -711,6 +775,18 @@ describe("refusing to start a re-review after a fix", () => {
 
   test("the head is not the commit the fix run pushed", async () => {
     const result = await refusedWith((world) => {
+      world.snapshot = () => ({
+        ok: true,
+        value: snapshot({ headSha: MOVED }),
+      });
+    });
+
+    expect(result.outcome).toBe("head_moved");
+  });
+
+  test("a person pushed after a conflict resolution", async () => {
+    const result = await refusedWith((world) => {
+      addResolution(PUSHED, RESOLVED);
       world.snapshot = () => ({
         ok: true,
         value: snapshot({ headSha: MOVED }),
@@ -1136,6 +1212,30 @@ describe("a change while the pull request is read", () => {
 });
 
 describe("errors", () => {
+  test("decides nothing while the records of the conflict resolutions cannot be read, and starts in a later round", async () => {
+    const { reviewRunId, fixId } = seed();
+    const failure = new Error("the records are broken");
+    let broken = true;
+    const { world, run } = setUp({
+      runs: {
+        listConflictResolutions: () => {
+          if (broken) throw failure;
+          return [];
+        },
+      },
+    });
+
+    await run();
+    const first = [reviewItemStatus(), decision(reviewRunId), world.errors];
+    broken = false;
+    await run();
+
+    expect({ first, second: decision(reviewRunId) }).toEqual({
+      first: [[["reported"]], [[null, null]], [failure]],
+      second: [["started", fixId]],
+    });
+  });
+
   test("passes the error of one finding on and goes on to the next", async () => {
     seed();
     seed({

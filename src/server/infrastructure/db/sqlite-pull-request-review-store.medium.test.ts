@@ -743,7 +743,22 @@ describe("findRereview", () => {
       answers: new Map(),
       trusted: false,
       ranCode: false,
+      changes: null,
     });
+  });
+
+  test("returns the range of the changes of the previous review", () => {
+    const changes = { base: "b".repeat(40), files: ["src/cache.ts"] };
+    store.record(review({ createdAt: EARLIER }));
+    store.recordChanges("run-1", changes);
+    audit("run-1");
+    db.run(
+      sql`UPDATE runs SET review_report = ${stringifyReviewReport(report("First"))} WHERE id = 'run-1'`,
+    );
+
+    expect(store.findRereview("run-2", "PR_1").previous?.changes).toEqual(
+      changes,
+    );
   });
 
   test("says that the previous review ran the code when it ran without stopping", () => {

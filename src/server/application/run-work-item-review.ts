@@ -34,6 +34,7 @@ import {
 } from "@/server/application/run-work-item-review-summary";
 import { createRunUsage } from "@/server/application/run-work-item-usage";
 import { ranCommandDuring } from "@/server/domain/agent-commands";
+import type { ConflictResolution } from "@/server/domain/conflict-resolution-chain";
 import {
   fixConsentedHead,
   fixDiffBase,
@@ -49,6 +50,7 @@ import {
   type ReviewChanges,
   type ReviewReport,
   type ReviewTriage,
+  type ReviewTrigger,
   unstructuredReviewReport,
 } from "@/server/domain/pull-request-review";
 import { isSameRepository } from "@/server/domain/repository-identity";
@@ -95,18 +97,19 @@ const SETUP_FAILED_REASON =
  * 0. 実行を始める前に受けた、残してあるラベルの付け直しを、今の同意にする(`adoptKeptRelabel`)。項目の PR の記録を読む。記録が別の項目に結び直されていれば(ラベルの付け直しで新しい項目ができた)、実行を失敗にせず、作業項目を中止にする(履歴の理由は `pr_taken`)。同じ PR を、2つの項目がレビューしないため
  * 1. 複製を最新にし、既定のブランチの先頭を決める。指示と拡張と設定は、PR の先頭ではなく、この先頭から読む。PR を書いた人が、指示を差し替えられないため
  * 2. PR の今の姿を読み直す。閉じられたか、マージされていれば、実行を失敗にせず、作業項目を中止にする(履歴の理由は `pr_closed`)。結果が出たレビューの実行がすでにある項目は、完了にする(理由は `pr_merged` か `pr_closed`)。読めなければ `setup_failed`
- *    読み直した答えから、方式(`judgeReviewMode`)を決める。足したときの記録では決めない。ただし、ラベルを付けたときの先頭から動いた PR は、読むだけにする
+ *    読み直した答えから、方式(`judgeReviewMode`)を決める。足したときの記録では決めない。ただし、ラベルを付けたときの先頭から、ファクトリーの衝突の解消のほかで動いた PR は、読むだけにする
+ *    衝突の解消の記録は、先頭を取り込んだ後に読む。返信を受けた再レビューでは、同意を解消まで延ばさない
  *    返信を受けた再レビューは、ほかの人の返信が1つでもあれば、読むだけにする(`rereviewMode`)。返信は、同意を書き換えないので、修正で先頭が動いた PR は、元の決まりで、すでに読むだけである
  * 3. PR の先頭のコミットを、複製に取り込む(`fetchPullRequestHead`)。同じリポジトリのブランチの PR も、フォークの PR も、リポジトリの側の参照から取り込む
  *    取り込んだコミットが、読み直した先頭と違えば、少し待って、3回まで読み直す。それでも違えば失敗にする。PR が動いている間は、レビューしない
  * 4. PR の先頭のコミットから、手元のブランチと作業のフォルダを作る。信頼しない木として作る(`createWorktree`)。サブモジュールは取り出さない
- *    修正の後の再レビュー(`fix`)は、同意した先頭を書き換えずに、修正の実行が push したコミットにだけ、同意を延ばして方式を決める(`fixConsentedHead`)。延ばすのは、指摘を書いたレビューがコードを動かす方式で、修正の実行が、そのレビューした先頭から始まったときだけである。PR の先頭が、push したコミットと違えば、読むだけになる
+ *    修正の後の再レビュー(`fix`)は、同意した先頭を書き換えずに、修正の実行が push したコミットに、同意を延ばして方式を決める(`fixConsentedHead`)。延ばすのは、指摘を書いたレビューがコードを動かす方式で、修正の実行が、そのレビューした先頭から始まったときだけである。PR の先頭が、push したコミットでも、そこから衝突の解消だけで進んだ先でもなければ、読むだけになる
  * 5. レビューする範囲の大きさと印を、変更の要約として実行に書く(`readReviewChangeSummary`)。記録するだけで、読めなければ書かず、準備はそのまま進める
  *    先頭のコミットの CI の結果も、このとき読む(`reviewCiOf`)。頼みに写す。読めなくても、準備は失敗にしない。渡せないものとして頼む
  *    `package.json` の直接の依存の版が変わっていれば、npm のレジストリを読み、事実を頼みに写す(`checkDependencyUpdates`)。レジストリを読めなくても、準備は失敗にしない
  *    ファクトリーの記録で、PR を作った作業項目が決まれば、元の依頼も頼みに写す(`readOriginRequest`)
  * 6. 実行の記録(PR の先頭、設定のコミット、方式、きっかけ)を書く。再レビューは、受け取り待ちの印を消し、きっかけになった返信を、この記録に結ぶ(`PullRequestReviewStore.record`)
- *    続けて、5. で決めた変更の範囲を記録に書く(`recordChanges`)。決められなければ null を書く。エージェントに返す差分と、読まなかったファイルを数える元にする
+ *    続けて、5. で決めた変更の範囲を記録に書く(`recordChanges`)。決められなければ null を書く。エージェントに返す差分と、読まなかったファイルを数える元にし、後の再レビューが、変わったファイルの一覧を絞る元にする(`readChangedFiles`)
  * `setup` は、ここでは流さない。コードを動かしてよいと判断した後に、流す。
  *
  * @param flow 実行の流れ。
@@ -154,6 +157,7 @@ export async function prepareReview(flow: RunFlow): Promise<PreparedRun> {
     rereview.trigger === "fix" && rereview.fix != null
       ? fixConsentedHead(rereview.fix)
       : null,
+    rereview.trigger,
   );
   // 返信を受けた再レビューは、ほかの人の返信が1つでもあれば、読むだけにする。
   const mode = rereviewMode(pinned.mode, rereview.trigger, rereview.replies);
@@ -207,10 +211,10 @@ export async function prepareReview(flow: RunFlow): Promise<PreparedRun> {
     checks.ok ? (checks.value ?? undefined) : undefined,
     pinned.headSha,
   );
-  // 修正の後の再レビューには、修正が変えたファイルの一覧を渡す。前のレビューの先頭は、ファクトリーの記録から取る。
+  // 修正の後の再レビューには、修正が変えたファイルの一覧を渡す。前のレビューの先頭と変更の範囲は、ファクトリーの記録から取る。
   const changedFiles =
     rereview.trigger === "fix" && rereview.previous !== null
-      ? await readChangedFiles(flow, rereview.previous.headSha, pinned.headSha)
+      ? await readChangedFiles(flow, rereview.previous, pinned.headSha, changes)
       : null;
   stop.check();
   deps.reviews.record({
@@ -262,12 +266,35 @@ function touchesUiOf(changes: ReviewChanges | null): boolean {
   return changes !== null && touchesUiCode(changes.files);
 }
 
+// 同意を延ばしてよい、衝突の解消だけの実行の記録。先頭を取り込んだ後に読む。再レビューを始めた後に終わった解消も、拾うためである。
+// 返信を受けた再レビューは、同意を延ばさない。記録を読めなければ、延ばさずに進める。先頭が動いていれば、読むだけになる。
+function consentedResolutions(
+  { deps, run }: RunFlow,
+  location: PullRequestTarget,
+  trigger: ReviewTrigger,
+): readonly ConflictResolution[] {
+  if (trigger === "reply") return [];
+  try {
+    return deps.runs.listConflictResolutions(
+      location.repository,
+      location.number,
+    );
+  } catch (error) {
+    deps.logError(
+      `Failed to read the conflict resolutions of the pull request of review run ${run.id}:`,
+      error,
+    );
+    return [];
+  }
+}
+
 // PR を読み直し、先頭のコミットを複製に取り込んで、レビューする先頭と方式を決める。
 // GitHub の答えの先頭と、取り込んだ参照の先頭が食い違えば、少し待って読み直す。3回まで試す。
 async function pinPullRequest(
   flow: RunFlow,
   location: PullRequestTarget,
   fixConsentedHeadSha: string | null,
+  trigger: ReviewTrigger,
 ): Promise<
   Pick<ReviewContext, "headSha" | "mode" | "viewerLogin"> & {
     readonly baseRefName: string | null;
@@ -331,6 +358,7 @@ async function pinPullRequest(
           headSha: fetched.sha,
           headShaAtLabel: location.headShaAtLabel,
           fixConsentedHeadSha,
+          resolutions: consentedResolutions(flow, location, trigger),
         }),
       };
     }

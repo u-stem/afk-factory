@@ -2,7 +2,10 @@ import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 
 import { sql } from "drizzle-orm";
 
-import type { NewRun } from "@/server/application/ports/run-repository";
+import type {
+  NewRun,
+  RunChanges,
+} from "@/server/application/ports/run-repository";
 import type { NewWorkItem } from "@/server/domain/work-item";
 import type { AppDatabase } from "@/server/infrastructure/db/open-database";
 import { workItemStatusChanges } from "@/server/infrastructure/db/schema";
@@ -1985,5 +1988,100 @@ describe("listPullRequestCreations", () => {
         .listPullRequestCreations("acme/web", 7)
         .map((creation) => creation.runId),
     ).toEqual(["run-2", "run-1"]);
+  });
+});
+
+describe("listConflictResolutions", () => {
+  const HEAD = "a".repeat(40);
+  const PUSHED = "b".repeat(40);
+
+  // PR を作った実行 run-1 への、中身の種別が `kinds` の依頼で始めた修正の実行を足す。
+  function addResolution(
+    kinds: readonly string[],
+    changes: RunChanges = {},
+    repository = "acme/web",
+  ) {
+    addWorkItem("item-a");
+    createSqliteRunRepository(db).add(newRun("run-1", { repository }));
+    addRevisionRun("run-2", "item-a", "run-1", { repository });
+    createSqliteRunRepository(db).update("run-2", {
+      prNumber: 7,
+      conflictHeadSha: HEAD,
+      pushedSha: PUSHED,
+      ...changes,
+    });
+    db.run(
+      sql`INSERT INTO change_requests (id, work_item_id, origin_run_id, requested_at, run_id) VALUES ('request-1', 'item-a', 'run-1', 1, 'run-2')`,
+    );
+    for (const [position, kind] of kinds.entries()) {
+      db.run(
+        sql`INSERT INTO change_request_entries (id, change_request_id, position, kind, body) VALUES (${`entry-${position}`}, 'request-1', ${position}, ${kind}, 'Body')`,
+      );
+    }
+  }
+
+  function list(repository = "acme/web", prNumber = 7) {
+    return createSqliteRunRepository(db).listConflictResolutions(
+      repository,
+      prNumber,
+    );
+  }
+
+  test.each([
+    ["the factory queued", ["auto_conflict"]],
+    ["a person asked for", ["conflict"]],
+    ["both asked for", ["conflict", "auto_conflict"]],
+  ])("returns once the run of a resolution that %s", (_who, kinds) => {
+    addResolution(kinds);
+
+    expect(list()).toEqual([{ headSha: HEAD, pushedSha: PUSHED }]);
+  });
+
+  test.each([
+    ["a request of a person", "screen"],
+    ["a comment on GitHub", "review_comment"],
+    ["a finding of a review", "review_finding"],
+    ["an unknown kind", "something_else"],
+  ])("does not return a run that also carried %s", (_what, kind) => {
+    addResolution(["auto_conflict", kind]);
+
+    expect(list()).toEqual([]);
+  });
+
+  test("does not return a run whose request has no entry", () => {
+    addResolution([]);
+
+    expect(list()).toEqual([]);
+  });
+
+  test("does not return a run whose request cannot be found", () => {
+    addResolution(["auto_conflict"]);
+    db.run(sql`UPDATE change_requests SET run_id = NULL`);
+
+    expect(list()).toEqual([]);
+  });
+
+  test("does not return a run that did not push", () => {
+    addResolution(["auto_conflict"], { pushedSha: null });
+
+    expect(list()).toEqual([]);
+  });
+
+  test("does not return a run that had no conflict to resolve", () => {
+    addResolution(["auto_conflict"], { conflictHeadSha: null });
+
+    expect(list()).toEqual([]);
+  });
+
+  test("does not return a run on another pull request", () => {
+    addResolution(["auto_conflict"]);
+
+    expect([list("acme/web", 8), list("acme/api", 7)]).toEqual([[], []]);
+  });
+
+  test("does not tell the letter case of the repository", () => {
+    addResolution(["auto_conflict"], {}, "Acme/Web");
+
+    expect(list("acme/WEB")).toEqual([{ headSha: HEAD, pushedSha: PUSHED }]);
   });
 });
