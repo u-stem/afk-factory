@@ -450,11 +450,19 @@ describe("factoryRecord with a mutation test", () => {
     activeMs: 0,
   };
 
+  // 指摘を直せず、先頭を替えなかった記録。
+  const NOT_FIXED: FinishedPrePrReviewFix = {
+    ...FIX,
+    outcome: "not_fixed",
+    reason: "verification_failed",
+    fixedHeadSha: null,
+  };
+
   // 記録のうち、ミューテーションテストの行。修正の実行では、PR を作った実行が `run-1` である。
   function linesOf(input: {
     readonly tests: readonly MutationTest[];
     readonly head?: string;
-    readonly fixed?: boolean;
+    readonly fix?: FinishedPrePrReviewFix;
     readonly revision?: boolean;
   }): string[] {
     const base = fakeContext(NOW);
@@ -469,7 +477,7 @@ describe("factoryRecord with a mutation test", () => {
         mutationTests: createFakeMutationTests(input.tests),
         prePrReviews: createFakePrePrReviews(
           [],
-          input.fixed === true ? [FIX] : [],
+          input.fix === undefined ? [] : [input.fix],
         ),
       },
     });
@@ -496,7 +504,7 @@ describe("factoryRecord with a mutation test", () => {
       linesOf({
         tests: [tested(LATER_HEAD, 9), tested(HEAD, 4)],
         head: FIXED_HEAD,
-        fixed: true,
+        fix: FIX,
       }),
     ).toEqual([
       `${LINE}4件、PR 前のレビューに渡した生き残り1件。PR 前のレビューの指摘を直す前の結果です`,
@@ -520,13 +528,29 @@ describe("factoryRecord with a mutation test", () => {
       linesOf({
         tests: [tested(HEAD, 4)],
         head: LATER_HEAD,
-        fixed: true,
+        fix: FIX,
         revision: true,
       }),
     ).toEqual([
       `${LINE}4件、PR 前のレビューに渡した生き残り1件。PR を作ったときの、PR 前のレビューの指摘を直す前の結果です`,
     ]);
   });
+
+  test.each([
+    ["the run that creates the pull request", { head: HEAD }, ""],
+    [
+      "a revision",
+      { head: LATER_HEAD, revision: true },
+      "。PR を作ったときの結果です",
+    ],
+  ] as const)(
+    "does not call the result one before the fix when the findings were not fixed, in %s",
+    (_case, input, note) => {
+      expect(
+        linesOf({ tests: [tested(HEAD, 4)], fix: NOT_FIXED, ...input }),
+      ).toEqual([`${LINE}4件、PR 前のレビューに渡した生き残り1件${note}`]);
+    },
+  );
 
   test.each([
     ["there is no record", { tests: [] }],
