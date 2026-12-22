@@ -2,7 +2,7 @@
  * 開いた画面を axe-core で調べる。
  *
  * 失敗にするのは、影響が `serious` と `critical` の違反だけである。
- * 見た目の決まりとして受け入れた違反は、`ACCEPTED` に理由を添えて並べる。
+ * 受け入れた違反は、`ACCEPTED` に理由を添えて並べる。
  */
 
 import AxeBuilder from "@axe-core/playwright";
