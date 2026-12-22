@@ -1459,6 +1459,7 @@ describe("createExtensionStore", () => {
       ["settings.json"],
       ["settings.no-hooks.json"],
       ["settings.deny-tools.json"],
+      ["settings.read-guard.json"],
     ])("%s turns off the shell commands in skill bodies", async (file) => {
       const { merged, sha } = await mergedWith({ "README.md": "x" });
 

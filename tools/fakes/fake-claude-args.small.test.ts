@@ -6,6 +6,7 @@ import {
   SETTINGS_FILE,
   SETTINGS_NO_HOOKS_FILE,
 } from "@/server/domain/extension";
+import { SETTINGS_READ_GUARD_FILE } from "@/server/domain/read-guard";
 import { claudeArgs } from "@/server/infrastructure/agent/claude-runner";
 
 import { agentRequest } from "./agent-request-fixtures";
@@ -58,6 +59,11 @@ const VARIANTS = [
     "a launch that denies the tool calls",
     { denyToolCalls: true },
     { settings: `/ext/${SETTINGS_DENY_TOOLS_FILE}` },
+  ],
+  [
+    "a read-only launch that has the tools of the work",
+    { readOnly: true, sharesWorkTools: true },
+    { settings: `/ext/${SETTINGS_READ_GUARD_FILE}` },
   ],
   [
     "a launch that asks for a shape",

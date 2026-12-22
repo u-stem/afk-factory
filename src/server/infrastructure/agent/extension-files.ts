@@ -50,6 +50,11 @@ import {
   SHELL_ENV_FILE,
   type StageExtensions,
 } from "@/server/domain/extension";
+import {
+  GUARDED_READ_TOOLS,
+  READ_GUARD_SCRIPT_FILE,
+  SETTINGS_READ_GUARD_FILE,
+} from "@/server/domain/read-guard";
 import { COMMIT_TRAILER } from "@/server/domain/run";
 import {
   describeDroppedKeys,
@@ -58,6 +63,7 @@ import {
 } from "@/server/infrastructure/agent/frontmatter-normalise";
 import { removeInstructionNotes } from "@/server/infrastructure/agent/instruction-notes";
 import { gitBlobId } from "@/server/infrastructure/git/blob-id";
+import { shellWord } from "@/server/infrastructure/process/shell-word";
 
 // 本体のファイルは、サーバーのソースと一緒に置き、実行時にこのファイルからの相対で読む。
 const FACTORY_STAGE_DIR = join(import.meta.dir, "factory-stage");
@@ -129,6 +135,40 @@ const writtenDenyToolsSettingsSchema = writtenSettingsSchema.extend({
   }),
 });
 
+const writtenReadGuardSettingsSchema = writtenSettingsSchema.extend({
+  hooks: z.object({
+    PreToolUse: z.tuple([
+      z.object({
+        matcher: z.literal("*"),
+        hooks: z.tuple([
+          z.object({
+            type: z.literal("command"),
+            command: z.string(),
+            timeout: z.number(),
+            onFailure: z.literal("block"),
+          }),
+        ]),
+      }),
+    ]),
+  }),
+});
+
+// 読む道具だけを通すフックを、諦めるまでの秒数。過ぎたら、呼び出しは止まる(`onFailure`)。負荷が高いときも、Bun の起動が間に合う長さにする。
+const READ_GUARD_TIMEOUT_SECONDS = 30;
+
+// 読む道具だけを通すフックのコマンド。`dir` は、スクリプトを書いた `ext/` の絶対パス。
+// - `ext/` に移ってから Bun を起こす。フックは作業のフォルダで動き、Bun はそこの `bunfig.toml` を読む。PR が書いた `preload` のコードを、動かさないため
+// - Bun は、サーバーを動かしているものを、絶対パスで起こす。`PATH` の探し方に頼らないため
+// - 移れないか、Bun を起こせないか、スクリプトが倒れたら、2 で終わる。0 と 2 のほかの終わりは、`onFailure` だけが止めるため
+function readGuardCommand(dir: string): string {
+  const script = [
+    process.execPath,
+    join(dir, READ_GUARD_SCRIPT_FILE),
+    ...GUARDED_READ_TOOLS,
+  ].map(shellWord);
+  return `cd ${shellWord(dir)} && ${script.join(" ")} || exit 2`;
+}
+
 // どの道具の呼び出しも断る、`PreToolUse` のフックの答え。許可のモードが `bypassPermissions` でも、`deny` は効く。
 // 同じ呼び出しに別のフックが `allow` を返しても、`deny` が勝つ(claude 2.1.353 で、plugin のフックの `allow` と、設定の中の `allow` の前後に置いた場合を確かめた)。
 const DENY_TOOLS_DECISION = JSON.stringify({
@@ -141,6 +181,8 @@ const DENY_TOOLS_DECISION = JSON.stringify({
 });
 
 // 答えは、標準出力に1行で書く。答えに単引用符を含まないので、そのまま囲める。
+// `onFailure` は付けない。設定を書くときには claude の版が分からず、古い版は、知らない項目のある設定をまるごと無視しうるため。
+// `echo` はシェルの組み込みなので、起動の失敗は、ほぼない。
 const DENY_TOOLS_COMMAND = `echo '${DENY_TOOLS_DECISION}'`;
 
 // z.record は `__proto__` のキーを黙って捨てるので使わない。捨てたことを記録に残すため、キーはそのまま読む。
@@ -241,6 +283,11 @@ export const FACTORY_PR_TEMPLATE: string = FACTORY_FILES.prTemplate;
 // 本体のシェルのファイル。実行ごとに `ext/` へ写す。
 const FACTORY_SHELL_ENV: string = await Bun.file(
   join(FACTORY_STAGE_DIR, SHELL_ENV_FILE),
+).text();
+
+// 本体の、読む道具だけを通すフックのスクリプト。実行ごとに `ext/` へ写す。
+const FACTORY_READ_GUARD: string = await Bun.file(
+  join(FACTORY_STAGE_DIR, READ_GUARD_SCRIPT_FILE),
 ).text();
 
 // 読めずに捨てた部品の理由。`path` は、リポジトリ直下からのパス。
@@ -1094,7 +1141,7 @@ async function writeBaseWithPlugin(
   return { dir, pluginDir };
 }
 
-// 空にした `ext/` に、指示、シェルのファイル、設定、MCP の設定を書き、そのフォルダを返す。
+// 空にした `ext/` に、指示、シェルのファイル、読む道具だけを通すフックのスクリプト、設定、MCP の設定を書き、そのフォルダを返す。
 // 前の書き込みの skill とサブエージェントが残ると、`system/init` に現れて食い違いになるため、先に空にする。
 async function writeBase(
   runDir: string,
@@ -1104,6 +1151,7 @@ async function writeBase(
   rmSync(dir, { recursive: true, force: true });
   await Bun.write(join(dir, "instructions.md"), merged.instructions);
   await Bun.write(join(dir, SHELL_ENV_FILE), FACTORY_SHELL_ENV);
+  await Bun.write(join(dir, READ_GUARD_SCRIPT_FILE), FACTORY_READ_GUARD);
   await writeSettings(dir, merged);
   await Bun.write(
     join(dir, "mcp.json"),
@@ -1127,9 +1175,10 @@ async function writeBase(
   return dir;
 }
 
-// 設定を3つ書き、読み戻して検証する。形が違えば例外になる。
+// 設定を4つ書き、読み戻して検証する。形が違えば例外になる。
 // 2つ目は、1つ目に `disableAllHooks` だけを足したもの。道具を1つも渡さない起動が使う(`SETTINGS_NO_HOOKS_FILE`)。
 // 3つ目は、1つ目に、どの道具の呼び出しも断るフックだけを足したもの。道具を渡したまま、道具を使わせずに答えさせる起動が使う(`SETTINGS_DENY_TOOLS_FILE`)。
+// 4つ目は、1つ目に、読む道具だけを通すフックだけを足したもの。動かす起動と同じ道具を渡したまま、読むだけの起動が使う(`SETTINGS_READ_GUARD_FILE`)。
 // どの段の設定も、これらのキーを持ち込めない。権限の規則しか読まないため。
 async function writeSettings(
   dir: string,
@@ -1164,6 +1213,29 @@ async function writeSettings(
         },
       },
       writtenDenyToolsSettingsSchema,
+    ],
+    [
+      SETTINGS_READ_GUARD_FILE,
+      {
+        ...settings,
+        hooks: {
+          PreToolUse: [
+            {
+              matcher: "*",
+              hooks: [
+                {
+                  type: "command",
+                  command: readGuardCommand(dir),
+                  timeout: READ_GUARD_TIMEOUT_SECONDS,
+                  // フックの失敗(起動の失敗、時間切れなど)を、呼び出しを止める側に倒す。claude 2.1.295 からある(`supportsReadGuard`)。
+                  onFailure: "block",
+                },
+              ],
+            },
+          ],
+        },
+      },
+      writtenReadGuardSettingsSchema,
     ],
   ] as const) {
     const path = join(dir, file);

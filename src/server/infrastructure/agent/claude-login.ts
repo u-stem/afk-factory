@@ -7,6 +7,7 @@ import type { FactoryStatus } from "@/server/application/ports/factory-status";
 import { mergeUsageWindows } from "@/server/domain/usage-window";
 import { childEnv } from "@/server/infrastructure/process/child-env";
 import type { ProcessRegistry } from "@/server/infrastructure/process/process-registry";
+import { shellWord } from "@/server/infrastructure/process/shell-word";
 import { runCommand } from "@/server/infrastructure/process/spawn-command";
 
 // `claude auth status` を諦めるまでの既定のミリ秒。手元の設定を読むだけで、ネットワークを待たない。
@@ -35,14 +36,6 @@ function parseAuthStatus(stdout: string) {
     loggedIn: parsed.data.loggedIn,
     expiresAt: expiresAt === null ? null : new Date(expiresAt),
   };
-}
-
-// 引用符なしでシェルに貼っても、そのまま1語として読まれる文字。
-const SHELL_SAFE = /^[A-Za-z0-9_\-./:@%+=,]+$/;
-
-// シェルの1語にする。安全な文字だけなら、そのまま返す。そうでなければ単一引用符で囲み、`'` は `'\''` にする。
-function shellWord(text: string): string {
-  return SHELL_SAFE.test(text) ? text : `'${text.replaceAll("'", "'\\''")}'`;
 }
 
 /**
