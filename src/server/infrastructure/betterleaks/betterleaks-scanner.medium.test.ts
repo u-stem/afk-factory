@@ -72,6 +72,19 @@ describe("createBetterleaksScanner", () => {
       });
     });
 
+    test("reports a file whose name matches a rule for each commit that changes it", async () => {
+      const first = commit({ "certs/prod.p12": "x\n" });
+      const second = commit({ "certs/prod.p12": "y\n" });
+
+      const result = await scan(second);
+
+      expect(
+        result.kind === "found"
+          ? result.findings.map((finding) => finding.commit).toSorted()
+          : [],
+      ).toEqual([first, second].toSorted());
+    });
+
     test("finds a secret that a later commit removed", async () => {
       commit({ "a.txt": `token = "${TOKEN}"\n` });
       const head = commit({ "a.txt": "gone\n" });
