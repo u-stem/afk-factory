@@ -55,9 +55,16 @@ const SHARED_SHAPE_RULES_TEXT = [
 
 // 既存の判定や決まりを写すときの作り方。実装と続きの実行に、同じ文を渡す。
 const COPIED_RULES_TEXT = [
-  "既存の判定や決まり(関数の条件、検査、頼みの文、文書の決まりなど)と同じことを、別の場所に書くか、変えるときは、次のように進めてください。",
-  "- 元と、ほかの写しを、検索してすべて見つけてください。境界(どの入力で結果が分かれるか)と文言が、揃っているかを確かめてください。",
+  "既存の判定や決まり(関数の条件、検査、頼みの文、文書の決まりなど)と同じことを、別の場所に書くか、変えるとき(場合や値を足すときも)は、次のように進めてください。",
+  "- 元と、ほかの写しを、変える前の語で検索し、コメントや文書の別の節まで、すべて見つけてください。件数や値の並び、境界(どの入力で結果が分かれるか)、文言を揃えてください。",
   "- できれば、写さずに元を呼んでください。写すしかないときは、揃っていることをテストで確かめ、どこを照らしたかを、要約が1〜2文のときもその中で、最後のメッセージに書いてください。",
+].join("\n");
+
+// 流用した関数に誤りを見つけたときの進め方。実装と続きの実行に、同じ文を渡す。
+const KNOWN_FLAW_RULES_TEXT = [
+  "使うか変える既存の関数に誤りがあると分かったら、直すか残すかによらず、次のように進めてください。",
+  "- その関数の呼び出し元を、検索してすべて見つけ、呼び出し元ごとに、その誤りで何が起きるか(誤った結果、黙った見落としなど)を確かめてください。同じ原因で誤る、ほかの入力も確かめてください。",
+  "- 誤りを残すときは、影響する呼び出し元と、そこで起きることを、すべて最後のメッセージに書いてください。",
 ].join("\n");
 
 describe("implementPrompt", () => {
@@ -194,6 +201,15 @@ describe("implementPrompt", () => {
     expect(prompt).toContain(COPIED_RULES_TEXT);
   });
 
+  test("gives the whole rules about a known flaw in a reused function before the fences", () => {
+    const prompt = implementPrompt({ title: "t", description: "" }, nonce);
+
+    expect(prompt).toContain(`\n\n${KNOWN_FLAW_RULES_TEXT}\n\n`);
+    expect(prompt.indexOf(KNOWN_FLAW_RULES_TEXT)).toBeLessThan(
+      prompt.indexOf(`<work-item-title-${NONCE}>`),
+    );
+  });
+
   test("puts the rules about copying before the fences", () => {
     const prompt = implementPrompt({ title: "t", description: "" }, nonce);
 
@@ -286,6 +302,10 @@ describe("continuationPrompt", () => {
 
   test("gives the whole rules about copying an existing rule", () => {
     expect(prompt()).toContain(COPIED_RULES_TEXT);
+  });
+
+  test("gives the whole rules about a known flaw in a reused function", () => {
+    expect(prompt()).toContain(`\n\n${KNOWN_FLAW_RULES_TEXT}\n\n`);
   });
 
   test("tells why the run stopped", () => {
@@ -951,11 +971,25 @@ describe("revisionPrompt", () => {
     );
   });
 
+  test("tells to compare a layout that leaves no space", () => {
+    const prompt = revisionPrompt(ITEM, REQUEST, START, nonce);
+
+    expect(prompt).toContain(
+      "\n\n見た目の直しで空きを残すときは、空きを残さない置き方と比べてください。それでも残すなら、比べた置き方と残す理由を、後で頼む答えに書いてください。\n\n",
+    );
+  });
+
   // 写しを照らす進め方も、実装と続きの実行にだけ頼む。
   test("does not add the rules about copying an existing rule", () => {
     const prompt = revisionPrompt(ITEM, REQUEST, START, nonce);
 
     expect(prompt).not.toContain("既存の判定や決まり");
+  });
+
+  test("does not add the rules about a known flaw in a reused function", () => {
+    const prompt = revisionPrompt(ITEM, REQUEST, START, nonce);
+
+    expect(prompt).not.toContain("既存の関数に誤りがあると分かったら");
   });
 
   test("forbids reading the conversation of the pull request on GitHub", () => {
@@ -1590,6 +1624,16 @@ describe("entryRepliesPrompt", () => {
     expect(prompt).not.toContain("suggestion");
   });
 
+  test("asks a fix that leaves space to tell the compared layout and the reason", () => {
+    const line = entryRepliesPrompt(1, false)
+      .split("\n")
+      .find((text) => text.startsWith("- `fix` は"));
+
+    expect(line).toEndWith(
+      "空きを残したときは、比べた置き方と残した理由も書いてください。",
+    );
+  });
+
   test("asks a fix to carry the answer to a question in the entry", () => {
     const prompt = entryRepliesPrompt(1, false);
 
@@ -1780,7 +1824,7 @@ describe("prBodyPrompt", () => {
   ])("asks to keep the section of the left out parts with %s", (_, prompt) => {
     expect(prompt).toContain(
       [
-        "- 今の本文に「## 頼まれた範囲で入れなかったこと」の節があれば、テンプレートになくても、本文の最後に、残してください。",
+        "- 今の本文に「## 頼まれた範囲で入れなかったこと」の節があれば、テンプレートになくても、本文の最後に残してください。",
         "  - 部分ごとに、`- 部分`、`  - 理由: 理由`、`  - 誰が外したか` の3行で書いてください。",
         "  - 誰が外したかは、「人が承認した要件で外した」「エージェントの判断で入れなかった」「人の修正依頼で変えた」のどれかを、そのまま書いてください。3つ目は、人の修正依頼で変わった部分だけに使い、迷うときは2つ目にします。",
         "  - 修正で入れた部分は消し、新しく入れないことにした部分は足してください。なくなれば「なし」と書いてください。",
@@ -1947,6 +1991,12 @@ describe("fixPrompt", () => {
 
   test("does not add the rules about copying an existing rule", () => {
     expect(fixPrompt([FAILED], nonce)).not.toContain("既存の判定や決まり");
+  });
+
+  test("does not add the rules about a known flaw in a reused function", () => {
+    expect(fixPrompt([FAILED], nonce)).not.toContain(
+      "既存の関数に誤りがあると分かったら",
+    );
   });
 
   test("fences the name of a failing check", () => {

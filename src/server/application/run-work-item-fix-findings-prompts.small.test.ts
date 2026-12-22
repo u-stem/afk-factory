@@ -5,7 +5,10 @@ import {
   FIX_FINDINGS_OPENING,
   fixFindingsPrompt,
 } from "@/server/application/run-work-item-fix-findings-prompts";
-import { AFTER_FIX_CHECK } from "@/server/application/run-work-item-prompts";
+import {
+  AFTER_FIX_CHECK,
+  LEFTOVER_SPACE_CHECK,
+} from "@/server/application/run-work-item-prompts";
 import type { ReviewFinding } from "@/server/domain/pull-request-review";
 
 function finding(overrides: Partial<ReviewFinding> = {}): ReviewFinding {
@@ -51,6 +54,13 @@ describe("fixFindingsPrompt", () => {
   test("puts the title and the body of a finding inside the fence", () => {
     expect(prompt()).toContain(
       "題: Missing check\n\nThe value can be null.\n</review-finding-n1>",
+    );
+  });
+
+  // 実装の段で防ぐ決まりなので、実装と続きの実行にだけ頼む。
+  test("does not add the rules about a known flaw in a reused function", () => {
+    expect(prompt([finding()])).not.toContain(
+      "既存の関数に誤りがあると分かったら",
     );
   });
 
@@ -111,6 +121,10 @@ describe("fixFindingsPrompt", () => {
     );
   });
 
+  test("tells to compare a layout that leaves no space", () => {
+    expect(prompt()).toContain(`\n\n- ${LEFTOVER_SPACE_CHECK}\n\n`);
+  });
+
   test("tells to run the checks that concern the change before the commit", () => {
     expect(prompt()).toContain("変えたものに関わるテストと検証だけを");
   });
@@ -143,6 +157,16 @@ describe("findingAnswersPrompt", () => {
 
   test("tells the three answers", () => {
     expect(findingAnswersPrompt(1, false)).toContain("`answered` は、質問");
+  });
+
+  test("asks a fix that leaves space to tell the compared layout and the reason", () => {
+    const line = findingAnswersPrompt(1, false)
+      .split("\n")
+      .find((text) => text.startsWith("- `fixed` は"));
+
+    expect(line).toEndWith(
+      "空きを残したときは、比べた置き方と残した理由も書いてください。",
+    );
   });
 
   test("tells not to answer fixed without a commit", () => {

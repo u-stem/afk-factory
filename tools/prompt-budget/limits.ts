@@ -8,10 +8,13 @@ import type { TargetName } from "./targets";
  * 上げるときは、その値の隣のコメントに、理由を書く。
  */
 export const LIMITS: Readonly<Record<TargetName, number>> = {
-  implementPrompt: 3_500,
+  // 流用した関数の誤りを、全ての呼び出し元で確かめさせる決まりを足したので上げた。書かないと、気づいた所だけを見て、ほかの呼び出し元の見落としを残すことがある。
+  implementPrompt: 3_700,
   CONTINUE_PROMPT: 100,
-  continuationPrompt: 4_400,
-  revisionPrompt: 4_500,
+  // `implementPrompt` と同じ決まりを足したので上げた。
+  continuationPrompt: 4_600,
+  // 見た目の直しで残す空きを、残さない置き方と比べさせる文を足したので上げた。書かないと、置き方を変えればなくせる空きを残すことがある。
+  revisionPrompt: 4_600,
   // 入れなかった部分の節を残し、修正依頼で変わった頼みを足させる決まりを足したので、2つとも上げた。書かないと、テンプレートにない節が、書き直しで消えるため。
   // 部分の書き方と、読めなかった節の扱いを足したので、さらに上げた。書かないと、誰が外したかが分からず、閉じる行も決められないため。
   entryRepliesPrompt: 4_500,
@@ -28,16 +31,19 @@ export const LIMITS: Readonly<Record<TargetName, number>> = {
   reportPrompt: 2_000,
   setupPrompt: 600,
   setupPrTextPrompt: 2_000,
-  preReviewPrompt: 1_500,
+  // 写しを照らす行に、場合や値を足すとき、件数や値の並び、コメントと文書の別の節を足したので上げた。書かないと、並びを書いた古い文を見落とすことがある。
+  preReviewPrompt: 1_600,
   preReviewReportPrompt: 3_400,
-  fixFindingsPrompt: 1_000,
+  // 空きの置き方を比べさせる文を、`revisionPrompt` と同じに足したので上げた。
+  fixFindingsPrompt: 1_100,
   findingAnswersPrompt: 800,
   claimJudgePrompt: 3_100,
   // 版を変えた依存の事実の読み方と、確かめられなかったことの扱いを足したので上げた。依存を上げる PR だけに足す文で、ほかの PR の頼みの長さは変わらない。
   // 元の依頼の読み方と、満たしていない条件の扱いを足したので、さらに上げた。ファクトリーが作った PR だけに足す文である。
   // 切った修正依頼の扱いと、場所を選んだ人の注記を足したので、さらに上げた。どちらも、当てはまる修正依頼があるときだけ足す。
   // 修正依頼への答えの読み方と、公開されていない依頼の文を写さない決まりを足したので、さらに上げた。書かないと、見送った依頼をまた指摘にし、画面の依頼の文が公開の PR に載ることがある。
-  reviewPrompt: 5_500,
+  // 写しを照らす行に、`preReviewPrompt` と同じ観点を足したので、さらに上げた。
+  reviewPrompt: 5_600,
   REVIEW_CONTINUE_PROMPT: 100,
   rereviewPrompt: 1_300,
   triagePrompt: 800,
