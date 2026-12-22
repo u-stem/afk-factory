@@ -130,6 +130,21 @@ const ANSWERED = [
       REQUIREMENTS_FORMAT.parse(value).kind === "read",
   },
   {
+    name: "design",
+    jsonSchema: DESIGN_FORMAT.jsonSchema,
+    prompt: "Write the design.",
+    accepts: (value: unknown) =>
+      DESIGN_FORMAT.parse(value, { criteriaCount: 1, splittable: true })
+        .kind === "read",
+  },
+  {
+    name: "pattern judgement",
+    jsonSchema: PATTERN_ROUTING_FORMAT.jsonSchema,
+    prompt: "Judge the pattern.",
+    accepts: (value: unknown) =>
+      PATTERN_ROUTING_FORMAT.parse(value) !== undefined,
+  },
+  {
     name: "claims of the pull request body",
     jsonSchema: CLAIM_JUDGE_FORMAT.jsonSchema,
     prompt: "Check the claims of the body.",
@@ -139,13 +154,8 @@ const ANSWERED = [
 
 // 答えない形。`label` は、`docs/development/preview.md` に書く名前。
 const UNANSWERED = [
-  { label: "設計の文書", jsonSchema: DESIGN_FORMAT.jsonSchema },
   { label: "調査の報告", jsonSchema: INVESTIGATION_REPORT_FORMAT.jsonSchema },
   { label: "初期設定の PR の文", jsonSchema: SETUP_PR_TEXT_FORMAT.jsonSchema },
-  {
-    label: "着手の前の、パターンの判断",
-    jsonSchema: PATTERN_ROUTING_FORMAT.jsonSchema,
-  },
   {
     label: "PR 前のレビューの指摘への答え",
     jsonSchema: FINDING_ANSWERS_FORMAT.jsonSchema,

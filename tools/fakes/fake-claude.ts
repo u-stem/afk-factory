@@ -16,8 +16,9 @@
  * PR の本文の主張の判定の形(`claims` を持つ形)なら、主張を1つも挙げない。題が `CLAIM_CONTRADICTED.title` の項目の本文だけは、足された文を引いて1件挙げる(`claimJudgeOutput`)。
  * PR の本文だけを頼む形(`prBody` を持ち、`replies` を持たない形)なら、本文を返す。
  * PR を作る前に変更を読む頼み(`preReviewPrompt`)は、レビューと同じく、コミットしない。
- * 要件を考える頼み(`requirementsPrompt`)も、読むだけなので、コミットしない。
- * 要件の形(`acceptanceCriteria` を持つ形)と、その文の答え(`requirementsReportPrompt`)には、決まった要件を返す。
+ * 要件と設計を考える頼み(`requirementsPrompt` と `designPrompt`)も、読むだけなので、コミットしない。
+ * 要件の形(`acceptanceCriteria` を持つ形)と設計の形(`approach` を持つ形)と、その文の答えには、決まった要件と設計を返す。
+ * パターンの判断の形(`largeChange` を持つ形)は、題が `LARGE_CHANGE_TITLE` の項目だけを、大きいと答える。
  * PR の文の形(`title` と `body` を持ち、`reviewPoints` を持たない形)なら、PR の題と本文を返す。
  * 上のどれでもない形は、答えを作らず 2 で終わる。
  * サーバーの `claude-login.ts` と `claude-runner.ts` が渡す引数だけをまねる。ほかの呼び出しは、気づけるように 2 で終わる。
@@ -592,12 +593,15 @@ const TRIAGE_ASKED =
 const REVIEW_REPORT_ASKED =
   /次に、レビューの報告を、決まった形の JSON で書いてください/;
 
-// サーバーの要件を考える頼みの文(`requirementsPrompt`)の、最初の文。
-const REQUIREMENTS_READ_START =
-  "次の作業項目を実装する前に、この変更が満たすべきことを、要件として書いてください。";
+// サーバーの要件と設計を考える頼みの文(`requirementsPrompt`、`designPrompt`)の、最初の文。
+const DOCUMENT_READ_STARTS = [
+  "次の作業項目を実装する前に、この変更が満たすべきことを、要件として書いてください。",
+  "次の作業項目を実装する前に、何をどう変えるかを設計してください。",
+] as const;
 
-// サーバーの要件を書かせる頼みの文(`requirementsReportPrompt`)の一文。
+// サーバーの要件と設計を書かせる頼みの文(`requirementsReportPrompt`、`designReportPrompt`)の一文。
 const REQUIREMENTS_ASKED = /要件を、決まった形の JSON で書いてください/;
+const DESIGN_ASKED = /設計を、決まった形の JSON で書いてください/;
 
 /** 偽の claude が書く要件。形は `infrastructure/requirements-format.ts` に合わせる。 */
 export const FAKE_REQUIREMENTS = {
@@ -608,12 +612,45 @@ export const FAKE_REQUIREMENTS = {
 } as const;
 
 /**
- * 渡されたプロンプトが、要件を考える頼みかを答える。読むだけなので、コードを変えない。
+ * 偽の claude が書く設計。形は `infrastructure/design-format.ts` に合わせる。
+ *
+ * 決まっていない点を1つ持つので、要件と設計の門をまとめた流れも、設計の後で止まる。子には分けない。
+ */
+export const FAKE_DESIGN = {
+  summary: "偽の claude が書いた設計です。",
+  approach: "一覧の行に、在庫の数を足す。",
+  files: ["src/search/filter-products.ts"],
+  openQuestions: ["在庫が0のときは、行を隠すか(隠さないことを勧める)。"],
+  split: { children: [], noSplitReason: "1つの PR に収まる変更です。" },
+} as const;
+
+/** 偽の claude が、大きいと判断する作業項目の題。 */
+export const LARGE_CHANGE_TITLE = "在庫の数を、店ごとに分けて出す";
+
+/**
+ * パターンの判断の答えを作る。形は `infrastructure/agent/pattern-routing.ts` の JSON Schema に合わせる。
+ *
+ * 題が `LARGE_CHANGE_TITLE` の項目だけを、大きいと答える。ほかの所見は、いつもないと答える。
+ *
+ * @param prompt 頼みの文。題を読む。
+ */
+export function patternRoutingOutput(prompt: string): unknown {
+  return {
+    openDecisions: false,
+    unclearDoneCondition: false,
+    largeChange: workItemTitle(prompt) === LARGE_CHANGE_TITLE,
+    defectReport: false,
+    reason: "偽の claude の判断です。",
+  };
+}
+
+/**
+ * 渡されたプロンプトが、要件か設計を考える頼みかを答える。読むだけなので、コードを変えない。
  *
  * @param prompt 渡されたプロンプト。
  */
-export function isRequirementsPrompt(prompt: string): boolean {
-  return prompt.startsWith(REQUIREMENTS_READ_START);
+export function isDocumentReadPrompt(prompt: string): boolean {
+  return DOCUMENT_READ_STARTS.some((start) => prompt.startsWith(start));
 }
 
 // 答えを、`json` の囲み1つの文にする。形は、頼む文(`REPLIES_ANSWER_FORMAT_LINES`)が決めた形である。
@@ -626,7 +663,7 @@ function jsonBlock(value: unknown): string {
  *
  * - 修正依頼の答え(中身の数を書く文): `json` の囲みに、`entryReplies` と同じ答えを入れる
  * - PR の本文だけ: `json` の囲みに、`prText` と同じ本文を、`prBody` で入れる
- * - 要件: `json` の囲みに、`FAKE_REQUIREMENTS` を入れる
+ * - 要件と設計: `json` の囲みに、`FAKE_REQUIREMENTS` と `FAKE_DESIGN` を入れる
  * - コードを動かしてよいかの判断と、レビューの報告: `json` の囲みに、形を渡された呼び出しと同じ答えを入れる
  * - 調査の報告: 答えない。形を渡された呼び出しと同じく、`Error` を投げる(2 で終わる)
  * - ほかは、PR の文: `prTextAnswer`
@@ -643,6 +680,9 @@ export function textAnswer(
 ): string {
   if (REQUIREMENTS_ASKED.test(prompt)) {
     return jsonBlock(FAKE_REQUIREMENTS);
+  }
+  if (DESIGN_ASKED.test(prompt)) {
+    return jsonBlock(FAKE_DESIGN);
   }
   if (TRIAGE_ASKED.test(prompt)) {
     return jsonBlock(reviewTriageFor(session.title));
@@ -1116,6 +1156,12 @@ function structuredAnswer(
   if (hasProperty(schema, "acceptanceCriteria")) {
     return { value: FAKE_REQUIREMENTS, viaTool: false };
   }
+  if (hasProperty(schema, "approach")) {
+    return { value: FAKE_DESIGN, viaTool: false };
+  }
+  if (hasProperty(schema, "largeChange")) {
+    return { value: patternRoutingOutput(call.prompt), viaTool: false };
+  }
   if (isReadinessSchema(schema)) {
     return { value: readinessOutput(call.prompt), viaTool: false };
   }
@@ -1182,7 +1228,7 @@ async function main(): Promise<void> {
   if (reviewTitleOf(call.prompt) !== null) {
     for (const event of reviewReadEvents(process.cwd())) emit(event);
   }
-  if (works && !isRequirementsPrompt(call.prompt)) {
+  if (works && !isDocumentReadPrompt(call.prompt)) {
     // レビューは、作業ログに書く道具を呼ばない。ほかの作業の呼び出しは、作業ログの画面のために書く。
     // 止められるまで待つ呼び出しは、最後の道具の結果を返さないまま待つ。
     if (!isReviewPrompt(call.prompt)) {

@@ -2,6 +2,10 @@ import { describe, expect, test } from "bun:test";
 import { userInfo } from "node:os";
 
 import { claimJudgePrompt } from "@/server/application/run-work-item-claim-prompts";
+import {
+  designPrompt,
+  designReportPrompt,
+} from "@/server/application/run-work-item-design-prompts";
 import { reportPrompt } from "@/server/application/run-work-item-investigation-prompts";
 import { preReviewReportPrompt } from "@/server/application/run-work-item-pre-review-prompts";
 import {
@@ -18,17 +22,20 @@ import {
   reviewReportPrompt,
   triagePrompt,
 } from "@/server/application/run-work-item-review-prompts";
+import { patternRoutingPrompt } from "@/server/application/work-item-pattern-routing-prompts";
 import { readinessPrompt } from "@/server/application/work-item-readiness-prompts";
 import { SETTINGS_DENY_TOOLS_FILE } from "@/server/domain/extension";
 import { parseJsonAnswer } from "@/server/domain/pr-text-answer";
 import { CLAIM_JUDGE_FORMAT } from "@/server/infrastructure/agent/claim-judge";
 import { claudeArgs } from "@/server/infrastructure/agent/claude-runner";
 import { ENTRY_REPLIES_FORMAT } from "@/server/infrastructure/agent/entry-replies";
+import { PATTERN_ROUTING_FORMAT } from "@/server/infrastructure/agent/pattern-routing";
 import {
   PR_TEXT_FORMAT,
   SETUP_PR_TEXT_FORMAT,
 } from "@/server/infrastructure/agent/pr-text";
 import { READINESS_FORMAT } from "@/server/infrastructure/agent/readiness";
+import { DESIGN_FORMAT } from "@/server/infrastructure/design-format";
 import { REQUIREMENTS_FORMAT } from "@/server/infrastructure/requirements-format";
 import { REVIEW_TRIAGE_FORMAT } from "@/server/infrastructure/review-report";
 
@@ -45,16 +52,18 @@ import {
   FAKE_DEFAULT_MODEL,
   initEvent,
   isClaimJudgeSchema,
+  isDocumentReadPrompt,
   isEntryRepliesSchema,
   isPrBodySchema,
   isPrTextSchema,
   isReadinessSchema,
-  isRequirementsPrompt,
   isRevisionPrompt,
+  LARGE_CHANGE_TITLE,
   modelNameOf,
   modelUsageOf,
   nextSession,
   parseClaudeArgs,
+  patternRoutingOutput,
   prText,
   prTextAnswer,
   rateLimitEvent,
@@ -307,6 +316,25 @@ describe("textAnswer", () => {
     expect(REQUIREMENTS_FORMAT.parse(parseJsonAnswer(text)).kind).toBe("read");
   });
 
+  test("answers the design in a json block that its reader accepts", () => {
+    const text = textAnswer(
+      designReportPrompt(
+        { criteriaCount: 1, splittable: true },
+        false,
+        [],
+        "text",
+      ),
+      SESSION,
+    );
+
+    expect(
+      DESIGN_FORMAT.parse(parseJsonAnswer(text), {
+        criteriaCount: 1,
+        splittable: true,
+      }).kind,
+    ).toBe("read");
+  });
+
   test("answers the pull request text in the marked lines for any other prompt", () => {
     expect(textAnswer("Write the pull request text.", SESSION)).toBe(
       prTextAnswer("Add a cart"),
@@ -320,18 +348,43 @@ describe("textAnswer", () => {
   });
 });
 
-describe("isRequirementsPrompt", () => {
+describe("patternRoutingOutput", () => {
+  const promptOf = (title: string) =>
+    patternRoutingPrompt({ title, description: "Details" }, () => "n1");
+
+  test.each([
+    [LARGE_CHANGE_TITLE, true],
+    ["Show the stock", false],
+  ])("finds a large change for the title %s: %s", (title, large) => {
+    const answer = PATTERN_ROUTING_FORMAT.parse(
+      patternRoutingOutput(promptOf(title)),
+    );
+
+    expect(answer?.findings.largeChange).toBe(large);
+  });
+});
+
+describe("isDocumentReadPrompt", () => {
   test("is true for the prompt that asks to think about the requirements", () => {
     const prompt = requirementsPrompt(
       { title: "Show the stock", description: "Details" },
       () => "n1",
     );
 
-    expect(isRequirementsPrompt(prompt)).toBe(true);
+    expect(isDocumentReadPrompt(prompt)).toBe(true);
+  });
+
+  test("is true for the prompt that asks to think about the design", () => {
+    const prompt = designPrompt(
+      { title: "Show the stock", description: "Details" },
+      () => "n1",
+    );
+
+    expect(isDocumentReadPrompt(prompt)).toBe(true);
   });
 
   test("is false for the prompt that asks to implement", () => {
-    expect(isRequirementsPrompt("Implement the work item.")).toBe(false);
+    expect(isDocumentReadPrompt("Implement the work item.")).toBe(false);
   });
 });
 
