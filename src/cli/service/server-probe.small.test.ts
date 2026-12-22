@@ -170,6 +170,17 @@ describe("probeServer", () => {
     },
   );
 
+  test("tells a refused access key from another server", async () => {
+    const { transport } = answering(
+      Response.json({ error: "Unauthorized" }, { status: 401 }),
+    );
+
+    expect(await probeServer(23500, transport, HELD)).toEqual({
+      kind: "unknown",
+      reason: "unauthorized",
+    });
+  });
+
   test("tells a timeout from other trouble", async () => {
     const transport: Transport = (_input, init) =>
       new Promise((_resolve, reject) => {

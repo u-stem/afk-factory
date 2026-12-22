@@ -103,6 +103,7 @@ export type ServiceFiles = {
  * - `unknown`: 待ち受けはあるが、ファクトリーのサーバーの答えを、読めなかった。理由は次のとおりである
  *   - `timeout`: 時間内に答えなかった。忙しいファクトリーのサーバーかもしれない
  *   - `error`: エラーの状態コード(5xx)か、途中で切れた答えである。ファクトリーのサーバーかもしれない
+ *   - `unauthorized`: アクセスキーを断った(401)。鍵の置き場が違うファクトリーのサーバーかもしれない
  *   - `not-factory`: ファクトリーのサーバーではないと、はっきり分かる答え(JSON でない本文、4xx、形の違う JSON)である
  * - `factory`: ファクトリーのサーバーが答えた
  *
@@ -112,7 +113,7 @@ export type ServerAnswer =
   | { readonly kind: "none" }
   | {
       readonly kind: "unknown";
-      readonly reason: "timeout" | "error" | "not-factory";
+      readonly reason: "timeout" | "error" | "unauthorized" | "not-factory";
     }
   | {
       readonly kind: "factory";

@@ -978,6 +978,16 @@ describe("status shows trouble", () => {
     ).toContain("別のサーバーが、ポート 23500 で動いています");
   });
 
+  test("says that the server on the port refuses the access key", async () => {
+    expect(
+      await problemsOf({
+        texts: { [UNIT]: installedPlist() },
+        launchd: RUNNING,
+        server: { kind: "unknown", reason: "unauthorized" },
+      }),
+    ).toContain("ポート 23500 のサーバーが、アクセスキーを受け付けません。");
+  });
+
   test("says the same when the service is not loaded at all", async () => {
     expect(
       await problemsOf({
@@ -1247,6 +1257,17 @@ describe("the check that the server answers", () => {
       "サービスを読み込みましたが、サーバーは、まだ答えていません。",
       "afkctl service logs で、起動のようすを確かめてください。",
     ]);
+  });
+
+  test("says that the server refused the access key, not that it did not answer", async () => {
+    const run = runOperation("install", {
+      afterStart: { kind: "unknown", reason: "unauthorized" },
+    });
+    await run.result;
+
+    expect(run.steps.map((step) => step.text)).toContain(
+      "サーバーが、アクセスキーを受け付けませんでした",
+    );
   });
 
   test("does not say that it started when the server does not answer", async () => {

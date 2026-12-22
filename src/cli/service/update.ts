@@ -518,6 +518,11 @@ async function startingServer(
       definition.port,
       UPDATE_ANSWER_WAIT_MS,
     );
+    // 答えはしたので、起動の途中とは見なさない(`answerTimedOut` を立てない)。
+    if (answer === "unauthorized") {
+      step.fail("新しいサーバーが、アクセスキーを受け付けませんでした");
+      throw failure("新しいサーバーが、アクセスキーを受け付けませんでした。");
+    }
     if (answer === undefined) {
       progress.answerTimedOut = true;
       step.fail("新しいサーバーが、答えませんでした");
@@ -628,6 +633,10 @@ async function waitForOriginal(run: UpdateRun): Promise<void> {
       definition.port,
       UPDATE_ANSWER_WAIT_MS,
     );
+    if (answer === "unauthorized") {
+      step.fail("元の版のサーバーが、アクセスキーを受け付けませんでした");
+      throw failure("元の版のサーバーが、アクセスキーを受け付けませんでした。");
+    }
     if (answer === undefined) {
       step.fail("元の版のサーバーが、答えませんでした");
       throw failure("元の版のサーバーが、時間内に答えませんでした。");

@@ -621,6 +621,40 @@ describe("an update that fails before the database moves", () => {
   });
 });
 
+describe("an update that the new server refuses the access key of", () => {
+  const REFUSED = { kind: "unknown", reason: "unauthorized" } as const;
+
+  test("goes back and says why", async () => {
+    const run = runUpdate({
+      answerAfterStart: ({ index, head }) =>
+        index === 1
+          ? REFUSED
+          : {
+              kind: "factory",
+              running: false,
+              inFlight: false,
+              tag: "v1.0.0",
+              commit: head.slice(0, 7),
+            },
+    });
+    const error = await refusalOf(run.result);
+
+    expect([error.message, run.world.state.head]).toEqual([
+      "更新に失敗しました: 新しいサーバーが、アクセスキーを受け付けませんでした。",
+      sha(1),
+    ]);
+  });
+
+  test("says so when the old server refuses it too", async () => {
+    const run = runUpdate({ answerAfterStart: () => REFUSED });
+    const error = await refusalOf(run.result);
+
+    expect(error.hint).toContain(
+      "元の版に戻す操作も、失敗しました: 元の版のサーバーが、アクセスキーを受け付けませんでした。",
+    );
+  });
+});
+
 describe("an update that fails after the database moved", () => {
   test("does not go back", async () => {
     const run = runUpdate({

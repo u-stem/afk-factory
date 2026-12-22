@@ -42,6 +42,7 @@ const NONE: ServerAnswer = { kind: "none" };
 const TIMEOUT: ServerAnswer = { kind: "unknown", reason: "timeout" };
 const NOT_FACTORY: ServerAnswer = { kind: "unknown", reason: "not-factory" };
 const ERROR: ServerAnswer = { kind: "unknown", reason: "error" };
+const UNAUTHORIZED: ServerAnswer = { kind: "unknown", reason: "unauthorized" };
 
 const NO_WRITES: string[] = [];
 
@@ -74,6 +75,11 @@ describe("the run guard of stop, restart, uninstall and a reloading install", ()
       "答えを読めませんでした",
     ],
     ["an error answer", ERROR, "エラーで答えました"],
+    [
+      "a refused access key",
+      UNAUTHORIZED,
+      "アクセスキーを受け付けませんでした",
+    ],
   ];
   const CASES = OPERATIONS.flatMap(([operation, marker]) =>
     ANSWERS.flatMap(([label, answer, refusal]) => [
