@@ -198,12 +198,22 @@ export function workItemRequestParts(
  * 受け入れ条件を物差しにして、条件ごとに確かめさせる行を作る。PR のレビューと、PR 前のレビューが共有する。
  *
  * @param nonce 受け入れ条件の区切りの名前に付けた値。
+ * @param citation 満たしていない条件の示し方。指摘が公開の PR に載りうる頼みでは、`paraphrase` にする。
  * @returns 頼みに足す行。
  */
-export function acceptanceCriteriaLines(nonce: string): readonly string[] {
+export function acceptanceCriteriaLines(
+  nonce: string,
+  citation: "quote" | "paraphrase",
+): readonly string[] {
+  // 理由: PR のレビューにも「引いて」と書くと、依頼の文をそのまま写さない決まりと食い違い、公開されていない条件の文が、公開の PR に載ることがあるため。
+  // 消してよい条件: どちらの頼みも「引いて」にした実行で、PR のレビューの報告に、条件の文をそのまま写さないことを確かめたとき。
+  const cited =
+    citation === "quote"
+      ? "どの条件かを本文に引いて"
+      : "どの条件かを本文に短く言い換えて";
   return [
     `- 受け入れ条件は <acceptance-criteria-${nonce}> の区切りの中にあります。人が承認した、この変更が満たすべきことで、1行が1つの条件です。条件ごとに、変更が満たしているかを確かめてください。`,
-    "- 満たしていない条件は、指摘の印を `must` にして、どの条件かを本文に引いて書いてください。確かめられなかった条件は、確かめられなかったと分かるように覚えておいてください。",
+    `- 満たしていない条件は、指摘の印を \`must\` にして、${cited}書いてください。確かめられなかった条件は、確かめられなかったと分かるように覚えておいてください。`,
   ];
 }
 
@@ -298,7 +308,9 @@ function originRequestLines(
           `- 説明は長いので、先頭の${ORIGIN_DESCRIPTION_MAX}文字だけを渡しています。続きにある条件は、確かめていないこととして扱ってください。`,
         ]
       : []),
-    ...(acceptanceCriteria.length === 0 ? [] : acceptanceCriteriaLines(nonce)),
+    ...(acceptanceCriteria.length === 0
+      ? []
+      : acceptanceCriteriaLines(nonce, "paraphrase")),
     ...(outOfScope.length === 0
       ? []
       : [

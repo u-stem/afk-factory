@@ -301,6 +301,13 @@ describe("reviewPrompt", () => {
       );
     });
 
+    test("asks to paraphrase an unmet criterion, never to quote it", () => {
+      const text = withRequest({ acceptanceCriteria: ["The list narrows"] });
+
+      expect(text).toContain("どの条件かを本文に短く言い換えて書いてください");
+      expect(text).not.toContain("本文に引いて");
+    });
+
     test("tells that the author of the request may not have chosen the place", () => {
       const note = "依頼した人が選んだとは限らない";
       const foreign = { ...ASKED, inForeignThread: true };

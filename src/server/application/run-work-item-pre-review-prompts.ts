@@ -77,7 +77,9 @@ export function preReviewPrompt(
     `- 変更は、パッチのファイル(${input.patchPath})にあります。Read で読んでください。大きいときは、offset と limit で分けて読んでください。`,
     `- 作業のフォルダは、変更を適用した後の、コミット ${input.headSha} を取り出したものです。ファイルは、Read、Grep、Glob で読めます。パッチは、変えた行を中心に読み、周りのコードは作業のフォルダで読んでください。`,
     `- 作業項目のタイトルは ${title} の区切りの中に、説明は ${description} の区切りの中にあります。変更が、その作業項目を満たしているかも見てください。`,
-    ...(criteria.length === 0 ? [] : acceptanceCriteriaLines(fenced.nonce)),
+    ...(criteria.length === 0
+      ? []
+      : acceptanceCriteriaLines(fenced.nonce, "quote")),
     ...(verified.length === 0
       ? []
       : [
