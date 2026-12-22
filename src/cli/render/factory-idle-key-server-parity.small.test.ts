@@ -30,6 +30,7 @@ function serverAttention(reason: StartIdleReason) {
     gateReviewCount: 0,
     inputRequests: [],
     pausedRuns: [],
+    stopResumes: new Map(),
     recentlyFinished: [],
     failedRevisions: [],
     answeredRevisions: [],

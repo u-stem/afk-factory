@@ -7,7 +7,10 @@ import {
   type FindingFixProgress,
 } from "@/server/application/finding-fix-progress";
 import { createGetFactory } from "@/server/application/get-factory";
-import { toPausedRuns } from "@/server/application/paused-run.test-support";
+import {
+  type PausedRunFixture,
+  toPausedRuns,
+} from "@/server/application/paused-run.test-support";
 import type { RateLimitInfo } from "@/server/application/ports/agent-runner";
 import type { FixRereviewState } from "@/server/application/ports/fix-rereview-store";
 import type { PostMergeCheck } from "@/server/application/ports/post-merge-watch-store";
@@ -32,6 +35,7 @@ import type { IssueChanges } from "@/server/domain/issue-change";
 import type { ReviewReport } from "@/server/domain/pull-request-review";
 import type { StoredRepository } from "@/server/domain/repository-identity";
 import type { HandoffOutcome } from "@/server/domain/review-handoff";
+import { MAX_AUTO_RESUMES_AFTER_STOP } from "@/server/domain/run";
 import type { UpdateView } from "@/server/domain/update-run";
 import type { WorkItem, WorkItemStatus } from "@/server/domain/work-item";
 
@@ -642,6 +646,40 @@ describe("createGetFactory", () => {
         workItemNumber: 12,
       },
     ]);
+  });
+
+  // ファクトリーが止まった一時停止で、自分で再開する回数を使い切った実行。
+  const GAVE_UP: PausedRunFixture = {
+    ...LIMITED,
+    id: "run-lost",
+    pauseReason: "factory_stopped",
+    resumeAt: null,
+    autoResumes: MAX_AUTO_RESUMES_AFTER_STOP,
+  };
+
+  test("lists a paused run that the factory gave up resuming", async () => {
+    const { getFactory } = setUp({ pausedRuns: [GAVE_UP], autoRun: true });
+
+    expect((await getFactory()).attention).toContainEqual({
+      key: "paused:run-lost",
+      kind: "decision_needed",
+      reason: "factory_stopped",
+      workItemId: "item-p",
+      title: "Title of item-p",
+      workItemNumber: 12,
+    });
+  });
+
+  test("does not ask for a run of a blocked item that the factory gave up resuming", async () => {
+    const { getFactory } = setUp({
+      pausedRuns: [GAVE_UP],
+      autoRun: true,
+      accessBlocked: ["item-p"],
+    });
+
+    expect(
+      (await getFactory()).attention.map((entry) => entry.kind),
+    ).not.toContain("decision_needed");
   });
 
   test("lists a paused run that waits for the approval of a design", async () => {
