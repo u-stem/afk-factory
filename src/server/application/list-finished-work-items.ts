@@ -1,6 +1,9 @@
 import type { ListedWorkItem } from "@/server/application/list-work-items";
 import type { RunRepository } from "@/server/application/ports/run-repository";
-import type { WorkItemRepository } from "@/server/application/ports/work-item-repository";
+import type {
+  FinishedPosition,
+  WorkItemRepository,
+} from "@/server/application/ports/work-item-repository";
 import type { WorkItemSplitRepository } from "@/server/application/ports/work-item-split-repository";
 
 /** 終わった項目の一覧の1回分。 */
@@ -20,6 +23,8 @@ export type ListFinishedWorkItems = (query: {
   readonly excludeReviewsAndAudits?: boolean;
   /** 題と番号で探す文。省くか、空か空白だけなら絞らない。 */
   readonly search?: string;
+  /** この位置より後ろの項目だけを返す。省くと、いちばん新しい項目から返す。`search` とは一緒に使わない。 */
+  readonly after?: FinishedPosition;
 }) => FinishedWorkItemPage;
 
 /**

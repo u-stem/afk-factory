@@ -127,6 +127,12 @@ type StartCandidate = {
   readonly awaitsPatternJudgement: boolean;
 };
 
+/** 終わった項目の一覧の中の位置。その項目の、終わった時刻と番号である。 */
+export type FinishedPosition = {
+  readonly finishedAt: Date;
+  readonly number: number;
+};
+
 /**
  * 作業項目の保存先。
  *
@@ -149,10 +155,13 @@ export interface WorkItemRepository {
    * `search` を渡すと、その文のすべての語(`searchTermsOf`)に当たる項目だけにする。語は、題の部分(半角の英字は大文字と小文字を区別しない)か、番号の前方に当てる。
    * 探すときは、番号がちょうど合う項目を、ほかより先にする。`limit` で切れないようにするため。
    * `limit` は、除いて絞った後の件数に当てる。
+   * `after` を渡すと、終わった新しい順で、その位置より後ろの項目だけにする。新しく終わった項目があっても、位置はずれない。
+   * `search` とは一緒に使わない。番号の合う項目を先にする並びでは、位置が決まらないため。
    */
   listFinished(query: {
     readonly limit: number;
     readonly productId: string | undefined;
+    readonly after?: FinishedPosition;
     readonly excludeReviewsAndAudits?: boolean;
     readonly search?: string;
   }): WorkItemSummary[];

@@ -133,6 +133,15 @@ describe("createListFinishedWorkItems", () => {
     ]);
   });
 
+  test("passes the position to continue from to the repository", () => {
+    const { listFinishedWorkItems, queries } = setUp([]);
+    const after = { finishedAt: new Date(0), number: 4 };
+
+    listFinishedWorkItems({ limit: 8, productId: undefined, after });
+
+    expect(queries).toEqual([{ limit: 9, productId: undefined, after }]);
+  });
+
   test("passes the search words to the repository", () => {
     const { listFinishedWorkItems, queries } = setUp([]);
 

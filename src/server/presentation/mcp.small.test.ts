@@ -1110,7 +1110,7 @@ describe("tools/list", () => {
 
   test.each<[string, string[]]>([
     ["list_work_items", ["items", "doneCount", "doneCountByProduct"]],
-    ["list_finished_work_items", ["items", "hasMore"]],
+    ["list_finished_work_items", ["items", "hasMore", "nextCursor"]],
     ["get_work_item", ["item", "runs"]],
     ["list_products", ["items"]],
     [
@@ -1960,6 +1960,78 @@ describe("tools/call: results", () => {
     expect(JSON.parse(result.content[0]?.text ?? "")).toEqual(
       result.structuredContent,
     );
+  });
+
+  describe("the cursor of the finished list", () => {
+    const page = (hasMore: boolean, finishedAt: Date | null) => ({
+      listFinishedWorkItems: () => ({
+        items: [{ ...SUMMARY, finishedAt }],
+        hasMore,
+      }),
+    });
+    const cursor = `${FINISHED_AT.getTime()}-12`;
+
+    test("points after the last item when older items exist", async () => {
+      const { useCases } = fakeUseCases(page(true, FINISHED_AT));
+
+      const result = await callTool(useCases, "list_finished_work_items");
+
+      expect(result.structuredContent?.["nextCursor"]).toBe(cursor);
+    });
+
+    test("is left out when no older item exists", async () => {
+      const { useCases } = fakeUseCases(page(false, FINISHED_AT));
+
+      const result = await callTool(useCases, "list_finished_work_items");
+
+      expect(result.structuredContent).not.toHaveProperty("nextCursor");
+    });
+
+    test("is left out when the last item has no time of its finish", async () => {
+      const { useCases } = fakeUseCases(page(true, null));
+
+      const result = await callTool(useCases, "list_finished_work_items");
+
+      expect(result.structuredContent).not.toHaveProperty("nextCursor");
+    });
+
+    test("continues the list from the item it points at", async () => {
+      const { useCases, calls } = fakeUseCases();
+
+      await callTool(useCases, "list_finished_work_items", { cursor });
+
+      expect(calls).toEqual([
+        [
+          "listFinishedWorkItems",
+          {
+            limit: 50,
+            productId: undefined,
+            after: { finishedAt: FINISHED_AT, number: 12 },
+          },
+        ],
+      ]);
+    });
+
+    test.each(["", "12", "abc-1", "1-2-3", "1234567890123456-1"])(
+      "is refused when it is not one that the tool returned: %s",
+      async (value) => {
+        const { useCases, calls } = fakeUseCases();
+
+        const result = await callTool(useCases, "list_finished_work_items", {
+          cursor: value,
+        });
+
+        expect([result.isError, calls]).toEqual([true, []]);
+      },
+    );
+
+    test("is named in the description of the tool", async () => {
+      const tool = (await listTools()).find(
+        (entry) => entry.name === "list_finished_work_items",
+      );
+
+      expect(tool?.description).toContain("nextCursor");
+    });
   });
 
   test("returns a page of the finished items", async () => {

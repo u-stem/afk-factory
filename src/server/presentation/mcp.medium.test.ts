@@ -599,6 +599,39 @@ describe("the MCP entry with a real database", () => {
     });
   });
 
+  test("walks the finished list with the cursor while newer items finish", async () => {
+    const items = createSqliteWorkItemRepository(db);
+    async function finish(minute: number) {
+      const id = await addItem();
+      items.finish(id, "todo", "canceled", {
+        at: new Date(Date.UTC(2026, 11, 1, 0, minute)),
+        actor: "human",
+        reason: "cancel",
+        runId: null,
+      });
+      return id;
+    }
+    const older = await finish(1);
+    const newer = await finish(2);
+    const page = z.object({
+      items: z.array(z.object({ id: z.string() })),
+      nextCursor: z.string().optional(),
+    });
+    const list = async (args: Record<string, unknown>) =>
+      page.parse(
+        (await call("list_finished_work_items", args)).structuredContent,
+      );
+
+    const first = await list({ limit: 1 });
+    await finish(3);
+    const second = await list({ limit: 1, cursor: first.nextCursor });
+
+    expect([first.items, second]).toEqual([
+      [{ id: newer }],
+      { items: [{ id: older }] },
+    ]);
+  });
+
   test("adds a held item that the list shows as on hold", async () => {
     const id = await addItem({ hold: true });
 

@@ -1978,6 +1978,24 @@ describe("finished items", () => {
       .map((item) => item.id);
   }
 
+  test("lists only the items after the given position", () => {
+    addFinished("old", at(1));
+    addFinished("same-time-first", at(2));
+    addFinished("same-time-second", at(2));
+    addFinished("new", at(3));
+
+    expect(
+      createSqliteWorkItemRepository(db)
+        .listFinished({
+          limit: 50,
+          productId: undefined,
+          // `same-time-second` は3番である。同じ時刻では、番号の大きいものが先に並ぶ。
+          after: { finishedAt: at(2), number: 3 },
+        })
+        .map((item) => item.id),
+    ).toEqual(["same-time-first", "old"]);
+  });
+
   function storedFinishedAt(id: string): unknown {
     return db.values(sql`SELECT finished_at FROM work_items WHERE id = ${id}`);
   }

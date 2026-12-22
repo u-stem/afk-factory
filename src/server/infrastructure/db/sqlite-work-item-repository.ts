@@ -8,6 +8,7 @@ import {
   inArray,
   isNotNull,
   isNull,
+  lt,
   lte,
   ne,
   notInArray,
@@ -529,7 +530,7 @@ export function createSqliteWorkItemRepository(
         .map((row) => unwrap(restoreWorkItemSummary(row), row.id));
     },
 
-    listFinished({ limit, productId, excludeReviewsAndAudits, search }) {
+    listFinished({ limit, productId, after, excludeReviewsAndAudits, search }) {
       const terms = searchTermsOf(search ?? "");
       const numbers = terms.flatMap((term) => term.digits ?? []);
       return db
@@ -542,6 +543,16 @@ export function createSqliteWorkItemRepository(
             FINISHED,
             productId === undefined ? undefined : eq(products.id, productId),
             excludeReviewsAndAudits === true ? NOT_REVIEW_NOR_AUDIT : undefined,
+            // 並びと同じ順(終わった時刻、番号の降順)で、位置より後ろの行。
+            after === undefined
+              ? undefined
+              : or(
+                  lt(workItems.finishedAt, after.finishedAt),
+                  and(
+                    eq(workItems.finishedAt, after.finishedAt),
+                    lt(workItems.number, after.number),
+                  ),
+                ),
             ...terms.map(matchesTerm),
           ),
         )

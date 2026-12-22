@@ -396,10 +396,11 @@ export const workItemList = z.object({
   doneCountByProduct: z.record(z.string(), count),
 });
 
-/** 終わった項目の一覧の1回分。 */
+/** 終わった項目の一覧の1回分。`nextCursor` は、続きがあるときだけ持つ。 */
 export const finishedList = z.object({
   items: z.array(workItemSummary),
   hasMore: z.boolean(),
+  nextCursor: z.string().optional(),
 });
 
 /** 1件と、その実行の記録。 */

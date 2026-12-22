@@ -491,6 +491,30 @@ const updateInput = updateWorkItemBody.safeExtend({
 
 const finishedQuery = finishedWorkItemsQuery.shape;
 
+// 終わった項目の一覧の続きの位置。最後に返した項目の、終わった時刻(ミリ秒)と番号を、`-` でつないだもの。
+// 呼ぶ側は、返した値をそのまま渡す。
+const finishedCursor = z.string().regex(/^[0-9]{1,15}-[0-9]{1,15}$/);
+
+function positionOf(cursor: string) {
+  const [finishedAt, number] = cursor.split("-");
+  return { finishedAt: new Date(Number(finishedAt)), number: Number(number) };
+}
+
+// 続きがあるときの、次の呼び出しに渡す値。終わった時刻のない項目は、位置にできないので、返さない。
+function nextCursorOf(page: {
+  readonly items: readonly {
+    readonly finishedAt: Date | null;
+    readonly number: number;
+  }[];
+  readonly hasMore: boolean;
+}): string | undefined {
+  const last = page.items.at(-1);
+  if (!page.hasMore || last === undefined || last.finishedAt === null) {
+    return undefined;
+  }
+  return `${last.finishedAt.getTime()}-${last.number}`;
+}
+
 // 期間の数字と、繰り返している失敗の入力。形と日付の決まりは、API の問い合わせと同じ定義を使う。
 const metricsInput = metricsQuery.safeExtend({
   since: jstDay
@@ -634,22 +658,33 @@ function registerTools(
     "list_finished_work_items",
     {
       title: "List finished work items",
-      description: `List the finished work items (done or canceled), newest first. hasMore tells whether older items exist. ${USER_WRITTEN}`,
+      description: `List the finished work items (done or canceled), newest first. hasMore tells whether older items exist; pass nextCursor back as cursor, with the same productId, to get them. ${USER_WRITTEN}`,
       inputSchema: {
         limit: finishedQuery.limit.describe("How many items to return."),
         productId: finishedQuery.productId.describe(
           "Only the items of this product.",
         ),
+        cursor: finishedCursor
+          .optional()
+          .describe(
+            "nextCursor of the former call, to get the items older than it.",
+          ),
       },
       outputSchema: finishedList,
       annotations: READ_ONLY,
     },
-    ({ limit, productId }) =>
+    ({ limit, productId, cursor }) =>
       respond(() => {
-        const page = useCases.listFinishedWorkItems({ limit, productId });
+        const page = useCases.listFinishedWorkItems({
+          limit,
+          productId,
+          ...(cursor === undefined ? {} : { after: positionOf(cursor) }),
+        });
+        const nextCursor = nextCursorOf(page);
         return success(finishedList, {
           items: page.items.map(toSummaryResponse),
           hasMore: page.hasMore,
+          ...(nextCursor === undefined ? {} : { nextCursor }),
         });
       }),
   );
