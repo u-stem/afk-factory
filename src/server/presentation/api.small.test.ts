@@ -8586,6 +8586,53 @@ describe.each(["requirements", "design"] as const)(
   },
 );
 
+describe("the digest of the requirements in an approval", () => {
+  const BODY = JSON.stringify({
+    digest: "d".repeat(64),
+    requirementsDigest: "c".repeat(64),
+  });
+  const pathOf = (document: string) =>
+    `/api/work-items/${ID}/runs/${RUN_ID}/${document}-approval`;
+
+  test("passes it to the approval of the design", async () => {
+    const calls: Parameters<ApiUseCases["approveGateDocument"]>[] = [];
+    const useCases = fakeUseCases({
+      approveGateDocument: async (...call) => {
+        calls.push(call);
+        return { ok: true };
+      },
+    });
+
+    await send(useCases, pathOf("design"), post(BODY));
+
+    expect(calls).toEqual([
+      [
+        "design",
+        ID,
+        RUN_ID,
+        { digest: "d".repeat(64), requirementsDigest: "c".repeat(64) },
+      ],
+    ]);
+  });
+
+  test("is refused by the approval of the requirements", async () => {
+    expect(
+      await statusOf(fakeUseCases(), pathOf("requirements"), post(BODY)),
+    ).toBe(400);
+  });
+
+  test("is refused when it is not a SHA-256", async () => {
+    const body = JSON.stringify({
+      digest: "d".repeat(64),
+      requirementsDigest: "main",
+    });
+
+    expect(await statusOf(fakeUseCases(), pathOf("design"), post(body))).toBe(
+      400,
+    );
+  });
+});
+
 describe.each(["requirements", "design"] as const)(
   "POST /api/work-items/:id/runs/:runId/%s-redo",
   (document) => {

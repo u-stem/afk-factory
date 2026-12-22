@@ -184,3 +184,58 @@ const REDONE_DESIGN_OUTPUT = {
 export function redoneDesignOutput() {
   return REDONE_DESIGN_OUTPUT;
 }
+
+/**
+ * 要件と設計の門をまとめた確認を待つ見本の項目(`combined-gate`)の題。
+ * この項目は、Issue から足して、ファクトリーが要件と設計の両方を選んだ項目で、要件の後で止まらず、設計の門で止まる。
+ */
+export const COMBINED_GATE_TITLE =
+  "在庫が少なくなった商品を、店の人にメールで知らせる";
+
+// まとめた門の見本の要件と設計。どちらにも、決まっていない点を持たせる。承認の1行が、両方の件数を言う。
+const STOCK_NOTICE_REQUIREMENTS = {
+  summary: "商品の在庫が決めた数を下回ったら、店の人にメールで知らせる。",
+  acceptanceCriteria: [
+    "商品ごとに、知らせる在庫の数を決められる",
+    "在庫が決めた数を下回ると、店の人にメールが届く",
+    "同じ商品の知らせは、在庫が戻るまで、もう一度送らない",
+  ],
+  outOfScope: ["発注の自動化"],
+  openQuestions: [
+    "知らせる数を決めていない商品は、知らせないか、5個で知らせるか(知らせないことを勧める)。",
+  ],
+} as const;
+
+const STOCK_NOTICE_DESIGN = {
+  summary:
+    "商品に知らせる数の列を足し、注文の確定で在庫を減らした後に、下回った商品を知らせる。",
+  approach: [
+    "- 商品の表に、知らせる数と、知らせた時刻の列を足す",
+    "- 注文の確定の処理の後で、下回った商品を選んで、メールを送る",
+    "- 在庫が戻ったら、知らせた時刻を消す",
+  ].join("\n"),
+  files: [
+    "src/products/schema.ts",
+    "src/orders/confirm.ts",
+    "src/notices/low-stock.ts",
+  ],
+  openQuestions: [
+    "送るのは、注文の確定のたびか、1日1回まとめてか(注文の確定のたびを勧める)。",
+    "宛先は、店の代表のアドレスか、管理者の全員か(代表のアドレスを勧める)。",
+  ],
+  split: {
+    children: [],
+    noSplitReason:
+      "列と知らせは、片方だけでは役に立たず、1つの PR で読み切れるため。",
+  },
+} as const;
+
+/** まとめた門の見本の要件。 */
+export function combinedRequirementsOutput() {
+  return STOCK_NOTICE_REQUIREMENTS;
+}
+
+/** まとめた門の見本の設計。 */
+export function combinedDesignOutput() {
+  return STOCK_NOTICE_DESIGN;
+}

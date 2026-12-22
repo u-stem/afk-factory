@@ -3,6 +3,7 @@ import { describe, expect, test } from "bun:test";
 import { patternRoutingPrompt } from "@/server/application/work-item-pattern-routing-prompts";
 import { READINESS_CRITERIA } from "@/server/application/work-item-readiness-prompts";
 import { PATTERN_ROUTING_LIMITS } from "@/server/domain/pattern-routing";
+import { SPLIT_GUIDE } from "@/server/domain/work-item-split";
 
 const subject = {
   title: "検索を速くする",
@@ -72,6 +73,24 @@ describe("patternRoutingPrompt", () => {
   test("tells the agent to answer false when unsure", () => {
     expect(patternRoutingPrompt(subject, nextNonce)).toContain(
       `${READINESS_CRITERIA.bias}どちらも false にしてください`,
+    );
+  });
+
+  test("asks whether the change is large with the numbers of the split guide", () => {
+    expect(patternRoutingPrompt(subject, nextNonce)).toContain(
+      `${SPLIT_GUIDE.lines}行以上の見込みである。受け入れ条件が${SPLIT_GUIDE.criteria}件以上になる。変える層が${SPLIT_GUIDE.layers}つ以上ある。`,
+    );
+  });
+
+  test("counts two or more changes that can be merged on their own as a large change", () => {
+    expect(patternRoutingPrompt(subject, nextNonce)).toContain(
+      "独立してマージできる変更が2つ以上並んでいる",
+    );
+  });
+
+  test("tells the agent to answer that the change is not large when unsure", () => {
+    expect(patternRoutingPrompt(subject, nextNonce)).toContain(
+      "迷ったときは、false にしてください。",
     );
   });
 

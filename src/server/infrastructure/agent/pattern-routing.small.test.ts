@@ -7,6 +7,7 @@ import { PATTERN_ROUTING_FORMAT } from "@/server/infrastructure/agent/pattern-ro
 const ANSWER = {
   openDecisions: true,
   unclearDoneCondition: false,
+  largeChange: true,
   reason: "決めることが残っている",
 };
 
@@ -15,7 +16,14 @@ describe("PATTERN_ROUTING_FORMAT.parse", () => {
     expect(PATTERN_ROUTING_FORMAT.parse(ANSWER)?.findings).toEqual({
       openDecisions: true,
       unclearDoneCondition: false,
+      largeChange: true,
     });
+  });
+
+  test("refuses an answer that does not say whether the change is large", () => {
+    const { largeChange: _largeChange, ...rest } = ANSWER;
+
+    expect(PATTERN_ROUTING_FORMAT.parse(rest)).toBeUndefined();
   });
 
   test("reads the reason", () => {
@@ -100,6 +108,7 @@ describe("PATTERN_ROUTING_FORMAT.jsonSchema", () => {
       properties: {
         openDecisions: { type: "boolean" },
         unclearDoneCondition: { type: "boolean" },
+        largeChange: { type: "boolean" },
       },
     });
   });
@@ -114,7 +123,12 @@ describe("PATTERN_ROUTING_FORMAT.jsonSchema", () => {
 
   test("requires every field", () => {
     expect(schema).toMatchObject({
-      required: ["openDecisions", "unclearDoneCondition", "reason"],
+      required: [
+        "openDecisions",
+        "unclearDoneCondition",
+        "largeChange",
+        "reason",
+      ],
     });
   });
 

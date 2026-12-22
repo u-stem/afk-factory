@@ -10,6 +10,7 @@ import {
   recordedDocumentsOf,
   redoTargetOf,
   requirementsRedoTargetOf,
+  unapprovedRequirementsOf,
 } from "@/client/features/work-items/lib/gate-review";
 import { GATE_DOCUMENT_TEXTS } from "@/shared/gate-document-text";
 import { gateOf } from "@/shared/gate-review";
@@ -44,6 +45,9 @@ const REQUIREMENTS: NonNullable<Run["requirements"]> = {
 type Waiting = Pick<
   Run,
   | "id"
+  | "attempt"
+  | "designRedo"
+  | "continuesInputRequest"
   | "result"
   | "pauseReason"
   | "resumeRequested"
@@ -55,6 +59,9 @@ type Waiting = Pick<
 function waiting(overrides: Partial<Waiting> = {}): Waiting {
   return {
     id: "run-1",
+    attempt: 1,
+    designRedo: null,
+    continuesInputRequest: null,
     result: "paused",
     pauseReason: "design_review",
     resumeRequested: false,
@@ -100,7 +107,7 @@ describe("recordedDocumentsOf", () => {
 
     test("leaves out only the document that the section shows", () => {
       expect(
-        recordedDocumentsOf(BOTH, { runId: "run-1", document: "design" }).map(
+        recordedDocumentsOf(BOTH, [{ runId: "run-1", document: "design" }]).map(
           (recorded) => recorded.document,
         ),
       ).toEqual(["requirements"]);
@@ -108,16 +115,15 @@ describe("recordedDocumentsOf", () => {
 
     test("keeps the document that the section does not show", () => {
       expect(
-        recordedDocumentsOf(BOTH, {
-          runId: "run-1",
-          document: "requirements",
-        }).map((recorded) => recorded.document),
+        recordedDocumentsOf(BOTH, [
+          { runId: "run-1", document: "requirements" },
+        ]).map((recorded) => recorded.document),
       ).toEqual(["design"]);
     });
 
     test("keeps both documents of a run that the section does not show", () => {
       expect(
-        recordedDocumentsOf(BOTH, { runId: "run-2", document: "design" }).map(
+        recordedDocumentsOf(BOTH, [{ runId: "run-2", document: "design" }]).map(
           (recorded) => recorded.document,
         ),
       ).toEqual(["requirements", "design"]);
@@ -186,6 +192,134 @@ describe("gateConflictMessage", () => {
 
   test("says nothing when the item is gone", () => {
     expect(gateConflictMessage(shown, undefined)).toBeUndefined();
+  });
+
+  test("says nothing about the requirements that the section did not show", () => {
+    expect(
+      gateConflictMessage(shown, [waiting({ requirements: REQUIREMENTS })]),
+    ).toBe(CI_FILES_WORKTREE_MISSING_MESSAGE);
+  });
+
+  test("tells to check the requirements again when the requirements shown with the design changed", () => {
+    const next = waiting({
+      requirements: { ...REQUIREMENTS, digest: "e".repeat(64) },
+    });
+
+    expect(gateConflictMessage(shown, [next], REQUIREMENTS.digest)).toBe(
+      GATE_DOCUMENT_TEXTS.requirements.staleMessage,
+    );
+  });
+
+  test("says that the folder is missing when both documents shown still wait", () => {
+    expect(
+      gateConflictMessage(
+        shown,
+        [waiting({ requirements: REQUIREMENTS })],
+        REQUIREMENTS.digest,
+      ),
+    ).toBe(CI_FILES_WORKTREE_MISSING_MESSAGE);
+  });
+});
+
+describe("unapprovedRequirementsOf", () => {
+  test("gives the requirements of the run that waits at the design", () => {
+    const runs = [waiting({ requirements: REQUIREMENTS })];
+
+    expect(unapprovedRequirementsOf(runs, gateOf(runs))).toEqual({
+      runId: "run-1",
+      content: REQUIREMENTS,
+    });
+  });
+
+  test("gives the requirements of an earlier run to a redo of the design", () => {
+    const runs = [
+      waiting({ id: "run-2", attempt: 2, designRedo: { note: "Smaller" } }),
+      waiting({ requirements: REQUIREMENTS, result: "canceled" }),
+    ];
+
+    expect(unapprovedRequirementsOf(runs, gateOf(runs))?.runId).toBe("run-1");
+  });
+
+  test.each<[string, Waiting]>([
+    [
+      "approved requirements",
+      waiting({
+        requirements: {
+          ...REQUIREMENTS,
+          approvedAt: "2026-12-04T09:20:00.000Z",
+        },
+      }),
+    ],
+    ["a run without requirements", waiting()],
+    ["the gate of the requirements", waitingForRequirements()],
+  ])("gives nothing for %s", (_case, run) => {
+    expect(unapprovedRequirementsOf([run], gateOf([run]))).toBeUndefined();
+  });
+
+  test("gives nothing without a gate", () => {
+    expect(unapprovedRequirementsOf([waiting()], undefined)).toBeUndefined();
+  });
+});
+
+describe("approvalEffectOf with requirements that wait with the design", () => {
+  const together = (openQuestions: string[]) => ({
+    runId: "run-1",
+    content: { ...REQUIREMENTS, openQuestions },
+  });
+
+  test("always tells that one approval takes both documents", () => {
+    expect(
+      approvalEffectOf({ document: "design", content: DESIGN }, together([])),
+    ).toBe("承認すると、要件と設計の両方を承認します。");
+  });
+
+  test("counts the open questions of both documents", () => {
+    expect(
+      approvalEffectOf(
+        {
+          document: "design",
+          content: { ...DESIGN, openQuestions: ["a", "b"] },
+        },
+        together(["c"]),
+      ),
+    ).toBe(
+      "承認すると、要件と設計の両方を承認します。決まっていない点（要件1件、設計2件）は、勧めのある点をその選択肢で進めます。",
+    );
+  });
+
+  test("leaves out a document without open questions from the counts", () => {
+    expect(
+      approvalEffectOf(
+        { document: "design", content: DESIGN },
+        together(["c"]),
+      ),
+    ).toContain("決まっていない点（要件1件）は");
+  });
+
+  test("tells about the children between the two", () => {
+    expect(
+      approvalEffectOf(
+        {
+          document: "design",
+          content: {
+            ...DESIGN,
+            split: {
+              noSplitReason: "",
+              children: [1, 2].map((order) => ({
+                title: "T",
+                description: "D",
+                criteria: [order],
+                order,
+                dependsOn: [],
+              })),
+            },
+          },
+        },
+        together([]),
+      ),
+    ).toBe(
+      "承認すると、要件と設計の両方を承認します。子の作業項目を2件足し、この項目は子がすべて完了するのを待ちます。",
+    );
   });
 });
 
@@ -383,6 +517,15 @@ describe("requirementsRedoTargetOf", () => {
       runId: "run-1",
       digest: "a".repeat(64),
     });
+  });
+
+  test("marks a redo from a gate that shows both documents", () => {
+    expect(
+      requirementsRedoTargetOf(withDigest("a".repeat(64)), {
+        runId: "run-1",
+        content: REQUIREMENTS,
+      })?.combined,
+    ).toBe(true);
   });
 
   test("targets nothing when the server named no requirements", () => {

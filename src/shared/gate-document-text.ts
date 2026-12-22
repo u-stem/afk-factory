@@ -113,6 +113,29 @@ export const GATE_DOCUMENT_TEXTS = {
 } as const satisfies Record<GateDocument, Record<string, unknown>>;
 
 /**
+ * 要件と設計の門をまとめた確認の言葉。要件の承認がまだない設計の確認である。
+ *
+ * - `heading`: 確認を待つ回の、画面の節の見出し
+ * - `approvalEffect`: 承認のボタンに、いつも添える1行。1回の承認が、両方を受け入れることを言う
+ * - `openQuestionsEffect`: 決まっていない点があるときに、続けて添える文。引数は、要件と設計の件数である。0件の側は書かない
+ */
+export const COMBINED_GATE_TEXTS = {
+  heading: "要件と設計の確認",
+  approvalEffect: "承認すると、要件と設計の両方を承認します。",
+  openQuestionsEffect: (requirements: number, design: number): string => {
+    const counts = [
+      ...(requirements === 0
+        ? []
+        : [`${GATE_DOCUMENT_TEXTS.requirements.label}${requirements}件`]),
+      ...(design === 0
+        ? []
+        : [`${GATE_DOCUMENT_TEXTS.design.label}${design}件`]),
+    ];
+    return `決まっていない点（${counts.join("、")}）は、勧めのある点をその選択肢で進めます。`;
+  },
+} as const;
+
+/**
  * 文書のやり直しで、人が注文を書く欄の名前。注文を出す回の見出しも、同じ言葉を使う。
  * 人が、文書の直してほしい点を書くので、この名前にする。要件と設計で同じである。
  */
@@ -128,6 +151,7 @@ export const GATE_REDO_PENDING_TEXT = "やり直し中";
  * 要件を書き直すと、承認した後に、設計も書き直す。直す前の設計は、使わない。
  * - `label`: 「設計の確認」の節の、操作の文字。ダイアログの題は、要件のやり直しの名前(`GATE_DOCUMENT_TEXTS.requirements.redoLabel`)を使う
  * - `description`: ダイアログの説明。設計も書き直すことを伝える
+ * - `combinedDescription`: 要件と設計の門をまとめた確認からの、ダイアログの説明。要件の後で止まらないことを伝える
  * - `stale`、`worktreeMissing`: 要件が今と違うときと、作業のフォルダがないときの、エラーの文。設計を見ているので、要件の文書の文とは分ける
  * - `unaffordable`: 設定の金額か時間の上限が、要件と設計を書き直すのに足りないときの、エラーの文
  */
@@ -135,6 +159,8 @@ export const REDO_FROM_REQUIREMENTS_TEXTS = {
   label: "要件からやり直す",
   description:
     "直してほしい点を書くと、その点を踏まえて要件を書き直します。要件を承認した後に、設計も書き直します。設計に添えた前の注文は引き継がないので、今も大事な点は、ここにも書いてください。",
+  combinedDescription:
+    "直してほしい点を書くと、その点を踏まえて要件を書き直し、続けて設計も書き直します。書き直した要件と設計は、まとめて確かめます。設計に添えた前の注文は引き継がないので、今も大事な点は、ここにも書いてください。",
   stale: "要件からのやり直しは、もうできません。画面を読み直しました。",
   worktreeMissing:
     "作業のフォルダが見つからないため、要件と設計を書き直せません。中止してやり直してください。",
@@ -166,6 +192,7 @@ export const DESIGN_SECTION_LABELS = {
  * - `criteria`: 画面で子を開いたときの、受け持つ受け入れ条件の本文の見出し。子の作業項目の説明の見出しと同じ言葉で、テストが確かめる
  * - `approveLabel`: 子に分ける案のある設計の、承認のボタンの文字。押すと、子を足して、親は子を待つ
  * - `approvalHint`: 子に分ける案のある設計の確認を待つ項目に、`afkctl show` が添える1行
+ * - `splitEffect`: 子に分ける案を承認すると起きること。引数は、足す子の件数である
  * - `approvalEffect`: 子に分ける案のある設計の、承認のボタンに添える1行。引数は、足す子の件数である
  */
 export const DESIGN_SPLIT_TEXTS = {
@@ -174,8 +201,10 @@ export const DESIGN_SPLIT_TEXTS = {
   criteria: "受け持つ受け入れ条件",
   approveLabel: "分けて進める",
   approvalHint: "承認は、画面の「分けて進める」で行います",
+  splitEffect: (count: number): string =>
+    `子の作業項目を${count}件足し、この項目は子がすべて完了するのを待ちます。`,
   approvalEffect: (count: number): string =>
-    `承認すると、子の作業項目を${count}件足し、この項目は子がすべて完了するのを待ちます。`,
+    `承認すると、${DESIGN_SPLIT_TEXTS.splitEffect(count)}`,
 } as const;
 
 /**

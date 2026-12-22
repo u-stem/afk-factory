@@ -122,6 +122,28 @@ describe("flowRowViewOf", () => {
   });
 });
 
+describe("flowRowViewOf with the gates combined", () => {
+  const BOTH = { requirements: true, design: true };
+
+  test("shows no approval after the requirements", () => {
+    expect(flowRowViewOf(rowOf("requirements"), BOTH, true).approval).toBe(
+      false,
+    );
+  });
+
+  test("shows a conditional approval after the design", () => {
+    expect(flowRowViewOf(rowOf("design"), BOTH, true)).toEqual({
+      skipped: false,
+      approval: true,
+      conditional: true,
+    });
+  });
+
+  test("keeps the approvals certain without the combination", () => {
+    expect(flowRowViewOf(rowOf("design"), BOTH).conditional).toBe(false);
+  });
+});
+
 // 欄が出す流れ(固定の行と、選びで入れ替わる行)が、選べるパターンすべての流れと同じになる。
 // 固定の行と入れ替わる行だけでは描けないパターンを足すと、ここが落ちる。
 describe("the rows of the field", () => {

@@ -253,6 +253,7 @@ export async function approvePush(
  * @param id 作業項目の ID。
  * @param runId 実行の ID。
  * @param digest 画面が見せた文書の指紋。
+ * @param requirementsDigest 設計の確認で、一緒に承認する要件の指紋。要件を一緒に見せていなければ省く。
  * @returns 成功か、失敗の理由。
  */
 export async function approveGateDocument(
@@ -260,16 +261,25 @@ export async function approveGateDocument(
   id: string,
   runId: string,
   digest: string,
+  requirementsDigest?: string,
 ): Promise<ApprovalResult> {
   const run = workItems[":id"].runs[":runId"];
-  const route = byDocument(document, {
-    requirements: () => run["requirements-approval"],
-    design: () => run["design-approval"],
-  });
+  const param = {
+    id: encodeURIComponent(id),
+    runId: encodeURIComponent(runId),
+  };
   return settle(
-    route.$post({
-      param: { id: encodeURIComponent(id), runId: encodeURIComponent(runId) },
-      json: { digest },
+    byDocument(document, {
+      requirements: () =>
+        run["requirements-approval"].$post({ param, json: { digest } }),
+      design: () =>
+        run["design-approval"].$post({
+          param,
+          json:
+            requirementsDigest === undefined
+              ? { digest }
+              : { digest, requirementsDigest },
+        }),
     }),
     // 本文の形の誤り(400)は、画面が送らない形なので、`server` にする。
     { 200: DONE, 400: unexpectedStatus, 404: NOT_FOUND, 409: STALE },

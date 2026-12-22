@@ -75,7 +75,10 @@ afterEach(() => {
   db.$client.close();
 });
 
-function approve() {
+function approve(requirements?: {
+  readonly runId: string;
+  readonly digest: string;
+}) {
   return items.approveSplit({
     parentId: "parent",
     children: [
@@ -97,7 +100,11 @@ function approve() {
       actor: "human",
       reason: "design_split",
       runId: "run-1",
-      approval: { document: "design", digest: "digest-1" },
+      approval: {
+        document: "design",
+        digest: "digest-1",
+        ...(requirements === undefined ? {} : { requirements }),
+      },
       run: { result: "succeeded", finishedAt: NOW, pauseReason: null },
     },
   });
@@ -115,6 +122,20 @@ function finishChild(id: string, to: "done" | "canceled") {
 }
 
 describe("approveSplit", () => {
+  test("writes the approval of the requirements in the same go", () => {
+    db.run(
+      sql`INSERT INTO run_requirements (run_id, requirements, digest, cost_usd, active_ms, created_at) VALUES ('run-1', '{}', 'digest-r', 0, 0, ${NOW.getTime()})`,
+    );
+
+    approve({ runId: "run-1", digest: "digest-r" });
+
+    expect(
+      db.values(
+        sql`SELECT approved_digest FROM run_requirements WHERE run_id = 'run-1'`,
+      ),
+    ).toEqual([["digest-r"]]);
+  });
+
   test("writes the approval, the children, the split and the parent in one go", () => {
     expect(approve()).toBe(true);
 

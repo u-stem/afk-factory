@@ -1,11 +1,14 @@
 /**
  * 要件と設計を書かせる流れ(パターン)の項目の見本。
  *
- * 人が確かめる門で止まった項目(承認待ちの一時停止)と、承認して PR まで進んだ項目、設計を書き直させた項目、
+ * 人が確かめる門で止まった項目(承認待ちの一時停止)と、要件と設計をまとめて確かめる項目、承認して PR まで進んだ項目、設計を書き直させた項目、
  * PR の前にレビューを受けた項目を足す。要件と設計は、サーバーが書くのと同じ保存先の書き込みで足す。
  */
 
 import {
+  COMBINED_GATE_TITLE,
+  combinedDesignOutput,
+  combinedRequirementsOutput,
   DESIGN_FIRST_TITLE,
   DESIGN_GATE_TITLE,
   DESIGN_REDO_NOTE,
@@ -15,6 +18,7 @@ import {
   REQUIREMENTS_GATE_TITLE,
   requirementsOutput,
 } from "@tools/showcase/gate-document-fixtures";
+import { addIssueItem } from "@tools/showcase/issues";
 import {
   PRE_PR_NOT_FIXED_TITLE,
   PRE_PR_REVIEWED_TITLE,
@@ -56,7 +60,9 @@ function requirementsOf(title: string): Requirements {
 
 function designOf(
   output:
-    ReturnType<typeof designOutput> | ReturnType<typeof redoneDesignOutput>,
+    | ReturnType<typeof designOutput>
+    | ReturnType<typeof redoneDesignOutput>
+    | ReturnType<typeof combinedDesignOutput>,
 ): Design {
   return {
     summary: output.summary,
@@ -303,6 +309,8 @@ export function seedGates(context: ShowcaseContext): void {
     run: { pauseReason: "design_review", pausedAt: ago(60 * 3 - 25) },
   });
 
+  seedCombinedGate(context);
+
   // 設計を、人が注文を添えて書き直させた項目。前の実行は終わり、書き直しの実行が新しい設計の承認を待つ。
   addGateItem(context, {
     key: "design-redone",
@@ -468,6 +476,77 @@ export function seedGates(context: ShowcaseContext): void {
     answers: preReviewNotFixedAnswers(),
     fixedHead: null,
     reviewedAgoMinutes: 60 * 4 - 22,
+  });
+}
+
+/**
+ * ファクトリーが要件と設計の両方を選んだ項目が、まとめた門(設計の後)で止まった見本を足す。
+ *
+ * 要件の後では止まらないので、要件も設計も、承認がない。
+ */
+function seedCombinedGate(context: ShowcaseContext): void {
+  const { move, ago, db } = context;
+  const key = "combined-gate";
+  const runKey = `${key}-1`;
+  addIssueItem(
+    context,
+    key,
+    STORE_WEB,
+    {
+      id: "I_store_web_240",
+      number: 240,
+      title: COMBINED_GATE_TITLE,
+      body: "在庫が少なくなった商品に、店の人が気づけるようにする。知らせる数は、商品ごとに決められるようにする。",
+      labeledAt: ago(60 * 2).toISOString(),
+    },
+    {
+      kind: "feature",
+      product: "store",
+      createdAgoMinutes: 60 * 2,
+      pattern: "requirements_design_first",
+      patternChosenBy: "factory",
+      patternReason:
+        "商品の表、注文の処理、知らせの送信にまたがり、1つの PR では大きいと読めるため。",
+      patternJudged: true,
+    },
+  );
+  addGateRun(context, {
+    key,
+    runKey,
+    agoMinutes: 90,
+    document: "design",
+    pattern: "requirements_design_first",
+  });
+  const requirements = combinedRequirementsOutput();
+  createSqliteRunRequirementsRepository(db).record({
+    runId: context.runId(runKey),
+    summary: requirements.summary,
+    acceptanceCriteria: [...requirements.acceptanceCriteria],
+    outOfScope: [...requirements.outOfScope],
+    openQuestions: [...requirements.openQuestions],
+    costUsd: 0.5,
+    activeMs: 5 * 60 * 1000,
+    createdAt: ago(85),
+  });
+  const design = combinedDesignOutput();
+  createSqliteRunDesignRepository(db).record({
+    runId: context.runId(runKey),
+    ...designOf(design),
+    split: { children: [], noSplitReason: design.split.noSplitReason },
+    costUsd: 0.5,
+    activeMs: 5 * 60 * 1000,
+    createdAt: ago(78),
+  });
+  move(key, "todo", "running", { reason: "start", agoMinutes: 90, runKey });
+  move(key, "running", "paused", {
+    reason: "design_written",
+    agoMinutes: 78,
+    runKey,
+    run: {
+      result: "paused",
+      pauseReason: "design_review",
+      pausedAt: ago(78),
+    },
   });
 }
 

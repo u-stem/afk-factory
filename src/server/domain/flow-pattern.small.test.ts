@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 
 import {
+  combinesGates,
   defaultPatternOf,
   documentsFrom,
   documentsOf,
@@ -9,10 +10,13 @@ import {
   type FlowPattern,
   type Gate,
   gateAfter,
+  type GateReviewNeeds,
+  holdsAtGate,
   isFlowPattern,
   isPatternChooser,
   PATTERN_CHOOSERS,
   patternChoicesOf,
+  type PatternChooser,
   patternHasStage,
   patternOf,
   patternOfRun,
@@ -307,6 +311,78 @@ describe("gateAfter", () => {
   test("finds no gate in a pattern that has none", () => {
     expect(gateAfter("implementation", "prepare")).toBeUndefined();
   });
+});
+
+// 見るべきことの、すべての組み合わせ。
+const NEEDS: readonly GateReviewNeeds[] = [false, true].flatMap((splits) =>
+  [false, true].flatMap((openQuestions) =>
+    [false, true].map((redone) => ({ splits, openQuestions, redone })),
+  ),
+);
+const CHOOSERS: readonly (PatternChooser | null)[] = ["human", "factory", null];
+const DOCUMENTS: readonly GateDocument[] = ["requirements", "design"];
+
+// パターンと、選んだものと、書いた文書と、見るべきことの、すべての組み合わせ。
+const GATE_CASES = FLOW_PATTERN_NAMES.flatMap((pattern) =>
+  CHOOSERS.flatMap((chooser) =>
+    DOCUMENTS.flatMap((document) =>
+      NEEDS.map((needs) => ({ pattern, chooser, document, needs })),
+    ),
+  ),
+);
+
+// ファクトリーが要件と設計の両方を選んだときだけ、門を1つにまとめる。
+const isCombined = (input: (typeof GATE_CASES)[number]): boolean =>
+  input.pattern === "requirements_design_first" && input.chooser === "factory";
+
+describe("combinesGates", () => {
+  test.each(
+    FLOW_PATTERN_NAMES.flatMap((pattern) =>
+      CHOOSERS.map((chooser) => ({ pattern, chooser })),
+    ),
+  )(
+    "combines the gates of $pattern chosen by $chooser only for the factory choice of both documents",
+    ({ pattern, chooser }) => {
+      expect(combinesGates(pattern, chooser)).toBe(
+        pattern === "requirements_design_first" && chooser === "factory",
+      );
+    },
+  );
+});
+
+describe("holdsAtGate", () => {
+  test.each(GATE_CASES.filter((input) => !isCombined(input)))(
+    "holds $pattern chosen by $chooser after the $document wherever the pattern has a gate ($needs)",
+    (input) => {
+      expect(holdsAtGate(input)).toBe(
+        gateAfter(input.pattern, input.document) !== undefined,
+      );
+    },
+  );
+
+  test.each(
+    GATE_CASES.filter(
+      (input) => isCombined(input) && input.document === "requirements",
+    ),
+  )(
+    "never holds after the requirements of the combined gate ($needs)",
+    (input) => {
+      expect(holdsAtGate(input)).toBe(false);
+    },
+  );
+
+  test.each(
+    GATE_CASES.filter(
+      (input) => isCombined(input) && input.document === "design",
+    ),
+  )(
+    "holds after the design of the combined gate only with a need ($needs)",
+    (input) => {
+      const { splits, openQuestions, redone } = input.needs;
+
+      expect(holdsAtGate(input)).toBe(splits || openQuestions || redone);
+    },
+  );
 });
 
 describe("PATTERN_CHOOSERS", () => {

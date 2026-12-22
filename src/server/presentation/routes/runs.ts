@@ -16,6 +16,7 @@ import {
 import { idPath, runPath } from "@/server/presentation/schemas/common";
 import {
   ciFileQuery,
+  designApprovalBody,
   gateApprovalBody,
   gateRedoBody,
   pushApprovalBody,
@@ -153,7 +154,7 @@ export function runRoutes(useCases: ApiUseCases) {
     .post(
       "/work-items/:id/runs/:runId/design-approval",
       pathParams(runPath),
-      jsonBody(gateApprovalBody),
+      jsonBody(designApprovalBody),
       async (c) => {
         const { id, runId } = c.req.valid("param");
         const result = await useCases.approveGateDocument(

@@ -35,6 +35,8 @@ import {
   documentsOf,
   type FlowPattern,
   gateAfter,
+  type GateReviewNeeds,
+  holdsAtGate,
   patternHasStage,
   patternOfRun,
 } from "@/server/domain/flow-pattern";
@@ -138,7 +140,8 @@ export function assertDocumentAffordable(
  *
  * 新しく着手した実行は、パターンの文書をすべて書く。
  * 文書のやり直しで足した実行は、やり直す文書と、パターンでその後の文書を書く。その前の文書は、書かない。
- * 前の文書は、流れのいちばん新しい文書(人が承認したもの)を引き継ぐ。人が承認した文書を、書き直さないため。
+ * 前の文書は、流れのいちばん新しい文書を引き継ぐ。人が承認した文書を、書き直さないため。
+ * 要件と設計の門をまとめた流れの要件は、承認がないまま引き継ぐ。
  * 修正の実行と、入力待ちから続けた実行は、文書を書かない。
  *
  * @param context 実行の種類と、実行と、作業項目。
@@ -344,8 +347,9 @@ function redoMaterialOf<D, F extends string>(
   return { previous, notes };
 }
 
-// 設計を書くセッションに渡す、人が承認した要件。パターンが要件の段階を通らなければ undefined。
-// 要件は、流れのいちばん新しい要件である。この実行が書いた要件か、設計のやり直しの実行が引き継いだ、人が承認した要件である。
+// 設計を書くセッションに渡す要件。パターンが要件の段階を通らなければ undefined。
+// 要件は、流れのいちばん新しい要件である。この実行が書いた要件か、設計のやり直しの実行が引き継いだ要件である。
+// 人が承認したかも渡す。要件と設計の門をまとめた流れでは、承認がまだない。
 // 要件を読み戻せなければ、前提のない設計にせず、要件の段階の失敗にする。実装の頼みと同じ失敗である。
 function requirementsToDesignFrom(
   context: RunContext,
@@ -500,14 +504,34 @@ function exceededDetail(exceeded: {
   return `${exceeded.field}${at} (limit ${exceeded.limit})`;
 }
 
+// 門をまとめたパターンで、設計の後に人に見せる必要があるかを、記録から読む(`holdsAtGate`)。
+// 要件は、流れのいちばん新しい要件である。設計のやり直しの実行は、前の実行の要件を引き継ぐため。
+function gateReviewNeedsOf(context: RunContext): GateReviewNeeds {
+  const { deps, run } = context;
+  const owner = workTreeOwnerId(run);
+  const requirements = deps.runRequirements.findLatestOfFlow(owner);
+  const design = deps.runDesigns.findByRun(run.id);
+  return {
+    splits: (design?.split?.children.length ?? 0) > 0,
+    openQuestions: [requirements, design].some(
+      (written) => (written?.openQuestions.length ?? 0) > 0,
+    ),
+    redone: [deps.requirementsRedos, deps.designRedos].some(
+      (redos) => redos.listInFlow(owner).length > 0,
+    ),
+  };
+}
+
 /**
- * 文書を書いた後に、パターンが門を持つなら、人が文書を承認するまで、実行を止める。
+ * 文書を書いた後に、人の確認が要る門なら、人が文書を承認するまで、実行を止める。
  *
  * 実装を始める前に呼ぶ。文書が記録してあり、人の承認が、今の文書の指紋と合っていれば、何もしない。
  * 記録した文書を読み戻せなければ、確かめる文書がないので、文書の段階の失敗(`no_requirements`、`no_design`)を投げる。
- * そうでなければ、`GateReached` を投げる。`settle` が、実行を一時停止にする(段階は文書のまま、作業のフォルダは残す)。
- * 再開した実行も、ここを通る。文書の記録があれば、新しい文書を書かせず(費用もかけず)、承認だけを確かめる。
- * 承認せずに「再開」を押しても、同じ理由で止まる。実装のセッションは、承認の後にしか始まらない。
+ * どの門で止まるかは、パターンと、項目のパターンを選んだものと、書いた中身で決まる(`holdsAtGate`)。
+ * 止まる門なら、`GateReached` を投げる。`settle` が、実行を一時停止にする(段階は文書のまま、作業のフォルダは残す)。
+ * 止まらない門なら、文書を承認のないまま残して、次の工程へ進む。人が承認したことにはしない。
+ * 再開した実行も、ここを通る。文書の記録があれば、新しい文書を書かせず(費用もかけず)、承認と、止まる門かだけを確かめる。
+ * 承認せずに「再開」を押しても、同じ理由で止まる。
  *
  * @param context 文書を書いた(記録した)実行。
  * @param pattern 実行のパターン(`patternOfRun`)。
@@ -530,6 +554,13 @@ export function holdForReview(
     );
   }
   if (documentApproved(recorded)) return;
+  const holds = holdsAtGate({
+    pattern,
+    chooser: context.item.patternChosenBy ?? null,
+    document,
+    needs: gateReviewNeedsOf(context),
+  });
+  if (!holds) return;
   context.stop.check();
   throw new GateReached(gate.document);
 }

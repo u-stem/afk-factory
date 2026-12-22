@@ -91,6 +91,21 @@ export const FLOW_PATTERN_GATES = {
   review: [],
 } as const satisfies Record<FlowPattern, readonly StagePart[]>;
 
+/**
+ * パターンの門を、設計の後の1つにまとめるかを答える。
+ *
+ * サーバーの `combinesGates`(src/server/domain/flow-pattern.ts)と同じ答えである。
+ *
+ * @param pattern パターン。
+ * @param chooser パターンを選んだもの。
+ */
+export function combinesGates(
+  pattern: FlowPattern,
+  chooser: "human" | "factory" | null,
+): boolean {
+  return chooser === "factory" && FLOW_PATTERN_GATES[pattern].length > 1;
+}
+
 // 実装の流れのパターンが、実行の後に続けて通る工程。実行は PR を出して終わるが、項目は、人の確認とマージ後の CI を待って完了になる。
 const IMPLEMENTATION_AFTER_RUN = ["人の確認", "マージ後の CI"] as const;
 

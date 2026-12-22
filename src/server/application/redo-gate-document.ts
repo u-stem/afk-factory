@@ -16,6 +16,7 @@ import { workTreePath } from "@/server/application/run-paths";
 import { readRunSettings } from "@/server/application/run-settings";
 import { MS_PER_MINUTE } from "@/server/application/run-work-item-context";
 import {
+  combinesGates,
   documentsFrom,
   type FlowPattern,
   patternOfRun,
@@ -66,6 +67,7 @@ const UNAFFORDABLE = { ok: false, reason: "unaffordable" } as const;
  * 画面が見せた文書の指紋(`digest`)が、今の文書の指紋と違えば `conflict` にする。見ていない文書について、やり直させないため。
  * 止まっているのは、その文書の門か、パターンでその後の文書の門である。要件のやり直しは、設計の門でも頼める。
  * その文書の門では、実行の文書を、人がまだ承認していないこと。後の文書の門では、流れのいちばん新しい文書を、人が承認してあること。
+ * 門をまとめた流れ(`combinesGates`)の設計の門では、承認していない要件のやり直しも受ける。
  * 作業項目が一時停止でないか、実行が止まる理由の一時停止でないか、文書の記録がないか、「再開」を押してあるか、
  * この流れで頼めるやり直しの上限(`GATE_REDO_LIMITS`)に達しているか、作業のフォルダがなければ `conflict` にする。
  * 上限は、前の文書を書き直した後は、その新しい版の後に頼んだ分だけを数える(`currentRedosOf`)。
@@ -126,7 +128,13 @@ export function createRedoGateDocument(deps: {
     if (run === undefined || run.workItemId !== workItemId) return NOT_FOUND;
     // 止まっているのが、その文書の門か、パターンでその後の文書の門で、人が見た文書(`digest`)のやり直しだけを受ける。
     const pattern = patternOfRun(run, item.kind);
-    const gate = redoableGateOf(deps, run, pattern, document);
+    const gate = redoableGateOf(
+      deps,
+      run,
+      pattern,
+      document,
+      combinesGates(pattern, item.patternChosenBy ?? null),
+    );
     if (
       item.status !== "paused" ||
       run.startSha === null ||

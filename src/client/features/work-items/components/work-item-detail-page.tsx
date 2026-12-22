@@ -34,7 +34,10 @@ import { useDropStaleInputNoteDraft } from "@/client/features/work-items/hooks/u
 import { useRequestAuditAction } from "@/client/features/work-items/hooks/use-item-action";
 import type { CiFilesData } from "@/client/features/work-items/lib/ci-files-loader";
 import { bandFactsOf } from "@/client/features/work-items/lib/detail-band";
-import { requirementsRedoTargetOf } from "@/client/features/work-items/lib/gate-review";
+import {
+  requirementsRedoTargetOf,
+  unapprovedRequirementsOf,
+} from "@/client/features/work-items/lib/gate-review";
 import { shownInputRequest } from "@/client/features/work-items/lib/input-request";
 import {
   type DetailTab,
@@ -171,7 +174,10 @@ function WorkItemDetailView({
   // 要件か設計の確認を待っている実行。あれば、「要件の確認」「設計の確認」の節を出し、その回の文書の閉じた行は出さない。
   const gate = gateOf(runs);
   // 設計の確認から、要件をやり直せるとき。「要件からやり直す」を出す。
-  const requirementsRedoTarget = requirementsRedoTargetOf(gate);
+  const requirementsRedoTarget = requirementsRedoTargetOf(
+    gate,
+    unapprovedRequirementsOf(runs, gate),
+  );
   // 時計は、時刻とともに変わる文(進んでいる実行の時間、一時停止の解除の時刻)を出すときだけ動かす。
   // 受け取りを再開する時刻は、今日かどうかを書き分けるので、出すときは動かす。
   const now = useMinuteClock(

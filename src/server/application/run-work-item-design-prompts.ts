@@ -50,7 +50,7 @@ import {
  * @param item 作業項目のタイトルと説明。
  * @param nextNonce 区切りの名前に付ける値を作る関数。
  * @param redo 設計のやり直しの材料。やり直しでなければ省く。
- * @param requirements 人が承認した要件(`requirementsForDesign`)。要件の段階を通らないパターンは省く。設計は、この要件を満たす方法を決める。
+ * @param requirements 設計が前提にする要件(`requirementsForDesign`)。要件の段階を通らないパターンは省く。設計は、この要件を満たす方法を決める。
  * @param split 子に分けられるかと、受け入れ条件の件数。省くと、分けられない項目とみなし、分けることに触れない。
  * @returns エージェントに渡す文。
  */
