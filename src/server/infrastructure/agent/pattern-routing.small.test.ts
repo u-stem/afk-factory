@@ -8,6 +8,7 @@ const ANSWER = {
   openDecisions: true,
   unclearDoneCondition: false,
   largeChange: true,
+  defectReport: true,
   reason: "決めることが残っている",
 };
 
@@ -22,6 +23,16 @@ describe("PATTERN_ROUTING_FORMAT.parse", () => {
 
   test("refuses an answer that does not say whether the change is large", () => {
     const { largeChange: _largeChange, ...rest } = ANSWER;
+
+    expect(PATTERN_ROUTING_FORMAT.parse(rest)).toBeUndefined();
+  });
+
+  test("reads whether the item reports a defect", () => {
+    expect(PATTERN_ROUTING_FORMAT.parse(ANSWER)?.defectReport).toBe(true);
+  });
+
+  test("refuses an answer that does not say whether the item reports a defect", () => {
+    const { defectReport: _defectReport, ...rest } = ANSWER;
 
     expect(PATTERN_ROUTING_FORMAT.parse(rest)).toBeUndefined();
   });
@@ -109,6 +120,7 @@ describe("PATTERN_ROUTING_FORMAT.jsonSchema", () => {
         openDecisions: { type: "boolean" },
         unclearDoneCondition: { type: "boolean" },
         largeChange: { type: "boolean" },
+        defectReport: { type: "boolean" },
       },
     });
   });
@@ -127,6 +139,7 @@ describe("PATTERN_ROUTING_FORMAT.jsonSchema", () => {
         "openDecisions",
         "unclearDoneCondition",
         "largeChange",
+        "defectReport",
         "reason",
       ],
     });

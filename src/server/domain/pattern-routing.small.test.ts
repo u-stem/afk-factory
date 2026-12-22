@@ -6,6 +6,7 @@ import {
   JUDGEMENT_SCRATCH_STALE_MS,
 } from "@/server/domain/judgement-scratch";
 import {
+  judgedKindOf,
   needsPatternJudgement,
   PATTERN_ROUTING_LIMITS,
   type PatternFindings,
@@ -254,6 +255,32 @@ describe("routeOf", () => {
         { budgetUsd: 1, timeLimitMinutes: 60 },
       ),
     ).toBe("requirements_first");
+  });
+});
+
+describe("judgedKindOf", () => {
+  const untouched = {
+    kind: "feature",
+    createdAt: UPDATED_AT,
+    updatedAt: UPDATED_AT,
+  } as const;
+
+  test("makes a reported defect a bug when nobody touched the item", () => {
+    expect(judgedKindOf(untouched, true)).toBe("bug");
+  });
+
+  test("keeps the kind of an item that is not a report of a defect", () => {
+    expect(judgedKindOf(untouched, false)).toBe("feature");
+  });
+
+  test("keeps the kind of an item that was updated after it was added", () => {
+    const updatedAt = new Date(UPDATED_AT.getTime() + 1);
+
+    expect(judgedKindOf({ ...untouched, updatedAt }, true)).toBe("feature");
+  });
+
+  test("keeps a kind other than the default", () => {
+    expect(judgedKindOf({ ...untouched, kind: "chore" }, true)).toBe("chore");
   });
 });
 

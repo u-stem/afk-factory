@@ -88,9 +88,15 @@ describe("patternRoutingPrompt", () => {
     );
   });
 
-  test("tells the agent to answer that the change is not large when unsure", () => {
+  test("tells the agent to answer neither large nor a defect when unsure", () => {
     expect(patternRoutingPrompt(subject, nextNonce)).toContain(
-      "迷ったときは、false にしてください。",
+      "largeChange と defectReport で迷ったときは、false にしてください。",
+    );
+  });
+
+  test("asks whether the item reports a defect, which a new behaviour is not", () => {
+    expect(patternRoutingPrompt(subject, nextNonce)).toMatch(
+      /defectReport: .*新しい振る舞いを足す依頼/,
     );
   });
 

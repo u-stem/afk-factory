@@ -8,7 +8,7 @@ import { SPLIT_GUIDE } from "@/server/domain/work-item-split";
 export type PatternRoutingSubject = Pick<WorkItem, "title" | "description">;
 
 /**
- * 着手の前に、項目の文から、要件を先に決めるべきかと、大きくなりそうかを判断させる文を作る。
+ * 着手の前に、項目の文から、要件を先に決めるべきかと、大きくなりそうかと、不具合の報告かを判断させる文を作る。
  *
  * 判断するエージェントは、道具を渡されず、リポジトリも読まない。作業項目のタイトルと説明だけを読む。
  * 2つの基準(`READINESS_CRITERIA`)は、登録の前の確かめと同じ文を使う。同じ文について、2つの判断が食い違わないため。
@@ -34,7 +34,7 @@ export function patternRoutingPrompt(
   const title = `<work-item-title-${fenced.nonce}>`;
   const description = `<work-item-description-${fenced.nonce}>`;
   return [
-    "次の作業項目について、3つの問いに答えてください。ファイルを読み書きしないでください。コマンドも流さないでください。作業項目のタイトルと説明だけを読んで答えてください。",
+    "次の作業項目について、4つの問いに答えてください。ファイルを読み書きしないでください。コマンドも流さないでください。作業項目のタイトルと説明だけを読んで答えてください。",
     "- 作業するエージェントは、リポジトリのコードと文書を読めます。ただし、人に質問できません。",
     "- リポジトリを読めば分かることは、決めごとに数えないでください。ファイルの場所、今ある決まり、テストの流し方などです。",
     `- openDecisions: ${READINESS_CRITERIA.ambiguity}`,
@@ -43,10 +43,13 @@ export function patternRoutingPrompt(
     // 理由: この所見がないと、大きい項目が要件と設計を通らず、子に分けられないまま、1つの大きい PR になる。
     // 消してよい条件: 子に分ける流れをなくすか、大きさを文からの判断に頼らずに決められるようになったとき。
     `- largeChange: タイトルと説明だけから、1つの PR では大きくなりすぎると読める。次のどれかに当たるときです。変える行数が、生成したファイルを除いて${SPLIT_GUIDE.lines}行以上の見込みである。受け入れ条件が${SPLIT_GUIDE.criteria}件以上になる。変える層が${SPLIT_GUIDE.layers}つ以上ある。独立してマージできる変更が2つ以上並んでいる。`,
-    // 理由: 迷いを true に倒すと、小さい項目にも要件と設計の費用と時間がかかる。
-    // 消してよい条件: この指示を外した判断で、1つの PR に収まる項目が true にならないことを確かめたとき。
-    "  迷ったときは、false にしてください。",
-    `- openDecisions と unclearDoneCondition は、まともな既定があるなら false です。${READINESS_CRITERIA.bias}どちらも false にしてください。3つとも false の答えも、ふつうの答えです。`,
+    // 理由: `bug` のラベルがない不具合の Issue が機能のまま残ると、原因の項目に結べず、後から見つかった不具合の数に入らない。
+    // 消してよい条件: 種別を、Issue の文によらずに決められるようになったとき。
+    "- defectReport: 今の動きか文書の誤りを、意図どおりに直す依頼である。新しい振る舞いを足す依頼と、意図どおりのものを変える依頼は、false です。",
+    // 理由: 迷いを true に倒すと、小さい項目にも要件と設計の費用と時間がかかり、機能の項目が不具合になる。
+    // 消してよい条件: この指示を外した判断で、1つの PR に収まる項目も、新しい振る舞いの依頼も、true にならないことを確かめたとき。
+    "- largeChange と defectReport で迷ったときは、false にしてください。",
+    `- openDecisions と unclearDoneCondition は、まともな既定があるなら false です。${READINESS_CRITERIA.bias}どちらも false にしてください。すべて false の答えも、ふつうの答えです。`,
     `- reason には、答えの理由を、日本語の1文で、${PATTERN_ROUTING_LIMITS.reasonLength}文字までで書いてください。作業項目の文を、そのまま写さないでください。`,
     "- 答えは、決まった形の JSON で返してください。",
     `タイトルは ${title} の区切りの中に、説明は ${description} の区切りの中にあります。`,

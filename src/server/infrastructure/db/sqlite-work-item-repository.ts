@@ -698,7 +698,7 @@ export function createSqliteWorkItemRepository(
       return cleared.length > 0;
     },
 
-    chooseRoutedPattern(id, readUpdatedAt, { pattern, reason }) {
+    chooseRoutedPattern(id, readUpdatedAt, { kind, pattern, reason }) {
       // 種別を読んでから書くまでの間に、他の書き込みが入らないよう、1つのトランザクションにする。IMMEDIATE で始める理由は `move` と同じ。
       return db.transaction(
         (tx) => {
@@ -724,6 +724,7 @@ export function createSqliteWorkItemRepository(
             tx
               .update(workItems)
               .set({
+                kind,
                 pattern: stored,
                 patternChosenBy: "factory",
                 patternReason: reason,
