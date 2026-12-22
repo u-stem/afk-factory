@@ -1,6 +1,6 @@
 import { CheckIcon, CopyIcon } from "lucide-react";
 import { m } from "motion/react";
-import { useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 
 import { Button } from "@/client/components/ui/button";
 import { useBriefConfirmation } from "@/client/hooks/use-brief-confirmation";
@@ -78,31 +78,40 @@ function CopyButton({
  * 内容を替えるときは、呼ぶ側が `key` を替える。「コピーしました」の読み上げを、前の内容のまま残さないため。
  *
  * @param code 見せて、コピーする文字列。改行を含んでよい。
+ * @param copyText 見せる文字列と違うものを写すときに渡す(伏せた鍵の入る形など)。
+ *   写せなかったときは、こちらを見せて選ぶ。
  * @param className 全体の外側の余白など。ボタンの位置の基準になる内側の要素とは分けてある。
  */
 export function CopyableCode({
   code,
+  copyText,
   className,
 }: {
   code: string;
+  copyText?: string;
   className?: string;
 }) {
   const codeRef = useRef<HTMLElement>(null);
   const copied = useBriefConfirmation();
   const multiline = code.includes("\n");
+  // 写せなかった回の数。0 でない間は、写す文字列を見せる。回ごとに選び直すため、数にする。
+  const [failures, setFailures] = useState(0);
+  const shown = failures > 0 ? (copyText ?? code) : code;
+
+  // 書き込めなかったら、コードを選んでおく。⌘C で写せるようにするため。見せる文字列を替えた描画の後に選ぶ。
+  useEffect(() => {
+    const element = codeRef.current;
+    if (failures > 0 && element !== null) {
+      window.getSelection()?.selectAllChildren(element);
+    }
+  }, [failures]);
 
   const copy = () => {
     // 安全でない接続などでは `navigator.clipboard` がなく、呼ぶとその場で投げる。
     // then の中で呼び、投げても書き込めなかったときと同じ扱いにする。
     void Promise.resolve()
-      .then(() => navigator.clipboard.writeText(code))
-      .then(copied.show, () => {
-        // 書き込めなかったら、コードを選んでおく。⌘C で写せるようにするため。
-        const element = codeRef.current;
-        if (element !== null) {
-          window.getSelection()?.selectAllChildren(element);
-        }
-      });
+      .then(() => navigator.clipboard.writeText(copyText ?? code))
+      .then(copied.show, () => setFailures((count) => count + 1));
   };
 
   return (
@@ -123,7 +132,7 @@ export function CopyableCode({
                 : "whitespace-pre-wrap [overflow-wrap:anywhere]",
             )}
           >
-            {code}
+            {shown}
           </code>
         </div>
         <CopyButton onCopy={copy} copied={copied.shown} />

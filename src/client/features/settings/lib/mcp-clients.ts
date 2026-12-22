@@ -19,13 +19,20 @@ export type McpClientId = (typeof MCP_CLIENT_IDS)[number];
 /** 選んでいないときのエージェント。 */
 export const DEFAULT_MCP_CLIENT: McpClientId = "claude-code";
 
-/** 1つのエージェントの、登録の形。`where` は、`code` の置き場の一文。 */
+/** 1つのエージェントの、登録の形。`where` は `code` の置き場の一文、`replace` は登録し直すときの一文。 */
 export type McpClientEntry = {
   readonly id: McpClientId;
   readonly label: string;
   readonly where: readonly TextPart[];
+  readonly replace: readonly TextPart[];
   readonly code: string;
 };
+
+/** 画面に見せる形で、アクセスキーの代わりに置く文字。 */
+export const MASKED_ACCESS_KEY = "••••••••";
+
+/** このブラウザに鍵がないとき(鍵を求めない見本の画面)に、写す形に置く文字。 */
+export const MISSING_ACCESS_KEY = "YOUR_ACCESS_KEY";
 
 /**
  * 画面を開いている origin から、MCP の入口の URL を作る。
@@ -67,56 +74,83 @@ function writeToFile(path: string, key: string): readonly TextPart[] {
   ];
 }
 
+/** 同じ名前の登録を足せないコマンドは、先に消す。 */
+function removeFirst(command: string): readonly TextPart[] {
+  return [
+    plain("登録済みなら、先に "),
+    code(command),
+    plain(" を実行します。"),
+  ];
+}
+
+const REPLACE_ENTRY: readonly TextPart[] = [
+  plain("登録済みなら、"),
+  code(SERVER_NAME),
+  plain(" の項目を置き換えます。"),
+];
+
 // 各エージェントの形は、公式の文書で確かめた書き方をそのまま使う。
 // 並べ方と、入れない相手(Windsurf、Antigravity CLI、Claude Desktop、VS Code 自身の形式)は、docs/ui/settings.md にある。
 const BUILDERS: Readonly<
-  Record<McpClientId, (url: string) => Omit<McpClientEntry, "id">>
+  Record<
+    McpClientId,
+    (url: string, authorization: string) => Omit<McpClientEntry, "id">
+  >
 > = {
-  "claude-code": (url) => ({
+  "claude-code": (url, authorization) => ({
     label: "Claude Code",
     where: RUN_IN_TERMINAL,
-    code: `claude mcp add --transport http --scope user ${SERVER_NAME} ${url}`,
+    replace: removeFirst(`claude mcp remove ${SERVER_NAME} --scope user`),
+    code: `claude mcp add --transport http --scope user ${SERVER_NAME} ${url} --header "Authorization: ${authorization}"`,
   }),
-  codex: (url) => ({
+  codex: (url, authorization) => ({
     label: "Codex",
     where: [
       code("~/.codex/config.toml"),
       plain(" に足します。ファイルがなければ作ります。"),
     ],
-    code: `[mcp_servers.${SERVER_NAME}]\nurl = ${JSON.stringify(url)}`,
+    replace: REPLACE_ENTRY,
+    code: [
+      `[mcp_servers.${SERVER_NAME}]`,
+      `url = ${JSON.stringify(url)}`,
+      `http_headers = { "Authorization" = ${JSON.stringify(authorization)} }`,
+    ].join("\n"),
   }),
-  cursor: (url) => ({
+  cursor: (url, authorization) => ({
     label: "Cursor",
     where: writeToFile("~/.cursor/mcp.json", "mcpServers"),
-    code: JSON.stringify({ mcpServers: { [SERVER_NAME]: { url } } }, null, 2),
+    replace: REPLACE_ENTRY,
+    code: JSON.stringify(
+      {
+        mcpServers: {
+          [SERVER_NAME]: { url, headers: { Authorization: authorization } },
+        },
+      },
+      null,
+      2,
+    ),
   }),
-  "github-copilot": (url) => ({
+  "github-copilot": (url, authorization) => ({
     label: "GitHub Copilot",
     where: [
       plain(
         "ターミナルで実行します。VS Code の Copilot もこの設定を読みます。",
       ),
     ],
-    code: `copilot mcp add --transport http ${SERVER_NAME} ${url}`,
+    replace: removeFirst(`copilot mcp remove ${SERVER_NAME}`),
+    code: `copilot mcp add --transport http --header "Authorization: ${authorization}" ${SERVER_NAME} ${url}`,
   }),
-  "gemini-cli": (url) => ({
+  "gemini-cli": (url, authorization) => ({
     label: "Gemini CLI",
     where: writeToFile("~/.gemini/settings.json", "mcpServers"),
+    replace: REPLACE_ENTRY,
     // 値のキーは `url` ではなく `httpUrl`。
     code: JSON.stringify(
-      { mcpServers: { [SERVER_NAME]: { httpUrl: url } } },
-      null,
-      2,
-    ),
-  }),
-  opencode: (url) => ({
-    label: "opencode",
-    where: writeToFile("~/.config/opencode/opencode.json", "mcp"),
-    code: JSON.stringify(
       {
-        mcp: {
-          servers: {
-            [SERVER_NAME]: { type: "remote", url, oauth: false },
+        mcpServers: {
+          [SERVER_NAME]: {
+            httpUrl: url,
+            headers: { Authorization: authorization },
           },
         },
       },
@@ -124,10 +158,32 @@ const BUILDERS: Readonly<
       2,
     ),
   }),
-  cline: (url) => ({
+  opencode: (url, authorization) => ({
+    label: "opencode",
+    where: writeToFile("~/.config/opencode/opencode.json", "mcp"),
+    replace: REPLACE_ENTRY,
+    code: JSON.stringify(
+      {
+        mcp: {
+          servers: {
+            [SERVER_NAME]: {
+              type: "remote",
+              url,
+              oauth: false,
+              headers: { Authorization: authorization },
+            },
+          },
+        },
+      },
+      null,
+      2,
+    ),
+  }),
+  cline: (url, authorization) => ({
     label: "Cline",
     where: RUN_IN_TERMINAL,
-    code: `cline mcp add ${SERVER_NAME} ${url} --transport http --yes`,
+    replace: removeFirst(`cline mcp remove ${SERVER_NAME}`),
+    code: `cline mcp add ${SERVER_NAME} ${url} --transport http --header "Authorization: ${authorization}" --yes`,
   }),
 };
 
@@ -136,17 +192,26 @@ const BUILDERS: Readonly<
  *
  * @param url MCP の入口の URL(`mcpEndpoint`)。
  * @param id エージェント。
+ * @param accessKey 形に入れるアクセスキー。見せる形には `MASKED_ACCESS_KEY` を渡す。
  */
-export function mcpClientEntry(url: string, id: McpClientId): McpClientEntry {
-  return { id, ...BUILDERS[id](url) };
+export function mcpClientEntry(
+  url: string,
+  id: McpClientId,
+  accessKey: string,
+): McpClientEntry {
+  return { id, ...BUILDERS[id](url, `Bearer ${accessKey}`) };
 }
 
 /**
  * すべてのエージェントの、登録の形を作る。
  *
  * @param url MCP の入口の URL(`mcpEndpoint`)。
+ * @param accessKey 形に入れるアクセスキー。
  * @returns `MCP_CLIENT_IDS` の順に並べた形。
  */
-export function mcpClientEntries(url: string): readonly McpClientEntry[] {
-  return MCP_CLIENT_IDS.map((id) => mcpClientEntry(url, id));
+export function mcpClientEntries(
+  url: string,
+  accessKey: string,
+): readonly McpClientEntry[] {
+  return MCP_CLIENT_IDS.map((id) => mcpClientEntry(url, id, accessKey));
 }
