@@ -34,6 +34,7 @@ export const FACTORY_SETTING_LABELS: Readonly<Record<string, string>> = {
   reviewModel: "モデル（レビュー）",
   textModel: "モデル（PR の本文と回答）",
   readinessModel: "モデル（不足を確かめる）",
+  commitSignature: "コミットの署名",
 };
 
 /** プロダクトの範囲の変更の `key` の呼び名。サーバーの `PRODUCT_CHANGE_KEYS` と突き合わせる。 */

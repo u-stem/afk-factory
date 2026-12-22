@@ -1,4 +1,3 @@
-import { FACTORY_IDENTITY } from "@/server/domain/factory-identity";
 import { isOneOf } from "@/server/domain/is-one-of";
 import type { WorkItemKind, WorkItemStatus } from "@/server/domain/work-item";
 
@@ -111,46 +110,6 @@ export const CLOSE_REASONS = [
   "too_big",
   "other",
 ] as const;
-
-/**
- * ファクトリーが関わったコミットの末尾に要る行。ファクトリーを共著者とする。
- *
- * エージェントのコミット、衝突の解消のマージのコミット、拡張リポジトリのひな形のコミットに付く。
- * エージェントの設定の `attribution.commit` で足させ、ファクトリーが検証で確かめる。
- * どのエージェントが動いても、同じ行になる。
- */
-export const COMMIT_TRAILER = `Co-Authored-By: ${FACTORY_IDENTITY.name} <${FACTORY_IDENTITY.email}>`;
-
-/**
- * コミットの本文に、`COMMIT_TRAILER` の行があるかを答える。
- *
- * 行の一部ではなく、行の全体が一致するものだけを数える。
- *
- * @param message コミットの本文。末尾の行を含む。
- */
-export function hasCommitTrailer(message: string): boolean {
-  return message.split("\n").some((line) => line === COMMIT_TRAILER);
-}
-
-/**
- * 人が PR に足したコミットの数を数える。
- *
- * 末尾に `COMMIT_TRAILER` の行がないコミットを、人のコミットとして数える。エージェントのコミットには、この行が要るため。
- * 親が2つ以上のコミット(GitHub の「ブランチを最新にする」で入るマージ)は数えない。
- *
- * @param commits 着手のコミットより後の、PR のコミット。`parentCount` は親の数。
- * @returns 人のコミットの数。
- */
-export function countHumanCommits(
-  commits: readonly {
-    readonly parentCount: number;
-    readonly message: string;
-  }[],
-): number {
-  return commits.filter(
-    (commit) => commit.parentCount < 2 && !hasCommitTrailer(commit.message),
-  ).length;
-}
 
 /**
  * 実行が何もコミットしなかったときの、失敗の詳細(`no_commits`)。

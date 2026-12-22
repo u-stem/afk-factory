@@ -1,10 +1,11 @@
 import { Hono } from "hono";
 
+import type { FactorySettingsFieldError } from "@/server/domain/factory-settings";
 import type { ApiUseCases } from "@/server/presentation/api-use-cases";
 import { jstPeriod } from "@/server/presentation/jst-date";
 import {
-  type ApiFieldError,
   conflict,
+  type InvalidType,
 } from "@/server/presentation/responses/errors";
 import {
   toFactoryResponse,
@@ -84,7 +85,8 @@ export function factoryRoutes(useCases: ApiUseCases) {
       const result = useCases.updateFactorySettings(c.req.valid("json"));
       if (result.ok) return c.body(null, 204);
       // 形の違いの 400 と同じ型にそろえ、クライアントが1つの型で読めるようにする。
-      const errors: readonly ApiFieldError[] = result.errors;
+      const errors: readonly (FactorySettingsFieldError | InvalidType)[] =
+        result.errors;
       return c.json({ errors }, 400);
     });
 }

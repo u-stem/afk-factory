@@ -1,0 +1,1 @@
+ALTER TABLE `factory_settings` ADD `commit_signature` text DEFAULT 'Co-Authored-By: afk-factory <noreply@afk-factory.invalid>' NOT NULL;

@@ -43,8 +43,12 @@ function idleFactory(overrides: Partial<Factory> = {}): Factory {
       reviewModel: null,
       textModel: null,
       readinessModel: null,
+      commitSignature:
+        "Co-Authored-By: afk-factory <noreply@afk-factory.invalid>",
     },
     issueLabelSuffix: "-agent",
+    defaultCommitSignature:
+      "Co-Authored-By: afk-factory <noreply@afk-factory.invalid>",
     login: { loggedIn: true, expiresAt: null, command: "claude auth login" },
     usage: null,
     usageBlockingWindow: null,

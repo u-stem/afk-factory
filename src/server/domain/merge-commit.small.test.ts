@@ -1,10 +1,10 @@
 import { describe, expect, test } from "bun:test";
 
+import { COMMIT_TRAILER } from "@/server/domain/commit-signature";
 import {
   isSafeBranchName,
   mergeIdentityLines,
 } from "@/server/domain/merge-commit";
-import { COMMIT_TRAILER } from "@/server/domain/run";
 
 describe("isSafeBranchName", () => {
   test.each(["trunk", "afk/12-fix-title", "release-1.2", "a"])(

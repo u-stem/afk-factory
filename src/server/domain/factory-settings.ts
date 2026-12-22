@@ -4,6 +4,11 @@ import {
   isAgentEffort,
   isAgentModelAlias,
 } from "@/server/domain/agent-model";
+import {
+  checkCommitSignature,
+  COMMIT_TRAILER,
+  type CommitSignatureFieldError,
+} from "@/server/domain/commit-signature";
 import { isOneOf } from "@/server/domain/is-one-of";
 import {
   checkIssueLabelPrefix,
@@ -148,7 +153,16 @@ export type FactorySettings = {
    * 目的ごとの上書きは持たない。モデルを選び分けるだけで、費用の差の大半が出るため。
    */
   readonly agentEffort: AgentEffort | null;
+  /**
+   * ファクトリーが関わったコミットの末尾に付ける署名。整えた後の値を持つ。決まりは `commit-signature.ts` にある。
+   * まだ、実行には使わない。コミットに付く行は、`COMMIT_TRAILER` のままである。
+   * MCP の入口からは変えられない。エージェントが、ファクトリーのコミットを見分ける印を、自分で決められないようにするため。
+   */
+  readonly commitSignature: string;
 };
+
+/** 設定の変更が、決まりに合わない理由。 */
+export type FactorySettingsFieldError = FieldError | CommitSignatureFieldError;
 
 /** 設定をまだ保存していないときの値。 */
 export const DEFAULT_FACTORY_SETTINGS: FactorySettings = {
@@ -177,6 +191,7 @@ export const DEFAULT_FACTORY_SETTINGS: FactorySettings = {
   textModel: null,
   readinessModel: null,
   agentEffort: null,
+  commitSignature: COMMIT_TRAILER,
 };
 
 // 1回の実行の上限の決まり。プロダクトの上書きも、同じ決まりを使う(`checkRunLimit`)。
@@ -220,6 +235,11 @@ const BOOLEAN_FIELDS = [
 // ラベルの接頭辞の項目。
 const TEXT_FIELDS = [
   "issueLabelPrefix",
+] as const satisfies readonly (keyof FactorySettings)[];
+
+// コミットの署名の項目。
+const SIGNATURE_FIELDS = [
+  "commitSignature",
 ] as const satisfies readonly (keyof FactorySettings)[];
 
 // 選択肢の項目。ここにも真偽の項目にも文字の項目にもない項目が、数の項目になる。
@@ -273,6 +293,7 @@ type NumberSettingKey = Exclude<
   keyof FactorySettings,
   | (typeof BOOLEAN_FIELDS)[number]
   | (typeof TEXT_FIELDS)[number]
+  | (typeof SIGNATURE_FIELDS)[number]
   | (typeof CHOICE_FIELDS)[number]
   | (typeof PARALLEL_FIELDS)[number]
   | (typeof PARALLEL_WRITE_FIELDS)[number]
@@ -386,13 +407,13 @@ export function checkRunLimit(
  *
  * @param input 確かめる変更。値の型は問わない。
  * @param current 今の設定。項目をまたぐ決まりを確かめるために使う。
- * @returns 決まりに合えば送られた項目だけの変更を、合わなければ理由をすべて返す。
+ * @returns 決まりに合えば送られた項目だけの変更(コミットの署名は、整えた値)を、合わなければ理由をすべて返す。
  */
 export function validateFactorySettingsChanges(
   input: Partial<Record<keyof FactorySettings, unknown>>,
   current: FactorySettings,
-): Result<Partial<FactorySettings>> {
-  const errors: FieldError[] = [];
+): Result<Partial<FactorySettings>, FactorySettingsFieldError> {
+  const errors: FactorySettingsFieldError[] = [];
   const value: { -readonly [K in keyof FactorySettings]?: FactorySettings[K] } =
     {};
 
@@ -406,6 +427,14 @@ export function validateFactorySettingsChanges(
     const sent = input[field];
     if (sent === undefined) continue;
     const checked = checkIssueLabelPrefix(sent, field);
+    if (checked.ok) value[field] = checked.value;
+    else errors.push(...checked.errors);
+  }
+
+  for (const field of SIGNATURE_FIELDS) {
+    const sent = input[field];
+    if (sent === undefined) continue;
+    const checked = checkCommitSignature(sent, field);
     if (checked.ok) value[field] = checked.value;
     else errors.push(...checked.errors);
   }

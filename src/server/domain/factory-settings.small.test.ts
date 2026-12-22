@@ -36,11 +36,37 @@ describe("DEFAULT_FACTORY_SETTINGS", () => {
       reviewModel: null,
       textModel: null,
       readinessModel: null,
+      commitSignature:
+        "Co-Authored-By: afk-factory <noreply@afk-factory.invalid>",
     });
   });
 });
 
 describe("validateFactorySettingsChanges", () => {
+  test("returns the commit signature after it is tidied", () => {
+    expect(
+      validateFactorySettingsChanges(
+        { commitSignature: "\r\nBy: A  \r\n" },
+        DEFAULT_FACTORY_SETTINGS,
+      ),
+    ).toEqual({ ok: true, value: { commitSignature: "By: A" } });
+  });
+
+  test("returns the reasons of the commit signature with those of the other fields", () => {
+    expect(
+      validateFactorySettingsChanges(
+        { commitSignature: "Fixes #12", budgetUsd: "abc" },
+        DEFAULT_FACTORY_SETTINGS,
+      ),
+    ).toEqual({
+      ok: false,
+      errors: [
+        { field: "commitSignature", code: "closing_reference" },
+        { field: "budgetUsd", code: "invalid_value" },
+      ],
+    });
+  });
+
   test.each<[string, Partial<FactorySettings>]>([
     ["time limit", { timeLimitMinutes: 30 }],
     ["lowest time limit", { timeLimitMinutes: 5 }],

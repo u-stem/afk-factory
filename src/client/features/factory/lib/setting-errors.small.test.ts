@@ -107,6 +107,11 @@ describe("issueLabelFailureMessages", () => {
       { field: "issueLabelPrefix", code: "locked" },
       "入力の形式が正しくありません。",
     ],
+    [
+      "a reason of the commit signature that the prefix never gets",
+      { field: "issueLabelPrefix", code: "closing_reference" },
+      "入力の形式が正しくありません。",
+    ],
   ])("puts the error under the prefix field (%s)", (_case, error, message) => {
     const messages = issueLabelFailureMessages({
       ok: false,

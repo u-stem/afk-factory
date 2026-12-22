@@ -3,6 +3,7 @@ import type {
   GithubIntakeReadView,
   GithubIntakeView,
 } from "@/server/application/github-intake-status";
+import { COMMIT_TRAILER } from "@/server/domain/commit-signature";
 import { ISSUE_LABEL_SUFFIX } from "@/server/domain/issue-label";
 import type { UsageWindow } from "@/server/domain/usage-window";
 import { toAwayViewResponse } from "@/server/presentation/responses/away";
@@ -71,9 +72,12 @@ export function toFactoryResponse(factory: Awaited<ReturnType<GetFactory>>) {
       reviewModel: settings.reviewModel,
       textModel: settings.textModel,
       readinessModel: settings.readinessModel,
+      commitSignature: settings.commitSignature,
     },
     // ラベルの名前の固定の末尾。設定ではないので、`settings` には入れない。画面が、接頭辞の欄に添えるために読む。
     issueLabelSuffix: ISSUE_LABEL_SUFFIX,
+    // コミットの署名の既定の値。設定ではないので、`settings` には入れない。画面が、既定に戻すときに欄へ入れるために読む。
+    defaultCommitSignature: COMMIT_TRAILER,
     login: {
       loggedIn: login.loggedIn,
       expiresAt: toIsoOrNull(login.expiresAt),

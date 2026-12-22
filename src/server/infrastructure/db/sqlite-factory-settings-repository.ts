@@ -47,6 +47,7 @@ const COLUMNS = {
   reviewModel: factorySettings.reviewModel,
   textModel: factorySettings.textModel,
   readinessModel: factorySettings.readinessModel,
+  commitSignature: factorySettings.commitSignature,
 };
 
 // DB の1行。行き先は、2つの列に分けて持つ。

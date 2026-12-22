@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test";
 
 import { createRunControl } from "@/server/application/run-control";
 import { scanMergeCommit } from "@/server/application/scan-before-push";
-import { COMMIT_TRAILER } from "@/server/domain/run";
+import { COMMIT_TRAILER } from "@/server/domain/commit-signature";
 import { createBetterleaksScanner } from "@/server/infrastructure/betterleaks/betterleaks-scanner";
 import { realBetterleaks } from "@/server/infrastructure/betterleaks/betterleaks-scanner.test-support";
 
