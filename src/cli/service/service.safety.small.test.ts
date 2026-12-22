@@ -988,6 +988,17 @@ describe("status shows trouble", () => {
     ).toContain("ポート 23500 のサーバーが、アクセスキーを受け付けません。");
   });
 
+  // 鍵のファイルを、動かしたまま消すか書き換えても、同じ答えになる。
+  test("tells how to recover when the key file changed under the server", async () => {
+    expect(
+      await problemsOf({
+        texts: { [UNIT]: installedPlist() },
+        launchd: RUNNING,
+        server: { kind: "unknown", reason: "unauthorized" },
+      }),
+    ).toContain("afkctl service restart --now で起こし直してください。");
+  });
+
   test("says the same when the service is not loaded at all", async () => {
     expect(
       await problemsOf({

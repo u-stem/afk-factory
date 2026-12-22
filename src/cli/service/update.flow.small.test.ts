@@ -653,6 +653,29 @@ describe("an update that the new server refuses the access key of", () => {
       "元の版に戻す操作も、失敗しました: 元の版のサーバーが、アクセスキーを受け付けませんでした。",
     );
   });
+
+  test.each([
+    ["the new server alone", 1],
+    ["both servers", Number.POSITIVE_INFINITY],
+  ])("gives the next step for %s", async (_case, refusals) => {
+    const run = runUpdate({
+      answerAfterStart: ({ index, head }) =>
+        index <= refusals
+          ? REFUSED
+          : {
+              kind: "factory",
+              running: false,
+              inFlight: false,
+              tag: "v1.0.0",
+              commit: head.slice(0, 7),
+            },
+    });
+    const error = await refusalOf(run.result);
+
+    expect(error.hint).toContain(
+      "afkctl service restart --now で起こし直してください。",
+    );
+  });
 });
 
 describe("an update that fails after the database moved", () => {

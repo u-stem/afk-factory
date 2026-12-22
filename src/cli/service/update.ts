@@ -12,6 +12,7 @@ import {
   bunOf,
   type Definition,
   type FactoryAnswer,
+  KEY_MISMATCH_HINT,
   mayRun,
   readDefinition,
   refuseWhileDataHeld,
@@ -521,7 +522,10 @@ async function startingServer(
     // 答えはしたので、起動の途中とは見なさない(`answerTimedOut` を立てない)。
     if (answer === "unauthorized") {
       step.fail("新しいサーバーが、アクセスキーを受け付けませんでした");
-      throw failure("新しいサーバーが、アクセスキーを受け付けませんでした。");
+      throw failure(
+        "新しいサーバーが、アクセスキーを受け付けませんでした。",
+        KEY_MISMATCH_HINT,
+      );
     }
     if (answer === undefined) {
       progress.answerTimedOut = true;
@@ -635,7 +639,10 @@ async function waitForOriginal(run: UpdateRun): Promise<void> {
     );
     if (answer === "unauthorized") {
       step.fail("元の版のサーバーが、アクセスキーを受け付けませんでした");
-      throw failure("元の版のサーバーが、アクセスキーを受け付けませんでした。");
+      throw failure(
+        "元の版のサーバーが、アクセスキーを受け付けませんでした。",
+        KEY_MISMATCH_HINT,
+      );
     }
     if (answer === undefined) {
       step.fail("元の版のサーバーが、答えませんでした");
@@ -696,6 +703,14 @@ function manualSteps(run: UpdateRun, definitionNeedsHand: boolean): string[] {
 // 理由の文を、1行にする。
 function reasonOf(error: unknown): string {
   return toOneLine(error instanceof CliError ? error.message : String(error));
+}
+
+// 鍵を断られた失敗があれば、その次の手を返す。`reasonOf` は何が起きたかの文だけを取るので、次の手は、ここで拾う。
+function keyHintOf(...errors: readonly unknown[]): string[] {
+  const refused = errors.some(
+    (error) => error instanceof CliError && error.hint === KEY_MISMATCH_HINT,
+  );
+  return refused ? [KEY_MISMATCH_HINT] : [];
 }
 
 // `drizzle.config.ts` の、マイグレーションを置くフォルダ(`out`)。
@@ -887,6 +902,7 @@ async function settle(
         message,
         [
           `元の版に戻す操作も、失敗しました: ${reasonOf(rollbackError)}`,
+          ...keyHintOf(error, rollbackError),
           stopped
             ? "サービスは、止めたままです。手で戻すときは、次を実行してください。"
             : "サービスを止められませんでした。先に afkctl service stop で止めてから、手で戻してください。",
@@ -904,6 +920,7 @@ async function settle(
         run.wasLoaded
           ? "サービスは、元の版で動いています。"
           : "サービスは、止めたままです。更新の前から、読み込まれていませんでした。",
+        ...keyHintOf(error),
       ].join("\n"),
     ),
     outcome: "rolled-back",
