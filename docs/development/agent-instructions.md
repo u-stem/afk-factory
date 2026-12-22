@@ -120,6 +120,7 @@ const lines = [
   - 足し忘れは、テストでは見つからない
 - 頼みの部品を足したら、測らない理由を `tools/prompt-budget/parts.ts` に書く
 - 頼みの文は `*-prompts.ts` に書き、起動の引数には直に書かない
+  - 起動に渡す文を選ぶ関数（`taskPrompt` など）にも、直に書かない
 - テストが確かめることは、[testing.md](./testing.md) の「指示の長さ」にある
 
 ## 見直すとき
