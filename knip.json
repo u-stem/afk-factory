@@ -4,6 +4,7 @@
     "src/cli/main.ts",
     "src/client/components/ui/*.tsx",
     "src/client/pwa/sw.ts",
+    "src/server/infrastructure/agent/factory-stage/*.ts",
     "src/**/*.test.{ts,tsx,mts,cts}",
     "tools/build/*.ts",
     "tools/coverage/*.ts"

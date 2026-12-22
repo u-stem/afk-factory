@@ -415,6 +415,7 @@ function setUp(options: Options = {}) {
         return commandResults.get(command)?.() ?? PASSED;
       },
     },
+    agentVersion: { read: async () => null },
     agent: {
       run: async (request) => {
         // PR の本文の主張の判定は、ほかの起動の答えの並びを使わず、`requests` にも数えない。主張は1つも挙げない。

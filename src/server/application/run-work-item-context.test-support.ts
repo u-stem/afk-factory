@@ -547,6 +547,7 @@ export function fakeContext(
       git: NO_GIT,
       commands: { run: unused },
       agent: { run: unused },
+      agentVersion: { read: unused },
       pullRequests: {
         addLabel: unused,
         push: unused,

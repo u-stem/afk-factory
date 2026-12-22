@@ -310,12 +310,14 @@ export type ToolUse = {
  *
  * - `uses`: `assistant` の行の `tool_use`
  * - `resultIds`: `user` の行の `tool_result` が指す、`tool_use` の印
+ * - `failedIds`: `resultIds` のうち、失敗の結果(`is_error`)のもの。断られた呼び出しも、動いて失敗した呼び出しも、これになる
  * - `unreadable`: 動きがあったかもしれないのに、読めなかったこと。呼ぶ側が、確かめられなかったものとして扱う
  * - `unknownTypes`: 知らない種類の行と項目の、種類の名前。診断のために、名前だけを返す(中身は返さない)
  */
 export type ToolActivity = {
   readonly uses: readonly ToolUse[];
   readonly resultIds: readonly string[];
+  readonly failedIds: readonly string[];
   readonly unreadable: boolean;
   readonly unknownTypes: readonly string[];
 };
@@ -355,7 +357,11 @@ const toolUseSchema = z.object({
   input: z.unknown(),
 });
 
-const toolResultSchema = z.object({ tool_use_id: z.string().min(1) });
+const toolResultSchema = z.object({
+  tool_use_id: z.string().min(1),
+  // 形が違えば、失敗と言えないものとして扱う。動いてはならない道具の見張りが、見落とさないため。
+  is_error: z.boolean().catch(false),
+});
 
 /**
  * stream-json の1行から、エージェントが呼んだ道具と、その結果を読む。
@@ -377,6 +383,7 @@ export function parseToolActivity(line: string): ToolActivity {
   const none: ToolActivity = {
     uses: [],
     resultIds: [],
+    failedIds: [],
     unreadable: false,
     unknownTypes: [],
   };
@@ -399,6 +406,7 @@ export function parseToolActivity(line: string): ToolActivity {
   const { content } = message.data.message;
   const uses: ToolUse[] = [];
   const resultIds: string[] = [];
+  const failedIds: string[] = [];
   const unknownTypes: string[] = [];
   let unreadable = false;
   for (const item of typeof content === "string" ? [] : content) {
@@ -414,12 +422,14 @@ export function parseToolActivity(line: string): ToolActivity {
       else unreadable = true;
     } else if (kind.data.type === "tool_result" && lineType === "user") {
       const result = toolResultSchema.safeParse(item);
-      if (result.success) resultIds.push(result.data.tool_use_id);
-      else unreadable = true;
+      if (result.success) {
+        resultIds.push(result.data.tool_use_id);
+        if (result.data.is_error) failedIds.push(result.data.tool_use_id);
+      } else unreadable = true;
     } else {
       unreadable = true;
       unknownTypes.push(typeName(kind.data.type));
     }
   }
-  return { uses, resultIds, unreadable, unknownTypes };
+  return { uses, resultIds, failedIds, unreadable, unknownTypes };
 }

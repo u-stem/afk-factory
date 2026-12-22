@@ -17,6 +17,12 @@ import {
   SETTINGS_FILE,
   SETTINGS_NO_HOOKS_FILE,
 } from "@/server/domain/extension";
+import {
+  GUARDED_READ_TOOLS,
+  READ_GUARD_MINIMUM_VERSION,
+  SETTINGS_READ_GUARD_FILE,
+  supportsReadGuard,
+} from "@/server/domain/read-guard";
 import { mergeUsageWindows } from "@/server/domain/usage-window";
 import {
   AGENT_CACHE_ENV,
@@ -24,6 +30,7 @@ import {
   agentShellEnv,
   agentTelemetryEnv,
 } from "@/server/infrastructure/agent/agent-env";
+import { createGuardedCallWatcher } from "@/server/infrastructure/agent/guarded-calls";
 import { launchMarkerLine } from "@/server/infrastructure/agent/launch-marker";
 import { createReadAuditor } from "@/server/infrastructure/agent/read-audit";
 import {
@@ -73,10 +80,29 @@ function expectedFor(request: AgentRequest): ExpectedInit {
 
 // 渡す設定のファイル。道具を渡さない起動が先で、次に道具の呼び出しを断る起動、読むだけの起動、作業の起動の順に決める。
 // 読むだけの起動も、呼び出しを断るときは、フックを切らない。切ると、断るフックも動かないため。
+// 動かす道具を持つ読むだけの起動(`sharesWorkTools`)は、読む道具だけを通すフックの設定にする。
 function settingsFileOf(request: AgentRequest, noTools: boolean): string {
   if (noTools) return SETTINGS_NO_HOOKS_FILE;
   if (request.denyToolCalls === true) return SETTINGS_DENY_TOOLS_FILE;
+  if (guardsReads(request)) return SETTINGS_READ_GUARD_FILE;
   return request.readOnly ? SETTINGS_NO_HOOKS_FILE : SETTINGS_FILE;
+}
+
+// 動かす道具を持ったまま、読む道具だけを通すフックで守る起動か。
+function guardsReads(request: AgentRequest): boolean {
+  return request.sharesWorkTools === true && request.denyToolCalls !== true;
+}
+
+// 読む道具だけを通すフックの設定を、安全に使えない版の claude が起きたことの説明。起動の前に読んだ版から、変わっていることがある。
+function guardMismatches(
+  request: AgentRequest,
+  version: string | null,
+): readonly string[] {
+  return guardsReads(request) && !supportsReadGuard(version)
+    ? [
+        `unsupported claude version for the read guard: ${version ?? "unknown"} (needs ${READ_GUARD_MINIMUM_VERSION})`,
+      ]
+    : [];
 }
 
 /**
@@ -91,6 +117,7 @@ function settingsFileOf(request: AgentRequest, noTools: boolean): string {
  * - 道具を1つも渡さない起動には、MCP の設定も渡さない。`--tools` が絞るのは組み込みの道具だけで、MCP の道具は残るため。`--strict-mcp-config` は残すので、渡さなければ、MCP サーバーは1つもつながらない
  * - 読むだけの起動(`readOnly`)は、MCP の設定を、GitHub を読むサーバーだけの設定のファイルから渡し、フックもすべて切る。本体のほかの段が持つ MCP サーバーとフックを、読むだけの起動に渡さないため
  * - 読むだけの起動の続きで、道具の呼び出しを断る起動(`readOnly` と `denyToolCalls`)は、フックを切らず、呼び出しを断る設定のファイルを渡す。プロダクトの拡張がフックを持たないときだけ使うので、動くのは断るフックだけである
+ * - 読むだけの起動が、動かす起動と同じ道具を持つとき(`sharesWorkTools`)は、フックを切らず、読む道具だけを通すフックの設定のファイルを渡す
  * - 読むだけの起動でも、期待する MCP サーバーがなければ(`expected.mcpServers` が空)、MCP の設定は渡さない。PR 前のレビューのように、GitHub も読ませない起動のためである
  * - モデルと effort(`model`、`effort`)は、選んだときだけ、`--max-budget-usd` の直後に渡す。選ばなければ、引数ごと省く
  * - 続けない起動(`persistSession` が false)には、`--no-session-persistence` を渡す。セッションの記録をディスクに残させないため
@@ -244,6 +271,9 @@ type Ending =
  *
  * 読むだけの起動(`readOnly`)は、道具の呼び出しを断るもの(`denyToolCalls`)を除き、読む道具の呼び出しも見る。読む場所が、作業のフォルダの外か、確かめられなければ、数えて結果の `readAudit` に持たせる(`createReadAuditor`)。
  *
+ * 動かす道具を持つ読むだけの起動(`sharesWorkTools`)は、許した道具のほかが動いていないかも見る(`createGuardedCallWatcher`)。動いていれば、止めて `extension_mismatch` にする。
+ * その起動が、読む道具だけを通すフックに頼るときは、`system/init` の版が足りなければ(`supportsReadGuard`)、止めて `extension_mismatch` にする。
+ *
  * 時間切れと、`registry` からの停止では、子をプロセスグループごと止める。
  * `signal` の合図でも、子をプロセスグループごと止め、`error` にする。
  * エージェントが自分で終わったときも、残った子孫(背景で起動したサーバーなど)をプロセスグループごと止める。
@@ -309,6 +339,13 @@ async function runClaude(
           request.readableFiles,
         )
       : undefined;
+  // 動かす道具を持つ読むだけの起動は、断ったはずの道具が動いていないかを、行ごとに見る。
+  const watchGuard =
+    request.sharesWorkTools === true
+      ? createGuardedCallWatcher(
+          request.denyToolCalls === true ? [] : GUARDED_READ_TOOLS,
+        )
+      : undefined;
   // 止めると決めた後と、返した後に届いた行は、ログにも書かずに読み捨てる。
   let closed = false;
   const { promise: interrupted, resolve } = Promise.withResolvers<Ending>();
@@ -322,12 +359,25 @@ async function runClaude(
     if (closed) return;
     appendFileSync(request.logFile, `${line}\n`);
     audit?.observe(line);
+    const ran = watchGuard?.(line);
+    if (ran !== undefined) {
+      interrupt({
+        kind: "decided",
+        outcome: {
+          kind: "extension_mismatch",
+          sessionId: seen.sessionId,
+          mismatches: [ran],
+          durationMs: elapsed(),
+        },
+      });
+      return;
+    }
     const observation = observe(
       seen,
       line,
       expected,
       elapsed,
-      request.onInit,
+      request,
       options.clock,
     );
     if (observation === undefined) return;
@@ -397,7 +447,7 @@ function observe(
   line: string,
   expected: ExpectedInit,
   elapsed: () => number,
-  onInit: AgentRequest["onInit"],
+  request: AgentRequest,
   clock: Clock,
 ): Observation | undefined {
   const event = parseStreamLine(line);
@@ -406,12 +456,15 @@ function observe(
     case "system": {
       seen.sessionId = event.session_id;
       // 食い違いで止める前に知らせる。止めた起動のセッションも、実行に残すため。
-      onInit({
+      request.onInit({
         sessionId: event.session_id,
         claudeCodeVersion: event.claude_code_version,
         model: event.model,
       });
-      const mismatches = initMismatches(toInitEvent(event), expected);
+      const mismatches = [
+        ...initMismatches(toInitEvent(event), expected),
+        ...guardMismatches(request, event.claude_code_version),
+      ];
       if (mismatches.length === 0) return undefined;
       return {
         stop: {
