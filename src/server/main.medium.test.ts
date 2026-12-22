@@ -527,6 +527,19 @@ const NETWORK_ADDRESS = Object.values(networkInterfaces())
   .flatMap((addresses) => addresses ?? [])
   .find((address) => address.family === "IPv4" && !address.internal)?.address;
 
+// TCP でつながるかを答える。`fetch` は `HTTP_PROXY` に従うので、使わない。
+function connects(hostname: string, port: number): Promise<boolean> {
+  const attempt = Bun.connect({ hostname, port, socket: { data() {} } }).then(
+    (socket) => {
+      socket.end();
+      return true;
+    },
+    () => false,
+  );
+  // 返事のないアドレスを、待ち続けない。
+  return Promise.race([attempt, Bun.sleep(2_000).then(() => false)]);
+}
+
 describe("the listening address of a real server", () => {
   let root = "";
   let server: Server | undefined;
@@ -550,17 +563,15 @@ describe("the listening address of a real server", () => {
   });
 
   test.skipIf(NETWORK_ADDRESS === undefined)(
-    "is not reachable through an address of the network",
+    "is reachable through the loopback address only, not an address of the network",
     async () => {
-      const outcome = await fetch(
-        `http://${NETWORK_ADDRESS}:${port}/api/factory`,
-        { signal: AbortSignal.timeout(2_000) },
-      ).then(
-        () => "answered",
-        () => "no connection",
-      );
+      // ループバックでつながることも見る。ポートを読み違えても、通らないようにするためである。
+      const reached = [
+        await connects("127.0.0.1", port),
+        await connects(NETWORK_ADDRESS ?? "", port),
+      ];
 
-      expect(outcome).toBe("no connection");
+      expect(reached).toEqual([true, false]);
     },
   );
 });
