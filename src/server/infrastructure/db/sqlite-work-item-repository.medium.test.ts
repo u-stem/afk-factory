@@ -295,6 +295,7 @@ describe("createSqliteWorkItemRepository", () => {
       number: 1,
       position: 0,
       effectiveProductId: null,
+      splitChild: false,
     });
   });
 
@@ -694,6 +695,7 @@ describe("createSqliteWorkItemRepository", () => {
       number: 1,
       position: 3,
       effectiveProductId: null,
+      splitChild: false,
     });
   });
 
@@ -998,7 +1000,7 @@ describe("number", () => {
         status: "todo",
         productId: "product-a",
         repository: "acme/web",
-        awaitsPatternJudgement: false,
+        awaitsPatternJudgement: true,
         startAfter: null,
       },
     ]);
@@ -1045,7 +1047,7 @@ describe("number", () => {
 
   test("does not mark an item from a source that is not routed", () => {
     const repository = createSqliteWorkItemRepository(db);
-    repository.add({ ...newItem("item-a"), source: "mcp" });
+    repository.add({ ...newItem("item-a"), source: "improvement" });
 
     expect(
       repository

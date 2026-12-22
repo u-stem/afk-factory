@@ -1,6 +1,7 @@
 import type { WorkItemKind } from "@/client/features/work-items/api/work-items-api";
 import type { ChoosableKinds } from "@/client/features/work-items/lib/kind-availability";
 import type { WorkItemFormValues } from "@/client/features/work-items/lib/work-item-form";
+import { patternOfKind } from "@/client/features/work-items/lib/work-item-pattern";
 import { isChoosable } from "@/client/features/work-items/lib/work-item-product";
 import type { Destination } from "@/client/lib/audit-item-destination";
 import { type QuotedMessage, quotedText } from "@/client/lib/quoted-message";
@@ -8,6 +9,7 @@ import {
   descriptionTemplate,
   isBlankDescription,
 } from "@/shared/description-template";
+import type { FlowPattern } from "@/shared/flow-pattern";
 
 /** 種別の既定。 */
 export const DEFAULT_KIND: WorkItemKind = "feature";
@@ -31,7 +33,7 @@ export type AddFormValues = WorkItemFormValues & {
 
 /**
  * 空の入力を作る。種別は `DEFAULT_KIND` にし、説明はその種別のテンプレートから始める。
- * プロダクトとリポジトリは選んでいない状態にする。
+ * プロダクトとリポジトリは選んでいない状態にし、「ファクトリーに任せる」は入れておく。
  *
  * @returns 空の入力。テンプレートのままの説明は、何も書いていないものとして扱う(`isBlankForm`)。
  */
@@ -42,11 +44,29 @@ export function createEmptyForm(): AddFormValues {
     description: descriptionTemplate(DEFAULT_KIND),
     causedBy: null,
     pattern: null,
+    factoryChooses: true,
     startAfter: "",
     productId: undefined,
     repository: undefined,
     titlePrefilled: false,
   };
+}
+
+/**
+ * 追加の API に送る、パターンの欄を返す。
+ *
+ * 「ファクトリーに任せる」が入っている間は、欄を送らない。null を送ると、人が既定のパターンを選んだことになり、ファクトリーが選ばないため。
+ * 切れていれば、選びを送る。既定のパターンは null で送る。選べない種別の入力は、選びが残っていても null を送る。
+ *
+ * @param values 今の入力。
+ * @returns 本文に足す欄。任せるときは空。
+ */
+export function patternToSend(
+  values: Pick<AddFormValues, "kind" | "pattern" | "factoryChooses">,
+): { readonly pattern?: FlowPattern | null } {
+  return values.factoryChooses
+    ? {}
+    : { pattern: patternOfKind(values.kind, values.pattern) };
 }
 
 /** 改善案から足すときに、初めに選ぶ種別。ファクトリーを直す仕事は、改善にあたる。 */
@@ -132,7 +152,7 @@ export function seededDescription(auditProposal: number): string {
 }
 
 /**
- * まだ何も書いていないかを判定する。種別、パターン、プロダクト、リポジトリ、原因の項目は見ない。
+ * まだ何も書いていないかを判定する。種別、パターン、「ファクトリーに任せる」、プロダクト、リポジトリ、原因の項目は見ない。
  * 説明は、テンプレートのままでも、空とみなす(`isBlankDescription`)。
  * タイトルも、初めの文のまま手を入れていなければ、空とみなす。
  * 開始日時は、付けていれば、書いたものとみなす。気づかないまま、次に開いたときの項目に付かないよう、「破棄」を出すため。

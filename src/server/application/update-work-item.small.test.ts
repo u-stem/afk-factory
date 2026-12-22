@@ -502,8 +502,12 @@ describe("createUpdateWorkItem", () => {
       expect(updates.map(({ values }) => values.updatedAt)).toEqual([NOW]);
     });
 
-    test("refuses an item that did not come from an issue", () => {
-      const { updateWorkItem } = setUp({ ...ISSUE_ITEM, source: "ui" });
+    test("refuses a child that was split from a design", () => {
+      const { updateWorkItem } = setUp({
+        ...ISSUE_ITEM,
+        source: "ui",
+        splitChild: true,
+      });
 
       expect(
         updateWorkItem("item-a", { returnPatternToFactory: true }),
@@ -1239,8 +1243,26 @@ describe("createUpdateWorkItem and the notice of the pattern judgement", () => {
     expect(notifiedBy(MARKED, { kind: "bug" })).toEqual([]);
   });
 
+  test("tells when a human changed the text of an item from the screen", () => {
+    expect(notifiedBy(ITEM, { title: "Other" })).toEqual(["waiting"]);
+  });
+
   test("does not tell for an item from an entry that is not judged", () => {
-    expect(notifiedBy(ITEM, { title: "Other" })).toEqual([]);
+    expect(
+      notifiedBy({ ...ITEM, source: "improvement" }, { title: "Other" }),
+    ).toEqual([]);
+  });
+
+  test("does not tell for a child that was split from a design", () => {
+    expect(
+      notifiedBy({ ...ITEM, splitChild: true }, { title: "Other" }),
+    ).toEqual([]);
+  });
+
+  test("does not tell when the MCP entry changed the text of an item from the MCP entry", () => {
+    expect(
+      notifiedBy({ ...ITEM, source: "mcp" }, { title: "Other" }, "mcp"),
+    ).toEqual([]);
   });
 
   test("does not tell when nothing changed", () => {

@@ -945,11 +945,30 @@ describe("validateWorkItemChanges and returning the pattern to the factory", () 
     ).toEqual({ ok: true, value: { title: "New" } });
   });
 
-  test("refuses an item that did not come from an issue", () => {
+  test.each<WorkItemSource>(["ui", "mcp", "cli"])(
+    "accepts an item from %s",
+    (source) => {
+      expect(
+        validateWorkItemChanges(
+          { returnPatternToFactory: true },
+          humanItem({ source }),
+          noProducts,
+        ).ok,
+      ).toBe(true);
+    },
+  );
+
+  test.each<[string, Partial<Parameters<typeof humanItem>[0]>]>([
+    ["an improvement proposal", { source: "improvement" }],
+    [
+      "a child that was split from a design",
+      { source: "ui", splitChild: true },
+    ],
+  ])("refuses %s", (_case, overrides) => {
     expect(
       validateWorkItemChanges(
         { returnPatternToFactory: true },
-        humanItem({ source: "ui" }),
+        humanItem(overrides),
         noProducts,
       ),
     ).toEqual({
@@ -1118,20 +1137,25 @@ describe("ROUTED_SOURCES", () => {
 });
 
 describe("routesPattern", () => {
-  test("is true for an implementation item from an Issue", () => {
-    expect(routesPattern({ source: "github_issue", kind: "bug" })).toBe(true);
+  test.each<WorkItemSource>(["ui", "mcp", "cli", "github_issue"])(
+    "is true for an implementation item from %s",
+    (source) => {
+      expect(routesPattern({ source, kind: "bug" })).toBe(true);
+    },
+  );
+
+  test("is false for a child that was split from a design", () => {
+    expect(
+      routesPattern({ source: "ui", kind: "feature", splitChild: true }),
+    ).toBe(false);
   });
 
-  test.each<WorkItemSource>([
-    "ui",
-    "mcp",
-    "cli",
-    "github_pull_request",
-    "improvement",
-    "audit",
-  ])("is false for an item from %s", (source) => {
-    expect(routesPattern({ source, kind: "feature" })).toBe(false);
-  });
+  test.each<WorkItemSource>(["github_pull_request", "improvement", "audit"])(
+    "is false for an item from %s",
+    (source) => {
+      expect(routesPattern({ source, kind: "feature" })).toBe(false);
+    },
+  );
 
   test.each<WorkItemKind>(["setup", "investigation", "review"])(
     "is false for the %s kind, which is not the implementation flow",

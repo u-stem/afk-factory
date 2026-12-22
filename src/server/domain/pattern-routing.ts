@@ -89,16 +89,21 @@ export function routeOf(
  * 文が不具合の報告なら、既定の種別の項目を、不具合にする。原因の項目に結べるのは、種別が不具合の項目だけのため。
  * 足した後に一度でも更新した項目の種別は、変えない。人が決めた種別を、上書きしないため。
  * 種別を決めた人の記録は持たないので、更新日時で見分ける。種別でない所を更新した項目も、変えない側に倒す。
+ * 変えるのは、Issue から足した項目だけである。Issue の種別は、ファクトリーがラベルから決めた値のため。
+ * ほかの入口では、足した人が種別を選んだのか、省いて既定になったのかを、記録から見分けられないので、変えない。
  *
- * @param item 判断のために読んだ項目の、種別と、足した日時と、更新日時。
+ * @param item 判断のために読んだ項目の、入口と、種別と、足した日時と、更新日時。
  * @param defectReport 文が不具合の報告か。エージェントの答えである。
  */
 export function judgedKindOf(
-  item: Pick<WorkItem, "kind" | "createdAt" | "updatedAt">,
+  item: Pick<WorkItem, "source" | "kind" | "createdAt" | "updatedAt">,
   defectReport: boolean,
 ): WorkItemKind {
   const untouched = item.updatedAt.getTime() === item.createdAt.getTime();
-  return defectReport && untouched && item.kind === DEFAULT_WORK_ITEM_KIND
+  return defectReport &&
+    item.source === "github_issue" &&
+    untouched &&
+    item.kind === DEFAULT_WORK_ITEM_KIND
     ? "bug"
     : item.kind;
 }
@@ -135,6 +140,7 @@ export function needsPatternJudgement(
   item: Pick<
     WorkItem,
     | "source"
+    | "splitChild"
     | "kind"
     | "status"
     | "pattern"
@@ -159,6 +165,7 @@ export function patternJudgementPending(
   item: Pick<
     WorkItem,
     | "source"
+    | "splitChild"
     | "kind"
     | "status"
     | "pattern"
@@ -175,6 +182,7 @@ function lacksPatternJudgement(
   item: Pick<
     WorkItem,
     | "source"
+    | "splitChild"
     | "kind"
     | "pattern"
     | "patternChosenBy"
@@ -198,7 +206,7 @@ function lacksPatternJudgement(
  * そのため、文を変えず、印が更新の前の更新日時に合っていたときは、印を新しい更新日時に移す。
  *
  * MCP の入口の更新は、判断を起こさない。つないだモデルが、文を書き換えて、判断の金額を何度も使わせたり、自分の工程を選んだりできないようにするため。
- * 更新の後に判断を待つことになる項目には、新しい更新日時の印を書く。その項目は、既定のパターンか、残したファクトリーの選びで着手する。
+ * どの印を書くかは、`markAfterMcpUpdate` が決める。
  *
  * @param input `current` は更新の前の値、`next` は更新の後の値(`applyWorkItemChanges` の答えと、追加元と状態)、`entry` は更新を求めた入口、`updatedAt` は新しい更新日時。
  * @returns 書く印。印を書かないなら null。
@@ -211,6 +219,7 @@ export function patternMarkAfterUpdate(input: {
   readonly next: Pick<
     WorkItem,
     | "source"
+    | "splitChild"
     | "kind"
     | "status"
     | "title"
@@ -229,11 +238,27 @@ export function patternMarkAfterUpdate(input: {
   const markedForNow =
     mark !== null && mark.getTime() === current.updatedAt.getTime();
   if (textSame && markedForNow) return updatedAt;
-  if (
-    entry === "mcp" &&
-    needsPatternJudgement({ ...next, patternJudgedAt: null, updatedAt })
-  ) {
-    return updatedAt;
-  }
-  return mark;
+  return entry === "mcp"
+    ? markAfterMcpUpdate({ next, mark, markedForNow, updatedAt })
+    : mark;
+}
+
+// MCP の入口の更新の後に書く印。更新が、新しい判断を起こさないようにする。
+// Issue の項目は、更新の後に判断を待つことになれば、いつも新しい印を書く。その項目は、既定のパターンで着手する。
+// ほかの入口の項目は、判断を試みた後のときだけ、印を新しい更新日時に移す。待機中でなくても移す。移さないと、待機中に戻ったときに、もう一度判断されるため。
+// まだ判断していない項目には、印を書かない。足したときの1回の判断を、足した直後の更新で、飛ばせないようにするため。
+// 判断の途中の更新も、印を移す。途中の判断の答えは、移した先の版に書かれる(`route-work-item-patterns.ts` の `judgedVersionOf`)。
+function markAfterMcpUpdate(input: {
+  readonly next: Parameters<typeof patternMarkAfterUpdate>[0]["next"];
+  readonly mark: Date | null;
+  readonly markedForNow: boolean;
+  readonly updatedAt: Date;
+}): Date | null {
+  const { next, mark, markedForNow, updatedAt } = input;
+  const unmarked = { ...next, patternJudgedAt: null, updatedAt };
+  const settles =
+    next.source === "github_issue"
+      ? needsPatternJudgement(unmarked)
+      : markedForNow && lacksPatternJudgement(unmarked);
+  return settles ? updatedAt : mark;
 }

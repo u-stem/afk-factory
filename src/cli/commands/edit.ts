@@ -234,7 +234,7 @@ export const editCommand: CommandSpec = {
     ],
     [
       "afkctl edit 16 --no-pattern",
-      "選んだパターンを外し、ファクトリーに選ばせる（Issue から足した項目）",
+      "選んだパターンを外し、ファクトリーに選ばせる",
     ],
     [
       "afkctl edit 16 --product ストア --repo acme/store-web",

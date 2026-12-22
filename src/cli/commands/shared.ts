@@ -186,6 +186,12 @@ export const PATTERN_OPTION = {
   candidates: PATTERN_CHOICES,
 } as const satisfies OptionSpec;
 
+/** `afkctl add` の `--pattern`。省くと、ファクトリーが選ぶことも伝える。 */
+export const ADD_PATTERN_OPTION = {
+  ...PATTERN_OPTION,
+  description: "実装の前に書く文書。省くとファクトリーが選ぶ",
+} as const satisfies OptionSpec;
+
 /**
  * 項目の内容を決めるオプション。`afkctl add` と `afkctl check` が、同じ名前と同じ意味で持つ。
  *

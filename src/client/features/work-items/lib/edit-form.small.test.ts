@@ -973,9 +973,17 @@ describe("factoryChooses in the edit form", () => {
 });
 
 describe("shownWithFactoryChoice", () => {
+  test("shows the default pattern while it is on for an item that is not saved yet", () => {
+    expect(
+      shownWithFactoryChoice<
+        Pick<EditFormValues, "pattern" | "factoryChooses">
+      >({ pattern: "design_first", factoryChooses: true }).pattern,
+    ).toBeNull();
+  });
+
   test("shows the choice of the factory while it is on", () => {
     expect(
-      shownWithFactoryChoice(
+      shownWithFactoryChoice<EditFormValues>(
         { ...FACTORY_CHOSE, pattern: "design_first" },
         FACTORY_CHOSE,
       ).pattern,

@@ -36,6 +36,7 @@ describe("parseDraft", () => {
       description: "Body",
       causedBy: null,
       pattern: null,
+      factoryChooses: true,
       startAfter: "",
       productId: undefined,
       repository: undefined,
@@ -184,6 +185,37 @@ describe("the pattern in the draft", () => {
       ),
     ).toMatchObject({ pattern: "design_first" });
   });
+
+  test("reads a chosen pattern without the state of the factory's choice as chosen by a human", () => {
+    expect(
+      parseDraft(draftOf({ ...SAVED, pattern: "design_first" }))
+        ?.factoryChooses,
+    ).toBe(false);
+  });
+
+  test.each<[AddFormValues["pattern"], boolean]>([
+    [null, true],
+    [null, false],
+    ["design_first", true],
+    ["design_first", false],
+  ])(
+    "brings back the pattern %p with the factory's choice %p",
+    (pattern, factoryChooses) => {
+      const restored = parseDraft(
+        serializeDraft({
+          ...createEmptyForm(),
+          title: "t",
+          pattern,
+          factoryChooses,
+        }),
+      );
+
+      expect([restored?.pattern, restored?.factoryChooses]).toEqual([
+        pattern,
+        factoryChooses,
+      ]);
+    },
+  );
 
   test("writes no pattern when none was chosen", () => {
     expect(

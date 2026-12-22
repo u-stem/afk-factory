@@ -27,13 +27,12 @@ import { isWorkItemKind } from "@/shared/work-item-labels";
  * `repository` も、いつも値を持つ(null は未定)。保存した値は、項目が実際に使うリポジトリである。
  * プロダクトを変えると、未定に戻る。保存するときは、`resolveRepositoryChoice` で決めた値を使う。
  * `causedBy` も、いつも値を持つ(null は結んでいない)。保存した値は、詳細の `cause` である。
- * `factoryChooses` も、いつも値を持つ。「ファクトリーに任せる」が入っているか。保存した値は、人が選んでいない項目で入る(`factoryChoosesPattern`)。
+ * `factoryChooses` の保存した値は、人が選んでいない項目で入る(`factoryChoosesPattern`)。
  * 欄を出さない項目は、いつも false である。入っている間、保存は `pattern` を送らない(`updateBody`)。
  */
 export type EditFormValues = WorkItemFormValues & {
   readonly productId: string | null;
   readonly repository: string | null;
-  readonly factoryChooses: boolean;
 };
 
 /**
@@ -307,13 +306,18 @@ export function repositoryForProduct(
  * この関数は、画面に見せる値だけを決める。
  * 切れていれば、入力そのままである。
  *
- * @param values 今の入力。
- * @param baseline 入力と比べている、保存した値。
+ * @param values 今の入力。追加のダイアログの入力も受ける。
+ * @param baseline 入力と比べている、保存した値。まだ保存していない項目(追加のダイアログ)は省く。
  */
-export function shownWithFactoryChoice(
-  values: EditFormValues,
-  baseline: Pick<EditFormValues, "pattern" | "factoryChooses">,
-): EditFormValues {
+export function shownWithFactoryChoice<
+  T extends Pick<WorkItemFormValues, "pattern" | "factoryChooses">,
+>(
+  values: T,
+  baseline: Pick<WorkItemFormValues, "pattern" | "factoryChooses"> = {
+    pattern: null,
+    factoryChooses: false,
+  },
+): T {
   return values.factoryChooses
     ? {
         ...values,
@@ -408,9 +412,9 @@ export function updateBody(
  * @param picked 選んだパターン。
  */
 export function patternPickedFields(
-  kind: EditFormValues["kind"],
+  kind: WorkItemFormValues["kind"],
   picked: FlowPattern,
-): Pick<EditFormValues, "pattern" | "factoryChooses"> {
+): Pick<WorkItemFormValues, "pattern" | "factoryChooses"> {
   return { pattern: patternChoiceOf(kind, picked), factoryChooses: false };
 }
 

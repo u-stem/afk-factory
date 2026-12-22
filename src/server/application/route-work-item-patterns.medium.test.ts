@@ -17,6 +17,7 @@ import {
   type RouteWorkItemPatterns,
 } from "@/server/application/route-work-item-patterns";
 import { createToollessDepsForTest } from "@/server/application/toolless-judgement.test-support";
+import { createUpdateWorkItem } from "@/server/application/update-work-item";
 import {
   DEFAULT_FACTORY_SETTINGS,
   type FactorySettings,
@@ -475,7 +476,7 @@ describe("the conditions of a round", () => {
 
   test("does not read the login when no item awaits the judgement", async () => {
     const { repository, round, calls } = world();
-    addItem(repository, "item-a", { source: "mcp" });
+    addItem(repository, "item-a", { source: "improvement" });
 
     await round();
 
@@ -550,7 +551,33 @@ describe("the conditions of a round", () => {
 });
 
 describe("the items that a round judges", () => {
-  test.each<WorkItemSource>(["ui", "mcp", "cli", "improvement", "audit"])(
+  test.each<WorkItemSource>(["ui", "mcp", "cli"])(
+    "judges an item from %s once",
+    async (source) => {
+      const { repository, round, calls } = world();
+      addItem(repository, "item-a", { source });
+
+      await round();
+      await round();
+
+      expect(calls.requests.length).toBe(1);
+    },
+  );
+
+  test("routes a large change from the CLI to the requirements and the design", async () => {
+    const { repository, round } = world({
+      outcomes: [completed({ ...CLEAR, largeChange: true })],
+    });
+    addItem(repository, "item-a", { source: "cli" });
+
+    await round();
+
+    expect(judgementOf(repository, "item-a").pattern).toBe(
+      "requirements_design_first",
+    );
+  });
+
+  test.each<WorkItemSource>(["improvement", "audit"])(
     "never judges an item from %s",
     async (source) => {
       const { repository, round, calls } = world();
@@ -720,6 +747,15 @@ describe("the verdict", () => {
     await round();
 
     expect(repository.findById("item-a")?.kind).toBe("bug");
+  });
+
+  test("leaves the kind of an item that did not come from an Issue", async () => {
+    const { repository, round } = world({ outcomes: [completed(CLEAR, true)] });
+    addItem(repository, "item-a", { source: "cli" });
+
+    await round();
+
+    expect(repository.findById("item-a")?.kind).toBe("feature");
   });
 
   test("leaves the kind of an item that a human updated", async () => {
@@ -1199,6 +1235,126 @@ describe("a change during the judgement", () => {
 
     await round();
 
+    expect(judgementOf(repository, "item-a").chosenBy).toBeNull();
+  });
+});
+
+describe("an update through MCP during the judgement", () => {
+  // 本物の更新のユースケースで、つないだモデルの更新を起こす。
+  function editThroughMcp(repository: WorkItemRepository) {
+    const update = createUpdateWorkItem({
+      repository,
+      products: { findById: () => undefined },
+      pullRequests: {
+        findByWorkItem: () => undefined,
+        pullRequestCancelReason: () => null,
+      },
+      runs: { listByWorkItem: () => [] },
+      inputRequests: { findOpen: () => undefined },
+      clock: { now: () => T1 },
+    });
+    expect(update("item-a", { description: "Rewritten" }, "mcp")).toEqual({
+      ok: true,
+    });
+  }
+
+  function judgedWhileEdited(
+    source: WorkItemSource,
+    outcomes: readonly AgentOutcome[],
+  ) {
+    const made = world({
+      outcomes,
+      during: async (_request, index) => {
+        if (index === 0) editThroughMcp(made.repository);
+      },
+    });
+    addItem(made.repository, "item-a", { source });
+    return made;
+  }
+
+  test.each(["mcp", "cli", "ui"] as const)(
+    "keeps the verdict of the item from %s",
+    async (source) => {
+      const { repository, round } = judgedWhileEdited(source, [
+        completed(LARGE),
+      ]);
+
+      await round();
+
+      expect(judgementOf(repository, "item-a")).toMatchObject({
+        pattern: "requirements_design_first",
+        chosenBy: "factory",
+      });
+    },
+  );
+
+  test("launches no second agent for the rewritten text", async () => {
+    const { round, calls } = judgedWhileEdited("mcp", [completed(LARGE)]);
+
+    await round();
+    await round();
+
+    expect(calls.requests).toHaveLength(1);
+  });
+
+  test("launches no second agent after a failure", async () => {
+    const { round, calls } = judgedWhileEdited("mcp", [failed("timed_out")]);
+
+    await round();
+    await round();
+
+    expect(calls.requests).toHaveLength(1);
+  });
+
+  test("clears the moved mark when the agent reports the usage limit", async () => {
+    const { repository, round } = judgedWhileEdited("mcp", [
+      USAGE_LIMITED_AFTER_LAUNCH,
+    ]);
+
+    await round();
+
+    expect(judgementOf(repository, "item-a").judged).toBeNull();
+  });
+
+  test("drops the verdict of an Issue item", async () => {
+    const { repository, round } = judgedWhileEdited("github_issue", [
+      completed(LARGE),
+    ]);
+
+    await round();
+
+    expect(judgementOf(repository, "item-a").chosenBy).toBeNull();
+  });
+
+  test("drops the verdict when a human edited the text of an MCP item", async () => {
+    const { repository, round } = world({
+      outcomes: [completed(LARGE)],
+      during: async () => {
+        editText(repository, "item-a");
+      },
+    });
+    addItem(repository, "item-a", { source: "mcp" });
+
+    await round();
+
+    expect(judgementOf(repository, "item-a").chosenBy).toBeNull();
+  });
+});
+
+describe("an item deleted during the judgement", () => {
+  test("drops the verdict without an error", async () => {
+    const { repository, round, calls } = world({
+      outcomes: [completed(LARGE)],
+      during: async () => {
+        repository.markDeleted("item-a", T1);
+      },
+    });
+    addItem(repository, "item-a", { source: "mcp" });
+
+    await round();
+    repository.restore("item-a", T2);
+
+    expect(calls.errors).toEqual([]);
     expect(judgementOf(repository, "item-a").chosenBy).toBeNull();
   });
 });
