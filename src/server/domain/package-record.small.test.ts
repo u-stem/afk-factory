@@ -113,10 +113,16 @@ describe("removedEntries", () => {
       [],
     ],
     [
-      "only the pattern that is gone when a blocked pattern shares its prefix but not its suffix",
+      "only the pattern that is gone when a blocked pattern shares its suffix but not its prefix",
       ["./a/b/*"],
       ["!./a/b.js", "./a/*.css", "!./b/*"],
       ["./a/b/*"],
+    ],
+    [
+      "only the pattern that is gone when a blocked pattern shares its prefix but not its suffix",
+      ["./a/*.json"],
+      ["!./a/b*.js"],
+      ["./a/*.json"],
     ],
   ])("returns %s", (_case, before, after, expected) => {
     expect(removed(before, after)).toEqual(expected);
