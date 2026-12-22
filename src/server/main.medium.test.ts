@@ -1,4 +1,5 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
+import { writeFileSync } from "node:fs";
 import { mkdir, mkdtemp, readdir, rm, stat } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -502,5 +503,32 @@ describe("the entries of a real server and the access key", () => {
     });
 
     expect(await response.json()).toEqual({ key });
+  });
+});
+
+// DB を開けない起動は、例外の文を残す。文(`no such column` など)が、原因の手がかりになるためである。
+describe("a start on a file that is not a database", () => {
+  let outcome: Outcome | undefined;
+  let root = "";
+
+  beforeAll(async () => {
+    const result = await startRefused((dir) => {
+      const path = join(dir, "afk-factory.db");
+      writeFileSync(path, "not a database ".repeat(100));
+      return {
+        DATABASE_PATH: path,
+        AFK_FACTORY_DATA_DIR: join(dir, "data"),
+      };
+    });
+    outcome = result.outcome;
+    root = result.root;
+  }, EXIT_TIMEOUT_MS);
+
+  afterAll(async () => {
+    await rm(root, { recursive: true, force: true });
+  });
+
+  test("prints the message of the database", () => {
+    expect(outcome?.stderr).toContain("file is not a database");
   });
 });

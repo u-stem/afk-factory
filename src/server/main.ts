@@ -591,7 +591,10 @@ function openOrExit(path: string): AppDatabase {
     return openDatabase(path, { backup: !disposable });
   } catch (error) {
     // 待ち受けを始める前に終える。壊れた DB や、適用漏れのまま動かさないため。
-    logError(`Failed to open the database at ${path}:`, error);
+    // `loggableError` を通さず、例外をそのまま書く。
+    // ここで失敗するのは、DB を開くこととマイグレーションで、例外の文に行の値は入らない。
+    // 文(`no such column` など)が、原因の唯一の手がかりになる。
+    console.error(`Failed to open the database at ${path}:`, error);
     // 使い捨ての DB なら、合わなくなったときに作り直し方を示す。黙って消しはしない。
     if (error instanceof MigrationMismatchError && disposable) {
       console.error(
