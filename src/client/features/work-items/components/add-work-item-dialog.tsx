@@ -285,6 +285,7 @@ function AddDialog({
         onPatternChange={form.setPattern}
         onCausedByChange={form.setCausedBy}
         onDescriptionChange={form.setDescription}
+        onStartAfterChange={form.setStartAfter}
         // プレビューには、保存される説明を出す。テンプレートのままなら、空の表示になる。
         previewOf={finishDescription}
         afterDescription={

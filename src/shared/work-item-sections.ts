@@ -4,8 +4,13 @@ import type {
   ReviewResultWait,
 } from "@/shared/finding-fix-text";
 import { type IdleStatusSource, updatePendingText } from "@/shared/idle-status";
+import { waitsForStart } from "@/shared/start-after-text";
+import { STATUS_LABELS } from "@/shared/work-item-labels";
 
-/** 要対応、自動、保留のタブの、状態ごとの区切り。 */
+/**
+ * 要対応、自動、保留のタブの区切り。状態ごとに1つである。
+ * 例外は `scheduled`(予約)で、待機中の項目のうち、開始日時がまだ来ていないものを分けて並べる。項目の状態は、待機中のままである。
+ */
 export type SectionId =
   | "awaiting_input"
   | "failed"
@@ -15,12 +20,14 @@ export type SectionId =
   | "merge_checking"
   | "awaiting_children"
   | "todo"
+  | "scheduled"
   | "on_hold";
 
 /**
  * 区切りの並び。人の出番の順で、人が手を付けるもの(入力待ち、失敗、確認待ち、一時停止)を上に、ファクトリーに任せたもの(進行中、待機中)を下に置く。
  * 入力待ちは、作業のフォルダを残して人の補足を待っているので、いちばん上に置く。
  * 確認待ちの区切り(`in_review`)には、PR の確認待ち(`in_review`)と、調査の結果の確認待ち(`reported`)が一緒に並ぶ。人が待たれている状態は、1つの名前で呼ぶため。
+ * 予約(`scheduled`)は、時刻が来るまで着手の順に入らないので、待機中の下に置く。
  * 保留は、人が手を付ける必要もファクトリーが進める予定もないので、いちばん下に置く。
  *
  * 一時停止は、再開するか中止するかを人が決めるまで進まないので、進行中より上に置く。
@@ -36,8 +43,23 @@ export const SECTION_ORDER = [
   "merge_checking",
   "awaiting_children",
   "todo",
+  "scheduled",
   "on_hold",
 ] as const satisfies readonly SectionId[];
+
+/** 区切りの見出し。状態の表示名(`STATUS_LABELS`)と同じ言葉である。状態でない「予約」だけは、ここで決める。画面と `afkctl list` が使う。 */
+export const SECTION_LABELS = {
+  awaiting_input: STATUS_LABELS.awaiting_input,
+  failed: STATUS_LABELS.failed,
+  in_review: STATUS_LABELS.in_review,
+  paused: STATUS_LABELS.paused,
+  running: STATUS_LABELS.running,
+  merge_checking: STATUS_LABELS.merge_checking,
+  awaiting_children: STATUS_LABELS.awaiting_children,
+  todo: STATUS_LABELS.todo,
+  scheduled: "予約",
+  on_hold: STATUS_LABELS.on_hold,
+} as const satisfies Record<SectionId, string>;
 
 // 区切りの見出しの横に添える、並びの意味。ない区切りは添えない。`afkctl list` は、`sectionNote` を通して出す。
 // 画面の一覧は、いつもの振る舞いを言い直すだけの文を出さないので、`abnormalSectionNote` だけを通して出す。
@@ -49,6 +71,10 @@ const SECTION_NOTES: Partial<Record<SectionId, string>> = {
 // 自動進行が切れているときの、待機中の見出しの横の文。切れていると、待機中の項目は着手されない。
 // 保留の文(「着手されません」)と言い回しをそろえる。
 const AUTO_RUN_OFF_TODO_NOTE = "自動進行が切れているため着手されません";
+
+// 自動進行が切れているときの、予約の見出しの横の文。日時が来れば始まると読めるので、始まらないことを言う。
+const AUTO_RUN_OFF_SCHEDULED_NOTE =
+  "自動進行が切れているため日時が来ても着手されません";
 
 /** 待機中の見出しの横の文を決めるための、ファクトリーの状態。 */
 export type SectionFactory = {
@@ -83,7 +109,7 @@ export function sectionFactory(
 /**
  * 区切りに、いつもと違うことを伝える文を決める。
  *
- * 伝えるのは、自動進行が切れていて、待機中の項目が着手されないことだけである。
+ * 伝えるのは、自動進行が切れていて、待機中と予約の項目が着手されないことだけである。
  * 自動の更新のために着手を控えていることは、画面ではファクトリーの知らせが伝えるので、ここでは伝えない。同じ文が2つ並ぶため。
  * ファクトリーの状態を読めていないとき(`factory` が undefined)は、伝えない。切れていると分からないものを、切れていると言わないため。
  *
@@ -95,9 +121,15 @@ export function abnormalSectionNote(
   id: SectionId,
   factory: SectionFactory | undefined,
 ): string | undefined {
-  return id === "todo" && factory?.autoRun === false
-    ? AUTO_RUN_OFF_TODO_NOTE
-    : undefined;
+  if (factory?.autoRun !== false) return undefined;
+  switch (id) {
+    case "todo":
+      return AUTO_RUN_OFF_TODO_NOTE;
+    case "scheduled":
+      return AUTO_RUN_OFF_SCHEDULED_NOTE;
+    default:
+      return undefined;
+  }
 }
 
 /**
@@ -158,7 +190,7 @@ export function listedStatusOf(item: {
 }
 
 /**
- * 状態が並ぶ区切りを答える。
+ * 状態が並ぶ区切りを答える。待機中の項目が、開始日時を待って予約に並ぶかは見ない(`groupWorkItems`)。
  *
  * @param status 項目の状態。
  * @returns 区切り。終わった項目(完了と中止)は、区切りに入れないので undefined。
@@ -177,27 +209,62 @@ export function isFinished(status: WorkItemStatus): boolean {
 }
 
 /**
- * 終わっていない作業項目を、状態の区切りに分ける。
+ * 項目が、予約の区切りに並ぶかを答える。待機中で、開始日時がまだ来ていない項目である。
+ *
+ * @param item 項目の状態と、開始日時(ISO 8601)。
+ * @param now 今の時刻(エポックからのミリ秒)。
+ */
+export function isScheduled(
+  item: Parameters<typeof waitsForStart>[0],
+  now: number,
+): boolean {
+  return item.status === "todo" && waitsForStart(item, now);
+}
+
+/**
+ * 終わっていない作業項目を、区切りに分ける。画面の一覧と `afkctl list` が、同じ分け方と並びを使う。
  *
  * 区切りは人の出番の順に並べる。項目がない区切りは返さない。
  * 終わった項目は、どの区切りにも入れない。
+ * 待機中の項目のうち、開始日時がまだ来ていないものは、予約に入れる。保留の項目は、開始日時を持っていても、保留に入れる。
  *
  * @param items 一覧の並び順の項目。
- * @returns 区切りと、その中の項目。各区切りの中は、一覧の並び順のまま。
+ * @param now 今の時刻(エポックからのミリ秒)。開始日時が来たかを決めるのに使う。
+ * @returns 区切りと、その中の項目。予約の中は、開始日時の早い順で、同じ日時なら一覧の並び順。ほかの区切りの中は、一覧の並び順のまま。
  */
 export function groupWorkItems<
   T extends {
     readonly status: WorkItemStatus;
     readonly findingFixWait?: FindingFixWait | null | undefined;
     readonly reviewResultWait?: ReviewResultWait | null | undefined;
+    readonly startAfter?: string | null | undefined;
   },
 >(
   items: readonly T[],
+  now: number,
 ): readonly { readonly id: SectionId; readonly items: readonly T[] }[] {
   return SECTION_ORDER.flatMap((id) => {
     const inSection = items.filter(
-      (item) => sectionOf(listedStatusOf(item)) === id,
+      (item) =>
+        (isScheduled(item, now)
+          ? "scheduled"
+          : sectionOf(listedStatusOf(item))) === id,
     );
-    return inSection.length === 0 ? [] : [{ id, items: inSection }];
+    if (inSection.length === 0) return [];
+    return [
+      {
+        id,
+        items: id === "scheduled" ? byStartAfter(inSection) : inSection,
+      },
+    ];
   });
+}
+
+// 開始日時の早い順に並べる。同じ日時の項目は、渡された順のまま残る(並べ替えは安定である)。
+function byStartAfter<
+  T extends { readonly startAfter?: string | null | undefined },
+>(items: readonly T[]): readonly T[] {
+  // 予約の項目は、必ず開始日時を持つ(`isScheduled`)。
+  const at = (item: T) => Date.parse(String(item.startAfter));
+  return items.toSorted((a, b) => at(a) - at(b));
 }

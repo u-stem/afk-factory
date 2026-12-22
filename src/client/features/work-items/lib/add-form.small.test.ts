@@ -30,6 +30,7 @@ describe("createEmptyForm", () => {
       description: descriptionTemplate("feature"),
       causedBy: null,
       pattern: null,
+      startAfter: "",
       productId: undefined,
       repository: undefined,
       titlePrefilled: false,
@@ -140,6 +141,7 @@ describe("isBlankForm", () => {
     ["empty", createEmptyForm(), true],
     ["title", formWith({ title: "a" }), false],
     ["description", formWith({ description: "a" }), false],
+    ["start time", formWith({ startAfter: "2026-12-24T17:00" }), false],
     ["empty description", formWith({ description: "" }), true],
     [
       "cause only",

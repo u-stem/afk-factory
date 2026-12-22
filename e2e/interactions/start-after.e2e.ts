@@ -1,0 +1,174 @@
+/**
+ * 開始日時を、画面のキーボードだけで付けて、変えて、消せることと、時刻が来た項目が「予約」から「待機中」へ移ることを確かめる。
+ *
+ * 項目をサーバーに書くので、共有のサーバーは使わず、このファイルだけ自分のサーバーを起こす(docs/development/e2e.md)。
+ * 見本も着手も要らないので、空の DB で、着手しないまま起こす。
+ * 決まりの SSOT は docs/ui/principles.md の「開始日時の欄」と、docs/ui/list.md の「区切り」にある。
+ */
+
+import { expect, pipelineTest } from "@e2e/pipeline/fixtures";
+import { listItems, readItem } from "@e2e/pipeline/support";
+import type { Locator, Page } from "@playwright/test";
+import { apiOf, expectStatus } from "@tools/e2e-support/api";
+
+import { openScreen } from "./screen";
+
+const test = pipelineTest({ showcase: false });
+
+const TITLE = "セールの案内を出す";
+const FIELD = "開始日時";
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+// 今から指定した日数だけ離れた日の、17:00。
+function daysFromNow(days: number): Date {
+  const at = new Date(Date.now() + days * DAY_MS);
+  at.setHours(17, 0, 0, 0);
+  return at;
+}
+
+// 日時の入力に、キーボードで打つ。打つ順は、Playwright の既定のロケール(en-US)の、月、日、年、時、分、午後である。
+async function typeStart(input: Locator, at: Date): Promise<void> {
+  const month = String(at.getMonth() + 1).padStart(2, "0");
+  const day = String(at.getDate()).padStart(2, "0");
+  await input.focus();
+  // 前に打ったところ(午前か午後)にカーソルが残っていることがあるので、先頭の月まで戻す。
+  for (let presses = 0; presses < 5; presses++) await input.press("ArrowLeft");
+  await input.pressSequentially(`${month}${day}${at.getFullYear()}0500PM`);
+}
+
+// 一覧の行と詳細に出る日付。年は、今年なら出ないので、月日と時刻だけを見る。
+function written(at: Date): string {
+  return `${at.getMonth() + 1}月${at.getDate()}日 17:00`;
+}
+
+function section(page: Page, name: RegExp): Locator {
+  return page.getByRole("region", { name });
+}
+
+async function onlyItem(url: string) {
+  const [item] = await listItems(url);
+  return readItem(url, item?.id ?? "");
+}
+
+test("a start time is set, changed and removed with the keyboard", async ({
+  factory,
+  page,
+}) => {
+  const first = daysFromNow(2);
+  const second = daysFromNow(3);
+  await openScreen(page, `${factory.url}/auto`, "作業項目");
+
+  await test.step("set it while adding an item", async () => {
+    await page.getByRole("button", { name: "項目を追加" }).press("Enter");
+    const dialog = page.getByRole("dialog", { name: "作業項目を追加" });
+    await page.keyboard.type(TITLE);
+    await dialog
+      .getByRole("button", { name: "開始日時を付ける" })
+      .press("Enter");
+    const input = dialog.getByLabel(FIELD, { exact: true });
+    await expect(input).toBeFocused();
+
+    // 途中までの日時は、値が空になる。付けなかったことにせず、送る前に断る。
+    await page.keyboard.type("12");
+    await page.keyboard.press("Control+Enter");
+    await expect(
+      dialog.getByText("日付と時刻を最後まで入力してください。"),
+    ).toBeVisible();
+    await expect(input).toBeFocused();
+
+    await dialog.getByRole("button", { name: "開始日時を消す" }).press("Enter");
+    const open = dialog.getByRole("button", { name: "開始日時を付ける" });
+    await expect(open).toBeFocused();
+    await page.keyboard.press("Enter");
+    await typeStart(input, first);
+    await page.keyboard.press("Control+Enter");
+    await expect(dialog).toBeHidden();
+
+    await expect(
+      section(page, /^予約/).getByRole("listitem").filter({ hasText: TITLE }),
+    ).toContainText(`${written(first)} から`);
+    expect((await onlyItem(factory.url)).startAfter).toBe(first.toISOString());
+  });
+
+  await page.getByRole("link", { name: TITLE }).press("Enter");
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText(TITLE);
+  const shown = page.getByRole("term").filter({ hasText: FIELD });
+  const time = page
+    .getByRole("definition")
+    .filter({ hasText: written(second) });
+  await expect(
+    page.getByRole("definition").filter({ hasText: written(first) }),
+  ).toBeVisible();
+  const edit = page.getByRole("button", { name: "編集" });
+  const dialog = page.getByRole("dialog", { name: "作業項目を編集" });
+  const input = dialog.getByLabel(FIELD, { exact: true });
+
+  await test.step("a time that passed is refused under the field, and the item stays as it was", async () => {
+    await edit.press("Enter");
+    await typeStart(input, daysFromNow(-2));
+    await page.keyboard.press("Control+Enter");
+
+    await expect(
+      dialog.getByText("今より後で、366日以内の日時にしてください。"),
+    ).toBeVisible();
+    await expect(input).toHaveAttribute("aria-invalid", "true");
+    await expect(input).toBeFocused();
+    expect((await onlyItem(factory.url)).startAfter).toBe(first.toISOString());
+  });
+
+  await test.step("change it", async () => {
+    await typeStart(input, second);
+    await page.keyboard.press("Control+Enter");
+    await expect(dialog).toBeHidden();
+
+    await expect(time).toBeVisible();
+    expect((await onlyItem(factory.url)).startAfter).toBe(second.toISOString());
+  });
+
+  await test.step("remove it", async () => {
+    await edit.press("Enter");
+    await dialog.getByRole("button", { name: "開始日時を消す" }).press("Enter");
+    await page.keyboard.press("Control+Enter");
+    await expect(dialog).toBeHidden();
+
+    await expect(shown).toBeHidden();
+    expect((await onlyItem(factory.url)).startAfter).toBeNull();
+  });
+});
+
+test("an item moves from the scheduled section to the queue at its start time, without a reload", async ({
+  factory,
+  page,
+}) => {
+  const add = (title: string, startAfter: string | null) =>
+    expectStatus(
+      apiOf(factory.url)["work-items"].$post({
+        json: {
+          title,
+          kind: "chore",
+          description: "",
+          productId: null,
+          repository: null,
+          startAfter,
+        },
+      }),
+      201,
+      "POST work-items",
+    );
+  await add("先の項目", null);
+  await add(TITLE, new Date(Date.now() + 60 * 60 * 1000).toISOString());
+  await add("後の項目", null);
+  // ページの時計だけを進める。サーバーの時計は進まないので、移すのは、読み直しではなく画面である。
+  await page.clock.install();
+  await openScreen(page, `${factory.url}/auto`, "作業項目");
+  const scheduled = section(page, /^予約/);
+  const queued = section(page, /^待機中/).getByRole("listitem");
+  await expect(scheduled.getByRole("listitem")).toHaveCount(1);
+  await expect(queued).toHaveCount(2);
+
+  await page.clock.fastForward("01:01:00");
+
+  await expect(scheduled).toBeHidden();
+  await expect(queued).toHaveCount(3);
+  await expect(queued.nth(1)).toContainText(TITLE);
+});

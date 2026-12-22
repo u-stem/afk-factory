@@ -84,6 +84,28 @@ function ProductProperty({
   );
 }
 
+// 項目に付いている開始日時。過ぎた後も、着手した後も、付いていれば出す。
+// 編集で付けたり消したりすると、読み直しで出入りするので、行は高さごと動かす。
+function StartAfterProperty({
+  startAfter,
+  written,
+}: {
+  startAfter: string | null | undefined;
+  written: (date: Date) => string;
+}) {
+  return (
+    <AnimatePresence initial={false}>
+      {startAfter != null && (
+        <RevealedProperty key="start-after" label={ATTRIBUTE_LABELS.startAfter}>
+          <time dateTime={startAfter} className="tabular-nums">
+            {written(new Date(startAfter))}
+          </time>
+        </RevealedProperty>
+      )}
+    </AnimatePresence>
+  );
+}
+
 // 項目の今の PR。PR ができたときと、待機中に戻したときは、行が高さごと出入りする。
 function PullRequestProperty({
   pullRequest,
@@ -208,7 +230,7 @@ export function DetailProperties({
   progress: RunProgressNote | undefined;
   now: number;
 }) {
-  // 登録日時と更新日時の年は、今の時刻で決める。この2つは、時計を動かす理由にしない。年が替わる瞬間に開いたままでも、次に描き直したときに揃う。
+  // 登録日時と更新日時と開始日時の年は、今の時刻で決める。この3つは、時計を動かす理由にしない。年が替わる瞬間に開いたままでも、次に描き直したときに揃う。
   const written = (date: Date) => formatDateTime(date, new Date(now));
   const entry = sourceLabel(item.source);
   const origin = item.issue ?? item.pullRequest;
@@ -239,6 +261,7 @@ export function DetailProperties({
           </p>
         </BelowFieldReveal>
       </Property>
+      <StartAfterProperty startAfter={item.startAfter} written={written} />
       <PullRequestProperty pullRequest={pullRequest} />
       <RiskProperty risk={risk} autoReview={autoReview} />
       <PostMergeProperty postMerge={item.postMerge} />

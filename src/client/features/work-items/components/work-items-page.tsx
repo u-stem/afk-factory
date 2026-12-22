@@ -21,6 +21,7 @@ import { SectionList } from "@/client/features/work-items/components/work-item-s
 import { useDoneShowMore } from "@/client/features/work-items/hooks/use-done-show-more";
 import { useHasBeenEmpty } from "@/client/features/work-items/hooks/use-has-been-empty";
 import { useWorkItemOrder } from "@/client/features/work-items/hooks/use-work-item-order";
+import { hasClockRow } from "@/client/features/work-items/lib/run-labels";
 import {
   doneTabEmptyText,
   tabEmptyText,
@@ -130,7 +131,11 @@ export function OpenWorkItems({
   factory: SectionFactory | undefined;
 }) {
   const reduceMotion = usePrefersReducedMotion();
-  const order = useWorkItemOrder(items, productId);
+  // 時刻とともに変わるもの(進行中の経った時間、一時停止の解除の時刻、開始日時の待ち)を持つ行があるときだけ、分の境目ごとに描き直す。
+  const now = useMinuteClock(
+    items.some((item) => tabOfItem(item) === tab && hasClockRow(item)),
+  );
+  const order = useWorkItemOrder(items, productId, now);
   // 空かどうかは、このタブに並べる件数で決める。
   const shownCount = order.items.filter(
     (item) => tabOfItem(item) === tab,
@@ -148,6 +153,7 @@ export function OpenWorkItems({
         <SectionList
           tab={tab}
           order={order}
+          now={now}
           products={products}
           fixLimit={fixLimit}
           factory={factory}

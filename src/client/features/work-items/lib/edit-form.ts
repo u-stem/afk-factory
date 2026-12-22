@@ -1,6 +1,7 @@
 import { z } from "zod";
 
 import type { UpdateWorkItemBody } from "@/client/features/work-items/api/work-items-api";
+import { startAfterToSend } from "@/client/features/work-items/lib/start-after-input";
 import {
   sameCause,
   showsCauseField,
@@ -51,7 +52,7 @@ export function editDraftKey(id: string): string {
  * 知らないキーを持つ下書きは、読めないものとして捨てる。入力の項目が変わった後に、古い形を半端に戻さないため。
  * 知らない種別は、保存した種別に戻す。後で種別が減っても、ほかの入力は残すため。
  * プロダクトのキーがない下書きは、プロダクトに手を付けていないものとして、保存したプロダクトで読む(`serializeEditDraft`)。
- * リポジトリも同じく、キーがなければ保存したリポジトリで読む。原因の項目とパターンと「ファクトリーに任せる」も同じである。
+ * リポジトリも同じく、キーがなければ保存したリポジトリで読む。原因の項目とパターンと「ファクトリーに任せる」と開始日時も同じである。
  * 知らないパターンは、保存したパターンに戻す。
  *
  * @param saved localStorage から読んだ値。保存がなければ null。
@@ -79,6 +80,7 @@ export function parseEditDraft(
         .optional(),
       pattern: z.string().nullable().optional(),
       factoryChooses: z.boolean().optional(),
+      startAfter: z.string().optional(),
     }),
   );
   if (draft === undefined) return undefined;
@@ -94,6 +96,7 @@ export function parseEditDraft(
       draft.causedBy === undefined ? savedValues.causedBy : draft.causedBy,
     pattern: patternOfDraft(draft.pattern, savedValues.pattern),
     factoryChooses: draft.factoryChooses ?? savedValues.factoryChooses,
+    startAfter: draft.startAfter ?? savedValues.startAfter,
   };
 }
 
@@ -143,6 +146,9 @@ export function changedFields(
     ...(values.factoryChooses === saved.factoryChooses
       ? {}
       : { factoryChooses: values.factoryChooses }),
+    ...(values.startAfter === saved.startAfter
+      ? {}
+      : { startAfter: values.startAfter }),
   };
   return Object.keys(changes).length === 0 ? undefined : changes;
 }
@@ -150,7 +156,7 @@ export function changedFields(
 /**
  * 編集の入力を、保存する下書きの文字列にする。
  *
- * プロダクトとリポジトリと原因の項目とパターンと「ファクトリーに任せる」は、利用者が変えたときだけ書く。手を付けていなければ、読むときに保存した値を使う。
+ * プロダクトとリポジトリと原因の項目とパターンと「ファクトリーに任せる」と開始日時は、利用者が変えたときだけ書く。手を付けていなければ、読むときに保存した値を使う。
  * 消したプロダクトの項目は、未定として読まれる。そのまま書くと、プロダクトを戻した後も、下書きの未定が上書きしてしまうため。
  *
  * @param values 今の入力。
@@ -179,6 +185,9 @@ export function serializeEditDraft(
     ...(values.factoryChooses === saved.factoryChooses
       ? {}
       : { factoryChooses: values.factoryChooses }),
+    ...(values.startAfter === saved.startAfter
+      ? {}
+      : { startAfter: values.startAfter }),
   });
 }
 
@@ -231,6 +240,10 @@ export function rebaseEditValues(
         values.factoryChooses === baseline.factoryChooses
           ? saved.factoryChooses
           : values.factoryChooses,
+      startAfter:
+        values.startAfter === baseline.startAfter
+          ? saved.startAfter
+          : values.startAfter,
     },
     saved,
     aliveProductIds,
@@ -353,6 +366,7 @@ export function requestChanges(
  * 結んだ原因の項目を削除した項目は、詳細が原因を返さず、入力は空である。サーバーが、種別を替える更新で結びを外す。
  * 「ファクトリーに任せる」を入れた変更は、パターンを送らず、選びを外す指定(`returnPatternToFactory`)を送る。サーバーが、人の選びも外す。
  * 切った変更は、`requestChanges` が足したパターンを、そのまま送る。
+ * 開始日時は、時刻(ISO 8601)にして送る。消すときは null を送る(`startAfterToSend`)。
  *
  * @param changes `requestChanges` が返した変更。
  * @param baseline 入力と比べている、保存した値。
@@ -362,7 +376,11 @@ export function updateBody(
   changes: Partial<EditFormValues>,
   baseline: Pick<EditFormValues, "kind">,
 ): UpdateWorkItemBody {
-  const { causedBy, factoryChooses, pattern, ...others } = changes;
+  const { causedBy, factoryChooses, pattern, startAfter, ...fields } = changes;
+  const others =
+    startAfter === undefined
+      ? fields
+      : { ...fields, startAfter: startAfterToSend(startAfter) };
   const rest =
     factoryChooses === true
       ? { ...others, returnPatternToFactory: true as const }

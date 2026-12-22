@@ -34,6 +34,8 @@ const draftSchema = z.strictObject({
   // 選んだときだけ持つ。キーのない下書き(パターンを足す前のものも含む)は、選んでいないとして読む。
   // 知らないパターンは、選んでいないとして読む。後でパターンが減っても、ほかの入力は残すため。
   pattern: z.string().optional(),
+  // 付けたときだけ持つ。キーのない下書き(開始日時を足す前のものも含む)は、付けていないとして読む。
+  startAfter: z.string().optional(),
   // 初期設定の初めのタイトルのまま、人が手を入れていないとき真。偽のときは持たない。
   titlePrefilled: z.boolean().optional(),
 });
@@ -57,6 +59,7 @@ export function parseDraft(saved: string | null): AddFormValues | undefined {
           draft.pattern !== undefined && isFlowPattern(draft.pattern)
             ? draft.pattern
             : null,
+        startAfter: draft.startAfter ?? "",
         titlePrefilled: draft.titlePrefilled === true,
       };
 }
@@ -64,7 +67,7 @@ export function parseDraft(saved: string | null): AddFormValues | undefined {
 /**
  * ダイアログの入力を、保存する文字列にする。
  *
- * プロダクトとリポジトリと原因の項目とパターンは、選んだときだけ保存する。タイトルが初めの文のままなら、そのことも保存する。
+ * プロダクトとリポジトリと原因の項目とパターンと開始日時は、選んだときだけ保存する。タイトルが初めの文のままなら、そのことも保存する。
  *
  * @param values ダイアログの入力。
  * @returns 保存する文字列。何も書いていなければ null で、保存を消すことを表す。プロダクトかリポジトリか原因の項目だけを選んだ入力も、何も書いていないとみなす。
@@ -84,6 +87,7 @@ export function serializeDraft(values: AddFormValues): string | null {
       ? {}
       : { causedBy: toCauseChoice(values.causedBy) }),
     ...(values.pattern === null ? {} : { pattern: values.pattern }),
+    ...(values.startAfter === "" ? {} : { startAfter: values.startAfter }),
     ...(values.titlePrefilled ? { titlePrefilled: true } : {}),
   });
 }

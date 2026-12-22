@@ -9,6 +9,7 @@ import type { FlowPattern } from "@/shared/flow-pattern";
  * 種別を不具合以外にして欄が隠れても、選びは残す。不具合に戻したときに、選び直さなくてよいため。
  * `pattern` は、選んだパターン。種別の既定を選んだときと、選んでいないときは null。
  * 選べない種別(初期設定、調査)にして欄が隠れても、選びは残す。保存には、選べる種別のときだけ送る(`patternOfKind`)。
+ * `startAfter` は、開始日時の入力の値(`startAfterInputOf`)。この端末の時間帯で書き、付けていなければ空の文字列。
  */
 export type WorkItemFormValues = {
   readonly title: string;
@@ -16,4 +17,5 @@ export type WorkItemFormValues = {
   readonly description: string;
   readonly causedBy: CauseChoice | null;
   readonly pattern: FlowPattern | null;
+  readonly startAfter: string;
 };

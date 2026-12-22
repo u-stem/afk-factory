@@ -186,6 +186,8 @@ export function EditWorkItemDialog({
         onCausedByChange={form.setCausedBy}
         causedByOwnerId={item.id}
         onDescriptionChange={form.setDescription}
+        startAfterLocked={form.startAfterLocked}
+        onStartAfterChange={form.setStartAfter}
         afterDescription={
           <ReadinessResult
             regionRef={readiness.regionRef}

@@ -36,10 +36,23 @@ describe("parseDraft", () => {
       description: "Body",
       causedBy: null,
       pattern: null,
+      startAfter: "",
       productId: undefined,
       repository: undefined,
       titlePrefilled: false,
     });
+  });
+
+  test("restores the start time that was set", () => {
+    const values = {
+      ...createEmptyForm(),
+      title: "Title",
+      startAfter: "2026-12-24T17:00",
+    };
+
+    expect(parseDraft(serializeDraft(values) ?? null)?.startAfter).toBe(
+      "2026-12-24T17:00",
+    );
   });
 
   test("restores the pattern that was chosen", () => {

@@ -6,9 +6,14 @@ import {
   groupWorkItems,
   isFinished,
   listedStatusOf,
+  SECTION_LABELS,
   sectionFactory,
   sectionNote,
 } from "@/shared/work-item-sections";
+
+const NOW = Date.parse("2026-12-22T00:00:00.000Z");
+const SOON = "2026-12-22T01:00:00.000Z";
+const LATER = "2026-12-24T08:00:00.000Z";
 
 const PENDING =
   "新しい版（v0.69.0）を入れるため、動いている作業が終わるまで着手を控えています";
@@ -24,6 +29,16 @@ function item(id: string, status: WorkItemStatus) {
   return { id, status };
 }
 
+describe("SECTION_LABELS", () => {
+  test("names the section of the items that wait for input", () => {
+    expect(SECTION_LABELS.awaiting_input).toBe("入力待ち");
+  });
+
+  test("names the section of the items that wait for their start time", () => {
+    expect(SECTION_LABELS.scheduled).toBe("予約");
+  });
+});
+
 describe("groupWorkItems", () => {
   test("orders the sections by when a person needs to act", () => {
     const items = [
@@ -37,7 +52,7 @@ describe("groupWorkItems", () => {
       item("awaiting-input", "awaiting_input"),
     ];
 
-    const sections = groupWorkItems(items);
+    const sections = groupWorkItems(items, NOW);
 
     expect(sections.map((section) => section.id)).toEqual([
       "awaiting_input",
@@ -57,7 +72,7 @@ describe("groupWorkItems", () => {
       item("failed", "failed"),
     ];
 
-    const sections = groupWorkItems(items);
+    const sections = groupWorkItems(items, NOW);
 
     expect(sections.map((section) => section.id)).toEqual([
       "failed",
@@ -72,7 +87,7 @@ describe("groupWorkItems", () => {
       item("result-2", "reported"),
     ];
 
-    const sections = groupWorkItems(items);
+    const sections = groupWorkItems(items, NOW);
 
     expect(sections[0]?.items.map(({ id }) => id)).toEqual([
       "result-1",
@@ -84,13 +99,13 @@ describe("groupWorkItems", () => {
   test("leaves out sections without items", () => {
     const items = [item("a", "todo"), item("b", "failed")];
 
-    const sections = groupWorkItems(items);
+    const sections = groupWorkItems(items, NOW);
 
     expect(sections.map((section) => section.id)).toEqual(["failed", "todo"]);
   });
 
   test("returns no sections for no items", () => {
-    expect(groupWorkItems([])).toEqual([]);
+    expect(groupWorkItems([], NOW)).toEqual([]);
   });
 
   test("keeps the list order inside a section", () => {
@@ -101,7 +116,7 @@ describe("groupWorkItems", () => {
       item("b", "todo"),
     ];
 
-    const sections = groupWorkItems(items);
+    const sections = groupWorkItems(items, NOW);
 
     expect(sections[1]?.items.map(({ id }) => id)).toEqual(["c", "a", "b"]);
   });
@@ -111,11 +126,55 @@ describe("groupWorkItems", () => {
     (status) => {
       const items = [item("a", status), item("b", "todo")];
 
-      const sections = groupWorkItems(items);
+      const sections = groupWorkItems(items, NOW);
 
       expect(sections).toEqual([{ id: "todo", items: [item("b", "todo")] }]);
     },
   );
+});
+
+describe("groupWorkItems for items that wait for their start time", () => {
+  const starting = (id: string, startAfter: string | null) => ({
+    ...item(id, "todo"),
+    startAfter,
+  });
+
+  test("puts them below the queued items, the earliest first", () => {
+    const later = starting("later", LATER);
+    const queued = starting("queued", null);
+    const soon = starting("soon", SOON);
+
+    expect(groupWorkItems([later, queued, soon], NOW)).toEqual([
+      { id: "todo", items: [queued] },
+      { id: "scheduled", items: [soon, later] },
+    ]);
+  });
+
+  test("keeps the list order between items with the same start time", () => {
+    const items = [starting("b", SOON), starting("a", SOON)];
+
+    expect(groupWorkItems(items, NOW)).toEqual([{ id: "scheduled", items }]);
+  });
+
+  test("returns an item to its place in the queue at its start time", () => {
+    const items = [
+      starting("first", null),
+      starting("soon", SOON),
+      starting("last", null),
+    ];
+
+    expect(groupWorkItems(items, Date.parse(SOON))).toEqual([
+      { id: "todo", items },
+    ]);
+  });
+
+  test("keeps an item on hold in the section of the items on hold", () => {
+    const held = { ...item("held", "on_hold"), startAfter: LATER };
+
+    expect(groupWorkItems([held], NOW)).toEqual([
+      { id: "on_hold", items: [held] },
+    ]);
+  });
 });
 
 describe("groupWorkItems for a review that waits for the fix of its findings", () => {
@@ -126,7 +185,7 @@ describe("groupWorkItems for a review that waits for the fix of its findings", (
     };
     const settled = { ...item("settled", "reported"), findingFixWait: null };
 
-    const sections = groupWorkItems([waiting, settled]);
+    const sections = groupWorkItems([waiting, settled], NOW);
 
     expect(sections).toEqual([
       { id: "in_review", items: [settled] },
@@ -246,6 +305,13 @@ describe("abnormalSectionNote", () => {
     expect(abnormalSectionNote("todo", OFF)).toBe(
       "自動進行が切れているため着手されません",
     );
+  });
+
+  test("says that the start time does not start anything while auto-run is off", () => {
+    expect(abnormalSectionNote("scheduled", OFF)).toBe(
+      "自動進行が切れているため日時が来ても着手されません",
+    );
+    expect(abnormalSectionNote("scheduled", ON)).toBeUndefined();
   });
 
   test("says nothing about the waiting items while auto-run is on", () => {

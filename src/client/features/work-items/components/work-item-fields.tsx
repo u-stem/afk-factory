@@ -14,6 +14,7 @@ import { FlowList } from "@/client/features/work-items/components/flow-list";
 import { KindPicker } from "@/client/features/work-items/components/kind-picker";
 import { ProductSelect } from "@/client/features/work-items/components/product-select";
 import { RepositorySelect } from "@/client/features/work-items/components/repository-select";
+import { StartAfterField } from "@/client/features/work-items/components/start-after-field";
 import type { DescriptionTabs } from "@/client/features/work-items/hooks/use-description-tabs";
 import type { FormElements } from "@/client/features/work-items/hooks/use-form-elements";
 import type {
@@ -47,7 +48,7 @@ import {
 // 種別の選択欄の幅は、ボタン5つ(60 + 74 + 60 + 88 + 60 = 342px)に、隙間 2px の4つ(8px)と、内側の余白 2px の両側(4px)を足した 354px。
 // 右の欄は 24rem(384px)で、30px の余裕がある。字体が替わって文字が少し広がっても、折り返さない。
 // 欄の間は、詳細の画面の本文と右の欄の間(`Page` の `gap-x-10`)と揃える。
-// 行は、タイトル、説明(残りの高さ)、説明の下(エラーと確かめの結果)の3つ。
+// 行は、タイトル、説明(残りの高さ)、説明の下(エラー、確かめの結果、開始日時)の3つ。
 const TWO_PANE =
   "lg:grid-cols-[minmax(0,1fr)_24rem] lg:grid-rows-[auto_1fr_auto] lg:gap-x-10";
 const TITLE_AREA = "lg:col-start-1 lg:row-start-1";
@@ -58,14 +59,15 @@ const DESCRIPTION_AREA =
 const BELOW_DESCRIPTION_AREA = "lg:col-start-1 lg:row-start-3";
 
 /**
- * 作業項目の入力の欄の組。タイトル、プロダクト、リポジトリ、種別、原因の項目、流れ(パターン)、説明と、それぞれの下のエラーを並べる。
+ * 作業項目の入力の欄の組。タイトル、プロダクト、リポジトリ、種別、原因の項目、流れ(パターン)、説明、開始日時と、それぞれの下のエラーを並べる。
  * 選べる種別は、リポジトリで決まる。原因のプロダクトとリポジトリを、結果の種別とその理由の文より上に置く。
- * 広い幅(`lg` 以上)では、2つの欄に分ける。左にタイトルと説明、右にそれ以外の欄を置く。
+ * 広い幅(`lg` 以上)では、2つの欄に分ける。左にタイトルと説明と開始日時、右にそれ以外の欄を置く。
  * 並びの順(Tab の順、エラーのある最初の欄へ移す順)は、どの幅でも、上の順のままにする。欄の置き場は、格子の置き場(`col-start`、`row-start`)で決め、並べ替えない。
  * 種別が、説明の欄を使う前に決まっている必要があるため。選べる種別はリポジトリで決まり、説明の初めの文は、種別で替わる。
  * 説明の欄がないとき(`questionLockedNote` があるとき)は、左の欄が空になるので、使う側が `twoPane` を false にして、狭い幅と同じ1列にする。
  * 原因の項目は、種別が不具合のときだけ、種別の下に出す。出入りは、プロダクトの欄と同じく、高さごと動かす。
  * 流れの欄は、右の欄の最後に置く。下の行が、ファクトリーだけで進む段階の情報なので、低い画面で下にはみ出すのは、入力の欄でなく、その行になる。
+ * 開始日時は、付けない人が多いので、最後に置く。右の欄に足すと、低い画面で流れの一覧がはみ出すので、残りの高さを使う説明の下に置く。
  * プロダクトは、生きているプロダクトがあるとき、またはプロダクトの欄にエラーがあるときだけ出す。
  * リポジトリは、選んだプロダクトのリポジトリが2つ以上のとき、またはリポジトリの欄にエラーがあるときだけ出す。
  * 原因の項目は、不具合の種別を選んでいるとき、または原因の項目の欄にエラーがあるときだけ出す。
@@ -105,6 +107,8 @@ export function WorkItemFields({
   onDescriptionChange,
   previewOf,
   afterDescription,
+  startAfterLocked = false,
+  onStartAfterChange,
 }: {
   values: WorkItemFormValues;
   errors: FormErrors;
@@ -160,6 +164,10 @@ export function WorkItemFields({
   previewOf?: ((description: string) => string) | undefined;
   /** 説明の欄の下に置くもの(足す前の確かめの結果)。欄のエラーの下で、同じ箱の中に置く。何も描かないときは、場所を取らないこと。 */
   afterDescription?: ReactNode;
+  /** 開始日時を、項目の今の状態では変えられないか。変えられなければ、欄を出さない。 */
+  startAfterLocked?: boolean;
+  /** 開始日時を変えたときに呼ぶ。消したときと、途中まで打った間は、空の文字列を渡す。 */
+  onStartAfterChange: (startAfter: string) => void;
 }) {
   const id = useId();
   const ids = {
@@ -173,6 +181,7 @@ export function WorkItemFields({
     questionNote: `${id}-question-note`,
     causedBy: `${id}-caused-by`,
     description: `${id}-description`,
+    startAfter: `${id}-start-after`,
     error: (field: ErrorField) => `${id}-${field}-error`,
   };
   const describedBy = (field: ErrorField) =>
@@ -203,6 +212,22 @@ export function WorkItemFields({
     errors.fields.pattern !== undefined;
   const showsCause =
     showsCauseField(values.kind) || errors.fields.causedBy !== undefined;
+
+  // 変えられなくなった後に断られたときも、エラーの文が行き場をなくさないよう、欄を出す。
+  const startAfterField = (!startAfterLocked ||
+    errors.fields.startAfter !== undefined) && (
+    <StartAfterField
+      key={`start-after-${session}`}
+      id={ids.startAfter}
+      value={values.startAfter}
+      onChange={onStartAfterChange}
+      elementRef={(element) => {
+        elements.startAfter = element;
+      }}
+      error={errors.fields.startAfter}
+      errorId={ids.error("startAfter")}
+    />
+  );
 
   // 広い幅の格子。左の列(タイトル、説明、説明の下)と、右の列(右の欄をまとめた1つの箱)に分ける。
   // 右の箱は、3つの行にまたがる。行が足りなければ、説明の行(1fr)が伸びる。
@@ -468,9 +493,12 @@ export function WorkItemFields({
               message={errors.fields.description}
             />
             {afterDescription}
+            {startAfterField}
           </div>
         </>
       )}
+      {/* 説明の欄がない項目は、1列なので、最後に続ける。 */}
+      {questionLocked && startAfterField}
     </div>
   );
 }

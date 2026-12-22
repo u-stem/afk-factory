@@ -5,9 +5,7 @@ import type { RowShared } from "@/client/features/work-items/components/work-ite
 import { Section } from "@/client/features/work-items/components/work-item-section";
 import type { WorkItemOrder } from "@/client/features/work-items/hooks/use-work-item-order";
 import { reorderHint } from "@/client/features/work-items/lib/reorder";
-import { hasClockText } from "@/client/features/work-items/lib/run-labels";
 import type { ProductOption } from "@/client/features/work-items/lib/work-item-product";
-import { useMinuteClock } from "@/client/hooks/use-minute-clock";
 import {
   sectionsOfTab,
   type SectionTab,
@@ -22,10 +20,12 @@ import {
 } from "@/shared/work-item-sections";
 
 // タブの区切りの並び。区切りは「人の出番の順」に上から並べ、項目がない区切りは出さない(groupWorkItems)。
-// 見出しは、タブに項目のある状態が2つ以上あるときだけ出す(showsSectionHeadings)。
+// 見出しは、タブに項目のある区切りが2つ以上あるときと、予約があるときだけ出す(showsSectionHeadings)。
+// `now` は、分の境目ごとに進む今の時刻。開始日時が来た項目を、読み直さなくても、予約から待機中へ移す。
 export function SectionList({
   tab,
   order,
+  now,
   products,
   fixLimit,
   factory,
@@ -34,6 +34,7 @@ export function SectionList({
 }: {
   tab: SectionTab;
   order: WorkItemOrder;
+  now: number;
   products: readonly ProductOption[];
   fixLimit: number | undefined;
   factory: SectionFactory | undefined;
@@ -50,10 +51,6 @@ export function SectionList({
   // 並べ替える待機中がこのタブに入るかで、順位の欄を取るかを決める。
   const hasTodo = tabSections.includes("todo");
   const tabItems = order.items.filter((item) => tabOfItem(item) === tab);
-  // 時刻とともに変わる文(進行中の経った時間、一時停止の解除の時刻)を出す行があるときだけ、分の境目ごとに描き直す。
-  const now = useMinuteClock(
-    tabItems.some((item) => item.run !== null && hasClockText(item.run)),
-  );
   const notes = new Map(
     tabItems.flatMap((item) => {
       const note = rowNoteOf(item, fixLimit, now);
@@ -61,9 +58,9 @@ export function SectionList({
     }),
   );
   const sections = new Map(
-    groupWorkItems(tabItems).map((section) => [section.id, section.items]),
+    groupWorkItems(tabItems, now).map((section) => [section.id, section.items]),
   );
-  const headingShown = showsSectionHeadings(sections.size);
+  const headingShown = showsSectionHeadings([...sections.keys()]);
   const shared: RowShared = {
     products,
     showProductColumn: products.length > 0,

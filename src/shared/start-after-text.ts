@@ -1,5 +1,38 @@
-import type { WorkItemSummary } from "@/shared/api-types";
+import type { WorkItemStatus } from "@/shared/api-types";
 import { formatDateTime } from "@/shared/date-format";
+
+/**
+ * 開始日時が効く状態かを答える。待機中と保留の間だけ、これから始まるので効き、値も変えられる。
+ *
+ * 分け方は、サーバーの `locksStartAfter`(src/server/domain/work-item.ts)と揃える。層の向きで import できないので、揃っているかをテストで確かめる。
+ *
+ * @param status 作業項目の状態。
+ */
+export function takesStartAfter(status: WorkItemStatus): boolean {
+  return status === "todo" || status === "on_hold";
+}
+
+/**
+ * まだ始まっていない項目(待機中と保留)の、開始日時がまだ来ていないかを答える。
+ *
+ * 開始日時ちょうどは、来たものとして扱う。比べ方は、サーバーの `waitsForStartAfter`(src/server/domain/start-after.ts)と揃える。
+ *
+ * @param item 作業項目の状態と、開始日時(ISO 8601)。古いサーバーの応答には、開始日時の欄がない。待たないことと同じに扱う。
+ * @param now 今の時刻(エポックからのミリ秒)。
+ */
+export function waitsForStart(
+  item: {
+    readonly status: WorkItemStatus;
+    readonly startAfter?: string | null | undefined;
+  },
+  now: number,
+): boolean {
+  return (
+    takesStartAfter(item.status) &&
+    item.startAfter != null &&
+    Date.parse(item.startAfter) > now
+  );
+}
 
 /**
  * 開始日時を待つことを言う文を作る(`12月24日 17:00 から`)。
@@ -12,14 +45,13 @@ import { formatDateTime } from "@/shared/date-format";
  * @returns 文。言うことがなければ undefined。
  */
 export function startAfterText(
-  item: Pick<WorkItemSummary, "status" | "startAfter">,
+  item: {
+    readonly status: WorkItemStatus;
+    readonly startAfter?: string | null | undefined;
+  },
   now: number,
   timeZone?: string,
 ): string | undefined {
-  if (item.status !== "todo" && item.status !== "on_hold") return undefined;
-  // 古いサーバーの応答には、この欄がない。待たないことと同じに扱う。
-  if (item.startAfter == null) return undefined;
-  const at = new Date(item.startAfter);
-  if (at.getTime() <= now) return undefined;
-  return `${formatDateTime(at, new Date(now), timeZone)} から`;
+  if (item.startAfter == null || !waitsForStart(item, now)) return undefined;
+  return `${formatDateTime(new Date(item.startAfter), new Date(now), timeZone)} から`;
 }

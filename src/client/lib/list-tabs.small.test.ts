@@ -107,7 +107,10 @@ describe("sectionsOfTab", () => {
         "awaiting_children",
       ],
     ],
-    ["auto", ["running", "merge_checking", "awaiting_children", "todo"]],
+    [
+      "auto",
+      ["running", "merge_checking", "awaiting_children", "todo", "scheduled"],
+    ],
     ["held", ["on_hold"]],
     ["done", []],
   ] as const)("lists the sections of the %s tab in order", (tab, sections) => {
@@ -118,7 +121,9 @@ describe("sectionsOfTab", () => {
     const placed = LIST_TABS.every((tab) =>
       sectionsOfTab(tab).every(
         (section) =>
-          tabOfItem({ status: section }) === tab ||
+          // 予約の区切りの項目の状態は、待機中である。
+          tabOfItem({ status: section === "scheduled" ? "todo" : section }) ===
+            tab ||
           ((section === "merge_checking" || section === "awaiting_children") &&
             tab === "attention"),
       ),
@@ -207,12 +212,13 @@ describe("defaultTab", () => {
 
 describe("showsSectionHeadings", () => {
   test.each([
-    [0, false],
-    [1, false],
-    [2, true],
-    [3, true],
-  ])("with %i statuses is %p", (count, expected) => {
-    expect(showsSectionHeadings(count)).toBe(expected);
+    [[], false],
+    [["todo"], false],
+    [["running", "todo"], true],
+    [["running", "todo", "on_hold"], true],
+    [["scheduled"], true],
+  ] as const)("with the sections %p is %p", (sections, expected) => {
+    expect(showsSectionHeadings(sections)).toBe(expected);
   });
 });
 
