@@ -22,6 +22,11 @@ import {
   type LaunchChoiceSettings,
   type RunLaunchPurpose,
 } from "@/server/domain/launch-purpose";
+import {
+  canShareTools,
+  sharedExpected,
+  supportsReadGuard,
+} from "@/server/domain/read-guard";
 import type { FailureKind, RunPhase } from "@/server/domain/run";
 import type { LaunchToolSet, PreviousLaunch } from "@/server/domain/run-launch";
 import {
@@ -144,12 +149,16 @@ function recordUsedModels(
  * 利用の上限に達したら、`UsageLimitReached` を投げる。
  * `work` が完了したときは、エージェントの最後の文を `onWorkCompleted` に渡す。入力待ちの止まりに残すためと、PR の文を書く段が上限に達したときに、本文の代わりに使うため(`RunContext.lastMessage`)。
  * `read` は、読む道具(`READ_ONLY_TOOLS`)と、GitHub を読む MCP サーバーだけで起動する。`withoutMcp` なら、MCP サーバーも渡さない。フックは切る(`AgentRequest.readOnly`)。
+ * コードを動かすレビューの `read` は、条件が揃えば、続く動かす起動と同じ道具を渡し、読む道具だけをフックで通す(起動の記録の組は `shared`)。道具の一覧が変わらないので、続けるセッションのキャッシュを書き直さない。
+ * 条件は、拡張(`canShareTools`)、作業のフォルダの追跡しているファイルが変わっていないこと、claude の版(`supportsReadGuard`)である。1つでも欠けるか、確かめられなければ、読む道具だけの起動にする。
+ * その `read` の後に、追跡しているファイルが変わっていれば、実行を失敗にする。
+ * 続く `work` と `answerKeepingCache` は、直前の起動が `shared` なら、同じ組を渡す。版が途中で変わっても、直前の起動の記録で決めるので、組は食い違わない。
  * 読む起動は、始める前に `reads.begin` を、終わった後に `reads.end` を呼ぶ。終わり方によらず、起動が返した、読んだ場所の確かめを渡す。
  * `answerKeepingCache` は、直前の起動(`work` か `read`)と同じ道具と MCP サーバーで起動し、道具の呼び出しだけを断る。続けるセッションのキャッシュを読むため。`keepsCache` が、キャッシュを読めるかを答える。
  * 直前の起動の道具とモデルは、起動の記録(`runLaunches`)に残し、そこから読む。再開した実行と、上限を重ねたセッション(`cappedSession`)も、同じ記録を読むため。
  * 呼び出しを断る起動は、ファイルを読まないので、読んだ場所の確かめ(`reads`)を行わない。
  *
- * @param deps エージェントと、利用の上限の記録先と、起動の記録の保存先と、時計と、起動の鍵を作る `ids` と、記録の送り先の開閉。
+ * @param deps エージェントと、エージェントの版の読み出しと、利用の上限の記録先と、起動の記録の保存先と、時計と、起動の鍵を作る `ids` と、記録の送り先の開閉。
  * @param input `runId` は、起動の記録を結ぶ実行。`usage` は、このセッションの金額と時間を数えるもの。`cwd` は worktree。
  *   `extensions` は書いた拡張。`logFile` はエージェントの出力を追記するファイル。
  *   `stop` は、エージェントに渡す止める合図。`onWorkCompleted` は、`work` が完了したときの最後の文の受け口。
@@ -161,6 +170,7 @@ function createAgentSession(
   deps: Pick<
     RunWorkItemDeps,
     | "agent"
+    | "agentVersion"
     | "status"
     | "runLaunches"
     | "clock"
@@ -193,6 +203,13 @@ function createAgentSession(
      * 読む道具だけで動くことのあるセッション(レビューの実行と、役割を持つセッション)は、null にする。読むだけの起動の続きに、作業の道具を渡さないため。
      */
     readonly assumedWorkPurpose: RunLaunchPurpose | null;
+    /**
+     * 読む起動と動かす起動に、同じ道具を渡すための確かめ。コードを動かすレビューの実行だけが渡し、ほかの実行は null にする。
+     * `trackedFilesUnchanged` は、作業のフォルダの追跡しているファイルが、変わっていないかを答える。確かめられなければ false。
+     */
+    readonly sharing: {
+      readonly trackedFilesUnchanged: () => Promise<boolean>;
+    } | null;
     /** 読む起動が、読んだ場所の確かめを残す先。レビューの実行だけが残し、ほかの実行は何もしない関数を渡す。 */
     readonly reads: {
       readonly begin: () => void;
@@ -200,7 +217,7 @@ function createAgentSession(
     };
   },
 ): AgentSession {
-  const { usage, extensions } = input;
+  const { usage, extensions, projectNames = [] } = input;
   // `label` を渡さない起動は、`input.launchLabel` を、それもなければ、起動する時点の実行の段階を、起動の名前にする。
   const start = async (
     request: Pick<
@@ -211,6 +228,7 @@ function createAgentSession(
       | "readOnly"
       | "readableFiles"
       | "denyToolCalls"
+      | "sharesWorkTools"
     >,
     toolSet: LaunchToolSet,
     purpose: RunLaunchPurpose,
@@ -330,21 +348,42 @@ function createAgentSession(
   };
   // 読むだけの起動に渡す、道具と MCP サーバーの組。
   const readExpected = () => {
-    const expected = readOnlyExpected(extensions.expected, input.projectNames);
+    const expected = readOnlyExpected(extensions.expected, projectNames);
     return input.withoutMcp === true
       ? { ...expected, mcpServers: [] }
       : expected;
   };
+  // 読む起動と動かす起動に、同じ道具を渡してよいときの、確かめ。渡さないなら null。
+  const sharing = canShareTools(extensions) ? input.sharing : null;
+  // 直前の起動が、同じ道具の組を渡した起動か。
+  const continuesShared = () =>
+    sharing !== null && previousLaunch()?.toolSet === "shared";
+  // 同じ道具の組の、読むだけの起動に渡す値。PR の木が足した skill などの見張りは、読む道具だけの起動と同じに行う。
+  const sharedRead = () => ({
+    expected: { ...sharedExpected(extensions.expected), projectNames },
+    readOnly: true,
+    sharesWorkTools: true,
+  });
+  // 読む起動を、動かす起動と同じ道具で起こしてよいときの、確かめ。よいと確かめられなければ null。
+  const sharingNow = async () =>
+    sharing !== null &&
+    (await sharing.trackedFilesUnchanged()) &&
+    supportsReadGuard(await deps.agentVersion.read(input.cwd))
+      ? sharing
+      : null;
   return {
     work: async (prompt, purpose, label) => {
+      const shared = continuesShared();
       const outcome = await start(
         {
           prompt,
-          expected: extensions.expected,
+          expected: shared
+            ? sharedExpected(extensions.expected)
+            : extensions.expected,
           jsonSchema: null,
           readOnly: false,
         },
-        "work",
+        shared ? "shared" : "work",
         purpose,
         label,
       );
@@ -352,18 +391,32 @@ function createAgentSession(
       return outcome;
     },
     // 読むだけの起動の文は、`onWorkCompleted` に渡さない。入力待ちの止まりに残す文と、上限に達した PR の本文に使う文は、作業の起動のものだけである。
-    read: (prompt, purpose, readableFiles) =>
-      start(
+    read: async (prompt, purpose, readableFiles) => {
+      const shared = await sharingNow();
+      const outcome = await start(
         {
           prompt,
-          expected: readExpected(),
+          ...(shared === null
+            ? { expected: readExpected(), readOnly: true }
+            : sharedRead()),
           jsonSchema: null,
-          readOnly: true,
           readableFiles,
         },
-        "read",
+        shared === null ? "read" : "shared",
         purpose,
-      ),
+      );
+      if (shared === null) return outcome;
+      // フックが断ったはずの道具が、ファイルを書き換えていないか。出力の見張りとは別の、二重の守りである。
+      const unchanged = await shared.trackedFilesUnchanged();
+      input.stop.check();
+      if (!unchanged) {
+        throw new RunFailure(
+          "extension_mismatch",
+          "the tracked files of the worktree changed, or could not be checked, after a launch that may only read",
+        );
+      }
+      return outcome;
+    },
     answer: (prompt, jsonSchema, purpose, label) =>
       start(
         {
@@ -379,18 +432,23 @@ function createAgentSession(
       ),
     // 道具と MCP サーバーは、直前の起動と同じ。道具の一覧が変わると、続けるセッションのキャッシュを書き直す。
     // `--json-schema` も渡さない(内蔵の道具が増え、同じく書き直す)。呼び出しは、フックが断る。
-    // 作業の起動の続きだと分かるときだけ、作業の道具を渡す。分からなければ、読む道具だけにする。
+    // 作業の起動か、同じ道具の組の起動の続きだと分かるときだけ、動かす道具を渡す。分からなければ、読む道具だけにする。
     answerKeepingCache: async (prompt, purpose, label) => {
       const works = previousLaunch()?.toolSet === "work";
+      const shared = continuesShared();
       return start(
         {
           prompt,
-          expected: works ? extensions.expected : readExpected(),
+          ...(shared
+            ? sharedRead()
+            : {
+                expected: works ? extensions.expected : readExpected(),
+                readOnly: !works,
+              }),
           jsonSchema: null,
-          readOnly: !works,
           denyToolCalls: true,
         },
-        works ? "work" : "read",
+        shared ? "shared" : works ? "work" : "read",
         purpose,
         label,
       );
@@ -422,13 +480,14 @@ function createAgentSession(
  * 起動の名前は、役割ごとの名前(`launchLabelOfRole`)にする。作業ログで、主のセッションの起動と見分けるため。
  *
  * @param deps `createAgentSession` の `deps` と同じ。
- * @param input `createAgentSession` の `input` と同じ。`usage` は実行の金額と時間を数えるもの。`assumedWorkPurpose` は主のセッションのもので、役割を持つセッションは、いつも null にする。
+ * @param input `createAgentSession` の `input` と同じ。`usage` は実行の金額と時間を数えるもの。`assumedWorkPurpose` と `sharing` は主のセッションのもので、役割を持つセッションは、いつも null にする。
  * @returns 主のセッション(`session`)と、役割を持つセッションを開く関数(`secondarySession`)。
  */
 export function createAgentSessions(
   deps: Pick<
     RunWorkItemDeps,
     | "agent"
+    | "agentVersion"
     | "status"
     | "runLaunches"
     | "clock"
@@ -457,6 +516,7 @@ export function createAgentSessions(
         usage: input.usage.openSession(role, options),
         launchLabel: launchLabelOfRole(role),
         assumedWorkPurpose: null,
+        sharing: null,
         onWorkCompleted: () => {},
         withoutMcp: true,
         // 確かめは、実行の記録には書かない。呼ぶ側が決めた受け口に渡す。

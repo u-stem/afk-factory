@@ -1172,6 +1172,36 @@ describe("createClaudeRunner", () => {
       );
     });
 
+    test("changes only the settings file of a read-only session when it has the tools of the work", async () => {
+      const command = fakeClaude(
+        lines({ ...INIT, claude_code_version: "2.1.354" }, SUCCESS),
+      );
+      await runner(command).run(request({ readOnly: true }));
+      const before = writtenArgs();
+
+      await runner(command).run(
+        request({ readOnly: true, sharesWorkTools: true }),
+      );
+
+      expect(writtenArgs()).toEqual(
+        before.map((arg) =>
+          arg === "/run/ext/settings.no-hooks.json"
+            ? "/run/ext/settings.read-guard.json"
+            : arg,
+        ),
+      );
+    });
+
+    test("gives a session with the tools of the work the settings file with the deny hook when its calls are denied", async () => {
+      const command = fakeClaude(lines(INIT, SUCCESS));
+
+      await runner(command).run(
+        request({ readOnly: true, sharesWorkTools: true, denyToolCalls: true }),
+      );
+
+      expect(writtenArgs()).toContain("/run/ext/settings.deny-tools.json");
+    });
+
     test("gives a session without tools the settings file without hooks even when its calls are denied", async () => {
       const command = fakeClaude(lines({ ...INIT, tools: [] }, SUCCESS));
 
@@ -1434,14 +1464,121 @@ function toolUse(name: string, input: unknown, id = "toolu_1") {
 }
 
 // 道具の結果を返す、user のイベント。
-function toolResult(id = "toolu_1") {
+function toolResult(id = "toolu_1", item: object = {}) {
   return {
     type: "user",
     message: {
-      content: [{ type: "tool_result", tool_use_id: id, content: "ok" }],
+      content: [
+        { type: "tool_result", tool_use_id: id, content: "ok", ...item },
+      ],
     },
   };
 }
+
+describe("createClaudeRunner guarding a read that has the tools of the work", () => {
+  const GUARDED = { readOnly: true, sharesWorkTools: true } as const;
+  // 起動の報告で `version` を名乗り、続けて `events` を出す偽の claude。
+  function guarded(version: string, ...events: readonly unknown[]): string {
+    return fakeClaude(
+      lines({ ...INIT, claude_code_version: version }, ...events),
+    );
+  }
+
+  test("completes when the hook denied the call", async () => {
+    const command = guarded(
+      "2.1.354",
+      toolUse("Bash", { command: "ls" }),
+      toolResult("toolu_1", {
+        content: "PreToolUse:Bash hook error: no",
+        is_error: true,
+      }),
+      SUCCESS,
+    );
+
+    const outcome = await runner(command).run(request(GUARDED));
+
+    expect(outcome.kind).toBe("completed");
+  });
+
+  test("stops when a tool that must be denied ran", async () => {
+    const command = guarded(
+      "2.1.354",
+      toolUse("Bash", { command: "ls" }),
+      toolResult(),
+      SUCCESS,
+    );
+
+    const outcome = await runner(command).run(request(GUARDED));
+
+    expect(outcome).toMatchObject({
+      kind: "extension_mismatch",
+      sessionId: "session-1",
+      mismatches: ["a tool that this launch may not call ran: Bash"],
+    });
+  });
+
+  test("stops when a tool to read ran in a launch that denies every call", async () => {
+    const command = guarded(
+      "2.1.354",
+      toolUse("Read", { file_path: "a.ts" }),
+      toolResult(),
+      SUCCESS,
+    );
+
+    const outcome = await runner(command).run(
+      request({ ...GUARDED, denyToolCalls: true }),
+    );
+
+    expect(outcome.kind).toBe("extension_mismatch");
+  });
+
+  test("still audits the places that it read", async () => {
+    const command = guarded(
+      "2.1.354",
+      toolUse("Read", { file_path: join(folder, "stream") }),
+      toolResult(),
+      SUCCESS,
+    );
+
+    const outcome = await runner(command).run(request(GUARDED));
+
+    expect(outcome.readAudit).toMatchObject({ reads: 1, matched: 1 });
+  });
+
+  test("stops at the init event of a version that is too old", async () => {
+    const outcome = await runner(guarded("2.1.294", SUCCESS)).run(
+      request(GUARDED),
+    );
+
+    expect(outcome).toMatchObject({
+      kind: "extension_mismatch",
+      mismatches: [
+        "unsupported claude version for the read guard: 2.1.294 (needs 2.1.295)",
+      ],
+    });
+  });
+
+  test("stops at an init event that does not tell the version", async () => {
+    const { claude_code_version: _version, ...init } = INIT;
+    const command = fakeClaude(lines(init, SUCCESS));
+
+    const outcome = await runner(command).run(request(GUARDED));
+
+    expect(outcome).toMatchObject({
+      mismatches: [
+        "unsupported claude version for the read guard: unknown (needs 2.1.295)",
+      ],
+    });
+  });
+
+  test("does not need the version to deny every call", async () => {
+    const outcome = await runner(guarded("2.1.294", SUCCESS)).run(
+      request({ ...GUARDED, denyToolCalls: true }),
+    );
+
+    expect(outcome.kind).toBe("completed");
+  });
+});
 
 describe("createClaudeRunner reading audit", () => {
   // 作業のフォルダ(worktree)と、その外のフォルダ。外のフォルダへのリンクを、作業のフォルダの中に置く。

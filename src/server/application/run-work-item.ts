@@ -741,6 +741,14 @@ async function openSession(
       projectNames,
       // 起動の記録がセッションを持つ前から続く実行のための値。レビューの実行の直前は、読むだけの起動のことがあるので、決めつけない。
       assumedWorkPurpose: prepared.review === null ? "build" : null,
+      // コードを動かすレビューだけが、読む起動と動かす起動に、同じ道具を渡す。
+      sharing:
+        prepared.review?.mode === "executing"
+          ? {
+              trackedFilesUnchanged: () =>
+                trackedFilesUnchanged(flow, prepared, prepared.base),
+            }
+          : null,
       // 確かめるのは、読むだけの起動(レビューの実行)だけ。記録の行がない実行では、何も書かない。
       reads: {
         begin: () => deps.reviews.beginReads(run.id),
@@ -748,6 +756,30 @@ async function openSession(
       },
     }),
   };
+}
+
+// 作業のフォルダの、コミット(`sha`)が追跡しているファイルに、コミットしていない変更がないかを答える。
+// 新しいファイルは、数えない。人やエディタが足すこともあるため。
+// 確かめられなければ、変わっていないとは言えないので、false にする。
+async function trackedFilesUnchanged(
+  flow: RunFlow,
+  prepared: PreparedRun,
+  sha: string,
+): Promise<boolean> {
+  const { deps, run } = flow;
+  try {
+    const changed = await deps.git.changedPaths(prepared.worktree);
+    if (changed === undefined) return false;
+    if (changed.length === 0) return true;
+    const tracked = new Set(await deps.git.listPaths(run.repository, sha));
+    return !changed.some((path) => tracked.has(path));
+  } catch (error) {
+    deps.logError(
+      `Failed to read whether the tracked files of run ${run.id} changed:`,
+      error,
+    );
+    return false;
+  }
 }
 
 // レビューする PR の木が持つ、プロジェクトの skill とサブエージェントの名前を、先頭のコミットから読む。

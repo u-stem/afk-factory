@@ -77,7 +77,7 @@ export type AgentRequest = {
    * 読むだけの起動か。
    *
    * 真なら、MCP の設定は、GitHub を読むサーバーだけの設定のファイル(`MCP_READ_ONLY_FILE`)から渡し、フックはすべて切る。
-   * 道具の呼び出しを断る起動(`denyToolCalls`)では、断るフックを動かすために、フックを切らない。
+   * 道具の呼び出しを断る起動(`denyToolCalls`)と、動かす道具を持つ起動(`sharesWorkTools`)では、断るフックを動かすために、フックを切らない。
    * `expected.mcpServers` が空なら、MCP の設定を渡さない(`--strict-mcp-config` だけが残り、どのサーバーもつながらない)。
    * 渡す道具は、呼ぶ側が `expected.tools` で絞る。
    */
@@ -91,6 +91,14 @@ export type AgentRequest = {
    * 道具を1つも渡さない起動(`expected.tools` が空)は、フックを切る設定のファイルを使うので、この値は効かない。
    */
   readonly denyToolCalls?: boolean;
+  /**
+   * 読むだけの起動(`readOnly`)が、続く動かす起動と同じ道具の一覧を、`expected` に持つか。省くと false。
+   *
+   * 真なら、一覧には Bash や Edit も入る。フックを切らず、読む道具だけを通すフックの設定のファイル(`SETTINGS_READ_GUARD_FILE`)を渡す。
+   * `denyToolCalls` も真なら、すべて断る設定のファイルを渡す。
+   * どちらでも、断ったはずの道具が動いたことを出力で見つけたら、止めて `extension_mismatch` にする。
+   */
+  readonly sharesWorkTools?: boolean;
   /**
    * 読むだけの起動で、読んだ場所の確かめ(`ReadAudit`)が、作業のフォルダの中とみなす、外のファイル。
    *

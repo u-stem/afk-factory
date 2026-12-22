@@ -8,6 +8,7 @@ import type {
   AgentTelemetryTarget,
   ReadAudit,
 } from "@/server/application/ports/agent-runner";
+import type { AgentVersionSource } from "@/server/application/ports/agent-version";
 import type { AuditProposalStore } from "@/server/application/ports/audit-proposal-store";
 import type { ChangeRequestRepository } from "@/server/application/ports/change-request-repository";
 import type { CiExposureSource } from "@/server/application/ports/ci-exposure-source";
@@ -170,6 +171,8 @@ export type RunWorkItemDeps = {
   readonly git: GitWorkspace;
   readonly commands: CommandRunner;
   readonly agent: AgentRunner;
+  /** コードを動かすレビューが、読む起動の前に、claude の版を読む。版によって、渡す道具の決め方が違うため。 */
+  readonly agentVersion: AgentVersionSource;
   readonly pullRequests: Pick<
     PullRequestHost,
     "push" | "create" | "findOpen" | "rewriteBody" | "state" | "addLabel"
@@ -425,7 +428,8 @@ export type AgentSession = {
   /**
    * 読む道具だけで作業させる。前のセッションを続ける。
    *
-   * 渡す道具は、ファイルを読む、探すだけである(`READ_ONLY_TOOLS`)。MCP サーバーは、GitHub を読むサーバーだけを渡し、フックは動かさない。
+   * 使える道具は、ファイルを読む、探すだけである(`READ_ONLY_TOOLS`)。MCP サーバーは、GitHub を読むサーバーだけを渡し、フックは動かさない。
+   * コードを動かすレビューでは、条件が揃えば、動かす起動と同じ道具を渡し、読む道具だけをフックで通す(`GUARDED_READ_TOOLS`)。
    * 主のセッションのほかに持つセッションの `read` は、MCP サーバーも渡さない。ファイルを読む道具だけになる。
    * ファイルもブランチも変えられず、コマンドも動かせない。
    * 完了しなければ、その種類の `RunFailure` を投げる。

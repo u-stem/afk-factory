@@ -418,6 +418,7 @@ function setUp(options: Options = {}) {
         return { ok: true, output: "" };
       },
     },
+    agentVersion: { read: async () => null },
     agent: {
       run: async (request) => {
         events.push("agent");

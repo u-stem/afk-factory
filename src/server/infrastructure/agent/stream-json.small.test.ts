@@ -590,6 +590,7 @@ describe("parseToolActivity", () => {
   const NONE = {
     uses: [],
     resultIds: [],
+    failedIds: [],
     unreadable: false,
     unknownTypes: [],
   };
@@ -607,6 +608,7 @@ describe("parseToolActivity", () => {
         { id: "t2", name: "Grep", input: { pattern: "x" } },
       ],
       resultIds: [],
+      failedIds: [],
       unreadable: false,
       unknownTypes: [],
     });
@@ -621,6 +623,7 @@ describe("parseToolActivity", () => {
     expect(parseToolActivity(text)).toEqual({
       uses: [],
       resultIds: ["t1", "t2"],
+      failedIds: ["t2"],
       unreadable: false,
       unknownTypes: [],
     });
@@ -720,6 +723,7 @@ describe("parseToolActivity", () => {
     expect(parseToolActivity(text)).toEqual({
       uses: [{ id: "t2", name: "Glob", input: { pattern: "*" } }],
       resultIds: [],
+      failedIds: [],
       unreadable: true,
       unknownTypes: [],
     });

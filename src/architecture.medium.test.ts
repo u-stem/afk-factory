@@ -171,6 +171,10 @@ const OPEN_STRING_LISTS: ReadonlyMap<string, string> = new Map([
     "依存の定義のファイル名で、リポジトリが持つ名前の一覧であり、型にならない",
   ],
   [
+    "server/domain/read-guard.ts:GUARDED_READ_TOOLS",
+    "読む道具と GitHub を読む道具の、2つの `as const` の配列から、実行時に導く名前の並びである",
+  ],
+  [
     "server/domain/run.ts:AGENT_BRANCH_PREFIXES",
     "ブランチの種別の表から、実行時に導く文字列の並びである",
   ],

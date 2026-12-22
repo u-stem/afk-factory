@@ -188,6 +188,7 @@ import { agentEnv } from "@/server/infrastructure/agent/agent-env";
 import { CLAIM_JUDGE_FORMAT } from "@/server/infrastructure/agent/claim-judge";
 import { createClaudeLogin } from "@/server/infrastructure/agent/claude-login";
 import { createClaudeRunner } from "@/server/infrastructure/agent/claude-runner";
+import { createClaudeVersion } from "@/server/infrastructure/agent/claude-version";
 import { ENTRY_REPLIES_FORMAT } from "@/server/infrastructure/agent/entry-replies";
 import {
   createExtensionStore,
@@ -1113,6 +1114,12 @@ const agentRunner = createClaudeRunner({
   clock: systemClock,
   log: logLine,
 });
+// 起動の前に、同じ claude の版を読む。
+const agentVersion = createClaudeVersion({
+  command: "claude",
+  ...agentDirs,
+  registry,
+});
 // 拡張のファイルを書く。実行と、登録の前の確かめが使う。
 const extensionStore = createExtensionStore();
 const prePrReviewRepository = createSqlitePrePrReviewRepository(db);
@@ -1169,6 +1176,7 @@ const runWorkItem = createRunWorkItem({
   findingHolds: findingFixHolds,
   commands: shellCommands,
   agent: agentRunner,
+  agentVersion,
   pullRequests,
   changeRequests: changeRequestRepository,
   leaks: leakScanner,
