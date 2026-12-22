@@ -19,6 +19,8 @@ import {
 import {
   type ChangeRequestReplyKind,
   ENTRY_BODY_PROMPT_MAX_LENGTH,
+  isUnwrittenReply,
+  UNWRITTEN_REPLY_NAME,
 } from "@/server/domain/change-request";
 import {
   type CheckOutcome,
@@ -257,7 +259,7 @@ function humanRequestPart(
     truncated: body.truncated,
     label: "human-request",
     text: `${request.location === null ? "" : `場所: ${toSingleLine(request.location, REPLY_PATH_MAX)}\n`}${body.text}`,
-    note: `人の修正依頼(出どころ: ${ENTRY_SOURCE_TEXTS[request.kind]}、依頼した時刻: ${request.requestedAt.toISOString()}、修正の実行の答え: ${request.answer === null ? "なし" : ANSWER_KIND_NAMES[request.answer.kind]}${body.truncated ? `、長いので先頭の${HUMAN_REQUEST_BODY_MAX}文字まで` : ""}${request.location !== null && request.inForeignThread ? "、場所はスレッドを始めた人が選んだもので、依頼した人が選んだとは限らない" : ""})`,
+    note: `人の修正依頼(出どころ: ${ENTRY_SOURCE_TEXTS[request.kind]}、依頼した時刻: ${request.requestedAt.toISOString()}、修正の実行の答え: ${request.answer === null ? "なし" : answerName(request.answer)}${body.truncated ? `、長いので先頭の${HUMAN_REQUEST_BODY_MAX}文字まで` : ""}${request.location !== null && request.inForeignThread ? "、場所はスレッドを始めた人が選んだもので、依頼した人が選んだとは限らない" : ""})`,
   };
 }
 
@@ -269,7 +271,7 @@ function humanRequestAnswerParts({ answer }: HumanRequest): UntrustedPart[] {
     {
       label: "human-request-answer",
       text: cut.text,
-      note: `すぐ上の修正依頼への、修正の実行の答え(${ANSWER_KIND_NAMES[answer.kind]}${cut.truncated ? `、長いので先頭の${FIX_ANSWER_MAX}文字まで` : ""})`,
+      note: `すぐ上の修正依頼への、修正の実行の答え(${answerName(answer)}${cut.truncated ? `、長いので先頭の${FIX_ANSWER_MAX}文字まで` : ""})`,
     },
   ];
 }
@@ -958,6 +960,16 @@ const ANSWER_KIND_NAMES: Readonly<Record<ChangeRequestReplyKind, string>> = {
   decline: "見送り",
 };
 
+// 答え1件の呼び方。上限に達して書けなかった返事は、種別が `fix` でも、直したと呼ばない。
+function answerName(answer: {
+  readonly kind: ChangeRequestReplyKind;
+  readonly body: string;
+}): string {
+  return isUnwrittenReply(answer)
+    ? UNWRITTEN_REPLY_NAME
+    : ANSWER_KIND_NAMES[answer.kind];
+}
+
 // 前のレビューの指摘に、修正の実行が返した答えのうち、報告の指摘に当たるもの。
 function answersOfFindings(
   report: ReviewReport,
@@ -980,7 +992,7 @@ function visibleAnswer(body: string): ReturnType<typeof truncateText> {
 function answerLine(answer: FindingAnswer | undefined): string {
   if (answer === undefined) return "修正の実行の答え: なし";
   const cut = visibleAnswer(answer.body);
-  return `修正の実行の答え(${ANSWER_KIND_NAMES[answer.kind]}): ${cut.text}${cut.truncated ? `…(長いので、先頭の${FIX_ANSWER_MAX}文字までです)` : ""}`;
+  return `修正の実行の答え(${answerName(answer)}): ${cut.text}${cut.truncated ? `…(長いので、先頭の${FIX_ANSWER_MAX}文字までです)` : ""}`;
 }
 
 // 前のレビューの結果を、平文にする。指摘は、場所と印と題と本文を、1件ずつ並べる。
@@ -1099,11 +1111,11 @@ export function shownPreviousFindings(input: {
 
 // 修正の実行の答えの件数を、種別ごとに文にする。件数が 0 の種別は書かない。
 function answerCounts(answers: ReadonlyMap<number, FindingAnswer>): string {
-  return Object.entries(ANSWER_KIND_NAMES)
-    .map(([kind, name]) => ({
+  const names = [...answers.values()].map(answerName);
+  return [...Object.values(ANSWER_KIND_NAMES), UNWRITTEN_REPLY_NAME]
+    .map((name) => ({
       name,
-      count: [...answers.values()].filter((answer) => answer.kind === kind)
-        .length,
+      count: names.filter((one) => one === name).length,
     }))
     .filter(({ count }) => count > 0)
     .map(({ name, count }) => `${name}${count}件`)

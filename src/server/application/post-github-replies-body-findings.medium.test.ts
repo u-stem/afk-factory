@@ -8,6 +8,7 @@ import type { WriteAnswer } from "@/server/application/ports/github-replies";
 import type { LeakScanResult } from "@/server/application/ports/leak-scanner";
 import type { ReplyPostStore } from "@/server/application/ports/reply-post-store";
 import { createPostGithubReplies } from "@/server/application/post-github-replies";
+import { limitedReplyBody } from "@/server/domain/change-request";
 import {
   DEFAULT_FACTORY_SETTINGS,
   type FactorySettings,
@@ -196,6 +197,18 @@ function records(): unknown[][] {
 }
 
 describe("the answers to the findings that the review wrote in its body", () => {
+  test("do not say fixed for a reply that was not written at a limit of the run", async () => {
+    const { post, comments } = setUp();
+    const body = limitedReplyBody("time_exceeded");
+    seed({ entries: [{ ...WHOLE_FIX, reply: { kind: "fix", body } }] });
+
+    await post();
+
+    expect(comments[0]).toContain(
+      `**⚠️ 返事を書けませんでした** ― ${PUSHED_SHA}\n\n${body}`,
+    );
+  });
+
   test("go into one comment of the conversation, in the frame of the bundle", async () => {
     const { post, comments } = setUp();
     seed();

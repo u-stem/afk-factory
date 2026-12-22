@@ -1,4 +1,7 @@
-import type { ChangeRequestReplyKind } from "@/server/domain/change-request";
+import {
+  type ChangeRequestReplyKind,
+  isUnwrittenReply,
+} from "@/server/domain/change-request";
 import type { RunResult } from "@/server/domain/run";
 import type { WorkItemStatus } from "@/server/domain/work-item";
 
@@ -69,7 +72,7 @@ function newerFirst(a: FindingEntryFacts, b: FindingEntryFacts): number {
  * - 実行が動いているか、止めてある: `fixing`(`running`)
  * - 実行が失敗したか、中止された: `failed`
  * - 実行が成功した: 答えの種別で決める。`fix` は、コミットを push していれば `fixed`。`decline` は `declined`。`answer` は `answered`
- * 答えのない成功と、コミットのない `fix` と、実行が消えた依頼は、言えることがないので、状態なし。
+ * 答えのない成功と、上限に達して書けなかった返事(`isUnwrittenReply`)と、コミットのない `fix` と、実行が消えた依頼は、言えることがないので、状態なし。
  *
  * `answer` は、質問への答えや、直す必要はないという答えである。直さないと決めた `declined` とは分けて、`answered` にする。
  *
@@ -96,7 +99,7 @@ export function judgeFindingFix(
     case "canceled":
       return { requestId, status: "failed" };
     case "succeeded":
-      if (reply === null) return null;
+      if (reply === null || isUnwrittenReply(reply)) return null;
       if (reply.kind === "fix") {
         return fixRun.pushed ? { requestId, status: "fixed" } : null;
       }

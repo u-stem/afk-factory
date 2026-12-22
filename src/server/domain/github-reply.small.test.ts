@@ -504,6 +504,10 @@ describe("resolvesThread", () => {
     expect(resolvesThread("fix", SHA)).toBe(true);
   });
 
+  test("does not resolve the thread of a reply that was not written", () => {
+    expect(resolvesThread("fix", SHA, true)).toBe(false);
+  });
+
   test("does not resolve the thread of a fix without a pushed commit", () => {
     expect(resolvesThread("fix", null)).toBe(false);
   });

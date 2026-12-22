@@ -6,6 +6,7 @@ import type {
   FixRereviewCandidate,
   FixRereviewStore,
 } from "@/server/application/ports/fix-rereview-store";
+import { limitedReplyBody } from "@/server/domain/change-request";
 import {
   FINDING_FIX_LIMIT,
   type ReviewReport,
@@ -719,6 +720,16 @@ describe("the facts for skipping the re-review", () => {
     reply(kind);
 
     expect(facts()?.entries).toEqual([{ findingIndex: 0, fixed }]);
+  });
+
+  test("does not take a reply that was not written at a limit as a fix", () => {
+    addOrigin();
+    handOffAndFix(addReview());
+    db.run(
+      sql`UPDATE change_request_entries SET reply_kind = 'fix', reply_body = ${limitedReplyBody("budget_exceeded")}`,
+    );
+
+    expect(facts()?.entries).toEqual([{ findingIndex: 0, fixed: false }]);
   });
 
   test("gives no position to what is not a finding of the review", () => {

@@ -216,15 +216,18 @@ export type ThreadResolve = {
  *
  * 直したと答えて(`fix`)、その実行がコミットを push したときだけ、解決する。
  * 質問への答え(`answer`)と、見送り(`decline`)は、返信だけを書いて、スレッドを開いたままにする。人が読むため。
+ * 上限に達して書けなかった返事(`isUnwrittenReply`)も、直したか分からないので、開いたままにする。
  *
  * @param kind 答えの種類。
  * @param pushedSha この実行が push したコミット。push していなければ null。
+ * @param unwritten 上限に達して書けなかった返事か。
  */
 export function resolvesThread(
   kind: ChangeRequestReplyKind,
   pushedSha: string | null,
+  unwritten = false,
 ): boolean {
-  return kind === "fix" && pushedSha !== null;
+  return kind === "fix" && pushedSha !== null && !unwritten;
 }
 
 /**
@@ -310,11 +313,13 @@ export const FAILURE_NOTICE = `${FACTORY_POST_MARKER}\n**❌ 対応できませ�
  *
  * @param kind 答えの種類。
  * @param commitSha この実行が push したコミット。push していなければ null。
+ * @param unwritten 上限に達して書けなかった返事か(`isUnwrittenReply`)。真なら、`fix` でも、対応したとは書かない。
  * @returns 枠の1行。`fix` なのに、使えるコミットがなければ undefined。
  */
 export function replyHead(
   kind: ChangeRequestReplyKind,
   commitSha: string | null,
+  unwritten = false,
 ): string | undefined {
   switch (kind) {
     case "answer":
@@ -324,7 +329,7 @@ export function replyHead(
     case "fix": {
       // コードの範囲に入れず、全部の桁を書く。GitHub が、短いリンクにするためである。
       return commitSha !== null && /^[0-9a-f]{40,64}$/.test(commitSha)
-        ? `**✅ 対応しました** ― ${commitSha}`
+        ? `${unwritten ? "**⚠️ 返事を書けませんでした**" : "**✅ 対応しました**"} ― ${commitSha}`
         : undefined;
     }
   }
@@ -339,7 +344,7 @@ export function replyHead(
  * 枠と本文の間は、空行を1つ挟む。本文は、エージェントが書いた Markdown を、そのまま書く。引用にしない。
  *
  * @param input `kind` は答えの種類。`commitSha` は、この実行が push したコミット。`replyLink` は、返信先のコメントの URL。
- *   `body` は、`preparePostText` が返した本文。
+ *   `body` は、`preparePostText` が返した本文。`unwritten` は、上限に達して書けなかった返事か。省くと、書けた返事。
  * @returns コメントの全文。`fix` なのに、使えるコミットがなければ undefined。
  */
 export function composeReply(input: {
@@ -347,8 +352,9 @@ export function composeReply(input: {
   readonly commitSha: string | null;
   readonly replyLink: string | null;
   readonly body: string;
+  readonly unwritten?: boolean;
 }): string | undefined {
-  const head = replyHead(input.kind, input.commitSha);
+  const head = replyHead(input.kind, input.commitSha, input.unwritten);
   if (head === undefined) return undefined;
   const lines = [FACTORY_POST_MARKER, head];
   if (input.replyLink !== null) lines.push(`返信先: ${input.replyLink}`);

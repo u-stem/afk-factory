@@ -47,6 +47,7 @@ import {
   type ChangeRequest,
   CONFLICT_ENTRY_BODY,
   FALLBACK_FIX_REPLY_BODY,
+  limitedReplyBody,
   PR_BODY_MAX_LENGTH,
 } from "@/server/domain/change-request";
 import type { TreeChange } from "@/server/domain/ci-files";
@@ -70,6 +71,7 @@ import type { PrePrReviewFix } from "@/server/domain/pre-pr-review-fix";
 import type { FindingLabel } from "@/server/domain/pull-request-review";
 import type { RunRequirements } from "@/server/domain/requirements";
 import type { RiskAssessment } from "@/server/domain/risk-tier";
+import type { RunLimit } from "@/server/domain/run";
 import type { WorkItemKind, WorkItemStatus } from "@/server/domain/work-item";
 import { SEMVER_RANGES } from "@/server/infrastructure/npm/semver-range";
 
@@ -453,7 +455,9 @@ type Options = {
   issue?: IssueLocation;
   worktreeExists?: boolean;
   /** この手順の途中で、利用者が止めたことにする。 */
-  stopDuring?: "agent" | "readTemplate";
+  stopDuring?: "agent" | "readTemplate" | "replies";
+  /** 答えか本文だけを頼む起動の結果。省くと、`replies` と `newBody` で答える。 */
+  replyOutcome?: AgentOutcome;
   /** エージェントの起動で投げる例外。 */
   agentError?: Error;
   /**
@@ -889,6 +893,10 @@ function setUp(options: Options = {}) {
           request.jsonSchema === BODY_SCHEMA ||
           (keeping && request.prompt.startsWith(BODY_ALONE_PROMPT_START));
         const asksReplies = request.jsonSchema === REPLIES_SCHEMA || keeping;
+        if (asksReplies || asksBody) {
+          if (options.stopDuring === "replies") control.stop(run.id);
+          if (options.replyOutcome !== undefined) return options.replyOutcome;
+        }
         // 本文だけの頼みも、作業の結果の並びを使わない。
         if (asksBody) {
           order.push("ask body");
@@ -2531,6 +2539,137 @@ describe("a revision run", () => {
       await world.start();
 
       expect(world.recordedReplies).toHaveLength(1);
+    });
+  });
+
+  describe("when the call for the replies reaches a limit of the run", () => {
+    const LIMITS = [
+      [
+        "budget_exceeded",
+        { replyOutcome: stopped("budget_exceeded") },
+        "the pull request body was not updated: the run used up the budget",
+      ],
+      [
+        "time_exceeded",
+        { replyOutcome: stopped("timed_out") },
+        "the pull request body was not updated: the run used up the time limit",
+      ],
+      // 作業が 1 USD を使い、起動の前に残りがない。
+      [
+        "budget_exceeded",
+        { settings: { budgetUsd: 1 } },
+        "the pull request body was not updated: the run used up the budget",
+      ],
+    ] as const satisfies readonly (readonly [RunLimit, Options, string])[];
+
+    test.each(LIMITS)(
+      "pushes the verified commit and says that no reply was written: %s %o",
+      async (limit, options) => {
+        const world = setUp({ ...options, newBody: "新しい本文" });
+
+        await world.start();
+
+        expect([
+          world.pushes,
+          world.recordedReplies.map(({ replies }) => replies),
+          world.latest().result,
+        ]).toEqual([
+          [`acme/blog ${BRANCH} ${NEW_COMMIT}`],
+          [
+            [
+              {
+                entryId: "entry-1",
+                kind: "fix",
+                body: limitedReplyBody(limit),
+              },
+            ],
+          ],
+          "succeeded",
+        ]);
+      },
+    );
+
+    test.each(LIMITS)(
+      "keeps the text of the pull request body and notes the limit: %s %o",
+      async (_limit, options, note) => {
+        const world = setUp({ ...options, newBody: "新しい本文" });
+
+        await world.start();
+
+        expect([
+          world.rewritten[0]?.body.startsWith(`${PR_PROSE}\n\n<details>`),
+          world.latest().failureDetail,
+        ]).toEqual([true, note]);
+      },
+    );
+
+    test.each(LIMITS)(
+      "pushes and keeps the stored replies when only the body was asked for: %s %o",
+      async (_limit, options, note) => {
+        const world = setUp({
+          ...options,
+          run: PUBLISHING,
+          request: REPLIED,
+          newBody: "新しい本文",
+        });
+
+        await world.start();
+
+        expect([
+          world.pushes,
+          world.recordedReplies,
+          world.latest().result,
+          world.latest().failureDetail,
+        ]).toEqual([
+          [`acme/blog ${BRANCH} ${NEW_COMMIT}`],
+          [],
+          "succeeded",
+          note,
+        ]);
+      },
+    );
+
+    test.each(LIMITS)(
+      "fails as before when the run added no commit: %s %o",
+      async (limit, options) => {
+        const world = setUp({
+          ...options,
+          commits: [[]],
+          branchHeads: [REMOTE_HEAD],
+        });
+
+        await world.start();
+
+        expect([
+          world.latest().result,
+          world.latest().failureKind,
+          world.pushes,
+          world.recordedReplies,
+        ]).toEqual(["failed", limit, [], []]);
+      },
+    );
+
+    test("does not push when a person stopped the run in the call", async () => {
+      const world = setUp({
+        stopDuring: "replies",
+        replyOutcome: stopped("budget_exceeded"),
+      });
+
+      await world.start();
+
+      expect([world.changes, world.pushes, world.recordedReplies]).toEqual([
+        [],
+        [],
+        [],
+      ]);
+    });
+
+    test("pauses without a push when the call reaches the usage limit", async () => {
+      const world = setUp({ replyOutcome: stopped("usage_limited", REJECTED) });
+
+      await world.start();
+
+      expect([world.latest().result, world.pushes]).toEqual(["paused", []]);
     });
   });
 
