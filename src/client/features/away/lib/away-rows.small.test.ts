@@ -181,13 +181,13 @@ describe("the sentence under a row", () => {
     ).toBeUndefined();
   });
 
-  test("says the factory stopped for a pause that it does not resume", () => {
+  test("says the run was cut off for a pause that it does not resume", () => {
     expect(
       awayRowOf(
         rowOf({ status: "paused", pauseReason: "factory_stopped" }),
         NOW,
       ).note,
-    ).toBe("ファクトリーが止まりました");
+    ).toBe("実行が途切れました");
   });
 
   test.each([

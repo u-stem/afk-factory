@@ -27,6 +27,27 @@ test("the evidence of a proposal opens with Enter and closes with Space", async 
   await expect(evidence).toBeHidden();
 });
 
+test("the evidence of every proposal sits right under its title, whatever the actions beside it", async ({
+  page,
+}) => {
+  await openScreen(page, "/proposals", "改善案");
+  const toggles = page.getByRole("button", { name: "根拠" });
+  // `evaluateAll` は待たないので、行が描かれるのを先に待つ。
+  await toggles.first().waitFor();
+  // 行の上端から見出しまでの高さ。右の操作が1つの行と、2つ以上の行が、見本に混ざっている。
+  const offsets = await toggles.evaluateAll((buttons) =>
+    buttons.map((button) => {
+      const row = button.closest("li");
+      return row === null
+        ? Number.NaN
+        : button.getBoundingClientRect().top - row.getBoundingClientRect().top;
+    }),
+  );
+
+  // 先頭の行だけは上の線(1px)がない。
+  expect(Math.max(...offsets) - Math.min(...offsets)).toBeLessThanOrEqual(1);
+});
+
 test("a launch of the work log opens with Enter and closes with Space", async ({
   page,
 }) => {

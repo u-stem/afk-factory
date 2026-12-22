@@ -2,7 +2,11 @@ import type { Factory } from "@/shared/api-types";
 import { issueChangeTitle } from "@/shared/issue-change-text";
 import { postMergeTitle } from "@/shared/post-merge-text";
 import { PULL_REQUEST_CONFLICT_TITLE } from "@/shared/pull-request-conflict-text";
-import { DECISION_PAUSE_TEXTS, FAILURE_TEXTS } from "@/shared/run-failure-text";
+import {
+  DECISION_PAUSE_TEXTS,
+  FAILURE_TEXTS,
+  STOP_GAVE_UP_TEXT,
+} from "@/shared/run-failure-text";
 import {
   INVESTIGATION_REPORTED_TEXT,
   REVIEW_REPORTED_TEXT,
@@ -33,7 +37,8 @@ export const ATTENTION_CONDITIONS = {
     "着手が止まって人が直す必要があるとき（claude や gh のログイン、gitleaks など）",
   review_backlog:
     "PR の確認待ちと入力待ちと、要件と設計の確認待ちが上限に達して着手を控えているとき",
-  decision_needed: "ワークフローの変更か設計の確認で、人の承認を待っているとき",
+  decision_needed:
+    "ワークフローの変更か設計の確認で人の承認を待っているときと、途切れた実行を自動では再開しなかったとき",
   input_needed: "作業が行き詰まって入力待ちになったとき",
   repeated_failure: "直近2回の実行が同じ理由で失敗したか止まったとき",
   change_request_failed: "修正依頼に対応できなかったとき",
@@ -115,7 +120,13 @@ export function attentionText(entry: AttentionEntry): AttentionText {
         ),
       };
     case "decision_needed":
-      return { title: DECISION_PAUSE_TEXTS[entry.reason], body: entry.title };
+      return {
+        title:
+          entry.reason === "factory_stopped"
+            ? STOP_GAVE_UP_TEXT
+            : DECISION_PAUSE_TEXTS[entry.reason],
+        body: entry.title,
+      };
     case "input_needed":
       return { title: INPUT_NEEDED_TITLE, body: entry.title };
     case "repeated_failure":

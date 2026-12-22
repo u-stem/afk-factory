@@ -66,7 +66,7 @@ function EvidenceItem({ line }: { line: EvidenceLine }) {
  * 左に回数、真ん中に題と、番号、重さ、防げた段、最後に挙がった日、右に扱いの選択欄を置く。
  * 選択欄の下に、作業項目の操作を置く(`AuditProposalWorkItem`)。
  * 狭い幅では、選択欄と、その下の操作を、題の下へ移す。
- * 根拠(案を挙げた監査と、見直した PR)は、行の下の開閉の見出しで開く。
+ * 根拠(案を挙げた監査と、見直した PR)は、題の下の開閉の見出しで開く。見出しの位置は、右の操作の高さで変わらない。
  * 扱いは、選んだらすぐ見た目を変える(`useAuditTreatment`)。
  *
  * @param props.proposal 案。
@@ -98,44 +98,43 @@ export function AuditProposalRow({
   return (
     <li
       {...{ [ROW_ATTRIBUTE]: proposal.number }}
-      className="border-t border-border/60 py-3 first:border-t-0"
+      // 広い幅では、右の操作が2段にまたがる。操作の高さを下の段(1fr)に吸わせ、「根拠」を題のすぐ下に置くため。
+      className="grid border-t border-border/60 py-3 first:border-t-0 @xl:grid-cols-[minmax(0,1fr)_auto] @xl:grid-rows-[auto_1fr] @xl:gap-x-4"
     >
-      <div className="flex flex-col gap-2 @xl:flex-row @xl:items-start @xl:gap-4">
-        <div className="flex min-w-0 flex-1 gap-3">
-          <p className="w-10 shrink-0 text-right tabular-nums">
-            <span className="text-lg leading-6 font-semibold">
-              {proposal.count}
-            </span>
-            <span className="text-xs text-muted-foreground"> 回</span>
+      <div className="flex min-w-0 gap-3">
+        <p className="w-10 shrink-0 text-right tabular-nums">
+          <span className="text-lg leading-6 font-semibold">
+            {proposal.count}
+          </span>
+          <span className="text-xs text-muted-foreground"> 回</span>
+        </p>
+        <div className="min-w-0 flex-1">
+          <p
+            className={cn(
+              "text-sm leading-6 font-medium text-pretty",
+              tone.titleMuted && "text-muted-foreground",
+            )}
+          >
+            <Phrases text={proposal.title} />
           </p>
-          <div className="min-w-0 flex-1">
-            <p
-              className={cn(
-                "text-sm leading-6 font-medium text-pretty",
-                tone.titleMuted && "text-muted-foreground",
-              )}
-            >
-              <Phrases text={proposal.title} />
-            </p>
-            <p className="text-[13px] text-muted-foreground">
-              {facts.number}
-              {facts.details.map((detail) => (
-                <span key={detail}> · {detail}</span>
-              ))}
-            </p>
-          </div>
-        </div>
-        <div className="flex flex-col gap-1 pl-[3.25rem] @xl:pl-0">
-          <AuditTreatmentSelect
-            number={proposal.number}
-            value={treatment.value}
-            bold={tone.selectBold}
-            onChange={(next) => void treatment.choose(next)}
-          />
-          <AuditProposalWorkItem number={proposal.number} action={action} />
+          <p className="text-[13px] text-muted-foreground">
+            {facts.number}
+            {facts.details.map((detail) => (
+              <span key={detail}> · {detail}</span>
+            ))}
+          </p>
         </div>
       </div>
-      <div className="pl-[3.25rem]">
+      <div className="mt-2 flex flex-col gap-1 pl-[3.25rem] @xl:col-start-2 @xl:row-span-2 @xl:row-start-1 @xl:mt-0 @xl:pl-0">
+        <AuditTreatmentSelect
+          number={proposal.number}
+          value={treatment.value}
+          bold={tone.selectBold}
+          onChange={(next) => void treatment.choose(next)}
+        />
+        <AuditProposalWorkItem number={proposal.number} action={action} />
+      </div>
+      <div className="min-w-0 pl-[3.25rem] @xl:col-start-1 @xl:row-start-2">
         <DisclosureButton
           label="根拠"
           open={open}

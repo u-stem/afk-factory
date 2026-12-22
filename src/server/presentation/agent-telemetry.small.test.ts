@@ -1,6 +1,7 @@
 import { describe, expect, spyOn, test } from "bun:test";
 
 import { createAgentTelemetrySessions } from "@/server/application/agent-telemetry-sessions";
+import { failedQuery } from "@/server/application/loggable-error.test-support";
 import {
   createRecordAgentTelemetry,
   type RecordAgentTelemetry,
@@ -808,6 +809,24 @@ describe("a failure of the use case", () => {
       500,
       '{"error":"Internal Server Error"}',
     ]);
+  });
+
+  test("keeps the values of a failed query out of the log", async () => {
+    const log = spyOn(console, "error").mockImplementation(() => {});
+
+    await post(
+      createAgentTelemetry({
+        authorize: () => true,
+        record: () => {
+          throw failedQuery();
+        },
+      }),
+      "{}",
+    );
+
+    const detail = String(log.mock.calls[0]?.[1]);
+    log.mockRestore();
+    expect(detail).not.toContain("SECRET");
   });
 
   test("logs the failure", async () => {

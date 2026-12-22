@@ -72,6 +72,12 @@ export const FIX_NOT_STARTED_DETAIL_PREFIX =
 export const BUDGET_USED_UP_DETAIL_PREFIX = "used up the budget of $";
 
 /**
+ * ファクトリーが止まった一時停止を、自分で再開する上限を超えて、再開しなかったことを言う文。
+ * 通知の題と、詳細の回の下の文が使う。
+ */
+export const STOP_GAVE_UP_TEXT = "自動では再開しませんでした";
+
+/**
  * 人の判断を待つ一時停止の理由の文。キーは、一時停止の理由の `ci_files_changed`、`requirements_review`、`design_review` である。
  *
  * 一覧の行と詳細と、ブラウザの通知が使う。

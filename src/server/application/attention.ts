@@ -1,4 +1,5 @@
 import { isAbortedRun } from "@/server/application/aborted-runs";
+import type { StopResumes } from "@/server/application/paused-runs";
 import type { PendingIssueChanges } from "@/server/application/pending-issue-changes";
 import type { InputRequestRepository } from "@/server/application/ports/input-request-repository";
 import type { HeldRequest } from "@/server/application/ports/reply-post-store";
@@ -25,6 +26,21 @@ type PersonIdleReason = Extract<
   ReturnType<typeof classifyIdleReason>,
   { readonly resolution: "person" }
 >["reason"];
+
+/** 一時停止の実行が、人に待っている判断。 */
+type AwaitedDecision = DecisionPauseReason | "factory_stopped";
+
+// 一時停止の実行が待っている判断を返す。待っていなければ null。
+function awaitedDecisionOf(
+  run: Run,
+  stopResumes: ReturnType<StopResumes>,
+): AwaitedDecision | null {
+  if (stopResumes.get(run.id) === "gave_up") return "factory_stopped";
+  return isDecisionPauseReason(run.pauseReason) &&
+    run.resumeRequestedAt === null
+    ? run.pauseReason
+    : null;
+}
 
 /**
  * 人の出番を知らせる項目。画面が、通知を出す元にする。
@@ -53,8 +69,11 @@ export type Attention =
       readonly key: string;
       /** 一時停止の項目が、人の判断を待っている。 */
       readonly kind: "decision_needed";
-      /** 待っている判断。`ci_files_changed` は CI のファイルの変更の承認、`requirements_review` は要件の承認、`design_review` は設計の承認である。 */
-      readonly reason: DecisionPauseReason;
+      /**
+       * 待っている判断。`ci_files_changed` は CI のファイルの変更の承認、`requirements_review` は要件の承認、`design_review` は設計の承認である。
+       * `factory_stopped` は、ファクトリーが自分では再開しなかった実行を、再開するか中止するかである。
+       */
+      readonly reason: AwaitedDecision;
       readonly workItemId: string;
       readonly title: string;
       /** 項目の番号。画面と `afkctl` が項目を指す番号で、`afkctl show` に渡せる。 */
@@ -287,6 +306,7 @@ function isAcceptedStop(
  * - 着手の確かめが、この Mac の前で誰かが何かをしないと解けない理由で止まっている(`classifyIdleReason`)
  * - PR の確認待ちと、人の答えを待っている入力待ちの止まりが、合わせて上限に達している
  * - CI のファイルの変更で一時停止した項目が、人の承認を待っている。「再開」を求めた後は、待っていない
+ * - ファクトリーが止まった一時停止を、自分で再開する上限を超えて、再開しなかった項目がある(`stopResumes` の `gave_up`)。上と同じ `decision_needed` にする
  * - 作業が行き詰まって、入力待ちになった項目が、人の答えを待っている(`input_needed`)。
  *   止まりごとに1件で、補足を渡して続けると、現れなくなる。やり直した後にまた止まれば、別の1件として現れる
  * - 直近に終わった2回の実行が、同じ理由で続けて失敗した。2回がどちらも入力待ちで止まった実行なら、`stopped` を真にする。ファクトリーが打ち切った実行(`isAbortedRun`)と、修正の実行は、数えない。新しい2件のどちらかが、人が変更不要で完了にした止まりの実行なら、知らせない(繰り返しを断ち切る)
@@ -312,7 +332,8 @@ function isAcceptedStop(
  * - マージした PR の項目が、マージのコミットの CI を待ったまま、人の決めを待っている(`post_merge_problem`)。CI が失敗したか、終わらないまま長さが過ぎた。
  *   項目が完了になる(CI が通る、人が完了にする)と、現れなくなる。1つの PR に1件である。
  *
- * 利用者が止めた一時停止と、ファクトリーが止まった一時停止は含めない。止めた本人には、言わなくても分かるため。
+ * 利用者が止めた一時停止は含めない。止めた本人には、言わなくても分かるため。
+ * ファクトリーが止まった一時停止は、自分で再開しなかったものだけを含める。
  * 利用の上限で止めた一時停止は、解除されれば自分で再開するので含めない。
  *
  * @param input `idleReason` は、最後の着手の確かめが着手しなかった理由。
@@ -321,6 +342,7 @@ function isAcceptedStop(
  *   `gateReviewCount` は、要件か設計の門で人の承認を待っている実行の数。同じ上限の文に書く。
  *   `inputRequests` は、人の答えを待っている入力待ちの止まり(`InputRequestRepository.listUnanswered`)。
  *   `pausedRuns` は、生きている一時停止の実行(`livePausedRuns`)。
+ *   `stopResumes` は、ファクトリーが止まった一時停止の実行を、自分で再開するか(`createStopResumes`)。
  *   `recentlyFinished` は、直近に終わった実行。終わった時刻の新しい順。打ち切られた実行を除いて2件残る数を渡す。
  *   `failedRevisions` は、最新の実行が失敗した修正の実行である、確認待ちの項目の、その実行(`listFailedRevisionsInReview`)。
  *   `answeredRevisions` は、最新の実行が、答えだけで終えた修正の実行である、確認待ちの項目の、その実行と終わり方(`listAnsweredRevisionsInReview`)。
@@ -342,6 +364,7 @@ export function listAttention(input: {
   readonly gateReviewCount: number;
   readonly inputRequests: readonly InputRequest[];
   readonly pausedRuns: readonly Run[];
+  readonly stopResumes: ReturnType<StopResumes>;
   readonly recentlyFinished: readonly Run[];
   readonly failedRevisions: readonly Run[];
   readonly answeredRevisions: readonly AnsweredRevision[];
@@ -366,18 +389,13 @@ export function listAttention(input: {
 }): readonly Attention[] {
   const decisions = input.pausedRuns.flatMap((run): Attention[] => {
     const item = input.workItems.findById(run.workItemId);
-    if (
-      item === undefined ||
-      !isDecisionPauseReason(run.pauseReason) ||
-      run.resumeRequestedAt !== null
-    ) {
-      return [];
-    }
+    const reason = awaitedDecisionOf(run, input.stopResumes);
+    if (item === undefined || reason === null) return [];
     return [
       {
         key: `paused:${run.id}`,
         kind: "decision_needed",
-        reason: run.pauseReason,
+        reason,
         workItemId: run.workItemId,
         title: item.title,
         workItemNumber: item.number,

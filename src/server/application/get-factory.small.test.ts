@@ -7,7 +7,11 @@ import {
   type FindingFixProgress,
 } from "@/server/application/finding-fix-progress";
 import { createGetFactory } from "@/server/application/get-factory";
-import { toPausedRuns } from "@/server/application/paused-run.test-support";
+import { withoutFrame } from "@/server/application/loggable-error.test-support";
+import {
+  type PausedRunFixture,
+  toPausedRuns,
+} from "@/server/application/paused-run.test-support";
 import type { RateLimitInfo } from "@/server/application/ports/agent-runner";
 import type { FixRereviewState } from "@/server/application/ports/fix-rereview-store";
 import type { PostMergeCheck } from "@/server/application/ports/post-merge-watch-store";
@@ -32,6 +36,7 @@ import type { IssueChanges } from "@/server/domain/issue-change";
 import type { ReviewReport } from "@/server/domain/pull-request-review";
 import type { StoredRepository } from "@/server/domain/repository-identity";
 import type { HandoffOutcome } from "@/server/domain/review-handoff";
+import { MAX_AUTO_RESUMES_AFTER_STOP } from "@/server/domain/run";
 import type { UpdateView } from "@/server/domain/update-run";
 import type { WorkItem, WorkItemStatus } from "@/server/domain/work-item";
 
@@ -255,6 +260,7 @@ type Options = {
 
 function setUp(options: Options = {}) {
   const loginTimeouts: (number | undefined)[] = [];
+  const logs: string[] = [];
   // 指摘の修正の待ちを読んだ、項目の ID。
   const waitOfReads: string[] = [];
   // 次のログインの読み出しが返す答え。`hold` にすると、`release` を呼ぶまで返さない。`reject` にすると、答えずに投げる。
@@ -468,8 +474,9 @@ function setUp(options: Options = {}) {
     work: { count: () => options.work ?? 0 },
     clock: { now: () => clock.now },
     loginTimeoutMs: LOGIN_TIMEOUT_MS,
+    log: (message) => logs.push(withoutFrame(message)),
   });
-  return { getFactory, loginTimeouts, clock, login, reads, waitOfReads };
+  return { getFactory, loginTimeouts, clock, login, reads, waitOfReads, logs };
 }
 
 /** 答えを返した後の、後片付け(答えの記録)まで進める。 */
@@ -642,6 +649,40 @@ describe("createGetFactory", () => {
         workItemNumber: 12,
       },
     ]);
+  });
+
+  // ファクトリーが止まった一時停止で、自分で再開する回数を使い切った実行。
+  const GAVE_UP: PausedRunFixture = {
+    ...LIMITED,
+    id: "run-lost",
+    pauseReason: "factory_stopped",
+    resumeAt: null,
+    autoResumes: MAX_AUTO_RESUMES_AFTER_STOP,
+  };
+
+  test("lists a paused run that the factory gave up resuming", async () => {
+    const { getFactory } = setUp({ pausedRuns: [GAVE_UP], autoRun: true });
+
+    expect((await getFactory()).attention).toContainEqual({
+      key: "paused:run-lost",
+      kind: "decision_needed",
+      reason: "factory_stopped",
+      workItemId: "item-p",
+      title: "Title of item-p",
+      workItemNumber: 12,
+    });
+  });
+
+  test("does not ask for a run of a blocked item that the factory gave up resuming", async () => {
+    const { getFactory } = setUp({
+      pausedRuns: [GAVE_UP],
+      autoRun: true,
+      accessBlocked: ["item-p"],
+    });
+
+    expect(
+      (await getFactory()).attention.map((entry) => entry.kind),
+    ).not.toContain("decision_needed");
   });
 
   test("lists a paused run that waits for the approval of a design", async () => {
@@ -2115,6 +2156,33 @@ describe("createGetFactory", () => {
     await getFactory();
 
     expect(loginTimeouts).toHaveLength(3);
+  });
+
+  const LOGIN_LINE = "Failed to read the Claude Code login (Error)";
+
+  test("writes the name of the error once while the login read keeps rejecting", async () => {
+    const { getFactory, clock, login, logs } = setUp();
+    login.reject = true;
+    await getFactory();
+    await settle();
+    clock.now = new Date(NOW.getTime() + LOGIN_CACHE_MS);
+
+    await getFactory();
+    await settle();
+
+    expect(logs).toEqual([LOGIN_LINE]);
+  });
+
+  test("writes the line again when the login read starts to reject again", async () => {
+    const { getFactory, clock, login, logs } = setUp();
+    for (const [index, reject] of [true, false, true].entries()) {
+      clock.now = new Date(NOW.getTime() + index * LOGIN_CACHE_MS);
+      login.reject = reject;
+      await getFactory();
+      await settle();
+    }
+
+    expect(logs).toEqual([LOGIN_LINE, LOGIN_LINE]);
   });
 
   test("answers logged out when the first read rejects", async () => {

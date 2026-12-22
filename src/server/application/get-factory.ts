@@ -6,6 +6,7 @@ import { commentIntakeOf } from "@/server/application/comment-intake-state";
 import type { CleanReviewCompletion } from "@/server/application/complete-clean-review";
 import { createFactoryActivity } from "@/server/application/factory-activity";
 import type { FactoryHold } from "@/server/application/factory-hold";
+import { createFailureNotes } from "@/server/application/failure-notes";
 import type { FindingFixProgress } from "@/server/application/finding-fix-progress";
 import type {
   GithubIntakeStatus,
@@ -15,6 +16,7 @@ import type { InFlightWork } from "@/server/application/in-flight-work";
 import { inReviewPullRequests } from "@/server/application/in-review-pull-requests";
 import {
   countGateReviews,
+  createStopResumes,
   livePausedRuns,
   usageLimitEndsMs,
 } from "@/server/application/paused-runs";
@@ -321,7 +323,10 @@ export function createGetFactory(deps: {
   readonly clock: Clock;
   /** ログインを読むのを諦めるミリ秒。画面の応答が間に合う長さにする。 */
   readonly loginTimeoutMs: number;
+  readonly log: (message: string) => void;
 }): GetFactory {
+  // ログインの読み出しが投げたことの記録。
+  const failures = createFailureNotes(deps.log);
   const login: {
     /** 最後に読めた答え。まだ読めていなければ null。 */
     known: LoginStatus | null;
@@ -338,9 +343,16 @@ export function createGetFactory(deps: {
       .login(deps.loginTimeoutMs)
       .then(
         (answer) => {
+          failures.succeeded("login");
           if (answer !== undefined) login.known = answer;
         },
-        () => undefined,
+        (error: unknown) => {
+          failures.failed(
+            "login",
+            "Failed to read the Claude Code login",
+            error,
+          );
+        },
       )
       .finally(() => {
         login.readAt = deps.clock.now().getTime();
@@ -544,6 +556,8 @@ export function createGetFactory(deps: {
   }
 
   const activity = createFactoryActivity(deps);
+  // 画面の行と同じ決まりで、自分では再開しなかった実行を知らせる。
+  const stopResumes = createStopResumes(deps);
 
   return async () => {
     const paused = livePausedRuns({
@@ -606,6 +620,7 @@ export function createGetFactory(deps: {
         gateReviewCount,
         inputRequests: deps.inputRequests.listUnanswered(),
         pausedRuns: paused,
+        stopResumes: stopResumes(),
         recentlyFinished: deps.finishedRuns.recent(),
         failedRevisions: deps.runs.listFailedRevisionsInReview(),
         answeredRevisions: answeredRevisions(),
