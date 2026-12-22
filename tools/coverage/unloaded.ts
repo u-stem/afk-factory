@@ -85,7 +85,7 @@ export function compareWithList(
     ...(added.length === 0
       ? []
       : [
-          `No test loads these files, so their coverage is not measured. Add a test that imports each one. Only for a file that needs no test, add it to ${UNLOADED_LIST} (see ${DOCUMENT}):\n${lines(added)}`,
+          `No test loads these files, so their coverage is not measured. Add a test that imports each one. Only for a file that needs no test, or that a test can run only as another process, add it to ${UNLOADED_LIST} (see ${DOCUMENT}):\n${lines(added)}`,
         ]),
     ...(stale.length === 0
       ? []

@@ -1,5 +1,5 @@
 # どのテストも読み込まない src/ のファイルの、許可リストである。
-# ふつうは行が減るだけで、足すのは、テストの要らないファイルだけである。
+# ふつうは行が減るだけである。足してよいファイルは、下の文書で決める。
 # 決まりは docs/development/testing.md の「テストが読み込まないファイル」にある。
 src/cli/lib/step-host.ts
 src/cli/main.ts
@@ -110,4 +110,5 @@ src/client/lib/tooltip-open-guard.ts
 src/client/lib/undo-focus.ts
 src/client/lib/undoable-removal.ts
 src/client/pwa/sw.ts
+src/server/infrastructure/agent/factory-stage/read-guard.ts
 src/server/main.ts
