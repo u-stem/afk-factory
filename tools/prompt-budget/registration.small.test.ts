@@ -176,6 +176,30 @@ describe("literalLaunches", () => {
       'function task(a) { const n = a.map((one) => { return "名前"; }); return aPrompt(n); } s.work(task(a))',
     ],
     [
+      "a return of a declared function inside",
+      'function task(a) { function name() { return "名前"; } return aPrompt(name()); } s.work(task(a))',
+    ],
+    [
+      "a return of a function expression inside",
+      'function task(a) { const n = a.map(function () { return "名前"; }); return aPrompt(n); } s.work(task(a))',
+    ],
+    [
+      "a return of a method inside",
+      'function task(a) { const n = { name() { return "名前"; } }; return aPrompt(n); } s.work(task(a))',
+    ],
+    [
+      "a return of a getter inside",
+      'function task(a) { const n = { get name() { return "名前"; } }; return aPrompt(n); } s.work(task(a))',
+    ],
+    [
+      "a return of a class method inside",
+      'function task(a) { class N { name() { return "名前"; } } return aPrompt(new N()); } s.work(task(a))',
+    ],
+    [
+      "a return of a private method inside",
+      'function task(a) { class N { #name() { return "名前"; } } return aPrompt(new N()); } s.work(task(a))',
+    ],
+    [
       "a field whose name ends with Prompt",
       "({ reportPrompt: (a) => bPrompt(a) })",
     ],
