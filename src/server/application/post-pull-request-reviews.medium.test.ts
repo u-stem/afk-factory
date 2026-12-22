@@ -267,7 +267,7 @@ type World = {
   diffAt: () => GithubAnswer<ReviewDiff | null>;
   /** `readDiffAt` に渡された、取り込み先の名前と、コミット。 */
   diffAtGiven: { readonly base: string; readonly sha: string }[];
-  viewerReviews: () => GithubAnswer<ViewerReviews | null>;
+  viewerReviews: (pullRequestId: string) => GithubAnswer<ViewerReviews | null>;
   viewerLogin: () => GithubAnswer<string>;
   /** `readViewerLogin` を呼んだ数。 */
   loginReads: number;
@@ -375,9 +375,9 @@ function setUp(local: LocalNames = LOCAL) {
       world.loginReads += 1;
       return world.viewerLogin();
     },
-    readViewerReviews: async (_id, login) => {
+    readViewerReviews: async (id, login) => {
       world.loginsGiven.push(login);
-      return world.viewerReviews();
+      return world.viewerReviews(id);
     },
     readDiff: async () => world.diff(),
     readDiffAt: async (_repository, base, sha) => {
@@ -4900,10 +4900,20 @@ describe("a step of the round that throws", () => {
   });
 
   // 下書きを書いた後の世界。
-  async function drafted() {
-    addReview();
+  async function drafted(reviews: readonly string[] = ["1"]) {
+    for (const suffix of reviews) addReview(suffix);
     const setup = setUp();
     setup.world.settings = { ...setup.world.settings, reviewDraft: "all" };
+    // 下書きごとに、違うノードの ID を返す。
+    setup.world.creates = reviews.map((suffix) => (input) => {
+      const created = createdReview(input);
+      return created.ok
+        ? {
+            ok: true,
+            value: { ...created.value, nodeId: `PRR_${suffix}` },
+          }
+        : created;
+    });
     await setup.run();
     setup.world.viewerReviews = fail;
     return setup;
@@ -4911,9 +4921,19 @@ describe("a step of the round that throws", () => {
   const atMinutes = (minutes: number) =>
     new Date(START.getTime() + minutes * 60 * 1000);
   const DRAFT_LINE =
-    "Failed to read back the draft reviews; going on (TypeError)";
+    "Failed to read back the draft review of acme/blog#1; going on (TypeError)";
 
-  test("names the step when reading back a draft throws", async () => {
+  // 1件目の読み戻しは投げ、2件目は、まだ下書きのまま読める世界。
+  async function twoDrafts() {
+    const setup = await drafted(["1", "2"]);
+    setup.world.viewerReviews = (pullRequestId) =>
+      pullRequestId === "PR_1"
+        ? fail()
+        : { ok: true, value: { reviews: [], complete: false } };
+    return setup;
+  }
+
+  test("names the draft when reading it back throws", async () => {
     const { world, run, logs } = await drafted();
     world.now = atMinutes(16);
 
@@ -4922,9 +4942,19 @@ describe("a step of the round that throws", () => {
     expect(logs).toContain(DRAFT_LINE);
   });
 
-  test("does not write the draft again after a round that did not read it", async () => {
-    const { world, run, logs } = await drafted();
-    for (const minutes of [16, 21, 32]) {
+  test("reads the other drafts when one of them throws", async () => {
+    const { world, run } = await twoDrafts();
+    world.loginsGiven.length = 0;
+    world.now = atMinutes(16);
+
+    await run();
+
+    expect(world.loginsGiven).toHaveLength(2);
+  });
+
+  test("writes the failing draft once while the other one can be read", async () => {
+    const { world, run, logs } = await twoDrafts();
+    for (const minutes of [16, 32, 48]) {
       world.now = atMinutes(minutes);
       await run();
     }
@@ -4940,6 +4970,19 @@ describe("a step of the round that throws", () => {
     world.now = atMinutes(32);
     await run();
     world.viewerReviews = fail;
+    world.now = atMinutes(48);
+
+    await run();
+
+    expect(logs.filter((line) => line === DRAFT_LINE)).toHaveLength(2);
+  });
+
+  test("forgets the draft that is no longer watched", async () => {
+    const { world, run, logs } = await drafted();
+    world.now = atMinutes(16);
+    await run();
+    world.now = new Date(START.getTime() + 2 * REVIEW_DRAFT_WATCH_MS);
+    await run();
     world.now = atMinutes(48);
 
     await run();

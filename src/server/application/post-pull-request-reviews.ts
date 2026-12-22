@@ -458,51 +458,65 @@ export function createPostPullRequestReviews(deps: {
     return "go";
   }
 
+  // 下書き1つが、送られたか捨てられたかを、読み戻す。
+  async function readBackDraft(
+    draft: ReturnType<ReviewPostStore["listDrafts"]>[number],
+    now: Date,
+    round: Round,
+  ): Promise<Next> {
+    const where = `${draft.repository}#${draft.number}`;
+    const answer = await viewerReviews(round, draft.pullRequestId);
+    if (!answer.ok) {
+      deps.log(
+        `Could not read the draft review of ${where} (${answer.failure})`,
+      );
+      return nextAfterReadFailure(answer.failure) === "backoff"
+        ? "backoff"
+        : "go";
+    }
+    if (answer.value === null) return "go";
+    const found = answer.value.reviews.find(
+      (candidate) => candidate.nodeId === draft.githubNodeId,
+    );
+    if (found !== undefined) {
+      if (found.state !== "PENDING") {
+        deps.store.markDraftSubmitted(draft.postId, now);
+        draftChecks.delete(draft.postId);
+        deps.log(`The draft review of ${where} was sent by the user`);
+        deps.cleanReviews.complete(draft.workItemId);
+      }
+    } else if (answer.value.complete) {
+      // 全部を読めて、下書きがなければ、捨てられている。
+      deps.store.markDraftDiscarded(draft.postId, now);
+      draftChecks.delete(draft.postId);
+      deps.log(`The draft review of ${where} was discarded by the user`);
+    }
+    return "go";
+  }
+
   // 下書きとして書いたレビューを、あなたが送ったか、捨てたかを、読み戻す。
   async function watchDrafts(now: Date, round: Round): Promise<Next> {
     const sinceMs = now.getTime() - REVIEW_DRAFT_WATCH_MS;
-    // この回に、下書きを1つでも読みに行ったか。
-    let attempted = false;
-    for (const draft of deps.store.listDrafts(sinceMs)) {
+    const drafts = deps.store.listDrafts(sinceMs);
+    // 見張らなくなった下書きの、失敗の記録は忘れる。
+    failures.keepOnly(
+      "draft|",
+      new Set(drafts.map((draft) => `draft|${draft.postId}`)),
+    );
+    for (const draft of drafts) {
       if (round.onlyRequested && !draft.requested) continue;
       const due = draftChecks.get(draft.postId);
       if (due !== undefined && now.getTime() < due) continue;
       draftChecks.set(draft.postId, now.getTime() + DRAFT_CHECK_INTERVAL_MS);
-      attempted = true;
-      const answer = await viewerReviews(round, draft.pullRequestId);
-      if (!answer.ok) {
-        deps.log(
-          `Could not read the draft review of ${draft.repository}#${draft.number} (${answer.failure})`,
-        );
-        if (nextAfterReadFailure(answer.failure) === "backoff") {
-          return "backoff";
-        }
-        continue;
-      }
-      if (answer.value === null) continue;
-      const found = answer.value.reviews.find(
-        (candidate) => candidate.nodeId === draft.githubNodeId,
+      // 1つの下書きの例外で、ほかの下書きの読み戻しを止めない。
+      const next = await failures.guard<Next>(
+        `draft|${draft.postId}`,
+        `Failed to read back the draft review of ${draft.repository}#${draft.number}; going on`,
+        () => readBackDraft(draft, now, round),
+        "go",
       );
-      if (found !== undefined) {
-        if (found.state !== "PENDING") {
-          deps.store.markDraftSubmitted(draft.postId, now);
-          draftChecks.delete(draft.postId);
-          deps.log(
-            `The draft review of ${draft.repository}#${draft.number} was sent by the user`,
-          );
-          deps.cleanReviews.complete(draft.workItemId);
-        }
-      } else if (answer.value.complete) {
-        // 全部を読めて、下書きがなければ、捨てられている。
-        deps.store.markDraftDiscarded(draft.postId, now);
-        draftChecks.delete(draft.postId);
-        deps.log(
-          `The draft review of ${draft.repository}#${draft.number} was discarded by the user`,
-        );
-      }
+      if (next === "backoff") return "backoff";
     }
-    // 読みに行かなかった回(読み戻しの間隔の中)は、直ったとはしない。
-    if (attempted) failures.succeeded("drafts");
     return "go";
   }
 
@@ -967,15 +981,11 @@ export function createPostPullRequestReviews(deps: {
       backoff.start();
       return;
     }
-    const drafts = await watchDrafts(now, round).catch(
-      (error: unknown): Next => {
-        failures.failed(
-          "drafts",
-          "Failed to read back the draft reviews; going on",
-          error,
-        );
-        return "later";
-      },
+    const drafts = await failures.guard<Next>(
+      "drafts",
+      "Failed to read back the draft reviews; going on",
+      () => watchDrafts(now, round),
+      "later",
     );
     if (drafts === "backoff") {
       backoff.start();

@@ -108,6 +108,20 @@ describe("createFailureNotes", () => {
     expect(logs).toHaveLength(2);
   });
 
+  test("forgets the keys under a prefix that are not kept", () => {
+    const { logs, notes } = setUp();
+    for (const key of ["draft|1", "draft|2", "post|1"]) {
+      notes.failed(key, key, failure("TypeError"));
+    }
+
+    notes.keepOnly("draft|", new Set(["draft|2"]));
+    for (const key of ["draft|1", "draft|2", "post|1"]) {
+      notes.failed(key, key, failure("TypeError"));
+    }
+
+    expect(logs.slice(3)).toEqual(["draft|1 (TypeError)"]);
+  });
+
   test("answers with what the task returned", async () => {
     const { notes } = setUp();
 

@@ -46,6 +46,13 @@ export type FailureNotes = {
   /** 成功したことを覚える。次の失敗は、また書く。 */
   succeeded(key: string): void;
   /**
+   * 接頭辞が同じキーのうち、渡したものにないキーを忘れる。対象がなくなった失敗を、覚え続けないため。
+   *
+   * @param prefix 忘れる対象を分ける、キーの接頭辞。
+   * @param keys 今もある対象のキー。
+   */
+  keepOnly(prefix: string, keys: ReadonlySet<string>): void;
+  /**
    * 処理を流す。投げたら `failed` で書いて `fallback` を返し、投げなければ `succeeded` にする。
    *
    * @param key 失敗した場所を分ける値。
@@ -84,6 +91,11 @@ export function createFailureNotes(
   return {
     failed,
     succeeded,
+    keepOnly(prefix, keys) {
+      for (const key of noted.keys()) {
+        if (key.startsWith(prefix) && !keys.has(key)) succeeded(key);
+      }
+    },
     async guard(key, message, task, fallback) {
       try {
         const value = await task();
