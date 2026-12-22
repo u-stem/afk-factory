@@ -7,6 +7,7 @@ import {
   readlinkSync,
   rmSync,
   statSync,
+  writeFileSync,
 } from "node:fs";
 import { join, posix } from "node:path";
 
@@ -55,6 +56,7 @@ import {
   normaliseFrontmatter,
   type PartKind,
 } from "@/server/infrastructure/agent/frontmatter-normalise";
+import { removeInstructionNotes } from "@/server/infrastructure/agent/instruction-notes";
 import { gitBlobId } from "@/server/infrastructure/git/blob-id";
 
 // 本体のファイルは、サーバーのソースと一緒に置き、実行時にこのファイルからの相対で読む。
@@ -158,23 +160,38 @@ const DANGEROUS_SERVER_NAMES = new Set([
   "prototype",
 ]);
 
-// 本体の skill のフォルダ。`<名前>/SKILL.md` を持つ。
-const FACTORY_SKILLS_DIR = join(FACTORY_STAGE_DIR, "skills");
+// 本体の Markdown を、エージェントに渡す文として読む。指示の隣に書いた理由は、渡さない。
+async function readBundledMarkdown(file: string): Promise<string> {
+  return removeInstructionNotes(await Bun.file(file).text(), file);
+}
 
-async function loadFactoryStages(): Promise<{
+/**
+ * 本体のファイルを読む。
+ *
+ * @param stageDir 本体のフォルダ。skill は、その下の `skills/<名前>/SKILL.md` に置く。
+ * @returns 初期設定でない作業項目に渡す本体、初期設定の項目に渡す本体、PR のテンプレート。
+ * @throws 読めないファイルか、書き方を誤った理由のコメントがあるとき。
+ */
+export async function loadFactoryFiles(stageDir: string): Promise<{
   readonly ordinary: StageExtensions;
   readonly setup: StageExtensions;
+  readonly prTemplate: string;
 }> {
   const setupSkill: NamedItem = {
     name: SETUP_SKILL_NAME,
-    source: join(FACTORY_SKILLS_DIR, SETUP_SKILL_NAME),
+    source: join(stageDir, "skills", SETUP_SKILL_NAME),
   };
-  const [content, settingsText] = await Promise.all([
-    Bun.file(join(FACTORY_STAGE_DIR, "instructions.md")).text(),
-    Bun.file(join(FACTORY_STAGE_DIR, "settings.json")).text(),
-    // 書き出すときは、フォルダをそのまま写す。ここでは、読めることだけを確かめる。
+  const [content, prTemplate, settingsText] = await Promise.all([
+    readBundledMarkdown(join(stageDir, "instructions.md")),
+    readBundledMarkdown(join(stageDir, "pr-template.md")),
+    Bun.file(join(stageDir, "settings.json")).text(),
+    // 書き出すときは、フォルダを写す。ここでは、読めることだけを確かめる。
     Bun.file(join(setupSkill.source, "SKILL.md")).text(),
   ]);
+  // 書き方を誤った理由のコメントに、書き出すときでなく、起動のときに気づく。
+  for (const file of markdownFiles(setupSkill.source)) {
+    await readBundledMarkdown(file);
+  }
   // 本体のファイルなので、読めなければ例外にして、起動のときに気づく。
   const settings = bundledSettingsSchema.parse(JSON.parse(settingsText));
   const ordinary: StageExtensions = {
@@ -199,28 +216,27 @@ async function loadFactoryStages(): Promise<{
       skills: [setupSkill],
       reserved: [...ordinary.reserved, SETUP_SKILL_NAME],
     },
+    prTemplate,
   };
 }
 
-const FACTORY_STAGES = await loadFactoryStages();
+const FACTORY_FILES = await loadFactoryFiles(FACTORY_STAGE_DIR);
 
 /**
  * ファクトリーの本体。afk-factory に同梱したファイルから作る。
  * 初期設定でない作業項目に渡す。skill は持たない。
  */
-export const FACTORY_STAGE: StageExtensions = FACTORY_STAGES.ordinary;
+export const FACTORY_STAGE: StageExtensions = FACTORY_FILES.ordinary;
 
 /**
  * 初期設定の項目に渡す本体。`FACTORY_STAGE` に、本体の初期設定の skill を足し、その名前を予約したもの。
  */
-export const FACTORY_SETUP_STAGE: StageExtensions = FACTORY_STAGES.setup;
+export const FACTORY_SETUP_STAGE: StageExtensions = FACTORY_FILES.setup;
 
 /**
  * 本体の PR のテンプレート。PR の本文の骨組みに、いつも使う。
  */
-export const FACTORY_PR_TEMPLATE: string = await Bun.file(
-  join(FACTORY_STAGE_DIR, "pr-template.md"),
-).text();
+export const FACTORY_PR_TEMPLATE: string = FACTORY_FILES.prTemplate;
 
 // 本体のシェルのファイル。実行ごとに `ext/` へ写す。
 const FACTORY_SHELL_ENV: string = await Bun.file(
@@ -648,6 +664,13 @@ function regularFiles(dir: string): string[] {
   return files;
 }
 
+// フォルダの下のすべての Markdown のファイルのパス。
+function markdownFiles(dir: string): string[] {
+  return regularFiles(dir)
+    .filter((path) => path.toLowerCase().endsWith(".md"))
+    .map((path) => join(dir, path));
+}
+
 // 書き出したフォルダが、コミットの木のフォルダと同じかを確かめる。違う最初のパス(名前の順)を返す。同じなら undefined。
 // `git archive` は、フォルダの中の `.gitattributes` に従い、ファイルを黙って落とすか(`export-ignore`)、中身を変える(`text` と `eol` の変換)。
 // 木の名前で書き出すので、`export-subst` は働かない。
@@ -680,16 +703,21 @@ async function exportDifference(
   return undefined;
 }
 
-// 本体の skill は、同梱したフォルダを、そのまま plugin に写す。
+// 本体の skill は、同梱したフォルダを plugin に写し、Markdown だけを、理由のコメントを除いた文で書き直す。
 // 起動のときに読めると確かめた本体のファイルなので、写せなければ例外にして、実行を止める。捨てて進めない。
 // 捨てると、初期設定の仕事が、手順なしで始まってしまう。
 function copyBundledSkill(
   pluginDir: string,
   item: MergedExtensions["skills"][number],
 ): void {
-  cpSync(item.source, join(pluginDir, "skills", item.name), {
-    recursive: true,
-  });
+  const dest = join(pluginDir, "skills", item.name);
+  cpSync(item.source, dest, { recursive: true });
+  for (const file of markdownFiles(dest)) {
+    writeFileSync(
+      file,
+      removeInstructionNotes(readFileSync(file, "utf8"), file),
+    );
+  }
 }
 
 // skill のフォルダは、実行ビットとバイナリとシンボリックリンクを保って、そのまま書き出す。

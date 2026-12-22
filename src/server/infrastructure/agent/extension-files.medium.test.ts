@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, mock, test } from "bun:test";
 import {
   chmodSync,
+  cpSync,
   existsSync,
   mkdirSync,
   rmSync,
@@ -31,19 +32,18 @@ import {
   FACTORY_PR_TEMPLATE,
   FACTORY_SETUP_STAGE,
   FACTORY_STAGE,
+  loadFactoryFiles,
   readRepositoryStage,
 } from "@/server/infrastructure/agent/extension-files";
+import { removeInstructionNotes } from "@/server/infrastructure/agent/instruction-notes";
 import { readProductStage } from "@/server/infrastructure/agent/product-stage";
 
 const FULL_NAME = "acme/blog";
 
+const FACTORY_STAGE_DIR = join(import.meta.dir, "factory-stage");
+
 // 本体の初期設定の skill のフォルダ。ソースの `factory-stage/skills/` の下にある。
-const BUNDLED_SKILL_DIR = join(
-  import.meta.dir,
-  "factory-stage",
-  "skills",
-  "initial-setup",
-);
+const BUNDLED_SKILL_DIR = join(FACTORY_STAGE_DIR, "skills", "initial-setup");
 
 // このサーバーが待ち受けているポート。`.mcp.json` が、このポートの自分自身を指していたら、渡さない。
 const FACTORY_PORTS = [23501, 23500];
@@ -186,6 +186,62 @@ describe("FACTORY_SETUP_STAGE", () => {
 describe("FACTORY_PR_TEMPLATE", () => {
   test("is the bundled pull request template", () => {
     expect(FACTORY_PR_TEMPLATE).toStartWith("## 何を変えたか");
+  });
+
+  test("keeps the comments of the bundled file, which are instructions", async () => {
+    const raw = await Bun.file(
+      join(FACTORY_STAGE_DIR, "pr-template.md"),
+    ).text();
+    const commentsOf = (text: string): readonly string[] =>
+      text.match(/<!--[\s\S]*?-->/g) ?? [];
+    const instructions = commentsOf(raw).filter(
+      (comment) => !/^<!--\s*理由:/.test(comment),
+    );
+
+    expect(instructions).not.toEqual([]);
+    expect(commentsOf(FACTORY_PR_TEMPLATE)).toEqual(instructions);
+  });
+});
+
+describe("loadFactoryFiles", () => {
+  const NOTE = "<!--\n理由: x\n消してよい条件: y\n-->\n";
+
+  // 本体のフォルダの写しを作り、1つのファイルの先頭に文を足して、写しのパスを返す。
+  async function stageWith(path: string, added: string): Promise<string> {
+    const dir = join(folder, "stage");
+    cpSync(FACTORY_STAGE_DIR, dir, { recursive: true });
+    const file = Bun.file(join(dir, path));
+    await file.write(added + ((await file.exists()) ? await file.text() : ""));
+    return dir;
+  }
+
+  test("leaves the reasons out of the instructions", async () => {
+    const files = await loadFactoryFiles(
+      await stageWith("instructions.md", NOTE),
+    );
+
+    expect(files.ordinary.instructions).toEqual(FACTORY_STAGE.instructions);
+  });
+
+  test("leaves the reasons out of the pull request template", async () => {
+    const files = await loadFactoryFiles(
+      await stageWith("pr-template.md", NOTE),
+    );
+
+    expect(files.prTemplate).toBe(FACTORY_PR_TEMPLATE);
+  });
+
+  test.each([
+    ["instructions.md"],
+    ["pr-template.md"],
+    ["skills/initial-setup/SKILL.md"],
+    ["skills/initial-setup/references/more.md"],
+  ])("fails when a reason in %s is not closed", async (path) => {
+    const dir = await stageWith(path, "<!-- 理由: x\n");
+
+    expect(await failureMessage(loadFactoryFiles(dir))).toContain(
+      `${path}: a comment that starts with "理由:" is not closed`,
+    );
   });
 });
 
@@ -1356,6 +1412,24 @@ describe("createExtensionStore", () => {
     await writeExtensions(merged, sha);
 
     expect(await readText("instructions.md")).toBe(merged.instructions);
+  });
+
+  test("passes the comments of the repository's instructions and skills as they are", async () => {
+    const noted = "<!-- 理由: x -->\n- a";
+    const { merged, sha } = await mergedWith({
+      "CLAUDE.md": noted,
+      ".claude/skills/lint/SKILL.md": `---\nname: lint\ndescription: d\n---\n${noted}\n`,
+    });
+
+    await writeExtensions(merged, sha);
+
+    expect([
+      await readText("instructions.md"),
+      await readText("plugin", "skills", "lint", "SKILL.md"),
+    ]).toEqual([
+      expect.stringContaining(noted),
+      expect.stringContaining(noted),
+    ]);
   });
 
   test("writes the settings with the permissions, the attribution and the shell switch", async () => {
@@ -2656,7 +2730,12 @@ describe("createExtensionStore", () => {
 
       expect(
         await readText("plugin", "skills", "initial-setup", "SKILL.md"),
-      ).toBe(await Bun.file(join(BUNDLED_SKILL_DIR, "SKILL.md")).text());
+      ).toBe(
+        removeInstructionNotes(
+          await Bun.file(join(BUNDLED_SKILL_DIR, "SKILL.md")).text(),
+          "SKILL.md",
+        ),
+      );
     });
 
     test("expects the skill in the init event", async () => {
@@ -2856,6 +2935,55 @@ describe("createExtensionStore().writeBundled", () => {
         join(runDir, "ext", "plugin", "skills", "initial-setup", "SKILL.md"),
       ),
     ]).toEqual([["initial-setup"], true]);
+  });
+
+  describe("with reasons next to the instructions of a bundled skill", () => {
+    const NOTED = "<!-- 理由: x -->\n- a\n<!-- 書く -->\n";
+
+    // 理由のコメントを持つ本体の skill を、書き出す。
+    async function writeNoted() {
+      const source = join(folder, "noted");
+      await Bun.write(join(source, "SKILL.md"), NOTED);
+      await Bun.write(join(source, "references", "more.md"), NOTED);
+      await Bun.write(join(source, "run.sh"), NOTED);
+      chmodSync(join(source, "run.sh"), 0o755);
+      return writeBundled(
+        mergedOf({ ...FACTORY_STAGE, skills: [{ name: "noted", source }] }),
+      );
+    }
+
+    const notedPath = (path: string) => join("plugin", "skills", "noted", path);
+
+    test.each([["SKILL.md"], ["references/more.md"]])(
+      "leaves the reasons out of %s",
+      async (path) => {
+        await writeNoted();
+
+        expect(await readText(notedPath(path))).toBe("- a\n<!-- 書く -->\n");
+      },
+    );
+
+    test("copies a file that is not Markdown as it is", async () => {
+      await writeNoted();
+
+      expect([
+        await readText(notedPath("run.sh")),
+        statSync(join(runDir, "ext", notedPath("run.sh"))).mode & 0o777,
+      ]).toEqual([NOTED, 0o755]);
+    });
+
+    test("does not tell a change right after writing", async () => {
+      const written = await writeNoted();
+
+      expect(await written.findChange()).toBeUndefined();
+    });
+
+    test("tells a change when the reasons are put back", async () => {
+      const written = await writeNoted();
+      writeFileSync(join(runDir, "ext", notedPath("SKILL.md")), NOTED);
+
+      expect(await written.findChange()).toBe("plugin/skills/noted/SKILL.md");
+    });
   });
 
   test("records the parts that it passed", async () => {

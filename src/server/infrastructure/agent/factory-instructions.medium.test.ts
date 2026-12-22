@@ -1,11 +1,13 @@
 import { describe, expect, test } from "bun:test";
-import { join } from "node:path";
+
+import { FACTORY_STAGE } from "@/server/infrastructure/agent/extension-files";
 
 // 本体の指示は、エージェントが毎回読む。作業を止めて問う決まりが、指示に残っていることを確かめる。
 // 続きの頼みの文(`continuationPrompt`)と、実装の頼みの文(`implementPrompt`)にも、同じ決まりがある。
-const instructions = await Bun.file(
-  join(import.meta.dir, "factory-stage", "instructions.md"),
-).text();
+// 理由のコメントを除いた、エージェントに渡る文を読む。
+const instructions = FACTORY_STAGE.instructions
+  .map((file) => file.content)
+  .join("\n");
 
 describe("the instructions of the factory stage", () => {
   test("tell the agent not to commit a guess when only a person can decide", () => {
