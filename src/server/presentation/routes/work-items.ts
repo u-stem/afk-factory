@@ -55,7 +55,7 @@ export function workItemRoutes(
     })
     .get("/work-items/done", queryParams(finishedWorkItemsQuery), (c) => {
       // このルートは `/work-items/:id` より先に置く。後に置くと、`done` を ID として読み、404 を返すため。
-      const { limit, productId, excludeReviewsAndAudits } =
+      const { limit, productId, excludeReviewsAndAudits, search } =
         c.req.valid("query");
       const page = useCases.listFinishedWorkItems({
         limit,
@@ -63,6 +63,7 @@ export function workItemRoutes(
         ...(excludeReviewsAndAudits === undefined
           ? {}
           : { excludeReviewsAndAudits: true }),
+        ...(search === undefined ? {} : { search }),
       });
       return c.json(
         { items: page.items.map(toSummaryResponse), hasMore: page.hasMore },

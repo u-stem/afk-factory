@@ -133,6 +133,16 @@ describe("createListFinishedWorkItems", () => {
     ]);
   });
 
+  test("passes the search words to the repository", () => {
+    const { listFinishedWorkItems, queries } = setUp([]);
+
+    listFinishedWorkItems({ limit: 8, productId: undefined, search: "csv" });
+
+    expect(queries).toEqual([
+      { limit: 9, productId: undefined, search: "csv" },
+    ]);
+  });
+
   test("returns no more items than the limit", () => {
     const { listFinishedWorkItems } = setUp(items(3));
 

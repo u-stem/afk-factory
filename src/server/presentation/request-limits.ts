@@ -8,6 +8,9 @@ export const LIST_DEFAULT_LIMIT = 50;
 /** 一覧の API が一度に返す件数の上限。 */
 export const LIST_MAX_LIMIT = 1000;
 
+/** 作業項目を探す文の、長さの上限(UTF-16 の単位)。題の長さの上限と同じにする。 */
+export const SEARCH_MAX_LENGTH = 200;
+
 /**
  * 要求の本文の上限(バイト)。512 KiB である。
  *

@@ -1248,11 +1248,16 @@ export async function moveWorkItem(
 /**
  * 終わっていない作業項目の一覧を、並び順のとおりに読む。終わった項目は、数だけを読む。
  *
+ * @param signal 要求を中断する合図。
  * @returns 並び順の一覧と、終わった項目の全体とプロダクトごとの数。
  * @throws 通信に失敗したときと、200 以外の応答のとき。ルーターのエラー画面が受け取る。
  */
-export async function fetchWorkItems(): Promise<WorkItemList> {
-  const response = await sendRequest(() => workItems.$get());
+export async function fetchWorkItems(
+  signal?: AbortSignal,
+): Promise<WorkItemList> {
+  const response = await sendRequest(() =>
+    workItems.$get(undefined, { init: { signal: signal ?? null } }),
+  );
   // RPC の型には 200 しかないが、500 も届きうる。型で絞り込まれないよう、数値として比べる。
   const status: number = response.status;
   if (status !== 200) {
@@ -1287,26 +1292,36 @@ export async function fetchRepositorySetups(): Promise<
  * @param query.limit 読む件数の上限。
  * @param query.productId 絞るプロダクトの ID。undefined なら絞らない。
  * @param query.excludeReviewsAndAudits レビューと監査の項目を除くか。省くと除かない。
+ * @param query.search 題と番号で探す文。省くと絞らない。渡すと、番号がちょうど合う項目が先に来る。
+ * @param signal 要求を中断する合図。
  * @returns 終わった新しい順の項目と、続きがあるか。
  * @throws 通信に失敗したときと、200 以外の応答のとき。ルーターのエラー画面が受け取る。
  */
-export async function fetchFinishedWorkItems(query: {
-  readonly limit: number;
-  readonly productId: string | undefined;
-  readonly excludeReviewsAndAudits?: boolean;
-}): Promise<FinishedWorkItemPage> {
+export async function fetchFinishedWorkItems(
+  query: {
+    readonly limit: number;
+    readonly productId: string | undefined;
+    readonly excludeReviewsAndAudits?: boolean;
+    readonly search?: string;
+  },
+  signal?: AbortSignal,
+): Promise<FinishedWorkItemPage> {
   const response = await sendRequest(() =>
-    workItems.done.$get({
-      query: {
-        limit: String(query.limit),
-        ...(query.productId === undefined
-          ? {}
-          : { productId: query.productId }),
-        ...(query.excludeReviewsAndAudits === true
-          ? { excludeReviewsAndAudits: "true" }
-          : {}),
+    workItems.done.$get(
+      {
+        query: {
+          limit: String(query.limit),
+          ...(query.productId === undefined
+            ? {}
+            : { productId: query.productId }),
+          ...(query.excludeReviewsAndAudits === true
+            ? { excludeReviewsAndAudits: "true" }
+            : {}),
+          ...(query.search === undefined ? {} : { search: query.search }),
+        },
       },
-    }),
+      { init: { signal: signal ?? null } },
+    ),
   );
   // RPC の型には 200 と 400 しかないが、500 も届きうる。絞り込む前に、文に出す状態を数値として取っておく。
   // 比べるのは応答そのものにし、続く本文を 200 の型に絞り込む。

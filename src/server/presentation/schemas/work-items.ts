@@ -1,6 +1,7 @@
 import { z } from "zod";
 
 import { entityId } from "@/server/presentation/entity-id";
+import { SEARCH_MAX_LENGTH } from "@/server/presentation/request-limits";
 import { pageLimit } from "@/server/presentation/schemas/common";
 
 // 形だけを見る。文字数などの決まりは domain が見る。
@@ -83,11 +84,13 @@ export const updateWorkItemApiBody = z
 
 // 終わった項目の一覧の問い合わせ。件数は、画面が「さらに表示」で増やした数を、そのまま送る。
 // `excludeReviewsAndAudits` は、レビューと監査の項目を除くときだけ送る。真だけを受け、偽は受けない(省くのと同じ意味になるため)。
-// 省くと全件なので、この問い合わせを送らない入口(CLI と MCP)の動きは変わらない。
+// `search` は、題と番号で探す文。空か空白だけなら、省いたのと同じに全件を返す。
+// どちらも省くと全件なので、送らない入口(CLI と MCP)の動きは変わらない。
 export const finishedWorkItemsQuery = z.object({
   limit: pageLimit,
   productId: entityId.optional(),
   excludeReviewsAndAudits: z.literal("true").optional(),
+  search: z.string().max(SEARCH_MAX_LENGTH).optional(),
 });
 
 // 並べ替えの本文。`afterId` は直前に来る項目の ID で、先頭へ動かすときは null を送る。キーは省けない。
