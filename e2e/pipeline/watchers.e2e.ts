@@ -4,7 +4,7 @@
  * サーバーの見張りの表(`runnerWatchers`)と、設定を切り替えたときの「すぐ流す」呼び出しは、
  * どのコールバックも `() => void` なので、取り違えても型検査を通る。
  * 取り出した表の小さなテストでは、取り違えを見つけられないので、本物のサーバーの、偽の gh への問い合わせで確かめる。
- * - 起動の直後: PR の取り込み、マージ後の見張り、改善案の回が、間隔(60秒、24時間)を待たずに動く
+ * - 起動の直後: PR の取り込み、マージ後の見張り、改善の提案、指示の見直しの回が、間隔(60秒、24時間、1時間)を待たずに動く
  * - 設定の切り替えの直後: Issue の取り込み、PR のレビュー、マージした PR の監査が、それぞれの回を、間隔(5分、1時間)を待たずに流す
  * - 作業項目の一覧の上の帯の「同期」の直後: Issue の取り込みと PR のレビューが、どちらの回も、間隔(5分)を待たずに流す
  * どの行も、その行だけが出す問い合わせか、記録で確かめる。別の行の問い合わせが、まぎれ込んでも通らない。
@@ -65,6 +65,13 @@ async function waitForQuiet(server: IsolatedServer): Promise<void> {
 // 作業項目を、追加元ごとに数える。
 async function countBySource(url: string, source: string): Promise<number> {
   return (await listItems(url)).filter((item) => item.source === source).length;
+}
+
+// 追加元が `improvement` の項目のうち、題がこの文で始まるものを数える。改善の提案と指示の見直しは、追加元が同じなので、題で見分ける。
+async function countImprovements(url: string, title: string): Promise<number> {
+  return (await listItems(url)).filter(
+    (item) => item.source === "improvement" && item.title.startsWith(title),
+  ).length;
 }
 
 test("the rounds of the watchers run right after boot and right after their setting is switched on", async ({
@@ -172,7 +179,11 @@ test("the rounds of the watchers run right after boot and right after their sett
     expect(await countBySource(factory.url, "improvement")).toBe(0);
   });
 
-  await test.step("boot runs the rounds of the pull requests, the merged pull requests and the improvements", async () => {
+  await test.step("boot runs the rounds of the pull requests, the merged pull requests, the improvements and the instruction reviews", async () => {
+    // 偽の claude が動いたモデルは、もう起動の記録にある。行き先を選んでも、足すのは、次の起動の直後の回である。
+    await patchSettings(factory.url, {
+      auditItemDestination: { productId, repository: "acme/store-web" },
+    });
     const before = (await calls(factory)).length;
     await factory.restart();
     await expect
@@ -186,9 +197,16 @@ test("the rounds of the watchers run right after boot and right after their sett
         ]),
       );
     await expect
-      .poll(() => countBySource(factory.url, "improvement"), {
+      .poll(() => countImprovements(factory.url, "繰り返す失敗を直す"), {
         timeout: SOON_MS,
       })
+      .toBe(1);
+    await expect
+      .poll(
+        () =>
+          countImprovements(factory.url, "新しいモデルに合わせて指示を見直す"),
+        { timeout: SOON_MS },
+      )
       .toBe(1);
     // 設定が切れている回は、回が流れても、GitHub に問い合わせる前に戻る。ここで確かめるのは、その決まりだけである。
     // 切れている回が、起動の回にまぎれ込んだことは、確かめられない。配線の取り違えは、次の2つの段が確かめる。
