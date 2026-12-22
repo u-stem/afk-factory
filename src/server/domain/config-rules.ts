@@ -117,6 +117,7 @@ function commandRule(run: string): ConfigViolation["rule"] | null {
 export function configViolations(config: {
   readonly setup: readonly string[];
   readonly checks: readonly { readonly name: string; readonly run: string }[];
+  readonly mutation?: { readonly run: string } | undefined;
   readonly prTemplate: string | null;
   readonly protectedPaths: readonly string[];
   readonly workflowChanges: WorkflowChanges;
@@ -159,6 +160,9 @@ export function configViolations(config: {
     names.add(name);
     add(`${at}.run`, commandRule(run));
   });
+  if (config.mutation !== undefined) {
+    add("mutation.run", commandRule(config.mutation.run));
+  }
   const paths = [
     ...(config.prTemplate === null
       ? []

@@ -5102,6 +5102,7 @@ PR の本文に書いた、コマンドと事実の主張を、ファクトリ�
      - 形の SSOT は、`src/server/infrastructure/repo-config.ts` の `repoConfigSchema` である
   4. 設定が、上限と形を守り、シェルの記号を含まないか
      - 判定の SSOT は、`src/server/domain/config-rules.ts` の `configViolations` である
+     - 次のコマンドの決まりは、`setup`、`checks`、`mutation` に同じく掛ける
      - コマンドは、印字できる ASCII の1行で、200字までである
      - コマンドは、シェルの記号を含まない
        - 記号の一覧の SSOT は、`src/server/domain/command-rules.ts` の `hasShellSymbols` である
@@ -5126,6 +5127,7 @@ PR の本文に書いた、コマンドと事実の主張を、ファクトリ�
      - 最初に通らなかったところで止め、`checks` は流さない
   7. `checks` のコマンドが、書いた順にすべて通るか
      - 整形の検証の扱いは、ふつうの検証と同じである（上の「検証」の4）
+     - `mutation` のコマンドは、形と決まりを確かめるだけで、流さない
   8. 流した後に、作業ツリーに変更が残っていないか
      - 流す前にきれいだったときだけ確かめる
 - `setup` と `checks` は、実行の時間の上限の中で流す

@@ -126,6 +126,30 @@ describe("configViolations", () => {
     expect(configViolations({ ...OK, setup: [run] })).toEqual([]);
   });
 
+  test("accepts a mutation command that keeps the rules", () => {
+    expect(
+      configViolations({
+        ...OK,
+        mutation: { run: "a".repeat(CONFIG_LIMITS.commandLength) },
+      }),
+    ).toEqual([]);
+  });
+
+  test.each([
+    [
+      "is longer than the limit",
+      "a".repeat(CONFIG_LIMITS.commandLength + 1),
+      "too_long",
+    ],
+    ["has a newline", "bun\nmutate", "invalid_command"],
+    ["has a non-ASCII character", "bun テスト", "invalid_command"],
+    ["has a shell symbol", "bun run mutate || true", "shell_symbols"],
+  ] as const)("reports a mutation command that %s", (_case, run, rule) => {
+    expect(configViolations({ ...OK, mutation: { run } })).toEqual([
+      { field: "mutation.run", rule },
+    ]);
+  });
+
   test.each([
     ["a space", "my test", "invalid_name"],
     ["a slash", "a/b", "invalid_name"],
