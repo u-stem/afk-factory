@@ -123,7 +123,10 @@ jobs:
       - run: sudo dpkg -i ~/.cache/cjk-font-debs/*.deb || (sudo apt-get update && sudo apt-get install -y --no-install-recommends fonts-noto-cjk)
 
       # CI では、重い実行の順番待ちを飛ばす(docs/development/testing.md の「重い実行の順番待ち」)。
-      - run: bun run e2e --shard=${{ matrix.shard }}/${{ strategy.job-total }}
+      - run: bun run e2e --shard="$SHARD/$SHARDS"
+        env:
+          SHARD: ${{ matrix.shard }}
+          SHARDS: ${{ strategy.job-total }}
 
       # 落ちたときだけ、レポートとトレース(test-results/ の中)を残す。
       - if: failure()
