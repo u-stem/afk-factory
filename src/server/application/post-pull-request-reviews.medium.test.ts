@@ -1168,6 +1168,22 @@ describe("the mode of posting", () => {
 });
 
 describe("the review of a run that executed the code", () => {
+  test("says that the code was not run when the report says so", async () => {
+    addReview("1", {
+      mode: "executing",
+      report: report({ mode: "executing", executed: true, ranPrCode: false }),
+    });
+    const { world, run } = setUp();
+
+    await run();
+
+    const body = world.created[0]?.body;
+    expect([
+      body?.includes("コードは動かせましたが、動かさずに終えました。"),
+      body?.includes("コードを動かして確認"),
+    ]).toEqual([true, false]);
+  });
+
   test("says in the body that the code was run", async () => {
     addReview("1", {
       mode: "executing",

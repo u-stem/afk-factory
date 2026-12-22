@@ -532,7 +532,9 @@ describe("triagePrompt", () => {
   test("lets a re-review after a fix judge from the diff since the head the previous review ran", () => {
     const base = "a".repeat(40);
     const text = triagePrompt(false, "structured", base);
-    expect(text).toContain(`前のレビューは、先頭のコミット(${base})で`);
+    expect(text).toContain(
+      `前のレビューは、先頭のコミット(${base})で、動かしてよいと判断し、動かして確かめる段階を始めました。`,
+    );
     expect(text).toContain(
       `${base} から今の先頭までの差分(修正が変えた所)だけを読んで判断してかまいません`,
     );
