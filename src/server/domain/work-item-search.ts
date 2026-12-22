@@ -1,0 +1,34 @@
+/**
+ * 作業項目を探すときの、語の読み方。
+ *
+ * 当て方の決まりは docs/ui/sidebar.md の「コマンドパレット」にある。
+ * 画面は、終わっていない項目を自分で当てるので、同じ読み方を `client/features/work-items/lib/work-item-search.ts` にも持つ。
+ * 2つが揃っていることは、`work-item-search-server-parity.medium.test.ts` が確かめる。
+ */
+
+/** 探す語の1つ。項目は、すべての語に当たるときに当たる。 */
+export type SearchTerm = {
+  /** 題の部分と比べる語。打ったままの文字。 */
+  readonly text: string;
+  /** 番号の形の語(`143` か `#143`)の数字。番号の前方と比べる。番号の形でなければ null。 */
+  readonly digits: string | null;
+};
+
+// 日本語の入力のままでも番号を打てるよう、全角の `＃` と数字は、半角に直してから見る。
+const NUMBER_WORD = /^#?(\d+)$/;
+
+/**
+ * 打った文を、探す語に分ける。空白(全角を含む)で区切る。
+ *
+ * @param query 打った文。
+ * @returns 語の並び。空か空白だけの文では空で、絞らないことを表す。
+ */
+export function searchTermsOf(query: string): readonly SearchTerm[] {
+  return query
+    .split(/\s+/)
+    .filter((word) => word !== "")
+    .map((text) => ({
+      text,
+      digits: NUMBER_WORD.exec(text.normalize("NFKC"))?.[1] ?? null,
+    }));
+}

@@ -18,6 +18,8 @@ export type ListFinishedWorkItems = (query: {
   readonly productId: string | undefined;
   /** レビューと監査の項目を除くか。省くと除かない。 */
   readonly excludeReviewsAndAudits?: boolean;
+  /** 題と番号で探す文。省くか、空か空白だけなら絞らない。 */
+  readonly search?: string;
 }) => FinishedWorkItemPage;
 
 /**

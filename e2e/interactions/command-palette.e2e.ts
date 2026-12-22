@@ -47,3 +47,52 @@ test("Escape closes the palette and returns focus to the previous element", asyn
   await expect(palette).toBeHidden();
   await expect(link).toBeFocused();
 });
+
+// 見本(`tools/showcase/`)の、完了した項目と、待機中の項目の題。
+const FINISHED_TITLE = "商品の詳細に、レビューの件数を出す";
+const WAITING_TITLE =
+  "パスワードを忘れたときに、メールで届くリンクから新しいパスワードを決められるようにする";
+
+test("a finished item is found by its number and opened with Enter", async ({
+  page,
+}) => {
+  await page.keyboard.press("Control+k");
+  const palette = page.getByRole("dialog", { name: "検索と操作" });
+  const input = palette.getByRole("combobox");
+  const found = palette
+    .getByRole("group", { name: "作業項目" })
+    .getByRole("option");
+  // 番号は見本を足す順で決まるので、題で引いた行から読む。
+  await input.fill(FINISHED_TITLE);
+  await expect(found).toHaveCount(1);
+  const number = /#\d+/.exec((await found.textContent()) ?? "")?.[0] ?? "";
+
+  await input.fill(number);
+  await expect(found.first()).toContainText(FINISHED_TITLE);
+  await expect(found.first()).toHaveAttribute("aria-selected", "true");
+  await page.keyboard.press("Enter");
+
+  await expect(palette).toBeHidden();
+  await expect(
+    page.getByRole("heading", { level: 1, name: FINISHED_TITLE }),
+  ).toBeVisible();
+});
+
+test("an unfinished item is found by words of its title and opened with Enter", async ({
+  page,
+}) => {
+  await page.keyboard.press("Control+k");
+  const palette = page.getByRole("dialog", { name: "検索と操作" });
+
+  await palette.getByRole("combobox").fill("パスワード リンク");
+  await expect(
+    palette.getByRole("option", { name: new RegExp(WAITING_TITLE) }),
+  ).toHaveAttribute("aria-selected", "true");
+  await page.keyboard.press("Enter");
+
+  await expect(page).toHaveURL(/\/items\//);
+  await expect(palette).toBeHidden();
+  await expect(
+    page.getByRole("heading", { level: 1, name: WAITING_TITLE }),
+  ).toBeVisible();
+});

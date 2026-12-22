@@ -1966,6 +1966,7 @@ describe("finished items", () => {
       limit?: number;
       productId?: string;
       excludeReviewsAndAudits?: boolean;
+      search?: string;
     } = {},
   ): string[] {
     return createSqliteWorkItemRepository(db)
@@ -2157,6 +2158,50 @@ describe("finished items", () => {
       "investigation",
       "feature",
     ]);
+  });
+
+  // 足した順に番号が振られるので、`first` は 1、`second` は 2 になる。
+  function addTitled(...titles: readonly string[]) {
+    titles.forEach((title, index) => {
+      addFinished(title, at(index + 1));
+    });
+  }
+
+  test.each([
+    ["a word of the title in another case", "CSV", ["Add csv export"]],
+    ["every word, in any order", "export add", ["Add csv export"]],
+    ["a percent sign as a character", "%", ["100% done"]],
+    ["an underscore as a character", "_", ["snake_case"]],
+    ["a full-width word", "ＡＰＩ", ["ＡＰＩ の鍵"]],
+    ["nothing for a word no title has", "pdf", []],
+  ])("searches for %s", (_case, search, expected) => {
+    addTitled("Add csv export", "100% done", "snake_case", "ＡＰＩ の鍵");
+
+    expect(finishedIds({ search })).toEqual(expected);
+  });
+
+  test.each(["3", "#3", "＃３"])(
+    "searches by the number written as %s",
+    (search) => {
+      addTitled("one", "two", "three");
+
+      expect(finishedIds({ search })).toEqual(["three"]);
+    },
+  );
+
+  test("puts the item with exactly that number first, before newer ones", () => {
+    addTitled(...Array.from({ length: 10 }, (_, index) => `item-${index + 1}`));
+
+    expect(finishedIds({ search: "#1", limit: 2 })).toEqual([
+      "item-1",
+      "item-10",
+    ]);
+  });
+
+  test("lists every finished item for a blank search", () => {
+    addTitled("one", "two");
+
+    expect(finishedIds({ search: "  " })).toEqual(["two", "one"]);
   });
 
   test("leaves the items of a deleted product out of that product", () => {

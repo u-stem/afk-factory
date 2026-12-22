@@ -1267,8 +1267,27 @@ describe("GET /api/work-items/done", () => {
     ]);
   });
 
+  test("passes the search words", async () => {
+    const { useCases, queries } = setUp();
+
+    await send(useCases, "/api/work-items/done?search=csv%20export&limit=8");
+
+    expect(queries).toEqual([
+      { limit: 8, productId: undefined, search: "csv export" },
+    ]);
+  });
+
+  test("accepts a search of the maximum length", async () => {
+    const { useCases, queries } = setUp();
+
+    await send(useCases, `/api/work-items/done?search=${"a".repeat(200)}`);
+
+    expect(queries).toHaveLength(1);
+  });
+
   test.each([
     ["zero", "limit=0", "limit"],
+    ["search over the maximum", `search=${"a".repeat(201)}`, "search"],
     ["negative", "limit=-1", "limit"],
     ["fraction", "limit=1.5", "limit"],
     ["not a number", "limit=many", "limit"],

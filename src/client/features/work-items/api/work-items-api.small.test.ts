@@ -854,3 +854,37 @@ describe("the query of fetchFinishedWorkItems", () => {
     },
   );
 });
+
+describe("searching the finished items", () => {
+  test("sends the words", async () => {
+    const fetch = stubFetch(answerOf(200, { items: [], hasMore: false }));
+
+    await fetchFinishedWorkItems({
+      limit: 8,
+      productId: undefined,
+      search: "csv",
+    });
+
+    const sent = fetch.mock.calls[0]?.[0];
+    if (typeof sent !== "string") throw new Error("No URL was sent");
+    expect(new URL(sent, "http://localhost").search).toBe(
+      "?limit=8&search=csv",
+    );
+  });
+
+  test.each([
+    [
+      "fetchFinishedWorkItems",
+      (signal: AbortSignal) =>
+        fetchFinishedWorkItems({ limit: 8, productId: undefined }, signal),
+    ],
+    ["fetchWorkItems", (signal: AbortSignal) => fetchWorkItems(signal)],
+  ])("%s hands the signal to the request", async (_name, call) => {
+    const fetch = stubFetch(answerOf(200, { items: [] }));
+    const { signal } = new AbortController();
+
+    await call(signal);
+
+    expect(fetch.mock.calls[0]?.[1]?.signal).toBe(signal);
+  });
+});

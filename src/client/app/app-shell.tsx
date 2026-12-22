@@ -9,6 +9,7 @@ import {
 import { useEffect, useRef } from "react";
 
 import { AwayLayer } from "@/client/app/away-layer";
+import { searchPaletteWorkItems } from "@/client/app/palette-search";
 import type { router as appRouter } from "@/client/app/router";
 import { ShellSwitchesProvider } from "@/client/app/shell-switches";
 import { AppSidebar } from "@/client/components/app-sidebar";
@@ -317,6 +318,7 @@ export function AppShell() {
               }
               keepAwake={factory === null ? undefined : keepAwake}
               notifications={notifications}
+              searchWorkItems={searchPaletteWorkItems}
             />
             {/* どの画面からでも開けるよう、枠に置く。画面を移っても入力を保つ。 */}
             <AddWorkItemDialog
