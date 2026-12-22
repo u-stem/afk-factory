@@ -1,6 +1,11 @@
 import type { ReviewReply } from "@/server/application/ports/pull-request-review-store";
 import type { ReviewCi } from "@/server/application/review-ci";
-import { claimJudgePrompt } from "@/server/application/run-work-item-claim-prompts";
+import {
+  CLAIM_BODY_MAX,
+  CLAIM_COMMANDS_MAX,
+  CLAIM_FILES_MAX,
+  claimJudgePrompt,
+} from "@/server/application/run-work-item-claim-prompts";
 import {
   designPlan,
   designPrompt,
@@ -659,15 +664,10 @@ function* rereviews(sample: Sample): Iterable<string> {
   }
 }
 
-// 主張の判定に渡す記録の件数と長さのうち、省いたか切ったと書き添えさせる数。
-// 上限(`run-work-item-claim-prompts.ts` の `BODY_MAX`、`FILES_MAX`、`COMMANDS_MAX`)より大きければよい。
-const LONG_CLAIM_BODY = 20_001;
-const MANY_CLAIM_FILES = 201;
-const MANY_CLAIM_COMMANDS = 151;
-
+// 上限を超える長さと件数も渡し、切ったか省いたと書き添えさせる。
 function* claimJudgements(sample: Sample): Iterable<string> {
   const { word, body, number } = sample;
-  const long = longerThan(sample, LONG_CLAIM_BODY);
+  const long = longerThan(sample, CLAIM_BODY_MAX);
   const file = { status: "M", path: word, added: 1, deleted: 1 } as const;
   const command = {
     command: word,
@@ -688,7 +688,7 @@ function* claimJudgements(sample: Sample): Iterable<string> {
         undefined,
         [],
         [file],
-        times(MANY_CLAIM_FILES, file),
+        times(CLAIM_FILES_MAX + 1, file),
       ]) {
         for (const criteria of noneOrOne(word)) {
           for (const review of reviews) {
@@ -696,7 +696,7 @@ function* claimJudgements(sample: Sample): Iterable<string> {
               undefined,
               [],
               [command],
-              times(MANY_CLAIM_COMMANDS, command),
+              times(CLAIM_COMMANDS_MAX + 1, command),
             ]) {
               yield claimJudgePrompt(
                 {

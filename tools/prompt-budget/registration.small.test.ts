@@ -121,6 +121,22 @@ describe("literalLaunches", () => {
       "a constant passed to a wrapper",
       'const p = () => "書いて"; askPrText(c, p, reader)',
     ],
+    [
+      "a function of the same file",
+      'function task() { return "調べて"; } session.work(task(), "build")',
+    ],
+    [
+      "a function called through another function",
+      'function inner() { return [aPrompt(), "見て"].join("\\n"); } function task(k) { switch (k) { case "a": return inner(); default: return aPrompt(); } } s.work(first ? task(k) : A_PROMPT)',
+    ],
+    [
+      "a field whose name ends with Prompt",
+      'const KIT = { reportPrompt: (a) => [bPrompt(a), "書いて"].join("\\n") }',
+    ],
+    [
+      "a method whose name ends with Prompt",
+      'const KIT = { reportPrompt() { return "書いて"; } }',
+    ],
   ])("finds text written at the launch (%s)", (_case, text) => {
     expect(literalLaunches([{ path: OTHER, text }])).toEqual([
       expect.stringContaining(`${OTHER}: `),
@@ -139,6 +155,23 @@ describe("literalLaunches", () => {
     ["another function", 'write("続けて", () => "続けて")'],
     ["another field", 'askInForm(s, { title: "a", label() { return "b"; } })'],
     ["another method", 'log.write("続けて")'],
+    [
+      "a function of the same file",
+      'function task(a) { return aPrompt(a); } session.work(task("a"))',
+    ],
+    [
+      "functions that call each other",
+      "function a() { return b(); } function b() { return a(); } s.work(a())",
+    ],
+    [
+      "a return of a function inside",
+      'function task(a) { const n = a.map((one) => { return "名前"; }); return aPrompt(n); } s.work(task(a))',
+    ],
+    [
+      "a field whose name ends with Prompt",
+      "({ reportPrompt: (a) => bPrompt(a) })",
+    ],
+    ["an environment variable", '({ GIT_TERMINAL_PROMPT: "0" })'],
   ])("accepts a launch without written text (%s)", (_case, text) => {
     expect(literalLaunches([{ path: OTHER, text }])).toEqual([]);
   });

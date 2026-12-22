@@ -19,11 +19,21 @@ import {
 export const CLAIM_JUDGE_OPENING =
   "次の PR の本文にある事実の主張を、ファクトリーの記録と照らして、記録と合わないものだけを挙げてください。";
 
-/** 渡す本文の長さの上限(文字数)。 */
-const BODY_MAX = 20_000;
+/**
+ * 渡す本文の長さの上限(文字数)。
+ *
+ * @public 長さの検査(`tools/prompt-budget/`)が、最も長い形の見本を作るために使う。
+ */
+export const CLAIM_BODY_MAX = 20_000;
 
-/** 渡す変更ファイルの数の上限と、パス1つの長さの上限(文字数)。 */
-const FILES_MAX = 200;
+/**
+ * 渡す変更ファイルの数の上限。
+ *
+ * @public 長さの検査(`tools/prompt-budget/`)が、最も長い形の見本を作るために使う。
+ */
+export const CLAIM_FILES_MAX = 200;
+
+/** 渡すパス1つの長さの上限(文字数)。 */
 const PATH_MAX = 300;
 
 /** 渡す検証の名前とコマンドの、1つの長さの上限(文字数)。 */
@@ -35,8 +45,14 @@ const REVIEW_SUMMARY_MAX = 4_000;
 const REVIEW_MUST_MAX = 20;
 const REVIEW_MUST_TITLE_MAX = 100;
 
-/** 渡すコマンドの数(重ならないもの)と、1つの長さの上限(文字数)。 */
-const COMMANDS_MAX = 150;
+/**
+ * 渡すコマンドの数(重ならないもの)の上限。
+ *
+ * @public 長さの検査(`tools/prompt-budget/`)が、最も長い形の見本を作るために使う。
+ */
+export const CLAIM_COMMANDS_MAX = 150;
+
+/** 渡すコマンド1つの長さの上限(文字数)。 */
 const COMMAND_MAX = 300;
 
 /** 本文の主張の判定に渡す、変更ファイルの1件。足した行と消した行の数は、数えていないものがある。 */
@@ -106,14 +122,14 @@ type Section = {
 
 // 本文の区切りと、説明。長いときと、閉じていない HTML のために末尾までを除いたときは、そう伝える。
 function bodySection(body: string): Section {
-  const cleaned = cleanUntrustedText(body, BODY_MAX);
+  const cleaned = cleanUntrustedText(body, CLAIM_BODY_MAX);
   return {
     parts: [{ label: "pull-request-body", text: cleaned.text }],
     lines: (tag) => [
       `- PR の本文は ${tag("pull-request-body")} の区切りの中にあります。書いたエージェントの文で、ファクトリーの記録は含みません。`,
       ...(cleaned.truncated
         ? [
-            `  - 本文は長いので、先頭の${BODY_MAX}字だけを渡しました。残りの部分は、判定しないでください。`,
+            `  - 本文は長いので、先頭の${CLAIM_BODY_MAX}字だけを渡しました。残りの部分は、判定しないでください。`,
           ]
         : []),
       ...(cleaned.cutToEnd
@@ -167,7 +183,7 @@ function filesSection(files: ClaimFacts["files"]): Section {
       ],
     };
   }
-  const shown = files.slice(0, FILES_MAX);
+  const shown = files.slice(0, CLAIM_FILES_MAX);
   return {
     parts:
       shown.length === 0
@@ -250,7 +266,7 @@ function commandsSection(commands: ClaimFacts["commands"]): Section {
       ],
     };
   }
-  const shown = commands.slice(0, COMMANDS_MAX);
+  const shown = commands.slice(0, CLAIM_COMMANDS_MAX);
   const cut = commands.length - shown.length;
   return {
     parts:
