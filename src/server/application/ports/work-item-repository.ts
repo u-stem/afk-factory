@@ -145,10 +145,12 @@ export interface WorkItemRepository {
    * 終わった時刻は、完了か中止になった時刻(`finish` が書いた値)である。
    * 終わった時刻が同じなら、番号の大きい順にする。
    * `productId` を渡すと、効いているプロダクトがそのプロダクトの項目だけにする。
+   * `excludeReviewsAndAudits` が真なら、レビュー(種別が `review`)と監査(追加元が `audit`)の項目を除く。`limit` は、除いた後の件数に当てる。
    */
   listFinished(query: {
     readonly limit: number;
     readonly productId: string | undefined;
+    readonly excludeReviewsAndAudits?: boolean;
   }): WorkItemSummary[];
 
   /**
