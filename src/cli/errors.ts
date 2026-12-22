@@ -6,14 +6,26 @@
  */
 export const WAIT_EXIT_CODES = { timeout: 3, deleted: 4 } as const;
 
+/**
+ * サーバーに届かなかったときの終了コード。どのコマンドでも同じである。
+ *
+ * 届かないのは、つながらないときと、時間内に答えがないときである。
+ * アクセスキーを断られたときと、想定外の応答のときは、サーバーが答えているので 1 にする。
+ */
+const UNREACHABLE_EXIT_CODE = 5;
+
 /** 失敗で終えるときの終了コード。 */
-type ExitCode = 1 | 2 | (typeof WAIT_EXIT_CODES)[keyof typeof WAIT_EXIT_CODES];
+type ExitCode =
+  | 1
+  | 2
+  | (typeof WAIT_EXIT_CODES)[keyof typeof WAIT_EXIT_CODES]
+  | typeof UNREACHABLE_EXIT_CODE;
 
 /**
  * 利用者に見せて終える失敗。`afkctl` はこの例外を受けて、文と次の手を stderr に出し、終了コードを返す。
  *
- * 終了コード: 1 は実行時の失敗(つながらない、見つからない、入力の誤り)、2 は使い方の誤り。
- * 3 と 4 は、`afkctl wait` だけが使う(`WAIT_EXIT_CODES`)。
+ * 終了コード: 1 は実行時の失敗(見つからない、今はできない、入力の誤り)、2 は使い方の誤り。
+ * 3 と 4 は、`afkctl wait` だけが使う(`WAIT_EXIT_CODES`)。5 は、サーバーに届かない(`unreachable`)。
  */
 export class CliError extends Error {
   readonly exitCode: ExitCode;
@@ -61,4 +73,14 @@ export function usageError(message: string, hint?: string): CliError {
  */
 export function failure(message: string, hint?: string): CliError {
   return new CliError(message, 1, hint);
+}
+
+/**
+ * サーバーに届かなかった失敗(終了コード 5)を作る。
+ *
+ * @param message 何が起きたかの1文。
+ * @param hint 次にすることの文。
+ */
+export function unreachable(message: string, hint: string): CliError {
+  return new CliError(message, UNREACHABLE_EXIT_CODE, hint);
 }

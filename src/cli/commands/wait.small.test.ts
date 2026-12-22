@@ -34,6 +34,8 @@ type State = {
   readonly unreadable?: boolean;
   /** ファクトリーの状態を読むのに、かかる長さ(ミリ秒)。省けば、すぐに答える。 */
   readonly readMs?: number;
+  /** サーバーにつながらないか。 */
+  readonly down?: boolean;
 };
 
 const INPUT_NEEDED = {
@@ -83,6 +85,7 @@ async function wait(
         : json({ items: current().runs ?? [RUNNING] }),
     "GET /api/factory": () => {
       time += current().readMs ?? 0;
+      if (current().down === true) throw new Error("Unable to connect");
       return current().unreadable === true
         ? json({ error: "Internal Server Error" }, 500)
         : json(
@@ -391,6 +394,12 @@ describe("afkctl wait", () => {
       );
     },
   );
+
+  test("exits with 5 when the server cannot be reached for too long", async () => {
+    const result = await wait([{}, { down: true }]);
+
+    expect(result.code).toBe(5);
+  });
 });
 
 describe("afkctl wait without an item", () => {

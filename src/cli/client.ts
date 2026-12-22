@@ -1,6 +1,6 @@
 import { hc, type InferRequestType } from "hono/client";
 
-import { CliError, failure, usageError } from "@/cli/errors";
+import { CliError, failure, unreachable, usageError } from "@/cli/errors";
 import { excerpt } from "@/cli/lib/text";
 import type { AppType } from "@/server/presentation/api";
 import type { ConflictReason } from "@/server/presentation/conflict-reasons";
@@ -520,7 +520,7 @@ function transportFailure(
   if (error instanceof DOMException && error.name === "TimeoutError") {
     const hint =
       "サーバーが重いか、止まっているかもしれません。少し待ってもう一度試してください。";
-    return failure(
+    return unreachable(
       `afk-factory から、${waited(ms)}待っても答えがありませんでした（${base}）。`,
       changes
         ? `${hint}\n変更の操作はサーバーの側では済んでいるかもしれません。afkctl list か afkctl show で確かめてから、やり直してください。`
@@ -534,7 +534,7 @@ function transportFailure(
     );
   }
   // そのほかは、つながらなかったことにする。理由の文は、Bun の英語の文で、読んでも次の手が変わらないので、出さない。
-  return failure(
+  return unreachable(
     `afk-factory に接続できませんでした（${base}）。`,
     "サーバーを起動してください: bun start\n別の接続先は AFK_FACTORY_URL で指せます。",
   );

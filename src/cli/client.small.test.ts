@@ -1362,7 +1362,7 @@ describe("failures of the connection", () => {
     expect([error.message, error.hint, error.exitCode]).toEqual([
       "afk-factory に接続できませんでした（http://127.0.0.1:23500）。",
       "サーバーを起動してください: bun start\n別の接続先は AFK_FACTORY_URL で指せます。",
-      1,
+      5,
     ]);
   });
 
@@ -1668,7 +1668,7 @@ describe("the time to wait", () => {
 
     expect([error.message, error.exitCode]).toEqual([
       "afk-factory から、0.01秒待っても答えがありませんでした（http://127.0.0.1:23500）。",
-      1,
+      5,
     ]);
   });
 
