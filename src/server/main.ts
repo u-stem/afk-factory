@@ -416,7 +416,7 @@ const intervalTimers = { set: setInterval, clear: clearInterval };
 // 削除から30日を過ぎた行を消す間隔。サーバーと DB は1つのプロセスなので、別のジョブは立てない。
 const PURGE_INTERVAL_MS = 24 * 60 * 60 * 1000;
 
-// 前の評価で始めた見張りを止め、その子のプロセス(エージェント、git、gh、setup と checks)も止める関数を、ここに置く。
+// 前の評価で始めた見張りを止め、その子のプロセス(エージェント、git、gh、setup と checks と mutation)も止める関数を、ここに置く。
 // 残すと、閉じた接続で着手が走り、評価し直すたびに見張りが増えるため。
 const RUNNER_SLOT = Symbol.for("afk-factory.runner");
 

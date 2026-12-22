@@ -24,9 +24,9 @@ function withoutMiseInstalls(path: string): string {
 }
 
 /**
- * エージェントと、setup と checks のコマンドに渡す環境変数を組み立てる。
+ * エージェントと、setup と checks と mutation のコマンドに渡す環境変数を組み立てる。
  *
- * どちらも worktree の中で、作業するリポジトリのものを動かすので、同じ環境にする。
+ * どれも worktree の中で、作業するリポジトリのものを動かすので、同じ環境にする。
  * - `PATH` から、mise の `installs` のフォルダ(`/mise/installs/` を含む要素)を外す。ツールの版を、作業するリポジトリの指定に従わせるため
  * - `MISE_TRUSTED_CONFIG_PATHS` で、worktree の `mise.toml` を信頼させる。`[env]` があっても、mise が読めるようにするため
  *   - setup と checks で、そのリポジトリのコマンドをもう動かしているので、信頼の度合いは変わらない
@@ -89,7 +89,7 @@ export function agentEnv(options: {
 /**
  * エージェント(claude)に、モデルを呼んだ記録を送らせる環境変数を作る。
  *
- * `agentEnv` には混ぜない。`agentEnv` は、setup と checks のコマンドにも渡すため。
+ * `agentEnv` には混ぜない。`agentEnv` は、setup と checks と mutation のコマンドにも渡すため。
  * claude の起動(`request.telemetry` が null でないとき)にだけ、`agentEnv` の上に足す。
  * - `CLAUDE_CODE_ENABLE_TELEMETRY` で、テレメトリを有効にする
  * - `OTEL_LOGS_EXPORTER` で、ログだけを OTLP で送らせる。メトリクスとトレースの出力は、指定しないので、送らない
@@ -119,7 +119,7 @@ export function agentTelemetryEnv(
  * claude は、契約のログインで動くと、1時間の保存を選ぶ。書き込みの料金は、5分なら入力の1.25倍、1時間なら2倍である。
  * 1つのセッションの呼び出しは、ほとんどが数秒おきに続き、読むたびに保存が延びるので、5分で足りる。
  * 5分を超えて間が空くと、続きの最初の呼び出しで、会話を書き直す。
- * `agentEnv` には混ぜない。`agentEnv` は、setup と checks のコマンドにも渡すため。
+ * `agentEnv` には混ぜない。`agentEnv` は、setup と checks と mutation のコマンドにも渡すため。
  */
 export const AGENT_CACHE_ENV: Readonly<Record<string, string>> = {
   FORCE_PROMPT_CACHING_5M: "1",
@@ -132,7 +132,7 @@ const AGENT_SHELL = "/bin/zsh";
 /**
  * エージェント(claude)の Bash の道具のシェルを、利用者の個人の設定から切り離す環境変数を作る。
  *
- * `agentEnv` には混ぜない。`agentEnv` は、setup と checks のコマンドにも渡すため。
+ * `agentEnv` には混ぜない。`agentEnv` は、setup と checks と mutation のコマンドにも渡すため。
  * claude の起動にだけ、`agentEnv` の上に足す。
  * - `CLAUDE_CODE_SHELL` と `SHELL` で、シェルを `/bin/zsh` にする。利用者がどのシェルを使っていても、同じ動きにするため
  * - `CLAUDE_ENV_FILE` で、コマンドの前に読み込むファイル(`SHELL_ENV_FILE`)を渡す。claude が引き継いだ利用者の設定を打ち消し、標準入力を閉じる
