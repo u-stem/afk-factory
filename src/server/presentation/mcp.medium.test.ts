@@ -26,6 +26,7 @@ import { createGetMetricsSeries } from "@/server/application/get-metrics-series"
 import { createGetRepeatedFailures } from "@/server/application/get-repeated-failures";
 import { createGetWorkItem } from "@/server/application/get-work-item";
 import { createHoldWorkItem } from "@/server/application/hold-work-item";
+import { createIsMcpActionDone } from "@/server/application/is-mcp-action-done";
 import { createListFinishedWorkItems } from "@/server/application/list-finished-work-items";
 import { createListProducts } from "@/server/application/list-products";
 import { createListRuns } from "@/server/application/list-runs";
@@ -184,6 +185,10 @@ beforeEach(async () => {
     }),
     stopAutoRun: () => updateFactorySettings({ autoRun: false }),
     findWorkItemIdByNumber: (number) => repository.findIdByNumber(number),
+    isAlreadyDone: createIsMcpActionDone({
+      workItems: repository,
+      runs: runRepository,
+    }),
     listWorkItems: createListWorkItems({
       splits: createSqliteWorkItemSplitRepository(db),
       postMerge: createSqlitePostMergeWatchStore(db),
@@ -803,6 +808,77 @@ describe("the MCP entry with a real database", () => {
     expect([held, statusOf(id)]).toEqual(["on_hold", "todo"]);
   });
 
+  // クライアントは、答えを受け取る前に接続が切れると、同じ操作を呼び直す。
+  describe("a call that is repeated", () => {
+    // 進行中の実行を持つ項目を作る。実行が書く移り変わりと同じ値を、保存先に書く。
+    async function addRunning() {
+      const id = await addItem();
+      createSqliteRunRepository(db).add({
+        extensionRepository: null,
+        extensionSha: null,
+        id: "run-repeated",
+        workItemId: id,
+        attempt: 1,
+        repository: "acme/web",
+        branch: "feature/afk-1",
+        startedAt: new Date(),
+      });
+      createSqliteWorkItemRepository(db).setStatus(id, "todo", "running", {
+        at: new Date(),
+        actor: "factory",
+        reason: "start",
+        runId: "run-repeated",
+      });
+      return id;
+    }
+
+    async function twice(name: string, id: string) {
+      await call(name, { id });
+      return (await call(name, { id })).structuredContent;
+    }
+
+    test("succeeds for release_work_item", async () => {
+      const id = await addItem({ hold: true });
+
+      expect(await twice("release_work_item", id)).toEqual({ ok: true });
+    });
+
+    test("succeeds for pause_work_item", async () => {
+      const id = await addRunning();
+
+      expect(await twice("pause_work_item", id)).toEqual({ ok: true });
+    });
+
+    test("succeeds for resume_work_item", async () => {
+      const id = await addRunning();
+      await call("pause_work_item", { id });
+
+      expect(await twice("resume_work_item", id)).toEqual({ ok: true });
+    });
+
+    test("succeeds for cancel_work_item", async () => {
+      const id = await addRunning();
+
+      expect(await twice("cancel_work_item", id)).toEqual({ ok: true });
+    });
+
+    test("succeeds for uncancel_work_item", async () => {
+      const id = await addRunning();
+      await call("cancel_work_item", { id });
+
+      expect(await twice("uncancel_work_item", id)).toEqual({ ok: true });
+    });
+
+    test("tells the status of an item that is elsewhere", async () => {
+      const id = await addRunning();
+
+      expect(await failureOf("hold_work_item", { id })).toEqual({
+        isError: true,
+        body: { error: "Conflict", reason: "not_holdable", status: "running" },
+      });
+    });
+  });
+
   // 改善の提案は、ファクトリーが保留で足す。保留を解くことが承認で、人が決めるので、MCP の入口からは解けない。
   describe("a proposal that the factory added for a repeated failure", () => {
     function addProposal() {
@@ -835,7 +911,11 @@ describe("the MCP entry with a real database", () => {
 
       expect(await failureOf("release_work_item", { id })).toEqual({
         isError: true,
-        body: { error: "Conflict", reason: "not_releasable" },
+        body: {
+          error: "Conflict",
+          reason: "not_releasable",
+          status: "on_hold",
+        },
       });
     });
 
@@ -873,7 +953,11 @@ describe("the MCP entry with a real database", () => {
 
       expect(await failureOf("retry_work_item", { id })).toEqual({
         isError: true,
-        body: { error: "Conflict", reason: "not_retryable" },
+        body: {
+          error: "Conflict",
+          reason: "not_retryable",
+          status: "on_hold",
+        },
       });
     });
 
@@ -946,12 +1030,11 @@ describe("the MCP entry with a real database", () => {
     });
   });
 
-  test("refuses to hold an item that is already on hold", async () => {
+  test("answers a hold of an item that is already on hold with success", async () => {
     const id = await addItem({ hold: true });
 
-    expect(await failureOf("hold_work_item", { id })).toEqual({
-      isError: true,
-      body: { error: "Conflict", reason: "not_holdable" },
+    expect((await call("hold_work_item", { id })).structuredContent).toEqual({
+      ok: true,
     });
   });
 
@@ -993,7 +1076,11 @@ describe("the MCP entry with a real database", () => {
 
       expect(await failureOf("retry_work_item", { id })).toEqual({
         isError: true,
-        body: { error: "Conflict", reason: "not_retryable" },
+        body: {
+          error: "Conflict",
+          reason: "not_retryable",
+          status: "reported",
+        },
       });
     });
 
@@ -1010,7 +1097,11 @@ describe("the MCP entry with a real database", () => {
 
       expect(await failureOf("delete_work_item", { id })).toEqual({
         isError: true,
-        body: { error: "Conflict", reason: "not_deletable" },
+        body: {
+          error: "Conflict",
+          reason: "not_deletable",
+          status: "reported",
+        },
       });
     });
 
@@ -1094,7 +1185,7 @@ describe("the MCP entry with a real database", () => {
 
       expect(await failureOf(name, { id })).toEqual({
         isError: true,
-        body: { error: "Conflict", reason },
+        body: { error: "Conflict", reason, status: "awaiting_input" },
       });
     });
 

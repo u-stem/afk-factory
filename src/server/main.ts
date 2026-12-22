@@ -79,6 +79,7 @@ import { createHideSupersededReviews } from "@/server/application/hide-supersede
 import { createHoldWorkItem } from "@/server/application/hold-work-item";
 import { createInFlightWork } from "@/server/application/in-flight-work";
 import { createIntakeRound } from "@/server/application/intake-round";
+import { createIsMcpActionDone } from "@/server/application/is-mcp-action-done";
 import { createListCiFiles } from "@/server/application/list-ci-files";
 import { createListFinishedWorkItems } from "@/server/application/list-finished-work-items";
 import { createListProducts } from "@/server/application/list-products";
@@ -2362,6 +2363,11 @@ const mcp = createMcp(
     }),
     stopAutoRun: () => stopAutoRun({ autoRun: false }),
     findWorkItemIdByNumber: (number) => repository.findIdByNumber(number),
+    // 呼び直された状態の操作は、MCP の入口だけ、成功にする。画面と CLI は、断る。
+    isAlreadyDone: createIsMcpActionDone({
+      workItems: repository,
+      runs: runRepository,
+    }),
   },
   {
     authorize,

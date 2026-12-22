@@ -342,6 +342,7 @@ const MCP_USE_CASES: McpUseCases = {
   getRepeatedFailuresByKind: unused,
   stopAutoRun: unused,
   findWorkItemIdByNumber: unused,
+  isAlreadyDone: unused,
 };
 
 const ROW_FILE = "src/entry-parity.medium.test.ts";

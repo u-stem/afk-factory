@@ -577,6 +577,7 @@ function fakeUseCases(overrides: Partial<McpUseCases> = {}) {
       calls.push(["getFactory"]);
       return FACTORY;
     },
+    isAlreadyDone: () => false,
     findWorkItemIdByNumber: (number) => {
       calls.push(["findWorkItemIdByNumber", number]);
       if (number === 12) return ID;
@@ -1076,6 +1077,19 @@ describe("tools/list", () => {
     );
 
     expect(tool?.description).toContain("cannot be brought back");
+  });
+
+  test.each([
+    "hold_work_item",
+    "release_work_item",
+    "pause_work_item",
+    "resume_work_item",
+    "cancel_work_item",
+    "uncancel_work_item",
+  ])("tells the caller that %s can be called again", async (name) => {
+    const tool = (await listTools()).find((entry) => entry.name === name);
+
+    expect(tool?.description).toContain("Calling it again");
   });
 
   test("gives every tool a human title", async () => {
@@ -3597,9 +3611,82 @@ describe("tools/call: failures", () => {
 
     expect(await failureOf(useCases, name, args)).toEqual({
       isError: true,
-      body: { error: "Conflict", reason },
+      body: { error: "Conflict", reason, status: "todo" },
     });
   });
+
+  test("leaves the status out when the item of a refused action cannot be read", async () => {
+    const { useCases } = fakeUseCases({
+      moveWorkItem: () => ({ ok: false, reason: "anchor_not_found" }),
+      getWorkItem: () => undefined,
+    });
+
+    expect(
+      await failureOf(useCases, "move_work_item", {
+        id: ID,
+        afterId: OTHER_ID,
+      }),
+    ).toEqual({
+      isError: true,
+      body: { error: "Conflict", reason: "anchor_not_found" },
+    });
+  });
+
+  const REFUSED: readonly [string, string, Partial<McpUseCases>][] = [
+    [
+      "hold_work_item",
+      "hold",
+      { holdWorkItem: () => ({ ok: false, reason: "not_holdable" }) },
+    ],
+    [
+      "release_work_item",
+      "release",
+      { releaseWorkItem: () => ({ ok: false, reason: "not_releasable" }) },
+    ],
+    [
+      "pause_work_item",
+      "pause",
+      { pauseWorkItem: () => ({ ok: false, reason: "not_pausable" }) },
+    ],
+    [
+      "resume_work_item",
+      "resume",
+      { resumeWorkItem: () => ({ ok: false, reason: "not_resumable" }) },
+    ],
+    [
+      "cancel_work_item",
+      "cancel",
+      { cancelWorkItem: () => ({ ok: false, reason: "not_cancelable" }) },
+    ],
+    [
+      "uncancel_work_item",
+      "uncancel",
+      {
+        uncancelWorkItem: async () => ({ ok: false, reason: "not_undoable" }),
+      },
+    ],
+  ];
+
+  test.each(REFUSED)(
+    "answers %s with success when it is already done",
+    async (name, action, overrides) => {
+      const asked: unknown[][] = [];
+      const { useCases } = fakeUseCases({
+        ...overrides,
+        isAlreadyDone: (...args) => {
+          asked.push(args);
+          return true;
+        },
+      });
+
+      const result = await callTool(useCases, name, { id: ID });
+
+      expect([result.structuredContent, asked]).toEqual([
+        { ok: true },
+        [[action, ID]],
+      ]);
+    },
+  );
 
   test("returns a conflict with the limit when too many items are open", async () => {
     const { useCases } = fakeUseCases({
@@ -3636,7 +3723,7 @@ describe("tools/call: failures", () => {
       await failureOf(useCases, "move_work_item", { id: ID, afterId: "99" }),
     ).toEqual({
       isError: true,
-      body: { error: "Conflict", reason: "anchor_not_found" },
+      body: { error: "Conflict", reason: "anchor_not_found", status: "todo" },
     });
   });
 

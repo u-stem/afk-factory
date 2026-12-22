@@ -8,6 +8,10 @@ import type { CheckMcpWorkItemReadiness } from "@/server/application/check-mcp-w
 import type { DeleteMcpWorkItem } from "@/server/application/delete-mcp-work-item";
 import type { GetRepeatedFailures } from "@/server/application/get-repeated-failures";
 import type { WorkItemDetail } from "@/server/application/get-work-item";
+import type {
+  IsMcpActionDone,
+  RepeatableAction,
+} from "@/server/application/is-mcp-action-done";
 import type { ListedRun } from "@/server/application/list-runs";
 import { loggableError } from "@/server/application/loggable-error";
 import type { UpdateFactorySettings } from "@/server/application/update-factory-settings";
@@ -121,6 +125,8 @@ export type McpUseCases = Pick<
   readonly checkWorkItemReadiness: CheckMcpWorkItemReadiness;
   readonly deleteWorkItem: DeleteMcpWorkItem;
   readonly stopAutoRun: () => ReturnType<UpdateFactorySettings>;
+  /** 断られた操作が、もう済んでいるか。済んでいれば、呼び直しとして、成功を返す。 */
+  readonly isAlreadyDone: IsMcpActionDone;
   /** 通し番号の項目の ID。ない番号なら undefined。削除した項目の番号も引く。 */
   readonly findWorkItemIdByNumber: (number: number) => string | undefined;
 };
@@ -158,7 +164,7 @@ Model names in metrics are values sent by an agent run, limited in characters an
 Products, repositories, budgets, limits, CI decisions and pull request approvals are managed only on the user's screen and are not available here.
 Auto-run can be stopped here, but only the user can start it.
 The result text of an investigation is written by the agent and is never returned here; the user reads it on the screen.
-A failed call is an isError result. When the factory refuses, its text is JSON ({"error":…} or {"errors":…}); an invalid input, an unknown tool and an internal error are plain text, so check that the text starts with "{" before parsing it.`;
+A failed call is an isError result. When the factory refuses, its text is JSON ({"error":…} or {"errors":…}), and a refused action on a work item also tells the current status of the item; an invalid input, an unknown tool and an internal error are plain text, so check that the text starts with "{" before parsing it.`;
 
 const NOT_FOUND = { error: "Not Found" } as const;
 
@@ -266,17 +272,6 @@ async function respond(
     console.error("Unexpected error in the MCP entry:", loggableError(error));
     return INTERNAL_ERROR;
   }
-}
-
-// 成功か、理由で失敗するユースケースの結果。項目がなければ 404、ほかの理由は 409 と同じ形にして、理由も添える。
-function acknowledge(
-  result:
-    | { readonly ok: true }
-    | { readonly ok: false; readonly reason: ConflictReason | "not_found" },
-): CallToolResult {
-  if (result.ok) return success(acknowledged, { ok: true });
-  if (result.reason === "not_found") return failure(NOT_FOUND);
-  return failure({ error: "Conflict", reason: result.reason });
 }
 
 // 作業項目1件。分割は、承認した時刻と子の番号とごみ箱の子の数だけを、親は番号だけを返す。分割の指紋と、子の題は返さない。
@@ -563,6 +558,33 @@ function registerTools(
     return ref.toLowerCase();
   }
 
+  // 今の状態ではできない操作の失敗。呼んだ側が次の手を選べるよう、項目の今の状態を添える。項目が読めなければ、添えない。
+  function conflict(id: string, reason: ConflictReason): CallToolResult {
+    const status = useCases.getWorkItem(id)?.status;
+    return failure({
+      error: "Conflict",
+      reason,
+      ...(status === undefined ? {} : { status }),
+    });
+  }
+
+  // 成功か、理由で失敗するユースケースの結果。項目がなければ 404、ほかの理由は 409 と同じ形にして、理由と状態を添える。
+  // `repeatable` を渡すと、もう済んでいる操作の呼び直しは、成功にする。
+  function acknowledge(
+    id: string,
+    result:
+      | { readonly ok: true }
+      | { readonly ok: false; readonly reason: ConflictReason | "not_found" },
+    repeatable?: RepeatableAction,
+  ): CallToolResult {
+    if (result.ok) return success(acknowledged, { ok: true });
+    if (result.reason === "not_found") return failure(NOT_FOUND);
+    if (repeatable !== undefined && useCases.isAlreadyDone(repeatable, id)) {
+      return success(acknowledged, { ok: true });
+    }
+    return conflict(id, result.reason);
+  }
+
   // 項目の指定を ID にして、操作を呼ぶ。引けなければ、項目がないときの失敗にする。
   function withItem(
     ref: ItemRef,
@@ -844,7 +866,7 @@ function registerTools(
           // 前に置く項目が引けなければ、API と同じく、その項目がないときの断りにする。
           const anchorId = afterId === null ? null : resolveId(afterId);
           if (anchorId === undefined) {
-            return failure({ error: "Conflict", reason: "anchor_not_found" });
+            return conflict(itemId, "anchor_not_found");
           }
           // 自分自身の直後へは動かせない。API と同じく、形の違いとして断る。
           const body = moveWorkItemBody(itemId).safeParse({
@@ -853,7 +875,7 @@ function registerTools(
           if (!body.success) {
             return failure({ errors: toInvalidTypes(body.error) });
           }
-          return acknowledge(useCases.moveWorkItem(itemId, anchorId));
+          return acknowledge(itemId, useCases.moveWorkItem(itemId, anchorId));
         }),
       ),
   );
@@ -870,7 +892,9 @@ function registerTools(
     },
     ({ id }) =>
       respond(() =>
-        withItem(id, (itemId) => acknowledge(useCases.deleteWorkItem(itemId))),
+        withItem(id, (itemId) =>
+          acknowledge(itemId, useCases.deleteWorkItem(itemId)),
+        ),
       ),
   );
 
@@ -889,7 +913,10 @@ function registerTools(
       annotations: STARTS_WORK,
     },
     ({ id }) =>
-      respond(() => acknowledge(useCases.restoreWorkItem(id.toLowerCase()))),
+      respond(() => {
+        const itemId = id.toLowerCase();
+        return acknowledge(itemId, useCases.restoreWorkItem(itemId));
+      }),
   );
 
   server.registerTool(
@@ -905,7 +932,7 @@ function registerTools(
     ({ id }) =>
       respond(() =>
         withItem(id, async (itemId) =>
-          acknowledge(await useCases.retryWorkItem(itemId, "mcp")),
+          acknowledge(itemId, await useCases.retryWorkItem(itemId, "mcp")),
         ),
       ),
   );
@@ -915,14 +942,16 @@ function registerTools(
     {
       title: "Put a work item on hold",
       description:
-        "Put a waiting (todo) work item on hold so that it does not start. Its place in the queue is kept. Fails with reason not_holdable for items in another status.",
+        "Put a waiting (todo) work item on hold so that it does not start. Its place in the queue is kept. Calling it again on an item that is on hold succeeds. Fails with reason not_holdable for items in another status.",
       inputSchema: idInput,
       outputSchema: acknowledged,
       annotations: WRITE,
     },
     ({ id }) =>
       respond(() =>
-        withItem(id, (itemId) => acknowledge(useCases.holdWorkItem(itemId))),
+        withItem(id, (itemId) =>
+          acknowledge(itemId, useCases.holdWorkItem(itemId), "hold"),
+        ),
       ),
   );
 
@@ -931,14 +960,16 @@ function registerTools(
     {
       title: "Release a held work item",
       description:
-        "Put a work item that is on hold back in the queue, at the place it had. With auto-run on, it can start soon after. Fails with reason not_releasable for items in another status. Also fails with reason not_releasable for an item that the factory added for a repeated failure or for a new model (source improvement): releasing it approves the work, and only the user decides that.",
+        "Put a work item that is on hold back in the queue, at the place it had. With auto-run on, it can start soon after. Calling it again on an item that is already waiting (todo) succeeds. Fails with reason not_releasable for items in another status. Also fails with reason not_releasable for an item that the factory added for a repeated failure or for a new model (source improvement): releasing it approves the work, and only the user decides that.",
       inputSchema: idInput,
       outputSchema: acknowledged,
       annotations: STARTS_WORK,
     },
     ({ id }) =>
       respond(() =>
-        withItem(id, (itemId) => acknowledge(useCases.releaseWorkItem(itemId))),
+        withItem(id, (itemId) =>
+          acknowledge(itemId, useCases.releaseWorkItem(itemId), "release"),
+        ),
       ),
   );
 
@@ -947,14 +978,16 @@ function registerTools(
     {
       title: "Pause a work item",
       description:
-        "Pause a running work item. The agent stops, and the work is kept so that resume_work_item can continue it. Fails with reason not_pausable for items in another status.",
+        "Pause a running work item. The agent stops, and the work is kept so that resume_work_item can continue it. Calling it again on an item paused this way succeeds. Fails with reason not_pausable for items in another status, including one that the factory paused by itself.",
       inputSchema: idInput,
       outputSchema: acknowledged,
       annotations: WRITE,
     },
     ({ id }) =>
       respond(() =>
-        withItem(id, (itemId) => acknowledge(useCases.pauseWorkItem(itemId))),
+        withItem(id, (itemId) =>
+          acknowledge(itemId, useCases.pauseWorkItem(itemId), "pause"),
+        ),
       ),
   );
 
@@ -963,14 +996,16 @@ function registerTools(
     {
       title: "Resume a paused work item",
       description:
-        "Ask the factory to continue a paused work item. It continues when a slot is free, before waiting items. Fails with reason not_resumable for items that are not paused, including an item that waits for input (the user gives it input on the screen or with afkctl). A pause caused by changes to CI files needs the user's approval on the screen; resuming it here fails with not_resumable until the user approves it. A run that waits at the requirements check or the design check fails with not_resumable until the user approves it on the screen.",
+        "Ask the factory to continue a paused work item. It continues when a slot is free, before waiting items. Calling it again succeeds, also once the item is running. Fails with reason not_resumable for items that are neither paused nor running, including an item that waits for input (the user gives it input on the screen or with afkctl). A pause caused by changes to CI files needs the user's approval on the screen; resuming it here fails with not_resumable until the user approves it. A run that waits at the requirements check or the design check fails with not_resumable until the user approves it on the screen.",
       inputSchema: idInput,
       outputSchema: acknowledged,
       annotations: STARTS_WORK,
     },
     ({ id }) =>
       respond(() =>
-        withItem(id, (itemId) => acknowledge(useCases.resumeWorkItem(itemId))),
+        withItem(id, (itemId) =>
+          acknowledge(itemId, useCases.resumeWorkItem(itemId), "resume"),
+        ),
       ),
   );
 
@@ -979,7 +1014,7 @@ function registerTools(
     {
       title: "Cancel a work item",
       description:
-        "Cancel a running, paused or failed work item. A running agent is stopped. The item can be put back with uncancel_work_item or retry_work_item. Items in review end when their pull request is merged or closed on GitHub, so they cannot be canceled here (reason not_cancelable). An item that waits for input cannot be canceled here either; only the user can cancel it.",
+        "Cancel a running, paused or failed work item. A running agent is stopped. The item can be put back with uncancel_work_item or retry_work_item. Calling it again on a canceled item succeeds. Items in review end when their pull request is merged or closed on GitHub, so they cannot be canceled here (reason not_cancelable). An item that waits for input cannot be canceled here either; only the user can cancel it.",
       inputSchema: idInput,
       outputSchema: acknowledged,
       annotations: DESTRUCTIVE,
@@ -987,7 +1022,7 @@ function registerTools(
     ({ id }) =>
       respond(() =>
         withItem(id, (itemId) =>
-          acknowledge(useCases.cancelWorkItem(itemId, "mcp")),
+          acknowledge(itemId, useCases.cancelWorkItem(itemId, "mcp"), "cancel"),
         ),
       ),
   );
@@ -997,7 +1032,7 @@ function registerTools(
     {
       title: "Undo the cancel of a work item",
       description:
-        "Undo cancel_work_item. A work item canceled while running or paused becomes paused again, and resume_work_item continues it. Fails with reason not_undoable when it cannot be undone.",
+        "Undo cancel_work_item. A work item canceled while running or paused becomes paused again, and resume_work_item continues it. Calling it again right after it succeeded succeeds. Fails with reason not_undoable when it cannot be undone.",
       inputSchema: idInput,
       outputSchema: acknowledged,
       annotations: STARTS_WORK,
@@ -1005,7 +1040,11 @@ function registerTools(
     ({ id }) =>
       respond(() =>
         withItem(id, async (itemId) =>
-          acknowledge(await useCases.uncancelWorkItem(itemId)),
+          acknowledge(
+            itemId,
+            await useCases.uncancelWorkItem(itemId),
+            "uncancel",
+          ),
         ),
       ),
   );
