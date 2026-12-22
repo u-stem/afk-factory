@@ -1,4 +1,8 @@
 import {
+  type ConflictResolution,
+  isLinkedByConflictResolutions,
+} from "@/server/domain/conflict-resolution-chain";
+import {
   findingStateReason,
   findingSwitchReason,
 } from "@/server/domain/finding-fix-eligibility";
@@ -28,7 +32,7 @@ import {
  * - `pull_request_closed`: PR が、閉じられたか、マージされた
  * - `label_missing`: レビューを頼んだラベルが、PR から外された
  * - `label_not_yours`: ラベルを付けたのが、利用者でないと確かめられた
- * - `head_moved`: PR の先頭が、修正の実行が push したコミットと違う
+ * - `head_moved`: PR の先頭が、修正の実行が push したコミットと違い、ファクトリーの衝突の解消だけで進んだ先でもない
  * - `approved`: PR が承認済みである
  * - `auto_merge`: PR に自動マージが設定されている
  *
@@ -159,12 +163,12 @@ export function judgeFixRereviewFromRecords(
  * GitHub で読み直した PR から、再レビューを始めてよいかを決める。
  *
  * 設定とラベル(`findingSwitchReason`)と、先頭と承認と自動マージ(`findingStateReason`)は、修正の実行を始める確かめと、同じ関数を使う。
- * 先頭は、レビューした版ではなく、修正の実行が push したコミットと比べる。
+ * 先頭は、レビューした版ではなく、修正の実行が push したコミットと比べる。そこからファクトリーの衝突の解消だけで進んだ先頭は、動いていないものとして扱う(`isLinkedByConflictResolutions`)。
  * ラベルを付けた人を確かめられないときと、承認と自動マージを読めないときは、決めずに待つ。待つのは、`window_expired` までである。
  * 待つ理由は、`wait_label_unverified` と `wait_state_unreadable` で返す。画面が、待っている理由を出すため。
  * 「PR のレビュー」が切れているときも、待つ(`wait`)。理由は持たず、何も記録しない。
  *
- * @param input `pullRequest` は読み直した PR。`label` は、ラベルを確かめた結果。`pushedSha` は、修正の実行が push したコミット。`settings` は、設定の「指摘の自動修正」と「PR のレビュー」。
+ * @param input `pullRequest` は読み直した PR。`label` は、ラベルを確かめた結果。`pushedSha` は、修正の実行が push したコミット。`resolutions` は、この PR の、衝突の解消だけの実行の記録。`settings` は、設定の「指摘の自動修正」と「PR のレビュー」。
  * @returns 始めてよければ null。待つなら `wait` か `wait_` で始まる理由。始めなければ理由。
  */
 export function judgeFixRereviewFromPullRequest(input: {
@@ -187,6 +191,7 @@ export function judgeFixRereviewFromPullRequest(input: {
   readonly label:
     "trusted" | "label_missing" | "label_not_yours" | "label_unverified";
   readonly pushedSha: string;
+  readonly resolutions: readonly ConflictResolution[];
 }): FixRereviewRefusal | FixRereviewWait | null {
   if (input.pullRequest === null) return "pull_request_unreadable";
   if (input.pullRequest.state !== "open") return "pull_request_closed";
@@ -203,8 +208,11 @@ export function judgeFixRereviewFromPullRequest(input: {
       : "wait_label_unverified";
   }
   const { headSha, approved, autoMerge } = input.pullRequest;
+  const linked =
+    headSha !== null &&
+    isLinkedByConflictResolutions(input.pushedSha, headSha, input.resolutions);
   const state = findingStateReason({
-    reviewedHeadSha: input.pushedSha,
+    reviewedHeadSha: linked ? headSha : input.pushedSha,
     head: headSha ?? undefined,
     approved,
     autoMerge,
@@ -233,7 +241,7 @@ export type NitsFixFacts = {
     readonly findingIndex: number | null;
     readonly fixed: boolean;
   }[];
-  /** 修正の実行が、衝突の解消も頼まれていたか。 */
+  /** 修正の実行が、衝突の解消も行ったか、修正の push の後に、解消だけの実行が PR の先頭を進めたか。 */
   readonly resolvedConflict: boolean;
   /** 実行の間に受けたラベルの付け直しが残っているか。 */
   readonly relabelKept: boolean;
@@ -248,7 +256,7 @@ export type NitsFixFacts = {
  * - レビューを始めたときの CI に、失敗がない。失敗が指摘になっていないことがあり、直ったかを確かめるため
  * - 前のレビューの指摘が、すべて片づいている。片づいていない指摘は、直ったかを、もう一度確かめるため
  * - 修正の実行が、そのすべての指摘を運び、すべてに直したと答えた。見送りと回答は、もう一度判断させるため
- * - 修正の実行が、ほかの中身も、衝突の解消も運んでいない。`nits` より大きい変更が混ざるため
+ * - 修正の実行が、ほかの中身も、衝突の解消も運んでいない。修正の push の後に、解消の実行も挟まっていない。`nits` より大きい変更が混ざるため
  * - ラベルの付け直しが残っていない。人が、もう一度レビューすることを頼んでいるため
  *
  * @param facts 保存した記録から読んだ材料。
@@ -325,13 +333,13 @@ export type FixConsentFacts = {
 /**
  * 修正の後の再レビューで、同意した先頭に足す先頭を決める。
  *
- * ラベルに同意した先頭(`headShaAtLabel`)は、書き換えない。同意を、1歩だけ、修正の実行が push したコミットへ延ばす。延ばした同意は、方式を決める確かめだけに使う。
+ * ラベルに同意した先頭(`headShaAtLabel`)は、書き換えない。同意を、修正の実行が push したコミットへ延ばす。延ばした同意は、方式を決める確かめだけに使う。
  * 延ばすのは、次のすべてを満たすときだけである。1つでも外れるか、読めなければ、延ばさない(読むだけにする)。
  * - 修正の実行が、レビューの指摘を1件以上運んだ
  * - 運んだすべての指摘を書いたレビューが、コードを動かす方式(`executing`)だった
  * - 修正の実行が準備のときに知った PR の先頭が、運んだすべての指摘のレビューした先頭と同じだった
  * - 修正の実行が push したコミットの記録がある
- * 再レビューを準備するときに、PR の先頭が、このコミットと同じかは、方式を決める確かめ(`judgeReviewMode`)が行う。
+ * 再レビューを準備するときに、PR の先頭が、このコミットか、そこから衝突の解消だけで進んだ先かは、方式を決める確かめ(`judgeReviewMode`)が行う。
  *
  * @param facts 保存した記録から読んだ材料。
  * @returns 同意を延ばす先頭(修正の実行が push したコミット)。延ばさないなら null。
@@ -371,7 +379,7 @@ export type FixDiffFacts = {
  * 次のすべてを満たすときに、前のレビューの先頭を返す。1つでも外れれば null(PR 全体を読んで判断させる)。
  * - 前のレビューの結果を、再レビューの頼みに渡している(`trusted`)。渡さないときは、修正が変えた所を読ませていないため
  * - 前のレビューが、動かしてよいと判断し、コードを動かし始め、動かさない理由を書かなかった(`ranCode`)
- * - 同意を延ばす先頭(`fixConsentedHead`)が、今の先頭と同じである。つまり、今の先頭は、修正の実行が push したコミットである
+ * - 同意を延ばす先頭(`fixConsentedHead`)が、今の先頭と同じである。つまり、今の先頭は、修正の実行が push したコミットである。その後に解消の実行が先頭を進めていれば、方式はコードを動かすものでも、PR 全体で判断させる
  * - 修正の実行が準備のときに知った PR の先頭が、前のレビューの先頭と同じである
  * 3つ目と4つ目で、前のレビューの先頭から今の先頭までのコミットは、修正の実行が作ったもの(衝突の解消のマージを含む)だけになる。
  * 前のレビューの先頭が、今の先頭の祖先か(履歴が書き換えられていないか)は、記録では決められない。呼ぶ側が、複製で確かめる。

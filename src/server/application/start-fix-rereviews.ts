@@ -9,6 +9,7 @@ import type {
 import type { GithubReviewPullRequests } from "@/server/application/ports/github-review-pull-requests";
 import type { ProductRepository } from "@/server/application/ports/product-repository";
 import type { PullRequestHost } from "@/server/application/ports/pull-request-host";
+import type { RunRepository } from "@/server/application/ports/run-repository";
 import type { WorkItemRepository } from "@/server/application/ports/work-item-repository";
 import {
   canSkipFixRereview,
@@ -58,18 +59,19 @@ function isWait(
  * 5. 待つ間に、状況が変わったかもしれないので、記録だけの確かめを、同期でもう一度行う。待った後の確かめは、書き込みのトランザクションが、さらに行う(`FixRereviewStore.start`)
  * 6. 指摘が `nits` だけで、すべて直していれば(`canSkipFixRereview`)、再レビューを省き、レビューの項目を完了にして、判断(`nits_fixed`)を書く。履歴の理由は `review_nits_fixed` である。確認待ちに残すと、読む人の手間だけが増えるため
  * 7. ほかは、レビューの項目を待機中に戻し、判断を書く。履歴の理由は `rereview` である。着手の確かめを促す
- * 同意した先頭のコミットは、書き換えない。再レビューの準備が、修正の実行が push したコミットにだけ、同意を延ばして、方式を決める(`fixConsentedHead`)。
+ * 同意した先頭のコミットは、書き換えない。再レビューの準備が、修正の実行が push したコミットと、そこからファクトリーの衝突の解消だけで進んだ先頭に、同意を延ばして、方式を決める(`fixConsentedHead`、`judgeReviewMode`)。
  * 待つ場合は、何も書かない。期間(`POST_WINDOW_MS`)を過ぎれば、理由(`window_expired`)を書いて終える。
  * GitHub には、何も書かない。ログには、固定の文と、PR の場所と、理由だけを書く。
  * 1つの指摘の例外は、`onError` に渡し、次の指摘に進む。値が正しくない行も、その行だけを `onError` に渡す。
  *
- * @param deps 設定、判断の保存先、作業項目、プロダクト、GitHub から PR を読む ports、PR の状態を読む ports、時刻の ports、着手の確かめを促す関数、記録の出し先。
+ * @param deps 設定、判断の保存先、作業項目、実行、プロダクト、GitHub から PR を読む ports、PR の状態を読む ports、時刻の ports、着手の確かめを促す関数、記録の出し先。
  * @returns 1回分を流す関数。GitHub に問い合わせるので、数秒かかることがある。
  */
 export function createStartFixRereviews(deps: {
   readonly settings: Pick<FactorySettingsRepository, "get">;
   readonly store: FixRereviewStore;
   readonly workItems: Pick<WorkItemRepository, "findById">;
+  readonly runs: Pick<RunRepository, "listConflictResolutions">;
   readonly products: Pick<ProductRepository, "listIntakeProducts">;
   readonly github: Pick<GithubReviewPullRequests, "readPullRequest">;
   readonly pullRequests: Pick<PullRequestHost, "state">;

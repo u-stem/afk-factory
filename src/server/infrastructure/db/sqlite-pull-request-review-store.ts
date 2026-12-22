@@ -467,6 +467,7 @@ export function createSqlitePullRequestReviewStore(
           mode: pullRequestReviews.mode,
           trigger: pullRequestReviews.trigger,
           headSha: pullRequestReviews.headSha,
+          changes: pullRequestReviews.changes,
           executed: pullRequestReviews.executed,
           stopReason: pullRequestReviews.stopReason,
           reviewReport: runs.reviewReport,
@@ -502,6 +503,7 @@ export function createSqlitePullRequestReviewStore(
           previous = {
             reviewId: candidate.id,
             headSha: candidate.headSha,
+            changes: changesOf(candidate.changes),
             report: stored.report,
             // 修正の後の再レビューだけが、前のレビューの指摘への、修正の実行の答えを読む。
             answers:
