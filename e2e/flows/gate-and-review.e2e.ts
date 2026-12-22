@@ -93,10 +93,10 @@ test("the documents are approved on screen, and a change request starts a fix th
     ).toBeVisible({ timeout: RUN_MS });
     const [run] = await readRuns(factory.url, id);
     expect([
-      run?.requirements?.approvedAt !== null,
-      run?.design?.approvedAt !== null,
+      run?.requirements?.approvedAt,
+      run?.design?.approvedAt,
       (await readItem(factory.url, id)).status,
-    ]).toEqual([true, true, "in_review"]);
+    ]).toEqual([expect.any(String), expect.any(String), "in_review"]);
   });
 
   await test.step("request a change from the dialog, and the item returns to review", async () => {
@@ -127,5 +127,9 @@ test("the documents are approved on screen, and a change request starts a fix th
         { timeout: RUN_MS },
       )
       .toEqual([2, [CHANGE_REQUEST], "in_review"]);
+    // 画面も、確認待ちの操作に戻る。消えていく間の古いボタン(aria-disabled)は、数えない。
+    await expect(
+      page.getByRole("button", { name: "修正依頼・質問", disabled: false }),
+    ).toBeVisible({ timeout: RUN_MS });
   });
 });
