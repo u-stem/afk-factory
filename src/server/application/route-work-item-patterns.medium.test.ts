@@ -1242,32 +1242,47 @@ describe("a change during the judgement", () => {
   });
 });
 
-describe("an update through MCP during the judgement", () => {
-  // 本物の更新のユースケースで、つないだモデルの更新を起こす。
-  function editThroughMcp(
-    repository: WorkItemRepository,
-    changes: { readonly title?: string; readonly description?: string },
-  ) {
-    const update = createUpdateWorkItem({
-      repository,
-      products: { findById: () => undefined },
-      pullRequests: {
-        findByWorkItem: () => undefined,
-        pullRequestCancelReason: () => null,
-      },
-      runs: { listByWorkItem: () => [] },
-      inputRequests: { findOpen: () => undefined },
-      clock: { now: () => T1 },
-    });
-    expect(update("item-a", changes, "mcp")).toEqual({ ok: true });
-  }
+type Changes = {
+  readonly title?: string;
+  readonly description?: string;
+  readonly startAfter?: Date;
+};
 
+// 本物の更新のユースケースで、入口からの更新を起こす。
+function editThrough(
+  entry: "human" | "mcp",
+  repository: WorkItemRepository,
+  changes: Changes,
+  at: Date,
+) {
+  const update = createUpdateWorkItem({
+    repository,
+    products: { findById: () => undefined },
+    pullRequests: {
+      findByWorkItem: () => undefined,
+      pullRequestCancelReason: () => null,
+    },
+    runs: { listByWorkItem: () => [] },
+    inputRequests: { findOpen: () => undefined },
+    clock: { now: () => at },
+  });
+  expect(update("item-a", changes, entry)).toEqual({ ok: true });
+}
+
+// つないだモデルの更新。
+function editThroughMcp(
+  repository: WorkItemRepository,
+  changes: Changes,
+  at = T1,
+) {
+  editThrough("mcp", repository, changes, at);
+}
+
+describe("an update through MCP during the judgement", () => {
   function judgedWhileEdited(
     source: WorkItemSource,
     outcomes: readonly AgentOutcome[],
-    changes: Parameters<typeof editThroughMcp>[1] = {
-      description: "Rewritten",
-    },
+    changes: Changes = { description: "Rewritten" },
   ) {
     const made = world({
       outcomes,
@@ -1357,6 +1372,84 @@ describe("an update through MCP during the judgement", () => {
     await round();
 
     expect(judgementOf(repository, "item-a").chosenBy).toBeNull();
+  });
+});
+
+describe.each(["github_issue", "mcp"] as const)(
+  "an item from %s that is held, rewritten through MCP and released",
+  (source) => {
+    // 保留、MCP の変更、解除を、文と時刻を変えながら繰り返し、そのたびに判断の回を流す。
+    async function repeat({ repository, round }: ReturnType<typeof world>) {
+      for (const [index, at] of [T1, T2, LATER].entries()) {
+        const deps = { workItems: repository, clock: { now: () => at } };
+        expect(createHoldWorkItem(deps)("item-a")).toEqual({ ok: true });
+        editThroughMcp(repository, { description: `Rewritten ${index}` }, at);
+        expect(createReleaseWorkItem(deps)("item-a")).toEqual({ ok: true });
+        await round();
+      }
+    }
+
+    // 選びが残らない失敗で確かめる。選びがあると、印によらず判断されないため。
+    test("is judged only once, however often that is repeated", async () => {
+      const made = world({ outcomes: [failed("timed_out")] });
+      addItem(made.repository, "item-a", { source });
+
+      await made.round();
+      await repeat(made);
+
+      expect(made.calls.requests).toHaveLength(1);
+    });
+
+    // 判断する前の更新は、印を書かない。解除の後に、最初の1回の判断を受ける。
+    test("is judged only once when it was not judged before the hold", async () => {
+      const made = world({ outcomes: [failed("timed_out")] });
+      addItem(made.repository, "item-a", { source });
+
+      await repeat(made);
+
+      expect(made.calls.requests).toHaveLength(1);
+    });
+
+    // 人が文を直した後の判断し直しは、つないだモデルの更新では消えない。
+    test("is judged once more when a human edited the text before the MCP update", async () => {
+      const made = world({
+        outcomes: [failed("timed_out"), failed("timed_out")],
+      });
+      const { repository, round, calls } = made;
+      addItem(repository, "item-a", { source });
+      await round();
+
+      const deps = { workItems: repository, clock: { now: () => T1 } };
+      expect(createHoldWorkItem(deps)("item-a")).toEqual({ ok: true });
+      editThrough("human", repository, { description: "Edited" }, T1);
+      editThroughMcp(repository, { startAfter: LATER }, T2);
+      expect(createReleaseWorkItem(deps)("item-a")).toEqual({ ok: true });
+      await round();
+      await round();
+
+      expect(calls.requests).toHaveLength(2);
+    });
+  },
+);
+
+describe("an item deleted after the judgement", () => {
+  test("is not judged again when it is restored", async () => {
+    const { repository, router, round, calls } = world({
+      outcomes: [failed("timed_out")],
+    });
+    addItem(repository, "item-a");
+    const deleteWorkItem = createDeleteWorkItem({
+      repository,
+      patternJudging: router,
+      clock: { now: () => T1 },
+    });
+
+    await round();
+    expect(deleteWorkItem("item-a")).toEqual({ ok: true });
+    expect(repository.restore("item-a", T2)).toBe(true);
+    await round();
+
+    expect(calls.requests).toHaveLength(1);
   });
 });
 

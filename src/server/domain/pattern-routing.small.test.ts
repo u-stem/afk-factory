@@ -485,11 +485,59 @@ describe("patternMarkAfterUpdate", () => {
     ).toBeNull();
   });
 
-  test("does not move the mark of an Issue item on hold", () => {
+  describe.each<WorkItemStatus>(["todo", "on_hold", "failed", "canceled"])(
+    "an MCP update of an Issue item that is %s",
+    (status) => {
+      test("moves the mark, so that the item is not judged again", () => {
+        expect(
+          patternMarkAfterUpdate(
+            withNext({ title: "Other", status }, { entry: "mcp" }),
+          ),
+        ).toEqual(AFTER);
+      });
+
+      // 待機中の項目だけは、判断を待っていても、新しい印を書く。
+      const marksUnjudged = status === "todo";
+
+      test(`${marksUnjudged ? "marks" : "does not mark"} an item that was not judged yet`, () => {
+        const base = input();
+
+        expect(
+          patternMarkAfterUpdate(
+            input({
+              entry: "mcp",
+              current: { ...base.current, patternJudgedAt: null },
+              next: {
+                ...base.next,
+                title: "Other",
+                status,
+                patternJudgedAt: null,
+              },
+            }),
+          ),
+        ).toEqual(marksUnjudged ? AFTER : null);
+      });
+
+      test(`${marksUnjudged ? "replaces" : "keeps"} the mark of the text before a human edit`, () => {
+        const stale = new Date("2026-11-01T00:00:00.000Z");
+        const base = input();
+
+        expect(
+          patternMarkAfterUpdate(
+            input({
+              entry: "mcp",
+              current: { ...base.current, patternJudgedAt: stale },
+              next: { ...base.next, status, patternJudgedAt: stale },
+            }),
+          ),
+        ).toEqual(marksUnjudged ? AFTER : stale);
+      });
+    },
+  );
+
+  test("does not move the mark when a human edits the text of an Issue item on hold", () => {
     expect(
-      patternMarkAfterUpdate(
-        withNext({ title: "Other", status: "on_hold" }, { entry: "mcp" }),
-      ),
+      patternMarkAfterUpdate(withNext({ title: "Other", status: "on_hold" })),
     ).toEqual(BEFORE);
   });
 
