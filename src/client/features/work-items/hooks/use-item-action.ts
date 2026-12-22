@@ -17,6 +17,7 @@ import {
   releaseWorkItem,
   requestConflictResolution,
   requestMergedAudit,
+  requestRereview,
   requestReviewPost,
   resumeWorkItem,
   retryWorkItem,
@@ -34,6 +35,7 @@ import {
   itemActionFailureOf,
   uncancelFailureOf,
 } from "@/client/features/work-items/lib/item-actions";
+import { rereviewFailureOf } from "@/client/features/work-items/lib/rereview-request";
 import { reviewPostFailureOf } from "@/client/features/work-items/lib/review-post-request";
 import { usePendingDelay } from "@/client/hooks/use-pending-delay";
 import { focusMainHeadingIfLost } from "@/client/lib/main-content";
@@ -329,6 +331,52 @@ export function useRequestReviewPostAction(
     () => askReviewPost(router, id, runId),
     [router, id, runId],
   );
+  return useSerializedAction(send);
+}
+
+// 再レビューを頼んでいる途中の項目は、重ねて頼まない。
+const requestRereviewOnce = createKeyedSingleFlight<string>();
+
+// 省いて完了にした再レビューを頼む。失敗は、エラーのトーストで知らせる。
+// 頼んだ結果は、知らせの帯の文が再レビューの待ちに替わることで伝わるので、トーストは出さない。
+function askRereview(router: Router, id: string): Promise<void> {
+  return requestRereviewOnce(id, async () => {
+    const result = await requestRereview(id);
+    if (result.ok) {
+      // 読み直しに失敗しても、操作はできている。
+      await router.invalidate().catch(() => undefined);
+      // 押したボタンは、帯の文が替わると、なくなる。行き場を失ったフォーカスを、見出しへ移す。
+      focusMainHeadingIfLost();
+      return;
+    }
+    const failure = rereviewFailureOf(result);
+    // 今の状態では頼めなかったときは、読み直して今の状態を出してから知らせる。
+    if (failure.reload) await router.invalidate().catch(() => undefined);
+    // 読み直した画面から、押したボタンが消えることがある。行き場を失ったフォーカスを、見出しへ移す。
+    focusMainHeadingIfLost();
+    if (failure.retry) {
+      notifyRetryableError(failure.message, () => {
+        void askRereview(router, id);
+      });
+      return;
+    }
+    notifyError(failure.message);
+  });
+}
+
+/**
+ * 省いて完了にした再レビューを頼む操作を返す。詳細の知らせの帯の「もう一度レビューする」が使う。
+ *
+ * 成功したら、読み直しを待って終える。トーストは出さない。帯の文が替わることで伝わるため。
+ * 失敗したら、エラーのトーストで知らせる。今の状態では頼めなかったときは、読み直してから知らせる。
+ * GitHub で PR を読めなかったときと、通信かサーバーの失敗は、トーストに「もう一度試す」を置く。
+ *
+ * @param id 作業項目の ID。
+ * @returns `useItemAction` と同じ、送っている途中か、保存中の表示を出すか、始める関数。
+ */
+export function useRequestRereviewAction(id: string): ActionControl {
+  const router = useRouter();
+  const send = useCallback(() => askRereview(router, id), [router, id]);
   return useSerializedAction(send);
 }
 

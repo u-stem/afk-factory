@@ -1,4 +1,13 @@
-import { and, asc, desc, eq, isNotNull, isNull } from "drizzle-orm";
+import {
+  and,
+  asc,
+  desc,
+  eq,
+  gte,
+  inArray,
+  isNotNull,
+  isNull,
+} from "drizzle-orm";
 
 import type {
   FixRereviewRead,
@@ -19,7 +28,10 @@ import {
   isWorkItemStatus,
   type WorkItemStatus,
 } from "@/server/domain/work-item";
-import type { StatusChangeReason } from "@/server/domain/work-item-status";
+import type {
+  StatusActor,
+  StatusChangeReason,
+} from "@/server/domain/work-item-status";
 import type { AppDatabase } from "@/server/infrastructure/db/open-database";
 import {
   changeRequestEntries,
@@ -30,6 +42,7 @@ import {
   reviewHandoffs,
   runs,
   workItems,
+  workItemStatusChanges,
 } from "@/server/infrastructure/db/schema";
 import { recordStatusChange } from "@/server/infrastructure/db/sqlite-work-item-repository";
 import { parseStoredReviewReport } from "@/server/infrastructure/review-report";
@@ -43,6 +56,12 @@ const FIX_TRIGGER: ReviewTrigger = "fix";
 const REREVIEW: StatusChangeReason = "rereview";
 const NITS_FIXED: FixRereviewOutcome = "nits_fixed";
 const REVIEW_NITS_FIXED: StatusChangeReason = "review_nits_fixed";
+const REREVIEW_REQUESTED: StatusChangeReason = "rereview_requested";
+// 元の項目の履歴で、PR の終わりを取り込んだことを表す理由。
+const PULL_REQUEST_ENDED: readonly StatusChangeReason[] = [
+  "pr_merged",
+  "pr_closed",
+];
 const FIX_REPLY: ChangeRequestReplyKind = "fix";
 const SUCCEEDED = "succeeded";
 
@@ -252,8 +271,16 @@ export function createSqliteFixRereviewStore(
       .map(({ read }) => read);
   }
 
-  // 判断を書き、確認待ちのレビューの項目を移す。1つのトランザクションにする。IMMEDIATE で始める理由は、`move` と同じ。
-  // 判断が既にあるか、項目を移せなければ、何も書かない。
+  // 再レビューの受け取り待ちを、PR に書く。
+  function awaitRereview(tx: Transaction, pullRequestId: string): void {
+    tx.update(githubPullRequests)
+      .set({ rereviewTrigger: FIX_TRIGGER })
+      .where(eq(githubPullRequests.githubNodeId, pullRequestId))
+      .run();
+  }
+
+  // 判断を書き、レビューの項目を移す。1つのトランザクションにする。IMMEDIATE で始める理由は、`move` と同じ。
+  // 判断が `move.from` のものでないか、項目を移せなければ、何も書かない。
   function decideAndMove(
     input: {
       readonly reviewRunId: string;
@@ -262,6 +289,12 @@ export function createSqliteFixRereviewStore(
       readonly at: Date;
     },
     move: {
+      /** 今の判断と項目の状態。判断が null なら、まだ判断していない。 */
+      readonly from: {
+        readonly outcome: FixRereviewOutcome | null;
+        readonly status: "reported" | "done";
+      };
+      readonly actor: StatusActor;
       readonly outcome: FixRereviewOutcome;
       readonly status: "todo" | "done";
       readonly reason: StatusChangeReason;
@@ -272,18 +305,21 @@ export function createSqliteFixRereviewStore(
     const { reviewRunId, fixRunId, reviewItemId, at } = input;
     return db.transaction(
       (tx) => {
-        const undecided = tx
+        const { from } = move;
+        const decidable = tx
           .select({ runId: reviewHandoffs.runId })
           .from(reviewHandoffs)
           .where(
             and(
               eq(reviewHandoffs.runId, reviewRunId),
               eq(reviewHandoffs.outcome, HANDED_OFF),
-              isNull(reviewHandoffs.fixRereviewOutcome),
+              from.outcome === null
+                ? isNull(reviewHandoffs.fixRereviewOutcome)
+                : eq(reviewHandoffs.fixRereviewOutcome, from.outcome),
             ),
           )
           .get();
-        if (undecided === undefined) return "already";
+        if (decidable === undefined) return "already";
         const moved = tx
           .update(workItems)
           .set({
@@ -293,16 +329,16 @@ export function createSqliteFixRereviewStore(
           .where(
             and(
               eq(workItems.id, reviewItemId),
-              eq(workItems.status, "reported"),
+              eq(workItems.status, from.status),
               isNull(workItems.deletedAt),
             ),
           )
           .returning({ id: workItems.id })
           .all();
         if (moved.length === 0) return "item_moved";
-        recordStatusChange(tx, reviewItemId, "reported", move.status, {
+        recordStatusChange(tx, reviewItemId, from.status, move.status, {
           at,
-          actor: "factory",
+          actor: move.actor,
           reason: move.reason,
           runId: null,
         });
@@ -353,21 +389,112 @@ export function createSqliteFixRereviewStore(
 
     start({ pullRequestId, ...input }) {
       const result = decideAndMove(input, {
+        from: { outcome: null, status: "reported" },
+        actor: "factory",
         outcome: STARTED,
         status: "todo",
         reason: REREVIEW,
-        also: (tx) => {
-          tx.update(githubPullRequests)
-            .set({ rereviewTrigger: FIX_TRIGGER })
-            .where(eq(githubPullRequests.githubNodeId, pullRequestId))
-            .run();
-        },
+        also: (tx) => awaitRereview(tx, pullRequestId),
       });
       return result === "moved" ? "started" : result;
     },
 
+    restart({ pullRequestId, ...input }) {
+      const result = decideAndMove(input, {
+        from: { outcome: NITS_FIXED, status: "done" },
+        actor: "human",
+        outcome: STARTED,
+        status: "todo",
+        reason: REREVIEW_REQUESTED,
+        also: (tx) => awaitRereview(tx, pullRequestId),
+      });
+      return result === "moved" ? "started" : result;
+    },
+
+    findSkipped(reviewItemId) {
+      const last = db
+        .select({ reason: workItemStatusChanges.reason })
+        .from(workItemStatusChanges)
+        .where(eq(workItemStatusChanges.workItemId, reviewItemId))
+        .orderBy(desc(workItemStatusChanges.id))
+        .get();
+      if (last?.reason !== REVIEW_NITS_FIXED) return undefined;
+      const row = db
+        .select({
+          reviewRunId: reviewHandoffs.runId,
+          fixRunId: reviewHandoffs.fixRereviewRunId,
+          pullRequestId: githubPullRequests.githubNodeId,
+          repository: githubPullRequests.repositoryFullName,
+          number: githubPullRequests.number,
+          url: githubPullRequests.url,
+          pullRequestItemId: githubPullRequests.workItemId,
+        })
+        .from(reviewHandoffs)
+        .innerJoin(runs, eq(runs.id, reviewHandoffs.runId))
+        .innerJoin(workItems, eq(workItems.id, runs.workItemId))
+        .innerJoin(pullRequestReviews, eq(pullRequestReviews.runId, runs.id))
+        .innerJoin(
+          githubPullRequests,
+          eq(githubPullRequests.githubNodeId, pullRequestReviews.githubNodeId),
+        )
+        .where(
+          and(
+            eq(workItems.id, reviewItemId),
+            eq(workItems.status, "done"),
+            isNull(workItems.deletedAt),
+            eq(reviewHandoffs.outcome, HANDED_OFF),
+            eq(reviewHandoffs.fixRereviewOutcome, NITS_FIXED),
+          ),
+        )
+        .orderBy(desc(reviewHandoffs.fixRereviewDecidedAt))
+        .get();
+      // 元の項目を完全に消すと、修正の実行も消える。push したコミットが分からないので、頼めない。
+      if (row === undefined || row.fixRunId === null) return undefined;
+      const fix = db
+        .select({
+          pushedSha: runs.pushedSha,
+          finishedAt: runs.finishedAt,
+          workItemId: runs.workItemId,
+        })
+        .from(runs)
+        .where(eq(runs.id, row.fixRunId))
+        .get();
+      if (fix === undefined || fix.pushedSha === null) return undefined;
+      // 修正の実行は、元の項目の今の PR に push した。その後に取り込んだ PR の終わりは、この PR のものである。
+      const ended =
+        fix.finishedAt !== null &&
+        db
+          .select({ id: workItemStatusChanges.id })
+          .from(workItemStatusChanges)
+          .where(
+            and(
+              eq(workItemStatusChanges.workItemId, fix.workItemId),
+              inArray(workItemStatusChanges.reason, [...PULL_REQUEST_ENDED]),
+              gte(workItemStatusChanges.changedAt, fix.finishedAt),
+            ),
+          )
+          .get() !== undefined;
+      return {
+        reviewRunId: row.reviewRunId,
+        reviewItemId,
+        currentReview:
+          latestRunId(reviewItemId) === row.reviewRunId &&
+          row.pullRequestItemId === reviewItemId,
+        pullRequest: {
+          id: row.pullRequestId,
+          repository: row.repository,
+          number: row.number,
+          url: row.url,
+        },
+        fixRun: { id: row.fixRunId, pushedSha: fix.pushedSha },
+        pullRequestEnded: ended,
+      };
+    },
+
     finishWithoutRereview(input) {
       const result = decideAndMove(input, {
+        from: { outcome: null, status: "reported" },
+        actor: "factory",
         outcome: NITS_FIXED,
         status: "done",
         reason: REVIEW_NITS_FIXED,

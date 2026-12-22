@@ -171,6 +171,7 @@ ln -s <リポジトリ>/bin/afkctl ~/.bun/bin/afkctl
 | `afkctl retry <項目>...`                                     | 失敗、入力待ち、中止の項目と、確認待ちの調査を、待機中に戻してやり直す        |
 | `afkctl confirm <項目> --run <回>`                           | 確認待ちの調査とレビューと、マージの後の CI の問題を、確かめて完了にする      |
 | `afkctl post-review <項目> --run <回>`                       | 投稿していないレビューを、結果を読んで GitHub に投稿する                      |
+| `afkctl request-rereview <項目>`                             | 指摘が NITS だけだったので省いた再レビューを始める                            |
 | `afkctl request-audit <項目>`                                | 完了した項目の、マージした PR の監査を頼む                                    |
 | `afkctl continue <項目> [--note <文>]`                       | 入力待ちの項目に、補足を渡して続ける                                          |
 | `afkctl complete-no-change <項目> [--keep-issue]`            | 手つかずで止まった入力待ちの項目を、変更不要で完了にする                      |
@@ -930,6 +931,27 @@ afkctl post-review 16 --run 1
     - 報告は古い版についての文なので、書きません
     - `afkctl retry <項目>` で、レビューをもう一度行えます
   - GitHub で PR を読めなかった
+- MCP の入口には、この操作はありません（[mcp.md](./mcp.md) の「渡していない操作」）
+
+### 省いた再レビューを始める
+
+指摘が NITS だけで、直した後の再レビューを省いて完了にした項目を、もう一度レビューします。
+画面の「状況」のタブの帯にある「もう一度レビューする」と同じ操作です。
+
+```bash
+afkctl show 16
+afkctl request-rereview 16
+```
+
+- レビューの項目を1つだけ指します
+  - 番号か、ID の頭で指します
+- 頼めるかは、`afkctl show <項目>` の、完了の理由の下に出ます
+  - 頼めるときだけ、`もう一度レビューするなら: afkctl request-rereview <項目>` の行が出ます
+- 成功すると、同じ項目が待機中に戻ります
+  - 費用は、レビューの実行1回分かかります
+- 頼める条件は、[pull-request-reviews.md](./pull-request-reviews.md) の「省いた再レビューを始める」にあります
+- 条件に当たらないときは、何も変えずに理由を出し、終了コード 1 で止まります
+  - GitHub で PR を読めなかったときも、同じです
 - MCP の入口には、この操作はありません（[mcp.md](./mcp.md) の「渡していない操作」）
 
 ### マージした PR の監査を頼む

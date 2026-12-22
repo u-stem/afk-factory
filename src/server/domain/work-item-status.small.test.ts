@@ -86,6 +86,21 @@ describe("canTransition", () => {
   test.each(REJECTED)("rejects %s to %s", (from, to) => {
     expect(canTransition(from, to)).toBe(false);
   });
+
+  test.each(["retry", "rereview", "undo_cancel"] as const)(
+    "rejects done to todo with another reason (%s)",
+    (reason) => {
+      expect(canTransition("done", "todo", reason)).toBe(false);
+    },
+  );
+
+  test("opens no other pair with the reason of asking for the skipped re-review", () => {
+    expect(
+      REJECTED.filter(([from, to]) =>
+        canTransition(from, to, "rereview_requested"),
+      ),
+    ).toEqual([["done", "todo"]]);
+  });
 });
 
 describe("isStatusChangeReason", () => {
@@ -96,6 +111,7 @@ describe("isStatusChangeReason", () => {
     ["the reason of completing without a change", "no_change_needed"],
     ["the reason of completing a review without findings", "review_clean"],
     ["the reason of completing a review after nits", "review_nits_fixed"],
+    ["the reason of asking for the skipped re-review", "rereview_requested"],
     ["the reason of completing an audit without findings", "audit_clean"],
     [
       "the reason of completing an audit that only the factory is to fix",

@@ -11,6 +11,7 @@ import {
   isFixRereviewOutcome,
   judgeFixRereviewFromPullRequest,
   judgeFixRereviewFromRecords,
+  judgeSkippedRereview,
   type NitsFixFacts,
 } from "@/server/domain/finding-fix-rereview";
 import { POST_WINDOW_MS } from "@/server/domain/post-attempt";
@@ -36,6 +37,29 @@ function facts(
     ...overrides,
   };
 }
+
+describe("judgeSkippedRereview", () => {
+  const ON = { reviewFindingFix: true, pullRequestReview: true };
+
+  test.each([
+    ["every condition holds", ON, true, null],
+    [
+      "the setting of the review is off",
+      { ...ON, pullRequestReview: false },
+      true,
+      "settings_off",
+    ],
+    [
+      "the setting of the finding fix is off",
+      { ...ON, reviewFindingFix: false },
+      true,
+      "settings_off",
+    ],
+    ["another review took its place", ON, false, "superseded"],
+  ] as const)("answers when %s", (_case, settings, currentReview, expected) => {
+    expect(judgeSkippedRereview({ settings, currentReview })).toBe(expected);
+  });
+});
 
 describe("judgeFixRereviewFromRecords", () => {
   test("goes on to read the pull request when every condition holds", () => {

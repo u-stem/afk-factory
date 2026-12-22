@@ -48,6 +48,8 @@ const REASONS = {
     "Completing a stop that waits for input, without a change, is the user's own judgement that the conclusion of the agent is right. An agent that could do it would end its own stops, clear the cap of the review backlog by itself, and accept its own conclusion without a human reading it.",
   human_review_post:
     "Posting a review that the factory did not post publishes text under the GitHub account of the user. The press of the user is the consent for that one post, and an agent that could give it would write to GitHub without the setting of the posting.",
+  human_rereview_request:
+    "Asking for the re-review that the factory skipped starts one more run of the agent, which costs the money and the time of the user. The press of the user is the choice to spend it, and an agent that could ask would start reviews that the factory decided to be unnecessary.",
   human_audit_request:
     "Asking for an audit of a merged pull request starts one more run of the agent that the user did not otherwise start. The press of the user is the consent for that one run, and an agent that could ask would spend the money and the time of the user on audits that no setting allows, and could pick the pull requests that it wants looked at or not looked at.",
   human_issue_review:
@@ -165,6 +167,12 @@ const OPERATIONS: Readonly<Record<string, Row>> = {
 
   // 投稿していないレビューを、人が押して、あとから GitHub に投稿する。CLI は、画面と同じ立場で出す。MCP の入口には出さない。
   "POST /work-items/:id/review-post": { cli: true, mcp: "human_review_post" },
+
+  // 細かい指摘だけで省いた再レビューを、人が選んで始める。CLI は、画面と同じ立場で出す。MCP の入口には出さない。
+  "POST /work-items/:id/rereview": {
+    cli: true,
+    mcp: "human_rereview_request",
+  },
 
   // マージした PR の監査を、人が押して頼む。CLI は、画面と同じ立場で出す。MCP の入口には出さない。
   "POST /work-items/:id/audit": { cli: true, mcp: "human_audit_request" },
@@ -314,6 +322,7 @@ const API_USE_CASES: ApiUseCases = {
   closeAndCancelWorkItem: unused,
   confirmWorkItem: unused,
   requestReviewPost: unused,
+  requestRereview: unused,
   requestMergedAudit: unused,
   acknowledgeIssueChanges: unused,
   continueWorkItem: unused,
@@ -459,6 +468,7 @@ const CALLS: Readonly<{
   confirm: (api) => api.confirm(ID, ID),
   requestAudit: (api) => api.requestAudit(ID),
   requestReviewPost: (api) => api.requestReviewPost(ID, ID),
+  requestRereview: (api) => api.requestRereview(ID),
   continueWorkItem: (api) => api.continueWorkItem(ID, ID, "Use the second."),
   completeNoChange: (api) => api.completeNoChange(ID, ID, true),
   requestChanges: (api) => api.requestChanges(ID, "Rename the helper."),

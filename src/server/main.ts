@@ -124,6 +124,7 @@ import { createRepositoryConfigs } from "@/server/application/repository-configs
 import { createRequestChanges } from "@/server/application/request-changes";
 import { createRequestConflictResolution } from "@/server/application/request-conflict-resolution";
 import { createRequestMergedAudit } from "@/server/application/request-merged-audit";
+import { createRequestRereview } from "@/server/application/request-rereview";
 import { createRequestReviewPost } from "@/server/application/request-review-post";
 import { createResolveReviewOrigin } from "@/server/application/resolve-review-origin";
 import { createResolveSettledReviewThreads } from "@/server/application/resolve-settled-review-threads";
@@ -1864,6 +1865,7 @@ const apiUseCases: ApiUseCases = {
     reviewLinks,
     settings: settingsRepository,
     findingFixes: findingFixProgress,
+    fixRereviews: fixRereviewStore,
     clock: systemClock,
   }),
   updateWorkItem: createUpdateWorkItem({
@@ -2171,6 +2173,18 @@ const apiUseCases: ApiUseCases = {
     github: githubReviewPullRequestsForRequest,
     clock: systemClock,
     onRequested: pullRequestReviewSoon,
+  }),
+  // 人が「もう一度レビューする」を押したときだけ、省いて完了にした再レビューを始める。MCP の入口には渡さない。費用のかかる再レビューを、人が選んで始める操作だからである。
+  requestRereview: createRequestRereview({
+    settings: settingsRepository,
+    store: fixRereviewStore,
+    workItems: repository,
+    products: productRepository,
+    github: githubReviewPullRequestsForRequest,
+    pullRequests,
+    clock: systemClock,
+    onMayStart: startSoon,
+    log: logLine,
   }),
   // 人が、元の Issue の変化を確認済みにするときだけ。MCP の入口には渡さない。知らせは、人に文を見せるためにあるので、エージェントが消せると隠せてしまう。
   acknowledgeIssueChanges: createAcknowledgeIssueChanges({

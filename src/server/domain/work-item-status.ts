@@ -3,7 +3,7 @@ import type { WorkItemStatus } from "@/server/domain/work-item";
 
 // 状態の遷移の表。キーが今の状態で、値が次に移れる状態。
 // 履歴に書いてよい(from, to)の組の SSOT で、状態の書き込みが、書く前に確かめる。
-// 表にない状態(done)は、どこへも移れない。
+// 表にない状態(done)は、どこへも移れない。例外は、省いた再レビューを人が頼んだときだけである(`REOPENING_REASON`)。
 // 一時停止から一時停止へは、状態を変えずに、履歴の1行と実行の変更だけを書く組である。
 // push の承認と、門の文書の承認と、門のやり直しが書く。
 // 中止から一時停止と失敗と入力待ちへは、利用者の中止を元に戻すときだけ移る。中止の前の状態へ戻す。
@@ -114,6 +114,7 @@ const OWN_STATUS_CHANGE_REASONS = [
   "no_change_needed",
   "issue_closed",
   "rereview",
+  "rereview_requested",
   "pr_taken",
   "review_clean",
   "review_nits_fixed",
@@ -157,6 +158,7 @@ const OWN_STATUS_CHANGE_REASONS = [
  * `issue_closed` は、Issue から足した項目の Issue が、着手する前に閉じられたため、ファクトリーが待機中か保留から中止にしたとき。
  * `pr_taken` は、削除から戻したレビューの項目が、準備のときに、新しい項目が同じ PR をレビューしていると分かって、ファクトリーが中止にしたとき。
  * `rereview` は、レビューの項目が、ファクトリーの指摘への返信か、ラベルの付け直しを受けて、確認待ちから待機中に戻ったとき。
+ * `rereview_requested` は、省いた修正の後の再レビューを、人が頼んで、レビューの項目が完了から待機中に戻ったとき。完了から移る、ただ1つの理由である。
  * `pr_merged` と `pr_closed` は、レビューの項目の確認待ちから完了へ、ファクトリーが移したときにも使う。
  * 再レビューを待っている項目(待機中か保留で、結果が出た実行がある)が、PR の終わりで完了へ移るときも同じである。
  * `review_clean` は、レビューの項目の確認待ちから完了へ、ファクトリーが移したとき。レビューが何も見つけず、GitHub に書き終えている。人の `confirmed` と、見分けるための理由である。
@@ -181,15 +183,23 @@ export function isStatusChangeReason(
   );
 }
 
+// 完了から待機中へ移せる、ただ1つの理由。表に組を足すと、「やり直す」など、ほかの操作も完了の項目を戻せてしまうので、理由で分ける。
+const REOPENING_REASON: StatusChangeReason = "rereview_requested";
+
 /**
  * 作業項目の状態を、`from` から `to` へ移してよいかを答える。
  *
+ * 完了から待機中へは、省いた再レビューを人が頼んだとき(`rereview_requested`)だけ移せる。理由を渡さなければ、移せない。
+ *
  * @param from 今の状態。
  * @param to 移したい状態。
+ * @param reason 移す理由。操作を受けられるかだけを確かめるときは省く。
  */
 export function canTransition(
   from: WorkItemStatus,
   to: WorkItemStatus,
+  reason?: StatusChangeReason,
 ): boolean {
+  if (from === "done" && to === "todo") return reason === REOPENING_REASON;
   return TRANSITIONS.get(from)?.has(to) ?? false;
 }

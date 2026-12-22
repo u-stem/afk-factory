@@ -122,6 +122,7 @@ export function DetailRunsTab({
         items={configIssueItems}
         omittedText={omittedIssuesText}
         target={target}
+        rereviewItemId={item.rereviewRequestable ? item.id : null}
       />
       {/* 入力待ちのカード。止まった項目の、エージェントの最後の文と、確かめたことを見せ、補足を受けて「続ける」。 */}
       <InputRequestCard

@@ -493,7 +493,7 @@ export const REVIEW_POST_CONFLICT_TEXTS = {
 /** 投稿を頼む操作が、断られた理由。 */
 export type ReviewPostConflict = keyof typeof REVIEW_POST_CONFLICT_TEXTS;
 
-/** GitHub で PR を読めず、投稿を頼めなかったときの文。何も変えていないので、もう一度頼める。 */
+/** GitHub で PR を読めず、投稿か再レビューを頼めなかったときの文。何も変えていないので、もう一度頼める。 */
 export const REVIEW_POST_READ_FAILED_TEXT =
   "GitHub で PR を読めませんでした。もう一度お試しください。";
 
@@ -517,7 +517,61 @@ export function reviewPostConflictOf(body: unknown): ReviewPostConflict {
 }
 
 /**
- * 投稿を頼む操作の 503 の本文が、GitHub で PR を読めなかったことを言うかを答える。
+ * 省いた再レビューを、人が「もう一度レビューする」で頼む操作が、断られたときの文。画面と `afkctl` が同じ文を使う。
+ *
+ * - `not_rereviewable`: 今は頼めない(省いて完了にしたままの項目でない、もう頼んだ、PR の今のレビューでない)
+ * - `rereview_settings_off`: 「PR のレビュー」か「指摘の自動修正」が切れている
+ * - `pull_request_not_open`: PR が閉じられたか、マージされたか、GitHub が返さない
+ * - `head_moved`: PR の先頭が、修正の実行が push したコミットから動いた
+ * - `pull_request_approved`、`auto_merge_enabled`: PR が承認済みか、自動マージが設定されている
+ * - `label_missing`、`label_not_yours`、`label_unverified`: レビューを頼んだラベルが、利用者の付けたものとして確かめられない
+ */
+export const REREVIEW_CONFLICT_TEXTS = {
+  not_rereviewable: "この項目はいま再レビューを頼めません。",
+  rereview_settings_off:
+    "「PR のレビュー」か「指摘の自動修正」が切れているので再レビューを頼めません。",
+  pull_request_not_open: "PR が開いていないので再レビューを頼めません。",
+  head_moved:
+    "PR の先頭が修正の push したコミットから動いたので再レビューを頼めません。",
+  pull_request_approved: "PR が承認済みなので再レビューを頼めません。",
+  auto_merge_enabled:
+    "PR に自動マージが設定されているので再レビューを頼めません。",
+  label_missing: "PR のラベルが外されているので再レビューを頼めません。",
+  label_not_yours:
+    "PR のラベルを付けたのが利用者でないので再レビューを頼めません。",
+  label_unverified:
+    "PR のラベルを付けた人を確かめられないので再レビューを頼めません。",
+} as const satisfies Partial<Record<ConflictReason, string>>;
+
+/** 再レビューを頼む操作が、断られた理由。 */
+export type RereviewConflict = keyof typeof REREVIEW_CONFLICT_TEXTS;
+
+// `not_rereviewable` は、ここにない理由の既定なので載せない。
+const REREVIEW_REASONS = {
+  rereview_settings_off: "rereview_settings_off",
+  pull_request_not_open: "pull_request_not_open",
+  head_moved: "head_moved",
+  pull_request_approved: "pull_request_approved",
+  auto_merge_enabled: "auto_merge_enabled",
+  label_missing: "label_missing",
+  label_not_yours: "label_not_yours",
+  label_unverified: "label_unverified",
+} as const satisfies Partial<Record<ConflictReason, RereviewConflict>>;
+
+/**
+ * 再レビューを頼む操作の 409 の本文から、断られた理由を読む。
+ *
+ * 知らない理由と、読めない本文は、`not_rereviewable` として扱う。画面は読み直すので、今の状態が出る。
+ *
+ * @param body 409 の本文を JSON として読んだ値。信頼しない値として扱う。
+ * @returns 断られた理由。
+ */
+export function rereviewConflictOf(body: unknown): RereviewConflict {
+  return readConflict(REREVIEW_REASONS, body, "not_rereviewable");
+}
+
+/**
+ * 投稿か再レビューを頼む操作の 503 の本文が、GitHub で PR を読めなかったことを言うかを答える。
  *
  * @param body 503 の本文を JSON として読んだ値。信頼しない値として扱う。
  */

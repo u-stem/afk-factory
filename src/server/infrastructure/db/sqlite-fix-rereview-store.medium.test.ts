@@ -889,6 +889,186 @@ describe("finishWithoutRereview", () => {
   });
 });
 
+// 指摘を直した後に、再レビューを省いて完了にした項目を足す。
+function skipRereview(): string {
+  addOrigin();
+  const reviewRunId = addReview();
+  handOffAndFix(reviewRunId);
+  store.finishWithoutRereview({
+    reviewRunId,
+    fixRunId: "run-fix",
+    reviewItemId: "review",
+    at: FIX_FINISHED,
+  });
+  return reviewRunId;
+}
+
+describe("findSkipped", () => {
+  test("returns the review that was finished without a re-review", () => {
+    const reviewRunId = skipRereview();
+
+    expect(store.findSkipped("review")).toEqual({
+      reviewRunId,
+      reviewItemId: "review",
+      currentReview: true,
+      pullRequest: {
+        id: "PR_1",
+        repository: "acme/blog",
+        number: 7,
+        url: "https://github.com/acme/blog/pull/7",
+      },
+      fixRun: { id: "run-fix", pushedSha: PUSHED },
+      pullRequestEnded: false,
+    });
+  });
+
+  test("returns nothing for a review whose re-review was not skipped", () => {
+    addOrigin();
+    handOffAndFix(addReview());
+
+    expect(store.findSkipped("review")).toBeUndefined();
+  });
+
+  test("returns nothing for an item that is done for another reason", () => {
+    skipRereview();
+    db.run(
+      sql`UPDATE work_item_status_changes SET reason = 'review_clean' WHERE work_item_id = 'review'`,
+    );
+
+    expect(store.findSkipped("review")).toBeUndefined();
+  });
+
+  test("returns nothing for a deleted item", () => {
+    skipRereview();
+    db.run(sql`UPDATE work_items SET deleted_at = 1 WHERE id = 'review'`);
+
+    expect(store.findSkipped("review")).toBeUndefined();
+  });
+
+  test("returns nothing when the fix run is gone", () => {
+    skipRereview();
+    db.run(sql`UPDATE review_handoffs SET fix_rereview_run_id = NULL`);
+
+    expect(store.findSkipped("review")).toBeUndefined();
+  });
+
+  test("returns nothing when the fix run has no pushed commit", () => {
+    skipRereview();
+    db.run(sql`UPDATE runs SET pushed_sha = NULL WHERE id = 'run-fix'`);
+
+    expect(store.findSkipped("review")).toBeUndefined();
+  });
+
+  test("says the review is not the current one when the pull request belongs to another item", () => {
+    skipRereview();
+    createSqliteWorkItemRepository(db).add(workItem("another"));
+    db.run(sql`UPDATE github_pull_requests SET work_item_id = 'another'`);
+
+    expect(store.findSkipped("review")?.currentReview).toBe(false);
+  });
+
+  test.each(["pr_merged", "pr_closed"])(
+    "says the pull request ended after the factory took that in (%s)",
+    (reason) => {
+      skipRereview();
+      db.run(
+        sql`INSERT INTO work_item_status_changes (work_item_id, from_status, to_status, actor, reason, changed_at) VALUES ('origin', 'in_review', 'done', 'factory', ${reason}, ${FIX_FINISHED.getTime()})`,
+      );
+
+      expect(store.findSkipped("review")?.pullRequestEnded).toBe(true);
+    },
+  );
+});
+
+describe("restart", () => {
+  function restart(reviewRunId: string) {
+    return store.restart({
+      reviewRunId,
+      fixRunId: "run-fix",
+      reviewItemId: "review",
+      pullRequestId: "PR_1",
+      at: new Date(FIX_FINISHED.getTime() + 1000),
+    });
+  }
+
+  test("moves the finished item back to todo and waits for a re-review after a fix", () => {
+    const reviewRunId = skipRereview();
+
+    const result = restart(reviewRunId);
+
+    expect({
+      result,
+      item: db.values(
+        sql`SELECT status, finished_at FROM work_items WHERE id = 'review'`,
+      ),
+      decision: db.values(
+        sql`SELECT fix_rereview_outcome, fix_rereview_run_id FROM review_handoffs WHERE run_id = ${reviewRunId}`,
+      ),
+      trigger: db.values(
+        sql`SELECT rereview_trigger FROM github_pull_requests WHERE github_node_id = 'PR_1'`,
+      ),
+    }).toEqual({
+      result: "started",
+      item: [["todo", null]],
+      decision: [["started", "run-fix"]],
+      trigger: [["fix"]],
+    });
+  });
+
+  test("writes the history with its own reason, moved by a person", () => {
+    restart(skipRereview());
+
+    expect(
+      db.values(
+        sql`SELECT from_status, to_status, actor, reason FROM work_item_status_changes WHERE work_item_id = 'review' ORDER BY id DESC LIMIT 1`,
+      ),
+    ).toEqual([["done", "todo", "human", "rereview_requested"]]);
+  });
+
+  test("starts only once", () => {
+    const reviewRunId = skipRereview();
+    restart(reviewRunId);
+
+    expect(restart(reviewRunId)).toBe("already");
+  });
+
+  test("leaves no skipped re-review to ask for again", () => {
+    restart(skipRereview());
+
+    expect({
+      skipped: store.findSkipped("review"),
+      undecided: undecided(),
+    }).toEqual({ skipped: undefined, undecided: [] });
+  });
+
+  test("writes nothing when the item is no longer done", () => {
+    const reviewRunId = skipRereview();
+    db.run(sql`UPDATE work_items SET status = 'reported' WHERE id = 'review'`);
+
+    const result = restart(reviewRunId);
+
+    expect({
+      result,
+      item: db.values(sql`SELECT status FROM work_items WHERE id = 'review'`),
+      decision: db.values(
+        sql`SELECT fix_rereview_outcome, fix_rereview_run_id FROM review_handoffs WHERE run_id = ${reviewRunId}`,
+      ),
+      trigger: db.values(
+        sql`SELECT rereview_trigger FROM github_pull_requests WHERE github_node_id = 'PR_1'`,
+      ),
+      history: db.values(
+        sql`SELECT reason FROM work_item_status_changes WHERE work_item_id = 'review' AND reason = 'rereview_requested'`,
+      ),
+    }).toEqual({
+      result: "item_moved",
+      item: [["reported"]],
+      decision: [["nits_fixed", "run-fix"]],
+      trigger: [[null]],
+      history: [],
+    });
+  });
+});
+
 describe("listByWorkItem", () => {
   test("says pending while the fix run pushed and nothing was decided", () => {
     addOrigin();

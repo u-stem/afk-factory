@@ -216,8 +216,9 @@ function assertTransition(
   id: string,
   from: WorkItemStatus,
   to: WorkItemStatus,
+  reason: StatusChange["reason"],
 ): void {
-  if (!canTransition(from, to)) {
+  if (!canTransition(from, to, reason)) {
     throw new Error(
       `Work item ${id} cannot change its status from ${from} to ${to}`,
     );
@@ -235,7 +236,7 @@ export function recordStatusChange(
   to: WorkItemStatus,
   change: StatusChange,
 ): void {
-  assertTransition(id, from, to);
+  assertTransition(id, from, to, change.reason);
   // drizzle は、書く列が1つもない更新を例外にする。書く値のない変更は、実行に触れない。
   if (
     change.run !== undefined &&
@@ -1092,7 +1093,7 @@ export function createSqliteWorkItemRepository(
       // 更新日時は変えない。状態は項目自身の値ではなく、ファクトリーの進み具合であるため。
       // 今の状態を条件に含め、読んでから書くまでの間に状態が変わっても、上書きしない。
       // 表にない組は、今の状態に関わらず、先に例外にする。
-      assertTransition(id, from, to);
+      assertTransition(id, from, to, change.reason);
       return db.transaction(
         (tx) => {
           if (lostCleanup(tx, change)) return false;
@@ -1112,7 +1113,7 @@ export function createSqliteWorkItemRepository(
 
     finish(id, from, to, change) {
       // 書き方の理由は `setStatus` と同じ。
-      assertTransition(id, from, to);
+      assertTransition(id, from, to, change.reason);
       return db.transaction(
         (tx) => {
           if (lostCleanup(tx, change)) return false;
@@ -1266,7 +1267,7 @@ export function createSqliteWorkItemRepository(
     approveSplit({ parentId, children, change }) {
       // 確かめと書き込みを、1つのトランザクションにする。IMMEDIATE で始める理由は `move` と同じ。
       // 状態を条件に含め、読んでから書くまでの間に、中止かほかの承認が入っても、上書きしない。
-      assertTransition(parentId, "paused", "awaiting_children");
+      assertTransition(parentId, "paused", "awaiting_children", change.reason);
       return db.transaction(
         (tx) => {
           const gated = tx

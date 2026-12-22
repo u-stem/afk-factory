@@ -31,6 +31,7 @@ import {
   requestChanges,
   requestConflictResolution,
   requestMergedAudit,
+  requestRereview,
   requestReviewPost,
   restoreWorkItem,
   resumeWorkItem,
@@ -466,6 +467,7 @@ describe("operations that read a 409 tolerantly", () => {
   const operations = [
     ["confirmWorkItem", () => confirmWorkItem(ID, RUN), "run_changed"],
     ["requestReviewPost", () => requestReviewPost(ID, RUN), "head_moved"],
+    ["requestRereview", () => requestRereview(ID), "label_missing"],
     [
       "continueWorkItem",
       () => continueWorkItem(ID, "input-1", ""),
@@ -618,6 +620,21 @@ describe("requestMergedAudit", () => {
       ok: false,
       reason: "network",
     });
+  });
+});
+
+describe("requestRereview", () => {
+  test.each([
+    [204, undefined, { ok: true }],
+    [404, undefined, NOT_FOUND],
+    [400, undefined, SERVER],
+    [500, undefined, SERVER],
+    [503, { code: "read_failed" }, { ok: false, reason: "read_failed" }],
+    [503, { code: "other" }, SERVER],
+  ])("answers %d with %j as %j", async (status, body, expected) => {
+    stubFetch(answerOf(status, body));
+
+    expect<unknown>(await requestRereview(ID)).toEqual(expected);
   });
 });
 

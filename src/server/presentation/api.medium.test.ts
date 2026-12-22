@@ -397,6 +397,7 @@ beforeEach(() => {
       ...ports,
     }),
     requestReviewPost: async () => ({ ok: true }),
+    requestRereview: async () => ({ ok: true }),
     acknowledgeIssueChanges: createAcknowledgeIssueChanges({
       workItems: repository,
       issues: createSqliteIssueIntakeStore(db, () => {}),
@@ -431,6 +432,7 @@ beforeEach(() => {
       splits: createSqliteWorkItemSplitRepository(db),
     }),
     getWorkItem: createGetWorkItem({
+      fixRereviews: createSqliteFixRereviewStore(db),
       splits: createSqliteWorkItemSplitRepository(db),
       findingFixes,
       repository,
@@ -1078,6 +1080,7 @@ describe("assembled API", () => {
         review: null,
         audit: null,
         auditRequestable: false,
+        rereviewRequestable: false,
         originItem: null,
         cause: null,
         defects: [],
@@ -1182,6 +1185,7 @@ describe("assembled API", () => {
         },
         audit: null,
         auditRequestable: false,
+        rereviewRequestable: false,
         originItem: null,
       },
       { review: null, originItem: { id: origin, number: 1 } },

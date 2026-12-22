@@ -239,6 +239,8 @@ export function toDetailResponse(item: WorkItemDetail) {
           },
     // 「監査する」を受けられるか。サーバーが決める。画面と CLI が、頼む操作を出すかを決める。MCP の入口には出さない。
     auditRequestable: item.auditRequestable,
+    // 「もう一度レビューする」を受けられるか。サーバーが決める。画面と CLI が、頼む操作を出すかを決める。MCP の入口には出さない。
+    rereviewRequestable: item.rereviewRequestable,
     // レビューの項目が持つ、レビューする PR を作った項目へのリンク。ファクトリーが作った PR でなければ null。画面と CLI が、元の項目へのリンクを出す。MCP の入口には出さない。
     originItem:
       item.originItem === null

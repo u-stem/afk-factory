@@ -212,6 +212,7 @@ beforeEach(async () => {
       splits: createSqliteWorkItemSplitRepository(db),
     }),
     getWorkItem: createGetWorkItem({
+      fixRereviews: createSqliteFixRereviewStore(db),
       splits: createSqliteWorkItemSplitRepository(db),
       findingFixes,
       repository,

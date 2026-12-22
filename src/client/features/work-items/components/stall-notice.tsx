@@ -10,6 +10,7 @@ import { TextParts } from "@/client/components/text-parts";
 import { Button } from "@/client/components/ui/button";
 import type { WorkItemStatus } from "@/client/features/work-items/api/work-items-api";
 import { StatusIcon } from "@/client/features/work-items/components/kind-status-label";
+import { RereviewButton } from "@/client/features/work-items/components/rereview-button";
 import type { SettingsTarget } from "@/client/features/work-items/lib/settings-link";
 import { usePrefersReducedMotion } from "@/client/hooks/use-reduced-motion";
 import { MOTION_BUTTON_TRANSITION, tapMotion } from "@/client/lib/motion";
@@ -29,6 +30,7 @@ const MotionLink = createLink(m.a);
  * 項目は文の片の並びで、名前の片はコードの字体で出す(`TextParts`)。
  * `omittedText` があれば、並びの最後に、控えめな色の1行として足す。並べきれなかった誤りの場所の数に使う(`omittedConfigIssuesText`)。
  * `target` があれば、文の後に「プロダクトの設定を開く」を置き、そのプロダクトの設定の画面の、リポジトリの行へ移る。設定の画面で解く印のときだけ渡す(`settingsTarget`)。
+ * `rereviewItemId` があれば、同じ場所に「もう一度レビューする」を置き、その項目の再レビューを頼む。サーバーが頼めると決めたときだけ渡す(`rereviewRequestable`)。
  * 状況のタブの本文の先頭、回の並びの上に置く。説明のタブには出さない。
  * 枠の出入りは高さごと動かす。文が替わるときは、前の文を一度に置き換え、新しい文がその場で現れる。
  * 文の行の数が変わるときも、高さを動かす(`HeightReveal`)。
@@ -42,6 +44,7 @@ export function StallNotice({
   items,
   omittedText,
   target,
+  rereviewItemId,
 }: {
   status: WorkItemStatus;
   text: string | undefined;
@@ -49,6 +52,7 @@ export function StallNotice({
   items: readonly (readonly TextPart[])[];
   omittedText: string | undefined;
   target: SettingsTarget | null;
+  rereviewItemId: string | null;
 }) {
   const reduceMotion = usePrefersReducedMotion();
   return (
@@ -66,7 +70,7 @@ export function StallNotice({
             >
               {/* 状態、文、移る先のどれかが替わったら、アイコンと文と操作を一緒に置き換える。 */}
               <StateSwap
-                swapKey={`${status} ${text} ${items.map(partsKey).join("\u0001")} ${omittedText ?? ""} ${target?.productId ?? ""} ${target?.repository ?? ""}`}
+                swapKey={`${status} ${text} ${items.map(partsKey).join("\u0001")} ${omittedText ?? ""} ${target?.productId ?? ""} ${target?.repository ?? ""} ${rereviewItemId ?? ""}`}
                 className="flex flex-wrap items-center gap-x-4 gap-y-2"
               >
                 {/* 狭い幅では、文と項目の並びに行の幅をすべて取らせ、操作を下の行に送る。 */}
@@ -103,6 +107,12 @@ export function StallNotice({
                     </div>
                   )}
                 </div>
+                {rereviewItemId !== null && (
+                  // 置き場所は、下の「プロダクトの設定を開く」と同じである。完了の項目は設定の画面で解く印を持たないので、2つは並ばない。
+                  <div className="max-sm:ml-6.5">
+                    <RereviewButton itemId={rereviewItemId} />
+                  </div>
+                )}
                 {target !== null && (
                   // 広い幅では文と同じ行の右端に、狭い幅では下の行の、文の左端(アイコンと隙間の分だけ右)に置く。
                   // 設定の画面から戻ったときは、このリンクがフォーカスを受ける(data-arrival-focus、use-focus-on-navigation.ts)。

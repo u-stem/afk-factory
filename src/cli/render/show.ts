@@ -71,7 +71,10 @@ import {
   hasGithubEntry,
   WITHDRAW_GITHUB_NOTE,
 } from "@/shared/request-entry-text";
-import { runHandoffLine } from "@/shared/review-handoff-text";
+import {
+  REREVIEW_ASK_LABEL,
+  runHandoffLine,
+} from "@/shared/review-handoff-text";
 import { reviewStateText } from "@/shared/review-link-text";
 import {
   rereviewFacts,
@@ -266,6 +269,16 @@ function attributes(
         doneReasonText(detail));
   if (note !== undefined) {
     pairs.push([{ text: "" }, { text: note, paint: style.dim }]);
+  }
+  // サーバーが頼めると決めた(`rereviewRequestable`)ときだけ、完了の理由の下に、省いた再レビューを頼むコマンドを添える。
+  if (detail.rereviewRequestable) {
+    pairs.push([
+      { text: "" },
+      {
+        text: `${REREVIEW_ASK_LABEL}なら: afkctl request-rereview ${detail.number}`,
+        paint: style.dim,
+      },
+    ]);
   }
   // 要件か設計の確認を待っている項目には、承認は画面でするとだけ添える。CLI に承認の操作はない。
   // 待っているかは、画面の「要件の確認」「設計の確認」の節と同じ判断(`gateOf`)で決める。承認を断られる状態では、承認の案内を出さない。

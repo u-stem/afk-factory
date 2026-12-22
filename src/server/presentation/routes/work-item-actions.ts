@@ -121,6 +121,21 @@ export function workItemActionRoutes(useCases: ApiUseCases) {
       },
     )
     .post(
+      "/work-items/:id/rereview",
+      pathParams(idPath),
+      jsonBody(emptyBody),
+      async (c) => {
+        const result = await useCases.requestRereview(c.req.valid("param").id);
+        if (result.ok) return c.body(null, 204);
+        if (result.reason === "not_found") return c.json(NOT_FOUND, 404);
+        // 投稿を頼む操作と同じく、GitHub で PR を読めなかったときは 503 にする。何も変えていない。
+        if (result.reason === "read_failed") {
+          return c.json({ code: result.reason }, 503);
+        }
+        return c.json(conflict(result.reason), 409);
+      },
+    )
+    .post(
       "/work-items/:id/audit",
       pathParams(idPath),
       jsonBody(emptyBody),

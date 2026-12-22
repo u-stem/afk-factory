@@ -220,6 +220,13 @@ pw screenshot --filename="$SHOTS/sidebar.png" || exit 1
   - 入力待ちの止まり
 - ほかの入口から足した項目
   - GitHub の Issue、PR のレビュー、MCP の入口、改善の提案、監査
+- 指摘が NITS だけで、再レビューを省いて完了にしたレビュー（`tools/showcase/skipped-rereview.ts`）
+  - 見るのは、`/items/:review-nits-fixed/runs` である
+  - 帯の「もう一度レビューする」は、設定の「PR のレビュー」を入れると出る
+    - 見本の設定は切である
+  - 押すと、断られる
+    - 偽の gh が、この PR を持たないためである
+    - 始まる動きは、`e2e/interactions/rereview-request.e2e.ts` が確かめる
 - 終えた離席を1つ（`tools/showcase/away.ts`）
   - 離れていた長さは、2時間41分である
   - 「あなたの番」は4件である
