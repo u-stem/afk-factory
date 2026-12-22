@@ -724,6 +724,7 @@ function bodyInput(overrides: Partial<ReviewBodyInput> = {}): ReviewBodyInput {
     labels: [],
     findings: [],
     inlineCount: 0,
+    unhanded: null,
     postId: "post-1",
     ...overrides,
   };
@@ -833,6 +834,46 @@ describe("the headline of composeReviewBody", () => {
     },
   );
 
+  test("agrees with the note that asks to check the findings that are not handed off", () => {
+    const input: Partial<ReviewBodyInput> = {
+      labels: ["imo", "nits"],
+      inlineCount: 2,
+      unhanded: { count: 2, reason: "minor_only" },
+    };
+
+    expect(headlineOf(input)).toBe(
+      "## 👀 自動の修正に渡していない指摘が2件あります",
+    );
+    expect(composeReviewBody(bodyInput(input))).toContain(
+      "マージの前に、人が確かめてください。",
+    );
+  });
+
+  test.each<[string, Partial<ReviewBodyInput>, string]>([
+    [
+      "a finding that must be fixed",
+      { labels: ["must"] },
+      "## 🛑 マージ前に直す点が1件あります",
+    ],
+    [
+      "a question",
+      { labels: ["q"] },
+      "## 👀 マージ前に見てほしい点が1つあります",
+    ],
+    [
+      "a pull request that moved",
+      { labels: ["imo"], moved: true },
+      "## ⚠️ レビューの後に PR が更新されました",
+    ],
+  ])(
+    "puts %s before the findings that are not handed off",
+    (_case, input, expected) => {
+      expect(
+        headlineOf({ ...input, unhanded: { count: 1, reason: "head_moved" } }),
+      ).toBe(expected);
+    },
+  );
+
   test("does not give good news about a commit that is no longer the head", () => {
     expect(headlineOf({ moved: true })).toBe(
       "## ⚠️ レビューの後に PR が更新されました",
@@ -937,6 +978,20 @@ describe("composeReviewBody", () => {
 
   test("writes no section when every changed file was read", () => {
     expect(composeReviewBody(bodyInput())).not.toContain("[!WARNING]");
+  });
+
+  test("tells the findings that are not handed off, with the reason, next to the counts", () => {
+    expect(
+      composeReviewBody(
+        bodyInput({
+          labels: ["imo", "nits"],
+          inlineCount: 2,
+          unhanded: { count: 2, reason: "head_moved" },
+        }),
+      ),
+    ).toContain(
+      "（行コメント）。\n\n指摘2件は、自動の修正に渡していません。理由: PR の先頭がレビューした版から動いていた。マージの前に、人が確かめてください。\n\n",
+    );
   });
 
   test("tells that all the findings are inline", () => {

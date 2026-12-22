@@ -8,7 +8,10 @@ import {
   FINDING_LABELS,
   type ReviewFinding,
 } from "@/server/domain/pull-request-review";
-import type { HandoffRefusal } from "@/server/domain/review-handoff";
+import {
+  HANDOFF_REFUSAL_REASONS,
+  type HandoffRefusal,
+} from "@/server/domain/review-handoff";
 import {
   stripHiddenHtml,
   stripInvisibleCharacters,
@@ -81,57 +84,18 @@ type PullRequestAuditFinding = Omit<ReviewFinding, "checked"> & {
  */
 export type AuditReviewFinding = PullRequestAuditFinding | PrePrAuditFinding;
 
-// 渡さなかった理由ごとの、扱いの文。
-// `src/shared/review-handoff-text.ts` と同じ理由を、別の形で持つ。層の決まりで、server は shared を import できず、共有できない。
-// 理由を足すときは、両方に足す(`HandoffRefusal` の網羅は、型が確かめる)。渡す指摘がないことと、機能の前のレビューは、理由ではなく事実を書く。
-const REFUSAL_TEXTS: Readonly<Record<HandoffRefusal, string>> = {
-  no_findings: "元の項目の修正に渡さなかった。理由: 渡す指摘がないと記録した",
-  incomplete_report:
-    "元の項目の修正に渡さなかった。理由: 最後まで終えたレビューの報告ではなかった",
-  setting_off:
-    "元の項目の修正に渡さなかった。理由: 「指摘の自動修正」が切れていた",
-  review_closed:
-    "元の項目の修正に渡さなかった。理由: レビューの項目が完了か中止になっていた",
-  not_factory_pull_request:
-    "元の項目の修正に渡さなかった。理由: ファクトリーが作った PR のレビューではなかった",
-  origin_unverified:
-    "元の項目の修正に渡さなかった。理由: PR のリポジトリを GitHub の ID で確かめられなかった",
-  not_current_pull_request:
-    "元の項目の修正に渡さなかった。理由: 元の項目の今の PR のレビューではなかった",
-  untrusted_chain:
-    "元の項目の修正に渡さなかった。理由: 読むだけの方式のレビューか、ほかの人の返信を受けたレビューだった",
-  post_discarded:
-    "元の項目の修正に渡さなかった。理由: 下書きのレビューを人が捨てた",
-  post_held: "元の項目の修正に渡さなかった。理由: レビューの投稿を関所が止めた",
-  mention_found:
-    "元の項目の修正に渡さなかった。理由: 通知の印が残る文を含んでいた",
-  local_path:
-    "元の項目の修正に渡さなかった。理由: この Mac のパスかユーザー名を含んでいた",
-  leak_found: "元の項目の修正に渡さなかった。理由: 秘密の値を含んでいた",
-  window_expired:
-    "元の項目の修正に渡さなかった。理由: レビューが終わってから期間を過ぎた",
-  origin_not_in_review:
-    "元の項目の修正に渡さなかった。理由: 元の項目が完了か中止か失敗になった",
-  pull_request_unreadable:
-    "元の項目の修正に渡さなかった。理由: PR を GitHub から読めなかった",
-  pull_request_closed:
-    "元の項目の修正に渡さなかった。理由: PR が閉じられていた",
-  label_missing:
-    "元の項目の修正に渡さなかった。理由: レビューを頼んだラベルが外されていた",
-  label_not_yours:
-    "元の項目の修正に渡さなかった。理由: ラベルを付けたのが利用者でなかった",
-  head_moved:
-    "元の項目の修正に渡さなかった。理由: PR の先頭がレビューした版から動いていた",
-  head_unknown:
-    "元の項目の修正に渡さなかった。理由: ファクトリーが最後に push したコミットの記録がなかった",
-  minor_only:
-    "元の項目の修正に渡さず、人の確認を待った。理由: 再レビューに must の指摘がなかった",
-  questions_only:
-    "元の項目の修正に渡さず、人の確認を待った。理由: 再レビューに質問しかなかった",
-  limit_reached:
-    "元の項目の修正に渡さなかった。理由: この PR の自動の修正が上限に達していた",
-  before_handoff: "指摘を渡す機能の前のレビューなので、渡したかは記録にない",
-};
+// 渡さなかった指摘の扱いの文。理由の句は、レビューの投稿の本文と同じものを使う(`HANDOFF_REFUSAL_REASONS`)。
+// 機能の前のレビューは、渡さなかったのではなく、記録がないので、事実だけを書く。
+function refusalText(reason: HandoffRefusal): string {
+  if (reason === "before_handoff") {
+    return "指摘を渡す機能の前のレビューなので、渡したかは記録にない";
+  }
+  const handled =
+    reason === "minor_only" || reason === "questions_only"
+      ? "元の項目の修正に渡さず、人の確認を待った"
+      : "元の項目の修正に渡さなかった";
+  return `${handled}。理由: ${HANDOFF_REFUSAL_REASONS[reason]}`;
+}
 
 // 修正の実行の答えの種別の言葉。
 const REPLY_WORDS: Readonly<Record<ChangeRequestReplyKind, string>> = {
@@ -168,7 +132,7 @@ function handlingText(handling: AuditFindingHandling): string {
         ? "元の項目の修正に渡した（修正の実行の返信は、記録にない）"
         : `元の項目の修正に渡した（修正の実行の返信: ${REPLY_WORDS[handling.reply.kind]}）`;
     case "not_handed_off":
-      return REFUSAL_TEXTS[handling.reason];
+      return refusalText(handling.reason);
   }
 }
 

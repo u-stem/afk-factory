@@ -42,6 +42,7 @@ import {
   REVIEW_DRAFT_WATCH_MS,
   reviewMarker,
   type ReviewPostReason,
+  type UnhandedFindings,
 } from "@/server/domain/review-post";
 import type { AppDatabase } from "@/server/infrastructure/db/open-database";
 import {
@@ -288,6 +289,8 @@ type World = {
   completions: string[];
   /** 渡された項目の ID を、記録のほかに受ける関数。本物の完了を、つなぐときに使う。 */
   alsoComplete: ((workItemId: string) => void) | undefined;
+  /** 元の項目の修正に渡さずに残る指摘の答え。 */
+  unhanded: () => UnhandedFindings | null;
   /** 前のレビューを隠す段が、呼ばれたときに受けた値と、そのときの項目 1 の投稿の状態と、スレッドを解決する段が呼ばれた数。 */
   hideCalls: {
     readonly writes: number;
@@ -363,6 +366,7 @@ function setUp(local: LocalNames = LOCAL) {
     ids: 0,
     completions: [],
     alsoComplete: undefined,
+    unhanded: () => null,
     resolveCalls: [],
     hideCalls: [],
     hideNext: "go",
@@ -439,6 +443,7 @@ function setUp(local: LocalNames = LOCAL) {
         world.alsoComplete?.(workItemId);
       },
     },
+    unhandedFindings: () => world.unhanded(),
     hideSuperseded: async (round) => {
       world.hideCalls.push({
         writes: round.writes,
@@ -500,6 +505,50 @@ function storedState(): string | undefined {
   )[0]?.[0];
   return typeof value === "string" ? value : undefined;
 }
+
+describe("the findings that are not handed off", () => {
+  test("tells the count and the reason in the body", async () => {
+    addReview("1", { report: report({ findings: [FINDING] }) });
+    const { world, run } = setUp();
+    world.unhanded = () => ({ count: 1, reason: "minor_only" });
+
+    await run();
+
+    expect(world.created[0]?.body).toContain(
+      "指摘1件は、自動の修正に渡していません。理由: 再レビューに must の指摘がなかった。",
+    );
+  });
+
+  test("tells them again in the body that is written without line comments", async () => {
+    addReview("1", { report: report({ findings: [FINDING] }) });
+    const { world, run } = setUp();
+    world.unhanded = () => ({ count: 1, reason: "minor_only" });
+    world.creates = [() => ({ ok: false, outcome: "unresolvable" })];
+
+    await run();
+
+    expect(world.created[1]?.body).toContain(
+      "指摘1件は、自動の修正に渡していません。",
+    );
+  });
+
+  test("posts without the note when the records cannot be read", async () => {
+    addReview("1", { report: report({ findings: [FINDING] }) });
+    const { world, run, logs } = setUp();
+    world.unhanded = () => {
+      throw new Error("boom with a body");
+    };
+
+    await run();
+
+    expect([
+      state(),
+      world.created[0]?.body.includes("渡していません"),
+      logs.some((line) => line.includes("posting without the note")),
+      logs.some((line) => line.includes("boom")),
+    ]).toEqual(["posted", false, true, false]);
+  });
+});
 
 describe("the switches", () => {
   test("does nothing and forgets the time of enabling while the review is off", async () => {

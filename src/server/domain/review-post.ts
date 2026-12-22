@@ -19,6 +19,10 @@ import {
   SETTLING_VERDICTS,
 } from "@/server/domain/pull-request-review";
 import { isFullName } from "@/server/domain/repository-name";
+import {
+  HANDOFF_REFUSAL_REASONS,
+  type HandoffRefusal,
+} from "@/server/domain/review-handoff";
 import { SHORT_SHA_LENGTH } from "@/server/domain/short-sha";
 
 /** `ReviewPostState` の値の一覧。 */
@@ -741,6 +745,12 @@ type TextFinding = {
   readonly checked: readonly string[];
 };
 
+/** 元の項目の修正に渡さずに、PR に残る指摘。 */
+export type UnhandedFindings = {
+  readonly count: number;
+  readonly reason: HandoffRefusal;
+};
+
 /** レビューの本文に書く内容。エージェントの文は、すべて、`preparePostText` に通したものを渡す。 */
 export type ReviewBodyInput = {
   /** レビューしたコミット。 */
@@ -783,6 +793,8 @@ export type ReviewBodyInput = {
   readonly findings: readonly TextFinding[];
   /** 行のコメントにした指摘の数。本文に、件数だけを書く。 */
   readonly inlineCount: number;
+  /** 自動の修正に渡さずに残る指摘の件数と理由。渡すか、まだ決まらないか、指摘がないなら null。 */
+  readonly unhanded: UnhandedFindings | null;
   readonly postId: string;
 };
 
@@ -794,7 +806,7 @@ export type ReviewBodyInput = {
  * 2. 見出し(`headline`)。読む人が次にすることを、1行で言う
  * 3. 概要
  * 4. 前の指摘の結果(再レビューだけ)と、指摘の件数。前の指摘は、件数だけを書く。残っているものは、今回の指摘として、もう一度書いてあるため。行のコメントは、GitHub が本文のすぐ下に並べるので、件数だけを書く
- * 5. 断り: PR が動いたこと、コードを動かさなかったか途中で止めたこと。結論の重みが変わるので、折りたたまない
+ * 5. 断り: 自動の修正に渡さなかった指摘の件数と理由、PR が動いたこと、コードを動かさなかったか途中で止めたこと。結論の重みが変わるので、折りたたまない
  * 6. コードを動かさなかったか、途中で止めた理由(あるときだけ)
  * 7. 確かめていないこと。GitHub の `IMPORTANT` の囲みに入れる。続けて、差分を読まなかったファイル(あるときだけ)。GitHub の `WARNING` の囲みに入れる
  * 8. 行のコメントにしなかった指摘。前の囲みと、後ろの折りたたみと見分けられるよう、小さな見出しを付ける。1件ごとに、1行目は印と題(`**[IMO]** 題`)、2行目は場所(`` `path:line` ``。PR 全体への指摘は、場所の行を書かない)、空行を挟んで本文
@@ -896,6 +908,10 @@ function headline(input: ReviewBodyInput): string {
   }
   // 古い版についての結論を、今の PR への良い知らせとして読ませない。
   if (input.moved) return "⚠️ レビューの後に PR が更新されました";
+  // 断り(`notes`)が、人に確かめるよう求める。見出しだけを読む人にも、残った指摘に気づかせる。
+  if (input.unhanded !== null) {
+    return `👀 自動の修正に渡していない指摘が${input.unhanded.count}件あります`;
+  }
   return input.labels.length > 0
     ? "✅ マージを止める指摘はありません"
     : "✅ 指摘はありません";
@@ -997,6 +1013,12 @@ function findingPlace(finding: TextFinding): string[] {
 // 理由(`stopReason`)は、エージェントが書いた文を含むので、この行に混ぜず、次の節に書く(`reasonSection`)。
 function notes(input: ReviewBodyInput): string[] {
   const written: string[] = [];
+  if (input.unhanded !== null) {
+    const { count, reason } = input.unhanded;
+    written.push(
+      `指摘${count}件は、自動の修正に渡していません。理由: ${HANDOFF_REFUSAL_REASONS[reason]}。マージの前に、人が確かめてください。`,
+    );
+  }
   if (input.moved) {
     written.push(
       "レビューした後に PR の先頭が動きました。このレビューは、最後の行に書いた対象のコミットについてのものです。",

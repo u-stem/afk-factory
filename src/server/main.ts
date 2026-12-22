@@ -161,6 +161,7 @@ import {
 import { createKeepAwake } from "@/server/application/stay-awake";
 import { createSyncPullRequests } from "@/server/application/sync-pull-requests";
 import { createUncancelWorkItem } from "@/server/application/uncancel-work-item";
+import { createFindUnhandedFindings } from "@/server/application/unhanded-findings";
 import { createUpdateFactorySettings } from "@/server/application/update-factory-settings";
 import { createUpdateRun } from "@/server/application/update-run";
 import { createUpdateWorkItem } from "@/server/application/update-work-item";
@@ -1727,6 +1728,14 @@ const postPullRequestReviews = createPostPullRequestReviews({
   local,
   markdown: postTextPreparer,
   cleanReviews,
+  unhandedFindings: createFindUnhandedFindings({
+    store: reviewHandoffStore,
+    workItems: repository,
+    pullRequests: pullRequestIntakeStore,
+    origins: reviewLinks,
+    runs: runRepository,
+    clock: systemClock,
+  }),
   resolveThreads: resolveSettledReviewThreads,
   hideSuperseded: hideSupersededReviews,
   clock: systemClock,

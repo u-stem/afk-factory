@@ -37,6 +37,7 @@ import {
   createReviewTextGate,
   type RenderedReviewText,
 } from "@/server/application/review-text-gate";
+import type { FindUnhandedFindings } from "@/server/application/unhanded-findings";
 import type { LocalNames } from "@/server/domain/local-names";
 import { POST_WINDOW_MS, STALE_POSTING_MS } from "@/server/domain/post-attempt";
 import {
@@ -63,6 +64,7 @@ import {
   statusDescription,
   strictestDraft,
   trustedReviewUrl,
+  type UnhandedFindings,
 } from "@/server/domain/review-post";
 
 export type PostPullRequestReviews = () => Promise<void>;
@@ -130,7 +132,7 @@ const READS_HELD_REASONS = {
  * 5. 関所: エージェントの文を、書く文にする(`PostTextPreparer.prepare`)。書き換えが落ち着かなければ止める(`mention_found`)。この Mac のフォルダのパスは、短い名前に書き換える。書き換えても、この Mac のパスかユーザー名が残れば止める(`local_path`)。秘密の値の走査にかけ、見つかったら止める。走査を終えられなかったときは、止めずに、間を空けて、走査し直す。通った文は、覚えて、走査し直さない
  * 6. PR を読み直す。閉じられたか、マージされたか、読めなければ、投稿しない。リポジトリの ID か名前が違うか、ラベルが外されたか、あなたが付けたと確かめられなければ、投稿しない
  * 7. 本文に載る指摘は、GitHub の差分に照らして、行のコメントにするか、本文に書くかを決める(`placeFindings`)。PR の先頭が動いていれば、レビューした版の差分に照らす。その版を比べられないとき(取り込み先の名前がない、GitHub が断った、読めなかった)は、待たずに、すべて本文に書く。動いた後の行のコメントは、なくても投稿できるためである。gh 全体が使えないとき(回数の上限、gh の不在、ログインとトークンの不足)だけは、次の回に読み直す
- * 8. 書く直前に、設定と PR をもう一度読む。書く数の上限と、間を確かめて、投稿の権利を取る(`begin`)。GitHub を呼ぶ前に書くので、結果が分からない呼び出しは、試し直さない。書き方(下書きか)は、準備のときの設定と、今の設定の、厳しい方で決める
+ * 8. 書く直前に、設定と PR をもう一度読む。渡さずに残る指摘があれば、本文に件数と理由を書く(`FindUnhandedFindings`)。指摘を渡す段は投稿の後に流れるので、同じ判断を先に求める。書く数の上限と、間を確かめて、投稿の権利を取る(`begin`)。GitHub を呼ぶ前に書くので、結果が分からない呼び出しは、試し直さない。書き方(下書きか)は、準備のときの設定と、今の設定の、厳しい方で決める
  * 9. 書く。行のコメントが解決できないと断られたら、本文だけのレビューで、1回だけ書き直す。レビューするコミットを断られたら、PR の先頭が動いたと読んで確かめたときだけ、コミットを指さずに、本文だけで書き直す。動いていなければ、失敗にする
  * 10. 書けたら、行のコメントの ID を読み戻して記録する。読み戻せなければ、次の回に読み直す。レビューが消えていれば、行のコメントはなかったと記録して、読み戻しを終える
  * 11. 自分の同じリポジトリの PR に、すぐ送った、最後まで終えた、指摘も確かめていないこともないレビューには、コミットに成功のステータスを付ける予定を、書いた記録と同じトランザクションで書く。付けられなくても、投稿は失敗にしない。指摘のあるレビュー(決まった形にならなかったものと、長さで切ったものを含む)を書いたときは、同じ版の、前の成功を、保留に書き換える予定にし、付ける前の成功の予定は取りやめる。予定は、回の初めにも拾う。成功を付ける直前に、同じ版に、あとから終わった、指摘のある報告(止めたか失敗したか、投稿していないものも含む)がないかを確かめ、あれば付けない。予定になってから3日を過ぎたら、もう試さない。保留への書き換えを確かに断られたら、成功が残っていると記録する(`pending_failed`)
@@ -162,6 +164,8 @@ export function createPostPullRequestReviews(deps: {
   readonly markdown: PostTextPreparer;
   /** レビューが GitHub に届いた(下書きでなく、送った)ときに、指摘のないレビューの項目を完了にする。投げない。 */
   readonly cleanReviews: Pick<CleanReviewCompletion, "complete">;
+  /** 元の項目の修正に渡さずに残る指摘を答える。本文に、件数と理由を書くため。 */
+  readonly unhandedFindings: FindUnhandedFindings;
   /** 再レビューが片づいたと判断した、前の指摘のスレッドを解決する。回の初めの後始末で流す。投げない。 */
   readonly resolveThreads: ResolveSettledReviewThreads;
   /** 新しいレビューに置き換わった、前のレビューの本文を隠す。回の初めの後始末の最後に流す。 */
@@ -382,6 +386,7 @@ export function createPostPullRequestReviews(deps: {
       readonly textFindings: ReadonlySet<number>;
       readonly inlineCount: number;
       readonly moved: boolean;
+      readonly unhanded: UnhandedFindings | null;
       readonly postId: string;
     },
   ): string {
@@ -390,6 +395,7 @@ export function createPostPullRequestReviews(deps: {
       executed: review.report.executed,
       readOnly: review.report.mode === "read_only",
       moved: spec.moved,
+      unhanded: spec.unhanded,
       postId: spec.postId,
       stopReason: rendered.stopReason,
       summary: rendered.summary,
@@ -763,6 +769,13 @@ export function createPostPullRequestReviews(deps: {
       openPreviousCount(previousOf(review)) === 0 &&
       authorIsViewer &&
       !snapshot.isCrossRepository;
+    // 渡すかの記録を読めなくても、投稿は止めない。断りを書かずに、投稿する。
+    const unhanded = await failures.guard<UnhandedFindings | null>(
+      `unhanded|${review.reviewId}`,
+      `Failed to tell whether the findings of the review of ${where} are handed off; posting without the note`,
+      async () => deps.unhandedFindings(review, again.snapshot, settings),
+      null,
+    );
     const placement = placeFindings(report.findings, diff);
     const inlineAt = new Map(
       placement.inline.map((place) => [place.index, place]),
@@ -795,6 +808,7 @@ export function createPostPullRequestReviews(deps: {
       textFindings: new Set(placement.text),
       inlineCount: comments.length,
       moved,
+      unhanded,
       postId,
     };
     const body = bodyOf(review, rendered, spec);

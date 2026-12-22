@@ -84,6 +84,44 @@ const MINOR_HANDOFF_ROUNDS = 1;
 /** 指摘を渡さなかった理由(`HANDOFF_REFUSALS`)。 */
 export type HandoffRefusal = (typeof HANDOFF_REFUSALS)[number];
 
+/**
+ * 渡さなかった理由ごとの、理由の句。文の終わりの「。」は付けない。
+ *
+ * 監査の頼みの扱いの文と、GitHub に投稿するレビューの本文が使う。公開の PR にも載るので、項目の番号やこの Mac の値は入れず、「元の項目」のような、PR だけを読む人に通じない言葉も使わない。
+ * 画面と CLI の文(`src/shared/review-handoff-text.ts`)は、同じ理由を別の形で持つ。層の決まりで、server は shared を import できず、共有できない。
+ * 理由を足すときは、両方に足す(網羅は、型が確かめる)。
+ */
+export const HANDOFF_REFUSAL_REASONS: Readonly<Record<HandoffRefusal, string>> =
+  {
+    no_findings: "渡す指摘がないと記録した",
+    incomplete_report: "最後まで終えたレビューの報告ではなかった",
+    setting_off: "「指摘の自動修正」が切れていた",
+    review_closed: "レビューの項目が完了か中止になっていた",
+    not_factory_pull_request: "ファクトリーが作った PR のレビューではなかった",
+    origin_unverified: "PR のリポジトリを GitHub の ID で確かめられなかった",
+    not_current_pull_request:
+      "この PR を作った作業項目の、今の PR のいちばん新しいレビューではなかった",
+    untrusted_chain:
+      "読むだけの方式のレビューか、ほかの人の返信を受けたレビューだった",
+    post_discarded: "下書きのレビューを人が捨てた",
+    post_held: "レビューの投稿を関所が止めた",
+    mention_found: "通知の印が残る文を含んでいた",
+    local_path: "この Mac のパスかユーザー名を含んでいた",
+    leak_found: "秘密の値を含んでいた",
+    window_expired: "レビューが終わってから期間を過ぎた",
+    origin_not_in_review: "この PR を作った作業項目が完了か中止か失敗になった",
+    pull_request_unreadable: "PR を GitHub から読めなかった",
+    pull_request_closed: "PR が閉じられていた",
+    label_missing: "レビューを頼んだラベルが外されていた",
+    label_not_yours: "ラベルを付けたのが利用者でなかった",
+    head_moved: "PR の先頭がレビューした版から動いていた",
+    head_unknown: "ファクトリーが最後に push したコミットの記録がなかった",
+    minor_only: "再レビューに must の指摘がなかった",
+    questions_only: "再レビューに質問しかなかった",
+    limit_reached: "この PR の自動の修正が上限に達していた",
+    before_handoff: "指摘を渡す機能の前のレビューだった",
+  };
+
 /** 指摘を渡したか。渡したとき(`handed_off`)と、渡さなかった理由。 */
 export type HandoffOutcome = "handed_off" | HandoffRefusal;
 
