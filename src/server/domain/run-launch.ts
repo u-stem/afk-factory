@@ -158,6 +158,39 @@ export function modelsOfLaunches(
   return distinctClaudeCodeVersions(names).slice(0, MAX_MODEL_NAMES);
 }
 
+/** 起動の記録のうち、頼んだモデルと、動いたモデル。 */
+export type LaunchModels = Pick<
+  RunLaunch,
+  "requestedModel" | "model" | "usedModels"
+>;
+
+/**
+ * 起動の指示に従ったモデルの名前を返す。
+ *
+ * 別名を頼んだ起動は、その系統(`isModelOfAlias`)の名前だけを返す。
+ * claude は、補助の呼び出しに別のモデルを使うことがあり、`usedModels` では見分けられないためである。
+ * 別名を頼んでいない起動は、系統が分からないので、`system/init` のモデル(`model`)を返す。
+ * ただし、呼んだモデルが分かっていて、その中に `model` がなければ、何も返さない。`model` は、存在しない名前もそのまま映し、動いた証拠にならないためである。
+ *
+ * @param launch 起動の記録のうち、頼んだモデルと、動いたモデル。
+ * @returns モデルの完全な名前。呼んだモデルが分からない(null か空の)起動は、`model` で決め、別名を頼んだときは、系統に合うときだけ返す。頼んだ別名が今の一覧にないときは、系統が分からないので、何も返さない。
+ */
+export function instructedModelsOf(launch: LaunchModels): readonly string[] {
+  const { requestedModel, model, usedModels } = launch;
+  const initial = model === null ? [] : [model];
+  const called =
+    usedModels === null || usedModels.length === 0 ? null : usedModels;
+  if (requestedModel === null) {
+    return called === null
+      ? initial
+      : initial.filter((name) => called.includes(name));
+  }
+  if (!isAgentModelAlias(requestedModel)) return [];
+  return (called ?? initial).filter((name) =>
+    isModelOfAlias(name, requestedModel),
+  );
+}
+
 /**
  * 実行の起動に、食い違いが1つでもあるかを答える。
  *

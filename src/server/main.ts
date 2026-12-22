@@ -11,6 +11,7 @@ import { createAddGithubPullRequests } from "@/server/application/add-github-pul
 import { createAddImprovementProposal } from "@/server/application/add-improvement-proposal";
 import { createAddMcpWorkItem } from "@/server/application/add-mcp-work-item";
 import { createAddMergedAudit } from "@/server/application/add-merged-audit";
+import { createAddModelReview } from "@/server/application/add-model-review";
 import { createAddProduct } from "@/server/application/add-product";
 import { createAddRepository } from "@/server/application/add-repository";
 import { createAddWorkItem } from "@/server/application/add-work-item";
@@ -243,6 +244,7 @@ import { createSqliteIssueClosureStore } from "@/server/infrastructure/db/sqlite
 import { createSqliteIssueIntakeStore } from "@/server/infrastructure/db/sqlite-issue-intake-store";
 import { createSqliteMergedAuditStore } from "@/server/infrastructure/db/sqlite-merged-audit-store";
 import { createSqliteMetricsSource } from "@/server/infrastructure/db/sqlite-metrics-source";
+import { createSqliteModelReviewStore } from "@/server/infrastructure/db/sqlite-model-review-store";
 import { createSqlitePostMergeWatchStore } from "@/server/infrastructure/db/sqlite-post-merge-watch-store";
 import { createSqlitePrClaimCheckRepository } from "@/server/infrastructure/db/sqlite-pr-claim-check-repository";
 import { createSqlitePrePrReviewRepository } from "@/server/infrastructure/db/sqlite-pre-pr-review-repository";
@@ -454,6 +456,11 @@ const IMPROVEMENT_PROPOSAL_INTERVAL_MS = 24 * 60 * 60 * 1000;
 // 1回に足すのは1件までで、抜き取りの数は、足した時刻の記録が、1日1件に抑える。
 // 起動のときにも、1回流す。起こし直しを重ねても、足した時刻の記録が、抜き取りの数を守る。
 const MERGED_AUDIT_INTERVAL_MS = 60 * 60 * 1000;
+
+// 初めて動いたモデルに、指示を見直す項目を足すかを調べる間隔。
+// 保存先を読むだけで、新しいモデルは急がないので、1時間に1回で足りる。
+// 起動のときにも、1回流す。知らせ済みの名前は保存先に残るので、起こし直しても、同じモデルでは増えない。
+const MODEL_REVIEW_INTERVAL_MS = 60 * 60 * 1000;
 
 // git のコマンドを1つ諦めるまでの時間。大きなリポジトリの最初の複製に間に合う長さにする。
 const GIT_TIMEOUT_MS = 10 * 60 * 1000;
@@ -2645,7 +2652,6 @@ const watchImprovementProposals = createWatcher(
   "propose the improvements",
   createAddImprovementProposal({
     failures: repeatedFailureSource,
-    workItems: repository,
     products: productRepository,
     proposals: createSqliteImprovementProposalStore(db),
     clock: systemClock,
@@ -2675,6 +2681,26 @@ const watchMergedAudit = createWatcher(
     isStopped: () => stopped,
     log: logLine,
     onError: errorNameLogger("Error in the merged pull request audit:"),
+  }),
+  console.error,
+  WATCH_UNLESS_HELD,
+);
+
+// 初めて動いたモデルごとに、指示を見直す項目を、保留で足す。記録だけを読み、GitHub には何も書かず、エージェントは起こさない。
+// 行き先は、設定の「改善案の作業項目の行き先」である。使えない間は、何も記録しない。
+// 自動進行の入切は見ない。足すのは保留の項目で、何も始めないため。
+// 例外は回の中で受けるので、見張りは、前の回が終わっていなければ飛ばすだけにする。
+const watchModelReview = createWatcher(
+  "ask to review the instructions for a new model",
+  createAddModelReview({
+    settings: settingsRepository,
+    products: productRepository,
+    reviews: createSqliteModelReviewStore(db),
+    clock: systemClock,
+    idGenerator: uuidV7IdGenerator,
+    isStopped: () => stopped,
+    log: logLine,
+    onError: errorNameLogger("Error in the instruction review:"),
   }),
   console.error,
   WATCH_UNLESS_HELD,
@@ -2734,6 +2760,7 @@ const runnerWatchers = [
   { run: watchMergedPullRequests, everyMs: POST_MERGE_INTERVAL_MS },
   { run: watchImprovementProposals, everyMs: IMPROVEMENT_PROPOSAL_INTERVAL_MS },
   { run: watchMergedAudit, everyMs: MERGED_AUDIT_INTERVAL_MS },
+  { run: watchModelReview, everyMs: MODEL_REVIEW_INTERVAL_MS },
   { run: watchRelease, everyMs: RELEASE_WATCH_TICK_MS },
   { run: watchUpdate, everyMs: UPDATE_RUN_TICK_MS },
 ];

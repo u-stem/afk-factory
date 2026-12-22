@@ -3,7 +3,6 @@ import type { IdGenerator } from "@/server/application/ports/id-generator";
 import type { ImprovementProposalStore } from "@/server/application/ports/improvement-proposal-store";
 import type { ProductRepository } from "@/server/application/ports/product-repository";
 import type { RepeatedFailureSource } from "@/server/application/ports/repeated-failure-source";
-import type { WorkItemRepository } from "@/server/application/ports/work-item-repository";
 import { createWorkItemAssembler } from "@/server/application/work-item-assembler";
 import {
   chooseProposal,
@@ -21,6 +20,7 @@ export type AddImprovementProposal = () => Promise<void>;
  *
  * 1回分の流れは、次のとおりである。
  * 1. 終わっていない提案があるか、前の提案の後にマージされた作業項目が足りなければ、何も読まずに終える(`mayPropose`)
+ *    指示の見直しの項目は、追加元が同じでも、提案に数えない
  * 2. 期間(`IMPROVEMENT_WINDOW_MS`)の中の、繰り返している失敗を、検証の名前でも分けて読む
  *    追加元が `improvement` の項目の実行は、数えない。提案の実行の失敗が、次の提案の元にならないため
  * 3. 報告の並びで、提案にできる最初の失敗を選ぶ(`chooseProposal`)。なければ終える
@@ -33,12 +33,11 @@ export type AddImprovementProposal = () => Promise<void>;
  * 記録に書くログは、固定の文と、リポジトリの名前だけである。失敗の詳細と、検証の名前は書かない。
  * 例外は `onError` に渡し、その回を終える。渡す側は、例外の文をログに書かない。
  *
- * @param deps 失敗した実行を読む ports、作業項目とプロダクトの保存先、提案の保存先、時刻と ID の ports、ミリ秒から時刻を作る関数、サーバーを止めたか、記録の出し先。
+ * @param deps 失敗した実行を読む ports、プロダクトの保存先、提案の保存先、時刻と ID の ports、ミリ秒から時刻を作る関数、サーバーを止めたか、記録の出し先。
  * @returns 1回分を流す関数。
  */
 export function createAddImprovementProposal(deps: {
   readonly failures: Pick<RepeatedFailureSource, "read">;
-  readonly workItems: Pick<WorkItemRepository, "countUnfinishedBySource">;
   readonly products: Pick<
     ProductRepository,
     "findById" | "listRegisteredRepositories"
@@ -61,7 +60,7 @@ export function createAddImprovementProposal(deps: {
       const records = deps.proposals.list();
       const latest = latestProposalAt(records);
       const allowed = mayPropose({
-        openCount: deps.workItems.countUnfinishedBySource("improvement"),
+        openCount: deps.proposals.countUnfinished(),
         mergedSinceLast:
           latest === null ? null : deps.proposals.countMergedSince(latest),
       });
