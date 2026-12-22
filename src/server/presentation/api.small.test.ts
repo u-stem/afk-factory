@@ -1245,6 +1245,16 @@ describe("GET /api/work-items/done", () => {
     expect(queries).toEqual([{ limit: 100, productId: ANCHOR }]);
   });
 
+  test("passes the request to leave reviews and audits out", async () => {
+    const { useCases, queries } = setUp();
+
+    await send(useCases, "/api/work-items/done?excludeReviewsAndAudits=true");
+
+    expect(queries).toEqual([
+      { limit: 50, productId: undefined, excludeReviewsAndAudits: true },
+    ]);
+  });
+
   test.each([
     ["zero", "limit=0", "limit"],
     ["negative", "limit=-1", "limit"],
@@ -1252,6 +1262,11 @@ describe("GET /api/work-items/done", () => {
     ["not a number", "limit=many", "limit"],
     ["over the maximum", "limit=1001", "limit"],
     ["product not an id", "productId=store", "productId"],
+    [
+      "exclusion not true",
+      "excludeReviewsAndAudits=false",
+      "excludeReviewsAndAudits",
+    ],
   ])("rejects a malformed query (%s)", async (_case, query, field) => {
     const { useCases } = setUp();
 

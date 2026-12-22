@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 
 import {
+  doneTabEmptyText,
   isFirstRun,
   tabEmptyText,
 } from "@/client/features/work-items/lib/tab-empty-text";
@@ -44,6 +45,42 @@ describe("tabEmptyText in the first run", () => {
       );
     },
   );
+});
+
+describe("doneTabEmptyText", () => {
+  const HIDDEN = {
+    inProduct: false,
+    firstRun: false,
+    finishedCount: 3,
+    showsReviewsAndAudits: false,
+  };
+
+  test("says only reviews and audits have finished when they are left out", () => {
+    expect(doneTabEmptyText(HIDDEN)).toBe(
+      "終了した作業項目は、レビューと監査のほかにありません。",
+    );
+  });
+
+  test("names the product when only its reviews and audits have finished", () => {
+    expect(doneTabEmptyText({ ...HIDDEN, inProduct: true })).toBe(
+      "このプロダクトの終了した作業項目は、レビューと監査のほかにありません。",
+    );
+  });
+
+  test.each([
+    ["nothing has finished", { finishedCount: 0 }],
+    ["reviews and audits are shown", { showsReviewsAndAudits: true }],
+  ])("says nothing has finished yet when %s", (_case, change) => {
+    expect(doneTabEmptyText({ ...HIDDEN, ...change })).toBe(
+      "終了した作業項目はまだありません。",
+    );
+  });
+
+  test("keeps the text of the first run", () => {
+    expect(
+      doneTabEmptyText({ ...HIDDEN, firstRun: true, finishedCount: 0 }),
+    ).toBe("作業項目はまだありません。");
+  });
 });
 
 describe("isFirstRun", () => {

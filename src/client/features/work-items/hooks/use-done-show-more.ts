@@ -10,13 +10,14 @@ import { focusMainHeadingIfLost } from "@/client/lib/main-content";
  * @param items 今出している、終わった項目の一覧。
  * @param limit URL にある、読んだ件数。
  * @param onShowMore 読む件数を受け取って読み直す関数。
- * @returns 「さらに表示」を押したときに呼ぶ関数。
+ * @returns `showMore` は、「さらに表示」を押したときに呼ぶ関数。
+ *   `forget` は、読み終えるのを待つのをやめる関数。並べるものを切り替えると、頼んだ件数は届かないので、切り替えるときに呼ぶ。
  */
 export function useDoneShowMore(
   items: readonly WorkItemSummary[],
   limit: number,
   onShowMore: (limit: number) => void,
-): () => void {
+): { showMore: () => void; forget: () => void } {
   // 「さらに表示」で足す最初の行の位置と、読む件数。読み終えた描画で、その行のリンクへフォーカスを移す。
   // 押したボタンは、続きがなくなると消えるので、キーボードで続きを読めるよう、足した行へ移す。
   // 読み終えたかは、URL の件数が届いたかで決める。移動の Promise が解決する時と、描画の時はそろわないため。
@@ -37,11 +38,16 @@ export function useDoneShowMore(
       )
       ?.focus();
   }, [items, limit]);
-  return () => {
-    // 読んでいる間に重ねて押しても、もう一度は読まない。
-    if (pending.current !== undefined) return;
-    const next = nextDoneLimit(limit);
-    pending.current = { index: items.length, limit: next };
-    onShowMore(next);
+  return {
+    showMore: () => {
+      // 読んでいる間に重ねて押しても、もう一度は読まない。
+      if (pending.current !== undefined) return;
+      const next = nextDoneLimit(limit);
+      pending.current = { index: items.length, limit: next };
+      onShowMore(next);
+    },
+    forget: () => {
+      pending.current = undefined;
+    },
   };
 }

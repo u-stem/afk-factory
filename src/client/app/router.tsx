@@ -85,6 +85,7 @@ import { isFirstRun } from "@/client/features/work-items/lib/tab-empty-text";
 import {
   DONE_PAGE_SIZE,
   parseDoneLimit,
+  parseShowsReviewsAndAudits,
 } from "@/client/features/work-items/lib/work-item-views";
 import {
   parseLogAt,
@@ -220,12 +221,17 @@ function createOpenTabRoutes<TParent extends AnyRoute>(
 }
 
 // 終了のタブの、URL の問い合わせ。`limit` は「さらに表示」で増やした件数で、省くと最初の件数で読む。
-// 件数を URL に置き、読み込み直しと「戻る」と5秒ごとの読み直しで、同じ件数を読む。
+// `reviewsAndAudits` は、レビューと監査も並べるときだけ true で、省くと並べない。
+// どちらも URL に置き、読み込み直しと「戻る」と5秒ごとの読み直しで、同じものを読む。
 // 読めない値でも、キーを undefined で返す。キーを省くと、ルーターが URL の元の値を残し、そのまま API に送ってしまうため。
 function validateDoneSearch(search: Record<string, unknown>): {
   limit?: number | undefined;
+  reviewsAndAudits?: true | undefined;
 } {
-  return { limit: parseDoneLimit(search["limit"]) };
+  return {
+    limit: parseDoneLimit(search["limit"]),
+    reviewsAndAudits: parseShowsReviewsAndAudits(search["reviewsAndAudits"]),
+  };
 }
 
 // 終了のタブのルートの、2つの一覧(全体とプロダクト)で同じ設定。loader と部品は、読むものが違うので、それぞれが持つ。
@@ -238,16 +244,15 @@ const DONE_TAB_OPTIONS = {
     search: ReturnType<typeof validateDoneSearch>;
   }) => ({
     limit: search.limit ?? DONE_PAGE_SIZE,
+    showsReviewsAndAudits: search.reviewsAndAudits === true,
   }),
   // 例外は、タブの本文の中ではなく、一覧の画面全体(プロダクトのページでは、ページ全体)に出す(枠の境界まで投げる)。
   // 本文の中に出すと、枠の見出しとタブの下に、エラーの画面の見出しが重なるため。
   errorComponent: false,
 } as const;
 
-// 「さらに表示」を押したときの移動。件数を増やしても履歴は足さず、スクロールの位置も保つ。
-function showMoreNavigation(limit: number) {
-  return { search: { limit }, replace: true, resetScroll: false } as const;
-}
+// 終了のタブの中で、読むものを変える移動(「さらに表示」と、レビューと監査の入切)。履歴は足さず、スクロールの位置も保つ。
+const IN_PLACE_NAVIGATION = { replace: true, resetScroll: false } as const;
 
 // 作業項目の一覧の画面の枠。見出し、追加のボタン、要対応、自動、保留、終了のタブを持ち、タブの本文を `Outlet` に描く。
 // 4つのタブ(`/attention`、`/auto`、`/held`、`/done`)を子のルートにして、タブを移っても枠を作り直さない。
@@ -334,32 +339,50 @@ const {
 } = createOpenTabRoutes(workItemsRoute, useAllOpenProps);
 
 const loadDoneItems = reloadSafe(
-  (limit: number) => fetchFinishedWorkItems({ limit, productId: undefined }),
-  String,
+  (query: { limit: number; showsReviewsAndAudits: boolean }) =>
+    fetchFinishedWorkItems({
+      limit: query.limit,
+      productId: undefined,
+      excludeReviewsAndAudits: !query.showsReviewsAndAudits,
+    }),
+  (query) => `${query.limit} ${query.showsReviewsAndAudits}`,
 );
 
 const doneItemsRoute = createRoute({
   getParentRoute: () => workItemsRoute,
   ...DONE_TAB_OPTIONS,
-  loader: (context) => loadDoneItems(context.deps.limit, context),
+  loader: (context) => loadDoneItems(context.deps, context),
   component: DoneItemsRoute,
 });
 
 function DoneItemsRoute() {
   const page = doneItemsRoute.useLoaderData<typeof router>();
   const { items, doneCount } = workItemsRoute.useLoaderData<typeof router>();
-  const { limit } = doneItemsRoute.useLoaderDeps<typeof router>();
+  const { limit, showsReviewsAndAudits } =
+    doneItemsRoute.useLoaderDeps<typeof router>();
   const navigate = doneItemsRoute.useNavigate();
   return (
     <DoneWorkItems
       items={page.items}
       firstRun={isFirstRun(tabCounts(items, undefined), doneCount)}
+      finishedCount={doneCount}
       products={loadedItems(rootRoute.useLoaderData<typeof router>().products)}
       inProduct={false}
+      showsReviewsAndAudits={showsReviewsAndAudits}
+      onShowsReviewsAndAuditsChange={(next) => {
+        // 件数は、最初の件数に戻す。
+        void navigate({
+          ...IN_PLACE_NAVIGATION,
+          search: { reviewsAndAudits: next ? true : undefined },
+        });
+      }}
       limit={limit}
       hasMore={page.hasMore}
       onShowMore={(next) => {
-        void navigate(showMoreNavigation(next));
+        void navigate({
+          ...IN_PLACE_NAVIGATION,
+          search: (previous) => ({ ...previous, limit: next }),
+        });
       }}
     />
   );
@@ -990,16 +1013,24 @@ const {
 } = createOpenTabRoutes(productRoute, useProductOpenProps);
 
 const loadProductDoneItems = reloadSafe(
-  (query: { limit: number; productId: string }) =>
-    fetchFinishedWorkItems(query),
-  (query) => `${query.productId} ${query.limit}`,
+  (query: {
+    limit: number;
+    showsReviewsAndAudits: boolean;
+    productId: string;
+  }) =>
+    fetchFinishedWorkItems({
+      limit: query.limit,
+      productId: query.productId,
+      excludeReviewsAndAudits: !query.showsReviewsAndAudits,
+    }),
+  (query) => `${query.productId} ${query.limit} ${query.showsReviewsAndAudits}`,
 );
 
 const productDoneItemsRoute = createRoute({
   getParentRoute: () => productRoute,
   ...DONE_TAB_OPTIONS,
   loader: ({ params, deps, ...context }) =>
-    loadProductDoneItems({ limit: deps.limit, productId: params.id }, context),
+    loadProductDoneItems({ ...deps, productId: params.id }, context),
   component: ProductDoneItemsRoute,
 });
 
@@ -1007,18 +1038,30 @@ function ProductDoneItemsRoute() {
   const page = productDoneItemsRoute.useLoaderData<typeof router>();
   const { product, items, doneCount } =
     productRoute.useLoaderData<typeof router>();
-  const { limit } = productDoneItemsRoute.useLoaderDeps<typeof router>();
+  const { limit, showsReviewsAndAudits } =
+    productDoneItemsRoute.useLoaderDeps<typeof router>();
   const navigate = productDoneItemsRoute.useNavigate();
   return (
     <DoneWorkItems
       items={page.items}
       firstRun={isFirstRun(tabCounts(items, product.id), doneCount)}
+      finishedCount={doneCount}
       products={[]}
       inProduct
+      showsReviewsAndAudits={showsReviewsAndAudits}
+      onShowsReviewsAndAuditsChange={(next) => {
+        void navigate({
+          ...IN_PLACE_NAVIGATION,
+          search: { reviewsAndAudits: next ? true : undefined },
+        });
+      }}
       limit={limit}
       hasMore={page.hasMore}
       onShowMore={(next) => {
-        void navigate(showMoreNavigation(next));
+        void navigate({
+          ...IN_PLACE_NAVIGATION,
+          search: (previous) => ({ ...previous, limit: next }),
+        });
       }}
     />
   );

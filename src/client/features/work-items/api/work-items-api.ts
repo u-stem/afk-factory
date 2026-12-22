@@ -1286,12 +1286,14 @@ export async function fetchRepositorySetups(): Promise<
  *
  * @param query.limit 読む件数の上限。
  * @param query.productId 絞るプロダクトの ID。undefined なら絞らない。
+ * @param query.excludeReviewsAndAudits レビューと監査の項目を除くか。省くと除かない。
  * @returns 終わった新しい順の項目と、続きがあるか。
  * @throws 通信に失敗したときと、200 以外の応答のとき。ルーターのエラー画面が受け取る。
  */
 export async function fetchFinishedWorkItems(query: {
   readonly limit: number;
   readonly productId: string | undefined;
+  readonly excludeReviewsAndAudits?: boolean;
 }): Promise<FinishedWorkItemPage> {
   const response = await sendRequest(() =>
     workItems.done.$get({
@@ -1300,6 +1302,9 @@ export async function fetchFinishedWorkItems(query: {
         ...(query.productId === undefined
           ? {}
           : { productId: query.productId }),
+        ...(query.excludeReviewsAndAudits === true
+          ? { excludeReviewsAndAudits: "true" }
+          : {}),
       },
     }),
   );

@@ -8,6 +8,7 @@ import { Phrases } from "@/client/components/phrases";
 import { Button } from "@/client/components/ui/button";
 import type { WorkItemSummary } from "@/client/features/work-items/api/work-items-api";
 import { AddWorkItemButton } from "@/client/features/work-items/components/add-work-item-button";
+import { DoneReviewsSwitch } from "@/client/features/work-items/components/done-reviews-switch";
 import {
   EmptyState,
   ListOrEmpty,
@@ -20,7 +21,10 @@ import { SectionList } from "@/client/features/work-items/components/work-item-s
 import { useDoneShowMore } from "@/client/features/work-items/hooks/use-done-show-more";
 import { useHasBeenEmpty } from "@/client/features/work-items/hooks/use-has-been-empty";
 import { useWorkItemOrder } from "@/client/features/work-items/hooks/use-work-item-order";
-import { tabEmptyText } from "@/client/features/work-items/lib/tab-empty-text";
+import {
+  doneTabEmptyText,
+  tabEmptyText,
+} from "@/client/features/work-items/lib/tab-empty-text";
 import type { ProductOption } from "@/client/features/work-items/lib/work-item-product";
 import {
   DONE_CAPPED_TEXT,
@@ -162,6 +166,8 @@ export function OpenWorkItems({
  * `products` は生きているプロダクトの一覧で、行のプロダクト名を引くのに使う。プロダクトのページでは空にする。
  * `inProduct` は、プロダクトのページか。空の表示の文を決めるのに使う。
  * `firstRun` は、作業項目がまだ1件もないか(`isFirstRun`)。空の表示の文を決めるのに使う。
+ * `finishedCount` は、同じ範囲の終わった項目の数(レビューと監査も数える)。0 なら、切り替えても何も出ないので、入切を置かない。
+ * `showsReviewsAndAudits` は、`items` がレビューと監査も含めて読んだものか。`onShowsReviewsAndAuditsChange` は、入切を押したときに、並べるかを受け取って読み直す関数。
  * `limit` は読んだ件数で、`hasMore` は、その後に続きがあるか。続きがあれば、一覧の下に「さらに表示」を置く。
  * `onShowMore` は、読む件数を受け取って読み直す関数。件数は URL に置き(読み直しと「戻る」で同じ件数を読むため)、読み終えると `limit` に届く。
  */
@@ -170,6 +176,9 @@ export function DoneWorkItems({
   products,
   inProduct,
   firstRun,
+  finishedCount,
+  showsReviewsAndAudits,
+  onShowsReviewsAndAuditsChange,
   limit,
   hasMore,
   onShowMore,
@@ -178,12 +187,15 @@ export function DoneWorkItems({
   products: readonly ProductOption[];
   inProduct: boolean;
   firstRun: boolean;
+  finishedCount: number;
+  showsReviewsAndAudits: boolean;
+  onShowsReviewsAndAuditsChange: (next: boolean) => void;
   limit: number;
   hasMore: boolean;
   onShowMore: (limit: number) => void;
 }) {
   const hasBeenEmpty = useHasBeenEmpty(items.length);
-  const showMore = useDoneShowMore(items, limit, onShowMore);
+  const { showMore, forget } = useDoneShowMore(items, limit, onShowMore);
   const end = doneListEnd(hasMore, limit);
   // 経った時間を出す行はないので、時計は動かさない。
   // 日付の年を省くかどうかは、表示を描いた時刻で決める。
@@ -203,37 +215,57 @@ export function DoneWorkItems({
     reordering: false,
   };
   return (
-    <ListOrEmpty
-      empty={items.length === 0}
-      emptyState={
-        <EmptyState text={tabEmptyText("done", inProduct, firstRun)} />
-      }
-      list={
-        // 見出しの代わりに、タブの並びとの間を区切りの上の余白(SectionFrame)とそろえる。
-        <div className="pt-9">
-          {/* 最初からある行は動かさず、読み直しと「さらに表示」で後から入った行だけを伸ばす。 */}
-          <PlainList
-            items={items}
-            shared={shared}
-            animateFirstRows={hasBeenEmpty}
-            growIn
+    // 入切は、一覧と空の表示の上の余白に重ねる。行を足すと、空の表示の位置が、ほかのタブとずれるため。
+    // `flow-root` で、中の上の余白(`mt-9`)が枠の外へ抜けて、入切が下がるのを防ぐ。
+    <div className="relative flow-root">
+      {finishedCount > 0 && (
+        <DoneReviewsSwitch
+          shown={showsReviewsAndAudits}
+          onChange={(next) => {
+            forget();
+            onShowsReviewsAndAuditsChange(next);
+          }}
+        />
+      )}
+      <ListOrEmpty
+        empty={items.length === 0}
+        emptyState={
+          <EmptyState
+            text={doneTabEmptyText({
+              inProduct,
+              firstRun,
+              finishedCount,
+              showsReviewsAndAudits,
+            })}
           />
-          {/* 読んでいる間も、前の一覧とボタンを出したまま待つ(待ちの表示は出さない)。 */}
-          {end === "more" && (
-            <div className="mt-4 flex justify-center">
-              <Button variant="ghost" onClick={showMore}>
-                さらに表示
-              </Button>
-            </div>
-          )}
-          {/* 上限まで読んだら、続きがあることを隠さず、文で伝える。ボタンと同じ位置に置く。 */}
-          {end === "capped" && (
-            <p className="mt-4 text-center text-sm text-pretty text-muted-foreground">
-              <Phrases text={DONE_CAPPED_TEXT} />
-            </p>
-          )}
-        </div>
-      }
-    />
+        }
+        list={
+          // 見出しの代わりに、タブの並びとの間を区切りの上の余白(SectionFrame)とそろえる。
+          <div className="pt-9">
+            {/* 最初からある行は動かさず、読み直しと「さらに表示」で後から入った行だけを伸ばす。 */}
+            <PlainList
+              items={items}
+              shared={shared}
+              animateFirstRows={hasBeenEmpty}
+              growIn
+            />
+            {/* 読んでいる間も、前の一覧とボタンを出したまま待つ(待ちの表示は出さない)。 */}
+            {end === "more" && (
+              <div className="mt-4 flex justify-center">
+                <Button variant="ghost" onClick={showMore}>
+                  さらに表示
+                </Button>
+              </div>
+            )}
+            {/* 上限まで読んだら、続きがあることを隠さず、文で伝える。ボタンと同じ位置に置く。 */}
+            {end === "capped" && (
+              <p className="mt-4 text-center text-sm text-pretty text-muted-foreground">
+                <Phrases text={DONE_CAPPED_TEXT} />
+              </p>
+            )}
+          </div>
+        }
+      />
+    </div>
   );
 }

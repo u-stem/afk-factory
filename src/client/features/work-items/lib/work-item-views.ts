@@ -22,6 +22,16 @@ export function parseDoneLimit(value: unknown): number | undefined {
 }
 
 /**
+ * URL の `reviewsAndAudits` を、終了のタブがレビューと監査も並べるかとして読む。
+ *
+ * @param value URL の問い合わせから読んだ値。
+ * @returns 真の値なら true。ほかは undefined(並べない)。既定の値を URL に残さないため、false は返さない。
+ */
+export function parseShowsReviewsAndAudits(value: unknown): true | undefined {
+  return value === true ? true : undefined;
+}
+
+/**
  * 「さらに表示」で次に読む件数を決める。
  *
  * @param limit 今読んでいる件数。
