@@ -198,6 +198,8 @@ type Setup = {
   readonly onLogin?: () => void;
   /** 新しい作業の開始を止めている。 */
   readonly held?: true;
+  /** ログインの読み出しにかかる時間(ミリ秒)。偽の時計を、その分だけ進める。 */
+  readonly loginTakesMs?: number;
 };
 
 // 既定のログインは、期限のある、済んだログイン。`login` を渡したときは、読めないもの(undefined)も含めてそのまま返す。
@@ -232,10 +234,14 @@ function setup(options: Setup = {}) {
   const products = { findById: () => product };
   let counter = 0;
   const ids = { generate: () => `nonce-${++counter}` };
-  // エージェントを起こした後の時刻は、1234ミリ秒進める。確かめにかかった時間を確かめるため。
+  // ログインの読み出しで進んだ時間。
+  let loginMs = 0;
+  // エージェントを起こした後の時刻は、さらに1234ミリ秒進める。確かめにかかった時間を確かめるため。
   const clock = {
     now: () =>
-      calls.requests.length > 0 ? new Date(NOW.getTime() + 1234) : NOW,
+      new Date(
+        NOW.getTime() + loginMs + (calls.requests.length > 0 ? 1234 : 0),
+      ),
   };
   const check = createCheckWorkItemReadiness({
     assembler: createWorkItemAssembler({
@@ -247,6 +253,7 @@ function setup(options: Setup = {}) {
     status: {
       login: async () => {
         calls.logins += 1;
+        loginMs += options.loginTakesMs ?? 0;
         options.onLogin?.();
         return loginOf(options);
       },
@@ -331,6 +338,79 @@ const run = (check: CheckWorkItemReadiness, input = INPUT) =>
   check(input, new AbortController().signal);
 
 describe("createCheckWorkItemReadiness", () => {
+  describe("with a time limit for the whole check", () => {
+    const check50s = (check: CheckWorkItemReadiness) =>
+      check(INPUT, new AbortController().signal, 50_000);
+
+    test.each([
+      ["a quick login", 0, 50_000],
+      ["a slow login", 10_000, 40_000],
+      ["a login that leaves just enough", 45_000, 5_000],
+    ])(
+      "gives the agent what is left after %s",
+      async (_case, loginTakesMs, left) => {
+        const { check, calls } = setup({ loginTakesMs });
+
+        await check50s(check);
+
+        expect(calls.requests[0]?.timeoutMs).toBe(left);
+      },
+    );
+
+    test.each([
+      ["too little is left", 45_001],
+      ["the limit has passed", 60_000],
+    ])("does not start the agent when %s", async (_case, loginTakesMs) => {
+      const { check, calls } = setup({ loginTakesMs });
+
+      await check50s(check);
+
+      expect(calls.requests).toEqual([]);
+    });
+
+    test("answers timed_out with what the factory found when it does not start the agent", async () => {
+      const { check } = setup({ loginTakesMs: 60_000, product: undefined });
+
+      const result = await check(
+        { ...INPUT, productId: null },
+        new AbortController().signal,
+        50_000,
+      );
+
+      expect(result).toEqual({
+        ok: true,
+        value: {
+          items: [{ kind: "product", blocker: "no_product" }],
+          agent: "timed_out",
+        },
+      });
+    });
+
+    test("removes the scratch folder when it does not start the agent", async () => {
+      const { check, calls } = setup({ loginTakesMs: 60_000 });
+
+      await check50s(check);
+
+      expect([calls.opened, calls.removed]).toEqual([1, 1]);
+    });
+
+    test("never gives the agent more than the limit of one check", async () => {
+      const { check, calls } = setup();
+
+      await check(INPUT, new AbortController().signal, 200_000);
+
+      expect(calls.requests[0]?.timeoutMs).toBe(READINESS_LIMITS.timeoutMs);
+    });
+
+    test("is not there for a caller that gives no time, however slow the login is", async () => {
+      const { check, calls } = setup({ loginTakesMs: 60_000 });
+
+      await run(check);
+
+      expect(calls.requests[0]?.timeoutMs).toBe(READINESS_LIMITS.timeoutMs);
+    });
+  });
+
   describe("when the agent judges", () => {
     test("answers ready when it lists nothing", async () => {
       const { check } = setup();
@@ -526,14 +606,6 @@ describe("createCheckWorkItemReadiness", () => {
         calls.requests[0]?.budgetUsd,
         calls.requests[0]?.timeoutMs,
       ]).toEqual([READINESS_LIMITS.budgetUsd, READINESS_LIMITS.timeoutMs]);
-    });
-
-    test("stops the agent after the time that the caller gives", async () => {
-      const { check, calls } = setup();
-
-      await check(INPUT, new AbortController().signal, 1_000);
-
-      expect(calls.requests[0]?.timeoutMs).toBe(1_000);
     });
 
     test("asks for the format of the readiness answer", async () => {

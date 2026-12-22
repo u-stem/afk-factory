@@ -504,7 +504,8 @@ describe("the MCP entry with a real database", () => {
 
     await call("check_work_item", { title: "Check it" });
 
-    expect(limits).toEqual([50_000]);
+    // 起こすまでに、本物の時計が少し進むので、幅で見る。
+    expect(limits[0]).toBeWithin(45_000, 50_001);
   });
 
   test("stops the agent when the HTTP connection drops during a check", async () => {
