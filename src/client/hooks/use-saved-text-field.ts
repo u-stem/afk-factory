@@ -26,15 +26,19 @@ import {
  * 成功したら、読み直してから知らせる。保存した値が、サイドバーなど後ろの画面に出てから知らせるため。
  * 成功しても欄は空にせず、保存した値を出す。
  * 読み直しで値が変わったら、人が触っていなければ、欄を新しい値に合わせる(`followLoadedText`)。
+ * 欄は1行の `<input>` とみなす。複数行の欄(`<textarea>`)は、型引数 `Element` で伝える。
  *
  * @param loaded loader が読んだ、今の値。値がないときは空文字を渡す。
  * @param save 欄の文字を保存する関数。成功なら `{ ok: true }`、失敗なら `ok` が false の値を返す。
  * @param failureMessages 保存の失敗から、欄の下と保存の操作の近くに出す文を作る関数。
- * @returns 欄の文字 `text` と変える `setText`、エラー `errors`、保存の途中か `saving`、保存が少し続いたか `pending`、
+ * @returns 欄の文字 `text` と、人が打った文字に変える `setText`、画面が用意した値に入れ替えて前のエラーも消す `replaceText`、エラー `errors`、保存の途中か `saving`、保存が少し続いたか `pending`、
  *   保存できたことを少しの間だけ示すか `saved`、欄に渡す `inputRef`、欄へフォーカスを移す `focusInput`、保存する `save`、
  *   読み上げる最後の結果 `announcement`(結果ごとに増える `key` で、同じ文が続いても知らせ直せる)。
  */
-export function useSavedTextField<Failure extends { readonly ok: false }>({
+export function useSavedTextField<
+  Failure extends { readonly ok: false },
+  Element extends HTMLInputElement | HTMLTextAreaElement = HTMLInputElement,
+>({
   loaded,
   save: saveText,
   failureMessages,
@@ -55,10 +59,12 @@ export function useSavedTextField<Failure extends { readonly ok: false }>({
     { readonly key: number; readonly text: string } | undefined
   >(undefined);
   const results = useRef(0);
+  // replaceText で入れ替えた回数。保存を待つ間に入れ替わったかを、結果が届いたときに見分ける。
+  const replacements = useRef(0);
   // ダイアログの外の欄なので、開いたままとして扱う(useSaveState の JSDoc)。
   const saveState = useSaveState(true);
   const saved = useBriefConfirmation();
-  const inputRef = useRef<HTMLInputElement | null>(null);
+  const inputRef = useRef<Element | null>(null);
   const focusAfterError = useFocusAfterRender<"value">(() => {
     const input = inputRef.current;
     const active = document.activeElement;
@@ -74,6 +80,7 @@ export function useSavedTextField<Failure extends { readonly ok: false }>({
     // 前の保存の印は、次の保存を始めたら下ろす。保存中の印と重ねないため。
     saved.hide();
     const sent = draft.text;
+    const replacementsAtSend = replacements.current;
     try {
       const result = await saveText(sent);
       results.current += 1;
@@ -90,7 +97,13 @@ export function useSavedTextField<Failure extends { readonly ok: false }>({
         saved.show();
         return;
       }
-      const { field, form } = failureMessages(result);
+      const messages = failureMessages(result);
+      // 待つ間に入れ替わっていたら、欄の理由は前の文字のものなので、出さない。通信の失敗など、欄に結べない文は出す。
+      const field =
+        replacements.current === replacementsAtSend
+          ? messages.field
+          : undefined;
+      const { form } = messages;
       // 前のエラーは、結果が出てから一度に置き換える。先に消すと、文が消えて現れるちらつきになる。
       setErrors({ fields: field === undefined ? {} : { value: field }, form });
       setAnnouncement({ key, text: field ?? form ?? "" });
@@ -104,6 +117,13 @@ export function useSavedTextField<Failure extends { readonly ok: false }>({
     text: draft.text,
     setText: (text: string) => {
       setDraft((current) => ({ ...current, text }));
+    },
+    replaceText: (text: string) => {
+      replacements.current += 1;
+      setDraft((current) => ({ ...current, text }));
+      // 前のエラーは、入れ替える前の文字のものなので、読み上げの文と一緒に消す。
+      setErrors(NO_ERRORS);
+      setAnnouncement(undefined);
     },
     errors,
     saving: saveState.saving,

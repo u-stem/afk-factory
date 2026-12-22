@@ -25,7 +25,7 @@ export function IssueLabelField({
   describedBy,
   children,
 }: {
-  field: ReturnType<typeof useSavedTextField>;
+  field: ReturnType<typeof useSavedTextField<{ readonly ok: false }>>;
   labelId: string;
   suffix: string;
   placeholder?: string;

@@ -2,6 +2,7 @@ import { describe, expect, test } from "bun:test";
 
 import type { SettingsFieldError } from "@/client/features/factory/api/factory-api";
 import {
+  commitSignatureFailureMessages,
   issueLabelFailureMessages,
   settingErrorMessage,
 } from "@/client/features/factory/lib/setting-errors";
@@ -146,4 +147,70 @@ describe("issueLabelFailureMessages", () => {
       expect(messages).toEqual({ field: undefined, form: message });
     },
   );
+});
+
+describe("commitSignatureFailureMessages", () => {
+  test.each<[string, SettingsFieldError, string]>([
+    [
+      "an empty signature",
+      { field: "commitSignature", code: "required" },
+      "入力してください。",
+    ],
+    [
+      "a line that is too long",
+      { field: "commitSignature", code: "line_too_long", max: 12 },
+      "1行は12文字以内にしてください。",
+    ],
+    [
+      "too many lines",
+      { field: "commitSignature", code: "too_many_lines", max: 3 },
+      "空の行も数えて、3行以内にしてください。",
+    ],
+    [
+      "a character that cannot be used",
+      { field: "commitSignature", code: "unusable_character" },
+      "タブか見えない文字が入っています。一部の絵文字も、見えない文字を含むため使えません。",
+    ],
+    [
+      "a reference that closes an issue",
+      { field: "commitSignature", code: "closing_reference" },
+      "Issue を閉じる語の後に、Issue の番号や URL を続けないでください。",
+    ],
+    [
+      "a value that is not text",
+      { field: "commitSignature", code: "invalid_value" },
+      "入力の形式が正しくありません。",
+    ],
+    [
+      "a range that the signature never gets",
+      {
+        field: "commitSignature",
+        code: "out_of_range",
+        min: 1,
+        max: 2,
+        integer: true,
+      },
+      "入力の形式が正しくありません。",
+    ],
+  ])("puts the reason under the field (%s)", (_case, error, message) => {
+    const messages = commitSignatureFailureMessages({
+      ok: false,
+      reason: "invalid",
+      errors: [error],
+    });
+
+    expect(messages).toEqual({ field: message, form: undefined });
+  });
+
+  test("puts a failure of the connection near the save action", () => {
+    const messages = commitSignatureFailureMessages({
+      ok: false,
+      reason: "network",
+    });
+
+    expect(messages).toEqual({
+      field: undefined,
+      form: "サーバーに接続できませんでした。もう一度お試しください。",
+    });
+  });
 });
