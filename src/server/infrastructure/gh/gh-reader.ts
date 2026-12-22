@@ -51,7 +51,7 @@ const ISSUE_SUMMARY_FIELDS =
   "number,title,state,author,labels,createdAt,updatedAt,url";
 const ISSUE_DETAIL_FIELDS = `${ISSUE_SUMMARY_FIELDS},body,comments`;
 
-// 番号の PR や Issue がないときに、gh 2.106.0 が標準エラーに出す文(終了コードは 1)。
+// 番号の PR や Issue がないときに、gh 2.108.0 が標準エラーに出す文(終了コードは 1)。
 // `gh pr view` と `gh pr diff` は `a PullRequest`、`gh issue view` は `an issue or pull request` と出す。
 // リポジトリがない、または見えないときの `a Repository` は含めない。呼ぶ側の問題として、失敗の種類にする。
 const NUMBER_NOT_FOUND =

@@ -10,7 +10,7 @@ import type { CappedCommandResult } from "@/server/infrastructure/process/spawn-
  * `--active` は、使うアカウントだけを確かめるため。
  * 同じホストに別のアカウントもあると、そのトークンが使えないだけで 1 で終わってしまう。
  * `--active` は gh 2.57.0 から使える。gh は PATH から探すので、それより古い gh では知らない引数として 1 で終わり、
- * ログインしていないと答えてしまう。mise.toml は 2.106.0 に固定している。
+ * ログインしていないと答えてしまう。mise.toml は 2.108.0 に固定している。
  */
 export const AUTH_STATUS_ARGS = [
   "auth",
@@ -20,10 +20,10 @@ export const AUTH_STATUS_ARGS = [
   "--active",
 ];
 
-/** gh が成功したときの終了コード。gh 2.106.0 で確かめた。 */
+/** gh が成功したときの終了コード。gh 2.108.0 で確かめた。 */
 export const EXIT_OK = 0;
 
-/** gh が失敗したときの終了コード。HTTP の誤りも、これで終わる。gh 2.106.0 で確かめた。 */
+/** gh が失敗したときの終了コード。HTTP の誤りも、これで終わる。gh 2.108.0 で確かめた。 */
 export const EXIT_FAILED = 1;
 
 /** 認証が要るときの終了コード(`gh help exit-codes`)。`gh api` は、ログインしていないと 4 で終わる。 */
@@ -66,14 +66,14 @@ const RATE_LIMITED_TYPE = "RATE_LIMITED";
 // `FORBIDDEN` は、組織がトークンを断ったこと(SAML SSO を許していないなど)。どちらも `data` は返り、断られたものは null になる。
 const ANSWER_TYPES: ReadonlySet<string> = new Set(["NOT_FOUND", "FORBIDDEN"]);
 
-/** HTTP の 401。gh 2.106.0 は `gh: <message> (HTTP 401)` と出し、`repo view` などは `HTTP 401: <message>` と出す。括弧を付けずに両方に当てる。 */
+/** HTTP の 401。gh 2.108.0 は `gh: <message> (HTTP 401)` と出し、`repo view` などは `HTTP 401: <message>` と出す。括弧を付けずに両方に当てる。 */
 export const HTTP_UNAUTHORIZED = "HTTP 401";
 
 /** 回数の上限の文。REST の `API rate limit exceeded`、2つ目の上限の `secondary rate limit` のどちらにも当たる。 */
 export const RATE_LIMIT_TEXT = /rate limit/i;
 
 /**
- * GitHub につながらないときの文。名前を引けないときに gh 2.106.0 が出す文と、Go の接続のエラーの文。LC_ALL=C で訳させない。
+ * GitHub につながらないときの文。名前を引けないときに gh 2.108.0 が出す文と、Go の接続のエラーの文。LC_ALL=C で訳させない。
  *
  * GitHub の側の障害(`gh: HTTP 502` など、5xx)も、答えが返らないものとしてここに含める。
  */

@@ -3,7 +3,7 @@
 // GH_PROMPT_DISABLED は、サーバーの中で対話を待たせないため。
 // LC_ALL は、見分けに使う標準エラーの文言を、訳させないため。
 // NO_COLOR と CLICOLOR_FORCE は、利用者が色を強いていても、`--json` の出力に色を付けさせないため。
-// gh 2.106.0 は CLICOLOR_FORCE=1 のとき、パイプでも JSON に色を付け、NO_COLOR だけでは止まらない。
+// gh 2.108.0 は CLICOLOR_FORCE=1 のとき、パイプでも JSON に色を付け、NO_COLOR だけでは止まらない。
 // GH_TELEMETRY は、ファクトリーが裏で呼ぶ gh から、利用の情報を送らせないため。DO_NOT_TRACK より優先される。
 export const GH_PINNED_ENV = {
   GH_HOST: "github.com",
@@ -46,7 +46,7 @@ export function ghLoginEnv(
 
 // 利用者の環境から、問い合わせの gh に渡さずに外す値。
 // GH_FORCE_TTY は、パイプでも端末として振る舞わせ、JSON に色を付けさせ、ページャーなども動かす。
-// gh 2.106.0 では、CLICOLOR_FORCE=0 を渡しても GH_FORCE_TTY の色は止まらない。
+// gh 2.108.0 では、CLICOLOR_FORCE=0 を渡しても GH_FORCE_TTY の色は止まらない。
 // GH_DEBUG と DEBUG(gh は古い名前として読む)は、gh に詳しい出力を標準エラーに出させる。`GH_DEBUG=api` は、HTTP の通信の中身も出す。
 // 書き込みの本文と、標準エラーの文で結果を見分ける読み取りの両方で、通信の中身を出させず、見分けを乱させないため。
 // GODEBUG は、Go の実行環境の診断である。`http2debug=2` は、HTTP/2 の通信を標準エラーに出す。

@@ -70,7 +70,7 @@ function createdName(stdout: string): string | undefined {
  * - 終了コード 0 で、リポジトリの URL が読める: 作った
  * - 時間切れ、出力が大きすぎた、終了コード 0 でも URL が読めない、HTTP の 5xx、知らない文の GraphQL の誤り、読み取れないほかの失敗: 分からない。作られたかもしれない
  *
- * 文の見分けは、gh 2.106.0 の文で、LC_ALL=C で訳させない。見分けられない失敗は、`unknown` に倒れる。
+ * 文の見分けは、gh 2.108.0 の文で、LC_ALL=C で訳させない。見分けられない失敗は、`unknown` に倒れる。
  *
  * @param result gh を動かした結果。
  * @param envToken gh に環境変数のトークンを渡したか(`usesEnvToken`)。
