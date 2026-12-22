@@ -80,7 +80,8 @@ jobs:
   # 画面を本物の Chromium で開いて確かめる(docs/development/e2e.md)。
   # サーバーは使い捨ての DB で隔離して起動し、偽の claude、gh と git の包みを使う。
   # check と並べて動かし、release の needs には入れない。
-  # 1台では上限に近づくので、テストを2台に分ける。まとめは、下の e2e が答える。
+  # 1台では上限に近づくので、テストを分けて流す。まとめは、下の e2e が答える。
+  # 3つにすると、並んで動く check と同じくらいの時間で終わる。分ける数は、matrix だけで変える。
   e2e-shard:
     runs-on: ubuntu-latest
     timeout-minutes: 12
@@ -88,7 +89,7 @@ jobs:
       # 片方が落ちても、もう片方の落ちたテストも1回で見えるようにする。
       fail-fast: false
       matrix:
-        shard: [1, 2]
+        shard: [1, 2, 3]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -122,7 +123,7 @@ jobs:
       - run: sudo dpkg -i ~/.cache/cjk-font-debs/*.deb || (sudo apt-get update && sudo apt-get install -y --no-install-recommends fonts-noto-cjk)
 
       # CI では、重い実行の順番待ちを飛ばす(docs/development/testing.md の「重い実行の順番待ち」)。
-      - run: bun run e2e --shard=${{ matrix.shard }}/2
+      - run: bun run e2e --shard=${{ matrix.shard }}/${{ strategy.job-total }}
 
       # 落ちたときだけ、レポートとトレース(test-results/ の中)を残す。
       - if: failure()
