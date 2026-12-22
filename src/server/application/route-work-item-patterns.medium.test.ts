@@ -87,14 +87,14 @@ const REASON = "決めることが残っている";
 
 function completed(
   findings: PatternFindings,
-  reason = REASON,
+  defectReport = false,
 ): Extract<AgentOutcome, { readonly kind: "completed" }> {
   return {
     kind: "completed",
     sessionId: "s1",
     totalCostUsd: 0.05,
     resultText: "Done.",
-    structuredOutput: { ...findings, reason },
+    structuredOutput: { ...findings, defectReport, reason: REASON },
     durationMs: 10,
     rateLimit: null,
   };
@@ -710,6 +710,26 @@ describe("the verdict", () => {
       expect(judgementOf(repository, "item-a").pattern).toBeNull();
     },
   );
+
+  test("makes the item a bug when the text reports a defect", async () => {
+    const { repository, round } = world({ outcomes: [completed(CLEAR, true)] });
+    addItem(repository, "item-a");
+
+    await round();
+
+    expect(repository.findById("item-a")?.kind).toBe("bug");
+  });
+
+  test("leaves the kind of an item that a human updated", async () => {
+    const { repository, round } = world({ outcomes: [completed(CLEAR, true)] });
+    addItem(repository, "item-a", {
+      updatedAt: new Date(T0.getTime() + 1),
+    });
+
+    await round();
+
+    expect(repository.findById("item-a")?.kind).toBe("feature");
+  });
 
   test("records the factory as the chooser", async () => {
     const { repository, round } = world({ outcomes: [completed(CLEAR)] });

@@ -222,7 +222,7 @@ export interface WorkItemRepository {
   clearPatternJudged(id: string, readUpdatedAt: Date): boolean;
 
   /**
-   * ファクトリーが選んだパターンを書く。選び手は `factory` にする。
+   * ファクトリーが選んだパターンと、判断の後の種別を書く。選び手は `factory` にする。
    *
    * 書く条件と、更新日時を変えない理由は `markPatternJudged` と同じ。書いたら true、条件に当たらないか、種別が選べないパターンなら、何も書かずに false を返す。
    * 種別の既定のパターンは、選ばなかったときと同じく、パターンを null にして書く(選び手は `factory` のまま残る)。
@@ -230,12 +230,13 @@ export interface WorkItemRepository {
    *
    * @param id 項目の ID。
    * @param readUpdatedAt 判断のために項目を読んだときの更新日時。
-   * @param choice 選んだパターンと、選んだ理由の文。理由がなければ null。
+   * @param choice 判断の後の種別(`judgedKindOf`)と、選んだパターンと、選んだ理由の文。理由がなければ null。
    */
   chooseRoutedPattern(
     id: string,
     readUpdatedAt: Date,
     choice: {
+      readonly kind: WorkItemKind;
       readonly pattern: RoutedPattern;
       readonly reason: string | null;
     },

@@ -1019,6 +1019,7 @@ describe("number", () => {
     const repository = createSqliteWorkItemRepository(db);
     repository.add({ ...newItem("item-a"), source: "github_issue" });
     repository.chooseRoutedPattern("item-a", UPDATED_AT, {
+      kind: "feature",
       pattern: "requirements_first",
       reason: null,
     });

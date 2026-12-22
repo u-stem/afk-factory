@@ -1,9 +1,11 @@
 import type { FlowPattern } from "@/server/domain/flow-pattern";
 import { documentCap, limitsWhileWriting } from "@/server/domain/gate-document";
 import {
+  DEFAULT_WORK_ITEM_KIND,
   locksPattern,
   routesPattern,
   type WorkItem,
+  type WorkItemKind,
 } from "@/server/domain/work-item";
 
 /**
@@ -79,6 +81,26 @@ export function routeOf(
   return findings.openDecisions || findings.unclearDoneCondition
     ? "requirements_first"
     : "implementation";
+}
+
+/**
+ * 判断の後の、項目の種別を答える。
+ *
+ * 文が不具合の報告なら、既定の種別の項目を、不具合にする。原因の項目に結べるのは、種別が不具合の項目だけのため。
+ * 足した後に一度でも更新した項目の種別は、変えない。人が決めた種別を、上書きしないため。
+ * 種別を決めた人の記録は持たないので、更新日時で見分ける。種別でない所を更新した項目も、変えない側に倒す。
+ *
+ * @param item 判断のために読んだ項目の、種別と、足した日時と、更新日時。
+ * @param defectReport 文が不具合の報告か。エージェントの答えである。
+ */
+export function judgedKindOf(
+  item: Pick<WorkItem, "kind" | "createdAt" | "updatedAt">,
+  defectReport: boolean,
+): WorkItemKind {
+  const untouched = item.updatedAt.getTime() === item.createdAt.getTime();
+  return defectReport && untouched && item.kind === DEFAULT_WORK_ITEM_KIND
+    ? "bug"
+    : item.kind;
 }
 
 /**

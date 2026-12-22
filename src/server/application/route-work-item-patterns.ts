@@ -25,6 +25,7 @@ import {
 } from "@/server/application/work-item-pattern-routing-prompts";
 import { patternOfRun } from "@/server/domain/flow-pattern";
 import {
+  judgedKindOf,
   needsPatternJudgement,
   PATTERN_ROUTING_LIMITS,
   routeOf,
@@ -95,7 +96,7 @@ const LABEL = "pattern judgement";
  *   起こした後の失敗(時間切れ、金額の上限、エージェントの失敗、読めない答え、拡張の食い違い)は、印を書いた後の失敗になる。
  *   ただし、動かした後に、利用の上限に当たったか、止める合図が出て、答えがないときと、起こす前に新しい作業の開始を止める頼みが来たときは、印を消す(`clearPatternJudged`)。判断を終えられなかっただけなので、次の回に判断し直す。
  *   印が書けなければ(文が変わった)、その項目は飛ばす。印を書いた項目は、選びを書かなくても、既定のパターンで着手する。判断し直すのは、文を直したか、やり直したときだけである。
- * - 答えを読めたら、所見と、項目の実行に効く上限(`readRunSettings`)から選んだパターンと理由を書く(`chooseRoutedPattern`)。書けなければ(判断の間に文が変わったか、人が選んだ)、答えを捨てる
+ * - 答えを読めたら、所見と、項目の実行に効く上限(`readRunSettings`)から選んだパターンと理由と、判断の後の種別(`judgedKindOf`)を書く(`chooseRoutedPattern`)。書けなければ(判断の間に文が変わったか、人が選んだ)、答えを捨てる
  *
  * 判断は、サーバーで1つずつ流す。登録の前の確かめとは、別の印で流し、互いに断らない。
  * 判断の途中の項目は、`isJudging` で答える。判断を終えたら、`onSettled` で着手の確かめを急がせる。
@@ -234,6 +235,7 @@ async function routeOne(
   const startedAt = deps.clock.now().getTime();
   if (failedWithoutCommits(deps, item)) {
     const chosen = deps.workItems.chooseRoutedPattern(id, item.updatedAt, {
+      kind: item.kind,
       pattern: "requirements_first",
       reason: null,
     });
@@ -290,6 +292,7 @@ async function routeOne(
     if (result.kind === "judged") {
       // 判断の間に、文が変わったか、人が選んだときは、保存先が断る。答えは捨てる。
       deps.workItems.chooseRoutedPattern(id, item.updatedAt, {
+        kind: judgedKindOf(item, result.answer.defectReport),
         // 上限は、実行が始めるときに読む値と同じく、項目のプロダクトの上書きを重ねる。
         pattern: routeOf(
           result.answer.findings,

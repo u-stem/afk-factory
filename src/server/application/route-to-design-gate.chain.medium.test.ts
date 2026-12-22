@@ -141,7 +141,7 @@ function world(setup: Setup = {}) {
           sessionId: "s1",
           totalCostUsd: 0.05,
           resultText: "Done.",
-          structuredOutput: { ...LARGE, reason: "large" },
+          structuredOutput: { ...LARGE, defectReport: false, reason: "large" },
           durationMs: 10,
           rateLimit: null,
         }),

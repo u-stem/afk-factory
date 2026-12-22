@@ -55,6 +55,7 @@ function withItem(overrides: Partial<NewWorkItem> = {}) {
 function columnsOf(id: string) {
   return db
     .select({
+      kind: workItems.kind,
       pattern: workItems.pattern,
       chosenBy: workItems.patternChosenBy,
       reason: workItems.patternReason,
@@ -352,6 +353,7 @@ describe("clearPatternJudged", () => {
   test("does not clear the mark of an item that the factory chose for", () => {
     const repository = marked();
     repository.chooseRoutedPattern("item-a", UPDATED_AT, {
+      kind: "feature",
       pattern: "requirements_first",
       reason: null,
     });
@@ -386,7 +388,11 @@ describe("clearPatternJudged", () => {
 });
 
 describe("markPatternJudged and chooseRoutedPattern together", () => {
-  const choice = { pattern: "requirements_first", reason: null } as const;
+  const choice = {
+    kind: "feature",
+    pattern: "requirements_first",
+    reason: null,
+  } as const;
 
   test("the mark is refused after the choice, because the factory chose", () => {
     const repository = withItem();
@@ -418,6 +424,7 @@ describe("markPatternJudged and chooseRoutedPattern together", () => {
 
 describe("chooseRoutedPattern", () => {
   const requirements = {
+    kind: "feature",
     pattern: "requirements_first",
     reason: "The done condition is unclear.",
   } as const;
@@ -434,6 +441,28 @@ describe("chooseRoutedPattern", () => {
     });
   });
 
+  test("writes the kind with the pattern", () => {
+    const repository = withItem();
+
+    repository.chooseRoutedPattern("item-a", UPDATED_AT, {
+      ...requirements,
+      kind: "bug",
+    });
+
+    expect(columnsOf("item-a")?.kind).toBe("bug");
+  });
+
+  test("does not write the kind when the item changed after the read", () => {
+    const repository = withItem();
+
+    repository.chooseRoutedPattern("item-a", CREATED_AT, {
+      ...requirements,
+      kind: "bug",
+    });
+
+    expect(columnsOf("item-a")?.kind).toBe("feature");
+  });
+
   test("tells that it wrote", () => {
     const repository = withItem();
 
@@ -446,6 +475,7 @@ describe("chooseRoutedPattern", () => {
     const repository = withItem();
 
     repository.chooseRoutedPattern("item-a", UPDATED_AT, {
+      kind: "feature",
       pattern: "implementation",
       reason: "Nothing is open.",
     });
@@ -461,6 +491,7 @@ describe("chooseRoutedPattern", () => {
     const repository = withItem();
 
     repository.chooseRoutedPattern("item-a", UPDATED_AT, {
+      kind: "feature",
       pattern: "requirements_first",
       reason: null,
     });
