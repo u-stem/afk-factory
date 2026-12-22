@@ -2,8 +2,10 @@ import { describe, expect, test } from "bun:test";
 
 import {
   closesIssue,
+  listsAgentOmission,
   omissionsSection,
   type PrOmission,
+  saysOmissionsUnread,
 } from "@/server/domain/pr-omissions";
 
 const BY_HUMAN: PrOmission = {
@@ -17,6 +19,11 @@ const BY_AGENT: PrOmission = {
   reason: "定数を設定に移す変更が大きい",
   decidedBy: "agent",
 };
+
+const UNREAD = "エージェントの答えから読めなかったため、確かめられていません。";
+
+const section = (...lines: readonly string[]) =>
+  ["## 頼まれた範囲で入れなかったこと", "", ...lines].join("\n");
 
 describe("omissionsSection", () => {
   test("says none when nothing was left out", () => {
@@ -76,5 +83,107 @@ describe("closesIssue", () => {
 
   test("does not close when the list could not be read", () => {
     expect(closesIssue(undefined)).toBe(false);
+  });
+});
+
+describe("listsAgentOmission", () => {
+  const AGENT_SECTION = omissionsSection([BY_AGENT]);
+  const FOLDED =
+    "<details>\n<summary>詳細</summary>\n\n- 確かめたこと\n\n</details>";
+
+  test.each([
+    ["the section that the factory wrote", AGENT_SECTION, true],
+    ["CRLF line breaks", AGENT_SECTION.replaceAll("\n", "\r\n"), true],
+    ["a section before another one", `${AGENT_SECTION}\n\n## 詳細`, true],
+    ["parts that a person left out", omissionsSection([BY_HUMAN]), false],
+    ["nothing left out", omissionsSection([]), false],
+    ["an unread list", omissionsSection(undefined), false],
+    ["no section", "- エージェントの判断で入れなかった", false],
+    ["none as a list item", section("- なし。"), false],
+    ["none before a rule", section("なし", "", "---"), false],
+    ["text that is not a list", section("並べ替えは入れていない。"), true],
+    ["an unread list with a part", section(UNREAD, "", "- 並べ替え"), true],
+    [
+      "a part under an introduction",
+      section("次のとおりです。", "", "- 並べ替え", "  - 人の修正依頼で変えた"),
+      false,
+    ],
+    ["a part without who left it out", section("- 並べ替え"), true],
+    [
+      "a part whose label is changed",
+      section("- 並べ替え", "  - 人が承認した要件で外したものではない"),
+      true,
+    ],
+    [
+      "a part with both labels",
+      section(
+        "- 並べ替え",
+        "  - 人の修正依頼で変えた",
+        "  - エージェントの判断で入れなかった",
+      ),
+      true,
+    ],
+    [
+      "one unclear part among those that a person left out",
+      section("- 並べ替え", "  - 人の修正依頼で変えた", "- 検索", "  - 不明"),
+      true,
+    ],
+    [
+      "the line in another section",
+      `${omissionsSection([])}\n\n## 詳細\n\n- エージェントの判断で入れなかった`,
+      false,
+    ],
+    ["none before folded text", `${omissionsSection([])}\n\n${FOLDED}`, false],
+    [
+      "parts that a person left out before folded text",
+      `${omissionsSection([BY_HUMAN])}\n\n${FOLDED}`,
+      false,
+    ],
+    [
+      "parts that a person left out before indented folded text",
+      `${omissionsSection([BY_HUMAN])}\n\n  ${FOLDED}`,
+      false,
+    ],
+    [
+      "a part that the agent left out before folded text",
+      `${AGENT_SECTION}\n\n${FOLDED}`,
+      true,
+    ],
+    [
+      "a list that is folded itself",
+      section("<details>", "", "- 並べ替え", "", "</details>"),
+      true,
+    ],
+  ])("reads %s", (_, prose, expected) => {
+    expect(listsAgentOmission(prose)).toBe(expected);
+  });
+
+  test.each([
+    ["a full stop", "  - ", "。"],
+    ["a prefix", "  - 誰が外したか: ", ""],
+    ["a full-width colon", "  - 誰が外したか\uFF1A", "。"],
+    ["another list marker", "  * ", ""],
+    ["bold text", "  - **", "**"],
+    ["quotes", "  - 誰が外したか: 「", "」"],
+  ])("reads who left a part out with %s", (_, before, after) => {
+    const listed = (label: string) =>
+      listsAgentOmission(
+        section("* 並べ替え", "  * 理由: 大きい", `${before}${label}${after}`),
+      );
+
+    expect(listed("エージェントの判断で入れなかった")).toBe(true);
+    expect(listed("人が承認した要件で外した")).toBe(false);
+    expect(listed("人の修正依頼で変えた")).toBe(false);
+  });
+});
+
+describe("saysOmissionsUnread", () => {
+  test.each([
+    ["an unread list", omissionsSection(undefined), true],
+    ["an unread list with a part", section(UNREAD, "", "- 並べ替え"), true],
+    ["nothing left out", omissionsSection([]), false],
+    ["the text outside the section", UNREAD, false],
+  ])("reads %s", (_, prose, expected) => {
+    expect(saysOmissionsUnread(prose)).toBe(expected);
   });
 });

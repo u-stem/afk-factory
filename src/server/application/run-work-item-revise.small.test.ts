@@ -1722,6 +1722,26 @@ describe("a revision run", () => {
         );
       });
 
+      test("flags them when the new body lists a part that the agent left out", async () => {
+        const world = setUp({
+          newBody:
+            "## 頼まれた範囲で入れなかったこと\n\n- 並べ替え\n  - 理由: 大きい\n  - エージェントの判断で入れなかった",
+          issue: ISSUE,
+          prBody: `${PR_PROSE}\n\nCloses #27\n\n${OLD_RECORD}`,
+          commits: CLOSING_COMMITS,
+        });
+
+        await world.start();
+
+        expect([
+          world.rewritten[0]?.body,
+          world.changes[0]?.[2].run?.changeSummary?.flags,
+        ]).toEqual([
+          expect.stringContaining("\n\nRefs #27\n\n<details>"),
+          expect.arrayContaining([{ kind: "closing_reference", count: 1 }]),
+        ]);
+      });
+
       test("does not flag them when the body closes the Issue", async () => {
         const world = setUp({
           newBody: NEW_PROSE,

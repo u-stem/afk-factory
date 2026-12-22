@@ -15,10 +15,13 @@ export const LIMITS: Readonly<Record<TargetName, number>> = {
   continuationPrompt: 4_600,
   // 見た目の直しで残す空きを、残さない置き方と比べさせる文を足したので上げた。書かないと、置き方を変えればなくせる空きを残すことがある。
   revisionPrompt: 4_600,
-  entryRepliesPrompt: 4_000,
-  prBodyPrompt: 2_600,
+  // 入れなかった部分の節を残し、修正依頼で変わった頼みを足させる決まりを足したので、2つとも上げた。書かないと、テンプレートにない節が、書き直しで消えるため。
+  // 部分の書き方と、読めなかった節の扱いを足したので、さらに上げた。書かないと、誰が外したかが分からず、閉じる行も決められないため。
+  entryRepliesPrompt: 4_500,
+  prBodyPrompt: 3_100,
   fixPrompt: 1_000,
-  prTextPrompt: 2_500,
+  // 頼みと違う形にした部分と、選ばなかった決めごとも挙げさせる行を足したので上げた。書かないと、一覧から漏れたまま、Issue を閉じるため。
+  prTextPrompt: 2_600,
   requirementsPrompt: 1_900,
   requirementsReportPrompt: 1_400,
   designPrompt: 3_900,

@@ -95,8 +95,10 @@ import {
 } from "@/server/domain/pr-claim-check";
 import {
   closesIssue,
+  listsAgentOmission,
   omissionsSection,
   type PrOmission,
+  saysOmissionsUnread,
 } from "@/server/domain/pr-omissions";
 import { withoutPrTextMarkers } from "@/server/domain/pr-text-answer";
 import { prePrReviewReasonText } from "@/server/domain/pre-pr-review";
@@ -1182,7 +1184,7 @@ export function withRecord(
  * 比べるときは、両方の改行を LF にそろえ、記録の前の文の末尾の空白を除く。GitHub の画面で直すと、改行が CRLF になるため。
  * 置き換えたときの本文は、書き直した文、ファクトリーの閉じる行、記録の順に並べる(`joinBody`)。記録の後の文は、人が足したものなので、そのまま残す。
  * 記録を人が消していれば、本文ぜんたいを、記録の前の文として比べる。
- * PR を作るときに、閉じる行の代わりに参照する行(`referenceLines`)を足したときは、その行を足した文とも比べる。合ったときは、置き換えた本文にも、参照する行を残す。
+ * 足す行は、`refreshedLines` が決める。
  *
  * @param body 今の本文。
  * @param text `copies` は、ファクトリーが書いた文(新しい順でなくてよい)。`prose` は、書き直した文。閉じる語を包んである。
@@ -1200,18 +1202,7 @@ export function withRefreshedProse(
 ): { readonly body: string; readonly replaced: boolean } {
   const start = [...body.matchAll(RECORD_START)].at(-1)?.index;
   const end = start === undefined ? -1 : recordEnd(body, start);
-  const head = start === undefined ? body : body.slice(0, start);
-  const current = head.replaceAll("\r\n", "\n").trimEnd();
-  const writtenWith = (lines: readonly string[]) =>
-    text.copies.some(
-      (copy) =>
-        joinBody(copy.replaceAll("\r\n", "\n"), ...lines).trimEnd() === current,
-    );
-  const lines = writtenWith(keepLines)
-    ? keepLines
-    : referenceLines.length > 0 && writtenWith(referenceLines)
-      ? referenceLines
-      : undefined;
+  const lines = refreshedLines(body, text, keepLines, referenceLines);
   if (lines === undefined) {
     return { body: withRecord(body, records.kept, keepLines), replaced: false };
   }
@@ -1220,6 +1211,49 @@ export function withRefreshedProse(
     body: `${joinBody(text.prose, ...lines, records.replaced)}${tail}`,
     replaced: true,
   };
+}
+
+/**
+ * 文を置き換えるときに、書き直した文の後に足す行を決める。
+ *
+ * 今の本文に合った方の行(閉じる行か、参照する行)を残す。PR を作るときに、参照する行を足したことがあるため。
+ * 閉じる行と合っても、エージェントの判断で外した部分が、書き直した文で初めて載ったときは、参照する行に替える。頼んだことを終えないまま、Issue が閉じないため。
+ * 次のどちらかなのに閉じる行があるのは、人が閉じる行に書き換えたときなので、替えない。
+ *
+ * - 前の文にも、エージェントの判断で外した部分が載っていた
+ * - 前の文に、一覧を読めなかったと書いてある。その PR は、参照する行で作ったため
+ *
+ * @param body 今の本文。
+ * @param text `copies` は、ファクトリーが書いた文。`prose` は、書き直した文。
+ * @param keepLines ファクトリーの閉じる行。
+ * @param referenceLines 閉じる行の代わりに足す、Issue を参照する行。
+ * @returns 足す行。`keepLines` か `referenceLines` の、渡した配列そのもの。人が書き換えていて、文を置き換えないときは undefined。
+ */
+export function refreshedLines(
+  body: string,
+  text: { readonly copies: readonly string[]; readonly prose: string },
+  keepLines: readonly string[],
+  referenceLines: readonly string[],
+): readonly string[] | undefined {
+  const current = proseBeforeRecord(body).replaceAll("\r\n", "\n").trimEnd();
+  const writtenWith = (lines: readonly string[]) =>
+    text.copies.find(
+      (copy) =>
+        joinBody(copy.replaceAll("\r\n", "\n"), ...lines).trimEnd() === current,
+    );
+  // 前の文は、行を足す前の控えで読む。足した行を、節の中の文と取り違えないため。
+  const previous = writtenWith(keepLines);
+  if (previous !== undefined) {
+    return referenceLines.length > 0 &&
+      listsAgentOmission(text.prose) &&
+      !listsAgentOmission(previous) &&
+      !saysOmissionsUnread(previous)
+      ? referenceLines
+      : keepLines;
+  }
+  return referenceLines.length > 0 && writtenWith(referenceLines) !== undefined
+    ? referenceLines
+    : undefined;
 }
 
 /**

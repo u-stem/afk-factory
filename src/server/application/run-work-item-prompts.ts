@@ -16,7 +16,13 @@ import {
 import type { FindingDeclineReason } from "@/server/domain/finding-fix-eligibility";
 import type { InputRequestFacts } from "@/server/domain/input-request";
 import type { MergeConflict } from "@/server/domain/merge-conflict";
-import { PR_OMISSION_LIMITS } from "@/server/domain/pr-omissions";
+import {
+  DECIDER_LABELS,
+  OMISSIONS_HEADING,
+  OMISSIONS_UNREAD,
+  PR_OMISSION_LIMITS,
+  REVISED_BY_HUMAN_LABEL,
+} from "@/server/domain/pr-omissions";
 import {
   PR_TEXT_BODY_MARKER,
   PR_TEXT_OMITTED_MARKER,
@@ -940,6 +946,21 @@ const UNVERIFIED_RULE =
 const CLOSING_WORD_RULE =
   "- 本文に、Issue を閉じる語（`close`、`fix`、`resolve` の活用形）の後ろへ、参照（`#12` など）を続けて書かないでください。Issue を閉じる行は、必要なときだけ、ファクトリーが足します。";
 
+// 修正の実行に、入れなかった部分の節を保たせ、修正依頼で変わった頼みを足させる決まり。
+// 節は、PR を作るときにファクトリーが足す(`omissionsSection`)ので、テンプレートにはない。
+// 誰が外したかの文は、Issue を閉じる行を参照する行に替えるかを決めるのにも読む(`listsAgentOmission`)。読めなかったと書いた文も、同じである(`saysOmissionsUnread`)。
+// 理由: 書かないと、テンプレートにない節が書き直しで消え、修正依頼で置き換えた決まりや、満たさなくなった受け入れ条件が、本文から分からなくなるため。
+// 消してよい条件: 修正の実行でも、ファクトリーが節を足し直すようになったとき。
+const REVISED_OMISSIONS_RULE = [
+  `- 今の本文に「${OMISSIONS_HEADING}」の節があれば、テンプレートになくても、本文の最後に残してください。`,
+  "  - 部分ごとに、`- 部分`、`  - 理由: 理由`、`  - 誰が外したか` の3行で書いてください。",
+  `  - 誰が外したかは、「${DECIDER_LABELS.human}」「${DECIDER_LABELS.agent}」「${REVISED_BY_HUMAN_LABEL}」のどれかを、そのまま書いてください。3つ目は、人の修正依頼で変わった部分だけに使い、迷うときは2つ目にします。`,
+  "  - 修正で入れた部分は消し、新しく入れないことにした部分は足してください。なくなれば「なし」と書いてください。",
+  "  - 修正依頼で置き換えた元の決まりと、満たさなくなった元の受け入れ条件も、1件ずつ足してください。この節だけは、修正依頼で変わったことを理由に書いてください。依頼の文は写さないでください。",
+  `  - 「${OMISSIONS_UNREAD}」とあれば、その文を残し、分かった部分だけを足してください。「なし」に変えないでください。`,
+  "  - 節がなければ、挙げる部分があるときだけ、節を足してください。",
+].join("\n");
+
 /**
  * 修正の実行で、PR の本文のうち、エージェントが書いた部分を、どう頼むか。
  *
@@ -997,6 +1018,7 @@ function prBodyLines(ask: PrBodyAsk, withReplies: boolean): string[] {
         ]
       : []),
     ...prTemplateLines(ask.template, fenced.nonce),
+    REVISED_OMISSIONS_RULE,
     ...changedTestLines(ask.changedTests ?? [], fenced.nonce, true),
     ...openFindingsAnswerLines(ask.openFindings ?? [], fenced.nonce),
     CHECKS_RECORD_RULE,
@@ -1209,6 +1231,9 @@ const PR_TEXT_ANSWER_FORMAT_LINES = [
 const OMITTED_RULE = [
   "- `omitted` に、作業項目で頼まれたが、この PR で入れなかった部分を、1件ずつ挙げてください。1つも入れ忘れないでください。なければ、空にしてください。",
   "  - 一覧は、承認した要件の「今回はしないこと」と、作業の最後のメッセージに書いた、入れなかった部分から作ってください。",
+  // 理由: 書かないと、頼みと違う形にした部分や、選ばなかった決めごとが、「決めたことと理由」だけに書かれ、一覧から漏れることがあるため。漏れると、Issue も閉じる。
+  // 消してよい条件: この行を外した実行で、頼みと違う形にした部分が `omitted` に挙がることを確かめたとき。
+  "  - 作業項目の決まり、設計、受け入れ条件も、1つずつ照らしてください。違う形で作ったもの、満たさないもの、食い違う決めごとのうち選ばなかった側も、本文のほかの欄に理由を書いていても、挙げてください。",
   "  - `part` に、入れなかった部分を、`reason` に、入れなかった理由を、それぞれ1文で書きます。",
   "  - `decidedBy` は、人が承認した要件の「今回はしないこと」にあるか、人が要件のやり直しの注文で外した部分だけを `human` にします。",
   "  - それ以外の、自分の判断で入れなかった部分と、入れられなかった部分は、`agent` にします。どちらか迷うときも、`agent` にします。",
