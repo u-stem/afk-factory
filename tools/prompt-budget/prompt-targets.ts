@@ -49,6 +49,7 @@ import {
   requirementsReportPrompt,
 } from "@/server/application/run-work-item-requirements-prompts";
 import {
+  CHANGED_FILES_MAX,
   rereviewPrompt,
   REVIEW_CONTINUE_PROMPT,
   REVIEW_EXECUTE_CONTINUE_PROMPT,
@@ -580,9 +581,6 @@ function* reviewReports({ word, number }: Sample): Iterable<string> {
   }
 }
 
-// 一覧に載せる、修正が変えたファイルの数を超える数(`CHANGED_FILES_MAX` は 100)。省いた件数は、区切りの中に書かれる。
-const MANY_CHANGED_FILES = 101;
-
 function* rereviews(sample: Sample): Iterable<string> {
   const { word, body, number, date } = sample;
   const report: ReviewReport = {
@@ -648,10 +646,11 @@ function* rereviews(sample: Sample): Iterable<string> {
     for (const mode of REVIEW_MODES) {
       for (const one of previous) {
         for (const shown of replies) {
+          // 上限を超える数も渡し、件数を省かせる。省いた件数は、区切りの中に書かれる。
           for (const changedFiles of [
             null,
             [word],
-            times(MANY_CHANGED_FILES, word),
+            times(CHANGED_FILES_MAX + 1, word),
           ]) {
             yield rereviewPrompt(
               { trigger, mode, previous: one, replies: shown, changedFiles },
