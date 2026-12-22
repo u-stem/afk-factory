@@ -1,5 +1,6 @@
 import type { AnswerForm } from "@/server/application/run-work-item-prompts";
 import {
+  acceptanceCriteriaLines,
   REVIEW_ASPECTS_LINE,
   REVIEW_COPIES_LINE,
   REVIEW_REMEMBER_LINE,
@@ -7,6 +8,7 @@ import {
   reviewReportFieldLines,
   reviewReportFormatLines,
   reviewReportTotalLine,
+  workItemRequestParts,
 } from "@/server/application/run-work-item-review-prompts";
 import { CONFIG_LIMITS } from "@/server/domain/config-rules";
 import { fenceUntrusted, toSingleLine } from "@/server/domain/untrusted-text";
@@ -59,11 +61,7 @@ export function preReviewPrompt(
     .map((check) => toSingleLine(check.name, VERIFIED_NAME_MAX));
   const fenced = fenceUntrusted(
     [
-      { label: "work-item-title", text: input.item.title },
-      { label: "work-item-description", text: input.item.description },
-      ...(criteria.length === 0
-        ? []
-        : [{ label: "acceptance-criteria", text: criteria.join("\n") }]),
+      ...workItemRequestParts(input.item, criteria),
       ...(verified.length === 0
         ? []
         : [{ label: "verified-checks", text: verified.join("\n") }]),
@@ -73,19 +71,13 @@ export function preReviewPrompt(
   const verifiedTag = `<verified-checks-${fenced.nonce}>`;
   const title = `<work-item-title-${fenced.nonce}>`;
   const description = `<work-item-description-${fenced.nonce}>`;
-  const criteriaTag = `<acceptance-criteria-${fenced.nonce}>`;
   return [
     PRE_REVIEW_OPENING,
     "- 読むだけです。ファイルを書き換えないでください。コミットしないでください。push も、ブランチの切り替えもしないでください。あなたは、何も書けません。結果は、ファクトリーが記録します。",
     `- 変更は、パッチのファイル(${input.patchPath})にあります。Read で読んでください。大きいときは、offset と limit で分けて読んでください。`,
     `- 作業のフォルダは、変更を適用した後の、コミット ${input.headSha} を取り出したものです。ファイルは、Read、Grep、Glob で読めます。パッチは、変えた行を中心に読み、周りのコードは作業のフォルダで読んでください。`,
     `- 作業項目のタイトルは ${title} の区切りの中に、説明は ${description} の区切りの中にあります。変更が、その作業項目を満たしているかも見てください。`,
-    ...(criteria.length === 0
-      ? []
-      : [
-          `- 受け入れ条件は ${criteriaTag} の区切りの中にあります。人が承認した、この変更が満たすべきことで、1行が1つの条件です。条件ごとに、変更が満たしているかを確かめてください。`,
-          "- 満たしていない条件は、指摘の印を `must` にして、どの条件かを本文に引いて書いてください。確かめられなかった条件は、確かめられなかったと分かるように覚えておいてください。",
-        ]),
+    ...(criteria.length === 0 ? [] : acceptanceCriteriaLines(fenced.nonce)),
     ...(verified.length === 0
       ? []
       : [

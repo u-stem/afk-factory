@@ -18,17 +18,20 @@ export const PROMPT_PARTS: Readonly<Record<string, string>> = {
   CLAIM_JUDGE_OPENING: COUNTED,
   CONFLICT_LIST_MAX: LIMIT,
   FIX_FINDINGS_OPENING: COUNTED,
+  HUMAN_REQUESTS_MAX: LIMIT,
   JSON_BLOCK_ONLY_LINE: COUNTED,
   JSON_LINE_BREAK_LINE: COUNTED,
   MAX_CHANGED_TESTS_IN_PROMPT: LIMIT,
   MAX_COMMIT_SUBJECTS_IN_PROMPT: LIMIT,
   NO_TOOL_CALLS_LINE: COUNTED,
+  ORIGIN_DESCRIPTION_MAX: LIMIT,
   PRE_REVIEW_OPENING: COUNTED,
   READINESS_CRITERIA: COUNTED,
   REVIEW_ASPECTS_LINE: COUNTED,
   REVIEW_COPIES_LINE: COUNTED,
   REVIEW_REMEMBER_LINE: COUNTED,
   REVIEW_TAMPERING_LINE: COUNTED,
+  acceptanceCriteriaLines: COUNTED,
   approvedNoteLines: COUNTED,
   approvedNoteParts: COUNTED,
   carriedPrevious: MATERIAL,
@@ -51,6 +54,7 @@ export const PROMPT_PARTS: Readonly<Record<string, string>> = {
   reviewReportFormatLines: COUNTED,
   reviewReportTotalLine: COUNTED,
   shownPreviousFindings: MATERIAL,
+  workItemRequestParts: FENCED,
 };
 
 /** 名前が `Prompt` で終わるが、頼みの文を返さない export。値は、その理由である。 */

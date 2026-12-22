@@ -1,0 +1,64 @@
+import {
+  answersEntryQuestion,
+  type ChangeRequest,
+  type ChangeRequestReplyKind,
+  entryLocation,
+} from "@/server/domain/change-request";
+
+/** 人が出した修正依頼の1件。 */
+export type HumanRequest = {
+  readonly body: string;
+  /** GitHub のコメントを付けた場所(`ファイル:行`)。場所のない依頼は null。 */
+  readonly location: string | null;
+  readonly requestedAt: Date;
+  /** 修正の実行が返した答えの種別。答えがなければ null。 */
+  readonly answer: ChangeRequestReplyKind | null;
+};
+
+/** ファクトリーが作った PR の、元の依頼。どの文も、信頼しないデータである。 */
+export type OriginRequest = {
+  readonly title: string;
+  readonly description: string;
+  /** 人が承認した要件の、受け入れ条件。承認した要件がなければ空。 */
+  readonly acceptanceCriteria: readonly string[];
+  /** 人が承認した要件の、対象外。なければ空。 */
+  readonly outOfScope: readonly string[];
+  /** 人が出した修正依頼。新しい順。 */
+  readonly requests: readonly HumanRequest[];
+};
+
+/**
+ * 修正依頼から、レビューに渡す、人が書いた中身を、新しい順に選ぶ。
+ *
+ * 取り下げた依頼は除く。
+ * 失敗した実行の依頼から持ち越した GitHub のコメントは、同じコメントが2つ以上の依頼に並ぶので、いちばん新しい依頼のものだけを残す。
+ *
+ * @param requests 1つの PR への修正依頼。新しい順。
+ * @returns 人が書いた中身。新しい順。
+ */
+export function humanRequestsOf(
+  requests: readonly ChangeRequest[],
+): readonly HumanRequest[] {
+  const seen = new Set<string>();
+  return requests
+    .filter((request) => request.withdrawnAt === null)
+    .flatMap(({ entries, requestedAt }) =>
+      entries
+        .filter(({ kind }) => answersEntryQuestion("isHandedToReview", kind))
+        .toReversed()
+        .map((entry) => ({ entry, requestedAt })),
+    )
+    .filter(({ entry: { github } }) => {
+      if (github === null) return true;
+      if (seen.has(github.nodeId)) return false;
+      seen.add(github.nodeId);
+      return true;
+    })
+    .map(({ entry, requestedAt }) => ({
+      body: entry.body,
+      location:
+        entry.github === null ? null : (entryLocation(entry.github) ?? null),
+      requestedAt,
+      answer: entry.reply?.kind ?? null,
+    }));
+}

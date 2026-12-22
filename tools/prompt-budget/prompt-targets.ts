@@ -50,6 +50,8 @@ import {
 } from "@/server/application/run-work-item-requirements-prompts";
 import {
   CHANGED_FILES_MAX,
+  HUMAN_REQUESTS_MAX,
+  ORIGIN_DESCRIPTION_MAX,
   rereviewPrompt,
   REVIEW_CONTINUE_PROMPT,
   REVIEW_EXECUTE_CONTINUE_PROMPT,
@@ -79,6 +81,7 @@ import {
 import type { Design, ExceededDesignLimit } from "@/server/domain/design";
 import type { FindingDeclineReason } from "@/server/domain/finding-fix-eligibility";
 import type { InputRequestFacts } from "@/server/domain/input-request";
+import type { OriginRequest } from "@/server/domain/origin-request";
 import type { NumberedFinding } from "@/server/domain/pre-pr-review-fix";
 import {
   FINDING_LABELS,
@@ -556,6 +559,32 @@ function dependencyUpdatesOf(
   ];
 }
 
+// PR を作った作業項目の、元の依頼。ないとき、いちばん短いとき、要件と修正依頼を持ち、上限で切ったとき。
+function originRequestsOf(sample: Sample): readonly (OriginRequest | null)[] {
+  const { word, body, date } = sample;
+  return [
+    null,
+    {
+      ...itemOf(sample),
+      acceptanceCriteria: [],
+      outOfScope: [],
+      requests: [],
+    },
+    {
+      title: word,
+      description: longerThan(sample, ORIGIN_DESCRIPTION_MAX),
+      acceptanceCriteria: [word],
+      outOfScope: [word],
+      requests: times(HUMAN_REQUESTS_MAX + 1, {
+        body,
+        location: word,
+        requestedAt: date,
+        answer: null,
+      }),
+    },
+  ];
+}
+
 function* executions(sample: Sample): Iterable<string> {
   const { word, number } = sample;
   const check = { name: word, run: word };
@@ -856,17 +885,20 @@ export const PROMPT_TARGETS = {
     REVIEW_MODES.flatMap((mode) =>
       BOTH.flatMap((touchesUi) =>
         ciOf(sample).flatMap((ci) =>
-          dependencyUpdatesOf(sample).map((dependencyUpdates) =>
-            reviewPrompt(
-              {
-                pullRequestNumber: sample.number,
-                headSha: sample.word,
-                mode,
-                ci,
-                touchesUi,
-                dependencyUpdates,
-              },
-              sampleNonce,
+          dependencyUpdatesOf(sample).flatMap((dependencyUpdates) =>
+            originRequestsOf(sample).map((originRequest) =>
+              reviewPrompt(
+                {
+                  pullRequestNumber: sample.number,
+                  headSha: sample.word,
+                  mode,
+                  ci,
+                  touchesUi,
+                  dependencyUpdates,
+                  originRequest,
+                },
+                sampleNonce,
+              ),
             ),
           ),
         ),

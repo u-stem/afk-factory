@@ -1084,7 +1084,7 @@ function reviewTask(context: RunContext): string {
       mode: target.mode,
       ci: target.ci,
       touchesUi: target.touchesUi,
-      dependencyUpdates: target.dependencyUpdates,
+      ...target.facts,
     },
     () => context.deps.ids.generate(),
   );

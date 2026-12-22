@@ -65,9 +65,10 @@ import type { WorkItemRepository } from "@/server/application/ports/work-item-re
 import type { WorkItemSplitRepository } from "@/server/application/ports/work-item-split-repository";
 import type { WorkLogReader } from "@/server/application/ports/work-log-reader";
 import type { PullRequestConflicts } from "@/server/application/pull-request-conflicts";
+import type { ReadOriginRequest } from "@/server/application/read-origin-request";
 import type { ReviewCi } from "@/server/application/review-ci";
+import type { ReviewFacts } from "@/server/application/review-facts";
 import type { RunControl, RunStop } from "@/server/application/run-control";
-import type { DependencyUpdateCheck } from "@/server/domain/dependency-update-facts";
 import type {
   MergedExtensions,
   StageExtensions,
@@ -295,6 +296,8 @@ export type RunWorkItemDeps = {
     GithubReviewPullRequests,
     "readPullRequest" | "readHeadChecks"
   >;
+  /** レビューの準備と再開が、PR を作った作業項目の、元の依頼を読む。 */
+  readonly readOriginRequest: ReadOriginRequest;
   /** レビューの実行ごとの記録を、準備で書き、再開で読み、コードを動かしたかを書く。 */
   readonly reviews: PullRequestReviewStore;
   /** 指定のミリ秒だけ待つ。レビューの準備で、PR の先頭が落ち着くのを待つ。テストは、待たずに返す関数を渡す。 */
@@ -690,13 +693,8 @@ export type ReviewContext = {
    * 最初の頼みを作り直すときも、渡せないものとして頼む。
    */
   readonly ci: ReviewCi;
-  /**
-   * PR が版を変えた直接の依存について、ファクトリーが調べた事実。頼みに写す。
-   *
-   * 版を変えた依存がないときと、変更の範囲を決められなかったときは null で、頼みに何も足さない。
-   * 再開した実行は、レジストリに問い合わせず、手元の複製から分かることだけを持つ。
-   */
-  readonly dependencyUpdates: DependencyUpdateCheck | null;
+  /** 準備でファクトリーが集めた事実。頼みに写す。 */
+  readonly facts: ReviewFacts;
 };
 
 /** 1つの実行の、準備で決まった値。手順ごとの関数が受け取る。 */

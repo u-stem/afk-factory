@@ -1,4 +1,3 @@
-import { checkDependencyUpdates } from "@/server/application/check-dependency-updates";
 import type { PullRequestTarget } from "@/server/application/ports/pull-request-intake-store";
 import type { ReviewExecution } from "@/server/application/ports/pull-request-review-store";
 import { hasFailedCheck, reviewCiOf } from "@/server/application/review-ci";
@@ -20,6 +19,7 @@ import {
   type RunFlow,
 } from "@/server/application/run-work-item-flow";
 import { readOptionalConfig } from "@/server/application/run-work-item-investigation";
+import { collectReviewFacts } from "@/server/application/run-work-item-review-facts";
 import {
   REVIEW_CONTINUE_PROMPT,
   REVIEW_EXECUTE_CONTINUE_PROMPT,
@@ -33,7 +33,6 @@ import {
   writeReviewChangeSummary,
 } from "@/server/application/run-work-item-review-summary";
 import { createRunUsage } from "@/server/application/run-work-item-usage";
-import type { DependencyUpdateCheck } from "@/server/domain/dependency-update-facts";
 import {
   fixConsentedHead,
   fixDiffBase,
@@ -104,6 +103,7 @@ const SETUP_FAILED_REASON =
  * 5. レビューする範囲の大きさと印を、変更の要約として実行に書く(`readReviewChangeSummary`)。記録するだけで、読めなければ書かず、準備はそのまま進める
  *    先頭のコミットの CI の結果も、このとき読む(`reviewCiOf`)。頼みに写す。読めなくても、準備は失敗にしない。渡せないものとして頼む
  *    `package.json` の直接の依存の版が変わっていれば、npm のレジストリを読み、事実を頼みに写す(`checkDependencyUpdates`)。レジストリを読めなくても、準備は失敗にしない
+ *    ファクトリーの記録で、PR を作った作業項目が決まれば、元の依頼も頼みに写す(`readOriginRequest`)
  * 6. 実行の記録(PR の先頭、設定のコミット、方式、きっかけ)を書く。再レビューは、受け取り待ちの印を消し、きっかけになった返信を、この記録に結ぶ(`PullRequestReviewStore.record`)
  *    続けて、5. で決めた変更の範囲を記録に書く(`recordChanges`)。決められなければ null を書く。エージェントに返す差分と、読まなかったファイルを数える元にする
  * `setup` は、ここでは流さない。コードを動かしてよいと判断した後に、流す。
@@ -191,14 +191,14 @@ export async function prepareReview(flow: RunFlow): Promise<PreparedRun> {
   );
   stop.check();
   if (summary !== undefined) writeReviewChangeSummary(flow, summary);
-  // 版を変えた依存について、パッケージの側の事実を調べ、頼みに写す。レジストリを読めなくても、準備は止めない。
-  const dependencyUpdates = await dependencyUpdatesOf(
-    flow,
+  // 版を変えた依存の事実と、元の依頼を集め、頼みに写す。集められなくても、準備は止めない。
+  const facts = await collectReviewFacts(flow, {
+    location,
     changes,
-    pinned.headSha,
+    headSha: pinned.headSha,
     configSha,
-    true,
-  );
+    online: true,
+  });
   // 先頭のコミットの CI の結果は、頼みに写す。読めなくても、準備は止めない。渡せないものとして頼む。
   const checks = await deps.reviewPullRequests.readHeadChecks(location.id);
   stop.check();
@@ -250,7 +250,7 @@ export async function prepareReview(flow: RunFlow): Promise<PreparedRun> {
       changedFiles,
       touchesUi: touchesUiOf(changes),
       ci,
-      dependencyUpdates,
+      facts,
     },
     usage,
   };
@@ -259,33 +259,6 @@ export async function prepareReview(flow: RunFlow): Promise<PreparedRun> {
 // 変更の範囲に、画面のコードがあるか。範囲を決められなかったときは false。
 function touchesUiOf(changes: ReviewChanges | null): boolean {
   return changes !== null && touchesUiCode(changes.files);
-}
-
-// PR が版を変えた直接の依存の事実を調べる。変更の範囲を決められなかったときは、何が変わったか分からないので null にする。
-// `online` が偽なら、レジストリには問い合わせず、手元の複製から分かることだけを調べる。
-async function dependencyUpdatesOf(
-  { deps, run, stop }: RunFlow,
-  changes: ReviewChanges | null,
-  headSha: string,
-  configSha: string,
-  online: boolean,
-): Promise<DependencyUpdateCheck | null> {
-  if (changes === null) return null;
-  const result = await checkDependencyUpdates(
-    {
-      git: deps.git,
-      trustedSha: configSha,
-      registry: online ? deps.packageRegistry : null,
-      ranges: deps.packageRanges,
-      parseToml: deps.parseToml,
-      logError: deps.logError,
-    },
-    { repository: run.repository, headSha, ...changes },
-    // 確かめ全体の期限と、実行を止める合図の、早いほうで打ち切る。
-    AbortSignal.any([stop.signal, deps.dependencyDeadline()]),
-  );
-  stop.check();
-  return result;
 }
 
 // PR を読み直し、先頭のコミットを複製に取り込んで、レビューする先頭と方式を決める。
@@ -374,7 +347,7 @@ async function pinPullRequest(
 /**
  * 準備を終えたレビューの実行を、開き直すときの値を、実行の記録から読む。
  *
- * ネットワークには出ない。PR を読み直さず、取り込み直さない。版を変えた依存の事実も、レジストリには問い合わせず、複製から分かることだけを調べ直す。再開した実行は、準備のときに決めた先頭のコミットと方式で続ける。
+ * ネットワークには出ない。PR を読み直さず、取り込み直さない。版を変えた依存の事実も、レジストリには問い合わせず、複製から分かることだけを調べ直す。元の依頼は、保存した記録から読み直す。再開した実行は、準備のときに決めた先頭のコミットと方式で続ける。
  *
  * @param flow 実行の流れ。
  * @returns レビューの値と、範囲の起点(PR の先頭のコミット)。
@@ -405,13 +378,13 @@ export async function reopenReview(flow: RunFlow): Promise<{
       touchesUi: touchesUiOf(record.changes),
       // 再開した実行は、準備のときに読んだ CI の結果を、記録に持たない。
       ci: { kind: "unavailable" },
-      dependencyUpdates: await dependencyUpdatesOf(
-        flow,
-        record.changes,
-        record.headSha,
-        record.configSha,
-        false,
-      ),
+      facts: await collectReviewFacts(flow, {
+        location,
+        changes: record.changes,
+        headSha: record.headSha,
+        configSha: record.configSha,
+        online: false,
+      }),
     },
     base: record.headSha,
   };
