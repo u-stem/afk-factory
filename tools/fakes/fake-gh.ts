@@ -1933,7 +1933,7 @@ function compareAnswer(
  *
  * 差分(`files`)は、置き場の PR のファイルを、1ページ目だけに返す。2ページ目からは空である。
  * レビューの行コメント(`reviews/<ID>/comments`)は、作ったレビューの行コメントの数だけ、ID とノードの ID とパスと本文を返す。本文は、書いたままである。
- * GitHub の実物と同じ古い形で、ファイルの行(`line`、`original_line`)は null で、差分の中の位置(`position`)を持つ。
+ * GitHub の実物と同じ古い形で、ファイルの行(`line`、`original_line`)のキーはなく、差分の中の位置(`position`)を持つ。
  * 知らない PR とレビューは、HTTP 404 で答える。ほかのパスは 2 で終わる。
  *
  * @param call 読んだ呼び出し。
@@ -1983,8 +1983,6 @@ export function reviewReadAnswer(
           node_id: reviewCommentId(review, index),
           path: comment.path,
           body: comment.body,
-          line: null,
-          original_line: null,
           position: index + 1,
           original_position: index + 1,
         }))

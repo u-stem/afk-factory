@@ -111,7 +111,7 @@ const createdSchema = z.object({
 });
 
 // 1つのレビューの行コメントの一覧(`reviews/<ID>/comments`)。GitHub は、この一覧を古い形で返す。
-// `line` と `original_line` は、いつも null で、`position` は差分の中の位置である。ファイルの行は読まない。
+// ファイルの行(`line`、`original_line`)のキーはなく、`position` は差分の中の位置である。
 // 本文は、ファクトリーが書いたまま返る。指摘に結ぶ印(`findingMarker`)を、ここから読む。
 const reviewCommentsSchema = z.array(
   z.object({
