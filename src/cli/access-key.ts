@@ -59,13 +59,22 @@ export function accessKeyReader(
   };
 }
 
+/**
+ * `http` の URL の接続先のポート。鍵のファイルは、ポートごとにある。
+ *
+ * @returns ポートの番号。省かれていれば 80。
+ */
+export function portOf(url: URL): number {
+  return url.port === "" ? 80 : Number(url.port);
+}
+
 // サーバーのアドレスへの http の宛先なら、そのポート。ほかの宛先と、読めない URL は undefined。
 function loopbackPortOf(input: RequestInfo | URL): number | undefined {
   const url = URL.parse(input instanceof Request ? input.url : String(input));
   if (url?.protocol !== "http:" || url.hostname !== SERVER_HOST) {
     return undefined;
   }
-  return url.port === "" ? 80 : Number(url.port);
+  return portOf(url);
 }
 
 /**

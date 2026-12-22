@@ -32,6 +32,10 @@ import {
   READINESS_LIMITS,
   READINESS_MCP_LIMIT,
 } from "@/server/domain/work-item-readiness";
+import {
+  accessKeyGuard,
+  type Authorize,
+} from "@/server/presentation/access-key-guard";
 import type { ApiUseCases } from "@/server/presentation/api-use-cases";
 import type { ConflictReason } from "@/server/presentation/conflict-reasons";
 import { entityId } from "@/server/presentation/entity-id";
@@ -122,6 +126,8 @@ export type McpUseCases = Pick<
 
 /** `createMcp` に渡す選択。 */
 type McpOptions = {
+  /** アクセスキーを確かめる関数。渡すと、すべての要求に鍵を求める。省くのは、鍵を求めない見本の画面とテストだけである。 */
+  readonly authorize?: Authorize | undefined;
   /**
    * 1つの要求を処理する時間の上限(ミリ秒)。超えたら、結果を待たずに JSON-RPC の誤りを返す。
    * 既定は `MCP_REQUEST_DEADLINE_MS`。
@@ -1035,14 +1041,14 @@ function registerTools(
  * トランスポートは、状態を持たない形では、要求をまたいで使えないため。
  * サーバーを起こし直しても、モデル側の接続は壊れない。
  *
- * 先頭の middleware で、API と同じリクエストの検査を行う。
+ * 先頭の middleware で、API と同じリクエストの検査を行い、`authorize` があれば、アクセスキーを確かめる(`accessKeyGuard`)。
  * POST 以外は 405 を返す。結果を待つ間に流れる通知の流れ(GET)と、セッションの終了(DELETE)は、状態を持たないので使わない。
  *
  * 本文は SDK に渡す前に自分で読む。JSON でなければ、バッチなら、JSON-RPC の誤りで断る。
  * 処理には時間の上限を掛ける。超えたら、結果を待たずに誤りを返す。呼んだユースケースは止められないので、そのまま終わるまで動く。
  *
  * @param useCases ツールが呼ぶユースケース。
- * @param options 時間の上限と、idleTimeout を外す関数。
+ * @param options 鍵を確かめる関数と、時間の上限と、idleTimeout を外す関数。
  * @returns `Bun.serve` の `/mcp` から `fetch` を呼ぶアプリ。
  */
 export function createMcp(useCases: McpUseCases, options: McpOptions = {}) {
@@ -1050,6 +1056,9 @@ export function createMcp(useCases: McpUseCases, options: McpOptions = {}) {
   const version = options.version ?? "unknown";
   const app = new Hono();
   app.use(requestGuard);
+  if (options.authorize !== undefined) {
+    app.use(accessKeyGuard(options.authorize));
+  }
   app.onError((error, c) => {
     console.error("Unexpected error in the MCP entry:", error);
     return c.json({ error: "Internal Server Error" }, 500);

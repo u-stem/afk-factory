@@ -11,6 +11,10 @@ import {
 } from "@/client/features/settings/lib/mcp-clients";
 
 const ENDPOINT = "http://127.0.0.1:23500/mcp";
+const KEY = "test-key";
+
+const entryOf = (id: McpClientId) => mcpClientEntry(ENDPOINT, id, KEY);
+const entries = (url = ENDPOINT) => mcpClientEntries(url, KEY);
 
 describe("mcpEndpoint", () => {
   test.each([
@@ -33,7 +37,7 @@ describe("mcpEndpoint", () => {
 
 describe("mcpClientEntries", () => {
   test("lists the agents in the documented order", () => {
-    expect(mcpClientEntries(ENDPOINT).map((entry) => entry.id)).toEqual([
+    expect(entries().map((entry) => entry.id)).toEqual([
       "claude-code",
       "codex",
       "cursor",
@@ -45,7 +49,7 @@ describe("mcpClientEntries", () => {
   });
 
   test("labels each agent", () => {
-    expect(mcpClientEntries(ENDPOINT).map((entry) => entry.label)).toEqual([
+    expect(entries().map((entry) => entry.label)).toEqual([
       "Claude Code",
       "Codex",
       "Cursor",
@@ -57,24 +61,32 @@ describe("mcpClientEntries", () => {
   });
 
   test("lists the same agents as the ids", () => {
-    expect(mcpClientEntries(ENDPOINT).map((entry) => entry.id)).toEqual([
-      ...MCP_CLIENT_IDS,
-    ]);
+    expect(entries().map((entry) => entry.id)).toEqual([...MCP_CLIENT_IDS]);
   });
 
   test.each<[McpClientId, string]>([
     [
       "claude-code",
-      "claude mcp add --transport http --scope user afk-factory http://127.0.0.1:23500/mcp",
+      'claude mcp add --transport http --scope user afk-factory http://127.0.0.1:23500/mcp --header "Authorization: Bearer test-key"',
     ],
-    ["codex", '[mcp_servers.afk-factory]\nurl = "http://127.0.0.1:23500/mcp"'],
+    [
+      "codex",
+      [
+        "[mcp_servers.afk-factory]",
+        'url = "http://127.0.0.1:23500/mcp"',
+        'http_headers = { "Authorization" = "Bearer test-key" }',
+      ].join("\n"),
+    ],
     [
       "cursor",
       [
         "{",
         '  "mcpServers": {',
         '    "afk-factory": {',
-        '      "url": "http://127.0.0.1:23500/mcp"',
+        '      "url": "http://127.0.0.1:23500/mcp",',
+        '      "headers": {',
+        '        "Authorization": "Bearer test-key"',
+        "      }",
         "    }",
         "  }",
         "}",
@@ -82,7 +94,7 @@ describe("mcpClientEntries", () => {
     ],
     [
       "github-copilot",
-      "copilot mcp add --transport http afk-factory http://127.0.0.1:23500/mcp",
+      'copilot mcp add --transport http --header "Authorization: Bearer test-key" afk-factory http://127.0.0.1:23500/mcp',
     ],
     [
       "gemini-cli",
@@ -90,7 +102,10 @@ describe("mcpClientEntries", () => {
         "{",
         '  "mcpServers": {',
         '    "afk-factory": {',
-        '      "httpUrl": "http://127.0.0.1:23500/mcp"',
+        '      "httpUrl": "http://127.0.0.1:23500/mcp",',
+        '      "headers": {',
+        '        "Authorization": "Bearer test-key"',
+        "      }",
         "    }",
         "  }",
         "}",
@@ -105,7 +120,10 @@ describe("mcpClientEntries", () => {
         '      "afk-factory": {',
         '        "type": "remote",',
         '        "url": "http://127.0.0.1:23500/mcp",',
-        '        "oauth": false',
+        '        "oauth": false,',
+        '        "headers": {',
+        '          "Authorization": "Bearer test-key"',
+        "        }",
         "      }",
         "    }",
         "  }",
@@ -114,18 +132,18 @@ describe("mcpClientEntries", () => {
     ],
     [
       "cline",
-      "cline mcp add afk-factory http://127.0.0.1:23500/mcp --transport http --yes",
+      'cline mcp add afk-factory http://127.0.0.1:23500/mcp --transport http --header "Authorization: Bearer test-key" --yes',
     ],
   ])("writes the snippet for %s", (id, expected) => {
-    expect(mcpClientEntry(ENDPOINT, id).code).toBe(expected);
+    expect(entryOf(id).code).toBe(expected);
   });
 
   test("puts the given ENDPOINT into every snippet", () => {
     const other = "http://127.0.0.1:23502/mcp";
 
-    expect(
-      mcpClientEntries(other).every((entry) => entry.code.includes(other)),
-    ).toBe(true);
+    expect(entries(other).every((entry) => entry.code.includes(other))).toBe(
+      true,
+    );
   });
 
   test.each<[McpClientId, string]>([
@@ -149,13 +167,33 @@ describe("mcpClientEntries", () => {
     ],
     ["cline", "ターミナルで実行します。"],
   ])("tells where to put the snippet for %s", (id, expected) => {
-    const entry = mcpClientEntry(ENDPOINT, id);
+    const entry = entryOf(id);
 
     expect(entry.where.map((part) => part.text).join("")).toBe(expected);
   });
 
+  test.each<[McpClientId, string]>([
+    [
+      "claude-code",
+      "登録済みなら、先に claude mcp remove afk-factory --scope user を実行します。",
+    ],
+    ["codex", "登録済みなら、afk-factory の項目を置き換えます。"],
+    ["cursor", "登録済みなら、afk-factory の項目を置き換えます。"],
+    [
+      "github-copilot",
+      "登録済みなら、先に copilot mcp remove afk-factory を実行します。",
+    ],
+    ["gemini-cli", "登録済みなら、afk-factory の項目を置き換えます。"],
+    ["opencode", "登録済みなら、afk-factory の項目を置き換えます。"],
+    ["cline", "登録済みなら、先に cline mcp remove afk-factory を実行します。"],
+  ])("tells how to replace a registration of %s", (id, expected) => {
+    const { replace } = entryOf(id);
+
+    expect(replace.map((part) => part.text).join("")).toBe(expected);
+  });
+
   test("shows file paths and keys in the code font", () => {
-    const entry = mcpClientEntry(ENDPOINT, "cursor");
+    const entry = entryOf("cursor");
 
     expect(
       entry.where.filter((part) => part.code).map((part) => part.text),

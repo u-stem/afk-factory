@@ -74,6 +74,10 @@ const REASONS = {
     "It returns the absolute paths of the database and the workspace on the Mac of the user, with their sizes. They are for the user to move the data, and the place is shown by afkctl service status. No MCP entry hands a local path to another agent.",
   settings_history:
     "The history of the settings holds the values of settings that no MCP entry shows or changes, such as the posting of reviews, the draft mode, the fix of findings, the review before a pull request, the audit of merged pull requests, the model and effort of the agent, and the limits of money and time. An MCP entry that returned it would show those settings.",
+  sign_in:
+    "Signing the screen in with the access key. A screen that has no key yet calls these two without it, so they sit outside the key check. afkctl and MCP clients already hold the key and have no use for them.",
+  sign_in_code:
+    "It mints a one-time code that becomes the access key. afkctl open uses it to open a signed-in screen. No MCP entry hands an agent a way to open a signed-in screen on the Mac of the user.",
 } as const;
 
 type Reason = keyof typeof REASONS;
@@ -241,6 +245,10 @@ const OPERATIONS: Readonly<Record<string, Row>> = {
   // 設定の「全般」の「データの場所」の行。絶対パスを返すので、画面だけに出す。
   "GET /data-location": screenOnly("local_paths"),
   "GET /data-location/usage": screenOnly("local_paths"),
+  // サインイン。はじめの2つは、アクセスキーの確かめの外にある。
+  "POST /sign-in/open": screenOnly("sign_in"),
+  "POST /sign-in/key": screenOnly("sign_in"),
+  "POST /sign-in/codes": { cli: true, mcp: "sign_in_code" },
 };
 
 // 本番のコードは動かさない。ルートの一覧を読むためだけに、アプリを作る。
@@ -289,6 +297,11 @@ const API_USE_CASES: ApiUseCases = {
   clearFactoryHold: unused,
   reserveUpdate: unused,
   cancelUpdate: unused,
+  signIn: {
+    openScreen: unused,
+    issueCode: unused,
+    exchange: unused,
+  },
   readGithubNow: unused,
   startAway: unused,
   returnFromAway: unused,
@@ -471,6 +484,7 @@ const CALLS: Readonly<{
     api.listSettingChanges({ since: undefined, until: undefined, limit: 50 }),
   setAutoRun: (api) => api.setAutoRun(true),
   readGithubNow: (api) => api.readGithubNow(),
+  createSignInCode: (api) => api.createSignInCode(),
 };
 
 // 偽の応答は 500 で、メソッドは想定外の応答として投げる。送った要求は記録済みなので、投げた失敗は捨てる。

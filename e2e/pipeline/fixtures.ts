@@ -13,7 +13,10 @@ import {
   type IsolatedServerOptions,
   startIsolatedServer,
 } from "@e2e/isolated-server";
-import { expect, test as base } from "@playwright/test";
+import { expect, type Page, test as base } from "@playwright/test";
+import { signedInState } from "@tools/e2e-support/access-key";
+
+import { ACCESS_KEY_STORAGE_KEY } from "@/client/lib/access-key";
 
 /** サーバーの起動と片付けに許す時間。見本のあるサーバーより、gitleaks と origin の用意の分、長い。 */
 const SERVER_SETUP_MS = 60_000;
@@ -22,7 +25,8 @@ const SERVER_SETUP_MS = 60_000;
  * テストごとに、自分のサーバーを起こす `test` を作る。
  *
  * @param options サーバーの起動のしかた。パイプラインのテストは、見本を書かずに、着手する。
- * @returns `factory` で、起こしたサーバーを渡す `test`。
+ * @returns `factory` で、起こしたサーバーを渡す `test`。`page` は、そのサーバーにサインインした状態で開く。
+ *   サーバーを起こし直すと、ポートと鍵が替わるので、起こし直した後に画面を開くテストは、`signInPage` を呼ぶ。
  */
 export function pipelineTest(options: IsolatedServerOptions) {
   return base.extend<{ factory: IsolatedServer }>({
@@ -46,7 +50,34 @@ export function pipelineTest(options: IsolatedServerOptions) {
       },
       { timeout: SERVER_SETUP_MS },
     ],
+    storageState: async ({ factory }, use) => {
+      await use(signedInState(factory.url, factory.accessKey));
+    },
   });
+}
+
+/**
+ * 次に開くページを、今のサーバーにサインインした状態にする。
+ *
+ * 鍵は、今のサーバーのオリジンにだけ置く。
+ *
+ * @param page 開くページ。
+ * @param server 今のサーバー。
+ */
+export async function signInPage(
+  page: Page,
+  server: Pick<IsolatedServer, "url" | "accessKey">,
+): Promise<void> {
+  await page.addInitScript(
+    ({ origin, name, key }) => {
+      if (window.location.origin === origin) localStorage.setItem(name, key);
+    },
+    {
+      origin: new URL(server.url).origin,
+      name: ACCESS_KEY_STORAGE_KEY,
+      key: server.accessKey,
+    },
+  );
 }
 
 export { expect };

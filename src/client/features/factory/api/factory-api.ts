@@ -1,12 +1,13 @@
-import { hc, type InferResponseType } from "hono/client";
+import type { InferResponseType } from "hono/client";
 
 import { factoryAnswers } from "@/client/features/factory/lib/factory-answers";
+import { createApiClient } from "@/client/lib/api-client";
 import { readFieldErrors } from "@/client/lib/api-result";
 import type { AppType } from "@/server/presentation/api";
 import type { Factory, GithubIntake } from "@/shared/api-types";
 
 // 同じオリジンの API を呼ぶ。`/api/factory` のような、オリジンからのパスになる。
-const api = hc<AppType>("/").api;
+const api = createApiClient<AppType>().api;
 const factory = api.factory;
 
 // ファクトリー全体の今の状態。設定、ログイン、利用の上限、進行中の実行があるか、などを含む。`afkctl` と同じ `shared/api-types` から導く。

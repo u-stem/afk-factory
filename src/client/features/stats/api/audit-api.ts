@@ -1,12 +1,11 @@
-import { hc } from "hono/client";
-
 import type { StatsRange } from "@/client/features/stats/lib/stats-period";
+import { createApiClient } from "@/client/lib/api-client";
 import { RequestFailure, sendRequest } from "@/client/lib/request-failure";
 import type { AppType } from "@/server/presentation/api";
 import type { AuditProposals } from "@/shared/api-types";
 
 // 同じオリジンの API を呼ぶ。`/api/audit-proposals` のような、オリジンからのパスになる。
-const auditProposals = hc<AppType>("/").api["audit-proposals"];
+const auditProposals = createApiClient<AppType>().api["audit-proposals"];
 
 /**
  * 期間の、監査の数を読む。

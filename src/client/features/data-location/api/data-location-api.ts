@@ -1,10 +1,11 @@
-import { hc, type InferResponseType } from "hono/client";
+import type { InferResponseType } from "hono/client";
 
+import { createApiClient } from "@/client/lib/api-client";
 import { settle } from "@/client/lib/api-result";
 import type { AppType } from "@/server/presentation/api";
 
 // 同じオリジンの API を呼ぶ。`/api/data-location` のような、オリジンからのパスになる。
-const dataLocation = hc<AppType>("/").api["data-location"];
+const dataLocation = createApiClient<AppType>().api["data-location"];
 
 /** データの場所と、DB の大きさと、ディスクの空き。データのフォルダの大きさは含まない。 */
 export type DataLocation = InferResponseType<typeof dataLocation.$get, 200>;

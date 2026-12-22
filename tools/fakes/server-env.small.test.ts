@@ -32,6 +32,7 @@ describe("serverEnv", () => {
         "AFK_FACTORY_AFKCTL_PATH",
         "AFK_FACTORY_DATA_DIR",
         "AFK_FACTORY_NPM_REGISTRY_URL",
+        "AFK_FACTORY_OPENER_PATH",
         "AFK_FACTORY_VERSION_OVERRIDE",
         "ALL_PROXY",
         "DATABASE_PATH",
@@ -99,6 +100,10 @@ describe("serverEnv", () => {
       "/tmp/root/xdg",
       "/tmp/root/data",
     ]);
+  });
+
+  test("gives the server the fake opener, so that no test opens the browser of the user", () => {
+    expect(envOf().AFK_FACTORY_OPENER_PATH).toBe("/tmp/root/fakes/bin/open");
   });
 
   test("does not take the afkctl of the parent", () => {

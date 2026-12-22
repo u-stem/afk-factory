@@ -694,6 +694,12 @@ beforeEach(() => {
     }),
     reserveUpdate: updateRun.reserve,
     cancelUpdate: updateRun.cancel,
+    // サインインは、`api.small.test.ts` と `sign-in.small.test.ts` が確かめる。
+    signIn: {
+      openScreen: async () => "unsupported",
+      issueCode: () => "code",
+      exchange: () => ({ kind: "invalid" }),
+    },
     startAway: () => {
       throw new Error("The away is not under test here.");
     },

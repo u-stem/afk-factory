@@ -16,11 +16,31 @@
 - 出るエージェントは、Claude Code、Codex、Cursor、GitHub Copilot、Gemini CLI、opencode、Cline です
 - URL は、その画面を開いているポートで作られます
 
-Claude Code なら、次の1行を流します。
+MCP の入口は、アクセスキーを求めます。
+登録の形は、`Authorization: Bearer <アクセスキー>` のヘッダーを持ちます。
+
+- 画面の形は、鍵を伏せて出し、「コピー」は本物の鍵の入った形を写します
+- 鍵は、期限がないので、登録は一度で済みます
+- 鍵のない要求と、違う鍵の要求は、401 で断ります
+- 鍵なしで登録してあると、クライアントが OAuth でのログインを勧めることがあります
+  - ファクトリーは OAuth を使わないので、下の手順で登録し直してください
+- 鍵の入った設定は、ほかの人やコンテナに見せないでください（[safety.md](./safety.md) の「アクセスキーについて」）
+
+Claude Code なら、次の形の1行を流します。
 
 ```bash
-claude mcp add --transport http --scope user afk-factory http://127.0.0.1:23500/mcp
+claude mcp add --transport http --scope user afk-factory http://127.0.0.1:23500/mcp \
+  --header "Authorization: Bearer <アクセスキー>"
 ```
+
+同じ名前の登録があると、Claude Code は足すのを断ります。
+登録し直すときは、先に消します。
+
+```bash
+claude mcp remove afk-factory --scope user
+```
+
+- ほかのエージェントの置き換え方は、画面の形の下に出ます
 
 - `23500` は `bun start` のポートです
   - `bun dev` のポートは違います
@@ -34,6 +54,7 @@ claude mcp add --transport http --scope user afk-factory http://127.0.0.1:23500/
   - 先に `bun start` で起動してください
 - サーバーを起動し直しても、Claude 側の接続は壊れません
   - 接続の状態を、サーバーが持たないためです
+- 自分で書いたクライアントは、`Authorization: Bearer <アクセスキー>` を送ってください
 - 自分で書いたクライアントは、`Accept: application/json, text/event-stream` を送ってください
   - どちらかを欠くと、406 になります
 - JSON-RPC のバッチは受け付けません

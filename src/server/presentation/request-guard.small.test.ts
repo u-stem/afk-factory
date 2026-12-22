@@ -18,7 +18,7 @@ async function statusOf(init: RequestInit): Promise<number> {
 describe("requestGuard", () => {
   test.each<[string, Record<string, string>]>([
     ["no Origin or Sec-Fetch-Site", { Host: HOST }],
-    ["localhost without a port", { Host: "localhost" }],
+    ["the loopback address without a port", { Host: "127.0.0.1" }],
     ["any port", { Host: "127.0.0.1:49152" }],
     [
       "same-origin browser request",
@@ -35,6 +35,9 @@ describe("requestGuard", () => {
   test.each<[string, Record<string, string>]>([
     ["no Host", {}],
     ["another host", { Host: "evil.test" }],
+    // `localhost` は `::1` にも解決され、そちらで待ち受けるほかのものが、同じオリジンになる。
+    ["localhost", { Host: "localhost:3000" }],
+    ["localhost without a port", { Host: "localhost" }],
     [
       "host that starts with the loopback address",
       { Host: "127.0.0.1.evil.test" },

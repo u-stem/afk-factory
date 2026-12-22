@@ -71,5 +71,6 @@
   - 統計の画面: [docs/ui/stats.md](./ui/stats.md)
   - 改善案の画面: [docs/ui/proposals.md](./ui/proposals.md)
   - 離席の幕と「おかえり」の画面: [docs/ui/away.md](./ui/away.md)
+  - サインインの画面と、画面がサインインする流れ: [docs/ui/sign-in.md](./ui/sign-in.md)
 - 見た目: `bun preview` で開いた画面
 - 層の規則でないコードの書き方（実装の方針、コメント）と、エージェントへの作業の指示: [CLAUDE.md](../CLAUDE.md)

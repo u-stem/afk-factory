@@ -35,7 +35,8 @@ type ProbeOptions = {
  * 127.0.0.1 の、そのポートのサーバーに、状態を問い合わせる。
  *
  * つなぐのを拒まれたときだけ、`none`(サーバーはいない)にする。
- * 時間内に答えないとき(`timeout`)と、5xx か途中で切れた答えのとき(`error`)と、ファクトリーのサーバーでないと分かる答えのとき(`not-factory`)は、`unknown` にする。
+ * 時間内に答えないとき(`timeout`)と、5xx か途中で切れた答えのとき(`error`)と、アクセスキーを断られたとき(`unauthorized`)と、
+ * ファクトリーのサーバーでないと分かる答えのとき(`not-factory`)は、`unknown` にする。
  * 止める前の確かめは、`unknown` を「分からない」として扱い、止めない。
  *
  * @param port 問い合わせるポート。
@@ -52,7 +53,11 @@ export async function probeServer(
     const response = await transport(`http://127.0.0.1:${port}/api/factory`, {
       signal: AbortSignal.timeout(options.timeoutMs ?? PROBE_TIMEOUT_MS),
     });
-    // 5xx は、ファクトリーのサーバーの失敗かもしれない。4xx は、別のサーバーの答えである。
+    // 401 は、アクセスキーが違うファクトリーのサーバーの答えである。
+    if (response.status === 401) {
+      return { kind: "unknown", reason: "unauthorized" };
+    }
+    // 5xx は、ファクトリーのサーバーの失敗かもしれない。ほかの 4xx は、別のサーバーの答えである。
     if (!response.ok) {
       return {
         kind: "unknown",

@@ -22,6 +22,10 @@ describe("previewEnv", () => {
     expect(envFor(40000)["NODE_ENV"]).toBeUndefined();
   });
 
+  test("asks for no access key, so that the screens open without signing in", () => {
+    expect(envFor(40000)["AFK_FACTORY_OPEN_ACCESS"]).toBe("1");
+  });
+
   test("passes the port", () => {
     expect(envFor(40000)["PORT"]).toBe("40000");
   });

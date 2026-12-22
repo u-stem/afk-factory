@@ -15,7 +15,7 @@ import { callLogPath } from "@tools/fakes/fake-gh";
 import { CHECKS_REPEAT } from "@tools/fakes/stop-fixtures";
 import { z } from "zod";
 
-import { expect, pipelineTest } from "./fixtures";
+import { expect, pipelineTest, signInPage } from "./fixtures";
 import {
   addWorkItem,
   listItems,
@@ -259,6 +259,8 @@ test("the rounds of the watchers run right after boot and right after their sett
   await test.step("pressing sync on the band of the work items runs both rounds at once", async () => {
     await waitForQuiet(factory);
     const before = (await calls(factory)).length;
+    // 起こし直したので、ポートと鍵が替わっている。
+    await signInPage(page, factory);
     await page.goto(factory.url);
     const sync = page.getByRole("button", { name: "同期", exact: true });
     await sync.click();

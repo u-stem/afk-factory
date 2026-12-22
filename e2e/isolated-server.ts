@@ -11,9 +11,10 @@
  */
 
 import { mkdtemp, rm } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
 
+import { rememberAccessKey } from "@tools/e2e-support/access-key";
 import { assertIsolatedLogin } from "@tools/e2e-support/login";
 import { killSleepers } from "@tools/e2e-support/sleepers";
 import {
@@ -33,6 +34,9 @@ import {
   buildShowcaseInChild,
   type BuiltShowcase,
 } from "@tools/showcase/build-in-child";
+
+import { accessKeyPath } from "@/server/infrastructure/access-key";
+import { resolveDataHome } from "@/server/infrastructure/data-dir";
 
 const REPO_ROOT = join(import.meta.dir, "..");
 
@@ -57,6 +61,8 @@ export type StopSignal = "SIGTERM" | "SIGKILL";
 export type IsolatedServer = {
   /** `http://127.0.0.1:<port>/` の形の URL。サーバーは、この Host 以外の要求を断る。起こし直すと変わる。 */
   readonly url: string;
+  /** サーバーのアクセスキー。起こし直すと変わる。 */
+  readonly accessKey: string;
   /** 見本で開ける画面のパス。見本に足したものから導かれる。見本を書かなければ空。 */
   readonly paths: BuiltShowcase["paths"];
   /** 使い捨ての置き場。DB、データの置き場、偽物は、この中にある。 */
@@ -164,6 +170,7 @@ export async function startIsolatedServer(
     // 起こしたプロセス。起動の途中で止められても残さないよう、起こした直後に覚える。
     let spawned: SpawnedServer | undefined;
     let current: Server | undefined;
+    let accessKey: string | undefined;
     stops.push(async () => {
       await spawned?.stop();
     });
@@ -179,6 +186,13 @@ export async function startIsolatedServer(
         spawned = undefined;
         throw error;
       }
+      // 鍵は、使い捨ての置き場にある。利用者の置き場は読まない。
+      const keyFile = accessKeyPath(
+        resolveDataHome(env, homedir()),
+        Number(new URL(current.url).port),
+      );
+      accessKey = (await Bun.file(keyFile).text()).trim();
+      rememberAccessKey(current.url, accessKey);
       return current.url;
     };
     const stopProcess = async (signal: StopSignal = "SIGTERM") => {
@@ -200,6 +214,10 @@ export async function startIsolatedServer(
       get url() {
         if (current === undefined) throw new Error("The server is not running");
         return current.url;
+      },
+      get accessKey() {
+        if (accessKey === undefined) throw new Error("The server has no key");
+        return accessKey;
       },
       paths: showcase.paths,
       root,

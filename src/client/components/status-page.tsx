@@ -24,8 +24,8 @@ const LABEL_TONES = {
  * 見出しは `Page` と同じく、画面を移ったあとにフォーカスを受け取る。
  *
  * @param icon 上に置くアイコン。
- * @param label 見出しの上に置く、状態の短い表示(「404」など)。
- * @param tone `label` の色。`accent` はアクセント色、`destructive` は失敗を表す赤。
+ * @param label 見出しの上に置く、状態の短い表示(「404」など)。省くと置かず、見出しをアイコンの下に置く。
+ * @param tone `label` の色。`accent` はアクセント色、`destructive` は失敗を表す赤。`label` と一緒に渡す。
  * @param title 画面の見出し(h1)。タブのタイトルにも使う。
  * @param description 見出しの下に置く説明。
  * @param actions 説明の下に並べるボタン。最初のものを主な操作にする。
@@ -41,13 +41,14 @@ export function StatusPage({
   children,
 }: {
   icon: ReactNode;
-  label: string;
-  tone: keyof typeof LABEL_TONES;
   title: string;
   description: string;
   actions: ReactNode;
   children?: ReactNode;
-}) {
+} & (
+  | { label: string; tone: keyof typeof LABEL_TONES }
+  | { label?: undefined; tone?: undefined }
+)) {
   useDocumentTitle(title);
 
   return (
@@ -59,17 +60,22 @@ export function StatusPage({
         >
           {icon}
         </EmptyMedia>
-        <p
-          className={cn(
-            "text-sm font-semibold tracking-wide tabular-nums",
-            LABEL_TONES[tone],
-          )}
-        >
-          {label}
-        </p>
+        {label !== undefined && (
+          <p
+            className={cn(
+              "text-sm font-semibold tracking-wide tabular-nums",
+              LABEL_TONES[tone],
+            )}
+          >
+            {label}
+          </p>
+        )}
         <h1
           tabIndex={-1}
-          className="mt-2 text-2xl leading-tight font-bold tracking-tight text-pretty focus:outline-none"
+          className={cn(
+            "text-2xl leading-tight font-bold tracking-tight text-pretty focus:outline-none",
+            label !== undefined && "mt-2",
+          )}
         >
           <Phrases text={title} />
         </h1>

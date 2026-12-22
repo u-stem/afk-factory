@@ -1,5 +1,6 @@
-import { hc, type InferRequestType, type InferResponseType } from "hono/client";
+import type { InferRequestType, InferResponseType } from "hono/client";
 
+import { createApiClient } from "@/client/lib/api-client";
 import { settle, toFieldErrors } from "@/client/lib/api-result";
 import { RequestFailure, sendRequest } from "@/client/lib/request-failure";
 import type { AppType } from "@/server/presentation/api";
@@ -76,8 +77,8 @@ export type {
 export type FinishedWorkItemPage = FinishedList;
 
 // 同じオリジンの API を呼ぶ。`/api/work-items` のような、オリジンからのパスになる。
-const workItems = hc<AppType>("/").api["work-items"];
-const repositorySetups = hc<AppType>("/").api["repository-setups"];
+const workItems = createApiClient<AppType>().api["work-items"];
+const repositorySetups = createApiClient<AppType>().api["repository-setups"];
 
 // 状態ごとの読み方のうち、操作をまたいで同じものの名前。`settle` の表の中で使う。
 // 画面の結果の `reason` は、失敗の種類である。`afkctl` の結果とは、言葉が違う。
