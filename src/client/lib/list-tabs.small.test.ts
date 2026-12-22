@@ -78,6 +78,15 @@ describe("tabOfItem", () => {
     ).toBe("auto");
   });
 
+  test("puts a pull request that waits for its review on the auto tab", () => {
+    expect(
+      tabOfItem({
+        status: "in_review",
+        reviewResultWait: { stage: "reviewing", reviewNumber: 125 },
+      }),
+    ).toBe("auto");
+  });
+
   test("keeps a reported review that waits for nothing on the attention tab", () => {
     expect(tabOfItem({ status: "reported", findingFixWait: null })).toBe(
       "attention",

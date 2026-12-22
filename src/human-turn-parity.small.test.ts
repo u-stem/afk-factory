@@ -5,7 +5,10 @@ import { describe, expect, test } from "bun:test";
 
 import { tabOfItem } from "@/client/lib/list-tabs";
 import type { Attention } from "@/server/application/attention";
-import type { FindingFixWait } from "@/server/domain/finding-fix-status";
+import type {
+  FindingFixWait,
+  ReviewResultStage,
+} from "@/server/domain/finding-fix-status";
 import { humanTurnOf, type HumanTurnSource } from "@/server/domain/human-turn";
 import { POST_MERGE_PROBLEMS } from "@/server/domain/post-merge";
 import {
@@ -26,6 +29,12 @@ const FIX_WAITS = [
   "rereview_pending",
 ] as const satisfies readonly FindingFixWait[];
 
+const REVIEW_RESULT_STAGES = [
+  "reviewing",
+  "review_queued",
+  ...FIX_WAITS,
+] as const satisfies readonly ReviewResultStage[];
+
 // 決める材料の、すべての組み合わせ。
 function allSources(): readonly HumanTurnSource[] {
   const runs: HumanTurnSource["run"][] = [
@@ -41,17 +50,26 @@ function allSources(): readonly HumanTurnSource[] {
   for (const status of WORK_ITEM_STATUSES) {
     for (const postMergeProblem of [null, ...POST_MERGE_PROBLEMS]) {
       for (const findingFixWait of [null, ...FIX_WAITS]) {
-        for (const inputState of [null, "unanswered", "queued"] as const) {
-          for (const stopResume of STOP_RESUME_STATES) {
-            for (const run of runs) {
-              sources.push({
-                status,
-                postMergeProblem,
-                findingFixWait,
-                inputState,
-                stopResume,
-                run,
-              });
+        for (const reviewResultWait of [
+          null,
+          ...REVIEW_RESULT_STAGES.map((stage) => ({
+            stage,
+            reviewNumber: 125,
+          })),
+        ]) {
+          for (const inputState of [null, "unanswered", "queued"] as const) {
+            for (const stopResume of STOP_RESUME_STATES) {
+              for (const run of runs) {
+                sources.push({
+                  status,
+                  postMergeProblem,
+                  findingFixWait,
+                  reviewResultWait,
+                  inputState,
+                  stopResume,
+                  run,
+                });
+              }
             }
           }
         }
@@ -82,6 +100,14 @@ describe("a human turn and the attention tab", () => {
 
     expect(outside).toEqual([]);
   });
+
+  test("never makes a turn of a pull request that waits for its review", () => {
+    const waiting = turns.filter(
+      (item) => item.status === "in_review" && item.reviewResultWait !== null,
+    );
+
+    expect(waiting).toEqual([]);
+  });
 });
 
 // 項目を指す人の出番。
@@ -106,6 +132,7 @@ function item(overrides: Partial<HumanTurnSource>): { item: HumanTurnSource } {
       status: "todo",
       postMergeProblem: null,
       findingFixWait: null,
+      reviewResultWait: null,
       inputState: null,
       stopResume: "none",
       run: null,

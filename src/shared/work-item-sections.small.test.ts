@@ -152,6 +152,21 @@ describe("listedStatusOf", () => {
     ).toBe("running");
   });
 
+  test("puts a pull request that waits for its review among the running items", () => {
+    expect(
+      listedStatusOf({
+        status: "in_review",
+        reviewResultWait: { stage: "reviewing", reviewNumber: 125 },
+      }),
+    ).toBe("running");
+  });
+
+  test("keeps the status of a pull request that waits for nothing", () => {
+    expect(
+      listedStatusOf({ status: "in_review", reviewResultWait: null }),
+    ).toBe("in_review");
+  });
+
   test("keeps the status of an item that is not reported", () => {
     expect(
       listedStatusOf({ status: "todo", findingFixWait: "fix_queued" }),

@@ -40,6 +40,7 @@ function item(overrides: Partial<WorkItemSummary>): WorkItemSummary {
     inputState: null,
     findingFixWait: null,
     findingFixOrigin: null,
+    reviewResultWait: null,
     ...overrides,
   };
 }

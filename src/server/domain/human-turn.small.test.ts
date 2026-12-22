@@ -15,6 +15,7 @@ function source(overrides: Partial<HumanTurnSource> = {}): HumanTurnSource {
     status: "todo",
     postMergeProblem: null,
     findingFixWait: null,
+    reviewResultWait: null,
     inputState: null,
     stopResume: "none",
     run: null,
@@ -160,5 +161,18 @@ describe("HUMAN_TURN_KINDS", () => {
       "failure",
       "post_merge",
     ]);
+  });
+});
+
+describe("a pull request that waits for its review", () => {
+  test("is not a turn", () => {
+    const turn = humanTurnOf(
+      source({
+        status: "in_review",
+        reviewResultWait: { stage: "reviewing", reviewNumber: 125 },
+      }),
+    );
+
+    expect(turn).toBeNull();
   });
 });

@@ -19,7 +19,10 @@ import {
 } from "@/shared/children-progress-text";
 import { formatReleaseTime } from "@/shared/date-format";
 import { formatMinutes } from "@/shared/duration";
-import type { FindingFixWait } from "@/shared/finding-fix-text";
+import type {
+  FindingFixWait,
+  ReviewResultWait,
+} from "@/shared/finding-fix-text";
 import { STAGE_PARTS } from "@/shared/flow-pattern";
 import {
   GATE_DOCUMENT_NAMES,
@@ -825,6 +828,33 @@ function findingFixWaitRowText(
   return FINDING_FIX_WAIT_ROW_TEXTS[wait];
 }
 
+// PR の確認待ちの項目が、その PR のレビューの結果を待っているときの、PR の番号の後ろに添える文。
+// レビューの項目の行と言い回しをそろえ、番号は、レビューの項目のものを言う。
+// 指摘の修正の段階は、この項目自身の修正なので、番号を言わない。
+const REVIEW_RESULT_WAIT_ROW_TEXTS = {
+  reviewing: (review) => `#${review} でレビューしています`,
+  review_queued: (review) => `#${review} のレビューを待っています`,
+  handoff_pending: (review) => `#${review} の指摘を修正に渡すのを待っています`,
+  fix_queued: () => FINDING_FIX_WAIT_ROW_TEXTS.fix_queued,
+  fix_usage_threshold: () => FINDING_FIX_WAIT_ROW_TEXTS.fix_usage_threshold,
+  fix_usage_limit: () => FINDING_FIX_WAIT_ROW_TEXTS.fix_usage_limit,
+  fix_running: () => FINDING_FIX_WAIT_ROW_TEXTS.fix_running,
+  rereview_pending: (review) => `#${review} の再レビューを待っています`,
+} as const satisfies Record<
+  ReviewResultWait["stage"],
+  (review: number) => string
+>;
+
+// 指摘の修正が始まるのを待っているか、動いている段階。並んでいる依頼は、その修正である。
+function isFindingFixStage(stage: ReviewResultWait["stage"]): boolean {
+  return (
+    stage === "fix_queued" ||
+    stage === "fix_usage_threshold" ||
+    stage === "fix_usage_limit" ||
+    stage === "fix_running"
+  );
+}
+
 // 同じ待ちの、詳細の知らせの帯の文。再レビューを待つ文は、待機中のレビューと同じ文である(`REREVIEW_FIX_PENDING_TEXT`)。
 const FINDING_FIX_WAIT_NOTICE_TEXTS = {
   handoff_pending: "指摘を元の項目の修正に渡すのを待っています。",
@@ -1124,6 +1154,7 @@ export type RowNote = (
  *   `issueChanged` は、元の Issue に、確認済みにしていない変化があるか。省くと、変化はないとする。
  *   `postMergeProblem` は、マージの後の問題を、確認済みにしていないか。省くと、ないとする。
  *   `findingFixOrigin` は、指摘を渡すのを待つか、修正を待っているレビューの、待っている相手の元の項目。省くか null なら、相手を言わない。
+ *   `reviewResultWait` は、PR の確認待ちの項目が、その PR のレビューの結果を待っているときの、段階とレビューの番号。
  * @param fixLimit 直しの上限。ファクトリーの状態が読めていなければ undefined。
  * @param now 今の時刻(エポックからのミリ秒)。一時停止の解除の時刻を書くのに使う。
  * @param timeZone 時刻を書く時間帯(IANA の名前)。省くと、表示する場所の時間帯。
@@ -1146,6 +1177,7 @@ export function rowNoteOf(
       readonly findingFixWait?: FindingFixWait | null | undefined;
       readonly findingFixOrigin?:
         { readonly number: number } | null | undefined;
+      readonly reviewResultWait?: ReviewResultWait | null | undefined;
       readonly issueChanged?: boolean | undefined;
     },
   fixLimit: number | undefined,
@@ -1177,6 +1209,7 @@ function stateRowNoteOf(
       readonly findingFixWait?: FindingFixWait | null | undefined;
       readonly findingFixOrigin?:
         { readonly number: number } | null | undefined;
+      readonly reviewResultWait?: ReviewResultWait | null | undefined;
     },
   fixLimit: number | undefined,
   now: number,
@@ -1246,7 +1279,10 @@ function stateRowNoteOf(
   return text === undefined ? undefined : { kind: "text", text };
 }
 
-// 確認待ちの行の、PR の番号の後ろに添える文。1つだけ出す。優先は次の順である。
+// 確認待ちの行の、PR の番号の後ろに添える文。1つだけ出す。
+// レビューの結果を待つ項目は、待っているものを言う。ただし、依頼が並んでいて、指摘の修正の段階でなければ、「修正待ち」を出す。
+// 衝突している項目は、サーバーが待っているとしないので、次の順に決まる。
+// 待っていないときの優先は、次の順である。
 // 1. 修正待ち。並んでいる依頼は、これから起きることで、PR の先頭を動かす。衝突は、その後に決まり直す
 // 2. 衝突している。マージを止める事実なので、前の修正の失敗より先に出す
 // 3. 修正できませんでした
@@ -1255,10 +1291,21 @@ function rowAfterTextOf(
   item: Pick<
     WorkItemSummary,
     "status" | "changeRequestQueued" | "pullRequestConflicting"
-  >,
+  > & {
+    readonly reviewResultWait?: ReviewResultWait | null | undefined;
+  },
   run: Pick<WorkItemRunSummary, "originRunId" | "result">,
 ): string | undefined {
   const state = revisionStateOf(item, run);
+  const waiting = item.reviewResultWait;
+  if (
+    waiting != null &&
+    (state === undefined ||
+      state === "failed" ||
+      isFindingFixStage(waiting.stage))
+  ) {
+    return REVIEW_RESULT_WAIT_ROW_TEXTS[waiting.stage](waiting.reviewNumber);
+  }
   if (
     state === "queued" ||
     state === "waiting_auto_run" ||

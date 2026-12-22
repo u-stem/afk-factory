@@ -10,7 +10,11 @@ import type { PullRequestIntakeStore } from "@/server/application/ports/pull-req
 import type { ReviewHandoffStore } from "@/server/application/ports/review-handoff-store";
 import type { RunRepository } from "@/server/application/ports/run-repository";
 import type { WorkItemRepository } from "@/server/application/ports/work-item-repository";
-import type { ReviewOriginResolver } from "@/server/application/resolve-review-origin";
+import type {
+  PullRequestReviewItems,
+  ReviewOriginResolver,
+} from "@/server/application/resolve-review-origin";
+import { isStartWait } from "@/server/application/start-blocks";
 import type { automatedWorkIdle } from "@/server/application/start-conditions";
 import { someEntryAnswers } from "@/server/domain/change-request";
 import {
@@ -20,7 +24,10 @@ import {
   type FixingState,
   judgeFindingFixOfOrigin,
   judgeFindingFixWait,
+  judgeReviewResultWait,
+  type ReviewResultWaiting,
 } from "@/server/domain/finding-fix-status";
+import type { StartBlocker } from "@/server/domain/start-blocker";
 import type { WorkItem, WorkItemStatus } from "@/server/domain/work-item";
 
 // 一覧の行が、待っている相手として出す、元の項目の ID と番号。
@@ -98,6 +105,34 @@ export type FindingFixProgress = {
    * @param reviewRunId レビューの項目の、いちばん新しい実行の ID。
    */
   readonly handoffUndecided: (reviewRunId: string) => boolean;
+  /**
+   * ファクトリーが作った PR の確認待ちの項目が、その PR のいちばん新しいレビューの結果を待っているかを返す。
+   *
+   * 待っている間は、人の出番ではない。一覧のタブと、「おかえり」の「あなたの番」は、この答えで決める。
+   * PR が衝突しているときは、人が動かせる事実があるので、待っていない。
+   * 記録の値が正しくなくて例外が出たら、待っていないとし、例外は `onError` に渡す。
+   *
+   * @param pullRequest PR の項目と、最後の実行と、衝突しているかと、レビューの項目に着手できない理由を返す関数。
+   * @returns 段階と、レビューの項目の番号。確認待ちでないとき、PR かレビューがないとき、待っていないときは null。
+   */
+  readonly reviewResultWaitOf: (
+    pullRequest: ReviewedPullRequest,
+  ) => ReviewResultWaiting | null;
+};
+
+/** レビューの結果を待っているかを決める、PR の項目の材料。 */
+type ReviewedPullRequest = {
+  readonly item: Pick<WorkItem, "id" | "status" | "effectiveProductId">;
+  /** 項目の最後の実行。修正の実行は、PR を作った実行の PR を引き継いでいる。実行がなければ null。 */
+  readonly run: {
+    readonly repository: string;
+    readonly repositoryId?: string | null | undefined;
+    readonly prNumber: number | null;
+  } | null;
+  /** PR が既定のブランチと衝突しているか。 */
+  readonly conflicting: boolean;
+  /** レビューの項目に着手できない理由を返す。待機中のレビューの項目にだけ呼ぶ。 */
+  readonly startBlockerOf: (review: WorkItem) => StartBlocker | null;
 };
 
 /**
@@ -122,6 +157,7 @@ type FindingFixWaiting = {
  * @param deps 依頼の中身を読む保存先と、指摘を渡す判断と、修正の後の再レビューの判断と、並んでいる依頼と、作業項目と、設定と、ラベルの確かめの記憶。
  *   `automatedIdle` は、人が頼んでいない作業を今は始められない理由(`automatedWorkIdle`)。
  *   `origins`、`pullRequests`、`runs`、`clock` は、指摘を渡す判断を、記録だけから決める(`handoffVerdictFromRecords`)のに使う。
+ *   `origins`、`pullRequests`、`runs` は、PR の項目が待つレビューの項目と、その再レビューの待ちと、最後の実行も読む。
  * @returns 指摘ごとの状態と、待ちを返す関数の組。
  */
 export function createFindingFixProgress(deps: {
@@ -131,8 +167,14 @@ export function createFindingFixProgress(deps: {
   readonly changeRequests: Pick<ChangeRequestRepository, "findQueued">;
   readonly workItems: Pick<WorkItemRepository, "findById">;
   readonly pullRequests: Pick<PullRequestIntakeStore, "findByWorkItem">;
-  readonly origins: Pick<ReviewOriginResolver, "originForHandoff">;
-  readonly runs: Pick<RunRepository, "lastPushedSha">;
+  readonly origins: Pick<ReviewOriginResolver, "originForHandoff"> &
+    Pick<PullRequestReviewItems, "reviewItemsOf">;
+  readonly runs: Pick<RunRepository, "lastPushedSha"> & {
+    /** `RunRepository.listLatest` のうち、実行の ID だけを読む。 */
+    readonly listLatest: (
+      workItemIds: readonly string[],
+    ) => ReadonlyMap<string, { readonly id: string }>;
+  };
   readonly clock: Clock;
   readonly settings: Pick<FactorySettingsRepository, "get">;
   readonly findingHolds: Pick<FindingFixHolds, "labelOf">;
@@ -280,7 +322,55 @@ export function createFindingFixProgress(deps: {
     }
   };
 
+  // 待機中のレビューの項目が、人が何もしなくても始まるか。使用率と利用の上限は、待てば始まる。
+  const startsByItself = (blocker: StartBlocker | null): boolean =>
+    deps.automatedIdle() !== "auto_run_off" &&
+    (blocker === null || isStartWait(blocker));
+
+  const reviewResultWait = ({
+    item,
+    run,
+    conflicting,
+    startBlockerOf,
+  }: ReviewedPullRequest): ReviewResultWaiting | null => {
+    if (item.status !== "in_review" || conflicting) return null;
+    if (run === null || run.prNumber === null) return null;
+    const review = deps.origins.reviewItemsOf(item, {
+      repository: run.repository,
+      repositoryId: run.repositoryId,
+      prNumber: run.prNumber,
+    }).items[0];
+    if (review === undefined) return null;
+    const queued = review.status === "todo";
+    const stage = judgeReviewResultWait({
+      status: review.status,
+      startsByItself: queued && startsByItself(startBlockerOf(review)),
+      rereviewPending:
+        queued &&
+        deps.pullRequests.findByWorkItem(review.id)?.rereviewPending != null,
+      findingFixWait:
+        review.status === "reported"
+          ? (safely({
+              id: review.id,
+              status: review.status,
+              // 報告の長い文を読まないように、要約だけを読む。
+              runId:
+                deps.runs.listLatest([review.id]).get(review.id)?.id ?? null,
+            })?.wait ?? null)
+          : null,
+    });
+    return stage === null ? null : { stage, reviewNumber: review.number };
+  };
+
   return {
+    reviewResultWaitOf: (pullRequest) => {
+      try {
+        return reviewResultWait(pullRequest);
+      } catch (error) {
+        deps.onError(error);
+        return null;
+      }
+    },
     findingsOf: (reviewRunId) =>
       judgementsOf(reviewRunId).map(({ index, judgement }): FindingFixView =>
         judgement.status === "declined" || judgement.status === "answered"
