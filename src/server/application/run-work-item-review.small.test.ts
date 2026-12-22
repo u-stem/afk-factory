@@ -2472,6 +2472,20 @@ describe("a review that may run the code", () => {
 
       expect(world.latest().reviewReport).toBeUndefined();
     });
+
+    test("stops before it asks for the report when the run is stopped while the work log is read", async () => {
+      const world = setUp({
+        outcomes: [READ, completed(SAFE), completed(null, "ran")],
+        readWorkLog: async (stopRun) => {
+          stopRun();
+          return commandLogOf("verifying");
+        },
+      });
+
+      await world.start();
+
+      expect(world.notes).toEqual([]);
+    });
   });
 
   describe("when the run of the code wrote the report in its last message", () => {
