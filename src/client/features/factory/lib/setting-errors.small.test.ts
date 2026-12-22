@@ -181,6 +181,17 @@ describe("commitSignatureFailureMessages", () => {
       { field: "commitSignature", code: "invalid_value" },
       "入力の形式が正しくありません。",
     ],
+    [
+      "a range that the signature never gets",
+      {
+        field: "commitSignature",
+        code: "out_of_range",
+        min: 1,
+        max: 2,
+        integer: true,
+      },
+      "入力の形式が正しくありません。",
+    ],
   ])("puts the reason under the field (%s)", (_case, error, message) => {
     const messages = commitSignatureFailureMessages({
       ok: false,
