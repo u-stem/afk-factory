@@ -2,24 +2,38 @@ import { KeyRoundIcon } from "lucide-react";
 import { useEffect, useState } from "react";
 
 import { PendingLabel } from "@/client/components/pending-label";
-import { Phrases } from "@/client/components/phrases";
 import { StateSwap } from "@/client/components/state-swap";
 import { StatusPage } from "@/client/components/status-page";
+import { TextParts } from "@/client/components/text-parts";
 import { Button } from "@/client/components/ui/button";
-import {
-  type OpenSignInResult,
-  openSignInScreen,
-} from "@/client/features/sign-in/api/sign-in-api";
+import { openSignInScreen } from "@/client/features/sign-in/api/sign-in-api";
+import type { OpenSignInResult } from "@/client/features/sign-in/lib/open-result";
 import { usePendingDelay } from "@/client/hooks/use-pending-delay";
 import { accessKeyStore } from "@/client/lib/access-key";
 import { focusMainHeading, MAIN_CONTENT_ID } from "@/client/lib/main-content";
+import { code, partsKey, plain, type TextPart } from "@/client/lib/text-parts";
 
-// 押した後に伝える文。
-const MESSAGES: Readonly<Record<OpenSignInResult, string>> = {
-  opened: "ブラウザに新しいタブが開きます。この画面は自動で切り替わります。",
-  unavailable:
-    "タブを開けませんでした。ターミナルで afkctl open を実行してください。",
-  unreachable: "サーバーに接続できませんでした。もう一度お試しください。",
+// 押した後に伝える文。1文を1行にする。続けて流すと、狭い幅で、コマンドの名前が途中で折れるため。
+// タブは、この Mac の既定のブラウザで開く。ほかのブラウザで使う人にだけ要る手は、開いた後に添える。
+const MESSAGES: Readonly<
+  Record<OpenSignInResult, readonly (readonly TextPart[])[]>
+> = {
+  opened: [
+    [plain("この画面は自動で切り替わります。")],
+    [plain("別のブラウザには "), code("afkctl open --print")],
+  ],
+  unavailable: [
+    [plain("タブを開けませんでした。")],
+    [
+      plain("ターミナルで "),
+      code("afkctl open"),
+      plain(" を実行してください。"),
+    ],
+  ],
+  unreachable: [
+    [plain("サーバーに接続できませんでした。")],
+    [plain("もう一度お試しください。")],
+  ],
 };
 
 // ほかのタブがサインインしたら、読み込み直して、アプリを出す。
@@ -70,10 +84,8 @@ export function SignInPage() {
     >
       <StatusPage
         icon={<KeyRoundIcon />}
-        label="アクセスキー"
-        tone="accent"
         title="サインインしてください"
-        description="このブラウザは、まだサインインしていません。"
+        description="押すと、新しいタブが開いてサインインします。"
         actions={
           <Button
             className="relative"
@@ -93,7 +105,12 @@ export function SignInPage() {
             as="p"
             className="text-sm text-pretty text-muted-foreground"
           >
-            {result !== undefined && <Phrases text={MESSAGES[result]} />}
+            {result !== undefined &&
+              MESSAGES[result].map((line) => (
+                <span key={partsKey(line)} className="block">
+                  <TextParts parts={line} />
+                </span>
+              ))}
           </StateSwap>
         </div>
       </StatusPage>

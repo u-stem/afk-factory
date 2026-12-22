@@ -1,3 +1,7 @@
+import {
+  type OpenSignInResult,
+  openSignInResult,
+} from "@/client/features/sign-in/lib/open-result";
 import { createApiClient } from "@/client/lib/api-client";
 import type { AppType } from "@/server/presentation/api";
 
@@ -23,24 +27,13 @@ export async function exchangeSignInCode(
 }
 
 /**
- * ブラウザのタブを開いた結果。
- *
- * - `opened`: 開いた。直前に開いていて、続けて開かなかったときも同じである
- * - `unavailable`: サーバーが開けない
- * - `unreachable`: サーバーに届かないか、想定外の答えだった
- */
-export type OpenSignInResult = "opened" | "unavailable" | "unreachable";
-
-/**
  * サーバーに、番号を添えた画面を、この Mac の既定のブラウザで開くよう頼む。失敗しても例外は投げない。
  */
 export async function openSignInScreen(): Promise<OpenSignInResult> {
   const response = await api["sign-in"].open
     .$post({ json: {} })
     .catch(() => undefined);
-  const status: number = response?.status ?? 0;
-  if (status === 204 || status === 429) return "opened";
-  return status === 501 || status === 503 ? "unavailable" : "unreachable";
+  return openSignInResult(response?.status);
 }
 
 /**
