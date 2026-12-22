@@ -34,6 +34,7 @@ const NOTE_PLACEHOLDER = "例: 既存の API の形は変えず、画面の側�
  * 注文は、人が文書を読んで書く、直してほしい点である。送るのは、開いたときに画面が見せていた文書の指紋である。
  * 文書が替わっていれば、サーバーが断る。画面を読み直して、確かめ直してもらう。
  * 設計の確認から要件をやり直すときは、題は要件のやり直しのままで、説明が、設計も書き直すことを伝える。
+ * 要件と設計の門をまとめた確認からは、説明が、要件の後で止まらないことを伝える。
  * 頼むのに成功したら、画面の読み直しを待ってから閉じる。成功はトーストで知らせない。
  * 閉じると、「要件の確認」「設計の確認」の節が消え、回の一覧に、書き直す新しい回が出ているため。
  * 開いたボタンは節ごと消えるので、成功して閉じたときは、開く前の要素へは戻さず、本文の見出しへフォーカスを移す。
@@ -60,11 +61,19 @@ export function GateRedoDialog({
       current?.document === shown.document &&
       current.gate === shown.gate &&
       current.runId === shown.runId &&
-      current.digest === shown.digest
+      current.digest === shown.digest &&
+      current.combined === shown.combined
         ? current
         : shown,
     );
-  }, [open, shown?.document, shown?.gate, shown?.runId, shown?.digest]);
+  }, [
+    open,
+    shown?.document,
+    shown?.gate,
+    shown?.runId,
+    shown?.digest,
+    shown?.combined,
+  ]);
   const form = useGateRedoForm(itemId, target, open, () => setOpen(false));
   const dialogProps = useFormDialogLifecycle({
     open,
@@ -95,7 +104,9 @@ export function GateRedoDialog({
         <Phrases
           text={
             target !== undefined && target.gate !== target.document
-              ? REDO_FROM_REQUIREMENTS_TEXTS.description
+              ? target.combined === true
+                ? REDO_FROM_REQUIREMENTS_TEXTS.combinedDescription
+                : REDO_FROM_REQUIREMENTS_TEXTS.description
               : texts.redoDescription
           }
         />

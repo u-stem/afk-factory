@@ -135,7 +135,7 @@ describe("afkctl metrics", () => {
     expect([result.code, result.calls]).toEqual([2, []]);
   });
 
-  test("exits with 1 when the server cannot be reached", async () => {
+  test("exits with 5 when the server cannot be reached", async () => {
     const result = await cli(
       ["metrics"],
       {},
@@ -146,7 +146,7 @@ describe("afkctl metrics", () => {
       },
     );
 
-    expect(result.code).toBe(1);
+    expect(result.code).toBe(5);
   });
 });
 

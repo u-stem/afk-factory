@@ -668,6 +668,24 @@ describe("approvePush and approveGateDocument", () => {
       expect<unknown>(await call()).toEqual({ ok: false, reason: "network" });
     },
   );
+
+  test.each<[string, string | undefined, unknown]>([
+    [
+      "with the requirements shown beside the design",
+      "r",
+      { digest: "d", requirementsDigest: "r" },
+    ],
+    ["for the design alone", undefined, { digest: "d" }],
+  ])("sends the digests %s", async (_case, requirementsDigest, body) => {
+    const fetch = stubFetch(answerOf(200, undefined));
+
+    await approveGateDocument("design", ID, RUN, "d", requirementsDigest);
+
+    const sent = fetch.mock.calls[0]?.[1]?.body;
+    expect<unknown>(typeof sent === "string" ? JSON.parse(sent) : sent).toEqual(
+      body,
+    );
+  });
 });
 
 describe("redoGateDocument", () => {

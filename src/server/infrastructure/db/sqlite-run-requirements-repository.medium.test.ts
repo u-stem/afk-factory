@@ -245,6 +245,33 @@ describe("createSqliteRunRequirementsRepository", () => {
       expect(repository.findByRun("run-1")?.approvedAt).toBeNull();
     });
 
+    test("writes the requirements approved together with the design of another run", () => {
+      const repository = createSqliteRunRequirementsRepository(db);
+      repository.record(REQUIREMENTS);
+
+      createSqliteWorkItemRepository(db).setStatus(
+        "item-1",
+        "paused",
+        "paused",
+        {
+          at: AT,
+          actor: "human",
+          reason: "design_approved",
+          runId: "run-2",
+          approval: {
+            document: "design",
+            digest: "design-digest",
+            requirements: { runId: "run-1", digest: "d1" },
+          },
+        },
+      );
+
+      expect(repository.findByRun("run-1")).toMatchObject({
+        approvedAt: AT,
+        approvedDigest: "d1",
+      });
+    });
+
     test("leaves the content and the digest of the requirements as they were", () => {
       const repository = createSqliteRunRequirementsRepository(db);
       repository.record(REQUIREMENTS);

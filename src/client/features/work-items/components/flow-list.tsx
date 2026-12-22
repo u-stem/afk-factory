@@ -11,7 +11,10 @@ import {
   flowRowsOf,
   flowRowViewOf,
 } from "@/client/features/work-items/lib/flow-rows";
-import { GATE_LABEL } from "@/client/features/work-items/lib/flow-steps";
+import {
+  CONDITIONAL_GATE_LABEL,
+  GATE_LABEL,
+} from "@/client/features/work-items/lib/flow-steps";
 import {
   documentToggleHandler,
   factoryChoiceToggleHandler,
@@ -20,6 +23,7 @@ import {
 import { SELECTION_FADE } from "@/client/lib/motion";
 import { cn } from "@/client/lib/utils";
 import {
+  combinesGates,
   type DocumentChoice,
   documentChoiceOf,
   type FlowPattern,
@@ -94,11 +98,13 @@ function ChoiceRow({
   first,
   last,
   invalid,
+  combined,
   onCheckedChange,
 }: {
   row: FlowRow;
   document: GateDocument;
   choice: DocumentChoice;
+  combined: boolean;
   first: boolean;
   last: boolean;
   invalid: boolean;
@@ -106,7 +112,7 @@ function ChoiceRow({
 }) {
   const id = useId();
   const approvalId = `${id}-approval`;
-  const view = flowRowViewOf(row, choice);
+  const view = flowRowViewOf(row, choice, combined);
   return (
     <li className={ROW}>
       <Rail first={first} last={last} />
@@ -138,7 +144,7 @@ function ChoiceRow({
             aria-hidden="true"
             className="size-3.5 shrink-0 text-muted-foreground"
           />
-          {GATE_LABEL}
+          {view.conditional ? CONDITIONAL_GATE_LABEL : GATE_LABEL}
         </span>
       )}
     </li>
@@ -191,6 +197,7 @@ function FactoryChoiceRow({ checked, onChange, note }: FactoryChoice) {
  * 書かない文書の行は、場所に残し、名前を弱い色にして、後ろの人の承認を出さない。入っていないことは、チェックボックスの空が伝える。
  * 選びは、パターンが書く文書で表す(`documentChoiceOf`)。入れ替えると、選びに当たるパターンを、`onChange` に渡す(`documentToggleHandler`)。
  * どちらも入れないときは、種別の既定のパターンである。選んでいなければ、種別の既定のパターンの選びで出す。
+ * ファクトリーが要件と設計の両方を選んだ項目は、要件の後で止まらないので、要件の行に人の承認を出さず、設計の行を「必要なら人の承認」にする。
  * 選べるパターンが1つだけの種別には、呼ぶ側が、この欄を置かない。誤りがあって置いたときは、一覧もチェックボックスも描かず、箱だけを残す。
  * 見出しは、呼ぶ側が置き、`labelledBy` で結ぶ。誤りは、`describedBy` で結ぶ。
  * `factoryChoice` を渡すと、一覧の上に、「ファクトリーに任せる」のチェックボックスを1つ置く。2つの文書のチェックボックスと同じ形で、状態を読める名前にする。
@@ -220,6 +227,11 @@ export function FlowList({
   const shown = shownPatternOf(kind, value);
   const choice = documentChoiceOf(shown);
   const rows = flowRowsOf(kind);
+  // 「ファクトリーに任せる」が入っている間に見せる選びは、ファクトリーの選びである。
+  const combined = combinesGates(
+    shown,
+    factoryChoice?.checked === true ? "factory" : "human",
+  );
   // 選べない種別には、行がない。誤りだけが残ったときも、箱は残す。
   // フォーカスの移し先と、誤りの文を結ぶ先(aria-describedby)になる。高さと枠は持たず、見出しの下に誤りの文だけが出る。
   const empty = rows.length === 0;
@@ -254,6 +266,7 @@ export function FlowList({
                   first={first}
                   last={last}
                   invalid={invalid}
+                  combined={combined}
                   onCheckedChange={documentToggleHandler(
                     kind,
                     shown,

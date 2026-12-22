@@ -68,14 +68,25 @@ export function flowRowsOf(kind: WorkItemKind): readonly FlowRow[] {
  *
  * - `skipped`: 書かない文書の行か。行は残し、流れから外れたことを見せる
  * - `approval`: 行の後に、人の承認を出すか。跳ばす行には出さない
+ * - `conditional`: 人の承認が、見るべきことがあるときだけか
+ *
+ * 要件と設計の門をまとめた流れ(`combinesGates`)は、要件の後で止まらないので、設計の行だけに、条件付きの承認を出す。
  *
  * @param row 流れの欄の行(`flowRowsOf`)。
  * @param choice 文書ごとの選び。
+ * @param combined 門をまとめた流れか。省くと、まとめない。
  */
 export function flowRowViewOf(
   row: FlowRow,
   choice: DocumentChoice,
-): { readonly skipped: boolean; readonly approval: boolean } {
+  combined = false,
+): {
+  readonly skipped: boolean;
+  readonly approval: boolean;
+  readonly conditional: boolean;
+} {
   const skipped = row.document !== null && !choice[row.document];
-  return { skipped, approval: row.approval && !skipped };
+  const approval =
+    row.approval && !skipped && !(combined && row.document === "requirements");
+  return { skipped, approval, conditional: combined && approval };
 }

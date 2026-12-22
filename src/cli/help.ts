@@ -88,6 +88,7 @@ export function renderTopHelp(
     style.bold("覚えておくこと"),
     "  作業項目は番号（16）か、ID の先頭（01a24f38）で指します",
     "  失敗は終了コード 1、使い方の誤りは 2 です",
+    "  5 はサーバーに届かず何も変わっていないので、そのままやり直せます",
     url.valid
       ? `  接続先は ${url.text} です。AFK_FACTORY_URL で変えられます`
       : `  AFK_FACTORY_URL の値は使えません: ${url.text}（http://127.0.0.1 か http://localhost の URL にしてください。既定は ${DEFAULT_URL}）`,

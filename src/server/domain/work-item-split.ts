@@ -41,7 +41,7 @@ export type DesignSplit = {
  * 分ける案を確かめる文脈。
  */
 export type SplitContext = {
-  /** 人が承認した要件の、受け入れ条件の件数。パターンが要件を書かなければ undefined。 */
+  /** 流れの要件の、受け入れ条件の件数。パターンが要件を書かなければ undefined。 */
   readonly criteriaCount: number | undefined;
   /** 項目を子に分けてよいか(`isSplittable`)。 */
   readonly splittable: boolean;

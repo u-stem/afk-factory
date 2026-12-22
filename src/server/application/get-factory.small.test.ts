@@ -2223,6 +2223,7 @@ describe("the pull requests that a person can check", () => {
     id: "run-0",
     result: "succeeded",
     prNumber: 7,
+    prUrl: "https://github.com/acme/web/pull/7",
     workItemKind: "feature",
   };
   const QUEUED: ChangeRequest = {
@@ -2266,6 +2267,8 @@ describe("the pull requests that a person can check", () => {
         workItemNumber: 12,
         title: "Title of item-1",
         prNumber: 7,
+        repository: "acme/web",
+        prUrl: "https://github.com/acme/web/pull/7",
       },
     ]);
   });

@@ -191,6 +191,7 @@ export function currentRedosOf(
  * 頼みを受ける側(`createRedoGateDocument`)と、画面に操作を出す側(`createListRuns`)が、同じ関数で決める。
  * 止まっているのは、その文書の門か、パターンでその後の文書の門であること。その文書の門では、実行の文書を、人がまだ承認していないこと。
  * 後の文書の門では、流れのいちばん新しい文書を、人が承認してあること。
+ * ただし、門をまとめた流れ(`combined`)は、前の文書を承認しないまま後の門に着くので、承認がなくても頼める。
  * どちらでも、「再開」を押していないことと、この流れで頼めるやり直しの上限に達していないことが要る(`currentRedosOf`)。
  * 作業項目が止まっているか、着手のコミットがあるかは、頼みを受ける側が確かめる。
  *
@@ -198,6 +199,7 @@ export function currentRedosOf(
  * @param run 止めた実行。
  * @param pattern 実行のパターン(`patternOfRun`)。
  * @param document やり直す文書。
+ * @param combined 実行が、門をまとめた流れか(`combinesGates`)。
  * @returns 止まっている門の理由と、人に見せた文書の指紋。やり直せなければ undefined。
  */
 export function redoableGateOf(
@@ -214,6 +216,7 @@ export function redoableGateOf(
   >,
   pattern: FlowPattern,
   document: GateDocument,
+  combined: boolean,
 ):
   | {
       readonly pauseReason: (typeof GATE_DOCUMENTS)[GateDocument]["reviewReason"];
@@ -232,9 +235,10 @@ export function redoableGateOf(
   const recorded = atOwnGate
     ? findDocument(deps, document, run.id)
     : findLatestDocument(deps, document, owner);
+  if (recorded === undefined) return undefined;
+  const approved = documentApproved(recorded);
   if (
-    recorded === undefined ||
-    documentApproved(recorded) === atOwnGate ||
+    (atOwnGate ? approved : !approved && !combined) ||
     !mayRedo(currentRedosOf(deps, pattern, document, owner).length)
   ) {
     return undefined;

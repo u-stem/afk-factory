@@ -8,7 +8,10 @@ import type {
   RunRepository,
 } from "@/server/application/ports/run-repository";
 import type { RunRequirementsRepository } from "@/server/application/ports/run-requirements-repository";
-import type { WorkItemRepository } from "@/server/application/ports/work-item-repository";
+import type {
+  StatusChange,
+  WorkItemRepository,
+} from "@/server/application/ports/work-item-repository";
 import type { WorkItemSplitRepository } from "@/server/application/ports/work-item-split-repository";
 import { workTreePath } from "@/server/application/run-paths";
 import type { RunDesign } from "@/server/domain/design";
@@ -28,7 +31,11 @@ export type ApproveGateDocument = (
   document: GateDocument,
   workItemId: string,
   runId: string,
-  input: { readonly digest: string },
+  input: {
+    readonly digest: string;
+    /** 設計の門で、要件がまだ承認されていないときに、画面が見せた要件の指紋。 */
+    readonly requirementsDigest?: string | undefined;
+  },
 ) => Promise<
   | { readonly ok: true }
   | { readonly ok: false; readonly reason: "not_found" | "conflict" }
@@ -37,6 +44,22 @@ export type ApproveGateDocument = (
 const OK = { ok: true } as const;
 const NOT_FOUND = { ok: false, reason: "not_found" } as const;
 const CONFLICT = { ok: false, reason: "conflict" } as const;
+
+type ApprovalChange = NonNullable<StatusChange["approval"]>;
+type RequirementsApproval = NonNullable<ApprovalChange["requirements"]>;
+
+// 状態と一緒に書く承認。一緒に承認する要件があるときだけ、添える。
+function approvalOf<D extends GateDocument>(
+  document: D,
+  digest: string,
+  requirements: RequirementsApproval | undefined,
+): ApprovalChange & { readonly document: D } {
+  return {
+    document,
+    digest,
+    ...(requirements === undefined ? {} : { requirements }),
+  };
+}
 
 // 分けた子のパターンを選んだ理由。ファクトリーが決めた固定の文である。
 const SPLIT_PATTERN_REASON =
@@ -53,6 +76,10 @@ const SPLIT_PATTERN_REASON =
  * 作業のフォルダを確かめた後に、作業項目と実行と文書を読み直してから書く。待つ間に中止か止め直しがあれば `conflict`。
  * 承認したら、承認した指紋と時刻を文書の行に書き(1回だけ)、状態の履歴に理由 `requirements_approved` か `design_approved` で残す(状態は一時停止のまま)。
  * 同じトランザクションで「再開」を押した時刻も書く(押してあれば残す)。着手の確かめが、ほかの再開と同じく再開する。
+ * 要件と設計の門をまとめた流れでは、設計の門に着いたときに、要件の承認がまだない。
+ * そのときは、画面が見せた要件の指紋(`requirementsDigest`)も受け取り、設計の承認と同じトランザクションで、要件も承認する。
+ * 流れのいちばん新しい要件の指紋と違うか、送っていなければ `conflict` にする。見ていない文書を承認させないため。
+ * 要件は、設計を書き直した実行では、前の実行の行にある。
  * 書いた後に、着手を確かめさせる(`onMayStart`)。
  *
  * 設計の分ける案に子があれば、実装へ進まずに、子に分ける(`approveSplit`)。
@@ -63,7 +90,7 @@ const SPLIT_PATTERN_REASON =
  * 子の一部だけを承認する入口はない。案ごとに承認するか、やり直すか、中止する。
  *
  * @param deps 作業項目、実行、要件と設計と分割の保存先、git の ports、実行の場所の置き場、ID と時刻の ports、着手を確かめさせる関数。
- * @returns 文書、作業項目と実行の ID、見せた文書の指紋を受け取り、成功か理由を返す関数。
+ * @returns 文書、作業項目と実行の ID、見せた文書の指紋(と、まとめた門の要件の指紋)を受け取り、成功か理由を返す関数。
  */
 export function createApproveGateDocument(deps: {
   readonly workItems: Pick<
@@ -84,17 +111,36 @@ export function createApproveGateDocument(deps: {
   readonly clock: Clock;
   readonly onMayStart: () => void;
 }): ApproveGateDocument {
-  // 作業項目と止めた実行と文書を読み、承認できるかを決める。承認できるなら、実行と、承認済みかを返す。
+  // 設計の承認と一緒に承認する要件。承認する要件がなければ `pending` は undefined。
+  // 送られた指紋が今の要件と違うか、承認のない要件の指紋が送られていなければ、承認させない。
+  function requirementsToApprove(
+    run: Run,
+    digest: string | undefined,
+  ):
+    | { readonly ok: true; readonly pending: RequirementsApproval | undefined }
+    | { readonly ok: false } {
+    const latest = deps.runRequirements.findLatestOfFlow(workTreeOwnerId(run));
+    if (digest !== undefined && latest?.digest !== digest) return { ok: false };
+    if (latest === undefined || documentApproved(latest)) {
+      return { ok: true, pending: undefined };
+    }
+    return digest === undefined
+      ? { ok: false }
+      : { ok: true, pending: { runId: latest.runId, digest } };
+  }
+
+  // 作業項目と止めた実行と文書を読み、承認できるかを決める。承認できるなら、実行と、承認済みかと、一緒に承認する要件を返す。
   function approvable(
     document: GateDocument,
     workItemId: string,
     runId: string,
-    digest: string,
+    input: Parameters<ApproveGateDocument>[3],
   ):
     | {
         readonly ok: true;
         readonly run: Run;
         readonly approved: boolean;
+        readonly requirements: RequirementsApproval | undefined;
       }
     | { readonly ok: false; readonly reason: "not_found" | "conflict" } {
     const item = deps.workItems.findById(workItemId);
@@ -109,8 +155,17 @@ export function createApproveGateDocument(deps: {
       return CONFLICT;
     }
     const recorded = findDocument(deps, document, runId);
-    if (recorded === undefined || recorded.digest !== digest) return CONFLICT;
-    return { ok: true, run, approved: documentApproved(recorded) };
+    if (recorded === undefined || recorded.digest !== input.digest) {
+      return CONFLICT;
+    }
+    const approved = documentApproved(recorded);
+    if (document !== "design") {
+      return { ok: true, run, approved, requirements: undefined };
+    }
+    const together = requirementsToApprove(run, input.requirementsDigest);
+    return together.ok
+      ? { ok: true, run, approved, requirements: together.pending }
+      : CONFLICT;
   }
 
   // 分ける案のある設計を承認して、子に分ける。読んでから書くまで await を挟まない。
@@ -119,7 +174,7 @@ export function createApproveGateDocument(deps: {
     run: Run,
     design: RunDesign,
     children: readonly DesignChild[],
-    digest: string,
+    approval: ApprovalChange & { readonly document: "design" },
   ):
     | { readonly ok: true }
     | { readonly ok: false; readonly reason: "conflict" } {
@@ -165,7 +220,7 @@ export function createApproveGateDocument(deps: {
         actor: "human",
         reason: "design_split",
         runId: run.id,
-        approval: { document: "design", digest },
+        approval,
         // 親の実行は、実装に進まず、PR を作らずに終える。
         run: {
           result: "succeeded",
@@ -209,14 +264,20 @@ export function createApproveGateDocument(deps: {
     ) {
       return OK;
     }
-    const first = approvable(document, workItemId, runId, input.digest);
+    const first = approvable(document, workItemId, runId, input);
     if (!first.ok) return first;
     if (document === "design" && !first.approved) {
       const design = deps.runDesigns.findByRun(runId);
       const item = deps.workItems.findById(workItemId);
       const children = design?.split?.children ?? [];
       if (design !== undefined && item !== undefined && children.length > 0) {
-        return approveSplit(item, first.run, design, children, input.digest);
+        return approveSplit(
+          item,
+          first.run,
+          design,
+          children,
+          approvalOf("design", input.digest, first.requirements),
+        );
       }
     }
     if (first.approved && first.run.resumeRequestedAt !== null) return OK;
@@ -224,7 +285,7 @@ export function createApproveGateDocument(deps: {
     if (!(await deps.git.hasWorktree(worktree))) return CONFLICT;
     // 作業のフォルダを確かめて待つ間に、中止、止め直し、ほかの承認が入りうる。
     // 読み直しから書くまでは await を挟まない。bun:sqlite は同期で、書くのはこのサーバーだけなので、確かめと書き込みが一続きになる。
-    const again = approvable(document, workItemId, runId, input.digest);
+    const again = approvable(document, workItemId, runId, input);
     if (!again.ok) return CONFLICT;
     const { run } = again;
     if (again.approved && run.resumeRequestedAt !== null) return OK;
@@ -239,7 +300,9 @@ export function createApproveGateDocument(deps: {
       run: { resumeRequestedAt: run.resumeRequestedAt ?? now },
       ...(again.approved
         ? {}
-        : { approval: { document, digest: input.digest } }),
+        : {
+            approval: approvalOf(document, input.digest, again.requirements),
+          }),
     });
     if (!written) return CONFLICT;
     deps.onMayStart();

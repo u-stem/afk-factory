@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 
 import {
+  combinesGates as serverCombinesGates,
   defaultPatternOf as serverDefaultPatternOf,
   documentsOf as serverDocumentsOf,
   FLOW_PATTERNS as SERVER_FLOW_PATTERNS,
@@ -15,6 +16,7 @@ import {
 } from "@/server/domain/work-item";
 import type { WorkItemKind } from "@/shared/api-types";
 import {
+  combinesGates,
   defaultPatternOf,
   type DocumentChoice,
   documentChoiceOf,
@@ -30,6 +32,21 @@ import {
   STAGE_PARTS,
 } from "@/shared/flow-pattern";
 import { GATE_DOCUMENT_NAMES } from "@/shared/gate-document-text";
+
+describe("combinesGates", () => {
+  test.each(["human", "factory", null] as const)(
+    "answers as the server does for the chooser %s",
+    (chooser) => {
+      const patterns = Object.keys(FLOW_PATTERN_STAGES).filter(isFlowPattern);
+
+      expect(
+        patterns.map((pattern) => combinesGates(pattern, chooser)),
+      ).toEqual(
+        patterns.map((pattern) => serverCombinesGates(pattern, chooser)),
+      );
+    },
+  );
+});
 
 describe("STAGE_PARTS", () => {
   test("is the same as the stage parts of the server", () => {

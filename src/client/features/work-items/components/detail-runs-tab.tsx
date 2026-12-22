@@ -20,7 +20,10 @@ import {
   bandOf,
   bandSaysFixLimit,
 } from "@/client/features/work-items/lib/detail-band";
-import { criteriaOfDesign } from "@/client/features/work-items/lib/gate-review";
+import {
+  criteriaOfDesign,
+  unapprovedRequirementsOf,
+} from "@/client/features/work-items/lib/gate-review";
 import { shownInputRequest } from "@/client/features/work-items/lib/input-request";
 import { issueChangeTakeInOf } from "@/client/features/work-items/lib/issue-change";
 import type { CurrentPullRequest } from "@/client/features/work-items/lib/run-summary";
@@ -95,6 +98,8 @@ export function DetailRunsTab({
   onRedoFromRequirements: (() => void) | undefined;
 }) {
   const { text: stallText, label: stallLabel } = bandOf(item, facts, now);
+  // 設計の確認が、設計と一緒に承認する要件。要件と設計の門をまとめた流れだけが持つ。
+  const requirements = unapprovedRequirementsOf(runs, gate);
   // 帯が、直しの上限に達したことを言うときは、入力待ちのカードが、同じ回数の行を重ねない。
   const fixLimitInBand = bandSaysFixLimit(facts, now);
   // 帯が、入力待ちの止まった理由を言うときだけ、一番新しい回の詳細から、ファクトリーの最初の文を省く。帯と同じ決め方を使う。
@@ -165,6 +170,7 @@ export function DetailRunsTab({
             <GateReviewSection
               itemId={item.id}
               gate={gate}
+              requirements={requirements}
               acceptanceCriteria={criteriaOfDesign(runs, gate.run.id)}
               onRedo={onRedo}
               onRedoFromRequirements={onRedoFromRequirements}
@@ -188,11 +194,19 @@ export function DetailRunsTab({
         shownStopId={
           shownInputRequest(item.status, item.inputRequest)?.id ?? null
         }
-        gate={
-          gate === undefined
-            ? null
-            : { runId: gate.run.id, document: gate.document }
-        }
+        shownDocuments={[
+          ...(gate === undefined
+            ? []
+            : [{ runId: gate.run.id, document: gate.document }]),
+          ...(requirements === undefined
+            ? []
+            : [
+                {
+                  runId: requirements.runId,
+                  document: "requirements" as const,
+                },
+              ]),
+        ]}
         now={now}
       />
     </>

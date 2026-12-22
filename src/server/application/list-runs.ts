@@ -43,7 +43,7 @@ import type {
   FixRereviewOutcome,
   FixRereviewWaitReason,
 } from "@/server/domain/finding-fix-rereview";
-import { patternOfRun } from "@/server/domain/flow-pattern";
+import { combinesGates, patternOfRun } from "@/server/domain/flow-pattern";
 import { GATE_DOCUMENTS, type GateRedo } from "@/server/domain/gate-document";
 import {
   countThreadResolves,
@@ -179,7 +179,7 @@ export type ListedRun = Run & {
   /** 人が、要件の確認で、もう1回やり直しを頼めるか。要件の門で止めた実行だけが持つ。上限(`GATE_REDO_LIMITS`)に達していれば false。 */
   readonly requirementsRedoable: boolean;
   /**
-   * 人が、設計の確認で、要件のやり直しを頼めるときの、承認した要件の指紋。頼めなければ null。
+   * 人が、設計の確認で、要件のやり直しを頼めるときの、要件の指紋。頼めなければ null。
    * パターンで要件が設計の前にあり、設計の門で止めた実行だけが持つ。流れのいちばん新しい要件の指紋で、その実行が書いた要件とは限らない。
    * 要件のやり直しの上限に達しているときも null。
    */
@@ -241,7 +241,7 @@ export type ListRuns = (workItemId: string) => readonly ListedRun[] | undefined;
  * 要件(`requirements`)と設計(`design`)も、実行ごとに添える。画面と `afkctl` が、実行の回に、文書を出すため。
  * 文書のやり直しは、足された実行に人の注文(`requirementsRedo`、`designRedo`)を、終えた実行に印(`requirementsRedone`、`designRedone`)を添える。画面が、回の見出しと注文を出すため。
  * 文書の門で止めた実行には、もう1回やり直しを頼めるか(`requirementsRedoable`、`designRedoable`)も添える。画面が、やり直しの操作を出すかを決めるため。
- * 設計の門で止めた実行には、要件のやり直しを頼めるときの、承認した要件の指紋(`requirementsRedoDigestAtDesign`)も添える。画面が、設計の確認に、要件からやり直す操作を出すため。
+ * 設計の門で止めた実行には、要件のやり直しを頼めるときの、要件の指紋(`requirementsRedoDigestAtDesign`)も添える。門をまとめた流れの要件は、承認がない。画面が、設計の確認に、要件からやり直す操作を出すため。
  * 入力待ちの止まりは、止まった実行(`inputRequest`)と、続きの実行(`continuesInputRequest`)に添える。画面と `afkctl` が、止まった回の印と、続きの回が受けた補足を出すため。
  *
  * @param deps 実行の保存先と、修正依頼の保存先と、返信の投稿の記録と、レビューの投稿の記録と、指摘を渡す判断と、修正の後の再レビューの判断と、起動の記録と、設定と、入力待ちの止まりの保存先と、作業項目の保存先と、止まった後に自分で再開する実行と、時計。作業項目の保存先は、項目があるかを確かめるのに使う。
@@ -355,13 +355,21 @@ export function createListRuns(deps: {
       const designGate = gateViewOf(run, designs, designRedos, designRedone);
       // やり直しを頼める門は、頼みを受ける側(`createRedoGateDocument`)と、同じ関数で決める。
       const pattern = patternOfRun(run, item.kind);
+      const combined = combinesGates(pattern, item.patternChosenBy ?? null);
       const requirementsRedoGate = redoableGateOf(
         deps,
         run,
         pattern,
         "requirements",
+        combined,
       );
-      const designRedoGate = redoableGateOf(deps, run, pattern, "design");
+      const designRedoGate = redoableGateOf(
+        deps,
+        run,
+        pattern,
+        "design",
+        combined,
+      );
       return {
         ...run,
         prClosed: closed.has(run.id),

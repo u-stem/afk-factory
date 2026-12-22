@@ -14,9 +14,17 @@ export const ciFileQuery = z.object({
 // 「承認して進める」の本文。画面が見せたコミットを送る。余計な項目を持つ本文は断る。
 export const pushApprovalBody = z.strictObject({ head: commitSha });
 
-// 「この要件で進める」「この設計で進める」の本文。画面が見せた文書の指紋(SHA-256 の16進)を送る。余計な項目を持つ本文は断る。
-export const gateApprovalBody = z.strictObject({
-  digest: z.string().regex(/^[0-9a-f]{64}$/),
+// 画面が見せた文書の指紋。SHA-256 の16進だけを受ける。
+const documentDigest = z.string().regex(/^[0-9a-f]{64}$/);
+
+// 「この要件で進める」の本文。画面が見せた要件の指紋を送る。余計な項目を持つ本文は断る。
+export const gateApprovalBody = z.strictObject({ digest: documentDigest });
+
+// 「この設計で進める」の本文。画面が見せた設計の指紋を送る。
+// 要件の承認がまだない設計の確認では、画面が一緒に見せた要件の指紋も送る。余計な項目を持つ本文は断る。
+export const designApprovalBody = z.strictObject({
+  digest: documentDigest,
+  requirementsDigest: documentDigest.optional(),
 });
 
 // 「要件をやり直す」「設計をやり直す」の本文。画面が見せた文書の指紋と、人の注文を送る。注文は、形だけを見る。空か、上限を超えるかは domain が見る。余計な項目を持つ本文は断る。

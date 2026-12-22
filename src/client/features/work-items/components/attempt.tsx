@@ -69,7 +69,7 @@ import {
   runResultLabelOf,
 } from "@/shared/run-labels";
 
-// 「要件の確認」「設計の確認」の節が、文書を開いて出している実行と、その文書。
+// 確認の節が、文書を開いて出している実行と、その文書。
 export type GateShown = {
   readonly runId: string;
   readonly document: GateDocument;
@@ -91,7 +91,7 @@ export function Attempt({
   currentPrUrl,
   originNumber,
   shownStopId,
-  gate,
+  shownDocuments,
   now,
 }: {
   itemId: string;
@@ -109,7 +109,7 @@ export function Attempt({
   currentPrUrl: string | null;
   originNumber: number | null;
   shownStopId: string | null;
-  gate: GateShown | null;
+  shownDocuments: readonly GateShown[];
   now: number;
 }) {
   const bodyId = useId();
@@ -226,7 +226,7 @@ export function Attempt({
           <AnimatePresence initial={false}>
             {/* 要件と設計は、実装の前のことなので、PR 前のレビューより上に置く。 */}
             {/* 「要件の確認」「設計の確認」の節が同じ文書を開いて出している間は、閉じた行を重ねて出さない。承認して節が消えると、行が現れる。 */}
-            {recordedDocumentsOf(run, gate).map((recorded) => (
+            {recordedDocumentsOf(run, shownDocuments).map((recorded) => (
               <BodyPart key={recorded.document}>
                 <RunGateDocument
                   {...recorded}

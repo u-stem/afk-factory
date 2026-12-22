@@ -1,0 +1,490 @@
+import { afterEach, beforeEach, describe, expect, test } from "bun:test";
+
+import { createApproveGateDocument } from "@/server/application/approve-gate-document";
+import type { AgentRequest } from "@/server/application/ports/agent-runner";
+import { createRedoGateDocument } from "@/server/application/redo-gate-document";
+import { createRouteWorkItemPatterns } from "@/server/application/route-work-item-patterns";
+import { createRunWorld } from "@/server/application/run-world.test-support";
+import { createToollessDepsForTest } from "@/server/application/toolless-judgement.test-support";
+import type { Design } from "@/server/domain/design";
+import { DEFAULT_FACTORY_SETTINGS } from "@/server/domain/factory-settings";
+import { patternOf } from "@/server/domain/flow-pattern";
+import type { PatternFindings } from "@/server/domain/pattern-routing";
+import type { Requirements } from "@/server/domain/requirements";
+import { PATTERN_ROUTING_FORMAT } from "@/server/infrastructure/agent/pattern-routing";
+import { PR_TEXT_FORMAT } from "@/server/infrastructure/agent/pr-text";
+import type { AppDatabase } from "@/server/infrastructure/db/open-database";
+import { createSqliteDesignRedoRepository } from "@/server/infrastructure/db/sqlite-design-redo-repository";
+import { createSqliteProductRepository } from "@/server/infrastructure/db/sqlite-product-repository";
+import { createSqliteRequirementsRedoRepository } from "@/server/infrastructure/db/sqlite-requirements-redo-repository";
+import { createSqliteRunDesignRepository } from "@/server/infrastructure/db/sqlite-run-design-repository";
+import { createSqliteRunRepository } from "@/server/infrastructure/db/sqlite-run-repository";
+import { createSqliteRunRequirementsRepository } from "@/server/infrastructure/db/sqlite-run-requirements-repository";
+import { createSqliteWorkItemRepository } from "@/server/infrastructure/db/sqlite-work-item-repository";
+import { createSqliteWorkItemSplitRepository } from "@/server/infrastructure/db/sqlite-work-item-split-repository";
+import { openTestDatabase } from "@/server/infrastructure/db/test-database.test-support";
+import { DESIGN_FORMAT } from "@/server/infrastructure/design-format";
+import { REQUIREMENTS_FORMAT } from "@/server/infrastructure/requirements-format";
+import { systemClock } from "@/server/infrastructure/system-clock";
+
+// 着手の前のパターンの判断から、実行が門で止まるか PR を作るまでと、門の承認とやり直しを、本物の SQLite の上でつなぐ。
+// 保存先と、文書と答えの形は本物で、git と GitHub とエージェントはメモリの偽にする。
+
+const AT = new Date("2026-12-22T09:00:00.000Z");
+
+const LARGE: PatternFindings = {
+  openDecisions: false,
+  unclearDoneCondition: false,
+  largeChange: true,
+};
+
+const REQUIREMENTS: Requirements = {
+  summary: "Readers can search the posts",
+  acceptanceCriteria: ["The list narrows by title", "The list narrows by tag"],
+  outOfScope: [],
+  openQuestions: [],
+};
+
+const DESIGN: Design = {
+  summary: "Add a search box",
+  approach: "Filter the list.",
+  files: ["src/list.ts"],
+  openQuestions: [],
+  split: { children: [], noSplitReason: "The change is small." },
+};
+
+const SPLIT: Design = {
+  ...DESIGN,
+  split: {
+    children: [1, 2].map((order) => ({
+      title: `Child ${order}`,
+      description: `Part ${order}.`,
+      criteria: [order],
+      order,
+      dependsOn: [],
+    })),
+    noSplitReason: "",
+  },
+};
+
+let db: AppDatabase;
+
+beforeEach(() => {
+  db = openTestDatabase();
+});
+
+afterEach(() => {
+  db.$client.close();
+});
+
+type Setup = {
+  /** エージェントが書く設計。省くと、分けず、決まっていない点のない設計。 */
+  readonly design?: Design;
+  /** 2回目から後に書く設計。省くと、`design` と同じ。 */
+  readonly redoneDesign?: Design;
+  /** 人がパターンを選んだ項目にする。省くと、誰も選んでおらず、ファクトリーが判断する。 */
+  readonly chosenByHuman?: true;
+};
+
+function world(setup: Setup = {}) {
+  const items = createSqliteWorkItemRepository(db);
+  const runs = createSqliteRunRepository(db);
+  const requirements = createSqliteRunRequirementsRepository(db);
+  const designs = createSqliteRunDesignRepository(db);
+  const requirementsRedos = createSqliteRequirementsRedoRepository(db);
+  const designRedos = createSqliteDesignRedoRepository(db);
+  const splits = createSqliteWorkItemSplitRepository(db);
+  createSqliteProductRepository(db, { clock: systemClock, entry: "api" }).add({
+    id: "web",
+    name: "Web",
+    createdAt: AT,
+    updatedAt: AT,
+  });
+  items.add({
+    id: "item-1",
+    title: "Add search",
+    kind: "feature",
+    description: "Search the posts.",
+    productId: "web",
+    repository: "acme/web",
+    source: "github_issue",
+    status: "todo",
+    causedBy: null,
+    pattern: setup.chosenByHuman === true ? "requirements_design_first" : null,
+    patternChosenBy: setup.chosenByHuman === true ? "human" : null,
+    createdAt: AT,
+    updatedAt: AT,
+  });
+
+  let nextId = 0;
+  const ids = {
+    generate: () => {
+      nextId += 1;
+      return `id-${nextId}`;
+    },
+  };
+  const router = createRouteWorkItemPatterns({
+    ...createToollessDepsForTest({
+      status: {
+        login: async () => ({ loggedIn: true, expiresAt: null }),
+        lastRateLimit: () => null,
+        recordRateLimit: () => {},
+      },
+      runs,
+      workItems: items,
+      settings: { get: () => ({ ...DEFAULT_FACTORY_SETTINGS, autoRun: true }) },
+      clock: { now: () => AT },
+      hold: { active: () => false },
+      agent: {
+        run: async () => ({
+          kind: "completed",
+          sessionId: "s1",
+          totalCostUsd: 0.05,
+          resultText: "Done.",
+          structuredOutput: { ...LARGE, defectReport: false, reason: "large" },
+          durationMs: 10,
+          rateLimit: null,
+        }),
+      },
+      extensions: {
+        writeBundled: async (dir) => ({
+          dir: `${dir}/ext`,
+          expected: {
+            tools: [],
+            disallowedTools: [],
+            mcpServers: [],
+            pluginName: "afk",
+            skills: [],
+            agents: [],
+            permissionMode: "bypassPermissions",
+          },
+          record: [],
+          findChange: async () => undefined,
+        }),
+      },
+      logError: () => {},
+    }),
+    workItems: items,
+    runs,
+    products: {
+      list: () => [{ id: "web", name: "Web", repositories: ["acme/web"] }],
+      findRunLimits: () => undefined,
+    },
+    format: PATTERN_ROUTING_FORMAT,
+    ids,
+    log: () => {},
+    onSettled: () => {},
+  });
+
+  // 文書を書く起動には、本物の形の答えを、2つの受け取り方(形を渡す呼び出しと、文の中の JSON)のどちらでも返す。
+  const answer = (value: unknown) => ({
+    structuredOutput: value,
+    resultText: ["```json", JSON.stringify(value), "```"].join("\n"),
+  });
+  const launched: AgentRequest["launchLabel"][] = [];
+  // 1つの設計は、考える起動と、書く起動の2回で書く。
+  let designLaunches = 0;
+  const writtenDesign = () => {
+    designLaunches += 1;
+    const first = setup.design ?? DESIGN;
+    return designLaunches > 2 ? (setup.redoneDesign ?? first) : first;
+  };
+  const runWorld = createRunWorld(db, {
+    now: () => AT,
+    originHead: "a".repeat(40),
+    startSha: "b".repeat(40),
+    repository: "acme/web",
+    branch: "feature/afk-1",
+    commits: true,
+    agent: (request: AgentRequest) => {
+      launched.push(request.launchLabel);
+      if (request.launchLabel === "defining_requirements") {
+        return answer(REQUIREMENTS);
+      }
+      if (request.launchLabel === "designing") {
+        return answer(writtenDesign());
+      }
+      if (request.jsonSchema === PR_TEXT_FORMAT.jsonSchema) {
+        return answer({
+          title: "feat: add search",
+          body: "## 何を変えたか\n\n検索",
+          omitted: [],
+        });
+      }
+      return undefined;
+    },
+    git: {
+      createWorktree: async () => true,
+    },
+    deps: {
+      runRequirements: requirements,
+      runDesigns: designs,
+      requirementsRedos,
+      designRedos,
+      requirementsFormat: REQUIREMENTS_FORMAT,
+      designFormat: DESIGN_FORMAT,
+      prText: PR_TEXT_FORMAT,
+      pullRequests: {
+        addLabel: async () => ({ ok: true, detail: "" }),
+        push: async () => ({ ok: true, detail: "" }),
+        create: async () => ({
+          ok: true,
+          number: 1,
+          url: "https://github.com/acme/web/pull/1",
+          reused: false,
+        }),
+        findOpen: async () => undefined,
+        rewriteBody: async () => ({ ok: true, detail: "" }),
+        state: async () => {
+          throw new Error("a new run does not read the pull request");
+        },
+      },
+    },
+  });
+
+  const onMayStart = () => {};
+  const approve = createApproveGateDocument({
+    workItems: items,
+    runs,
+    runDesigns: designs,
+    runRequirements: requirements,
+    splits,
+    idGenerator: ids,
+    git: { hasWorktree: async () => true },
+    dirs: { runs: "/data/runs" },
+    clock: { now: () => AT },
+    onMayStart,
+  });
+  const redo = createRedoGateDocument({
+    workItems: items,
+    runs,
+    runDesigns: designs,
+    runRequirements: requirements,
+    designRedos,
+    requirementsRedos,
+    settings: { get: () => DEFAULT_FACTORY_SETTINGS },
+    products: { findRunLimits: () => undefined },
+    git: { hasWorktree: async () => true },
+    dirs: { runs: "/data/runs" },
+    clock: { now: () => AT },
+    ids,
+    onMayStart,
+  });
+
+  const latest = () => {
+    const [run] = runs.listByWorkItem("item-1");
+    if (run === undefined) throw new Error("no run");
+    return run;
+  };
+  // 判断して、着手し、実行が終わるか止まるまで流す。
+  const start = async () => {
+    await router.round(new AbortController().signal);
+    const item = items.findById("item-1");
+    if (item === undefined) throw new Error("no item");
+    runs.add({
+      id: "run-1",
+      workItemId: item.id,
+      attempt: 1,
+      repository: "acme/web",
+      branch: "feature/afk-1",
+      startedAt: AT,
+      extensionRepository: null,
+      extensionSha: null,
+      pattern: patternOf(item),
+    });
+    items.setStatus(item.id, "todo", "running", {
+      at: AT,
+      actor: "factory",
+      reason: "start",
+      runId: "run-1",
+    });
+    await runWorld.runWorkItem("run-1");
+  };
+  // 着手の確かめと同じく、一時停止の実行を進行中に戻して、続きを流す。
+  const resume = async () => {
+    const run = latest();
+    items.setStatus("item-1", "paused", "running", {
+      at: AT,
+      actor: "factory",
+      reason: "resume",
+      runId: run.id,
+      run: {
+        result: "running",
+        pauseReason: null,
+        pausedAt: null,
+        resumeRequestedAt: null,
+      },
+    });
+    await runWorld.runWorkItem(run.id);
+  };
+  // 画面が、設計の確認で送る指紋。
+  const shown = () => {
+    const design = designs.findLatestOfFlow("run-1");
+    const written = requirements.findLatestOfFlow("run-1");
+    if (design === undefined || written === undefined) {
+      throw new Error("no documents");
+    }
+    return { digest: design.digest, requirementsDigest: written.digest };
+  };
+  const state = () => ({
+    status: items.findById("item-1")?.status,
+    pause: latest().pauseReason,
+  });
+  const approvals = () => ({
+    requirements:
+      requirements.findLatestOfFlow("run-1")?.approvedDigest !== null,
+    design: designs.findLatestOfFlow("run-1")?.approvedDigest !== null,
+  });
+
+  return {
+    items,
+    splits,
+    launched,
+    start,
+    resume,
+    approve,
+    redo,
+    latest,
+    shown,
+    state,
+    approvals,
+  };
+}
+
+describe("a large item from an Issue that the factory routes", () => {
+  test("reaches the pull request without a gate, and keeps the documents unapproved", async () => {
+    const { start, state, approvals, items } = world();
+
+    await start();
+
+    expect([
+      items.findById("item-1")?.pattern,
+      state().status,
+      approvals(),
+    ]).toEqual([
+      "requirements_design_first",
+      "in_review",
+      { requirements: false, design: false },
+    ]);
+  });
+
+  test("stops once after the design with a point open, and one approval takes both documents to the pull request", async () => {
+    const { start, resume, approve, shown, state, approvals } = world({
+      design: { ...DESIGN, openQuestions: ["Which component?"] },
+    });
+    await start();
+    const stopped = state();
+
+    const approved = await approve("design", "item-1", "run-1", shown());
+    const afterApproval = approvals();
+    await resume();
+
+    expect([stopped, approved, afterApproval, state().status]).toEqual([
+      { status: "paused", pause: "design_review" },
+      { ok: true },
+      { requirements: true, design: true },
+      "in_review",
+    ]);
+  });
+
+  test("adds the children with one approval of both documents when the design splits it", async () => {
+    const { start, approve, shown, state, approvals, splits } = world({
+      design: SPLIT,
+    });
+    await start();
+
+    await approve("design", "item-1", "run-1", shown());
+
+    expect([
+      state().status,
+      approvals(),
+      splits.listChildren("item-1").length,
+    ]).toEqual(["awaiting_children", { requirements: true, design: true }, 2]);
+  });
+
+  test("redoes the requirements from the design gate, and stops only after the new design", async () => {
+    const { start, resume, redo, shown, state, latest, launched } = world({
+      design: { ...DESIGN, openQuestions: ["Which component?"] },
+    });
+    await start();
+    launched.length = 0;
+
+    const redone = await redo("requirements", "item-1", "run-1", {
+      digest: shown().requirementsDigest,
+      note: "Include the empty state.",
+    });
+    await resume();
+
+    expect([redone, state(), latest().attempt, [...new Set(launched)]]).toEqual(
+      [
+        { ok: true },
+        { status: "paused", pause: "design_review" },
+        2,
+        ["defining_requirements", "designing"],
+      ],
+    );
+  });
+
+  test("shows the result of a redo of the design, though nothing is left open", async () => {
+    const { start, resume, redo, shown, state, latest, approve, approvals } =
+      world({
+        design: { ...DESIGN, openQuestions: ["Which component?"] },
+        redoneDesign: DESIGN,
+      });
+    await start();
+    await redo("design", "item-1", "run-1", {
+      digest: shown().digest,
+      note: "Keep it small.",
+    });
+    await resume();
+    const redone = state();
+
+    // 設計を書き直した実行の要件は、前の実行の行にある。承認は、そこに書く。
+    await approve("design", "item-1", latest().id, shown());
+
+    expect([redone, approvals()]).toEqual([
+      { status: "paused", pause: "design_review" },
+      { requirements: true, design: true },
+    ]);
+  });
+
+  test("refuses an approval with a digest of requirements that the screen did not show", async () => {
+    const { start, approve, shown, approvals } = world({ design: SPLIT });
+    await start();
+
+    const refused = await approve("design", "item-1", "run-1", {
+      digest: shown().digest,
+      requirementsDigest: "e".repeat(64),
+    });
+
+    expect([refused, approvals()]).toEqual([
+      { ok: false, reason: "conflict" },
+      { requirements: false, design: false },
+    ]);
+  });
+});
+
+describe("a large item whose pattern a human chose", () => {
+  test("stops after the requirements and again after the design", async () => {
+    const { start, resume, approve, shown, state, latest } = world({
+      chosenByHuman: true,
+    });
+    await start();
+    const first = state().pause;
+
+    const digest =
+      createSqliteRunRequirementsRepository(db).findByRun("run-1")?.digest ??
+      "";
+    await approve("requirements", "item-1", latest().id, { digest });
+    await resume();
+    const second = state().pause;
+    await approve("design", "item-1", "run-1", { digest: shown().digest });
+    await resume();
+
+    expect([first, second, state().status]).toEqual([
+      "requirements_review",
+      "design_review",
+      "in_review",
+    ]);
+  });
+});
