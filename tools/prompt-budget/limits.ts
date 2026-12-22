@@ -43,6 +43,7 @@ export const LIMITS: Readonly<Record<TargetName, number>> = {
   auditProposalDraft: 400,
   childDescription: 200,
   improvementProposalText: 700,
+  modelReviewText: 400,
   "instructions.md": 2_700,
   "pr-template.md": 800,
   "skills/initial-setup/SKILL.md": 6_600,

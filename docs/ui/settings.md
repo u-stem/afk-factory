@@ -667,10 +667,12 @@
   - 失敗したときの文は「改善案の作業項目の行き先を変えられませんでした。もう一度お試しください。」にする
   - ⌘K には置かない
     - 画面だけに残す
-    - 理由は、作業項目を作る入口が、案を選ぶ人の操作だけだからである
-    - 理由は [docs/development/entries.md](../development/entries.md) の「画面だけに残す」操作にもある
+    - 理由は [docs/development/entries.md](../development/entries.md) の「画面だけに残す」操作にある
   - 履歴の名前は「改善案の作業項目の行き先」で、値はリポジトリの名前で出す
   - 行き先を設定にする理由は、[docs/factory/pipeline.md](../factory/pipeline.md) の「監査の改善案」にある
+  - 新しいモデルが動いたときの、指示の見直しの項目も、この行き先に足す
+    - 決まりは、[docs/factory/pipeline.md](../factory/pipeline.md) の「指示の見直し」にある
+    - 行の説明の文には、書かない
   - 画面の置き場は、次のファイルである
     - `src/client/features/factory/components/audit-item-destination-row.tsx`
 - 「スリープの防止」の行は、エージェントのページの、「同じリポジトリで書く数」の下、ログインの行の上に置く

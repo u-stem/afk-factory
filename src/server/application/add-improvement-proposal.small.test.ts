@@ -81,6 +81,7 @@ function setUp(options: Options = {}) {
   let stopped = options.stopped === true;
   const proposals: ImprovementProposalStore = {
     list: () => options.records ?? [],
+    countUnfinished: () => options.open ?? 0,
     countMergedSince: (since) => {
       counted.push(since);
       return options.merged ?? 0;
@@ -97,7 +98,6 @@ function setUp(options: Options = {}) {
         return options.runs ?? REPEATED;
       },
     },
-    workItems: { countUnfinishedBySource: () => options.open ?? 0 },
     products: {
       findById: () => ("product" in options ? options.product : PRODUCT),
       listRegisteredRepositories: () =>

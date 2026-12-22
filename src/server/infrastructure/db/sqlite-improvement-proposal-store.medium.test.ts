@@ -201,6 +201,46 @@ describe("createSqliteImprovementProposalStore", () => {
     });
   });
 
+  describe("countUnfinished", () => {
+    const count = () =>
+      createSqliteImprovementProposalStore(db).countUnfinished();
+
+    test("is zero when no proposal was made", () => {
+      expect(count()).toBe(0);
+    });
+
+    test("counts a proposal on hold", () => {
+      addProposal("item-a");
+
+      expect(count()).toBe(1);
+    });
+
+    test("leaves out a proposal that finished", () => {
+      addProposal("item-a", { status: "todo" });
+      createSqliteWorkItemRepository(db).finish("item-a", "todo", "canceled", {
+        at: MERGED_AT,
+        actor: "human",
+        reason: "cancel",
+        runId: null,
+      });
+
+      expect(count()).toBe(0);
+    });
+
+    test("leaves out a proposal that is marked as deleted", () => {
+      addProposal("item-a");
+      createSqliteWorkItemRepository(db).markDeleted("item-a", MERGED_AT);
+
+      expect(count()).toBe(0);
+    });
+
+    test("leaves out an item of the same source without a failure", () => {
+      createSqliteWorkItemRepository(db).add(newItem("item-a"));
+
+      expect(count()).toBe(0);
+    });
+  });
+
   describe("countMergedSince", () => {
     const count = (since: Date = SINCE) =>
       createSqliteImprovementProposalStore(db).countMergedSince(since);

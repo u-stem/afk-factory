@@ -6,8 +6,15 @@ import { isLaunchLabel } from "@/server/domain/work-log";
 import type { AppDatabase } from "@/server/infrastructure/db/open-database";
 import { runLaunches, runs } from "@/server/infrastructure/db/schema";
 
-// 呼んだモデルの JSON を読み戻す。文字の配列でなければ、分からないものとして null にする。
-function usedModelsOf(text: string | null): readonly string[] | null {
+/**
+ * 呼んだモデルの JSON(`run_launches.used_models`)を読み戻す。
+ *
+ * @param text 列の値。
+ * @returns モデルの名前。NULL か、文字の配列でなければ、分からないものとして null。
+ */
+export function storedUsedModelsOf(
+  text: string | null,
+): readonly string[] | null {
   if (text === null) return null;
   try {
     const parsed: unknown = JSON.parse(text);
@@ -37,7 +44,7 @@ function toLaunch(row: typeof runLaunches.$inferSelect): RunLaunch {
     requestedModel: row.requestedModel,
     requestedEffort: row.requestedEffort,
     model: row.model,
-    usedModels: usedModelsOf(row.usedModels),
+    usedModels: storedUsedModelsOf(row.usedModels),
   };
 }
 

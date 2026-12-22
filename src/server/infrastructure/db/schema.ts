@@ -1346,6 +1346,16 @@ export const improvementProposals = sqliteTable("improvement_proposals", {
   createdAt: integer("created_at", { mode: "timestamp_ms" }).notNull(),
 });
 
+// 指示の見直しを、もう知らせたモデルの名前。名前1つにつき1行で、見直しの作業項目と同じトランザクションで足す。
+// 同じ名前で、もう一度知らせないために持つ。作業項目への外部キーは持たない。作業項目を完全に消しても、知らせ済みの名前を残すため。
+// 表を足したときに `run_launches` にあった名前は、知らせずに、マイグレーションが入れた。
+export const reviewedModels = sqliteTable("reviewed_models", {
+  // 起動の記録にある、モデルの完全な名前。
+  model: text("model").primaryKey(),
+  // 名前を記録した時刻。UTC のミリ秒。DB の既定値は付けない。時刻の SSOT は Clock の ports である。
+  recordedAt: integer("recorded_at", { mode: "timestamp_ms" }).notNull(),
+});
+
 // ファクトリーが足した、監査(`source` が `audit` の作業項目)が見直す、マージされた PR。監査1つにつき1行で、作業項目と同じトランザクションで足す。
 // 同じ PR を、もう一度監査しないことと、足す間隔の起点を決めるために持つ。作業項目を完全に消すときに、この行も消す。
 export const audits = sqliteTable(

@@ -32,6 +32,7 @@ import {
   type AuditEvidence,
   mergedAuditText,
 } from "@/server/domain/merged-audit";
+import { modelReviewText } from "@/server/domain/model-review";
 import {
   PRE_PR_REVIEW_FAILURE_REASONS,
   PRE_PR_REVIEW_SKIP_REASONS,
@@ -337,4 +338,5 @@ export const TEXT_TARGETS = {
         ),
       ),
     ),
+  modelReviewText: ({ word }) => [itemText(modelReviewText(word))],
 } as const satisfies Record<string, PromptSamples>;

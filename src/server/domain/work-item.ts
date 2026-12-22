@@ -87,7 +87,7 @@ export const WORK_ITEM_STATUSES = [
  * - `cli`: CLI(`afkctl`)
  * - `github_issue`: GitHub の Issue。ファクトリーが、ラベルを付けた Issue から足した
  * - `github_pull_request`: GitHub の PR。ファクトリーが、ラベルを付けた PR から、レビューの項目として足した
- * - `improvement`: 改善の提案。同じ失敗が繰り返されたときに、ファクトリーが保留の項目として足した(`improvement-proposal.ts`)
+ * - `improvement`: 改善の提案。同じ失敗が繰り返されたときに、ファクトリーが保留の項目として足した(`improvement-proposal.ts`)。新しいモデルが動いたときに足す、指示の見直しの項目も含む(`model-review.ts`)
  * - `audit`: 監査。マージされた PR を見直すために、ファクトリーが調査の項目として足した(`merged-audit.ts`)
  */
 export const WORK_ITEM_SOURCES = [

@@ -5,6 +5,7 @@ import {
   claudeCodeVersionsOf,
   distinctClaudeCodeVersions,
   hasModelMismatch,
+  instructedModelsOf,
   MAX_MODEL_NAMES,
   modelMismatchOf,
   modelsOfLaunches,
@@ -144,6 +145,90 @@ describe("modelMismatchOf", () => {
         usedModels: ["claude-sonnet-5-5"],
       }),
     ).toBeNull();
+  });
+});
+
+describe("instructedModelsOf", () => {
+  test.each([
+    {
+      case: "only the names of the requested family",
+      launch: {
+        requestedModel: "opus",
+        model: "claude-opus-5-6",
+        usedModels: ["claude-haiku-5-5", "claude-opus-5-6"],
+      },
+      expected: ["claude-opus-5-6"],
+    },
+    {
+      case: "nothing when only other families ran",
+      launch: {
+        requestedModel: "opus",
+        model: "claude-opus-5-6",
+        usedModels: ["claude-haiku-5-5"],
+      },
+      expected: [],
+    },
+    {
+      case: "the initial model of the family when the used models are unknown",
+      launch: {
+        requestedModel: "opus",
+        model: "claude-opus-5-6",
+        usedModels: null,
+      },
+      expected: ["claude-opus-5-6"],
+    },
+    {
+      case: "the initial model of the family when the used models are empty",
+      launch: {
+        requestedModel: "opus",
+        model: "claude-opus-5-6",
+        usedModels: [],
+      },
+      expected: ["claude-opus-5-6"],
+    },
+    {
+      case: "nothing when the initial model is of another family",
+      launch: {
+        requestedModel: "opus",
+        model: "claude-sonnet-5-6",
+        usedModels: null,
+      },
+      expected: [],
+    },
+    {
+      case: "nothing when no model is known",
+      launch: { requestedModel: "opus", model: null, usedModels: null },
+      expected: [],
+    },
+    {
+      case: "nothing for an alias that is not in the list",
+      launch: {
+        requestedModel: "retired",
+        model: "claude-retired-1",
+        usedModels: ["claude-retired-1"],
+      },
+      expected: [],
+    },
+    {
+      case: "the initial model when no alias was requested",
+      launch: {
+        requestedModel: null,
+        model: "claude-opus-5-6",
+        usedModels: ["claude-haiku-5-5", "claude-opus-5-6"],
+      },
+      expected: ["claude-opus-5-6"],
+    },
+    {
+      case: "nothing when no alias was requested and the initial model is unknown",
+      launch: {
+        requestedModel: null,
+        model: null,
+        usedModels: ["claude-haiku-5-5"],
+      },
+      expected: [],
+    },
+  ])("returns $case", ({ launch: models, expected }) => {
+    expect(instructedModelsOf(models)).toEqual(expected);
   });
 });
 

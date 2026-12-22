@@ -30,6 +30,7 @@ export const IMPROVEMENT_MIN_WORK_ITEMS = 2;
  * 終わっていない、改善の提案の作業項目の数の上限。保留も数える。
  *
  * 人が、提案を判断し終える前に、次の提案で積まないため。
+ * 指示の見直しの項目(`model-review.ts`)は、追加元が同じでも、数えない。
  * 保留のまま残した提案は、保留を解くか削除するまで、この枠を使い続ける。保留の項目は、中止できないため、見送りは削除である。
  */
 export const IMPROVEMENT_OPEN_ITEM_LIMIT = 1;

@@ -1,4 +1,4 @@
-import { and, asc, countDistinct, eq, gte, ne } from "drizzle-orm";
+import { and, asc, count, countDistinct, eq, gte, ne } from "drizzle-orm";
 
 import type { ImprovementProposalStore } from "@/server/application/ports/improvement-proposal-store";
 import { isFailureKind } from "@/server/domain/run";
@@ -11,7 +11,11 @@ import {
   workItems,
   workItemStatusChanges,
 } from "@/server/infrastructure/db/schema";
-import { insertWorkItem } from "@/server/infrastructure/db/sqlite-work-item-repository";
+import {
+  ALIVE,
+  insertWorkItem,
+  UNFINISHED,
+} from "@/server/infrastructure/db/sqlite-work-item-repository";
 
 // マージを取り込んだ履歴の理由。値は domain が決める(`StatusChangeReason`)。
 const PR_MERGED: StatusChangeReason = "pr_merged";
@@ -73,6 +77,16 @@ export function createSqliteImprovementProposalStore(
             },
           };
         });
+    },
+
+    countUnfinished() {
+      return db
+        .select({ n: count() })
+        .from(improvementProposals)
+        .innerJoin(workItems, eq(workItems.id, improvementProposals.workItemId))
+        .where(and(ALIVE, UNFINISHED))
+        .all()
+        .reduce((total, row) => total + row.n, 0);
     },
 
     countMergedSince(since) {
