@@ -515,6 +515,10 @@ function waited(ms: number): string {
   return ms < 60_000 ? `${ms / 1000}秒` : `${ms / 60_000}分`;
 }
 
+// 変える要求の答えを受け取れなかったときに添える文。
+const MAY_HAVE_CHANGED_HINT =
+  "変更の操作はサーバーの側では済んでいるかもしれません。afkctl list か afkctl show で確かめてから、やり直してください。";
+
 // 送れなかった理由ごとに、文と次の手を決める。`changes` は、サーバーの記録を変える要求か。
 // `harmless` は、何も変わっておらず、やり直せると言えるか。終了コードだけを分け、文は変えない。
 function transportFailure(
@@ -530,15 +534,20 @@ function transportFailure(
       "サーバーが重いか、止まっているかもしれません。少し待ってもう一度試してください。";
     return fail(
       `afk-factory から、${waited(ms)}待っても答えがありませんでした（${base}）。`,
-      changes
-        ? `${hint}\n変更の操作はサーバーの側では済んでいるかもしれません。afkctl list か afkctl show で確かめてから、やり直してください。`
-        : hint,
+      changes ? `${hint}\n${MAY_HAVE_CHANGED_HINT}` : hint,
     );
   }
   if (codeOf(error) === "UnexpectedRedirect") {
     return failure(
       `afk-factory の接続先が別の宛先へ移そうとしました（${base}）。`,
       "移し先には従いません。作業項目の内容を別の宛先に送らないためです。\n接続先は AFK_FACTORY_URL で確かめてください。",
+    );
+  }
+  // 変える要求が、拒まれたのでなく失敗したら、送った後に切れている。起動を促すと、そのままやり直してしまう。
+  if (changes && codeOf(error) !== "ECONNREFUSED") {
+    return fail(
+      `afk-factory との接続が、答えの前に切れました（${base}）。`,
+      MAY_HAVE_CHANGED_HINT,
     );
   }
   // そのほかは、つながらなかったことにする。理由の文は、Bun の英語の文で、読んでも次の手が変わらないので、出さない。

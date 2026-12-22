@@ -1777,6 +1777,31 @@ describe("the time to wait", () => {
     },
   );
 
+  test("says that the connection was cut off when a change was sent and not answered", async () => {
+    const api = createClient(DEFAULT_URL, failingWith("ECONNRESET"), TIMEOUTS);
+
+    const error = await errorOf(api.addWorkItem(INPUT, false));
+
+    expect([error.message, error.hint]).toEqual([
+      "afk-factory との接続が、答えの前に切れました（http://127.0.0.1:23500）。",
+      "変更の操作はサーバーの側では済んでいるかもしれません。afkctl list か afkctl show で確かめてから、やり直してください。",
+    ]);
+  });
+
+  test("says that it could not connect when the connection for a change is refused", async () => {
+    const api = createClient(
+      DEFAULT_URL,
+      failingWith("ECONNREFUSED"),
+      TIMEOUTS,
+    );
+
+    const error = await errorOf(api.addWorkItem(INPUT, false));
+
+    expect(error.message).toBe(
+      "afk-factory に接続できませんでした（http://127.0.0.1:23500）。",
+    );
+  });
+
   // 1つの呼び出しで複数の変更を送ると、前の変更は済んでいる。
   test.each<[string, (api: AfkApi) => Promise<unknown>]>([
     ["a change", (api) => api.addWorkItem(INPUT, false)],
