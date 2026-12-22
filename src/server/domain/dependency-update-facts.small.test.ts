@@ -74,6 +74,20 @@ describe("dependencyFactLines", () => {
     );
   });
 
+  test("names the entries of an alias by the name that is imported", () => {
+    const from = manifest({ entries: [{ key: "./vercel", blocked: false }] });
+
+    expect(lines({ name: "web", from })).toContain(
+      "[web（hono）] 前の版の exports にあって、後の版にない入口: web/vercel",
+    );
+  });
+
+  test("writes the new version when the old one could not be decided", () => {
+    expect(lines({ from: null })[1]).toBe(
+      "[hono] 前の版は レジストリの記録から決められなかった、後の版は 5.0.1（2026-12-01 に公開、非推奨の印はない）",
+    );
+  });
+
   test("writes only the count of the entries over the cap", () => {
     const entries = Array.from({ length: 23 }, (_, index) => ({
       key: `./e${index}`,
@@ -143,7 +157,7 @@ describe("dependencyFactLines", () => {
   test("does not compare when a version could not be decided", () => {
     expect(lines({ from: null, to: null, peerVersion: null }).slice(1)).toEqual(
       [
-        "[hono] 前の版は 決められなかった（範囲に合う版がレジストリの記録にない）、後の版は 決められなかった（範囲に合う版がレジストリの記録にない）",
+        "[hono] 前の版は レジストリの記録から決められなかった、後の版は レジストリの記録から決められなかった",
         "[hono] 版が決まらないので、engines と exports は比べていない",
         "[hono] 後の版が決まらないので、ほかの依存の peerDependencies と照らしていない",
       ],
@@ -257,6 +271,33 @@ describe("dependencyFactLines", () => {
       "読めなかったので、依存の版が変わったか確かめられなかった package.json: a/package.json",
       "peerDependencies を確かめていない直接の依存（2件、r1）: a、c",
       "peerDependencies を確かめていない直接の依存（1件、r2）: b",
+    ]);
+  });
+
+  test("drops the facts without a change first", () => {
+    const { lines: kept } = dependencyFactLines({
+      updates: [
+        ...Array.from({ length: 100 }, () => fact()),
+        fact({ name: "a", outcome: { kind: "not_looked_up" }, to: null }),
+        fact({
+          name: "b",
+          overrides: [
+            {
+              section: "overrides",
+              path: "package.json",
+              range: "4.13.23",
+              certain: true,
+            },
+          ],
+        }),
+      ],
+      unread: [],
+      uncheckedPeers: [],
+    });
+
+    expect(kept.slice(-2)).toEqual([
+      "[a（hono）] 調べる数の上限を超えたので確かめていない",
+      "[b（hono）] package.json の overrides が、宣言（^5.0.1）と違う版に固定している: 4.13.23",
     ]);
   });
 

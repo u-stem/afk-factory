@@ -265,6 +265,9 @@ describe("SEMVER_RANGES", () => {
     [">=4 <5", "^5.0.1", false],
     ["^3 || ^5", "^5.0.1", true],
     ["5.1.x", "^5.0.1", true],
+    ["^5.1.0-rc.1", "^5.0.0", true],
+    ["5.1.0-rc.1", "^5.0.0", false],
+    ["^4.0.0-rc.1", "^5.0.0", false],
     ["<5", "^5.0.1", undefined],
     ["^5.0.1", "next", undefined],
   ])("answers whether %j and %j overlap", (a, b, expected) => {

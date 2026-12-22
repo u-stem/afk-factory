@@ -86,6 +86,27 @@ const MAX_TEXT_CHARS = 100;
 // 非推奨の文の文字数の上限。移り先を書いた1、2文が入る長さである。
 const MAX_DEPRECATION_CHARS = 300;
 
+// 行の種類。長さの上限を超えるときは、この順に残す。
+// `gap` は確かめられなかったこと、`trouble` は困りうる事実、`plain` は変化のない事実と前置きである。
+const LINE_KINDS = ["gap", "trouble", "plain"] as const;
+
+type FactLine = {
+  readonly kind: (typeof LINE_KINDS)[number];
+  readonly text: string;
+};
+
+function gap(text: string): FactLine {
+  return { kind: "gap", text };
+}
+
+function trouble(text: string): FactLine {
+  return { kind: "trouble", text };
+}
+
+function unremarkable(text: string): FactLine {
+  return { kind: "plain", text };
+}
+
 // レジストリとリポジトリの文を、1行に収める。見えない文字を除いてから切る。
 function plain(text: string, max = MAX_TEXT_CHARS): string {
   const cleaned = cleanUntrustedText(text, max);
@@ -124,13 +145,14 @@ export function recordGapText(outcome: RecordOutcome): string {
 }
 
 // 後の版の、公開した日と、非推奨の印。
-function versionLine(fact: DependencyUpdateFact): string {
+function versionLine(fact: DependencyUpdateFact): FactLine {
   const { from, to } = fact;
   const side = (manifest: PackageManifest | null) =>
     manifest === null
-      ? "決められなかった（範囲に合う版がレジストリの記録にない）"
+      ? "レジストリの記録から決められなかった"
       : plain(manifest.version);
-  if (to === null) return `前の版は ${side(from)}、後の版は ${side(to)}`;
+  const versions = `前の版は ${side(from)}、後の版は ${side(to)}`;
+  if (to === null) return gap(versions);
   const published =
     to.publishedAt === null
       ? "公開した日は分からない"
@@ -141,11 +163,13 @@ function versionLine(fact: DependencyUpdateFact): string {
       : to.deprecated === ""
         ? "非推奨の印がある（文はない）"
         : `非推奨の印がある「${plain(to.deprecated, MAX_DEPRECATION_CHARS)}」`;
-  return `前の版は ${side(from)}、後の版は ${side(to)}（${published}、${deprecated}）`;
+  const text = `${versions}（${published}、${deprecated}）`;
+  if (from === null) return gap(text);
+  return to.deprecated === null ? unremarkable(text) : trouble(text);
 }
 
 // `engines` の変化。
-function enginesLine(from: PackageManifest, to: PackageManifest): string {
+function enginesLine(from: PackageManifest, to: PackageManifest): FactLine {
   const names = [...new Set([...from.engines.keys(), ...to.engines.keys()])];
   const changes = names
     .filter((name) => from.engines.get(name) !== to.engines.get(name))
@@ -155,8 +179,8 @@ function enginesLine(from: PackageManifest, to: PackageManifest): string {
       return `${plain(name)} が ${side(from.engines.get(name))} → ${side(to.engines.get(name))}`;
     });
   return changes.length === 0
-    ? "engines は変わっていない"
-    : `engines の変化: ${listed(changes)}`;
+    ? unremarkable("engines は変わっていない")
+    : trouble(`engines の変化: ${listed(changes)}`);
 }
 
 // なくなった入口。`exports` を持たない版は、入口を並べて比べられない。
@@ -164,19 +188,25 @@ function entriesLine(
   name: string,
   from: PackageManifest,
   to: PackageManifest,
-): string {
+): FactLine {
   if (from.entries === null) {
     return to.entries === null
-      ? "前の版も後の版も exports を持たないので、入口は比べていない"
-      : `前の版は exports を持たず、どのファイルも読めた。後の版の exports にある入口は ${listed(openEntries(name, to.entries))} だけ`;
+      ? unremarkable(
+          "前の版も後の版も exports を持たないので、入口は比べていない",
+        )
+      : trouble(
+          `前の版は exports を持たず、どのファイルも読めた。後の版の exports にある入口は ${listed(openEntries(name, to.entries))} だけ`,
+        );
   }
   if (to.entries === null) {
-    return "後の版は exports を持たないので、入口は比べていない";
+    return unremarkable("後の版は exports を持たないので、入口は比べていない");
   }
   const removed = removedEntries(from.entries, to.entries);
   return removed.length === 0
-    ? "前の版の exports にあった入口は、後の版にもすべてある"
-    : `前の版の exports にあって、後の版にない入口: ${listed(removed.map((key) => entryName(name, key)))}`;
+    ? unremarkable("前の版の exports にあった入口は、後の版にもすべてある")
+    : trouble(
+        `前の版の exports にあって、後の版にない入口: ${listed(removed.map((key) => entryName(name, key)))}`,
+      );
 }
 
 function openEntries(
@@ -229,33 +259,47 @@ function peerLine(name: string, version: string, peer: PeerConflict): string {
   return `${head}${verdict}。${newest}の範囲は ${plain(latest.range)} で、後の版を${answer}`;
 }
 
-// 依存1つの行。先頭に名前を付けるので、途中で切れても、何の事実か分かる。
-function updateLines(fact: DependencyUpdateFact): readonly string[] {
+// 依存1つの行。先頭に名前を付けるので、ほかの行が落ちても、何の事実か分かる。
+function updateLines(fact: DependencyUpdateFact): readonly FactLine[] {
   const name = plain(fact.name);
   const alias = fact.target === fact.name ? "" : `（${plain(fact.target)}）`;
   const after = fact.remote ? "レジストリの外の指定" : plain(fact.after);
   const paths = listed(fact.paths.map((path) => plain(path)));
   const { from, to, outcome, peerVersion } = fact;
-  return [
-    fact.remote
-      ? `${paths} が指定を変えた`
-      : `${paths} が宣言を ${plain(fact.before)} から ${after} に変えた`,
-    ...fact.overrides.map((override) => overrideLine(after, override)),
-    outcome.kind === "found" ? versionLine(fact) : recordGapText(outcome),
+  const lines: readonly FactLine[] = [
+    unremarkable(
+      fact.remote
+        ? `${paths} が指定を変えた`
+        : `${paths} が宣言を ${plain(fact.before)} から ${after} に変えた`,
+    ),
+    ...fact.overrides.map((override) =>
+      (override.certain ? trouble : gap)(overrideLine(after, override)),
+    ),
+    outcome.kind === "found" ? versionLine(fact) : gap(recordGapText(outcome)),
     ...(from === null || to === null
       ? outcome.kind === "found"
-        ? ["版が決まらないので、engines と exports は比べていない"]
+        ? [gap("版が決まらないので、engines と exports は比べていない")]
         : []
-      : [entriesLine(fact.target, from, to), enginesLine(from, to)]),
+      : [entriesLine(fact.name, from, to), enginesLine(from, to)]),
     ...(peerVersion === null
       ? [
-          "後の版が決まらないので、ほかの依存の peerDependencies と照らしていない",
+          gap(
+            "後の版が決まらないので、ほかの依存の peerDependencies と照らしていない",
+          ),
         ]
-      : fact.peers.map((peer) => peerLine(name, plain(peerVersion), peer))),
-  ].map((line) => `[${name}${alias}] ${line}`);
+      : fact.peers.map((peer) =>
+          (peer.certain ? trouble : gap)(
+            peerLine(name, plain(peerVersion), peer),
+          ),
+        )),
+  ];
+  return lines.map(({ kind, text }) => ({
+    kind,
+    text: `[${name}${alias}] ${text}`,
+  }));
 }
 
-// 確かめられなかったものの行。事実より先に置き、長さの上限で落ちないようにする。
+// 依存1つに結ばない、確かめられなかったものの行。
 function gapLines(check: DependencyUpdateCheck): readonly string[] {
   const reasons = [
     ...new Set(check.uncheckedPeers.map(({ reason }) => reason)),
@@ -278,21 +322,31 @@ function gapLines(check: DependencyUpdateCheck): readonly string[] {
 /**
  * 調べた結果を、頼みの区切りの中に書く行にする。1行が1つの事実である。
  *
- * 確かめられなかったものを先に、続けて依存ごとの事実を並べる。
+ * 読めなかったファイルと、確かめていない `peerDependencies` を先に、続けて依存ごとの事実を並べる。
  * 名前、版、範囲、非推奨の文は、見えない文字を除き、1行にして、長さを切る。
- * 合計が `DEPENDENCY_FACTS_MAX_CHARS` を超える行からは書かず、数だけを返す。
+ * 合計が `DEPENDENCY_FACTS_MAX_CHARS` を超えるときは、確かめられなかったこと、困りうる事実、変化のない事実の順に残し、落とした行の数を返す。
+ * 残した行の並びは、変えない。
  *
  * @param check 調べた結果。
  */
 export function dependencyFactLines(
   check: DependencyUpdateCheck,
 ): DependencyFactLines {
-  const all = [...gapLines(check), ...check.updates.flatMap(updateLines)];
+  const all = [
+    ...gapLines(check).map(gap),
+    ...check.updates.flatMap(updateLines),
+  ];
+  const ranked = LINE_KINDS.flatMap((kind) =>
+    all.filter((line) => line.kind === kind),
+  );
   let used = 0;
-  const cut = all.findIndex((line) => {
-    used += Array.from(line).length + 1;
+  const cut = ranked.findIndex((line) => {
+    used += Array.from(line.text).length + 1;
     return used > DEPENDENCY_FACTS_MAX_CHARS;
   });
-  const lines = cut < 0 ? all : all.slice(0, cut);
-  return { lines, omitted: all.length - lines.length };
+  const kept = new Set(cut < 0 ? ranked : ranked.slice(0, cut));
+  return {
+    lines: all.filter((line) => kept.has(line)).map(({ text }) => text),
+    omitted: all.length - kept.size,
+  };
 }

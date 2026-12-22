@@ -115,6 +115,7 @@ export function directDependencies(
 /**
  * 前と後の `package.json` から、版の宣言が変わった直接の依存を決める。
  *
+ * 同じ名前が2つ以上の節にあれば、節ごとに比べ、違う変化をすべて返す。
  * 足した依存、消した依存、節を移しただけの依存は、含まない。
  * 別名の先を別のパッケージに変えたものも、版の変化ではないので、含まない。
  * 手元の指定(`workspace:`、`catalog:` など)が前か後にあるものは、版が分からないので、含まない。
@@ -128,29 +129,53 @@ export function changedDependencies(
 ): readonly DependencyUpdate[] {
   return [...after.declared].flatMap(([name, specs]) => {
     const earlier = before.declared.get(name) ?? [];
-    const changed = specs.find(
-      ({ spec }) => !earlier.some((old) => old.spec === spec),
-    );
-    const previous =
-      earlier.find(({ section }) => section === changed?.section) ?? earlier[0];
-    if (changed === undefined || previous === undefined) return [];
-    const from = readSpec(name, previous.spec);
-    const to = readSpec(name, changed.spec);
-    return from === undefined ||
-      to === undefined ||
-      from.target !== to.target ||
-      from.range === to.range
-      ? []
-      : [
-          {
-            name,
-            target: to.target,
-            before: from.range,
-            after: to.range,
-            remote: from.remote !== undefined || to.remote !== undefined,
-          },
-        ];
+    const updates = specs.flatMap((declared) => {
+      const previous = previousSpec(earlier, declared);
+      return previous === undefined
+        ? []
+        : (updateOf(name, previous.spec, declared.spec) ?? []);
+    });
+    // 2つの節で同じように変えたものは、1つにまとめる。
+    return [
+      ...new Map(
+        updates.map((update) => [`${update.before}\0${update.after}`, update]),
+      ).values(),
+    ];
   });
+}
+
+// 比べる前の指定。同じ節の指定と比べる。同じ節になければ、節を移したものとして、同じ指定か、最初の節の指定と比べる。
+function previousSpec(
+  earlier: readonly DeclaredSpec[],
+  declared: DeclaredSpec,
+): DeclaredSpec | undefined {
+  return (
+    earlier.find(({ section }) => section === declared.section) ??
+    earlier.find(({ spec }) => spec === declared.spec) ??
+    earlier[0]
+  );
+}
+
+// 1つの依存の、前と後の指定から、版の変化を読む。版の変化でなければ undefined。
+function updateOf(
+  name: string,
+  before: string,
+  after: string,
+): DependencyUpdate | undefined {
+  const from = readSpec(name, before);
+  const to = readSpec(name, after);
+  return from === undefined ||
+    to === undefined ||
+    from.target !== to.target ||
+    from.range === to.range
+    ? undefined
+    : {
+        name,
+        target: to.target,
+        before: from.range,
+        after: to.range,
+        remote: from.remote !== undefined || to.remote !== undefined,
+      };
 }
 
 /**

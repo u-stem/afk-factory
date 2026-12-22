@@ -81,6 +81,57 @@ describe("changedDependencies", () => {
     ).toEqual([["^18", "^19"]]);
   });
 
+  test("compares each section, even when another one had the new spec", () => {
+    expect(
+      changed(
+        {
+          devDependencies: { react: "^18" },
+          peerDependencies: { react: "^19" },
+        },
+        {
+          devDependencies: { react: "^19" },
+          peerDependencies: { react: "^19" },
+        },
+      ).map(({ before, after }) => [before, after]),
+    ).toEqual([["^18", "^19"]]);
+  });
+
+  test("returns every change of a dependency in two sections", () => {
+    expect(
+      changed(
+        {
+          devDependencies: { hono: "^4.13.23" },
+          peerDependencies: { hono: "^4" },
+        },
+        {
+          devDependencies: { hono: "4.13.23" },
+          peerDependencies: { hono: "^5" },
+        },
+      ).map(({ before, after }) => [before, after]),
+    ).toEqual([
+      ["^4.13.23", "4.13.23"],
+      ["^4", "^5"],
+    ]);
+  });
+
+  test("merges the same change in two sections", () => {
+    const both = (range: string) => ({
+      devDependencies: { hono: range },
+      peerDependencies: { hono: range },
+    });
+
+    expect(changed(both("^4"), both("^5"))).toHaveLength(1);
+  });
+
+  test("compares a moved dependency with its old section", () => {
+    expect(
+      changed(
+        { dependencies: { a: "^1" } },
+        { devDependencies: { a: "^2" } },
+      ).map(({ before, after }) => [before, after]),
+    ).toEqual([["^1", "^2"]]);
+  });
+
   test("marks a change of a spec outside the registry", () => {
     expect(
       changed(

@@ -146,14 +146,14 @@ export const SEMVER_RANGES: PackageRanges = {
       : Math.max(...floors.map((floor) => Number.parseInt(floor, 10)));
   },
   includes,
-  // 始まりを含む2つの範囲が重なるのは、どちらかの始まりが、もう一方に入るときである。
+  // 始まりを含む2つの範囲が重なるのは、どちらかの始まりが、両方に入るときである。
+  // 先行の版の始まりは、npm の決まりで相手に入らないことがあるので、先行の版の印を除いた版でも見る。
   overlaps(a, b) {
     const floorsA = floorsOf(a);
     const floorsB = floorsOf(b);
     if (floorsA === undefined || floorsB === undefined) return undefined;
-    return (
-      floorsA.some((floor) => includes(b, floor) === true) ||
-      floorsB.some((floor) => includes(a, floor) === true)
-    );
+    return [...floorsA, ...floorsB]
+      .flatMap((floor) => [floor, floor.replace(/-.*$/, "")])
+      .some((version) => includes(a, version) && includes(b, version));
   },
 };
