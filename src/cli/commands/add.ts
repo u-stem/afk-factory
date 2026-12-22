@@ -154,6 +154,11 @@ async function run(args: ParsedArgs, context: Context): Promise<void> {
         "保留で足すよう頼みましたが、足した項目を読み戻せなかったので、保留になったかは確かめていません。afkctl list で確かめてください。\n",
       );
     }
+    if (startAfter !== undefined) {
+      context.io.err(
+        "足した項目を読み戻せなかったので、開始日時が付いたかは確かめていません。afkctl list で確かめてください。\n",
+      );
+    }
     return;
   }
   if (!context.json) {

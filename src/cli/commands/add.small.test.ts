@@ -802,6 +802,18 @@ describe("afkctl add reading back what the server recorded", () => {
     ]);
   });
 
+  test("says that the start time could not be verified when the item cannot be read back", async () => {
+    const result = await cli(["add", "t", "--start-after", "12-24 17:00"], {
+      ...routes(),
+      [`GET /api/work-items/${NEW_ID}`]: json({ error: "Not Found" }, 404),
+    });
+
+    expect([result.code, result.stderr]).toEqual([
+      0,
+      "足した項目を読み戻せなかったので、開始日時が付いたかは確かめていません。afkctl list で確かめてください。\n",
+    ]);
+  });
+
   test("keeps the output of --json to the id when the item cannot be read back", async () => {
     const result = await cli(["add", "t", "--json"], {
       ...routes(),
