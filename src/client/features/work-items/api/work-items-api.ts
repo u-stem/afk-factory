@@ -1301,7 +1301,7 @@ export async function fetchRepositorySetups(): Promise<
  *
  * @param query.limit 読む件数の上限。
  * @param query.productId 絞るプロダクトの ID。undefined なら絞らない。
- * @param query.excludeReviewsAndAudits レビューと監査の項目を除くか。省くと除かない。
+ * @param query.group 並べる組。省くと絞らない。
  * @param query.search 題と番号で探す文。省くと絞らない。渡すと、番号がちょうど合う項目が先に来る。
  * @param signal 要求を中断する合図。
  * @returns 終わった新しい順の項目と、続きがあるか。
@@ -1311,7 +1311,7 @@ export async function fetchFinishedWorkItems(
   query: {
     readonly limit: number;
     readonly productId: string | undefined;
-    readonly excludeReviewsAndAudits?: boolean;
+    readonly group?: "work" | "reviews" | "audits";
     readonly search?: string;
   },
   signal?: AbortSignal,
@@ -1324,9 +1324,7 @@ export async function fetchFinishedWorkItems(
           ...(query.productId === undefined
             ? {}
             : { productId: query.productId }),
-          ...(query.excludeReviewsAndAudits === true
-            ? { excludeReviewsAndAudits: "true" }
-            : {}),
+          ...(query.group === undefined ? {} : { group: query.group }),
           ...(query.search === undefined ? {} : { search: query.search }),
         },
       },

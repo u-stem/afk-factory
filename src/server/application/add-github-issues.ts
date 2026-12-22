@@ -18,6 +18,7 @@ import {
   type GithubIssue,
   ISSUE_OPEN_ITEM_LIMIT,
   type IssueDeclineReason,
+  issueKindOf,
   type IssueRoute,
   issueRoutes,
   issueTextFor,
@@ -28,7 +29,6 @@ import {
   type UnreadableIssue,
 } from "@/server/domain/issue-intake";
 import { shouldNoticeDecline } from "@/server/domain/issue-notice";
-import { DEFAULT_WORK_ITEM_KIND } from "@/server/domain/work-item";
 
 export type AddGithubIssues = () => Promise<IntakeReadOutcome>;
 
@@ -57,7 +57,7 @@ type Candidate = {
  * 8. 作業項目と記録を、1つのトランザクションで書く(`IssueIntakeStore.addItem`)
  *
  * 1つの組で足すものは、ラベルを付けた時刻の古い順に足す(`orderByLabelTime`)。足した順に、待機中の末尾に並ぶ。
- * 足した作業項目は、待機中で、種別は既定の機能にし、入口は `github_issue` にする。
+ * 足した作業項目は、待機中で、入口は `github_issue` にする。種別は、`bug` のラベルがあれば不具合、なければ既定の機能にする(`issueKindOf`)。
  * 足せるラベルを使うプロダクトが、1つに決まるときは、そのプロダクトとリポジトリにする。
  * 2つ以上のプロダクトに決まるときは、プロダクトとリポジトリを決めない。
  * タイトルと本文は、足した時点の文を写す。足した後の編集と、ラベルの付け外しは、作業項目に反映しない。
@@ -238,7 +238,7 @@ export function createAddGithubIssues(deps: {
       // 作業項目の決まりは、画面や MCP の入口と同じ道具で確かめる。合わない入力は、ここで切って、決まりを写さない。
       const fields = assembler.validate({
         title: text.title,
-        kind: DEFAULT_WORK_ITEM_KIND,
+        kind: issueKindOf(issue),
         description: text.body,
         productId: verdict.productId,
         repository: verdict.repository,

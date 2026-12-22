@@ -2,6 +2,7 @@ import type { ListedWorkItem } from "@/server/application/list-work-items";
 import type { RunRepository } from "@/server/application/ports/run-repository";
 import type { WorkItemRepository } from "@/server/application/ports/work-item-repository";
 import type { WorkItemSplitRepository } from "@/server/application/ports/work-item-split-repository";
+import type { FinishedGroup } from "@/server/domain/finished-group";
 
 /** 終わった項目の一覧の1回分。 */
 type FinishedWorkItemPage = {
@@ -16,8 +17,8 @@ export type ListFinishedWorkItems = (query: {
   readonly limit: number;
   /** 絞るプロダクトの ID(効いているプロダクトで比べる)。undefined なら絞らない。 */
   readonly productId: string | undefined;
-  /** レビューと監査の項目を除くか。省くと除かない。 */
-  readonly excludeReviewsAndAudits?: boolean;
+  /** 並べる組。省くと、すべての組を返す。 */
+  readonly group?: FinishedGroup;
   /** 題と番号で探す文。省くか、空か空白だけなら絞らない。 */
   readonly search?: string;
 }) => FinishedWorkItemPage;
