@@ -11,7 +11,7 @@ import type { Page } from "@playwright/test";
 /** 受け入れた違反の、規則の ID。 */
 const ACCEPTED: ReadonlySet<string> = new Set([
   // 横に流れるコードの枠と差分は、対応するブラウザ(Chrome)が、自分で Tab で止まり、矢印のキーで流せる。
-  // axe は、この動きを知らない。
+  // 差分の枠の中にボタンがあるときは、ボタンに止まり、矢印のキーで枠が流れる。axe は、この動きを知らない。
   "scrollable-region-focusable",
 ]);
 
