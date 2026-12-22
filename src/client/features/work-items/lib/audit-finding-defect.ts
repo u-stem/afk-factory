@@ -239,9 +239,10 @@ function fillTemplate(
   return template
     .split("\n\n")
     .map((section) => {
-      const [heading = ""] = section.split("\n");
-      const content = filled.get(heading);
-      return content === undefined ? section : `${heading}\n\n${content}`;
+      const found = [...filled].find(([heading]) =>
+        section.startsWith(`${heading}\n`),
+      );
+      return found === undefined ? section : found.join("\n\n");
     })
     .join("\n\n");
 }
