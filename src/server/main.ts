@@ -273,6 +273,11 @@ import { createSqliteWorkItemRepository } from "@/server/infrastructure/db/sqlit
 import { createSqliteWorkItemSplitRepository } from "@/server/infrastructure/db/sqlite-work-item-split-repository";
 import { DESIGN_FORMAT } from "@/server/infrastructure/design-format";
 import {
+  errorLogger,
+  errorNameLogger,
+  logError,
+} from "@/server/infrastructure/error-log";
+import {
   createGhAdapters,
   type GhLimits,
 } from "@/server/infrastructure/gh/gh-adapters";
@@ -781,29 +786,9 @@ const productRepository = createSqliteProductRepository(db, {
   entry: "api",
 });
 
-// 失敗を、どこで何が起きたかの文(`message`)と一緒に、ログに残す。呼んだ側の結果は変えない。
-function logError(message: string, error: unknown): void {
-  console.error(message, error);
-}
-
 // 標準出力に1行残す。ユースケースと保存先の `log` に渡す。
 function logLine(message: string): void {
   console.log(message);
-}
-
-// `onError` に渡す。どこで起きたかの文(`message`)と一緒に、例外をそのまま残す。
-function errorLogger(message: string): (error: unknown) => void {
-  return (error) => {
-    logError(message, error);
-  };
-}
-
-// `onError` に渡す。例外の文は書かず、名前だけを残す。
-// 保存先の例外の文には、問い合わせの値(行の値、説明、検証の名前)が入ることがあるため。
-function errorNameLogger(message: string): (error: unknown) => void {
-  return (error) => {
-    logError(message, error instanceof Error ? error.name : "unknown");
-  };
 }
 
 // 作業の置き場は、ファクトリーだけが使う。ほかの利用者に、複製と実行の中身を読ませないため。
@@ -2537,7 +2522,7 @@ const watchCleanUp = createWatcher(
       const count = await cleanUpRuns();
       if (count > 0) console.log(`Cleaned up ${count} run(s)`);
     }),
-  console.error,
+  logError,
   WATCH_UNLESS_HELD,
 );
 
@@ -2547,7 +2532,7 @@ function tryPurge(label: string, purgeDeleted: () => number) {
     const count = purgeDeleted();
     if (count > 0) console.log(`Purged ${count} deleted ${label}(s)`);
   } catch (error) {
-    console.error(`Failed to purge deleted ${label}s:`, error);
+    logError(`Failed to purge deleted ${label}s:`, error);
   }
 }
 
@@ -2604,21 +2589,21 @@ const watchStart = createRequestableWatcher(
       flushHeldRequests();
     }
   },
-  console.error,
+  logError,
   // 止めている間も流す。止めている間は、着手の側が何も始めない(`startNext`)。
   WATCH_COUNTED,
 );
 const watchPullRequests = createWatcher(
   "sync the pull requests",
   () => syncPullRequests(),
-  console.error,
+  logError,
   WATCH_UNLESS_HELD,
 );
 // 前の回が終わっていなければ飛ばす。遅い gh で、同じ読み出しを重ねないため。
 const watchComments = createWatcher(
   "receive the GitHub comments",
   () => (stopped ? Promise.resolve() : receiveGithubComments()),
-  console.error,
+  logError,
   WATCH_UNLESS_HELD,
 );
 
@@ -2640,7 +2625,7 @@ const issueIntakeWatcher = createRequestableWatcher(
     isStopped: () => stopped,
     onError: errorLogger("Error in a step of the Issue intake:"),
   }),
-  console.error,
+  logError,
   WATCH_UNLESS_HELD,
 );
 
@@ -2654,7 +2639,7 @@ const routePatternsWatcher = createRequestableWatcher(
     if (stopped) return;
     await routeWorkItemPatterns.round(routePatternsAbort.signal);
   },
-  console.error,
+  logError,
   WATCH_UNLESS_HELD,
 );
 
@@ -2680,7 +2665,7 @@ const pullRequestReviewWatcher = createRequestableWatcher(
     isStopped: () => stopped,
     onError: errorLogger("Error in a step of the pull request review intake:"),
   }),
-  console.error,
+  logError,
   WATCH_UNLESS_HELD,
 );
 
@@ -2697,7 +2682,7 @@ const watchMergedPullRequests = createWatcher(
     log: logLine,
     onError: errorLogger("Error in the post-merge watch:"),
   }),
-  console.error,
+  logError,
   WATCH_UNLESS_HELD,
 );
 
@@ -2717,7 +2702,7 @@ const watchImprovementProposals = createWatcher(
     log: logLine,
     onError: errorNameLogger("Error in the improvement proposal:"),
   }),
-  console.error,
+  logError,
   WATCH_UNLESS_HELD,
 );
 
@@ -2738,7 +2723,7 @@ const watchMergedAudit = createWatcher(
     log: logLine,
     onError: errorNameLogger("Error in the merged pull request audit:"),
   }),
-  console.error,
+  logError,
   WATCH_UNLESS_HELD,
 );
 
@@ -2758,7 +2743,7 @@ const watchModelReview = createWatcher(
     log: logLine,
     onError: errorNameLogger("Error in the instruction review:"),
   }),
-  console.error,
+  logError,
   WATCH_UNLESS_HELD,
 );
 
@@ -2767,7 +2752,7 @@ const watchModelReview = createWatcher(
 const watchRelease = createWatcher(
   "check for a new release",
   releaseWatch.run,
-  console.error,
+  logError,
   WATCH_NOT_COUNTED,
 );
 
@@ -2777,7 +2762,7 @@ const watchRelease = createWatcher(
 const watchUpdate = createWatcher(
   "follow the update",
   updateRun.tick,
-  console.error,
+  logError,
 );
 
 // 前の回が終わっていなければ飛ばす。遅い gh で、同じ投稿を重ねないため。
@@ -2785,7 +2770,7 @@ const watchUpdate = createWatcher(
 const watchReplies = createWatcher(
   "post the replies to GitHub",
   () => (stopped ? Promise.resolve() : postGithubReplies()),
-  console.error,
+  logError,
   WATCH_UNLESS_HELD,
 );
 
