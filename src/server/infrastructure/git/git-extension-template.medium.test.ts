@@ -21,7 +21,6 @@ import {
   PUSH_RETRY_DELAY_MS,
   readExtensionTemplate,
 } from "@/server/infrastructure/git/git-extension-template";
-import { serveRepositories } from "@/server/infrastructure/git/stalling-server.test-support";
 
 // テストの上限。git はすぐ終わるが、負荷の高い CI でも間に合う長さにする。
 const TIMEOUT_MS = 10_000;
@@ -590,27 +589,16 @@ describe("readExtensionTemplate", () => {
   });
 });
 
-describe("a push that stopped", () => {
-  test("is given up", async () => {
-    const server = serveRepositories(source, "no-answer");
-    const prepared = createGitExtensionTemplate({
-      directory: source,
-      names: NAMES,
-      env: serverEnv(),
-      timeoutMs: TIMEOUT_MS,
-      pushUrl: () => server.url("origin.git"),
-      sleep: async () => undefined,
-      stallSeconds: 1,
-    }).prepare(AUTHOR);
-    if (!prepared.ok) throw new Error(prepared.detail);
+describe("the push of the template", () => {
+  // 切った push は、GitHub の側では通っていることがある。全体の時間の上限だけで諦める。
+  test("has no stall limit", async () => {
+    await template(wrappedGitEnv()).push(FULL_NAME);
 
-    const answer = await prepared.push(FULL_NAME);
-    server.stop();
-
-    expect(answer).toEqual({
-      ok: false,
-      detail: expect.stringContaining("Operation too slow"),
-    });
+    expect(
+      recorded()
+        .split("\n")
+        .filter((line) => line.startsWith("ARGS ") && line.includes(" push ")),
+    ).toEqual([expect.not.stringContaining("http.lowSpeed")]);
   });
 });
 

@@ -2066,33 +2066,51 @@ PR の本文の主張の判定（[pipeline.md](./pipeline.md) の「本文の主
 
 - ファクトリーの git のコマンドは、1つを `GIT_TIMEOUT_MS`（`src/server/main.ts`）で諦める
   - 大きなリポジトリの複製のように、遅くても進んでいる通信は、ここまで続ける
-- origin と話す git は、転送が止まったら、それより早く諦める
+- origin から受け取る git は、転送が止まったら、それより早く諦める
+  - 対象は、clone、fetch、`ls-remote` である
   - 着手の前の確かめ、取り込み、「再確認」は、git の錠（`gitTurn`）を順に持つ
   - 止まった通信が錠を持つと、すべてのリポジトリの作業が待つ
-- 止まったとみなすのは、毎秒1バイト未満の転送が、一定の秒だけ続いたときである
+- 止まったとみなすのは、毎秒1バイト未満の転送が、窓の秒の間、続いたときである
   - git の `http.lowSpeedLimit` と `http.lowSpeedTime` で渡す
-  - 秒の値は、受け取り（clone、fetch、`ls-remote`）と、送り（push）で分ける
-    - 値の SSOT は `src/server/infrastructure/git/remote-auth.ts` の次の定数である
-      - `RECEIVE_STALL_SECONDS`
-      - `SEND_STALL_SECONDS`
-  - 速さの下限は、上げない
-    - git のサーバーは、pack を作る間やフックを動かす間、合図だけを送ることがある
-    - 合図は、5秒ごとに5バイトである
-    - 下限を上げると、正しく動いているサーバーを切る
-  - 送りの秒は、受け取りより長くする
-    - 送りを誤って切ると、GitHub の側では通った push を、失敗にしうるため
-- 転送の見張りは、TCP の接続と TLS の握手の間は、効かない
-  - TCP の接続は、OS の上限で終わる（macOS で75秒ほど）
-  - TLS の握手は、curl の接続の上限で終わる（300秒）
-  - `ls-remote` は、全体の時間も切る
-    - 値の SSOT は、次の定数である
-      - `src/server/infrastructure/git/git-workspace.ts` の `LS_REMOTE_TIMEOUT_MS`
-    - 複製のあるリポジトリの `sync` は、`ls-remote` で最初に origin と話す
-- 止まった通信の失敗は、ほかの通信の失敗と同じに扱う
+  - 窓の値の SSOT は `src/server/infrastructure/git/remote-auth.ts` の次の定数である
+    - `CLONE_STALL_SECONDS`（最初の複製）
+    - `RECEIVE_STALL_SECONDS`（fetch と `ls-remote`）
+- 窓より短い無言は、切らない
+- 窓より長い無言は、サーバーが動いていても、切ることがある
+  - git のサーバーは、pack を作る間、合図だけを送ることがある
+  - 合図は、5秒ごとに5バイトで、下限の境目の量である
+  - curl の数え方では、合図が届いていても、切れることがある
+  - 下限を上げると、合図だけの間は確実に切れるので、上げない
+- 窓の長さの理由は、次のとおりである
+  - 最初の複製は、全部の履歴を受け取るので、サーバーが pack を長く作りうる
+    - 続きから受け取れないので、長く待つ
+  - fetch は、複製にないものだけを受け取るので、準備は短く済む見込みである
+  - `ls-remote` は、参照の一覧だけを受け取る
+- 次の場合は、転送の見張りが効かない
+  - TCP の接続の間は効かず、OS の上限で終わる（macOS で75秒ほど）
+  - TLS の握手の間は効かず、curl の接続の上限で終わる（300秒）
+  - 利用者の git の設定が、URL を SSH に書き換えるときは、効かない
+- `ls-remote` は、全体の時間も切る
+  - TLS の握手で止まっても、早く諦めるためである
+  - 値の SSOT は、次の定数である
+    - `src/server/infrastructure/git/git-workspace.ts` の `LS_REMOTE_TIMEOUT_MS`
+  - 複製のあるリポジトリの `sync` は、`ls-remote` で最初に origin と話す
+- 切った後は、ほかの通信の失敗と同じに扱う
   - 着手の前の確かめでは、そのリポジトリの着手を見送り、次の回に確かめ直す
+    - 最初の複製を切ったときは、次の回に、最初から受け取り直す
   - 実行の中では、準備の失敗（`setup_failed`）か、公開の失敗（`publish_failed`）になる
-- 錠は、リポジトリごとに分けていない
-  - 通信がどこにもつながらないときは、待ちが、確かめるリポジトリの数だけ重なる
+    - 自動では、やり直さない
+- 止まった通信が錠を持つ時間は、窓の秒ほどが目安である
+  - 最初の複製は、fetch より長く待つ
+  - 錠は、リポジトリごとに分けていない
+  - どこにもつながらないときは、待ちが、確かめるリポジトリの数だけ重なる
+- push には、転送の見張りを置かない
+  - push は `gitTurn` を持たないので、ほかのリポジトリは待たない
+  - 切った push は、GitHub の側では通っていることがある
+  - push は、全体の時間の上限で諦める
+    - 値の SSOT は、`src/server/main.ts` の次の定数である
+      - `GH_LIMITS` の `publishTimeoutMs`（PR の push）
+      - `TEMPLATE_PUSH_TIMEOUT_MS`（ひな形の push）
 
 ### PR の取り込みの間隔と費用
 

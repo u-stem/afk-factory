@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, test } from "bun:test";
 
 import {
+  callsTo,
   commitToOrigin,
   folder,
   FULL_NAME,
@@ -9,6 +10,7 @@ import {
   synced,
   useScratch,
   workspace,
+  wrappedGitEnv,
 } from "@/server/infrastructure/git/git-workspace.test-support";
 import {
   serveRepositories,
@@ -40,6 +42,7 @@ function against(
   return workspace({
     cloneUrl: () => url,
     stallSeconds: STALL_SECONDS,
+    cloneStallSeconds: STALL_SECONDS,
     ...limits,
   });
 }
@@ -53,6 +56,23 @@ function givenUp(subcommand: string) {
     ),
   } as const;
 }
+
+describe("the default stall windows", () => {
+  // 最初の複製は、続きから受け取れないので、長く待つ。
+  test.each([
+    ["clone", 300],
+    ["ls-remote", 60],
+    ["fetch", 60],
+  ])("passes git %s a window of %d seconds", async (subcommand, seconds) => {
+    commitToOrigin({ "a.txt": "a" });
+
+    await workspace({ env: wrappedGitEnv() }).sync(FULL_NAME);
+
+    expect(callsTo(subcommand)[0]).toContain(
+      ` -c http.lowSpeedLimit=1 -c http.lowSpeedTime=${seconds} ${subcommand} `,
+    );
+  });
+});
 
 describe("a transfer that stopped", () => {
   test("gives up the first clone", async () => {

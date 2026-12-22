@@ -176,6 +176,7 @@ export function workspace(
     cloneUrl?: (fullName: string) => string;
     registry?: ProcessRegistry;
     stallSeconds?: number;
+    cloneStallSeconds?: number;
     lsRemoteTimeoutMs?: number;
   } = {},
 ): GitWorkspace {

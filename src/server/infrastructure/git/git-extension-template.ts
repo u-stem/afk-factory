@@ -22,8 +22,7 @@ import { COMMIT_TRAILER } from "@/server/domain/run";
 import {
   FACTORY_GIT_CONFIG,
   gitEnv,
-  remoteGitConfig,
-  SEND_STALL_SECONDS,
+  REMOTE_AUTH,
 } from "@/server/infrastructure/git/remote-auth";
 import type { ProcessRegistry } from "@/server/infrastructure/process/process-registry";
 import {
@@ -135,7 +134,6 @@ function failureDetail(
  * @param options `directory` はひな形のフォルダ。`names` は、その中のファイルの名前。
  *   `env` はサーバーの環境(`process.env`)。許した変数だけを git に写す。
  *   `timeoutMs` は、git のコマンドを1つ諦めるまでのミリ秒。
- *   `stallSeconds` は、push の転送が止まったとみなすまでの秒。省くと `SEND_STALL_SECONDS`。テストは短くする。
  *   `sleep` は、送り直すまで待つ関数。`main.ts` は `Bun.sleep` を渡し、テストは待たない関数を渡す。
  *   `pushUrl` は `owner/name` から送る先の URL を作る。省くと GitHub の HTTPS の URL。テストは一時フォルダを指す。
  *   `registry` があれば、動いているコマンドを登録し、`stopAll` で止められるようにする。
@@ -146,7 +144,6 @@ export function createGitExtensionTemplate(options: {
   readonly names: readonly string[];
   readonly env: Readonly<Record<string, string | undefined>>;
   readonly timeoutMs: number;
-  readonly stallSeconds?: number;
   readonly sleep: (ms: number) => Promise<void>;
   readonly pushUrl?: (fullName: string) => string;
   readonly registry?: ProcessRegistry;
@@ -227,7 +224,7 @@ export function createGitExtensionTemplate(options: {
     const send = () =>
       git(
         [
-          ...remoteGitConfig(options.stallSeconds ?? SEND_STALL_SECONDS),
+          ...REMOTE_AUTH,
           "push",
           "--quiet",
           "--no-verify",

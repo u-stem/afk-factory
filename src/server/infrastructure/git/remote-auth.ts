@@ -36,44 +36,54 @@ export const FACTORY_GIT_CONFIG = [
   "advice.graftFileDeprecated=false",
 ];
 
-// 1つ目の空の値で、利用者の設定の credential.helper(キーチェーンなど)をすべて外す。
-// 2つ目で、gh のログインを、そのコマンドの間だけ git に貸す。どの設定ファイルにも書かない。
-const REMOTE_AUTH = [
+/**
+ * origin と話す git のコマンドにだけ付ける、git の設定。
+ *
+ * 1つ目の空の値で、利用者の設定の credential.helper(キーチェーンなど)をすべて外す。
+ * 2つ目で、gh のログインを、そのコマンドの間だけ git に貸す。どの設定ファイルにも書かない。
+ *
+ * 送り(push)は、これだけを付け、止まった転送の見張りを置かない。
+ * push は着手の錠を持たないので、待たせるのは自分の実行だけである。
+ * また、切った push は、GitHub の側では通っていることがある。呼ぶ側の全体の時間の上限で諦める。
+ */
+export const REMOTE_AUTH = [
   "-c",
   "credential.helper=",
   "-c",
   "credential.helper=!gh auth git-credential",
 ];
 
-// 転送が止まったとみなす速さ(バイト毎秒)。この速さ未満が続けば、git が自分で諦める。
-// 上げない。git のサーバーは、pack を作る間やフックを動かす間、5バイトの合図を5秒ごとに送るだけのことがある。
-// 1 より大きくすると、正しく動いているサーバーを切る。
+// 受け取りの転送が止まったとみなす速さ(バイト毎秒)。この速さ未満が窓の秒の間続けば、git が自分で諦める。
+// 上げない。git のサーバーは、pack を作る間、5バイトの合図を5秒ごとに送るだけのことがある。
+// 合図はこの下限の境目の量で、curl の数え方では、下限の 1 でも、合図が届いているのに切れることがある。
+// つまり、窓より長い無言は、合図があっても、生き残るとは限らない。1 より大きくすると、確実に切る。
 const STALL_BYTES_PER_SECOND = 1;
 
 /**
- * 受け取り(clone、fetch、ls-remote)が止まったとみなすまでの、秒。
+ * fetch と `ls-remote` が止まったとみなすまでの、秒。
  *
- * これより短い無言は、合図がなくても切れない。
+ * これより短い無言は切らない。fetch は複製にないものだけを受け取り、`ls-remote` は参照の一覧だけなので、
+ * サーバーの準備は、これより短く済む見込みである。切っても、次の回の確かめで取り直せる。
  */
 export const RECEIVE_STALL_SECONDS = 60;
 
 /**
- * 送り(push)が止まったとみなすまでの、秒。
+ * 最初の複製が止まったとみなすまでの、秒。
  *
- * 受け取りより長い。送った後に GitHub が確かめる間の合図は、`STALL_BYTES_PER_SECOND` の境目の量しかなく、
- * 切るのを誤ると、GitHub の側では通った push を失敗にしうるため。
+ * 全部の履歴を受け取るので、サーバーが pack を長く作りうる。複製は続きから受け取れず、
+ * 切ると次も最初からになるので、`RECEIVE_STALL_SECONDS` より長くする。
  */
-export const SEND_STALL_SECONDS = 180;
+export const CLONE_STALL_SECONDS = 300;
 
 /**
- * origin と話す git のコマンドにだけ付ける、git の設定。gh のログインの貸し方と、止まった転送の諦め方である。
+ * origin から受け取る git のコマンドに付ける設定。`REMOTE_AUTH` に、止まった転送の諦め方を足す。
  *
- * 見張るのは、git の HTTP の転送だけである。TCP の接続と TLS の握手の間は、効かない。
+ * 見張るのは、git の HTTP の転送だけである。TCP の接続と TLS の握手の間と、SSH の通信には、効かない。
  *
  * @param stallSeconds 転送が止まったとみなすまでの、秒。整数。
  * @returns git のサブコマンドの前に置く引数。
  */
-export function remoteGitConfig(stallSeconds: number): string[] {
+export function receiveGitConfig(stallSeconds: number): string[] {
   return [
     ...REMOTE_AUTH,
     "-c",

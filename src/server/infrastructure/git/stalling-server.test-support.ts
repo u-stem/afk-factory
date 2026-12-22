@@ -5,6 +5,7 @@ import { join } from "node:path";
 // 配るリポジトリは、呼ぶ側が `git update-server-info` を済ませておく。
 
 // `trickle` で、1度に送るバイト数と、間のミリ秒。合わせて毎秒20バイトで、止まってはいないが遅い。
+// git のサーバーの合図(5秒ごとに5バイト)は、下限の毎秒1バイトの境目にあるが、この速さでは、その境目は確かめない。
 const TRICKLE_BYTES = 4;
 const TRICKLE_INTERVAL_MS = 200;
 
