@@ -178,6 +178,111 @@ describe("the risk of a run", () => {
   });
 });
 
+describe("the risk tier of the pull request of each item", () => {
+  // `item-a` に、古い順の実行を足す。`risk` を省いた実行は、危険度を持たない。
+  function setUpRuns(
+    seeds: readonly {
+      readonly prNumber: number | null;
+      readonly tier?: RiskAssessment["tier"];
+    }[],
+  ) {
+    addWorkItem("item-a");
+    const repository = createSqliteRunRepository(db);
+    for (const [index, seed] of seeds.entries()) {
+      const id = `run-${index + 1}`;
+      repository.add(
+        newRun(id, {
+          attempt: index + 1,
+          startedAt: new Date(STARTED_AT.getTime() + index),
+        }),
+      );
+      repository.update(id, {
+        prNumber: seed.prNumber,
+        ...(seed.tier === undefined
+          ? {}
+          : { risk: { tier: seed.tier, reasons: [] } }),
+      });
+    }
+    return repository;
+  }
+
+  const tierOf = (repository: ReturnType<typeof setUpRuns>) =>
+    repository.listPullRequestRiskTiers(["item-a"]).get("item-a");
+
+  test("is the one of a later fix run that has its own", () => {
+    const repository = setUpRuns([
+      { prNumber: 7, tier: "high" },
+      { prNumber: 7, tier: "low" },
+    ]);
+
+    expect(tierOf(repository)).toBe("low");
+  });
+
+  test("is the one of the run before when the latest run has none", () => {
+    const repository = setUpRuns([
+      { prNumber: 7, tier: "high" },
+      { prNumber: 7 },
+    ]);
+
+    expect(tierOf(repository)).toBe("high");
+  });
+
+  test("is not taken from the pull request before the retry", () => {
+    const repository = setUpRuns([
+      { prNumber: 7, tier: "high" },
+      { prNumber: 8 },
+    ]);
+
+    expect(tierOf(repository)).toBeUndefined();
+  });
+
+  test("is not told while the latest run has no pull request", () => {
+    const repository = setUpRuns([
+      { prNumber: 7, tier: "high" },
+      { prNumber: null },
+    ]);
+
+    expect(tierOf(repository)).toBeUndefined();
+  });
+
+  test("skips a stored value that cannot be read, and logs it once", () => {
+    const repository = setUpRuns([
+      { prNumber: 7, tier: "high" },
+      { prNumber: 7 },
+    ]);
+    db.run(
+      sql`UPDATE runs SET risk_tier = 'critical', risk_reasons = '[]' WHERE id = 'run-2'`,
+    );
+    const lines: string[] = [];
+    const spy = spyOn(console, "error").mockImplementation((line) => {
+      lines.push(String(line));
+    });
+    try {
+      const first = tierOf(repository);
+      tierOf(repository);
+
+      expect({ first, lines }).toEqual({
+        first: "high",
+        lines: ["Unreadable risk tier in run run-2"],
+      });
+    } finally {
+      spy.mockRestore();
+    }
+  });
+
+  test("reads only the items that were asked for", () => {
+    const repository = setUpRuns([{ prNumber: 7, tier: "high" }]);
+
+    expect(repository.listPullRequestRiskTiers(["item-b"]).size).toBe(0);
+  });
+
+  test("reads nothing when no item is asked for", () => {
+    const repository = setUpRuns([{ prNumber: 7, tier: "high" }]);
+
+    expect(repository.listPullRequestRiskTiers([]).size).toBe(0);
+  });
+});
+
 describe("the reasons of the post-PR review requested automatically", () => {
   test("are empty for a run that has not requested one", () => {
     addWorkItem("item-a");

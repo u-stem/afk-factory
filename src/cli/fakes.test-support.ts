@@ -234,6 +234,7 @@ export function summary(
     findingFixWait: null,
     findingFixOrigin: null,
     reviewResultWait: null,
+    riskTier: null,
     ...overrides,
   };
 }

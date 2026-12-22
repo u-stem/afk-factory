@@ -1032,6 +1032,7 @@ describe("assembled API", () => {
             findingFixWait: null,
             findingFixOrigin: null,
             reviewResultWait: null,
+            riskTier: null,
           },
         ],
         doneCount: 0,

@@ -24,6 +24,7 @@ import {
   type PostMergeProblem,
   postMergeProblemOf,
 } from "@/server/domain/post-merge";
+import type { RiskTier } from "@/server/domain/risk-tier";
 import { pullRequestRunId, type StopResumeState } from "@/server/domain/run";
 import type { StartBlocker } from "@/server/domain/start-blocker";
 import type { WorkItemSummary } from "@/server/domain/work-item";
@@ -89,6 +90,11 @@ export type ListedWorkItem = WorkItemSummary & {
    */
   readonly reviewResultWait: ReviewResultWaiting | null;
   /**
+   * PR の確認待ちの項目の、今の PR の危険度の段階。詳細の「危険度」の行と同じ決めである(`RunRepository.listPullRequestRiskTiers`)。
+   * 記録がない項目と、ほかの状態の項目は null。一覧の行が、人の番の PR の危険度が高いことを出すのに使う。
+   */
+  readonly riskTier: RiskTier | null;
+  /**
    * 一時停止の項目の最後の実行を、ファクトリーが止まった後に、ファクトリーが自分で再開するか(`StopResumeState`)。
    * `will_resume` のとき、一覧の行と詳細は、利用者に再開を求めず、自動で再開すると伝える。`gave_up` のとき、自動では再開しなかったと伝える。
    */
@@ -134,7 +140,7 @@ export type ListWorkItems = () => WorkItemList;
  *   マージの後の問題は、CI を待つ項目から、知らせる問題がある項目を、1回の読みで決めるのに使う。
  *   止まった後の再開は、ファクトリーが自分で再開する実行を、1回の読みで決めるのに使う。
  * @returns 並び順の順に、最後の実行と、実際に使うリポジトリと、着手できない理由と、依頼が並んでいるかと、PR が衝突しているかと、元の Issue の変化があるかと、入力待ちの止まりの状態と、指摘の修正の待ちを足した、終わっていない作業項目と、終わった項目の数を返す関数。
- *   PR の確認待ちの項目には、レビューの結果の待ちも足す。
+ *   PR の確認待ちの項目には、レビューの結果の待ちと、今の PR の危険度の段階も足す。
  */
 export function createListWorkItems(deps: {
   readonly repository: Pick<
@@ -146,7 +152,7 @@ export function createListWorkItems(deps: {
     WorkItemSplitRepository,
     "listChildStatesAmong" | "listParentsAmong"
   >;
-  readonly runs: Pick<RunRepository, "listLatest">;
+  readonly runs: Pick<RunRepository, "listLatest" | "listPullRequestRiskTiers">;
   readonly products: Pick<ProductRepository, "list">;
   readonly changeRequests: Pick<ChangeRequestRepository, "listQueued">;
   /** 入力待ちの止まり。答えを待っているものと、答えた後で枠を待っているものを読む。 */
@@ -190,6 +196,12 @@ export function createListWorkItems(deps: {
         .map((product) => [product.id, product.repositories] as const),
     );
     const finishedCounts = deps.repository.countFinished();
+    // 危険度は PR の確認待ちの項目だけが出すので、その項目の分を、まとめて1回で読む。
+    const riskTiers = deps.runs.listPullRequestRiskTiers(
+      items
+        .filter((item) => item.status === "in_review")
+        .map((item) => item.id),
+    );
     // 知らせる変化を持つ項目。状態は、一覧の項目から引く。
     const statuses = new Map(items.map((item) => [item.id, item.status]));
     const changedItemIds = new Set(
@@ -258,6 +270,7 @@ export function createListWorkItems(deps: {
           findingFixWait: waiting?.wait ?? null,
           findingFixOrigin: waiting?.origin ?? null,
           pullRequestConflicting,
+          riskTier: riskTiers.get(item.id) ?? null,
           reviewResultWait:
             item.status === "in_review"
               ? deps.findingFixes.reviewResultWaitOf({

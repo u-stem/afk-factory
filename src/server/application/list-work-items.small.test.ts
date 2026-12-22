@@ -13,6 +13,7 @@ import type {
 import type { InputRequest } from "@/server/domain/input-request";
 import type { IssueChanges } from "@/server/domain/issue-change";
 import type { PostMergeCi } from "@/server/domain/post-merge";
+import type { RiskTier } from "@/server/domain/risk-tier";
 import type { StopResumeState } from "@/server/domain/run";
 import type { StartBlocker } from "@/server/domain/start-blocker";
 import type { WorkItemSummary } from "@/server/domain/work-item";
@@ -159,12 +160,15 @@ function setUp(
     >;
     /** その PR のレビューの結果を待っているとする、項目の ID と、その待ち。 */
     readonly reviewResultWaits?: Readonly<Record<string, ReviewResultWaiting>>;
+    /** 今の PR の危険度の段階を持つとする、項目の ID と、その段階。 */
+    readonly riskTiers?: ReadonlyMap<string, RiskTier>;
     /** ファクトリーが止まった後に、自分で再開するかを答える実行の ID と、その答え。 */
     readonly stopResumeStates?: ReadonlyMap<string, StopResumeState>;
   } = {},
 ) {
   const runQueries: (readonly string[])[] = [];
   const childStateQueries: (readonly string[])[] = [];
+  const riskQueries: (readonly string[])[] = [];
   let changeReads = 0;
   const repository: Pick<
     WorkItemRepository,
@@ -203,6 +207,10 @@ function setUp(
       listLatest: (ids) => {
         runQueries.push(ids);
         return options.runs ?? new Map();
+      },
+      listPullRequestRiskTiers: (ids) => {
+        riskQueries.push(ids);
+        return options.riskTiers ?? new Map();
       },
     },
     products: { list: () => options.products ?? [] },
@@ -274,6 +282,7 @@ function setUp(
   return Object.assign(listWorkItems, {
     runQueries,
     childStateQueries,
+    riskQueries,
     changeReads: () => changeReads,
   });
 }
@@ -400,6 +409,7 @@ describe("createListWorkItems", () => {
         findingFixWait: null,
         findingFixOrigin: null,
         reviewResultWait: null,
+        riskTier: null,
         stopResume: "none",
       },
     ]);
@@ -544,7 +554,10 @@ describe("createListWorkItems", () => {
         listChildStatesAmong: () => new Map(),
         listParentsAmong: () => new Set(),
       },
-      runs: { listLatest: () => new Map([["id-1", RUN]]) },
+      runs: {
+        listLatest: () => new Map([["id-1", RUN]]),
+        listPullRequestRiskTiers: () => new Map(),
+      },
       products: { list: () => [] },
       changeRequests: { listQueued: () => [] },
       inputRequests: { listUnanswered: () => [], listAnswered: () => [] },
@@ -602,7 +615,10 @@ describe("createListWorkItems", () => {
         listChildStatesAmong: () => new Map(),
         listParentsAmong: () => new Set(),
       },
-      runs: { listLatest: () => new Map([["id-1", RUN]]) },
+      runs: {
+        listLatest: () => new Map([["id-1", RUN]]),
+        listPullRequestRiskTiers: () => new Map(),
+      },
       products: { list: () => [product("product-1", ["acme/web"])] },
       changeRequests: { listQueued: () => [] },
       inputRequests: { listUnanswered: () => [], listAnswered: () => [] },
@@ -651,6 +667,32 @@ describe("createListWorkItems", () => {
     });
 
     expect(blocker).toBe("missing_config");
+  });
+
+  test("tells the risk tier of the pull request of an item in review", () => {
+    const listWorkItems = setUp([{ ...SUMMARY, status: "in_review" }], {
+      riskTiers: new Map([["id-1", "high"]]),
+    });
+
+    expect(listWorkItems().items[0]?.riskTier).toBe("high");
+  });
+
+  test("tells no risk tier when the pull request has none", () => {
+    const listWorkItems = setUp([{ ...SUMMARY, status: "in_review" }]);
+
+    expect(listWorkItems().items[0]?.riskTier).toBeNull();
+  });
+
+  test("reads the risk tiers of the items in review only, at once", () => {
+    const listWorkItems = setUp([
+      { ...SUMMARY, status: "in_review" },
+      { ...SUMMARY, id: "id-2", status: "failed" },
+      { ...SUMMARY, id: "id-3", status: "in_review" },
+    ]);
+
+    listWorkItems();
+
+    expect(listWorkItems.riskQueries).toEqual([["id-1", "id-3"]]);
   });
 
   test("tells an item that waits for an answer", () => {

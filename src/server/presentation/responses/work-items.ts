@@ -69,6 +69,8 @@ export function toSummaryResponse(item: ListedWorkItem) {
     findingFixOrigin: item.findingFixOrigin,
     // PR の確認待ちの項目が、その PR のレビューの結果を待っているときの、段階とレビューの番号。待っている間は、人の出番ではない。一覧が、項目を置くタブと区切りと、2行目の文を決める。MCP の入口には出さない。
     reviewResultWait: item.reviewResultWait,
+    // PR の確認待ちの項目の、今の PR の危険度の段階。記録がない項目と、ほかの状態の項目は null。一覧の行が、高いことを出す。理由は詳細が出すので、段階だけを返す。MCP の入口には出さない。
+    riskTier: item.riskTier,
   };
 }
 

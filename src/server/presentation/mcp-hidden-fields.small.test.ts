@@ -131,6 +131,7 @@ const LISTED: ListedWorkItem = {
   findingFixWait: null,
   findingFixOrigin: null,
   reviewResultWait: null,
+  riskTier: null,
   stopResume: "none",
 };
 
@@ -321,6 +322,8 @@ const CASES: readonly Case[] = [
         "A hint for the row on the screen about the item whose fix a reported review waits for; it goes with findingFixWait, which the MCP entry does not carry.",
       reviewResultWait:
         "Whether a pull request in review waits for the result of its review, which decides where the row stands on the screen; the caller reads the status of the item.",
+      riskTier:
+        "The risk tier of the pull request, a hint for the row on the screen; the factory records it for the person who reviews the pull request.",
     },
   },
   {

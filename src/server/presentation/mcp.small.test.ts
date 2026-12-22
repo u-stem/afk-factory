@@ -72,6 +72,7 @@ const SUMMARY: ListedWorkItem = {
   findingFixWait: null,
   findingFixOrigin: null,
   reviewResultWait: null,
+  riskTier: null,
   stopResume: "none",
 };
 

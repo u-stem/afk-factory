@@ -67,6 +67,13 @@ function RowNoteLine({
               <Phrases text={note.text} />
             </ExternalLink>
           </span>
+          {/* 危険度が高いことは、状態の文とは別の事実なので、PR の番号のすぐ後ろに並べる。 */}
+          {note.risk !== undefined && (
+            <>
+              {" · "}
+              <Phrases text={note.risk} />
+            </>
+          )}
           {note.after !== undefined && (
             <>
               {" · "}

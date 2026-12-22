@@ -41,6 +41,7 @@ function item(overrides: Partial<WorkItemSummary>): WorkItemSummary {
     findingFixWait: null,
     findingFixOrigin: null,
     reviewResultWait: null,
+    riskTier: null,
     ...overrides,
   };
 }

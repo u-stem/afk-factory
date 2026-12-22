@@ -69,6 +69,8 @@ export function rowNote(
       readonly findingFixOrigin?: WorkItemSummary["findingFixOrigin"];
       /** PR の確認待ちの項目が、レビューの結果を待っているか。待っていれば、PR の番号の後ろに、待っているものを添える。 */
       readonly reviewResultWait?: WorkItemSummary["reviewResultWait"];
+      /** PR の確認待ちの項目の、今の PR の危険度の段階。高ければ、人の番の行の PR の番号の後ろに添える。 */
+      readonly riskTier?: WorkItemSummary["riskTier"];
       /** 元の Issue に、確認済みにしていない変化があるか。あれば、行の最後に、変わったことを添える。 */
       readonly issueChanged?: WorkItemSummary["issueChanged"];
       /** マージのコミットの CI を待つ項目の、人に知らせる問題。あれば、PR の番号の後ろに、問題を添える。 */
@@ -89,9 +91,9 @@ function noteText(note: RowNote, now: number): string {
     case "progress":
       return `${note.revision ? `${REVISION_MARK} · ` : ""}${note.phase} · ${formatMinutes(now - note.activeSinceMs)}`;
     case "pull_request":
-      return note.after === undefined
-        ? note.text
-        : `${note.text} · ${note.after}`;
+      return [note.text, note.risk, note.after]
+        .filter((part) => part !== undefined)
+        .join(" · ");
     case "text":
       return note.text;
   }
