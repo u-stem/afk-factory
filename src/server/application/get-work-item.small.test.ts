@@ -1974,6 +1974,39 @@ describe("the links between an item and the review of its pull request", () => {
     });
   });
 
+  test.each([
+    ["a review without a product", null, "no_product"],
+    ["a review of a product", "product-a", null],
+  ] as const)(
+    "decides the blocker of %s the same way as the list",
+    (_, productId, expected) => {
+      const blockers: (string | null)[] = [];
+      const getWorkItem = setUp(
+        { ...ITEM, status: "in_review" },
+        undefined,
+        null,
+        undefined,
+        [RUN],
+        {
+          reviewResultWaitOf: ({ startBlockerOf }) => {
+            blockers.push(
+              startBlockerOf({
+                ...ITEM,
+                kind: "review",
+                effectiveProductId: productId,
+              }),
+            );
+            return null;
+          },
+        },
+      );
+
+      getWorkItem("id-1");
+
+      expect(blockers).toEqual([expected]);
+    },
+  );
+
   test("asks for the review wait with the conflict of its pull request", () => {
     const asked: boolean[] = [];
     const getWorkItem = setUp(

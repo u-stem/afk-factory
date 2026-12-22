@@ -152,6 +152,8 @@ function progress(
     readonly reviews?: readonly WorkItem[];
     /** レビューの項目が、再レビューを待っている。 */
     readonly reviewAgain?: boolean;
+    /** レビューの項目に、実行がない。 */
+    readonly reviewWithoutRun?: boolean;
   } = {},
 ): FindingFixProgress {
   const handoff =
@@ -232,7 +234,12 @@ function progress(
     },
     runs: {
       lastPushedSha: () => HEAD,
-      listLatest: () => new Map([["review", { id: REVIEW_RUN }]]),
+      listLatest: () =>
+        new Map(
+          options.reviewWithoutRun === true
+            ? []
+            : [["review", { id: REVIEW_RUN }]],
+        ),
     },
     clock: { now: () => AT },
     onError:
@@ -947,6 +954,16 @@ describe("reviewResultWaitOf", () => {
     }).reviewResultWaitOf(PULL_REQUEST_ITEM);
 
     expect(wait?.stage).toBe("fix_queued");
+  });
+
+  test("does not wait for a reported review that has no run", () => {
+    const wait = progress({
+      reviews: [reviewItem("reported")],
+      records: [record(0)],
+      reviewWithoutRun: true,
+    }).reviewResultWaitOf(PULL_REQUEST_ITEM);
+
+    expect(wait).toBeNull();
   });
 
   test("does not wait for a reported review that waits for nothing", () => {
