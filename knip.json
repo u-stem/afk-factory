@@ -7,7 +7,8 @@
     "src/server/infrastructure/agent/factory-stage/*.ts",
     "src/**/*.test.{ts,tsx,mts,cts}",
     "tools/build/*.ts",
-    "tools/coverage/*.ts"
+    "tools/coverage/*.ts",
+    "tools/mutation/*.ts"
   ],
   "project": ["src/**/*.{ts,tsx,css}", "e2e/**/*.ts"],
   "ignoreDependencies": ["bun-plugin-tailwind", "@swc/core"]

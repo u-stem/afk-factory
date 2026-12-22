@@ -51,6 +51,7 @@
   - `@tanstack/react-router`
   - `drizzle-orm` と `drizzle-kit`
   - `@git-diff-view/react` と `@git-diff-view/file`
+  - `@stryker-mutator/core` と `@hughescr/stryker-bun-runner`
   - `package.json` の `overrides` にある依存
 - 固定した版は、勝手に上げない
   - 上げる前に、`docs/development/dependencies.md` を読む

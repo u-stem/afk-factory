@@ -50,6 +50,15 @@ describe("the versions that dependencies.md says are pinned", () => {
     );
   });
 
+  test.each(["@stryker-mutator/core", "@hughescr/stryker-bun-runner"])(
+    "pins %s",
+    (name) => {
+      expect(pinsDoc).toContain(
+        `- \`${name}\` は ${dependencyVersion(name)} に固定している`,
+      );
+    },
+  );
+
   test("pins @git-diff-view/file to the version of @git-diff-view/react", () => {
     expect(dependencyVersion("@git-diff-view/file")).toBe(
       dependencyVersion("@git-diff-view/react"),
@@ -64,6 +73,8 @@ describe("the versions that dependencies.md says are pinned", () => {
     ],
     ["glob", "- glob は、`package.json` の `overrides` で"],
     ["domutils", "- domutils は、`package.json` の `overrides` で"],
+    ["minimatch", "- minimatch は、`package.json` の `overrides` で"],
+    ["qs", "- qs は、`package.json` の `overrides` で"],
   ])("pins the override of %s", (name, lead) => {
     expect(pinsDoc).toContain(
       `${lead} ${overrideVersion(name ?? "")} に固定している`,
@@ -79,6 +90,9 @@ describe("the versions that dependencies.md says are pinned", () => {
     ["glob", "", " は textlint 自身の指定"],
     ["domutils", "", " は css-select 7 自身の指定"],
     ["domutils", "", " は htmlparser2 10.1.0 自身の指定"],
+    ["minimatch", "", " は @stryker-mutator/core 自身の指定"],
+    ["minimatch", "", " は glob 14 自身の指定"],
+    ["qs", "", " は typed-rest-client 自身の指定"],
   ])(
     "repeats the override of %s in the line that says %s%s",
     (name, lead, tail) => {

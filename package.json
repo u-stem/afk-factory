@@ -57,8 +57,10 @@
     "@axe-core/playwright": "4.14.1",
     "@commitlint/cli": "21.3.0",
     "@commitlint/config-conventional": "21.3.0",
+    "@hughescr/stryker-bun-runner": "1.8.3",
     "@modelcontextprotocol/client": "2.6.0",
     "@playwright/test": "1.66.0",
+    "@stryker-mutator/core": "10.2.0",
     "@swc/core": "1.16.22",
     "@tailwindcss/typography": "0.5.20",
     "@types/bun": "1.5.0",
@@ -92,6 +94,8 @@
     "domutils": "4.1.2",
     "esbuild": "0.25.12",
     "glob": "14.0.7",
-    "postcss-selector-parser": "6.1.6"
+    "minimatch": "11.0.10",
+    "postcss-selector-parser": "6.1.6",
+    "qs": "6.17.2"
   }
 }

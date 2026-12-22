@@ -79,6 +79,58 @@
       - CLI は、ファイルの探索で glob を使う
     - 文書を調べるテストは、`lintText` を使うので glob を通らない
 
+## minimatch
+
+- minimatch は、`package.json` の `overrides` で 11.0.10 に固定している
+  - 理由: @stryker-mutator/core 10.2.0 が、脆弱性のある minimatch 10.2.6 を引き込むため
+    - 脆弱性は、GHSA-g3hv-75wg-m249 と GHSA-c859-jr93-m5j4 である（11.0.7 以前が対象）
+  - 脆弱性は `bun audit` で除外せず、古い版を入れないことで防ぐ
+  - 見直す時期: @stryker-mutator/core が、脆弱性のない minimatch（11.0.8 以降）を指定したとき
+  - 11.0.10 は @stryker-mutator/core 自身の指定（~10.2.4）の範囲から外れる
+    - Stryker は、変異をかけるファイルと、写さないファイルを選ぶのに使う
+  - 11.0.10 は glob 14 自身の指定（^11.0.5）の範囲に入る
+  - 確認方法: `overrides` を外して `bun install` し、`bun audit` が通ること
+  - 確認方法: `COVERAGE=off bun test tools/mutation/main.medium.test.ts` が通ること
+    - 本物の Stryker を流す
+
+## qs
+
+- qs は、`package.json` の `overrides` で 6.17.2 に固定している
+  - 理由: @stryker-mutator/core が使う typed-rest-client が、脆弱な 6.15.1 を厳密に指定しているため
+    - 脆弱性は4つあり、最後まで残るものは GHSA-6pq8-jhm2-2vcw である（6.16.0 以前が対象）
+  - 脆弱性は `bun audit` で除外せず、古い版を入れないことで防ぐ
+  - 見直す時期: typed-rest-client が、脆弱性のない qs（6.16.1 以降）を指定したとき
+  - 6.17.2 は typed-rest-client 自身の指定（6.15.1 のみ）の範囲から外れる
+    - Stryker は、外のサーバーへ報告を送る機能と、初めの設定を作る機能でだけ使う
+    - このリポジトリは、どちらも使わない
+  - 確認方法: `overrides` を外して `bun install` し、`bun audit` が通ること
+  - 確認方法: `COVERAGE=off bun test tools/mutation/main.medium.test.ts` が通ること
+
+## Stryker
+
+- `@stryker-mutator/core` は 10.2.0 に固定している
+- `@hughescr/stryker-bun-runner` は 1.8.3 に固定している
+  - 上げるときは、2つを合わせて確かめる
+  - 理由: 2つの組み合わせが、Bun で動くことを確かめた版だからである
+    - Stryker は、Node で動かす前提の道具だが、ここでは `bun --bun` で動かす
+  - 理由: `tools/mutation/` が、次の作りに頼っているため
+    - core の bin の場所
+    - ランナーの設定の名前（`bun.testFiles`、`bun.env` など）
+    - 写しのパスに `.stryker-tmp/sandbox-` があると、ランナーが写しの中だと見分けること
+  - ランナーは、個人が作っている
+    - 版を上げるときは、公開された中身を読んで確かめる
+    - 見るのは、起こすプロセス、書くファイル、外への通信、足した依存である
+  - ランナーは、`typescript` 7 に対応していない（指定は `<7`）
+    - `bun install` が警告しても、上げたり下げたりしない
+    - 設定の `tsconfigFile` に、ないファイルを渡して避けている
+  - 見直す時期: Bun の版を上げるとき
+  - 見直す時期: ランナーが TypeScript 7 に対応したとき
+  - 見直す時期: ランナーが、テストを別のセッションで起こさなくなったとき
+    - `tools/mutation/processes.ts` の、子孫を控えて止める処理を簡単にできる
+  - 確認方法: `COVERAGE=off bun test tools/mutation` が通ること
+  - 確認方法: PR #602 の変更で流すと、`BARE_RANGE` の `v?\d+` を `v?\d` にする変異が残ること
+    - 流し方は、[testing.md](./testing.md) の「ミューテーションテスト」にある
+
 ## @git-diff-view
 
 - `@git-diff-view/react` と `@git-diff-view/file` は 0.1.8 に固定している
