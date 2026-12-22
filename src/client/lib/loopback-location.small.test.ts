@@ -1,20 +1,6 @@
 import { describe, expect, test } from "bun:test";
 
-import { loopbackLocation, takeSignInCode } from "@/client/lib/sign-in-hash";
-
-describe("takeSignInCode", () => {
-  test("reads the code", () => {
-    expect(takeSignInCode("#sign-in=abc_-1")).toBe("abc_-1");
-  });
-
-  test.each([
-    ["no hash", ""],
-    ["another hash", "#section"],
-    ["an empty code", "#sign-in="],
-  ])("finds no code in %s", (_case, hash) => {
-    expect(takeSignInCode(hash)).toBeUndefined();
-  });
-});
+import { loopbackLocation } from "@/client/lib/loopback-location";
 
 describe("loopbackLocation", () => {
   test("moves a localhost screen to the loopback address, keeping the rest", () => {

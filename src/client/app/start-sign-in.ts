@@ -3,9 +3,10 @@ import {
   exchangeSignInCode,
 } from "@/client/features/sign-in/api/sign-in-api";
 import { accessKeyStore } from "@/client/lib/access-key";
+import { loopbackLocation } from "@/client/lib/loopback-location";
 import { bootSignIn } from "@/client/lib/sign-in-boot";
-import { loopbackLocation, takeSignInCode } from "@/client/lib/sign-in-hash";
 import { signInState } from "@/client/lib/sign-in-state";
+import { takeSignInCode } from "@/shared/sign-in-url";
 
 /**
  * 画面を開いたときのサインインを始める。ルーターが何かを読む前に、1回だけ呼ぶ。

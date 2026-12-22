@@ -3,7 +3,8 @@ import { advise, type Context, printSuccess } from "@/cli/context";
 import { CliError, failure } from "@/cli/errors";
 import type { OpenResult } from "@/cli/opener";
 import { createItemResolver, nameOf } from "@/cli/resolve";
-import { screenUrl, signInScreenUrl } from "@/cli/screen-url";
+import { screenUrl } from "@/cli/screen-url";
+import { signInScreenUrl } from "@/shared/sign-in-url";
 
 // 開けなかった理由。次の手は、URL を自分で開くことである。
 function openFailure(result: Exclude<OpenResult, { kind: "ok" }>, url: string) {

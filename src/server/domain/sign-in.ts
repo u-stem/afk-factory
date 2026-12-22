@@ -17,8 +17,8 @@ export const SIGN_IN_OPEN_INTERVAL_MS = 5 * 1000;
  * 番号を添えた、画面の URL。
  *
  * 番号は、ハッシュに置く。ハッシュは、サーバーに送られないので、ログに残らない。
- * ハッシュの形は、画面(`client/lib/sign-in-hash.ts`)と `afkctl`(`cli/screen-url.ts`)が写しを持つ。
- * 食い違いは、`cli/sign-in-hash-parity.small.test.ts` が見つける。
+ * ハッシュの形は、画面と `afkctl` が使う `shared/sign-in-url.ts` に写しがある。
+ * 食い違いは、`shared/sign-in-url-server-parity.small.test.ts` が見つける。
  *
  * @param screenUrl 画面の URL。ハッシュは持たない。
  * @param code サインインの番号。
