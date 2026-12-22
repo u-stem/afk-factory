@@ -296,6 +296,18 @@ describe("run.ts", () => {
       },
       TIMEOUT_MS,
     );
+
+    test(
+      "says that it was not checked when only some tests are asked for",
+      async () => {
+        addUnused();
+
+        expect((await run({}, ["src/greet"])).stderr).toContain(
+          "Files that no test loads were not checked",
+        );
+      },
+      TIMEOUT_MS,
+    );
   });
 
   describe("with a file over the time limit", () => {

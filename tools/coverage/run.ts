@@ -94,6 +94,12 @@ async function main(): Promise<number> {
     }
     // 読み込まれないファイルは、全部のテストが通ったときだけ調べる。
     // 引数で一部だけを流したときと、テストが落ちたときは、読み込まれないファイルが多く出て、意味がないためである。
+    if (!coverageOff && process.argv.length > 2) {
+      // 黙って飛ばすと、調べて通ったように見える。
+      console.error(
+        "Files that no test loads were not checked, because arguments were passed to the run",
+      );
+    }
     const unloadedErrors =
       merged !== undefined &&
       merged.errors.length === 0 &&
