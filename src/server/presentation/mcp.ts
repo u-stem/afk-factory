@@ -163,7 +163,7 @@ Model names in metrics are values sent by an agent run, limited in characters an
 Products, repositories, budgets, limits, CI decisions and pull request approvals are managed only on the user's screen and are not available here.
 Auto-run can be stopped here, but only the user can start it.
 The result text of an investigation is written by the agent and is never returned here; the user reads it on the screen.
-A failed call is an isError result, except a call of a tool that does not exist, which is a JSON-RPC error. When the factory refuses, the text of the result is JSON ({"error":…} or {"errors":…}), and a refused action on a work item also tells the current status of the item; an invalid input and an internal error are plain text, so check that the text starts with "{" before parsing it.`;
+A failed call is usually an isError result. When the factory refuses, its text is JSON ({"error":…} or {"errors":…}), and a refused action on a work item also tells the current status of the item; an invalid input and an internal error are plain text, so check that the text starts with "{" before parsing it.`;
 
 const NOT_FOUND = { error: "Not Found" } as const;
 
