@@ -79,7 +79,7 @@ describe("preReviewPrompt", () => {
 
   test("shares the aspects to look at with the review of a pull request", () => {
     const aspects =
-      "見るのは、動作の誤り、見落とされた場合分け、壊れうる呼び出し元、足りないテスト、安全でない書き方、読みにくさです。足したか変えたテストは、守る処理を外すか壊すと落ちるかを準備と期待の値から見てください。";
+      "見るのは、動作の誤り、場合分けの漏れ、壊れうる呼び出し元、足りないテスト、安全でない書き方、読みにくさです。足したか変えたテストは、守る処理を外すか壊すと落ちるかを準備、操作、経路、期待の値から見てください。";
 
     expect(
       [task(), reviewPrompt(reviewInput(), () => "n1")].map((text) =>
