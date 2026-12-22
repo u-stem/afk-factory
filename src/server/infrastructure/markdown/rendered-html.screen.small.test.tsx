@@ -121,11 +121,16 @@ const LOOKALIKES = `<p dir="auto">[ref]: <a href="https://example.com" rel="nofo
 <p dir="auto">[^1]: foot</p>
 <p dir="auto">wow!<a href="https://example.com/z" rel="nofollow">link</a></p>`;
 
+// GitHub が HTML のまとまりの中でリンクにしなかった住所。後ろに、記号の並びがある。
+const UNLINKED = `<div dir="auto">http://example.com/d\\[x](y) www.example.com/e&lt;!--f--&gt;</div>
+<details><summary>http://example.com/g</summary>www.example.com/h\`i\`</details>`;
+
 describe("the converted body on the factory's screen", () => {
   test.each([
     ["an English Issue", ENGLISH],
     ["a Japanese Issue", JAPANESE],
     ["text that looks like markup", LOOKALIKES],
+    ["addresses that GitHub did not link", UNLINKED],
   ])("shows the same text as GitHub for %s", (_name, html) => {
     expect(onScreen(markdownOfRenderedHtml(html))).toBe(visible(html));
   });

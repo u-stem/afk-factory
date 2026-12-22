@@ -273,6 +273,7 @@ function escapeText(text: string, place: Place): string {
   const escaped = text
     // 後ろが記号か文の終わりの `\` は、次の字を逃がすか、改行になる。
     .replace(/\\(?=[!-/:-@[-`{-~]|$)/g, "\\\\")
+
     // `<!` と `<?` は、`<` の後ろを逃がす。整え直し(`stripHiddenHtml`)が、この2字の並びで探すため。
     .replace(/<(?=[!?])/g, "<\\")
     // タグと、`<住所@...>` のメールの自動リンクは、`<` と `>` が描かれない。
@@ -286,7 +287,12 @@ function escapeText(text: string, place: Place): string {
       "\\_",
     );
   const inCell = place.cell ? escaped.replaceAll("|", "\\|") : escaped;
-  return place.linked ? inCell.replaceAll("]", "\\]") : inCell;
+  if (place.linked) return inCell.replaceAll("]", "\\]");
+  // リンクの外の住所は、GitHub がリンクにしなかった文である。描き直すと自動リンクになり、
+  // 後ろの `\` や記号まで住所に読むので、自動リンクにならない形にする。
+  return inCell
+    .replace(/(?<=https?):(?=\/\/)/gi, "\\:")
+    .replace(/(?<=www)\./gi, "\\.");
 }
 
 // 行の頭で、見出し、引用、一覧、区切り線、表の区切りになる書き方を逃がす。
@@ -334,8 +340,11 @@ function assemble(segments: readonly Segment[], place: Place): string {
     if (next.startsWith("[")) {
       visible = visible.replace(/(?<!\\)((?:\\\\)*)!$/, "$1\\!");
     }
-    // リンクになっていない住所は、描き直すと自動リンクになり、直後の印まで住所に読まれる。空白を挟む。
-    if (next !== "" && /(?:www\.|:\/\/)[^ ]*$/.test(visible)) visible += " ";
+    // `<` の後ろに、空白を挟まず印が続くと、印の字まで含めて、メールの自動リンクに読まれうる。
+    // 後ろに `\` があれば、自動リンクにはならない。
+    if (next !== "") {
+      visible = visible.replace(/(?<!\\)((?:\\\\)*)<(?=[^\s<>\\]*$)/, "$1\\<");
+    }
     line += visible;
   };
   const endLine = () => {

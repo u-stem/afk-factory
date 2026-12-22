@@ -513,10 +513,17 @@ describe("markdownOfRenderedHtml: links and images", () => {
     expect(convert(html)).toBe("wow\\![link](https://example.com/z)");
   });
 
-  test("puts a space between an address that is not a link and what follows it", () => {
-    const html = `<p>http://z<code>a</code></p>`;
+  test("keeps an address that GitHub did not link from becoming a link", () => {
+    // 入力: <div>http://example.com/d\[x](y) www.example.com/e</div>
+    const html = `<div dir="auto">http://example.com/d\\[x](y) www.example.com/e</div>`;
 
-    expect(convert(html)).toBe("http://z `a`");
+    expect(convert(html)).toBe(
+      "http\\://example.com/d\\\\\\[x](y) www\\.example.com/e",
+    );
+  });
+
+  test("escapes an opening bracket that an element follows", () => {
+    expect(convert("<p>&lt;<code>@o&gt;</code></p>")).toBe("\\<`@o>`");
   });
 
   test("escapes no mark again that is already escaped", () => {
