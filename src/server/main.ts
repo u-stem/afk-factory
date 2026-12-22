@@ -89,6 +89,7 @@ import { createListSettingChanges } from "@/server/application/list-setting-chan
 import { createListWorkItems } from "@/server/application/list-work-items";
 import { createMoveWorkItem } from "@/server/application/move-work-item";
 import { createPauseInterruptedRuns } from "@/server/application/pause-interrupted-runs";
+import { createPauseLostRuns } from "@/server/application/pause-lost-runs";
 import { createPauseWorkItem } from "@/server/application/pause-work-item";
 import {
   createStopResumes,
@@ -2567,10 +2568,23 @@ function flushHeldRequests() {
   pullRequestReviewWatcher.flush();
 }
 
+// 流れがないのに進行中のまま残った実行(終わりを書けなかった実行)を、起こし直さずに一時停止にする。
+// 着手の見張りは、実行が終わるたびにも流れるので、枠は、流れが終わった直後に空く。
+const pauseLostRuns = createPauseLostRuns({
+  runs: runRepository,
+  workItems: repository,
+  cleanups: runCleanupRepository,
+  control,
+  clock: systemClock,
+  log: logLine,
+  logError,
+});
 const watchStart = createRequestableWatcher(
   "start the next work item",
   async () => {
     try {
+      // 保存先だけを読み書きするので、git の順番を待たない。着手より先に流し、空けた枠を同じ回で使えるようにする。
+      if (!stopped) pauseLostRuns();
       await gitTurn(async () => {
         if (stopped) return;
         try {

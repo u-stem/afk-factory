@@ -6,6 +6,10 @@ import { join } from "node:path";
 
 import { placeFakeCommand } from "@tools/test-support/fake-command.test-support";
 
+import { openDatabase } from "@/server/infrastructure/db/open-database";
+import { createSqliteRunRepository } from "@/server/infrastructure/db/sqlite-run-repository";
+import { createSqliteWorkItemRepository } from "@/server/infrastructure/db/sqlite-work-item-repository";
+
 // 本物の `main.ts` を本番モードで起動し、DB とデータのフォルダの片方だけを動かした起動が、何も作らずに断られることを確かめる。
 // `HOME` と `XDG_DATA_HOME` も使い捨てのフォルダにする。断る処理が壊れても、本物のデータの置き場に触れない。
 
@@ -530,5 +534,71 @@ describe("a start on a file that is not a database", () => {
 
   test("prints the message of the database", () => {
     expect(outcome?.stderr).toContain("file is not a database");
+  });
+});
+
+// 待ち受けの後に、進行中の項目と実行を DB に直に書く。起動時の手当ては終わっていて、流れもないので、
+// 一時停止になるのは、着手の見張りが、流れのない実行を立て直すときだけである。
+function addRunningRun(path: string): () => string | undefined {
+  const db = openDatabase(path, { backup: false });
+  const at = new Date();
+  createSqliteWorkItemRepository(db).add({
+    id: "item-a",
+    source: "ui",
+    title: "Title",
+    kind: "feature",
+    description: "",
+    productId: null,
+    repository: null,
+    status: "running",
+    createdAt: at,
+    updatedAt: at,
+  });
+  const runs = createSqliteRunRepository(db);
+  runs.add({
+    extensionRepository: null,
+    extensionSha: null,
+    id: "run-1",
+    workItemId: "item-a",
+    attempt: 1,
+    repository: "acme/web",
+    branch: "feature/afk-1",
+    startedAt: at,
+  });
+  return () => runs.findById("run-1")?.result;
+}
+
+describe("a running run without a flow on a real server", () => {
+  let root = "";
+  let server: Server | undefined;
+  let result: string | undefined;
+
+  beforeAll(async () => {
+    root = await makeRoot();
+    server = spawnServer(root);
+    const url = await listeningUrl(server);
+    const port = Number(new URL(url).port);
+    const key = (await Bun.file(accessKeyOf(root, port)).text()).trim();
+    const read = addRunningRun(join(root, "afk-factory.db"));
+    // 止めるのをやめる操作は、着手の見張りをすぐ流す。次の間隔を待たないために呼ぶ。
+    await fetch(`${url}api/factory/hold`, {
+      method: "DELETE",
+      headers: { Authorization: `Bearer ${key}` },
+    });
+    const giveUpAt = Date.now() + 10_000;
+    for (result = read(); result === "running" && Date.now() < giveUpAt;) {
+      await Bun.sleep(20);
+      result = read();
+    }
+  }, LISTENING_TIMEOUT_MS);
+
+  afterAll(async () => {
+    server?.kill("SIGKILL");
+    await server?.exited;
+    await rm(root, { recursive: true, force: true });
+  });
+
+  test("is paused by the start watcher", () => {
+    expect(result).toBe("paused");
   });
 });

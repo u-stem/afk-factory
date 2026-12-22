@@ -1,5 +1,8 @@
 import type { WorkItemRunSummary } from "@/client/features/work-items/api/work-items-api";
-import { isDecisionPauseReason } from "@/shared/run-failure-text";
+import {
+  isDecisionPauseReason,
+  STOP_GAVE_UP_TEXT,
+} from "@/shared/run-failure-text";
 import { STATUS_LABELS } from "@/shared/work-item-labels";
 import type { SectionId } from "@/shared/work-item-sections";
 
@@ -51,7 +54,7 @@ export function pausedRunHint(
   }
   // 自動進行が入っているのに、ファクトリーが再開しなかった回は、そのことと、「再開」で続けられることを伝える。
   if (run.stopResume === "gave_up") {
-    return "自動では再開しませんでした。「再開」を押すとこの回の続きから進めます。";
+    return `${STOP_GAVE_UP_TEXT}。「再開」を押すとこの回の続きから進めます。`;
   }
   if (!run.resumeRequested && run.pauseReason === "ci_files_changed") {
     return "承認するとこの回の続きから進めます。";

@@ -143,6 +143,7 @@ function attentionOf(
     gateReviewCount: 0,
     inputRequests: input.inputRequests ?? [],
     pausedRuns: input.pausedRuns ?? [],
+    stopResumes: input.stopResumes ?? new Map(),
     recentlyFinished: input.recentlyFinished ?? [],
     failedRevisions: input.failedRevisions ?? [],
     reportedRuns: input.reportedRuns ?? [],
@@ -590,6 +591,43 @@ describe("listAttention", () => {
           workItemNumber: 1,
         },
       ]);
+    });
+
+    test("lists the run that the factory gave up resuming by itself", () => {
+      const run = pausedRun({ id: "run-7", pauseReason: "factory_stopped" });
+
+      expect(
+        attentionOf({
+          pausedRuns: [run],
+          stopResumes: new Map([["run-7", "gave_up"]]),
+        }),
+      ).toEqual([
+        {
+          key: "paused:run-7",
+          kind: "decision_needed",
+          reason: "factory_stopped",
+          workItemId: "item-1",
+          title: "Title of item-1",
+          workItemNumber: 1,
+        },
+      ]);
+    });
+
+    test("leaves out the stopped run that the factory resumes by itself", () => {
+      const run = pausedRun({ id: "run-7", pauseReason: "factory_stopped" });
+
+      expect(
+        attentionOf({
+          pausedRuns: [run],
+          stopResumes: new Map([["run-7", "will_resume"]]),
+        }),
+      ).toEqual([]);
+    });
+
+    test("leaves out the stopped run that waits because auto-run is off", () => {
+      const run = pausedRun({ pauseReason: "factory_stopped" });
+
+      expect(attentionOf({ pausedRuns: [run] })).toEqual([]);
     });
 
     test("drops the run paused at the gate once the approval asked to resume", () => {
