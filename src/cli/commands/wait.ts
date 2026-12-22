@@ -41,6 +41,13 @@ export const POLL_MS = 5_000;
  */
 export const MAX_FAILING_MS = 60_000;
 
+/**
+ * サーバーが起こし直されたかもしれないときに、前に読んだ鍵を覚えておく長さ(ミリ秒)。
+ * サーバーがメモリにだけ持つ記録(PR の CI の結果、衝突の印、着手しなかった理由)は、起こし直すと空になる。
+ * 取り込みなどの後に、同じ鍵で戻るので、戻ったものを新しいと数えないためである。
+ */
+export const RESTART_GRACE_MS = 5 * 60_000;
+
 /** `--timeout` に書ける上限(分)。1日である。 */
 const MAX_TIMEOUT_MINUTES = 24 * 60;
 
@@ -66,7 +73,53 @@ type Snapshot = {
   /** 最新の実行。実行がなければ undefined。 */
   readonly latestRun: Run | undefined;
   readonly attention: readonly Factory["attention"][number][];
+  /** 動いているサーバーのコミット。分からなければ null。 */
+  readonly commit: string | null;
 };
+
+/** 人の出番と、確かめられる PR の鍵を覚えて、新しいものを見分ける。 */
+type KnownKeys = {
+  /** サーバーが起こし直されたかもしれないときに呼ぶ。今の鍵を、もう一度現れるまで、最長 `RESTART_GRACE_MS` 覚えておく。 */
+  readonly hold: () => void;
+  /** 読んだ鍵とサーバーのコミットを受けて、新しい鍵を返し、覚えている鍵を置き換える。コミットが変わっていれば、先に `hold` する。 */
+  readonly take: (
+    keys: readonly string[],
+    commit: string | null,
+  ) => ReadonlySet<string>;
+};
+
+// 前の回に読んだ鍵だけを覚える。消えて同じ鍵で戻ったものも、新しいものとして数えるためである。
+// 起こし直しの前後だけは、`held` に残した鍵を、新しいと数えない。
+function createKnownKeys(
+  now: () => number,
+  start: readonly string[],
+  startCommit: string | null,
+): KnownKeys {
+  let last = new Set(start);
+  let lastCommit = startCommit;
+  let held = new Set<string>();
+  let heldUntil = 0;
+  const hold = () => {
+    if (now() >= heldUntil) held.clear();
+    held = new Set([...held, ...last]);
+    heldUntil = now() + RESTART_GRACE_MS;
+  };
+  return {
+    hold,
+    take(keys, commit) {
+      if (commit !== lastCommit) hold();
+      lastCommit = commit;
+      if (now() >= heldUntil) held.clear();
+      const added = new Set(
+        keys.filter((key) => !last.has(key) && !held.has(key)),
+      );
+      last = new Set(keys);
+      // もう一度現れた鍵は、ふだんの扱いに戻す。
+      for (const key of keys) held.delete(key);
+      return added;
+    },
+  };
+}
 
 // `--timeout` の値を、ミリ秒にする。省けば undefined(上限なし)。
 function readTimeout(args: ParsedArgs): number | undefined {
@@ -103,6 +156,7 @@ async function read(
     attention: factory.attention.filter(
       (entry) => "workItemId" in entry && entry.workItemId === id,
     ),
+    commit: factory.version.commit,
   };
 }
 
@@ -151,7 +205,7 @@ function runChange(
  * 起きたとみなすのは、次の3つである。
  * - 項目の状態が変わった
  * - 最新の実行が始まったか、終わり方が変わった(修正の依頼の実行と、再レビューの実行を含む)
- * - 項目に、新しい人の出番が来た(前の回に読んだときからあった出番は数えない)
+ * - 項目に、新しい人の出番が来た(`added`。何を新しいとするかは、`createKnownKeys` が決める)
  *
  * 複数が同時に起きたときの `event` は、状態、実行、人の出番の順に選ぶ。
  * 文は、項目の番号と、今の状態で始める。状態が変わったときは、前の状態も添える。
@@ -161,9 +215,8 @@ function describeChange(
   item: WaitItem,
   before: Snapshot,
   after: Snapshot,
+  added: Snapshot["attention"],
 ): WaitResult | undefined {
-  const known = new Set(before.attention.map((entry) => entry.key));
-  const added = after.attention.filter((entry) => !known.has(entry.key));
   const changed = runChange(before.latestRun, after.latestRun);
   const statusChanged = before.status !== after.status;
   const status = statusChanged
@@ -259,6 +312,8 @@ async function poll<T>(
     /** 待った長さを測り始めた時刻。待ち始める前の読む要求の時間も、上限に数えるため。 */
     readonly startedAt: number;
     readonly read: () => Promise<T>;
+    /** 読み直しに失敗するたびに呼ぶ。 */
+    readonly failed: () => void;
     /** 読んだ今を受けて、待ち終えるなら真を返す。 */
     readonly settle: (now: T) => boolean;
     /** 待つ上限に達したときの失敗。 */
@@ -283,6 +338,7 @@ async function poll<T>(
     } catch (error) {
       // つながらないか、答えが遅いだけなら、次の回に読み直す。
       failingSince ??= readAt;
+      options.failed();
       if (context.io.clock.now() - failingSince >= MAX_FAILING_MS) {
         throw error;
       }
@@ -333,13 +389,18 @@ async function waitItem(
     { liveOnly: true },
   );
   // 前の回に読んだ材料。状態と最新の実行は、変われば返るので、待ち始めと同じである。
-  // 人の出番は、消えて同じ鍵で戻ったものも、新しい出番として数えるため、毎回置き換える。
   let last = start;
+  const keys = createKnownKeys(
+    () => context.io.clock.now(),
+    start.attention.map((entry) => entry.key),
+    start.commit,
+  );
   try {
     await poll(context, {
       timeoutMs,
       startedAt,
       read: () => read(context, item.id),
+      failed: keys.hold,
       settle: (now) => {
         if (now === undefined) {
           throw unfinished(
@@ -355,7 +416,16 @@ async function waitItem(
             WAIT_EXIT_CODES.deleted,
           );
         }
-        const result = describeChange(itemOf(now), last, now);
+        const added = keys.take(
+          now.attention.map((entry) => entry.key),
+          now.commit,
+        );
+        const result = describeChange(
+          itemOf(now),
+          last,
+          now,
+          now.attention.filter((entry) => added.has(entry.key)),
+        );
         if (result !== undefined) {
           step.clear();
           report(context, result);
@@ -424,9 +494,12 @@ type FactoryEvent = {
 
 // ファクトリーの状態から、比べる材料を読む。人の出番と、確かめられるようになった PR である。
 // 鍵は、それぞれの中で決まり、互いに重ならない(確かめられる PR の鍵は `checkable:` で始まる)。
-async function readFactoryEvents(context: Context): Promise<FactoryEvent[]> {
+async function readFactoryEvents(context: Context): Promise<{
+  readonly events: readonly FactoryEvent[];
+  readonly commit: string | null;
+}> {
   const factory = await context.api.getFactory();
-  return [
+  const events: readonly FactoryEvent[] = [
     ...factory.attention.map((entry) => ({
       key: entry.key,
       line: () => attentionLine(entry),
@@ -456,6 +529,7 @@ async function readFactoryEvents(context: Context): Promise<FactoryEvent[]> {
       }),
     })),
   ];
+  return { events, commit: factory.version.commit };
 }
 
 // 項目を指さずに、ファクトリー全体に、新しい人の出番が来るか、PR を確かめられるようになるまで待つ。
@@ -467,18 +541,26 @@ async function waitFactory(
   const startedAt = context.io.clock.now();
   const start = await readFactoryEvents(context);
   const step = context.screen.step(
-    `新しい人の出番と、確かめられる PR を待っています（今は${start.length}件）`,
+    `新しい人の出番と、確かめられる PR を待っています（今は${start.events.length}件）`,
     { liveOnly: true },
   );
-  // 前の回に読んだ鍵。消えて同じ鍵で戻ったものも、新しいものとして数えるため、毎回置き換える。
-  let known = new Set(start.map((entry) => entry.key));
+  const keys = createKnownKeys(
+    () => context.io.clock.now(),
+    start.events.map((entry) => entry.key),
+    start.commit,
+  );
   try {
     await poll(context, {
       timeoutMs,
       startedAt,
       read: () => readFactoryEvents(context),
+      failed: keys.hold,
       settle: (now) => {
-        const added = now.filter((entry) => !known.has(entry.key));
+        const newKeys = keys.take(
+          now.events.map((entry) => entry.key),
+          now.commit,
+        );
+        const added = now.events.filter((entry) => newKeys.has(entry.key));
         const [first, ...rest] = added;
         if (first !== undefined) {
           step.clear();
@@ -489,7 +571,6 @@ async function waitFactory(
           });
           return true;
         }
-        known = new Set(now.map((entry) => entry.key));
         return false;
       },
       timedOut: () =>

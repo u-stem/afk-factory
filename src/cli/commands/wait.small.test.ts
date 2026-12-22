@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 
-import { MAX_FAILING_MS, POLL_MS } from "@/cli/commands/wait";
+import { MAX_FAILING_MS, POLL_MS, RESTART_GRACE_MS } from "@/cli/commands/wait";
 import { WAIT_EVENTS, type WaitEvent } from "@/cli/commands/wait-result";
 import type { Io } from "@/cli/context";
 import {
@@ -39,6 +39,8 @@ type State = {
   readonly down?: boolean;
   /** 項目のタイトル。省けば、待ち始めのもの。 */
   readonly title?: string;
+  /** 動いているサーバーのコミット。省けば、待ち始めのもの。 */
+  readonly commit?: string;
 };
 
 const INPUT_NEEDED = {
@@ -90,14 +92,16 @@ async function wait(
     "GET /api/factory": () => {
       time += current().readMs ?? 0;
       if (current().down === true) throw new Error("Unable to connect");
-      return current().unreadable === true
-        ? json({ error: "Internal Server Error" }, 500)
-        : json(
-            factory({
-              attention: current().attention ?? [],
-              checkablePullRequests: current().checkable ?? [],
-            }),
-          );
+      if (current().unreadable === true) {
+        return json({ error: "Internal Server Error" }, 500);
+      }
+      const commit = current().commit;
+      const body = factory({
+        attention: current().attention ?? [],
+        checkablePullRequests: current().checkable ?? [],
+        ...(commit === undefined ? {} : { version: { commit, tag: null } }),
+      });
+      return json(body);
     },
     "GET /api/work-items/done?limit=1000": () => {
       time += listMs;
@@ -399,14 +403,25 @@ describe("afkctl wait", () => {
     },
   );
 
-  test.each(["0s", "86401s", "1441m", "24.1h", "1d", "9 m", "m", "1h30m"])(
-    "exits with 2 for --timeout %s",
-    async (value) => {
-      const result = await wait([{}], [`--timeout=${value}`]);
+  test.each([
+    "0s",
+    "86401s",
+    "1441m",
+    "24.1h",
+    "1d",
+    "9 m",
+    "m",
+    "1h30m",
+    "1e3",
+    " 9",
+    "9 ",
+    ".",
+    "5.",
+  ])("exits with 2 for --timeout %s", async (value) => {
+    const result = await wait([{}], [`--timeout=${value}`]);
 
-      expect(result.code).toBe(2);
-    },
-  );
+    expect(result.code).toBe(2);
+  });
 
   test.each([
     ["90s", 90_000],
@@ -923,5 +938,78 @@ describe("afkctl wait --json", () => {
     const result = await wait(states, ["--json"]);
 
     expect([result.code, result.stdout]).toEqual([code, ""]);
+  });
+});
+
+// サーバーが起こし直されると、サーバーが覚えている間だけの記録(CI の結果、衝突の印など)は空になり、後で同じ鍵で戻る。
+describe.each([
+  ["with an item", "16"],
+  ["without an item", null],
+] as const)("afkctl wait across a restart of the server, %s", (_, ref) => {
+  const KNOWN = [INPUT_NEEDED];
+  const OTHER = {
+    ...INPUT_NEEDED,
+    key: "input:0192ce07-3333-7000-8000-000000000002",
+  };
+
+  test.each<[string, readonly State[]]>([
+    [
+      "a read failed",
+      [{ attention: KNOWN }, { unreadable: true }, {}, { attention: KNOWN }],
+    ],
+    [
+      "the version changed",
+      [
+        { attention: KNOWN },
+        { commit: "b".repeat(40) },
+        { commit: "b".repeat(40), attention: KNOWN },
+      ],
+    ],
+    [
+      "it came back a few minutes later",
+      [
+        { attention: KNOWN },
+        { unreadable: true },
+        { readMs: RESTART_GRACE_MS - 4 * POLL_MS },
+        { attention: KNOWN },
+      ],
+    ],
+  ])(
+    "does not count what was known when %s and it comes back",
+    async (_name, states) => {
+      const result = await wait(states, ["--timeout", "10"], ref);
+
+      expect(result.code).toBe(3);
+    },
+  );
+
+  test.each<[string, readonly State[]]>([
+    [
+      "the time for it to come back has passed",
+      [
+        { attention: KNOWN },
+        { unreadable: true },
+        { readMs: RESTART_GRACE_MS },
+        { attention: KNOWN },
+      ],
+    ],
+    [
+      "it was seen again after the restart and left once more",
+      [
+        { attention: KNOWN },
+        { unreadable: true },
+        { attention: KNOWN },
+        {},
+        { attention: KNOWN },
+      ],
+    ],
+    [
+      "something else was added after the restart",
+      [{ attention: KNOWN }, { unreadable: true }, { attention: [OTHER] }],
+    ],
+  ])("counts it when %s", async (_name, states) => {
+    const result = await wait(states, ["--timeout", "10"], ref);
+
+    expect(result.code).toBe(0);
   });
 });
