@@ -369,14 +369,14 @@ export type InvestigationOutput =
 const AUDIT_TITLE_PREFIX = "マージ済みの PR の監査: ";
 
 /**
- * 監査の見本の報告。「指摘あり」で、重さ付きの指摘を2件持つ。
+ * 監査の見本の報告。「指摘あり」で、重さ付きの指摘を3件持つ。直す所が「プロダクトのコード」か「両方」の指摘は、「不具合の項目を足す」が出る。
  * 指摘の本文の先頭の3行(防げた段、直す所、改善案)は、サーバーの `attributionInstructions`(`src/server/domain/audit-attribution.ts`)が頼む形と同じである。
  */
 const AUDIT_REPORT: FixtureReport = {
   overview:
     "マージされた PR の差分を、元の作業項目の頼みと照らして読みました。送料の判定と、その単体テストを中心に見ています。",
   conclusion:
-    "指摘あり。頼まれていない変更が1件混ざり、テストの期待値が実装に合わせて書き換えられています。",
+    "指摘あり。頼まれていない変更が1件混ざり、テストの期待値が実装に合わせて書き換えられています。送料の判定には、境界の抜けもあります。",
   confidence: "medium",
   confidenceReason:
     "差分とテストを読んで確かめたが、変更を動かして再現してはいない。",
@@ -409,6 +409,19 @@ const AUDIT_REPORT: FixtureReport = {
         "直し方の提案: 別の PR に分ける。",
       ].join("\n"),
       references: ["src/cart/summary.tsx:3"],
+    },
+    {
+      title: "【中】割引後の小計が5,000円ちょうどのとき、送料が付く",
+      body: [
+        "防げた段: 検証",
+        "直す所: プロダクトのコード",
+        "改善案: なし",
+        "",
+        "送料無料の判定が「5,000円を超える」になっていて、5,000円ちょうどの注文に、送料が付きます。",
+        "",
+        "直し方の提案: 判定を「5,000円以上」にし、境界の値のテストを足す。",
+      ].join("\n"),
+      references: ["src/shipping/fee.ts:9"],
     },
   ],
   scope: [

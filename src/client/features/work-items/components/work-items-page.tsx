@@ -8,7 +8,7 @@ import { Phrases } from "@/client/components/phrases";
 import { Button } from "@/client/components/ui/button";
 import type { WorkItemSummary } from "@/client/features/work-items/api/work-items-api";
 import { AddWorkItemButton } from "@/client/features/work-items/components/add-work-item-button";
-import { DoneReviewsSwitch } from "@/client/features/work-items/components/done-reviews-switch";
+import { DoneFilterSelect } from "@/client/features/work-items/components/done-filter-select";
 import {
   EmptyState,
   ListOrEmpty,
@@ -29,6 +29,7 @@ import type { ProductOption } from "@/client/features/work-items/lib/work-item-p
 import {
   DONE_CAPPED_TEXT,
   doneListEnd,
+  type DoneView,
 } from "@/client/features/work-items/lib/work-item-views";
 import { useMinuteClock } from "@/client/hooks/use-minute-clock";
 import { usePrefersReducedMotion } from "@/client/hooks/use-reduced-motion";
@@ -166,8 +167,8 @@ export function OpenWorkItems({
  * `products` は生きているプロダクトの一覧で、行のプロダクト名を引くのに使う。プロダクトのページでは空にする。
  * `inProduct` は、プロダクトのページか。空の表示の文を決めるのに使う。
  * `firstRun` は、作業項目がまだ1件もないか(`isFirstRun`)。空の表示の文を決めるのに使う。
- * `finishedCount` は、同じ範囲の終わった項目の数(レビューと監査も数える)。0 なら、切り替えても何も出ないので、入切を置かない。
- * `showsReviewsAndAudits` は、`items` がレビューと監査も含めて読んだものか。`onShowsReviewsAndAuditsChange` は、入切を押したときに、並べるかを受け取って読み直す関数。
+ * `finishedCount` は、同じ範囲の終わった項目の数(レビューと監査も数える)。0 なら、切り替えても何も出ないので、選択欄を置かない。
+ * `view` は、`items` に並べたもの(`DONE_VIEWS`)。`onViewChange` は、選び直したものを受け取って読み直す関数。
  * `limit` は読んだ件数で、`hasMore` は、その後に続きがあるか。続きがあれば、一覧の下に「さらに表示」を置く。
  * `onShowMore` は、読む件数を受け取って読み直す関数。件数は URL に置き(読み直しと「戻る」で同じ件数を読むため)、読み終えると `limit` に届く。
  */
@@ -177,8 +178,8 @@ export function DoneWorkItems({
   inProduct,
   firstRun,
   finishedCount,
-  showsReviewsAndAudits,
-  onShowsReviewsAndAuditsChange,
+  view,
+  onViewChange,
   limit,
   hasMore,
   onShowMore,
@@ -188,8 +189,8 @@ export function DoneWorkItems({
   inProduct: boolean;
   firstRun: boolean;
   finishedCount: number;
-  showsReviewsAndAudits: boolean;
-  onShowsReviewsAndAuditsChange: (next: boolean) => void;
+  view: DoneView;
+  onViewChange: (next: DoneView) => void;
   limit: number;
   hasMore: boolean;
   onShowMore: (limit: number) => void;
@@ -215,15 +216,15 @@ export function DoneWorkItems({
     reordering: false,
   };
   return (
-    // 入切は、一覧と空の表示の上の余白に重ねる。行を足すと、空の表示の位置が、ほかのタブとずれるため。
-    // `flow-root` で、中の上の余白(`mt-9`)が枠の外へ抜けて、入切が下がるのを防ぐ。
+    // 並べる項目の選択欄は、すぐ上のタブの行の右端に重ねる。本文に行を足すと、一覧と空の表示の位置が、ほかのタブとずれるため。
+    // `flow-root` で、中の上の余白(`mt-9`)が枠の外へ抜けて、選択欄が下がるのを防ぐ。
     <div className="relative flow-root">
       {finishedCount > 0 && (
-        <DoneReviewsSwitch
-          shown={showsReviewsAndAudits}
+        <DoneFilterSelect
+          shown={view}
           onChange={(next) => {
             forget();
-            onShowsReviewsAndAuditsChange(next);
+            onViewChange(next);
           }}
         />
       )}
@@ -235,7 +236,7 @@ export function DoneWorkItems({
               inProduct,
               firstRun,
               finishedCount,
-              showsReviewsAndAudits,
+              view,
             })}
           />
         }

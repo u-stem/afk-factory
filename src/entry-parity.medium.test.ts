@@ -342,6 +342,7 @@ const MCP_USE_CASES: McpUseCases = {
   getRepeatedFailuresByKind: unused,
   stopAutoRun: unused,
   findWorkItemIdByNumber: unused,
+  isAlreadyDone: unused,
 };
 
 const ROW_FILE = "src/entry-parity.medium.test.ts";
@@ -624,7 +625,7 @@ const TOOL_ROW = /^\| `([a-z_]+)`/gm;
 // docs/guide/mcp.md の「ツール」の下の、`###` の見出し。
 const TOOL_HEADINGS = {
   readOnly: "読むだけのツール",
-  spend: "費用がかかるツール",
+  outward: "実行や GitHub に届くツール",
   write: "書き込むツール",
   destructive: "消すか、止めるツール",
 } as const;
@@ -656,11 +657,11 @@ function toolsByHeading(section: string): Map<string, Set<string>> {
   return groups;
 }
 
-// 合図が決める、ツールを載せる見出し。読むだけ、費用がかかる、消す、のどれでもなければ、書き込む。
+// 合図が決める、ツールを載せる見出し。読むだけ、消す、外に出る、のどれでもなければ、書き込む。
 function headingOf(annotations: ListedTool["annotations"]): string {
   if (annotations.readOnlyHint === true) return TOOL_HEADINGS.readOnly;
-  if (annotations.openWorldHint === true) return TOOL_HEADINGS.spend;
   if (annotations.destructiveHint === true) return TOOL_HEADINGS.destructive;
+  if (annotations.openWorldHint === true) return TOOL_HEADINGS.outward;
   return TOOL_HEADINGS.write;
 }
 

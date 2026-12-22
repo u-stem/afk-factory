@@ -12,6 +12,7 @@ import {
   addedToastMessage,
   type AddFormValues,
   changeKind,
+  createDefectForm,
   createEmptyForm,
   createSeededForm,
   reconcileKind,
@@ -93,7 +94,7 @@ const NO_DRAFT = {
  *
  * - `draft`: 通常のダイアログ。入力は下書きとして localStorage に残り、開くたびに戻る
  * - `seed`: 用意した入力から開くダイアログ。開くたびに `seed` から作り、閉じたら捨てる。`seed` は、開く前は undefined
- *   `destination` は、使える設定の行き先(`liveDestination`)。あれば、そのプロダクトとリポジトリを初めに選ぶ。なければ、選ばない
+ *   `destination` は、使える設定の行き先(`liveDestination`)。改善案からの入力だけが使う。あれば、そのプロダクトとリポジトリを初めに選ぶ。なければ、選ばない
  */
 export type AddOrigin =
   | { readonly kind: "draft" }
@@ -129,9 +130,12 @@ export type AddedNotice = { readonly id: string; readonly title: string };
  * @param setups 登録したリポジトリごとの、設定のファイルの有無と、終わっていない初期設定の項目の有無。選べる種別を絞るのに使う。
  *   絞りは案内で、保存の可否はサーバーが決める。一覧そのものが読めていない(null)ときは、絞らず、理由の文も出さず、戻した下書きの種別も替えない。
  *   一覧が読めていて、選んだリポジトリがその中にないときは、設定のファイルをまだ読んでいないものとして絞る。
- * @param origin 入力の出どころ。`seed` のときは、下書きに触れず、開くたびに用意した入力から始める。種別は、選べるなら「改善」にする(`createSeededForm`)。
- *   行き先(`destination`)があれば、そのプロダクトとリポジトリを選んで始める。種別が選べるかは、そのリポジトリで決める。
+ * @param origin 入力の出どころ。`seed` のときは、下書きに触れず、開くたびに用意した入力から始める。
+ *   改善案からの入力は、種別を、選べるなら「改善」にする(`createSeededForm`)。
+ *   行き先(`destination`)があれば、そのプロダクトとリポジトリを選んで始める。
  *   保存に成功したら、結ぶ改善案の番号(`seed.auditProposal`)を送る。
+ *   監査の指摘からの入力は、種別を、選べるなら「不具合」にし、原因の項目と、監査の項目のプロダクトとリポジトリを選んで始める(`createDefectForm`)。改善案には結ばない。
+ *   どちらも、種別が選べるかは、選んで始めるリポジトリで決める。
  * @returns 入力とエラー、それらを変える関数、フォーカスを移す先の要素を登録する `elements`。
  *   `productId` は、画面に出し、保存に送るプロダクト(選んでいなければ初期値)。`setProduct` で選ぶ。
  *   選んだプロダクトが消えていて保存に失敗したときは、未定を選んだことにする(`undecideDeletedProduct`)。
@@ -240,21 +244,32 @@ export function useAddWorkItemForm(
     if (open && discarding.current) resetInputs();
   }, [open]);
 
+  // 用意した入力から、初めの入力を作る。
+  // 選んで始めるリポジトリがあるときは、種別が選べるかも、そのリポジトリで決める。今の入力のリポジトリでは決めない。
+  const seededValues = (from: AddSeed): AddFormValues => {
+    const choosableAt = (placement: Destination | undefined) =>
+      placement === undefined
+        ? availability.choosable
+        : choosableKindsAt(placement, setups, products);
+    if (from.from === "proposal") {
+      return createSeededForm(from, choosableAt(destination), destination);
+    }
+    const { productId: product, repository: chosen } = from;
+    const placement =
+      product === null || chosen === null
+        ? undefined
+        : { productId: product, repository: chosen };
+    return createDefectForm(from, choosableAt(placement));
+  };
+
   // 開いたときに、別のタブでの下書きの変化を取り込み、プロダクトの選択を整える(settleProductOnOpen)。
   // 前の開き方の選択が一瞬でも描かれないよう、描画の前(レイアウトの段階)で済ませる。
   // 用意した入力から開くときは、下書きを読まず、入力を用意した入力から作り直す。前の開き方で手を入れた分は、捨てる。
   useLayoutEffect(() => {
     if (!open) return;
     if (seeded) {
-      // 入力を用意する前の描画では、何もしない。空の入力のまま見せ、案に結ばない項目を足してしまわないよう、保存も断る(`save`)。
-      if (seed !== undefined) {
-        // 行き先を選んで始めるときは、種別が選べるかも、その行き先のリポジトリで決める。今の入力のリポジトリ(選んでいない)では決めない。
-        const choosable =
-          destination === undefined
-            ? availability.choosable
-            : choosableKindsAt(destination, setups, products);
-        setValues(createSeededForm(seed, choosable, destination));
-      }
+      // 入力を用意する前の描画では、何もしない。空の入力のまま見せ、案や原因の項目に結ばない項目を足してしまわないよう、保存も断る(`save`)。
+      if (seed !== undefined) setValues(seededValues(seed));
       return;
     }
     const read: DraftRead<AddFormValues> = writeFailed.current
@@ -338,7 +353,7 @@ export function useAddWorkItemForm(
     // 保存の途中は、次の保存を受け付けない。状態は描画まで反映されないので、ref で見る。
     // 追加して閉じる動きの間も、入力が残っているので受け付けない。同じ項目が二重に入るため。
     if (saveState.isSaving() || discarding.current) return;
-    // 用意した入力から開くダイアログは、入力が届くまで保存しない。案に結ばない項目を足してしまうため。
+    // 用意した入力から開くダイアログは、入力が届くまで保存しない。案や原因の項目に結ばない項目を足してしまうため。
     if (seeded && seed === undefined) return;
     const sessionOf = saveState.startSaving();
     // 保存中の状態を、閉じる動きの後まで残すか(useSaveState が下ろす)。保存に成功して閉じるときと、閉じた後に届いた結果を見せないときに残す。
@@ -357,7 +372,9 @@ export function useAddWorkItemForm(
         // 選べない種別の入力は、選びが残っていても送らない。選んでいなければ、種別の既定を使う。
         pattern: patternOfKind(submitted.kind, submitted.pattern),
         // 改善案の行から足すときだけ、案に結ぶ。
-        ...(seed === undefined ? {} : { auditProposal: seed.auditProposal }),
+        ...(seed?.from === "proposal"
+          ? { auditProposal: seed.auditProposal }
+          : {}),
       });
       if (result.ok) {
         const title = submitted.title.trim();
@@ -397,7 +414,7 @@ export function useAddWorkItemForm(
             closing = saveState.holdIfClosed();
             return;
           }
-          // 用意した入力から開くダイアログは、空に戻して開いたままにしない。次の保存が、同じ案に結んだ項目を、もう1つ足してしまうため。
+          // 用意した入力から開くダイアログは、空に戻して開いたままにしない。次の保存が、同じ案や指摘の項目を、もう1つ足してしまうため。
           // 追加した入力のまま開き直されているので、追加できたことを知らせて、閉じる。入力は、閉じる動きが終わってから捨てる。
           if (seeded) {
             afterClose.current = afterAdded(title, result.id);

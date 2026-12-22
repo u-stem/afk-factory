@@ -251,6 +251,17 @@ describe("push", () => {
     });
   });
 
+  // 切った push は、GitHub の側では通っていることがある。全体の時間の上限だけで諦める。
+  test("puts no stall limit on the push", async () => {
+    await host({ env: wrappedGitEnv() }).push(pushInput());
+
+    expect(
+      recorded("git-env")
+        .split("\n")
+        .filter((line) => line.startsWith("ARGS ") && line.includes(" push ")),
+    ).toEqual([expect.not.stringContaining("http.lowSpeed")]);
+  });
+
   test("puts the reason git printed in the detail", async () => {
     await host().push(pushInput());
     gitOk(["commit", "--quiet", "--amend", "--message", "rewritten"], work);

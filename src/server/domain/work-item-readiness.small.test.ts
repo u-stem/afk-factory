@@ -8,6 +8,7 @@ import {
   factoryReadinessItems,
   isReady,
   READINESS_LIMITS,
+  READINESS_MCP_LIMIT,
   type WorkItemReadiness,
 } from "@/server/domain/work-item-readiness";
 
@@ -96,6 +97,12 @@ describe("READINESS_LIMITS", () => {
     expect([READINESS_LIMITS.timeoutMs, READINESS_LIMITS.budgetUsd]).toEqual([
       90_000, 0.5,
     ]);
+  });
+});
+
+describe("READINESS_MCP_LIMIT", () => {
+  test("stops the agent before a client gives up on the call after 60 seconds", () => {
+    expect(READINESS_MCP_LIMIT.timeoutMs).toBe(50_000);
   });
 });
 

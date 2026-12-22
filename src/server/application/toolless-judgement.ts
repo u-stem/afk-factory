@@ -102,8 +102,19 @@ export type ToollessJudgementSpec<Answer> = {
      * `timeoutMs * JUDGEMENT_SCRATCH_STALE_MARGIN` は `JUDGEMENT_SCRATCH_STALE_MS` を超えてはならない。
      */
     readonly timeoutMs: number;
+    /**
+     * 判断を終えていたい時刻(UTC のミリ秒)。
+     *
+     * 起こす直前に、ここまでの残りと `timeoutMs` の短いほうを、エージェントが使える時間にする。
+     * 残りが `MIN_LAUNCH_MS` に満たなければ、起こさずに `timed_out` を返す(診断の名前は `no_time_left`)。
+     * 省くと、`timeoutMs` をそのまま使う。
+     */
+    readonly deadlineMs?: number;
   };
 };
+
+// 期限のある判断で、エージェントを起こすのに要る残り時間(ミリ秒)。これより短いと、答えを受け取る前に止めることになり、費用だけがかかる。
+const MIN_LAUNCH_MS = 5_000;
 
 /**
  * エージェントの判断を使えなかった理由。
@@ -187,6 +198,7 @@ const DETAIL_LOG_LENGTH = 500;
  * 止める頼みは、ログインを読む間と、場所と拡張を用意する間にも来うる。起こす前に、その後ろの最後の await を過ぎてから、もう一度確かめる。
  * 動いている判断は、止めない。
  * 判断の始まりから終わりまでは、動いているものとして数える(`inFlight`)。子のプロセスを持たない待ちの間も、更新の前の確かめが見落とさないため。
+ * 期限(`limits.deadlineMs`)を渡すと、起こす前にかかった時間を、エージェントが使える時間から引く。
  * 使えると分かったら、起こす前に `beforeLaunch` を呼ぶ。偽が返れば、起こさずに返す。
  * 呼んだ後に止める頼みが来て起こさなかったときは、`beforeLaunch` が書いた印を、呼ぶ側が消す。結果が `held` なら、印を消す。
  * 止める合図が出ていたら、時間のかかる読み出しの前と後で、起こさずに返す。頼んだ側は、もう答えを待っていない。
@@ -251,6 +263,18 @@ async function judge<Answer>(
     if (deps.hold.active()) {
       return notJudged("held", untracedOutcome("held"));
     }
+    // 期限までの残りは、起こす前の最後の await を過ぎてから数える。ログインの読み出しと用意にかかった時間を引くため。
+    const { deadlineMs } = spec.limits;
+    const timeoutMs =
+      deadlineMs === undefined
+        ? spec.limits.timeoutMs
+        : Math.min(
+            spec.limits.timeoutMs,
+            deadlineMs - deps.clock.now().getTime(),
+          );
+    if (deadlineMs !== undefined && timeoutMs < MIN_LAUNCH_MS) {
+      return notJudged("timed_out", untracedOutcome("no_time_left"));
+    }
     // 実行の外の起動なので、実行が写した設定はない。起こす時点の設定で選ぶ。
     const choice = launchChoiceOf(deps.settings.get(), spec.purpose);
     const request: AgentRequest = {
@@ -262,7 +286,7 @@ async function judge<Answer>(
       model: choice.model,
       effort: choice.effort,
       budgetUsd: spec.limits.budgetUsd,
-      timeoutMs: spec.limits.timeoutMs,
+      timeoutMs,
       resumeSessionId: null,
       // 続けない起動なので、セッションの記録は残さない。判断に渡した文を、ログインのフォルダに残さないため。
       persistSession: false,

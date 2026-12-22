@@ -1,6 +1,9 @@
 import type { z } from "zod";
 
-import type { SplitFailure } from "@/server/domain/metrics-series";
+import {
+  MAX_SERIES_BUCKETS,
+  type SplitFailure,
+} from "@/server/domain/metrics-series";
 import type { FieldError } from "@/server/domain/validation";
 import type { ConflictReason } from "@/server/presentation/conflict-reasons";
 
@@ -8,6 +11,13 @@ import type { ConflictReason } from "@/server/presentation/conflict-reasons";
 export type InvalidType = {
   readonly field: string;
   readonly code: "invalid_type";
+};
+
+// 区切った期間の数字の、区切りが多すぎること。形は正しいので、形の違いとは分ける。`max` は、区切りの数の上限。
+type TooManyBuckets = {
+  readonly field: string;
+  readonly code: "too_many_buckets";
+  readonly max: number;
 };
 
 // 400 の本文の1件。業務の決まりのエラーに、形の違いを足したもの。
@@ -47,13 +57,14 @@ export function toInvalidTypes(error: z.ZodError): InvalidType[] {
  * 始まりが終わり(今日)より後なら終わりの欄、区切りが多すぎるなら始まりの欄の誤りにする。
  *
  * @param reason ユースケースが返した理由。
- * @returns 400 の本文の `errors`。形の違いと同じ形にそろえる。
+ * @returns 400 の本文の `errors`。始まりと終わりの順は形の違いと同じ形にし、区切りの多すぎは上限を添える。
  */
-export function seriesFailureErrors(reason: SplitFailure): InvalidType[] {
+export function seriesFailureErrors(
+  reason: SplitFailure,
+): (InvalidType | TooManyBuckets)[] {
   return [
-    {
-      field: reason === "since_after_until" ? "until" : "since",
-      code: "invalid_type",
-    },
+    reason === "since_after_until"
+      ? { field: "until", code: "invalid_type" }
+      : { field: "since", code: reason, max: MAX_SERIES_BUCKETS },
   ];
 }

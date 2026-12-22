@@ -113,10 +113,13 @@ type MetricsSeriesQuery = {
   >["query"]["by"];
 };
 
-/** 区切った期間の数字の結果。`invalid` は、区切りが多すぎるか、始まりが今日より後であること。 */
+/** 区切った期間の数字の結果。`invalid` は、区切りが多すぎるか、始まりが今日より後であること。CLI は、誤りの欄だけを読む。 */
 type MetricsSeriesResult =
   | { readonly kind: "ok"; readonly series: MetricsSeries }
-  | { readonly kind: "invalid"; readonly errors: FieldErrors };
+  | {
+      readonly kind: "invalid";
+      readonly errors: readonly { readonly field: string }[];
+    };
 
 /** 繰り返している失敗の結果。`invalid` は、サーバーが断った問い合わせ(claude の版の形)。 */
 type RepeatedFailuresResult =
@@ -449,7 +452,9 @@ const ACTION_RULES = { ...BODY_SENT_RULES, 409: CONFLICT };
 
 // 400。本文の `errors` が、欄ごとの誤り。
 // `errors` が並びでない本文は、読み方の失敗として投げる。`resultOf` が、想定外の応答にする。
-function invalidOf(body: { readonly errors: FieldErrors }) {
+function invalidOf<Errors extends readonly unknown[]>(body: {
+  readonly errors: Errors;
+}) {
   if (!Array.isArray(body.errors)) {
     throw new TypeError("The body of the 400 has no errors array");
   }

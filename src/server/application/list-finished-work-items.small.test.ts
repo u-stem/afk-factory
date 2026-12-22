@@ -119,18 +119,27 @@ describe("createListFinishedWorkItems", () => {
     expect(queries).toEqual([{ limit: 51, productId: "p" }]);
   });
 
-  test("asks the repository to leave reviews and audits out", () => {
+  test("asks the repository for one group", () => {
     const { listFinishedWorkItems, queries } = setUp([]);
 
     listFinishedWorkItems({
       limit: 50,
       productId: undefined,
-      excludeReviewsAndAudits: true,
+      group: "reviews",
     });
 
     expect(queries).toEqual([
-      { limit: 51, productId: undefined, excludeReviewsAndAudits: true },
+      { limit: 51, productId: undefined, group: "reviews" },
     ]);
+  });
+
+  test("passes the position to continue from to the repository", () => {
+    const { listFinishedWorkItems, queries } = setUp([]);
+    const after = { finishedAt: new Date(0), number: 4 };
+
+    listFinishedWorkItems({ limit: 8, productId: undefined, after });
+
+    expect(queries).toEqual([{ limit: 9, productId: undefined, after }]);
   });
 
   test("passes the search words to the repository", () => {
