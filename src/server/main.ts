@@ -167,6 +167,11 @@ import { AGENT_TELEMETRY_PATH } from "@/server/domain/agent-telemetry";
 import { EXTENSION_TEMPLATE_FILES } from "@/server/domain/extension-repository";
 import { localNamesOf } from "@/server/domain/local-names";
 import { releaseVersionOf } from "@/server/domain/release-tag";
+import {
+  accessKeyPath,
+  ensureAccessKey,
+  removeAccessKeyOnExit,
+} from "@/server/infrastructure/access-key";
 import { createAfkctlUpdateStarter } from "@/server/infrastructure/afkctl/afkctl-update-starter";
 import { createAfkctlUpdater } from "@/server/infrastructure/afkctl/afkctl-updater";
 import {
@@ -200,6 +205,7 @@ import { createWorkLogReader } from "@/server/infrastructure/agent/work-log-read
 import { createCaffeinateSleepGuard } from "@/server/infrastructure/caffeinate/caffeinate-sleep-guard";
 import {
   ensureFactoryDirs,
+  resolveDataHome,
   resolveFactoryDirs,
 } from "@/server/infrastructure/data-dir";
 import { createDataLocationSource } from "@/server/infrastructure/data-location";
@@ -686,6 +692,31 @@ function takeDatabaseLockOrExit(path: string): DatabaseLock | undefined {
 }
 
 const databaseLock = takeDatabaseLockOrExit(databasePath);
+
+// アクセスキーは、待ち受けのポートごとに持つ(`access-key.ts`)。作れなければ、起動を止める。
+function prepareAccessKeyOrExit(listeningPort: number): void {
+  const path = accessKeyPath(
+    resolveDataHome(process.env, homedir()),
+    listeningPort,
+  );
+  try {
+    ensureAccessKey(path);
+  } catch (error) {
+    console.error(
+      `Failed to prepare the access key at ${path}: ${error instanceof Error ? error.message : String(error)}`,
+    );
+    process.exit(1);
+  }
+  // `PORT=0` のポートは起動のたびに変わるので、鍵は終わるときに消す。
+  if (port === 0) {
+    removeAccessKeyOnExit(globalThis, path, (listener) => {
+      process.on("exit", listener);
+    });
+  }
+}
+
+// ポートが決まっていれば、DB を開く前に用意する。失敗した起動が、マイグレーションを当てないようにするため。
+if (port !== 0) prepareAccessKeyOrExit(port);
 
 const db = openOrExit(databasePath);
 Reflect.set(globalThis, DATABASE_SLOT, db.$client);
@@ -2372,6 +2403,8 @@ function serveOrExit() {
 }
 
 const server = serveOrExit();
+// `PORT=0` のポートは、待ち受けて初めて分かる。ここまで同期で進むので、鍵の前に要求は処理されない。
+if (port === 0) prepareAccessKeyOrExit(server.port ?? port);
 // `PORT=0` のときは、OS が選んだポートに、持ち主の情報を直す。
 if (databaseLock !== undefined) {
   writeHolderOrWarn(databaseLock, holderOf(server.port ?? port), console.warn);

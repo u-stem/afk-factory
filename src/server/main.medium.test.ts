@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
-import { mkdir, mkdtemp, readdir, rm } from "node:fs/promises";
+import { mkdir, mkdtemp, readdir, rm, stat } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -271,4 +271,107 @@ describe("a start that stops after it took the lock", () => {
       await Bun.file(join(root, "afk-factory.db.lock.json")).exists(),
     ).toBe(false);
   });
+});
+
+// アクセスキーの場所。サーバーの `XDG_DATA_HOME` の下に、ポートごとに置く。
+function accessKeyOf(root: string, port: number): string {
+  return join(root, "xdg", "afk-factory", "access-keys", String(port));
+}
+
+describe("the access key of a server on a port the OS chose", () => {
+  let root = "";
+  let mode: number | undefined;
+  let text = "";
+  let left = true;
+
+  beforeAll(async () => {
+    root = await makeRoot();
+    const server = spawnServer(root);
+    try {
+      await untilListening(server);
+      const holder = await Bun.file(
+        join(root, "afk-factory.db.lock.json"),
+      ).json();
+      const path = accessKeyOf(root, holder.port);
+      mode = (await stat(path)).mode & 0o777;
+      text = await Bun.file(path).text();
+      server.kill("SIGTERM");
+      await server.exited;
+      left = await Bun.file(path).exists();
+    } finally {
+      server.kill("SIGKILL");
+    }
+  }, LISTENING_TIMEOUT_MS);
+
+  afterAll(async () => {
+    await rm(root, { recursive: true, force: true });
+  });
+
+  test("is under the data home while the server listens", () => {
+    expect(text).toMatch(/^[A-Za-z0-9_-]{43}\n$/);
+  });
+
+  test("is readable by its owner only", () => {
+    expect(mode).toBe(0o600);
+  });
+
+  test("is removed when the server is stopped", () => {
+    expect(left).toBe(false);
+  });
+});
+
+describe.each([
+  ["a key can be written", false],
+  ["a folder is in the way", true],
+])("a start on a fixed port when %s", (_case, blocked) => {
+  let root = "";
+  let stderr = "";
+  let port = 0;
+  let created = false;
+  let database = false;
+  let listener: ReturnType<typeof Bun.serve> | undefined;
+
+  beforeAll(async () => {
+    root = await makeRoot();
+    // ポートを先に使い、待ち受けより前に鍵を用意することを、固定のポートなしで確かめる。
+    listener = Bun.serve({
+      hostname: "127.0.0.1",
+      port: 0,
+      fetch: () => new Response(""),
+    });
+    port = listener.port ?? 0;
+    if (blocked) await mkdir(accessKeyOf(root, port), { recursive: true });
+    const server = spawnServer(root, { PORT: String(port) });
+    try {
+      [stderr] = await Promise.all([
+        new Response(server.stderr).text(),
+        server.exited,
+      ]);
+    } finally {
+      server.kill("SIGKILL");
+    }
+    created = await Bun.file(accessKeyOf(root, port)).exists();
+    database = await Bun.file(join(root, "afk-factory.db")).exists();
+  }, LISTENING_TIMEOUT_MS);
+
+  afterAll(async () => {
+    await listener?.stop(true);
+    await rm(root, { recursive: true, force: true });
+  });
+
+  if (blocked) {
+    test("says which key could not be prepared", () => {
+      expect(stderr).toContain(
+        `Failed to prepare the access key at ${accessKeyOf(root, port)}: `,
+      );
+    });
+
+    test("stops before it opens the database", () => {
+      expect(database).toBe(false);
+    });
+  } else {
+    test("has the key before it listens", () => {
+      expect(created).toBe(true);
+    });
+  }
 });

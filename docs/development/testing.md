@@ -186,6 +186,8 @@ NODE_ENV=production PORT=23999 \
   - 決めているのは `src/server/infrastructure/data-dir.ts` である
   - 実行は、本物のログインの使用量を使う
   - 実行のセッションの記録も、`<置き場>/claude` の下に残る
+- アクセスキーも、別にならない
+  - `<置き場>/access-keys/<ポート>` に作り、止めた後も残る（[data.md](../guide/data.md) の「保存するもの」）
 - 起こした直後に、プロセスが開いているファイルを確かめる
   - `lsof -p <pid> | grep '\.db'` が、一時フォルダの DB だけを示すこと
   - 一時フォルダの下に、`data/repos` などができていること
