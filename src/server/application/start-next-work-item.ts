@@ -119,6 +119,7 @@ import {
   placementBlock,
   type PlacementCandidate,
 } from "@/server/domain/run-occupancy";
+import { waitsForStartAfter } from "@/server/domain/start-after";
 import {
   flowOf,
   followsPullRequest,
@@ -325,6 +326,7 @@ const LEAK_SCANNER_CACHE_MS = 5 * 60 * 1000;
  * gh のログインと betterleaks の起動は、通った答えだけを5分間使い回す。通らなかった答えは、次の回にすぐ確かめ直す。
  * 候補は、並び順の上から、リポジトリが決まった待機中の項目を選ぶ。
  * ファクトリーによるパターンの判断を待つ項目(`needsPatternJudgement`)と、判断の途中の項目(`patternJudging`)は、選ばない。ほかの候補は、そのまま着手する。
+ * 開始日時がまだ来ていない項目は、候補に入れない(`waitsForStartAfter`)。後ろの項目は、そのまま着手する。来た後の回から、並び順のとおりに着手する。
  * 判断を試みた印のある項目と、パターンを選んだ項目は、今までどおり着手する。判断の失敗で、項目を止め続けないため。
  * 着手する直前にも、項目を読み直して同じことを確かめる。待機中の項目への着手だけが、この確かめを通る。人が頼んだ作業(再開、入力待ちの続き、修正依頼)は、待機中の項目ではないので、パターンの判断には止められない。
  * 選んだ項目のリポジトリは、設定のファイルを読む前に、GitHub で確かめる(`checkRepository`)。
@@ -773,11 +775,14 @@ async function startFromCandidates(
 
 // PR の確認待ちの上限に達していても着手できる、待機中の調査かレビューがあるかを答える。
 function hasResultFlowToStart(deps: StartNextDeps): boolean {
+  const now = deps.clock.now();
   return deps.workItems
     .listStartCandidates()
     .some(
       (candidate) =>
-        candidate.status === "todo" && leavesResultText(candidate.kind),
+        candidate.status === "todo" &&
+        !waitsForStartAfter(candidate.startAfter, now) &&
+        leavesResultText(candidate.kind),
     );
 }
 
@@ -1482,14 +1487,22 @@ function launch(deps: StartNextDeps, runId: string): void {
 }
 
 // 実際に使うリポジトリを当て、決まらない項目を除く。
+// 開始日時がまだ来ていない待機中の項目も除く。確かめをしないので、ほかの項目の確かめの間隔(`syncedAnyway`)にも効かせないため。
 function readyCandidates(deps: StartNextDeps): readonly ReadyCandidate[] {
   const repositories = new Map(
     deps.products
       .list()
       .map((product) => [product.id, product.repositories] as const),
   );
+  const now = deps.clock.now();
   return deps.workItems.listStartCandidates().flatMap((candidate) => {
     const { productId } = candidate;
+    if (
+      candidate.status === "todo" &&
+      waitsForStartAfter(candidate.startAfter, now)
+    ) {
+      return [];
+    }
     if (productId === null) return [];
     const repository = effectiveRepository(
       candidate.repository,
@@ -1499,7 +1512,7 @@ function readyCandidates(deps: StartNextDeps): readonly ReadyCandidate[] {
   });
 }
 
-// 消えた項目や、リポジトリが決まらなくなった項目の印を外す。画面に古い理由を出さないため。
+// 消えた項目や、リポジトリが決まらなくなった項目や、開始日時を待つ項目の印を外す。画面に古い理由を出さないため。
 // 一時停止の項目の印は残す。再開の前の確かめが付けた印で、再開できない理由を画面に出すため。
 // 修正依頼が並んでいる項目の印も残す。依頼を始める前の確かめが付けた印で、同じ理由による。
 // 人が答えて、続きの実行を待つ入力待ちの項目の印も残す。続きを始める前の確かめが付けた印で、同じ理由による。
@@ -1974,6 +1987,8 @@ async function start(
   if (needsPatternJudgement(item) || deps.patternJudging.isJudging(item.id)) {
     return "skipped";
   }
+  // 確かめる間に、先の開始日時が付いた項目も、着手しない。
+  if (waitsForStartAfter(item.startAfter, deps.clock.now())) return "skipped";
   // 確かめた拡張リポジトリと、今結んであるものが違えば、確かめ直すまで着手しない。結び直しは、確かめの途中でもありうる。
   if (!sameExtension(checked, now.extension)) return "skipped";
   // 実行を足す直前にも確かめる。ここまでの await の間に、止める頼みが来たかもしれない。足した後では、止められない。

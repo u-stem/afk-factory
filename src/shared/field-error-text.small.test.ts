@@ -32,6 +32,16 @@ describe("describeFieldError", () => {
       "原因に選べません。不具合の項目に、削除していない機能、不具合、改善の項目だけを結べます。",
     ],
     [
+      "start time that is past or too far ahead",
+      { field: "startAfter", code: "invalid_value" },
+      "今より後で、366日以内の日時にしてください。",
+    ],
+    [
+      "locked start time",
+      { field: "startAfter", code: "locked" },
+      "変えられるのは、待機中と保留の間だけです。",
+    ],
+    [
       "pattern that the kind cannot choose",
       { field: "pattern", code: "invalid_value" },
       "この種別では選べません。",

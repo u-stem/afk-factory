@@ -74,6 +74,7 @@ function newItem(id: string): NewWorkItem {
     patternChosenBy: null,
     patternReason: null,
     patternJudgedAt: null,
+    startAfter: null,
     textUpdatedAt: null,
     createdAt: CREATED_AT,
     updatedAt: UPDATED_AT,
@@ -196,6 +197,7 @@ describe("createSqliteWorkItemRepository", () => {
         position: 0,
         status: "todo",
         createdAt: CREATED_AT,
+        startAfter: null,
         effectiveProductId: null,
         repository: null,
         source: "ui",
@@ -209,6 +211,7 @@ describe("createSqliteWorkItemRepository", () => {
         position: 1,
         status: "todo",
         createdAt: CREATED_AT,
+        startAfter: null,
         effectiveProductId: null,
         repository: null,
         source: "ui",
@@ -400,6 +403,7 @@ describe("createSqliteWorkItemRepository", () => {
       patternChosenBy: null,
       patternReason: null,
       patternJudgedAt: null,
+      startAfter: null,
       updatedAt: new Date("2026-12-02T08:00:00.000Z"),
     } as const;
 
@@ -439,6 +443,7 @@ describe("createSqliteWorkItemRepository", () => {
       patternChosenBy: null,
       patternReason: null,
       patternJudgedAt: null,
+      startAfter: null,
       updatedAt: changedAt,
     });
 
@@ -489,6 +494,7 @@ describe("createSqliteWorkItemRepository", () => {
       patternChosenBy: null,
       patternReason: null,
       patternJudgedAt: null,
+      startAfter: null,
       updatedAt: UPDATED_AT,
     });
 
@@ -511,6 +517,7 @@ describe("createSqliteWorkItemRepository", () => {
       patternChosenBy: null,
       patternReason: null,
       patternJudgedAt: null,
+      startAfter: null,
       updatedAt: UPDATED_AT,
     });
 
@@ -584,6 +591,7 @@ describe("createSqliteWorkItemRepository", () => {
       patternChosenBy: null,
       patternReason: null,
       patternJudgedAt: null,
+      startAfter: null,
       updatedAt: new Date("2026-12-02T08:00:00.789Z"),
     });
 
@@ -664,6 +672,7 @@ describe("createSqliteWorkItemRepository", () => {
       patternChosenBy: null,
       patternReason: null,
       patternJudgedAt: null,
+      startAfter: null,
       updatedAt: DELETED_AT,
     });
 
@@ -825,6 +834,7 @@ describe("createSqliteWorkItemRepository", () => {
       patternChosenBy: null,
       patternReason: null,
       patternJudgedAt: null,
+      startAfter: null,
       updatedAt: UPDATED_AT,
     });
 
@@ -854,6 +864,7 @@ describe("createSqliteWorkItemRepository", () => {
       patternChosenBy: null,
       patternReason: null,
       patternJudgedAt: null,
+      startAfter: null,
       updatedAt: UPDATED_AT,
     });
 
@@ -988,6 +999,7 @@ describe("number", () => {
         productId: "product-a",
         repository: "acme/web",
         awaitsPatternJudgement: false,
+        startAfter: null,
       },
     ]);
   });
@@ -2263,6 +2275,7 @@ describe("finished items", () => {
         source: "ui",
         status: "canceled",
         createdAt: CREATED_AT,
+        startAfter: null,
         effectiveProductId: "p",
         repository: null,
         finishedAt: at(1),

@@ -131,6 +131,8 @@ type StartCandidate = {
   readonly repository: string | null;
   /** ファクトリーによるパターンの判断を、まだ待っているか(`needsPatternJudgement`)。待っている項目は、判断が済むまで着手しない。 */
   readonly awaitsPatternJudgement: boolean;
+  /** 開始日時。来るまで着手しない。待たないなら null。 */
+  readonly startAfter: Date | null;
 };
 
 /** 終わった項目の一覧の中の位置。その項目の、終わった時刻と番号である。 */

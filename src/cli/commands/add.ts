@@ -18,8 +18,13 @@ import {
   kindOption,
   parsePattern,
   PATTERN_OPTION,
+  printStartAfter,
+  readBack,
   readDescription,
+  remedyFor,
   requireTerminal,
+  START_AFTER_OPTION,
+  startAfterOption,
 } from "@/cli/commands/shared";
 import {
   advise,
@@ -40,37 +45,12 @@ import {
 import { sourceLabel } from "@/shared/source-label";
 import { KIND_LABELS, STATUS_LABELS } from "@/shared/work-item-labels";
 
-// 足した項目を読み戻す。読めなければ undefined。足すのは済んでいるので、読めないことでは失敗にしない。
-async function readBack(
-  context: Context,
-  id: string,
-): Promise<Safe<WorkItemDetail> | undefined> {
-  try {
-    const detail = await context.api.getWorkItem(id);
-    return detail === undefined ? undefined : toSafe(detail);
-  } catch {
-    // 理由は問わない。足すのは済んでいて、読み戻せなかったことで失敗にすると、やり直しで二重に足してしまう。
-    return undefined;
-  }
-}
-
-// 保留にならなかった項目を、すぐ止める手。待機中なら保留に、進行中なら一時停止にする。
-function remedyFor(added: Safe<WorkItemDetail>): string[] {
-  switch (added.status) {
-    case "todo":
-      return [`すぐ保留にするには: afkctl hold ${added.number}`];
-    case "running":
-      return [`すぐ止めるには: afkctl pause ${added.number}`];
-    default:
-      return [];
-  }
-}
-
-// 古いサーバーは、知らない `hold` と `source` を黙って捨て、待機中の項目を作る。
+// 古いサーバーは、知らない `hold` と `source` と `startAfter` を黙って捨て、待機中の項目を作る。
 // 頼んだとおりに足せたかを、読み戻した項目で確かめ、食い違いを失敗の文にする。
 function mismatch(
   added: Safe<WorkItemDetail>,
   holdRequested: boolean,
+  startAfter: string | undefined,
   json: boolean,
 ): CliError | undefined {
   const problems: string[] = [];
@@ -83,6 +63,13 @@ function mismatch(
       "自動進行が入っているとこのまま着手されることがあります。",
       ...remedyFor(added),
     );
+  }
+  // 保留で足せていれば、すぐには始まらないので、止める手は要らない。
+  if (startAfter !== undefined && added.startAfter !== startAfter) {
+    problems.push(
+      `開始日時を付けるよう頼みましたが、${nameOf(added)}に付きませんでした。`,
+    );
+    if (!holdRequested) hints.push(...remedyFor(added));
   }
   if (added.source !== "cli") {
     problems.push(
@@ -117,6 +104,7 @@ async function run(args: ParsedArgs, context: Context): Promise<void> {
   const description = edit ? undefined : await readDescription(args, context);
   const { product, implied } = await chooseProduct(args, context);
   const hold = flagOption(args, "hold");
+  const startAfter = startAfterOption(args, context);
   const causeText = stringOption(args, "caused-by");
   const patternText = stringOption(args, "pattern");
   const pattern =
@@ -141,6 +129,7 @@ async function run(args: ParsedArgs, context: Context): Promise<void> {
     repository: stringOption(args, "repo") ?? null,
     ...(cause === undefined ? {} : { causedBy: cause.id }),
     ...(pattern === undefined ? {} : { pattern }),
+    ...(startAfter === undefined ? {} : { startAfter }),
   };
 
   const result = await context.api.addWorkItem(input, hold);
@@ -165,6 +154,11 @@ async function run(args: ParsedArgs, context: Context): Promise<void> {
         "保留で足すよう頼みましたが、足した項目を読み戻せなかったので、保留になったかは確かめていません。afkctl list で確かめてください。\n",
       );
     }
+    if (startAfter !== undefined) {
+      context.io.err(
+        "足した項目を読み戻せなかったので、開始日時が付いたかは確かめていません。afkctl list で確かめてください。\n",
+      );
+    }
     return;
   }
   if (!context.json) {
@@ -173,6 +167,7 @@ async function run(args: ParsedArgs, context: Context): Promise<void> {
       context,
       `${nameOf(added)}を追加しました（${KIND_LABELS[added.kind]}、${STATUS_LABELS[added.status]}）。`,
     );
+    printStartAfter(context, added);
     if (product !== undefined) {
       if (implied) {
         // 頼んでいないのに選んだことは、結果ではなく、確かめるための知らせなので、標準エラーに書く。
@@ -189,7 +184,7 @@ async function run(args: ParsedArgs, context: Context): Promise<void> {
     }
     printScreen(context, added.id);
   }
-  const problem = mismatch(added, hold, context.json);
+  const problem = mismatch(added, hold, startAfter, context.json);
   if (problem !== undefined) throw problem;
   // `--json` の標準出力は、終了コード 0 のときだけ書く。頼んだとおりに足せなかったときは、書かずに失敗にする。
   if (context.json) {
@@ -211,6 +206,7 @@ export const addCommand: CommandSpec = {
     ...ITEM_FIELD_OPTIONS,
     "caused-by": CAUSED_BY_OPTION,
     pattern: PATTERN_OPTION,
+    "start-after": START_AFTER_OPTION,
     edit: editOption("エディタ（VISUAL か EDITOR）で説明を書く"),
     hold: {
       type: "boolean",
@@ -223,6 +219,10 @@ export const addCommand: CommandSpec = {
     [
       "afkctl add 決済の二重請求を直す --kind bug --caused-by 16",
       "原因の項目（不具合だけが持てる）を結んで足す",
+    ],
+    [
+      "afkctl add 依存を上げる --start-after '12-24 17:00'",
+      "この日時が来るまで始めない（年も書ける: '2027-01-04 09:00'）",
     ],
     [
       "afkctl add 検索を足す --pattern implementation",

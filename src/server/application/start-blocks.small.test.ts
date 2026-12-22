@@ -348,7 +348,7 @@ describe("isStartWait", () => {
     expect(isStartWait(reason)).toBe(true);
   });
 
-  test.each(["missing_config", "no_push", "no_product"] as const)(
+  test.each(["scheduled", "missing_config", "no_push", "no_product"] as const)(
     "does not take %s for a wait",
     (reason) => {
       expect(isStartWait(reason)).toBe(false);

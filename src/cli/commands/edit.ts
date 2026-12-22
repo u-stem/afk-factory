@@ -17,8 +17,13 @@ import {
   parseKind,
   parsePattern,
   PATTERN_OPTION,
+  printStartAfter,
+  readBack,
   readDescription,
+  remedyFor,
   requireTerminal,
+  START_AFTER_OPTION,
+  startAfterOption,
 } from "@/cli/commands/shared";
 import { type Context, println, printSuccess } from "@/cli/context";
 import { failure, usageError } from "@/cli/errors";
@@ -52,12 +57,40 @@ function modelineFailure(number: number, found: readonly Modeline[]) {
   );
 }
 
+// 古いサーバーは、知らない `startAfter` を黙って捨て、ほかの欄だけを直す。
+// 頼んだとおりに記録されたかを、読み戻した項目で確かめ、記録された日時を出す。違っていれば失敗にする。
+async function confirmStartAfter(
+  context: Context,
+  id: string,
+  requested: string | null,
+): Promise<void> {
+  const updated = await readBack(context, id);
+  if (updated === undefined) {
+    context.io.err(
+      "項目を読み戻せなかったので、開始日時が変わったかは確かめていません。afkctl show で確かめてください。\n",
+    );
+    return;
+  }
+  // 古いサーバーの応答には、この欄がない。待たないことと同じに扱う。
+  if ((updated.startAfter ?? null) !== requested) {
+    throw failure(
+      `開始日時を変えるよう頼みましたが、${nameOf(updated)}に記録されませんでした。`,
+      [
+        ...(requested === null ? [] : remedyFor(updated)),
+        "サーバーが古い版のままかもしれません。git pull の後はサーバーを再起動してください（bun start）。",
+      ].join("\n"),
+    );
+  }
+  printStartAfter(context, updated);
+}
+
 async function run(args: ParsedArgs, context: Context): Promise<void> {
   const ref = takeOne(editCommand, args.positionals);
   exclusive(args, "product", "no-product");
   exclusive(args, "repo", "no-repo");
   exclusive(args, "caused-by", "no-caused-by");
   exclusive(args, "pattern", "no-pattern");
+  exclusive(args, "start-after", "no-start-after");
   checkEditAlone(args);
   const edit = flagOption(args, "edit");
   if (edit) requireTerminal(context);
@@ -68,6 +101,7 @@ async function run(args: ParsedArgs, context: Context): Promise<void> {
   const repo = stringOption(args, "repo");
   const causeText = stringOption(args, "caused-by");
   const patternText = stringOption(args, "pattern");
+  const startAfter = startAfterOption(args, context);
 
   const input: UpdateInput = {
     ...(title === undefined ? {} : { title }),
@@ -81,6 +115,8 @@ async function run(args: ParsedArgs, context: Context): Promise<void> {
     ...(flagOption(args, "no-product") ? { productId: null } : {}),
     ...(flagOption(args, "no-caused-by") ? { causedBy: null } : {}),
     ...(flagOption(args, "no-pattern") ? { returnPatternToFactory: true } : {}),
+    ...(startAfter === undefined ? {} : { startAfter }),
+    ...(flagOption(args, "no-start-after") ? { startAfter: null } : {}),
   };
   if (productText !== undefined) {
     const products = toSafe(await context.api.listProducts());
@@ -89,7 +125,7 @@ async function run(args: ParsedArgs, context: Context): Promise<void> {
   if (Object.keys(input).length === 0 && causeText === undefined && !edit) {
     throw usageError(
       "変える項目を指定してください。",
-      "--title、--kind、--pattern、--no-pattern、--description、--edit、--product、--repo、--caused-by などで指定できます。",
+      "--title、--kind、--pattern、--no-pattern、--description、--edit、--product、--repo、--caused-by、--start-after などで指定できます。",
     );
   }
 
@@ -121,6 +157,9 @@ async function run(args: ParsedArgs, context: Context): Promise<void> {
     context,
     `${nameOf({ number: item.number, title: title === undefined ? item.title : toSafe(title) })}を更新しました。`,
   );
+  if (input.startAfter !== undefined) {
+    await confirmStartAfter(context, item.id, input.startAfter);
+  }
 }
 
 export const editCommand: CommandSpec = {
@@ -177,6 +216,8 @@ export const editCommand: CommandSpec = {
     "no-repo": { type: "boolean", description: "リポジトリの選びを外す" },
     "caused-by": CAUSED_BY_OPTION,
     "no-caused-by": { type: "boolean", description: "原因の項目の結びを外す" },
+    "start-after": START_AFTER_OPTION,
+    "no-start-after": { type: "boolean", description: "開始日時を消す" },
   },
   examples: [
     ["afkctl edit 16 --title 新しいタイトル", "タイトルを直す"],
@@ -198,6 +239,14 @@ export const editCommand: CommandSpec = {
     [
       "afkctl edit 16 --product ストア --repo acme/store-web",
       "プロダクトとリポジトリを決める",
+    ],
+    [
+      "afkctl edit 16 --start-after '12-24 17:00'",
+      "この日時が来るまで始めない（年も書ける: '2027-01-04 09:00'）",
+    ],
+    [
+      "afkctl edit 16 --no-start-after",
+      "開始日時を消し、すぐ始められるようにする",
     ],
     ["afkctl edit 31 --caused-by 16", "不具合 31 の原因を項目 16 にする"],
     [

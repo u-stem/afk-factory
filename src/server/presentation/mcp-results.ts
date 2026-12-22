@@ -90,6 +90,8 @@ export const workItemSummary = z.object({
   // 実際に使うリポジトリ。決まらなければ null。終わった項目は、決める読みをしないので、欄ごと持たない。
   repository: z.string().nullable().optional(),
   startBlocker: z.string().nullable(),
+  // 開始日時。来るまで着手しない。待たないなら null。
+  startAfter: isoTime.nullable(),
 });
 
 const configIssue = z.discriminatedUnion("kind", [
@@ -123,6 +125,8 @@ export const workItemDetail = z.object({
   productId: z.string().nullable(),
   repository: z.string().nullable(),
   startBlocker: z.string().nullable(),
+  // 開始日時。来るまで着手しない。待たないなら null。
+  startAfter: isoTime.nullable(),
   configIssues: z
     .object({ items: z.array(configIssue), omitted: count })
     .nullable(),

@@ -43,16 +43,52 @@ test.each([
         status,
         productRepositories,
         repository,
+        waitsForStartAfter: false,
         block,
       }),
     ).toBe(expected);
   },
 );
 
+describe("startBlocker for a start time that has not come", () => {
+  const WAITING = {
+    productRepositories: ["acme/web"],
+    repository: "acme/web",
+    waitsForStartAfter: true,
+    block: null,
+  } as const;
+
+  test("answers the wait of a todo item", () => {
+    expect(startBlocker({ ...WAITING, status: "todo" })).toBe("scheduled");
+  });
+
+  test("answers what a person has to decide before the wait", () => {
+    expect(
+      startBlocker({
+        ...WAITING,
+        status: "todo",
+        productRepositories: undefined,
+        repository: null,
+      }),
+    ).toBe("no_product");
+  });
+
+  test("answers the wait before a mark of an earlier check", () => {
+    expect(
+      startBlocker({ ...WAITING, status: "todo", block: "missing_config" }),
+    ).toBe("scheduled");
+  });
+
+  test("answers nothing for an item on hold", () => {
+    expect(startBlocker({ ...WAITING, status: "on_hold" })).toBeNull();
+  });
+});
+
 describe("startBlocker for repository checks", () => {
   const READY = {
     productRepositories: ["acme/web"],
     repository: "acme/web",
+    waitsForStartAfter: false,
   } as const;
 
   test.each([

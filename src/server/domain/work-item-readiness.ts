@@ -103,6 +103,8 @@ export function factoryReadinessItems(input: {
       input.repository,
       input.productRepositories,
     ),
+    // 開始日時は、足りないものではない。
+    waitsForStartAfter: false,
     block: null,
   });
   switch (blocker) {

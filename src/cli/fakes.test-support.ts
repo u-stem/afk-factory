@@ -92,6 +92,21 @@ export function json(body: unknown, status = 200): Response {
   return Response.json(body, { status });
 }
 
+/**
+ * 開始日時を知らない古いサーバーの応答を作る。古いサーバーは、`startAfter` を null にせず、欄そのものを返さない。
+ *
+ * @param body 今のサーバーの応答の見本。
+ * @returns どの深さからも `startAfter` の欄を除いた応答。
+ */
+export function jsonWithoutStartAfter(body: unknown): Response {
+  return new Response(
+    JSON.stringify(body, (key, value: unknown) =>
+      key === "startAfter" ? undefined : value,
+    ),
+    { headers: { "content-type": "application/json" } },
+  );
+}
+
 /** 決まった時刻。テストの出力に出る日時が、変わらないようにする。 */
 export const NOW = new Date("2026-12-07T03:30:00Z");
 
@@ -224,6 +239,7 @@ export function summary(
     run: null,
     repository: null,
     startBlocker: null,
+    startAfter: null,
     changeRequestQueued: false,
     pullRequestConflicting: false,
     issueChanged: false,
@@ -254,6 +270,7 @@ export function detail(
     productId: null,
     repository: null,
     startBlocker: null,
+    startAfter: null,
     configIssues: null,
     extensionIssues: null,
     canceledMidRun: false,

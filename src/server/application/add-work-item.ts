@@ -22,6 +22,8 @@ type AddWorkItemInput = {
   readonly causedBy?: string | null | undefined;
   /** パターン。省くか null なら、種別の既定のパターンを使う。選べるのは、種別が選べるパターンだけ。 */
   readonly pattern?: string | null | undefined;
+  /** 開始日時。省くか null なら、待たない。この時刻が来るまで着手しない。 */
+  readonly startAfter?: Date | null | undefined;
   /**
    * 足す項目を結ぶ、改善案の番号。省くと結ばない。案がなければ、足さずに断る。
    * 案の行の「作業項目を足す」から足すときだけ、画面が渡す。MCP の入口は渡せない。
@@ -77,7 +79,7 @@ export function createAddWorkItem(deps: {
         errors: [{ field: "auditProposal", code: "locked" }],
       };
     }
-    // 決まりに合うと分かってから、ID と時刻を使う。合わない入力で ID を使い切らないため。
+    // 決まりに合うと分かってから、ID を使う。合わない入力で ID を使い切らないため。
     // bun:sqlite は同期で、このユースケースも同期で走る。確かめてから書くまでに、プロダクトは消されない。
     const fields = assembler.validate(input);
     if (!fields.ok) return fields;

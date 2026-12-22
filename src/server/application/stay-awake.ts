@@ -17,6 +17,7 @@ import {
   type StartIdleReason,
   type StartState,
 } from "@/server/application/start-state";
+import { waitsForStartAfter } from "@/server/domain/start-after";
 
 /**
  * スリープを防ぐ理由を決める。
@@ -71,13 +72,16 @@ export function createKeepAwake(deps: {
   readonly clock: Clock;
 }): () => void {
   // 人の手を借りずに進む項目の数。着手の印のある項目は、印が外れるまで進まないので数えない。
+  // 開始日時を待つ項目も数えない。何日も先のことがあり、その間ずっとスリープを防がないため。
   // 一時停止は、利用者が止めた項目と、人の判断(CI のファイルの変更の承認と、要件と設計の確認)を待つ項目を数えない(`resumesByItself`)。
   function countStartable(): number {
+    const now = deps.clock.now();
     const todo = deps.workItems
       .listStartCandidates()
       .filter(
         (candidate) =>
           candidate.status === "todo" &&
+          !waitsForStartAfter(candidate.startAfter, now) &&
           deps.blocks.reasonOf(candidate.id) === undefined,
       ).length;
     const paused = livePausedRuns({
@@ -85,7 +89,7 @@ export function createKeepAwake(deps: {
       workItems: deps.workItems,
     }).filter(
       (run) =>
-        resumesByItself(run, deps.clock.now()) &&
+        resumesByItself(run, now) &&
         deps.blocks.reasonOf(run.workItemId) === undefined,
     ).length;
     return todo + paused;

@@ -26,6 +26,7 @@ import {
   finishedWorkItemsQuery,
   moveWorkItemBody,
   updateWorkItemApiBody,
+  withStartAfter,
 } from "@/server/presentation/schemas/work-items";
 
 /**
@@ -74,7 +75,7 @@ export function workItemRoutes(
     })
     .post("/work-items", jsonBody(addWorkItemApiBody), (c) => {
       const { source, hold, ...input } = c.req.valid("json");
-      const result = useCases.addWorkItem(input, {
+      const result = useCases.addWorkItem(withStartAfter(input), {
         source: source ?? "ui",
         ...(hold === true ? { status: "on_hold" as const } : {}),
       });
@@ -107,7 +108,10 @@ export function workItemRoutes(
       jsonBody(updateWorkItemApiBody),
       (c) => {
         const { id } = c.req.valid("param");
-        const result = useCases.updateWorkItem(id, c.req.valid("json"));
+        const result = useCases.updateWorkItem(
+          id,
+          withStartAfter(c.req.valid("json")),
+        );
         if (result.ok) return c.body(null, 204);
         if (result.reason === "not_found") return c.json(NOT_FOUND, 404);
         // 形の違いの 400 と同じ型にそろえ、クライアントが1つの型で読めるようにする。

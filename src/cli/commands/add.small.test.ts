@@ -7,6 +7,7 @@ import {
   detail,
   fakeIo,
   json,
+  jsonWithoutStartAfter,
   product,
   type Route,
   summary,
@@ -218,6 +219,46 @@ describe("afkctl add", () => {
     expect(
       result.calls.find((call) => call.method === "POST")?.body,
     ).not.toHaveProperty("causedBy");
+  });
+
+  test("sends the start time and shows it", async () => {
+    const startAfter = "2026-12-24T08:00:00.000Z";
+
+    const result = await cli(
+      ["add", "t", "--start-after", "12-24 17:00"],
+      routes(undefined, { startAfter }),
+    );
+
+    expect([
+      result.code,
+      result.calls.find((call) => call.method === "POST")?.body,
+      result.stdout.split("\n")[1],
+    ]).toEqual([
+      0,
+      expect.objectContaining({ startAfter }),
+      "開始日時: 12月24日 17:00 から",
+    ]);
+  });
+
+  test("leaves the start time out of the body when it is not given", async () => {
+    const result = await cli(["add", "t"], routes());
+
+    expect(
+      result.calls.find((call) => call.method === "POST")?.body,
+    ).not.toHaveProperty("startAfter");
+  });
+
+  test("adds nothing when the start time cannot be read", async () => {
+    const result = await cli(
+      ["add", "t", "--start-after", "tomorrow"],
+      routes(),
+    );
+
+    expect([
+      result.code,
+      result.calls.some((call) => call.method === "POST"),
+      result.stderr.split("\n")[0],
+    ]).toEqual([2, false, "afkctl: 開始日時を読めません: tomorrow"]);
   });
 
   test("adds the item on hold", async () => {
@@ -628,6 +669,50 @@ describe("afkctl add reading back what the server recorded", () => {
     ]);
   });
 
+  test("adds an item through an old server that does not know the start time", async () => {
+    const result = await cli(["add", "t"], {
+      ...routes(),
+      [`GET /api/work-items/${NEW_ID}`]: jsonWithoutStartAfter(
+        detail({ id: NEW_ID, number: 27, source: "cli" }),
+      ),
+    });
+
+    expect([result.code, result.stderr]).toEqual([0, ""]);
+  });
+
+  test("fails with the remedy when the server did not record the start time", async () => {
+    const result = await cli(["add", "t", "--start-after", "12-24 17:00"], {
+      ...routes(),
+      [`GET /api/work-items/${NEW_ID}`]: jsonWithoutStartAfter(
+        detail({
+          id: NEW_ID,
+          number: 27,
+          title: "ログインを直す",
+          source: "cli",
+        }),
+      ),
+    });
+
+    expect([result.code, result.stderr]).toEqual([
+      1,
+      [
+        "afkctl: 開始日時を付けるよう頼みましたが、#27 「ログインを直す」に付きませんでした。",
+        "  すぐ保留にするには: afkctl hold 27",
+        "  サーバーが古い版のままかもしれません。git pull の後はサーバーを再起動してください（bun start）。",
+        "",
+      ].join("\n"),
+    ]);
+  });
+
+  test("gives no remedy for a missing start time of an item on hold", async () => {
+    const result = await cli(
+      ["add", "t", "--hold", "--start-after", "12-24 17:00"],
+      routes(undefined, { status: "on_hold" }),
+    );
+
+    expect(result.stderr).not.toContain("afkctl hold");
+  });
+
   test("tells how to stop an item that already started", async () => {
     const result = await cli(
       ["add", "t", "--hold"],
@@ -714,6 +799,18 @@ describe("afkctl add reading back what the server recorded", () => {
     expect([result.code, result.stderr]).toEqual([
       0,
       "保留で足すよう頼みましたが、足した項目を読み戻せなかったので、保留になったかは確かめていません。afkctl list で確かめてください。\n",
+    ]);
+  });
+
+  test("says that the start time could not be verified when the item cannot be read back", async () => {
+    const result = await cli(["add", "t", "--start-after", "12-24 17:00"], {
+      ...routes(),
+      [`GET /api/work-items/${NEW_ID}`]: json({ error: "Not Found" }, 404),
+    });
+
+    expect([result.code, result.stderr]).toEqual([
+      0,
+      "足した項目を読み戻せなかったので、開始日時が付いたかは確かめていません。afkctl list で確かめてください。\n",
     ]);
   });
 

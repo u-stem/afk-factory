@@ -199,6 +199,7 @@ function setUp(options: Options = {}) {
     productId: null,
     repository: "acme/web",
     awaitsPatternJudgement: false,
+    startAfter: null,
     ...item,
   }));
   const paused = (options.paused ?? []).map((run, index): PausedRunFixture => ({
@@ -267,6 +268,20 @@ describe("createKeepAwake", () => {
     keepAwake();
 
     expect(held).toEqual(["waiting"]);
+  });
+
+  test.each([
+    ["a start time that has not come", 1, null],
+    ["a start time that has come", 0, "waiting" as const],
+  ])("decides the waiting mode of an item with %s", (_case, aheadMs, mode) => {
+    const { keepAwake, held } = setUp({
+      idleReason: "usage_limited",
+      items: [{ startAfter: new Date(NOW.getTime() + aheadMs) }],
+    });
+
+    keepAwake();
+
+    expect(held).toEqual([mode]);
   });
 
   test("holds the waiting mode while a run paused by the usage limit waits to resume", () => {

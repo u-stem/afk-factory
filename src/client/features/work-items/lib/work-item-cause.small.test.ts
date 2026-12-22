@@ -31,6 +31,7 @@ function item(overrides: Partial<WorkItemSummary>): WorkItemSummary {
     run: null,
     repository: null,
     startBlocker: null,
+    startAfter: null,
     changeRequestQueued: false,
     pullRequestConflicting: false,
     issueChanged: false,

@@ -203,6 +203,7 @@ export function createApproveGateDocument(deps: {
           source: "ui",
           status: "todo",
           causedBy: null,
+          startAfter: null,
           // 子は、親で承認した要件と設計を説明に持つので、実装から始める。判断の印も書き、判断し直させない。
           pattern: "implementation",
           patternChosenBy: "factory",
