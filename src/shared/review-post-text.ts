@@ -411,10 +411,7 @@ export function rereviewFacts(view: ReviewPostView): readonly string[] | null {
     return ["ラベルの付け直しを受けてもう一度レビューしました。", ...follows];
   }
   if (view.trigger === "fix") {
-    return [
-      "指摘を直す修正を受けて自動でもう一度レビューしました。",
-      ...follows,
-    ];
+    return ["指摘を直す修正を受けてもう一度レビューしました。", ...follows];
   }
   return [
     "指摘への返信を受けて自動でもう一度レビューしました。",

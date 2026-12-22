@@ -745,7 +745,7 @@ describe("rereviewFacts", () => {
     expect(
       rereviewFacts(view(null, { trigger: "fix", followsHeadSha: HEAD })),
     ).toEqual([
-      "指摘を直す修正を受けて自動でもう一度レビューしました。",
+      "指摘を直す修正を受けてもう一度レビューしました。",
       "前のレビューの版は 0123456 です。",
     ]);
   });
@@ -753,7 +753,7 @@ describe("rereviewFacts", () => {
   test("says nothing about the replies for a re-review after a fix", () => {
     expect(
       rereviewFacts(view({}, { trigger: "fix", lineComments: 2 })),
-    ).toEqual(["指摘を直す修正を受けて自動でもう一度レビューしました。"]);
+    ).toEqual(["指摘を直す修正を受けてもう一度レビューしました。"]);
   });
 
   test("leaves out the version before when there is none", () => {
