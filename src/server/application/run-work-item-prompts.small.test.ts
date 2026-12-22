@@ -60,6 +60,13 @@ const COPIED_RULES_TEXT = [
   "- できれば、写さずに元を呼んでください。写すしかないときは、揃っていることをテストで確かめ、どこを照らしたかを、要約が1〜2文のときもその中で、最後のメッセージに書いてください。",
 ].join("\n");
 
+// 流用した関数に誤りを見つけたときの進め方。実装と続きの実行に、同じ文を渡す。
+const KNOWN_FLAW_RULES_TEXT = [
+  "使うか変える既存の関数に誤りがあると分かったら、直すか残すかによらず、次のように進めてください。",
+  "- その関数の呼び出し元を、検索してすべて見つけ、呼び出し元ごとに、その誤りで何が起きるか(誤った結果、黙った見落としなど)を確かめてください。同じ原因で誤る、ほかの入力も確かめてください。",
+  "- 誤りを残すときは、影響する呼び出し元と、そこで起きることを、すべて最後のメッセージに書いてください。",
+].join("\n");
+
 describe("implementPrompt", () => {
   test("fences the title and the description", () => {
     const prompt = implementPrompt(
@@ -194,6 +201,15 @@ describe("implementPrompt", () => {
     expect(prompt).toContain(COPIED_RULES_TEXT);
   });
 
+  test("gives the whole rules about a known flaw in a reused function before the fences", () => {
+    const prompt = implementPrompt({ title: "t", description: "" }, nonce);
+
+    expect(prompt).toContain(`\n\n${KNOWN_FLAW_RULES_TEXT}\n\n`);
+    expect(prompt.indexOf(KNOWN_FLAW_RULES_TEXT)).toBeLessThan(
+      prompt.indexOf(`<work-item-title-${NONCE}>`),
+    );
+  });
+
   test("puts the rules about copying before the fences", () => {
     const prompt = implementPrompt({ title: "t", description: "" }, nonce);
 
@@ -286,6 +302,10 @@ describe("continuationPrompt", () => {
 
   test("gives the whole rules about copying an existing rule", () => {
     expect(prompt()).toContain(COPIED_RULES_TEXT);
+  });
+
+  test("gives the whole rules about a known flaw in a reused function", () => {
+    expect(prompt()).toContain(`\n\n${KNOWN_FLAW_RULES_TEXT}\n\n`);
   });
 
   test("tells why the run stopped", () => {
@@ -964,6 +984,12 @@ describe("revisionPrompt", () => {
     const prompt = revisionPrompt(ITEM, REQUEST, START, nonce);
 
     expect(prompt).not.toContain("既存の判定や決まり");
+  });
+
+  test("does not add the rules about a known flaw in a reused function", () => {
+    const prompt = revisionPrompt(ITEM, REQUEST, START, nonce);
+
+    expect(prompt).not.toContain("既存の関数に誤りがあると分かったら");
   });
 
   test("forbids reading the conversation of the pull request on GitHub", () => {
@@ -1948,6 +1974,12 @@ describe("fixPrompt", () => {
 
   test("does not add the rules about copying an existing rule", () => {
     expect(fixPrompt([FAILED], nonce)).not.toContain("既存の判定や決まり");
+  });
+
+  test("does not add the rules about a known flaw in a reused function", () => {
+    expect(fixPrompt([FAILED], nonce)).not.toContain(
+      "既存の関数に誤りがあると分かったら",
+    );
   });
 
   test("fences the name of a failing check", () => {
