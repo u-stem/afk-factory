@@ -200,7 +200,8 @@ const READ_ONLY = { readOnlyHint: true, openWorldHint: false } as const;
 // 書き込むツールの注記。クライアントが、呼ぶ前に確認を出すかを決める。
 // `destructiveHint` と `openWorldHint` がどちらも偽なら、確認なしで呼ぶクライアントがある。分け方は `docs/development/entries.md` の「ツールの注記」にある。
 //
-// ファクトリーの中の並びと状態だけを変える。呼んだことで、実行が新しく始まることも、GitHub に触れることもない。
+// ファクトリーの中の並びと状態だけを変える。呼んだことで、新しい仕事が生まれることも、GitHub に触れることもない。
+// 一時停止は枠を空けるので、待っていた項目が始まることがある。もともと始まる項目なので、この呼び出しが起こす仕事には数えない。
 // 失うものがなく(`destructiveHint` の既定は true なので、はっきり false にする)、呼び直しても2度目は何も変えない。
 const WRITE = {
   readOnlyHint: false,

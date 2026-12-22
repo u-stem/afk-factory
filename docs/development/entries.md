@@ -128,6 +128,9 @@ MCP の入口の書き込むツールは、呼んだことで起きることを�
 - ほかの書き込みは、`destructiveHint` を false にする
   - `update_work_item` と `move_work_item` は、値を上書きするが、呼んだ側が前の値を読んで書き戻せる
   - `pause_work_item` は、実行を止めるが、作業を残し、再開できる
+    - `openWorldHint` も false にする
+      - 一時停止で空いた枠は、待っていた項目に回ることがある
+      - もともと始まる項目なので、この呼び出しが起こす仕事には数えない
   - `hold_work_item` と `stop_auto_run` は、着手を止めるだけである
 - `idempotentHint` は、呼び直しても何も変わらないツールで true にする
   - `add_work_item` と `check_work_item` は、呼ぶたびに、項目か費用が増える
