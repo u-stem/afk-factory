@@ -1034,7 +1034,7 @@ afkctl restore 01a24f38-8c4f-7d66-afec-2482b5c9b03c 01a24f39-0c1d-7a2e-9b3f-5d6e
 ```bash
 afkctl open 16
 afkctl open
-afkctl open --print
+afkctl open --no-browser
 ```
 
 - 項目の画面は、`<接続先>/items/<ID>` です
@@ -1057,7 +1057,7 @@ afkctl open --print
     - ほかの宛先は、開きません
   - コマンドが見つからないか、すぐに失敗したときも、URL を示して、終了コード 1 で止まります
   - `--json` はありません
-- `--print` は、開かずに、番号を添えた URL を出します
+- `--no-browser` は、開かずに、番号を添えた URL を出します
   - 既定でないブラウザで、サインインするときに使います
   - 番号は60秒で切れるので、出してすぐ、そのブラウザで開きます
   - 番号を作れなかったときは、理由を出して、番号のない URL を出します

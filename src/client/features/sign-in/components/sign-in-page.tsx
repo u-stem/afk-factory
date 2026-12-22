@@ -20,7 +20,7 @@ const MESSAGES: Readonly<
 > = {
   opened: [
     [plain("この画面は自動で切り替わります。")],
-    [plain("別のブラウザには "), code("afkctl open --print")],
+    [plain("別のブラウザには "), code("afkctl open --no-browser")],
   ],
   unavailable: [
     [plain("タブを開けませんでした。")],

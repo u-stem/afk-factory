@@ -75,7 +75,7 @@ describe("afkctl open", () => {
   test("prints the URL with a code instead of opening it", async () => {
     const { opened, overrides } = opener();
 
-    const result = await cli(["open", "--print"], CODE, overrides);
+    const result = await cli(["open", "--no-browser"], CODE, overrides);
 
     expect([result.code, result.stdout, opened]).toEqual([
       0,
@@ -85,7 +85,7 @@ describe("afkctl open", () => {
   });
 
   test("prints the URL of the item", async () => {
-    const result = await cli(["open", "16", "--print"], ROUTES);
+    const result = await cli(["open", "16", "--no-browser"], ROUTES);
 
     expect(result.stdout).toBe(
       `http://127.0.0.1:23500/items/${ITEM.id}#sign-in=once\n`,
@@ -97,7 +97,7 @@ describe("afkctl open", () => {
       "POST /api/sign-in/codes": json({ error: "Unauthorized" }, 401),
     };
 
-    const result = await cli(["open", "--print"], refused);
+    const result = await cli(["open", "--no-browser"], refused);
 
     expect([result.code, result.stdout, result.stderr.split("\n")[0]]).toEqual([
       0,

@@ -55,7 +55,7 @@ async function run(args: ParsedArgs, context: Context): Promise<void> {
       ? undefined
       : await createItemResolver(context.api).resolve(ref);
   const url = screenUrl(context.baseUrl, item?.id);
-  if (flagOption(args, "print")) {
+  if (flagOption(args, "no-browser")) {
     println(
       context,
       await signedInUrl(context, url, "番号のない URL を出します"),
@@ -81,7 +81,7 @@ export const openCommand: CommandSpec = {
   summary: "作業項目の画面をブラウザで開く",
   positionals: [{ name: "項目", optional: true, candidates: "item" }],
   options: {
-    print: {
+    "no-browser": {
       type: "boolean",
       description: "開かずに、サインインの番号を添えた URL を出す",
     },
@@ -89,7 +89,7 @@ export const openCommand: CommandSpec = {
   examples: [
     ["afkctl open 16", "項目の画面を既定のブラウザで開く"],
     ["afkctl open", "画面の入口を開く"],
-    ["afkctl open --print", "ほかのブラウザで開く URL を出す"],
+    ["afkctl open --no-browser", "ほかのブラウザで開く URL を出す"],
   ],
   run,
 };
