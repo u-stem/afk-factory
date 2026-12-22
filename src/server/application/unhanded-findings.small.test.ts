@@ -6,6 +6,7 @@ import type {
 } from "@/server/application/ports/review-handoff-store";
 import { createFindUnhandedFindings } from "@/server/application/unhanded-findings";
 import { DEFAULT_FACTORY_SETTINGS } from "@/server/domain/factory-settings";
+import { FINDING_FIX_LIMIT } from "@/server/domain/pull-request-review";
 import type { WorkItem } from "@/server/domain/work-item";
 
 const AT = new Date("2026-12-11T09:00:00.000Z");
@@ -148,6 +149,32 @@ describe("createFindUnhandedFindings", () => {
         count: 1,
         reason: "head_moved",
       });
+    },
+  );
+
+  test.each(["in_review", "running"] as const)(
+    "finds the findings over the limit of the fixes while the origin item is %s",
+    (origin) => {
+      const { report } = CANDIDATE;
+      expect(
+        find({
+          origin,
+          candidate: {
+            ...CANDIDATE,
+            report:
+              report === null
+                ? null
+                : {
+                    ...report,
+                    findings: report.findings.map((finding) => ({
+                      ...finding,
+                      label: "must" as const,
+                    })),
+                  },
+            rounds: FINDING_FIX_LIMIT,
+          },
+        }),
+      ).toEqual({ count: 1, reason: "limit_reached" });
     },
   );
 

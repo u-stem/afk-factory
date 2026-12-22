@@ -87,7 +87,7 @@ export type HandoffRefusal = (typeof HANDOFF_REFUSALS)[number];
 /**
  * 渡さなかった理由ごとの、理由の句。文の終わりの「。」は付けない。
  *
- * 監査の頼みの扱いの文と、GitHub に投稿するレビューの本文が使う。公開の PR にも載るので、項目の番号やこの Mac の値は入れない。
+ * 監査の頼みの扱いの文と、GitHub に投稿するレビューの本文が使う。公開の PR にも載るので、項目の番号やこの Mac の値は入れず、「元の項目」のような、PR だけを読む人に通じない言葉も使わない。
  * 画面と CLI の文(`src/shared/review-handoff-text.ts`)は、同じ理由を別の形で持つ。層の決まりで、server は shared を import できず、共有できない。
  * 理由を足すときは、両方に足す(網羅は、型が確かめる)。
  */
@@ -99,7 +99,8 @@ export const HANDOFF_REFUSAL_REASONS: Readonly<Record<HandoffRefusal, string>> =
     review_closed: "レビューの項目が完了か中止になっていた",
     not_factory_pull_request: "ファクトリーが作った PR のレビューではなかった",
     origin_unverified: "PR のリポジトリを GitHub の ID で確かめられなかった",
-    not_current_pull_request: "元の項目の今の PR のレビューではなかった",
+    not_current_pull_request:
+      "この PR を作った作業項目の、今の PR のいちばん新しいレビューではなかった",
     untrusted_chain:
       "読むだけの方式のレビューか、ほかの人の返信を受けたレビューだった",
     post_discarded: "下書きのレビューを人が捨てた",
@@ -108,7 +109,7 @@ export const HANDOFF_REFUSAL_REASONS: Readonly<Record<HandoffRefusal, string>> =
     local_path: "この Mac のパスかユーザー名を含んでいた",
     leak_found: "秘密の値を含んでいた",
     window_expired: "レビューが終わってから期間を過ぎた",
-    origin_not_in_review: "元の項目が完了か中止か失敗になった",
+    origin_not_in_review: "この PR を作った作業項目が完了か中止か失敗になった",
     pull_request_unreadable: "PR を GitHub から読めなかった",
     pull_request_closed: "PR が閉じられていた",
     label_missing: "レビューを頼んだラベルが外されていた",

@@ -8,6 +8,7 @@ import type { RunRepository } from "@/server/application/ports/run-repository";
 import type { WorkItemRepository } from "@/server/application/ports/work-item-repository";
 import type { ReviewOriginResolver } from "@/server/application/resolve-review-origin";
 import type { FactorySettings } from "@/server/domain/factory-settings";
+import { FINDING_FIX_LIMIT } from "@/server/domain/pull-request-review";
 import {
   type HandoffRefusal,
   judgeHandoffFromPullRequest,
@@ -71,6 +72,10 @@ export function createFindUnhandedFindings(deps: {
     if (verdict === undefined) return null;
     if (verdict.kind === "refuse") {
       return unhanded(candidate.findingCount, verdict.reason);
+    }
+    // 元の項目を待つ判断は、上限の確かめより先に返る。渡した回数は減らないので、上限に達していれば、待っても渡せない。
+    if (verdict.kind === "wait" && candidate.rounds >= FINDING_FIX_LIMIT) {
+      return unhanded(candidate.findingCount, "limit_reached");
     }
     // 元の項目を待つ間でも、GitHub の先頭がすでに動いていれば、待っても渡せない。
     const refusal = judgeHandoffFromPullRequest({

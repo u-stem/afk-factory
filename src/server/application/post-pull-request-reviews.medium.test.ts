@@ -545,7 +545,8 @@ describe("the findings that are not handed off", () => {
       state(),
       world.created[0]?.body.includes("渡していません"),
       logs.some((line) => line.includes("posting without the note")),
-    ]).toEqual(["posted", false, true]);
+      logs.some((line) => line.includes("boom")),
+    ]).toEqual(["posted", false, true, false]);
   });
 });
 
