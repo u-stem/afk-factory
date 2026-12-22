@@ -31,8 +31,8 @@ export const PR_OMISSION_LIMITS = {
   reason: 300,
 } as const;
 
-// PR の本文に、ファクトリーが足す、入れなかった部分の節の見出し。
-const OMISSIONS_HEADING = "## 頼まれた範囲で入れなかったこと";
+/** PR の本文に、ファクトリーが足す、入れなかった部分の節の見出し。修正の実行に、節を残すよう頼む文も使う。 */
+export const OMISSIONS_HEADING = "## 頼まれた範囲で入れなかったこと";
 
 const DECIDER_LABELS: Readonly<Record<OmissionDecider, string>> = {
   human: "人が承認した要件で外した",

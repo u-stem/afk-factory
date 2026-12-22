@@ -1774,6 +1774,20 @@ describe("prBodyPrompt", () => {
     );
   });
 
+  test.each([
+    ["the body alone", prBodyPrompt(REVISE)],
+    ["the replies and the body", entryRepliesPrompt(1, false, REVISE)],
+  ])("asks to keep the section of the left out parts with %s", (_, prompt) => {
+    expect(prompt).toContain(
+      [
+        "- 今の本文に「## 頼まれた範囲で入れなかったこと」の節があれば、テンプレートになくても、本文の最後に、同じ形で残してください。",
+        "  - 修正で入れた部分は消し、新しく入れないことにした部分は足してください。なくなれば「なし」と書いてください。",
+        "  - 修正依頼で置き換えた元の決まりと、満たさなくなった元の受け入れ条件も、1件ずつ足してください。理由には、修正依頼で変わったことを書き、依頼の文は写さないでください。",
+        "  - 節がなければ、挙げる部分があるときだけ、節を足してください。",
+      ].join("\n"),
+    );
+  });
+
   test("fences the current body and the template", () => {
     expect(prBodyPrompt(REVISE)).toEndWith(
       `<current-pr-body-${NONCE}>\n古い文\n</current-pr-body-${NONCE}>\n\n<pr-template-${NONCE}>\n## テンプレートの見出し\n</pr-template-${NONCE}>`,

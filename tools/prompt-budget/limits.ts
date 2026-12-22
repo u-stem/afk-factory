@@ -12,10 +12,12 @@ export const LIMITS: Readonly<Record<TargetName, number>> = {
   CONTINUE_PROMPT: 100,
   continuationPrompt: 4_400,
   revisionPrompt: 4_500,
-  entryRepliesPrompt: 4_000,
-  prBodyPrompt: 2_600,
+  // 入れなかった部分の節を残し、修正依頼で変わった頼みを足させる決まりを足したので、2つとも上げた。書かないと、テンプレートにない節が、書き直しで消えるため。
+  entryRepliesPrompt: 4_300,
+  prBodyPrompt: 2_900,
   fixPrompt: 1_000,
-  prTextPrompt: 2_500,
+  // 頼みと違う形にした部分と、選ばなかった決めごとも挙げさせる行を足したので上げた。書かないと、一覧から漏れたまま、Issue を閉じるため。
+  prTextPrompt: 2_600,
   requirementsPrompt: 1_900,
   requirementsReportPrompt: 1_400,
   designPrompt: 3_900,
