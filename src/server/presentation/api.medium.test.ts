@@ -2540,6 +2540,70 @@ describe("assembled factory API", () => {
     });
   });
 
+  test("saves the tidied commit signature, and records the values of the change and of the way back to the default", async () => {
+    const { defaultCommitSignature } = z
+      .object({ defaultCommitSignature: z.string() })
+      .parse(await get("/api/factory"));
+
+    await send("PATCH", "/api/factory/settings", {
+      commitSignature: "\r\nMade by A  \r\n\r\n\r\nBy: B\r\n",
+    });
+    const changed = await get("/api/factory");
+    await send("PATCH", "/api/factory/settings", {
+      commitSignature: defaultCommitSignature,
+    });
+
+    const signature = "Made by A\n\nBy: B";
+    expect({
+      changed,
+      restored: await get("/api/factory"),
+      history: await get("/api/setting-changes"),
+    }).toMatchObject({
+      changed: { settings: { commitSignature: signature } },
+      restored: { settings: { commitSignature: defaultCommitSignature } },
+      history: {
+        items: [
+          {
+            key: "commitSignature",
+            before: signature,
+            after: defaultCommitSignature,
+          },
+          {
+            key: "commitSignature",
+            before: defaultCommitSignature,
+            after: signature,
+          },
+        ],
+      },
+    });
+  });
+
+  test.each([
+    ["only spaces", " \n", { code: "required" }],
+    ["a long line", "x".repeat(101), { code: "line_too_long", max: 100 }],
+    ["too many lines", "a\n".repeat(11), { code: "too_many_lines", max: 10 }],
+    ["a tab", "a\tb", { code: "unusable_character" }],
+    ["a closing word", "fixes GH-12", { code: "closing_reference" }],
+    ["not a string", 1, { code: "invalid_value" }],
+  ])(
+    "refuses to save a commit signature that breaks the rules (%s)",
+    async (_case, commitSignature, error) => {
+      const response = await send("PATCH", "/api/factory/settings", {
+        commitSignature,
+      });
+
+      expect({
+        status: response.status,
+        body: await response.json(),
+        history: await get("/api/setting-changes"),
+      }).toMatchObject({
+        status: 400,
+        body: { errors: [{ field: "commitSignature", ...error }] },
+        history: { items: [] },
+      });
+    },
+  );
+
   test("pauses a running work item", async () => {
     const id = await addRunningItem();
 

@@ -34,11 +34,15 @@ export function settingErrorMessage(
 // Issue のラベルの接頭辞の欄。
 const ISSUE_LABEL_FIELDS = ["issueLabelPrefix"] as const;
 
-// 接頭辞の欄に届くコードを、欄の文にする。範囲と鍵のコードは、数と作業項目の欄のものなので、この欄には届かない。形式の誤りと同じ文にする。
+// 接頭辞の欄に届くコードを、欄の文にする。範囲と鍵と署名のコードは、数と作業項目とコミットの署名の欄のものなので、この欄には届かない。形式の誤りと同じ文にする。
 function describeIssueLabelError(error: SettingsFieldError): string {
   switch (error.code) {
     case "out_of_range":
     case "locked":
+    case "line_too_long":
+    case "too_many_lines":
+    case "unusable_character":
+    case "closing_reference":
       return describeIssueLabelPrefixError({ code: "invalid_type" });
     case "required":
     case "invalid_value":

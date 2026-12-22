@@ -15,11 +15,13 @@ import {
   type Problem,
   type VerifiedConfig,
 } from "@/server/application/run-work-item-verification";
-import { FIX_LIMITS } from "@/server/domain/fix-limits";
 import {
   COMMIT_TRAILER,
-  FIX_NOT_STARTED_DETAIL_PREFIX,
   hasCommitTrailer,
+} from "@/server/domain/commit-signature";
+import { FIX_LIMITS } from "@/server/domain/fix-limits";
+import {
+  FIX_NOT_STARTED_DETAIL_PREFIX,
   NO_COMMITS_DETAIL,
 } from "@/server/domain/run";
 import { SHORT_SHA_LENGTH } from "@/server/domain/short-sha";

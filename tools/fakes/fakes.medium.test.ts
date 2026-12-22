@@ -18,8 +18,8 @@ import { z } from "zod";
 
 import { readinessPrompt } from "@/server/application/work-item-readiness-prompts";
 import { UNREADABLE } from "@/server/domain/ci-exposure";
+import { COMMIT_TRAILER } from "@/server/domain/commit-signature";
 import { EXTENSION_TEMPLATE_FILES } from "@/server/domain/extension-repository";
-import { COMMIT_TRAILER } from "@/server/domain/run";
 import { READINESS_FORMAT } from "@/server/infrastructure/agent/readiness";
 import { createGhCiExposure } from "@/server/infrastructure/gh/gh-ci-exposure";
 import { createGhIssues } from "@/server/infrastructure/gh/gh-issues";

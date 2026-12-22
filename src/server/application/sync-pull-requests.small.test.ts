@@ -21,7 +21,7 @@ import { createPullRequestConflicts } from "@/server/application/pull-request-co
 import { RATE_LIMIT_BACKOFF_MS } from "@/server/application/rate-limit-backoff";
 import { createSyncPullRequests } from "@/server/application/sync-pull-requests";
 import type { CiProgress } from "@/server/domain/commit-checks";
-import { COMMIT_TRAILER } from "@/server/domain/run";
+import { COMMIT_TRAILER } from "@/server/domain/commit-signature";
 import type { WorkItemStatus } from "@/server/domain/work-item";
 
 type PullRequestState = PullRequestStatus["state"];

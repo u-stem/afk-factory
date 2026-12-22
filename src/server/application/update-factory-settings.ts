@@ -3,6 +3,7 @@ import type { FactorySettingsRepository } from "@/server/application/ports/facto
 import type { ProductRepository } from "@/server/application/ports/product-repository";
 import {
   type FactorySettings,
+  type FactorySettingsFieldError,
   validateFactorySettingsChanges,
 } from "@/server/domain/factory-settings";
 import type { SettingChangeEntry } from "@/server/domain/setting-change";
@@ -10,7 +11,7 @@ import type { Result } from "@/server/domain/validation";
 
 export type UpdateFactorySettings = (
   input: Partial<Record<keyof FactorySettings, unknown>>,
-) => Result<FactorySettings>;
+) => Result<FactorySettings, FactorySettingsFieldError>;
 
 // 着手しない理由になる上限。変わったら、着手できるようになったかもしれない。
 const START_LIMITS = [

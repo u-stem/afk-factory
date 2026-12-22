@@ -1544,6 +1544,11 @@ export const factorySettings = sqliteTable("factory_settings", {
   reviewModel: text("review_model"),
   textModel: text("text_model"),
   readinessModel: text("readiness_model"),
+  // コミットの署名。整えた後の値で、複数行になりうる。決まりは domain が持ち(`commit-signature.ts`)、CHECK を付けない。
+  // 既定値を DB に持たせるのは、`keepAwake` と同じ理由。domain の `COMMIT_TRAILER` と揃える。
+  commitSignature: text("commit_signature")
+    .notNull()
+    .default("Co-Authored-By: afk-factory <noreply@afk-factory.invalid>"),
 });
 
 // 設定の変更の履歴。追記だけで、書き換えも消しもしない。
