@@ -218,6 +218,33 @@ export async function createOrigins(fakes: Fakes): Promise<void> {
 }
 
 /**
+ * origin の既定のブランチに、ファイルを書くコミットを足す。e2e が、テストごとに、リポジトリの設定を変えるのに使う。
+ *
+ * @param fakes 書き出した偽物。origin は `fakes.origins` にある。
+ * @param fullName 変える origin の `owner/name`。
+ * @param files 書くファイル。鍵はリポジトリの直下からのパス。
+ */
+export async function commitToOrigin(
+  fakes: Fakes,
+  fullName: string,
+  files: Readonly<Record<string, string>>,
+): Promise<void> {
+  const origin = join(fakes.origins, `${fullName}.git`);
+  const work = await mkdtemp(join(fakes.origins, ".work-"));
+  try {
+    await git(fakes, ["clone", "--quiet", origin, work]);
+    for (const [path, content] of Object.entries(files)) {
+      await Bun.write(join(work, path), content);
+    }
+    await git(fakes, ["-C", work, "add", "--all"]);
+    await git(fakes, ["-C", work, "commit", "--quiet", "-m", "Change files"]);
+    await git(fakes, ["-C", work, "push", "--quiet", "origin", "main"]);
+  } finally {
+    await rm(work, { recursive: true, force: true });
+  }
+}
+
+/**
  * origin の PR の参照(`refs/pull/<番号>/head`)が指すコミットを読む。ファクトリーが作った PR の先頭として使う。
  *
  * 偽の gh は、PR を作るときに、`--head` のブランチの先を参照に書く。ファクトリーが push した最後のコミットと同じになる。
