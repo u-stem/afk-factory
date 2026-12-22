@@ -1045,7 +1045,27 @@ describe("restart", () => {
     const reviewRunId = skipRereview();
     db.run(sql`UPDATE work_items SET status = 'reported' WHERE id = 'review'`);
 
-    expect(restart(reviewRunId)).toBe("item_moved");
+    const result = restart(reviewRunId);
+
+    expect({
+      result,
+      item: db.values(sql`SELECT status FROM work_items WHERE id = 'review'`),
+      decision: db.values(
+        sql`SELECT fix_rereview_outcome, fix_rereview_run_id FROM review_handoffs WHERE run_id = ${reviewRunId}`,
+      ),
+      trigger: db.values(
+        sql`SELECT rereview_trigger FROM github_pull_requests WHERE github_node_id = 'PR_1'`,
+      ),
+      history: db.values(
+        sql`SELECT reason FROM work_item_status_changes WHERE work_item_id = 'review' AND reason = 'rereview_requested'`,
+      ),
+    }).toEqual({
+      result: "item_moved",
+      item: [["reported"]],
+      decision: [["nits_fixed", "run-fix"]],
+      trigger: [[null]],
+      history: [],
+    });
   });
 });
 
