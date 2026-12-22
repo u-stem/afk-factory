@@ -15,10 +15,16 @@ const INPUT = {
   repository: null,
 };
 
+type Deps = Parameters<typeof createAddMcpWorkItem>[0];
+
 // 入口ごとの、終わっていない項目の数を決めて、足した呼び出しを残す。
 function setUp(
   open: number,
   added: AddWorkItem = () => ({ ok: true, value: { id: "id-1" } }),
+  stored: ReturnType<Deps["workItems"]["findById"]> | null = {
+    number: 7,
+    status: "todo",
+  },
 ) {
   const calls: unknown[][] = [];
   const asked: WorkItemSource[] = [];
@@ -32,6 +38,7 @@ function setUp(
         asked.push(source);
         return open;
       },
+      findById: () => stored ?? undefined,
     },
   });
   return { addMcpWorkItem, calls, asked };
@@ -54,13 +61,21 @@ describe("createAddMcpWorkItem", () => {
     expect(calls).toEqual([[INPUT, { source: "mcp", status: "on_hold" }]]);
   });
 
-  test("returns the result of the addition", () => {
+  test("returns the id, the number and the status of the added item", () => {
     const { addMcpWorkItem } = setUp(0);
 
     expect(addMcpWorkItem(INPUT, "todo")).toEqual({
       ok: true,
-      value: { id: "id-1" },
+      value: { id: "id-1", number: 7, status: "todo" },
     });
+  });
+
+  test("throws when the item that was just added cannot be read", () => {
+    const { addMcpWorkItem } = setUp(0, undefined, null);
+
+    expect(() => addMcpWorkItem(INPUT, "todo")).toThrow(
+      "The added work item id-1 cannot be read",
+    );
   });
 
   test("returns the errors of the rules", () => {

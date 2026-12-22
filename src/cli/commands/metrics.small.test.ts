@@ -226,7 +226,7 @@ describe("afkctl metrics --by", () => {
       ["metrics", "--since", "2026-12-01", "--by", "week"],
       {
         [WEEKS]: json(
-          { errors: [{ field: "since", code: "invalid_type" }] },
+          { errors: [{ field: "since", code: "too_many_buckets", max: 100 }] },
           400,
         ),
       },

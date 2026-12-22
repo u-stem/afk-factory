@@ -25,11 +25,14 @@ type Answer = Awaited<ReturnType<CheckWorkItemReadiness>>;
 // 時刻を動かせる時計と、答えを決められる確かめを組む。
 function setUp(answer: () => Promise<Answer> = async () => CHECKED) {
   let now = START;
-  const calls: { input: CheckWorkItemReadinessInput; signal: AbortSignal }[] =
-    [];
+  const calls: {
+    input: CheckWorkItemReadinessInput;
+    signal: AbortSignal;
+    timeoutMs: number | undefined;
+  }[] = [];
   const check = createCheckMcpWorkItemReadiness({
-    check: async (input, signal) => {
-      calls.push({ input, signal });
+    check: async (input, signal, timeoutMs) => {
+      calls.push({ input, signal, timeoutMs });
       return answer();
     },
     clock: { now: () => new Date(now) },
@@ -55,13 +58,19 @@ async function useUpTheLimit(world: ReturnType<typeof setUp>) {
 }
 
 describe("createCheckMcpWorkItemReadiness", () => {
-  test("passes the input and the signal to the check", async () => {
+  test("passes the input, the signal and the shorter time of this entry to the check", async () => {
     const world = setUp();
     const controller = new AbortController();
 
     await world.check(INPUT, controller.signal);
 
-    expect(world.calls).toEqual([{ input: INPUT, signal: controller.signal }]);
+    expect(world.calls).toEqual([
+      {
+        input: INPUT,
+        signal: controller.signal,
+        timeoutMs: READINESS_MCP_LIMIT.timeoutMs,
+      },
+    ]);
   });
 
   test("returns the answer of the check", async () => {

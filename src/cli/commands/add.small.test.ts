@@ -353,10 +353,14 @@ describe("afkctl add", () => {
     ]);
   });
 
-  test("prints only the id with --json", async () => {
+  test("prints the id, the number and the status with --json", async () => {
     const result = await cli(["add", "t", "--json"], routes());
 
-    expect(JSON.parse(result.stdout)).toEqual({ id: NEW_ID });
+    expect(JSON.parse(result.stdout)).toEqual({
+      id: NEW_ID,
+      number: 27,
+      status: "todo",
+    });
   });
 
   test("names the item by its id when it cannot be read back", async () => {

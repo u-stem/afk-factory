@@ -49,6 +49,7 @@ const seconds = READINESS_LIMITS.timeoutMs / MS_PER_SECOND;
 const budget = READINESS_LIMITS.budgetUsd;
 const hours = READINESS_MCP_LIMIT.windowMs / MS_PER_HOUR;
 const checks = READINESS_MCP_LIMIT.calls;
+const mcpSeconds = READINESS_MCP_LIMIT.timeoutMs / MS_PER_SECOND;
 const openItems = MCP_OPEN_ITEM_LIMIT;
 const issueOpenItems = ISSUE_OPEN_ITEM_LIMIT;
 
@@ -149,10 +150,13 @@ const COPIES: ReadonlyArray<readonly [string, string]> = [
   ],
   [
     "docs/guide/mcp.md",
-    `${seconds}秒と${budget}米ドルを超えると、エージェントを止めます`,
+    `${mcpSeconds}秒と${budget}米ドルを超えると、エージェントを止めます`,
   ],
   ["docs/guide/mcp.md", `MCP の入口からは、${hours}時間に${checks}回までです`],
-  ["docs/guide/safety.md", `1回が${seconds}秒と${budget}米ドルを目安に止まり`],
+  [
+    "docs/guide/safety.md",
+    `1回が${mcpSeconds}秒と${budget}米ドルを目安に止まり`,
+  ],
   [
     "docs/guide/safety.md",
     `MCP の入口から頼めるのは、${hours}時間に${checks}回までです`,
@@ -162,6 +166,10 @@ const COPIES: ReadonlyArray<readonly [string, string]> = [
     `1回の確かめは、${seconds}秒と、${budget}米ドルを目安に、エージェントを止める`,
   ],
   ["docs/factory/limits.md", `直近${hours}時間に、${checks}回までである`],
+  [
+    "docs/factory/limits.md",
+    `MCP の入口から頼んだ確かめは、${mcpSeconds}秒で止める`,
+  ],
   [
     "docs/factory/limits.md",
     `答えまで${seconds}秒近くかかるので、サーバーは待ちの時間の上限を外す`,

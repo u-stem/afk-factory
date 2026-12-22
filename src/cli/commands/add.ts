@@ -192,7 +192,14 @@ async function run(args: ParsedArgs, context: Context): Promise<void> {
   const problem = mismatch(added, hold, context.json);
   if (problem !== undefined) throw problem;
   // `--json` の標準出力は、終了コード 0 のときだけ書く。頼んだとおりに足せなかったときは、書かずに失敗にする。
-  if (context.json) printJson(context, { id: result.id });
+  if (context.json) {
+    // MCP の入口の `add_work_item` と、同じ欄にする。
+    printJson(context, {
+      id: result.id,
+      number: added.number,
+      status: added.status,
+    });
+  }
 }
 
 export const addCommand: CommandSpec = {
