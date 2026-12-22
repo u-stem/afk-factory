@@ -11,10 +11,27 @@ describe("resolveOpenAccess", () => {
     expect(resolveOpenAccess(env, true)).toEqual({ ok: true, open: false });
   });
 
-  test("turns the key off outside the production mode", () => {
-    expect(resolveOpenAccess({ AFK_FACTORY_OPEN_ACCESS: "1" }, true)).toEqual({
-      ok: true,
-      open: true,
+  test("turns the key off for a preview, which fixes the version", () => {
+    const env = {
+      AFK_FACTORY_OPEN_ACCESS: "1",
+      AFK_FACTORY_VERSION_OVERRIDE: "@",
+    };
+
+    expect(resolveOpenAccess(env, true)).toEqual({ ok: true, open: true });
+  });
+
+  // 見本でないサーバー(`bun dev` など)に指定が残っていても、鍵を外さない。
+  test.each([
+    ["no fixed version", { AFK_FACTORY_OPEN_ACCESS: "1" }],
+    [
+      "an empty fixed version",
+      { AFK_FACTORY_OPEN_ACCESS: "1", AFK_FACTORY_VERSION_OVERRIDE: "" },
+    ],
+  ])("refuses to turn the key off outside a preview (%s)", (_case, env) => {
+    expect(resolveOpenAccess(env, true)).toEqual({
+      ok: false,
+      message:
+        "Refusing to start: AFK_FACTORY_OPEN_ACCESS=1 turns off the access key, and only `bun preview` may set it. Unset it.",
     });
   });
 
@@ -23,7 +40,12 @@ describe("resolveOpenAccess", () => {
   });
 
   test("refuses to start in the production mode with the key turned off", () => {
-    expect(resolveOpenAccess({ AFK_FACTORY_OPEN_ACCESS: "1" }, false)).toEqual({
+    const env = {
+      AFK_FACTORY_OPEN_ACCESS: "1",
+      AFK_FACTORY_VERSION_OVERRIDE: "@",
+    };
+
+    expect(resolveOpenAccess(env, false)).toEqual({
       ok: false,
       message:
         "Refusing to start in production mode: AFK_FACTORY_OPEN_ACCESS=1 turns off the access key. Unset it. Only `bun preview` uses it.",

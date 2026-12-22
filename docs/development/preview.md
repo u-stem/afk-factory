@@ -140,6 +140,8 @@ pw screenshot --filename="$SHOTS/sidebar.png" || exit 1
 - 見本のサーバーは、アクセスキーを求めない（環境変数 `AFK_FACTORY_OPEN_ACCESS`）
   - 開いてすぐ、画面を見られるようにするためである
   - 開発モードだけで効き、本番モードでは、サーバーが起動を断る
+  - 版の固定（`AFK_FACTORY_VERSION_OVERRIDE`）がないサーバーも、起動を断る
+    - 見本は版を必ず固定するので、残った指定で、ふだんの鍵が外れないようにする
   - そのため、サインインの画面は、見本では出ない
     - 確かめるのは、`e2e/interactions/sign-in.e2e.ts` である
   - MCP のページの「コピー」は、鍵の代わりに `YOUR_ACCESS_KEY` を写す
