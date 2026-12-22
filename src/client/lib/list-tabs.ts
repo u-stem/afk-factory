@@ -106,7 +106,8 @@ const ATTENTION_TOO: readonly SectionId[] = [
 export function sectionsOfTab(tab: ListTab): readonly SectionId[] {
   return SECTION_ORDER.filter(
     (id) =>
-      TAB_OF_STATUS[id] === tab ||
+      // 予約の項目の状態は、待機中のままである。
+      TAB_OF_STATUS[id === "scheduled" ? "todo" : id] === tab ||
       (ATTENTION_TOO.includes(id) && tab === "attention"),
   );
 }
@@ -145,14 +146,15 @@ export function defaultTab(counts: TabCounts): "attention" | "auto" {
 }
 
 /**
- * 状態の見出しを出すかを決める。タブに、項目のある状態が2つ以上あるときだけ出す。
+ * 区切りの見出しを出すかを決める。タブに、項目のある区切りが2つ以上あるときだけ出す。
  *
  * 1つしかないときは、タブの名前が状態を言うので、見出しは足さない。
+ * 予約だけは、1つでも出す。見出しがないと、上から順に着手する待機中の並びに見えるため。
  *
- * @param sectionCount タブにある、項目のある状態の数。
+ * @param sections タブにある、項目のある区切り。
  */
-export function showsSectionHeadings(sectionCount: number): boolean {
-  return sectionCount >= 2;
+export function showsSectionHeadings(sections: readonly SectionId[]): boolean {
+  return sections.length >= 2 || sections.includes("scheduled");
 }
 
 /**

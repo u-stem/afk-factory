@@ -120,6 +120,7 @@ export const ATTRIBUTE_LABELS = {
   kind: FIELD_LABELS.kind,
   pattern: FIELD_LABELS.pattern,
   status: "状態",
+  startAfter: FIELD_LABELS.startAfter,
   pullRequest: "PR",
   postMerge: "マージ後",
   review: "レビュー",

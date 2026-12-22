@@ -10,7 +10,6 @@ import {
   type RowNote,
   rowNoteOf,
 } from "@/shared/run-labels";
-import { startAfterText } from "@/shared/start-after-text";
 
 /**
  * 実行の段階を書く。直しの段階では、何回目かを添える(`直し 1`)。
@@ -83,25 +82,11 @@ export function rowNote(
   env: Pick<RenderEnv, "now" | "timeZone">,
 ): string | undefined {
   const now = env.now.getTime();
-  const starts = startAfterText(item, now, env.timeZone);
-  // 開始日時を待つだけの項目は、理由の文の代わりに、日時を出す。
-  const note = rowNoteOf(
-    item.startBlocker === "scheduled" && starts !== undefined
-      ? { ...item, startBlocker: null }
-      : item,
-    undefined,
-    now,
-    env.timeZone,
-  );
-  // 元の Issue の変化だけを言うときは、文(`text`)がそれである。日時は、その前に出す。
-  const parts =
-    note === undefined
-      ? [starts]
-      : item.startBlocker === "scheduled" || item.status === "on_hold"
-        ? [starts, noteText(note, now), note.trailing]
-        : [noteText(note, now), starts, note.trailing];
-  const texts = parts.filter((part) => part !== undefined);
-  return texts.length === 0 ? undefined : texts.join(" · ");
+  const note = rowNoteOf(item, undefined, now, env.timeZone);
+  if (note === undefined) return undefined;
+  return [noteText(note, now), note.trailing]
+    .filter((part) => part !== undefined)
+    .join(" · ");
 }
 
 // 付け足すものの文。ほかの文の後ろに続ける文(`trailing`)は含めない。
@@ -114,6 +99,8 @@ function noteText(note: RowNote, now: number): string {
         .filter((part) => part !== undefined)
         .join(" · ");
     case "text":
-      return note.text;
+      return note.starts === undefined
+        ? note.text
+        : `${note.text} · ${note.starts}`;
   }
 }

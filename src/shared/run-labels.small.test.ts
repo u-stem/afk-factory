@@ -262,6 +262,49 @@ describe("runResultLabelOf", () => {
   });
 });
 
+describe("rowNoteOf for an item with a start time", () => {
+  const LATER = "2026-12-24T08:00:00.000Z";
+  const BEFORE = Date.parse("2026-12-22T00:00:00.000Z");
+  const waiting = {
+    ...item("todo"),
+    startBlocker: "scheduled",
+    startAfter: LATER,
+  } as const;
+
+  test("shows only the time while the item waits for it", () => {
+    expect(rowNoteOf(waiting, 3, BEFORE, "Asia/Tokyo")).toEqual({
+      kind: "text",
+      text: "12月24日 17:00 から",
+    });
+  });
+
+  test("puts the time next to another reason", () => {
+    expect(
+      rowNoteOf(
+        { ...waiting, startBlocker: "no_product" },
+        3,
+        BEFORE,
+        "Asia/Tokyo",
+      ),
+    ).toMatchObject({ kind: "text", starts: "12月24日 17:00 から" });
+  });
+
+  test("shows the time of an item on hold", () => {
+    expect(
+      rowNoteOf(
+        { ...item("on_hold"), startAfter: LATER },
+        3,
+        BEFORE,
+        "Asia/Tokyo",
+      ),
+    ).toEqual({ kind: "text", text: "12月24日 17:00 から" });
+  });
+
+  test("shows nothing once the time came, before the list is loaded again", () => {
+    expect(rowNoteOf(waiting, 3, Date.parse(LATER))).toBeUndefined();
+  });
+});
+
 describe("rowNoteOf", () => {
   test("shows how many children of a split item are done", () => {
     const parent = {

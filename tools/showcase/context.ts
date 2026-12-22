@@ -78,6 +78,8 @@ export type ItemSpec = {
   readonly causedBy?: string;
   /** 登録したのは、今から何分前か。 */
   readonly createdAgoMinutes: number;
+  /** 開始日時は、今から何分後か。省くと、付けない。 */
+  readonly startsInMinutes?: number;
 };
 
 /** 実行を足すときの値。時刻は、今から遡る分で書く。 */
@@ -209,6 +211,8 @@ export function createContext(input: {
       patternChosenBy: spec.patternChosenBy ?? null,
       patternReason: spec.patternReason ?? null,
       patternJudgedAt: spec.patternJudged === true ? createdAt : null,
+      startAfter:
+        spec.startsInMinutes === undefined ? null : ago(-spec.startsInMinutes),
       createdAt,
       updatedAt: createdAt,
     };

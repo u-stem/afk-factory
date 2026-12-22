@@ -24,6 +24,7 @@ export const SECTION_MARKS: Record<SectionId, MarkKind> = {
   merge_checking: "running",
   awaiting_children: "running",
   todo: "idle",
+  scheduled: "idle",
   on_hold: "idle",
 };
 

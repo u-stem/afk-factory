@@ -16,11 +16,10 @@ import { formatDate } from "@/shared/date-format";
 import { doneEmptyText, unfinishedEmptyText } from "@/shared/empty-text";
 import { KIND_LABELS, STATUS_LABELS } from "@/shared/work-item-labels";
 import {
-  listedStatusOf,
-  SECTION_ORDER,
+  groupWorkItems,
+  SECTION_LABELS,
   type SectionFactory,
   sectionNote,
-  sectionOf,
 } from "@/shared/work-item-sections";
 
 /**
@@ -107,7 +106,7 @@ function doneCountOf(
 }
 
 /**
- * 終わっていない項目の一覧を、状態の区切りに分けて、表にする。区切りの並びと見出しは、画面の要対応、自動、保留のタブを、この順に続けたものである。
+ * 終わっていない項目の一覧を、区切りに分けて、表にする。区切りの分け方と並びと見出しは、画面の要対応、自動、保留のタブを、この順に続けたものである。
  *
  * 絞り込みは、呼び出し側が済ませた一覧を受ける。ここでは、空のときの文を決めるために、絞った条件だけを受ける。
  *
@@ -140,8 +139,9 @@ export function renderUnfinished(
     ];
   }
   // 区切りごとに整えても、列がそろうよう、全体の幅を先に数える。
+  const sections = groupWorkItems(items, env.now.getTime());
   const all = toRows(
-    items,
+    sections.flatMap((section) => section.items),
     products,
     env,
     (item) => ({ text: KIND_LABELS[item.kind] }),
@@ -149,16 +149,16 @@ export function renderUnfinished(
   );
   const minWidths = columnWidths(all);
   const lines: string[] = [];
-  // 項目ごとの区切り。確認待ちの区切りには、PR の確認待ちと、調査の結果の確認待ちが一緒に入る。
-  const sectionIds = items.map((item) => sectionOf(listedStatusOf(item)));
-  for (const id of SECTION_ORDER) {
-    const inSection = all.filter((_, index) => sectionIds[index] === id);
-    if (inSection.length === 0) continue;
+  // 行は区切りの順に並ぶので、前から、区切りの件数ずつ取る。
+  let taken = 0;
+  for (const { id, items: sectionItems } of sections) {
+    const inSection = all.slice(taken, taken + sectionItems.length);
+    taken += sectionItems.length;
     if (lines.length > 0) lines.push("");
     const { style } = env;
     const text = sectionNote(id, filter.factory);
     const note = text === undefined ? "" : `  ${style.dim(text)}`;
-    const heading = `${style.bold(STATUS_LABELS[id])} ${style.dim(String(inSection.length))}`;
+    const heading = `${style.bold(SECTION_LABELS[id])} ${style.dim(String(inSection.length))}`;
     lines.push(withMark(style, SECTION_MARKS[id], heading) + note);
     lines.push(
       ...formatTable(inSection, {

@@ -103,7 +103,26 @@ export async function seedImplementation(
     });
   }
 
-  // 保留の項目。人が戻すまで、着手の順に流れない。
+  // 予約の項目。足した順と逆の日時にして、予約の区切りが、日時の早い順に並ぶことを見せる。
+  addItem("scheduled-later", {
+    title: "年明けのセールの案内を、トップページから外す",
+    kind: "chore",
+    product: "store",
+    repository: STORE_WEB,
+    createdAgoMinutes: 60 * 18 - 20,
+    startsInMinutes: 60 * 24 * 14,
+  });
+  addItem("scheduled", {
+    title: "セールの案内を、トップページに出す",
+    kind: "feature",
+    description: "開始の日の朝に出す。",
+    product: "store",
+    repository: STORE_WEB,
+    createdAgoMinutes: 60 * 18 - 30,
+    startsInMinutes: 60 * 24 * 2,
+  });
+
+  // 保留の項目。人が戻すまで、着手の順に流れない。開始日時を付けても、保留の区切りに並ぶことを見せる。
   addItem("held", {
     title: "管理画面の表示を、英語にも切り替えられるようにする",
     kind: "feature",
@@ -111,6 +130,7 @@ export async function seedImplementation(
     product: "store",
     repository: "acme/store-admin",
     createdAgoMinutes: 60 * 17,
+    startsInMinutes: 60 * 24 * 5,
   });
   move("held", "todo", "on_hold", {
     reason: "hold",

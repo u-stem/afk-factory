@@ -93,6 +93,24 @@ describe("buildShowcase", () => {
     expect(allItems().some((item) => item.kind === kind)).toBe(true);
   });
 
+  test("has items that wait for their start time, listed in another order than their times", () => {
+    const waiting = allItems().filter(
+      (item) => item.status === "todo" && item.startAfter !== null,
+    );
+    const times = waiting.map((item) => item.startAfter?.getTime() ?? 0);
+
+    expect(Math.min(...times)).toBeGreaterThan(NOW.getTime());
+    expect(times).not.toEqual(times.toSorted((a, b) => a - b));
+  });
+
+  test("has an item on hold with a start time", () => {
+    expect(
+      allItems().some(
+        (item) => item.status === "on_hold" && item.startAfter !== null,
+      ),
+    ).toBe(true);
+  });
+
   test("keeps auto-run off", () => {
     const settings = createSqliteFactorySettingsRepository(db, {
       clock: systemClock,

@@ -27,6 +27,8 @@ import {
 import {
   firstErrorField,
   type FormErrors,
+  INCOMPLETE_START_AFTER_ERRORS,
+  keepUncheckedErrors,
   type SaveFailure,
   saveFailureErrors,
 } from "@/client/features/work-items/lib/form-errors";
@@ -38,6 +40,7 @@ import {
   kindRestrictionParts,
   setupTargetOf,
 } from "@/client/features/work-items/lib/kind-availability";
+import { startAfterToSend } from "@/client/features/work-items/lib/start-after-input";
 import {
   type CauseChoice,
   causeIdToSend,
@@ -148,10 +151,11 @@ export type AddedNotice = { readonly id: string; readonly title: string };
  *   リポジトリの選択や状態が替わって、選んだ種別が選べなくなったら、選べる先頭の種別に替える。
  *   初期設定に替わったとき、タイトルが空なら初めの文を入れる(`reconcileKind`)。
  *   `session` は開いた回数。閉じる動きの途中に開き直したときに、動きで前の状態から戻して見せず、作り直したい部品の `key` に使う。
+ *   `emptied` は、「続けて追加」で入力を空に戻した回数。開いたまま次の項目へ移ったときに、作り直したい部品の `key` に使う。
  *   `save` は、引数が `true` なら開いたまま入力を空に戻し、`false` なら閉じる。
  *   `discard` は下書きを捨てる。閉じる動きが終わったら、`resetAfterClose` を呼ぶこと。
  *   `readinessBody` は、足す前の確かめに送る本文。`showCheckFailure` は、確かめの失敗を、保存の失敗と同じに欄とフォームに出す。
- *   `clearErrors` は、欄のエラーを消す。
+ *   `clearErrors` は、足す前の確かめが見た欄のエラーを消す。確かめに送らない開始日時のエラーは残す。
  */
 export function useAddWorkItemForm(
   open: boolean,
@@ -203,6 +207,8 @@ export function useAddWorkItemForm(
   });
   const [errors, setErrors] = useState<FormErrors>(NO_ERRORS);
   const [notice, setNotice] = useState<AddedNotice | undefined>(undefined);
+  // 「続けて追加」で、入力を空に戻した回数。
+  const [emptied, setEmptied] = useState(0);
   const saveState = useSaveState(open);
   // 「破棄」の後、閉じる動きが終わるまで入力を残すための印。動きの途中で空にすると、入力が消えるちらつきになる。
   const discarding = useRef(false);
@@ -214,7 +220,7 @@ export function useAddWorkItemForm(
     if (addedToast !== undefined) dismissToast(addedToast);
     addedToast = undefined;
   }, [open]);
-  const { elements, focusField } = useFormElements();
+  const { elements, focusField, isStartAfterIncomplete } = useFormElements();
 
   // 保存に失敗したままだと、読み直しても今の入力を反映していない。開くときの判断で読めないものとして扱う。
   const writeFailed = useRef(false);
@@ -348,6 +354,14 @@ export function useAddWorkItemForm(
     };
   };
 
+  // エラーを欄とフォームに出し、最初の欄へフォーカスを移す。
+  const showErrors = (next: FormErrors) => {
+    setErrors(next);
+    saveState.countFailure();
+    const field = firstErrorField(next);
+    if (field !== undefined) requestFocus(field);
+  };
+
   // continuous は、保存を始めたときの切り替えの状態。保存の途中で切り替えても、この保存には効かない。
   const save = async (continuous: boolean) => {
     // 保存の途中は、次の保存を受け付けない。状態は描画まで反映されないので、ref で見る。
@@ -355,6 +369,10 @@ export function useAddWorkItemForm(
     if (saveState.isSaving() || discarding.current) return;
     // 用意した入力から開くダイアログは、入力が届くまで保存しない。案や原因の項目に結ばない項目を足してしまうため。
     if (seeded && seed === undefined) return;
+    if (isStartAfterIncomplete()) {
+      showErrors(INCOMPLETE_START_AFTER_ERRORS);
+      return;
+    }
     const sessionOf = saveState.startSaving();
     // 保存中の状態を、閉じる動きの後まで残すか(useSaveState が下ろす)。保存に成功して閉じるときと、閉じた後に届いた結果を見せないときに残す。
     let closing = false;
@@ -371,6 +389,7 @@ export function useAddWorkItemForm(
         causedBy: causeIdToSend(submitted.kind, submitted.causedBy),
         // 選べない種別の入力は、選びが残っていても送らない。選んでいなければ、種別の既定を使う。
         pattern: patternOfKind(submitted.kind, submitted.pattern),
+        startAfter: startAfterToSend(submitted.startAfter),
         // 改善案の行から足すときだけ、案に結ぶ。
         ...(seed?.from === "proposal"
           ? { auditProposal: seed.auditProposal }
@@ -432,6 +451,7 @@ export function useAddWorkItemForm(
         }
         // 空に戻すと、下書きも消える(writeDraft が空の入力を消す)。
         setValues(createEmptyForm());
+        setEmptied((count) => count + 1);
         setErrors(NO_ERRORS);
         setNotice({ id: result.id, title });
         requestFocus("title");
@@ -467,11 +487,8 @@ export function useAddWorkItemForm(
           fieldErrors,
         ),
       );
-      setErrors(next);
       setNotice(undefined);
-      saveState.countFailure();
-      const field = firstErrorField(next);
-      if (field !== undefined) requestFocus(field);
+      showErrors(next);
     } finally {
       if (!closing) saveState.stopSaving();
     }
@@ -489,11 +506,7 @@ export function useAddWorkItemForm(
   // 足す前の確かめが、入力を決まりに合わないと答えたときの出し方。保存に失敗したときと同じで、欄の下に出し、最初の欄へフォーカスを移す。
   // 選んだプロダクトとリポジトリを未定に戻す処理は、保存のときだけ行う。確かめは、入力を変えない。
   const showCheckFailure = (failure: SaveFailure) => {
-    const next = saveFailureErrors(failure);
-    setErrors(next);
-    saveState.countFailure();
-    const field = firstErrorField(next);
-    if (field !== undefined) requestFocus(field);
+    showErrors(saveFailureErrors(failure));
   };
 
   return {
@@ -504,10 +517,11 @@ export function useAddWorkItemForm(
     readinessBody,
     showCheckFailure,
     // 確かめで入力が決まりに合うと分かったら、前の保存や確かめが残した欄のエラーは、もう当たらない。
-    clearErrors: () => setErrors(NO_ERRORS),
+    clearErrors: () => setErrors(keepUncheckedErrors),
     notice,
     failures: saveState.failures,
     session: saveState.session,
+    emptied,
     saving: saveState.saving,
     pending: saveState.pending,
     elements,
@@ -532,6 +546,7 @@ export function useAddWorkItemForm(
     setCausedBy: (causedBy: CauseChoice | null) => change({ causedBy }),
     setPattern: (picked: FlowPattern) =>
       change({ pattern: patternChoiceOf(values.kind, picked) }),
+    setStartAfter: (startAfter: string) => change({ startAfter }),
     focusTitle: () => focusField("title"),
     save,
     discard,

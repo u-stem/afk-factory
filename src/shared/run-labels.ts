@@ -51,6 +51,7 @@ import {
   FAILURE_TEXTS,
   isDecisionPauseReason,
 } from "@/shared/run-failure-text";
+import { startAfterText } from "@/shared/start-after-text";
 
 /** 実行の段階の表示名。 */
 export const PHASE_LABELS = {
@@ -1134,6 +1135,7 @@ export const REPORT_UNREADABLE_TEXT = "調査結果を読み込めませんで�
  * - `pull_request`: 確認待ちの項目の PR の名前と URL。人の番の PR の危険度が高ければ、その文(`risk`)を持つ。修正依頼に関わる状態(`revisionStateOf`)か、PR の衝突があれば、PR の後ろに添える文(`after`)
  * - `text`: 進まない理由の文(`stallReasonText`)。利用者が止めた一時停止では、止まった段階と、それまでに動いていた時間。確認待ちの調査では、結果が出たこと(`INVESTIGATION_REPORTED_TEXT`)。元の Issue が変わったことだけを言うときも、この形である
  *
+ * `text` は、`starts` を持つことがある。進まない理由と並べて言う、これから来る開始日時の文(`startAfterText`)である。
  * どの形も、`trailing` を持つことがある。元の Issue が変わったことを、ほかの文の後ろに「 · 」で続けるための文である。
  */
 export type RowNote = (
@@ -1146,7 +1148,7 @@ export type RowNote = (
       readonly risk?: string;
       readonly after?: string;
     }
-  | { readonly kind: "text"; readonly text: string }
+  | { readonly kind: "text"; readonly text: string; readonly starts?: string }
 ) & { readonly trailing?: string };
 
 /**
@@ -1159,6 +1161,7 @@ export type RowNote = (
  * これも状態とは別の事実なので、ほかの文と並べて出す。低と中と記録なしは、いつもの状態なので言わない。
  * マージのコミットの CI を待つ項目は、PR の番号(GitHub で CI を確かめに行ける近道)を出し、その後ろに、人に知らせる問題(`postMergeProblem`)の文を添える。
  * 子の完了待ちの親は、子の進み具合(`childrenProgress`)を出す。失敗か中止の子か、ごみ箱の子があれば、そのことも言う。
+ * 待機中と保留の項目は、これから来る開始日時(`startAfterText`)を出す。日時を待つだけの項目(`scheduled`)には、待っていることの文を重ねない。
  *
  * @param item 行の作業項目。実行を始めていない修正依頼があるかと、PR が衝突しているかは、確認待ちの行の文に使う。
  *   `issueChanged` は、元の Issue に、確認済みにしていない変化があるか。省くと、変化はないとする。
@@ -1166,6 +1169,7 @@ export type RowNote = (
  *   `findingFixOrigin` は、指摘を渡すのを待つか、修正を待っているレビューの、待っている相手の元の項目。省くか null なら、相手を言わない。
  *   `reviewResultWait` は、PR の確認待ちの項目が、その PR のレビューの結果を待っているときの、段階とレビューの番号。
  *   `riskTier` は、PR の確認待ちの項目の、今の PR の危険度の段階。省くか null なら、記録がない。
+ *   `startAfter` は、開始日時(ISO 8601)。省くか null なら、待たない。
  * @param fixLimit 直しの上限。ファクトリーの状態が読めていなければ undefined。
  * @param now 今の時刻(エポックからのミリ秒)。一時停止の解除の時刻を書くのに使う。
  * @param timeZone 時刻を書く時間帯(IANA の名前)。省くと、表示する場所の時間帯。
@@ -1191,16 +1195,40 @@ export function rowNoteOf(
       readonly reviewResultWait?: ReviewResultWait | null | undefined;
       readonly riskTier?: RiskTierKey | null | undefined;
       readonly issueChanged?: boolean | undefined;
+      readonly startAfter?: string | null | undefined;
     },
   fixLimit: number | undefined,
   now: number,
   timeZone?: string,
 ): RowNote | undefined {
-  const note = stateRowNoteOf(item, fixLimit, now, timeZone);
+  const note = withStarts(
+    stateRowNoteOf(
+      // 開始日時を持つ項目の `scheduled` は、日時が言う。日時が過ぎた後は、読み直すまで古い印が残るので、待っているとは言わない。
+      item.startBlocker === "scheduled" && item.startAfter != null
+        ? { ...item, startBlocker: null }
+        : item,
+      fixLimit,
+      now,
+      timeZone,
+    ),
+    startAfterText(item, now, timeZone),
+  );
   if (item.issueChanged !== true) return note;
   return note === undefined
     ? { kind: "text", text: ISSUE_CHANGED_ROW_TEXT }
     : { ...note, trailing: ISSUE_CHANGED_ROW_TEXT };
+}
+
+// 状態から決めた文に、これから来る開始日時の文を添える。ほかの文がなければ、日時だけを出す。
+// 開始日時が効く状態(待機中と保留)の文は、いつも `text` の形である。
+function withStarts(
+  note: RowNote | undefined,
+  starts: string | undefined,
+): RowNote | undefined {
+  if (starts === undefined) return note;
+  return note?.kind === "text"
+    ? { ...note, starts }
+    : { kind: "text", text: starts };
 }
 
 // 項目の状態から決める、タイトルの下に付け足すもの。元の Issue の変化と、マージの後の問題は含めない(`rowNoteOf`)。

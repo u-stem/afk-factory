@@ -5,14 +5,44 @@ import type {
   WorkItemRunSummary,
 } from "@/client/features/work-items/api/work-items-api";
 import {
+  hasClockRow,
   hasClockText,
   pausedRunHint,
-  SECTION_LABELS,
 } from "@/client/features/work-items/lib/run-labels";
 
-describe("SECTION_LABELS", () => {
-  test("names the section of the items that wait for input", () => {
-    expect(SECTION_LABELS.awaiting_input).toBe("入力待ち");
+describe("hasClockRow", () => {
+  const LATER = new Date(2026, 11, 24, 17, 0).toISOString();
+
+  test.each([
+    ["a queued item with a start time", "todo", LATER, true],
+    ["an item on hold with a start time", "on_hold", LATER, true],
+    ["a queued item without a start time", "todo", null, false],
+    ["a finished item with a start time", "done", LATER, false],
+  ] as const)("for %s", (_case, status, startAfter, expected) => {
+    expect(hasClockRow({ status, startAfter, run: null })).toBe(expected);
+  });
+
+  test("for a running item, whatever its start time", () => {
+    const run = {
+      phase: "implementing",
+      fixCount: 0,
+      result: "running",
+      failureKind: null,
+      startedAt: "2026-12-22T00:00:00.000Z",
+      prNumber: null,
+      prUrl: null,
+      pauseReason: null,
+      resumeRequested: false,
+      activeMs: 0,
+      pausedMs: 0,
+      resumesAt: null,
+      stopResume: "none",
+      originRunId: null,
+    } as const;
+
+    expect(hasClockRow({ status: "running", startAfter: null, run })).toBe(
+      true,
+    );
   });
 });
 

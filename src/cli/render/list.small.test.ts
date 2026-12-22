@@ -109,6 +109,39 @@ describe("renderUnfinished", () => {
     ]);
   });
 
+  test("puts the items that wait for their start time below the queued ones, the earliest first", () => {
+    const list = {
+      items: [
+        summary({
+          number: 4,
+          title: "後の項目",
+          startAfter: "2026-12-24T08:00:00.000Z",
+          startBlocker: "scheduled",
+        }),
+        summary({ number: 3, title: "待つ項目" }),
+        summary({
+          number: 5,
+          title: "先の項目",
+          startAfter: "2026-12-23T00:00:00.000Z",
+          startBlocker: "scheduled",
+        }),
+      ],
+      doneCount: 0,
+      doneCountByProduct: {},
+    };
+
+    expect(unfinished(list, [], PLAIN)).toEqual([
+      "待機中 1  上から順に着手します",
+      "  #3  機能  待つ項目  12月4日",
+      "",
+      "予約 2",
+      "  #5  機能  先の項目  12月4日",
+      "            12月23日 9:00 から",
+      "  #4  機能  後の項目  12月4日",
+      "            12月24日 17:00 から",
+    ]);
+  });
+
   test("puts the section of the items that wait for input first, above the failed ones", () => {
     const list = {
       items: [

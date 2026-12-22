@@ -108,6 +108,13 @@ function RowNoteLine({
             </Link>
           </span>
         ))}
+      {/* これから来る開始日時は、進まない理由の後ろに並べる。理由が設定の画面へのリンクでも、日時はリンクの外に置く。 */}
+      {note.kind === "text" && note.starts !== undefined && (
+        <>
+          {" · "}
+          <Phrases text={note.starts} />
+        </>
+      )}
       {/* 元の Issue が変わったことは、ほかの文の後ろに、「 · 」で続ける。文はそれ自体が、読み上げの名前になる。 */}
       {note.trailing !== undefined && (
         <>

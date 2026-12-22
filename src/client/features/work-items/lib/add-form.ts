@@ -42,6 +42,7 @@ export function createEmptyForm(): AddFormValues {
     description: descriptionTemplate(DEFAULT_KIND),
     causedBy: null,
     pattern: null,
+    startAfter: "",
     productId: undefined,
     repository: undefined,
     titlePrefilled: false,
@@ -134,12 +135,14 @@ export function seededDescription(auditProposal: number): string {
  * まだ何も書いていないかを判定する。種別、パターン、プロダクト、リポジトリ、原因の項目は見ない。
  * 説明は、テンプレートのままでも、空とみなす(`isBlankDescription`)。
  * タイトルも、初めの文のまま手を入れていなければ、空とみなす。
+ * 開始日時は、付けていれば、書いたものとみなす。気づかないまま、次に開いたときの項目に付かないよう、「破棄」を出すため。
  *
  * @param values 調べる入力。
  */
 export function isBlankForm(values: AddFormValues): boolean {
   return (
     (values.title === "" || values.titlePrefilled) &&
+    values.startAfter === "" &&
     isBlankDescription(values.description)
   );
 }

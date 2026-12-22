@@ -23,11 +23,14 @@ import {
 import {
   firstErrorField,
   type FormErrors,
+  INCOMPLETE_START_AFTER_ERRORS,
+  keepUncheckedErrors,
   type SaveFailure,
   saveFailureErrors,
 } from "@/client/features/work-items/lib/form-errors";
 import { isEditKind } from "@/client/features/work-items/lib/pickable-kinds";
 import { locksQuestion } from "@/client/features/work-items/lib/question-lock";
+import { startAfterInputOf } from "@/client/features/work-items/lib/start-after-input";
 import {
   type CauseChoice,
   showsCauseField,
@@ -55,6 +58,7 @@ import type { DraftRead } from "@/client/lib/draft";
 import { readStoredDraft, writeStoredDraft } from "@/client/lib/draft-storage";
 import { NO_ERRORS } from "@/client/lib/form-errors";
 import type { FlowPattern } from "@/shared/flow-pattern";
+import { takesStartAfter } from "@/shared/start-after-text";
 
 function savedValues(item: WorkItemDetail): EditFormValues {
   return {
@@ -66,6 +70,7 @@ function savedValues(item: WorkItemDetail): EditFormValues {
     causedBy: toCauseChoice(item.cause),
     pattern: item.pattern,
     factoryChooses: factoryChoosesPattern(item),
+    startAfter: startAfterInputOf(item.startAfter),
   };
 }
 
@@ -105,7 +110,7 @@ function writeEditDraft(id: string, draft: string | null): boolean {
  *   `session` は開いた回数。閉じる動きの途中に開き直したときに、動きで前の状態から戻して見せず、作り直したい部品の `key` に使う。
  *   `discard` は下書きを捨てる。閉じる動きが終わったら、`resetAfterClose` を呼ぶこと。
  *   `readinessBody` は、足す前の確かめに送る本文。`showCheckFailure` は、確かめの失敗を、保存の失敗と同じに欄とフォームに出す。
- *   `clearErrors` は、欄のエラーを消す。
+ *   `clearErrors` は、足す前の確かめが見た欄のエラーを消す。確かめに送らない開始日時のエラーは残す。
  */
 export function useEditWorkItemForm(
   item: WorkItemDetail,
@@ -151,6 +156,8 @@ export function useEditWorkItemForm(
   // 比べと下書きと保存は、入力が持つパターンのまま使う。「ファクトリーに任せる」が入っている間の扱いは、`changedFields` と `updateBody` が決める。
   // 画面に見せる値だけは、入っている間、2つのチェックボックスに、保存した項目のファクトリーの選びを見せる(`shownWithFactoryChoice`)。
   const patternLocked = locksPattern(item.status, item.canceledMidRun);
+  // 開始日時は、待機中と保留の間だけ変えられる。ほかの状態では欄を出さないので、下書きの値も保存した値に戻して扱う。
+  const startAfterLocked = !takesStartAfter(item.status);
   const shown = {
     ...caused,
     pattern: patternLocked
@@ -159,9 +166,10 @@ export function useEditWorkItemForm(
     factoryChooses: patternLocked
       ? baseline.factoryChooses
       : caused.factoryChooses,
+    startAfter: startAfterLocked ? baseline.startAfter : caused.startAfter,
   };
   const [errors, setErrors] = useState<FormErrors>(NO_ERRORS);
-  const { elements, focusField } = useFormElements();
+  const { elements, focusField, isStartAfterIncomplete } = useFormElements();
   const requestFocus = useFocusAfterRender(focusField);
   const saveState = useSaveState(open);
   // 「破棄」か保存の成功の後、閉じる動きが終わるまで入力を残すための印。動きの途中で戻すと、入力が替わるちらつきになる。
@@ -171,11 +179,17 @@ export function useEditWorkItemForm(
   const writeFailed = useRef(false);
   useEffect(() => {
     // 破棄と保存の成功の後は、下書きを消してある。残っている古い入力を書き戻さない。
-    if (discarding.current) return;
+    // 閉じている間も書かない。日時の入力が画面になく、途中まで打った日時を、消したことと見分けられないため。
+    // 閉じている間に選んだプロダクトが消えたときは、開くときに下書きから外す。
+    if (!open || discarding.current) return;
     // 画面に出している入力を書く。選んだプロダクトが消えていたら、消えた ID を下書きに残さない。
+    // 途中まで打った開始日時は、値が空になる。そのまま書くと、開き直した後の保存で、開始日時を消してしまうので、保存した値で書く。
+    const draft = isStartAfterIncomplete()
+      ? { ...shown, startAfter: baseline.startAfter }
+      : shown;
     writeFailed.current = !writeEditDraft(
       item.id,
-      serializeEditDraft(shown, baseline),
+      serializeEditDraft(draft, baseline),
     );
     // 入力が変わったときと、プロダクトの一覧が読み直されたときだけ書く。比べる相手は、入力と同じ描画で取り直す。
     // 一覧でも書き直すのは、開いたまま選んだプロダクトが消えたときに、入力に手を付けなくても下書きから外すため。
@@ -265,10 +279,23 @@ export function useEditWorkItemForm(
     setValues((current) => ({ ...current, ...next }));
   };
 
+  // エラーを欄とフォームに出し、最初の欄へフォーカスを移す。
+  const showErrors = (next: FormErrors) => {
+    setErrors(next);
+    saveState.countFailure();
+    const field = firstErrorField(next);
+    if (field !== undefined) requestFocus(field);
+  };
+
   const save = async () => {
     // 保存の途中は、次の保存を受け付けない。状態は描画まで反映されないので、ref で見る。
     // 保存して閉じる動きの間も受け付けない。
     if (saveState.isSaving() || discarding.current) return;
+    // 変えた項目がないときに閉じる前に見る。途中まで打った日時は、値が空のままで、変えた項目に数えないため。
+    if (isStartAfterIncomplete()) {
+      showErrors(INCOMPLETE_START_AFTER_ERRORS);
+      return;
+    }
     // 比べと下書きは、選んだリポジトリそのままで行う。送る値だけを、今のプロダクトにあるものに決める。
     const body = saveRequest(shown, baseline, products);
     if (body === undefined) {
@@ -338,10 +365,7 @@ export function useEditWorkItemForm(
           fieldErrors,
         ),
       );
-      setErrors(next);
-      saveState.countFailure();
-      const field = firstErrorField(next);
-      if (field !== undefined) requestFocus(field);
+      showErrors(next);
     } finally {
       if (!holding) saveState.stopSaving();
     }
@@ -367,11 +391,7 @@ export function useEditWorkItemForm(
   // 足す前の確かめが、入力を決まりに合わないと答えたときの出し方。保存に失敗したときと同じで、欄の下に出し、最初の欄へフォーカスを移す。
   // 選んだプロダクトとリポジトリを未定に戻す処理は、保存のときだけ行う。確かめは、入力を変えない。
   const showCheckFailure = (failure: SaveFailure) => {
-    const next = saveFailureErrors(failure);
-    setErrors(next);
-    saveState.countFailure();
-    const field = firstErrorField(next);
-    if (field !== undefined) requestFocus(field);
+    showErrors(saveFailureErrors(failure));
   };
 
   return {
@@ -380,7 +400,7 @@ export function useEditWorkItemForm(
     readinessBody,
     showCheckFailure,
     // 確かめで入力が決まりに合うと分かったら、前の保存や確かめが残した欄のエラーは、もう当たらない。
-    clearErrors: () => setErrors(NO_ERRORS),
+    clearErrors: () => setErrors(keepUncheckedErrors),
     errors,
     failures: saveState.failures,
     session: saveState.session,
@@ -416,6 +436,8 @@ export function useEditWorkItemForm(
     showsFactoryChoice:
       showsFactoryChoice(item) && showsPatternField(shown.kind),
     patternLocked,
+    setStartAfter: (startAfter: string) => change({ startAfter }),
+    startAfterLocked,
     focusTitle: () => focusField("title"),
     save,
     discard,

@@ -19,6 +19,9 @@ import {
   weaveVisibleOrder,
 } from "@/client/features/work-items/lib/reorder";
 
+const NOW = Date.parse("2026-12-22T00:00:00.000Z");
+const LATER = "2026-12-24T08:00:00.000Z";
+
 const MOVE_A = { id: "a", afterId: null };
 const MOVE_B = { id: "b", afterId: "a" };
 const MOVE_C = { id: "c", afterId: "b" };
@@ -192,15 +195,47 @@ describe("reorderableIds", () => {
   const ORDER = ["a", "r", "b", "f", "c", "d"];
 
   test("keeps only todo items when not narrowed to a product", () => {
-    expect(reorderableIds(ORDER, ITEMS, undefined)).toEqual(["a", "b", "c"]);
+    expect(reorderableIds(ORDER, ITEMS, undefined, NOW)).toEqual([
+      "a",
+      "b",
+      "c",
+    ]);
   });
 
   test("keeps only the todo items of the product", () => {
-    expect(reorderableIds(ORDER, ITEMS, "p")).toEqual(["a"]);
+    expect(reorderableIds(ORDER, ITEMS, "p", NOW)).toEqual(["a"]);
   });
 
   test("skips IDs that are not in the items", () => {
-    expect(reorderableIds(["z", "a"], ITEMS, undefined)).toEqual(["a"]);
+    expect(reorderableIds(["z", "a"], ITEMS, undefined, NOW)).toEqual(["a"]);
+  });
+});
+
+describe("an item that waits for its start time", () => {
+  const ITEMS = new Map([
+    ["a", { status: "todo", productId: null, startAfter: null }],
+    ["s", { status: "todo", productId: null, startAfter: LATER }],
+    ["b", { status: "todo", productId: null, startAfter: null }],
+  ] as const);
+  const ORDER = ["a", "s", "b"];
+
+  test("is neither reordered nor ranked", () => {
+    expect(reorderableIds(ORDER, ITEMS, undefined, NOW)).toEqual(["a", "b"]);
+    expect([...todoRanks(ORDER, ITEMS, NOW)]).toEqual([
+      ["a", 1],
+      ["b", 2],
+    ]);
+  });
+
+  test("is reordered and ranked again from its start time", () => {
+    const at = Date.parse(LATER);
+
+    expect(reorderableIds(ORDER, ITEMS, undefined, at)).toEqual(ORDER);
+    expect(todoRanks(ORDER, ITEMS, at).get("s")).toBe(2);
+  });
+
+  test("keeps its place when the items around it are reordered", () => {
+    expect(weaveVisibleOrder(ORDER, ["b", "a"], "b")).toEqual(["b", "a", "s"]);
   });
 });
 
@@ -214,7 +249,7 @@ describe("todoRanks", () => {
   ]);
 
   test("counts only todo items in the order", () => {
-    const ranks = todoRanks(["r", "a", "d", "b", "c"], ITEMS);
+    const ranks = todoRanks(["r", "a", "d", "b", "c"], ITEMS, NOW);
 
     expect([...ranks]).toEqual([
       ["a", 1],
@@ -224,7 +259,7 @@ describe("todoRanks", () => {
   });
 
   test("skips IDs that are not in the items", () => {
-    const ranks = todoRanks(["z", "b", "a"], ITEMS);
+    const ranks = todoRanks(["z", "b", "a"], ITEMS, NOW);
 
     expect([...ranks]).toEqual([
       ["b", 1],

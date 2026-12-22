@@ -1,23 +1,12 @@
-import type { WorkItemRunSummary } from "@/client/features/work-items/api/work-items-api";
+import type {
+  WorkItemRunSummary,
+  WorkItemSummary,
+} from "@/client/features/work-items/api/work-items-api";
 import {
   isDecisionPauseReason,
   STOP_GAVE_UP_TEXT,
 } from "@/shared/run-failure-text";
-import { STATUS_LABELS } from "@/shared/work-item-labels";
-import type { SectionId } from "@/shared/work-item-sections";
-
-/** 要対応、自動、保留のタブの、区切りの見出し。状態の表示名(`shared/work-item-labels`)と同じ言葉である。 */
-export const SECTION_LABELS = {
-  awaiting_input: STATUS_LABELS.awaiting_input,
-  failed: STATUS_LABELS.failed,
-  in_review: STATUS_LABELS.in_review,
-  paused: STATUS_LABELS.paused,
-  running: STATUS_LABELS.running,
-  merge_checking: STATUS_LABELS.merge_checking,
-  awaiting_children: STATUS_LABELS.awaiting_children,
-  todo: STATUS_LABELS.todo,
-  on_hold: STATUS_LABELS.on_hold,
-} as const satisfies Record<SectionId, string>;
+import { takesStartAfter } from "@/shared/start-after-text";
 
 /**
  * 一時停止した回の中に置く、この回がどうすれば続きから進むかの文。
@@ -82,5 +71,21 @@ export function hasClockText(
   return (
     run.result === "running" ||
     (run.result === "paused" && run.resumesAt !== null && !run.resumeRequested)
+  );
+}
+
+/**
+ * 一覧の行に、時刻とともに変わるものがあるか。あれば、分の境目ごとに描き直す。
+ *
+ * 実行の表示(`hasClockText`)のほか、開始日時を持つ待機中と保留の項目も含む。時刻が来たら、読み直さなくても、予約から待機中へ移すため。
+ *
+ * @param item 行の作業項目。
+ */
+export function hasClockRow(
+  item: Pick<WorkItemSummary, "status" | "run" | "startAfter">,
+): boolean {
+  return (
+    (item.run !== null && hasClockText(item.run)) ||
+    (takesStartAfter(item.status) && item.startAfter != null)
   );
 }

@@ -26,6 +26,7 @@ const SAVED = {
   causedBy: null,
   pattern: null,
   factoryChooses: false,
+  startAfter: "",
 } as const;
 
 const CAUSE = { id: "item-16", number: 16, title: "Login" } as const;
@@ -66,6 +67,7 @@ describe("parseEditDraft", () => {
       causedBy: null,
       pattern: null,
       factoryChooses: false,
+      startAfter: "",
     });
   });
 
@@ -84,6 +86,7 @@ describe("parseEditDraft", () => {
       causedBy: null,
       pattern: null,
       factoryChooses: false,
+      startAfter: "",
     });
   });
 
@@ -626,6 +629,7 @@ describe("rebaseEditValues", () => {
     causedBy: null,
     pattern: null,
     factoryChooses: false,
+    startAfter: "2026-12-24T17:00",
   } as const;
 
   test("takes the reloaded values for fields left as saved", () => {
@@ -644,6 +648,7 @@ describe("rebaseEditValues", () => {
       causedBy: null,
       pattern: null,
       factoryChooses: false,
+      startAfter: "2026-12-25T09:00",
     } as const;
     expect(rebaseEditValues(typed, SAVED, RELOADED, new Set())).toEqual(typed);
   });
@@ -1238,5 +1243,58 @@ describe("patternPickedFields", () => {
       pattern: null,
       factoryChooses: false,
     });
+  });
+});
+
+describe("the start time in the edit form", () => {
+  const SET = "2026-12-24T17:00";
+  const STARTS = { ...SAVED, startAfter: SET };
+
+  test("sends the time that was set as a point in time", () => {
+    expect(updateBody({ startAfter: SET }, SAVED)).toEqual({
+      startAfter: new Date(2026, 11, 24, 17, 0).toISOString(),
+    });
+  });
+
+  test("sends null when the time was removed", () => {
+    expect(updateBody({ startAfter: "" }, STARTS)).toEqual({
+      startAfter: null,
+    });
+  });
+
+  test("is among the changed fields only when it changed", () => {
+    expect(changedFields(STARTS, SAVED)).toEqual({ startAfter: SET });
+    expect(changedFields(STARTS, STARTS)).toBeUndefined();
+  });
+
+  test("comes back from the draft after it was set", () => {
+    const draft = serializeEditDraft(STARTS, SAVED) ?? null;
+
+    expect(parseEditDraft(draft, SAVED)?.startAfter).toBe(SET);
+  });
+
+  test("comes back from the draft after it was removed", () => {
+    const draft = serializeEditDraft(SAVED, STARTS) ?? null;
+
+    expect(parseEditDraft(draft, STARTS)?.startAfter).toBe("");
+  });
+
+  test("is the saved time in a draft that did not change it", () => {
+    const draft =
+      serializeEditDraft({ ...STARTS, title: "New" }, STARTS) ?? null;
+
+    expect(parseEditDraft(draft, STARTS)?.startAfter).toBe(SET);
+  });
+
+  test("follows the reloaded time when it was not touched", () => {
+    expect(rebaseEditValues(SAVED, SAVED, STARTS, ALIVE).startAfter).toBe(SET);
+  });
+
+  test("keeps the time that the user set when the item is reloaded", () => {
+    const later = { ...SAVED, startAfter: "2026-12-25T09:00" };
+
+    expect(rebaseEditValues(later, SAVED, STARTS, ALIVE).startAfter).toBe(
+      "2026-12-25T09:00",
+    );
   });
 });

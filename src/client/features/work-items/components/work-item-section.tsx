@@ -12,11 +12,11 @@ import {
 } from "@/client/features/work-items/components/work-item-row";
 import type { WorkItemOrder } from "@/client/features/work-items/hooks/use-work-item-order";
 import { HEIGHT_PRESENCE } from "@/client/features/work-items/lib/row-presence";
-import { SECTION_LABELS } from "@/client/features/work-items/lib/run-labels";
 import { ROW_PRESENCE } from "@/client/lib/motion";
 import { cn } from "@/client/lib/utils";
 import {
   abnormalSectionNote,
+  SECTION_LABELS,
   type SectionFactory,
   type SectionId,
 } from "@/shared/work-item-sections";
@@ -32,7 +32,7 @@ function CountBadge({ count }: { count: number }) {
 }
 
 const HEADING_CLASS_NAME =
-  "flex items-center gap-2 text-[13px] font-semibold text-muted-foreground";
+  "flex shrink-0 items-center gap-2 text-[13px] font-semibold text-muted-foreground";
 
 // 1つの区切り。出入りは高さで動かす。区切りの上の隙間も、区切りの側に持たせて一緒に畳む。
 // 名前は、見出しを出していれば見出しから、出していなければ状態の名前から付ける。

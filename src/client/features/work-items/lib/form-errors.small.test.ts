@@ -4,6 +4,8 @@ import type { ApiFieldError } from "@/client/features/work-items/api/work-items-
 import {
   firstErrorField,
   type FormErrors,
+  INCOMPLETE_START_AFTER_ERRORS,
+  keepUncheckedErrors,
   saveFailureErrors,
   saveFailureMessage,
   toFormErrors,
@@ -132,6 +134,47 @@ describe("firstErrorField", () => {
   test("puts the flow above the description", () => {
     const errors = errorsWith({ fields: { description: "x", pattern: "x" } });
     expect(firstErrorField(errors)).toBe("pattern");
+  });
+});
+
+describe("the start time in the errors", () => {
+  test("is below the description", () => {
+    expect(
+      firstErrorField({
+        fields: { startAfter: "a", description: "b" },
+        form: undefined,
+      }),
+    ).toBe("description");
+  });
+
+  test("takes the refusal of the server under its field", () => {
+    const error = { field: "startAfter", code: "invalid_value" } as const;
+
+    expect(toFormErrors([error])).toEqual({
+      fields: { startAfter: describeFieldError(error) },
+      form: undefined,
+    });
+  });
+
+  test("takes the focus when only a part of it was typed", () => {
+    expect(firstErrorField(INCOMPLETE_START_AFTER_ERRORS)).toBe("startAfter");
+  });
+});
+
+describe("keepUncheckedErrors", () => {
+  test("keeps only the error of the start time, which the check does not see", () => {
+    expect(
+      keepUncheckedErrors({
+        fields: { title: "a", startAfter: "b" },
+        form: "c",
+      }),
+    ).toEqual({ fields: { startAfter: "b" }, form: undefined });
+  });
+
+  test("has no error when the start time has none", () => {
+    expect(keepUncheckedErrors({ fields: { title: "a" }, form: "c" })).toEqual(
+      NO_ERRORS,
+    );
   });
 });
 

@@ -1,5 +1,6 @@
 import {
   BugIcon,
+  CalendarClockIcon,
   CircleAlertIcon,
   CircleCheckIcon,
   CircleDashedIcon,
@@ -23,10 +24,9 @@ import type {
   WorkItemKind,
   WorkItemStatus,
 } from "@/client/features/work-items/api/work-items-api";
-import { SECTION_LABELS } from "@/client/features/work-items/lib/run-labels";
 import { cn } from "@/client/lib/utils";
 import { KIND_LABELS, STATUS_LABELS } from "@/shared/work-item-labels";
-import type { SectionId } from "@/shared/work-item-sections";
+import { SECTION_LABELS, type SectionId } from "@/shared/work-item-sections";
 
 // 種別と状態のアイコンの対応は、ここだけに置く。一覧と詳細が同じアイコンを出すため。
 // 種別や状態が増えたら、型の検査がここの漏れを知らせる。
@@ -60,6 +60,12 @@ const STATUS_ICONS = {
   failed: CircleAlertIcon,
 } as const satisfies Record<WorkItemStatus, LucideIcon>;
 
+// 区切りの見出しのアイコン。状態と同じアイコンにする。予約だけは状態ではないので、日時を待つことを言うアイコンにする。
+const SECTION_ICONS = {
+  ...STATUS_ICONS,
+  scheduled: CalendarClockIcon,
+} as const satisfies Record<SectionId, LucideIcon>;
+
 // アイコンは飾りなので、読み上げから外す。読み上げは隣の文字が担う。
 // 色は付けない。アクセント色とぶつかるため。
 // 上端でそろえる。ベースラインでそろえると、行の箱が文字だけのときより高くなり、一覧の行の高さが変わるため。
@@ -85,10 +91,10 @@ export function StatusLabel({ status }: { status: WorkItemStatus }) {
   return <IconLabel icon={STATUS_ICONS[status]} text={STATUS_LABELS[status]} />;
 }
 
-/** 要対応、自動、保留のタブの、区切りの見出しを、状態のアイコンと区切りの名前で出す。 */
+/** 要対応、自動、保留のタブの、区切りの見出しを、アイコンと区切りの名前で出す。 */
 export function SectionLabel({ section }: { section: SectionId }) {
   return (
-    <IconLabel icon={STATUS_ICONS[section]} text={SECTION_LABELS[section]} />
+    <IconLabel icon={SECTION_ICONS[section]} text={SECTION_LABELS[section]} />
   );
 }
 

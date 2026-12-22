@@ -17,10 +17,12 @@ export type ErrorField =
   | "productId"
   | "repository"
   | "causedBy"
-  | "description";
+  | "description"
+  | "startAfter";
 
 // 画面の上から並べた欄。選べる種別は、リポジトリで決まるので、原因のプロダクトとリポジトリを、結果の種別より上に置く。
 // 原因の項目は、種別が不具合のときだけ出る欄で、種別の下に置く。流れ(パターン)は、右の欄の最後に置く。入力の欄を先にし、下の行が情報の一覧を、後にするため。
+// 開始日時は、付けない人が多い欄なので、説明の下に置く。
 const FIELD_ORDER = [
   "title",
   "productId",
@@ -29,6 +31,7 @@ const FIELD_ORDER = [
   "causedBy",
   "pattern",
   "description",
+  "startAfter",
 ] as const satisfies readonly ErrorField[];
 
 // 流れの欄の誤りとして出す、API の欄の名前。
@@ -39,6 +42,31 @@ const PATTERN_FIELD_ERRORS: readonly string[] = [
 
 /** 作業項目のダイアログに出すエラー。 */
 export type FormErrors = SharedFormErrors<ErrorField>;
+
+/**
+ * 開始日時が途中までしか打たれていないときのエラー。
+ *
+ * ブラウザは、途中の日時を空の値にする。そのまま送ると、付けたつもりの項目が、待たずに始まるので、送る前に画面が断る。
+ */
+export const INCOMPLETE_START_AFTER_ERRORS: FormErrors = {
+  fields: { startAfter: "日付と時刻を最後まで入力してください。" },
+  form: undefined,
+};
+
+/**
+ * 足す前の確かめが通った後に、残すエラーを選ぶ。
+ *
+ * 確かめに送る本文には、開始日時が入らない。確かめが通っても、開始日時が正しいとは言えないので、そのエラーだけを残す。
+ *
+ * @param errors 今出しているエラー。
+ * @returns 開始日時のエラーだけを持つエラー。なければ、エラーのない状態。
+ */
+export function keepUncheckedErrors(errors: FormErrors): FormErrors {
+  const { startAfter } = errors.fields;
+  return startAfter === undefined
+    ? NO_ERRORS
+    : { ...NO_ERRORS, fields: { startAfter } };
+}
 
 /**
  * サーバーのエラーを、出す場所ごとに振り分ける。
