@@ -187,34 +187,48 @@ function enginesLine(from: PackageManifest, to: PackageManifest): FactLine {
 }
 
 // なくなった入口。`exports` を持たない版は、入口を並べて比べられない。
-function entriesLine(
+function entriesLines(
   name: string,
   from: PackageManifest,
   to: PackageManifest,
-): FactLine {
+): readonly FactLine[] {
   if (from.entries === null) {
-    return to.entries === null
-      ? unremarkable(
-          "前の版も後の版も exports を持たないので、入口は比べていない",
-        )
-      : trouble(
-          `前の版は exports を持たず、どのファイルも読めた。後の版の exports にある入口は ${listed(openEntries(name, to.entries))} だけ`,
-        );
+    return [
+      to.entries === null
+        ? unremarkable(
+            "前の版も後の版も exports を持たないので、入口は比べていない",
+          )
+        : trouble(
+            `前の版は exports を持たず、どのファイルも読めた。後の版の exports にある入口は ${listed(openEntries(name, to.entries))} だけ`,
+          ),
+    ];
   }
   if (to.entries === null) {
-    return unremarkable("後の版は exports を持たないので、入口は比べていない");
+    return [
+      unremarkable("後の版は exports を持たないので、入口は比べていない"),
+    ];
   }
   const removed = removedEntries(from.entries, to.entries);
-  if (removed.length > 0) {
-    return trouble(
-      `前の版の exports にあって、後の版にない入口: ${listed(removed.map((key) => entryName(name, key)))}`,
-    );
+  const gone =
+    removed.length === 0
+      ? []
+      : [
+          trouble(
+            `前の版の exports で開いていて、後の版で開いていない入口: ${listed(removed.map((key) => entryName(name, key)))}`,
+          ),
+        ];
+  // `*` の入口があれば、なくなった入口が見つかっても、ほかにもありうる。
+  if (opensPattern(from.entries)) {
+    return [
+      ...gone,
+      gap(
+        `前の版の exports に * の入口があるので、入口のすべては照らせていない。exports のキーを比べた範囲では、${gone.length === 0 ? "なくなった入口は" : "ほかになくなった入口は"}見つからなかった`,
+      ),
+    ];
   }
-  return opensPattern(from.entries)
-    ? gap(
-        "前の版の exports に * の入口があるので、入口のすべては照らせていない。exports のキーを比べた範囲では、なくなった入口は見つからなかった",
-      )
-    : unremarkable("前の版の exports にあった入口は、後の版にもすべてある");
+  return gone.length === 0
+    ? [unremarkable("前の版の exports にあった入口は、後の版にもすべてある")]
+    : gone;
 }
 
 function openEntries(
@@ -288,7 +302,7 @@ function updateLines(fact: DependencyUpdateFact): readonly FactLine[] {
       ? outcome.kind === "found"
         ? [gap("版が決まらないので、engines と exports は比べていない")]
         : []
-      : [entriesLine(fact.name, from, to), enginesLine(from, to)]),
+      : [...entriesLines(fact.name, from, to), enginesLine(from, to)]),
     ...(peerVersion === null
       ? [
           gap(

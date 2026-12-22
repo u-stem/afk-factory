@@ -70,7 +70,7 @@ describe("dependencyFactLines", () => {
     });
 
     expect(lines({ from })).toContain(
-      "[hono] 前の版の exports にあって、後の版にない入口: hono/vercel",
+      "[hono] 前の版の exports で開いていて、後の版で開いていない入口: hono/vercel",
     );
   });
 
@@ -78,7 +78,7 @@ describe("dependencyFactLines", () => {
     const from = manifest({ entries: [{ key: "./vercel", blocked: false }] });
 
     expect(lines({ name: "web", from })).toContain(
-      "[web（hono）] 前の版の exports にあって、後の版にない入口: web/vercel",
+      "[web（hono）] 前の版の exports で開いていて、後の版で開いていない入口: web/vercel",
     );
   });
 
@@ -129,7 +129,7 @@ describe("dependencyFactLines", () => {
     );
   });
 
-  test("names an entry that is newly blocked", () => {
+  test("names an entry that is newly blocked, and says that the rest is not all compared", () => {
     const open = { key: "./*", blocked: false };
 
     expect(
@@ -138,10 +138,11 @@ describe("dependencyFactLines", () => {
         to: manifest({
           entries: [open, { key: "./internal/*", blocked: true }],
         }),
-      })[2],
-    ).toBe(
-      "[hono] 前の版の exports にあって、後の版にない入口: hono/internal/*",
-    );
+      }).slice(2, 4),
+    ).toEqual([
+      "[hono] 前の版の exports で開いていて、後の版で開いていない入口: hono/internal/*",
+      "[hono] 前の版の exports に * の入口があるので、入口のすべては照らせていない。exports のキーを比べた範囲では、ほかになくなった入口は見つからなかった",
+    ]);
   });
 
   test("writes the changes of the engines", () => {

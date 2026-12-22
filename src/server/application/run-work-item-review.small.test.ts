@@ -2931,7 +2931,7 @@ describe("a review that may run the code", () => {
         await world.start();
 
         expect(world.requests[0]?.prompt).toContain(
-          "後の版にない入口: hono/vercel",
+          "後の版で開いていない入口: hono/vercel",
         );
       });
 
