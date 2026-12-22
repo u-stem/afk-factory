@@ -1341,6 +1341,24 @@ describe("an update through MCP during the judgement", () => {
   });
 });
 
+describe("an item deleted during the judgement", () => {
+  test("drops the verdict without an error", async () => {
+    const { repository, round, calls } = world({
+      outcomes: [completed(LARGE)],
+      during: async () => {
+        repository.markDeleted("item-a", T1);
+      },
+    });
+    addItem(repository, "item-a", { source: "mcp" });
+
+    await round();
+    repository.restore("item-a", T2);
+
+    expect(calls.errors).toEqual([]);
+    expect(judgementOf(repository, "item-a").chosenBy).toBeNull();
+  });
+});
+
 describe("one judgement at a time", () => {
   // 最初の起動を、`release` を呼ぶまで止める。
   function gated() {

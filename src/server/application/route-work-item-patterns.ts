@@ -329,8 +329,10 @@ async function routeOne(
 function judgedVersionOf(deps: Deps, item: WorkItem): WorkItem {
   if (item.source === "github_issue") return item;
   const current = deps.workItems.findById(item.id);
-  return current?.patternJudgedAt?.getTime() === current?.updatedAt.getTime()
-    ? (current ?? item)
+  // 判断の間に削除された項目は、読めない。
+  if (current === undefined) return item;
+  return current.patternJudgedAt?.getTime() === current.updatedAt.getTime()
+    ? current
     : item;
 }
 
