@@ -7,7 +7,14 @@ import {
   takeOptional,
 } from "@/cli/command";
 import { itemNotFound } from "@/cli/commands/shared";
-import { type Context, println } from "@/cli/context";
+import {
+  NO_FIELDS,
+  type WaitItem,
+  type WaitOccurrence,
+  type WaitResult,
+  type WaitRun,
+} from "@/cli/commands/wait-result";
+import { type Context, printJson, println } from "@/cli/context";
 import { CliError, usageError, WAIT_EXIT_CODES } from "@/cli/errors";
 import { excerpt, stripControl, toOneLine } from "@/cli/lib/text";
 import { createItemResolver } from "@/cli/resolve";
@@ -54,6 +61,7 @@ const TIMEOUT_OPTION = {
 
 /** 比べる材料。読んだときの、項目の状態と、最新の実行と、項目の人の出番の鍵である。 */
 type Snapshot = {
+  readonly title: string;
   readonly status: WorkItemDetail["status"];
   /** 最新の実行。実行がなければ undefined。 */
   readonly latestRun: Run | undefined;
@@ -88,6 +96,7 @@ async function read(
   ]);
   if (detail === undefined || runs === undefined) return undefined;
   return {
+    title: detail.title,
     status: detail.status,
     // 実行は、新しい順に並ぶ。
     latestRun: runs[0],
@@ -103,50 +112,139 @@ function runName(run: Run): string {
   return `${attemptText(run.attempt)}の${kind}`;
 }
 
-// 最新の実行の変化。始まったか、終わり方が変わったか。
-function runChange(before: Run | undefined, after: Run | undefined) {
-  if (after === undefined) return undefined;
+// 最新の実行の変化の文。始まったか、終わり方が変わったか。
+function runChangeText(before: Run | undefined, after: Run): string {
   const label = runResultLabelOf(after);
-  if (before === undefined || before.id !== after.id) {
+  if (before === undefined) {
     return after.result === "running"
       ? `${runName(after)}が始まりました`
       : `${runName(after)}が始まり、${label}になりました`;
   }
-  if (before.result === after.result) return undefined;
   return after.result === "running"
     ? `${runName(after)}が動き出しました`
     : `${runName(after)}が${label}になりました`;
 }
 
+// 最新の実行の変化。変わっていなければ undefined。
+function runChange(
+  before: Run | undefined,
+  after: Run | undefined,
+): { readonly text: string; readonly run: WaitRun } | undefined {
+  if (after === undefined) return undefined;
+  const same = before?.id === after.id ? before : undefined;
+  if (same?.result === after.result) return undefined;
+  return {
+    text: runChangeText(same, after),
+    run: {
+      id: after.id,
+      attempt: after.attempt,
+      revision: isRevisionRun(after),
+      from: same?.result ?? null,
+      to: after.result,
+    },
+  };
+}
+
 /**
- * 待ち始めたときと、今とを比べて、起きたことを1行にする。何も起きていなければ undefined。
+ * 待ち始めたときと、今とを比べて、起きたことにする。何も起きていなければ undefined。
  *
  * 起きたとみなすのは、次の3つである。
  * - 項目の状態が変わった
  * - 最新の実行が始まったか、終わり方が変わった(修正の依頼の実行と、再レビューの実行を含む)
  * - 項目に、新しい人の出番が来た(前の回に読んだときからあった出番は数えない)
  *
- * 行は、項目の番号と、今の状態で始める。状態が変わったときは、前の状態も添える。
- * 端末の制御に使える文字は、除いて返す。
+ * 複数が同時に起きたときの `event` は、状態、実行、人の出番の順に選ぶ。
+ * 文は、項目の番号と、今の状態で始める。状態が変わったときは、前の状態も添える。
+ * 文は、端末の制御に使える文字を除いて返す。
  */
 function describeChange(
-  number: number,
+  item: WaitItem,
   before: Snapshot,
   after: Snapshot,
-): string | undefined {
+): WaitResult | undefined {
   const known = new Set(before.attention.map((entry) => entry.key));
-  const parts = [
-    runChange(before.latestRun, after.latestRun),
-    ...after.attention
-      .filter((entry) => !known.has(entry.key))
-      .map((entry) => `人の出番: ${toOneLine(attentionText(entry).title)}`),
-  ].filter((part) => part !== undefined);
+  const added = after.attention.filter((entry) => !known.has(entry.key));
+  const changed = runChange(before.latestRun, after.latestRun);
   const statusChanged = before.status !== after.status;
-  if (!statusChanged && parts.length === 0) return undefined;
   const status = statusChanged
     ? `${STATUS_LABELS[before.status]} → ${STATUS_LABELS[after.status]}`
     : STATUS_LABELS[after.status];
-  return stripControl([`#${number} ${status}`, ...parts].join(" · "));
+  const message = stripControl(
+    [
+      `#${item.number} ${status}`,
+      changed?.text,
+      ...added.map(
+        (entry) => `人の出番: ${toOneLine(attentionText(entry).title)}`,
+      ),
+    ]
+      .filter((part) => part !== undefined)
+      .join(" · "),
+  );
+  const [first, ...rest] = added;
+  const common = {
+    ...NO_FIELDS,
+    item,
+    from: before.status,
+    to: after.status,
+  };
+  const others = rest.map((attention): WaitOccurrence => ({
+    event: "attention_added",
+    ...common,
+    attention,
+  }));
+  const both = { attention: first ?? null, message, others };
+  if (statusChanged) {
+    return {
+      event: "status_changed",
+      ...common,
+      run: changed?.run ?? null,
+      ...both,
+    };
+  }
+  if (changed !== undefined) {
+    return { event: "run_changed", ...common, run: changed.run, ...both };
+  }
+  if (first === undefined) return undefined;
+  return {
+    event: "attention_added",
+    ...common,
+    attention: first,
+    message,
+    others,
+  };
+}
+
+// 起きたことを、標準出力に出す。`--json` なら1つのオブジェクト、そうでなければ文を出す。
+function report(context: Context, result: WaitResult): void {
+  if (context.json) printJson(context, result);
+  else println(context, result.message);
+}
+
+// 待ち終えずに返るときの失敗。文は、ほかの失敗と同じく標準エラーに出るので、標準出力には `--json` のときだけ書く。
+function unfinished(
+  context: Context,
+  result: WaitResult,
+  exitCode: (typeof WAIT_EXIT_CODES)[keyof typeof WAIT_EXIT_CODES],
+): CliError {
+  if (context.json) printJson(context, result);
+  return new CliError(result.message, exitCode);
+}
+
+// 待つ上限に達したときの失敗。`waited` は、指していた項目と状態である。なければ省く。
+function timeoutFailure(
+  context: Context,
+  message: string,
+  waited?: {
+    readonly item: WaitItem;
+    readonly from: WorkItemDetail["status"];
+    readonly to: WorkItemDetail["status"];
+  },
+): CliError {
+  return unfinished(
+    context,
+    { event: "timeout", ...NO_FIELDS, ...waited, message, others: [] },
+    WAIT_EXIT_CODES.timeout,
+  );
 }
 
 /**
@@ -209,9 +307,9 @@ async function waitItem(
       timeoutMs !== undefined &&
       context.io.clock.now() - startedAt >= timeoutMs
     ) {
-      throw new CliError(
+      throw timeoutFailure(
+        context,
         "待つ上限に達しました。待ち始める前に、項目を読み終えられませんでした。",
-        WAIT_EXIT_CODES.timeout,
       );
     }
     return request();
@@ -224,7 +322,12 @@ async function waitItem(
   }).resolve(ref);
   const start = await beforeDeadline(() => read(context, item.id));
   if (start === undefined) throw itemNotFound();
-  // 標準出力には、起きたことの1行だけを出す。書き換えられない端末では、待ち始めの行を残さない。
+  const itemOf = (snapshot: Snapshot): WaitItem => ({
+    number: item.number,
+    id: item.id,
+    title: snapshot.title,
+  });
+  // 標準出力には、起きたことだけを出す。書き換えられない端末では、待ち始めの行を残さない。
   const step = context.screen.step(
     `#${item.number} を待っています（${STATUS_LABELS[start.status]}）`,
     { liveOnly: true },
@@ -239,24 +342,33 @@ async function waitItem(
       read: () => read(context, item.id),
       settle: (now) => {
         if (now === undefined) {
-          throw new CliError(
-            `待っている間に #${item.number} が削除されました。`,
+          throw unfinished(
+            context,
+            {
+              event: "deleted",
+              ...NO_FIELDS,
+              item: itemOf(last),
+              from: last.status,
+              message: `待っている間に #${item.number} が削除されました。`,
+              others: [],
+            },
             WAIT_EXIT_CODES.deleted,
           );
         }
-        const line = describeChange(item.number, last, now);
-        if (line !== undefined) {
+        const result = describeChange(itemOf(now), last, now);
+        if (result !== undefined) {
           step.clear();
-          println(context, line);
+          report(context, result);
           return true;
         }
         last = now;
         return false;
       },
       timedOut: () =>
-        new CliError(
+        timeoutFailure(
+          context,
           `待つ上限に達しました。#${item.number} は${STATUS_LABELS[start.status]}のままです。`,
-          WAIT_EXIT_CODES.timeout,
+          { item: itemOf(last), from: start.status, to: last.status },
         ),
     });
   } finally {
@@ -295,8 +407,20 @@ function checkableLine(
   );
 }
 
-/** 項目を指さずに待つときに、比べる1件。鍵と、返るときに出す1行である。 */
-type FactoryEvent = { readonly key: string; readonly line: () => string };
+// 人の出番が指す項目。指さない出番(`attentionItem`)なら null。
+function attentionWaitItem(entry: AttentionEntry): WaitItem | null {
+  const item = attentionItem(entry);
+  return item !== undefined && "workItemId" in entry
+    ? { number: item.number, id: entry.workItemId, title: item.title }
+    : null;
+}
+
+/** 項目を指さずに待つときに、比べる1件。鍵と、返るときに出す1行と、`--json` の中身である。 */
+type FactoryEvent = {
+  readonly key: string;
+  readonly line: () => string;
+  readonly occurrence: () => WaitOccurrence;
+};
 
 // ファクトリーの状態から、比べる材料を読む。人の出番と、確かめられるようになった PR である。
 // 鍵は、それぞれの中で決まり、互いに重ならない(確かめられる PR の鍵は `checkable:` で始まる)。
@@ -306,10 +430,30 @@ async function readFactoryEvents(context: Context): Promise<FactoryEvent[]> {
     ...factory.attention.map((entry) => ({
       key: entry.key,
       line: () => attentionLine(entry),
+      occurrence: (): WaitOccurrence => ({
+        event: "attention_added",
+        ...NO_FIELDS,
+        item: attentionWaitItem(entry),
+        attention: entry,
+      }),
     })),
     ...factory.checkablePullRequests.map((entry) => ({
       key: entry.key,
       line: () => checkableLine(entry),
+      occurrence: (): WaitOccurrence => ({
+        event: "pull_request_checkable",
+        ...NO_FIELDS,
+        item: {
+          number: entry.workItemNumber,
+          id: entry.workItemId,
+          title: entry.title,
+        },
+        pullRequest: {
+          number: entry.prNumber,
+          repository: entry.repository,
+          url: entry.prUrl,
+        },
+      }),
     })),
   ];
 }
@@ -335,18 +479,23 @@ async function waitFactory(
       read: () => readFactoryEvents(context),
       settle: (now) => {
         const added = now.filter((entry) => !known.has(entry.key));
-        if (added.length > 0) {
+        const [first, ...rest] = added;
+        if (first !== undefined) {
           step.clear();
-          for (const entry of added) println(context, entry.line());
+          report(context, {
+            ...first.occurrence(),
+            message: added.map((entry) => entry.line()).join("\n"),
+            others: rest.map((entry) => entry.occurrence()),
+          });
           return true;
         }
         known = new Set(now.map((entry) => entry.key));
         return false;
       },
       timedOut: () =>
-        new CliError(
+        timeoutFailure(
+          context,
           "待つ上限に達しました。新しい人の出番は来ていません。",
-          WAIT_EXIT_CODES.timeout,
         ),
     });
   } finally {
@@ -369,7 +518,13 @@ export const waitCommand: CommandSpec = {
   group: "見る",
   summary: "項目に何か起きるか、全体に新しい出番が来るまで待つ",
   positionals: [{ name: "項目", optional: true, candidates: "item" }],
-  options: { timeout: TIMEOUT_OPTION },
+  options: {
+    timeout: TIMEOUT_OPTION,
+    json: {
+      type: "boolean",
+      description: "起きたことを、JSON の1つのオブジェクトで出す",
+    },
+  },
   examples: [
     ["afkctl wait 16", "#16 に何か起きるまで待つ"],
     ["afkctl wait", "新しい人の出番が来るか、PR を確かめられるまで待つ"],
@@ -377,6 +532,7 @@ export const waitCommand: CommandSpec = {
       "afkctl wait 16 --timeout 9m",
       "9分で上限にする。上限で返ると、終了コード 3",
     ],
+    ["afkctl wait --json", "起きたことを、スクリプトが読める形で受け取る"],
   ],
   run,
 };

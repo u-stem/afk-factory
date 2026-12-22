@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 
 import { MAX_FAILING_MS, POLL_MS } from "@/cli/commands/wait";
+import { WAIT_EVENTS, type WaitEvent } from "@/cli/commands/wait-result";
 import type { Io } from "@/cli/context";
 import {
   cli,
@@ -36,6 +37,8 @@ type State = {
   readonly readMs?: number;
   /** サーバーにつながらないか。 */
   readonly down?: boolean;
+  /** 項目のタイトル。省けば、待ち始めのもの。 */
+  readonly title?: string;
 };
 
 const INPUT_NEEDED = {
@@ -77,6 +80,7 @@ async function wait(
               id: ITEM.id,
               number: 16,
               status: current().status ?? "running",
+              title: current().title ?? ITEM.title,
             }),
           ),
     [`GET /api/work-items/${ITEM.id}/runs`]: () =>
@@ -605,5 +609,319 @@ describe("afkctl wait without an item", () => {
     const result = await wait([{}], ["--timeout", "0"], null);
 
     expect(result.code).toBe(2);
+  });
+});
+
+describe("afkctl wait --json", () => {
+  const WAITED = { number: 16, id: ITEM.id, title: ITEM.title };
+  const NOTHING = {
+    item: null,
+    from: null,
+    to: null,
+    run: null,
+    attention: null,
+    pullRequest: null,
+    others: [],
+  };
+  const CHECKABLE = {
+    key: `checkable:0192ce07-1111-7000-8000-000000000168:${"a".repeat(40)}`,
+    workItemId: "0192ce07-0000-7000-8000-000000000168",
+    workItemNumber: 168,
+    title: "要件と設計の文書",
+    prNumber: 512,
+    repository: "acme/web",
+    prUrl: "https://github.com/acme/web/pull/512",
+  } as const satisfies Factory["checkablePullRequests"][number];
+  const PULL_REQUEST = {
+    number: 512,
+    repository: "acme/web",
+    url: "https://github.com/acme/web/pull/512",
+  };
+  const CHECKABLE_ITEM = {
+    number: 168,
+    id: CHECKABLE.workItemId,
+    title: CHECKABLE.title,
+  };
+  const BLOCKED = {
+    key: "idle:gh_not_logged_in",
+    kind: "start_blocked",
+    reason: "gh_not_logged_in",
+  } as const satisfies Factory["attention"][number];
+
+  /** 1つの理由で返る場面と、そのときの終了コードと JSON。 */
+  type Scene = {
+    readonly states: readonly State[];
+    readonly args?: readonly string[];
+    readonly ref?: string | null;
+    readonly code: number;
+    readonly body: object;
+  };
+
+  // 理由を足すと、場面を書くまで型検査が通らない。
+  const SCENES: Readonly<Record<WaitEvent, Scene>> = {
+    status_changed: {
+      states: [{}, { status: "in_review" }],
+      code: 0,
+      body: {
+        ...NOTHING,
+        event: "status_changed",
+        item: WAITED,
+        from: "running",
+        to: "in_review",
+        message: "#16 進行中 → 確認待ち",
+      },
+    },
+    run_changed: {
+      states: [
+        { status: "in_review", runs: [RUNNING] },
+        { status: "in_review", runs: [run({ result: "succeeded" })] },
+      ],
+      code: 0,
+      body: {
+        ...NOTHING,
+        event: "run_changed",
+        item: WAITED,
+        from: "in_review",
+        to: "in_review",
+        run: {
+          id: RUNNING.id,
+          attempt: 1,
+          revision: false,
+          from: "running",
+          to: "succeeded",
+        },
+        message: "#16 確認待ち · 1回目の実行が成功になりました",
+      },
+    },
+    attention_added: {
+      states: [{}, { attention: [INPUT_NEEDED] }],
+      code: 0,
+      body: {
+        ...NOTHING,
+        event: "attention_added",
+        item: WAITED,
+        from: "running",
+        to: "running",
+        attention: INPUT_NEEDED,
+        message: "#16 進行中 · 人の出番: 作業が止まり入力を待っています",
+      },
+    },
+    pull_request_checkable: {
+      states: [{}, { checkable: [CHECKABLE] }],
+      ref: null,
+      code: 0,
+      body: {
+        ...NOTHING,
+        event: "pull_request_checkable",
+        item: CHECKABLE_ITEM,
+        pullRequest: PULL_REQUEST,
+        message: "#168 要件と設計の文書 · PR #512 を確かめられます",
+      },
+    },
+    timeout: {
+      states: [{}],
+      args: ["--timeout", "15s"],
+      code: 3,
+      body: {
+        ...NOTHING,
+        event: "timeout",
+        item: WAITED,
+        from: "running",
+        to: "running",
+        message: "待つ上限に達しました。#16 は進行中のままです。",
+      },
+    },
+    deleted: {
+      states: [{}, { deleted: true }],
+      code: 4,
+      body: {
+        ...NOTHING,
+        event: "deleted",
+        item: WAITED,
+        from: "running",
+        message: "待っている間に #16 が削除されました。",
+      },
+    },
+  };
+
+  const waitScene = (scene: Scene) =>
+    wait(
+      scene.states,
+      ["--json", ...(scene.args ?? [])],
+      scene.ref === undefined ? "16" : scene.ref,
+    );
+
+  test.each(WAIT_EVENTS)("writes one object for %s", async (event) => {
+    const scene = SCENES[event];
+
+    const result = await waitScene(scene);
+
+    expect([result.code, JSON.parse(result.stdout)]).toEqual([
+      scene.code,
+      scene.body,
+    ]);
+  });
+
+  test("tells a run that started while it waited", async () => {
+    const result = await wait(
+      [
+        { status: "in_review", runs: [run()] },
+        {
+          status: "in_review",
+          runs: [
+            run({
+              id: "0192ce07-1111-7000-8000-000000000002",
+              attempt: 2,
+              result: "running",
+              originRunId: run().id,
+            }),
+            run(),
+          ],
+        },
+      ],
+      ["--json"],
+    );
+
+    expect(JSON.parse(result.stdout).run).toEqual({
+      id: "0192ce07-1111-7000-8000-000000000002",
+      attempt: 2,
+      revision: true,
+      from: null,
+      to: "running",
+    });
+  });
+
+  test("tells the run and the turns of the person that came with a change of the status", async () => {
+    const paused = {
+      key: "paused:0192ce07-1111-7000-8000-000000000009",
+      kind: "decision_needed",
+      reason: "design_review",
+      workItemId: ITEM.id,
+      title: ITEM.title,
+      workItemNumber: 16,
+    } as const satisfies Factory["attention"][number];
+    const result = await wait(
+      [
+        {},
+        {
+          status: "awaiting_input",
+          runs: [run({ result: "failed" })],
+          attention: [INPUT_NEEDED, paused],
+        },
+      ],
+      ["--json"],
+    );
+
+    expect(JSON.parse(result.stdout)).toMatchObject({
+      event: "status_changed",
+      run: { from: "running", to: "failed" },
+      attention: INPUT_NEEDED,
+      others: [
+        {
+          event: "attention_added",
+          item: WAITED,
+          attention: paused,
+          pullRequest: null,
+        },
+      ],
+    });
+  });
+
+  test("lists what was added after the first one in others", async () => {
+    const result = await wait(
+      [{}, { attention: [INPUT_NEEDED, BLOCKED], checkable: [CHECKABLE] }],
+      ["--json"],
+      null,
+    );
+
+    expect(JSON.parse(result.stdout)).toEqual({
+      ...NOTHING,
+      event: "attention_added",
+      item: WAITED,
+      attention: INPUT_NEEDED,
+      message: [
+        "#16 ログインを直す · 作業が止まり入力を待っています",
+        "gh にログインしてください · 自動進行が止まっています",
+        "#168 要件と設計の文書 · PR #512 を確かめられます",
+      ].join("\n"),
+      others: [
+        {
+          ...NOTHING,
+          others: undefined,
+          event: "attention_added",
+          attention: BLOCKED,
+        },
+        {
+          ...NOTHING,
+          others: undefined,
+          event: "pull_request_checkable",
+          item: CHECKABLE_ITEM,
+          pullRequest: PULL_REQUEST,
+        },
+      ],
+    });
+  });
+
+  test("names no item for a repeated failure", async () => {
+    const failure = {
+      key: "failures:0192ce07-1111-7000-8000-000000000003",
+      kind: "repeated_failure",
+      failureKind: "time_exceeded",
+      stopped: false,
+      workItemId: ITEM.id,
+      title: ITEM.title,
+      workItemNumber: 16,
+    } as const satisfies Factory["attention"][number];
+    const result = await wait([{}, { attention: [failure] }], ["--json"], null);
+
+    expect(JSON.parse(result.stdout).item).toBeNull();
+  });
+
+  test("tells the timeout without an item", async () => {
+    const result = await wait([{}], ["--json", "--timeout", "15s"], null);
+
+    expect([result.code, JSON.parse(result.stdout)]).toEqual([
+      3,
+      {
+        ...NOTHING,
+        event: "timeout",
+        message: "待つ上限に達しました。新しい人の出番は来ていません。",
+      },
+    ]);
+  });
+
+  test("tells the timeout that came before the item was read", async () => {
+    const result = await wait(
+      [{}],
+      ["--json", "--timeout", "15s"],
+      "16",
+      {},
+      15_000,
+    );
+
+    expect([result.code, JSON.parse(result.stdout)]).toMatchObject([
+      3,
+      { event: "timeout", item: null, from: null, to: null },
+    ]);
+  });
+
+  // 端末を書き換えられる文字は、JSON の文字列の中で \uXXXX にして出す。値は変えない。
+  test("keeps the title as written, only inside the JSON string", async () => {
+    const title = "直す\u202e\x1b[31m";
+    const result = await wait([{}, { status: "in_review", title }], ["--json"]);
+
+    expect([
+      ["\u202e", "\x1b"].some((char) => result.stdout.includes(char)),
+      JSON.parse(result.stdout).item.title,
+    ]).toEqual([false, title]);
+  });
+
+  test.each([
+    ["the item is not found", [{ deleted: true }], 1],
+    ["the server cannot be reached", [{}, { down: true }], 5],
+  ] as const)("writes nothing on stdout when %s", async (_, states, code) => {
+    const result = await wait(states, ["--json"]);
+
+    expect([result.code, result.stdout]).toEqual([code, ""]);
   });
 });
