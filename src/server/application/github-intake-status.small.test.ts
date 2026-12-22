@@ -147,12 +147,11 @@ describe("createGithubIntakeStatus", () => {
     const status = statusOf();
     const error = new Error("boom");
 
-    expect(
+    await expect(
       status.track("issues", async () => {
         throw error;
       })(),
     ).rejects.toBe(error);
-    await Bun.sleep(0);
 
     expect(status.view().issues).toMatchObject({
       reading: false,
