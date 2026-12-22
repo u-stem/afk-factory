@@ -236,6 +236,41 @@ describe("resume, given an item that waits for the approval of a design", () => 
     ]);
   });
 
+  test("says that the approval also takes the requirements of an earlier run that nobody approved", async () => {
+    const result = await cli(
+      ["resume", "31"],
+      routes(
+        json({
+          items: [
+            run({
+              id: "run-2",
+              attempt: 2,
+              result: "paused",
+              pauseReason: "design_review",
+              design: DESIGN_SAMPLE,
+              designRedo: { note: "Smaller" },
+              resumeRequested: false,
+            }),
+            run({
+              id: "run-1",
+              attempt: 1,
+              result: "canceled",
+              requirements: REQUIREMENTS_SAMPLE,
+            }),
+          ],
+        }),
+      ),
+    );
+
+    expect(result.stderr).toBe(
+      [
+        "afkctl: この項目は設計の確認を待っています。",
+        "  承認は、画面の「この設計で進める」で行います。承認すると、要件と設計の両方を承認します。",
+        "",
+      ].join("\n"),
+    );
+  });
+
   test("drops the subject when the line carries the name of the item", async () => {
     const result = await cli(["resume", "31", "12"], {
       ...routes(WAITING),

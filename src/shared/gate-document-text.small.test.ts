@@ -134,9 +134,9 @@ describe("the split of a design", () => {
 
   test("hints the approval after splitting only when the design proposes children", () => {
     expect([
-      approvalHintOf(withSplit([SPLIT_CHILD])),
-      approvalHintOf(withSplit([])),
-      approvalHintOf({ document: "requirements" }),
+      approvalHintOf(withSplit([SPLIT_CHILD]), false),
+      approvalHintOf(withSplit([]), false),
+      approvalHintOf({ document: "requirements" }, false),
     ]).toEqual([
       "承認は、画面の「分けて進める」で行います",
       "承認は、画面の「この設計で進める」で行います",

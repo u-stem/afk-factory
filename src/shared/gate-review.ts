@@ -88,7 +88,7 @@ export function requirementsRunOf<T extends RequirementsSourceFields>(
  * 設計の確認で、設計と一緒に承認する要件を返す。
  *
  * ファクトリーがパターンを選んだ項目は、要件の後で止まらないので、設計の確認に、承認のない要件がある。
- * 画面の「要件と設計の確認」の節と、`afkctl show` の承認の案内が、同じ判断を使う。
+ * 画面の「要件と設計の確認」の節と、`afkctl show` と `afkctl resume` の承認の案内が、同じ判断を使う。
  * 人が要件を承認した後の設計の確認では、返さない。
  *
  * @param runs 作業項目の実行。並びは問わない。

@@ -30,7 +30,7 @@ import {
   approvalHintOf,
   GATE_DOCUMENT_TEXTS,
 } from "@/shared/gate-document-text";
-import { gateOf } from "@/shared/gate-review";
+import { gateOf, unapprovedRequirementsOf } from "@/shared/gate-review";
 import {
   PUSH_APPROVAL_HINT,
   PUSH_WAITING_TEXT,
@@ -106,17 +106,22 @@ async function waitingApproval(
   item: ResolvedItem,
 ): Promise<Waiting | undefined> {
   if (item.status !== "paused") return undefined;
-  const [latest] = (await context.api.listRuns(item.id)) ?? [];
+  const runs = (await context.api.listRuns(item.id)) ?? [];
+  const [latest] = runs;
   if (latest === undefined || latest.resumeRequested) return undefined;
   if (latest.pauseReason === "ci_files_changed") {
     return { text: PUSH_WAITING_TEXT, hint: PUSH_APPROVAL_HINT };
   }
-  const gate = gateOf([latest]);
+  const gate = gateOf(runs);
   return gate === undefined
     ? undefined
     : {
         text: GATE_DOCUMENT_TEXTS[gate.document].waitingText,
-        hint: approvalHintOf(gate),
+        // 設計を書き直した回では、一緒に承認する要件が前の実行にあるので、すべての実行を渡す。
+        hint: approvalHintOf(
+          gate,
+          unapprovedRequirementsOf(runs, gate) !== undefined,
+        ),
       };
 }
 
