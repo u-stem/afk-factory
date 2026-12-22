@@ -284,30 +284,58 @@ describe("factoryRecord with a review that did not finish", () => {
     | { readonly outcome: "failed"; readonly reason: PrePrReviewFailureReason }
     | { readonly outcome: "skipped"; readonly reason: PrePrReviewSkipReason };
 
+  type Finished = {
+    readonly outcome: "reviewed";
+    readonly reason: null;
+    readonly report: ReviewReport;
+  };
+
+  const REVIEWED: Finished = {
+    outcome: "reviewed",
+    reason: null,
+    report: {
+      outcome: "reviewed",
+      stopReason: null,
+      summary: "s",
+      findings: [],
+      unverified: [],
+      checked: [],
+      ciFailed: false,
+      headSha: HEAD,
+      mode: "read_only",
+      executed: false,
+      previous: null,
+      unstructured: false,
+      truncated: false,
+    },
+  };
+
+  // 修正の実行では、記録は PR を作った実行(`run-0`)のもので、検証した先頭は、どの記録の先頭とも違う。
   function recordWith(
-    missing: Missing,
+    results: Missing | readonly (Missing | Finished)[],
     options: { readonly head?: string; readonly revision?: boolean } = {},
   ): string {
-    const review: PrePrReview = {
-      runId: options.revision === true ? "run-0" : fakeContext(NOW).run.id,
-      headSha: HEAD,
-      ...missing,
+    const revising = options.revision === true;
+    const reviews = [results].flat().map((result, index): PrePrReview => ({
+      runId: revising ? "run-0" : fakeContext(NOW).run.id,
+      headSha: index === 0 ? HEAD : String(index).repeat(40),
       report: null,
+      ...result,
       costUsd: 1,
       activeMs: 1000,
       outsideReadCount: 0,
       forcedReason: null,
       createdAt: NOW,
-    };
+    }));
     const context = fakeContext(NOW, {
-      ...(options.revision === true
+      ...(revising
         ? { runKind: { kind: "revision", originRunId: "run-0" } }
         : {}),
-      deps: { prePrReviews: createFakePrePrReviews([review], []) },
+      deps: { prePrReviews: createFakePrePrReviews(reviews, []) },
     });
     return factoryRecord(
       context,
-      { ...VERIFIED, head: options.head ?? HEAD },
+      { ...VERIFIED, head: options.head ?? (revising ? "f".repeat(40) : HEAD) },
       [],
       undefined,
       NO_DEPENDENCY_CHECK,
@@ -340,16 +368,52 @@ describe("factoryRecord with a review that did not finish", () => {
   });
 
   test.each([
-    { outcome: "failed", reason: "time_cap" },
-    { outcome: "skipped", reason: "time_short" },
+    [
+      { outcome: "failed", reason: "time_cap" },
+      "PR を作ったとき、終えられませんでした（レビューの時間の上限に達したため）",
+    ],
+    [
+      { outcome: "failed", reason: "unreadable_record" },
+      "PR を作ったとき、終えられませんでした（記録を読み込めず、理由は分かりません）",
+    ],
+    [
+      { outcome: "skipped", reason: "time_short" },
+      "PR を作ったとき、行いませんでした（実行の時間の残りが足りなかったため）",
+    ],
   ] as const)(
-    "says nothing in the record that a revision writes: $outcome",
-    (missing) => {
-      expect(recordWith(missing, { revision: true })).not.toContain(
-        "PR 前のレビュー",
+    "keeps the line in the record that a revision writes, as of the creation of the pull request: %j",
+    (missing, text) => {
+      expect(recordWith(missing, { revision: true }).split("\n")).toContain(
+        `PR 前のレビュー: ${text}`,
       );
     },
   );
+
+  test("reads the newest review of the run that created the pull request in a revision", () => {
+    const failed = { outcome: "failed", reason: "time_cap" } as const;
+
+    expect([
+      recordWith([failed, REVIEWED], { revision: true }).includes(
+        "PR 前のレビュー",
+      ),
+      recordWith([REVIEWED, failed], { revision: true }).includes(
+        "PR 前のレビュー: PR を作ったとき、終えられませんでした",
+      ),
+    ]).toEqual([false, true]);
+  });
+
+  test("says nothing in a revision about a review skipped for an empty diff", () => {
+    expect(
+      recordWith(
+        { outcome: "skipped", reason: "empty_diff" },
+        { revision: true },
+      ),
+    ).not.toContain("PR 前のレビュー");
+  });
+
+  test("says nothing in a revision when the run that created the pull request has no review", () => {
+    expect(recordWith([], { revision: true })).not.toContain("PR 前のレビュー");
+  });
 });
 
 describe("factoryRecord with the fix of the review findings", () => {

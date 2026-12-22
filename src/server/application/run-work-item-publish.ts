@@ -1728,18 +1728,27 @@ export async function prePrFixRecord(
 // どちらかは、そのコミットに残した記録で決める(`reviewBeforePullRequest`)。レビューを終えた実行と、レビューの対象でない実行は、書かない。
 // 差分が空のときの見送りは、レビューするものがないので、書かない。
 // 読む人が、検証した変更を、レビューなしで読むと分かるようにする。理由は決まった文だけで、エラーの文と、エージェントの文は入れない。
-// 自分の実行の記録だけを読む。修正の実行は PR 前のレビューをしないので、記録を作り直すと、この行はなくなる。
+// 新しく PR を作る実行は、自分の実行の、検証した先頭の記録を読む。
+// 修正の実行は PR 前のレビューをせず、先頭も進んでいるので、`prePrFixOf` と同じく、PR を作った実行の、いちばん新しい記録を読む。PR の記録から、行を消さないため。
+// そのときは、今の先頭のことと読まれないよう、PR を作ったときのことだと書く。
 function prePrReviewMissingLines(context: RunContext, head: string): string[] {
-  const review = context.deps.prePrReviews
-    .listByRun(context.run.id)
-    .find((one) => one.headSha === head);
+  const { deps, run, runKind } = context;
+  const revising = runKind.kind === "revision";
+  const reviews = deps.prePrReviews.listByRun(
+    revising ? runKind.originRunId : run.id,
+  );
+  const review = revising
+    ? reviews.at(-1)
+    : reviews.find((one) => one.headSha === head);
   if (review === undefined || review.outcome === "reviewed") return [];
   if (review.outcome === "skipped") {
-    return review.reason === "empty_diff"
-      ? []
-      : [
-          `PR 前のレビュー: 行っていません（${prePrReviewReasonText(review.reason)}）`,
-        ];
+    if (review.reason === "empty_diff") return [];
+    const skipped = revising
+      ? "PR を作ったとき、行いませんでした"
+      : "行っていません";
+    return [
+      `PR 前のレビュー: ${skipped}（${prePrReviewReasonText(review.reason)}）`,
+    ];
   }
   // 読み戻せない記録は、値を知らない失敗のほかに、報告を読めない、終えたレビューも、値を知らない見送りも含みうる(`readPrePrReview`)。
   // どれかは見分けられない。失敗を見落とさせないよう、終えられなかったほうに寄せて書く。
@@ -1747,7 +1756,10 @@ function prePrReviewMissingLines(context: RunContext, head: string): string[] {
     review.reason === "unreadable_record"
       ? "記録を読み込めず、理由は分かりません"
       : prePrReviewReasonText(review.reason);
-  return [`PR 前のレビュー: 終えられませんでした（${why}）`];
+  const failed = revising
+    ? "PR を作ったとき、終えられませんでした"
+    : "終えられませんでした";
+  return [`PR 前のレビュー: ${failed}（${why}）`];
 }
 
 // 記録の行。実装の前に、人が要件か設計を承認したこと。文書ごとに、やり直した回数があれば、添える。
