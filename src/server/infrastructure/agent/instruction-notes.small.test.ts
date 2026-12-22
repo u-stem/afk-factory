@@ -33,6 +33,31 @@ describe("removeInstructionNotes", () => {
       "<!-- 理由: x -->\n- a\n\n<!-- 理由: y -->\n- b\n",
       "- a\n\n- b\n",
     ],
+    [
+      "a note between blank lines",
+      "- a\n\n<!--\n理由: x\n-->\n\n- b\n",
+      "- a\n\n- b\n",
+    ],
+    [
+      "a note between blank lines with CRLF",
+      "- a\r\n\r\n<!-- 理由: x -->\r\n\r\n- b\r\n",
+      "- a\r\n\r\n- b\r\n",
+    ],
+    [
+      "a note before a blank line at the start of the text",
+      "<!-- 理由: x -->\n\n## a\n",
+      "## a\n",
+    ],
+    [
+      "notes in a row between blank lines",
+      "a\n\n<!-- 理由: x -->\n<!-- 理由: y -->\n\n<!-- 理由: z -->\n\nb\n",
+      "a\n\nb\n",
+    ],
+    [
+      "a note right after a paragraph",
+      "a\n<!-- 理由: x -->\n\nb\n",
+      "a\n\nb\n",
+    ],
   ])("removes %s and keeps the other lines", (_, text, expected) => {
     expect(remove(text)).toBe(expected);
   });
@@ -59,6 +84,10 @@ describe("removeInstructionNotes", () => {
   test.each([
     ["a full-width colon", "- a\n<!-- 理由：x -->\n"],
     ["a space before the colon", "- a\n<!-- 理由 : x -->\n"],
+    [
+      "the condition before the reason",
+      "<!--\n消してよい条件: y\n理由: x\n-->\n- a\n",
+    ],
     [
       "the condition in a comment of its own",
       "<!-- 理由: x -->\n<!-- 消してよい条件: y -->\n- a\n",
