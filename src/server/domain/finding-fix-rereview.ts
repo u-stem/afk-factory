@@ -4,7 +4,12 @@ import {
 } from "@/server/domain/finding-fix-eligibility";
 import { isOneOf } from "@/server/domain/is-one-of";
 import { POST_WINDOW_MS } from "@/server/domain/post-attempt";
-import type { ReviewMode } from "@/server/domain/pull-request-review";
+import {
+  completedFindingCount,
+  type ReviewMode,
+  type ReviewReport,
+  SETTLING_VERDICTS,
+} from "@/server/domain/pull-request-review";
 import {
   ENDED_ORIGIN_STATUSES,
   type WorkItemStatus,
@@ -64,8 +69,12 @@ export type FixRereviewWaitReason = "label_unverified" | "state_unreadable";
 /** 決めずに待つ答え。理由を持つ待ちは、`wait_` を前に付ける。「PR のレビュー」が切れている間の待ちは、理由を持たない(`wait`)。 */
 export type FixRereviewWait = "wait" | `wait_${FixRereviewWaitReason}`;
 
-/** 修正の後の再レビューの判断。始めたとき(`started`)と、始めなかった理由。 */
-export type FixRereviewOutcome = "started" | FixRereviewRefusal;
+/**
+ * 修正の後の再レビューの判断。始めたとき(`started`)、始めなかった理由、再レビューを省いてレビューの項目を完了にしたとき(`nits_fixed`)。
+ *
+ * `nits_fixed` は、始められたのに省いたことなので、始めなかった理由(`FixRereviewRefusal`)とは分ける。項目が人の確認に残らないためである。
+ */
+export type FixRereviewOutcome = "started" | "nits_fixed" | FixRereviewRefusal;
 
 /**
  * 値が `FixRereviewOutcome` かを答える。DB の列は検査しないので、読み戻すときに使う。
@@ -77,6 +86,7 @@ export function isFixRereviewOutcome(
 ): value is FixRereviewOutcome {
   return (
     value === "started" ||
+    value === "nits_fixed" ||
     FIX_REREVIEW_REFUSALS.some((refusal) => refusal === value)
   );
 }
@@ -206,6 +216,65 @@ export function judgeFixRereviewFromPullRequest(input: {
     return approved === null ? "wait_state_unreadable" : "approved";
   }
   return autoMerge === null ? "wait_state_unreadable" : "auto_merge";
+}
+
+/** 修正の後の再レビューを省いてよいかを決める材料。保存した記録から読む。 */
+export type NitsFixFacts = {
+  /** 指摘を書いたレビューの報告。読み戻せなければ null。 */
+  readonly report: ReviewReport | null;
+  /** 前のレビューの指摘の件数。前のレビューの結果を渡していないレビューは 0。数えられなければ null。 */
+  readonly previousFindingCount: number | null;
+  /**
+   * 修正の実行が運んだ中身のすべて。
+   * `findingIndex` は、このレビューの報告の中での指摘の位置。ほかの中身(人の依頼、コメント、別のレビューの指摘)は null。
+   * `fixed` は、修正の実行が、直したと答えたか。
+   */
+  readonly entries: readonly {
+    readonly findingIndex: number | null;
+    readonly fixed: boolean;
+  }[];
+  /** 修正の実行が、衝突の解消も頼まれていたか。 */
+  readonly resolvedConflict: boolean;
+  /** 実行の間に受けたラベルの付け直しが残っているか。 */
+  readonly relabelKept: boolean;
+};
+
+/**
+ * 指摘が `nits` だけで、すべて直したので、修正の後の再レビューを省いてよいかを答える。
+ *
+ * 省くのは、もう一度レビューしても新しい指摘が出たことがない、いちばん軽い場合だけである。
+ * 次をすべて満たすときに真を返す。1つでも外れるか、読めなければ、今までどおり再レビューする。
+ * - レビューが最後まで終えた決まった形の報告で、省いたものがなく、指摘が1件以上あり、すべて `nits` である
+ * - レビューを始めたときの CI に、失敗がない。失敗が指摘になっていないことがあり、直ったかを確かめるため
+ * - 前のレビューの指摘が、すべて片づいている。片づいていない指摘は、直ったかを、もう一度確かめるため
+ * - 修正の実行が、そのすべての指摘を運び、すべてに直したと答えた。見送りと回答は、もう一度判断させるため
+ * - 修正の実行が、ほかの中身も、衝突の解消も運んでいない。`nits` より大きい変更が混ざるため
+ * - ラベルの付け直しが残っていない。人が、もう一度レビューすることを頼んでいるため
+ *
+ * @param facts 保存した記録から読んだ材料。
+ */
+export function canSkipFixRereview(facts: NitsFixFacts): boolean {
+  const { report, previousFindingCount, entries } = facts;
+  if (report === null || facts.resolvedConflict || facts.relabelKept) {
+    return false;
+  }
+  const count = completedFindingCount(report);
+  if (count === null || count === 0) return false;
+  if (report.ciFailed) return false;
+  if (report.findings.some((finding) => finding.label !== "nits")) return false;
+  if (previousFindingCount === null) return false;
+  const settled = new Set(
+    report.previous?.verdicts
+      .filter(({ verdict }) => SETTLING_VERDICTS.includes(verdict))
+      .map(({ index }) => index),
+  );
+  if (settled.size < previousFindingCount) return false;
+  if (entries.some((entry) => entry.findingIndex === null || !entry.fixed)) {
+    return false;
+  }
+  return report.findings.every((_, index) =>
+    entries.some((entry) => entry.findingIndex === index),
+  );
 }
 
 /** 修正の後の再レビューが、コードを動かしてよいかを決める材料。保存した記録から読む。 */

@@ -448,6 +448,74 @@ describe("starting a re-review after a fix", () => {
   });
 });
 
+describe("skipping the re-review after a fix of nits", () => {
+  // 指摘を `nits` だけにし、修正の実行が直したと答えたことにする。
+  function seedNits() {
+    const seeded = seed();
+    createSqliteRunRepository(db).update(seeded.reviewRunId, {
+      reviewReport: {
+        ...report(),
+        findings: report().findings.map((finding) => ({
+          ...finding,
+          label: "nits",
+        })),
+      },
+    });
+    db.run(sql`UPDATE change_request_entries SET reply_kind = 'fix'`);
+    return seeded;
+  }
+
+  test("finishes the review item and records the decision", async () => {
+    const { reviewRunId, fixId } = seedNits();
+    const { run } = setUp();
+
+    await run();
+
+    expect({
+      status: reviewItemStatus(),
+      decision: decision(reviewRunId),
+    }).toEqual({ status: [["done"]], decision: [["nits_fixed", fixId]] });
+  });
+
+  test("prompts no check to start and says so in the log", async () => {
+    seedNits();
+    const { world, run } = setUp();
+
+    await run();
+
+    expect({ mayStart: world.mayStart, logs: world.logs }).toEqual({
+      mayStart: 0,
+      logs: [
+        "Finished the review of the pull request acme/blog#1 without a re-review: the fix settled 1 finding(s), all nits",
+      ],
+    });
+  });
+
+  test("still refuses when the head is not the commit the fix run pushed", async () => {
+    const { reviewRunId } = seedNits();
+    const { world, run } = setUp();
+    world.snapshot = () => ({ ok: true, value: snapshot({ headSha: MOVED }) });
+
+    await run();
+
+    expect({
+      status: reviewItemStatus(),
+      outcome: decision(reviewRunId)[0]?.[0],
+    }).toEqual({ status: [["reported"]], outcome: "head_moved" });
+  });
+
+  test("writes no log when the item was moved before the write", async () => {
+    seedNits();
+    const { world, run } = setUp({
+      store: { finishWithoutRereview: () => "item_moved" },
+    });
+
+    await run();
+
+    expect(world.logs).toEqual([]);
+  });
+});
+
 describe("refusing to start a re-review after a fix", () => {
   async function refusedWith(
     prepare: (world: World) => void,

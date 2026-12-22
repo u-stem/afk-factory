@@ -246,6 +246,13 @@ describe("listUndecided", () => {
         fixRun: { id: "run-fix", pushedSha: PUSHED, finishedAt: FIX_FINISHED },
         originStatus: "in_review",
         findingCount: 2,
+        nitsFix: {
+          report: report(),
+          previousFindingCount: 0,
+          entries: [{ findingIndex: 0, fixed: false }],
+          resolvedConflict: false,
+          relabelKept: false,
+        },
       },
     ]);
   });
@@ -689,6 +696,196 @@ describe("start", () => {
         sql`SELECT fix_rereview_outcome FROM review_handoffs WHERE run_id = ${reviewRunId}`,
       ),
     ).toEqual([[null]]);
+  });
+});
+
+describe("the facts for skipping the re-review", () => {
+  function facts() {
+    return undecided()[0]?.nitsFix;
+  }
+
+  // 渡した指摘に、修正の実行が答えたことにする。
+  function reply(kind: string) {
+    db.run(sql`UPDATE change_request_entries SET reply_kind = ${kind}`);
+  }
+
+  test.each([
+    ["fix", true],
+    ["decline", false],
+    ["answer", false],
+  ])("says whether the fix run fixed the finding (%s)", (kind, fixed) => {
+    addOrigin();
+    handOffAndFix(addReview());
+    reply(kind);
+
+    expect(facts()?.entries).toEqual([{ findingIndex: 0, fixed }]);
+  });
+
+  test("gives no position to what is not a finding of the review", () => {
+    addOrigin();
+    handOffAndFix(addReview());
+    reply("fix");
+    db.run(
+      sql`INSERT INTO change_request_entries (id, change_request_id, position, kind, body, reply_kind) VALUES ('entry-human', 'request-1', 1, 'screen', 'Rename it', 'fix')`,
+    );
+
+    expect(facts()?.entries).toContainEqual({
+      findingIndex: null,
+      fixed: true,
+    });
+  });
+
+  test("says that the fix run resolved a conflict", () => {
+    addOrigin();
+    handOffAndFix(addReview());
+    db.run(
+      sql`UPDATE runs SET conflict_head_sha = ${HEAD} WHERE id = 'run-fix'`,
+    );
+
+    expect(facts()?.resolvedConflict).toBe(true);
+  });
+
+  test("says that the label was put on again during the run", () => {
+    addOrigin();
+    handOffAndFix(addReview());
+    db.run(
+      sql`UPDATE github_pull_requests SET relabel_pending_at = ${NOW.getTime()} WHERE github_node_id = 'PR_1'`,
+    );
+
+    expect(facts()?.relabelKept).toBe(true);
+  });
+
+  test("counts no finding before a review that was not given one", () => {
+    addOrigin();
+    handOffAndFix(addReview());
+
+    expect(facts()?.previousFindingCount).toBe(0);
+  });
+
+  // 前のレビューの結果を渡した再レビューの報告にする。
+  function followUp(reviewId: string) {
+    addOrigin();
+    addReview();
+    const second = addReview(2);
+    createSqliteRunRepository(db).update(second, {
+      reviewReport: { ...report(), previous: { reviewId, verdicts: [] } },
+    });
+    handOffAndFix(second);
+  }
+
+  test("counts the findings of the review before", () => {
+    followUp("review-run-review-1");
+
+    expect(facts()?.previousFindingCount).toBe(2);
+  });
+
+  test("cannot count the findings of a review that is gone", () => {
+    followUp("review-gone");
+
+    expect(facts()?.previousFindingCount).toBeNull();
+  });
+
+  test("has no report when it cannot be read", () => {
+    addOrigin();
+    const reviewRunId = addReview();
+    handOffAndFix(reviewRunId);
+    db.run(
+      sql`UPDATE runs SET review_report = 'broken' WHERE id = ${reviewRunId}`,
+    );
+
+    expect(facts()).toMatchObject({ report: null, previousFindingCount: null });
+  });
+});
+
+describe("finishWithoutRereview", () => {
+  function finish(reviewRunId: string) {
+    return store.finishWithoutRereview({
+      reviewRunId,
+      fixRunId: "run-fix",
+      reviewItemId: "review",
+      at: FIX_FINISHED,
+    });
+  }
+
+  test("finishes the review item", () => {
+    addOrigin();
+    const reviewRunId = addReview();
+    handOffAndFix(reviewRunId);
+
+    const result = finish(reviewRunId);
+
+    expect({
+      result,
+      item: db.values(
+        sql`SELECT status, finished_at FROM work_items WHERE id = 'review'`,
+      ),
+    }).toEqual({
+      result: "finished",
+      item: [["done", FIX_FINISHED.getTime()]],
+    });
+  });
+
+  test("writes the history with its own reason, moved by the factory", () => {
+    addOrigin();
+    const reviewRunId = addReview();
+    handOffAndFix(reviewRunId);
+    finish(reviewRunId);
+
+    expect(
+      db.values(
+        sql`SELECT from_status, to_status, actor, reason FROM work_item_status_changes WHERE work_item_id = 'review'`,
+      ),
+    ).toEqual([["reported", "done", "factory", "review_nits_fixed"]]);
+  });
+
+  test("writes the decision with the fix run", () => {
+    addOrigin();
+    const reviewRunId = addReview();
+    handOffAndFix(reviewRunId);
+    finish(reviewRunId);
+
+    expect(
+      db.values(
+        sql`SELECT fix_rereview_outcome, fix_rereview_run_id, fix_rereview_decided_at FROM review_handoffs WHERE run_id = ${reviewRunId}`,
+      ),
+    ).toEqual([["nits_fixed", "run-fix", FIX_FINISHED.getTime()]]);
+  });
+
+  test("leaves the pull request without a re-review to receive", () => {
+    addOrigin();
+    const reviewRunId = addReview();
+    handOffAndFix(reviewRunId);
+    finish(reviewRunId);
+
+    expect(
+      db.values(
+        sql`SELECT rereview_trigger FROM github_pull_requests WHERE github_node_id = 'PR_1'`,
+      ),
+    ).toEqual([[null]]);
+  });
+
+  test("finishes only once", () => {
+    addOrigin();
+    const reviewRunId = addReview();
+    handOffAndFix(reviewRunId);
+    finish(reviewRunId);
+
+    expect(finish(reviewRunId)).toBe("already");
+  });
+
+  test("writes nothing when the review item moved", () => {
+    addOrigin();
+    const reviewRunId = addReview(1, "todo");
+    handOffAndFix(reviewRunId);
+
+    const result = finish(reviewRunId);
+
+    expect({
+      result,
+      decision: db.values(
+        sql`SELECT fix_rereview_outcome FROM review_handoffs WHERE run_id = ${reviewRunId}`,
+      ),
+    }).toEqual({ result: "item_moved", decision: [[null]] });
   });
 });
 

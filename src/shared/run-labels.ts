@@ -661,6 +661,10 @@ export const PR_CLOSED_DONE_TEXT = "PR が閉じられたので完了にしま�
  */
 export const REVIEW_CLEAN_DONE_TEXT = "指摘がなかったので完了にしました。";
 
+/** 指摘が NITS だけのレビューを、すべて直した後に、再レビューを省いて、ファクトリーが完了にした項目の文。 */
+export const REVIEW_NITS_FIXED_DONE_TEXT =
+  "NITS の指摘だけだったので、直した後の再レビューを省いて完了にしました。";
+
 /**
  * 「問題なし」の監査を、ファクトリーが完了にした項目の、理由の文。人が完了にしたのではないことを言う。
  * 置き場所は `NO_CHANGE_DONE_TEXT` と同じである。
@@ -704,6 +708,7 @@ const ISSUE_CLOSE_TEXTS = {
  * `no_change_needed` は、入力待ちから、変更不要で完了にしたこと。
  * `pr_merged` と `pr_closed` は、レビューの対象の PR がマージされたか、マージされずに閉じられて、ファクトリーが完了にしたこと。
  * `review_clean` は、レビューが何も見つけず、GitHub に書き終えて、ファクトリーが完了にしたこと。
+ * `review_nits_fixed` は、指摘が NITS だけで、すべて直したので、再レビューを省いて、ファクトリーが完了にしたこと。
  * `audit_clean` は、監査が「問題なし」で、確認待ちを通さずに、ファクトリーが完了にしたこと。
  * `audit_recorded` は、監査の指摘がファクトリー側だけで、すべてを改善案に記録して、確認待ちを通さずに、ファクトリーが完了にしたこと。
  * ほかの完了(ファクトリーが作った PR のマージ、人による調査の確認)と、完了でない項目は、null か省く。
@@ -715,6 +720,7 @@ export type DoneReasonField = {
     | "pr_merged"
     | "pr_closed"
     | "review_clean"
+    | "review_nits_fixed"
     | "audit_clean"
     | "audit_recorded"
     | null
@@ -730,6 +736,7 @@ type IssueClose = "keep_open" | "pending" | "closed" | "failed";
  *
  * レビューの対象の PR が終わって完了にした項目は、PR がマージされたか、閉じられたかを言う(`PR_MERGED_DONE_TEXT`、`PR_CLOSED_DONE_TEXT`)。
  * レビューが何も見つけず、ファクトリーが完了にした項目は、指摘がなかったことを言う(`REVIEW_CLEAN_DONE_TEXT`)。
+ * 指摘が NITS だけで、再レビューを省いて、ファクトリーが完了にした項目は、そのことを言う(`REVIEW_NITS_FIXED_DONE_TEXT`)。
  * 「問題なし」の監査を、ファクトリーが完了にした項目は、人が完了にしたのではないことを言う(`AUDIT_CLEAN_DONE_TEXT`)。
  * ファクトリー側の指摘だけの監査を、改善案に記録して、ファクトリーが完了にした項目は、そのことを言う(`AUDIT_RECORDED_DONE_TEXT`)。
  * 元が GitHub の Issue なら、元の Issue の扱い(`issueClose`)を言う2文目を添える。人が閉じないと選んだときは、開いたままであること。閉じる予定のときは、これから閉じること。
@@ -750,6 +757,8 @@ export function doneReasonText(
       return PR_CLOSED_DONE_TEXT;
     case "review_clean":
       return REVIEW_CLEAN_DONE_TEXT;
+    case "review_nits_fixed":
+      return REVIEW_NITS_FIXED_DONE_TEXT;
     case "audit_clean":
       return AUDIT_CLEAN_DONE_TEXT;
     case "audit_recorded":

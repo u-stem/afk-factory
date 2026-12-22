@@ -1,6 +1,7 @@
 import type {
   FixRereviewOutcome,
   FixRereviewRefusal,
+  NitsFixFacts,
 } from "@/server/domain/finding-fix-rereview";
 import type { WorkItemStatus } from "@/server/domain/work-item";
 
@@ -41,6 +42,8 @@ export type FixRereviewCandidate = {
   readonly originStatus: WorkItemStatus | null;
   /** 指摘を書いたレビューの報告にあった指摘の件数。 */
   readonly findingCount: number;
+  /** 再レビューを省いてよいかを決める材料。 */
+  readonly nitsFix: NitsFixFacts;
 };
 
 /**
@@ -65,6 +68,14 @@ export type FixRereviewRead =
  * - `item_moved`: レビューの項目が、確認待ちでなくなっていた。何も書かなかった
  */
 type StartFixRereviewResult = "started" | "already" | "item_moved";
+
+/**
+ * `finishWithoutRereview` の結果。
+ *
+ * - `finished`: 判断を書き、レビューの項目を完了にした
+ * - `already` と `item_moved` は、`start` と同じである
+ */
+type FinishWithoutRereviewResult = "finished" | "already" | "item_moved";
 
 /**
  * 渡した指摘の、修正の実行が push した後の再レビューの状態。
@@ -118,6 +129,23 @@ export interface FixRereviewStore {
     readonly reason: FixRereviewRefusal;
     readonly at: Date;
   }): boolean;
+
+  /**
+   * 再レビューを省いて、レビューの項目を完了にする。
+   *
+   * 1つの同期のトランザクションで、次を行う。確かめに外れたら、何も書かない。
+   * 1. 判断の記録がないこと。あれば `already`
+   * 2. レビューの項目が、確認待ちで、消えていないこと。違えば `item_moved`
+   * 3. 項目を完了にする。履歴の理由は `review_nits_fixed`、ファクトリーが移したものとして残す
+   * 4. 判断(`nits_fixed`)と、元になった修正の実行を書く
+   * 省いてよいかは、呼ぶ側が決める(`canSkipFixRereview`)。
+   */
+  finishWithoutRereview(input: {
+    readonly reviewRunId: string;
+    readonly fixRunId: string;
+    readonly reviewItemId: string;
+    readonly at: Date;
+  }): FinishWithoutRereviewResult;
 
   /**
    * 再レビューを始める。

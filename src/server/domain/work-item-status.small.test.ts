@@ -95,6 +95,7 @@ describe("isStatusChangeReason", () => {
     ["the reason of a cancel", "cancel"],
     ["the reason of completing without a change", "no_change_needed"],
     ["the reason of completing a review without findings", "review_clean"],
+    ["the reason of completing a review after nits", "review_nits_fixed"],
     ["the reason of completing an audit without findings", "audit_clean"],
     [
       "the reason of completing an audit that only the factory is to fix",

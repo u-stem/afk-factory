@@ -141,6 +141,16 @@ describe("reviewHandoffLine", () => {
 describe("reviewHandoffLine after a fix", () => {
   const HANDED: ReviewHandoffView = { outcome: "handed_off", findingCount: 3 };
 
+  test("goes on to say that the re-review was skipped", () => {
+    expect(
+      reviewHandoffLine({ outcome: "handed_off", findingCount: 2 }, ORIGIN, {
+        fixRereview: { outcome: "nits_fixed", reviewOff: false, waiting: null },
+      }),
+    ).toBe(
+      `指摘2件を #${ORIGIN.number} の修正に渡しました。NITS の指摘だけだったので修正の後の再レビューは省きました`,
+    );
+  });
+
   test("goes on to say that the re-review started", () => {
     expect(
       reviewHandoffLine(HANDED, ORIGIN, {

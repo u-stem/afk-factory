@@ -236,6 +236,7 @@ export type WorkItemDetail = WorkItem & {
    * 入力待ちから「変更不要で完了にする」で完了にした項目は `no_change_needed`(状態の履歴の最後の理由で決める)。
    * 元の PR がマージされたか、マージされずに閉じられて、ファクトリーが完了にしたレビューの項目は `pr_merged` か `pr_closed`(同じく、履歴の最後の理由)。
    * レビューが何も見つけず、GitHub に書き終えて、ファクトリーが完了にしたレビューの項目は `review_clean`(同じく、履歴の最後の理由)。
+   * 指摘が `nits` だけで、すべて直したので、再レビューを省いて、ファクトリーが完了にしたレビューの項目は `review_nits_fixed`(同じく、履歴の最後の理由)。
    * 「問題なし」で、ファクトリーが確認待ちを通さずに完了にした監査(追加元が `audit`)の項目は `audit_clean`(同じく、履歴の最後の理由)。
    * ファクトリー側の指摘だけを改善案に記録して、ファクトリーが確認待ちを通さずに完了にした監査の項目は `audit_recorded`(同じく、履歴の最後の理由)。
    * ほかは null(完了でない項目と、ファクトリーが作った PR のマージや調査の確認で完了にした項目)。
@@ -246,6 +247,7 @@ export type WorkItemDetail = WorkItem & {
     | "pr_merged"
     | "pr_closed"
     | "review_clean"
+    | "review_nits_fixed"
     | "audit_clean"
     | "audit_recorded"
     | null;
@@ -389,7 +391,8 @@ function doneReasonOf(
   return item.source === "github_pull_request" &&
     (reason === "pr_merged" ||
       reason === "pr_closed" ||
-      reason === "review_clean")
+      reason === "review_clean" ||
+      reason === "review_nits_fixed")
     ? reason
     : null;
 }

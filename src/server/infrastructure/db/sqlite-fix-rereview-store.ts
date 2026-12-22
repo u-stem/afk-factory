@@ -5,8 +5,16 @@ import type {
   FixRereviewState,
   FixRereviewStore,
 } from "@/server/application/ports/fix-rereview-store";
-import { isFixRereviewOutcome } from "@/server/domain/finding-fix-rereview";
-import type { ReviewTrigger } from "@/server/domain/pull-request-review";
+import type { ChangeRequestReplyKind } from "@/server/domain/change-request";
+import {
+  type FixRereviewOutcome,
+  isFixRereviewOutcome,
+  type NitsFixFacts,
+} from "@/server/domain/finding-fix-rereview";
+import type {
+  ReviewReport,
+  ReviewTrigger,
+} from "@/server/domain/pull-request-review";
 import {
   isWorkItemStatus,
   type WorkItemStatus,
@@ -26,11 +34,16 @@ import {
 import { recordStatusChange } from "@/server/infrastructure/db/sqlite-work-item-repository";
 import { parseStoredReviewReport } from "@/server/infrastructure/review-report";
 
+type Transaction = Parameters<Parameters<AppDatabase["transaction"]>[0]>[0];
+
 // 値は domain が決める(`HandoffOutcome`、`FixRereviewOutcome`、`ReviewTrigger`、`StatusChangeReason`、`RunResult`)。
 const HANDED_OFF = "handed_off";
 const STARTED = "started";
 const FIX_TRIGGER: ReviewTrigger = "fix";
 const REREVIEW: StatusChangeReason = "rereview";
+const NITS_FIXED: FixRereviewOutcome = "nits_fixed";
+const REVIEW_NITS_FIXED: StatusChangeReason = "review_nits_fixed";
+const FIX_REPLY: ChangeRequestReplyKind = "fix";
 const SUCCEEDED = "succeeded";
 
 function invalid(id: string, field: string): never {
@@ -54,6 +67,7 @@ export function createSqliteFixRereviewStore(
         pushedSha: runs.pushedSha,
         finishedAt: runs.finishedAt,
         workItemId: runs.workItemId,
+        conflictHeadSha: runs.conflictHeadSha,
       })
       .from(reviewFindingHandoffs)
       .innerJoin(
@@ -75,6 +89,48 @@ export function createSqliteFixRereviewStore(
       )
       .orderBy(desc(runs.finishedAt), desc(runs.id))
       .get();
+  }
+
+  // 報告が結果を書いた、前のレビューの指摘の件数。前のレビューの結果を渡していなければ 0。報告を読めなければ null。
+  function previousFindingCount(report: ReviewReport): number | null {
+    if (report.previous === null) return 0;
+    const previous = db
+      .select({ reviewReport: runs.reviewReport })
+      .from(pullRequestReviews)
+      .innerJoin(runs, eq(runs.id, pullRequestReviews.runId))
+      .where(eq(pullRequestReviews.id, report.previous.reviewId))
+      .get();
+    const stored = parseStoredReviewReport(previous?.reviewReport ?? null);
+    return stored.kind === "report" ? stored.report.findings.length : null;
+  }
+
+  // 修正の実行が運んだ中身のすべて。このレビューの指摘でない中身は、位置を null にする。
+  function carriedEntries(
+    fixRunId: string,
+    reviewRunId: string,
+  ): NitsFixFacts["entries"] {
+    return db
+      .select({
+        reviewRunId: reviewFindingHandoffs.reviewRunId,
+        findingIndex: reviewFindingHandoffs.findingIndex,
+        replyKind: changeRequestEntries.replyKind,
+      })
+      .from(changeRequestEntries)
+      .innerJoin(
+        changeRequests,
+        eq(changeRequests.id, changeRequestEntries.changeRequestId),
+      )
+      .leftJoin(
+        reviewFindingHandoffs,
+        eq(reviewFindingHandoffs.entryId, changeRequestEntries.id),
+      )
+      .where(eq(changeRequests.runId, fixRunId))
+      .all()
+      .map((entry) => ({
+        findingIndex:
+          entry.reviewRunId === reviewRunId ? entry.findingIndex : null,
+        fixed: entry.replyKind === FIX_REPLY,
+      }));
   }
 
   // レビューの項目の、いちばん新しい実行。開始の新しい順、回数の大きい順の先頭(`listByWorkItem`)。
@@ -100,6 +156,7 @@ export function createSqliteFixRereviewStore(
         number: githubPullRequests.number,
         url: githubPullRequests.url,
         pullRequestItemId: githubPullRequests.workItemId,
+        relabelPendingAt: githubPullRequests.relabelPendingAt,
       })
       .from(reviewHandoffs)
       .innerJoin(runs, eq(runs.id, reviewHandoffs.runId))
@@ -147,6 +204,7 @@ export function createSqliteFixRereviewStore(
           originStatus = origin.status;
         }
         const stored = parseStoredReviewReport(row.reviewReport);
+        const report = stored.kind === "report" ? stored.report : null;
         reads.push({
           at: fix.finishedAt.getTime(),
           read: {
@@ -170,8 +228,15 @@ export function createSqliteFixRereviewStore(
                 finishedAt: fix.finishedAt,
               },
               originStatus,
-              findingCount:
-                stored.kind === "report" ? stored.report.findings.length : 0,
+              findingCount: report === null ? 0 : report.findings.length,
+              nitsFix: {
+                report,
+                previousFindingCount:
+                  report === null ? null : previousFindingCount(report),
+                entries: carriedEntries(fix.id, row.reviewRunId),
+                resolvedConflict: fix.conflictHeadSha !== null,
+                relabelKept: row.relabelPendingAt !== null,
+              },
             },
           },
         });
@@ -185,6 +250,75 @@ export function createSqliteFixRereviewStore(
     return reads
       .toSorted((left, right) => left.at - right.at)
       .map(({ read }) => read);
+  }
+
+  // 判断を書き、確認待ちのレビューの項目を移す。1つのトランザクションにする。IMMEDIATE で始める理由は、`move` と同じ。
+  // 判断が既にあるか、項目を移せなければ、何も書かない。
+  function decideAndMove(
+    input: {
+      readonly reviewRunId: string;
+      readonly fixRunId: string;
+      readonly reviewItemId: string;
+      readonly at: Date;
+    },
+    move: {
+      readonly outcome: FixRereviewOutcome;
+      readonly status: "todo" | "done";
+      readonly reason: StatusChangeReason;
+      /** 同じトランザクションで、ほかに書くもの。 */
+      readonly also?: (tx: Transaction) => void;
+    },
+  ): "moved" | "already" | "item_moved" {
+    const { reviewRunId, fixRunId, reviewItemId, at } = input;
+    return db.transaction(
+      (tx) => {
+        const undecided = tx
+          .select({ runId: reviewHandoffs.runId })
+          .from(reviewHandoffs)
+          .where(
+            and(
+              eq(reviewHandoffs.runId, reviewRunId),
+              eq(reviewHandoffs.outcome, HANDED_OFF),
+              isNull(reviewHandoffs.fixRereviewOutcome),
+            ),
+          )
+          .get();
+        if (undecided === undefined) return "already";
+        const moved = tx
+          .update(workItems)
+          .set({
+            status: move.status,
+            finishedAt: move.status === "done" ? at : null,
+          })
+          .where(
+            and(
+              eq(workItems.id, reviewItemId),
+              eq(workItems.status, "reported"),
+              isNull(workItems.deletedAt),
+            ),
+          )
+          .returning({ id: workItems.id })
+          .all();
+        if (moved.length === 0) return "item_moved";
+        recordStatusChange(tx, reviewItemId, "reported", move.status, {
+          at,
+          actor: "factory",
+          reason: move.reason,
+          runId: null,
+        });
+        move.also?.(tx);
+        tx.update(reviewHandoffs)
+          .set({
+            fixRereviewOutcome: move.outcome,
+            fixRereviewRunId: fixRunId,
+            fixRereviewDecidedAt: at,
+          })
+          .where(eq(reviewHandoffs.runId, reviewRunId))
+          .run();
+        return "moved";
+      },
+      { behavior: "immediate" },
+    );
   }
 
   return {
@@ -217,58 +351,28 @@ export function createSqliteFixRereviewStore(
       );
     },
 
-    start({ reviewRunId, fixRunId, reviewItemId, pullRequestId, at }) {
-      // 項目を移すのと、判断を書くのは、1つのトランザクションにする。IMMEDIATE で始める理由は、`move` と同じ。
-      // 移せなければ、何も書かない。
-      return db.transaction(
-        (tx) => {
-          const undecided = tx
-            .select({ runId: reviewHandoffs.runId })
-            .from(reviewHandoffs)
-            .where(
-              and(
-                eq(reviewHandoffs.runId, reviewRunId),
-                eq(reviewHandoffs.outcome, HANDED_OFF),
-                isNull(reviewHandoffs.fixRereviewOutcome),
-              ),
-            )
-            .get();
-          if (undecided === undefined) return "already";
-          const moved = tx
-            .update(workItems)
-            .set({ status: "todo", finishedAt: null })
-            .where(
-              and(
-                eq(workItems.id, reviewItemId),
-                eq(workItems.status, "reported"),
-                isNull(workItems.deletedAt),
-              ),
-            )
-            .returning({ id: workItems.id })
-            .all();
-          if (moved.length === 0) return "item_moved";
-          recordStatusChange(tx, reviewItemId, "reported", "todo", {
-            at,
-            actor: "factory",
-            reason: REREVIEW,
-            runId: null,
-          });
+    start({ pullRequestId, ...input }) {
+      const result = decideAndMove(input, {
+        outcome: STARTED,
+        status: "todo",
+        reason: REREVIEW,
+        also: (tx) => {
           tx.update(githubPullRequests)
             .set({ rereviewTrigger: FIX_TRIGGER })
             .where(eq(githubPullRequests.githubNodeId, pullRequestId))
             .run();
-          tx.update(reviewHandoffs)
-            .set({
-              fixRereviewOutcome: STARTED,
-              fixRereviewRunId: fixRunId,
-              fixRereviewDecidedAt: at,
-            })
-            .where(eq(reviewHandoffs.runId, reviewRunId))
-            .run();
-          return "started";
         },
-        { behavior: "immediate" },
-      );
+      });
+      return result === "moved" ? "started" : result;
+    },
+
+    finishWithoutRereview(input) {
+      const result = decideAndMove(input, {
+        outcome: NITS_FIXED,
+        status: "done",
+        reason: REVIEW_NITS_FIXED,
+      });
+      return result === "moved" ? "finished" : result;
     },
 
     listByWorkItem(workItemId) {

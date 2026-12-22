@@ -212,7 +212,7 @@ export function toDetailResponse(item: WorkItemDetail) {
     findingFixWait: item.findingFixWait,
     // PR の確認待ちの項目が、その PR のレビューの結果を待っているときの、段階とレビューの番号。ほかは null。画面が、詳細の「戻る」の行き先を一覧のタブにそろえる。MCP の入口には出さない。
     reviewResultWait: item.reviewResultWait,
-    // 完了の項目の、人の選びかファクトリーが決めた理由(`no_change_needed`、レビューの項目の `pr_merged` と `pr_closed` と `review_clean`、監査の `audit_clean` と `audit_recorded`)。ほかは null。画面と CLI が、完了の理由を出す。MCP の入口には出さない。
+    // 完了の項目の、人の選びかファクトリーが決めた理由(`no_change_needed`、レビューの項目の `pr_merged` と `pr_closed` と `review_clean` と `review_nits_fixed`、監査の `audit_clean` と `audit_recorded`)。ほかは null。画面と CLI が、完了の理由を出す。MCP の入口には出さない。
     doneReason: item.doneReason,
     // 変更不要で完了にした項目の、元の Issue の扱い(`keep_open`、`pending`、`closed`、`failed`)。元が Issue でない項目と、ほかの完了は null。画面と CLI が、完了の理由の2文目を出す。MCP の入口には出さない。
     issueClose: item.issueClose,

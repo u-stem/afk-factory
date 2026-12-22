@@ -344,6 +344,7 @@
     - `NO_CHANGE_DONE_TEXT`
     - `PR_MERGED_DONE_TEXT`、`PR_CLOSED_DONE_TEXT`
     - `REVIEW_CLEAN_DONE_TEXT`
+    - `REVIEW_NITS_FIXED_DONE_TEXT`
     - `AUDIT_CLEAN_DONE_TEXT`、`AUDIT_RECORDED_DONE_TEXT`
     - `ISSUE_CLOSING_TEXT`、`ISSUE_CLOSED_TEXT`
     - `ISSUE_LEFT_OPEN_TEXT`、`ISSUE_NOT_CLOSED_TEXT`
@@ -353,6 +354,8 @@
     - レビューの項目は、`pr_merged` と `pr_closed` でも決める（[pipeline.md](../factory/pipeline.md) の「PR が閉じられたとき」）
     - レビューの項目は、`review_clean` でも決める（[pipeline.md](../factory/pipeline.md) の「指摘がなかったレビューの完了」）
       - 文は「指摘がなかったので完了にしました。」である
+    - レビューの項目は、`review_nits_fixed` でも決める（[pipeline.md](../factory/pipeline.md) の「細かい指摘だけのときの省略」）
+      - 文は「NITS の指摘だけだったので、直した後の再レビューを省いて完了にしました。」である
     - 監査の項目は、`audit_clean` でも決める（[pipeline.md](../factory/pipeline.md) の「問題なしの監査の完了」）
       - 文は「問題なしだったので、ファクトリーが完了にしました。」である
       - 人が完了にしたのではないと、読めるようにするためである
@@ -1871,6 +1874,7 @@
     - 渡した指摘を直す修正が push した後の、再レビューの状態を、同じ行に続ける
       - 「。」で区切り、同じ色と大きさにする
       - 始めたときは「修正の後にもう一度レビューを始めました」と出す
+      - 省いたときは「NITS の指摘だけだったので修正の後の再レビューは省きました」と出す
       - 待っているときは「修正が push されました。もう一度レビューするのを待っています」と出す
       - ラベルを付けた人を確かめられないときは、確かめられるまで待つと出す
         - 「修正が push されました。ラベルを付けた人を確かめられるまでもう一度レビューするのを待っています」
