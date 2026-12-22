@@ -46,6 +46,7 @@ type CheckWorkItemReadinessResult =
 export type CheckWorkItemReadiness = (
   input: CheckWorkItemReadinessInput,
   signal: AbortSignal,
+  timeoutMs?: number,
 ) => Promise<CheckWorkItemReadinessResult>;
 
 /** モデルと effort は、起動の目的 `readiness` で選ぶ。 */
@@ -88,15 +89,15 @@ const LABEL = "readiness check";
  * 確かめは、サーバーで1つずつ流す。動いている間の呼び出しは、`readiness_in_progress` で断る。
  *
  * @param deps 入力の検査、プロダクト、ログインと利用の上限、エージェント、拡張の書き込み、使い捨ての場所。
- * @returns 入力と、止める合図を受けて、答えか、断る理由を返す関数。
- *   合図が出たら、エージェントを止める。場所は、どの終わり方でも消す。
+ * @returns 入力と、止める合図と、エージェントが使える時間(ミリ秒。省くと `READINESS_LIMITS.timeoutMs`)を受けて、
+ *   答えか、断る理由を返す関数。合図が出たら、エージェントを止める。場所は、どの終わり方でも消す。
  */
 export function createCheckWorkItemReadiness(
   deps: Deps,
 ): CheckWorkItemReadiness {
   // 同時に走るのは1つだけ。判定から立てるまでに await を挟まない。
   let running = false;
-  return async (input, signal) => {
+  return async (input, signal, timeoutMs = READINESS_LIMITS.timeoutMs) => {
     const fields = deps.assembler.validate(input);
     if (!fields.ok) {
       return { ok: false, reason: "invalid", errors: fields.errors };
@@ -122,7 +123,12 @@ export function createCheckWorkItemReadiness(
         productRepositories: product?.repositories,
         repository: fields.value.repository,
       });
-      const judgement = await judge(deps, { ...fields.value, product }, signal);
+      const judgement = await judge(
+        deps,
+        { ...fields.value, product },
+        { ...READINESS_LIMITS, timeoutMs },
+        signal,
+      );
       deps.log(
         diagnosis(
           LABEL,
@@ -147,6 +153,7 @@ export function createCheckWorkItemReadiness(
 async function judge(
   deps: Deps,
   subject: ReadinessSubject,
+  limits: ToollessJudgementSpec<readonly string[]>["limits"],
   signal: AbortSignal,
 ): Promise<Judgement> {
   if (flowOf(subject.kind) === "setup") {
@@ -157,7 +164,7 @@ async function judge(
     purpose: "readiness",
     prompt: () => readinessPrompt(subject, () => deps.ids.generate()),
     format: deps.format,
-    limits: READINESS_LIMITS,
+    limits,
   };
   const { result, trace } = await judgeWithoutTools(deps, spec, signal);
   if (result.kind !== "judged") {

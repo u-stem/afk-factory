@@ -528,6 +528,14 @@ describe("createCheckWorkItemReadiness", () => {
       ]).toEqual([READINESS_LIMITS.budgetUsd, READINESS_LIMITS.timeoutMs]);
     });
 
+    test("stops the agent after the time that the caller gives", async () => {
+      const { check, calls } = setup();
+
+      await check(INPUT, new AbortController().signal, 1_000);
+
+      expect(calls.requests[0]?.timeoutMs).toBe(1_000);
+    });
+
     test("asks for the format of the readiness answer", async () => {
       const { check, calls } = setup();
 

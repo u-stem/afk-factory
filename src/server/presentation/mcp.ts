@@ -429,7 +429,7 @@ const LENGTH_LIMITS = `The title is at most ${TITLE_MAX_LENGTH} characters (afte
 
 // 確かめと追加の上限も、domain の値から作った文で伝える。文書の数との食い違いは、`tools/doc-check/documented-values.medium.test.ts` が見つける。
 const MS_PER_SECOND = 1000;
-const READINESS_COST = `up to ${READINESS_LIMITS.timeoutMs / MS_PER_SECOND} seconds and about ${READINESS_LIMITS.budgetUsd} USD for one check`;
+const READINESS_COST = `up to ${READINESS_MCP_LIMIT.timeoutMs / MS_PER_SECOND} seconds and about ${READINESS_LIMITS.budgetUsd} USD for one check`;
 // 窓の単位(1時間)は文に書く。窓の長さが変わったら、`mcp.small.test.ts` が失敗して、単位の直しを求める。
 const READINESS_CAP = `only ${READINESS_MCP_LIMIT.calls} checks per hour are accepted through this tool`;
 const OPEN_ITEM_CAP = `At most ${MCP_OPEN_ITEM_LIMIT} unfinished items added through this tool can exist at once`;

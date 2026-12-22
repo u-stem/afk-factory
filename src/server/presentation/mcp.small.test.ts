@@ -4630,7 +4630,7 @@ describe("check_work_item", () => {
   });
 
   test.each([
-    ["the time", `${READINESS_LIMITS.timeoutMs / 1000} seconds`],
+    ["the time", `${READINESS_MCP_LIMIT.timeoutMs / 1000} seconds`],
     ["the cost", `${READINESS_LIMITS.budgetUsd} USD`],
     ["the cap of this entry", `${READINESS_MCP_LIMIT.calls} checks per hour`],
     ["the reason of the cap", "too_many_checks"],

@@ -490,6 +490,18 @@ describe("the MCP entry with a real database", () => {
     });
   });
 
+  test("gives the agent of a check less time than a client waits for the call", async () => {
+    const limits: number[] = [];
+    agentRun = async (request) => {
+      limits.push(request.timeoutMs);
+      return AGENT_ANSWER;
+    };
+
+    await call("check_work_item", { title: "Check it" });
+
+    expect(limits).toEqual([50_000]);
+  });
+
   test("stops the agent when the HTTP connection drops during a check", async () => {
     // 本物の接続で確かめる。状態を持たない入口では、取り消しの通知がツールに届かないので、接続の切断が唯一の合図になる。
     const started = Promise.withResolvers<void>();

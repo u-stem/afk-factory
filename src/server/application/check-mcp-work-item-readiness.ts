@@ -27,6 +27,7 @@ export type CheckMcpWorkItemReadiness = (
  * 数えるのは、入力が決まりに合い、ほかの確かめに断られなかった確かめである。入力が決まりに合わないときと、ほかの確かめが動いていたときは、
  * 何も使っていないので数えない。新しい作業の開始を止めていて、エージェントを起こさなかった答え(`held`)も、数えない。確かめが例外で終わったときは、エージェントを起こした後の失敗でありうるので数える。
  * 数は、メモリにだけ持つ。サーバーを起こし直すと消える。画面と CLI の入口は、この上限を受けない。
+ * エージェントが使える時間も、この入口だけ短くする(`READINESS_MCP_LIMIT.timeoutMs`)。
  *
  * @param deps 確かめのユースケースと、時計。
  * @returns 入力と止める合図を受けて、答えか、断る理由を返す関数。
@@ -57,7 +58,7 @@ export function createCheckMcpWorkItemReadiness(deps: {
     }
     let result: Awaited<ReturnType<CheckWorkItemReadiness>>;
     try {
-      result = await deps.check(input, signal);
+      result = await deps.check(input, signal, READINESS_MCP_LIMIT.timeoutMs);
     } catch (error) {
       started.push(now);
       throw error;
