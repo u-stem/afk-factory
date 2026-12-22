@@ -152,7 +152,7 @@ type Options = {
   readonly scan?: "clean" | "found" | "failed";
   /** 実行の金額の残り(米ドル)。省くと、十分。Error なら、残りを数えるものが、その失敗を投げる。 */
   readonly budgetLeft?: number | Error;
-  /** 署名(末尾の行)を持たない先頭のコミット。 */
+  /** 署名を持たない先頭のコミット。 */
   readonly unsigned?: readonly string[];
   /** 実行の時間の残り(ミリ秒)。省くと、十分。 */
   readonly timeLeft?: number;

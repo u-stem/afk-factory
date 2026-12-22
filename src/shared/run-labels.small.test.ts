@@ -730,7 +730,7 @@ describe("rowNoteOf", () => {
   test.each([
     ["setup_failed", "準備のコマンドが通りませんでした"],
     ["checks_failed", "検証が通りませんでした"],
-    ["missing_trailer", "Co-Authored-By の行がないコミットが残りました"],
+    ["missing_trailer", "署名のないコミットが残りました"],
     ["no_commits", "エージェントが何もコミットしませんでした"],
     ["time_exceeded", "時間の上限に達しました"],
     ["budget_exceeded", "金額の上限に達しました"],
@@ -2064,9 +2064,7 @@ describe("an item that waits for input", () => {
     test("says in the band that the limit was reached after a missing trailer", () => {
       expect(
         bandOfStop({ ...REACHED, failureKind: "missing_trailer" }, 2),
-      ).toBe(
-        "Co-Authored-By の行がないコミットが残りました。直しの上限（2回）に達しました",
-      );
+      ).toBe("署名のないコミットが残りました。直しの上限（2回）に達しました");
     });
 
     test("says in the band that no fix was started for want of budget", () => {

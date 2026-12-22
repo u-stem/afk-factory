@@ -355,6 +355,7 @@ describe("push", () => {
         target,
         defaultBranch: "trunk",
         branch: BRANCH,
+        signature: "By: A",
         author: { name: "Reviewer", email: "reviewer@example.com" },
         at: new Date("2026-12-10T09:30:00.000Z"),
       });

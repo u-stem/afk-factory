@@ -5665,10 +5665,26 @@ describe("publishing a conflict resolution", () => {
         target: TARGET,
         defaultBranch: "trunk",
         branch: BRANCH,
+        signature: TRAILER,
         author: IDENTITY,
         at: BASE_RUN.startedAt,
       },
     ]);
+  });
+
+  test("signs the merge commit with the signature that the run recorded", async () => {
+    const signature = "Made by the factory\n\nReviewed-by: A";
+    const world = setUp({
+      ...RESOLVED,
+      run: { ...REVISION, commitSignature: signature },
+      commits: [
+        [{ ...NEW_COMMIT_SIGNED, message: `fix: resolve\n\n${signature}` }],
+      ],
+    });
+
+    await world.start();
+
+    expect(world.seals.map((seal) => seal.signature)).toEqual([signature]);
   });
 
   test("names the default branch that the run merged, even when the run was copied with an old name", async () => {

@@ -107,6 +107,17 @@ describe("createSqliteRunRepository", () => {
     expect(repository.findById("run-1")?.pattern).toBeNull();
   });
 
+  test("reads back the commit signature that a run was added with", () => {
+    addWorkItem("item-a");
+    const repository = createSqliteRunRepository(db);
+
+    repository.add(newRun("run-1", { commitSignature: "By: A\n\nBy: B" }));
+
+    expect(repository.findById("run-1")?.commitSignature).toBe(
+      "By: A\n\nBy: B",
+    );
+  });
+
   test("reads back an added run with the initial values", () => {
     addWorkItem("item-a");
     const repository = createSqliteRunRepository(db);
@@ -143,6 +154,7 @@ describe("createSqliteRunRepository", () => {
       humanCommitCount: null,
       originRunId: null,
       pattern: null,
+      commitSignature: null,
       continuesRunId: null,
       baseSha: null,
       pushedSha: null,
@@ -450,6 +462,7 @@ describe("createSqliteRunRepository", () => {
       humanCommitCount: null,
       originRunId: null,
       pattern: null,
+      commitSignature: null,
       continuesRunId: null,
       baseSha: null,
       pushedSha: null,

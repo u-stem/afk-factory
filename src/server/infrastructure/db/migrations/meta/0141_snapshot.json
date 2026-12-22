@@ -1,7 +1,7 @@
 {
   "version": "6",
   "dialect": "sqlite",
-  "id": "222004e9-35e1-4ede-bf32-aab9572e9465",
+  "id": "3bbbda82-e93f-4365-8c45-252255d47155",
   "prevId": "ae558549-36ec-4203-afde-2213ceb6ba7e",
   "tables": {
     "audit_proposal_sightings": {
@@ -3816,94 +3816,6 @@
       "uniqueConstraints": {},
       "checkConstraints": {}
     },
-    "run_mutation_tests": {
-      "name": "run_mutation_tests",
-      "columns": {
-        "run_id": {
-          "name": "run_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false
-        },
-        "head_sha": {
-          "name": "head_sha",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false
-        },
-        "state": {
-          "name": "state",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false
-        },
-        "outcome": {
-          "name": "outcome",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false,
-          "autoincrement": false
-        },
-        "reason": {
-          "name": "reason",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false,
-          "autoincrement": false
-        },
-        "mutant_count": {
-          "name": "mutant_count",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": false,
-          "autoincrement": false
-        },
-        "handed_count": {
-          "name": "handed_count",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": false,
-          "autoincrement": false
-        },
-        "created_at": {
-          "name": "created_at",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false
-        }
-      },
-      "indexes": {},
-      "foreignKeys": {
-        "run_mutation_tests_run_id_runs_id_fk": {
-          "name": "run_mutation_tests_run_id_runs_id_fk",
-          "tableFrom": "run_mutation_tests",
-          "tableTo": "runs",
-          "columnsFrom": [
-            "run_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {
-        "run_mutation_tests_run_id_head_sha_pk": {
-          "columns": [
-            "run_id",
-            "head_sha"
-          ],
-          "name": "run_mutation_tests_run_id_head_sha_pk"
-        }
-      },
-      "uniqueConstraints": {},
-      "checkConstraints": {}
-    },
     "run_requirements": {
       "name": "run_requirements",
       "columns": {
@@ -4365,6 +4277,13 @@
         },
         "pattern": {
           "name": "pattern",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "commit_signature": {
+          "name": "commit_signature",
           "type": "text",
           "primaryKey": false,
           "notNull": false,

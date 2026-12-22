@@ -96,6 +96,7 @@ import { createUpdateFactorySettings } from "@/server/application/update-factory
 import { createUpdateRun } from "@/server/application/update-run";
 import { createUpdateWorkItem } from "@/server/application/update-work-item";
 import { createWithdrawChangeRequest } from "@/server/application/withdraw-change-request";
+import { DEFAULT_FACTORY_SETTINGS } from "@/server/domain/factory-settings";
 import type { GithubRepository } from "@/server/domain/repository-access";
 import type { AppDatabase } from "@/server/infrastructure/db/open-database";
 import {
@@ -534,6 +535,7 @@ beforeEach(() => {
           },
         }),
       },
+      settings: { get: () => DEFAULT_FACTORY_SETTINGS },
       link: setProductExtension,
       clock: systemClock,
       log: () => undefined,

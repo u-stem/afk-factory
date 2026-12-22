@@ -222,7 +222,7 @@ describe("inputFactRows", () => {
     ).toEqual([
       {
         label: "止まった理由",
-        text: "Co-Authored-By の行がないコミットが残りました",
+        text: "署名のないコミットが残りました",
       },
       { label: "確かめたこと", text: "読めませんでした" },
     ]);

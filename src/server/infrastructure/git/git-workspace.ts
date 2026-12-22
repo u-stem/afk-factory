@@ -21,7 +21,6 @@ import type {
   TreeEntry,
   TreeFileRead,
 } from "@/server/application/ports/git-workspace";
-import { COMMIT_TRAILER } from "@/server/domain/commit-signature";
 import { FACTORY_IDENTITY } from "@/server/domain/factory-identity";
 import {
   type GitIdentity,
@@ -895,7 +894,8 @@ export function createGitWorkspace(options: {
     fullName: string,
     input: SealMergeInput,
   ): Promise<string> {
-    const { head, previousHead, target, defaultBranch, branch, at } = input;
+    const { head, previousHead, target, defaultBranch, branch, signature, at } =
+      input;
     requireCommitSha(head, previousHead, target);
     // 題に書く名前は、引数にも題にも入る。オプションや式と読み違えない形に絞る。
     for (const name of [defaultBranch, branch]) {
@@ -922,12 +922,12 @@ export function createGitWorkspace(options: {
             previousHead,
             "-p",
             target,
-            // 題と末尾の行は、別の `-m` で渡す。段落として、間に空の行が入り、末尾の行になる。
-            // 日時と作者のほか、題と末尾の行も、入力だけで決まる。同じ入力から同じ SHA になる。
+            // 題と署名は、別の `-m` で渡す。段落として、間に空の行が入る。
+            // 日時と作者のほか、題と署名も、入力だけで決まる。同じ入力から同じ SHA になる。
             "-m",
             `Merge branch '${defaultBranch}' into ${branch}`,
             "-m",
-            COMMIT_TRAILER,
+            signature,
             headTree,
           ],
           {

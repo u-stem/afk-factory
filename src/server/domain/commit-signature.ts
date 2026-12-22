@@ -6,11 +6,11 @@ import type { FieldError, Result } from "@/server/domain/validation";
 // コミットの署名の決まりは、ここだけに書く。署名は、ファクトリーが関わったコミットの末尾に付ける文である。
 
 /**
- * ファクトリーが関わったコミットの末尾に要る行。ファクトリーを共著者とする。設定 `commitSignature` の既定の値でもある。
+ * 設定 `commitSignature` の既定の値。ファクトリーを共著者とする1行である。
  *
- * エージェントのコミット、衝突の解消のマージのコミット、拡張リポジトリのひな形のコミットに付く。
- * エージェントの設定の `attribution.commit` で足させ、ファクトリーが検証で確かめる。
- * どのエージェントが動いても、同じ行になる。
+ * 署名を記録する前に足した実行も、この行を使ったものとみなす(`commitSignatureOf`)。
+ * 署名は、エージェントのコミット、衝突の解消のマージのコミット、拡張リポジトリのひな形のコミットに付く。
+ * エージェントのコミットには、設定の `attribution.commit` で足させ、ファクトリーが検証で確かめる。
  */
 export const COMMIT_TRAILER = `Co-Authored-By: ${FACTORY_IDENTITY.name} <${FACTORY_IDENTITY.email}>`;
 
@@ -132,7 +132,7 @@ function filledLines(text: string): string[] {
  * 両方から空の行を除き、署名のすべての行が、続けて同じ順で、行の全体として並ぶかを見る。
  * 濁点が分かれた文字と合成済みの文字のように、Unicode が同じとみなす文字の違いは、違いとしない。
  *
- * @param message コミットのメッセージ。末尾の行を含む。
+ * @param message コミットのメッセージ。末尾の署名を含む。
  * @param signature 整えた署名。空なら、どのメッセージにもないものとする。
  */
 export function hasCommitSignature(
@@ -150,14 +150,16 @@ export function hasCommitSignature(
 }
 
 /**
- * コミットの本文に、`COMMIT_TRAILER` の行があるかを答える。
+ * コミットのメッセージに、署名のどれか1つがあるかを答える。比べ方は `hasCommitSignature` と同じである。
  *
- * 行の一部ではなく、行の全体が一致するものだけを数える。
- *
- * @param message コミットの本文。末尾の行を含む。
+ * @param message コミットのメッセージ。末尾の署名を含む。
+ * @param signatures 整えた署名の並び。空なら、どのメッセージにもないものとする。
  */
-export function hasCommitTrailer(message: string): boolean {
-  return hasCommitSignature(message, COMMIT_TRAILER);
+export function hasAnyCommitSignature(
+  message: string,
+  signatures: readonly string[],
+): boolean {
+  return signatures.some((signature) => hasCommitSignature(message, signature));
 }
 
 /**
@@ -175,10 +177,11 @@ export function commitSignatureOf(run: {
 /**
  * 人が PR に足したコミットの数を数える。
  *
- * 末尾に `COMMIT_TRAILER` の行がないコミットを、人のコミットとして数える。エージェントのコミットには、この行が要るため。
+ * 作業項目のどの実行の署名も持たないコミットを、人のコミットとして数える。エージェントのコミットには、その実行の署名が要るため。
  * 親が2つ以上のコミット(GitHub の「ブランチを最新にする」で入るマージ)は数えない。
  *
  * @param commits 着手のコミットより後の、PR のコミット。`parentCount` は親の数。
+ * @param signatures 作業項目のすべての実行の署名(`commitSignatureOf`)。
  * @returns 人のコミットの数。
  */
 export function countHumanCommits(
@@ -186,8 +189,11 @@ export function countHumanCommits(
     readonly parentCount: number;
     readonly message: string;
   }[],
+  signatures: readonly string[],
 ): number {
   return commits.filter(
-    (commit) => commit.parentCount < 2 && !hasCommitTrailer(commit.message),
+    (commit) =>
+      commit.parentCount < 2 &&
+      !hasAnyCommitSignature(commit.message, signatures),
   ).length;
 }

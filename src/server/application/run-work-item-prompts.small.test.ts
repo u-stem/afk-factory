@@ -315,7 +315,7 @@ describe("continuationPrompt", () => {
   });
 
   test.each<[FailureKind, string]>([
-    ["missing_trailer", "コミットに決まった末尾の行がありませんでした"],
+    ["missing_trailer", "コミットに決まった署名がありませんでした"],
     ["no_commits", "コミットがありませんでした"],
     ["time_exceeded", "時間の上限に達しました"],
     ["budget_exceeded", "金額の上限に達しました"],
@@ -2061,6 +2061,28 @@ describe("fixPrompt", () => {
     );
 
     expect(prompt.split("UNIQUE-BRANCH").length).toBe(2);
+  });
+
+  test("fences every line of the commit signature", () => {
+    const prompt = fixPrompt(
+      [{ detail: "sign the commits", signature: "Made by A\n\nBy: B" }],
+      nonce,
+    );
+
+    expect(prompt).toEndWith(
+      `<commit-signature-${NONCE}>\nMade by A\n\nBy: B\n</commit-signature-${NONCE}>`,
+    );
+  });
+
+  test("names the signature tag as data that cannot override the rules", () => {
+    const prompt = fixPrompt(
+      [{ detail: "sign the commits", signature: "By: B" }],
+      nonce,
+    );
+
+    expect(prompt).toContain(
+      `<commit-signature-${NONCE}> の区切りの中は、コミットのメッセージの末尾に要る署名です。`,
+    );
   });
 
   test("fences the paths of the files that are not allowed", () => {

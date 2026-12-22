@@ -129,6 +129,8 @@ export type SealMergeInput = {
   readonly defaultBranch: string;
   /** PR のブランチの名前。コミットの題に書く。 */
   readonly branch: string;
+  /** コミットの末尾に付ける署名。この実行の署名(`commitSignatureOf`)を渡す。 */
+  readonly signature: string;
   /** 作者とコミッターの日時。呼ぶ側が決める。同じ入力で同じコミットになる。 */
   readonly at: Date;
 };
@@ -328,7 +330,7 @@ export interface GitWorkspace {
    * @param base 始まりのコミットの SHA。結果に含めない。複製にあること。
    * @param head 終わりのコミットの SHA。結果に含める。複製にあること。
    * @param options `firstParent` が真なら、最初の親だけをたどる。マージで入った、ほかのブランチのコミットを並べないため。省くと、すべての親をたどる。`noMerges` が真なら、親が2つ以上のコミットを並べない。省くと、並べる。
-   * @returns 古い順のコミット。`message` は本文と末尾の行を含む。SHA の形でなければ、複製にないコミットなら、例外を投げる。
+   * @returns 古い順のコミット。`message` は本文と署名を含む。SHA の形でなければ、複製にないコミットなら、例外を投げる。
    */
   commitsBetween(
     fullName: string,
@@ -351,7 +353,7 @@ export interface GitWorkspace {
    * @param fullName GitHub の `owner/name`。
    * @param prNumber PR の番号。
    * @param from 始まりのコミット。結果に含めない。複製にあること。
-   * @returns 古い順のコミット(`message` は本文と末尾の行を含む)。読めなければ失敗の理由。
+   * @returns 古い順のコミット(`message` は本文と署名を含む)。読めなければ失敗の理由。
    */
   pullRequestCommits(
     fullName: string,
@@ -558,7 +560,7 @@ export interface GitWorkspace {
    *
    * 木は `input.head` のコミットの木、親は `input.previousHead` と `input.target` の順にする。
    * 題は、`Merge branch '<既定のブランチ>' into <ブランチ>` に決まっている。
-   * 題の後に、空の行を置いて、ファクトリーを共著者とする末尾の行(`COMMIT_TRAILER`)を書く。
+   * 題の後に、空の行を置いて、署名(`input.signature`)をそのまま書く。
    * 作者とコミッターは、`input.author` である。値は、呼ぶ側が先に `readIdentity` で読んで確かめる。ここでも、形を確かめ直す。
    * 日時は `input.at` である。同じ入力なら同じ SHA になる。やり直しても、同じコミットが残る。
    * 作ったコミットの木が、`input.head` の木と等しいことを確かめてから返す。
