@@ -177,6 +177,10 @@ type CheckablePullRequest = {
   readonly workItemNumber: number;
   readonly title: string;
   readonly prNumber: number;
+  /** PR のあるリポジトリの表記(`owner/name`)。 */
+  readonly repository: string;
+  /** PR の URL。PR を作った実行に記録がなければ null。 */
+  readonly prUrl: string | null;
 };
 
 export type GetFactory = () => Promise<Factory>;
@@ -536,6 +540,8 @@ export function createGetFactory(deps: {
             workItemNumber: item.number,
             title: item.title,
             prNumber: number,
+            repository: run.repository,
+            prUrl: run.prUrl,
           },
         ];
       },

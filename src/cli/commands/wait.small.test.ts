@@ -140,6 +140,8 @@ describe("afkctl wait", () => {
       workItemNumber: 16,
       title: ITEM.title,
       prNumber: 7,
+      repository: "acme/web",
+      prUrl: "https://github.com/acme/web/pull/7",
     };
     const result = await wait(
       [
@@ -398,6 +400,8 @@ describe("afkctl wait without an item", () => {
     workItemNumber: 168,
     title: "要件と設計の\x1b[31m文書",
     prNumber: 512,
+    repository: "acme/web",
+    prUrl: "https://github.com/acme/web/pull/512",
   } as const satisfies Factory["checkablePullRequests"][number];
   const PAUSED = {
     key: "paused:0192ce07-1111-7000-8000-000000000009",
