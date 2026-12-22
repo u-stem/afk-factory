@@ -213,13 +213,16 @@ export async function runPlan(
       answered,
     ),
   );
-  if (prId !== undefined && login !== undefined) {
-    await read(
-      "reviews.readViewerReviews",
-      () => gh.reviews.readViewerReviews(prId, login),
-      answered,
-    );
-  }
+  const own =
+    prId !== undefined && login !== undefined
+      ? valueOf(
+          await read(
+            "reviews.readViewerReviews",
+            () => gh.reviews.readViewerReviews(prId, login),
+            answered,
+          ),
+        )
+      : undefined;
   await read(
     "reviews.readDiff",
     () => gh.reviews.readDiff(repository, pullRequest),
@@ -233,16 +236,14 @@ export async function runPlan(
       answered,
     );
   }
-  const review = marks?.find((mark) => mark.kind === "review");
-  if (review !== undefined) {
+  // 偽の gh は、コメントの印にレビューを出さないので、自分のレビューからも探す。
+  const reviewId =
+    marks?.find((mark) => mark.kind === "review")?.databaseId ??
+    own?.reviews[0]?.databaseId;
+  if (reviewId !== undefined) {
     await read(
       "reviews.readReviewComments",
-      () =>
-        gh.reviews.readReviewComments(
-          repository,
-          pullRequest,
-          review.databaseId,
-        ),
+      () => gh.reviews.readReviewComments(repository, pullRequest, reviewId),
       answered,
     );
   }
