@@ -59,6 +59,8 @@ export function useSavedTextField<
     { readonly key: number; readonly text: string } | undefined
   >(undefined);
   const results = useRef(0);
+  // replaceText で入れ替えた回数。保存を待つ間に入れ替わったかを、結果が届いたときに見分ける。
+  const replacements = useRef(0);
   // ダイアログの外の欄なので、開いたままとして扱う(useSaveState の JSDoc)。
   const saveState = useSaveState(true);
   const saved = useBriefConfirmation();
@@ -78,6 +80,7 @@ export function useSavedTextField<
     // 前の保存の印は、次の保存を始めたら下ろす。保存中の印と重ねないため。
     saved.hide();
     const sent = draft.text;
+    const replacementsAtSend = replacements.current;
     try {
       const result = await saveText(sent);
       results.current += 1;
@@ -94,7 +97,13 @@ export function useSavedTextField<
         saved.show();
         return;
       }
-      const { field, form } = failureMessages(result);
+      const messages = failureMessages(result);
+      // 待つ間に入れ替わっていたら、欄の理由は前の文字のものなので、出さない。通信の失敗など、欄に結べない文は出す。
+      const field =
+        replacements.current === replacementsAtSend
+          ? messages.field
+          : undefined;
+      const { form } = messages;
       // 前のエラーは、結果が出てから一度に置き換える。先に消すと、文が消えて現れるちらつきになる。
       setErrors({ fields: field === undefined ? {} : { value: field }, form });
       setAnnouncement({ key, text: field ?? form ?? "" });
@@ -110,6 +119,7 @@ export function useSavedTextField<
       setDraft((current) => ({ ...current, text }));
     },
     replaceText: (text: string) => {
+      replacements.current += 1;
       setDraft((current) => ({ ...current, text }));
       // 前のエラーは、入れ替える前の文字のものなので、読み上げの文と一緒に消す。
       setErrors(NO_ERRORS);

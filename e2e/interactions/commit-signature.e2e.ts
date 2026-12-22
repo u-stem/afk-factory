@@ -55,6 +55,34 @@ test("the commit signature keeps a refused text, saves several lines and goes ba
   await expect(field).toHaveAccessibleDescription("");
   await expect(field).not.toHaveAttribute("aria-invalid");
 
+  // 結果を待つ間に「既定に戻す」を押すと、後から届いた理由は出さず、フォーカスも移さない。
+  let release = () => {};
+  const released = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  const isSettings = (url: URL) => url.pathname === "/api/factory/settings";
+  await page.route(isSettings, async (route) => {
+    await released;
+    await route.continue();
+  });
+  await field.fill("Closes #12");
+  const refused = page.waitForResponse((response) =>
+    isSettings(new URL(response.url())),
+  );
+  await save.click();
+  await expect(save).toHaveAttribute("aria-busy", "true");
+  await restore.click();
+  await expect(field).toHaveValue(initial);
+  release();
+  expect((await refused).status()).toBe(400);
+  await page.unroute(isSettings);
+  // 保存中の印が下りたら、結果は画面に届いている。
+  await expect(save).not.toHaveAttribute("aria-busy");
+  await expect(field).toHaveValue(initial);
+  await expect(field).toHaveAccessibleDescription("");
+  await expect(field).not.toHaveAttribute("aria-invalid");
+  await expect(restore).toBeFocused();
+
   // Enter は改行で、保存すると、サーバーが整えた値が欄に出る。
   await field.fill("Made by the factory  ");
   await field.press("End");
