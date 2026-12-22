@@ -77,8 +77,8 @@ describe("the versions that dependencies.md says are pinned", () => {
     ["postcss-selector-parser", "", " は @tailwindcss/typography 自身の指定"],
     ["glob", "glob ", " は minimatch 11 を引き込む"],
     ["glob", "", " は textlint 自身の指定"],
-    ["domutils", "", " は css-select 自身の範囲"],
-    ["domutils", "", " は htmlparser2 10 自身の範囲"],
+    ["domutils", "", " は css-select 7 自身の指定"],
+    ["domutils", "", " は htmlparser2 10.1.0 自身の指定"],
   ])(
     "repeats the override of %s in the line that says %s%s",
     (name, lead, tail) => {
