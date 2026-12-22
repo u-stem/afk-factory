@@ -55,9 +55,11 @@ import {
 import { parseBranchLog } from "@/server/infrastructure/git/log-output";
 import { parseMergeTreeOutput } from "@/server/infrastructure/git/merge-tree-output";
 import {
+  CLONE_STALL_SECONDS,
   FACTORY_GIT_CONFIG,
   gitEnv,
-  REMOTE_AUTH,
+  RECEIVE_STALL_SECONDS,
+  receiveGitConfig,
 } from "@/server/infrastructure/git/remote-auth";
 import { createKeyedLock } from "@/server/infrastructure/lock";
 import type { ProcessRegistry } from "@/server/infrastructure/process/process-registry";
@@ -78,6 +80,12 @@ const TRACKING_PREFIX = "refs/remotes/origin/";
 const REMOTE_HEAD = /^ref: refs\/heads\/(.+)\tHEAD\n([0-9a-f]+)\tHEAD$/m;
 
 const BRANCH_REF_PREFIX = "refs/heads/";
+
+// `ls-remote` を1つ諦めるまでのミリ秒。ほかのコマンドの上限より短くする。
+// 答えが小さいので、全体で切れる。複製のあるリポジトリの `sync` は、このコマンドで最初に origin と話すので、つながらない相手は、ここで分かる。
+// 止まった転送の見張り(`receiveGitConfig`)は、TLS の握手の間は効かず、curl の接続の上限(300秒)まで待つため。
+// TCP の接続の上限(macOS で75秒)より長くして、接続できないときは、git の理由の文を残す。
+const LS_REMOTE_TIMEOUT_MS = 90_000;
 
 // 複製の途中のフォルダの名前の、固定の後ろ。ここに `-<UUID>` を足して、複製ごとに別の名前にする。
 // 後ろを足さない名前は、以前の版が使っていたもので、残っていれば消す。
@@ -145,13 +153,17 @@ type GitCall = {
   // 標準入力に渡す文字列。
   readonly stdin?: string;
   readonly env?: Readonly<Record<string, string>>;
+  // このコマンドを諦めるまでのミリ秒。省くと、`createGitWorkspace` の `timeoutMs`。
+  readonly timeoutMs?: number;
+  // 転送が止まったとみなすまでの秒。省くと、`createGitWorkspace` の `stallSeconds`。
+  readonly stallSeconds?: number;
 };
 
 // 信頼しない木を扱う git に渡す環境変数。
 // PR の `.gitattributes` が、利用者の設定の textconv、filter、LFS の smudge の名前を指せば、git が、利用者の設定のコマンドを、PR の木に対して動かす。
 // 利用者とシステムの設定を読ませず(`GIT_CONFIG_GLOBAL` と `GIT_CONFIG_SYSTEM` を空にする)、システムの属性も読ませない。
 // 利用者の属性のファイルは、既定の場所にあれば読まれるので、設定の引数で空にする(`UNTRUSTED_GIT_CONFIG`)。LFS の smudge も、環境変数で止める。
-// origin と話す認証は、引数の設定(`REMOTE_AUTH`)と gh の変数で渡るので、設定のファイルを読まなくても動く。
+// origin と話す認証は、引数の設定(`receiveGitConfig`)と gh の変数で渡るので、設定のファイルを読まなくても動く。
 const UNTRUSTED_GIT_ENV: Readonly<Record<string, string>> = {
   ...ISOLATED_GIT_ENV,
   GIT_CONFIG_SYSTEM: "/dev/null",
@@ -332,6 +344,9 @@ function refChanges(
  * @param options `reposDir` は複製を置くフォルダ。複製は `<reposDir>/<owner>/<name>.git` に置く。
  *   `env` はサーバーの環境(`process.env`)。許した変数だけを git に写す。
  *   `timeoutMs` は、git のコマンドを1つ諦めるまでのミリ秒。
+ *   `stallSeconds` は、fetch と `ls-remote` の転送が止まったとみなすまでの秒。省くと `RECEIVE_STALL_SECONDS`。テストは短くする。
+ *   `cloneStallSeconds` は、最初の複製の同じ秒。省くと `CLONE_STALL_SECONDS`。テストは短くする。
+ *   `lsRemoteTimeoutMs` は、`ls-remote` を諦めるまでのミリ秒。省くと `LS_REMOTE_TIMEOUT_MS`。`timeoutMs` より長くはならない。
  *   `cloneUrl` は `owner/name` から複製の元の URL を作る。省くと GitHub の HTTPS の URL。テストは一時フォルダを指す。
  *   `registry` があれば、動いている git を登録し、`stopAll` で止められるようにする。
  * @returns git の portsの ports。
@@ -340,6 +355,9 @@ export function createGitWorkspace(options: {
   readonly reposDir: string;
   readonly env: Readonly<Record<string, string | undefined>>;
   readonly timeoutMs: number;
+  readonly stallSeconds?: number;
+  readonly cloneStallSeconds?: number;
+  readonly lsRemoteTimeoutMs?: number;
   readonly cloneUrl?: (fullName: string) => string;
   readonly registry?: ProcessRegistry;
 }): GitWorkspace {
@@ -347,6 +365,12 @@ export function createGitWorkspace(options: {
     options.cloneUrl ??
     ((fullName: string) => `https://github.com/${fullName}.git`);
   const clonePath = (fullName: string) => cloneDir(options.reposDir, fullName);
+  const stallSeconds = options.stallSeconds ?? RECEIVE_STALL_SECONDS;
+  const cloneStallSeconds = options.cloneStallSeconds ?? CLONE_STALL_SECONDS;
+  const lsRemoteTimeoutMs = Math.min(
+    options.timeoutMs,
+    options.lsRemoteTimeoutMs ?? LS_REMOTE_TIMEOUT_MS,
+  );
 
   // bare の複製は `--git-dir` で指す。作業のフォルダの git の文脈に左右されないよう、cwd は一時フォルダにする。
   // LC_ALL=C は、見分けに使う標準エラーの文言を、訳させないため。
@@ -366,7 +390,9 @@ export function createGitWorkspace(options: {
         ...(untrusted ? UNTRUSTED_GIT_CONFIG : [])
           .concat(call.config ?? [])
           .flatMap((setting) => ["-c", setting]),
-        ...(call.remote === true ? REMOTE_AUTH : []),
+        ...(call.remote === true
+          ? receiveGitConfig(call.stallSeconds ?? stallSeconds)
+          : []),
         subcommand,
         ...args,
       ],
@@ -378,7 +404,7 @@ export function createGitWorkspace(options: {
           ...(untrusted ? UNTRUSTED_GIT_ENV : {}),
           ...call.env,
         }),
-        timeoutMs: options.timeoutMs,
+        timeoutMs: call.timeoutMs ?? options.timeoutMs,
         registry: options.registry,
         ...(call.stdin === undefined ? {} : { stdin: call.stdin }),
       },
@@ -492,7 +518,7 @@ export function createGitWorkspace(options: {
       const cloned = await attempt(
         "clone",
         ["--bare", "--quiet", "--", cloneUrl(fullName), partial],
-        { remote: true },
+        { remote: true, stallSeconds: cloneStallSeconds },
       );
       if (!cloned.ok) return cloned;
       return await underCloneLock(repo, async (): Promise<Attempt> => {
@@ -752,6 +778,7 @@ export function createGitWorkspace(options: {
     const head = await attempt("ls-remote", ["--symref", url, "HEAD"], {
       gitDir: scratch,
       remote: true,
+      timeoutMs: lsRemoteTimeoutMs,
     });
     if (!head.ok) return head;
     const match = REMOTE_HEAD.exec(head.stdout);
