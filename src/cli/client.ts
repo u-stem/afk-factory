@@ -511,16 +511,19 @@ function waited(ms: number): string {
 }
 
 // 送れなかった理由ごとに、文と次の手を決める。`changes` は、サーバーの記録を変える要求か。
+// `harmless` は、何も変わっておらず、やり直せると言えるか。終了コードだけを分け、文は変えない。
 function transportFailure(
   error: unknown,
   base: string,
   ms: number,
   changes: boolean,
+  harmless: boolean,
 ): Error {
+  const fail = harmless ? unreachable : failure;
   if (error instanceof DOMException && error.name === "TimeoutError") {
     const hint =
       "サーバーが重いか、止まっているかもしれません。少し待ってもう一度試してください。";
-    return unreachable(
+    return fail(
       `afk-factory から、${waited(ms)}待っても答えがありませんでした（${base}）。`,
       changes
         ? `${hint}\n変更の操作はサーバーの側では済んでいるかもしれません。afkctl list か afkctl show で確かめてから、やり直してください。`
@@ -534,7 +537,7 @@ function transportFailure(
     );
   }
   // そのほかは、つながらなかったことにする。理由の文は、Bun の英語の文で、読んでも次の手が変わらないので、出さない。
-  return unreachable(
+  return fail(
     `afk-factory に接続できませんでした（${base}）。`,
     "サーバーを起動してください: bun start\n別の接続先は AFK_FACTORY_URL で指せます。",
   );
@@ -565,17 +568,24 @@ export function createClient(
   // 要求ごとに、待つ時間と、リダイレクトに従わない指定を付ける。失敗は、理由ごとの文にして終える。
   // `changes` は、サーバーの記録を変える要求か。省くと、読むだけの要求の時間(`read`)でなければ、変える要求とみなす。
   // 読むだけの要求は、記録を変えない。それ以外は、時間切れの後に、サーバーの側で済んでいるかもしれない。
+  // この呼び出しで、サーバーに変更が届いたかもしれないか。届いた後は、何が失敗しても、何も変わっていないとは言えない。
+  let mayHaveChanged = false;
   async function send<T>(
     call: (options: { readonly init: RequestInit }) => Promise<T>,
     ms: number,
     changes = ms !== timeouts.read,
   ): Promise<T> {
     try {
-      return await call({
+      const response = await call({
         init: { signal: AbortSignal.timeout(ms), redirect: "error" },
       });
+      mayHaveChanged ||= changes;
+      return response;
     } catch (error) {
-      throw transportFailure(error, base, ms, changes);
+      // 読むだけの要求は、何も変えない。変える要求は、接続を拒まれたときだけ、届いていないと言える。
+      const harmless =
+        !mayHaveChanged && (!changes || codeOf(error) === "ECONNREFUSED");
+      throw transportFailure(error, base, ms, changes, harmless);
     }
   }
 
