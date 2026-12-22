@@ -265,7 +265,6 @@ pw screenshot --filename="$SHOTS/sidebar.png" || exit 1
 ## 偽の claude が答えないもの
 
 - 次の形の呼び出しには、答えを作らない
-  - 要件の文書
   - 設計の文書
   - 調査の報告
   - 初期設定の PR の文

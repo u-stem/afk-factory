@@ -11,6 +11,10 @@ import {
   revisionPrompt,
 } from "@/server/application/run-work-item-prompts";
 import {
+  requirementsPrompt,
+  requirementsReportPrompt,
+} from "@/server/application/run-work-item-requirements-prompts";
+import {
   reviewReportPrompt,
   triagePrompt,
 } from "@/server/application/run-work-item-review-prompts";
@@ -25,6 +29,7 @@ import {
   SETUP_PR_TEXT_FORMAT,
 } from "@/server/infrastructure/agent/pr-text";
 import { READINESS_FORMAT } from "@/server/infrastructure/agent/readiness";
+import { REQUIREMENTS_FORMAT } from "@/server/infrastructure/requirements-format";
 import { REVIEW_TRIAGE_FORMAT } from "@/server/infrastructure/review-report";
 
 import { agentRequest } from "./agent-request-fixtures";
@@ -44,6 +49,7 @@ import {
   isPrBodySchema,
   isPrTextSchema,
   isReadinessSchema,
+  isRequirementsPrompt,
   isRevisionPrompt,
   modelNameOf,
   modelUsageOf,
@@ -292,6 +298,15 @@ describe("textAnswer", () => {
     );
   });
 
+  test("answers the requirements in a json block that their reader accepts", () => {
+    const text = textAnswer(
+      requirementsReportPrompt(false, [], "text"),
+      SESSION,
+    );
+
+    expect(REQUIREMENTS_FORMAT.parse(parseJsonAnswer(text)).kind).toBe("read");
+  });
+
   test("answers the pull request text in the marked lines for any other prompt", () => {
     expect(textAnswer("Write the pull request text.", SESSION)).toBe(
       prTextAnswer("Add a cart"),
@@ -302,6 +317,21 @@ describe("textAnswer", () => {
     expect(() => textAnswer(reportPrompt(false, "text"), SESSION)).toThrow(
       "fake claude: unsupported answer in text",
     );
+  });
+});
+
+describe("isRequirementsPrompt", () => {
+  test("is true for the prompt that asks to think about the requirements", () => {
+    const prompt = requirementsPrompt(
+      { title: "Show the stock", description: "Details" },
+      () => "n1",
+    );
+
+    expect(isRequirementsPrompt(prompt)).toBe(true);
+  });
+
+  test("is false for the prompt that asks to implement", () => {
+    expect(isRequirementsPrompt("Implement the work item.")).toBe(false);
   });
 });
 

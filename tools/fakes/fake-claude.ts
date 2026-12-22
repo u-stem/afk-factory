@@ -16,6 +16,8 @@
  * PR の本文の主張の判定の形(`claims` を持つ形)なら、主張を1つも挙げない。題が `CLAIM_CONTRADICTED.title` の項目の本文だけは、足された文を引いて1件挙げる(`claimJudgeOutput`)。
  * PR の本文だけを頼む形(`prBody` を持ち、`replies` を持たない形)なら、本文を返す。
  * PR を作る前に変更を読む頼み(`preReviewPrompt`)は、レビューと同じく、コミットしない。
+ * 要件を考える頼み(`requirementsPrompt`)も、読むだけなので、コミットしない。
+ * 要件の形(`acceptanceCriteria` を持つ形)と、その文の答え(`requirementsReportPrompt`)には、決まった要件を返す。
  * PR の文の形(`title` と `body` を持ち、`reviewPoints` を持たない形)なら、PR の題と本文を返す。
  * 上のどれでもない形は、答えを作らず 2 で終わる。
  * サーバーの `claude-login.ts` と `claude-runner.ts` が渡す引数だけをまねる。ほかの呼び出しは、気づけるように 2 で終わる。
@@ -590,6 +592,30 @@ const TRIAGE_ASKED =
 const REVIEW_REPORT_ASKED =
   /次に、レビューの報告を、決まった形の JSON で書いてください/;
 
+// サーバーの要件を考える頼みの文(`requirementsPrompt`)の、最初の文。
+const REQUIREMENTS_READ_START =
+  "次の作業項目を実装する前に、この変更が満たすべきことを、要件として書いてください。";
+
+// サーバーの要件を書かせる頼みの文(`requirementsReportPrompt`)の一文。
+const REQUIREMENTS_ASKED = /要件を、決まった形の JSON で書いてください/;
+
+/** 偽の claude が書く要件。形は `infrastructure/requirements-format.ts` に合わせる。 */
+export const FAKE_REQUIREMENTS = {
+  summary: "偽の claude が書いた要件です。",
+  acceptanceCriteria: ["画面を開くと、足した項目が一覧に出る"],
+  outOfScope: [],
+  openQuestions: [],
+} as const;
+
+/**
+ * 渡されたプロンプトが、要件を考える頼みかを答える。読むだけなので、コードを変えない。
+ *
+ * @param prompt 渡されたプロンプト。
+ */
+export function isRequirementsPrompt(prompt: string): boolean {
+  return prompt.startsWith(REQUIREMENTS_READ_START);
+}
+
 // 答えを、`json` の囲み1つの文にする。形は、頼む文(`REPLIES_ANSWER_FORMAT_LINES`)が決めた形である。
 function jsonBlock(value: unknown): string {
   return ["```json", JSON.stringify(value), "```"].join("\n");
@@ -600,6 +626,7 @@ function jsonBlock(value: unknown): string {
  *
  * - 修正依頼の答え(中身の数を書く文): `json` の囲みに、`entryReplies` と同じ答えを入れる
  * - PR の本文だけ: `json` の囲みに、`prText` と同じ本文を、`prBody` で入れる
+ * - 要件: `json` の囲みに、`FAKE_REQUIREMENTS` を入れる
  * - コードを動かしてよいかの判断と、レビューの報告: `json` の囲みに、形を渡された呼び出しと同じ答えを入れる
  * - 調査の報告: 答えない。形を渡された呼び出しと同じく、`Error` を投げる(2 で終わる)
  * - ほかは、PR の文: `prTextAnswer`
@@ -614,6 +641,9 @@ export function textAnswer(
     "title" | "replyKinds" | "replyLocalPath" | "replyRereview"
   >,
 ): string {
+  if (REQUIREMENTS_ASKED.test(prompt)) {
+    return jsonBlock(FAKE_REQUIREMENTS);
+  }
   if (TRIAGE_ASKED.test(prompt)) {
     return jsonBlock(reviewTriageFor(session.title));
   }
@@ -1083,6 +1113,9 @@ function structuredAnswer(
   if (isPrBodySchema(schema)) {
     return { value: { prBody: prText(session.title).body }, viaTool: false };
   }
+  if (hasProperty(schema, "acceptanceCriteria")) {
+    return { value: FAKE_REQUIREMENTS, viaTool: false };
+  }
   if (isReadinessSchema(schema)) {
     return { value: readinessOutput(call.prompt), viaTool: false };
   }
@@ -1149,7 +1182,7 @@ async function main(): Promise<void> {
   if (reviewTitleOf(call.prompt) !== null) {
     for (const event of reviewReadEvents(process.cwd())) emit(event);
   }
-  if (works) {
+  if (works && !isRequirementsPrompt(call.prompt)) {
     // レビューは、作業ログに書く道具を呼ばない。ほかの作業の呼び出しは、作業ログの画面のために書く。
     // 止められるまで待つ呼び出しは、最後の道具の結果を返さないまま待つ。
     if (!isReviewPrompt(call.prompt)) {
