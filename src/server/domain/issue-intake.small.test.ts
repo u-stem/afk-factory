@@ -10,6 +10,7 @@ import {
   type IssueEdit,
   type IssueEvent,
   issueRoutes,
+  issueTextFor,
   type IssueTrust,
   judgeIssue,
   judgeIssueTrust,
@@ -58,6 +59,8 @@ function issue(overrides: Partial<GithubIssue> = {}): GithubIssue {
     url: "https://github.com/acme/blog/issues/7",
     title: "Add search",
     body: "Search the posts.",
+    bodyHtml: "<p>Search the posts.</p>",
+    author: ME,
     labels: [LABEL],
     events: [labeled(at(10))],
     eventsTruncated: false,
@@ -706,6 +709,94 @@ describe("cleanIssueText", () => {
 
   test("keeps the line breaks of the body", () => {
     expect(cleanIssueText({ title: "T", body: "a\r\nb" }).body).toBe("a\nb");
+  });
+});
+
+describe("issueTextFor", () => {
+  const RENDERED = "<p>shown</p>";
+  const source = (overrides: Partial<GithubIssue>) =>
+    issue({ body: "raw[^x]: y", bodyHtml: RENDERED, ...overrides });
+  // 描いた HTML を渡したことが分かるように、印を付けて返す。
+  const text = (overrides: Partial<GithubIssue>) =>
+    issueTextFor(source(overrides), VIEWER, (html) => `rendered:${html}`);
+  const ownEdits = {
+    edits: [edit(at(9)), edit(at(8))],
+    editsTotal: 2,
+    lastEdit: edit(at(9)),
+  };
+
+  test.each([
+    ["never edited", {}],
+    ["edited only by the viewer", ownEdits],
+  ])(
+    "keeps the written body of the viewer's Issue that was %s",
+    (_name, overrides) => {
+      expect(text(overrides)?.body).toBe("raw[^x]: y");
+    },
+  );
+
+  test.each([
+    ["another user wrote", { author: OTHER_USER }],
+    ["a bot wrote", { author: BOT }],
+    ["an unknown author wrote", { author: null }],
+    [
+      "another user edited long before the label",
+      {
+        edits: [edit(at(9)), edit(at(1), OTHER_USER)],
+        editsTotal: 2,
+        lastEdit: edit(at(9)),
+      },
+    ],
+    [
+      "a bot edited",
+      { edits: [edit(at(1), BOT)], editsTotal: 1, lastEdit: null },
+    ],
+    [
+      "an unknown editor edited",
+      { edits: [edit(at(1), null)], editsTotal: 1, lastEdit: null },
+    ],
+    [
+      "another user edited last, without a record",
+      { ...ownEdits, lastEdit: edit(at(9), OTHER_USER) },
+    ],
+    ["has more edits than were read", { ...ownEdits, editsTotal: 3 }],
+    ["was edited but has no record", { lastEdit: edit(at(9)) }],
+  ])("takes the rendered body of an Issue that %s", (_name, overrides) => {
+    expect(text(overrides)?.body).toBe(`rendered:${RENDERED}`);
+  });
+
+  test("removes invisible characters from the rendered text", () => {
+    expect(
+      issueTextFor(source({ author: OTHER_USER }), VIEWER, () => "a\u200Bb"),
+    ).toMatchObject({ body: "ab" });
+  });
+
+  test("cleans the title of another user's Issue as the viewer's own", () => {
+    expect(text({ author: OTHER_USER, title: "a\u200B\nb" })?.title).toBe(
+      "a b",
+    );
+  });
+
+  test("gives no text for another user's body that was read without its rendering", () => {
+    expect(text({ author: OTHER_USER, bodyHtml: null })).toBeNull();
+  });
+
+  test("takes a rendering that shows nothing as an empty description", () => {
+    const comment = { author: OTHER_USER, body: "<!-- a -->", bodyHtml: "" };
+
+    expect(issueTextFor(source(comment), VIEWER, (html) => html)?.body).toBe(
+      "",
+    );
+  });
+
+  test("takes an empty body of another user without a rendering", () => {
+    expect(text({ author: OTHER_USER, body: "", bodyHtml: null })?.body).toBe(
+      "",
+    );
+  });
+
+  test("does not need the rendering for the viewer's own body", () => {
+    expect(text({ bodyHtml: null })?.body).toBe("raw[^x]: y");
   });
 });
 

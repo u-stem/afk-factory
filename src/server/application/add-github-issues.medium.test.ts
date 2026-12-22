@@ -29,6 +29,7 @@ import { createSqliteIssueIntakeStore } from "@/server/infrastructure/db/sqlite-
 import { createSqliteProductRepository } from "@/server/infrastructure/db/sqlite-product-repository";
 import { createSqliteWorkItemRepository } from "@/server/infrastructure/db/sqlite-work-item-repository";
 import { openTestDatabase } from "@/server/infrastructure/db/test-database.test-support";
+import { markdownOfRenderedHtml } from "@/server/infrastructure/markdown/rendered-html";
 import { systemClock } from "@/server/infrastructure/system-clock";
 
 const CREATED_AT = new Date("2026-12-01T00:00:00.000Z");
@@ -76,6 +77,8 @@ function issue(id: string, overrides: Partial<GithubIssue> = {}): GithubIssue {
     url: `https://github.com/acme/blog/issues/${id}`,
     title: `Title of ${id}`,
     body: `Body of ${id}`,
+    bodyHtml: `<p>Body of ${id}</p>`,
+    author: ME,
     labels: ["afk-agent"],
     events,
     eventsTruncated: false,
@@ -178,6 +181,7 @@ function round(github: ReadingGithub) {
     }),
     workItems: createSqliteWorkItemRepository(db),
     github,
+    markdownOfRendered: markdownOfRenderedHtml,
     store: createSqliteIssueIntakeStore(db, () => {}),
     clock: { now: () => NOW },
     idGenerator: { generate: () => `item-${(ids += 1)}` },
@@ -230,6 +234,45 @@ describe("when Issue intake is off", () => {
     await round(github)();
 
     expect(github.reads).toEqual([]);
+  });
+});
+
+describe("the text of an Issue that someone else wrote", () => {
+  const OTHERS = {
+    author: { kind: "user", id: "U_other" },
+    body: "seen\n\n[//]: # (unseen)",
+  } as const;
+
+  async function add(bodyHtml: string | null) {
+    turnOn();
+    addProduct("p1", [BLOG]);
+    const github = fakeGithub({
+      "acme/blog|afk-agent": ok(
+        labeledIssues([issue("I_1", { ...OTHERS, bodyHtml })]),
+      ),
+    });
+    await round(github)();
+  }
+
+  test("is the text that GitHub rendered", async () => {
+    await add("<p>seen</p>");
+
+    expect(items()[0]?.[2]).toBe("seen");
+  });
+
+  test("is added with an empty description when the rendering shows nothing", async () => {
+    await add("");
+
+    expect(items()[0]?.[2]).toBe("");
+  });
+
+  test("is declined as unverifiable without a rendering", async () => {
+    await add(null);
+
+    expect({ items: items(), records: records() }).toEqual({
+      items: [],
+      records: [["I_1", "declined", "unverifiable", at(10).getTime(), null]],
+    });
   });
 });
 
@@ -915,6 +958,7 @@ describe("a log line that would repeat every round", () => {
       },
       workItems: createSqliteWorkItemRepository(db),
       github,
+      markdownOfRendered: markdownOfRenderedHtml,
       store: createSqliteIssueIntakeStore(db, () => {}),
       clock: { now: () => NOW },
       idGenerator: { generate: () => `item-${(ids += 1)}` },
@@ -1705,6 +1749,7 @@ describe("an Issue that was added while the round was running", () => {
       }),
       workItems: createSqliteWorkItemRepository(db),
       github,
+      markdownOfRendered: markdownOfRenderedHtml,
       store: forgetful,
       clock: { now: () => NOW },
       idGenerator: { generate: () => `item-${(ids += 1)}` },

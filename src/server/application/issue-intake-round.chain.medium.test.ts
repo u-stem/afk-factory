@@ -16,6 +16,7 @@ import { createSqliteIssueIntakeStore } from "@/server/infrastructure/db/sqlite-
 import { createSqliteProductRepository } from "@/server/infrastructure/db/sqlite-product-repository";
 import { createSqliteWorkItemRepository } from "@/server/infrastructure/db/sqlite-work-item-repository";
 import { openTestDatabase } from "@/server/infrastructure/db/test-database.test-support";
+import { markdownOfRenderedHtml } from "@/server/infrastructure/markdown/rendered-html";
 import { systemClock } from "@/server/infrastructure/system-clock";
 
 // 連鎖: Issue を足す -> 足したことの知らせを Issue に書く -> Issue の変化を確かめる。
@@ -74,6 +75,8 @@ const ISSUE: GithubIssue = {
   url: "https://github.com/acme/blog/issues/7",
   title: "Add search",
   body: "Search the posts.",
+  bodyHtml: "<p>Search the posts.</p>",
+  author: ME,
   labels: ["afk-agent"],
   events: [
     {
@@ -160,6 +163,7 @@ function setUp() {
     }),
     workItems: createSqliteWorkItemRepository(db),
     github: fake.github,
+    markdownOfRendered: markdownOfRenderedHtml,
     store,
     clock: now,
     idGenerator: { generate: () => `item-${(ids += 1)}` },

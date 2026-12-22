@@ -52,14 +52,36 @@ import { runCommandResult } from "@/server/infrastructure/process/spawn-command"
 // Issue 自身の `lastEditedAt` と `editor` も読む。編集の記録から漏れた編集を、見落とさないための、2つ目の確かめである。
 // 並びは、更新が新しい順にする。ラベルを付けると更新日時が進むので、付けたばかりの Issue が先に読める。
 // 作成順にすると、開いている Issue が1回の上限を超えて続いたときに、新しく付けた Issue が、後ろに押し出されて読めない。
+// 本文は、書かれた文(`body`)と、描いた HTML(`bodyHTML`)を、同じ答えで読む。ほかの人が書いた本文は、描いた側を使う。
+// 書いた人(`author`)も読み、どちらを使うかを domain が決める。
 // 行為者は、`__typename` と ID だけを読む。ユーザーだけが、ログインしているユーザーと同じ ID になりうる。
 export const ACTOR = "actor { __typename ... on Node { id } }";
+// 1回に読む Issue の数と、描いた本文を読むかの組。前から順に試す。
+type PageShape = { readonly size: number; readonly rendered: boolean };
+
+// ふだんの形。`pageCap` が数える1ページである。
+const FULL_PAGE: PageShape = { size: 30, rendered: true };
+
+// 答えが出力の上限を超えたときの形。描いた本文は、参照や宛先が多いと、書かれた本文の数十倍になる。
+// 件数を減らし、1件でも超えるときは、描いた本文を読まない。読まなかった Issue は、ほかの人の本文なら、確かめられないものとして断る。
+const PAGE_SHAPES: readonly [PageShape, ...PageShape[]] = [
+  FULL_PAGE,
+  { size: 10, rendered: true },
+  { size: 3, rendered: true },
+  { size: 1, rendered: true },
+  { size: 1, rendered: false },
+];
+
+function issuesQuery({ size, rendered }: PageShape): string {
+  return `query($owner: String!, $name: String!, $label: String!, $after: String) { viewer { id } repository(owner: $owner, name: $name) { id nameWithOwner label(name: $label) { id } issues(labels: [$label], states: OPEN, first: ${size}, after: $after, orderBy: {field: UPDATED_AT, direction: DESC}) { pageInfo { hasNextPage endCursor } nodes { id number url title body ${rendered ? "bodyHTML " : ""}author { __typename ... on Node { id } } lastEditedAt editor { __typename ... on Node { id } } labels(first: 100) { nodes { name } } timelineItems(itemTypes: [LABELED_EVENT, RENAMED_TITLE_EVENT], last: 100) { pageInfo { hasPreviousPage } nodes { __typename ... on LabeledEvent { createdAt label { name updatedAt } ${ACTOR} } ... on RenamedTitleEvent { createdAt ${ACTOR} } } } userContentEdits(first: 100) { totalCount nodes { createdAt editedAt editor { __typename ... on Node { id } } } } } } } }`;
+}
+
 /**
  * ラベルを付けた Issue の一覧の問い合わせ。
  *
  * @public
  */
-export const QUERY = `query($owner: String!, $name: String!, $label: String!, $after: String) { viewer { id } repository(owner: $owner, name: $name) { id nameWithOwner label(name: $label) { id } issues(labels: [$label], states: OPEN, first: 30, after: $after, orderBy: {field: UPDATED_AT, direction: DESC}) { pageInfo { hasNextPage endCursor } nodes { id number url title body lastEditedAt editor { __typename ... on Node { id } } labels(first: 100) { nodes { name } } timelineItems(itemTypes: [LABELED_EVENT, RENAMED_TITLE_EVENT], last: 100) { pageInfo { hasPreviousPage } nodes { __typename ... on LabeledEvent { createdAt label { name updatedAt } ${ACTOR} } ... on RenamedTitleEvent { createdAt ${ACTOR} } } } userContentEdits(first: 100) { totalCount nodes { createdAt editedAt editor { __typename ... on Node { id } } } } } } } }`;
+export const QUERY = issuesQuery(FULL_PAGE);
 
 /**
  * Issue の状態を、ID でまとめて読む問い合わせ。
@@ -205,6 +227,9 @@ const identitySchema = z.object({
 const detailSchema = z.object({
   title: z.string(),
   body: z.string(),
+  // 答えが大きすぎて、描いた本文を頼まなかったときは、ない。
+  bodyHTML: z.string().optional(),
+  author: actorSchema,
   // 編集のないときは、どちらも null で返る。
   lastEditedAt: timeSchema.nullable(),
   editor: actorSchema,
@@ -319,13 +344,15 @@ function toIssue(
   if (url.toLowerCase() !== expected.toLowerCase()) return undefined;
   const detail = detailSchema.safeParse(node);
   if (!detail.success) return { readable: false, ...identity.data };
-  const { title, body, lastEditedAt, editor, labels, timelineItems } =
+  const { title, body, author, lastEditedAt, editor, labels, timelineItems } =
     detail.data;
   return {
     readable: true,
     ...identity.data,
     title,
     body,
+    bodyHtml: detail.data.bodyHTML ?? null,
+    author,
     labels: labels.nodes.map((label) => label.name),
     events: timelineItems.nodes,
     eventsTruncated: timelineItems.pageInfo.hasPreviousPage,
@@ -351,6 +378,7 @@ function toIssue(
  * @param options `command` は実行する gh のパスか名前。
  *   `timeoutMs` は、gh を1回動かすのを諦めるミリ秒。
  *   `pageCap` は、読むページの数の上限。1ページは30件で、超えたら読み切らずに止める。
+ *     答えが出力の上限を超えたページは、件数を減らして読み直す。減らして読んだ回も、1ページに数える。
  *   `maxStdoutBytes` は、gh の標準出力の大きさの上限。超えたら、時間切れではなく、読めない答えとして扱う。
  *   `log` は、出力が上限を超えたときと、見分けられない Issue を飛ばしたときに、英語の1行を渡す。本文は渡さない。
  *   どれも `main.ts` が既定を渡し、テストは偽の gh と小さな上限を渡す。
@@ -369,7 +397,16 @@ export function createGhIssues(options: {
   const writeComment = createCommentWriter(options);
   const closeIssue = createIssueCloser(options);
 
-  async function run(argv: readonly string[]) {
+  // 出力が大きすぎて止めたことは、時間切れと分けて残す。文は固定で、出力の中身は書かない。
+  const logTooLarge = () => {
+    options.log(
+      `Stopped gh: the output was larger than ${options.maxStdoutBytes} bytes`,
+    );
+  };
+  // 出力が上限を超えたと残した、Issue のページ。収まるまで、回のたびには書かない。
+  const oversized = new Set<string>();
+
+  async function run(argv: readonly string[], onTooLarge = logTooLarge) {
     const env = ghQueryEnv(process.env);
     const result = await runCommandResult([options.command, ...argv], {
       cwd: tmpdir(),
@@ -378,12 +415,7 @@ export function createGhIssues(options: {
       registry: options.registry,
       maxStdoutBytes: options.maxStdoutBytes,
     });
-    // 出力が大きすぎて止めたことは、時間切れと分けて残す。文は固定で、出力の中身は書かない。
-    if (result === "too_large") {
-      options.log(
-        `Stopped gh: the output was larger than ${options.maxStdoutBytes} bytes`,
-      );
-    }
+    if (result === "too_large") onTooLarge();
     return { result, envToken: usesEnvToken(env) };
   }
 
@@ -393,20 +425,37 @@ export function createGhIssues(options: {
     label: string,
     after: string | null,
   ): Promise<GithubAnswer<Page>> {
-    const { result, envToken } = await run([
-      "api",
-      "graphql",
-      "-f",
-      `query=${QUERY}`,
-      "-f",
-      `owner=${owner}`,
-      "-f",
-      `name=${name}`,
-      "-f",
-      `label=${label}`,
-      ...(after === null ? [] : ["-f", `after=${after}`]),
-    ]);
-    const answer = judgeGraphql(result, envToken);
+    // 出力が上限を超えた間は、次の小さい形で、同じ位置から読み直す。どの形でも超えれば、読めなかったものにする。
+    const ask = (shape: PageShape) => {
+      const argv = [
+        "api",
+        "graphql",
+        "-f",
+        `query=${issuesQuery(shape)}`,
+        "-f",
+        `owner=${owner}`,
+        "-f",
+        `name=${name}`,
+        "-f",
+        `label=${label}`,
+        ...(after === null ? [] : ["-f", `after=${after}`]),
+      ];
+      // 超えたことは、下で、ページごとに1回だけ残す。
+      return run(argv, () => undefined);
+    };
+    const [first, ...smaller] = PAGE_SHAPES;
+    let outcome = await ask(first);
+    const place = [owner, name, label, after ?? ""].join(" ");
+    if (outcome.result !== "too_large") oversized.delete(place);
+    else if (!oversized.has(place)) {
+      oversized.add(place);
+      logTooLarge();
+    }
+    for (const shape of smaller) {
+      if (outcome.result !== "too_large") break;
+      outcome = await ask(shape);
+    }
+    const answer = judgeGraphql(outcome.result, outcome.envToken);
     if (!answer.ok) return answer;
     const parsed = pageSchema.safeParse(answer.body);
     return parsed.success

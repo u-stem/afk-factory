@@ -107,6 +107,8 @@ function issueNode(id: string, overrides: Record<string, unknown> = {}) {
     url: `https://github.com/acme/blog/issues/7`,
     title: "Add search",
     body: "Search the posts.",
+    bodyHTML: "<p>Search the posts.</p>",
+    author: USER,
     lastEditedAt: null,
     editor: null,
     labels: { nodes: [{ name: "afk-agent" }] },
@@ -161,7 +163,114 @@ async function read(answers: readonly Answer[], label = "afk-agent") {
   return issues(fakeGh(answers)).readLabeledIssues("acme/blog", label);
 }
 
+// 出力の上限を超える答え。
+const OVERSIZED: Answer = { stdout: "x".repeat(MAX_STDOUT_BYTES + 1) };
+
+// 問い合わせの文から、1ページの件数と、描いた本文を頼んだかを読む。
+function shapeOf(call: number) {
+  const query = argsOf(call).find((arg) => arg.startsWith("query=")) ?? "";
+  return {
+    size: Number(/issues\([^)]*first: (\d+)/.exec(query)?.[1]),
+    rendered: query.includes(" bodyHTML "),
+  };
+}
+
+describe("readLabeledIssues with an answer that is too large", () => {
+  test("reads the same page again with fewer Issues", async () => {
+    const answer = await read([OVERSIZED, { json: page([issueNode("I_1")]) }]);
+
+    expect({ ok: answer.ok, shapes: [shapeOf(1), shapeOf(2)] }).toEqual({
+      ok: true,
+      shapes: [
+        { size: 30, rendered: true },
+        { size: 10, rendered: true },
+      ],
+    });
+  });
+
+  test("leaves out the rendered body when one Issue is still too large", async () => {
+    const { bodyHTML: _bodyHtml, ...node } = issueNode("I_1");
+
+    const answer = await read([
+      OVERSIZED,
+      OVERSIZED,
+      OVERSIZED,
+      OVERSIZED,
+      { json: page([node]) },
+    ]);
+
+    expect({ last: shapeOf(5), answer }).toEqual({
+      last: { size: 1, rendered: false },
+      answer: {
+        ok: true,
+        value: expect.objectContaining({
+          issues: [expect.objectContaining({ bodyHtml: null })],
+        }),
+      },
+    });
+  });
+
+  test("reads the second page again from the same place", async () => {
+    await read([
+      { json: page([], { next: "CUR_1" }) },
+      OVERSIZED,
+      { json: page([]) },
+    ]);
+
+    expect({ size: shapeOf(3).size, after: argsOf(3).at(-1) }).toEqual({
+      size: 10,
+      after: "after=CUR_1",
+    });
+  });
+
+  test("does not log the same oversized page again in the next round", async () => {
+    const logs: string[] = [];
+    const small = { json: page([]) };
+    const reader = issues(
+      fakeGh([OVERSIZED, small, OVERSIZED, small, small, OVERSIZED, small]),
+      { log: (message) => logs.push(message) },
+    );
+
+    // 3回目の回は、上限に収まる。4回目で、また超える。
+    for (let round = 0; round < 4; round += 1) {
+      await reader.readLabeledIssues("acme/blog", "afk-agent");
+    }
+
+    expect(logs).toEqual(
+      Array(2).fill(
+        `Stopped gh: the output was larger than ${MAX_STDOUT_BYTES} bytes`,
+      ),
+    );
+  });
+
+  test("reads the next page at the full size again", async () => {
+    await read([
+      OVERSIZED,
+      { json: page([], { next: "CUR_1" }) },
+      { json: page([]) },
+    ]);
+
+    expect({ size: shapeOf(3).size, after: argsOf(3).at(-1) }).toEqual({
+      size: 30,
+      after: "after=CUR_1",
+    });
+  });
+});
+
 describe("readLabeledIssues", () => {
+  test("gives no author for an Issue of a deleted account", async () => {
+    const answer = await read([
+      { json: page([issueNode("I_1", { author: null })]) },
+    ]);
+
+    expect(answer).toEqual({
+      ok: true,
+      value: expect.objectContaining({
+        issues: [expect.objectContaining({ author: null })],
+      }),
+    });
+  });
+
   test("returns the viewer and the repository that gh answered", async () => {
     const answer = await read([{ json: page([]) }]);
 
@@ -220,6 +329,8 @@ describe("readLabeledIssues", () => {
             url: "https://github.com/acme/blog/issues/7",
             title: "Add search",
             body: "Search the posts.",
+            bodyHtml: "<p>Search the posts.</p>",
+            author: { kind: "user", id: "U_me" },
             labels: ["afk-agent"],
             events: [
               {
@@ -693,9 +804,10 @@ describe("readLabeledIssues", () => {
     expect(answer).toEqual({ ok: false, failure: "gh_unexpected" });
   });
 
-  test("fails for output larger than the limit, and logs it", async () => {
+  test("fails when the output is larger than the limit at every page size, and logs it", async () => {
     const logs: string[] = [];
-    const gh = fakeGh([{ json: page([issueNode("I_1")]) }]);
+    const large = { json: page([issueNode("I_1")]) };
+    const gh = fakeGh([large, large, large, large, large]);
 
     const answer = await issues(gh, {
       maxStdoutBytes: 100,

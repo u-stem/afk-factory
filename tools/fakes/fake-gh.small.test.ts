@@ -1661,6 +1661,8 @@ describe("the Issues of a repository", () => {
         url: "https://github.com/acme/blog/issues/7",
         title: "Add search",
         body: "Search the posts.",
+        bodyHTML: '<p dir="auto">Search the posts.</p>',
+        author: { __typename: "User", id: VIEWER_USER_ID },
         lastEditedAt: null,
         editor: null,
         labels: { nodes: [{ name: "afk-agent" }] },

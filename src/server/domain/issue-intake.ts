@@ -39,6 +39,7 @@ export const ISSUE_SETTLE_WINDOW_MS = 10 * 60 * 1000;
  * - `label_missing`: 読んだ Issue に、探したラベルが付いていなかった
  * - `unverifiable`: 確かめに要る情報が、読めなかったか、足りなかった
  *   - ラベルを付けた人が分からない、付けた出来事がない、編集の履歴を読み切れていない、Issue の形が読めない
+ *   - 書かれた本文を使えない Issue(`issueTextFor`)で、描いた本文がない
    - 付けた後に、ラベルの名前や色や説明を変えた(ラベルの出来事が、今のラベルを指すとは限らない)
  * - `labeled_by_other`: ラベルを付けたのが、ログインしているユーザーではない
  * - `edited_by_other`: ラベルを付けた後に、ほかの人が本文を編集した
@@ -125,6 +126,13 @@ export type GithubIssue = {
   readonly url: string;
   readonly title: string;
   readonly body: string;
+  /**
+   * GitHub が本文を描いた HTML(`bodyHTML`)。本文と同じ答えで読む。
+   * 読まなかったときは null。描いて何も見えない本文(コメントだけの本文など)は、空の文字列。
+   */
+  readonly bodyHtml: string | null;
+  /** Issue を書いた人。GitHub が返さなければ null。 */
+  readonly author: GithubActor | null;
   /** Issue に付いているラベルの名前。 */
   readonly labels: readonly string[];
   /** ラベルを付けた出来事と、タイトルを変えた出来事。古い順に並べる。 */
@@ -438,6 +446,7 @@ export type CleanedIssueText = {
  * 足した一文も、本文の長さに数える。作業項目の決まりは、足した後の本文で確かめる。
  * タイトルの改行とタブは、空白にする。
  * このほかに、GitHub の描画で見えなくなる書き方(リンクの参照定義など)は除かない。
+ * そのため、本文をこの整え方で使うのは、ログインしているユーザーだけが本文を書いた Issue に限る(`issueTextFor`)。
  *
  * @param issue 読めた Issue。
  */
@@ -447,12 +456,64 @@ export function cleanIssueText(
   const body = stripHiddenHtml(stripInvisibleCharacters(issue.body));
   const head = body.text.trimEnd();
   return {
-    title: stripInvisibleCharacters(issue.title).replaceAll(/[\n\t]/g, " "),
+    title: cleanTitle(issue.title),
     body: body.cutToEnd
       ? head === ""
         ? CUT_NOTICE
         : `${head}\n\n${CUT_NOTICE}`
       : body.text,
+  };
+}
+
+function cleanTitle(title: string): string {
+  return stripInvisibleCharacters(title).replaceAll(/[\n\t]/g, " ");
+}
+
+// 本文が、ログインしているユーザーだけが書いた文か。
+// 書いた人と、本文を編集したすべての人が、そのユーザーで、編集の記録を読み切れているとき。
+// 編集があるのに記録が1件もないときは、記録を読めたとはしない。
+function isWrittenOnlyBy(issue: GithubIssue, viewerId: string): boolean {
+  return (
+    isViewer(issue.author, viewerId) &&
+    issue.edits.length >= issue.editsTotal &&
+    (issue.lastEdit === null || issue.edits.length > 0) &&
+    [
+      ...issue.edits,
+      ...(issue.lastEdit === null ? [] : [issue.lastEdit]),
+    ].every((edit) => isViewer(edit.editor, viewerId))
+  );
+}
+
+/**
+ * 作業項目にする、Issue のタイトルと説明の文を決める。
+ *
+ * ラベルを付けた人が読んだのは、GitHub が描いた Issue である。Markdown には、描くと見えない文を書く方法が多いので、
+ * ほかの人が書いた本文は、GitHub の描画を正とする。
+ * - 本文を書いたのがログインしているユーザーだけのとき(`isWrittenOnlyBy`)は、書かれた本文を整えて使う(`cleanIssueText`)
+ * - それ以外(書いた人がほかの人か分からない、ほかの人が一度でも編集した、編集の記録を読み切れていない)は、
+ *   描いた HTML の見える文を使う。書かれた本文は使わない
+ *
+ * タイトルは、どちらでも同じに整える。
+ *
+ * @param issue 読めた Issue。
+ * @param viewerId ログインしているユーザーの ID(GraphQL のノードの ID)。
+ * @param markdownOfRendered 描いた HTML を、見える文だけの Markdown にする関数。
+ * @returns タイトルと説明。描いた本文が要るのに読んでいなくて、書かれた本文が空でないときは null。
+ */
+export function issueTextFor(
+  issue: GithubIssue,
+  viewerId: string,
+  markdownOfRendered: (html: string) => string,
+): CleanedIssueText | null {
+  if (isWrittenOnlyBy(issue, viewerId)) return cleanIssueText(issue);
+  const { bodyHtml } = issue;
+  if (bodyHtml === null && issue.body.trim() !== "") return null;
+  return {
+    title: cleanTitle(issue.title),
+    body:
+      bodyHtml === null
+        ? ""
+        : stripInvisibleCharacters(markdownOfRendered(bodyHtml)),
   };
 }
 
