@@ -29,3 +29,19 @@ export function agentLogPath(
 ): string {
   return `${dirs.runs}/${runId}/agent.jsonl`;
 }
+
+/**
+ * ミューテーションテストのコマンドが書く、報告のファイルの絶対パスを返す。
+ *
+ * 作業のフォルダの外なので、報告が、検証したブランチの作業ツリーを汚さない。
+ *
+ * @param dirs `runs` は、実行の場所を置くフォルダの絶対パス。
+ * @param runId コマンドを流す実行の ID。
+ * @returns 報告のファイルの絶対パス。ファイルがあるとは限らない。
+ */
+export function mutationReportPath(
+  dirs: { readonly runs: string },
+  runId: string,
+): string {
+  return `${dirs.runs}/${runId}/mutation-report.json`;
+}

@@ -10,7 +10,7 @@ export type RepoConfig = {
     readonly run: string;
     readonly kind?: CheckKind | undefined;
   }[];
-  /** ミューテーションテストのコマンド。決めていなければ、欄がない。今は形と決まりを確かめるだけで、流さない。 */
+  /** PR 前のレビューの直前に、作業のフォルダの中で1回流す、ミューテーションテストのコマンド。決めていなければ、欄がない。 */
   readonly mutation?: { readonly run: string } | undefined;
   /** PR の本文に足す欄を書いたファイルの、リポジトリ直下からのパス。決めていなければ null。 */
   readonly prTemplate: string | null;

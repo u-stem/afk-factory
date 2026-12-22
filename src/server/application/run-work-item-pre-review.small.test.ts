@@ -13,6 +13,7 @@ import {
   UsageLimitReached,
 } from "@/server/application/run-work-item-context";
 import {
+  BRANCH,
   createFakePrePrReviews,
   createFakeRunRequirements,
   createFakeRunSessions,
@@ -106,6 +107,8 @@ type Options = {
   /** 読む起動が知らせる、作業のフォルダの外を読んだ数。省くと、確かめが得られなかった起動になる。 */
   readonly outside?: number;
   readonly stopBeforePatch?: boolean;
+  /** 設定が、ミューテーションテストのコマンドを持つ。`no report` は、報告を書かない。`stuck` は、作業のフォルダを戻せない。 */
+  readonly mutation?: true | "no report" | "stuck";
   /** 実行のパターン。省くと、`requirements` があれば要件から始めるパターン、なければ種別の既定。 */
   readonly pattern?: FlowPattern;
   /** はじめから持つ、実行の要件。省くと、要件の段階を通っていない実行。 */
@@ -227,7 +230,23 @@ function setUp(options: Options = {}) {
         if (options.timeLeft instanceof Error) throw options.timeLeft;
         return options.timeLeft ?? 100 * 60_000;
       },
+      runCommand: async () => {
+        calls.push("mutate");
+        return { ok: true, output: "" };
+      },
     },
+    ...(options.mutation === undefined
+      ? {}
+      : {
+          config: {
+            setup: [],
+            checks: [],
+            mutation: { run: "bun mutate" },
+            prTemplate: null,
+            protectedPaths: [],
+            workflowChanges: "hold" as const,
+          },
+        }),
     secondarySession: (role, sessionOptions) => {
       opened.push({ role, options: sessionOptions });
       return session;
@@ -240,6 +259,28 @@ function setUp(options: Options = {}) {
         }),
       },
       prePrReviews: reviews,
+      mutationReport: {
+        clear: async () => {},
+        read: async () =>
+          options.mutation === "no report"
+            ? { kind: "missing" }
+            : {
+                kind: "report",
+                mutants: [
+                  {
+                    path: "src/a.ts",
+                    status: "Survived",
+                    mutatorName: "M",
+                    location: {
+                      start: { line: 1, column: 1 },
+                      end: { line: 1, column: 2 },
+                    },
+                    replacement: "y",
+                  },
+                ],
+              },
+      },
+      log: () => {},
       runRequirements: createFakeRunRequirements(
         options.requirements === undefined
           ? []
@@ -259,6 +300,15 @@ function setUp(options: Options = {}) {
       runSessions: sessions,
       git: {
         ...NO_GIT,
+        textDiff: async () =>
+          "--- a/src/a.ts\n+++ b/src/a.ts\n@@ -0,0 +1 @@\n+x\n",
+        currentBranch: async () => BRANCH,
+        branchHead: async () => HEAD,
+        isClean: async () => options.mutation !== "stuck",
+        restoreWorktree: async () => {
+          throw new Error("index.lock");
+        },
+        readTreeFile: async () => ({ kind: "text", text: "x\n" }),
         writePatch: async (path, sha, file) => {
           calls.push("writePatch");
           patches.push({ path, sha, file });
@@ -354,6 +404,63 @@ async function thrown(promise: Promise<unknown>): Promise<unknown> {
     (error: unknown) => error,
   );
 }
+
+describe("reviewBeforePullRequest with a mutation command", () => {
+  // レビューの直前に、コマンドを流す文脈。`calls` は、コマンドと、レビューの起動の順である。
+  const MUTATION = { mutation: true } as const;
+
+  test("runs the command right before the review", async () => {
+    const world = setUp(MUTATION);
+
+    await world.run();
+
+    expect(world.calls).toEqual(["mutate", "writePatch", "read", "answer"]);
+  });
+
+  test("hands the survivors to the review", async () => {
+    const world = setUp(MUTATION);
+
+    await world.run();
+
+    expect(world.prompts[0]).toContain(
+      '{"path":"src/a.ts","start":"1:1","end":"1:2","mutator":"M","original":"x","replacement":"y"}',
+    );
+  });
+
+  test("reviews without the survivors when the command had no result", async () => {
+    const world = setUp({ mutation: "no report" });
+
+    await world.run();
+
+    expect([
+      world.prompts[0]?.includes("surviving-mutants"),
+      world.reviews.rows().map((review) => review.outcome),
+    ]).toEqual([false, ["reviewed"]]);
+  });
+
+  test.each([
+    ["the setting is off", { on: false }],
+    ["the commit was reviewed", { initial: [recordOf(HEAD, 1, 1)] }],
+    ["the review is skipped", { budgetLeft: 0 }],
+  ])("does not run the command when %s", async (_case, options) => {
+    const world = setUp({ ...MUTATION, ...options });
+
+    await world.run();
+
+    expect(world.calls).toEqual([]);
+  });
+
+  test("fails the run when the worktree cannot be put back, and records no review", async () => {
+    const world = setUp({ mutation: "stuck" });
+
+    const failure = await thrown(world.run());
+
+    expect([
+      failure instanceof RunFailure && failure.kind,
+      world.reviews.rows(),
+    ]).toEqual(["publish_failed", []]);
+  });
+});
 
 describe("reviewBeforePullRequest", () => {
   describe("with the requirements that a person approved", () => {

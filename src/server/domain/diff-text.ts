@@ -76,7 +76,7 @@ function pathsOfSection(section: string): ReadonlySet<string> {
   const header = (stop === -1 ? section : section.slice(0, stop)).split("\n");
   const paths = new Set<string>();
   for (const line of header) {
-    const found = pathOfLine(line);
+    const found = pathOfHeaderLine(line);
     if (found !== null) paths.add(found);
   }
   if (paths.size > 0) return paths;
@@ -99,8 +99,13 @@ const NAME_LINES: readonly {
   { prefix: "copy to ", read: readName },
 ];
 
-// 見出しの1行が持つパス。名前を持たない行は null。
-function pathOfLine(line: string): string | null {
+/**
+ * ファイルの見出しの1行が持つパスを読む。
+ *
+ * @param line `--- `、`+++ `、`rename from ` などで始まる、1行の文。
+ * @returns 接頭辞を除き、引用符を戻したパス。名前を持たない行と、ファイルがない側(`/dev/null`)は null。
+ */
+export function pathOfHeaderLine(line: string): string | null {
   for (const { prefix, read } of NAME_LINES) {
     if (line.startsWith(prefix)) return read(line.slice(prefix.length));
   }

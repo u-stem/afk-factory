@@ -43,6 +43,7 @@ import {
   createFakeAgentTelemetry,
   createFakeClaimChecks,
   createFakeGateRedos,
+  createFakeMutationTests,
   createFakePrePrReviews,
   createFakeRunDesigns,
   createFakeRunLaunches,
@@ -86,6 +87,7 @@ import {
   prTextLeakDetail,
   type PrTextLeakFinding,
 } from "@/server/domain/leak-findings";
+import type { MutationTest } from "@/server/domain/mutation-test";
 import type { ClaimCheck } from "@/server/domain/pr-claim-check";
 import type { PrePrReview } from "@/server/domain/pre-pr-review";
 import type {
@@ -491,6 +493,8 @@ type Options = {
   parkThrows?: boolean;
   /** はじめから持つ、PR 前のレビューの記録。省くと、ない。 */
   prePrReviews?: readonly PrePrReview[];
+  /** はじめから持つ、ミューテーションテストの記録。省くと、ない。 */
+  mutationTests?: readonly MutationTest[];
   /** はじめから持つ、PR 前のレビューの指摘を直した記録。省くと、ない。 */
   prePrFixes?: readonly PrePrReviewFix[];
   /** PR 前のレビューの報告が持つ指摘の印。省くと、指摘なし。 */
@@ -657,6 +661,7 @@ function setUp(options: Options = {}) {
     options.prePrReviews,
     options.prePrFixes,
   );
+  const mutationTests = createFakeMutationTests(options.mutationTests);
   const restores: string[] = [];
   const claimChecks = createFakeClaimChecks();
   for (const [runId, row] of Object.entries(options.claimRows ?? {})) {
@@ -728,6 +733,11 @@ function setUp(options: Options = {}) {
     runSessions,
     runLaunches,
     prePrReviews,
+    mutationReport: {
+      clear: async () => {},
+      read: async () => ({ kind: "report", mutants: [] }),
+    },
+    mutationTests,
     claimChecks,
     workLog: { read: async () => ({ lines: [], headCut: false }) },
     launchRecords: { listByWorkItem: () => new Map() },
@@ -1208,6 +1218,7 @@ function setUp(options: Options = {}) {
     runSessions,
     runLaunches,
     prePrReviews,
+    mutationTests,
     restores,
     claimChecks,
     runRequirements,
@@ -6159,6 +6170,62 @@ describe("createRunWorkItem", () => {
         await world.start();
 
         expect(world.restores).toEqual([SIGNED_COMMIT.sha]);
+      });
+
+      test("puts the branch back before it verifies a run that was interrupted during the mutation test", async () => {
+        const world = setUp({
+          run: PUBLISHING,
+          mutationTests: [
+            {
+              runId: "run-1",
+              headSha: SIGNED_COMMIT.sha,
+              createdAt: NOW,
+              state: "started",
+            },
+          ],
+          // 作業のフォルダは、コマンドが作ったコミットを持つ。
+          branchHeads: [FIXED_COMMIT.sha, SIGNED_COMMIT.sha],
+          commits: [[SIGNED_COMMIT]],
+        });
+
+        await world.start();
+
+        expect([world.restores, world.mutationTests.rows()]).toEqual([
+          [SIGNED_COMMIT.sha],
+          [],
+        ]);
+      });
+
+      test("runs the mutation command once, before the review, and not after the findings were fixed", async () => {
+        const world = setUp({
+          ...FIXING,
+          config: { ...CONFIG, mutation: { run: "bun mutate" } },
+          // 検証、コマンドを流した後の確かめ、直す前の確かめ、直した後の確かめの順に、先頭を読む。
+          branchHeads: [
+            SIGNED_COMMIT.sha,
+            SIGNED_COMMIT.sha,
+            SIGNED_COMMIT.sha,
+            FIXED_COMMIT.sha,
+          ],
+        });
+
+        await world.start();
+
+        expect([
+          world.commands,
+          world.prePrReviews.fixRows().map((fix) => "fixedHeadSha" in fix),
+        ]).toEqual([
+          // 直した後は、検証だけをもう一度流す。
+          [
+            "bun install",
+            "bun lint",
+            "bun test",
+            "bun mutate",
+            "bun lint",
+            "bun test",
+          ],
+          [true],
+        ]);
       });
 
       test("does not ask the agent again for the findings of a fix that was interrupted", async () => {

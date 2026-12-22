@@ -2,6 +2,7 @@ import { readCiLinks } from "@/server/application/held-ci-files";
 import { askInForm } from "@/server/application/run-work-item-answer";
 import {
   type AgentSession,
+  leftOf,
   type RunContext,
   RunFailure,
   SessionCapReached,
@@ -14,6 +15,7 @@ import {
   type Verified,
   verifyWithFixes,
 } from "@/server/application/run-work-item-verify";
+import { isAt, putBack } from "@/server/application/run-work-item-worktree";
 import { scanCommits } from "@/server/application/scan-before-push";
 import { isCiFile } from "@/server/domain/ci-files";
 import {
@@ -32,16 +34,6 @@ const MAX_ASKS = 2;
 
 // 直した後の検証で、直させてよい数える直しの回数。1回だけである(#216 の、終わらない見直しを避けるため)。
 const VERIFY_FIXES = 1;
-
-// 実行の金額と時間の残り。使い切っていれば、数えるものが投げる失敗を、0 に読み替える。残りがないことの判断は、直しを始めない理由に使う。
-function leftOf(read: () => number): number {
-  try {
-    return read();
-  } catch (error) {
-    if (error instanceof RunFailure) return 0;
-    throw error;
-  }
-}
 
 // 実行が、いままでに使った金額と時間。直しの費用は、始める前との差で数える。
 function spentOf(context: RunContext): {
@@ -77,40 +69,8 @@ function stopReasonOf(error: unknown): PrePrFixStopReason | undefined {
   return undefined;
 }
 
-// 作業のフォルダを、検証済みのコミットに戻す。コミットも、変更も、新しいファイルも消える。
-// 戻せなければ、作業のフォルダの状態を言えないので、PR を作らず、失敗にする。止めた後の失敗は、止めた側が書く。
-async function putBack(context: RunContext, head: string): Promise<void> {
-  const { deps, run } = context;
-  try {
-    await deps.git.restoreWorktree(
-      run.repository,
-      context.worktree,
-      run.branch,
-      head,
-    );
-  } catch (error) {
-    context.stop.check();
-    deps.logError(
-      `Failed to put the branch of run ${run.id} back to the verified commit:`,
-      error,
-    );
-    throw new RunFailure(
-      "publish_failed",
-      "could not put the branch back to the verified commit after the fix of the review findings",
-    );
-  }
-  context.stop.check();
-}
-
-// 作業のフォルダが、検証済みのコミットのまま、実行のブランチにいて、変更がないか。
-async function isAt(context: RunContext, head: string): Promise<boolean> {
-  const { deps, run } = context;
-  const branch = await deps.git.currentBranch(context.worktree);
-  const tip = await deps.git.branchHead(context.worktree, run.branch);
-  const clean = await deps.git.isClean(context.worktree);
-  context.stop.check();
-  return branch === run.branch && tip === head && clean;
-}
+// 戻すのに失敗したときの、失敗の詳細に書く句。
+const AFTER_FIX = "the fix of the review findings";
 
 // 直しの後の、ブランチの状態。
 // `moved`: ブランチを離れたか、検証したコミットの子孫でなくなった。`unchanged`: 検証したコミットのまま。`advanced`: 検証したコミットの上に、コミットが足された。
@@ -274,7 +234,7 @@ export async function settleInterruptedFix(context: RunContext): Promise<void> {
       deps.prePrReviews.dropStartedFix(run.id, fix.headSha);
       continue;
     }
-    await putBack(context, fix.headSha);
+    await putBack(context, fix.headSha, AFTER_FIX);
     const review = deps.prePrReviews
       .listByRun(run.id)
       .find((one) => one.headSha === fix.headSha);
@@ -406,7 +366,7 @@ export async function fixPrePrFindings(
   }
   const kept = "kept" in result ? result.kept : undefined;
   if (kept === undefined && !(await isAt(context, head))) {
-    await putBack(context, head);
+    await putBack(context, head, AFTER_FIX);
   }
   finish({
     drafts: state.drafts,

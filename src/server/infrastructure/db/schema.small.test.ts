@@ -36,6 +36,7 @@ import {
   runApiCalls,
   runDesigns,
   runLaunches,
+  runMutationTests,
   runRequirements,
   runs,
   runSessions,
@@ -236,6 +237,22 @@ describe("schema", () => {
 
   test("keys the fixes of the pre-PR review findings by the run and the head commit, the run first", () => {
     const { primaryKeys } = getTableConfig(prePrReviewFixes);
+
+    expect(
+      primaryKeys.map((key) => key.columns.map((column) => column.name)),
+    ).toEqual([["run_id", "head_sha"]]);
+  });
+
+  test("refers to the runs from the mutation tests", () => {
+    const { foreignKeys } = getTableConfig(runMutationTests);
+
+    expect(
+      foreignKeys.map((key) => getTableName(key.reference().foreignTable)),
+    ).toEqual(["runs"]);
+  });
+
+  test("keys the mutation tests by the run and the head commit, the run first", () => {
+    const { primaryKeys } = getTableConfig(runMutationTests);
 
     expect(
       primaryKeys.map((key) => key.columns.map((column) => column.name)),

@@ -254,6 +254,7 @@ import { createSqliteIssueIntakeStore } from "@/server/infrastructure/db/sqlite-
 import { createSqliteMergedAuditStore } from "@/server/infrastructure/db/sqlite-merged-audit-store";
 import { createSqliteMetricsSource } from "@/server/infrastructure/db/sqlite-metrics-source";
 import { createSqliteModelReviewStore } from "@/server/infrastructure/db/sqlite-model-review-store";
+import { createSqliteMutationTestRepository } from "@/server/infrastructure/db/sqlite-mutation-test-repository";
 import { createSqlitePostMergeWatchStore } from "@/server/infrastructure/db/sqlite-post-merge-watch-store";
 import { createSqlitePrClaimCheckRepository } from "@/server/infrastructure/db/sqlite-pr-claim-check-repository";
 import { createSqlitePrePrReviewRepository } from "@/server/infrastructure/db/sqlite-pre-pr-review-repository";
@@ -307,6 +308,7 @@ import {
 import { createLock } from "@/server/infrastructure/lock";
 import { createPostTextPreparer } from "@/server/infrastructure/markdown/post-text-preparer";
 import { markdownOfRenderedHtml } from "@/server/infrastructure/markdown/rendered-html";
+import { createMutationReportFile } from "@/server/infrastructure/mutation-report";
 import { createNpmRegistry } from "@/server/infrastructure/npm/npm-registry";
 import {
   InvalidRegistryUrlError,
@@ -1192,6 +1194,8 @@ const runWorkItem = createRunWorkItem({
   git,
   findingHolds: findingFixHolds,
   commands: shellCommands,
+  mutationReport: createMutationReportFile(),
+  mutationTests: createSqliteMutationTestRepository(db),
   agent: agentRunner,
   agentVersion,
   pullRequests,

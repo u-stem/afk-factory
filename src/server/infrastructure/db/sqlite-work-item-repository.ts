@@ -84,6 +84,7 @@ import {
   runCleanups,
   runDesigns,
   runLaunches,
+  runMutationTests,
   runRequirements,
   runs,
   runSessions,
@@ -986,7 +987,7 @@ export function createSqliteWorkItemRepository(
               ),
             )
             .run();
-          // 主のセッションのほかに持つセッションと、エージェントの起動の記録と、モデルを呼んだ記録と、PR 前のレビューの記録と、その指摘を直した記録と、PR の本文の確かめの結果は、実行を指すので、実行より先に消す。
+          // 主のセッションのほかに持つセッションと、エージェントの起動の記録と、モデルを呼んだ記録と、PR 前のレビューの記録と、その指摘を直した記録と、ミューテーションテストの記録と、PR の本文の確かめの結果は、実行を指すので、実行より先に消す。
           tx.delete(runSessions)
             .where(inArray(runSessions.runId, purgedRunIds))
             .run();
@@ -1001,6 +1002,9 @@ export function createSqliteWorkItemRepository(
             .run();
           tx.delete(prePrReviews)
             .where(inArray(prePrReviews.runId, purgedRunIds))
+            .run();
+          tx.delete(runMutationTests)
+            .where(inArray(runMutationTests.runId, purgedRunIds))
             .run();
           tx.delete(prClaimChecks)
             .where(inArray(prClaimChecks.runId, purgedRunIds))

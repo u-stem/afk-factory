@@ -19,6 +19,8 @@ import {
 } from "@/server/domain/commit-checks";
 import { CONFIG_LIMITS } from "@/server/domain/config-rules";
 import { ISSUE_OPEN_ITEM_LIMIT } from "@/server/domain/issue-intake";
+import { MUTATION_TEST_LIMITS } from "@/server/domain/mutation-test";
+import { PRE_PR_REVIEW_LIMITS } from "@/server/domain/pre-pr-review";
 import { REVIEW_REPORT_LIMITS } from "@/server/domain/pull-request-review";
 import { MAX_REVIEW_INLINE_COMMENTS } from "@/server/domain/review-post";
 import { REREVIEW_REPLIES_MAX } from "@/server/domain/review-reply";
@@ -57,6 +59,12 @@ const issueOpenItems = ISSUE_OPEN_ITEM_LIMIT;
 const ciWaitMinutes = CI_WAIT_CAP_MS / MS_PER_MINUTE;
 const ciRecheckMinutes = CI_RECHECK_MS / MS_PER_MINUTE;
 const ciGraceMinutes = CI_REGISTER_GRACE_MS / MS_PER_MINUTE;
+
+const mutationMinutes = MUTATION_TEST_LIMITS.capMs / MS_PER_MINUTE;
+// コマンドを流すのに要る、実行の時間の残り(`hasTimeForMutationTest`)。
+const mutationNeedsMinutes =
+  mutationMinutes +
+  (PRE_PR_REVIEW_LIMITS.capMs + PRE_PR_REVIEW_LIMITS.reserveMs) / MS_PER_MINUTE;
 
 const production = PRODUCTION_PORT;
 const development = DEVELOPMENT_PORT;
@@ -354,6 +362,30 @@ const COPIES: ReadonlyArray<readonly [string, string]> = [
   [
     "docs/factory/limits.md",
     `チェックが付くまで待つのは、${ciGraceMinutes}分までである`,
+  ],
+
+  // ミューテーションテストの上限(`MUTATION_TEST_LIMITS`)
+  [
+    "docs/guide/repositories.md",
+    `コマンドは、${mutationMinutes}分までに終わるようにします`,
+  ],
+  [
+    "docs/guide/repositories.md",
+    `${mutationMinutes}分で止め、報告が書かれていても読みません`,
+  ],
+  ["docs/factory/limits.md", `コマンドは、${mutationMinutes}分で止める`],
+  [
+    "docs/factory/limits.md",
+    `実行の時間の残りが${mutationNeedsMinutes}分に足りないときは、流さない`,
+  ],
+  ["docs/factory/limits.md", `${mutationNeedsMinutes}分は、コマンドの上限に`],
+  [
+    "docs/factory/limits.md",
+    `PR 前のレビューに渡す生き残りは、${MUTATION_TEST_LIMITS.survivors}件までにする`,
+  ],
+  [
+    "docs/factory/limits.md",
+    `置き換えの文は、1つ${MUTATION_TEST_LIMITS.textLength}字までにする`,
   ],
 
   // 再レビューに渡す、前のレビューの結果の長さ(`run-work-item-review-prompts.ts`)

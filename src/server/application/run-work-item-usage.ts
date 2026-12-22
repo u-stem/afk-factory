@@ -263,15 +263,16 @@ export function createRunUsage(
         },
       };
     },
-    async runCommand(command) {
+    async runCommand(command, options = {}) {
       input.stop.check();
-      const timeoutMs = timeLeft();
+      const timeoutMs = Math.min(timeLeft(), options.timeoutMs ?? Infinity);
       const startedAt = deps.clock.now().getTime();
       const result = await deps.commands.run(
         input.worktree,
         command,
         timeoutMs,
         input.stop.signal,
+        options.env,
       );
       activeMs += deps.clock.now().getTime() - startedAt;
       deps.runs.update(run.id, { activeMs });
