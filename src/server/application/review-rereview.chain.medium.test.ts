@@ -226,6 +226,7 @@ function setUp() {
     clock: { now: () => now },
     pause: async () => undefined,
     cleanReviews: { complete: () => undefined },
+    unhandedFindings: () => null,
     resolveThreads: async () => "go",
     hideSuperseded: createHideSupersededReviews({
       settings: { get: () => SETTINGS },

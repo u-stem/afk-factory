@@ -14,6 +14,7 @@ import {
   createRunWorld,
   PUSHED_COMMIT,
 } from "@/server/application/run-world.test-support";
+import { createFindUnhandedFindings } from "@/server/application/unhanded-findings";
 import { DEFAULT_FACTORY_SETTINGS } from "@/server/domain/factory-settings";
 import { localNamesOf } from "@/server/domain/local-names";
 import type { ReviewReport } from "@/server/domain/pull-request-review";
@@ -277,6 +278,14 @@ function setUp() {
     clock: systemClock,
     entry: "api",
   });
+  const origins = createResolveReviewOrigin({
+    repository: items,
+    runs,
+    pullRequests: createSqlitePullRequestIntakeStore(db),
+    issues: createSqliteIssueIntakeStore(db, () => {}),
+    products,
+  });
+  const handoffs = createSqliteReviewHandoffStore(db);
   const postReviews = createPostPullRequestReviews({
     settings: { get: () => SETTINGS },
     store: postReviewStore,
@@ -291,17 +300,18 @@ function setUp() {
     pause: async () => undefined,
     // レビューは、指摘のあるものだけを流す。指摘のないレビューを完了にする段は、この連鎖の外である。
     cleanReviews: { complete: () => undefined },
+    unhandedFindings: createFindUnhandedFindings({
+      store: handoffs,
+      workItems: items,
+      pullRequests: createSqlitePullRequestIntakeStore(db),
+      origins,
+      runs,
+      clock: { now: () => now },
+    }),
     resolveThreads: async () => "go",
     hideSuperseded: async () => "go",
     idGenerator: { generate: () => crypto.randomUUID() },
     log: () => undefined,
-  });
-  const origins = createResolveReviewOrigin({
-    repository: items,
-    runs,
-    pullRequests: createSqlitePullRequestIntakeStore(db),
-    issues: createSqliteIssueIntakeStore(db, () => {}),
-    products,
   });
   const handOff = createHandOffReviewFindings({
     settings: { get: () => SETTINGS },
@@ -316,7 +326,7 @@ function setUp() {
         workItemId,
         originRunId,
       ),
-    store: createSqliteReviewHandoffStore(db),
+    store: handoffs,
     workItems: items,
     pullRequests: createSqlitePullRequestIntakeStore(db),
     origins,
@@ -360,6 +370,7 @@ function setUp() {
     github,
     postReviews,
     handOff,
+    handoffs,
     postReplies,
   };
 }
@@ -493,5 +504,60 @@ describe("the findings of a review, from the post to the replies", () => {
         ...world.github.conversation,
       ].map((body) => body.split("\n").some((line) => line.startsWith(">"))),
     ).toEqual([false, false]);
+  });
+});
+
+describe("the note on the findings that are not handed off", () => {
+  const NOTE = "自動の修正に渡していません";
+
+  // 指摘を2回渡した後の再レビューにする。
+  function afterTwoRounds() {
+    for (const [index, trigger] of ["label", "fix"].entries()) {
+      const id = `earlier-${index}`;
+      db.run(
+        sql`INSERT INTO runs (id, work_item_id, attempt, repository, branch, phase, fix_count, result, started_at, active_ms, cost_usd, paused_ms) VALUES (${id}, 'review', ${index + 10}, 'acme/blog', 'b', 'reporting', 0, 'succeeded', ${FINISHED.getTime() - 100_000 + index}, 0, 0, 0)`,
+      );
+      db.run(
+        sql`INSERT INTO pull_request_reviews (id, run_id, github_node_id, head_sha, viewer_login, config_sha, mode, trigger, draft_policy, executed, created_at) VALUES (${`rec-${id}`}, ${id}, 'PR_1', ${HEAD}, 'me', ${HEAD}, 'executing', ${trigger}, 'others', 0, ${FINISHED.getTime() - 10_000 + index})`,
+      );
+      db.run(
+        sql`INSERT INTO review_handoffs (run_id, outcome, finding_count, decided_at) VALUES (${id}, 'handed_off', 1, 1)`,
+      );
+    }
+    db.run(sql`UPDATE runs SET attempt = 20 WHERE id = 'run-review'`);
+    db.run(
+      sql`UPDATE pull_request_reviews SET trigger = 'fix' WHERE id = 'review-record'`,
+    );
+  }
+
+  // 投稿の本文に断りがあるかと、その後の段が書いた判断。
+  async function postThenHandOff(world: ReturnType<typeof setUp>) {
+    await world.postReviews();
+    now = HANDED_OFF_AT;
+    await world.handOff();
+    return [
+      world.github.created.at(-1)?.body.includes(NOTE),
+      world.handoffs.findByRunId("run-review")?.outcome,
+    ];
+  }
+
+  test("is not written for findings that are handed off after the post", async () => {
+    expect(await postThenHandOff(setUp())).toEqual([false, "handed_off"]);
+  });
+
+  test("is written for the minor findings that wait for a person", async () => {
+    const world = setUp();
+    afterTwoRounds();
+
+    expect(await postThenHandOff(world)).toEqual([true, "minor_only"]);
+  });
+
+  test("is written when the factory pushed after the reviewed head", async () => {
+    const world = setUp();
+    db.run(
+      sql`UPDATE runs SET pushed_sha = ${"d".repeat(40)} WHERE id = 'run-origin'`,
+    );
+
+    expect(await postThenHandOff(world)).toEqual([true, "head_moved"]);
   });
 });

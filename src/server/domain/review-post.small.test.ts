@@ -724,6 +724,7 @@ function bodyInput(overrides: Partial<ReviewBodyInput> = {}): ReviewBodyInput {
     labels: [],
     findings: [],
     inlineCount: 0,
+    unhanded: null,
     postId: "post-1",
     ...overrides,
   };
@@ -937,6 +938,20 @@ describe("composeReviewBody", () => {
 
   test("writes no section when every changed file was read", () => {
     expect(composeReviewBody(bodyInput())).not.toContain("[!WARNING]");
+  });
+
+  test("tells the findings that are not handed off, with the reason, next to the counts", () => {
+    expect(
+      composeReviewBody(
+        bodyInput({
+          labels: ["imo", "nits"],
+          inlineCount: 2,
+          unhanded: { count: 2, reason: "head_moved" },
+        }),
+      ),
+    ).toContain(
+      "（行コメント）。\n\n指摘2件は、自動の修正に渡していません。理由: PR の先頭がレビューした版から動いていた。マージの前に、人が確かめてください。\n\n",
+    );
   });
 
   test("tells that all the findings are inline", () => {
