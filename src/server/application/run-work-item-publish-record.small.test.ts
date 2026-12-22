@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, test } from "bun:test";
 
 import {
+  createFakeMutationTests,
   createFakePrePrReviews,
   fakeContext,
   HEAD,
@@ -18,6 +19,7 @@ import {
 } from "@/server/application/run-work-item-publish";
 import type { Verified } from "@/server/application/run-work-item-verify";
 import { NO_DEPENDENCY_CHECK } from "@/server/domain/added-dependencies";
+import type { MutationTest } from "@/server/domain/mutation-test";
 import type {
   PrePrReview,
   PrePrReviewFailureReason,
@@ -413,6 +415,157 @@ describe("factoryRecord with a review that did not finish", () => {
 
   test("says nothing in a revision when the run that created the pull request has no review", () => {
     expect(recordWith([], { revision: true })).not.toContain("PR 前のレビュー");
+  });
+});
+
+describe("factoryRecord with a mutation test", () => {
+  const FIXED_HEAD = "e".repeat(40);
+  const LATER_HEAD = "f".repeat(40);
+  const LINE = "ミューテーションテスト: 変えた行の変異";
+
+  function tested(headSha: string, mutantCount: number): MutationTest {
+    return {
+      runId: "run-1",
+      headSha,
+      createdAt: NOW,
+      state: "finished",
+      outcome: "reported",
+      reason: null,
+      mutantCount,
+      handedCount: 1,
+    };
+  }
+
+  // 指摘を直して、先頭を `FIXED_HEAD` に替えた記録。
+  const FIX: FinishedPrePrReviewFix = {
+    runId: "run-1",
+    headSha: HEAD,
+    createdAt: NOW,
+    state: "finished",
+    outcome: "fixed",
+    reason: null,
+    fixedHeadSha: FIXED_HEAD,
+    findings: [],
+    costUsd: 0,
+    activeMs: 0,
+  };
+
+  // 指摘を直せず、先頭を替えなかった記録。
+  const NOT_FIXED: FinishedPrePrReviewFix = {
+    ...FIX,
+    outcome: "not_fixed",
+    reason: "verification_failed",
+    fixedHeadSha: null,
+  };
+
+  // 記録のうち、ミューテーションテストの行。修正の実行では、PR を作った実行が `run-1` である。
+  function linesOf(input: {
+    readonly tests: readonly MutationTest[];
+    readonly head?: string;
+    readonly fix?: FinishedPrePrReviewFix;
+    readonly revision?: boolean;
+  }): string[] {
+    const base = fakeContext(NOW);
+    const context = fakeContext(NOW, {
+      ...(input.revision === true
+        ? {
+            run: { ...base.run, id: "run-2" },
+            runKind: { kind: "revision", originRunId: "run-1" },
+          }
+        : {}),
+      deps: {
+        mutationTests: createFakeMutationTests(input.tests),
+        prePrReviews: createFakePrePrReviews(
+          [],
+          input.fix === undefined ? [] : [input.fix],
+        ),
+      },
+    });
+    return factoryRecord(
+      context,
+      { ...VERIFIED, head: input.head ?? HEAD },
+      [],
+      undefined,
+      NO_DEPENDENCY_CHECK,
+      {},
+    )
+      .split("\n")
+      .filter((line) => line.includes("ミューテーションテスト"));
+  }
+
+  test("writes the result of the verified head", () => {
+    expect(
+      linesOf({ tests: [tested(LATER_HEAD, 9), tested(HEAD, 4)] }),
+    ).toEqual([`${LINE}4件、PR 前のレビューに渡した生き残り1件`]);
+  });
+
+  test("writes the result of the head before the fix of the findings, and says so", () => {
+    expect(
+      linesOf({
+        tests: [tested(LATER_HEAD, 9), tested(HEAD, 4)],
+        head: FIXED_HEAD,
+        fix: FIX,
+      }),
+    ).toEqual([
+      `${LINE}4件、PR 前のレビューに渡した生き残り1件。PR 前のレビューの指摘を直す前の結果です`,
+    ]);
+  });
+
+  test("writes the newest result of the run that created the pull request in a revision", () => {
+    expect(
+      linesOf({
+        tests: [tested(HEAD, 4), tested(FIXED_HEAD, 9)],
+        head: LATER_HEAD,
+        revision: true,
+      }),
+    ).toEqual([
+      `${LINE}9件、PR 前のレビューに渡した生き残り1件。PR を作ったときの結果です`,
+    ]);
+  });
+
+  test("says in a revision that the findings were fixed after the result", () => {
+    expect(
+      linesOf({
+        tests: [tested(HEAD, 4)],
+        head: LATER_HEAD,
+        fix: FIX,
+        revision: true,
+      }),
+    ).toEqual([
+      `${LINE}4件、PR 前のレビューに渡した生き残り1件。PR を作ったときの、PR 前のレビューの指摘を直す前の結果です`,
+    ]);
+  });
+
+  test.each([
+    ["the run that creates the pull request", { head: HEAD }, ""],
+    [
+      "a revision",
+      { head: LATER_HEAD, revision: true },
+      "。PR を作ったときの結果です",
+    ],
+  ] as const)(
+    "does not call the result one before the fix when the findings were not fixed, in %s",
+    (_case, input, note) => {
+      expect(
+        linesOf({ tests: [tested(HEAD, 4)], fix: NOT_FIXED, ...input }),
+      ).toEqual([`${LINE}4件、PR 前のレビューに渡した生き残り1件${note}`]);
+    },
+  );
+
+  test.each([
+    ["there is no record", { tests: [] }],
+    ["the record is of another head", { tests: [tested(LATER_HEAD, 4)] }],
+    [
+      "the test did not finish",
+      {
+        tests: [
+          { runId: "run-1", headSha: HEAD, createdAt: NOW, state: "started" },
+        ],
+      },
+    ],
+    ["there is no record in a revision", { tests: [], revision: true }],
+  ] as const)("writes no line when %s", (_case, input) => {
+    expect(linesOf(input)).toEqual([]);
   });
 });
 

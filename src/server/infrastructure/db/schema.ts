@@ -513,7 +513,7 @@ export const prePrReviewFixes = sqliteTable(
   ],
 );
 
-// ミューテーションテストの記録。PR 前のレビューを行う実行が、レビューの直前に、リポジトリの設定の `mutation` のコマンドを流したか、流せなかったときに書く。
+// ミューテーションテストの記録。リポジトリの設定に `mutation` がある実行が、PR 前のレビューの直前にコマンドを流したか、流さなかったときに書く。レビューをしない実行も、流さなかった理由を書く。
 // 実行ごと、検証済みのコミットごとに1行である。流す前に、途中(`started`)の行を書き、終えたら結果(`finished`)に書き換える。
 // 作業項目を完全に消すときは、先にこの表の行を消す(docs/development/database.md の「削除」)。
 export const runMutationTests = sqliteTable(
@@ -523,7 +523,7 @@ export const runMutationTests = sqliteTable(
     runId: text("run_id")
       .notNull()
       .references(() => runs.id),
-    // コマンドを流した、検証済みのコミット。
+    // コマンドを流したか、流さないと決めた、検証済みのコミット。
     headSha: text("head_sha").notNull(),
     // 状態。`started`(途中)か `finished`(終えた)。値は domain が決め(`MutationTest`)、CHECK を付けない(同上)。
     state: text("state").notNull(),

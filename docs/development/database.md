@@ -2745,16 +2745,16 @@
 
 ### run_mutation_tests
 
-| 列             | 型      | 意味                                                                         |
-| -------------- | ------- | ---------------------------------------------------------------------------- |
-| `run_id`       | text    | NOT NULL。コマンドを流した実行。`runs.id` への外部キー。主キーの1つ目        |
-| `head_sha`     | text    | NOT NULL。検証済みの先頭のコミット。主キーの2つ目                            |
-| `state`        | text    | NOT NULL。状態。`started`（途中）、`finished`（終えた）                      |
-| `outcome`      | text    | 結果。`reported`（報告を読めた）、`no_result`（結果がない）。途中の行は NULL |
-| `reason`       | text    | 結果がない理由。`no_result` の行だけが持つ                                   |
-| `mutant_count` | integer | 変えた行に重なる変異の数。状態によらず数える。`reported` の行だけが持つ      |
-| `handed_count` | integer | PR 前のレビューに渡した、生き残った変異の数。`reported` の行だけが持つ       |
-| `created_at`   | integer | NOT NULL。始めた時刻。UTC のミリ秒                                           |
+| 列             | 型      | 意味                                                                                      |
+| -------------- | ------- | ----------------------------------------------------------------------------------------- |
+| `run_id`       | text    | NOT NULL。コマンドを流したか、流さないと決めた実行。`runs.id` への外部キー。主キーの1つ目 |
+| `head_sha`     | text    | NOT NULL。検証済みの先頭のコミット。主キーの2つ目                                         |
+| `state`        | text    | NOT NULL。状態。`started`（途中）、`finished`（終えた）                                   |
+| `outcome`      | text    | 結果。`reported`（報告を読めた）、`no_result`（結果がない）。途中の行は NULL              |
+| `reason`       | text    | 結果がない理由。`no_result` の行だけが持つ                                                |
+| `mutant_count` | integer | 変えた行に重なる変異の数。状態によらず数える。`reported` の行だけが持つ                   |
+| `handed_count` | integer | PR 前のレビューに渡した、生き残った変異の数。`reported` の行だけが持つ                    |
+| `created_at`   | integer | NOT NULL。始めた時刻。UTC のミリ秒                                                        |
 
 - ミューテーションテスト（[pipeline.md](../factory/pipeline.md) の「ミューテーションテスト」）の記録を持つ
 - 主キーは `(run_id, head_sha)` である
@@ -2763,6 +2763,7 @@
   - 同じ実行が同じコミットで流し直したときは、行を置き換える
 - コマンドを流す前に、`state` が `started` の行を書く
   - 流さないと決めたときは、途中の行を書かず、終えた行を書く
+    - PR 前のレビューの対象でないか、見送った実行も、理由が `review_not_run` の行を書く
   - 途中で止まった行は、次の入口が、作業のフォルダを戻してから消す
 - 設定に `mutation` がない実行は、行を持たない
 - `state`、`outcome`、`reason` の値は、domain が決める
@@ -2771,6 +2772,8 @@
   - 読み戻せない行は、`no_result` で、`reason` が `unreadable_record` の記録として読む
     - ほかの記録と、PR を作る流れを、止めないため
 - コマンドの出力と、変異の中身は、残さない
+- PR の本文の、ファクトリーの記録の1行は、この表から書く
+  - 修正の実行は、PR を作った実行の、いちばん新しい行を読む
 
 ### pr_claim_checks
 

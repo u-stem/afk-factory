@@ -14,6 +14,7 @@ import {
 } from "@/server/application/run-work-item-context";
 import {
   BRANCH,
+  createFakeMutationTests,
   createFakePrePrReviews,
   createFakeRunRequirements,
   createFakeRunSessions,
@@ -26,6 +27,7 @@ import { reviewBeforePullRequest } from "@/server/application/run-work-item-pre-
 import { DEFAULT_FACTORY_SETTINGS } from "@/server/domain/factory-settings";
 import type { FlowPattern } from "@/server/domain/flow-pattern";
 import type { LaunchPurpose } from "@/server/domain/launch-purpose";
+import type { MutationTest } from "@/server/domain/mutation-test";
 import {
   PRE_PR_REVIEW_LIMITS,
   type PrePrReview,
@@ -109,6 +111,8 @@ type Options = {
   readonly stopBeforePatch?: boolean;
   /** 設定が、ミューテーションテストのコマンドを持つ。`no report` は、報告を書かない。`stuck` は、作業のフォルダを戻せない。 */
   readonly mutation?: true | "no report" | "stuck";
+  /** はじめから持つ、ミューテーションテストの記録。省くと、ない。 */
+  readonly initialMutations?: readonly MutationTest[];
   /** 実行のパターン。省くと、`requirements` があれば要件から始めるパターン、なければ種別の既定。 */
   readonly pattern?: FlowPattern;
   /** はじめから持つ、実行の要件。省くと、要件の段階を通っていない実行。 */
@@ -120,6 +124,7 @@ type Options = {
 
 function setUp(options: Options = {}) {
   const reviews = createFakePrePrReviews(options.initial);
+  const mutationTests = createFakeMutationTests(options.initialMutations);
   const sessions = createFakeRunSessions(
     options.roleRow === undefined ? [] : [options.roleRow],
   );
@@ -259,6 +264,7 @@ function setUp(options: Options = {}) {
         }),
       },
       prePrReviews: reviews,
+      mutationTests,
       mutationReport: {
         clear: async () => {},
         read: async () =>
@@ -353,6 +359,7 @@ function setUp(options: Options = {}) {
         options.verifiedChecks ?? [],
       ),
     reviews,
+    mutationTests,
     sessions,
     calls,
     purposes,
@@ -449,6 +456,91 @@ describe("reviewBeforePullRequest with a mutation command", () => {
 
     expect(world.calls).toEqual([]);
   });
+
+  // 流さなかったことの記録。
+  const NOT_RUN: MutationTest = {
+    runId: "run-1",
+    headSha: HEAD,
+    createdAt: NOW,
+    state: "finished",
+    outcome: "no_result",
+    reason: "review_not_run",
+    mutantCount: null,
+    handedCount: null,
+  };
+  const NOT_REVIEWED = [
+    ["the setting is off", { on: false }],
+    ["the review is skipped", { budgetLeft: 0 }],
+    ["the pattern has no review", { pattern: "setup" }],
+  ] as const;
+
+  test.each(NOT_REVIEWED)(
+    "records that no review ran when %s",
+    async (_case, options) => {
+      const world = setUp({ ...MUTATION, ...options });
+
+      await world.run();
+
+      expect(world.mutationTests.rows()).toEqual([NOT_RUN]);
+    },
+  );
+
+  test.each(NOT_REVIEWED)(
+    "records nothing without a command when %s",
+    async (_case, options) => {
+      const world = setUp(options);
+
+      await world.run();
+
+      expect(world.mutationTests.rows()).toEqual([]);
+    },
+  );
+
+  test("replaces the result of an earlier entry whose review did not finish", async () => {
+    const world = setUp({
+      ...MUTATION,
+      budgetLeft: 0,
+      initialMutations: [
+        {
+          ...NOT_RUN,
+          outcome: "reported",
+          reason: null,
+          mutantCount: 4,
+          handedCount: 2,
+        },
+      ],
+    });
+
+    await world.run();
+
+    expect(world.mutationTests.rows()).toEqual([NOT_RUN]);
+  });
+
+  test.each([
+    ["on", { on: true }],
+    ["turned off after the review", { on: false }],
+  ])(
+    "keeps the result of a reviewed commit when the setting is %s",
+    async (_case, options) => {
+      const reported: MutationTest = {
+        ...NOT_RUN,
+        outcome: "reported",
+        reason: null,
+        mutantCount: 4,
+        handedCount: 2,
+      };
+      const world = setUp({
+        ...MUTATION,
+        ...options,
+        initial: [recordOf(HEAD, 1, 1)],
+        initialMutations: [reported],
+      });
+
+      await world.run();
+
+      expect(world.mutationTests.rows()).toEqual([reported]);
+    },
+  );
 
   test("fails the run when the worktree cannot be put back, and records no review", async () => {
     const world = setUp({ mutation: "stuck" });

@@ -4,6 +4,7 @@ import {
   chooseSurvivors,
   hasTimeForMutationTest,
   type Mutant,
+  mutationTestLine,
   survivingMutantOf,
 } from "@/server/domain/mutation-test";
 
@@ -44,6 +45,90 @@ describe("hasTimeForMutationTest", () => {
       hasTimeForMutationTest(20 * MINUTE - 1),
       hasTimeForMutationTest(20 * MINUTE),
     ]).toEqual([false, true]);
+  });
+});
+
+describe("mutationTestLine", () => {
+  const BASE = {
+    runId: "run-1",
+    headSha: "a".repeat(40),
+    createdAt: new Date("2026-12-09T09:00:00.000Z"),
+    state: "finished",
+  } as const;
+  const REPORTED = {
+    ...BASE,
+    outcome: "reported",
+    reason: null,
+    mutantCount: 42,
+    handedCount: 7,
+  } as const;
+  const NOW_AND_HERE = { atCreation: false, beforeFix: false };
+
+  test("writes how many mutants were on the changed lines and how many were handed", () => {
+    expect(mutationTestLine(REPORTED, NOW_AND_HERE)).toBe(
+      "ミューテーションテスト: 変えた行の変異42件、PR 前のレビューに渡した生き残り7件",
+    );
+  });
+
+  test.each([
+    ["review_not_run", "PR 前のレビューを行わなかったため"],
+    ["time_short", "実行の時間の残りが足りなかったため"],
+    ["diff_unreadable", "変更の差分を読めなかったため"],
+    ["timed_out", "コマンドが時間の上限までに終わらなかったため"],
+    ["no_report", "コマンドが報告を書かなかったため"],
+    ["report_invalid", "報告の形が合わなかったため"],
+    ["report_unreadable", "報告を読めないか、前の報告を消せなかったため"],
+    ["unreadable_record", "記録を読み込めず、結果は分かりません"],
+  ] as const)("writes why there is no result: %s", (reason, text) => {
+    const test = {
+      ...BASE,
+      outcome: "no_result",
+      reason,
+      mutantCount: null,
+      handedCount: null,
+    } as const;
+
+    expect(mutationTestLine(test, NOW_AND_HERE)).toBe(
+      `ミューテーションテスト: 結果なし（${text}）`,
+    );
+  });
+
+  test.each([
+    [
+      { atCreation: false, beforeFix: true },
+      "PR 前のレビューの指摘を直す前の結果です",
+    ],
+    [{ atCreation: true, beforeFix: false }, "PR を作ったときの結果です"],
+    [
+      { atCreation: true, beforeFix: true },
+      "PR を作ったときの、PR 前のレビューの指摘を直す前の結果です",
+    ],
+  ])("says of which time the result is: %j", (when, text) => {
+    expect(mutationTestLine(REPORTED, when)).toEndWith(`生き残り7件。${text}`);
+  });
+
+  test.each([
+    [
+      { atCreation: false, beforeFix: true },
+      "PR 前のレビューの指摘を直す前の記録です",
+    ],
+    [{ atCreation: true, beforeFix: false }, "PR を作ったときの記録です"],
+    [
+      { atCreation: true, beforeFix: true },
+      "PR を作ったときの、PR 前のレビューの指摘を直す前の記録です",
+    ],
+  ])("does not call a missing result a result: %j", (when, text) => {
+    const test = {
+      ...BASE,
+      outcome: "no_result",
+      reason: "no_report",
+      mutantCount: null,
+      handedCount: null,
+    } as const;
+
+    expect(mutationTestLine(test, when)).toBe(
+      `ミューテーションテスト: 結果なし（コマンドが報告を書かなかったため）。${text}`,
+    );
   });
 });
 

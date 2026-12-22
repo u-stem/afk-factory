@@ -154,6 +154,41 @@ async function withOriginals(
   );
 }
 
+// 結果のない記録を書く。同じコミットの記録があれば、置き換える。コマンドの出力と報告の中身は、残さない。
+function recordNoResult(
+  context: RunContext,
+  head: string,
+  reason: MutationTestReason,
+): void {
+  const { deps, run } = context;
+  deps.mutationTests.save({
+    runId: run.id,
+    headSha: head,
+    createdAt: deps.clock.now(),
+    state: "finished",
+    outcome: "no_result",
+    reason,
+    mutantCount: null,
+    handedCount: null,
+  });
+  deps.log(
+    `The mutation test of run ${run.id} has no result: reason=${reason}`,
+  );
+}
+
+/**
+ * PR 前のレビューをしないので、ミューテーションテストを流さないことを記録する。
+ *
+ * 前の入口が流した後、レビューの記録を書く前に止まっていれば、その結果を置き換える。生き残りを読んだレビューは、終わっていないため。
+ *
+ * @param context 検証を通った実行。設定に `mutation` がなければ、何も記録しない。
+ * @param head 検証した先頭のコミット。
+ */
+export function recordReviewNotRun(context: RunContext, head: string): void {
+  if (context.config?.mutation === undefined) return;
+  recordNoResult(context, head, "review_not_run");
+}
+
 /**
  * リポジトリの設定の `mutation` のコマンドを1回流し、変えた行の、生き残った変異を返す。
  *
@@ -176,18 +211,7 @@ export async function runMutationTest(
   if (command === undefined) return undefined;
   const base = { runId: run.id, headSha: head, createdAt: deps.clock.now() };
   const giveUp = (reason: MutationTestReason) => {
-    deps.mutationTests.save({
-      ...base,
-      state: "finished",
-      outcome: "no_result",
-      reason,
-      mutantCount: null,
-      handedCount: null,
-    });
-    // コマンドの出力と報告の中身は、残さない。
-    deps.log(
-      `The mutation test of run ${run.id} has no result: reason=${reason}`,
-    );
+    recordNoResult(context, head, reason);
     return undefined;
   };
   if (!hasTimeForMutationTest(leftOf(() => context.usage.timeLeft()))) {

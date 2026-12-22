@@ -7,7 +7,10 @@ import {
   RunFailure,
   SessionCapReached,
 } from "@/server/application/run-work-item-context";
-import { runMutationTest } from "@/server/application/run-work-item-mutation";
+import {
+  recordReviewNotRun,
+  runMutationTest,
+} from "@/server/application/run-work-item-mutation";
 import {
   preReviewPrompt,
   preReviewReportPrompt,
@@ -135,6 +138,7 @@ const PATCH_FILE = "pre-pr-review.patch";
  *
  * リポジトリの設定に `mutation` があれば、見送らないと決めた後、レビューの直前に、そのコマンドを1回流す(`runMutationTest`)。
  * 変えた行の、生き残った変異を、レビューの頼みに渡す。流せなくても、レビューは進む。
+ * レビューの対象でない実行と、見送った実行は、コマンドを流さず、流さなかった理由だけを、ミューテーションテストの記録に残す(`recordReviewNotRun`)。
  *
  * レビューは、読む道具だけの、新しいセッションで行う。渡すのは、作業項目のタイトルと説明、承認した受け入れ条件、変更のパッチのファイル、通った検証の名前、生き残った変異である。
  * 検証の名前は、実装の実行が、このコミットで通したものとして伝える。この起動はコマンドを動かせないので、動かし直させない。
@@ -167,16 +171,23 @@ export async function reviewBeforePullRequest(
   const enabled = deps.settings.get().prePrReview;
   const highRisk = risk?.tier === "high";
   const pattern = patternOfRun(run, item.kind);
-  if (!patternHasStage(pattern, "pre_pr_review")) return;
+  if (!patternHasStage(pattern, "pre_pr_review")) {
+    recordReviewNotRun(context, head);
+    return;
+  }
   const criteria = approvedCriteriaOf(context);
+  // 設定の判断より先に確かめる。レビューの後に設定を切って再開したとき、ミューテーションテストの結果を、流さなかった記録で置き換えないため。
+  const recordedReviews = deps.prePrReviews.listByRun(run.id);
+  if (recordedReviews.some((one) => one.headSha === head)) {
+    return;
+  }
   const forcedReason = forcedReasonOf({
     enabled,
     highRisk,
     hasCriteria: criteria.length > 0,
   });
-  if (!enabled && forcedReason === null) return;
-  const recordedReviews = deps.prePrReviews.listByRun(run.id);
-  if (recordedReviews.some((one) => one.headSha === head)) {
+  if (!enabled && forcedReason === null) {
+    recordReviewNotRun(context, head);
     return;
   }
   // 作業のフォルダの外を読んだ数。起動のたびに、確かめが知らせる分を足す。
@@ -212,6 +223,8 @@ export async function reviewBeforePullRequest(
     timeLeftMs: leftOf(() => context.usage.timeLeft()),
   });
   if (skipped !== undefined) {
+    // 見送りの記録より先に書く。見送りの記録があるコミットは、次の入口が何もしないので、後だと、間で止まったときに抜ける。
+    recordReviewNotRun(context, head);
     record(
       { outcome: "skipped", reason: skipped },
       { costUsd: 0, activeMs: 0 },
