@@ -297,6 +297,36 @@ for (const mode of MODES) {
   });
 }
 
+// 控えめな文字。地の上のほか、薄い地(件数のバッジ、打鍵の表示、選んでいない切り替え)の上にも置く。
+for (const mode of MODES) {
+  describe(`muted text in ${mode} mode`, () => {
+    const surface = (name: string) =>
+      parseOklch(surfaces[mode].declarations.get(name));
+
+    test.each([
+      "--background",
+      "--muted",
+      "--accent",
+      "--secondary",
+      "--sidebar",
+    ])("keeps the muted text readable (%s)", (ground) => {
+      expect(
+        contrast(surface("--muted-foreground"), surface(ground)),
+      ).toBeGreaterThanOrEqual(4.5);
+    });
+
+    // 文の中のコードの地は、文字の色を 5% 重ねた色である(bg-foreground/5)。
+    test("keeps the muted text readable on the inline code background", () => {
+      expect(
+        rgbContrast(
+          linearRgb(surface("--muted-foreground")),
+          composite(surface("--foreground"), 0.05, surface("--background")),
+        ),
+      ).toBeGreaterThanOrEqual(4.5);
+    });
+  });
+}
+
 // スイッチの切の溝と、その上のつまみ。つまみは、ライトでは背景の色、ダークでは文字の色である(ui/switch.tsx)。
 for (const mode of MODES) {
   describe(`switch track in ${mode} mode`, () => {

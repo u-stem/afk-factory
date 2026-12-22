@@ -7,30 +7,13 @@
 
 import AxeBuilder from "@axe-core/playwright";
 import type { Page } from "@playwright/test";
-import { z } from "zod";
 
-/** 受け入れた違反。規則の ID と、違反の中身の形で絞る。 */
-type Accepted = {
-  readonly rule: string;
-  /** axe が違反の根拠にした値(`CheckResult.data`)が、この形に合うものだけを見逃す。省くと、規則のすべてを見逃す。 */
-  readonly data?: z.ZodType;
-};
-
-const ACCEPTED: readonly Accepted[] = [
-  // ライトの、薄い地(--muted など)の上の弱い文字(--muted-foreground)は、4.27 から 4.34 で、4.5 にわずかに届かない。
-  // 件数のバッジと ⌘K の打鍵の表示などである。地と文字の色は、shadcn/ui の無彩色の組のまま使う。
-  // ほかの色の文字と、これより薄い組は、見逃さない。
-  {
-    rule: "color-contrast",
-    data: z.object({
-      fgColor: z.literal("#737373"),
-      contrastRatio: z.number().min(4.25),
-    }),
-  },
+/** 受け入れた違反の、規則の ID。 */
+const ACCEPTED: ReadonlySet<string> = new Set([
   // 横に流れるコードの枠と差分は、対応するブラウザ(Chrome)が、自分で Tab で止まり、矢印のキーで流せる。
   // axe は、この動きを知らない。
-  { rule: "scrollable-region-focusable" },
-];
+  "scrollable-region-focusable",
+]);
 
 // 影響の大きい違反。ほかは数えない。
 const BLOCKING = new Set(["serious", "critical"]);
@@ -63,29 +46,14 @@ export async function findViolations(page: Page): Promise<string[]> {
     .options({ resultTypes: ["violations"] })
     .analyze();
   return violations
-    .filter((violation) => BLOCKING.has(violation.impact ?? ""))
+    .filter(
+      (violation) =>
+        BLOCKING.has(violation.impact ?? "") && !ACCEPTED.has(violation.id),
+    )
     .flatMap((violation) =>
-      violation.nodes
-        .filter(
-          (node) =>
-            !isAccepted(
-              violation.id,
-              node.any.map((check): unknown => check.data),
-            ),
-        )
-        .map(
-          (node) =>
-            `${violation.id}: ${node.target.join(" ")} (${node.failureSummary?.replaceAll("\n", " ") ?? ""})`,
-        ),
+      violation.nodes.map(
+        (node) =>
+          `${violation.id}: ${node.target.join(" ")} (${node.failureSummary?.replaceAll("\n", " ") ?? ""})`,
+      ),
     );
-}
-
-// 違反した要素が、受け入れた違反に当てはまるか。
-function isAccepted(rule: string, data: readonly unknown[]): boolean {
-  return ACCEPTED.some(
-    (entry) =>
-      entry.rule === rule &&
-      (entry.data === undefined ||
-        data.some((value) => entry.data?.safeParse(value).success)),
-  );
 }
