@@ -434,9 +434,17 @@ test("the calendar and the time field keep to the days and times that can be pic
   await expect(currentDay(page)).toHaveAccessibleName(/2月1日.*選択済み$/);
   expect(await height()).toBe(opened);
 
-  // 366日先が、選べる最後の日である。
+  // 月を替えても、押したボタンにフォーカスが残り、続けて押せる。
   const next = picker.getByRole("button", { name: "次の月へ" });
-  for (let months = 0; months < 10; months++) await next.click();
+  await next.press("Enter");
+  await expect(caption).toHaveText("2027年3月");
+  await expect(next).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect(caption).toHaveText("2027年4月");
+  await expect(next).toBeFocused();
+
+  // 365日先が、選べる最後の日である。
+  for (let months = 0; months < 8; months++) await next.click();
   await expect(caption).toHaveText("2027年12月");
   await expect(next).toBeDisabled();
   await expect(dayButton(page, "12月30日")).toBeEnabled();
