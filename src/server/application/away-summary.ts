@@ -177,9 +177,10 @@ function pullRequestFacts(
   };
 }
 
-// 件数にも要約にも載せる「進んだこと」か。中止した項目と、削除した項目(状態がない)は載せない。
+// 件数にも要約にも載せる「進んだこと」か。今も完了かマージ後の CI 待ちの項目だけを載せる。
+// 中止した項目、削除した項目(状態がない)、再レビューを頼んで完了から戻した項目は、載せない。
 function isProgressVisible(status: WorkItemStatus | undefined): boolean {
-  return status !== undefined && status !== "canceled";
+  return status === "done" || status === "merge_checking";
 }
 
 // マージ後の CI の問題を、読まないときの値。
@@ -262,7 +263,7 @@ export function createAwayReader(deps: {
     };
   }
 
-  // 「進んだこと」の元。番の項目を除く。中止と削除済みの項目を除くのは、呼び出し側が、項目を引いてからである。
+  // 「進んだこと」の元。番の項目を除く。今は進み終わっていない項目と削除済みの項目を除くのは、呼び出し側が、項目を引いてからである。
   function progressCandidates(
     changes: readonly AwayStatusChange[],
     turnIds: ReadonlySet<string>,

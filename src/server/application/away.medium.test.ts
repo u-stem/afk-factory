@@ -461,6 +461,29 @@ describe("the summary", () => {
     expect(result.ok && result.summary.progress).toEqual([]);
   });
 
+  test("leaves out an item that went back for a re-review from the progress", () => {
+    addItem("item-a", 1, "reported");
+    const away = build();
+    const view = away.start();
+    move("item-a", "reported", "done", 10, "review_nits_fixed");
+    move("item-a", "done", "todo", 20, "rereview_requested");
+
+    const result = away.end(view.id);
+
+    expect(result.ok && result.summary.progress).toEqual([]);
+  });
+
+  test("leaves out an item that went back for a re-review after the return", () => {
+    addItem("item-a", 1, "reported");
+    const away = build();
+    const view = away.start();
+    move("item-a", "reported", "done", 10, "review_nits_fixed");
+    away.end(view.id);
+    move("item-a", "done", "todo", 20, "rereview_requested");
+
+    expect(away.state.last()?.progress).toEqual([]);
+  });
+
   test("counts the same on the screen as in the summary", () => {
     addItem("item-a", 1, "running");
     addItem("item-b", 2, "running");
@@ -1278,6 +1301,18 @@ describe("the counts of the progress", () => {
       .set({ deletedAt: T0 })
       .where(eq(workItems.id, "item-c"))
       .run();
+
+    expect(away.state.current()?.counts.progress).toBe(1);
+  });
+
+  test("leave out an item that went back for a re-review", () => {
+    addItem("item-a", 1, "running");
+    addItem("item-b", 2, "reported");
+    const away = build();
+    away.start();
+    move("item-a", "running", "merge_checking", 10);
+    move("item-b", "reported", "done", 20, "review_nits_fixed");
+    move("item-b", "done", "todo", 25, "rereview_requested");
 
     expect(away.state.current()?.counts.progress).toBe(1);
   });
