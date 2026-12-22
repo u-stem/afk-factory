@@ -2062,6 +2062,38 @@ PR の本文の主張の判定（[pipeline.md](./pipeline.md) の「本文の主
     - 値の SSOT は `src/server/domain/issue-closure.ts` の `CLOSE_ISSUE_EXPIRY_MS` である
   - 流れは、[pipeline.md](./pipeline.md) の「元の Issue を閉じる」にある
 
+### git の通信の上限
+
+- ファクトリーの git のコマンドは、1つを `GIT_TIMEOUT_MS`（`src/server/main.ts`）で諦める
+  - 大きなリポジトリの複製のように、遅くても進んでいる通信は、ここまで続ける
+- origin と話す git は、転送が止まったら、それより早く諦める
+  - 着手の前の確かめ、取り込み、「再確認」は、git の錠（`gitTurn`）を順に持つ
+  - 止まった通信が錠を持つと、すべてのリポジトリの作業が待つ
+- 止まったとみなすのは、毎秒1バイト未満の転送が、一定の秒だけ続いたときである
+  - git の `http.lowSpeedLimit` と `http.lowSpeedTime` で渡す
+  - 秒の値は、受け取り（clone、fetch、`ls-remote`）と、送り（push）で分ける
+    - 値の SSOT は `src/server/infrastructure/git/remote-auth.ts` の次の定数である
+      - `RECEIVE_STALL_SECONDS`
+      - `SEND_STALL_SECONDS`
+  - 速さの下限は、上げない
+    - git のサーバーは、pack を作る間やフックを動かす間、合図だけを送ることがある
+    - 合図は、5秒ごとに5バイトである
+    - 下限を上げると、正しく動いているサーバーを切る
+  - 送りの秒は、受け取りより長くする
+    - 送りを誤って切ると、GitHub の側では通った push を、失敗にしうるため
+- 転送の見張りは、TCP の接続と TLS の握手の間は、効かない
+  - TCP の接続は、OS の上限で終わる（macOS で75秒ほど）
+  - TLS の握手は、curl の接続の上限で終わる（300秒）
+  - `ls-remote` は、全体の時間も切る
+    - 値の SSOT は、次の定数である
+      - `src/server/infrastructure/git/git-workspace.ts` の `LS_REMOTE_TIMEOUT_MS`
+    - 複製のあるリポジトリの `sync` は、`ls-remote` で最初に origin と話す
+- 止まった通信の失敗は、ほかの通信の失敗と同じに扱う
+  - 着手の前の確かめでは、そのリポジトリの着手を見送り、次の回に確かめ直す
+  - 実行の中では、準備の失敗（`setup_failed`）か、公開の失敗（`publish_failed`）になる
+- 錠は、リポジトリごとに分けていない
+  - 通信がどこにもつながらないときは、待ちが、確かめるリポジトリの数だけ重なる
+
 ### PR の取り込みの間隔と費用
 
 - 取り込む間隔は、1分である

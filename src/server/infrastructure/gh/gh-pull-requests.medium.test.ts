@@ -21,6 +21,7 @@ import type {
 } from "@/server/application/ports/pull-request-host";
 import { createGhPullRequests } from "@/server/infrastructure/gh/gh-pull-requests";
 import { createGitWorkspace } from "@/server/infrastructure/git/git-workspace";
+import { serveRepositories } from "@/server/infrastructure/git/stalling-server.test-support";
 import {
   runTestGit,
   testGitEnv,
@@ -159,6 +160,7 @@ function host(
     log?: (message: string) => void;
     registry?: ProcessRegistry;
     retryDelaysMs?: readonly number[];
+    stallSeconds?: number;
   } = {},
 ): PullRequestHost {
   return createGhPullRequests({
@@ -171,6 +173,9 @@ function host(
     retryDelaysMs: options.retryDelaysMs ?? [0, 0],
     ...(options.log === undefined ? {} : { log: options.log }),
     ...(options.registry === undefined ? {} : { registry: options.registry }),
+    ...(options.stallSeconds === undefined
+      ? {}
+      : { stallSeconds: options.stallSeconds }),
   });
 }
 
@@ -248,6 +253,21 @@ describe("push", () => {
     expect(await host().push(pushInput())).toEqual({
       ok: false,
       detail: expect.stringContaining("git push failed:"),
+    });
+  });
+
+  test("gives up a push to a server that stopped answering", async () => {
+    const server = serveRepositories(folder, "no-answer");
+
+    const result = await host({
+      pushUrl: () => server.url("origin.git"),
+      stallSeconds: 1,
+    }).push(pushInput());
+    server.stop();
+
+    expect(result).toEqual({
+      ok: false,
+      detail: expect.stringContaining("Operation too slow"),
     });
   });
 
@@ -586,7 +606,7 @@ describe("push", () => {
     await host({ env: wrappedGitEnv() }).push(pushInput());
 
     expect(recorded("git-env")).toContain(
-      ` -c credential.helper= -c credential.helper=!gh auth git-credential push --quiet --no-verify --no-recurse-submodules -- ${origin} ${sha}:refs/heads/${BRANCH}\n`,
+      ` -c credential.helper= -c credential.helper=!gh auth git-credential -c http.lowSpeedLimit=1 -c http.lowSpeedTime=180 push --quiet --no-verify --no-recurse-submodules -- ${origin} ${sha}:refs/heads/${BRANCH}\n`,
     );
   });
 

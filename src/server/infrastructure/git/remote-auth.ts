@@ -36,18 +36,52 @@ export const FACTORY_GIT_CONFIG = [
   "advice.graftFileDeprecated=false",
 ];
 
-/**
- * origin と話す git のコマンドにだけ付ける、git の設定。
- *
- * 1つ目の空の値で、利用者の設定の credential.helper(キーチェーンなど)をすべて外す。
- * 2つ目で、gh のログインを、そのコマンドの間だけ git に貸す。どの設定ファイルにも書かない。
- */
-export const REMOTE_AUTH = [
+// 1つ目の空の値で、利用者の設定の credential.helper(キーチェーンなど)をすべて外す。
+// 2つ目で、gh のログインを、そのコマンドの間だけ git に貸す。どの設定ファイルにも書かない。
+const REMOTE_AUTH = [
   "-c",
   "credential.helper=",
   "-c",
   "credential.helper=!gh auth git-credential",
 ];
+
+// 転送が止まったとみなす速さ(バイト毎秒)。この速さ未満が続けば、git が自分で諦める。
+// 上げない。git のサーバーは、pack を作る間やフックを動かす間、5バイトの合図を5秒ごとに送るだけのことがある。
+// 1 より大きくすると、正しく動いているサーバーを切る。
+const STALL_BYTES_PER_SECOND = 1;
+
+/**
+ * 受け取り(clone、fetch、ls-remote)が止まったとみなすまでの、秒。
+ *
+ * これより短い無言は、合図がなくても切れない。
+ */
+export const RECEIVE_STALL_SECONDS = 60;
+
+/**
+ * 送り(push)が止まったとみなすまでの、秒。
+ *
+ * 受け取りより長い。送った後に GitHub が確かめる間の合図は、`STALL_BYTES_PER_SECOND` の境目の量しかなく、
+ * 切るのを誤ると、GitHub の側では通った push を失敗にしうるため。
+ */
+export const SEND_STALL_SECONDS = 180;
+
+/**
+ * origin と話す git のコマンドにだけ付ける、git の設定。gh のログインの貸し方と、止まった転送の諦め方である。
+ *
+ * 見張るのは、git の HTTP の転送だけである。TCP の接続と TLS の握手の間は、効かない。
+ *
+ * @param stallSeconds 転送が止まったとみなすまでの、秒。整数。
+ * @returns git のサブコマンドの前に置く引数。
+ */
+export function remoteGitConfig(stallSeconds: number): string[] {
+  return [
+    ...REMOTE_AUTH,
+    "-c",
+    `http.lowSpeedLimit=${STALL_BYTES_PER_SECOND}`,
+    "-c",
+    `http.lowSpeedTime=${stallSeconds}`,
+  ];
+}
 
 /**
  * git の子に渡す環境変数を組み立てる。

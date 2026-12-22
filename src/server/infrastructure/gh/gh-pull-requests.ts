@@ -21,7 +21,8 @@ import {
 import {
   FACTORY_GIT_CONFIG,
   gitEnv,
-  REMOTE_AUTH,
+  remoteGitConfig,
+  SEND_STALL_SECONDS,
 } from "@/server/infrastructure/git/remote-auth";
 import { childEnv } from "@/server/infrastructure/process/child-env";
 import type { ProcessRegistry } from "@/server/infrastructure/process/process-registry";
@@ -174,6 +175,7 @@ function parseState(stdout: string): PullRequestStatus | undefined {
  *   `pushUrl` は `owner/name` から push の先の URL を作る。省くと GitHub の HTTPS の URL。テストは一時フォルダを指す。
  *   `env` はサーバーの環境(`process.env`)。許した変数だけを git と gh に写す。
  *   `timeoutMs` は、git と gh のコマンドを1つ諦めるまでのミリ秒。
+ *   `stallSeconds` は、push の転送が止まったとみなすまでの秒。省くと `SEND_STALL_SECONDS`。テストは短くする。
  *   `registry` があれば、動いているコマンドを登録し、`stopAll` で止められるようにする。
  *   `retryDelaysMs` は、PR の作成を試し直すまでの待ち。省くと `CREATE_RETRY_DELAYS_MS`。テストは待たない値を渡す。
  *   `log` は、試し直したことの1行の記録の出し先。省くと出さない。
@@ -183,6 +185,7 @@ export function createGhPullRequests(options: {
   readonly command: string;
   readonly env: Readonly<Record<string, string | undefined>>;
   readonly timeoutMs: number;
+  readonly stallSeconds?: number;
   readonly reposDir: string;
   readonly pushUrl?: (fullName: string) => string;
   readonly registry?: ProcessRegistry;
@@ -193,6 +196,7 @@ export function createGhPullRequests(options: {
     options.pushUrl ??
     ((fullName: string) => `https://github.com/${fullName}.git`);
 
+  const stallSeconds = options.stallSeconds ?? SEND_STALL_SECONDS;
   const retryDelaysMs = options.retryDelaysMs ?? CREATE_RETRY_DELAYS_MS;
   const log = options.log ?? (() => {});
 
@@ -429,7 +433,7 @@ export function createGhPullRequests(options: {
         const outcome = await git(
           [
             `--git-dir=${work}`,
-            ...REMOTE_AUTH,
+            ...remoteGitConfig(stallSeconds),
             "push",
             "--quiet",
             "--no-verify",

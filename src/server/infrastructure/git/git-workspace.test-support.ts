@@ -175,14 +175,17 @@ export function workspace(
     env?: Record<string, string>;
     cloneUrl?: (fullName: string) => string;
     registry?: ProcessRegistry;
+    stallSeconds?: number;
+    lsRemoteTimeoutMs?: number;
   } = {},
 ): GitWorkspace {
+  const { env, cloneUrl, ...rest } = options;
   return createGitWorkspace({
     reposDir: repos,
-    env: options.env ?? serverEnv(),
+    env: env ?? serverEnv(),
     timeoutMs: TIMEOUT_MS,
-    cloneUrl: options.cloneUrl ?? (() => pathToFileURL(origin).href),
-    ...(options.registry === undefined ? {} : { registry: options.registry }),
+    cloneUrl: cloneUrl ?? (() => pathToFileURL(origin).href),
+    ...rest,
   });
 }
 
