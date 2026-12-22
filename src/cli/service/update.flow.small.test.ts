@@ -335,6 +335,13 @@ describe("a successful update", () => {
       ]).toEqual([installedPlist({ PATH: OLD_PATH }), true]);
     });
 
+    test("updates a definition that has no PATH without adding one", async () => {
+      const run = runUpdate({ ...NEW_GH, installedPath: null });
+      await run.result;
+
+      expect(run.memory.texts.get(UNIT)).not.toContain("<key>PATH</key>");
+    });
+
     test("asks mise in the checkout of the service", async () => {
       const run = runUpdate(NEW_GH);
       await run.result;

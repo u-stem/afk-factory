@@ -66,6 +66,12 @@ describe("refreshToolPaths", () => {
       "/a/mise/shims:/opt/gh/bin",
     ],
     [
+      "keeps an entry that names no version",
+      `${INSTALLS}/gh:/usr/bin`,
+      [`${INSTALLS}/gh/2/bin`],
+      `${INSTALLS}/gh:/usr/bin`,
+    ],
+    [
       "ignores a listed folder outside mise installs",
       `${INSTALLS}/gh/1/bin`,
       ["/opt/gh/bin"],

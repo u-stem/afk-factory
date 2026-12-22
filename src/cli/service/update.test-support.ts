@@ -88,8 +88,8 @@ export type WorldOptions = {
   readonly bunInstallFailsOn?: readonly number[];
   /** 進めた後の、チェックアウトの Bun。既定は、前と同じ。 */
   readonly bunAfterUpdate?: string;
-  /** 入っている定義の PATH。既定は、mise のフォルダを含まないもの。 */
-  readonly installedPath?: string;
+  /** 入っている定義の PATH。既定は、mise のフォルダを含まないもの。null なら、PATH のない定義にする。 */
+  readonly installedPath?: string | null;
   /** `mise bin-paths` が答える、道具のフォルダ。既定は、なし。`fails` なら、失敗する。 */
   readonly binPaths?: readonly string[] | "fails";
   /** `git reset` と `git checkout` の、戻す操作を失敗させるか。 */
@@ -419,11 +419,17 @@ export function fakeUpdate(options: UpdateFakeOptions = {}) {
       ...(options.notInstalled === true
         ? {}
         : {
-            [UNIT]: installedPlist(
-              options.installedPath === undefined
-                ? {}
-                : { PATH: options.installedPath },
-            ),
+            [UNIT]:
+              options.installedPath === null
+                ? installedPlist().replace(
+                    /\s*<key>PATH<\/key>\s*<string>[^<]*<\/string>/,
+                    "",
+                  )
+                : installedPlist(
+                    options.installedPath === undefined
+                      ? {}
+                      : { PATH: options.installedPath },
+                  ),
           }),
       ...(options.noDatabase === true ? {} : { [DATABASE]: "db" }),
       ...(options.notifierApp === undefined
