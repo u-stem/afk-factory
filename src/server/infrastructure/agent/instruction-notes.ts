@@ -13,7 +13,8 @@ const BLANK_LINE = String.raw`[ \t]*\r?\n`;
 // 文の先頭か空行の後に続く、コメントだけの行の並び。それぞれの直後の空行も、1つ含む。
 // 整形の道具が、コメントの前後に空行を入れるので、コメントの行だけを除くと、空行が2つ続くため。
 // 前に空行がないときは含めない。含めると、前後の段落がつながるため。
-const NOTE_BLOCK = String.raw`(?<=(?<![\s\S])|^${BLANK_LINE})(?:${NOTE_LINE}(?:${BLANK_LINE})?)+`;
+// 行の先頭に `^` を使わない。`m` の `^` は `\r` の直後にも当たり、CRLF の行末を空行とみなすため。
+const NOTE_BLOCK = String.raw`(?<=(?<![\s\S])|(?<![^\n])${BLANK_LINE})(?:${NOTE_LINE}(?:${BLANK_LINE})?)+`;
 
 // 最後の選択肢は、同じ行にほかの文があるときに、コメントだけを除く。
 const NOTES = new RegExp(

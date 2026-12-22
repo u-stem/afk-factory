@@ -58,6 +58,11 @@ describe("removeInstructionNotes", () => {
       "a\n<!-- 理由: x -->\n\nb\n",
       "a\n\nb\n",
     ],
+    [
+      "a note right after a paragraph with CRLF",
+      "a\r\n<!-- 理由: x -->\r\n\r\nb\r\n",
+      "a\r\n\r\nb\r\n",
+    ],
   ])("removes %s and keeps the other lines", (_, text, expected) => {
     expect(remove(text)).toBe(expected);
   });
