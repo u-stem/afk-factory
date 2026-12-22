@@ -52,7 +52,9 @@ export function allowListOf(
 /**
  * アダプターが export する `*QUERY` の文と、数で作る文を集める。
  *
- * 一覧を手で持たないので、アダプターに問い合わせを足すと、確かめていない読み出しとして報告に出る。
+ * `*QUERY` の文は、自動で集まるので、流し忘れは報告の「送らなかった問い合わせ」に出る。
+ * 数で作る文は、手で `GENERATORS` に足す。足していない文は、中継ぎが断る。
+ * REST と gh のサブコマンドの読み出しには一覧がないので、流し忘れは、報告に出ない。
  */
 export async function collectReadQueries(): Promise<ReadQueries> {
   const files = await Array.fromAsync(new Bun.Glob("*.ts").scan(GH_DIR));

@@ -424,7 +424,10 @@ NODE_ENV=production PORT=23999 \
   - 本物か偽物の読み出しが失敗した
   - `type differs` か `only in the fake` がある
 - 読み出しを足したら、`tools/contract/plan.ts` にも足す
-  - 足し忘れた問い合わせは、`not sent` の下に出る
+  - `*QUERY` の文の足し忘れは、`not sent` の下に出る
+  - 数で文を作る問い合わせは、`tools/contract/queries.ts` の `GENERATORS` にも手で足す
+  - REST と `gh` のサブコマンドの読み出しは、足し忘れても、報告に出ない
+    - 読み出しの一覧が、どこにもないためである
 - 失敗したスキーマのパスは、zod の `safeParse` を包んで控える（`tools/contract/schema-issues.ts`）
   - zod の中の作りに頼る
   - 控えられない版になったら、実行の初めに知らせる
