@@ -51,13 +51,11 @@ function valueOf<T>(answer: GithubAnswer<T> | undefined): T | undefined {
  * すべての読み出しを流す。
  *
  * @param gh 読む操作だけを持つアダプター。
- * @param command 中継ぎのコマンド。アダプターが中身を読まない呼び出しを、直に流すために使う。
  * @param picks 読む対象。
  * @param runner 結果を控える道具。
  */
 export async function runPlan(
   gh: ReadAdapters,
-  command: string,
   picks: Picks,
   runner: ReadRunner,
 ): Promise<void> {
@@ -309,7 +307,7 @@ export async function runPlan(
     await read(
       "pr view --json body (no schema: the read part of rewriteBody)",
       () =>
-        runGh(command, [
+        gh.direct([
           "pr",
           "view",
           String(pullRequest),
@@ -327,7 +325,7 @@ export async function runPlan(
     await read(
       "COMMENT_BODY_QUERY (no schema: sent directly)",
       () =>
-        runGh(command, [
+        gh.direct([
           "api",
           "graphql",
           "-f",
@@ -340,18 +338,11 @@ export async function runPlan(
   }
 }
 
-async function runGh(command: string, args: readonly string[]) {
-  const child = Bun.spawn([command, ...args], {
-    stdout: "pipe",
-    stderr: "ignore",
-  });
-  const [stdout, exitCode] = await Promise.all([
-    new Response(child.stdout).text(),
-    child.exited,
-  ]);
-  return { stdout, exitCode };
-}
-
-function exitedWell({ exitCode }: { exitCode: number }): string | undefined {
-  return exitCode === 0 ? undefined : `gh exited with ${exitCode}`;
+function exitedWell(
+  result: Awaited<ReturnType<ReadAdapters["direct"]>>,
+): string | undefined {
+  if (typeof result === "string") return `gh was ${result}`;
+  return result.exitCode === 0
+    ? undefined
+    : `gh exited with ${result.exitCode}`;
 }

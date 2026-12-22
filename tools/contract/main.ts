@@ -14,6 +14,11 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { parseArgs } from "node:util";
 
+import {
+  createProcessRegistry,
+  type ProcessRegistry,
+} from "@/server/infrastructure/process/process-registry";
+
 import { createReadAdapters } from "./adapters";
 import { discoverPicks, type Wanted } from "./discover";
 import { createFakeWorld } from "./fake-world";
@@ -25,6 +30,25 @@ import { installSchemaRecorder } from "./schema-issues";
 
 // 公開で、PR も Issue も多いリポジトリ。
 const DEFAULT_REPOSITORY = "cli/cli";
+
+// 控えを消してから終わるシグナルと、その終了コード(シェルの慣例の 128 + シグナルの番号)。
+const SIGNAL_EXIT_CODES = [
+  ["SIGHUP", 129],
+  ["SIGINT", 130],
+  ["SIGTERM", 143],
+] as const;
+
+// シグナルで終わるときは `finally` が動かないので、ここで gh を止めて、控えを消す。
+// gh は別のプロセスグループで動くので、シグナルは届かない。
+function removeOnSignals(folder: string, registry: ProcessRegistry): void {
+  for (const [signal, exitCode] of SIGNAL_EXIT_CODES) {
+    process.on(signal, () => {
+      registry.stopAll();
+      rmSync(folder, { recursive: true, force: true });
+      process.exit(exitCode);
+    });
+  }
+}
 
 function readWanted(): Wanted {
   const { values } = parseArgs({
@@ -50,19 +74,21 @@ function readWanted(): Wanted {
 async function runAgainst(
   folder: string,
   gh: string,
+  registry: ProcessRegistry,
   picksOf: (adapters: ReturnType<typeof createReadAdapters>) => Promise<Picks>,
 ): Promise<readonly ReadResult[]> {
   const guard = placeGuard(folder, gh);
   const adapters = createReadAdapters({
     command: guard.command,
     workDir: folder,
+    registry,
   });
   const picks = await picksOf(adapters);
   // 対象を選ぶ間の呼び出しは、結果に入れない。
   rmSync(guard.captureDir, { recursive: true, force: true });
   placeGuard(folder, gh);
   const runner = createReadRunner(guard.captureDir);
-  await runPlan(adapters, guard.command, picks, runner);
+  await runPlan(adapters, picks, runner);
   return runner.results;
 }
 
@@ -77,21 +103,30 @@ async function main(): Promise<number> {
   }
   const queries = await collectReadQueries();
   // 控えは、他人の文と、利用者の非公開の名前を含むので、持ち主だけが読める一時フォルダに置いて、必ず消す。
+  // `mkdtemp` は、持ち主だけが読める権限(0700)で作る。
   const root = mkdtempSync(join(tmpdir(), "afk-contract-"));
+  const registry = createProcessRegistry();
+  removeOnSignals(root, registry);
   try {
     const world = await createFakeWorld(join(root, "fake-world"));
     const fake = await runAgainst(
       join(root, "fake"),
       world.gh,
+      registry,
       async () => world.picks,
     );
-    const real = await runAgainst(join(root, "real"), gh, async (adapters) => {
-      const picks = await discoverPicks(adapters, wanted);
-      console.log(
-        `Reading ${picks.repository}: pull requests #${picks.pullRequest} and #${picks.mergedPullRequest}, issue #${picks.issue}\n`,
-      );
-      return picks;
-    });
+    const real = await runAgainst(
+      join(root, "real"),
+      gh,
+      registry,
+      async (adapters) => {
+        const picks = await discoverPicks(adapters, wanted);
+        console.log(
+          `Reading ${picks.repository}: pull requests #${picks.pullRequest} and #${picks.mergedPullRequest}, issue #${picks.issue}\n`,
+        );
+        return picks;
+      },
+    );
     const report = buildReport({
       real,
       fake,

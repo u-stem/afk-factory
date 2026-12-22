@@ -2,6 +2,7 @@
 // 書く操作は、型にないので、読み出しの並び(`plan.ts`)からは呼べない。
 // gh を通る書き込みは、呼べたとしても、中継ぎ(`guard.ts`)が断る。
 
+import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 import type { GithubIssues } from "@/server/application/ports/github-issues";
@@ -9,6 +10,7 @@ import type { GithubReviews } from "@/server/application/ports/github-reviews";
 import type { PullRequestHost } from "@/server/application/ports/pull-request-host";
 import { createGhCiExposure } from "@/server/infrastructure/gh/gh-ci-exposure";
 import { createGhComments } from "@/server/infrastructure/gh/gh-comments";
+import { GH_PINNED_ENV, ghLoginEnv } from "@/server/infrastructure/gh/gh-env";
 import { createGhIssues } from "@/server/infrastructure/gh/gh-issues";
 import { createGhLogin } from "@/server/infrastructure/gh/gh-login";
 import { createGhMergeChecks } from "@/server/infrastructure/gh/gh-merge-checks";
@@ -18,6 +20,9 @@ import { createGhRepositories } from "@/server/infrastructure/gh/gh-repositories
 import { createGhReviewPullRequests } from "@/server/infrastructure/gh/gh-review-pull-requests";
 import { createGhReviewReplies } from "@/server/infrastructure/gh/gh-review-replies";
 import { createGhReviews } from "@/server/infrastructure/gh/gh-reviews";
+import { childEnv } from "@/server/infrastructure/process/child-env";
+import type { ProcessRegistry } from "@/server/infrastructure/process/process-registry";
+import { runCommandResult } from "@/server/infrastructure/process/spawn-command";
 
 // 本番より長めの時間と、同じ桁の大きさの上限にする。一覧は、形を見るのに足りるだけを読む。
 const LIMITS = {
@@ -30,12 +35,20 @@ const LIMITS = {
  * 読む操作だけを持つアダプターを作る。
  *
  * @param options `command` は gh の代わりに動かすコマンド(中継ぎ)。`workDir` は、使い捨てのフォルダ。
+ *   `registry` は、動いている gh の登録先。中断されたときに、まとめて止める。
  */
 export function createReadAdapters(options: {
   readonly command: string;
   readonly workDir: string;
+  readonly registry: ProcessRegistry;
 }) {
-  const shared = { command: options.command, ...LIMITS, log: console.error };
+  const { registry } = options;
+  const shared = {
+    command: options.command,
+    registry,
+    ...LIMITS,
+    log: console.error,
+  };
   const comments = createGhComments(shared);
   // 書く操作を持つ ports は、読む操作だけの型にして渡す。
   const issues: Pick<
@@ -65,14 +78,28 @@ export function createReadAdapters(options: {
       env: process.env,
       timeoutMs: LIMITS.timeoutMs,
       reposDir: options.workDir,
+      registry,
       // push は git なので、中継ぎを通らない。呼べない型にした上で、行き先も、ない場所にする。
       pushUrl: () => join(options.workDir, "no-push"),
     });
   return {
+    // アダプターを通さずに流す。アダプターが中身を読まない呼び出しに使う。
+    direct: (args: readonly string[]) =>
+      runCommandResult([options.command, ...args], {
+        cwd: tmpdir(),
+        env: childEnv(process.env, {
+          ...ghLoginEnv(process.env),
+          ...GH_PINNED_ENV,
+        }),
+        timeoutMs: LIMITS.timeoutMs,
+        maxStdoutBytes: LIMITS.maxStdoutBytes,
+        registry,
+      }),
     login: createGhLogin({
       command: options.command,
       env: process.env,
       timeoutMs: LIMITS.timeoutMs,
+      registry,
     }),
     ciExposure: createGhCiExposure(shared),
     repositories,
