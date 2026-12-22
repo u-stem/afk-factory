@@ -75,6 +75,46 @@ describe("parseRepoConfig", () => {
     });
   });
 
+  test("reads the mutation command", () => {
+    const text = JSON.stringify({
+      checks: [{ name: "test", run: "bun test" }],
+      mutation: { run: "bun run mutate" },
+    });
+
+    expect(parseRepoConfig(text)).toMatchObject({
+      kind: "present",
+      config: { mutation: { run: "bun run mutate" } },
+    });
+  });
+
+  test("adds no mutation key when the file leaves it out", () => {
+    const read = parseRepoConfig(
+      JSON.stringify({ checks: [{ name: "test", run: "bun test" }] }),
+    );
+
+    expect(read.kind === "present" && "mutation" in read.config).toBe(false);
+  });
+
+  test.each<[string, unknown, string, RepoConfigProblem]>([
+    ["null", null, "mutation", "invalid"],
+    ["a string", "bun run mutate", "mutation", "invalid"],
+    ["an array", ["bun run mutate"], "mutation", "invalid"],
+    ["an object without run", {}, "mutation.run", "missing"],
+    ["an object with an empty run", { run: "" }, "mutation.run", "empty"],
+    ["an object with a null run", { run: null }, "mutation.run", "invalid"],
+    ["an object with a number as run", { run: 1 }, "mutation.run", "invalid"],
+  ])("reports mutation that is %s", (_case, mutation, path, problem) => {
+    const text = JSON.stringify({
+      checks: [{ name: "test", run: "bun test" }],
+      mutation,
+    });
+
+    expect(parseRepoConfig(text)).toEqual({
+      kind: "invalid",
+      issues: { items: [{ kind: "shape", path, problem }], omitted: 0 },
+    });
+  });
+
   test("reads the kind of a check", () => {
     const text = JSON.stringify({
       checks: [{ name: "format", run: "bun fmt --check", kind: "format" }],

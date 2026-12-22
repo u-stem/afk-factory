@@ -10,6 +10,8 @@ export type RepoConfig = {
     readonly run: string;
     readonly kind?: CheckKind | undefined;
   }[];
+  /** ミューテーションテストのコマンド。決めていなければ、欄がない。今は形と決まりを確かめるだけで、流さない。 */
+  readonly mutation?: { readonly run: string } | undefined;
   /** PR の本文に足す欄を書いたファイルの、リポジトリ直下からのパス。決めていなければ null。 */
   readonly prTemplate: string | null;
   /** 変えたら人の確認が要る印を付けるパス(glob)。 */

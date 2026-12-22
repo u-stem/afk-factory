@@ -1370,6 +1370,25 @@ describe("a setup item", () => {
       expect(world.commands).toEqual([]);
     });
 
+    test("runs no command of a config whose mutation command breaks the rules", async () => {
+      const world = setUp(
+        withConfig({ mutation: { run: "bun run mutate || true" } }),
+      );
+
+      await world.start();
+
+      expect(world.commands).toEqual([]);
+    });
+
+    test("does not run a mutation command that keeps the rules", async () => {
+      const world = setUp(withConfig({ mutation: { run: "bun run mutate" } }));
+
+      await world.start();
+
+      expect(world.statuses).toEqual(["in_review"]);
+      expect(JSON.stringify(world.commands)).not.toContain("mutate");
+    });
+
     test("asks the agent to fix the config", async () => {
       const world = setUp(withConfig({ setup: ["bun i && bun run build"] }));
 
@@ -1412,6 +1431,21 @@ describe("a setup item", () => {
         "a command that is not ASCII",
         { setup: ["bun テスト"] },
         "setup.0: invalid_command",
+      ],
+      [
+        "a mutation command that is too long",
+        { mutation: { run: "a".repeat(201) } },
+        "mutation.run: too_long",
+      ],
+      [
+        "a mutation command that is not ASCII",
+        { mutation: { run: "bun テスト" } },
+        "mutation.run: invalid_command",
+      ],
+      [
+        "a mutation command with a shell symbol",
+        { mutation: { run: "bun run mutate || true" } },
+        "mutation.run: shell_symbols",
       ],
       [
         "too many setup commands",
