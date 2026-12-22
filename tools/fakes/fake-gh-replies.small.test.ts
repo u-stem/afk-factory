@@ -105,6 +105,13 @@ describe("repliesPath", () => {
 });
 
 describe("replyScanAnswer", () => {
+  test("answers the cursor of the page like GraphQL, which always answers what is asked", () => {
+    expect(
+      scan(ENTRY, undefined, [REVIEW]).data.repository.pullRequest
+        ?.reviewThreads,
+    ).toMatchObject({ pageInfo: { hasNextPage: false, endCursor: null } });
+  });
+
   test("makes a thread for each comment of each review", () => {
     expect(
       scan(ENTRY, undefined, [

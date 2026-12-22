@@ -393,6 +393,12 @@ describe("viewerReviewsAnswer", () => {
     ]);
   });
 
+  test("answers only the node that the query asks for", () => {
+    const answer = viewerReviewsAnswer("PR_71", [ENTRY], [REVIEW]);
+
+    expect(Object.keys(JSON.parse(answer.stdout).data)).toEqual(["node"]);
+  });
+
   test("answers a null node for a pull request that is not kept", () => {
     const answer = viewerReviewsAnswer("PR_9", [ENTRY], []);
 
