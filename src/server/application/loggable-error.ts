@@ -93,7 +93,7 @@ function membersOf(value: object): readonly unknown[] {
 }
 
 // `console.error` は原因と `AggregateError` の中身もすべて書くので、どこかに保存先の例外があるかを、終わりまで見る。
-function holdsStorageError(error: unknown): boolean {
+function holdsStorageError(error: unknown): error is object {
   const seen = new Set<object>();
   const pending = [error];
   while (pending.length > 0) {
@@ -119,11 +119,9 @@ function holdsStorageError(error: unknown): boolean {
 export function loggableError(error: unknown): unknown {
   try {
     if (!holdsStorageError(error)) return error;
-    const members =
-      typeof error === "object" && error !== null ? membersOf(error) : [];
     return [
       errorLabel(error),
-      ...members.map((member) => `  ${errorLabel(member)}`),
+      ...membersOf(error).map((member) => `  ${errorLabel(member)}`),
       ...framesOf(error),
     ].join("\n");
   } catch {
