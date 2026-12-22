@@ -134,7 +134,7 @@ type Options = {
   readonly onLogRead?: () => void;
   /** 前の流れが作った PR の、今の本文。あれば、その PR を使い、本文の記録を書き換える。 */
   readonly reusedBody?: string;
-  /** 範囲のコミットのメッセージ。省くと、末尾の行だけのコミット1つ。 */
+  /** 範囲のコミットのメッセージ。省くと、署名のあるコミット1つ。 */
   readonly messages?: readonly string[];
   /** true なら、作業項目は初期設定の項目。 */
   readonly setup?: true;
