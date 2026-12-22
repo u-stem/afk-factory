@@ -8,6 +8,7 @@ import {
   NO_REGISTRY_FACTS,
   npmrcFacts,
   type RegistryRules,
+  yarnrcFacts,
 } from "@/server/domain/registry-config";
 
 describe("npmrcFacts", () => {
@@ -277,6 +278,60 @@ describe("bunfigFacts", () => {
     ["scopes that are not an object", { install: { scopes: "x" } }],
   ])("cannot read %s", (_case, value) => {
     expect(bunfigFacts(value)).toBeUndefined();
+  });
+});
+
+describe("yarnrcFacts", () => {
+  test.each([
+    ["an empty file", null],
+    ["a file without a registry", { nodeLinker: "node-modules" }],
+    [
+      "the public registry",
+      { npmRegistryServer: "https://registry.npmjs.org" },
+    ],
+    [
+      "a scope without its own registry",
+      { npmScopes: { acme: { npmAuthToken: "x" } } },
+    ],
+    [
+      "a scope of the public registry",
+      {
+        npmScopes: {
+          acme: { npmRegistryServer: "https://registry.npmjs.org/" },
+        },
+      },
+    ],
+  ])("reads no other registry from %s", (_case, value) => {
+    expect(yarnrcFacts(value)).toEqual(NO_REGISTRY_FACTS);
+  });
+
+  test.each([
+    ["a private host", "https://npm.acme.dev"],
+    ["an environment variable", "${NPM_REGISTRY}"],
+    ["a value that is not text", null],
+  ])("counts %s as another registry", (_case, server) => {
+    expect(yarnrcFacts({ npmRegistryServer: server })?.defaultOther).toBe(true);
+  });
+
+  test("reads the scopes that point to another registry", () => {
+    const own = {
+      npmRegistryServer: "https://npm.acme.dev",
+      npmAuthToken: "x",
+    };
+
+    expect(yarnrcFacts({ npmScopes: { Acme: own, other: {} } })).toEqual({
+      defaultOther: false,
+      otherScopes: ["acme"],
+    });
+  });
+
+  test.each([
+    ["a value that is not a table", "x"],
+    ["several documents", [{}, {}]],
+    ["scopes that are not a table", { npmScopes: "acme" }],
+    ["a scope that is not a table", { npmScopes: { acme: null } }],
+  ])("cannot read %s", (_case, value) => {
+    expect(yarnrcFacts(value)).toBeUndefined();
   });
 });
 

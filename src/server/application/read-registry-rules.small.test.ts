@@ -31,6 +31,7 @@ function setUp(files: Files) {
       },
     },
     parseToml: (text: string): unknown => Bun.TOML.parse(text),
+    parseYaml: (text: string): unknown => Bun.YAML.parse(text),
     logError: (message: string) => {
       logged.push(message);
     },
@@ -56,7 +57,7 @@ describe("readRegistryRules", () => {
     });
   });
 
-  test("reads both files at the repository root at the given commit", async () => {
+  test("reads the files at the repository root at the given commit", async () => {
     const { result, reads } = rules({});
 
     await result;
@@ -64,6 +65,7 @@ describe("readRegistryRules", () => {
     expect(reads.map((read) => read.path)).toEqual([
       "a:.npmrc",
       "a:bunfig.toml",
+      "a:.yarnrc.yml",
     ]);
   });
 
@@ -73,6 +75,7 @@ describe("readRegistryRules", () => {
     await result;
 
     expect(reads.map((read) => read.maxBytes)).toEqual([
+      REGISTRY_CONFIG_MAX_BYTES,
       REGISTRY_CONFIG_MAX_BYTES,
       REGISTRY_CONFIG_MAX_BYTES,
     ]);
@@ -91,12 +94,16 @@ describe("readRegistryRules", () => {
     expect(reads.map((read) => read.path)).toEqual([
       "a:.npmrc",
       "a:bunfig.toml",
+      "a:.yarnrc.yml",
       "a:apps/.npmrc",
       "a:apps/bunfig.toml",
+      "a:apps/.yarnrc.yml",
       "a:apps/web/.npmrc",
       "a:apps/web/bunfig.toml",
+      "a:apps/web/.yarnrc.yml",
       "a:apps/api/.npmrc",
       "a:apps/api/bunfig.toml",
+      "a:apps/api/.yarnrc.yml",
     ]);
   });
 
@@ -132,6 +139,46 @@ describe("readRegistryRules", () => {
     });
 
     expect(await result).toMatchObject({ otherScopes: ["acme"] });
+  });
+
+  test("reads another default registry and a scope from .yarnrc.yml", async () => {
+    const { result } = rules({
+      ".yarnrc.yml":
+        'npmRegistryServer: "https://npm.acme.dev/"\nnpmScopes:\n  acme:\n    npmRegistryServer: "https://npm.acme.dev/"',
+    });
+
+    expect(await result).toEqual({
+      kind: "read",
+      defaultOther: true,
+      otherScopes: ["acme"],
+    });
+  });
+
+  test("reads nothing special from a .yarnrc.yml that is empty", async () => {
+    const { result } = rules({ ".yarnrc.yml": "# nothing\n" });
+
+    expect(await result).toMatchObject({ kind: "read", defaultOther: false });
+  });
+
+  test("cannot be read when .yarnrc.yml is not YAML, and logs it", async () => {
+    const { result, logged } = rules({ ".yarnrc.yml": "npmScopes: [" });
+
+    expect([await result, logged]).toEqual([
+      { kind: "unreadable" },
+      ["Failed to parse .yarnrc.yml in acme/api for the dependency check:"],
+    ]);
+  });
+
+  test("cannot be read when .yarnrc.yml has scopes that are not a table", async () => {
+    const { result } = rules({ ".yarnrc.yml": "npmScopes: acme" });
+
+    expect(await result).toEqual({ kind: "unreadable" });
+  });
+
+  test("cannot be read when .yarnrc.yml is not a regular file", async () => {
+    const { result } = rules({ ".yarnrc.yml": { kind: "not_regular" } });
+
+    expect(await result).toEqual({ kind: "unreadable" });
   });
 
   test("joins the facts of the root and of a directory", async () => {

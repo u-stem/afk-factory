@@ -1192,8 +1192,9 @@ const runWorkItem = createRunWorkItem({
     ...(registryUrl === undefined ? {} : { baseUrl: registryUrl }),
   }),
   packageRanges: SEMVER_RANGES,
-  // `bunfig.toml` を読む。
+  // `bunfig.toml` と `.yarnrc.yml` を読む。
   parseToml: (text) => Bun.TOML.parse(text),
+  parseYaml: (text) => Bun.YAML.parse(text),
   dependencyDeadline: () => AbortSignal.timeout(DEPENDENCY_CHECK_DEADLINE_MS),
   checkPushTarget,
   // Issue から足した項目の PR の本文に、Issue を閉じる行を足すために、元の Issue を読む。

@@ -990,6 +990,7 @@ function setUp(options: Options = {}) {
     },
     packageRanges: SEMVER_RANGES,
     parseToml: (text: string): unknown => Bun.TOML.parse(text),
+    parseYaml: (text: string): unknown => Bun.YAML.parse(text),
     dependencyDeadline: () => new AbortController().signal,
     checkPushTarget: async (target) => {
       gateTargets.push(target);

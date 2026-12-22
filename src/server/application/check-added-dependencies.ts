@@ -41,6 +41,8 @@ type Deps = {
   readonly registry: Pick<PackageRegistry, "lookup">;
   /** `bunfig.toml` を読む。読めなければ投げる。 */
   readonly parseToml: (text: string) => unknown;
+  /** `.yarnrc.yml` を読む。読めなければ投げる。 */
+  readonly parseYaml: (text: string) => unknown;
   readonly logError: (message: string, error: unknown) => void;
 };
 
@@ -84,7 +86,7 @@ type FileResult =
  * この手順は、実行を失敗にも、一時停止にも、しない。どの誤りも、確かめられなかったという結果にして、先へ進める。
  * 上限を超えたことと、JSON として読めないことは、誤りではないので、ログに残さない。git が読めなかったことと、レジストリが投げたことだけを、ログに残す。
  *
- * @param deps 複製の blob を読む git と、着手のコミットと、npm のレジストリと、TOML を読む関数と、ログに残す関数。
+ * @param deps 複製の blob を読む git と、着手のコミットと、npm のレジストリと、TOML と YAML を読む関数と、ログに残す関数。
  * @param repository GitHub の `owner/name`。
  * @param head 検証したコミット。レジストリの設定を、このコミットと、`deps.trustedSha` の2つの時点から読む。
  * @param diff PR ぜんたいの木の差分。読めなかったときは undefined。

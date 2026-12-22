@@ -281,6 +281,10 @@ function readSpecs(text: string): readonly Spec[] | undefined {
 // `npm:` の別名の接頭辞。npm は大文字と小文字を区別しない。
 const NPM_ALIAS = /^npm:/i;
 
+// `npm:` の後ろが、名前ではなく版の範囲か(`npm:^5.0.1`)。yarn の書き方で、キーの名前の依存の範囲である。
+// 数か `*` で始まる版に、演算子が付いたものを読む。`7zip-bin` や `~name` のような、名前として正しい語と、dist-tag と見分けられない語(`latest`)は、名前とする。
+const BARE_RANGE = /^(?:[\^~<>=]+\s*)?(?:\*|v?\d+(?:\.(?:\d|[xX*])|\s|\||$))/;
+
 // git から入れる指定の始まり。`git+https:` などの `git+` つきの URL、`git:`、`ssh:`、GitHub などの短い書き方のスキーム。
 const GIT_SCHEME =
   /^(?:git\+[a-z]+:|git:|ssh:|github:|gitlab:|bitbucket:|gist:)/i;
@@ -321,7 +325,7 @@ function remoteSourceOf(spec: string): RemoteSource | undefined {
 /**
  * 指定を読む。
  *
- * `remote` のない結果は、レジストリのパッケージで、問い合わせる名前と範囲を持つ。`npm:real@range` は実在の名前と範囲、それ以外は、キーの名前と指定そのもの。範囲が空なら、最新の版を指す。
+ * `remote` のない結果は、レジストリのパッケージで、問い合わせる名前と範囲を持つ。`npm:real@range` は実在の名前と範囲、`npm:` の後ろに名前がない書き方(`npm:^5.0.1`)は、キーの名前とその範囲、それ以外は、キーの名前と指定そのもの。範囲が空なら、最新の版を指す。
  * `remote` のある結果は、レジストリの外から入れる依存で、`range` は指定の文そのもの。
  *
  * @param name `package.json` に書いてあるキー。
@@ -337,8 +341,16 @@ export function readSpec(
     const body = spec.slice("npm:".length);
     // 名前の先頭の `@`(スコープ)は、範囲の区切りではない。
     const at = body.lastIndexOf("@");
-    return at > 0
-      ? { name, target: body.slice(0, at), range: body.slice(at + 1) || "*" }
+    if (at > 0) {
+      return {
+        name,
+        target: body.slice(0, at),
+        range: body.slice(at + 1) || "*",
+      };
+    }
+    const range = body.trim();
+    return range === "" || BARE_RANGE.test(range)
+      ? { name, target: name, range: range || "*" }
       : { name, target: body, range: "*" };
   }
   if (isLocalSpec(spec)) return undefined;
@@ -353,7 +365,7 @@ export function readSpec(
  * 読む節は、依存の4つの節と、上書きの2つの節(`overrides`、`resolutions`)である。
  * 上書きの入れ子は、`MAX_OVERRIDE_DEPTH` 段まで読み、文字列の指定だけを取る。キーの `foo@^1` や、道筋の `a/foo` は、パッケージの名前(`foo`)にする。
  * 足した依存とは、後の指定のうち、前のどの節にも同じ実在の名前がない、レジストリのパッケージである。
- * 実在の名前は、`npm:` の別名なら別名の先、それ以外はキーの名前である。
+ * 実在の名前は、`npm:` の別名なら別名の先、それ以外はキーの名前である。`npm:` の後ろが版の範囲だけなら(`npm:^5.0.1`)、キーの名前である。
  * 同じキーの指定を、別のパッケージを指すように書き換えたものは、足したことにする(`"a": "^1"` から `"a": "npm:b@1"`)。
  * 同じパッケージの範囲の変更は、足したことにしない。
  * 前が読めないか、ないときは、前に依存がなかったものとする。

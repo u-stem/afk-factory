@@ -66,6 +66,8 @@ async function check(
     registry?: Registry | null;
     trusted?: Files;
     signal?: AbortSignal;
+    /** 変わったファイルの一覧。省くと、前か後にあるすべてのファイル。 */
+    files?: readonly string[];
   } = {},
 ) {
   const asked: string[] = [];
@@ -103,6 +105,7 @@ async function check(
             },
       ranges: SEMVER_RANGES,
       parseToml: (text) => Bun.TOML.parse(text),
+      parseYaml: (text) => Bun.YAML.parse(text),
       logError: (message) => {
         logged.push(message);
       },
@@ -111,7 +114,9 @@ async function check(
       repository: "me/app",
       base: BASE,
       headSha: HEAD,
-      files: [...new Set([...Object.keys(before), ...Object.keys(after)])],
+      files: options.files ?? [
+        ...new Set([...Object.keys(before), ...Object.keys(after)]),
+      ],
     },
     options.signal ?? NEVER,
   );
@@ -331,19 +336,45 @@ describe("checkDependencyUpdates", () => {
       { "apps/a/package.json": HONO_5, "package.json": "{" },
     );
 
-    expect(result?.unread).toEqual(["package.json"]);
+    expect([result?.unread, result?.rootOverridesUnread]).toEqual([
+      ["package.json"],
+      true,
+    ]);
   });
 
-  test("says that a root outside the change could not be read", async () => {
-    const files = { "apps/a/package.json": HONO_5 };
-    const { result } = await check(
-      { "apps/a/package.json": HONO_4 },
-      // 変わったファイルの一覧には、直下の `package.json` が入る。前の版がないので、変化としては読まない。
-      { ...files, "package.json": { kind: "too_large" } },
-    );
+  test.each<[string, File]>([
+    ["too large", { kind: "too_large" }],
+    ["not JSON", "{"],
+    ["not readable by git", new Error("git failed")],
+  ])(
+    "says that a root outside the change could not be read when it is %s",
+    async (_case, root) => {
+      const { result } = await check(
+        { "apps/a/package.json": HONO_4, "package.json": root },
+        { "apps/a/package.json": HONO_5, "package.json": root },
+        { files: ["apps/a/package.json"] },
+      );
 
-    expect(result?.unread).toEqual(["package.json"]);
-  });
+      // 直下は変わっていないので、版の変化を確かめられなかったファイルには入れない。
+      expect([result?.unread, result?.rootOverridesUnread]).toEqual([[], true]);
+    },
+  );
+
+  test.each<[string, Files]>([
+    ["has no root", {}],
+    ["has a root that can be read", { "package.json": pkg({}) }],
+  ])(
+    "does not say that the overrides are unchecked when the repository %s",
+    async (_case, root) => {
+      const { result } = await check(
+        { "apps/a/package.json": HONO_4, ...root },
+        { "apps/a/package.json": HONO_5, ...root },
+        { files: ["apps/a/package.json"] },
+      );
+
+      expect(result).not.toHaveProperty("rootOverridesUnread");
+    },
+  );
 
   test("merges the same update of two files", async () => {
     const { result, asked } = await check(
@@ -442,6 +473,22 @@ describe("checkDependencyUpdates", () => {
         kind: "not_sent",
         reason,
       },
+    ]);
+  });
+
+  test("sends no name when .yarnrc.yml sets another registry", async () => {
+    const yarnrc = {
+      ".yarnrc.yml": "npmRegistryServer: https://npm.example.com",
+    };
+    const { result, asked } = await check(
+      { "package.json": HONO_4 },
+      { "package.json": HONO_5, ...yarnrc },
+      { trusted: yarnrc },
+    );
+
+    expect([asked, result?.updates[0]?.outcome]).toEqual([
+      [],
+      { kind: "not_sent", reason: "other_registry" },
     ]);
   });
 

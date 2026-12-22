@@ -7,6 +7,7 @@ import type {
   OverrideConflict,
 } from "@/server/domain/dependency-updates";
 import {
+  opensPattern,
   type PackageManifest,
   type PackageRecord,
   removedEntries,
@@ -63,6 +64,8 @@ export type DependencyUpdateCheck = {
   readonly updates: readonly DependencyUpdateFact[];
   /** 読めなかった `package.json` のパス。版が変わったかも分からない。 */
   readonly unread: readonly string[];
+  /** true なら、リポジトリ直下の `package.json` を読めず、直下の上書きの固定を確かめられなかった。 */
+  readonly rootOverridesUnread?: true;
   /** `peerDependencies` を読めなかった、直接の依存の名前と、わけ。 */
   readonly uncheckedPeers: readonly {
     readonly name: string;
@@ -202,11 +205,16 @@ function entriesLine(
     return unremarkable("後の版は exports を持たないので、入口は比べていない");
   }
   const removed = removedEntries(from.entries, to.entries);
-  return removed.length === 0
-    ? unremarkable("前の版の exports にあった入口は、後の版にもすべてある")
-    : trouble(
-        `前の版の exports にあって、後の版にない入口: ${listed(removed.map((key) => entryName(name, key)))}`,
-      );
+  if (removed.length > 0) {
+    return trouble(
+      `前の版の exports にあって、後の版にない入口: ${listed(removed.map((key) => entryName(name, key)))}`,
+    );
+  }
+  return opensPattern(from.entries)
+    ? gap(
+        "前の版の exports に * の入口があるので、入口のすべては照らせていない。exports のキーを比べた範囲では、なくなった入口は見つからなかった",
+      )
+    : unremarkable("前の版の exports にあった入口は、後の版にもすべてある");
 }
 
 function openEntries(
@@ -310,6 +318,11 @@ function gapLines(check: DependencyUpdateCheck): readonly string[] {
       : [
           `読めなかったので、依存の版が変わったか確かめられなかった package.json: ${listed(check.unread.map((path) => plain(path)))}`,
         ]),
+    ...(check.rootOverridesUnread === true
+      ? [
+          "リポジトリ直下の package.json を読めなかったので、overrides と resolutions の固定を確かめられなかった",
+        ]
+      : []),
     ...reasons.map((reason) => {
       const names = check.uncheckedPeers
         .filter((peer) => peer.reason === reason)

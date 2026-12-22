@@ -119,6 +119,31 @@ describe("dependencyFactLines", () => {
     ).toBe(`[hono] ${expected}`);
   });
 
+  test("does not say that every entry is left when the old version had a pattern", () => {
+    const entries = [{ key: "./*", blocked: false }];
+
+    expect(
+      lines({ from: manifest({ entries }), to: manifest({ entries }) })[2],
+    ).toBe(
+      "[hono] 前の版の exports に * の入口があるので、入口のすべては照らせていない。exports のキーを比べた範囲では、なくなった入口は見つからなかった",
+    );
+  });
+
+  test("names an entry that is newly blocked", () => {
+    const open = { key: "./*", blocked: false };
+
+    expect(
+      lines({
+        from: manifest({ entries: [open] }),
+        to: manifest({
+          entries: [open, { key: "./internal/*", blocked: true }],
+        }),
+      })[2],
+    ).toBe(
+      "[hono] 前の版の exports にあって、後の版にない入口: hono/internal/*",
+    );
+  });
+
   test("writes the changes of the engines", () => {
     expect(
       lines({
@@ -272,6 +297,19 @@ describe("dependencyFactLines", () => {
       "peerDependencies を確かめていない直接の依存（2件、r1）: a、c",
       "peerDependencies を確かめていない直接の依存（1件、r2）: b",
     ]);
+  });
+
+  test("says that the overrides of the root could not be checked", () => {
+    const result = dependencyFactLines({
+      updates: [fact()],
+      unread: [],
+      rootOverridesUnread: true,
+      uncheckedPeers: [],
+    });
+
+    expect(result.lines[0]).toBe(
+      "リポジトリ直下の package.json を読めなかったので、overrides と resolutions の固定を確かめられなかった",
+    );
   });
 
   test("drops the facts without a change first", () => {

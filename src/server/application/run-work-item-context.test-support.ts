@@ -562,6 +562,7 @@ export function fakeContext(
       packageRegistry: { lookup: unused, readRecord: unused },
       packageRanges: SEMVER_RANGES,
       parseToml: unused,
+      parseYaml: unused,
       dependencyDeadline: () => new AbortController().signal,
       checkPushTarget: unused,
       issues: { findByWorkItem: () => undefined },

@@ -2,6 +2,7 @@ import { describe, expect, test } from "bun:test";
 
 import {
   exportedEntries,
+  opensPattern,
   removedEntries,
 } from "@/server/domain/package-record";
 
@@ -61,7 +62,68 @@ describe("removedEntries", () => {
       ["./a.css"],
     ],
     ["a pattern that is gone", ["./a/*"], ["./a/b"], ["./a/*"]],
+    [
+      "a pattern that is newly blocked",
+      ["./*"],
+      ["./*", "!./internal/*"],
+      ["./internal/*"],
+    ],
+    [
+      "a folder that is newly blocked",
+      ["./"],
+      ["./", "!./internal/"],
+      ["./internal/"],
+    ],
+    ["a file that is newly blocked", ["./*"], ["./*", "!./a"], ["./a"]],
+    [
+      "a blocked pattern that meets a longer suffix",
+      ["./features/*.js"],
+      ["./features/*.js", "!./features/internal/*"],
+      ["./features/internal/*"],
+    ],
+    ["a blocked suffix", ["./a/*"], ["./a/*", "!./a/*.css"], ["./a/*.css"]],
+    [
+      "nothing for a blocked suffix that a closer pattern keeps open",
+      ["./a/*"],
+      ["./a/*", "!./*.css"],
+      [],
+    ],
+    [
+      "nothing for a pattern that was already blocked",
+      ["./*", "!./internal/*"],
+      ["./*", "!./internal/*"],
+      [],
+    ],
+    [
+      "nothing for a blocked pattern that was never open",
+      ["./a/*"],
+      ["./a/*", "!./b/*"],
+      [],
+    ],
+    [
+      "nothing for a blocked pattern when only a file was open",
+      ["./a"],
+      ["./a", "!./b/*"],
+      [],
+    ],
+    [
+      "nothing when a longer pattern keeps the old entries open",
+      ["./a/*.js"],
+      ["./a/*.js", "!./a/*"],
+      [],
+    ],
   ])("returns %s", (_case, before, after, expected) => {
     expect(removed(before, after)).toEqual(expected);
+  });
+});
+
+describe("opensPattern", () => {
+  test.each([
+    ["a pattern", "./*", false, true],
+    ["a folder", "./a/", false, true],
+    ["a single entry", "./a", false, false],
+    ["a blocked pattern", "./a/*", true, false],
+  ])("answers for %s", (_case, key, blocked, expected) => {
+    expect(opensPattern([{ key, blocked }])).toBe(expected);
   });
 });

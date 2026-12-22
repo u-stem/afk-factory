@@ -278,6 +278,7 @@ async function dependencyUpdatesOf(
       registry: online ? deps.packageRegistry : null,
       ranges: deps.packageRanges,
       parseToml: deps.parseToml,
+      parseYaml: deps.parseYaml,
       logError: deps.logError,
     },
     { repository: run.repository, headSha, ...changes },

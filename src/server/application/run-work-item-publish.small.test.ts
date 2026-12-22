@@ -346,6 +346,7 @@ function setUp(options: Options = {}) {
       },
       packageRanges: SEMVER_RANGES,
       parseToml: (text: string): unknown => Bun.TOML.parse(text),
+      parseYaml: (text: string): unknown => Bun.YAML.parse(text),
       dependencyDeadline: () =>
         options.deadline ?? new AbortController().signal,
       checkPushTarget: async () => ({ kind: "clear" }),
