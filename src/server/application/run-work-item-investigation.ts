@@ -55,11 +55,11 @@ export async function readOptionalConfig(
  * どれも空なら、失敗(`no_result`)にする。失敗の詳細に、エージェントの出力は入れない。
  *
  * @param context 準備を終えた実行。
- * @param task 最初に頼む仕事の文を作る関数。続きから進めるときは呼ばない。
+ * @param prompt 最初に頼む仕事の文を作る関数。続きから進めるときは呼ばない。
  */
 export async function investigate(
   context: RunContext,
-  task: () => string,
+  prompt: () => string,
 ): Promise<void> {
   const { phase } = context.run;
   let workText: string | undefined;
@@ -67,7 +67,7 @@ export async function investigate(
     setPhase(context, "implementing");
     const worked = await context.session.work(
       phase === "preparing" || context.usage.sessionId() === null
-        ? task()
+        ? prompt()
         : INVESTIGATION_CONTINUE_PROMPT,
       "build",
     );

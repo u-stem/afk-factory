@@ -1,7 +1,7 @@
 // 測る対象にしない名前と、その理由。
 
 const COUNTED = "使う頼みの長さに入る";
-const LIMIT = "件数の上限で、文ではない";
+const LIMIT = "件数か長さの上限で、文ではない";
 const FENCED = "区切りに入れるデータを作るだけで、指示の文を作らない";
 const MATERIAL = "頼みに渡す材料を選ぶだけで、文を作らない";
 
@@ -11,6 +11,10 @@ const MATERIAL = "頼みに渡す材料を選ぶだけで、文を作らない";
  * 鍵は export の名前、値は、測らなくてよい理由である。
  */
 export const PROMPT_PARTS: Readonly<Record<string, string>> = {
+  CHANGED_FILES_MAX: LIMIT,
+  CLAIM_BODY_MAX: LIMIT,
+  CLAIM_COMMANDS_MAX: LIMIT,
+  CLAIM_FILES_MAX: LIMIT,
   CLAIM_JUDGE_OPENING: COUNTED,
   CONFLICT_LIST_MAX: LIMIT,
   FIX_FINDINGS_OPENING: COUNTED,
