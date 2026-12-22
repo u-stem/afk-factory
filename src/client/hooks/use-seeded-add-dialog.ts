@@ -11,11 +11,32 @@ import { createValueStore } from "@/client/lib/value-store";
 export type AddSeed = {
   readonly title: string;
   readonly description: string;
-  /** 足す項目を結ぶ、改善案の番号。 */
-  readonly auditProposal: number;
   /** 閉じ終えたとき、開く前の要素がもうなければ、本文の見出しの代わりに呼ぶ。開いた画面が、移し先を決める。 */
   readonly returnFocus: () => void;
-};
+} & (
+  | {
+      /** 改善案の行の「作業項目を足す」から開いた。 */
+      readonly from: "proposal";
+      /** 足す項目を結ぶ、改善案の番号。 */
+      readonly auditProposal: number;
+    }
+  | {
+      /** 監査の指摘の「不具合の項目を足す」から開いた。改善案には結ばない。 */
+      readonly from: "audit_finding";
+      /** 指摘を挙げた監査の項目の番号。 */
+      readonly auditNumber: number;
+      /** 原因の項目。監査した項目が原因にできない種別なら null。 */
+      readonly cause: {
+        readonly id: string;
+        readonly number: number;
+        readonly title: string;
+      } | null;
+      /** 監査の項目のプロダクト。消したプロダクトは null(未定)。 */
+      readonly productId: string | null;
+      /** 監査の項目のリポジトリ。 */
+      readonly repository: string | null;
+    }
+);
 
 // 通常の追加のダイアログ(`useAddWorkItemDialog`)とは、別の開閉の状態を持つ。同じ組に入るので、一方が開くと、もう一方は場を譲る。
 const useSeededDialog = createSharedDialog();
@@ -24,7 +45,8 @@ const seedStore = createValueStore<AddSeed>();
 /**
  * 用意した入力から作業項目を追加するダイアログの開閉を扱う。どこから呼んでも同じ状態を共有する。
  *
- * 機能は、ほかの機能を import できない。改善案の画面は、このフックで入力を渡して開き、追加のダイアログが同じフックで受け取る。
+ * 改善案の画面と監査の調査結果は、このフックで入力を渡して開き、追加のダイアログが同じフックで受け取る。
+ * 機能は、ほかの機能を import できないので、この置き場を通して渡す。
  * 入力は、閉じた後も、次に開くまで持つ。閉じる動きの間も、中身を描き続けるため。
  *
  * @returns `createSharedDialog` が作るフックの値に、`seed` と `openWith` を足したもの。

@@ -280,8 +280,9 @@ export type WorkItemDetail = WorkItem & {
    */
   readonly auditRequestable: boolean;
   /**
-   * レビューの項目が、レビューする PR を作った項目へのリンク。ファクトリーが作った PR でなければ null。
-   * 画面と `afkctl show` が、元の項目へのリンクを出すのに使う。MCP の入口には出さない。
+   * レビューの項目と、マージした PR の監査(追加元が `audit`)の項目が持つ、その PR を作った項目へのリンク。
+   * レビューの項目は、ファクトリーが作った PR でなければ null。監査の項目は、PR を作った項目を削除していれば null。ほかの項目は null。
+   * 画面と `afkctl show` が、元の項目へのリンクを出すのに使う。画面は、監査の指摘から足す不具合の項目の、原因にも使う。MCP の入口には出さない。
    */
   readonly originItem: OriginItemLink | null;
   /**
@@ -451,6 +452,26 @@ function auditLinkOf(
     : { id: found.id, number: found.number, status: found.status };
 }
 
+// レビューする PR か、監査が見直した PR を、作った項目へのリンク。監査の元の項目を削除していれば、指さない(`findById` は削除した項目を返さない)。
+function originItemOf(
+  item: WorkItem,
+  target: Parameters<ReviewOriginResolver["originItemOf"]>[0],
+  deps: {
+    readonly repository: Pick<WorkItemRepository, "findById">;
+    readonly audits: Pick<MergedAuditStore, "findAuditedWorkItem">;
+    readonly reviewLinks: Pick<ReviewOriginResolver, "originItemOf">;
+  },
+): OriginItemLink | null {
+  if (item.kind === "review") return deps.reviewLinks.originItemOf(target);
+  if (item.source !== "audit") return null;
+  const auditedId = deps.audits.findAuditedWorkItem(item.id);
+  const audited =
+    auditedId === undefined ? undefined : deps.repository.findById(auditedId);
+  return audited === undefined
+    ? null
+    : { id: audited.id, number: audited.number };
+}
+
 // 付け直しが、レビューの投稿の片づくのを待つ設定か。
 function postingOn(settings: {
   readonly pullRequestReview: boolean;
@@ -483,8 +504,11 @@ export function createGetWorkItem(deps: {
     WorkItemSplitRepository,
     "findByParent" | "findParentOf" | "listChildren" | "listChildLinks"
   >;
-  /** マージした PR の監査を探す保存先。 */
-  readonly audits: Pick<MergedAuditStore, "findCandidate">;
+  /** マージした PR の監査と、監査が見直した PR を作った項目を探す保存先。 */
+  readonly audits: Pick<
+    MergedAuditStore,
+    "findCandidate" | "findAuditedWorkItem"
+  >;
   /** 入力待ちから中止した項目を、開いた止まりで見分ける。 */
   readonly inputRequests: Pick<InputRequestRepository, "findOpen">;
   /** 変更不要で完了にした項目の、元の Issue を閉じる予定を読む保存先。 */
@@ -710,12 +734,11 @@ export function createGetWorkItem(deps: {
         doneReason === "no_change_needed" && issue !== null
           ? issueCloseStateOf(deps.closures.findByWorkItem(id))
           : null,
-      // レビューの項目は、元の項目へのリンクを持ち、ほかの項目は、レビューへのリンクを持つ。
+      // レビューの項目と監査の項目は、元の項目へのリンクを持つ。レビューでない項目は、レビューへのリンクを持つ。
       review: item.kind === "review" ? null : reviewWithWait(item, allRuns),
       audit: auditLinkOf(auditRequest, deps.repository),
       auditRequestable: auditRequest.kind === "requestable",
-      originItem:
-        item.kind === "review" ? deps.reviewLinks.originItemOf(origin) : null,
+      originItem: originItemOf(item, origin, deps),
       cause: causeOf(item, deps.repository),
       defects:
         flowOf(item.kind) === "implementation"

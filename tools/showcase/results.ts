@@ -226,6 +226,8 @@ function seedAudits(context: ShowcaseContext): void {
       kind: "investigation",
       description: AUDIT_CLEAN_ITEM.description,
       source: "audit",
+      product: "store",
+      repository: STORE_WEB,
       createdAgoMinutes: seed.agoMinutes + 30,
     });
     // 見直すのは、マージした PR である。マージのコミットは、その実行が持つ値を写す。

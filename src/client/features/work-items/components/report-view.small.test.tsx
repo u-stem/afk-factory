@@ -2,7 +2,11 @@ import { describe, expect, test } from "bun:test";
 
 import { renderToStaticMarkup } from "react-dom/server";
 
-import { ReportView } from "@/client/features/work-items/components/report-view";
+import {
+  type DefectAction,
+  type DefectButtonProps,
+  ReportView,
+} from "@/client/features/work-items/components/report-view";
 import type { ReportData } from "@/client/features/work-items/lib/investigation-result";
 
 const REPORT: ReportData = {
@@ -203,10 +207,53 @@ describe("ReportView body", () => {
   });
 });
 
+const SOURCE = {
+  originId: "origin",
+  auditNumber: 12,
+  productId: "p1",
+  repository: "acme/web",
+};
+
+// 渡された値だけを文字にする、見分けるための代わりのボタン。
+function FakeButton({ findingNumber, describedBy }: DefectButtonProps) {
+  return <p>{`足す:${findingNumber}:${describedBy}`}</p>;
+}
+
+const DEFECT: DefectAction = { source: SOURCE, Button: FakeButton };
+
+describe("ReportView defect action", () => {
+  function findingToFix(target: string) {
+    return {
+      title: "【中】境界が抜けている",
+      body: `防げた段: 実装\n直す所: ${target}\n改善案: なし\n\n本文`,
+      references: [],
+    };
+  }
+  const AUDIT_REPORT: ReportData = {
+    ...REPORT,
+    findings: [
+      findingToFix("ファクトリーの仕組み"),
+      findingToFix("プロダクトのコード"),
+    ],
+  };
+
+  test("puts the action only after the findings in the code of the product", () => {
+    const markup = renderToStaticMarkup(
+      <ReportView report={AUDIT_REPORT} defect={DEFECT} />,
+    );
+
+    expect(markup.match(/足す:[^<]*/g)).toEqual(["足す:2:report-finding-1"]);
+  });
+
+  test("puts no action when the report is not an audit with an origin item", () => {
+    expect(render(AUDIT_REPORT)).not.toContain("足す:");
+  });
+});
+
 // 親が描き直されたとき、React が、再び組み立てるかを決めるのに呼ぶ関数。
 function compareProps(
-  before: { report: ReportData },
-  after: { report: ReportData },
+  before: { report: ReportData; defect?: DefectAction },
+  after: { report: ReportData; defect?: DefectAction },
 ): boolean {
   const compare: unknown = Reflect.get(ReportView, "compare");
   if (typeof compare !== "function") throw new Error("ReportView is not memo");
@@ -225,6 +272,21 @@ describe("ReportView re-rendering", () => {
   test("is not built again for a copy of the same report that a reload makes", () => {
     expect(
       compareProps({ report: REPORT }, { report: structuredClone(REPORT) }),
+    ).toBe(true);
+  });
+
+  test("is built again when the defect action appears", () => {
+    expect(
+      compareProps({ report: REPORT }, { report: REPORT, defect: DEFECT }),
+    ).toBe(false);
+  });
+
+  test("is not built again for the same source of defects that a reload makes", () => {
+    expect(
+      compareProps(
+        { report: REPORT, defect: DEFECT },
+        { report: REPORT, defect: { ...DEFECT, source: { ...SOURCE } } },
+      ),
     ).toBe(true);
   });
 

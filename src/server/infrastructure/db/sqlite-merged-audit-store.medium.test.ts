@@ -337,6 +337,22 @@ describe("listCandidates", () => {
   });
 });
 
+describe("findAuditedWorkItem", () => {
+  test("gives the item that made the pull request the audit reviews", () => {
+    addMerge("run-1", { merged: MERGED_AT });
+    addAudit("audit-1", "run-1");
+
+    expect(store().findAuditedWorkItem("audit-1")).toBe("item-run-1");
+  });
+
+  test("gives nothing for an item that is not an audit", () => {
+    addMerge("run-1", { merged: MERGED_AT });
+    addAudit("audit-1", "run-1");
+
+    expect(store().findAuditedWorkItem("item-run-1")).toBeUndefined();
+  });
+});
+
 describe("findCandidate", () => {
   function find(runId = "run-1") {
     return store().findCandidate(runId);
