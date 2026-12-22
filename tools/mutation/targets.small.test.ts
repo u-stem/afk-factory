@@ -53,6 +53,16 @@ describe("selectTargets", () => {
     ).toEqual(["src/client/view.small.test.tsx", "tools/x/b.medium.test.ts"]);
   });
 
+  test("does not run the changed test of the architecture", () => {
+    const changedFiles = [
+      "src/architecture.medium.test.ts",
+      "src/server/domain/a.small.test.ts",
+    ];
+    expect(
+      selectTargets(changed(TARGET), changedFiles, new Set()).testFiles,
+    ).toEqual(["src/server/domain/a.small.test.ts"]);
+  });
+
   test("lists a changed neighbor once", () => {
     const neighbor = "src/server/domain/a.small.test.ts";
     expect(

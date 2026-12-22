@@ -10,11 +10,14 @@ const position = z.object({
 });
 
 const mutantSchema = z.looseObject({
+  status: z.string(),
   mutatorName: z.string(),
+  // 置き換えの文は、schema では任意である。
+  replacement: z.string().optional(),
   location: z.object({ start: position, end: position }),
 });
 
-// 絞り込みに使う欄だけを確かめる。ほかの欄は、そのまま書き出す。
+// 絞り込みと型検査に使う欄だけを確かめる。ほかの欄は、そのまま書き出す。
 const reportSchema = z.looseObject({
   files: z.record(
     z.string(),
@@ -22,7 +25,8 @@ const reportSchema = z.looseObject({
   ),
 });
 
-type Mutant = z.infer<typeof mutantSchema>;
+/** 報告の中の1つの変異。 */
+export type Mutant = z.infer<typeof mutantSchema>;
 
 /** Stryker が書いた報告。 */
 export type MutationReport = z.infer<typeof reportSchema>;
@@ -56,6 +60,24 @@ function isInside(
 }
 
 /**
+ * 残す変異を選び、変異が残らないファイルを落とす。
+ *
+ * @param report 元の報告。
+ * @param keep 残すか。
+ * @returns 選んだ変異だけの報告。
+ */
+export function filterMutants(
+  report: MutationReport,
+  keep: (path: string, mutant: Mutant) => boolean,
+): MutationReport {
+  const files = Object.entries(report.files).flatMap(([path, file]) => {
+    const mutants = file.mutants.filter((mutant) => keep(path, mutant));
+    return mutants.length === 0 ? [] : [[path, { ...file, mutants }] as const];
+  });
+  return { ...report, files: Object.fromEntries(files) };
+}
+
+/**
  * 報告を、変えた行の中に全体が入る変異だけに絞る。除いた種類の変異と、変異が残らないファイルも落とす。
  *
  * @param report Stryker が書いた報告。
@@ -66,17 +88,14 @@ export function narrowReport(
   report: MutationReport,
   lines: ChangedLines,
 ): MutationReport {
-  const files = Object.entries(report.files).flatMap(([path, file]) => {
+  return filterMutants(report, (path, mutant) => {
     const changed = lines.get(path);
-    if (changed === undefined) return [];
-    const mutants = file.mutants.filter(
-      (mutant) =>
-        !EXCLUDED_MUTATORS.includes(mutant.mutatorName) &&
-        isInside(mutant, changed),
+    return (
+      changed !== undefined &&
+      !EXCLUDED_MUTATORS.includes(mutant.mutatorName) &&
+      isInside(mutant, changed)
     );
-    return mutants.length === 0 ? [] : [[path, { ...file, mutants }] as const];
   });
-  return { ...report, files: Object.fromEntries(files) };
 }
 
 /**

@@ -7,6 +7,7 @@
 
 import { runMutation } from "./run";
 import { startStryker } from "./stryker";
+import { startTypecheck } from "./typecheck";
 
 // 起動から終わりまでの上限。ファクトリーが止める5分より短くして、自分で片づけて終わる。
 const TIME_LIMIT_MS = 4 * 60 * 1000;
@@ -46,6 +47,7 @@ async function main(): Promise<number> {
       timeoutMs: TIME_LIMIT_MS - CLEANUP_MS - performance.now(),
       signal: stop.signal,
       startStryker,
+      startTypecheck,
     });
     return 0;
   } catch (error) {

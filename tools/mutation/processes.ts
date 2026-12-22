@@ -78,6 +78,22 @@ export type DescendantWatch = {
 };
 
 /**
+ * 子と、その子孫を止める。止めきれなければ、残りうることを stderr に出す。
+ *
+ * @param child 起こした子。
+ * @param watch 子の子孫の控え。
+ */
+export async function stopTree(
+  child: Bun.Subprocess,
+  watch: DescendantWatch,
+): Promise<void> {
+  if (await watch.stop()) return;
+  // `ps` を読めない環境でも、直の子だけは止める。
+  child.kill("SIGKILL");
+  console.error("Some processes started by this command may still be running.");
+}
+
+/**
  * このプロセスが起こした子と、その子孫を、1秒ごとに控える。
  *
  * 親が先に終わった子孫も止められるよう、pid と起動時刻で覚える。pid が使い回されても、起動時刻が違えば、別のプロセスとして外す。

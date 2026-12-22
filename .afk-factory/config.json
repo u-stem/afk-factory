@@ -16,6 +16,7 @@
       "run": "betterleaks git --config src/server/infrastructure/betterleaks/rules.toml --ignore-file .betterleaksignore --validate=false --analyze=false --redact"
     }
   ],
+  "mutation": { "run": "bun tools/mutation/main.ts" },
   "protectedPaths": [
     "src/server/infrastructure/agent/factory-stage/**",
     "tools/coverage/**",

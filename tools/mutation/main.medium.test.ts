@@ -57,8 +57,13 @@ describe("a finished run", () => {
           "const RANGE = /^\\d+$/;",
           'export const label = () => "changed";',
           "export const isRange = (text: string) => RANGE.test(text);",
+          "export const sizeOf = (text?: string) => (text === undefined ? 0 : text.length);",
           "",
         ].join("\n"),
+        "tsconfig.json": JSON.stringify({
+          compilerOptions: { strict: true, types: [], target: "ESNext" },
+          files: [SOURCE],
+        }),
         ...NO_AUTO_INSTALL,
         "src/server/domain/range.small.test.ts": [
           'import { expect, test } from "bun:test";',
@@ -96,6 +101,22 @@ describe("a finished run", () => {
         replacement: "/^\\d$/",
       }),
     );
+  });
+
+  test("reports no surviving mutant that breaks the types", async () => {
+    // `text === undefined` を `false` か `!==` に変えると、`text.length` が型の誤りになる。テストは `sizeOf` を呼ばない。
+    const read = await createMutationReportFile().read(repo.reportPath);
+    const replacements =
+      read.kind === "report"
+        ? read.mutants
+            .filter((m) => m.location.start.line === 5)
+            .map((m) => m.replacement)
+        : [];
+    expect([
+      replacements.length > 0,
+      replacements.includes("false"),
+      replacements.includes("text !== undefined"),
+    ]).toEqual([true, false, false]);
   });
 
   test("reports no mutants of strings", async () => {
