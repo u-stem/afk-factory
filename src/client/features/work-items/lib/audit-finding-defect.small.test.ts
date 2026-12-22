@@ -121,9 +121,14 @@ describe("productFindingOf", () => {
     ).toEqual(["src/a.ts:1"]);
   });
 
+  test("takes a finding that is to be fixed on both sides", () => {
+    const head = ["防げた段: レビュー", "直す所: 両方", "改善案: なし"];
+
+    expect(productFindingOf(finding({ head }))).toBeDefined();
+  });
+
   test.each([
     ["the factory", "ファクトリーの仕組み"],
-    ["both", "両方"],
     ["an unknown word", "コード"],
   ])("gives nothing for a finding that is to be fixed in %s", (_case, to) => {
     const head = ["防げた段: レビュー", `直す所: ${to}`, "改善案: なし"];

@@ -15,6 +15,7 @@ import { stripHiddenHtml } from "@/server/domain/untrusted-text";
 import { TITLE_MAX_LENGTH } from "@/server/domain/work-item";
 
 const PRODUCT = "プロダクトのコード";
+const FACTORY = "ファクトリーの仕組み";
 
 function finding(
   options: {
@@ -53,10 +54,10 @@ describe("productFindingOf and the words of the server", () => {
   });
 
   test.each(AUDIT_FIX_TARGETS)(
-    "takes the target %s only when it is the product code",
+    "takes the target %s unless it is the factory alone",
     (target) => {
       expect(productFindingOf(finding({ target })) !== undefined).toBe(
-        target === PRODUCT,
+        target !== FACTORY,
       );
     },
   );

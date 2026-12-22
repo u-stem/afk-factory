@@ -18,9 +18,10 @@ test("the action under a finding about the product code opens the add dialog for
     showcasePath("/items/:audit/result"),
     "マージ済みの PR の監査: acme/store-web#105",
   );
-  // 指摘は3件あるが、直す所がプロダクトのコードの指摘は1件だけなので、ボタンは1つである。
-  const action = page.getByRole("button", { name: "不具合の項目を足す" });
-  await expect(action).toHaveCount(1);
+  // 指摘は3件あり、直す所がファクトリーの仕組みだけの1件を除いて、ボタンは2つである。
+  const actions = page.getByRole("button", { name: "不具合の項目を足す" });
+  await expect(actions).toHaveCount(2);
+  const action = actions.last();
 
   await action.press("Enter");
 

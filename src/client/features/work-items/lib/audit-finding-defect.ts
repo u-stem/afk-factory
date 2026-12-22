@@ -32,8 +32,11 @@ const STAGES: ReadonlySet<string> = new Set([
   "該当なし",
 ]);
 
-// 不具合の項目を足せるのは、直す所が、プロダクトのコードだけの指摘である。ファクトリーの側は、改善案で扱う。
-const PRODUCT_TARGET = "プロダクトのコード";
+// 不具合の項目を足せるのは、直す所に、プロダクトのコードを含む指摘である。ファクトリーの側だけの指摘は、改善案で扱う。
+const PRODUCT_TARGETS: ReadonlySet<string> = new Set([
+  "プロダクトのコード",
+  "両方",
+]);
 
 // 「改善案」の行の、読める形。NFKC で畳んだ後の文字で書く。案の番号があるかは、画面は確かめられない。
 const AFTER_WORD = String.raw`(?=$|[\s:()[\]「」『』【】。.,、，])`;
@@ -112,7 +115,7 @@ export function sameDefectSource(
   return JSON.stringify(before) === JSON.stringify(after);
 }
 
-/** 直す所がプロダクトのコードの指摘。 */
+/** 直す所にプロダクトのコードを含む指摘。 */
 export type ProductFinding = {
   /** 重さの印を除いた見出し。 */
   readonly heading: string;
@@ -149,7 +152,7 @@ function readableProposal(value: string): boolean {
   );
 }
 
-// 本文の先頭の空でない3行を読み、直す所がプロダクトのコードなら、3行より後の本文を返す。
+// 本文の先頭の空でない3行を読み、直す所にプロダクトのコードを含むなら、3行より後の本文を返す。
 function bodyAfterHead(body: string): string | undefined {
   const lines = body.split("\n");
   const head = lines
@@ -172,7 +175,7 @@ function bodyAfterHead(body: string): string | undefined {
     last === undefined ||
     stage === undefined ||
     !STAGES.has(stage) ||
-    valueOf(TARGET_LABEL) !== PRODUCT_TARGET ||
+    !PRODUCT_TARGETS.has(valueOf(TARGET_LABEL) ?? "") ||
     proposal === undefined ||
     !readableProposal(proposal)
   ) {
@@ -182,7 +185,7 @@ function bodyAfterHead(body: string): string | undefined {
 }
 
 /**
- * 指摘が、直す所がプロダクトのコードだけの、読める指摘かを調べる。
+ * 指摘が、直す所にプロダクトのコードを含む、読める指摘かを調べる。
  *
  * 読めないのは、見出しの先頭に重さの印がないか、本文の先頭の3行が決まった形でない指摘である。
  *

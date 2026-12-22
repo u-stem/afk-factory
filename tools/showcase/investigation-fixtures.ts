@@ -369,7 +369,7 @@ export type InvestigationOutput =
 const AUDIT_TITLE_PREFIX = "マージ済みの PR の監査: ";
 
 /**
- * 監査の見本の報告。「指摘あり」で、重さ付きの指摘を3件持つ。直す所が「プロダクトのコード」の指摘は、「不具合の項目を足す」が出る。
+ * 監査の見本の報告。「指摘あり」で、重さ付きの指摘を3件持つ。直す所が「プロダクトのコード」か「両方」の指摘は、「不具合の項目を足す」が出る。
  * 指摘の本文の先頭の3行(防げた段、直す所、改善案)は、サーバーの `attributionInstructions`(`src/server/domain/audit-attribution.ts`)が頼む形と同じである。
  */
 const AUDIT_REPORT: FixtureReport = {
