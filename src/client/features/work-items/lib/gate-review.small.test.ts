@@ -296,6 +296,15 @@ describe("approvalEffectOf with requirements that wait with the design", () => {
     ).toContain("決まっていない点（要件1件）は");
   });
 
+  test("leaves out requirements without open questions from the counts", () => {
+    expect(
+      approvalEffectOf(
+        { document: "design", content: { ...DESIGN, openQuestions: ["a"] } },
+        together([]),
+      ),
+    ).toContain("決まっていない点（設計1件）は");
+  });
+
   test("tells about the children between the two", () => {
     expect(
       approvalEffectOf(

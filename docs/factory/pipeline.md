@@ -317,7 +317,7 @@ Issue から足した項目は、着手の前に、ファクトリーがパタ�
     - 大きくなりそうな項目に選ぶ
     - 子に分ける案を出せるのは、このパターンだけである（「設計」）
   - `design_first` は、選ばない
-    - 分けるには、人が確かめる受け入れ条件が要るため
+    - 分けるときの受け持ちを、要件の受け入れ条件で決めるため
   - 値の SSOT は `src/server/domain/pattern-routing.ts` の `ROUTED_PATTERNS` である
 - 判断を待つ項目は、`needsPatternJudgement` が答える
   - 条件は、「パターン」にある

@@ -692,7 +692,7 @@ describe("the verdict", () => {
     expect(judgementOf(repository, "item-a").pattern).toBe(pattern);
   });
 
-  // 予備(1 米ドル、10 分)を払えない上限の項目には、要件と設計の流れを選ばない。
+  // 予備(1米ドル、10分)を払えない上限の項目には、要件と設計の流れを選ばない。
   test.each<[string, ProductRunLimits]>([
     ["budget", { budgetUsd: 1, timeLimitMinutes: null }],
     ["time limit", { budgetUsd: null, timeLimitMinutes: 10 }],

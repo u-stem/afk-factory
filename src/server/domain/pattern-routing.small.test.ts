@@ -221,7 +221,7 @@ describe("routeOf", () => {
     },
   );
 
-  // 予備は、要件と設計で 1 米ドルと 10 分である。それ以下では、要件を書き始められない。
+  // 予備は、要件と設計で1米ドルと10分である。それ以下では、要件を書き始められない。
   test.each<[number, number, RoutedPattern]>([
     [1, 60, "implementation"],
     [1.01, 60, "requirements_design_first"],

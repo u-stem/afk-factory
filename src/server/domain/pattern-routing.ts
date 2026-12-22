@@ -1,4 +1,4 @@
-import { documentsOf, type FlowPattern } from "@/server/domain/flow-pattern";
+import type { FlowPattern } from "@/server/domain/flow-pattern";
 import { documentCap, limitsWhileWriting } from "@/server/domain/gate-document";
 import {
   locksPattern,
@@ -40,16 +40,11 @@ export type PatternFindings = {
  * 実行を始めるときの確かめ(`assertDocumentAffordable`)と、同じ決まりで見る。
  * 書き始められないパターンを選ぶと、実行は必ず金額か時間の上限の失敗になる。
  */
-function affordsDocuments(
-  pattern: FlowPattern,
-  limits: {
-    readonly budgetUsd: number;
-    readonly timeLimitMinutes: number;
-  },
-): boolean {
-  const [first, ...after] = documentsOf(pattern);
-  if (first === undefined) return true;
-  const cap = documentCap(limitsWhileWriting(first, after), {
+function affordsBothDocuments(limits: {
+  readonly budgetUsd: number;
+  readonly timeLimitMinutes: number;
+}): boolean {
+  const cap = documentCap(limitsWhileWriting("requirements", ["design"]), {
     spent: { costUsd: 0, activeMs: 0 },
     left: {
       budgetUsd: limits.budgetUsd,
@@ -78,10 +73,7 @@ export function routeOf(
     readonly timeLimitMinutes: number;
   },
 ): RoutedPattern {
-  if (
-    findings.largeChange &&
-    affordsDocuments("requirements_design_first", limits)
-  ) {
+  if (findings.largeChange && affordsBothDocuments(limits)) {
     return "requirements_design_first";
   }
   return findings.openDecisions || findings.unclearDoneCondition
