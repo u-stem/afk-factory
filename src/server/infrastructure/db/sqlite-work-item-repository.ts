@@ -275,6 +275,19 @@ export function recordStatusChange(
           )
           .run(),
     });
+    // 設計の承認と一緒に承認する要件は、別の実行の行のことがある。
+    const together = change.approval.requirements;
+    if (together !== undefined) {
+      tx.update(runRequirements)
+        .set({ approvedAt: change.at, approvedDigest: together.digest })
+        .where(
+          and(
+            eq(runRequirements.runId, together.runId),
+            isNull(runRequirements.approvedDigest),
+          ),
+        )
+        .run();
+    }
   }
   // 項目が、並んでいる依頼を始められない状態へ移るときは、並んでいる依頼を取り下げる。取り下げは、実行を始めていない依頼にだけ効く。
   if (change.withdrawRequests === true) {
@@ -316,7 +329,7 @@ export function recordStatusChange(
       .run();
   }
   // やり直しで待機中へ戻すときは、ファクトリーがパターンを選び直せるようにする。更新日時は変えない。
-  // 判断の印は、いつも消す。ファクトリーが選んだ既定のパターンも消す。選んだ `requirements_first` と、人の選びは残す。
+  // 判断の印は、いつも消す。ファクトリーが選んだ既定のパターンも消す。選んだ既定でないパターンと、人の選びは残す。
   if (change.resetPatternJudgement === true) {
     tx.update(workItems)
       .set({ patternJudgedAt: null })

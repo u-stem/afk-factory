@@ -46,7 +46,7 @@ import {
  * @param itemKind 作業項目の種別。段階の並びを決める(調査は、準備、調査、報告。レビューは、準備、レビュー、報告)。
  * @param currentPrUrl 右の欄の「PR」に出している PR の URL。出していなければ null。
  * @param shownStopId 入力待ちのカードが見せている止まりの ID(`shownInputRequest`)。その止まりで止まった回には、最後の文へのリンクを置かない。カードが出ていなければ null。
- * @param gate 「要件の確認」「設計の確認」の節が、文書を開いて出している実行の ID と、その文書。その回には、その文書の閉じた行を出さない。出していなければ null。
+ * @param shownDocuments 確認の節が文書を開いて出している、実行の ID と文書の並び。その回には、その文書の閉じた行を出さない。出していなければ空。
  * @param now 今の時刻(エポックからのミリ秒)。進んでいる回の時間に使う。
  */
 export function RunAttempts({
@@ -63,7 +63,7 @@ export function RunAttempts({
   currentPrUrl,
   originNumber,
   shownStopId,
-  gate,
+  shownDocuments,
   now,
 }: {
   itemId: string;
@@ -81,8 +81,8 @@ export function RunAttempts({
   originNumber: number | null;
   /** 入力待ちのカードが見せている止まりの ID。カードが出ていなければ null。 */
   shownStopId: string | null;
-  /** 「要件の確認」「設計の確認」の節が、文書を開いて出している実行の ID と、その文書。出していなければ null。その回には、その文書の閉じた行を重ねて出さない。 */
-  gate: GateShown | null;
+  /** 確認の節が文書を開いて出している、実行の ID と文書の並び。その回には、その文書の閉じた行を重ねて出さない。 */
+  shownDocuments: readonly GateShown[];
   now: number;
 }) {
   // 一番新しい回は、実行を始めていない依頼があればその回、なければ最新の実行である。既定で開くのは、その回だけ。
@@ -128,7 +128,7 @@ export function RunAttempts({
               currentPrUrl={currentPrUrl}
               originNumber={originNumber}
               shownStopId={shownStopId}
-              gate={gate}
+              shownDocuments={shownDocuments}
               now={now}
             />
           ))}

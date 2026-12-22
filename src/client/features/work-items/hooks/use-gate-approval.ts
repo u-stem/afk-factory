@@ -36,6 +36,7 @@ function nextFrame(): Promise<void> {
  * @param document 承認する文書。
  * @param digest 画面が見せた文書の指紋。
  * @param present 節が残っているか(`useIsPresent`)。出ていく間は false。節の中から渡す。
+ * @param requirementsDigest 設計の確認で、一緒に承認する要件の指紋。要件を一緒に見せていなければ undefined。
  * @returns 送る `approve`、送っている間か `approving`、それが少し続いたか `pending`。
  */
 export function useGateApproval(
@@ -44,6 +45,7 @@ export function useGateApproval(
   document: GateDocument,
   digest: string,
   present: boolean,
+  requirementsDigest: string | undefined,
 ) {
   const router = useRouter();
   const [approving, setApproving] = useState(false);
@@ -62,7 +64,13 @@ export function useGateApproval(
     };
     void flight(async () => {
       setApproving(true);
-      const result = await approveGateDocument(document, itemId, runId, digest);
+      const result = await approveGateDocument(
+        document,
+        itemId,
+        runId,
+        digest,
+        requirementsDigest,
+      );
       if (result.ok || result.reason === "not_found") {
         await reload();
       } else if (result.reason === "stale") {
@@ -75,7 +83,7 @@ export function useGateApproval(
         const message =
           reread === undefined
             ? connectionFailureMessage("network")
-            : gateConflictMessage(digest, reread.runs);
+            : gateConflictMessage(digest, reread.runs, requirementsDigest);
         if (message !== undefined) notifyError(message);
       } else {
         notifyError(connectionFailureMessage(result.reason));
@@ -83,7 +91,7 @@ export function useGateApproval(
       await nextFrame();
       if (presentRef.current) setApproving(false);
     });
-  }, [flight, itemId, runId, document, digest, router]);
+  }, [flight, itemId, runId, document, digest, requirementsDigest, router]);
 
   return { approve, approving, pending };
 }

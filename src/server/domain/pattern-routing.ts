@@ -1,4 +1,5 @@
 import type { FlowPattern } from "@/server/domain/flow-pattern";
+import { documentCap, limitsWhileWriting } from "@/server/domain/gate-document";
 import {
   locksPattern,
   routesPattern,
@@ -8,37 +9,73 @@ import {
 /**
  * ファクトリーが、着手の前に項目の文から選んでよいパターン。
  *
- * 実装の流れの項目が選べるパターン(`patternChoicesOf`)の一部である。設計を足すかは、ここで決めない。
+ * 実装の流れの項目が選べるパターン(`patternChoicesOf`)の一部である。
+ * 設計だけを足すパターン(`design_first`)は、選ばない。設計を足すのは、子に分ける案を出せるようにするためで、分けるには要件が要るため。
  */
 export const ROUTED_PATTERNS = [
   "implementation",
   "requirements_first",
+  "requirements_design_first",
 ] as const satisfies readonly FlowPattern[];
 
 export type RoutedPattern = (typeof ROUTED_PATTERNS)[number];
 
 /**
- * 項目の文について、エージェントが答える2つの所見。
+ * 項目の文について、エージェントが答える3つの所見。
  *
- * どちらも、登録の前の確かめの基準(`READINESS_CRITERIA`)と同じ文で答える。同じ文について、2つの判断が食い違わないため。
+ * `openDecisions` と `unclearDoneCondition` は、登録の前の確かめの基準(`READINESS_CRITERIA`)と同じ文で答える。同じ文について、2つの判断が食い違わないため。
  */
 export type PatternFindings = {
   /** 文が、結果を変える決めごとを開いたままにしていて、まともな既定がない。「決めること」の節に、決まっていない点がある場合も含む。 */
   readonly openDecisions: boolean;
   /** 何ができれば終わりかを、文から推測できない。 */
   readonly unclearDoneCondition: boolean;
+  /** 文だけから、1つの PR では大きくなりすぎると読める。 */
+  readonly largeChange: boolean;
 };
+
+/**
+ * 要件と設計の両方を書く流れを、項目の実行の上限で書き始められるかを答える。
+ *
+ * 実行を始めるときの確かめ(`assertDocumentAffordable`)と、同じ決まりで見る。
+ * 書き始められないパターンを選ぶと、実行は必ず金額か時間の上限の失敗になる。
+ */
+function affordsBothDocuments(limits: {
+  readonly budgetUsd: number;
+  readonly timeLimitMinutes: number;
+}): boolean {
+  const cap = documentCap(limitsWhileWriting("requirements", ["design"]), {
+    spent: { costUsd: 0, activeMs: 0 },
+    left: {
+      budgetUsd: limits.budgetUsd,
+      timeMs: limits.timeLimitMinutes * 60_000,
+    },
+  });
+  return cap.kind === "cap";
+}
 
 /**
  * 所見から、項目が通るパターンを決める。
  *
- * どちらかの所見があれば、人が要件を承認してから実装するパターンを選ぶ。
- * どちらもなければ、実装から始める既定のパターンを選ぶ。設計を足すかは、ここで決めない。
+ * 大きくなりそうなら、ほかの所見によらず、要件と設計を書くパターンを選ぶ。子に分ける案を出せるのは、この流れだけのため。
+ * ただし、項目の実行の上限が、要件と設計の予備を払えないときは、大きくないものとして選ぶ。
+ * 大きくないときは、どちらかの所見があれば、人が要件を承認してから実装するパターンを選ぶ。
+ * どれもなければ、実装から始める既定のパターンを選ぶ。
  *
  * @param findings エージェントの所見。
+ * @param limits 項目の実行に効く上限(プロダクトの上書きを重ねた値)。
  * @returns 選ぶパターン。
  */
-export function routeOf(findings: PatternFindings): RoutedPattern {
+export function routeOf(
+  findings: PatternFindings,
+  limits: {
+    readonly budgetUsd: number;
+    readonly timeLimitMinutes: number;
+  },
+): RoutedPattern {
+  if (findings.largeChange && affordsBothDocuments(limits)) {
+    return "requirements_design_first";
+  }
   return findings.openDecisions || findings.unclearDoneCondition
     ? "requirements_first"
     : "implementation";

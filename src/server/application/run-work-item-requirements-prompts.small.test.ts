@@ -494,6 +494,18 @@ describe("requirementsForDesign", () => {
     );
   });
 
+  test("tells to design for the recommended choices of requirements that nobody approved yet", () => {
+    expect(
+      lines({ ...REQUIREMENTS, openQuestions: ["Which order?"] }),
+    ).toContain(
+      "要件が選択肢を勧めている点は、その勧めた選択肢を前提に設計してください。",
+    );
+  });
+
+  test("tells not to call requirements approved in the handling of a conflict before the approval", () => {
+    expect(lines(REQUIREMENTS)).not.toContain("承認した要件");
+  });
+
   test("tells not to rewrite or widen the requirements", () => {
     expect(lines(REQUIREMENTS)).toContain(
       "要件を書き直したり、広げたりしないでください。",

@@ -38,7 +38,8 @@ export const LIMITS: Readonly<Record<TargetName, number>> = {
   REVIEW_EXECUTE_CONTINUE_PROMPT: 300,
   reviewReportPrompt: 4_900,
   readinessPrompt: 1_300,
-  patternRoutingPrompt: 900,
+  // 大きくなりそうかの問いと目安を足したので上げた。ファクトリーが選んだ項目を、子に分ける流れへ回すのに要る。
+  patternRoutingPrompt: 1_100,
   mergedAuditText: 4_300,
   auditProposalDraft: 400,
   childDescription: 200,

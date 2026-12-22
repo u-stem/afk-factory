@@ -365,4 +365,19 @@ describe("the choice to leave it to the factory", () => {
       rowsOf(render(null)).map(textOf),
     );
   });
+
+  test("shows one conditional approval, after the design, for both documents chosen by the factory", () => {
+    const text = textOf(renderWithChoice(true, "requirements_design_first"));
+
+    expect(text.match(/(必要なら)?人の承認/g)).toEqual(["必要なら人の承認"]);
+  });
+
+  test("shows both approvals once a human takes over the same pattern", () => {
+    const text = textOf(renderWithChoice(false, "requirements_design_first"));
+
+    expect(text.match(/(必要なら)?人の承認/g)).toEqual([
+      "人の承認",
+      "人の承認",
+    ]);
+  });
 });

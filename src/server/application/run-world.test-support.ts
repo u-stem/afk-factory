@@ -130,6 +130,7 @@ export type RunWorldOptions = {
  * @param db 本物の保存先。
  * @param options 偽の世界の設定。
  * @returns `startNext` は着手の確かめを1回流す。`settled` は、始めた実行がすべて終わるのを待つ。
+ *   `runWorkItem` は、着手の確かめを通さずに、実行を1回流す。
  *   `pullRequestHead` は、偽の GitHub の PR の先頭。push で動く。`pushes` は、push した向き先とコミット。
  */
 export function createRunWorld(db: AppDatabase, options: RunWorldOptions) {
@@ -379,5 +380,7 @@ export function createRunWorld(db: AppDatabase, options: RunWorldOptions) {
     },
     pullRequestHead: () => head.current,
     pushes,
+    /** 着手の確かめを通さずに、実行を1回流す。着手を自分で組むテストが使う。 */
+    runWorkItem,
   };
 }

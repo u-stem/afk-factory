@@ -6,12 +6,16 @@ import { Button } from "@/client/components/ui/button";
 import { GateDocumentContent } from "@/client/features/work-items/components/gate-document-view";
 import { useGateApproval } from "@/client/features/work-items/hooks/use-gate-approval";
 import { useSplitDisclosure } from "@/client/features/work-items/hooks/use-split-disclosure";
-import { approvalEffectOf } from "@/client/features/work-items/lib/gate-review";
+import {
+  approvalEffectOf,
+  type UnapprovedRequirements,
+} from "@/client/features/work-items/lib/gate-review";
 import { usePrefersReducedMotion } from "@/client/hooks/use-reduced-motion";
 import { MOTION_BUTTON_TRANSITION, tapMotion } from "@/client/lib/motion";
 import { cn } from "@/client/lib/utils";
 import {
   approveLabelOf,
+  COMBINED_GATE_TEXTS,
   GATE_DOCUMENT_TEXTS,
   REDO_FROM_REQUIREMENTS_TEXTS,
 } from "@/shared/gate-document-text";
@@ -29,20 +33,24 @@ import type { Gate } from "@/shared/gate-review";
  * このボタンは、やり直しの上限に達していれば(`content.redoable` が偽)、出さない。ボタンは、承認が主で、やり直しは副である。
  * 設計の確認には、要件が間違っていたときのために、いちばん控えめな「要件からやり直す」を添える。要件と設計を、続けて書き直させる。
  * このボタンは、頼めないとき(`onRedoFromRequirements` が undefined)は、出さない。
+ * 承認のない要件がある設計の確認(要件と設計の門をまとめた流れ)は、要件と設計を、この順に開いて出し、文書の名前を小見出しにする。
+ * 承認のボタンは1つで、両方を承認する。
  * 文書を退けるときは、作業項目を中止する。
  * 出ていく間は、触れなくする(`inert`)。押したボタンが消える前に、フォーカスが行き場を失ったと分かるようにするため。
  *
- * @param props `itemId` は作業項目の ID。`gate` は、止めた実行と、その文書(`gateOf`)。`acceptanceCriteria` は、設計が前提にした要件の受け入れ条件(`criteriaOfDesign`)。`onRedo` は、「要件をやり直す」「設計をやり直す」を押したときに、ダイアログを開く関数。`onRedoFromRequirements` は、「要件からやり直す」を押したときに、ダイアログを開く関数。undefined のときは、その操作を出さない。
+ * @param props `itemId` は作業項目の ID。`gate` は、止めた実行と、その文書(`gateOf`)。`requirements` は、設計と一緒に承認する要件(`unapprovedRequirementsOf`)で、なければ undefined。`acceptanceCriteria` は、設計が前提にした要件の受け入れ条件(`criteriaOfDesign`)。`onRedo` は、「要件をやり直す」「設計をやり直す」を押したときに、ダイアログを開く関数。`onRedoFromRequirements` は、「要件からやり直す」を押したときに、ダイアログを開く関数。undefined のときは、その操作を出さない。
  */
 export function GateReviewSection({
   itemId,
   gate,
+  requirements,
   acceptanceCriteria,
   onRedo,
   onRedoFromRequirements,
 }: {
   itemId: string;
   gate: Gate<{ readonly id: string }>;
+  requirements: UnapprovedRequirements | undefined;
   acceptanceCriteria: readonly string[];
   onRedo: () => void;
   onRedoFromRequirements: (() => void) | undefined;
@@ -51,7 +59,7 @@ export function GateReviewSection({
   const present = useIsPresent();
   const reduceMotion = usePrefersReducedMotion();
   const texts = GATE_DOCUMENT_TEXTS[gate.document];
-  const effect = approvalEffectOf(gate);
+  const effect = approvalEffectOf(gate, requirements);
   const disclosure = useSplitDisclosure();
   const approval = useGateApproval(
     itemId,
@@ -59,6 +67,7 @@ export function GateReviewSection({
     gate.document,
     gate.content.digest,
     present,
+    requirements?.content.digest,
   );
   return (
     // 回の並びとの間(pb-9)は、高さが動く箱の中に持たせる。知らせの帯と同じ。
@@ -68,10 +77,36 @@ export function GateReviewSection({
       inert={!present}
       className="pb-9"
     >
-      <h2 id={headingId} className="text-sm font-medium">
-        {texts.heading}
+      {/* 要件と設計を一緒に出すときは、すぐ下の「要件」「設計」が見出しになるので、読み上げにだけ残す。 */}
+      <h2
+        id={headingId}
+        className={
+          requirements === undefined ? "text-sm font-medium" : "sr-only"
+        }
+      >
+        {requirements === undefined
+          ? texts.heading
+          : COMBINED_GATE_TEXTS.heading}
       </h2>
-      <div className="mt-2">
+      {requirements !== undefined && (
+        <div>
+          <h3 className="text-sm font-medium">
+            {GATE_DOCUMENT_TEXTS.requirements.label}
+          </h3>
+          <GateDocumentContent
+            document="requirements"
+            content={requirements.content}
+            acceptanceCriteria={acceptanceCriteria}
+            disclosure={disclosure}
+          />
+        </div>
+      )}
+      <div
+        className={requirements === undefined ? "mt-2" : "mt-2 border-t pt-3"}
+      >
+        {requirements !== undefined && (
+          <h3 className="text-sm font-medium">{texts.label}</h3>
+        )}
         <GateDocumentContent
           {...gate}
           acceptanceCriteria={acceptanceCriteria}

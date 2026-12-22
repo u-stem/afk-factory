@@ -7,7 +7,7 @@ export type PatternRoutingAnswer = {
   readonly reason: string | null;
 };
 
-/** エージェントに、項目の文から2つの所見を答えさせるときの、結果の形。 */
+/** エージェントに、項目の文から3つの所見を答えさせるときの、結果の形。 */
 export type PatternRoutingFormat = {
   /** エージェントに渡す JSON Schema の文字列。 */
   readonly jsonSchema: string;

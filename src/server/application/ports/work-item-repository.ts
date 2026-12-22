@@ -66,6 +66,7 @@ type CleanupChange =
  *   - 要件か設計の門の「この要件で進める」「この設計で進める」で渡す。承認だけが書けて、状態の履歴と「再開」の要求が書けない状態を残さないため
  *   - 承認は1回だけ書き、書いたら変えない。承認がすでにあるか、実行にその文書がなければ、承認には何も書かない
  *   - 指紋が今の文書と合うかは、呼ぶ側が確かめる(`documentApproved`)
+ *   - `approval.requirements` があれば、設計の承認と一緒に、その実行(`runId`)の要件にも承認を書く。要件と設計の門をまとめた流れで渡す。要件の行は、設計と別の実行のことがある
  * - `withdrawRequests`: 真なら、状態と同じトランザクションで、項目の並んでいる修正依頼を取り下げる(`at` を取り下げた時刻にする)
  *   - 項目が完了、中止、待機中へ移るときに渡す。そこから先は、並んでいる依頼を始められないため
  * - `inputRequests`: 状態と同じトランザクションで、項目の開いた止まり(続きの実行も、閉じた時刻もない止まり)に当てる変更
@@ -81,7 +82,7 @@ type CleanupChange =
  *   - 渡さなければ、書き直さない
  * - `resetPatternJudgement`: 真なら、状態と同じトランザクションで、ファクトリーがパターンを選び直せるようにする
  *   - 判断の印(`patternJudgedAt`)を null に戻す。ファクトリーが選んだパターンが、既定のパターン(`implementation`)なら、選び手と理由も null に戻す
- *   - ファクトリーが選んだ `requirements_first` は残す。やり直しても、要件の確認が要る項目は変わらないため。人が選んだパターンには触れない
+ *   - ファクトリーが選んだ `requirements_first` と `requirements_design_first` は残す。やり直しても、要件や大きさの見立ては変わらないため。人が選んだパターンには触れない
  *   - 更新日時は変えない。失敗か中止から待機中へやり直すときに渡す
  * - `closeIssue`: 真なら、状態と同じトランザクションで、項目の元の Issue を閉じる予定を足す(`at` を、人が閉じると選んだ時刻にする)
  *   - 変更不要で完了にするときに、人が「元の Issue も閉じる」を選んだなら渡す。GitHub への書き込みは、ここではしない。背景の回が行う
@@ -99,6 +100,10 @@ export type StatusChange = {
   readonly approval?: {
     readonly document: GateDocument;
     readonly digest: string;
+    readonly requirements?: {
+      readonly runId: string;
+      readonly digest: string;
+    };
   };
   readonly withdrawRequests?: boolean;
   readonly auditSightings?: readonly AuditSighting[];
@@ -419,9 +424,8 @@ export interface WorkItemRepository {
     }[];
     readonly change: StatusChange & {
       readonly runId: string;
-      readonly approval: {
+      readonly approval: NonNullable<StatusChange["approval"]> & {
         readonly document: "design";
-        readonly digest: string;
       };
     };
   }): boolean;

@@ -1194,9 +1194,10 @@
     - 区切り方は、登録の前の確かめと同じである
   - 2つの基準の文は、登録の前の確かめと同じ文を使う（`READINESS_CRITERIA`）
     - 置き場は、`src/server/application/work-item-readiness-prompts.ts` である
+  - 大きくなりそうかの目安は、`SPLIT_GUIDE`（`src/server/domain/work-item-split.ts`）の値を使う
 - 答えの形の SSOT は `PATTERN_ROUTING_FORMAT` である
   - 置き場は、`src/server/infrastructure/agent/pattern-routing.ts` である
-  - 答えは、2つの真偽と、1文の理由である
+  - 答えは、3つの真偽と、1文の理由である
   - 余計な項目と、型の違う答えは、決まった形でないものとして扱い、やり直さない
 - モデルと effort は、起動の目的 `readiness` で選ぶ
   - 判断のための設定は、足さない
