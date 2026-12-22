@@ -1,5 +1,4 @@
-import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
-import type { CallToolResult } from "@modelcontextprotocol/sdk/types.js";
+import { type CallToolResult, McpServer } from "@modelcontextprotocol/server";
 import { Hono } from "hono";
 import { z } from "zod";
 
@@ -164,7 +163,7 @@ Model names in metrics are values sent by an agent run, limited in characters an
 Products, repositories, budgets, limits, CI decisions and pull request approvals are managed only on the user's screen and are not available here.
 Auto-run can be stopped here, but only the user can start it.
 The result text of an investigation is written by the agent and is never returned here; the user reads it on the screen.
-A failed call is an isError result. When the factory refuses, its text is JSON ({"error":…} or {"errors":…}), and a refused action on a work item also tells the current status of the item; an invalid input, an unknown tool and an internal error are plain text, so check that the text starts with "{" before parsing it.`;
+A failed call is an isError result, except a call of a tool that does not exist, which is a JSON-RPC error. When the factory refuses, the text of the result is JSON ({"error":…} or {"errors":…}), and a refused action on a work item also tells the current status of the item; an invalid input and an internal error are plain text, so check that the text starts with "{" before parsing it.`;
 
 const NOT_FOUND = { error: "Not Found" } as const;
 
@@ -245,10 +244,10 @@ const ITEM_REF = z
 
 type ItemRef = z.infer<typeof ITEM_REF>;
 
-const idInput = { id: ITEM_REF };
+const idInput = z.object({ id: ITEM_REF });
 
 // 想定した失敗。API の 400、404、409 と同じ情報を、`isError` の結果で返す。
-// 構造化した内容は付けない。`outputSchema` は成功の形で、SDK のクライアントは、構造化した内容があれば、失敗でもそれで検査するため。
+// 構造化した内容は付けない。`outputSchema` は成功の形で、v1 の SDK で作ったクライアントは、構造化した内容があれば、失敗でもそれで検査するため。
 function failure(body: Record<string, unknown>): CallToolResult {
   return {
     content: [{ type: "text", text: JSON.stringify(body) }],
@@ -442,7 +441,7 @@ const repositoryInput = z
   .describe("owner/name of one of the product's repositories.");
 
 // 追加の入力。種別は、省くと既定(`feature`)にする。CLI と同じである。
-const addInput = {
+const addInput = z.object({
   title: titleInput,
   kind: kindInput
     .default(DEFAULT_WORK_ITEM_KIND)
@@ -468,16 +467,16 @@ const addInput = {
     .describe(
       "The work item that caused this bug. Only a bug item can have one. Omit it if unknown.",
     ),
-};
+});
 
 // 確かめの入力。追加の入力から、保留の指定を除いたもの。何も足さないので、保留は意味を持たない。
-const checkInput = {
-  title: addInput.title,
-  kind: addInput.kind,
-  description: addInput.description,
-  productId: addInput.productId,
-  repository: addInput.repository,
-};
+const checkInput = z.object({
+  title: addInput.shape.title,
+  kind: addInput.shape.kind,
+  description: addInput.shape.description,
+  productId: addInput.shape.productId,
+  repository: addInput.shape.repository,
+});
 
 // 変更の入力。API の変更と同じ定義に、ツールの入力の決まりを重ねる。項目を1つも送らない入力は、その定義が断る。
 const updateInput = updateWorkItemBody.safeExtend({
@@ -555,14 +554,14 @@ const metricsSeriesInput = metricsSeriesQuery.safeExtend({
 });
 
 // 一覧の絞り込み。状態は複数を渡せ、どれかに当たる項目を返す。
-const listInput = {
+const listInput = z.object({
   status: z
     .array(z.enum(UNFINISHED_WORK_ITEM_STATUSES))
     .min(1)
     .optional()
     .describe("Only items in one of these statuses."),
   productId: entityId.optional().describe("Only items of this product."),
-};
+});
 
 /**
  * ツールを登録する。ツール、ユースケース、結果と失敗の対応は、ここに並べる。
@@ -660,7 +659,7 @@ function registerTools(
     {
       title: "List finished work items",
       description: `List the finished work items (done or canceled), newest first. hasMore tells whether older items exist; pass nextCursor back as cursor, with the same productId, to get them. ${USER_WRITTEN}`,
-      inputSchema: {
+      inputSchema: z.object({
         limit: finishedQuery.limit.describe("How many items to return."),
         productId: finishedQuery.productId.describe(
           "Only the items of this product.",
@@ -670,7 +669,7 @@ function registerTools(
           .describe(
             "nextCursor of the former call, to get the items older than it.",
           ),
-      },
+      }),
       outputSchema: finishedList,
       annotations: READ_ONLY,
     },
@@ -835,13 +834,13 @@ function registerTools(
       outputSchema: readinessResult,
       annotations: STARTS_WORK_EACH_TIME,
     },
-    (input, extra) =>
+    (input, ctx) =>
       respond(async () => {
-        // 接続が切れても、状態を持たない入口では、`extra.signal` は出ない(取り消しの通知は、別のサーバーに届く)。
+        // 接続が切れても、状態を持たない入口では、`ctx.mcpReq.signal` は出ない(取り消しの通知は、別のサーバーに届く)。
         // 切れたことは、要求の合図(`httpSignal`)で知り、両方のどちらかが出たら、エージェントを止める。
         const result = await useCases.checkWorkItemReadiness(
           input,
-          AbortSignal.any([extra.signal, httpSignal]),
+          AbortSignal.any([ctx.mcpReq.signal, httpSignal]),
         );
         if (result.ok) {
           return success(readinessResult, toReadinessResponse(result.value));
@@ -887,12 +886,12 @@ function registerTools(
       title: "Move a work item",
       description:
         "Change the order of the queue. Items nearer the top start first. The item is put right after the item afterId; afterId null puts it at the top.",
-      inputSchema: {
-        ...idInput,
+      inputSchema: z.object({
+        ...idInput.shape,
         afterId: ITEM_REF.nullable().describe(
           "The item that comes right before it (number or UUID), or null for the top.",
         ),
-      },
+      }),
       outputSchema: acknowledged,
       annotations: WRITE,
     },
@@ -940,11 +939,11 @@ function registerTools(
       title: "Restore a deleted work item",
       description:
         "Bring back a work item deleted with delete_work_item, at its former place in the queue. The item is named by the full UUID that delete_work_item was called with, not by number: deleted items have no number to use.",
-      inputSchema: {
+      inputSchema: z.object({
         id: entityId.describe(
           "Full UUID of the deleted work item (a number is not accepted).",
         ),
-      },
+      }),
       outputSchema: acknowledged,
       annotations: STARTS_WORK,
     },

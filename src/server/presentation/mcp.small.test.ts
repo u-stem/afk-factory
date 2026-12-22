@@ -8,8 +8,10 @@ import {
   test,
 } from "bun:test";
 
-import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
-import { WebStandardStreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/webStandardStreamableHttp.js";
+import {
+  McpServer,
+  WebStandardStreamableHTTPServerTransport,
+} from "@modelcontextprotocol/server";
 import { z } from "zod";
 
 import type { WorkItemDetail } from "@/server/application/get-work-item";
@@ -701,6 +703,16 @@ const toolList = z.object({
   ),
 });
 
+const dialects = z.object({
+  tools: z.array(
+    z.object({
+      // 入力のないツールの形には、方言の指定がない。
+      inputSchema: z.object({ $schema: z.string().optional() }),
+      outputSchema: z.object({ $schema: z.string() }),
+    }),
+  ),
+});
+
 async function listTools() {
   const { useCases } = fakeUseCases();
   const response = await rpc(useCases, "tools/list");
@@ -1096,6 +1108,22 @@ describe("tools/list", () => {
     const tools = await listTools();
 
     expect(tools.filter((tool) => (tool.title ?? "") === "")).toEqual([]);
+  });
+
+  // Claude の API は、2020-12 の JSON Schema を受ける。
+  test("declares the dialect of every schema as JSON Schema 2020-12", async () => {
+    const { useCases } = fakeUseCases();
+
+    const response = await rpc(useCases, "tools/list");
+
+    const { tools } = dialects.parse(await resultOf(response));
+    const declared = tools.flatMap((tool) => [
+      tool.inputSchema.$schema,
+      tool.outputSchema.$schema,
+    ]);
+    expect(
+      new Set(declared.filter((dialect) => dialect !== undefined)),
+    ).toEqual(new Set(["https://json-schema.org/draft/2020-12/schema"]));
   });
 
   test("declares an output schema for every tool", async () => {
@@ -4041,12 +4069,25 @@ describe("tools/call: failures", () => {
     expect(result.content[0]?.text).toContain("id");
   });
 
-  test("returns an error for a tool that does not exist", async () => {
+  test("returns an input error as plain text", async () => {
     const { useCases } = fakeUseCases();
 
-    const result = await callTool(useCases, "drop_database");
+    const result = await callTool(useCases, "delete_work_item", { id: "x" });
 
-    expect(result.isError).toBe(true);
+    expect(result.content[0]?.text).toStartWith("Input validation error: ");
+  });
+
+  test("answers a call of a tool that does not exist with a JSON-RPC error", async () => {
+    const { useCases } = fakeUseCases();
+
+    const response = await rpc(useCases, "tools/call", {
+      name: "drop_database",
+      arguments: {},
+    });
+
+    expect(await response.json()).toMatchObject({
+      error: { code: -32602, message: "Tool drop_database not found" },
+    });
   });
 });
 
@@ -4282,6 +4323,31 @@ describe("a request that is not a plain call", () => {
     });
 
     expect(response.status).toBe(400);
+  });
+
+  // 利用者の側のクライアントが求める版を、SDK を上げたときに落とさない。
+  test.each(["2024-11-05", "2025-03-26", "2025-06-18", "2025-11-25"])(
+    "answers initialize with the protocol version %s the client asks for",
+    async (protocolVersion) => {
+      const { useCases } = fakeUseCases();
+
+      const response = await rpc(useCases, "initialize", {
+        protocolVersion,
+        capabilities: {},
+        clientInfo: { name: "test", version: "1" },
+      });
+
+      expect(await resultOf(response)).toMatchObject({ protocolVersion });
+    },
+  );
+
+  // 新しい版のクライアントは、この答えを見て、`initialize` に切り替える。
+  test("answers server/discover as a method it does not have", async () => {
+    const { useCases } = fakeUseCases();
+
+    const response = await rpc(useCases, "server/discover");
+
+    expect(await response.json()).toMatchObject({ error: { code: -32601 } });
   });
 
   test("says that the list of tools never changes", async () => {

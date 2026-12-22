@@ -1,6 +1,8 @@
-import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
-import { WebStandardStreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/webStandardStreamableHttp.js";
-import { ErrorCode } from "@modelcontextprotocol/sdk/types.js";
+import {
+  type McpServer,
+  ProtocolErrorCode,
+  WebStandardStreamableHTTPServerTransport,
+} from "@modelcontextprotocol/server";
 import { z } from "zod";
 
 import { loggableError } from "@/server/application/loggable-error";
@@ -15,6 +17,9 @@ export type StatelessMcpOptions = {
    */
   readonly liftIdleTimeout?: ((request: Request) => void) | undefined;
 };
+
+// 時間の上限を超えた誤りの番号。仕様の番号ではなく、SDK の定数にもないので、ここに持つ。
+const REQUEST_TIMEOUT_CODE = -32001;
 
 /**
  * JSON-RPC の誤りの応答。`id` は、要求の `id` が分かるときだけ入れる。
@@ -57,7 +62,7 @@ async function readJsonRpcBody(
       ok: false,
       response: jsonRpcError(
         400,
-        ErrorCode.ParseError,
+        ProtocolErrorCode.ParseError,
         "Parse error: Invalid JSON",
       ),
     };
@@ -67,7 +72,7 @@ async function readJsonRpcBody(
       ok: false,
       response: jsonRpcError(
         400,
-        ErrorCode.InvalidRequest,
+        ProtocolErrorCode.InvalidRequest,
         "Invalid Request: batches are not supported",
       ),
     };
@@ -127,7 +132,7 @@ export async function serveStatelessMcp(
         resolve(
           jsonRpcError(
             504,
-            ErrorCode.RequestTimeout,
+            REQUEST_TIMEOUT_CODE,
             "Request timed out",
             id.success ? id.data.id : null,
           ),
