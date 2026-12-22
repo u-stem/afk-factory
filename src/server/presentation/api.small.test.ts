@@ -20,6 +20,7 @@ import type {
   SettingChangeList,
   SettingChangeListQuery,
 } from "@/server/application/list-setting-changes";
+import { failedQuery } from "@/server/application/loggable-error.test-support";
 import type { Run } from "@/server/application/ports/run-repository";
 import type { AuditProposalReport } from "@/server/domain/audit-proposal";
 import type { GithubEntryOrigin } from "@/server/domain/change-request";
@@ -761,6 +762,7 @@ describe("GET /api/work-items", () => {
             inputState: null,
             findingFixWait: null,
             findingFixOrigin: null,
+            reviewResultWait: null,
             stopResume: "none",
             effectiveRepository: null,
           },
@@ -797,6 +799,7 @@ describe("GET /api/work-items", () => {
             inputState: null,
             findingFixWait: null,
             findingFixOrigin: null,
+            reviewResultWait: null,
             repository: null,
           },
         ],
@@ -834,6 +837,7 @@ describe("GET /api/work-items", () => {
             inputState: null,
             findingFixWait: null,
             findingFixOrigin: null,
+            reviewResultWait: null,
             stopResume: "none",
             effectiveRepository: null,
           },
@@ -891,6 +895,7 @@ describe("GET /api/work-items", () => {
             inputState: null,
             findingFixWait: null,
             findingFixOrigin: null,
+            reviewResultWait: null,
             stopResume: "none",
             effectiveRepository: "acme/blog",
           },
@@ -942,6 +947,7 @@ describe("GET /api/work-items", () => {
             inputState: null,
             findingFixWait: null,
             findingFixOrigin: null,
+            reviewResultWait: null,
             repository: "acme/blog",
           },
         ],
@@ -983,6 +989,7 @@ describe("GET /api/work-items", () => {
             inputState: null,
             findingFixWait: null,
             findingFixOrigin: null,
+            reviewResultWait: null,
             stopResume: "will_resume",
             effectiveRepository: "acme/blog",
           },
@@ -1027,6 +1034,7 @@ describe("GET /api/work-items", () => {
             inputState: null,
             findingFixWait: null,
             findingFixOrigin: null,
+            reviewResultWait: null,
             stopResume: "none",
           },
         ],
@@ -1072,6 +1080,7 @@ describe("GET /api/work-items", () => {
             inputState: null,
             findingFixWait: null,
             findingFixOrigin: null,
+            reviewResultWait: null,
             stopResume: "none",
           },
         ],
@@ -1114,6 +1123,7 @@ describe("GET /api/work-items", () => {
             inputState: null,
             findingFixWait: null,
             findingFixOrigin: null,
+            reviewResultWait: null,
             stopResume: "none",
             effectiveRepository: null,
           },
@@ -1182,6 +1192,7 @@ describe("GET /api/work-items/done", () => {
               inputState: null,
               findingFixWait: null,
               findingFixOrigin: null,
+              reviewResultWait: null,
               stopResume: "none",
             },
           ],
@@ -1222,6 +1233,7 @@ describe("GET /api/work-items/done", () => {
             inputState: null,
             findingFixWait: null,
             findingFixOrigin: null,
+            reviewResultWait: null,
           },
         ],
         hasMore: true,
@@ -1245,13 +1257,47 @@ describe("GET /api/work-items/done", () => {
     expect(queries).toEqual([{ limit: 100, productId: ANCHOR }]);
   });
 
+  test("passes the request to leave reviews and audits out", async () => {
+    const { useCases, queries } = setUp();
+
+    await send(useCases, "/api/work-items/done?excludeReviewsAndAudits=true");
+
+    expect(queries).toEqual([
+      { limit: 50, productId: undefined, excludeReviewsAndAudits: true },
+    ]);
+  });
+
+  test("passes the search words", async () => {
+    const { useCases, queries } = setUp();
+
+    await send(useCases, "/api/work-items/done?search=csv%20export&limit=8");
+
+    expect(queries).toEqual([
+      { limit: 8, productId: undefined, search: "csv export" },
+    ]);
+  });
+
+  test("accepts a search of the maximum length", async () => {
+    const { useCases, queries } = setUp();
+
+    await send(useCases, `/api/work-items/done?search=${"a".repeat(200)}`);
+
+    expect(queries).toHaveLength(1);
+  });
+
   test.each([
     ["zero", "limit=0", "limit"],
+    ["search over the maximum", `search=${"a".repeat(201)}`, "search"],
     ["negative", "limit=-1", "limit"],
     ["fraction", "limit=1.5", "limit"],
     ["not a number", "limit=many", "limit"],
     ["over the maximum", "limit=1001", "limit"],
     ["product not an id", "productId=store", "productId"],
+    [
+      "exclusion not true",
+      "excludeReviewsAndAudits=false",
+      "excludeReviewsAndAudits",
+    ],
   ])("rejects a malformed query (%s)", async (_case, query, field) => {
     const { useCases } = setUp();
 
@@ -1308,6 +1354,7 @@ describe("GET /api/work-items/:id", () => {
         rereviewPending: null,
         relabelKept: false,
         findingFixWait: null,
+        reviewResultWait: null,
         review: null,
         audit: null,
         auditRequestable: false,
@@ -1363,6 +1410,7 @@ describe("GET /api/work-items/:id", () => {
         rereviewPending: null,
         relabelKept: false,
         findingFixWait: null,
+        reviewResultWait: null,
         review: null,
         audit: null,
         auditRequestable: false,
@@ -1419,6 +1467,7 @@ describe("GET /api/work-items/:id", () => {
       rereviewPending: null,
       relabelKept: false,
       findingFixWait: null,
+      reviewResultWait: null,
       review: null,
       audit: null,
       auditRequestable: false,
@@ -1519,6 +1568,7 @@ describe("GET /api/work-items/:id", () => {
         rereviewPending: null,
         relabelKept: false,
         findingFixWait: null,
+        reviewResultWait: null,
         review: null,
         audit: null,
         auditRequestable: false,
@@ -1588,6 +1638,7 @@ describe("GET /api/work-items/:id", () => {
         rereviewPending: null,
         relabelKept: false,
         findingFixWait: null,
+        reviewResultWait: null,
         review: null,
         audit: null,
         auditRequestable: false,
@@ -1651,6 +1702,15 @@ describe("GET /api/work-items/:id", () => {
       overrides: { findingFixWait: "fix_running" as const },
       expected: { findingFixWait: "fix_running" },
     },
+    {
+      name: "the wait of a pull request for its review",
+      overrides: {
+        reviewResultWait: { stage: "reviewing" as const, reviewNumber: 9 },
+      },
+      expected: {
+        reviewResultWait: { stage: "reviewing", reviewNumber: 9 },
+      },
+    },
   ])("returns $name", async ({ overrides, expected }) => {
     const useCases = fakeUseCases({
       getWorkItem: (id) => ({
@@ -1684,6 +1744,7 @@ describe("GET /api/work-items/:id", () => {
         rereviewPending: null,
         relabelKept: false,
         findingFixWait: null,
+        reviewResultWait: null,
         review: null,
         audit: null,
         auditRequestable: false,
@@ -1779,6 +1840,7 @@ describe("GET /api/work-items/:id", () => {
         rereviewPending: null,
         relabelKept: false,
         findingFixWait: null,
+        reviewResultWait: null,
         review: null,
         audit: null,
         auditRequestable: false,
@@ -1836,6 +1898,7 @@ describe("GET /api/work-items/:id", () => {
         rereviewPending: "reply",
         relabelKept: false,
         findingFixWait: null,
+        reviewResultWait: null,
         review: null,
         audit: null,
         auditRequestable: false,
@@ -1891,6 +1954,7 @@ describe("GET /api/work-items/:id", () => {
         rereviewPending: null,
         relabelKept: false,
         findingFixWait: null,
+        reviewResultWait: null,
         review: null,
         audit: null,
         auditRequestable: false,
@@ -1951,6 +2015,7 @@ describe("GET /api/work-items/:id", () => {
         rereviewPending: null,
         relabelKept: false,
         findingFixWait: null,
+        reviewResultWait: null,
         review: null,
         audit: null,
         auditRequestable: false,
@@ -2011,6 +2076,7 @@ describe("GET /api/work-items/:id", () => {
         rereviewPending: null,
         relabelKept: false,
         findingFixWait: null,
+        reviewResultWait: null,
         review: null,
         audit: null,
         auditRequestable: false,
@@ -2065,6 +2131,7 @@ describe("GET /api/work-items/:id", () => {
         rereviewPending: null,
         relabelKept: false,
         findingFixWait: null,
+        reviewResultWait: null,
         review: null,
         audit: null,
         auditRequestable: false,
@@ -2121,6 +2188,7 @@ describe("GET /api/work-items/:id", () => {
         rereviewPending: null,
         relabelKept: false,
         findingFixWait: null,
+        reviewResultWait: null,
         review: null,
         audit: null,
         auditRequestable: false,
@@ -2186,6 +2254,7 @@ describe("GET /api/work-items/:id", () => {
         rereviewPending: null,
         relabelKept: false,
         findingFixWait: null,
+        reviewResultWait: null,
         review: null,
         audit: null,
         auditRequestable: false,
@@ -2257,6 +2326,7 @@ describe("GET /api/work-items/:id", () => {
         rereviewPending: null,
         relabelKept: false,
         findingFixWait: null,
+        reviewResultWait: null,
         review: null,
         audit: null,
         auditRequestable: false,
@@ -8102,6 +8172,19 @@ describe("createApi", () => {
       },
     });
 
+    test("keeps the values of a failed query out of the log", async () => {
+      await send(
+        fakeUseCases({
+          listWorkItems: () => {
+            throw failedQuery();
+          },
+        }),
+        "/api/work-items",
+      );
+
+      expect(String(errorLog.mock.calls[0]?.[1])).not.toContain("SECRET");
+    });
+
     test("hides the details of an unexpected error", async () => {
       const result = await send(throwing, "/api/work-items");
 
@@ -8879,6 +8962,7 @@ describe("GET /api/work-items/:id with a change request", () => {
         rereviewPending: null,
         relabelKept: false,
         findingFixWait: null,
+        reviewResultWait: null,
         review: null,
         audit: null,
         auditRequestable: false,
@@ -8983,6 +9067,7 @@ describe("GET /api/work-items/:id with a GitHub entry", () => {
         rereviewPending: null,
         relabelKept: false,
         findingFixWait: null,
+        reviewResultWait: null,
         review: null,
         audit: null,
         auditRequestable: false,
@@ -9092,6 +9177,7 @@ describe("GET /api/work-items/:id with a finding of a review", () => {
         rereviewPending: null,
         relabelKept: false,
         findingFixWait: null,
+        reviewResultWait: null,
         review: null,
         audit: null,
         auditRequestable: false,

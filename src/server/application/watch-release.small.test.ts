@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test";
 
+import { withoutFrame } from "@/server/application/loggable-error.test-support";
 import type { Updater } from "@/server/application/ports/updater";
 import { createReleaseWatch } from "@/server/application/watch-release";
 import {
@@ -19,7 +20,11 @@ const CURRENT: UpdateObservation = {
 
 function watchOf(
   answers: readonly (UpdateObservation | undefined | Error)[],
-  options: { stopped?: () => boolean; serverCommit?: string | null } = {},
+  options: {
+    stopped?: () => boolean;
+    serverCommit?: string | null;
+    logs?: string[];
+  } = {},
 ) {
   let index = 0;
   // 呼ぶたびに1日進む時計。確かめる時刻は、いつも来ている。
@@ -44,6 +49,7 @@ function watchOf(
     serverCommit:
       options.serverCommit === undefined ? COMMIT : options.serverCommit,
     isStopped: options.stopped ?? (() => false),
+    log: (message) => options.logs?.push(withoutFrame(message)),
   });
 }
 
@@ -145,6 +151,7 @@ describe("createReleaseWatch", () => {
       clock: { now: () => new Date(0) },
       serverCommit: null,
       isStopped: () => false,
+      log: () => {},
     });
     await watch.run();
 
@@ -168,6 +175,7 @@ function timedWatch(answers: readonly (UpdateObservation | undefined)[]) {
     clock: { now: () => new Date(nowMs) },
     serverCommit: COMMIT,
     isStopped: () => false,
+    log: () => {},
   });
   return {
     watch,
@@ -256,5 +264,41 @@ describe("when the release watch checks again", () => {
     await timed.watch.run();
 
     expect(timed.checks()).toBe(2);
+  });
+});
+
+describe("when the check throws", () => {
+  const LINE = "Failed to check for a new release (TypeError)";
+
+  test("writes the name of the error, without its message", async () => {
+    const logs: string[] = [];
+    const watch = watchOf([new TypeError("SECRET")], { logs });
+
+    await watch.run();
+
+    expect(logs).toEqual([LINE]);
+  });
+
+  test("writes the line once while it goes on", async () => {
+    const logs: string[] = [];
+    const watch = watchOf([new TypeError("a"), new TypeError("b")], { logs });
+    await watch.run();
+
+    await watch.run();
+
+    expect(logs).toEqual([LINE]);
+  });
+
+  test("writes the line again when it starts again", async () => {
+    const logs: string[] = [];
+    const watch = watchOf([new TypeError("a"), CURRENT, new TypeError("b")], {
+      logs,
+    });
+    await watch.run();
+    await watch.run();
+
+    await watch.run();
+
+    expect(logs).toEqual([LINE, LINE]);
   });
 });

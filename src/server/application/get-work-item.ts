@@ -57,7 +57,10 @@ import {
 } from "@/server/domain/change-request";
 import type { CommentIntakeState } from "@/server/domain/comment-intake";
 import type { ExtensionIssues } from "@/server/domain/extension-issue";
-import type { FindingFixWait } from "@/server/domain/finding-fix-status";
+import type {
+  FindingFixWait,
+  ReviewResultWaiting,
+} from "@/server/domain/finding-fix-status";
 import {
   type InputRequest,
   inputState,
@@ -226,6 +229,8 @@ export type WorkItemDetail = WorkItem & {
    * 待っている間は、人の出番ではない。画面と CLI が、待っていることを出す。MCP の入口には出さない。
    */
   readonly findingFixWait: FindingFixWait | null;
+  /** ファクトリーが作った PR の確認待ちの項目が、その PR のレビューの結果を待っているときの、段階と、レビューの項目の番号。ほかは null。 */
+  readonly reviewResultWait: ReviewResultWaiting | null;
   /**
    * 完了の項目が、完了になった理由のうち、人の選びかファクトリーが決めたもの。
    * 入力待ちから「変更不要で完了にする」で完了にした項目は `no_change_needed`(状態の履歴の最後の理由で決める)。
@@ -516,7 +521,10 @@ export function createGetWorkItem(deps: {
   /** 付け直しが、レビューの投稿を待つかを決める設定。 */
   readonly settings: Pick<FactorySettingsRepository, "get">;
   /** 確認待ちのレビューの項目が、指摘の修正を待っているかを決める読み。 */
-  readonly findingFixes: Pick<FindingFixProgress, "waitOf">;
+  readonly findingFixes: Pick<
+    FindingFixProgress,
+    "waitOf" | "reviewResultWaitOf"
+  >;
   readonly clock: Clock;
 }): GetWorkItem {
   // 元の項目から見たレビューに、レビューが待っているものを足す。レビューの結果の実行は、いちばん新しい実行である。
@@ -591,6 +599,12 @@ export function createGetWorkItem(deps: {
     const origin = deps.pullRequests.findByWorkItem(id);
     const doneReason = doneReasonOf(item, deps);
     const auditRequest = judgeAuditRequest(item, postMerge, deps);
+    // 印は取り込みの回の終わりにしか外れないので、確認待ちを離れた項目の印は読まない。
+    // 印は PR を作った実行に付く。PR を閉じてやり直した項目は、閉じた PR の印を読まない。
+    const pullRequestConflicting =
+      item.status === "in_review" &&
+      latestRun !== undefined &&
+      deps.conflicts.has(latestRun.id);
     const stop =
       item.status === "awaiting_input" && open !== undefined ? open : undefined;
     // 止まった実行の着手のコミットと、止まりの事実の写しから、手つかずで止まったかを安く決める。
@@ -653,12 +667,26 @@ export function createGetWorkItem(deps: {
       children,
       childrenProgress:
         split === undefined ? null : childrenProgressOf(children),
-      // 印は取り込みの回の終わりにしか外れないので、確認待ちを離れた項目の印は読まない。
-      // 印は PR を作った実行に付く。PR を閉じてやり直した項目は、閉じた PR の印を読まない。
-      pullRequestConflicting:
-        item.status === "in_review" &&
-        latestRun !== undefined &&
-        deps.conflicts.has(latestRun.id),
+      pullRequestConflicting,
+      // 一覧と同じ読みで決め、詳細の「戻る」の行き先が、一覧のタブと食い違わないようにする。
+      reviewResultWait:
+        item.status === "in_review"
+          ? deps.findingFixes.reviewResultWaitOf({
+              item,
+              run: allRuns[0] ?? null,
+              conflicting: pullRequestConflicting,
+              startBlockerOf: (review) =>
+                resolveWorkItemStart(
+                  review,
+                  review.effectiveProductId === null
+                    ? undefined
+                    : deps.products
+                        .findById(review.effectiveProductId)
+                        ?.repositories.map((repository) => repository.fullName),
+                  deps.blocks,
+                ).startBlocker,
+            })
+          : null,
       issue,
       pullRequest: pullRequestOf(item.source, origin),
       cancelReason,

@@ -4,6 +4,7 @@ import { sql } from "drizzle-orm";
 
 import { createCleanReviewCompletion } from "@/server/application/complete-clean-review";
 import { READ_RETRY_BASE_MS } from "@/server/application/github-write-round";
+import { withoutFrame } from "@/server/application/loggable-error.test-support";
 import type { ReadAudit } from "@/server/application/ports/agent-runner";
 import type { GithubAnswer } from "@/server/application/ports/github-repositories";
 import type { PullRequestSnapshot } from "@/server/application/ports/github-review-pull-requests";
@@ -267,7 +268,7 @@ type World = {
   diffAt: () => GithubAnswer<ReviewDiff | null>;
   /** `readDiffAt` に渡された、取り込み先の名前と、コミット。 */
   diffAtGiven: { readonly base: string; readonly sha: string }[];
-  viewerReviews: () => GithubAnswer<ViewerReviews | null>;
+  viewerReviews: (pullRequestId: string) => GithubAnswer<ViewerReviews | null>;
   viewerLogin: () => GithubAnswer<string>;
   /** `readViewerLogin` を呼んだ数。 */
   loginReads: number;
@@ -375,9 +376,9 @@ function setUp(local: LocalNames = LOCAL) {
       world.loginReads += 1;
       return world.viewerLogin();
     },
-    readViewerReviews: async (_id, login) => {
+    readViewerReviews: async (id, login) => {
       world.loginsGiven.push(login);
-      return world.viewerReviews();
+      return world.viewerReviews(id);
     },
     readDiff: async () => world.diff(),
     readDiffAt: async (_repository, base, sha) => {
@@ -441,7 +442,7 @@ function setUp(local: LocalNames = LOCAL) {
     hideSuperseded: async (round) => {
       world.hideCalls.push({
         writes: round.writes,
-        state: post()?.state,
+        state: storedState(),
         resolved: world.resolveCalls.length,
       });
       if (world.hideThrows) throw new Error("boom with a body");
@@ -451,14 +452,14 @@ function setUp(local: LocalNames = LOCAL) {
       world.resolveCalls.push({
         writes: round.writes,
         onlyRequested: round.onlyRequested,
-        state: post()?.state,
+        state: storedState(),
       });
       round.writes += world.resolveWrites;
       if (world.resolveThrows) throw new Error("boom with a body");
       return world.resolveNext;
     },
     idGenerator: { generate: () => `id-${(world.ids += 1)}` },
-    log: (message) => logs.push(message),
+    log: (message) => logs.push(withoutFrame(message)),
   });
   return { world, store, run, logs, pauses };
 }
@@ -490,6 +491,14 @@ function inlineFindingsOf(): unknown {
 
 function state(itemId = "item-1"): string | undefined {
   return post(itemId)?.state;
+}
+
+// 段の見本が控える、レビュー 1 の投稿の状態。行が正しくない場面でも投げないように、列だけを読む。
+function storedState(): string | undefined {
+  const value = db.values(
+    sql`SELECT state FROM pull_request_review_posts WHERE review_id = 'review-1'`,
+  )[0]?.[0];
+  return typeof value === "string" ? value : undefined;
 }
 
 describe("the switches", () => {
@@ -1831,8 +1840,8 @@ describe("reading failures", () => {
     await run();
 
     expect(logs).toEqual([
-      "Failed to post the review review-1 (acme/blog#1); going on with the next review",
-      "Failed to post the review review-2 (acme/blog#2); going on with the next review",
+      "Failed to post the review review-1 (acme/blog#1); going on with the next review (Error)",
+      "Failed to post the review review-2 (acme/blog#2); going on with the next review (Error)",
     ]);
   });
 });
@@ -3520,7 +3529,7 @@ describe("the writes of a round", () => {
 
     expect([state(), logs.at(-1)]).toEqual([
       "posting",
-      "Failed to post the review review-1 (acme/blog#1); going on with the next review",
+      "Failed to post the review review-1 (acme/blog#1); going on with the next review (Error)",
     ]);
   });
 });
@@ -4854,6 +4863,177 @@ describe("a post that a human asked for", () => {
     expect([state("item-1"), state("item-2")]).toEqual([
       "discarded",
       "posted_draft",
+    ]);
+  });
+});
+
+describe("a step of the round that throws", () => {
+  // 例外の文は、ログに出てはいけない値にする。
+  function fail(): never {
+    throw new TypeError("SECRET body");
+  }
+
+  test("names the step when reading back the comments throws", async () => {
+    addReview("1", { report: report({ findings: [FINDING] }) });
+    const { world, run, logs } = setUp();
+    world.readBack = () => ({ ok: false, failure: "gh_network" });
+    await run();
+    world.readBack = fail;
+
+    await run();
+
+    expect(logs).toContain(
+      "Failed to read back the comments of the review of acme/blog#1; going on (TypeError)",
+    );
+  });
+
+  test("names the step when setting a commit status throws", async () => {
+    addReview();
+    const { world, run, logs } = setUp();
+    world.status = fail;
+    await run();
+
+    await run();
+
+    expect(logs).toContain(
+      "Failed to set the commit statuses of the reviews; going on (TypeError)",
+    );
+  });
+
+  // 下書きを書いた後の世界。
+  async function drafted(reviews: readonly string[] = ["1"]) {
+    for (const suffix of reviews) addReview(suffix);
+    const setup = setUp();
+    setup.world.settings = { ...setup.world.settings, reviewDraft: "all" };
+    // 下書きごとに、違うノードの ID を返す。
+    setup.world.creates = reviews.map((suffix) => (input) => {
+      const created = createdReview(input);
+      return created.ok
+        ? {
+            ok: true,
+            value: { ...created.value, nodeId: `PRR_${suffix}` },
+          }
+        : created;
+    });
+    await setup.run();
+    setup.world.viewerReviews = fail;
+    return setup;
+  }
+  const atMinutes = (minutes: number) =>
+    new Date(START.getTime() + minutes * 60 * 1000);
+  const DRAFT_LINE =
+    "Failed to read back the draft review of acme/blog#1; going on (TypeError)";
+
+  // 1件目の読み戻しは投げ、2件目は、まだ下書きのまま読める世界。
+  async function twoDrafts() {
+    const setup = await drafted(["1", "2"]);
+    setup.world.viewerReviews = (pullRequestId) =>
+      pullRequestId === "PR_1"
+        ? fail()
+        : { ok: true, value: { reviews: [], complete: false } };
+    return setup;
+  }
+
+  test("names the draft when reading it back throws", async () => {
+    const { world, run, logs } = await drafted();
+    world.now = atMinutes(16);
+
+    await run();
+
+    expect(logs).toContain(DRAFT_LINE);
+  });
+
+  test("reads the other drafts when one of them throws", async () => {
+    const { world, run } = await twoDrafts();
+    world.loginsGiven.length = 0;
+    world.now = atMinutes(16);
+
+    await run();
+
+    expect(world.loginsGiven).toHaveLength(2);
+  });
+
+  test("writes the failing draft once while the other one can be read", async () => {
+    const { world, run, logs } = await twoDrafts();
+    for (const minutes of [16, 32, 48]) {
+      world.now = atMinutes(minutes);
+      await run();
+    }
+
+    expect(logs.filter((line) => line === DRAFT_LINE)).toHaveLength(1);
+  });
+
+  test("writes the draft again when it throws after it could be read", async () => {
+    const { world, run, logs } = await drafted();
+    world.now = atMinutes(16);
+    await run();
+    world.viewerReviews = () => ({ ok: true, value: null });
+    world.now = atMinutes(32);
+    await run();
+    world.viewerReviews = fail;
+    world.now = atMinutes(48);
+
+    await run();
+
+    expect(logs.filter((line) => line === DRAFT_LINE)).toHaveLength(2);
+  });
+
+  test("forgets the draft that is no longer watched", async () => {
+    const { world, run, logs } = await drafted();
+    world.now = atMinutes(16);
+    await run();
+    world.now = new Date(START.getTime() + 2 * REVIEW_DRAFT_WATCH_MS);
+    await run();
+    world.now = atMinutes(48);
+
+    await run();
+
+    expect(logs.filter((line) => line === DRAFT_LINE)).toHaveLength(2);
+  });
+
+  test.each([
+    [
+      "resolveThrows",
+      "Failed to resolve the threads of the previous reviews; going on (Error)",
+    ],
+    ["hideThrows", "Failed to hide the superseded reviews; going on (Error)"],
+  ] as const)(
+    "writes the line of %s once while it goes on",
+    async (flag, line) => {
+      const { world, run, logs } = setUp();
+      world[flag] = true;
+
+      await run();
+      await run();
+
+      expect(logs).toEqual([line]);
+    },
+  );
+
+  test("writes the line of a step again when it starts again", async () => {
+    const { world, run, logs } = setUp();
+    world.hideThrows = true;
+    await run();
+    world.hideThrows = false;
+    await run();
+    world.hideThrows = true;
+
+    await run();
+
+    expect(logs).toHaveLength(2);
+  });
+
+  test("writes the line of one review once while it goes on", async () => {
+    addReview();
+    const { world, run, logs } = setUp();
+    world.snapshot = fail;
+    await run();
+    world.now = new Date(START.getTime() + READ_RETRY_BASE_MS);
+
+    await run();
+
+    expect(logs).toEqual([
+      "Failed to post the review review-1 (acme/blog#1); going on with the next review (TypeError)",
     ]);
   });
 });

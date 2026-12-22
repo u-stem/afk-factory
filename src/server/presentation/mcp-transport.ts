@@ -3,6 +3,8 @@ import { WebStandardStreamableHTTPServerTransport } from "@modelcontextprotocol/
 import { ErrorCode } from "@modelcontextprotocol/sdk/types.js";
 import { z } from "zod";
 
+import { loggableError } from "@/server/application/loggable-error";
+
 /** `serveStatelessMcp` の選択。 */
 export type StatelessMcpOptions = {
   /** 1つの要求を処理する時間の上限(ミリ秒)。超えたら、結果を待たずに JSON-RPC の誤りを返す。 */
@@ -78,7 +80,7 @@ async function closeQuietly(server: McpServer): Promise<void> {
   try {
     await server.close();
   } catch (error) {
-    console.error("Failed to close the MCP server:", error);
+    console.error("Failed to close the MCP server:", loggableError(error));
   }
 }
 

@@ -1,6 +1,11 @@
 import type { ReviewReply } from "@/server/application/ports/pull-request-review-store";
 import type { ReviewCi } from "@/server/application/review-ci";
-import { claimJudgePrompt } from "@/server/application/run-work-item-claim-prompts";
+import {
+  CLAIM_BODY_MAX,
+  CLAIM_COMMANDS_MAX,
+  CLAIM_FILES_MAX,
+  claimJudgePrompt,
+} from "@/server/application/run-work-item-claim-prompts";
 import {
   designPlan,
   designPrompt,
@@ -44,6 +49,7 @@ import {
   requirementsReportPrompt,
 } from "@/server/application/run-work-item-requirements-prompts";
 import {
+  CHANGED_FILES_MAX,
   rereviewPrompt,
   REVIEW_CONTINUE_PROMPT,
   REVIEW_EXECUTE_CONTINUE_PROMPT,
@@ -575,9 +581,6 @@ function* reviewReports({ word, number }: Sample): Iterable<string> {
   }
 }
 
-// 一覧に載せる、修正が変えたファイルの数を超える数(`CHANGED_FILES_MAX` は 100)。省いた件数は、区切りの中に書かれる。
-const MANY_CHANGED_FILES = 101;
-
 function* rereviews(sample: Sample): Iterable<string> {
   const { word, body, number, date } = sample;
   const report: ReviewReport = {
@@ -643,10 +646,11 @@ function* rereviews(sample: Sample): Iterable<string> {
     for (const mode of REVIEW_MODES) {
       for (const one of previous) {
         for (const shown of replies) {
+          // 上限を超える数も渡し、件数を省かせる。省いた件数は、区切りの中に書かれる。
           for (const changedFiles of [
             null,
             [word],
-            times(MANY_CHANGED_FILES, word),
+            times(CHANGED_FILES_MAX + 1, word),
           ]) {
             yield rereviewPrompt(
               { trigger, mode, previous: one, replies: shown, changedFiles },
@@ -659,15 +663,10 @@ function* rereviews(sample: Sample): Iterable<string> {
   }
 }
 
-// 主張の判定に渡す記録の件数と長さのうち、省いたか切ったと書き添えさせる数。
-// 上限(`run-work-item-claim-prompts.ts` の `BODY_MAX`、`FILES_MAX`、`COMMANDS_MAX`)より大きければよい。
-const LONG_CLAIM_BODY = 20_001;
-const MANY_CLAIM_FILES = 201;
-const MANY_CLAIM_COMMANDS = 151;
-
+// 上限を超える長さと件数も渡し、切ったか省いたと書き添えさせる。
 function* claimJudgements(sample: Sample): Iterable<string> {
   const { word, body, number } = sample;
-  const long = longerThan(sample, LONG_CLAIM_BODY);
+  const long = longerThan(sample, CLAIM_BODY_MAX);
   const file = { status: "M", path: word, added: 1, deleted: 1 } as const;
   const command = {
     command: word,
@@ -688,7 +687,7 @@ function* claimJudgements(sample: Sample): Iterable<string> {
         undefined,
         [],
         [file],
-        times(MANY_CLAIM_FILES, file),
+        times(CLAIM_FILES_MAX + 1, file),
       ]) {
         for (const criteria of noneOrOne(word)) {
           for (const review of reviews) {
@@ -696,7 +695,7 @@ function* claimJudgements(sample: Sample): Iterable<string> {
               undefined,
               [],
               [command],
-              times(MANY_CLAIM_COMMANDS, command),
+              times(CLAIM_COMMANDS_MAX + 1, command),
             ]) {
               yield claimJudgePrompt(
                 {

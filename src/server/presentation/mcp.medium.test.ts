@@ -406,6 +406,7 @@ beforeEach(async () => {
       work: { count: () => 0 },
       clock: systemClock,
       loginTimeoutMs: 1000,
+      log: () => {},
     }),
   });
 

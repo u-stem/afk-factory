@@ -233,6 +233,7 @@ export function summary(
     inputState: null,
     findingFixWait: null,
     findingFixOrigin: null,
+    reviewResultWait: null,
     ...overrides,
   };
 }
@@ -275,6 +276,7 @@ export function detail(
     rereviewPending: null,
     relabelKept: false,
     findingFixWait: null,
+    reviewResultWait: null,
     review: null,
     audit: null,
     auditRequestable: false,

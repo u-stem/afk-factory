@@ -873,8 +873,12 @@ const REREVIEW_INTRODUCTIONS: Readonly<
 const FIX_CHECK_LINE =
   "- 前のレビューの指摘が、今の PR の先頭のコミットで、直っているかを確かめてください。直った指摘は、指摘として書かないでください。残っている指摘は、指摘として書いてください。";
 
-// 修正が変えたファイルの一覧に渡す、ファイルの数の上限。超えた分は、件数だけを書く。
-const CHANGED_FILES_MAX = 100;
+/**
+ * 修正が変えたファイルの一覧に渡す、ファイルの数の上限。超えた分は、件数だけを書く。
+ *
+ * @public 長さの検査(`tools/prompt-budget/`)が、件数を省いた形の見本を作るために使う。
+ */
+export const CHANGED_FILES_MAX = 100;
 
 // 修正が変えたファイルの一覧の、パス1件の長さの上限(コードポイント)。レビュー報告の指摘のパスと同じである。
 const CHANGED_FILE_PATH_MAX = REVIEW_REPORT_LIMITS.findingPath;

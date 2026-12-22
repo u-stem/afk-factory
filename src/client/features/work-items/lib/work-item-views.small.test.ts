@@ -5,7 +5,21 @@ import {
   doneListEnd,
   nextDoneLimit,
   parseDoneLimit,
+  parseShowsReviewsAndAudits,
 } from "@/client/features/work-items/lib/work-item-views";
+
+describe("parseShowsReviewsAndAudits", () => {
+  test("reads true from the URL", () => {
+    expect(parseShowsReviewsAndAudits(true)).toBe(true);
+  });
+
+  test.each([false, "true", 1, undefined])(
+    "reads nothing else (%j)",
+    (value) => {
+      expect(parseShowsReviewsAndAudits(value)).toBeUndefined();
+    },
+  );
+});
 
 describe("parseDoneLimit", () => {
   test.each([1, 100, 1000])("reads a count within the bounds (%p)", (value) => {

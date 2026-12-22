@@ -3,6 +3,7 @@ import {
   findCurrentDesignOfFlow,
 } from "@/server/application/gate-document-records";
 import { gatherFacts } from "@/server/application/input-request-facts";
+import { errorLabel } from "@/server/application/loggable-error";
 import { ExtensionWriteError } from "@/server/application/ports/extension-store";
 import type { RepoConfig } from "@/server/application/ports/repo-config";
 import type {
@@ -64,7 +65,7 @@ import { requirementsPlan } from "@/server/application/run-work-item-requirement
 import {
   prepareReview,
   reopenReview,
-  review,
+  reviewPullRequest,
   reviewTargetOf,
 } from "@/server/application/run-work-item-review";
 import {
@@ -817,7 +818,7 @@ async function work(context: RunContext): Promise<void> {
       await investigate(context, () => taskPrompt(context));
       return;
     case "review":
-      await review(context, () => taskPrompt(context));
+      await reviewPullRequest(context, () => taskPrompt(context));
       return;
     case "implementation":
     case "design_first":
@@ -1291,9 +1292,14 @@ async function park(
         run: failureChanges(failure, failure.message, askedAt),
       },
     });
-  } catch {
+  } catch (error) {
     // 書けなかったとき(開いた止まりが残っていて、一意の制約に当たったなど)は、書き込みが全体ごと戻っている。
     // 例外を流すと、実行も項目も進行中のまま、流れだけが終わる。失敗にして、人の手が届く状態にする。
+    // 例外の文は、保存先の値(エージェントの文)を含みうるので、名前と code だけを残す。
+    deps.logError(
+      `Failed to write the input request of run ${run.id}; failing the run:`,
+      errorLabel(error),
+    );
     return false;
   }
 }

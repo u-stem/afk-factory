@@ -2,6 +2,7 @@ import { describe, expect, test } from "bun:test";
 
 import { createListFinishedWorkItems } from "@/server/application/list-finished-work-items";
 import type { Run } from "@/server/application/ports/run-repository";
+import type { WorkItemRepository } from "@/server/application/ports/work-item-repository";
 import type { WorkItemSummary } from "@/server/domain/work-item";
 
 const SUMMARY: WorkItemSummary = {
@@ -82,7 +83,7 @@ function setUp(
   runs: readonly Run[] = [],
   splitParents: readonly string[] = [],
 ) {
-  const queries: { limit: number; productId: string | undefined }[] = [];
+  const queries: Parameters<WorkItemRepository["listFinished"]>[0][] = [];
   const runQueries: (readonly string[])[] = [];
   const listFinishedWorkItems = createListFinishedWorkItems({
     repository: {
@@ -116,6 +117,30 @@ describe("createListFinishedWorkItems", () => {
     listFinishedWorkItems({ limit: 50, productId: "p" });
 
     expect(queries).toEqual([{ limit: 51, productId: "p" }]);
+  });
+
+  test("asks the repository to leave reviews and audits out", () => {
+    const { listFinishedWorkItems, queries } = setUp([]);
+
+    listFinishedWorkItems({
+      limit: 50,
+      productId: undefined,
+      excludeReviewsAndAudits: true,
+    });
+
+    expect(queries).toEqual([
+      { limit: 51, productId: undefined, excludeReviewsAndAudits: true },
+    ]);
+  });
+
+  test("passes the search words to the repository", () => {
+    const { listFinishedWorkItems, queries } = setUp([]);
+
+    listFinishedWorkItems({ limit: 8, productId: undefined, search: "csv" });
+
+    expect(queries).toEqual([
+      { limit: 9, productId: undefined, search: "csv" },
+    ]);
   });
 
   test("returns no more items than the limit", () => {
@@ -165,6 +190,7 @@ describe("createListFinishedWorkItems", () => {
         inputState: null,
         findingFixWait: null,
         findingFixOrigin: null,
+        reviewResultWait: null,
         stopResume: "none",
       },
     ]);

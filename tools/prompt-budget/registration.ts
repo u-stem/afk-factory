@@ -5,6 +5,8 @@ export type SourceFile = { readonly path: string; readonly text: string };
 
 const PROMPTS_FILE = /-prompts\.ts$/;
 const PROMPT_NAME = /(?:Prompt|_PROMPT)$/;
+// 頼みの文か、それを作る関数を受け取る欄の名前。環境変数の `GIT_TERMINAL_PROMPT` などは含まない。
+const PROMPT_FIELD = /^(?:prompt|\w*Prompt)$/;
 
 // 型だけの export は、実行時に残らないので、含まない。
 function exportsOf(file: SourceFile): readonly string[] {
@@ -84,6 +86,8 @@ const LAUNCHES: ReadonlySet<string> = new Set([
 // 起動を挟む関数のうち、頼みの文を作る関数を、欄でなく引数で受け取るものと、その引数の位置。
 const LAUNCH_WRAPPERS: ReadonlyMap<string, number> = new Map([
   ["askPrText", 1],
+  ["investigate", 1],
+  ["reviewPullRequest", 1],
 ]);
 
 type Constants = ReadonlyMap<string, readonly Expression[]>;
@@ -92,15 +96,30 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null;
 }
 
-// 構文木のすべての節を、上から順に訪ねる。
-function visit(node: unknown, found: (node: Record<string, unknown>) => void) {
+// 構文木のすべての節を、上から順に訪ねる。`skips` が真を返す節は、中も含めて訪ねない。
+function visit(
+  node: unknown,
+  found: (node: Record<string, unknown>) => void,
+  skips: (node: Record<string, unknown>) => boolean = () => false,
+) {
   if (Array.isArray(node)) {
-    for (const child of node) visit(child, found);
-  } else if (isRecord(node)) {
+    for (const child of node) visit(child, found, skips);
+  } else if (isRecord(node) && !skips(node)) {
     found(node);
-    for (const child of Object.values(node)) visit(child, found);
+    for (const child of Object.values(node)) visit(child, found, skips);
   }
 }
+
+// 自分の `return` を持つ節。
+const FUNCTIONS: ReadonlySet<unknown> = new Set([
+  "ArrowFunctionExpression",
+  "FunctionExpression",
+  "FunctionDeclaration",
+  "MethodProperty",
+  "GetterProperty",
+  "ClassMethod",
+  "PrivateMethod",
+]);
 
 function isExpression(value: unknown): value is Expression {
   return isRecord(value) && typeof value["type"] === "string";
@@ -127,7 +146,7 @@ function methodOf(callee: unknown): string | undefined {
 }
 
 // 式の値に、その場で書いた文が入るか。関数の式は、返す文を見る。空白だけの文は、つなぎなので数えない。
-// ほかの関数に渡す引数は見ない。関数が返す文は、その関数の場所で確かめる。
+// 同じファイルの関数の呼び出しは、その関数が返す文を見る。ほかのファイルの関数が返す文と、関数に渡す引数は見ない。
 function writesText(expression: Expression, constants: Constants): boolean {
   const inner = (one: Expression) => writesText(one, constants);
   switch (expression.type) {
@@ -159,11 +178,10 @@ function writesText(expression: Expression, constants: Constants): boolean {
     case "FunctionExpression":
       return returnsText(expression.body, constants);
     case "CallExpression":
-      // `[…].join("\n")` のように、文を並べてつなぐ書き方。
-      return (
-        expression.callee.type === "MemberExpression" &&
-        inner(expression.callee.object)
-      );
+      // `[…].join("\n")` のように、文を並べてつなぐ書き方は、並べた文を見る。
+      return expression.callee.type === "MemberExpression"
+        ? inner(expression.callee.object)
+        : expression.callee.type === "Identifier" && inner(expression.callee);
     case "Identifier": {
       const values = constants.get(expression.value) ?? [];
       // 自分を指す定数で、止まらなくならないように、一度見た名前は外す。
@@ -177,6 +195,7 @@ function writesText(expression: Expression, constants: Constants): boolean {
 }
 
 // 関数の本体が返す式のどれかに、その場で書いた文が入るか。本体は、式1つか、文を並べた節である。
+// 本体の中の、別の関数の `return` は、この関数が返す文ではないので、数えない。
 function returnsText(body: unknown, constants: Constants): boolean {
   if (!isRecord(body)) return false;
   // 文を並べた本体の節の種類は、型の宣言(`BlockStatement`)と実際の値が違うので、欄で見分ける。
@@ -184,12 +203,16 @@ function returnsText(body: unknown, constants: Constants): boolean {
     return isExpression(body) && writesText(body, constants);
   }
   let written = false;
-  visit(body, (node) => {
-    const { argument } = node;
-    if (node["type"] === "ReturnStatement" && isExpression(argument)) {
-      written ||= writesText(argument, constants);
-    }
-  });
+  visit(
+    body,
+    (node) => {
+      const { argument } = node;
+      if (node["type"] === "ReturnStatement" && isExpression(argument)) {
+        written ||= writesText(argument, constants);
+      }
+    },
+    (node) => FUNCTIONS.has(node["type"]),
+  );
   return written;
 }
 
@@ -201,20 +224,26 @@ function asFunctionExpression(
   return isExpression(expression) ? expression : undefined;
 }
 
-// オブジェクトの `prompt` の欄の値。起動を挟む関数(`askInForm` など)は、頼みの文をこの欄で受け取る。
+// 頼みの文か、それを作る関数と、それを渡す場所の名前(欄か、呼び出す関数)。
+type Handed = { readonly name: string; readonly prompt: Expression };
+
+// オブジェクトの、頼みの文の欄(`PROMPT_FIELD`)。起動を挟む関数(`askInForm` など)と、文書ごとの違いを持つ表は、頼みの文をこの欄で受け取る。
 // `prompt: …`、省略形の `{ prompt }`、メソッドの `prompt() { … }` を読む。
-function promptFieldOf(property: unknown): Expression | undefined {
+function promptFieldOf(property: unknown): Handed | undefined {
   if (!isRecord(property)) return undefined;
   const { type, key, value } = property;
-  if (type === "Identifier") {
-    return value === "prompt" && isExpression(property) ? property : undefined;
-  }
-  if (!isRecord(key) || key["value"] !== "prompt") return undefined;
-  if (type === "MethodProperty") return asFunctionExpression(property);
-  return isExpression(value) ? value : undefined;
+  const shorthand = type === "Identifier";
+  const name = shorthand ? value : isRecord(key) ? key["value"] : undefined;
+  if (typeof name !== "string" || !PROMPT_FIELD.test(name)) return undefined;
+  const prompt = shorthand
+    ? property
+    : type === "MethodProperty"
+      ? asFunctionExpression(property)
+      : value;
+  return isExpression(prompt) ? { name, prompt } : undefined;
 }
 
-function promptFieldsOf(node: Record<string, unknown>): Expression[] {
+function promptFieldsOf(node: Record<string, unknown>): Handed[] {
   const { type, properties } = node;
   if (type !== "ObjectExpression" || !Array.isArray(properties)) return [];
   return properties.flatMap(
@@ -223,9 +252,7 @@ function promptFieldsOf(node: Record<string, unknown>): Expression[] {
 }
 
 // 呼び出しが受け取る、頼みの文か、それを返す関数と、呼び出す名前。起動でなければ undefined。
-function launchOf(
-  node: Record<string, unknown>,
-): { readonly name: string; readonly prompt: Expression } | undefined {
+function launchOf(node: Record<string, unknown>): Handed | undefined {
   if (!isCall(node)) return undefined;
   const { callee } = node;
   const method = methodOf(callee);
@@ -296,14 +323,15 @@ export function staleWrappers(files: readonly SourceFile[]): string[] {
 }
 
 function launchMessage(path: string, place: string): string {
-  return `${path}: ${place} に、文を直に書いて渡しています。文を *-prompts.ts に移してください。`;
+  return `${path}: ${place} に、文を直に書いて渡しています(同じファイルの関数が返す文も含みます)。文を *-prompts.ts に移してください。`;
 }
 
 /**
  * セッションの起動に、文を直に書いて渡している所を探す。測る対象から漏れるためである。
  *
- * 起動のメソッドの最初の引数と、起動を挟む関数に渡す `prompt` の欄か引数(`LAUNCH_WRAPPERS`)を見る。
- * 同じファイルの変数に置いた文と関数と、条件や結合で組み立てた文も探す。ほかの関数が返す文は、見ない。
+ * 起動のメソッドの最初の引数と、名前が `prompt` か `Prompt` で終わる欄と、起動を挟む関数の引数(`LAUNCH_WRAPPERS`)を見る。
+ * 同じファイルの変数に置いた文と、同じファイルの関数が返す文と、条件や結合で組み立てた文も探す。
+ * ほかのファイルの関数が返す文と、関数に渡す引数は、見ない。
  *
  * @param files サーバーのソース。
  * @returns 見つけたファイルとメソッドごとの、直し方を含む文。
@@ -315,8 +343,8 @@ export function literalLaunches(files: readonly SourceFile[]): string[] {
     const messages: string[] = [];
     visit(tree, (node) => {
       for (const field of promptFieldsOf(node)) {
-        if (writesText(field, constants)) {
-          messages.push(launchMessage(file.path, "prompt の欄"));
+        if (writesText(field.prompt, constants)) {
+          messages.push(launchMessage(file.path, `${field.name} の欄`));
         }
       }
       const launch = launchOf(node);

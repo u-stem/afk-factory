@@ -1,3 +1,4 @@
+import { createFailureNotes } from "@/server/application/failure-notes";
 import {
   awaitWriteSlot,
   createRetryLater,
@@ -93,6 +94,8 @@ export function createResolveSettledReviewThreads(deps: {
   const forget = (key: string) => {
     lastNoted.delete(key);
   };
+  // PR ごとの解決が投げたことの記録。
+  const failures = createFailureNotes(deps.log);
 
   // 1つの PR の、解決する対象を、すべて進める。`first` は、その PR の対象の1つ目。
   // `undecided` は、読めなかったか、まだ決められない対象が残ったか。真なら、間を空けて読み直す。
@@ -267,13 +270,14 @@ export function createResolveSettledReviewThreads(deps: {
     for (const { first, targets: group } of groups.values()) {
       if (holds.isHeld(first.pullRequestId, now.getTime())) continue;
       // 1つの PR の例外で、ほかの PR の解決を止めない。例外の文は、ログに書かない。
-      const { next, undecided } = await resolveOf(first, group, round).catch(
-        () => {
-          deps.log(
-            `Failed to resolve the threads of the previous review on ${first.repository}#${first.number}; going on with the next pull request`,
-          );
-          return { next: "go" as const, undecided: true };
-        },
+      const { next, undecided } = await failures.guard<{
+        readonly next: ResolveNext;
+        readonly undecided: boolean;
+      }>(
+        first.pullRequestId,
+        `Failed to resolve the threads of the previous review on ${first.repository}#${first.number}; going on with the next pull request`,
+        () => resolveOf(first, group, round),
+        { next: "go", undecided: true },
       );
       if (undecided) holds.holdOff(first.pullRequestId);
       else holds.release(first.pullRequestId);

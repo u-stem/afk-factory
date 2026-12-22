@@ -8,6 +8,7 @@ import type {
   WorkItemStatus,
   WorkItemSummary,
 } from "@/shared/api-types";
+import type { ReviewResultWait } from "@/shared/finding-fix-text";
 import { DECISION_PAUSE_TEXTS } from "@/shared/run-failure-text";
 import {
   attemptText,
@@ -514,6 +515,76 @@ describe("rowNoteOf", () => {
     },
   );
 
+  // 確認待ちの PR の項目。最後の実行は、PR を作って成功した。
+  const pullRequest = (overrides: {
+    readonly stage: ReviewResultWait["stage"];
+    readonly changeRequestQueued?: boolean;
+    readonly result?: "succeeded" | "failed";
+  }) => ({
+    ...item("in_review", {
+      run: {
+        ...RUN,
+        result: overrides.result ?? "succeeded",
+        originRunId: overrides.result === "failed" ? "run-0" : null,
+        prNumber: 34,
+        prUrl: "https://github.com/acme/web/pull/34",
+      },
+    }),
+    changeRequestQueued: overrides.changeRequestQueued ?? false,
+    reviewResultWait: { stage: overrides.stage, reviewNumber: 125 },
+  });
+
+  test.each([
+    ["review_queued", "#125 のレビューを待っています"],
+    ["reviewing", "#125 でレビューしています"],
+    ["handoff_pending", "#125 の指摘を修正に渡すのを待っています"],
+    ["fix_queued", "指摘の修正を待っています"],
+    ["fix_usage_threshold", "利用の枠の残りを取っておくため、待っています"],
+    ["fix_usage_limit", "利用の上限に達しました"],
+    ["fix_running", "指摘を直しています"],
+    ["rereview_pending", "#125 の再レビューを待っています"],
+  ] as const)(
+    "tells what a pull request waits for after its number (%s)",
+    (stage, after) => {
+      expect(rowNoteOf(pullRequest({ stage }), 2, NOW_MS)).toEqual({
+        kind: "pull_request",
+        text: "PR #34",
+        url: "https://github.com/acme/web/pull/34",
+        after,
+      });
+    },
+  );
+
+  test.each([
+    ["review_queued", "修正待ち"],
+    ["reviewing", "修正待ち"],
+    ["handoff_pending", "修正待ち"],
+    ["rereview_pending", "修正待ち"],
+    ["fix_queued", "指摘の修正を待っています"],
+    ["fix_usage_limit", "利用の上限に達しました"],
+  ] as const)(
+    "adds only one text while a request is queued (%s)",
+    (stage, after) => {
+      const note = rowNoteOf(
+        pullRequest({ stage, changeRequestQueued: true }),
+        2,
+        NOW_MS,
+      );
+
+      expect(note).toMatchObject({ after });
+    },
+  );
+
+  test("tells the review wait instead of the failed fix", () => {
+    const note = rowNoteOf(
+      pullRequest({ stage: "reviewing", result: "failed" }),
+      2,
+      NOW_MS,
+    );
+
+    expect(note).toMatchObject({ after: "#125 でレビューしています" });
+  });
+
   test("says that the result is out for a reported review that waits for nothing", () => {
     const settled = {
       ...item("reported", { run: { ...RUN, result: "succeeded" } }),
@@ -875,17 +946,17 @@ describe("rowNoteOf for paused items", () => {
     [
       "factory stopped",
       { pauseReason: "factory_stopped" },
-      "ファクトリーが止まりました",
+      "実行が途切れました",
     ],
     [
       "factory stopped, which the factory resumes by itself",
       { pauseReason: "factory_stopped", stopResume: "will_resume" },
-      "ファクトリーが止まりました · 自動で再開します",
+      "実行が途切れました · 自動で再開します",
     ],
     [
       "factory stopped, which the factory gave up resuming by itself",
       { pauseReason: "factory_stopped", stopResume: "gave_up" },
-      "ファクトリーが止まりました",
+      "実行が途切れました",
     ],
     [
       "factory stopped, which a person asked to resume",
@@ -1179,12 +1250,12 @@ describe("stallReasonText", () => {
     [
       "factory stopped",
       { pauseReason: "factory_stopped" },
-      "ファクトリーが止まりました",
+      "実行が途切れました",
     ],
     [
       "factory stopped, which the factory resumes by itself",
       { pauseReason: "factory_stopped", stopResume: "will_resume" },
-      "ファクトリーが止まりました · 自動で再開します",
+      "実行が途切れました · 自動で再開します",
     ],
     [
       "a mark of an automatic resume on a pause by another reason",

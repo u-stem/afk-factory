@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 
 import { createCreateExtensionRepository } from "@/server/application/create-extension-repository";
+import { failedQuery } from "@/server/application/loggable-error.test-support";
 import type { CreateRepositoryAnswer } from "@/server/application/ports/extension-repository-creator";
 import type { TemplatePushAnswer } from "@/server/application/ports/extension-template";
 import type {
@@ -55,6 +56,8 @@ type Options = {
   identity?: GitIdentity | Error;
   /** 読めないひな形の理由。渡すと、ひな形を読めない。 */
   unreadable?: string;
+  /** 例外を投げる手順が投げる値。省くと、手順の名前を持つ例外。 */
+  failure?: Error;
   /** 例外を投げる手順。 */
   throws?: readonly ("prepare" | "create" | "push" | "lookup" | "link")[];
   /** 渡すと、作る gh は、これが解けるまで答えない。同時に届く要求を作るため。 */
@@ -92,14 +95,16 @@ function setUp(options: Options = {}) {
         events.push(`create ${argument}`);
         order.push("create");
         await options.gate;
-        if (throws.includes("create")) throw new Error("create boom");
+        if (throws.includes("create"))
+          throw options.failure ?? new Error("create boom");
         return created;
       },
     },
     github: {
       findByName: async (fullName) => {
         events.push(`find ${fullName}`);
-        if (throws.includes("lookup")) throw new Error("lookup boom");
+        if (throws.includes("lookup"))
+          throw options.failure ?? new Error("lookup boom");
         return byName;
       },
     },
@@ -113,7 +118,8 @@ function setUp(options: Options = {}) {
     },
     template: {
       prepare: (author) => {
-        if (throws.includes("prepare")) throw new Error("prepare boom");
+        if (throws.includes("prepare"))
+          throw options.failure ?? new Error("prepare boom");
         authors.push(author);
         if (options.unreadable !== undefined) {
           return { ok: false, detail: options.unreadable };
@@ -130,7 +136,8 @@ function setUp(options: Options = {}) {
     },
     link: async (...call) => {
       events.push("link");
-      if (throws.includes("link")) throw new Error("link boom");
+      if (throws.includes("link"))
+        throw options.failure ?? new Error("link boom");
       linkCalls.push(call);
       return linked;
     },
@@ -797,5 +804,29 @@ describe("the hourly bound on creations", () => {
     expect(results.filter((result) => result.ok)).toHaveLength(
       EXTENSION_REPOSITORY_CREATION_LIMIT,
     );
+  });
+});
+
+describe("the log of a failed query", () => {
+  test.each([
+    ["reading the identity", { identity: failedQuery() }],
+    [
+      "reading the template",
+      { throws: ["prepare"] as const, failure: failedQuery() },
+    ],
+    [
+      "creating the repository",
+      { throws: ["create"] as const, failure: failedQuery() },
+    ],
+    [
+      "linking the repository",
+      { throws: ["link"] as const, failure: failedQuery() },
+    ],
+  ])("keeps its values out when %s throws it", async (_step, options) => {
+    const { run, logs } = setUp(options);
+
+    await run("product-a", { name: "blog-extension" });
+
+    expect(logs.join("\n")).not.toContain("SECRET");
   });
 });

@@ -1,4 +1,4 @@
-import { Link, linkOptions } from "@tanstack/react-router";
+import { Link } from "@tanstack/react-router";
 import { SlidersHorizontalIcon } from "lucide-react";
 import { type KeyboardEvent, useId } from "react";
 
@@ -11,12 +11,12 @@ import {
   StatusLabel,
 } from "@/client/features/work-items/components/kind-status-label";
 import { ProgressNote } from "@/client/features/work-items/components/progress-note";
-import { detailEntryOf } from "@/client/features/work-items/lib/investigation-result";
 import {
   rowDateOf,
   type RowLead,
   rowLeadOf,
 } from "@/client/features/work-items/lib/row-columns";
+import { rowTarget } from "@/client/features/work-items/lib/row-target";
 import {
   type SettingsTarget,
   settingsTarget,
@@ -119,18 +119,6 @@ function RowLeadLabel({ lead }: { lead: RowLead }) {
   ) : (
     <StatusLabel status={lead.value} />
   );
-}
-
-// 行が開く、詳細のタブ。どのタブへ向けるかは `detailEntryOf` が決める。
-function rowTarget(item: WorkItemSummary) {
-  switch (detailEntryOf(item)) {
-    case "runs":
-      return linkOptions({ to: "/items/$id/runs", params: { id: item.id } });
-    case "result":
-      return linkOptions({ to: "/items/$id/result", params: { id: item.id } });
-    case "description":
-      return linkOptions({ to: "/items/$id", params: { id: item.id } });
-  }
 }
 
 // 行の中身。並べ替えられる行(待機中)と、ほかの区切りの行と、終了のタブの行で共有する。

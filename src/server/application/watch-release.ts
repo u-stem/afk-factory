@@ -1,3 +1,4 @@
+import { createFailureNotes } from "@/server/application/failure-notes";
 import type { Clock } from "@/server/application/ports/clock";
 import type { Updater } from "@/server/application/ports/updater";
 import {
@@ -25,7 +26,7 @@ export type ReleaseWatch = {
  * `isStopped` が真の間は、確かめた結果を捨てる。止める途中の子の失敗を、状態にしないため。
  * 呼ばれる間隔は、確かめる間隔より短くてよい。確かめる時刻(`nextUpdateCheckDelayMs`)が来るまでは、何もしない。
  *
- * @param deps `updater` は確かめる口。`clock` は確かめる時刻を決める時計。`serverCommit` はこのサーバーの版のコミット。`isStopped` はサーバーを止めているか。
+ * @param deps `updater` は確かめる口。`clock` は確かめる時刻を決める時計。`serverCommit` はこのサーバーの版のコミット。`isStopped` はサーバーを止めているか。`log` は、確かめが投げたときの英語の1行を渡す。
  * @returns 見張りの1回を流す関数と、今の状態を読む関数。
  */
 export function createReleaseWatch(deps: {
@@ -34,7 +35,10 @@ export function createReleaseWatch(deps: {
   /** このサーバーが動かしている版のコミット。分からなければ null。チェックアウトの位置と比べる。 */
   readonly serverCommit: string | null;
   readonly isStopped: () => boolean;
+  readonly log: (message: string) => void;
 }): ReleaseWatch {
+  // 確かめが投げたことの記録。`check` は、確かめられないときは undefined を返すので、投げるのは想定外である。
+  const failures = createFailureNotes(deps.log);
   let status: UpdateStatus =
     deps.updater === undefined ? { kind: "not-service" } : { kind: "checking" };
   // 次に確かめる時刻(ミリ秒)と、続けて確かめられなかった回数。
@@ -45,12 +49,12 @@ export function createReleaseWatch(deps: {
       const { updater } = deps;
       if (updater === undefined) return;
       if (deps.clock.now().getTime() < nextCheckAtMs) return;
-      let outcome: Awaited<ReturnType<Updater["check"]>>;
-      try {
-        outcome = await updater.check();
-      } catch {
-        outcome = undefined;
-      }
+      const outcome = await failures.guard(
+        "check",
+        "Failed to check for a new release",
+        () => updater.check(),
+        undefined,
+      );
       if (deps.isStopped()) return;
       failuresInARow = outcome === undefined ? failuresInARow + 1 : 0;
       nextCheckAtMs =

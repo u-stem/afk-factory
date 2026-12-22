@@ -15,6 +15,7 @@ import { z } from "zod";
 import type { WorkItemDetail } from "@/server/application/get-work-item";
 import type { ListedRun } from "@/server/application/list-runs";
 import type { ListedWorkItem } from "@/server/application/list-work-items";
+import { failedQuery } from "@/server/application/loggable-error.test-support";
 import { DEFAULT_FACTORY_SETTINGS } from "@/server/domain/factory-settings";
 import {
   computeMetrics,
@@ -70,6 +71,7 @@ const SUMMARY: ListedWorkItem = {
   inputState: null,
   findingFixWait: null,
   findingFixOrigin: null,
+  reviewResultWait: null,
   stopResume: "none",
 };
 
@@ -105,6 +107,7 @@ const DETAIL: WorkItemDetail = {
   rereviewPending: null,
   relabelKept: false,
   findingFixWait: null,
+  reviewResultWait: null,
   review: null,
   audit: null,
   auditRequestable: false,
@@ -3995,6 +3998,18 @@ describe("tools/call: unexpected failures", () => {
     );
   });
 
+  test("keeps the values of a failed query out of the log", async () => {
+    const { useCases } = fakeUseCases({
+      listWorkItems: () => {
+        throw failedQuery();
+      },
+    });
+
+    await callTool(useCases, "list_work_items");
+
+    expect(String(logged.mock.calls[0]?.[1])).not.toContain("SECRET");
+  });
+
   test("keeps the message of the exception out of the answer", async () => {
     const { useCases } = fakeUseCases({
       listWorkItems: () => {
@@ -4210,6 +4225,18 @@ describe("a request that is not a plain call", () => {
     );
   });
 
+  test("keeps the values of a failed query out of the log of a request", async () => {
+    const { useCases } = fakeUseCases();
+    const connect = spyOn(McpServer.prototype, "connect").mockRejectedValueOnce(
+      failedQuery(),
+    );
+
+    await post(useCases, LIST_CALL);
+
+    connect.mockRestore();
+    expect(String(logged.mock.calls[0]?.[1])).not.toContain("SECRET");
+  });
+
   test("closes the server after a call", async () => {
     const { useCases } = fakeUseCases();
     const close = spyOn(McpServer.prototype, "close");
@@ -4260,6 +4287,18 @@ describe("a request that is not a plain call", () => {
       "Failed to close the MCP server:",
       failure,
     );
+  });
+
+  test("keeps the values of a failed query out of the log of closing", async () => {
+    const { useCases } = fakeUseCases();
+    const close = spyOn(McpServer.prototype, "close").mockRejectedValueOnce(
+      failedQuery(),
+    );
+
+    await post(useCases, LIST_CALL);
+
+    close.mockRestore();
+    expect(String(logged.mock.calls[0]?.[1])).not.toContain("SECRET");
   });
 
   test("answers a JSON-RPC error when the deadline passes", async () => {

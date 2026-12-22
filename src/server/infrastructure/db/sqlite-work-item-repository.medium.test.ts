@@ -1918,9 +1918,21 @@ describe("number", () => {
 
 describe("finished items", () => {
   // 確認待ちまで進めてから、確認待ちを元の状態として、終わった状態にする。PR の結果で終わるのは、確認待ちの項目であるため。
-  function addInReview(id: string, productId: string | null = null) {
+  function addInReview(
+    id: string,
+    options: {
+      productId?: string | null;
+      kind?: NewWorkItem["kind"];
+      source?: NewWorkItem["source"];
+    } = {},
+  ) {
     const repository = createSqliteWorkItemRepository(db);
-    repository.add({ ...newItem(id), productId });
+    repository.add({
+      ...newItem(id),
+      productId: options.productId ?? null,
+      kind: options.kind ?? "feature",
+      source: options.source ?? "ui",
+    });
     repository.setStatus(id, "todo", "running", change());
     repository.setStatus(id, "running", "in_review", change());
   }
@@ -1933,9 +1945,14 @@ describe("finished items", () => {
   function addFinished(
     id: string,
     finishedAt: Date,
-    options: { status?: "done" | "canceled"; productId?: string | null } = {},
+    options: {
+      status?: "done" | "canceled";
+      productId?: string | null;
+      kind?: NewWorkItem["kind"];
+      source?: NewWorkItem["source"];
+    } = {},
   ) {
-    addInReview(id, options.productId ?? null);
+    addInReview(id, options);
     createSqliteWorkItemRepository(db).finish(
       id,
       "in_review",
@@ -1945,10 +1962,16 @@ describe("finished items", () => {
   }
 
   function finishedIds(
-    query: { limit?: number; productId?: string } = {},
+    query: {
+      limit?: number;
+      productId?: string;
+      excludeReviewsAndAudits?: boolean;
+      search?: string;
+    } = {},
   ): string[] {
     return createSqliteWorkItemRepository(db)
       .listFinished({
+        ...query,
         limit: query.limit ?? 50,
         productId: query.productId,
       })
@@ -2096,6 +2119,89 @@ describe("finished items", () => {
     addFinished("undecided", at(3));
 
     expect(finishedIds({ productId: "p" })).toEqual(["in-p"]);
+  });
+
+  function addFinishedOfEachOrigin() {
+    addFinished("feature", at(1));
+    addFinished("investigation", at(2), { kind: "investigation" });
+    addFinished("review", at(3), {
+      kind: "review",
+      source: "github_pull_request",
+    });
+    addFinished("audit", at(4), { kind: "investigation", source: "audit" });
+  }
+
+  test("leaves reviews and audits out when asked to", () => {
+    addFinishedOfEachOrigin();
+
+    expect(finishedIds({ excludeReviewsAndAudits: true })).toEqual([
+      "investigation",
+      "feature",
+    ]);
+  });
+
+  test("lists reviews and audits unless asked to leave them out", () => {
+    addFinishedOfEachOrigin();
+
+    expect(finishedIds()).toEqual([
+      "audit",
+      "review",
+      "investigation",
+      "feature",
+    ]);
+  });
+
+  test("applies the limit after leaving reviews and audits out", () => {
+    addFinishedOfEachOrigin();
+
+    expect(finishedIds({ limit: 2, excludeReviewsAndAudits: true })).toEqual([
+      "investigation",
+      "feature",
+    ]);
+  });
+
+  // 足した順に番号が振られるので、`first` は 1、`second` は 2 になる。
+  function addTitled(...titles: readonly string[]) {
+    titles.forEach((title, index) => {
+      addFinished(title, at(index + 1));
+    });
+  }
+
+  test.each([
+    ["a word of the title in another case", "CSV", ["Add csv export"]],
+    ["every word, in any order", "export add", ["Add csv export"]],
+    ["a percent sign as a character", "%", ["100% done"]],
+    ["an underscore as a character", "_", ["snake_case"]],
+    ["a full-width word", "ＡＰＩ", ["ＡＰＩ の鍵"]],
+    ["nothing for a word no title has", "pdf", []],
+  ])("searches for %s", (_case, search, expected) => {
+    addTitled("Add csv export", "100% done", "snake_case", "ＡＰＩ の鍵");
+
+    expect(finishedIds({ search })).toEqual(expected);
+  });
+
+  test.each(["3", "#3", "＃３"])(
+    "searches by the number written as %s",
+    (search) => {
+      addTitled("one", "two", "three");
+
+      expect(finishedIds({ search })).toEqual(["three"]);
+    },
+  );
+
+  test("puts the item with exactly that number first, before newer ones", () => {
+    addTitled(...Array.from({ length: 10 }, (_, index) => `item-${index + 1}`));
+
+    expect(finishedIds({ search: "#1", limit: 2 })).toEqual([
+      "item-1",
+      "item-10",
+    ]);
+  });
+
+  test("lists every finished item for a blank search", () => {
+    addTitled("one", "two");
+
+    expect(finishedIds({ search: "  " })).toEqual(["two", "one"]);
   });
 
   test("leaves the items of a deleted product out of that product", () => {

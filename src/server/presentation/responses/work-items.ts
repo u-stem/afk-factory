@@ -67,6 +67,8 @@ export function toSummaryResponse(item: ListedWorkItem) {
     findingFixWait: item.findingFixWait,
     // 指摘を渡すのを待つか、修正を待っているときの、待っている相手の元の項目。一覧の行の2行目が、相手の番号を出す。MCP の入口には出さない。
     findingFixOrigin: item.findingFixOrigin,
+    // PR の確認待ちの項目が、その PR のレビューの結果を待っているときの、段階とレビューの番号。待っている間は、人の出番ではない。一覧が、項目を置くタブと区切りと、2行目の文を決める。MCP の入口には出さない。
+    reviewResultWait: item.reviewResultWait,
   };
 }
 
@@ -201,6 +203,8 @@ export function toDetailResponse(item: WorkItemDetail) {
     relabelKept: item.relabelKept,
     // 確認待ちのレビューの項目が、指摘の修正かその後の再レビューを待っているときの、待っているもの(`fix_queued`、`fix_running`、`rereview_pending`)。ほかは null。画面と CLI が、待っていることを出す。MCP の入口には出さない。
     findingFixWait: item.findingFixWait,
+    // PR の確認待ちの項目が、その PR のレビューの結果を待っているときの、段階とレビューの番号。ほかは null。画面が、詳細の「戻る」の行き先を一覧のタブにそろえる。MCP の入口には出さない。
+    reviewResultWait: item.reviewResultWait,
     // 完了の項目の、人の選びかファクトリーが決めた理由(`no_change_needed`、レビューの項目の `pr_merged` と `pr_closed` と `review_clean`、監査の `audit_clean` と `audit_recorded`)。ほかは null。画面と CLI が、完了の理由を出す。MCP の入口には出さない。
     doneReason: item.doneReason,
     // 変更不要で完了にした項目の、元の Issue の扱い(`keep_open`、`pending`、`closed`、`failed`)。元が Issue でない項目と、ほかの完了は null。画面と CLI が、完了の理由の2文目を出す。MCP の入口には出さない。

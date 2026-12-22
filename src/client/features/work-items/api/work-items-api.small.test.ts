@@ -820,3 +820,71 @@ describe("fetchCiFileContent", () => {
     });
   });
 });
+
+describe("the query of fetchFinishedWorkItems", () => {
+  // 送った要求の URL の、問い合わせの部分を返す。
+  async function sentQuery(
+    excludeReviewsAndAudits: boolean | undefined,
+  ): Promise<string> {
+    const fetch = stubFetch(answerOf(200, { items: [], hasMore: false }));
+
+    await fetchFinishedWorkItems({
+      limit: 10,
+      productId: undefined,
+      ...(excludeReviewsAndAudits === undefined
+        ? {}
+        : { excludeReviewsAndAudits }),
+    });
+
+    const sent = fetch.mock.calls[0]?.[0];
+    if (typeof sent !== "string") throw new Error("No URL was sent");
+    return new URL(sent, "http://localhost").search;
+  }
+
+  test("asks to leave reviews and audits out", async () => {
+    expect(await sentQuery(true)).toBe(
+      "?limit=10&excludeReviewsAndAudits=true",
+    );
+  });
+
+  test.each([false, undefined])(
+    "sends nothing about them when everything is wanted (%j)",
+    async (excludeReviewsAndAudits) => {
+      expect(await sentQuery(excludeReviewsAndAudits)).toBe("?limit=10");
+    },
+  );
+});
+
+describe("searching the finished items", () => {
+  test("sends the words", async () => {
+    const fetch = stubFetch(answerOf(200, { items: [], hasMore: false }));
+
+    await fetchFinishedWorkItems({
+      limit: 8,
+      productId: undefined,
+      search: "csv",
+    });
+
+    const sent = fetch.mock.calls[0]?.[0];
+    if (typeof sent !== "string") throw new Error("No URL was sent");
+    expect(new URL(sent, "http://localhost").search).toBe(
+      "?limit=8&search=csv",
+    );
+  });
+
+  test.each([
+    [
+      "fetchFinishedWorkItems",
+      (signal: AbortSignal) =>
+        fetchFinishedWorkItems({ limit: 8, productId: undefined }, signal),
+    ],
+    ["fetchWorkItems", (signal: AbortSignal) => fetchWorkItems(signal)],
+  ])("%s hands the signal to the request", async (_name, call) => {
+    const fetch = stubFetch(answerOf(200, { items: [] }));
+    const { signal } = new AbortController();
+
+    await call(signal);
+
+    expect(fetch.mock.calls[0]?.[1]?.signal).toBe(signal);
+  });
+});

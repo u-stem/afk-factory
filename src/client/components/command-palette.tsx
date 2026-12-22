@@ -26,14 +26,17 @@ import {
 import { useEffect } from "react";
 
 import { usePageCommands } from "@/client/components/page-commands";
+import {
+  type PaletteWorkItem,
+  PaletteWorkItemList,
+  type PaletteWorkItemSearch,
+} from "@/client/components/palette-work-items";
 import { ProductMark } from "@/client/components/product-mark";
 import {
   Command,
-  CommandEmpty,
   CommandGroup,
   CommandInput,
   CommandItem,
-  CommandList,
   CommandSeparator,
 } from "@/client/components/ui/command";
 import {
@@ -49,6 +52,7 @@ import { useTheme } from "@/client/hooks/use-theme";
 import { ACCENT_IDS, ACCENT_LABELS } from "@/client/lib/accent";
 import { isOnScreen } from "@/client/lib/arrival-focus";
 import { isListViewPath } from "@/client/lib/list-tabs";
+import { paletteFilter } from "@/client/lib/palette-search";
 import { isApplePlatform, matchesShortcut } from "@/client/lib/shortcut";
 import { isStatsPath } from "@/client/lib/stats-path";
 import type { SwitchState } from "@/client/lib/switch-state";
@@ -84,7 +88,7 @@ const THEMES: readonly {
 ];
 
 /**
- * ⌘K(Apple 以外では Ctrl+K)で開く、操作、画面の移動、外観の切替のパレット。
+ * ⌘K(Apple 以外では Ctrl+K)で開く、操作、画面の移動、外観の切替、作業項目の検索のパレット。
  *
  * パレットは機能を import できないので、追加のダイアログを直接は開かない。
  * 「項目を追加」と「プロダクトを追加」を選んだときは、パレットを閉じてから、アプリの枠から受け取った関数を呼ぶ。
@@ -98,6 +102,7 @@ const THEMES: readonly {
  * 「通知」は、このブラウザだけの設定なので、ファクトリーの状態に依らず並べる。通知の API がないブラウザでは並べない。
  * 今の画面が `Page` の `commands` で渡したコマンドは、「操作」の後に、その画面の見出しのグループで出す。
  * 画面のコマンドのうち、自分でフォーカスを移すもの(`movesFocus`)は、ダイアログを開く「操作」のコマンドと同じく、フォーカスを戻さずに閉じてから呼ぶ。
+ * 何か打つと、当たった作業項目を、いちばん下のグループに出す。作業項目の読み方と当て方は機能が持つので、アプリの枠から `searchWorkItems` を受け取る。
  */
 export function CommandPalette({
   onAddWorkItem,
@@ -111,6 +116,7 @@ export function CommandPalette({
   pullRequestReview,
   keepAwake,
   notifications,
+  searchWorkItems,
 }: {
   onAddWorkItem: () => void;
   onAddProduct: () => void;
@@ -123,6 +129,7 @@ export function CommandPalette({
   pullRequestReview: SwitchState | undefined;
   keepAwake: SwitchState | undefined;
   notifications: SwitchState | undefined;
+  searchWorkItems: PaletteWorkItemSearch;
 }) {
   const {
     open,
@@ -172,6 +179,16 @@ export function CommandPalette({
     );
   };
 
+  // 詳細のどのタブにいても、同じ項目の画面にいるものとして動かさない。
+  const goToWorkItem = (item: PaletteWorkItem) => {
+    const screen = `/items/${item.id}`;
+    closeAndRun(() =>
+      isOnScreen(pathname, screen) || pathname.startsWith(`${screen}/`)
+        ? undefined
+        : navigate(item.target),
+    );
+  };
+
   // ダイアログを開くコマンドと、欄へフォーカスを移すコマンドでは、開く前の要素へフォーカスを戻さない。
   // 開いたダイアログが最初の欄へ、コマンドが欄へ、自分で移すため。
   // 開いているほかのダイアログは、開く側が閉じる(use-shared-dialog.ts のダイアログの組)。
@@ -186,7 +203,7 @@ export function CommandPalette({
       <DialogHeader className="sr-only">
         <DialogTitle>検索と操作</DialogTitle>
         <DialogDescription>
-          操作、画面の移動、外観の切替を検索します。
+          操作、画面の移動、外観の切替、作業項目を検索します。
         </DialogDescription>
       </DialogHeader>
       <DialogContent
@@ -198,10 +215,12 @@ export function CommandPalette({
         onCloseAutoFocus={returnFocusAfterClose}
       >
         {/* 中の部品の大きさは、CommandDialog と同じにする。 */}
-        <Command className="**:data-[slot=command-input-wrapper]:h-12 [&_[cmdk-group-heading]]:px-2 [&_[cmdk-group-heading]]:font-medium [&_[cmdk-group-heading]]:text-muted-foreground [&_[cmdk-group]]:px-2 [&_[cmdk-group]:not([hidden])_~[cmdk-group]]:pt-0 [&_[cmdk-input-wrapper]_svg]:h-5 [&_[cmdk-input-wrapper]_svg]:w-5 [&_[cmdk-input]]:h-12 [&_[cmdk-item]]:px-2 [&_[cmdk-item]]:py-3 [&_[cmdk-item]_svg]:h-5 [&_[cmdk-item]_svg]:w-5">
-          <CommandInput placeholder="操作や画面、設定を検索…" />
-          <CommandList>
-            <CommandEmpty>見つかりません</CommandEmpty>
+        <Command
+          filter={paletteFilter}
+          className="**:data-[slot=command-input-wrapper]:h-12 [&_[cmdk-group-heading]]:px-2 [&_[cmdk-group-heading]]:font-medium [&_[cmdk-group-heading]]:text-muted-foreground [&_[cmdk-group]]:px-2 [&_[cmdk-group]:not([hidden])_~[cmdk-group]]:pt-0 [&_[cmdk-input-wrapper]_svg]:h-5 [&_[cmdk-input-wrapper]_svg]:w-5 [&_[cmdk-input]]:h-12 [&_[cmdk-item]]:px-2 [&_[cmdk-item]]:py-3 [&_[cmdk-item]_svg]:h-5 [&_[cmdk-item]_svg]:w-5"
+        >
+          <CommandInput placeholder="操作や画面、設定、作業項目を検索…" />
+          <PaletteWorkItemList search={searchWorkItems} onSelect={goToWorkItem}>
             {/* 開いてすぐ Enter で追加できるよう、操作を先頭に置く。 */}
             <CommandGroup heading="操作">
               <CommandItem
@@ -447,7 +466,7 @@ export function CommandPalette({
                 </CommandItem>
               ))}
             </CommandGroup>
-          </CommandList>
+          </PaletteWorkItemList>
         </Command>
       </DialogContent>
     </Dialog>
