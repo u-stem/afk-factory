@@ -971,6 +971,14 @@ describe("revisionPrompt", () => {
     );
   });
 
+  test("tells to compare a layout that leaves no space", () => {
+    const prompt = revisionPrompt(ITEM, REQUEST, START, nonce);
+
+    expect(prompt).toContain(
+      "\n\n見た目の直しで空きを残すときは、空きを残さない置き方と比べてください。それでも残すなら、比べた置き方と残す理由を、後で頼む答えに書いてください。\n\n",
+    );
+  });
+
   // 写しを照らす進め方も、実装と続きの実行にだけ頼む。
   test("does not add the rules about copying an existing rule", () => {
     const prompt = revisionPrompt(ITEM, REQUEST, START, nonce);
@@ -1614,6 +1622,16 @@ describe("entryRepliesPrompt", () => {
     const prompt = entryRepliesPrompt(1, false);
 
     expect(prompt).not.toContain("suggestion");
+  });
+
+  test("asks a fix that leaves space to tell the compared layout and the reason", () => {
+    const line = entryRepliesPrompt(1, false)
+      .split("\n")
+      .find((text) => text.startsWith("- `fix` は"));
+
+    expect(line).toEndWith(
+      "空きを残したときは、比べた置き方と残した理由も書いてください。",
+    );
   });
 
   test("asks a fix to carry the answer to a question in the entry", () => {
