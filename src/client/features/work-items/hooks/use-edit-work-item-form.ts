@@ -21,9 +21,9 @@ import {
   shownWithFactoryChoice,
 } from "@/client/features/work-items/lib/edit-form";
 import {
+  dropStartAfterError,
   firstErrorField,
   type FormErrors,
-  INCOMPLETE_START_AFTER_ERRORS,
   keepUncheckedErrors,
   type SaveFailure,
   saveFailureErrors,
@@ -169,7 +169,7 @@ export function useEditWorkItemForm(
     startAfter: startAfterLocked ? baseline.startAfter : caused.startAfter,
   };
   const [errors, setErrors] = useState<FormErrors>(NO_ERRORS);
-  const { elements, focusField, isStartAfterIncomplete } = useFormElements();
+  const { elements, focusField } = useFormElements();
   const requestFocus = useFocusAfterRender(focusField);
   const saveState = useSaveState(open);
   // 「破棄」か保存の成功の後、閉じる動きが終わるまで入力を残すための印。動きの途中で戻すと、入力が替わるちらつきになる。
@@ -179,17 +179,13 @@ export function useEditWorkItemForm(
   const writeFailed = useRef(false);
   useEffect(() => {
     // 破棄と保存の成功の後は、下書きを消してある。残っている古い入力を書き戻さない。
-    // 閉じている間も書かない。日時の入力が画面になく、途中まで打った日時を、消したことと見分けられないため。
+    // 閉じている間も書かない。閉じた後に別のタブが書いた下書きを、このタブの古い入力で上書きしないため。
     // 閉じている間に選んだプロダクトが消えたときは、開くときに下書きから外す。
     if (!open || discarding.current) return;
     // 画面に出している入力を書く。選んだプロダクトが消えていたら、消えた ID を下書きに残さない。
-    // 途中まで打った開始日時は、値が空になる。そのまま書くと、開き直した後の保存で、開始日時を消してしまうので、保存した値で書く。
-    const draft = isStartAfterIncomplete()
-      ? { ...shown, startAfter: baseline.startAfter }
-      : shown;
     writeFailed.current = !writeEditDraft(
       item.id,
-      serializeEditDraft(draft, baseline),
+      serializeEditDraft(shown, baseline),
     );
     // 入力が変わったときと、プロダクトの一覧が読み直されたときだけ書く。比べる相手は、入力と同じ描画で取り直す。
     // 一覧でも書き直すのは、開いたまま選んだプロダクトが消えたときに、入力に手を付けなくても下書きから外すため。
@@ -291,11 +287,6 @@ export function useEditWorkItemForm(
     // 保存の途中は、次の保存を受け付けない。状態は描画まで反映されないので、ref で見る。
     // 保存して閉じる動きの間も受け付けない。
     if (saveState.isSaving() || discarding.current) return;
-    // 変えた項目がないときに閉じる前に見る。途中まで打った日時は、値が空のままで、変えた項目に数えないため。
-    if (isStartAfterIncomplete()) {
-      showErrors(INCOMPLETE_START_AFTER_ERRORS);
-      return;
-    }
     // 比べと下書きは、選んだリポジトリそのままで行う。送る値だけを、今のプロダクトにあるものに決める。
     const body = saveRequest(shown, baseline, products);
     if (body === undefined) {
@@ -436,7 +427,11 @@ export function useEditWorkItemForm(
     showsFactoryChoice:
       showsFactoryChoice(item) && showsPatternField(shown.kind),
     patternLocked,
-    setStartAfter: (startAfter: string) => change({ startAfter }),
+    // 直した後に、前の日時のエラーを残さない。
+    setStartAfter: (startAfter: string) => {
+      change({ startAfter });
+      setErrors(dropStartAfterError);
+    },
     startAfterLocked,
     focusTitle: () => focusField("title"),
     save,

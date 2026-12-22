@@ -44,14 +44,17 @@ const PATTERN_FIELD_ERRORS: readonly string[] = [
 export type FormErrors = SharedFormErrors<ErrorField>;
 
 /**
- * 開始日時が途中までしか打たれていないときのエラー。
+ * 開始日時を変えたか消した後に、残すエラーを選ぶ。
  *
- * ブラウザは、途中の日時を空の値にする。そのまま送ると、付けたつもりの項目が、待たずに始まるので、送る前に画面が断る。
+ * 足す前の確かめは、開始日時のエラーを消さない(`keepUncheckedErrors`)。直した後も古いエラーが残らないよう、変えた時に消す。
+ *
+ * @param errors 今出しているエラー。
+ * @returns 開始日時のエラーを除いたエラー。
  */
-export const INCOMPLETE_START_AFTER_ERRORS: FormErrors = {
-  fields: { startAfter: "日付と時刻を最後まで入力してください。" },
-  form: undefined,
-};
+export function dropStartAfterError(errors: FormErrors): FormErrors {
+  const { startAfter: _dropped, ...fields } = errors.fields;
+  return { ...errors, fields };
+}
 
 /**
  * 足す前の確かめが通った後に、残すエラーを選ぶ。

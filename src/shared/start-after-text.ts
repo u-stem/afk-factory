@@ -2,6 +2,13 @@ import type { WorkItemStatus } from "@/shared/api-types";
 import { formatDateTime } from "@/shared/date-format";
 
 /**
+ * サーバーが受ける、いちばん先の開始日時までの日数。
+ *
+ * サーバーの `START_AFTER_MAX_AHEAD_MS`(src/server/domain/start-after.ts)と揃える。層の向きで import できないので、揃っているかをテストで確かめる。
+ */
+export const START_AFTER_MAX_DAYS = 366;
+
+/**
  * 開始日時が効く状態かを答える。待機中と保留の間だけ、これから始まるので効き、値も変えられる。
  *
  * 分け方は、サーバーの `locksStartAfter`(src/server/domain/work-item.ts)と揃える。層の向きで import できないので、揃っているかをテストで確かめる。
