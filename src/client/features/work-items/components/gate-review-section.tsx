@@ -77,13 +77,19 @@ export function GateReviewSection({
       inert={!present}
       className="pb-9"
     >
-      <h2 id={headingId} className="text-sm font-medium">
+      {/* 要件と設計を一緒に出すときは、すぐ下の「要件」「設計」が見出しになるので、読み上げにだけ残す。 */}
+      <h2
+        id={headingId}
+        className={
+          requirements === undefined ? "text-sm font-medium" : "sr-only"
+        }
+      >
         {requirements === undefined
           ? texts.heading
           : COMBINED_GATE_TEXTS.heading}
       </h2>
       {requirements !== undefined && (
-        <div className="mt-3">
+        <div>
           <h3 className="text-sm font-medium">
             {GATE_DOCUMENT_TEXTS.requirements.label}
           </h3>
