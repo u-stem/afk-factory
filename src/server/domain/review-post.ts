@@ -908,6 +908,10 @@ function headline(input: ReviewBodyInput): string {
   }
   // 古い版についての結論を、今の PR への良い知らせとして読ませない。
   if (input.moved) return "⚠️ レビューの後に PR が更新されました";
+  // 断り(`notes`)が、人に確かめるよう求める。見出しだけを読む人にも、残った指摘に気づかせる。
+  if (input.unhanded !== null) {
+    return `👀 自動の修正に渡していない指摘が${input.unhanded.count}件あります`;
+  }
   return input.labels.length > 0
     ? "✅ マージを止める指摘はありません"
     : "✅ 指摘はありません";
