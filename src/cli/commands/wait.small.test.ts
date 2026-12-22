@@ -861,6 +861,26 @@ describe("afkctl wait --json", () => {
     });
   });
 
+  test("calls it a change of the run when a turn of the person came with it", async () => {
+    const result = await wait(
+      [
+        { status: "in_review", runs: [RUNNING] },
+        {
+          status: "in_review",
+          runs: [run({ result: "succeeded" })],
+          attention: [INPUT_NEEDED],
+        },
+      ],
+      ["--json"],
+    );
+
+    expect(JSON.parse(result.stdout)).toMatchObject({
+      event: "run_changed",
+      run: { from: "running", to: "succeeded" },
+      attention: INPUT_NEEDED,
+    });
+  });
+
   test("gives null for what an older server does not tell about a pull request", async () => {
     const result = await wait(
       [{}, { checkable: [CHECKABLE], olderServer: true }],
