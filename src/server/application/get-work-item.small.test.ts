@@ -255,6 +255,8 @@ function setUp(
     postMergeRecord?: PostMergeRecord;
     /** 監査の保存先が、マージした PR について返す答え。省くと、マージされた PR ではない。 */
     auditLookup?: AuditLookup;
+    /** 監査の保存先が返す、監査が見直した PR を作った項目の ID。省くと、監査の記録がない。 */
+    auditedWorkItemId?: string;
     /** 生きているプロダクトに登録しているリポジトリ。省くと、プロダクトの `acme/web`。 */
     registered?: readonly string[];
   } = {},
@@ -342,6 +344,8 @@ function setUp(
     postMerge: { findRecord: () => intake.postMergeRecord ?? null },
     audits: {
       findCandidate: () => intake.auditLookup ?? { kind: "not_merged" },
+      findAuditedWorkItem: (auditWorkItemId) =>
+        auditWorkItemId === stored.id ? intake.auditedWorkItemId : undefined,
     },
     pullRequests: {
       findByWorkItem: () => intake.pullRequest,
@@ -2043,6 +2047,46 @@ describe("the links between an item and the review of its pull request", () => {
     });
 
     expect(getWorkItem("id-1")?.originItem).toEqual(ORIGIN_ITEM_LINK);
+  });
+
+  const AUDIT_ITEM: WorkItem = {
+    ...ITEM,
+    kind: "investigation",
+    source: "audit",
+  };
+  const AUDITED_ITEM: WorkItem = { ...ITEM, id: "audited", number: 18 };
+
+  test("gives an audit the item that made the pull request it reviews", () => {
+    const getWorkItem = setUp(AUDIT_ITEM, undefined, null, undefined, [], {
+      auditedWorkItemId: "audited",
+      others: [AUDITED_ITEM],
+    });
+
+    expect(getWorkItem("id-1")?.originItem).toEqual({
+      id: "audited",
+      number: 18,
+    });
+  });
+
+  test("gives an audit no origin item when that item was deleted", () => {
+    const getWorkItem = setUp(AUDIT_ITEM, undefined, null, undefined, [], {
+      auditedWorkItemId: "audited",
+    });
+
+    expect(getWorkItem("id-1")?.originItem).toBeNull();
+  });
+
+  test("gives no origin item to an investigation that is not an audit", () => {
+    const getWorkItem = setUp(
+      { ...AUDIT_ITEM, source: "ui" },
+      undefined,
+      null,
+      undefined,
+      [],
+      { auditedWorkItemId: "audited", others: [AUDITED_ITEM] },
+    );
+
+    expect(getWorkItem("id-1")?.originItem).toBeNull();
   });
 
   test("gives a review item no review of its own", () => {

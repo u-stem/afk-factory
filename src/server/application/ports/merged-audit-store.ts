@@ -62,6 +62,17 @@ export interface MergedAuditStore {
   findCandidate(runId: string): AuditLookup;
 
   /**
+   * 監査が見直した PR を作った作業項目を返す。監査の詳細の「元の項目」に使う。
+   *
+   * 監査の記録の、見直した実行の項目である。
+   * 作業項目の削除の印は見ない。呼ぶ側が決める。
+   *
+   * @param auditWorkItemId 監査の作業項目の ID。
+   * @returns PR を作った作業項目の ID。監査の記録がないか、その実行がもうなければ undefined。
+   */
+  findAuditedWorkItem(auditWorkItemId: string): string | undefined;
+
+  /**
    * 監査の頼みに添える、ファクトリーの記録を返す。
    *
    * レビューの指摘の中身は、この PR を読んだレビューの実行の報告から読む。

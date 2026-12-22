@@ -88,7 +88,7 @@ export function AuditProperty({ audit }: { audit: WorkItemDetail["audit"] }) {
   );
 }
 
-// レビューの項目の「元の項目」の行。レビューする PR を、ファクトリーが作ったときだけ出す。番号が、PR を作った項目へのリンクである。
+// レビューの項目と監査の項目の「元の項目」の行。レビューの項目は、レビューする PR をファクトリーが作ったときだけ出す。監査の項目は、見直した PR を作った項目を削除していなければ出す。番号が、PR を作った項目へのリンクである。
 // 元の項目から戻ったときは、このリンクがフォーカスを受ける(data-arrival-focus、use-focus-on-navigation.ts)。
 export function OriginItemProperty({
   originItem,

@@ -192,7 +192,7 @@ export function AppShell() {
       subscribeNavigationStart(router, (event) => {
         if (!event.pathChanged) return;
         setAddDialogOpen(false);
-        // 案の行から開いた追加のダイアログも、同じく閉じる。開いたままだと、別の画面の上に残るため。
+        // 用意した入力から開いた追加のダイアログも、同じく閉じる。開いたままだと、別の画面の上に残るため。
         setSeededAddDialogOpen(false);
         setAddProductOpen(false);
       }),
@@ -326,8 +326,8 @@ export function AppShell() {
               pageProductId={pageProductId}
               setups={setups}
             />
-            {/* 改善案の行の「作業項目を足す」から開く。通常のダイアログの下書きには触れず、入力はメモリにだけ持つ。 */}
-            {/* 設定の行き先が使えるときだけ、そのプロダクトとリポジトリを選んで開く。 */}
+            {/* 改善案の行の「作業項目を足す」と、監査の指摘の「不具合の項目を足す」から開く。通常のダイアログの下書きには触れず、入力はメモリにだけ持つ。 */}
+            {/* 改善案からは、設定の行き先が使えるときだけ、そのプロダクトとリポジトリを選んで開く。 */}
             <SeededAddWorkItemDialog
               destination={liveDestination(
                 factory?.settings.auditItemDestination ?? null,

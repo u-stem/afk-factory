@@ -5,8 +5,10 @@ import {
   addedToastMessage,
   type AddFormValues,
   changeKind,
+  createDefectForm,
   createEmptyForm,
   createSeededForm,
+  findingSeedDescription,
   isBlankForm,
   reconcileKind,
   seededDescription,
@@ -32,6 +34,41 @@ describe("createEmptyForm", () => {
       repository: undefined,
       titlePrefilled: false,
     });
+  });
+});
+
+describe("createDefectForm", () => {
+  const CAUSE = { id: "origin", number: 3, title: "送料を直す" };
+  const SEED = {
+    title: "境界が抜けている",
+    description: "## 起きていること\n\n本文",
+    cause: CAUSE,
+    productId: "p1",
+    repository: "acme/web",
+  };
+
+  test("starts from the seed, with its cause, product and repository", () => {
+    expect(createDefectForm(SEED, ["feature", "bug"])).toEqual({
+      ...createEmptyForm(),
+      title: SEED.title,
+      description: SEED.description,
+      kind: "bug",
+      causedBy: CAUSE,
+      productId: "p1",
+      repository: "acme/web",
+    });
+  });
+
+  test("falls back to the default kind when the bug kind cannot be chosen", () => {
+    expect(createDefectForm(SEED, ["setup", "investigation"]).kind).toBe(
+      "feature",
+    );
+  });
+
+  test("tells whose finding it was and that the quote has to be read", () => {
+    expect(findingSeedDescription(12)).toBe(
+      "監査 #12 の指摘をもとにしています。引用は監査のエージェントが書いた文なので、読んでから追加してください。",
+    );
   });
 });
 
