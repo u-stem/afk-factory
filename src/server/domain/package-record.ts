@@ -75,7 +75,7 @@ function patternOf(
     : { prefix: key.slice(0, star), suffix: key.slice(star + 1) };
 }
 
-// 入口が開いているか。Node と同じく、同じキーを先に、次に `*` の前が長いものを見る。
+// 入口が開いているか。Node と同じく、同じキーを先に、次に `*` の前が長いもの、同じ長さならキー全体が長いものを見る。
 function isOpen(key: string, entries: readonly PackageEntry[]): boolean {
   const exact = entries.find((entry) => entry.key === key);
   if (exact !== undefined) return !exact.blocked;
@@ -85,10 +85,16 @@ function isOpen(key: string, entries: readonly PackageEntry[]): boolean {
       return pattern !== undefined &&
         key.startsWith(pattern.prefix) &&
         key.endsWith(pattern.suffix)
-        ? [{ blocked: entry.blocked, length: pattern.prefix.length }]
+        ? [
+            {
+              blocked: entry.blocked,
+              length: pattern.prefix.length,
+              keyLength: entry.key.length,
+            },
+          ]
         : [];
     })
-    .toSorted((a, b) => b.length - a.length)[0];
+    .toSorted((a, b) => b.length - a.length || b.keyLength - a.keyLength)[0];
   return best !== undefined && !best.blocked;
 }
 

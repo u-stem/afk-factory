@@ -54,6 +54,12 @@ describe("removedEntries", () => {
       ["./*", "!./internal/*"],
       ["./internal/a"],
     ],
+    [
+      "an entry the longer of two patterns blocks",
+      ["./a.css"],
+      ["./*", "!./*.css"],
+      ["./a.css"],
+    ],
     ["a pattern that is gone", ["./a/*"], ["./a/b"], ["./a/*"]],
   ])("returns %s", (_case, before, after, expected) => {
     expect(removed(before, after)).toEqual(expected);
