@@ -20,6 +20,7 @@ import type {
   SettingChangeList,
   SettingChangeListQuery,
 } from "@/server/application/list-setting-changes";
+import { failedQuery } from "@/server/application/loggable-error.test-support";
 import type { Run } from "@/server/application/ports/run-repository";
 import type { AuditProposalReport } from "@/server/domain/audit-proposal";
 import type { GithubEntryOrigin } from "@/server/domain/change-request";
@@ -8115,6 +8116,19 @@ describe("createApi", () => {
       listWorkItems: () => {
         throw new Error("SELECT secret FROM work_items");
       },
+    });
+
+    test("keeps the values of a failed query out of the log", async () => {
+      await send(
+        fakeUseCases({
+          listWorkItems: () => {
+            throw failedQuery();
+          },
+        }),
+        "/api/work-items",
+      );
+
+      expect(String(errorLog.mock.calls[0]?.[1])).not.toContain("SECRET");
     });
 
     test("hides the details of an unexpected error", async () => {

@@ -11,6 +11,7 @@ import {
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
 
+import { failedQuery } from "@/server/application/loggable-error.test-support";
 import type {
   AgentGithubAnswer,
   AgentGithubFailure,
@@ -1434,6 +1435,18 @@ describe("tools/call: unexpected failures", () => {
     );
   });
 
+  test("keeps the values of a failed query out of the log", async () => {
+    const { github } = fakeGithub({
+      getIssue: async () => {
+        throw failedQuery();
+      },
+    });
+
+    await callTool(github, "get_issue", { number: 3 });
+
+    expect(String(logged.mock.calls[0]?.[1])).not.toContain("SECRET");
+  });
+
   test("keeps the message of the exception out of the answer", async () => {
     const { github } = fakeGithub({ getIssue: throwing });
 
@@ -1455,6 +1468,18 @@ describe("tools/call: unexpected failures", () => {
       500,
       { error: "Internal Server Error" },
     ]);
+  });
+
+  test("keeps the values of a failed query out of the log of a request", async () => {
+    const { github } = fakeGithub();
+    const connect = spyOn(McpServer.prototype, "connect").mockRejectedValueOnce(
+      failedQuery(),
+    );
+
+    await rpc(github, "tools/list");
+
+    connect.mockRestore();
+    expect(String(logged.mock.calls[0]?.[1])).not.toContain("SECRET");
   });
 
   test("logs the exception of a request that fails", async () => {

@@ -7,6 +7,7 @@ import {
   type FindingFixProgress,
 } from "@/server/application/finding-fix-progress";
 import { createGetFactory } from "@/server/application/get-factory";
+import { withoutFrame } from "@/server/application/loggable-error.test-support";
 import {
   type PausedRunFixture,
   toPausedRuns,
@@ -259,6 +260,7 @@ type Options = {
 
 function setUp(options: Options = {}) {
   const loginTimeouts: (number | undefined)[] = [];
+  const logs: string[] = [];
   // 指摘の修正の待ちを読んだ、項目の ID。
   const waitOfReads: string[] = [];
   // 次のログインの読み出しが返す答え。`hold` にすると、`release` を呼ぶまで返さない。`reject` にすると、答えずに投げる。
@@ -472,8 +474,9 @@ function setUp(options: Options = {}) {
     work: { count: () => options.work ?? 0 },
     clock: { now: () => clock.now },
     loginTimeoutMs: LOGIN_TIMEOUT_MS,
+    log: (message) => logs.push(withoutFrame(message)),
   });
-  return { getFactory, loginTimeouts, clock, login, reads, waitOfReads };
+  return { getFactory, loginTimeouts, clock, login, reads, waitOfReads, logs };
 }
 
 /** 答えを返した後の、後片付け(答えの記録)まで進める。 */
@@ -2153,6 +2156,33 @@ describe("createGetFactory", () => {
     await getFactory();
 
     expect(loginTimeouts).toHaveLength(3);
+  });
+
+  const LOGIN_LINE = "Failed to read the Claude Code login (Error)";
+
+  test("writes the name of the error once while the login read keeps rejecting", async () => {
+    const { getFactory, clock, login, logs } = setUp();
+    login.reject = true;
+    await getFactory();
+    await settle();
+    clock.now = new Date(NOW.getTime() + LOGIN_CACHE_MS);
+
+    await getFactory();
+    await settle();
+
+    expect(logs).toEqual([LOGIN_LINE]);
+  });
+
+  test("writes the line again when the login read starts to reject again", async () => {
+    const { getFactory, clock, login, logs } = setUp();
+    for (const [index, reject] of [true, false, true].entries()) {
+      clock.now = new Date(NOW.getTime() + index * LOGIN_CACHE_MS);
+      login.reject = reject;
+      await getFactory();
+      await settle();
+    }
+
+    expect(logs).toEqual([LOGIN_LINE, LOGIN_LINE]);
   });
 
   test("answers logged out when the first read rejects", async () => {

@@ -1,4 +1,5 @@
 import type { FactoryHold } from "@/server/application/factory-hold";
+import { loggableError } from "@/server/application/loggable-error";
 import type { Clock } from "@/server/application/ports/clock";
 import type {
   CreateRepositoryAnswer,
@@ -187,7 +188,7 @@ export function createCreateExtensionRepository(deps: {
     } catch (error) {
       // 作ったリポジトリは残っている。例外を外へ出さず、名前を持つ結果にして、利用者が結ぶか消せるようにする。
       deps.log(
-        `Created ${fullName} but a step after creating it threw: ${String(error)}`,
+        `Created ${fullName} but a step after creating it threw: ${String(loggableError(error))}`,
       );
       return { ok: false, reason: "not_linked", fullName, templatePushed };
     }
@@ -210,7 +211,9 @@ export function createCreateExtensionRepository(deps: {
     try {
       author = await deps.git.readIdentity();
     } catch (error) {
-      deps.log(`Cannot read the git identity of the user: ${String(error)}`);
+      deps.log(
+        `Cannot read the git identity of the user: ${String(loggableError(error))}`,
+      );
       return { ok: false, reason: "git_identity_unusable" };
     }
     // 何も作る前に、ひな形を読めるかを確かめる。読めなければ、空のリポジトリを作らない。枠も取らない。
@@ -218,7 +221,7 @@ export function createCreateExtensionRepository(deps: {
     try {
       prepared = deps.template.prepare(author);
     } catch (error) {
-      prepared = { ok: false, detail: String(error) };
+      prepared = { ok: false, detail: String(loggableError(error)) };
     }
     if (!prepared.ok) {
       deps.log(`Cannot read the bundled template: ${prepared.detail}`);
@@ -239,7 +242,7 @@ export function createCreateExtensionRepository(deps: {
       created = await deps.creator.createPrivate(name.argument);
     } catch (error) {
       // 作ったかどうか分からない。枠は返さない。
-      deps.log(`gh repo create threw: ${String(error)}`);
+      deps.log(`gh repo create threw: ${String(loggableError(error))}`);
       return { ok: false, reason: "unconfirmed" };
     }
     if (!created.ok) {
