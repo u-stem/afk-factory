@@ -1439,7 +1439,7 @@
   - ほかのコメントは残す
     - テンプレートのコメントは、エージェントへの指示であるため
   - 書き方を誤った理由のコメントがあれば、サーバーを起動しない
-    - 誤りは、閉じ忘れ、全角のコロン、別のコメントに分けた「消してよい条件」である
+    - どの誤りで起動しないかは、下の agent-instructions.md にある
   - 拡張の文からは除かず、そのまま渡す
   - 書き方は、[agent-instructions.md](../development/agent-instructions.md) にある
 - 段の一覧の SSOT は `src/server/domain/extension.ts` の `EXTENSION_STAGES` である
