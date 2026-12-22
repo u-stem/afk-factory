@@ -552,6 +552,24 @@ describe("factoryRecord with a mutation test", () => {
     },
   );
 
+  // 指摘を直した後に再開し、検証の直しで先頭がさらに進んで、その先頭でもう一度流した記録。
+  test.each([
+    ["the run that creates the pull request", {}, ""],
+    ["a revision", { revision: true }, "。PR を作ったときの結果です"],
+  ] as const)(
+    "does not call the result one before the fix when it is of a head after the fix, in %s",
+    (_case, input, note) => {
+      expect(
+        linesOf({
+          tests: [tested(HEAD, 4), tested(LATER_HEAD, 9)],
+          head: LATER_HEAD,
+          fix: FIX,
+          ...input,
+        }),
+      ).toEqual([`${LINE}9件、PR 前のレビューに渡した生き残り1件${note}`]);
+    },
+  );
+
   test.each([
     ["there is no record", { tests: [] }],
     ["the record is of another head", { tests: [tested(LATER_HEAD, 4)] }],
