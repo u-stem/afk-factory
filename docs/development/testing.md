@@ -417,7 +417,11 @@ NODE_ENV=production PORT=23999 \
     - SIGHUP、SIGINT、SIGTERM で止めたときも、動いている `gh` を止めてから消す
     - SIGKILL で止めたときは、一時フォルダの `afk-contract-*` が残る
 - 報告の読み方は、次のとおりである
-  - `FAILED` と `schema:` は、アダプターが読めなかった読み出しと、そのスキーマのパスである
+  - `FAILED` は、アダプターが読めなかった読み出しである
+  - `schema:` は、その読み出しで失敗したスキーマのパスである
+    - `parsed` の下に出るのは、読めたが、答えの一部を落としたか、別の形を試したときである
+      - 例: `pullRequests.states` は、CI の項目が読めなければ、CI を添えずに返す
+    - GitHub の側に出たら、落ちた部分を確かめる
   - `type differs` と `only in the fake` は、偽物の誤りである
   - `missing in the fake` は、偽物が省いたキーである
     - サーバーが読まないので省く項目もあるため、理由を確かめてから直す
