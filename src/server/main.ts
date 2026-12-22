@@ -992,6 +992,7 @@ const releaseWatch = createReleaseWatch({
   clock: systemClock,
   serverCommit: serverVersion.commit,
   isStopped: () => stopped,
+  log: logLine,
 });
 // 画面から始める更新。予約を受けて、動いている作業が終わるのを待ち、更新を始める。
 // 更新を始める口(`afkctl update --background`)は、見張りと同じ `afkctl` で、同じ条件のときだけ作る。
@@ -1992,6 +1993,7 @@ const apiUseCases: ApiUseCases = {
     work: inFlightWork,
     clock: systemClock,
     loginTimeoutMs: API_LOGIN_TIMEOUT_MS,
+    log: logLine,
   }),
   getMetrics,
   getMetricsSeries: createGetMetricsSeries({
@@ -2389,6 +2391,7 @@ const agentMcp = createAgentMcp(
       // レビューする PR の差分は、準備で決めた範囲から、手元の複製で作る。GitHub に届かない間も読めるため。
       reviews: pullRequestReviewStore,
       git,
+      log: logLine,
     }),
     nextNonce: () => uuidV7IdGenerator.generate(),
   },

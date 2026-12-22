@@ -290,7 +290,9 @@ function setUp(
   const peeked: string[] = [];
   const marked: [string, readonly string[]][] = [];
   const localReads: [string, string, string][] = [];
+  const logs: string[] = [];
   const read = createReadAgentGithub({
+    log: (message) => logs.push(message),
     reviews: {
       findByRunId: (runId) =>
         review.record === undefined
@@ -367,6 +369,7 @@ function setUp(
     peeked,
     marked,
     localReads,
+    logs,
     checks: () => checks,
   };
 }
@@ -1137,6 +1140,21 @@ describe("getPullRequestDiff of the pull request under review", () => {
     const answer = await world.read.getPullRequestDiff(TOKEN, DIFF_REQUEST);
 
     expect(pageOf(answer).text).toBe(FILE_A);
+  });
+
+  test("writes the name of the error once per run when the record cannot be written", async () => {
+    const world = setUp({}, REVIEWING, undefined, {
+      record: RECORD,
+      local: FILE_A,
+      markFails: true,
+    });
+
+    await world.read.getPullRequestDiff(TOKEN, DIFF_REQUEST);
+    await world.read.getPullRequestDiff(TOKEN, DIFF_REQUEST);
+
+    expect(world.logs).toEqual([
+      "Failed to record the files that the agent of run run-1 read (Error)",
+    ]);
   });
 
   test("refuses the local diff when the call is refused", async () => {

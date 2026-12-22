@@ -1,4 +1,5 @@
 import type { CleanReviewCompletion } from "@/server/application/complete-clean-review";
+import { createFailureNotes } from "@/server/application/failure-notes";
 import {
   awaitWriteSlot,
   createBackoff,
@@ -141,6 +142,7 @@ const READS_HELD_REASONS = {
  * 回数の上限に当たったら、`RATE_LIMIT_BACKOFF_MS` の間、問い合わせない。書き込みで当たったときは、試す回数に数えない。
  * 書き込みは、1回の回に `MAX_WRITES_PER_ROUND` 件までにし、続けて書く2つの間に `WRITE_PAUSE_MS` を置く。値は、返信の投稿と同じだが、数は、別に数える。
  * ログには、固定の文と、ID と区分だけを書く。レビューの本文と、見つかった値は書かない。
+ * 段が投げたときは、段と、例外の名前と code だけを書いて、続ける(`createFailureNotes`)。同じ失敗が続く間は、書き直さない。
  *
  * @param deps 設定、投稿の記録、PR とレビューの ports、秘密の値の走査、作業項目とプロダクト、この Mac の名前、時刻と待ちと ID の ports。
  *   `log` は、英語の1行を渡す。
@@ -178,6 +180,8 @@ export function createPostPullRequestReviews(deps: {
   const loggedWaits = new Set<string>();
   // 下書きを、次に読み戻してよい時刻(ミリ秒)。メモリだけに持つ。
   const draftChecks = new Map<string, number>();
+  // 段が投げたことの記録。
+  const failures = createFailureNotes(deps.log);
 
   function id(): string {
     return deps.idGenerator.generate();
@@ -457,11 +461,14 @@ export function createPostPullRequestReviews(deps: {
   // 下書きとして書いたレビューを、あなたが送ったか、捨てたかを、読み戻す。
   async function watchDrafts(now: Date, round: Round): Promise<Next> {
     const sinceMs = now.getTime() - REVIEW_DRAFT_WATCH_MS;
+    // この回に、下書きを1つでも読みに行ったか。
+    let attempted = false;
     for (const draft of deps.store.listDrafts(sinceMs)) {
       if (round.onlyRequested && !draft.requested) continue;
       const due = draftChecks.get(draft.postId);
       if (due !== undefined && now.getTime() < due) continue;
       draftChecks.set(draft.postId, now.getTime() + DRAFT_CHECK_INTERVAL_MS);
+      attempted = true;
       const answer = await viewerReviews(round, draft.pullRequestId);
       if (!answer.ok) {
         deps.log(
@@ -494,6 +501,8 @@ export function createPostPullRequestReviews(deps: {
         );
       }
     }
+    // 読みに行かなかった回(読み戻しの間隔の中)は、直ったとはしない。
+    if (attempted) failures.succeeded("drafts");
     return "go";
   }
 
@@ -929,12 +938,18 @@ export function createPostPullRequestReviews(deps: {
     // 行のコメントを読み戻せなかった投稿を、先に読み直す。この回に書いた投稿を、続けて読み直さないため。
     for (const unread of deps.store.listUnreadComments()) {
       if (onlyRequested && !unread.requested) continue;
-      const next = await readBackComments(
-        unread.postId,
-        unread.repository,
-        unread.number,
-        unread.githubReviewId,
-      ).catch((): Next => "later");
+      const next = await failures.guard<Next>(
+        `read_back|${unread.postId}`,
+        `Failed to read back the comments of the review of ${unread.repository}#${unread.number}; going on`,
+        () =>
+          readBackComments(
+            unread.postId,
+            unread.repository,
+            unread.number,
+            unread.githubReviewId,
+          ),
+        "later",
+      );
       if (next === "backoff") {
         backoff.start();
         return;
@@ -942,27 +957,49 @@ export function createPostPullRequestReviews(deps: {
     }
     const round: Round = { writes: 0, login: undefined, onlyRequested };
     // 付ける予定のステータスと、書いた下書きの行き先を、先に片づける。
-    const statuses = await settleStatuses(round).catch((): Next => "later");
+    const statuses = await failures.guard<Next>(
+      "statuses",
+      "Failed to set the commit statuses of the reviews; going on",
+      () => settleStatuses(round),
+      "later",
+    );
     if (statuses === "backoff") {
       backoff.start();
       return;
     }
-    const drafts = await watchDrafts(now, round).catch((): Next => "later");
+    const drafts = await watchDrafts(now, round).catch(
+      (error: unknown): Next => {
+        failures.failed(
+          "drafts",
+          "Failed to read back the draft reviews; going on",
+          error,
+        );
+        return "later";
+      },
+    );
     if (drafts === "backoff") {
       backoff.start();
       return;
     }
     // 再レビューが片づいたと判断した、前の指摘のスレッドを解決する。下書きの読み戻しの後に流す。あなたが送った下書きを、同じ回に拾うため。
     // 失敗しても、レビューの投稿は、止めない。
-    const resolved = await deps
-      .resolveThreads(round)
-      .catch((): Next => "later");
+    const resolved = await failures.guard<Next>(
+      "resolve",
+      "Failed to resolve the threads of the previous reviews; going on",
+      () => deps.resolveThreads(round),
+      "later",
+    );
     if (resolved === "backoff") {
       backoff.start();
       return;
     }
     // 新しいレビューに置き換わった、前のレビューの本文を隠す。失敗しても、レビューの投稿は、止めない。
-    const hidden = await deps.hideSuperseded(round).catch((): Next => "later");
+    const hidden = await failures.guard<Next>(
+      "hide",
+      "Failed to hide the superseded reviews; going on",
+      () => deps.hideSuperseded(round),
+      "later",
+    );
     if (hidden === "backoff") {
       backoff.start();
       return;
@@ -980,12 +1017,12 @@ export function createPostPullRequestReviews(deps: {
         continue;
       }
       // 1つのレビューの例外で、ほかのレビューの投稿を止めない。例外の文は、本文を含みうるので、ログに書かない。
-      const next = await postFor(review, round, enabledAt).catch((): Next => {
-        deps.log(
-          `Failed to post the review ${review.reviewId} (${review.repository}#${review.number}); going on with the next review`,
-        );
-        return "later";
-      });
+      const next = await failures.guard<Next>(
+        `post|${review.reviewId}`,
+        `Failed to post the review ${review.reviewId} (${review.repository}#${review.number}); going on with the next review`,
+        () => postFor(review, round, enabledAt),
+        "later",
+      );
       if (next === "later") retries.holdOff(review.reviewId);
       else retries.release(review.reviewId);
       if (next === "backoff") backoff.start();

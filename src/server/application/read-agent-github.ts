@@ -2,6 +2,7 @@ import type {
   AgentGithubScope,
   AgentGithubSessions,
 } from "@/server/application/agent-github-sessions";
+import { createFailureNotes } from "@/server/application/failure-notes";
 import type { GitWorkspace } from "@/server/application/ports/git-workspace";
 import type {
   AuthorStanding,
@@ -847,7 +848,10 @@ export function createReadAgentGithub(deps: {
     "findByRunId" | "markDiffRead"
   >;
   readonly git: Pick<GitWorkspace, "textDiff">;
+  readonly log: (message: string) => void;
 }): ReadAgentGithub {
+  // 読んだファイルを記録に書けなかったことの記録。
+  const failures = createFailureNotes(deps.log);
   // トークンの確かめを通ったら、リポジトリを渡して読み、答えを作り直す。
   // 作り直しが null を返したら、見つからなかったことにする。
   // 読み取りが、範囲を狭めた実行に許されなければ(`allows`)、GitHub に問い合わせず、`not_allowed` を返す。
@@ -1001,8 +1005,13 @@ export function createReadAgentGithub(deps: {
           reader.runId,
           filesCoveredBy(scoped, after).filter((path) => !read.has(path)),
         );
-      } catch {
-        // 読ませることを、記録より優先する。
+      } catch (error) {
+        // 読ませることを、記録より優先する。同じ実行で続く失敗は、1回だけ書く。
+        failures.failed(
+          `mark_diff_read|${reader.runId}`,
+          `Failed to record the files that the agent of run ${reader.runId} read`,
+          error,
+        );
       }
     }
     return page;

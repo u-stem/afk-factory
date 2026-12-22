@@ -5,6 +5,7 @@ import { sql } from "drizzle-orm";
 import {
   MAX_WRITES_PER_ROUND,
   READ_RETRY_BASE_MS,
+  READ_RETRY_MAX_MS,
   WRITE_PAUSE_MS,
 } from "@/server/application/github-write-round";
 import type { GithubComments } from "@/server/application/ports/github-comments";
@@ -616,7 +617,7 @@ describe("a thread that cannot be found", () => {
     expect([await run().next, logs]).toEqual([
       "go",
       [
-        "Failed to resolve the threads of the previous review on acme/blog#7; going on with the next pull request",
+        "Failed to resolve the threads of the previous review on acme/blog#7; going on with the next pull request (Error)",
       ],
     ]);
   });
@@ -1230,5 +1231,49 @@ describe("a round", () => {
     await run({ writes: MAX_WRITES_PER_ROUND }).next;
 
     expect(records()).toEqual([]);
+  });
+});
+
+describe("a pull request whose resolving throws", () => {
+  const LINE =
+    "Failed to resolve the threads of the previous review on acme/blog#7; going on with the next pull request (TypeError)";
+
+  function fail(): never {
+    throw new TypeError("SECRET body");
+  }
+
+  test("writes the name of the error, without its message", async () => {
+    seed();
+    const { run, logs } = setUp({ read: fail });
+
+    await run().next;
+
+    expect(logs).toEqual([LINE]);
+  });
+
+  test("writes the line once while it goes on", async () => {
+    seed();
+    const world = setUp({ read: fail });
+    await world.run().next;
+    after(READ_RETRY_BASE_MS);
+
+    await world.run().next;
+
+    expect(world.logs).toEqual([LINE]);
+  });
+
+  test("writes the line again when it starts again", async () => {
+    seed();
+    const world = setUp({ read: fail });
+    await world.run().next;
+    after(READ_RETRY_BASE_MS);
+    world.config.read = () => ({ ok: false, failure: "gh_network" });
+    await world.run().next;
+    after(READ_RETRY_MAX_MS);
+    world.config.read = fail;
+
+    await world.run().next;
+
+    expect(world.logs.filter((line) => line === LINE)).toHaveLength(2);
   });
 });

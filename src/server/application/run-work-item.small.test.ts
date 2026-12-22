@@ -4336,6 +4336,17 @@ describe("createRunWorkItem", () => {
       expect(world.statuses).toEqual([["running", "failed"]]);
     });
 
+    test("writes the name of the error when the store cannot write the stop", async () => {
+      const world = setUp({ ...KEEPS_FAILING, parkThrows: true });
+
+      await world.start();
+
+      expect(world.logged).toContainEqual([
+        "Failed to write the input request of run run-1; failing the run:",
+        "Error",
+      ]);
+    });
+
     test("falls back to a failure when the worktree is gone", async () => {
       const world = setUp({ ...KEEPS_FAILING, worktreeExists: false });
 
