@@ -5,18 +5,22 @@ import {
   doneListEnd,
   nextDoneLimit,
   parseDoneLimit,
-  parseShowsReviewsAndAudits,
+  parseDoneView,
 } from "@/client/features/work-items/lib/work-item-views";
 
-describe("parseShowsReviewsAndAudits", () => {
-  test("reads true from the URL", () => {
-    expect(parseShowsReviewsAndAudits(true)).toBe(true);
+describe("parseDoneView", () => {
+  test.each(["reviews", "audits", "all"] as const)("reads %s", (value) => {
+    expect(parseDoneView(value)).toBe(value);
   });
 
-  test.each([false, "true", 1, undefined])(
-    "reads nothing else (%j)",
+  test("leaves the default view out of the URL", () => {
+    expect(parseDoneView("work")).toBeUndefined();
+  });
+
+  test.each(["other", true, 1, undefined])(
+    "ignores a view it does not know (%j)",
     (value) => {
-      expect(parseShowsReviewsAndAudits(value)).toBeUndefined();
+      expect(parseDoneView(value)).toBeUndefined();
     },
   );
 });

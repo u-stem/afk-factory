@@ -1,5 +1,6 @@
 import { z } from "zod";
 
+import { FINISHED_GROUPS } from "@/server/domain/finished-group";
 import { entityId } from "@/server/presentation/entity-id";
 import { SEARCH_MAX_LENGTH } from "@/server/presentation/request-limits";
 import { pageLimit } from "@/server/presentation/schemas/common";
@@ -83,13 +84,13 @@ export const updateWorkItemApiBody = z
   );
 
 // 終わった項目の一覧の問い合わせ。件数は、画面が「さらに表示」で増やした数を、そのまま送る。
-// `excludeReviewsAndAudits` は、レビューと監査の項目を除くときだけ送る。真だけを受け、偽は受けない(省くのと同じ意味になるため)。
+// `group` は、並べる組を絞るときだけ送る。
 // `search` は、題と番号で探す文。空か空白だけなら、省いたのと同じに全件を返す。
 // どちらも省くと全件なので、送らない入口(CLI と MCP)の動きは変わらない。
 export const finishedWorkItemsQuery = z.object({
   limit: pageLimit,
   productId: entityId.optional(),
-  excludeReviewsAndAudits: z.literal("true").optional(),
+  group: z.enum(FINISHED_GROUPS).optional(),
   search: z.string().max(SEARCH_MAX_LENGTH).optional(),
 });
 
