@@ -21,6 +21,7 @@ import type {
   ReplyPostStore,
 } from "@/server/application/ports/reply-post-store";
 import type { RunRepository } from "@/server/application/ports/run-repository";
+import { isUnwrittenReply } from "@/server/domain/change-request";
 import type {
   GithubActor,
   GithubCommentKind,
@@ -375,6 +376,7 @@ export function createPostGithubReplies(deps: {
       kind: reply.kind,
       commitSha: request.pushedSha,
       replyLink: input.link,
+      unwritten: isUnwrittenReply(reply),
     };
     const prepared = deps.markdown.prepare(reply.body, deps.local);
     const body = prepared.text;
@@ -415,7 +417,7 @@ export function createPostGithubReplies(deps: {
     now: Date,
   ): boolean {
     return (
-      resolvesThread(reply.kind, request.pushedSha) &&
+      resolvesThread(reply.kind, request.pushedSha, isUnwrittenReply(reply)) &&
       (finding.resolve === null || canRetryResolve(finding.resolve, now))
     );
   }
@@ -517,7 +519,11 @@ export function createPostGithubReplies(deps: {
       (a, b) => a.bodyFinding.findingIndex - b.bodyFinding.findingIndex,
     );
     const writable = ordered.flatMap((job) => {
-      const head = replyHead(job.reply.kind, request.pushedSha);
+      const head = replyHead(
+        job.reply.kind,
+        request.pushedSha,
+        isUnwrittenReply(job.reply),
+      );
       if (head === undefined) {
         settle(job, "skipped", "no_pushed_commit");
         return [];

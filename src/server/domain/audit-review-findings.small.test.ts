@@ -8,6 +8,7 @@ import {
   type AuditReviewFinding,
   excerptReviewFindings,
 } from "@/server/domain/audit-review-findings";
+import { limitedReplyBody } from "@/server/domain/change-request";
 import { stopReasonText } from "@/server/domain/pre-pr-review-fix";
 import { HANDOFF_REFUSALS } from "@/server/domain/review-handoff";
 
@@ -109,6 +110,25 @@ describe("excerptReviewFindings", () => {
     ).toContain(
       `扱い: 元の項目の修正に渡した（修正の実行の返信: ${word}）\n返信:`,
     );
+  });
+
+  test("does not say fixed for a reply that was not written, and lists it before a fixed finding", () => {
+    const text = textOf([
+      finding({
+        handling: { kind: "handed_off", reply: { kind: "fix", body: "done" } },
+      }),
+      finding({
+        handling: {
+          kind: "handed_off",
+          reply: { kind: "fix", body: limitedReplyBody("time_exceeded") },
+        },
+      }),
+    ]);
+
+    expect(text.match(/修正の実行の返信: [^）]+/g)).toEqual([
+      "修正の実行の返信: 上限に達して書けなかった",
+      "修正の実行の返信: 直した",
+    ]);
   });
 
   test("writes the body of the reply, indented, before the title, so that a long finding does not cut it", () => {

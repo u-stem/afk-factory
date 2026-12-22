@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test";
 
+import { limitedReplyBody } from "@/server/domain/change-request";
 import {
   type FindingEntryFacts,
   judgeFindingFix,
@@ -65,6 +66,16 @@ describe("judgeFindingFix", () => {
     ]);
 
     expect(judgement?.status).toBe("fixing");
+  });
+
+  test("returns null for a pushed run whose reply was not written at a limit", () => {
+    const judgement = judgeFindingFix([
+      entry({
+        reply: { kind: "fix", body: limitedReplyBody("budget_exceeded") },
+      }),
+    ]);
+
+    expect(judgement).toBeNull();
   });
 
   test("returns null when the request has no run to read", () => {

@@ -2657,7 +2657,11 @@ describe("a revision run", () => {
 
       await world.start();
 
-      expect([world.changes, world.pushes]).toEqual([[], []]);
+      expect([world.changes, world.pushes, world.recordedReplies]).toEqual([
+        [],
+        [],
+        [],
+      ]);
     });
 
     test("pauses without a push when the call reaches the usage limit", async () => {

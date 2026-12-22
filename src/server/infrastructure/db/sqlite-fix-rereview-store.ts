@@ -14,7 +14,10 @@ import type {
   FixRereviewState,
   FixRereviewStore,
 } from "@/server/application/ports/fix-rereview-store";
-import type { ChangeRequestReplyKind } from "@/server/domain/change-request";
+import {
+  isChangeRequestReplyKind,
+  saysFixed,
+} from "@/server/domain/change-request";
 import {
   type FixRereviewOutcome,
   isFixRereviewOutcome,
@@ -62,7 +65,6 @@ const PULL_REQUEST_ENDED: readonly StatusChangeReason[] = [
   "pr_merged",
   "pr_closed",
 ];
-const FIX_REPLY: ChangeRequestReplyKind = "fix";
 const SUCCEEDED = "succeeded";
 
 function invalid(id: string, field: string): never {
@@ -133,6 +135,7 @@ export function createSqliteFixRereviewStore(
         reviewRunId: reviewFindingHandoffs.reviewRunId,
         findingIndex: reviewFindingHandoffs.findingIndex,
         replyKind: changeRequestEntries.replyKind,
+        replyBody: changeRequestEntries.replyBody,
       })
       .from(changeRequestEntries)
       .innerJoin(
@@ -148,7 +151,11 @@ export function createSqliteFixRereviewStore(
       .map((entry) => ({
         findingIndex:
           entry.reviewRunId === reviewRunId ? entry.findingIndex : null,
-        fixed: entry.replyKind === FIX_REPLY,
+        // 上限に達して書けなかった返事は、直したと言っていないので、再レビューを省かせない。
+        fixed:
+          entry.replyKind !== null &&
+          isChangeRequestReplyKind(entry.replyKind) &&
+          saysFixed({ kind: entry.replyKind, body: entry.replyBody ?? "" }),
       }));
   }
 

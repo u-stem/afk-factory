@@ -13,6 +13,7 @@ import type {
 } from "@/server/application/ports/github-replies";
 import type { LeakScanResult } from "@/server/application/ports/leak-scanner";
 import { createPostGithubReplies } from "@/server/application/post-github-replies";
+import { limitedReplyBody } from "@/server/domain/change-request";
 import {
   DEFAULT_FACTORY_SETTINGS,
   type FactorySettings,
@@ -349,6 +350,21 @@ describe("the reply to a finding", () => {
     await post();
 
     expect(events).toEqual(["reply THREAD_f1"]);
+  });
+
+  test("says that no reply was written at a limit of the run, and leaves the thread open", async () => {
+    const { post, events, bodies } = setUp();
+    const body = limitedReplyBody("budget_exceeded");
+    seed({ entries: [{ ...FIX, reply: { kind: "fix", body } }] });
+
+    await post();
+
+    expect([events, bodies]).toEqual([
+      ["reply THREAD_f1"],
+      [
+        `<!-- afk-factory -->\n**⚠️ 返事を書けませんでした** ― ${PUSHED_SHA}\n\n${body}\n\n<sub>AFK Factory による自動の返信です</sub>`,
+      ],
+    ]);
   });
 
   test("answers a question and leaves the thread open", async () => {

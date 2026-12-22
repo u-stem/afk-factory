@@ -22,10 +22,12 @@ import {
   isFactoryEntryKind,
   isFindingEntryKind,
   isGithubEntryKind,
+  isUnwrittenReply,
   judgeChangeRequest,
   judgeNoCommitEnding,
   limitedReplyBody,
   type NoCommitEnding,
+  saysFixed,
   someEntryAnswers,
   validateChangeRequestContent,
 } from "@/server/domain/change-request";
@@ -380,6 +382,32 @@ describe("limitedReplyBody", () => {
     expect(limitedReplyBody(limit)).toBe(
       `実行が${label}の上限に達したため、この依頼への返事を書けませんでした。依頼に応えているかは、PR のコミットで確かめてください。`,
     );
+  });
+});
+
+describe("isUnwrittenReply and saysFixed", () => {
+  test.each([
+    ["the reply at the budget", "fix", limitedReplyBody("budget_exceeded")],
+    ["the reply at the time limit", "fix", limitedReplyBody("time_exceeded")],
+  ] as const)("tells %s from a fix", (_case, kind, body) => {
+    const reply = { kind, body };
+
+    expect([isUnwrittenReply(reply), saysFixed(reply)]).toEqual([true, false]);
+  });
+
+  test("takes a reply that was written as a fix", () => {
+    const reply = { kind: "fix", body: "Renamed it." } as const;
+
+    expect([isUnwrittenReply(reply), saysFixed(reply)]).toEqual([false, true]);
+  });
+
+  test("takes an answer as neither", () => {
+    const reply = {
+      kind: "answer",
+      body: limitedReplyBody("budget_exceeded"),
+    } as const;
+
+    expect([isUnwrittenReply(reply), saysFixed(reply)]).toEqual([false, false]);
   });
 });
 

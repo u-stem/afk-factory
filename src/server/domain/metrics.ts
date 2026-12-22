@@ -166,7 +166,7 @@ export function reviewOutcomeOf(
 /**
  * 指摘の結果の分け方。指摘の直し方の状態(`FindingFixStatus`)に、状態を言えないもの(`undetermined`)を足す。
  *
- * 状態を言えないのは、人が取り下げた依頼、答えのない成功、コミットのない `fix`、実行が消えた依頼、元の項目が消えた「修正中」である(`judgeFindingFixOfOrigin`)。
+ * 状態を言えないのは、人が取り下げた依頼、答えのない成功、上限に達して書けなかった返事、コミットのない `fix`、実行が消えた依頼、元の項目が消えた「修正中」である(`judgeFindingFixOfOrigin`)。
  * 足すことで、結果の件数の合計が、渡した指摘の件数と必ず一致する。
  * 並びは、画面と `afkctl metrics` が出す順である。
  */

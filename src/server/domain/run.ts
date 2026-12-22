@@ -179,16 +179,19 @@ export const BUDGET_USED_UP_DETAIL_PREFIX = "used up the budget of $";
 /** 実行が失敗した理由の種類。 */
 export type FailureKind = (typeof FAILURE_KINDS)[number];
 
+/** 実行の全体に掛かる上限に達した、失敗の種類の一覧。 */
+export const RUN_LIMITS = [
+  "budget_exceeded",
+  "time_exceeded",
+] as const satisfies readonly FailureKind[];
+
 /**
  * 実行の全体に掛かる上限のうち、達したもの。
  *
  * - `budget_exceeded`: 金額の上限
  * - `time_exceeded`: 時間の上限
  */
-export type RunLimit = Extract<
-  FailureKind,
-  "budget_exceeded" | "time_exceeded"
->;
+export type RunLimit = (typeof RUN_LIMITS)[number];
 
 /** 達した上限の名前。上限に達したことを人に伝える、ファクトリーの決まった文に入れる。 */
 export const RUN_LIMIT_LABELS: Readonly<Record<RunLimit, string>> = {

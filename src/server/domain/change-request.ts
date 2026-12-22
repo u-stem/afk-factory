@@ -1,6 +1,10 @@
 import { isOneOf } from "@/server/domain/is-one-of";
 import type { FindingLabel } from "@/server/domain/pull-request-review";
-import { RUN_LIMIT_LABELS, type RunLimit } from "@/server/domain/run";
+import {
+  RUN_LIMIT_LABELS,
+  RUN_LIMITS,
+  type RunLimit,
+} from "@/server/domain/run";
 import { countGraphemes, type Result } from "@/server/domain/validation";
 import {
   DESCRIPTION_MAX_LENGTH,
@@ -457,6 +461,37 @@ export const FALLBACK_FIX_REPLY_BODY =
  */
 export function limitedReplyBody(limit: RunLimit): string {
   return `実行が${RUN_LIMIT_LABELS[limit]}の上限に達したため、この依頼への返事を書けませんでした。依頼に応えているかは、PR のコミットで確かめてください。`;
+}
+
+/** 書けなかった返事(`isUnwrittenReply`)の、頼みの文での呼び方。種別の `fix` の「直した」の代わりに書く。 */
+export const UNWRITTEN_REPLY_NAME = "上限に達して書けなかった";
+
+/**
+ * 上限に達して、ファクトリーが代わりに置いた返事(`limitedReplyBody`)かを答える。
+ *
+ * 種別は `fix` だが、直したとは誰も答えていない。直したものとして扱う所は、種別だけでなく、これも見る。
+ * 保存した文そのものを印にするので、`limitedReplyBody` の文を変えると、前に保存した返事を見分けられなくなる。
+ *
+ * @param reply 保存した返事。文は、書き換える前のもの。
+ */
+export function isUnwrittenReply(
+  reply: Pick<ChangeRequestReply, "kind" | "body">,
+): boolean {
+  return (
+    reply.kind === "fix" &&
+    RUN_LIMITS.some((limit) => reply.body === limitedReplyBody(limit))
+  );
+}
+
+/**
+ * 返事が、直したと言っているか。種別が `fix` でも、書けなかった返事(`isUnwrittenReply`)は、言っていない。
+ *
+ * @param reply 保存した返事。
+ */
+export function saysFixed(
+  reply: Pick<ChangeRequestReply, "kind" | "body">,
+): boolean {
+  return reply.kind === "fix" && !isUnwrittenReply(reply);
 }
 
 /**

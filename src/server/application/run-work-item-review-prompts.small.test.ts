@@ -27,6 +27,7 @@ import {
   shownPreviousFindings,
   triagePrompt,
 } from "@/server/application/run-work-item-review-prompts";
+import { limitedReplyBody } from "@/server/domain/change-request";
 import type { OriginRequest } from "@/server/domain/origin-request";
 import { REVIEW_REPORT_FORMAT } from "@/server/infrastructure/review-report";
 
@@ -1944,6 +1945,28 @@ describe("rereviewPrompt after a fix, with the answers of the fix run", () => {
         `- 前のレビューが、PR の先頭のコミット ${HEAD_C} に対してありました。指摘は4件でした。この実行では、コードを動かすので、結果の文は渡しません。PR を最初から確かめてください。`,
         "- 修正の実行は、前のレビューの指摘に、答えを返しました(直した1件、質問への回答1件、見送り1件)。この実行では、コードを動かすので、答えの文は渡しません。",
       ].join("\n\n"),
+    );
+  });
+
+  test("does not count a reply that was not written at a limit as fixed", () => {
+    const answers: PreviousReview["answers"] = new Map([
+      [0, { kind: "fix", body: "Done." }],
+      [1, { kind: "fix", body: limitedReplyBody("budget_exceeded") }],
+    ]);
+
+    expect(
+      prompt({ mode: "executing", previous: { ...PREVIOUS, answers } }),
+    ).toContain("(直した1件、上限に達して書けなかった1件)");
+  });
+
+  test("names a reply that was not written at a limit under its finding", () => {
+    const body = limitedReplyBody("budget_exceeded");
+    const answers: PreviousReview["answers"] = new Map([
+      [0, { kind: "fix", body }],
+    ]);
+
+    expect(prompt({ previous: { ...PREVIOUS, answers } })).toContain(
+      `修正の実行の答え(上限に達して書けなかった): ${body}`,
     );
   });
 

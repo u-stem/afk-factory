@@ -2,7 +2,12 @@ import type {
   PrePrAuditFinding,
   PrePrFindingHandling,
 } from "@/server/domain/audit-pre-pr-review";
-import type { ChangeRequestReplyKind } from "@/server/domain/change-request";
+import {
+  type ChangeRequestReplyKind,
+  isUnwrittenReply,
+  saysFixed,
+  UNWRITTEN_REPLY_NAME,
+} from "@/server/domain/change-request";
 import { stopReasonText } from "@/server/domain/pre-pr-review-fix";
 import {
   FINDING_LABELS,
@@ -130,7 +135,7 @@ function handlingText(handling: AuditFindingHandling): string {
     case "handed_off":
       return handling.reply === null
         ? "元の項目の修正に渡した（修正の実行の返信は、記録にない）"
-        : `元の項目の修正に渡した（修正の実行の返信: ${REPLY_WORDS[handling.reply.kind]}）`;
+        : `元の項目の修正に渡した（修正の実行の返信: ${isUnwrittenReply(handling.reply) ? UNWRITTEN_REPLY_NAME : REPLY_WORDS[handling.reply.kind]}）`;
     case "not_handed_off":
       return refusalText(handling.reason);
   }
@@ -238,7 +243,8 @@ function isFixed(finding: AuditReviewFinding): boolean {
   if (finding.review === "pre_pr") return finding.handling.kind === "fixed";
   return (
     finding.handling.kind === "handed_off" &&
-    finding.handling.reply?.kind === "fix"
+    finding.handling.reply !== null &&
+    saysFixed(finding.handling.reply)
   );
 }
 
