@@ -6,7 +6,7 @@ import type { WorkItemRepository } from "@/server/application/ports/work-item-re
 const NOW = new Date("2026-12-02T09:00:00.000Z");
 
 // 印を付けられるかを決めた保存先で組み立て、渡された引数を記録する。
-function setUp(marks: boolean) {
+function setUp(marks: boolean, judging = false) {
   const calls: { id: string; deletedAt: Date }[] = [];
   const repository: WorkItemRepository = {
     add: () => {},
@@ -42,6 +42,7 @@ function setUp(marks: boolean) {
   };
   const deleteWorkItem = createDeleteWorkItem({
     repository,
+    patternJudging: { isJudging: () => judging },
     clock: { now: () => NOW },
   });
   return { deleteWorkItem, calls };
@@ -56,6 +57,16 @@ describe("createDeleteWorkItem", () => {
 
   test("returns not_found when nothing was marked", () => {
     const { deleteWorkItem } = setUp(false);
+
+    expect(deleteWorkItem("item-a")).toEqual({
+      ok: false,
+      reason: "not_found",
+    });
+  });
+
+  // 判断の途中の項目を、続けて2回削除したとき。2回目は、もう項目を読めない。
+  test("returns not_found for an item that is being judged but already deleted", () => {
+    const { deleteWorkItem } = setUp(false, true);
 
     expect(deleteWorkItem("item-a")).toEqual({
       ok: false,

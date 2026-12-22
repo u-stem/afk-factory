@@ -1887,7 +1887,11 @@ const apiUseCases: ApiUseCases = {
     // 人が、ファクトリーがパターンを選ぶ項目の文を直したら、次の間隔を待たずに、パターンを判断し直す。
     onJudgementWaiting: routePatternsSoon,
   }),
-  deleteWorkItem: createDeleteWorkItem({ repository, clock: systemClock }),
+  deleteWorkItem: createDeleteWorkItem({
+    repository,
+    patternJudging: routeWorkItemPatterns,
+    clock: systemClock,
+  }),
   restoreWorkItem: createRestoreWorkItem({ repository, clock: systemClock }),
   moveWorkItem: createMoveWorkItem({ repository }),
   addProduct: createAddProduct({

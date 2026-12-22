@@ -468,7 +468,11 @@ beforeEach(() => {
       inputRequests: createSqliteInputRequestRepository(db),
       clock: systemClock,
     }),
-    deleteWorkItem: createDeleteWorkItem({ repository, clock: systemClock }),
+    deleteWorkItem: createDeleteWorkItem({
+      repository,
+      patternJudging: { isJudging: () => false },
+      clock: systemClock,
+    }),
     restoreWorkItem: createRestoreWorkItem({ repository, clock: systemClock }),
     moveWorkItem: createMoveWorkItem({ repository }),
     addProduct: createAddProduct({ repository: productRepository, ...ports }),

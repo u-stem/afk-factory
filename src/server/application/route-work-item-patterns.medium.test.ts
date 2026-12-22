@@ -1,6 +1,8 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 
 import { createReadinessForTest } from "@/server/application/check-work-item-readiness.test-support";
+import { createDeleteWorkItem } from "@/server/application/delete-work-item";
+import { createHoldWorkItem } from "@/server/application/hold-work-item";
 import type {
   AgentOutcome,
   AgentRequest,
@@ -12,6 +14,7 @@ import type {
   WorkItemRepository,
   WorkItemUpdate,
 } from "@/server/application/ports/work-item-repository";
+import { createReleaseWorkItem } from "@/server/application/release-work-item";
 import {
   createRouteWorkItemPatterns,
   type RouteWorkItemPatterns,
@@ -1358,6 +1361,283 @@ describe("an item deleted during the judgement", () => {
     expect(judgementOf(repository, "item-a").chosenBy).toBeNull();
   });
 });
+
+// 判断の途中に割り込める操作ごとに、答えが残るか、判断し直されるかを確かめる。
+// 保留、保留の解除、開始日時の変更、削除は、本物のユースケースで起こす。
+// 並べ替え、中止、やり直し、復元は、保存先を直に呼び、ユースケースが頼むのと同じ書き込みで起こす。
+describe.each(["github_issue", "cli"] as const)(
+  "an operation during the judgement of an item from %s",
+  (source) => {
+    type World = ReturnType<typeof world>;
+    const clock = { now: () => T1 };
+
+    // 1回目の判断の途中で `operate` を起こす。
+    function interrupted(
+      operate: (made: World) => void,
+      outcomes: readonly AgentOutcome[],
+    ) {
+      const made: World = world({
+        outcomes,
+        during: async (_request, index) => {
+          if (index === 0) operate(made);
+        },
+      });
+      addItem(made.repository, "item-a", { source });
+      return made;
+    }
+    function hold({ repository }: World) {
+      const holdWorkItem = createHoldWorkItem({ workItems: repository, clock });
+      expect(holdWorkItem("item-a")).toEqual({ ok: true });
+    }
+    function release({ repository }: World) {
+      const releaseWorkItem = createReleaseWorkItem({
+        workItems: repository,
+        clock,
+      });
+      expect(releaseWorkItem("item-a")).toEqual({ ok: true });
+    }
+    // 画面と CLI の入口は、`entry` を省いて呼ぶ。
+    function remove(entry?: "mcp") {
+      return ({ repository, router }: World) => {
+        const deleteWorkItem = createDeleteWorkItem({
+          repository,
+          patternJudging: router,
+          clock,
+        });
+        expect(deleteWorkItem("item-a", entry)).toEqual({ ok: true });
+      };
+    }
+    function setStartAfter({ repository }: World) {
+      const update = createUpdateWorkItem({
+        repository,
+        products: { findById: () => undefined },
+        pullRequests: {
+          findByWorkItem: () => undefined,
+          pullRequestCancelReason: () => null,
+        },
+        runs: { listByWorkItem: () => [] },
+        inputRequests: { findOpen: () => undefined },
+        clock,
+      });
+      expect(update("item-a", { startAfter: LATER })).toEqual({ ok: true });
+    }
+    // Issue が閉じられて、ファクトリーが中止にした。待機中の項目を中止にするのは、この道だけである。
+    function cancel({ repository }: World) {
+      repository.finish("item-a", "todo", "canceled", {
+        at: T1,
+        actor: "factory",
+        reason: "issue_closed",
+        runId: null,
+      });
+    }
+    // 人のやり直しが、保存先に頼む変更。
+    function retry(made: World) {
+      retryKeepingMark(made, { resetPatternJudgement: true });
+    }
+    // MCP の入口のやり直しが、保存先に頼む変更。判断の印を消さない。
+    function retryKeepingMark(
+      { repository }: World,
+      extra: { readonly resetPatternJudgement?: true } = {},
+    ) {
+      repository.setStatus("item-a", "canceled", "todo", {
+        at: T1,
+        actor: "human",
+        reason: "retry",
+        runId: null,
+        ...extra,
+      });
+    }
+
+    const CHOSEN = {
+      pattern: "requirements_design_first",
+      patternChosenBy: "factory",
+    } as const;
+
+    test("keeps the verdict of an item that was put on hold", async () => {
+      const made = interrupted(hold, [completed(LARGE)]);
+
+      await made.round();
+
+      expect(made.repository.findById("item-a")).toMatchObject({
+        ...CHOSEN,
+        status: "on_hold",
+      });
+    });
+
+    test("lets the released item start with the chosen pattern, without another judgement", async () => {
+      const made = interrupted(hold, [completed(LARGE)]);
+
+      await made.round();
+      release(made);
+      await made.round();
+
+      expect(made.calls.requests).toHaveLength(1);
+      expect(made.repository.listStartCandidates()).toMatchObject([
+        { id: "item-a", awaitsPatternJudgement: false },
+      ]);
+      expect(made.repository.findById("item-a")).toMatchObject({
+        ...CHOSEN,
+        status: "todo",
+      });
+    });
+
+    test("judges the released item once more when the usage limit stopped the judgement", async () => {
+      const made = interrupted(hold, [
+        USAGE_LIMITED_AFTER_LAUNCH,
+        completed(LARGE),
+      ]);
+
+      await made.round();
+      release(made);
+      await made.round();
+      await made.round();
+
+      expect(made.calls.requests).toHaveLength(2);
+      expect(made.repository.findById("item-a")).toMatchObject(CHOSEN);
+    });
+
+    test.each([
+      [
+        "it was put on hold and released",
+        (made: World) => {
+          hold(made);
+          release(made);
+        },
+      ],
+      ["its start time changed", setStartAfter],
+      [
+        "its start time changed and it was put on hold",
+        (made: World) => {
+          setStartAfter(made);
+          hold(made);
+        },
+      ],
+      [
+        "it was moved in the queue",
+        ({ repository }: World) => {
+          addItem(repository, "item-b", { pattern: "design_first" });
+          expect(repository.move("item-a", "item-b")).toBe("moved");
+        },
+      ],
+      [
+        "it was canceled and retried",
+        (made: World) => {
+          cancel(made);
+          retry(made);
+        },
+      ],
+      [
+        "it was canceled and retried through MCP",
+        (made: World) => {
+          cancel(made);
+          retryKeepingMark(made);
+        },
+      ],
+      [
+        "it was deleted and restored",
+        (made: World) => {
+          remove()(made);
+          made.repository.restore("item-a", T1);
+        },
+      ],
+    ])("keeps the verdict when %s meanwhile", async (_name, operate) => {
+      const made = interrupted(operate, [completed(LARGE)]);
+
+      await made.round();
+
+      expect(made.repository.findById("item-a")).toMatchObject(CHOSEN);
+    });
+
+    test("judges the item once more when the usage limit came after its start time changed", async () => {
+      const made = interrupted(setStartAfter, [
+        USAGE_LIMITED_AFTER_LAUNCH,
+        completed(LARGE),
+      ]);
+
+      await made.round();
+      await made.round();
+
+      expect(made.repository.findById("item-a")).toMatchObject(CHOSEN);
+    });
+
+    test.each([
+      ["a cancellation", cancel, retry],
+      [
+        "a deletion",
+        remove(),
+        ({ repository }: World) => {
+          repository.restore("item-a", T2);
+        },
+      ],
+    ])(
+      "judges the item again when it comes back after %s dropped the verdict",
+      async (_name, operate, bringBack) => {
+        const made = interrupted(operate, [completed(OPEN), completed(LARGE)]);
+
+        await made.round();
+        bringBack(made);
+        expect(judgementOf(made.repository, "item-a").chosenBy).toBeNull();
+        await made.round();
+
+        expect(made.repository.findById("item-a")).toMatchObject(CHOSEN);
+      },
+    );
+
+    test("judges the item again when its start time changed before it was canceled and retried", async () => {
+      const made = interrupted(
+        (current) => {
+          setStartAfter(current);
+          cancel(current);
+          retry(current);
+        },
+        [completed(OPEN), completed(LARGE)],
+      );
+
+      await made.round();
+      expect(judgementOf(made.repository, "item-a").chosenBy).toBeNull();
+      await made.round();
+
+      expect(made.repository.findById("item-a")).toMatchObject(CHOSEN);
+    });
+
+    test("does not judge the item again after a deletion through MCP", async () => {
+      const made = interrupted(remove("mcp"), [completed(LARGE)]);
+
+      await made.round();
+      made.repository.restore("item-a", T2);
+      await made.round();
+
+      expect(made.calls.requests).toHaveLength(1);
+      expect(judgementOf(made.repository, "item-a").chosenBy).toBeNull();
+    });
+
+    test.each([
+      [
+        "a deletion through MCP",
+        remove("mcp"),
+        ({ repository }: World) => {
+          repository.restore("item-a", T2);
+        },
+      ],
+      ["a cancellation retried through MCP", cancel, retryKeepingMark],
+    ])(
+      "does not judge the item again when the usage limit came after %s",
+      async (_name, operate, bringBack) => {
+        const made = interrupted(operate, [
+          USAGE_LIMITED_AFTER_LAUNCH,
+          completed(LARGE),
+        ]);
+
+        await made.round();
+        bringBack(made);
+        await made.round();
+
+        expect(made.calls.requests).toHaveLength(1);
+        expect(judgementOf(made.repository, "item-a").chosenBy).toBeNull();
+      },
+    );
+  },
+);
 
 describe("one judgement at a time", () => {
   // 最初の起動を、`release` を呼ぶまで止める。

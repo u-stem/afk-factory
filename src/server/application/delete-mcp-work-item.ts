@@ -50,6 +50,6 @@ export function createDeleteMcpWorkItem(deps: {
     ) {
       return { ok: false, reason: "split_not_deletable" };
     }
-    return deps.delete(id);
+    return deps.delete(id, "mcp");
   };
 }

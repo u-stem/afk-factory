@@ -178,11 +178,20 @@ const SUMMARY_COLUMNS = {
 /** 生きている(削除の印のない)作業項目の条件。 */
 export const ALIVE = isNull(workItems.deletedAt);
 
-// ファクトリーが、パターンの判断を書ける行。待機中で、パターンも選び手も null の行である。
-const PATTERN_UNSETTLED = and(
-  eq(workItems.status, "todo"),
+// パターンを、誰も選んでいない行。
+const PATTERN_UNCHOSEN = and(
   isNull(workItems.pattern),
   isNull(workItems.patternChosenBy),
+);
+
+// ファクトリーが、パターンの判断を始められる行。待機中の行だけである。
+const PATTERN_UNSETTLED = and(eq(workItems.status, "todo"), PATTERN_UNCHOSEN);
+
+// ファクトリーが、始めた判断の終わり(選びか、印の取り消し)を書ける行。
+// 判断の途中で保留にされても、保留を解いた後の着手に効くよう、保留の行にも書く。
+const PATTERN_SETTLEABLE = and(
+  inArray(workItems.status, ["todo", "on_hold"]),
+  PATTERN_UNCHOSEN,
 );
 
 // 終わった(完了か中止の)行。
@@ -701,7 +710,7 @@ export function createSqliteWorkItemRepository(
           and(
             eq(workItems.id, id),
             ALIVE,
-            PATTERN_UNSETTLED,
+            PATTERN_SETTLEABLE,
             eq(workItems.updatedAt, readUpdatedAt),
             eq(workItems.patternJudgedAt, readUpdatedAt),
           ),
@@ -718,7 +727,7 @@ export function createSqliteWorkItemRepository(
           const unchanged = and(
             eq(workItems.id, id),
             ALIVE,
-            PATTERN_UNSETTLED,
+            PATTERN_SETTLEABLE,
             eq(workItems.updatedAt, readUpdatedAt),
           );
           const row = tx
