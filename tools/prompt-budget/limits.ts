@@ -11,7 +11,8 @@ export const LIMITS: Readonly<Record<TargetName, number>> = {
   implementPrompt: 3_500,
   CONTINUE_PROMPT: 100,
   continuationPrompt: 4_400,
-  revisionPrompt: 4_500,
+  // 見た目の直しで残す空きを、残さない置き方と比べさせる文を足したので上げた。書かないと、置き方を変えればなくせる空きを残すことがある。
+  revisionPrompt: 4_600,
   entryRepliesPrompt: 4_000,
   prBodyPrompt: 2_600,
   fixPrompt: 1_000,
@@ -28,7 +29,8 @@ export const LIMITS: Readonly<Record<TargetName, number>> = {
   // 写しを照らす行に、場合や値を足すとき、件数や値の並び、コメントと文書の別の節を足したので上げた。書かないと、並びを書いた古い文を見落とすことがある。
   preReviewPrompt: 1_600,
   preReviewReportPrompt: 3_400,
-  fixFindingsPrompt: 1_000,
+  // 空きの置き方を比べさせる文を、`revisionPrompt` と同じに足したので上げた。
+  fixFindingsPrompt: 1_100,
   findingAnswersPrompt: 800,
   claimJudgePrompt: 3_100,
   // 版を変えた依存の事実の読み方と、確かめられなかったことの扱いを足したので上げた。依存を上げる PR だけに足す文で、ほかの PR の頼みの長さは変わらない。
