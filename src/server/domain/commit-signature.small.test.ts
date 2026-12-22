@@ -268,6 +268,20 @@ describe("hasCommitSignature", () => {
     expect(hasCommitSignature(message, SIGNATURE)).toBe(expected);
   });
 
+  // macOS の git だけが文字を直すので、Linux の CI でも確かめられるよう、直した後の文を直に渡す。
+  test.each([
+    ["a composed message", "か\u3099工場", "\u304c工場", true],
+    ["a decomposed message", "\u304c工場", "か\u3099工場", true],
+    ["the letter without the mark", "か\u3099工場", "か工場", false],
+  ])(
+    "compares a letter and its mark as one letter (%s)",
+    (_case, signature, line, expected) => {
+      expect(hasCommitSignature(`feat: a\n\n${line}`, signature)).toBe(
+        expected,
+      );
+    },
+  );
+
   test("finds no empty signature in a message", () => {
     expect(hasCommitSignature("feat: a", "")).toBe(false);
   });

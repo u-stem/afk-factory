@@ -117,14 +117,20 @@ export function checkCommitSignature(
   return errors.length > 0 ? { ok: false, errors } : { ok: true, value };
 }
 
+// NFC に揃えるのは、macOS の git が、`-m` で受けた文の、濁点が分かれた文字(NFD)を、合成済みの文字に直すため。
+// 保存する署名は揃えない。NFC は、一部の漢字の字形を変えるためである。
 function filledLines(text: string): string[] {
-  return text.split("\n").filter((line) => line.trim() !== "");
+  return text
+    .normalize("NFC")
+    .split("\n")
+    .filter((line) => line.trim() !== "");
 }
 
 /**
  * コミットのメッセージに、署名があるかを答える。
  *
  * 両方から空の行を除き、署名のすべての行が、続けて同じ順で、行の全体として並ぶかを見る。
+ * 濁点が分かれた文字と合成済みの文字のように、Unicode が同じとみなす文字の違いは、違いとしない。
  *
  * @param message コミットのメッセージ。末尾の行を含む。
  * @param signature 整えた署名。空なら、どのメッセージにもないものとする。

@@ -41,6 +41,8 @@ describe("a saved signature in a real commit", () => {
     ["the default", COMMIT_TRAILER],
     ["spaces at the end of the lines", "Made by the factory  \r\nBy: A \r\n"],
     ["full-width spaces at the end of a line", "工場が作成\u3000\nBy: A"],
+    // macOS の git は、引数の文だけを、合成済みの文字に直す。
+    ["a letter apart from its mark", "か\u3099工場が作成\nBy: A"],
     ["empty lines around and between", "\n\nFirst\n\n \n\nSecond\n\n"],
     ["spaces at the start of the lines", "  First\n    Second"],
     ["a line that starts with #", "# Made by the factory\nBy: A"],
