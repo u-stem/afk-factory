@@ -38,16 +38,21 @@ export function accessKeyPath(dataHome: string, port: number): string {
   return join(dataHome, "access-keys", String(port));
 }
 
-// 今ある鍵を読み、権限を 0600 に直す。ファイルがないか、形が違えば undefined。
-function readExisting(path: string): string | undefined {
+// あるのに通常のファイルでなければ断る。リンクをたどると、ほかのファイルの権限と中身を書き換えうる。
+function isExistingFile(path: string): boolean {
   const info = lstatSync(path, { throwIfNoEntry: false });
-  if (info === undefined) return undefined;
-  // リンクをたどると、ほかのファイルの権限と中身を書き換えうる。
+  if (info === undefined) return false;
   if (!info.isFile()) {
     throw new Error(
       `The access key path is not a regular file: ${path}. Delete it and start again.`,
     );
   }
+  return true;
+}
+
+// 今ある鍵を読み、権限を 0600 に直す。ファイルがないか、形が違えば undefined。
+function readExisting(path: string): string | undefined {
+  if (!isExistingFile(path)) return undefined;
   chmodSync(path, 0o600);
   return KEY_FILE.exec(readFileSync(path, "utf8"))?.[1];
 }
@@ -68,6 +73,25 @@ function writeNew(path: string): string {
   return key;
 }
 
+// 排他ロックを取った接続を返す。閉じれば、ロックは外れる。
+function takeLock(lockPath: string, waitMs: number): Database {
+  isExistingFile(lockPath);
+  let lock: Database | undefined;
+  try {
+    lock = new Database(lockPath);
+    chmodSync(lockPath, 0o600);
+    lock.run(`PRAGMA busy_timeout = ${waitMs}`);
+    lock.run("BEGIN EXCLUSIVE");
+    return lock;
+  } catch (error) {
+    lock?.close();
+    throw new Error(
+      `The lock file cannot be used: ${lockPath}. Delete it and start again.`,
+      { cause: error },
+    );
+  }
+}
+
 /**
  * アクセスキーを読む。なければ作る。
  *
@@ -76,20 +100,28 @@ function writeNew(path: string): string {
  * 同時に始まったサーバーが、互いの鍵を上書きしないためである。
  *
  * @param path `accessKeyPath` が決めた場所。
+ * @param options `lockWaitMs` は、鍵のファイルを待つ時間の上限(ミリ秒)。テストが縮める。
  * @returns ファイルにある鍵。
- * @throws {Error} 通常のファイルでないものがあるとき、作れないとき。
+ * @throws {Error} 通常のファイルとフォルダでないものがあるとき、鍵のファイルを使えないとき、作れないとき。
  */
-export function ensureAccessKey(path: string): string {
+export function ensureAccessKey(
+  path: string,
+  options: { readonly lockWaitMs?: number } = {},
+): string {
   const folder = dirname(path);
   mkdirSync(folder, { recursive: true, mode: 0o700 });
+  // リンクの先のフォルダの権限を、書き換えない。
+  if (!lstatSync(folder).isDirectory()) {
+    throw new Error(
+      `The access key folder is not a folder: ${folder}. Delete it and start again.`,
+    );
+  }
   chmodSync(folder, 0o700);
-  const lockPath = join(folder, ".lock");
-  const lock = new Database(lockPath);
+  const lock = takeLock(
+    join(folder, ".lock"),
+    options.lockWaitMs ?? LOCK_WAIT_MS,
+  );
   try {
-    chmodSync(lockPath, 0o600);
-    lock.run(`PRAGMA busy_timeout = ${LOCK_WAIT_MS}`);
-    // 閉じれば、ロックは外れる。
-    lock.run("BEGIN EXCLUSIVE");
     return readExisting(path) ?? writeNew(path);
   } finally {
     lock.close();

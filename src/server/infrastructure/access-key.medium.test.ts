@@ -1,3 +1,4 @@
+import { Database } from "bun:sqlite";
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import {
   chmodSync,
@@ -143,6 +144,62 @@ describe("ensureAccessKey", () => {
     ensureAccessKey(path);
 
     expect(readdirSync(dirname(path)).toSorted()).toEqual([".lock", "23999"]);
+  });
+});
+
+describe("ensureAccessKey with a folder or a lock it cannot trust", () => {
+  const lockPath = () => join(dirname(path), ".lock");
+
+  function linkFolder(): void {
+    mkdirSync(join(base, "data"), { recursive: true });
+    mkdirSync(join(base, "elsewhere"), { mode: 0o755 });
+    chmodSync(join(base, "elsewhere"), 0o755);
+    symlinkSync(join(base, "elsewhere"), dirname(path));
+  }
+
+  test("refuses a symbolic link in place of the folder", () => {
+    linkFolder();
+
+    expect(() => ensureAccessKey(path)).toThrow("is not a folder");
+  });
+
+  test("leaves the target of a refused folder link alone", () => {
+    linkFolder();
+
+    expect(() => ensureAccessKey(path)).toThrow();
+
+    expect(permissionsOf(join(base, "elsewhere"))).toBe(0o755);
+  });
+
+  test("refuses a symbolic link in place of the lock file", () => {
+    mkdirSync(dirname(path), { recursive: true });
+    writeFileSync(join(base, "target"), "");
+    symlinkSync(join(base, "target"), lockPath());
+
+    expect(() => ensureAccessKey(path)).toThrow("is not a regular file");
+  });
+
+  test("names a lock file that is not a database, and says to delete it", () => {
+    mkdirSync(dirname(path), { recursive: true });
+    writeFileSync(lockPath(), "not a database ".repeat(100));
+
+    expect(() => ensureAccessKey(path)).toThrow(
+      `The lock file cannot be used: ${lockPath()}. Delete it and start again.`,
+    );
+  });
+
+  test("names a lock file that another process keeps holding", () => {
+    mkdirSync(dirname(path), { recursive: true });
+    const holder = new Database(lockPath());
+    holder.run("BEGIN EXCLUSIVE");
+
+    try {
+      expect(() => ensureAccessKey(path, { lockWaitMs: 20 })).toThrow(
+        `The lock file cannot be used: ${lockPath()}.`,
+      );
+    } finally {
+      holder.close();
+    }
   });
 });
 
