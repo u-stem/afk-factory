@@ -47,7 +47,7 @@ export type OverrideConflict = {
   readonly section: string;
   /** 固定している範囲。レジストリの版でない指定は null。 */
   readonly range: string | null;
-  /** 宣言と重ならないと分かったら true。範囲を読めず、比べられなかったら false。 */
+  /** 宣言と重ならないと分かったら true。範囲を読めず、比べられなかったら false。上書きの選び方を読めず、宣言に効くか分からないときも false。 */
   readonly certain: boolean;
 };
 
@@ -194,12 +194,13 @@ export function overrideConflicts(
   overlaps: Overlaps,
 ): readonly OverrideConflict[] {
   return manifest.overrides
-    .filter(
-      ({ name, selector }) =>
-        name === update.name &&
-        (selector === null || overlaps(selector, update.after) !== false),
-    )
-    .flatMap(({ section, spec }): readonly OverrideConflict[] => {
+    .filter(({ name }) => name === update.name)
+    .flatMap(({ section, selector, spec }): readonly OverrideConflict[] => {
+      // 上書きが宣言に効くか。yarn の選び方は、範囲の前に `npm:` が付く。
+      const applies =
+        selector === null ||
+        overlaps(selector.replace(/^npm:/i, ""), update.after);
+      if (applies === false) return [];
       // `$name` は、直接の依存の宣言を指す。
       const referred = spec.startsWith("$")
         ? manifest.declared.get(spec.slice(1))?.[0]?.spec
@@ -215,13 +216,19 @@ export function overrideConflicts(
         pinned.remote !== undefined ||
         pinned.target !== update.target
       ) {
-        return [{ section, range: null, certain: true }];
+        return [{ section, range: null, certain: applies === true }];
       }
       const overlap = update.remote
         ? false
         : overlaps(pinned.range, update.after);
       return overlap === true
         ? []
-        : [{ section, range: pinned.range, certain: overlap === false }];
+        : [
+            {
+              section,
+              range: pinned.range,
+              certain: applies === true && overlap === false,
+            },
+          ];
     });
 }

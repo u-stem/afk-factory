@@ -103,14 +103,24 @@ function padVersion(version: string): string {
     .join(".");
 }
 
+// 下の端のない語(`<` と `<=`)。
+const UPPER_BOUND = /^<=?/;
+
 // `||` で分けた選択肢ごとの、始まりの版。1つでも決められなければ undefined。
-function floorsOf(range: string): readonly string[] | undefined {
+// `unbounded` は、`<` で始まる選択肢の始まりとする版。渡さなければ、その選択肢は決められない。
+function floorsOf(
+  range: string,
+  unbounded?: string,
+): readonly string[] | undefined {
   const readable = readSemverRange(range);
   if (readable === undefined) return undefined;
   const floors: string[] = [];
   for (const set of readable.split("||")) {
     const joined = joinOperators(set.trim());
-    const version = LOWER_BOUND.exec(joined.replace(/\s[\s\S]*$/, ""))?.[2];
+    const first = joined.replace(/\s[\s\S]*$/, "");
+    const version = UPPER_BOUND.test(first)
+      ? unbounded
+      : LOWER_BOUND.exec(first)?.[2];
     if (version === undefined) return undefined;
     const floor = padVersion(version);
     // 後ろの語が、もっと新しい版から始まるときは、最初の語は始まりではない。
@@ -148,9 +158,10 @@ export const SEMVER_RANGES: PackageRanges = {
   includes,
   // 始まりを含む2つの範囲が重なるのは、どちらかの始まりが、両方に入るときである。
   // 先行の版の始まりは、npm の決まりで相手に入らないことがあるので、先行の版の印を除いた版でも見る。
+  // `<` で始まる範囲は、いちばん古い版から始まるとする。
   overlaps(a, b) {
-    const floorsA = floorsOf(a);
-    const floorsB = floorsOf(b);
+    const floorsA = floorsOf(a, "0.0.0");
+    const floorsB = floorsOf(b, "0.0.0");
     if (floorsA === undefined || floorsB === undefined) return undefined;
     return [...floorsA, ...floorsB]
       .flatMap((floor) => [floor, floor.replace(/-.*$/, "")])

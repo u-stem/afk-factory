@@ -243,6 +243,24 @@ describe("overrideConflicts", () => {
     ]);
   });
 
+  test.each([
+    ["a version", "4.13.23", "4.13.23"],
+    ["another package", "npm:fork@^4", null],
+  ])(
+    "is not certain about a pin to %s below a selector it cannot read",
+    (_case, spec, range) => {
+      expect(conflicts({ overrides: { "hono@next": spec } })).toEqual([
+        { section: "overrides", range, certain: false },
+      ]);
+    },
+  );
+
+  test("reads a selector with the npm protocol", () => {
+    expect(conflicts({ resolutions: { "hono@npm:^5": "4.13.23" } })).toEqual([
+      { section: "resolutions", range: "4.13.23", certain: true },
+    ]);
+  });
+
   test("finds a pin of a dependency declared outside the registry", () => {
     expect(
       conflicts(
@@ -261,6 +279,10 @@ describe("overrideConflicts", () => {
     ["a pin below another package", { overrides: { a: { hono: "4.0.0" } } }],
     ["a pin on a path", { resolutions: { "a/hono": "4.0.0" } }],
     ["a selector of another version", { overrides: { "hono@^3": "4.0.0" } }],
+    [
+      "a selector of another version with the npm protocol",
+      { resolutions: { "hono@npm:^4.13.23": "4.0.0" } },
+    ],
   ])("returns nothing for %s", (_case, value) => {
     expect(conflicts(value)).toEqual([]);
   });
