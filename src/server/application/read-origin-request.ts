@@ -30,6 +30,7 @@ export type ReadOriginRequest = (
  * 受け入れ条件と対象外は、人が承認した要件だけから取る。PR 前のレビューと同じである。
  *
  * @param deps PR を作った項目を引く関数と、実行、要件、修正依頼の保存先。
+ * @returns 元の依頼を読む関数。
  */
 export function createReadOriginRequest(deps: {
   readonly origins: Pick<ReviewOriginResolver, "originForHandoff">;

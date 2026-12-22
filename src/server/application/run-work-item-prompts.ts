@@ -309,8 +309,8 @@ export function continuationPrompt(
   ].join("\n\n");
 }
 
-// 依頼の中身の出どころを、エージェントに伝える名前。区切りの外に、ファクトリーが書く。
-const ENTRY_SOURCE_TEXTS = {
+/** 依頼の中身の出どころを、エージェントに伝える名前。区切りの外に、ファクトリーが書く。GitHub のものは「GitHub の」で始め、頼みの文が、公開済みかをこの始まりで見分けさせる。 */
+export const ENTRY_SOURCE_TEXTS = {
   screen: "ファクトリーの画面から",
   conflict: "衝突の解消の依頼",
   auto_conflict: "衝突の解消の依頼",

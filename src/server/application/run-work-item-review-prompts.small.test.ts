@@ -12,6 +12,7 @@ import {
 } from "@/server/application/run-work-item-prompts";
 import {
   carriedPrevious,
+  HUMAN_REQUEST_BODY_MAX,
   HUMAN_REQUESTS_MAX,
   ORIGIN_DESCRIPTION_MAX,
   rereviewPrompt,
@@ -184,12 +185,13 @@ describe("reviewPrompt", () => {
       requests: [],
     };
     const ASKED = {
+      kind: "screen",
       body: "Rename the button",
       location: null,
       inForeignThread: false,
       requestedAt: new Date("2026-12-01T09:00:00.000Z"),
       answer: null,
-    };
+    } as const;
     const withRequest = (overrides: Partial<OriginRequest> = {}) =>
       task({ originRequest: { ...REQUEST, ...overrides } });
 
@@ -249,14 +251,53 @@ describe("reviewPrompt", () => {
 
     test("hands a change request with its place, its time, and the answer", () => {
       const text = withRequest({
-        requests: [{ ...ASKED, location: "src/a.ts:12", answer: "decline" }],
+        requests: [
+          {
+            ...ASKED,
+            location: "src/a.ts:12",
+            answer: { kind: "decline", body: "The name is\u200B shared" },
+          },
+        ],
       });
 
       expect(text).toContain(
         [
-          "人の修正依頼(依頼した時刻: 2026-12-01T09:00:00.000Z、修正の実行の答え: 見送り)",
+          "人の修正依頼(出どころ: ファクトリーの画面から、依頼した時刻: 2026-12-01T09:00:00.000Z、修正の実行の答え: 見送り)",
           "<human-request-n1>\n場所: src/a.ts:12\nRename the button\n</human-request-n1>",
+          "すぐ上の修正依頼への、修正の実行の答え(見送り)",
+          "<human-request-answer-n1>\nThe name is shared\n</human-request-answer-n1>",
         ].join("\n\n"),
+      );
+    });
+
+    test("asks to weigh the reason of a declined request only when there is an answer", () => {
+      const line = "見送られた依頼は、理由に同意できないときだけ指摘にして";
+      const answer = { kind: "decline", body: "No" } as const;
+
+      expect(withRequest({ requests: [{ ...ASKED, answer }] })).toContain(line);
+      expect(withRequest({ requests: [ASKED] })).not.toContain(line);
+    });
+
+    test("cuts a long answer and tells it", () => {
+      const answer = {
+        kind: "answer",
+        body: `${"あ".repeat(1500)}END`,
+      } as const;
+      const text = withRequest({ requests: [{ ...ASKED, answer }] });
+
+      expect(text).toContain("(質問への回答、長いので先頭の1500文字まで)");
+      expect(text).not.toContain("END");
+    });
+
+    test("tells that a request came from GitHub", () => {
+      expect(
+        withRequest({ requests: [{ ...ASKED, kind: "review_comment" }] }),
+      ).toContain("出どころ: GitHub のレビューコメント、");
+    });
+
+    test("forbids copying text that may live only in the factory", () => {
+      expect(withRequest()).toContain(
+        "そのまま写さず、どの条件かが分かる短い言い換えで書いてください",
       );
     });
 
@@ -272,7 +313,7 @@ describe("reviewPrompt", () => {
 
     test("treats the conditions in what was not handed as not checked", () => {
       const line = "渡していない部分にある条件は、確かめていないこととして";
-      const long = { ...ASKED, body: "あ".repeat(2001) };
+      const long = { ...ASKED, body: "あ".repeat(HUMAN_REQUEST_BODY_MAX + 1) };
 
       expect(withRequest({ requests: [long] })).toContain(line);
       expect(
@@ -285,11 +326,13 @@ describe("reviewPrompt", () => {
 
     test("cuts a long change request and tells it", () => {
       const text = withRequest({
-        requests: [{ ...ASKED, body: `${"あ".repeat(2000)}END` }],
+        requests: [
+          { ...ASKED, body: `${"あ".repeat(HUMAN_REQUEST_BODY_MAX)}END` },
+        ],
       });
 
       expect(text).toContain(
-        "修正の実行の答え: なし、長いので先頭の2000文字まで)",
+        "修正の実行の答え: なし、長いので先頭の4000文字まで)",
       );
       expect(text).not.toContain("END");
     });

@@ -577,11 +577,15 @@ function originRequestsOf(sample: Sample): readonly (OriginRequest | null)[] {
       acceptanceCriteria: [word],
       outOfScope: [word],
       requests: times(HUMAN_REQUESTS_MAX + 1, {
+        kind: "review_comment",
         body: longerThan(sample, HUMAN_REQUEST_BODY_MAX),
         location: word,
         inForeignThread: true,
         requestedAt: date,
-        answer: null,
+        answer: {
+          kind: "decline",
+          body: longerThan(sample, HUMAN_REQUEST_BODY_MAX),
+        },
       }),
     },
   ];

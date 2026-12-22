@@ -1,12 +1,15 @@
 import {
   answersEntryQuestion,
   type ChangeRequest,
-  type ChangeRequestReplyKind,
+  type ChangeRequestEntryKind,
+  type ChangeRequestReply,
   entryLocation,
 } from "@/server/domain/change-request";
 
 /** 人が出した修正依頼の1件。 */
 export type HumanRequest = {
+  /** 依頼の出どころ。画面から打った文はファクトリーの中にだけあり、GitHub のコメントは公開済みである。 */
+  readonly kind: ChangeRequestEntryKind;
   readonly body: string;
   /** GitHub のコメントを付けた場所(`ファイル:行`)。場所のない依頼は null。 */
   readonly location: string | null;
@@ -16,8 +19,8 @@ export type HumanRequest = {
    */
   readonly inForeignThread: boolean;
   readonly requestedAt: Date;
-  /** 修正の実行が返した答えの種別。答えがなければ null。 */
-  readonly answer: ChangeRequestReplyKind | null;
+  /** 修正の実行が返した答え。本文は、エージェントが書いた、信頼しない文である。答えがなければ null。 */
+  readonly answer: Pick<ChangeRequestReply, "kind" | "body"> | null;
 };
 
 /** ファクトリーが作った PR の、元の依頼。どの文も、信頼しないデータである。 */
@@ -60,11 +63,15 @@ export function humanRequestsOf(
       return true;
     })
     .map(({ entry, requestedAt }) => ({
+      kind: entry.kind,
       body: entry.body,
       location:
         entry.github === null ? null : (entryLocation(entry.github) ?? null),
       inForeignThread: entry.github?.inForeignThread === true,
       requestedAt,
-      answer: entry.reply?.kind ?? null,
+      answer:
+        entry.reply === null
+          ? null
+          : { kind: entry.reply.kind, body: entry.reply.body },
     }));
 }

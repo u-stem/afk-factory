@@ -55,7 +55,7 @@ function request(
 }
 
 describe("humanRequestsOf", () => {
-  test("keeps the text, the time, and the kind of the answer", () => {
+  test("keeps the source, the text, the time, and the answer", () => {
     expect(
       humanRequestsOf([
         request([
@@ -66,11 +66,12 @@ describe("humanRequestsOf", () => {
       ]),
     ).toEqual([
       {
+        kind: "screen",
         body: "Rename the button.",
         location: null,
         inForeignThread: false,
         requestedAt: FIRST,
-        answer: "decline",
+        answer: { kind: "decline", body: "No." },
       },
     ]);
   });
