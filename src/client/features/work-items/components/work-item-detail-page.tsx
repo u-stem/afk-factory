@@ -32,6 +32,7 @@ import { useDetailToggles } from "@/client/features/work-items/hooks/use-detail-
 import { useDropStaleChangeRequestDraft } from "@/client/features/work-items/hooks/use-drop-stale-change-request-draft";
 import { useDropStaleInputNoteDraft } from "@/client/features/work-items/hooks/use-drop-stale-input-note-draft";
 import { useRequestAuditAction } from "@/client/features/work-items/hooks/use-item-action";
+import { auditDefectSourceOf } from "@/client/features/work-items/lib/audit-finding-defect";
 import type { CiFilesData } from "@/client/features/work-items/lib/ci-files-loader";
 import { bandFactsOf } from "@/client/features/work-items/lib/detail-band";
 import {
@@ -349,6 +350,7 @@ function WorkItemDetailView({
                 view={resultView}
                 kind={item.kind}
                 canRetry={actions.includes("retry")}
+                defectSource={auditDefectSourceOf(item)}
                 onFail={setFailedRunId}
               />
             </>

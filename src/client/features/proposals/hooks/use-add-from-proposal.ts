@@ -77,6 +77,7 @@ export function useAddFromProposal(number: number): AddFromProposal {
       }
       beginAddFromRow(number);
       openWith({
+        from: "proposal",
         title: draft.title,
         description: draft.description,
         auditProposal: number,

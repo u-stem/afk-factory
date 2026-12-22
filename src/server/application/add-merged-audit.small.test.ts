@@ -88,6 +88,7 @@ function setUp(options: Options = {}) {
       return options.candidates ?? [CANDIDATE];
     },
     findCandidate: () => ({ kind: "not_merged" }),
+    findAuditedWorkItem: () => undefined,
     readEvidence: (candidate) => {
       tried.push(candidate.runId);
       const answer = options.evidenceOf?.[candidate.runId];

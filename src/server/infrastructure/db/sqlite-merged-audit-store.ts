@@ -319,6 +319,15 @@ export function createSqliteMergedAuditStore(
         : { kind: "candidate", candidate };
     },
 
+    findAuditedWorkItem(auditWorkItemId) {
+      return db
+        .select({ workItemId: runs.workItemId })
+        .from(audits)
+        .innerJoin(runs, eq(runs.id, audits.runId))
+        .where(eq(audits.workItemId, auditWorkItemId))
+        .get()?.workItemId;
+    },
+
     readEvidence(candidate) {
       const item = db
         .select({ title: workItems.title, description: workItems.description })
