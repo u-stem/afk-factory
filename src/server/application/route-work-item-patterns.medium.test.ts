@@ -1242,25 +1242,27 @@ describe("a change during the judgement", () => {
   });
 });
 
-describe("an update through MCP during the judgement", () => {
-  // 本物の更新のユースケースで、つないだモデルの更新を起こす。
-  function editThroughMcp(repository: WorkItemRepository) {
-    const update = createUpdateWorkItem({
-      repository,
-      products: { findById: () => undefined },
-      pullRequests: {
-        findByWorkItem: () => undefined,
-        pullRequestCancelReason: () => null,
-      },
-      runs: { listByWorkItem: () => [] },
-      inputRequests: { findOpen: () => undefined },
-      clock: { now: () => T1 },
-    });
-    expect(update("item-a", { description: "Rewritten" }, "mcp")).toEqual({
-      ok: true,
-    });
-  }
+// 本物の更新のユースケースで、つないだモデルの更新を起こす。
+function editThroughMcp(
+  repository: WorkItemRepository,
+  description = "Rewritten",
+  at = T1,
+) {
+  const update = createUpdateWorkItem({
+    repository,
+    products: { findById: () => undefined },
+    pullRequests: {
+      findByWorkItem: () => undefined,
+      pullRequestCancelReason: () => null,
+    },
+    runs: { listByWorkItem: () => [] },
+    inputRequests: { findOpen: () => undefined },
+    clock: { now: () => at },
+  });
+  expect(update("item-a", { description }, "mcp")).toEqual({ ok: true });
+}
 
+describe("an update through MCP during the judgement", () => {
   function judgedWhileEdited(
     source: WorkItemSource,
     outcomes: readonly AgentOutcome[],
@@ -1341,6 +1343,66 @@ describe("an update through MCP during the judgement", () => {
     await round();
 
     expect(judgementOf(repository, "item-a").chosenBy).toBeNull();
+  });
+});
+
+describe.each(["github_issue", "mcp"] as const)(
+  "an item from %s that is held, rewritten through MCP and released",
+  (source) => {
+    // 保留、MCP の変更、解除を、文と時刻を変えながら繰り返し、そのたびに判断の回を流す。
+    async function repeat({ repository, round }: ReturnType<typeof world>) {
+      for (const [index, at] of [T1, T2, LATER].entries()) {
+        const deps = { workItems: repository, clock: { now: () => at } };
+        expect(createHoldWorkItem(deps)("item-a")).toEqual({ ok: true });
+        editThroughMcp(repository, `Rewritten ${index}`, at);
+        expect(createReleaseWorkItem(deps)("item-a")).toEqual({ ok: true });
+        await round();
+      }
+    }
+
+    // 選びが残らない失敗で確かめる。選びがあると、印によらず判断されないため。
+    test("is judged only once, however often that is repeated", async () => {
+      const made = world({ outcomes: [failed("timed_out")] });
+      addItem(made.repository, "item-a", { source });
+
+      await made.round();
+      await repeat(made);
+
+      expect(made.calls.requests).toHaveLength(1);
+    });
+
+    // Issue の項目は、判断する前の更新で印が付く。ほかの入口の項目は、足したときの1回の判断が残る。
+    test("is judged at most once when it was not judged before the hold", async () => {
+      const made = world({ outcomes: [failed("timed_out")] });
+      addItem(made.repository, "item-a", { source });
+
+      await repeat(made);
+
+      expect(made.calls.requests).toHaveLength(
+        source === "github_issue" ? 0 : 1,
+      );
+    });
+  },
+);
+
+describe("an item deleted after the judgement", () => {
+  test("is not judged again when it is restored", async () => {
+    const { repository, router, round, calls } = world({
+      outcomes: [failed("timed_out")],
+    });
+    addItem(repository, "item-a");
+    const deleteWorkItem = createDeleteWorkItem({
+      repository,
+      patternJudging: router,
+      clock: { now: () => T1 },
+    });
+
+    await round();
+    expect(deleteWorkItem("item-a")).toEqual({ ok: true });
+    expect(repository.restore("item-a", T2)).toBe(true);
+    await round();
+
+    expect(calls.requests).toHaveLength(1);
   });
 });
 

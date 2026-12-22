@@ -485,11 +485,41 @@ describe("patternMarkAfterUpdate", () => {
     ).toBeNull();
   });
 
-  test("does not move the mark of an Issue item on hold", () => {
+  describe.each<WorkItemStatus>(["todo", "on_hold", "failed", "canceled"])(
+    "an MCP update of an Issue item that is %s",
+    (status) => {
+      test("moves the mark, so that the item is not judged again", () => {
+        expect(
+          patternMarkAfterUpdate(
+            withNext({ title: "Other", status }, { entry: "mcp" }),
+          ),
+        ).toEqual(AFTER);
+      });
+
+      test("marks an item that was not judged yet", () => {
+        const base = input();
+
+        expect(
+          patternMarkAfterUpdate(
+            input({
+              entry: "mcp",
+              current: { ...base.current, patternJudgedAt: null },
+              next: {
+                ...base.next,
+                title: "Other",
+                status,
+                patternJudgedAt: null,
+              },
+            }),
+          ),
+        ).toEqual(AFTER);
+      });
+    },
+  );
+
+  test("does not move the mark when a human edits the text of an Issue item on hold", () => {
     expect(
-      patternMarkAfterUpdate(
-        withNext({ title: "Other", status: "on_hold" }, { entry: "mcp" }),
-      ),
+      patternMarkAfterUpdate(withNext({ title: "Other", status: "on_hold" })),
     ).toEqual(BEFORE);
   });
 
