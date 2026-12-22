@@ -1354,7 +1354,7 @@ describe("findRereview of a re-review after a fix and the answers of the fix run
 describe("findRereview and a read-only review that may have read outside the work folder", () => {
   // 読むだけのレビューの実行を、記録と、読んだ場所の確かめと、報告の順に書く。`at` が大きいほど、新しい。
   function reviewed(
-    number: 1 | 2,
+    number: number,
     options: {
       readonly audit?: Partial<typeof CONFINED> | null;
       readonly mode?: "executing" | "read_only";
@@ -1421,5 +1421,52 @@ describe("findRereview and a read-only review that may have read outside the wor
     expect(store.findRereview("run-3", "PR_1").previous?.reviewId).toBe(
       "review-1",
     );
+  });
+
+  test("looks back past any number of held reviews", () => {
+    for (let number = 4; number <= 11; number += 1) {
+      createSqliteRunRepository(db).add({
+        id: `run-${number}`,
+        workItemId: "item-1",
+        attempt: 1,
+        repository: "acme/blog",
+        branch: "chore/afk-1",
+        startedAt: NOW,
+        extensionRepository: null,
+        extensionSha: null,
+      });
+    }
+    reviewed(1);
+    for (let number = 2; number <= 11; number += 1) {
+      reviewed(number, { trigger: "relabel", audit: { outside: 1 } });
+    }
+
+    expect(store.findRereview("run-12", "PR_1").previous?.reviewId).toBe(
+      "review-1",
+    );
+  });
+
+  test("treats a review of an unknown mode as a read-only one", () => {
+    reviewed(1, { mode: "executing", audit: null });
+    db.run(sql`UPDATE pull_request_reviews SET mode = 'odd'`);
+
+    expect(store.findRereview("run-2", "PR_1").previous).toBeNull();
+  });
+
+  test("does not trust a review whose chain has a held review", () => {
+    reviewed(1, { audit: { outside: 1 } });
+    reviewed(2, { mode: "executing", trigger: "relabel" });
+
+    expect(store.findRereview("run-3", "PR_1").previous?.trusted).toBe(false);
+  });
+
+  test("hands the older trusted review when the newest one is held", () => {
+    reviewed(1, { mode: "executing" });
+    reviewed(2, { trigger: "relabel", audit: { outside: 1 } });
+
+    expect(store.findRereview("run-3", "PR_1").previous).toMatchObject({
+      reviewId: "review-1",
+      trusted: true,
+    });
   });
 });
