@@ -54,6 +54,21 @@ export const INCOMPLETE_START_AFTER_ERRORS: FormErrors = {
 };
 
 /**
+ * 足す前の確かめが通った後に、残すエラーを選ぶ。
+ *
+ * 確かめに送る本文には、開始日時が入らない。確かめが通っても、開始日時が正しいとは言えないので、そのエラーだけを残す。
+ *
+ * @param errors 今出しているエラー。
+ * @returns 開始日時のエラーだけを持つエラー。なければ、エラーのない状態。
+ */
+export function keepUncheckedErrors(errors: FormErrors): FormErrors {
+  const { startAfter } = errors.fields;
+  return startAfter === undefined
+    ? NO_ERRORS
+    : { ...NO_ERRORS, fields: { startAfter } };
+}
+
+/**
  * サーバーのエラーを、出す場所ごとに振り分ける。
  *
  * @param errors 追加と更新の API が返したエラー。

@@ -24,6 +24,7 @@ import {
   firstErrorField,
   type FormErrors,
   INCOMPLETE_START_AFTER_ERRORS,
+  keepUncheckedErrors,
   type SaveFailure,
   saveFailureErrors,
 } from "@/client/features/work-items/lib/form-errors";
@@ -109,7 +110,7 @@ function writeEditDraft(id: string, draft: string | null): boolean {
  *   `session` は開いた回数。閉じる動きの途中に開き直したときに、動きで前の状態から戻して見せず、作り直したい部品の `key` に使う。
  *   `discard` は下書きを捨てる。閉じる動きが終わったら、`resetAfterClose` を呼ぶこと。
  *   `readinessBody` は、足す前の確かめに送る本文。`showCheckFailure` は、確かめの失敗を、保存の失敗と同じに欄とフォームに出す。
- *   `clearErrors` は、欄のエラーを消す。
+ *   `clearErrors` は、足す前の確かめが見た欄のエラーを消す。確かめに送らない開始日時のエラーは残す。
  */
 export function useEditWorkItemForm(
   item: WorkItemDetail,
@@ -397,7 +398,7 @@ export function useEditWorkItemForm(
     readinessBody,
     showCheckFailure,
     // 確かめで入力が決まりに合うと分かったら、前の保存や確かめが残した欄のエラーは、もう当たらない。
-    clearErrors: () => setErrors(NO_ERRORS),
+    clearErrors: () => setErrors(keepUncheckedErrors),
     errors,
     failures: saveState.failures,
     session: saveState.session,

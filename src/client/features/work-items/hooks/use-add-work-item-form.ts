@@ -28,6 +28,7 @@ import {
   firstErrorField,
   type FormErrors,
   INCOMPLETE_START_AFTER_ERRORS,
+  keepUncheckedErrors,
   type SaveFailure,
   saveFailureErrors,
 } from "@/client/features/work-items/lib/form-errors";
@@ -154,7 +155,7 @@ export type AddedNotice = { readonly id: string; readonly title: string };
  *   `save` は、引数が `true` なら開いたまま入力を空に戻し、`false` なら閉じる。
  *   `discard` は下書きを捨てる。閉じる動きが終わったら、`resetAfterClose` を呼ぶこと。
  *   `readinessBody` は、足す前の確かめに送る本文。`showCheckFailure` は、確かめの失敗を、保存の失敗と同じに欄とフォームに出す。
- *   `clearErrors` は、欄のエラーを消す。
+ *   `clearErrors` は、足す前の確かめが見た欄のエラーを消す。確かめに送らない開始日時のエラーは残す。
  */
 export function useAddWorkItemForm(
   open: boolean,
@@ -516,7 +517,7 @@ export function useAddWorkItemForm(
     readinessBody,
     showCheckFailure,
     // 確かめで入力が決まりに合うと分かったら、前の保存や確かめが残した欄のエラーは、もう当たらない。
-    clearErrors: () => setErrors(NO_ERRORS),
+    clearErrors: () => setErrors(keepUncheckedErrors),
     notice,
     failures: saveState.failures,
     session: saveState.session,

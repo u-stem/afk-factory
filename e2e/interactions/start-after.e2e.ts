@@ -10,6 +10,7 @@ import { expect, pipelineTest } from "@e2e/pipeline/fixtures";
 import { listItems, readItem } from "@e2e/pipeline/support";
 import type { Locator, Page } from "@playwright/test";
 import { apiOf, expectStatus } from "@tools/e2e-support/api";
+import { READINESS_MISSING_TEXTS } from "@tools/fakes/fake-claude";
 
 import { openScreen } from "./screen";
 
@@ -115,6 +116,15 @@ test("a start time is set, changed and removed with the keyboard", async ({
     await expect(input).toHaveAttribute("aria-invalid", "true");
     await expect(input).toBeFocused();
     expect((await onlyItem(factory.url)).startAfter).toBe(first.toISOString());
+  });
+
+  await test.step("the readiness check does not see the time, so its error stays", async () => {
+    await dialog.getByRole("button", { name: "不足を確かめる" }).press("Enter");
+
+    await expect(dialog.getByText(READINESS_MISSING_TEXTS[0])).toBeVisible();
+    await expect(
+      dialog.getByText("今より後で、366日以内の日時にしてください。"),
+    ).toBeVisible();
   });
 
   await test.step("change it", async () => {

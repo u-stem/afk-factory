@@ -5,6 +5,7 @@ import {
   firstErrorField,
   type FormErrors,
   INCOMPLETE_START_AFTER_ERRORS,
+  keepUncheckedErrors,
   saveFailureErrors,
   saveFailureMessage,
   toFormErrors,
@@ -157,6 +158,23 @@ describe("the start time in the errors", () => {
 
   test("takes the focus when only a part of it was typed", () => {
     expect(firstErrorField(INCOMPLETE_START_AFTER_ERRORS)).toBe("startAfter");
+  });
+});
+
+describe("keepUncheckedErrors", () => {
+  test("keeps only the error of the start time, which the check does not see", () => {
+    expect(
+      keepUncheckedErrors({
+        fields: { title: "a", startAfter: "b" },
+        form: "c",
+      }),
+    ).toEqual({ fields: { startAfter: "b" }, form: undefined });
+  });
+
+  test("has no error when the start time has none", () => {
+    expect(keepUncheckedErrors({ fields: { title: "a" }, form: "c" })).toEqual(
+      NO_ERRORS,
+    );
   });
 });
 
