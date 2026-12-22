@@ -138,10 +138,10 @@ describe("dependencyFactLines", () => {
         to: manifest({
           entries: [open, { key: "./internal/*", blocked: true }],
         }),
-      }).slice(2, 4),
+      }).slice(2),
     ).toEqual([
-      "[hono] 前の版の exports で開いていて、後の版で開いていない入口: hono/internal/*",
-      "[hono] 前の版の exports に * の入口があるので、入口のすべては照らせていない。exports のキーを比べた範囲では、ほかになくなった入口は見つからなかった",
+      "[hono] 前の版の exports で開いていて、後の版で開いていない入口: hono/internal/*（前の版に * の入口があるので、ほかの入口のすべては照らせていない）",
+      "[hono] engines は変わっていない",
     ]);
   });
 
@@ -337,6 +337,39 @@ describe("dependencyFactLines", () => {
     expect(kept.slice(-2)).toEqual([
       "[a（hono）] 調べる数の上限を超えたので確かめていない",
       "[b（hono）] package.json の overrides が、宣言（^5.0.1）と違う版に固定している: 4.13.23",
+    ]);
+  });
+
+  test("keeps the entries that are gone and the overrides over the notes on patterns", () => {
+    const open = { key: "./*", blocked: false };
+    const from = manifest({ entries: [open] });
+    const { lines: kept, omitted } = dependencyFactLines({
+      updates: [
+        ...Array.from({ length: 100 }, () => fact({ from, to: from })),
+        fact({
+          name: "a",
+          from,
+          to: manifest({
+            entries: [open, { key: "./internal/*", blocked: true }],
+          }),
+          overrides: [
+            {
+              section: "overrides",
+              path: "package.json",
+              range: "4.13.23",
+              certain: true,
+            },
+          ],
+        }),
+      ],
+      unread: [],
+      uncheckedPeers: [],
+    });
+
+    expect(omitted).toBeGreaterThan(0);
+    expect(kept.slice(-2)).toEqual([
+      "[a（hono）] package.json の overrides が、宣言（^5.0.1）と違う版に固定している: 4.13.23",
+      "[a（hono）] 前の版の exports で開いていて、後の版で開いていない入口: a/internal/*（前の版に * の入口があるので、ほかの入口のすべては照らせていない）",
     ]);
   });
 

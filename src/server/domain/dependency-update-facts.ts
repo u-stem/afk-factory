@@ -90,8 +90,9 @@ const MAX_TEXT_CHARS = 100;
 const MAX_DEPRECATION_CHARS = 300;
 
 // 行の種類。長さの上限を超えるときは、この順に残す。
-// `gap` は確かめられなかったこと、`trouble` は困りうる事実、`plain` は変化のない事実と前置きである。
-const LINE_KINDS = ["gap", "trouble", "plain"] as const;
+// `gap` は確かめられなかったこと、`trouble` は困りうる事実、`caveat` は比べ方の限りの決まった注意、`plain` は変化のない事実と前置きである。
+// `caveat` は、多くの依存に同じ文が付き、個別の事実を押し出すので、`trouble` の後にする。
+const LINE_KINDS = ["gap", "trouble", "caveat", "plain"] as const;
 
 type FactLine = {
   readonly kind: (typeof LINE_KINDS)[number];
@@ -104,6 +105,10 @@ function gap(text: string): FactLine {
 
 function trouble(text: string): FactLine {
   return { kind: "trouble", text };
+}
+
+function caveat(text: string): FactLine {
+  return { kind: "caveat", text };
 }
 
 function unremarkable(text: string): FactLine {
@@ -209,26 +214,26 @@ function entriesLines(
     ];
   }
   const removed = removedEntries(from.entries, to.entries);
-  const gone =
-    removed.length === 0
-      ? []
-      : [
-          trouble(
-            `前の版の exports で開いていて、後の版で開いていない入口: ${listed(removed.map((key) => entryName(name, key)))}`,
-          ),
-        ];
-  // `*` の入口があれば、なくなった入口が見つかっても、ほかにもありうる。
-  if (opensPattern(from.entries)) {
+  const pattern = opensPattern(from.entries);
+  if (removed.length > 0) {
+    // `*` の入口があれば、ほかにもなくなった入口がありうる。
+    // 長さの上限で片方だけが残らないように、同じ行に書く。
+    const rest = pattern
+      ? "（前の版に * の入口があるので、ほかの入口のすべては照らせていない）"
+      : "";
     return [
-      ...gone,
-      gap(
-        `前の版の exports に * の入口があるので、入口のすべては照らせていない。exports のキーを比べた範囲では、${gone.length === 0 ? "なくなった入口は" : "ほかになくなった入口は"}見つからなかった`,
+      trouble(
+        `前の版の exports で開いていて、後の版で開いていない入口: ${listed(removed.map((key) => entryName(name, key)))}${rest}`,
       ),
     ];
   }
-  return gone.length === 0
-    ? [unremarkable("前の版の exports にあった入口は、後の版にもすべてある")]
-    : gone;
+  return [
+    pattern
+      ? caveat(
+          "前の版の exports に * の入口があるので、入口のすべては照らせていない。exports のキーを比べた範囲では、なくなった入口は見つからなかった",
+        )
+      : unremarkable("前の版の exports にあった入口は、後の版にもすべてある"),
+  ];
 }
 
 function openEntries(
@@ -351,7 +356,7 @@ function gapLines(check: DependencyUpdateCheck): readonly string[] {
  *
  * 読めなかったファイルと、確かめていない `peerDependencies` を先に、続けて依存ごとの事実を並べる。
  * 名前、版、範囲、非推奨の文は、見えない文字を除き、1行にして、長さを切る。
- * 合計が `DEPENDENCY_FACTS_MAX_CHARS` を超えるときは、確かめられなかったこと、困りうる事実、変化のない事実の順に残し、落とした行の数を返す。
+ * 合計が `DEPENDENCY_FACTS_MAX_CHARS` を超えるときは、確かめられなかったこと、困りうる事実、比べ方の限りの注意、変化のない事実の順に残し、落とした行の数を返す。
  * 残した行の並びは、変えない。
  *
  * @param check 調べた結果。
