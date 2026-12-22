@@ -2061,3 +2061,64 @@ describe("0118_work_item_pattern_provenance", () => {
     expect(provenanceOf("item-before")).toEqual([[null, null, null]]);
   });
 });
+
+describe("0137_fill_reviewed_models", () => {
+  const FILE = "0137_fill_reviewed_models.sql";
+
+  function insertLaunch(model: string | null, usedModels: string | null) {
+    db.run(
+      `INSERT INTO run_launches (run_id, label, initialized_at, model, used_models)
+       VALUES ('run-1', 'implementing', 1000, ?, ?)`,
+      [model, usedModels],
+    );
+  }
+
+  function reviewed() {
+    return db
+      .query("SELECT model FROM reviewed_models ORDER BY model")
+      .values();
+  }
+
+  beforeEach(() => {
+    migrateBefore(FILE);
+    db.run("PRAGMA foreign_keys = OFF");
+  });
+
+  test("records every model name of the launches once", () => {
+    insertLaunch("claude-opus-5-5", '["claude-opus-5-5","claude-haiku-5-5"]');
+    insertLaunch("claude-opus-5-5", '["claude-sonnet-5-5"]');
+    insertLaunch("claude-fable-5-1", null);
+
+    runMigration(FILE);
+
+    expect(reviewed()).toEqual([
+      ["claude-fable-5-1"],
+      ["claude-haiku-5-5"],
+      ["claude-opus-5-5"],
+      ["claude-sonnet-5-5"],
+    ]);
+  });
+
+  test("records the time in milliseconds", () => {
+    insertLaunch("claude-opus-5-5", null);
+
+    runMigration(FILE);
+
+    expect(
+      db
+        .query(
+          "SELECT recorded_at BETWEEN (unixepoch() - 60) * 1000 AND unixepoch() * 1000 FROM reviewed_models",
+        )
+        .values(),
+    ).toEqual([[1]]);
+  });
+
+  test("passes over the used models that cannot be read", () => {
+    insertLaunch(null, "{");
+    insertLaunch(null, "[1, null]");
+
+    runMigration(FILE);
+
+    expect(reviewed()).toEqual([]);
+  });
+});

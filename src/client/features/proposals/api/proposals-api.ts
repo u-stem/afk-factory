@@ -1,5 +1,4 @@
-import { hc } from "hono/client";
-
+import { createApiClient } from "@/client/lib/api-client";
 import { settle } from "@/client/lib/api-result";
 import { RequestFailure, sendRequest } from "@/client/lib/request-failure";
 import type { AppType } from "@/server/presentation/api";
@@ -10,7 +9,7 @@ import type {
 import { noBody } from "@/shared/response-reading";
 
 // 同じオリジンの API を呼ぶ。`/api/audit-proposals` のような、オリジンからのパスになる。
-const auditProposals = hc<AppType>("/").api["audit-proposals"];
+const auditProposals = createApiClient<AppType>().api["audit-proposals"];
 
 /**
  * 監査の改善案を、すべての期間について読む。

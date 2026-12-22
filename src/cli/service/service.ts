@@ -261,9 +261,19 @@ const UNKNOWN_ANSWER = {
   timeout:
     "サーバーが、時間内に答えませんでした。実行が進行中かどうか、分かりません。",
   error: "サーバーが、エラーで答えました。実行が進行中かどうか、分かりません。",
+  unauthorized:
+    "サーバーが、アクセスキーを受け付けませんでした。実行が進行中かどうか、分かりません。",
   "not-factory":
     "サーバーの答えを読めませんでした。実行が進行中かどうか、分かりません。",
 } as const;
+
+/**
+ * サーバーが鍵を断ったときの次の手。
+ *
+ * 断るのは、多くは、サービスの定義と違う置き場でサーバーが動いているときか、鍵のファイルがサーバーの起動の後に変わったときである。
+ */
+export const KEY_MISMATCH_HINT =
+  "サービスの定義と違う XDG_DATA_HOME で起こしたサーバーが、動いているかもしれません。そのサーバーを止めて、もう一度実行してください。鍵のファイルを、サーバーを動かしたまま消すか書き換えたときは、afkctl service restart --now で起こし直してください。";
 
 /**
  * 待つ処理を、待つ間の1行で包む。
@@ -384,7 +394,9 @@ export async function refuseWhileRunInProgress(
   throw failure(
     UNKNOWN_ANSWER[answer.reason],
     [
-      "サーバーが忙しいだけなら、少し待って、もう一度実行してください。",
+      answer.reason === "unauthorized"
+        ? KEY_MISMATCH_HINT
+        : "サーバーが忙しいだけなら、少し待って、もう一度実行してください。",
       "実行が進行中でも、止めてよいなら、--now を付けて、もう一度実行してください。",
     ].join("\n"),
   );
@@ -555,18 +567,22 @@ export type FactoryAnswer = Extract<ServerAnswer, { readonly kind: "factory" }>;
  * @param host 環境。
  * @param port サーバーのポート。
  * @param waitMs 待つ上限(ミリ秒)。
- * @returns サーバーの答え。上限までに答えなければ undefined。
+ * @returns サーバーの答え。上限まで待っても、アクセスキーを断られ続けたら `"unauthorized"`。ほかに答えがなければ undefined。
  */
 export async function waitForFactory(
   host: ServiceHost,
   port: number,
   waitMs: number,
-): Promise<FactoryAnswer | undefined> {
+): Promise<FactoryAnswer | "unauthorized" | undefined> {
   const budget = startBudget(host.now, waitMs, ANSWER_STEP_CAP_MS);
   for (;;) {
     const answer = await host.probeServer(port);
     if (answer.kind === "factory") return answer;
-    if (budget.exhausted()) return undefined;
+    if (budget.exhausted()) {
+      return answer.kind === "unknown" && answer.reason === "unauthorized"
+        ? "unauthorized"
+        : undefined;
+    }
     await host.sleep(ANSWER_POLL_MS);
   }
 }
@@ -576,6 +592,10 @@ async function awaitAnswer(deps: ServiceDeps, port: number): Promise<boolean> {
   const step = deps.say.step("サーバーが答えるのを待っています");
   try {
     const answer = await waitForFactory(deps.host, port, ANSWER_WAIT_MS);
+    if (answer === "unauthorized") {
+      step.fail("サーバーが、アクセスキーを受け付けませんでした");
+      return false;
+    }
     if (answer === undefined) {
       step.fail("サーバーは、時間内に答えませんでした");
       return false;
@@ -1379,6 +1399,11 @@ export async function serviceStatus(host: ServiceHost): Promise<StatusReport> {
     const answer = await host.probeServer(definition.port);
     if (answer.kind === "factory" && running === true) {
       server = { tag: answer.tag ?? null, commit: answer.commit ?? null };
+    }
+    if (answer.kind === "unknown" && answer.reason === "unauthorized") {
+      problems.push(
+        `ポート ${definition.port} のサーバーが、アクセスキーを受け付けません。${KEY_MISMATCH_HINT}`,
+      );
     }
     if (answer.kind === "factory" && running === false) {
       problems.push(

@@ -3,6 +3,8 @@ import { mkdir, mkdtemp, readdir, rm, stat } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
+import { placeFakeCommand } from "@tools/test-support/fake-command.test-support";
+
 // 本物の `main.ts` を本番モードで起動し、DB とデータのフォルダの片方だけを動かした起動が、何も作らずに断られることを確かめる。
 // `HOME` と `XDG_DATA_HOME` も使い捨てのフォルダにする。断る処理が壊れても、本物のデータの置き場に触れない。
 
@@ -76,6 +78,15 @@ describe.each([
       AFK_FACTORY_NPM_REGISTRY_URL: "https://evil.example",
     }),
     'Invalid AFK_FACTORY_NPM_REGISTRY_URL "https://evil.example"',
+  ],
+  [
+    "the access key turned off",
+    (root: string) => ({
+      DATABASE_PATH: join(root, "afk-factory.db"),
+      AFK_FACTORY_DATA_DIR: join(root, "data"),
+      AFK_FACTORY_OPEN_ACCESS: "1",
+    }),
+    "Refusing to start in production mode: AFK_FACTORY_OPEN_ACCESS=1 turns off the access key.",
   ],
 ])("a production start with %s", (_case, extraEnv, reason) => {
   let outcome: Outcome | undefined;
@@ -374,4 +385,122 @@ describe.each([
       expect(created).toBe(true);
     });
   }
+});
+
+// サーバーが出した URL を読む。
+async function listeningUrl(server: Server): Promise<string> {
+  const reader = server.stdout.getReader();
+  const decoder = new TextDecoder();
+  let text = "";
+  let url: string | undefined;
+  while (url === undefined) {
+    const chunk = await reader.read();
+    if (chunk.done) throw new Error(`the server exited early:\n${text}`);
+    text += decoder.decode(chunk.value, { stream: true });
+    url = /Server running at (http:\/\/127\.0\.0\.1:\d+\/)/.exec(text)?.[1];
+  }
+  reader.releaseLock();
+  return url;
+}
+
+describe("the entries of a real server and the access key", () => {
+  let root = "";
+  let server: Server | undefined;
+  let url = "";
+  let key = "";
+
+  beforeAll(async () => {
+    root = await makeRoot();
+    // ブラウザは開かない。頼まれた URL を残すだけの偽物を渡す。
+    placeFakeCommand(
+      join(root, "open"),
+      `printf '%s\\n' "$1" >> '${root}/opened'`,
+    );
+    server = spawnServer(root, {
+      AFK_FACTORY_OPENER_PATH: join(root, "open"),
+    });
+    url = await listeningUrl(server);
+    const port = Number(new URL(url).port);
+    key = (await Bun.file(accessKeyOf(root, port)).text()).trim();
+  }, LISTENING_TIMEOUT_MS);
+
+  afterAll(async () => {
+    server?.kill("SIGKILL");
+    await server?.exited;
+    await rm(root, { recursive: true, force: true });
+  });
+
+  const listTools = (headers: Record<string, string>) =>
+    fetch(`${url}mcp`, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Accept: "application/json, text/event-stream",
+        ...headers,
+      },
+      body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/list" }),
+    });
+
+  test("refuses GET /api/factory without the key", async () => {
+    expect((await fetch(`${url}api/factory`)).status).toBe(401);
+  });
+
+  test("answers GET /api/factory with the key", async () => {
+    const response = await fetch(`${url}api/factory`, {
+      headers: { Authorization: `Bearer ${key}` },
+    });
+
+    expect(response.status).toBe(200);
+  });
+
+  test("refuses POST /mcp without the key", async () => {
+    expect((await listTools({})).status).toBe(401);
+  });
+
+  test("answers POST /mcp with the key", async () => {
+    const response = await listTools({ Authorization: `Bearer ${key}` });
+
+    expect(response.status).toBe(200);
+  });
+
+  test.each([
+    [".well-known/oauth-authorization-server", 404],
+    ["register", 400],
+  ])(
+    "answers an OAuth client at /%s with JSON, not with the screen",
+    async (path, status) => {
+      const response = await fetch(`${url}${path}`, {
+        method: path === "register" ? "POST" : "GET",
+      });
+
+      expect([response.status, response.headers.get("Content-Type")]).toEqual([
+        status,
+        "application/json;charset=utf-8",
+      ]);
+    },
+  );
+
+  // 要求の `Host` は、呼ぶ側が書ける。開く URL に使うと、ほかの待ち受けに番号を送らせることができる。
+  test("opens its own address, whatever port the Host header names", async () => {
+    const host = `127.0.0.1:${Number(new URL(url).port) + 1}`;
+    const response = await fetch(`${url}api/sign-in/open`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Host: host },
+      body: "{}",
+    });
+    const opened = (await Bun.file(join(root, "opened")).text()).trim();
+
+    expect([response.status, opened.split("#")[0]]).toEqual([204, url]);
+  });
+
+  test("gives the key for the code in the opened URL", async () => {
+    const opened = (await Bun.file(join(root, "opened")).text()).trim();
+    const response = await fetch(`${url}api/sign-in/key`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ code: opened.split("#sign-in=")[1] }),
+    });
+
+    expect(await response.json()).toEqual({ key });
+  });
 });

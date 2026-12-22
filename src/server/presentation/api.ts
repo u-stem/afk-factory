@@ -4,7 +4,12 @@ import { Hono } from "hono";
 import { HTTPException } from "hono/http-exception";
 
 import type { InFlightWork } from "@/server/application/in-flight-work";
+import {
+  accessKeyGuard,
+  type Authorize,
+} from "@/server/presentation/access-key-guard";
 import type { ApiUseCases } from "@/server/presentation/api-use-cases";
+import { needsNoIdleTimeout } from "@/server/presentation/idle-timeout";
 import { requestGuard } from "@/server/presentation/request-guard";
 import {
   type ApiFieldError,
@@ -17,6 +22,10 @@ import { factoryRoutes } from "@/server/presentation/routes/factory";
 import { metricsRoutes } from "@/server/presentation/routes/metrics";
 import { productRoutes } from "@/server/presentation/routes/products";
 import { runRoutes } from "@/server/presentation/routes/runs";
+import {
+  signInCodeRoutes,
+  signInRoutes,
+} from "@/server/presentation/routes/sign-in";
 import { workItemActionRoutes } from "@/server/presentation/routes/work-item-actions";
 import { workItemRoutes } from "@/server/presentation/routes/work-items";
 
@@ -29,9 +38,16 @@ const FALLBACK_MESSAGE = "Request Failed";
 /** `createApi` に渡す選択。 */
 type ApiOptions = {
   /**
-   * 登録の前の確かめの要求が、検査を通り、本文を読んで検証し終えた後に呼ぶ。
-   * Bun.serve の idleTimeout を、この要求だけ外すために使う。`/mcp` と同じ決め方である。
-   * 検査の前や、本文を読む間は、通常の idleTimeout が掛かったままなので、本文を少しずつ送って、接続を握り続けることはできない。
+   * アクセスキーを確かめる関数。渡すと、サインインの2つのルートを除くすべての要求に、鍵を求める。
+   * 省くのは、鍵を求めない見本の画面(`AFK_FACTORY_OPEN_ACCESS`)とテストだけである。
+   */
+  readonly authorize?: Authorize | undefined;
+  /**
+   * Bun.serve の idleTimeout を、長く待つ要求だけ外す口。どれも、検査と鍵の確かめを通った後に呼ぶ。`/mcp` と同じ決め方である。
+   *
+   * - `needsNoIdleTimeout` の要求は、鍵を確かめた後に呼ぶ
+   * - 登録の前の確かめの要求は、本文を読んで検証し終えた後に呼ぶ。
+   *   本文を読む間は、通常の idleTimeout が掛かったままなので、本文を少しずつ送って、接続を握り続けることはできない
    */
   readonly liftIdleTimeout?: (request: Request) => void;
   /**
@@ -48,7 +64,8 @@ const READ_METHODS: ReadonlySet<string> = new Set(["GET", "HEAD"]);
 /**
  * `/api` の下の Hono のアプリを作る。
  *
- * 先頭の middleware でリクエストを検査する。未知のパスは JSON の 404 を返す。
+ * 先頭の middleware でリクエストを検査する。次に、サインインの2つのルート(`signInRoutes`)を除いて、アクセスキーを確かめる。
+ * 鍵のない要求は、ないパスでも 401 になる。鍵のある要求の、未知のパスは JSON の 404 を返す。
  * 400 以外の HTTPException は、その状態と、状態ごとに固定の文言の JSON を返す。
  * それ以外の予期しない例外は、中身を出さずに固定の JSON の 500 を返す。
  *
@@ -56,8 +73,23 @@ const READ_METHODS: ReadonlySet<string> = new Set(["GET", "HEAD"]);
  * @returns `Bun.serve` の `/api` と `/api/*` から `fetch` を呼ぶアプリ。
  */
 export function createApi(useCases: ApiUseCases, options: ApiOptions = {}) {
-  const app = new Hono().basePath("/api");
-  app.use(requestGuard);
+  const base = new Hono().basePath("/api");
+  base.use(requestGuard);
+  // サインインのルートは、鍵の確かめより前に足す。先に答えるルートには、後の middleware が掛からない。
+  const app = base.route("/", signInRoutes(useCases));
+  if (options.authorize !== undefined) {
+    app.use(accessKeyGuard(options.authorize));
+  }
+  const liftIdleTimeout = options.liftIdleTimeout;
+  if (liftIdleTimeout !== undefined) {
+    // 鍵の確かめより後に置く。鍵のない相手の要求は、通常の idleTimeout のままにする。
+    app.use(async (c, next) => {
+      if (needsNoIdleTimeout(c.req.method, new URL(c.req.url).pathname)) {
+        liftIdleTimeout(c.req.raw);
+      }
+      return next();
+    });
+  }
   const inFlight = options.inFlight;
   if (inFlight !== undefined) {
     // 検査を通った、状態を変える要求を、答えを返し終えるまで数える。例外で終わっても、数え終える。
@@ -95,7 +127,7 @@ export function createApi(useCases: ApiUseCases, options: ApiOptions = {}) {
   // 小さなアプリは、`/api` を除いた全体のパスを持ち、`/` に束ねる。分類表や文書が書くパスと、同じ文字列で探せる。
   // 並びが意味を持つのは、1つの小さなアプリの中だけである(`/work-items/done` は `/work-items/:id` より先)。
   return app
-    .route("/", workItemRoutes(useCases, options.liftIdleTimeout))
+    .route("/", workItemRoutes(useCases, liftIdleTimeout))
     .route("/", productRoutes(useCases))
     .route("/", factoryRoutes(useCases))
     .route("/", awayRoutes(useCases))
@@ -103,7 +135,8 @@ export function createApi(useCases: ApiUseCases, options: ApiOptions = {}) {
     .route("/", metricsRoutes(useCases))
     .route("/", auditProposalRoutes(useCases))
     .route("/", workItemActionRoutes(useCases))
-    .route("/", runRoutes(useCases));
+    .route("/", runRoutes(useCases))
+    .route("/", signInCodeRoutes(useCases));
 }
 
 /** Hono RPC の型。`client/features/<機能名>/api/` だけが `import type` で参照する。 */

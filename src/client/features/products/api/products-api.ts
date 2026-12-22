@@ -1,6 +1,7 @@
-import { hc, type InferResponseType } from "hono/client";
+import type { InferResponseType } from "hono/client";
 
 import { reasonOfServerCode } from "@/client/features/products/lib/create-extension";
+import { createApiClient } from "@/client/lib/api-client";
 import {
   type ActionResult,
   readFieldErrors,
@@ -11,8 +12,8 @@ import type { AppType } from "@/server/presentation/api";
 import type { ProductSummary } from "@/shared/api-types";
 
 // 同じオリジンの API を呼ぶ。`/api/products` のような、オリジンからのパスになる。
-const products = hc<AppType>("/").api.products;
-const github = hc<AppType>("/").api.github;
+const products = createApiClient<AppType>().api.products;
+const github = createApiClient<AppType>().api.github;
 
 /** 1件のプロダクトの全体。登録したリポジトリを含む。 */
 export type ProductDetail = InferResponseType<

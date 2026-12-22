@@ -9,6 +9,8 @@ import { hc, type InferRequestType } from "hono/client";
 
 import type { AppType } from "@/server/presentation/api";
 
+import { accessKeyOf } from "./access-key";
+
 /** API の1回の呼び出しを諦めるまでの時間。サーバーが止まっても、呼び出す側が止まらずに失敗にする。 */
 export const REQUEST_TIMEOUT_MS = 12_000;
 
@@ -16,17 +18,23 @@ export const REQUEST_TIMEOUT_MS = 12_000;
  * サーバーの API を呼ぶクライアントを作る。
  *
  * ブラウザを通さないので Origin などのヘッダーが付かず、API のリクエストの検査を通る。
+ * そのサーバーのアクセスキー(`rememberAccessKey`)を添える。
  *
  * @param baseUrl サーバーの URL。
  * @returns `/api` 以下のルートを、型付きで呼べるクライアント。
  */
 export function apiOf(baseUrl: string) {
   return hc<AppType>(baseUrl, {
-    fetch: (input: RequestInfo | URL, init?: RequestInit) =>
-      fetch(input, {
+    fetch: (input: RequestInfo | URL, init?: RequestInit) => {
+      const headers = new Headers(init?.headers);
+      const key = accessKeyOf(baseUrl);
+      if (key !== undefined) headers.set("Authorization", `Bearer ${key}`);
+      return fetch(input, {
         ...init,
+        headers,
         signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
-      }),
+      });
+    },
   }).api;
 }
 

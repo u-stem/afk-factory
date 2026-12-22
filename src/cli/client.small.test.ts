@@ -1841,3 +1841,42 @@ describe("readGithubNow", () => {
     expect((await errorOf(api.readGithubNow())).message).toContain("HTTP 400");
   });
 });
+
+describe("createSignInCode", () => {
+  const ROUTE = "POST /api/sign-in/codes";
+
+  test("returns the code that the server made", async () => {
+    const { api } = clientFor({ [ROUTE]: json({ code: "once" }, 201) });
+
+    expect(await api.createSignInCode()).toBe("once");
+  });
+});
+
+describe("a server that refuses the access key", () => {
+  const refused = {
+    "GET /api/factory": json({ error: "Unauthorized" }, 401),
+  };
+
+  test("says that the key was not accepted", async () => {
+    const api = createClient(DEFAULT_URL, fakeServer(refused).transport);
+
+    expect((await errorOf(api.getFactory())).message).toBe(
+      "afk-factory がアクセスキーを受け付けませんでした（HTTP 401、http://127.0.0.1:23500）。",
+    );
+  });
+
+  test("names the key file it read and why it may differ", async () => {
+    const api = createClient(
+      DEFAULT_URL,
+      fakeServer(refused).transport,
+      undefined,
+      "/data/access-keys/23500",
+    );
+
+    expect((await errorOf(api.getFactory())).hint?.split("\n")).toEqual([
+      "読んだ鍵のファイル: /data/access-keys/23500",
+      "サーバーと XDG_DATA_HOME が違うと、別のファイルを読みます。サーバーを起こした環境と、値を揃えてください。",
+      "ファイルがなければ、サーバーを起こし直すと作られます。",
+    ]);
+  });
+});

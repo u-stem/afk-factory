@@ -106,7 +106,6 @@ function round() {
   const errors: unknown[] = [];
   const run = createAddImprovementProposal({
     failures: createSqliteRepeatedFailureSource(db),
-    workItems: createSqliteWorkItemRepository(db),
     products: createSqliteProductRepository(db, {
       clock: systemClock,
       entry: "api",
@@ -178,6 +177,17 @@ describe("adding an improvement proposal over a real database", () => {
   test("adds only one while the item is not finished", async () => {
     failThreeTimes("item-a", "item-b");
     await round().run();
+
+    await round().run();
+
+    expect(db.values(sql`SELECT count(*) FROM improvement_proposals`)).toEqual([
+      [1],
+    ]);
+  });
+
+  test("adds a proposal while an item to review the instructions is not finished", async () => {
+    addItem("review", { source: "improvement", status: "on_hold" });
+    failThreeTimes("item-a", "item-b");
 
     await round().run();
 

@@ -32,6 +32,10 @@ import {
   READINESS_LIMITS,
   READINESS_MCP_LIMIT,
 } from "@/server/domain/work-item-readiness";
+import {
+  accessKeyGuard,
+  type Authorize,
+} from "@/server/presentation/access-key-guard";
 import type { ApiUseCases } from "@/server/presentation/api-use-cases";
 import type { ConflictReason } from "@/server/presentation/conflict-reasons";
 import { entityId } from "@/server/presentation/entity-id";
@@ -122,6 +126,8 @@ export type McpUseCases = Pick<
 
 /** `createMcp` に渡す選択。 */
 type McpOptions = {
+  /** アクセスキーを確かめる関数。渡すと、すべての要求に鍵を求める。省くのは、鍵を求めない見本の画面とテストだけである。 */
+  readonly authorize?: Authorize | undefined;
   /**
    * 1つの要求を処理する時間の上限(ミリ秒)。超えたら、結果を待たずに JSON-RPC の誤りを返す。
    * 既定は `MCP_REQUEST_DEADLINE_MS`。
@@ -789,7 +795,7 @@ function registerTools(
     "update_work_item",
     {
       title: "Update a work item",
-      description: `Change fields of a work item. ${LENGTH_LIMITS} Send only the fields to change; at least one of title, kind, description, productId, repository, causedBy is required. productId null makes the product undecided; repository null clears the choice; causedBy (the work item that caused a bug, full UUID) null removes the link. Only a bug item can have a cause, and the cause must be an undeleted feature, bug or chore item other than itself; changing the kind of a bug away from bug needs causedBy null (error code locked on causedBy), unless the cause was deleted, which is then cleared by the same update. While the item is running, paused or in review, productId and repository cannot be changed (error code locked). The kind cannot be changed between implementation kinds, setup and investigation (locked), and the title and description of an investigation cannot be changed while its result waits for the user or after it is done (locked), and neither can the title and description of an item that waits for input or was canceled while it waited, because the user may be about to continue it (locked). No field of a proposal that the factory added for a repeated failure (source improvement) can be changed from this tool, in any status (locked): the user reads and approves that text. The same holds for an audit that the factory added to look at a merged pull request (source audit): the request of the audit is fixed text of the factory.`,
+      description: `Change fields of a work item. ${LENGTH_LIMITS} Send only the fields to change; at least one of title, kind, description, productId, repository, causedBy is required. productId null makes the product undecided; repository null clears the choice; causedBy (the work item that caused a bug, full UUID) null removes the link. Only a bug item can have a cause, and the cause must be an undeleted feature, bug or chore item other than itself; changing the kind of a bug away from bug needs causedBy null (error code locked on causedBy), unless the cause was deleted, which is then cleared by the same update. While the item is running, paused or in review, productId and repository cannot be changed (error code locked). The kind cannot be changed between implementation kinds, setup and investigation (locked), and the title and description of an investigation cannot be changed while its result waits for the user or after it is done (locked), and neither can the title and description of an item that waits for input or was canceled while it waited, because the user may be about to continue it (locked). No field of an item that the factory added on hold for a repeated failure or for a new model (source improvement) can be changed from this tool, in any status (locked): the user reads and approves that text. The same holds for an audit that the factory added to look at a merged pull request (source audit): the request of the audit is fixed text of the factory.`,
       inputSchema: updateInput,
       outputSchema: acknowledged,
       annotations: WRITE,
@@ -879,7 +885,7 @@ function registerTools(
     {
       title: "Retry a work item",
       description:
-        "Put a failed, canceled or held work item back in the queue so that it runs again from the start. Fails with reason not_retryable for items in another status, including an investigation whose result waits to be read and an item that waits for input, and a proposal that the factory added for a repeated failure while it is on hold (only the user can redo those). Fails with reason split_not_retryable for an item that was split into children, also once it is canceled, from every entry: retry one of its children instead, or add a new work item. It can take several seconds, because it removes the old working copies.",
+        "Put a failed, canceled or held work item back in the queue so that it runs again from the start. Fails with reason not_retryable for items in another status, including an investigation whose result waits to be read and an item that waits for input, and an item that the factory added for a repeated failure or for a new model (source improvement) while it is on hold (only the user can redo those). Fails with reason split_not_retryable for an item that was split into children, also once it is canceled, from every entry: retry one of its children instead, or add a new work item. It can take several seconds, because it removes the old working copies.",
       inputSchema: idInput,
       outputSchema: acknowledged,
       annotations: WRITE,
@@ -913,7 +919,7 @@ function registerTools(
     {
       title: "Release a held work item",
       description:
-        "Put a work item that is on hold back in the queue, at the place it had. With auto-run on, it can start soon after. Fails with reason not_releasable for items in another status. Also fails with reason not_releasable for a proposal that the factory added for a repeated failure (source improvement): releasing it approves the proposal, and only the user decides that.",
+        "Put a work item that is on hold back in the queue, at the place it had. With auto-run on, it can start soon after. Fails with reason not_releasable for items in another status. Also fails with reason not_releasable for an item that the factory added for a repeated failure or for a new model (source improvement): releasing it approves the work, and only the user decides that.",
       inputSchema: idInput,
       outputSchema: acknowledged,
       annotations: WRITE,
@@ -1035,14 +1041,14 @@ function registerTools(
  * トランスポートは、状態を持たない形では、要求をまたいで使えないため。
  * サーバーを起こし直しても、モデル側の接続は壊れない。
  *
- * 先頭の middleware で、API と同じリクエストの検査を行う。
+ * 先頭の middleware で、API と同じリクエストの検査を行い、`authorize` があれば、アクセスキーを確かめる(`accessKeyGuard`)。
  * POST 以外は 405 を返す。結果を待つ間に流れる通知の流れ(GET)と、セッションの終了(DELETE)は、状態を持たないので使わない。
  *
  * 本文は SDK に渡す前に自分で読む。JSON でなければ、バッチなら、JSON-RPC の誤りで断る。
  * 処理には時間の上限を掛ける。超えたら、結果を待たずに誤りを返す。呼んだユースケースは止められないので、そのまま終わるまで動く。
  *
  * @param useCases ツールが呼ぶユースケース。
- * @param options 時間の上限と、idleTimeout を外す関数。
+ * @param options 鍵を確かめる関数と、時間の上限と、idleTimeout を外す関数。
  * @returns `Bun.serve` の `/mcp` から `fetch` を呼ぶアプリ。
  */
 export function createMcp(useCases: McpUseCases, options: McpOptions = {}) {
@@ -1050,6 +1056,9 @@ export function createMcp(useCases: McpUseCases, options: McpOptions = {}) {
   const version = options.version ?? "unknown";
   const app = new Hono();
   app.use(requestGuard);
+  if (options.authorize !== undefined) {
+    app.use(accessKeyGuard(options.authorize));
+  }
   app.onError((error, c) => {
     console.error("Unexpected error in the MCP entry:", error);
     return c.json({ error: "Internal Server Error" }, 500);

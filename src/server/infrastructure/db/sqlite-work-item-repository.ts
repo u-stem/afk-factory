@@ -156,8 +156,8 @@ const SUMMARY_COLUMNS = {
   finishedAt: workItems.finishedAt,
 };
 
-// 生きている(削除の印のない)行。
-const ALIVE = isNull(workItems.deletedAt);
+/** 生きている(削除の印のない)作業項目の条件。 */
+export const ALIVE = isNull(workItems.deletedAt);
 
 // ファクトリーが、パターンの判断を書ける行。待機中で、パターンも選び手も null の行である。
 const PATTERN_UNSETTLED = and(
@@ -166,9 +166,11 @@ const PATTERN_UNSETTLED = and(
   isNull(workItems.patternChosenBy),
 );
 
-// 終わった(完了か中止の)行と、終わっていない行。
+// 終わった(完了か中止の)行。
 const FINISHED = inArray(workItems.status, FINISHED_WORK_ITEM_STATUSES);
-const UNFINISHED = notInArray(workItems.status, [
+
+/** 終わっていない(完了でも中止でもない)作業項目の条件。 */
+export const UNFINISHED = notInArray(workItems.status, [
   ...FINISHED_WORK_ITEM_STATUSES,
 ]);
 

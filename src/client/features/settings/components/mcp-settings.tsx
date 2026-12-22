@@ -12,23 +12,35 @@ import {
 } from "@/client/components/ui/select";
 import { useMcpClient } from "@/client/features/settings/hooks/use-mcp-client";
 import {
+  MASKED_ACCESS_KEY,
   mcpClientEntries,
   mcpClientEntry,
   mcpEndpoint,
+  MISSING_ACCESS_KEY,
   parseMcpClientId,
 } from "@/client/features/settings/lib/mcp-clients";
+import { accessKeyStore } from "@/client/lib/access-key";
+import { plain } from "@/client/lib/text-parts";
+
+const MASKED_NOTE = plain("アクセスキーは伏せています。コピーすると入ります。");
 
 /**
  * 設定の画面の「MCP」のページの本文。ほかのエージェントに、この入口を登録するための形を出す。
  *
  * 入口の URL は、この画面を開いている origin から作る。`bun start` と `bun dev` で、ポートが違うため。
  * エージェントは選択欄で1つ選ぶ。7つを縦に並べると、欲しい1つが埋もれるため。選んだものは、このブラウザに残す。
+ * 形のアクセスキーは伏せて見せ、「コピー」は本物の鍵の入った形を写す。画面を人に見せても、鍵が読まれないためである。
  */
 export function McpSettings() {
   const rowTitleId = useId();
   const { client, select } = useMcpClient();
   const url = mcpEndpoint(window.location.origin);
-  const entry = mcpClientEntry(url, client);
+  const entry = mcpClientEntry(url, client, MASKED_ACCESS_KEY);
+  const copyable = mcpClientEntry(
+    url,
+    client,
+    accessKeyStore.read() ?? MISSING_ACCESS_KEY,
+  );
 
   return (
     <SettingRow
@@ -48,7 +60,7 @@ export function McpSettings() {
             <SelectValue />
           </SelectTrigger>
           <SelectContent>
-            {mcpClientEntries(url).map((option) => (
+            {mcpClientEntries(url, MASKED_ACCESS_KEY).map((option) => (
               <SelectItem key={option.id} value={option.id}>
                 {option.label}
               </SelectItem>
@@ -59,7 +71,15 @@ export function McpSettings() {
           <TextParts parts={entry.where} />
         </p>
         {/* エージェントを替えたら、箱ごと作り直す。「コピーしました」の読み上げを、前のエージェントのまま残さないため。 */}
-        <CopyableCode key={entry.id} code={entry.code} className="pt-2" />
+        <CopyableCode
+          key={entry.id}
+          code={entry.code}
+          copyText={copyable.code}
+          className="pt-2"
+        />
+        <p className="pt-2 text-[13px] text-pretty text-muted-foreground">
+          <TextParts parts={[MASKED_NOTE, ...entry.replace]} />
+        </p>
       </div>
     </SettingRow>
   );

@@ -11,6 +11,7 @@ import { createAddGithubPullRequests } from "@/server/application/add-github-pul
 import { createAddImprovementProposal } from "@/server/application/add-improvement-proposal";
 import { createAddMcpWorkItem } from "@/server/application/add-mcp-work-item";
 import { createAddMergedAudit } from "@/server/application/add-merged-audit";
+import { createAddModelReview } from "@/server/application/add-model-review";
 import { createAddProduct } from "@/server/application/add-product";
 import { createAddRepository } from "@/server/application/add-repository";
 import { createAddWorkItem } from "@/server/application/add-work-item";
@@ -142,6 +143,7 @@ import { createSetFactoryHold } from "@/server/application/set-factory-hold";
 import { createSetProductExtension } from "@/server/application/set-product-extension";
 import { createSetProductIssueLabel } from "@/server/application/set-product-issue-label";
 import { createSetProductRunLimits } from "@/server/application/set-product-run-limits";
+import { createSignIn } from "@/server/application/sign-in";
 import { createStartAway } from "@/server/application/start-away";
 import { createStartBlocks } from "@/server/application/start-blocks";
 import { automatedWorkIdle } from "@/server/application/start-conditions";
@@ -243,6 +245,7 @@ import { createSqliteIssueClosureStore } from "@/server/infrastructure/db/sqlite
 import { createSqliteIssueIntakeStore } from "@/server/infrastructure/db/sqlite-issue-intake-store";
 import { createSqliteMergedAuditStore } from "@/server/infrastructure/db/sqlite-merged-audit-store";
 import { createSqliteMetricsSource } from "@/server/infrastructure/db/sqlite-metrics-source";
+import { createSqliteModelReviewStore } from "@/server/infrastructure/db/sqlite-model-review-store";
 import { createSqlitePostMergeWatchStore } from "@/server/infrastructure/db/sqlite-post-merge-watch-store";
 import { createSqlitePrClaimCheckRepository } from "@/server/infrastructure/db/sqlite-pr-claim-check-repository";
 import { createSqlitePrePrReviewRepository } from "@/server/infrastructure/db/sqlite-pre-pr-review-repository";
@@ -297,6 +300,7 @@ import {
   InvalidRegistryUrlError,
   resolveRegistryUrl,
 } from "@/server/infrastructure/npm/registry-url";
+import { resolveOpenAccess } from "@/server/infrastructure/open-access";
 import { readPackageVersion } from "@/server/infrastructure/package-version";
 import { createProcessLedger } from "@/server/infrastructure/process/process-ledger";
 import { createProcessRegistry } from "@/server/infrastructure/process/process-registry";
@@ -313,7 +317,13 @@ import {
 } from "@/server/infrastructure/scratch-spaces";
 import { createShellCommandRunner } from "@/server/infrastructure/shell-command-runner";
 import { checkStartIsolation } from "@/server/infrastructure/start-isolation";
+import { createSystemBrowser } from "@/server/infrastructure/system-browser";
+import {
+  InvalidOpenerPathError,
+  resolveOpenerCommand,
+} from "@/server/infrastructure/system-browser-config";
 import { systemClock } from "@/server/infrastructure/system-clock";
+import { randomToken, sameToken } from "@/server/infrastructure/tokens";
 import { uuidV7IdGenerator } from "@/server/infrastructure/uuid-v7-id-generator";
 import {
   createRequestableWatcher,
@@ -329,9 +339,9 @@ import { createAgentMcp } from "@/server/presentation/agent-mcp";
 import { createAgentTelemetry } from "@/server/presentation/agent-telemetry";
 import { createApi } from "@/server/presentation/api";
 import type { ApiUseCases } from "@/server/presentation/api-use-cases";
-import { needsNoIdleTimeout } from "@/server/presentation/idle-timeout";
 import { jstPeriod } from "@/server/presentation/jst-date";
 import { createMcp } from "@/server/presentation/mcp";
+import { OAUTH_REFUSAL_ROUTES } from "@/server/presentation/oauth-refusal";
 import { createPwaRoutes } from "@/server/presentation/pwa-routes";
 import { MAX_REQUEST_BODY_BYTES } from "@/server/presentation/request-limits";
 
@@ -456,6 +466,11 @@ const IMPROVEMENT_PROPOSAL_INTERVAL_MS = 24 * 60 * 60 * 1000;
 // 起動のときにも、1回流す。起こし直しを重ねても、足した時刻の記録が、抜き取りの数を守る。
 const MERGED_AUDIT_INTERVAL_MS = 60 * 60 * 1000;
 
+// 初めて動いたモデルに、指示を見直す項目を足すかを調べる間隔。
+// 保存先を読むだけで、新しいモデルは急がないので、1時間に1回で足りる。
+// 起動のときにも、1回流す。知らせ済みの名前は保存先に残るので、起こし直しても、同じモデルでは増えない。
+const MODEL_REVIEW_INTERVAL_MS = 60 * 60 * 1000;
+
 // git のコマンドを1つ諦めるまでの時間。大きなリポジトリの最初の複製に間に合う長さにする。
 const GIT_TIMEOUT_MS = 10 * 60 * 1000;
 
@@ -497,7 +512,7 @@ const GH_LIMITS: GhLimits = {
   list: {
     // すべてのページを合わせた長さ。
     // 大きな組織のメンバーは数百件のリポジトリを持ち、100件のページごとに1秒ほどかかるため、長くとる。
-    // この要求だけは、Bun.serve の idleTimeout を外す(`handleApi`)。
+    // この要求だけは、Bun.serve の idleTimeout を外す(`createApi`)。
     timeoutMs: 60_000,
     // 読むページの数の上限。1ページ100件なので5,000件になる。
     // 1ページに1秒ほどかかるので、`timeoutMs` の中で読み切れる数にする。カーソルが終わらないときの歯止め。
@@ -631,6 +646,33 @@ function resolveReleaseWatchOrExit() {
 
 const releaseWatchConfig = resolveReleaseWatchOrExit();
 
+// 画面をブラウザで開くコマンド。サインインで使う。版を固定した見本と e2e のサーバーは、偽のコマンドを渡されなければ開かない。
+function resolveOpenerOrExit() {
+  try {
+    return resolveOpenerCommand(process.env, process.platform);
+  } catch (error) {
+    if (error instanceof InvalidOpenerPathError) {
+      console.error(error.message);
+      process.exit(1);
+    }
+    throw error;
+  }
+}
+
+const openerCommand = resolveOpenerOrExit();
+
+// API と MCP の入口は、アクセスキーを求める。求めないのは、見本の画面の開発モードだけである(`open-access.ts`)。
+function resolveOpenAccessOrExit(): boolean {
+  const result = resolveOpenAccess(process.env, development);
+  if (!result.ok) {
+    console.error(result.message);
+    process.exit(1);
+  }
+  return result.open;
+}
+
+const openAccess = resolveOpenAccessOrExit();
+
 // DB を開く前に、DB の鍵を取る。マイグレーション、退避、フォルダの作成と掃除、子のプロセスの後片づけ、実行の一時停止は、すべてこの後である。
 // 鍵は、1つの DB を1つのサーバーだけが使うための、本当の守りである(`database-lock.ts`)。ポートは、守りにならない(`serveOrExit` を参照)。
 // 設定の誤り(隔離、版、ポート、レジストリ)は、ここより前に断る。誤った起動が、DB の隣にファイルを作らないため。
@@ -694,6 +736,9 @@ function takeDatabaseLockOrExit(path: string): DatabaseLock | undefined {
 
 const databaseLock = takeDatabaseLockOrExit(databasePath);
 
+// このサーバーのアクセスキー。待ち受けを始める前か、直後に、下で読む。
+let accessKey: string | undefined;
+
 // アクセスキーは、待ち受けのポートごとに持つ(`access-key.ts`)。作れなければ、起動を止める。
 function prepareAccessKeyOrExit(listeningPort: number): void {
   const path = accessKeyPath(
@@ -701,7 +746,7 @@ function prepareAccessKeyOrExit(listeningPort: number): void {
     listeningPort,
   );
   try {
-    ensureAccessKey(path);
+    accessKey = ensureAccessKey(path);
   } catch (error) {
     console.error(
       `Failed to prepare the access key at ${path}: ${error instanceof Error ? error.message : String(error)}`,
@@ -2249,9 +2294,30 @@ const apiUseCases: ApiUseCases = {
     changeRequests: changeRequestRepository,
     clock: systemClock,
   }),
+  signIn: createSignIn({
+    nextCode: randomToken,
+    matches: sameToken,
+    // 鍵の用意は待ち受けより前か直後に済むので、要求が届くときには、必ずある。
+    accessKey: () => {
+      if (accessKey === undefined) {
+        throw new Error("The access key is not ready");
+      }
+      return accessKey;
+    },
+    // 画面の URL は、要求の `Host` ではなく、自分が待ち受けるアドレスから作る。
+    screenUrl: () => `http://127.0.0.1:${server.port ?? port}/`,
+    opener: createSystemBrowser(openerCommand),
+    clock: systemClock,
+  }),
 };
-// 登録の前の確かめは、検査と本文の検証を通った後に、idleTimeout を外す。`server` は、下で待ち受けを始めた後に読む。
+// 鍵をまだ読めていなければ、どの値も断る。
+const authorize = openAccess
+  ? undefined
+  : (token: string) => accessKey !== undefined && sameToken(token, accessKey);
+// 長く待つ要求だけ、検査と鍵の確かめを通った後に、idleTimeout を外す(`createApi`)。`server` は、下で待ち受けを始めた後に読む。
+// 待つ長さは、gh を止める `GH_LIMITS` の `list.timeoutMs` と `timeoutMs`、`du` を止める `WORKSPACE_USAGE_TIMEOUT_MS` などが決める。
 const api = createApi(apiUseCases, {
+  authorize,
   liftIdleTimeout: (request) => server.timeout(request, 0),
   // 状態を変える要求を、答えを返し終えるまで、動いているものとして数える。
   inFlight: inFlightWork,
@@ -2307,6 +2373,7 @@ const mcp = createMcp(
     findWorkItemIdByNumber: (number) => repository.findIdByNumber(number),
   },
   {
+    authorize,
     liftIdleTimeout: (request) => server.timeout(request, 0),
     version: reportedVersion,
   },
@@ -2339,17 +2406,6 @@ const agentTelemetry = createAgentTelemetry(
     clock: systemClock,
   }),
 );
-const handleApi = (
-  request: Request,
-  server: Pick<Bun.Server<unknown>, "timeout">,
-) => {
-  // 長く待つ要求だけ、idleTimeout を外す(登録の候補の一覧、リポジトリの確かめ直し、データのフォルダの大きさ)。
-  // 待つ長さは、gh を止める `GH_LIMITS` の `list.timeoutMs` と `timeoutMs`、`du` を止める `WORKSPACE_USAGE_TIMEOUT_MS` が決める。
-  if (needsNoIdleTimeout(request.method, new URL(request.url).pathname)) {
-    server.timeout(request, 0);
-  }
-  return api.fetch(request);
-};
 
 // ポートは、1つの DB を1つのサーバーだけが使うことの、守りにしない。守りは DB の鍵である(`takeDatabaseLockOrExit`)。
 // Bun 1.4.5 の macOS で確かめた。`development: false` を明示すると、`reusePort` を書かなくても、
@@ -2374,9 +2430,11 @@ function serveOrExit() {
       routes: {
         // サービスワーカー、manifest、アイコン。`"/*"` より前に置く。
         ...createPwaRoutes(new URL("../client/pwa/", import.meta.url)),
-        // 未知の API のパスも Hono が JSON の 404 を返す。SPA の HTML に流さない。
-        "/api": handleApi,
-        "/api/*": handleApi,
+        // MCP のクライアントが OAuth を始めようとする要求。SPA の HTML に流さない。
+        ...OAUTH_REFUSAL_ROUTES,
+        // 未知の API のパスも Hono が JSON を返す。SPA の HTML に流さない。
+        "/api": (request: Request) => api.fetch(request),
+        "/api/*": (request: Request) => api.fetch(request),
         // 完全に `/mcp` のときだけ。`/mcp/` から下は、これまでどおり SPA に流れる。
         // idleTimeout は、`createMcp` が、検査と本文の読み込みの後に外す。
         "/mcp": (request: Request) => mcp.fetch(request),
@@ -2396,7 +2454,7 @@ function serveOrExit() {
   } catch (error) {
     if (isAddressInUseError(error)) {
       console.error(
-        `Port ${port} is already in use. Stop the process using it, or start with PORT=<free port>.`,
+        `Port ${port} is already in use. Stop the process using it, or start with PORT=<free port>. If you do not know that process, make a new access key (see docs/guide/safety.md).`,
       );
       process.exit(1);
     }
@@ -2647,7 +2705,6 @@ const watchImprovementProposals = createWatcher(
   "propose the improvements",
   createAddImprovementProposal({
     failures: repeatedFailureSource,
-    workItems: repository,
     products: productRepository,
     proposals: createSqliteImprovementProposalStore(db),
     clock: systemClock,
@@ -2677,6 +2734,26 @@ const watchMergedAudit = createWatcher(
     isStopped: () => stopped,
     log: logLine,
     onError: errorNameLogger("Error in the merged pull request audit:"),
+  }),
+  console.error,
+  WATCH_UNLESS_HELD,
+);
+
+// 初めて動いたモデルごとに、指示を見直す項目を、保留で足す。記録だけを読み、GitHub には何も書かず、エージェントは起こさない。
+// 行き先は、設定の「改善案の作業項目の行き先」である。使えない間は、何も記録しない。
+// 自動進行の入切は見ない。足すのは保留の項目で、何も始めないため。
+// 例外は回の中で受けるので、見張りは、前の回が終わっていなければ飛ばすだけにする。
+const watchModelReview = createWatcher(
+  "ask to review the instructions for a new model",
+  createAddModelReview({
+    settings: settingsRepository,
+    products: productRepository,
+    reviews: createSqliteModelReviewStore(db),
+    clock: systemClock,
+    idGenerator: uuidV7IdGenerator,
+    isStopped: () => stopped,
+    log: logLine,
+    onError: errorNameLogger("Error in the instruction review:"),
   }),
   console.error,
   WATCH_UNLESS_HELD,
@@ -2736,6 +2813,7 @@ const runnerWatchers = [
   { run: watchMergedPullRequests, everyMs: POST_MERGE_INTERVAL_MS },
   { run: watchImprovementProposals, everyMs: IMPROVEMENT_PROPOSAL_INTERVAL_MS },
   { run: watchMergedAudit, everyMs: MERGED_AUDIT_INTERVAL_MS },
+  { run: watchModelReview, everyMs: MODEL_REVIEW_INTERVAL_MS },
   { run: watchRelease, everyMs: RELEASE_WATCH_TICK_MS },
   { run: watchUpdate, everyMs: UPDATE_RUN_TICK_MS },
 ];

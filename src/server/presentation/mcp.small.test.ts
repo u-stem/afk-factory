@@ -4666,3 +4666,22 @@ describe("check_work_item", () => {
     );
   });
 });
+
+describe("the access key of the MCP entry", () => {
+  const list = (headers: Readonly<Record<string, string>>) =>
+    createMcp(fakeUseCases().useCases, {
+      authorize: (token) => token === "right",
+    }).request("/mcp", {
+      method: "POST",
+      headers: { ...JSON_RPC, ...headers },
+      body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/list" }),
+    });
+
+  test("refuses a request without the key", async () => {
+    expect((await list({})).status).toBe(401);
+  });
+
+  test("answers a request with the key", async () => {
+    expect((await list({ Authorization: "Bearer right" })).status).toBe(200);
+  });
+});

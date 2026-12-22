@@ -1,3 +1,4 @@
+import { accessKeyFile, portOf } from "@/cli/access-key";
 import { createClient, DEFAULT_URL, parseBaseUrl } from "@/cli/client";
 import {
   closest,
@@ -187,7 +188,12 @@ export async function runCli(argv: readonly string[], io: Io): Promise<number> {
         sleep: io.sleep,
       },
       screen,
-      api: createClient(baseUrl, io.transport, spec.timeouts),
+      api: createClient(
+        baseUrl,
+        io.transport,
+        spec.timeouts,
+        accessKeyFile(io.env, io.service.home, portOf(new URL(baseUrl))),
+      ),
       baseUrl,
       mayCallServer:
         spec.offline !== true ||

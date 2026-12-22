@@ -28,6 +28,15 @@
 - サーバーから押し出す形（SSE）にはしない
   - 仕組みが小さく、今の `router.invalidate()` の流れにそのまま乗るため
 
+## API の呼び出し
+
+- 画面の API の呼び出しは、`src/client/lib/api-client.ts` の `createApiClient` を通す
+  - 要求に、このブラウザのアクセスキーを添える
+  - `hc` や `fetch("/api…")` を直に呼ぶと鍵が付かないので、`src/architecture.medium.test.ts` が断る
+- サーバーが 401 で断ると、呼び出しの約束は解決しない
+  - 画面が丸ごとサインインの画面に替わるので、呼ぶ側は 401 を扱わない
+  - 決まりは [docs/ui/sign-in.md](../ui/sign-in.md) にある
+
 ## 画面が古くなったことの検知
 
 - サーバーの版が変わったことは、2つの信号で知る

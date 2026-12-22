@@ -3,6 +3,7 @@ import { join } from "node:path";
 import { AFKCTL_PATH_VARIABLE } from "@/server/infrastructure/afkctl/release-watch-config";
 import { VERSION_OVERRIDE_VARIABLE } from "@/server/infrastructure/git/version-override";
 import { REGISTRY_URL_VARIABLE } from "@/server/infrastructure/npm/registry-url";
+import { OPENER_PATH_VARIABLE } from "@/server/infrastructure/system-browser-config";
 
 // サーバーに写す、呼び出し側の環境の変数。
 // ほかの変数(利用者のトークンや、afk-factory の設定)は渡さない。サーバーと偽物が、利用者のものに触れないため。
@@ -17,7 +18,8 @@ const FIXED_VERSION = `v0.2.0@${"0123456789abcdef".repeat(2)}01234567`;
  * サーバーは子に `PATH` などの一部しか渡さないが、子の偽物も同じ PATH の先頭から見つかる。
  *
  * @param root 使い捨ての置き場。DB、データの置き場、ログインのフォルダを、この中に置く。
- * @param fakesBin 偽の claude、gh、git の包みと afkctl を置いたフォルダ。PATH の先頭に足す。偽の afkctl は、ここから見つけて、サーバーに渡す。
+ * @param fakesBin 偽の claude、gh、git の包み、afkctl、ブラウザを開く `open` を置いたフォルダ。PATH の先頭に足す。
+ *   偽の afkctl と偽の `open` は、ここから見つけて、サーバーに渡す。
  * @param parent 呼び出し側の環境(`process.env`)。許した変数だけを写す。
  * @param network 偽のレジストリの URL と、外への通信の見張りの URL(`fake-registry.ts`)。
  * @param port サーバーが待ち受けるポート。省くと、OS が選ぶ空きポートにする。
@@ -54,6 +56,8 @@ export function serverEnv(
     [VERSION_OVERRIDE_VARIABLE]: FIXED_VERSION,
     // 新しい版の見張りは、偽の afkctl で動かす。本物の afkctl は、本物の HOME の launchd と、動かしているチェックアウトを読むため、いつも偽物を渡す。
     [AFKCTL_PATH_VARIABLE]: join(fakesBin, "afkctl"),
+    // サインインで画面を開くのは、偽の `open` である。利用者のブラウザは、開かない。
+    [OPENER_PATH_VARIABLE]: join(fakesBin, "open"),
     // 本物の claude、gh、git より先に、偽物を見つけさせる。
     PATH: `${fakesBin}:${parent.PATH ?? ""}`,
     // npm のレジストリは、手元の偽物に向ける。足した依存の確かめが、本物のレジストリに出ないため。

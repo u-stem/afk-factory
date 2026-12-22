@@ -35,6 +35,7 @@
   - PR を作らずに調べてもらう調査の足し方と、報告の読み方、完了にする手順: [docs/guide/investigation.md](./guide/investigation.md)
   - マージされた自分の PR を、調査として見直す監査（危険度が高い PR は1日の数を限らず、ほかは1日に1件）: [docs/guide/audit.md](./guide/audit.md)
     - 入れ方、選び方、結果の読み方、改善案の読み方、限界がある
+    - 新しいモデルが動いたときに足す、指示の見直しの項目も、同じ文書にある
   - 利用者に及ぶ危険と注意、HTTP の API の位置づけ（画面が使う内部の入口で、自動化には使わない）: [docs/guide/safety.md](./guide/safety.md)
     - 設定の履歴に残るものと、読むときの限界も、同じ文書にある
   - 新しい版に上げる手順と、古い版に戻すときの注意: [docs/guide/upgrading.md](./guide/upgrading.md)
@@ -55,7 +56,7 @@
   - DB の設計（テーブル、制約、DB に書き込む場所、DB の場所の決め方、マイグレーションの運用）: [docs/development/database.md](./development/database.md)
   - テストの決まりと、検査が確かめること、別のサーバーで確かめる手順: [docs/development/testing.md](./development/testing.md)
   - 文書の書き方（基準、基準からの外れ、機械で確かめない決まり）: [docs/development/writing.md](./development/writing.md)
-  - エージェントへの指示を足すときと直すときの決まり（理由と消してよい条件）: [docs/development/agent-instructions.md](./development/agent-instructions.md)
+  - エージェントへの指示を足すときと直すときの決まり（理由、消してよい条件、長さ）: [docs/development/agent-instructions.md](./development/agent-instructions.md)
   - 端末の出力の決まり（印、色、成功と失敗の行、助言）: [docs/development/cli-output.md](./development/cli-output.md)
   - 画面の見本（`bun preview`）の使い方、見本が持つものと、見せられないもの: [docs/development/preview.md](./development/preview.md)
   - 画面の確かめ（`bun run e2e`、Playwright）の使い方、書き方、Bun で動かすときの限界: [docs/development/e2e.md](./development/e2e.md)
@@ -70,5 +71,6 @@
   - 統計の画面: [docs/ui/stats.md](./ui/stats.md)
   - 改善案の画面: [docs/ui/proposals.md](./ui/proposals.md)
   - 離席の幕と「おかえり」の画面: [docs/ui/away.md](./ui/away.md)
+  - サインインの画面と、画面がサインインする流れ: [docs/ui/sign-in.md](./ui/sign-in.md)
 - 見た目: `bun preview` で開いた画面
 - 層の規則でないコードの書き方（実装の方針、コメント）と、エージェントへの作業の指示: [CLAUDE.md](../CLAUDE.md)

@@ -21,6 +21,11 @@ describe("needsNoIdleTimeout", () => {
       "/api/products/product-a/extension/repository",
     ],
     [
+      "checking an extension repository again",
+      "POST",
+      "/api/products/product-a/extension/check",
+    ],
+    [
       "closing a pull request and starting over",
       "POST",
       `/api/work-items/${ITEM_ID}/close-and-retry`,

@@ -188,6 +188,11 @@ NODE_ENV=production PORT=23999 \
   - 実行のセッションの記録も、`<置き場>/claude` の下に残る
 - アクセスキーも、別にならない
   - `<置き場>/access-keys/<ポート>` に作り、止めた後も残る（[data.md](../guide/data.md) の「保存するもの」）
+  - API と MCP の入口は、この鍵を求める
+  - 画面は、「サインイン」を押してサインインする
+    - 利用者のブラウザを開きたくないときは、`AFK_FACTORY_OPENER_PATH` に偽のコマンドを渡す
+  - 別にしたいときは、`XDG_DATA_HOME` も一時フォルダに指定する
+    - `<置き場>` が丸ごと替わるので、Claude のログインも別になる
 - 起こした直後に、プロセスが開いているファイルを確かめる
   - `lsof -p <pid> | grep '\.db'` が、一時フォルダの DB だけを示すこと
   - 一時フォルダの下に、`data/repos` などができていること
@@ -439,6 +444,34 @@ NODE_ENV=production PORT=23999 \
     - 別の語の頭になる助数詞は、その語を除く（「1 通知」「1 列挙」「0 時点」は当たらない）
   - 実行時に組み立てる文のスペース（名前と値を、1つのスペースで続ける文など）
   - 全角の数字と、漢数字
+
+## 指示の長さ
+
+`tools/prompt-budget/` のテストが、エージェントに渡る指示の長さを確かめる。
+
+- 測り方と上限の決まりは、[agent-instructions.md](./agent-instructions.md) にある
+- `tools/prompt-budget/prompt-budget.medium.test.ts` が、次のことを確かめる
+  - すべての対象が、上限に収まる
+    - 失敗の文に、対象の名前、今の長さ、上限、直し方が出る
+  - `*-prompts.ts` の export が、対象か、頼みの部品の一覧にある
+  - `factory-stage/` の Markdown が、すべて対象にある
+  - 名前が `Prompt` か `_PROMPT` で終わる export が、`*-prompts.ts` の外にない
+    - 頼みの文を返さないものは、理由を添えた許可リストに入れる
+  - 起動の引数と `prompt` の欄に、文を直に書いていない
+    - 起動は、`work`、`read`、`answer`、`answerKeepingCache` である
+    - `askPrText` に渡す、頼みの文を作る関数も見る
+    - 同じファイルの変数に置いた文と関数も見る
+  - `LAUNCH_WRAPPERS` の関数が、書いた位置の引数 `prompt` を持つ
+    - 名前か引数の順が変わり、上の検出が効かなくなるのを防ぐため
+- `tools/prompt-budget/targets.small.test.ts` が、長さの違う見本で同じ数になることを確かめる
+- 確かめないもの
+  - ほかの関数が返す文を、起動に渡していること
+  - 頼みの文を、`prompt` でない名前の欄で渡していること
+  - 起動を挟む関数を足し、頼みの文を引数で渡していること
+    - 足したら、`registration.ts` の `LAUNCH_WRAPPERS` に書く
+  - 作業項目の説明を作る関数が、対象にあること
+  - 頼みの関数に足した条件が、見本の組み合わせにあること
+  - `CLAUDE.md` の長さ
 
 ## ひな形の検査
 

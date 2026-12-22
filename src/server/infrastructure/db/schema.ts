@@ -1329,7 +1329,8 @@ export const runCleanups = sqliteTable("run_cleanups", {
   dueAt: integer("due_at", { mode: "timestamp_ms" }).notNull(),
 });
 
-// ファクトリーが足した、改善の提案(`source` が `improvement` の作業項目)の元になった失敗。提案1つにつき1行で、作業項目と同じトランザクションで足す。
+// ファクトリーが足した、改善の提案(繰り返す失敗を直す作業項目)の元になった失敗。提案1つにつき1行で、作業項目と同じトランザクションで足す。
+// 指示の見直しの項目は、`source` が同じ `improvement` でも、行を持たない。提案は、`source` ではなく、この表の行で数える。
 // 同じ失敗(リポジトリ、失敗の種類、通らなかった検証)を、もう一度提案してよいかを決めるために持つ。作業項目を完全に消すときに、この行も消す。
 export const improvementProposals = sqliteTable("improvement_proposals", {
   // 提案の作業項目。主キーの索引が、外部キーの子の列の索引を兼ねる。ON DELETE の動作は付けない(docs/development/database.md の「列と制約の決まり」)。
@@ -1344,6 +1345,16 @@ export const improvementProposals = sqliteTable("improvement_proposals", {
   failedCheck: text("failed_check"),
   // 提案を足した時刻。UTC のミリ秒。DB の既定値は付けない。時刻の SSOT は Clock の ports である。
   createdAt: integer("created_at", { mode: "timestamp_ms" }).notNull(),
+});
+
+// 指示の見直しを、もう知らせたモデルの名前。名前1つにつき1行で、見直しの作業項目と同じトランザクションで足す。
+// 同じ名前で、もう一度知らせないために持つ。作業項目への外部キーは持たない。作業項目を完全に消しても、知らせ済みの名前を残すため。
+// 表を足したときに `run_launches` にあった名前は、知らせずに、マイグレーションが入れた。
+export const reviewedModels = sqliteTable("reviewed_models", {
+  // 起動の記録にある、モデルの完全な名前。
+  model: text("model").primaryKey(),
+  // 名前を記録した時刻。UTC のミリ秒。DB の既定値は付けない。時刻の SSOT は Clock の ports である。
+  recordedAt: integer("recorded_at", { mode: "timestamp_ms" }).notNull(),
 });
 
 // ファクトリーが足した、監査(`source` が `audit` の作業項目)が見直す、マージされた PR。監査1つにつき1行で、作業項目と同じトランザクションで足す。

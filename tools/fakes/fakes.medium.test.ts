@@ -91,7 +91,7 @@ afterEach(() => {
 describe("writeFakes", () => {
   // macOS が新しい実行ファイルの初回の起動を検査する時間を、置き場ごとに払わないため。
   test("places every command as a link to one shared entry", () => {
-    const commands = ["afkctl", "caffeinate", "claude", "gh", "git"];
+    const commands = ["afkctl", "caffeinate", "claude", "gh", "git", "open"];
     const targets = commands.map((name) => readlinkSync(join(fakes.bin, name)));
 
     expect(new Set(targets)).toEqual(
@@ -250,6 +250,21 @@ describe("claude wrapper structured answers", () => {
     );
 
     expect(await child.exited).toBe(2);
+  });
+});
+
+describe("open wrapper", () => {
+  test("keeps the URLs it was asked to open, in order", async () => {
+    await run("open", ["http://127.0.0.1:1/#sign-in=a"]);
+    await run("open", ["http://127.0.0.1:1/#sign-in=b"]);
+
+    expect(readFileSync(fakes.openedUrls, "utf8")).toBe(
+      "http://127.0.0.1:1/#sign-in=a\nhttp://127.0.0.1:1/#sign-in=b\n",
+    );
+  });
+
+  test("refuses anything but one URL", async () => {
+    expect(await exitCode("open", ["-a", "Safari"])).toBe(2);
   });
 });
 
