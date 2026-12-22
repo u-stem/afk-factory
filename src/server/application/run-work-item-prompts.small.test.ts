@@ -1958,6 +1958,12 @@ describe("fixPrompt", () => {
     expect(fixPrompt([FAILED], nonce)).not.toContain("既存の判定や決まり");
   });
 
+  test("does not add the rules about a known flaw in a reused function", () => {
+    expect(fixPrompt([FAILED], nonce)).not.toContain(
+      "既存の関数に誤りがあると分かったら",
+    );
+  });
+
   test("fences the name of a failing check", () => {
     const prompt = fixPrompt([FAILED], nonce);
 

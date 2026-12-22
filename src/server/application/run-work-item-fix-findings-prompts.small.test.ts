@@ -54,6 +54,13 @@ describe("fixFindingsPrompt", () => {
     );
   });
 
+  // 実装の段で防ぐ決まりなので、実装と続きの実行にだけ頼む。
+  test("does not add the rules about a known flaw in a reused function", () => {
+    expect(prompt([finding()])).not.toContain(
+      "既存の関数に誤りがあると分かったら",
+    );
+  });
+
   test("leaves out the title line of a finding without a title", () => {
     expect(prompt([finding({ title: "" })])).not.toContain("題:");
   });
