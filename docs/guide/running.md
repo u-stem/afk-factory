@@ -194,7 +194,8 @@ afkctl service install
   - 起動のようすは、`afkctl service logs` で確かめます
 - `PATH` や Bun の場所が変わったときは、もう一度実行します
   - `claude` や `gh` を別の場所に入れ直したとき
-  - mise の Bun の版が変わったとき
+  - mise の Bun か gh の版が、手での更新で変わったとき
+    - `afkctl update` と、画面からの更新は、自分で書き換えます
 - 初めて入れたときに、macOS が、バックグラウンド項目が追加されたと、通知で知らせます
 - macOS の「システム設定」の「一般」の「ログイン項目」に、サービスが並びます
   - 並ぶ名前は、「AFK Factory」ではありません

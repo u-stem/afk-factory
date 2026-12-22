@@ -1,6 +1,11 @@
 import { describe, expect, test } from "bun:test";
 
-import { agentPath, checkTools, findTool } from "@/cli/service/tools";
+import {
+  agentPath,
+  checkTools,
+  findTool,
+  refreshToolPaths,
+} from "@/cli/service/tools";
 
 // 実行できるファイルの集まりを、偽の `isExecutable` にする。ファイルには触れない。
 function executables(...paths: readonly string[]) {
@@ -17,6 +22,63 @@ describe("agentPath", () => {
 
   test("keeps the shims", () => {
     expect(agentPath("/a/mise/shims:/usr/bin")).toBe("/a/mise/shims:/usr/bin");
+  });
+});
+
+describe("refreshToolPaths", () => {
+  const INSTALLS = "/a/mise/installs";
+
+  test.each([
+    [
+      "replaces the folder of an older version in place",
+      `/x:${INSTALLS}/gh/1/bin:/usr/bin`,
+      [`${INSTALLS}/gh/2/bin`],
+      `/x:${INSTALLS}/gh/2/bin:/usr/bin`,
+    ],
+    [
+      "replaces a folder whose layout changed",
+      `${INSTALLS}/gh/1/gh_1/bin:/usr/bin`,
+      [`${INSTALLS}/gh/2/.mise-bins`],
+      `${INSTALLS}/gh/2/.mise-bins:/usr/bin`,
+    ],
+    [
+      "puts every folder of the tool where its first one was",
+      `${INSTALLS}/x/1/bin:/usr/bin:${INSTALLS}/x/1/sbin`,
+      [`${INSTALLS}/x/2/bin`, `${INSTALLS}/x/2/sbin`],
+      `${INSTALLS}/x/2/bin:${INSTALLS}/x/2/sbin:/usr/bin`,
+    ],
+    [
+      "keeps a tool that mise does not list",
+      `${INSTALLS}/old/1:/usr/bin`,
+      [`${INSTALLS}/gh/2/bin`],
+      `${INSTALLS}/old/1:/usr/bin`,
+    ],
+    [
+      "does not mix up tools whose names start alike",
+      `${INSTALLS}/gh-dash/1:/usr/bin`,
+      [`${INSTALLS}/gh/2/bin`],
+      `${INSTALLS}/gh-dash/1:/usr/bin`,
+    ],
+    [
+      "keeps the shims and the folders outside mise",
+      "/a/mise/shims:/opt/gh/bin",
+      [`${INSTALLS}/gh/2/bin`],
+      "/a/mise/shims:/opt/gh/bin",
+    ],
+    [
+      "keeps an entry that names no version",
+      `${INSTALLS}/gh:/usr/bin`,
+      [`${INSTALLS}/gh/2/bin`],
+      `${INSTALLS}/gh:/usr/bin`,
+    ],
+    [
+      "ignores a listed folder outside mise installs",
+      `${INSTALLS}/gh/1/bin`,
+      ["/opt/gh/bin"],
+      `${INSTALLS}/gh/1/bin`,
+    ],
+  ])("%s", (_case, path, binPaths, expected) => {
+    expect(refreshToolPaths(path, binPaths)).toBe(expected);
   });
 });
 

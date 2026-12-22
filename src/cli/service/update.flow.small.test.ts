@@ -277,6 +277,91 @@ describe("a successful update", () => {
     expect(run.out).toContain(`定義の Bun を書き換えました: ${NEW_BUN}`);
   });
 
+  describe("the tools on the PATH of the definition", () => {
+    const INSTALLS = "/Users/example/.local/share/mise/installs";
+    const OLD_PATH = `/Users/example/bin:${INSTALLS}/gh/1/bin:/usr/bin:/bin`;
+    const NEW_PATH = `/Users/example/bin:${INSTALLS}/gh/2/bin:/usr/bin:/bin`;
+    const NEW_GH = {
+      installedPath: OLD_PATH,
+      binPaths: [`${INSTALLS}/gh/2/bin`],
+    };
+
+    test("replaces the folder of a tool whose version changed", async () => {
+      const run = runUpdate(NEW_GH);
+      await run.result;
+
+      expect(run.memory.texts.get(UNIT)).toBe(
+        installedPlist({ PATH: NEW_PATH }),
+      );
+    });
+
+    test("says that it replaced the PATH", async () => {
+      const run = runUpdate(NEW_GH);
+      await run.result;
+
+      expect(run.out).toContain(
+        "定義の PATH を、新しい道具の場所に書き換えました",
+      );
+    });
+
+    test("replaces the Bun and the PATH together", async () => {
+      const run = runUpdate({ ...NEW_GH, bunAfterUpdate: NEW_BUN });
+      await run.result;
+
+      expect(run.memory.texts.get(UNIT)).toBe(
+        installedPlist({ PATH: NEW_PATH }).replace(
+          "/Users/example/.mise/bin/bun",
+          NEW_BUN,
+        ),
+      );
+    });
+
+    test("does not write the definition when the folders are current", async () => {
+      const run = runUpdate({ ...NEW_GH, installedPath: NEW_PATH });
+      await run.result;
+
+      expect(run.memory.log.filter((line) => line === `write ${UNIT}`)).toEqual(
+        [],
+      );
+    });
+
+    test("keeps the PATH and says so when mise does not answer", async () => {
+      const run = runUpdate({ ...NEW_GH, binPaths: "fails" });
+      await run.result;
+
+      expect([
+        run.memory.texts.get(UNIT),
+        run.out.some((line) => line.includes("PATH は、変えていません")),
+      ]).toEqual([installedPlist({ PATH: OLD_PATH }), true]);
+    });
+
+    test("updates a definition that has no PATH without adding one", async () => {
+      const run = runUpdate({ ...NEW_GH, installedPath: null });
+      await run.result;
+
+      expect(run.memory.texts.get(UNIT)).not.toContain("<key>PATH</key>");
+    });
+
+    test("asks mise in the checkout of the service", async () => {
+      const run = runUpdate(NEW_GH);
+      await run.result;
+
+      expect(
+        run.world.toolCalls.find((call) => call.command[1] === "bin-paths")
+          ?.cwd,
+      ).toBe(ROOT);
+    });
+
+    test("restores the PATH when the update fails", async () => {
+      const run = runUpdate({ ...WRONG_VERSION_AFTER_START, ...NEW_GH });
+      await refusalOf(run.result);
+
+      expect(run.memory.texts.get(UNIT)).toBe(
+        installedPlist({ PATH: OLD_PATH }),
+      );
+    });
+  });
+
   test("tells where the database was backed up when migrations ran", async () => {
     const run = runUpdate({ backupOnNewStart: true });
     await run.result;

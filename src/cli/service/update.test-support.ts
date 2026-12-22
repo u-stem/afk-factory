@@ -88,6 +88,10 @@ export type WorldOptions = {
   readonly bunInstallFailsOn?: readonly number[];
   /** 進めた後の、チェックアウトの Bun。既定は、前と同じ。 */
   readonly bunAfterUpdate?: string;
+  /** 入っている定義の PATH。既定は、mise のフォルダを含まないもの。null なら、PATH のない定義にする。 */
+  readonly installedPath?: string | null;
+  /** `mise bin-paths` が答える、道具のフォルダ。既定は、なし。`fails` なら、失敗する。 */
+  readonly binPaths?: readonly string[] | "fails";
   /** `git reset` と `git checkout` の、戻す操作を失敗させるか。 */
   readonly rewindFails?: boolean;
   /** 指すコミットを読めない、タグ。 */
@@ -352,6 +356,11 @@ function createWorld(options: WorldOptions) {
       if (options.opener === "missing") return undefined;
       return options.opener === "denied" ? fail(1) : ok();
     }
+    if (name === "mise" && args[0] === "bin-paths") {
+      return options.binPaths === "fails"
+        ? fail()
+        : ok(`${(options.binPaths ?? []).join("\n")}\n`);
+    }
     if (name === "mise") {
       state.miseCalls += 1;
       if (options.miseThrows === true) throw new Error("mise exploded");
@@ -407,7 +416,21 @@ export function fakeUpdate(options: UpdateFakeOptions = {}) {
             ...options.launchdState,
           },
     texts: {
-      ...(options.notInstalled === true ? {} : { [UNIT]: installedPlist() }),
+      ...(options.notInstalled === true
+        ? {}
+        : {
+            [UNIT]:
+              options.installedPath === null
+                ? installedPlist().replace(
+                    /\s*<key>PATH<\/key>\s*<string>[^<]*<\/string>/,
+                    "",
+                  )
+                : installedPlist(
+                    options.installedPath === undefined
+                      ? {}
+                      : { PATH: options.installedPath },
+                  ),
+          }),
       ...(options.noDatabase === true ? {} : { [DATABASE]: "db" }),
       ...(options.notifierApp === undefined
         ? {}
