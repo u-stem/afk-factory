@@ -109,15 +109,23 @@ test("the documents are approved on screen, and a change request starts a fix th
     await dialog.getByRole("button", { name: "依頼する" }).click();
     await expect(dialog).toBeHidden();
 
-    // 偽の claude の答えは、修正の実行が終わったときの回に出る。
+    // 偽の claude の答えは、修正の実行の回に出る。
     await expect(
       page.getByText("ご依頼の内容を直して、コミットしました。"),
     ).toBeVisible({ timeout: RUN_MS });
-    const runs = await readRuns(factory.url, id);
-    expect([
-      runs.length,
-      runs[0]?.changeRequest?.entries.map((entry) => entry.body),
-      (await readItem(factory.url, id)).status,
-    ]).toEqual([2, [CHANGE_REQUEST], "in_review"]);
+    // 答えは、実行が終わる前に画面に出るので、確認待ちに戻るまで、サーバーを読み直す。
+    await expect
+      .poll(
+        async () => {
+          const runs = await readRuns(factory.url, id);
+          return [
+            runs.length,
+            runs[0]?.changeRequest?.entries.map((entry) => entry.body),
+            (await readItem(factory.url, id)).status,
+          ];
+        },
+        { timeout: RUN_MS },
+      )
+      .toEqual([2, [CHANGE_REQUEST], "in_review"]);
   });
 });
