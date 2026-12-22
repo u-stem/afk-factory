@@ -390,8 +390,40 @@ describe("afkctl wait", () => {
 
       expect(result.code).toBe(2);
       expect(result.stderr).toContain(
-        "--timeout は 0 より大きく 1440 以下の分",
+        "--timeout は 0 より大きく1日（1440分）以下の長さ",
       );
+    },
+  );
+
+  test.each(["0s", "86401s", "1441m", "24.1h", "1d", "9 m", "m", "1h30m"])(
+    "exits with 2 for --timeout %s",
+    async (value) => {
+      const result = await wait([{}], [`--timeout=${value}`]);
+
+      expect(result.code).toBe(2);
+    },
+  );
+
+  test.each([
+    ["90s", 90_000],
+    ["9m", 540_000],
+    ["1.5h", 5_400_000],
+    ["2", 120_000],
+  ])("waits for the length of --timeout %s", async (value, ms) => {
+    const result = await wait([{}], ["--timeout", value]);
+
+    expect([result.code, result.endedAt]).toEqual([3, ms]);
+  });
+
+  test.each(["86400s", "1440m", "24h", "1440"])(
+    "accepts --timeout %s, which is one day",
+    async (value) => {
+      const result = await wait(
+        [{}, { status: "in_review" }],
+        ["--timeout", value],
+      );
+
+      expect(result.code).toBe(0);
     },
   );
 

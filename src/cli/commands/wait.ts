@@ -37,11 +37,19 @@ export const MAX_FAILING_MS = 60_000;
 /** `--timeout` に書ける上限(分)。1日である。 */
 const MAX_TIMEOUT_MINUTES = 24 * 60;
 
+// `--timeout` の単位ごとの長さ(ミリ秒)。単位のない数は分である。
+const TIMEOUT_UNIT_MS: Readonly<Record<string, number>> = {
+  "": 60_000,
+  s: 1_000,
+  m: 60_000,
+  h: 3_600_000,
+};
+
 const TIMEOUT_OPTION = {
   type: "string",
-  value: "分",
+  value: "長さ",
   numeric: true,
-  description: `待つ上限（分）。省くと、起きるまで待つ。${MAX_TIMEOUT_MINUTES} まで`,
+  description: "待つ上限（90s、9m、1.5h。数だけは分）。1日まで",
 } as const satisfies OptionSpec;
 
 /** 比べる材料。読んだときの、項目の状態と、最新の実行と、項目の人の出番の鍵である。 */
@@ -56,17 +64,16 @@ type Snapshot = {
 function readTimeout(args: ParsedArgs): number | undefined {
   const text = stringOption(args, "timeout");
   if (text === undefined) return undefined;
-  const minutes = Number(text);
-  if (
-    !/^\d+(?:\.\d+)?$/.test(text) ||
-    minutes <= 0 ||
-    minutes > MAX_TIMEOUT_MINUTES
-  ) {
+  const [, amount, unit = ""] = /^(\d+(?:\.\d+)?)([smh]?)$/.exec(text) ?? [];
+  // 形が合わなければ NaN になり、下の範囲の確かめで断る。
+  const ms = Number(amount) * Number(TIMEOUT_UNIT_MS[unit]);
+  if (!(ms > 0 && ms <= MAX_TIMEOUT_MINUTES * 60_000)) {
     throw usageError(
-      `--timeout は 0 より大きく ${MAX_TIMEOUT_MINUTES} 以下の分にしてください: ${excerpt(text)}`,
+      `--timeout は 0 より大きく1日（${MAX_TIMEOUT_MINUTES}分）以下の長さにしてください: ${excerpt(text)}`,
+      "分の数か、単位を付けた値（90s、9m、1.5h）で書きます。",
     );
   }
-  return minutes * 60_000;
+  return ms;
 }
 
 // 項目の今を読む。消されていれば undefined。
@@ -367,7 +374,7 @@ export const waitCommand: CommandSpec = {
     ["afkctl wait 16", "#16 に何か起きるまで待つ"],
     ["afkctl wait", "新しい人の出番が来るか、PR を確かめられるまで待つ"],
     [
-      "afkctl wait 16 --timeout 9",
+      "afkctl wait 16 --timeout 9m",
       "9分で上限にする。上限で返ると、終了コード 3",
     ],
   ],
