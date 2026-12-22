@@ -248,7 +248,7 @@ export function patternMarkAfterUpdate(input: {
 // 更新の前の文について判断を試みた後なら、どの入口の項目でも、印を新しい更新日時に移す。待機中でなくても移す。移さないと、保留の解除か、MCP の入口のやり直しで待機中に戻ったときに、もう一度判断されるため。
 // 待機中の Issue の項目は、更新の前の文をまだ判断していなくても、新しい印を書く。その項目は、既定のパターンで着手する。
 // それ以外で、更新の前の文をまだ判断していなければ、印を変えない。足したときの1回の判断と、人が文を直した後の判断し直しを、更新で飛ばせないようにするため。
-// 判断の途中の更新も、印を移す。途中の判断の答えは、移した先の版に書かれる(`route-work-item-patterns.ts` の `judgedVersionOf`)。
+// 判断の途中の更新も、印を移す。途中の判断の答えは、移した先の版に書かれる。ただし、Issue の項目で、文を変えた更新のときは、答えは捨てられる(`route-work-item-patterns.ts` の `judgedVersionOf`)。
 function markAfterMcpUpdate(input: {
   readonly next: Parameters<typeof patternMarkAfterUpdate>[0]["next"];
   readonly mark: Date | null;
