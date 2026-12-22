@@ -44,11 +44,17 @@ describe("staleNames", () => {
 });
 
 describe("staleWrappers", () => {
+  // `askPrText` のほかの、今の一覧と合う関数。
+  const others = {
+    path: "application/others.ts",
+    text: "function investigate(c: C, prompt: P) {} function reviewPullRequest(c: C, prompt: P) {}",
+  };
+
   test.each([
     ["a function", "export async function askPrText<T>(c: C, prompt: P) {}"],
     ["an arrow function", "const askPrText = (c: C, prompt: P) => c;"],
   ])("accepts a wrapper that takes the prompt there (%s)", (_case, text) => {
-    expect(staleWrappers([{ path: OTHER, text }])).toEqual([]);
+    expect(staleWrappers([{ path: OTHER, text }, others])).toEqual([]);
   });
 
   test.each([
@@ -57,7 +63,7 @@ describe("staleWrappers", () => {
     ["a removed parameter", "function askPrText(c: C) {}"],
     ["a value that is not a function", "const askPrText = other;"],
   ])("finds a wrapper that no longer matches (%s)", (_case, text) => {
-    expect(staleWrappers([{ path: OTHER, text }])).toEqual([
+    expect(staleWrappers([{ path: OTHER, text }, others])).toEqual([
       expect.stringContaining("askPrText: "),
     ]);
   });
@@ -121,6 +127,24 @@ describe("literalLaunches", () => {
       "a constant passed to a wrapper",
       'const p = () => "書いて"; askPrText(c, p, reader)',
     ],
+    ["an investigation", 'investigate(c, () => "調べて")'],
+    ["a review", "reviewPullRequest(c, () => `${aPrompt()} 見て`)"],
+    [
+      "a function of the same file",
+      'function task() { return "調べて"; } session.work(task(), "build")',
+    ],
+    [
+      "a function called through another function",
+      'function inner() { return [aPrompt(), "見て"].join("\\n"); } function task(k) { switch (k) { case "a": return inner(); default: return aPrompt(); } } s.work(first ? task(k) : A_PROMPT)',
+    ],
+    [
+      "a field whose name ends with Prompt",
+      'const KIT = { reportPrompt: (a) => [bPrompt(a), "書いて"].join("\\n") }',
+    ],
+    [
+      "a method whose name ends with Prompt",
+      'const KIT = { reportPrompt() { return "書いて"; } }',
+    ],
   ])("finds text written at the launch (%s)", (_case, text) => {
     expect(literalLaunches([{ path: OTHER, text }])).toEqual([
       expect.stringContaining(`${OTHER}: `),
@@ -139,6 +163,47 @@ describe("literalLaunches", () => {
     ["another function", 'write("続けて", () => "続けて")'],
     ["another field", 'askInForm(s, { title: "a", label() { return "b"; } })'],
     ["another method", 'log.write("続けて")'],
+    [
+      "a function of the same file",
+      'function task(a) { return aPrompt(a); } session.work(task("a"))',
+    ],
+    [
+      "functions that call each other",
+      "function a() { return b(); } function b() { return a(); } s.work(a())",
+    ],
+    [
+      "a return of a function inside",
+      'function task(a) { const n = a.map((one) => { return "名前"; }); return aPrompt(n); } s.work(task(a))',
+    ],
+    [
+      "a return of a declared function inside",
+      'function task(a) { function name() { return "名前"; } return aPrompt(name()); } s.work(task(a))',
+    ],
+    [
+      "a return of a function expression inside",
+      'function task(a) { const n = a.map(function () { return "名前"; }); return aPrompt(n); } s.work(task(a))',
+    ],
+    [
+      "a return of a method inside",
+      'function task(a) { const n = { name() { return "名前"; } }; return aPrompt(n); } s.work(task(a))',
+    ],
+    [
+      "a return of a getter inside",
+      'function task(a) { const n = { get name() { return "名前"; } }; return aPrompt(n); } s.work(task(a))',
+    ],
+    [
+      "a return of a class method inside",
+      'function task(a) { class N { name() { return "名前"; } } return aPrompt(new N()); } s.work(task(a))',
+    ],
+    [
+      "a return of a private method inside",
+      'function task(a) { class N { #name() { return "名前"; } } return aPrompt(new N()); } s.work(task(a))',
+    ],
+    [
+      "a field whose name ends with Prompt",
+      "({ reportPrompt: (a) => bPrompt(a) })",
+    ],
+    ["an environment variable", '({ GIT_TERMINAL_PROMPT: "0" })'],
   ])("accepts a launch without written text (%s)", (_case, text) => {
     expect(literalLaunches([{ path: OTHER, text }])).toEqual([]);
   });

@@ -65,7 +65,7 @@ import { requirementsPlan } from "@/server/application/run-work-item-requirement
 import {
   prepareReview,
   reopenReview,
-  review,
+  reviewPullRequest,
   reviewTargetOf,
 } from "@/server/application/run-work-item-review";
 import {
@@ -818,7 +818,7 @@ async function work(context: RunContext): Promise<void> {
       await investigate(context, () => taskPrompt(context));
       return;
     case "review":
-      await review(context, () => taskPrompt(context));
+      await reviewPullRequest(context, () => taskPrompt(context));
       return;
     case "implementation":
     case "design_first":

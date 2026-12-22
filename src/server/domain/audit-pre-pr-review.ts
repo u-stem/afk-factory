@@ -1,7 +1,8 @@
-import type {
-  PrePrReview,
-  PrePrReviewFailureReason,
-  PrePrReviewSkipReason,
+import {
+  type PrePrReview,
+  type PrePrReviewFailureReason,
+  prePrReviewReasonText,
+  type PrePrReviewSkipReason,
 } from "@/server/domain/pre-pr-review";
 import {
   fixCountText,
@@ -127,28 +128,6 @@ export function auditPrePrReviews(input: {
   return { reviews, findings };
 }
 
-// 見送りと失敗の理由の文。`src/shared/pre-pr-review-text.ts` と同じ理由を、別の形で持つ。
-// 層の決まりで、server は shared を import できず、共有できない。理由を足すときは、両方に足す(網羅は、型が確かめる)。
-// 読み戻せなかった記録(`unreadable_record`)は、理由でなく事実を書くので、ここにない。
-const REASON_TEXTS = {
-  empty_diff: "変更がなかったため",
-  budget_short: "実行の金額の残りが足りなかったため",
-  time_short: "実行の時間の残りが足りなかったため",
-  diff_unreadable: "変更の差分を読めなかったため",
-  budget_cap: "レビューの金額の上限に達したため",
-  time_cap: "レビューの時間の上限に達したため",
-  run_limit: "実行の上限に達したため",
-  extension_mismatch: "拡張のファイルが書いた後に変わっていたため",
-  agent_error: "エージェントの起動が終わらなかったため",
-  no_report: "決まった形の報告が得られなかったため",
-} as const satisfies Record<
-  Exclude<
-    PrePrReviewSkipReason | PrePrReviewFailureReason,
-    "unreadable_record"
-  >,
-  string
->;
-
 /** 背景の1行に並べる、PR 前のレビューの回数の上限。超えた分は、回数だけを書く。 */
 const LINE_REVIEWS_MAX = 5;
 
@@ -175,11 +154,11 @@ function handlingCountText(handlings: readonly PrePrFindingHandling[]): string {
 function reviewText(review: AuditPrePrReview): string {
   switch (review.outcome) {
     case "skipped":
-      return `行っていない（${REASON_TEXTS[review.reason]}）`;
+      return `行っていない（${prePrReviewReasonText(review.reason)}）`;
     case "failed":
       return review.reason === "unreadable_record"
         ? "記録を読み戻せなかった"
-        : `終えられなかった（${REASON_TEXTS[review.reason]}）`;
+        : `終えられなかった（${prePrReviewReasonText(review.reason)}）`;
     case "reviewed": {
       const counts = handlingCountText(review.handlings);
       const total = review.handlings.length;

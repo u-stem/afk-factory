@@ -5876,6 +5876,23 @@ describe("createRunWorkItem", () => {
       ]).toEqual([["agent_error"], 1]);
     });
 
+    test("says in the record of the pull request that the review did not finish, and why", async () => {
+      const world = setUp({
+        ...ON,
+        outcomes: [
+          completed({ sessionId: "session-1", totalCostUsd: 1 }),
+          stopped("budget_exceeded"),
+          completed({ sessionId: "session-1", totalCostUsd: 1.5 }),
+        ],
+      });
+
+      await world.start();
+
+      expect(world.created[0]?.body).toContain(
+        "<summary>ファクトリーの記録</summary>\n\n危険度: 低\n\nPR 前のレビュー: 終えられませんでした（レビューの金額の上限に達したため）\n\n#### 人の確認が要る変更",
+      );
+    });
+
     test("records a review that used up its own budget as budget_cap", async () => {
       const world = setUp({
         ...ON,
