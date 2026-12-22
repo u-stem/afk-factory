@@ -239,6 +239,25 @@ export function carriedEnvironment(
   return carried;
 }
 
+/**
+ * 環境変数から、リポジトリの外のデータの置き場を求める。
+ *
+ * サーバーの `resolveDataHome` の写しで、食い違いは `definition-parity.small.test.ts` と `access-key-parity.medium.test.ts` が見つける。
+ *
+ * @param environment `XDG_DATA_HOME` を読む。
+ * @param home ホームフォルダの絶対パス。
+ */
+export function dataHomeOf(
+  environment: Readonly<Record<string, string | undefined>>,
+  home: string,
+): string {
+  const xdg = valueOf(environment, "XDG_DATA_HOME");
+  return join(
+    xdg !== undefined && isAbsolute(xdg) ? xdg : join(home, ".local", "share"),
+    "afk-factory",
+  );
+}
+
 /** サーバーが使う場所。 */
 export type Locations = {
   readonly database: string;
@@ -264,11 +283,7 @@ export function locationsOf(
   root: string,
   home: string,
 ): Locations {
-  const xdg = valueOf(environment, "XDG_DATA_HOME");
-  const dataHome = join(
-    xdg !== undefined && isAbsolute(xdg) ? xdg : join(home, ".local", "share"),
-    "afk-factory",
-  );
+  const dataHome = dataHomeOf(environment, home);
   const database = valueOf(environment, "DATABASE_PATH");
   const dataDir = valueOf(environment, "AFK_FACTORY_DATA_DIR");
   const port = valueOf(environment, "PORT");

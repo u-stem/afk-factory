@@ -7,6 +7,7 @@
 import { homedir } from "node:os";
 import { join } from "node:path";
 
+import { accessKeyReader, withAccessKey } from "@/cli/access-key";
 import type { Io } from "@/cli/context";
 import { editInEditor } from "@/cli/editor";
 import {
@@ -40,6 +41,12 @@ const root = join(import.meta.dir, "..", "..");
 // 標準入力を1行ずつ読む口。読んだ後は、開いた流れを、終わりに手放す。
 const lines = createLineReader(() => Bun.stdin.stream());
 
+// この Mac の中のサーバーへの要求に、アクセスキーを添える。`afkctl` の要求は、すべてこれを通る。
+const transport = withAccessKey(
+  (input, init) => fetch(input, init),
+  accessKeyReader(process.env, homedir()),
+);
+
 const io: Io = {
   env: process.env,
   out: quietWriter(process.stdout, isGuarded),
@@ -64,9 +71,9 @@ const io: Io = {
     root,
     home: homedir(),
     uid: process.getuid?.(),
-    transport: (input, init) => fetch(input, init),
+    transport,
   }),
-  transport: (input, init) => fetch(input, init),
+  transport,
   now: () => new Date(),
   timeZone: undefined,
   clock: realClock,
