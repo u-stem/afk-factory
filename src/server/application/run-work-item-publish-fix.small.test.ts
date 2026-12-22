@@ -33,6 +33,7 @@ import type {
   FindingLabel,
   ReviewReport,
 } from "@/server/domain/pull-request-review";
+import { SEMVER_RANGES } from "@/server/infrastructure/npm/semver-range";
 
 const NOW = new Date("2026-12-20T09:00:00.000Z");
 const FIXED = "e".repeat(40);
@@ -284,7 +285,11 @@ function setUp(options: Options = {}) {
             : { kind: "clean" };
         },
       },
-      packageRegistry: { lookup: async () => ({ kind: "missing" }) },
+      packageRegistry: {
+        lookup: async () => ({ kind: "missing" }),
+        readRecord: async () => ({ kind: "missing" }),
+      },
+      packageRanges: SEMVER_RANGES,
       parseToml: (text: string): unknown => Bun.TOML.parse(text),
       dependencyDeadline: () => new AbortController().signal,
       checkPushTarget: async () => ({ kind: "clear" }),

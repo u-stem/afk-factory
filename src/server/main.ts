@@ -309,6 +309,7 @@ import {
   InvalidRegistryUrlError,
   resolveRegistryUrl,
 } from "@/server/infrastructure/npm/registry-url";
+import { SEMVER_RANGES } from "@/server/infrastructure/npm/semver-range";
 import { resolveOpenAccess } from "@/server/infrastructure/open-access";
 import { readPackageVersion } from "@/server/infrastructure/package-version";
 import { createProcessLedger } from "@/server/infrastructure/process/process-ledger";
@@ -571,7 +572,7 @@ const GH_LIMITS: GhLimits = {
 
 // npm のレジストリへの1回の問い合わせを待つ時間。本文を読み終えるまでを含む。
 const NPM_REGISTRY_TIMEOUT_MS = 10_000;
-// 足した依存の、レジストリへの問い合わせ全体の期限。複製から読む git の読み出しは、含まない(git の時間切れだけで縛られる)。
+// 足した依存の確かめと、レビューする PR が版を変えた依存の調べの、それぞれの、レジストリへの問い合わせ全体の期限。複製から読む git の読み出しは、含まない(git の時間切れだけで縛られる)。
 // 期限までに終わらなかった問い合わせは、記録に「時間切れ」と書き、実行は止めない。
 const DEPENDENCY_CHECK_DEADLINE_MS = 30_000;
 
@@ -1185,11 +1186,12 @@ const runWorkItem = createRunWorkItem({
   pullRequests,
   changeRequests: changeRequestRepository,
   leaks: leakScanner,
-  // push の前に、エージェントが足した依存を、npm のレジストリで確かめる。
+  // push の前に、エージェントが足した依存を、npm のレジストリで確かめる。レビューの準備は、版を変えた依存の事実を読む。
   packageRegistry: createNpmRegistry({
     timeoutMs: NPM_REGISTRY_TIMEOUT_MS,
     ...(registryUrl === undefined ? {} : { baseUrl: registryUrl }),
   }),
+  packageRanges: SEMVER_RANGES,
   // `bunfig.toml` を読む。
   parseToml: (text) => Bun.TOML.parse(text),
   dependencyDeadline: () => AbortSignal.timeout(DEPENDENCY_CHECK_DEADLINE_MS),

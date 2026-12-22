@@ -104,6 +104,7 @@ import type {
   WorkItemKind,
   WorkItemStatus,
 } from "@/server/domain/work-item";
+import { SEMVER_RANGES } from "@/server/infrastructure/npm/semver-range";
 
 const NOW = new Date("2026-12-03T09:00:00.000Z");
 const SHA = "a".repeat(40);
@@ -983,7 +984,11 @@ function setUp(options: Options = {}) {
           : (options.textScan ?? { kind: "clean" });
       },
     },
-    packageRegistry: { lookup: async () => ({ kind: "missing" }) },
+    packageRegistry: {
+      lookup: async () => ({ kind: "missing" }),
+      readRecord: async () => ({ kind: "missing" }),
+    },
+    packageRanges: SEMVER_RANGES,
     parseToml: (text: string): unknown => Bun.TOML.parse(text),
     dependencyDeadline: () => new AbortController().signal,
     checkPushTarget: async (target) => {

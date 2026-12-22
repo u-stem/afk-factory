@@ -354,7 +354,9 @@ async function reopen(flow: RunFlow, sha: string): Promise<RunContext> {
   }
   // 範囲の起点は、着手のコミット。修正の実行は、始めたときの PR の先頭。レビューの実行は、準備のときに取り出した PR の先頭。
   const reviewing =
-    patternOfRun(run, flow.item.kind) === "review" ? reopenReview(flow) : null;
+    patternOfRun(run, flow.item.kind) === "review"
+      ? await reopenReview(flow)
+      : null;
   const base = reviewing?.base ?? rangeBaseOf({ ...run, startSha: sha });
   flow.workspace.current = { worktree, base };
   // 衝突の解消の実行は、準備のときに書いた値から、マージの材料を読み直す。ネットワークには出ない。
@@ -1082,6 +1084,7 @@ function reviewTask(context: RunContext): string {
       mode: target.mode,
       ci: target.ci,
       touchesUi: target.touchesUi,
+      dependencyUpdates: target.dependencyUpdates,
     },
     () => context.deps.ids.generate(),
   );

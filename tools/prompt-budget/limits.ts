@@ -30,11 +30,13 @@ export const LIMITS: Readonly<Record<TargetName, number>> = {
   fixFindingsPrompt: 1_000,
   findingAnswersPrompt: 800,
   claimJudgePrompt: 3_100,
-  reviewPrompt: 2_400,
+  // 版を変えた依存の事実の読み方と、確かめられなかったことの扱いを足したので上げた。依存を上げる PR だけに足す文で、ほかの PR の頼みの長さは変わらない。
+  reviewPrompt: 3_000,
   REVIEW_CONTINUE_PROMPT: 100,
   rereviewPrompt: 1_300,
   triagePrompt: 800,
-  reviewExecutePrompt: 6_300,
+  // 直すと別の指摘が効いてくることを、直し方の案に書かせる行を足したので上げた。
+  reviewExecutePrompt: 6_400,
   REVIEW_EXECUTE_CONTINUE_PROMPT: 300,
   reviewReportPrompt: 4_900,
   readinessPrompt: 1_300,

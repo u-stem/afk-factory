@@ -29,6 +29,7 @@ import type { InputRequestRepository } from "@/server/application/ports/input-re
 import type { InvestigationReportFormat } from "@/server/application/ports/investigation-report";
 import type { IssueIntakeStore } from "@/server/application/ports/issue-intake-store";
 import type { LeakScanner } from "@/server/application/ports/leak-scanner";
+import type { PackageRanges } from "@/server/application/ports/package-ranges";
 import type { PackageRegistry } from "@/server/application/ports/package-registry";
 import type { PrClaimCheckRepository } from "@/server/application/ports/pr-claim-check-repository";
 import type {
@@ -66,6 +67,7 @@ import type { WorkLogReader } from "@/server/application/ports/work-log-reader";
 import type { PullRequestConflicts } from "@/server/application/pull-request-conflicts";
 import type { ReviewCi } from "@/server/application/review-ci";
 import type { RunControl, RunStop } from "@/server/application/run-control";
+import type { DependencyUpdateCheck } from "@/server/domain/dependency-update-facts";
 import type {
   MergedExtensions,
   StageExtensions,
@@ -184,8 +186,10 @@ export type RunWorkItemDeps = {
   >;
   /** push の前に、push するコミットと、エージェントが書いた PR の文を走査する。 */
   readonly leaks: Pick<LeakScanner, "scan" | "scanText">;
-  /** push の前に、エージェントが足した依存を、npm のレジストリで確かめる。結果は PR の記録に書く。 */
+  /** push の前に、エージェントが足した依存を、npm のレジストリで確かめる。結果は PR の記録に書く。PR のレビューの準備が、版を変えた依存の事実を読むのにも使う。 */
   readonly packageRegistry: PackageRegistry;
+  /** PR のレビューの準備が、版を変えた依存の範囲を計算する。 */
+  readonly packageRanges: PackageRanges;
   /** 足した依存の確かめが、リポジトリのレジストリの設定(`bunfig.toml`)を読む。読めなければ投げる。 */
   readonly parseToml: (text: string) => unknown;
   /** 足した依存の確かめ全体の期限を、確かめのたびに新しく作る。期限が来ると合図が出る。 */
@@ -686,6 +690,13 @@ export type ReviewContext = {
    * 最初の頼みを作り直すときも、渡せないものとして頼む。
    */
   readonly ci: ReviewCi;
+  /**
+   * PR が版を変えた直接の依存について、ファクトリーが調べた事実。頼みに写す。
+   *
+   * 版を変えた依存がないときと、変更の範囲を決められなかったときは null で、頼みに何も足さない。
+   * 再開した実行は、レジストリに問い合わせず、手元の複製から分かることだけを持つ。
+   */
+  readonly dependencyUpdates: DependencyUpdateCheck | null;
 };
 
 /** 1つの実行の、準備で決まった値。手順ごとの関数が受け取る。 */

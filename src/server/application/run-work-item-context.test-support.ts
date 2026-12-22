@@ -31,6 +31,7 @@ import type {
 } from "@/server/domain/requirements";
 import type { LaunchSession, RunLaunch } from "@/server/domain/run-launch";
 import type { WorkItem } from "@/server/domain/work-item";
+import { SEMVER_RANGES } from "@/server/infrastructure/npm/semver-range";
 
 /** 着手のコミット。 */
 export const START = "a".repeat(40);
@@ -558,7 +559,8 @@ export function fakeContext(
       },
       changeRequests: { findByRunId: unused, recordReplies: unused },
       leaks: { scan: unused, scanText: unused },
-      packageRegistry: { lookup: unused },
+      packageRegistry: { lookup: unused, readRecord: unused },
+      packageRanges: SEMVER_RANGES,
       parseToml: unused,
       dependencyDeadline: () => new AbortController().signal,
       checkPushTarget: unused,

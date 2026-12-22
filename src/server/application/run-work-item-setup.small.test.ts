@@ -47,6 +47,7 @@ import type { PrTextLeakFinding } from "@/server/domain/leak-findings";
 import type { FailureKind } from "@/server/domain/run";
 import { setupPrNotice } from "@/server/domain/setup-pr";
 import type { WorkItem } from "@/server/domain/work-item";
+import { SEMVER_RANGES } from "@/server/infrastructure/npm/semver-range";
 
 const NOW = new Date("2026-12-03T09:00:00.000Z");
 const SHA = "a".repeat(40);
@@ -473,7 +474,11 @@ function setUp(options: Options = {}) {
       scan: async () => ({ kind: "clean" }),
       scanText: async (input) => options.textScan?.(input) ?? { kind: "clean" },
     },
-    packageRegistry: { lookup: async () => ({ kind: "missing" }) },
+    packageRegistry: {
+      lookup: async () => ({ kind: "missing" }),
+      readRecord: async () => ({ kind: "missing" }),
+    },
+    packageRanges: SEMVER_RANGES,
     parseToml: (text: string): unknown => Bun.TOML.parse(text),
     dependencyDeadline: () => new AbortController().signal,
     checkPushTarget: async () => ({ kind: "clear" }),

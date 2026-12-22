@@ -11,6 +11,7 @@ import type {
   GithubReviewPullRequests,
   PullRequestSnapshot,
 } from "@/server/application/ports/github-review-pull-requests";
+import type { PackageRegistry } from "@/server/application/ports/package-registry";
 import type { PullRequestTarget } from "@/server/application/ports/pull-request-intake-store";
 import type {
   HandedPrevious,
@@ -66,6 +67,7 @@ import type {
 } from "@/server/domain/pull-request-review";
 import type { PreviousLaunch } from "@/server/domain/run-launch";
 import type { WorkItem } from "@/server/domain/work-item";
+import { SEMVER_RANGES } from "@/server/infrastructure/npm/semver-range";
 import {
   REVIEW_REPORT_FORMAT,
   REVIEW_TRIAGE_FORMAT,
@@ -216,6 +218,14 @@ const RUN: Run = {
   risk: null,
   autoReviewReasons: null,
 };
+
+// hono の範囲を宣言し、4.13.23 に固定した `package.json`。
+function manifestWith(range: string): string {
+  return JSON.stringify({
+    dependencies: { hono: range },
+    overrides: { hono: "4.13.23" },
+  });
+}
 
 // 準備を終えて、読む途中で止まった実行。
 function pausedAt(phase: Run["phase"], sessionId: string | null): Run {
@@ -443,6 +453,10 @@ type Options = {
     readonly diff: readonly TreeDiffEntry[];
     readonly diffFails?: boolean;
   };
+  /** コミットごとの、パスとファイルの中身。省くと、どのファイルもない。 */
+  trees?: Readonly<Record<string, Readonly<Record<string, string>>>>;
+  /** npm のレジストリの記録の答え。省くと、どのパッケージもない。 */
+  readRecord?: PackageRegistry["readRecord"];
   /** 前のレビューの先頭から PR の先頭までに、変わったファイルのパス。省くと、変わったファイルはない。 */
   changedSincePrevious?: readonly string[];
   /** 前のレビューの先頭から PR の先頭までの差分を、読めないか(前のコミットが複製にない)。 */
@@ -491,6 +505,8 @@ function setUp(options: Options = {}) {
   let adoptedBeforeLookup = false;
   const worktrees: [string, string, string][] = [];
   const waits: number[] = [];
+  // npm のレジストリに、記録を問い合わせたパッケージの名前。
+  const asked: string[] = [];
   const mcpRuns: Parameters<RunWorkItemDeps["factoryMcpServers"]>[0][] = [];
   let lookups = 0;
   const untrustedFlags: (boolean | undefined)[] = [];
@@ -695,7 +711,10 @@ function setUp(options: Options = {}) {
       textDiff: async () => "",
       listSymlinks: async () => [],
       readBlob: async () => ({ kind: "text", text: "" }),
-      readTreeFile: async () => ({ kind: "absent" }),
+      readTreeFile: async (_repository, sha, path) => {
+        const text = options.trees?.[sha]?.[path];
+        return text === undefined ? { kind: "absent" } : { kind: "text", text };
+      },
       blobSizes: async () => new Map(),
       mergeForResolution: async () => ({ kind: "clean" }),
       conflictMarkerPaths: async () => [],
@@ -783,7 +802,16 @@ function setUp(options: Options = {}) {
         throw new Error("a review is not scanned");
       },
     },
-    packageRegistry: { lookup: async () => ({ kind: "missing" }) },
+    packageRegistry: {
+      lookup: async () => ({ kind: "missing" }),
+      readRecord: async (name, ranges, signal) => {
+        asked.push(name);
+        return (
+          options.readRecord?.(name, ranges, signal) ?? { kind: "missing" }
+        );
+      },
+    },
+    packageRanges: SEMVER_RANGES,
     parseToml: (text: string): unknown => Bun.TOML.parse(text),
     dependencyDeadline: () => new AbortController().signal,
     checkPushTarget: async () => ({ kind: "clear" }),
@@ -971,6 +999,7 @@ function setUp(options: Options = {}) {
   });
 
   return {
+    asked,
     start: () => runWorkItem(RUN.id),
     updates,
     events,
@@ -2869,6 +2898,61 @@ describe("a review that may run the code", () => {
       expect(world.latest().changeSummary).toEqual(SUMMARY);
     });
 
+    describe("when the range changes the version of a dependency", () => {
+      const TREES = {
+        [MERGE_BASE]: { "package.json": manifestWith("^4.13.23") },
+        [HEAD]: { "package.json": manifestWith("^5.0.1") },
+      };
+
+      test("hands what the registry says to the review", async () => {
+        const manifest = (version: string, keys: readonly string[]) => ({
+          version,
+          publishedAt: null,
+          deprecated: null,
+          engines: new Map(),
+          entries: keys.map((key) => ({ key, blocked: false })),
+          peers: new Map(),
+        });
+        const world = setUp({
+          snapshots: [{ ok: true, value: TRUNK }],
+          range: RANGE,
+          trees: TREES,
+          readRecord: async () => ({
+            kind: "found",
+            versions: [
+              manifest("4.13.23", [".", "./vercel"]),
+              manifest("5.0.1", ["."]),
+            ],
+            latest: null,
+          }),
+        });
+
+        await world.start();
+
+        expect(world.requests[0]?.prompt).toContain(
+          "後の版にない入口: hono/vercel",
+        );
+      });
+
+      test("goes on without the registry and tells that it could not be read", async () => {
+        const world = setUp({
+          snapshots: [{ ok: true, value: TRUNK }],
+          range: RANGE,
+          trees: TREES,
+          readRecord: async () => ({ kind: "unknown", reason: "network" }),
+        });
+
+        await world.start();
+
+        expect([
+          world.requests[0]?.prompt.includes(
+            "[hono] レジストリから確かめられなかった（つながらなかった）",
+          ),
+          world.statuses.at(-1)?.to,
+        ]).toEqual([true, "reported"]);
+      });
+    });
+
     test("asks to check the screens when the range changes the code of a screen", async () => {
       const [first] = DIFF;
       if (first === undefined) throw new Error("no diff");
@@ -3414,6 +3498,27 @@ describe("a review that resumes", () => {
     expect(world.requests[0]?.prompt).toContain("この PR は、画面のコード");
   });
 
+  test("hands the facts of the dependencies again without asking the registry", async () => {
+    const base = "9".repeat(40);
+    const world = setUp({
+      run: pausedAt("implementing", null),
+      record: record({ changes: { base, files: ["package.json"] } }),
+      trees: {
+        [base]: { "package.json": manifestWith("^4.13.23") },
+        [HEAD]: { "package.json": manifestWith("^5.0.1") },
+      },
+    });
+
+    await world.start();
+
+    const prompt = world.requests[0]?.prompt ?? "";
+    expect([
+      world.asked,
+      prompt.includes("違う版に固定している: 4.13.23"),
+      prompt.includes("再開した実行なので、レジストリで確かめていない"),
+    ]).toEqual([[], true, true]);
+  });
+
   test("keeps the mode that the preparation decided", async () => {
     const world = setUp({
       run: pausedAt("implementing", "session-1"),
@@ -3723,6 +3828,7 @@ describe("reviewTargetOf", () => {
       changedFiles: null,
       touchesUi: false,
       ci: { kind: "none" },
+      dependencyUpdates: null,
     } as const;
 
     expect(reviewTargetOf({ review })).toBe(review);
