@@ -72,6 +72,19 @@ describe("prepareChecks", () => {
   });
 });
 
+describe("a check of a mutant inside an optional chain", () => {
+  test("passes when the rest of the chain is still skipped", async () => {
+    const source =
+      "export const f = (a?: { b: string }) => a?.b.trim().slice(1);\n";
+    const [check] = await prepare(source);
+    const start = source.indexOf("a?.b") + 1;
+    const mutant = mutantOf(start, start + "a?.b.trim()".length, "a?.b");
+    expect(
+      await check?.(SOURCE, { ...mutant, mutatorName: "MethodExpression" }),
+    ).toBe("passed");
+  });
+});
+
 describe("a check", () => {
   // `1` は、1行目の26列目にある。
   const LINE = "export const a: number = 1;\n";

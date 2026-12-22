@@ -125,19 +125,27 @@ describe("excludeCaught", () => {
     });
   });
 
-  test("waits for the other checks before it fails", async () => {
-    let finished = false;
+  test("stops using a broken check and goes on with the others", async () => {
+    let calls = 0;
+    const broken: MutantCheck = () => {
+      calls += 1;
+      return Promise.reject(new Error("broken"));
+    };
     const slow: MutantCheck = async (...args) => {
       await Bun.sleep(10);
-      finished = true;
       return catches(...args);
     };
-    const failure = excludeCaught(
-      reportOf({ "a.ts": [mutantAt(1), mutantAt(2)] }),
-      [() => Promise.reject(new Error("broken")), slow],
+    const result = await excludeCaught(
+      reportOf({ "a.ts": [mutantAt(1), mutantAt(2), mutantAt(3)] }),
+      [broken, slow],
       never,
-    ).catch(String);
-    expect([await failure, finished]).toEqual(["Error: broken", true]);
+    );
+    expect({ ...result, calls }).toEqual({
+      report: reportOf({ "a.ts": [mutantAt(1)] }),
+      excluded: 2,
+      unchecked: 1,
+      calls: 1,
+    });
   });
 });
 
@@ -184,12 +192,27 @@ describe("applyMutant", () => {
 
   test("keeps the operands together in the surrounding expression", () => {
     expect(
+      replace("!(a ?? b) || c", [1, 1, 1, 10], "a ?? b", "BooleanLiteral"),
+    ).toBe("(a ?? b) || c");
+  });
+
+  // 元の式、その置き換えの文、後ろに続くコード、当てた後の式。
+  test.each([
+    ["(a ?? b).trim()", "a ?? b", " || c", "(a ?? b) || c"],
+    ["(await a).trim()", "await a", ".b", "(await a).b"],
+    ["((a ?? b) || c).trim()", "(a ?? b) || c", ".d", "((a ?? b) || c).d"],
+    ["(a?.b).trim()", "a?.b", ".slice(1)", "(a?.b).slice(1)"],
+    ["a?.b.trim()", "a?.b", ".slice(1)", "a?.b.slice(1)"],
+    ["(a ?? b)?.c.trim()", "(a ?? b)?.c", ".d", "(a ?? b)?.c.d"],
+    ["a?.b.trimEnd()", "a?.b.trimStart()", ".c", "a?.b.trimStart().c"],
+  ])("replaces the call %s with %s before %s", (call, text, rest, expected) => {
+    expect(
       replace(
-        "(a ?? b).trim() || c",
-        [1, 1, 1, 16],
-        "a ?? b",
+        call + rest,
+        [1, 1, 1, call.length + 1],
+        text,
         "MethodExpression",
       ),
-    ).toBe("(a ?? b) || c");
+    ).toBe(expected);
   });
 });

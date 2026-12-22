@@ -80,6 +80,10 @@ async function typecheck(
     if (exitCode === 0) return "passed";
     // 起動の失敗や異常終了を、型の誤りに数えない。
     return /\berror TS\d/.test(output) ? "caught" : "unknown";
+  } catch (error) {
+    // この1件だけを残し、ほかの変異は続けて確かめる。
+    console.error("The type check could not run.", error);
+    return "unknown";
   } finally {
     signal.removeEventListener("abort", onAbort);
   }

@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, test } from "bun:test";
-import { existsSync, readdirSync, writeFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 
 import { readPid, waitForPid } from "@/server/infrastructure/process/pid-file";
@@ -293,6 +293,20 @@ describe("runMutation while it checks types", () => {
     expect(await reportedLines(repo)).toEqual([1, 2]);
   });
 
+  test("keeps only the survivor whose check cannot start", async () => {
+    const repo = await prepare(FILES);
+    await run(repo, fakeStryker("exit 0"), {
+      startTypecheck: (tree) => {
+        const source = readFileSync(join(tree, SOURCE), "utf8");
+        if (source.startsWith("MUTANT")) throw new Error("cannot start");
+        return fakeTypecheck(`grep -q MUTANT ${SOURCE} || exit 0; ${FAIL}`)(
+          tree,
+        );
+      },
+    });
+    expect(await reportedLines(repo)).toEqual([1]);
+  });
+
   // 1行目の変異はすぐに捕まえ、2行目の変異では終わらない型検査。pid は、シェルが起こした孫のものである。
   function hangingTypecheck(pidFile: string) {
     return fakeTypecheck(`grep -q MUTANT ${SOURCE} || exit 0
@@ -335,7 +349,8 @@ describe("runMutation while it checks types", () => {
       changes: "",
       temporary: [],
     });
-  });
+    // 締め切りまで必ず待つので、既定の5秒では、重いときに足りない。
+  }, 20_000);
 
   test("writes no report when interrupted", async () => {
     const repo = await prepare(FILES);
