@@ -44,8 +44,8 @@ export type WaitRun = {
 /** 確かめられるようになった PR。 */
 type WaitPullRequest = {
   readonly number: number;
-  /** `owner/name` の形。 */
-  readonly repository: string;
+  /** `owner/name` の形。欄を返さない古いサーバーでは null。 */
+  readonly repository: string | null;
   readonly url: string | null;
 };
 

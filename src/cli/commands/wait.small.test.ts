@@ -41,6 +41,8 @@ type State = {
   readonly title?: string;
   /** 動いているサーバーのコミット。省けば、待ち始めのもの。 */
   readonly commit?: string;
+  /** PR のリポジトリと URL を返さない、古いサーバーか。 */
+  readonly olderServer?: boolean;
 };
 
 const INPUT_NEEDED = {
@@ -101,7 +103,22 @@ async function wait(
         checkablePullRequests: current().checkable ?? [],
         ...(commit === undefined ? {} : { version: { commit, tag: null } }),
       });
-      return json(body);
+      return json(
+        current().olderServer === true
+          ? {
+              ...body,
+              checkablePullRequests: body.checkablePullRequests.map(
+                ({ key, workItemId, workItemNumber, title, prNumber }) => ({
+                  key,
+                  workItemId,
+                  workItemNumber,
+                  title,
+                  prNumber,
+                }),
+              ),
+            }
+          : body,
+      );
     },
     "GET /api/work-items/done?limit=1000": () => {
       time += listMs;
@@ -839,6 +856,20 @@ describe("afkctl wait --json", () => {
           pullRequest: null,
         },
       ],
+    });
+  });
+
+  test("gives null for what an older server does not tell about a pull request", async () => {
+    const result = await wait(
+      [{}, { checkable: [CHECKABLE], olderServer: true }],
+      ["--json"],
+      null,
+    );
+
+    expect(JSON.parse(result.stdout).pullRequest).toEqual({
+      number: 512,
+      repository: null,
+      url: null,
     });
   });
 

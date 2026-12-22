@@ -523,8 +523,9 @@ async function readFactoryEvents(context: Context): Promise<{
         },
         pullRequest: {
           number: entry.prNumber,
-          repository: entry.repository,
-          url: entry.prUrl,
+          // 欄を返さない古いサーバーでは、null にする。
+          repository: entry.repository ?? null,
+          url: entry.prUrl ?? null,
         },
       }),
     })),
