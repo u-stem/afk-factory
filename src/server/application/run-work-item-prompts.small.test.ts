@@ -936,11 +936,19 @@ describe("revisionPrompt", () => {
     expect(prompt).toContain(FACTORY_RUNS_ALL_CHECKS);
   });
 
-  // 修正の実行は、頼まれた直しだけを足す。共有の型を広げて締める進め方は、実装と続きの実行にだけ頼む。
+  // 修正の実行は、頼まれた直しと、それで生じた食い違いの直しだけを足す。共有の型を広げて締める進め方は、実装と続きの実行にだけ頼む。
   test("does not add the rules about a shared shape", () => {
     const prompt = revisionPrompt(ITEM, REQUEST, START, nonce);
 
     expect(prompt).not.toContain("ほかのファイルが使うものを変えるとき");
+  });
+
+  test("tells to fix what the change made inconsistent and to check the opposite cases", () => {
+    const prompt = revisionPrompt(ITEM, REQUEST, START, nonce);
+
+    expect(prompt).toContain(
+      "\n\n直したら、変えた振る舞いや条件を書いた文書と、それを使う所を検索し、生じた食い違いも直してください(範囲内)。反対の場合(条件から外れる、値がまだない、値が直った後)も確かめてください。\n\n",
+    );
   });
 
   // 写しを照らす進め方も、実装と続きの実行にだけ頼む。

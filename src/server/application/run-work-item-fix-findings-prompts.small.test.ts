@@ -5,6 +5,7 @@ import {
   FIX_FINDINGS_OPENING,
   fixFindingsPrompt,
 } from "@/server/application/run-work-item-fix-findings-prompts";
+import { AFTER_FIX_CHECK } from "@/server/application/run-work-item-prompts";
 import type { ReviewFinding } from "@/server/domain/pull-request-review";
 
 function finding(overrides: Partial<ReviewFinding> = {}): ReviewFinding {
@@ -99,6 +100,15 @@ describe("fixFindingsPrompt", () => {
 
   test("tells not to change anything outside the finding", () => {
     expect(prompt()).toContain("ついでの変更はしないでください");
+  });
+
+  test("tells to check around the fix before the rule about the scope", () => {
+    const text = prompt();
+
+    expect(text).toContain(`\n\n- ${AFTER_FIX_CHECK}\n\n`);
+    expect(text.indexOf(AFTER_FIX_CHECK)).toBeLessThan(
+      text.indexOf("ついでの変更はしないでください"),
+    );
   });
 
   test("tells to run the checks that concern the change before the commit", () => {
