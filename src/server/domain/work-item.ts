@@ -304,7 +304,7 @@ export function locksQuestion(item: {
 /**
  * 項目の、パターンが今は変えられないかを答える。
  *
- * 実行が作業を始めた後(進行中、一時停止、入力待ち、確認待ち、完了)と、進行中か一時停止から中止した項目は、変えない。
+ * 実行が作業を始めた後(進行中、一時停止、入力待ち、確認待ち、マージ後の CI 待ち、子の完了待ち、完了)と、進行中か一時停止から中止した項目は、変えない。
  * 実行の流れが、再開のたびにパターンを読み直しても、同じ工程で続くようにするため。
  * 待機中、保留、失敗、続きのない中止の項目は、変えられる。次の実行が、新しいパターンで始まる。
  *
@@ -317,6 +317,7 @@ export function locksPattern(item: {
   return (
     locksPlacement(item.status, item.canceledMidRun) ||
     item.status === "merge_checking" ||
+    item.status === "awaiting_children" ||
     item.status === "done"
   );
 }

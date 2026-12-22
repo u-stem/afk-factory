@@ -27,7 +27,7 @@ export function showsPatternField(kind: WorkItemKind): boolean {
 /**
  * 項目のパターンが、今の状態では変えられないかを答える。
  *
- * 実行が作業を始めた後(進行中、一時停止、入力待ち、確認待ち、完了、続きのある中止)は変えられない。
+ * 実行が作業を始めた後(進行中、一時停止、入力待ち、確認待ち、マージ後の CI 待ち、子の完了待ち、完了、続きのある中止)は変えられない。
  * 分け方は、サーバーの `locksPattern`(src/server/domain/work-item.ts)と揃える。
  *
  * @param status 作業項目の状態。
@@ -40,6 +40,7 @@ export function locksPattern(
   return (
     locksPlacement(status, canceledMidRun) ||
     status === "merge_checking" ||
+    status === "awaiting_children" ||
     status === "done"
   );
 }
