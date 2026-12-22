@@ -1,6 +1,13 @@
 import { describe, expect, test } from "bun:test";
 
-import { cli, detail, json, run, summary } from "@/cli/fakes.test-support";
+import {
+  cli,
+  detail,
+  json,
+  jsonWithoutStartAfter,
+  run,
+  summary,
+} from "@/cli/fakes.test-support";
 import type { Run } from "@/shared/api-types";
 
 const ITEM = summary({
@@ -67,6 +74,21 @@ describe("afkctl show", () => {
     expect(result.stdout).toMatch(
       /\n {2}状態 +[^\n]*待機中\n +12月24日 17:00 から\n/,
     );
+  });
+
+  test("shows a queued item of an old server that does not know the start time", async () => {
+    const result = await cli(["show", "16"], {
+      ...ROUTES,
+      [`GET /api/work-items/${ITEM.id}`]: jsonWithoutStartAfter(
+        detail({ id: ITEM.id, number: 16, title: "ログインを直す" }),
+      ),
+      [`GET /api/work-items/${ITEM.id}/runs`]: json({ items: [] }),
+    });
+
+    expect([result.code, result.stdout.split("\n")[0]]).toEqual([
+      0,
+      "#16  ログインを直す",
+    ]);
   });
 
   test("lists the runs", async () => {

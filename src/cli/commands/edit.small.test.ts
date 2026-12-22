@@ -5,6 +5,7 @@ import {
   cli,
   detail,
   json,
+  jsonWithoutStartAfter,
   noContent,
   product,
   summary,
@@ -551,6 +552,17 @@ describe("afkctl edit", () => {
     ]);
   });
 
+  test("removes the start time through an old server that does not know it", async () => {
+    const result = await cli(["edit", "16", "--no-start-after"], {
+      ...ROUTES,
+      [`GET /api/work-items/${ITEM.id}`]: jsonWithoutStartAfter(
+        detail({ id: ITEM.id, number: 16 }),
+      ),
+    });
+
+    expect([result.code, result.stderr]).toEqual([0, ""]);
+  });
+
   test.each([
     ["todo", ["  すぐ保留にするには: afkctl hold 16"]],
     ["running", ["  すぐ止めるには: afkctl pause 16"]],
@@ -560,7 +572,12 @@ describe("afkctl edit", () => {
     async (status, remedy) => {
       const result = await cli(
         ["edit", "16", "--title", "新", "--start-after", "2026-12-24 17:00"],
-        recorded({ status, startAfter: null }),
+        {
+          ...ROUTES,
+          [`GET /api/work-items/${ITEM.id}`]: jsonWithoutStartAfter(
+            detail({ id: ITEM.id, number: 16, title: "古いタイトル", status }),
+          ),
+        },
       );
 
       expect([

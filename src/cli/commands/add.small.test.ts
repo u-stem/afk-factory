@@ -7,6 +7,7 @@ import {
   detail,
   fakeIo,
   json,
+  jsonWithoutStartAfter,
   product,
   type Route,
   summary,
@@ -668,11 +669,29 @@ describe("afkctl add reading back what the server recorded", () => {
     ]);
   });
 
+  test("adds an item through an old server that does not know the start time", async () => {
+    const result = await cli(["add", "t"], {
+      ...routes(),
+      [`GET /api/work-items/${NEW_ID}`]: jsonWithoutStartAfter(
+        detail({ id: NEW_ID, number: 27, source: "cli" }),
+      ),
+    });
+
+    expect([result.code, result.stderr]).toEqual([0, ""]);
+  });
+
   test("fails with the remedy when the server did not record the start time", async () => {
-    const result = await cli(
-      ["add", "t", "--start-after", "12-24 17:00"],
-      routes(),
-    );
+    const result = await cli(["add", "t", "--start-after", "12-24 17:00"], {
+      ...routes(),
+      [`GET /api/work-items/${NEW_ID}`]: jsonWithoutStartAfter(
+        detail({
+          id: NEW_ID,
+          number: 27,
+          title: "ログインを直す",
+          source: "cli",
+        }),
+      ),
+    });
 
     expect([result.code, result.stderr]).toEqual([
       1,

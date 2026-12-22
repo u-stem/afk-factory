@@ -17,7 +17,8 @@ export function startAfterText(
   timeZone?: string,
 ): string | undefined {
   if (item.status !== "todo" && item.status !== "on_hold") return undefined;
-  if (item.startAfter === null) return undefined;
+  // 古いサーバーの応答には、この欄がない。待たないことと同じに扱う。
+  if (item.startAfter == null) return undefined;
   const at = new Date(item.startAfter);
   if (at.getTime() <= now) return undefined;
   return `${formatDateTime(at, new Date(now), timeZone)} から`;
