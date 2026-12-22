@@ -317,6 +317,10 @@ describe("createReadAuditor", () => {
     });
   });
 
+  test("does not count the tool that loads other tools as unknown", () => {
+    expect(audit("ToolSearch", { query: "select:Read" }).unknown).toBe(0);
+  });
+
   test("does not count the tool of the structured output as a read", () => {
     expect(audit("StructuredOutput", { file_path: "/etc/passwd" })).toEqual({
       reads: 0,

@@ -111,7 +111,6 @@ describe("the settings file for reads that have the tools of the work", () => {
     ["Write", call("Write")],
     ["Task", call("Task")],
     ["Skill", call("Skill")],
-    ["ToolSearch", call("ToolSearch")],
     ["WebSearch", call("WebSearch")],
     ["a tool of another server", call("mcp__docs__read")],
     ["a new tool of the GitHub server", call("mcp__afk-github__create_issue")],
