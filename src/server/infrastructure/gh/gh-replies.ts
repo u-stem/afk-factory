@@ -175,7 +175,7 @@ const HTTP_TOO_MANY_REQUESTS = "HTTP 429";
 // リクエストを GitHub に送る前に起きた失敗の文。接続できない、名前を引けない。送っていないので、何も書かれていない。
 const NEVER_SENT = /^error connecting to |connection refused|no such host/m;
 
-// GitHub が HTTP の 4xx で断った文。gh 2.106.0 は `gh: <message> (HTTP 403)` と出す。
+// GitHub が HTTP の 4xx で断った文。gh 2.108.0 は `gh: <message> (HTTP 403)` と出す。
 const HTTP_REFUSED = /HTTP 4\d\d\b/;
 
 // 読んだ答えを、書いたコメントにする。読めなければ undefined。

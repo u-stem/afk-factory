@@ -127,7 +127,7 @@ const statusSchema = z.object({ id: z.number().int() });
 // HTTP の 429。回数の上限の文がなくても、回数の上限である。
 const HTTP_TOO_MANY_REQUESTS = "HTTP 429";
 
-// GitHub が HTTP の 4xx で断った文。gh 2.106.0 は `gh: <message> (HTTP 422)` と出す。
+// GitHub が HTTP の 4xx で断った文。gh 2.108.0 は `gh: <message> (HTTP 422)` と出す。
 const HTTP_REFUSED = /HTTP 4\d\d\b/;
 const HTTP_UNPROCESSABLE = /HTTP 422\b/;
 
