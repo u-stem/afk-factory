@@ -50,6 +50,25 @@ describe("afkctl show", () => {
     );
   });
 
+  test("shows the start time under the status", async () => {
+    const result = await cli(["show", "16"], {
+      ...ROUTES,
+      [`GET /api/work-items/${ITEM.id}`]: json(
+        detail({
+          id: ITEM.id,
+          number: 16,
+          startBlocker: "scheduled",
+          startAfter: "2026-12-24T08:00:00.000Z",
+        }),
+      ),
+      [`GET /api/work-items/${ITEM.id}/runs`]: json({ items: [] }),
+    });
+
+    expect(result.stdout).toMatch(
+      /\n {2}状態 +[^\n]*待機中\n +12月24日 17:00 から\n/,
+    );
+  });
+
   test("lists the runs", async () => {
     const result = await cli(["show", "16"], ROUTES);
 

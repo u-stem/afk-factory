@@ -19,7 +19,9 @@ import {
   parsePattern,
   PATTERN_OPTION,
   printStartAfter,
+  readBack,
   readDescription,
+  remedyFor,
   requireTerminal,
   START_AFTER_OPTION,
   startAfterOption,
@@ -42,32 +44,6 @@ import {
 } from "@/shared/description-template";
 import { sourceLabel } from "@/shared/source-label";
 import { KIND_LABELS, STATUS_LABELS } from "@/shared/work-item-labels";
-
-// 足した項目を読み戻す。読めなければ undefined。足すのは済んでいるので、読めないことでは失敗にしない。
-async function readBack(
-  context: Context,
-  id: string,
-): Promise<Safe<WorkItemDetail> | undefined> {
-  try {
-    const detail = await context.api.getWorkItem(id);
-    return detail === undefined ? undefined : toSafe(detail);
-  } catch {
-    // 理由は問わない。足すのは済んでいて、読み戻せなかったことで失敗にすると、やり直しで二重に足してしまう。
-    return undefined;
-  }
-}
-
-// 保留にならなかった項目を、すぐ止める手。待機中なら保留に、進行中なら一時停止にする。
-function remedyFor(added: Safe<WorkItemDetail>): string[] {
-  switch (added.status) {
-    case "todo":
-      return [`すぐ保留にするには: afkctl hold ${added.number}`];
-    case "running":
-      return [`すぐ止めるには: afkctl pause ${added.number}`];
-    default:
-      return [];
-  }
-}
 
 // 古いサーバーは、知らない `hold` と `source` と `startAfter` を黙って捨て、待機中の項目を作る。
 // 頼んだとおりに足せたかを、読み戻した項目で確かめ、食い違いを失敗の文にする。

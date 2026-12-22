@@ -35,6 +35,16 @@ const ROUTES = {
   [`PATCH /api/work-items/${ITEM.id}`]: noContent(),
 };
 
+// 更新の後に読み戻す項目を、サーバーが記録した値で返す。
+function recorded(over: Parameters<typeof detail>[0]) {
+  return {
+    ...ROUTES,
+    [`GET /api/work-items/${ITEM.id}`]: json(
+      detail({ id: ITEM.id, number: 16, title: "古いタイトル", ...over }),
+    ),
+  };
+}
+
 function patchBody(calls: readonly { method: string; body: unknown }[]) {
   return calls.find((call) => call.method === "PATCH")?.body;
 }
@@ -519,7 +529,7 @@ describe("afkctl edit", () => {
   test("sets the start time and shows it", async () => {
     const result = await cli(
       ["edit", "16", "--start-after", "2026-12-24 17:00"],
-      ROUTES,
+      recorded({ startAfter: "2026-12-24T08:00:00.000Z" }),
     );
 
     expect([patchBody(result.calls), result.stdout.split("\n")[1]]).toEqual([
@@ -529,9 +539,73 @@ describe("afkctl edit", () => {
   });
 
   test("removes the start time with --no-start-after", async () => {
-    const result = await cli(["edit", "16", "--no-start-after"], ROUTES);
+    const result = await cli(
+      ["edit", "16", "--no-start-after"],
+      recorded({ startAfter: null }),
+    );
 
-    expect(patchBody(result.calls)).toEqual({ startAfter: null });
+    expect([result.code, result.stderr, patchBody(result.calls)]).toEqual([
+      0,
+      "",
+      { startAfter: null },
+    ]);
+  });
+
+  test.each([
+    ["todo", ["  すぐ保留にするには: afkctl hold 16"]],
+    ["running", ["  すぐ止めるには: afkctl pause 16"]],
+    ["on_hold", []],
+  ] as const)(
+    "fails when the server did not record the start time (%s)",
+    async (status, remedy) => {
+      const result = await cli(
+        ["edit", "16", "--title", "新", "--start-after", "2026-12-24 17:00"],
+        recorded({ status, startAfter: null }),
+      );
+
+      expect([
+        result.code,
+        result.stdout.includes("開始日時"),
+        result.stderr,
+      ]).toEqual([
+        1,
+        false,
+        [
+          "afkctl: 開始日時を変えるよう頼みましたが、#16 「古いタイトル」に記録されませんでした。",
+          ...remedy,
+          "  サーバーが古い版のままかもしれません。git pull の後はサーバーを再起動してください（bun start）。",
+          "",
+        ].join("\n"),
+      ]);
+    },
+  );
+
+  test("gives no way to stop the item when the start time was not removed", async () => {
+    const result = await cli(
+      ["edit", "16", "--no-start-after"],
+      recorded({ startAfter: "2026-12-24T08:00:00.000Z" }),
+    );
+
+    expect([result.code, result.stderr.includes("afkctl hold")]).toEqual([
+      1,
+      false,
+    ]);
+  });
+
+  test("tells that the start time is not confirmed when the item cannot be read back", async () => {
+    const result = await cli(
+      ["edit", "16", "--start-after", "2026-12-24 17:00"],
+      {
+        ...ROUTES,
+        [`GET /api/work-items/${ITEM.id}`]: json({ error: "Not Found" }, 404),
+      },
+    );
+
+    expect([result.code, result.stdout, result.stderr]).toEqual([
+      0,
+      expect.not.stringContaining("開始日時"),
+      "項目を読み戻せなかったので、開始日時が変わったかは確かめていません。afkctl show で確かめてください。\n",
+    ]);
   });
 
   test("removes the cause with --no-caused-by", async () => {

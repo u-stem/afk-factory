@@ -18,7 +18,9 @@ import {
   parsePattern,
   PATTERN_OPTION,
   printStartAfter,
+  readBack,
   readDescription,
+  remedyFor,
   requireTerminal,
   START_AFTER_OPTION,
   startAfterOption,
@@ -53,6 +55,33 @@ function modelineFailure(number: number, found: readonly Modeline[]) {
       `読むには afkctl show ${number}、置き換えるには afkctl edit ${number} --description-file <パス> を使ってください。`,
     ].join("\n"),
   );
+}
+
+// 古いサーバーは、知らない `startAfter` を黙って捨て、ほかの欄だけを直す。
+// 頼んだとおりに記録されたかを、読み戻した項目で確かめ、記録された日時を出す。違っていれば失敗にする。
+async function confirmStartAfter(
+  context: Context,
+  id: string,
+  requested: string | null,
+): Promise<void> {
+  const updated = await readBack(context, id);
+  if (updated === undefined) {
+    context.io.err(
+      "項目を読み戻せなかったので、開始日時が変わったかは確かめていません。afkctl show で確かめてください。\n",
+    );
+    return;
+  }
+  // 古いサーバーの応答には、この欄がない。待たないことと同じに扱う。
+  if ((updated.startAfter ?? null) !== requested) {
+    throw failure(
+      `開始日時を変えるよう頼みましたが、${nameOf(updated)}に記録されませんでした。`,
+      [
+        ...(requested === null ? [] : remedyFor(updated)),
+        "サーバーが古い版のままかもしれません。git pull の後はサーバーを再起動してください（bun start）。",
+      ].join("\n"),
+    );
+  }
+  printStartAfter(context, updated);
 }
 
 async function run(args: ParsedArgs, context: Context): Promise<void> {
@@ -128,9 +157,8 @@ async function run(args: ParsedArgs, context: Context): Promise<void> {
     context,
     `${nameOf({ number: item.number, title: title === undefined ? item.title : toSafe(title) })}を更新しました。`,
   );
-  // 変えられるのは待機中と保留の間だけなので、受けた開始日時は、待機中の項目のものとして書ける。
-  if (startAfter !== undefined) {
-    printStartAfter(context, { status: "todo", startAfter });
+  if (input.startAfter !== undefined) {
+    await confirmStartAfter(context, item.id, input.startAfter);
   }
 }
 

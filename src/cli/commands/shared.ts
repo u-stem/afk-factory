@@ -1,4 +1,4 @@
-import type { FieldErrors, Product } from "@/cli/client";
+import type { FieldErrors, Product, WorkItemDetail } from "@/cli/client";
 import {
   type Choice,
   flagOption,
@@ -133,6 +133,44 @@ export function printStartAfter(
       context,
       context.style.dim(`${FIELD_LABELS.startAfter}: ${text}`),
     );
+  }
+}
+
+/**
+ * 足したか直した項目を読み戻す。
+ *
+ * 書き込みは済んでいるので、読めないことでは失敗にしない。失敗にすると、やり直しで、二重に足すことがあるため。
+ *
+ * @param context 呼び出しの文脈。
+ * @param id 項目の ID。
+ * @returns サーバーが記録した項目。読めなければ、理由によらず undefined。
+ */
+export async function readBack(
+  context: Context,
+  id: string,
+): Promise<Safe<WorkItemDetail> | undefined> {
+  try {
+    const detail = await context.api.getWorkItem(id);
+    return detail === undefined ? undefined : toSafe(detail);
+  } catch {
+    return undefined;
+  }
+}
+
+/**
+ * 頼んだとおりに待たない項目を、すぐ止める手を答える。待機中なら保留に、進行中なら一時停止にする。
+ *
+ * @param item サーバーが記録した項目。
+ * @returns 手の文。ほかの状態なら空。
+ */
+export function remedyFor(item: Safe<WorkItemDetail>): string[] {
+  switch (item.status) {
+    case "todo":
+      return [`すぐ保留にするには: afkctl hold ${item.number}`];
+    case "running":
+      return [`すぐ止めるには: afkctl pause ${item.number}`];
+    default:
+      return [];
   }
 }
 
