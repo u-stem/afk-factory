@@ -12,7 +12,7 @@ describe("notificationContent", () => {
     ["not_logged_in", "claude にログインしてください", "/settings/agent"],
     ["login_expired", "claude のログインの期限が切れました", "/settings/agent"],
     ["gh_not_logged_in", "gh にログインしてください", "/"],
-    ["leak_scanner_missing", "gitleaks を入れてください", "/"],
+    ["leak_scanner_missing", "betterleaks を入れてください", "/"],
     ["gh_missing", "gh が見つかりません", "/"],
     ["gh_unexpected", "GitHub の答えを読めませんでした", "/"],
     [

@@ -36,6 +36,7 @@ import {
 } from "@tools/showcase/build-in-child";
 
 import { accessKeyPath } from "@/server/infrastructure/access-key";
+import { resolveBetterleaks } from "@/server/infrastructure/betterleaks/resolve-command";
 import { resolveDataHome } from "@/server/infrastructure/data-dir";
 
 const REPO_ROOT = join(import.meta.dir, "..");
@@ -49,7 +50,7 @@ export type IsolatedServerOptions = {
   readonly showcase?: boolean;
   /**
    * テストが、着手する(エージェントを動かす)か。省くと、動かさない。
-   * true なら、サーバーが着手の前に動かす gitleaks が、PATH にあることを、起こす前に確かめる。
+   * true なら、サーバーが着手の前に動かす betterleaks が、見つかることを、起こす前に確かめる。
    */
   readonly startsWork?: boolean;
 };
@@ -157,12 +158,14 @@ export async function startIsolatedServer(
       registryUrl: registry.url,
       guardUrl: guard.url,
     });
-    // サーバーは gitleaks を PATH から探し、見つからなければ着手しない。待ちきれずに時間切れになる前に、理由を出して止める。
+    // サーバーは betterleaks が見つからなければ着手しない。待ちきれずに時間切れになる前に、理由を出して止める。サーバーと同じ探し方をする。
     if (
       startsWork &&
-      Bun.which("gitleaks", { PATH: env.PATH ?? "" }) === null
+      Bun.which(resolveBetterleaks(REPO_ROOT, env, 10_000), {
+        PATH: env.PATH ?? "",
+      }) === null
     ) {
-      throw new Error("gitleaks is not on the PATH");
+      throw new Error("betterleaks was not found");
     }
     const databasePath = env.DATABASE_PATH;
     if (databasePath === undefined) throw new Error("DATABASE_PATH is not set");

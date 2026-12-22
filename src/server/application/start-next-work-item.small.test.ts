@@ -176,7 +176,7 @@ const LOW_USAGE_WINDOWS: RateLimitInfo["windows"] = [
   { key: "five_hour", utilization: 0.1, resetsAt: LATER },
 ];
 
-// gh にログインしている答えと、gitleaks を起動できた答えを使い回す長さ。
+// gh にログインしている答えと、betterleaks を起動できた答えを使い回す長さ。
 const FIVE_MINUTES_MS = 5 * 60 * 1000;
 
 // 設定のファイルがなくて着手できない印のあるリポジトリを、調べ直さない長さ。
@@ -252,7 +252,7 @@ type Options = {
   findingLabel?: "present" | "gone" | "unchecked";
   /** gh にログインしているか。既定はログイン済み。 */
   ghLoggedIn?: boolean;
-  /** gitleaks を起動できるか。既定は起動できる。 */
+  /** betterleaks を起動できるか。既定は起動できる。 */
   leakScannerAvailable?: boolean;
   running?: Run;
   /** `running` のほかに、進行中の実行。同時に進める実行が2つ以上のときに使う。 */
@@ -1654,7 +1654,7 @@ describe("reading the configs", () => {
       { login: { loggedIn: false, expiresAt: null } },
     ],
     ["gh is not logged in", { ghLoggedIn: false }],
-    ["gitleaks is missing", { leakScannerAvailable: false }],
+    ["betterleaks is missing", { leakScannerAvailable: false }],
   ])(
     "does not check the configs when a factory-wide gate holds (%s)",
     async (_case, options) => {
@@ -1962,7 +1962,7 @@ describe("resuming", () => {
     ],
     ["gh is logged out", { ghLoggedIn: false }, "gh_not_logged_in"],
     [
-      "gitleaks cannot be started",
+      "betterleaks cannot be started",
       { leakScannerAvailable: false },
       "leak_scanner_missing",
     ],
@@ -2621,7 +2621,7 @@ describe("createStartNextWorkItem", () => {
   });
 
   describe("leak scanner", () => {
-    test("does not check gitleaks while gh is logged out", async () => {
+    test("does not check betterleaks while gh is logged out", async () => {
       const { startNext, leakScanner } = setUp({ ghLoggedIn: false });
 
       await startNext();
@@ -2629,7 +2629,7 @@ describe("createStartNextWorkItem", () => {
       expect(leakScanner.checks).toBe(0);
     });
 
-    test("does not start an item while gitleaks cannot be started", async () => {
+    test("does not start an item while betterleaks cannot be started", async () => {
       const { startNext, added } = setUp({ leakScannerAvailable: false });
 
       await startNext();
@@ -2637,7 +2637,7 @@ describe("createStartNextWorkItem", () => {
       expect(added).toEqual([]);
     });
 
-    test("checks gitleaks again at the next check after a failure", async () => {
+    test("checks betterleaks again at the next check after a failure", async () => {
       const { startNext, leakScanner } = setUp({ leakScannerAvailable: false });
       await startNext();
       leakScanner.available = true;
@@ -2664,7 +2664,7 @@ describe("createStartNextWorkItem", () => {
       expect(leakScanner.checks).toBe(1);
     });
 
-    test("checks gitleaks again after 5 minutes", async () => {
+    test("checks betterleaks again after 5 minutes", async () => {
       const { startNext, leakScanner, clock } = setUp({ candidates: [] });
       await startNext();
       clock.now = new Date(NOW.getTime() + FIVE_MINUTES_MS);
@@ -5454,7 +5454,7 @@ describe("change requests", () => {
     ],
     ["gh is logged out", { ghLoggedIn: false }, "gh_not_logged_in"],
     [
-      "gitleaks cannot be started",
+      "betterleaks cannot be started",
       { leakScannerAvailable: false },
       "leak_scanner_missing",
     ],
@@ -6646,7 +6646,7 @@ describe("continuing a stop that a person answered", () => {
     ],
     ["gh is logged out", { ghLoggedIn: false }, "gh_not_logged_in"],
     [
-      "gitleaks cannot be started",
+      "betterleaks cannot be started",
       { leakScannerAvailable: false },
       "leak_scanner_missing",
     ],

@@ -18,7 +18,7 @@ import { signedInState } from "@tools/e2e-support/access-key";
 
 import { ACCESS_KEY_STORAGE_KEY } from "@/client/lib/access-key";
 
-/** サーバーの起動と片付けに許す時間。見本のあるサーバーより、gitleaks と origin の用意の分、長い。 */
+/** サーバーの起動と片付けに許す時間。見本のあるサーバーより、betterleaks と origin の用意の分、長い。 */
 const SERVER_SETUP_MS = 60_000;
 
 /**

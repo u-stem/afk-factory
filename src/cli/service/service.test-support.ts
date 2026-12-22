@@ -747,7 +747,7 @@ export function fakeHost(
     options.job,
     options.failJob,
   );
-  const tools = ["claude", "gh", "git", "gitleaks", "caffeinate", "ps"]
+  const tools = ["claude", "gh", "git", "betterleaks", "caffeinate", "ps"]
     .filter((name) => !(options.missingTools ?? []).includes(name))
     .map((name) => `${TOOLS_DIR}/${name}`);
   const toolCalls: ToolCall[] = [];

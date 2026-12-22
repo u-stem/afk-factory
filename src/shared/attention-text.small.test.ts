@@ -28,9 +28,9 @@ describe("attentionText", () => {
       "自動進行が止まっています",
     ],
     [
-      "gitleaks missing",
+      "betterleaks missing",
       { key: "a", kind: "start_blocked", reason: "leak_scanner_missing" },
-      "gitleaks を入れてください",
+      "betterleaks を入れてください",
       "自動進行が止まっています",
     ],
     [

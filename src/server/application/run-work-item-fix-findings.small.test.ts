@@ -356,7 +356,7 @@ function setUp(options: Options = {}) {
             };
           }
           return options.scan === "failed"
-            ? { kind: "failed", detail: "gitleaks is gone" }
+            ? { kind: "failed", detail: "betterleaks is gone" }
             : { kind: "clean" };
         },
         scanText: async () => ({ kind: "clean" }),

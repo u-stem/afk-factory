@@ -329,7 +329,7 @@ function setUp(options: Options = {}) {
                   { kind: "pr_text", rule: "x", field: "body", line: 1 },
                 ],
               }
-            : { kind: "failed", detail: "gitleaks is gone" };
+            : { kind: "failed", detail: "betterleaks is gone" };
         },
       },
       packageRegistry: {

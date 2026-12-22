@@ -17,6 +17,7 @@ describe("leakFoundDetail", () => {
         file: "src/a.ts",
         line: 3,
         commit: "a".repeat(40),
+        fingerprint: "1".repeat(64),
       },
       {
         kind: "file",
@@ -24,6 +25,7 @@ describe("leakFoundDetail", () => {
         file: "b.env",
         line: 1,
         commit: "b".repeat(40),
+        fingerprint: "2".repeat(64),
       },
     ];
 
@@ -31,38 +33,68 @@ describe("leakFoundDetail", () => {
       [
         "secrets were found in the commits to push; nothing was pushed",
         "- github-pat in src/a.ts:3 (commit aaaaaaa)",
-        "  to allow a false positive, add this line to .gitleaksignore on the default branch: src/a.ts:github-pat:3",
+        "  to allow a false positive, add this line to .betterleaksignore on the default branch: 1111111111111111111111111111111111111111111111111111111111111111",
         "- aws-access-token in b.env:1 (commit bbbbbbb)",
-        "  to allow a false positive, add this line to .gitleaksignore on the default branch: b.env:aws-access-token:1",
+        "  to allow a false positive, add this line to .betterleaksignore on the default branch: 2222222222222222222222222222222222222222222222222222222222222222",
       ].join("\n"),
     );
   });
 
-  test("collapses findings with the same ignore line into one entry", () => {
-    const findings: CommitLeakFinding[] = [
-      {
-        kind: "file",
-        rule: "github-pat",
-        file: "a.txt",
-        line: 1,
-        commit: "a".repeat(40),
-      },
-      {
-        kind: "file",
-        rule: "github-pat",
-        file: "a.txt",
-        line: 1,
-        commit: "b".repeat(40),
-      },
-    ];
+  // 同じファイルの同じ行で見つかったもの。コミットと値だけを変える。
+  const sameLine = (
+    commit: string,
+    fingerprint: string,
+  ): CommitLeakFinding => ({
+    kind: "file",
+    rule: "github-pat",
+    file: "a.txt",
+    line: 1,
+    commit: commit.repeat(40),
+    fingerprint: fingerprint.repeat(64),
+  });
 
-    expect(leakFoundDetail(findings, 7)).toBe(
-      [
-        "secrets were found in the commits to push; nothing was pushed",
-        "- github-pat in a.txt:1 (commits aaaaaaa, bbbbbbb)",
-        "  to allow a false positive, add this line to .gitleaksignore on the default branch: a.txt:github-pat:1",
-      ].join("\n"),
-    );
+  test("collapses the same value on the same line into one entry", () => {
+    expect(
+      leakFoundDetail([sameLine("a", "1"), sameLine("b", "1")], 7).split("\n"),
+    ).toEqual([
+      "secrets were found in the commits to push; nothing was pushed",
+      "- github-pat in a.txt:1 (commits aaaaaaa, bbbbbbb)",
+      `  to allow a false positive, add this line to .betterleaksignore on the default branch: ${"1".repeat(64)}`,
+    ]);
+  });
+
+  test("keeps different values on the same line apart", () => {
+    expect(
+      leakFoundDetail([sameLine("a", "1"), sameLine("b", "2")], 7)
+        .split("\n")
+        .filter((line) => line.startsWith("- ")),
+    ).toEqual([
+      "- github-pat in a.txt:1 (commit aaaaaaa)",
+      "- github-pat in a.txt:1 (commit bbbbbbb)",
+    ]);
+  });
+
+  test("says that a finding without a value cannot be allowed", () => {
+    expect(
+      leakFoundDetail(
+        [
+          {
+            kind: "file",
+            rule: "pkcs12-file",
+            file: "a.p12",
+            line: null,
+            commit: "a".repeat(40),
+            fingerprint: null,
+          },
+        ],
+        7,
+      )
+        .split("\n")
+        .slice(1),
+    ).toEqual([
+      "- pkcs12-file in a.p12 (commit aaaaaaa)",
+      "  this rule matches the file name, which cannot be allowed through .betterleaksignore",
+    ]);
   });
 
   test("ends with the number of the entries it left out", () => {
@@ -74,11 +106,12 @@ describe("leakFoundDetail", () => {
         file: "fixtures.txt",
         line: index + 1,
         commit: "a".repeat(40),
+        fingerprint: "1".repeat(64),
       }),
     );
 
     expect(leakFoundDetail(findings, 7).split("\n").slice(-2)).toEqual([
-      "  to allow a false positive, add this line to .gitleaksignore on the default branch: fixtures.txt:github-pat:20",
+      `  to allow a false positive, add this line to .betterleaksignore on the default branch: ${"1".repeat(64)}`,
       "- and 3 more",
     ]);
   });
@@ -92,7 +125,7 @@ describe("leakFoundDetail", () => {
       [
         "secrets were found in the commits to push; nothing was pushed",
         "- github-pat in the message of commit ccccccc, line 3",
-        "findings in commit messages cannot be allowed through .gitleaksignore; retrying has the agent write new commits",
+        "findings in commit messages cannot be allowed through .betterleaksignore; retrying has the agent write new commits",
       ].join("\n"),
     );
   });
@@ -106,7 +139,7 @@ describe("leakFoundDetail", () => {
       [
         "secrets were found in the commits to push; nothing was pushed",
         "- github-pat in the author, committer or other headers of commit ccccccc",
-        "findings in commit messages cannot be allowed through .gitleaksignore; retrying has the agent write new commits",
+        "findings in commit messages cannot be allowed through .betterleaksignore; retrying has the agent write new commits",
       ].join("\n"),
     );
   });
@@ -139,7 +172,7 @@ describe("leakFoundDetail", () => {
 
     expect(leakFoundDetail(findings, 7).split("\n").slice(-2)).toEqual([
       "- and 1 more",
-      "findings in commit messages cannot be allowed through .gitleaksignore; retrying has the agent write new commits",
+      "findings in commit messages cannot be allowed through .betterleaksignore; retrying has the agent write new commits",
     ]);
   });
 });
@@ -156,7 +189,7 @@ describe("prTextLeakDetail", () => {
         "secrets were found in the pull request text; nothing was pushed",
         "- github-pat in the title",
         "- aws-access-token in the body, line 5",
-        "the pull request text cannot be allowed through .gitleaksignore; retrying has the agent write it again",
+        "the pull request text cannot be allowed through .betterleaksignore; retrying has the agent write it again",
       ].join("\n"),
     );
   });
@@ -183,7 +216,7 @@ describe("prTextLeakDetail", () => {
 
     expect(prTextLeakDetail(findings).split("\n").slice(-2)).toEqual([
       "- and 2 more",
-      "the pull request text cannot be allowed through .gitleaksignore; retrying has the agent write it again",
+      "the pull request text cannot be allowed through .betterleaksignore; retrying has the agent write it again",
     ]);
   });
 });

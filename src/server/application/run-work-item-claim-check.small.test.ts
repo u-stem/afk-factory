@@ -250,7 +250,7 @@ function setUp(options: Setup = {}) {
             };
           }
           return options.scan === "failed"
-            ? { kind: "failed", detail: "gitleaks is gone" }
+            ? { kind: "failed", detail: "betterleaks is gone" }
             : { kind: "clean" };
         },
       },

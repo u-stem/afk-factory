@@ -8,20 +8,21 @@ import {
   CANARY_LINE_BYTES,
   commit,
   rawHeader,
-  realGitleaks,
+  realBetterleaks,
   root,
   scan,
   scanner,
   TOKEN,
+  TOKEN_FINGERPRINT,
   TOO_LARGE,
   useScratch,
   writeRawCommit,
-} from "@/server/infrastructure/gitleaks/gitleaks-scanner.test-support";
-import { joinTexts } from "@/server/infrastructure/gitleaks/text-batch";
+} from "@/server/infrastructure/betterleaks/betterleaks-scanner.test-support";
+import { joinTexts } from "@/server/infrastructure/betterleaks/text-batch";
 
 useScratch();
 
-describe("createGitleaksScanner", () => {
+describe("createBetterleaksScanner", () => {
   describe("scan of the commit messages and headers", () => {
     test("reports the rule, line and commit of a secret in a commit message", async () => {
       const head = commit({ "a.txt": "hello\n" }, `fix\n\ntoken ${TOKEN}`);
@@ -66,8 +67,8 @@ describe("createGitleaksScanner", () => {
       expect(await scan(head, { from })).toEqual({ kind: "clean" });
     });
 
-    test("finds a secret in a message despite the .gitleaksignore of the start commit", async () => {
-      const from = commit({ ".gitleaksignore": ":github-pat:1\n" });
+    test("finds a secret in a message despite the .betterleaksignore of the start commit", async () => {
+      const from = commit({ ".betterleaksignore": `${TOKEN_FINGERPRINT}\n` });
       const head = commit({ "a.txt": "a\n" }, `token ${TOKEN}`);
 
       expect((await scan(head, { from })).kind).toBe("found");
@@ -119,19 +120,16 @@ describe("createGitleaksScanner", () => {
       });
     });
 
-    test("fails the scan when a commit carries a file signature that makes gitleaks skip the input", async () => {
-      // `ustar` が、文の走査の入力の257バイト目に来る。gitleaks はそこで入力を tar とみなし、走査せずに終わる。
+    test("finds a secret in a commit that carries a file signature", async () => {
+      // `ustar` が、文の走査の入力の257バイト目に来る。入力を tar とみなして飛ばす道具がある。
       const header = rawHeader();
       const padding = "x".repeat(257 - CANARY_LINE_BYTES - header.length);
       const head = writeRawCommit(`${header}${padding}ustar\ntoken ${TOKEN}\n`);
 
-      expect(await scan(head)).toEqual({
-        kind: "failed",
-        detail: "gitleaks skipped part of the text to scan",
-      });
+      expect((await scan(head)).kind).toBe("found");
     });
 
-    test("finds secrets in the first and the last of commits that need several gitleaks runs", async () => {
+    test("finds secrets in the first and the last of commits that need several betterleaks runs", async () => {
       // 生のオブジェクトを合わせると 64 KiB を超えるので、文の走査が3回に分かれる。
       // 最後のコミットは、前のコミットと同じ回で走査される。
       const padding = "-".repeat(30_000);
@@ -151,10 +149,10 @@ describe("createGitleaksScanner", () => {
           { kind: "message", rule: "github-pat", line: 4, commit: head },
         ],
       });
-      // コミットを6つ作り、gitleaks を3回起こすので、並行して流すと、既定の5秒を超えることがある。
+      // コミットを6つ作り、betterleaks を3回起こすので、並行して流すと、既定の5秒を超えることがある。
     }, 20_000);
 
-    test("fails the scan when a single commit is larger than one gitleaks run takes", async () => {
+    test("fails the scan when a single commit is larger than one betterleaks run takes", async () => {
       const head = commit({ "a.txt": "a\n" }, `fix\n\n${"-".repeat(70_000)}`);
 
       expect(await scan(head)).toEqual({
@@ -165,7 +163,11 @@ describe("createGitleaksScanner", () => {
   });
 
   describe("scanText", () => {
-    function scanText(title: string, body: string, command = realGitleaks()) {
+    function scanText(
+      title: string,
+      body: string,
+      command = realBetterleaks(),
+    ) {
       return scanner(command).scanText({
         title,
         body,
@@ -208,19 +210,18 @@ describe("createGitleaksScanner", () => {
       });
     });
 
-    test("fails the scan when the body carries a file signature that makes gitleaks skip the input", async () => {
+    test("finds a secret in a body that carries a file signature", async () => {
       // `ustar` が、文の走査の入力の257バイト目に来る。題の後ろの空の行までが2バイト。
       const title = "t";
       const padding = "x".repeat(257 - CANARY_LINE_BYTES - title.length - 2);
 
-      expect(await scanText(title, `${padding}ustar\ntoken ${TOKEN}`)).toEqual({
-        kind: "failed",
-        detail: "gitleaks skipped part of the text to scan",
-      });
+      expect(
+        (await scanText(title, `${padding}ustar\ntoken ${TOKEN}`)).kind,
+      ).toBe("found");
     });
 
-    test("finds a secret near the end of a one-line body that fills a whole gitleaks run", async () => {
-      // 入力がちょうど 64 KiB になる本文。空の行がないので、gitleaks が入力を切れば値を見落とす。
+    test("finds a secret near the end of a one-line body that fills a whole betterleaks run", async () => {
+      // 入力がちょうど 64 KiB になる本文。空の行がないので、betterleaks が入力を切れば値を見落とす。
       const title = "feat: x";
       const tail = "-".repeat(40);
       const room = 65_536 - joinTexts([{ text: title }, { text: "" }]).length;
@@ -234,8 +235,8 @@ describe("createGitleaksScanner", () => {
       });
     });
 
-    test("fails the scan for a body that gitleaks would read in more than one fragment", async () => {
-      // gitleaks は入力を 100 KB ずつ読み、続きの最大 25 KB から空の行を探して切る。境目をまたぐ値は、見張りの行が両方出ても見落とされる。
+    test("fails the scan for a body that betterleaks would read in more than one fragment", async () => {
+      // Betterleaks は、125,000バイトの境目で入力を切る。境目をまたぐ値は、見張りの行が両方出ても見落とされる。
       const body = `${"-".repeat(124_900)}${TOKEN}${"-".repeat(30_000)}`;
 
       expect(await scanText("feat: x", body)).toEqual({
@@ -244,21 +245,26 @@ describe("createGitleaksScanner", () => {
       });
     });
 
-    test("finds a secret despite a gitleaks:allow comment", async () => {
-      expect(
-        (await scanText("feat: x", `token ${TOKEN} # gitleaks:allow`)).kind,
-      ).toBe("found");
-    });
+    test.each(["betterleaks:allow", "gitleaks:allow"])(
+      "finds a secret despite a %s comment",
+      async (marker) => {
+        expect(
+          (await scanText("feat: x", `token ${TOKEN} # ${marker}`)).kind,
+        ).toBe("found");
+      },
+    );
 
-    test("fails the scan when gitleaks cannot be started", async () => {
-      expect(await scanText("t", "b", join(root, "no-such-gitleaks"))).toEqual({
+    test("fails the scan when betterleaks cannot be started", async () => {
+      expect(
+        await scanText("t", "b", join(root, "no-such-betterleaks")),
+      ).toEqual({
         kind: "failed",
-        detail: "gitleaks could not be started",
+        detail: "betterleaks could not be started",
       });
     });
 
     test("removes its temporary folder", async () => {
-      const spy = join(root, "spy-gitleaks");
+      const spy = join(root, "spy-betterleaks");
       placeFakeCommand(spy, `pwd -P > "${root}/cwd"`);
 
       await scanText("t", "b", spy);

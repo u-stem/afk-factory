@@ -248,9 +248,9 @@ describe("idleStatus", () => {
       "action",
     ],
     [
-      "gitleaks missing",
+      "betterleaks missing",
       { idleReason: "leak_scanner_missing" },
-      "gitleaks を入れてください",
+      "betterleaks を入れてください",
       "action",
     ],
     [
@@ -361,7 +361,7 @@ describe("idleStatus", () => {
 describe("idleStatus and the notification title", () => {
   test.each([
     ["gh not logged in", "gh_not_logged_in"],
-    ["gitleaks missing", "leak_scanner_missing"],
+    ["betterleaks missing", "leak_scanner_missing"],
     ["gh missing", "gh_missing"],
     ["gh unexpected", "gh_unexpected"],
     ["gh token rejected", "gh_token_rejected"],

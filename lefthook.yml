@@ -16,9 +16,13 @@ pre-commit:
       priority: 4
       glob: "{*.ts,*.tsx,.dependency-cruiser.cjs,tsconfig.json}"
       run: bunx --bun depcruise --config .dependency-cruiser.cjs src
-    gitleaks:
+    betterleaks:
       priority: 5
-      run: mise exec -- gitleaks git --pre-commit --staged --redact
+      # Betterleaks は、コミット前の変更を自分では読まないので、git の差分を渡す。
+      # pipefail がないと、git の失敗が、空の差分として通ってしまう。
+      run: >-
+        bash -o pipefail -c 'git diff --cached --no-ext-diff --no-textconv --no-color --src-prefix=a/ --dst-prefix=b/
+        | mise exec -- betterleaks stdin --git-diff --config src/server/infrastructure/betterleaks/rules.toml --ignore-file .betterleaksignore --validate=false --analyze=false --redact'
 
 commit-msg:
   commands:

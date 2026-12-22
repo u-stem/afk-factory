@@ -7,8 +7,8 @@ export type Check = {
 
 // `bun run check` が流さない検査の名前。
 // test は、長くかかり、マシン全体で順番を待つので、別に流す。
-// gitleaks は、コミットのフックが流す(lefthook.yml)。
-const EXCLUDED_NAMES = ["test", "gitleaks"] as const;
+// betterleaks は、コミットのフックが流す(lefthook.yml)。
+const EXCLUDED_NAMES = ["test", "betterleaks"] as const;
 
 /**
  * ファクトリーの検査から、`bun run check` が流すものを選ぶ。
