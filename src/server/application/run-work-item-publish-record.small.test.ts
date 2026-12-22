@@ -21,6 +21,7 @@ import { NO_DEPENDENCY_CHECK } from "@/server/domain/added-dependencies";
 import type {
   PrePrReview,
   PrePrReviewFailureReason,
+  PrePrReviewSkipReason,
 } from "@/server/domain/pre-pr-review";
 import type { FinishedPrePrReviewFix } from "@/server/domain/pre-pr-review-fix";
 import type { ReviewReport } from "@/server/domain/pull-request-review";
@@ -279,15 +280,18 @@ describe("proseBeforeRecord", () => {
 });
 
 describe("factoryRecord with a review that did not finish", () => {
+  type Missing =
+    | { readonly outcome: "failed"; readonly reason: PrePrReviewFailureReason }
+    | { readonly outcome: "skipped"; readonly reason: PrePrReviewSkipReason };
+
   function recordWith(
-    reason: PrePrReviewFailureReason,
+    missing: Missing,
     options: { readonly head?: string; readonly revision?: boolean } = {},
   ): string {
     const review: PrePrReview = {
       runId: options.revision === true ? "run-0" : fakeContext(NOW).run.id,
       headSha: HEAD,
-      outcome: "failed",
-      reason,
+      ...missing,
       report: null,
       costUsd: 1,
       activeMs: 1000,
@@ -321,22 +325,31 @@ describe("factoryRecord with a review that did not finish", () => {
     ["no_report", "決まった形の報告が得られなかったため"],
     ["unreadable_record", "記録を読み込めず、理由は分かりません"],
   ] as const)("says in one line that it did not finish: %s", (reason, why) => {
-    expect(recordWith(reason).split("\n")).toContain(
+    expect(recordWith({ outcome: "failed", reason }).split("\n")).toContain(
       `PR 前のレビュー: 終えられませんでした（${why}）`,
     );
   });
 
   test("says nothing about a review of another head", () => {
-    expect(recordWith("time_cap", { head: "f".repeat(40) })).not.toContain(
-      "PR 前のレビュー",
-    );
+    expect(
+      recordWith(
+        { outcome: "failed", reason: "time_cap" },
+        { head: "f".repeat(40) },
+      ),
+    ).not.toContain("PR 前のレビュー");
   });
 
-  test("says nothing in the record that a revision writes, as with a skipped review", () => {
-    expect(recordWith("time_cap", { revision: true })).not.toContain(
-      "PR 前のレビュー",
-    );
-  });
+  test.each([
+    { outcome: "failed", reason: "time_cap" },
+    { outcome: "skipped", reason: "time_short" },
+  ] as const)(
+    "says nothing in the record that a revision writes: $outcome",
+    (missing) => {
+      expect(recordWith(missing, { revision: true })).not.toContain(
+        "PR 前のレビュー",
+      );
+    },
+  );
 });
 
 describe("factoryRecord with the fix of the review findings", () => {

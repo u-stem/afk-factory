@@ -1740,6 +1740,8 @@ function prePrReviewMissingLines(context: RunContext, head: string): string[] {
           `PR 前のレビュー: 行っていません（${prePrReviewReasonText(review.reason)}）`,
         ];
   }
+  // 読み戻せない記録は、理由の値を知らない失敗のほかに、報告を読めない、終えたレビューも含みうる(`readPrePrReview`)。
+  // どれかは見分けられない。失敗を見落とさせないよう、終えられなかったほうに寄せて書く。
   const why =
     review.reason === "unreadable_record"
       ? "記録を読み込めず、理由は分かりません"
