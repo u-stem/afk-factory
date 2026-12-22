@@ -96,7 +96,8 @@ const LABEL = "pattern judgement";
  *   起こした後の失敗(時間切れ、金額の上限、エージェントの失敗、読めない答え、拡張の食い違い)は、印を書いた後の失敗になる。
  *   ただし、動かした後に、利用の上限に当たったか、止める合図が出て、答えがないときと、起こす前に新しい作業の開始を止める頼みが来たときは、印を消す(`clearPatternJudged`)。判断を終えられなかっただけなので、次の回に判断し直す。
  *   印が書けなければ(文が変わった)、その項目は飛ばす。印を書いた項目は、選びを書かなくても、既定のパターンで着手する。判断し直すのは、文を直したか、やり直したときだけである。
- * - 答えを読めたら、所見と、項目の実行に効く上限(`readRunSettings`)から選んだパターンと理由と、判断の後の種別(`judgedKindOf`)を書く(`chooseRoutedPattern`)。書けなければ(判断の間に文が変わったか、人が選んだ)、答えを捨てる
+ * - 答えを読めたら、所見と、項目の実行に効く上限(`readRunSettings`)から選んだパターンと理由と、判断の後の種別(`judgedKindOf`)を書く(`chooseRoutedPattern`)。書けなければ(判断の間に人が文を変えたか、選んだ)、答えを捨てる。
+ *   Issue 以外の項目で、判断の間の更新が印を移したとき(MCP の入口の更新など)は、今の版に書く(`judgedVersionOf`)
  *
  * 判断は、サーバーで1つずつ流す。登録の前の確かめとは、別の印で流し、互いに断らない。
  * 判断の途中の項目は、`isJudging` で答える。判断を終えたら、`onSettled` で着手の確かめを急がせる。
@@ -278,7 +279,10 @@ async function routeOne(
         held ||
         (signal.aborted && result.kind !== "judged"))
     ) {
-      deps.workItems.clearPatternJudged(id, item.updatedAt);
+      deps.workItems.clearPatternJudged(
+        id,
+        judgedVersionOf(deps, item).updatedAt,
+      );
       return "unavailable";
     }
     if (
@@ -290,13 +294,14 @@ async function routeOne(
     }
     if (!marked) return "skipped";
     if (result.kind === "judged") {
-      // 判断の間に、文が変わったか、人が選んだときは、保存先が断る。答えは捨てる。
-      deps.workItems.chooseRoutedPattern(id, item.updatedAt, {
-        kind: judgedKindOf(item, result.answer.defectReport),
+      // 判断の間に、人が文を変えたか、パターンを選んだときは、保存先が断る。答えは捨てる。
+      const judged = judgedVersionOf(deps, item);
+      deps.workItems.chooseRoutedPattern(id, judged.updatedAt, {
+        kind: judgedKindOf(judged, result.answer.defectReport),
         // 上限は、実行が始めるときに読む値と同じく、項目のプロダクトの上書きを重ねる。
         pattern: routeOf(
           result.answer.findings,
-          readRunSettings(deps, item.effectiveProductId),
+          readRunSettings(deps, judged.effectiveProductId),
         ),
         reason: result.answer.reason,
       });
@@ -306,11 +311,27 @@ async function routeOne(
     deps.logError("Failed to judge the pattern of a work item", error);
     if (!marked) return "skipped";
     if (signal.aborted) {
-      deps.workItems.clearPatternJudged(id, item.updatedAt);
+      deps.workItems.clearPatternJudged(
+        id,
+        judgedVersionOf(deps, item).updatedAt,
+      );
       return "unavailable";
     }
     return "settled";
   }
+}
+
+// 判断の結果を書く先の、項目の版。
+// 判断の間の更新が、印を新しい更新日時へ移していれば(`patternMarkAfterUpdate`)、今の版を返す。
+// 印を移した更新は、判断をやり直させない。読んだときの版にだけ書くと、1回の判断が、結果を残さずに終わるため。
+// 人が文を変えたときは、印が移らないので、読んだときの版を返す。保存先が書き込みを断り、次の回に判断し直す。
+// Issue の項目は、いつも読んだときの版を返す。判断の間に更新されたら、答えを捨てる。
+function judgedVersionOf(deps: Deps, item: WorkItem): WorkItem {
+  if (item.source === "github_issue") return item;
+  const current = deps.workItems.findById(item.id);
+  return current?.patternJudgedAt?.getTime() === current?.updatedAt.getTime()
+    ? (current ?? item)
+    : item;
 }
 
 // エージェントが読む文。タイトルと説明だけを渡す。
