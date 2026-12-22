@@ -116,6 +116,7 @@ const RUN_COLUMNS = {
   extensionRepository: runs.extensionRepository,
   extensionSha: runs.extensionSha,
   pattern: runs.pattern,
+  commitSignature: runs.commitSignature,
   report: runs.report,
   reviewReport: runs.reviewReport,
   changeSummary: runs.changeSummary,

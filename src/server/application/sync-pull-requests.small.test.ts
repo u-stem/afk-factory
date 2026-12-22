@@ -157,6 +157,8 @@ type Options = {
   finished?: boolean;
   /** PR の参照を読んだ結果。`throw` なら例外を投げる。省くとエージェントのコミットだけ。 */
   read?: PullRequestCommits | "throw";
+  /** 作業項目の実行の署名。省くと、記録のない実行が1つ。 */
+  signatures?: readonly (string | null)[];
 };
 
 // マージされた PR だけが、読めたマージのコミットを持つ。
@@ -214,6 +216,11 @@ function setUp(options: Options = {}) {
       listInReview: () => options.runs ?? [run("run-1", "item-1", 7)],
       listRevising: () => options.revising ?? [],
       findById: (id) => options.byId?.[id],
+      listByWorkItem: (workItemId) =>
+        (options.signatures ?? [null]).map((commitSignature, index) => ({
+          ...run(`run-${index}`, workItemId, 7),
+          commitSignature,
+        })),
     },
     control: {
       canStop: () =>
@@ -613,6 +620,27 @@ describe("createSyncPullRequests", () => {
     await sync();
 
     expect(statuses[0]?.[3].run).toEqual({ humanCommitCount: 1 });
+  });
+
+  test("counts only the commits that have the signature of no run of the item", async () => {
+    const { sync, statuses } = setUp({
+      states: { 7: "merged" },
+      signatures: ["By: the new setting", null],
+      read: {
+        ok: true,
+        commits: [
+          AGENT_COMMIT,
+          { ...AGENT_COMMIT, message: "fix: a\n\nBy: the new setting" },
+          { ...AGENT_COMMIT, message: "fix: b\n\nBy: another setting" },
+          HUMAN_COMMIT,
+          { ...HUMAN_COMMIT, parentCount: 2 },
+        ],
+      },
+    });
+
+    await sync();
+
+    expect(statuses[0]?.[3].run).toEqual({ humanCommitCount: 2 });
   });
 
   test("forgets the config of the repository and asks to start when a setup pull request is merged", async () => {

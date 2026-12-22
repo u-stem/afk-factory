@@ -254,8 +254,8 @@ const FAILURES = {
         : `検証 \`${check}\` が、検証の中身を変えずに通ること`,
   },
   missing_trailer: {
-    label: "Co-Authored-By の行がないコミットが残りました",
-    passes: () => "エージェントのコミットに、決まった末尾の行が付くこと",
+    label: "署名のないコミットが残りました",
+    passes: () => "エージェントのコミットに、決まった署名が付くこと",
   },
 } as const satisfies Record<
   ImprovableFailureKind,

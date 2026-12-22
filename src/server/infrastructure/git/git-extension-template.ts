@@ -13,7 +13,6 @@ import type {
   ExtensionTemplate,
   TemplatePushAnswer,
 } from "@/server/application/ports/extension-template";
-import { COMMIT_TRAILER } from "@/server/domain/commit-signature";
 import {
   type GitIdentity,
   parseGitIdentity,
@@ -31,7 +30,7 @@ import {
 } from "@/server/infrastructure/process/spawn-command";
 
 // ひな形のコミットの題。手で作る手順(`docs/guide/repositories.md`)のコミットと同じにする。
-// 題の後に、ファクトリーが関わったことを示す末尾の行(`COMMIT_TRAILER`)を、別の段落として足す。
+// 題の後に、ファクトリーが関わったことを示す署名を、別の段落として足す。
 const COMMIT_SUBJECT = "chore: add the extension layout";
 
 // ひな形を置くブランチ。作った直後のリポジトリの既定のブランチ名は、利用者の GitHub の設定で変わるので、固定の名前で送る。
@@ -124,7 +123,7 @@ function failureDetail(
  * 一時フォルダは、システムの一時フォルダの下に、本人だけが読み書きできる権限で作り、どの結果でも消す。
  * コミットを作る git は、利用者の git の設定(名前、署名、フック、改行の変換、既定のブランチ名)を読まない。
  * 作者とコミッターは、`prepare` に渡された、利用者の名前とメールアドレスに決める。値は、呼ぶ側が先に読んで確かめる。ここでも、形を確かめ直す。
- * 題の後に、ファクトリーを共著者とする末尾の行(`COMMIT_TRAILER`)を書く。
+ * 題の後に、`prepare` に渡された署名を、そのまま書く。
  * ブランチは `main` に決める。
  * 送信は、ファクトリーのほかの送信と同じ道で認証する(`remote-auth.ts`)。gh のログインを、その1つのコマンドの間だけ git に貸す。
  * 作った直後の送信が、GitHub の側の遅れで断られたときは、一定の時間(`PUSH_RETRY_DELAY_MS`)を置いて、1度だけ送り直す。
@@ -189,6 +188,7 @@ export function createGitExtensionTemplate(options: {
     work: string,
     fullName: string,
     localEnv: Record<string, string>,
+    signature: string,
   ): Promise<string | undefined> {
     // `--template=` で、利用者の設定のテンプレートを写さない。テンプレートはフックを含みうるため。
     const init = await git(
@@ -213,7 +213,7 @@ export function createGitExtensionTemplate(options: {
         "--message",
         COMMIT_SUBJECT,
         "--message",
-        COMMIT_TRAILER,
+        signature,
       ],
       work,
       localEnv,
@@ -250,6 +250,7 @@ export function createGitExtensionTemplate(options: {
     files: readonly TemplateFile[],
     fullName: string,
     author: GitIdentity,
+    signature: string,
   ): Promise<TemplatePushAnswer> {
     if (!isFullName(fullName)) {
       return { ok: false, detail: `invalid repository name: ${fullName}` };
@@ -259,7 +260,12 @@ export function createGitExtensionTemplate(options: {
       // mkdtemp は、本人だけが読み書きできる(0700)フォルダを作る。
       work = mkdtempSync(join(tmpdir(), "afk-template-"));
       writeFiles(work, files);
-      const failure = await publish(work, fullName, localEnvOf(author));
+      const failure = await publish(
+        work,
+        fullName,
+        localEnvOf(author),
+        signature,
+      );
       return failure === undefined
         ? { ok: true }
         : { ok: false, detail: failure };
@@ -271,7 +277,7 @@ export function createGitExtensionTemplate(options: {
   }
 
   return {
-    prepare(author) {
+    prepare(author, signature) {
       const identity = parseGitIdentity(author.name, author.email);
       if (identity === undefined) {
         return { ok: false, detail: "invalid author of the template commit" };
@@ -280,7 +286,7 @@ export function createGitExtensionTemplate(options: {
         const files = readExtensionTemplate(options.directory, options.names);
         return {
           ok: true,
-          push: (fullName) => pushFiles(files, fullName, identity),
+          push: (fullName) => pushFiles(files, fullName, identity, signature),
         };
       } catch (error) {
         return { ok: false, detail: String(error) };

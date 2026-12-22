@@ -875,7 +875,7 @@ function withOmissions(
  *
  * @param context 検証を通った実行。
  * @param head 検証した先頭。
- * @returns コミットのメッセージ。本文と末尾の行を含む。
+ * @returns コミットのメッセージ。本文と署名を含む。
  */
 export async function commitMessagesOf(
   context: RunContext,

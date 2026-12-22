@@ -78,6 +78,26 @@ describe("the end of the failure detail under a run", () => {
     ]);
   });
 
+  // サーバーは、足りない署名を、何行あっても1行で書く(`run-work-item-verify.ts` の `signatureProblems`)。
+  test("keeps the output of the failed check above commits without a signature of several lines", () => {
+    const unsigned = `commits without the commit signature: ccccccc (the signature: ${JSON.stringify("a\nb\nc\nd\ne\nf\ng\nh\ni\nj")})`;
+    const lines = show([
+      run({
+        result: "failed",
+        failureKind: "checks_failed",
+        failedCheck: "test",
+        failureDetail: `check test failed:\n1 fail\n\n${unsigned}`,
+      }),
+    ]);
+
+    expect(lines.slice(-4)).toEqual([
+      "    通らなかった検証: test",
+      "    │ 1 fail",
+      "    │",
+      `    │ ${unsigned}`,
+    ]);
+  });
+
   test("prints the detail of a run that stopped to wait for input", () => {
     const lines = show([
       run({

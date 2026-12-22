@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test";
 
+import type { Run } from "@/server/application/ports/run-repository";
 import {
   BASE,
   BRANCH,
@@ -12,6 +13,7 @@ import {
   committedShas,
   verifyWithFixes,
 } from "@/server/application/run-work-item-verify";
+import type { RunKind } from "@/server/domain/run-kind";
 
 const NOW = new Date("2026-12-09T09:00:00.000Z");
 const SIGNED = { sha: HEAD, message: `feat: add search\n\n${TRAILER}` };
@@ -25,6 +27,7 @@ function setUp() {
         ...NO_GIT,
         currentBranch: async () => BRANCH,
         isClean: async () => true,
+        isAncestor: async () => true,
         branchHead: async () => HEAD,
         commitsBetween: async (fullName, from, to) => {
           ranges.push([fullName, from, to]);
@@ -44,6 +47,181 @@ describe("verifyWithFixes", () => {
 
     expect(ranges).toEqual([["acme/blog", BASE, HEAD]]);
   });
+});
+
+describe("verifyWithFixes with the signature of the run", () => {
+  const OWN = "Made by the factory\n\nReviewed-by: A";
+  const EARLIER = "By: the earlier setting";
+  const base = fakeContext(NOW).run;
+
+  // 直しの上限に達した実行にして、足りない署名を、すぐ失敗として返させる。
+  function verifyOf(
+    message: string,
+    options: {
+      readonly run?: Partial<Run>;
+      readonly runKind?: RunKind;
+      readonly others?: readonly Run[];
+      readonly fixCount?: number;
+    } = {},
+  ) {
+    const { context } = setUp();
+    const prompts: string[] = [];
+    const result = verifyWithFixes({
+      ...context,
+      deps: {
+        ...context.deps,
+        runs: {
+          ...context.deps.runs,
+          listByWorkItem: () => options.others ?? [],
+        },
+        git: {
+          ...context.deps.git,
+          commitsBetween: async () => [{ sha: HEAD, message }],
+        },
+      },
+      run: {
+        ...context.run,
+        fixCount: options.fixCount ?? 2,
+        commitSignature: OWN,
+        ...options.run,
+      },
+      runKind: options.runKind ?? { kind: "new" },
+      usage: { ...context.usage, budgetLeft: () => 100 },
+      session: {
+        ...context.session,
+        work: async (prompt) => {
+          prompts.push(prompt);
+          throw new Error("asked for a fix");
+        },
+      },
+    }).then(
+      () => "passed",
+      (error: unknown) => error,
+    );
+    return { result, prompts };
+  }
+
+  test.each([
+    ["every line", `feat: a\n\n${OWN}`],
+    ["no empty line", "feat: a\n\nMade by the factory\nReviewed-by: A"],
+  ])("passes a commit that has the signature (%s)", async (_case, message) => {
+    expect(await verifyOf(message).result).toBe("passed");
+  });
+
+  test.each([
+    ["only some of the lines", "feat: a\n\nMade by the factory"],
+    ["another order", "feat: a\n\nReviewed-by: A\nMade by the factory"],
+    ["inside a line", "feat: a\n\nMade by the factory\nReviewed-by: A B"],
+    ["the default line", `feat: a\n\n${TRAILER}`],
+  ])(
+    "stops at a commit without the whole signature (%s)",
+    async (_case, message) => {
+      expect(await verifyOf(message).result).toMatchObject({
+        kind: "missing_trailer",
+      });
+    },
+  );
+
+  test("writes every line of the signature in one line of the detail of the failure", async () => {
+    expect(await verifyOf("feat: a").result).toMatchObject({
+      message: `commits without the commit signature: ${HEAD.slice(0, 7)} (the signature: "Made by the factory\\n\\nReviewed-by: A")`,
+    });
+  });
+
+  test("shows every line of the signature to the agent in a tag", async () => {
+    const { result, prompts } = verifyOf("feat: a", { fixCount: 0 });
+    await result;
+
+    expect(prompts[0]).toEndWith(
+      `<commit-signature-nonce>\n${OWN}\n</commit-signature-nonce>`,
+    );
+  });
+
+  test("asks a run without a record for the default line", async () => {
+    const run = { commitSignature: null };
+
+    expect([
+      await verifyOf(`feat: a\n\n${TRAILER}`, { run }).result,
+      await verifyOf(`feat: a\n\n${OWN}`, { run }).result,
+    ]).toEqual([
+      "passed",
+      expect.objectContaining({ kind: "missing_trailer" }),
+    ]);
+  });
+
+  describe("in a continuation", () => {
+    const CONTINUED = {
+      run: { id: "run-3", attempt: 3, continuesRunId: "run-1" },
+      runKind: { kind: "continuation", continuesRunId: "run-1" },
+    } as const;
+    const earlier = (overrides: Partial<Run>): Run => ({
+      ...base,
+      id: "run-1",
+      attempt: 1,
+      originRunId: null,
+      continuesRunId: null,
+      commitSignature: EARLIER,
+      ...overrides,
+    });
+    const MESSAGE = `feat: a\n\n${EARLIER}`;
+
+    test.each<[string, Partial<Run>]>([
+      ["the run that owns the worktree", {}],
+      [
+        "an earlier continuation",
+        { id: "run-2", attempt: 2, continuesRunId: "run-1" },
+      ],
+    ])("passes a commit with the signature of %s", async (_case, overrides) => {
+      const { result } = verifyOf(MESSAGE, {
+        ...CONTINUED,
+        others: [earlier(overrides)],
+      });
+
+      expect(await result).toBe("passed");
+    });
+
+    test("passes the default line of an earlier run without a record", async () => {
+      const { result } = verifyOf(`feat: a\n\n${TRAILER}`, {
+        ...CONTINUED,
+        others: [earlier({ commitSignature: null })],
+      });
+
+      expect(await result).toBe("passed");
+    });
+
+    test.each<[string, Partial<Run>]>([
+      ["on another worktree", { id: "run-0" }],
+      ["that revised a pull request", { id: "run-2", originRunId: "run-1" }],
+      ["that started later", { attempt: 4 }],
+    ])("does not pass the signature of a run %s", async (_case, overrides) => {
+      const { result } = verifyOf(MESSAGE, {
+        ...CONTINUED,
+        others: [earlier(overrides)],
+      });
+
+      expect(await result).toMatchObject({ kind: "missing_trailer" });
+    });
+  });
+
+  test.each<[string, RunKind]>([
+    ["a new run", { kind: "new" }],
+    ["a revision", { kind: "revision", originRunId: "run-0" }],
+    [
+      "a redo of a document",
+      { kind: "gate_redo", continuesRunId: "run-0", document: "design" },
+    ],
+  ])(
+    "does not pass the signature of an earlier run in %s",
+    async (_case, runKind) => {
+      const { result } = verifyOf(`feat: a\n\n${EARLIER}`, {
+        run: { attempt: 2 },
+        runKind,
+        others: [{ ...base, attempt: 1, commitSignature: EARLIER }],
+      });
+
+      expect(await result).toMatchObject({ kind: "missing_trailer" });
+    },
+  );
 });
 
 describe("verifyWithFixes on a branch that has not moved", () => {

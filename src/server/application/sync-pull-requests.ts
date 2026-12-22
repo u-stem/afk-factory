@@ -26,7 +26,10 @@ import type { RepositoryConfigs } from "@/server/application/repository-configs"
 import type { RunControl } from "@/server/application/run-control";
 import { workTreePath } from "@/server/application/run-paths";
 import type { StartBlocks } from "@/server/application/start-blocks";
-import { countHumanCommits } from "@/server/domain/commit-signature";
+import {
+  commitSignatureOf,
+  countHumanCommits,
+} from "@/server/domain/commit-signature";
 import { waitsForPostMergeCi } from "@/server/domain/post-merge";
 import { pullRequestRunId, workTreeOwnerId } from "@/server/domain/run";
 import { isSetupKind } from "@/server/domain/work-item";
@@ -36,7 +39,7 @@ export type SyncPullRequests = () => Promise<void>;
 type SyncPullRequestsDeps = {
   readonly runs: Pick<
     RunRepository,
-    "listInReview" | "listRevising" | "findById"
+    "listInReview" | "listRevising" | "findById" | "listByWorkItem"
   >;
   /** 修正の実行の流れを止める。止められない区間(push の途中)の修正の実行は、その回は扱わない。 */
   readonly control: Pick<RunControl, "canStop" | "stop" | "isActive">;
@@ -401,7 +404,11 @@ async function countOnPullRequest(
       );
       return null;
     }
-    return countHumanCommits(read.commits);
+    // 設定の署名は、実行のたびに変わりうる。前の実行のコミットを人のものに数えないよう、項目のすべての実行の署名で見分ける。
+    const signatures = deps.runs
+      .listByWorkItem(run.workItemId)
+      .map(commitSignatureOf);
+    return countHumanCommits(read.commits, signatures);
   } catch (error) {
     deps.onError(error);
     return null;

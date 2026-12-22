@@ -3347,7 +3347,20 @@ describe("createStartNextWorkItem", () => {
         branch: "feature/afk-12-3",
         startedAt: NOW,
         pattern: "implementation",
+        commitSignature: DEFAULT_FACTORY_SETTINGS.commitSignature,
       },
+    ]);
+  });
+
+  test("records the signature of the settings in the run that it adds", async () => {
+    const { startNext, added } = setUp({
+      settings: { commitSignature: "By: the setting" },
+    });
+
+    await startNext();
+
+    expect(added.map((run) => run.commitSignature)).toEqual([
+      "By: the setting",
     ]);
   });
 
@@ -4945,6 +4958,7 @@ describe("change requests", () => {
           prUrl: "https://github.com/acme/web/pull/7",
           defaultBranch: "main",
           pattern: null,
+          commitSignature: DEFAULT_FACTORY_SETTINGS.commitSignature,
         },
         change: {
           at: NOW,
@@ -4967,6 +4981,20 @@ describe("change requests", () => {
     expect(world.revisions.map((started) => started.run.pattern)).toEqual([
       "design_first",
     ]);
+  });
+
+  test("records the signature of the settings, not of the run that made the pull request, in the revision run", async () => {
+    const world = setUp({
+      ...WITH_REQUEST,
+      origins: [{ ...ORIGIN, commitSignature: "By: the earlier setting" }],
+      settings: { commitSignature: "By: the setting" },
+    });
+
+    await world.startNext();
+
+    expect(
+      world.revisions.map((started) => started.run.commitSignature),
+    ).toEqual(["By: the setting"]);
   });
 
   test("adds no todo run and moves no other item", async () => {
@@ -6591,6 +6619,22 @@ describe("continuing a stop that a person answered", () => {
     ]);
   });
 
+  test("records the signature of the settings, not of the run that stopped, in the continuation run", async () => {
+    const world = setUp({
+      ...WITH_ANSWER,
+      itemRuns: {
+        "item-s": [{ ...STOPPED, commitSignature: "By: the earlier setting" }],
+      },
+      settings: { commitSignature: "By: the setting" },
+    });
+
+    await world.startNext();
+
+    expect(
+      world.continuations.map((started) => started.run.commitSignature),
+    ).toEqual(["By: the setting"]);
+  });
+
   test("launches the run that it added", async () => {
     const world = setUp(WITH_ANSWER);
 
@@ -6630,6 +6674,7 @@ describe("continuing a stop that a person answered", () => {
           startSha: SHA,
           defaultBranch: "main",
           pattern: null,
+          commitSignature: DEFAULT_FACTORY_SETTINGS.commitSignature,
         },
         change: {
           at: NOW,

@@ -1951,6 +1951,7 @@ const apiUseCases: ApiUseCases = {
       timeoutMs: TEMPLATE_PUSH_TIMEOUT_MS,
       registry,
     }),
+    settings: settingsRepository,
     link: setProductExtension,
     clock: systemClock,
     log: (message) => {

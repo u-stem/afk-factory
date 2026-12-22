@@ -340,10 +340,22 @@ describe.each(GATE_DOCUMENT_NAMES)(
         extensionRepository: "acme/ext",
         extensionSha: "e".repeat(40),
         pattern: PATTERNS[document],
+        commitSignature: DEFAULT_FACTORY_SETTINGS.commitSignature,
         continuesRunId: "run-1",
         startSha: "a".repeat(40),
         defaultBranch: "main",
       });
+    });
+
+    test("records the signature of the settings, not of the stopped run", async () => {
+      const { redo, written } = setUp({
+        run: { ...WAITING, commitSignature: "By: the earlier setting" },
+        settings: { commitSignature: "By: the setting" },
+      });
+
+      await redo("item-1", "run-1", INPUT);
+
+      expect(written[0]?.run.commitSignature).toBe("By: the setting");
     });
 
     test("keeps the worktree of the first run of the flow when the stopped run is a redo itself", async () => {

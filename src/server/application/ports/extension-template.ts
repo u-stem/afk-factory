@@ -27,7 +27,7 @@ export type TemplatePreparation =
  *
  * ひな形の中身は、afk-factory に同梱したファイルである(`templates/product-extension/`)。
  * 読むのは、決まったファイルだけで、1つでも足りないか、ほかのものがあれば、読めないものとする。
- * コミットの作者とコミッターは、利用者の git の名前とメールアドレスで、末尾にファクトリーを共著者とする行が付く。
+ * コミットの作者とコミッターは、利用者の git の名前とメールアドレスで、末尾に署名が付く。
  * 例外は投げない。ネットワークを使うので、push は数秒かかることがある。
  */
 export interface ExtensionTemplate {
@@ -35,6 +35,7 @@ export interface ExtensionTemplate {
    * 同梱のひな形を読む。リポジトリを作る前に呼び、読めなければ何も作らない。要求のたびに読み直す。
    *
    * @param author コミットの作者とコミッターにする、利用者の git の名前とメールアドレス。受ける形でなければ、読めないものとする。
+   * @param signature コミットの末尾に付ける署名。作る時点の設定の値を渡す。
    */
-  prepare(author: GitIdentity): TemplatePreparation;
+  prepare(author: GitIdentity, signature: string): TemplatePreparation;
 }

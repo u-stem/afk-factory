@@ -18,7 +18,10 @@ import { z } from "zod";
 
 import { readinessPrompt } from "@/server/application/work-item-readiness-prompts";
 import { UNREADABLE } from "@/server/domain/ci-exposure";
-import { COMMIT_TRAILER } from "@/server/domain/commit-signature";
+import {
+  COMMIT_TRAILER,
+  hasCommitSignature,
+} from "@/server/domain/commit-signature";
 import { EXTENSION_TEMPLATE_FILES } from "@/server/domain/extension-repository";
 import { READINESS_FORMAT } from "@/server/infrastructure/agent/readiness";
 import { createGhCiExposure } from "@/server/infrastructure/gh/gh-ci-exposure";
@@ -127,11 +130,66 @@ async function exitCode(
 }
 
 describe("fake claude", () => {
-  // 偽の claude は単体のスクリプトで、ドメインの定数を読めない。コミットの末尾の行が、検証の求める行とずれないよう、写しを突き合わせる。
-  test("commits with the trailer that the verification requires", () => {
-    expect(
-      readFileSync(join(import.meta.dir, "fake-claude.ts"), "utf8"),
-    ).toContain(`"${COMMIT_TRAILER}"`);
+  // 本物の git で、偽の claude に1回だけ作業させ、できたコミットのメッセージを返す。
+  async function commitMessage(settings: object | undefined): Promise<string> {
+    const realGit = Bun.which("git");
+    if (realGit === null) throw new Error("git is not on the PATH");
+    const real = await writeFakes(join(root, "real"), realGit);
+    const env = {
+      ...process.env,
+      PATH: `${real.bin}:${process.env.PATH ?? ""}`,
+    };
+    const work = join(root, "work");
+    mkdirSync(work);
+    writeFileSync(join(work, "fake-agent.json"), '{"mode":"commit"}');
+    const mcpConfig = join(root, "mcp.json");
+    writeFileSync(mcpConfig, '{"mcpServers":{}}');
+    const settingsFile = join(root, "settings.json");
+    if (settings !== undefined) {
+      writeFileSync(settingsFile, JSON.stringify(settings));
+    }
+    const git = (...args: string[]) =>
+      Bun.spawnSync([join(real.bin, "git"), ...args], { cwd: work, env });
+    git("init", "--quiet");
+    const child = Bun.spawn(
+      [
+        join(real.bin, "claude"),
+        "-p",
+        "--output-format",
+        "stream-json",
+        "--verbose",
+        "--permission-mode",
+        "dontAsk",
+        "--tools",
+        "Bash",
+        "--mcp-config",
+        mcpConfig,
+        ...(settings === undefined ? [] : ["--settings", settingsFile]),
+        "--",
+        "Do the work.",
+      ],
+      { stdout: "ignore", stderr: "inherit", cwd: work, env },
+    );
+    await child.exited;
+    return git("log", "-1", "--format=%B").stdout.toString();
+  }
+
+  test.each([
+    ["the default signature", COMMIT_TRAILER],
+    ["several lines", "Made by the factory\n\nReviewed-by: A"],
+  ])(
+    "commits with the signature of the settings file (%s)",
+    async (_case, signature) => {
+      const message = await commitMessage({
+        attribution: { commit: signature, pr: "" },
+      });
+
+      expect(hasCommitSignature(message, signature)).toBe(true);
+    },
+  );
+
+  test("commits without a signature when no settings file is given", async () => {
+    expect((await commitMessage(undefined)).trim()).toBe("偽の claude の変更");
   });
 });
 
@@ -1025,7 +1083,7 @@ describe("wrappers used by the creation of an extension repository", () => {
       env,
       timeoutMs: 20_000,
       sleep: async () => undefined,
-    }).prepare({ name: "Reviewer", email: "r@example.com" });
+    }).prepare({ name: "Reviewer", email: "r@example.com" }, COMMIT_TRAILER);
     if (!prepared.ok) throw new Error(prepared.detail);
     const pushed = await prepared.push(created.fullName);
     const found = await createGhRepositories({

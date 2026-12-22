@@ -83,18 +83,21 @@ export interface ExtensionStore {
    * @param runDir 実行の場所の絶対パス。
    * @param merged 重ねた拡張。
    * @param sources プロダクトの拡張とリポジトリの拡張の、skill とサブエージェントの中身を読む元。
+   * @param signature エージェントのコミットに付けさせる署名。この実行の署名(`commitSignatureOf`)を渡す。設定の `attribution.commit` に書く。
    * @returns 書いたフォルダと、起動時に現れるはずの値と、渡した拡張の記録。
    */
   write(
     runDir: string,
     merged: MergedExtensions,
     sources: ExtensionSources,
+    signature: string,
   ): Promise<WrittenExtensions>;
 
   /**
    * リポジトリを持たない起動のために、本体だけの拡張のファイルを、`ext/` に書く。
    *
    * 書き方と検証は `write` と同じで、本体が同梱したファイルだけを使う。skill は同梱のフォルダから写す。
+   * 起動はコミットしないので、署名は受け取らず、設定には既定の行(`COMMIT_TRAILER`)を書く。
    * 元のリポジトリがないので、本体の skill 以外の部品(プロダクトとリポジトリの skill、サブエージェント、フック)を持つ拡張は、書かずに例外を投げる。
    *
    * @param runDir 場所の絶対パス。

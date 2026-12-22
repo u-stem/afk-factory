@@ -595,6 +595,8 @@ function setUp(options: Options = {}) {
   const written: MergedExtensions[] = [];
   const mcpTargets: { id: string; repository: string }[] = [];
   const sources: ExtensionSources[] = [];
+  // 拡張の設定に書かせた、コミットの署名。
+  const signatures: string[] = [];
   const productReads: [string, string][] = [];
   const logged: [string, unknown][] = [];
   const worktrees: string[] = [];
@@ -1014,7 +1016,8 @@ function setUp(options: Options = {}) {
     extensions: {
       write:
         options.writeExtensions ??
-        (async (runDir, merged, writeSources) => {
+        (async (runDir, merged, writeSources, signature) => {
+          signatures.push(signature);
           written.push(merged);
           sources.push(writeSources);
           return {
@@ -1230,6 +1233,7 @@ function setUp(options: Options = {}) {
     written,
     mcpTargets,
     sources,
+    signatures,
     productReads,
     logged,
     worktrees,
@@ -2041,7 +2045,7 @@ describe("createRunWorkItem", () => {
         [
           "the worktree has uncommitted changes",
           "check test failed:\ntest error",
-          `commits without the line "${TRAILER}": ccccccc`,
+          `commits without the commit signature: ccccccc (the signature: "${TRAILER}")`,
         ].join("\n\n"),
       );
     });
@@ -8815,6 +8819,43 @@ describe("createRunWorkItem", () => {
         world.readPaths.filter((path) => path.endsWith("docs/pr.md")),
       ).toEqual([]);
     });
+  });
+
+  describe("a resumed run after the signature setting changed", () => {
+    const SIGNATURE = "Made by the factory\n\nReviewed-by: A";
+    const settings = { commitSignature: "By: the new setting" };
+
+    test.each([
+      ["its record", SIGNATURE, SIGNATURE],
+      ["the default line without a record", null, TRAILER],
+    ])(
+      "asks the agent for the signature of %s",
+      async (_case, commitSignature, expected) => {
+        const world = setUp({ run: { ...RESUMED, commitSignature }, settings });
+
+        await world.start();
+
+        expect(world.signatures).toEqual([expected]);
+      },
+    );
+
+    test.each([
+      ["its record", SIGNATURE, SIGNATURE],
+      ["the default line without a record", null, TRAILER],
+    ])(
+      "passes the checks with the signature of %s",
+      async (_case, commitSignature, signature) => {
+        const world = setUp({
+          run: { ...RESUMED, commitSignature },
+          settings,
+          commits: [[{ ...SIGNED_COMMIT, message: `feat: a\n\n${signature}` }]],
+        });
+
+        await world.start();
+
+        expect(world.latest().result).toBe("succeeded");
+      },
+    );
   });
 
   describe("a continuation run", () => {

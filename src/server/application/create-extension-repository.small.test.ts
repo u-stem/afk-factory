@@ -13,6 +13,10 @@ import {
   EXTENSION_REPOSITORY_CREATION_LIMIT,
   EXTENSION_REPOSITORY_WINDOW_MS,
 } from "@/server/domain/extension-repository";
+import {
+  DEFAULT_FACTORY_SETTINGS,
+  type FactorySettings,
+} from "@/server/domain/factory-settings";
 import type { GitIdentity } from "@/server/domain/git-identity";
 import type { Product } from "@/server/domain/product";
 import type { GithubRepository } from "@/server/domain/repository-access";
@@ -64,6 +68,8 @@ type Options = {
   gate?: Promise<void>;
   /** 新しい作業の開始を止めているか。テストが `active` を書き換えると、途中で止める頼みが来たことになる。 */
   hold?: { active: boolean };
+  /** 既定と違う設定。 */
+  settings?: Partial<FactorySettings>;
   /** 利用者の git の名前を読んだときに呼ぶ。読む間に、止める頼みが来るなどを起こす。 */
   onIdentity?: () => void;
 };
@@ -84,6 +90,7 @@ function setUp(options: Options = {}) {
   // 利用者の名前を読むことと、gh で作ることの、前後を確かめるための記録。
   const order: string[] = [];
   const authors: GitIdentity[] = [];
+  const signatures: string[] = [];
   const logs: string[] = [];
   const linkCalls: Parameters<SetProductExtension>[] = [];
   const state = { now: NOW };
@@ -117,7 +124,8 @@ function setUp(options: Options = {}) {
       },
     },
     template: {
-      prepare: (author) => {
+      prepare: (author, signature) => {
+        signatures.push(signature);
         if (throws.includes("prepare"))
           throw options.failure ?? new Error("prepare boom");
         authors.push(author);
@@ -134,6 +142,9 @@ function setUp(options: Options = {}) {
         };
       },
     },
+    settings: {
+      get: () => ({ ...DEFAULT_FACTORY_SETTINGS, ...options.settings }),
+    },
     link: async (...call) => {
       events.push("link");
       if (throws.includes("link"))
@@ -144,8 +155,20 @@ function setUp(options: Options = {}) {
     clock: { now: () => state.now },
     log: (message) => logs.push(message),
   });
-  return { run, events, order, authors, logs, linkCalls, state };
+  return { run, events, order, authors, signatures, logs, linkCalls, state };
 }
+
+describe("createCreateExtensionRepository with a changed signature", () => {
+  test("signs the template commit with the signature of the settings", async () => {
+    const { run, signatures } = setUp({
+      settings: { commitSignature: "By: the setting" },
+    });
+
+    await run("product-a", { name: "blog-extension" });
+
+    expect(signatures).toEqual(["By: the setting"]);
+  });
+});
 
 describe("createCreateExtensionRepository while the factory holds new work", () => {
   test("refuses with factory_held", async () => {

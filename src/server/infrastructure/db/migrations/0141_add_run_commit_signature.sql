@@ -1,0 +1,1 @@
+ALTER TABLE `runs` ADD `commit_signature` text;

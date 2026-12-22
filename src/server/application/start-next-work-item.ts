@@ -1257,6 +1257,8 @@ function continueRun(
       extensionSha: stopped.extensionSha,
       // 連なりの最初の実行のパターンを引き継ぐ。止まった実行が続きの実行でも、最初の実行の値を写してあるので同じである。
       pattern: stopped.pattern ?? null,
+      // 署名は、止まった実行から写さず、今の設定の値にする。止まった実行の署名のコミットは、検証が通す。
+      commitSignature: deps.settings.get().commitSignature,
     },
     change: {
       at: startedAt,
@@ -1340,6 +1342,8 @@ function reviseRun(deps: StartNextDeps, candidate: RevisionCandidate): boolean {
       extensionSha: origin.extensionSha,
       // PR を作った実行のパターンを写す。修正の実行は、その実行と同じ工程の続きである。
       pattern: origin.pattern ?? null,
+      // 署名は、PR を作った実行から写さず、今の設定の値にする。
+      commitSignature: deps.settings.get().commitSignature,
     },
     change: {
       at: startedAt,
@@ -2014,6 +2018,8 @@ async function start(
     extensionSha: item.source === "audit" ? null : (checked?.sha ?? null),
     // 項目のパターンは、実行の間に選び直せるので、始めるときの値を実行に写す。実行の工程は、実行のパターンで決まる。
     pattern: patternOf(item),
+    // 署名の設定は、実行の間に変えられるので、始めるときの値を実行に写す。
+    commitSignature: deps.settings.get().commitSignature,
   });
   if (
     !deps.workItems.setStatus(item.id, "todo", "running", {

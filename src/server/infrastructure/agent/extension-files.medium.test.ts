@@ -14,6 +14,7 @@ import { dirname, join } from "node:path";
 import { ExtensionWriteError } from "@/server/application/ports/extension-store";
 import type { GitWorkspace } from "@/server/application/ports/git-workspace";
 import { existingInstructionPath } from "@/server/domain/claude-md";
+import { COMMIT_TRAILER } from "@/server/domain/commit-signature";
 import {
   type MergedExtensions,
   mergeExtensions,
@@ -1379,12 +1380,21 @@ async function mergedWithExtra(
   return { merged: merged.value, sha };
 }
 
-function writeExtensions(merged: MergedExtensions, sha: string) {
-  return createExtensionStore().write(runDir, merged, {
-    git,
-    product: null,
-    repository: { fullName: FULL_NAME, sha },
-  });
+function writeExtensions(
+  merged: MergedExtensions,
+  sha: string,
+  signature = COMMIT_TRAILER,
+) {
+  return createExtensionStore().write(
+    runDir,
+    merged,
+    {
+      git,
+      product: null,
+      repository: { fullName: FULL_NAME, sha },
+    },
+    signature,
+  );
 }
 
 // 失敗する Promise の、エラーの文を返す。
@@ -1451,6 +1461,17 @@ describe("createExtensionStore", () => {
         pr: "",
       },
       disableSkillShellExecution: true,
+    });
+  });
+
+  test("writes a signature of several lines as it is", async () => {
+    const { merged, sha } = await mergedWith({ "README.md": "x" });
+    const signature = "Made by the factory\n\n# Reviewed-by: A";
+
+    await writeExtensions(merged, sha, signature);
+
+    expect(JSON.parse(await readText("settings.json"))).toMatchObject({
+      attribution: { commit: signature },
     });
   });
 
@@ -1852,11 +1873,16 @@ describe("createExtensionStore", () => {
       });
       const failing: GitWorkspace = { ...git, readFile: async () => undefined };
 
-      const written = await createExtensionStore().write(runDir, merged, {
-        git: failing,
-        product: null,
-        repository: { fullName: FULL_NAME, sha },
-      });
+      const written = await createExtensionStore().write(
+        runDir,
+        merged,
+        {
+          git: failing,
+          product: null,
+          repository: { fullName: FULL_NAME, sha },
+        },
+        COMMIT_TRAILER,
+      );
 
       expect(
         written.record.filter((entry) => entry.kind === "skipped"),
@@ -1879,11 +1905,16 @@ describe("createExtensionStore", () => {
         readFile: async () => "---\nname: [a]\n---\n",
       };
 
-      const written = await createExtensionStore().write(runDir, merged, {
-        git: changed,
-        product: null,
-        repository: { fullName: FULL_NAME, sha },
-      });
+      const written = await createExtensionStore().write(
+        runDir,
+        merged,
+        {
+          git: changed,
+          product: null,
+          repository: { fullName: FULL_NAME, sha },
+        },
+        COMMIT_TRAILER,
+      );
 
       expect(written.expected.skills).toEqual([]);
     });
@@ -1897,11 +1928,16 @@ describe("createExtensionStore", () => {
         readFile: async () => "---\ntools: [a, 5]\n---\n",
       };
 
-      const written = await createExtensionStore().write(runDir, merged, {
-        git: changed,
-        product: null,
-        repository: { fullName: FULL_NAME, sha },
-      });
+      const written = await createExtensionStore().write(
+        runDir,
+        merged,
+        {
+          git: changed,
+          product: null,
+          repository: { fullName: FULL_NAME, sha },
+        },
+        COMMIT_TRAILER,
+      );
 
       expect(written.expected.agents).toEqual([]);
     });
@@ -2104,11 +2140,16 @@ describe("createExtensionStore", () => {
       productSha: string,
       sha: string,
     ) {
-      return createExtensionStore().write(runDir, merged, {
-        git,
-        product: { fullName: PRODUCT_NAME, sha: productSha },
-        repository: { fullName: FULL_NAME, sha },
-      });
+      return createExtensionStore().write(
+        runDir,
+        merged,
+        {
+          git,
+          product: { fullName: PRODUCT_NAME, sha: productSha },
+          repository: { fullName: FULL_NAME, sha },
+        },
+        COMMIT_TRAILER,
+      );
     }
 
     test("copies a skill of the product from the extension repository", async () => {
@@ -2525,6 +2566,7 @@ describe("createExtensionStore", () => {
               runDir,
               { ...merged, hooks: true },
               { git, product: null, repository: { fullName: FULL_NAME, sha } },
+              COMMIT_TRAILER,
             ),
           ),
         ).toContain("Cannot read hooks from the product stage");
@@ -2539,11 +2581,16 @@ describe("createExtensionStore", () => {
 
       expect(
         await failureMessage(
-          createExtensionStore().write(runDir, merged, {
-            git,
-            product: null,
-            repository: { fullName: FULL_NAME, sha },
-          }),
+          createExtensionStore().write(
+            runDir,
+            merged,
+            {
+              git,
+              product: null,
+              repository: { fullName: FULL_NAME, sha },
+            },
+            COMMIT_TRAILER,
+          ),
         ),
       ).toContain("Cannot read agent reviewer from the product stage");
     });

@@ -1047,9 +1047,18 @@ function discard(
  */
 export function createExtensionStore(): ExtensionStore {
   return {
-    async write(runDir, merged, sources): Promise<WrittenExtensions> {
+    async write(
+      runDir,
+      merged,
+      sources,
+      signature,
+    ): Promise<WrittenExtensions> {
       assertNoCollisions(merged);
-      const { dir, pluginDir } = await writeBaseWithPlugin(runDir, merged);
+      const { dir, pluginDir } = await writeBaseWithPlugin(
+        runDir,
+        merged,
+        signature,
+      );
       const dropped: Dropped[] = [];
       for (const item of merged.skills) {
         const note = discard(
@@ -1080,7 +1089,11 @@ export function createExtensionStore(): ExtensionStore {
     async writeBundled(runDir, merged): Promise<WrittenExtensions> {
       assertBundledOnly(merged);
       assertNoCollisions(merged);
-      const { dir, pluginDir } = await writeBaseWithPlugin(runDir, merged);
+      const { dir, pluginDir } = await writeBaseWithPlugin(
+        runDir,
+        merged,
+        COMMIT_TRAILER,
+      );
       for (const item of merged.skills) copyBundledSkill(pluginDir, item);
       return written(dir, expectedInit(merged, []), merged.record);
     },
@@ -1132,8 +1145,9 @@ function written(
 async function writeBaseWithPlugin(
   runDir: string,
   merged: MergedExtensions,
+  signature: string,
 ): Promise<{ readonly dir: string; readonly pluginDir: string }> {
-  const dir = await writeBase(runDir, merged);
+  const dir = await writeBase(runDir, merged, signature);
   const pluginDir = join(dir, "plugin");
   await Bun.write(
     join(pluginDir, ".claude-plugin", "plugin.json"),
@@ -1147,13 +1161,14 @@ async function writeBaseWithPlugin(
 async function writeBase(
   runDir: string,
   merged: MergedExtensions,
+  signature: string,
 ): Promise<string> {
   const dir = join(runDir, "ext");
   rmSync(dir, { recursive: true, force: true });
   await Bun.write(join(dir, "instructions.md"), merged.instructions);
   await Bun.write(join(dir, SHELL_ENV_FILE), FACTORY_SHELL_ENV);
   await Bun.write(join(dir, READ_GUARD_SCRIPT_FILE), FACTORY_READ_GUARD);
-  await writeSettings(dir, merged);
+  await writeSettings(dir, merged, signature);
   await Bun.write(
     join(dir, "mcp.json"),
     JSON.stringify({ mcpServers: merged.mcpServers }, null, 2),
@@ -1184,11 +1199,12 @@ async function writeBase(
 async function writeSettings(
   dir: string,
   merged: MergedExtensions,
+  signature: string,
 ): Promise<void> {
   const settings = {
     permissions: { allow: merged.allow, deny: merged.deny },
-    // 末尾の行は指示には書かない。二重に付くのを防ぐため。
-    attribution: { commit: COMMIT_TRAILER, pr: "" },
+    // 署名は指示には書かない。二重に付くのを防ぐため。
+    attribution: { commit: signature, pr: "" },
     // skill の本文の `` !`コマンド` `` を、動かさない。呼び出されたときに、道具の呼び出しの外で、ホストのコマンドが動くため。
     // どの段の skill にも効く。コマンドを動かすには、プロダクトの拡張のフックを使う。
     disableSkillShellExecution: true,
