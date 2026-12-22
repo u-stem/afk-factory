@@ -9,7 +9,7 @@ import { GATE_DOCUMENT_TEXTS } from "@/shared/gate-document-text";
 export const FAILURE_TEXTS = {
   setup_failed: "準備のコマンドが通りませんでした",
   checks_failed: "検証が通りませんでした",
-  missing_trailer: "Co-Authored-By の行がないコミットが残りました",
+  missing_trailer: "署名のないコミットが残りました",
   no_commits: "エージェントが何もコミットしませんでした",
   time_exceeded: "時間の上限に達しました",
   budget_exceeded: "金額の上限に達しました",

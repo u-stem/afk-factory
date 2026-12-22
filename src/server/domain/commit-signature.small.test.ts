@@ -5,8 +5,8 @@ import {
   COMMIT_TRAILER,
   commitSignatureOf,
   countHumanCommits,
+  hasAnyCommitSignature,
   hasCommitSignature,
-  hasCommitTrailer,
   normalizeCommitSignature,
 } from "@/server/domain/commit-signature";
 
@@ -35,7 +35,7 @@ describe("COMMIT_TRAILER", () => {
   });
 });
 
-describe("hasCommitTrailer", () => {
+describe("hasCommitSignature with the default signature", () => {
   test.each([
     ["the trailer as the last line", SIGNED, true],
     [
@@ -53,7 +53,7 @@ describe("hasCommitTrailer", () => {
   ])(
     "says whether the message has the trailer line (%s)",
     (_case, message, expected) => {
-      expect(hasCommitTrailer(message)).toBe(expected);
+      expect(hasCommitSignature(message, COMMIT_TRAILER)).toBe(expected);
     },
   );
 });
@@ -86,9 +86,42 @@ describe("countHumanCommits", () => {
   ] as const)(
     "counts the commits a person added (%s)",
     (_case, commits, expected) => {
-      expect(countHumanCommits(commits)).toBe(expected);
+      expect(countHumanCommits(commits, [COMMIT_TRAILER])).toBe(expected);
     },
   );
+
+  const CHANGED = "Made by the factory\n\nReviewed-by: A";
+
+  test("counts no commit with a signature from before or after a change of the setting", () => {
+    expect(
+      countHumanCommits(
+        [
+          { parentCount: 1, message: SIGNED },
+          { parentCount: 1, message: `fix: a\n\n${CHANGED}` },
+        ],
+        [CHANGED, COMMIT_TRAILER],
+      ),
+    ).toBe(0);
+  });
+
+  test("counts a commit that has only a part of a signature", () => {
+    expect(
+      countHumanCommits(
+        [{ parentCount: 1, message: "fix: a\n\nMade by the factory" }],
+        [CHANGED, COMMIT_TRAILER],
+      ),
+    ).toBe(1);
+  });
+});
+
+describe("hasAnyCommitSignature", () => {
+  test.each([
+    ["one of them", ["By: B", COMMIT_TRAILER], true],
+    ["none of them", ["By: B", "By: C"], false],
+    ["no signature to look for", [], false],
+  ])("looks for each signature (%s)", (_case, signatures, expected) => {
+    expect(hasAnyCommitSignature(SIGNED, signatures)).toBe(expected);
+  });
 });
 
 describe("normalizeCommitSignature", () => {

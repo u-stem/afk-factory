@@ -4,6 +4,7 @@ import { join } from "node:path";
 
 import { placeFakeCommand } from "@tools/test-support/fake-command.test-support";
 
+import { COMMIT_TRAILER } from "@/server/domain/commit-signature";
 import {
   cloneDir,
   commit,
@@ -58,6 +59,7 @@ describe("sealMerge", () => {
         target,
         defaultBranch: "trunk",
         branch: "feature",
+        signature: COMMIT_TRAILER,
         author: { name: USER.name, email: USER.email },
         at: AT,
       },
@@ -91,6 +93,17 @@ describe("sealMerge", () => {
 
     expect(inClone("log", "-1", "--format=%B", sealed)).toBe(
       "Merge branch 'trunk' into feature\n\nCo-Authored-By: afk-factory <noreply@afk-factory.invalid>\n\n",
+    );
+  });
+
+  test("writes a signature of several lines as it is", async () => {
+    const { git, input } = await resolved();
+    const signature = "Made by the factory\n\n# Reviewed\n  by: A";
+
+    const sealed = await git.sealMerge(FULL_NAME, { ...input, signature });
+
+    expect(inClone("log", "-1", "--format=%B", sealed)).toBe(
+      `Merge branch 'trunk' into feature\n\n${signature}\n\n`,
     );
   });
 
@@ -366,6 +379,7 @@ describe("the pull request after a conflict resolution", () => {
       target,
       defaultBranch: "trunk",
       branch: "feature",
+      signature: COMMIT_TRAILER,
       author: { name: USER.name, email: USER.email },
       at: new Date("2026-12-10T09:30:00.000Z"),
     });

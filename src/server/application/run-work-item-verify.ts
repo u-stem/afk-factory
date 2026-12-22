@@ -16,13 +16,15 @@ import {
   type VerifiedConfig,
 } from "@/server/application/run-work-item-verification";
 import {
-  COMMIT_TRAILER,
-  hasCommitTrailer,
+  commitSignatureOf,
+  hasAnyCommitSignature,
 } from "@/server/domain/commit-signature";
 import { FIX_LIMITS } from "@/server/domain/fix-limits";
 import {
   FIX_NOT_STARTED_DETAIL_PREFIX,
+  isRevision,
   NO_COMMITS_DETAIL,
+  workTreeOwnerId,
 } from "@/server/domain/run";
 import { SHORT_SHA_LENGTH } from "@/server/domain/short-sha";
 import { toSingleLine } from "@/server/domain/untrusted-text";
@@ -32,7 +34,7 @@ type Commit = Awaited<
   ReturnType<RunContext["deps"]["git"]["commitsBetween"]>
 >[number];
 
-// エージェントに直させる回数の上限。検証のコマンドと末尾の行と衝突の印を合わせて数える。整形だけの直しは数えない(`FIX_LIMITS.formatRounds`)。
+// エージェントに直させる回数の上限。検証のコマンドと署名と衝突の印を合わせて数える。整形だけの直しは数えない(`FIX_LIMITS.formatRounds`)。
 export const MAX_FIXES = 2;
 
 // 衝突の印が残るファイルを、エージェントに渡す数の上限。超えた分は、直した後の検証で、また見つかる。
@@ -386,7 +388,7 @@ async function conflictMarkerProblems(
   ];
 }
 
-// 問題を、失敗の種類を決める順に並べる。残った衝突の印、コミットしていない変更、通らない検証、末尾の行のないコミットの順。
+// 問題を、失敗の種類を決める順に並べる。残った衝突の印、コミットしていない変更、通らない検証、署名のないコミットの順。
 // 衝突の印を先に置く。印が残る原因は、印そのものだからである。印があれば、検証のコマンドも通らないことが多い。
 // 検証のコマンドは、整形でない検証が最初に通らなかったところで止める(`runChecks`)。
 async function findProblems(
@@ -417,18 +419,52 @@ async function findProblems(
     config = context.config;
     problems.push(...(await runChecks(context, config.checks)));
   }
-  const unsigned = commits.filter(
-    (commit) => !hasCommitTrailer(commit.message),
-  );
-  if (unsigned.length > 0) {
-    problems.push({
-      kind: "missing_trailer",
-      detail: `commits without the line "${COMMIT_TRAILER}": ${unsigned
-        .map((commit) => commit.sha.slice(0, SHORT_SHA_LENGTH))
-        .join(", ")}`,
-    });
-  }
+  problems.push(...signatureProblems(context, commits));
   return { problems, config };
+}
+
+// 署名のないコミットを探す。直させる署名は、この実行のものだけを示す。
+// 署名は利用者が決めた文なので、直させる文では、区切りの中だけで渡す。
+function signatureProblems(
+  context: RunContext,
+  commits: readonly Commit[],
+): Problem[] {
+  const accepted = acceptedSignatures(context);
+  const unsigned = commits
+    .filter((commit) => !hasAnyCommitSignature(commit.message, accepted))
+    .map((commit) => commit.sha.slice(0, SHORT_SHA_LENGTH))
+    .join(", ");
+  if (unsigned === "") return [];
+  const signature = commitSignatureOf(context.run);
+  return [
+    {
+      kind: "missing_trailer",
+      detail: `commits without the commit signature: ${unsigned}\nthe signature:\n${signature}`,
+      fix: {
+        detail: `commits without the commit signature: ${unsigned}. End the message of each of them with every line in the commit-signature tag below, as whole lines, in the same order, with no other line between them`,
+        signature,
+      },
+    },
+  ];
+}
+
+// 検証を通す署名。実行を始めたときに記録した、その実行の署名である。
+// 続きの実行の範囲は、止まる前の実行のコミットを含む。止まっている間に設定が変わっても通るよう、同じ作業のフォルダの前の実行の署名も通す。
+// 修正の実行の範囲は、自分が足したコミットだけなので、前の実行の署名は通さない。
+function acceptedSignatures(context: RunContext): readonly string[] {
+  const { deps, run, runKind } = context;
+  const own = commitSignatureOf(run);
+  if (runKind.kind !== "continuation") return [own];
+  const owner = workTreeOwnerId(run);
+  const earlier = deps.runs
+    .listByWorkItem(run.workItemId)
+    .filter(
+      (other) =>
+        other.attempt < run.attempt &&
+        !isRevision(other) &&
+        workTreeOwnerId(other) === owner,
+    );
+  return [own, ...earlier.map(commitSignatureOf)];
 }
 
 // 検証のコマンドを順に流す。整形の検証が通らなくても続け、整形でない検証が最初に通らなかったところで止める。

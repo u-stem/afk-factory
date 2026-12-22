@@ -93,6 +93,7 @@ import {
   type CommitClosingRead,
   neutraliseClosingKeywords,
 } from "@/server/domain/closing-reference";
+import { commitSignatureOf } from "@/server/domain/commit-signature";
 import {
   type FindingDeclineReason,
   findingDeclineReason,
@@ -1227,6 +1228,7 @@ async function commitToPush(
       target: resolution.targetSha,
       defaultBranch,
       branch: run.branch,
+      signature: commitSignatureOf(run),
       author: resolution.identity,
       at: run.startedAt,
     });

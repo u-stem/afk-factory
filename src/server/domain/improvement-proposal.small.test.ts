@@ -513,7 +513,7 @@ describe("improvementProposalText", () => {
         failureKind: "missing_trailer",
         failedCheck: null,
       }).description,
-    ).toContain("- エージェントのコミットに、決まった末尾の行が付くこと");
+    ).toContain("- エージェントのコミットに、決まった署名が付くこと");
   });
 
   test("asks the pull request to state the cause and how it was confirmed", () => {

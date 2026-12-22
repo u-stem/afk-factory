@@ -197,6 +197,8 @@ export function createRedoGateDocument(deps: {
         extensionSha: run.extensionSha,
         // 止めた実行のパターンを引き継ぐ。文書の門で止まる実行は、パターンを持って始めている。
         pattern,
+        // 署名は、止めた実行から写さず、今の設定の値にする。
+        commitSignature: deps.settings.get().commitSignature,
         continuesRunId: workTreeOwnerId(run),
         startSha,
         defaultBranch: run.defaultBranch,

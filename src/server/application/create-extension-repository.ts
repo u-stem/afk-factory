@@ -10,6 +10,7 @@ import type {
   TemplatePreparation,
   TemplatePushAnswer,
 } from "@/server/application/ports/extension-template";
+import type { FactorySettingsRepository } from "@/server/application/ports/factory-settings-repository";
 import type { GitWorkspace } from "@/server/application/ports/git-workspace";
 import type { GithubRepositories } from "@/server/application/ports/github-repositories";
 import type { ProductRepository } from "@/server/application/ports/product-repository";
@@ -110,7 +111,7 @@ const REFUSALS: ReadonlySet<ExtensionRepositoryRefusal | GhFailure> = new Set<
  * 枠は gh を呼ぶ前に取る。同時に届いた要求が、上限を超えて作れないようにするため。
  * 上限と名前の決まりの SSOT は、`domain/extension-repository.ts` である。
  *
- * @param deps プロダクトの保存先と、リポジトリを作る道具と、新しい作業の開始を止めている印と、名前で引く GitHub への問い合わせと、利用者の git の名前を読む道具と、ひな形を push する道具と、
+ * @param deps プロダクトの保存先と、リポジトリを作る道具と、新しい作業の開始を止めている印と、名前で引く GitHub への問い合わせと、利用者の git の名前を読む道具と、ひな形を push する道具と、設定の保存先と、
  *   結ぶユースケースと、時計と、記録を残す関数(ひな形を push できなかったことと、結べなかったことを残す)。
  * @returns リポジトリを作る関数。
  */
@@ -122,6 +123,8 @@ export function createCreateExtensionRepository(deps: {
   readonly github: Pick<GithubRepositories, "findByName">;
   readonly git: Pick<GitWorkspace, "readIdentity">;
   readonly template: ExtensionTemplate;
+  /** ひな形のコミットに付ける署名を、作る時点の設定から読む。 */
+  readonly settings: Pick<FactorySettingsRepository, "get">;
   readonly link: SetProductExtension;
   readonly clock: Clock;
   readonly log: (message: string) => void;
@@ -219,7 +222,10 @@ export function createCreateExtensionRepository(deps: {
     // 何も作る前に、ひな形を読めるかを確かめる。読めなければ、空のリポジトリを作らない。枠も取らない。
     let prepared: TemplatePreparation;
     try {
-      prepared = deps.template.prepare(author);
+      prepared = deps.template.prepare(
+        author,
+        deps.settings.get().commitSignature,
+      );
     } catch (error) {
       prepared = { ok: false, detail: String(loggableError(error)) };
     }

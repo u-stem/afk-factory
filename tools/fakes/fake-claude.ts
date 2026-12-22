@@ -96,9 +96,6 @@ const LOGIN_DAYS = 20;
 
 const FALLBACK_TITLE = "偽の claude の変更";
 
-const COMMIT_TRAILER =
-  "Co-Authored-By: afk-factory <noreply@afk-factory.invalid>";
-
 /** `-p` で動かす呼び出し。 */
 type PrintCall = {
   readonly kind: "print";
@@ -1109,8 +1106,23 @@ function git(args: readonly string[]): void {
   }
 }
 
-// 1行のファイルを足して、末尾の行を付けてコミットする。
-async function commit(title: string | null): Promise<void> {
+// 設定のファイルのうち、コミットに付ける署名だけを読む。
+const attributionShape = z.object({
+  attribution: z.object({ commit: z.string() }),
+});
+
+// 設定のファイルの `attribution.commit` を読む。設定を渡されなければ、署名はない。
+async function commitSignatureIn(settings: string | null): Promise<string> {
+  if (settings === null) return "";
+  return attributionShape.parse(await readJson(settings)).attribution.commit;
+}
+
+// 1行のファイルを足して、設定の署名を付けてコミットする。
+async function commit(
+  title: string | null,
+  settings: string | null,
+): Promise<void> {
+  const signature = await commitSignatureIn(settings);
   const folder = "fake-changes";
   const count = existsSync(folder) ? readdirSync(folder).length : 0;
   const file = join(folder, `${count + 1}.md`);
@@ -1121,8 +1133,7 @@ async function commit(title: string | null): Promise<void> {
     "--quiet",
     "-m",
     title ?? FALLBACK_TITLE,
-    "-m",
-    COMMIT_TRAILER,
+    ...(signature === "" ? [] : ["-m", signature]),
   ]);
 }
 
@@ -1254,7 +1265,7 @@ async function main(): Promise<void> {
     }
     // レビューは、コードを変えない。動き方によらず、コミットしない。
     if (!isReviewPrompt(call.prompt) && !commitsNothing(session.replyKinds)) {
-      await commit(session.title);
+      await commit(session.title, call.settings);
     }
   }
   const answer = structuredAnswer(call, session);

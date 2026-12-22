@@ -14,6 +14,7 @@ import { join } from "node:path";
 
 import { placeFakeCommand } from "@tools/test-support/fake-command.test-support";
 
+import { COMMIT_TRAILER } from "@/server/domain/commit-signature";
 import { EXTENSION_TEMPLATE_FILES } from "@/server/domain/extension-repository";
 import { FACTORY_IDENTITY } from "@/server/domain/factory-identity";
 import {
@@ -126,7 +127,10 @@ const NAMES = ["README.md", "settings.json"];
 // ひな形を読んで、送る道具を返す。送り直すまでの待ちは、待たずに記録する(`slept`)。
 const slept: number[] = [];
 
-function template(env: Record<string, string> = serverEnv()) {
+function template(
+  env: Record<string, string> = serverEnv(),
+  signature = COMMIT_TRAILER,
+) {
   const prepared = createGitExtensionTemplate({
     directory: source,
     names: NAMES,
@@ -136,7 +140,7 @@ function template(env: Record<string, string> = serverEnv()) {
     sleep: async (ms) => {
       slept.push(ms);
     },
-  }).prepare(AUTHOR);
+  }).prepare(AUTHOR, signature);
   if (!prepared.ok) throw new Error(prepared.detail);
   return prepared;
 }
@@ -206,6 +210,16 @@ describe("createGitExtensionTemplate", () => {
 
     expect(inOrigin(["log", "-1", "--format=%B", "main"])).toBe(
       "chore: add the extension layout\n\nCo-Authored-By: afk-factory <noreply@afk-factory.invalid>\n\n",
+    );
+  });
+
+  test("writes a signature of several lines as it is", async () => {
+    const signature = "Made by the factory\n\n# Reviewed\n  by: A";
+
+    await template(serverEnv(), signature).push(FULL_NAME);
+
+    expect(inOrigin(["log", "-1", "--format=%B", "main"])).toBe(
+      `chore: add the extension layout\n\n${signature}\n\n`,
     );
   });
 
@@ -297,7 +311,7 @@ describe("createGitExtensionTemplate", () => {
         env,
         timeoutMs: TIMEOUT_MS,
         sleep: async () => undefined,
-      }).prepare(AUTHOR);
+      }).prepare(AUTHOR, COMMIT_TRAILER);
       if (!prepared.ok) throw new Error(prepared.detail);
       await prepared.push(FULL_NAME);
 
@@ -612,7 +626,7 @@ describe("prepare", () => {
       env: serverEnv(),
       timeoutMs: TIMEOUT_MS,
       sleep: async () => undefined,
-    }).prepare(AUTHOR);
+    }).prepare(AUTHOR, COMMIT_TRAILER);
 
     expect(prepared.ok).toBe(false);
   });
@@ -631,7 +645,7 @@ describe("prepare", () => {
       env: serverEnv(),
       timeoutMs: TIMEOUT_MS,
       sleep: async () => undefined,
-    }).prepare(author);
+    }).prepare(author, COMMIT_TRAILER);
 
     expect(prepared).toEqual({
       ok: false,
@@ -647,9 +661,12 @@ describe("prepare", () => {
       timeoutMs: TIMEOUT_MS,
       sleep: async () => undefined,
     });
-    const before = creator.prepare(AUTHOR).ok;
+    const before = creator.prepare(AUTHOR, COMMIT_TRAILER).ok;
     writeFileSync(join(source, ".DS_Store"), "x");
 
-    expect([before, creator.prepare(AUTHOR).ok]).toEqual([true, false]);
+    expect([before, creator.prepare(AUTHOR, COMMIT_TRAILER).ok]).toEqual([
+      true,
+      false,
+    ]);
   });
 });

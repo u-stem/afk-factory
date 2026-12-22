@@ -87,6 +87,7 @@ import { writeSetupPrText } from "@/server/application/run-work-item-setup-pr";
 import { setupPrompt } from "@/server/application/run-work-item-setup-prompts";
 import { createRunUsage } from "@/server/application/run-work-item-usage";
 import { verifyWithFixes } from "@/server/application/run-work-item-verify";
+import { commitSignatureOf } from "@/server/domain/commit-signature";
 import { CONFIG_PATH } from "@/server/domain/config-rules";
 import {
   type ExtensionError,
@@ -818,17 +819,22 @@ async function writeExtensions(
 ) {
   const { deps, run } = flow;
   try {
-    return await deps.extensions.write(runDir, merged, {
-      git: deps.git,
-      product:
-        prepared.extension === null
-          ? null
-          : {
-              fullName: prepared.extension.repository,
-              sha: prepared.extension.sha,
-            },
-      repository: { fullName: run.repository, sha: prepared.configSha },
-    });
+    return await deps.extensions.write(
+      runDir,
+      merged,
+      {
+        git: deps.git,
+        product:
+          prepared.extension === null
+            ? null
+            : {
+                fullName: prepared.extension.repository,
+                sha: prepared.extension.sha,
+              },
+        repository: { fullName: run.repository, sha: prepared.configSha },
+      },
+      commitSignatureOf(run),
+    );
   } catch (error) {
     if (error instanceof ExtensionWriteError) {
       throw new RunFailure(
