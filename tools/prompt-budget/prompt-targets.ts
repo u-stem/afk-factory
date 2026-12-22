@@ -1,0 +1,872 @@
+import type { ReviewReply } from "@/server/application/ports/pull-request-review-store";
+import type { ReviewCi } from "@/server/application/review-ci";
+import { claimJudgePrompt } from "@/server/application/run-work-item-claim-prompts";
+import {
+  designPlan,
+  designPrompt,
+  designReportPrompt,
+} from "@/server/application/run-work-item-design-prompts";
+import {
+  findingAnswersPrompt,
+  fixFindingsPrompt,
+} from "@/server/application/run-work-item-fix-findings-prompts";
+import type { PlannedDocument } from "@/server/application/run-work-item-gate-prompts";
+import {
+  INVESTIGATION_CONTINUE_PROMPT,
+  investigationPrompt,
+  reportPrompt,
+} from "@/server/application/run-work-item-investigation-prompts";
+import {
+  preReviewPrompt,
+  preReviewReportPrompt,
+} from "@/server/application/run-work-item-pre-review-prompts";
+import {
+  CONFLICT_LIST_MAX,
+  type ConflictResolution,
+  continuationPrompt,
+  CONTINUE_PROMPT,
+  entryRepliesPrompt,
+  type FixProblem,
+  fixPrompt,
+  implementPrompt,
+  MAX_CHANGED_TESTS_IN_PROMPT,
+  MAX_COMMIT_SUBJECTS_IN_PROMPT,
+  type PrBodyAsk,
+  prBodyPrompt,
+  type PrTemplate,
+  prTextPrompt,
+  revisionPrompt,
+} from "@/server/application/run-work-item-prompts";
+import {
+  requirementsForDesign,
+  requirementsPlan,
+  requirementsPrompt,
+  requirementsReportPrompt,
+} from "@/server/application/run-work-item-requirements-prompts";
+import {
+  rereviewPrompt,
+  REVIEW_CONTINUE_PROMPT,
+  REVIEW_EXECUTE_CONTINUE_PROMPT,
+  reviewExecutePrompt,
+  reviewPrompt,
+  reviewReportPrompt,
+  triagePrompt,
+} from "@/server/application/run-work-item-review-prompts";
+import {
+  setupPrompt,
+  setupPrTextPrompt,
+} from "@/server/application/run-work-item-setup-prompts";
+import { patternRoutingPrompt } from "@/server/application/work-item-pattern-routing-prompts";
+import { readinessPrompt } from "@/server/application/work-item-readiness-prompts";
+import {
+  CHANGE_REQUEST_ENTRY_KINDS,
+  type ChangeRequestEntry,
+  DIFF_HUNK_PROMPT_MAX_LENGTH,
+  ENTRY_BODY_PROMPT_MAX_LENGTH,
+  isFindingEntryKind,
+  isGithubEntryKind,
+} from "@/server/domain/change-request";
+import type { Design, ExceededDesignLimit } from "@/server/domain/design";
+import type { FindingDeclineReason } from "@/server/domain/finding-fix-eligibility";
+import type { InputRequestFacts } from "@/server/domain/input-request";
+import type { NumberedFinding } from "@/server/domain/pre-pr-review-fix";
+import {
+  FINDING_LABELS,
+  type ReviewFinding,
+  type ReviewReport,
+} from "@/server/domain/pull-request-review";
+import type { ExceededLimit, Requirements } from "@/server/domain/requirements";
+import { FAILURE_KINDS } from "@/server/domain/run";
+import { WORK_ITEM_KINDS } from "@/server/domain/work-item";
+import type { SplitProblem } from "@/server/domain/work-item-split";
+
+import { longestOf, sampleNonce } from "./measure";
+import { longerThan, type Sample, times } from "./sample";
+
+/** 見本から、条件の組み合わせごとの頼みの文を作る関数。最も長いものが、対象の長さになる。 */
+export type PromptSamples = (sample: Sample) => Iterable<string>;
+
+const BOTH = [false, true] as const;
+const ANSWER_FORMS = ["structured", "text"] as const;
+const REVIEW_MODES = ["read_only", "executing"] as const;
+
+// 型の値をすべて並べた表から、値の並びを作る。値が増えると、表に足すまで型検査が通らない。
+function allOf<T extends string>(table: { readonly [K in T]: K }): T[] {
+  return Object.values<T>(table);
+}
+
+const DECLINE_REASONS = allOf<FindingDeclineReason>({
+  finding_fix_off: "finding_fix_off",
+  review_off: "review_off",
+  label_unverified: "label_unverified",
+  head_moved: "head_moved",
+  approved: "approved",
+  auto_merge: "auto_merge",
+});
+
+const SPLIT_PROBLEMS = allOf<SplitProblem>({
+  no_reason: "no_reason",
+  not_splittable: "not_splittable",
+  single_child: "single_child",
+  blank_child: "blank_child",
+  out_of_range: "out_of_range",
+  overlap: "overlap",
+  gap: "gap",
+  order: "order",
+  forward_dependency: "forward_dependency",
+});
+
+const itemOf = ({ word, body }: Sample) => ({ title: word, description: body });
+
+const noneOrOne = (value: string): readonly (readonly string[])[] => [
+  [],
+  [value],
+];
+
+// 要件。空の欄と、承認と、人の注文の、すべての組み合わせ。
+function requirementsOf({ word, body }: Sample) {
+  return noneOrOne(word).flatMap((outOfScope) =>
+    noneOrOne(word).flatMap((openQuestions) =>
+      noneOrOne(body).flatMap((notes) =>
+        BOTH.map((approved) => ({
+          summary: word,
+          acceptanceCriteria: [word],
+          outOfScope,
+          openQuestions,
+          notes,
+          approved,
+        })),
+      ),
+    ),
+  );
+}
+
+// 設計。空の欄と、承認と、人の注文の、すべての組み合わせ。
+function designsOf({ word, body }: Sample) {
+  return noneOrOne(word).flatMap((files) =>
+    noneOrOne(word).flatMap((openQuestions) =>
+      noneOrOne(body).flatMap((notes) =>
+        BOTH.map((approved) => ({
+          summary: word,
+          approach: body,
+          files,
+          openQuestions,
+          notes,
+          approved,
+        })),
+      ),
+    ),
+  );
+}
+
+// 実装の頼みに渡す文書の、すべての組み合わせ。どちらも通らない実行、片方だけの実行、両方の実行がある。
+function plansOf(sample: Sample): readonly (readonly PlannedDocument[])[] {
+  const requirements = [
+    [],
+    ...requirementsOf(sample).map((one) => [requirementsPlan(one)]),
+  ];
+  const designs = [[], ...designsOf(sample).map((one) => [designPlan(one)])];
+  return requirements.flatMap((first) =>
+    designs.map((second) => [...first, ...second]),
+  );
+}
+
+// 人のやり直しの注文。前の注文がないときと、あるとき。
+const redoNotesOf = ({ body }: Sample) => [[body], [body, body]];
+
+function findingOf(
+  { word, body, number }: Sample,
+  label: ReviewFinding["label"],
+): ReviewFinding {
+  return {
+    path: word,
+    line: number,
+    label,
+    title: word,
+    body,
+    checked: [word],
+  };
+}
+
+const findingsOf = (sample: Sample): readonly ReviewFinding[] =>
+  FINDING_LABELS.map((label) => findingOf(sample, label));
+
+// PR 前のレビューの、直していない指摘。ないときと、あるとき。
+const openFindingsOf = (
+  sample: Sample,
+): readonly (readonly NumberedFinding[])[] => [
+  [],
+  findingsOf(sample).map((finding, index) => ({ number: index + 1, finding })),
+];
+
+const templatesOf = ({ body }: Sample): readonly PrTemplate[] =>
+  noneOrOne(body).map((additions) => ({ base: body, additions }));
+
+// 変えた既存のテスト。ないとき、あるとき、省いた件数を書き添えるとき。
+const changedTestsOf = ({ word }: Sample) =>
+  [0, 1, MAX_CHANGED_TESTS_IN_PROMPT + 1].map((count) => times(count, word));
+
+const commitsOf = ({ body }: Sample) =>
+  [0, 1, MAX_COMMIT_SUBJECTS_IN_PROMPT + 1].map((count) => times(count, body));
+
+function* continuations(sample: Sample): Iterable<string> {
+  const { word, body, number } = sample;
+  const item = itemOf(sample);
+  // 文書の分は、止まりの内容によらず同じ文なので、最も長い組だけを、止まりの内容のすべてと組み合わせる。
+  const plans = longestOf(sample, plansOf(sample), (one) =>
+    implementPrompt(item, sampleNonce, one),
+  );
+  const omissions = [0, number];
+  const changes: readonly InputRequestFacts["changes"][] = [
+    null,
+    ...noneOrOne(word).flatMap((paths) =>
+      omissions.map((omitted) => ({
+        files: number,
+        additions: number,
+        deletions: number,
+        paths,
+        omitted,
+      })),
+    ),
+  ];
+  const uncommitted: readonly InputRequestFacts["uncommitted"][] = [
+    null,
+    ...omissions.map((omitted) => ({ paths: [word], omitted })),
+  ];
+  const facts: readonly (InputRequestFacts | null)[] = [
+    null,
+    ...changes.flatMap((committed) =>
+      uncommitted.map((left) => ({
+        failedCheck: word,
+        fixCount: number,
+        fixLimit: number,
+        activeMs: number,
+        costUsd: number,
+        budgetUsd: null,
+        budgetLow: false,
+        fixNotStarted: false,
+        headSha: word,
+        changes: committed,
+        uncommitted: left,
+        reviewFlags: null,
+      })),
+    ),
+  ];
+  for (const failureKind of FAILURE_KINDS) {
+    for (const note of [null, body]) {
+      for (const failedCheck of [null, { name: word, output: body }]) {
+        for (const fact of facts) {
+          for (const documents of [[], plans]) {
+            yield continuationPrompt(
+              item,
+              { failureKind, note, failedCheck, facts: fact },
+              sampleNonce,
+              documents,
+            );
+          }
+        }
+      }
+    }
+  }
+}
+
+type RevisionEntry = {
+  readonly entry: Pick<ChangeRequestEntry, "kind" | "body" | "github"> & {
+    readonly finding: NonNullable<ChangeRequestEntry["finding"]> | null;
+  };
+  readonly decline: FindingDeclineReason | undefined;
+};
+
+// 1つの種別の修正依頼の、すべての形。
+function entriesOf(
+  sample: Sample,
+  kind: ChangeRequestEntry["kind"],
+): readonly RevisionEntry[] {
+  const { word, body, number, date } = sample;
+  const bodies = [body, longerThan(sample, ENTRY_BODY_PROMPT_MAX_LENGTH)];
+  if (isFindingEntryKind(kind)) {
+    return bodies.flatMap((text) =>
+      [null, word].flatMap((path) =>
+        [undefined, ...DECLINE_REASONS].map((decline) => ({
+          entry: {
+            kind,
+            body: text,
+            github: null,
+            finding: {
+              reviewRunId: null,
+              index: 0,
+              reviewedHeadSha: word,
+              label: "must" as const,
+              path,
+              line: null,
+              title: word,
+            },
+          },
+          decline,
+        })),
+      ),
+    );
+  }
+  if (!isGithubEntryKind(kind)) {
+    return [
+      {
+        entry: { kind, body, github: null, finding: null },
+        decline: undefined,
+      },
+    ];
+  }
+  const hunks = [null, body, longerThan(sample, DIFF_HUNK_PROMPT_MAX_LENGTH)];
+  return bodies.flatMap((text) =>
+    [null, word].flatMap((path) =>
+      hunks.flatMap((diffHunk) =>
+        BOTH.flatMap((outdated) =>
+          BOTH.map((inForeignThread) => ({
+            entry: {
+              kind,
+              body: text,
+              github: {
+                nodeId: word,
+                databaseId: number,
+                threadNodeId: null,
+                path,
+                line: number,
+                originalLine: null,
+                startLine: null,
+                diffHunk,
+                commitOid: null,
+                outdated,
+                inForeignThread,
+                commentedAt: date,
+              },
+              finding: null,
+            },
+            decline: undefined,
+          })),
+        ),
+      ),
+    ),
+  );
+}
+
+function* revisions(sample: Sample): Iterable<string> {
+  const { word } = sample;
+  const item = itemOf(sample);
+  const render = (
+    entries: readonly RevisionEntry[],
+    resolution?: ConflictResolution,
+    openFindings: readonly NumberedFinding[] = [],
+  ) =>
+    revisionPrompt(
+      item,
+      { entries: entries.map(({ entry }) => entry) },
+      word,
+      sampleNonce,
+      resolution,
+      entries.map(({ decline }) => decline),
+      openFindings,
+    );
+  const byKind = CHANGE_REQUEST_ENTRY_KINDS.map((kind) =>
+    entriesOf(sample, kind),
+  );
+  // 依頼ごとに添える文は、ほかの依頼と、衝突の扱いによらず同じなので、種別ごとに最も長い形を先に決める。
+  const longest = byKind.map((entries) =>
+    longestOf(sample, entries, (entry) => render([entry])),
+  );
+  const resolutions: readonly (ConflictResolution | undefined)[] = [
+    undefined,
+    { state: "gone" },
+    ...[1, CONFLICT_LIST_MAX + 1].map((count) => ({
+      state: "merged" as const,
+      base: word,
+      conflicts: times(count, { kind: "content" as const, paths: [word] }),
+    })),
+  ];
+  for (const entries of [longest, ...longest.map((entry) => [entry])]) {
+    for (const resolution of resolutions) {
+      for (const openFindings of openFindingsOf(sample)) {
+        yield render(entries, resolution, openFindings);
+      }
+    }
+  }
+}
+
+// 本文を書き直させる頼みの、すべての組み合わせ。
+function bodyAsksOf(
+  sample: Sample,
+): readonly Extract<PrBodyAsk, { kind: "revise" }>[] {
+  return templatesOf(sample).flatMap((template) =>
+    changedTestsOf(sample).flatMap((changedTests) =>
+      openFindingsOf(sample).map((openFindings) => ({
+        kind: "revise" as const,
+        current: sample.body,
+        template,
+        nextNonce: sampleNonce,
+        changedTests,
+        openFindings,
+      })),
+    ),
+  );
+}
+
+// 直させる問題の、種類ごとに1件の、すべての部分集合。
+// 問題の文(`detail`)は、頼みを呼ぶ側が渡す値なので、見本の値にする。
+function* fixes({ word, body }: Sample): Iterable<string> {
+  const labels = [
+    "changed-paths",
+    "instruction-file",
+    "left-paths",
+    "conflict-markers",
+  ] as const;
+  const problems: readonly FixProblem[] = [
+    { detail: word, currentBranch: word },
+    ...labels.map((label) => ({
+      detail: word,
+      paths: { label, list: [word] },
+    })),
+    { check: { name: word, output: body } },
+  ];
+  for (let bits = 1; bits < 2 ** problems.length; bits += 1) {
+    yield fixPrompt(
+      problems.filter((_problem, index) => (bits & (2 ** index)) !== 0),
+      sampleNonce,
+    );
+  }
+}
+
+// 要件の、上限を超えた欄。欄ごとに1件。
+function exceededRequirements({ number }: Sample): ExceededLimit[] {
+  const one = { limit: number };
+  const item = { limit: number, position: number };
+  return Object.values({
+    summary: { field: "summary", ...one },
+    acceptanceCriterion: { field: "acceptanceCriterion", ...item },
+    acceptanceCriteria: { field: "acceptanceCriteria", ...one },
+    outOfScopeItem: { field: "outOfScopeItem", ...item },
+    outOfScope: { field: "outOfScope", ...one },
+    openQuestion: { field: "openQuestion", ...item },
+    openQuestions: { field: "openQuestions", ...one },
+  } satisfies Record<ExceededLimit["field"], ExceededLimit>);
+}
+
+// 設計の、上限を超えた欄。欄ごとに1件。
+function exceededDesign({ number }: Sample): ExceededDesignLimit[] {
+  const one = { limit: number };
+  const item = { limit: number, position: number };
+  return Object.values({
+    summary: { field: "summary", ...one },
+    approach: { field: "approach", ...one },
+    file: { field: "file", ...item },
+    files: { field: "files", ...one },
+    openQuestion: { field: "openQuestion", ...item },
+    openQuestions: { field: "openQuestions", ...one },
+    children: { field: "children", ...one },
+    childTitle: { field: "childTitle", ...item },
+    childDescription: { field: "childDescription", ...item },
+    childItemDescription: { field: "childItemDescription", ...item },
+    noSplitReason: { field: "noSplitReason", ...one },
+  } satisfies Record<ExceededDesignLimit["field"], ExceededDesignLimit>);
+}
+
+// 子に分けられない項目と、分けられる項目。
+const splitsOf = ({ number }: Sample) => [
+  { criteriaCount: undefined, splittable: false },
+  { criteriaCount: number, splittable: true },
+];
+
+function* designs(sample: Sample): Iterable<string> {
+  const { word } = sample;
+  const requirements = [
+    undefined,
+    ...requirementsOf(sample).map(requirementsForDesign),
+  ];
+  const previous: readonly Design[] = designsOf(sample).flatMap((design) => [
+    design,
+    { ...design, split: { children: [], noSplitReason: word } },
+  ]);
+  const redos = [
+    undefined,
+    ...previous.flatMap((one) =>
+      redoNotesOf(sample).map((notes) => ({ previous: one, notes })),
+    ),
+  ];
+  for (const one of requirements) {
+    for (const redo of redos) {
+      for (const split of splitsOf(sample)) {
+        yield designPrompt(itemOf(sample), sampleNonce, redo, one, split);
+      }
+    }
+  }
+}
+
+function* designReports(sample: Sample): Iterable<string> {
+  for (const split of splitsOf(sample)) {
+    for (const answer of ANSWER_FORMS) {
+      yield designReportPrompt(split, false, [], answer);
+      yield designReportPrompt(split, true, exceededDesign(sample), answer);
+      for (const problem of [undefined, ...SPLIT_PROBLEMS]) {
+        yield designReportPrompt(split, true, [], answer, problem);
+      }
+    }
+  }
+}
+
+// CI の結果。ないとき、渡せないとき、終わったか、失敗があるか、件数を省いたか。
+function ciOf({ word, number }: Sample): readonly ReviewCi[] {
+  return [
+    { kind: "none" },
+    { kind: "unavailable" },
+    ...BOTH.flatMap((running) =>
+      (["success", "failure"] as const).flatMap((outcome) =>
+        [0, number].map((omitted) => ({
+          kind: "reported" as const,
+          running,
+          checks: [{ name: word, outcome }],
+          omitted,
+        })),
+      ),
+    ),
+  ];
+}
+
+function* executions(sample: Sample): Iterable<string> {
+  const { word, number } = sample;
+  const check = { name: word, run: word };
+  // 改行を含む検証は、渡さずに、件数だけを書き添える。
+  const withheld = { name: word, run: `${word}\n${word}` };
+  for (const checks of [[], [check], [withheld], [check, withheld]]) {
+    for (const ci of ciOf(sample)) {
+      for (const previousFindings of [null, number]) {
+        for (const previousHeadSha of [null, word]) {
+          for (const hasSetup of BOTH) {
+            yield reviewExecutePrompt(
+              {
+                hasSetup,
+                previousHeadSha,
+                checks,
+                ci,
+                report: { previousFindings },
+              },
+              sampleNonce,
+            );
+          }
+        }
+      }
+    }
+  }
+}
+
+function* reviewReports({ word, number }: Sample): Iterable<string> {
+  for (const answer of ANSWER_FORMS) {
+    for (const retry of BOTH) {
+      for (const ciFailed of BOTH) {
+        for (const previousFindings of [null, number]) {
+          const common = { answer, retry, ciFailed, previousFindings };
+          for (const state of [
+            { mode: "read_only", executed: false, stopReason: null },
+            { mode: "executing", executed: false, stopReason: word },
+            { mode: "executing", executed: true, stopReason: word },
+            { mode: "executing", executed: true, stopReason: null },
+          ] as const) {
+            yield reviewReportPrompt({ ...common, ...state }, sampleNonce);
+          }
+        }
+      }
+    }
+  }
+}
+
+// 一覧に載せる、修正が変えたファイルの数を超える数(`CHANGED_FILES_MAX` は 100)。省いた件数は、区切りの中に書かれる。
+const MANY_CHANGED_FILES = 101;
+
+function* rereviews(sample: Sample): Iterable<string> {
+  const { word, body, number, date } = sample;
+  const report: ReviewReport = {
+    outcome: "reviewed",
+    stopReason: null,
+    summary: word,
+    findings: findingsOf(sample),
+    unverified: [],
+    checked: [],
+    ciFailed: false,
+    headSha: word,
+    mode: "executing",
+    executed: true,
+    previous: null,
+    unstructured: false,
+    truncated: false,
+  };
+  const answers = [
+    new Map(),
+    new Map(
+      (["fix", "answer", "decline"] as const).map((kind, index) => [
+        index,
+        { kind, body },
+      ]),
+    ),
+  ];
+  const previous = [
+    null,
+    ...BOTH.flatMap((trusted) =>
+      answers.map((one) => ({
+        reviewId: word,
+        headSha: word,
+        report,
+        answers: one,
+        trusted,
+        ranCode: true,
+      })),
+    ),
+  ];
+  const reply = (
+    authorIsViewer: boolean,
+    authorLogin: string | null,
+  ): ReviewReply => ({
+    id: word,
+    reviewCommentId: word,
+    authorLogin,
+    authorIsViewer,
+    body,
+    path: word,
+    line: number,
+    createdAt: date,
+  });
+  const replies = [
+    [],
+    // 書いた人の名前が分からなければ、代わりの語を書かせる。
+    ...[word, null].flatMap((login) => [
+      [reply(true, login)],
+      [reply(false, login)],
+      [reply(true, login), reply(false, login)],
+    ]),
+  ];
+  for (const trigger of ["relabel", "reply", "fix"] as const) {
+    for (const mode of REVIEW_MODES) {
+      for (const one of previous) {
+        for (const shown of replies) {
+          for (const changedFiles of [
+            null,
+            [word],
+            times(MANY_CHANGED_FILES, word),
+          ]) {
+            yield rereviewPrompt(
+              { trigger, mode, previous: one, replies: shown, changedFiles },
+              sampleNonce,
+            );
+          }
+        }
+      }
+    }
+  }
+}
+
+// 主張の判定に渡す記録の件数と長さのうち、省いたか切ったと書き添えさせる数。
+// 上限(`run-work-item-claim-prompts.ts` の `BODY_MAX`、`FILES_MAX`、`COMMANDS_MAX`)より大きければよい。
+const LONG_CLAIM_BODY = 20_001;
+const MANY_CLAIM_FILES = 201;
+const MANY_CLAIM_COMMANDS = 151;
+
+function* claimJudgements(sample: Sample): Iterable<string> {
+  const { word, body, number } = sample;
+  const long = longerThan(sample, LONG_CLAIM_BODY);
+  const file = { status: "M", path: word, added: 1, deleted: 1 } as const;
+  const command = {
+    command: word,
+    count: number,
+    outcome: "passed",
+    current: true,
+  } as const;
+  const reviews = [
+    undefined,
+    ...noneOrOne(word).flatMap((mustTitles) =>
+      BOTH.map((otherCommit) => ({ summary: body, mustTitles, otherCommit })),
+    ),
+  ];
+  // 閉じていない HTML のコメントは、後ろを除いたと書き添えさせる。
+  for (const text of [body, long, `${body}<!--`, `${long}<!--`]) {
+    for (const checks of [[], [{ name: word, run: word }]]) {
+      for (const files of [
+        undefined,
+        [],
+        [file],
+        times(MANY_CLAIM_FILES, file),
+      ]) {
+        for (const criteria of noneOrOne(word)) {
+          for (const review of reviews) {
+            for (const commands of [
+              undefined,
+              [],
+              [command],
+              times(MANY_CLAIM_COMMANDS, command),
+            ]) {
+              yield claimJudgePrompt(
+                {
+                  body: text,
+                  checks,
+                  fixCount: number,
+                  files,
+                  criteria,
+                  review,
+                  commands,
+                },
+                sampleNonce,
+              );
+            }
+          }
+        }
+      }
+    }
+  }
+}
+
+/** 測る頼み。鍵は、`*-prompts.ts` が export する名前である。 */
+export const PROMPT_TARGETS = {
+  *implementPrompt(sample) {
+    for (const plans of plansOf(sample)) {
+      yield implementPrompt(itemOf(sample), sampleNonce, plans);
+    }
+  },
+  CONTINUE_PROMPT: () => [CONTINUE_PROMPT],
+  continuationPrompt: continuations,
+  revisionPrompt: revisions,
+  *entryRepliesPrompt(sample) {
+    for (const ask of [
+      undefined,
+      { kind: "keep" } as const,
+      ...bodyAsksOf(sample),
+    ]) {
+      for (const retry of BOTH) {
+        for (const answer of ANSWER_FORMS) {
+          yield entryRepliesPrompt(sample.number, retry, ask, answer);
+        }
+      }
+    }
+  },
+  prBodyPrompt: (sample) =>
+    bodyAsksOf(sample).flatMap((ask) =>
+      ANSWER_FORMS.map((answer) => prBodyPrompt(ask, answer)),
+    ),
+  fixPrompt: fixes,
+  *prTextPrompt(sample) {
+    for (const template of templatesOf(sample)) {
+      for (const changedTests of changedTestsOf(sample)) {
+        for (const answer of ANSWER_FORMS) {
+          for (const commits of commitsOf(sample)) {
+            yield prTextPrompt(
+              template,
+              sampleNonce,
+              changedTests,
+              answer,
+              commits,
+            );
+          }
+        }
+      }
+    }
+  },
+  requirementsPrompt: (sample) => [
+    requirementsPrompt(itemOf(sample), sampleNonce),
+    ...requirementsOf(sample).flatMap((previous: Requirements) =>
+      redoNotesOf(sample).map((notes) =>
+        requirementsPrompt(itemOf(sample), sampleNonce, { previous, notes }),
+      ),
+    ),
+  ],
+  requirementsReportPrompt: (sample) =>
+    ANSWER_FORMS.flatMap((answer) => [
+      requirementsReportPrompt(false, [], answer),
+      requirementsReportPrompt(true, [], answer),
+      requirementsReportPrompt(true, exceededRequirements(sample), answer),
+    ]),
+  designPrompt: designs,
+  designReportPrompt: designReports,
+  investigationPrompt: (sample) => [
+    investigationPrompt(itemOf(sample), sampleNonce),
+  ],
+  INVESTIGATION_CONTINUE_PROMPT: () => [INVESTIGATION_CONTINUE_PROMPT],
+  reportPrompt: () =>
+    BOTH.flatMap((retry) =>
+      ANSWER_FORMS.map((answer) => reportPrompt(retry, answer)),
+    ),
+  setupPrompt: (sample) => [setupPrompt(itemOf(sample), sampleNonce)],
+  setupPrTextPrompt: (sample) =>
+    templatesOf(sample).flatMap((template) =>
+      ANSWER_FORMS.flatMap((answer) =>
+        commitsOf(sample).map((commits) =>
+          setupPrTextPrompt(template, sampleNonce, answer, commits),
+        ),
+      ),
+    ),
+  preReviewPrompt: (sample) =>
+    noneOrOne(sample.word).flatMap((criteria) =>
+      [[], [{ name: sample.word }]].map((verifiedChecks) =>
+        preReviewPrompt(
+          {
+            item: itemOf(sample),
+            patchPath: sample.word,
+            headSha: sample.word,
+            criteria,
+            verifiedChecks,
+          },
+          sampleNonce,
+        ),
+      ),
+    ),
+  preReviewReportPrompt: () =>
+    BOTH.flatMap((retry) =>
+      BOTH.flatMap((withCriteria) =>
+        BOTH.flatMap((withVerified) =>
+          ANSWER_FORMS.map((answer) =>
+            preReviewReportPrompt(retry, withCriteria, withVerified, answer),
+          ),
+        ),
+      ),
+    ),
+  fixFindingsPrompt: (sample) => [
+    fixFindingsPrompt(findingsOf(sample), sampleNonce),
+  ],
+  findingAnswersPrompt: (sample) =>
+    BOTH.flatMap((retry) =>
+      ANSWER_FORMS.map((answer) =>
+        findingAnswersPrompt(sample.number, retry, answer),
+      ),
+    ),
+  claimJudgePrompt: claimJudgements,
+  reviewPrompt: (sample) =>
+    REVIEW_MODES.flatMap((mode) =>
+      BOTH.flatMap((touchesUi) =>
+        ciOf(sample).map((ci) =>
+          reviewPrompt(
+            {
+              pullRequestNumber: sample.number,
+              headSha: sample.word,
+              mode,
+              ci,
+              touchesUi,
+            },
+            sampleNonce,
+          ),
+        ),
+      ),
+    ),
+  REVIEW_CONTINUE_PROMPT: () => [REVIEW_CONTINUE_PROMPT],
+  rereviewPrompt: rereviews,
+  triagePrompt: (sample) =>
+    BOTH.flatMap((retry) =>
+      ANSWER_FORMS.flatMap((answer) =>
+        [null, sample.word].map((base) => triagePrompt(retry, answer, base)),
+      ),
+    ),
+  reviewExecutePrompt: executions,
+  REVIEW_EXECUTE_CONTINUE_PROMPT: () => [REVIEW_EXECUTE_CONTINUE_PROMPT],
+  reviewReportPrompt: reviewReports,
+  readinessPrompt: (sample) =>
+    WORK_ITEM_KINDS.flatMap((kind) =>
+      [null, { name: sample.word, repositories: [sample.word] }].map(
+        (product) =>
+          readinessPrompt({ ...itemOf(sample), kind, product }, sampleNonce),
+      ),
+    ),
+  patternRoutingPrompt: (sample) => [
+    patternRoutingPrompt(itemOf(sample), sampleNonce),
+  ],
+} as const satisfies Record<string, PromptSamples>;

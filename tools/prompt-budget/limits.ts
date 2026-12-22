@@ -1,0 +1,49 @@
+import type { TargetName } from "./targets";
+
+/**
+ * エージェントに渡る指示の、対象ごとの上限(文字数)。ファクトリーが書いた分だけを数える。
+ *
+ * 最初の値は、測った長さを100文字単位で切り上げたものである。
+ * 上限を上げる前に、ほかの指示を消すか書き直せないかを考える。
+ * 上げるときは、その値の隣のコメントに、理由を書く。
+ */
+export const LIMITS: Readonly<Record<TargetName, number>> = {
+  implementPrompt: 3_500,
+  CONTINUE_PROMPT: 100,
+  continuationPrompt: 4_400,
+  revisionPrompt: 4_500,
+  entryRepliesPrompt: 4_000,
+  prBodyPrompt: 2_600,
+  fixPrompt: 1_000,
+  prTextPrompt: 2_500,
+  requirementsPrompt: 1_900,
+  requirementsReportPrompt: 1_400,
+  designPrompt: 3_900,
+  designReportPrompt: 2_600,
+  investigationPrompt: 900,
+  INVESTIGATION_CONTINUE_PROMPT: 100,
+  reportPrompt: 2_000,
+  setupPrompt: 600,
+  setupPrTextPrompt: 2_000,
+  preReviewPrompt: 1_500,
+  preReviewReportPrompt: 3_400,
+  fixFindingsPrompt: 1_000,
+  findingAnswersPrompt: 800,
+  claimJudgePrompt: 3_100,
+  reviewPrompt: 2_400,
+  REVIEW_CONTINUE_PROMPT: 100,
+  rereviewPrompt: 1_300,
+  triagePrompt: 800,
+  reviewExecutePrompt: 6_300,
+  REVIEW_EXECUTE_CONTINUE_PROMPT: 300,
+  reviewReportPrompt: 4_900,
+  readinessPrompt: 1_300,
+  patternRoutingPrompt: 900,
+  mergedAuditText: 4_300,
+  auditProposalDraft: 400,
+  childDescription: 200,
+  improvementProposalText: 700,
+  "instructions.md": 2_700,
+  "pr-template.md": 800,
+  "skills/initial-setup/SKILL.md": 6_600,
+};

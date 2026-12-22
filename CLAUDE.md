@@ -21,6 +21,7 @@
 | 未使用コードの検出     | `bunx knip`                                                    |
 | テスト                 | `bun run test:parallel`                                        |
 | 依存の脆弱性の検査     | `bun audit`                                                    |
+| 指示の長さの表示       | `bun run prompt:sizes`                                         |
 
 変更を終える前に、次の順に実行して、すべて通すこと。
 
