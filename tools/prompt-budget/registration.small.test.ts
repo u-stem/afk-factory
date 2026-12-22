@@ -4,6 +4,7 @@ import {
   literalLaunches,
   misplacedPrompts,
   staleNames,
+  staleWrappers,
   unregisteredPrompts,
 } from "./registration";
 
@@ -38,6 +39,26 @@ describe("staleNames", () => {
 
     expect(staleNames(files, new Set(["PART", "gonePrompt"]))).toEqual([
       "gonePrompt",
+    ]);
+  });
+});
+
+describe("staleWrappers", () => {
+  test.each([
+    ["a function", "export async function askPrText<T>(c: C, prompt: P) {}"],
+    ["an arrow function", "const askPrText = (c: C, prompt: P) => c;"],
+  ])("accepts a wrapper that takes the prompt there (%s)", (_case, text) => {
+    expect(staleWrappers([{ path: OTHER, text }])).toEqual([]);
+  });
+
+  test.each([
+    ["a renamed function", "function askText(c: C, prompt: P) {}"],
+    ["reordered parameters", "function askPrText(prompt: P, c: C) {}"],
+    ["a removed parameter", "function askPrText(c: C) {}"],
+    ["a value that is not a function", "const askPrText = other;"],
+  ])("finds a wrapper that no longer matches (%s)", (_case, text) => {
+    expect(staleWrappers([{ path: OTHER, text }])).toEqual([
+      expect.stringContaining("askPrText: "),
     ]);
   });
 });

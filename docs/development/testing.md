@@ -454,6 +454,8 @@ NODE_ENV=production PORT=23999 \
     - 起動は、`work`、`read`、`answer`、`answerKeepingCache` である
     - `askPrText` に渡す、頼みの文を作る関数も見る
     - 同じファイルの変数に置いた文と関数も見る
+  - `LAUNCH_WRAPPERS` の関数が、書いた位置の引数 `prompt` を持つ
+    - 名前か引数の順が変わり、上の検出が効かなくなるのを防ぐため
 - `tools/prompt-budget/targets.small.test.ts` が、長さの違う見本で同じ数になることを確かめる
 - 確かめないもの
   - ほかの関数が返す文を、起動に渡していること

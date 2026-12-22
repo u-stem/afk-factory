@@ -9,6 +9,7 @@ import {
   misplacedPrompts,
   type SourceFile,
   staleNames,
+  staleWrappers,
   unregisteredPrompts,
 } from "./registration";
 import { budgetsOf, overLimitMessages } from "./report";
@@ -70,6 +71,10 @@ describe("the measured targets", () => {
 
   test("miss no text that is written at a launch", () => {
     expect(literalLaunches(serverFiles)).toEqual([]);
+  });
+
+  test("name only launch wrappers that take the prompt at the written place", () => {
+    expect(staleWrappers(serverFiles)).toEqual([]);
   });
 });
 

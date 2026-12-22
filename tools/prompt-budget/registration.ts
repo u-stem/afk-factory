@@ -258,6 +258,43 @@ function constantsOf(tree: unknown): Constants {
   return constants;
 }
 
+// 関数の、`index` 番目の引数の名前。アロー関数の引数は、`pat` に包まれずに並ぶ。
+function parameterName(declared: unknown, index: number): unknown {
+  if (!isRecord(declared) || !Array.isArray(declared["params"])) {
+    return undefined;
+  }
+  const parameter: unknown = declared["params"][index];
+  if (!isRecord(parameter)) return undefined;
+  const pattern = parameter["pat"] ?? parameter;
+  return isRecord(pattern) ? pattern["value"] : undefined;
+}
+
+/**
+ * `LAUNCH_WRAPPERS` のうち、実物の関数と合わなくなったものを探す。合わないと、`literalLaunches` が見落とすためである。
+ *
+ * 宣言がないものと、書いた位置の引数の名前が `prompt` でないものを見つける。
+ *
+ * @param files サーバーのソース。
+ * @returns 見つけたものごとの、直し方を含む文。
+ */
+export function staleWrappers(files: readonly SourceFile[]): string[] {
+  const declarations = files.map((file) =>
+    constantsOf(parseSync(file.text, { syntax: "typescript" })),
+  );
+  return [...LAUNCH_WRAPPERS]
+    .filter(([name, index]) => {
+      const declared = declarations.flatMap((one) => one.get(name) ?? []);
+      return (
+        declared.length === 0 ||
+        declared.some((one) => parameterName(one, index) !== "prompt")
+      );
+    })
+    .map(
+      ([name, index]) =>
+        `${name}: 引数 ${index}(0 から数える)が prompt である宣言がありません。tools/prompt-budget/registration.ts の LAUNCH_WRAPPERS を、今の名前と引数の位置に直してください。`,
+    );
+}
+
 function launchMessage(path: string, place: string): string {
   return `${path}: ${place} に、文を直に書いて渡しています。文を *-prompts.ts に移してください。`;
 }
