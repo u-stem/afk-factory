@@ -13,12 +13,12 @@ import type {
   ExtensionTemplate,
   TemplatePushAnswer,
 } from "@/server/application/ports/extension-template";
+import { COMMIT_TRAILER } from "@/server/domain/commit-signature";
 import {
   type GitIdentity,
   parseGitIdentity,
 } from "@/server/domain/git-identity";
 import { isFullName } from "@/server/domain/repository-name";
-import { COMMIT_TRAILER } from "@/server/domain/run";
 import {
   FACTORY_GIT_CONFIG,
   gitEnv,

@@ -1491,7 +1491,7 @@
     - 置き場は `src/server/domain/factory-identity.ts` である
 - ファクトリーが関わったコミットの末尾に、ファクトリーを共著者とする行（末尾の行）が付く
   - 行は `Co-Authored-By: afk-factory <noreply@afk-factory.invalid>` である
-  - 行の SSOT は `src/server/domain/run.ts` の `COMMIT_TRAILER` である
+  - 行の SSOT は `src/server/domain/commit-signature.ts` の `COMMIT_TRAILER` である
   - エージェントのコミットすべてに要る
   - 衝突の解消の、マージのコミットにも付く（[pipeline.md](./pipeline.md) の「衝突の解消の公開」）
   - 拡張リポジトリのひな形の、最初のコミットにも付く（上の「push と gh」）

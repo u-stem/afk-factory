@@ -21,6 +21,7 @@ import type {
   TreeEntry,
   TreeFileRead,
 } from "@/server/application/ports/git-workspace";
+import { COMMIT_TRAILER } from "@/server/domain/commit-signature";
 import { FACTORY_IDENTITY } from "@/server/domain/factory-identity";
 import {
   type GitIdentity,
@@ -28,7 +29,6 @@ import {
 } from "@/server/domain/git-identity";
 import { isSafeBranchName } from "@/server/domain/merge-commit";
 import { isFullName } from "@/server/domain/repository-name";
-import { COMMIT_TRAILER } from "@/server/domain/run";
 import {
   cloneDir,
   invalidRepositoryName,

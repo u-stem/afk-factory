@@ -31,6 +31,7 @@ import {
   CLAUDE_MD_PATH,
   DOT_CLAUDE_MD_PATH,
 } from "@/server/domain/claude-md";
+import { COMMIT_TRAILER } from "@/server/domain/commit-signature";
 import {
   AGENT_PLUGIN_NAME,
   collidingNames,
@@ -56,7 +57,6 @@ import {
   READ_GUARD_SCRIPT_FILE,
   SETTINGS_READ_GUARD_FILE,
 } from "@/server/domain/read-guard";
-import { COMMIT_TRAILER } from "@/server/domain/run";
 import {
   describeDroppedKeys,
   normaliseFrontmatter,

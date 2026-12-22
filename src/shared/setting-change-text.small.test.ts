@@ -54,6 +54,7 @@ describe("the words for the history of the settings", () => {
 describe("settingChangeKeyText", () => {
   test.each([
     ["a setting of the factory", "factory", "autoRun", "自動進行"],
+    ["the commit signature", "factory", "commitSignature", "コミットの署名"],
     [
       "the audit of merged pull requests",
       "factory",

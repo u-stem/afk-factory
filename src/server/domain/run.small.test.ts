@@ -3,11 +3,8 @@ import { describe, expect, test } from "bun:test";
 import {
   AGENT_BRANCH_PREFIXES,
   branchName,
-  COMMIT_TRAILER,
-  countHumanCommits,
   FAILURE_KINDS,
   finishedPreparing,
-  hasCommitTrailer,
   isCanceledMidRun,
   isCloseReason,
   isDecisionPauseReason,
@@ -328,72 +325,6 @@ describe("run value guards", () => {
   ])("accepts only known values (%s)", (_case, guard, known, unknown) => {
     expect([guard(known), guard(unknown)]).toEqual([true, false]);
   });
-});
-
-const SIGNED = `feat: add search\n\n${COMMIT_TRAILER}`;
-
-describe("COMMIT_TRAILER", () => {
-  test("names the factory as the co-author", () => {
-    expect(COMMIT_TRAILER).toBe(
-      "Co-Authored-By: afk-factory <noreply@afk-factory.invalid>",
-    );
-  });
-});
-
-describe("hasCommitTrailer", () => {
-  test.each([
-    ["the trailer as the last line", SIGNED, true],
-    [
-      "the trailer among other trailers",
-      `${SIGNED}\nSigned-off-by: A <a@example.com>`,
-      true,
-    ],
-    ["no trailer", "feat: add search", false],
-    ["the trailer inside a line", `feat: add ${COMMIT_TRAILER}`, false],
-    [
-      "the line that named Claude",
-      "feat: add search\n\nCo-Authored-By: Claude <noreply@anthropic.com>",
-      false,
-    ],
-  ])(
-    "says whether the message has the trailer line (%s)",
-    (_case, message, expected) => {
-      expect(hasCommitTrailer(message)).toBe(expected);
-    },
-  );
-});
-
-describe("countHumanCommits", () => {
-  test.each([
-    ["only the agent's commits", [{ parentCount: 1, message: SIGNED }], 0],
-    [
-      "a commit without the trailer",
-      [
-        { parentCount: 1, message: SIGNED },
-        { parentCount: 1, message: "fix: tweak the copy" },
-      ],
-      1,
-    ],
-    [
-      "a merge to update the branch",
-      [{ parentCount: 2, message: "Merge branch 'main' into fix/afk-3" }],
-      0,
-    ],
-    [
-      "the merge commit that the factory pushed for a conflict resolution, after the commits of the agent",
-      [
-        { parentCount: 1, message: SIGNED },
-        { parentCount: 2, message: "Merge branch 'main' into fix/afk-3" },
-      ],
-      0,
-    ],
-    ["no commits", [], 0],
-  ] as const)(
-    "counts the commits a person added (%s)",
-    (_case, commits, expected) => {
-      expect(countHumanCommits(commits)).toBe(expected);
-    },
-  );
 });
 
 describe("isDecisionPauseReason", () => {

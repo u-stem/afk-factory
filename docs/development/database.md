@@ -2357,6 +2357,7 @@
 | `review_model`                   | text    | レビューの起動のモデル。NULL なら `agent_model` と同じ                                   |
 | `text_model`                     | text    | PR の本文と回答の起動のモデル。NULL なら `agent_model` と同じ                            |
 | `readiness_model`                | text    | 不足を確かめる起動のモデル。NULL なら `agent_model` と同じ                               |
+| `commit_signature`               | text    | コミットの署名。複数行になりうる。NOT NULL。既定値は下にある                             |
 
 - ファクトリー全体で1行だけを持つ
 - 行がないときは、既定値として扱う
@@ -2376,6 +2377,7 @@
   - `pre_pr_review`
   - `merged_audit`
   - `auto_update`
+  - `commit_signature`
   - 理由は、行のある表に NOT NULL の列を、1つのマイグレーションで足すため
 - 読み戻した値が範囲を外れているときは、例外にする
 - 設定を変えた記録は、`setting_changes` に残す
@@ -2403,6 +2405,13 @@
   - 行き先の決まりと理由は、[pipeline.md](../factory/pipeline.md) の「監査の改善案」にある
   - 指示の見直しの項目も、この行き先に足す
     - 決まりは、[pipeline.md](../factory/pipeline.md) の「指示の見直し」にある
+- `commit_signature` は、整えた後の値を持つ
+  - 既定値は、domain の `COMMIT_TRAILER` と同じ行である
+  - 整え方と、保存を断る決まりは、`src/server/domain/commit-signature.ts` にある
+    - 保存の前に確かめ、読み戻すときも確かめる
+  - 履歴にも、整えた後の値を書く
+  - 実行には、まだ使わない
+    - コミットに付く行は、`COMMIT_TRAILER` のままである
 - モデルの5列と effort の1列は、NULL を許す文字列である
   - NULL は、渡さないことを表す
     - 上書きのモデルの列では、基本のモデルの列と同じにすることも表す

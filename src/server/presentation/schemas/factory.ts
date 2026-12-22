@@ -40,6 +40,8 @@ export const factorySettingsBody = z
     reviewModel: z.unknown().optional(),
     textModel: z.unknown().optional(),
     readinessModel: z.unknown().optional(),
+    // コミットの署名。整え方と断る理由は domain が見る。
+    commitSignature: z.unknown().optional(),
   })
   .refine((body) => Object.values(body).some((value) => value !== undefined), {
     path: [],

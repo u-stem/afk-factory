@@ -26,12 +26,9 @@ import type { RepositoryConfigs } from "@/server/application/repository-configs"
 import type { RunControl } from "@/server/application/run-control";
 import { workTreePath } from "@/server/application/run-paths";
 import type { StartBlocks } from "@/server/application/start-blocks";
+import { countHumanCommits } from "@/server/domain/commit-signature";
 import { waitsForPostMergeCi } from "@/server/domain/post-merge";
-import {
-  countHumanCommits,
-  pullRequestRunId,
-  workTreeOwnerId,
-} from "@/server/domain/run";
+import { pullRequestRunId, workTreeOwnerId } from "@/server/domain/run";
 import { isSetupKind } from "@/server/domain/work-item";
 
 export type SyncPullRequests = () => Promise<void>;

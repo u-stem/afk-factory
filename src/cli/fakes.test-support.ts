@@ -487,8 +487,12 @@ export function factory(overrides: Partial<Factory> = {}): Factory {
       reviewModel: null,
       textModel: null,
       readinessModel: null,
+      commitSignature:
+        "Co-Authored-By: afk-factory <noreply@afk-factory.invalid>",
     },
     issueLabelSuffix: "-agent",
+    defaultCommitSignature:
+      "Co-Authored-By: afk-factory <noreply@afk-factory.invalid>",
     login: {
       loggedIn: true,
       expiresAt: "2026-12-27T00:00:00.000Z",

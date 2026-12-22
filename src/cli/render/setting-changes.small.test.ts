@@ -68,6 +68,35 @@ describe("renderSettingChanges", () => {
     expect(lines).toHaveLength(2);
   });
 
+  test.each([
+    ["a pipe", undefined, "Made by A By: B"],
+    ["a terminal", 200, "Made by A By: B → By: C"],
+  ])(
+    "puts a commit signature of several lines on one line, on %s",
+    (_case, width, expected) => {
+      const [change] = settingChanges().items;
+      const lines = renderSettingChanges(
+        toSafe(
+          change === undefined
+            ? []
+            : [
+                {
+                  ...change,
+                  scope: "factory" as const,
+                  key: "commitSignature",
+                  before: "Made by A\n\nBy: B",
+                  after: "By: C",
+                },
+              ],
+        ),
+        { ...PLAIN, width },
+      );
+
+      const found = lines.filter((line) => line.includes("コミットの署名"));
+      expect(found).toEqual([expect.stringContaining(expected)]);
+    },
+  );
+
   test("says that nothing changed", () => {
     expect(renderSettingChanges([], PLAIN)).toEqual([NO_SETTING_CHANGES_TEXT]);
   });

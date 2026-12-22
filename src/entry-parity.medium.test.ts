@@ -75,7 +75,7 @@ const REASONS = {
   local_paths:
     "It returns the absolute paths of the database and the workspace on the Mac of the user, with their sizes. They are for the user to move the data, and the place is shown by afkctl service status. No MCP entry hands a local path to another agent.",
   settings_history:
-    "The history of the settings holds the values of settings that no MCP entry shows or changes, such as the posting of reviews, the draft mode, the fix of findings, the review before a pull request, the audit of merged pull requests, the model and effort of the agent, and the limits of money and time. An MCP entry that returned it would show those settings.",
+    "The history of the settings holds the values of settings that no MCP entry shows or changes, such as the posting of reviews, the draft mode, the fix of findings, the review before a pull request, the audit of merged pull requests, the model and effort of the agent, the commit signature, and the limits of money and time. An MCP entry that returned it would show those settings.",
   sign_in:
     "Signing the screen in with the access key. A screen that has no key yet calls these two without it, so they sit outside the key check. afkctl and MCP clients already hold the key and have no use for them.",
   sign_in_code:

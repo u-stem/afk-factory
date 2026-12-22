@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 
 import { sql } from "drizzle-orm";
 
+import { COMMIT_TRAILER } from "@/server/domain/commit-signature";
 import {
   DEFAULT_FACTORY_SETTINGS,
   type FactorySettings,
@@ -57,6 +58,7 @@ const ALL_CHANGED: FactorySettings = {
   reviewModel: "haiku",
   textModel: "opus",
   readinessModel: "fable",
+  commitSignature: "Made by the factory\n\nSigned-off-by: A <a@example.com>",
 };
 
 function history() {
@@ -247,6 +249,30 @@ describe("createSqliteFactorySettingsRepository", () => {
 
     expect(() => repository.get()).toThrow(
       "Invalid factory settings row: issueLabelPrefix invalid_value",
+    );
+  });
+
+  test("reads the commit signature as the default for a row saved without it", () => {
+    db.run(
+      sql`INSERT INTO factory_settings (id, auto_run, time_limit_minutes, budget_usd, usage_threshold_percent, review_backlog_limit) VALUES (1, 1, 60, 10, 80, 3)`,
+    );
+    const repository = createSqliteFactorySettingsRepository(db, {
+      clock: systemClock,
+    });
+
+    expect(repository.get().commitSignature).toBe(COMMIT_TRAILER);
+  });
+
+  test("throws for a row with a commit signature that breaks the rules", () => {
+    db.run(
+      sql`INSERT INTO factory_settings (id, auto_run, time_limit_minutes, budget_usd, usage_threshold_percent, review_backlog_limit, commit_signature) VALUES (1, 0, 60, 10, 80, 3, 'Fixes #12')`,
+    );
+    const repository = createSqliteFactorySettingsRepository(db, {
+      clock: systemClock,
+    });
+
+    expect(() => repository.get()).toThrow(
+      "Invalid factory settings row: commitSignature closing_reference",
     );
   });
 

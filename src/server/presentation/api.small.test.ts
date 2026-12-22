@@ -5515,8 +5515,12 @@ describe("GET /api/factory", () => {
           reviewModel: null,
           textModel: null,
           readinessModel: null,
+          commitSignature:
+            "Co-Authored-By: afk-factory <noreply@afk-factory.invalid>",
         },
         issueLabelSuffix: "-agent",
+        defaultCommitSignature:
+          "Co-Authored-By: afk-factory <noreply@afk-factory.invalid>",
         login: {
           loggedIn: true,
           expiresAt: "2026-12-04T09:40:00.000Z",
