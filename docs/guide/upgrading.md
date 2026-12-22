@@ -46,6 +46,8 @@ afk-factory を、新しい版に上げる手順です。
 4. MCP の入口を、登録し直します
    - 設定の「MCP」のページで形を写します
    - Claude Code は、先に `claude mcp remove afk-factory --scope user` を実行します
+   - 登録する URL は、`127.0.0.1` を使います
+     - `localhost` の要求は、サーバーが断ります
 
 - 鍵は期限がないので、この手順は一度で済みます
 - 手順3と4は、どの版から上げても要ります

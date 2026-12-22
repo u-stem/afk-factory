@@ -1,7 +1,9 @@
 import { createMiddleware } from "hono/factory";
 
 // ポートは比べない。`bun preview` と e2e が空いているポートでサーバーを起動するため。
-const LOOPBACK_HOST = /^(?:127\.0\.0\.1|localhost)(?::\d+)?$/i;
+// `localhost` は受けない。`::1` にも解決されうるので、そちらで待ち受けるほかのものが、画面と同じオリジンになれる。
+// `localhost` で開いた画面は `127.0.0.1` へ移り、`afkctl` は置き換えてから送る。
+const LOOPBACK_HOST = /^127\.0\.0\.1(?::\d+)?$/;
 
 // 引数の付いた `application/json; charset=utf-8` も受け付ける。
 const JSON_CONTENT_TYPE = /^application\/json\s*(?:;|$)/i;
@@ -15,7 +17,7 @@ const BODY_METHODS = new Set(["POST", "PUT", "PATCH"]);
  * ループバックだけで待ち受けていても、DNS rebinding や、別のサイトのページからの
  * 送信は届く。次の順に検査し、合わなければ本文を読まずに断る。
  *
- * 1. `Host` のホスト名が `127.0.0.1` か `localhost` でなければ 403
+ * 1. `Host` のホスト名が `127.0.0.1` でなければ 403
  * 2. `Origin` があり、`http://<Host>` と一致しなければ 403
  * 3. `Sec-Fetch-Site` があり、`same-origin` でなければ 403
  * 4. 本文を持つメソッド（POST、PUT、PATCH）で、`Content-Type` が `application/json` でなければ 415。
