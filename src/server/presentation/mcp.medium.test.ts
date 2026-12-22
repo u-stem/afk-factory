@@ -26,6 +26,7 @@ import { createGetMetricsSeries } from "@/server/application/get-metrics-series"
 import { createGetRepeatedFailures } from "@/server/application/get-repeated-failures";
 import { createGetWorkItem } from "@/server/application/get-work-item";
 import { createHoldWorkItem } from "@/server/application/hold-work-item";
+import { createIsMcpActionDone } from "@/server/application/is-mcp-action-done";
 import { createListFinishedWorkItems } from "@/server/application/list-finished-work-items";
 import { createListProducts } from "@/server/application/list-products";
 import { createListRuns } from "@/server/application/list-runs";
@@ -184,6 +185,10 @@ beforeEach(async () => {
     }),
     stopAutoRun: () => updateFactorySettings({ autoRun: false }),
     findWorkItemIdByNumber: (number) => repository.findIdByNumber(number),
+    isAlreadyDone: createIsMcpActionDone({
+      workItems: repository,
+      runs: runRepository,
+    }),
     listWorkItems: createListWorkItems({
       splits: createSqliteWorkItemSplitRepository(db),
       postMerge: createSqlitePostMergeWatchStore(db),
@@ -490,6 +495,19 @@ describe("the MCP entry with a real database", () => {
     });
   });
 
+  test("gives the agent of a check less time than a client waits for the call", async () => {
+    const limits: number[] = [];
+    agentRun = async (request) => {
+      limits.push(request.timeoutMs);
+      return AGENT_ANSWER;
+    };
+
+    await call("check_work_item", { title: "Check it" });
+
+    // 起こすまでに、本物の時計が少し進むので、幅で見る。
+    expect(limits[0]).toBeWithin(45_000, 50_001);
+  });
+
   test("stops the agent when the HTTP connection drops during a check", async () => {
     // 本物の接続で確かめる。状態を持たない入口では、取り消しの通知がツールに届かないので、接続の切断が唯一の合図になる。
     const started = Promise.withResolvers<void>();
@@ -571,6 +589,48 @@ describe("the MCP entry with a real database", () => {
     const id = await addItem();
 
     expect(await listedItems()).toMatchObject([{ id, status: "todo" }]);
+  });
+
+  test("answers an addition with the number and the status of the item", async () => {
+    const result = await call("add_work_item", { title: "x", hold: true });
+
+    expect(result.structuredContent).toMatchObject({
+      number: 1,
+      status: "on_hold",
+    });
+  });
+
+  test("walks the finished list with the cursor while newer items finish", async () => {
+    const items = createSqliteWorkItemRepository(db);
+    async function finish(minute: number) {
+      const id = await addItem();
+      items.finish(id, "todo", "canceled", {
+        at: new Date(Date.UTC(2026, 11, 1, 0, minute)),
+        actor: "human",
+        reason: "cancel",
+        runId: null,
+      });
+      return id;
+    }
+    const older = await finish(1);
+    const newer = await finish(2);
+    const page = z.object({
+      items: z.array(z.object({ id: z.string() })),
+      nextCursor: z.string().optional(),
+    });
+    const list = async (args: Record<string, unknown>) =>
+      page.parse(
+        (await call("list_finished_work_items", args)).structuredContent,
+      );
+
+    const first = await list({ limit: 1 });
+    await finish(3);
+    const second = await list({ limit: 1, cursor: first.nextCursor });
+
+    expect([first.items, second]).toEqual([
+      [{ id: newer }],
+      { items: [{ id: older }] },
+    ]);
   });
 
   test("adds a held item that the list shows as on hold", async () => {
@@ -791,6 +851,93 @@ describe("the MCP entry with a real database", () => {
     expect([held, statusOf(id)]).toEqual(["on_hold", "todo"]);
   });
 
+  // クライアントは、答えを受け取る前に接続が切れると、同じ操作を呼び直す。
+  describe("a call that is repeated", () => {
+    // 進行中の実行を持つ項目を作る。実行が書く移り変わりと同じ値を、保存先に書く。
+    async function addRunning() {
+      const id = await addItem();
+      createSqliteRunRepository(db).add({
+        extensionRepository: null,
+        extensionSha: null,
+        id: "run-repeated",
+        workItemId: id,
+        attempt: 1,
+        repository: "acme/web",
+        branch: "feature/afk-1",
+        startedAt: new Date(),
+      });
+      createSqliteWorkItemRepository(db).setStatus(id, "todo", "running", {
+        at: new Date(),
+        actor: "factory",
+        reason: "start",
+        runId: "run-repeated",
+      });
+      return id;
+    }
+
+    async function twice(name: string, id: string) {
+      await call(name, { id });
+      return (await call(name, { id })).structuredContent;
+    }
+
+    test("succeeds for release_work_item", async () => {
+      const id = await addItem({ hold: true });
+
+      expect(await twice("release_work_item", id)).toEqual({ ok: true });
+    });
+
+    test("succeeds for pause_work_item", async () => {
+      const id = await addRunning();
+
+      expect(await twice("pause_work_item", id)).toEqual({ ok: true });
+    });
+
+    test("succeeds for resume_work_item once the item runs again", async () => {
+      const id = await addRunning();
+      await call("pause_work_item", { id });
+      await call("resume_work_item", { id });
+      // 着手の確かめが再開したときに書くのと同じ値を、保存先に書く。
+      createSqliteWorkItemRepository(db).setStatus(id, "paused", "running", {
+        at: new Date(),
+        actor: "factory",
+        reason: "resume",
+        runId: "run-repeated",
+        run: {
+          result: "running",
+          pauseReason: null,
+          pausedAt: null,
+          resumeRequestedAt: null,
+        },
+      });
+
+      expect(
+        (await call("resume_work_item", { id })).structuredContent,
+      ).toEqual({ ok: true });
+    });
+
+    test("succeeds for cancel_work_item", async () => {
+      const id = await addRunning();
+
+      expect(await twice("cancel_work_item", id)).toEqual({ ok: true });
+    });
+
+    test("succeeds for uncancel_work_item", async () => {
+      const id = await addRunning();
+      await call("cancel_work_item", { id });
+
+      expect(await twice("uncancel_work_item", id)).toEqual({ ok: true });
+    });
+
+    test("tells the status of an item that is elsewhere", async () => {
+      const id = await addRunning();
+
+      expect(await failureOf("hold_work_item", { id })).toEqual({
+        isError: true,
+        body: { error: "Conflict", reason: "not_holdable", status: "running" },
+      });
+    });
+  });
+
   // 改善の提案は、ファクトリーが保留で足す。保留を解くことが承認で、人が決めるので、MCP の入口からは解けない。
   describe("a proposal that the factory added for a repeated failure", () => {
     function addProposal() {
@@ -823,7 +970,11 @@ describe("the MCP entry with a real database", () => {
 
       expect(await failureOf("release_work_item", { id })).toEqual({
         isError: true,
-        body: { error: "Conflict", reason: "not_releasable" },
+        body: {
+          error: "Conflict",
+          reason: "not_releasable",
+          status: "on_hold",
+        },
       });
     });
 
@@ -861,7 +1012,11 @@ describe("the MCP entry with a real database", () => {
 
       expect(await failureOf("retry_work_item", { id })).toEqual({
         isError: true,
-        body: { error: "Conflict", reason: "not_retryable" },
+        body: {
+          error: "Conflict",
+          reason: "not_retryable",
+          status: "on_hold",
+        },
       });
     });
 
@@ -934,12 +1089,11 @@ describe("the MCP entry with a real database", () => {
     });
   });
 
-  test("refuses to hold an item that is already on hold", async () => {
+  test("answers a hold of an item that is already on hold with success", async () => {
     const id = await addItem({ hold: true });
 
-    expect(await failureOf("hold_work_item", { id })).toEqual({
-      isError: true,
-      body: { error: "Conflict", reason: "not_holdable" },
+    expect((await call("hold_work_item", { id })).structuredContent).toEqual({
+      ok: true,
     });
   });
 
@@ -981,7 +1135,11 @@ describe("the MCP entry with a real database", () => {
 
       expect(await failureOf("retry_work_item", { id })).toEqual({
         isError: true,
-        body: { error: "Conflict", reason: "not_retryable" },
+        body: {
+          error: "Conflict",
+          reason: "not_retryable",
+          status: "reported",
+        },
       });
     });
 
@@ -998,7 +1156,11 @@ describe("the MCP entry with a real database", () => {
 
       expect(await failureOf("delete_work_item", { id })).toEqual({
         isError: true,
-        body: { error: "Conflict", reason: "not_deletable" },
+        body: {
+          error: "Conflict",
+          reason: "not_deletable",
+          status: "reported",
+        },
       });
     });
 
@@ -1082,7 +1244,7 @@ describe("the MCP entry with a real database", () => {
 
       expect(await failureOf(name, { id })).toEqual({
         isError: true,
-        body: { error: "Conflict", reason },
+        body: { error: "Conflict", reason, status: "awaiting_input" },
       });
     });
 

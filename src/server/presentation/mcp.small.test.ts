@@ -507,7 +507,7 @@ function fakeUseCases(overrides: Partial<McpUseCases> = {}) {
     },
     addWorkItem: (input, status) => {
       calls.push(["addWorkItem", input, status]);
-      return { ok: true, value: { id: ID } };
+      return { ok: true, value: { id: ID, number: 12, status } };
     },
     updateWorkItem: (id, input) => {
       calls.push(["updateWorkItem", id, input]);
@@ -577,6 +577,7 @@ function fakeUseCases(overrides: Partial<McpUseCases> = {}) {
       calls.push(["getFactory"]);
       return FACTORY;
     },
+    isAlreadyDone: () => false,
     findWorkItemIdByNumber: (number) => {
       calls.push(["findWorkItemIdByNumber", number]);
       if (number === 12) return ID;
@@ -716,23 +717,25 @@ const READ_ONLY_TOOLS = [
   "get_metrics_series",
   "get_repeated_failures",
 ];
-// 何も作らず、消さないが、ファクトリーのエージェントを起こし、利用の枠と金額を使う。
-const SPENDING_TOOLS = ["check_work_item"];
-const DESTRUCTIVE_TOOLS = ["delete_work_item", "cancel_work_item"];
-const IDEMPOTENT_WRITE_TOOLS = [
-  "update_work_item",
-  "move_work_item",
-  "restore_work_item",
-  "retry_work_item",
-  "hold_work_item",
-  "release_work_item",
-  "pause_work_item",
-  "resume_work_item",
-  "uncancel_work_item",
-  "read_github_now",
-  "stop_auto_run",
-];
-const WRITE_TOOLS = ["add_work_item", ...IDEMPOTENT_WRITE_TOOLS];
+// 注記は、ツールごとに書く。クライアントが、確認を出すかを決めるため。
+// `destructiveHint` と `openWorldHint` がどちらも偽の書き込みは、確認なしで呼ばれうる。
+const WRITE_TOOL_HINTS = {
+  add_work_item: { destructive: false, idempotent: false, openWorld: true },
+  check_work_item: { destructive: false, idempotent: false, openWorld: true },
+  update_work_item: { destructive: false, idempotent: true, openWorld: true },
+  move_work_item: { destructive: false, idempotent: true, openWorld: false },
+  delete_work_item: { destructive: true, idempotent: true, openWorld: false },
+  restore_work_item: { destructive: false, idempotent: true, openWorld: true },
+  retry_work_item: { destructive: true, idempotent: false, openWorld: true },
+  hold_work_item: { destructive: false, idempotent: true, openWorld: false },
+  release_work_item: { destructive: false, idempotent: true, openWorld: true },
+  pause_work_item: { destructive: false, idempotent: true, openWorld: false },
+  resume_work_item: { destructive: false, idempotent: true, openWorld: true },
+  cancel_work_item: { destructive: true, idempotent: true, openWorld: false },
+  uncancel_work_item: { destructive: false, idempotent: true, openWorld: true },
+  read_github_now: { destructive: false, idempotent: true, openWorld: true },
+  stop_auto_run: { destructive: false, idempotent: true, openWorld: false },
+};
 
 describe("the transport", () => {
   test("answers initialize with the name of the server", async () => {
@@ -1037,30 +1040,11 @@ describe("tools/list", () => {
     ]);
   });
 
-  test.each(SPENDING_TOOLS)(
-    "does not mark %s as read-only, because it starts the agent and spends quota",
-    async (name) => {
-      const tool = (await listTools()).find((entry) => entry.name === name);
-
-      expect(tool?.annotations).toEqual({
-        readOnlyHint: false,
-        destructiveHint: false,
-        idempotentHint: false,
-        openWorldHint: true,
-      });
-    },
-  );
-
-  test("lists every tool once as read-only, spending, write or destructive", async () => {
+  test("lists every tool once as read-only or as a write", async () => {
     const tools = await listTools();
 
     expect(tools.map((tool) => tool.name).sort()).toEqual(
-      [
-        ...READ_ONLY_TOOLS,
-        ...SPENDING_TOOLS,
-        ...WRITE_TOOLS,
-        ...DESTRUCTIVE_TOOLS,
-      ].sort(),
+      [...READ_ONLY_TOOLS, ...Object.keys(WRITE_TOOL_HINTS)].sort(),
     );
   });
 
@@ -1073,46 +1057,40 @@ describe("tools/list", () => {
     });
   });
 
-  test.each(IDEMPOTENT_WRITE_TOOLS)(
-    "marks %s as an idempotent write that is not destructive",
-    async (name) => {
+  test.each(Object.entries(WRITE_TOOL_HINTS))(
+    "tells the client what %s can do",
+    async (name, hints) => {
       const tool = (await listTools()).find((entry) => entry.name === name);
 
       expect(tool?.annotations).toEqual({
         readOnlyHint: false,
-        destructiveHint: false,
-        idempotentHint: true,
-        openWorldHint: false,
+        destructiveHint: hints.destructive,
+        idempotentHint: hints.idempotent,
+        openWorldHint: hints.openWorld,
       });
     },
   );
 
-  test("marks add_work_item as a write that makes a new item each time", async () => {
+  test("tells the caller that a retry throws away the kept work", async () => {
     const tool = (await listTools()).find(
-      (entry) => entry.name === "add_work_item",
+      (entry) => entry.name === "retry_work_item",
     );
 
-    expect(tool?.annotations).toEqual({
-      readOnlyHint: false,
-      destructiveHint: false,
-      idempotentHint: false,
-      openWorldHint: false,
-    });
+    expect(tool?.description).toContain("cannot be brought back");
   });
 
-  test.each(DESTRUCTIVE_TOOLS)(
-    "marks %s as an idempotent destructive tool",
-    async (name) => {
-      const tool = (await listTools()).find((entry) => entry.name === name);
+  test.each([
+    "hold_work_item",
+    "release_work_item",
+    "pause_work_item",
+    "resume_work_item",
+    "cancel_work_item",
+    "uncancel_work_item",
+  ])("tells the caller that %s can be called again", async (name) => {
+    const tool = (await listTools()).find((entry) => entry.name === name);
 
-      expect(tool?.annotations).toEqual({
-        readOnlyHint: false,
-        destructiveHint: true,
-        idempotentHint: true,
-        openWorldHint: false,
-      });
-    },
-  );
+    expect(tool?.description).toContain("Calling it again");
+  });
 
   test("gives every tool a human title", async () => {
     const tools = await listTools();
@@ -1132,7 +1110,7 @@ describe("tools/list", () => {
 
   test.each<[string, string[]]>([
     ["list_work_items", ["items", "doneCount", "doneCountByProduct"]],
-    ["list_finished_work_items", ["items", "hasMore"]],
+    ["list_finished_work_items", ["items", "hasMore", "nextCursor"]],
     ["get_work_item", ["item", "runs"]],
     ["list_products", ["items"]],
     [
@@ -1167,7 +1145,7 @@ describe("tools/list", () => {
     ],
     ["get_metrics_series", ["by", "buckets"]],
     ["get_repeated_failures", ["threshold", "groups"]],
-    ["add_work_item", ["id"]],
+    ["add_work_item", ["id", "number", "status"]],
     ["hold_work_item", ["ok"]],
     ["read_github_now", ["issues", "pullRequests"]],
     ["stop_auto_run", ["autoRun"]],
@@ -1982,6 +1960,78 @@ describe("tools/call: results", () => {
     expect(JSON.parse(result.content[0]?.text ?? "")).toEqual(
       result.structuredContent,
     );
+  });
+
+  describe("the cursor of the finished list", () => {
+    const page = (hasMore: boolean, finishedAt: Date | null) => ({
+      listFinishedWorkItems: () => ({
+        items: [{ ...SUMMARY, finishedAt }],
+        hasMore,
+      }),
+    });
+    const cursor = `${FINISHED_AT.getTime()}-12`;
+
+    test("points after the last item when older items exist", async () => {
+      const { useCases } = fakeUseCases(page(true, FINISHED_AT));
+
+      const result = await callTool(useCases, "list_finished_work_items");
+
+      expect(result.structuredContent?.["nextCursor"]).toBe(cursor);
+    });
+
+    test("is left out when no older item exists", async () => {
+      const { useCases } = fakeUseCases(page(false, FINISHED_AT));
+
+      const result = await callTool(useCases, "list_finished_work_items");
+
+      expect(result.structuredContent).not.toHaveProperty("nextCursor");
+    });
+
+    test("is left out when the last item has no time of its finish", async () => {
+      const { useCases } = fakeUseCases(page(true, null));
+
+      const result = await callTool(useCases, "list_finished_work_items");
+
+      expect(result.structuredContent).not.toHaveProperty("nextCursor");
+    });
+
+    test("continues the list from the item it points at", async () => {
+      const { useCases, calls } = fakeUseCases();
+
+      await callTool(useCases, "list_finished_work_items", { cursor });
+
+      expect(calls).toEqual([
+        [
+          "listFinishedWorkItems",
+          {
+            limit: 50,
+            productId: undefined,
+            after: { finishedAt: FINISHED_AT, number: 12 },
+          },
+        ],
+      ]);
+    });
+
+    test.each(["", "12", "abc-1", "1-2-3", "1234567890123456-1"])(
+      "is refused when it is not one that the tool returned: %s",
+      async (value) => {
+        const { useCases, calls } = fakeUseCases();
+
+        const result = await callTool(useCases, "list_finished_work_items", {
+          cursor: value,
+        });
+
+        expect([result.isError, calls]).toEqual([true, []]);
+      },
+    );
+
+    test("is named in the description of the tool", async () => {
+      const tool = (await listTools()).find(
+        (entry) => entry.name === "list_finished_work_items",
+      );
+
+      expect(tool?.description).toContain("nextCursor");
+    });
   });
 
   test("returns a page of the finished items", async () => {
@@ -3220,11 +3270,14 @@ describe("tools/call: results", () => {
   });
 
   test.each([
-    ["too_many_buckets", "since"],
-    ["since_after_until", "until"],
+    [
+      "too_many_buckets",
+      { field: "since", code: "too_many_buckets", max: 100 },
+    ],
+    ["since_after_until", { field: "until", code: "invalid_type" }],
   ] as const)(
-    "returns %s of get_metrics_series as an error on %s",
-    async (reason, field) => {
+    "returns %s of get_metrics_series as %o",
+    async (reason, error) => {
       const { useCases } = fakeUseCases({
         getMetricsSeries: () => ({ ok: false, reason }),
       });
@@ -3234,10 +3287,7 @@ describe("tools/call: results", () => {
           since: "2026-01-01",
           by: "day",
         }),
-      ).toEqual({
-        isError: true,
-        body: { errors: [{ field, code: "invalid_type" }] },
-      });
+      ).toEqual({ isError: true, body: { errors: [error] } });
     },
   );
 
@@ -3412,7 +3462,7 @@ describe("tools/call: results", () => {
     expect(JSON.stringify(result)).not.toContain("budgetUsd");
   });
 
-  test("returns the id of the added item", async () => {
+  test("returns the id, the number and the status of the added item", async () => {
     const { useCases } = fakeUseCases();
 
     const result = await callTool(useCases, "add_work_item", {
@@ -3420,7 +3470,11 @@ describe("tools/call: results", () => {
       kind: "bug",
     });
 
-    expect(result.structuredContent).toEqual({ id: ID });
+    expect(result.structuredContent).toEqual({
+      id: ID,
+      number: 12,
+      status: "todo",
+    });
   });
 
   test("returns the new state of auto-run", async () => {
@@ -3633,9 +3687,82 @@ describe("tools/call: failures", () => {
 
     expect(await failureOf(useCases, name, args)).toEqual({
       isError: true,
-      body: { error: "Conflict", reason },
+      body: { error: "Conflict", reason, status: "todo" },
     });
   });
+
+  test("leaves the status out when the item of a refused action cannot be read", async () => {
+    const { useCases } = fakeUseCases({
+      moveWorkItem: () => ({ ok: false, reason: "anchor_not_found" }),
+      getWorkItem: () => undefined,
+    });
+
+    expect(
+      await failureOf(useCases, "move_work_item", {
+        id: ID,
+        afterId: OTHER_ID,
+      }),
+    ).toEqual({
+      isError: true,
+      body: { error: "Conflict", reason: "anchor_not_found" },
+    });
+  });
+
+  const REFUSED: readonly [string, string, Partial<McpUseCases>][] = [
+    [
+      "hold_work_item",
+      "hold",
+      { holdWorkItem: () => ({ ok: false, reason: "not_holdable" }) },
+    ],
+    [
+      "release_work_item",
+      "release",
+      { releaseWorkItem: () => ({ ok: false, reason: "not_releasable" }) },
+    ],
+    [
+      "pause_work_item",
+      "pause",
+      { pauseWorkItem: () => ({ ok: false, reason: "not_pausable" }) },
+    ],
+    [
+      "resume_work_item",
+      "resume",
+      { resumeWorkItem: () => ({ ok: false, reason: "not_resumable" }) },
+    ],
+    [
+      "cancel_work_item",
+      "cancel",
+      { cancelWorkItem: () => ({ ok: false, reason: "not_cancelable" }) },
+    ],
+    [
+      "uncancel_work_item",
+      "uncancel",
+      {
+        uncancelWorkItem: async () => ({ ok: false, reason: "not_undoable" }),
+      },
+    ],
+  ];
+
+  test.each(REFUSED)(
+    "answers %s with success when it is already done",
+    async (name, action, overrides) => {
+      const asked: unknown[][] = [];
+      const { useCases } = fakeUseCases({
+        ...overrides,
+        isAlreadyDone: (...args) => {
+          asked.push(args);
+          return true;
+        },
+      });
+
+      const result = await callTool(useCases, name, { id: ID });
+
+      expect([result.structuredContent, asked]).toEqual([
+        { ok: true },
+        [[action, ID]],
+      ]);
+    },
+  );
 
   test("returns a conflict with the limit when too many items are open", async () => {
     const { useCases } = fakeUseCases({
@@ -3672,7 +3799,7 @@ describe("tools/call: failures", () => {
       await failureOf(useCases, "move_work_item", { id: ID, afterId: "99" }),
     ).toEqual({
       isError: true,
-      body: { error: "Conflict", reason: "anchor_not_found" },
+      body: { error: "Conflict", reason: "anchor_not_found", status: "todo" },
     });
   });
 
@@ -4666,7 +4793,7 @@ describe("check_work_item", () => {
   });
 
   test.each([
-    ["the time", `${READINESS_LIMITS.timeoutMs / 1000} seconds`],
+    ["the time", `${READINESS_MCP_LIMIT.timeoutMs / 1000} seconds`],
     ["the cost", `${READINESS_LIMITS.budgetUsd} USD`],
     ["the cap of this entry", `${READINESS_MCP_LIMIT.calls} checks per hour`],
     ["the reason of the cap", "too_many_checks"],

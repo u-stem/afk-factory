@@ -9530,11 +9530,19 @@ describe("GET /api/metrics/series", () => {
   });
 
   test.each([
-    ["too many buckets", "too_many_buckets", "since"],
-    ["a start after today", "since_after_until", "until"],
+    [
+      "too many buckets",
+      "too_many_buckets",
+      { field: "since", code: "too_many_buckets", max: 100 },
+    ],
+    [
+      "a start after today",
+      "since_after_until",
+      { field: "until", code: "invalid_type" },
+    ],
   ] as const)(
     "rejects what the use case refuses (%s)",
-    async (_case, reason, field) => {
+    async (_case, reason, error) => {
       const useCases = fakeUseCases({
         getMetricsSeries: () => ({ ok: false, reason }),
       });
@@ -9544,10 +9552,7 @@ describe("GET /api/metrics/series", () => {
         "/api/metrics/series?since=2026-12-01&by=day",
       );
 
-      expect(result).toEqual({
-        status: 400,
-        body: { errors: [{ field, code: "invalid_type" }] },
-      });
+      expect(result).toEqual({ status: 400, body: { errors: [error] } });
     },
   );
 });

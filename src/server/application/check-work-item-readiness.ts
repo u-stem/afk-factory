@@ -46,6 +46,7 @@ type CheckWorkItemReadinessResult =
 export type CheckWorkItemReadiness = (
   input: CheckWorkItemReadinessInput,
   signal: AbortSignal,
+  timeLimitMs?: number,
 ) => Promise<CheckWorkItemReadinessResult>;
 
 /** モデルと effort は、起動の目的 `readiness` で選ぶ。 */
@@ -88,7 +89,10 @@ const LABEL = "readiness check";
  * 確かめは、サーバーで1つずつ流す。動いている間の呼び出しは、`readiness_in_progress` で断る。
  *
  * @param deps 入力の検査、プロダクト、ログインと利用の上限、エージェント、拡張の書き込み、使い捨ての場所。
- * @returns 入力と、止める合図を受けて、答えか、断る理由を返す関数。
+ * @returns 入力と、止める合図と、確かめ全体の時間の限り(ミリ秒)を受けて、答えか、断る理由を返す関数。
+ *   時間の限りは、呼び出しの始まりから数える。起こす前にかかった時間を引いた残りを、エージェントが使える時間にし、
+ *   `READINESS_LIMITS.timeoutMs` より長くはしない。残りが足りなければ、起こさずに `timed_out` で答える。
+ *   省くと、エージェントが使える時間は、起こしてから `READINESS_LIMITS.timeoutMs` である。
  *   合図が出たら、エージェントを止める。場所は、どの終わり方でも消す。
  */
 export function createCheckWorkItemReadiness(
@@ -96,7 +100,7 @@ export function createCheckWorkItemReadiness(
 ): CheckWorkItemReadiness {
   // 同時に走るのは1つだけ。判定から立てるまでに await を挟まない。
   let running = false;
-  return async (input, signal) => {
+  return async (input, signal, timeLimitMs) => {
     const fields = deps.assembler.validate(input);
     if (!fields.ok) {
       return { ok: false, reason: "invalid", errors: fields.errors };
@@ -122,7 +126,17 @@ export function createCheckWorkItemReadiness(
         productRepositories: product?.repositories,
         repository: fields.value.repository,
       });
-      const judgement = await judge(deps, { ...fields.value, product }, signal);
+      const judgement = await judge(
+        deps,
+        { ...fields.value, product },
+        {
+          ...READINESS_LIMITS,
+          ...(timeLimitMs === undefined
+            ? {}
+            : { deadlineMs: startedAt + timeLimitMs }),
+        },
+        signal,
+      );
       deps.log(
         diagnosis(
           LABEL,
@@ -147,6 +161,7 @@ export function createCheckWorkItemReadiness(
 async function judge(
   deps: Deps,
   subject: ReadinessSubject,
+  limits: ToollessJudgementSpec<readonly string[]>["limits"],
   signal: AbortSignal,
 ): Promise<Judgement> {
   if (flowOf(subject.kind) === "setup") {
@@ -157,7 +172,7 @@ async function judge(
     purpose: "readiness",
     prompt: () => readinessPrompt(subject, () => deps.ids.generate()),
     format: deps.format,
-    limits: READINESS_LIMITS,
+    limits,
   };
   const { result, trace } = await judgeWithoutTools(deps, spec, signal);
   if (result.kind !== "judged") {
