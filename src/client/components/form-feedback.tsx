@@ -230,9 +230,10 @@ export function SaveButton({
         <PendingLabel pending={pending} pendingText={pendingText} done={saved}>
           {label}
           {showShortcut && (
+            // 打鍵の地は塗らず、枠にする。薄く塗ると、ボタンの地との混ざりで、字の濃淡の差が 4.5:1 を割るため。
             <span
               aria-hidden="true"
-              className="max-sm:hidden [&_[data-slot=kbd]]:bg-primary-foreground/15 [&_[data-slot=kbd]]:text-primary-foreground"
+              className="max-sm:hidden [&_[data-slot=kbd]]:bg-transparent [&_[data-slot=kbd]]:text-primary-foreground [&_[data-slot=kbd]]:ring-1 [&_[data-slot=kbd]]:ring-primary-foreground/40 [&_[data-slot=kbd]]:ring-inset"
             >
               <Shortcut letter="↵" />
             </span>

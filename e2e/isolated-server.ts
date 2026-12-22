@@ -55,7 +55,7 @@ export type IsolatedServerOptions = {
 };
 
 /** サーバーのプロセスを止める合図。SIGKILL は、後片付けをさせずに落とす。 */
-export type StopSignal = "SIGTERM" | "SIGKILL";
+type StopSignal = "SIGTERM" | "SIGKILL";
 
 /** 起動した隔離サーバー。 */
 export type IsolatedServer = {

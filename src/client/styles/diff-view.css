@@ -51,6 +51,11 @@
     color: var(--foreground);
   }
 
+  /* ライブラリは、変わらない行の行番号を半透明にする。行番号の色は、読める濃さのトークンなので、そのまま出す。 */
+  & .diff-line-num > div {
+    opacity: 1;
+  }
+
   /* +/- の印は、本文と同じ色にする。追加と削除を、色だけで示さないための印なので、地の色に頼らない。 */
   & .diff-line-content-operator {
     color: inherit;
