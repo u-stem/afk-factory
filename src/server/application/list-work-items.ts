@@ -237,6 +237,7 @@ export function createListWorkItems(deps: {
           item,
           repositoriesOf(item.effectiveProductId),
           deps.blocks,
+          now,
         );
         const run = latestRuns.get(item.id) ?? null;
         const waiting =
@@ -282,6 +283,7 @@ export function createListWorkItems(deps: {
                       review,
                       repositoriesOf(review.effectiveProductId),
                       deps.blocks,
+                      now,
                     ).startBlocker,
                 })
               : null,

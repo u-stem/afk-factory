@@ -329,6 +329,7 @@ function editText(repository: WorkItemRepository, id: string) {
     patternChosenBy: null,
     patternReason: null,
     patternJudgedAt: item.patternJudgedAt ?? null,
+    startAfter: null,
     updatedAt: T1,
   } satisfies WorkItemUpdate);
 }
@@ -348,6 +349,7 @@ function chooseByHuman(repository: WorkItemRepository, id: string) {
     patternChosenBy: "human",
     patternReason: null,
     patternJudgedAt: null,
+    startAfter: null,
     updatedAt: item.updatedAt,
   } satisfies WorkItemUpdate);
 }

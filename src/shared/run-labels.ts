@@ -140,6 +140,7 @@ export const START_BLOCKER_LABELS = {
   no_product: "プロダクトを選んでください",
   no_repository: "プロダクトにリポジトリがありません",
   repository_not_chosen: "リポジトリを選んでください",
+  scheduled: "開始日時になるのを待っています",
   missing_config: ".afk-factory/config.json がありません",
   invalid_config: ".afk-factory/config.json の形が正しくありません",
   config_present: "設定のファイルはもうあります",

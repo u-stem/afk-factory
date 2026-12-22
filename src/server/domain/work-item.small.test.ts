@@ -117,6 +117,7 @@ describe("validateWorkItemInput", () => {
         causedBy: null,
         pattern: null,
         patternChosenBy: null,
+        startAfter: null,
       },
     });
   });
@@ -317,6 +318,7 @@ describe("createWorkItem", () => {
     causedBy: null,
     pattern: null,
     patternChosenBy: null,
+    startAfter: null,
   } as const;
 
   const supply = {
@@ -343,6 +345,7 @@ describe("createWorkItem", () => {
       patternChosenBy: null,
       patternReason: null,
       patternJudgedAt: null,
+      startAfter: null,
       createdAt: CREATED_AT,
       updatedAt: CREATED_AT,
     });
@@ -393,6 +396,7 @@ describe("createWorkItem", () => {
         causedBy: null,
         pattern: null,
         patternChosenBy: null,
+        startAfter: null,
       },
       supply,
       UI_TODO,
@@ -1416,6 +1420,7 @@ describe("applyWorkItemChanges", () => {
         patternChosenBy: null,
         patternReason: null,
         patternJudgedAt: null,
+        startAfter: null,
       },
     ],
     [
@@ -1432,6 +1437,7 @@ describe("applyWorkItemChanges", () => {
         patternChosenBy: null,
         patternReason: null,
         patternJudgedAt: null,
+        startAfter: null,
       },
     ],
     [
@@ -1448,6 +1454,7 @@ describe("applyWorkItemChanges", () => {
         patternChosenBy: null,
         patternReason: null,
         patternJudgedAt: null,
+        startAfter: null,
       },
     ],
   ] as const)(
@@ -1866,5 +1873,164 @@ describe("UNFINISHED_WORK_ITEM_STATUSES", () => {
     expect(
       UNFINISHED_WORK_ITEM_STATUSES.map((status): string => status),
     ).toEqual(expected);
+  });
+});
+
+describe("the start time of a work item", () => {
+  const NOW = new Date("2026-12-22T00:00:00.000Z");
+  const PAST = new Date("2026-12-21T00:00:00.000Z");
+  const FUTURE = new Date("2026-12-24T08:00:00.000Z");
+  const now = () => NOW;
+  const INVALID = {
+    ok: false,
+    errors: [{ field: "startAfter", code: "invalid_value" }],
+  } as const;
+  const LOCKED = {
+    ok: false,
+    errors: [{ field: "startAfter", code: "locked" }],
+  } as const;
+
+  const added = (startAfter: Date | null | undefined, clock?: () => Date) =>
+    validateWorkItemInput(
+      input({ startAfter }),
+      repositoriesOf,
+      undefined,
+      undefined,
+      clock,
+    );
+  const changed = (
+    changes: Changes,
+    item: Partial<EditableItem> & { readonly entry?: "human" | "mcp" } = {},
+  ) =>
+    validateWorkItemChanges(
+      changes,
+      { ...workItem(), ...item },
+      repositoriesOf,
+      undefined,
+      now,
+    );
+
+  test("is taken when it is ahead", () => {
+    expect(added(FUTURE, now)).toMatchObject({
+      ok: true,
+      value: { startAfter: FUTURE },
+    });
+  });
+
+  test.each([
+    ["null", null],
+    ["nothing", undefined],
+  ])("is null for %s", (_case, startAfter) => {
+    expect(added(startAfter)).toMatchObject({
+      ok: true,
+      value: { startAfter: null },
+    });
+  });
+
+  test("is refused when it is past", () => {
+    expect(added(PAST, now)).toEqual(INVALID);
+  });
+
+  test("is refused without a clock", () => {
+    expect(added(FUTURE)).toEqual(INVALID);
+  });
+
+  test("is written to the new item", () => {
+    const fields = added(FUTURE, now);
+    if (!fields.ok) throw new Error("The input must be valid");
+
+    const item = createWorkItem(
+      fields.value,
+      { generateId: () => ITEM_ID, now },
+      { source: "cli", status: "todo" },
+    );
+
+    expect(item.startAfter).toEqual(FUTURE);
+  });
+
+  test.each(["todo", "on_hold"] as const)("can be changed in %s", (status) => {
+    expect(changed({ startAfter: FUTURE }, { status })).toEqual({
+      ok: true,
+      value: { startAfter: FUTURE },
+    });
+  });
+
+  test("can be removed after it passed", () => {
+    expect(changed({ startAfter: null }, { startAfter: PAST })).toEqual({
+      ok: true,
+      value: { startAfter: null },
+    });
+  });
+
+  test("is refused when it is changed to the past", () => {
+    expect(changed({ startAfter: PAST }, { startAfter: FUTURE })).toEqual(
+      INVALID,
+    );
+  });
+
+  test("does not stand in the way of another field after it passed", () => {
+    expect(
+      changed({ title: "New", startAfter: PAST }, { startAfter: PAST }).ok,
+    ).toBe(true);
+  });
+
+  test.each(
+    WORK_ITEM_STATUSES.filter(
+      (status) => status !== "todo" && status !== "on_hold",
+    ),
+  )("is locked in %s", (status) => {
+    expect(changed({ startAfter: FUTURE }, { status })).toEqual(LOCKED);
+  });
+
+  test("takes the same value in a status that locks it", () => {
+    expect(
+      changed(
+        { startAfter: new Date(PAST) },
+        { status: "running", startAfter: PAST },
+      ).ok,
+    ).toBe(true);
+  });
+
+  test("cannot be changed from MCP on a proposal of the factory", () => {
+    expect(
+      changed({ startAfter: null }, { entry: "mcp", source: "improvement" }),
+    ).toEqual(LOCKED);
+  });
+
+  test.each([
+    ["set", undefined, FUTURE, FUTURE],
+    ["moved", PAST, FUTURE, FUTURE],
+    ["removed", FUTURE, null, null],
+  ])("is a change of the item when it is %s", (_case, from, to, expected) => {
+    const item = from === undefined ? {} : { startAfter: from };
+
+    expect(
+      applyWorkItemChanges({ ...workItem(), ...item }, { startAfter: to })
+        ?.startAfter,
+    ).toEqual(expected);
+  });
+
+  test("is kept when another field changes", () => {
+    expect(
+      applyWorkItemChanges(
+        { ...workItem(), startAfter: FUTURE },
+        { title: "New" },
+      )?.startAfter,
+    ).toEqual(FUTURE);
+  });
+
+  test("changes nothing when the same time is sent", () => {
+    expect(
+      applyWorkItemChanges(
+        { ...workItem(), startAfter: FUTURE },
+        { startAfter: new Date(FUTURE) },
+      ),
+    ).toBeUndefined();
+  });
+
+  test("is refused when the stored value cannot be read", () => {
+    expect(
+      restoreWorkItem({ ...workItem(), startAfter: new Date(Number.NaN) }),
+    ).toEqual(INVALID);
   });
 });

@@ -82,7 +82,7 @@ export type AddInput = Omit<
 >;
 
 /** 登録の前の確かめの入力。追加の入力と同じ形である。 */
-type CheckInput = Omit<AddInput, "causedBy">;
+type CheckInput = Omit<AddInput, "causedBy" | "startAfter">;
 
 /** 変更の入力。送った項目だけを変える。 */
 export type UpdateInput = InferRequestType<WorkItemRoute["$patch"]>["json"];

@@ -36,12 +36,15 @@ function blocks(
   return marks;
 }
 
+const NOW = new Date("2026-12-22T00:00:00Z");
+
 describe("resolveWorkItemStart", () => {
   test("gives the limit of reported investigations before another mark", () => {
     const result = resolveWorkItemStart(
       ITEM,
       ["acme/web"],
       blocks("extension_invalid", { backlog: true }),
+      NOW,
     );
 
     expect(result.startBlocker).toBe("investigation_backlog");
@@ -52,6 +55,7 @@ describe("resolveWorkItemStart", () => {
       ITEM,
       ["acme/web"],
       blocks("extension_invalid", { backlog: true }),
+      NOW,
     );
 
     expect(result.extensionIssues).toBeNull();
@@ -61,13 +65,13 @@ describe("resolveWorkItemStart", () => {
     const marks = blocks("extension_invalid", { backlog: true });
     marks.clearWait(ITEM.id);
 
-    const result = resolveWorkItemStart(ITEM, ["acme/web"], marks);
+    const result = resolveWorkItemStart(ITEM, ["acme/web"], marks, NOW);
 
     expect(result.startBlocker).toBe("extension_invalid");
   });
 
   test("names the repository in use", () => {
-    const result = resolveWorkItemStart(ITEM, ["acme/web"], blocks(null));
+    const result = resolveWorkItemStart(ITEM, ["acme/web"], blocks(null), NOW);
 
     expect(result.effectiveRepository).toBe("acme/web");
   });
@@ -77,6 +81,7 @@ describe("resolveWorkItemStart", () => {
       ITEM,
       ["acme/web"],
       blocks("missing_config"),
+      NOW,
     );
 
     expect(result.startBlocker).toBe("missing_config");
@@ -87,6 +92,7 @@ describe("resolveWorkItemStart", () => {
       ITEM,
       ["acme/web"],
       blocks("missing_config"),
+      NOW,
     );
 
     expect(result.configIssues).toBeNull();
@@ -97,6 +103,7 @@ describe("resolveWorkItemStart", () => {
       ITEM,
       ["acme/web"],
       blocks("invalid_config"),
+      NOW,
     );
 
     expect(result.configIssues).toEqual(ISSUES);
@@ -107,6 +114,7 @@ describe("resolveWorkItemStart", () => {
       { ...ITEM, status: "paused" },
       ["acme/web"],
       blocks("invalid_config"),
+      NOW,
     );
 
     expect(result.configIssues).toBeNull();
@@ -117,6 +125,7 @@ describe("resolveWorkItemStart", () => {
       ITEM,
       ["acme/web"],
       blocks("extension_invalid"),
+      NOW,
     );
 
     expect(result.startBlocker).toBe("extension_invalid");
@@ -127,6 +136,7 @@ describe("resolveWorkItemStart", () => {
       ITEM,
       ["acme/web"],
       blocks("extension_invalid"),
+      NOW,
     );
 
     expect(result.extensionIssues).toEqual(EXTENSION_ISSUES);
@@ -137,6 +147,7 @@ describe("resolveWorkItemStart", () => {
       ITEM,
       ["acme/web"],
       blocks("extension_unavailable"),
+      NOW,
     );
 
     expect([result.startBlocker, result.extensionIssues]).toEqual([
@@ -150,6 +161,7 @@ describe("resolveWorkItemStart", () => {
       { ...ITEM, status: "paused" },
       ["acme/web"],
       blocks("extension_invalid"),
+      NOW,
     );
 
     expect(result.extensionIssues).toBeNull();
@@ -160,8 +172,26 @@ describe("resolveWorkItemStart", () => {
       ITEM,
       ["acme/web"],
       blocks("invalid_config"),
+      NOW,
     );
 
     expect(result.extensionIssues).toBeNull();
   });
+
+  test.each([
+    ["before", 1, "scheduled"],
+    ["at", 0, null],
+  ] as const)(
+    "waits for the start time (%s the time)",
+    (_case, aheadMs, expected) => {
+      const result = resolveWorkItemStart(
+        { ...ITEM, startAfter: new Date(NOW.getTime() + aheadMs) },
+        ["acme/web"],
+        createStartBlocks(),
+        NOW,
+      );
+
+      expect(result.startBlocker).toBe(expected);
+    },
+  );
 });

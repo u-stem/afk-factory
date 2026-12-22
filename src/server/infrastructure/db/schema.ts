@@ -71,6 +71,9 @@ export const workItems = sqliteTable(
     // `updated_at` は、種別、プロダクト、リポジトリ、原因の項目を変えても進むので、文が変わったかは、この列で決める。
     // NULL なら、登録の後に、文を変えたことがない(この列を足す前の変更も含む)。既存の行は NULL のまま残し、埋め戻さない。
     textUpdatedAt: integer("text_updated_at", { mode: "timestamp_ms" }),
+    // 開始日時。UTC のミリ秒。この時刻が来るまで着手しない。DB の既定値は付けない。
+    // NULL なら待たない。過ぎた後も消さない。
+    startAfter: integer("start_after", { mode: "timestamp_ms" }),
   },
   (table) => [
     uniqueIndex("work_items_number_unique").on(table.number),

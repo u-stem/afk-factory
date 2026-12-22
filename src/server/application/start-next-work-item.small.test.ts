@@ -208,6 +208,7 @@ function candidate(
     productId: "web",
     repository: null,
     awaitsPatternJudgement: false,
+    startAfter: null,
     ...overrides,
   };
 }
@@ -3457,6 +3458,78 @@ describe("createStartNextWorkItem", () => {
       const { startNext } = setUp({ judging: ["item-a"] });
 
       expect(await startNext()).toEqual({ started: "item-b" });
+    });
+  });
+
+  describe("an item with a start time", () => {
+    const LATER = new Date(NOW.getTime() + 60_000);
+    const SCHEDULED_A = { ...ITEM_A, startAfter: LATER };
+
+    test("is passed over for the item behind it until the time comes", async () => {
+      const { startNext } = setUp({ candidates: [SCHEDULED_A, ITEM_B] });
+
+      expect(await startNext()).toEqual({ started: "item-b" });
+    });
+
+    test("is not checked while it waits", async () => {
+      const { startNext, checked } = setUp({ candidates: [SCHEDULED_A] });
+
+      const result = await startNext();
+
+      expect([result, checked]).toEqual([{ idle: "nothing_to_start" }, []]);
+    });
+
+    test("starts in the order of the queue once the time comes", async () => {
+      const { startNext, clock } = setUp({ candidates: [SCHEDULED_A, ITEM_B] });
+      clock.now = LATER;
+
+      expect(await startNext()).toEqual({ started: "item-a" });
+    });
+
+    test("does not start while it is on hold, even after the time", async () => {
+      const { startNext, clock } = setUp({
+        candidates: [{ ...SCHEDULED_A, status: "on_hold" }],
+      });
+      clock.now = LATER;
+
+      expect(await startNext()).toEqual({ idle: "nothing_to_start" });
+    });
+
+    test("loses the mark of an earlier check while it waits", async () => {
+      const { startNext, blocks } = setUp({ candidates: [SCHEDULED_A] });
+      blocks.set("item-a", {
+        reason: "missing_config",
+        repository: "acme/web",
+      });
+
+      await startNext();
+
+      expect(blocks.list()).toEqual([]);
+    });
+
+    test("is not started when it got the time while the round checked it", async () => {
+      const { startNext, added } = setUp({
+        candidates: [ITEM_A],
+        changedAfterBranchCheck: { startAfter: LATER },
+      });
+
+      await startNext();
+
+      expect(added).toEqual([]);
+    });
+
+    test("does not open the way past the review backlog", async () => {
+      const { startNext, configChecks } = setUp({
+        candidates: [{ ...SCHEDULED_A, kind: "investigation" }],
+        inReview: 3,
+      });
+
+      const result = await startNext();
+
+      expect([result, configChecks.count]).toEqual([
+        { idle: "review_backlog" },
+        1,
+      ]);
     });
   });
 

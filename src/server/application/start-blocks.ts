@@ -67,14 +67,14 @@ const START_WAITS = [
 type StartWait = (typeof START_WAITS)[number];
 
 /**
- * 着手できない理由が、待ちの印のものかを答える。
+ * 着手できない理由が、待ちの印のものか、開始日時の待ちかを答える。どれも、待てば着手できる理由である。
  *
- * レビューの項目に付く待ちの印は、CI と重なりの待ちだけで、どれも人が何もしなくても外れる。
+ * レビューの項目に付く待ちの印は、CI と重なりの待ちだけで、開始日時の待ちと同じく、どれも人が何もしなくても外れる。
  *
  * @param blocker 着手できない理由。
  */
 export function isStartWait(blocker: StartBlocker): boolean {
-  return isOneOf(START_WAITS, blocker);
+  return blocker === "scheduled" || isOneOf(START_WAITS, blocker);
 }
 
 /**

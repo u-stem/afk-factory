@@ -220,6 +220,46 @@ describe("afkctl add", () => {
     ).not.toHaveProperty("causedBy");
   });
 
+  test("sends the start time and shows it", async () => {
+    const startAfter = "2026-12-24T08:00:00.000Z";
+
+    const result = await cli(
+      ["add", "t", "--start-after", "12-24 17:00"],
+      routes(undefined, { startAfter }),
+    );
+
+    expect([
+      result.code,
+      result.calls.find((call) => call.method === "POST")?.body,
+      result.stdout.split("\n")[1],
+    ]).toEqual([
+      0,
+      expect.objectContaining({ startAfter }),
+      "開始日時: 12月24日 17:00 から",
+    ]);
+  });
+
+  test("leaves the start time out of the body when it is not given", async () => {
+    const result = await cli(["add", "t"], routes());
+
+    expect(
+      result.calls.find((call) => call.method === "POST")?.body,
+    ).not.toHaveProperty("startAfter");
+  });
+
+  test("adds nothing when the start time cannot be read", async () => {
+    const result = await cli(
+      ["add", "t", "--start-after", "tomorrow"],
+      routes(),
+    );
+
+    expect([
+      result.code,
+      result.calls.some((call) => call.method === "POST"),
+      result.stderr.split("\n")[0],
+    ]).toEqual([2, false, "afkctl: 開始日時を読めません: tomorrow"]);
+  });
+
   test("adds the item on hold", async () => {
     const result = await cli(
       ["add", "t", "--hold"],
@@ -626,6 +666,32 @@ describe("afkctl add reading back what the server recorded", () => {
         "",
       ].join("\n"),
     ]);
+  });
+
+  test("fails with the remedy when the server did not record the start time", async () => {
+    const result = await cli(
+      ["add", "t", "--start-after", "12-24 17:00"],
+      routes(),
+    );
+
+    expect([result.code, result.stderr]).toEqual([
+      1,
+      [
+        "afkctl: 開始日時を付けるよう頼みましたが、#27 「ログインを直す」に付きませんでした。",
+        "  すぐ保留にするには: afkctl hold 27",
+        "  サーバーが古い版のままかもしれません。git pull の後はサーバーを再起動してください（bun start）。",
+        "",
+      ].join("\n"),
+    ]);
+  });
+
+  test("gives no remedy for a missing start time of an item on hold", async () => {
+    const result = await cli(
+      ["add", "t", "--hold", "--start-after", "12-24 17:00"],
+      routes(undefined, { status: "on_hold" }),
+    );
+
+    expect(result.stderr).not.toContain("afkctl hold");
   });
 
   test("tells how to stop an item that already started", async () => {

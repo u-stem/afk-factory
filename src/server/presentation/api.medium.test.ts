@@ -1022,6 +1022,7 @@ describe("assembled API", () => {
             run: null,
             repository: null,
             startBlocker: "no_product",
+            startAfter: null,
             changeRequestQueued: false,
             pullRequestConflicting: false,
             issueChanged: false,
@@ -1049,6 +1050,7 @@ describe("assembled API", () => {
         productId: null,
         repository: null,
         startBlocker: "no_product",
+        startAfter: null,
         configIssues: null,
         extensionIssues: null,
         canceledMidRun: false,
@@ -5405,5 +5407,111 @@ describe("assembled audit request API", () => {
     );
 
     expect(response.status).toBe(404);
+  });
+});
+
+describe("assembled start time API", () => {
+  const DAY_MS = 24 * 60 * 60 * 1000;
+  const daysAhead = (days: number) =>
+    new Date(Date.now() + days * DAY_MS).toISOString();
+
+  async function addScheduled(startAfter: string): Promise<string> {
+    const added = await post({ title: "T", kind: "chore", startAfter });
+    return z.object({ id: z.uuid() }).parse(await added.json()).id;
+  }
+
+  // 過ぎた開始日時を持つ項目。過ぎた日時は API が受けないので、保存先に直に書く。
+  function passStartTime(id: string): string {
+    const past = daysAhead(-1);
+    db.update(workItems)
+      .set({ startAfter: new Date(past) })
+      .where(eq(workItems.id, id))
+      .run();
+    return past;
+  }
+
+  test("returns the start time in the list and the detail", async () => {
+    const startAfter = daysAhead(2);
+
+    const id = await addScheduled(startAfter);
+
+    expect([
+      await get("/api/work-items"),
+      await get(`/api/work-items/${id}`),
+    ]).toMatchObject([{ items: [{ startAfter }] }, { startAfter }]);
+  });
+
+  test("moves and removes the start time", async () => {
+    const id = await addScheduled(daysAhead(2));
+    const moved = daysAhead(3);
+
+    expectNoContent(await patch(id, { startAfter: moved }));
+    const afterMove = await get(`/api/work-items/${id}`);
+    expectNoContent(await patch(id, { startAfter: null }));
+
+    expect([afterMove, await get(`/api/work-items/${id}`)]).toMatchObject([
+      { startAfter: moved },
+      { startAfter: null },
+    ]);
+  });
+
+  test.each([
+    ["past", -1],
+    ["beyond the limit", 367],
+  ])("refuses a start time that is %s", async (_case, days) => {
+    const response = await post({
+      title: "T",
+      kind: "chore",
+      startAfter: daysAhead(days),
+    });
+
+    expect({ status: response.status, body: await response.json() }).toEqual({
+      status: 400,
+      body: { errors: [{ field: "startAfter", code: "invalid_value" }] },
+    });
+  });
+
+  test("refuses a start time without an offset", async () => {
+    const response = await post({
+      title: "T",
+      kind: "chore",
+      startAfter: "2026-12-24T17:00:00",
+    });
+
+    expect(await response.json()).toEqual({
+      errors: [{ field: "startAfter", code: "invalid_type" }],
+    });
+  });
+
+  test("changes another field of an item whose start time passed", async () => {
+    const id = await addScheduled(daysAhead(2));
+    const past = passStartTime(id);
+
+    expectNoContent(await patch(id, { title: "New" }));
+
+    expect(await get(`/api/work-items/${id}`)).toMatchObject({
+      title: "New",
+      startAfter: past,
+    });
+  });
+
+  test("keeps the start time while the item is held and released", async () => {
+    const startAfter = daysAhead(2);
+    const id = await addScheduled(startAfter);
+    const send = (path: string) =>
+      api.request(`/api/work-items/${id}/${path}`, {
+        method: "POST",
+        headers: { ...HEADERS, "Content-Type": "application/json" },
+        body: "{}",
+      });
+
+    expectNoContent(await send("hold"));
+    const held = await get(`/api/work-items/${id}`);
+    expectNoContent(await send("release"));
+
+    expect([held, await get(`/api/work-items/${id}`)]).toMatchObject([
+      { status: "on_hold", startAfter },
+      { status: "todo", startAfter },
+    ]);
   });
 });

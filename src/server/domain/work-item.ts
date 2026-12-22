@@ -7,6 +7,7 @@ import {
   type PatternChooser,
 } from "@/server/domain/flow-pattern";
 import { isOneOf } from "@/server/domain/is-one-of";
+import { acceptsStartAfter } from "@/server/domain/start-after";
 import {
   countGraphemes,
   type FieldError,
@@ -497,9 +498,16 @@ export type NewWorkItem = {
    * 省くと、null と同じ(変えていない)。保存先が読み戻す項目は、いつも持つ。
    */
   readonly textUpdatedAt?: Date | null;
+  /**
+   * 開始日時。この時刻が来るまで、待機中の項目に着手しない(`waitsForStartAfter`)。null なら待たない。
+   *
+   * 過ぎた後も消さない。過ぎた開始日時は、着手に影響しない。
+   * 省くと、null と同じ(待たない)。保存先が読み戻す項目は、いつも持つ。
+   */
+  readonly startAfter?: Date | null;
   readonly createdAt: Date;
   /**
-   * 項目自身の値(タイトル、種別、説明、プロダクト、リポジトリ、原因の項目)を最後に変えた時刻。
+   * 項目自身の値(タイトル、種別、説明、プロダクト、リポジトリ、原因の項目、開始日時)を最後に変えた時刻。
    *
    * 作ったときは `createdAt` と同じ。並び順の変更と、値の変わらない保存では変えない。
    */
@@ -569,6 +577,8 @@ type WorkItemInput = {
   readonly causedBy?: string | null | undefined;
   /** パターン。省くか null なら、種別の既定のパターンを使う。 */
   readonly pattern?: string | null | undefined;
+  /** 開始日時。省くか null なら、待たない。 */
+  readonly startAfter?: Date | null | undefined;
 };
 
 /**
@@ -586,6 +596,8 @@ export type ValidWorkItemInput = {
   readonly pattern: FlowPattern | null;
   /** パターンを選んだもの。`pattern` を送った入力(既定のパターンと null も含む)は `human`、送らなかった入力は null。 */
   readonly patternChosenBy: PatternChooser | null;
+  /** 開始日時。待たないなら null。 */
+  readonly startAfter: Date | null;
 };
 
 /**
@@ -621,6 +633,7 @@ type StoredFields = {
   readonly kind: string;
   readonly status: string;
   readonly source: string;
+  readonly startAfter?: Date | null;
   readonly createdAt: Date;
 };
 
@@ -736,6 +749,38 @@ function causeErrors(
     : invalidValue("causedBy");
 }
 
+// 新しく渡された開始日時を確かめる。null(待たない)と、送らなかった値は確かめない。
+// 時刻は、確かめるときだけ読む。時計を渡さない呼び出しでは、過ぎたかを決められないので、どの開始日時も受けない。
+function startAfterErrors(
+  startAfter: Date | null | undefined,
+  now: (() => Date) | undefined,
+): FieldError[] {
+  if (startAfter === null || startAfter === undefined) return [];
+  return now !== undefined && acceptsStartAfter(startAfter, now())
+    ? []
+    : invalidValue("startAfter");
+}
+
+// 2つの開始日時が同じか。null と undefined は、どちらも待たないことを表す。
+function sameStartAfter(
+  a: Date | null | undefined,
+  b: Date | null | undefined,
+): boolean {
+  return (a?.getTime() ?? null) === (b?.getTime() ?? null);
+}
+
+/**
+ * 項目の、開始日時が今は変えられないかを答える。
+ *
+ * 変えられるのは、待機中と保留の間だけである。着手した後は、待つものがない。
+ * やり直しで待機中に戻った項目は、また変えられる。
+ *
+ * @param status 作業項目の状態。
+ */
+function locksStartAfter(status: WorkItemStatus): boolean {
+  return status !== "todo" && status !== "on_hold";
+}
+
 // 種別の項目が選べるパターンかを答える。
 function allowsPattern(kind: WorkItemKind, pattern: FlowPattern): boolean {
   return patternChoicesOf(kind).some((choice) => choice === pattern);
@@ -786,6 +831,7 @@ export function storedPatternOf(
  * @param productRepositories プロダクトのリポジトリを答える関数。プロダクトが送られたときだけ呼ぶ。
  * @param acceptedKinds 受ける種別。省くと、人の入口から足せる種別(`ADDABLE_KINDS`)。
  * @param findCause 原因にしたい項目を引く関数。原因の項目が送られたときだけ呼ぶ。省くと、どの項目も引けない。
+ * @param now 今の時刻を答える関数。開始日時が送られたときだけ呼ぶ。省くと、どの開始日時も受けない。
  * @returns 決まりに合えば空白を除いた入力を、合わなければ理由をすべて返す。
  */
 export function validateWorkItemInput(
@@ -793,6 +839,7 @@ export function validateWorkItemInput(
   productRepositories: ProductRepositories,
   acceptedKinds: readonly WorkItemKind[] = ADDABLE_KINDS,
   findCause: CauseLookup = () => undefined,
+  now?: () => Date,
 ): Result<ValidWorkItemInput> {
   const title = input.title.trim();
   const { kind, productId, repository } = input;
@@ -819,6 +866,7 @@ export function validateWorkItemInput(
       ? causeErrors({ kind, causedBy: input.causedBy }, findCause)
       : []),
     ...patternIssue.errors,
+    ...startAfterErrors(input.startAfter, now),
   ];
   if (!kindIsValid || errors.length > 0) return { ok: false, errors };
 
@@ -834,6 +882,7 @@ export function validateWorkItemInput(
       pattern: patternIssue.value,
       // 人の入口が送った印。null を送ったときも、既定のパターンを選んだことにする。
       patternChosenBy: input.pattern === undefined ? null : "human",
+      startAfter: input.startAfter ?? null,
     },
   };
 }
@@ -851,6 +900,8 @@ type WorkItemChangesInput = {
   readonly pattern?: string | null | undefined;
   /** 真なら、パターンの選びを外して、ファクトリーに選び直させる。`pattern` とは一緒に送れない。 */
   readonly returnPatternToFactory?: boolean | undefined;
+  /** 開始日時。null なら、待たない。 */
+  readonly startAfter?: Date | null | undefined;
 };
 
 /** 決まりに合うと確かめた変更。送られた項目だけを持つ。タイトルは、前後の空白を除いてある。 */
@@ -876,6 +927,7 @@ export type ValidWorkItemChanges = {
    * ファクトリーに選び直させるときだけ、`pattern` と `patternChosenBy` と一緒に null で持つ。印が残ると、判断を試みた項目に見えて、選び直さないため。
    */
   readonly patternJudgedAt?: null;
+  readonly startAfter?: Date | null;
 };
 
 /**
@@ -903,11 +955,15 @@ export type ValidWorkItemChanges = {
  * 原因の項目は、どの状態でも、結んだり外したりできる(`causeErrors`)。今の値と同じなら、確かめない。結んだ後に原因の項目が削除されても、ほかの値の変更を妨げないため。
  * 種別を不具合以外に変えるときは、原因の項目を外す(`causedBy` を null で送る)。外さずに変えると、欄 `causedBy` の `locked` で断る。
  * ただし、結んだ原因の項目が削除されていて見えないときは、断らずに、同じ更新で結びを外す。
+ * 開始日時は、待機中と保留の間だけ変えられる(`locksStartAfter`)。ほかの状態では、今の値と違う値にする変更を `locked` で断る。
+ * 新しい開始日時が、過ぎているか、上限より先なら、`invalid_value` で断る(`acceptsStartAfter`)。
+ * 今の値と同じなら、過ぎていても断らない。ほかの欄だけを直す変更が、今の値を一緒に送っても、妨げないため。
  *
  * @param input 確かめる変更。
  * @param item 今の作業項目。プロダクトを送らなかったときに、今のプロダクトを知るのに使う。状態、続きのある中止か、今の値は、変えられるかを決めるのに使う。
  * @param productRepositories プロダクトのリポジトリを答える関数。プロダクトかリポジトリが送られたときだけ呼ぶ。
  * @param findCause 原因にしたい項目を引く関数。原因の項目を、今と違う値で送ったときだけ呼ぶ。
+ * @param now 今の時刻を答える関数。開始日時を、今と違う値で送ったときだけ呼ぶ。省くと、どの新しい開始日時も受けない。
  * @returns 決まりに合えば空白を除いた変更を、合わなければ理由をすべて返す。
  */
 export function validateWorkItemChanges(
@@ -925,6 +981,7 @@ export function validateWorkItemChanges(
     | "pattern"
     | "patternChosenBy"
     | "source"
+    | "startAfter"
   > & {
     /** 今の作業項目の ID。原因に、自分自身を選べなくするのに使う。 */
     readonly id: string;
@@ -936,6 +993,7 @@ export function validateWorkItemChanges(
   },
   productRepositories: ProductRepositories,
   findCause: CauseLookup = () => undefined,
+  now?: () => Date,
 ): Result<ValidWorkItemChanges> {
   const title = input.title?.trim();
   const {
@@ -946,6 +1004,7 @@ export function validateWorkItemChanges(
     causedBy,
     pattern,
     returnPatternToFactory,
+    startAfter,
   } = input;
 
   // 改善の提案(追加元が `improvement`)は、MCP の入口から、どの状態でも、送ったどの値も変えられない。
@@ -966,6 +1025,7 @@ export function validateWorkItemChanges(
         ["repository", repository],
         ["causedBy", causedBy],
         ["pattern", pattern],
+        ["startAfter", startAfter],
       ] as const
     ).filter(([, value]) => value !== undefined);
     if (sent.length > 0) {
@@ -1093,6 +1153,13 @@ export function validateWorkItemChanges(
             ? locked("returnPatternToFactory")
             : [];
 
+  const startAfterIssues =
+    startAfter === undefined || sameStartAfter(startAfter, item.startAfter)
+      ? []
+      : locksStartAfter(item.status)
+        ? locked("startAfter")
+        : startAfterErrors(startAfter, now);
+
   const errors = [
     ...(title === undefined
       ? []
@@ -1113,6 +1180,7 @@ export function validateWorkItemChanges(
       ? locked("pattern")
       : patternIssue.errors),
     ...returnIssues,
+    ...startAfterIssues,
   ];
   if (!kindIsValid || errors.length > 0) return { ok: false, errors };
 
@@ -1155,6 +1223,7 @@ export function validateWorkItemChanges(
           ? {}
           : { causedBy }),
       ...patternValue,
+      ...(startAfter === undefined ? {} : { startAfter }),
     },
   };
 }
@@ -1191,7 +1260,7 @@ function nextPattern(
  * 判断の印を null で持つ変更(ファクトリーに選び直させる変更)は、判断の印も null にする。
  * 選び手を持たない変更は、選び手と理由と判断の印を、今の値のまま残す。
  *
- * @returns 値が変わるなら、当てた後のタイトル、種別、説明、プロダクト、リポジトリ、原因の項目、パターン、パターンの選び手と理由と判断の印。変わらなければ undefined で、書かなくてよいことを表す。
+ * @returns 値が変わるなら、当てた後のタイトル、種別、説明、プロダクト、リポジトリ、原因の項目、パターン、パターンの選び手と理由と判断の印、開始日時。変わらなければ undefined で、書かなくてよいことを表す。
  */
 export function applyWorkItemChanges(
   item: WorkItem,
@@ -1233,6 +1302,10 @@ export function applyWorkItemChanges(
       changes.patternChosenBy === "human" || changes.patternJudgedAt === null
         ? null
         : currentJudgedAt,
+    startAfter:
+      changes.startAfter === undefined
+        ? (item.startAfter ?? null)
+        : changes.startAfter,
   };
   const changed =
     next.title !== item.title ||
@@ -1244,7 +1317,8 @@ export function applyWorkItemChanges(
     next.pattern !== currentPattern ||
     next.patternChosenBy !== currentChooser ||
     next.patternReason !== (item.patternReason ?? null) ||
-    next.patternJudgedAt?.getTime() !== currentJudgedAt?.getTime();
+    next.patternJudgedAt?.getTime() !== currentJudgedAt?.getTime() ||
+    !sameStartAfter(next.startAfter, item.startAfter);
   return changed ? next : undefined;
 }
 
@@ -1280,6 +1354,7 @@ export function createWorkItem(
     patternChosenBy: input.patternChosenBy,
     patternReason: null,
     patternJudgedAt: null,
+    startAfter: input.startAfter,
     createdAt: now,
     updatedAt: now,
   };
@@ -1306,6 +1381,9 @@ function restore<T extends StoredFields>(
     ...(Number.isNaN(stored.createdAt.getTime())
       ? invalidValue("createdAt")
       : []),
+    ...(stored.startAfter != null && Number.isNaN(stored.startAfter.getTime())
+      ? invalidValue("startAfter")
+      : []),
     ...(Number.isInteger(stored.number) && stored.number >= 1
       ? []
       : invalidValue("number")),
@@ -1320,7 +1398,7 @@ function restore<T extends StoredFields>(
  * DB から読み戻した値を、作業項目に戻す。
  *
  * @param stored DB の1行。
- * @returns 通し番号、種別、状態、入口、登録日時、更新日時が正しければ作業項目を、正しくなければ理由を返す。
+ * @returns 通し番号、種別、状態、入口、登録日時、更新日時、開始日時が正しければ作業項目を、正しくなければ理由を返す。
  */
 export function restoreWorkItem(stored: StoredWorkItem): Result<WorkItem> {
   const restored = restore(stored);
@@ -1382,7 +1460,7 @@ export function restoreWorkItem(stored: StoredWorkItem): Result<WorkItem> {
  * DB から読み戻した一覧用の値を、一覧の作業項目に戻す。
  *
  * @param stored DB の一覧用の1行。
- * @returns 通し番号、種別、状態、入口、登録日時、終わった時刻が正しければ一覧の作業項目を、正しくなければ理由を返す。
+ * @returns 通し番号、種別、状態、入口、登録日時、終わった時刻、開始日時が正しければ一覧の作業項目を、正しくなければ理由を返す。
  */
 export function restoreWorkItemSummary(
   stored: StoredWorkItemSummary,

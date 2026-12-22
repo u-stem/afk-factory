@@ -339,6 +339,7 @@ describe("createStartBlocks", () => {
 
 describe("isStartWait", () => {
   test.each([
+    "scheduled",
     "investigation_backlog",
     "predecessor_unmerged",
     "ci_running",

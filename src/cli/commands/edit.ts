@@ -17,8 +17,11 @@ import {
   parseKind,
   parsePattern,
   PATTERN_OPTION,
+  printStartAfter,
   readDescription,
   requireTerminal,
+  START_AFTER_OPTION,
+  startAfterOption,
 } from "@/cli/commands/shared";
 import { type Context, println, printSuccess } from "@/cli/context";
 import { failure, usageError } from "@/cli/errors";
@@ -58,6 +61,7 @@ async function run(args: ParsedArgs, context: Context): Promise<void> {
   exclusive(args, "repo", "no-repo");
   exclusive(args, "caused-by", "no-caused-by");
   exclusive(args, "pattern", "no-pattern");
+  exclusive(args, "start-after", "no-start-after");
   checkEditAlone(args);
   const edit = flagOption(args, "edit");
   if (edit) requireTerminal(context);
@@ -68,6 +72,7 @@ async function run(args: ParsedArgs, context: Context): Promise<void> {
   const repo = stringOption(args, "repo");
   const causeText = stringOption(args, "caused-by");
   const patternText = stringOption(args, "pattern");
+  const startAfter = startAfterOption(args, context);
 
   const input: UpdateInput = {
     ...(title === undefined ? {} : { title }),
@@ -81,6 +86,8 @@ async function run(args: ParsedArgs, context: Context): Promise<void> {
     ...(flagOption(args, "no-product") ? { productId: null } : {}),
     ...(flagOption(args, "no-caused-by") ? { causedBy: null } : {}),
     ...(flagOption(args, "no-pattern") ? { returnPatternToFactory: true } : {}),
+    ...(startAfter === undefined ? {} : { startAfter }),
+    ...(flagOption(args, "no-start-after") ? { startAfter: null } : {}),
   };
   if (productText !== undefined) {
     const products = toSafe(await context.api.listProducts());
@@ -89,7 +96,7 @@ async function run(args: ParsedArgs, context: Context): Promise<void> {
   if (Object.keys(input).length === 0 && causeText === undefined && !edit) {
     throw usageError(
       "変える項目を指定してください。",
-      "--title、--kind、--pattern、--no-pattern、--description、--edit、--product、--repo、--caused-by などで指定できます。",
+      "--title、--kind、--pattern、--no-pattern、--description、--edit、--product、--repo、--caused-by、--start-after などで指定できます。",
     );
   }
 
@@ -121,6 +128,10 @@ async function run(args: ParsedArgs, context: Context): Promise<void> {
     context,
     `${nameOf({ number: item.number, title: title === undefined ? item.title : toSafe(title) })}を更新しました。`,
   );
+  // 変えられるのは待機中と保留の間だけなので、受けた開始日時は、待機中の項目のものとして書ける。
+  if (startAfter !== undefined) {
+    printStartAfter(context, { status: "todo", startAfter });
+  }
 }
 
 export const editCommand: CommandSpec = {
@@ -177,6 +188,8 @@ export const editCommand: CommandSpec = {
     "no-repo": { type: "boolean", description: "リポジトリの選びを外す" },
     "caused-by": CAUSED_BY_OPTION,
     "no-caused-by": { type: "boolean", description: "原因の項目の結びを外す" },
+    "start-after": START_AFTER_OPTION,
+    "no-start-after": { type: "boolean", description: "開始日時を消す" },
   },
   examples: [
     ["afkctl edit 16 --title 新しいタイトル", "タイトルを直す"],
@@ -198,6 +211,14 @@ export const editCommand: CommandSpec = {
     [
       "afkctl edit 16 --product ストア --repo acme/store-web",
       "プロダクトとリポジトリを決める",
+    ],
+    [
+      "afkctl edit 16 --start-after '12-24 17:00'",
+      "この日時が来るまで始めない（年も書ける: '2027-01-04 09:00'）",
+    ],
+    [
+      "afkctl edit 16 --no-start-after",
+      "開始日時を消し、すぐ始められるようにする",
     ],
     ["afkctl edit 31 --caused-by 16", "不具合 31 の原因を項目 16 にする"],
     [

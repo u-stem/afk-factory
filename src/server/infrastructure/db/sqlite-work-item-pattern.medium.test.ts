@@ -102,6 +102,7 @@ describe("storing who chose the pattern", () => {
       patternChosenBy: "factory",
       patternReason: "The done condition is unclear.",
       patternJudgedAt: JUDGED_AT,
+      startAfter: null,
     });
 
     expect(repository.findById("item-a")).toMatchObject({
@@ -109,6 +110,7 @@ describe("storing who chose the pattern", () => {
       patternChosenBy: "factory",
       patternReason: "The done condition is unclear.",
       patternJudgedAt: JUDGED_AT,
+      startAfter: null,
     });
   });
 
@@ -117,6 +119,7 @@ describe("storing who chose the pattern", () => {
       patternChosenBy: "factory",
       patternReason: "Reason",
       patternJudgedAt: JUDGED_AT,
+      startAfter: null,
     });
 
     repository.update("item-a", {
@@ -130,6 +133,7 @@ describe("storing who chose the pattern", () => {
       patternChosenBy: "human",
       patternReason: null,
       patternJudgedAt: null,
+      startAfter: null,
       updatedAt: LATER,
     });
 
@@ -267,6 +271,7 @@ describe("the time that the text changed", () => {
     patternChosenBy: null,
     patternReason: null,
     patternJudgedAt: null,
+    startAfter: null,
     updatedAt: LATER,
   } as const;
 

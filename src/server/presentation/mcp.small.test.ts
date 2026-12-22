@@ -1382,6 +1382,7 @@ describe("tools/list", () => {
       "repository",
       "hold",
       "causedBy",
+      "startAfter",
     ]);
   });
 
@@ -1598,6 +1599,35 @@ describe("tools/call: the use case behind each tool", () => {
       "update_work_item",
       { id: ID, causedBy: CAUSE_ID },
       [["updateWorkItem", ID, { causedBy: CAUSE_ID }]],
+    ],
+    [
+      "add_work_item",
+      { title: "Later", startAfter: "2026-12-24T17:00:00+09:00" },
+      [
+        [
+          "addWorkItem",
+          expect.objectContaining({
+            startAfter: new Date("2026-12-24T08:00:00.000Z"),
+          }),
+          "todo",
+        ],
+      ],
+    ],
+    [
+      "update_work_item",
+      { id: ID, startAfter: "2026-12-24T08:00:00Z" },
+      [
+        [
+          "updateWorkItem",
+          ID,
+          { startAfter: new Date("2026-12-24T08:00:00.000Z") },
+        ],
+      ],
+    ],
+    [
+      "update_work_item",
+      { id: ID, startAfter: null },
+      [["updateWorkItem", ID, { startAfter: null }]],
     ],
     [
       "update_work_item",
@@ -1886,6 +1916,7 @@ describe("tools/call: results", () => {
           finishedAt: null,
           run: null,
           startBlocker: "no_product",
+          startAfter: null,
           repository: null,
         },
       ],
@@ -2237,6 +2268,7 @@ describe("tools/call: results", () => {
         productId: null,
         repository: null,
         startBlocker: "no_product",
+        startAfter: null,
         configIssues: null,
         extensionIssues: null,
         canceledMidRun: false,

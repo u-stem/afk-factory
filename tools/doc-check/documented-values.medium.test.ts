@@ -22,6 +22,7 @@ import { ISSUE_OPEN_ITEM_LIMIT } from "@/server/domain/issue-intake";
 import { REVIEW_REPORT_LIMITS } from "@/server/domain/pull-request-review";
 import { MAX_REVIEW_INLINE_COMMENTS } from "@/server/domain/review-post";
 import { REREVIEW_REPLIES_MAX } from "@/server/domain/review-reply";
+import { START_AFTER_MAX_AHEAD_MS } from "@/server/domain/start-after";
 import { MCP_OPEN_ITEM_LIMIT } from "@/server/domain/work-item";
 import {
   READINESS_LIMITS,
@@ -140,9 +141,23 @@ const worstLength = carriedLength("fix");
 const answersLength = worstLength - previousLimit;
 const answerLineLength = answersLength / REVIEW_REPORT_LIMITS.findings;
 
+const startAfterMaxDays = START_AFTER_MAX_AHEAD_MS / (24 * 60 * 60 * 1000);
+
 // 文書のパスと、そこに書いてあるはずの文。文は、コードの値から作る。
 // 別の上限が同じ数を持つことがあるので、文は、その値の意味が分かる長さまで書く。
 const COPIES: ReadonlyArray<readonly [string, string]> = [
+  // 開始日時に選べる、いちばん先(`START_AFTER_MAX_AHEAD_MS`)。
+  // 画面と端末の誤りの文は、domain を読めない `src/shared` にあるので、文書と同じく照らす。
+  [
+    "docs/factory/limits.md",
+    `今より後で、${startAfterMaxDays}日先までの日時だけである`,
+  ],
+  ["docs/guide/cli.md", `${startAfterMaxDays}日より先の日時は、断ります`],
+  ["docs/guide/mcp.md", `${startAfterMaxDays}日より先の日時は`],
+  [
+    "src/shared/field-error-text.ts",
+    `今より後で、${startAfterMaxDays}日以内の日時`,
+  ],
   // 確かめの上限(`READINESS_LIMITS`、`READINESS_MCP_LIMIT`)
   [
     "docs/guide/cli.md",

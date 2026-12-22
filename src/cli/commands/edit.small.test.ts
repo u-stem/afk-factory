@@ -516,6 +516,24 @@ describe("afkctl edit", () => {
     expect(patchBody(result.calls)).toEqual({ causedBy: CAUSE.id });
   });
 
+  test("sets the start time and shows it", async () => {
+    const result = await cli(
+      ["edit", "16", "--start-after", "2026-12-24 17:00"],
+      ROUTES,
+    );
+
+    expect([patchBody(result.calls), result.stdout.split("\n")[1]]).toEqual([
+      { startAfter: "2026-12-24T08:00:00.000Z" },
+      "開始日時: 12月24日 17:00 から",
+    ]);
+  });
+
+  test("removes the start time with --no-start-after", async () => {
+    const result = await cli(["edit", "16", "--no-start-after"], ROUTES);
+
+    expect(patchBody(result.calls)).toEqual({ startAfter: null });
+  });
+
   test("removes the cause with --no-caused-by", async () => {
     const result = await cli(["edit", "16", "--no-caused-by"], ROUTES);
 
@@ -636,6 +654,10 @@ describe("afkctl edit", () => {
     [
       "both a cause and --no-caused-by",
       ["edit", "16", "--caused-by", "12", "--no-caused-by"],
+    ],
+    [
+      "both a start time and --no-start-after",
+      ["edit", "16", "--start-after", "12-24 17:00", "--no-start-after"],
     ],
     ["an unknown kind", ["edit", "16", "--kind", "epic"]],
   ])("exits with 2 for %s", async (_case, argv) => {

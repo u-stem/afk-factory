@@ -28,6 +28,8 @@ type UpdateWorkItemInput = {
   readonly pattern?: string | null | undefined;
   /** 真なら、パターンの選びを外して、ファクトリーに選び直させる。 */
   readonly returnPatternToFactory?: boolean | undefined;
+  /** 開始日時。null なら、待たない。 */
+  readonly startAfter?: Date | null | undefined;
 };
 
 type UpdateWorkItemResult =
@@ -57,6 +59,7 @@ export type UpdateWorkItem = (
  * パターンも、送ったときだけ変える。選べるパターンかと、変えてよい状態か(`locksPattern`)は、`validateWorkItemChanges` が決める。
  * パターンを送ると、今と同じ値でも、選んだものを人にして書く。ファクトリーが選んだパターンは、タイトルか説明を変えると消える。決まりは `validateWorkItemChanges` と `applyWorkItemChanges` にある。
  * 選びを外してファクトリーに選び直させる変更(`returnPatternToFactory`)は、パターンと選んだものと理由と判断の印を空にする。受けるのは、ファクトリーにパターンを選ばせられる項目で、作業を始める前のものだけである(`validateWorkItemChanges`)。
+ * 開始日時は、待機中と保留の間だけ変えられる。今と違う値にするときだけ、過ぎていないかと、先すぎないかを確かめる(`validateWorkItemChanges`)。
  * 選んだものと理由と判断の印が変わるだけの変更も、項目自身の値の変更として、更新日時を進める。
  * 画面か CLI の入口の更新で、項目が判断を待つ状態になったら、`onJudgementWaiting` を呼ぶ。
  * 判断の印は、文を変えない更新では、新しい更新日時に移す。MCP の入口の更新は、判断を待つことになる項目に、新しい更新日時の印を書く(`patternMarkAfterUpdate`)。
@@ -87,7 +90,6 @@ export function createUpdateWorkItem(deps: {
     // リポジトリは今のプロダクトに照らして確かめるので、確かめる前に今の項目を読む。
     const current = deps.repository.findById(id);
     if (current === undefined) return { ok: false, reason: "not_found" };
-    // 決まりに合うと分かってから、時刻を使う。
     // 実行は新しい順に並ぶので、修正の実行を除いた最初が最新である。
     const latestRun = latestImplementationRun(deps.runs.listByWorkItem(id));
     const hasOpenInputRequest = deps.inputRequests.findOpen(id) !== undefined;
@@ -112,6 +114,7 @@ export function createUpdateWorkItem(deps: {
           .findById(productId)
           ?.repositories.map((repository) => repository.fullName),
       (causeId) => deps.repository.findById(causeId),
+      () => deps.clock.now(),
     );
     if (!changes.ok) {
       return { ok: false, reason: "invalid", errors: changes.errors };

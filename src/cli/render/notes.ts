@@ -10,6 +10,7 @@ import {
   type RowNote,
   rowNoteOf,
 } from "@/shared/run-labels";
+import { startAfterText } from "@/shared/start-after-text";
 
 /**
  * 実行の段階を書く。直しの段階では、何回目かを添える(`直し 1`)。
@@ -44,6 +45,7 @@ export function pauseText(
  * 一覧の行の下に添える1行を決める。画面の一覧の行の2行目と同じ内容である。
  *
  * 進行中は段階と経った時間(修正の実行は、先頭に「修正」)、確認待ちは PR の番号(修正依頼に関わる状態か PR の衝突があれば、後ろにその文)、ほかは進まない理由や、止まった段階である。
+ * 開始日時を待つ項目には、その日時を出す。ほかに着手できない理由があるか、保留なら、その日時も並べる。
  * 元の Issue が変わった項目には、最後に、そのことを添える。
  * 内容は、画面と同じ `shared/run-labels` の `rowNoteOf` が決める。
  *
@@ -63,6 +65,8 @@ export function rowNote(
     | "inputState"
   > &
     CancelReasonField & {
+      /** 開始日時。待たないなら null。 */
+      readonly startAfter: WorkItemSummary["startAfter"];
       /** 確認待ちのレビューが、指摘の修正を待っているか。待っていれば、行は待っているものを言う。 */
       readonly findingFixWait?: WorkItemSummary["findingFixWait"];
       /** 確認待ちのレビューが待っている相手の元の項目。分かれば、行の文に番号を入れる。 */
@@ -79,10 +83,25 @@ export function rowNote(
   env: Pick<RenderEnv, "now" | "timeZone">,
 ): string | undefined {
   const now = env.now.getTime();
-  const note = rowNoteOf(item, undefined, now, env.timeZone);
-  if (note === undefined) return undefined;
-  const text = noteText(note, now);
-  return note.trailing === undefined ? text : `${text} · ${note.trailing}`;
+  const starts = startAfterText(item, now, env.timeZone);
+  // 開始日時を待つだけの項目は、理由の文の代わりに、日時を出す。
+  const note = rowNoteOf(
+    item.startBlocker === "scheduled" && starts !== undefined
+      ? { ...item, startBlocker: null }
+      : item,
+    undefined,
+    now,
+    env.timeZone,
+  );
+  // 元の Issue の変化だけを言うときは、文(`text`)がそれである。日時は、その前に出す。
+  const parts =
+    note === undefined
+      ? [starts]
+      : item.startBlocker === "scheduled" || item.status === "on_hold"
+        ? [starts, noteText(note, now), note.trailing]
+        : [noteText(note, now), starts, note.trailing];
+  const texts = parts.filter((part) => part !== undefined);
+  return texts.length === 0 ? undefined : texts.join(" · ");
 }
 
 // 付け足すものの文。ほかの文の後ろに続ける文(`trailing`)は含めない。

@@ -29,14 +29,24 @@ export type StartBlockReason =
   | "pull_request_busy"
   | RepositoryDenial;
 
-/** 待機中の項目に着手できない理由と、一時停止の項目を再開できない理由と、入力待ちの項目を続けられない理由。 */
+/**
+ * 待機中の項目に着手できない理由と、一時停止の項目を再開できない理由と、入力待ちの項目を続けられない理由。
+ *
+ * `scheduled` は、開始日時がまだ来ていなくて、時刻が来るのを待っていること。印は付けず、時刻から決める。サーバーを起こし直しても変わらない。
+ */
 export type StartBlocker =
-  "no_product" | "no_repository" | "repository_not_chosen" | StartBlockReason;
+  | "no_product"
+  | "no_repository"
+  | "repository_not_chosen"
+  | "scheduled"
+  | StartBlockReason;
 
 /**
  * 作業項目に、着手できない理由を答える。
  *
- * 待機中の項目は、状態、プロダクト、プロダクトのリポジトリの数、使うリポジトリ、着手の確かめの印の順に確かめる。
+ * 待機中の項目は、状態、プロダクト、プロダクトのリポジトリの数、使うリポジトリ、開始日時、着手の確かめの印の順に確かめる。
+ * 人が決めるもの(プロダクトとリポジトリ)は、開始日時より先に答える。決めないままだと、時刻が来ても始まらないため。
+ * 着手の確かめの印は、開始日時より後にする。時刻が来るまでは確かめないので、残っている印は古いため。
  * 一時停止と入力待ちの項目には、再開か続きの前の確かめが付けた、リポジトリを使ってはいけない印と、ほかの実行を待つ印(`repository_busy`、`pull_request_busy`)だけを答える。
  * 確認待ちの項目には、ほかの実行を待つ印だけを答える。並んでいる修正依頼が始まるのを、待っているためである。
  * 拡張リポジトリの印は、一時停止と入力待ちの項目には答えない。どちらの実行も、準備のときに決めたコミットで続くため。
@@ -50,6 +60,8 @@ export function startBlocker(input: {
   readonly productRepositories: readonly string[] | undefined;
   /** 実際に使うリポジトリ。未定なら null。 */
   readonly repository: string | null;
+  /** 開始日時が、まだ来ていないか(`waitsForStartAfter`)。 */
+  readonly waitsForStartAfter: boolean;
   /** 着手の確かめが付けた印の理由。印がなければ null。 */
   readonly block: StartBlockReason | null;
 }): StartBlocker | null {
@@ -76,5 +88,6 @@ export function startBlocker(input: {
   if (input.productRepositories === undefined) return "no_product";
   if (input.productRepositories.length === 0) return "no_repository";
   if (input.repository === null) return "repository_not_chosen";
+  if (input.waitsForStartAfter) return "scheduled";
   return input.block;
 }
