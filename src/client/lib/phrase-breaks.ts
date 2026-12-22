@@ -1,5 +1,6 @@
 import {
   keepTogetherClassName,
+  needsBreakMark,
   type PhraseEdges,
   splitKeptTogether,
   splitPhrases,
@@ -150,7 +151,7 @@ function breakNode(
       before: at === 0 ? edges.before : "",
       after: at === phrases.length - 1 ? edges.after : "",
     });
-    return at === 0 ? nodes : [WBR, ...nodes];
+    return at > 0 && needsBreakMark(phrase) ? [WBR, ...nodes] : nodes;
   });
 }
 
