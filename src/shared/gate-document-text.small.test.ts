@@ -134,13 +134,23 @@ describe("the split of a design", () => {
 
   test("hints the approval after splitting only when the design proposes children", () => {
     expect([
-      approvalHintOf(withSplit([SPLIT_CHILD])),
-      approvalHintOf(withSplit([])),
-      approvalHintOf({ document: "requirements" }),
+      approvalHintOf(withSplit([SPLIT_CHILD]), false),
+      approvalHintOf(withSplit([]), false),
+      approvalHintOf({ document: "requirements" }, false),
     ]).toEqual([
       "承認は、画面の「分けて進める」で行います",
       "承認は、画面の「この設計で進める」で行います",
       "承認は、画面の「この要件で進める」で行います",
+    ]);
+  });
+
+  test("adds to the hint that a combined approval takes both documents", () => {
+    expect([
+      approvalHintOf(withSplit([SPLIT_CHILD]), true),
+      approvalHintOf(withSplit([]), true),
+    ]).toEqual([
+      "承認は、画面の「分けて進める」で行います。承認すると、要件と設計の両方を承認します。",
+      "承認は、画面の「この設計で進める」で行います。承認すると、要件と設計の両方を承認します。",
     ]);
   });
 

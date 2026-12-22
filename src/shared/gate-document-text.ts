@@ -46,7 +46,7 @@ export function byDocument<Requirements, Design>(
  * - `label`: 文書の名前。実行の回の行と、`afkctl show` の節の見出し
  * - `heading`: 確認を待つ回の、画面の節の見出し
  * - `approveLabel`: 承認する、画面のボタンの文字
- * - `approvalHint`: 確認を待つ項目に、`afkctl show` が添える1行。承認は、画面だけでする
+ * - `approvalHint`: 確認を待つ項目に、`afkctl show` と、`afkctl resume` の断りの文が添える1行。承認は、画面だけでする
  * - `approvalEffect`: 決まっていない点がある文書の、承認のボタンに添える1行。承認が、文書の勧めを受け入れることになる
  * - `redoLabel`: やり直しの、画面の操作と、ダイアログの題
  * - `redoMark`: やり直しで足された回の見出しに添える、短い印
@@ -116,7 +116,7 @@ export const GATE_DOCUMENT_TEXTS = {
  * 要件と設計の門をまとめた確認の言葉。要件の承認がまだない設計の確認である。
  *
  * - `heading`: 確認を待つ回の、画面の節の見出し
- * - `approvalEffect`: 承認のボタンに、いつも添える1行。1回の承認が、両方を受け入れることを言う
+ * - `approvalEffect`: 承認のボタンに、いつも添える1行。1回の承認が、両方を受け入れることを言う。`afkctl show` と `afkctl resume` の承認の案内も、同じ文を続ける
  * - `openQuestionsEffect`: 決まっていない点があるときに、続けて添える文。引数は、要件と設計の件数である。0件の側は書かない
  */
 export const COMBINED_GATE_TEXTS = {
@@ -191,7 +191,7 @@ export const DESIGN_SECTION_LABELS = {
  * - `noSplitReason`: 分けない設計の、理由の節の見出し
  * - `criteria`: 画面で子を開いたときの、受け持つ受け入れ条件の本文の見出し。子の作業項目の説明の見出しと同じ言葉で、テストが確かめる
  * - `approveLabel`: 子に分ける案のある設計の、承認のボタンの文字。押すと、子を足して、親は子を待つ
- * - `approvalHint`: 子に分ける案のある設計の確認を待つ項目に、`afkctl show` が添える1行
+ * - `approvalHint`: 子に分ける案のある設計の確認を待つ項目に、`afkctl show` と、`afkctl resume` の断りの文が添える1行
  * - `splitEffect`: 子に分ける案を承認すると起きること。引数は、足す子の件数である
  * - `approvalEffect`: 子に分ける案のある設計の、承認のボタンに添える1行。引数は、足す子の件数である
  */
@@ -238,9 +238,12 @@ export function approveLabelOf(
 }
 
 /**
- * 確認を待つ項目に、`afkctl show` が添える1行。子に分ける案のある設計は、「分けて進める」で承認することを言う。
+ * 確認を待つ項目に、`afkctl show` と、`afkctl resume` の断りの文が添える1行。子に分ける案のある設計は、「分けて進める」で承認することを言う。
+ *
+ * 要件と設計の門をまとめた確認では、1回の承認が両方を受け入れることを、画面の承認のボタンの上の文と同じ言葉で続ける。
  *
  * @param gate 確認を待つ文書と、その中身。
+ * @param combined 要件と設計の門をまとめた確認か(`unapprovedRequirementsOf` が要件を返すか)。
  * @returns 1行の文。
  */
 export function approvalHintOf(
@@ -250,10 +253,13 @@ export function approvalHintOf(
         readonly document: "design";
         readonly content: Pick<DesignView, "split">;
       },
+  combined: boolean,
 ): string {
-  return gate.document === "design" && proposesSplit(gate.content)
-    ? DESIGN_SPLIT_TEXTS.approvalHint
-    : GATE_DOCUMENT_TEXTS[gate.document].approvalHint;
+  const hint =
+    gate.document === "design" && proposesSplit(gate.content)
+      ? DESIGN_SPLIT_TEXTS.approvalHint
+      : GATE_DOCUMENT_TEXTS[gate.document].approvalHint;
+  return combined ? `${hint}。${COMBINED_GATE_TEXTS.approvalEffect}` : hint;
 }
 
 // 番号を、小さい順に、重ねずに並べる。

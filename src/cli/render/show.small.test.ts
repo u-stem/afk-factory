@@ -2255,6 +2255,50 @@ describe("renderDetail", () => {
       );
     });
 
+    // 承認の案内の文。端末の幅で折れた行は、つなぐ。
+    const hintOf = (runs: readonly ReturnType<typeof run>[]) => {
+      const lines = show(detail({ status: "paused" }), [...runs], [], PLAIN);
+      const text = lines.map((line) => line.trim()).join("");
+      return /承認は、画面の「[^」]*」で行います(。承認すると、要件と設計の両方を承認します。)?/.exec(
+        text,
+      )?.[0];
+    };
+    const COMBINED_HINT =
+      "承認は、画面の「この設計で進める」で行います。承認すると、要件と設計の両方を承認します。";
+
+    test("tells that the approval also approves the requirements that nobody approved", () => {
+      expect(hintOf([waiting({ requirements: REQUIREMENTS_SAMPLE })])).toBe(
+        COMBINED_HINT,
+      );
+    });
+
+    test("tells it for a redo of the design, whose requirements are in the earlier run", () => {
+      expect(
+        hintOf([
+          waiting({ id: "run-2", attempt: 2, designRedo: { note: "Smaller" } }),
+          run({
+            id: "run-1",
+            attempt: 1,
+            result: "canceled",
+            requirements: REQUIREMENTS_SAMPLE,
+          }),
+        ]),
+      ).toBe(COMBINED_HINT);
+    });
+
+    test("tells only the approval of the design after the requirements were approved", () => {
+      expect(
+        hintOf([
+          waiting({
+            requirements: {
+              ...REQUIREMENTS_SAMPLE,
+              approvedAt: "2026-12-04T09:20:00.000Z",
+            },
+          }),
+        ]),
+      ).toBe("承認は、画面の「この設計で進める」で行います");
+    });
+
     test("does not advertise an approval that the server would refuse without the design", () => {
       const lines = show(
         detail({ status: "paused" }),
