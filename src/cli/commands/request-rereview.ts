@@ -37,7 +37,7 @@ async function run(args: ParsedArgs, context: Context): Promise<void> {
 export const requestRereviewCommand: CommandSpec = {
   name: "request-rereview",
   group: "状態を変える",
-  summary: "細かい指摘だけで省いた再レビューを始める",
+  summary: "NITS だけで省いた再レビューを始める",
   positionals: [{ name: "項目", candidates: "done-item" }],
   options: {},
   examples: [
