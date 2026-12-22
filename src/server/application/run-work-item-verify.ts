@@ -439,7 +439,9 @@ function signatureProblems(
   return [
     {
       kind: "missing_trailer",
-      detail: `commits without the commit signature: ${unsigned}\nthe signature:\n${signature}`,
+      // 署名は、改行を `\n` と書いた1行にする。詳細の末尾だけを出す所(`afkctl show`)で、前に並ぶ検証の出力を押し出さないため。
+      // 端末の幅で切れても、足りないコミットが残るよう、SHA を先に書く。
+      detail: `commits without the commit signature: ${unsigned} (the signature: ${JSON.stringify(signature)})`,
       fix: {
         detail: `commits without the commit signature: ${unsigned}. End the message of each of them with every line in the commit-signature tag below, as whole lines, in the same order, with no other line between them`,
         signature,

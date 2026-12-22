@@ -2045,7 +2045,7 @@ describe("createRunWorkItem", () => {
         [
           "the worktree has uncommitted changes",
           "check test failed:\ntest error",
-          `commits without the commit signature: ccccccc\nthe signature:\n${TRAILER}`,
+          `commits without the commit signature: ccccccc (the signature: "${TRAILER}")`,
         ].join("\n\n"),
       );
     });

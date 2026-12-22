@@ -122,9 +122,9 @@ describe("verifyWithFixes with the signature of the run", () => {
     },
   );
 
-  test("writes every line of the signature in the detail of the failure", async () => {
+  test("writes every line of the signature in one line of the detail of the failure", async () => {
     expect(await verifyOf("feat: a").result).toMatchObject({
-      message: `commits without the commit signature: ${HEAD.slice(0, 7)}\nthe signature:\n${OWN}`,
+      message: `commits without the commit signature: ${HEAD.slice(0, 7)} (the signature: "Made by the factory\\n\\nReviewed-by: A")`,
     });
   });
 
