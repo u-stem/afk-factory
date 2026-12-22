@@ -97,6 +97,7 @@ export function isPrePrReviewFailureReason(
 
 // 見送りと失敗の理由の文。`src/shared/pre-pr-review-text.ts` と同じ理由を、別の形で持つ。
 // 層の決まりで、server は shared を import できず、共有できない。理由を足すときは、両方に足す(網羅は、型が確かめる)。
+// 文の食い違いは、`src/shared/pre-pr-review-server-parity.small.test.ts` が見つける。
 // 読み戻せなかった記録(`unreadable_record`)は、理由が分からないので、ここにない。何と書くかは、使う側が決める。
 const REASON_TEXTS = {
   empty_diff: "変更がなかったため",

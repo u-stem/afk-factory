@@ -1728,6 +1728,7 @@ export async function prePrFixRecord(
 // どちらかは、そのコミットに残した記録で決める(`reviewBeforePullRequest`)。レビューを終えた実行と、レビューの対象でない実行は、書かない。
 // 差分が空のときの見送りは、レビューするものがないので、書かない。
 // 読む人が、検証した変更を、レビューなしで読むと分かるようにする。理由は決まった文だけで、エラーの文と、エージェントの文は入れない。
+// 自分の実行の記録だけを読む。修正の実行は PR 前のレビューをしないので、記録を作り直すと、この行はなくなる。
 function prePrReviewMissingLines(context: RunContext, head: string): string[] {
   const review = context.deps.prePrReviews
     .listByRun(context.run.id)
@@ -1740,7 +1741,7 @@ function prePrReviewMissingLines(context: RunContext, head: string): string[] {
           `PR 前のレビュー: 行っていません（${prePrReviewReasonText(review.reason)}）`,
         ];
   }
-  // 読み戻せない記録は、理由の値を知らない失敗のほかに、報告を読めない、終えたレビューも含みうる(`readPrePrReview`)。
+  // 読み戻せない記録は、値を知らない失敗のほかに、報告を読めない、終えたレビューも、値を知らない見送りも含みうる(`readPrePrReview`)。
   // どれかは見分けられない。失敗を見落とさせないよう、終えられなかったほうに寄せて書く。
   const why =
     review.reason === "unreadable_record"
