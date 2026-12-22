@@ -62,6 +62,20 @@
       - CLI は、ファイルの探索で glob を使う
     - 文書を調べるテストは、`lintText` を使うので glob を通らない
 
+## domutils
+
+- domutils は、`package.json` の `overrides` で 4.1.2 に固定している
+  - 理由: budoux 0.10.4 が、脆弱性のある domutils を引き込むため
+    - 経路は、linkedom の下の htmlparser2 と css-select である
+    - 脆弱性は、GHSA-42h4-gpjh-8xhf など6件である（4.0.2 以前が対象）
+  - 脆弱性は `bun audit` で除外せず、古い版を入れないことで防ぐ
+  - 見直す時期: linkedom が、domutils 4 を使う htmlparser2 を指定したとき
+  - 4.1.2 は css-select 自身の範囲（^4.0.2）に入る
+  - 4.1.2 は htmlparser2 10 自身の範囲（^3.2.2）からは外れる
+  - 確認方法: `overrides` を外して `bun install` し、`bun audit` が通ること
+  - 確認方法: budoux の `translateHTMLString` が、例外を投げずに HTML を返すこと
+    - 画面は、linkedom を通らない入口だけを使う
+
 ## @git-diff-view
 
 - `@git-diff-view/react` と `@git-diff-view/file` は 0.1.8 に固定している
