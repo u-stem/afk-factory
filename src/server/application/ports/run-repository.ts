@@ -4,7 +4,7 @@ import type { ChangeSummary } from "@/server/domain/change-summary";
 import type { FlowPattern } from "@/server/domain/flow-pattern";
 import type { InvestigationReport } from "@/server/domain/investigation";
 import type { ReviewReport } from "@/server/domain/pull-request-review";
-import type { RiskAssessment } from "@/server/domain/risk-tier";
+import type { RiskAssessment, RiskTier } from "@/server/domain/risk-tier";
 import type {
   CloseReason,
   FailureKind,
@@ -323,6 +323,21 @@ export interface RunRepository {
    * 調査報告は読まない(`RunSummary`)。報告を読むのは、詳細と実行の記録の読み出しだけである。
    */
   listLatest(workItemIds: readonly string[]): ReadonlyMap<string, RunSummary>;
+
+  /**
+   * 指定した作業項目ごとに、今の PR の危険度の段階を、1回の問い合わせで返す。キーは作業項目の ID。
+   *
+   * 決め方は、詳細の「危険度」の行と同じである。いちばん新しい実行(`listByWorkItem` の先頭)の PR の番号を持つ実行のうち、危険度を読める、いちばん新しい実行の値にする。
+   * 衝突の解消の実行のように、危険度を決めない実行があるためである。別の番号の PR の実行のものは使わない。
+   * 一覧の読み直しのたびに読むので、長い文の列は読まない。
+   * 作業項目の状態は見ないので、待機中に戻した項目は、呼ぶ側が除く。
+   *
+   * @param workItemIds 作業項目の ID。
+   * @returns 段階を持つ項目だけの対応。いちばん新しい実行に PR がない項目と、同じ PR に危険度を読める実行がない項目は含めない。
+   */
+  listPullRequestRiskTiers(
+    workItemIds: readonly string[],
+  ): ReadonlyMap<string, RiskTier>;
 
   /**
    * リポジトリの表記と番号が同じ PR を作った実行を、開始の新しい順に返す。

@@ -92,6 +92,7 @@ function listed(): ListedWorkItem[] {
       findingFixWait: null,
       findingFixOrigin: null,
       reviewResultWait: null,
+      riskTier: null,
       stopResume: "none",
       ...overrides.get(item.id),
     }));

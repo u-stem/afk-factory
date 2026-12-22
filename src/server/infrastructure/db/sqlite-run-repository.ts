@@ -35,6 +35,7 @@ import {
   GATE_DOCUMENTS,
   type GateDocument,
 } from "@/server/domain/gate-document";
+import type { RiskTier } from "@/server/domain/risk-tier";
 import {
   isCloseReason,
   isFailureKind,
@@ -521,6 +522,43 @@ export function createSqliteRunRepository(db: AppDatabase): RunRepository {
       // DB は、同じ作業項目で回数が同じ実行を防がない。そのときは、ID の順で後の実行を返す。
       // 並びを ID の昇順に決めてあり、Map は同じキーの後の値で上書きするので、呼ぶたびに同じ実行になる。
       return new Map(rows.map((run) => [run.workItemId, run]));
+    },
+
+    listPullRequestRiskTiers(workItemIds) {
+      if (workItemIds.length === 0) return new Map();
+      const rows = db
+        .select({
+          id: runs.id,
+          workItemId: runs.workItemId,
+          prNumber: runs.prNumber,
+          riskTier: runs.riskTier,
+          riskReasons: runs.riskReasons,
+        })
+        .from(runs)
+        .where(inArray(runs.workItemId, workItemIds))
+        // 項目ごとの並びは、`listByWorkItem` と同じである。
+        .orderBy(desc(runs.startedAt), desc(runs.attempt))
+        .all();
+      // 項目ごとの、今の PR の番号。最初に現れる行が、いちばん新しい実行である。
+      const current = new Map<string, number | null>();
+      const tiers = new Map<string, RiskTier>();
+      for (const row of rows) {
+        if (!current.has(row.workItemId)) {
+          current.set(row.workItemId, row.prNumber);
+        }
+        const prNumber = current.get(row.workItemId);
+        if (prNumber === null || row.prNumber !== prNumber) continue;
+        if (tiers.has(row.workItemId)) continue;
+        const stored = parseStoredRisk(row.riskTier, row.riskReasons);
+        if (stored.kind === "unreadable" && !logged.has(row.id)) {
+          logged.add(row.id);
+          console.error(`Unreadable risk tier in run ${row.id}`);
+        }
+        if (stored.kind === "risk") {
+          tiers.set(row.workItemId, stored.risk.tier);
+        }
+      }
+      return tiers;
     },
 
     countByWorkItem(workItemId) {

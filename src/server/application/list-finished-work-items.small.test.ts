@@ -181,6 +181,7 @@ describe("createListFinishedWorkItems", () => {
         findingFixWait: null,
         findingFixOrigin: null,
         reviewResultWait: null,
+        riskTier: null,
         stopResume: "none",
       },
     ]);

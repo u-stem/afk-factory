@@ -92,6 +92,20 @@ describe("rowNote", () => {
       "PR #12 · 衝突しています",
     ],
     [
+      "the high risk right after the pull request",
+      summary({
+        status: "in_review",
+        riskTier: "high",
+        pullRequestConflicting: true,
+        run: runSummary({
+          result: "succeeded",
+          prNumber: 12,
+          prUrl: "https://github.com/acme/web/pull/12",
+        }),
+      }),
+      "PR #12 · 危険度 高 · 衝突しています",
+    ],
+    [
       "the result of a reported investigation",
       summary({ kind: "investigation", status: "reported" }),
       "調査の結果が出ました",

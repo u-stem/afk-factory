@@ -41,6 +41,11 @@ import {
 import { PULL_REQUEST_CONFLICT_ROW_TEXT } from "@/shared/pull-request-conflict-text";
 import type { ChangeRequestWait } from "@/shared/request-entry-text";
 import {
+  RISK_LABEL,
+  RISK_TIER_LABELS,
+  type RiskTierKey,
+} from "@/shared/risk-tier-text";
+import {
   APPROVED_WAITING_TEXT,
   DECISION_PAUSE_TEXTS,
   FAILURE_TEXTS,
@@ -1125,7 +1130,7 @@ export const REPORT_UNREADABLE_TEXT = "調査結果を読み込めませんで�
  * 一覧の行の、タイトルの下に付け足すもの。
  *
  * - `progress`: 進行中の段階と、経った時間を数え始める時刻(`progressNoteOf`)
- * - `pull_request`: 確認待ちの項目の PR の名前と URL。修正依頼に関わる状態(`revisionStateOf`)か、PR の衝突があれば、PR の後ろに添える文(`after`)
+ * - `pull_request`: 確認待ちの項目の PR の名前と URL。人の番の PR の危険度が高ければ、その文(`risk`)を持つ。修正依頼に関わる状態(`revisionStateOf`)か、PR の衝突があれば、PR の後ろに添える文(`after`)
  * - `text`: 進まない理由の文(`stallReasonText`)。利用者が止めた一時停止では、止まった段階と、それまでに動いていた時間。確認待ちの調査では、結果が出たこと(`INVESTIGATION_REPORTED_TEXT`)。元の Issue が変わったことだけを言うときも、この形である
  *
  * どの形も、`trailing` を持つことがある。元の Issue が変わったことを、ほかの文の後ろに「 · 」で続けるための文である。
@@ -1136,6 +1141,8 @@ export type RowNote = (
       readonly kind: "pull_request";
       readonly text: string;
       readonly url: string;
+      /** PR の番号のすぐ後ろに添える、危険度の文。高いときだけ持つ。 */
+      readonly risk?: string;
       readonly after?: string;
     }
   | { readonly kind: "text"; readonly text: string }
@@ -1147,6 +1154,8 @@ export type RowNote = (
  * 元の Issue が変わった項目(`issueChanged`)には、状態によらず、その文(`ISSUE_CHANGED_ROW_TEXT`)を最後に続ける。
  * ほかに付け足す文がなければ、その文だけを付け足す。ほかの文は、1つだけ出す決まりだが、この文は並べて出す。
  * 項目の状態とは別の事実で、ほかの文を隠さず、ほかの文にも隠されないため。
+ * 確認待ちの PR の項目は、人の番(`reviewResultWait` がない)で、危険度(`riskTier`)が高いときだけ、PR の番号のすぐ後ろに「危険度 高」を添える。
+ * これも状態とは別の事実なので、ほかの文と並べて出す。低と中と記録なしは、いつもの状態なので言わない。
  * マージのコミットの CI を待つ項目は、PR の番号(GitHub で CI を確かめに行ける近道)を出し、その後ろに、人に知らせる問題(`postMergeProblem`)の文を添える。
  * 子の完了待ちの親は、子の進み具合(`childrenProgress`)を出す。失敗か中止の子か、ごみ箱の子があれば、そのことも言う。
  *
@@ -1155,6 +1164,7 @@ export type RowNote = (
  *   `postMergeProblem` は、マージの後の問題を、確認済みにしていないか。省くと、ないとする。
  *   `findingFixOrigin` は、指摘を渡すのを待つか、修正を待っているレビューの、待っている相手の元の項目。省くか null なら、相手を言わない。
  *   `reviewResultWait` は、PR の確認待ちの項目が、その PR のレビューの結果を待っているときの、段階とレビューの番号。
+ *   `riskTier` は、PR の確認待ちの項目の、今の PR の危険度の段階。省くか null なら、記録がない。
  * @param fixLimit 直しの上限。ファクトリーの状態が読めていなければ undefined。
  * @param now 今の時刻(エポックからのミリ秒)。一時停止の解除の時刻を書くのに使う。
  * @param timeZone 時刻を書く時間帯(IANA の名前)。省くと、表示する場所の時間帯。
@@ -1178,6 +1188,7 @@ export function rowNoteOf(
       readonly findingFixOrigin?:
         { readonly number: number } | null | undefined;
       readonly reviewResultWait?: ReviewResultWait | null | undefined;
+      readonly riskTier?: RiskTierKey | null | undefined;
       readonly issueChanged?: boolean | undefined;
     },
   fixLimit: number | undefined,
@@ -1210,6 +1221,7 @@ function stateRowNoteOf(
       readonly findingFixOrigin?:
         { readonly number: number } | null | undefined;
       readonly reviewResultWait?: ReviewResultWait | null | undefined;
+      readonly riskTier?: RiskTierKey | null | undefined;
     },
   fixLimit: number | undefined,
   now: number,
@@ -1240,6 +1252,10 @@ function stateRowNoteOf(
       kind: "pull_request",
       text: `PR #${run.prNumber}`,
       url: run.prUrl,
+      // 危険度が高いことは、人が PR を見る番のときだけ言う。
+      ...(item.riskTier === "high" && item.reviewResultWait == null
+        ? { risk: HIGH_RISK_ROW_TEXT }
+        : {}),
       ...(after === undefined ? {} : { after }),
     };
   }
@@ -1278,6 +1294,9 @@ function stateRowNoteOf(
     stallReasonText(item, now, timeZone) ?? userPauseText(item, fixLimit);
   return text === undefined ? undefined : { kind: "text", text };
 }
+
+// 危険度が高い PR の確認待ちの行に添える文。理由は、詳細の「危険度」の行が言う。
+const HIGH_RISK_ROW_TEXT = `${RISK_LABEL} ${RISK_TIER_LABELS.high}`;
 
 // 確認待ちの行の、PR の番号の後ろに添える文。1つだけ出す。
 // レビューの結果を待つ項目は、待っているものを言う。ただし、依頼が並んでいて、指摘の修正の段階でなければ、「修正待ち」を出す。

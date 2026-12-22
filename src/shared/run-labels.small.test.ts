@@ -585,6 +585,74 @@ describe("rowNoteOf", () => {
     expect(note).toMatchObject({ after: "#125 でレビューしています" });
   });
 
+  // 危険度を持つ、確認待ちの PR の項目。
+  const riskyPullRequest = (overrides: Partial<WorkItemSummary> = {}) => ({
+    ...item("in_review", {
+      run: {
+        ...RUN,
+        result: "succeeded",
+        prNumber: 34,
+        prUrl: "https://github.com/acme/web/pull/34",
+      },
+    }),
+    reviewResultWait: null,
+    riskTier: "high" as const,
+    ...overrides,
+  });
+
+  test("tells the high risk of a pull request that the user looks at", () => {
+    expect(rowNoteOf(riskyPullRequest(), 2, NOW_MS)).toEqual({
+      kind: "pull_request",
+      text: "PR #34",
+      url: "https://github.com/acme/web/pull/34",
+      risk: "危険度 高",
+    });
+  });
+
+  test("keeps the other text beside the high risk", () => {
+    const note = rowNoteOf(
+      riskyPullRequest({ pullRequestConflicting: true }),
+      2,
+      NOW_MS,
+    );
+
+    expect(note).toMatchObject({
+      risk: "危険度 高",
+      after: "衝突しています",
+    });
+  });
+
+  test.each(["low", "medium", null] as const)(
+    "says nothing of the risk that is not high (%p)",
+    (riskTier) => {
+      expect(
+        rowNoteOf(riskyPullRequest({ riskTier }), 2, NOW_MS),
+      ).not.toHaveProperty("risk");
+    },
+  );
+
+  test("says nothing of the risk while the pull request waits for its review", () => {
+    const note = rowNoteOf(
+      riskyPullRequest({
+        reviewResultWait: { stage: "reviewing", reviewNumber: 125 },
+      }),
+      2,
+      NOW_MS,
+    );
+
+    expect(note).not.toHaveProperty("risk");
+  });
+
+  test("says nothing of the risk of an item that waits for the CI after the merge", () => {
+    const note = rowNoteOf(
+      riskyPullRequest({ status: "merge_checking" }),
+      2,
+      NOW_MS,
+    );
+
+    expect(note).not.toHaveProperty("risk");
+  });
+
   test("says that the result is out for a reported review that waits for nothing", () => {
     const settled = {
       ...item("reported", { run: { ...RUN, result: "succeeded" } }),
