@@ -117,7 +117,8 @@ function offlineUrl(io: Io): string {
  *
  * @param argv `afkctl` より後の引数。
  * @param io 端末と環境への入出力。
- * @returns 終了コード。0 は成功、1 は実行時の失敗、2 は使い方の誤り。3 と 4 は、`afkctl wait` だけが使う(`WAIT_EXIT_CODES`)。
+ * @returns 終了コード。0 は成功、1 は実行時の失敗、2 は使い方の誤り、5 は届かず何も変わっていない。
+ *   3 と 4 は、`afkctl wait` だけが使う(`WAIT_EXIT_CODES`)。
  */
 export async function runCli(argv: readonly string[], io: Io): Promise<number> {
   const taken = takeNoColor(argv);

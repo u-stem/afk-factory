@@ -6,6 +6,7 @@ import {
   JUDGEMENT_SCRATCH_STALE_MS,
 } from "@/server/domain/judgement-scratch";
 import {
+  judgedKindOf,
   needsPatternJudgement,
   PATTERN_ROUTING_LIMITS,
   type PatternFindings,
@@ -180,20 +181,106 @@ describe("patternJudgementPending", () => {
   });
 });
 
+// 要件と設計を書き始められる上限。
+const ROOMY = { budgetUsd: 10, timeLimitMinutes: 60 };
+
+const BOOLEANS = [false, true];
+
+// 3つの所見の、すべての組み合わせ。
+const FINDINGS: readonly PatternFindings[] = BOOLEANS.flatMap((openDecisions) =>
+  BOOLEANS.flatMap((unclearDoneCondition) =>
+    BOOLEANS.map((largeChange) => ({
+      openDecisions,
+      unclearDoneCondition,
+      largeChange,
+    })),
+  ),
+);
+
 describe("routeOf", () => {
-  test.each<[PatternFindings, RoutedPattern]>([
-    [{ openDecisions: false, unclearDoneCondition: false }, "implementation"],
-    [
-      { openDecisions: true, unclearDoneCondition: false },
-      "requirements_first",
-    ],
-    [
-      { openDecisions: false, unclearDoneCondition: true },
-      "requirements_first",
-    ],
-    [{ openDecisions: true, unclearDoneCondition: true }, "requirements_first"],
-  ])("routes %j to %s", (findings, pattern) => {
-    expect(routeOf(findings)).toBe(pattern);
+  test.each(FINDINGS.filter((findings) => findings.largeChange))(
+    "routes a large change to the requirements and the design (%j)",
+    (findings) => {
+      expect(routeOf(findings, ROOMY)).toBe("requirements_design_first");
+    },
+  );
+
+  test.each<[boolean, boolean, RoutedPattern]>([
+    [false, false, "implementation"],
+    [true, false, "requirements_first"],
+    [false, true, "requirements_first"],
+    [true, true, "requirements_first"],
+  ])(
+    "routes a change that is not large (openDecisions %p, unclearDoneCondition %p) to %s",
+    (openDecisions, unclearDoneCondition, pattern) => {
+      expect(
+        routeOf(
+          { openDecisions, unclearDoneCondition, largeChange: false },
+          ROOMY,
+        ),
+      ).toBe(pattern);
+    },
+  );
+
+  // 予備は、要件と設計で1米ドルと10分である。それ以下では、要件を書き始められない。
+  test.each<[number, number, RoutedPattern]>([
+    [1, 60, "implementation"],
+    [1.01, 60, "requirements_design_first"],
+    [10, 10, "implementation"],
+    [10, 11, "requirements_design_first"],
+  ])(
+    "takes a large change as not large when the limits of %p USD and %p minutes cannot pay the reserves",
+    (budgetUsd, timeLimitMinutes, pattern) => {
+      expect(
+        routeOf(
+          {
+            openDecisions: false,
+            unclearDoneCondition: false,
+            largeChange: true,
+          },
+          { budgetUsd, timeLimitMinutes },
+        ),
+      ).toBe(pattern);
+    },
+  );
+
+  test("still asks for the requirements of an unaffordable large change that leaves decisions open", () => {
+    expect(
+      routeOf(
+        {
+          openDecisions: true,
+          unclearDoneCondition: false,
+          largeChange: true,
+        },
+        { budgetUsd: 1, timeLimitMinutes: 60 },
+      ),
+    ).toBe("requirements_first");
+  });
+});
+
+describe("judgedKindOf", () => {
+  const untouched = {
+    kind: "feature",
+    createdAt: UPDATED_AT,
+    updatedAt: UPDATED_AT,
+  } as const;
+
+  test("makes a reported defect a bug when nobody touched the item", () => {
+    expect(judgedKindOf(untouched, true)).toBe("bug");
+  });
+
+  test("keeps the kind of an item that is not a report of a defect", () => {
+    expect(judgedKindOf(untouched, false)).toBe("feature");
+  });
+
+  test("keeps the kind of an item that was updated after it was added", () => {
+    const updatedAt = new Date(UPDATED_AT.getTime() + 1);
+
+    expect(judgedKindOf({ ...untouched, updatedAt }, true)).toBe("feature");
+  });
+
+  test("keeps a kind other than the default", () => {
+    expect(judgedKindOf({ ...untouched, kind: "chore" }, true)).toBe("chore");
   });
 });
 

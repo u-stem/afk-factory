@@ -27,6 +27,7 @@ import {
   type PatternFindings,
   type RoutedPattern,
 } from "@/server/domain/pattern-routing";
+import type { ProductRunLimits } from "@/server/domain/product-run-limits";
 import type { WorkItemSource } from "@/server/domain/work-item";
 import { PATTERN_ROUTING_FORMAT } from "@/server/infrastructure/agent/pattern-routing";
 import type { AppDatabase } from "@/server/infrastructure/db/open-database";
@@ -64,28 +65,36 @@ const HIGH_USAGE: RateLimitInfo = {
 const OPEN: PatternFindings = {
   openDecisions: true,
   unclearDoneCondition: false,
+  largeChange: false,
 };
 const UNCLEAR: PatternFindings = {
   openDecisions: false,
   unclearDoneCondition: true,
+  largeChange: false,
 };
 const CLEAR: PatternFindings = {
   openDecisions: false,
   unclearDoneCondition: false,
+  largeChange: false,
+};
+const LARGE: PatternFindings = {
+  openDecisions: false,
+  unclearDoneCondition: false,
+  largeChange: true,
 };
 
 const REASON = "決めることが残っている";
 
 function completed(
   findings: PatternFindings,
-  reason = REASON,
+  defectReport = false,
 ): Extract<AgentOutcome, { readonly kind: "completed" }> {
   return {
     kind: "completed",
     sessionId: "s1",
     totalCostUsd: 0.05,
     resultText: "Done.",
-    structuredOutput: { ...findings, reason },
+    structuredOutput: { ...findings, defectReport, reason: REASON },
     durationMs: 10,
     rateLimit: null,
   };
@@ -136,6 +145,8 @@ type Setup = {
   readonly holdAfter?: number;
   /** 拡張のファイルを確かめる間に、新しい作業の開始を止める頼みが来る。印を書いた後、起こす前である。 */
   readonly holdWhileExtensionsCheck?: true;
+  /** プロダクトの、実行の上限の上書き。省くと、上書きしない。 */
+  readonly runLimits?: ProductRunLimits;
   /** エージェントが動いている間に、止める合図を出す。 */
   readonly abortDuring?: true;
   /** 項目を読むと投げる。 */
@@ -276,6 +287,7 @@ function world(options: Setup = {}) {
     runs,
     products: {
       list: () => [{ id: "web", name: "Web", repositories: ["acme/web"] }],
+      findRunLimits: () => options.runLimits,
     },
     format: PATTERN_ROUTING_FORMAT,
     ids: { generate: () => "n0nce" },
@@ -665,6 +677,12 @@ describe("the verdict", () => {
     ["an open decision", OPEN, "requirements_first"],
     ["an unclear done condition", UNCLEAR, "requirements_first"],
     ["neither finding", CLEAR, null],
+    ["a large change", LARGE, "requirements_design_first"],
+    [
+      "a large change that also leaves a decision open",
+      { ...LARGE, openDecisions: true },
+      "requirements_design_first",
+    ],
   ])("chooses the pattern for %s", async (_case, findings, pattern) => {
     const { repository, round } = world({ outcomes: [completed(findings)] });
     addItem(repository, "item-a");
@@ -672,6 +690,45 @@ describe("the verdict", () => {
     await round();
 
     expect(judgementOf(repository, "item-a").pattern).toBe(pattern);
+  });
+
+  // 予備(1米ドル、10分)を払えない上限の項目には、要件と設計の流れを選ばない。
+  test.each<[string, ProductRunLimits]>([
+    ["budget", { budgetUsd: 1, timeLimitMinutes: null }],
+    ["time limit", { budgetUsd: null, timeLimitMinutes: 10 }],
+  ])(
+    "does not choose the design for a large change when the %s of the product cannot pay for it",
+    async (_limit, runLimits) => {
+      const { repository, round } = world({
+        outcomes: [completed(LARGE)],
+        runLimits,
+      });
+      addItem(repository, "item-a");
+
+      await round();
+
+      expect(judgementOf(repository, "item-a").pattern).toBeNull();
+    },
+  );
+
+  test("makes the item a bug when the text reports a defect", async () => {
+    const { repository, round } = world({ outcomes: [completed(CLEAR, true)] });
+    addItem(repository, "item-a");
+
+    await round();
+
+    expect(repository.findById("item-a")?.kind).toBe("bug");
+  });
+
+  test("leaves the kind of an item that a human updated", async () => {
+    const { repository, round } = world({ outcomes: [completed(CLEAR, true)] });
+    addItem(repository, "item-a", {
+      updatedAt: new Date(T0.getTime() + 1),
+    });
+
+    await round();
+
+    expect(repository.findById("item-a")?.kind).toBe("feature");
   });
 
   test("records the factory as the chooser", async () => {

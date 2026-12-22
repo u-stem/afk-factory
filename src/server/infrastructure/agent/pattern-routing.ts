@@ -11,6 +11,8 @@ function answerOf(reason: z.ZodType<string>) {
   return z.strictObject({
     openDecisions: z.boolean(),
     unclearDoneCondition: z.boolean(),
+    largeChange: z.boolean(),
+    defectReport: z.boolean(),
     reason,
   });
 }
@@ -25,7 +27,7 @@ const patternRoutingAsked = answerOf(
 const patternRoutingSchema = answerOf(z.string());
 
 /**
- * 項目の文から、パターンを選ぶ2つの所見と理由を答えさせる形。`--json-schema` に渡す文字列と、結果の読み方を組にする。
+ * 項目の文から、パターンを選ぶ3つの所見と、不具合の報告かと、理由を答えさせる形。`--json-schema` に渡す文字列と、結果の読み方を組にする。
  *
  * 理由は、見えない文字と制御文字を除き、1行にして、上限で切る。整えた後に空になれば、理由なしにする。
  */
@@ -34,14 +36,15 @@ export const PATTERN_ROUTING_FORMAT: PatternRoutingFormat = {
   parse(value) {
     const parsed = patternRoutingSchema.safeParse(value);
     if (!parsed.success) return undefined;
-    const { openDecisions, unclearDoneCondition, reason } = parsed.data;
+    const { defectReport, reason, ...findings } = parsed.data;
     const line = oneLine(
       stripInvisibleCharacters(reason),
       PATTERN_ROUTING_LIMITS.reasonLength,
       { truncated: false },
     );
     return {
-      findings: { openDecisions, unclearDoneCondition },
+      findings,
+      defectReport,
       reason: line === "" ? null : line,
     };
   },

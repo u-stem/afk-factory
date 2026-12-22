@@ -1362,7 +1362,7 @@ describe("failures of the connection", () => {
     expect([error.message, error.hint, error.exitCode]).toEqual([
       "afk-factory に接続できませんでした（http://127.0.0.1:23500）。",
       "サーバーを起動してください: bun start\n別の接続先は AFK_FACTORY_URL で指せます。",
-      1,
+      5,
     ]);
   });
 
@@ -1668,7 +1668,7 @@ describe("the time to wait", () => {
 
     expect([error.message, error.exitCode]).toEqual([
       "afk-factory から、0.01秒待っても答えがありませんでした（http://127.0.0.1:23500）。",
-      1,
+      5,
     ]);
   });
 
@@ -1689,6 +1689,145 @@ describe("the time to wait", () => {
 
     expect(error.hint).not.toContain("変更の操作");
   });
+
+  // 終了コード 5 は、何も変わっておらず、やり直せることである。
+  test("does not say that a change which was not answered can be run again", async () => {
+    const api = createClient(DEFAULT_URL, NEVER, TIMEOUTS);
+
+    const error = await errorOf(api.addWorkItem(INPUT, false));
+
+    expect(error.exitCode).toBe(1);
+  });
+
+  test("says that a check which was not answered can be run again, as it changes nothing", async () => {
+    const api = createClient(DEFAULT_URL, NEVER, TIMEOUTS);
+
+    const error = await errorOf(api.checkWorkItemReadiness(INPUT));
+
+    expect(error.exitCode).toBe(5);
+  });
+
+  // Bun の `fetch` が投げる形。接続の拒否は ECONNREFUSED、送った後に切れれば ECONNRESET である。
+  const failingWith = (code: string): Transport => {
+    return async () => {
+      throw Object.assign(new TypeError("failed"), { code });
+    };
+  };
+
+  test.each<[string, 1 | 5]>([
+    ["ECONNREFUSED", 5],
+    ["ECONNRESET", 1],
+  ])("ends a change that failed with %s with %i", async (code, exitCode) => {
+    const api = createClient(DEFAULT_URL, failingWith(code), TIMEOUTS);
+
+    const error = await errorOf(api.addWorkItem(INPUT, false));
+
+    expect(error.exitCode).toBe(exitCode);
+  });
+
+  test("ends a read that was cut off with 5", async () => {
+    const api = createClient(DEFAULT_URL, failingWith("ECONNRESET"), TIMEOUTS);
+
+    const error = await errorOf(api.listWorkItems());
+
+    expect(error.exitCode).toBe(5);
+  });
+
+  // 本文を読む途中で、切れるか、時間切れになる応答。Bun の `fetch` が投げる形である。
+  const cutBody = (error: unknown, status: number) =>
+    new Response(
+      new ReadableStream({
+        start(controller) {
+          controller.error(error);
+        },
+      }),
+      { status },
+    );
+  const reset = Object.assign(new TypeError("cut"), { code: "ECONNRESET" });
+  const timedOut = new DOMException("timed out", "TimeoutError");
+
+  test.each<[string, unknown, string]>([
+    ["cut off", reset, "接続できませんでした"],
+    ["timed out", timedOut, "答えがありませんでした"],
+  ])(
+    "takes a body that was %s as a failure of the connection",
+    async (_name, thrown, message) => {
+      const api = createClient(DEFAULT_URL, async () => cutBody(thrown, 200));
+
+      const error = await errorOf(api.listWorkItems());
+
+      expect([error.message.includes(message), error.exitCode]).toEqual([
+        true,
+        5,
+      ]);
+    },
+  );
+
+  test.each<[string, unknown]>([
+    ["cut off", reset],
+    ["timed out", timedOut],
+  ])(
+    "does not say that a change can be run again when its body was %s",
+    async (_name, thrown) => {
+      const api = createClient(DEFAULT_URL, async () => cutBody(thrown, 201));
+
+      const error = await errorOf(api.addWorkItem(INPUT, false));
+
+      expect(error.exitCode).toBe(1);
+    },
+  );
+
+  test("says that the connection was cut off when a change was sent and not answered", async () => {
+    const api = createClient(DEFAULT_URL, failingWith("ECONNRESET"), TIMEOUTS);
+
+    const error = await errorOf(api.addWorkItem(INPUT, false));
+
+    expect([error.message, error.hint]).toEqual([
+      "afk-factory との接続が、答えの前に切れました（http://127.0.0.1:23500）。",
+      "変更の操作はサーバーの側では済んでいるかもしれません。afkctl list か afkctl show で確かめてから、やり直してください。",
+    ]);
+  });
+
+  test("says that it could not connect when the connection for a change is refused", async () => {
+    const api = createClient(
+      DEFAULT_URL,
+      failingWith("ECONNREFUSED"),
+      TIMEOUTS,
+    );
+
+    const error = await errorOf(api.addWorkItem(INPUT, false));
+
+    expect(error.message).toBe(
+      "afk-factory に接続できませんでした（http://127.0.0.1:23500）。",
+    );
+  });
+
+  // 1つの呼び出しで複数の変更を送ると、前の変更は済んでいる。
+  test.each<[string, (api: AfkApi) => Promise<unknown>]>([
+    ["a change", (api) => api.addWorkItem(INPUT, false)],
+    ["a read", (api) => api.listWorkItems()],
+  ])(
+    "does not say that the command can be run again when %s is refused after a change",
+    async (_name, next) => {
+      let requests = 0;
+      const api = createClient(
+        DEFAULT_URL,
+        async () => {
+          requests += 1;
+          if (requests === 1) return json({ id: ID }, 201);
+          throw Object.assign(new TypeError("failed"), {
+            code: "ECONNREFUSED",
+          });
+        },
+        TIMEOUTS,
+      );
+      await api.addWorkItem(INPUT, false);
+
+      const error = await errorOf(next(api));
+
+      expect(error.exitCode).toBe(1);
+    },
+  );
 
   test.each<[string, (api: AfkApi) => Promise<unknown>, string]>([
     ["a read of an item", (api) => api.getWorkItem(ID), "0.01秒"],

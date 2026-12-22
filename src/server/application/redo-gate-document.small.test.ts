@@ -14,7 +14,7 @@ import {
   DEFAULT_FACTORY_SETTINGS,
   type FactorySettings,
 } from "@/server/domain/factory-settings";
-import type { FlowPattern } from "@/server/domain/flow-pattern";
+import type { FlowPattern, PatternChooser } from "@/server/domain/flow-pattern";
 import {
   DOCUMENT_LIMITS,
   GATE_DOCUMENT_NAMES,
@@ -177,6 +177,8 @@ function setUpFor(
     readonly productId?: string;
     /** 項目のプロダクトを消してあるか。消してあると、項目の効いているプロダクトは未定になる。 */
     readonly productDeleted?: boolean;
+    /** 項目のパターンを選んだもの。省くと、誰も選んでいない。 */
+    readonly chooser?: PatternChooser;
     readonly worktree?: boolean;
     readonly written?: boolean;
     // 作業のフォルダを確かめて待つ間に、ほかの要求が書き換えた後の値。
@@ -205,6 +207,7 @@ function setUpFor(
                 options.productDeleted === true
                   ? null
                   : (options.productId ?? ITEM.effectiveProductId),
+              patternChosenBy: options.chooser ?? null,
               status: state.status,
             },
       redoGate: (input) => {
@@ -742,6 +745,24 @@ describe("createRedoGateDocument of the requirements at the design gate", () => 
 
   test("refuses requirements that no one approved yet", async () => {
     const { redo } = setUp({ recorded: RECORDED });
+
+    expect(await redo("item-1", "run-1", INPUT)).toEqual({
+      ok: false,
+      reason: "conflict",
+    });
+  });
+
+  test("redoes requirements that nobody approved when the factory chose the pattern, whose gates are combined", async () => {
+    const { redo } = setUp({
+      recorded: RECORDED,
+      chooser: "factory",
+    });
+
+    expect(await redo("item-1", "run-1", INPUT)).toEqual({ ok: true });
+  });
+
+  test("refuses requirements that nobody approved when a human chose the pattern", async () => {
+    const { redo } = setUp({ recorded: RECORDED, chooser: "human" });
 
     expect(await redo("item-1", "run-1", INPUT)).toEqual({
       ok: false,

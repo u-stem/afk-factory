@@ -3,11 +3,13 @@ import type { PatternFindings } from "@/server/domain/pattern-routing";
 /** エージェントが答えた、パターンの判断。 */
 export type PatternRoutingAnswer = {
   readonly findings: PatternFindings;
+  /** 文が、不具合の報告か。パターンではなく、項目の種別を決めるのに使う(`judgedKindOf`)。 */
+  readonly defectReport: boolean;
   /** 判断の理由。エージェントが書いた、1行の信頼しない文。書かなかったか、整えた後に空になれば null。 */
   readonly reason: string | null;
 };
 
-/** エージェントに、項目の文から2つの所見を答えさせるときの、結果の形。 */
+/** エージェントに、項目の文から3つの所見と、不具合の報告かを答えさせるときの、結果の形。 */
 export type PatternRoutingFormat = {
   /** エージェントに渡す JSON Schema の文字列。 */
   readonly jsonSchema: string;

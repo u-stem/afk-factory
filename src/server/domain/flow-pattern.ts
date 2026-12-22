@@ -224,6 +224,57 @@ export function isPatternChooser(value: string): value is PatternChooser {
 }
 
 /**
+ * パターンの門を、設計の後の1つにまとめるかを答える。
+ *
+ * ファクトリーが、門を2つ持つパターンを選んだときだけ、まとめる。大きい項目のたびに、人の承認が2回要らないようにするため。
+ * 人が選んだパターン(と、誰も選んでいないパターン)は、まとめない。人が、自分で文書ごとに確かめたいと選んだため。
+ *
+ * @param pattern 実行のパターン(`patternOfRun`)。
+ * @param chooser 項目の、パターンを選んだもの。作業を始めた後は変わらない(`locksPattern`)。
+ */
+export function combinesGates(
+  pattern: FlowPattern,
+  chooser: PatternChooser | null,
+): boolean {
+  return chooser === "factory" && FLOW_PATTERNS[pattern].gates.length > 1;
+}
+
+/** 門をまとめたパターンで、設計の後に、人に見せる必要があるかを決めること。 */
+export type GateReviewNeeds = {
+  /** 設計が、子に分ける案を持つ。 */
+  readonly splits: boolean;
+  /** 要件か設計に、決まっていない点がある。 */
+  readonly openQuestions: boolean;
+  /** この流れで、人が要件か設計をやり直させた。注文を付けた結果を、人に見せる。 */
+  readonly redone: boolean;
+};
+
+/**
+ * 文書を書いた後に、人の承認を待って止まるかを答える。どの門で止まるかは、この関数だけで決める。
+ *
+ * 門をまとめないパターン(`combinesGates`)は、パターンが門を持つ所で、いつも止まる。
+ * まとめたパターンは、最後の門だけで、見るべきことがあるときに止まる。
+ * 前の門では止まらず、同じ実行が次の文書へ進む。
+ *
+ * @param input 実行のパターンと、項目のパターンを選んだものと、書いた文書と、見るべきこと。
+ */
+export function holdsAtGate(input: {
+  readonly pattern: FlowPattern;
+  readonly chooser: PatternChooser | null;
+  readonly document: GateDocument;
+  readonly needs: GateReviewNeeds;
+}): boolean {
+  const { pattern, chooser, document, needs } = input;
+  if (gateAfter(pattern, document) === undefined) return false;
+  if (!combinesGates(pattern, chooser)) return true;
+  const gates: readonly Gate[] = FLOW_PATTERNS[pattern].gates;
+  return (
+    gates.at(-1)?.document === document &&
+    (needs.splits || needs.openQuestions || needs.redone)
+  );
+}
+
+/**
  * 項目が使うパターンを答える。実行の工程を分ける所は、種別でなく、この答えを漏れなく分ける。
  *
  * 人が選んだパターンがあればそれを、なければ種別の既定のパターンを使う。

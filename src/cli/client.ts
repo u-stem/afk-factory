@@ -1,6 +1,6 @@
 import { hc, type InferRequestType } from "hono/client";
 
-import { CliError, failure, usageError } from "@/cli/errors";
+import { CliError, failure, unreachable, usageError } from "@/cli/errors";
 import { excerpt } from "@/cli/lib/text";
 import type { AppType } from "@/server/presentation/api";
 import type { ConflictReason } from "@/server/presentation/conflict-reasons";
@@ -515,21 +515,26 @@ function waited(ms: number): string {
   return ms < 60_000 ? `${ms / 1000}秒` : `${ms / 60_000}分`;
 }
 
+// 変える要求の答えを受け取れなかったときに添える文。
+const MAY_HAVE_CHANGED_HINT =
+  "変更の操作はサーバーの側では済んでいるかもしれません。afkctl list か afkctl show で確かめてから、やり直してください。";
+
 // 送れなかった理由ごとに、文と次の手を決める。`changes` は、サーバーの記録を変える要求か。
+// `harmless` は、何も変わっておらず、やり直せると言えるか。終了コードだけを分け、文は変えない。
 function transportFailure(
   error: unknown,
   base: string,
   ms: number,
   changes: boolean,
+  harmless: boolean,
 ): Error {
+  const fail = harmless ? unreachable : failure;
   if (error instanceof DOMException && error.name === "TimeoutError") {
     const hint =
       "サーバーが重いか、止まっているかもしれません。少し待ってもう一度試してください。";
-    return failure(
+    return fail(
       `afk-factory から、${waited(ms)}待っても答えがありませんでした（${base}）。`,
-      changes
-        ? `${hint}\n変更の操作はサーバーの側では済んでいるかもしれません。afkctl list か afkctl show で確かめてから、やり直してください。`
-        : hint,
+      changes ? `${hint}\n${MAY_HAVE_CHANGED_HINT}` : hint,
     );
   }
   if (codeOf(error) === "UnexpectedRedirect") {
@@ -538,8 +543,15 @@ function transportFailure(
       "移し先には従いません。作業項目の内容を別の宛先に送らないためです。\n接続先は AFK_FACTORY_URL で確かめてください。",
     );
   }
+  // 変える要求が、拒まれたのでなく失敗したら、送った後に切れている。起動を促すと、そのままやり直してしまう。
+  if (changes && codeOf(error) !== "ECONNREFUSED") {
+    return fail(
+      `afk-factory との接続が、答えの前に切れました（${base}）。`,
+      MAY_HAVE_CHANGED_HINT,
+    );
+  }
   // そのほかは、つながらなかったことにする。理由の文は、Bun の英語の文で、読んでも次の手が変わらないので、出さない。
-  return failure(
+  return fail(
     `afk-factory に接続できませんでした（${base}）。`,
     "サーバーを起動してください: bun start\n別の接続先は AFK_FACTORY_URL で指せます。",
   );
@@ -570,17 +582,33 @@ export function createClient(
   // 要求ごとに、待つ時間と、リダイレクトに従わない指定を付ける。失敗は、理由ごとの文にして終える。
   // `changes` は、サーバーの記録を変える要求か。省くと、読むだけの要求の時間(`read`)でなければ、変える要求とみなす。
   // 読むだけの要求は、記録を変えない。それ以外は、時間切れの後に、サーバーの側で済んでいるかもしれない。
-  async function send<T>(
+  // この呼び出しで、サーバーに変更が届いたかもしれないか。届いた後は、何が失敗しても、何も変わっていないとは言えない。
+  let mayHaveChanged = false;
+  async function send<
+    T extends {
+      readonly clone: () => {
+        readonly arrayBuffer: () => Promise<ArrayBuffer>;
+      };
+    },
+  >(
     call: (options: { readonly init: RequestInit }) => Promise<T>,
     ms: number,
     changes = ms !== timeouts.read,
   ): Promise<T> {
     try {
-      return await call({
+      const response = await call({
         init: { signal: AbortSignal.timeout(ms), redirect: "error" },
       });
+      mayHaveChanged ||= changes;
+      // 本文を読む途中で切れるか、時間切れになるのも、通信の失敗にする。
+      // ここで写しを読み切るので、この後に本文を読んでも、通信では失敗しない。
+      await response.clone().arrayBuffer();
+      return response;
     } catch (error) {
-      throw transportFailure(error, base, ms, changes);
+      // 読むだけの要求は、何も変えない。変える要求は、接続を拒まれたときだけ、届いていないと言える。
+      const harmless =
+        !mayHaveChanged && (!changes || codeOf(error) === "ECONNREFUSED");
+      throw transportFailure(error, base, ms, changes, harmless);
     }
   }
 

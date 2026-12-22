@@ -213,6 +213,7 @@ pw screenshot --filename="$SHOTS/sidebar.png" || exit 1
   - PR、変更の大きさ、危険度、費用
   - 調査とレビューの報告
   - 要件と設計の文書と、その承認
+    - 要件と設計をまとめて確かめる項目は、`/items/:combined-gate/runs` である
   - PR の前のレビュー
   - 修正の依頼と、その答え
   - 入力待ちの止まり

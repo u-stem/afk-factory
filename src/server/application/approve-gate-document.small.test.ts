@@ -598,3 +598,182 @@ describe("createApproveGateDocument with a split", () => {
     expect(written).toHaveLength(1);
   });
 });
+
+// 要件と設計の門をまとめた流れ。要件は、承認のないまま、設計の門に着く。
+describe("createApproveGateDocument with requirements that nobody approved", () => {
+  const REQUIREMENTS_DIGEST = "c".repeat(64);
+  // 要件は、前の実行 `run-0` が書いた。設計を書き直した実行 `run-1` が、設計の門で止まっている。
+  const UNAPPROVED = {
+    ...asRequirements({
+      digest: REQUIREMENTS_DIGEST,
+      approvedAt: null,
+      approvedDigest: null,
+    }),
+    runId: "run-0",
+    attempt: 1,
+  };
+
+  function setUp(
+    options: {
+      readonly requirements?: typeof UNAPPROVED | null;
+      /** 作業のフォルダを確かめて待つ間に、書き直された後の要件。 */
+      readonly requirementsAfterCheck?: typeof UNAPPROVED;
+      readonly split?: boolean;
+    } = {},
+  ) {
+    const changes: StatusChange[] = [];
+    const splits: Parameters<
+      Parameters<
+        typeof createApproveGateDocument
+      >[0]["workItems"]["approveSplit"]
+    >[0][] = [];
+    let requirements =
+      options.requirements === undefined ? UNAPPROVED : options.requirements;
+    const use = createApproveGateDocument({
+      workItems: {
+        findById: () => ({ ...ITEM, status: "paused" }),
+        setStatus: (_id, _from, _to, change) => {
+          changes.push(change);
+          return true;
+        },
+        approveSplit: (input) => {
+          splits.push(input);
+          return true;
+        },
+      },
+      runs: { findById: () => waitingOf("design") },
+      runDesigns: {
+        findByRun: () => ({
+          ...asDesign(RECORDED),
+          ...(options.split === true
+            ? {
+                split: {
+                  children: [
+                    {
+                      title: "Add the tables",
+                      description: "Add two tables.",
+                      criteria: [1],
+                      order: 1,
+                      dependsOn: [],
+                    },
+                  ],
+                  noSplitReason: "",
+                },
+              }
+            : {}),
+        }),
+      },
+      runRequirements: {
+        findByRun: () => undefined,
+        findLatestOfFlow: () => requirements ?? undefined,
+      },
+      splits: { findByParent: () => undefined },
+      idGenerator: { generate: () => "child-1" },
+      git: {
+        hasWorktree: async () => {
+          requirements = options.requirementsAfterCheck ?? requirements;
+          return true;
+        },
+      },
+      dirs: { runs: "/data/runs" },
+      clock: { now: () => NOW },
+      onMayStart: () => {},
+    });
+    const approve = (requirementsDigest?: string) =>
+      use("design", ITEM.id, "run-1", {
+        digest: DIGEST,
+        ...(requirementsDigest === undefined ? {} : { requirementsDigest }),
+      });
+    return { approve, changes, splits };
+  }
+
+  test("approves both documents in one change of the status", async () => {
+    const { approve, changes } = setUp();
+
+    await approve(REQUIREMENTS_DIGEST);
+
+    expect(changes.map((change) => change.approval)).toEqual([
+      {
+        document: "design",
+        digest: DIGEST,
+        requirements: { runId: "run-0", digest: REQUIREMENTS_DIGEST },
+      },
+    ]);
+  });
+
+  test("approves both documents when it splits the item", async () => {
+    const { approve, splits } = setUp({ split: true });
+
+    await approve(REQUIREMENTS_DIGEST);
+
+    expect(splits.map((input) => input.change.approval)).toEqual([
+      {
+        document: "design",
+        digest: DIGEST,
+        requirements: { runId: "run-0", digest: REQUIREMENTS_DIGEST },
+      },
+    ]);
+  });
+
+  test.each<[string, string | undefined, boolean]>([
+    ["no digest of the requirements", undefined, false],
+    ["another digest of the requirements", "e".repeat(64), false],
+    ["no digest of the requirements, for a split", undefined, true],
+    ["another digest of the requirements, for a split", "e".repeat(64), true],
+  ])("refuses the approval with %s", async (_case, digest, split) => {
+    const { approve, changes, splits } = setUp({ split });
+
+    const result = await approve(digest);
+
+    expect({ result, changes, splits }).toEqual({
+      result: { ok: false, reason: "conflict" },
+      changes: [],
+      splits: [],
+    });
+  });
+
+  test("refuses a digest of requirements that the flow does not have", async () => {
+    const { approve } = setUp({ requirements: null });
+
+    expect(await approve(REQUIREMENTS_DIGEST)).toEqual({
+      ok: false,
+      reason: "conflict",
+    });
+  });
+
+  test("refuses when the requirements were rewritten while checking the worktree", async () => {
+    const { approve, changes } = setUp({
+      requirementsAfterCheck: {
+        ...UNAPPROVED,
+        runId: "run-2",
+        digest: "e".repeat(64),
+      },
+    });
+
+    const result = await approve(REQUIREMENTS_DIGEST);
+
+    expect([result, changes]).toEqual([{ ok: false, reason: "conflict" }, []]);
+  });
+
+  test.each([
+    ["with the digest of the requirements", REQUIREMENTS_DIGEST],
+    ["without it", undefined],
+  ])(
+    "approves the design alone for requirements already approved, %s",
+    async (_case, digest) => {
+      const { approve, changes } = setUp({
+        requirements: {
+          ...UNAPPROVED,
+          approvedAt: AT,
+          approvedDigest: REQUIREMENTS_DIGEST,
+        },
+      });
+
+      await approve(digest);
+
+      expect(changes.map((change) => change.approval)).toEqual([
+        { document: "design", digest: DIGEST },
+      ]);
+    },
+  );
+});

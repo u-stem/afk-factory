@@ -77,7 +77,7 @@ import {
   type FactorySettings,
 } from "@/server/domain/factory-settings";
 import { FIX_LIMITS } from "@/server/domain/fix-limits";
-import type { FlowPattern } from "@/server/domain/flow-pattern";
+import type { FlowPattern, PatternChooser } from "@/server/domain/flow-pattern";
 import type { GateDocument, GateRedo } from "@/server/domain/gate-document";
 import type { InputRequest } from "@/server/domain/input-request";
 import {
@@ -504,6 +504,8 @@ type Options = {
   pattern?: FlowPattern;
   /** 実行が始めたときに決めたパターン。項目のパターンが選び直された後を表す。省くと、項目のパターンと同じ。null なら、記録がない。 */
   runPattern?: FlowPattern | null;
+  /** 項目のパターンを選んだもの。省くと、誰も選んでいない。 */
+  patternChosenBy?: PatternChooser;
   /** はじめから持つ、実行ごとの設計。省くと、ない。 */
   designs?: readonly RunDesign[];
   /** はじめから持つ、実行ごとの要件。省くと、ない。 */
@@ -755,6 +757,7 @@ function setUp(options: Options = {}) {
               ...ITEM,
               kind: options.kind ?? ITEM.kind,
               pattern: options.pattern ?? null,
+              patternChosenBy: options.patternChosenBy ?? null,
               productId:
                 options.productLimits === undefined ? null : "product-1",
               effectiveProductId:
@@ -7847,6 +7850,162 @@ describe("createRunWorkItem", () => {
       expect(world.created[0]?.body).toContain(
         "要件: 実装の前に人が承認\n\n設計: 実装の前に人が承認",
       );
+    });
+
+    describe("when the factory chose the pattern", () => {
+      // 準備から実装まで、門で止まらずに進む起動の並び。
+      const WHOLE = {
+        pattern: BOTH,
+        patternChosenBy: "factory",
+        outcomes: [
+          ...REQUIREMENTS_OUTCOMES,
+          ...DESIGN_OUTCOMES,
+          ...IMPLEMENT_OUTCOMES,
+        ],
+      } satisfies Options;
+      // 設計を記録した後に止まって、再開した実行。設計は書き直さず、門だけを決める。
+      const DESIGNED = {
+        run: DESIGNING,
+        pattern: BOTH,
+        patternChosenBy: "factory",
+        requirements: [RECORDED_REQUIREMENTS],
+        designs: [RECORDED_DESIGN],
+        outcomes: IMPLEMENT_OUTCOMES,
+      } satisfies Options;
+      const SPLIT = {
+        children: ["Add the box", "Filter the list"].map((title, index) => ({
+          title,
+          description: title,
+          criteria: [index + 1],
+          order: index + 1,
+          dependsOn: [],
+        })),
+        noSplitReason: "",
+      };
+      const NOTE_OF_REDO: GateRedo = {
+        runId: "run-1",
+        previousRunId: "run-0",
+        note: "Include the empty state.",
+        createdAt: NOW,
+      };
+      const REDONE = {
+        run: { ...DESIGNING, continuesRunId: "run-0" },
+        flows: { "run-1": "run-0" },
+      } satisfies Options;
+
+      test("goes on to the pull request without stopping at any gate", async () => {
+        const world = setUp(WHOLE);
+
+        await world.start();
+
+        expect([world.latest().result, world.created.length]).toEqual([
+          "succeeded",
+          1,
+        ]);
+      });
+
+      test("leaves both documents without an approval", async () => {
+        const world = setUp(WHOLE);
+
+        await world.start();
+
+        expect([
+          world.runRequirements.rows().get("run-1")?.approvedDigest,
+          world.runDesigns.rows().get("run-1")?.approvedDigest,
+        ]).toEqual([null, null]);
+      });
+
+      test("hands the requirements and the design to the implementation as not approved", async () => {
+        const world = setUp(DESIGNED);
+
+        await world.start();
+
+        expect(world.requests[0]?.prompt).toBe(
+          implementPrompt(ITEM, () => NONCE, [
+            requirementsPlan({ ...REQUIREMENTS, approved: false }),
+            designPlan({ ...DESIGN, approved: false }),
+          ]),
+        );
+      });
+
+      test.each<[string, Options]>([
+        [
+          "the design proposes children",
+          { designs: [{ ...RECORDED_DESIGN, split: SPLIT }] },
+        ],
+        [
+          "the requirements leave a point open",
+          {
+            requirements: [
+              { ...RECORDED_REQUIREMENTS, openQuestions: ["Which order?"] },
+            ],
+          },
+        ],
+        [
+          "the design leaves a point open",
+          {
+            designs: [
+              { ...RECORDED_DESIGN, openQuestions: ["Which component?"] },
+            ],
+          },
+        ],
+        [
+          "a human asked to redo the requirements",
+          { ...REDONE, requirementsRedos: [NOTE_OF_REDO] },
+        ],
+        [
+          "a human asked to redo the design",
+          { ...REDONE, designRedos: [NOTE_OF_REDO] },
+        ],
+      ])("stops once after the design when %s", async (_case, options) => {
+        const world = setUp({ ...DESIGNED, ...options });
+
+        await world.start();
+
+        expect([world.latest().pauseReason, world.requests]).toEqual([
+          "design_review",
+          [],
+        ]);
+      });
+
+      test("goes on to the design without stopping after requirements with a point open", async () => {
+        const world = setUp({
+          ...DESIGNED,
+          run: DEFINING,
+          requirements: [
+            { ...RECORDED_REQUIREMENTS, openQuestions: ["Which order?"] },
+          ],
+          designs: [],
+          outcomes: DESIGN_OUTCOMES,
+        });
+
+        await world.start();
+
+        expect(world.latest().pauseReason).toBe("design_review");
+      });
+
+      test("stops at the gate of the requirements when the human chose the same pattern", async () => {
+        const world = setUp({
+          ...FIRST,
+          patternChosenBy: "human",
+        });
+
+        await world.start();
+
+        expect(world.latest().pauseReason).toBe("requirements_review");
+      });
+
+      test("still stops after the requirements of a pattern with one document", async () => {
+        const world = setUp({
+          pattern: "requirements_first",
+          patternChosenBy: "factory",
+          outcomes: REQUIREMENTS_OUTCOMES,
+        });
+
+        await world.start();
+
+        expect(world.latest().pauseReason).toBe("requirements_review");
+      });
     });
 
     describe("when the settings cover the reserve of one document only", () => {

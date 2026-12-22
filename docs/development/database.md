@@ -876,7 +876,7 @@
 
 - 要件（[pipeline.md](../factory/pipeline.md) の「要件」）の記録を持つ
   - 要件を通る実行（パターンが `requirements_first` か `requirements_design_first`）だけが、行を持つ
-  - 設計のやり直しの実行は、要件を書かないので、行を持たない（流れの人が承認した要件を使う）
+  - 設計のやり直しの実行は、要件を書かないので、行を持たない（流れのいちばん新しい要件を使う）
 - 作りは、`run_designs` と同じである
   - 主キー、書けたときにだけ足すこと、内容の列を書き換えないこと、承認の2列を後から1回だけ書くことが、同じである
   - 要件の記録は、設計の記録とは別の表に置く
@@ -890,6 +890,10 @@
   - 文を作る関数は、`src/server/domain/requirements.ts` の `canonicalRequirementsText` である
 - 承認は、作業項目の状態の履歴と「再開」の要求と、同じトランザクションで書く（`StatusChange.approval`）
   - 承認が有効なのは、`approved_digest` が、今の要件の指紋と同じときだけである（`documentApproved`）
+  - 要件と設計の門をまとめた流れは、設計の承認と一緒に、要件の承認を書く（`approval.requirements`）
+    - 「この設計で進める」か「分けて進める」で書くので、要件の行の `approved_at` は、その時刻になる
+    - 設計を書き直した実行の承認では、前の実行の要件の行に書く
+  - まとめた門で止まらずに進んだ実行の要件と設計は、承認の2列が NULL のままである
 - `cost_usd` と `active_ms` は、要件の役割のセッション（`run_sessions` の `requirements`）の値である
 - 流れのいちばん新しい要件は、書いた実行の回（`runs.attempt`）が最も大きい行である
   - 記録した時刻（`created_at`）は、人に見せる値で、新旧には使わない
