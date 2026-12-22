@@ -6,6 +6,7 @@ import type { ProductListItem } from "@/server/application/ports/product-reposit
 import type { Run } from "@/server/application/ports/run-repository";
 import type { WorkItemRepository } from "@/server/application/ports/work-item-repository";
 import type { StartBlocks } from "@/server/application/start-blocks";
+import { DEFAULT_FACTORY_SETTINGS } from "@/server/domain/factory-settings";
 import type {
   FindingFixWait,
   ReviewResultWaiting,
@@ -214,7 +215,10 @@ function setUp(
       },
     },
     products: { list: () => options.products ?? [] },
+    settings: { get: () => DEFAULT_FACTORY_SETTINGS },
+    findingHolds: { labelOf: () => undefined },
     changeRequests: {
+      findQueued: () => undefined,
       listQueued: () =>
         (options.queuedItemIds ?? []).map((workItemId) => ({
           id: `request-of-${workItemId}`,
@@ -561,7 +565,9 @@ describe("createListWorkItems", () => {
         listPullRequestRiskTiers: () => new Map(),
       },
       products: { list: () => [] },
-      changeRequests: { listQueued: () => [] },
+      settings: { get: () => DEFAULT_FACTORY_SETTINGS },
+      findingHolds: { labelOf: () => undefined },
+      changeRequests: { listQueued: () => [], findQueued: () => undefined },
       inputRequests: { listUnanswered: () => [], listAnswered: () => [] },
       blocks: { get: () => undefined, reasonOf: () => undefined },
       conflicts: { has: () => false, awaitsReview: () => false },
@@ -627,7 +633,9 @@ describe("createListWorkItems", () => {
         listPullRequestRiskTiers: () => new Map(),
       },
       products: { list: () => [product("product-1", ["acme/web"])] },
-      changeRequests: { listQueued: () => [] },
+      settings: { get: () => DEFAULT_FACTORY_SETTINGS },
+      findingHolds: { labelOf: () => undefined },
+      changeRequests: { listQueued: () => [], findQueued: () => undefined },
       inputRequests: { listUnanswered: () => [], listAnswered: () => [] },
       blocks: {
         get: (id) => marks[id],

@@ -205,6 +205,8 @@ type Options = {
   awaitingReview?: readonly string[];
   /** 並んでいる依頼。 */
   queued?: ChangeRequest;
+  /** 並んでいる指摘だけの依頼の、ラベルの確かめの結果。省くと、付いている。 */
+  findingLabel?: "present" | "gone";
   /** 自動進行が入っているか。省くと、設定の既定。 */
   autoRun?: boolean;
   /** リポジトリを使ってはいけない印を付けた作業項目の ID。 */
@@ -364,6 +366,7 @@ function setUp(options: Options = {}) {
       has: (id) => options.conflicting?.includes(id) ?? false,
       awaitsReview: (id) => options.awaitingReview?.includes(id) ?? false,
     },
+    findingHolds: { labelOf: () => options.findingLabel ?? "present" },
     ci: {
       finishedHead: (id, notReadBeforeMs) =>
         notReadBeforeMs !== undefined &&
@@ -1652,6 +1655,29 @@ describe("createGetFactory", () => {
         expect(kinds((await getFactory()).attention)).toEqual([
           "pull_request_conflicting",
         ]);
+      });
+
+      describe("while the findings of a review are queued to be fixed", () => {
+        const FIXING = {
+          ...CONFLICTING,
+          autoRun: true,
+          queued: queuedWith("review_finding"),
+          reviewSettings: { reviewFindingFix: true, pullRequestReview: true },
+        };
+
+        test("lists nothing, because the fix starts and the conflict is judged again after it", async () => {
+          const { getFactory } = setUp(FIXING);
+
+          expect((await getFactory()).attention).toEqual([]);
+        });
+
+        test("lists the conflict when the label is gone, because the fix does not start", async () => {
+          const { getFactory } = setUp({ ...FIXING, findingLabel: "gone" });
+
+          expect(kinds((await getFactory()).attention)).toContain(
+            "pull_request_conflicting",
+          );
+        });
       });
 
       test("lists the conflict for a request of the pull request that was closed", async () => {

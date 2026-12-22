@@ -192,6 +192,8 @@ beforeEach(async () => {
       runs: runRepository,
     }),
     listWorkItems: createListWorkItems({
+      settings: settingsRepository,
+      findingHolds: { labelOf: () => undefined },
       splits: createSqliteWorkItemSplitRepository(db),
       postMerge: createSqlitePostMergeWatchStore(db),
       clock: systemClock,
@@ -365,6 +367,7 @@ beforeEach(async () => {
       grouping: { byCheck: false },
     }),
     getFactory: createGetFactory({
+      findingHolds: { labelOf: () => undefined },
       version: { commit: null, tag: null },
       updates: { view: async () => ({ kind: "not-service" }) },
       githubIntake: {

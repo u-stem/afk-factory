@@ -2,17 +2,67 @@ import { describe, expect, test } from "bun:test";
 
 import { conflictAwaitsReview } from "@/server/application/conflict-review-wait";
 import type { StartBlocks } from "@/server/application/start-blocks";
+import type {
+  ChangeRequest,
+  ChangeRequestEntryKind,
+} from "@/server/domain/change-request";
+import { DEFAULT_FACTORY_SETTINGS } from "@/server/domain/factory-settings";
 
 type Facts = {
   readonly marked?: boolean;
   readonly idle?: "auto_run_off" | "usage_limited" | "usage_threshold";
   readonly block?: ReturnType<StartBlocks["get"]>;
+  readonly queued?: ChangeRequest;
+  readonly settings?: {
+    readonly reviewFindingFix?: boolean;
+    readonly pullRequestReview?: boolean;
+  };
+  readonly label?: "present" | "gone";
 };
 
-function awaits({ marked = true, idle, block }: Facts) {
+function queuedWith(...kinds: ChangeRequestEntryKind[]): ChangeRequest {
+  return {
+    id: "request-1",
+    workItemId: "item-1",
+    originRunId: "run-1",
+    entries: kinds.map((kind, index) => ({
+      id: `entry-${index}`,
+      kind,
+      github: null,
+      body: "Fix it.",
+      reply: null,
+    })),
+    requestedAt: new Date(0),
+    runId: null,
+    withdrawnAt: null,
+  };
+}
+
+function awaits({
+  marked = true,
+  idle,
+  block,
+  queued,
+  settings,
+  label = "present",
+}: Facts) {
   return conflictAwaitsReview(
     {
       conflicts: { awaitsReview: (id) => marked && id === "run-1" },
+      changeRequests: {
+        findQueued: (id) => (id === "item-1" ? queued : undefined),
+      },
+      settings: {
+        get: () => ({
+          ...DEFAULT_FACTORY_SETTINGS,
+          reviewFindingFix: true,
+          pullRequestReview: true,
+          ...settings,
+        }),
+      },
+      findingHolds: {
+        labelOf: (id) => (id === "request-1" ? label : undefined),
+      },
       blocks: { get: (id) => (id === "item-1" ? block : undefined) },
       automatedIdle: () => idle,
     },
@@ -21,6 +71,16 @@ function awaits({ marked = true, idle, block }: Facts) {
   );
 }
 
+const STOPS: [string, Facts][] = [
+  ["auto run is off", { idle: "auto_run_off" }],
+  ["the usage is above the threshold", { idle: "usage_threshold" }],
+  ["the usage limit holds", { idle: "usage_limited" }],
+  [
+    "the repository cannot be used",
+    { block: { reason: "no_push", repository: "acme/web" } },
+  ],
+];
+
 describe("conflictAwaitsReview", () => {
   test("is true while the review is all that the resolution waits for", () => {
     expect(awaits({})).toBe(true);
@@ -28,14 +88,44 @@ describe("conflictAwaitsReview", () => {
 
   test.each<[string, Facts]>([
     ["the mark is missing", { marked: false }],
-    ["auto run is off", { idle: "auto_run_off" }],
-    ["the usage is above the threshold", { idle: "usage_threshold" }],
-    ["the usage limit holds", { idle: "usage_limited" }],
-    [
-      "the repository cannot be used",
-      { block: { reason: "no_push", repository: "acme/web" } },
-    ],
+    ...STOPS,
   ])("is false when %s", (_case, facts) => {
     expect(awaits(facts)).toBe(false);
+  });
+
+  describe("while the findings of the review are queued to be fixed", () => {
+    const FINDINGS = queuedWith("review_finding");
+
+    test("is true without the mark, because the fix will start", () => {
+      expect(awaits({ marked: false, queued: FINDINGS })).toBe(true);
+    });
+
+    // 印は、次の PR の取り込みまで残る。残っていても、始まらない修正は待たない。
+    test.each<[string, Facts]>([
+      ...STOPS,
+      ["the fix of findings is off", { settings: { reviewFindingFix: false } }],
+      ["the review is off", { settings: { pullRequestReview: false } }],
+      ["the label is gone", { label: "gone" }],
+    ])("is false when %s", (_case, facts) => {
+      expect(awaits({ ...facts, queued: FINDINGS })).toBe(false);
+    });
+
+    test("is false for the request of a pull request that was closed", () => {
+      expect(
+        awaits({
+          marked: false,
+          queued: { ...FINDINGS, originRunId: "run-old" },
+        }),
+      ).toBe(false);
+    });
+
+    test("is false for findings mixed with an entry of a human", () => {
+      expect(
+        awaits({
+          marked: false,
+          queued: queuedWith("review_finding", "screen"),
+        }),
+      ).toBe(false);
+    });
   });
 });

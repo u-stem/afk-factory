@@ -8,6 +8,7 @@ import { conflictAwaitsReview } from "@/server/application/conflict-review-wait"
 import { createFactoryActivity } from "@/server/application/factory-activity";
 import type { FactoryHold } from "@/server/application/factory-hold";
 import { createFailureNotes } from "@/server/application/failure-notes";
+import type { FindingFixHolds } from "@/server/application/finding-fix-holds";
 import type { FindingFixProgress } from "@/server/application/finding-fix-progress";
 import type {
   GithubIntakeStatus,
@@ -273,6 +274,8 @@ export function createGetFactory(deps: {
   readonly posts: Pick<ReplyPostStore, "listHeld">;
   /** PR が既定のブランチと衝突している、PR を作った実行の印。PR の取り込みが付け外しするもの(`createPullRequestConflicts`)を渡す。 */
   readonly conflicts: Pick<PullRequestConflicts, "has" | "awaitsReview">;
+  /** 並んでいる指摘だけの依頼の、ラベルの確かめの結果。衝突が、指摘の修正を待つだけかを決めるのに使う。 */
+  readonly findingHolds: Pick<FindingFixHolds, "labelOf">;
   /** 確認待ちの PR の先頭のコミットの CI の進み具合。PR の取り込みが書くもの(`createPullRequestCi`)を渡す。 */
   readonly ci: Pick<PullRequestCi, "finishedHead">;
   /** 元の項目の PR の、PR 後のレビューの項目を引く。 */
@@ -465,7 +468,7 @@ export function createGetFactory(deps: {
 
   // 既定のブランチと衝突している、確認待ちの項目の PR。
   // 衝突の解消の依頼が並んでいて、始まるときは含めない。始まらないとき(自動進行が切れて待っているときなど)は、含める。
-  // レビューの指摘の扱いが決まれば自動の解消が始まる衝突も、含めない(`conflictAwaitsReview`)。
+  // レビューの指摘の扱いが決まれば自動の解消が始まる衝突と、渡した指摘の修正が始まるのを待つ衝突も、含めない(`conflictAwaitsReview`)。
   // 初期設定の項目も含める。初期設定の PR も衝突しうるので、`inReviewPullRequests` は使わない。
   // `listInReview` は確認待ちの項目だけを返す。印は取り込みの間隔(`PULL_REQUEST_INTERVAL_MS`)ごとにしか外れないので、確認待ちを離れた項目を、ここで外す。
   function conflictingPullRequests(

@@ -6,7 +6,7 @@ import {
 import { findingSwitchReason } from "@/server/domain/finding-fix-eligibility";
 
 /** 指摘を直す設定と、依頼のラベルの確かめ。 */
-type FindingFixSwitches = {
+export type FindingFixSwitches = {
   readonly settings: {
     readonly reviewFindingFix: boolean;
     readonly pullRequestReview: boolean;

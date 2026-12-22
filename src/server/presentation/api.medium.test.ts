@@ -413,6 +413,10 @@ beforeEach(() => {
       ...ports,
     }),
     listWorkItems: createListWorkItems({
+      settings: createSqliteFactorySettingsRepository(db, {
+        clock: systemClock,
+      }),
+      findingHolds: { labelOf: () => undefined },
       splits: createSqliteWorkItemSplitRepository(db),
       postMerge: createSqlitePostMergeWatchStore(db),
       clock: systemClock,
@@ -588,6 +592,7 @@ beforeEach(() => {
       onError: () => undefined,
     }),
     getFactory: createGetFactory({
+      findingHolds: { labelOf: () => undefined },
       version: { commit: null, tag: null },
       updates: { view: async () => ({ kind: "not-service" }) },
       githubIntake: {
