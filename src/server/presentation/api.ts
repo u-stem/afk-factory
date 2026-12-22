@@ -107,7 +107,7 @@ export function createApi(useCases: ApiUseCases, options: ApiOptions = {}) {
   app.notFound((c) => c.json(NOT_FOUND, 404));
   app.onError((error, c) => {
     // このアプリで 400 の HTTPException を投げるのは、hono/validator だけである。
-    // 本文を JSON として読めなかったときに投げる。
+    // 本文を JSON として読めなかったときと、`Content-Type` に複数の値があるときに投げる。
     if (error instanceof HTTPException && error.status === 400) {
       const errors: ApiFieldError[] = [{ field: "", code: "invalid_type" }];
       return c.json({ errors }, 400);
