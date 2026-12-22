@@ -623,8 +623,12 @@ export const repeatedFailures = z.object({
   ),
 });
 
-/** 足した項目の ID。 */
-export const addedItem = z.object({ id: z.string() });
+/** 足した項目の ID と番号と状態。 */
+export const addedItem = z.object({
+  id: z.string(),
+  number: z.int().positive(),
+  status: z.enum(WORK_ITEM_STATUSES),
+});
 
 /**
  * 登録の前の確かめの答え。

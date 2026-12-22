@@ -507,7 +507,7 @@ function fakeUseCases(overrides: Partial<McpUseCases> = {}) {
     },
     addWorkItem: (input, status) => {
       calls.push(["addWorkItem", input, status]);
-      return { ok: true, value: { id: ID } };
+      return { ok: true, value: { id: ID, number: 12, status } };
     },
     updateWorkItem: (id, input) => {
       calls.push(["updateWorkItem", id, input]);
@@ -1145,7 +1145,7 @@ describe("tools/list", () => {
     ],
     ["get_metrics_series", ["by", "buckets"]],
     ["get_repeated_failures", ["threshold", "groups"]],
-    ["add_work_item", ["id"]],
+    ["add_work_item", ["id", "number", "status"]],
     ["hold_work_item", ["ok"]],
     ["read_github_now", ["issues", "pullRequests"]],
     ["stop_auto_run", ["autoRun"]],
@@ -3390,7 +3390,7 @@ describe("tools/call: results", () => {
     expect(JSON.stringify(result)).not.toContain("budgetUsd");
   });
 
-  test("returns the id of the added item", async () => {
+  test("returns the id, the number and the status of the added item", async () => {
     const { useCases } = fakeUseCases();
 
     const result = await callTool(useCases, "add_work_item", {
@@ -3398,7 +3398,11 @@ describe("tools/call: results", () => {
       kind: "bug",
     });
 
-    expect(result.structuredContent).toEqual({ id: ID });
+    expect(result.structuredContent).toEqual({
+      id: ID,
+      number: 12,
+      status: "todo",
+    });
   });
 
   test("returns the new state of auto-run", async () => {

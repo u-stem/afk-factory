@@ -590,6 +590,15 @@ describe("the MCP entry with a real database", () => {
     expect(await listedItems()).toMatchObject([{ id, status: "todo" }]);
   });
 
+  test("answers an addition with the number and the status of the item", async () => {
+    const result = await call("add_work_item", { title: "x", hold: true });
+
+    expect(result.structuredContent).toMatchObject({
+      number: 1,
+      status: "on_hold",
+    });
+  });
+
   test("adds a held item that the list shows as on hold", async () => {
     const id = await addItem({ hold: true });
 

@@ -772,7 +772,7 @@ function registerTools(
     "add_work_item",
     {
       title: "Add a work item",
-      description: `Add a work item to the queue. The factory works on it in the product's repository. A feature, bug, chore or setup item is implemented and opened as a pull request, which the user reviews and merges. An investigation item (kind investigation) only researches the question in the title and description: it changes nothing on GitHub, and the user reads and confirms its result on the screen; the result text is never returned by any tool. Write only what the user asked for. ${LENGTH_LIMITS} kind defaults to feature. If auto-run is on, a queued item can start before the user has looked at it: pass hold=true to park it first, and release it later with release_work_item. ${OPEN_ITEM_CAP}; beyond that it fails with reason too_many_open_items. Returns the id of the new item.`,
+      description: `Add a work item to the queue. The factory works on it in the product's repository. A feature, bug, chore or setup item is implemented and opened as a pull request, which the user reviews and merges. An investigation item (kind investigation) only researches the question in the title and description: it changes nothing on GitHub, and the user reads and confirms its result on the screen; the result text is never returned by any tool. Write only what the user asked for. ${LENGTH_LIMITS} kind defaults to feature. If auto-run is on, a queued item can start before the user has looked at it: pass hold=true to park it first, and release it later with release_work_item. ${OPEN_ITEM_CAP}; beyond that it fails with reason too_many_open_items. Returns the id, the number and the status of the new item.`,
       inputSchema: addInput,
       outputSchema: addedItem,
       annotations: STARTS_WORK_EACH_TIME,
@@ -780,7 +780,7 @@ function registerTools(
     ({ hold, ...input }) =>
       respond(() => {
         const result = useCases.addWorkItem(input, hold ? "on_hold" : "todo");
-        if (result.ok) return success(addedItem, { id: result.value.id });
+        if (result.ok) return success(addedItem, result.value);
         if ("errors" in result) return failure({ errors: result.errors });
         return failure({
           error: "Conflict",
