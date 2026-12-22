@@ -439,7 +439,8 @@ test("the calendar and the time field keep to the days and times that can be pic
   for (let months = 0; months < 10; months++) await next.click();
   await expect(caption).toHaveText("2027年12月");
   await expect(next).toBeDisabled();
-  await expect(dayButton(page, "12月31日")).toBeEnabled();
+  await expect(dayButton(page, "12月30日")).toBeEnabled();
+  await expect(dayButton(page, "12月31日")).toBeDisabled();
   expect(await height()).toBe(opened);
 });
 

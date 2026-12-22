@@ -8,6 +8,7 @@ import {
   timeOf,
   withTime,
 } from "@/client/features/work-items/lib/start-after-day";
+import { acceptsStartAfter } from "@/server/domain/start-after";
 
 // 値は、この端末の時間帯の日時なので、今の時刻も、期待する日時も、端末の時間帯で作る。
 // 2026年12月22日は火曜である。
@@ -42,11 +43,21 @@ describe("startAfterLabel", () => {
 });
 
 describe("selectableDays", () => {
-  test("runs from today to 366 days later", () => {
+  test("runs from today to 365 days later", () => {
     expect(selectableDays(NOW)).toEqual({
       first: TODAY,
-      last: new Date(2027, 11, 23),
+      last: new Date(2027, 11, 22),
     });
+  });
+
+  test("ends on a day whose every time the server accepts", () => {
+    const midnight = new Date(2026, 11, 22);
+    const { last } = selectableDays(midnight);
+    const latest = startAfterDate(
+      withTime(pickDay(last, "", midnight), "23:59"),
+    );
+
+    expect(latest && acceptsStartAfter(latest, midnight)).toBe(true);
   });
 
   test("starts tomorrow in the last minute of today", () => {

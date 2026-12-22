@@ -2,7 +2,7 @@ import type { WorkItemStatus } from "@/shared/api-types";
 import { formatDateTime } from "@/shared/date-format";
 
 /**
- * 開始日時に選べる、いちばん先の日までの日数。
+ * サーバーが受ける、いちばん先の開始日時までの日数。
  *
  * サーバーの `START_AFTER_MAX_AHEAD_MS`(src/server/domain/start-after.ts)と揃える。層の向きで import できないので、揃っているかをテストで確かめる。
  */

@@ -56,6 +56,8 @@ export function startAfterLabel(value: string, now: Date): string {
 /**
  * カレンダーで選べる日の範囲を決める。
  *
+ * 最後の日は、サーバーが受ける上限の1日前にする。上限の日は、今より遅い時刻を付けると断られるため。
+ *
  * @param now 今の時刻。
  * @returns 選べる最初の日と最後の日(どちらも含む)。今日のうちに、これから来る分が残っていなければ、明日から始める。
  */
@@ -65,7 +67,7 @@ export function selectableDays(now: Date): {
 } {
   return {
     first: dayOf(now, now < at(now, 23, 59) ? 0 : 1),
-    last: dayOf(now, START_AFTER_MAX_DAYS),
+    last: dayOf(now, START_AFTER_MAX_DAYS - 1),
   };
 }
 
