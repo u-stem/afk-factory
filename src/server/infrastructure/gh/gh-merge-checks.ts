@@ -14,7 +14,7 @@ import type {
 import { isFullName } from "@/server/domain/repository-name";
 import {
   CHECK_CONTEXTS_FIELDS,
-  checksOf,
+  checksWithCancelledRuns,
   contextsSchema,
 } from "@/server/infrastructure/gh/gh-check-contexts";
 import { ghQueryEnv } from "@/server/infrastructure/gh/gh-env";
@@ -89,7 +89,7 @@ const commitSchema = z.object({
 function failureStateOf(rollup: Rollup): MergeCheckState {
   const contexts = contextsSchema.safeParse(rollup.contexts);
   if (!contexts.success) return "failure";
-  const checks = checksOf(contexts.data);
+  const checks = checksWithCancelledRuns(contexts.data);
   if (checks.length !== contexts.data.totalCount) return "failure";
   if (
     checks.some(

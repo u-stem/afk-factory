@@ -105,6 +105,11 @@ function run(conclusion: string | null, status = "COMPLETED") {
   return { __typename: "CheckRun", name: "check", status, conclusion };
 }
 
+// チェックの実行を、ワークフローの実行1回分のまとまりに入れる。まとまりの結論がなければ、まだ終わっていない。
+function inRun(conclusion: string | null, node: ReturnType<typeof run>) {
+  return { ...node, checkSuite: { conclusion } };
+}
+
 // コミットステータス1つ。
 function status(state: string) {
   return { __typename: "StatusContext", context: "ci/legacy", state };
@@ -159,6 +164,25 @@ describe("readMergeCheckStates", () => {
     [
       "a cancelled check and a failed one",
       [run("CANCELLED"), run("FAILURE")],
+      "failure",
+    ],
+    [
+      // 分けた job の結果をまとめる job(`if: always()`)は、取り消された実行の中でも、失敗で終わる。
+      "a check that failed in a run that was cancelled as a whole",
+      [
+        inRun("CANCELLED", run("CANCELLED")),
+        inRun("CANCELLED", run("FAILURE")),
+      ],
+      "cancelled",
+    ],
+    [
+      "a check that failed in a run that failed, next to a cancelled run",
+      [inRun("CANCELLED", run("CANCELLED")), inRun("FAILURE", run("FAILURE"))],
+      "failure",
+    ],
+    [
+      "a check that failed in a run that is still going",
+      [inRun(null, run("CANCELLED")), inRun(null, run("FAILURE"))],
       "failure",
     ],
     [
@@ -348,7 +372,7 @@ describe("readMergeCheckStates", () => {
     await reader(command).readMergeCheckStates("acme/web", [SHA_A, SHA_B]);
 
     const contexts =
-      "contexts(first: 100) { totalCount nodes { __typename ... on CheckRun { name status conclusion } ... on StatusContext { context state } } }";
+      "contexts(first: 100) { totalCount nodes { __typename ... on CheckRun { name status conclusion checkSuite { conclusion } } ... on StatusContext { context state } } }";
     expect(argsOf(1)).toContain(
       `query=query($owner: String!, $name: String!, $o0: GitObjectID!, $o1: GitObjectID!) { repository(owner: $owner, name: $name) { c0: object(oid: $o0) { __typename ... on Commit { statusCheckRollup { state ${contexts} } } } c1: object(oid: $o1) { __typename ... on Commit { statusCheckRollup { state ${contexts} } } } } }`,
     );
