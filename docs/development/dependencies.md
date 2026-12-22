@@ -35,6 +35,21 @@
   - 0.25.12 は tsx（~0.28.0）と @esbuild-kit/core-utils（~0.18.20）の範囲からは外れる
   - 確認方法: `overrides` を外して `bun install` し、`bun audit` が通ること
 
+## domutils
+
+- domutils は、`package.json` の `overrides` で 4.1.2 に固定している
+  - 理由: budoux が使う linkedom が、脆弱性のある domutils 3.2.2 と 4.0.2 を引き込むため
+    - 脆弱性は6つあり、重いものは GHSA-42h4-gpjh-8xhf と GHSA-67qx-9g9r-35qr である
+    - 4.0.2 以前が対象で、4.1.0 で直っている
+  - 脆弱性は `bun audit` で除外せず、古い版を入れないことで防ぐ
+  - 見直す時期: linkedom が、domutils 4.1.0 以降を使う htmlparser2 を指定したとき
+  - 4.1.2 は css-select 7 自身の指定（^4.0.2）の範囲に入る
+  - 4.1.2 は htmlparser2 10.1.0 自身の指定（^3.2.2）の範囲から外れる
+    - htmlparser2 は、`getFeed` の呼び出しと、全体の再公開にだけ使う
+  - 確認方法: `overrides` を外して `bun install` し、`bun audit` が通ること
+  - 確認方法: `COVERAGE=off bun test src/client/lib/phrases.small.test.ts` が通ること
+    - budoux を読み込むと、linkedom を通して domutils も読み込まれる
+
 ## postcss-selector-parser
 
 - postcss-selector-parser は、`package.json` の `overrides` で 6.1.6 に固定している
