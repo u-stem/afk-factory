@@ -197,6 +197,57 @@ function usesNavigationEvent(source: string): boolean {
   return NAVIGATION_EVENT.test(source);
 }
 
+// 画面の API の呼び出しは、`createApiClient` を通す。`hc` や `fetch` を直に呼ぶと、アクセスキーが付かない。
+const CLIENT_SOURCE_FILE = /^client\/(?!.*\.test(?:-support)?\.).*\.tsx?$/;
+
+// `hono/client` からの import のうち、型だけでないもの。名前の並びが入る。
+const HONO_CLIENT_IMPORT =
+  /import\s+(?<type>type\s+)?\{(?<names>[^}]*)\}\s*from\s*["']hono\/client["']/g;
+
+// API のパスを直に書いた `fetch`。
+const DIRECT_API_FETCH = /\bfetch\s*\(\s*["'`]\/api\b/;
+
+const API_CLIENT_FILE = "client/lib/api-client.ts";
+
+function callsApiDirectly(source: string): boolean {
+  if (DIRECT_API_FETCH.test(source)) return true;
+  return Array.from(source.matchAll(HONO_CLIENT_IMPORT)).some(
+    (match) =>
+      match.groups?.["type"] === undefined &&
+      (match.groups?.["names"] ?? "")
+        .split(",")
+        .some((name) => name.trim() === "hc"),
+  );
+}
+
+describe("callsApiDirectly", () => {
+  test.each([
+    ["the RPC client", 'import { hc } from "hono/client";'],
+    [
+      "the RPC client among types",
+      'import { hc, type InferResponseType } from "hono/client";',
+    ],
+    ["a fetch of the API", 'await fetch("/api/factory");'],
+    ["a fetch with a template", "await fetch(`/api/work-items/${id}`);"],
+  ])("finds %s", (_case, source) => {
+    expect(callsApiDirectly(source)).toBe(true);
+  });
+
+  test.each([
+    [
+      "a type import",
+      'import type { InferResponseType, hc } from "hono/client";',
+    ],
+    [
+      "a type among the names",
+      'import { type hc, something } from "hono/client";',
+    ],
+    ["a fetch of the page", 'fetch("/", { cache: "no-store" });'],
+  ])("ignores %s", (_case, source) => {
+    expect(callsApiDirectly(source)).toBe(false);
+  });
+});
+
 describe("usesNavigationEvent", () => {
   test("finds a subscription to the event", () => {
     expect(
@@ -443,6 +494,16 @@ describe("repository", () => {
           `${path}: use subscribeNavigationStart (src/client/lib/navigation-start.ts) instead of onBeforeNavigate; the router stops emitting onBeforeNavigate for good after the first redirect`,
         );
       }
+    }
+    expect(offenders).toEqual([]);
+  });
+
+  test("the client calls the API only through createApiClient", async () => {
+    const offenders: string[] = [];
+    for (const path of listSourceFiles()) {
+      if (!CLIENT_SOURCE_FILE.test(path) || path === API_CLIENT_FILE) continue;
+      const source = await Bun.file(`${import.meta.dir}/${path}`).text();
+      if (callsApiDirectly(source)) offenders.push(path);
     }
     expect(offenders).toEqual([]);
   });

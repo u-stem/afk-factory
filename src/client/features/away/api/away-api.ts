@@ -1,5 +1,4 @@
-import { hc } from "hono/client";
-
+import { createApiClient } from "@/client/lib/api-client";
 import { settle } from "@/client/lib/api-result";
 import { RequestFailure, sendRequest } from "@/client/lib/request-failure";
 import type { AppType } from "@/server/presentation/api";
@@ -7,7 +6,7 @@ import type { AwaySummary, AwayView } from "@/shared/api-types";
 import { noBody } from "@/shared/response-reading";
 
 // 同じオリジンの API を呼ぶ。`/api/away` のような、オリジンからのパスになる。
-const away = hc<AppType>("/").api.away;
+const away = createApiClient<AppType>().api.away;
 
 /** 離席を始めた結果。失敗しても例外は投げず、理由を返す。画面が、幕を出さずにトーストで知らせるため。 */
 export type StartAwayResult =

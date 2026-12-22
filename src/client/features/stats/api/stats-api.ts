@@ -1,16 +1,15 @@
-import { hc } from "hono/client";
-
 import {
   createStatsCache,
   STATS_CACHE_TTL_MS,
 } from "@/client/features/stats/lib/stats-cache";
 import type { StatsRange } from "@/client/features/stats/lib/stats-period";
+import { createApiClient } from "@/client/lib/api-client";
 import { RequestFailure, sendRequest } from "@/client/lib/request-failure";
 import type { AppType } from "@/server/presentation/api";
 import type { Metrics, MetricsSeries } from "@/shared/api-types";
 
 // 同じオリジンの API を呼ぶ。`/api/metrics` のような、オリジンからのパスになる。
-const metrics = hc<AppType>("/").api.metrics;
+const metrics = createApiClient<AppType>().api.metrics;
 
 /** 統計の画面が読む数字。 */
 export type Stats = {

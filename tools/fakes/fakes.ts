@@ -13,7 +13,7 @@ import { join } from "node:path";
 
 /** 書き出した偽物と、その置き場。どれも絶対パス。 */
 export type Fakes = {
-  /** PATH の先頭に足すフォルダ。`claude`、`gh`、`git`、`caffeinate`、`afkctl` を置く。 */
+  /** PATH の先頭に足すフォルダ。`claude`、`gh`、`git`、`caffeinate`、`afkctl`、`open` を置く。 */
   readonly bin: string;
   /** origin の bare リポジトリを `<owner>/<name>.git` に置くフォルダ。 */
   readonly origins: string;
@@ -42,6 +42,8 @@ export type Fakes = {
    * - `lost`: 記録を書かずに、0 で終わる。記録が現れない失敗になる
    */
   readonly afkctlUpdate: string;
+  /** 偽の `open` が、開くように頼まれた URL を、1行ずつ書き足すファイル。最初はない。 */
+  readonly openedUrls: string;
 };
 
 // コミットの作者と、既定のブランチ。利用者の git の設定を読ませないので、ここで決める。
@@ -179,6 +181,16 @@ function afkctlScript(fakes: Fakes): string {
   ].join("\n");
 }
 
+// 偽の `open`。ブラウザを開かず、頼まれた URL を残すだけにする。
+function openScript(fakes: Fakes): string {
+  return [
+    "#!/bin/sh",
+    '[ "$#" -eq 1 ] || { echo "fake open: expected one URL" >&2; exit 2; }',
+    `printf '%s\\n' "$1" >> ${shellQuote(fakes.openedUrls)}`,
+    "",
+  ].join("\n");
+}
+
 // macOS は、新しい実行ファイルの初回の起動だけを、数百ミリ秒かけて検査する。
 // 実行するファイルをこの1つに固定し、置き場ごとに変わる中身は、実行ファイルでない本文に書く。
 // テストの補助の `placeFakeCommand` と同じ形だが、`bun preview` と e2e も使うので、テストの補助には頼らない。
@@ -201,7 +213,7 @@ async function writeExecutable(path: string, text: string): Promise<void> {
 }
 
 /**
- * 偽の `claude`、`gh`、`caffeinate`、`afkctl` と、git の包みを書き出す。
+ * 偽の `claude`、`gh`、`caffeinate`、`afkctl`、`open` と、git の包みを書き出す。
  *
  * @param folder 置き場を作るフォルダ。呼ぶ側が作って消す。
  * @param realGit 包みから動かす本物の git の絶対パス。
@@ -220,6 +232,7 @@ export async function writeFakes(
     gitConfig: join(folder, "gitconfig"),
     afkctlReport: join(folder, "afkctl-report.json"),
     afkctlUpdate: join(folder, "afkctl-update"),
+    openedUrls: join(folder, "opened-urls"),
   };
   protectEntry();
   for (const dir of [
@@ -251,5 +264,6 @@ export async function writeFakes(
   await writeExecutable(join(fakes.bin, "git"), gitScript(realGit, fakes));
   await writeExecutable(join(fakes.bin, "caffeinate"), caffeinateScript(fakes));
   await writeExecutable(join(fakes.bin, "afkctl"), afkctlScript(fakes));
+  await writeExecutable(join(fakes.bin, "open"), openScript(fakes));
   return fakes;
 }

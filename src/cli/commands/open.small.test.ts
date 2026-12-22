@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 
-import { cli, json, summary } from "@/cli/fakes.test-support";
+import { openCommand } from "@/cli/commands/open";
+import { cli, fakeContext, json, summary } from "@/cli/fakes.test-support";
 import type { OpenResult } from "@/cli/opener";
 
 const ITEM = summary({
@@ -9,7 +10,10 @@ const ITEM = summary({
   title: "ログインを直す",
 });
 
+const CODE = { "POST /api/sign-in/codes": json({ code: "once" }, 201) };
+
 const ROUTES = {
+  ...CODE,
   "GET /api/work-items": json({
     items: [ITEM],
     doneCount: 0,
@@ -40,36 +44,99 @@ describe("afkctl open", () => {
     expect([result.code, result.stdout, opened]).toEqual([
       0,
       "#16 「ログインを直す」の画面をブラウザで開きました。\n",
-      [`http://127.0.0.1:23500/items/${ITEM.id}`],
+      [`http://127.0.0.1:23500/items/${ITEM.id}#sign-in=once`],
     ]);
   });
 
   test("opens the entrance of the screen without an item", async () => {
     const { opened, overrides } = opener();
 
-    const result = await cli(["open"], {}, overrides);
+    const result = await cli(["open"], CODE, overrides);
 
-    expect([result.code, result.stdout, opened, result.calls]).toEqual([
+    expect([result.code, result.stdout, opened]).toEqual([
       0,
       "画面をブラウザで開きました。\n",
-      ["http://127.0.0.1:23500"],
-      [],
+      ["http://127.0.0.1:23500/#sign-in=once"],
     ]);
   });
 
   test("opens the URL of the server it is told to use", async () => {
     const { opened, overrides } = opener();
 
-    await cli(
-      ["open"],
-      {},
-      {
-        ...overrides,
-        env: { AFK_FACTORY_URL: "http://localhost:23501" },
-      },
-    );
+    await cli(["open"], CODE, {
+      ...overrides,
+      env: { AFK_FACTORY_URL: "http://localhost:23501" },
+    });
 
-    expect(opened).toEqual(["http://127.0.0.1:23501"]);
+    expect(opened).toEqual(["http://127.0.0.1:23501/#sign-in=once"]);
+  });
+
+  test("opens the screen without a code when it cannot make one", async () => {
+    const { opened, overrides } = opener();
+
+    const result = await cli(["open"], {}, overrides);
+
+    expect([result.code, opened]).toEqual([0, ["http://127.0.0.1:23500"]]);
+  });
+
+  test("says why the screen was opened without a code", async () => {
+    const { overrides } = opener();
+    const refused = {
+      "POST /api/sign-in/codes": json({ error: "Unauthorized" }, 401),
+    };
+
+    const result = await cli(["open"], refused, overrides);
+
+    expect(result.stderr.split("\n")[0]).toBe(
+      "サインインの番号を作れなかったので、URL だけを開きます。afk-factory がアクセスキーを受け付けませんでした（HTTP 401、http://127.0.0.1:23500）。",
+    );
+  });
+
+  test("gives the next step for the reason", async () => {
+    const { overrides } = opener();
+    const refused = {
+      "POST /api/sign-in/codes": json({ error: "Unauthorized" }, 401),
+    };
+
+    const result = await cli(["open"], refused, overrides);
+
+    expect(result.stderr).toContain(
+      "ファイルがなければ、サーバーを起こし直すと作られます。",
+    );
+  });
+
+  test("names the key file of port 80 for a URL without a port", async () => {
+    const { overrides } = opener();
+    const refused = {
+      "POST /api/sign-in/codes": json({ error: "Unauthorized" }, 401),
+    };
+
+    const result = await cli(["open"], refused, {
+      ...overrides,
+      env: { AFK_FACTORY_URL: "http://127.0.0.1", XDG_DATA_HOME: "/data" },
+    });
+
+    expect(result.stderr).toContain("/data/afk-factory/access-keys/80");
+  });
+
+  // `AfkApi` の失敗は `CliError` である。ほかの例外は、誤りなので、隠さずに投げる。
+  test("passes on an error that is not a failure of the request", async () => {
+    const { context } = fakeContext();
+    const broken = {
+      ...context,
+      api: {
+        ...context.api,
+        createSignInCode: async () => {
+          throw new Error("broken");
+        },
+      },
+    };
+
+    const thrown = await openCommand
+      .run({ positionals: [], values: {} }, broken)
+      .catch((error: unknown) => error);
+
+    expect(thrown).toEqual(new Error("broken"));
   });
 
   test("opens nothing when the item cannot be found", async () => {
@@ -103,7 +170,7 @@ describe("afkctl open", () => {
     async (_case, outcome, first) => {
       const { overrides } = opener(outcome);
 
-      const result = await cli(["open"], {}, overrides);
+      const result = await cli(["open"], CODE, overrides);
 
       expect([result.code, result.stderr.split("\n").slice(0, 2)]).toEqual([
         1,

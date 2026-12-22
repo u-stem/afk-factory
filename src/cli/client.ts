@@ -364,6 +364,8 @@ export type AfkApi = {
   readonly setAutoRun: (on: boolean) => Promise<void>;
   /** ラベルを付けた Issue と PR を、次の間隔を待たずに読むよう頼む。読み終えるのは待たず、頼んだ直後の様子を返す。 */
   readonly readGithubNow: () => Promise<GithubIntake>;
+  /** 画面をサインインさせる、1回だけ使える番号を作る。`afkctl open` が、開く URL に添える。 */
+  readonly createSignInCode: () => Promise<string>;
 };
 
 /** 接続先に書ける名前。サーバーが `Host` として受ける名前と同じである(`server/presentation/request-guard.ts`)。 */
@@ -397,6 +399,18 @@ const SLOW_ACTIONS: ReadonlySet<ItemAction> = new Set([
   "cancel",
   "uncancel",
 ]);
+
+// サーバーがアクセスキーを断った。多くは、サーバーと違う置き場の鍵を読んでいる。鍵の値は、書かない。
+function unauthorized(base: string, keyPath: string | undefined): Error {
+  return failure(
+    `afk-factory がアクセスキーを受け付けませんでした（HTTP 401、${base}）。`,
+    [
+      ...(keyPath === undefined ? [] : [`読んだ鍵のファイル: ${keyPath}`]),
+      "サーバーと XDG_DATA_HOME が違うと、別のファイルを読みます。サーバーを起こした環境と、値を揃えてください。",
+      "ファイルがなければ、サーバーを起こし直すと作られます。",
+    ].join("\n"),
+  );
+}
 
 // 想定外の応答。状態コードを示し、サーバーを起こし直すよう促す。
 function unexpected(status: number, base: string): Error {
@@ -536,12 +550,14 @@ function transportFailure(
  * @param base 接続先の URL(`parseBaseUrl` を通したもの)。
  * @param transport HTTP を送る関数。
  * @param timeouts 要求ごとに待つ時間の上限。
+ * @param accessKeyPath アクセスキーを読んだファイル。サーバーが鍵を断ったときの文に添える。省くと添えない。
  * @returns CLI が使える操作。
  */
 export function createClient(
   base: string,
   transport: Transport,
   timeouts: Timeouts = DEFAULT_TIMEOUTS,
+  accessKeyPath?: string,
 ): AfkApi {
   const api = hc<AppType>(base, { fetch: transport }).api;
   const items = api["work-items"];
@@ -576,7 +592,11 @@ export function createClient(
         throw unexpected(status, base);
       },
     );
-    if (outcome.kind === "unexpected") throw unexpected(outcome.status, base);
+    if (outcome.kind === "unexpected") {
+      throw outcome.status === 401
+        ? unauthorized(base, accessKeyPath)
+        : unexpected(outcome.status, base);
+    }
     return outcome.value;
   }
 
@@ -1031,6 +1051,16 @@ export function createClient(
       );
       return resultOf(response, {
         200: (body) => body,
+        400: unexpectedStatus,
+      });
+    },
+    async createSignInCode() {
+      const response = await send(
+        (options) => api["sign-in"].codes.$post({ json: {} }, options),
+        timeouts.write,
+      );
+      return resultOf(response, {
+        201: (body) => body.code,
         400: unexpectedStatus,
       });
     },

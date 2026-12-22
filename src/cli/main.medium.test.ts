@@ -88,7 +88,12 @@ async function afkctl(
 ) {
   const child = Bun.spawn(["bun", join(ROOT, "src/cli/main.ts"), ...args], {
     cwd: workDir,
-    env: { PATH: process.env["PATH"] ?? "", ...options.env },
+    // アクセスキーは、サーバーと同じ置き場から読む。普段使う置き場の鍵は、読まない。
+    env: {
+      PATH: process.env["PATH"] ?? "",
+      XDG_DATA_HOME: join(root, "xdg"),
+      ...options.env,
+    },
     stdin: options.stdin === undefined ? "ignore" : new Blob([options.stdin]),
     stdout: "pipe",
     stderr: "pipe",

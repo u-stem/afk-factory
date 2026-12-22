@@ -566,6 +566,11 @@ function fakeUseCases(overrides: Partial<ApiUseCases> = {}): ApiUseCases {
       view: { kind: "waiting", tag: "v0.22.0" },
     }),
     cancelUpdate: () => ({ ok: true }),
+    signIn: {
+      openScreen: async () => "opened",
+      issueCode: () => "code",
+      exchange: () => ({ kind: "ok", key: "key" }),
+    },
     readGithubNow: () => ({
       issues: {
         enabled: true,
@@ -10566,5 +10571,175 @@ describe("GET /api/factory about the away", () => {
       },
       hasLastAway: true,
     });
+  });
+});
+
+describe("the access key of the API", () => {
+  const authorize = (token: string) => token === "right";
+  const JSON_HEADERS = { ...HOST, "Content-Type": "application/json" };
+
+  function keyed(overrides: Partial<ApiUseCases> = {}) {
+    return createApi(fakeUseCases(overrides), { authorize });
+  }
+
+  function signInWith(
+    overrides: Partial<ApiUseCases["signIn"]> = {},
+  ): ApiUseCases["signIn"] {
+    return { ...fakeUseCases().signIn, ...overrides };
+  }
+
+  test.each([
+    ["/api/factory"],
+    ["/api/work-items"],
+    ["/api/nothing"],
+    ["/api/sign-in/open"],
+  ])("refuses GET %s without the key", async (path) => {
+    const response = await keyed().request(path, { headers: HOST });
+
+    expect(response.status).toBe(401);
+  });
+
+  test("answers a request with the key", async () => {
+    const response = await keyed().request("/api/factory", {
+      headers: { ...HOST, Authorization: "Bearer right" },
+    });
+
+    expect(response.status).toBe(200);
+  });
+
+  test("asks for no key when it is not given one to check", async () => {
+    const response = await createApi(fakeUseCases()).request("/api/factory", {
+      headers: HOST,
+    });
+
+    expect(response.status).toBe(200);
+  });
+
+  test("does not count a refused request as work in flight", async () => {
+    let counted = 0;
+    const api = createApi(fakeUseCases(), {
+      authorize,
+      inFlight: {
+        begin: () => {
+          counted += 1;
+          return () => {};
+        },
+      },
+    });
+
+    await api.request("/api/github-intake", {
+      method: "POST",
+      headers: JSON_HEADERS,
+      body: "{}",
+    });
+
+    expect(counted).toBe(0);
+  });
+
+  test.each([
+    ["opened", 204],
+    ["too_soon", 429],
+    ["unsupported", 501],
+    ["failed", 503],
+  ] as const)(
+    "answers the opening that ends %s with %d, without the key",
+    async (outcome, status) => {
+      const api = keyed({
+        signIn: signInWith({ openScreen: async () => outcome }),
+      });
+
+      const response = await api.request("/api/sign-in/open", {
+        method: "POST",
+        headers: JSON_HEADERS,
+        body: "{}",
+      });
+
+      expect(response.status).toBe(status);
+    },
+  );
+
+  test("does not open the screen for a request from another site", async () => {
+    let opened = 0;
+    const api = keyed({
+      signIn: signInWith({
+        openScreen: async () => {
+          opened += 1;
+          return "opened";
+        },
+      }),
+    });
+
+    await api.request("/api/sign-in/open", {
+      method: "POST",
+      headers: { ...JSON_HEADERS, Origin: "http://evil.example" },
+      body: "{}",
+    });
+
+    expect(opened).toBe(0);
+  });
+
+  function exchange(api: ReturnType<typeof createApi>, body: unknown) {
+    return api.request("/api/sign-in/key", {
+      method: "POST",
+      headers: JSON_HEADERS,
+      body: JSON.stringify(body),
+    });
+  }
+
+  test("gives the key for a code, without the key", async () => {
+    const response = await exchange(keyed(), { code: "code" });
+
+    expect([response.status, await response.json()]).toEqual([
+      200,
+      { key: "key" },
+    ]);
+  });
+
+  test("lets no cache keep the key", async () => {
+    const response = await exchange(keyed(), { code: "code" });
+
+    expect(response.headers.get("Cache-Control")).toBe("no-store");
+  });
+
+  test.each([
+    ["invalid", 400],
+    ["limited", 429],
+  ] as const)("answers a code that is %s with %d", async (kind, status) => {
+    const api = keyed({
+      signIn: signInWith({ exchange: () => ({ kind }) }),
+    });
+
+    expect((await exchange(api, { code: "code" })).status).toBe(status);
+  });
+
+  test.each([
+    ["no code", {}],
+    ["an empty code", { code: "" }],
+    ["a code too long", { code: "a".repeat(129) }],
+  ])("refuses %s before looking at it", async (_case, body) => {
+    expect((await exchange(keyed(), body)).status).toBe(400);
+  });
+
+  test("mints a code for a caller with the key", async () => {
+    const response = await keyed().request("/api/sign-in/codes", {
+      method: "POST",
+      headers: { ...JSON_HEADERS, Authorization: "Bearer right" },
+      body: "{}",
+    });
+
+    expect([response.status, await response.json()]).toEqual([
+      201,
+      { code: "code" },
+    ]);
+  });
+
+  test("mints no code for a caller without the key", async () => {
+    const response = await keyed().request("/api/sign-in/codes", {
+      method: "POST",
+      headers: JSON_HEADERS,
+      body: "{}",
+    });
+
+    expect(response.status).toBe(401);
   });
 });

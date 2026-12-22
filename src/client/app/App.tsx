@@ -3,6 +3,8 @@ import { domMax, LazyMotion, MotionConfig } from "motion/react";
 
 import { FramedPage } from "@/client/app/framed-page";
 import { router } from "@/client/app/router";
+import { SignInGate } from "@/client/app/sign-in-gate";
+import { startSignIn } from "@/client/app/start-sign-in";
 import { NavigationProgress } from "@/client/components/navigation-progress";
 
 // ほかのページの `<iframe>` に埋め込まれているか。
@@ -13,6 +15,9 @@ import { NavigationProgress } from "@/client/components/navigation-progress";
 // 見直す時期: Bun が、HTML のルートにヘッダーを付けられるようになったとき。
 const isFramed = window.top !== window.self;
 
+// 埋め込まれた画面は操作させないので、サインインもしない。
+if (!isFramed) startSignIn();
+
 export function App() {
   if (isFramed) return <FramedPage />;
 
@@ -21,9 +26,11 @@ export function App() {
     // strict にして、全体を読み込む `motion.*` を使えないようにする。軽い `m.*` だけを使う。
     <LazyMotion features={domMax} strict>
       <MotionConfig reducedMotion="user">
-        <RouterProvider router={router} />
-        {/* 最初の読み込みでは、ルーターが何も描かない。その間も出せるよう、ルーターの外に置く。 */}
-        <NavigationProgress router={router} />
+        <SignInGate>
+          <RouterProvider router={router} />
+          {/* 最初の読み込みでは、ルーターが何も描かない。その間も出せるよう、ルーターの外に置く。 */}
+          <NavigationProgress router={router} />
+        </SignInGate>
       </MotionConfig>
     </LazyMotion>
   );

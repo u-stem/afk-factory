@@ -1,3 +1,4 @@
+import { accessKeyFile } from "@/cli/access-key";
 import { createClient, DEFAULT_URL, parseBaseUrl } from "@/cli/client";
 import {
   closest,
@@ -102,6 +103,12 @@ function urlForHelp(io: Io): {
   }
 }
 
+// 接続先のポート。`http` の既定のポートは、URL に書かれない。
+function portOf(baseUrl: string): number {
+  const { port } = new URL(baseUrl);
+  return port === "" ? 80 : Number(port);
+}
+
 // サーバーを呼ばないコマンドに渡す接続先。使えない値なら、既定を渡す。
 function offlineUrl(io: Io): string {
   const url = urlForHelp(io);
@@ -187,7 +194,12 @@ export async function runCli(argv: readonly string[], io: Io): Promise<number> {
         sleep: io.sleep,
       },
       screen,
-      api: createClient(baseUrl, io.transport, spec.timeouts),
+      api: createClient(
+        baseUrl,
+        io.transport,
+        spec.timeouts,
+        accessKeyFile(io.env, io.service.home, portOf(baseUrl)),
+      ),
       baseUrl,
       mayCallServer:
         spec.offline !== true ||

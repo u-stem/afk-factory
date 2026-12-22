@@ -137,8 +137,16 @@ pw screenshot --filename="$SHOTS/sidebar.png" || exit 1
 
 - DB、データの置き場、ログインのフォルダは、一時フォルダの中に置く
   - 普段使うものには、触れない
+- 見本のサーバーは、アクセスキーを求めない（環境変数 `AFK_FACTORY_OPEN_ACCESS`）
+  - 開いてすぐ、画面を見られるようにするためである
+  - 開発モードだけで効き、本番モードでは、サーバーが起動を断る
+  - そのため、サインインの画面は、見本では出ない
+    - 確かめるのは、`e2e/interactions/sign-in.e2e.ts` である
+  - MCP のページの「コピー」は、鍵の代わりに `YOUR_ACCESS_KEY` を写す
+- ブラウザを開くのは、偽の `open` である（環境変数 `AFK_FACTORY_OPENER_PATH`）
+  - 利用者のブラウザは、開かない
 - サーバーに渡す環境変数は、許したものだけにする（`tools/fakes/server-env.ts`）
-- パスの先頭に、作業を始めない偽の `gh`、`claude`、`caffeinate`、`git`、`afkctl` の包みを置く
+- パスの先頭に、作業を始めない偽の `gh`、`claude`、`caffeinate`、`git`、`afkctl`、`open` の包みを置く
   - `git` の包みは、本物の GitHub に出る引数を見つけたら、git を動かさずに失敗する
   - 偽の `gh` と `claude` は、ログインしている答えを返す
   - そのため、画面の外枠は、ふだんの形で出る

@@ -63,6 +63,7 @@ import type { SetFactoryHold } from "@/server/application/set-factory-hold";
 import type { SetProductExtension } from "@/server/application/set-product-extension";
 import type { SetProductIssueLabel } from "@/server/application/set-product-issue-label";
 import type { SetProductRunLimits } from "@/server/application/set-product-run-limits";
+import type { SignIn } from "@/server/application/sign-in";
 import type { StartAway } from "@/server/application/start-away";
 import type { UncancelWorkItem } from "@/server/application/uncancel-work-item";
 import type { UpdateFactorySettings } from "@/server/application/update-factory-settings";
@@ -149,4 +150,5 @@ export type ApiUseCases = {
   readonly requestChanges: RequestChanges;
   readonly requestConflictResolution: RequestConflictResolution;
   readonly withdrawChangeRequest: WithdrawChangeRequest;
+  readonly signIn: SignIn;
 };

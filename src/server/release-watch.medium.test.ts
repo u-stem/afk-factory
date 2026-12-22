@@ -29,6 +29,28 @@ type Started = {
 
 const started: Started[] = [];
 
+// 起こしたサーバーの URL ごとのアクセスキー。
+const accessKeys = new Map<string, string>();
+
+// サーバーの API を、そのサーバーの鍵を添えて呼ぶ。`path` は、`url` からのパス。
+function call(
+  url: string,
+  path: string,
+  init: {
+    readonly method?: string;
+    readonly headers?: Readonly<Record<string, string>>;
+    readonly body?: string;
+  } = {},
+): Promise<Response> {
+  return fetch(`${url}${path}`, {
+    ...init,
+    headers: {
+      ...init.headers,
+      Authorization: `Bearer ${accessKeys.get(url)}`,
+    },
+  });
+}
+
 afterEach(async () => {
   for (const { server, folder } of started.splice(0)) {
     server.kill("SIGKILL");
@@ -95,13 +117,21 @@ async function start(
     url = /Server running at (http:\/\/127\.0\.0\.1:\d+\/)/.exec(text)?.[1];
   }
   reader.releaseLock();
+  const keyFile = join(
+    folder,
+    "xdg",
+    "afk-factory",
+    "access-keys",
+    new URL(url).port,
+  );
+  accessKeys.set(url, (await readFile(keyFile, "utf8")).trim());
   const result = { folder, url, pid: server.pid, server };
   started.push(result);
   return result;
 }
 
 async function updateOf(url: string): Promise<{ kind: string; tag?: string }> {
-  const response = await fetch(`${url}api/factory`);
+  const response = await call(url, "api/factory");
   const body: unknown = await response.json();
   if (
     typeof body !== "object" ||
@@ -123,7 +153,7 @@ async function updateOf(url: string): Promise<{ kind: string; tag?: string }> {
 }
 
 async function inFlightOf(url: string): Promise<boolean> {
-  const body: unknown = await (await fetch(`${url}api/factory`)).json();
+  const body: unknown = await (await call(url, "api/factory")).json();
   if (
     typeof body !== "object" ||
     body === null ||
@@ -384,7 +414,7 @@ function updatingAfkctl(dir: string): string {
 }
 
 async function sendUpdate(url: string, method: "POST" | "DELETE") {
-  const response = await fetch(`${url}api/factory/update`, {
+  const response = await call(url, "api/factory/update", {
     method,
     headers: { "Content-Type": "application/json" },
     ...(method === "POST" ? { body: "{}" } : {}),
@@ -399,7 +429,7 @@ async function sendUpdate(url: string, method: "POST" | "DELETE") {
 }
 
 async function holdOf(url: string): Promise<unknown> {
-  const body: unknown = await (await fetch(`${url}api/factory`)).json();
+  const body: unknown = await (await call(url, "api/factory")).json();
   if (typeof body !== "object" || body === null || !("hold" in body)) {
     throw new Error("the response has no hold");
   }
@@ -556,7 +586,7 @@ describe("the update that the screen starts, on a real server", () => {
     "refuses a press from another site, and runs nothing",
     async () => {
       const { url, folder } = await startUpdatable();
-      const response = await fetch(`${url}api/factory/update`, {
+      const response = await call(url, "api/factory/update", {
         method: "POST",
         headers: {
           "Content-Type": "application/json",

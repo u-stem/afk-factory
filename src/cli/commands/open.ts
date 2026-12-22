@@ -1,9 +1,9 @@
 import { type CommandSpec, type ParsedArgs, takeOptional } from "@/cli/command";
-import { type Context, printSuccess } from "@/cli/context";
-import { failure } from "@/cli/errors";
+import { advise, type Context, printSuccess } from "@/cli/context";
+import { CliError, failure } from "@/cli/errors";
 import type { OpenResult } from "@/cli/opener";
 import { createItemResolver, nameOf } from "@/cli/resolve";
-import { screenUrl } from "@/cli/screen-url";
+import { screenUrl, signInScreenUrl } from "@/cli/screen-url";
 
 // 開けなかった理由。次の手は、URL を自分で開くことである。
 function openFailure(result: Exclude<OpenResult, { kind: "ok" }>, url: string) {
@@ -24,6 +24,20 @@ function openFailure(result: Exclude<OpenResult, { kind: "ok" }>, url: string) {
   }
 }
 
+// 開いた画面が、そのまま使えるように、サインインの番号を添える。作れなければ、理由を伝えて、URL だけを開く。
+// サインイン済みのブラウザは、番号がなくても、そのまま表示するため。
+async function signedInUrl(context: Context, url: string): Promise<string> {
+  try {
+    return signInScreenUrl(url, await context.api.createSignInCode());
+  } catch (error) {
+    if (!(error instanceof CliError)) throw error;
+    // 1行目は理由、続きの行は次の手である。
+    const reason = `サインインの番号を作れなかったので、URL だけを開きます。${error.message}`;
+    advise(context, [reason, error.hint].join("\n"));
+    return url;
+  }
+}
+
 async function run(args: ParsedArgs, context: Context): Promise<void> {
   const ref = takeOptional(openCommand, args.positionals);
   const item =
@@ -31,7 +45,8 @@ async function run(args: ParsedArgs, context: Context): Promise<void> {
       ? undefined
       : await createItemResolver(context.api).resolve(ref);
   const url = screenUrl(context.baseUrl, item?.id);
-  const result = await context.io.openUrl(url);
+  // 開けなかったときに見せる URL には、番号を入れない。端末の記録に残るため。
+  const result = await context.io.openUrl(await signedInUrl(context, url));
   if (result.kind !== "ok") throw openFailure(result, url);
   printSuccess(
     context,
