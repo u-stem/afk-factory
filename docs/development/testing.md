@@ -385,6 +385,46 @@ NODE_ENV=production PORT=23999 \
   - 作業ログの行は `parseWorkLogLine` に通す（`work-log-fixtures.small.test.ts`）
   - テストは `tools/fakes/fake-claude-stream.small.test.ts` にある
 
+## 本物の GitHub との契約
+
+`bun run contract` が、ファクトリーの GitHub の読み出しを、本物の GitHub に流して確かめる。
+偽の `gh` の答えは手で書くので、本物とのずれは、この確かめでしか見つからない。
+
+- 流すのは、次のときである
+  - GitHub の読み出し（`src/server/infrastructure/gh/`）を変えたとき
+  - ファクトリーが `gh_unexpected` を出したとき
+- CI と `bun run test:parallel` では流さない
+  - 利用者の `gh` のログインと、外のネットワークを使うためである
+- 読む対象は、公開のリポジトリ `cli/cli` で、PR と Issue は実行の時に選ぶ
+  - `--repo <owner/name>`、`--pr <番号>`、`--issue <番号>` で替える
+  - CI の設定と書き込みの権限は、管理者でないと読めず、比べられない
+    - 読むときは、`--admin-repo <owner/name>` に、自分が管理するリポジトリを渡す
+- 読むだけで、GitHub には何も書かない
+  - 読み出しの並びは、アダプターを、読む操作だけの型で受け取る
+  - すべての `gh` は、中継ぎ（`tools/contract/guard.ts`）を通る
+    - 通すのは、`tools/contract/rules.ts` の形の呼び出しだけである
+    - 問い合わせは、アダプターの読む文と、完全に同じものだけを通す
+    - 標準入力は渡さない
+- 出すのは、読み出しの名前、失敗の種類、形（キーと型）だけである
+  - Issue やコメントの中身は出さない
+  - 答えの控えは、一時フォルダに置いて、終わりに消す
+- 報告の読み方は、次のとおりである
+  - `FAILED` と `schema:` は、アダプターが読めなかった読み出しと、そのスキーマのパスである
+  - `type differs` と `only in the fake` は、偽物の誤りである
+  - `missing in the fake` は、偽物が省いたキーである
+    - サーバーが読まないので省く項目もあるため、理由を確かめてから直す
+  - `nullability differs` は、データのゆれでも出る
+  - `Warnings from GitHub` は、GitHub の非推奨の知らせである
+  - `not sent` の下は、この実行で確かめられなかった問い合わせである
+- 終了コードが 1 になるのは、次のときである
+  - 本物か偽物の読み出しが失敗した
+  - `type differs` か `only in the fake` がある
+- 読み出しを足したら、`tools/contract/plan.ts` にも足す
+  - 足し忘れた問い合わせは、`not sent` の下に出る
+- 失敗したスキーマのパスは、zod の `safeParse` を包んで控える（`tools/contract/schema-issues.ts`）
+  - zod の中の作りに頼る
+  - 控えられない版になったら、実行の初めに知らせる
+
 ## 文書の書き方
 
 `tools/doc-check/textlint.medium.test.ts` が、文書の書き方が決まりに合っているかを確かめる。

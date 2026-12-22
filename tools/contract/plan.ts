@@ -1,0 +1,356 @@
+// 読み出しの並び。本物と偽物に、同じ並びを流す。
+// 読み出しを足したら、ここにも足す。足し忘れた問い合わせは、報告の「送らなかった問い合わせ」に出る。
+
+import type { GithubAnswer } from "@/server/application/ports/github-repositories";
+import { COMMENT_BODY_QUERY } from "@/server/infrastructure/gh/gh-issues";
+
+import type { ReadAdapters } from "./adapters";
+import type { ReadRunner } from "./run-reads";
+
+/** 読む対象。 */
+export type Picks = {
+  /** `owner/name`。 */
+  readonly repository: string;
+  /** CI の設定と、書き込みの権限を読むリポジトリ。 */
+  readonly adminRepository: string;
+  /** 開いている PR。 */
+  readonly pullRequest: number;
+  /** その PR のブランチ。`findOpen` は、本番では実行が持つ値を渡す。 */
+  readonly pullRequestBranch: string;
+  /** マージ済みの PR。 */
+  readonly mergedPullRequest: number;
+  readonly issue: number;
+  /** 開いている PR に付いたラベル。 */
+  readonly pullRequestLabel: string;
+  /** 開いている Issue に付いたラベル。 */
+  readonly issueLabel: string;
+  /** チェックを読むコミット。 */
+  readonly commits: readonly string[];
+  /**
+   * 偽の gh が答えない読み出しを流さない。エージェントの読み出し(`gh-reader`)、`findOpen`、`pr view --json body` である。
+   * `pr view` は、頼んだ項目に関わらず状態を答えるので、流すと形が違う。
+   */
+  readonly onlyServedByFake: boolean;
+};
+
+function answered(answer: GithubAnswer<unknown>): string | undefined {
+  if (!answer.ok) return answer.failure;
+  return answer.value === null ? "answered null" : undefined;
+}
+
+// 失敗が、答えの形でない読み出しの答え。
+function present(value: unknown): string | undefined {
+  return value === undefined || value === null ? "no value" : undefined;
+}
+
+function valueOf<T>(answer: GithubAnswer<T> | undefined): T | undefined {
+  return answer?.ok === true ? answer.value : undefined;
+}
+
+/**
+ * すべての読み出しを流す。
+ *
+ * @param gh 読む操作だけを持つアダプター。
+ * @param command 中継ぎのコマンド。アダプターが中身を読まない呼び出しを、直に流すために使う。
+ * @param picks 読む対象。
+ * @param runner 結果を控える道具。
+ */
+export async function runPlan(
+  gh: ReadAdapters,
+  command: string,
+  picks: Picks,
+  runner: ReadRunner,
+): Promise<void> {
+  const { read } = runner;
+  const { repository, adminRepository, pullRequest, issue } = picks;
+
+  await read(
+    "login.check",
+    () => gh.login.check(),
+    (ok) => (ok ? undefined : "not logged in"),
+  );
+  await read(
+    "repositories.listViewerRepositories",
+    () => gh.repositories.listViewerRepositories(),
+    answered,
+  );
+  const found = valueOf(
+    await read(
+      "repositories.findByName",
+      () => gh.repositories.findByName(repository),
+      answered,
+    ),
+  )?.repository;
+  if (found) {
+    await read(
+      "repositories.findById",
+      () => gh.repositories.findById(found.githubId),
+      answered,
+    );
+  }
+  await read(
+    "ciExposure.read",
+    () => gh.ciExposure.read(adminRepository),
+    answered,
+  );
+
+  if (!picks.onlyServedByFake) {
+    await read(
+      "reader.listPullRequests",
+      () => gh.reader.listPullRequests(repository, { state: "all", limit: 30 }),
+      answered,
+    );
+    await read(
+      "reader.readPullRequest",
+      () => gh.reader.readPullRequest(repository, pullRequest),
+      answered,
+    );
+    await read(
+      "reader.readPullRequestDiff",
+      () => gh.reader.readPullRequestDiff(repository, pullRequest),
+      answered,
+    );
+    await read(
+      "reader.listIssues",
+      () => gh.reader.listIssues(repository, { state: "all", limit: 30 }),
+      answered,
+    );
+    await read(
+      "reader.readIssue",
+      () => gh.reader.readIssue(repository, issue),
+      answered,
+    );
+  }
+
+  const prHead = valueOf(
+    await read(
+      "comments.readPullRequestHead",
+      () => gh.comments.readPullRequestHead(repository, pullRequest),
+      answered,
+    ),
+  );
+  const prId = prHead?.id;
+  const marks = valueOf(
+    await read(
+      "comments.readPullRequest",
+      () => gh.comments.readPullRequest(repository, pullRequest),
+      answered,
+    ),
+  )?.comments;
+  // 種類ごとに1つずつ読む。
+  const wanted = [
+    ...new Map((marks ?? []).map((mark) => [mark.kind, mark])).values(),
+  ];
+  if (wanted.length > 0) {
+    await read(
+      "comments.readContents",
+      () => gh.comments.readContents(wanted),
+      answered,
+    );
+  }
+
+  const labeled = valueOf(
+    await read(
+      "issues.readLabeledIssues",
+      () => gh.issues.readLabeledIssues(repository, picks.issueLabel),
+      answered,
+    ),
+  )?.issues;
+  const issueIds = (labeled ?? []).slice(0, 10).map((one) => one.id);
+  if (issueIds.length > 0) {
+    await read(
+      "issues.readIssueStates",
+      () => gh.issues.readIssueStates(issueIds),
+      answered,
+    );
+    await read(
+      "issues.readIssueChanges",
+      () =>
+        gh.issues.readIssueChanges(
+          issueIds.map((id) => ({ id, since: new Date(0) })),
+        ),
+      answered,
+    );
+  }
+
+  await read(
+    "reviewPullRequests.readLabeledPullRequests",
+    () =>
+      gh.reviewPullRequests.readLabeledPullRequests(
+        repository,
+        picks.pullRequestLabel,
+      ),
+    answered,
+  );
+  let head: { base: string | null; sha: string } | undefined;
+  if (prId !== undefined) {
+    await read(
+      "reviewPullRequests.readPullRequestStates",
+      () => gh.reviewPullRequests.readPullRequestStates([prId]),
+      answered,
+    );
+    const snapshot = valueOf(
+      await read(
+        "reviewPullRequests.readPullRequest",
+        () => gh.reviewPullRequests.readPullRequest(prId),
+        answered,
+      ),
+    );
+    if (snapshot) {
+      head = { base: snapshot.baseRefName, sha: snapshot.headSha };
+    }
+    await read(
+      "reviewPullRequests.readHeadChecks",
+      () => gh.reviewPullRequests.readHeadChecks(prId),
+      answered,
+    );
+  }
+
+  const login = valueOf(
+    await read(
+      "reviews.readViewerLogin",
+      () => gh.reviews.readViewerLogin(),
+      answered,
+    ),
+  );
+  if (prId !== undefined && login !== undefined) {
+    await read(
+      "reviews.readViewerReviews",
+      () => gh.reviews.readViewerReviews(prId, login),
+      answered,
+    );
+  }
+  await read(
+    "reviews.readDiff",
+    () => gh.reviews.readDiff(repository, pullRequest),
+    answered,
+  );
+  if (head?.base) {
+    const { base, sha } = head;
+    await read(
+      "reviews.readDiffAt",
+      () => gh.reviews.readDiffAt(repository, base, sha),
+      answered,
+    );
+  }
+  const review = marks?.find((mark) => mark.kind === "review");
+  if (review !== undefined) {
+    await read(
+      "reviews.readReviewComments",
+      () =>
+        gh.reviews.readReviewComments(
+          repository,
+          pullRequest,
+          review.databaseId,
+        ),
+      answered,
+    );
+  }
+  await read(
+    "replies.readReplies",
+    () => gh.replies.readReplies(repository, pullRequest),
+    answered,
+  );
+  if (login !== undefined) {
+    // 書き込みの権限がないリポジトリでは、GitHub が断り、null が正しい答えである。
+    await read(
+      "replies.readRole",
+      () => gh.replies.readRole(adminRepository, login),
+      (answer) => (answer.ok ? undefined : answer.failure),
+    );
+  }
+
+  await read(
+    "mergeChecks.readMergeCheckStates",
+    () => gh.mergeChecks.readMergeCheckStates(repository, picks.commits),
+    answered,
+  );
+  const [commit] = picks.commits;
+  if (commit !== undefined) {
+    await read(
+      "mergeChecks.readDefaultBranchHead",
+      () => gh.mergeChecks.readDefaultBranchHead(repository, commit),
+      answered,
+    );
+  }
+
+  for (const number of [pullRequest, picks.mergedPullRequest]) {
+    await read(
+      `pullRequests.state (${number === pullRequest ? "open" : "merged"})`,
+      () => gh.pullRequests.state(repository, number),
+      present,
+    );
+  }
+  await read(
+    "pullRequests.states",
+    () =>
+      gh.pullRequests.states(repository, [
+        pullRequest,
+        picks.mergedPullRequest,
+      ]),
+    (answer) => (answer.states.size === 2 ? undefined : "a state is missing"),
+  );
+  if (prHead && !picks.onlyServedByFake) {
+    await read(
+      "pullRequests.findOpen",
+      () =>
+        gh.pullRequests.findOpen(
+          repository,
+          picks.pullRequestBranch,
+          prHead.headSha,
+        ),
+      present,
+    );
+  }
+
+  // `rewriteBody` は本文を読んでから書くので、呼ばずに、読む呼び出しだけを流す。
+  if (!picks.onlyServedByFake) {
+    await read(
+      "pr view --json body (no schema: the read part of rewriteBody)",
+      () =>
+        runGh(command, [
+          "pr",
+          "view",
+          String(pullRequest),
+          "-R",
+          repository,
+          "--json",
+          "body",
+        ]),
+      exitedWell,
+    );
+  }
+  // アダプターは、自分が書いたコメントがあるときだけ本文を読むので、形を見るために直に流す。
+  const comment = marks?.find((mark) => mark.kind === "issue_comment");
+  if (comment !== undefined) {
+    await read(
+      "COMMENT_BODY_QUERY (no schema: sent directly)",
+      () =>
+        runGh(command, [
+          "api",
+          "graphql",
+          "-f",
+          `query=${COMMENT_BODY_QUERY}`,
+          "-f",
+          `ids[]=${comment.id}`,
+        ]),
+      exitedWell,
+    );
+  }
+}
+
+async function runGh(command: string, args: readonly string[]) {
+  const child = Bun.spawn([command, ...args], {
+    stdout: "pipe",
+    stderr: "ignore",
+  });
+  const [stdout, exitCode] = await Promise.all([
+    new Response(child.stdout).text(),
+    child.exited,
+  ]);
+  return { stdout, exitCode };
+}
+
+function exitedWell({ exitCode }: { exitCode: number }): string | undefined {
+  return exitCode === 0 ? undefined : `gh exited with ${exitCode}`;
+}
