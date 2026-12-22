@@ -152,6 +152,16 @@ describe("findingAnswersPrompt", () => {
     expect(findingAnswersPrompt(1, false)).toContain("`answered` は、質問");
   });
 
+  test("asks a fix that leaves space to tell the compared layout and the reason", () => {
+    const line = findingAnswersPrompt(1, false)
+      .split("\n")
+      .find((text) => text.startsWith("- `fixed` は"));
+
+    expect(line).toEndWith(
+      "空きを残したときは、比べた置き方と残した理由も書いてください。",
+    );
+  });
+
   test("tells not to answer fixed without a commit", () => {
     expect(findingAnswersPrompt(1, false)).toContain(
       "コミットを足していないときは、`fixed` と答えないでください",

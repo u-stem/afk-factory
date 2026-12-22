@@ -3,6 +3,7 @@ import {
   type AnswerForm,
   JSON_BLOCK_ONLY_LINE,
   JSON_LINE_BREAK_LINE,
+  LEFTOVER_SPACE_ANSWER,
   LEFTOVER_SPACE_CHECK,
   NO_TOOL_CALLS_LINE,
 } from "@/server/application/run-work-item-prompts";
@@ -126,7 +127,7 @@ export function findingAnswersPrompt(
       : []),
     "作業は終わりました。次に、指摘ごとに、答えを書いてください。ファイルを編集したり、コミットしたりしないでください。",
     `- 指摘は${count}件あります。1 から ${count} までの番号ごとに、答えを1つずつ書いてください。`,
-    "- `fixed` は、直して、コミットしたときです。何を直したかを、1〜2文で書いてください。",
+    `- \`fixed\` は、直して、コミットしたときです。何を直したかを、1〜2文で書いてください。${LEFTOVER_SPACE_ANSWER}`,
     "- `declined` は、直さないと決めたときです。直さない理由を、1〜2文で書いてください。",
     "- `answered` は、質問(印が `q` の指摘)に答えたときです。答えを、1〜2文で書いてください。質問でない指摘には、使えません。",
     "- コミットを足していないときは、`fixed` と答えないでください。",
