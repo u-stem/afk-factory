@@ -920,6 +920,7 @@ describe("reviewResultWaitOf", () => {
 
   test.each([
     ["auto run that is off", null, "auto_run_off"],
+    ["a start time that has not come", "scheduled", undefined],
     ["a missing config file", "missing_config", undefined],
     ["a repository that cannot be used", "no_push", undefined],
   ] as const)(
