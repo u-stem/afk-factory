@@ -777,24 +777,26 @@ describe("issueTextFor", () => {
     );
   });
 
-  test.each([
-    ["is empty", ""],
-    ["is only space", " \n"],
-  ])(
-    "gives no text for another user's body whose rendering %s",
-    (_name, bodyHtml) => {
-      expect(text({ author: OTHER_USER, bodyHtml })).toBeNull();
-    },
-  );
+  test("gives no text for another user's body that was read without its rendering", () => {
+    expect(text({ author: OTHER_USER, bodyHtml: null })).toBeNull();
+  });
+
+  test("takes a rendering that shows nothing as an empty description", () => {
+    const comment = { author: OTHER_USER, body: "<!-- a -->", bodyHtml: "" };
+
+    expect(issueTextFor(source(comment), VIEWER, (html) => html)?.body).toBe(
+      "",
+    );
+  });
 
   test("takes an empty body of another user without a rendering", () => {
-    expect(text({ author: OTHER_USER, body: "", bodyHtml: "" })?.body).toBe(
-      "rendered:",
+    expect(text({ author: OTHER_USER, body: "", bodyHtml: null })?.body).toBe(
+      "",
     );
   });
 
   test("does not need the rendering for the viewer's own body", () => {
-    expect(text({ bodyHtml: "" })?.body).toBe("raw[^x]: y");
+    expect(text({ bodyHtml: null })?.body).toBe("raw[^x]: y");
   });
 });
 

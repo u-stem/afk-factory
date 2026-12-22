@@ -351,7 +351,7 @@ function toIssue(
     ...identity.data,
     title,
     body,
-    bodyHtml: detail.data.bodyHTML ?? "",
+    bodyHtml: detail.data.bodyHTML ?? null,
     author,
     labels: labels.nodes.map((label) => label.name),
     events: timelineItems.nodes,
@@ -397,7 +397,16 @@ export function createGhIssues(options: {
   const writeComment = createCommentWriter(options);
   const closeIssue = createIssueCloser(options);
 
-  async function run(argv: readonly string[]) {
+  // 出力が大きすぎて止めたことは、時間切れと分けて残す。文は固定で、出力の中身は書かない。
+  const logTooLarge = () => {
+    options.log(
+      `Stopped gh: the output was larger than ${options.maxStdoutBytes} bytes`,
+    );
+  };
+  // 出力が上限を超えたと残した、Issue のページ。収まるまで、回のたびには書かない。
+  const oversized = new Set<string>();
+
+  async function run(argv: readonly string[], onTooLarge = logTooLarge) {
     const env = ghQueryEnv(process.env);
     const result = await runCommandResult([options.command, ...argv], {
       cwd: tmpdir(),
@@ -406,12 +415,7 @@ export function createGhIssues(options: {
       registry: options.registry,
       maxStdoutBytes: options.maxStdoutBytes,
     });
-    // 出力が大きすぎて止めたことは、時間切れと分けて残す。文は固定で、出力の中身は書かない。
-    if (result === "too_large") {
-      options.log(
-        `Stopped gh: the output was larger than ${options.maxStdoutBytes} bytes`,
-      );
-    }
+    if (result === "too_large") onTooLarge();
     return { result, envToken: usesEnvToken(env) };
   }
 
@@ -422,8 +426,8 @@ export function createGhIssues(options: {
     after: string | null,
   ): Promise<GithubAnswer<Page>> {
     // 出力が上限を超えた間は、次の小さい形で、同じ位置から読み直す。どの形でも超えれば、読めなかったものにする。
-    const ask = (shape: PageShape) =>
-      run([
+    const ask = (shape: PageShape) => {
+      const argv = [
         "api",
         "graphql",
         "-f",
@@ -435,9 +439,18 @@ export function createGhIssues(options: {
         "-f",
         `label=${label}`,
         ...(after === null ? [] : ["-f", `after=${after}`]),
-      ]);
+      ];
+      // 超えたことは、下で、ページごとに1回だけ残す。
+      return run(argv, () => undefined);
+    };
     const [first, ...smaller] = PAGE_SHAPES;
     let outcome = await ask(first);
+    const place = [owner, name, label, after ?? ""].join(" ");
+    if (outcome.result !== "too_large") oversized.delete(place);
+    else if (!oversized.has(place)) {
+      oversized.add(place);
+      logTooLarge();
+    }
     for (const shape of smaller) {
       if (outcome.result !== "too_large") break;
       outcome = await ask(shape);

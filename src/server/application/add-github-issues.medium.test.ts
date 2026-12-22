@@ -243,7 +243,7 @@ describe("the text of an Issue that someone else wrote", () => {
     body: "seen\n\n[//]: # (unseen)",
   } as const;
 
-  async function add(bodyHtml: string) {
+  async function add(bodyHtml: string | null) {
     turnOn();
     addProduct("p1", [BLOG]);
     const github = fakeGithub({
@@ -260,8 +260,14 @@ describe("the text of an Issue that someone else wrote", () => {
     expect(items()[0]?.[2]).toBe("seen");
   });
 
-  test("is declined as unverifiable without a rendering", async () => {
+  test("is added with an empty description when the rendering shows nothing", async () => {
     await add("");
+
+    expect(items()[0]?.[2]).toBe("");
+  });
+
+  test("is declined as unverifiable without a rendering", async () => {
+    await add(null);
 
     expect({ items: items(), records: records() }).toEqual({
       items: [],

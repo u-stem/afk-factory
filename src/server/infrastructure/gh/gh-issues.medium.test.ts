@@ -204,10 +204,43 @@ describe("readLabeledIssues with an answer that is too large", () => {
       answer: {
         ok: true,
         value: expect.objectContaining({
-          issues: [expect.objectContaining({ bodyHtml: "" })],
+          issues: [expect.objectContaining({ bodyHtml: null })],
         }),
       },
     });
+  });
+
+  test("reads the second page again from the same place", async () => {
+    await read([
+      { json: page([], { next: "CUR_1" }) },
+      OVERSIZED,
+      { json: page([]) },
+    ]);
+
+    expect({ size: shapeOf(3).size, after: argsOf(3).at(-1) }).toEqual({
+      size: 10,
+      after: "after=CUR_1",
+    });
+  });
+
+  test("does not log the same oversized page again in the next round", async () => {
+    const logs: string[] = [];
+    const small = { json: page([]) };
+    const reader = issues(
+      fakeGh([OVERSIZED, small, OVERSIZED, small, small, OVERSIZED, small]),
+      { log: (message) => logs.push(message) },
+    );
+
+    // 3回目の回は、上限に収まる。4回目で、また超える。
+    for (let round = 0; round < 4; round += 1) {
+      await reader.readLabeledIssues("acme/blog", "afk-agent");
+    }
+
+    expect(logs).toEqual(
+      Array(2).fill(
+        `Stopped gh: the output was larger than ${MAX_STDOUT_BYTES} bytes`,
+      ),
+    );
   });
 
   test("reads the next page at the full size again", async () => {
@@ -771,7 +804,7 @@ describe("readLabeledIssues", () => {
     expect(answer).toEqual({ ok: false, failure: "gh_unexpected" });
   });
 
-  test("fails when the output is larger than the limit at every page size, and logs each try", async () => {
+  test("fails when the output is larger than the limit at every page size, and logs it", async () => {
     const logs: string[] = [];
     const large = { json: page([issueNode("I_1")]) };
     const gh = fakeGh([large, large, large, large, large]);
@@ -783,7 +816,7 @@ describe("readLabeledIssues", () => {
 
     expect({ answer, logs }).toEqual({
       answer: { ok: false, failure: "gh_unexpected" },
-      logs: Array(5).fill("Stopped gh: the output was larger than 100 bytes"),
+      logs: ["Stopped gh: the output was larger than 100 bytes"],
     });
   });
 

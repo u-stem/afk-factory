@@ -126,8 +126,11 @@ export type GithubIssue = {
   readonly url: string;
   readonly title: string;
   readonly body: string;
-  /** GitHub が本文を描いた HTML(`bodyHTML`)。本文と同じ答えで読む。返らなければ空の文字列。 */
-  readonly bodyHtml: string;
+  /**
+   * GitHub が本文を描いた HTML(`bodyHTML`)。本文と同じ答えで読む。
+   * 読まなかったときは null。描いて何も見えない本文(コメントだけの本文など)は、空の文字列。
+   */
+  readonly bodyHtml: string | null;
   /** Issue を書いた人。GitHub が返さなければ null。 */
   readonly author: GithubActor | null;
   /** Issue に付いているラベルの名前。 */
@@ -495,7 +498,7 @@ function isWrittenOnlyBy(issue: GithubIssue, viewerId: string): boolean {
  * @param issue 読めた Issue。
  * @param viewerId ログインしているユーザーの ID(GraphQL のノードの ID)。
  * @param markdownOfRendered 描いた HTML を、見える文だけの Markdown にする関数。
- * @returns タイトルと説明。描いた本文が要るのに、空でない本文の HTML がないときは null。
+ * @returns タイトルと説明。描いた本文が要るのに読んでいなくて、書かれた本文が空でないときは null。
  */
 export function issueTextFor(
   issue: GithubIssue,
@@ -503,10 +506,14 @@ export function issueTextFor(
   markdownOfRendered: (html: string) => string,
 ): CleanedIssueText | null {
   if (isWrittenOnlyBy(issue, viewerId)) return cleanIssueText(issue);
-  if (issue.bodyHtml.trim() === "" && issue.body.trim() !== "") return null;
+  const { bodyHtml } = issue;
+  if (bodyHtml === null && issue.body.trim() !== "") return null;
   return {
     title: cleanTitle(issue.title),
-    body: stripInvisibleCharacters(markdownOfRendered(issue.bodyHtml)),
+    body:
+      bodyHtml === null
+        ? ""
+        : stripInvisibleCharacters(markdownOfRendered(bodyHtml)),
   };
 }
 
