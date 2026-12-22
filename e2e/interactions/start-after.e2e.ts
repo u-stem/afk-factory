@@ -234,8 +234,11 @@ test("two presses of Enter put tomorrow morning in the field", async ({
   await page.keyboard.type(TITLE);
 
   await dialog.getByRole("button", { name: "開始日時を付ける" }).press("Enter");
+  // 年は、明日が来年になる大晦日だけ付く。
   await expect(
-    page.getByRole("menuitem", { name: /^明日の朝\s*\d+月\d+日 9:00$/ }),
+    page.getByRole("menuitem", {
+      name: /^明日の朝\s*(?:\d+年)?\d+月\d+日 9:00$/,
+    }),
   ).toBeFocused();
   await expect(page.getByRole("menuitem", { name: /^今夜/ })).toHaveCount(0);
   await page.keyboard.press("Enter");
