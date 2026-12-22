@@ -211,11 +211,27 @@ type Query = {
   readonly directories: string[];
 };
 
-/** 依存と範囲から、記録を読んだ結果と、その範囲の版の中身を引く。 */
-type Records = (dependency: Pick<AddedPackage, "target" | "range">) => {
+// 依存1つの記録。`manifest` は宣言の範囲から選んだ版、`latest` は最新の版の中身で、決まらなければ null。
+type DependencyRecord = {
   readonly outcome: RecordOutcome;
   readonly manifest: PackageManifest | null;
+  readonly latest: PackageManifest | null;
 };
+
+// 依存の名前と範囲から、記録を引く。問い合わせの対象にしない、レジストリの外の指定は、`outside_registry` になる。
+type Records = (
+  dependency: Pick<AddedPackage, "target" | "range">,
+) => DependencyRecord;
+
+const OUTSIDE_REGISTRY: DependencyRecord = {
+  outcome: { kind: "outside_registry" },
+  manifest: null,
+  latest: null,
+};
+
+function recordKey(target: string, range: string): string {
+  return `${target}\0${range}`;
+}
 
 // 版を変えた依存を先に、続けて、同じファイルのほかの直接の依存の記録を読む。
 async function readRecords(
@@ -253,15 +269,17 @@ async function readRecords(
     }
   }
   const outcomes = await lookUp(deps, target, [...queries.values()], signal);
-  return ({ target: name, range }) => {
-    const outcome = outcomes.get(name) ?? { kind: "outside_registry" };
-    const index = queries.get(name)?.ranges.indexOf(range) ?? -1;
-    return {
-      outcome,
-      manifest:
-        outcome.kind === "found" ? (outcome.versions[index] ?? null) : null,
-    };
-  };
+  const records = new Map<string, DependencyRecord>();
+  for (const [{ name, ranges }, outcome] of outcomes) {
+    const { versions, latest } =
+      outcome.kind === "found" ? outcome : { versions: [], latest: null };
+    for (const [index, range] of ranges.entries()) {
+      const manifest = versions[index] ?? null;
+      records.set(recordKey(name, range), { outcome, manifest, latest });
+    }
+  }
+  return ({ target: name, range }) =>
+    records.get(recordKey(name, range)) ?? OUTSIDE_REGISTRY;
 }
 
 // 送ってよい名前だけを、数の上限まで問い合わせる。
@@ -270,15 +288,13 @@ async function lookUp(
   target: Target,
   queries: readonly Query[],
   signal: AbortSignal,
-): Promise<ReadonlyMap<string, RecordOutcome>> {
+): Promise<readonly (readonly [Query, RecordOutcome])[]> {
   const { registry } = deps;
   if (registry === null || queries.length === 0) {
-    return new Map(
-      queries.map(({ name }) => [
-        name,
-        { kind: "not_sent", reason: "resumed" },
-      ]),
-    );
+    return queries.map((query) => [
+      query,
+      { kind: "not_sent", reason: "resumed" },
+    ]);
   }
   const directories = queries.flatMap((query) => query.directories);
   const rulesAt = (sha: string) =>
@@ -287,41 +303,41 @@ async function lookUp(
     rulesAt(target.headSha),
     rulesAt(deps.trustedSha),
   ]);
-  const outcomes = new Map<string, RecordOutcome>();
+  const skipped: (readonly [Query, RecordOutcome])[] = [];
   const toLook: Query[] = [];
   for (const query of queries) {
     const decision = decideRegistryAcross(atHead, atTrusted, query.name);
     if (!isRegistryPackageName(query.name)) {
-      outcomes.set(query.name, { kind: "unknown", reason: "invalid_name" });
+      skipped.push([query, { kind: "unknown", reason: "invalid_name" }]);
     } else if (decision !== "send") {
-      outcomes.set(query.name, { kind: "not_sent", reason: decision });
+      skipped.push([query, { kind: "not_sent", reason: decision }]);
     } else if (toLook.length < MAX_LOOKED_UP_PACKAGES) {
       toLook.push(query);
     } else {
-      outcomes.set(query.name, { kind: "not_looked_up" });
+      skipped.push([query, { kind: "not_looked_up" }]);
     }
   }
-  const results = await mapLimited(toLook, LOOKUP_CONCURRENCY, (query) =>
+  const looked = await mapLimited(toLook, LOOKUP_CONCURRENCY, (query) =>
     lookUpOne(deps.logError, registry, query, signal),
   );
-  for (const [name, outcome] of results) outcomes.set(name, outcome);
-  return outcomes;
+  return [...looked, ...skipped];
 }
 
 // レジストリは投げない約束だが、投げても、ほかの依存を巻き込まない。
 async function lookUpOne(
   logError: Deps["logError"],
   registry: Pick<PackageRegistry, "readRecord">,
-  { name, ranges }: Query,
+  query: Query,
   signal: AbortSignal,
-): Promise<readonly [string, RecordOutcome]> {
+): Promise<readonly [Query, RecordOutcome]> {
+  const { name, ranges } = query;
   // 期限を過ぎた後は、残りの問い合わせを始めない。
-  if (signal.aborted) return [name, { kind: "unknown", reason: "timeout" }];
+  if (signal.aborted) return [query, { kind: "unknown", reason: "timeout" }];
   try {
-    return [name, await registry.readRecord(name, ranges, signal)];
+    return [query, await registry.readRecord(name, ranges, signal)];
   } catch (error) {
     logError(`Failed to look up ${name} on the npm registry:`, error);
-    return [name, { kind: "unknown", reason: "network" }];
+    return [query, { kind: "unknown", reason: "network" }];
   }
 }
 
@@ -339,7 +355,7 @@ function factOf(
 ): DependencyUpdateFact {
   const { target, before, after } = update;
   const { outcome, manifest: to } = update.remote
-    ? { outcome: { kind: "outside_registry" } as const, manifest: null }
+    ? OUTSIDE_REGISTRY
     : context.records({ target, range: after });
   const from = update.remote
     ? null
@@ -348,22 +364,6 @@ function factOf(
   const peerVersion = update.remote
     ? null
     : (to?.version ?? ranges.named(after) ?? null);
-  const peers = new Map<string, PeerConflict>();
-  for (const { manifest } of peerVersion === null ? [] : context.own) {
-    for (const dependency of directDependencies(manifest)) {
-      if (dependency.name === update.name) continue;
-      const conflict = peerConflictOf(
-        ranges,
-        update.name,
-        peerVersion ?? "",
-        dependency,
-        context.records,
-      );
-      if (conflict !== undefined) {
-        peers.set(`${conflict.name}\0${conflict.version}`, conflict);
-      }
-    }
-  }
   return {
     ...update,
     paths: context.own.map(({ path }) => path),
@@ -379,8 +379,34 @@ function factOf(
         }),
       ),
     ),
-    peers: [...peers.values()],
+    peers:
+      peerVersion === null
+        ? []
+        : peerConflictsOf(ranges, update.name, peerVersion, context),
   };
+}
+
+// 後の版 `version` を含まない `peerDependencies` を持つ、同じファイルのほかの直接の依存。
+function peerConflictsOf(
+  ranges: PackageRanges,
+  name: string,
+  version: string,
+  context: { readonly own: readonly ChangedFile[]; readonly records: Records },
+): readonly PeerConflict[] {
+  const conflicts = context.own
+    .flatMap(({ manifest }) => directDependencies(manifest))
+    .filter((dependency) => dependency.name !== name)
+    .flatMap(
+      (dependency) =>
+        peerConflictOf(ranges, name, version, dependency, context.records) ??
+        [],
+    );
+  // 複数のファイルにある同じ依存は、1つにまとめる。
+  return [
+    ...new Map(
+      conflicts.map((peer) => [`${peer.name}\0${peer.version}`, peer]),
+    ).values(),
+  ];
 }
 
 // ほかの直接の依存1つの `peerDependencies` が、後の版を含まなければ、その事実を返す。
@@ -391,13 +417,11 @@ function peerConflictOf(
   dependency: AddedPackage,
   records: Records,
 ): PeerConflict | undefined {
-  if (dependency.remote !== undefined) return undefined;
-  const { outcome, manifest } = records(dependency);
+  const { manifest, latest } = records(dependency);
   const range = manifest?.peers.get(name);
   if (manifest === null || range === undefined) return undefined;
   const included = ranges.includes(range, version);
   if (included === true) return undefined;
-  const latest = outcome.kind === "found" ? outcome.latest : null;
   const latestRange = latest?.peers.get(name);
   return {
     name: dependency.name,
@@ -428,13 +452,7 @@ function uncheckedPeersOf(
     // 照らす後の版がないファイルでは、`peerDependencies` を読む相手がいない。
     if (updates.every((update) => update.remote)) continue;
     for (const dependency of directDependencies(manifest)) {
-      const { outcome, manifest: found } =
-        dependency.remote === undefined
-          ? records(dependency)
-          : {
-              outcome: { kind: "outside_registry" } as const,
-              manifest: null,
-            };
+      const { outcome, manifest: found } = records(dependency);
       // 1つだけ版を変えた依存は、自分とは照らさない。
       const alone = updates.every((update) => update.name === dependency.name);
       if (found !== null || alone) continue;

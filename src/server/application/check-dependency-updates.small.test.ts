@@ -267,6 +267,22 @@ describe("checkDependencyUpdates", () => {
     ]);
   });
 
+  test("lists a dependency whose range matches no version of its record", async () => {
+    const { result } = await check(...WITH_X, {
+      registry: (name, ranges) =>
+        name === "x"
+          ? { kind: "found", versions: [null], latest: null }
+          : recordOf(ranges),
+    });
+
+    expect(result?.uncheckedPeers).toEqual([
+      {
+        name: "x",
+        reason: "範囲に合う版を、レジストリの記録から決められなかった",
+      },
+    ]);
+  });
+
   test("finds an override that pins another version without the registry", async () => {
     const { result, asked } = await check(
       { "package.json": HONO_4 },
@@ -469,6 +485,21 @@ describe("checkDependencyUpdates", () => {
       result?.updates[0]?.peerVersion,
       result?.uncheckedPeers,
     ]).toEqual([[], { kind: "outside_registry" }, null, []]);
+  });
+
+  test("does not compare a source outside the registry with a version of it", async () => {
+    const { result } = await check(
+      {
+        "package.json": pkg({
+          dependencies: { a: "github:o/a#v1", b: "^1.0.0" },
+        }),
+      },
+      { "package.json": pkg({ dependencies: { a: "^2.0.0", b: "^2.0.0" } }) },
+    );
+
+    expect(result?.updates.find(({ name }) => name === "a")?.outcome).toEqual({
+      kind: "outside_registry",
+    });
   });
 
   test("starts no request after the deadline", async () => {
