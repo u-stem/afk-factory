@@ -11,6 +11,7 @@ const MATERIAL = "頼みに渡す材料を選ぶだけで、文を作らない";
  * 鍵は export の名前、値は、測らなくてよい理由である。
  */
 export const PROMPT_PARTS: Readonly<Record<string, string>> = {
+  AFTER_FIX_CHECK: COUNTED,
   CHANGED_FILES_MAX: LIMIT,
   CLAIM_BODY_MAX: LIMIT,
   CLAIM_COMMANDS_MAX: LIMIT,
