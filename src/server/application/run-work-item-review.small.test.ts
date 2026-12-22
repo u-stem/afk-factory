@@ -219,7 +219,6 @@ const RUN: Run = {
   autoReviewReasons: null,
 };
 
-// 準備を終えて、読む途中で止まった実行。
 // hono の範囲を宣言し、4.13.23 に固定した `package.json`。
 function manifestWith(range: string): string {
   return JSON.stringify({
@@ -228,6 +227,7 @@ function manifestWith(range: string): string {
   });
 }
 
+// 準備を終えて、読む途中で止まった実行。
 function pausedAt(phase: Run["phase"], sessionId: string | null): Run {
   return {
     ...RUN,
