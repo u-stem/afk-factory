@@ -365,6 +365,7 @@ async function review(
     headSha: head,
     mode: "read_only",
     executed: false,
+    ranCommand: false,
     stopReason: null,
     // CI は、PR ができてから動く。
     ciFailed: false,

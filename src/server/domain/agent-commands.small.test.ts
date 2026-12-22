@@ -3,8 +3,9 @@ import { describe, expect, test } from "bun:test";
 import {
   agentCommandRuns,
   createCommandLog,
+  ranCommandDuring,
 } from "@/server/domain/agent-commands";
-import type { WorkLogLine } from "@/server/domain/work-log";
+import type { LaunchLabel, WorkLogLine } from "@/server/domain/work-log";
 
 function toolUse(
   name: string,
@@ -29,6 +30,91 @@ function toolResult(id: string, error: boolean): WorkLogLine {
 function commandsOf(lines: readonly WorkLogLine[]): readonly string[] {
   return agentCommandRuns(lines).map((run) => run.command);
 }
+
+describe("ranCommandDuring", () => {
+  const launch = (label: LaunchLabel | null, marked = true): WorkLogLine => ({
+    kind: "launch",
+    entryId: "0:0",
+    at: null,
+    label,
+    marked,
+    claudeCodeVersion: null,
+    launchKey: null,
+  });
+  const command = toolUse("Bash", { command: "bun test" });
+  const during = (lines: readonly WorkLogLine[], headCut = false) =>
+    ranCommandDuring({ lines, headCut }, "verifying");
+
+  test.each([
+    ["passed", false],
+    ["failed", true],
+  ])("finds a command that %s during the launch", (_case, error) => {
+    expect(
+      during([
+        launch("verifying"),
+        launch(null, false),
+        command,
+        toolResult("toolu_1", error),
+      ]),
+    ).toBe(true);
+  });
+
+  test("finds a command in an earlier launch of the same name", () => {
+    expect(
+      during([
+        launch("verifying"),
+        command,
+        toolResult("toolu_1", false),
+        launch("verifying"),
+        launch("reporting"),
+      ]),
+    ).toBe(true);
+  });
+
+  test.each([
+    [
+      "no command was called",
+      [launch("verifying"), toolUse("Read", {}), toolResult("toolu_1", false)],
+    ],
+    ["the command has no result", [launch("verifying"), command]],
+    [
+      "the command was called before the launch",
+      [
+        launch("implementing"),
+        command,
+        toolResult("toolu_1", false),
+        launch("verifying"),
+      ],
+    ],
+    [
+      "the command was called after the launch",
+      [
+        launch("verifying"),
+        launch("reporting"),
+        command,
+        toolResult("toolu_1", false),
+      ],
+    ],
+    ["there is no launch", [command, toolResult("toolu_1", false)]],
+  ])("finds none when %s", (_case, lines) => {
+    expect(during(lines)).toBe(false);
+  });
+
+  test.each([
+    ["passed", false, true],
+    ["failed, since the read refuses commands", true, false],
+  ])(
+    "judges a command before the first mark of a cut log that %s",
+    (_case, error, expected) => {
+      const lines = [command, toolResult("toolu_1", error)];
+
+      expect([
+        during(lines, true),
+        during([...lines, launch("reporting")], true),
+      ]).toEqual([expected, expected]);
+    },
+  );
+});
 
 describe("agentCommandRuns", () => {
   test("takes the command of a Bash call", () => {

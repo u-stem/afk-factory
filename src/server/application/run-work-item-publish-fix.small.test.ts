@@ -124,6 +124,7 @@ function reportOf(labels: readonly FindingLabel[], head: string): ReviewReport {
     headSha: head,
     mode: "read_only",
     executed: false,
+    ranPrCode: null,
     previous: null,
     unstructured: false,
     truncated: false,

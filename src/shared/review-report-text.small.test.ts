@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 
 import { FINDING_LABELS } from "@/server/domain/pull-request-review";
+import { REVIEW_NOT_RUN_TEXT } from "@/server/domain/review-post";
 import {
   findingLocationText,
   REVIEW_FINDING_LABEL_TEXT,
@@ -13,21 +14,33 @@ import {
 
 describe("reviewModeText", () => {
   test("says that the code was run", () => {
-    expect(reviewModeText({ mode: "executing", executed: true })).toBe(
-      "コードを動かして確かめました。",
-    );
+    expect(
+      reviewModeText({ mode: "executing", executed: true, ranPrCode: true }),
+    ).toBe("コードを動かして確かめました。");
+  });
+
+  test("keeps the text of a report from before the answer on whether the code was run", () => {
+    expect(
+      reviewModeText({ mode: "executing", executed: true, ranPrCode: null }),
+    ).toBe("コードを動かして確かめました。");
+  });
+
+  test("says the same as the review on GitHub when the code could be run but was not", () => {
+    expect(
+      reviewModeText({ mode: "executing", executed: true, ranPrCode: false }),
+    ).toBe(REVIEW_NOT_RUN_TEXT);
   });
 
   test("says that a read-only review did not run the code", () => {
-    expect(reviewModeText({ mode: "read_only", executed: false })).toBe(
-      "コードは動かしていません。この PR は読むだけにしています。",
-    );
+    expect(
+      reviewModeText({ mode: "read_only", executed: false, ranPrCode: null }),
+    ).toBe("コードは動かしていません。この PR は読むだけにしています。");
   });
 
   test("does not carry the reason, which the agent may have written", () => {
-    expect(reviewModeText({ mode: "executing", executed: false })).toBe(
-      "コードは動かしていません。",
-    );
+    expect(
+      reviewModeText({ mode: "executing", executed: false, ranPrCode: null }),
+    ).toBe("コードは動かしていません。");
   });
 });
 

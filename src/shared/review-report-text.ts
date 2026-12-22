@@ -39,11 +39,17 @@ export const NO_FINDINGS_TEXT = "指摘はありません。";
  * ファクトリーが決めた事実だけを言う。動かさなかった理由は、エージェントが書いた文を含むので、ここには入れない。
  * 理由は、`reviewStopReasonLabel` の名前を付けて、引用として別に出す。
  *
- * @param report レビュー報告の、方式と、動かしたか。
+ * 動かす段階を終えても、何も動かさなかったレビュー(`ranPrCode` が偽)は、動かして確かめたと言わない。答えのない古い報告(null)は、動かし始めたかで決める。
+ * 動かさずに終えたときの文は、GitHub に書く文(`src/server/domain/review-post.ts` の `REVIEW_NOT_RUN_TEXT`)と同じである。テストが突き合わせる。
+ *
+ * @param report レビュー報告の、方式と、動かし始めたかと、実際に動かしたか。
  */
 export function reviewModeText(
-  report: Pick<ReviewReport, "mode" | "executed">,
+  report: Pick<ReviewReport, "mode" | "executed" | "ranPrCode">,
 ): string {
+  if (report.ranPrCode === false) {
+    return "コードは動かせましたが、動かさずに終えました。";
+  }
   if (report.executed) return "コードを動かして確かめました。";
   if (report.mode === "read_only") {
     return "コードは動かしていません。この PR は読むだけにしています。";

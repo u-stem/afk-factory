@@ -37,7 +37,8 @@ const findingAsked = z.object({
 // エージェントに頼む答えの形。`--json-schema` は、この形から作る。
 // 長さと件数の上限は、ここに書かない。上限を超えた答えを、エージェントが書き直すことなく、ファクトリーが切るため(domain の `toReviewReport`)。
 // 上限は、頼む文(`reviewReportPrompt`)で伝える。
-// 方式、先頭のコミット、動かしたか、動かさなかった理由は、エージェントに書かせない。ファクトリーが決める。
+// 方式、先頭のコミット、動かし始めたか、動かさなかった理由は、エージェントに書かせない。ファクトリーが決める。
+// `ranPrCode` は、コードを動かす段階を終えたレビューだけに頼む。答えは、ファクトリーの記録と合わせて使う(domain の `toReviewReport`)。
 // `previous` は、前のレビューの結果を渡された再レビューだけが書く。ほかのレビューは書かない(書いても、ファクトリーが捨てる)。
 const reportAsked = z.object({
   summary: z.string(),
@@ -45,6 +46,7 @@ const reportAsked = z.object({
   unverified: z.array(z.string()),
   checked: z.array(z.string()),
   previous: z.array(verdictAsked).optional(),
+  ranPrCode: z.boolean().optional(),
 });
 
 // 前の指摘への結果の並び。報告の本体を、結果のために断らない。
@@ -78,6 +80,8 @@ const draftSchema = reportAsked.extend({
   unverified: reportAsked.shape.unverified.default([]),
   checked: reportAsked.shape.checked.default([]),
   previous: previousSchema,
+  // 真偽値でない答えは、答えがないものとして読む。報告の本体を、この欄のために断らない。
+  ranPrCode: reportAsked.shape.ranPrCode.catch(undefined),
 });
 
 /**
@@ -137,6 +141,8 @@ const storedSchema = z.object({
   headSha: z.string(),
   mode: z.enum(REVIEW_MODES),
   executed: z.boolean(),
+  // この欄を持たない古い報告は、動かしたかの答えがない報告(null)として読む。
+  ranPrCode: z.boolean().nullable().default(null),
   // 前の指摘ごとの結果。この欄を持たない古い報告は、結果のない報告(null)として読む。
   previous: z
     .object({

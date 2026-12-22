@@ -460,7 +460,9 @@ function namesAfter(text: string, start: string): string[] {
 describe("the prompts that ask for the answer in the text", () => {
   // 形は文で頼むので、欄を足しても、頼む文への書き漏れは、エラーにならない。
   test("the report names every field of its shape, also inside the lists", () => {
-    const text = reviewReportFormatLines("text", true).join("\n");
+    const text = reviewReportFormatLines("text", true, {
+      asksRan: true,
+    }).join("\n");
 
     expect({
       report: namesAfter(text, "囲みの中は、"),
@@ -530,7 +532,9 @@ describe("triagePrompt", () => {
   test("lets a re-review after a fix judge from the diff since the head the previous review ran", () => {
     const base = "a".repeat(40);
     const text = triagePrompt(false, "structured", base);
-    expect(text).toContain(`前のレビューは、先頭のコミット(${base})で`);
+    expect(text).toContain(
+      `前のレビューは、先頭のコミット(${base})で、動かしてよいと判断し、動かして確かめる段階を始めました。`,
+    );
     expect(text).toContain(
       `${base} から今の先頭までの差分(修正が変えた所)だけを読んで判断してかまいません`,
     );
@@ -966,10 +970,14 @@ describe("reviewExecuteReportLines", () => {
     );
   });
 
-  test("says that the code was run", () => {
-    expect(lines({ previousFindings: null, ciFailed: false })).toContain(
-      "- コードは、動かして確かめました。動かして分かったことを、`checked` に書いてください。",
-    );
+  test("does not say that the code was run, and asks whether it was", () => {
+    const text = lines({ previousFindings: null, ciFailed: false });
+
+    expect([
+      text.includes("コードは、動かして確かめました"),
+      text.includes("- `ranPrCode`(動かしたか): 必ず書いてください。"),
+      text.includes("`checked`、`ranPrCode` を持つ"),
+    ]).toEqual([false, true, true]);
   });
 
   test.each([
@@ -1017,6 +1025,19 @@ describe("reviewReportPrompt", () => {
       "動かして確かめている途中で、止めました。止めた理由は、<review-stop-reason-n1> の区切りの中にあります",
     );
   });
+
+  test.each([
+    ["was not run", { executed: false, stopReason: "A script." }],
+    ["was stopped midway", { executed: true, stopReason: "Closed." }],
+    ["may only be read", { mode: "read_only", executed: false }],
+  ] as const)(
+    "does not ask whether the code was run when it %s",
+    (_c, input) => {
+      expect(
+        report({ mode: "executing", answer: "text", ...input }),
+      ).not.toContain("ranPrCode");
+    },
+  );
 
   test("tells a read-only review that the code was not run", () => {
     expect(report({ mode: "read_only" })).toContain(
@@ -1314,6 +1335,7 @@ describe("rereviewPrompt", () => {
       headSha: "c".repeat(40),
       mode: "read_only",
       executed: false,
+      ranPrCode: null,
       previous: null,
       unstructured: false,
       truncated: false,
@@ -1870,6 +1892,7 @@ describe("rereviewPrompt after a fix, with the answers of the fix run", () => {
       headSha: HEAD_C,
       mode: "read_only",
       executed: false,
+      ranPrCode: null,
       previous: null,
       unstructured: false,
       truncated: false,
@@ -2201,6 +2224,7 @@ describe("the previous result that a re-review carries", () => {
     headSha: "c".repeat(40),
     mode: "read_only",
     executed: false,
+    ranPrCode: null,
     previous: null,
     unstructured: false,
     truncated: false,

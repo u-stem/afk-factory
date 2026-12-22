@@ -755,8 +755,10 @@ export type UnhandedFindings = {
 export type ReviewBodyInput = {
   /** レビューしたコミット。 */
   readonly headSha: string;
-  /** コードを動かして確かめたか。 */
+  /** コードを動かして確かめ始めたか。 */
   readonly executed: boolean;
+  /** 動かす段階を終えたレビューが、この PR のコードかテストを動かしたか。答えのない報告は null(`ReviewReport`)。 */
+  readonly ranPrCode: boolean | null;
   /** 読むだけの方式か。真なら、コードを動かす条件を満たさない PR だったと、本文に書く。 */
   readonly readOnly: boolean;
   /** コードを動かさなかった理由。なければ null。 */
@@ -806,7 +808,7 @@ export type ReviewBodyInput = {
  * 2. 見出し(`headline`)。読む人が次にすることを、1行で言う
  * 3. 概要
  * 4. 前の指摘の結果(再レビューだけ)と、指摘の件数。前の指摘は、件数だけを書く。残っているものは、今回の指摘として、もう一度書いてあるため。行のコメントは、GitHub が本文のすぐ下に並べるので、件数だけを書く
- * 5. 断り: 自動の修正に渡さなかった指摘の件数と理由、PR が動いたこと、コードを動かさなかったか途中で止めたこと。結論の重みが変わるので、折りたたまない
+ * 5. 断り: 自動の修正に渡さなかった指摘の件数と理由、PR が動いたこと、コードを動かさなかったか途中で止めたこと、動かせたが動かさずに終えたこと。結論の重みが変わるので、折りたたまない
  * 6. コードを動かさなかったか、途中で止めた理由(あるときだけ)
  * 7. 確かめていないこと。GitHub の `IMPORTANT` の囲みに入れる。続けて、差分を読まなかったファイル(あるときだけ)。GitHub の `WARNING` の囲みに入れる
  * 8. 行のコメントにしなかった指摘。前の囲みと、後ろの折りたたみと見分けられるよう、小さな見出しを付ける。1件ごとに、1行目は印と題(`**[IMO]** 題`)、2行目は場所(`` `path:line` ``。PR 全体への指摘は、場所の行を書かない)、空行を挟んで本文
@@ -835,16 +837,19 @@ export function composeReviewBody(input: ReviewBodyInput): string {
  *
  * エージェントの文は、HTML のタグを文字にして書くので、この行を偽造できない。
  * コミットは、コードの範囲に入れず、40桁のまま書く。GitHub が、短いリンクにするためである。
- * 動かして確かめたことは、ここに書く。動かさなかったことと途中で止めたことは、結論の近くに書く(`notes`)ので、ここには書かない。
+ * 動かして確かめたことは、ここに書く。答えのない古い報告(`ranPrCode` が null)は、動かし始めたかだけで決める。動かさなかったことと途中で止めたことは、結論の近くに書く(`notes`)ので、ここには書かない。
  *
- * @param input レビューしたコミットと、コードを動かしたか、動かさなかったか途中で止めた理由。
+ * @param input レビューしたコミットと、コードを動かし始めたか、実際に動かしたか、動かさなかったか途中で止めた理由。
  */
 export function reviewFooter(
-  input: Pick<ReviewBodyInput, "headSha" | "executed" | "stopReason">,
+  input: Pick<
+    ReviewBodyInput,
+    "headSha" | "executed" | "ranPrCode" | "stopReason"
+  >,
 ): string {
   const parts = [
     "AFK Factory による自動レビュー",
-    ...(input.executed && input.stopReason === null
+    ...(input.executed && input.stopReason === null && input.ranPrCode !== false
       ? ["コードを動かして確認"]
       : []),
     `対象 ${input.headSha}`,
@@ -1009,6 +1014,14 @@ function findingPlace(finding: TextFinding): string[] {
   ];
 }
 
+/**
+ * コードを動かす段階を終えたが、この PR のコードもテストも動かさなかったレビューの文。
+ *
+ * 画面と CLI の文(`src/shared/review-report-text.ts` の `reviewModeText`)と同じ文にする。
+ */
+export const REVIEW_NOT_RUN_TEXT =
+  "コードは動かせましたが、動かさずに終えました。";
+
 // 結論の重みを変える断り。読むだけの方式は、コードを動かす条件を満たさない PR だったことを添える。条件は、利用者の案内(`docs/guide/pull-request-reviews.md`)にある。
 // 理由(`stopReason`)は、エージェントが書いた文を含むので、この行に混ぜず、次の節に書く(`reasonSection`)。
 function notes(input: ReviewBodyInput): string[] {
@@ -1032,6 +1045,8 @@ function notes(input: ReviewBodyInput): string[] {
     );
   } else if (input.stopReason !== null) {
     written.push("コードを動かして確かめている途中で、止めました。");
+  } else if (input.ranPrCode === false) {
+    written.push(REVIEW_NOT_RUN_TEXT);
   }
   return written.length === 0 ? [] : [written.join("\n")];
 }

@@ -1,4 +1,4 @@
-import type { WorkLogLine } from "@/server/domain/work-log";
+import type { LaunchLabel, WorkLogLine } from "@/server/domain/work-log";
 
 /** コマンドを動かす道具の名前。入力の `command` に、動かしたコマンドが入る。 */
 const COMMAND_TOOL = "Bash";
@@ -55,6 +55,42 @@ export function agentCommandRuns(
       ? []
       : [{ command, outcome: outcomeOf(errors.get(line.id)) }];
   });
+}
+
+/**
+ * 決まった名前の起動の間に、エージェントが `Bash` でコマンドを動かした記録があるかを答える。
+ *
+ * 起動は、ファクトリーが書いた印で区切る。一時停止と再開で起動が分かれても、同じ名前の起動をすべて見る。
+ * 結果の行がない呼び出しは、動かしたと言えないので、数えない。
+ * ログの先頭を読まなかったとき(`headCut`)、最初の印より前は、どの起動か分からない。そこでは、エラーのなかった呼び出しだけを数える。
+ * 読むだけの起動は `Bash` を断られてエラーになるので、読む起動の呼び出しを数えないためである。レビューの実行の作業ログだけに使う。
+ *
+ * @param source 実行の作業ログの素材と、先頭を読まなかったか。
+ * @param label 見る起動の名前。
+ */
+export function ranCommandDuring(
+  source: {
+    readonly lines: readonly WorkLogLine[];
+    readonly headCut: boolean;
+  },
+  label: LaunchLabel,
+): boolean {
+  const { lines, headCut } = source;
+  const isMarker = (line: WorkLogLine) => line.kind === "launch" && line.marked;
+  const first = lines.findIndex(isMarker);
+  const head = first === -1 ? lines : lines.slice(0, first);
+  if (
+    headCut &&
+    agentCommandRuns(head).some(({ outcome }) => outcome === "passed")
+  ) {
+    return true;
+  }
+  let inside = false;
+  const during = lines.filter((line) => {
+    if (line.kind === "launch" && line.marked) inside = line.label === label;
+    return inside;
+  });
+  return agentCommandRuns(during).some(({ outcome }) => outcome !== "unknown");
 }
 
 /** 動かしたコマンドの、文字数の合計の上限。同じコマンドは1回だけ数える。超えたら、集めきれない。 */

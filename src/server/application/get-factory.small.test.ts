@@ -2474,6 +2474,7 @@ describe("the pull requests that a person can check, read from the hand-off reco
     headSha: HEAD,
     mode: "executing",
     executed: true,
+    ranPrCode: null,
     previous: null,
     unstructured: false,
     truncated: false,

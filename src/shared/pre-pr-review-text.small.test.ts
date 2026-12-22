@@ -35,6 +35,7 @@ function reviewed(
       headSha: "a".repeat(40),
       mode: "read_only",
       executed: false,
+      ranPrCode: null,
       previous: null,
       unstructured: false,
       truncated,

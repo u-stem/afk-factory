@@ -526,6 +526,7 @@ function nitsReport(
     headSha: REVIEWED,
     mode: "executing",
     executed: true,
+    ranPrCode: null,
     previous: null,
     unstructured: false,
     truncated: false,

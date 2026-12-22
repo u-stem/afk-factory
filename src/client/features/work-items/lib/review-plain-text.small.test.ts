@@ -8,6 +8,7 @@ function report(overrides: Partial<ReviewReport> = {}): ReviewReport {
     outcome: "reviewed",
     mode: "read_only",
     executed: false,
+    ranPrCode: null,
     stopReason: null,
     headSha: "a".repeat(40),
     summary: "The summary.",

@@ -229,6 +229,7 @@ afkctl metrics --since 2026-11-01 --by week
     - 動かしてよい方式のレビューも同じです
     - `setup` が通らなかったレビューも同じです
   - 動かし始めた後に止めたレビューは、`executedCount` に入ります
+  - 動かす段階に入り、何も動かさずに終えたレビューも、`executedCount` に入ります
 - `costUsdPerReview` は、レビュー1回あたりの費用（米ドル）の平均です
   - `costUsdPerExecutedReview` と `costUsdPerReadOnlyReview` は、内訳ごとの平均です
   - 数えるレビューがなければ、`null` です

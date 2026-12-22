@@ -464,6 +464,7 @@ type ReviewOutcome = (typeof REVIEW_OUTCOMES)[number];
  *
  * `outcome` が `stopped` のとき、コードを動かすつもりだったが、動かさずに終えた。読んだ後に、動かすのが安全でないと判断したか、`setup` が失敗した。理由は `stopReason` に書く。
  * `outcome`、`stopReason`、`mode`、`headSha`、`executed` は、ファクトリーが書く。エージェントの文には任せない。
+ * `ranPrCode` は、ファクトリーの記録とエージェントの答えの、両方から決める。
  * `unstructured` が真なら、決まった形の報告が得られず、エージェントの平文を `summary` に入れた報告で、指摘は空である。
  */
 export type ReviewReport = {
@@ -481,8 +482,15 @@ export type ReviewReport = {
   /** レビューした PR の先頭のコミット。 */
   readonly headSha: string;
   readonly mode: ReviewMode;
-  /** コードを動かして確かめたか。`mode` が `executing` でも、動かさずに終えることがある。 */
+  /** コードを動かして確かめ始めたか。`mode` が `executing` でも、始めずに終えることがある。何かを動かしたかは、`ranPrCode` が言う。 */
   readonly executed: boolean;
+  /**
+   * 動かして確かめる段階を終えたレビューが、この PR のコードかテストを、実際に動かしたか。
+   *
+   * 段階の間にコマンドを動かした記録があり、エージェントも動かしたと答えたときだけ、真である。
+   * 段階を始めなかったレビューと、途中で止めたレビューは null である。この欄を持たない古い報告も null で、`executed` だけで文を決める。
+   */
+  readonly ranPrCode: boolean | null;
   /**
    * 前の指摘ごとの、再レビューの結果。前のレビューの結果を、エージェントに渡さなかったレビューは null。
    * 決まった形の報告が得られず、平文を概要に入れた報告(`unstructured`)も null である。
@@ -620,14 +628,18 @@ export type ReviewReportDraft = {
         readonly verdict: FindingVerdict;
       }[]
     | undefined;
+  /** この PR のコードかテストを動かしたかの、エージェントの答え。頼まなかったときと、答えが読めないときは、ない。 */
+  readonly ranPrCode?: boolean | undefined;
 };
 
 /** ファクトリーが決める、報告の事実。エージェントの文には任せない。 */
 export type ReviewReportFacts = {
   readonly headSha: string;
   readonly mode: ReviewMode;
-  /** コードを動かして確かめたか。 */
+  /** コードを動かして確かめ始めたか。 */
   readonly executed: boolean;
+  /** 動かして確かめる段階の間に、エージェントがコマンドを動かした記録があるか。段階を始めなかったときは偽。 */
+  readonly ranCommand: boolean;
   /**
    * コードを動かすつもりだったが、動かさなかった理由。動かさなかったことがなければ null。
    * エージェントの判断の理由は、そのまま渡す。長さは、ここで切る。
@@ -648,6 +660,16 @@ export type ReviewReportFacts = {
     | null
     | undefined;
 };
+
+// この PR のコードかテストを動かしたか。記録か答えのどちらかが欠ければ、動かしたとは言わない。
+// 段階を始めなかったときと、途中で止めたときは、ほかの文が事実を言うので、答えを持たない(null)。
+function ranPrCodeOf(
+  answer: boolean | undefined,
+  facts: Pick<ReviewReportFacts, "executed" | "stopReason" | "ranCommand">,
+): boolean | null {
+  if (!facts.executed || facts.stopReason !== null) return null;
+  return facts.ranCommand && answer === true;
+}
 
 /**
  * エージェントが埋めた欄を、上限に収めたレビュー報告にする。
@@ -757,6 +779,7 @@ export function toReviewReport(
     headSha: facts.headSha,
     mode: facts.mode,
     executed: facts.executed,
+    ranPrCode: ranPrCodeOf(draft.ranPrCode, facts),
     previous:
       facts.previous == null
         ? null
@@ -840,6 +863,8 @@ export function unstructuredReviewReport(
         headSha: facts.headSha,
         mode: facts.mode,
         executed: facts.executed,
+        // 平文には、動かしたかの答えがない。
+        ranPrCode: ranPrCodeOf(undefined, facts),
         // 決まった形の答えがないので、前の指摘ごとの結果も読めない。
         previous: null,
         unstructured: true,

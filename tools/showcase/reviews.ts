@@ -226,13 +226,17 @@ export function seedReviews(context: ShowcaseContext): void {
         seed.mode === "executing" && !triage.safeToExecute
           ? triage.reason
           : null;
-      const report = toReviewReport(reviewOutputFor(outputTitle), {
-        headSha: SHA("1"),
-        mode: seed.mode,
-        executed: executing,
-        stopReason,
-        ciFailed: false,
-      });
+      const report = toReviewReport(
+        { ...reviewOutputFor(outputTitle), ranPrCode: executing },
+        {
+          headSha: SHA("1"),
+          mode: seed.mode,
+          executed: executing,
+          ranCommand: executing,
+          stopReason,
+          ciFailed: false,
+        },
+      );
       if (report === undefined) throw new Error(`No review report for ${key}`);
       addRun(key, runKey, {
         repository: fixture.repository,
