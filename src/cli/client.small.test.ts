@@ -1205,6 +1205,41 @@ describe("requestReviewPost", () => {
   });
 });
 
+describe("requestRereview", () => {
+  const ROUTE = `POST /api/work-items/${ID}/rereview`;
+
+  test("returns ok on 204", async () => {
+    const { api } = clientFor({ [ROUTE]: noContent() });
+
+    expect(await api.requestRereview(ID)).toEqual({ kind: "ok" });
+  });
+
+  test("returns the reason of the conflict on 409", async () => {
+    const { api } = clientFor({
+      [ROUTE]: json({ error: "Conflict", reason: "auto_merge_enabled" }, 409),
+    });
+
+    expect(await api.requestRereview(ID)).toEqual({
+      kind: "conflict",
+      reason: "auto_merge_enabled",
+    });
+  });
+
+  test("returns that the pull request could not be read on 503 with that code", async () => {
+    const { api } = clientFor({ [ROUTE]: json({ code: "read_failed" }, 503) });
+
+    expect(await api.requestRereview(ID)).toEqual({ kind: "read_failed" });
+  });
+
+  test("fails on a 503 without that code", async () => {
+    const { api } = clientFor({ [ROUTE]: json({}, 503) });
+
+    expect((await errorOf(api.requestRereview(ID))).message).toContain(
+      "HTTP 503",
+    );
+  });
+});
+
 describe("continueWorkItem", () => {
   const ROUTE = `POST /api/work-items/${ID}/continue`;
 

@@ -22,6 +22,8 @@ import {
   isSplitNotRetryable,
   type RequestConflictReason,
   requestConflictReasonOf,
+  type RereviewConflict,
+  rereviewConflictOf,
   type ResolutionConflictReason,
   resolutionConflictReasonOf,
   type ReviewPostConflict,
@@ -220,6 +222,19 @@ type RequestReviewPostResult =
   | { readonly kind: "read_failed" };
 
 /**
+ * 省いて完了にした再レビューを頼んだ結果。
+ *
+ * - `not_found`: 項目がない(削除した項目を含む)
+ * - `conflict`: 今の状態では頼めないこと。`reason` で、どの条件を外れたかが分かる
+ * - `read_failed`: GitHub で PR を読めなかった。何も変わっていない
+ */
+type RequestRereviewResult =
+  | { readonly kind: "ok" }
+  | { readonly kind: "not_found" }
+  | { readonly kind: "conflict"; readonly reason: RereviewConflict }
+  | { readonly kind: "read_failed" };
+
+/**
  * 完了した項目の、マージした PR の監査を頼んだ結果。
  *
  * - `ok`: 監査を足した。`id` と `number` は、足した監査の作業項目
@@ -303,6 +318,8 @@ export type AfkApi = {
     id: string,
     runId: string,
   ) => Promise<RequestReviewPostResult>;
+  /** 細かい指摘だけだったので省いた再レビューを頼む。頼めたら、同じ項目が待機中に戻る。 */
+  readonly requestRereview: (id: string) => Promise<RequestRereviewResult>;
   /** 完了した項目の、マージした PR の監査を頼む。設定の「マージした PR の監査」には従わない。足すのは監査の項目で、着手は調査と同じ決まりに従う。 */
   readonly requestAudit: (id: string) => Promise<RequestAuditResult>;
   /** 入力待ちの項目に、補足を渡して続ける。人が見た止まりの ID は必須。補足なしは、空の文字列で渡す。 */
@@ -826,6 +843,24 @@ export function createClient(
         400: unexpectedStatus,
         404: NOT_FOUND,
         409: conflictBy(reviewPostConflictOf),
+        503: (body) => {
+          if (!isReviewPostReadFailed(body)) throw unexpected(503, base);
+          return { kind: "read_failed" } as const;
+        },
+      });
+    },
+    async requestRereview(id) {
+      const response = await send(
+        (options) =>
+          items[":id"].rereview.$post({ param: { id }, json: {} }, options),
+        // サーバーが、GitHub に2回まで問い合わせてから答える。
+        timeouts.slow,
+      );
+      return resultOf(response, {
+        204: OK,
+        400: unexpectedStatus,
+        404: NOT_FOUND,
+        409: conflictBy(rereviewConflictOf),
         503: (body) => {
           if (!isReviewPostReadFailed(body)) throw unexpected(503, base);
           return { kind: "read_failed" } as const;

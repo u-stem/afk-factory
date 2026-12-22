@@ -24,6 +24,8 @@ import {
   isSplitNotRetryable,
   type RequestConflictReason,
   requestConflictReasonOf,
+  type RereviewConflict,
+  rereviewConflictOf,
   type ResolutionConflictReason,
   resolutionConflictReasonOf,
   type ReviewPostConflict,
@@ -1007,6 +1009,56 @@ export async function requestReviewPost(
       // JSON として読めなくても、今の状態では頼めなかったものとして扱う。読み直すので、今の状態が出る。
       409: tolerantConflictBy(reviewPostConflictOf),
       // GitHub で PR を読めなかったと分かる本文だけを、`read_failed` にする。
+      503: tolerant(
+        (payload: unknown) =>
+          ({
+            ok: false,
+            reason: isReviewPostReadFailed(payload) ? "read_failed" : "server",
+          }) as const,
+      ),
+    },
+  );
+}
+
+/**
+ * 省いて完了にした再レビューを頼んだ結果。
+ *
+ * `conflict` は今の状態では頼めないこと(409)で、`conflict` の値は、サーバーが返した理由。
+ * `not_found` は項目がないこと、`read_failed` は GitHub で PR を読めなかったこと、`network` は通信そのものの失敗、`server` はそれ以外の失敗の応答を表す。
+ */
+export type RequestRereviewResult =
+  | { readonly ok: true }
+  | {
+      readonly ok: false;
+      readonly reason: "conflict";
+      readonly conflict: RereviewConflict;
+    }
+  | {
+      readonly ok: false;
+      readonly reason: "not_found" | "read_failed" | "network" | "server";
+    };
+
+/**
+ * 省いて完了にした再レビューを頼む。頼めたら、同じ項目が待機中に戻る。
+ *
+ * 失敗しても例外は投げず、理由を返す。
+ *
+ * @param id 作業項目の ID。
+ * @returns 成功か、失敗の理由。
+ */
+export async function requestRereview(
+  id: string,
+): Promise<RequestRereviewResult> {
+  return settle(
+    workItems[":id"].rereview.$post({
+      param: { id: encodeURIComponent(id) },
+      json: {},
+    }),
+    {
+      204: DONE,
+      400: unexpectedStatus,
+      404: NOT_FOUND,
+      409: tolerantConflictBy(rereviewConflictOf),
       503: tolerant(
         (payload: unknown) =>
           ({

@@ -20,6 +20,7 @@ import { createSqliteAwayHistory } from "@/server/infrastructure/db/sqlite-away-
 import { createSqliteAwayPeriodRepository } from "@/server/infrastructure/db/sqlite-away-period-repository";
 import { createSqliteChangeRequestRepository } from "@/server/infrastructure/db/sqlite-change-request-repository";
 import { createSqliteFactorySettingsRepository } from "@/server/infrastructure/db/sqlite-factory-settings-repository";
+import { createSqliteFixRereviewStore } from "@/server/infrastructure/db/sqlite-fix-rereview-store";
 import { createSqliteInputRequestRepository } from "@/server/infrastructure/db/sqlite-input-request-repository";
 import { createSqliteProductRepository } from "@/server/infrastructure/db/sqlite-product-repository";
 import { createSqliteRunRepository } from "@/server/infrastructure/db/sqlite-run-repository";
@@ -27,6 +28,7 @@ import { createSqliteWorkItemRepository } from "@/server/infrastructure/db/sqlit
 import { systemClock } from "@/server/infrastructure/system-clock";
 
 import { buildShowcase, type Showcase } from "./showcase";
+import { SKIPPED_REREVIEW_PULL_REQUEST } from "./skipped-rereview";
 
 // 全体を並行して流すと、1つの作り直しが数秒かかる。余裕を持って待つ。
 const TEST_TIMEOUT_MS = 60_000;
@@ -117,6 +119,18 @@ describe("buildShowcase", () => {
     });
 
     expect(settings.get().autoRun).toBe(false);
+  });
+
+  test("has a review that was finished without a re-review, and that the user may ask for again", () => {
+    expect(
+      createSqliteFixRereviewStore(db).findSkipped(
+        showcase.ids.items["review-nits-fixed"] ?? "",
+      ),
+    ).toMatchObject({
+      currentReview: true,
+      pullRequestEnded: false,
+      fixRun: { pushedSha: SKIPPED_REREVIEW_PULL_REQUEST.headSha },
+    });
   });
 
   test("adds the run log files of the screens that read them", () => {

@@ -35,6 +35,11 @@ describe("needsNoIdleTimeout", () => {
       "POST",
       `/api/work-items/${ITEM_ID}/close-and-cancel`,
     ],
+    [
+      "asking for a skipped re-review",
+      "POST",
+      `/api/work-items/${ITEM_ID}/rereview`,
+    ],
   ])("lifts the idle timeout (%s)", (_case, method, pathname) => {
     expect(needsNoIdleTimeout(method, pathname)).toBe(true);
   });

@@ -78,6 +78,33 @@ type StartFixRereviewResult = "started" | "already" | "item_moved";
 type FinishWithoutRereviewResult = "finished" | "already" | "item_moved";
 
 /**
+ * 省いて完了にした再レビュー1回分。人が、もう一度レビューすることを頼める候補である。
+ *
+ * 判断の材料のうち、保存した記録だけで決まるものを持つ。
+ */
+export type SkippedRereview = Pick<
+  FixRereviewCandidate,
+  "reviewRunId" | "reviewItemId" | "currentReview" | "pullRequest"
+> & {
+  /** 省く判断の元になった修正の実行。 */
+  readonly fixRun: { readonly id: string; readonly pushedSha: string };
+  /**
+   * PR が、修正の後にマージされたか閉じられたと、ファクトリーが取り込んでいるか。
+   * 取り込んでいない終わりは、記録では分からないので偽である。
+   */
+  readonly pullRequestEnded: boolean;
+};
+
+/**
+ * `restart` の結果。
+ *
+ * - `started`: 判断を書き換え、レビューの項目を待機中に戻して、再レビューを始めた
+ * - `already`: 省いた判断が、もう残っていない。何も書かなかった
+ * - `item_moved`: レビューの項目が、完了でなくなっていた。何も書かなかった
+ */
+type RestartFixRereviewResult = "started" | "already" | "item_moved";
+
+/**
  * 渡した指摘の、修正の実行が push した後の再レビューの状態。
  *
  * - `pending`: 修正の実行が push した。再レビューをまだ判断していない
@@ -167,6 +194,32 @@ export interface FixRereviewStore {
     readonly pullRequestId: string;
     readonly at: Date;
   }): StartFixRereviewResult;
+
+  /**
+   * 再レビューを省いて完了にしたレビューの項目の、省いた判断を返す。
+   *
+   * 項目が、消されていない完了で、完了の理由が `review_nits_fixed` で、省いた判断(`nits_fixed`)と、push した修正の実行の記録が残っているときだけ返す。
+   *
+   * @param reviewItemId レビューの項目の ID。
+   */
+  findSkipped(reviewItemId: string): SkippedRereview | undefined;
+
+  /**
+   * 省いた再レビューを、人の頼みで始める。
+   *
+   * 書くものは `start` と同じで、次だけが違う。確かめに外れたら、何も書かない。
+   * - 省いた判断(`nits_fixed`)があることを確かめ、`started` に書き換える。省いた記録を、二度使わないため
+   * - 項目を、完了から待機中に戻す。履歴の理由は `rereview_requested`、人が移したものとして残す
+   *
+   * @param input `pullRequestId` は PR の ID。
+   */
+  restart(input: {
+    readonly reviewRunId: string;
+    readonly fixRunId: string;
+    readonly reviewItemId: string;
+    readonly pullRequestId: string;
+    readonly at: Date;
+  }): RestartFixRereviewResult;
 
   /**
    * レビューの項目の実行ごとの、修正の後の再レビューの状態を返す。持たない実行は含めない。

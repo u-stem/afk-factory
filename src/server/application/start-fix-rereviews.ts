@@ -1,30 +1,20 @@
 import type { FixRereviewWaits } from "@/server/application/fix-rereview-waits";
+import { judgeRereviewPullRequest } from "@/server/application/judge-rereview-pull-request";
 import type { Clock } from "@/server/application/ports/clock";
 import type { FactorySettingsRepository } from "@/server/application/ports/factory-settings-repository";
 import type {
   FixRereviewCandidate,
   FixRereviewStore,
 } from "@/server/application/ports/fix-rereview-store";
-import type {
-  GithubReviewPullRequests,
-  PullRequestSnapshot,
-} from "@/server/application/ports/github-review-pull-requests";
+import type { GithubReviewPullRequests } from "@/server/application/ports/github-review-pull-requests";
 import type { ProductRepository } from "@/server/application/ports/product-repository";
-import type {
-  PullRequestHost,
-  PullRequestStatus,
-} from "@/server/application/ports/pull-request-host";
+import type { PullRequestHost } from "@/server/application/ports/pull-request-host";
 import type { WorkItemRepository } from "@/server/application/ports/work-item-repository";
-import {
-  judgeReviewLabel,
-  labelStanding,
-} from "@/server/application/review-label";
 import {
   canSkipFixRereview,
   type FixRereviewRefusal,
   type FixRereviewWait,
   type FixRereviewWaitReason,
-  judgeFixRereviewFromPullRequest,
   judgeFixRereviewFromRecords,
 } from "@/server/domain/finding-fix-rereview";
 
@@ -49,26 +39,6 @@ function isWait(
   answer: FixRereviewRefusal | FixRereviewWait | null,
 ): answer is FixRereviewWait {
   return Object.hasOwn(WAIT_REASONS, String(answer));
-}
-
-// 読み直した PR の姿と、PR の状態から、判断の入力にする。開いている PR の状態を読めなかったときは `unread`。
-function pullRequestFacts(
-  snapshot: PullRequestSnapshot | null,
-  status: PullRequestStatus | undefined,
-):
-  | Parameters<typeof judgeFixRereviewFromPullRequest>[0]["pullRequest"]
-  | "unread" {
-  if (snapshot === null) return null;
-  if (snapshot.state !== "open") return { state: snapshot.state };
-  if (status === undefined) return "unread";
-  if (status.state !== "open") return { state: status.state };
-  return {
-    state: "open",
-    // 先頭は、読み直した PR の姿から取る。承認と自動マージだけを、PR の状態から取る。
-    headSha: snapshot.headSha,
-    approved: status.approved,
-    autoMerge: status.autoMerge,
-  };
 }
 
 /**
@@ -152,53 +122,22 @@ export function createStartFixRereviews(deps: {
     }
     if (first.kind === "wait") return { stop: false };
 
-    const answer = await deps.github.readPullRequest(pullRequest.id);
-    if (!answer.ok) {
+    const judged = await judgeRereviewPullRequest(deps, candidate);
+    if (judged.kind === "unread") {
       deps.log(
-        `Could not read the pull request ${where} to start a re-review after the fix (${answer.failure})`,
+        `Could not read the pull request ${where} to start a re-review after the fix (${judged.failure})`,
       );
-      return { stop: answer.failure === "gh_rate_limited" };
+      return { stop: judged.failure === "gh_rate_limited" };
     }
-    const snapshot = answer.value;
-    const status =
-      snapshot === null || snapshot.state !== "open"
-        ? undefined
-        : await deps.pullRequests.state(
-            pullRequest.repository,
-            pullRequest.number,
-          );
-    // 待つ間に、設定が切れたかもしれない。切れたときは、何も書かない。
-    if (!deps.settings.get().pullRequestReview) return { stop: true };
-    const facts = pullRequestFacts(snapshot, status);
-    if (facts === "unread") {
+    // 切れたときは、何も書かない。
+    if (judged.kind === "review_off") return { stop: true };
+    if (judged.kind === "state_unread") {
       deps.log(
         `Could not read the state of the pull request ${where} to start a re-review after the fix`,
       );
       return { stop: false, waiting: "state_unreadable" };
     }
-    const settings = deps.settings.get();
-    const refusal = judgeFixRereviewFromPullRequest({
-      settings: {
-        reviewFindingFix: settings.reviewFindingFix,
-        pullRequestReview: settings.pullRequestReview,
-      },
-      pullRequest: facts,
-      // PR が返らなかったときは、ラベルを確かめていない。判断の順が変わっても、確かめた扱いにしない。
-      label:
-        snapshot === null
-          ? "label_unverified"
-          : labelStanding(
-              judgeReviewLabel(deps, {
-                productId:
-                  deps.workItems.findById(candidate.reviewItemId)
-                    ?.effectiveProductId ?? null,
-                snapshot,
-                number: pullRequest.number,
-                url: pullRequest.url,
-              }),
-            ),
-      pushedSha: candidate.fixRun.pushedSha,
-    });
+    const refusal = judged.answer;
     // 待つ答えは、何も書かずに次の回に回す。理由を持つ待ちは、理由を返す。
     if (isWait(refusal)) return { stop: false, waiting: WAIT_REASONS[refusal] };
     if (refusal !== null) {

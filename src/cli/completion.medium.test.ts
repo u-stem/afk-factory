@@ -188,6 +188,7 @@ describe.each(BASHES)("the script for bash (%s), run", (_name, shellPath) => {
       "release",
       "request-audit",
       "request-changes",
+      "request-rereview",
       "resolve-conflict",
       "restore",
       "resume",

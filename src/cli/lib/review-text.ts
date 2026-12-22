@@ -201,6 +201,7 @@ export const DETAIL_TEXT: Readonly<
   review: { kind: "shown", why: FACTORY },
   audit: { kind: "shown", why: FACTORY },
   auditRequestable: { kind: "shown", why: FACTORY },
+  rereviewRequestable: { kind: "shown", why: FACTORY },
   originItem: { kind: "shown", why: FACTORY },
   postMerge: { kind: "shown", why: FACTORY },
 };

@@ -299,6 +299,7 @@ export function detail(
     review: null,
     audit: null,
     auditRequestable: false,
+    rereviewRequestable: false,
     originItem: null,
     cause: null,
     defects: [],

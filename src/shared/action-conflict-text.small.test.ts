@@ -23,6 +23,8 @@ import {
   isSplitNotRetryable,
   requestConflictReasonOf,
   requestConflictText,
+  REREVIEW_CONFLICT_TEXTS,
+  rereviewConflictOf,
   resolutionConflictReasonOf,
   resolutionConflictText,
   REVIEW_POST_CONFLICT_TEXTS,
@@ -449,6 +451,23 @@ describe("reviewPostConflictOf", () => {
       head_moved:
         "PR の先頭がレビューした版から動いたので投稿できません。報告は古い版についてのものです。「やり直す」でもう一度レビューできます。",
     });
+  });
+});
+
+describe("rereviewConflictOf", () => {
+  test.each(Object.keys(REREVIEW_CONFLICT_TEXTS))(
+    "reads the reason of the server (%s)",
+    (reason) => {
+      expect<string>(rereviewConflictOf({ reason })).toBe(reason);
+    },
+  );
+
+  test.each([
+    ["a reason that is unknown", { reason: "new" }],
+    ["a body without a reason", {}],
+    ["a body that is null", null],
+  ])("reads %s as a refusal of the state", (_case, body) => {
+    expect(rereviewConflictOf(body)).toBe("not_rereviewable");
   });
 });
 

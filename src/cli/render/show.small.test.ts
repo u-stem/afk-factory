@@ -286,6 +286,27 @@ describe("renderDetail", () => {
     expect(lines.some((line) => line.includes("request-audit"))).toBe(false);
   });
 
+  test.each([
+    ["tells how", true, 1],
+    ["does not tell how", false, 0],
+  ] as const)(
+    "%s to ask for the skipped re-review, as the server decided",
+    (_case, rereviewRequestable, count) => {
+      const lines = show(
+        detail({ number: 16, status: "done", rereviewRequestable }),
+        [],
+        [],
+        PLAIN,
+      );
+
+      expect(
+        lines.filter((line) =>
+          line.endsWith("もう一度レビューするなら: afkctl request-rereview 16"),
+        ),
+      ).toHaveLength(count);
+    },
+  );
+
   test("names the item that made the pull request that a review item reviews", () => {
     const lines = show(
       detail({

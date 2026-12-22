@@ -3,6 +3,7 @@ import { describe, expect, test } from "bun:test";
 import { marksOf } from "@/server/application/change-request-marks.test-support";
 import type { FindingFixProgress } from "@/server/application/finding-fix-progress";
 import { createGetWorkItem } from "@/server/application/get-work-item";
+import type { SkippedRereview } from "@/server/application/ports/fix-rereview-store";
 import type { IssueLocation } from "@/server/application/ports/issue-intake-store";
 import type { AuditLookup } from "@/server/application/ports/merged-audit-store";
 import type { PostMergeRecord } from "@/server/application/ports/post-merge-watch-store";
@@ -257,6 +258,8 @@ function setUp(
     auditLookup?: AuditLookup;
     /** 監査の保存先が返す、監査が見直した PR を作った項目の ID。省くと、監査の記録がない。 */
     auditedWorkItemId?: string;
+    /** 省いて完了にした再レビューの記録。省くと、ない。 */
+    skippedRereview?: Partial<SkippedRereview> | undefined;
     /** 生きているプロダクトに登録しているリポジトリ。省くと、プロダクトの `acme/web`。 */
     registered?: readonly string[];
   } = {},
@@ -405,6 +408,20 @@ function setUp(
       waitOf: () => intake.findingFixWait ?? null,
       reviewResultWaitOf: intake.reviewResultWaitOf ?? (() => null),
     },
+    fixRereviews: {
+      findSkipped: (reviewItemId) =>
+        intake.skippedRereview === undefined
+          ? undefined
+          : {
+              reviewRunId: "run-1",
+              reviewItemId,
+              currentReview: true,
+              pullRequest: PULL_REQUEST,
+              fixRun: { id: "run-fix", pushedSha: "b".repeat(40) },
+              pullRequestEnded: false,
+              ...intake.skippedRereview,
+            },
+    },
     reviewLinks: {
       reviewOf: () => intake.review ?? null,
       originItemOf: () => intake.originItem ?? null,
@@ -479,6 +496,7 @@ describe("createGetWorkItem", () => {
       review: null,
       audit: null,
       auditRequestable: false,
+      rereviewRequestable: false,
       originItem: null,
       cause: null,
       defects: [],
@@ -624,6 +642,46 @@ describe("createGetWorkItem", () => {
       );
 
       expect(getWorkItem("id-1")?.doneReason).toBe(lastReason);
+    },
+  );
+
+  test.each([
+    ["the re-review was skipped", {}, true],
+    ["another reason finished it", { lastReason: "review_clean" }, false],
+    [
+      "no skipped re-review is on record",
+      { skippedRereview: undefined },
+      false,
+    ],
+    [
+      "another review took its place",
+      { skippedRereview: { currentReview: false } },
+      false,
+    ],
+    [
+      "the pull request ended",
+      { skippedRereview: { pullRequestEnded: true } },
+      false,
+    ],
+    [
+      "the review of pull requests is off",
+      { reviewSettings: { review: false } },
+      false,
+    ],
+    ["the fix of findings is off", { findingFix: false }, false],
+  ] as const)(
+    "says whether the user may ask for the re-review when %s",
+    (_case, overrides, expected) => {
+      const getWorkItem = setUp(
+        { ...ITEM, status: "done", source: "github_pull_request" },
+        undefined,
+        "failed",
+        undefined,
+        [],
+        { lastReason: "review_nits_fixed", skippedRereview: {}, ...overrides },
+      );
+
+      expect(getWorkItem("id-1")?.rereviewRequestable).toBe(expected);
     },
   );
 

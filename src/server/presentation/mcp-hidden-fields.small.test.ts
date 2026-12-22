@@ -171,6 +171,7 @@ const DETAIL: WorkItemDetail = {
   review: null,
   audit: null,
   auditRequestable: false,
+  rereviewRequestable: false,
   originItem: null,
   cause: null,
   defects: [],
@@ -391,6 +392,8 @@ const CASES: readonly Case[] = [
         "The link from an item whose pull request the factory made to the audit of the merged pull request, with its state, for the screen and afkctl; the MCP entry does not return audit results (docs/guide/mcp.md).",
       auditRequestable:
         "Whether the user may ask for an audit of the merged pull request, decided by the server for the screen and afkctl; the MCP entry has no operation that asks for an audit (docs/development/entries.md).",
+      rereviewRequestable:
+        "Whether the user may ask for the re-review that the factory skipped, decided by the server for the screen and afkctl; the MCP entry has no operation that asks for a re-review (docs/development/entries.md).",
       originItem:
         "The link from a review item to the item that made the reviewed pull request, for the screen and afkctl; the MCP entry does not return review results (docs/guide/mcp.md).",
       postMerge:

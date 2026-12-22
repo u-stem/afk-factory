@@ -5,6 +5,7 @@ import { entityId } from "@/server/presentation/entity-id";
 // リポジトリの「再確認」は、GitHub に確かめ直した後に、設定のファイルを取り込み直す。
 // 拡張リポジトリの「再確認」も、gh と git を何度も待つ。
 // 「PR を閉じてやり直す」は、gh で PR の状態を読んで閉じた後に、git で作業のフォルダを消す。
+// 「もう一度レビューする」は、gh で PR の姿を読んだ後に、承認と自動マージを読む。
 // 拡張リポジトリを新しく作る操作は、gh で作り、git でひな形を push し、gh で引いてから結ぶ。
 // データのフォルダの大きさは、測り終えてから答える。ファイルが多いと、10秒に近づく(上限は `WORKSPACE_USAGE_TIMEOUT_MS`)。
 // 登録の前の確かめも、エージェントを1回起こして長引く(`READINESS_LIMITS`)。ただし、ここには載せない。
@@ -34,6 +35,11 @@ const LONG_REQUESTS: readonly {
     methods: ["POST"],
     // API が受けない形の ID には、時間の上限を外す理由がない。
     pathname: /^\/api\/work-items\/([^/]+)\/close-and-(?:retry|cancel)$/,
+    idAt: true,
+  },
+  {
+    methods: ["POST"],
+    pathname: /^\/api\/work-items\/([^/]+)\/rereview$/,
     idAt: true,
   },
 ];

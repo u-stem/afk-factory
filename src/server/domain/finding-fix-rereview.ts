@@ -277,6 +277,35 @@ export function canSkipFixRereview(facts: NitsFixFacts): boolean {
   );
 }
 
+/** 省いた再レビューを、人が頼めるかを、記録だけで決める材料。 */
+export type SkippedRereviewFacts = {
+  readonly settings: {
+    readonly reviewFindingFix: boolean;
+    readonly pullRequestReview: boolean;
+  };
+  /** 省いたレビューが、項目のいちばん新しい実行で、PR の今のレビューの項目の実行か。 */
+  readonly currentReview: boolean;
+};
+
+/**
+ * 省いて完了にした再レビュー(`nits_fixed`)を、人が頼めるかを、保存した記録から決める。
+ *
+ * 項目が、省いたために完了になったままかは、呼ぶ側が、材料を読むときに確かめる。
+ * 自動の再レビュー(`judgeFixRereviewFromRecords`)と違い、修正からの期間と、元の項目の状態は見ない。人が押すことが、この1回の頼みだからである。
+ * 省いてよいか(`canSkipFixRereview`)も見ない。見ると、頼んだ再レビューを、同じ記録でまた省いてしまう。
+ *
+ * @param facts 記録から読んだ材料。
+ * @returns 頼めれば null。設定が切れていれば `settings_off`。ほかのレビューに替わっていれば `superseded`。
+ */
+export function judgeSkippedRereview(
+  facts: SkippedRereviewFacts,
+): "settings_off" | "superseded" | null {
+  if (!facts.settings.pullRequestReview || !facts.settings.reviewFindingFix) {
+    return "settings_off";
+  }
+  return facts.currentReview ? null : "superseded";
+}
+
 /** 修正の後の再レビューが、コードを動かしてよいかを決める材料。保存した記録から読む。 */
 export type FixConsentFacts = {
   /**

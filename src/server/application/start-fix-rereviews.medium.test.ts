@@ -8,6 +8,7 @@ import type { FixRereviewStore } from "@/server/application/ports/fix-rereview-s
 import type { GithubAnswer } from "@/server/application/ports/github-repositories";
 import type { PullRequestSnapshot } from "@/server/application/ports/github-review-pull-requests";
 import type { PullRequestStatus } from "@/server/application/ports/pull-request-host";
+import { createRequestRereview } from "@/server/application/request-rereview";
 import { createResolveReviewOrigin } from "@/server/application/resolve-review-origin";
 import { createStartFixRereviews } from "@/server/application/start-fix-rereviews";
 import {
@@ -513,6 +514,42 @@ describe("skipping the re-review after a fix of nits", () => {
     await run();
 
     expect(world.logs).toEqual([]);
+  });
+
+  test("does not finish the item again after a person asked for the re-review", async () => {
+    const { reviewRunId, fixId } = seedNits();
+    const { world, run } = setUp();
+    await run();
+    const store = createSqliteFixRereviewStore(db);
+    const ask = createRequestRereview({
+      settings: { get: () => world.settings },
+      store,
+      workItems: createSqliteWorkItemRepository(db),
+      products: createSqliteProductRepository(db, {
+        clock: systemClock,
+        entry: "api",
+      }),
+      github: { readPullRequest: async () => world.snapshot() },
+      pullRequests: { state: async () => world.status() },
+      clock: { now: () => world.now },
+      onMayStart: () => {},
+      log: () => {},
+    });
+
+    const asked = await ask("review");
+    // 再レビューの実行が、待機中の項目を確認待ちまで進めた後の回でも、同じ記録で省かない。
+    db.run(sql`UPDATE work_items SET status = 'reported' WHERE id = 'review'`);
+    await run();
+
+    expect({
+      asked,
+      status: reviewItemStatus(),
+      decision: decision(reviewRunId),
+    }).toEqual({
+      asked: { ok: true },
+      status: [["reported"]],
+      decision: [["started", fixId]],
+    });
   });
 });
 

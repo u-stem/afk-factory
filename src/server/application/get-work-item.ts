@@ -12,6 +12,7 @@ import { pendingIssueChanges } from "@/server/application/pending-issue-changes"
 import type { ChangeRequestRepository } from "@/server/application/ports/change-request-repository";
 import type { Clock } from "@/server/application/ports/clock";
 import type { FactorySettingsRepository } from "@/server/application/ports/factory-settings-repository";
+import type { FixRereviewStore } from "@/server/application/ports/fix-rereview-store";
 import type { InputRequestRepository } from "@/server/application/ports/input-request-repository";
 import type { IssueClosureStore } from "@/server/application/ports/issue-closure-store";
 import type {
@@ -57,6 +58,7 @@ import {
 } from "@/server/domain/change-request";
 import type { CommentIntakeState } from "@/server/domain/comment-intake";
 import type { ExtensionIssues } from "@/server/domain/extension-issue";
+import { judgeSkippedRereview } from "@/server/domain/finding-fix-rereview";
 import type {
   FindingFixWait,
   ReviewResultWaiting,
@@ -282,6 +284,13 @@ export type WorkItemDetail = WorkItem & {
    */
   readonly auditRequestable: boolean;
   /**
+   * 人が「もう一度レビューする」で、省いた再レビューを頼めるか。
+   * 指摘が `nits` だけで完了にしたままの項目(`doneReason` が `review_nits_fixed`)で、PR の今のレビューで、「PR のレビュー」と「指摘の自動修正」が入っていて、PR の終わりを記録していないときだけ真である。
+   * 記録だけから決める。PR の今の姿は、頼まれたときに GitHub で確かめる(`createRequestRereview`)。
+   * 画面と `afkctl show` が、頼む操作を出すかを決めるのに使う。サーバーが決める。MCP の入口には出さない。
+   */
+  readonly rereviewRequestable: boolean;
+  /**
    * レビューの項目と、マージした PR の監査(追加元が `audit`)の項目が持つ、その PR を作った項目へのリンク。
    * レビューの項目は、ファクトリーが作った PR でなければ null。監査の項目は、PR を作った項目を削除していれば null。ほかの項目は null。
    * 画面と `afkctl show` が、元の項目へのリンクを出すのに使う。画面は、監査の指摘から足す不具合の項目の、原因にも使う。MCP の入口には出さない。
@@ -395,6 +404,25 @@ function doneReasonOf(
       reason === "review_nits_fixed")
     ? reason
     : null;
+}
+
+// 省いた再レビューを、人が頼めるか。頼まれたときの記録だけの確かめと同じ関数で決め、PR が終わったと分かっている項目を除く。
+function isRereviewRequestable(
+  id: string,
+  deps: {
+    readonly fixRereviews: Pick<FixRereviewStore, "findSkipped">;
+    readonly settings: Pick<FactorySettingsRepository, "get">;
+  },
+): boolean {
+  const skipped = deps.fixRereviews.findSkipped(id);
+  return (
+    skipped !== undefined &&
+    !skipped.pullRequestEnded &&
+    judgeSkippedRereview({
+      settings: deps.settings.get(),
+      currentReview: skipped.currentReview,
+    }) === null
+  );
 }
 
 // 分けた子の、親へのリンクと、この子の順番と頼る前の子。親を削除していれば(ごみ箱を含む)null(`findById` は削除した項目を返さない)。
@@ -552,6 +580,8 @@ export function createGetWorkItem(deps: {
     FindingFixProgress,
     "waitOf" | "reviewResultWaitOf"
   >;
+  /** 省いて完了にした再レビューを読む保存先。 */
+  readonly fixRereviews: Pick<FixRereviewStore, "findSkipped">;
   readonly clock: Clock;
 }): GetWorkItem {
   // 元の項目から見たレビューに、レビューが待っているものを足す。レビューの結果の実行は、いちばん新しい実行である。
@@ -742,6 +772,8 @@ export function createGetWorkItem(deps: {
       review: item.kind === "review" ? null : reviewWithWait(item, allRuns),
       audit: auditLinkOf(auditRequest, deps.repository),
       auditRequestable: auditRequest.kind === "requestable",
+      rereviewRequestable:
+        doneReason === "review_nits_fixed" && isRereviewRequestable(id, deps),
       originItem: originItemOf(item, origin, deps),
       cause: causeOf(item, deps.repository),
       defects:

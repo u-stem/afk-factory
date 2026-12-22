@@ -26,6 +26,7 @@ import { seedProducts, seedSettings } from "./products";
 import { seedResults } from "./results";
 import { seedReviews } from "./reviews";
 import { seedRevisions } from "./revisions";
+import { seedSkippedRereview } from "./skipped-rereview";
 import { seedSplits } from "./splits";
 import { seedStops } from "./stops";
 
@@ -95,6 +96,7 @@ export async function buildShowcase(
     seedSplits(context);
     seedIntake(context);
     seedReviews(context);
+    seedSkippedRereview(context);
     // 画面を開くたびに複製から差分を読む項目なので、データの置き場の複製も作る。
     await seedCiFiles(context, join(places.dataDir, "repos"));
     // 過去の PR とレビューと止まった実行。統計の推移を描くために、今から遡る日に足す。
